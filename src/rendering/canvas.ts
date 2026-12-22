@@ -25,7 +25,7 @@ import { getSpiderField } from '../physics/terrain/spiderSession';
 import { drawBeltEncounters, getBeltRecovery } from './beltRenderer';
 import { drawCampaign } from './campaignRenderer';
 import { canvasManager } from './canvasSurface';
-import { drawCargoHolds } from './cargoHoldRenderer';
+import { drawCargoFullBadges } from './cargoHoldRenderer';
 import { drawCargoOffloads } from './cargoOffloadRenderer';
 import { drawContourBridges } from './contourBridgeRenderer';
 import {
@@ -38,10 +38,9 @@ import { drawContourTrack } from './contourTrackRenderer';
 import { crewCallsigns } from './crewCallsigns';
 import { drawFurnaceLabels } from './furnaceRenderer';
 import { drawHeadingCue } from './headingCueRenderer';
-import { drawHud, lowHullPulse, resetHud } from './hud/hud';
+import { drawHud, resetHud } from './hud/hud';
 import { hudLayoutForCanvas } from './hud/hudLayout';
 import { drawWorldRemains } from './remainsRenderer';
-import { drawRescueBeacons } from './rescueBeaconRenderer';
 import { drawRicochetCourtLabels } from './ricochetCourtRenderer';
 import { drawRolyPolys } from './rolyPolyRenderer';
 import { drawRouteWaypoints } from './routeWaypoints';
@@ -76,7 +75,7 @@ const liveLaserScratch: Position[] = [];
 const sceneBuilder = new SceneBuilder();
 let lastSceneAt: number | null = null;
 
-/** A rock broke in view: it holds white-hot, then shatters, with a short camera kick and hit-stop. */
+/** A rock broke in view: it holds briefly with its fissures blazing, then shatters, with a short camera kick and hit-stop. */
 export function presentRockBreak(
   roid: Parameters<SceneBuilder['queueRockBreak']>[0],
   motion: Parameters<SceneBuilder['queueRockBreak']>[1],
@@ -95,7 +94,7 @@ export function presentRockHit(
   roid: Parameters<SceneBuilder['queueRockHit']>[0],
   at: Position
 ): void {
-  sceneBuilder.queueRockHit(roid, at, performance.now());
+  sceneBuilder.queueRockHit(roid, at);
 }
 
 /** Physical contacts near this pilot: the rocks they touched flash and wobble. */
@@ -164,6 +163,7 @@ function presentWorldScene(
         : { height: navigationTarget.height, locked: ship.contourLock !== null },
     dtMs,
     nowMs: now,
+    launchingLocal: canvasManager.isLaunchViewOn(),
   });
   // Breaks and furnace swallows queued since the last frame sound with the frame that draws them.
   flushFrameSounds(now);
@@ -180,7 +180,7 @@ function presentWorldScene(
     );
     damagePulse.startedAt = now;
   }
-  frame.damagePulse = Math.max(damagePulseAt(now), lowHullPulse(ship, now));
+  frame.damagePulse = damagePulseAt(now);
   if (events.rockBreaks > 0) {
     camera.shake(3, 160);
     camera.hitStop(40);
@@ -214,7 +214,8 @@ function drawWorldLayers(
 
   drawShipHeadlights(
     currShip.position,
-    allPlayers.map((player) => player.ship)
+    allPlayers.map((player) => player.ship),
+    currShip
   );
   drawRouteWaypoints(currShip.position);
   drawContourBridges(currShip.position);
@@ -265,8 +266,7 @@ function drawWorldLayers(
   }
 
   drawCampaign(currShip.position, Date.now() + currShip.furnaceClockOffsetMs);
-  drawRescueBeacons(allPlayers, currShip.position);
-  drawCargoHolds(allPlayers, currShip.position);
+  drawCargoFullBadges(allPlayers, currShip.position);
   drawCargoOffloads(allPlayers, currShip.position);
 
   drawLootLabels(currShip.position, loot);
@@ -346,6 +346,11 @@ export function drawGame(currPlayer: Player, currRoidBelt: RoidBelt, allPlayers:
     drawHeadingCue(ctx, currShip);
   } else {
     presentWorldScene(currPlayer, roids, loot, satellitePickups, allPlayers, navigationTarget, now);
+    if (canvasManager.isLaunchViewOn()) {
+      // Under the title launch's dive only the lit world shows; the HUD and the world's
+      // overlays arrive with the landing, on play's own camera.
+      return;
+    }
     hudStarted = clientPerformance.enabled ? performance.now() : 0;
     // Always close the zoomed layer so a painter failure cannot leave the HUD viewport inflated.
     canvasManager.beginWorldLayers(ctx);

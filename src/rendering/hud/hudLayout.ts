@@ -80,17 +80,23 @@ const DESKTOP = {
   dockHeight: 60,
 } as const;
 
-/** Phone panel sizes, sized for a 390-point-wide portrait screen. */
+/**
+ * Phone panel sizes, sized for a 390-point-wide portrait screen: one slim top band, the pilot
+ * panel on the left and the partner rows over the build-order strip on the right, with labels of
+ * at least 11 px.
+ */
 const PHONE = {
-  pilotMaxWidth: 200,
-  pilotHeight: 84,
-  objectiveHeight: 26,
-  rosterHeader: 18,
-  rosterRow: 24,
-  rosterRows: 3,
+  pilotMaxWidth: 204,
+  pilotHeight: 90,
+  objectiveHeight: 28,
+  rosterHeader: 0,
+  rosterRow: 25,
+  rosterRows: 2,
   radar: 104,
   radarShort: 72,
   gap: 6,
+  /** Brake and Contour Lock with the tool chip stacked above Brake (`ActionControls.svelte`). */
+  controlBand: 124,
 } as const;
 
 /** Notices start this far under the phone's top cluster. */
@@ -194,15 +200,9 @@ export function computeHudLayout(
   const padTop = Math.max(12, safe.top + 8);
   const padBottom = Math.max(12, safe.bottom + 8);
   const compactHeight = viewport.height < 500;
-  const pilotWidth = Math.min(PHONE.pilotMaxWidth, Math.round(viewport.width * 0.5) - padLeft);
+  const pilotWidth = Math.min(PHONE.pilotMaxWidth, Math.round(viewport.width * 0.53) - padLeft);
   const pilot = { x: padLeft, y: padTop, width: pilotWidth, height: PHONE.pilotHeight };
-  const objective = {
-    x: padLeft,
-    y: pilot.y + pilot.height + PHONE.gap,
-    width: pilotWidth,
-    height: PHONE.objectiveHeight,
-  };
-  const rosterX = pilot.x + pilot.width + PHONE.gap + 2;
+  const rosterX = pilot.x + pilot.width + PHONE.gap;
   const rosterWidth = Math.min(236, viewport.width - padRight - rosterX);
   const roster = {
     x: viewport.width - padRight - rosterWidth,
@@ -212,9 +212,16 @@ export function computeHudLayout(
     rowHeight: PHONE.rosterRow,
     maxRows: PHONE.rosterRows,
   };
-  const leftColumnBottom = objective.y + objective.height;
-  const rosterBottom = roster.y + roster.headerHeight + roster.rowHeight * roster.maxRows;
-  const topClusterBottom = Math.max(leftColumnBottom, rosterBottom);
+  const rosterBottom = roster.y + roster.headerHeight + roster.rowHeight * roster.maxRows + 6;
+  // The build order rides under the partner rows, so the whole band is one pilot panel tall.
+  const objective = {
+    x: roster.x,
+    y: rosterBottom + PHONE.gap,
+    width: rosterWidth,
+    height: PHONE.objectiveHeight,
+  };
+  const leftColumnBottom = pilot.y + pilot.height;
+  const topClusterBottom = Math.max(leftColumnBottom, objective.y + objective.height);
   const miniMapSize = compactHeight ? PHONE.radarShort : PHONE.radar;
   const miniMap = compactHeight
     ? {
@@ -241,12 +248,13 @@ export function computeHudLayout(
     event: { centerX: pilot.x + pilot.width / 2, y: eventY, maxWidth: pilot.width },
     notificationY: topClusterBottom + PHONE_NOTICE_GAP,
     miniMap,
-    // Brake, Contour Lock and the fire stick share the band above the bottom safe area.
+    // Brake, Contour Lock, the tool chip above Brake and the fire stick share the band above
+    // the bottom safe area; beacons and payouts keep above it.
     controls: {
       x: 0,
-      y: viewport.height - padBottom - TOUCH.ACTION_RESERVE + 24,
+      y: viewport.height - padBottom - PHONE.controlBand,
       width: viewport.width,
-      height: TOUCH.ACTION_RESERVE - 24 + padBottom,
+      height: PHONE.controlBand + padBottom,
     },
     economyBottomY: leftColumnBottom,
     topClusterBottom,

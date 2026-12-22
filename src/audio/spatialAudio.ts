@@ -80,7 +80,8 @@ function maxAudibleDistance(viewport?: ViewportSize): number {
 /**
  * Decide whether to play and at what volume.
  * No position (or no listener) => local / full volume.
- * Sources outside the viewport are silent.
+ * Sources outside the viewport are silent, except a big event (`reach` past
+ * 1), which carries in from off screen, muffled, as far as it reaches.
  */
 function planPositionalPlayback(
   sourcePosition: Position | undefined,
@@ -94,7 +95,7 @@ function planPositionalPlayback(
 
   const inViewport = viewport ? isInViewport(sourcePosition, listener, viewport) : true;
 
-  if (viewport && !inViewport) {
+  if (viewport && !inViewport && reach <= 1) {
     return { shouldPlay: false, volumeScale: 0, pan: 0, distance: 1 };
   }
 

@@ -1,4 +1,5 @@
 import { SHIP } from '../../../shared/constants/gameplay';
+import { COOPERATIVE } from '../../../shared/cooperativeRules';
 import {
   cargoCapacity,
   RESOURCES,
@@ -41,11 +42,20 @@ export interface HudRequirement {
 /** A timed world event or a standing warning, shown on the line at the top of the screen. */
 export interface HudEvent {
   id: string;
-  icon: 'meteors' | 'swarm' | 'hull';
+  icon: 'meteors' | 'swarm';
   text: string;
   tone: HudTone;
   /** 0..1 of the event's window still left, for the draining countdown strip. */
   remaining: number | null;
+}
+
+/** What a downed pilot's beacon counts: the time left to reach them, and a revive under way. */
+export interface HudRescue {
+  seconds: number;
+  /** 0..1 of the rescue window still left. */
+  remaining: number;
+  /** 0..1 of a crewmate's revive hold so far, or null while nobody is reviving them. */
+  revive: number | null;
 }
 
 /** One crew row: the local pilot first, then partners nearest first. */
@@ -56,13 +66,16 @@ export interface HudCrewMember {
   kitId: ShipKitId;
   you: boolean;
   health: number;
+  /** Out of hull but waiting for a crew rescue; never also `dead`. */
   downed: boolean;
+  /** Lost, until they respawn: no hull, no rescue and nowhere to fly to. */
   dead: boolean;
+  /** The rescue window while they are down, else null. */
+  rescue: HudRescue | null;
   /** World distance from the local ship; 0 for the local row. */
   distance: number;
   /** Canvas bearing (0 = east, y down) from the local ship toward this pilot. */
   bearing: number;
-  score: number;
 }
 
 /**
@@ -125,6 +138,16 @@ export interface HudModel {
 
 /** Below this share of the hull, the HUD calls the damage critical. */
 export const HULL_CRITICAL = 0.3;
+/** Below this share every hull gauge turns amber, and below `HULL_CRITICAL` red. */
+const HULL_WORN = 0.55;
+
+/** The one hull color rule: red while critical, amber while worn, else `sound` (health green). */
+export function hullInk(ratio: number, sound: string = HUD_INK.health): string {
+  if (ratio < HULL_CRITICAL) {
+    return HUD_INK.danger;
+  }
+  return ratio < HULL_WORN ? HUD_INK.warning : sound;
+}
 
 const SPAWN_SHIELD_FRAMES = SHIP.INVINCIBILITY_DURATION_FRAMES;
 
@@ -231,7 +254,23 @@ function readObjective(): HudObjective {
   };
 }
 
-function readCrew(local: Player, players: readonly Player[]): HudCrewMember[] {
+function readRescue(pilot: Player, players: readonly Player[], now: number): HudRescue | null {
+  const until = pilot.ship.downedUntil;
+  if (until === null || until === 0) {
+    return null;
+  }
+  const left = Math.max(0, until - now);
+  const medic = players.find((other) => other.ship.rescue?.targetId === pilot.id)?.ship.rescue;
+  return {
+    seconds: Math.ceil(left / 1000),
+    remaining: Math.min(1, left / COOPERATIVE.downedMs),
+    revive: medic
+      ? Math.max(0, Math.min(1, 1 - (medic.completesAt - now) / COOPERATIVE.reviveMs))
+      : null,
+  };
+}
+
+function readCrew(local: Player, players: readonly Player[], now: number): HudCrewMember[] {
   const origin = local.ship.position;
   const rows: HudCrewMember[] = [];
   for (const player of players) {
@@ -241,6 +280,7 @@ function readCrew(local: Player, players: readonly Player[]): HudCrewMember[] {
     const you = player.id === local.id;
     const dx = player.ship.position.x - origin.x;
     const dy = player.ship.position.y - origin.y;
+    const rescue = readRescue(player, players, now);
     rows.push({
       id: player.id,
       name: player.name,
@@ -248,11 +288,11 @@ function readCrew(local: Player, players: readonly Player[]): HudCrewMember[] {
       kitId: player.ship.kitId,
       you,
       health: Math.max(0, Math.min(1, player.ship.health / Math.max(1, player.ship.maxHealth))),
-      downed: Boolean(player.ship.downedUntil),
-      dead: player.ship.exploding || player.ship.health <= 0,
+      downed: rescue !== null,
+      dead: rescue === null && (player.ship.exploding || player.ship.health <= 0),
+      rescue,
       distance: you ? 0 : Math.hypot(dx, dy),
       bearing: you ? 0 : Math.atan2(dy, dx),
-      score: player.score,
     });
   }
   // You first, then partners nearest first; ties keep a stable order by id.
@@ -304,22 +344,13 @@ export function readHudModel(
   now: number
 ): HudModel {
   const pilot = readPilot(local, roids);
-  const crew = readCrew(local, players);
+  const crew = readCrew(local, players, now);
   const markers = readMarkers(crew, players, local, pilot);
 
   const events: HudEvent[] = [];
   const hazard = hazardEvent(getWorldCampaign()?.hazard, now);
   if (hazard) {
     events.push(hazard);
-  }
-  if (pilot.alive && pilot.health / pilot.maxHealth < HULL_CRITICAL) {
-    events.push({
-      id: 'hull',
-      icon: 'hull',
-      text: 'Hull critical',
-      tone: 'danger',
-      remaining: null,
-    });
   }
   events.sort((a, b) => TONE_RANK[a.tone] - TONE_RANK[b.tone]);
 
@@ -363,7 +394,7 @@ export function readCrewReadout(
 ): { hazard: string | null; crewmates: string[] } {
   crewCallsigns.update(local.id, [local, ...players]);
   const crewmates: string[] = [];
-  for (const member of readCrew(local, players)) {
+  for (const member of readCrew(local, [local, ...players], now)) {
     if (member.you) {
       continue;
     }

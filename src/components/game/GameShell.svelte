@@ -9,6 +9,7 @@
     type DebugReportClientView,
   } from '../../diagnostics/debugReportClient';
   import type { PlayfieldGeometry } from '../../rendering/canvasSurface';
+  import { hudHintsQuiet } from '../../rendering/hud/hudFx';
   import type { GameRuntime } from '../../runtime/gameRuntime';
   import { closeGameOverlay, openGameOverlay } from '../../runtime/overlayState';
   import { mountRuntime, type RuntimeMountState } from '../../runtime/runtimeMount';
@@ -189,6 +190,34 @@
   // Leaving play, or unmounting the shell, drops a hold in progress. The derived value changes
   // only when play starts or ends, so ordinary view updates leave a hold alone.
   const radarInPlay = $derived(view.inPlay);
+  /**
+   * Enter Universe's panels fade over `MENU_FADE_MS` (`StartScreen.svelte`); a join answered
+   * sooner keeps the menu up, inert, until they are gone, so it never vanishes on one frame.
+   */
+  const MENU_FADE_MS = 220;
+  let menuFading = $state(false);
+  let joinedFromMenu = false;
+  $effect(() => {
+    // In play, only play's start or end re-runs this, so the fade's timer survives view updates.
+    if (!radarInPlay) {
+      if (view.joining) {
+        joinedFromMenu = true;
+      }
+      return;
+    }
+    if (!joinedFromMenu) {
+      return;
+    }
+    joinedFromMenu = false;
+    menuFading = true;
+    const timer = setTimeout(() => {
+      menuFading = false;
+    }, MENU_FADE_MS);
+    return () => {
+      clearTimeout(timer);
+      menuFading = false;
+    };
+  });
   $effect(() => {
     if (!radarInPlay) {
       cancelRadarPress();
@@ -205,9 +234,13 @@
   }
   /**
    * Pilots see a brief reminder that the radar opens the map (a click on desktop, a press and hold
-   * on a phone): a few times per flight, and never again once they have used it.
+   * on a phone): once per flight, in free flight only (never while they tow, mine, are hurt or are paid), and never again once they have used it.
    */
-  const RADAR_HINT = { firstMs: 20_000, everyMs: 240_000, showMs: 6_000, times: 3 } as const;
+  const RADAR_HINT = { firstMs: 20_000, everyMs: 240_000, showMs: 5_000, times: 1 } as const;
+  /** A reminder due while the pilot is busy waits this long and tries again. */
+  const RADAR_HINT_DEFER_MS = 3_000;
+  /** How often a reminder on screen checks that the pilot is still free to read it. */
+  const RADAR_HINT_WATCH_MS = 100;
   // Keyed to the derived value, so the steady stream of view updates in flight cannot restart
   // the countdown before the first reminder.
   $effect(() => {
@@ -233,11 +266,23 @@
           next();
           return;
         }
+        if (hudHintsQuiet()) {
+          chances += 1;
+          schedule(RADAR_HINT_DEFER_MS);
+          return;
+        }
         radarHintVisible = true;
-        timer = setTimeout(() => {
+        // Up only while they stay free to read it: a hit, a tow or a rock takes the screen back.
+        const hideAt = performance.now() + RADAR_HINT.showMs;
+        const watch = () => {
+          if (performance.now() < hideAt && !hudHintsQuiet()) {
+            timer = setTimeout(watch, RADAR_HINT_WATCH_MS);
+            return;
+          }
           radarHintVisible = false;
           next();
-        }, RADAR_HINT.showMs);
+        };
+        timer = setTimeout(watch, RADAR_HINT_WATCH_MS);
       }, delay);
     };
     schedule(RADAR_HINT.firstMs);
@@ -375,7 +420,7 @@
 <div id="safe-area-probe" aria-hidden="true"></div>
 <canvas id="title-stage" bind:this={titleCanvas} aria-hidden="true"></canvas>
 <main id="gameWrapper" bind:this={wrapper}>
-  <div id="start-screen" hidden={view.inPlay}>
+  <div id="start-screen" hidden={view.inPlay && !menuFading} inert={view.inPlay}>
     <StartScreen
       view={view.menu}
       bind:playerName={

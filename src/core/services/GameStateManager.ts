@@ -31,12 +31,6 @@ export class GameStateManager {
     this.pickupMessageTimer = this.PICKUP_MESSAGE_DURATION_FRAMES;
   }
 
-  setDeliveryMessage(points: number, collaborators: number): void {
-    this.pickupMessage =
-      collaborators > 1 ? `Team delivery +${points} each` : `Delivery +${points}`;
-    this.pickupMessageTimer = this.PICKUP_MESSAGE_DURATION_FRAMES;
-  }
-
   setNotice(message: string): void {
     this.pickupMessage = message;
     this.pickupMessageTimer = this.PICKUP_MESSAGE_DURATION_FRAMES;

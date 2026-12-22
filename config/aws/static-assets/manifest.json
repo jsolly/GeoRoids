@@ -3,30 +3,30 @@
   "assets": [
     {
       "path": "/audio/music/score-drums-1.mp3",
-      "sha256": "814fd5b0dee115c1d9f0020913a26c42060e2109963fb6880a4fde7bd2c11a1a",
-      "bytes": 771216,
-      "key": "sha256/814fd5b0dee115c1d9f0020913a26c42060e2109963fb6880a4fde7bd2c11a1a/audio/music/score-drums-1.mp3",
+      "sha256": "978cbe0c62aed1c8d689ddac96269c68b266d6037ca1e8a9f9d8acc503bfdb5a",
+      "bytes": 738576,
+      "key": "sha256/978cbe0c62aed1c8d689ddac96269c68b266d6037ca1e8a9f9d8acc503bfdb5a/audio/music/score-drums-1.mp3",
       "contentType": "audio/mpeg"
     },
     {
       "path": "/audio/music/score-lead-1.mp3",
-      "sha256": "458e25a725a8b119bc9b5a96230742d33d13de097ac2f3c83c78f9f0fdb51910",
-      "bytes": 565896,
-      "key": "sha256/458e25a725a8b119bc9b5a96230742d33d13de097ac2f3c83c78f9f0fdb51910/audio/music/score-lead-1.mp3",
+      "sha256": "f38d1df4d056f74e7f612e71b7bb144f9702ccd36b1149c287ced8b8b3be387c",
+      "bytes": 566112,
+      "key": "sha256/f38d1df4d056f74e7f612e71b7bb144f9702ccd36b1149c287ced8b8b3be387c/audio/music/score-lead-1.mp3",
       "contentType": "audio/mpeg"
     },
     {
       "path": "/audio/music/score-pad-1.mp3",
-      "sha256": "2670e19c693c48b7d85d9eece72c7e54b3f01e8e035fb8b79544f8884bfb1a4a",
-      "bytes": 616464,
-      "key": "sha256/2670e19c693c48b7d85d9eece72c7e54b3f01e8e035fb8b79544f8884bfb1a4a/audio/music/score-pad-1.mp3",
+      "sha256": "48456185b852655360e2f8698eb5c540d07f61aa5b137326070b90e26dd14b6f",
+      "bytes": 617520,
+      "key": "sha256/48456185b852655360e2f8698eb5c540d07f61aa5b137326070b90e26dd14b6f/audio/music/score-pad-1.mp3",
       "contentType": "audio/mpeg"
     },
     {
       "path": "/audio/music/score-pulse-1.mp3",
-      "sha256": "2e2e221afb381e3239aaf79332fb3524e1b17f3c51c4031c33ec0d3f676504d8",
-      "bytes": 706968,
-      "key": "sha256/2e2e221afb381e3239aaf79332fb3524e1b17f3c51c4031c33ec0d3f676504d8/audio/music/score-pulse-1.mp3",
+      "sha256": "b738d2e0d1e82d44f6d996dd6e6d6c728104a8a7e8625a87ce9812cef99499a9",
+      "bytes": 613920,
+      "key": "sha256/b738d2e0d1e82d44f6d996dd6e6d6c728104a8a7e8625a87ce9812cef99499a9/audio/music/score-pulse-1.mp3",
       "contentType": "audio/mpeg"
     },
     {
@@ -163,10 +163,73 @@
       "contentType": "audio/mpeg"
     },
     {
+      "path": "/audio/music/stinger-smash-1.mp3",
+      "sha256": "4f244ce9a4379e86ce3f519f8277185a75307152065db75bfd35bc4de68049bd",
+      "bytes": 56928,
+      "key": "sha256/4f244ce9a4379e86ce3f519f8277185a75307152065db75bfd35bc4de68049bd/audio/music/stinger-smash-1.mp3",
+      "contentType": "audio/mpeg"
+    },
+    {
+      "path": "/audio/music/stinger-smash-2.mp3",
+      "sha256": "232d2e81f9ed477de6514b5b13c7295b9e98e27e4ede56b5bd2105fce16957e0",
+      "bytes": 56472,
+      "key": "sha256/232d2e81f9ed477de6514b5b13c7295b9e98e27e4ede56b5bd2105fce16957e0/audio/music/stinger-smash-2.mp3",
+      "contentType": "audio/mpeg"
+    },
+    {
+      "path": "/audio/music/stinger-smash-3.mp3",
+      "sha256": "975dcdf96f088af172b844d233f2a267dbc12b573ac23a8eeb413a3a484ae2e6",
+      "bytes": 56760,
+      "key": "sha256/975dcdf96f088af172b844d233f2a267dbc12b573ac23a8eeb413a3a484ae2e6/audio/music/stinger-smash-3.mp3",
+      "contentType": "audio/mpeg"
+    },
+    {
+      "path": "/audio/music/stinger-smash-4.mp3",
+      "sha256": "8a6380c53509c2b3285f426721d2ee4a0e0220a1b41c226f0c42b420ffafd3ce",
+      "bytes": 56592,
+      "key": "sha256/8a6380c53509c2b3285f426721d2ee4a0e0220a1b41c226f0c42b420ffafd3ce/audio/music/stinger-smash-4.mp3",
+      "contentType": "audio/mpeg"
+    },
+    {
+      "path": "/audio/music/stinger-smash-5.mp3",
+      "sha256": "b6935882aa8331bb192b82ca098f068a47ac2ca6d42dddd3d4da58b22864c07e",
+      "bytes": 56784,
+      "key": "sha256/b6935882aa8331bb192b82ca098f068a47ac2ca6d42dddd3d4da58b22864c07e/audio/music/stinger-smash-5.mp3",
+      "contentType": "audio/mpeg"
+    },
+    {
       "path": "/audio/music/title-1.mp3",
-      "sha256": "da0e824b6e038eb131942df4f62f2ffd26dc65bb85a52cefc52e4f68b8a82541",
-      "bytes": 777696,
-      "key": "sha256/da0e824b6e038eb131942df4f62f2ffd26dc65bb85a52cefc52e4f68b8a82541/audio/music/title-1.mp3",
+      "sha256": "23410781152c704ad8ad94527d6438260a80c77ff4575ce2ccc4bc3fc92b6e0f",
+      "bytes": 730608,
+      "key": "sha256/23410781152c704ad8ad94527d6438260a80c77ff4575ce2ccc4bc3fc92b6e0f/audio/music/title-1.mp3",
+      "contentType": "audio/mpeg"
+    },
+    {
+      "path": "/audio/sfx/bank-whoosh-1.mp3",
+      "sha256": "8a134c22db37aea55b955d2497414ab9e0e88ba69364d4d5c0ecbb74ed4ba849",
+      "bytes": 15600,
+      "key": "sha256/8a134c22db37aea55b955d2497414ab9e0e88ba69364d4d5c0ecbb74ed4ba849/audio/sfx/bank-whoosh-1.mp3",
+      "contentType": "audio/mpeg"
+    },
+    {
+      "path": "/audio/sfx/bank-whoosh-2.mp3",
+      "sha256": "e58f5bbad2e479be8d4284618a4662de91b4bce61ee44c3c8e28218ba1853807",
+      "bytes": 16608,
+      "key": "sha256/e58f5bbad2e479be8d4284618a4662de91b4bce61ee44c3c8e28218ba1853807/audio/sfx/bank-whoosh-2.mp3",
+      "contentType": "audio/mpeg"
+    },
+    {
+      "path": "/audio/sfx/bank-whoosh-3.mp3",
+      "sha256": "f2d0c04f2d8b43a9ed14f776678da817f1788c22cc2aaca804b51bc8ba1393d5",
+      "bytes": 17712,
+      "key": "sha256/f2d0c04f2d8b43a9ed14f776678da817f1788c22cc2aaca804b51bc8ba1393d5/audio/sfx/bank-whoosh-3.mp3",
+      "contentType": "audio/mpeg"
+    },
+    {
+      "path": "/audio/sfx/bank-whoosh-4.mp3",
+      "sha256": "f4e64f65181267637fb8f73d816d3a3a6bfb2b2b0de084bdf1eeb1d0a3ef7b0f",
+      "bytes": 18720,
+      "key": "sha256/f4e64f65181267637fb8f73d816d3a3a6bfb2b2b0de084bdf1eeb1d0a3ef7b0f/audio/sfx/bank-whoosh-4.mp3",
       "contentType": "audio/mpeg"
     },
     {
@@ -331,6 +394,13 @@
       "contentType": "audio/mpeg"
     },
     {
+      "path": "/audio/sfx/contour-hum-1.mp3",
+      "sha256": "44bdb4c0694814e8bd6212aab6adf849fc06a898cb781fe1d290d0c1448927f4",
+      "bytes": 59904,
+      "key": "sha256/44bdb4c0694814e8bd6212aab6adf849fc06a898cb781fe1d290d0c1448927f4/audio/sfx/contour-hum-1.mp3",
+      "contentType": "audio/mpeg"
+    },
+    {
       "path": "/audio/sfx/contour-lock-1.mp3",
       "sha256": "c72b157fd619b67c48926b4ab64a6a69cf5179f9a2627a456be8b5a730b3ca28",
       "bytes": 20736,
@@ -468,6 +538,13 @@
       "sha256": "7b0a83f925f93e40ff940ba293179dfe6cd3ce5562b2da673286e41e9826c425",
       "bytes": 56640,
       "key": "sha256/7b0a83f925f93e40ff940ba293179dfe6cd3ce5562b2da673286e41e9826c425/audio/sfx/engine-scout-1.mp3",
+      "contentType": "audio/mpeg"
+    },
+    {
+      "path": "/audio/sfx/flight-air-1.mp3",
+      "sha256": "88e27ad8703e9e63e8048f6e6f752f6a2cb1b32aa46d86ff7caa250b00a0fe85",
+      "bytes": 59616,
+      "key": "sha256/88e27ad8703e9e63e8048f6e6f752f6a2cb1b32aa46d86ff7caa250b00a0fe85/audio/sfx/flight-air-1.mp3",
       "contentType": "audio/mpeg"
     },
     {
@@ -856,6 +933,20 @@
       "contentType": "audio/mpeg"
     },
     {
+      "path": "/audio/sfx/loot-break-3.mp3",
+      "sha256": "5fa3b214ff9a89ebdcbc989df0c2a04682220fd35222a4124daf806d5cfcba9e",
+      "bytes": 13896,
+      "key": "sha256/5fa3b214ff9a89ebdcbc989df0c2a04682220fd35222a4124daf806d5cfcba9e/audio/sfx/loot-break-3.mp3",
+      "contentType": "audio/mpeg"
+    },
+    {
+      "path": "/audio/sfx/loot-break-4.mp3",
+      "sha256": "48679a89aad71e42b253bdc64c94171ce9b81a63d42c2f9622c936b375fa2bbd",
+      "bytes": 13176,
+      "key": "sha256/48679a89aad71e42b253bdc64c94171ce9b81a63d42c2f9622c936b375fa2bbd/audio/sfx/loot-break-4.mp3",
+      "contentType": "audio/mpeg"
+    },
+    {
       "path": "/audio/sfx/loot-pickup-1.mp3",
       "sha256": "a7a26cd74a94dfd9c3a1764012a2a25874353957593134a0918ad70c1a26a2eb",
       "bytes": 14400,
@@ -1003,6 +1094,27 @@
       "contentType": "audio/mpeg"
     },
     {
+      "path": "/audio/sfx/thrust-burst-1.mp3",
+      "sha256": "111fdaf8eb3bd21ff6b1880d5e186a034df1d2cdf53cf72e816080aed4405cde",
+      "bytes": 13872,
+      "key": "sha256/111fdaf8eb3bd21ff6b1880d5e186a034df1d2cdf53cf72e816080aed4405cde/audio/sfx/thrust-burst-1.mp3",
+      "contentType": "audio/mpeg"
+    },
+    {
+      "path": "/audio/sfx/thrust-burst-2.mp3",
+      "sha256": "969bd3d0b2d2c0b505742ed3a20e94a83aaf53350eba18d12e608474109617dc",
+      "bytes": 13824,
+      "key": "sha256/969bd3d0b2d2c0b505742ed3a20e94a83aaf53350eba18d12e608474109617dc/audio/sfx/thrust-burst-2.mp3",
+      "contentType": "audio/mpeg"
+    },
+    {
+      "path": "/audio/sfx/thrust-burst-3.mp3",
+      "sha256": "e526b428ef32cc88dc5e1383d8094f3ff88d3f0b458e6453ae56fb2159b2a27a",
+      "bytes": 14064,
+      "key": "sha256/e526b428ef32cc88dc5e1383d8094f3ff88d3f0b458e6453ae56fb2159b2a27a/audio/sfx/thrust-burst-3.mp3",
+      "contentType": "audio/mpeg"
+    },
+    {
       "path": "/audio/sfx/tow-creak-1.mp3",
       "sha256": "f52d9a4e759591577b97ad0d3ccc48d2103c3339f718bbe7105c44c0ca93ac21",
       "bytes": 16080,
@@ -1077,6 +1189,20 @@
       "sha256": "729b4f37e03cdf6e7cc094c65262dfd2af2b939b44575daa760017e7569bb677",
       "bytes": 27504,
       "key": "sha256/729b4f37e03cdf6e7cc094c65262dfd2af2b939b44575daa760017e7569bb677/audio/sfx/tow-snap-1.mp3",
+      "contentType": "audio/mpeg"
+    },
+    {
+      "path": "/audio/sfx/tow-snap-2.mp3",
+      "sha256": "3343d5aec14d75e986a8573d6e88767daf7b0ed26f38c954c1d6e5ed7d865350",
+      "bytes": 27432,
+      "key": "sha256/3343d5aec14d75e986a8573d6e88767daf7b0ed26f38c954c1d6e5ed7d865350/audio/sfx/tow-snap-2.mp3",
+      "contentType": "audio/mpeg"
+    },
+    {
+      "path": "/audio/sfx/tow-snap-3.mp3",
+      "sha256": "d5f97acb5484c86852a7c24a36baba550779b94d6f12ec2fac37ca97beb0e37a",
+      "bytes": 27552,
+      "key": "sha256/d5f97acb5484c86852a7c24a36baba550779b94d6f12ec2fac37ca97beb0e37a/audio/sfx/tow-snap-3.mp3",
       "contentType": "audio/mpeg"
     },
     {

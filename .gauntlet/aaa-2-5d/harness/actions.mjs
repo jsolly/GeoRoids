@@ -108,11 +108,11 @@ async function throwTowCable(observer, rockId) {
 }
 
 /**
- * Counts the server's motion restarts from a read of the ship on. Each server impulse on the
- * hull starts a new motion epoch and snaps the page back to the server's pose; a hull held
- * against a rock (the game's contact livelock) restarts it on every tick, so none of the
- * pilot's input lands. A step that times out reports the count, so a pin reads as the game
- * fault it is, not a harness steering fault.
+ * Counts the server's motion restarts from a read of the ship on. The server starts a new
+ * motion epoch when it moves the hull itself (a respawn, a furnace transit, a blow the page
+ * never saw, a refused pose) and the page takes up its pose. An honest flight needs almost none,
+ * so a step that times out reports the count: many mean the server is fighting the pilot, a
+ * game fault and not a harness steering fault.
  */
 function motionRestarts(first) {
   const from = first?.ship.motionEpoch;
@@ -122,9 +122,9 @@ function motionRestarts(first) {
   };
 }
 
-function pinnedNote(restarts) {
+function restartsNote(restarts) {
   return restarts > 60
-    ? `; the server restarted the ship's motion ${restarts} times (ship pinned by a contact)`
+    ? `; the server restarted the ship's motion ${restarts} times (the server kept taking the hull)`
     : '';
 }
 
@@ -520,7 +520,7 @@ export const actions = {
       const restartCount = restarts(observer.lastState);
       return {
         achieved: false,
-        reason: `tow did not latch (${thrown.result}, aim error ${aimError}, gap ${Math.round(gap)})${pinnedNote(restartCount)}`,
+        reason: `tow did not latch (${thrown.result}, aim error ${aimError}, gap ${Math.round(gap)})${restartsNote(restartCount)}`,
         outcome,
         motionRestarts: restartCount,
         ...observer.inputReport(),
@@ -638,7 +638,7 @@ export const actions = {
     const restartCount = restarts(last);
     return {
       achieved: false,
-      reason: `timeout${pinnedNote(restartCount)}`,
+      reason: `timeout${restartsNote(restartCount)}`,
       motionRestarts: restartCount,
       shipToHearth: last ? Math.round(distance(last.ship, furnace)) : null,
       rockToHearth: lastRock ? Math.round(distance(lastRock, furnace)) : null,
@@ -651,7 +651,7 @@ export const actions = {
    * scene stands the target beside the haul line, near enough that the cargo trailing straight
    * behind on its cable strikes it while the narrower hull passes clear, so this is one
    * straight run along the line at cruise. The cargo shatters on a hard blow
-   * (IMPACT.CARGO_SMASH), which ends the tow.
+   * (IMPACT.CARGO_SMASH_IMPULSE), which ends the tow.
    */
   async smash(ctx, step) {
     const observer = ctx.observer;
@@ -711,7 +711,7 @@ export const actions = {
     const restartCount = restarts(observer.lastState);
     return {
       achieved: false,
-      reason: `timeout; the cargo came within ${closest === null ? '?' : Math.round(closest)} of the target's rim${pinnedNote(restartCount)}`,
+      reason: `timeout; the cargo came within ${closest === null ? '?' : Math.round(closest)} of the target's rim${restartsNote(restartCount)}`,
       motionRestarts: restartCount,
       ...observer.inputReport(),
     };

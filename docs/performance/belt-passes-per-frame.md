@@ -255,6 +255,11 @@ The set is bounded by `FRAGMENT.WORLD_CAP`, and a break counts its sector's
 share by walking that set, never the belt, so the work is at most a hundred
 rows however large the belt grows.
 
+Measured on a staged scene of 160 rocks with one break every 8 frames, timing
+`GameEngine.advanceOneFrame` over 1,500 frames, two runs each: p95 0.525 and
+0.617 ms before fragments (and the contact, tow and prediction changes that
+landed with them), 0.578 and 0.747 ms after, 10% and 21% more.
+
 The motion pass re-files every rock each frame, so `AsteroidSpatialIndex`
 keeps each rock's hull radius on its entry instead of re-measuring the outline
 on every move: `move` only re-files a rock whose position changed, and `refit`

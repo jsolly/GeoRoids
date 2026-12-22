@@ -65,7 +65,9 @@
       <span class="console-corner br" aria-hidden="true"></span>
       <header class="brand">
         <div class="logo-frame">
-          <h1 id="game-title"><TitleWordmark /></h1>
+          <!-- The heading is the plain word; the drawn wordmark beside it is decoration. -->
+          <h1 id="game-title" class="sr-only">GeoRoids</h1>
+          <TitleWordmark />
         </div>
         <p class="tagline">
           <span class="tagline-rule" aria-hidden="true"></span>
@@ -337,11 +339,6 @@
       background-position: 0% 0;
     }
   }
-  .brand h1 {
-    position: relative;
-    margin: 0;
-    line-height: 0;
-  }
   .tagline {
     display: flex;
     align-items: center;
@@ -593,13 +590,13 @@
     background: transparent;
   }
   .start-screen[data-motion='on'].launching .console {
-    animation: console-out 420ms cubic-bezier(0.55, 0, 0.75, 0.2) forwards;
+    animation: console-out 200ms cubic-bezier(0.55, 0, 0.75, 0.2) forwards;
   }
   .start-screen[data-motion='on'].launching .spec {
-    animation: spec-out 420ms cubic-bezier(0.55, 0, 0.75, 0.2) forwards;
+    animation: spec-out 200ms cubic-bezier(0.55, 0, 0.75, 0.2) forwards;
   }
   .start-screen[data-motion='on'].launching .launch {
-    animation: launch-out 300ms ease-in forwards;
+    animation: launch-out 180ms ease-in forwards;
   }
   @keyframes console-out {
     to {
@@ -620,21 +617,24 @@
     }
   }
 
-  /* Phones: logo, hero shot, the chosen hull's figures, the ship cards and the launch button
-     all in the first screen, in the flow (never floating over anything); the callsign, the
-     settings and the co-op invite follow. A blank callsign gets a generated one. */
+  /* Phones: one screen holds it all, in the flow (never floating over anything): logo, hero
+     shot, the chosen hull's figures, the ship cards, the callsign, the settings, the launch
+     button and the co-op invite; only the field manual link sits below. The hero shot takes
+     whatever height is left. A blank callsign gets a generated one. */
   @media (max-width: 760px) {
     .layout {
       display: flex;
       flex-direction: column;
-      gap: 10px;
-      padding: max(10px, env(safe-area-inset-top)) 12px max(14px, env(safe-area-inset-bottom));
+      gap: 8px;
+      min-height: 100dvh;
+      padding: max(8px, env(safe-area-inset-top)) 12px max(10px, env(safe-area-inset-bottom));
       background: linear-gradient(
         180deg,
-        rgb(3 7 18 / 40%) 0,
-        rgb(3 7 18 / 0%) 14%,
-        rgb(3 7 18 / 0%) 42%,
-        rgb(3 7 18 / 82%) 56%
+        rgb(3 7 18 / 88%) 0,
+        rgb(3 7 18 / 50%) 9%,
+        rgb(3 7 18 / 0%) 15%,
+        rgb(3 7 18 / 0%) 40%,
+        rgb(3 7 18 / 90%) 50%
       );
     }
     .console {
@@ -646,16 +646,21 @@
     .brand {
       order: 0;
     }
+    .brand {
+      gap: 2px;
+    }
     .logo-frame {
-      width: min(100%, 21rem);
-      padding: 8px 20px 4px;
+      width: min(100%, 16rem);
+      padding: 6px 18px 2px;
     }
     .tagline {
-      font-size: 0.85rem;
+      gap: 8px;
+      font-size: 0.78rem;
     }
     .stage-window {
       order: 1;
-      flex: 1 0 30dvh;
+      flex: 1 1 200px;
+      min-height: 170px;
     }
     .spec {
       order: 2;
@@ -664,35 +669,72 @@
     .picker {
       order: 3;
     }
-    .launch {
+    .pilot {
       order: 4;
-      padding-top: 2px;
+      grid-template-columns: auto 1fr;
+      align-items: center;
+      gap: 12px;
+    }
+    .console :global(.pilot-input) {
+      height: 40px;
+    }
+    .settings {
+      order: 5;
+    }
+    .settings :global(.preferences) {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0 18px;
+    }
+    .settings :global(.setting) {
+      justify-content: space-between;
+      min-height: 36px;
+    }
+    .settings :global(.setting-label) {
+      flex: 1;
+      font-size: 0.72rem;
+    }
+    .settings :global(.setting-switch) {
+      flex: none;
     }
     .notice,
     .join-error {
-      order: 5;
-    }
-    .pilot {
       order: 6;
     }
-    .settings {
+    .launch {
       order: 7;
     }
     .enter {
       width: 100%;
-      min-height: 58px;
-      font-size: 1.2rem;
+      min-height: 52px;
+      font-size: 1.1rem;
     }
     .crew-call {
       order: 8;
-      margin-top: 6px;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 2px 12px;
+      margin-top: 0;
+      padding-top: 8px;
+    }
+    .crew-call .eyebrow {
+      font-size: 0.7rem;
+    }
+    .crew-call-copy {
+      grid-column: 1;
+      font-size: 0.74rem;
+      line-height: 1.3;
+    }
+    .crew-call .invite {
+      grid-column: 2;
+      grid-row: 1 / span 2;
     }
     .manual-link {
       order: 9;
     }
     .start-screen[data-motion='on'].launching .console > *,
     .start-screen[data-motion='on'].launching .spec {
-      animation: sheet-out 420ms cubic-bezier(0.55, 0, 0.75, 0.2) forwards;
+      animation: sheet-out 200ms cubic-bezier(0.55, 0, 0.75, 0.2) forwards;
     }
     @keyframes sheet-out {
       to {

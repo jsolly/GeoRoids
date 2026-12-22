@@ -6,6 +6,7 @@
  * by play's contour ink and floor lights, as in the WebGL2 stage.
  */
 
+import type { ShipKitId } from '../../../shared-types';
 import { CONTOUR_INK, type ContourInkStyle } from '../scene/floorLook';
 import { shadeRockFacet } from '../scene/rockLight';
 import {
@@ -23,15 +24,19 @@ import {
   FLOOR_INK_FLOATS,
   floorInk,
   GRID_COLOR,
+  GRID_WEIGHTS,
+  isHull,
   type StageDecal,
   type StageFloor,
   type StageFrame,
-  type StageLines,
+  type StageGrids,
   type StageMeshInstance,
   type StageMeshKey,
+  type StageReflection,
   type StageStreak,
   stageRimEdge,
 } from './stageScene';
+import { addStageSheen, mirrorFade, undersideShade } from './stageSurface';
 
 function channel(value: number): number {
   return Math.round(Math.min(1, Math.max(0, tonemapShoulder(value))) * 255);
@@ -69,6 +74,8 @@ export class CanvasStageRenderer {
   private facetCount = 0;
   private readonly surface: ResolvedSurface = { base: [0, 0, 0], gloss: 0, emissive: [0, 0, 0] };
   private readonly shaded: Rgb = [0, 0, 0];
+  private readonly facing: Rgb = [0, 0, 0];
+  private readonly toEye: Rgb = [0, 0, 0];
   private readonly line: ContourInkStyle = { color: [0, 0, 0], alpha: 0, halfWidth: 0, glow: 0 };
   private readonly lit: ContourInkStyle = { color: [0, 0, 0], alpha: 0, halfWidth: 0, glow: 0 };
   private readonly p0: Projected = { x: 0, y: 0, depth: 0 };
@@ -79,11 +86,16 @@ export class CanvasStageRenderer {
 
   constructor(
     private readonly ctx: CanvasRenderingContext2D,
-    private readonly meshes: Readonly<Record<StageMeshKey, StageMesh>>,
+    private meshes: Readonly<Record<StageMeshKey, StageMesh>>,
     private readonly floor: StageFloor,
-    private readonly grid: StageLines,
+    private readonly grids: StageGrids,
     private readonly stars: readonly StageStreak[]
   ) {}
+
+  /** Swap both hulls for newly fitted ones. */
+  setShips(ships: Readonly<Record<ShipKitId, StageMesh>>): void {
+    this.meshes = { ...this.meshes, ...ships };
+  }
 
   draw(frame: StageFrame, dpr: number): void {
     const ctx = this.ctx;
@@ -103,7 +115,7 @@ export class CanvasStageRenderer {
     this.floorLines(frame);
     ctx.globalCompositeOperation = 'lighter';
     for (const decal of frame.decals) {
-      if (decal.z < 1) {
+      if (decal.z < 1 && decal.shadow !== true) {
         this.decal(view, decal);
       }
     }
@@ -112,12 +124,32 @@ export class CanvasStageRenderer {
     this.gridLines(frame);
     ctx.globalCompositeOperation = 'lighter';
     for (const decal of frame.decals) {
-      if (decal.z >= 1) {
+      if (decal.z >= 1 && decal.shadow !== true) {
         this.decal(view, decal);
       }
     }
     ctx.globalCompositeOperation = 'source-over';
-    this.paintMeshes(view, frame.bodies, frame.fresnel);
+    // The pads and everything else, then the hulls' contact shadows on what is already
+    // painted, then the hulls standing over them.
+    this.paintMeshes(
+      view,
+      frame.bodies.filter((body) => !isHull(body)),
+      frame.fresnel
+    );
+    for (const { body, deck } of frame.reflections) {
+      ctx.save();
+      this.clipToDeck(view, deck);
+      this.paintMeshes(view, [body], frame.fresnel, deck);
+      ctx.restore();
+    }
+    ctx.globalCompositeOperation = 'source-atop';
+    for (const decal of frame.decals) {
+      if (decal.shadow === true) {
+        this.decal(view, decal);
+      }
+    }
+    ctx.globalCompositeOperation = 'source-over';
+    this.paintMeshes(view, frame.bodies.filter(isHull), frame.fresnel);
     ctx.globalCompositeOperation = 'lighter';
     for (const streak of frame.streaks) {
       this.streak(view, streak, 1);
@@ -222,43 +254,66 @@ export class CanvasStageRenderer {
   }
 
   private gridLines(frame: StageFrame): void {
-    const { view, grid } = frame;
+    const { view } = frame;
     const ctx = this.ctx;
-    const segments = this.grid.segments;
-    const ca = Math.cos(grid.angle);
-    const sa = Math.sin(grid.angle);
-    const scale = grid.radius;
     const p0 = this.p0;
     const p1 = this.p1;
-    for (const heavy of [0, 1]) {
-      ctx.beginPath();
-      for (let i = 0; i < this.grid.index.length; i++) {
-        if (this.grid.index[i] !== heavy) {
-          continue;
+    for (const grid of frame.grids) {
+      const { segments, index } = this.grids[grid.lines];
+      const ca = Math.cos(grid.angle);
+      const sa = Math.sin(grid.angle);
+      const scale = grid.radius;
+      for (const [weight, look] of GRID_WEIGHTS.entries()) {
+        ctx.beginPath();
+        for (let i = 0; i < index.length; i++) {
+          if (index[i] !== weight) {
+            continue;
+          }
+          const ax = (segments[i * 4] as number) * scale;
+          const ay = (segments[i * 4 + 1] as number) * scale;
+          const bx = (segments[i * 4 + 2] as number) * scale;
+          const by = (segments[i * 4 + 3] as number) * scale;
+          projectPoint(view, grid.x + ca * ax - sa * ay, grid.y + sa * ax + ca * ay, grid.z, p0);
+          projectPoint(view, grid.x + ca * bx - sa * by, grid.y + sa * bx + ca * by, grid.z, p1);
+          ctx.moveTo(p0.x, p0.y);
+          ctx.lineTo(p1.x, p1.y);
         }
-        const ax = (segments[i * 4] as number) * scale;
-        const ay = (segments[i * 4 + 1] as number) * scale;
-        const bx = (segments[i * 4 + 2] as number) * scale;
-        const by = (segments[i * 4 + 3] as number) * scale;
-        projectPoint(view, grid.x + ca * ax - sa * ay, grid.y + sa * ax + ca * ay, grid.z, p0);
-        projectPoint(view, grid.x + ca * bx - sa * by, grid.y + sa * bx + ca * by, grid.z, p1);
-        ctx.moveTo(p0.x, p0.y);
-        ctx.lineTo(p1.x, p1.y);
+        ctx.strokeStyle = rgba(GRID_COLOR, grid.alpha * look.alpha);
+        ctx.lineWidth = look.halfWidth * 2;
+        ctx.stroke();
       }
-      ctx.strokeStyle = rgba(GRID_COLOR, grid.alpha * (heavy ? 0.75 : 0.4));
-      ctx.lineWidth = heavy ? 1.1 : 0.8;
-      ctx.stroke();
     }
+  }
+
+  private clipToDeck(view: StageView, deck: StageReflection['deck']): void {
+    const ctx = this.ctx;
+    ctx.beginPath();
+    for (let i = 0; i < 48; i++) {
+      const angle = (i / 48) * Math.PI * 2;
+      const p = projectPoint(
+        view,
+        deck[0] + Math.cos(angle) * deck[3],
+        deck[1] + Math.sin(angle) * deck[3],
+        deck[2],
+        this.p0
+      );
+      ctx.lineTo(p.x, p.y);
+    }
+    ctx.closePath();
+    ctx.clip();
   }
 
   private paintMeshes(
     view: StageView,
     instances: readonly StageMeshInstance[],
-    fresnel: number
+    fresnel: number,
+    deck?: StageReflection['deck']
   ): void {
     this.facetCount = 0;
     for (const instance of instances) {
-      this.collect(view, instance, fresnel);
+      if ((instance.alpha ?? 1) > 0.01) {
+        this.collect(view, instance, fresnel, deck);
+      }
     }
     const list = this.facets;
     const used = list.slice(0, this.facetCount).sort((a, b) => b.depth - a.depth);
@@ -278,7 +333,12 @@ export class CanvasStageRenderer {
     }
   }
 
-  private collect(view: StageView, instance: StageMeshInstance, fresnel: number): void {
+  private collect(
+    view: StageView,
+    instance: StageMeshInstance,
+    fresnel: number,
+    deck?: StageReflection['deck']
+  ): void {
     const light = view.lightFrame;
     const mesh = this.meshes[instance.mesh];
     const v = mesh.vertices;
@@ -289,6 +349,10 @@ export class CanvasStageRenderer {
     for (let i = 0; i < mesh.count; i += 3) {
       let depth = 0;
       let edge = 0;
+      let mx = 0;
+      let my = 0;
+      let mz = 0;
+      let modelZ = 0;
       for (let k = 0; k < 3; k++) {
         const at = (i + k) * stride;
         const x = v[at] as number;
@@ -302,6 +366,10 @@ export class CanvasStageRenderer {
           (m[2] as number) * x + (m[6] as number) * y + (m[10] as number) * z + (m[14] as number);
         const p = projectPoint(view, wx, wy, wz, points[k] as Projected);
         depth += p.depth;
+        mx += wx / 3;
+        my += wy / 3;
+        mz += wz / 3;
+        modelZ += z / 3;
         edge += v[at + 7] as number;
       }
       if (this.p0.depth <= 1 || this.p1.depth <= 1 || this.p2.depth <= 1) {
@@ -321,6 +389,13 @@ export class CanvasStageRenderer {
         (light[1] as number) * wnx + (light[4] as number) * wny + (light[7] as number) * wnz;
       const lnz =
         (light[2] as number) * wnx + (light[5] as number) * wny + (light[8] as number) * wnz;
+      if (deck) {
+        // The mirror image is translucent: only the faces turned to the eye may show.
+        const seen = wnx * (view.eye[0] - mx) - wnz * (view.eye[2] - mz) + wny * (view.eye[1] - my);
+        if (seen <= 0) {
+          continue;
+        }
+      }
       const tone = v[at + 6] as number;
       const material = Math.floor(tone + 0.001);
       if (instance.mineral === undefined) {
@@ -350,6 +425,27 @@ export class CanvasStageRenderer {
           },
           this.shaded
         );
+        // The close camera's own terms, at the facet's middle, as the WebGL2 stage adds per pixel.
+        const shade = 1 - fresnel * (1 - undersideShade(modelZ));
+        for (const c of CHANNELS) {
+          const glow = this.surface.emissive[c];
+          this.shaded[c] = (this.shaded[c] - glow) * shade + glow;
+        }
+        const ex = view.eye[0] - mx;
+        const ey = view.eye[1] - my;
+        const ez = view.eye[2] - mz;
+        const away = Math.hypot(ex, ey, ez);
+        for (const row of CHANNELS) {
+          this.toEye[row] =
+            ((light[row] as number) * ex +
+              (light[row + 3] as number) * ey +
+              (light[row + 6] as number) * ez) /
+            away;
+        }
+        this.facing[0] = lnx;
+        this.facing[1] = lny;
+        this.facing[2] = lnz;
+        addStageSheen(this.shaded, this.facing, this.toEye, this.surface.gloss * fresnel);
       } else {
         shadeRockFacet(
           {
@@ -386,7 +482,12 @@ export class CanvasStageRenderer {
       facet.y1 = this.p1.y;
       facet.x2 = this.p2.x;
       facet.y2 = this.p2.y;
-      facet.style = `rgb(${channel(this.shaded[0])},${channel(this.shaded[1])},${channel(this.shaded[2])})`;
+      const alpha =
+        Math.min(1, instance.alpha ?? 1) * (deck ? mirrorFade(deck[2] - mz, deck[3]) : 1);
+      facet.style =
+        alpha < 1
+          ? `rgba(${channel(this.shaded[0])},${channel(this.shaded[1])},${channel(this.shaded[2])},${alpha.toFixed(3)})`
+          : `rgb(${channel(this.shaded[0])},${channel(this.shaded[1])},${channel(this.shaded[2])})`;
     }
   }
 
@@ -398,12 +499,17 @@ export class CanvasStageRenderer {
     if (c.depth <= 1) {
       return;
     }
-    const ex = projectPoint(view, decal.x + reach, decal.y, decal.z, this.p1);
-    const ax = ex.x - c.x;
-    const ay = ex.y - c.y;
-    const ey = projectPoint(view, decal.x, decal.y + reach, decal.z, this.p2);
-    const bx = ey.x - c.x;
-    const by = ey.y - c.y;
+    // Measured close in: a wide decal's rim can lie behind the launch's close camera.
+    const step = reach * 0.1;
+    const ex = projectPoint(view, decal.x + step, decal.y, decal.z, this.p1);
+    const ey = projectPoint(view, decal.x, decal.y + step, decal.z, this.p2);
+    if (ex.depth <= 1 || ey.depth <= 1) {
+      return;
+    }
+    const ax = (ex.x - c.x) * 10;
+    const ay = (ex.y - c.y) * 10;
+    const bx = (ey.x - c.x) * 10;
+    const by = (ey.y - c.y) * 10;
     ctx.save();
     ctx.transform(ax, ay, bx, by, c.x, c.y);
     const gradient = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
@@ -466,7 +572,10 @@ export class CanvasStageRenderer {
 
 /** Width (in glow radii) and strength of the strokes that approximate a streak's falloff. */
 const STREAK_LAYERS: readonly (readonly [number, number])[] = [
-  [3.2, 0.12],
-  [1.7, 0.3],
-  [0.7, 0.75],
+  [3.4, 0.05],
+  [2.7, 0.08],
+  [2.1, 0.12],
+  [1.5, 0.18],
+  [1, 0.28],
+  [0.55, 0.42],
 ];

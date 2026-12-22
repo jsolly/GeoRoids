@@ -33,6 +33,8 @@
               style:clip-path={`inset(0 ${100 - Math.round(stat.share * 100)}% 0 0)`}
             ></span>
             <span class="spec-rival" style:left={`${Math.round(stat.rival * 100)}%`}></span>
+            <!-- A light runs down each bar once when the hull changes. -->
+            {#key kit}<span class="spec-flash"></span>{/key}
           </span>
         </dd>
       </div>
@@ -179,6 +181,36 @@
     filter: drop-shadow(0 0 5px rgb(252 211 77 / 55%));
     transition: clip-path 420ms cubic-bezier(0.2, 0.8, 0.2, 1);
   }
+  .spec-flash {
+    position: absolute;
+    inset: -3px 0;
+    background: linear-gradient(
+      90deg,
+      transparent 0%,
+      rgb(255 251 235 / 0%) 40%,
+      rgb(255 251 235 / 85%) 50%,
+      rgb(255 251 235 / 0%) 60%,
+      transparent 100%
+    );
+    background-size: 250% 100%;
+    background-position: 140% 0;
+    opacity: 0;
+    pointer-events: none;
+    mix-blend-mode: screen;
+  }
+  :global(.start-screen[data-motion='on']) .spec-flash {
+    animation: spec-flash 560ms cubic-bezier(0.3, 0.6, 0.2, 1);
+  }
+  @keyframes spec-flash {
+    0% {
+      opacity: 1;
+      background-position: 140% 0;
+    }
+    100% {
+      opacity: 0.2;
+      background-position: -40% 0;
+    }
+  }
   .spec-rival {
     position: absolute;
     top: -3px;
@@ -233,10 +265,23 @@
     font-size: 0.82rem;
     line-height: 1.5;
   }
+  /* Phones: name and role on one line over the four figures, on a solid plate so the stage
+     never shows through the numbers. */
   @media (max-width: 760px) {
     .ship-spec {
-      padding: 10px 12px;
-      gap: 2px;
+      grid-template-columns: auto minmax(0, 1fr);
+      align-items: baseline;
+      gap: 2px 10px;
+      padding: 8px 12px;
+      background:
+        linear-gradient(90deg, rgb(94 234 212 / 55%), rgb(94 234 212 / 0%)) 0 0 / 60% 1px no-repeat,
+        linear-gradient(180deg, rgb(94 234 212 / 70%), rgb(94 234 212 / 10%)) 0 0 / 1px 100%
+          no-repeat,
+        rgb(4 10 20 / 97%);
+    }
+    .spec-stats,
+    .spec-ability {
+      grid-column: 1 / -1;
     }
     .ship-spec::before,
     .ship-spec::after,
@@ -246,7 +291,7 @@
       display: none;
     }
     .spec-name {
-      font-size: 1.4rem;
+      font-size: 1.3rem;
     }
     .spec-role {
       font-size: 0.8rem;
@@ -273,6 +318,9 @@
     .spec-fill,
     .spec-rival {
       transition: none;
+    }
+    .spec-flash {
+      animation: none !important;
     }
   }
 </style>

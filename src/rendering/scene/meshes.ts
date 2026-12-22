@@ -5,15 +5,7 @@
  * `r`, which is how drawn bounds match hit sizes.
  */
 
-import {
-  kitSlots,
-  type LoadoutSlot,
-  modulesForSlot,
-  type ShipLoadout,
-  STOCK_LOADOUT,
-  withModule,
-} from '../../../shared/loadout';
-import { HAULER_UTILITY_IDS } from '../../../shared/shipUtilities';
+import { type ShipLoadout, STOCK_LOADOUT } from '../../../shared/loadout';
 import type { HaulerUtilityId, ShipKitId } from '../../../shared-types';
 import { EO_OUTLINES, type EoOutlineId } from '../../entities/satellite/eoOutlines';
 import {
@@ -29,7 +21,7 @@ import {
   type Point2,
   pillowHeightAt,
 } from './meshGeometry';
-import { buildShipModel, type ShipPartSlot } from './shipModels';
+import { buildShipModel } from './shipModels';
 
 const MESH_IDS = [
   'scout',
@@ -58,12 +50,19 @@ const MESH_IDS = [
 ] as const;
 export type MeshId = (typeof MESH_IDS)[number];
 
+/** What a crew hull's mesh was built from. */
+export interface ShipFit {
+  readonly kitId: ShipKitId;
+  readonly utility: HaulerUtilityId | null;
+  readonly loadout: ShipLoadout;
+}
+
 export interface MeshEntry {
   readonly id: string;
   /** First vertex in the atlas. */
   readonly base: number;
   readonly count: number;
-  /** Planar extent after normalization: 1 for every whole mesh, a refitted ship's part its own reach. */
+  /** Planar extent after normalization: 1, or a refitted hull's own reach at its stock hull's scale. */
   readonly extent: number;
   /** Body silhouette in the same normalized units, for 2D shadows and rims. */
   readonly silhouette: Float32Array;
@@ -72,16 +71,21 @@ export interface MeshEntry {
    * model was built in (a nozzle, a gun) lands on the drawn model after this scale.
    */
   readonly sourceScale: number;
+  /** Set on crew hulls. */
+  readonly ship?: ShipFit;
+  /** A refitted hull's stock hull, whose scale it is drawn at (`bankedReach`). */
+  readonly stock?: MeshEntry;
 }
 
 interface MeshAtlas {
   readonly vertices: Float32Array;
   readonly entries: Readonly<Record<MeshId, MeshEntry>>;
-  /** The pieces of a refitted ship: each kit's bare hull, bay tools and every module, by `partKey`. */
-  readonly parts: ReadonlyMap<string, MeshEntry>;
-  /** Vertex count of the largest mesh; vertex-pulled draws process this many per instance. */
-  readonly maxCount: number;
+  /** First vertex of the room kept behind the fixed meshes for refitted hulls (`shipFits.ts`). */
+  readonly fitBase: number;
 }
+
+/** Vertices of one page: a whole number of rows in the GPU's atlas, so a page uploads alone. */
+export const ATLAS_PAGE_VERTICES = 512;
 
 const BODY: PillowOptions = { relief: 0.26, rise: 0.32, material: MESH_MATERIAL.body };
 
@@ -353,16 +357,38 @@ function spiderBodyMesh(builder: MeshBuilder, marking: SpiderMarking): Point2[] 
   return [...abdomen, ...head];
 }
 
+/** The stock fit a ship mesh stands for, or null for every other mesh. */
+function stockFit(id: MeshId): ShipFit | null {
+  if (id === 'scout' || id === 'hauler') {
+    return { kitId: id, utility: null, loadout: STOCK_LOADOUT };
+  }
+  if (id.startsWith('hauler-')) {
+    const utility = id.slice('hauler-'.length) as HaulerUtilityId;
+    return { kitId: 'hauler', utility, loadout: STOCK_LOADOUT };
+  }
+  return null;
+}
+
+/** The shadow outline in model units, never reaching past the solid model that casts it. */
+export function fitSilhouette(body: readonly Point2[], scale: number, reach: number): Float32Array {
+  const silhouette: number[] = [];
+  for (const [x, y] of body) {
+    const distance = Math.hypot(x, y) * scale;
+    const fit = distance > reach ? reach / distance : 1;
+    silhouette.push(x * scale * fit, y * scale * fit);
+  }
+  return Float32Array.from(silhouette);
+}
+
 function buildMesh(
   id: MeshId,
   seed: number
-): { vertices: number[]; silhouette: number[]; sourceScale: number } {
+): { vertices: number[]; silhouette: Float32Array; sourceScale: number } {
   const builder = createMeshBuilder(seed);
   let body: readonly Point2[];
-  if (id === 'scout' || id === 'hauler') {
-    body = buildShipModel(builder, id, null);
-  } else if (id.startsWith('hauler-')) {
-    body = buildShipModel(builder, 'hauler', id.slice('hauler-'.length) as HaulerUtilityId);
+  const fit = stockFit(id);
+  if (fit) {
+    body = buildShipModel(builder, fit.kitId, fit.utility, fit.loadout);
   } else if (id.startsWith('eo-')) {
     body = eoMesh(builder, id.slice('eo-'.length) as EoOutlineId);
   } else if (id === 'loot-gem' || id === 'loot-gem-dense') {
@@ -384,105 +410,50 @@ function buildMesh(
   }
   const extent = meshPlanarExtent(builder.vertices);
   normalizeMeshExtent(builder.vertices);
-  // The shadow outline never reaches past the solid model that casts it.
-  const silhouette: number[] = [];
-  for (const point of body) {
-    const reach = Math.hypot(point[0], point[1]) / extent;
-    const fit = reach > 1 ? 1 / reach : 1;
-    silhouette.push((point[0] / extent) * fit, (point[1] / extent) * fit);
-  }
-  return { vertices: builder.vertices, silhouette, sourceScale: 1 / extent };
+  return {
+    vertices: builder.vertices,
+    silhouette: fitSilhouette(body, 1 / extent, 1),
+    sourceScale: 1 / extent,
+  };
 }
 
-function partKey(kitId: ShipKitId, slot: ShipPartSlot, id: string): string {
-  return `${kitId}/${slot}/${id}`;
-}
-
-/** Every ship piece as built on the whole ship, one per slot, in the kit outline's units. */
-function shipPieces(
-  kitId: ShipKitId,
-  utility: HaulerUtilityId | null,
-  loadout: ShipLoadout
-): { pieces: Map<ShipPartSlot, number[]>; extent: number } {
-  const builder = createMeshBuilder(MESH_IDS.indexOf(kitId) + 1);
-  const runs: { slot: ShipPartSlot; from: number }[] = [];
-  buildShipModel(builder, kitId, utility, loadout, {
-    part: (slot, _side, from) => runs.push({ slot, from }),
-  });
-  const pieces = new Map<ShipPartSlot, number[]>();
-  for (const [index, { slot, from }] of runs.entries()) {
-    const run = builder.vertices.slice(from, runs[index + 1]?.from ?? builder.vertices.length);
-    pieces.set(slot, [...(pieces.get(slot) ?? []), ...run]);
-  }
-  return { pieces, extent: meshPlanarExtent(builder.vertices) };
-}
-
-function buildAtlas(): MeshAtlas {
+function buildAtlas(fitVertices: number): MeshAtlas {
   const all: number[] = [];
   const entries = {} as Record<MeshId, MeshEntry>;
-  let maxCount = 0;
   for (const [index, id] of MESH_IDS.entries()) {
     const { vertices, silhouette, sourceScale } = buildMesh(id, index + 1);
     const count = vertices.length / MESH_FLOATS_PER_VERTEX;
+    const ship = stockFit(id);
     entries[id] = {
       id,
       base: all.length / MESH_FLOATS_PER_VERTEX,
       count,
       extent: meshPlanarExtent(vertices),
-      silhouette: Float32Array.from(silhouette),
+      silhouette,
       sourceScale,
+      ...(ship ? { ship } : {}),
     };
-    maxCount = Math.max(maxCount, count);
     for (const value of vertices) {
       all.push(value);
     }
   }
-  const parts = new Map<string, MeshEntry>();
-  const addPart = (key: string, kitId: ShipKitId, source: number[]): void => {
-    if (parts.has(key)) {
-      return;
-    }
-    // A module is drawn at its stock ship's scale, so it lands on the hull it was modelled on.
-    const { sourceScale, silhouette } = entries[kitId];
-    const vertices = source.map((value, index) =>
-      index % MESH_FLOATS_PER_VERTEX < 3 ? value * sourceScale : value
-    );
-    const count = vertices.length / MESH_FLOATS_PER_VERTEX;
-    parts.set(key, {
-      id: key,
-      base: all.length / MESH_FLOATS_PER_VERTEX,
-      count,
-      extent: meshPlanarExtent(vertices),
-      silhouette: key === partKey(kitId, 'core', '') ? silhouette : new Float32Array(0),
-      sourceScale,
-    });
-    maxCount = Math.max(maxCount, count);
-    for (const value of vertices) {
-      all.push(value);
-    }
-  };
-  for (const kitId of ['scout', 'hauler'] as const) {
-    const bare = shipPieces(kitId, null, STOCK_LOADOUT).pieces;
-    addPart(partKey(kitId, 'core', ''), kitId, bare.get('core') ?? []);
-    for (const slot of kitSlots(kitId)) {
-      for (const module of modulesForSlot(slot)) {
-        const fitted = shipPieces(kitId, null, withModule(STOCK_LOADOUT, module.id)).pieces;
-        addPart(partKey(kitId, slot, module.id), kitId, fitted.get(slot) ?? []);
-      }
-    }
-  }
-  for (const utility of HAULER_UTILITY_IDS) {
-    const fitted = shipPieces('hauler', utility, STOCK_LOADOUT).pieces;
-    addPart(partKey('hauler', 'utility', utility), 'hauler', fitted.get('utility') ?? []);
-  }
-  return { vertices: Float32Array.from(all), entries, parts, maxCount };
+  const fitBase =
+    Math.ceil(all.length / MESH_FLOATS_PER_VERTEX / ATLAS_PAGE_VERTICES) * ATLAS_PAGE_VERTICES;
+  const vertices = new Float32Array((fitBase + fitVertices) * MESH_FLOATS_PER_VERTEX);
+  vertices.set(all);
+  return { vertices, entries, fitBase };
 }
+
+/** Refitted hulls held at once: more distinct refits than ever share a screen. */
+export const FIT_SLOTS = 16;
+/** Vertices each has room for, in whole pages. */
+export const FIT_VERTICES = 20 * ATLAS_PAGE_VERTICES;
 
 let atlas: MeshAtlas | null = null;
 
 /** The one mesh atlas both backends draw from, built on first use. */
 export function meshAtlas(): MeshAtlas {
-  atlas ??= buildAtlas();
+  atlas ??= buildAtlas(FIT_SLOTS * FIT_VERTICES);
   return atlas;
 }
 
@@ -491,42 +462,6 @@ export function shipMeshId(kitId: ShipKitId, utility: HaulerUtilityId | null): M
     return `hauler-${utility}`;
   }
   return kitId;
-}
-
-const refits = new Map<string, readonly MeshEntry[]>();
-
-/**
- * The meshes a flying ship is drawn from: one for the stock fit, else the bare
- * hull and each fitted module, so a refit shows on the hull in flight.
- */
-export function shipMeshes(
-  kitId: ShipKitId,
-  utility: HaulerUtilityId | null,
-  loadout: ShipLoadout
-): readonly MeshEntry[] {
-  const { entries, parts } = meshAtlas();
-  const slots: readonly LoadoutSlot[] = kitSlots(kitId);
-  if (slots.every((slot) => loadout[slot] === STOCK_LOADOUT[slot])) {
-    return [entries[shipMeshId(kitId, utility)]];
-  }
-  const key = [kitId, utility, ...slots.map((slot) => loadout[slot])].join('/');
-  let meshes = refits.get(key);
-  if (!meshes) {
-    const keys = [
-      partKey(kitId, 'core', ''),
-      ...(utility ? [partKey(kitId, 'utility', utility)] : []),
-      ...slots.map((slot) => partKey(kitId, slot, loadout[slot])),
-    ];
-    meshes = keys.map((part) => {
-      const mesh = parts.get(part);
-      if (!mesh) {
-        throw new Error(`No ship part ${part} in the mesh atlas`);
-      }
-      return mesh;
-    });
-    refits.set(key, meshes);
-  }
-  return meshes;
 }
 
 export function eoMeshId(typeId: EoOutlineId): MeshId {

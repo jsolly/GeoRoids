@@ -142,6 +142,18 @@ export interface PlayerUpdate {
    * against rocks rewound to this tick.
    */
   motionTick?: number;
+  /**
+   * The rocks this browser bounced the hull off since its previous pose, by
+   * id. The server repeats each bounce against its own rock; a rock it does
+   * not have beside the pose is ignored. Absent when there were none.
+   */
+  bounced?: string[];
+  /**
+   * How many of the motion row's kicks (`MotionKick.count`) this browser has
+   * given its hull in this epoch. The server lets the hull fly as fast as a
+   * kick makes it from the first pose that has felt it. Absent for none.
+   */
+  kicked?: number;
 }
 
 export interface PlayerJoin {
@@ -244,7 +256,13 @@ export interface AsteroidPhenomenon {
 
 export interface PlayerMotionState {
   epoch: number;
-  mode: 'free' | 'handoff';
+  /**
+   * Who moves the hull. `free`: its browser flies it. `handoff`: a new epoch
+   * put it at `anchor` with this row's velocity, and its browser flies on from
+   * there; the first pose it accepts makes it `free`. `carried`: the server
+   * moves it along a contour bridge or a furnace pipe, and no pose is read.
+   */
+  mode: 'free' | 'handoff' | 'carried';
   ack: number;
   anchor?: Position;
   /**
@@ -426,7 +444,6 @@ export interface SatellitePickupCollected {
   scoreBonus: number;
 }
 
-/** Authoritative destruction and its world position. */
 /**
  * The motion and stuff of a rock that just broke, so each browser throws its
  * own dust, sparks and small shards with the rock's drift and spin, whether or
@@ -443,6 +460,7 @@ export interface BreakDebris {
   material?: AsteroidMaterial;
 }
 
+/** Authoritative destruction and its world position. */
 export interface AsteroidDestroyEvent {
   asteroidId: string;
   origin?: Position;

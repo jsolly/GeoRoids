@@ -30,19 +30,15 @@ export class CollisionManager {
    *
    * For the same reason the reported position must reach the socket unclamped.
    * Two places carry it: `ship.position` itself, and
-   * `PlayerMotionReconciliation.buildHandoffPose`, which copies it into the
+   * `PlayerMotionReconciliation.buildPose`, which copies it into the
    * pose. Rounding or clamping a hull back inside the wall in either one would
    * mean the server never sees a contact, and the wall would silently stop
    * being lethal. `Player.getStateForNetwork` is not on that list: its
    * position is overwritten by the pose allocator in
    * `ConnectionManager.sendPlayerState`, so a clamp there never reaches the
    * wire.
-   *
-   * Returns true when a hull registered contact, so the caller can report that
-   * frame's position at once — see `GameController.reportBoundaryContact`.
    */
-  checkBoundaryCollisions(ships: Ship[]): boolean {
-    let contact = false;
+  checkBoundaryCollisions(ships: Ship[]): void {
     for (const ship of ships) {
       if (ship.contourLocked && checkBoundaryCollision(ship.position, ship.r)) {
         ship.releaseContourLock();
@@ -58,9 +54,7 @@ export class CollisionManager {
           shipId: ship.id,
         });
         applyShipImpactFlash(ship);
-        contact = true;
       }
     }
-    return contact;
   }
 }

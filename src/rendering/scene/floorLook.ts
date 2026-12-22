@@ -1,58 +1,103 @@
 /**
  * The contour floor's look, shared by the WebGL2 backend and the Canvas 2D twin.
  *
- * - The void carries a faint hypsometric tint (valleys sink to deep navy, ridges
- *   lift to a teal grey), a hillshade lit by the objects' key light (slopes
- *   facing it brighten with a cool rim, the far sides sink) and a world-fixed
- *   nebula haze. All of it is baked once per terrain patch from the heights the
- *   patch was marched from, so the floor costs no extra terrain sampling and pans
- *   with the world (no parallax).
+ * - The floor is lit terrain: a relief shaded from the same heights the contours
+ *   are marched from. Each terrain patch bakes its heights, slopes and cavities
+ *   once (`floorReliefFor`); the GL composite shades that relief per pixel from a
+ *   smooth (B-spline) reconstruction and the 2D twin per sample, with one model
+ *   (`shadeRelief`): a hypsometric tint (indigo basins, navy flanks, teal-grey
+ *   ridges), slope light from the objects' key light with a warm lift on slopes
+ *   facing it and a cool fill in their shadows, soft occlusion in hollows and
+ *   where lines bunch, and violet haze pooling in the basins.
  * - Contour ink climbs from deep blue in valleys to pale teal on ridges; every
  *   fifth (index) line is half again as heavy, and a faint glowless hairline runs
  *   halfway between each pair of levels. Widths are CSS pixels, so lines stay
- *   crisp at every zoom and device pixel ratio.
+ *   crisp at every zoom and device pixel ratio. Ink on a slope facing the key
+ *   light reads brighter than ink on its shadowed side.
  * - The ink is dim until something lights it: ships, rocks and hearths are floor
  *   lights that lift nearby lines toward full in their own color, pool a soft
- *   ground glow and cast a contact shadow (`FLOOR_LIGHT`).
+ *   ground glow that rakes across the relief (slopes facing the light catch it,
+ *   their backs stay dark) and cast a contact shadow (`FLOOR_LIGHT`).
  * - Contour lock lights the ridden level in the pilot's color around the ship
  *   on the frame the lock lands, sends a pulse running out along the rail, and
  *   fades over a short release when the lock lets go.
+ * - Star dust lies deep under the floor and scrolls at `STAR_DUST.parallax` of
+ *   the camera's motion, so fast and slow flight read differently.
  */
 
 import { TERRAIN } from '../../../shared/terrainConfig';
 import { PALETTE } from '../../constants';
 import type { TerrainHeights } from '../../physics/terrain/terrainSession';
-import { glslFloat, glslVec3, hexToRgb, type Rgb, SHADOW_DIRECTION } from './shading';
+import { glslFloat, glslVec3, hexToRgb, KEY_LIGHT, type Rgb } from './shading';
 
 /** Every 5th contour level is an index line, half again as heavy as the rest. */
 const CONTOUR_INDEX_EVERY = 5;
 
-const FLOOR = {
-  /** Deepest valley and highest ridge tints of the void. */
-  deep: [0.006, 0.012, 0.05] as Rgb,
-  high: [0.05, 0.088, 0.112] as Rgb,
+/**
+ * The shaded relief: the floor reads as a stack of terraces cut at the contour
+ * levels, like a layered topographic model. Heights are the shared field's
+ * (about ±0.7 across the world); slopes are height per world unit.
+ */
+const RELIEF = {
+  /** Basin, flank and ridge albedo of the terraces. */
+  deep: [0.036, 0.02, 0.084] as Rgb,
+  flank: [0.016, 0.042, 0.104] as Rgb,
+  high: [0.05, 0.122, 0.162] as Rgb,
   /** Height at which the tint is ~76% of the way from the middle to an extreme. */
   elevationScale: 0.32,
-  /** Nebula haze: world size of its largest wisps, coverage threshold and peak strength. */
-  nebulaScale: 2600,
-  nebulaFrom: 0.42,
-  nebulaTo: 0.8,
-  nebulaStrength: 0.3,
-  /** World size over which the haze drifts between its two hues. */
-  nebulaHueScale: 7000,
-  nebulaCool: [0.18, 0.3, 0.75] as Rgb,
-  nebulaWarm: [0.42, 0.2, 0.68] as Rgb,
+  /** How much of a terrace's tint follows its own level rather than the height under the point. */
+  terrace: 0.7,
+  /** How much the broad slopes are steepened before they meet the key light. */
+  exaggeration: 170,
+  /** Light every face gets, and the key light's share on a flat face (flat total: their sum). */
+  ambient: 0.34,
+  direct: 0.76,
+  /** Warm lift on a slope facing the key light beyond a flat face's light, per unit of extra light. */
+  keyLift: [0.046, 0.044, 0.05] as Rgb,
+  /** Cool fill a slope turned away from the key picks up instead of going black. */
+  skyFill: [0.008, 0.012, 0.046] as Rgb,
   /**
-   * Hillshade: the slope under each sample, lit by the same key light that casts
-   * the objects' drop shadows. A slope this steep (height per world unit, along
-   * the light) is ~76% of the way to fully lit or fully shaded.
+   * Terrace steps. Where a step faces away from the key light it casts a shadow
+   * this wide (world units, when the light falls straight across it) onto the
+   * terrace below, this dark; where it faces the light the upper terrace's edge
+   * catches a lip of light this wide, in this color.
    */
-  shadeSlope: 0.0011,
-  /** How far a fully lit slope brightens (and a fully shaded one darkens) the void. */
-  shadeGain: 0.45,
-  /** The cool rim a lit slope picks up on top of that. */
-  shadeRim: [0.004, 0.012, 0.032] as Rgb,
+  stepShadow: 34,
+  stepShadowShade: 0.62,
+  lipWidth: 5,
+  lip: [0.1, 0.14, 0.19] as Rgb,
+  /** Below this slope (height per world unit) terraces are too far apart to cast steps. */
+  stepSlope: 0.00015,
+  /** Cavity: a sample this far (in height) under its neighbourhood's mean is fully occluded. */
+  cavityScale: 0.09,
+  /** Neighbourhood half width, in samples, the cavity is measured against. */
+  cavityRadius: 5,
+  /** How dark a full cavity gets, and how much a crest (the opposite) lifts toward the ridge tint. */
+  cavityShade: 0.5,
+  crestLift: 0.3,
+  /** Haze: world size of its largest wisps, coverage threshold and peak strength. */
+  hazeScale: 2600,
+  hazeFrom: 0.38,
+  hazeTo: 0.8,
+  hazeStrength: 0.15,
+  /** Share of the haze that survives on the ridges; the rest pools in the basins. */
+  hazeRidge: 0.25,
+  /** World size over which the haze drifts between its two hues. */
+  hazeHueScale: 7000,
+  hazeCool: [0.22, 0.34, 0.85] as Rgb,
+  hazeWarm: [0.5, 0.24, 0.78] as Rgb,
+  /**
+   * Slopes are stored in the bake multiplied by this, so a half float keeps
+   * their precision.
+   */
+  slopeStore: 1000,
 } as const;
+
+/** Unit direction toward the key light in the floor plane. */
+const KEY_PLANAR = (() => {
+  const length = Math.hypot(KEY_LIGHT[0], KEY_LIGHT[1]);
+  return [KEY_LIGHT[0] / length, KEY_LIGHT[1] / length] as const;
+})();
 
 export const CONTOUR_INK = {
   /** Valley and ridge ink: deep steel blue climbing to a pale teal. */
@@ -76,13 +121,18 @@ export const CONTOUR_INK = {
   hairHalfWidth: 0.34,
   /** Glow strength relative to the core, for contour lines only. */
   glowAlpha: 0.26,
+  /**
+   * Ink on a slope turned fully away from the key light keeps this share of its
+   * light; a flat face keeps all of it and a slope facing the key gains in step.
+   */
+  keyShadow: 0.42,
 } as const;
 
 /**
  * Floor lights: every ship, rock and hearth lights the floor around it. A light
  * lifts the contour ink inside its reach from `ambient` toward full, turns it
- * toward the light's color, pools a soft ground glow in that color on the void,
- * and a body's contact shadow darkens floor and ink right under it. Both
+ * toward the light's color, pools a soft ground glow in that color on the
+ * relief, and a body's contact shadow darkens floor and ink right under it. Both
  * backends evaluate the same falloff from the same rows.
  */
 export const FLOOR_LIGHT = {
@@ -94,15 +144,24 @@ export const FLOOR_LIGHT = {
   maxGain: 1.4,
   /** How far a fully lit line turns toward the light's color. */
   tint: 0.6,
-  /** Ground glow on the void, per unit of light intensity, and how much tighter it falls off. */
-  groundGlow: 0.2,
+  /** Ground glow on the floor, per unit of light intensity, and how much tighter it falls off. */
+  groundGlow: 0.22,
   /** Contact shadow: how dark the floor and its ink get right under a body. */
   shadow: 0.78,
+  /**
+   * A light hangs this share of its reach above the floor, so it rakes across the
+   * relief: a slope facing it catches up to `reliefMax` times a flat face's
+   * light and the far side of a ridge falls dark. `relief` is how much of that
+   * contrast applies (0: the relief ignores the light's direction).
+   */
+  height: 0.3,
+  relief: 0.85,
+  reliefMax: 2.6,
   /**
    * Light sources. Reach is world units (a hull or rock reach also grows with
    * its radius); shadow is the contact shadow's radius in body radii.
    */
-  localShip: { reach: 300, intensity: 1.2, shadow: 2.6 },
+  localShip: { reach: 300, intensity: 0.7, shadow: 2.6 },
   /**
    * Ship pools are sized for a view whose short side spans this many world
    * units (a desktop window); a narrower view (a phone) shrinks them in
@@ -111,7 +170,7 @@ export const FLOOR_LIGHT = {
   poolView: 900,
   minPoolShare: 0.5,
   crewShip: { reach: 250, intensity: 1, shadow: 2.4 },
-  rock: { reach: 90, reachPerRadius: 2.6, intensity: 0.85, shadow: 1.4 },
+  rock: { reach: 110, reachPerRadius: 3, intensity: 1.05, shadow: 1.4 },
   hearth: { reach: 220, reachPerRadius: 1.6, intensity: 0.95 },
   /** A streamline wake lights the contours it passes: reach and intensity at full ride. */
   wake: { reach: 130, intensity: 0.55 },
@@ -125,22 +184,40 @@ export interface FloorLightSample {
   gain: number;
   /** Light color weighted by its contribution. */
   tint: Rgb;
-  /** Ground glow color to add to the void. */
+  /** Ground glow color to add to the floor. */
   ground: Rgb;
   /** 0..1 contact shadow. */
   shade: number;
 }
 
+/** Unit surface normal of the relief (z toward the viewer). */
+export type ReliefNormal = Rgb;
+
+const FLAT: Readonly<ReliefNormal> = [0, 0, 1];
+
 /**
- * The floor light at a world point from `count` rows of `lights`. A light
- * falls off as (1 - d²/R²)² on the ink and as its square on the ground glow.
+ * How much more (or less) light a face with normal `n` catches from a light
+ * `dx`, `dy` away from it (light minus point) and `lift` above the floor, than a
+ * flat face would.
+ */
+function reliefCatch(n: Readonly<ReliefNormal>, dx: number, dy: number, lift: number): number {
+  const facing = Math.max(0, n[0] * dx + n[1] * dy + n[2] * lift) / lift;
+  return 1 + (Math.min(FLOOR_LIGHT.reliefMax, facing) - 1) * FLOOR_LIGHT.relief;
+}
+
+/**
+ * The floor light at a world point from `count` rows of `lights`, on a face
+ * with normal `normal` (flat when omitted). A light falls off as (1 - d²/R²)²
+ * on the ink and as its square on the ground glow, both scaled by how squarely
+ * the face turns toward it.
  */
 export function floorLightAt(
   lights: Float32Array,
   count: number,
   x: number,
   y: number,
-  out: FloorLightSample
+  out: FloorLightSample,
+  normal: Readonly<ReliefNormal> = FLAT
 ): FloorLightSample {
   out.gain = 0;
   out.shade = 0;
@@ -155,7 +232,11 @@ export function floorLightAt(
     const d2 = dx * dx + dy * dy;
     const reach = lights[o + 2] as number;
     const t = Math.max(0, 1 - d2 / (reach * reach));
-    const f = t * t * (lights[o + 3] as number);
+    if (t <= 0) {
+      continue;
+    }
+    const f =
+      t * t * (lights[o + 3] as number) * reliefCatch(normal, -dx, -dy, reach * FLOOR_LIGHT.height);
     out.gain += f;
     for (let c = 0; c < 3; c++) {
       const color = lights[o + 4 + c] as number;
@@ -171,19 +252,28 @@ export function floorLightAt(
   return out;
 }
 
+/** The share of its light contour ink keeps on a face with normal `n` under the key light. */
+export function inkKeyShade(n: Readonly<ReliefNormal>): number {
+  const facing = Math.max(0, n[0] * KEY_LIGHT[0] + n[1] * KEY_LIGHT[1] + n[2] * KEY_LIGHT[2]);
+  const shadow = CONTOUR_INK.keyShadow;
+  return shadow + ((1 - shadow) * facing) / KEY_LIGHT[2];
+}
+
 /**
  * Light the ink of one contour line point: the same arithmetic as the GL line
  * shader's `litInk` with its contact shadow applied. (The twin paints the
  * contact shadows over the lock afterwards, as the shader applies it after
- * the lock.) Writes into `out`, starting from the line's own ink.
+ * the lock.) `keyShade` is `inkKeyShade` of the face under the point (1: flat).
+ * Writes into `out`, starting from the line's own ink.
  */
 export function litInk(
   ink: Readonly<ContourInkStyle>,
   light: Readonly<FloorLightSample>,
-  out: ContourInkStyle
+  out: ContourInkStyle,
+  keyShade = 1
 ): ContourInkStyle {
   const lift =
-    Math.min(FLOOR_LIGHT.maxGain, FLOOR_LIGHT.ambient + light.gain) *
+    Math.min(FLOOR_LIGHT.maxGain, FLOOR_LIGHT.ambient * keyShade + light.gain) *
     (1 - FLOOR_LIGHT.shadow * light.shade);
   const turn = light.gain > 1e-4 ? Math.min(1, light.gain) * FLOOR_LIGHT.tint : 0;
   for (let c = 0; c < 3; c++) {
@@ -197,11 +287,15 @@ export function litInk(
   return out;
 }
 
-/** GLSL twin of `floorLightAt` and `litInk`; `u_lights` holds two vec4 per light. */
+/**
+ * GLSL twin of `floorLightAt`, `inkKeyShade` and `litInk`; `u_lights` holds two
+ * vec4 per light. `floorLight` and `litInk` keep a flat face; the `On` forms
+ * take the relief normal under the point.
+ */
 export const FLOOR_LIGHT_GLSL = `
 uniform vec4 u_lights[${FLOOR_LIGHT.capacity * 2}];
 uniform int u_lightCount;
-void floorLight(vec2 world, out float gain, out vec3 tint, out vec3 ground, out float shade) {
+void floorLightOn(vec2 world, vec3 n, out float gain, out vec3 tint, out vec3 ground, out float shade) {
   gain = 0.0;
   tint = vec3(0.0);
   ground = vec3(0.0);
@@ -213,7 +307,11 @@ void floorLight(vec2 world, out float gain, out vec3 tint, out vec3 ground, out 
     vec2 d = world - a.xy;
     float d2 = dot(d, d);
     float t = max(0.0, 1.0 - d2 / (a.z * a.z));
-    float f = t * t * a.w;
+    if (t <= 0.0) { continue; }
+    float lift = a.z * ${glslFloat(FLOOR_LIGHT.height)};
+    float facing = max(0.0, dot(n, vec3(-d, lift))) / lift;
+    float catchLight = 1.0 + (min(${glslFloat(FLOOR_LIGHT.reliefMax)}, facing) - 1.0) * ${glslFloat(FLOOR_LIGHT.relief)};
+    float f = t * t * a.w * catchLight;
     gain += f;
     tint += b.rgb * f;
     ground += b.rgb * f * t * t * ${glslFloat(FLOOR_LIGHT.groundGlow)};
@@ -223,20 +321,30 @@ void floorLight(vec2 world, out float gain, out vec3 tint, out vec3 ground, out 
     }
   }
 }
+void floorLight(vec2 world, out float gain, out vec3 tint, out vec3 ground, out float shade) {
+  floorLightOn(world, vec3(0.0, 0.0, 1.0), gain, tint, ground, shade);
+}
+float inkKeyShade(vec3 n) {
+  return ${glslFloat(CONTOUR_INK.keyShadow)} + ${glslFloat(1 - CONTOUR_INK.keyShadow)}
+    * max(0.0, dot(n, ${glslVec3(KEY_LIGHT)})) / ${glslFloat(KEY_LIGHT[2])};
+}
 // Lifts and tints the ink; returns how much the contact shadow keeps (1: none), which the
 // caller applies after the lock, so a hull sits in a dark pocket even on its own lit rail.
-float litInk(vec2 world, inout vec3 color, inout float alpha) {
+float litInkOn(vec2 world, vec3 n, inout vec3 color, inout float alpha) {
   float gain;
   vec3 tint;
   vec3 ground;
   float shade;
-  floorLight(world, gain, tint, ground, shade);
-  float lift = min(${glslFloat(FLOOR_LIGHT.maxGain)}, ${glslFloat(FLOOR_LIGHT.ambient)} + gain);
+  floorLightOn(world, n, gain, tint, ground, shade);
+  float lift = min(${glslFloat(FLOOR_LIGHT.maxGain)}, ${glslFloat(FLOOR_LIGHT.ambient)} * inkKeyShade(n) + gain);
   if (gain > 1e-4) {
     color = mix(color, tint / gain, min(1.0, gain) * ${glslFloat(FLOOR_LIGHT.tint)});
   }
   alpha *= lift;
   return 1.0 - ${glslFloat(FLOOR_LIGHT.shadow)} * shade;
+}
+float litInk(vec2 world, inout vec3 color, inout float alpha) {
+  return litInkOn(world, vec3(0.0, 0.0, 1.0), color, alpha);
 }`;
 
 /**
@@ -286,6 +394,21 @@ export const CONTOUR_LOCK_LOOK = {
   pulseGain: 1.1,
   /** A released lock fades over this long instead of snapping off. */
   releaseSeconds: 0.24,
+  /**
+   * The lock's hit under the hull (seconds and sizes in hull radii): a flash,
+   * a ring snapping out, sparks thrown both ways along the rail at this speed
+   * (world units per second), and a softer ring on release.
+   */
+  burst: {
+    flashSeconds: 0.12,
+    flashSize: 2.6,
+    ringSeconds: 0.34,
+    ring: 6.5,
+    sparks: 10,
+    sparkSpeed: 420,
+    releaseSeconds: 0.3,
+    releaseRing: 4,
+  },
 } as const;
 
 /**
@@ -315,7 +438,7 @@ export function lockedInk(
 
 /** 0 in the deepest valleys, 1 on the highest ridges, 0.5 at sea level. */
 function elevationTone(height: number): number {
-  return 0.5 + 0.5 * Math.tanh(height / FLOOR.elevationScale);
+  return 0.5 + 0.5 * Math.tanh(height / RELIEF.elevationScale);
 }
 
 export interface ContourInkStyle {
@@ -379,51 +502,445 @@ function valueNoise(x: number, y: number, seed: number): number {
   return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy;
 }
 
+/** Seeds of the haze's three octaves and of its hue drift. */
+const HAZE_SEEDS = [0x51ed, 0x2a9b, 0x7c13, 0x0b5e] as const;
+
 /** Wispy haze density 0..1 at a world point: three octaves, folded into ridges. */
-function nebulaDensity(x: number, y: number): number {
-  const u = x / FLOOR.nebulaScale;
-  const v = y / FLOOR.nebulaScale;
+function hazeDensity(x: number, y: number): number {
+  const u = x / RELIEF.hazeScale;
+  const v = y / RELIEF.hazeScale;
   const n =
-    valueNoise(u, v, 0x51ed) * 0.55 +
-    valueNoise(u * 2.3 + 17.1, v * 2.3 - 4.7, 0x2a9b) * 0.3 +
-    valueNoise(u * 5.1 - 9.3, v * 5.1 + 3.9, 0x7c13) * 0.15;
-  const t = Math.min(1, Math.max(0, (n - FLOOR.nebulaFrom) / (FLOOR.nebulaTo - FLOOR.nebulaFrom)));
-  return smooth(t);
+    valueNoise(u, v, HAZE_SEEDS[0]) * 0.55 +
+    valueNoise(u * 2.3 + 17.1, v * 2.3 - 4.7, HAZE_SEEDS[1]) * 0.3 +
+    valueNoise(u * 5.1 - 9.3, v * 5.1 + 3.9, HAZE_SEEDS[2]) * 0.15;
+  return smooth(
+    Math.min(1, Math.max(0, (n - RELIEF.hazeFrom) / (RELIEF.hazeTo - RELIEF.hazeFrom)))
+  );
 }
 
 /**
- * The floor color under a world point of the given height, whose slope rises by
- * `along` height units per world unit in the direction the key light shines.
+ * One relief sample: height, slope (height per world unit) and cavity (how far
+ * the point sits under its neighbourhood, -1 on a crest to 1 in a full hollow).
  */
-function floorColor(height: number, along: number, x: number, y: number, out: Rgb): Rgb {
-  const tone = elevationTone(height);
-  const haze = nebulaDensity(x, y) * FLOOR.nebulaStrength;
-  const hue = valueNoise(x / FLOOR.nebulaHueScale, y / FLOOR.nebulaHueScale, 0x0b5e);
-  // A slope rising away from the light faces it.
-  const shade = Math.tanh(along / FLOOR.shadeSlope);
-  const lift = 1 + FLOOR.shadeGain * shade;
-  const rim = Math.max(0, shade);
+export interface ReliefSample {
+  height: number;
+  slopeX: number;
+  slopeY: number;
+  cavity: number;
+}
+
+/** The relief's unit normal for a slope, steepened by `RELIEF.exaggeration`. */
+export function reliefNormal(sample: Readonly<ReliefSample>, out: ReliefNormal): ReliefNormal {
+  const x = -sample.slopeX * RELIEF.exaggeration;
+  const y = -sample.slopeY * RELIEF.exaggeration;
+  const length = Math.hypot(x, y, 1);
+  out[0] = x / length;
+  out[1] = y / length;
+  out[2] = 1 / length;
+  return out;
+}
+
+const shadeNormal: ReliefNormal = [0, 0, 1];
+
+/** Where a point sits among the terrace steps around it (see `terraceAt`). */
+interface TerraceSample {
+  /** 0..1 shadow cast by the step above it. */
+  shadow: number;
+  /** 0..1 light on its terrace's lit edge. */
+  lip: number;
+  /** Unit uphill direction (0, 0 where the floor is flat). */
+  upX: number;
+  upY: number;
+}
+
+/**
+ * The terrace steps around a point: the step up (the next contour level, which
+ * is the drawn line uphill of it) shadows the point when that step faces away
+ * from the key light, and the point's own terrace edge (the line downhill of
+ * it) catches a lip of light when it faces the light. Distances to the two
+ * steps come from the height and slope. `footprint` is the world size of one
+ * pixel or sample: narrow features widen to it and dim in step, so they neither
+ * alias nor vanish.
+ */
+function terraceAt(
+  sample: Readonly<ReliefSample>,
+  footprint: number,
+  out: TerraceSample
+): TerraceSample {
+  const r = RELIEF;
+  const steep = Math.hypot(sample.slopeX, sample.slopeY);
+  out.shadow = 0;
+  out.lip = 0;
+  out.upX = 0;
+  out.upY = 0;
+  if (steep < r.stepSlope) {
+    return out;
+  }
+  out.upX = sample.slopeX / steep;
+  out.upY = sample.slopeY / steep;
+  const level = sample.height / TERRAIN.CONTOUR_INTERVAL;
+  const above = level - Math.floor(level);
+  const toUp = ((1 - above) * TERRAIN.CONTOUR_INTERVAL) / steep;
+  const toDown = (above * TERRAIN.CONTOUR_INTERVAL) / steep;
+  const facing = out.upX * KEY_PLANAR[0] + out.upY * KEY_PLANAR[1];
+  if (facing > 0) {
+    const width = r.stepShadow * facing + footprint;
+    const t = Math.max(0, 1 - toUp / width);
+    out.shadow = t * t;
+  } else {
+    const width = r.lipWidth + footprint;
+    const t = Math.max(0, 1 - toDown / width);
+    out.lip = t * t * -facing * (r.lipWidth / width);
+  }
+  return out;
+}
+
+const shadeTerrace: TerraceSample = { shadow: 0, lip: 0, upX: 0, upY: 0 };
+
+/**
+ * The floor's color at world point (`x`, `y`) from its relief sample, before
+ * any floor light: terraces tinted by their level, broad slope light from the
+ * key, step shadows and lit lips, occlusion in hollows, crest lift and basin
+ * haze. `footprint` is the world size of one pixel or sample. `RELIEF_GLSL`'s
+ * `shadeRelief` is the same expression.
+ */
+function shadeRelief(
+  sample: Readonly<ReliefSample>,
+  x: number,
+  y: number,
+  footprint: number,
+  out: Rgb
+): Rgb {
+  const r = RELIEF;
+  const interval = TERRAIN.CONTOUR_INTERVAL;
+  const terraceHeight = (Math.floor(sample.height / interval) + 0.5) * interval;
+  const tone = elevationTone(sample.height + (terraceHeight - sample.height) * r.terrace);
+  const n = reliefNormal(sample, shadeNormal);
+  const lambert = Math.max(0, n[0] * KEY_LIGHT[0] + n[1] * KEY_LIGHT[1] + n[2] * KEY_LIGHT[2]);
+  const key = lambert / KEY_LIGHT[2];
+  const step = terraceAt(sample, footprint, shadeTerrace);
+  const hollow = Math.max(0, sample.cavity);
+  const crest = Math.max(0, -sample.cavity);
+  const occlusion = (1 - r.cavityShade * hollow) * (1 - r.stepShadowShade * step.shadow);
+  const light = (r.ambient + r.direct * key) * occlusion;
+  const lift = Math.max(0, key - 1) * occlusion;
+  const fill = Math.max(0, 1 - key) * occlusion;
+  const haze =
+    hazeDensity(x, y) * r.hazeStrength * (r.hazeRidge + (1 - r.hazeRidge) * (1 - tone) ** 2);
+  const hue = valueNoise(x / r.hazeHueScale, y / r.hazeHueScale, HAZE_SEEDS[3]);
   for (let c = 0; c < 3; c++) {
-    const deep = FLOOR.deep[c] as number;
-    const high = FLOOR.high[c] as number;
-    const cool = FLOOR.nebulaCool[c] as number;
-    const warm = FLOOR.nebulaWarm[c] as number;
-    const ground = (deep + (high - deep) * tone) * lift + rim * (FLOOR.shadeRim[c] as number);
-    out[c] = ground + haze * (cool + (warm - cool) * hue);
+    const low = tone < 0.5 ? (r.deep[c] as number) : (r.flank[c] as number);
+    const up = tone < 0.5 ? (r.flank[c] as number) : (r.high[c] as number);
+    const at = tone < 0.5 ? tone * 2 : tone * 2 - 1;
+    let albedo = low + (up - low) * at;
+    albedo += ((r.high[c] as number) - albedo) * crest * r.crestLift;
+    const cool = r.hazeCool[c] as number;
+    out[c] =
+      albedo * light +
+      (r.keyLift[c] as number) * lift +
+      (r.skyFill[c] as number) * fill +
+      (r.lip[c] as number) * step.lip +
+      haze * (cool + ((r.hazeWarm[c] as number) - cool) * hue);
   }
   return out;
 }
 
 /**
- * Star dust: a faint, world-fixed (parallax-free) sprinkle of stars under the
- * contours. One cell of the world lattice holds at most one star; a hash of the
- * cell picks whether it does, where, how bright and how warm. The GL composite
- * evaluates it per pixel and the 2D twin per visible cell, from the same hash,
- * so the sky costs no per-frame state and is identical on every client.
+ * The relief of one terrain patch, on the lattice its heights were sampled on:
+ * four floats per sample (height, slope x and y times `RELIEF.slopeStore`,
+ * cavity). Row j, column i sits at (originX + i × cell, originY + j × cell).
+ */
+export interface FloorRelief {
+  readonly samples: Float32Array;
+  readonly dim: number;
+  readonly originX: number;
+  readonly originY: number;
+  readonly cell: number;
+}
+
+const reliefs = new WeakMap<TerrainHeights, FloorRelief>();
+
+/** Box-blur `source` (dim × dim) by `radius` samples, clamped at the edges, into `out`. */
+function boxBlur(source: Float32Array, dim: number, radius: number, out: Float32Array): void {
+  const row = new Float32Array(dim * dim);
+  const span = radius * 2 + 1;
+  for (let j = 0; j < dim; j++) {
+    for (let i = 0; i < dim; i++) {
+      let sum = 0;
+      for (let k = -radius; k <= radius; k++) {
+        sum += source[j * dim + Math.min(dim - 1, Math.max(0, i + k))] as number;
+      }
+      row[j * dim + i] = sum / span;
+    }
+  }
+  for (let j = 0; j < dim; j++) {
+    for (let i = 0; i < dim; i++) {
+      let sum = 0;
+      for (let k = -radius; k <= radius; k++) {
+        sum += row[Math.min(dim - 1, Math.max(0, j + k)) * dim + i] as number;
+      }
+      out[j * dim + i] = sum / span;
+    }
+  }
+}
+
+/** The baked relief of a patch, computed once per patch and reused while it stays current. */
+export function floorReliefFor(terrain: TerrainHeights): FloorRelief {
+  const cached = reliefs.get(terrain);
+  if (cached) {
+    return cached;
+  }
+  const { dim, originX, originY, cell, heights } = terrain;
+  if (heights.length !== dim * dim) {
+    throw new Error(`Floor relief needs ${dim * dim} heights, got ${heights.length}`);
+  }
+  const mean = new Float32Array(dim * dim);
+  boxBlur(heights, dim, RELIEF.cavityRadius, mean);
+  const samples = new Float32Array(dim * dim * 4);
+  for (let j = 0; j < dim; j++) {
+    const up = Math.max(0, j - 1);
+    const down = Math.min(dim - 1, j + 1);
+    for (let i = 0; i < dim; i++) {
+      const left = Math.max(0, i - 1);
+      const right = Math.min(dim - 1, i + 1);
+      const k = j * dim + i;
+      const height = heights[k] as number;
+      const slopeX =
+        ((heights[j * dim + right] as number) - (heights[j * dim + left] as number)) /
+        ((right - left) * cell);
+      const slopeY =
+        ((heights[down * dim + i] as number) - (heights[up * dim + i] as number)) /
+        ((down - up) * cell);
+      samples[k * 4] = height;
+      samples[k * 4 + 1] = slopeX * RELIEF.slopeStore;
+      samples[k * 4 + 2] = slopeY * RELIEF.slopeStore;
+      samples[k * 4 + 3] = Math.min(
+        1,
+        Math.max(-1, ((mean[k] as number) - height) / RELIEF.cavityScale)
+      );
+    }
+  }
+  const relief: FloorRelief = { samples, dim, originX, originY, cell };
+  reliefs.set(terrain, relief);
+  return relief;
+}
+
+/** The relief at a world point, filtered bilinearly between lattice samples (clamped to the patch). */
+export function reliefAt(
+  relief: FloorRelief,
+  x: number,
+  y: number,
+  out: ReliefSample
+): ReliefSample {
+  const { dim, cell, samples } = relief;
+  const u = Math.min(dim - 1, Math.max(0, (x - relief.originX) / cell));
+  const v = Math.min(dim - 1, Math.max(0, (y - relief.originY) / cell));
+  const i = Math.min(dim - 2, Math.floor(u));
+  const j = Math.min(dim - 2, Math.floor(v));
+  const fx = u - i;
+  const fy = v - j;
+  const at = (channel: number) => {
+    const a = samples[(j * dim + i) * 4 + channel] as number;
+    const b = samples[(j * dim + i + 1) * 4 + channel] as number;
+    const c = samples[((j + 1) * dim + i) * 4 + channel] as number;
+    const d = samples[((j + 1) * dim + i + 1) * 4 + channel] as number;
+    return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy;
+  };
+  out.height = at(0);
+  out.slopeX = at(1) / RELIEF.slopeStore;
+  out.slopeY = at(2) / RELIEF.slopeStore;
+  out.cavity = at(3);
+  return out;
+}
+
+/** The relief shaded on a lattice twice as fine as the bake's, for the Canvas 2D twin. */
+export interface ShadedRelief {
+  /** RGB8 per sample. */
+  readonly colors: Uint8Array;
+  readonly dim: number;
+  readonly originX: number;
+  readonly originY: number;
+  readonly cell: number;
+}
+
+/** The twin shades this many samples per bake cell along each axis. */
+const TWIN_SUBDIVISION = 2;
+const shadedImages = new WeakMap<FloorRelief, ShadedRelief>();
+const bakeSample: ReliefSample = { height: 0, slopeX: 0, slopeY: 0, cavity: 0 };
+const bakeColor: Rgb = [0, 0, 0];
+
+/**
+ * The relief shaded once per patch with `shadeRelief`, on a lattice
+ * `TWIN_SUBDIVISION` times as fine as the bake (relief filtered bilinearly
+ * between bake samples), for the Canvas 2D twin, which paints one rectangle
+ * per sample where the GL composite shades per pixel.
+ */
+export function shadedReliefFor(relief: FloorRelief): ShadedRelief {
+  const cached = shadedImages.get(relief);
+  if (cached) {
+    return cached;
+  }
+  const dim = (relief.dim - 1) * TWIN_SUBDIVISION + 1;
+  const cell = relief.cell / TWIN_SUBDIVISION;
+  const colors = new Uint8Array(dim * dim * 3);
+  for (let j = 0; j < dim; j++) {
+    const y = relief.originY + j * cell;
+    for (let i = 0; i < dim; i++) {
+      const x = relief.originX + i * cell;
+      reliefAt(relief, x, y, bakeSample);
+      shadeRelief(bakeSample, x, y, cell, bakeColor);
+      const k = (j * dim + i) * 3;
+      colors[k] = Math.round(Math.min(1, bakeColor[0]) * 255);
+      colors[k + 1] = Math.round(Math.min(1, bakeColor[1]) * 255);
+      colors[k + 2] = Math.round(Math.min(1, bakeColor[2]) * 255);
+    }
+  }
+  const shaded: ShadedRelief = {
+    colors,
+    dim,
+    originX: relief.originX,
+    originY: relief.originY,
+    cell,
+  };
+  shadedImages.set(relief, shaded);
+  return shaded;
+}
+
+/** GLSL hash of an integer cell, the same as `hash2` (uint arithmetic wraps modulo 2^32). */
+const CELL_HASH_GLSL = `
+float cellHash(ivec2 c, uint seed) {
+  uint h = uint(c.x) * 374761393u + uint(c.y) * 668265263u + seed;
+  h = (h ^ (h >> 13u)) * 1274126177u;
+  return float(h ^ (h >> 16u)) / 4294967296.0;
+}`;
+
+/**
+ * GLSL twin of the relief: `sampleRelief` reconstructs a patch's bake at a
+ * world point with a cubic B-spline (four bilinear taps), so slope light has no
+ * seams at lattice lines; `reliefSampleNormal` and `shadeRelief` are
+ * `reliefNormal` and `shadeRelief`. `map` is the patch's origin x and y,
+ * lattice samples per world unit and 1 / samples per side.
+ */
+export const RELIEF_GLSL = `${CELL_HASH_GLSL}
+float valueNoise(vec2 p, uint seed) {
+  ivec2 i = ivec2(floor(p));
+  vec2 f = p - floor(p);
+  f = f * f * (3.0 - 2.0 * f);
+  float a = cellHash(i, seed);
+  float b = cellHash(i + ivec2(1, 0), seed);
+  float c = cellHash(i + ivec2(0, 1), seed);
+  float d = cellHash(i + ivec2(1, 1), seed);
+  return a + (b - a) * f.x + (c - a) * f.y + (a - b - c + d) * f.x * f.y;
+}
+float hazeDensity(vec2 world) {
+  vec2 p = world / ${glslFloat(RELIEF.hazeScale)};
+  float n = valueNoise(p, ${HAZE_SEEDS[0]}u) * 0.55
+    + valueNoise(p * 2.3 + vec2(17.1, -4.7), ${HAZE_SEEDS[1]}u) * 0.3
+    + valueNoise(p * 5.1 + vec2(-9.3, 3.9), ${HAZE_SEEDS[2]}u) * 0.15;
+  float t = clamp((n - ${glslFloat(RELIEF.hazeFrom)}) / ${glslFloat(RELIEF.hazeTo - RELIEF.hazeFrom)}, 0.0, 1.0);
+  return t * t * (3.0 - 2.0 * t);
+}
+vec4 reliefTap(sampler2D bake, vec2 texel, float inverseDim) {
+  vec4 s = texture(bake, texel * inverseDim);
+  return vec4(s.x, s.yz / ${glslFloat(RELIEF.slopeStore)}, s.w);
+}
+// height, slope x, slope y (height per world unit), cavity.
+vec4 sampleRelief(sampler2D bake, vec2 world, vec4 map) {
+  vec2 st = (world - map.xy) * map.z;
+  vec2 i = floor(st);
+  vec2 f = st - i;
+  vec2 f2 = f * f;
+  vec2 f3 = f2 * f;
+  vec2 w0 = (1.0 - 3.0 * f + 3.0 * f2 - f3) / 6.0;
+  vec2 w1 = (4.0 - 6.0 * f2 + 3.0 * f3) / 6.0;
+  vec2 w2 = (1.0 + 3.0 * f + 3.0 * f2 - 3.0 * f3) / 6.0;
+  vec2 w3 = f3 / 6.0;
+  vec2 g0 = w0 + w1;
+  vec2 g1 = w2 + w3;
+  vec2 h0 = i - 0.5 + w1 / g0;
+  vec2 h1 = i + 1.5 + w3 / g1;
+  return g0.y * (g0.x * reliefTap(bake, vec2(h0.x, h0.y), map.w) + g1.x * reliefTap(bake, vec2(h1.x, h0.y), map.w))
+    + g1.y * (g0.x * reliefTap(bake, vec2(h0.x, h1.y), map.w) + g1.x * reliefTap(bake, vec2(h1.x, h1.y), map.w));
+}
+// One bilinear tap: enough for a line fragment's normal.
+vec4 sampleReliefFast(sampler2D bake, vec2 world, vec4 map) {
+  return reliefTap(bake, (world - map.xy) * map.z + 0.5, map.w);
+}
+vec3 reliefSampleNormal(vec4 relief) {
+  return normalize(vec3(-relief.yz * ${glslFloat(RELIEF.exaggeration)}, 1.0));
+}
+// shadow, lip, uphill x, uphill y: the GLSL twin of terraceAt.
+vec4 terraceAt(vec4 relief, float footprint) {
+  float steep = length(relief.yz);
+  if (steep < ${glslFloat(RELIEF.stepSlope)}) { return vec4(0.0); }
+  vec2 up = relief.yz / steep;
+  float level = relief.x / ${glslFloat(TERRAIN.CONTOUR_INTERVAL)};
+  float above = level - floor(level);
+  float toUp = (1.0 - above) * ${glslFloat(TERRAIN.CONTOUR_INTERVAL)} / steep;
+  float toDown = above * ${glslFloat(TERRAIN.CONTOUR_INTERVAL)} / steep;
+  float facing = dot(up, vec2(${glslFloat(KEY_PLANAR[0])}, ${glslFloat(KEY_PLANAR[1])}));
+  float shadow = 0.0;
+  float lip = 0.0;
+  if (facing > 0.0) {
+    float t = max(0.0, 1.0 - toUp / (${glslFloat(RELIEF.stepShadow)} * facing + footprint));
+    shadow = t * t;
+  } else {
+    float width = ${glslFloat(RELIEF.lipWidth)} + footprint;
+    float t = max(0.0, 1.0 - toDown / width);
+    lip = t * t * -facing * ${glslFloat(RELIEF.lipWidth)} / width;
+  }
+  return vec4(shadow, lip, up);
+}
+vec3 shadeRelief(vec4 relief, vec2 world, float footprint) {
+  float terraceHeight = (floor(relief.x / ${glslFloat(TERRAIN.CONTOUR_INTERVAL)}) + 0.5) * ${glslFloat(TERRAIN.CONTOUR_INTERVAL)};
+  float tone = 0.5 + 0.5 * tanh(mix(relief.x, terraceHeight, ${glslFloat(RELIEF.terrace)}) / ${glslFloat(RELIEF.elevationScale)});
+  vec3 n = reliefSampleNormal(relief);
+  float key = max(0.0, dot(n, ${glslVec3(KEY_LIGHT)})) / ${glslFloat(KEY_LIGHT[2])};
+  vec4 step = terraceAt(relief, footprint);
+  float hollow = max(0.0, relief.w);
+  float crest = max(0.0, -relief.w);
+  float occlusion = (1.0 - ${glslFloat(RELIEF.cavityShade)} * hollow) * (1.0 - ${glslFloat(RELIEF.stepShadowShade)} * step.x);
+  float light = (${glslFloat(RELIEF.ambient)} + ${glslFloat(RELIEF.direct)} * key) * occlusion;
+  vec3 albedo = tone < 0.5
+    ? mix(${glslVec3(RELIEF.deep)}, ${glslVec3(RELIEF.flank)}, tone * 2.0)
+    : mix(${glslVec3(RELIEF.flank)}, ${glslVec3(RELIEF.high)}, tone * 2.0 - 1.0);
+  albedo += (${glslVec3(RELIEF.high)} - albedo) * crest * ${glslFloat(RELIEF.crestLift)};
+  float basin = 1.0 - tone;
+  float haze = hazeDensity(world) * ${glslFloat(RELIEF.hazeStrength)}
+    * (${glslFloat(RELIEF.hazeRidge)} + ${glslFloat(1 - RELIEF.hazeRidge)} * basin * basin);
+  float hue = valueNoise(world / ${glslFloat(RELIEF.hazeHueScale)}, ${HAZE_SEEDS[3]}u);
+  return albedo * light
+    + ${glslVec3(RELIEF.keyLift)} * max(0.0, key - 1.0) * occlusion
+    + ${glslVec3(RELIEF.skyFill)} * max(0.0, 1.0 - key) * occlusion
+    + ${glslVec3(RELIEF.lip)} * step.y
+    + haze * mix(${glslVec3(RELIEF.hazeCool)}, ${glslVec3(RELIEF.hazeWarm)}, hue);
+}`;
+
+/**
+ * Star dust: a faint sprinkle of stars deep under the floor. One cell of the
+ * dust lattice holds at most one star; a hash of the cell picks whether it does,
+ * where, how bright and how warm. The dust scrolls at `parallax` of the camera's
+ * motion (a point of dust at lattice position p shows at world position
+ * p + camera × (1 - parallax)), so the floor visibly slides over it. The GL
+ * composite evaluates it per pixel and the 2D twin per visible cell, from the
+ * same hash, so the sky costs no per-frame state and is identical on every client.
  */
 export const STAR_DUST = {
-  /** World units per lattice cell. */
+  /** Lattice units per cell. */
   cell: 54,
+  /** How far the dust moves for each unit the camera moves (1: fixed to the floor). */
+  parallax: 0.86,
+  /**
+   * Speed streaks: above `streakFrom` (world units per second of camera motion)
+   * each star smears along the motion, `streakPerSpeed` world units of half
+   * length per unit of speed beyond it, up to `maxStreak`, keeping its light, so
+   * top-speed flight reads in the floor. A jump faster than `streakJump` (a
+   * respawn or a snap) streaks nothing.
+   */
+  streakFrom: 450,
+  streakPerSpeed: 0.02,
+  maxStreak: 9,
+  streakJump: 6000,
   /** Share of cells that hold a star. */
   presence: 0.4,
   /** Star centres keep this share of their cell clear of its edges. */
@@ -445,12 +962,18 @@ export const STAR_DUST = {
 } as const;
 
 export interface DustStar {
+  /** Lattice position: add `dustShift` of the camera for its world position. */
   x: number;
   y: number;
   /** CSS px. */
   radius: number;
   brightness: number;
   warm: boolean;
+}
+
+/** How far the dust lattice is shifted for a camera centred on `center` (world units). */
+export function dustShift(center: number): number {
+  return center * (1 - STAR_DUST.parallax);
 }
 
 /** The star of lattice cell (`cellX`, `cellY`), written to `out`, or false when the cell is empty. */
@@ -470,87 +993,64 @@ export function dustStarAt(cellX: number, cellY: number, out: DustStar): boolean
   return true;
 }
 
-/** GLSL twin of `dustStarAt`: the dust light at a world point. */
-export const STAR_DUST_GLSL = `
-float dustHash(ivec2 c, uint seed) {
-  uint h = uint(c.x) * 374761393u + uint(c.y) * 668265263u + seed;
-  h = (h ^ (h >> 13u)) * 1274126177u;
-  return float(h ^ (h >> 16u)) / 4294967296.0;
+/**
+ * The half-length vector of this frame's speed streak, written to `out`, for a
+ * camera that moved by (`dx`, `dy`) world units in `seconds`.
+ */
+export function dustStreak(dx: number, dy: number, seconds: number, out: [number, number]): void {
+  out[0] = 0;
+  out[1] = 0;
+  const moved = Math.hypot(dx, dy);
+  if (seconds <= 0 || moved <= 1e-6) {
+    return;
+  }
+  const speed = moved / seconds;
+  if (speed >= STAR_DUST.streakJump) {
+    return;
+  }
+  const half = Math.min(
+    STAR_DUST.maxStreak,
+    Math.max(0, speed - STAR_DUST.streakFrom) * STAR_DUST.streakPerSpeed
+  );
+  out[0] = (dx / moved) * half;
+  out[1] = (dy / moved) * half;
 }
-// world point, world units per device pixel, world units per CSS pixel.
-vec3 starDust(vec2 world, float worldPerPixel, float worldPerCss) {
-  ivec2 c = ivec2(floor(world / ${glslFloat(STAR_DUST.cell)}));
-  if (dustHash(c, ${STAR_DUST.seeds[0]}u) >= ${glslFloat(STAR_DUST.presence)}) {
+
+/**
+ * GLSL twin of `dustStarAt`: the dust light at a world point under a camera
+ * centred on `center`, each star smeared along `streak` (its half-length
+ * vector, world units). Expects `RELIEF_GLSL` (its `cellHash`) before inclusion.
+ */
+export const STAR_DUST_GLSL = `
+// world point, camera centre, streak, world units per device pixel, world units per CSS pixel.
+vec3 starDust(vec2 world, vec2 center, vec2 streak, float worldPerPixel, float worldPerCss) {
+  vec2 lattice = world - center * ${glslFloat(1 - STAR_DUST.parallax)};
+  ivec2 c = ivec2(floor(lattice / ${glslFloat(STAR_DUST.cell)}));
+  if (cellHash(c, ${STAR_DUST.seeds[0]}u) >= ${glslFloat(STAR_DUST.presence)}) {
     return vec3(0.0);
   }
   float span = ${glslFloat(1 - 2 * STAR_DUST.margin)};
   vec2 centre = (vec2(c) + ${glslFloat(STAR_DUST.margin)}
-    + span * vec2(dustHash(c, ${STAR_DUST.seeds[1]}u), dustHash(c, ${STAR_DUST.seeds[2]}u)))
+    + span * vec2(cellHash(c, ${STAR_DUST.seeds[1]}u), cellHash(c, ${STAR_DUST.seeds[2]}u)))
     * ${glslFloat(STAR_DUST.cell)};
-  float u = dustHash(c, ${STAR_DUST.seeds[3]}u);
+  float u = cellHash(c, ${STAR_DUST.seeds[3]}u);
   float brightness = ${glslFloat(STAR_DUST.minBrightness)}
     + ${glslFloat(STAR_DUST.maxBrightness - STAR_DUST.minBrightness)} * u * u * u;
   float radius = (${glslFloat(STAR_DUST.minRadius)}
     + ${glslFloat(STAR_DUST.maxRadius - STAR_DUST.minRadius)} * u) * worldPerCss / worldPerPixel;
-  float d = length(world - centre) / worldPerPixel;
+  vec2 rel = lattice - centre;
+  float run = dot(streak, streak);
+  float along = run > 1e-6 ? clamp(dot(rel, streak) / run, -1.0, 1.0) : 0.0;
+  float d = length(rel - streak * along) / worldPerPixel;
+  // A streak spreads the star's light along its length.
+  brightness *= radius / (radius + length(streak) / worldPerPixel);
   float core = 1.0 - smoothstep(radius - 0.5, radius + 0.5, d);
   core *= min(1.0, radius * 2.0);
   float halo = exp(-(d * d) / (4.0 * radius * radius + 1.0)) * ${glslFloat(STAR_DUST.halo)};
-  vec3 tint = dustHash(c, ${STAR_DUST.seeds[4]}u) < ${glslFloat(STAR_DUST.warmShare)}
+  vec3 tint = cellHash(c, ${STAR_DUST.seeds[4]}u) < ${glslFloat(STAR_DUST.warmShare)}
     ? ${glslVec3(STAR_DUST.warm)} : ${glslVec3(STAR_DUST.cool)};
   return tint * (core + halo) * brightness;
 }`;
-
-/** The floor of one terrain patch: one RGBA8 color per height sample, on the same lattice. */
-export interface FloorTint {
-  readonly colors: Uint8Array;
-  readonly dim: number;
-  readonly originX: number;
-  readonly originY: number;
-  readonly cell: number;
-}
-
-const tints = new WeakMap<TerrainHeights, FloorTint>();
-const scratch: Rgb = [0, 0, 0];
-
-/** The baked floor of a patch, computed once per patch and reused while it stays current. */
-export function floorTintFor(terrain: TerrainHeights): FloorTint {
-  const cached = tints.get(terrain);
-  if (cached) {
-    return cached;
-  }
-  const { dim, originX, originY, cell, heights } = terrain;
-  if (heights.length !== dim * dim) {
-    throw new Error(`Floor tint needs ${dim * dim} heights, got ${heights.length}`);
-  }
-  const colors = new Uint8Array(dim * dim * 4);
-  const [lightX, lightY] = SHADOW_DIRECTION;
-  for (let j = 0; j < dim; j++) {
-    const y = originY + j * cell;
-    const up = Math.max(0, j - 1) * dim;
-    const down = Math.min(dim - 1, j + 1) * dim;
-    for (let i = 0; i < dim; i++) {
-      const k = j * dim + i;
-      const left = j * dim + Math.max(0, i - 1);
-      const right = j * dim + Math.min(dim - 1, i + 1);
-      const slopeX =
-        ((heights[right] as number) - (heights[left] as number)) /
-        (((right % dim) - (left % dim)) * cell);
-      const slopeY =
-        ((heights[down + i] as number) - (heights[up + i] as number)) /
-        ((down / dim - up / dim) * cell);
-      const along = slopeX * lightX + slopeY * lightY;
-      floorColor(heights[k] as number, along, originX + i * cell, y, scratch);
-      colors[k * 4] = Math.round(Math.min(1, scratch[0]) * 255);
-      colors[k * 4 + 1] = Math.round(Math.min(1, scratch[1]) * 255);
-      colors[k * 4 + 2] = Math.round(Math.min(1, scratch[2]) * 255);
-      colors[k * 4 + 3] = 255;
-    }
-  }
-  const tint: FloorTint = { colors, dim, originX, originY, cell };
-  tints.set(terrain, tint);
-  return tint;
-}
 
 /**
  * Shared GLSL for the contour lock's light on one line fragment: the lock

@@ -4,6 +4,7 @@ import {
   acceleratedContourVelocity,
   canReachContour,
   contourLockVelocity,
+  contourRailVelocity,
 } from '../../../shared/contourLock';
 import { withinDarkFurnaceReach } from '../../../shared/furnaceField';
 import { furnaceTravelPose } from '../../../shared/furnaceTravel';
@@ -116,7 +117,7 @@ class Ship {
   blinkCount: number = 0;
   spawnProtectionTimer: number = 0;
   canShoot: boolean = true;
-  /** Constrained/released/handoff transforms are advanced by the negotiated predictor. */
+  /** The server moves this hull: a ride, or a lost connection. Its row places it. */
   serverOwnsMotion: boolean = false;
   playerMotion?: PlayerMotionState;
 
@@ -602,24 +603,12 @@ class Ship {
       this.releaseContourLock();
     }
     if (this.contourLock) {
-      const target = acceleratedContourVelocity(
-        this.position,
-        this.contourLock,
-        speed * contourDraftMultiplier(this.contourDraftFrames),
-        Math.hypot(this.velocity.x, this.velocity.y),
-        loadoutThrust(this) / GAME.FPS
-      );
+      const target = this.railVelocity(this.contourLock, pullX, pullY);
       if (target) {
-        // A rail keeps the hull on its contour: the cable only slows it along the rail.
-        const along = Math.hypot(target.x, target.y);
-        if (along > 0) {
-          const held = Math.min(0, (pullX * target.x + pullY * target.y) / along);
-          const scale = Math.max(0, along + held) / along;
-          target.x *= scale;
-          target.y *= scale;
-        }
         this.velocity = target;
-        this.angle = Math.atan2(-target.y, target.x);
+        if (target.x !== 0 || target.y !== 0) {
+          this.angle = Math.atan2(-target.y, target.x);
+        }
         this.position = addPositionAndVelocity(this.position, this.velocity);
         return;
       }
@@ -637,7 +626,7 @@ class Ship {
       this.velocity = applyThrustOrFriction(
         this.velocity,
         this.angle,
-        this.thrusting,
+        this.thrusting ? loadoutThrust(this) / GAME.FPS : 0,
         this.frictionCoefficient,
         velocityLimit
       );
@@ -657,6 +646,28 @@ class Ship {
     this.capVelocity(velocityLimit);
     this.knockbackVelocityLimit *= PLAYER_MOTION.knockbackRetention;
     this.position = addPositionAndVelocity(this.position, this.velocity);
+  }
+
+  /**
+   * This tick's flight along `rail`. A rail keeps the hull on its contour, so
+   * a cable only slows it along the rail. The rail's guidance turns a slow hull
+   * in more sharply than a fast one, so once the cable has decided how fast
+   * the hull goes, the rail decides where, as the server checks it.
+   */
+  private railVelocity(rail: ContourLockState, pullX: number, pullY: number): Velocity | null {
+    const target = acceleratedContourVelocity(
+      this.position,
+      rail,
+      SHIP.MAX_VELOCITY * contourDraftMultiplier(this.contourDraftFrames),
+      Math.hypot(this.velocity.x, this.velocity.y),
+      loadoutThrust(this) / GAME.FPS
+    );
+    if (!target) {
+      return null;
+    }
+    const along = Math.hypot(target.x, target.y);
+    const held = along > 0 ? (pullX * target.x + pullY * target.y) / along : 0;
+    return held < 0 ? contourRailVelocity(this.position, rail, Math.max(0, along + held)) : target;
   }
 
   private capVelocity(maximum: number): void {

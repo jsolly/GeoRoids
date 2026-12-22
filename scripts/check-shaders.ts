@@ -20,7 +20,10 @@ const ROOT = fileURLToPath(new URL('..', import.meta.url));
 /** The modules allowed to create programs or hold GLSL, each reached through ENTRY. */
 const PROGRAM_SOURCES = [
   'src/rendering/gpuResources.ts',
+  'src/rendering/gl/glCommon.ts',
   'src/rendering/gl/glShaders.ts',
+  'src/rendering/gl/heroHulls.ts',
+  'src/rendering/gl/heroShaders.ts',
   'src/rendering/stage/glStageRenderer.ts',
   'src/rendering/hangar/glHangarRenderer.ts',
 ];
@@ -30,14 +33,16 @@ const RESOLVED_ENTRY_ID = '\0georoids-shader-check';
 const ENTRY = `
 import { GlSceneRenderer } from ${JSON.stringify(join(ROOT, 'src/rendering/gl/glSceneRenderer.ts'))};
 import * as shaders from ${JSON.stringify(join(ROOT, 'src/rendering/gl/glShaders.ts'))};
+import * as heroes from ${JSON.stringify(join(ROOT, 'src/rendering/gl/heroShaders.ts'))};
 import { GlStageRenderer } from ${JSON.stringify(join(ROOT, 'src/rendering/stage/glStageRenderer.ts'))};
 import * as stage from ${JSON.stringify(join(ROOT, 'src/rendering/stage/stageScene.ts'))};
 import { GlHangarRenderer } from ${JSON.stringify(join(ROOT, 'src/rendering/hangar/glHangarRenderer.ts'))};
+import { STOCK_LOADOUT } from ${JSON.stringify(join(ROOT, 'shared/loadout.ts'))};
 import { HANGAR_LOOK } from ${JSON.stringify(join(ROOT, 'src/rendering/hangar/hangarFloor.ts'))};
 
 globalThis.georoidsShaderCheck = () => {
   const names = new Map();
-  for (const [name, value] of Object.entries(shaders)) {
+  for (const [name, value] of Object.entries({ ...shaders, ...heroes })) {
     if (typeof value === 'string' && value.startsWith('#version')) names.set(value, name);
   }
   const proto = WebGL2RenderingContext.prototype;
@@ -80,9 +85,9 @@ globalThis.georoidsShaderCheck = () => {
     const stageGl = document.createElement('canvas').getContext('webgl2');
     new GlStageRenderer(
       stageGl,
-      stage.stageMeshes(),
+      stage.stageMeshes(true, STOCK_LOADOUT),
       stage.stageFloorLines(),
-      stage.stageGridLines(),
+      stage.stageGrids(),
       stage.stageStars()
     ).dispose();
     // So does the hangar's.

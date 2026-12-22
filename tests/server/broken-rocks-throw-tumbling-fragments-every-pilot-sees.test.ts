@@ -339,6 +339,47 @@ test('Pilots who break a crowd of rocks at once never see more fragments in one 
   expect(fragmentsIn(await waitingPilot.frame()).length).toBeGreaterThan(0);
 });
 
+test('Five pilots who each shatter a crowd of rocks in their own sector never leave the world holding more fragments than its cap', async () => {
+  const names = ['One', 'Two', 'Three', 'Four', 'Five'];
+  const spots = names.map((_, index) => ({ x: FIELD.x + index * WORLD.sectorSize, y: FIELD.y }));
+  expect(new Set(spots.map((spot) => sectorAt(spot).id)).size).toBe(names.length);
+  // Every sector alone could fill to its own cap, which is more than the world may hold.
+  expect(names.length * FRAGMENT.SECTOR_CAP).toBeGreaterThan(FRAGMENT.WORLD_CAP);
+  const crowds = spots.map((spot, pilot) =>
+    ringAround(spot, 8, 140).map((at, index) => ({ id: `rock-${pilot}-${index}`, at }))
+  );
+  const world = await testWorld({
+    seed: 109,
+    scene: {
+      pilots: spots.map((at, index) => ({ name: names[index] ?? '', kit: 'scout' as const, at })),
+      rocks: crowds.flat().map((entry) => ({ ...entry, material: 'ice' as const, size: LARGE })),
+      pickupsAt: PICKUPS,
+    },
+  });
+  const pilots = names.map((name) => world.pilot(name));
+  const start = (await world.pilot('One').frame()).tick;
+
+  // Every shot leaves between two frames, enough of them to fill every sector.
+  for (const [index, pilot] of pilots.entries()) {
+    for (const rock of crowds[index] ?? []) {
+      await world.fire(pilot, rock.id);
+    }
+  }
+  await world.step(60);
+
+  const live = new Map<number, Set<string>>();
+  for (const pilot of pilots) {
+    for (const frame of framesAfter(pilot, start)) {
+      const ids = live.get(frame.tick) ?? new Set<string>();
+      for (const piece of fragmentsIn(frame)) {
+        ids.add(piece.id);
+      }
+      live.set(frame.tick, ids);
+    }
+  }
+  expect(Math.max(...[...live.values()].map((ids) => ids.size))).toBe(FRAGMENT.WORLD_CAP);
+});
+
 test('Three pilots around a break see the same fragments in the same places on every frame', async () => {
   const at = { x: FIELD.x + 160, y: FIELD.y };
   const world = await testWorld({

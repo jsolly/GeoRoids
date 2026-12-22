@@ -56,6 +56,8 @@ const MAX_FORWARD_TICKS = 60;
  * rock holds rather than drift on forever.
  */
 const ROCK_COAST_TICKS = 300;
+/** Numbers kept for each coasted tick: position, velocity, angle and spin. */
+const COAST_FIELDS = 6;
 /** A drawn rock further than this from its corrected pose jumps there instead of easing. */
 const ROCK_SNAP_PX = 160;
 /** Per-frame retention of a rock's drawn error: a 150 ms time constant. */
@@ -164,6 +166,12 @@ function shiftedPx(track: RockTrack): number {
   return track.predicted ? Math.hypot(track.shiftVx, track.shiftVy) * Math.abs(track.shift) : 0;
 }
 
+/** Keep the coasting rock's pose at the tick it has just reached. */
+function noteCoasted(track: RockTrack): void {
+  const { position, velocity, angle, angularVelocity } = track.coast;
+  track.coasted.push(position.x, position.y, velocity.x, velocity.y, angle, angularVelocity);
+}
+
 /** Whether a predicted rock takes part in rock-on-rock contact (`AsteroidManager.collideAwake`). */
 function collides(track: RockTrack, which: 'body' | 'forward', cargo: string | null): boolean {
   return (
@@ -200,6 +208,8 @@ class RockTrack implements PredictedRock {
   coastTick = Number.NaN;
   /** The snapshot tick `coast` was carried from; a newer snapshot starts it again. */
   coastFrom = Number.NaN;
+  /** The coasting rock's pose at every tick from `coastFrom` to `coastTick`, `COAST_FIELDS` each. */
+  readonly coasted: number[] = [];
   /** The next sent pose whose contact `forward` has yet to meet. */
   nextPose: number | undefined;
   errorX = 0;
@@ -245,8 +255,8 @@ class RockTrack implements PredictedRock {
 /**
  * The poses this browser sent, by sequence: where the hull was, its velocity
  * and the velocity of the pose before it (what the server holds when it reads
- * this one), the tick it was flown for, and whether the hull rammed rocks
- * then. A snapshot that has not read a pose yet is carried forward through
+ * this one), the tick it was flown for, whether the hull rammed rocks then,
+ * and which it bounced off. A snapshot that has not read a pose yet is carried forward through
  * that pose's contacts exactly as the server will repeat them.
  */
 class SentPoses {
@@ -259,12 +269,13 @@ class SentPoses {
   private readonly ixs = new Float64Array(POSE_LOG);
   private readonly iys = new Float64Array(POSE_LOG);
   private readonly rams = new Uint8Array(POSE_LOG);
+  private readonly bounces: (readonly string[])[] = new Array<readonly string[]>(POSE_LOG).fill([]);
   private newest = -1;
 
   record(
     sequence: number,
     tick: number,
-    pose: { position: Position; velocity: Velocity },
+    pose: { position: Position; velocity: Velocity; bounced?: readonly string[] },
     rams: boolean
   ): void {
     if (sequence <= this.newest) {
@@ -282,6 +293,7 @@ class SentPoses {
     this.ixs[slot] = previous < 0 ? pose.velocity.x : (this.vxs[previous] ?? 0);
     this.iys[slot] = previous < 0 ? pose.velocity.y : (this.vys[previous] ?? 0);
     this.rams[slot] = rams ? 1 : 0;
+    this.bounces[slot] = pose.bounced ?? [];
     this.newest = sequence;
   }
 
@@ -308,6 +320,11 @@ class SentPoses {
 
   rammed(sequence: number): boolean {
     return this.rams[this.slot(sequence)] === 1;
+  }
+
+  /** Whether pose `sequence` says the hull bounced off rock `id`. */
+  bounced(sequence: number, id: string): boolean {
+    return this.bounces[this.slot(sequence)]?.includes(id) === true;
   }
 
   /** Pose `sequence` into `pose`, and the velocity the server holds before it into `incoming`. */
@@ -454,6 +471,8 @@ export class RockMotion {
   private readonly heldCargoVelocity = { x: 0, y: 0 };
   private readonly predictedRocks: RockTrack[] = [];
   private readonly poses = new SentPoses();
+  /** Rocks the hull bounced off since the last pose. */
+  private readonly bounces = new Set<string>();
   private readonly replayPose = {
     position: { x: 0, y: 0 },
     velocity: { x: 0, y: 0 },
@@ -529,10 +548,24 @@ export class RockMotion {
   notePoseSent(
     sequence: number,
     tick: number,
-    pose: { position: Position; velocity: Velocity },
+    pose: { position: Position; velocity: Velocity; bounced?: readonly string[] },
     rams: boolean
   ): void {
     this.poses.record(sequence, tick, pose, rams);
+  }
+
+  /** The local hull bounced off rock `id` this frame; the next pose reports it. */
+  noteBounce(id: string): void {
+    if (this.bounces.size < SHIP_CONTACT.MAX_BOUNCES) {
+      this.bounces.add(id);
+    }
+  }
+
+  /** The rocks bounced off since the last call, for the pose about to be sent. */
+  takeBounces(): string[] {
+    const bounced = [...this.bounces];
+    this.bounces.clear();
+    return bounced;
   }
 
   /** A new world: forget every rock, the hull's history and its poses. */
@@ -540,6 +573,7 @@ export class RockMotion {
     this.tracks.clear();
     this.hullHistory.clear();
     this.poses.clear();
+    this.bounces.clear();
     this.predictedRocks.length = 0;
     this.frame = undefined;
   }
@@ -723,8 +757,8 @@ export class RockMotion {
    * curve; past the newest, the newest server row carried on tick by tick with the shared belt
    * step the server moves it with (`stepRockMotion`), so a rock that meets nothing during a
    * snapshot stall is drawn exactly where the server has it however long the stall lasts, and
-   * every pilot coasting it draws it in one place. A carried rock keeps its place between
-   * frames; a newer snapshot, or a tick before the carry, starts it again from the newest row.
+   * every pilot coasting it draws it in one place. Each tick is stepped once however often it is
+   * asked for, in any order, until a newer snapshot starts the carry again from its row.
    */
   private sampleAt(track: RockTrack, tick: number, out: SampledPose): boolean {
     const newest = track.samples.newestTick();
@@ -734,7 +768,7 @@ export class RockMotion {
     const target = Math.min(tick, newest + ROCK_COAST_TICKS);
     const whole = Math.floor(target);
     const coast = track.coast;
-    if (track.coastFrom !== newest || !(track.coastTick <= whole)) {
+    if (track.coastFrom !== newest) {
       const server = track.server;
       coast.position.x = server.position.x;
       coast.position.y = server.position.y;
@@ -747,19 +781,24 @@ export class RockMotion {
       coast.fragment = track.roid.fragment;
       track.coastFrom = newest;
       track.coastTick = newest;
+      track.coasted.length = 0;
+      noteCoasted(track);
     }
     while (track.coastTick < whole) {
       stepRockMotion(coast, track.roid.r, worldFurnaces);
       coast.angle = wrapAngle(coast.angle + coast.angularVelocity);
       track.coastTick += 1;
+      noteCoasted(track);
     }
-    const part = target - track.coastTick;
-    out.x = coast.position.x + coast.velocity.x * part;
-    out.y = coast.position.y + coast.velocity.y * part;
-    out.vx = coast.velocity.x;
-    out.vy = coast.velocity.y;
-    out.angle = wrapAngle(coast.angle + coast.angularVelocity * part);
-    out.spin = coast.angularVelocity;
+    const pose = track.coasted;
+    const at = (whole - newest) * COAST_FIELDS;
+    const part = target - whole;
+    out.vx = pose[at + 2] ?? 0;
+    out.vy = pose[at + 3] ?? 0;
+    out.spin = pose[at + 5] ?? 0;
+    out.x = (pose[at] ?? 0) + out.vx * part;
+    out.y = (pose[at + 1] ?? 0) + out.vy * part;
+    out.angle = wrapAngle((pose[at + 4] ?? 0) + out.spin * part);
     return true;
   }
 
@@ -912,6 +951,7 @@ export class RockMotion {
         this.replayIncoming,
         hull.kitId,
         rock,
+        this.poses.bounced(sequence, roid.id),
         this.contact
       ) !== 'none' &&
       !rockIsAnchored(roid)

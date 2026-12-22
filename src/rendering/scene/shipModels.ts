@@ -9,9 +9,9 @@
  *
  * Every part belongs to the core hull or to one loadout mount
  * (`shared/loadout.ts`), and each mounted module builds its own hardware: a
- * Torch Drive swaps in a heavier bell, Bastion Plating bolts armour onto the
- * wings. The hangar builds the pilot's own fit from this same function and
- * splits it at the mounts for its exploded view.
+ * Torch Drive swaps in heavier bells wrapped in coils, a Bastion frame has square
+ * slab wings. Each shows in the plan view, so a refit reads on the flying ship.
+ * `meshes.ts` splits the model at its mounts and draws the fitted pieces.
  *
  * Coordinates are hull-local outline units: x is forward (`f`), y is the
  * lateral `p` axis. `meshes.ts` normalizes the finished model so its farthest
@@ -145,32 +145,6 @@ function scoutCore(build: Build): void {
     ],
     { profile: LOFT_PROFILE.armor, material: [panel, paint, paint, paint, paint, panel] }
   );
-  // Solid swept delta wings, root to tip: a bevelled trailing edge, a broad painted top, a
-  // steel shoulder and a running-light lip along the whole leading edge.
-  pair(
-    build,
-    'core',
-    [
-      station(-0.22, 0.12, 0.4, 0.11),
-      station(-0.36, 0.42, 0.26, 0.085),
-      station(-0.47, 0.66, 0.13, 0.06),
-      station(-0.5, 0.72, 0.09, 0.05),
-    ],
-    { profile: WING_PROFILE, across: FORWARD, material: [paint, paint, metal, trim] }
-  );
-  // Wingtip pods with forward nav lights.
-  pair(
-    build,
-    'core',
-    [
-      station(-0.66, 0.72, 0.03, 0.05, 0.02),
-      station(-0.6, 0.72, 0.045, 0.08, 0.02),
-      station(-0.38, 0.72, 0.045, 0.08, 0.02),
-      station(-0.3, 0.72, 0.015, 0.04, 0.02),
-    ],
-    { profile: LOFT_PROFILE.tube, material: metal }
-  );
-  domes(build, 'core', -0.34, 0.72, 0.03, 0.03, 0.08, 0.03, trim, 6);
   // Canopy: dark glass over a lit cockpit, and the crew stripe down the spine behind it.
   loft(
     build,
@@ -196,68 +170,139 @@ function scoutCore(build: Build): void {
   );
 }
 
-/** Wing plating: the Scout's hull mount. */
+/** The wings: the Scout's hull mount. Each frame has its own planform, so it reads from above. */
 function scoutHull(build: Build): void {
-  const id = build.loadout.hull;
-  // Panel seams scored across each wing.
+  switch (build.loadout.hull) {
+    case 'frame-bastion':
+      bastionWing(build);
+      return;
+    case 'frame-gossamer':
+      gossamerWing(build);
+      return;
+    default:
+      standardWing(build);
+  }
+}
+
+/** The swept delta: a bevelled trailing edge, a painted top, a lit leading edge and tip pods. */
+function standardWing(build: Build): void {
+  pair(
+    build,
+    'hull',
+    [
+      station(-0.22, 0.12, 0.4, 0.11),
+      station(-0.36, 0.42, 0.26, 0.085),
+      station(-0.47, 0.66, 0.13, 0.06),
+      station(-0.5, 0.72, 0.09, 0.05),
+    ],
+    { profile: WING_PROFILE, across: FORWARD, material: [paint, paint, metal, trim] }
+  );
+  // Wingtip pods with forward nav lights.
+  pair(
+    build,
+    'hull',
+    [
+      station(-0.66, 0.72, 0.03, 0.05, 0.02),
+      station(-0.6, 0.72, 0.045, 0.08, 0.02),
+      station(-0.38, 0.72, 0.045, 0.08, 0.02),
+      station(-0.3, 0.72, 0.015, 0.04, 0.02),
+    ],
+    { profile: LOFT_PROFILE.tube, material: metal }
+  );
+  domes(build, 'hull', -0.34, 0.72, 0.03, 0.03, 0.08, 0.03, trim, 6);
+  // Panel seams scored across each wing, and the armoured root plates.
   pair(
     build,
     'hull',
     [station(0.08, 0.2, 0.01, 0.01, 0.1), station(-0.3, 0.6, 0.01, 0.01, 0.065)],
     { profile: LOFT_PROFILE.box, material: panel, outlineEdge: 0.1 }
   );
-  if (id === 'frame-gossamer') {
-    // Open lattice: slim lit struts instead of armour.
-    for (const [x0, y0, x1, y1] of [
-      [-0.2, 0.18, -0.44, 0.62],
-      [-0.08, 0.16, -0.34, 0.5],
-    ] as const) {
-      pair(
-        build,
-        'hull',
-        [station(x0, y0, 0.012, 0.018, 0.09), station(x1, y1, 0.01, 0.015, 0.06)],
-        { profile: LOFT_PROFILE.box, material: trim, outlineEdge: 0.1 }
-      );
-    }
-    return;
-  }
-  // Armoured root plates.
   pair(
     build,
     'hull',
     [station(-0.4, 0.22, 0.13, 0.025, 0.095), station(-0.44, 0.4, 0.1, 0.02, 0.075)],
     { profile: LOFT_PROFILE.box, across: FORWARD, material: panel, outlineEdge: 0.35 }
   );
-  if (id === 'frame-bastion') {
-    // Heavy steel-edged slabs over the wing roots and out along the span.
+}
+
+/** Square-cut slab wings that run well forward, under two rows of armour and a blast plate at each tip. */
+function bastionWing(build: Build): void {
+  pair(
+    build,
+    'hull',
+    [
+      station(-0.12, 0.12, 0.5, 0.13),
+      station(-0.15, 0.44, 0.45, 0.12),
+      station(-0.2, 0.68, 0.36, 0.1),
+    ],
+    { profile: WING_PROFILE, across: FORWARD, material: [panel, paint, panel, trim] }
+  );
+  for (const [x, half] of [
+    [-0.36, 0.13],
+    [-0.03, 0.14],
+  ] as const) {
     pair(
       build,
       'hull',
-      [station(-0.3, 0.2, 0.17, 0.05, 0.1), station(-0.36, 0.36, 0.15, 0.045, 0.085)],
-      { profile: LOFT_PROFILE.armor, across: FORWARD, material: ARMOUR }
-    );
-    pair(
-      build,
-      'hull',
-      [station(-0.42, 0.44, 0.11, 0.04, 0.07), station(-0.47, 0.6, 0.08, 0.035, 0.055)],
+      [station(x, 0.47, half, 0.05, 0.1), station(x - 0.02, 0.64, half * 0.9, 0.045, 0.085)],
       { profile: LOFT_PROFILE.armor, across: FORWARD, material: ARMOUR }
     );
   }
+  pair(
+    build,
+    'hull',
+    [station(-0.6, 0.71, 0.05, 0.17, 0.01), station(0.12, 0.71, 0.05, 0.17, 0.01)],
+    { profile: LOFT_PROFILE.armor, material: [metal, metal, panel, panel, metal, metal] }
+  );
+}
+
+/** Long glider wings: a slim lit blade out to a raked tip, braced by an open strut. */
+function gossamerWing(build: Build): void {
+  pair(
+    build,
+    'hull',
+    [
+      station(-0.3, 0.1, 0.15, 0.08),
+      station(-0.41, 0.46, 0.095, 0.06),
+      station(-0.6, 0.77, 0.025, 0.04),
+    ],
+    { profile: WING_PROFILE, across: FORWARD, material: [metal, glass, metal, trim] }
+  );
+  pair(
+    build,
+    'hull',
+    [station(0.14, 0.12, 0.016, 0.03, 0.08), station(-0.3, 0.52, 0.014, 0.025, 0.05)],
+    { profile: LOFT_PROFILE.box, material: metal, outlineEdge: 0.1 }
+  );
+  for (const [x, y, rear] of [
+    [-0.02, 0.265, -0.2],
+    [-0.16, 0.39, -0.28],
+  ] as const) {
+    pair(
+      build,
+      'hull',
+      [station(x, y, 0.01, 0.02, 0.07), station(rear, y + 0.02, 0.01, 0.02, 0.07)],
+      { profile: LOFT_PROFILE.box, material: trim, outlineEdge: 0.1 }
+    );
+  }
+  domes(build, 'hull', -0.6, 0.77, 0.03, 0.02, 0.04, 0.025, trim, 6);
 }
 
 function scoutEngine(build: Build): void {
   const id = build.loadout.engine;
   const torch = id === 'engine-torch';
   const vane = id === 'engine-vane';
+  // The Torch's nacelles swell, the Vane's are slim.
+  const girth = torch ? 1.3 : vane ? 0.78 : 1;
   // Twin wing nacelles with crew running-light stripes, bevelled bells and hot nozzle cores.
   pair(
     build,
     'engine',
     [
-      station(-0.84, 0.36, 0.065, 0.12, 0.05),
-      station(-0.76, 0.36, 0.095, 0.17, 0.05),
-      station(-0.4, 0.36, 0.1, 0.18, 0.05),
-      station(-0.08, 0.36, 0.085, 0.15, 0.05),
+      station(-0.84, 0.36, 0.065 * girth, 0.12, 0.05),
+      station(-0.76, 0.36, 0.095 * girth, 0.17, 0.05),
+      station(-0.4, 0.36, 0.1 * girth, 0.18, 0.05),
+      station(-0.08, 0.36, 0.085 * girth, 0.15, 0.05),
       station(0.06, 0.36, 0.03, 0.07, 0.05),
     ],
     { profile: LOFT_PROFILE.armor, material: [panel, metal, metal, metal, metal, panel] }
@@ -271,25 +316,37 @@ function scoutEngine(build: Build): void {
   pair(
     build,
     'engine',
-    [station(-0.86, 0.36, 0.08, 0.14, 0.04), station(-0.8, 0.36, 0.09, 0.15, 0.04)],
+    [station(-0.86, 0.36, 0.08 * girth, 0.14, 0.04), station(-0.8, 0.36, 0.09 * girth, 0.15, 0.04)],
     { profile: LOFT_PROFILE.tube, material: metal, outlineEdge: 0.6 }
   );
-  domes(build, 'engine', -0.84, 0.36, 0.035, 0.07, 0.1, 0.06, emissive, 8);
-  if (vane) {
-    // Vectoring vanes: two steel fins splayed off each nacelle's bell.
-    for (const offset of [-0.07, 0.07]) {
+  domes(build, 'engine', -0.84, 0.36, 0.035, 0.07 * girth, 0.1, 0.06, emissive, 8);
+  if (torch) {
+    // Coolant coils banded round each heavy nacelle.
+    for (const x of [-0.62, -0.5, -0.38]) {
       pair(
         build,
         'engine',
         [
-          station(-0.7, 0.36 + offset, 0.012, 0.13, 0.06),
-          station(-0.86, 0.36 + offset * 1.6, 0.01, 0.1, 0.05),
+          station(x, 0.36 - 0.155, 0.022, 0.2, 0.04),
+          station(x, 0.36, 0.022, 0.21, 0.04),
+          station(x, 0.36 + 0.155, 0.022, 0.2, 0.04),
         ],
-        {
-          profile: LOFT_PROFILE.box,
-          material: [metal, metal, trim, metal, metal],
-          outlineEdge: 0.5,
-        }
+        { profile: LOFT_PROFILE.box, across: FORWARD, material: trim, outlineEdge: 0.2 }
+      );
+    }
+  }
+  if (vane) {
+    // Vectoring vanes: two broad blades splayed off each bell, lit along their leading edge.
+    for (const [x, y] of [
+      [-0.82, 0.55],
+      [-0.86, 0.17],
+    ] as const) {
+      const root = 0.36 + Math.sign(y - 0.36) * 0.06;
+      pair(
+        build,
+        'engine',
+        [station(-0.64, root, 0.12, 0.09, 0.1), station(x, y, 0.045, 0.05, 0.1)],
+        { profile: WING_PROFILE, across: FORWARD, material: [metal, metal, panel, trim] }
       );
     }
   }
@@ -321,40 +378,36 @@ function scoutEngine(build: Build): void {
 function scoutLaser(build: Build): void {
   const id = build.loadout.laser;
   if (id === 'laser-lance') {
-    // One heavy barrel per flank, wrapped in glass focusing coils.
+    // One long barrel per flank, reaching up beside the nose and banded with glass focusing coils.
     pair(
       build,
       'laser',
-      [station(0, 0.2, 0.03, 0.06, 0.085), station(0.42, 0.2, 0.026, 0.05, 0.085)],
+      [station(-0.02, 0.215, 0.036, 0.07, 0.1), station(0.76, 0.215, 0.026, 0.05, 0.1)],
       { profile: LOFT_PROFILE.tube, material: metal }
     );
-    for (const x of [0.12, 0.21, 0.3]) {
+    for (const x of [0.16, 0.3, 0.44, 0.58]) {
       pair(
         build,
         'laser',
-        [station(x, 0.2, 0.04, 0.075, 0.08), station(x + 0.03, 0.2, 0.04, 0.075, 0.08)],
+        [station(x, 0.215, 0.052, 0.09, 0.09), station(x + 0.045, 0.215, 0.052, 0.09, 0.09)],
         { profile: LOFT_PROFILE.tube, material: glass, outlineEdge: 0.4 }
       );
     }
-    domes(build, 'laser', 0.42, 0.2, 0.03, 0.03, 0.13, 0.025, trim, 6);
+    domes(build, 'laser', 0.76, 0.215, 0.032, 0.032, 0.14, 0.03, trim, 6);
     return;
   }
   if (id === 'laser-stitcher') {
-    // Two short light barrels per flank on a shared steel cradle.
-    pair(
-      build,
-      'laser',
-      [station(0, 0.2, 0.05, 0.03, 0.085), station(0.1, 0.2, 0.05, 0.03, 0.085)],
-      { profile: LOFT_PROFILE.box, material: panel }
-    );
-    for (const y of [0.17, 0.23]) {
+    // A fat ammunition drum per flank feeding three short barrels side by side.
+    domes(build, 'laser', 0.06, 0.255, 0.1, 0.1, 0.1, 0.09, panel, 8);
+    domes(build, 'laser', 0.06, 0.255, 0.035, 0.035, 0.18, 0.025, trim, 6);
+    for (const y of [0.195, 0.255, 0.315]) {
       pair(
         build,
         'laser',
-        [station(0.04, y, 0.013, 0.03, 0.1), station(0.28, y, 0.012, 0.028, 0.1)],
+        [station(0.12, y, 0.02, 0.04, 0.1), station(0.42, y, 0.018, 0.036, 0.1)],
         { profile: LOFT_PROFILE.tube, material: metal }
       );
-      domes(build, 'laser', 0.28, y, 0.014, 0.014, 0.12, 0.015, trim, 6);
+      domes(build, 'laser', 0.42, y, 0.02, 0.02, 0.12, 0.02, trim, 6);
     }
     return;
   }
@@ -370,32 +423,52 @@ function scoutLaser(build: Build): void {
 
 function scoutScanner(build: Build): void {
   const id = build.loadout.scanner;
-  const scale = id === 'scan-deep' ? 1.3 : id === 'scan-quick' ? 0.8 : 1;
-  // Forward dish: a steel sensor crescent across the nose with a lit front rim.
+  if (id === 'scan-quick') {
+    // A small spinning disc behind the nose with whip antennas raked out to either side.
+    domes(build, 'scanner', 0.68, 0, 0.1, 0.1, 0.12, 0.06, metal, 10);
+    domes(build, 'scanner', 0.68, 0, 0.045, 0.045, 0.17, 0.03, trim, 6);
+    for (const [x, y] of [
+      [0.84, 0.24],
+      [0.54, 0.33],
+    ] as const) {
+      pair(
+        build,
+        'scanner',
+        [station(0.7, 0.07, 0.014, 0.03, 0.12), station(x, y, 0.01, 0.022, 0.12)],
+        { profile: LOFT_PROFILE.box, across: FORWARD, material: metal, outlineEdge: 0.1 }
+      );
+      domes(build, 'scanner', x, y, 0.025, 0.025, 0.12, 0.03, trim, 6);
+    }
+    return;
+  }
+  // Forward dish: a steel sensor crescent across the nose with a lit front rim. The deep
+  // scanner's is nearly twice as wide, and its focus stands ahead of it on a mast.
+  const deep = id === 'scan-deep';
+  const span = deep ? 1.85 : 1;
+  const chord = deep ? 1.45 : 1;
   loft(
     build,
     'scanner',
     [
-      station(0.66, -0.17 * scale, 0.012, 0.03 * scale, 0.09),
-      station(0.71, -0.14 * scale, 0.04, 0.06 * scale, 0.09),
-      station(0.76, -0.08 * scale, 0.05, 0.075 * scale, 0.09),
-      station(0.775, 0, 0.05, 0.08 * scale, 0.09),
-      station(0.76, 0.08 * scale, 0.05, 0.075 * scale, 0.09),
-      station(0.71, 0.14 * scale, 0.04, 0.06 * scale, 0.09),
-      station(0.66, 0.17 * scale, 0.012, 0.03 * scale, 0.09),
+      station(0.66, -0.17 * span, 0.012 * chord, 0.03 * chord, 0.09),
+      station(0.71, -0.14 * span, 0.04 * chord, 0.06 * chord, 0.09),
+      station(0.76, -0.08 * span, 0.05 * chord, 0.075 * chord, 0.09),
+      station(0.775, 0, 0.05 * chord, 0.08 * chord, 0.09),
+      station(0.76, 0.08 * span, 0.05 * chord, 0.075 * chord, 0.09),
+      station(0.71, 0.14 * span, 0.04 * chord, 0.06 * chord, 0.09),
+      station(0.66, 0.17 * span, 0.012 * chord, 0.03 * chord, 0.09),
     ],
-    { profile: WING_PROFILE, across: FORWARD, material: [metal, metal, metal, trim] }
+    { profile: WING_PROFILE, across: FORWARD, material: [metal, deep ? glass : metal, metal, trim] }
   );
-  if (id === 'scan-deep') {
-    // A tall receiver mast behind the dish with a lit tip.
-    domes(build, 'scanner', 0.66, 0, 0.03, 0.03, 0.12, 0.22, metal, 6);
-    domes(build, 'scanner', 0.66, 0, 0.022, 0.022, 0.3, 0.035, trim, 6);
-  } else if (id === 'scan-quick') {
-    // Three small pinging emitters along the crescent.
-    for (const y of [-0.1, 0, 0.1]) {
-      at(build, 'scanner', 0);
-      addDome(build.builder, 0.72, y, 0.022, 0.022, 0.16, 0.03, trim, 6);
-    }
+  if (deep) {
+    // Two struts from the rim to a lit receiver ahead of the dish.
+    pair(
+      build,
+      'scanner',
+      [station(0.72, 0.22, 0.012, 0.025, 0.13), station(0.93, 0.02, 0.012, 0.025, 0.13)],
+      { profile: LOFT_PROFILE.box, material: metal, outlineEdge: 0.1 }
+    );
+    domes(build, 'scanner', 0.93, 0, 0.045, 0.045, 0.12, 0.05, trim, 8);
   }
 }
 
@@ -587,36 +660,64 @@ function haulerCore(build: Build, utility: HaulerUtilityId | null): void {
 
 /** Sponsons: the yoke's wide steel shoulders, the Hauler's hull mount. */
 function haulerHull(build: Build): void {
-  const id = build.loadout.hull;
-  const lift = id === 'frame-bastion' ? 1.25 : id === 'frame-gossamer' ? 0.75 : 1;
-  pair(
-    build,
-    'hull',
-    [
-      station(-0.64, 0.97, 0.06, 0.1 * lift),
-      station(-0.55, 0.99, 0.13, 0.15 * lift),
-      station(-0.22, 0.99, 0.13, 0.15 * lift),
-      station(-0.01, 0.94, 0.06, 0.1 * lift),
-    ],
-    { profile: LOFT_PROFILE.ridge, material: [metal, paint, paint, panel] }
-  );
-  pair(
-    build,
-    'hull',
-    [
-      station(-0.55, 0.99, 0.016, 0.012, 0.14 * lift),
-      station(-0.22, 0.99, 0.016, 0.012, 0.14 * lift),
-    ],
-    { profile: LOFT_PROFILE.box, material: trim, outlineEdge: 0.1 }
-  );
-  if (id === 'frame-bastion') {
-    // Armour slabs bolted along each sponson's inner face.
-    pair(
-      build,
-      'hull',
-      [station(-0.58, 0.86, 0.05, 0.16, 0.02), station(-0.2, 0.86, 0.05, 0.17, 0.02)],
-      { profile: LOFT_PROFILE.armor, material: ARMOUR }
-    );
+  switch (build.loadout.hull) {
+    case 'frame-bastion':
+      // Square armour blocks the length of each tower, in three bolted slabs.
+      pair(build, 'hull', [station(-0.6, 0.99, 0.15, 0.2), station(0.44, 0.985, 0.15, 0.2)], {
+        profile: LOFT_PROFILE.armor,
+        material: [panel, metal, panel, panel, metal, panel],
+      });
+      for (const x of [-0.56, -0.21, 0.14]) {
+        pair(
+          build,
+          'hull',
+          [station(x, 0.99, 0.125, 0.05, 0.19), station(x + 0.27, 0.99, 0.125, 0.05, 0.19)],
+          { profile: LOFT_PROFILE.armor, material: [metal, paint, paint, paint, paint, metal] }
+        );
+      }
+      return;
+    case 'frame-gossamer':
+      // An open truss: two thin longerons and lit cross braces round a bare tank.
+      for (const y of [0.945, 1.08]) {
+        pair(
+          build,
+          'hull',
+          [station(-0.6, y, 0.014, 0.1, 0.02), station(0.2, y - 0.03, 0.012, 0.08, 0.02)],
+          { profile: LOFT_PROFILE.box, material: metal, outlineEdge: 0.1 }
+        );
+      }
+      for (const [x0, x1] of [
+        [-0.58, -0.42],
+        [-0.26, -0.1],
+        [0.02, 0.18],
+      ] as const) {
+        pair(
+          build,
+          'hull',
+          [station(x0, 0.95, 0.012, 0.025, 0.11), station(x1, 1.07, 0.012, 0.025, 0.11)],
+          { profile: LOFT_PROFILE.box, material: trim, outlineEdge: 0.1 }
+        );
+      }
+      domes(build, 'hull', -0.34, 1.01, 0.075, 0.05, 0.02, 0.08, glass, 8);
+      return;
+    default:
+      pair(
+        build,
+        'hull',
+        [
+          station(-0.64, 0.97, 0.06, 0.1),
+          station(-0.55, 0.99, 0.13, 0.15),
+          station(-0.22, 0.99, 0.13, 0.15),
+          station(-0.01, 0.94, 0.06, 0.1),
+        ],
+        { profile: LOFT_PROFILE.ridge, material: [metal, paint, paint, panel] }
+      );
+      pair(
+        build,
+        'hull',
+        [station(-0.55, 0.99, 0.016, 0.012, 0.14), station(-0.22, 0.99, 0.016, 0.012, 0.14)],
+        { profile: LOFT_PROFILE.box, material: trim, outlineEdge: 0.1 }
+      );
   }
 }
 
@@ -624,42 +725,48 @@ function haulerEngine(build: Build): void {
   const id = build.loadout.engine;
   const torch = id === 'engine-torch';
   const vane = id === 'engine-vane';
-  const grow = torch ? 1.2 : vane ? 0.88 : 1;
+  const grow = torch ? 1.42 : vane ? 0.8 : 1;
+  // The heavy bell sits inboard, so it keeps inside the stock ship's reach.
+  const y = torch ? 0.8 : 0.86;
   pair(
     build,
     'engine',
     [
-      station(-0.895, 0.86, 0.1 * grow, 0.12 * grow),
-      station(-0.82, 0.86, 0.14 * grow, 0.17 * grow),
-      station(-0.66, 0.86, 0.13 * grow, 0.16 * grow),
-      station(-0.61, 0.84, 0.07 * grow, 0.11 * grow),
+      station(-0.895, y, 0.1 * grow, 0.12 * grow),
+      station(-0.82, y, 0.14 * grow, 0.17 * grow),
+      station(-0.66, y, 0.13 * grow, 0.16 * grow),
+      station(-0.61, y - 0.02, 0.07 * grow, 0.11 * grow),
     ],
     { profile: LOFT_PROFILE.tube, material: metal }
   );
-  domes(build, 'engine', -0.84, 0.86, 0.07 * grow, 0.08 * grow, 0.15 * grow, 0.04, emissive, 8);
+  domes(build, 'engine', -0.84, y, 0.07 * grow, 0.08 * grow, 0.15 * grow, 0.04, emissive, 8);
   if (torch) {
-    // Glass coolant collars round each heavy bell.
-    pair(
-      build,
-      'engine',
-      [station(-0.76, 0.86, 0.02, 0.21, 0), station(-0.72, 0.86, 0.02, 0.21, 0)],
-      { profile: LOFT_PROFILE.tube, across: ACROSS, material: glass, outlineEdge: 0.4 }
-    );
-  }
-  if (vane) {
-    for (const offset of [-0.09, 0.09]) {
+    // Lit coolant coils banded round each heavy bell.
+    for (const x of [-0.78, -0.69]) {
       pair(
         build,
         'engine',
         [
-          station(-0.68, 0.86 + offset, 0.012, 0.15, 0.04),
-          station(-0.9, 0.86 + offset * 1.4, 0.01, 0.12, 0.03),
+          station(x, y - 0.215, 0.022, 0.2, 0.03),
+          station(x, y, 0.022, 0.225, 0.03),
+          station(x, y + 0.215, 0.022, 0.2, 0.03),
         ],
-        {
-          profile: LOFT_PROFILE.box,
-          material: [metal, metal, trim, metal, metal],
-          outlineEdge: 0.5,
-        }
+        { profile: LOFT_PROFILE.box, across: FORWARD, material: trim, outlineEdge: 0.2 }
+      );
+    }
+  }
+  if (vane) {
+    // Broad steering blades splayed either side of each bell, lit along their leading edge.
+    for (const [tipX, tipY] of [
+      [-0.76, 1.05],
+      [-0.92, 0.62],
+    ] as const) {
+      const root = y + Math.sign(tipY - y) * 0.06;
+      pair(
+        build,
+        'engine',
+        [station(-0.7, root, 0.13, 0.1, 0.1), station(tipX, tipY, 0.055, 0.06, 0.1)],
+        { profile: WING_PROFILE, across: FORWARD, material: [metal, metal, panel, trim] }
       );
     }
   }
@@ -672,30 +779,32 @@ function haulerLaser(build: Build): void {
     pair(
       build,
       'laser',
-      [station(-0.3, 0.86, 0.035, 0.065, 0.13), station(0.06, 0.86, 0.03, 0.055, 0.13)],
+      [station(-0.34, 0.91, 0.045, 0.08, 0.2), station(0.74, 0.91, 0.034, 0.06, 0.2)],
       { profile: LOFT_PROFILE.tube, material: metal }
     );
-    for (const x of [-0.18, -0.08]) {
+    for (const x of [-0.14, 0.06, 0.26, 0.46]) {
       pair(
         build,
         'laser',
-        [station(x, 0.86, 0.045, 0.08, 0.125), station(x + 0.03, 0.86, 0.045, 0.08, 0.125)],
+        [station(x, 0.91, 0.062, 0.1, 0.19), station(x + 0.06, 0.91, 0.062, 0.1, 0.19)],
         { profile: LOFT_PROFILE.tube, material: glass, outlineEdge: 0.4 }
       );
     }
-    domes(build, 'laser', 0.06, 0.86, 0.03, 0.03, 0.17, 0.025, trim, 6);
+    domes(build, 'laser', 0.74, 0.91, 0.04, 0.04, 0.24, 0.03, trim, 6);
     return;
   }
   if (id === 'laser-stitcher') {
-    domes(build, 'laser', -0.22, 0.86, 0.05, 0.05, 0.15, 0.03, panel, 8);
-    for (const y of [0.83, 0.89]) {
+    // A fat drum on each shoulder feeding three short barrels over the tower.
+    domes(build, 'laser', -0.24, 0.88, 0.13, 0.13, 0.17, 0.1, panel, 8);
+    domes(build, 'laser', -0.24, 0.88, 0.045, 0.045, 0.26, 0.025, trim, 6);
+    for (const y of [0.8, 0.88, 0.96]) {
       pair(
         build,
         'laser',
-        [station(-0.24, y, 0.014, 0.03, 0.15), station(0, y, 0.012, 0.028, 0.15)],
+        [station(-0.16, y, 0.026, 0.05, 0.2), station(0.2, y, 0.023, 0.046, 0.2)],
         { profile: LOFT_PROFILE.tube, material: metal }
       );
-      domes(build, 'laser', 0, y, 0.014, 0.014, 0.17, 0.015, trim, 6);
+      domes(build, 'laser', 0.2, y, 0.026, 0.026, 0.23, 0.025, trim, 6);
     }
     return;
   }
@@ -712,49 +821,65 @@ function haulerLaser(build: Build): void {
 /** The stern winch the tow line pays out from. */
 function haulerTowRig(build: Build): void {
   const id = build.loadout.towRig;
-  const heavy = id === 'tow-heavy';
-  const long = id === 'tow-longline';
-  const drum = heavy ? 0.22 : long ? 0.1 : 0.16;
-  const drumHeight = heavy ? 0.1 : 0.07;
+  if (id === 'tow-heavy') {
+    // A broad twin-drum winch and a wide open clamp.
+    winch(build, -0.72, 0.36, 0.09);
+    winch(build, -0.58, 0.36, 0.09);
+    pair(
+      build,
+      'towRig',
+      [
+        station(-0.8, 0.1, 0.035, 0.07, 0.16),
+        station(-0.92, 0.24, 0.04, 0.07, 0.14),
+        station(-1.06, 0.22, 0.035, 0.06, 0.12),
+        station(-1.14, 0.1, 0.02, 0.05, 0.1),
+      ],
+      { profile: LOFT_PROFILE.box, material: metal }
+    );
+    domes(build, 'towRig', -0.86, 0, 0.09, 0.12, 0.16, 0.08, panel, 8);
+    domes(build, 'towRig', -1.12, 0.1, 0.03, 0.03, 0.12, 0.03, trim, 6);
+    return;
+  }
+  if (id === 'tow-longline') {
+    // One big flat reel on the deck and a slim boom far out astern.
+    domes(build, 'towRig', -0.56, 0, 0.24, 0.24, 0.2, 0.05, metal, 12);
+    domes(build, 'towRig', -0.56, 0, 0.17, 0.17, 0.245, 0.02, trim, 12);
+    domes(build, 'towRig', -0.56, 0, 0.09, 0.09, 0.26, 0.03, metal, 8);
+    pair(
+      build,
+      'towRig',
+      [station(-0.7, 0.1, 0.018, 0.04, 0.2), station(-1.18, 0.02, 0.014, 0.03, 0.16)],
+      { profile: LOFT_PROFILE.box, material: metal, outlineEdge: 0.1 }
+    );
+    domes(build, 'towRig', -1.18, 0, 0.045, 0.045, 0.16, 0.04, trim, 8);
+    return;
+  }
+  // The stock winch: one drum, a lit cable band and a stubby boom.
+  winch(build, -0.705, 0.16, 0.07);
+  loft(build, 'towRig', [station(-0.72, 0, 0.03, 0.05, 0.2), station(-0.88, 0, 0.02, 0.04, 0.18)], {
+    profile: LOFT_PROFILE.tube,
+    material: metal,
+  });
+  domes(build, 'towRig', -0.88, 0, 0.03, 0.035, 0.18, 0.03, trim, 6);
+}
+
+/** A cable drum lying across the stern with a lit band of cable on it. */
+function winch(build: Build, x: number, halfSpan: number, height: number): void {
   loft(
     build,
     'towRig',
-    [station(-0.75, 0, drum, drumHeight, 0.19), station(-0.66, 0, drum, drumHeight, 0.19)],
-    {
-      profile: LOFT_PROFILE.tube,
-      across: ACROSS,
-      material: metal,
-      outlineEdge: 0.4,
-    }
+    [station(x - 0.045, 0, halfSpan, height, 0.19), station(x + 0.045, 0, halfSpan, height, 0.19)],
+    { profile: LOFT_PROFILE.tube, across: ACROSS, material: metal, outlineEdge: 0.4 }
   );
-  const band = 0.19 + drumHeight;
-  loft(
-    build,
-    'towRig',
-    [station(-0.71, 0, drum * 0.6, 0.012, band), station(-0.69, 0, drum * 0.6, 0.012, band)],
-    { profile: LOFT_PROFILE.box, across: ACROSS, material: trim, outlineEdge: 0.1 }
-  );
-  const boomEnd = long ? -0.95 : -0.88;
+  const band = 0.19 + height;
   loft(
     build,
     'towRig',
     [
-      station(-0.72, 0, heavy ? 0.045 : 0.03, heavy ? 0.07 : 0.05, 0.2),
-      station(boomEnd, 0, heavy ? 0.04 : 0.02, heavy ? 0.06 : 0.04, 0.18),
+      station(x - 0.01, 0, halfSpan * 0.6, 0.012, band),
+      station(x + 0.01, 0, halfSpan * 0.6, 0.012, band),
     ],
-    { profile: LOFT_PROFILE.tube, material: metal }
-  );
-  domes(
-    build,
-    'towRig',
-    boomEnd,
-    0,
-    heavy ? 0.04 : 0.03,
-    heavy ? 0.05 : 0.035,
-    0.18,
-    0.03,
-    trim,
-    6
+    { profile: LOFT_PROFILE.box, across: ACROSS, material: trim, outlineEdge: 0.1 }
   );
 }
 

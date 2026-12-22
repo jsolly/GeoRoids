@@ -48,7 +48,7 @@ they are not persistent player preferences or automatic adaptation.
 
 | Parameter | Values | Effect |
 | --- | --- | --- |
-| `renderDpr` | `native`, `2`, `1.5`, `1`, `0.75` | Cap flight backing resolution; never upscale a lower-DPR screen |
+| `renderDpr` | `native`, `2`, `1.5`, `1`, `0.75` | Hold flight at this resolution, with no automatic step down; never upscale a lower-DPR screen |
 | `scanDetail` | `auto`, `full`, `simple` | Use device policy or force Scan detail for that visit |
 
 For example, `/?performance=collect&renderDpr=2` compares DPR 2. Add

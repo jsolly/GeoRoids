@@ -48,7 +48,8 @@ build secrets, and the plan's builder and runtime images come by tag, as on
 Railway. No automated test now checks that the script's release and start
 command match `.railway/railway.ts` or that each plan check fails on a plan
 that breaks it; keep them in step by hand. The lane downloads Railpack, pulls
-BuildKit and Railpack's images, and installs tools and packages, so a network or
+BuildKit (from mirror.gcr.io, Google's public Docker Hub mirror, by the same
+digest, because hosted runners' Docker Hub pulls fail) and Railpack's images, and installs tools and packages, so a network or
 registry failure there is handled by re-running the failed jobs. A failure caused
 by a new third-party image or tool release, such as a re-pushed builder tag, needs
 an owner decision rather than a re-run. The other lanes run on arm64.

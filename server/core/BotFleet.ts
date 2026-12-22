@@ -2,6 +2,7 @@ import { AI_SHIPS } from '../../shared/aiShips';
 import { GAME, SHIP } from '../../shared/constants/gameplay';
 import { ECONOMY } from '../../shared/economy';
 import type { FurnaceField } from '../../shared/furnaceField';
+import { loadoutThrust, loadoutTurnSpeed } from '../../shared/loadoutStats';
 import { hullRadiusForKit } from '../../shared/shipKits';
 import { terrainCruiseVelocity } from '../../shared/terrainTravel';
 import { WORLD } from '../../shared/world';
@@ -214,13 +215,13 @@ export class BotFleet {
     if (obstacle !== undefined) {
       turn = Math.PI / 2;
     }
-    const maxTurn = (SHIP.TURN_SPEED * Math.PI) / 180 / GAME.FPS;
+    const maxTurn = (loadoutTurnSpeed(actor) * Math.PI) / 180 / GAME.FPS;
     actor.angle += Math.max(-maxTurn, Math.min(maxTurn, turn));
     actor.thrusting = remaining > (target ? 20 : AI_SHIPS.workerLoiterTolerance);
     if (actor.thrusting) {
       const targetVelocity = terrainCruiseVelocity(actor.position, actor.angle, SHIP.MAX_VELOCITY);
       const speed = Math.hypot(targetVelocity.x, targetVelocity.y);
-      const acceleration = SHIP.THRUST / GAME.FPS;
+      const acceleration = loadoutThrust(actor) / GAME.FPS;
       const propelled = Math.min(
         speed,
         Math.hypot(actor.velocity.x, actor.velocity.y) + acceleration

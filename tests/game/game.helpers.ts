@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import type { Browser, Locator, Page } from 'playwright';
+import { WebSocket } from 'ws';
 import {
   playfield,
   startScreen,
   universeMapControls,
 } from '../../scripts/ci-browser-sanity-controls';
-import { SnapshotDecoder } from '../../shared/snapshotProtocol';
+import { SNAPSHOT_VERSION, SnapshotDecoder } from '../../shared/snapshotProtocol';
 import {
   collectErrors,
   type Device,
@@ -18,6 +19,7 @@ import {
 } from '../helpers/browser';
 import type { GameServer } from '../helpers/game-server';
 import { HANG_GUARD_MS } from '../helpers/hang-guard';
+import { WireClient } from '../helpers/wire-client';
 
 // Black-box helpers for the game page: opening it as a new visitor, joining as a named pilot,
 // opening the universe map, and reading from the frames the server sends the page (and the poses
@@ -51,6 +53,45 @@ export async function openGame(
   }
   await waitForIslands(page);
   return { context, page, errors, seen };
+}
+
+/**
+ * A crewmate who joins over the real socket with no page of their own, for a scenario that watches
+ * only the observer's screen: a second drawn page would double what every frame costs.
+ */
+export async function crewmateOverWire(
+  game: GameServer,
+  name: string
+): Promise<{ id: string; wire: WireClient }> {
+  const query = `snapshotVersion=${SNAPSHOT_VERSION}&asteroidInteractions=1&explorationVersion=1`;
+  const wire = new WireClient(new WebSocket(`${game.origin.replace('http', 'ws')}/ws?${query}`));
+  try {
+    await wire.open();
+    wire.send({
+      type: 'join',
+      id: name,
+      data: {
+        id: name,
+        name,
+        position: { x: 0, y: 0 },
+        kitId: 'scout',
+        snapshotVersion: SNAPSHOT_VERSION,
+        asteroidInteractions: 1,
+        explorationVersion: 1,
+        cooperativeVersion: 1,
+      },
+    });
+    const id = await wire.waitFor(() => {
+      const data = wire.messages.find((message) => message.type === 'joined')?.data;
+      return typeof data === 'object' && data !== null && 'id' in data
+        ? String(data.id)
+        : undefined;
+    }, `${name} joins`);
+    return { id, wire };
+  } catch (error) {
+    await wire.close();
+    throw error;
+  }
 }
 
 /**
@@ -125,6 +166,8 @@ interface Pose {
   readonly position: { readonly x: number; readonly y: number };
   /** The share of its hull the frame shows the ship holding, 0 to 1. */
   readonly hull: number;
+  /** Counts the times the server took the ship from its pilot's browser and moved it itself. */
+  readonly takeovers: number;
 }
 
 /** The signed smallest change from heading `from` to heading `to`, in radians. */
@@ -264,9 +307,32 @@ class Seen {
         angle: entity.angle,
         position: { x: entity.position.x, y: entity.position.y },
         hull: entity.health / Math.max(1, entity.maxHealth),
+        takeovers: entity.playerMotion?.epoch ?? 0,
       });
     }
   }
+}
+
+/**
+ * Stops `page` painting, as a busy machine or a long screenshot does: its timers and sockets run
+ * on, but no animation frame is served until the returned function lets them through again.
+ */
+export async function stopPainting(page: Page): Promise<() => Promise<void>> {
+  await page.evaluate(() => {
+    const serve = window.requestAnimationFrame.bind(window);
+    const owed: FrameRequestCallback[] = [];
+    window.requestAnimationFrame = (callback) => owed.push(callback);
+    Object.assign(window, {
+      __paintAgain: () => {
+        window.requestAnimationFrame = serve;
+        for (const callback of owed) {
+          serve(callback);
+        }
+      },
+    });
+  });
+  return () =>
+    page.evaluate(() => (window as unknown as { __paintAgain: () => void }).__paintAgain());
 }
 
 /**

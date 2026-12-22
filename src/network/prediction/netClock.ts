@@ -51,6 +51,10 @@ export class NetClock {
   /** `tick - frame sent` for each acknowledged pose: the smallest is the one-way lead. */
   private leads: Sample[] = [];
   private newestTick = -1;
+  /** The offsets above are from before a `resync`: the next snapshot starts them over. */
+  private outdated = false;
+  /** Ticks a pose is read past the newest one heard, as last measured before a `resync`. */
+  private trip = 0;
   private renderTick: number | undefined;
   private lastAck = -1;
 
@@ -67,6 +71,26 @@ export class NetClock {
       Math.abs(error) > RENDER_RESYNC_TICKS
         ? target
         : this.renderTick + 1 + Math.max(-RENDER_SLEW, Math.min(RENDER_SLEW, error * 0.05));
+  }
+
+  /**
+   * The page paints, and flies the `owed` steps due since it last did, having dropped `dropped`
+   * more unflown because it stalled for longer than it catches up. The server flew those, so both
+   * clocks pass over them. No frame passed here while the page was stalled, so a snapshot heard
+   * meanwhile is dated to this paint: at the frame it was noted on it would look that much
+   * earlier than it came, and put the drawn timeline ahead of every snapshot.
+   */
+  catchUp(owed: number, dropped: number): void {
+    const late = dropped + Math.max(0, owed - 1);
+    for (const receipt of this.receipts) {
+      if (receipt.frame === this.frame) {
+        receipt.value -= late;
+      }
+    }
+    this.frame += dropped;
+    if (this.renderTick !== undefined) {
+      this.renderTick += dropped;
+    }
   }
 
   /** The newest snapshot tick heard, or 0 before any. */
@@ -98,14 +122,23 @@ export class NetClock {
     if (tick < this.newestTick - TIMELINE_RESET_TICKS) {
       this.resync();
     }
+    if (this.outdated) {
+      this.outdated = false;
+      const heard = this.newestReceipt();
+      if (this.leads.length > 0 && heard !== undefined) {
+        this.trip = Math.max(0, this.predictionTick() - (this.frame + heard));
+      }
+      this.receipts = [];
+      this.leads = [];
+    }
     this.newestTick = Math.max(this.newestTick, tick);
     pushSample(this.receipts, this.frame, tick - this.frame);
-    if (ack !== undefined) {
+    // Only the first snapshot to acknowledge a pose measures its trip. A page that sends nothing
+    // while it is stalled hears the same acknowledgement over and over, later every time.
+    if (ack !== undefined && ack !== this.lastAck) {
       this.lastAck = ack;
-    }
-    if (ack !== undefined && ack > 0) {
       const slot = ack % SENT_CAPACITY;
-      if (this.sentSequences[slot] === ack) {
+      if (ack > 0 && this.sentSequences[slot] === ack) {
         pushSample(this.leads, this.frame, tick - (this.sentFrames[slot] ?? 0));
       }
     }
@@ -114,7 +147,8 @@ export class NetClock {
 
   /**
    * The server tick the local simulation is flying now. Before any pose is
-   * acknowledged it is the newest tick heard, carried forward.
+   * acknowledged it is the newest tick heard, carried forward by the trip
+   * measured before the last `resync`.
    */
   predictionTick(): number {
     if (this.leads.length > 0) {
@@ -125,7 +159,7 @@ export class NetClock {
       return this.frame + lead;
     }
     const receipt = this.newestReceipt();
-    return receipt === undefined ? 0 : this.frame + receipt;
+    return receipt === undefined ? 0 : this.frame + receipt + this.trip;
   }
 
   /** The fractional server tick remote motion is drawn at, or undefined before any snapshot. */
@@ -133,10 +167,14 @@ export class NetClock {
     return this.renderTick;
   }
 
-  /** Forget every sample: a new socket, a new world, or a tab that dropped its frame debt. */
+  /**
+   * Measure afresh from the next snapshot: a new socket, a new world, or a tab
+   * that dropped its frame debt. Until it arrives the hull flies on among the
+   * rocks of the old timeline, so its poses keep the ticks of that timeline:
+   * the server then meets each pose with the rocks its browser flew it among.
+   */
   resync(): void {
-    this.receipts = [];
-    this.leads = [];
+    this.outdated = true;
     this.newestTick = -1;
     this.renderTick = undefined;
     this.sentSequences.fill(-1);
@@ -152,7 +190,7 @@ export class NetClock {
   }
 
   private renderTarget(): number | undefined {
-    const receipt = this.newestReceipt();
+    const receipt = this.outdated ? undefined : this.newestReceipt();
     return receipt === undefined ? undefined : this.frame + receipt - INTERPOLATION_DELAY_TICKS;
   }
 }

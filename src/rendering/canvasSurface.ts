@@ -68,16 +68,24 @@ class CanvasManager {
   /** Local ship minus camera center, in world units: overlay painters add it. */
   private readonly cameraOffset = { x: 0, y: 0 };
   private cameraUpdatedAt: number | null = null;
+  /**
+   * The title launch's camera while its dive reveals play (`StageLanding`): where the local
+   * ship's point lands on screen and at what scale. Play's own camera keeps running under it
+   * (the arrival the launch lands on reads that), and takes over when the launch clears this.
+   */
+  private launchView: { x: number; y: number; scale: number } | null = null;
   private inputMediaQueries: MediaQueryList[] = [];
   private scanDetail: ReturnType<typeof resolveScanDetail> = {
     mode: 'full',
     reason: 'default-full',
   };
-  private scanHints: { deviceMemory: number | 'unknown'; hardwareConcurrency: number | 'unknown' } =
-    {
-      deviceMemory: 'unknown',
-      hardwareConcurrency: 'unknown',
-    };
+  private scanHints: {
+    deviceMemory: number | 'unknown';
+    hardwareConcurrency: number | 'unknown';
+  } = {
+    deviceMemory: 'unknown',
+    hardwareConcurrency: 'unknown',
+  };
   private simpleScanActive = false;
   private deviceCategory: DeviceCategory = 'unknown';
   private touchControls = false;
@@ -337,6 +345,7 @@ class CanvasManager {
     this.cameraOffset.y = 0;
     this.cameraUpdatedAt = null;
     this.cameraZoom = 1;
+    this.launchView = null;
     clientPerformance.setScanScene('flight');
     if (this.canvas) {
       releaseBitmap(this.canvas);
@@ -399,17 +408,37 @@ class CanvasManager {
     this.cameraZoom = view.zoom / this.zoom;
     this.cameraOffset.x = target.x - view.centerX;
     this.cameraOffset.y = target.y - view.centerY;
+    let centerX = view.centerX;
+    let centerY = view.centerY;
+    let zoom = view.zoom * PLAYFIELD_CLOSE_SCALE;
+    const launch = this.launchView;
+    const rect = launch ? this.canvas?.getBoundingClientRect() : undefined;
+    if (launch && rect && rect.width > 0) {
+      zoom = launch.scale;
+      centerX = target.x - (launch.x - rect.left - rect.width / 2) / zoom;
+      centerY = target.y - (launch.y - rect.top - rect.height / 2) / zoom;
+    }
     world.frame.begin(
       {
-        centerX: view.centerX,
-        centerY: view.centerY,
-        zoom: view.zoom * PLAYFIELD_CLOSE_SCALE,
+        centerX,
+        centerY,
+        zoom,
         width: this.viewport.width,
         height: this.viewport.height,
       },
       view.effectsTime
     );
     return world.frame;
+  }
+
+  /** The title launch steers the world's camera under its dive; null hands it back to play. */
+  setLaunchView(view: { x: number; y: number; scale: number } | null): void {
+    this.launchView = view;
+  }
+
+  /** The title launch is still flying the pilot in over play's world. */
+  isLaunchViewOn(): boolean {
+    return this.launchView !== null;
   }
 
   /** Paint the built scene: WebGL2 under a cleared HUD, or the 2D twin into the HUD canvas. */

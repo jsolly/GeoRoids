@@ -5,6 +5,7 @@ import type {
   ShipKitId,
   Velocity,
 } from '../../shared-types';
+import { MAX_CATCH_UP_TICKS } from '../gameClock';
 import { hullRadiusForKit } from '../shipKits';
 import { type ContactBody, type Separation, shipBodyInto } from './body';
 import { type ContactResult, resolveContact } from './contact';
@@ -20,18 +21,21 @@ export const SHIP_CONTACT = {
   /**
    * A pose the browser already pushed clear sits within the slop of the rock
    * it predicted. The server's rock can be a few px further off by prediction
-   * error, so inside this band a pose that also shows the bounce still counts
-   * as the contact it is.
+   * error, so a bounce the pose names still counts inside this band.
    */
   POSE_SKIN: 4,
-  /** Speed lost toward the rock between two poses that reads as a bounce, in px per tick. */
-  BOUNCE_EVIDENCE: 0.02,
-  /** A late pose is checked against rocks rewound at most this many ticks. */
-  MAX_REWIND_TICKS: 30,
+  /** Most rocks one pose may name as bounced off: more than ever fit around a hull at once. */
+  MAX_BOUNCES: 16,
   /**
-   * Fastest a knocked rock is assumed to move while its rewind window is
+   * A late pose is checked against rocks rewound at most this many ticks: every
+   * step a page that paints late may owe, since it flies them all at once and
+   * each met the rocks of its own tick.
+   */
+  MAX_REWIND_TICKS: MAX_CATCH_UP_TICKS,
+  /**
+   * Fastest a knocked rock is assumed to move when its rewind window is
    * searched, so the broad-phase box still holds every rock that could have
-   * touched the pose.
+   * touched the pose: it went faster still the further back it is run.
    */
   REWIND_SEARCH_SPEED: 4,
   /** Speed above the server's own post-contact result that a pose may report. */
@@ -65,12 +69,12 @@ export const FLOWN_HULL_SEPARATION: Separation = {
 const POSE_CONTACT: Separation = { fraction: 0, maxPush: 0, moves: 'both' };
 
 /**
- * How a flown pose met one rock: `none` when it did not, `shown` when the
- * pose already carries the bounce its browser resolved, and `missed` when it
- * sits inside the rock still closing on it, a contact its browser never
- * predicted (another pilot's cargo, or a rock it had a few px off).
+ * How a flown pose met one rock: `none` when it did not, `bounced` when its
+ * browser resolved this contact and the pose already carries it, and `missed`
+ * when it sits inside the rock still closing on it, a contact its browser
+ * never predicted (another pilot's cargo, or a rock it had a few px off).
  */
-type PoseContact = 'none' | 'shown' | 'missed';
+type PoseContact = 'none' | 'bounced' | 'missed';
 
 /**
  * Repeat the contact one flown pose made with one rock. The server runs it on
@@ -87,20 +91,22 @@ type PoseContact = 'none' | 'shown' | 'missed';
  *
  * The blow is always resolved from that velocity before the pose, never from
  * the velocity the pose reports: the pose is the pilot's own claim, and the
- * speed this returns widens what the server lets the hull fly next. A pose
- * that shows the bounce (its velocity lost speed toward the rock) is the
- * contact its browser resolved, and inside `SHIP_CONTACT.POSE_SKIN` of the
- * rock it still counts, since the browser predicted that rock a few px off. A
- * pose inside the rock that shows no bounce is a contact its browser missed
- * (another pilot's cargo, or a rock it had a few px off), and the caller hands
- * the hull its share as a kick.
+ * speed this returns widens what the server lets the hull fly next.
+ * `bounced` says whether the pose names this rock among those its browser
+ * bounced the hull off (`PlayerMovementUpdate.bounced`); such a contact still
+ * counts inside `SHIP_CONTACT.POSE_SKIN` of the rock, since the browser
+ * predicted that rock a few px off. A bounce is never guessed from how the
+ * velocity changed: brakes, a turn and a tow cable all slow a hull beside a
+ * rock it never touches. A pose inside a rock it does not name is a contact
+ * its browser missed, and the caller hands the hull its share as a kick.
  */
 export function resolvePoseContact(
   hull: ContactBody,
-  pose: { position: Position; velocity: Velocity },
+  pose: { position: Position },
   velocity: Velocity,
   kitId: ShipKitId,
   rock: ContactBody,
+  bounced: boolean,
   out: ContactResult
 ): PoseContact {
   const radius = hullRadiusForKit(kitId);
@@ -108,13 +114,7 @@ export function resolvePoseContact(
   const dy = rock.position.y - pose.position.y;
   const distance = Math.hypot(dx, dy);
   const touching = radius + rock.radius;
-  if (distance >= touching + SHIP_CONTACT.POSE_SKIN || distance < 1e-6) {
-    return 'none';
-  }
-  const bounce =
-    ((pose.velocity.x - velocity.x) * dx + (pose.velocity.y - velocity.y) * dy) / distance;
-  const shown = bounce <= -SHIP_CONTACT.BOUNCE_EVIDENCE;
-  if (!shown && distance >= touching) {
+  if (distance >= touching + (bounced ? SHIP_CONTACT.POSE_SKIN : 0) || distance < 1e-6) {
     return 'none';
   }
   hull.position = pose.position;
@@ -124,7 +124,7 @@ export function resolvePoseContact(
   if (!resolveContact(hull, rock, POSE_CONTACT, out) || out.impulse === 0) {
     return 'none';
   }
-  return shown ? 'shown' : 'missed';
+  return bounced ? 'bounced' : 'missed';
 }
 
 /** Whether a hull rams rocks at all. Protection lets a hull pass, except on a rail or a bridge. */

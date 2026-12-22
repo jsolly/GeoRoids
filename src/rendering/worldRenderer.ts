@@ -52,6 +52,7 @@ export class WorldRenderer {
   private cssWidth = 1;
   private cssHeight = 1;
   private devicePixelRatio = 1;
+  private fixedScale = false;
   private lastPresentAt: number | null = null;
   private lastBackend: WorldBackend = 'canvas2d';
   /** Rows the frame had no room for, summed over every presented frame. */
@@ -110,12 +111,14 @@ export class WorldRenderer {
     }
   }
 
-  resize(cssWidth: number, cssHeight: number, devicePixelRatio: number): void {
+  /** `fixedScale` holds the render scale at `devicePixelRatio` whatever the frame rate. */
+  resize(cssWidth: number, cssHeight: number, devicePixelRatio: number, fixedScale: boolean): void {
     this.cssWidth = cssWidth;
     this.cssHeight = cssHeight;
-    if (devicePixelRatio !== this.devicePixelRatio) {
+    if (devicePixelRatio !== this.devicePixelRatio || fixedScale !== this.fixedScale) {
       this.devicePixelRatio = devicePixelRatio;
-      this.governor.configure(devicePixelRatio);
+      this.fixedScale = fixedScale;
+      this.governor.configure(devicePixelRatio, fixedScale);
     }
     if (this.canvas) {
       const width = `${cssWidth}px`;

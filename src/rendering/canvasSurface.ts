@@ -236,7 +236,12 @@ class CanvasManager {
     if (this.canvas.style.height !== cssHeight) {
       this.canvas.style.height = cssHeight;
     }
-    this.world?.resize(width, height, Math.min(deviceDpr, flightDpr));
+    this.world?.resize(
+      width,
+      height,
+      Math.min(deviceDpr, flightDpr),
+      quality.source === 'diagnostic'
+    );
 
     if (backingSizeChanged || devicePixelRatioChanged) {
       this.restorePresentationContext();

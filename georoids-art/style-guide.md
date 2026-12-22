@@ -177,7 +177,9 @@ body with its velocity and spin plus a kick that is faster for smaller pieces,
 tumbling and fading over 0.4–1.8 s, a dense spark burst, embers and a cloud of
 its mineral's dust that lingers 1–2 s, and a faint shockwave ring. Every part of the burst
 starts already in flight, so even the first frame that draws it, at any frame
-rate, shows scattered shards rather than a white blob. Rocks the server splits
+rate, shows scattered shards rather than a white blob. A rock under 32 units
+bursts as if it were that large, so a small one-shot rock still throws pieces
+you can see. Rocks the server splits
 off are born hot and cool to their mineral. What the break leaves behind, its
 shard and its points, is a glowing splinter cut and lit like the rock. Its sound
 carries a bright glass or metal shatter well above any chip, then up to a second

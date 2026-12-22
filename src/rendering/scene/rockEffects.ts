@@ -32,7 +32,7 @@ import { rockBiteAngle, rockForms, rockWearStage } from './rockForms';
 import { mineralLook } from './rockMinerals';
 import { type RockPose, RockPulses } from './rockPulses';
 import { emitMineralRock, mineralRockForm } from './rockScene';
-import { RockShards, type ShatteredRock } from './rockShards';
+import { burstRadius, RockShards, type ShatteredRock } from './rockShards';
 import { pushBurstLight, pushFloorLight, type SceneFrame } from './sceneFrame';
 import { hexToRgb, type Rgb } from './shading';
 
@@ -80,8 +80,6 @@ const BLOW_LIGHT = {
   knock: { reach: 60, reachPerRadius: 0, intensity: 0.7, lifeMs: 110 },
   break: { reach: 150, reachPerRadius: 3, intensity: 1.9, lifeMs: 380 },
 } as const;
-/** Breaks of rocks smaller than this burst as if they were this large: a one-shot rock still pays off. */
-const BREAK_FLOOR = 24;
 
 interface BreakingRock {
   rock: ShatteredRock;
@@ -754,9 +752,9 @@ export class RockEffects {
    */
   private shatter(frame: SceneFrame, rock: ShatteredRock): void {
     const identity = mineralLook(rock.material).identity;
-    const bright = lifted(identity, 0.35);
+    const bright = lifted(saturated(identity), 0.3);
     const glow = lifted(saturated(identity), 0.2);
-    const r = Math.max(rock.size, BREAK_FLOOR);
+    const r = burstRadius(rock.size);
     this.shards.shatter(rock, frame.time, this.lead);
     this.throwLight(rock.x, rock.y, r, rock.material, BLOW_LIGHT.break, 1);
     // The core: a pinpoint spark well inside the rock and a faint glow in its
@@ -868,7 +866,7 @@ export class RockEffects {
       // Two in three billow out and hang; the rest race ahead thin.
       const slow = i % 3 !== 0;
       const speed = slow ? 8 + r * (0.15 + 0.35 * this.random()) : 50 + r * (0.6 + this.random());
-      const size = r * (slow ? 0.5 + 0.35 * this.random() : 0.4);
+      const size = r * (slow ? 0.7 + 0.5 * this.random() : 0.55);
       this.particle(
         frame,
         PARTICLE_KIND.smoke,
@@ -877,10 +875,10 @@ export class RockEffects {
         rock.vx * 0.5 + Math.cos(angle) * speed,
         rock.vy * 0.5 + Math.sin(angle) * speed,
         (slow ? 1.2 : 0.7) + this.random() * 0.9,
-        size * 0.4,
+        size * 0.55,
         size,
         tint,
-        (slow ? 0.55 + 0.25 * this.random() : 0.4) * strength,
+        (slow ? 0.42 + 0.2 * this.random() : 0.3) * strength,
         1.6,
         this.spread()
       );

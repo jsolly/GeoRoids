@@ -23,7 +23,8 @@ const ROCK_SHARD = {
   perCount: 5,
   /**
    * Mixed sizes, as shares of the parent's radius: `chunks` big pieces, then a
-   * `mediumShare` of the rest medium, the remainder small. Never below `floor` world units.
+   * `mediumShare` of the rest medium, the remainder small. Never below `floor` world units,
+   * and a rock smaller than `burstsAs` throws pieces cut from one that large.
    */
   chunks: 3,
   chunk: [0.36, 0.5],
@@ -31,6 +32,7 @@ const ROCK_SHARD = {
   medium: [0.13, 0.22],
   small: [0.06, 0.12],
   floor: 3,
+  burstsAs: 32,
   /** Radial kick, world units per second, before the parent's own motion is added; small pieces fly faster. */
   kickMin: 50,
   kickMax: 300,
@@ -97,6 +99,11 @@ export interface ShatteredRock {
 
 const SHARD_FLOATS = 16;
 
+/** The radius a rock of radius `size` bursts at: a small one-shot rock still pays off. */
+export function burstRadius(size: number): number {
+  return Math.max(size, ROCK_SHARD.burstsAs);
+}
+
 export class RockShards {
   private readonly rows = new Float32Array(ROCK_SHARD.capacity * SHARD_FLOATS);
   private head = 0;
@@ -126,7 +133,7 @@ export class RockShards {
             ? ROCK_SHARD.medium
             : ROCK_SHARD.small;
       const share = range[0] + (range[1] - range[0]) * this.random();
-      const size = Math.max(ROCK_SHARD.floor, rock.size * share);
+      const size = Math.max(ROCK_SHARD.floor, burstRadius(rock.size) * share);
       // From anywhere in the body, thrown out from the centre, faster the smaller it is.
       const chunk = i < ROCK_SHARD.chunks;
       const direction = chunk

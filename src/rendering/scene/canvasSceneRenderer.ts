@@ -1320,7 +1320,8 @@ function facetNormal(out: [number, number, number, number]): void {
 function entryAt(base: number): MeshEntry {
   if (!entriesByBase) {
     entriesByBase = new Map();
-    for (const entry of Object.values(meshAtlas().entries)) {
+    const atlas = meshAtlas();
+    for (const entry of [...Object.values(atlas.entries), ...atlas.parts.values()]) {
       entriesByBase.set(entry.base, entry);
     }
   }

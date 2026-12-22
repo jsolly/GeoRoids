@@ -162,6 +162,8 @@ interface MeshLook {
   glow?: number;
   alpha?: number;
   bank?: number;
+  /** The planar reach `scale` covers, when the mesh is one piece of a larger model. */
+  reach?: number;
   /** Height above the floor, in units of the instance scale; offsets the drop shadow. */
   lift?: number;
   /** Extra draw height in world units; the local ship uses it to stay above every effect. */
@@ -194,7 +196,7 @@ export function pushMesh(
   d[o] = x;
   d[o + 1] = y;
   const bank = look.bank ?? 0;
-  d[o + 2] = scale / bankedReach(mesh, bank);
+  d[o + 2] = scale / (look.reach ?? bankedReach(mesh, bank));
   d[o + 3] = angle;
   d[o + 4] = mesh.base;
   d[o + 5] = mesh.count;

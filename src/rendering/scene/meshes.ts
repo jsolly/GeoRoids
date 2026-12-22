@@ -5,6 +5,15 @@
  * `r`, which is how drawn bounds match hit sizes.
  */
 
+import {
+  kitSlots,
+  type LoadoutSlot,
+  modulesForSlot,
+  type ShipLoadout,
+  STOCK_LOADOUT,
+  withModule,
+} from '../../../shared/loadout';
+import { HAULER_UTILITY_IDS } from '../../../shared/shipUtilities';
 import type { HaulerUtilityId, ShipKitId } from '../../../shared-types';
 import { EO_OUTLINES, type EoOutlineId } from '../../entities/satellite/eoOutlines';
 import {
@@ -20,7 +29,7 @@ import {
   type Point2,
   pillowHeightAt,
 } from './meshGeometry';
-import { buildShipModel } from './shipModels';
+import { buildShipModel, type ShipPartSlot } from './shipModels';
 
 const MESH_IDS = [
   'scout',
@@ -50,11 +59,11 @@ const MESH_IDS = [
 export type MeshId = (typeof MESH_IDS)[number];
 
 export interface MeshEntry {
-  readonly id: MeshId;
+  readonly id: string;
   /** First vertex in the atlas. */
   readonly base: number;
   readonly count: number;
-  /** Planar extent after normalization: 1 for every mesh. */
+  /** Planar extent after normalization: 1 for every whole mesh, a refitted ship's part its own reach. */
   readonly extent: number;
   /** Body silhouette in the same normalized units, for 2D shadows and rims. */
   readonly silhouette: Float32Array;
@@ -68,6 +77,8 @@ export interface MeshEntry {
 interface MeshAtlas {
   readonly vertices: Float32Array;
   readonly entries: Readonly<Record<MeshId, MeshEntry>>;
+  /** The pieces of a refitted ship: each kit's bare hull, bay tools and every module, by `partKey`. */
+  readonly parts: ReadonlyMap<string, MeshEntry>;
   /** Vertex count of the largest mesh; vertex-pulled draws process this many per instance. */
   readonly maxCount: number;
 }
@@ -383,6 +394,29 @@ function buildMesh(
   return { vertices: builder.vertices, silhouette, sourceScale: 1 / extent };
 }
 
+function partKey(kitId: ShipKitId, slot: ShipPartSlot, id: string): string {
+  return `${kitId}/${slot}/${id}`;
+}
+
+/** Every ship piece as built on the whole ship, one per slot, in the kit outline's units. */
+function shipPieces(
+  kitId: ShipKitId,
+  utility: HaulerUtilityId | null,
+  loadout: ShipLoadout
+): { pieces: Map<ShipPartSlot, number[]>; extent: number } {
+  const builder = createMeshBuilder(MESH_IDS.indexOf(kitId) + 1);
+  const runs: { slot: ShipPartSlot; from: number }[] = [];
+  buildShipModel(builder, kitId, utility, loadout, {
+    part: (slot, _side, from) => runs.push({ slot, from }),
+  });
+  const pieces = new Map<ShipPartSlot, number[]>();
+  for (const [index, { slot, from }] of runs.entries()) {
+    const run = builder.vertices.slice(from, runs[index + 1]?.from ?? builder.vertices.length);
+    pieces.set(slot, [...(pieces.get(slot) ?? []), ...run]);
+  }
+  return { pieces, extent: meshPlanarExtent(builder.vertices) };
+}
+
 function buildAtlas(): MeshAtlas {
   const all: number[] = [];
   const entries = {} as Record<MeshId, MeshEntry>;
@@ -403,7 +437,45 @@ function buildAtlas(): MeshAtlas {
       all.push(value);
     }
   }
-  return { vertices: Float32Array.from(all), entries, maxCount };
+  const parts = new Map<string, MeshEntry>();
+  const addPart = (key: string, kitId: ShipKitId, source: number[]): void => {
+    if (parts.has(key)) {
+      return;
+    }
+    // A module is drawn at its stock ship's scale, so it lands on the hull it was modelled on.
+    const { sourceScale, silhouette } = entries[kitId];
+    const vertices = source.map((value, index) =>
+      index % MESH_FLOATS_PER_VERTEX < 3 ? value * sourceScale : value
+    );
+    const count = vertices.length / MESH_FLOATS_PER_VERTEX;
+    parts.set(key, {
+      id: key,
+      base: all.length / MESH_FLOATS_PER_VERTEX,
+      count,
+      extent: meshPlanarExtent(vertices),
+      silhouette: key === partKey(kitId, 'core', '') ? silhouette : new Float32Array(0),
+      sourceScale,
+    });
+    maxCount = Math.max(maxCount, count);
+    for (const value of vertices) {
+      all.push(value);
+    }
+  };
+  for (const kitId of ['scout', 'hauler'] as const) {
+    const bare = shipPieces(kitId, null, STOCK_LOADOUT).pieces;
+    addPart(partKey(kitId, 'core', ''), kitId, bare.get('core') ?? []);
+    for (const slot of kitSlots(kitId)) {
+      for (const module of modulesForSlot(slot)) {
+        const fitted = shipPieces(kitId, null, withModule(STOCK_LOADOUT, module.id)).pieces;
+        addPart(partKey(kitId, slot, module.id), kitId, fitted.get(slot) ?? []);
+      }
+    }
+  }
+  for (const utility of HAULER_UTILITY_IDS) {
+    const fitted = shipPieces('hauler', utility, STOCK_LOADOUT).pieces;
+    addPart(partKey('hauler', 'utility', utility), 'hauler', fitted.get('utility') ?? []);
+  }
+  return { vertices: Float32Array.from(all), entries, parts, maxCount };
 }
 
 let atlas: MeshAtlas | null = null;
@@ -419,6 +491,42 @@ export function shipMeshId(kitId: ShipKitId, utility: HaulerUtilityId | null): M
     return `hauler-${utility}`;
   }
   return kitId;
+}
+
+const refits = new Map<string, readonly MeshEntry[]>();
+
+/**
+ * The meshes a flying ship is drawn from: one for the stock fit, else the bare
+ * hull and each fitted module, so a refit shows on the hull in flight.
+ */
+export function shipMeshes(
+  kitId: ShipKitId,
+  utility: HaulerUtilityId | null,
+  loadout: ShipLoadout
+): readonly MeshEntry[] {
+  const { entries, parts } = meshAtlas();
+  const slots: readonly LoadoutSlot[] = kitSlots(kitId);
+  if (slots.every((slot) => loadout[slot] === STOCK_LOADOUT[slot])) {
+    return [entries[shipMeshId(kitId, utility)]];
+  }
+  const key = [kitId, utility, ...slots.map((slot) => loadout[slot])].join('/');
+  let meshes = refits.get(key);
+  if (!meshes) {
+    const keys = [
+      partKey(kitId, 'core', ''),
+      ...(utility ? [partKey(kitId, 'utility', utility)] : []),
+      ...slots.map((slot) => partKey(kitId, slot, loadout[slot])),
+    ];
+    meshes = keys.map((part) => {
+      const mesh = parts.get(part);
+      if (!mesh) {
+        throw new Error(`No ship part ${part} in the mesh atlas`);
+      }
+      return mesh;
+    });
+    refits.set(key, meshes);
+  }
+  return meshes;
 }
 
 export function eoMeshId(typeId: EoOutlineId): MeshId {

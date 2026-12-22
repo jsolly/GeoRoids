@@ -25,7 +25,7 @@ import type { ShipKitId } from '../../../shared-types';
 import { contourSpeedStrength } from '../../entities/ship/cruiseMotion';
 import { getKitHullOutline } from '../../entities/ship/hullOutlines';
 import type { Ship } from '../../entities/ship/Ship';
-import { type MeshEntry, meshAtlas, shipMeshId } from './meshes';
+import { type MeshEntry, meshAtlas, shipMeshes, shipMeshId } from './meshes';
 import { bankedReach, orientVertex } from './meshPlacement';
 import { PARTICLE_KIND, particlePositionAt } from './particles';
 import {
@@ -321,7 +321,9 @@ export class ShipScene {
     const look = CREW_LOOK[crew];
     const light = CREW_LIGHT[crew];
     const utility = ship.kitId === 'hauler' ? haulerUtilityOf(ship) : null;
+    // Nozzles and guns sit where the stock hull has them; the drawn pieces follow the refit.
     const mesh = meshAtlas().entries[shipMeshId(ship.kitId, utility)];
+    const pieces = shipMeshes(ship.kitId, utility, ship.loadout);
     const flash =
       ship.impactFlashFrames > 0 ? ship.impactFlashFrames / SHIP.IMPACT_FLASH_FRAMES : 0;
     const assembly = (nowMs - ship.hullAssemblyStartedAt) / HULL_ASSEMBLY.durationMs;
@@ -365,7 +367,8 @@ export class ShipScene {
       pushLine(frame, 'floor', drawX, drawY, drawX, drawY, pool);
     }
 
-    pushMesh(frame, mesh, drawX, drawY, ship.r, -ship.angle, {
+    const reach = Math.max(...pieces.map((piece) => bankedReach(piece, pose.bank)));
+    const hull = {
       identity: look.identity,
       gloss: look.gloss,
       albedo: look.albedo,
@@ -376,9 +379,13 @@ export class ShipScene {
       depthBias: isLocal ? 30 : 0,
       spread,
       rim: light.rim * (1 + 0.7 * pose.muzzle) * Math.max(0.25, ignition),
-    });
+      reach,
+    };
+    for (const piece of pieces) {
+      pushMesh(frame, piece, drawX, drawY, ship.r, -ship.angle, hull);
+    }
 
-    const scale = ship.r / bankedReach(mesh, pose.bank);
+    const scale = ship.r / reach;
     if (fired && ignition > 0) {
       this.muzzleFlare(frame, ship, mesh, pose.bank, drawX, drawY, scale, look.identity);
     }

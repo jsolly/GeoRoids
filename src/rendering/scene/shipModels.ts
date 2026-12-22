@@ -44,7 +44,7 @@ const ACROSS: Point2 = [0, 1];
 /** Which assembly a part belongs to: the fixed hull, the Hauler's bay tool or one loadout mount. */
 export type ShipPartSlot = LoadoutSlot | 'core' | 'utility';
 /** Port (+1, +y), starboard (-1) or on the centreline (0). */
-export type ShipPartSide = -1 | 0 | 1;
+type ShipPartSide = -1 | 0 | 1;
 
 /** Told where each part's vertices begin, so a caller can split the model at its mounts. */
 export interface ShipPartSink {

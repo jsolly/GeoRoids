@@ -19,6 +19,8 @@ export function drawEventLine(
   layout: HudLayout,
   event: HudEvent | undefined,
   slideIn: number,
+  /** Pushed down by this much while the hull call-out holds the top centre. */
+  drop: number,
   now: number
 ): void {
   if (!event) {
@@ -33,7 +35,7 @@ export function drawEventLine(
   const textWidth = Math.min(ctx.measureText(event.text).width, maxWidth - height - 16);
   const width = Math.min(maxWidth, textWidth + height + 18);
   const eased = 1 - (1 - slideIn) ** 3;
-  const top = y - height / 2 - (1 - eased) * 10;
+  const top = y + drop - height / 2 - (1 - eased) * 10;
   const x = Math.round(centerX - width / 2);
   ctx.globalAlpha = eased;
   const urgent = event.tone === 'danger' ? 0.5 + 0.5 * Math.sin(now / 180) : 0;
@@ -59,6 +61,7 @@ export function drawToast(
   layout: HudLayout,
   text: string | null,
   fadeIn: number,
+  drop: number,
   viewportWidth: number
 ): void {
   if (text === null || text === '') {
@@ -74,7 +77,7 @@ export function drawToast(
   const width = textWidth + 28;
   const x = Math.round(viewportWidth / 2 - width / 2);
   const eased = 1 - (1 - fadeIn) ** 3;
-  const top = layout.notificationY - height / 2 + (1 - eased) * 6;
+  const top = layout.notificationY + drop - height / 2 + (1 - eased) * 6;
   ctx.globalAlpha = eased;
   paintPanel(ctx, { x, y: top, width, height }, { rim: ink, cut: height * 0.3, opacity: 0.74 });
   drawValue(ctx, text, viewportWidth / 2, top + height / 2, px, ink, 'center', 700, textWidth);

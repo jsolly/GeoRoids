@@ -2,7 +2,7 @@ import { formatPoints } from '../../utils/formatPoints';
 import type { HudFx } from './hudFx';
 import { crateIcon, kitBadge, pointsIcon, towIcon } from './hudIcons';
 import type { HudPilot } from './hudModel';
-import { HULL_CRITICAL, HULL_WORN } from './hudModel';
+import { HULL_CRITICAL, hullInk } from './hudModel';
 import type { HudMotion } from './hudMotion';
 import {
   drawLabel,
@@ -111,6 +111,7 @@ export function drawPilotPanel(
   const hitSweep = motion.hitSweep(now);
   paintPanel(ctx, rect, {
     rim: pilot.color,
+    now,
     alert,
     clear,
     // A payout landing sweeps gold light across the slab; a hit sweeps red.
@@ -221,7 +222,6 @@ export function drawPilotPanel(
 
   // Hull, with the spawn shield wrapped around it while it lasts.
   // The gauge changes color as it drains: green, amber below 55%, red and breathing below 30%.
-  const hullInk = critical ? HUD_INK.danger : hull < HULL_WORN ? HUD_INK.warning : HUD_INK.health;
   const shielded = pilot.shield > 0;
   drawLabel(
     ctx,
@@ -237,7 +237,7 @@ export function drawPilotPanel(
           ? HUD_INK.danger
           : HUD_INK.label
   );
-  segmentedBar(ctx, barX, y + hullY - m.barH / 2, barW, m.barH, hull, hullInk, {
+  segmentedBar(ctx, barX, y + hullY - m.barH / 2, barW, m.barH, hull, hullInk(hull), {
     segments: m.segments,
     trail: motion.hullTrail(),
     flash: motion.hitFlash(now),

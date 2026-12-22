@@ -40,7 +40,6 @@ import { drawHeadingCue } from './headingCueRenderer';
 import { drawHud, resetHud } from './hud/hud';
 import { hudLayoutForCanvas } from './hud/hudLayout';
 import { drawWorldRemains } from './remainsRenderer';
-import { drawRescueBeacons } from './rescueBeaconRenderer';
 import { drawRicochetCourtLabels } from './ricochetCourtRenderer';
 import { drawRolyPolys } from './rolyPolyRenderer';
 import { drawRouteWaypoints } from './routeWaypoints';
@@ -264,7 +263,6 @@ function drawWorldLayers(
   }
 
   drawCampaign(currShip.position, Date.now() + currShip.furnaceClockOffsetMs);
-  drawRescueBeacons(allPlayers, currShip.position);
   drawCargoHolds(allPlayers, currShip.position);
   drawCargoOffloads(allPlayers, currShip.position);
 

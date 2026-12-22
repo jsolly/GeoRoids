@@ -1,5 +1,6 @@
 import { expect } from 'vitest';
 import { playfield } from '../../scripts/ci-browser-sanity-controls';
+import { SHIP } from '../../shared/constants/gameplay';
 import { Frames } from '../helpers/browser';
 import { it as test } from '../helpers/fixtures';
 import {
@@ -31,6 +32,10 @@ const BRAKE_TO_REST_FRAMES = 90;
  */
 const CREWMATE =
   /^(?<name>.+?), (?<color>[a-z ]+), hull (?<hull>\d+)%, (?<amount>[\d.]+) (?<unit>m|km) (?<compass>[a-z-]+)$/u;
+
+/** How the HUD words a downed crewmate: a rescue call in place of the hull, still with the way there. */
+const DOWNED_CREWMATE =
+  /^(?<name>.+?), (?<color>[a-z ]+), needs rescue, (?<amount>[\d.]+) (?<unit>m|km) (?<compass>[a-z-]+)$/u;
 
 test('A pilot can see another pilot in the universe and watch them steer right, and only while they hold the key', async ({
   game,
@@ -185,6 +190,55 @@ test('A pilot can tell crewmates apart by color and read from the HUD how damage
     for (const { page } of pilots) {
       await frames.act(() => page.keyboard.up('s'));
     }
+    const failures = await Promise.all(pilots.map(({ seen }) => seen.decodeFailures()));
+    expect(failures.flat()).toEqual([]);
+    expect(pilots.flatMap(({ errors }) => errors)).toEqual([]);
+  } finally {
+    await Promise.all(pilots.map(({ context }) => context.close()));
+  }
+});
+
+test('A pilot can read from the HUD that a downed crewmate needs rescue, how far away they are and which way to fly', async ({
+  crewGame: game,
+  browser,
+}) => {
+  const observer = await openGame(browser, game, 'desktop', 21);
+  const partner = await openGame(browser, game, 'desktop', 22);
+  const pilots = [observer, partner];
+  const frames = new Frames(
+    pilots.map(({ page }) => page),
+    game
+  );
+  try {
+    await frames.act(() => joinAs(observer.page, 'Observer'));
+    await frames.act(() => joinAs(partner.page, 'Lyra'));
+    const self = await observer.seen.pilotId();
+    const partnerId = await partner.seen.pilotId();
+
+    // Both hold the brake until they rest and the partner's spawn protection has run out.
+    for (const { page } of pilots) {
+      await frames.act(async () => {
+        await playfield(page).focus();
+        await page.keyboard.down('s');
+      });
+    }
+    await frames.play(Math.max(BRAKE_TO_REST_FRAMES, SHIP.INVINCIBILITY_DURATION_FRAMES + 1));
+    game.wreck(partnerId);
+    await frames.until(
+      async () => DOWNED_CREWMATE.test((await crewReadout(observer.page))[0] ?? ''),
+      "the observer's HUD calls for the partner's rescue",
+      SEEN_WITHIN_FRAMES
+    );
+
+    const shown = DOWNED_CREWMATE.exec((await crewReadout(observer.page))[0] ?? '')?.groups;
+    const truth = await crewmateFrom(observer.seen, self, partnerId);
+    const metres = Number(shown?.['amount']) * (shown?.['unit'] === 'km' ? 1000 : 1);
+    expect(shown?.['name']).toBe('Lyra');
+    expect(truth.hull).toBe(0);
+    const rounding = shown?.['unit'] === 'km' ? 50 : 5;
+    expect(Math.abs(metres - truth.range)).toBeLessThanOrEqual(rounding + 1);
+    expect(truth.compass).toContain(shown?.['compass']);
+
     const failures = await Promise.all(pilots.map(({ seen }) => seen.decodeFailures()));
     expect(failures.flat()).toEqual([]);
     expect(pilots.flatMap(({ errors }) => errors)).toEqual([]);

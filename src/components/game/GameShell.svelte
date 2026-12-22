@@ -8,7 +8,7 @@
     type DebugReportClientView,
   } from '../../diagnostics/debugReportClient';
   import type { PlayfieldGeometry } from '../../rendering/canvasSurface';
-  import { hudPayoffQuiet } from '../../rendering/hud/hudFx';
+  import { hudHintsQuiet } from '../../rendering/hud/hudFx';
   import type { GameRuntime } from '../../runtime/gameRuntime';
   import { closeGameOverlay, openGameOverlay } from '../../runtime/overlayState';
   import { mountRuntime, type RuntimeMountState } from '../../runtime/runtimeMount';
@@ -201,10 +201,10 @@
   }
   /**
    * Pilots see a brief reminder that the radar opens the map (a click on desktop, a press and hold
-   * on a phone): once per flight, never beside a payout, and never again once they have used it.
+   * on a phone): once per flight, in free flight only (never while they tow, mine, are hurt or are paid), and never again once they have used it.
    */
   const RADAR_HINT = { firstMs: 20_000, everyMs: 240_000, showMs: 5_000, times: 1 } as const;
-  /** A reminder due during a payout waits this long and tries again. */
+  /** A reminder due while the pilot is busy waits this long and tries again. */
   const RADAR_HINT_DEFER_MS = 3_000;
   // Keyed to the derived value, so the steady stream of view updates in flight cannot restart
   // the countdown before the first reminder.
@@ -231,7 +231,7 @@
           next();
           return;
         }
-        if (hudPayoffQuiet()) {
+        if (hudHintsQuiet()) {
           chances += 1;
           schedule(RADAR_HINT_DEFER_MS);
           return;

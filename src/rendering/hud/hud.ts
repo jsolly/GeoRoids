@@ -13,20 +13,24 @@ import { drawEdgeMarkers } from './edgeMarkers';
 import { drawEventLine, drawToast } from './eventLine';
 import { type HudThreat, type HudThreatSet, PanelClearance } from './hudClearance';
 import { HudDamage } from './hudDamage';
-import { HudFx, type HudFxShip, hudPayoffQuiet } from './hudFx';
+import { HudFx, type HudFxShip, hudPayoffQuiet, noteHudEngaged } from './hudFx';
 import type { HudLayout } from './hudLayout';
 import { readHudModel } from './hudModel';
 import { HudMotion } from './hudMotion';
 import type { HudRect } from './hudStyle';
+import { HullAlert } from './hullAlert';
 import { drawMiniMap } from './minimap';
 import { drawObjectiveCard } from './objectiveCard';
 import { drawPilotPanel, pilotPanelAnchors } from './pilotPanel';
+import { RockTarget } from './rockTarget';
 import { ShipTags } from './shipTags';
 
 const motion = new HudMotion();
 const fx = new HudFx();
 const damage = new HudDamage();
 const tags = new ShipTags();
+const hullAlert = new HullAlert();
+const rockTarget = new RockTarget();
 const anchors = { points: { x: 0, y: 0 }, ore: { x: 0, y: 0 }, counterPx: 16 };
 const fxShip: HudFxShip = { position: { x: 0, y: 0 }, intake: null };
 const payoffSafe: HudRect = { x: 0, y: 0, width: 0, height: 0 };
@@ -37,6 +41,9 @@ const glass: HudRect[] = [];
 const PILOT_GLASS = 0;
 const OBJECTIVE_GLASS = 1;
 const ROSTER_GLASS = 2;
+const ALERT_GLASS = 3;
+/** The gap between the hull call-out and the line it pushes down. */
+const ALERT_GAP = 10;
 // Spiders vary in size; the HUD clears for the largest so no leg hides under a panel.
 const SPIDER_REACH = SPIDER.HIT_RADIUS * 1.38;
 const METEOR_REACH = 48;
@@ -54,14 +61,16 @@ export function resetHud(): void {
   fx.reset();
   damage.reset();
   tags.reset();
+  hullAlert.reset();
+  rockTarget.reset();
   clearance.reset();
   crewCallsigns.reset();
 }
 
 /**
  * The in-play HUD, painted on the HUD canvas after the world: off-screen partner markers first
- * (under the panels), then the radar, the pilot panel, the build order, the crew roster, the
- * event line and notices.
+ * and the mining readout (under the panels), then the radar, the pilot panel, the build order, the
+ * crew roster, the hull call-out, the event line and notices.
  */
 export function drawHud(
   ctx: CanvasRenderingContext2D,
@@ -80,6 +89,16 @@ export function drawHud(
   fxShip.intake = worldFurnaces.intakeAt(ship.position, ship.r)?.position ?? null;
   fx.observe(model, fxShip, now);
   motion.observe(model, now, fx.heldPoints());
+  hullAlert.observe(model.pilot, now);
+  rockTarget.observe(roids, now);
+  if (
+    model.pilot.tow !== null ||
+    model.events.length > 0 ||
+    rockTarget.active() ||
+    hullAlert.presence(now) > 0
+  ) {
+    noteHudEngaged(now);
+  }
 
   // Every panel paints in HUD units; on large desktop screens one unit is more than a pixel.
   const { scale } = layout;
@@ -99,6 +118,12 @@ export function drawHud(
   };
   glass.length = 0;
   glass.push(layout.pilot, layout.objective, rosterRect);
+  const alertPresence = hullAlert.presence(now);
+  const alertRect = hullAlert.place(layout, hudViewport.width);
+  if (alertPresence > 0) {
+    glass.push(alertRect);
+  }
+  const alertDrop = alertPresence * (alertRect.height + ALERT_GAP);
   spiderThreats.bodies = getSpiderField().spiders;
   meteorThreats.bodies = getWorldCampaign()?.meteors ?? NO_METEORS;
   rockThreats.bodies = roids;
@@ -136,6 +161,9 @@ export function drawHud(
     },
     layout.controls
   );
+  if (alertPresence > 0) {
+    panels.push(alertRect);
+  }
 
   ctx.save();
   try {
@@ -154,6 +182,16 @@ export function drawHud(
       ship.position,
       hudViewport,
       panels,
+      layout.compact,
+      now
+    );
+
+    rockTarget.draw(
+      ctx,
+      project,
+      canvasManager.presentedWorldScale() / scale,
+      panels,
+      layout.compact ? layout.topClusterBottom : 0,
       layout.compact,
       now
     );
@@ -183,16 +221,27 @@ export function drawHud(
       clearance.level(OBJECTIVE_GLASS)
     );
     drawCrewRoster(ctx, layout, model.crew, now, motion.points(), clearance.level(ROSTER_GLASS));
-    drawEventLine(ctx, layout, model.events[0], motion.eventIn(now), now);
+    drawEventLine(ctx, layout, model.events[0], motion.eventIn(now), alertDrop, now);
+    hullAlert.draw(
+      ctx,
+      layout,
+      hudViewport.width,
+      model.pilot,
+      motion,
+      canvasManager.camera.allowsMotion(),
+      clearance.level(ALERT_GLASS),
+      now
+    );
     // Nothing sits beside a payout: notices wait until it has landed.
     if (!hudPayoffQuiet(now)) {
-      drawToast(ctx, layout, model.toast, motion.toastIn(now), hudViewport.width);
+      drawToast(ctx, layout, model.toast, motion.toastIn(now), alertDrop, hudViewport.width);
     }
     // Crew tags and flying rewards ride above the panels: a partner under the build order keeps
     // their name, and a reward visibly lands in the counter.
     tags.draw(
       ctx,
       players,
+      model.crew,
       local.id,
       project,
       canvasManager.presentedWorldScale() / scale,

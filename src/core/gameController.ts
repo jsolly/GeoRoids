@@ -52,6 +52,7 @@ import {
 } from '../rendering/canvas';
 import { canvasManager } from '../rendering/canvasSurface';
 import { noteLocalDelivery } from '../rendering/hud/hudFx';
+import { noteLocalChip } from '../rendering/hud/rockTarget';
 import { getSelectedShipKitId } from '../runtime/shipSelection';
 import { syncCargoFullHint } from '../ui/cargoFullHint';
 import { mountFurnaceTravelPrompt, syncFurnaceTravelPrompt } from '../ui/furnaceTravelPrompt';
@@ -343,6 +344,9 @@ export class GameController {
     const roid = this.currRoidBelt.getById(event.asteroidId);
     if (roid) {
       presentRockHit(roid, event.position);
+      if (event.shooterId === this.networkManager.getLocalPlayerId()) {
+        noteLocalChip(roid.id, event.material ?? roid.material, event.wear ?? 0);
+      }
     }
   };
 

@@ -1,4 +1,3 @@
-import { COOPERATIVE } from '../../../shared/cooperativeRules';
 import type { Position } from '../../../shared-types';
 import { hexToRgba } from '../../utils/colorUtils';
 import type { HudMarker } from './hudModel';
@@ -8,10 +7,10 @@ import {
   formatRange,
   HUD_INK,
   type HudRect,
+  RESCUE_INK,
   valueFont,
 } from './hudStyle';
 
-const RESCUE_INK = '#FFBD69';
 const EDGE = 30;
 // Room for the halo and the two-line label beside it, so neither touches a panel.
 const OBSTACLE_MARGIN = 22;
@@ -246,10 +245,6 @@ export function drawEdgeMarkers(
   placed.length = 0;
   ctx.save();
   for (const marker of markers) {
-    // Nearby downed crew already wear a rescue beacon at the edge.
-    if (marker.kind === 'downed-partner' && marker.distance <= COOPERATIVE.rescueBeaconRadius) {
-      continue;
-    }
     project(screen, marker.position);
     const onScreen = inMarkerView(screen.x, screen.y, viewport);
     // A partner flying under a panel is as hidden as one off-screen: beacon at the panel's edge.

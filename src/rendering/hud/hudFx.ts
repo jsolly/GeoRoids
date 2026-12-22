@@ -2,6 +2,7 @@ import type { AsteroidMaterial, Position } from '../../../shared-types';
 import { playCue } from '../../audio/soundEngine';
 import { playRewardLanded } from '../../audio/worldSounds';
 import { formatPoints } from '../../utils/formatPoints';
+import { pointsIcon } from './hudIcons';
 import { HULL_CRITICAL, type HudModel, type HudRequirement } from './hudModel';
 import { HUD_INK, type HudRect, valueFont } from './hudStyle';
 import { asteroidMapInk } from './resourceMapMark';
@@ -42,6 +43,14 @@ const ORE_FLY_MS = 480;
 const ORE_STAGGER_MS = 55;
 const ORE_PULSE_MS = 420;
 const MAX_ORE_MOTES = 6;
+/** Ore collected within this of the last pickup joins the same tally over the ship. */
+const ORE_TALLY_MERGE_MS = 700;
+const ORE_TALLY_MS = 1300;
+/** Gold stars a furnace payout throws out, which then stream into the counter with its figure. */
+const COINS = { desktop: 16, phone: 11 } as const;
+const COIN_SPRAY_MS = 420;
+/** Each coin's turn round the burst from the one before: the golden angle spreads them evenly. */
+const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
 /** Rises in points or ore this soon after the HUD starts are the session loading, not rewards. */
 const SETTLE_MS = 1500;
 /** While the hull is critical the warning repeats this often. */
@@ -78,6 +87,7 @@ interface PendingDelivery {
 
 let pendingDelivery: PendingDelivery | null = null;
 let quietUntil = Number.NEGATIVE_INFINITY;
+let engagedUntil = Number.NEGATIVE_INFINITY;
 
 /**
  * A furnace credited the local pilot for delivering a `material` rock at `position`. The HUD
@@ -95,6 +105,16 @@ export function noteLocalDelivery(position: Position, material: AsteroidMaterial
  */
 export function hudPayoffQuiet(now = performance.now()): boolean {
   return now < quietUntil;
+}
+
+/** The pilot's hands are full this frame: towing, chipping a rock, hurt or in a world event. */
+export function noteHudEngaged(now: number): void {
+  engagedUntil = now + QUIET_MS;
+}
+
+/** True while a tip would interrupt: around a payout, or until two quiet seconds of free flight. */
+export function hudHintsQuiet(now = performance.now()): boolean {
+  return now < engagedUntil || hudPayoffQuiet(now);
 }
 
 const p0 = { x: 0, y: 0 };
@@ -150,6 +170,12 @@ export class HudFx {
   private landedAmount = 0;
   private readonly chipGlowAt = new Map<HudRequirement['kind'], number>();
   private orePulseAt = Number.NEGATIVE_INFINITY;
+  private readonly oreTally = {
+    amount: 0,
+    bornAt: Number.NEGATIVE_INFINITY,
+    lastAt: Number.NEGATIVE_INFINITY,
+    ship: { x: 0, y: 0 },
+  };
   private alarmAt = Number.NEGATIVE_INFINITY;
   private readonly downed = new Set<string>();
 
@@ -199,6 +225,14 @@ export class HudFx {
       this.cargo = pilot.cargo;
     } else if (pilot.cargo > this.cargo) {
       const gained = pilot.cargo - this.cargo;
+      const tally = this.oreTally;
+      if (now - tally.lastAt < ORE_TALLY_MERGE_MS) {
+        tally.amount += gained;
+      } else {
+        tally.amount = gained;
+        tally.bornAt = now;
+      }
+      tally.lastAt = now;
       const count = Math.max(1, Math.min(MAX_ORE_MOTES, Math.ceil(gained / 4)));
       for (let i = 0; i < count && this.motes.length < MAX_ORE_MOTES * 2; i++) {
         this.motes.push({
@@ -208,6 +242,9 @@ export class HudFx {
       }
       this.cargo = pilot.cargo;
     }
+
+    this.oreTally.ship.x = ship.position.x;
+    this.oreTally.ship.y = ship.position.y;
 
     const critical = pilot.alive && pilot.health / pilot.maxHealth < HULL_CRITICAL;
     if (!critical) {
@@ -346,6 +383,7 @@ export class HudFx {
   ): void {
     ctx.save();
     this.drawMotes(ctx, project, anchors.ore, now);
+    this.drawOreTally(ctx, project, compact, now);
     const big = compact ? 40 : 58;
     if (this.gathering) {
       this.drawGathering(ctx, project, this.gathering, safe, big, compact, now);
@@ -389,6 +427,10 @@ export class HudFx {
     const ink = beat.material ? asteroidMapInk(beat.material) : HUD_INK.points;
     this.halo(ctx, p0.x, p0.y, big * 1.25, 0.32 + bump);
     this.burst(ctx, p0.x, p0.y, big, Math.min(1, age / 520), ink);
+    if (beat.furnace) {
+      const spray = Math.min(1, age / COIN_SPRAY_MS);
+      this.coins(ctx, p0.x, p0.y, big, 1 - (1 - spray) ** 3, null, 0, compact, now);
+    }
     if (bump > 0) {
       this.burst(ctx, p0.x, p0.y, big * 0.8, 1 - bumpAge / BUMP_MS, ink);
     }
@@ -449,11 +491,102 @@ export class HudFx {
       ctx.arc(along.x, along.y, (compact ? 3 : 4) * (1 - ghost / 8), 0, Math.PI * 2);
       ctx.fill();
     }
+    if (flyer.furnace) {
+      ctx.globalAlpha = 1;
+      this.coins(ctx, ax, ay, big, 1, anchor, t, compact, now);
+    }
     bezier(along, ax, ay, cx, cy, anchor.x, anchor.y, eased);
     // It shrinks toward the counter's own size and stays solid until it lands: the counter's
     // punch on the next frame takes over from it.
     const size = big + (counterPx * 1.4 - big) * eased;
     this.figure(ctx, `+${formatPoints(flyer.amount)}`, along.x, along.y, size, 1);
+  }
+
+  /**
+   * The payout's gold stars: thrown out round the figure (`spray` 0..1), then drawn into the
+   * counter one after another as `flight` runs 0..1, the last on the frame the figure lands.
+   */
+  private coins(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    big: number,
+    spray: number,
+    anchor: { x: number; y: number } | null,
+    flight: number,
+    compact: boolean,
+    now: number
+  ): void {
+    const count = compact ? COINS.phone : COINS.desktop;
+    for (let i = 0; i < count; i++) {
+      const angle = i * GOLDEN_ANGLE + now / 2600;
+      const reach = big * (0.95 + 0.75 * ((i * 0.618) % 1)) * spray;
+      const sx = x + Math.cos(angle) * reach;
+      const sy = y + Math.sin(angle) * reach * 0.72;
+      let px = sx;
+      let py = sy;
+      let size = (compact ? 6.5 : 9) * (0.7 + 0.3 * Math.sin(now / 90 + i * 2));
+      if (anchor) {
+        const leave = (i / count) * 0.45;
+        const t = Math.max(0, Math.min(1, (flight - leave) / (1 - 0.45)));
+        if (t >= 1) {
+          continue;
+        }
+        const eased = t * t;
+        // Each star swings out on its own side before it dives into the counter.
+        const swing = (i % 2 === 0 ? 1 : -1) * (40 + (i % 5) * 16);
+        const dx = anchor.x - sx;
+        const dy = anchor.y - sy;
+        const length = Math.hypot(dx, dy) || 1;
+        bezier(
+          p2,
+          sx,
+          sy,
+          sx + dx * 0.4 - (dy / length) * swing,
+          sy + dy * 0.4 + (dx / length) * swing,
+          anchor.x,
+          anchor.y,
+          eased
+        );
+        px = p2.x;
+        py = p2.y;
+        size *= 1 - 0.35 * eased;
+      }
+      pointsIcon(ctx, px, py, size);
+    }
+  }
+
+  /** What the last few pickups added to the hold, as one figure rising beside the ship. */
+  private drawOreTally(
+    ctx: CanvasRenderingContext2D,
+    project: WorldToScreen,
+    compact: boolean,
+    now: number
+  ): void {
+    const { amount, bornAt, lastAt, ship } = this.oreTally;
+    const age = now - lastAt;
+    if (amount < 1 || age < 0 || age >= ORE_TALLY_MS) {
+      return;
+    }
+    project(p0, ship);
+    const pop = Math.min(1, (now - bornAt) / 140);
+    const bump = age < 140 ? 0.25 * (1 - age / 140) : 0;
+    const t = age / ORE_TALLY_MS;
+    const px = (compact ? 17 : 20) * (0.5 + 0.5 * pop + bump);
+    const x = p0.x + (compact ? 30 : 38);
+    const y = p0.y - (compact ? 34 : 42) - 12 * t;
+    ctx.globalAlpha = t < 0.65 ? 1 : 1 - (t - 0.65) / 0.35;
+    ctx.font = valueFont(px, 800);
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = 'rgba(6, 10, 20, 0.9)';
+    const text = `+${Math.round(amount)} ORE`;
+    ctx.strokeText(text, x, y);
+    ctx.fillStyle = HUD_INK.cargo;
+    ctx.fillText(text, x, y);
+    ctx.globalAlpha = 1;
   }
 
   /** A soft gold glow behind the figure, so it reads over fire and bright rock. */
@@ -581,9 +714,12 @@ export class HudFx {
     this.landedAmount = 0;
     this.chipGlowAt.clear();
     this.orePulseAt = Number.NEGATIVE_INFINITY;
+    this.oreTally.amount = 0;
+    this.oreTally.lastAt = Number.NEGATIVE_INFINITY;
     this.alarmAt = Number.NEGATIVE_INFINITY;
     this.downed.clear();
     pendingDelivery = null;
     quietUntil = Number.NEGATIVE_INFINITY;
+    engagedUntil = Number.NEGATIVE_INFINITY;
   }
 }

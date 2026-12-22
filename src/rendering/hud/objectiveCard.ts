@@ -77,6 +77,7 @@ export function drawObjectiveCard(
   ctx.save();
   paintPanel(ctx, rect, {
     rim: ACCENT,
+    now,
     cut: compact ? 7 : 10,
     opacity: compact ? 0.78 : 0.84,
     clear,

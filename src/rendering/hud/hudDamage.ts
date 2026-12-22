@@ -3,8 +3,8 @@ import type { HudThreatSet } from './hudClearance';
 import { HULL_CRITICAL } from './hudModel';
 
 /** A hit's screen-edge frame and its direction crescent fade over these. */
-const HIT_FRAME_MS = 700;
-const HIT_ARROW_MS = 1100;
+const HIT_FRAME_MS = 1000;
+const HIT_ARROW_MS = 1500;
 /** A body counts as the hit's source within this much of touching the hull. */
 const SOURCE_REACH = 90;
 

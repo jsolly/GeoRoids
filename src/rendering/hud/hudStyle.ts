@@ -30,6 +30,9 @@ export const HUD_INK = {
   shade: 'rgba(0, 0, 8, 0.55)',
 } as const;
 
+/** A downed pilot, wherever the HUD marks them: beacon, roster row and edge marker. */
+export const RESCUE_INK = '#FFBD69';
+
 const HUD_FONT = 'Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
 
 /** A small-caps label: tracked out, muted, upper case. */
@@ -121,7 +124,13 @@ interface PanelOptions {
    */
   sweep?: number;
   sweepInk?: string;
+  /** Frame time: a glint drifts along the lit edges, so an idle slab still catches light. */
+  now?: number;
 }
+
+/** One glint's trip round a slab's edges, most of it spent out of sight. */
+const GLINT_MS = 7200;
+const GLINT_SHARE = 0.32;
 
 /** Share of a slab's body that clears away when a threat passes under it. */
 const CLEARED_BODY = 0.78;
@@ -222,6 +231,28 @@ export function paintPanel(ctx: CanvasRenderingContext2D, rect: HudRect, options
   ctx.strokeStyle = hexToRgba(rim, 0.95);
   ctx.lineWidth = 1.5;
   ctx.stroke();
+  if (options.now !== undefined) {
+    // Slabs further right catch the light a little later, as if one lamp passed over them all.
+    const t = ((options.now - x * 1.4 - y * 2.2) / GLINT_MS) % 1;
+    const run = t / GLINT_SHARE;
+    if (run > 0 && run < 1) {
+      const length = Math.min(46, w * 0.22);
+      const head = x + cut + (w - cut - length) * run;
+      const fade = Math.sin(run * Math.PI);
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = `rgba(241, 245, 249, ${(0.85 * fade).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.moveTo(head, y + 0.5);
+      ctx.lineTo(head + length, y + 0.5);
+      ctx.stroke();
+      const foot = x + 2 + (w - cut - length - 2) * run;
+      ctx.strokeStyle = hexToRgba(rim, 0.9 * fade);
+      ctx.beginPath();
+      ctx.moveTo(foot, y + h - 0.5);
+      ctx.lineTo(foot + length, y + h - 0.5);
+      ctx.stroke();
+    }
+  }
   ctx.restore();
 }
 
@@ -229,6 +260,8 @@ interface BarOptions {
   segments: number;
   /** Damage just taken, shown as a hot trail between the fill and this ratio. */
   trail?: number;
+  /** The trail's color: danger red unless what was lost is not yours to mourn. */
+  trailInk?: string;
   /** 0..1 white flash over the filled cells. */
   flash?: number;
   /** 0..1 pulse that breathes the filled cells, for critical states. */
@@ -266,7 +299,7 @@ export function segmentedBar(
     if (amount <= 0 && trail > index) {
       // The hot damage trail: what was just lost, still glowing.
       const lost = Math.max(0, Math.min(1, trail - index));
-      ctx.fillStyle = hexToRgba(HUD_INK.danger, 0.85);
+      ctx.fillStyle = hexToRgba(options.trailInk ?? HUD_INK.danger, 0.85);
       ctx.fillRect(cx, y, cell * lost, h);
       continue;
     }
@@ -382,11 +415,18 @@ export function drawFloatingValue(
   ctx.font = valueFont(px, weight);
   ctx.textAlign = align;
   ctx.textBaseline = 'middle';
-  const width = maxWidth ?? Number.POSITIVE_INFINITY;
+  // A canvas paints nothing for a non-finite maxWidth, so an unbounded value passes none.
+  if (maxWidth === undefined) {
+    ctx.fillStyle = HUD_INK.shade;
+    ctx.fillText(text, x + 1, y + 1);
+    ctx.fillStyle = ink;
+    ctx.fillText(text, x, y);
+    return;
+  }
   ctx.fillStyle = HUD_INK.shade;
-  ctx.fillText(text, x + 1, y + 1, width);
+  ctx.fillText(text, x + 1, y + 1, maxWidth);
   ctx.fillStyle = ink;
-  ctx.fillText(text, x, y, width);
+  ctx.fillText(text, x, y, maxWidth);
 }
 
 /** A short count: 18,000 reads 18k and 2,500 reads 2.5k so a chip stays one width. */
@@ -396,6 +436,12 @@ export function shortCount(value: number): string {
   }
   const thousands = Math.floor(value / 100) / 10;
   return `${value >= 10_000 ? Math.floor(thousands) : thousands}k`;
+}
+
+/** A countdown as minutes and seconds: 22 reads 0:22. */
+export function formatClock(seconds: number): string {
+  const whole = Math.max(0, Math.ceil(seconds));
+  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
 }
 
 /** World distance as a pilot reads it: metres under a kilometre, then kilometres. */

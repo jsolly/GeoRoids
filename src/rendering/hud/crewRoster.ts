@@ -1,21 +1,22 @@
 import { formatPoints } from '../../utils/formatPoints';
 import { kitGlyph, pointsIcon } from './hudIcons';
 import type { HudLayout } from './hudLayout';
-import { HULL_CRITICAL, HULL_WORN, type HudCrewMember } from './hudModel';
+import { HULL_CRITICAL, type HudCrewMember, hullInk } from './hudModel';
 import {
   chevron,
   drawLabel,
   drawValue,
+  formatClock,
   formatRange,
   HUD_INK,
   labelFont,
   paintPanel,
+  RESCUE_INK,
   segmentedBar,
   valueFont,
 } from './hudStyle';
 
 const ELLIPSIS = '…';
-const RESCUE_INK = '#FFBD69';
 
 type TextMeasurer = Pick<CanvasRenderingContext2D, 'measureText'>;
 
@@ -96,6 +97,7 @@ export function drawCrewRoster(
   const anyDowned = visible.some((member) => member.downed && !member.you);
   paintPanel(ctx, rect, {
     rim: HUD_INK.teammate,
+    now,
     cut: compact ? 8 : 11,
     alert: anyDowned ? 0.5 + 0.4 * Math.sin(now / 160) : 0,
     alertBody: false,
@@ -116,16 +118,26 @@ export function drawCrewRoster(
   }
 
   visible.forEach((member, index) => {
-    const rowY = rect.y + roster.headerHeight + index * roster.rowHeight;
+    // With no header over them, a phone's rows sit in from the rim.
+    const rowY = rect.y + roster.headerHeight + (compact ? 3 : 0) + index * roster.rowHeight;
     const lineY = rowY + (compact ? 9 : 10);
     const subY = rowY + (compact ? 18.5 : 22);
     const glyphX = rect.x + pad + 5;
     const hurt = member.you && !member.dead && member.health < HULL_CRITICAL;
-    const ink = member.downed && !member.you ? RESCUE_INK : hurt ? HUD_INK.danger : member.color;
+    const calling = member.downed && !member.you;
+    const ink = calling ? RESCUE_INK : hurt ? HUD_INK.danger : member.color;
     if (hurt) {
       // Your own row warms red with the pilot panel while the hull is critical.
       ctx.fillStyle = HUD_INK.danger;
       ctx.globalAlpha = 0.12 + 0.1 * Math.sin(now / 140) ** 2;
+      ctx.fillRect(rect.x + 2, rowY + 1, rect.width - 4, roster.rowHeight - 2);
+      ctx.globalAlpha = 1;
+    }
+
+    if (calling) {
+      // A downed partner's row lights amber: it is the most urgent thing on the panel.
+      ctx.fillStyle = RESCUE_INK;
+      ctx.globalAlpha = 0.14 + 0.16 * Math.sin(now / 200) ** 2;
       ctx.fillRect(rect.x + 2, rowY + 1, rect.width - 4, roster.rowHeight - 2);
       ctx.globalAlpha = 1;
     }
@@ -156,7 +168,7 @@ export function drawCrewRoster(
       pointsIcon(ctx, right - rightWidth - px * 0.6, lineY, px * 0.42);
       rightWidth += px * 1.2;
     } else {
-      const status = member.dead ? 'down' : formatRange(member.distance);
+      const status = member.dead ? 'lost' : formatRange(member.distance);
       const arrowRoom = compact ? 17 : 19;
       rightWidth = drawValue(
         ctx,
@@ -200,8 +212,9 @@ export function drawCrewRoster(
     }
 
     // Second line: the pilot's hull, or what they need from you.
-    if (member.downed && !member.you) {
-      drawLabel(ctx, 'Needs rescue', nameX, subY, compact ? 9 : 8.5, RESCUE_INK);
+    if (calling) {
+      const seconds = member.rescue?.seconds ?? 0;
+      drawLabel(ctx, `Rescue ${formatClock(seconds)}`, nameX, subY, 9.5, RESCUE_INK);
     } else {
       const barWidth = compact ? Math.min(64, right - nameX) : 92;
       segmentedBar(
@@ -211,11 +224,7 @@ export function drawCrewRoster(
         barWidth,
         compact ? 3 : 4,
         member.health,
-        member.health < HULL_CRITICAL
-          ? HUD_INK.danger
-          : member.health < HULL_WORN
-            ? HUD_INK.warning
-            : HUD_INK.health,
+        hullInk(member.health),
         { segments: compact ? 8 : 10, gap: 1.5 }
       );
     }

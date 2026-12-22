@@ -15,6 +15,7 @@
 import { GAME } from '../../../shared/constants/gameplay';
 import { isAsteroidLit } from '../../../shared/glowtoy';
 import type { AsteroidMaterial, ImpactEvent, Position } from '../../../shared-types';
+import { rockBreakHoldMs } from '../../constants/rock-break';
 import { cameraMotionAllowed } from '../../constants/user-preferences';
 import type { Roid } from '../../entities/roid/Roid';
 import { asteroidLatchKick, canDrawAsteroid } from '../../entities/roid/roidRenderer';
@@ -33,17 +34,13 @@ const WHITE_HOT: Rgb = [1.7, 1.65, 1.55];
 const VAPOUR: Rgb = [0.62, 0.72, 0.8];
 
 /**
- * A shot-apart rock holds still and hot for `holdMs` (a visual hit-stop; the
- * simulation never stops), then bursts. The hold is skipped when frames are
- * `holdFrameMs` or longer, since one such frame would freeze the rock far
- * longer than the hit-stop, and under reduced motion. Fragments the server
+ * A shot-apart rock holds still and hot for a moment (`rockBreakHoldMs`; the
+ * simulation never stops), then bursts. Fragments the server
  * spawned from it stay hidden until it bursts and are born hot, cooling over
  * `bornMs`. A rock created within `matchMs` of a break and touching it is one
  * of its fragments.
  */
 const ROCK_BREAK = {
-  holdMs: 50,
-  holdFrameMs: 30,
   bornMs: 260,
   matchMs: 250,
   forgetMs: 600,
@@ -334,7 +331,7 @@ export class RockEffects {
         this.wear(frame, roid, seed, damage, seconds);
       }
     }
-    this.holdBreaks(frame, nowMs, dtMs, still);
+    this.holdBreaks(frame, nowMs, dtMs);
     this.shards.emit(frame);
     this.burstChips(frame);
     this.burstContacts(frame, roids);
@@ -441,8 +438,8 @@ export class RockEffects {
    * Each shot-apart rock holds where it broke, still and hot, through the
    * hit-stop (when frames are short enough to show one); then it shatters.
    */
-  private holdBreaks(frame: SceneFrame, nowMs: number, dtMs: number, still: boolean): void {
-    const hold = still || dtMs >= ROCK_BREAK.holdFrameMs ? 0 : ROCK_BREAK.holdMs;
+  private holdBreaks(frame: SceneFrame, nowMs: number, dtMs: number): void {
+    const hold = rockBreakHoldMs(dtMs);
     let kept = 0;
     for (const entry of this.breaking) {
       entry.heldFrom ??= nowMs;

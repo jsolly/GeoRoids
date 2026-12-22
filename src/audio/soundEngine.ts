@@ -132,6 +132,10 @@ function stopSources(voice: Voice, when?: number): void {
   }
 }
 
+/** Longest a cue may be held back for its frame to reach the screen, and a layer for its burst, s. */
+const MAX_DELAY_SECONDS = 0.15;
+const MAX_BURST_SECONDS = 0.35;
+
 class SoundEngine {
   private readonly voices: Voice[] = [];
   private readonly loops = new Set<LoopVoice>();
@@ -153,15 +157,17 @@ class SoundEngine {
       return false;
     }
     // The score follows what the pilot is doing even with Sound Effects off.
-    noteCueActivity(cue, plan.volumeScale);
+    noteCueActivity(cue, plan.volumeScale, options.progress);
     const mixer = getRunningMixer();
     if (!soundIsOn() || !mixer) {
       return false;
     }
     const context = mixer.context;
     const size = clamp01(options.intensity ?? 1);
+    const wear = clamp01(options.progress ?? 0);
     const layers = layersOf(spec)
       .filter((layer) => layer.minIntensity === undefined || size >= layer.minIntensity)
+      .filter((layer) => layer.minWear === undefined || wear >= layer.minWear)
       .map((layer) => {
         const id = resolveAsset(layer, options);
         return { layer, id, asset: readyAsset(context, id) };
@@ -182,6 +188,7 @@ class SoundEngine {
       return false;
     }
     this.lastPlay.set(cue, now);
+    const startAt = now + Math.min(MAX_DELAY_SECONDS, Math.max(0, options.delaySeconds ?? 0));
 
     const intensity = options.intensity === undefined ? 1 : 0.55 + 0.45 * size;
     const jitter = (Math.random() * 2 - 1) * spec.gainJitterDb;
@@ -216,7 +223,8 @@ class SoundEngine {
       gain,
       nodes,
     };
-    const rise = (spec.rise ?? 0) * clamp01(options.progress ?? 0);
+    const rise = (spec.rise ?? 0) * wear;
+    const burst = Math.min(MAX_BURST_SECONDS, Math.max(0, options.burstSeconds ?? 0));
     for (const { layer, id, asset } of layers) {
       if (!asset) {
         continue;
@@ -233,7 +241,7 @@ class SoundEngine {
         options.semitones ??
         (Math.random() * 2 - 1) * spec.pitchJitter + rise + lerp(layer.sizePitch, size);
       source.playbackRate.value = 2 ** (semitones / 12);
-      const level = layer.gainDb + lerp(layer.sizeGainDb, size);
+      const level = layer.gainDb + lerp(layer.sizeGainDb, size) + lerp(layer.wearGainDb, wear);
       if (level === 0) {
         source.connect(gain);
       } else {
@@ -252,11 +260,14 @@ class SoundEngine {
           this.release(voice);
         }
       };
-      source.start(now + (layer.delayMs ?? 0) / 1000, asset.starts[variant] ?? 0);
+      source.start(
+        startAt + (layer.delayMs ?? 0) / 1000 + (layer.onBurst === true ? burst : 0),
+        asset.starts[variant] ?? 0
+      );
     }
     this.voices.push(voice);
     if (spec.duck && plan.volumeScale > 0.4) {
-      mixer.duckBeds(spec.duck[0] * plan.volumeScale, spec.duck[1]);
+      mixer.duckBeds(spec.duck[0] * plan.volumeScale, spec.duck[1], startAt);
     }
     if (spec.muffle) {
       mixer.muffle(spec.muffle[0], spec.muffle[1]);

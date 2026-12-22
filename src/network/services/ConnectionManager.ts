@@ -2312,7 +2312,7 @@ export class ConnectionManager {
       return;
     }
     notifyRockImpacts(impacts);
-    playImpacts(impacts);
+    playImpacts(impacts, performance.now());
   }
 
   /**

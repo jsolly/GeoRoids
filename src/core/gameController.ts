@@ -16,7 +16,7 @@ import { updateRouteMusic } from '../audio/routeMusic';
 import { updateShipLoops } from '../audio/shipLoops';
 import { bindGameAudio, resetGameAudio } from '../audio/spatialAudio';
 import { mountSpiderScore } from '../audio/spiderScore';
-import { playRockDestroyed, resetWorldSounds } from '../audio/worldSounds';
+import { playDeliveryAccepted, playRockDestroyed, resetWorldSounds } from '../audio/worldSounds';
 import { clientPerformance } from '../diagnostics/performanceMetrics';
 import { LootField } from '../entities/loot/LootField';
 import type { Player } from '../entities/player/Player';
@@ -390,7 +390,9 @@ export class GameController {
     if (!reward) {
       return;
     }
-    // The HUD stages the payout as one beat and sounds the reward when its figure lands.
+    // The band stops on the furnace's swallow; the HUD stages the payout as one beat and sounds
+    // the reward, which brings the band back, when its figure lands.
+    playDeliveryAccepted(delivery.position, performance.now());
     noteLocalDelivery(delivery.position, delivery.material);
     playLocalHaptic(true, 'pickup');
   };

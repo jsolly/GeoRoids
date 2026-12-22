@@ -13,7 +13,7 @@ export const LOOP_PAD_SECONDS = 0.3;
 export const SCORE_BPM = 120;
 const SCORE_BARS = 16;
 export const TITLE_BPM = 100;
-export const TITLE_BARS = 16;
+export const TITLE_BARS = 32;
 
 /**
  * The score's harmony, one chord per two bars. Chord-aware stingers ship one
@@ -59,6 +59,7 @@ export const SFX_ASSETS = {
   'shatter-metal': { kind: 'oneShot', variants: 3 },
   'shatter-glass': { kind: 'oneShot', variants: 3 },
   boom: { kind: 'oneShot', variants: 3 },
+  'smash-roll': { kind: 'oneShot', variants: 3 },
   'hull-plate': { kind: 'oneShot', variants: 4 },
   'hull-alarm': { kind: 'oneShot', variants: 1 },
   respawn: { kind: 'oneShot', variants: 1 },
@@ -66,13 +67,13 @@ export const SFX_ASSETS = {
   'tow-latch': { kind: 'oneShot', variants: 2 },
   'tow-release': { kind: 'oneShot', variants: 1 },
   'tow-creak': { kind: 'oneShot', variants: 4 },
-  'tow-snap': { kind: 'oneShot', variants: 1 },
+  'tow-snap': { kind: 'oneShot', variants: 3 },
   'furnace-swallow': { kind: 'oneShot', variants: 2 },
   'furnace-reward': { kind: 'oneShot', variants: 1 },
   'reward-glitter': { kind: 'oneShot', variants: 2 },
   'loot-pickup': { kind: 'oneShot', variants: 1 },
   'tap-eject': { kind: 'oneShot', variants: 1 },
-  'loot-break': { kind: 'oneShot', variants: 2 },
+  'loot-break': { kind: 'oneShot', variants: 4 },
   'satellite-collect': { kind: 'oneShot', variants: 1 },
   'satellite-equip': { kind: 'oneShot', variants: 1 },
   'satellite-break': { kind: 'oneShot', variants: 1 },
@@ -81,6 +82,8 @@ export const SFX_ASSETS = {
   'contour-flick': { kind: 'oneShot', variants: 1 },
   'contour-blocked': { kind: 'oneShot', variants: 1 },
   'pass-by': { kind: 'oneShot', variants: 4 },
+  'bank-whoosh': { kind: 'oneShot', variants: 4 },
+  'thrust-burst': { kind: 'oneShot', variants: 3 },
   boost: { kind: 'oneShot', variants: 2 },
   scan: { kind: 'oneShot', variants: 1 },
   'ui-tick': { kind: 'oneShot', variants: 2 },
@@ -96,18 +99,21 @@ export const SFX_ASSETS = {
   'tow-strain': { kind: 'loop', seconds: 2 },
   'tow-riser': { kind: 'loop', seconds: 4 },
   'furnace-roar': { kind: 'loop', seconds: 2 },
+  'flight-air': { kind: 'loop', seconds: 2 },
+  'contour-hum': { kind: 'loop', seconds: 2 },
 } as const satisfies Record<string, AssetSpec>;
 
 export const MUSIC_ASSETS = {
   title: { kind: 'loop', seconds: TITLE_LOOP_SECONDS },
   // Four stems of one arrangement, layered in by game intensity.
-  'score-pad': { kind: 'loop', seconds: SCORE_LOOP_SECONDS },
+  'score-cruise': { kind: 'loop', seconds: SCORE_LOOP_SECONDS },
   'score-pulse': { kind: 'loop', seconds: SCORE_LOOP_SECONDS },
   'score-drums': { kind: 'loop', seconds: SCORE_LOOP_SECONDS },
   'score-lead': { kind: 'loop', seconds: SCORE_LOOP_SECONDS },
   'stinger-launch': { kind: 'stinger', variants: 1 },
   'stinger-break': { kind: 'stinger', variants: SCORE_CHORD_SET.length },
   'stinger-delivery': { kind: 'stinger', variants: SCORE_CHORD_SET.length },
+  'stinger-smash': { kind: 'stinger', variants: SCORE_CHORD_SET.length },
   'stinger-milestone': { kind: 'stinger', variants: 1 },
   'stinger-death': { kind: 'stinger', variants: 1 },
   'stinger-discovery': { kind: 'stinger', variants: SCORE_CHORD_SET.length },

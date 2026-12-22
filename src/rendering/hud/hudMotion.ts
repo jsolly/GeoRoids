@@ -8,7 +8,7 @@ const HIT_FLASH_MS = 220;
 /** A hit's light sweep crosses the pilot panel in this long. */
 const SWEEP_MS = 520;
 /** Points roll up to a new balance over this long. */
-const ROLL_MS = 650;
+export const ROLL_MS = 650;
 const EVENT_IN_MS = 260;
 const TOAST_IN_MS = 220;
 

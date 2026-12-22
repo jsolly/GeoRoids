@@ -33,7 +33,7 @@ const SHOOTER_MEMORY = 256;
 const chippedByPilot = new Map<string, boolean>();
 
 /** A chip landed on a rock: remember whether it was the pilot's, so its break sounds in front or behind. */
-export function noteRockChip(asteroidId: string, own: boolean): void {
+function noteRockChip(asteroidId: string, own: boolean): void {
   chippedByPilot.delete(asteroidId);
   chippedByPilot.set(asteroidId, own);
   if (chippedByPilot.size > SHOOTER_MEMORY) {
@@ -117,6 +117,31 @@ export function resetWorldSounds(): void {
   frameBreaks.length = 0;
   lastFrameAt = null;
   framePeriodMs = 1000 / 60;
+}
+
+interface RockChip {
+  asteroidId: string;
+  at: Position;
+  /** The local pilot landed it. */
+  own: boolean;
+  material?: AsteroidMaterial;
+  /** 0..1 how worn the chip left the rock. */
+  wear?: number;
+}
+
+/** A chip landed on a rock that held; voiced on the frame that draws its flash. */
+export function playRockChip(chip: RockChip, now: number): void {
+  noteRockChip(chip.asteroidId, chip.own);
+  frameSounds.push({
+    queuedAt: now,
+    play: () =>
+      playCue(chip.own ? 'mining-hit' : 'wing-hit', {
+        at: chip.at,
+        ...(chip.material ? { material: chip.material } : {}),
+        ...(chip.wear === undefined ? {} : { progress: chip.wear }),
+        delaySeconds: framePresentationDelay(),
+      }),
+  });
 }
 
 /** A rock broke or a furnace took it; voiced on the frame that draws it (`flushFrameSounds`). */

@@ -239,13 +239,14 @@ trigger is the loudest gun in the mix. Breaks follow the chip: each chip's
 down (`WING_BREAK_DB`) with no stinger. A towed-rock smash is everyone's moment
 and always plays in front, attenuated only by distance.
 
-A break and a furnace swallow arrive between frames, but their shatter is drawn
-on the next presented scene, so `playRockDestroyed` holds the sound and
+A mining chip, a break and a furnace swallow arrive between frames, but their
+flash is drawn on the next presented scene, so `playRockChip` and
+`playRockDestroyed` hold the sound and
 `flushFrameSounds` voices it from the frame that draws it, the way the hull
 crunch is voiced from the frame that draws the red flash. A held sound older
 than 600 ms (a hidden tab, a stalled scene) is dropped rather than played late.
 A built frame reaches the screen about one frame period later, so these
-frame-synced sounds (the break or smash with its stinger and duck, the
+frame-synced sounds (the chip, the break or smash with its stinger and duck, the
 swallow, the hull crunch) start `framePresentationDelay()` seconds late
 (`CueOptions.delaySeconds`): 0.9 of the measured frame period (averaged over
 about five frames, gaps past 600 ms left out as stalls), less the audio

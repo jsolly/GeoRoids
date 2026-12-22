@@ -574,7 +574,8 @@ export class HudFx {
     const t = age / ORE_TALLY_MS;
     const px = (compact ? 17 : 20) * (0.5 + 0.5 * pop + bump);
     const x = p0.x + (compact ? 30 : 38);
-    const y = p0.y - (compact ? 34 : 42) - 12 * t;
+    // Above the hull percentage a hurt pilot wears at the same corner of the ring.
+    const y = p0.y - (compact ? 56 : 66) - 12 * t;
     ctx.globalAlpha = t < 0.65 ? 1 : 1 - (t - 0.65) / 0.35;
     ctx.font = valueFont(px, 800);
     ctx.textAlign = 'left';

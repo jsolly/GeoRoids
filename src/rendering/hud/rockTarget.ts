@@ -2,7 +2,7 @@ import type { AsteroidMaterial, Position } from '../../../shared-types';
 import type { Roid } from '../../entities/roid/Roid';
 import { hexToRgba } from '../../utils/colorUtils';
 import { panelCovering } from './edgeMarkers';
-import { drawFloatingValue, HUD_INK, type HudRect, segmentedBar } from './hudStyle';
+import { drawFloatingValue, HUD_INK, type HudRect, segmentedBar, valueFont } from './hudStyle';
 import { asteroidMapInk } from './resourceMapMark';
 
 type WorldToScreen = (out: { x: number; y: number }, world: Position) => void;
@@ -154,7 +154,6 @@ export class RockTarget {
     ctx.stroke();
 
     if (!breaking) {
-      const width = Math.max(compact ? 58 : 68, Math.min(120, half * 1.5));
       const barH = compact ? 5 : 6;
       // Above the rock, or below it when the top panels would sit over the readout.
       const above = y - half - 12 - barH > top + 16;
@@ -162,6 +161,10 @@ export class RockTarget {
       const labelY = barY - (compact ? 9 : 10);
       const px = compact ? 11 : 12;
       const name = (this.material ?? 'rock').toUpperCase();
+      ctx.font = valueFont(px, 800);
+      // Never narrower than its own label, however small the rock.
+      const label = ctx.measureText(`${name}100%`).width + 8;
+      const width = Math.max(label, Math.min(120, half * 1.5));
       drawFloatingValue(ctx, name, x - width / 2, labelY, px, ink, 'left', 800);
       drawFloatingValue(
         ctx,

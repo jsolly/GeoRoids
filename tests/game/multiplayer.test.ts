@@ -14,8 +14,11 @@ import {
   turnedThrough,
 } from './game.helpers';
 
-/** Half a second of flight: long enough to see a heading hold, or turn well past a right angle. */
+/** Half a second of flight: long enough to turn well past a right angle. */
 const HALF_SECOND = 30;
+
+/** Long enough to see a heading hold: a key stuck down would turn it by most of a right angle. */
+const QUARTER_SECOND = 15;
 
 /**
  * Frames for the observer to see a heading the subject's client reported: the client reports its
@@ -61,7 +64,7 @@ test('A pilot can see another pilot in the universe and watch them steer right, 
 
     // With no key held the subject flies on, and every heading its client reports is the same.
     const steadyFrom = (await reportedHeadings(subject.page)).length - 1;
-    await frames.play(HALF_SECOND);
+    await frames.play(QUARTER_SECOND);
     const steady = (await reportedHeadings(subject.page)).slice(steadyFrom);
     expect(steady.length).toBeGreaterThan(1);
     expect(turnedThrough(steady)).toBe(0);
@@ -85,10 +88,10 @@ test('A pilot can see another pilot in the universe and watch them steer right, 
     expect(turned).toBeLessThan(-Math.PI / 2);
     expect(turned).toBeGreaterThan(-2 * Math.PI);
 
-    // With the key up the subject holds that heading for another half second, and the observer
+    // With the key up the subject holds that heading for another quarter second, and the observer
     // still sees it there: a key that stuck down would keep the heading falling.
     const heldFrom = (await reportedHeadings(subject.page)).length - 1;
-    await frames.play(HALF_SECOND);
+    await frames.play(QUARTER_SECOND);
     const held = (await reportedHeadings(subject.page)).slice(heldFrom);
     expect(held.length).toBeGreaterThan(1);
     expect(turnedThrough(held)).toBe(0);

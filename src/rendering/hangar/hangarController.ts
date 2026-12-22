@@ -3,8 +3,9 @@
  * Canvas 2D twin, turns the model under a drag, lifts the module under the
  * pointer (a hand cursor on parts, the grab cursor off them), selects one on
  * a click, voices the refit (feel.md, "Hangar exploded view"), and paints the
- * callouts and floor labels on a transparent 2D layer above the stage (art
- * canon, "HUD layer": text never goes through the GL canvas).
+ * callouts on a transparent 2D layer above the stage (art canon, "HUD layer":
+ * text never goes through the GL canvas). Callouts stand in rows the camera
+ * keeps clear of the model, so a name never covers what it names.
  */
 
 import { type LoadoutSlot, type ShipLoadout, shipModule } from '../../../shared/loadout';
@@ -13,25 +14,25 @@ import type { CueId } from '../../audio/cues';
 import { type LoopVoice, playCue, soundEngine } from '../../audio/soundEngine';
 import type { Rgb } from '../scene/shading';
 import { CanvasHangarRenderer } from './canvasHangarRenderer';
-import { GlHangarRenderer } from './glHangarRenderer';
-import { gridMetres, HANGAR_FLOOR, HANGAR_LOOK, type HangarLook } from './hangarFloor';
+import { GlHangarRenderer, type StageSet } from './glHangarRenderer';
+import { gridMetres, HANGAR_LOOK, type HangarLook } from './hangarFloor';
 import {
   buildHangarModel,
   buildItemModel,
   type HangarItemModel,
+  type HangarModel,
   STAGE_FLOOR_Z,
   type StagePart,
 } from './hangarModel';
 import {
   type HangarFrame,
   HangarStage,
-  type PartPose,
   pickPart,
   projectModelPoint,
-  projectWorldPoint,
   type StageEvent,
-  type StageView,
 } from './hangarStage';
+import type { OcclusionGrid } from './hero/occlusion';
+import { stageBay, stagePedestal } from './hero/stageSet';
 
 export const SLOT_LABEL: Readonly<Record<LoadoutSlot, string>> = {
   hull: 'Hull plating',
@@ -55,8 +56,9 @@ interface HangarStageEvents {
 
 interface Renderer {
   setLook(look: HangarLook): void;
-  setParts(parts: readonly StagePart[]): void;
-  draw(frame: HangarFrame, dpr: number, spacing: number, now: number): void;
+  setStage(set: StageSet): void;
+  setParts(parts: readonly StagePart[], whole: OcclusionGrid): void;
+  draw(frame: HangarFrame, dpr: number, spacing: number): void;
   dispose?(): void;
 }
 
@@ -72,19 +74,41 @@ const DISPLAY_FONT = 'Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-
 /** A drag shorter than this many pixels is a click. */
 const CLICK_SLOP = 6;
 /** The bay's room tone under the hangar, as a loop level. */
-const HUM_LEVEL = 0.55;
+const HUM_LEVEL = 0.4;
+/** How far the score steps back while the hangar is open, dB, so the refit's own sounds lead. */
+const SCORE_DEPTH_DB = 10;
 const HUM_RETRY_MS = 500;
-/** Callout plates: their size, the gap between stacked ones and their inset from the clear rect. */
-const CALLOUT = { width: 156, height: 38, gap: 8, inset: 12, reach: 54 } as const;
+/** Callout plates: their size, the gap between them and their inset from the clear rect. */
+const CALLOUT = { width: 156, height: 38, gap: 10, inset: 10 } as const;
+/** The page's accents, as the callouts use them. */
+const LIT: Rgb = [0.37, 0.92, 0.83];
+const QUIET: Rgb = [0.58, 0.64, 0.72];
+/** Frame intervals watched before the stage gives up pixels for smoothness, and the pace it holds. */
+const PACE = { window: 24, slowMs: 30, step: 0.82 } as const;
+
+interface Rect {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
 
 interface Callout {
   slot: LoadoutSlot;
+  /** The part, on screen. */
   x: number;
   y: number;
   lit: boolean;
   name: string;
-  right: boolean;
-  labelY: number;
+  /** The plate. */
+  left: number;
+  top: number;
+  width: number;
+}
+
+/** The module slot a part fills, or null for the fixed hull. */
+function moduleSlot(part: StagePart | undefined): LoadoutSlot | null {
+  return part && part.slot !== 'core' && part.slot !== 'tool' ? part.slot : null;
 }
 
 export class HangarStageController {
@@ -100,7 +124,13 @@ export class HangarStageController {
   private grid = { metres: 5, spacing: 1 / 3 };
   private hum: LoopVoice | null = null;
   private humTriedAt = -Infinity;
-  private readonly yawModel = new Float32Array(16);
+  private model: HangarModel | null = null;
+  private uploaded: readonly StagePart[] | null = null;
+  private clear: Rect | null = null;
+  private lastFrameAt = 0;
+  private readonly paces: number[] = [];
+  /** Device pixels per CSS pixel the stage draws, eased down on a machine that cannot hold the pace. */
+  private density = Math.min(window.devicePixelRatio || 1, 2);
   readonly backend: 'webgl2' | 'canvas';
 
   constructor(
@@ -117,6 +147,7 @@ export class HangarStageController {
     const gl = stageCanvas.getContext('webgl2', {
       antialias: true,
       alpha: true,
+      powerPreference: 'high-performance',
       premultipliedAlpha: true,
       depth: true,
     });
@@ -145,6 +176,7 @@ export class HangarStageController {
       { signal }
     );
     host.style.cursor = 'grab';
+    soundEngine.settleScore(SCORE_DEPTH_DB);
     this.frameHandle = requestAnimationFrame((now) => this.frame(now));
   }
 
@@ -153,34 +185,37 @@ export class HangarStageController {
     const previous = this.subject;
     this.subject = subject;
     const now = performance.now();
-    let parts: StagePart[];
-    let look: HangarLook;
+    let look = HANGAR_LOOK;
     if (subject.kind === 'ship') {
-      parts = buildHangarModel(subject.kitId, subject.loadout, subject.utility);
-      look = HANGAR_LOOK;
+      this.model = buildHangarModel(subject.kitId, subject.loadout, subject.utility);
       this.grid = gridMetres(subject.kitId);
       if (
         previous?.kind !== 'ship' ||
         previous.kitId !== subject.kitId ||
         previous.utility !== subject.utility
       ) {
-        this.stage.setParts([], now);
+        this.stage.clear();
       }
     } else {
-      parts = buildItemModel(subject.model);
+      this.model = buildItemModel(subject.model);
       look = { ...HANGAR_LOOK, identity: subject.identity };
       this.grid = { metres: 1, spacing: 1 / 3 };
-      this.stage.setExploded(false, now - 10_000);
-      this.stage.drain(Infinity);
-      this.stage.setParts([], now);
+      this.stage.clear();
     }
+    this.renderer.setStage({
+      pedestal: stagePedestal(
+        subject.kind === 'ship' ? subject.kitId : 'item',
+        STAGE_FLOOR_Z,
+        this.grid
+      ),
+      bay: stageBay(STAGE_FLOOR_Z),
+    });
     this.renderer.setLook(look);
     this.stage.identity = look.identity;
     this.stage.glow = look.glow;
-    if (this.stage.setParts(parts, now)) {
+    if (this.stage.setModel(this.model, now)) {
       playCue('hangar-swap');
     }
-    this.renderer.setParts(parts);
   }
 
   setExploded(exploded: boolean): void {
@@ -198,8 +233,23 @@ export class HangarStageController {
   }
 
   /** Frame the model inside the part of the stage the panels leave clear (CSS pixels). */
-  setFocus(rect: { x: number; y: number; width: number; height: number } | null): void {
-    this.stage.focus = rect;
+  setFocus(rect: Rect | null): void {
+    this.clear = rect;
+  }
+
+  /**
+   * Where the camera frames the model: the clear rect less the rows the
+   * callouts stand in while the refit is open, so plates never cover the ship.
+   */
+  private frameRect(clear: Rect): Rect {
+    if (!this.stage.exploded) {
+      return clear;
+    }
+    const row = CALLOUT.height + CALLOUT.inset;
+    if (this.stage.selectedSlot !== null) {
+      return { ...clear, y: clear.y + row, height: Math.max(1, clear.height - row) };
+    }
+    return { ...clear, y: clear.y + row, height: Math.max(1, clear.height - row * 2) };
   }
 
   /** Turn the model by a keyboard or button nudge. */
@@ -254,8 +304,7 @@ export class HangarStageController {
   /** The module slot under a point on the stage, or null over the hull or empty space. */
   private slotAt(x: number, y: number): LoadoutSlot | null {
     const index = this.pick(x, y);
-    const part = index === null ? undefined : this.stage.parts[index];
-    return part && part.slot !== 'core' && part.slot !== 'utility' ? part.slot : null;
+    return moduleSlot(index === null ? undefined : this.stage.parts[index]);
   }
 
   private pick(x: number, y: number): number | null {
@@ -269,8 +318,7 @@ export class HangarStageController {
     }
     const before = this.stage.hovered === null ? null : this.stage.parts[this.stage.hovered]?.slot;
     this.stage.hovered = index;
-    const part = index === null ? undefined : this.stage.parts[index];
-    const slot = part && part.slot !== 'core' && part.slot !== 'utility' ? part.slot : null;
+    const slot = moduleSlot(index === null ? undefined : this.stage.parts[index]);
     if (!this.dragging) {
       this.host.style.cursor = slot === null ? 'grab' : 'pointer';
     }
@@ -281,16 +329,14 @@ export class HangarStageController {
   }
 
   private voice(event: StageEvent): void {
-    const cue: CueId | null =
-      event.kind === 'open'
-        ? 'hangar-explode'
-        : event.kind === 'unlatch'
-          ? 'hangar-unlatch'
-          : event.kind === 'servo'
-            ? 'hangar-seat'
-            : event.last
-              ? null
-              : 'ui-tick';
+    const cues: Readonly<Record<StageEvent['kind'], CueId | null>> = {
+      open: 'hangar-explode',
+      unlatch: 'hangar-unlatch',
+      dock: 'hangar-unlatch',
+      servo: 'hangar-seat',
+      seat: event.kind === 'seat' && event.last ? null : 'ui-tick',
+    };
+    const cue = cues[event.kind];
     if (cue) {
       playCue(cue, event.kind === 'unlatch' ? { semitones: -event.order * 0.7 } : undefined);
     }
@@ -318,23 +364,52 @@ export class HangarStageController {
     const width = Math.max(1, this.host.clientWidth);
     const height = Math.max(1, this.host.clientHeight);
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    this.keepPace(now);
     if (this.pointer && !this.dragging && this.subject?.kind === 'ship') {
       const index = this.pick(this.pointer.x, this.pointer.y);
       const part = index === null ? undefined : this.stage.parts[index];
       this.setHovered(part && part.travel > 0 ? index : null);
     }
+    const clear = this.clear ?? { x: 0, y: 0, width, height };
+    this.stage.focus = this.frameRect(clear);
     const frame = this.stage.frame(now, width, height);
     this.lastFrame = frame;
     for (const event of this.stage.drain(now)) {
       this.voice(event);
     }
-    this.renderer.draw(frame, dpr, this.grid.spacing, now);
-    this.drawLabels(frame.view, frame.poses, width, height, dpr);
+    if (this.model && this.uploaded !== this.stage.parts) {
+      this.uploaded = this.stage.parts;
+      this.renderer.setParts(this.stage.parts, this.model.whole);
+    }
+    this.renderer.draw(frame, this.density, this.grid.spacing);
+    this.drawLabels(frame, clear, width, height, dpr);
+  }
+
+  /**
+   * Trade pixels for smoothness: when the middle frame of the last window is
+   * slow the WebGL stage draws fewer device pixels, never under one per CSS
+   * pixel. The Canvas twin holds its own pixel budget.
+   */
+  private keepPace(now: number): void {
+    const took = now - this.lastFrameAt;
+    this.lastFrameAt = now;
+    if (this.backend !== 'webgl2' || this.density <= 1) {
+      return;
+    }
+    this.paces.push(took);
+    if (this.paces.length < PACE.window) {
+      return;
+    }
+    this.paces.sort((a, b) => a - b);
+    if ((this.paces[PACE.window >> 1] as number) > PACE.slowMs) {
+      this.density = Math.max(1, this.density * PACE.step);
+    }
+    this.paces.length = 0;
   }
 
   private drawLabels(
-    view: StageView,
-    poses: readonly PartPose[],
+    frame: HangarFrame,
+    clear: Rect,
     width: number,
     height: number,
     dpr: number
@@ -347,170 +422,125 @@ export class HangarStageController {
     }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, width, height);
-    const focus = this.stage.focus ?? { x: 0, y: 0, width, height };
-    const inside = (x: number, y: number, margin: number) =>
-      x >= focus.x + margin &&
-      x <= focus.x + focus.width - margin &&
-      y >= focus.y + margin &&
-      y <= focus.y + focus.height - margin;
-    const yaw = this.yawModel;
-    const cy = Math.cos(view.yaw);
-    const sy = Math.sin(view.yaw);
-    yaw.fill(0);
-    yaw[0] = cy;
-    yaw[1] = sy;
-    yaw[4] = -sy;
-    yaw[5] = cy;
-    yaw[10] = 1;
-    yaw[15] = 1;
-    const p = { x: 0, y: 0, depth: 0 };
-    ctx.textBaseline = 'middle';
-    ctx.textAlign = 'center';
-    // Axis labels just past the pad's lip, and metre marks along the fore axis.
-    ctx.font = `700 11px ${DISPLAY_FONT}`;
-    const edge = HANGAR_FLOOR.padRadius + 0.16;
-    for (const [label, x, y, color] of [
-      ['FORE', edge, 0, HANGAR_FLOOR.fore],
-      ['PORT', 0, edge, HANGAR_FLOOR.port],
-    ] as const) {
-      if (projectModelPoint(view, yaw, x, y, STAGE_FLOOR_Z, p) && inside(p.x, p.y, 16)) {
-        ctx.fillStyle = cssColor(color, 0.92);
-        ctx.fillText(label, p.x, p.y);
+    if (this.subject?.kind === 'ship') {
+      const callouts = this.callouts(frame);
+      this.placeCallouts(callouts, clear);
+      for (const callout of callouts) {
+        this.drawCallout(callout);
       }
     }
-    ctx.font = `600 10px ${DISPLAY_FONT}`;
-    ctx.fillStyle = 'rgba(148,163,184,0.8)';
-    for (let k = 1; k * this.grid.spacing * 4 < HANGAR_FLOOR.padRadius; k++) {
-      if (
-        projectModelPoint(view, yaw, k * this.grid.spacing * 4, -0.1, STAGE_FLOOR_Z, p) &&
-        inside(p.x, p.y, 12)
-      ) {
-        ctx.fillText(`${k * this.grid.metres * 4} m`, p.x, p.y);
-      }
-    }
-    if (this.subject?.kind !== 'ship') {
-      return;
-    }
-    this.drawCallouts(view, poses, focus);
   }
 
   /**
-   * Callouts: every module while the refit is open, else the hovered or
-   * selected one. Each sits on a dark plate in a column beside the model,
-   * stacked so none overlap, and kept inside the clear rect.
+   * One callout per module: all of them while the whole ship is open, only the
+   * module in hand while one is selected or hovered on the seated ship.
    */
-  private drawCallouts(
-    view: StageView,
-    poses: readonly PartPose[],
-    focus: { x: number; y: number; width: number; height: number }
-  ): void {
-    const ctx = this.overlay;
-    const exploded = this.stage.exploded;
+  private callouts({ view, poses }: HangarFrame): Callout[] {
+    const { exploded, selectedSlot, hovered, hoverSlot, parts } = this.stage;
+    const hoveredSlot = moduleSlot(hovered === null ? undefined : parts[hovered]);
     const seen = new Set<LoadoutSlot>();
     const callouts: Callout[] = [];
     const p = { x: 0, y: 0, depth: 0 };
-    const hoveredSlot =
-      this.stage.hovered === null ? null : this.stage.parts[this.stage.hovered]?.slot;
-    for (const [index, part] of this.stage.parts.entries()) {
+    // The model's own parts come first, so a part leaving in a swap never takes the name.
+    for (const [index, part] of parts.entries()) {
+      const slot = moduleSlot(part);
       const pose = poses[index];
+      if (slot === null || part.moduleId === null || !pose || seen.has(slot)) {
+        continue;
+      }
+      seen.add(slot);
+      const lit = hoveredSlot === slot || hoverSlot === slot || selectedSlot === slot;
       if (
-        part.slot === 'core' ||
-        part.slot === 'utility' ||
-        !pose ||
-        seen.has(part.slot) ||
-        part.moduleId === null
+        ((!exploded || selectedSlot !== null) && !lit) ||
+        !projectModelPoint(view, pose.model, ...part.anchor, p)
       ) {
         continue;
       }
-      seen.add(part.slot);
-      const lit =
-        hoveredSlot === part.slot ||
-        this.stage.hoverSlot === part.slot ||
-        this.stage.selectedSlot === part.slot;
-      if (!exploded && !lit) {
-        continue;
-      }
-      if (!projectModelPoint(view, pose.model, part.anchor[0], part.anchor[1], part.anchor[2], p)) {
-        continue;
-      }
       callouts.push({
-        slot: part.slot,
+        slot,
         x: p.x,
         y: p.y,
         lit,
         name: shipModule(part.moduleId).name,
-        right: false,
-        labelY: 0,
+        left: 0,
+        top: 0,
+        width: CALLOUT.width,
       });
     }
-    if (callouts.length === 0) {
-      return;
-    }
-    const centre = { x: 0, y: 0, depth: 0 };
-    const middle = projectWorldPoint(view, 0, 0, 0, centre) ? centre.x : focus.x + focus.width / 2;
-    const narrow = focus.width < CALLOUT.width * 2 + 160;
-    const plateWidth = narrow
-      ? Math.min(CALLOUT.width, Math.max(110, focus.width * 0.42))
-      : CALLOUT.width;
-    const top = focus.y + CALLOUT.inset;
-    const bottom = focus.y + focus.height - CALLOUT.inset - CALLOUT.height;
-    for (const right of [false, true]) {
-      const column = callouts.filter((callout) => callout.x >= middle === right);
-      column.sort((a, b) => a.y - b.y);
-      // Stack downward from each anchor's own height, then pull the stack up if it overflows.
-      let next = top;
-      for (const callout of column) {
-        callout.right = right;
-        callout.labelY = Math.max(next, Math.min(bottom, callout.y - CALLOUT.height - 10));
-        next = callout.labelY + CALLOUT.height + CALLOUT.gap;
-      }
-      let overflow = next - CALLOUT.gap - CALLOUT.height - bottom;
-      for (let i = column.length - 1; i >= 0 && overflow > 0; i--) {
-        const callout = column[i] as Callout;
-        const floor =
-          i === 0 ? top : (column[i - 1] as Callout).labelY + CALLOUT.height + CALLOUT.gap;
-        const shift = Math.min(overflow, callout.labelY - floor);
-        callout.labelY -= shift;
-        overflow = Math.max(0, overflow - shift);
+    return callouts;
+  }
+
+  /** Stand the plates in two rows, over and under the model, each nearest its own part. */
+  private placeCallouts(callouts: Callout[], clear: Rect): void {
+    const { inset, gap, height } = CALLOUT;
+    const byY = [...callouts].sort((a, b) => a.y - b.y);
+    const half = Math.ceil(byY.length / 2);
+    for (const [row, plates] of [byY.slice(0, half), byY.slice(half)].entries()) {
+      plates.sort((a, b) => a.x - b.x);
+      const width = Math.min(
+        CALLOUT.width,
+        (clear.width - inset * 2 - gap * (plates.length - 1)) / plates.length
+      );
+      // Each plate stands over its part; the row slides to keep plates apart and inside.
+      let next = clear.x + inset;
+      for (const [index, callout] of plates.entries()) {
+        const after = (plates.length - 1 - index) * (width + gap);
+        callout.width = width;
+        callout.left = Math.min(
+          clear.x + clear.width - inset - width - after,
+          Math.max(next, callout.x - width / 2)
+        );
+        callout.top = row === 0 ? clear.y + inset / 2 : clear.y + clear.height - inset / 2 - height;
+        next = callout.left + width + gap;
       }
     }
-    for (const callout of callouts) {
-      const left = callout.right
-        ? Math.min(callout.x + CALLOUT.reach, focus.x + focus.width - CALLOUT.inset - plateWidth)
-        : Math.max(callout.x - CALLOUT.reach - plateWidth, focus.x + CALLOUT.inset);
-      const plateY = callout.labelY;
-      const join = { x: callout.right ? left : left + plateWidth, y: plateY + CALLOUT.height / 2 };
-      const color = callout.lit ? HANGAR_FLOOR.fore : ([0.58, 0.64, 0.72] as Rgb);
-      // Leader: from the module to the plate's near edge.
-      ctx.strokeStyle = cssColor(color, callout.lit ? 0.95 : 0.6);
-      ctx.lineWidth = callout.lit ? 1.5 : 1;
-      ctx.beginPath();
-      ctx.moveTo(callout.x, callout.y);
-      ctx.lineTo(join.x, join.y);
-      ctx.stroke();
-      ctx.fillStyle = cssColor(color, 0.95);
-      ctx.beginPath();
-      ctx.arc(callout.x, callout.y, callout.lit ? 4 : 3, 0, Math.PI * 2);
-      ctx.fill();
-      // Plate.
-      ctx.fillStyle = callout.lit ? 'rgba(8,24,32,0.86)' : 'rgba(6,10,22,0.78)';
-      ctx.fillRect(left, plateY, plateWidth, CALLOUT.height);
-      ctx.fillStyle = cssColor(color, callout.lit ? 1 : 0.55);
-      ctx.fillRect(callout.right ? left : left + plateWidth - 2, plateY, 2, CALLOUT.height);
-      ctx.textAlign = callout.right ? 'left' : 'right';
-      const tx = callout.right ? left + 10 : left + plateWidth - 10;
-      ctx.font = `700 10px ${DISPLAY_FONT}`;
-      ctx.fillStyle = cssColor(color, callout.lit ? 1 : 0.8);
-      ctx.fillText(SLOT_LABEL[callout.slot].toUpperCase(), tx, plateY + 12, plateWidth - 16);
-      ctx.font = `600 13px ${DISPLAY_FONT}`;
-      ctx.fillStyle = callout.lit ? '#F8FAFC' : 'rgba(226,232,240,0.92)';
-      ctx.fillText(callout.name, tx, plateY + 27, plateWidth - 16);
-    }
+  }
+
+  /** A dark plate, its lit edge toward the model, and an elbowed leader to the part it names. */
+  private drawCallout(callout: Callout): void {
+    const ctx = this.overlay;
+    const { x, y, left, top, width, lit } = callout;
+    const { height } = CALLOUT;
+    const color = lit ? LIT : QUIET;
+    const under = y > top;
+    const foot = under ? top + height : top;
+    const joinX = Math.max(left + 12, Math.min(left + width - 12, x));
+    const elbow = foot + (under ? 1 : -1) * Math.min(12, Math.abs(y - foot) / 2);
+    ctx.strokeStyle = cssColor(color, lit ? 0.95 : 0.6);
+    ctx.lineWidth = lit ? 1.5 : 1;
+    ctx.beginPath();
+    ctx.moveTo(joinX, foot);
+    ctx.lineTo(joinX, elbow);
+    ctx.lineTo(x, y);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(2,6,16,0.8)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(x, y, lit ? 5 : 4, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = cssColor(color, 0.95);
+    ctx.beginPath();
+    ctx.arc(x, y, lit ? 4 : 3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = lit ? 'rgba(8,24,32,0.9)' : 'rgba(6,10,22,0.82)';
+    ctx.fillRect(left, top, width, height);
+    ctx.fillStyle = cssColor(color, lit ? 1 : 0.55);
+    ctx.fillRect(left, under ? top + height - 2 : top, width, 2);
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'left';
+    const textX = left + 10;
+    ctx.font = `700 10px ${DISPLAY_FONT}`;
+    ctx.fillStyle = cssColor(color, lit ? 1 : 0.85);
+    ctx.fillText(SLOT_LABEL[callout.slot].toUpperCase(), textX, top + 12, width - 16);
+    ctx.font = `600 13px ${DISPLAY_FONT}`;
+    ctx.fillStyle = lit ? '#F8FAFC' : 'rgba(226,232,240,0.92)';
+    ctx.fillText(callout.name, textX, top + 27, width - 16);
   }
 
   dispose(): void {
     cancelAnimationFrame(this.frameHandle);
     this.scope.abort();
+    soundEngine.settleScore(0);
     this.hum?.stop(0.6);
     this.hum = null;
     this.renderer.dispose?.();

@@ -1,4 +1,5 @@
-import { GAME } from '../../shared/constants/gameplay';
+import { GAME, SATELLITE_PICKUP } from '../../shared/constants/gameplay';
+import { cargoCapacity } from '../../shared/economy';
 import { kitSlots, type LoadoutSlot, type ShipLoadout } from '../../shared/loadout';
 import {
   loadoutMass,
@@ -266,4 +267,87 @@ export function toolStatRows(
     );
   }
   return rows;
+}
+
+/**
+ * A satellite against the one in orbit: the hull it brings and the time it
+ * would last, since health drains to nothing over a full orbit. `health` is a
+ * share of a new one; `orbiting` is 0 with nothing in orbit.
+ */
+export function satelliteStatRows(orbiting: number, health: number): HangarStatRow[] {
+  const full = SATELLITE_PICKUP.LIFETIME_FRAMES / GAME.FPS;
+  return [
+    compareRow(
+      {
+        id: 'orbitHull',
+        label: 'Hull',
+        unit: 'HP',
+        sense: 'higher',
+        scale: SATELLITE_PICKUP.HEALTH,
+        digits: 0,
+      },
+      orbiting * SATELLITE_PICKUP.HEALTH,
+      health * SATELLITE_PICKUP.HEALTH
+    ),
+    compareRow(
+      {
+        id: 'orbitTime',
+        label: 'Time in orbit',
+        unit: 's',
+        sense: 'higher',
+        scale: full,
+        digits: 0,
+      },
+      orbiting * full,
+      health * full
+    ),
+    compareRow(
+      {
+        id: 'orbitScan',
+        label: 'Scan reach',
+        unit: 'm',
+        sense: 'higher',
+        scale: SATELLITE_PICKUP.SCAN_RANGE,
+        digits: 0,
+      },
+      orbiting > 0 ? SATELLITE_PICKUP.SCAN_RANGE : 0,
+      SATELLITE_PICKUP.SCAN_RANGE
+    ),
+  ];
+}
+
+/** An ore pod against another hull's: how much it carries, and what is aboard of it. */
+export function holdStatRows(kitId: ShipKitId, podKitId: ShipKitId, ore: number): HangarStatRow[] {
+  const most = Math.max(cargoCapacity('scout'), cargoCapacity('hauler'));
+  const aboard = Math.min(ore, cargoCapacity(podKitId));
+  return [
+    compareRow(
+      { id: 'holdSize', label: 'Hold', unit: 'ore', sense: 'higher', scale: most, digits: 0 },
+      cargoCapacity(kitId),
+      cargoCapacity(podKitId)
+    ),
+    compareRow(
+      { id: 'holdRoom', label: 'Room left', unit: 'ore', sense: 'higher', scale: most, digits: 0 },
+      Math.max(0, cargoCapacity(kitId) - ore),
+      cargoCapacity(podKitId) - aboard
+    ),
+  ];
+}
+
+/** Silk in the pilot's ledger. */
+export function silkStatRows(silk: number): HangarStatRow[] {
+  return [
+    compareRow(
+      {
+        id: 'silk',
+        label: 'Stored',
+        unit: 'silk',
+        sense: 'higher',
+        scale: Math.max(10, silk),
+        digits: 0,
+      },
+      silk,
+      silk
+    ),
+  ];
 }

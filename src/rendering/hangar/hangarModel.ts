@@ -1,15 +1,12 @@
 /**
- * The hangar's hero model (art canon, "Menu stage"): the ship you fly, built
- * by play's own model function (`../scene/shipModels.ts`) with the pilot's
- * loadout mounted, then split at its mounts so each module (wing plating,
- * engines, lasers, scanner, tow rig) can fly out along its mount axis in the
- * exploded view. The stage gives the model full height and an underside; the
- * stock fit's extent sets the scale, so a heavier module never shrinks the
- * ship around it.
+ * The hangar's hero models (art canon, "Menu stage"), split at their mounts:
+ * the hull a pilot flies with the loadout they chose, each module a part of
+ * its own that can fly out along its mount axis, be lifted, and be swapped.
+ * The hardware itself is drawn in `hero/`; this module places it, measures it
+ * and keeps every finished part, so swapping back to a module is free.
  *
- * Model space: x forward (fore), y to port, z up; the stock hull's farthest
- * planar point sits at radius 1. Vertex layout (8 floats): x, y, z, nx, ny,
- * nz, tone (material id plus facet jitter), edge.
+ * Model space: x forward (fore), y to port, z up; a hull reaches about radius
+ * 1. Vertices are `hero/solid.ts` floats.
  */
 
 import {
@@ -17,183 +14,90 @@ import {
   type LoadoutSlot,
   type ShipLoadout,
   type ShipModuleId,
-  STOCK_LOADOUT,
-  withModule,
 } from '../../../shared/loadout';
-import type { HaulerUtilityId, ScoutUtilityId, ShipKitId } from '../../../shared-types';
-import { type MeshId, meshAtlas } from '../scene/meshes';
+import type { HaulerUtilityId, ShipKitId } from '../../../shared-types';
 import {
-  addDome,
-  addLoft,
-  createMeshBuilder,
-  LOFT_PROFILE,
-  type LoftStation,
-  MESH_FLOATS_PER_VERTEX,
-  MESH_MATERIAL,
-  type MeshBuilder,
-  meshPlanarExtent,
-} from '../scene/meshGeometry';
-import {
-  buildShipModel,
-  type ShipPartSide,
-  type ShipPartSink,
-  type ShipPartSlot,
-} from '../scene/shipModels';
+  HAULER_MOUNT,
+  HAULER_SCALE,
+  haulerCore,
+  haulerSponson,
+  haulerTool,
+} from './hero/haulerHero';
+import { ITEM_BUILDERS, type ItemHeroId } from './hero/items';
+import { engine, laser, nacelle, scanner, towRig } from './hero/modules';
+import { type OcclusionGrid, occlusionGrid } from './hero/occlusion';
+import { SCOUT_MOUNT, scoutCore, scoutWing } from './hero/scoutHero';
+import { HERO, HERO_FLOATS, Solid, unit, type Vec3 } from './hero/solid';
 
-export const STAGE_FLOATS = 8;
+/** The deck the landing gear stands on. */
+export const STAGE_FLOOR_Z = -0.3;
 
-type Vec3 = [number, number, number];
+/** `core` is the fixed hull and `tool` the Hauler's bay hardware; the rest are loadout mounts. */
+type StageSlot = LoadoutSlot | 'core' | 'tool';
+/** 1 port, -1 starboard, 0 on the centreline. */
+type StageSide = -1 | 0 | 1;
 
-/** A hot spot the stage blooms: an engine core. Part-local, model units. */
+/** An engine's throat: the stage lights it and hangs a short plume of light on it. */
 interface PartGlow {
-  readonly at: Readonly<Vec3>;
+  readonly at: Vec3;
   readonly radius: number;
 }
 
 export interface StagePart {
-  /** `core` is the fixed hull; every other part belongs to a loadout mount. */
-  readonly slot: ShipPartSlot;
-  readonly side: ShipPartSide;
+  readonly slot: StageSlot;
+  readonly side: StageSide;
   readonly moduleId: ShipModuleId | null;
   readonly vertices: Float32Array;
+  /** Contact shadow of the part by itself, while it floats clear of the hull. */
+  readonly alone: OcclusionGrid;
   /** Unit direction the part flies out along when the ship explodes. */
-  readonly axis: Readonly<Vec3>;
+  readonly axis: Vec3;
   /** Distance travelled at full explode, in model units. */
   readonly travel: number;
   /** The part's centre: callouts and framing aim here. */
-  readonly anchor: Readonly<Vec3>;
-  /** Where the part meets the hull: its seam glows here while it is out. */
-  readonly seam: Readonly<Vec3>;
+  readonly anchor: Vec3;
+  /** Where the part meets the hull. */
+  readonly seam: Vec3;
   /** Farthest vertex from the anchor. */
   readonly radius: number;
+  /** The seated part's bounding box. */
+  readonly corners: readonly Vec3[];
   readonly glows: readonly PartGlow[];
 }
 
-/** The stage's extra height over play's shallow relief (the title stage uses the same). */
-const STAGE_RELIEF = 1.5;
-/** A part's underside, as a share of its height above its own base. */
-const UNDERSIDE = 0.45;
-/** The landing pad the model hovers over. */
-export const STAGE_FLOOR_Z = -0.3;
-
-/** Mount axes and how far each part flies out, per kit, slot and side. */
-function mountAxis(kitId: ShipKitId, slot: ShipPartSlot, side: ShipPartSide): [Vec3, number] {
-  const s = side;
-  if (kitId === 'scout') {
-    switch (slot) {
-      case 'hull':
-        return [[-0.1, s, 0.55], 0.62];
-      case 'engine':
-        return side === 0 ? [[-1, 0, 0.12], 0.82] : [[-0.6, s * 0.75, 0.3], 0.7];
-      case 'laser':
-        return [[0.55, s * 0.55, 0.65], 0.62];
-      case 'scanner':
-        return [[0.55, 0, 1], 0.66];
-      default:
-        return [[0, 0, 1], 0];
-    }
-  }
-  switch (slot) {
-    case 'hull':
-      return [[0, s, 0.4], 0.62];
-    case 'engine':
-      return [[-1, s * 0.35, 0.18], 0.74];
-    case 'laser':
-      return [[0.4, s * 0.35, 1], 0.6];
-    case 'towRig':
-      return [[-0.6, 0, 1], 0.72];
-    default:
-      return [[0, 0, 1], 0];
-  }
+export interface HangarModel {
+  readonly parts: readonly StagePart[];
+  /** Contact shadow of the whole model with every part seated. */
+  readonly whole: OcclusionGrid;
 }
 
-function unit(v: Readonly<Vec3>): Vec3 {
-  const length = Math.hypot(v[0], v[1], v[2]) || 1;
-  return [v[0] / length, v[1] / length, v[2] / length];
+interface Mount {
+  readonly at: Vec3;
+  readonly axis: Vec3;
+  readonly travel: number;
 }
 
-interface Range {
-  slot: ShipPartSlot;
-  side: ShipPartSide;
-  from: number;
-}
-
-class PartRecorder implements ShipPartSink {
-  readonly ranges: Range[] = [];
-  part(slot: ShipPartSlot, side: ShipPartSide, firstFloat: number): void {
-    this.ranges.push({ slot, side, from: firstFloat });
-  }
-}
-
-/**
- * Play mesh floats (x, y, z, edge, nx, ny, nz, tone) to stage floats: scaled
- * to the stage, raised to full height, with a squashed mirror of the part as
- * its underside.
- */
-function toStage(source: readonly number[], scale: number): Float32Array {
-  let base = Infinity;
-  for (let i = 0; i < source.length; i += MESH_FLOATS_PER_VERTEX) {
-    base = Math.min(base, source[i + 2] as number);
-  }
-  const out = new Float32Array((source.length / MESH_FLOATS_PER_VERTEX) * 2 * STAGE_FLOATS);
-  let o = 0;
-  for (const under of [false, true]) {
-    for (let i = 0; i < source.length; i += MESH_FLOATS_PER_VERTEX) {
-      const z = source[i + 2] as number;
-      const lifted = under ? base - (z - base) * UNDERSIDE : z;
-      let nx = source[i + 4] as number;
-      let ny = source[i + 5] as number;
-      let nz = (source[i + 6] as number) / (STAGE_RELIEF * (under ? -UNDERSIDE : 1));
-      const length = Math.hypot(nx, ny, nz) || 1;
-      nx /= length;
-      ny /= length;
-      nz /= length;
-      out[o++] = (source[i] as number) * scale;
-      out[o++] = (source[i + 1] as number) * scale;
-      out[o++] = lifted * scale * STAGE_RELIEF;
-      out[o++] = nx;
-      out[o++] = ny;
-      out[o++] = nz;
-      out[o++] = source[i + 7] as number;
-      out[o++] = source[i + 3] as number;
-    }
-  }
-  return out;
-}
-
-function isEmissive(vertices: Float32Array, i: number): boolean {
-  return Math.floor((vertices[i + 6] as number) + 0.001) === MESH_MATERIAL.emissive;
-}
-
-/** Centre, seam (centre of the base), radius and hot spot of stage floats. */
-function measure(vertices: Float32Array): {
-  anchor: Vec3;
-  seam: Vec3;
-  radius: number;
-  glows: PartGlow[];
-} {
-  const min: Vec3 = [Infinity, Infinity, Infinity];
-  const max: Vec3 = [-Infinity, -Infinity, -Infinity];
-  const hot: Vec3 = [0, 0, 0];
+function measure(vertices: Float32Array) {
+  const min = [Infinity, Infinity, Infinity];
+  const max = [-Infinity, -Infinity, -Infinity];
+  const hot = [0, 0, 0];
   let hotCount = 0;
-  let hotTop = -Infinity;
-  for (let i = 0; i < vertices.length; i += STAGE_FLOATS) {
-    for (const k of [0, 1, 2] as const) {
-      const value = vertices[i + k] as number;
-      min[k] = Math.min(min[k], value);
-      max[k] = Math.max(max[k], value);
+  for (let i = 0; i < vertices.length; i += HERO_FLOATS) {
+    for (let k = 0; k < 3; k++) {
+      min[k] = Math.min(min[k] as number, vertices[i + k] as number);
+      max[k] = Math.max(max[k] as number, vertices[i + k] as number);
     }
-    if (isEmissive(vertices, i)) {
-      hot[0] += vertices[i] as number;
-      hot[1] += vertices[i + 1] as number;
-      hot[2] += vertices[i + 2] as number;
-      hotTop = Math.max(hotTop, vertices[i + 2] as number);
+    if (Math.floor((vertices[i + 6] as number) + 0.001) === HERO.hot) {
       hotCount++;
+      for (let k = 0; k < 3; k++) {
+        hot[k] = (hot[k] as number) + (vertices[i + k] as number);
+      }
     }
   }
-  const anchor: Vec3 = [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2];
+  const middle = (k: number) => ((min[k] as number) + (max[k] as number)) / 2;
+  const anchor: Vec3 = [middle(0), middle(1), middle(2)];
   let radius = 0;
-  for (let i = 0; i < vertices.length; i += STAGE_FLOATS) {
+  for (let i = 0; i < vertices.length; i += HERO_FLOATS) {
     radius = Math.max(
       radius,
       Math.hypot(
@@ -205,304 +109,284 @@ function measure(vertices: Float32Array): {
   }
   const glows: PartGlow[] = [];
   if (hotCount > 0) {
-    const at: Vec3 = [hot[0] / hotCount, hot[1] / hotCount, (hot[2] / hotCount + hotTop) / 2];
+    const at: Vec3 = [
+      (hot[0] as number) / hotCount,
+      (hot[1] as number) / hotCount,
+      (hot[2] as number) / hotCount,
+    ];
     let spread = 0;
-    for (let i = 0; i < vertices.length; i += STAGE_FLOATS) {
-      if (isEmissive(vertices, i)) {
+    for (let i = 0; i < vertices.length; i += HERO_FLOATS) {
+      if (Math.floor((vertices[i + 6] as number) + 0.001) === HERO.hot) {
         spread = Math.max(
           spread,
-          Math.hypot((vertices[i] as number) - at[0], (vertices[i + 1] as number) - at[1])
+          Math.hypot(
+            (vertices[i] as number) - at[0],
+            (vertices[i + 1] as number) - at[1],
+            (vertices[i + 2] as number) - at[2]
+          )
         );
       }
     }
-    glows.push({ at, radius: Math.max(0.05, spread) });
+    glows.push({ at, radius: spread });
   }
-  return { anchor, seam: [anchor[0], anchor[1], min[2]], radius, glows };
+  const corners = [min, max].flatMap((x) =>
+    [min, max].flatMap((y) =>
+      [min, max].map((z): Vec3 => [x[0] as number, y[1] as number, z[2] as number])
+    )
+  );
+  return { anchor, radius, corners, glows };
 }
 
-/** Every mount's travel scales by this: far enough that each module stands clear of the hull. */
-const EXPLODE_SPREAD = 1.35;
+const finished = new Map<string, StagePart>();
 
-const stockExtent = new Map<string, number>();
-
-/** Stage units per outline unit for a kit: the stock fit's farthest point lands on 1. */
-function stageScale(kitId: ShipKitId, utility: HaulerUtilityId | null): number {
-  const key = `${kitId}:${utility ?? ''}`;
-  let extent = stockExtent.get(key);
-  if (extent === undefined) {
-    const builder = createMeshBuilder(1);
-    buildShipModel(builder, kitId, utility, STOCK_LOADOUT);
-    extent = meshPlanarExtent(builder.vertices);
-    stockExtent.set(key, extent);
-  }
-  return 1 / extent;
-}
-
-function makePart(
-  slot: ShipPartSlot,
-  side: ShipPartSide,
+/** Build a part once and keep it: a module looks the same every time it is fitted. */
+function part(
+  key: string,
+  slot: StageSlot,
+  side: StageSide,
   moduleId: ShipModuleId | null,
-  vertices: Float32Array,
-  axis: Readonly<Vec3>,
-  travel: number
+  mount: Mount,
+  seed: number,
+  build: (s: Solid) => void
 ): StagePart {
-  const { anchor, seam, radius, glows } = measure(vertices);
-  return { slot, side, moduleId, vertices, axis: unit(axis), travel, anchor, seam, radius, glows };
+  const known = finished.get(key);
+  if (known) {
+    return known;
+  }
+  const solid = new Solid(seed);
+  solid.within(side === -1 ? { scale: [1, -1, 1] } : {}, () => build(solid));
+  const vertices = Float32Array.from(solid.vertices);
+  const mirror = (v: Vec3): Vec3 => (side === -1 ? [v[0], -v[1], v[2]] : v);
+  const made: StagePart = {
+    slot,
+    side,
+    moduleId,
+    vertices,
+    alone: occlusionGrid([vertices]),
+    axis: unit(mirror(mount.axis)),
+    travel: mount.travel,
+    seam: mirror(mount.at),
+    ...measure(vertices),
+  };
+  finished.set(key, made);
+  return made;
 }
 
-/** Split one build into stage parts, merging every range of the same slot and side. */
-function splitBuild(
-  kitId: ShipKitId,
-  utility: HaulerUtilityId | null,
-  loadout: ShipLoadout,
-  keep: (slot: ShipPartSlot) => boolean = () => true
-): StagePart[] {
-  const builder = createMeshBuilder(kitId === 'scout' ? 1 : 2);
-  const recorder = new PartRecorder();
-  buildShipModel(builder, kitId, utility, loadout, recorder);
-  const groups = new Map<string, { slot: ShipPartSlot; side: ShipPartSide; floats: number[] }>();
-  const ranges = recorder.ranges;
-  for (const [index, range] of ranges.entries()) {
-    if (!keep(range.slot)) {
-      continue;
-    }
-    const end = ranges[index + 1]?.from ?? builder.vertices.length;
-    const side = range.slot === 'core' || range.slot === 'utility' ? 0 : range.side;
-    const key = `${range.slot}:${side}`;
-    let group = groups.get(key);
-    if (!group) {
-      group = { slot: range.slot, side, floats: [] };
-      groups.set(key, group);
-    }
-    for (let i = range.from; i < end; i++) {
-      group.floats.push(builder.vertices[i] as number);
-    }
-  }
-  const scale = stageScale(kitId, utility);
-  const parts: StagePart[] = [];
-  for (const group of groups.values()) {
-    const [axis, travel] = mountAxis(kitId, group.slot, group.side);
-    const moduleId = group.slot === 'core' || group.slot === 'utility' ? null : loadout[group.slot];
+const FIXED: Mount = { at: [0, 0, 0], axis: [0, 0, 1], travel: 0 };
+const PAIR = [1, -1] as const;
+
+function scoutParts(loadout: ShipLoadout): StagePart[] {
+  const parts = [part('scout', 'core', 0, null, FIXED, 3, (s) => scoutCore(s, STAGE_FLOOR_Z))];
+  const { wing, mainEngine, nacelle: pod, laser: gun, scanner: nose } = SCOUT_MOUNT;
+  for (const side of PAIR) {
     parts.push(
-      makePart(
-        group.slot,
-        group.side,
-        moduleId,
-        toStage(group.floats, scale),
-        axis,
-        travel * EXPLODE_SPREAD
+      part(
+        `scout:${loadout.hull}:${side}`,
+        'hull',
+        side,
+        loadout.hull,
+        { at: wing, axis: [-0.12, 1, 0.1], travel: 0.4 },
+        11,
+        (s) => scoutWing(s, loadout.hull)
       )
     );
   }
+  parts.push(
+    part(
+      `scout:${loadout.engine}:0`,
+      'engine',
+      0,
+      loadout.engine,
+      { at: mainEngine, axis: [-1, 0, 0.12], travel: 0.4 },
+      17,
+      (s) => s.within({ at: mainEngine }, () => engine(s, loadout.engine))
+    )
+  );
+  for (const side of PAIR) {
+    parts.push(
+      part(
+        `scout:${loadout.engine}:${side}`,
+        'engine',
+        side,
+        loadout.engine,
+        { at: [pod[0], pod[1] - 0.077, pod[2]], axis: [-0.5, 0.34, 0.85], travel: 0.46 },
+        19,
+        (s) => s.within({ at: pod }, () => nacelle(s, loadout.engine))
+      )
+    );
+  }
+  for (const side of PAIR) {
+    parts.push(
+      part(
+        `scout:${loadout.laser}:${side}`,
+        'laser',
+        side,
+        loadout.laser,
+        { at: gun, axis: [0.5, 0.75, 0.75], travel: 0.4 },
+        23,
+        (s) => s.within({ at: gun }, () => laser(s, loadout.laser))
+      )
+    );
+  }
+  parts.push(
+    part(
+      `scout:${loadout.scanner}`,
+      'scanner',
+      0,
+      loadout.scanner,
+      { at: nose, axis: [1, 0, 0.22], travel: 0.34 },
+      29,
+      (s) => s.within({ at: nose, scale: 0.9 }, () => scanner(s, loadout.scanner))
+    )
+  );
   return parts;
 }
 
-/** The hero model for `kitId` with `loadout` mounted: the hull first, then each mount's parts. */
+function haulerParts(loadout: ShipLoadout, utility: HaulerUtilityId | null): StagePart[] {
+  const scale = HAULER_SCALE;
+  const seat = (v: Vec3): Vec3 => [v[0] * scale, v[1] * scale, v[2] * scale];
+  const { sponson, engine: stern, laser: gun, towRig: rig } = HAULER_MOUNT;
+  const parts = [
+    part('hauler', 'core', 0, null, FIXED, 5, (s) =>
+      s.within({ scale }, () => haulerCore(s, STAGE_FLOOR_Z / scale))
+    ),
+  ];
+  if (utility) {
+    parts.push(
+      part(`hauler:${utility}`, 'tool', 0, null, FIXED, 31, (s) =>
+        s.within({ scale }, () => haulerTool(s, utility))
+      )
+    );
+  }
+  for (const side of PAIR) {
+    parts.push(
+      part(
+        `hauler:${loadout.hull}:${side}`,
+        'hull',
+        side,
+        loadout.hull,
+        { at: seat(sponson), axis: [0, 1, 0.22], travel: 0.34 },
+        11,
+        (s) => s.within({ at: seat(sponson), scale }, () => haulerSponson(s, loadout.hull))
+      )
+    );
+  }
+  for (const side of PAIR) {
+    parts.push(
+      part(
+        `hauler:${loadout.engine}:${side}`,
+        'engine',
+        side,
+        loadout.engine,
+        { at: seat(stern), axis: [-1, 0.12, 0.1], travel: 0.34 },
+        17,
+        (s) => s.within({ at: seat(stern), scale: scale * 1.16 }, () => engine(s, loadout.engine))
+      )
+    );
+  }
+  for (const side of PAIR) {
+    parts.push(
+      part(
+        `hauler:${loadout.laser}:${side}`,
+        'laser',
+        side,
+        loadout.laser,
+        { at: seat(gun), axis: [0.25, 0, 1], travel: 0.34 },
+        23,
+        (s) => s.within({ at: seat(gun), scale: scale * 1.45 }, () => laser(s, loadout.laser))
+      )
+    );
+  }
+  parts.push(
+    part(
+      `hauler:${loadout.towRig}`,
+      'towRig',
+      0,
+      loadout.towRig,
+      { at: seat(rig), axis: [-1, 0, 0.45], travel: 0.36 },
+      37,
+      (s) => s.within({ at: seat(rig), scale: scale * 1.15 }, () => towRig(s, loadout.towRig))
+    )
+  );
+  return parts;
+}
+
+/** The hero model for `kitId` with `loadout` mounted: the hull first, then each mount in slot order. */
 export function buildHangarModel(
   kitId: ShipKitId,
   loadout: ShipLoadout,
   utility: HaulerUtilityId | null
-): StagePart[] {
-  const slots = kitSlots(kitId) as readonly ShipPartSlot[];
-  const order = (part: StagePart) => (part.travel === 0 ? -1 : slots.indexOf(part.slot));
-  return splitBuild(kitId, utility, loadout).sort((a, b) => order(a) - order(b) || b.side - a.side);
+): HangarModel {
+  const slots: readonly StageSlot[] = kitSlots(kitId);
+  const parts = kitId === 'scout' ? scoutParts(loadout) : haulerParts(loadout, utility);
+  parts.sort((a, b) => slots.indexOf(a.slot) - slots.indexOf(b.slot));
+  return { parts, whole: occlusionGrid(parts.map((each) => each.vertices)) };
 }
 
-/** Move parts so they hover centred over the pad and their farthest point reaches `size`. */
-function recentre(parts: readonly StagePart[], size: number): StagePart[] {
-  const min: Vec3 = [Infinity, Infinity, Infinity];
-  const max: Vec3 = [-Infinity, -Infinity, -Infinity];
-  for (const part of parts) {
-    const v = part.vertices;
-    for (let i = 0; i < v.length; i += STAGE_FLOATS) {
-      for (const k of [0, 1, 2] as const) {
-        min[k] = Math.min(min[k], v[i + k] as number);
-        max[k] = Math.max(max[k], v[i + k] as number);
-      }
-    }
-  }
-  const cx = (min[0] + max[0]) / 2;
-  const cy = (min[1] + max[1]) / 2;
-  const cz = (min[2] + max[2]) / 2;
-  let reach = 0;
-  for (const part of parts) {
-    const v = part.vertices;
-    for (let i = 0; i < v.length; i += STAGE_FLOATS) {
-      reach = Math.max(
-        reach,
-        Math.hypot((v[i] as number) - cx, (v[i + 1] as number) - cy, (v[i + 2] as number) - cz)
-      );
-    }
-  }
-  const scale = reach > 0 ? size / reach : 1;
-  return parts.map((part) => {
-    const v = Float32Array.from(part.vertices);
-    for (let i = 0; i < v.length; i += STAGE_FLOATS) {
-      v[i] = ((v[i] as number) - cx) * scale;
-      v[i + 1] = ((v[i + 1] as number) - cy) * scale;
-      v[i + 2] = ((v[i + 2] as number) - min[2]) * scale + STAGE_FLOOR_Z + 0.14;
-    }
-    return makePart('core', 0, part.moduleId, v, [0, 0, 1], 0);
-  });
+/**
+ * One finished object on its own: centred over the deck, its farthest point
+ * `size` from the centre, standing on the deck or hovering `hover` above it.
+ */
+function display(
+  key: string,
+  size: number,
+  hover: number,
+  turn: number,
+  build: (s: Solid) => void
+): HangarModel {
+  const draft = new Solid(7);
+  draft.within({ turn: [turn, 0, 0] }, () => build(draft));
+  const { anchor, radius, corners } = measure(Float32Array.from(draft.vertices));
+  const low = Math.min(...corners.map((corner) => corner[2]));
+  const scale = size / radius;
+  const made = part(key, 'core', 0, null, FIXED, 7, (s) =>
+    s.within(
+      {
+        at: [-anchor[0] * scale, -anchor[1] * scale, STAGE_FLOOR_Z + hover - low * scale],
+        scale,
+      },
+      () => s.within({ turn: [turn, 0, 0] }, () => build(s))
+    )
+  );
+  return { parts: [made], whole: made.alone };
 }
 
-/** One module alone, centred on the origin at a fixed size: the compare cards' renders. */
+/** One module alone, turned to its telling side: the compare cards' renders. */
 export function buildModuleModel(
   kitId: ShipKitId,
   id: ShipModuleId,
   slot: LoadoutSlot
-): StagePart[] {
-  return recentre(
-    splitBuild(kitId, null, withModule(STOCK_LOADOUT, id), (part) => part === slot),
-    0.9
-  );
+): HangarModel {
+  const build: Readonly<Record<LoadoutSlot, (s: Solid) => void>> = {
+    hull: (s) => (kitId === 'scout' ? scoutWing(s, id) : haulerSponson(s, id)),
+    engine: (s) => engine(s, id),
+    laser: (s) => laser(s, id),
+    towRig: (s) => towRig(s, id),
+    scanner: (s) => scanner(s, id),
+  };
+  const turn = {
+    hull: kitId === 'scout' ? 155 : 170,
+    engine: -100,
+    laser: 0,
+    towRig: -110,
+    scanner: 0,
+  }[slot];
+  return display(`card:${kitId}:${id}`, 0.9, 0, turn, build[slot]);
 }
 
-/** Inventory previews: atlas meshes, a tool's own hardware, and the hold's cargo. */
-export type HangarItemModel =
-  | MeshId
-  | 'ore-pod'
-  | 'silk-spool'
-  | `tool-${HaulerUtilityId | ScoutUtilityId}`;
+/** What the inventory shows: a hero item, or one of the Hauler's bay tools. */
+export type HangarItemModel = ItemHeroId | `tool-${HaulerUtilityId}`;
 
-const { panel, glass, emissive, metal, trim, paint } = MESH_MATERIAL;
-
-function along(x: number, halfWidth: number, height: number, base = 0): LoftStation {
-  return { x, y: 0, halfWidth, height, base };
+function isHeroItem(model: HangarItemModel): model is ItemHeroId {
+  return model in ITEM_BUILDERS;
 }
 
-function sideways(y: number, halfWidth: number, height: number, base = 0): LoftStation {
-  return { x: 0, y, halfWidth, height, base };
-}
-
-/** The ore hold's pod: a steel-framed canister whose glass band shows the glowing ore inside. */
-function orePod(builder: MeshBuilder): void {
-  addLoft(
-    builder,
-    [
-      along(-0.7, 0.36, 0.42),
-      along(-0.6, 0.46, 0.5),
-      along(0.6, 0.46, 0.5),
-      along(0.7, 0.36, 0.42),
-    ],
-    { profile: LOFT_PROFILE.armor, material: [metal, panel, panel, panel, panel, metal] }
-  );
-  addLoft(builder, [along(-0.45, 0.47, 0.1, 0.3), along(0.45, 0.47, 0.1, 0.3)], {
-    profile: LOFT_PROFILE.box,
-    material: glass,
-    outlineEdge: 0.4,
-  });
-  for (const x of [-0.62, -0.2, 0.2, 0.62]) {
-    addLoft(builder, [along(x - 0.03, 0.49, 0.52), along(x + 0.03, 0.49, 0.52)], {
-      profile: LOFT_PROFILE.box,
-      material: metal,
-      outlineEdge: 0.5,
-    });
+/** One inventory item as a stage model. Satellites hover; everything else stands on the deck. */
+export function buildItemModel(model: HangarItemModel): HangarModel {
+  if (isHeroItem(model)) {
+    const satellite = model.startsWith('eo-');
+    return display(model, 0.8, satellite ? 0.34 : 0, satellite ? 150 : 0, ITEM_BUILDERS[model]);
   }
-  for (const [x, y, r] of [
-    [-0.28, 0.12, 0.09],
-    [0.05, -0.1, 0.12],
-    [0.3, 0.14, 0.08],
-  ] as const) {
-    addDome(builder, x, y, r, r, 0.5, 0.14, emissive, 6);
-  }
-  addLoft(builder, [along(-0.5, 0.05, 0.02, 0.52), along(0.5, 0.05, 0.02, 0.52)], {
-    profile: LOFT_PROFILE.box,
-    material: trim,
-    outlineEdge: 0.1,
-  });
-}
-
-/** A spool of spider silk on a steel axle between painted flanges. */
-function silkSpool(builder: MeshBuilder): void {
-  addLoft(builder, [sideways(-0.4, 0.3, 0.6), sideways(0.4, 0.3, 0.6)], {
-    profile: LOFT_PROFILE.tube,
-    across: [1, 0],
-    material: emissive,
-  });
-  for (const y of [-0.5, 0.42]) {
-    addLoft(builder, [sideways(y, 0.42, 0.84), sideways(y + 0.08, 0.42, 0.84)], {
-      profile: LOFT_PROFILE.tube,
-      across: [1, 0],
-      material: [metal, metal, paint, paint, metal, metal],
-    });
-  }
-  addLoft(builder, [sideways(-0.62, 0.08, 0.5, 0.17), sideways(0.62, 0.08, 0.5, 0.17)], {
-    profile: LOFT_PROFILE.tube,
-    across: [1, 0],
-    material: metal,
-  });
-}
-
-/** The Survey Probe: a finned capsule with a lit sensor nose and a hot tail. */
-function surveyProbe(builder: MeshBuilder): void {
-  addLoft(
-    builder,
-    [
-      along(-0.7, 0.12, 0.2),
-      along(-0.5, 0.2, 0.34),
-      along(0.3, 0.2, 0.34),
-      along(0.6, 0.1, 0.2),
-      along(0.72, 0.02, 0.08),
-    ],
-    { profile: LOFT_PROFILE.tube, material: [metal, metal, paint, paint, metal, metal] }
-  );
-  addLoft(builder, [along(0, 0.21, 0.05, 0.3), along(0.2, 0.21, 0.05, 0.3)], {
-    profile: LOFT_PROFILE.tube,
-    material: glass,
-  });
-  for (const side of [1, -1]) {
-    addLoft(
-      builder,
-      [
-        { x: -0.6, y: 0.18 * side, halfWidth: 0.012, height: 0.18, base: 0.04 },
-        { x: -0.78, y: 0.42 * side, halfWidth: 0.01, height: 0.1, base: 0.02 },
-      ],
-      { profile: LOFT_PROFILE.box, material: [metal, metal, trim, metal, metal], outlineEdge: 0.5 }
-    );
-  }
-  addDome(builder, 0.66, 0, 0.05, 0.05, 0.14, 0.06, trim, 6);
-  addDome(builder, -0.72, 0, 0.06, 0.1, 0.06, 0.08, emissive, 8);
-}
-
-function itemPart(floats: readonly number[]): StagePart[] {
-  const extent = meshPlanarExtent(floats) || 1;
-  const vertices = toStage(floats, 1 / extent);
-  return recentre([makePart('core', 0, null, vertices, [0, 0, 1], 0)], 0.95);
-}
-
-/** One inventory item as a stage preview. */
-export function buildItemModel(model: HangarItemModel): StagePart[] {
-  if (model === 'ore-pod' || model === 'silk-spool' || model === 'tool-survey_probe') {
-    const builder = createMeshBuilder(model.length);
-    if (model === 'ore-pod') {
-      orePod(builder);
-    } else if (model === 'silk-spool') {
-      silkSpool(builder);
-    } else {
-      surveyProbe(builder);
-    }
-    return itemPart(builder.vertices);
-  }
-  if (model === 'tool-mineral_scan') {
-    return buildModuleModel('scout', STOCK_LOADOUT.scanner, 'scanner');
-  }
-  if (model.startsWith('tool-')) {
-    // A Hauler tool: the bay hardware alone, lifted out of the hull it rides in.
-    const utility = model.slice('tool-'.length) as HaulerUtilityId;
-    return recentre(
-      splitBuild('hauler', utility, STOCK_LOADOUT, (slot) => slot === 'utility'),
-      0.95
-    );
-  }
-  const atlas = meshAtlas();
-  const entry = atlas.entries[model as MeshId];
-  return itemPart(
-    Array.from(
-      atlas.vertices.subarray(
-        entry.base * MESH_FLOATS_PER_VERTEX,
-        (entry.base + entry.count) * MESH_FLOATS_PER_VERTEX
-      )
-    )
-  );
+  const utility = model.slice('tool-'.length) as HaulerUtilityId;
+  return display(model, 0.8, 0.02, 0, (s) => haulerTool(s, utility));
 }

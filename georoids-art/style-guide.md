@@ -262,15 +262,29 @@ play uses it.
   transition into the fly-in may sweep the camera from the stage view down to
   the play camera, and it ends exactly on the play camera before the pilot has
   control.
-- **Models.** The same faceted ships, modules and items as play, from the same
-  mesh source, so the hero model is visibly the ship you fly. A stage model may
-  have full height and extra facets; in play the same ship keeps the 30% relief
-  cap. The exploded view moves modules along their mount axes in 3D.
-- **Stage.** The model sits on a measured grid with fore and port axis labels,
-  in GeoRoids' colors, over the contour floor or the dark backdrop.
-- **Light.** The same light rig and shading functions as play: upper-left key,
-  fill, rim light, emissive trims in the identity colors. Still no
-  depth-of-field blur, photoreal textures or physically based material sets.
+- **Models.** The same hulls, mounts and modules as play, so the hero model is
+  visibly the ship you fly. The hangar's ships, modules and items come from a
+  denser faceted source (`src/rendering/hangar/hero/`) with three scales of
+  detail: the silhouette, then panels and hardware, then rivets, seams and
+  stencils. In play the same ship keeps the 30% relief cap, and its mesh carries
+  a simpler piece for each fitted module so a refit shows on the flying hull.
+  Each module has its own silhouette and must read as itself in a card, on the
+  exploded ship and in flight.
+- **Exploded view.** Modules leave along their mount axes in 3D. A swap flies the
+  old module off and the new one in while the rest stay out; only seating the
+  modules closes the ship.
+- **Stage.** The model stands on a lit pedestal whose deck is a measured grid
+  with fore and port labels and distances, inside a furnished repair bay: blast
+  door, gantries, crates, amber work lamps. The bay falls into haze behind the
+  model, so the model stays the brightest and sharpest thing in the frame.
+  Callouts sit clear of the model and point to their module with a leader.
+- **Light.** The same key direction, fill and rim as play, with emissive trims in
+  the identity colors. Stage models add named finishes (paint, bare metal,
+  copper, glass, foil and so on), a cast shadow, a contact shadow and a fixed
+  strip-light reflection, all worked out from their geometry. Engine glow stays
+  low enough to see into the nozzle, and a seat flash stays at its own mount.
+  Still no depth-of-field blur, photoreal textures or physically based material
+  sets.
 
 ## Renderers
 
@@ -292,8 +306,10 @@ play uses it.
   `webglcontextlost` without starting a second animation loop.
 - **Menu stage in both backends.** WebGL2 draws the stage with a perspective
   matrix and a depth buffer. The Canvas 2D twin projects the same facets with
-  the same matrix and paints them back to front with the same shading
-  functions, so the stage matches with or without WebGL2.
+  the same matrix into its own software depth buffer (`HeroRaster`) and shades
+  each pixel with the same functions, at a resolution it lowers to keep moving.
+  It leaves out only the deck's mirror image of the model. The inventory and
+  module cards are always drawn by the twin, one per frame.
 - **HUD layer.** HUD and text live on a separate transparent 2D canvas or in
   Svelte DOM above the GL canvas. Never call `readPixels`, and never
   `drawImage` the GL canvas into a 2D canvas.

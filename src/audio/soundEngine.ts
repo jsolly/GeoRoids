@@ -138,9 +138,11 @@ class SoundEngine {
   private readonly lastPlay = new Map<CueId, number>();
   /** The take each asset played last, so no layer repeats its previous take. */
   private readonly lastVariant = new Map<SfxAssetId, number>();
+  private scoreDepthDb = 0;
 
   /** Session start: begin decoding every effect so the first shot is ready. */
   preload(mixer: Mixer): void {
+    mixer.settleScore(this.scoreDepthDb);
     for (const id of Object.keys(SFX_ASSETS) as SfxAssetId[]) {
       void requestAsset(mixer.context, id);
     }
@@ -262,6 +264,12 @@ class SoundEngine {
       mixer.muffle(spec.muffle[0], spec.muffle[1]);
     }
     return true;
+  }
+
+  /** Hold the score `depthDb` under its usual level while a quiet room is open; 0 lets it back up. */
+  settleScore(depthDb: number): void {
+    this.scoreDepthDb = depthDb;
+    getRunningMixer()?.settleScore(depthDb);
   }
 
   /** A looping voice on the world's bed bus (ducked under big events), or null while effects are off or loading. */

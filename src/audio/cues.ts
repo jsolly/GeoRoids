@@ -546,6 +546,7 @@ export const CUES = {
     voices: 1,
     pitchJitter: 0.4,
     priority: 2,
+    duck: [6, 0.45],
   },
   /** One mount letting go, staggered with the explode. */
   'hangar-unlatch': {
@@ -558,6 +559,7 @@ export const CUES = {
     gainJitterDb: 1.5,
     minIntervalMs: 20,
     priority: 2,
+    duck: [4, 0.15],
   },
   /** Reassembly: the servo pulls the modules home and the hull seats with a thunk. */
   'hangar-seat': {
@@ -567,8 +569,8 @@ export const CUES = {
     gainDb: -5,
     voices: 1,
     pitchJitter: 0.3,
-    duck: [3, 0.4],
     priority: 4,
+    duck: [8, 0.55],
   },
   /** A module swapped in on the mount. */
   'hangar-swap': {
@@ -578,8 +580,8 @@ export const CUES = {
     gainDb: -6,
     voices: 1,
     pitchJitter: 0,
-    duck: [3, 0.4],
     priority: 5,
+    duck: [7, 0.4],
   },
   /**
    * A hull or towed cargo striking a body: a knock whose weight follows

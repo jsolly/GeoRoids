@@ -6,7 +6,7 @@
  */
 
 import { cargoCapacity } from '../../shared/economy';
-import { SATELLITE_PROFILES } from '../../shared/eoSatellites';
+import { SATELLITE_PROFILES, type SatelliteTypeId } from '../../shared/eoSatellites';
 import { canEquipUtility } from '../../shared/equipment';
 import {
   kitSlots,
@@ -37,8 +37,14 @@ import { SCOUT_UTILITY } from '../entities/ship/scoutUtility';
 import { ConnectionManager } from '../network/services/ConnectionManager';
 import { SLOT_LABEL } from '../rendering/hangar/hangarController';
 import type { HangarItemModel } from '../rendering/hangar/hangarModel';
-import { eoMeshId } from '../rendering/scene/meshes';
-import { type HangarStatRow, hangarStatRows, toolStatRows } from '../ui/hangarStats';
+import {
+  type HangarStatRow,
+  hangarStatRows,
+  holdStatRows,
+  satelliteStatRows,
+  silkStatRows,
+  toolStatRows,
+} from '../ui/hangarStats';
 import { isPlayViewOn } from '../ui/uiUtils';
 import {
   closeGameOverlay,
@@ -75,12 +81,14 @@ export interface HangarItemView {
   readonly id: string;
   readonly name: string;
   readonly detail: string;
-  /** Equipped, orbiting or loaded. */
+  /** Equipped, orbiting, loaded or still in the field. */
   readonly state: string;
   readonly model: HangarItemModel;
   /** Lilac for observation hardware, the ship's own teal otherwise. */
   readonly tone: 'ship' | 'satellite' | 'cargo';
   readonly equipped: boolean;
+  /** Aboard this ship or owned by its pilot, rather than still to be found. */
+  readonly held: boolean;
   /** A tool the ship can switch to right now. */
   readonly available: boolean;
   readonly compare: readonly HangarStatRow[];
@@ -103,8 +111,6 @@ export interface HangarView {
   readonly equipment: readonly HangarItemView[];
   readonly satellites: readonly HangarItemView[];
   readonly cargo: readonly HangarItemView[];
-  /** Shown on the stage while the pilot carries no satellite yet. */
-  readonly satellitePreview: HangarItemModel;
 }
 
 let tab: HangarTab = 'ship';
@@ -189,6 +195,7 @@ function readEquipment(
       model: `tool-${id}` as const,
       tone: 'ship' as const,
       equipped: id === equipped,
+      held: owned,
       available:
         ship !== undefined &&
         id !== equipped &&
@@ -201,91 +208,101 @@ function readEquipment(
   });
 }
 
+/** What each bird does up there, for its inventory card. */
+const SATELLITE_NOTE: Readonly<Record<SatelliteTypeId, string>> = {
+  'landsat-7': 'Mapped land cover at 30 m for two decades.',
+  terra: 'The morning-pass flagship, with MODIS and ASTER aboard.',
+  aqua: 'The afternoon pass: clouds, oceans and the water cycle.',
+  'goes-16': 'A geostationary weather sentinel with a lightning mapper.',
+  envisat: 'An eight-tonne radar and ozone observatory.',
+  'worldview-3': 'A commercial imager that resolves 31 cm on the ground.',
+};
+
+/** The pilot's own satellites, then every type still loose in the field. */
 function readSatellites(player: Player | null): HangarItemView[] {
-  if (!player) {
-    return [];
-  }
   // Bounded: the world holds a fixed handful of pickups near the pilot.
-  return SatellitePickupManager.getInstance()
-    .getAll()
-    .filter(
-      (pickup) =>
-        pickup.ownerId === player.id && (pickup.state === 'stored' || pickup.state === 'orbiting')
-    )
-    .map((pickup) => {
-      const profile = SATELLITE_PROFILES.find((entry) => entry.typeId === pickup.typeId);
-      const integrity = pickup.maxHealth > 0 ? pickup.health / pickup.maxHealth : 0;
-      return Object.freeze({
+  const mine = player
+    ? SatellitePickupManager.getInstance()
+        .getAll()
+        .filter(
+          (pickup) =>
+            pickup.ownerId === player.id &&
+            (pickup.state === 'stored' || pickup.state === 'orbiting')
+        )
+    : [];
+  const share = (pickup: { health: number; maxHealth: number }) =>
+    pickup.maxHealth > 0 ? pickup.health / pickup.maxHealth : 0;
+  const inOrbit = mine.find((pickup) => pickup.state === 'orbiting');
+  const orbiting = inOrbit !== undefined ? share(inOrbit) : 0;
+  const aboard = mine
+    .toSorted((a, b) => Number(b.state === 'orbiting') - Number(a.state === 'orbiting'))
+    .map((pickup) =>
+      Object.freeze({
         id: pickup.id,
         name: pickup.name,
-        detail: `${profile?.displayName ?? pickup.typeId} observation hardware.`,
-        state: pickup.state === 'orbiting' ? 'Orbiting' : 'Stored',
-        model: eoMeshId(pickup.typeId),
+        detail: SATELLITE_NOTE[pickup.typeId],
+        state: pickup.state === 'orbiting' ? 'Orbiting' : 'Spare',
+        model: `eo-${pickup.typeId}` as const,
         tone: 'satellite' as const,
         equipped: pickup.state === 'orbiting',
+        held: true,
         available: false,
-        compare: freezeRows([
-          {
-            id: 'integrity',
-            label: 'Integrity',
-            unit: 'HP',
-            current: pickup.health,
-            next: pickup.health,
-            currentText: String(Math.round(pickup.health)),
-            nextText: String(Math.round(pickup.health)),
-            percent: 0,
-            verdict: 'same',
-            currentFill: integrity,
-            nextFill: integrity,
-          },
-        ]),
-      });
-    });
-}
-
-function holdRow(id: string, label: string, unit: string, amount: number, scale: number) {
-  const fill = scale > 0 ? Math.min(1, amount / scale) : 0;
-  return {
-    id,
-    label,
-    unit,
-    current: amount,
-    next: amount,
-    currentText: String(Math.round(amount)),
-    nextText: String(Math.round(amount)),
-    percent: 0,
-    verdict: 'same' as const,
-    currentFill: fill,
-    nextFill: fill,
-  };
+        compare: freezeRows(satelliteStatRows(orbiting, share(pickup))),
+      })
+    );
+  const loose = SATELLITE_PROFILES.filter(
+    (profile) => !mine.some((pickup) => pickup.typeId === profile.typeId)
+  ).map((profile) =>
+    Object.freeze({
+      id: `field-${profile.typeId}`,
+      name: profile.displayName,
+      detail: SATELLITE_NOTE[profile.typeId],
+      state: 'In the field',
+      model: `eo-${profile.typeId}` as const,
+      tone: 'satellite' as const,
+      equipped: false,
+      held: false,
+      available: false,
+      compare: freezeRows(satelliteStatRows(orbiting, 1)),
+    })
+  );
+  return [...aboard, ...loose];
 }
 
 function readCargo(kitId: ShipKitId, player: Player | null): HangarItemView[] {
-  const capacity = cargoCapacity(kitId);
-  const cargo = player?.cargo ?? 0;
-  const silk = player?.silk ?? 0;
-  return [
+  const cargo = Math.round(player?.cargo ?? 0);
+  const silk = Math.round(player?.silk ?? 0);
+  const other: ShipKitId = kitId === 'scout' ? 'hauler' : 'scout';
+  const pod = (id: ShipKitId) =>
     Object.freeze({
-      id: 'ore',
-      name: 'Ore hold',
-      detail: 'Mined ore rides here until a furnace takes it.',
-      state: `${Math.round(cargo)} / ${capacity}`,
-      model: 'ore-pod',
+      id: `ore-${id}`,
+      name: `${getShipKit(id).name} ore pod`,
+      detail:
+        id === kitId
+          ? 'Mined ore rides here until a furnace takes it. A hit spills some of it.'
+          : `What the hold becomes if you fly the ${getShipKit(id).name}.`,
+      state: id === kitId ? `${cargo} / ${cargoCapacity(id)}` : `Holds ${cargoCapacity(id)}`,
+      model: 'ore-pod' as const,
       tone: 'cargo' as const,
-      equipped: cargo > 0,
+      equipped: id === kitId,
+      held: id === kitId,
       available: false,
-      compare: freezeRows([holdRow('ore', 'Load', 'u', cargo, capacity)]),
-    }),
+      compare: freezeRows(holdStatRows(kitId, id, cargo)),
+    });
+  return [
+    pod(kitId),
+    pod(other),
     Object.freeze({
       id: 'silk',
       name: 'Spider silk',
-      detail: 'Tapped from spiders and kept in the pilot ledger.',
-      state: String(Math.round(silk)),
-      model: 'silk-spool',
+      detail: 'Tapped from spiders and kept in the pilot ledger, safe through a death.',
+      state: String(silk),
+      model: 'silk-spool' as const,
       tone: 'cargo' as const,
       equipped: silk > 0,
+      held: silk > 0,
       available: false,
-      compare: freezeRows([holdRow('silk', 'Stored', 'u', silk, Math.max(10, silk))]),
+      compare: freezeRows(silkStatRows(silk)),
     }),
   ];
 }
@@ -339,7 +356,6 @@ export function readHangarView(): HangarView {
     equipment: Object.freeze(readEquipment(kitId, loadout, player)),
     satellites: Object.freeze(readSatellites(player)),
     cargo: Object.freeze(readCargo(kitId, player)),
-    satellitePreview: eoMeshId('landsat-7'),
   });
 }
 

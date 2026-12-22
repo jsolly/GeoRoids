@@ -55,6 +55,8 @@ const UI_GAIN = 0.8;
  * it. The title theme, which plays alone, sets its own level on this bus.
  */
 const MUSIC_GAIN = 0.33;
+/** How gently the score steps back for a quiet room (time constant, s). */
+const SETTLE_SECONDS = 0.35;
 /** How fast a duck closes (time constant, s): the bed is down within 10 ms of the hit. */
 const DUCK_ATTACK = 0.004;
 /** How fast it opens again after its hold: about 95% back within 400 ms. */
@@ -117,6 +119,8 @@ export interface Mixer {
   readonly accents: GainNode;
   /** The world's continuous loops (engines, tow strain, furnace roar), ducked with the score. */
   readonly beds: GainNode;
+  /** Hold the score `depthDb` down for as long as a quiet room (the hangar) is open; 0 lets it back up. */
+  settleScore(depthDb: number): void;
   /** Pull the whole score and the world's loops down under a big moment, then let them breathe back. */
   duckBeds(depthDb: number, holdSeconds: number): void;
   /** Pull only the looping layers down while a stinger speaks, from `at` (context time). */
@@ -285,6 +289,7 @@ export function createMixer(context: AudioContext): Mixer {
   const music = context.createGain();
   music.gain.value = MUSIC_GAIN;
   const musicDuck = context.createGain();
+  const settled = context.createGain();
   const lows = context.createBiquadFilter();
   lows.type = 'lowshelf';
   lows.frequency.value = LOWS_SHELF_HZ;
@@ -306,7 +311,8 @@ export function createMixer(context: AudioContext): Mixer {
   layers.connect(music);
   music.connect(lows);
   lows.connect(musicDuck);
-  musicDuck.connect(musicCarve);
+  musicDuck.connect(settled);
+  settled.connect(musicCarve);
   musicCarve.connect(muffleFilter);
 
   const musicState = { until: 0, depth: 0 };
@@ -326,6 +332,7 @@ export function createMixer(context: AudioContext): Mixer {
     ui,
     music,
     musicDuck,
+    settled,
     lows,
     layers,
     accents,
@@ -344,6 +351,11 @@ export function createMixer(context: AudioContext): Mixer {
     layers,
     accents,
     beds,
+    settleScore: (depthDb) => {
+      const now = context.currentTime;
+      settled.gain.cancelScheduledValues(now);
+      settled.gain.setTargetAtTime(10 ** (-depthDb / 20), now, SETTLE_SECONDS);
+    },
     duckBeds: (depthDb, holdSeconds) => {
       duck(musicDuck.gain, context, depthDb, holdSeconds, musicState);
       duck(bedsDuck.gain, context, depthDb, holdSeconds, bedsState);

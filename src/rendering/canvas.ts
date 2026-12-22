@@ -24,7 +24,7 @@ import { getSpiderField } from '../physics/terrain/spiderSession';
 import { drawBeltEncounters, getBeltRecovery } from './beltRenderer';
 import { drawCampaign } from './campaignRenderer';
 import { canvasManager } from './canvasSurface';
-import { drawCargoHolds } from './cargoHoldRenderer';
+import { drawCargoFullBadges } from './cargoHoldRenderer';
 import { drawCargoOffloads } from './cargoOffloadRenderer';
 import { drawContourBridges } from './contourBridgeRenderer';
 import {
@@ -265,7 +265,7 @@ function drawWorldLayers(
 
   drawCampaign(currShip.position, Date.now() + currShip.furnaceClockOffsetMs);
   drawRescueBeacons(allPlayers, currShip.position);
-  drawCargoHolds(allPlayers, currShip.position);
+  drawCargoFullBadges(allPlayers, currShip.position);
   drawCargoOffloads(allPlayers, currShip.position);
 
   drawLootLabels(currShip.position, loot);

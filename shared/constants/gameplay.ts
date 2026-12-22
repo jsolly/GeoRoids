@@ -32,10 +32,10 @@ export const SHIP = {
   THRUST: 5 * GAME.MOTION_SCALE * GAME.PLAYER_SPEED_SCALE,
   MAX_VELOCITY: 2 * GAME.MOTION_SCALE * GAME.PLAYER_SPEED_SCALE,
   /**
-   * Scout hull length in world units (hit radius 34). Ships are the hero objects: at flight zoom a
-   * Scout spans about 60 px of a 1440x900 screen. The Hauler uses its kit size.
+   * Scout hull length in world units (hit radius 38). Ships are the hero objects: at flight zoom a
+   * Scout spans about 76 px of a 1440x900 screen (8% of its short side). The Hauler uses its kit size.
    */
-  SIZE: 68,
+  SIZE: 76,
 
   // Combat
   MAX_LASERS: 5, // maximum lasers a ship can have at once

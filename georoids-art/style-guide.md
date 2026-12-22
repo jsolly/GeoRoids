@@ -31,7 +31,7 @@ it too.
 
 | Body | Hit radius |
 | --- | --- |
-| Scout, Hauler | `hullRadiusForKit(kitId)` (34, 48) |
+| Scout, Hauler | `hullRadiusForKit(kitId)` (38, 48) |
 | Rock | `asteroid.size` |
 | Shot | `LASER.HIT_RADIUS` (4) |
 | EO satellite, pickup | `pickup.radius` |
@@ -70,7 +70,8 @@ module; nothing else hard-codes them. The values below are the starting tune.
   z toward the viewer) the direction toward it is `normalize(-0.55, -0.62, 0.58)`.
   It never follows the ship or the camera.
 - **Facets.** Faces are flat-shaded: one normal per face, so facet edges read as
-  crisp changes of tone rather than smooth blends.
+  crisp changes of tone rather than smooth blends. Round parts of the crew's
+  hulls (barrels, bells, canopies) are the exception ([Renderers](#renderers)).
 - **Ambient.** A hemisphere term: faces turned sideways get deep navy
   `#080A14`, faces turned toward the viewer get cool slate `#1F2438`.
 - **Diffuse.** Lambert from the key light, scaled by 1.15, times the face's base
@@ -81,7 +82,8 @@ module; nothing else hard-codes them. The values below are the starting tune.
 - **Rim.** Silhouette-edge faces get a rim, strongest on edges facing the lower
   right (away from the key, direction `0.62, 0.78`). Its color is the object's
   identity color mixed 35% toward white. The rim separates the object from the
-  floor.
+  floor. A crew hull instead carries one thin line in its pure crew color along
+  the edge the key light strikes, and its far side falls dark.
 - **Emissive.** Engines, furnace flames, shots, charge cues and lit crystal add
   their identity color unlit; emissive light is what feeds bloom.
 - **Hit flash.** A struck face flashes additively toward hot orange
@@ -105,14 +107,14 @@ be able to tell owner, teammate and mineral from color alone.
 | Void | `#000011` | Playfield background |
 | Stars | `#8BA3C7` | Faint world-fixed star dust under the contours, a few warm |
 | Contour ink | `#29458A` to `#6BA8CC` | Floor lines, steel blue in valleys to pale teal on ridges, dim until a ship, rock or hearth lights them; every fifth (index) line half again as heavy; faint hairlines between levels |
-| Local pilot | `#5EEAD4` | Your hull, engine, trail and contour lock (teal) |
-| Teammates | `#7DD3FC` | Every other pilot's hull, engine and trail (sky blue) |
+| Local pilot | `#5EEAD4` | Your hull, engine, trail, shots and contour lock (teal) |
+| Teammates | `#7DD3FC` | Every other pilot's hull (sky blue); wing or tower panels, engine light, trail and shots take their callsign color |
 | Ice | `#A5F3FC` | Ice rocks, shards and ore marks (cyan) |
 | Metal | `#FDE68A` | Metal rocks, shards and ore marks (gold) |
 | Rubble | `#FDBA74` | Rubble rocks, shards and ore marks (orange) |
 | Crystal | `#D8B4FE` | Crystal rocks, shards and ore marks (violet) |
 | Plain rock | `#94A3B8` | A rock with no material |
-| Shots | `#FDE68A`, core `#FFF8E1` | Crew lasers, emissive |
+| Shots | The shooter's callsign color, core `#FFF7E6` | Crew lasers, emissive; a ricochet that can hurt a ship turns danger red whoever fired it |
 | Furnace flame | `#FDE68A` over `#E8D5A3` | Golden flame tongues, emissive |
 | Furnace ring | `#C4B5FD` | Intake ring around the hearth |
 | Conduits | `#F43F5E` under `#FDE68A`, core `#E8D5A3` | Orange fire conduits from a lit furnace to Town Square |
@@ -227,14 +229,30 @@ ship or hide an incoming rock, ricochet, spider or the boundary wall. With
 reduced motion, camera shake, zoom pulses, hit-stop and rock wobble are off;
 hit flashes stay.
 
-Engines blow a tapered, additive exhaust ribbon out of each bell in the crew
-color (teal for you, sky blue for teammates), white-hot at the bell. It grows
-with thrust, fades over 200 to 500 ms and is sampled from the bells' drawn
-positions between frames, so it stays on the bells and curls around a turn
-without kinks. A hull banks up to 25 degrees into a turn, and its key light and
-crew-colored rim slide across the facets as it rolls; your own ship carries the
-brightest rim and a crew-colored underglow. A shot flares at the gun
-hardpoints for about 70 ms, lights the nose and nudges the drawn hull back.
+Engines blow an additive exhaust ribbon out of each bell in the pilot's callsign
+color (green-teal for you, the callsign palette for the crew, deepened so a
+wingman's exhaust alone tells the crews apart). It starts as a flame as wide as
+the bell round a white-hot core with standing shock diamonds, necks down as it
+cools, and thins into a snaking tail. It widens and lengthens with thrust,
+flickers, and fades over 200 to 500 ms. Samples are laid from the bells' drawn
+positions along a curve through the hull's velocity at both frames and the path
+is rounded off, so the ribbon stays on the bells and curls around a turn without
+kinks even when frames come slowly; a hard turn shortens it, so a pivot leaves a
+thin hook rather than a ring. A spool-up throws a hot puff and sparks out of the
+bells.
+
+A hull banks up to 25 degrees into a turn. The near side foreshortens, the key
+light slides across the plating from one side to the other, and the soft shadow
+on the floor slides toward the wing that dips. The bells' linings heat from amber
+to white with thrust and light the plating round them in the pilot's color. The
+crew-colored pool under a hull stays faint: the plating, not a halo, is what the
+eye reads. Crew-colored beacons on the wingtips, shoulders and tail strobe in
+turn. The cargo hold is part of the lit hull, never a flat panel over it: a grid
+of crate cells on the deck (four on the Scout's spine, twelve on the Hauler's
+deck) that stays crew-tinted steel while empty and lights aft to fore as gold
+crates as the hold fills, pulsing while it is full. A shot throws a tongue of
+flame off each barrel for about 70 ms, lights the nose plating without washing it
+out, and nudges the drawn hull back.
 Banking, recoil, engine glow and trails read the ship's heading and motion but
 never change them. No automated test guards the bank, recoil or the trails:
 check them in the manual browser sanity check at desktop and phone widths on
@@ -281,7 +299,8 @@ play uses it.
   engine. Instanced, vertex-pulled, flat-shaded meshes; instanced particles in
   preallocated rings with closed-form motion; contour lines as SDF capsules from
   the existing terrain patches; a drop-shadow pass; and the post pass. At most
-  12 draw calls per frame.
+  14 draw calls per frame, plus four small ones per hero hull (its shadow, its
+  light for the bloom, its tile and its quad).
 - **Post budget.** Bright pass at half resolution on desktop and quarter
   resolution on phones, at most two blur mips, one composite. Use RGBA16F only
   when a float color-buffer extension exists, else RGBA8.
@@ -300,6 +319,21 @@ play uses it.
 - **Resolution.** Phones render at DPR `min(dpr, 2)` with a frame-time governor
   that steps render scale 1.5, 1.25, 1.0, and no MSAA. Desktop uses MSAA only
   when the effective DPR is below 1.5.
+- **Hero hulls.** The crew's ships never take the governed scale. Each (up to
+  eight, your own first) is lit with 4x MSAA into its own tile at up to three
+  times the canvas's pixels, tone-mapped there so bright edges resolve smoothly,
+  and laid over the finished world as one filtered quad, your own hull last. The
+  first time a model flies, its surface maps are baked once on the GPU from
+  straight above: how much open sky each point sees, where edges wear, its
+  height, and how the bells and guns light it. A painted map adds plating, panel
+  lines, rivets, stencils, hazard bars and soot (`shipDetail.ts`). The hull is
+  then lit per pixel by the same key light and materials as everything else,
+  with the shade its own parts cast, reflections on steel and glass, and a soft
+  floor shadow read from its own silhouette. No outline is drawn round a hull;
+  its only edge treatment is the thin crew-colored rim on the lit side. Barrels,
+  bells and canopies are shaded smoothly so their highlight slides as the hull
+  turns; plates stay flat. The Canvas 2D twin draws the same models and
+  materials per facet, without the surface maps.
 - **Particles.** About 3000 live particles on desktop and 1800 on phones.
 - **Frame budget.** A busy co-op scene holds 60 fps at a 390×844 phone viewport
   under 4× CPU throttle and at 1440×900 unthrottled. Main-thread JavaScript per

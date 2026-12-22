@@ -11,8 +11,10 @@
 
 import type { ContourLevel } from '../../physics/terrain/contours';
 import { GpuResources } from '../gpuResources';
+import { floorGrainTile, GRAIN_SIZE } from '../scene/floorGrain';
 import {
   CONTOUR_INK,
+  CONTOUR_LOCK_LOOK,
   type ContourInkStyle,
   contourInk,
   contourRowKey,
@@ -57,6 +59,8 @@ import {
 type Segment = ContourLevel['segments'][number];
 
 const VOID = hexToRgb('#000011');
+/** Mip levels of the grain tile, down to one texel. */
+const GRAIN_LEVELS = Math.log2(GRAIN_SIZE) + 1;
 const BLOOM_THRESHOLD = 0.92;
 const BLOOM_GAIN = 0.85;
 
@@ -127,10 +131,11 @@ export class GlSceneRenderer {
     | 'u_height'
     | 'u_widthScale'
     | 'u_glowAlpha'
+    | 'u_focusLine'
     | 'u_focus'
+    | 'u_reach'
     | 'u_pulse'
     | 'u_focusColor'
-    | 'u_focusRail'
     | 'u_floorLit'
     | 'u_floor'
     | 'u_floorMap'
@@ -147,6 +152,7 @@ export class GlSceneRenderer {
     | 'u_scene'
     | 'u_bloom'
     | 'u_floor'
+    | 'u_grain'
     | 'u_bloomGain'
     | 'u_aspect'
     | 'u_damage'
@@ -160,6 +166,7 @@ export class GlSceneRenderer {
     | 'u_lightCount'
   >;
   private readonly atlas: WebGLTexture;
+  private readonly grain: WebGLTexture;
   private readonly contourArray: WebGLVertexArrayObject;
   private readonly contourBuffer: WebGLBuffer;
   private contourCapacity = 0;
@@ -228,10 +235,11 @@ export class GlSceneRenderer {
       'u_height',
       'u_widthScale',
       'u_glowAlpha',
+      'u_focusLine',
       'u_focus',
+      'u_reach',
       'u_pulse',
       'u_focusColor',
-      'u_focusRail',
       'u_floorLit',
       'u_floor',
       'u_floorMap',
@@ -263,6 +271,7 @@ export class GlSceneRenderer {
       'u_scene',
       'u_bloom',
       'u_floor',
+      'u_grain',
       'u_bloomGain',
       'u_aspect',
       'u_damage',
@@ -288,6 +297,24 @@ export class GlSceneRenderer {
     this.atlas = owner.texture(ATLAS_WIDTH, rows, gl.RGBA32F);
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, ATLAS_WIDTH, rows, gl.RGBA, gl.FLOAT, padded);
     this.nearest();
+
+    this.grain = owner.texture(GRAIN_SIZE, GRAIN_SIZE, gl.RGBA8, GRAIN_LEVELS);
+    gl.texSubImage2D(
+      gl.TEXTURE_2D,
+      0,
+      0,
+      0,
+      GRAIN_SIZE,
+      GRAIN_SIZE,
+      gl.RGBA,
+      gl.UNSIGNED_BYTE,
+      floorGrainTile()
+    );
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
 
     const corners = owner.buffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, corners);
@@ -529,9 +556,20 @@ export class GlSceneRenderer {
     gl.uniform1f(lu.u_pixel as WebGLUniformLocation, pixel);
     gl.uniform1f(lu.u_height as WebGLUniformLocation, 0);
     const focus = frame.contourFocus;
-    gl.uniform4f(lu.u_focus as WebGLUniformLocation, focus.x, focus.y, focus.strength, focus.level);
-    gl.uniform1f(lu.u_focusRail as WebGLUniformLocation, focus.rail);
-    gl.uniform2f(lu.u_pulse as WebGLUniformLocation, focus.pulseRadius, focus.pulseStrength);
+    const lockLight =
+      focus.strength > 0 || focus.pulseStrength > 0
+        ? focus.strength * (1 + CONTOUR_LOCK_LOOK.leadGain) + focus.pulseStrength
+        : 0;
+    gl.uniform3f(lu.u_focusLine as WebGLUniformLocation, focus.level, focus.rail, lockLight);
+    gl.uniform4f(
+      lu.u_focus as WebGLUniformLocation,
+      focus.along,
+      focus.loop,
+      focus.way,
+      focus.strength
+    );
+    gl.uniform2f(lu.u_reach as WebGLUniformLocation, focus.ahead, focus.behind);
+    gl.uniform2f(lu.u_pulse as WebGLUniformLocation, focus.pulseReach, focus.pulseStrength);
     gl.uniform3f(
       lu.u_focusColor as WebGLUniformLocation,
       focus.color[0],
@@ -558,8 +596,7 @@ export class GlSceneRenderer {
       gl.blendEquation(gl.FUNC_ADD);
       stats.drawCalls += 1;
     }
-    gl.uniform4f(lu.u_focus as WebGLUniformLocation, 0, 0, 0, 0);
-    gl.uniform2f(lu.u_pulse as WebGLUniformLocation, 0, 0);
+    gl.uniform3f(lu.u_focusLine as WebGLUniformLocation, 0, 0, 0);
     gl.uniform1f(lu.u_floorLit as WebGLUniformLocation, 0);
     gl.uniform1f(lu.u_widthScale as WebGLUniformLocation, 1);
     gl.uniform1f(lu.u_glowAlpha as WebGLUniformLocation, LINE_GLOW_ALPHA);
@@ -732,6 +769,9 @@ export class GlSceneRenderer {
     );
     gl.uniform2f(cu.u_dustStreak as WebGLUniformLocation, frame.dustStreak[0], frame.dustStreak[1]);
     this.bindFloor(cu.u_floor as WebGLUniformLocation, cu.u_floorMap as WebGLUniformLocation);
+    gl.activeTexture(gl.TEXTURE3);
+    gl.bindTexture(gl.TEXTURE_2D, this.grain);
+    gl.uniform1i(cu.u_grain as WebGLUniformLocation, 3);
     this.setLights(
       cu.u_lights as WebGLUniformLocation,
       cu.u_lightCount as WebGLUniformLocation,
@@ -864,7 +904,7 @@ export class GlSceneRenderer {
         data[o + 7] = ink.color[1];
         data[o + 8] = ink.color[2];
         data[o + 9] = ink.alpha;
-        data[o + 10] = 0;
+        data[o + 10] = segment.along ?? 0;
         data[o + 11] = contourRowKey(layer.index, segment.rail);
         o += LINE_ROW;
       }

@@ -148,7 +148,7 @@ const COMMITTED_OUTPUT = resolve('public/wiki/media');
  * `composeFrame` paints the twin under the chrome, tags and HUD cues.
  */
 let world = createWorldFrame();
-const twin = new CanvasSceneRenderer();
+const twin = new CanvasSceneRenderer(() => createCanvas(1, 1) as unknown as HTMLCanvasElement);
 
 function createWorldFrame(): SceneFrame {
   return new SceneFrame({
@@ -1123,7 +1123,8 @@ function makeTerrainDemo(): Demo {
   let sawRailGuidance = false;
   let maxRailSpeed = 0;
   let maxContourSpeed = 0;
-  const terrainWakes = new StreamlineTrails();
+  const contourScale = 0.18;
+  const terrainWakes = new StreamlineTrails(contourScale);
   return {
     id: 'terrain',
     posterFrame: 24,
@@ -1206,7 +1207,6 @@ function makeTerrainDemo(): Demo {
         const gradient = sampleGradient(field, state.position.x, state.position.y);
         gradients.push(Math.hypot(gradient.x, gradient.y));
       }
-      const contourScale = 0.18;
       ctx.save();
       ctx.beginPath();
       ctx.rect(0, 72, WIDTH, HEIGHT - 112);
@@ -1270,7 +1270,6 @@ function makeTerrainDemo(): Demo {
             ),
         wakeX,
         wakeY,
-        state.angle,
         getShipKit('scout').size / 2,
         CREW_LOOK.local.identity
       );

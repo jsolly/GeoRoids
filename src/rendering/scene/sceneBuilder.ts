@@ -8,7 +8,7 @@
  */
 
 import { WORLD_BOUNDARY } from '../../../shared/boundary';
-import { GAME, LASER, WIRE_PALETTE } from '../../../shared/constants/gameplay';
+import { GAME, LASER, SHIP, WIRE_PALETTE } from '../../../shared/constants/gameplay';
 import { isAsteroidLit } from '../../../shared/glowtoy';
 import { COURT_REFLECTORS, RICOCHET_COURT } from '../../../shared/ricochetCourt';
 import { isResourceTapUtility } from '../../../shared/shipUtilities';
@@ -33,6 +33,7 @@ import { visibleContourLayers } from '../contourRenderer';
 import { crewCallsigns } from '../crewCallsigns';
 import { CONTOUR_LOCK_LOOK, dustStreak, FLOOR_LIGHT, floorReliefFor } from './floorLook';
 import { emitFurnaces } from './furnaceScene';
+import { LockedRail, type RailPoint } from './lockedRail';
 import { eoMeshId, type MeshId, meshAtlas } from './meshes';
 import { PARTICLE_KIND, type ParticleKind } from './particles';
 import { mineralLook } from './rockMinerals';
@@ -97,6 +98,9 @@ const FIRE = hexToRgb('#FDBA74');
 const DANGER = hexToRgb(PALETTE.DANGER);
 const SPARK = hexToRgb('#FDE68A');
 const SMOKE = hexToRgb('#3B3F4F');
+/** Sparks thrown off a ridden rail burn teal-white at the core; the lip's dust is pale rock. */
+const RAIL_CORE: Rgb = [0.9, 1.35, 1.3];
+const RAIL_DUST: Rgb = [0.34, 0.44, 0.52];
 /** Furnace flame particles per tongue per second. */
 const FLAME_RATE = 34;
 const LASER_TRAIL = 16;
@@ -187,38 +191,6 @@ function emitDangerRing(frame: SceneFrame, x: number, y: number, radius: number)
   }
 }
 
-/**
- * The rail (connected line) of `level` passing nearest `center`, so the lock
- * lights the line the ship rides and not every line of that height; -1 (light
- * them all) when the level is not in view or carries no rails.
- */
-function nearestRail(frame: SceneFrame, level: number, center: Position): number {
-  const layer = frame.contours.find((candidate) => candidate.index === level);
-  let nearest = Number.POSITIVE_INFINITY;
-  let rail = -1;
-  for (const segment of layer?.segments ?? []) {
-    if (segment.rail === undefined) {
-      continue;
-    }
-    const dx = segment.bx - segment.ax;
-    const dy = segment.by - segment.ay;
-    const length = dx * dx + dy * dy;
-    const t =
-      length > 0
-        ? Math.max(
-            0,
-            Math.min(1, ((center.x - segment.ax) * dx + (center.y - segment.ay) * dy) / length)
-          )
-        : 0;
-    const distance = (center.x - segment.ax - t * dx) ** 2 + (center.y - segment.ay - t * dy) ** 2;
-    if (distance < nearest) {
-      nearest = distance;
-      rail = segment.rail;
-    }
-  }
-  return rail;
-}
-
 /** How much of their full reach the ship light pools get in this frame's view. */
 function shipPoolShare(frame: SceneFrame): number {
   const view = frame.view;
@@ -291,15 +263,20 @@ export class SceneBuilder {
   };
   private flameCarry = 0;
   private readonly streamlines = new StreamlineTrails();
-  /** The lock the floor last showed: a new lock pulses, a released one fades. */
   /** Where the camera was last frame, for the star dust's speed streak. */
   private readonly lastCamera = { seen: false, x: 0, y: 0 };
+  /** The lock the floor last showed: a new lock pulses, a released one fades. */
   private readonly lockMemory = {
     locked: false,
+    /** When this ride began: hopping between levels keeps it going. */
+    ridingSince: Number.NEGATIVE_INFINITY,
     level: 0,
     engagedAt: Number.NEGATIVE_INFINITY,
     releasedAt: Number.NEGATIVE_INFINITY,
   };
+  private readonly lockedRail = new LockedRail();
+  private readonly railPoint: RailPoint = { x: 0, y: 0, tx: 1, ty: 0 };
+  private grindCarry = 0;
   private readonly shipScene = new ShipScene();
   private readonly randomSource = (): number => this.random();
   private seed = 1;
@@ -440,6 +417,7 @@ export class SceneBuilder {
     this.flameCarry = 0;
     this.streamlines.clear();
     this.lastCamera.seen = false;
+    this.grindCarry = 0;
     this.lockMemory.locked = false;
     this.lockMemory.engagedAt = Number.NEGATIVE_INFINITY;
     this.lockMemory.releasedAt = Number.NEGATIVE_INFINITY;
@@ -477,7 +455,6 @@ export class SceneBuilder {
     focus: SceneInputs['contourFocus'],
     dtMs: number
   ): void {
-    const center = ship.position;
     const camera = this.lastCamera;
     if (camera.seen) {
       dustStreak(
@@ -499,41 +476,51 @@ export class SceneBuilder {
     frame.contours = visibleContourLayers(viewCenter, viewport, 1);
     const terrain = currentTerrainFloor();
     frame.floor = terrain ? floorReliefFor(terrain.heights) : null;
-    this.lockFocus(frame, center, focus, ship.angle, ship.r);
+    this.lockFocus(frame, ship, focus, dtMs / 1000);
     this.boundary(frame);
   }
 
   /**
-   * Light the ridden level around the ship. A lock is at full strength on the
-   * frame it lands and sends a pulse out along the rail (a hop to another level
-   * pulses again); a capture in reach breathes softly; a released lock fades.
+   * Light the ridden rail around the ship. A lock is at full strength on the frame it lands
+   * and sends a pulse out along the rail both ways (a hop to another level pulses again), and
+   * its light runs farther ahead as the ride goes on; a capture in reach breathes softly; a
+   * released lock fades.
    */
   private lockFocus(
     frame: SceneFrame,
-    center: Position,
+    ship: SceneInputs['localPlayer']['ship'],
     focus: SceneInputs['contourFocus'],
-    angle: number,
-    radius: number
+    seconds: number
   ): void {
     const look = CONTOUR_LOCK_LOOK;
     const memory = this.lockMemory;
     const time = frame.time;
     const out = frame.contourFocus;
+    const { x, y } = ship.position;
     const level = focus === null ? null : Math.round(focus.height / TERRAIN.CONTOUR_INTERVAL);
+    const landed =
+      focus?.locked === true && level !== null && !(memory.locked && memory.level === level);
     if (focus?.locked && level !== null) {
-      if (!memory.locked || memory.level !== level) {
+      if (!memory.locked) {
+        memory.ridingSince = time;
+      }
+      if (landed) {
         memory.engagedAt = time;
-        this.lockBurst(frame, center, angle, radius, true);
       }
       memory.locked = true;
       memory.level = level;
     } else if (memory.locked) {
       memory.locked = false;
       memory.releasedAt = time;
-      this.lockBurst(frame, center, angle, radius, false);
+      const { releaseSeconds, releaseRing } = look.burst;
+      const crew = CREW_LOOK.local.identity;
+      const size = [ship.r * 1.4, ship.r * releaseRing] as const;
+      this.particle(frame, PARTICLE_KIND.ring, x, y, 0, 0, releaseSeconds, ...size, crew, 0.55, 0);
     }
     const released = (time - memory.releasedAt) / look.releaseSeconds;
     const fading = !memory.locked && released >= 0 && released < 1 ? (1 - released) ** 2 : 0;
+    const ridden = (time - memory.ridingSince) / look.rideSeconds;
+    const ride = memory.locked ? Math.min(1, Math.max(0, ridden)) : 0;
     let strength = 0;
     if (memory.locked) {
       strength = 1;
@@ -550,103 +537,121 @@ export class SceneBuilder {
       out.level = memory.level;
     }
     const pulse = (time - memory.engagedAt) / look.pulseSeconds;
-    if (pulse >= 0 && pulse < 1 && out.level === memory.level) {
-      out.pulseRadius = look.pulseReach * (1 - (1 - pulse) ** 3);
-      out.pulseStrength = look.pulseGain * (1 - pulse) ** 2;
-    }
-    if (strength <= 0 && out.pulseStrength <= 0) {
+    const pulsing = pulse >= 0 && pulse < 1 && out.level === memory.level;
+    const rail = this.lockedRail;
+    if ((strength <= 0 && !pulsing) || !rail.locate(frame.contours, out.level, x, y)) {
       return;
     }
     out.strength = strength;
-    out.x = center.x;
-    out.y = center.y;
-    out.rail = nearestRail(frame, out.level, center);
+    out.rail = rail.rail;
+    out.along = rail.along;
+    out.loop = rail.loop;
+    const course = ship.velocity.x * rail.tangent.tx + ship.velocity.y * rail.tangent.ty;
+    const nose = Math.cos(ship.angle) * rail.tangent.tx - Math.sin(ship.angle) * rail.tangent.ty;
+    out.way = (Math.abs(course) > 0.1 ? course : nose) < 0 ? -1 : 1;
+    out.ahead = look.ahead + look.rideAhead * ride * (2 - ride);
+    out.behind = look.behind;
     const crew = CREW_LOOK.local.identity;
     out.color[0] = crew[0];
     out.color[1] = crew[1];
     out.color[2] = crew[2];
+    if (pulsing) {
+      out.pulseReach = look.pulseReach * (1 - (1 - pulse) ** 2);
+      out.pulseStrength = look.pulseGain * (1 - pulse);
+      for (const way of [-1, 1]) {
+        if (rail.pointAt(way * out.pulseReach, this.railPoint)) {
+          pushFloorLight(frame, this.railPoint.x, this.railPoint.y, {
+            color: crew,
+            reach: look.pulseLight.reach,
+            intensity: look.pulseLight.intensity * (1 - pulse),
+          });
+        }
+      }
+    }
+    if (landed) {
+      this.lockSparks(frame, ship.position);
+    }
+    if (memory.locked) {
+      this.grindRail(frame, ship, out.way, seconds);
+    }
   }
 
-  /**
-   * The lock's hit, under the hull: on engage a flash where the hull meets the
-   * rail, a ring snapping out and sparks thrown both ways along the rail; on
-   * release a softer ring that lets the light go. Effect particles sit under
-   * every body, so the hull's silhouette stays on top.
-   */
-  private lockBurst(
-    frame: SceneFrame,
-    center: Position,
-    angle: number,
-    radius: number,
-    engage: boolean
-  ): void {
+  /** The lock's hit under the hull: sparks thrown both ways along the rail, beneath every body. */
+  private lockSparks(frame: SceneFrame, { x, y }: Position): void {
     const look = CONTOUR_LOCK_LOOK.burst;
     const crew = CREW_LOOK.local.identity;
-    const { x, y } = center;
-    if (!engage) {
-      this.particle(
-        frame,
-        PARTICLE_KIND.ring,
-        x,
-        y,
-        0,
-        0,
-        look.releaseSeconds,
-        radius * 1.4,
-        radius * look.releaseRing,
-        crew,
-        0.55,
-        0
-      );
-      return;
-    }
-    this.particle(
-      frame,
-      PARTICLE_KIND.flash,
-      x,
-      y,
-      0,
-      0,
-      look.flashSeconds,
-      radius * look.flashSize,
-      radius,
-      SPARK,
-      0.9,
-      0
-    );
-    this.particle(
-      frame,
-      PARTICLE_KIND.ring,
-      x,
-      y,
-      0,
-      0,
-      look.ringSeconds,
-      radius * 1.1,
-      radius * look.ring,
-      crew,
-      1,
-      0
-    );
-    const forwardX = Math.cos(angle);
-    const forwardY = -Math.sin(angle);
+    const { tx, ty } = this.lockedRail.tangent;
     for (let i = 0; i < look.sparks; i++) {
       const way = i % 2 === 0 ? 1 : -1;
       const sideways = (this.random() - 0.5) * 0.5;
-      const speed = look.sparkSpeed * (0.6 + this.random() * 0.6);
+      const speed = look.sparkSpeed * (0.5 + this.random() * 0.7);
       this.particle(
         frame,
         PARTICLE_KIND.spark,
         x,
         y,
-        (forwardX * way - forwardY * sideways) * speed,
-        (forwardY * way + forwardX * sideways) * speed,
-        0.2 + this.random() * 0.16,
-        1.8,
+        (tx * way - ty * sideways) * speed,
+        (ty * way + tx * sideways) * speed,
+        0.22 + this.random() * 0.2,
+        1.9,
         0.4,
-        i < 2 ? SPARK : crew,
+        i < 4 ? RAIL_CORE : crew,
         1,
         5
+      );
+    }
+  }
+
+  /**
+   * On a tight bend the ride grinds the terrace lip: sparks and a little rock dust fly off the
+   * outer side of the rail, more of them the tighter the bend and the faster the ship.
+   */
+  private grindRail(
+    frame: SceneFrame,
+    ship: SceneInputs['localPlayer']['ship'],
+    way: number,
+    seconds: number
+  ): void {
+    const look = CONTOUR_LOCK_LOOK.grind;
+    const rail = this.lockedRail;
+    const point = this.railPoint;
+    if (!rail.pointAt(-look.span, point)) {
+      return;
+    }
+    const { tx, ty } = point;
+    if (!rail.pointAt(look.span, point)) {
+      return;
+    }
+    const turn = Math.atan2(tx * point.ty - ty * point.tx, tx * point.tx + ty * point.ty);
+    const curve = Math.abs(turn) / (2 * look.span);
+    const tight = (curve - 1 / look.from) / (1 / look.full - 1 / look.from);
+    const pace = Math.min(1, Math.hypot(ship.velocity.x, ship.velocity.y) / SHIP.MAX_VELOCITY);
+    const share = Math.min(1, Math.max(0, tight)) * pace;
+    this.grindCarry = share > 0 ? this.grindCarry + share * look.rate * seconds : 0;
+    const { tangent } = rail;
+    // The outer side of the bend: away from the way the rail turns.
+    const outX = Math.sign(turn) * tangent.ty;
+    const outY = -Math.sign(turn) * tangent.tx;
+    while (this.grindCarry >= 1) {
+      this.grindCarry -= 1;
+      const dust = this.random() < 0.3;
+      const speed = look.speed * (dust ? 0.3 : 0.6 + this.random() * 0.8);
+      const lean = 0.35 + this.random() * 0.5;
+      const back = -way * (0.35 + this.random() * 0.5);
+      const slip = (this.random() - 0.5) * look.span;
+      this.particle(
+        frame,
+        dust ? PARTICLE_KIND.smoke : PARTICLE_KIND.spark,
+        tangent.x + tangent.tx * slip,
+        tangent.y + tangent.ty * slip,
+        (outX * lean + tangent.tx * back) * speed,
+        (outY * lean + tangent.ty * back) * speed,
+        dust ? 0.5 + this.random() * 0.3 : 0.22 + this.random() * 0.22,
+        dust ? 2.5 : 1.5,
+        dust ? 11 : 0.4,
+        dust ? RAIL_DUST : this.random() < 0.4 ? RAIL_CORE : CREW_LOOK.local.identity,
+        dust ? 0.16 : 0.95,
+        dust ? 2.4 : 3.2
       );
     }
   }
@@ -670,7 +675,6 @@ export class SceneBuilder {
         riding,
         ship.position.x,
         ship.position.y,
-        ship.angle,
         ship.r,
         (isLocal ? CREW_LOOK.local : CREW_LOOK.teammate).identity
       );

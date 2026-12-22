@@ -180,18 +180,22 @@ above any chip.
 ## Kept forms
 
 - **Contour floor.** A lit stage under the action: crisp, thin, smooth lines
-  (splined through the marched points, never cell-kinked) with a faint
+  (true curves of one splined surface: no corner, chord or kink shows even at
+  3x) with a faint
   glowless hairline halfway between each pair of levels (drawn, never caught)
   and every fifth (index) line half again as heavy. The lines sit about two
   value steps under the actors: away from any light they show about 30% of
-  their lit ink. Beneath them the floor is lit terrain, shaded per pixel from
-  the same heights: terraces cut at the contour levels, like a layered
+  their lit ink. Beneath them the floor is lit rock, shaded per pixel from the
+  same surface, so a ledge starts exactly on its line: terraces cut at the contour levels, like a layered
   topographic model, tinted by height (indigo basins, navy flanks, a lifted
   teal grey on ridges) and lit by the key light that casts the objects' drop
   shadows. A step facing away from the light shadows the terrace below it, a
   step facing the light catches a thin lip of light, broad slopes facing the
   key warm a little while their far sides take a cool fill, hollows sit in
   soft occlusion, and violet-blue haze pools in the basins under a vignette.
+  Worn rock grain catches the key and every floor light, strata band the steep
+  faces, and in the basins a dimmer, deeper layer of contours slides past
+  below. No large area falls to flat black: basins stay a readable indigo.
   Line ink on a slope facing the key reads brighter than on its shadowed
   side. Every ship, rock and hearth is a floor light: it lifts the lines
   within its reach (about 300 px round the local ship on desktop, half that
@@ -200,12 +204,15 @@ above any chip.
   facing the light catch it, their backs stay dark), and sits in a contact
   shadow. Line widths are screen sized, so they stay crisp at every zoom.
   Lines brighten under a ship within one frame on contour lock: the ridden
-  line turns the pilot's color at full brightness, a flash, a ring and
-  sparks thrown both ways along the rail mark the landing under the hull, a
-  pulse runs out along the rail both ways, the camera eases out a little,
-  and it fades over a quarter second on release behind a softer ring; the
+  line turns the pilot's color at full brightness, sparks fly both ways
+  along the rail, two pulses of light race out along it and light the ledges
+  they pass, and the camera eases out a little. Never a disc or a color of
+  its own: the rail itself is the effect. As the ride goes on the rail ahead
+  burns brighter and further, hard bends grind sparks and dust off the
+  terrace lip, and it fades over a quarter second on release behind a soft
+  ring; the
   hot spot under the hull stays low so the hull's silhouette and rim read on
-  top of the rail. Streamlines are three light ribbons a side, bent along
+  top of the rail. Streamlines are two to four light ribbons a side, more with speed, bent along
   the path flown: hot and narrow at the hull, fullest a moment later, then
   tapering and fading in a little over half a second; faster flight lays
   longer, brighter ribbons, and they briefly light the contours they pass.

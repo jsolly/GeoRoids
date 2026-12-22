@@ -1,14 +1,17 @@
 /**
  * The contour floor's look, shared by the WebGL2 backend and the Canvas 2D twin.
  *
- * - The floor is lit terrain: a relief shaded from the same heights the contours
- *   are marched from. Each terrain patch bakes its heights, slopes and cavities
- *   once (`floorReliefFor`); the GL composite shades that relief per pixel from a
- *   smooth (B-spline) reconstruction and the 2D twin per sample, with one model
- *   (`shadeRelief`): a hypsometric tint (indigo basins, navy flanks, teal-grey
- *   ridges), slope light from the objects' key light with a warm lift on slopes
- *   facing it and a cool fill in their shadows, soft occlusion in hollows and
- *   where lines bunch, and violet haze pooling in the basins.
+ * - The floor is lit terrain: the very surface ships ride and contours trace
+ *   (`shared/heightfield.ts`). Each terrain patch bakes that surface's control
+ *   heights, slopes and cavities once (`floorReliefFor`); the GL composite splines
+ *   them back per pixel and the 2D twin per sample, so a terrace edge and its
+ *   contour line are one curve. One model shades both (`shadeRelief`): a
+ *   hypsometric tint (indigo basins, navy flanks, teal-grey ridges), slope light
+ *   from the objects' key light with a warm lift on slopes facing it and a cool
+ *   fill in their shadows, step shadows and lit lips, soft occlusion in hollows
+ *   and violet haze pooling in the basins. Per pixel the ground is also rock
+ *   (`floorGrain.ts`): grain that catches the light, bedding on the steep faces
+ *   and a deeper layer of contours sliding under the basins.
  * - Contour ink climbs from deep blue in valleys to pale teal on ridges; every
  *   fifth (index) line is half again as heavy, and a faint glowless hairline runs
  *   halfway between each pair of levels. Widths are CSS pixels, so lines stay
@@ -25,9 +28,11 @@
  *   the camera's motion, so fast and slow flight read differently.
  */
 
+import { splineWeights } from '../../../shared/heightfield';
 import { TERRAIN } from '../../../shared/terrainConfig';
 import { PALETTE } from '../../constants';
 import type { TerrainHeights } from '../../physics/terrain/terrainSession';
+import { GRAIN_SIZE } from './floorGrain';
 import { glslFloat, glslVec3, hexToRgb, KEY_LIGHT, type Rgb } from './shading';
 
 /** Every 5th contour level is an index line, half again as heavy as the rest. */
@@ -40,15 +45,15 @@ const CONTOUR_INDEX_EVERY = 5;
  */
 const RELIEF = {
   /** Basin, flank and ridge albedo of the terraces. */
-  deep: [0.036, 0.02, 0.084] as Rgb,
-  flank: [0.016, 0.042, 0.104] as Rgb,
-  high: [0.05, 0.122, 0.162] as Rgb,
+  deep: [0.062, 0.038, 0.158] as Rgb,
+  flank: [0.03, 0.084, 0.186] as Rgb,
+  high: [0.112, 0.244, 0.296] as Rgb,
   /** Height at which the tint is ~76% of the way from the middle to an extreme. */
   elevationScale: 0.32,
   /** How much of a terrace's tint follows its own level rather than the height under the point. */
   terrace: 0.7,
   /** How much the broad slopes are steepened before they meet the key light. */
-  exaggeration: 170,
+  exaggeration: 220,
   /** Light every face gets, and the key light's share on a flat face (flat total: their sum). */
   ambient: 0.34,
   direct: 0.76,
@@ -67,11 +72,11 @@ const RELIEF = {
   lipWidth: 5,
   lip: [0.1, 0.14, 0.19] as Rgb,
   /** Below this slope (height per world unit) terraces are too far apart to cast steps. */
-  stepSlope: 0.00015,
+  stepSlope: 0.00012,
   /** Cavity: a sample this far (in height) under its neighbourhood's mean is fully occluded. */
-  cavityScale: 0.09,
+  cavityScale: 0.08,
   /** Neighbourhood half width, in samples, the cavity is measured against. */
-  cavityRadius: 5,
+  cavityRadius: 3,
   /** How dark a full cavity gets, and how much a crest (the opposite) lifts toward the ridge tint. */
   cavityShade: 0.5,
   crestLift: 0.3,
@@ -86,6 +91,32 @@ const RELIEF = {
   hazeHueScale: 7000,
   hazeCool: [0.22, 0.34, 0.85] as Rgb,
   hazeWarm: [0.5, 0.24, 0.78] as Rgb,
+  /**
+   * Rock grain (GL only), two turns of one tile: the world size of the fine and the broad one
+   * (the broad one breaks up the repeat), how far each tilts the ground toward or away from
+   * a light, and how far the broad one mottles the ground's color.
+   */
+  grainTile: 460,
+  grainBroadTile: 1730,
+  grainRelief: 0.3,
+  grainBroadRelief: 0.18,
+  grainMottle: 0.34,
+  /** Bedding: strata per terrace on the steep faces, their contrast, and the slopes over which they show. */
+  beds: 5,
+  bedContrast: 0.3,
+  bedFrom: 0.0008,
+  bedTo: 0.002,
+  /**
+   * The deeper layer: how far it moves for each unit the camera moves, the world size of its
+   * tile, its contours per tile height, their half width and light, and the tone (0 the
+   * deepest basin) above which the ground closes over it.
+   */
+  deepParallax: 0.8,
+  deepTile: 2900,
+  deepLevels: 17,
+  deepWidth: 2.4,
+  deepInk: [0.075, 0.095, 0.27] as Rgb,
+  deepTone: 0.4,
   /**
    * Slopes are stored in the bake multiplied by this, so a half float keeps
    * their precision.
@@ -139,7 +170,7 @@ export const FLOOR_LIGHT = {
   /** Lights one frame carries; when full, a stronger light replaces the weakest. */
   capacity: 16,
   /** Contour ink brightness with no light near it, as a share of its lit look. */
-  ambient: 0.3,
+  ambient: 0.4,
   /** The most light can lift a line, as a share of its lit look. */
   maxGain: 1.4,
   /** How far a fully lit line turns toward the light's color. */
@@ -366,14 +397,17 @@ vec2 contourRowLevelRail(float key) {
 }`;
 
 export const CONTOUR_LOCK_LOOK = {
-  /** World radius (gaussian) over which a lock lights the ridden level. */
-  radius: 320,
   /**
-   * A tighter hot spot right under the ship: world radius and extra lock
-   * strength. Kept low so the hull's silhouette and rim stay on top of the rail.
+   * How far along the rail (gaussian, world units) a lock's light reaches ahead of the ship
+   * and behind it on the frame it lands, and how much farther ahead it has run once the ride
+   * is `rideSeconds` old.
    */
-  hotRadius: 110,
-  hotGain: 0.2,
+  ahead: 420,
+  behind: 260,
+  rideAhead: 900,
+  rideSeconds: 1.6,
+  /** The rail ahead of the ship burns this much hotter than the rail behind it, once riding. */
+  leadGain: 0.3,
   /** How far the lit line turns to the pilot's color, and how opaque it gets. */
   colorMix: 1,
   opacity: 0.95,
@@ -382,34 +416,83 @@ export const CONTOUR_LOCK_LOOK = {
   glowGrowth: 1.6,
   glowGain: 1.8,
   /** Above full lock (the pulse riding over the lit rail) the core runs toward white. */
-  hotWhite: 0.3,
+  hotWhite: 0.55,
   /** A capture in reach breathes at this strength and rate. */
   candidate: 0.34,
   candidateSwing: 0.1,
   candidateHz: 1.1,
-  /** Engage pulse: seconds, world reach, band half width and peak strength. */
-  pulseSeconds: 0.38,
-  pulseReach: 1100,
-  pulseBand: 44,
-  pulseGain: 1.1,
+  /**
+   * Engage pulse: a packet of light racing out along the rail both ways. Seconds, how far it
+   * runs, the length of its sharp front and of the tail it drags, its peak strength, and the
+   * floor light it carries over the ground.
+   */
+  pulseSeconds: 0.6,
+  pulseReach: 1500,
+  pulseFront: 26,
+  pulseTail: 230,
+  pulseGain: 1.5,
+  pulseLight: { reach: 230, intensity: 1.5 },
   /** A released lock fades over this long instead of snapping off. */
   releaseSeconds: 0.24,
   /**
-   * The lock's hit under the hull (seconds and sizes in hull radii): a flash,
-   * a ring snapping out, sparks thrown both ways along the rail at this speed
-   * (world units per second), and a softer ring on release.
+   * The lock's hit under the hull: sparks thrown both ways along the rail at this speed (world
+   * units per second) on engage, and on release a soft ring (hull radii) that lets the light go.
    */
-  burst: {
-    flashSeconds: 0.12,
-    flashSize: 2.6,
-    ringSeconds: 0.34,
-    ring: 6.5,
-    sparks: 10,
-    sparkSpeed: 420,
-    releaseSeconds: 0.3,
-    releaseRing: 4,
-  },
+  burst: { sparks: 14, sparkSpeed: 520, releaseSeconds: 0.3, releaseRing: 4 },
+  /**
+   * Riding a bend grinds sparks and dust off the terrace lip on its outer side: the rail's
+   * turn radius (world units) at which they start and at which they pour, how many a second
+   * then, and how far ahead and behind the hull the bend is measured.
+   */
+  grind: { from: 420, full: 110, rate: 46, span: 26, speed: 190 },
 } as const;
+
+/** The rail a lock lights and how its light runs along it; distances are along the rail. */
+export interface ContourFocus {
+  /** Contour level and the connected line of it that lights. */
+  level: number;
+  rail: number;
+  /** The ship's distance along the rail, and once round it (0 when the rail is open). */
+  along: number;
+  loop: number;
+  /** +1 when the ship rides the way distances grow, -1 the other way. */
+  way: number;
+  /** 0 turns the light off. */
+  strength: number;
+  /** How far the light reaches ahead of the ship and behind it. */
+  ahead: number;
+  behind: number;
+  color: Rgb;
+  /** How far from the ship the engage pulse has run, and its strength (0 when none runs). */
+  pulseReach: number;
+  pulseStrength: number;
+}
+
+/**
+ * Lock strength `along` the focused rail: a gaussian about the ship, longer and hotter ahead of it,
+ * plus the engage pulse's two packets, each a sharp front dragging a tail back to the ship.
+ * `CONTOUR_LOCK_GLSL`'s `railLight` is the same expression.
+ */
+export function railLight(focus: Readonly<ContourFocus>, along: number): number {
+  const look = CONTOUR_LOCK_LOOK;
+  let s = (along - focus.along) * focus.way;
+  if (focus.loop > 0) {
+    s -= Math.round(s / focus.loop) * focus.loop;
+  }
+  const reach = s > 0 ? focus.ahead : focus.behind;
+  const lead = Math.min(1, Math.max(0, s / look.behind));
+  const riding = (focus.ahead - look.ahead) / look.rideAhead;
+  let light =
+    Math.exp(-(s * s) / (reach * reach)) *
+    focus.strength *
+    (1 + look.leadGain * Math.max(0, riding) * lead);
+  if (focus.pulseStrength > 0) {
+    const past = Math.abs(s) - focus.pulseReach;
+    const band = past / (past > 0 ? look.pulseFront : look.pulseTail);
+    light += Math.exp(-band * band) * focus.pulseStrength;
+  }
+  return light;
+}
 
 /**
  * The lit look of a contour line at lock strength `lock` (0 off, 1 full, above
@@ -544,13 +627,12 @@ const shadeNormal: ReliefNormal = [0, 0, 1];
 
 /** Where a point sits among the terrace steps around it (see `terraceAt`). */
 interface TerraceSample {
+  /** Height of the terrace under the point, blended across its edges within one pixel. */
+  height: number;
   /** 0..1 shadow cast by the step above it. */
   shadow: number;
   /** 0..1 light on its terrace's lit edge. */
   lip: number;
-  /** Unit uphill direction (0, 0 where the floor is flat). */
-  upX: number;
-  upY: number;
 }
 
 /**
@@ -559,8 +641,9 @@ interface TerraceSample {
  * from the key light, and the point's own terrace edge (the line downhill of
  * it) catches a lip of light when it faces the light. Distances to the two
  * steps come from the height and slope. `footprint` is the world size of one
- * pixel or sample: narrow features widen to it and dim in step, so they neither
- * alias nor vanish.
+ * pixel or sample: a pixel an edge crosses takes its share of either side, so an edge is as
+ * smooth as the line drawn on it, and narrow features widen to the footprint and dim in
+ * step, so they neither alias nor vanish.
  */
 function terraceAt(
   sample: Readonly<ReliefSample>,
@@ -568,41 +651,43 @@ function terraceAt(
   out: TerraceSample
 ): TerraceSample {
   const r = RELIEF;
+  const interval = TERRAIN.CONTOUR_INTERVAL;
   const steep = Math.hypot(sample.slopeX, sample.slopeY);
+  const level = sample.height / interval;
+  const above = level - Math.floor(level);
+  const run = interval / Math.max(steep, 1e-6);
+  const toUp = (1 - above) * run;
+  const toDown = above * run;
+  // How much of this pixel lies on the terrace over the edge above, and under the one below.
+  const over = Math.max(0, 0.5 - toUp / footprint);
+  const under = Math.max(0, 0.5 - toDown / footprint);
+  out.height = (Math.floor(level) + 0.5 + over - under) * interval;
   out.shadow = 0;
   out.lip = 0;
-  out.upX = 0;
-  out.upY = 0;
   if (steep < r.stepSlope) {
     return out;
   }
-  out.upX = sample.slopeX / steep;
-  out.upY = sample.slopeY / steep;
-  const level = sample.height / TERRAIN.CONTOUR_INTERVAL;
-  const above = level - Math.floor(level);
-  const toUp = ((1 - above) * TERRAIN.CONTOUR_INTERVAL) / steep;
-  const toDown = (above * TERRAIN.CONTOUR_INTERVAL) / steep;
-  const facing = out.upX * KEY_PLANAR[0] + out.upY * KEY_PLANAR[1];
+  const facing = (sample.slopeX * KEY_PLANAR[0] + sample.slopeY * KEY_PLANAR[1]) / steep;
   if (facing > 0) {
-    const width = r.stepShadow * facing + footprint;
-    const t = Math.max(0, 1 - toUp / width);
-    out.shadow = t * t;
+    const t = Math.max(0, 1 - toUp / (r.stepShadow * facing + footprint));
+    out.shadow = Math.max(t * t * (1 - over), under);
   } else {
     const width = r.lipWidth + footprint;
     const t = Math.max(0, 1 - toDown / width);
-    out.lip = t * t * -facing * (r.lipWidth / width);
+    out.lip = Math.max(t * t * (1 - under), over) * -facing * (r.lipWidth / width);
   }
   return out;
 }
 
-const shadeTerrace: TerraceSample = { shadow: 0, lip: 0, upX: 0, upY: 0 };
+const shadeTerrace: TerraceSample = { height: 0, shadow: 0, lip: 0 };
 
 /**
  * The floor's color at world point (`x`, `y`) from its relief sample, before
  * any floor light: terraces tinted by their level, broad slope light from the
  * key, step shadows and lit lips, occlusion in hollows, crest lift and basin
  * haze. `footprint` is the world size of one pixel or sample. `RELIEF_GLSL`'s
- * `shadeRelief` is the same expression.
+ * `shadeRelief` is the same expression with the surface material (grain, bedding and the
+ * deeper layer) worked in, all of which average out over one of the twin's samples.
  */
 function shadeRelief(
   sample: Readonly<ReliefSample>,
@@ -612,13 +697,11 @@ function shadeRelief(
   out: Rgb
 ): Rgb {
   const r = RELIEF;
-  const interval = TERRAIN.CONTOUR_INTERVAL;
-  const terraceHeight = (Math.floor(sample.height / interval) + 0.5) * interval;
-  const tone = elevationTone(sample.height + (terraceHeight - sample.height) * r.terrace);
+  const step = terraceAt(sample, footprint, shadeTerrace);
+  const tone = elevationTone(sample.height + (step.height - sample.height) * r.terrace);
   const n = reliefNormal(sample, shadeNormal);
   const lambert = Math.max(0, n[0] * KEY_LIGHT[0] + n[1] * KEY_LIGHT[1] + n[2] * KEY_LIGHT[2]);
   const key = lambert / KEY_LIGHT[2];
-  const step = terraceAt(sample, footprint, shadeTerrace);
   const hollow = Math.max(0, sample.cavity);
   const crest = Math.max(0, -sample.cavity);
   const occlusion = (1 - r.cavityShade * hollow) * (1 - r.stepShadowShade * step.shadow);
@@ -646,9 +729,10 @@ function shadeRelief(
 }
 
 /**
- * The relief of one terrain patch, on the lattice its heights were sampled on:
- * four floats per sample (height, slope x and y times `RELIEF.slopeStore`,
- * cavity). Row j, column i sits at (originX + i × cell, originY + j × cell).
+ * The relief of one terrain patch, on the terrain surface's own control lattice:
+ * four floats per point (control height, slope x and y times `RELIEF.slopeStore`,
+ * cavity). Row j, column i sits at (originX + i × cell, originY + j × cell), and
+ * the cubic B-spline over the control heights is the surface itself.
  */
 export interface FloorRelief {
   readonly samples: Float32Array;
@@ -725,7 +809,13 @@ export function floorReliefFor(terrain: TerrainHeights): FloorRelief {
   return relief;
 }
 
-/** The relief at a world point, filtered bilinearly between lattice samples (clamped to the patch). */
+const splineX = new Float64Array(4);
+const splineY = new Float64Array(4);
+
+/**
+ * The relief at a world point: the cubic B-spline over its lattice, as the GL composite
+ * reconstructs it (clamped to the patch).
+ */
 export function reliefAt(
   relief: FloorRelief,
   x: number,
@@ -733,27 +823,30 @@ export function reliefAt(
   out: ReliefSample
 ): ReliefSample {
   const { dim, cell, samples } = relief;
-  const u = Math.min(dim - 1, Math.max(0, (x - relief.originX) / cell));
-  const v = Math.min(dim - 1, Math.max(0, (y - relief.originY) / cell));
-  const i = Math.min(dim - 2, Math.floor(u));
-  const j = Math.min(dim - 2, Math.floor(v));
-  const fx = u - i;
-  const fy = v - j;
-  const at = (channel: number) => {
-    const a = samples[(j * dim + i) * 4 + channel] as number;
-    const b = samples[(j * dim + i + 1) * 4 + channel] as number;
-    const c = samples[((j + 1) * dim + i) * 4 + channel] as number;
-    const d = samples[((j + 1) * dim + i + 1) * 4 + channel] as number;
-    return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy;
-  };
-  out.height = at(0);
-  out.slopeX = at(1) / RELIEF.slopeStore;
-  out.slopeY = at(2) / RELIEF.slopeStore;
-  out.cavity = at(3);
+  const u = Math.min(dim - 3, Math.max(1, (x - relief.originX) / cell));
+  const v = Math.min(dim - 3, Math.max(1, (y - relief.originY) / cell));
+  const i = Math.floor(u);
+  const j = Math.floor(v);
+  splineWeights(u - i, splineX, 0);
+  splineWeights(v - j, splineY, 0);
+  out.height = 0;
+  out.slopeX = 0;
+  out.slopeY = 0;
+  out.cavity = 0;
+  for (let m = 0; m < 4; m++) {
+    for (let k = 0; k < 4; k++) {
+      const weight = (splineX[k] as number) * (splineY[m] as number);
+      const o = ((j - 1 + m) * dim + i - 1 + k) * 4;
+      out.height += weight * (samples[o] as number);
+      out.slopeX += (weight * (samples[o + 1] as number)) / RELIEF.slopeStore;
+      out.slopeY += (weight * (samples[o + 2] as number)) / RELIEF.slopeStore;
+      out.cavity += weight * (samples[o + 3] as number);
+    }
+  }
   return out;
 }
 
-/** The relief shaded on a lattice twice as fine as the bake's, for the Canvas 2D twin. */
+/** The relief shaded on a lattice finer than the bake's, for the Canvas 2D twin. */
 export interface ShadedRelief {
   /** RGB8 per sample. */
   readonly colors: Uint8Array;
@@ -764,16 +857,15 @@ export interface ShadedRelief {
 }
 
 /** The twin shades this many samples per bake cell along each axis. */
-const TWIN_SUBDIVISION = 2;
+const TWIN_SUBDIVISION = 4;
 const shadedImages = new WeakMap<FloorRelief, ShadedRelief>();
 const bakeSample: ReliefSample = { height: 0, slopeX: 0, slopeY: 0, cavity: 0 };
 const bakeColor: Rgb = [0, 0, 0];
 
 /**
  * The relief shaded once per patch with `shadeRelief`, on a lattice
- * `TWIN_SUBDIVISION` times as fine as the bake (relief filtered bilinearly
- * between bake samples), for the Canvas 2D twin, which paints one rectangle
- * per sample where the GL composite shades per pixel.
+ * `TWIN_SUBDIVISION` times as fine as the bake, for the Canvas 2D twin, which stretches
+ * them as one picture where the GL composite shades per pixel.
  */
 export function shadedReliefFor(relief: FloorRelief): ShadedRelief {
   const cached = shadedImages.get(relief);
@@ -815,9 +907,8 @@ float cellHash(ivec2 c, uint seed) {
 }`;
 
 /**
- * GLSL twin of the relief: `sampleRelief` reconstructs a patch's bake at a
- * world point with a cubic B-spline (four bilinear taps), so slope light has no
- * seams at lattice lines; `reliefSampleNormal` and `shadeRelief` are
+ * GLSL twin of the relief: `sampleRelief` rebuilds the terrain surface at a
+ * world point from a patch's control heights (a cubic B-spline in four bilinear taps); `reliefSampleNormal` and `shadeRelief` are
  * `reliefNormal` and `shadeRelief`. `map` is the patch's origin x and y,
  * lattice samples per world unit and 1 / samples per side.
  */
@@ -869,50 +960,108 @@ vec4 sampleReliefFast(sampler2D bake, vec2 world, vec4 map) {
 vec3 reliefSampleNormal(vec4 relief) {
   return normalize(vec3(-relief.yz * ${glslFloat(RELIEF.exaggeration)}, 1.0));
 }
-// shadow, lip, uphill x, uphill y: the GLSL twin of terraceAt.
+// terrace height, shadow, lip, slope: the GLSL twin of terraceAt.
 vec4 terraceAt(vec4 relief, float footprint) {
   float steep = length(relief.yz);
-  if (steep < ${glslFloat(RELIEF.stepSlope)}) { return vec4(0.0); }
-  vec2 up = relief.yz / steep;
   float level = relief.x / ${glslFloat(TERRAIN.CONTOUR_INTERVAL)};
   float above = level - floor(level);
-  float toUp = (1.0 - above) * ${glslFloat(TERRAIN.CONTOUR_INTERVAL)} / steep;
-  float toDown = above * ${glslFloat(TERRAIN.CONTOUR_INTERVAL)} / steep;
-  float facing = dot(up, vec2(${glslFloat(KEY_PLANAR[0])}, ${glslFloat(KEY_PLANAR[1])}));
-  float shadow = 0.0;
-  float lip = 0.0;
+  float run = ${glslFloat(TERRAIN.CONTOUR_INTERVAL)} / max(steep, 1e-6);
+  float toUp = (1.0 - above) * run;
+  float toDown = above * run;
+  float over = max(0.0, 0.5 - toUp / footprint);
+  float under = max(0.0, 0.5 - toDown / footprint);
+  float height = (floor(level) + 0.5 + over - under) * ${glslFloat(TERRAIN.CONTOUR_INTERVAL)};
+  if (steep < ${glslFloat(RELIEF.stepSlope)}) { return vec4(height, 0.0, 0.0, steep); }
+  float facing = dot(relief.yz, vec2(${glslFloat(KEY_PLANAR[0])}, ${glslFloat(KEY_PLANAR[1])})) / steep;
   if (facing > 0.0) {
     float t = max(0.0, 1.0 - toUp / (${glslFloat(RELIEF.stepShadow)} * facing + footprint));
-    shadow = t * t;
-  } else {
-    float width = ${glslFloat(RELIEF.lipWidth)} + footprint;
-    float t = max(0.0, 1.0 - toDown / width);
-    lip = t * t * -facing * ${glslFloat(RELIEF.lipWidth)} / width;
+    return vec4(height, max(t * t * (1.0 - over), under), 0.0, steep);
   }
-  return vec4(shadow, lip, up);
+  float width = ${glslFloat(RELIEF.lipWidth)} + footprint;
+  float t = max(0.0, 1.0 - toDown / width);
+  float lip = max(t * t * (1.0 - under), over) * -facing * ${glslFloat(RELIEF.lipWidth)} / width;
+  return vec4(height, 0.0, lip, steep);
+}`;
+
+/**
+ * The GL composite's `shadeRelief`: the twin's expression with the rock worked in. `u_grain`
+ * is `floorGrainTile`; the grain tilts the normal `n` it returns, so the key and the floor
+ * lights rake across it alike. Expects `RELIEF_GLSL` before inclusion.
+ */
+export const FLOOR_MATERIAL_GLSL = `
+uniform sampler2D u_grain;
+// Smooth noise along one axis: the uneven beds of a cliff face.
+float bedNoise(float p) {
+  float i = floor(p);
+  float f = p - i;
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(cellHash(ivec2(int(i), 7), 911u), cellHash(ivec2(int(i) + 1, 7), 911u), f);
 }
-vec3 shadeRelief(vec4 relief, vec2 world, float footprint) {
-  float terraceHeight = (floor(relief.x / ${glslFloat(TERRAIN.CONTOUR_INTERVAL)}) + 0.5) * ${glslFloat(TERRAIN.CONTOUR_INTERVAL)};
-  float tone = 0.5 + 0.5 * tanh(mix(relief.x, terraceHeight, ${glslFloat(RELIEF.terrace)}) / ${glslFloat(RELIEF.elevationScale)});
-  vec3 n = reliefSampleNormal(relief);
-  float key = max(0.0, dot(n, ${glslVec3(KEY_LIGHT)})) / ${glslFloat(KEY_LIGHT[2])};
+// The deeper layer's height at a tile point, splined so its lines stay round.
+float deepHeight(vec2 st) {
+  vec2 i = floor(st);
+  vec2 f = st - i;
+  vec2 f2 = f * f;
+  vec2 f3 = f2 * f;
+  vec2 g0 = (5.0 - 3.0 * f - 3.0 * f2 + 2.0 * f3) / 6.0;
+  vec2 g1 = 1.0 - g0;
+  vec2 h0 = (i - 0.5 + (4.0 - 6.0 * f2 + 3.0 * f3) / 6.0 / g0) / ${glslFloat(GRAIN_SIZE)};
+  vec2 h1 = (i + 1.5 + f3 / 6.0 / g1) / ${glslFloat(GRAIN_SIZE)};
+  float a = textureLod(u_grain, vec2(h0.x, h0.y), 0.0).a;
+  float b = textureLod(u_grain, vec2(h1.x, h0.y), 0.0).a;
+  float c = textureLod(u_grain, vec2(h0.x, h1.y), 0.0).a;
+  float d = textureLod(u_grain, vec2(h1.x, h1.y), 0.0).a;
+  return mix(mix(a, b, g1.x), mix(c, d, g1.x), g1.y) * ${glslFloat(RELIEF.deepLevels)};
+}
+// The deeper layer's contours at a world point, 0..1.
+float deepContours(vec2 world, vec2 camera) {
+  const float scale = ${glslFloat(GRAIN_SIZE / RELIEF.deepTile)};
+  vec2 st = (world - camera * ${glslFloat(1 - RELIEF.deepParallax)}) * scale;
+  float height = deepHeight(st);
+  vec2 slope = vec2(deepHeight(st + vec2(0.5, 0.0)), deepHeight(st + vec2(0.0, 0.5))) - height;
+  float run = max(length(slope) * 2.0 * scale, 1e-5);
+  float away = abs(fract(height) - 0.5) / run / ${glslFloat(RELIEF.deepWidth)};
+  return exp(-away * away);
+}
+// The tile turned by an odd angle: its height, then its slopes turned back to world axes.
+vec3 grainAt(vec2 world, mat2 turn, float footprint, float size) {
+  vec2 st = turn * world / size;
+  vec4 texel = textureGrad(u_grain, st, turn[0] * footprint / size, turn[1] * footprint / size);
+  return vec3(texel.r, (texel.gb * 2.0 - 1.0) * turn);
+}
+// n: the relief's normal in, the rock's normal out, for the floor lights to rake across.
+vec3 shadeRelief(vec4 relief, vec2 world, vec2 camera, float footprint, inout vec3 n) {
   vec4 step = terraceAt(relief, footprint);
+  float tone = 0.5 + 0.5 * tanh(mix(relief.x, step.x, ${glslFloat(RELIEF.terrace)}) / ${glslFloat(RELIEF.elevationScale)});
+  vec3 fine = grainAt(world, mat2(0.921, 0.389, -0.389, 0.921), footprint, ${glslFloat(RELIEF.grainTile)});
+  vec3 broad = grainAt(world, mat2(0.326, -0.945, 0.945, 0.326), footprint, ${glslFloat(RELIEF.grainBroadTile)});
+  n = normalize(n + vec3(-(fine.yz * ${glslFloat(RELIEF.grainRelief)} + broad.yz * ${glslFloat(RELIEF.grainBroadRelief)}), 0.0));
+  float key = max(0.0, dot(n, ${glslVec3(KEY_LIGHT)})) / ${glslFloat(KEY_LIGHT[2])};
+  float cliff = smoothstep(${glslFloat(RELIEF.bedFrom)}, ${glslFloat(RELIEF.bedTo)}, step.w);
+  float bedRun = ${glslFloat(TERRAIN.CONTOUR_INTERVAL / RELIEF.beds)} / max(step.w, 1e-6);
+  cliff *= smoothstep(1.5, 4.0, bedRun / footprint);
+  float beds = bedNoise((relief.x / ${glslFloat(TERRAIN.CONTOUR_INTERVAL)}) * ${glslFloat(RELIEF.beds)} + (fine.x + broad.x - 1.0) * 1.1);
+  float strata = 1.0 + (beds - 0.5) * 2.0 * ${glslFloat(RELIEF.bedContrast)} * cliff;
   float hollow = max(0.0, relief.w);
   float crest = max(0.0, -relief.w);
-  float occlusion = (1.0 - ${glslFloat(RELIEF.cavityShade)} * hollow) * (1.0 - ${glslFloat(RELIEF.stepShadowShade)} * step.x);
-  float light = (${glslFloat(RELIEF.ambient)} + ${glslFloat(RELIEF.direct)} * key) * occlusion;
+  float occlusion = (1.0 - ${glslFloat(RELIEF.cavityShade)} * hollow) * (1.0 - ${glslFloat(RELIEF.stepShadowShade)} * step.y);
+  float light = (${glslFloat(RELIEF.ambient)} + ${glslFloat(RELIEF.direct)} * key) * occlusion * strata;
   vec3 albedo = tone < 0.5
     ? mix(${glslVec3(RELIEF.deep)}, ${glslVec3(RELIEF.flank)}, tone * 2.0)
     : mix(${glslVec3(RELIEF.flank)}, ${glslVec3(RELIEF.high)}, tone * 2.0 - 1.0);
   albedo += (${glslVec3(RELIEF.high)} - albedo) * crest * ${glslFloat(RELIEF.crestLift)};
+  albedo *= 1.0 + (broad.x - 0.5) * 2.0 * ${glslFloat(RELIEF.grainMottle)};
   float basin = 1.0 - tone;
   float haze = hazeDensity(world) * ${glslFloat(RELIEF.hazeStrength)}
     * (${glslFloat(RELIEF.hazeRidge)} + ${glslFloat(1 - RELIEF.hazeRidge)} * basin * basin);
   float hue = valueNoise(world / ${glslFloat(RELIEF.hazeHueScale)}, ${HAZE_SEEDS[3]}u);
+  float open = 1.0 - smoothstep(0.0, ${glslFloat(RELIEF.deepTone)}, tone);
+  float deep = open > 0.01 ? deepContours(world, camera) * open * (1.0 - step.y) : 0.0;
   return albedo * light
-    + ${glslVec3(RELIEF.keyLift)} * max(0.0, key - 1.0) * occlusion
+    + ${glslVec3(RELIEF.keyLift)} * max(0.0, key - 1.0) * occlusion * strata
     + ${glslVec3(RELIEF.skyFill)} * max(0.0, 1.0 - key) * occlusion
-    + ${glslVec3(RELIEF.lip)} * step.y
+    + ${glslVec3(RELIEF.lip)} * step.z * strata
+    + ${glslVec3(RELIEF.deepInk)} * deep
     + haze * mix(${glslVec3(RELIEF.hazeCool)}, ${glslVec3(RELIEF.hazeWarm)}, hue);
 }`;
 
@@ -1053,21 +1202,24 @@ vec3 starDust(vec2 world, vec2 center, vec2 streak, float worldPerPixel, float w
 }`;
 
 /**
- * Shared GLSL for the contour lock's light on one line fragment: the lock
- * strength at a world point, then the same `lockedInk` the 2D twin applies.
+ * Shared GLSL for the contour lock's light on one line fragment: `railLight` at its distance
+ * along the rail, then the same `lockedInk` the 2D twin applies. `focus` is (along, loop, way,
+ * strength), `reach` (ahead, behind) and `pulse` (reach, strength).
  */
 export const CONTOUR_LOCK_GLSL = `
-float contourLock(vec2 world, vec4 focus, vec2 pulse) {
-  vec2 f = world - focus.xy;
-  float r2 = dot(f, f);
-  float lock = (exp(-r2 / ${glslFloat(CONTOUR_LOCK_LOOK.radius * CONTOUR_LOCK_LOOK.radius)})
-    + exp(-r2 / ${glslFloat(CONTOUR_LOCK_LOOK.hotRadius * CONTOUR_LOCK_LOOK.hotRadius)})
-    * ${glslFloat(CONTOUR_LOCK_LOOK.hotGain)}) * focus.z;
+float railLight(float along, vec4 focus, vec2 reach, vec2 pulse) {
+  float s = (along - focus.x) * focus.z;
+  if (focus.y > 0.0) { s -= floor(s / focus.y + 0.5) * focus.y; }
+  float r = s > 0.0 ? reach.x : reach.y;
+  float lead = clamp(s / ${glslFloat(CONTOUR_LOCK_LOOK.behind)}, 0.0, 1.0);
+  float riding = max(0.0, (reach.x - ${glslFloat(CONTOUR_LOCK_LOOK.ahead)}) / ${glslFloat(CONTOUR_LOCK_LOOK.rideAhead)});
+  float light = exp(-(s * s) / (r * r)) * focus.w * (1.0 + ${glslFloat(CONTOUR_LOCK_LOOK.leadGain)} * riding * lead);
   if (pulse.y > 0.0) {
-    float band = (sqrt(r2) - pulse.x) / ${glslFloat(CONTOUR_LOCK_LOOK.pulseBand)};
-    lock += exp(-band * band) * pulse.y;
+    float past = abs(s) - pulse.x;
+    float band = past / (past > 0.0 ? ${glslFloat(CONTOUR_LOCK_LOOK.pulseFront)} : ${glslFloat(CONTOUR_LOCK_LOOK.pulseTail)});
+    light += exp(-band * band) * pulse.y;
   }
-  return lock;
+  return light;
 }
 // color, alpha, half width (CSS px), glow radius (CSS px); returns the glow strength factor.
 float lockedInk(float lock, vec3 focusColor, inout vec3 color, inout float alpha,

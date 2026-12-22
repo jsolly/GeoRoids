@@ -230,7 +230,7 @@ function westboundRail(near: Position): {
       // Step down the slope onto the contour line itself.
       const at = { x: near.x + dx, y: near.y + dy };
       for (let step = 0; step < 8; step++) {
-        const slope = sampleGradient(field, at.x, at.y, 0.25);
+        const slope = sampleGradient(field, at.x, at.y);
         const steepness = slope.x * slope.x + slope.y * slope.y;
         if (steepness < 1e-16) {
           break;
@@ -282,7 +282,7 @@ test('A slack line yanked at full thrust off a moored bumper holds in the open f
   const seed = 43;
   // The world draws its contours from its seed, so the rail can be found before it starts.
   ensureTerrain(seed);
-  const { at: railAt, rail } = westboundRail({ x: -6200, y: 6000 });
+  const { at: railAt, rail } = westboundRail({ x: -4000, y: 4600 });
   // Each Hauler starts 150 px short of where it will yank, with its bumper 110 px past that.
   const yankFrom = { open: FIELD, rail: railAt };
   const world = await testWorld({
@@ -400,7 +400,7 @@ function unladenSprint(at: Position, rail: ContourLockState, frames: number): nu
 test('A Hauler sprinting a contour rail feels its cargo hold it back along the rail', async () => {
   const seed = 43;
   ensureTerrain(seed);
-  const { at: railAt, rail } = westboundRail({ x: -6200, y: 6000 });
+  const { at: railAt, rail } = westboundRail({ x: -4000, y: 4600 });
   const world = await testWorld({
     seed,
     scene: {
@@ -435,7 +435,7 @@ test('A Hauler sprinting a contour rail feels its cargo hold it back along the r
 test('A Hauler hauling heavy cargo up to speed along a contour rail, knocked off the rail by a loose rock, flies on without a jolt when the server hands the hull back', async () => {
   const seed = 43;
   ensureTerrain(seed);
-  const { at: railAt, rail } = westboundRail({ x: -6200, y: 6000 });
+  const { at: railAt, rail } = westboundRail({ x: -4000, y: 4600 });
   const world = await testWorld({
     seed,
     scene: {

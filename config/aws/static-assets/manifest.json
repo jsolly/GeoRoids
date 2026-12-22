@@ -332,16 +332,16 @@
     },
     {
       "path": "/audio/sfx/contour-lock-1.mp3",
-      "sha256": "c72b157fd619b67c48926b4ab64a6a69cf5179f9a2627a456be8b5a730b3ca28",
-      "bytes": 20736,
-      "key": "sha256/c72b157fd619b67c48926b4ab64a6a69cf5179f9a2627a456be8b5a730b3ca28/audio/sfx/contour-lock-1.mp3",
+      "sha256": "6aec9434048753d350f0223f98f824ca23698c1657007aa63a8c09aa703cd0b3",
+      "bytes": 19872,
+      "key": "sha256/6aec9434048753d350f0223f98f824ca23698c1657007aa63a8c09aa703cd0b3/audio/sfx/contour-lock-1.mp3",
       "contentType": "audio/mpeg"
     },
     {
       "path": "/audio/sfx/contour-release-1.mp3",
-      "sha256": "508339ea0637703680cbce7754d820846c435890a7c62d64159d4ea7d004041a",
-      "bytes": 10896,
-      "key": "sha256/508339ea0637703680cbce7754d820846c435890a7c62d64159d4ea7d004041a/audio/sfx/contour-release-1.mp3",
+      "sha256": "89b874135d7bb3dcb59c893824a1742f04efd50c626d717a565c056a5f0ad03c",
+      "bytes": 17856,
+      "key": "sha256/89b874135d7bb3dcb59c893824a1742f04efd50c626d717a565c056a5f0ad03c/audio/sfx/contour-release-1.mp3",
       "contentType": "audio/mpeg"
     },
     {

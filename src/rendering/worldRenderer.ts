@@ -26,9 +26,10 @@ function sceneCapacity(phone: boolean): SceneCapacity {
   return {
     meshes: 512,
     rocks: 768,
-    floorLines: 4096,
-    lines: 768,
-    ribbonSegments: 2048,
+    // A crowded field beside Town Square has needed 7,332 floor lines: twice that, so none is dropped.
+    floorLines: 16384,
+    lines: 2048,
+    ribbonSegments: 8192,
     particles: phone ? PARTICLE_CAPS.phone : PARTICLE_CAPS.desktop,
   };
 }

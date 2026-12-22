@@ -110,6 +110,9 @@ function clipToDisc(
   return true;
 }
 
+/** Longer than any contour segment and its glow, so one that crosses the screen edge still draws. */
+const INFESTED_MARGIN = 80;
+
 /** The isolines a nest guard has infested, clipped to its influence disc, pulse on the floor. */
 function emitInfestedContours(
   frame: SceneFrame,
@@ -131,7 +134,10 @@ function emitInfestedContours(
       pad: 0,
     });
     for (const segment of segments) {
-      if (clipToDisc(segment.ax, segment.ay, segment.bx, segment.by, x, y, radius)) {
+      if (
+        frame.isVisible(segment.ax, segment.ay, INFESTED_MARGIN) &&
+        clipToDisc(segment.ax, segment.ay, segment.bx, segment.by, x, y, radius)
+      ) {
         pushLine(frame, 'floor', clipped.ax, clipped.ay, clipped.bx, clipped.by, infestedLook);
       }
     }

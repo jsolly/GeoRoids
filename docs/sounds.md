@@ -49,7 +49,7 @@ is not buried in the bass line. The same rule holds for effects (`lowEndFloor`
 in `generate.ts`): the impact sub, the blast, the hull plate, the furnace's
 swallow and a parting tow line keep everything above 40 Hz, mining chips and
 material bodies keep a little punch above 70 Hz, and every other one-shot
-(crack, debris, shatter, shots, tow launch and latch, pickups, contour, the
+(crack, debris, shatter, shots, tow launch and latch, pickups, the
 interface) is cut at 110 Hz, so a run of chips or a cable latch never piles up
 a sub block. The engine loops sit above 75 Hz (Hauler) and 95 Hz (Scout) and
 the tow strain above 90 Hz, so the low end is quiet until something breaks.
@@ -188,7 +188,7 @@ budgeted; wire them by calling `playCue` or `playStinger` from the owning event.
 | Resource Tap ejection and pickup | `tap-eject`, `loot-pickup` | Crystal phrase (see Resource orchestration) |
 | Loot break | `loot-break` | Light glassy burst |
 | Satellite collect, equip, break | `satellite-collect`, `satellite-equip`, `satellite-break` | Confirming arpeggio, seated click, crunch |
-| Contour lock, release, flick, blocked flick | `contour-*` | Magnetic clunk, soft release, swish, dull refusal |
+| Contour lock, release, flick, blocked flick | `contour-*` | Heavy coupling clunk with a low end that briefly ducks the score, unlatch and rush of air, swish, dull refusal |
 | Boost Coupling ignition | `boost` | Rocket ignition with a rising tail |
 | Scout scan | `scan` | Sweeping sonar ping |
 | Engine | loop | One loop per hull class: a pitched turbine on whole harmonics of the hull's note (Scout 110 Hz, Hauler 55 Hz), a plasma thrum pulsing six (Scout) or four (Hauler) times a second, a narrow band of air and a low roar; level, pitch and brightness follow thrust and speed and lean up through a turn |

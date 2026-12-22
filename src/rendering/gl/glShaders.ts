@@ -10,6 +10,7 @@ import {
   CONTOUR_RAIL_GLSL,
   FLOOR_LIGHT,
   FLOOR_LIGHT_GLSL,
+  FLOOR_MATERIAL_GLSL,
   RELIEF_GLSL,
   STAR_DUST_GLSL,
 } from '../scene/floorLook';
@@ -56,8 +57,8 @@ const OFFSCREEN = 'gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return;';
  * `u_widthScale` converts row widths to world units: 1 for world-sized lines,
  * world units per CSS pixel for the contour floor, whose ink is sized on screen.
  * Contour rows carry their level and rail in `i_tail.w` (`contourRowKey`; a hairline's level
- * is half-integer, so the lock never matches it); the lock lights the level `u_focus.w`,
- * only along the rail `u_focusRail` when that is not -1. With `u_floorLit` on (the
+ * is half-integer, so the lock never matches it); the lock lights the level `u_focusLine.x`,
+ * only along the rail `u_focusLine.y`, by distance along it (`i_tail.z`). With `u_floorLit` on (the
  * contour pass) the floor lights lift the dim ink around every ship, rock and hearth,
  * and the relief under each fragment (`u_floor`) shades it: ink on a slope facing the
  * key light or a floor light reads brighter than ink on its far side.
@@ -70,15 +71,14 @@ layout(location = 3) in vec4 i_tail;  // b, alpha, occlusion, contour level and 
 uniform float u_pixel;      // world units per device pixel
 uniform float u_height;     // draw height for depth testing
 uniform float u_widthScale; // world units per row width unit
-uniform vec4 u_focus;       // x, y, strength (0 = off), contour level
-uniform vec2 u_pulse;       // engage pulse radius, strength
-uniform float u_focusRail;  // the lit rail of the focus level; -1: all of them
+uniform vec3 u_focusLine;   // the lit contour level, its rail, the most light on it (0 = off)
 out vec2 v_local;
 out vec2 v_world;
 flat out float v_length;
 flat out vec4 v_style;
 flat out vec4 v_tail;
 flat out float v_focused;
+flat out float v_rail;
 ${CONTOUR_RAIL_GLSL}
 void main() {
   vec2 a = i_segment.xy;
@@ -90,10 +90,9 @@ void main() {
   float halfWidth = i_style.x * u_widthScale;
   float glow = i_style.y * u_widthScale;
   vec2 levelRail = contourRowLevelRail(i_tail.w);
-  bool onRail = u_focusRail < 0.0 || abs(levelRail.y - u_focusRail) < 0.5;
-  float focused = (u_focus.z > 0.0 || u_pulse.y > 0.0) && abs(levelRail.x - u_focus.w) < 0.25 && onRail
-    ? 1.0 : 0.0;
-  float lockMax = focused * (u_focus.z + u_pulse.y);
+  bool onRail = abs(levelRail.x - u_focusLine.x) < 0.25 && abs(levelRail.y - u_focusLine.y) < 0.5;
+  float focused = u_focusLine.z > 0.0 && onRail ? 1.0 : 0.0;
+  float lockMax = focused * u_focusLine.z;
   float reach = halfWidth + ${glslFloat(CONTOUR_LOCK_LOOK.widen)} * u_widthScale * lockMax
     + glow * (1.0 + ${glslFloat(CONTOUR_LOCK_LOOK.glowGrowth)} * lockMax) * 2.5 + u_pixel * 1.5;
   float along = mix(-reach, len + reach, a_corner.x);
@@ -103,6 +102,8 @@ void main() {
   v_length = len;
   v_style = vec4(halfWidth, glow, i_style.zw);
   v_tail = i_tail;
+  // A contour row keeps its distance along the rail where other lines keep their occlusion.
+  v_rail = i_tail.z;
   v_focused = focused;
   gl_Position = clipAt(world, u_height);
 }`;
@@ -114,11 +115,13 @@ flat in float v_length;
 flat in vec4 v_style;
 flat in vec4 v_tail;
 flat in float v_focused;
+flat in float v_rail;
 uniform float u_pixel;
 uniform float u_widthScale;
 uniform float u_glowAlpha;
-uniform vec4 u_focus;      // x, y, strength (0 = off), contour level
-uniform vec2 u_pulse;      // engage pulse radius, strength
+uniform vec4 u_focus;      // along, loop, way, strength
+uniform vec2 u_reach;      // ahead, behind
+uniform vec2 u_pulse;      // engage pulse reach, strength
 uniform vec3 u_focusColor;
 uniform float u_floorLit;  // 1: contour ink, lit by the floor lights
 uniform sampler2D u_floor;
@@ -144,7 +147,7 @@ void main() {
   float glowGain = 1.0;
   if (v_focused > 0.5) {
     // The lock look is sized in CSS pixels, like the contour ink it lights.
-    float lock = contourLock(v_world, u_focus, u_pulse);
+    float lock = railLight(v_rail + clamp(v_local.x, 0.0, v_length), u_focus, u_reach, u_pulse);
     float cssHalf = halfWidth / u_widthScale;
     float cssGlow = glowRadius / u_widthScale;
     glowGain = lockedInk(lock, u_focusColor, color, alpha, cssHalf, cssGlow);
@@ -158,7 +161,7 @@ void main() {
   core *= min(1.0, halfWidth / (u_pixel * 0.5));
   float glow = exp(-(d * d) / (glowRadius * glowRadius)) * (v_style.y > 0.0 ? u_glowAlpha * glowGain : 0.0);
   float light = (core + glow) * alpha;
-  outColor = vec4(color * light, min(1.0, core * alpha) * v_tail.z);
+  outColor = vec4(color * light, u_floorLit > 0.5 ? 0.0 : min(1.0, core * alpha) * v_tail.z);
 }`;
 
 const MESH_VERTEX_BODY = `
@@ -611,6 +614,7 @@ out vec4 outColor;
 ${SHADING_GLSL}
 ${SCENE_RECT_GLSL}
 ${RELIEF_GLSL}
+${FLOOR_MATERIAL_GLSL}
 ${STAR_DUST_GLSL}
 ${FLOOR_LIGHT_GLSL}
 void main() {
@@ -622,7 +626,7 @@ void main() {
     if (u_floorMap.w > 0.0) {
       vec4 relief = sampleRelief(u_floor, world, u_floorMap);
       n = reliefSampleNormal(relief);
-      floorColor = shadeRelief(relief, world, u_dustScale.x);
+      floorColor = shadeRelief(relief, world, u_world.xy, u_dustScale.x, n);
     }
     floorColor += starDust(world, u_world.xy, u_dustStreak, u_dustScale.x, u_dustScale.y);
     if (u_lightCount > 0) {

@@ -90,6 +90,8 @@ const ENGINE_TRAIL = {
   /** Engine level easing: spooling up is quick, winding down lingers. */
   riseMs: 70,
   fallMs: 120,
+  /** Passes that round the drawn path off, so a hairpin bends the plume instead of folding it. */
+  smoothing: 6,
   /** Samples kept per nozzle. */
   maxSamples: 128,
   /**
@@ -732,10 +734,25 @@ export class ShipScene {
     }
     // Older samples are spent or belong to a ribbon that already ended: forget them.
     trail.count = live;
+    this.smoothKnots(knots);
     for (let k = 0; k + 1 < knots; k++) {
       this.knot(this.knotA, s, k, knots, tint);
       this.knot(this.knotB, s, k + 1, knots, tint);
       pushRibbonSegment(frame, this.knotA, this.knotB);
+    }
+  }
+
+  /** Round the path off, holding both ends: the first stays on the bell. */
+  private smoothKnots(knots: number): void {
+    for (let pass = 0; pass < ENGINE_TRAIL.smoothing; pass++) {
+      for (const axis of [this.knotX, this.knotY]) {
+        let before = axis[0] as number;
+        for (let k = 1; k + 1 < knots; k++) {
+          const here = axis[k] as number;
+          axis[k] = (before + 2 * here + (axis[k + 1] as number)) / 4;
+          before = here;
+        }
+      }
     }
   }
 

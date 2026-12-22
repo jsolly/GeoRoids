@@ -1003,43 +1003,56 @@ function satelliteBreak(): Stereo {
 // Flight feedback
 // ---------------------------------------------------------------------------
 
+/**
+ * The hull catching a rail: a heavy coupling slams home (a sub drop, a low
+ * steel body and a hard bite on the same instant), then the rail it caught
+ * rings away in a fifth as the light runs down it both ways.
+ */
 function contourLock(): Stereo {
-  return oneShot(0.9, 12000, HALL, (bus, rng) => {
-    const sweep = supersaw(0.35, (t) => 220 + 440 * Math.min(1, t / 0.12), 3, 10, rng);
-    filter(sweep, 'lowpass', (t) => 400 + 4800 * Math.min(1, t / 0.12), 2.5);
-    shape(
-      sweep,
-      envelope([
-        [0, 0],
-        [0.1, 1],
-        [0.3, 0],
-      ])
+  return oneShot(1.1, 12000, { ...HALL, mix: 0.12 }, (bus, rng) => {
+    place(bus, saturate(subDrop(0.4, 150, 52, 0.028, 0.1), 1.8), 0, 1.25, 0);
+    const coupling = modes(
+      0.5,
+      [
+        { frequency: 118, gain: 0.8, decay: 0.09 },
+        { frequency: 187, gain: 0.5, decay: 0.07 },
+        { frequency: 331, gain: 0.3, decay: 0.05 },
+        { frequency: 742, gain: 0.16, decay: 0.03 },
+      ],
+      rng,
+      (t) => 1 + 0.2 * Math.exp(-t / 0.01)
     );
-    mixStereo(bus, widen(sweep, 0.8, 12001), 0, 0.3);
-    [76, 83].forEach((midi, k) => {
-      const blip = oscillator(0.12, midiHz(midi), 'square', 0);
-      filter(blip, 'lowpass', 4000, 0.8);
-      shape(blip, strike(0.002, 0.04));
-      place(bus, blip, 0.1 + k * 0.06, 0.22, k === 0 ? -0.25 : 0.25);
+    place(bus, saturate(coupling, 2.4), 0, 0.95, 0);
+    place(bus, crack(rng, 0.05, 0.006, 3200), 0, 1.1, 0);
+    // The second jaw closes a moment after the first.
+    place(bus, clampClank(rng, 410), 0.055, 0.6, 0.2);
+    [71, 78].forEach((midi, k) => {
+      const ring = fm(0.9, midiHz(midi), 2.01, (t) => 0.9 * Math.exp(-t / 0.09) + 0.12);
+      shape(ring, strike(0.012, 0.2 - k * 0.04));
+      place(bus, ring, 0.03, 0.3, k === 0 ? -0.55 : 0.55);
     });
-    place(bus, crack(rng, 0.03, 0.003, 6000), 0.1, 0.3, 0);
-    place(bus, subDrop(0.3, 120, 55, 0.02, 0.07), 0.1, 0.5, 0);
   });
 }
 
+/** The rail lets go: the jaws unlatch and the hull's held speed rushes out past the pilot. */
 function contourRelease(): Stereo {
-  return oneShot(0.6, 12100, SMALL_ROOM, (bus, rng) => {
-    const sweep = supersaw(0.3, (t) => 520 - 300 * Math.min(1, t / 0.2), 3, 10, rng);
-    filter(sweep, 'lowpass', (t) => 3200 - 2600 * Math.min(1, t / 0.2), 1.5);
+  return oneShot(0.9, 12100, SMALL_ROOM, (bus, rng) => {
+    place(bus, clampClank(rng, 520), 0, 0.3, 0);
+    const rush = noise(0.7, rng, 'pink');
+    filter(rush, 'bandpass', (t) => 420 + 2600 * Math.exp(-(((t - 0.12) / 0.13) ** 2)), 1.1);
     shape(
-      sweep,
+      rush,
       envelope([
         [0, 0],
-        [0.02, 1],
-        [0.25, 0],
+        [0.1, 1],
+        [0.26, 0.45],
+        [0.65, 0],
       ])
     );
-    mixStereo(bus, widen(sweep, 0.8, 12101), 0, 0.25);
+    mixStereo(bus, widen(rush, 1, 12101), 0, 0.9);
+    const fall = oscillator(0.45, (t) => 130 + 210 * Math.exp(-t / 0.12), 'triangle', 0);
+    shape(fall, strike(0.01, 0.13));
+    place(bus, fall, 0, 0.35, 0);
   });
 }
 

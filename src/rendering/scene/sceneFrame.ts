@@ -5,7 +5,7 @@
  */
 
 import type { ContourLevel } from '../../physics/terrain/contours';
-import { FLOOR_LIGHT, FLOOR_LIGHT_ROW, type FloorRelief } from './floorLook';
+import { type ContourFocus, FLOOR_LIGHT, FLOOR_LIGHT_ROW, type FloorRelief } from './floorLook';
 import type { MeshEntry } from './meshes';
 import { bankedReach } from './meshPlacement';
 import { ParticleRing } from './particles';
@@ -13,7 +13,12 @@ import type { RockForm } from './rockGeometry';
 import type { Rgb } from './shading';
 
 type ContourSegment = ContourLevel['segments'][number];
-export type ContourLayer = { index: number; segments: readonly ContourSegment[] };
+export type ContourLayer = {
+  index: number;
+  segments: readonly ContourSegment[];
+  /** The level's connected lines, by the `rail` its segments name. */
+  rails: ContourLevel['rails'];
+};
 
 /**
  * x, y, scale, angle | base, count, bank, lift | r, g, b, gloss | albedo, flash, glow, alpha |
@@ -28,7 +33,10 @@ export const ROCK_ROW = 40;
 /** Where a rock row's normalized outline offsets start. */
 export const ROCK_OFFSETS = 24;
 export const ROCK_MAX_VERTICES = 16;
-/** ax, ay, bx, by | halfWidth, glow, r, g | b, alpha, occlusion, 0 */
+/**
+ * ax, ay, bx, by | halfWidth, glow, r, g | b, alpha, occlusion, 0. The GL contour rows use the
+ * last two for the distance along the rail and the level and rail (`contourRowKey`).
+ */
 export const LINE_ROW = 12;
 /** One ribbon vertex: x, y, across (-1..1 over the width), heat | r, g, b, alpha. */
 export const RIBBON_VERTEX = 8;
@@ -88,21 +96,18 @@ export class SceneFrame {
   /** Floor lights (`FLOOR_LIGHT_ROW` floats each): ships, rocks and hearths lighting the ground. */
   readonly floorLights = new Float32Array(FLOOR_LIGHT.capacity * FLOOR_LIGHT_ROW);
   floorLightCount = 0;
-  /**
-   * Contour lock: the contour level `level` brightens around this point, in
-   * `color`, which is how the catchable track reads. Strength 0 turns it off.
-   * An engage pulse lights the same level in a ring `pulseRadius` from the
-   * point, at `pulseStrength` (0 when no pulse runs).
-   */
-  readonly contourFocus = {
-    x: 0,
-    y: 0,
+  /** Contour lock: the rail that brightens, and how its light runs along it. */
+  readonly contourFocus: ContourFocus = {
     level: 0,
-    /** The connected line of `level` that lights; -1 lights every line of the level. */
-    rail: -1,
+    rail: 0,
+    along: 0,
+    loop: 0,
+    way: 1,
     strength: 0,
-    color: [0, 0, 0] as Rgb,
-    pulseRadius: 0,
+    ahead: 1,
+    behind: 1,
+    color: [0, 0, 0],
+    pulseReach: 0,
     pulseStrength: 0,
   };
   /** Post: screen-edge pulse when the local ship is hit (0..1). */
@@ -499,9 +504,16 @@ export interface RibbonKnot {
   alpha: number;
 }
 
-function writeRibbonVertex(d: Float32Array, o: number, k: RibbonKnot, side: number): void {
-  d[o] = k.x + k.nx * k.halfWidth * side;
-  d[o + 1] = k.y + k.ny * k.halfWidth * side;
+function writeRibbonVertex(
+  d: Float32Array,
+  o: number,
+  k: RibbonKnot,
+  side: number,
+  x: number,
+  y: number
+): void {
+  d[o] = x;
+  d[o + 1] = y;
   d[o + 2] = side;
   d[o + 3] = k.heat;
   d[o + 4] = k.r;
@@ -513,6 +525,8 @@ function writeRibbonVertex(d: Float32Array, o: number, k: RibbonKnot, side: numb
 /**
  * Add one additive ribbon segment between two knots. A ribbon is a run of
  * segments that share their knots, so it is continuous however hard its path bends.
+ * On the inside of a bend tighter than the ribbon is wide an edge would run backwards and
+ * fold the segment over itself; it pinches to a point there instead.
  */
 export function pushRibbonSegment(frame: SceneFrame, a: RibbonKnot, b: RibbonKnot): void {
   if (frame.ribbonSegmentCount >= frame.capacity.ribbonSegments) {
@@ -521,11 +535,27 @@ export function pushRibbonSegment(frame: SceneFrame, a: RibbonKnot, b: RibbonKno
   }
   const d = frame.ribbons;
   const o = frame.ribbonSegmentCount * RIBBON_SEGMENT_VERTICES * RIBBON_VERTEX;
-  writeRibbonVertex(d, o, a, -1);
-  writeRibbonVertex(d, o + RIBBON_VERTEX, a, 1);
-  writeRibbonVertex(d, o + RIBBON_VERTEX * 2, b, 1);
-  writeRibbonVertex(d, o + RIBBON_VERTEX * 3, a, -1);
-  writeRibbonVertex(d, o + RIBBON_VERTEX * 4, b, 1);
-  writeRibbonVertex(d, o + RIBBON_VERTEX * 5, b, -1);
+  for (let side = -1; side <= 1; side += 2) {
+    let ax = a.x + a.nx * a.halfWidth * side;
+    let ay = a.y + a.ny * a.halfWidth * side;
+    let bx = b.x + b.nx * b.halfWidth * side;
+    let by = b.y + b.ny * b.halfWidth * side;
+    if ((bx - ax) * (b.x - a.x) + (by - ay) * (b.y - a.y) < 0) {
+      ax = (ax + bx) / 2;
+      ay = (ay + by) / 2;
+      bx = ax;
+      by = ay;
+    }
+    // The corners in draw order: a right, a left, b left | a right, b left, b right.
+    if (side < 0) {
+      writeRibbonVertex(d, o, a, side, ax, ay);
+      writeRibbonVertex(d, o + RIBBON_VERTEX * 3, a, side, ax, ay);
+      writeRibbonVertex(d, o + RIBBON_VERTEX * 5, b, side, bx, by);
+    } else {
+      writeRibbonVertex(d, o + RIBBON_VERTEX, a, side, ax, ay);
+      writeRibbonVertex(d, o + RIBBON_VERTEX * 2, b, side, bx, by);
+      writeRibbonVertex(d, o + RIBBON_VERTEX * 4, b, side, bx, by);
+    }
+  }
   frame.ribbonSegmentCount += 1;
 }

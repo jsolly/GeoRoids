@@ -353,10 +353,12 @@ export const CUES = {
     priority: 5,
   },
   'satellite-break': { ...base, asset: 'satellite-break', gainDb: -14, voices: 2, priority: 5 },
+  /** The rail catching the hull: a clunk with weight, and the score steps back for it. */
   'contour-lock': {
     ...base,
     asset: 'contour-lock',
-    gainDb: -15,
+    gainDb: -13.5,
+    duck: [4, 0.14],
     voices: 2,
     pitchJitter: 0,
     priority: 4,
@@ -364,7 +366,7 @@ export const CUES = {
   'contour-release': {
     ...base,
     asset: 'contour-release',
-    gainDb: -18,
+    gainDb: -16,
     voices: 2,
     pitchJitter: 0,
     priority: 3,

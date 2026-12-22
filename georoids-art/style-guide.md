@@ -238,7 +238,7 @@ flickers, and fades over 200 to 500 ms. Samples are laid from the bells' drawn
 positions along a curve through the hull's velocity at both frames and the path
 is rounded off, so the ribbon stays on the bells and curls around a turn without
 kinks even when frames come slowly; a hard turn shortens it, so a pivot leaves a
-thin hook rather than a ring. A spool-up throws a hot puff and sparks out of the
+thin hook rather than a ring. A spool-up throws a small puff of the crew's flame and sparks out of the
 bells.
 
 A hull banks up to 25 degrees into a turn. The near side foreshortens, the key

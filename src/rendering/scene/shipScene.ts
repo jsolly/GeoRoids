@@ -937,7 +937,7 @@ export class ShipScene {
     out.alpha = (samples[o + 7] as number) * (1 - progress) ** ENGINE_TRAIL.fadePower;
   }
 
-  /** A spool-up throws a hot puff and a few sparks out of the bell. */
+  /** A spool-up throws a small puff of the crew's flame and a few sparks out of the bell. */
   private ignitionPuff(
     frame: SceneFrame,
     ship: Ship,
@@ -949,21 +949,21 @@ export class ShipScene {
     const backY = Math.sin(ship.angle);
     const carryX = ship.velocity.x * GAME.FPS;
     const carryY = ship.velocity.y * GAME.FPS;
-    const size = ship.r * 0.32;
+    const size = ship.r * 0.22;
     frame.particles.spawn({
       x,
       y,
       vx: carryX + backX * ship.r * 2,
       vy: carryY + backY * ship.r * 2,
       t0: frame.time,
-      life: 0.16,
+      life: 0.14,
       size0: size,
-      size1: size * 2.2,
-      r: 1,
-      g: 0.97,
-      b: 0.92,
-      a: 0.85,
-      kind: PARTICLE_KIND.flash,
+      size1: size * 1.7,
+      r: flame[0],
+      g: flame[1],
+      b: flame[2],
+      a: 0.6,
+      kind: PARTICLE_KIND.glow,
       drag: 5,
       seed: this.random(),
     });

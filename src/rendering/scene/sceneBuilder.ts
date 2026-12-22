@@ -249,6 +249,8 @@ export class SceneBuilder {
   private readonly lastHealth = new Map<string, number>();
   private readonly exploding = new Set<string>();
   private readonly seenExploding = new Set<string>();
+  /** The crew in drawing priority, rebuilt each frame. */
+  private readonly hullOrder: Player[] = [];
   /** Shots whose impact burst already spawned: each hit bursts once, on the frame it lands. */
   private readonly burstShots = new WeakSet<object>();
   private readonly pendingBreaks: {
@@ -1008,7 +1010,17 @@ export class SceneBuilder {
       still ??= !cameraMotionAllowed();
       return still;
     };
+    // The local hull goes first: the earliest hull takes the first hero slot and is drawn on top.
+    const order = this.hullOrder;
+    order.length = 0;
     for (const player of inputs.players) {
+      if (player.id === localId) {
+        order.unshift(player);
+      } else {
+        order.push(player);
+      }
+    }
+    for (const player of order) {
       const ship = player.ship;
       const isLocal = player.id === localId;
       const crew: CrewRole = isLocal

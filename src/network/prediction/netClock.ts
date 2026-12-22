@@ -73,6 +73,26 @@ export class NetClock {
         : this.renderTick + 1 + Math.max(-RENDER_SLEW, Math.min(RENDER_SLEW, error * 0.05));
   }
 
+  /**
+   * The page paints, and flies the `owed` steps due since it last did, having dropped `dropped`
+   * more unflown because it stalled for longer than it catches up. The server flew those, so both
+   * clocks pass over them. No frame passed here while the page was stalled, so a snapshot heard
+   * meanwhile is dated to this paint: at the frame it was noted on it would look that much
+   * earlier than it came, and put the drawn timeline ahead of every snapshot.
+   */
+  catchUp(owed: number, dropped: number): void {
+    const late = dropped + Math.max(0, owed - 1);
+    for (const receipt of this.receipts) {
+      if (receipt.frame === this.frame) {
+        receipt.value -= late;
+      }
+    }
+    this.frame += dropped;
+    if (this.renderTick !== undefined) {
+      this.renderTick += dropped;
+    }
+  }
+
   /** The newest snapshot tick heard, or 0 before any. */
   newestSnapshotTick(): number {
     return Math.max(0, this.newestTick);
@@ -113,12 +133,12 @@ export class NetClock {
     }
     this.newestTick = Math.max(this.newestTick, tick);
     pushSample(this.receipts, this.frame, tick - this.frame);
-    if (ack !== undefined) {
+    // Only the first snapshot to acknowledge a pose measures its trip. A page that sends nothing
+    // while it is stalled hears the same acknowledgement over and over, later every time.
+    if (ack !== undefined && ack !== this.lastAck) {
       this.lastAck = ack;
-    }
-    if (ack !== undefined && ack > 0) {
       const slot = ack % SENT_CAPACITY;
-      if (this.sentSequences[slot] === ack) {
+      if (ack > 0 && this.sentSequences[slot] === ack) {
         pushSample(this.leads, this.frame, tick - (this.sentFrames[slot] ?? 0));
       }
     }

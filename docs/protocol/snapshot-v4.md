@@ -93,9 +93,11 @@ cannot apply it twice. Each pose says how many of those kicks its hull has felt
 (`kicked`, absent for none, refused above the row's own `count`). From the first
 pose that felt a kick the hull may fly as fast as that kick makes the velocity
 the server held before it, decaying once for each pose the browser numbers after
-it; the
-server never guesses from a pose's speed that a kick has landed. A new epoch starts the total over and is reserved for
-true teleports (respawn, rescue, furnace travel, a contour bridge), a blow that
+it; the server never guesses from a pose's speed that a kick has landed, however
+long the page hung before it felt one. Until then a further blow meets the hull at the
+velocity its waiting kicks will give it, so blows on a hung page do not each
+throw it from the same standstill. A new epoch starts the total over and is
+reserved for true teleports (respawn, rescue, furnace travel, a contour bridge), a blow that
 ends a rail ride, and refused poses.
 
 `mode` says who moves the hull. In `free` its browser does. `handoff` is the

@@ -1,5 +1,5 @@
 import { GAME } from '../../shared/constants/gameplay';
-import { consumeTickAccumulator } from '../../shared/gameClock';
+import { consumeTickAccumulator, GAME_TICK_MS } from '../../shared/gameClock';
 import { isTowCableUtility } from '../../shared/shipUtilities';
 import { boundedDiagnosticError } from '../../shared/stateDiagnostics';
 import { spiderHitRadius } from '../../shared/terrainSpider';
@@ -512,8 +512,11 @@ export class GameController {
 
     const elapsed = Number.isFinite(dtMs) ? Math.max(0, dtMs) : 1000 / GAME.FPS;
     this.simulationAccumulatorMs += elapsed;
-    const { frames, remainingMs } = consumeTickAccumulator(this.simulationAccumulatorMs);
+    const { frames, remainingMs, discardedMs } = consumeTickAccumulator(
+      this.simulationAccumulatorMs
+    );
     this.simulationAccumulatorMs = remainingMs;
+    this.networkManager.netClock.catchUp(frames, Math.round(discardedMs / GAME_TICK_MS));
 
     for (let frame = 0; frame < frames; frame++) {
       this.advanceSimulationFrame(currPlayer);

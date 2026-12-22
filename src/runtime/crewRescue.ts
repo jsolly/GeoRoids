@@ -43,7 +43,7 @@ export function readCrewRescue(): CrewRescueView {
           .getNonLocalPlayers()
           .filter(
             (other) =>
-              other.ship.downedUntil &&
+              (other.ship.downedUntil ?? 0) > 0 &&
               Math.hypot(
                 other.ship.position.x - pilot.ship.position.x,
                 other.ship.position.y - pilot.ship.position.y

@@ -28,6 +28,7 @@ const deploymentFiles = new Set([
   'config/app/astro.ts',
   'config/app/svelte.js', // Retained for historical release diffs.
   'config/app/svelte.ts',
+  // Retired Todoist destination. Kept so a historical diff still classifies as a server input.
   'config/server/debug-reports.json',
   'astro.config.ts',
   'astro.config.mjs',

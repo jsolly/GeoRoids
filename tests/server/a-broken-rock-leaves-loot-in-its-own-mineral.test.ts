@@ -50,7 +50,10 @@ test('A pilot shoots an ice rock and a rubble rock apart, and the shard and poin
           (drop.kind === 'shard' || drop.kind === 'points') &&
           Math.hypot(drop.position.x - rock.at.x, drop.position.y - rock.at.y) < 60
       );
-      expect(left.map((drop) => drop.kind).sort()).toEqual(['points', 'shard']);
+      expect(left.map((drop) => drop.kind).sort((a, b) => a.localeCompare(b))).toEqual([
+        'points',
+        'shard',
+      ]);
       expect(left.map((drop) => drop.mineral)).toEqual([rock.material, rock.material]);
     }
   }

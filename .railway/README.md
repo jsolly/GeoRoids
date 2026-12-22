@@ -115,9 +115,15 @@ not release that ownership, and no Railway CLI command does either: CLI
 whole-project plans can propose deleting resources the definition omits, so
 decide the owner model and prove a release procedure before any apply. Applying the definition is a separate decision
 for John, made only after reviewing an ownership-only plan and the complete
-live graph, and preserving unrelated staged work. The definition preserves the intentionally configured `TODOIST_API_TOKEN` without
-copying its value; Railway's planner treats an omitted service variable as a
-deletion request, so human-owned credentials must remain explicitly preserved.
+live graph, and preserving unrelated staged work. The definition does not
+declare `TODOIST_API_TOKEN`. The game server must not hold a Todoist API key;
+Railway and Vercel stay without one. Railway's planner treats an omitted
+service variable as a deletion request, so applying this definition would
+propose deleting a live `TODOIST_API_TOKEN` along with any other undeclared
+service variable. That apply remains a human decision. John deletes a live
+`TODOIST_API_TOKEN` or `GEOROIDS_DEBUG_REPORTS_SECTION_ID` in the Railway
+dashboard when he wants the service to match this source; an agent does not
+apply the definition to drop them.
 Follow [world operations](../docs/persistent-world.md) before volume,
 database, replica or recovery changes.
 

@@ -261,7 +261,7 @@ export class RegionalAsteroidField {
     for (let y = start.y; y <= end.y; y++) {
       for (let x = start.x; x <= end.x; x++) {
         const host = this.dormant.get(`${x},${y}`)?.find((rock) => rock.id === home.id);
-        if (host) {
+        if (host !== undefined) {
           return host;
         }
       }

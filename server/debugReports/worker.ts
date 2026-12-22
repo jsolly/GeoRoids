@@ -2,8 +2,8 @@ import { isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { MAX_DEBUG_REPORT_BYTES, parseDebugReportSubmission } from '../../shared/debugReports';
 import type { ReportWorkerReply, ReportWorkerRequest } from './client';
 import type { DebugReportConfiguration } from './configuration';
+import { LogSink, LogSinkError } from './logSink';
 import { DebugReportStore, ReportStoreError } from './store';
-import { TodoistDelivery, TodoistDeliveryError } from './todoist';
 
 if (isMainThread || !parentPort) {
   throw new Error('Debug report worker must run on a dedicated thread');
@@ -12,7 +12,7 @@ const port = parentPort;
 // Worker data is supplied only by the server-side constructor, never by HTTP input.
 const config: DebugReportConfiguration = workerData;
 const store = new DebugReportStore(config);
-const delivery = new TodoistDelivery(config);
+const delivery = new LogSink(config);
 let closed = false;
 let delivering = false;
 const reply = (message: ReportWorkerReply): void => port.postMessage(message);
@@ -31,9 +31,9 @@ async function deliverNext(): Promise<void> {
       } catch (error) {
         if (!closed) {
           const failure =
-            error instanceof TodoistDeliveryError
+            error instanceof LogSinkError
               ? error
-              : new TodoistDeliveryError('Todoist delivery is temporarily unavailable.', false);
+              : new LogSinkError('Debug report logging is temporarily unavailable.', false);
           const exponential = Math.min(900_000, 5_000 * 2 ** Math.min(report.attempts, 8));
           const delay = failure.blocked
             ? Math.max(900_000, failure.retryAfterMs)
@@ -71,13 +71,18 @@ async function deliverNext(): Promise<void> {
     delivering = false;
   }
 }
-const timer = setInterval(() => {
-  void deliverNext();
-}, 1_000);
+const timer =
+  config.holdDelivery === true
+    ? undefined
+    : setInterval(() => {
+        void deliverNext();
+      }, 1_000);
 port.on('message', (request: ReportWorkerRequest) => {
   if (request.type === 'close') {
     closed = true;
-    clearInterval(timer);
+    if (timer) {
+      clearInterval(timer);
+    }
     store.close();
     reply({ type: 'closed', requestId: request.requestId });
     port.close();
@@ -109,7 +114,9 @@ port.on('message', (request: ReportWorkerRequest) => {
       const receipt = store.accept(submission, request.address, request.health);
       reply({ type: 'result', requestId: request.requestId, receipt });
       statistics();
-      void deliverNext();
+      if (config.holdDelivery !== true) {
+        void deliverNext();
+      }
     }
   } catch (error) {
     reply({
@@ -124,4 +131,6 @@ port.on('message', (request: ReportWorkerRequest) => {
   }
 });
 statistics();
-void deliverNext();
+if (config.holdDelivery !== true) {
+  void deliverNext();
+}

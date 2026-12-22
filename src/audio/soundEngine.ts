@@ -309,8 +309,9 @@ class SoundEngine {
   /** Per-cue budget first, then the global cap; false when nothing may yield. */
   private makeRoom(cue: CueId, spec: CueSpec): boolean {
     const same = this.voices.filter((voice) => voice.cue === cue);
-    if (same.length >= spec.voices && same[0]) {
-      this.steal(same[0]);
+    const [oldest] = same;
+    if (same.length >= spec.voices && oldest !== undefined) {
+      this.steal(oldest);
     }
     if (this.voices.length < MAX_VOICES) {
       return true;

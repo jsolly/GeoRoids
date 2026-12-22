@@ -481,6 +481,8 @@ export const scenarios = {
         action: 'mine',
         rock: 'ore',
         shotIntervalMs: 420,
+        // The colossal block takes a long burst under software rendering: give it room to break.
+        timeoutMs: 90_000,
         hitWhenLanded: true,
         captures: { hit: 'hit', break: 'break', after: 'debris' },
         damageCaptures: [

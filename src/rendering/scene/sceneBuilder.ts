@@ -15,6 +15,7 @@ import { isResourceTapUtility } from '../../../shared/shipUtilities';
 import { TERRAIN } from '../../../shared/terrainConfig';
 import type { AsteroidMaterial, ImpactEvent, LootData, Position } from '../../../shared-types';
 import { PALETTE, VISUAL } from '../../constants';
+import { ROCK_BREAK_HOLD_MS } from '../../constants/rock-break';
 import { cameraMotionAllowed } from '../../constants/user-preferences';
 import { LootField } from '../../entities/loot/LootField';
 import { isProminentLoot, lootBob, lootPulse } from '../../entities/loot/lootRenderer';
@@ -134,7 +135,12 @@ const COURT_GAP = 5;
  * stay hidden through the hold and are born hot, cooling over `bornMs`. A rock
  * created within `matchMs` of a break and touching it is one of its fragments.
  */
-const ROCK_BREAK = { holdMs: 50, bornMs: 260, matchMs: 250, forgetMs: 600 } as const;
+const ROCK_BREAK = {
+  holdMs: ROCK_BREAK_HOLD_MS,
+  bornMs: 260,
+  matchMs: 250,
+  forgetMs: 600,
+} as const;
 /** Damaged rocks shed flakes above `flakeFrom` damage and vapour above `vapourFrom`, per second at full damage. */
 const ROCK_WEAR = { flakeFrom: 0.35, flakeRate: 9, vapourFrom: 0.62, vapourRate: 7 } as const;
 const WHITE_HOT: Rgb = [1.7, 1.65, 1.55];

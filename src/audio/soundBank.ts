@@ -13,7 +13,7 @@ export const LOOP_PAD_SECONDS = 0.3;
 export const SCORE_BPM = 120;
 const SCORE_BARS = 16;
 export const TITLE_BPM = 100;
-export const TITLE_BARS = 16;
+export const TITLE_BARS = 32;
 
 /**
  * The score's harmony, one chord per two bars. Chord-aware stingers ship one
@@ -59,6 +59,7 @@ export const SFX_ASSETS = {
   'shatter-metal': { kind: 'oneShot', variants: 3 },
   'shatter-glass': { kind: 'oneShot', variants: 3 },
   boom: { kind: 'oneShot', variants: 3 },
+  'smash-roll': { kind: 'oneShot', variants: 3 },
   'hull-plate': { kind: 'oneShot', variants: 4 },
   'hull-alarm': { kind: 'oneShot', variants: 1 },
   respawn: { kind: 'oneShot', variants: 1 },
@@ -105,7 +106,7 @@ export const SFX_ASSETS = {
 export const MUSIC_ASSETS = {
   title: { kind: 'loop', seconds: TITLE_LOOP_SECONDS },
   // Four stems of one arrangement, layered in by game intensity.
-  'score-pad': { kind: 'loop', seconds: SCORE_LOOP_SECONDS },
+  'score-cruise': { kind: 'loop', seconds: SCORE_LOOP_SECONDS },
   'score-pulse': { kind: 'loop', seconds: SCORE_LOOP_SECONDS },
   'score-drums': { kind: 'loop', seconds: SCORE_LOOP_SECONDS },
   'score-lead': { kind: 'loop', seconds: SCORE_LOOP_SECONDS },

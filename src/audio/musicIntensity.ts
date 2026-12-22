@@ -1,7 +1,7 @@
 /**
  * One number for how intense play feels right now, 0 (drifting alone) to 1
  * (a towed rock just smashed, the hull just took a hit). The adaptive score
- * maps it onto its stems: pad always, then pulse, drums and lead.
+ * maps it onto its stems: the cruise groove always, then pulse, drums and lead.
  *
  * Two kinds of input feed it:
  *   - moments the pilot hears (`noteCueActivity`): firing or mining in the last
@@ -9,6 +9,10 @@
  *     level for a while, then falls away linearly;
  *   - states that last (`setTowMotion`, `setNearbyPilots`, a travel route, a
  *     hunting spider) that keep a floor while they are true.
+ *
+ * Beside it runs the build-up (`readBuildUp`): how close the pilot is to a
+ * payoff the game can see coming. The score takes its low end away as it
+ * climbs and gives it back on the hit.
  *
  * Future events (discoveries, traps, world events, a build finishing) play a
  * cue and give it a row in `CUE_ENERGY`: the level it lifts the score to and
@@ -48,7 +52,7 @@ const FALL_SECONDS = 2.5;
 const NEARBY_VOLUME = 0.35;
 /**
  * Pilots flying close by lift a cruise a little, but never into the pulse
- * (which opens at 0.14): flying in company is still a calm pad, and the
+ * (which opens at 0.14): flying in company is still the open groove, and the
  * crew's engines and shots are its movement.
  */
 const NEARBY_PILOT_LEVEL = [0, 0.08, 0.12] as const;
@@ -61,8 +65,12 @@ interface Moment {
 }
 
 const moments = new Map<string, Moment>();
-let towMotion: number | null = null;
+let towing = false;
 let nearbyPilots = 0;
+/** 0..1 how near a contact the pilot can see coming is: cargo about to strike or be swallowed, the hull about to ram. */
+let approach = 0;
+/** The rock the pilot, or failing that a wingman close by, is wearing down: how worn its last chip left it, and until when that holds. */
+let wear = { own: false, level: 0, heldUntil: 0 };
 /** A moment this much above the current intensity re-reads the score at once. */
 const JUMP = 0.15;
 let onJump: (() => void) | undefined;
@@ -102,7 +110,43 @@ function noteMoment(
   }
 }
 
-export function noteCueActivity(cue: CueId, volumeScale: number, now = performance.now()): void {
+/** Share of a deposit's health spent at which its break starts to build, and where the build is complete. */
+const WEAR_BUILD = [0.3, 0.8] as const;
+/** Seconds a worn rock keeps the build up after its last chip, and then takes to let it go. */
+const WEAR_HOLD_SECONDS = 3;
+const WEAR_FALL_SECONDS = 1;
+/** A wingman's rock builds a little less, and never over the pilot's own. */
+const WING_WEAR = 0.8;
+/** Cues that resolve a build: the breath is let go on their frame. */
+const PAYOFFS: ReadonlySet<CueId> = new Set<CueId>([
+  'rock-break',
+  'tow-smash',
+  'furnace-swallow',
+  'hull-damage',
+  'ship-death',
+]);
+
+/** A cue sounded at `volumeScale` near the pilot; `progress` is how worn a chipped rock is. */
+export function noteCueActivity(
+  cue: CueId,
+  volumeScale: number,
+  progress = 0,
+  now = performance.now()
+): void {
+  if (volumeScale >= NEARBY_VOLUME) {
+    const own = cue === 'mining-hit';
+    if (own || (cue === 'wing-hit' && (!wear.own || now > wear.heldUntil))) {
+      wear = {
+        own,
+        level: own ? progress : progress * WING_WEAR,
+        heldUntil: now + WEAR_HOLD_SECONDS * 1000,
+      };
+    } else if (PAYOFFS.has(cue)) {
+      wear = { own: false, level: 0, heldUntil: 0 };
+      approach = 0;
+      onJump?.();
+    }
+  }
   const energy = CUE_ENERGY[cue];
   if (!energy || volumeScale < NEARBY_VOLUME) {
     return;
@@ -111,13 +155,14 @@ export function noteCueActivity(cue: CueId, volumeScale: number, now = performan
   noteMoment(cue, level * Math.min(1, 0.4 + volumeScale * 0.6), hold, now);
 }
 
-/**
- * The local pilot's towed rock: `speed` is its share of a hull's top speed, or
- * null without a tow. Hauling keeps the pulse and the drums in; a fast swing
- * is a build (`readBuildUp`), not a louder band.
- */
-export function setTowMotion(speed: number | null): void {
-  towMotion = speed === null ? null : Math.min(1, Math.max(0, speed));
+/** Whether the local pilot has a rock on the line: hauling keeps the pulse and the drums in. */
+export function setTowing(active: boolean): void {
+  towing = active;
+}
+
+/** 0..1 how close the nearest contact on the pilot's course is, read from the drawn world each frame. */
+export function setApproach(closeness: number): void {
+  approach = Math.min(1, Math.max(0, closeness));
 }
 
 /** Other pilots flying within sight of the local ship. */
@@ -135,7 +180,7 @@ export function readMusicIntensity(now = performance.now()): number {
       levels.push(level);
     }
   }
-  if (towMotion !== null) {
+  if (towing) {
     levels.push(0.5);
   }
   if (isRouteMusicActive()) {
@@ -150,26 +195,25 @@ export function readMusicIntensity(now = performance.now()): number {
   return Math.min(1, top + (second > 0.3 ? OVERLAP_BONUS : 0));
 }
 
-/** Share of a hull's top speed at which a towed rock's swing starts to build, and where the build is complete. */
-const BUILD_FROM = 0.2;
-const BUILD_FULL = 0.9;
-
 /**
- * 0..1 how far a towed rock's swing has built toward its smash. The score
- * thins out under a build (the drums and the lead step back, the tow riser
- * climbs), so the smash lands as a drop into silence and the band comes back
- * in on the hit, the way a riser leads into a drop.
+ * 0..1 how near the pilot is to a payoff: the rock under the laser worn close
+ * to breaking, cargo about to strike a rock or enter a furnace, the hull about
+ * to ram. The score holds its breath as it climbs (its lows and its kit fall
+ * away), so the hit lands in open space and the band drops back in on it.
  */
-export function readBuildUp(): number {
-  if (towMotion === null) {
-    return 0;
-  }
-  return Math.min(1, Math.max(0, (towMotion - BUILD_FROM) / (BUILD_FULL - BUILD_FROM)));
+export function readBuildUp(now = performance.now()): number {
+  const since = (now - wear.heldUntil) / 1000 / WEAR_FALL_SECONDS;
+  const held = Math.min(1, Math.max(0, 1 - since));
+  const [from, full] = WEAR_BUILD;
+  const worn = Math.min(1, Math.max(0, (wear.level - from) / (full - from)));
+  return Math.max(approach, worn * held);
 }
 
 /** A new flight or a reconnect starts calm. */
 export function resetMusicIntensity(): void {
   moments.clear();
-  towMotion = null;
+  towing = false;
+  approach = 0;
+  wear = { own: false, level: 0, heldUntil: 0 };
   nearbyPilots = 0;
 }

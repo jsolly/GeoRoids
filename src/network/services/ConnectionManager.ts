@@ -1961,7 +1961,7 @@ export class ConnectionManager {
             entityData.health > 0 &&
             !entityData.exploding
           ) {
-            playCue('furnace-reward');
+            playCue('ore-drop');
           }
           this.cargoDepositBaseline = { cargo, banked };
         }
@@ -2324,7 +2324,7 @@ export class ConnectionManager {
       return;
     }
     notifyRockImpacts(impacts);
-    playImpacts(impacts);
+    playImpacts(impacts, performance.now());
   }
 
   /**

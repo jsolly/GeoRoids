@@ -210,6 +210,28 @@ function laser(variant: number, heavy: boolean): Stereo {
 type Mineral = 'ice' | 'metal' | 'rubble' | 'crystal';
 const MINERALS: readonly Mineral[] = ['ice', 'metal', 'rubble', 'crystal'];
 
+/** Each mineral's chip knock: its pitch, and the ratio and level of its modes. */
+const CHIP_KNOCK_HZ: Record<Mineral, number> = { ice: 310, metal: 235, rubble: 165, crystal: 350 };
+const CHIP_KNOCK: Record<Mineral, ReadonlyArray<readonly [number, number]>> = {
+  ice: [
+    [1, 0.6],
+    [1.72, 0.3],
+  ],
+  metal: [
+    [1, 0.6],
+    [1.41, 0.35],
+    [2.2, 0.2],
+  ],
+  rubble: [
+    [1, 0.75],
+    [1.33, 0.4],
+  ],
+  crystal: [
+    [1, 0.5],
+    [1.5, 0.35],
+  ],
+};
+
 function hit(mineral: Mineral, variant: number): Stereo {
   const seed = 8000 + variant * 13 + MINERALS.indexOf(mineral) * 101;
   // Four takes a minor third apart in spread, so round-robin never repeats a shape.
@@ -233,6 +255,18 @@ function hit(mineral: Mineral, variant: number): Stereo {
       place(bus, crack(rng, 0.04, 0.003, 7000), 0, 0.4, 0);
       place(bus, thump(0.22, 150 * detune, 55, 0.05), 0, mineral === 'rubble' ? 0.6 : 0.3, 0);
       mixStereo(bus, widen(rattle(rng, 0.35, 900, 1800, 9000), 1, seed + 7), 0.01, 0.15);
+      // The knock in the rock's chest, 150-400 Hz, that gives a chip its size.
+      const knock = modes(
+        0.3,
+        CHIP_KNOCK[mineral].map(([ratio, gain], k) => ({
+          frequency: CHIP_KNOCK_HZ[mineral] * detune * ratio,
+          gain,
+          decay: 0.075 - k * 0.018,
+        })),
+        rng,
+        (t) => 1 + 0.18 * Math.exp(-t / 0.012)
+      );
+      place(bus, saturate(shape(knock, strike(0.0008, 0.07)), 2.2), 0, 1.1, 0);
       if (mineral === 'ice') {
         const glass = shards(rng, seconds, 2600 * detune, 9, 3.2);
         shape(glass, strike(0.0005, 0.08));
@@ -256,10 +290,10 @@ function hit(mineral: Mineral, variant: number): Stereo {
         mixStereo(bus, widen(clang, 0.5, seed), 0, 0.75);
         place(bus, debris(rng, 0.2, 700, 2500, 9000, 0.05), 0.003, 0.3, 0.2);
       } else if (mineral === 'rubble') {
-        const knock = noise(0.3, rng, 'brown');
-        filter(knock, 'lowpass', 1300 * detune, 1.2);
-        shape(knock, strike(0.001, 0.05));
-        place(bus, knock, 0, 1.3, 0);
+        const thud = noise(0.3, rng, 'brown');
+        filter(thud, 'lowpass', 1300 * detune, 1.2);
+        shape(thud, strike(0.001, 0.05));
+        place(bus, thud, 0, 1.3, 0);
         const gravel = debris(rng, 0.45, 900, 800, 6000, 0.12);
         mixStereo(bus, widen(gravel, 1, seed), 0.01, 0.55);
       } else {
@@ -319,7 +353,7 @@ function impactSub(variant: number): Stereo {
   return oneShot(0.8, seed, null, (bus) => {
     const drop = oscillator(0.8, (t) => to + (from - to) * Math.exp(-t / 0.035), 'sine', 0.25);
     // Its weight is in the first tenth of a second: about -10 dB by 150 ms, gone by half a second.
-    shape(drop, (t) => Math.min(1, t / 0.002) * Math.exp(-t / (0.1 + variant * 0.01)));
+    shape(drop, (t) => Math.min(1, t / 0.002) * Math.exp(-t / (0.11 + variant * 0.01)));
     // A little second harmonic lets a phone speaker hint at the weight.
     saturate(drop, 1.9);
     place(bus, drop, 0, 1, 0);
@@ -523,6 +557,45 @@ function boom(variant: number): Stereo {
     mixStereo(bus, widen(rumble(rng, 2.2, 280, 0.42), 1, seed + 2), 0, 0.55);
     place(bus, thump(0.9, 80, 36, 0.16), 0, 0.9, 0);
     setWidth(bus, 1.35);
+  });
+}
+
+/**
+ * The rest of a smash: boulders tumbling away for two seconds. A sub swell
+ * under the blast that shudders as it dies, a run of low knocks slowing and
+ * spreading across the field, and gravel raining after them.
+ */
+function smashRoll(variant: number): Stereo {
+  const seed = 9650 + variant;
+  return oneShot(2.8, seed, { ...SPACE, mix: 0.14 }, (bus, rng) => {
+    const shudder = oscillator(2.4, (t) => 46 - 7 * Math.min(1, t / 1.6), 'sine', 0.25);
+    shape(
+      shudder,
+      (t) =>
+        Math.min(1, t / 0.03) *
+        Math.exp(-t / 0.62) *
+        (0.72 + 0.28 * Math.sin(2 * Math.PI * (9 - 2.5 * t) * t))
+    );
+    place(bus, saturate(shudder, 1.7), 0, 0.9, 0);
+    mixStereo(bus, widen(rumble(rng, 2.4, 170, 0.6), 1, seed), 0.02, 0.7);
+    let at = 0.09;
+    for (let k = 0; k < 9; k++) {
+      const f = rng.range(78, 150) * (1 - 0.03 * k);
+      const boulder = modes(
+        0.5,
+        [
+          { frequency: f, gain: 0.7, decay: 0.1 },
+          { frequency: f * 1.62, gain: 0.35, decay: 0.06 },
+          { frequency: f * 2.9, gain: 0.18, decay: 0.04 },
+        ],
+        rng
+      );
+      const drift = (k / 9) * (variant % 2 === 0 ? -0.8 : 0.8);
+      place(bus, saturate(boulder, 2), at, 0.7 * Math.exp(-at / 0.8), drift);
+      at += 0.09 + 0.024 * k + rng.range(0, 0.05);
+    }
+    const gravel = rattle(rng, 2.2, 520, 700, 6500);
+    mixStereo(bus, widen(gravel, 1, seed + 1), 0.05, 0.4);
   });
 }
 
@@ -1377,11 +1450,11 @@ function trapWarning(): Stereo {
 // ---------------------------------------------------------------------------
 
 /**
- * A hull's engine: a pitched turbine (whole harmonics of the hull's note), a
- * plasma thrum that pulses a few times a second, a narrow band of air and a
- * low roar. The game glides its rate, level and low-pass with thrust, speed
- * and turning, so the turbine's note is what a player hears change; the air is
- * a seasoning, not a wash over the score.
+ * A hull's engine: a pitched turbine (whole harmonics of the hull's note) and
+ * a plasma thrum that pulses a few times a second, over a trace of air and
+ * roar. The game glides its rate, level and low-pass with thrust, speed and
+ * turning, so the turbine's note is what a player hears change, a line over
+ * the score rather than a wash of noise under it.
  */
 function engineLoop(heavy: boolean): Stereo {
   const seconds = 2;
@@ -1417,16 +1490,16 @@ function engineLoop(heavy: boolean): Stereo {
   const thrum = oscillator(render, base, 'saw', 0);
   filter(thrum, 'lowpass', heavy ? 420 : 640, 1.4);
   const pulse = heavy ? 4 : 6;
-  shape(thrum, (t) => 0.6 + 0.4 * Math.sin(2 * Math.PI * pulse * t) ** 2);
+  shape(thrum, (t) => 0.4 + 0.6 * Math.sin(2 * Math.PI * pulse * t) ** 2);
   mixStereo(bus, widen(thrum, 0.5, seed + 3), 0, heavy ? 0.3 : 0.2);
   const air = noise(render, rng, 'pink');
   filter(air, 'bandpass', heavy ? 1100 : 1800, 1.3);
   shape(air, (t) => 0.85 + 0.15 * Math.sin(2 * Math.PI * 1.5 * t));
-  mixStereo(bus, widen(air, 1, seed + 1), 0, heavy ? 0.1 : 0.12);
+  mixStereo(bus, widen(air, 1, seed + 1), 0, 0.03);
   const roar = noise(render, rng, 'brown');
   filter(roar, 'lowpass', heavy ? 320 : 220, 0.8, 0, 2);
   filter(roar, 'highpass', 70, 0.7, 0, 2);
-  mixStereo(bus, widen(roar, 1, seed + 2), 0, heavy ? 0.8 : 0.45);
+  mixStereo(bus, widen(roar, 1, seed + 2), 0, heavy ? 0.25 : 0.1);
   if (heavy) {
     const growl = fm(render, 55, 0.5, 1.6);
     filter(growl, 'lowpass', 400, 1);
@@ -1601,14 +1674,20 @@ function flightAirLoop(): Stereo {
 
 /**
  * A hard bank: air folding over the hull, a band of noise that swells and
- * sweeps up and back down in a third of a second with a low push under it,
+ * sweeps up and back down with a low push under it,
  * sweeping across the stereo field (the game pans it toward the turn).
  */
 function bankWhoosh(variant: number): Stereo {
-  const length = 0.42 + 0.05 * variant;
+  // Four gestures, not four copies: a flick, a long lean, a low heave and a bright slice.
+  const [length, top, peakAt] = (
+    [
+      [0.38, 2600, 0.1],
+      [0.9, 1900, 0.34],
+      [0.62, 1100, 0.2],
+      [0.5, 4200, 0.26],
+    ] as const
+  )[variant - 1] ?? [0.5, 2400, 0.16];
   return oneShot(length + 0.25, 14600 + variant, SMALL_ROOM, (bus, rng) => {
-    const top = 2400 + 420 * variant;
-    const peakAt = 0.12 + 0.02 * variant;
     const band = (t: number) =>
       t < peakAt ? 600 + (top - 600) * (t / peakAt) ** 1.5 : top * 0.6 ** ((t - peakAt) / 0.12);
     const swell = envelope(
@@ -1731,6 +1810,7 @@ export const SFX_RECIPES: Record<SfxAssetId, (variant: number) => Stereo> = {
   'shatter-metal': (v) => shatter('metal', v),
   'shatter-glass': (v) => shatter('glass', v),
   boom: (v) => boom(v),
+  'smash-roll': (v) => smashRoll(v),
   'hull-plate': (v) => hullPlate(v),
   'hull-alarm': () => hullAlarm(),
   respawn: () => respawn(),

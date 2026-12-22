@@ -4,6 +4,7 @@
 import { ROID } from '../../shared/constants/gameplay';
 import { IMPACT } from '../../shared/physics/impact';
 import type { AsteroidMaterial, ImpactEvent, Position } from '../../shared-types';
+import { ROCK_BREAK_HOLD_MS } from '../constants/rock-break';
 import { getRunningMixer } from './audioRuntime';
 import { playStinger } from './music';
 import { playCue } from './soundEngine';
@@ -25,7 +26,7 @@ interface RockDestruction {
  * a little over the attach rung, and earns no stinger: in a crew of three the
  * pilot's own breaks stay in front and a wingman's read as company.
  */
-const WING_BREAK_DB = -7;
+const WING_BREAK_DB = -5;
 /** Rocks remembered by who chipped them last; past this the oldest is forgotten. */
 const SHOOTER_MEMORY = 256;
 /** Whether the local pilot landed the last chip on each rock still in the field. */
@@ -48,7 +49,11 @@ export function noteRockChip(asteroidId: string, own: boolean): void {
  * client between frames; the shatter is drawn on the next presented scene,
  * so its sound is held for that frame rather than leading the picture.
  */
-const frameSounds: Array<{ queuedAt: number; play: () => void }> = [];
+const frameSounds: Array<{ queuedAt: number; play: (ageMs: number) => void }> = [];
+/** Rocks destroyed since the last frame: a knock at one of them is part of its break and stays silent. */
+const frameBreaks: Position[] = [];
+/** A knock this close (world units) to a rock breaking on the same frame belongs to the break. */
+const BREAK_COVERS = 220;
 /** A held sound older than this (ms) when its frame comes is dropped: the tab was hidden or the scene stalled. */
 const FRAME_SOUND_MAX_WAIT_MS = 250;
 /** Frame gaps longer than this (ms) are a stall, not the frame rate, and are left out of the average. */
@@ -79,6 +84,16 @@ function framePresentationDelay(): number {
   return Math.max(0, (PRESENT_SHARE * framePeriodMs) / 1000 - output);
 }
 
+/**
+ * Seconds from this frame to the one that draws a break's burst: what is left
+ * of the white-hot hold `ageMs` after the break, rounded up to whole frames,
+ * so the blast lands with the burst at any frame rate.
+ */
+function burstDelay(ageMs: number): number {
+  const frames = Math.ceil(Math.max(0, ROCK_BREAK_HOLD_MS - ageMs) / framePeriodMs);
+  return (frames * framePeriodMs) / 1000;
+}
+
 /** Voice every sound held for this frame; called once the frame's scene is built. */
 export function flushFrameSounds(now: number): void {
   if (lastFrameAt !== null && now - lastFrameAt < FRAME_GAP_MAX_MS) {
@@ -87,16 +102,19 @@ export function flushFrameSounds(now: number): void {
   lastFrameAt = now;
   const due = frameSounds.splice(0);
   for (const sound of due) {
-    if (now - sound.queuedAt <= FRAME_SOUND_MAX_WAIT_MS) {
-      sound.play();
+    const age = now - sound.queuedAt;
+    if (age <= FRAME_SOUND_MAX_WAIT_MS) {
+      sound.play(age);
     }
   }
+  frameBreaks.length = 0;
 }
 
 /** Forget chip owners and held sounds when a game session starts or ends. */
 export function resetWorldSounds(): void {
   chippedByPilot.clear();
   frameSounds.length = 0;
+  frameBreaks.length = 0;
   lastFrameAt = null;
   framePeriodMs = 1000 / 60;
 }
@@ -105,13 +123,14 @@ export function resetWorldSounds(): void {
 export function playRockDestroyed(event: RockDestruction, now: number): void {
   const own = chippedByPilot.get(event.asteroidId) === true;
   chippedByPilot.delete(event.asteroidId);
+  frameBreaks.push({ x: event.at.x, y: event.at.y });
   frameSounds.push({
     queuedAt: now,
-    play: () => voiceRockDestroyed(event, own),
+    play: (ageMs) => voiceRockDestroyed(event, own, ageMs),
   });
 }
 
-function voiceRockDestroyed(event: RockDestruction, own: boolean): void {
+function voiceRockDestroyed(event: RockDestruction, own: boolean, ageMs: number): void {
   const { at, material } = event;
   const delaySeconds = framePresentationDelay();
   if (event.consumedBy === 'furnace') {
@@ -129,6 +148,7 @@ function voiceRockDestroyed(event: RockDestruction, own: boolean): void {
     ...(material ? { material } : {}),
     intensity,
     delaySeconds,
+    burstSeconds: burstDelay(ageMs),
     ...(front ? {} : { levelDb: WING_BREAK_DB }),
   });
   if (event.towed === true) {
@@ -203,13 +223,18 @@ export function playShipDestroyed(at: Position, local: boolean): void {
 /** Rock-on-rock contacts gentler than this (speed change, px per tick) stay silent. */
 const ROCK_KNOCK_SPEED = 0.3;
 
+/** How far the gentlest clatter between loose rocks sits under the hardest, dB. */
+const CLATTER_RANGE_DB = 9;
+
 /**
  * Physical contacts the server saw near the pilot since its last broadcast.
  * The hardest blow to a hull or towed cargo knocks by its force (a crushing
  * blow at full weight) and the hardest clash between loose rocks clatters
- * quietly; the rest of the batch is left to the picture.
+ * quietly, fainter the gentler it was; the rest of the batch is left to the
+ * picture. They wait for the frame that draws them, where a rock breaking at
+ * the same spot swallows its own knock.
  */
-export function playImpacts(impacts: readonly ImpactEvent[]): void {
+export function playImpacts(impacts: readonly ImpactEvent[], now: number): void {
   let knock: ImpactEvent | undefined;
   let clatter: ImpactEvent | undefined;
   for (const impact of impacts) {
@@ -225,11 +250,22 @@ export function playImpacts(impacts: readonly ImpactEvent[]): void {
     ['rock-knock', clatter],
   ] as const) {
     if (impact) {
-      playCue(cue, {
-        at: impact.position,
-        // A cargo smash lands at full weight however the speed split.
-        intensity: impact.smash ? 1 : Math.min(1, impact.speed / IMPACT.HULL_CRUSH),
-      });
+      frameSounds.push({ queuedAt: now, play: () => voiceKnock(cue, impact) });
     }
   }
+}
+
+function voiceKnock(cue: 'impact' | 'rock-knock', impact: ImpactEvent): void {
+  const at = impact.position;
+  if (frameBreaks.some((spot) => Math.hypot(spot.x - at.x, spot.y - at.y) < BREAK_COVERS)) {
+    return;
+  }
+  // A cargo smash lands at full weight however the speed split.
+  const force = impact.smash ? 1 : Math.min(1, impact.speed / IMPACT.HULL_CRUSH);
+  playCue(cue, {
+    at,
+    intensity: force,
+    delaySeconds: framePresentationDelay(),
+    ...(cue === 'rock-knock' ? { levelDb: -CLATTER_RANGE_DB * (1 - force) } : {}),
+  });
 }

@@ -90,6 +90,7 @@ export class HudFx {
   private startedAt = Number.NaN;
   private landedAt = Number.NEGATIVE_INFINITY;
   private landedAmount = 0;
+  private landedSmall = false;
   private lastTick = Number.NEGATIVE_INFINITY;
   private orePulseAt = Number.NEGATIVE_INFINITY;
   private alarmAt = Number.NEGATIVE_INFINITY;
@@ -215,7 +216,9 @@ export class HudFx {
     const rolling = now - this.landedAt;
     if (rolling >= 0 && rolling < COUNT_ROLL_MS && now - this.lastTick >= COUNT_TICK_MS) {
       this.lastTick = now;
-      playCue('hud-count', { semitones: Math.round((rolling / COUNT_ROLL_MS) * 7) });
+      if (!this.landedSmall) {
+        playCue('hud-count', { semitones: Math.round((rolling / COUNT_ROLL_MS) * 7) });
+      }
     }
   }
 
@@ -234,7 +237,9 @@ export class HudFx {
         this.landedAmount =
           now - this.landedAt < CREDIT_FLASH_MS ? this.landedAmount + flyer.amount : flyer.amount;
         this.landedAt = now;
-        playCue('hud-credit');
+        this.landedSmall = flyer.fromShip;
+        // Points earned out on the field land as a light tick; the fanfare is a delivery's.
+        playCue(flyer.fromShip ? 'hud-ore' : 'hud-credit');
         continue;
       }
       project(p0, flyer.origin);

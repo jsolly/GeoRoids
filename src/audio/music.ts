@@ -1,8 +1,10 @@
 /**
  * The score: a title theme on the start screen and, in flight, four stems of
- * one arrangement (pad, pulse, drums, lead) that start on the same sample and
- * enter one by one as play heats up (`musicIntensity.ts`). A stem coming in
- * swells in from the next beat; one leaving fades over a couple of seconds.
+ * one arrangement (cruise, pulse, drums, lead) that start on the same sample
+ * and enter one by one as play heats up (`musicIntensity.ts`). A stem coming
+ * in swells in from the next beat; one leaving fades over a couple of seconds.
+ * As a payoff nears the score holds its breath: its low end and its kit fall
+ * away, and both drop back in on the hit.
  *
  * Stingers are musical accents voiced in the chord that is sounding when they
  * land, while the stems dip under them. Breaks and deliveries sound on the
@@ -45,42 +47,29 @@ import {
 } from './soundBank';
 import { planBoundPlayback } from './spatialAudio';
 
-const STEMS = ['score-pad', 'score-pulse', 'score-drums', 'score-lead'] as const;
+const STEMS = ['score-cruise', 'score-pulse', 'score-drums', 'score-lead'] as const;
 type StemId = (typeof STEMS)[number];
 
 /** Intensity at which each stem starts to enter and is fully in. */
 const STEM_GATES: Record<StemId, readonly [number, number]> = {
-  'score-pad': [-1, 0],
+  'score-cruise': [-1, 0],
   'score-pulse': [0.14, 0.3],
   'score-drums': [0.42, 0.55],
   'score-lead': [0.62, 0.8],
 };
 
 /**
- * Each stem's level against the composed balance. The pad carries a cruise on
- * its own, so it sits forward; the rest enter at the level they were written.
+ * The stems are written as one mix, so they all play at the same drive; each
+ * extra stem in takes a little off every other (`CROWD_TRIM`), so the full
+ * band lands about 3 dB over a cruise. Sections open and close with the
+ * action, and a payoff still stands over them because the score holds its
+ * breath first (`readBuildUp`).
  */
-const STEM_TRIM: Record<StemId, number> = {
-  'score-pad': 3,
-  'score-pulse': 1,
-  'score-drums': 1,
-  'score-lead': 1,
-};
-
-/**
- * The score never gets louder as play heats up: tension comes from the
- * arrangement (stems entering), not from the fader. A lone pad fills a calm
- * cruise; as the pulse, drums and lead come in, every stem steps back
- * (`CROWD_TRIM` for each other stem in), so the full band lands a little
- * under the cruise pad and a break or a smash stands well over the bed under
- * a mining run. Each stem plays at `SCORE_DRIVE` of its composed level, over
- * that crowd.
- */
-const SCORE_DRIVE = 0.85;
-const CROWD_TRIM = 0.3;
-/** How much of each stem a complete build (`readBuildUp`) takes away: the kit and the lead go, the harmony thins. */
+const SCORE_DRIVE = 0.56;
+const CROWD_TRIM = 0.08;
+/** How much of each stem a complete build takes away, on top of its lows: the kit and the lead go, the groove thins. */
 const BUILD_CUT: Record<StemId, number> = {
-  'score-pad': 0.35,
+  'score-cruise': 0.3,
   'score-pulse': 0.5,
   'score-drums': 0.9,
   'score-lead': 0.9,
@@ -130,7 +119,7 @@ interface StingerSpec {
 const STINGERS = {
   launch: {
     asset: 'stinger-launch',
-    level: 1.7,
+    level: 0.8,
     grid: 'none',
     duck: [0, 0],
     perChord: false,
@@ -240,7 +229,7 @@ let stems: Map<StemId, Loop> | null = null;
 /** Context time at which the score's loop position zero sounds. */
 let scoreOrigin = 0;
 let stemTargets: Record<StemId, number> = {
-  'score-pad': 1,
+  'score-cruise': 1,
   'score-pulse': 0,
   'score-drums': 0,
   'score-lead': 0,
@@ -351,6 +340,7 @@ function stopLoopNow(loop: Loop): void {
 
 function stopTick(): void {
   dropUntil = 0;
+  getRunningMixer()?.holdBreath(0);
   if (tick !== undefined) {
     clearInterval(tick);
     tick = undefined;
@@ -394,12 +384,12 @@ function stemLevels(level: number, build = 0): Record<StemId, number> {
     // Settle a barely-open stem to silence instead of letting it creep at -40 dB.
     eased[id] = x < 0.08 ? 0 : x;
   }
-  const crowd = STEMS.reduce((sum, id) => sum + (id === 'score-pad' ? 0 : eased[id]), 0);
+  const crowd = STEMS.reduce((sum, id) => sum + (id === 'score-cruise' ? 0 : eased[id]), 0);
   const drive = SCORE_DRIVE / (1 + CROWD_TRIM * crowd);
   const out = {} as Record<StemId, number>;
   for (const id of STEMS) {
     const thinned = 1 - BUILD_CUT[id] * build;
-    out[id] = Math.round(eased[id] * drive * STEM_TRIM[id] * thinned * 100) / 100;
+    out[id] = Math.round(eased[id] * drive * thinned * 100) / 100;
   }
   return out;
 }
@@ -434,10 +424,12 @@ function applyIntensity(): void {
   const previous = intensity;
   intensity = readMusicIntensity();
   const now = mixer.context.currentTime;
+  const build = readBuildUp();
+  mixer.holdBreath(build);
   if (now < dropUntil) {
     return;
   }
-  const next = stemLevels(intensity, readBuildUp());
+  const next = stemLevels(intensity, build);
   // A sudden surge (a break, a smash, a hit) brings the band in on the next
   // eighth note; a gentle rise still waits for the beat.
   const entry = nextGridTime(mixer, intensity - previous >= SURGE ? 'eighth' : 'beat');

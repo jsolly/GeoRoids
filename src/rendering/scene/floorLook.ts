@@ -119,7 +119,7 @@ const RELIEF = {
   deepTile: 2900,
   deepLevels: 17,
   deepWidth: 2.4,
-  deepInk: [0.075, 0.095, 0.27] as Rgb,
+  deepInk: [0.045, 0.056, 0.17] as Rgb,
   deepTone: 0.4,
   /**
    * Slopes are stored in the bake multiplied by this, so a half float keeps

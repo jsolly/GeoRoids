@@ -174,7 +174,7 @@ float g_sizePx;
 float g_wear;
 float g_heat;
 float g_along;
-float g_near = 0.0;// distance to the nearest edge
+float g_near = 0.0; // distance to the nearest edge
 vec2 g_across;    // and the slope beyond it
 float g_cleft;    // darkness of the valleys
 vec3 g_seam;      // light of the burning seams
@@ -202,9 +202,9 @@ void rockEdge(float d, float pair, float valley, vec2 across) {
     float strength = ROCK_VEIN[m] * (1.0 + 0.3 * g_wear + ${f(L.heatVein)} * g_heat) * taper * min(1.0, 0.35 + 0.65 * widthPx / drawn);
     float core = 1.0 - smoothstep(drawn * 0.5 - 0.5, drawn * 0.5 + 0.7, px);
     float reach = drawn * ${f(L.veinGlow)};
-    float bloom = exp(-px / (reach * 0.5)) * 0.3;
+    float bloom = exp(-px / (reach * 0.5)) * 0.4;
     vec3 hot = ROCK_VEIN_COLOR[m];
-    g_seam = max(g_seam, (mix(hot, vec3(1.0), 0.08 * core) * core + hot * bloom) * strength);
+    g_seam = max(g_seam, (mix(hot, vec3(1.0), 0.1 * core) * 1.25 * core + hot * bloom) * strength);
   }
 }
 ${ROCK_EDGE_GLSL}
@@ -334,8 +334,9 @@ vec4 rockPixel(int row, vec2 p, vec2 turn, float sizePx, int m, uint seed, float
   float line = (1.0 - smoothstep(rimPx * 0.35, rimPx * 0.35 + 1.0, fromRim)) * 0.75 + exp(-fromRim / (rimPx * 1.5)) * 0.4;
   c += mix(ident, hot, 0.45) * ROCK_RIM[m] * (${f(L.rimFloor)} + ${f(1 - L.rimFloor)} * side) * line * (0.72 + 0.5 * along);
 
-  // Everything so far stays under white; only blows, bursts and heat go past it.
-  c = min(c, vec3(1.12));
+  // Everything so far stays under white and keeps its hue; only blows, bursts and heat go past it.
+  float peak = max(c.r, max(c.g, c.b));
+  c = c * 1.2 / max(1.2, peak) + clamp(peak - 1.2, 0.0, 1.0) * 0.6 * sqrt(hot);
   if (scorch > 0.0) {
     vec2 pit = hit;
     float q = dot(p - pit, p - pit) * (0.8 + 0.6 * along);
@@ -344,16 +345,16 @@ vec4 rockPixel(int row, vec2 p, vec2 turn, float sizePx, int m, uint seed, float
   }
   if (flash > 0.0) {
     // The struck face jumps, the blow's light rakes the faces turned toward it, the contact burns.
-    vec3 blaze = mix(${glslVec3(SHADING.flashColor)}, ident, 0.75);
+    vec3 blaze = mix(${glslVec3(SHADING.flashColor)}, ROCK_LIT[m], 0.85);
     if (at.index == struckPlane) { c += blaze * ${f(L.flashGain)} * flash * (0.55 + 0.45 * r); }
     vec3 toward = vec3(hit * ${f(L.spillOut)} - p, ${f(L.spillHeight)} - at.height * 0.5);
     float far = length(toward);
     vec3 local = normalize(vec3(-slope, 1.0));
     float spill = max(dot(local, toward / far), 0.0) * exp(-far * far / ${f(L.spillReach * L.spillReach)});
-    c += blaze * spill * ${f(L.spillGain)} * flash;
+    c += blaze * spill * ${f(L.spillGain)} * flash * (1.0 - 0.45 * lit);
     vec2 spot = hit;
     float q = dot(p - spot, p - spot);
-    c += mix(blaze, vec3(1.0, 0.95, 0.86), 0.7) * flash * ${f(L.spotGain)} * (exp(-q / ${f(L.spotCore)}) + 0.35 * exp(-q / ${f(L.spotBloom)}));
+    c += mix(blaze, vec3(1.0, 0.95, 0.86), 0.4) * flash * ${f(L.spotGain)} * (exp(-q / ${f(L.spotCore)}) + 0.35 * exp(-q / ${f(L.spotBloom)}));
   }
   c += burstLight(world, n, at.height * size) * (mix(ROCK_LIT[m], vec3(1.0), 0.12)) * ${f(L.burstGain)};
   c *= 1.0 + ${f(L.heatLift)} * wearHeat;

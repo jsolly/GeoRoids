@@ -254,7 +254,7 @@ export class CanvasRocks {
     const spill =
       flash * L.spillGain * facing * Math.exp(-(far * far) / (L.spillReach * L.spillReach));
     for (const c of [0, 1, 2] as const) {
-      const own = Math.min(1.12, bite ? surface.deep[c] * 0.8 + color[c] * 0.3 : color[c] * shade);
+      const own = Math.min(1.2, bite ? surface.deep[c] * 0.8 + color[c] * 0.3 : color[c] * shade);
       const blaze = SHADING.flashColor[c] + (surface.identity[c] - SHADING.flashColor[c]) * 0.75;
       color[c] =
         (own +

@@ -220,7 +220,7 @@ void main() {
  * from the key and feathered, over the soft contact shadow round the foot.
  */
 /** Rocks under this radius in device pixels take a second sample along their edges. */
-const ROCK_FINE_PIXELS = 64;
+const ROCK_FINE_PIXELS = 200;
 
 const ROCK_ROW = `layout(location = 0) in vec4 i_a; // x, y, size, angle
 layout(location = 1) in vec4 i_b; // form row, seed, flash, alpha

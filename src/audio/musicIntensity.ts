@@ -72,7 +72,7 @@ let launchFlying = false;
 /** 0..1 how near a contact the pilot can see coming is: cargo about to strike or be swallowed, the hull about to ram, a bolt about to break a rock. */
 let approach = 0;
 /** The bolt or the cargo is gone from the drawn world up to this long (ms) before the break it caused arrives. */
-const APPROACH_HOLD_MS = 400;
+const APPROACH_HOLD_MS = 600;
 let approachHeldUntil = 0;
 /** The rock the pilot, or failing that a wingman close by, is wearing down: how worn its last chip left it, and until when that holds. */
 let wear = { own: false, level: 0, heldUntil: 0 };

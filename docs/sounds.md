@@ -455,8 +455,9 @@ pilot is to a payoff:
   over the pilot's own);
 - a bolt, the pilot's or a wingman's, within 40 frames of a rock its hit will
   break, where the pilot will hear it up close: most rocks end on one hit, so
-  only the bolt in flight announces the break. This one is acted on at once
-  rather than at the score's next look;
+  only the bolt in flight announces the break (`takesManyLaserHits` and
+  `loadoutRockDamage` in `shared/` say which hit is the last). This one is
+  acted on at once rather than at the score's next look;
 - towed cargo on course to strike a rock or enter a furnace within 110 frames;
 - the hull on course to ram a rock within 45 frames.
 

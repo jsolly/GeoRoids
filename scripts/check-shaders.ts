@@ -82,7 +82,7 @@ globalThis.georoidsShaderCheck = () => {
       stageGl,
       stage.stageMeshes(),
       stage.stageFloorLines(),
-      stage.stageGridLines(),
+      stage.stageGrids(),
       stage.stageStars()
     ).dispose();
   } catch (failure) {

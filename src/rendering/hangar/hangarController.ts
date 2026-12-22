@@ -384,7 +384,9 @@ export class HangarStageController {
     const width = Math.max(1, this.host.clientWidth);
     const height = Math.max(1, this.host.clientHeight);
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const now = this.stageTime + Math.min(PACE.stepMs, page - this.lastFrameAt);
+    const took = Math.max(0, page - this.lastFrameAt);
+    const step = Math.min(PACE.stepMs, took);
+    const now = this.stageTime + step;
     this.stageTime = now;
     this.keepPace(page);
     if (this.pointer && !this.dragging && this.subject?.kind === 'ship') {
@@ -396,7 +398,7 @@ export class HangarStageController {
     this.stage.focus = this.frameRect(clear);
     const frame = this.stage.frame(now, width, height);
     this.lastFrame = frame;
-    for (const event of this.stage.drain(now)) {
+    for (const event of this.stage.drain(now, took > 0 ? step / took : 1)) {
       this.voice(event);
     }
     if (this.model && this.uploaded !== this.stage.parts) {

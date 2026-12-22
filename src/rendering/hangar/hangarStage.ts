@@ -190,7 +190,8 @@ export class HangarStage {
   private states: PartState[] = [];
   private explodedState = false;
   private finalSeatAt = -Infinity;
-  private readonly pending: { at: number; event: StageEvent }[] = [];
+  /** Moments to voice, by stage time; `lead` is how much sooner, in real ms, a sound must start. */
+  private pending: { at: number; lead?: number; event: StageEvent }[] = [];
   private yaw = -0.62;
   elevation = (32 * Math.PI) / 180;
   private lastTurnAt = -Infinity;
@@ -398,7 +399,7 @@ export class HangarStage {
     }
     if (!exploded) {
       this.finalSeatAt = lastEnd;
-      this.pending.push({ at: Math.max(now, lastEnd - SERVO_LEAD_MS), event: { kind: 'servo' } });
+      this.pending.push({ at: lastEnd, lead: SERVO_LEAD_MS, event: { kind: 'servo' } });
       const slots = new Map<LoadoutSlot | null, number>();
       for (const [index, part] of this.parts.entries()) {
         if (part.travel > 0) {
@@ -414,12 +415,20 @@ export class HangarStage {
     return true;
   }
 
-  /** Events whose moment has come. */
-  drain(now: number): StageEvent[] {
+  /**
+   * Events whose moment has come. `rate` is how fast the stage's clock runs
+   * against real time (1 unless a slow machine holds it back): sounds play in
+   * real time, so one that leads its picture starts later on a slower clock.
+   */
+  drain(now: number, rate: number): StageEvent[] {
     const due: StageEvent[] = [];
-    while (this.pending.length > 0 && (this.pending[0] as { at: number }).at <= now) {
-      due.push((this.pending.shift() as { event: StageEvent }).event);
-    }
+    this.pending = this.pending.filter(({ at, lead = 0, event }) => {
+      if (at - lead * rate > now) {
+        return true;
+      }
+      due.push(event);
+      return false;
+    });
     return due;
   }
 

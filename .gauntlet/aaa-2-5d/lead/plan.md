@@ -154,6 +154,12 @@ Builders and critics act on these; the lead adopts the tools in `docs/asset-pipe
 
 - **`harness.lock` is only for recordings and live play.** On 2026-12-22 it had 13 jobs waiting, some for an hour. Run Vitest, `e2e` tests included, through `gate-slot.sh`: those scenarios step the world by hand, so a busy machine cannot change their result. Start a stack (`stack.mjs start`) with no lock, before you queue. Hold the lock for one capture command at a time, and queue only the scenarios you will look at.
 
+## Disk space (John, 2026-12-22: "clean up as you go")
+
+- **Agents:** when your step ends, delete the scratch only you made and nobody will read again: code copies and mutation trees, `git worktree` checkouts (`git worktree remove`), rendered sounds, frame dumps and failed or superseded takes. Keep the takes the next capture agent or critic reads, and commit anything worth keeping first.
+- **Lead:** after every critic round, run `df -h /` and size the scratchpad. Delete earlier rounds' takes and blind sets once their verdict is read, keeping the latest round of each piece. Below 10 GB free, clean up before starting another workflow.
+- **Before deleting:** look inside, check that no running process or recent agent transcript names it, and that no link or uncommitted work depends on it. Use full literal paths. Never clear the authoring tools (`tools`, `bpyvenv`), the reference downloads (`dl-*`), `keys`, or a folder another agent is using.
+
 ## Production world wipe
 
 John approved the production world wipe on 2026-12-15 at 11:43 UTC ("Wipe approved"). The wipe goes with the eventual merge of gauntlet/aaa-2-5d to main, because protocol v4 has no backward compatibility. Nothing has been wiped yet. At 11:46 UTC John added: "I am actually fine if you do this in a browser. This is just a game I play by myself or with a friend." So when the merge is ready, the lead does the wipe itself, in order: wipe, then merge, then verify the Railway release. It uses the Railway MCP connector, the route AGENTS.md names, and falls back to the Railway dashboard in a browser only if the connector cannot do the wipe. It reports what it wiped and when.

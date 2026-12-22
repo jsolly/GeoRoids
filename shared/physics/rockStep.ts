@@ -3,17 +3,21 @@ import { tickAsteroidBoost } from '../asteroidBoost';
 import { stepAsteroidMotionInto } from '../asteroidMotion';
 import { stepContourAsteroid } from '../contourAsteroid';
 import type { FurnaceField } from '../furnaceField';
-import { shedExcessMotion } from './body';
-import { settleFragment } from './fragments';
+import { regainExcessMotion, shedExcessMotion } from './body';
+import { settleFragment, unsettleFragment } from './fragments';
 
-/** The parts of a rock one belt tick moves. */
-interface SteppedRock {
+/** The parts of a rock free drift moves. */
+export interface DriftingRock {
   position: Position;
   velocity: Velocity;
   angularVelocity: number;
+  fragment?: AsteroidData['fragment'];
+}
+
+/** The parts of a rock one belt tick moves. */
+interface SteppedRock extends DriftingRock {
   boost?: AsteroidBoost | null;
   contourRider?: AsteroidData['contourRider'];
-  fragment?: AsteroidData['fragment'];
 }
 
 /**
@@ -34,4 +38,30 @@ export function stepRockMotion(rock: SteppedRock, size: number, furnaces?: Furna
     settleFragment(rock);
   }
   return speedSq;
+}
+
+/**
+ * Carry a rock's free drift `ticks` ticks on, or back when negative, drag
+ * included: where it stands and how fast it goes on the tick a pose was flown
+ * for, when nothing else touches it. A knocked rock slows every tick
+ * (`shedExcessMotion`), so a late blow repeated against the speed it has now
+ * would be softer than the one the pilot felt.
+ */
+export function driftRock(rock: DriftingRock, ticks: number): void {
+  for (let tick = 0; tick < ticks; tick++) {
+    rock.position.x += rock.velocity.x;
+    rock.position.y += rock.velocity.y;
+    shedExcessMotion(rock);
+    if (rock.fragment) {
+      settleFragment(rock);
+    }
+  }
+  for (let tick = 0; tick > ticks; tick--) {
+    if (rock.fragment) {
+      unsettleFragment(rock);
+    }
+    regainExcessMotion(rock);
+    rock.position.x -= rock.velocity.x;
+    rock.position.y -= rock.velocity.y;
+  }
 }

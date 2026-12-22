@@ -268,7 +268,6 @@ export class GameEngine {
     {
       probe: (actor, pose, incoming, tick) =>
         this.contactCombat.poseContact(actor, pose, incoming, tick, false),
-      frame: () => this.gameTime,
       commit: (actor, pose, incoming, tick) => {
         this.contactCombat.poseContact(actor, pose, incoming, tick, true);
       },

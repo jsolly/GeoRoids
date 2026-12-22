@@ -92,7 +92,8 @@ its position, so a kick never opens an epoch and a lost or repeated snapshot
 cannot apply it twice. Each pose says how many of those kicks its hull has felt
 (`kicked`, absent for none, refused above the row's own `count`). From the first
 pose that felt a kick the hull may fly as fast as that kick makes the velocity
-the server held before it, decaying from the tick that pose was flown for; the
+the server held before it, decaying once for each pose the browser numbers after
+it; the
 server never guesses from a pose's speed that a kick has landed. A new epoch starts the total over and is reserved for
 true teleports (respawn, rescue, furnace travel, a contour bridge), a blow that
 ends a rail ride, and refused poses.
@@ -108,9 +109,18 @@ rejection.
 
 Each `update` pose may carry `motionTick`, the server tick the browser
 flew it for by its snapshot clock (`src/network/prediction/netClock.ts`); the
-server checks a late pose against rocks rewound to that tick, at most
+server checks a late pose against rocks run back to that tick, at most
 `SHIP_CONTACT.MAX_REWIND_TICKS` (the 60 steps a page that paints late may owe),
-and refuses a negative or fractional value. The browser runs a rock whose
+one read before its frame is next, as when the trip has just got shorter,
+against rocks carried on to it, at most the 150 ms jitter window,
+and refuses a negative or fractional value. A knocked rock sheds speed every
+tick, so it is run back with that drag undone (`driftRock` in
+`shared/physics/rockStep.ts`): the blow is the one the browser felt, never one
+from the slower rock it has become. A rock that has since settled at its drift
+ceiling no longer says how fast it came, and is run back at the ceiling. A
+browser measuring its clock afresh, as a tab shown again does, stamps the ticks
+of its old measure until a snapshot replaces it, then keeps the trip it knew
+until a pose is acknowledged. The browser runs a rock whose
 snapshot is newer than the step it is flying back to that step the same way.
 Ship-on-rock contact for a hull its browser flies is read from these poses
 (`ContactCombat.poseContact`): the browser resolves the contact with the shared
@@ -139,10 +149,12 @@ the rammer draws the rock where the server is about to put it. A
 pose claiming a bounce off a rock the server does not have, or faster than the
 server's bounce, fails the velocity check like any over-speed pose
 (`tests/server/rams-under-latency-keep-every-pilot-in-step.test.ts`).
-A lost segment holds every pose behind it, so the server reads the knockback a
-pose flies under at its `motionTick`, never before the previous accepted pose
-and never more than `SHIP_CONTACT.MAX_REWIND_TICKS` back; displacement credit
-still runs on server time. Travel credited across a hold that its released poses
+The server ages the knockback a pose flies under by the poses the browser has
+numbered since it began, one for each step it flew and decayed, never by
+`motionTick`: a browser that has just measured its latency stamps its next step
+many ticks on. A lost segment holds every pose behind it, so that count may
+trail server time, by at most `SHIP_CONTACT.MAX_REWIND_TICKS`; displacement
+credit still runs on server time. Travel credited across a hold that its released poses
 have not yet spent stays in a reserve, bounded by one gap's catch-up, for 150 ms
 after it was last earned or drawn on, and a later hold's release keeps it: under
 loss one hold often follows another, and the second releases poses flown during

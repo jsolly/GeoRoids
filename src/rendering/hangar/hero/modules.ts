@@ -7,7 +7,7 @@
  */
 
 import type { ShipModuleId } from '../../../../shared/loadout';
-import { HERO, type Solid, section, type Vec3 } from './solid';
+import { HERO, type HeroMaterial, type Solid, section, type Vec3 } from './solid';
 
 const { paint, ceramic, steel, mech, glass, hot, light, rubber, copper, amber, slate, foil } = HERO;
 
@@ -22,7 +22,7 @@ function bell(
   throat: number,
   mouth: number,
   length: number,
-  options: { sides?: number; wall?: number; ribs?: number; neck?: typeof copper } = {}
+  options: { sides?: number; wall?: number; ribs?: number; neck?: HeroMaterial } = {}
 ): void {
   const sides = options.sides ?? 20;
   const wall = options.wall ?? 0.007;

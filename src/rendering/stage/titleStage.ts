@@ -28,9 +28,10 @@ import {
   type StageBox,
   type StageFrame,
   type StageLanding,
+  type StageLines,
   type StageMeshKey,
   stageFloorLines,
-  stageGridLines,
+  stageGrids,
   stageMeshes,
   stagePortraitFrame,
   stageStars,
@@ -102,7 +103,7 @@ function createBackend(
   meshes: Readonly<Record<StageMeshKey, StageMesh>>
 ): StageBackend | null {
   const floor = stageFloorLines();
-  const grid = stageGridLines();
+  const grids = stageGrids();
   const stars = stageStars();
   if (forcedWorldBackend(window.location.search) !== 'canvas2d') {
     const gl = canvas.getContext('webgl2', {
@@ -113,7 +114,7 @@ function createBackend(
       powerPreference: 'high-performance',
     });
     if (gl) {
-      const renderer = new GlStageRenderer(gl, meshes, floor, grid, stars);
+      const renderer = new GlStageRenderer(gl, meshes, floor, grids, stars);
       return { draw: (frame, dpr) => renderer.draw(frame, dpr), dispose: () => renderer.dispose() };
     }
   }
@@ -121,7 +122,7 @@ function createBackend(
   if (!context) {
     return null;
   }
-  const renderer = new CanvasStageRenderer(context, meshes, floor, grid, stars);
+  const renderer = new CanvasStageRenderer(context, meshes, floor, grids, stars);
   return { draw: (frame, dpr) => renderer.draw(frame, dpr), dispose() {} };
 }
 
@@ -362,12 +363,12 @@ export function mountTitleStage(
       if (!context) {
         return out;
       }
-      const empty = { segments: new Float32Array(0), index: new Uint8Array(0) };
+      const bare: StageLines = { segments: new Float32Array(0), index: new Uint8Array(0) };
       const painter = new CanvasStageRenderer(
         context,
         meshes,
-        { segments: empty.segments, ink: new Float32Array(0) },
-        empty,
+        { segments: bare.segments, ink: new Float32Array(0) },
+        { deck: bare, scout: bare, hauler: bare },
         []
       );
       for (const id of SHIP_KIT_IDS) {

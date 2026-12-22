@@ -23,11 +23,12 @@ import {
   FLOOR_INK_FLOATS,
   floorInk,
   GRID_COLOR,
+  GRID_WEIGHTS,
   isHull,
   type StageDecal,
   type StageFloor,
   type StageFrame,
-  type StageLines,
+  type StageGrids,
   type StageMeshInstance,
   type StageMeshKey,
   type StageReflection,
@@ -86,7 +87,7 @@ export class CanvasStageRenderer {
     private readonly ctx: CanvasRenderingContext2D,
     private readonly meshes: Readonly<Record<StageMeshKey, StageMesh>>,
     private readonly floor: StageFloor,
-    private readonly grid: StageLines,
+    private readonly grids: StageGrids,
     private readonly stars: readonly StageStreak[]
   ) {}
 
@@ -247,32 +248,34 @@ export class CanvasStageRenderer {
   }
 
   private gridLines(frame: StageFrame): void {
-    const { view, grid } = frame;
+    const { view } = frame;
     const ctx = this.ctx;
-    const segments = this.grid.segments;
-    const ca = Math.cos(grid.angle);
-    const sa = Math.sin(grid.angle);
-    const scale = grid.radius;
     const p0 = this.p0;
     const p1 = this.p1;
-    for (const heavy of [0, 1]) {
-      ctx.beginPath();
-      for (let i = 0; i < this.grid.index.length; i++) {
-        if (this.grid.index[i] !== heavy) {
-          continue;
+    for (const grid of frame.grids) {
+      const { segments, index } = this.grids[grid.lines];
+      const ca = Math.cos(grid.angle);
+      const sa = Math.sin(grid.angle);
+      const scale = grid.radius;
+      for (const [weight, look] of GRID_WEIGHTS.entries()) {
+        ctx.beginPath();
+        for (let i = 0; i < index.length; i++) {
+          if (index[i] !== weight) {
+            continue;
+          }
+          const ax = (segments[i * 4] as number) * scale;
+          const ay = (segments[i * 4 + 1] as number) * scale;
+          const bx = (segments[i * 4 + 2] as number) * scale;
+          const by = (segments[i * 4 + 3] as number) * scale;
+          projectPoint(view, grid.x + ca * ax - sa * ay, grid.y + sa * ax + ca * ay, grid.z, p0);
+          projectPoint(view, grid.x + ca * bx - sa * by, grid.y + sa * bx + ca * by, grid.z, p1);
+          ctx.moveTo(p0.x, p0.y);
+          ctx.lineTo(p1.x, p1.y);
         }
-        const ax = (segments[i * 4] as number) * scale;
-        const ay = (segments[i * 4 + 1] as number) * scale;
-        const bx = (segments[i * 4 + 2] as number) * scale;
-        const by = (segments[i * 4 + 3] as number) * scale;
-        projectPoint(view, grid.x + ca * ax - sa * ay, grid.y + sa * ax + ca * ay, grid.z, p0);
-        projectPoint(view, grid.x + ca * bx - sa * by, grid.y + sa * bx + ca * by, grid.z, p1);
-        ctx.moveTo(p0.x, p0.y);
-        ctx.lineTo(p1.x, p1.y);
+        ctx.strokeStyle = rgba(GRID_COLOR, grid.alpha * look.alpha);
+        ctx.lineWidth = look.halfWidth * 2;
+        ctx.stroke();
       }
-      ctx.strokeStyle = rgba(GRID_COLOR, grid.alpha * (heavy ? 0.75 : 0.4));
-      ctx.lineWidth = heavy ? 1.1 : 0.8;
-      ctx.stroke();
     }
   }
 
@@ -490,12 +493,17 @@ export class CanvasStageRenderer {
     if (c.depth <= 1) {
       return;
     }
-    const ex = projectPoint(view, decal.x + reach, decal.y, decal.z, this.p1);
-    const ax = ex.x - c.x;
-    const ay = ex.y - c.y;
-    const ey = projectPoint(view, decal.x, decal.y + reach, decal.z, this.p2);
-    const bx = ey.x - c.x;
-    const by = ey.y - c.y;
+    // Measured close in: a wide decal's rim can lie behind the launch's close camera.
+    const step = reach * 0.1;
+    const ex = projectPoint(view, decal.x + step, decal.y, decal.z, this.p1);
+    const ey = projectPoint(view, decal.x, decal.y + step, decal.z, this.p2);
+    if (ex.depth <= 1 || ey.depth <= 1) {
+      return;
+    }
+    const ax = (ex.x - c.x) * 10;
+    const ay = (ex.y - c.y) * 10;
+    const bx = (ey.x - c.x) * 10;
+    const by = (ey.y - c.y) * 10;
     ctx.save();
     ctx.transform(ax, ay, bx, by, c.x, c.y);
     const gradient = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);

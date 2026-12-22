@@ -17,6 +17,7 @@ import {
   FLOOR_INK_FLOATS,
   FLOOR_INK_GLSL,
   GRID_COLOR,
+  GRID_WEIGHTS,
   isHull,
   packInk,
   STAGE_MESH_KEYS,
@@ -24,6 +25,7 @@ import {
   type StageDecal,
   type StageFloor,
   type StageFrame,
+  type StageGrids,
   type StageLines,
   type StageMeshInstance,
   type StageMeshKey,
@@ -177,7 +179,7 @@ const LINE_VERTEX = `${HEADER}
 ${SEGMENT_QUAD}
 layout(location = 0) in vec2 a_corner;
 layout(location = 1) in vec4 i_segment;
-layout(location = 2) in float i_index;      // grid: 1 heavy line
+layout(location = 2) in float i_index;      // grid: line weight (GRID_WEIGHTS)
 layout(location = 3) in vec4 i_ink;        // floor: contour ink rgb, alpha
 layout(location = 4) in vec2 i_inkWidth;   // floor: core half width, glow radius (CSS px)
 uniform vec4 u_plane; // cos, sin, scale, height
@@ -204,7 +206,12 @@ void main() {
   }
 }`;
 
+const gridTable = (values: readonly number[]) =>
+  `float[${values.length}](${values.map(glslFloat).join(', ')})`;
+
 const LINE_FRAGMENT = `${HEADER}
+const float gridAlpha[${GRID_WEIGHTS.length}] = ${gridTable(GRID_WEIGHTS.map((weight) => weight.alpha))};
+const float gridHalfWidth[${GRID_WEIGHTS.length}] = ${gridTable(GRID_WEIGHTS.map((weight) => weight.halfWidth))};
 ${FLOOR_LIGHT_GLSL}
 ${FLOOR_INK_GLSL}
 ${SEGMENT_DISTANCE}
@@ -214,7 +221,7 @@ flat in float v_length;
 flat in float v_index;
 flat in vec4 v_ink;
 flat in vec2 v_inkWidth;
-uniform float u_grid;      // 0 floor contours, 1 turntable grid
+uniform float u_grid;      // 0 floor contours, 1 grid lines
 uniform vec4 u_gridColor;  // rgb, alpha
 out vec4 outColor;
 void main() {
@@ -226,8 +233,9 @@ void main() {
   float glowAlpha = 0.0;
   if (u_grid > 0.5) {
     color = u_gridColor.rgb;
-    alpha = u_gridColor.a * (v_index > 0.5 ? 0.75 : 0.4);
-    halfWidth = v_index > 0.5 ? 0.55 : 0.4;
+    int weight = int(v_index + 0.5);
+    alpha = u_gridColor.a * gridAlpha[weight];
+    halfWidth = gridHalfWidth[weight];
   } else {
     color = v_ink.rgb;
     alpha = floorInk(v_world, color, v_ink.a);
@@ -389,7 +397,7 @@ export class GlStageRenderer {
   private readonly flashProgram: Program;
   private readonly meshes = new Map<StageMeshKey, MeshBuffers>();
   private readonly floor: LineBuffers;
-  private readonly grid: LineBuffers;
+  private readonly grids = new Map<keyof StageGrids, LineBuffers>();
   private readonly quad: WebGLBuffer;
   private readonly glowVao: WebGLVertexArrayObject;
   private readonly glowBuffer: WebGLBuffer;
@@ -402,7 +410,7 @@ export class GlStageRenderer {
     private readonly gl: WebGL2RenderingContext,
     meshes: Readonly<Record<StageMeshKey, StageMesh>>,
     floor: StageFloor,
-    grid: StageLines,
+    grids: StageGrids,
     stars: readonly StageStreak[]
   ) {
     const meshUniforms = [
@@ -450,7 +458,9 @@ export class GlStageRenderer {
     }
     this.quad = this.buffer(QUAD);
     this.floor = this.uploadFloor(floor);
-    this.grid = this.uploadLines(grid);
+    for (const key of ['deck', 'scout', 'hauler'] as const) {
+      this.grids.set(key, this.uploadLines(grids[key]));
+    }
 
     this.glowBuffer = this.buffer(this.glowData, gl.DYNAMIC_DRAW);
     this.glowVao = this.vertexArray();
@@ -626,26 +636,31 @@ export class GlStageRenderer {
     gl.uniform1f(line.uniforms['u_reach'] ?? null, FLOOR_INK.reach);
     gl.bindVertexArray(this.floor.vao);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.floor.count);
-    const grid = frame.grid;
     gl.uniform1f(line.uniforms['u_grid'] ?? null, 1);
-    gl.uniform4f(
-      line.uniforms['u_gridColor'] ?? null,
-      GRID_COLOR[0],
-      GRID_COLOR[1],
-      GRID_COLOR[2],
-      grid.alpha
-    );
-    gl.uniform4f(
-      line.uniforms['u_plane'] ?? null,
-      Math.cos(grid.angle),
-      Math.sin(grid.angle),
-      grid.radius,
-      grid.z
-    );
-    gl.uniform2f(line.uniforms['u_offset'] ?? null, grid.x, grid.y);
     gl.uniform1f(line.uniforms['u_reach'] ?? null, 2);
-    gl.bindVertexArray(this.grid.vao);
-    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.grid.count);
+    for (const grid of frame.grids) {
+      const lines = this.grids.get(grid.lines);
+      if (!lines) {
+        continue;
+      }
+      gl.uniform4f(
+        line.uniforms['u_gridColor'] ?? null,
+        GRID_COLOR[0],
+        GRID_COLOR[1],
+        GRID_COLOR[2],
+        grid.alpha
+      );
+      gl.uniform4f(
+        line.uniforms['u_plane'] ?? null,
+        Math.cos(grid.angle),
+        Math.sin(grid.angle),
+        grid.radius,
+        grid.z
+      );
+      gl.uniform2f(line.uniforms['u_offset'] ?? null, grid.x, grid.y);
+      gl.bindVertexArray(lines.vao);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, lines.count);
+    }
 
     const decal = this.decalProgram;
     gl.useProgram(decal.program);
@@ -809,7 +824,7 @@ export class GlStageRenderer {
       gl.deleteBuffer(buffers.buffer);
       gl.deleteVertexArray(buffers.vao);
     }
-    for (const lines of [this.floor, this.grid]) {
+    for (const lines of [this.floor, ...this.grids.values()]) {
       for (const buffer of lines.buffers) {
         gl.deleteBuffer(buffer);
       }

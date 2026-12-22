@@ -559,3 +559,63 @@ export function pushRibbonSegment(frame: SceneFrame, a: RibbonKnot, b: RibbonKno
   }
   frame.ribbonSegmentCount += 1;
 }
+
+/** A ribbon curve is cut so that no joint turns more than this (radians), into at most `cuts`. */
+const RIBBON_CURVE = { jointTurn: 0.09, cuts: 8 } as const;
+
+const curveFrom: RibbonKnot = {
+  x: 0,
+  y: 0,
+  nx: 0,
+  ny: 1,
+  halfWidth: 0,
+  heat: 0,
+  r: 0,
+  g: 0,
+  b: 0,
+  alpha: 0,
+};
+const curveTo: RibbonKnot = { ...curveFrom };
+
+/**
+ * Add the ribbon between two knots as a curve that leaves and arrives square to their normals.
+ * Knots evenly spaced along a path lie far apart on a lane sweeping round the outside of its
+ * bend, where straight segments would show their corners.
+ */
+export function pushRibbonCurve(frame: SceneFrame, a: RibbonKnot, b: RibbonKnot): void {
+  const turn = Math.atan2(a.nx * b.ny - a.ny * b.nx, a.nx * b.nx + a.ny * b.ny);
+  const cuts = Math.min(RIBBON_CURVE.cuts, Math.ceil(Math.abs(turn) / RIBBON_CURVE.jointTurn));
+  if (cuts <= 1) {
+    pushRibbonSegment(frame, a, b);
+    return;
+  }
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  // The way along the ribbon is square to its normals, and the length of the end tangents is
+  // the one that turns the curve into a circular arc.
+  const way = a.ny * dx - a.nx * dy < 0 ? -1 : 1;
+  const pull = ((2 * Math.hypot(dx, dy)) / (1 + Math.cos(turn / 2))) * way;
+  Object.assign(curveFrom, a);
+  for (let cut = 1; cut <= cuts; cut++) {
+    const t = cut / cuts;
+    const t2 = t * t;
+    const t3 = t2 * t;
+    const along = 3 * t2 - 2 * t3;
+    const leave = (t3 - 2 * t2 + t) * pull;
+    const arrive = (t3 - t2) * pull;
+    const cos = Math.cos(turn * t);
+    const sin = Math.sin(turn * t);
+    curveTo.x = a.x + dx * along + a.ny * leave + b.ny * arrive;
+    curveTo.y = a.y + dy * along - a.nx * leave - b.nx * arrive;
+    curveTo.nx = a.nx * cos - a.ny * sin;
+    curveTo.ny = a.nx * sin + a.ny * cos;
+    curveTo.halfWidth = a.halfWidth + (b.halfWidth - a.halfWidth) * t;
+    curveTo.heat = a.heat + (b.heat - a.heat) * t;
+    curveTo.r = a.r + (b.r - a.r) * t;
+    curveTo.g = a.g + (b.g - a.g) * t;
+    curveTo.b = a.b + (b.b - a.b) * t;
+    curveTo.alpha = a.alpha + (b.alpha - a.alpha) * t;
+    pushRibbonSegment(frame, curveFrom, curveTo);
+    Object.assign(curveFrom, curveTo);
+  }
+}

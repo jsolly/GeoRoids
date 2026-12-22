@@ -29,6 +29,7 @@ import {
   STAR_DUST,
   shadedReliefFor,
 } from './floorLook';
+import { LightStrokes } from './lightStrokes';
 import { meshAtlas } from './meshes';
 import { MESH_FLOATS_PER_VERTEX, MESH_MATERIAL } from './meshGeometry';
 import { assembleVertex, orientVertex, placeVertex } from './meshPlacement';
@@ -128,6 +129,10 @@ function colorStyle(r: number, g: number, b: number, alpha = 1): string {
   const ri = Math.round(Math.min(1, Math.max(0, tonemapShoulder(r))) * 255);
   const gi = Math.round(Math.min(1, Math.max(0, tonemapShoulder(g))) * 255);
   const bi = Math.round(Math.min(1, Math.max(0, tonemapShoulder(b))) * 255);
+  return byteStyle(ri, gi, bi, alpha);
+}
+
+function byteStyle(ri: number, gi: number, bi: number, alpha: number): string {
   const ai = Math.round(Math.min(1, Math.max(0, alpha)) * 100);
   const key = ((ri * 256 + gi) * 256 + bi) * 101 + ai;
   let style = colorStyles.get(key);
@@ -139,6 +144,27 @@ function colorStyle(r: number, g: number, b: number, alpha = 1): string {
     colorStyles.set(key, style);
   }
   return style;
+}
+
+/**
+ * The steps, in bytes, of light drawn as lines. Relief, floor lights and faults tint every segment
+ * a little differently, so exact colors would cost a stroke a segment; steps this small do not
+ * show on a line a pixel or two wide.
+ */
+const LINE_LIGHT_STEP = 4;
+
+/**
+ * What a line of display color `(r, g, b)` at `alpha` adds to the pixels under it, in whole
+ * `LINE_LIGHT_STEP`s; null when it would add nothing. Only for strokes that add light.
+ */
+function lineLight(r: number, g: number, b: number, alpha: number): string | null {
+  const steps = (Math.min(1, Math.max(0, alpha)) * 255) / LINE_LIGHT_STEP;
+  const byte = (value: number) => {
+    const added = Math.round(Math.min(1, Math.max(0, tonemapShoulder(value))) * steps);
+    return Math.min(255, added * LINE_LIGHT_STEP);
+  };
+  const [ri, gi, bi] = [byte(r), byte(g), byte(b)];
+  return ri + gi + bi === 0 ? null : byteStyle(ri, gi, bi, 1);
 }
 
 const corner0: [number, number, number, number] = [0, 0, 0, 0];
@@ -209,9 +235,8 @@ const lightInk: ContourInkStyle = {
   halfWidth: 0,
   glow: 0,
 };
-/** Per-segment core and glow styles of the layer being painted, reused across frames. */
-const coreStyles: string[] = [];
-const glowStyles: string[] = [];
+/** The contour ink or fault light being painted, reused across frames. */
+const lightStrokes = new LightStrokes();
 /** (1 - u)² sampled for the ground glow's (1 - d²/R²)⁴ falloff, by radius share. */
 const GROUND_FALLOFF = [0, 0.2, 0.4, 0.6, 0.8, 1].map((at) => [at, (1 - at * at) ** 4] as const);
 /** Gaussian lock bands the twin re-strokes the locked level in, by lock strength. */
@@ -422,8 +447,7 @@ export class CanvasSceneRenderer {
 
   /**
    * Contour ink, lit per segment by the floor lights with the same `litInk` as
-   * the GL line shader. Runs of segments sharing a style stroke as one path, so
-   * the unlit floor still costs a handful of strokes per level.
+   * the GL line shader.
    */
   private paintContours(ctx: SceneCanvasContext, frame: SceneFrame, pixel: number): void {
     // Contour ink is sized in CSS pixels, like the GL line shader's width scale.
@@ -437,8 +461,9 @@ export class CanvasSceneRenderer {
         continue;
       }
       contourInk(layer.index, ink);
-      for (let i = 0; i < segments.length; i++) {
-        const segment = segments[i] as (typeof segments)[number];
+      const coreWidth = Math.max(ink.halfWidth * 2 * widthScale, pixel);
+      const glowWidth = Math.max((ink.halfWidth + ink.glow) * 2 * widthScale, pixel);
+      for (const segment of segments) {
         const x = (segment.ax + segment.bx) / 2;
         const y = (segment.ay + segment.by) / 2;
         if (frame.floor) {
@@ -451,49 +476,17 @@ export class CanvasSceneRenderer {
         floorLightAt(lights, lightCount, x, y, floorSample, segmentNormal);
         litInk(ink, floorSample, lightInk, inkKeyShade(segmentNormal));
         const [r, g, b] = lightInk.color;
-        coreStyles[i] = colorStyle(r, g, b, lightInk.alpha);
-        glowStyles[i] = colorStyle(r, g, b, lightInk.alpha * CONTOUR_INK.glowAlpha * 0.6);
+        const { ax, ay, bx, by } = segment;
+        lightStrokes.add(coreWidth, lineLight(r, g, b, lightInk.alpha), ax, ay, bx, by);
+        if (ink.glow > 0) {
+          const glow = lineLight(r, g, b, lightInk.alpha * CONTOUR_INK.glowAlpha * 0.6);
+          lightStrokes.add(glowWidth, glow, ax, ay, bx, by);
+        }
       }
-      if (ink.glow > 0) {
-        this.strokeRuns(
-          ctx,
-          segments,
-          Math.max((ink.halfWidth + ink.glow) * 2 * widthScale, pixel),
-          glowStyles
-        );
-      }
-      this.strokeRuns(ctx, segments, Math.max(ink.halfWidth * 2 * widthScale, pixel), coreStyles);
     }
+    lightStrokes.stroke(ctx);
     this.paintContourLock(ctx, frame, widthScale, pixel);
     ctx.globalCompositeOperation = 'source-over';
-  }
-
-  /** Stroke `segments` in runs of equal style from `styles` (one per segment). */
-  private strokeRuns(
-    ctx: SceneCanvasContext,
-    segments: SceneFrame['contours'][number]['segments'],
-    width: number,
-    styles: readonly string[]
-  ): void {
-    ctx.lineWidth = width;
-    let style = '';
-    for (let i = 0; i < segments.length; i++) {
-      const next = styles[i] as string;
-      if (next !== style) {
-        if (style !== '') {
-          ctx.stroke();
-        }
-        style = next;
-        ctx.strokeStyle = style;
-        ctx.beginPath();
-      }
-      const segment = segments[i] as (typeof segments)[number];
-      ctx.moveTo(segment.ax, segment.ay);
-      ctx.lineTo(segment.bx, segment.by);
-    }
-    if (style !== '') {
-      ctx.stroke();
-    }
   }
 
   /**
@@ -1047,29 +1040,14 @@ export class CanvasSceneRenderer {
       if (strength <= 0) {
         continue;
       }
-      const veinColor = rockVeinColor(form.mineral);
+      const [r, g, b] = rockVeinColor(form.mineral);
       const glow = strength * 0.2 * alpha;
-      ctx.strokeStyle = colorStyle(
-        veinColor[0] * glow,
-        veinColor[1] * glow,
-        veinColor[2] * glow,
-        1
-      );
-      ctx.lineWidth = drawn * ROCK_LIGHT.veinGlow;
-      ctx.beginPath();
-      ctx.moveTo(fromX, fromY);
-      ctx.lineTo(toX, toY);
-      ctx.stroke();
+      const halo = lineLight(r * glow, g * glow, b * glow, 1);
+      lightStrokes.add(drawn * ROCK_LIGHT.veinGlow, halo, fromX, fromY, toX, toY);
       const core = strength * coverage * alpha;
-      ctx.strokeStyle = colorStyle(
-        veinColor[0] * core,
-        veinColor[1] * core,
-        veinColor[2] * core,
-        1
-      );
-      ctx.lineWidth = drawn;
-      ctx.stroke();
+      lightStrokes.add(drawn, lineLight(r * core, g * core, b * core, 1), fromX, fromY, toX, toY);
     }
+    lightStrokes.stroke(ctx);
   }
 
   /**

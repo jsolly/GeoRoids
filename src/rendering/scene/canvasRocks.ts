@@ -1,5 +1,5 @@
 /**
- * Rocks in the Canvas 2D twin: the faces their planes cut (`rockFaces`) filled
+ * Rocks in the Canvas 2D twin: the faces their planes cut (`rockDrawing`) filled
  * with the light the WebGL2 shader gives them, then the seams that burn along
  * their edges, the cracks and bites of damage, the rim, the crystal's core, a
  * hit's flash and scorch, and the shadows. The per-pixel grain, veils and pits
@@ -12,9 +12,9 @@ import { rockCrackSegments, rockFaultAngle, rockFaultSpread } from './rockCracks
 import {
   ROCK_BITE_TAG,
   ROCK_MATRIX_TAG,
-  type RockFace,
+  type RockFacet,
   type RockForm,
-  rockFaces,
+  rockDrawing,
   rockForms,
   rockPlaneTag,
   rockValley,
@@ -97,9 +97,8 @@ function worldY(lx: number, ly: number): number {
   return rock.y + (rock.sin * x + rock.cos * y) * rock.size;
 }
 
-/** Add one face to the current path, offset by (dx, dy) world units. */
-function trace(ctx: SceneCanvasContext, face: RockFace, dx: number, dy: number): void {
-  const at = face.points;
+/** Add one polygon (rock-local corners) to the current path, offset by (dx, dy) world units. */
+function trace(ctx: SceneCanvasContext, at: readonly number[], dx: number, dy: number): void {
   for (let k = 0; k < at.length; k += 2) {
     const x = worldX(at[k] as number, at[k + 1] as number) + dx;
     const y = worldY(at[k] as number, at[k + 1] as number) + dy;
@@ -139,9 +138,8 @@ export class CanvasRocks {
       ctx.fill();
       ctx.fillStyle = colorStyle(0, 0, 0, SHADING.shadowAlpha * rock.alpha);
       ctx.beginPath();
-      for (const face of rockFaces(rockForms.form(d[o + 4] as number))) {
-        trace(ctx, face, sx * reach, sy * reach);
-      }
+      const { outline } = rockDrawing(rockForms.form(d[o + 4] as number));
+      trace(ctx, outline, sx * reach, sy * reach);
       ctx.fill();
     }
   }
@@ -152,30 +150,31 @@ export class CanvasRocks {
       const o = i * ROCK_ROW;
       read(d, o);
       const form = rockForms.form(d[o + 4] as number);
-      const faces = rockFaces(form);
+      const { facets, outline } = rockDrawing(form);
       const flash = d[o + 6] as number;
+      const a = rock.alpha;
       ctx.globalCompositeOperation = 'source-over';
-      ctx.lineWidth = pixel * 0.8;
-      for (const face of faces) {
-        this.lightFace(frame, face, flash);
-        const a = rock.alpha;
-        const style = colorStyle(color[0] * a, color[1] * a, color[2] * a, a);
-        ctx.fillStyle = style;
-        ctx.strokeStyle = style;
+      // The body under the faces, so the floor never shows through the joins between them.
+      const { deep } = rockSurface(rock.mineral);
+      ctx.fillStyle = colorStyle(deep[0] * a, deep[1] * a, deep[2] * a, a);
+      ctx.beginPath();
+      trace(ctx, outline, 0, 0);
+      ctx.fill();
+      for (const facet of facets) {
+        this.lightFacet(frame, facet, flash);
+        ctx.fillStyle = colorStyle(color[0] * a, color[1] * a, color[2] * a, a);
         ctx.beginPath();
-        trace(ctx, face, 0, 0);
+        for (const piece of facet.pieces) {
+          trace(ctx, piece.points, 0, 0);
+        }
         ctx.fill();
-        // A hairline in the same color closes antialiasing seams between faces.
-        ctx.stroke();
       }
       ctx.save();
       ctx.beginPath();
-      for (const face of faces) {
-        trace(ctx, face, 0, 0);
-      }
+      trace(ctx, outline, 0, 0);
       ctx.clip();
       ctx.globalCompositeOperation = 'lighter';
-      this.strokeSeams(ctx, form, faces, pixel);
+      this.strokeSeams(ctx, form, facets, pixel);
       this.strokeCracks(ctx, pixel);
       this.spot(
         ctx,
@@ -209,20 +208,14 @@ export class CanvasRocks {
     ctx.globalCompositeOperation = 'source-over';
   }
 
-  /** The color of one whole face, as the shader lights its middle. */
-  private lightFace(frame: SceneFrame, face: RockFace, flash: number): void {
+  /** The color of one whole facet, as the shader lights its middle. */
+  private lightFacet(frame: SceneFrame, face: RockFacet, flash: number): void {
     const surface = rockSurface(rock.mineral);
     const length = Math.hypot(face.gx, face.gy, 1);
     const nx = (-rock.cos * face.gx + rock.sin * face.gy) / length;
     const ny = (-rock.sin * face.gx - rock.cos * face.gy) / length;
     const nz = 1 / length;
-    let cx = 0;
-    let cy = 0;
-    const count = face.points.length / 2;
-    for (let k = 0; k < count; k++) {
-      cx += (face.points[k * 2] as number) / count;
-      cy += (face.points[k * 2 + 1] as number) / count;
-    }
+    const { x: cx, y: cy } = face;
     const height = face.gx * cx + face.gy * cy + face.c;
     const bite = face.tag >= ROCK_BITE_TAG;
     const tone = face.tag - Math.floor(face.tag);
@@ -269,7 +262,7 @@ export class CanvasRocks {
   private strokeSeams(
     ctx: SceneCanvasContext,
     form: RockForm,
-    faces: readonly RockFace[],
+    facets: readonly RockFacet[],
     pixel: number
   ): void {
     const surface = rockSurface(rock.mineral);
@@ -279,7 +272,7 @@ export class CanvasRocks {
       Math.max(0, (sizePx - L.hairFromPixels) / (L.hairFullPixels - L.hairFromPixels))
     );
     const rimWide = rockRimWidth(sizePx) * pixel;
-    for (const face of faces) {
+    for (const face of facets.flatMap(({ pieces }) => pieces)) {
       const count = face.across.length;
       for (let k = 0; k < count; k++) {
         const other = face.across[k] as number;

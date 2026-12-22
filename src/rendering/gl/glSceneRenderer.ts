@@ -823,8 +823,7 @@ export class GlSceneRenderer {
           1,
           gl.RGBA,
           gl.FLOAT,
-          rockForms.texels,
-          slot * floats
+          rockForms.row(slot)
         );
         this.frameStats.uploadedBytes += floats * 4;
       }

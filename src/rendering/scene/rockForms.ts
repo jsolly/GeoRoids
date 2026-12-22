@@ -809,7 +809,7 @@ const STRUCK_STEPS = 32;
  */
 class RockForms {
   readonly slots = FORM_SLOTS;
-  readonly texels = new Float32Array(FORM_SLOTS * ROCK_FORM_TEXELS * 4);
+  private readonly texels = new Float32Array(ROCK_FORM_TEXELS * 4);
   private readonly forms: (RockForm | undefined)[] = new Array(FORM_SLOTS);
   private readonly keys = new Float64Array(FORM_SLOTS).fill(-1);
   private readonly used = new Float64Array(FORM_SLOTS);
@@ -874,6 +874,15 @@ class RockForms {
     return form;
   }
 
+  /** The texture row the shader reads form `slot` from, good until the next call. */
+  row(slot: number): Float32Array {
+    const form = this.form(slot);
+    this.texels.fill(0);
+    this.texels.set(form.planes);
+    writeLists(form, this.texels, MAX_PLANES * 4);
+    return this.texels;
+  }
+
   /** Whether row `slot` changed after `version`. */
   changedSince(slot: number, version: number): boolean {
     return (this.changes[slot] as number) > version;
@@ -912,10 +921,6 @@ class RockForms {
       throw new Error(`A rock form holds at most ${MAX_PLANES} planes`);
     }
     this.forms[slot] = form;
-    const o = slot * ROCK_FORM_TEXELS * 4;
-    this.texels.fill(0, o, o + ROCK_FORM_TEXELS * 4);
-    this.texels.set(form.planes, o);
-    writeLists(form, this.texels, o + MAX_PLANES * 4);
     this.version += 1;
     this.changes[slot] = this.version;
   }
@@ -1013,6 +1018,63 @@ export function rockFaces(form: RockForm): readonly RockFace[] {
   }
   faceCache.set(form, faces);
   return faces;
+}
+
+/** One plane's share of a rock: every piece of it, lit as one flat face from its middle. */
+export interface RockFacet extends Pick<RockFace, 'plane' | 'gx' | 'gy' | 'c' | 'tag'> {
+  readonly pieces: readonly RockFace[];
+  /** Rock-local middle. */
+  readonly x: number;
+  readonly y: number;
+}
+
+/** What the Canvas twin draws of a form: its facets, and its silhouette as corners in turn round the centre. */
+export interface RockDrawing {
+  readonly facets: readonly RockFacet[];
+  readonly outline: readonly number[];
+}
+
+const drawings = new WeakMap<RockForm, RockDrawing>();
+/** The surface is this close to the floor along the silhouette, in rock radii. */
+const FOOT_HEIGHT = 1e-3;
+
+export function rockDrawing(form: RockForm): RockDrawing {
+  const cached = drawings.get(form);
+  if (cached) {
+    return cached;
+  }
+  const byPlane = Map.groupBy(rockFaces(form), (face) => face.plane);
+  const facets: RockFacet[] = [];
+  const rim: { angle: number; ax: number; ay: number; bx: number; by: number }[] = [];
+  for (const pieces of byPlane.values()) {
+    let x = 0;
+    let y = 0;
+    let area = 0;
+    for (const { points } of pieces) {
+      for (let k = 0; k < points.length; k += 2) {
+        const ax = points[k] as number;
+        const ay = points[k + 1] as number;
+        const bx = points[(k + 2) % points.length] as number;
+        const by = points[(k + 3) % points.length] as number;
+        const cross = ax * by - bx * ay;
+        x += (ax + bx) * cross;
+        y += (ay + by) * cross;
+        area += cross;
+        const mx = (ax + bx) / 2;
+        const my = (ay + by) / 2;
+        if (sampleRock(form, mx, my, sampled).height < FOOT_HEIGHT) {
+          rim.push({ angle: Math.atan2(my, mx), ax, ay, bx, by });
+        }
+      }
+    }
+    const { plane, gx, gy, c, tag } = pieces[0] as RockFace;
+    facets.push({ plane, gx, gy, c, tag, pieces, x: x / (3 * area), y: y / (3 * area) });
+  }
+  // Every notch opens outward, so the silhouette's edges follow one another by angle.
+  rim.sort((a, b) => a.angle - b.angle);
+  const drawing = { facets, outline: rim.flatMap(({ ax, ay, bx, by }) => [ax, ay, bx, by]) };
+  drawings.set(form, drawing);
+  return drawing;
 }
 
 /** Corners as x, y pairs. */

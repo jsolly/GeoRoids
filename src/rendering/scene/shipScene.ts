@@ -2,7 +2,7 @@
  * Crew hulls in the lit scene: each Scout and Hauler as its hero model, banked
  * into the turn with its lighting following the roll, a crew-colored rim and
  * underglow, engine bells that flare with thrust, a muzzle flare and recoil
- * nudge when it fires, exhaust ribbons in the crew colour, and the lit deploy
+ * nudge when it fires, exhaust ribbons in the pilot's callsign colour, and the lit deploy
  * assembly.
  *
  * Exhaust is a continuous ribbon per nozzle. Every frame the nozzle's drawn
@@ -54,14 +54,14 @@ const SHIP_BANK = {
 } as const;
 
 /**
- * Crew identity in light. The rim is the crew colour mixed toward white; the
- * local hull carries the brightest rim and the strongest floor glow, so the
- * hulls of a crew can be told apart at a glance without their name tags.
+ * Crew identity in light: a thin rim in the crew colour on the lit side of the
+ * outline, and a faint pool on the floor. The local hull carries the brightest
+ * of both. Neither may outshine the plating: the hull is read by its model.
  */
 const CREW_LIGHT: Record<CrewRole, { rim: number; underglow: number }> = {
-  local: { rim: 2.9, underglow: 1.6 },
-  teammate: { rim: 1.8, underglow: 0.8 },
-  worker: { rim: 1.5, underglow: 0.6 },
+  local: { rim: 2.4, underglow: 0.5 },
+  teammate: { rim: 1.9, underglow: 0.4 },
+  worker: { rim: 1.5, underglow: 0.3 },
 };
 /** Radius of the crew-coloured pool of light on the floor under a hull, per hull radius. */
 const UNDERGLOW_PER_RADIUS = 1.05;
@@ -74,7 +74,7 @@ const ENGINE_TRAIL = {
   /** Sample life at full thrust while riding a contour at full bonus speed. */
   boostLife: 0.5,
   /** Exhaust speed off the bell at full thrust, world units per second per hull radius. */
-  exhaustPerRadius: 3.2,
+  exhaustPerRadius: 4,
   /** Share of the ship's own drift the exhaust keeps, so the plume trails off behind it. */
   carry: 0.6,
   /** Air drag on a sample, per second: the plume slows and spreads into a tail. */
@@ -82,9 +82,12 @@ const ENGINE_TRAIL = {
   /** Brightness of the ribbon at the bell at full thrust. */
   alpha: 1,
   /** How steeply a sample's light falls over its life: the plume is hot at the bell, a wisp at the tail. */
-  fadePower: 2.3,
+  fadePower: 1.9,
   /** Share of a sample's life over which its white-hot core cools to the crew colour. */
-  coolShare: 0.24,
+  coolShare: 0.34,
+  /** Standing shock diamonds in the hot core: how many fit in it, and how deep they cut. */
+  shocks: 2.5,
+  shockDepth: 0.4,
   /**
    * The crew colour is deepened by this power so the additive plume stays
    * saturated: teal stays green-teal and sky blue stays blue, so a wingman's
@@ -92,10 +95,12 @@ const ENGINE_TRAIL = {
    */
   tintPower: 2.1,
   /** Each new sample's width varies by up to this share, smoothed, so the plume flickers and churns. */
-  flicker: 0.32,
-  /** How fast and how far the cooling tail weaves sideways, per sample half width. */
-  wobbleRate: 17,
-  wobble: 0.9,
+  flicker: 0.4,
+  /** How fast (radians per second along the tail) and how far the cooling tail snakes, per half width. */
+  wobbleRate: 23,
+  wobble: 0.7,
+  /** Passes that round off the path between samples, so a snapped heading bends the tail, never kinks it. */
+  smoothing: 3,
   /** A hard turn shortens the tail by up to this share, so a pivot leaves a thin hook, not a ring. */
   turnShorten: 0.45,
   /** Engine level a spool-up must cross to throw an ignition puff from the bells. */
@@ -121,8 +126,8 @@ const ENGINE_TRAIL = {
 
 /** Plume half width at each bell, per hull radius, in the kit outline's nozzle order. */
 const NOZZLE_BORE: Record<ShipKitId, readonly number[]> = {
-  scout: [0.15, 0.1, 0.1],
-  hauler: [0.105, 0.105],
+  scout: [0.165, 0.12, 0.12],
+  hauler: [0.14, 0.14],
 };
 /** Height of the bells above the floor, in outline units, so a banked hull's plume stays on them. */
 const BELL_HEIGHT = 0.12;
@@ -134,20 +139,23 @@ const BELL_HEIGHT = 0.12;
  */
 const GUNS: Record<ShipKitId, readonly (readonly [number, number])[]> = {
   scout: [
-    [0.42, 0.2],
-    [0.42, -0.2],
+    [0.44, 0.265],
+    [0.44, -0.265],
   ],
   hauler: [
-    [1, 0.62],
-    [1, -0.62],
+    [0.95, 0.77],
+    [0.95, -0.77],
   ],
 };
 /** Firing: a 40-80 ms muzzle flare that lights the nose, and a short recoil nudge. */
 const MUZZLE = {
-  flareLife: 0.075,
-  flarePerRadius: 0.5,
+  flareLife: 0.07,
+  flarePerRadius: 0.2,
+  /** The tongue of flame off each barrel at the shot, per hull radius: its length and half width. */
+  tongueLength: 0.8,
+  tongueWidth: 0.085,
   /** Rearward nudge of the drawn hull at the shot, per hull radius. */
-  recoilPerRadius: 0.06,
+  recoilPerRadius: 0.09,
   recoilMs: 60,
   /** Time constant of the nose light and rim boost after a shot. */
   lightMs: 70,
@@ -165,7 +173,7 @@ const BOOST_TINT_MAX = 0.55;
 /** A heading jump larger than this in one frame is a respawn or correction, not a turn. */
 const MAX_TURN_STEP = 1;
 /** Speed (world units per frame) that counts as full cruise for a teammate's engines. */
-const CRUISE_SPEED = SHIP.MAX_VELOCITY * 0.7;
+const CRUISE_SPEED = SHIP.MAX_VELOCITY * 0.45;
 /** Engine level below which no exhaust leaves the bell. */
 const IDLE_LEVEL = 0.03;
 
@@ -264,9 +272,23 @@ function createTrail(): NozzleTrail {
   };
 }
 
-/** Width of a sample along its life: it swells off the bell, then tapers to a point. */
+/**
+ * Width of a sample along its life: a flame as wide as the bell that necks down
+ * over the hot core, then a narrow tail that thins to nothing.
+ */
 function plumeShape(progress: number): number {
-  return progress < 0.2 ? 0.6 + 2 * progress : 1 - 0.85 * ((progress - 0.2) / 0.8) ** 1.2;
+  const flame = Math.max(0, 1 - progress / ENGINE_TRAIL.coolShare);
+  return 0.42 * (1 - progress) ** 0.7 + 0.72 * flame ** 1.4;
+}
+
+/** Heat of the core along its life: white at the bell, with standing shock diamonds as it cools. */
+function plumeHeat(progress: number): number {
+  const cooled = progress / ENGINE_TRAIL.coolShare;
+  if (cooled >= 1) {
+    return 0;
+  }
+  const shock = 0.5 - 0.5 * Math.cos(cooled * ENGINE_TRAIL.shocks * 2 * Math.PI);
+  return (1 - cooled) * (1 - ENGINE_TRAIL.shockDepth * shock);
 }
 
 function emptyKnot(): RibbonKnot {
@@ -402,20 +424,27 @@ export class ShipScene {
       gloss: look.gloss,
       albedo: look.albedo,
       flash,
-      glow: (0.3 + 0.7 * pose.engine + 0.8 * pose.muzzle) * ignition,
+      glow: (0.3 + 0.7 * pose.engine) * ignition,
       bank: pose.bank,
       lift: 0.5,
       depthBias: isLocal ? 30 : 0,
       spread,
-      rim: light.rim * (1 + 0.7 * pose.muzzle) * Math.max(0.25, ignition),
+      rim: light.rim * Math.max(0.25, ignition),
       hero: true,
+      accent: input.callsign ?? look.identity,
+      engine: (0.18 + 0.82 * pose.engine) * ignition,
+      muzzle: pose.muzzle * ignition,
       cargo: input.cargo ?? 0,
       cargoLamp: cargoLamp(input.cargo ?? 0, nowMs) * ignition,
     });
 
     const scale = ship.r / bankedReach(mesh, pose.bank);
-    if (fired && ignition > 0) {
-      this.muzzleFlare(frame, ship, mesh, pose.bank, drawX, drawY, scale, look.identity);
+    if (ignition > 0) {
+      const shotColor = input.callsign ?? look.identity;
+      this.muzzleTongues(frame, ship, mesh, pose, drawX, drawY, scale, shotColor);
+      if (fired) {
+        this.muzzleFlare(frame, ship, mesh, pose.bank, drawX, drawY, scale);
+      }
     }
     this.exhaust(
       frame,
@@ -510,7 +539,48 @@ export class ShipScene {
     corner[1] = y + corner[1] * scale;
   }
 
-  /** A hot flare at every gun and a forward spit of sparks; the hull's rim and trims brighten with it. */
+  /** The tongue of flame off every barrel: the pilot's color round a white-hot core, shrinking back into the gun. */
+  private muzzleTongues(
+    frame: SceneFrame,
+    ship: Ship,
+    mesh: MeshEntry,
+    pose: ShipPose,
+    x: number,
+    y: number,
+    scale: number,
+    color: Readonly<Rgb>
+  ): void {
+    const level = pose.muzzle * pose.muzzle;
+    if (level < 0.03) {
+      return;
+    }
+    const forwardX = Math.cos(ship.angle);
+    const forwardY = -Math.sin(ship.angle);
+    const length = MUZZLE.tongueLength * ship.r * (0.35 + 0.65 * level);
+    const width = MUZZLE.tongueWidth * ship.r * (0.4 + 0.6 * level);
+    const place = (out: RibbonKnot, along: number, halfWidth: number, heat: number): void => {
+      out.x = this.corner[0] + forwardX * along;
+      out.y = this.corner[1] + forwardY * along;
+      out.nx = -forwardY;
+      out.ny = forwardX;
+      out.halfWidth = halfWidth;
+      out.heat = heat;
+      out.r = color[0];
+      out.g = color[1];
+      out.b = color[2];
+      out.alpha = Math.min(1, 0.3 + level);
+    };
+    for (const [f, p] of GUNS[ship.kitId]) {
+      this.placeOnHull(mesh, ship.angle, pose.bank, x, y, scale, f, p, BELL_HEIGHT);
+      place(this.knotA, 0, width * 0.5, 1);
+      place(this.knotB, length * 0.28, width, 0.9);
+      pushRibbonSegment(frame, this.knotA, this.knotB);
+      place(this.knotA, length, 0, 0);
+      pushRibbonSegment(frame, this.knotB, this.knotA);
+    }
+  }
+
+  /** The instant of a shot: a flash at every gun and a forward spit of sparks. */
   private muzzleFlare(
     frame: SceneFrame,
     ship: Ship,
@@ -518,8 +588,7 @@ export class ShipScene {
     bank: number,
     x: number,
     y: number,
-    scale: number,
-    identity: Readonly<Rgb>
+    scale: number
   ): void {
     const forwardX = Math.cos(ship.angle);
     const forwardY = -Math.sin(ship.angle);
@@ -542,25 +611,8 @@ export class ShipScene {
         r: MUZZLE_FLASH[0],
         g: MUZZLE_FLASH[1],
         b: MUZZLE_FLASH[2],
-        a: 1,
-        kind: PARTICLE_KIND.flash,
-        drag: 0,
-        seed: this.random(),
-      });
-      frame.particles.spawn({
-        x: gx,
-        y: gy,
-        vx: carryX,
-        vy: carryY,
-        t0: frame.time,
-        life: MUZZLE.flareLife * 1.4,
-        size0: size * 1.5,
-        size1: size * 0.8,
-        r: identity[0],
-        g: identity[1],
-        b: identity[2],
         a: 0.7,
-        kind: PARTICLE_KIND.glow,
+        kind: PARTICLE_KIND.flash,
         drag: 0,
         seed: this.random(),
       });
@@ -709,7 +761,7 @@ export class ShipScene {
         this.ignitionPuff(frame, ship, bellX, bellY, flame);
       }
       const bore = (bores[n] ?? 0.12) * ship.r;
-      const halfWidth = bore * (0.55 + 0.45 * level) * (1 + 0.25 * boost);
+      const halfWidth = bore * (0.4 + 0.75 * level) * (1 + 0.25 * boost);
       const alpha = ENGINE_TRAIL.alpha * (0.4 + 0.6 * level);
       // A fresh ribbon has no previous pose to fill in from: it starts at the bell.
       const fresh = jumped || trail.idle;
@@ -777,7 +829,8 @@ export class ShipScene {
     s[o + 6] = halfWidth;
     s[o + 7] = alpha;
     s[o + 8] = starts ? 1 : 0;
-    s[o + 9] = this.random() * Math.PI * 2;
+    // Neighbouring samples leave a beat apart, so the tail snakes as one smooth line.
+    s[o + 9] = t0 * ENGINE_TRAIL.wobbleRate;
     trail.head = (trail.head + 1) % ENGINE_TRAIL.maxSamples;
     trail.count = Math.min(trail.count + 1, ENGINE_TRAIL.maxSamples);
   }
@@ -806,7 +859,7 @@ export class ShipScene {
       if (speed > 1e-3) {
         const progress = age / life;
         const weave =
-          Math.sin((s[o + 9] as number) + age * ENGINE_TRAIL.wobbleRate) *
+          Math.sin(s[o + 9] as number) *
           ENGINE_TRAIL.wobble *
           (s[o + 6] as number) *
           progress *
@@ -833,10 +886,25 @@ export class ShipScene {
     }
     // Older samples are spent or belong to a ribbon that already ended: forget them.
     trail.count = live;
+    this.smoothKnots(knots);
     for (let k = 0; k + 1 < knots; k++) {
       this.knot(this.knotA, s, k, knots, tint);
       this.knot(this.knotB, s, k + 1, knots, tint);
       pushRibbonSegment(frame, this.knotA, this.knotB);
+    }
+  }
+
+  /** Round the path off, holding both ends: the first stays on the bell. */
+  private smoothKnots(knots: number): void {
+    for (let pass = 0; pass < ENGINE_TRAIL.smoothing; pass++) {
+      for (const axis of [this.knotX, this.knotY]) {
+        let before = axis[0] as number;
+        for (let k = 1; k + 1 < knots; k++) {
+          const here = axis[k] as number;
+          axis[k] = (before + 2 * here + (axis[k + 1] as number)) / 4;
+          before = here;
+        }
+      }
     }
   }
 
@@ -860,7 +928,7 @@ export class ShipScene {
     out.nx = -ty / length;
     out.ny = tx / length;
     out.halfWidth = (samples[o + 6] as number) * plumeShape(progress);
-    out.heat = Math.max(0, 1 - progress / ENGINE_TRAIL.coolShare);
+    out.heat = plumeHeat(progress);
     out.r = tint[0];
     out.g = tint[1];
     out.b = tint[2];

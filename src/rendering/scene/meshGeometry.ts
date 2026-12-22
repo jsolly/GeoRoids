@@ -37,6 +37,12 @@ export const MESH_MATERIAL = {
    * fill order, aft to fore, rather than a jitter.
    */
   cargo: 8,
+  /** Enamel panels in the pilot's callsign color (`accentPaint`). */
+  accent: 9,
+  /** Off-white ceramic: heat tiles, hazard bars and stripes. */
+  ceramic: 10,
+  /** The heat-soaked lining of an engine bell. */
+  ember: 11,
 } as const;
 type MeshMaterial = (typeof MESH_MATERIAL)[keyof typeof MESH_MATERIAL];
 
@@ -474,6 +480,13 @@ export const LOFT_PROFILE = {
     [0, 1],
     [0.56, 0.9],
     [0.88, 0.58],
+    [1, 0],
+  ],
+  /** Armour plate: a broad flat top between narrow bevels. */
+  plate: [
+    [-1, 0],
+    [-0.88, 1],
+    [0.88, 1],
     [1, 0],
   ],
   /** Gabled: a centre crease splits the part into a lit half and a shaded half. */

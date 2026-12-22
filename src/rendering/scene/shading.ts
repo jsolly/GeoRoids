@@ -264,9 +264,19 @@ const MATERIAL_LOOK = {
   beaconGain: 3.2,
   /** An empty cargo cell: a crew-tinted steel hatch, darker than the frames round it. */
   cargoTint: [0.3, 0.33, 0.38] as Rgb,
-  cargoMix: 0.7,
+  cargoMix: 0.52,
   cargoTone: 0.8,
   cargoGloss: 0.9,
+  /** Callsign enamel: the pilot's callsign color laid on as paint (`accentPaint` colors it). */
+  accentPower: 1.5,
+  accentGloss: 1.2,
+  /** Ceramic heat tiles and markings: off-white, faintly tinted by the crew color. */
+  ceramicTint: [0.95, 0.97, 1] as Rgb,
+  ceramicMix: 0.86,
+  ceramicGloss: 0.6,
+  /** The heat-soaked lining of an engine bell: amber at idle, near white at full thrust. */
+  emberColor: [1, 0.42, 0.1] as Rgb,
+  emberGain: 1.5,
 } as const;
 
 /** A loaded cargo cell: a gold crate (the loot color) that glows faintly, brighter as the full hold pulses. */
@@ -330,6 +340,15 @@ export function resolveSurface(
       out.base[c] =
         (id + (MATERIAL_LOOK.cargoTint[c] - id) * MATERIAL_LOOK.cargoMix) * MATERIAL_LOOK.cargoTone;
       out.emissive[c] = 0;
+    } else if (material === 9) {
+      out.base[c] = id ** MATERIAL_LOOK.accentPower * tone;
+      out.emissive[c] = 0;
+    } else if (material === 10) {
+      out.base[c] = (id + (MATERIAL_LOOK.ceramicTint[c] - id) * MATERIAL_LOOK.ceramicMix) * tone;
+      out.emissive[c] = 0;
+    } else if (material === 11) {
+      out.base[c] = MATERIAL_LOOK.emberColor[c] * 0.12;
+      out.emissive[c] = MATERIAL_LOOK.emberColor[c] * MATERIAL_LOOK.emberGain * glow;
     } else {
       out.base[c] = id * albedo * tone;
       out.emissive[c] = 0;
@@ -346,8 +365,23 @@ export function resolveSurface(
             ? MATERIAL_LOOK.paintGloss
             : material === 8
               ? MATERIAL_LOOK.cargoGloss
-              : gloss;
+              : material === 9
+                ? MATERIAL_LOOK.accentGloss
+                : material === 10 || material === 11
+                  ? MATERIAL_LOOK.ceramicGloss
+                  : gloss;
   return out;
+}
+
+/**
+ * Paint an enamel panel (`MESH_MATERIAL.accent`) in the pilot's callsign color, so two
+ * teammates in the same sky-blue crew paint read apart by their hulls alone.
+ * `GLSL accentPaint` is the same rule.
+ */
+export function accentPaint(accent: Readonly<Rgb>, jitter: number, out: ResolvedSurface): void {
+  for (const c of CHANNELS) {
+    out.base[c] = accent[c] ** MATERIAL_LOOK.accentPower * (SHADING.facetJitterFloor + jitter);
+  }
 }
 
 /**
@@ -404,9 +438,24 @@ void resolveSurface(float material, float jitter, vec3 identity, float albedo, f
   } else if (material == 8.0) {
     base = mix(identity, ${glslVec3(MATERIAL_LOOK.cargoTint)}, ${glslFloat(MATERIAL_LOOK.cargoMix)}) * ${glslFloat(MATERIAL_LOOK.cargoTone)};
     surfaceGloss = ${glslFloat(MATERIAL_LOOK.cargoGloss)};
+  } else if (material == 9.0) {
+    base = pow(identity, vec3(${glslFloat(MATERIAL_LOOK.accentPower)})) * tone;
+    surfaceGloss = ${glslFloat(MATERIAL_LOOK.accentGloss)};
+  } else if (material == 10.0) {
+    base = mix(identity, ${glslVec3(MATERIAL_LOOK.ceramicTint)}, ${glslFloat(MATERIAL_LOOK.ceramicMix)}) * tone;
+    surfaceGloss = ${glslFloat(MATERIAL_LOOK.ceramicGloss)};
+  } else if (material == 11.0) {
+    base = ${glslVec3(MATERIAL_LOOK.emberColor)} * 0.12;
+    surfaceGloss = ${glslFloat(MATERIAL_LOOK.ceramicGloss)};
+    emissive = ${glslVec3(MATERIAL_LOOK.emberColor)} * ${glslFloat(MATERIAL_LOOK.emberGain)} * glow;
   } else {
     base = identity * albedo * tone;
   }
+}`;
+
+export const ACCENT_GLSL = `
+vec3 accentPaint(vec3 accent, float jitter) {
+  return pow(accent, vec3(${glslFloat(MATERIAL_LOOK.accentPower)})) * (${glslFloat(SHADING.facetJitterFloor)} + jitter);
 }`;
 
 export const CARGO_GLSL = `
@@ -422,7 +471,7 @@ void fillCargoCell(float order, float fill, float lamp, inout vec3 base, inout f
 /** Crew hulls: teal for the local pilot, sky blue for teammates, green for AI Workers. */
 export const CREW_LOOK = {
   local: { identity: hexToRgb('#5EEAD4'), gloss: 0.95, albedo: 0.82 },
-  teammate: { identity: hexToRgb('#7DD3FC'), gloss: 0.95, albedo: 0.78 },
+  teammate: { identity: hexToRgb('#7DD3FC'), gloss: 0.95, albedo: 0.96 },
   worker: { identity: hexToRgb('#65D6A4'), gloss: 0.8, albedo: 0.74 },
 } as const;
 

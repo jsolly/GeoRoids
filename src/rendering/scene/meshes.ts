@@ -68,8 +68,6 @@ export interface MeshEntry {
 interface MeshAtlas {
   readonly vertices: Float32Array;
   readonly entries: Readonly<Record<MeshId, MeshEntry>>;
-  /** Vertex count of the largest mesh; vertex-pulled draws process this many per instance. */
-  readonly maxCount: number;
 }
 
 const BODY: PillowOptions = { relief: 0.26, rise: 0.32, material: MESH_MATERIAL.body };
@@ -386,7 +384,6 @@ function buildMesh(
 function buildAtlas(): MeshAtlas {
   const all: number[] = [];
   const entries = {} as Record<MeshId, MeshEntry>;
-  let maxCount = 0;
   for (const [index, id] of MESH_IDS.entries()) {
     const { vertices, silhouette, sourceScale } = buildMesh(id, index + 1);
     const count = vertices.length / MESH_FLOATS_PER_VERTEX;
@@ -398,12 +395,11 @@ function buildAtlas(): MeshAtlas {
       silhouette: Float32Array.from(silhouette),
       sourceScale,
     };
-    maxCount = Math.max(maxCount, count);
     for (const value of vertices) {
       all.push(value);
     }
   }
-  return { vertices: Float32Array.from(all), entries, maxCount };
+  return { vertices: Float32Array.from(all), entries };
 }
 
 let atlas: MeshAtlas | null = null;

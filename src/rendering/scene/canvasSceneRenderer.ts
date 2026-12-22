@@ -59,6 +59,7 @@ import { rockFaultSpread, rockVeinSegments } from './rockVeins';
 import {
   LINE_GLOW_ALPHA,
   LINE_ROW,
+  MESH_ACCENT,
   MESH_CARGO,
   MESH_RIM,
   MESH_ROW,
@@ -71,6 +72,7 @@ import {
   type SceneFrame,
 } from './sceneFrame';
 import {
+  accentPaint,
   beaconPhase,
   beaconStrobe,
   facetJitter,
@@ -182,6 +184,7 @@ const corner2: [number, number, number, number] = [0, 0, 0, 0];
 const surface: ResolvedSurface = { base: [0, 0, 0], gloss: 0, emissive: [0, 0, 0] };
 const shaded: Rgb = [0, 0, 0];
 const identity: Rgb = [0, 0, 0];
+const accent: Rgb = [0, 0, 0];
 const normal: [number, number, number, number] = [0, 0, 0, 0];
 const point = { x: 0, y: 0 };
 const ink: ContourInkStyle = { color: [0, 0, 0], alpha: 0, halfWidth: 0, glow: 0 };
@@ -1146,6 +1149,11 @@ export class CanvasSceneRenderer {
           surface.emissive[2] *= strobe;
         } else if (material === MESH_MATERIAL.cargo) {
           fillCargoCell(tone - material, cargo, cargoLamp, surface);
+        } else if (material === MESH_MATERIAL.accent) {
+          accent[0] = d[o + MESH_ACCENT] as number;
+          accent[1] = d[o + MESH_ACCENT + 1] as number;
+          accent[2] = d[o + MESH_ACCENT + 2] as number;
+          accentPaint(accent, tone - material, surface);
         }
         this.fillFacet(ctx, x, y, scale, surface, flash, alpha, rim);
       }

@@ -5,8 +5,14 @@ scout with a forward dish; Hauler uses the cargo yoke with twin towers
 and two engine bells. Runtime and SVG geometry live in
 `src/entities/ship/hullOutlines.ts`.
 The silhouette pack is `georoids-art/ships-v2/{scout,hauler}.svg`.
-Each lit hull model is raised and faceted from that outline and lit as the
-[art canon](style-guide.md) describes, in the pilot's crew color. Scout
+Each lit hull model is assembled over that outline (`src/rendering/scene/shipModels.ts`)
+and lit as the [art canon](style-guide.md) describes: crew-colored paint over steel
+frames and dark insets, ceramic nose cones and caps, a glass canopy or cab, and
+recessed engine bells. The Scout is a capsule fuselage between two nacelles on its
+delta wing, with barrels in the wing roots; the Hauler is a cargo barge trussed to
+two armored towers, each with an outboard engine. The Scout's outer wing panels and
+nacelle bands and the Hauler's tower panels and engine bands are enamelled in the
+pilot's callsign color, so two teammates differ without their labels. Scout
 play-scale is `SHIP.SIZE` (76 world units, about 76 px at zoom 1 on a
 1440x900 screen); the Hauler is 96, about 1.25 times that. `hullRadiusForKit` (half the kit `size`) is the one hit circle for
 draw, collision and latch, and the lit hull's farthest point sits on it

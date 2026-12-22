@@ -18,21 +18,25 @@ export type ContourLayer = { index: number; segments: readonly ContourSegment[] 
 /**
  * x, y, scale, angle | base, count, bank, lift | r, g, b, gloss | albedo, flash, glow, alpha |
  * depth bias, assembly spread, rim strength, hero (1: drawn in a full-resolution hero tile) |
- * cargo fill, cargo lamp, unused, unused
+ * cargo fill, cargo lamp, muzzle light, unused | callsign r, g, b, engine level
  */
-export const MESH_ROW = 24;
+export const MESH_ROW = 28;
 /** Where a mesh row keeps its rim strength. */
 export const MESH_RIM = 18;
 /** Where a mesh row's hero flag sits. */
 export const MESH_HERO = 19;
 /** Where a mesh row keeps its cargo hold's fill (0..1) and the loaded crates' glow. */
 export const MESH_CARGO = 20;
+/** Where a mesh row keeps the light its own guns throw on the hull (0..1). */
+const MESH_MUZZLE = 22;
+/** Where a mesh row keeps its callsign color, then the engine level (0..1) that lights its tail. */
+export const MESH_ACCENT = 24;
 /**
  * Crew hulls a frame can mark as heroes. The WebGL2 backend draws each one into
- * its own antialiased tile at the canvas's full backing resolution, whatever
- * scale the quality governor renders the rest of the scene at.
+ * its own supersampled tile (`heroHulls.ts`), whatever scale the quality
+ * governor renders the rest of the scene at.
  */
-export const HERO_SLOTS = 4;
+export const HERO_SLOTS = 8;
 /**
  * x, y, size, angle | vertices, seed, flash, alpha | r, g, b, gloss | albedo, glow, lift, mineral |
  * damage, hit x, hit y, squash | heat, 0, 0, 0 | 16 normalized outline offsets.
@@ -200,6 +204,12 @@ interface MeshLook {
   cargo?: number;
   /** The loaded crates' glow: 1, pulsing while the hold is full. */
   cargoLamp?: number;
+  /** The pilot's callsign color for the hull's enamel panels; the identity color when left out. */
+  accent?: Readonly<Rgb>;
+  /** 0..1 thrust: how much the engine bells light the plating round them. */
+  engine?: number;
+  /** 0..1 light a shot just fired throws back on the nose. */
+  muzzle?: number;
 }
 
 /** Add one lit model whose farthest solid point lands on radius `scale`, banked or level. */
@@ -238,15 +248,21 @@ export function pushMesh(
   d[o + 16] = look.depthBias ?? 0;
   d[o + 17] = look.spread ?? 0;
   d[o + MESH_RIM] = look.rim ?? 1;
-  const hero = look.hero === true && !((look.spread ?? 0) > 0) && frame.heroCount < HERO_SLOTS;
+  const hero = look.hero === true && frame.heroCount < HERO_SLOTS;
   d[o + MESH_HERO] = hero ? 1 : 0;
   d[o + MESH_CARGO] = look.cargo ?? 0;
   d[o + MESH_CARGO + 1] = look.cargoLamp ?? 1;
-  d[o + 22] = 0;
+  d[o + MESH_MUZZLE] = look.muzzle ?? 0;
   d[o + 23] = 0;
+  const accent = look.accent ?? look.identity;
+  d[o + MESH_ACCENT] = accent[0];
+  d[o + MESH_ACCENT + 1] = accent[1];
+  d[o + MESH_ACCENT + 2] = accent[2];
+  d[o + MESH_ACCENT + 3] = look.engine ?? 0;
   if (hero) {
     frame.heroRows[frame.heroCount] = frame.meshCount;
-    frame.heroReach[frame.heroCount] = scale;
+    // A deploying hull's facets start `spread` model units out, past its hit circle.
+    frame.heroReach[frame.heroCount] = scale * (1 + (look.spread ?? 0));
     frame.heroCount += 1;
   }
   frame.meshCount += 1;
@@ -513,9 +529,9 @@ export const LINE_GLOW_ALPHA = 0.22;
 export const RIBBON_LOOK = {
   hazeFalloff: 2.6,
   hazeGain: 1.25,
-  coreFalloff: 14,
-  coreGain: 1.3,
-  core: [0.9, 0.98, 1] as Rgb,
+  coreFalloff: 9,
+  coreGain: 1.9,
+  core: [1, 0.9, 0.72] as Rgb,
 } as const;
 
 /** One cross-section of a light ribbon. */

@@ -1,14 +1,14 @@
 /**
  * The WebGL2 world backend. It draws one `SceneFrame` per animation frame in at
- * most 14 draw calls plus one per hero hull: contours, floor lines, three
+ * most 14 draw calls plus four per hero hull: contours, floor lines, three
  * shadow passes, rocks, models, air lines, exhaust ribbons, particles, then bright
- * pass, two blur passes, the hero tiles and one composite.
+ * pass, two blur passes and one composite; each hero adds its shadow, its light
+ * for the bloom, its tile and the quad that lays the tile over the finished world.
  *
  * Hero hulls (the crew's ships) are the objects the eye rests on, so they never
- * inherit the governed scene scale: each is drawn, multisampled, into its own
- * tile at the canvas's full backing resolution, aligned pixel for pixel with the
- * canvas, and the composite lays the tiles over the scene. In the scene pass a
- * hero leaves only its drop shadow and its emissive light, which feeds the bloom.
+ * inherit the governed scene scale: `HeroHulls` shades each one, supersampled and
+ * multisampled, in a tile of its own. In the scene pass a hero leaves only its
+ * soft floor shadow and its emissive light.
  * The scene target starts transparent; the composite lays the baked contour
  * floor (elevation tint, haze and star dust) under whatever the scene left uncovered, so
  * the floor costs no draw call of its own. It never reads pixels back and never
@@ -31,11 +31,9 @@ import { PARTICLE_FLOATS } from '../scene/particles';
 import { ROCK_FACETS_PER_VERTEX } from '../scene/rockGeometry';
 import {
   type ContourLayer,
-  HERO_SLOTS,
   LINE_GLOW_ALPHA,
   LINE_ROW,
   MESH_HERO,
-  MESH_RIM,
   MESH_ROW,
   RIBBON_SEGMENT_VERTICES,
   RIBBON_VERTEX,
@@ -43,15 +41,14 @@ import {
   ROCK_ROW,
   type SceneFrame,
 } from '../scene/sceneFrame';
-import { hexToRgb, SHADING, SHADOW_DIRECTION } from '../scene/shading';
+import { hexToRgb, SHADOW_DIRECTION } from '../scene/shading';
+import { ATLAS_WIDTH } from './glCommon';
 import {
-  ATLAS_WIDTH,
   BLUR_FRAGMENT,
   BRIGHT_FRAGMENT,
   COMPOSITE_FRAGMENT,
   EFFECT_HEIGHT,
   FULLSCREEN_VERTEX,
-  HERO_TILE,
   LINE_FRAGMENT,
   LINE_VERTEX,
   MESH_FRAGMENT,
@@ -63,24 +60,13 @@ import {
   ROCK_FRAGMENT,
   ROCK_VERTEX,
 } from './glShaders';
+import { HeroHulls } from './heroHulls';
 
 type Segment = ContourLevel['segments'][number];
 
 const VOID = hexToRgb('#000011');
 const BLOOM_THRESHOLD = 0.92;
 const BLOOM_GAIN = 0.85;
-/** The hero atlas: `HERO_SLOTS` tiles in a 2 × 2 square. */
-const HERO_ATLAS = HERO_TILE * 2;
-const HERO_SAMPLES = 4;
-/** Canvas pixels kept clear round a hero's reach, for its antialiased edge. */
-const HERO_PAD = 3;
-/**
- * The composite's silhouette rim on each hero hull: its strength per unit of the hull's rim
- * strength (local 2.9, teammate 1.8), and its width as a share of the hull's on-screen reach,
- * kept between a pixel and a half and seven device pixels.
- */
-const HERO_RIM = { gain: 0.2, widthShare: 0.07, minWidth: 1.5, maxWidth: 7 } as const;
-
 interface GlTargetConfig {
   /**
    * The canvas backbuffer and every full-size target, in device pixels. They
@@ -117,14 +103,16 @@ export interface GlFrameStats {
   heroTiles: number;
 }
 
-interface HeroTargets {
-  samples: number;
-  /** Multisampled color and depth the tiles are drawn into; null without MSAA. */
-  msaaFbo: WebGLFramebuffer | null;
-  /** Resolved tiles the composite reads (with its own depth when there is no MSAA). */
-  texture: WebGLTexture;
-  fbo: WebGLFramebuffer;
-  bytes: number;
+/** Vertices of the longest mesh the shared instanced draw covers; hero hulls draw their own. */
+function longestSceneMesh(frame: SceneFrame): number {
+  let longest = 0;
+  for (let i = 0; i < frame.meshCount; i++) {
+    const o = i * MESH_ROW;
+    if (frame.meshes[o + MESH_HERO] === 0) {
+      longest = Math.max(longest, frame.meshes[o + 5] as number);
+    }
+  }
+  return longest;
 }
 
 interface Program<Name extends string = string> {
@@ -169,7 +157,7 @@ export class GlSceneRenderer {
     | 'u_lightCount'
   >;
   private readonly mesh: Program<
-    'u_view' | 'u_atlas' | 'u_shadow' | 'u_shadowDir' | 'u_heroPass' | 'u_time'
+    'u_view' | 'u_atlas' | 'u_shadow' | 'u_shadowDir' | 'u_time' | 'u_heroes'
   >;
   private readonly rock: Program<'u_view' | 'u_shadow' | 'u_shadowDir' | 'u_pixel'>;
   private readonly particle: Program<'u_view' | 'u_time'>;
@@ -190,23 +178,9 @@ export class GlSceneRenderer {
     | 'u_dustScale'
     | 'u_lights'
     | 'u_lightCount'
-    | 'u_hero'
-    | 'u_heroTiles'
-    | 'u_heroRim'
-    | 'u_heroCount'
   >;
   private readonly atlas: WebGLTexture;
-  private readonly hero: HeroTargets;
-  private readonly heroArray: WebGLVertexArrayObject;
-  /** Per hero this frame: canvas pixel x, y of the tile's corner, atlas x, y. */
-  private readonly heroTiles = new Float32Array(HERO_SLOTS * 4);
-  /** Per hero this frame: its silhouette rim color times strength, and the rim's width in device pixels. */
-  private readonly heroRims = new Float32Array(HERO_SLOTS * 4);
-  /** Per hero this frame: its tile's view (center x, y, clip per world unit x, y). */
-  private readonly heroViews = new Float32Array(HERO_SLOTS * 4);
-  /** Mesh row of each tiled hero. */
-  private readonly heroRows = new Int32Array(HERO_SLOTS);
-  private heroCount = 0;
+  private readonly heroes: HeroHulls;
   private readonly contourArray: WebGLVertexArrayObject;
   private readonly contourBuffer: WebGLBuffer;
   private contourCapacity = 0;
@@ -231,9 +205,9 @@ export class GlSceneRenderer {
   private readonly particleBuffer: WebGLBuffer;
   private readonly particleCapacity: number;
   private readonly emptyArray: WebGLVertexArrayObject;
-  private readonly maxMeshVertices: number;
   private targets: Targets | null = null;
   private sceneScale = 1;
+  private targetBytes = 0;
   private readonly dirty = { from: 0, to: 0 };
   private readonly frameStats: GlFrameStats;
 
@@ -286,9 +260,9 @@ export class GlSceneRenderer {
     this.mesh = this.link(MESH_VERTEX, MESH_FRAGMENT, [
       'u_view',
       'u_atlas',
+      'u_heroes',
       'u_shadow',
       'u_shadowDir',
-      'u_heroPass',
       'u_time',
     ]);
     this.rock = this.link(ROCK_VERTEX, ROCK_FRAGMENT, [
@@ -320,14 +294,9 @@ export class GlSceneRenderer {
       'u_dustScale',
       'u_lights',
       'u_lightCount',
-      'u_hero',
-      'u_heroTiles',
-      'u_heroRim',
-      'u_heroCount',
     ]);
 
     const atlasData = meshAtlas();
-    this.maxMeshVertices = atlasData.maxCount;
     const texels = atlasData.vertices.length / 4;
     const rows = Math.ceil(texels / ATLAS_WIDTH);
     const padded = new Float32Array(ATLAS_WIDTH * rows * 4);
@@ -364,9 +333,7 @@ export class GlSceneRenderer {
     gl.bindBuffer(gl.ARRAY_BUFFER, this.meshBuffer);
     gl.bufferData(gl.ARRAY_BUFFER, capacity.meshes * MESH_ROW * 4, gl.DYNAMIC_DRAW);
     this.meshArray = this.instanceArray(this.meshBuffer, MESH_ROW, MESH_ROW / 4, 0, null);
-    // The hero pass points this array's attributes at one row per draw.
-    this.heroArray = this.instanceArray(this.meshBuffer, MESH_ROW, MESH_ROW / 4, 0, null);
-    this.hero = this.createHeroTargets();
+    this.heroes = new HeroHulls(gl, owner, this.atlas, this.meshBuffer);
 
     this.rockBuffer = owner.buffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, this.rockBuffer);
@@ -410,58 +377,6 @@ export class GlSceneRenderer {
       bloomDivisor: 2,
       targetBytes: 0,
       heroTiles: 0,
-    };
-  }
-
-  /**
-   * The hero atlas is allocated once: its size depends on neither the viewport
-   * nor the governed scale, because a tile only ever holds one hull.
-   */
-  private createHeroTargets(): HeroTargets {
-    const gl = this.gl;
-    const format = this.floatTargets ? gl.RGBA16F : gl.RGBA8;
-    const texelBytes = this.floatTargets ? 8 : 4;
-    const samples = Math.min(HERO_SAMPLES, this.maxSamples);
-    const texture = this.owner.texture(HERO_ATLAS, HERO_ATLAS, format);
-    this.nearest();
-    const fbo = this.owner.framebuffer();
-    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
-    const area = HERO_ATLAS * HERO_ATLAS;
-    let msaaFbo: WebGLFramebuffer | null = null;
-    if (samples >= 2) {
-      msaaFbo = this.owner.framebuffer();
-      gl.bindFramebuffer(gl.FRAMEBUFFER, msaaFbo);
-      const color = this.owner.renderbuffer();
-      gl.bindRenderbuffer(gl.RENDERBUFFER, color);
-      gl.renderbufferStorageMultisample(gl.RENDERBUFFER, samples, format, HERO_ATLAS, HERO_ATLAS);
-      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, color);
-    }
-    const depth = this.owner.renderbuffer();
-    gl.bindRenderbuffer(gl.RENDERBUFFER, depth);
-    if (samples >= 2) {
-      gl.renderbufferStorageMultisample(
-        gl.RENDERBUFFER,
-        samples,
-        gl.DEPTH_COMPONENT24,
-        HERO_ATLAS,
-        HERO_ATLAS
-      );
-    } else {
-      gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, HERO_ATLAS, HERO_ATLAS);
-    }
-    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depth);
-    if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) {
-      throw new Error('The hero tile target is incomplete');
-    }
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    const multi = Math.max(1, samples);
-    return {
-      samples: samples >= 2 ? samples : 0,
-      msaaFbo,
-      texture,
-      fbo,
-      bytes: area * texelBytes + area * (samples >= 2 ? texelBytes + 4 : 4) * multi,
     };
   }
 
@@ -588,7 +503,7 @@ export class GlSceneRenderer {
     };
     this.frameStats.samples = samples;
     this.frameStats.bloomDivisor = config.bloomDivisor;
-    this.frameStats.targetBytes = bytes + this.hero.bytes;
+    this.targetBytes = bytes;
   }
 
   /** Draw one frame. `pixelRatio` is scene-target pixels per CSS pixel at the governed scale. */
@@ -607,7 +522,10 @@ export class GlSceneRenderer {
     stats.lines = frame.floorLineCount + frame.lineCount;
     this.syncContours(frame.contours);
     this.syncFloor(frame.floor);
-    this.assignHeroTiles(frame, targets);
+    this.heroes.assign(frame, targets);
+    stats.heroTiles = this.heroes.drawn();
+    this.heroes.prepare(frame);
+    stats.targetBytes = this.targetBytes + this.heroes.bytes();
     this.upload(frame);
 
     const view = frame.view;
@@ -687,11 +605,11 @@ export class GlSceneRenderer {
     const mu = this.mesh.uniforms;
     gl.uniform4f(mu.u_view as WebGLUniformLocation, view.centerX, view.centerY, viewX, viewY);
     gl.uniform2f(mu.u_shadowDir as WebGLUniformLocation, shadowX, shadowY);
-    gl.uniform1f(mu.u_heroPass as WebGLUniformLocation, 0);
     gl.uniform1f(mu.u_time as WebGLUniformLocation, frame.time);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.atlas);
     gl.uniform1i(mu.u_atlas as WebGLUniformLocation, 0);
+    const longest = longestSceneMesh(frame);
     const rockVertices = ROCK_MAX_VERTICES * ROCK_FACETS_PER_VERTEX * 3;
     if (frame.rockCount > 0) {
       gl.useProgram(this.rock.program);
@@ -706,10 +624,12 @@ export class GlSceneRenderer {
     if (frame.meshCount > 0) {
       gl.useProgram(this.mesh.program);
       gl.uniform1f(mu.u_shadow as WebGLUniformLocation, 1);
+      gl.uniform1f(mu.u_heroes as WebGLUniformLocation, 0);
       gl.bindVertexArray(this.meshArray);
-      gl.drawArraysInstanced(gl.TRIANGLES, 0, this.maxMeshVertices, frame.meshCount);
+      gl.drawArraysInstanced(gl.TRIANGLES, 0, longest, frame.meshCount);
       stats.drawCalls += 1;
     }
+    stats.drawCalls += this.heroes.drawShadows(frame, viewX, viewY);
     gl.enable(gl.DEPTH_TEST);
     gl.depthFunc(gl.LEQUAL);
     if (frame.rockCount > 0) {
@@ -723,8 +643,9 @@ export class GlSceneRenderer {
       gl.useProgram(this.mesh.program);
       gl.uniform1f(mu.u_shadow as WebGLUniformLocation, 0);
       gl.bindVertexArray(this.meshArray);
-      gl.drawArraysInstanced(gl.TRIANGLES, 0, this.maxMeshVertices, frame.meshCount);
-      stats.drawCalls += 1;
+      gl.drawArraysInstanced(gl.TRIANGLES, 0, longest, frame.meshCount);
+      gl.uniform1f(mu.u_heroes as WebGLUniformLocation, 1);
+      stats.drawCalls += 1 + this.heroes.drawGlow(frame);
     }
 
     // Air: shots and cables, then particles, at effect height so the local ship stays on top.
@@ -810,7 +731,7 @@ export class GlSceneRenderer {
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     stats.drawCalls += 3;
 
-    this.drawHeroTiles(frame);
+    stats.drawCalls += this.heroes.drawTiles(frame);
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, targets.width, targets.height);
@@ -860,144 +781,10 @@ export class GlSceneRenderer {
       cu.u_lightCount as WebGLUniformLocation,
       frame
     );
-    gl.activeTexture(gl.TEXTURE3);
-    gl.bindTexture(gl.TEXTURE_2D, this.hero.texture);
-    gl.uniform1i(cu.u_hero as WebGLUniformLocation, 3);
-    gl.uniform1i(cu.u_heroCount as WebGLUniformLocation, this.heroCount);
-    gl.uniform4fv(cu.u_heroTiles as WebGLUniformLocation, this.heroTiles);
-    gl.uniform4fv(cu.u_heroRim as WebGLUniformLocation, this.heroRims);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
-    gl.activeTexture(gl.TEXTURE0);
     stats.drawCalls += 1;
+    stats.drawCalls += this.heroes.drawQuads(frame, targets.bloomA, BLOOM_GAIN);
     gl.bindVertexArray(null);
-  }
-
-  /**
-   * Give each hero hull a tile centred on it, its corner on a whole canvas pixel
-   * so the tile maps 1:1 onto the canvas. A hull too large for a tile (a far
-   * zoom-in) or wholly off screen stays an ordinary scene mesh: its row's hero
-   * flag is cleared before upload, so the scene pass draws it in full.
-   */
-  private assignHeroTiles(frame: SceneFrame, targets: Targets): void {
-    const view = frame.view;
-    const kx = (view.zoom * targets.width) / view.width;
-    const ky = (view.zoom * targets.height) / view.height;
-    const rows = frame.meshes;
-    let count = 0;
-    for (let h = 0; h < frame.heroCount; h++) {
-      const row = frame.heroRows[h] as number;
-      const o = row * MESH_ROW;
-      const x = rows[o] as number;
-      const y = rows[o + 1] as number;
-      const half = (frame.heroReach[h] as number) * Math.max(kx, ky) + HERO_PAD;
-      // Canvas pixels, y up like the framebuffer.
-      const px = targets.width / 2 + (x - view.centerX) * kx;
-      const py = targets.height / 2 - (y - view.centerY) * ky;
-      const fits = 2 * half + 2 <= HERO_TILE;
-      const visible =
-        px + half >= 0 &&
-        px - half <= targets.width &&
-        py + half >= 0 &&
-        py - half <= targets.height;
-      if (!fits || !visible) {
-        rows[o + MESH_HERO] = 0;
-        continue;
-      }
-      const cornerX = Math.floor(px - HERO_TILE / 2);
-      const cornerY = Math.floor(py - HERO_TILE / 2);
-      const t = count * 4;
-      this.heroTiles[t] = cornerX;
-      this.heroTiles[t + 1] = cornerY;
-      this.heroTiles[t + 2] = (count % 2) * HERO_TILE;
-      this.heroTiles[t + 3] = Math.floor(count / 2) * HERO_TILE;
-      // The world point at the tile's centre, and clip units per world unit across one tile.
-      this.heroViews[t] = view.centerX + (cornerX + HERO_TILE / 2 - targets.width / 2) / kx;
-      this.heroViews[t + 1] = view.centerY + (targets.height / 2 - cornerY - HERO_TILE / 2) / ky;
-      this.heroViews[t + 2] = (2 * kx) / HERO_TILE;
-      this.heroViews[t + 3] = (-2 * ky) / HERO_TILE;
-      // The silhouette rim: the crew color toward white, as strong as the hull's facet rim,
-      // a fixed share of the hull's on-screen reach wide.
-      const strength = (rows[o + MESH_RIM] as number) * HERO_RIM.gain;
-      for (let c = 0; c < 3; c++) {
-        const identity = rows[o + 8 + c] as number;
-        this.heroRims[t + c] = (identity + (1 - identity) * SHADING.rimWhiteMix) * strength;
-      }
-      this.heroRims[t + 3] = Math.min(
-        HERO_RIM.maxWidth,
-        Math.max(HERO_RIM.minWidth, (half - HERO_PAD) * HERO_RIM.widthShare)
-      );
-      this.heroRows[count] = row;
-      count += 1;
-    }
-    this.heroCount = count;
-    this.frameStats.heroTiles = count;
-  }
-
-  /** Draw each hero hull, multisampled, into its tile, then resolve the atlas for the composite. */
-  private drawHeroTiles(frame: SceneFrame): void {
-    if (this.heroCount === 0) {
-      return;
-    }
-    const gl = this.gl;
-    const hero = this.hero;
-    gl.bindFramebuffer(gl.FRAMEBUFFER, hero.msaaFbo ?? hero.fbo);
-    gl.enable(gl.SCISSOR_TEST);
-    gl.enable(gl.DEPTH_TEST);
-    gl.depthFunc(gl.LEQUAL);
-    gl.depthMask(true);
-    gl.enable(gl.BLEND);
-    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    gl.clearColor(0, 0, 0, 0);
-    gl.clearDepth(1);
-    gl.useProgram(this.mesh.program);
-    const mu = this.mesh.uniforms;
-    gl.uniform1f(mu.u_shadow as WebGLUniformLocation, 0);
-    gl.uniform1f(mu.u_heroPass as WebGLUniformLocation, 1);
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, this.atlas);
-    gl.bindVertexArray(this.heroArray);
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.meshBuffer);
-    for (let i = 0; i < this.heroCount; i++) {
-      const t = i * 4;
-      const atlasX = this.heroTiles[t + 2] as number;
-      const atlasY = this.heroTiles[t + 3] as number;
-      gl.viewport(atlasX, atlasY, HERO_TILE, HERO_TILE);
-      gl.scissor(atlasX, atlasY, HERO_TILE, HERO_TILE);
-      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-      gl.uniform4f(
-        mu.u_view as WebGLUniformLocation,
-        this.heroViews[t] as number,
-        this.heroViews[t + 1] as number,
-        this.heroViews[t + 2] as number,
-        this.heroViews[t + 3] as number
-      );
-      const row = this.heroRows[i] as number;
-      for (let a = 0; a < MESH_ROW / 4; a++) {
-        gl.vertexAttribPointer(a, 4, gl.FLOAT, false, MESH_ROW * 4, (row * MESH_ROW + a * 4) * 4);
-      }
-      const vertices = frame.meshes[row * MESH_ROW + 5] as number;
-      gl.drawArraysInstanced(gl.TRIANGLES, 0, vertices, 1);
-      this.frameStats.drawCalls += 1;
-    }
-    gl.disable(gl.SCISSOR_TEST);
-    gl.disable(gl.DEPTH_TEST);
-    gl.disable(gl.BLEND);
-    if (hero.msaaFbo) {
-      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, hero.msaaFbo);
-      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, hero.fbo);
-      gl.blitFramebuffer(
-        0,
-        0,
-        HERO_ATLAS,
-        HERO_ATLAS,
-        0,
-        0,
-        HERO_ATLAS,
-        HERO_ATLAS,
-        gl.COLOR_BUFFER_BIT,
-        gl.NEAREST
-      );
-    }
   }
 
   /** Upload this frame's floor lights to the bound program. */

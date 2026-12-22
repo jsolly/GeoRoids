@@ -81,7 +81,7 @@ function kitOutline(
 
 /** Twin forward towers, cargo yoke, and two engine bells. Traced from the hangar sheet. */
 const HAULER_LEFT_TOWER_SLOT = path(true, [0.74, -0.6, 0.74, -0.5, 0.28, -0.5, 0.28, -0.6]);
-const HAULER_LEFT_ENGINE_INNER = oval(-0.78, -0.86, 0.1, 0.11, 8);
+const HAULER_LEFT_ENGINE_INNER = oval(-0.78, -0.83, 0.1, 0.13, 8);
 const HAULER_LEFT_SHOULDER = path(true, [-0.24, -0.92, -0.14, -0.92, -0.14, -0.8, -0.24, -0.8]);
 
 const HAULER_CARGO_YOKE: HullOutline = kitOutline(
@@ -123,8 +123,8 @@ const HAULER_CARGO_YOKE: HullOutline = kitOutline(
     flipP(HAULER_LEFT_SHOULDER),
   ],
   [
-    { f: -0.9, p: -0.88 },
-    { f: -0.9, p: 0.88 },
+    { f: -0.86, p: -0.83 },
+    { f: -0.86, p: 0.83 },
   ]
 );
 
@@ -201,7 +201,7 @@ function mirrored(half: readonly number[]): HullPolyline {
 const SCOUT_LEFT_WING_PANEL = path(false, [0.08, 0.2, -0.3, 0.6, -0.56, 0.6]);
 const SCOUT_LEFT_NACELLE = path(
   true,
-  [0.04, 0.36, -0.12, 0.45, -0.84, 0.45, -0.84, 0.27, -0.12, 0.27]
+  [0.11, 0.38, -0.1, 0.49, -0.88, 0.49, -0.88, 0.27, -0.1, 0.27]
 );
 
 /**
@@ -215,7 +215,7 @@ const SCOUT_DELTA_WING: HullOutline = kitOutline(
   mirrored([
     1, 0, 0.86, 0.045, 0.8, 0.065, 0.76, 0.15, 0.71, 0.18, 0.66, 0.16, 0.62, 0.11, 0.35, 0.155,
     0.18, 0.175, -0.09, 0.43, -0.3, 0.675, -0.36, 0.765, -0.62, 0.765, -0.66, 0.72, -0.6, 0.68,
-    -0.6, 0.46, -0.85, 0.44, -0.85, 0.28, -0.7, 0.24, -0.86, 0.13, -0.86, 0,
+    -0.6, 0.49, -0.88, 0.49, -0.88, 0.27, -0.72, 0.24, -0.88, 0.15, -0.88, 0,
   ]),
   [
     // Canopy, the dish's rim, wing panel seams, the nacelles and the three bells.
@@ -229,8 +229,8 @@ const SCOUT_DELTA_WING: HullOutline = kitOutline(
   ],
   [
     { f: -0.86, p: 0 },
-    { f: -0.86, p: 0.36 },
-    { f: -0.86, p: -0.36 },
+    { f: -0.86, p: 0.38 },
+    { f: -0.86, p: -0.38 },
   ]
 );
 

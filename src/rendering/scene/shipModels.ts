@@ -1,19 +1,20 @@
 /**
- * The crew's hero models: the Scout and the Hauler built as machined,
- * flat-faceted assemblies rather than one inflated outline. Every part is a
- * loft (a section swept along a path) or a dome, laid over the kit outline in
- * `hullOutlines.ts`, so the plan view keeps each kit's silhouette: the Scout's
- * solid swept delta with its forward dish, twin wing nacelles beside the main
- * bell and wingtip pods, and the Hauler's twin towers, cargo yoke, sponsons and
- * two engine bells.
+ * The crew's hero models: the Scout and the Hauler built as machined
+ * assemblies. Every part is a loft (a section swept along a path), a bevelled
+ * plate or a dome, laid over the kit outline in `hullOutlines.ts`, so the plan
+ * view keeps each kit's silhouette: the Scout's swept delta with its forward
+ * dish, a capsule fuselage and twin nacelles beside the main bell; the Hauler's
+ * twin armoured towers, trussed to a cargo barge, with two big outboard bells.
  *
  * Coordinates are hull-local outline units: x is forward (`f`), y is the
  * lateral `p` axis. `meshes.ts` normalizes the finished model so its farthest
- * solid point sits at radius 1.
+ * solid point sits at radius 1. Panel lines, rivets and stencils are not
+ * geometry: `shipDetail.ts` paints them in these same units.
  *
- * Materials carry the crew identity: deep glossy paint in the crew colour, pale
- * crew-tinted steel frames, dark glass and insets, saturated running-light
- * trims that stay on at idle, and emissive engine bells that flare with thrust.
+ * Materials carry the crew identity: glossy crew paint, enamel panels in the
+ * pilot's callsign colour, off-white ceramic, steel frames, dark glass and
+ * insets, running-light trims that stay on at idle, and bells whose lining and
+ * core heat with thrust.
  */
 
 import type { HaulerUtilityId, ShipKitId } from '../../../shared-types';
@@ -28,7 +29,9 @@ import {
   type Point2,
 } from './meshGeometry';
 
-const { paint, panel, glass, emissive, metal, trim, beacon, cargo } = MESH_MATERIAL;
+const { paint, panel, glass, emissive, metal, trim, beacon, cargo, accent, ceramic, ember } =
+  MESH_MATERIAL;
+type Material = Parameters<typeof addDome>[7];
 const FORWARD: Point2 = [1, 0];
 const ACROSS: Point2 = [0, 1];
 
@@ -46,6 +49,155 @@ function pair(
   addLoft(builder, stations, { ...options, mirror: true });
 }
 
+interface Plate {
+  /** Aft and fore ends. */
+  x: readonly [number, number];
+  /** Centre line, and half the width at each end. */
+  y: number;
+  halfWidth: number | readonly [number, number];
+  /** Height of the plate's floor and how far it stands above it. */
+  base: number;
+  height: number;
+  /** Length of the bevel at each end. */
+  bevel?: number;
+  material: Material;
+}
+
+/** A bevelled plate along the hull; `both` adds its mirror image. */
+function plate(builder: MeshBuilder, spec: Plate, both = false): void {
+  const [aft, fore] = spec.x;
+  const [aftHalf, foreHalf] =
+    typeof spec.halfWidth === 'number' ? [spec.halfWidth, spec.halfWidth] : spec.halfWidth;
+  const bevel = spec.bevel ?? 0.02;
+  const stations = [
+    station(aft, spec.y, aftHalf, 0, spec.base),
+    station(aft + bevel, spec.y, aftHalf, spec.height, spec.base),
+    station(fore - bevel, spec.y, foreHalf, spec.height, spec.base),
+    station(fore, spec.y, foreHalf, 0, spec.base),
+  ];
+  const options = {
+    profile: LOFT_PROFILE.plate,
+    across: ACROSS,
+    material: spec.material,
+    outlineEdge: 0.3,
+  };
+  if (both) {
+    pair(builder, stations, options);
+  } else {
+    addLoft(builder, stations, options);
+  }
+}
+
+/** A round part along the hull, smoothly shaded. */
+function tube(
+  builder: MeshBuilder,
+  stations: readonly LoftStation[],
+  material: Parameters<typeof addLoft>[2]['material'],
+  both: boolean
+): void {
+  const options = { profile: LOFT_PROFILE.tube, across: ACROSS, material, smooth: true };
+  if (both) {
+    pair(builder, stations, options);
+  } else {
+    addLoft(builder, stations, options);
+  }
+}
+
+/** A raised band round a tube at `x`: a machined collar with a bevel fore and aft. */
+function collar(
+  builder: MeshBuilder,
+  x: number,
+  y: number,
+  width: number,
+  halfWidth: number,
+  height: number,
+  base: number,
+  material: Material,
+  both: boolean
+): void {
+  const inner = halfWidth * 0.9;
+  tube(
+    builder,
+    [
+      station(x - width / 2, y, inner, height * 0.92, base),
+      station(x - width / 4, y, halfWidth, height, base),
+      station(x + width / 4, y, halfWidth, height, base),
+      station(x + width / 2, y, inner, height * 0.92, base),
+    ],
+    material,
+    both
+  );
+}
+
+interface Bell {
+  /** Where the bell opens, and how long its flare is. */
+  x: number;
+  length: number;
+  y: number;
+  throat: number;
+  mouth: number;
+  base: number;
+  height: number;
+}
+
+/**
+ * An engine bell, seen from above: a dark flared nozzle behind a steel throat
+ * collar, its mouth cut back on top so the hot lining and the core show.
+ */
+function bell(builder: MeshBuilder, spec: Bell, both: boolean): void {
+  const { x, length, y, throat, mouth, base, height } = spec;
+  collar(builder, x + length, y, 0.055, throat * 1.16, height * 1.06, base, metal, both);
+  tube(
+    builder,
+    [
+      station(x + length, y, throat, height * 0.92, base),
+      station(x + length * 0.55, y, (throat + mouth) / 2, height * 0.96, base),
+      station(x + length * 0.36, y, mouth * 0.97, height, base),
+    ],
+    panel,
+    both
+  );
+  // The lining, lower than the rim it sits in, and a bright steel lip at the mouth.
+  tube(
+    builder,
+    [
+      station(x + length * 0.36, y, mouth * 0.86, height * 0.72, base),
+      station(x + length * 0.08, y, mouth * 0.9, height * 0.6, base),
+    ],
+    ember,
+    both
+  );
+  for (const side of [-1, 1]) {
+    plate(
+      builder,
+      {
+        x: [x, x + length * 0.42],
+        y: y + side * mouth * 0.93,
+        halfWidth: mouth * 0.1,
+        base,
+        height: height * 0.82,
+        bevel: length * 0.08,
+        material: metal,
+      },
+      both
+    );
+  }
+  for (const sign of both ? [1, -1] : [1]) {
+    addDome(
+      builder,
+      x + length * 0.2,
+      y * sign,
+      length * 0.17,
+      mouth * 0.56,
+      base + height * 0.6,
+      height * 0.12,
+      emissive,
+      10,
+      true
+    );
+  }
+}
+
 interface CargoBay {
   aft: number;
   fore: number;
@@ -53,8 +205,8 @@ interface CargoBay {
   halfWidth: number;
   columns: number;
   rows: number;
-  /** Deck height under the bay's aft and fore ends. */
-  base: readonly [number, number];
+  /** Deck height under the bay. */
+  base: number;
   height: number;
   /** The seam left between neighbouring cells. */
   gap: number;
@@ -69,8 +221,6 @@ function cargoBay(builder: MeshBuilder, bay: CargoBay): void {
   const cells = bay.columns * bay.rows;
   const length = (bay.fore - bay.aft) / bay.columns;
   const width = (2 * bay.halfWidth) / bay.rows;
-  const deck = (x: number) =>
-    bay.base[0] + ((bay.base[1] - bay.base[0]) * (x - bay.aft)) / (bay.fore - bay.aft);
   for (let column = 0; column < bay.columns; column++) {
     const from = bay.aft + column * length + bay.gap / 2;
     const to = from + length - bay.gap;
@@ -80,11 +230,13 @@ function cargoBay(builder: MeshBuilder, bay: CargoBay): void {
       addLoft(
         builder,
         [
-          station(from, y, half, bay.height, deck(from)),
-          station(to, y, half, bay.height, deck(to)),
+          station(from, y, half, 0, bay.base),
+          station(from + 0.012, y, half, bay.height, bay.base),
+          station(to - 0.012, y, half, bay.height, bay.base),
+          station(to, y, half, 0, bay.base),
         ],
         {
-          profile: LOFT_PROFILE.box,
+          profile: LOFT_PROFILE.plate,
           across: ACROSS,
           material: cargo,
           outlineEdge: 0.2,
@@ -95,449 +247,601 @@ function cargoBay(builder: MeshBuilder, bay: CargoBay): void {
   }
 }
 
-/** A wing section, rear to front: a sloped trailing edge, a lit top, a steel shoulder and a lit leading-edge lip. */
+/** A wing section, rear to front: a bevelled trailing edge, a gently cambered top and a rounded leading edge. */
 const WING_PROFILE: readonly Point2[] = [
   [-1, 0],
-  [-0.62, 0.78],
-  [0.3, 1],
-  [0.72, 0.62],
+  [-0.93, 0.7],
+  [-0.2, 1],
+  [0.78, 0.84],
   [1, 0],
 ];
 
-function scout(builder: MeshBuilder): void {
-  // Fuselage, tail to nose: an armoured spine whose broad top breaks into a lit and a shaded plane.
-  addLoft(
-    builder,
-    [
-      station(-0.8, 0, 0.1, 0.14),
-      station(-0.7, 0, 0.15, 0.21),
-      station(-0.45, 0, 0.18, 0.26),
-      station(-0.1, 0, 0.19, 0.28),
-      station(0.25, 0, 0.16, 0.26),
-      station(0.5, 0, 0.12, 0.21),
-      station(0.72, 0, 0.075, 0.14),
-      station(0.9, 0, 0.035, 0.07),
-      station(1, 0, 0.006, 0.025),
-    ],
-    { profile: LOFT_PROFILE.armor, material: [panel, paint, paint, paint, paint, panel] }
-  );
-  // Solid swept delta wings, root to tip: a bevelled trailing edge, a broad painted top, a
-  // steel shoulder and a running-light lip along the whole leading edge.
+/** The Scout's wings: a dark structural layer, a painted skin on it and an enamel outer panel. */
+function scoutHull(builder: MeshBuilder): void {
+  // Structural layer, root to tip, along the kit's swept outline.
   pair(
     builder,
     [
-      station(-0.22, 0.12, 0.4, 0.11),
-      station(-0.36, 0.42, 0.26, 0.085),
-      station(-0.47, 0.66, 0.13, 0.06),
-      station(-0.5, 0.72, 0.09, 0.05),
+      station(-0.2, 0.1, 0.44, 0.075),
+      station(-0.34, 0.42, 0.29, 0.065),
+      station(-0.47, 0.69, 0.15, 0.05),
+      station(-0.49, 0.765, 0.1, 0.04),
     ],
-    { profile: WING_PROFILE, across: FORWARD, material: [paint, paint, metal, trim] }
+    { profile: WING_PROFILE, across: FORWARD, material: [panel, panel, metal, trim] }
   );
-  // Armoured root plates and panel seams on each wing.
-  pair(builder, [station(-0.4, 0.22, 0.13, 0.025, 0.095), station(-0.44, 0.4, 0.1, 0.02, 0.075)], {
-    profile: LOFT_PROFILE.box,
-    across: FORWARD,
-    material: panel,
-    outlineEdge: 0.35,
-  });
-  pair(builder, [station(0.08, 0.2, 0.01, 0.01, 0.1), station(-0.3, 0.6, 0.01, 0.01, 0.065)], {
-    profile: LOFT_PROFILE.box,
-    material: panel,
-    outlineEdge: 0.1,
-  });
-  // Chordwise panel lines, a recessed access hatch and a pale squadron chevron on each wing.
-  for (const [y, from, to, base] of [
-    [0.26, -0.5, -0.1, 0.1],
-    [0.5, -0.56, -0.24, 0.08],
-  ] as const) {
-    pair(builder, [station(from, y, 0.007, 0.008, base), station(to, y, 0.007, 0.008, base)], {
-      profile: LOFT_PROFILE.box,
+  // Painted skin, set in from the structure so its edge casts a step, then the enamel panel.
+  pair(
+    builder,
+    [
+      station(-0.2, 0.14, 0.375, 0.055, 0.065),
+      station(-0.33, 0.42, 0.235, 0.05, 0.058),
+      station(-0.345, 0.45, 0.225, 0.05, 0.057),
+    ],
+    { profile: WING_PROFILE, across: FORWARD, material: paint, outlineEdge: 0.3 }
+  );
+  pair(
+    builder,
+    [
+      station(-0.375, 0.5, 0.2, 0.05, 0.055),
+      station(-0.445, 0.65, 0.13, 0.045, 0.05),
+      station(-0.46, 0.685, 0.11, 0.02, 0.048),
+    ],
+    { profile: WING_PROFILE, across: FORWARD, material: accent, outlineEdge: 0.3 }
+  );
+  // Wingtip rails with forward nav lights.
+  tube(
+    builder,
+    [
+      station(-0.67, 0.735, 0.012, 0.03, 0.02),
+      station(-0.63, 0.735, 0.04, 0.085, 0.015),
+      station(-0.36, 0.735, 0.04, 0.085, 0.015),
+      station(-0.27, 0.735, 0.012, 0.03, 0.03),
+    ],
+    metal,
+    true
+  );
+  for (const side of [1, -1]) {
+    addDome(builder, -0.33, 0.735 * side, 0.032, 0.03, 0.075, 0.035, beacon, 8, true);
+  }
+
+  // Wing-root fairings: broad shoulders that carry the capsule into the wings.
+  pair(
+    builder,
+    [
+      station(-0.66, 0.2, 0.05, 0.12, 0.05),
+      station(-0.5, 0.215, 0.075, 0.17, 0.05),
+      station(0.02, 0.21, 0.075, 0.17, 0.05),
+      station(0.3, 0.17, 0.045, 0.1, 0.05),
+      station(0.42, 0.14, 0.012, 0.04, 0.05),
+    ],
+    {
+      profile: LOFT_PROFILE.armor,
       across: ACROSS,
-      material: panel,
-      outlineEdge: 0.1,
-    });
-  }
-  pair(builder, [station(-0.46, 0.33, 0.045, 0.012, 0.1), station(-0.3, 0.33, 0.045, 0.012, 0.1)], {
-    profile: LOFT_PROFILE.box,
-    across: ACROSS,
+      material: [panel, metal, metal, metal, metal, panel],
+    }
+  );
+  // The capsule fuselage: painted barrel sections between steel collars, under a ceramic nose.
+  const flank = [panel, paint, paint, paint, paint, panel] as const;
+  tube(
+    builder,
+    [
+      station(-0.74, 0, 0.135, 0.2, 0.04),
+      station(-0.64, 0, 0.175, 0.26, 0.04),
+      station(-0.44, 0, 0.195, 0.29, 0.04),
+      station(-0.05, 0, 0.2, 0.3, 0.04),
+      station(0.24, 0, 0.19, 0.285, 0.04),
+      station(0.48, 0, 0.16, 0.245, 0.04),
+      station(0.66, 0, 0.125, 0.195, 0.04),
+    ],
+    flank,
+    false
+  );
+  tube(
+    builder,
+    [
+      station(0.66, 0, 0.118, 0.185, 0.04),
+      station(0.82, 0, 0.08, 0.13, 0.04),
+      station(0.93, 0, 0.042, 0.075, 0.04),
+      station(0.985, 0, 0.016, 0.035, 0.04),
+      station(1, 0, 0.002, 0.01, 0.045),
+    ],
+    ceramic,
+    false
+  );
+  collar(builder, -0.62, 0, 0.06, 0.19, 0.285, 0.035, metal, false);
+  collar(builder, 0.1, 0, 0.045, 0.21, 0.31, 0.035, metal, false);
+  // Bubble canopy in a dark sill, with a steel bow across the glass.
+  plate(builder, {
+    x: [0.16, 0.6],
+    y: 0,
+    halfWidth: [0.115, 0.07],
+    base: 0.24,
+    height: 0.055,
+    bevel: 0.05,
     material: panel,
-    outlineEdge: 0.2,
   });
-  pair(
-    builder,
-    [
-      station(-0.36, 0.52, 0.018, 0.01, 0.085),
-      station(-0.3, 0.6, 0.018, 0.01, 0.075),
-      station(-0.4, 0.66, 0.018, 0.01, 0.065),
-    ],
-    { profile: LOFT_PROFILE.box, material: metal, outlineEdge: 0.1 }
-  );
-  // Intake vents on the fuselage flanks and cooling louvres on the engine deck.
-  pair(builder, [station(0.02, 0.15, 0.03, 0.02, 0.17), station(-0.24, 0.17, 0.03, 0.02, 0.19)], {
-    profile: LOFT_PROFILE.box,
-    material: panel,
-    outlineEdge: 0.2,
-  });
-  for (const x of [-0.6, -0.54, -0.48]) {
-    addLoft(
-      builder,
-      [station(x, -0.09, 0.012, 0.012, 0.235), station(x, 0.09, 0.012, 0.012, 0.235)],
-      { profile: LOFT_PROFILE.box, material: metal, outlineEdge: 0.1 }
-    );
-  }
-  // Twin wing nacelles with crew running-light stripes, bevelled bells and hot nozzle cores.
-  pair(
-    builder,
-    [
-      station(-0.84, 0.36, 0.065, 0.12, 0.05),
-      station(-0.76, 0.36, 0.095, 0.17, 0.05),
-      station(-0.4, 0.36, 0.1, 0.18, 0.05),
-      station(-0.08, 0.36, 0.085, 0.15, 0.05),
-      station(0.06, 0.36, 0.03, 0.07, 0.05),
-    ],
-    { profile: LOFT_PROFILE.armor, material: [panel, metal, metal, metal, metal, panel] }
-  );
-  pair(
-    builder,
-    [station(-0.66, 0.36, 0.018, 0.014, 0.215), station(-0.14, 0.36, 0.018, 0.014, 0.2)],
-    { profile: LOFT_PROFILE.box, material: trim, outlineEdge: 0.1 }
-  );
-  pair(builder, [station(-0.86, 0.36, 0.08, 0.14, 0.04), station(-0.8, 0.36, 0.09, 0.15, 0.04)], {
-    profile: LOFT_PROFILE.tube,
-    material: metal,
-    outlineEdge: 0.6,
-  });
-  addDome(builder, -0.84, 0.36, 0.035, 0.07, 0.1, 0.06, emissive, 8);
-  addDome(builder, -0.84, -0.36, 0.035, 0.07, 0.1, 0.06, emissive, 8);
-  // Wingtip pods with forward nav lights.
-  pair(
-    builder,
-    [
-      station(-0.66, 0.72, 0.03, 0.05, 0.02),
-      station(-0.6, 0.72, 0.045, 0.08, 0.02),
-      station(-0.38, 0.72, 0.045, 0.08, 0.02),
-      station(-0.3, 0.72, 0.015, 0.04, 0.02),
-    ],
-    { profile: LOFT_PROFILE.tube, material: metal }
-  );
-  addDome(builder, -0.34, 0.72, 0.03, 0.03, 0.08, 0.03, beacon, 6, true);
-  addDome(builder, -0.34, -0.72, 0.03, 0.03, 0.08, 0.03, beacon, 6, true);
-  // Gun barrels along the nose flanks; the muzzles carry a lit tip.
-  pair(builder, [station(0.02, 0.2, 0.022, 0.045, 0.09), station(0.3, 0.2, 0.02, 0.04, 0.09)], {
-    profile: LOFT_PROFILE.tube,
-    material: metal,
-    smooth: true,
-  });
-  addDome(builder, 0.3, 0.2, 0.022, 0.022, 0.12, 0.02, trim, 6);
-  addDome(builder, 0.3, -0.2, 0.022, 0.022, 0.12, 0.02, trim, 6);
-  // Forward dish: a steel sensor crescent across the nose with a lit front rim.
   addLoft(
     builder,
     [
-      station(0.66, -0.17, 0.012, 0.03, 0.09),
-      station(0.71, -0.14, 0.04, 0.06, 0.09),
-      station(0.76, -0.08, 0.05, 0.075, 0.09),
-      station(0.775, 0, 0.05, 0.08, 0.09),
-      station(0.76, 0.08, 0.05, 0.075, 0.09),
-      station(0.71, 0.14, 0.04, 0.06, 0.09),
-      station(0.66, 0.17, 0.012, 0.03, 0.09),
-    ],
-    { profile: WING_PROFILE, across: FORWARD, material: [metal, metal, metal, trim] }
-  );
-  // Canopy: dark glass over a lit cockpit, and the crew stripe down the spine behind it.
-  addLoft(
-    builder,
-    [
-      station(0.08, 0, 0.05, 0.025, 0.25),
-      station(0.2, 0, 0.085, 0.045, 0.255),
-      station(0.4, 0, 0.07, 0.04, 0.235),
-      station(0.52, 0, 0.03, 0.02, 0.2),
+      station(0.17, 0, 0.02, 0.015, 0.29),
+      station(0.21, 0, 0.075, 0.065, 0.285),
+      station(0.3, 0, 0.095, 0.085, 0.28),
+      station(0.42, 0, 0.085, 0.075, 0.27),
+      station(0.52, 0, 0.055, 0.05, 0.26),
+      station(0.57, 0, 0.015, 0.02, 0.26),
     ],
     { profile: LOFT_PROFILE.tube, material: glass, outlineEdge: 0.3, smooth: true }
   );
-  // Canopy frame: a steel bow across the glass.
-  addLoft(
+  collar(builder, 0.265, 0, 0.022, 0.096, 0.09, 0.28, metal, false);
+  // Cargo bay: four crate cells in a sunken tray on the spine behind the cockpit.
+  plate(builder, {
+    x: [-0.5, 0.04],
+    y: 0,
+    halfWidth: 0.125,
+    base: 0.29,
+    height: 0.045,
+    material: panel,
+  });
+  cargoBay(builder, {
+    aft: -0.47,
+    fore: 0.01,
+    halfWidth: 0.105,
+    columns: 2,
+    rows: 2,
+    base: 0.333,
+    height: 0.022,
+    gap: 0.022,
+  });
+}
+
+/** The main bell on the spine and a nacelle on each wing. */
+function scoutEngine(builder: MeshBuilder): void {
+  bell(
     builder,
-    [station(0.235, -0.07, 0.008, 0.012, 0.285), station(0.235, 0.07, 0.008, 0.012, 0.285)],
-    { profile: LOFT_PROFILE.box, across: FORWARD, material: metal, outlineEdge: 0.1 }
+    { x: -0.89, length: 0.2, y: 0, throat: 0.115, mouth: 0.15, base: 0.02, height: 0.24 },
+    false
   );
+  addDome(builder, -0.56, 0, 0.026, 0.026, 0.325, 0.03, beacon, 8, true);
+  // Nacelles: a painted barrel under a steel intake cone, on a pylon off the wing root.
+  plate(
+    builder,
+    { x: [-0.56, -0.12], y: 0.29, halfWidth: 0.05, base: 0.1, height: 0.07, material: panel },
+    true
+  );
+  tube(
+    builder,
+    [
+      station(-0.72, 0.38, 0.1, 0.2, 0.045),
+      station(-0.62, 0.38, 0.115, 0.225, 0.045),
+      station(-0.3, 0.38, 0.118, 0.23, 0.045),
+      station(-0.1, 0.38, 0.105, 0.21, 0.045),
+    ],
+    [panel, paint, paint, paint, paint, panel],
+    true
+  );
+  collar(builder, -0.1, 0.38, 0.05, 0.116, 0.225, 0.04, metal, true);
+  tube(
+    builder,
+    [
+      station(-0.09, 0.38, 0.085, 0.18, 0.05),
+      station(0.02, 0.38, 0.058, 0.13, 0.055),
+      station(0.1, 0.38, 0.02, 0.05, 0.075),
+      station(0.115, 0.38, 0.004, 0.02, 0.09),
+    ],
+    ceramic,
+    true
+  );
+  collar(builder, -0.34, 0.38, 0.1, 0.124, 0.24, 0.042, accent, true);
+  bell(
+    builder,
+    { x: -0.88, length: 0.17, y: 0.38, throat: 0.082, mouth: 0.108, base: 0.03, height: 0.19 },
+    true
+  );
+}
+
+/** Twin barrels in the wing roots, ahead of the leading edge. */
+function scoutLaser(builder: MeshBuilder): void {
+  tube(
+    builder,
+    [
+      station(0, 0.265, 0.034, 0.075, 0.08),
+      station(0.14, 0.265, 0.034, 0.075, 0.08),
+      station(0.15, 0.265, 0.02, 0.05, 0.09),
+      station(0.36, 0.265, 0.018, 0.045, 0.09),
+    ],
+    metal,
+    true
+  );
+  collar(builder, 0.355, 0.265, 0.045, 0.028, 0.06, 0.085, panel, true);
+}
+
+/** The forward sensor dish: a steel crescent round the nose with a lit front rim. */
+function scoutScanner(builder: MeshBuilder): void {
   addLoft(
     builder,
     [
-      station(-0.66, 0, 0.018, 0.016, 0.205),
-      station(-0.45, 0, 0.018, 0.016, 0.25),
-      station(-0.02, 0, 0.018, 0.016, 0.27),
+      station(0.6, -0.215, 0.012, 0.02, 0.07),
+      station(0.655, -0.185, 0.045, 0.06, 0.07),
+      station(0.71, -0.11, 0.055, 0.08, 0.07),
+      station(0.73, 0, 0.055, 0.08, 0.07),
+      station(0.71, 0.11, 0.055, 0.08, 0.07),
+      station(0.655, 0.185, 0.045, 0.06, 0.07),
+      station(0.6, 0.215, 0.012, 0.02, 0.07),
     ],
-    { profile: LOFT_PROFILE.box, material: trim, outlineEdge: 0.1 }
+    { profile: WING_PROFILE, across: FORWARD, material: [panel, metal, metal, trim] }
   );
-  // Cargo bay: four crate cells on the spine behind the cockpit, either side of the crew stripe.
-  cargoBay(builder, {
-    aft: -0.42,
-    fore: -0.1,
-    halfWidth: 0.13,
-    columns: 2,
-    rows: 2,
-    base: [0.245, 0.26],
-    height: 0.02,
-    gap: 0.04,
-  });
-  // Tail beacon at the end of the spine.
-  addDome(builder, -0.7, 0, 0.025, 0.025, 0.215, 0.025, beacon, 6, true);
-  // Main engine block and its bell.
-  addLoft(builder, [station(-0.86, 0, 0.11, 0.17, 0.03), station(-0.72, 0, 0.13, 0.2, 0.03)], {
-    profile: LOFT_PROFILE.tube,
-    material: metal,
-    outlineEdge: 0.6,
-  });
-  addDome(builder, -0.84, 0, 0.04, 0.09, 0.1, 0.07, emissive, 8);
+}
+
+/** Lowest parts first: the Canvas 2D twin paints facets in build order. */
+function scout(builder: MeshBuilder): void {
+  scoutScanner(builder);
+  scoutHull(builder);
+  scoutEngine(builder);
+  scoutLaser(builder);
 }
 
 /** The Hauler's central bay hardware, between the towers. */
 function haulerUtility(builder: MeshBuilder, utility: HaulerUtilityId): void {
   if (utility === 'boost_coupling') {
-    // Fuel chamber with steel service rails, then a broad flared thrust nozzle.
-    addLoft(builder, [station(0.02, 0, 0.3, 0.16, 0.04), station(0.34, 0, 0.3, 0.16, 0.04)], {
+    // Fuel chamber between service rails, then a broad flared thrust nozzle.
+    plate(builder, {
+      x: [0.04, 0.34],
+      y: 0,
+      halfWidth: 0.31,
+      base: 0.03,
+      height: 0.13,
+      material: metal,
+    });
+    addLoft(builder, [station(0.08, 0, 0.27, 0.12, 0.13), station(0.3, 0, 0.27, 0.12, 0.13)], {
       profile: LOFT_PROFILE.box,
       across: ACROSS,
-      material: [metal, metal, panel, metal, metal],
+      material: [panel, paint, ceramic, paint, panel],
     });
-    addLoft(
+    tube(
       builder,
       [
-        station(0.34, 0, 0.17, 0.13, 0.04),
-        station(0.5, 0, 0.18, 0.12, 0.04),
-        station(0.78, 0, 0.29, 0.1, 0.03),
-        station(0.86, 0, 0.18, 0.06, 0.03),
+        station(0.34, 0, 0.17, 0.15, 0.04),
+        station(0.5, 0, 0.18, 0.16, 0.04),
+        station(0.74, 0, 0.28, 0.17, 0.03),
       ],
-      { profile: LOFT_PROFILE.tube, material: metal, outlineEdge: 0.7 }
+      panel,
+      false
     );
-    addDome(builder, 0.8, 0, 0.05, 0.2, 0.1, 0.03, emissive, 8);
+    collar(builder, 0.37, 0, 0.06, 0.19, 0.18, 0.04, metal, false);
+    collar(builder, 0.75, 0, 0.06, 0.29, 0.18, 0.03, metal, false);
+    tube(
+      builder,
+      [station(0.77, 0, 0.25, 0.12, 0.03), station(0.86, 0, 0.2, 0.08, 0.03)],
+      ember,
+      false
+    );
     return;
   }
   if (utility === 'tow_cable') {
-    // Winch cage, its drum and a short arm ending in an open clamp.
-    addLoft(builder, [station(0.02, 0, 0.33, 0.13, 0.04), station(0.34, 0, 0.33, 0.13, 0.04)], {
-      profile: LOFT_PROFILE.box,
-      across: ACROSS,
-      material: [metal, metal, panel, metal, metal],
+    // Winch cage and its drum, then a short arm ending in an open clamp.
+    plate(builder, {
+      x: [0.04, 0.38],
+      y: 0,
+      halfWidth: 0.33,
+      base: 0.03,
+      height: 0.11,
+      material: panel,
     });
-    addLoft(builder, [station(0.07, 0, 0.22, 0.11, 0.15), station(0.33, 0, 0.22, 0.11, 0.15)], {
-      profile: LOFT_PROFILE.tube,
-      across: ACROSS,
-      material: metal,
-      outlineEdge: 0.4,
-    });
-    addLoft(builder, [station(0.34, 0, 0.035, 0.07, 0.08), station(0.62, 0, 0.03, 0.06, 0.08)], {
-      profile: LOFT_PROFILE.tube,
-      material: metal,
-    });
+    for (const y of [-0.28, 0.28]) {
+      plate(builder, {
+        x: [0.05, 0.37],
+        y,
+        halfWidth: 0.045,
+        base: 0.1,
+        height: 0.14,
+        material: metal,
+      });
+    }
+    addLoft(
+      builder,
+      [station(0.21, -0.24, 0.12, 0.17, 0.11), station(0.21, 0.24, 0.12, 0.17, 0.11)],
+      { profile: LOFT_PROFILE.tube, across: FORWARD, material: metal, smooth: true }
+    );
+    tube(
+      builder,
+      [station(0.36, 0, 0.045, 0.09, 0.07), station(0.64, 0, 0.038, 0.08, 0.07)],
+      metal,
+      false
+    );
     pair(
       builder,
       [
-        station(0.6, 0.03, 0.03, 0.06, 0.06),
-        station(0.7, 0.14, 0.035, 0.06, 0.05),
-        station(0.82, 0.17, 0.03, 0.05, 0.04),
-        station(0.9, 0.1, 0.018, 0.04, 0.03),
+        station(0.6, 0.02, 0.045, 0.1, 0.05),
+        station(0.7, 0.14, 0.045, 0.1, 0.04),
+        station(0.82, 0.175, 0.038, 0.08, 0.04),
+        station(0.91, 0.1, 0.016, 0.05, 0.04),
       ],
-      { profile: LOFT_PROFILE.box, material: metal }
+      { profile: LOFT_PROFILE.armor, material: [panel, metal, metal, ceramic, metal, panel] }
     );
-    addDome(builder, 0.88, 0, 0.03, 0.05, 0.05, 0.02, trim, 6);
+    addDome(builder, 0.62, 0, 0.055, 0.055, 0.14, 0.03, trim, 8, true);
     return;
   }
   // Resource tap: a reinforced extractor housing and a long stepped auger.
-  addLoft(
-    builder,
-    [
-      station(0.02, 0, 0.31, 0.15, 0.04),
-      station(0.34, 0, 0.31, 0.15, 0.04),
-      station(0.4, 0, 0.22, 0.12, 0.04),
-    ],
-    { profile: LOFT_PROFILE.box, across: ACROSS, material: [metal, metal, panel, metal, metal] }
-  );
-  addLoft(
-    builder,
-    [
-      station(0.4, 0, 0.2, 0.11, 0.04),
-      station(0.55, 0, 0.16, 0.1, 0.04),
-      station(0.86, 0, 0.08, 0.07, 0.04),
-      station(0.97, 0, 0.01, 0.03, 0.04),
-    ],
-    { profile: LOFT_PROFILE.ridge, material: [metal, metal, panel, panel] }
-  );
-  for (const x of [0.5, 0.62, 0.74, 0.85]) {
-    addLoft(
+  plate(builder, {
+    x: [0.04, 0.38],
+    y: 0,
+    halfWidth: 0.31,
+    base: 0.03,
+    height: 0.17,
+    material: metal,
+  });
+  plate(builder, {
+    x: [0.09, 0.32],
+    y: 0,
+    halfWidth: 0.22,
+    base: 0.2,
+    height: 0.03,
+    material: panel,
+  });
+  for (const [x, halfWidth] of [
+    [0.38, 0.2],
+    [0.52, 0.165],
+    [0.66, 0.125],
+    [0.8, 0.085],
+  ] as const) {
+    tube(
       builder,
-      [station(x, -0.16, 0.012, 0.03, 0.1), station(x + 0.05, 0.16, 0.012, 0.03, 0.1)],
-      {
-        profile: LOFT_PROFILE.box,
-        material: trim,
-        outlineEdge: 0.2,
-      }
+      [
+        station(x, 0, halfWidth, halfWidth * 0.9, 0.04),
+        station(x + 0.1, 0, halfWidth * 0.86, halfWidth * 0.8, 0.04),
+        station(x + 0.14, 0, halfWidth * 0.55, halfWidth * 0.5, 0.04),
+      ],
+      metal,
+      false
     );
+    collar(builder, x + 0.02, 0, 0.03, halfWidth * 1.1, halfWidth, 0.04, trim, false);
   }
 }
 
-function hauler(builder: MeshBuilder, utility: HaulerUtilityId | null): void {
-  // Central hull, tail to bow: a chamfered box with a broad lit deck.
+/**
+ * The barge and its towers. A dark chassis plate runs under the whole yoke, and
+ * open trusses join each tower to the barge over it, so the hull reads as one
+ * machine with depth between its parts.
+ */
+function haulerHull(builder: MeshBuilder): void {
+  // Chassis: the dark plate the trusses cross.
+  plate(builder, {
+    x: [-0.66, 0.06],
+    y: 0,
+    halfWidth: 0.72,
+    base: 0,
+    height: 0.05,
+    bevel: 0.04,
+    material: panel,
+  });
+  // Trusses: two pairs of round struts in clamped sockets, and a diagonal brace between them.
+  for (const x of [-0.52, -0.1]) {
+    pair(builder, [station(x, 0.33, 0.032, 0.07, 0.07), station(x, 0.52, 0.032, 0.07, 0.07)], {
+      profile: LOFT_PROFILE.tube,
+      across: FORWARD,
+      material: metal,
+      smooth: true,
+    });
+    for (const y of [0.385, 0.475]) {
+      plate(
+        builder,
+        { x: [x - 0.05, x + 0.05], y, halfWidth: 0.022, base: 0.06, height: 0.1, material: metal },
+        true
+      );
+    }
+  }
+  pair(builder, [station(-0.46, 0.4, 0.018, 0.04, 0.06), station(-0.16, 0.47, 0.018, 0.04, 0.06)], {
+    profile: LOFT_PROFILE.plate,
+    material: metal,
+    outlineEdge: 0.2,
+  });
+
+  // The barge: an armoured box, stern to cab.
   addLoft(
     builder,
     [
-      station(-0.79, 0, 0.3, 0.13),
-      station(-0.7, 0, 0.4, 0.19),
-      station(-0.2, 0, 0.42, 0.22),
-      station(-0.06, 0, 0.3, 0.2),
-      station(0.077, 0, 0.12, 0.12),
+      station(-0.79, 0, 0.27, 0.06, 0.02),
+      station(-0.75, 0, 0.31, 0.2, 0.02),
+      station(-0.6, 0, 0.36, 0.25, 0.02),
+      station(-0.14, 0, 0.36, 0.25, 0.02),
+      station(-0.06, 0, 0.3, 0.22, 0.02),
     ],
-    { profile: LOFT_PROFILE.armor, material: [panel, paint, paint, paint, paint, panel] }
-  );
-  // Recessed cargo deck with lit hatch seams between the crate columns.
-  addLoft(builder, [station(-0.64, 0, 0.32, 0.02, 0.22), station(-0.16, 0, 0.32, 0.02, 0.22)], {
-    profile: LOFT_PROFILE.box,
-    material: panel,
-    outlineEdge: 0.3,
-  });
-  for (const x of [-0.5, -0.4, -0.3]) {
-    addLoft(
-      builder,
-      [station(x, -0.26, 0.008, 0.012, 0.24), station(x, 0.26, 0.008, 0.012, 0.24)],
-      {
-        profile: LOFT_PROFILE.box,
-        material: trim,
-        outlineEdge: 0.1,
-      }
-    );
-  }
-  // Bridge: a glass band across the bow of the hull, framed by steel mullions.
-  addLoft(builder, [station(-0.13, 0, 0.24, 0.04, 0.2), station(-0.03, 0, 0.2, 0.04, 0.19)], {
-    profile: LOFT_PROFILE.tube,
-    across: ACROSS,
-    material: glass,
-    outlineEdge: 0.3,
-    smooth: true,
-  });
-  for (const y of [-0.12, 0, 0.12]) {
-    addLoft(
-      builder,
-      [station(-0.135, y, 0.008, 0.012, 0.232), station(-0.025, y, 0.008, 0.012, 0.222)],
-      { profile: LOFT_PROFILE.box, material: metal, outlineEdge: 0.1 }
-    );
-  }
-  // Cargo bay: twelve crate cells racked on the deck between the hatch seams.
-  cargoBay(builder, {
-    aft: -0.6,
-    fore: -0.2,
-    halfWidth: 0.27,
-    columns: 4,
-    rows: 3,
-    base: [0.24, 0.24],
-    height: 0.035,
-    gap: 0.024,
-  });
-  // Twin towers, rear to front, with a steel inner rail and a running-light strip on top.
-  pair(
-    builder,
-    [
-      station(-0.42, 0.69, 0.25, 0.19),
-      station(-0.02, 0.685, 0.235, 0.22),
-      station(0.64, 0.68, 0.225, 0.22),
-      station(0.8, 0.645, 0.19, 0.19),
-      station(0.898, 0.625, 0.085, 0.11),
-    ],
-    { profile: LOFT_PROFILE.armor, material: [panel, paint, paint, paint, metal, metal] }
-  );
-  pair(builder, [station(0.28, 0.55, 0.05, 0.03, 0.2), station(0.74, 0.55, 0.05, 0.03, 0.2)], {
-    profile: LOFT_PROFILE.box,
-    material: panel,
-    outlineEdge: 0.3,
-  });
-  pair(builder, [station(0.3, 0.55, 0.014, 0.02, 0.23), station(0.72, 0.55, 0.014, 0.02, 0.23)], {
-    profile: LOFT_PROFILE.box,
-    material: trim,
-    outlineEdge: 0.1,
-  });
-  // Tower plating: crosswise panel lines, a pale hazard bar and lit cabin windows at the bow.
-  for (const x of [-0.2, 0.08, 0.6]) {
-    pair(builder, [station(x, 0.47, 0.007, 0.008, 0.225), station(x, 0.91, 0.007, 0.008, 0.225)], {
-      profile: LOFT_PROFILE.box,
-      material: panel,
-      outlineEdge: 0.1,
-    });
-  }
-  pair(
-    builder,
-    [station(0.14, 0.76, 0.035, 0.012, 0.22), station(0.26, 0.76, 0.035, 0.012, 0.222)],
-    { profile: LOFT_PROFILE.box, across: ACROSS, material: metal, outlineEdge: 0.1 }
-  );
-  pair(builder, [station(0.72, 0.6, 0.02, 0.015, 0.205), station(0.72, 0.82, 0.02, 0.015, 0.205)], {
-    profile: LOFT_PROFILE.box,
-    material: glass,
-    outlineEdge: 0.1,
-    smooth: true,
-  });
-  // Two-tone plating: a dark armour plate over each tower's aft deck, and steel
-  // hardware (a hatch and a vent box) forward of the hazard bar.
-  pair(
-    builder,
-    [station(-0.36, 0.69, 0.17, 0.012, 0.205), station(-0.04, 0.69, 0.16, 0.012, 0.215)],
-    { profile: LOFT_PROFILE.box, across: ACROSS, material: panel, outlineEdge: 0.15 }
-  );
-  pair(builder, [station(0.36, 0.76, 0.05, 0.03, 0.22), station(0.46, 0.76, 0.05, 0.03, 0.22)], {
-    profile: LOFT_PROFILE.box,
-    across: ACROSS,
-    material: metal,
-    outlineEdge: 0.2,
-  });
-  pair(builder, [station(0.4, 0.6, 0.03, 0.02, 0.22), station(0.5, 0.6, 0.03, 0.02, 0.22)], {
-    profile: LOFT_PROFILE.box,
-    across: ACROSS,
-    material: panel,
-    outlineEdge: 0.2,
-  });
-  // Coolant pipe along each tower's outer flank.
-  pair(builder, [station(-0.36, 0.89, 0.018, 0.03, 0.12), station(0.62, 0.88, 0.018, 0.03, 0.12)], {
-    profile: LOFT_PROFILE.tube,
-    material: metal,
-    outlineEdge: 0.4,
-    smooth: true,
-  });
-  // Sponsons: the yoke's wide steel shoulders.
-  pair(
-    builder,
-    [
-      station(-0.64, 0.97, 0.06, 0.1),
-      station(-0.55, 0.99, 0.13, 0.15),
-      station(-0.22, 0.99, 0.13, 0.15),
-      station(-0.01, 0.94, 0.06, 0.1),
-    ],
-    { profile: LOFT_PROFILE.ridge, material: [metal, paint, paint, panel] }
-  );
-  pair(
-    builder,
-    [station(-0.55, 0.99, 0.016, 0.012, 0.14), station(-0.22, 0.99, 0.016, 0.012, 0.14)],
     {
-      profile: LOFT_PROFILE.box,
-      material: trim,
-      outlineEdge: 0.1,
+      profile: LOFT_PROFILE.armor,
+      across: ACROSS,
+      material: [panel, paint, paint, paint, paint, panel],
     }
   );
-  // Engine nacelles with their bells.
+  // Cab: a raised bridge with a wide windscreen, a steel brow and headlamps.
+  addLoft(
+    builder,
+    [
+      station(-0.16, 0, 0.24, 0.02, 0.24),
+      station(-0.13, 0, 0.26, 0.13, 0.2),
+      station(0, 0, 0.24, 0.13, 0.17),
+      station(0.077, 0, 0.17, 0.05, 0.08),
+    ],
+    { profile: LOFT_PROFILE.box, across: ACROSS, material: [panel, paint, paint, paint, panel] }
+  );
+  addLoft(
+    builder,
+    [
+      station(-0.1, 0, 0.17, 0.02, 0.33),
+      station(-0.075, 0, 0.19, 0.045, 0.32),
+      station(0.015, 0, 0.18, 0.04, 0.29),
+      station(0.045, 0, 0.15, 0.02, 0.24),
+    ],
+    { profile: LOFT_PROFILE.box, across: ACROSS, material: glass, outlineEdge: 0.2, smooth: true }
+  );
+  for (const y of [-0.065, 0.065]) {
+    plate(builder, {
+      x: [-0.09, 0.03],
+      y,
+      halfWidth: 0.008,
+      base: 0.31,
+      height: 0.055,
+      material: metal,
+    });
+  }
+  // Cargo deck: a sunken tray between steel rails, twelve crate cells racked in it.
+  plate(builder, {
+    x: [-0.66, -0.18],
+    y: 0,
+    halfWidth: 0.28,
+    base: 0.25,
+    height: 0.03,
+    material: panel,
+  });
+  plate(
+    builder,
+    { x: [-0.68, -0.17], y: 0.29, halfWidth: 0.022, base: 0.24, height: 0.07, material: metal },
+    true
+  );
+  cargoBay(builder, {
+    aft: -0.645,
+    fore: -0.195,
+    halfWidth: 0.255,
+    columns: 4,
+    rows: 3,
+    base: 0.278,
+    height: 0.032,
+    gap: 0.022,
+  });
+
+  // Towers: thick armour with a steel toe, a painted deck and an enamel command panel.
   pair(
     builder,
     [
-      station(-0.895, 0.86, 0.1, 0.12),
-      station(-0.82, 0.86, 0.14, 0.17),
-      station(-0.66, 0.86, 0.13, 0.16),
-      station(-0.61, 0.84, 0.07, 0.11),
+      station(-0.44, 0.69, 0.18, 0.05, 0.02),
+      station(-0.38, 0.69, 0.235, 0.21, 0.02),
+      station(0.6, 0.685, 0.225, 0.23, 0.02),
+      station(0.72, 0.67, 0.2, 0.2, 0.02),
     ],
-    { profile: LOFT_PROFILE.tube, material: metal, smooth: true }
+    {
+      profile: LOFT_PROFILE.armor,
+      across: ACROSS,
+      material: [panel, paint, paint, paint, paint, panel],
+    }
   );
-  addDome(builder, -0.84, 0.86, 0.07, 0.08, 0.15, 0.04, emissive, 8);
-  addDome(builder, -0.84, -0.86, 0.07, 0.08, 0.15, 0.04, emissive, 8);
-  // Shoulder and bow beacons.
-  addDome(builder, -0.19, 0.86, 0.04, 0.04, 0.15, 0.025, beacon, 6, true);
-  addDome(builder, -0.19, -0.86, 0.04, 0.04, 0.15, 0.025, beacon, 6, true);
-  addDome(builder, 0.86, 0.68, 0.025, 0.025, 0.12, 0.02, beacon, 6, true);
-  addDome(builder, 0.86, -0.68, 0.025, 0.025, 0.12, 0.02, beacon, 6, true);
+  pair(
+    builder,
+    [
+      station(0.7, 0.665, 0.215, 0.215, 0.015),
+      station(0.8, 0.645, 0.19, 0.18, 0.015),
+      station(0.898, 0.625, 0.09, 0.09, 0.015),
+    ],
+    {
+      profile: LOFT_PROFILE.armor,
+      across: ACROSS,
+      material: [panel, metal, ceramic, ceramic, metal, panel],
+    }
+  );
+  plate(
+    builder,
+    { x: [0.12, 0.56], y: 0.7, halfWidth: 0.13, base: 0.235, height: 0.035, material: accent },
+    true
+  );
+  // A sunken machinery bay aft, with a turbine housing and cooling fins in it.
+  plate(
+    builder,
+    { x: [-0.34, 0.04], y: 0.685, halfWidth: 0.145, base: 0.225, height: 0.02, material: panel },
+    true
+  );
+  tube(
+    builder,
+    [
+      station(-0.3, 0.63, 0.012, 0.02, 0.24),
+      station(-0.27, 0.63, 0.052, 0.07, 0.235),
+      station(-0.02, 0.63, 0.052, 0.07, 0.235),
+      station(0.01, 0.63, 0.012, 0.02, 0.24),
+    ],
+    metal,
+    true
+  );
+  for (const x of [-0.27, -0.2, -0.13, -0.06]) {
+    plate(
+      builder,
+      {
+        x: [x, x + 0.036],
+        y: 0.755,
+        halfWidth: 0.05,
+        base: 0.24,
+        height: 0.045,
+        bevel: 0.01,
+        material: metal,
+      },
+      true
+    );
+  }
+  // Inner running-light rail along each tower's wall of the utility bay.
+  plate(
+    builder,
+    { x: [0.16, 0.7], y: 0.52, halfWidth: 0.012, base: 0.2, height: 0.02, material: trim },
+    true
+  );
+  // Sponsons: the yoke's painted shoulders, each capped with ceramic.
+  pair(
+    builder,
+    [
+      station(-0.6, 0.98, 0.07, 0.03, 0.02),
+      station(-0.55, 0.99, 0.125, 0.16, 0.02),
+      station(-0.22, 0.99, 0.125, 0.16, 0.02),
+      station(-0.05, 0.93, 0.06, 0.08, 0.02),
+      station(-0.02, 0.92, 0.04, 0.02, 0.02),
+    ],
+    { profile: LOFT_PROFILE.box, across: ACROSS, material: [panel, metal, paint, metal, panel] }
+  );
+  plate(
+    builder,
+    { x: [-0.49, -0.29], y: 0.99, halfWidth: 0.06, base: 0.175, height: 0.018, material: ceramic },
+    true
+  );
+  for (const side of [1, -1]) {
+    addDome(builder, -0.2, 0.99 * side, 0.032, 0.032, 0.165, 0.035, beacon, 8, true);
+    addDome(builder, 0.85, 0.62 * side, 0.028, 0.04, 0.09, 0.03, beacon, 8, true);
+  }
+}
+
+/** Outboard engines: a painted drum and a big recessed bell under each sponson. */
+function haulerEngine(builder: MeshBuilder): void {
+  tube(
+    builder,
+    [
+      station(-0.72, 0.83, 0.13, 0.2, 0.03),
+      station(-0.66, 0.83, 0.15, 0.23, 0.03),
+      station(-0.44, 0.83, 0.145, 0.22, 0.03),
+      station(-0.36, 0.82, 0.1, 0.14, 0.03),
+    ],
+    [panel, metal, paint, paint, metal, panel],
+    true
+  );
+  collar(builder, -0.55, 0.83, 0.07, 0.158, 0.24, 0.028, accent, true);
+  bell(
+    builder,
+    { x: -0.89, length: 0.21, y: 0.83, throat: 0.125, mouth: 0.16, base: 0.01, height: 0.21 },
+    true
+  );
+}
+
+/** A heavy barrel in each tower's toe. */
+function haulerLaser(builder: MeshBuilder): void {
+  tube(
+    builder,
+    [
+      station(0.62, 0.8, 0.035, 0.07, 0.17),
+      station(0.74, 0.79, 0.035, 0.07, 0.15),
+      station(0.75, 0.79, 0.022, 0.05, 0.15),
+      station(0.87, 0.775, 0.02, 0.045, 0.12),
+    ],
+    metal,
+    true
+  );
+}
+
+function hauler(builder: MeshBuilder, utility: HaulerUtilityId | null): void {
+  haulerHull(builder);
+  haulerEngine(builder);
+  haulerLaser(builder);
   if (utility) {
     haulerUtility(builder, utility);
   }

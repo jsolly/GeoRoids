@@ -8,6 +8,7 @@
  */
 
 import { WORLD_BOUNDARY } from '../../../shared/boundary';
+import { laserDamagesShips } from '../../../shared/combat';
 import { GAME, LASER, WIRE_PALETTE } from '../../../shared/constants/gameplay';
 import { cargoCapacity } from '../../../shared/economy';
 import { isAsteroidLit } from '../../../shared/glowtoy';
@@ -29,7 +30,6 @@ import type { Ship } from '../../entities/ship/Ship';
 import { harpoonTetherStyle } from '../../entities/ship/shipRenderer';
 import { shouldDrawShipHull } from '../../entities/ship/shipUtils';
 import { currentTerrainFloor } from '../../physics/terrain/terrainSession';
-import { laserBoltColor } from '../../utils/colorUtils';
 import { visibleContourLayers } from '../contourRenderer';
 import { crewCallsigns } from '../crewCallsigns';
 import { CONTOUR_LOCK_LOOK, FLOOR_LIGHT, floorTintFor } from './floorLook';
@@ -100,7 +100,16 @@ const SPARK = hexToRgb('#FDE68A');
 const SMOKE = hexToRgb('#3B3F4F');
 /** Furnace flame particles per tongue per second. */
 const FLAME_RATE = 34;
-const LASER_TRAIL = 16;
+const LASER_TRAIL = 22;
+/** The white-hot leading part of a tracer: its share of the tail's length. */
+const TRACER_CORE = {
+  share: 0.6,
+  color: hexToRgb('#FFF7E6'),
+  halfWidth: LASER.HIT_RADIUS * 0.24,
+  glow: 2,
+  alpha: 1,
+  occlusion: 1,
+} as const;
 const BOUNDARY_SEGMENTS = 256;
 const COURT_COLOR = hexToRgb(WIRE_PALETTE.REMOTE);
 const COURT_FIELD = {
@@ -1102,7 +1111,8 @@ export class SceneBuilder {
   }
 
   private shots(frame: SceneFrame, players: readonly Player[]): void {
-    const base = PALETTE.LASER_LOCAL;
+    // A tracer in the shooter's callsign color round a white-hot core; a bolt that can hurt
+    // ships after a bounce turns the danger color, whoever fired it.
     const look = {
       color: [0, 0, 0] as Rgb,
       halfWidth: LASER.HIT_RADIUS * 0.5,
@@ -1111,12 +1121,13 @@ export class SceneBuilder {
       occlusion: 1,
     };
     for (const player of players) {
+      const own = crewCallsigns.rgbOf(player.id) ?? CREW_LOOK.teammate.identity;
       for (const laser of player.ship.lasers) {
         const { x, y } = laser.position;
         if (!frame.isVisible(x, y, LASER_TRAIL + 20)) {
           continue;
         }
-        const rgb = hexToRgb(laserBoltColor(base, laser.bounceCount));
+        const rgb = laserDamagesShips(laser.bounceCount) ? DANGER : own;
         look.color[0] = rgb[0];
         look.color[1] = rgb[1];
         look.color[2] = rgb[2];
@@ -1141,6 +1152,16 @@ export class SceneBuilder {
           x,
           y,
           look
+        );
+        const core = tail * TRACER_CORE.share;
+        pushLine(
+          frame,
+          'air',
+          x - (laser.velocity.x / speed) * core,
+          y - (laser.velocity.y / speed) * core,
+          x,
+          y,
+          TRACER_CORE
         );
       }
     }

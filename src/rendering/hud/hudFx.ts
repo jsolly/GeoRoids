@@ -1,9 +1,10 @@
 import type { AsteroidMaterial, Position } from '../../../shared-types';
 import { playCue } from '../../audio/soundEngine';
-import { playRewardLanded } from '../../audio/worldSounds';
+import { playPayoutLanded } from '../../audio/worldSounds';
 import { formatPoints } from '../../utils/formatPoints';
 import { pointsIcon } from './hudIcons';
 import { HULL_CRITICAL, type HudModel, type HudRequirement } from './hudModel';
+import { ROLL_MS } from './hudMotion';
 import { HUD_INK, type HudRect, valueFont } from './hudStyle';
 import { asteroidMapInk } from './resourceMapMark';
 
@@ -28,6 +29,9 @@ const BUMP_MS = 200;
 const FLY_MS = 640;
 /** The counter's punch after the figure lands; the roll itself is `HudMotion`'s. */
 const CREDIT_FLASH_MS = 760;
+/** While the counter rolls it ticks this often, climbing this many semitones to the balance. */
+const COUNT_TICK_MS = 62;
+const COUNT_CLIMB = 7;
 /** A build-order chip glows in its mineral's color this long after a payout lands. */
 const CHIP_GLOW_MS = 1400;
 /** A delivery the server announced this recently names the next payout's source. */
@@ -61,7 +65,7 @@ interface Payout {
   amount: number;
   /** World point the figure bursts from: the furnace that paid, or the ship. */
   origin: { x: number; y: number };
-  /** True when a furnace paid it; a furnace payout is the big beat with the reward stinger. */
+  /** True when a furnace paid it, which makes it the big beat; a delivered rock adds the fanfare. */
   furnace: boolean;
   material: AsteroidMaterial | null;
   /** True when it includes cargo banked at the intake, not only a delivered rock. */
@@ -153,11 +157,12 @@ export interface HudFxShip {
  * while the pilot still tows a rock in waits for that rock and joins it): a large
  * gold figure bursts at the furnace intake and counts up while the payout arrives, flies on an
  * arc into the credits counter and lands on the frame the counter starts rolling by exactly that
- * amount; the counter punches, the build order's chips glow in the delivered mineral, and one
- * reward sound plays on the land frame. Ore streaks from the ship into the hold bar, which pulses
- * as each mote lands; a critical hull keeps sounding its alarm and a partner going down calls
- * out. Payouts not yet landed are held back from the counter, so the number moves when the
- * figure arrives.
+ * amount; the counter punches and ticks as it rolls, the build order's chips glow in the
+ * delivered mineral, and the reward sounds on the land frame: the fanfare for a delivered rock,
+ * the counter's confirm alone for banked cargo, a light tick for points earned in the field.
+ * Ore streaks from the ship into the hold bar, which pulses as each mote lands; a critical hull
+ * keeps sounding its alarm and a partner going down calls out. Payouts not yet landed are held
+ * back from the counter, so the number moves when the figure arrives.
  */
 export class HudFx {
   private gathering: Payout | null = null;
@@ -169,6 +174,9 @@ export class HudFx {
   private landedAt = Number.NEGATIVE_INFINITY;
   private landedAmount = 0;
   private readonly chipGlowAt = new Map<HudRequirement['kind'], number>();
+  /** The counter ticks until then as it rolls up to a furnace's payout. */
+  private countUntil = Number.NEGATIVE_INFINITY;
+  private lastTick = Number.NEGATIVE_INFINITY;
   private orePulseAt = Number.NEGATIVE_INFINITY;
   private readonly oreTally = {
     amount: 0,
@@ -189,6 +197,12 @@ export class HudFx {
     const offloading = pilot.cargo > 0 && ship.intake !== null;
     if (offloading || (pilot.tow !== null && pilot.tow.distance < RUN_UP_RANGE)) {
       quietUntil = Math.max(quietUntil, now + QUIET_MS);
+    }
+
+    // The last of the hold went into the furnace's tray, as points rather than spilled by a hit.
+    const emptied = pilot.cargo === 0 && this.cargo > 0 && pilot.points > this.points;
+    if (emptied && ship.intake !== null && !settling) {
+      playCue('ore-drop');
     }
 
     if (Number.isNaN(this.points) || settling || pilot.points < this.points) {
@@ -216,6 +230,11 @@ export class HudFx {
         this.flying.splice(index, 1);
         this.land(flyer, now);
       }
+    }
+    if (now < this.countUntil && now - this.lastTick >= COUNT_TICK_MS) {
+      this.lastTick = now;
+      const rolled = 1 - (this.countUntil - now) / ROLL_MS;
+      playCue('hud-count', { semitones: Math.round(rolled * COUNT_CLIMB) });
     }
     if (this.gathering || this.flying.length > 0) {
       quietUntil = Math.max(quietUntil, now + QUIET_MS);
@@ -324,10 +343,11 @@ export class HudFx {
       this.chipGlowAt.set(flyer.material, now);
     }
     if (flyer.furnace) {
-      playRewardLanded();
-    } else {
-      playCue('hud-credit');
+      this.countUntil = now + ROLL_MS;
+      this.lastTick = now;
     }
+    const paidBy = flyer.material ? 'rock' : 'ore';
+    playPayoutLanded(flyer.furnace ? paidBy : 'field');
   }
 
   /** Points not yet landed in the counter, which it does not show until they arrive. */
@@ -714,6 +734,7 @@ export class HudFx {
     this.landedAt = Number.NEGATIVE_INFINITY;
     this.landedAmount = 0;
     this.chipGlowAt.clear();
+    this.countUntil = Number.NEGATIVE_INFINITY;
     this.orePulseAt = Number.NEGATIVE_INFINITY;
     this.oreTally.amount = 0;
     this.oreTally.lastAt = Number.NEGATIVE_INFINITY;

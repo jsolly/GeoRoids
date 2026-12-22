@@ -80,4 +80,4 @@ Your headlights illuminate the route ahead, while your engines glow and trail in
 
 ## Ride the music
 
-Follow the paired stone-like arches through the narrow passages between contour districts. With Music enabled, traveling along a passage brings in the score's bass pulse on the next beat. Leaving the route lets it fade back to the calm pad; mining, towing and danger still push the music further.
+Follow the paired stone-like arches through the narrow passages between contour districts. With Music enabled, traveling along a passage brings in the score's bass pulse on the next beat. Leaving the route lets it fade back to the cruising groove; mining, towing and danger still push the music further.

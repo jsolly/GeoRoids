@@ -23,6 +23,14 @@ export interface CueOptions {
   progress?: number;
   /** Level offset for this one play, dB (a repeat of a blow that has already landed sits back). */
   levelDb?: number;
+  /**
+   * Seconds to hold the sound (and its duck) back: a cue voiced from the frame
+   * that draws its event waits until that frame reaches the screen
+   * (`framePresentationDelay` in `worldSounds.ts`).
+   */
+  delaySeconds?: number;
+  /** Seconds from the hit to the frame that draws its burst; layers marked `onBurst` wait for it. */
+  burstSeconds?: number;
 }
 
 type AssetChoice = SfxAssetId | ((options: CueOptions) => SfxAssetId);
@@ -38,12 +46,18 @@ export interface CueLayer {
   /** Level against the cue's own `gainDb`. */
   gainDb: number;
   delayMs?: number;
+  /** The layer sounds with the burst the scene draws after the white-hot hold, not with the hit. */
+  onBurst?: true;
   /** Semitones at intensity 0 and at 1; slowing a tail also lengthens it. */
   sizePitch?: readonly [number, number];
   /** Extra dB at intensity 0 and at 1. */
   sizeGainDb?: readonly [number, number];
   /** The layer joins only at or above this intensity. */
   minIntensity?: number;
+  /** Extra dB at `progress` 0 and at 1: a deposit's crack grows louder as it wears. */
+  wearGainDb?: readonly [number, number];
+  /** The layer joins only once the struck body has worn at least this far (`progress`). */
+  minWear?: number;
 }
 
 export type CueSpec = (
@@ -90,12 +104,12 @@ export type CueSpec = (
  * ladder never sit above the latch.
  */
 const LOUDNESS_LADDER = {
-  smash: { gainDb: -12, duck: [10, 0.4], reach: 2.2, priority: 9 },
-  delivery: { gainDb: -10.5, duck: [8, 0.4], reach: 2, priority: 8 },
-  break: { gainDb: -11.5, duck: [8, 0.3], reach: 1.8, priority: 7 },
-  damage: { gainDb: -13, duck: [7, 0.3], reach: 1, priority: 6 },
+  smash: { gainDb: -11, duck: [14, 0.5], reach: 2.2, priority: 9 },
+  delivery: { gainDb: -12.5, duck: [10, 0.4], reach: 2, priority: 8 },
+  break: { gainDb: -11.5, duck: [10, 0.2], reach: 1.8, priority: 7 },
+  damage: { gainDb: -16, duck: [9, 0.25], reach: 1, priority: 6 },
   attach: { gainDb: -16, reach: 1.2, priority: 4 },
-  chip: { gainDb: -15, reach: 1, priority: 3 },
+  chip: { gainDb: -17.5, reach: 1, priority: 3 },
   shot: { gainDb: -16.5, reach: 1, priority: 2 },
 } as const satisfies Record<string, Pick<CueSpec, 'gainDb' | 'duck' | 'reach' | 'priority'>>;
 type Rung = keyof typeof LOUDNESS_LADDER;
@@ -122,29 +136,41 @@ const BIG_BREAK_INTENSITY = Math.sqrt(BIG_ROCK_SIZE / ROID.COLOSSAL_MIN_SIZE);
  * so the break's bright transient rides well above any chip that led to it.
  */
 const ROCK_BREAK_LAYERS: readonly CueLayer[] = [
-  { asset: 'impact-crack', gainDb: 3 },
-  { asset: shatterOf, gainDb: 0 },
-  { asset: mineral('body'), gainDb: 0, sizePitch: [3, -5] },
-  { asset: 'impact-sub', gainDb: -3, sizePitch: [2, -3], sizeGainDb: [-6, 1] },
-  { asset: mineral('debris'), gainDb: -9, delayMs: 12, sizePitch: [3, -4], sizeGainDb: [-3, 1] },
-  { asset: 'boom', gainDb: -8, minIntensity: BIG_BREAK_INTENSITY, sizeGainDb: [-6, 0] },
+  { asset: 'impact-crack', gainDb: 7 },
+  { asset: mineral('body'), gainDb: 5, sizePitch: [3, -5] },
+  // The thump every break is felt by: 40-90 Hz, over an open low end (`holdBreath`).
+  { asset: 'impact-sub', gainDb: 4.5, sizePitch: [2, -3], sizeGainDb: [-1, 1] },
+  { asset: shatterOf, gainDb: 4, onBurst: true },
+  { asset: mineral('debris'), gainDb: -4, onBurst: true, sizePitch: [3, -4], sizeGainDb: [-3, 1] },
+  {
+    asset: 'boom',
+    gainDb: -5,
+    onBurst: true,
+    minIntensity: BIG_BREAK_INTENSITY,
+    sizeGainDb: [-6, 0],
+  },
 ];
 
-/** A towed rock swung into another: every break layer heavier, plus a shatter and the blast. */
+/**
+ * A towed rock swung into another: every break layer heavier, the blast, and
+ * boulders rolling away under it for two seconds, so the biggest event in the
+ * game is also the longest.
+ */
 const SMASH_LAYERS: readonly CueLayer[] = [
   { asset: 'impact-crack', gainDb: 5 },
-  { asset: mineral('body'), gainDb: 2, sizePitch: [-3, -7] },
-  { asset: 'impact-sub', gainDb: 0, sizePitch: [-2, -5] },
-  { asset: 'boom', gainDb: 0 },
-  { asset: shatterOf, gainDb: -6, delayMs: 8 },
-  { asset: mineral('debris'), gainDb: -8, delayMs: 15, sizePitch: [-1, -5] },
+  { asset: mineral('body'), gainDb: 5, sizePitch: [-3, -7] },
+  { asset: 'impact-sub', gainDb: 7, sizePitch: [-1, -3] },
+  { asset: 'boom', gainDb: 2, onBurst: true },
+  { asset: shatterOf, gainDb: 2, onBurst: true },
+  { asset: mineral('debris'), gainDb: -7, onBurst: true, sizePitch: [-1, -5] },
+  { asset: 'smash-roll', gainDb: 3, onBurst: true },
 ];
 
 /** The pilot's own hull: a crack, the plate denting, the sub and a little metal scattering. */
 const HULL_LAYERS: readonly CueLayer[] = [
   { asset: 'impact-crack', gainDb: 3 },
   { asset: 'hull-plate', gainDb: 0, sizePitch: [1, -2] },
-  { asset: 'impact-sub', gainDb: -5, sizeGainDb: [-4, 0] },
+  { asset: 'impact-sub', gainDb: 0, sizeGainDb: [-4, 0] },
   { asset: 'debris-metal', gainDb: -12, delayMs: 10 },
 ];
 
@@ -155,6 +181,21 @@ const SHIP_DEATH_LAYERS: readonly CueLayer[] = [
   { asset: 'boom', gainDb: 0 },
   { asset: 'shatter-metal', gainDb: -6, delayMs: 10 },
   { asset: 'debris-metal', gainDb: -8, delayMs: 25 },
+];
+
+/**
+ * A chip on a deposit: the mineral's tick, a crack that only starts once the
+ * deposit has worn a quarter of the way and grows with every chip after, and
+ * a trickle of grit a beat later. Each chip is therefore two starts, the hit
+ * and the grit settling, and a failing rock audibly cracks up toward its
+ * break.
+ */
+const CHIP_LAYERS: readonly CueLayer[] = [
+  { asset: mineral('hit'), gainDb: 0 },
+  { asset: 'impact-crack', gainDb: -8, minWear: 0.25, wearGainDb: [-8, 3] },
+  // Past half worn the whole rock answers: its body groans lower and louder with every chip.
+  { asset: mineral('body'), gainDb: -6, minWear: 0.5, wearGainDb: [-10, 3], sizePitch: [-4, -4] },
+  { asset: mineral('debris'), gainDb: -13, delayMs: 130, wearGainDb: [-4, 3] },
 ];
 
 const kitLaser = (options: CueOptions): SfxAssetId =>
@@ -186,7 +227,7 @@ export const CUES = {
   'wing-shot': {
     ...base,
     asset: kitLaser,
-    gainDb: -24,
+    gainDb: -21.5,
     voices: 4,
     pitchJitter: 1.5,
     gainJitterDb: 2,
@@ -196,7 +237,7 @@ export const CUES = {
   'mining-hit': {
     ...base,
     ...rung('chip'),
-    asset: mineral('hit'),
+    layers: CHIP_LAYERS,
     voices: 6,
     pitchJitter: 1.5,
     gainJitterDb: 2,
@@ -207,7 +248,7 @@ export const CUES = {
   'wing-hit': {
     ...base,
     asset: mineral('hit'),
-    gainDb: -22,
+    gainDb: -20,
     voices: 4,
     pitchJitter: 1.5,
     gainJitterDb: 2,
@@ -264,7 +305,7 @@ export const CUES = {
     minIntervalMs: 1500,
     priority: 7,
   },
-  respawn: { ...base, asset: 'respawn', gainDb: -12, voices: 2, pitchJitter: 0, priority: 6 },
+  respawn: { ...base, asset: 'respawn', gainDb: -16, voices: 2, pitchJitter: 0, priority: 6 },
   'tow-launch': { ...base, ...rung('attach'), asset: 'tow-launch', gainDb: -20, voices: 3 },
   'tow-latch': { ...base, ...rung('attach'), asset: 'tow-latch', voices: 3 },
   'tow-release': { ...base, ...rung('attach'), asset: 'tow-release', gainDb: -22, voices: 2 },
@@ -273,7 +314,8 @@ export const CUES = {
     ...base,
     ...rung('attach'),
     asset: 'tow-creak',
-    gainDb: -21,
+    gainDb: -24,
+    rise: 7,
     voices: 2,
     pitchJitter: 1,
     gainJitterDb: 2,
@@ -293,6 +335,19 @@ export const CUES = {
     ],
     voices: 2,
   },
+  /** Loose ore banked from the hold at the hearth: a scoop landing in the tray, well short of a delivery's fanfare. */
+  'ore-drop': {
+    ...base,
+    layers: [
+      { asset: 'debris-metal', gainDb: 0 },
+      { asset: 'loot-pickup', gainDb: -4, delayMs: 60 },
+    ],
+    gainDb: -20,
+    voices: 1,
+    pitchJitter: 1,
+    minIntervalMs: 400,
+    priority: 3,
+  },
   /**
    * The bright payoff of a delivery: a chord and a glitter of coins on the frame
    * the HUD's flying figure lands in the credits counter, about a second after
@@ -301,7 +356,7 @@ export const CUES = {
   'furnace-reward': {
     ...base,
     ...rung('delivery'),
-    gainDb: -15,
+    gainDb: -17,
     layers: [
       { asset: 'furnace-reward', gainDb: 0 },
       { asset: 'reward-glitter', gainDb: -2, delayMs: 30 },
@@ -370,11 +425,33 @@ export const CUES = {
     pitchJitter: 0,
     priority: 3,
   },
+  /** The hull thrown into a new hard bank: air folding over it, panned toward the turn. */
+  'bank-whoosh': {
+    ...base,
+    asset: 'bank-whoosh',
+    gainDb: -20,
+    voices: 1,
+    pitchJitter: 4,
+    gainJitterDb: 3,
+    minIntervalMs: 2500,
+    priority: 1,
+  },
+  /** The engine catching as the brake lets go. */
+  'thrust-burst': {
+    ...base,
+    asset: 'thrust-burst',
+    gainDb: -18,
+    voices: 2,
+    pitchJitter: 1,
+    gainJitterDb: 1.5,
+    minIntervalMs: 500,
+    priority: 1,
+  },
   /** A rock skimming past the hull at speed: air, panned toward the rock, a little louder the faster the pass. */
   'pass-by': {
     ...base,
     asset: 'pass-by',
-    gainDb: -16,
+    gainDb: -13,
     voices: 3,
     pitchJitter: 1.2,
     gainJitterDb: 2,
@@ -454,7 +531,7 @@ export const CUES = {
     priority: 9,
   },
   /**
-   * The HUD's credits counter taking a reward as its flying figure lands: a bright confirm over
+   * The HUD's credits counter taking a furnace's payout as its flying figure lands: a bright confirm over
    * a glitter of coins, on the interface bus so it cuts through a busy fight.
    */
   'hud-credit': {
@@ -470,7 +547,19 @@ export const CUES = {
     gainJitterDb: 0,
     priority: 5,
   },
-  /** A mote of ore landing in the hold bar. */
+  /** The counter rolling up to its new balance: quick ticks climbing in pitch (`semitones`). */
+  'hud-count': {
+    ...base,
+    bus: 'ui',
+    asset: 'ui-tick',
+    gainDb: -6,
+    voices: 3,
+    pitchJitter: 0,
+    gainJitterDb: 0,
+    minIntervalMs: 45,
+    priority: 3,
+  },
+  /** A mote of ore landing in the hold bar, or points earned in the field landing in the counter. */
   'hud-ore': {
     ...base,
     bus: 'ui',
@@ -516,7 +605,7 @@ export const CUES = {
       { asset: mineral('body'), gainDb: 0, sizePitch: [2, -3] },
       { asset: 'impact-crack', gainDb: -8, minIntensity: 0.5 },
     ],
-    gainDb: -16,
+    gainDb: -19,
     voices: 3,
     pitchJitter: 1.5,
     minIntervalMs: 90,
@@ -526,11 +615,11 @@ export const CUES = {
   'rock-knock': {
     ...base,
     asset: mineral('body'),
-    gainDb: -25,
-    voices: 2,
+    gainDb: -24,
+    voices: 1,
     pitchJitter: 2,
     gainJitterDb: 2.5,
-    minIntervalMs: 400,
+    minIntervalMs: 2500,
     priority: 1,
   },
 } as const satisfies Record<string, CueSpec>;

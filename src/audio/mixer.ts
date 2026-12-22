@@ -1,18 +1,30 @@
 /**
  * The mix graph every GeoRoids sound passes through.
  *
- *   world beds (loops) ─ beds ─ carve ─┐
- *   world effects ──────────────── sfx ┴──┐
- *   score stems ─ layers ─ music ─ lows ─ carve ┤
- *   stingers ─────────────────────── accents ───┴─ muffle ─┐
- *   the pilot's own hull hits ─ focus ────────────────────┤
- *   interface clicks ───────── ui ────────────────────────┴─ master ─ weight ─ limiter ─ trim ─ true-peak clip ─ speakers
+ *   world beds (loops) ─ beds ─ carve ────────────────────────┐
+ *   world effects ──────── sfx ─ bite ─────────────────────────┤
+ *   score stems ─ layers ─ music ─ breath ─ lows ─ side-chain ─ carve ┤
+ *   stingers ─────────────────────── accents ──────────────────┴─ muffle ─┐
+ *   the pilot's own hull hits ─ focus ─ bite ─────────────────────────────┤
+ *   interface clicks ───────── ui ────────────────────────────────────────┴─ master ─ weight ─ limiter ─ trim ─ true-peak clip ─ speakers
  *
  * On phones and tablets `weight` also feeds `limiter` through a bass
- * harmonics path (see `SPEAKER_SPLIT_HZ`).
+ * harmonics path (see `SPEAKER_SPLIT_HZ`) and the effects' `bite` lifts
+ * their presence.
+ *
+ * The score owns a kick and a sub bass, so the low end has to be handed over
+ * on purpose: `holdBreath` closes a steep high-pass on the score as a payoff
+ * nears (a rock about to break, cargo about to strike or be swallowed) and
+ * snaps it open on the hit. The bed has no lows left when the impact's
+ * thump lands, and the bass returning under the debris is the drop.
+ *
+ * The score also rides under the one-shot effects all the time: an
+ * audio-rate side-chain keyed by `sfx` and `focus` cuts it by up to 6 dB
+ * while shots, chips and whooshes sound, so the moment-to-moment layer is
+ * always heard over the arrangement (see `SIDECHAIN_MAX_DB`).
  *
  * Big events side-chain every bed: `duckBeds` pulls the whole score and the
- * continuous world loops (engines, tow strain, furnace roar) down 7-10 dB
+ * continuous world loops (engines, tow strain, furnace roar) down 9-14 dB
  * within about 10 ms of the hit and lets them back over about 400 ms, and
  * cuts the score's lows (`lows`, a shelf under 280 Hz) about twice as deep,
  * so an impact's sub drop and body own the low end for their moment instead
@@ -46,7 +58,7 @@
  */
 
 /** Overall level into the limiter. */
-const MASTER_GAIN = 3.6;
+const MASTER_GAIN = 5.6;
 const SFX_GAIN = 1;
 const UI_GAIN = 0.8;
 /**
@@ -54,7 +66,7 @@ const UI_GAIN = 0.8;
  * under a smash's loudest moment, so every big event has room to rise out of
  * it. The title theme, which plays alone, sets its own level on this bus.
  */
-const MUSIC_GAIN = 0.33;
+const MUSIC_GAIN = 0.42;
 /** How fast a duck closes (time constant, s): the bed is down within 10 ms of the hit. */
 const DUCK_ATTACK = 0.004;
 /** How fast it opens again after its hold: about 95% back within 400 ms. */
@@ -63,24 +75,53 @@ const DUCK_RELEASE = 0.13;
 const LOWS_SHELF_HZ = 280;
 /** How much deeper the lows duck than the whole score, and the most they ever dip, dB. */
 const LOWS_DEPTH = 2;
-const LOWS_MAX_DB = 18;
-/** The fixed low-mid dip on the beds and the score: centre, width (Q) and depth. */
+const LOWS_MAX_DB = 24;
+/**
+ * The score's breath: a fourth-order high-pass that idles under the kick and
+ * climbs to `BREATH_HELD_HZ` as a payoff nears, taking the kick, the bass and
+ * the warmth out of the bed.
+ */
+const BREATH_OPEN_HZ = 20;
+const BREATH_HELD_HZ = 240;
+/** Time constants, s: the breath closing in, let go when a build comes to nothing, and snapping open on a hit. */
+const BREATH_IN = 0.18;
+const BREATH_OUT = 0.3;
+const BREATH_SNAP = 0.012;
+/** The fixed low-mid dip: centre, width (Q) and depth on the world's loops and on the score. */
 const CARVE_HZ = 320;
-const CARVE_Q = 0.8;
-const CARVE_DB = -4;
+const CARVE_Q = 0.7;
+const BEDS_CARVE_DB = -8;
+const SCORE_CARVE_DB = -4;
+/**
+ * The score rides under the world's effects the way a mixer's side-chain
+ * compressor does: the one-shots on `sfx` and `focus` (not the looping beds)
+ * are rectified, smoothed over about a tenth of a second and turned into a
+ * gain cut on the score of up to `SIDECHAIN_MAX_DB`, so every shot, chip and
+ * whoosh is heard over the arrangement and the score swells back between
+ * them. `SIDECHAIN_SENSE` sets how loud the effects must be to take the full
+ * cut: a lone laser takes about 2 dB, a mining burst 4-5 dB, a break all of it.
+ */
+const SIDECHAIN_MAX_DB = 6;
+const SIDECHAIN_SENSE = 40;
+const SIDECHAIN_SMOOTH_HZ = 3;
 /** The sub-bass shelf on the whole mix. */
 const WEIGHT_HZ = 90;
 const WEIGHT_DB = 4;
-/** The longest the world stays muffled after a hit, s, and the shortest gap between muffles. */
 /**
  * Phone and tablet speakers roll off under about 150 Hz, so an impact's sub
- * drop would vanish on them. On a coarse-pointer device the master's lows
- * under `SPEAKER_SPLIT_HZ` also feed a saturator whose upper harmonics
- * (200-560 Hz) are mixed back in at `SPEAKER_HARMONICS_GAIN`: the ear rebuilds
- * the missing fundamental from them, so a smash still thumps on a handset.
+ * drop and the score's kick would vanish on them. On a coarse-pointer device
+ * the master's lows under `SPEAKER_SPLIT_HZ` also feed a saturator whose upper
+ * harmonics (`SPEAKER_HARMONICS_HZ`) are mixed back in at
+ * `SPEAKER_HARMONICS_GAIN`: the ear rebuilds the missing fundamental from
+ * them. The lows themselves stay in, for headphones and larger speakers.
  */
-const SPEAKER_SPLIT_HZ = 100;
-const SPEAKER_HARMONICS_GAIN = 0.55;
+const SPEAKER_SPLIT_HZ = 90;
+const SPEAKER_HARMONICS_HZ = [105, 380] as const;
+const SPEAKER_HARMONICS_GAIN = 0.4;
+/** A handset speaker is loudest here, so the effects get a lift where a crack, a chip and a shot bite. */
+const SPEAKER_BITE_HZ = 2500;
+const SPEAKER_BITE_DB = 3;
+/** The longest the world stays muffled after a hit, s, and the shortest gap between muffles. */
 const MUFFLE_MAX_SECONDS = 0.4;
 const MUFFLE_COOLDOWN_SECONDS = 1;
 /** Time constant of the muffle opening again, s: about 95% open within half a second. */
@@ -118,9 +159,15 @@ export interface Mixer {
   /** The world's continuous loops (engines, tow strain, furnace roar), ducked with the score. */
   readonly beds: GainNode;
   /** Pull the whole score and the world's loops down under a big moment, then let them breathe back. */
-  duckBeds(depthDb: number, holdSeconds: number): void;
+  duckBeds(depthDb: number, holdSeconds: number, at?: number): void;
   /** Pull only the looping layers down while a stinger speaks, from `at` (context time). */
   duckLayers(depthDb: number, holdSeconds: number, at?: number): void;
+  /**
+   * Take the score's low end away as a payoff nears: 0 breathes freely, 1
+   * holds only the top. With `hitIn` it is given back at once, that many
+   * seconds from now, on the hit it was held for.
+   */
+  holdBreath(amount: number, hitIn?: number): void;
   /** Close a low-pass over the world and score for `seconds` (at most 0.4 s, once a second), then open it. */
   muffle(cutoffHz: number, seconds: number): void;
   /** Close the effect and interface buses at once when Sound Effects turn off. */
@@ -154,16 +201,18 @@ function duckLows(
   context: AudioContext,
   depthDb: number,
   holdSeconds: number,
-  state: { until: number; depth: number }
+  state: { until: number; depth: number },
+  at = context.currentTime
 ): void {
   const now = context.currentTime;
+  const start = Math.max(now, at);
   const depth = Math.min(LOWS_MAX_DB, depthDb * LOWS_DEPTH);
-  const deepest = now < state.until ? Math.max(state.depth, depth) : depth;
+  const deepest = start < state.until ? Math.max(state.depth, depth) : depth;
   state.depth = deepest;
-  state.until = Math.max(state.until, now + holdSeconds);
+  state.until = Math.max(state.until, start + holdSeconds);
   param.cancelScheduledValues(now);
   param.setValueAtTime(param.value, now);
-  param.setTargetAtTime(-deepest, now, DUCK_ATTACK);
+  param.setTargetAtTime(-deepest, start, DUCK_ATTACK);
   param.setTargetAtTime(0, state.until, DUCK_RELEASE);
 }
 
@@ -183,6 +232,58 @@ function truePeakCurve(points = 4097): Float32Array<ArrayBuffer> {
   return curve;
 }
 
+/** Full-wave rectifier: the key's level, whichever way it swings. */
+function rectifierCurve(points = 2049): Float32Array<ArrayBuffer> {
+  const curve = new Float32Array(points);
+  for (let index = 0; index < points; index++) {
+    curve[index] = Math.abs((index / (points - 1)) * 2 - 1);
+  }
+  return curve;
+}
+
+/** Smoothed key level to the gain the score loses: 0 at rest, approaching the full cut. */
+function sidechainCurve(points = 2049): Float32Array<ArrayBuffer> {
+  const curve = new Float32Array(points);
+  const most = 1 - 10 ** (-SIDECHAIN_MAX_DB / 20);
+  for (let index = 0; index < points; index++) {
+    const x = (index / (points - 1)) * 2 - 1;
+    curve[index] = x <= 0 ? 0 : -most * (1 - Math.exp(-2.5 * x));
+  }
+  return curve;
+}
+
+/**
+ * The audio-rate side-chain: `key` in, a gain offset on `target` out. The
+ * target's own gain stays 1 and the shaped key is added to it, so the score
+ * sits at full level whenever the effects are quiet.
+ */
+function sidechain(context: AudioContext, key: AudioNode[], target: GainNode): AudioNode[] {
+  const sense = context.createGain();
+  sense.gain.value = SIDECHAIN_SENSE;
+  const rectify = context.createWaveShaper();
+  rectify.curve = rectifierCurve();
+  const smooth = (): BiquadFilterNode => {
+    const node = context.createBiquadFilter();
+    node.type = 'lowpass';
+    node.frequency.value = SIDECHAIN_SMOOTH_HZ;
+    node.Q.value = 0.5;
+    return node;
+  };
+  const first = smooth();
+  const second = smooth();
+  const amount = context.createWaveShaper();
+  amount.curve = sidechainCurve();
+  for (const node of key) {
+    node.connect(sense);
+  }
+  sense.connect(rectify);
+  rectify.connect(first);
+  first.connect(second);
+  second.connect(amount);
+  amount.connect(target.gain);
+  return [sense, rectify, first, second, amount];
+}
+
 /** Asymmetric soft saturation: odd and even harmonics of whatever bass it is fed. */
 function harmonicsCurve(points = 2049): Float32Array<ArrayBuffer> {
   const curve = new Float32Array(points);
@@ -200,10 +301,9 @@ function hasSmallSpeakers(): boolean {
 }
 
 /**
- * The phone-speaker path: lows under `SPEAKER_SPLIT_HZ` in, their 200-560 Hz
- * harmonics out. Both edges are fourth-order, so the bed's own bass (which
- * the saturator passes almost linearly at its quiet level) is cut 24 dB or
- * more and only a loud sub, driven into the curve, adds harmonics.
+ * The phone-speaker path: lows under `SPEAKER_SPLIT_HZ` in, their upper
+ * harmonics out. The edges are fourth-order, so the fundamental itself never
+ * doubles and a louder sub, driven further into the curve, adds more.
  */
 function speakerHarmonics(context: AudioContext, from: AudioNode, to: AudioNode): AudioNode[] {
   const biquad = (type: BiquadFilterType, frequency: number): BiquadFilterNode => {
@@ -222,9 +322,9 @@ function speakerHarmonics(context: AudioContext, from: AudioNode, to: AudioNode)
     biquad('lowpass', SPEAKER_SPLIT_HZ),
     biquad('lowpass', SPEAKER_SPLIT_HZ),
     shaper,
-    biquad('highpass', 2 * SPEAKER_SPLIT_HZ),
-    biquad('highpass', 2 * SPEAKER_SPLIT_HZ),
-    biquad('lowpass', 560),
+    biquad('highpass', SPEAKER_HARMONICS_HZ[0]),
+    biquad('highpass', SPEAKER_HARMONICS_HZ[0]),
+    biquad('lowpass', SPEAKER_HARMONICS_HZ[1]),
     level,
   ];
   let previous = from;
@@ -236,12 +336,12 @@ function speakerHarmonics(context: AudioContext, from: AudioNode, to: AudioNode)
   return chain;
 }
 
-function carve(context: AudioContext): BiquadFilterNode {
+function carve(context: AudioContext, depthDb: number): BiquadFilterNode {
   const filter = context.createBiquadFilter();
   filter.type = 'peaking';
   filter.frequency.value = CARVE_HZ;
   filter.Q.value = CARVE_Q;
-  filter.gain.value = CARVE_DB;
+  filter.gain.value = depthDb;
   return filter;
 }
 
@@ -295,25 +395,57 @@ export function createMixer(context: AudioContext): Mixer {
   accents.connect(muffleFilter);
   const beds = context.createGain();
   const bedsDuck = context.createGain();
-  const bedsCarve = carve(context);
-  const musicCarve = carve(context);
+  const bedsCarve = carve(context, BEDS_CARVE_DB);
+  const bedsOpen = context.createGain();
+  const musicCarve = carve(context, SCORE_CARVE_DB);
+  const musicSide = context.createGain();
   beds.connect(bedsDuck);
   bedsDuck.connect(bedsCarve);
-  bedsCarve.connect(sfx);
-  sfx.connect(muffleFilter);
-  focus.connect(master);
+  bedsCarve.connect(bedsOpen);
+  bedsOpen.connect(muffleFilter);
+  const small = hasSmallSpeakers();
+  const bite = context.createBiquadFilter();
+  bite.type = 'peaking';
+  bite.frequency.value = SPEAKER_BITE_HZ;
+  bite.Q.value = 0.8;
+  bite.gain.value = small ? SPEAKER_BITE_DB : 0;
+  sfx.connect(bite);
+  bite.connect(muffleFilter);
+  const focusBite = context.createBiquadFilter();
+  focusBite.type = 'peaking';
+  focusBite.frequency.value = SPEAKER_BITE_HZ;
+  focusBite.Q.value = 0.8;
+  focusBite.gain.value = small ? SPEAKER_BITE_DB : 0;
+  focus.connect(focusBite);
+  focusBite.connect(master);
   ui.connect(master);
   layers.connect(music);
-  music.connect(lows);
+  const breath = [0.54, 1.31].map((q) => {
+    const stage = context.createBiquadFilter();
+    stage.type = 'highpass';
+    stage.frequency.value = BREATH_OPEN_HZ;
+    // Butterworth pair: flat above the corner, 24 dB per octave under it.
+    stage.Q.value = 20 * Math.log10(q);
+    return stage;
+  });
+  let scoreTail: AudioNode = music;
+  for (const stage of breath) {
+    scoreTail.connect(stage);
+    scoreTail = stage;
+  }
+  scoreTail.connect(lows);
   lows.connect(musicDuck);
-  musicDuck.connect(musicCarve);
+  musicDuck.connect(musicSide);
+  musicSide.connect(musicCarve);
   musicCarve.connect(muffleFilter);
+  const keyed = sidechain(context, [sfx, focus], musicSide);
 
   const musicState = { until: 0, depth: 0 };
   const bedsState = { until: 0, depth: 0 };
   const layerState = { until: 0, depth: 0 };
   const lowsState = { until: 0, depth: 0 };
   let lastMuffle = Number.NEGATIVE_INFINITY;
+  let breathHeld = 0;
   const nodes: AudioNode[] = [
     master,
     weight,
@@ -332,7 +464,13 @@ export function createMixer(context: AudioContext): Mixer {
     beds,
     bedsDuck,
     bedsCarve,
+    bedsOpen,
     musicCarve,
+    musicSide,
+    bite,
+    focusBite,
+    ...breath,
+    ...keyed,
     ...speaker,
   ];
   return {
@@ -344,13 +482,34 @@ export function createMixer(context: AudioContext): Mixer {
     layers,
     accents,
     beds,
-    duckBeds: (depthDb, holdSeconds) => {
-      duck(musicDuck.gain, context, depthDb, holdSeconds, musicState);
-      duck(bedsDuck.gain, context, depthDb, holdSeconds, bedsState);
-      duckLows(lows.gain, context, depthDb, holdSeconds, lowsState);
+    duckBeds: (depthDb, holdSeconds, at) => {
+      duck(musicDuck.gain, context, depthDb, holdSeconds, musicState, at);
+      duck(bedsDuck.gain, context, depthDb, holdSeconds, bedsState, at);
+      duckLows(lows.gain, context, depthDb, holdSeconds, lowsState, at);
     },
     duckLayers: (depthDb, holdSeconds, at) =>
       duck(layers.gain, context, depthDb, holdSeconds, layerState, at),
+    holdBreath: (amount, hitIn) => {
+      const held = Math.min(1, Math.max(0, amount));
+      if (Math.abs(held - breathHeld) < 0.02) {
+        return;
+      }
+      const cutoff = (share: number) => BREATH_OPEN_HZ * (BREATH_HELD_HZ / BREATH_OPEN_HZ) ** share;
+      const release = hitIn === undefined ? BREATH_OUT : BREATH_SNAP;
+      for (const { frequency } of breath) {
+        const now = context.currentTime;
+        frequency.cancelScheduledValues(now);
+        frequency.setValueAtTime(frequency.value, now);
+        if (held > breathHeld) {
+          frequency.setTargetAtTime(cutoff(held), now, BREATH_IN);
+          continue;
+        }
+        // Until the hit is heard the breath goes on closing.
+        frequency.setTargetAtTime(cutoff(breathHeld), now, BREATH_IN);
+        frequency.setTargetAtTime(cutoff(held), now + (hitIn ?? 0), release);
+      }
+      breathHeld = held;
+    },
     muffle: (cutoffHz, seconds) => {
       const now = context.currentTime;
       if (now - lastMuffle < MUFFLE_COOLDOWN_SECONDS) {
@@ -367,6 +526,7 @@ export function createMixer(context: AudioContext): Mixer {
     },
     setEffectsOpen: (open) => {
       sfx.gain.value = open ? SFX_GAIN : 0;
+      bedsOpen.gain.value = open ? 1 : 0;
       focus.gain.value = open ? SFX_GAIN : 0;
       ui.gain.value = open ? UI_GAIN : 0;
     },

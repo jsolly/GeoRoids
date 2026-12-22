@@ -7,7 +7,7 @@
     HangarStageController,
     type HangarSubject,
   } from '../../rendering/hangar/hangarController';
-  import { paintModuleThumbnail } from '../../rendering/hangar/hangarThumbnail';
+  import { paintItemThumbnail, paintModuleThumbnail } from '../../rendering/hangar/hangarThumbnail';
   import { hexToRgb } from '../../rendering/scene/shading';
   import {
     HANGAR_TABS,
@@ -84,9 +84,15 @@
   });
   const item = $derived(
     view && view.tab !== 'ship'
-      ? (items.find((entry) => entry.id === preview[view.tab]) ?? items[0] ?? null)
+      ? (items.find((entry) => entry.id === preview[view.tab]) ??
+          // Open on something to weigh up: the first tool the ship is not already using.
+          (view.tab === 'equipment' ? items.find((entry) => !entry.equipped) : undefined) ??
+          items[0] ??
+          null)
       : null
   );
+  const equippedItem = $derived(items.find((entry) => entry.equipped) ?? null);
+  const comparesItem = $derived(item !== null && !item.equipped && view?.tab !== 'ship');
   const slotView = $derived(view?.slots.find((slot) => slot.slot === selected) ?? null);
   const focusSlot = $derived(hovered ?? selected);
   const systemsRows = $derived(ghost && !ghost.equipped ? ghost.systems : (view?.systems ?? []));
@@ -98,13 +104,7 @@
     if (view.tab === 'ship') {
       return { kind: 'ship', kitId: view.kitId, loadout: view.loadout, utility: view.utility };
     }
-    if (item) {
-      return { kind: 'item', model: item.model, identity: TONE[item.tone] };
-    }
-    // No satellite aboard yet: show the kind of hardware this tab will hold.
-    return view.tab === 'satellites'
-      ? { kind: 'item', model: view.satellitePreview, identity: TONE.satellite }
-      : null;
+    return item ? { kind: 'item', model: item.model, identity: TONE[item.tone] } : null;
   });
 
   // The stage follows the subject: a swapped module pops in, a new item replaces the model.
@@ -165,6 +165,14 @@
   ): Attachment<HTMLCanvasElement> {
     return (canvas) => {
       paintModuleThumbnail(canvas, kitId, id, slot);
+    };
+  }
+
+  /** An inventory row's lit render of its item. */
+  function itemThumbnail(entry: HangarItemView): Attachment<HTMLCanvasElement> {
+    const { model, tone } = entry;
+    return (canvas) => {
+      paintItemThumbnail(canvas, model, TONE[tone]);
     };
   }
 
@@ -361,7 +369,10 @@
 
         <div class="hangar-sheet">
           {#if view.tab === 'ship'}
-            <section class="panel systems" aria-labelledby="hangar-systems">
+            <section
+              class={['panel', 'systems', slotView && 'is-behind']}
+              aria-labelledby="hangar-systems"
+            >
               <h2 id="hangar-systems" class="panel-label">
                 Systems{#if ghost && !ghost.equipped}<span class="ghost-note">
                     with {ghost.name}
@@ -387,7 +398,10 @@
               />
             </section>
 
-            <section class="panel refit" aria-labelledby="hangar-refit">
+            <section
+              class={['panel', 'refit', exploded && 'is-open']}
+              aria-labelledby="hangar-refit"
+            >
               <div class="refit-head">
                 <h2 id="hangar-refit" class="panel-label">Modules</h2>
                 <button
@@ -472,36 +486,44 @@
           {:else}
             <section class="panel items" aria-labelledby="hangar-items">
               <h2 id="hangar-items" class="panel-label">{TAB_LABEL[view.tab]}</h2>
-              {#if items.length === 0}
-                <p class="empty">
-                  {view.tab === 'satellites'
-                    ? view.inPlay
-                      ? 'No satellites aboard. Fly into a lilac EO satellite to collect it; it rides here until you send it to orbit.'
-                      : 'Launch to collect lilac EO satellites; each one you carry rides here.'
-                    : 'Nothing here yet.'}
-                </p>
-              {:else}
-                <ul class="item-list">
-                  {#each items as entry (entry.id)}
+              {#if view.tab === 'satellites' && !items.some((entry) => entry.held)}
+                <div class="empty" data-hangar-empty>
+                  <p class="empty-title">No satellites aboard</p>
+                  <ol class="empty-steps">
                     <li>
-                      <button
-                        type="button"
-                        class="item-row"
-                        aria-pressed={item?.id === entry.id}
-                        data-hangar-item={entry.id}
-                        onpointerenter={() => playCue('ui-hover')}
-                        onclick={() => {
-                          preview = { ...preview, [view.tab]: entry.id };
-                          playCue('ui-tick');
-                        }}
-                      >
+                      {view.inPlay
+                        ? 'Look for a lilac glow in the field.'
+                        : 'Launch, then look for a lilac glow in the field.'}
+                    </li>
+                    <li>Fly close: it joins your ship by itself.</li>
+                    <li>It orbits you and marks ore for the crew.</li>
+                  </ol>
+                </div>
+              {/if}
+              <ul class="item-list">
+                {#each items as entry (entry.id)}
+                  <li>
+                    <button
+                      type="button"
+                      class={['item-row', !entry.held && 'is-away']}
+                      aria-pressed={item?.id === entry.id}
+                      data-hangar-item={entry.id}
+                      onpointerenter={() => playCue('ui-hover')}
+                      onclick={() => {
+                        preview = { ...preview, [view.tab]: entry.id };
+                        playCue('ui-tick');
+                      }}
+                    >
+                      <canvas class="item-render" aria-hidden="true" {@attach itemThumbnail(entry)}
+                      ></canvas>
+                      <span class="item-text">
                         <span class="item-name">{entry.name}</span>
                         <span class={['item-state', entry.equipped && 'is-on']}>{entry.state}</span>
-                      </button>
-                    </li>
-                  {/each}
-                </ul>
-              {/if}
+                      </span>
+                    </button>
+                  </li>
+                {/each}
+              </ul>
             </section>
 
             {#if item}
@@ -511,10 +533,21 @@
                   <span class={['item-state', item.equipped && 'is-on']}>{item.state}</span>
                 </p>
                 <p class="item-detail">{item.detail}</p>
+                {#if comparesItem}
+                  <p class="versus">
+                    {equippedItem
+                      ? `Against ${equippedItem.name}`
+                      : view.tab === 'satellites'
+                        ? 'Against an empty orbit'
+                        : 'As it stands'}
+                  </p>
+                {/if}
                 <HangarStatBars
                   rows={item.compare}
-                  compare={view.tab === 'equipment' && !item.equipped}
-                  label={`${item.name} stats`}
+                  compare={comparesItem}
+                  label={comparesItem && equippedItem
+                    ? `${item.name} against ${equippedItem.name}`
+                    : `${item.name} stats`}
                 />
                 {#if view.tab === 'equipment' && view.inPlay}
                   {@const toolId = item.id as HaulerUtilityId | ScoutUtilityId}
@@ -842,7 +875,7 @@
     width: 100%;
     height: 100%;
     align-content: start;
-    grid-template-columns: 6.5rem 1fr;
+    grid-template-columns: 8.5rem 1fr;
     grid-template-areas:
       'render text'
       'stats stats';
@@ -875,8 +908,8 @@
   .module-render {
     grid-area: render;
     display: block;
-    width: 6.5rem;
-    height: 4.75rem;
+    width: 8.5rem;
+    height: 6rem;
     background: radial-gradient(70% 70% at 50% 55%, rgb(36 70 90 / 55%), transparent 75%);
   }
   .module-text {
@@ -889,6 +922,8 @@
   .module-stats {
     grid-area: stats;
     display: block;
+    /* The stat rows fold to one narrow column when the card is narrow. */
+    container-type: inline-size;
   }
   .ghost-note {
     margin-left: 0.5rem;
@@ -918,9 +953,52 @@
   .is-equipped .module-tag {
     color: #5eead4;
   }
+  .item-row {
+    justify-content: flex-start;
+  }
+  .item-render {
+    flex: 0 0 auto;
+    display: block;
+    width: 5.5rem;
+    height: 3.9rem;
+    background: radial-gradient(70% 70% at 50% 55%, rgb(36 70 90 / 45%), transparent 75%);
+  }
+  .item-text {
+    display: grid;
+    gap: 0.25rem;
+    min-width: 0;
+  }
+  .item-row.is-away .item-render {
+    opacity: 0.55;
+  }
+  .empty {
+    padding: 0.8rem 0.9rem;
+    border-left: 2px solid #c4b5fd;
+    background: linear-gradient(90deg, rgb(196 181 253 / 14%), transparent);
+  }
+  .empty-title {
+    margin: 0 0 0.4rem;
+    color: #ddd6fe;
+    font-size: 0.95rem;
+    font-weight: 650;
+  }
+  .empty-steps {
+    display: grid;
+    gap: 0.3rem;
+    margin: 0;
+    padding-left: 1.2rem;
+  }
+  .versus {
+    margin: 0;
+    color: #8ea0b8;
+    font-size: 0.68rem;
+    font-weight: 650;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+  }
   .module-role,
   .item-detail,
-  .empty {
+  .empty-steps {
     margin: 0;
     color: #94a3b8;
     font-size: 0.8rem;
@@ -983,7 +1061,7 @@
     .hangar-stage {
       position: relative;
       inset: auto;
-      height: min(42dvh, 22rem);
+      height: min(43dvh, 23rem);
       margin-inline: calc(-1 * max(1rem, env(safe-area-inset-left)));
     }
     .hangar-sheet {
@@ -1001,24 +1079,139 @@
       max-height: none;
       overflow: visible;
     }
-    /* The slot list first, then the cards for the chosen slot, then the systems readout. */
+    .panel {
+      padding: 0.6rem 0.7rem 0.7rem;
+      gap: 0.5rem;
+    }
+    /*
+     * A strip of the mounts docks under the ship with its cards right beneath, so a tap on
+     * one shows every option side by side, the fitted module among them, with no scrolling.
+     */
     .refit {
       order: -2;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: stretch;
+    }
+    .refit-head {
+      grid-column: 2;
+      grid-row: 1;
+    }
+    .refit-head .panel-label {
+      display: none;
+    }
+    .refit-head .action {
+      height: 100%;
+      width: 5rem;
+      padding: 0 0.4rem;
+      font-size: 0.62rem;
+      letter-spacing: 0.08em;
+      white-space: normal;
+    }
+    .slots {
+      grid-column: 1;
+      grid-row: 1;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 0.25rem;
+    }
+    .slots li {
+      display: grid;
+    }
+    .slot {
+      flex-direction: column;
+      justify-content: center;
+      gap: 0.15rem;
+      min-height: 3.1rem;
+      padding: 0.3rem 0.2rem;
+      border-left: 0;
+      border-bottom: 2px solid rgb(148 163 184 / 30%);
+      text-align: center;
+    }
+    .slot .slot-label {
+      font-size: 0.55rem;
+      letter-spacing: 0.04em;
+    }
+    .slot .slot-module {
+      overflow: hidden;
+      max-width: 100%;
+      font-size: 0.68rem;
+      line-height: 1.15;
+    }
+    .slot.is-lit,
+    .slot[aria-pressed='true'] {
+      border-bottom-color: #5eead4;
+    }
+    .status {
+      grid-column: 1 / -1;
     }
     .modules {
       order: -1;
     }
-    /* Module cards ride a carousel, one and a bit in view. */
+    .modules .panel-label,
+    .module-card .module-role {
+      display: none;
+    }
+    .systems.is-behind {
+      display: none;
+    }
     .module-cards {
-      display: flex;
-      gap: 0.6rem;
-      overflow-x: auto;
-      scroll-snap-type: x mandatory;
-      padding-bottom: 0.25rem;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 0.35rem;
     }
     .module-cards li {
-      flex: 0 0 82%;
+      display: grid;
+    }
+    .module-card {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-areas: 'render' 'text' 'stats';
+      gap: 0.35rem;
+      padding: 0.4rem 0.45rem 0.5rem;
+    }
+    .module-render {
+      width: 100%;
+      height: 3.9rem;
+    }
+    .module-head {
+      flex-direction: column-reverse;
+      gap: 0.1rem;
+    }
+    .module-name {
+      font-size: 0.74rem;
+      line-height: 1.15;
+    }
+    .module-tag {
+      font-size: 0.56rem;
+    }
+    /* Inventory: the chosen item reads first, right under its model; the rows become a rail. */
+    .detail {
+      order: -1;
+    }
+    .item-list {
+      display: flex;
+      overflow-x: auto;
+      gap: 0.35rem;
+      scroll-snap-type: x proximity;
+    }
+    .item-list li {
+      flex: 0 0 7.2rem;
+      display: grid;
       scroll-snap-align: start;
+    }
+    .item-row {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 0.3rem;
+      padding: 0.4rem;
+    }
+    .item-render {
+      width: 100%;
+      height: 3.6rem;
+    }
+    .item-row .item-name {
+      font-size: 0.76rem;
+    }
+    .item-row .item-state {
+      font-size: 0.56rem;
+      letter-spacing: 0.06em;
     }
   }
 </style>

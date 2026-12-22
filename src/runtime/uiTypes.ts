@@ -1,4 +1,4 @@
-import type { ShipModuleId } from '../../shared/loadout';
+import type { ShipLoadout, ShipModuleId } from '../../shared/loadout';
 import type {
   CrewAction,
   DebugDiagnosticSnapshot,
@@ -23,6 +23,8 @@ export interface GameMenuView {
   readonly initialName: string;
   readonly fallbackName: string;
   readonly selectedKit: ShipKitId;
+  /** The modules the next launch flies with. */
+  readonly loadout: ShipLoadout;
   readonly preferences: {
     readonly sound: boolean;
     readonly music: boolean;

@@ -149,7 +149,7 @@
     <div id="title-stage-window" class="stage-window" aria-hidden="true"></div>
 
     <div class="spec">
-      <ShipSpec kit={view.selectedKit} />
+      <ShipSpec kit={view.selectedKit} loadout={view.loadout} />
     </div>
 
     <div class="launch">

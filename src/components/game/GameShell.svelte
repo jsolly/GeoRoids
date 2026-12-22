@@ -1,6 +1,7 @@
 <script lang="ts">
   import { injectSpeedInsights } from '@vercel/speed-insights';
   import { onMount, untrack } from 'svelte';
+  import { STOCK_LOADOUT } from '../../../shared/loadout';
   import type { DebugDiagnosticSnapshot, ShipKitId } from '../../../shared-types';
   import { debugIsOn } from '../../constants/user-preferences';
   import {
@@ -33,6 +34,7 @@
       initialName: '',
       fallbackName: 'Pilot',
       selectedKit: 'scout',
+      loadout: STOCK_LOADOUT,
       preferences: {
         sound: false,
         music: false,
@@ -62,6 +64,7 @@
       braking: false,
       toolCycle: { count: 0, changed: false },
       tools: [],
+      fitted: '',
       ability: {
         name: 'Ability',
         ready: false,
@@ -416,6 +419,7 @@
         view={view.controls}
         mountActions={startup.runtime.commands.mountTouchActions}
         onequip={startup.runtime.commands.equipShipTool}
+        onhangar={openHangar}
       />
       <!-- The radar itself opens the universe map: a click on desktop, a press and hold on a phone. -->
       <button

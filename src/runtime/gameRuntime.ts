@@ -67,6 +67,7 @@ import {
   subscribeGameOverlay,
 } from './overlayState';
 import { createPresentation, type PresentationSubscription } from './presentation';
+import { preferredOrStockLoadout } from './shipLoadout';
 import { getSelectedShipKitId, setSelectedShipKitId } from './shipSelection';
 import { equipShipTool, openShipTools, readShipToolsView } from './shipTools';
 import {
@@ -249,6 +250,7 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
           initialName,
           fallbackName,
           selectedKit: getSelectedShipKitId(),
+          loadout: preferredOrStockLoadout(),
           preferences: Object.freeze({
             sound: soundIsOn(),
             music: musicIsOn(),

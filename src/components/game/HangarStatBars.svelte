@@ -16,6 +16,9 @@
     if (row.verdict === 'same') {
       return '';
     }
+    if (row.current === 0) {
+      return 'New';
+    }
     const sign = row.next > row.current ? '+' : '−';
     return `${sign}${Math.abs(row.percent)}%`;
   }
@@ -108,6 +111,39 @@
   .is-trade .delta,
   .is-trade strong {
     color: #fdba74;
+  }
+  /* In a narrow card each stat is its name, the value it would have and the change. */
+  @container (max-width: 11rem) {
+    .stat-bars {
+      gap: 0.35rem;
+    }
+    .stat {
+      gap: 0.1rem;
+    }
+    dt {
+      overflow: hidden;
+      font-size: 0.54rem;
+      letter-spacing: 0.04em;
+      white-space: nowrap;
+    }
+    dd {
+      gap: 0.15rem;
+    }
+    .value {
+      gap: 0.2rem;
+      font-size: 0.8rem;
+    }
+    .was,
+    .was + span,
+    .unit {
+      display: none;
+    }
+    .delta {
+      font-size: 0.64rem;
+    }
+    .track {
+      height: 4px;
+    }
   }
   .track {
     position: relative;

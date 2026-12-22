@@ -8,10 +8,12 @@
     view,
     mountActions,
     onequip,
+    onhangar,
   }: {
     view: ActionControlsView;
     mountActions: (elements: TouchActionElements) => () => void;
     onequip: (toolId: HaulerUtilityId | ScoutUtilityId) => void;
+    onhangar: () => void;
   } = $props();
   let ability = $state<HTMLButtonElement | null>(null);
   let contourLock = $state<HTMLButtonElement | null>(null);
@@ -66,6 +68,20 @@
       <span class="equipment-label">Tool</span>
       <span class="equipment-name">{equipped.name}</span>
       {#if nextTool}<span class="equipment-cycle" aria-hidden="true"></span>{/if}
+    </Button>
+  {/if}
+  {#if view.touchMode}
+    <Button
+      id="hangar-chip"
+      variant="outline"
+      class="equipment-chip hangar-chip"
+      onclick={onhangar}
+      disabled={view.ability.unavailable}
+      aria-label={`Hangar. Flying with ${view.fitted}.`}
+    >
+      <span class="equipment-label">Hangar</span>
+      <span class="equipment-name">{view.fitted}</span>
+      <span class="equipment-cycle" aria-hidden="true"></span>
     </Button>
   {/if}
   <div class="action-dock">
@@ -133,6 +149,22 @@
     >
       BRAKE{#if !view.touchMode}<kbd class="dock-kbd">S</kbd>{/if}
     </Button>
+    {#if !view.touchMode}
+      <Button
+        id="hangar-dock"
+        variant="outline"
+        class="hangar-dock"
+        title={`Hangar (H). Flying with ${view.fitted}.`}
+        aria-keyshortcuts="H"
+        disabled={view.ability.unavailable}
+        onclick={onhangar}
+      >
+        <span class="hangar-dock-text">
+          <span>HANGAR<kbd class="dock-kbd">H</kbd></span>
+          <span class="hangar-fit">{view.fitted}</span>
+        </span>
+      </Button>
+    {/if}
   </div>
 </div>
 
@@ -281,6 +313,7 @@
     color: #f0fdfa;
   }
   .is-desktop :global(.touch-ability),
+  .is-desktop :global(.hangar-dock),
   .is-desktop :global(.touch-brake) {
     position: static;
     transform: none;
@@ -312,6 +345,7 @@
       gap: 10px;
     }
     .is-desktop :global(.touch-ability),
+    .is-desktop :global(.hangar-dock),
     .is-desktop :global(.touch-brake) {
       height: 46px;
       font-size: 0.8rem;
@@ -320,6 +354,19 @@
   .is-desktop :global(.touch-ability.is-cooling),
   .is-desktop :global(.touch-ability[aria-disabled='true']) {
     color: color-mix(in srgb, var(--foreground) 50%, transparent);
+  }
+  /* The way into the hangar names the drive and laser the ship flies with. */
+  .hangar-dock-text {
+    display: grid;
+    gap: 2px;
+    justify-items: start;
+    line-height: 1.1;
+  }
+  .hangar-fit {
+    color: #5eead4;
+    font-size: 0.62rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
   }
   /* Each scroll answers on the button: the new tool slides in, or the only one shakes. */
   .tool-name {
@@ -477,6 +524,13 @@
     height: 14px;
     background: #5eead4;
     clip-path: polygon(0 0, 100% 50%, 0 100%, 0 72%, 55% 50%, 0 28%);
+  }
+  .is-touch :global(.equipment-chip.hangar-chip) {
+    bottom: calc(max(20px, env(safe-area-inset-bottom, 0px)) + 124px);
+  }
+  .is-touch :global(.hangar-chip .equipment-name) {
+    font-size: 11px;
+    letter-spacing: 0;
   }
   .is-touch :global(.equipment-chip:disabled) {
     opacity: 0.6;

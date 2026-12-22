@@ -1,3 +1,4 @@
+import { shipModule } from '../../shared/loadout';
 import { playCue } from '../audio/soundEngine';
 import { STEERING } from '../constants';
 import type { Player } from '../entities/player/Player';
@@ -48,6 +49,8 @@ export type ActionControlsView = {
   toolCycle: { count: number; changed: boolean };
   /** The kit's tools for the phone Tool chip. */
   tools: ShipToolsView['tools'];
+  /** The drive and laser the ship flies with, named on the hangar button. */
+  fitted: string;
 };
 type TouchControlDiagnostics = {
   pointerHeading: number | null;
@@ -221,6 +224,9 @@ export function readActionControls(p: Player | null): ActionControlsView {
     braking: controlSources.brakeHeld,
     toolCycle: { count: toolCycle.count, changed: toolCycle.changed },
     tools: p ? readShipToolsView().tools : [],
+    fitted: p
+      ? [p.ship.loadout.engine, p.ship.loadout.laser].map((id) => shipModule(id).name).join(' · ')
+      : '',
   };
 }
 function steerToward(p: Player, clientX: number, clientY: number): void {

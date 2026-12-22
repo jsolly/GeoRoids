@@ -4,12 +4,14 @@
   two ships' figures, with the other ship's figure marked on the same bar.
 -->
 <script lang="ts">
+  import type { ShipLoadout } from '../../../shared/loadout';
   import type { ShipKitId } from '../../../shared-types';
-  import { SHIP_ROSTER } from './shipRoster';
+  import { fittedNames } from '../../runtime/shipLoadout';
+  import { shipEntry } from './shipRoster';
 
-  let { kit }: { kit: ShipKitId } = $props();
+  let { kit, loadout }: { kit: ShipKitId; loadout: ShipLoadout } = $props();
 
-  const ship = $derived(SHIP_ROSTER[kit]);
+  const ship = $derived(shipEntry(kit, loadout));
 </script>
 
 <section class="ship-spec" aria-label={`${ship.name} specifications`}>
@@ -41,6 +43,7 @@
     <span class="key-rival"></span>{ship.rivalName}
   </p>
   <p class="spec-ability"><span>Ability</span> {ship.ability}</p>
+  <p class="spec-ability spec-fit"><span>Fitted</span> {fittedNames(kit, loadout).join(' · ')}</p>
 </section>
 
 <style>
@@ -222,6 +225,13 @@
     font-weight: 600;
     letter-spacing: 0.16em;
     text-transform: uppercase;
+  }
+  .spec-ability.spec-fit {
+    margin-top: 0;
+    padding-top: 2px;
+    border-top: 0;
+    font-size: 0.82rem;
+    line-height: 1.5;
   }
   @media (max-width: 760px) {
     .ship-spec {

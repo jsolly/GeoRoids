@@ -1,10 +1,11 @@
 <script lang="ts">
+  import { STOCK_LOADOUT } from '../../../shared/loadout';
   import { SHIP_KIT_IDS } from '../../../shared/shipKits';
   import type { ShipKitId } from '../../../shared-types';
   import { kitHullPickerSvg } from '../../entities/ship/hullOutlines';
   import RadioGroup from '../ui/radio-group/radio-group.svelte';
   import RadioGroupItem from '../ui/radio-group/radio-group-item.svelte';
-  import { SHIP_ROSTER } from './shipRoster';
+  import { shipEntry } from './shipRoster';
 
   let {
     selectedKit,
@@ -20,7 +21,7 @@
   } = $props();
 
   const ships = SHIP_KIT_IDS.map((id) => ({
-    ...SHIP_ROSTER[id],
+    ...shipEntry(id, STOCK_LOADOUT),
     silhouette: `data:image/svg+xml,${encodeURIComponent(kitHullPickerSvg(id))}`,
   }));
 

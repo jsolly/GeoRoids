@@ -336,8 +336,8 @@ const TRACE = {
   shortestLoop: 110,
 } as const;
 
-/** A closed loop shorter than this would only carry a locked ship in circles. */
-const SHORTEST_RIDE = 260;
+/** A closed loop shorter than this, about two seconds round, would only spin a locked ship. */
+const SHORTEST_RIDE = 480;
 
 /** Whether Contour Lock may catch `segment` of `level`: a knoll's small ring is drawn, never ridden. */
 export function isRideable(level: ContourLevel, segment: ContourSegment): boolean {

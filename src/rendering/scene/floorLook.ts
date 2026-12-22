@@ -475,6 +475,7 @@ export interface ContourFocus {
 /**
  * Lock strength `along` the focused rail: a gaussian about the ship, longer and hotter ahead of it,
  * plus the engage pulse's two packets, each a sharp front dragging a tail back to the ship.
+ * On a closed loop the light runs both ways round and the brighter wins, so it has no seam.
  * `CONTOUR_LOCK_GLSL`'s `railLight` is the same expression.
  */
 export function railLight(focus: Readonly<ContourFocus>, along: number): number {
@@ -483,13 +484,16 @@ export function railLight(focus: Readonly<ContourFocus>, along: number): number 
   if (focus.loop > 0) {
     s -= Math.round(s / focus.loop) * focus.loop;
   }
-  const reach = s > 0 ? focus.ahead : focus.behind;
-  const lead = Math.min(1, Math.max(0, s / look.behind));
-  const riding = (focus.ahead - look.ahead) / look.rideAhead;
+  const round = focus.loop > 0 ? focus.loop : 1e6;
+  const forward = s < 0 ? s + round : s;
+  const back = s < 0 ? -s : round - s;
+  const lead = Math.min(1, forward / look.behind, back / look.behind);
+  const riding = Math.max(0, (focus.ahead - look.ahead) / look.rideAhead);
   let light =
-    Math.exp(-(s * s) / (reach * reach)) *
-    focus.strength *
-    (1 + look.leadGain * Math.max(0, riding) * lead);
+    Math.max(
+      Math.exp(-((forward / focus.ahead) ** 2)) * (1 + look.leadGain * riding * lead),
+      Math.exp(-((back / focus.behind) ** 2))
+    ) * focus.strength;
   if (focus.pulseStrength > 0) {
     const past = Math.abs(s) - focus.pulseReach;
     const band = past / (past > 0 ? look.pulseFront : look.pulseTail);
@@ -1044,7 +1048,8 @@ float bedNoise(float p) {
   f = f * f * (3.0 - 2.0 * f);
   return mix(cellHash(ivec2(int(i), 7), 911u), cellHash(ivec2(int(i) + 1, 7), 911u), f);
 }
-// The deeper layer's height at a tile point, splined so its lines stay round.
+// The deeper layer's height at a point of the tile's second mip, splined over that coarser
+// lattice: its bytes round too steeply texel to texel for a line to stay round.
 float deepHeight(vec2 st) {
   vec2 i = floor(st);
   vec2 f = st - i;
@@ -1052,21 +1057,21 @@ float deepHeight(vec2 st) {
   vec2 f3 = f2 * f;
   vec2 g0 = (5.0 - 3.0 * f - 3.0 * f2 + 2.0 * f3) / 6.0;
   vec2 g1 = 1.0 - g0;
-  vec2 h0 = (i - 0.5 + (4.0 - 6.0 * f2 + 3.0 * f3) / 6.0 / g0) / ${glslFloat(GRAIN_SIZE)};
-  vec2 h1 = (i + 1.5 + f3 / 6.0 / g1) / ${glslFloat(GRAIN_SIZE)};
-  float a = textureLod(u_grain, vec2(h0.x, h0.y), 0.0).a;
-  float b = textureLod(u_grain, vec2(h1.x, h0.y), 0.0).a;
-  float c = textureLod(u_grain, vec2(h0.x, h1.y), 0.0).a;
-  float d = textureLod(u_grain, vec2(h1.x, h1.y), 0.0).a;
+  vec2 h0 = (i - 0.5 + (4.0 - 6.0 * f2 + 3.0 * f3) / 6.0 / g0) / ${glslFloat(GRAIN_SIZE / 4)};
+  vec2 h1 = (i + 1.5 + f3 / 6.0 / g1) / ${glslFloat(GRAIN_SIZE / 4)};
+  float a = textureLod(u_grain, vec2(h0.x, h0.y), 2.0).a;
+  float b = textureLod(u_grain, vec2(h1.x, h0.y), 2.0).a;
+  float c = textureLod(u_grain, vec2(h0.x, h1.y), 2.0).a;
+  float d = textureLod(u_grain, vec2(h1.x, h1.y), 2.0).a;
   return mix(mix(a, b, g1.x), mix(c, d, g1.x), g1.y) * ${glslFloat(RELIEF.deepLevels)};
 }
 // The deeper layer's contours at a world point, 0..1.
 float deepContours(vec2 world, vec2 camera) {
-  const float scale = ${glslFloat(GRAIN_SIZE / RELIEF.deepTile)};
+  const float scale = ${glslFloat(GRAIN_SIZE / 4 / RELIEF.deepTile)};
   vec2 st = (world - camera * ${glslFloat(1 - RELIEF.deepParallax)}) * scale;
   float height = deepHeight(st);
-  vec2 slope = vec2(deepHeight(st + vec2(0.5, 0.0)), deepHeight(st + vec2(0.0, 0.5))) - height;
-  float run = max(length(slope) * 2.0 * scale, 1e-5);
+  vec2 slope = vec2(deepHeight(st + vec2(0.25, 0.0)), deepHeight(st + vec2(0.0, 0.25))) - height;
+  float run = max(length(slope) * 4.0 * scale, 1e-5);
   float away = abs(fract(height) - 0.5) / run / ${glslFloat(RELIEF.deepWidth)};
   return exp(-away * away);
 }
@@ -1257,10 +1262,14 @@ export const CONTOUR_LOCK_GLSL = `
 float railLight(float along, vec4 focus, vec2 reach, vec2 pulse) {
   float s = (along - focus.x) * focus.z;
   if (focus.y > 0.0) { s -= floor(s / focus.y + 0.5) * focus.y; }
-  float r = s > 0.0 ? reach.x : reach.y;
-  float lead = clamp(s / ${glslFloat(CONTOUR_LOCK_LOOK.behind)}, 0.0, 1.0);
+  float once = focus.y > 0.0 ? focus.y : 1e6;
+  float forward = s < 0.0 ? s + once : s;
+  float back = s < 0.0 ? -s : once - s;
+  float lead = clamp(min(forward, back) / ${glslFloat(CONTOUR_LOCK_LOOK.behind)}, 0.0, 1.0);
   float riding = max(0.0, (reach.x - ${glslFloat(CONTOUR_LOCK_LOOK.ahead)}) / ${glslFloat(CONTOUR_LOCK_LOOK.rideAhead)});
-  float light = exp(-(s * s) / (r * r)) * focus.w * (1.0 + ${glslFloat(CONTOUR_LOCK_LOOK.leadGain)} * riding * lead);
+  float f = forward / reach.x;
+  float b = back / reach.y;
+  float light = max(exp(-f * f) * (1.0 + ${glslFloat(CONTOUR_LOCK_LOOK.leadGain)} * riding * lead), exp(-b * b)) * focus.w;
   if (pulse.y > 0.0) {
     float past = abs(s) - pulse.x;
     float band = past / (past > 0.0 ? ${glslFloat(CONTOUR_LOCK_LOOK.pulseFront)} : ${glslFloat(CONTOUR_LOCK_LOOK.pulseTail)});

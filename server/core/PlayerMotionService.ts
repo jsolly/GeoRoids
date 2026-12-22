@@ -144,7 +144,7 @@ interface PoseContactPort {
  */
 interface Knockback {
   speed: number;
-  /** When the server read that pose. */
+  /** When the server read that pose, later by however long the page has hung since. */
   at: number;
   /** Steps flown since, counted from the poses read (`flownFrames`). */
   steps: number;
@@ -869,6 +869,15 @@ export class PlayerMotionService {
       contactSpeed === undefined
         ? 0
         : contactSpeed + fastestKicked({ x: 0, y: 0 }, felt) + SHIP_CONTACT.SPEED_TOLERANCE;
+    const elapsedMs = now - session.poseAt;
+    // Client silence is capped at the client's own bounded catch-up so it
+    // cannot bank an arbitrary jump. Time the server loop spent blocked is
+    // credited in full: the client kept flying and reporting, and nothing it
+    // sent could be read until the block ended.
+    const blockedMs = this.blockedMsBetween(session.poseAt, now);
+    const creditedMs = Math.min(MAX_TICK_DEBT_MS, elapsedMs - blockedMs) + blockedMs;
+    // Past that the page hung and dropped its steps unflown, so knockback did not decay either.
+    const hungMs = elapsedMs - creditedMs;
     const steps = pose.sequence - session.poseSequence;
     const knockback = session.knockback;
     // The client samples terrain before its final movement step. Include that
@@ -880,20 +889,13 @@ export class PlayerMotionService {
         x: pose.position.x - pose.velocity.x,
         y: pose.position.y - pose.velocity.y,
       }),
-      knockback ? this.knockbackSpeed(knockback, flownFrames(knockback, steps, now)) : 0
+      knockback ? this.knockbackSpeed(knockback, flownFrames(knockback, steps, now - hungMs)) : 0
     );
     const speed = Math.max(normalSpeed, contactAllowance, kickAllowance);
     // Use the fastest legal terrain travel for elapsed distance credit. A local
     // endpoint current cannot bound a buffered route through stronger currents.
     // Velocity itself still uses the local ceiling above.
     const travelSpeed = this.maximumTravelSpeed(session.actor, now, candidate !== null);
-    const elapsedMs = now - session.poseAt;
-    // Client silence is capped at the client's own bounded catch-up so it
-    // cannot bank an arbitrary jump. Time the server loop spent blocked is
-    // credited in full: the client kept flying and reporting, and nothing it
-    // sent could be read until the block ended.
-    const blockedMs = this.blockedMsBetween(session.poseAt, now);
-    const creditedMs = Math.min(MAX_TICK_DEBT_MS, elapsedMs - blockedMs) + blockedMs;
     const elapsedFrames = (creditedMs * GAME.FPS) / 1000;
     const blockedFrames = (blockedMs * GAME.FPS) / 1000;
     // A pose after a silence longer than the jitter window is a hold releasing.
@@ -1014,6 +1016,7 @@ export class PlayerMotionService {
     session.actor.lastUpdate = now;
     if (knockback) {
       knockback.steps += steps;
+      knockback.at += hungMs;
     }
     if (felt.length > 0) {
       session.unfelt = session.unfelt.slice(felt.length);

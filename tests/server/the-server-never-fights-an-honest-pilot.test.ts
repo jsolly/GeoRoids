@@ -501,6 +501,42 @@ test('A pilot whose page hangs for five seconds while a crewmate rams them flies
   }
 });
 
+test('A pilot whose page hangs as a heavy crewmate’s shunt throws them flies on from the throw', async () => {
+  // Each hang is past the second of steps a page makes up, so it drops the rest unflown.
+  for (const hang of [80, 320]) {
+    const world = await testWorld({
+      seed: 63,
+      scene: {
+        pilots: [
+          { name: 'Shunted', kit: 'scout', at: FIELD },
+          { name: 'Rammer', kit: 'hauler', at: { x: FIELD.x - 110, y: FIELD.y } },
+        ],
+        rocks: [],
+        joinProtection: false,
+      },
+    });
+    const [shunted, rammer] = [world.pilot('Shunted'), world.pilot('Rammer')];
+    const clients = [
+      new PredictingClient(shunted, await shunted.frame(), ONE_WAY_FRAMES),
+      new PredictingClient(rammer, await rammer.frame(), ONE_WAY_FRAMES),
+    ] as const;
+    const crew = (heading: 1 | -1) => (client: PredictingClient) =>
+      client === clients[0] ? face(0) : thrustX(heading);
+    for (let frame = 0; clients[0].diagnostics.report().kicks === 0; frame++) {
+      assert.ok(frame < 120, 'The rammer never reached the pilot');
+      await flyTogether(world, clients, 1, crew(1));
+    }
+    // Thrown faster than this hull's own engines, then not a frame painted.
+    expect(clients[0].ship.velocity.x, `${hang} frames`).toBeGreaterThan(SHIP.MAX_VELOCITY);
+    clients[0].labour(hang);
+    await flyTogether(world, clients, hang, crew(-1));
+    clients[0].labour(1);
+    await flyTogether(world, clients, 60, crew(-1));
+
+    expect(clients[0].epochs.size, `${hang} frames`).toBe(1);
+  }
+});
+
 test('A pilot whose page hangs for a second or three is back on the crew’s clock with the first frame it paints', async () => {
   // The page flies a second of the steps it missed and drops the rest: a few, then most of them.
   for (const hang of [80, 180]) {

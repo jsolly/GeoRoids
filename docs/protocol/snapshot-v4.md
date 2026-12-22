@@ -93,7 +93,8 @@ cannot apply it twice. Each pose says how many of those kicks its hull has felt
 (`kicked`, absent for none, refused above the row's own `count`). From the first
 pose that felt a kick the hull may fly as fast as that kick makes the velocity
 the server held before it, decaying once for each pose the browser numbers after
-it; the server never guesses from a pose's speed that a kick has landed, however
+it and not at all while the page hangs, since it drops those steps unflown; the
+server never guesses from a pose's speed that a kick has landed, however
 long the page hung before it felt one. Until then a further blow meets the hull at the
 velocity its waiting kicks will give it, so blows on a hung page do not each
 throw it from the same standstill. A new epoch starts the total over and is

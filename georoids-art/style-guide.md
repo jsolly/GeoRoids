@@ -267,11 +267,12 @@ play uses it.
   mesh source, so the hero model is visibly the ship you fly. A stage model may
   have full height and extra facets; in play the same ship keeps the 30% relief
   cap. Up close a bare facet reads as cut paper, so a stage hull's large facets
-  are cut into beveled plates with dark seams, bare-metal plates and louvred
-  vents (`stagePlating.ts`), over a belly drawn in to a keel; the outline and the
-  facets' own planes never move. The live Canvas 2D stage draws the same forms
-  uncut, since it shades every facet on the main thread each frame. The exploded view moves modules along their
-  mount axes in 3D.
+  are cut into beveled plates with dark seams, bare-metal plates, louvred vents
+  and two gold livery bands (`stagePlating.ts`), over a belly drawn in to a keel;
+  the outline and the facets' own planes never move. The live Canvas 2D stage
+  draws the same forms uncut and without livery, since it shades every facet on
+  the main thread each frame. The exploded view moves modules along their mount
+  axes in 3D.
 - **Stage.** The model sits on a measured grid with fore and port axis labels,
   in GeoRoids' colors, over the contour floor or the dark backdrop; the
   labels are lines on the deck that turn with the model.

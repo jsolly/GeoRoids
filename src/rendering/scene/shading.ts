@@ -212,6 +212,8 @@ const MATERIAL_LOOK = {
   paintGloss: 1.35,
   /** A plate gap: a deep shade of the hull's own color, with no shine to give its depth away. */
   seamShade: 0.2,
+  /** Livery gold, deep enough to stay gold under the key light. */
+  liveryBase: [0.86, 0.5, 0.07] as Rgb,
   trimGain: 1.9,
   /** Trims reach full strength at this glow, so idling engines leave the running lights on. */
   trimGlowScale: 2.5,
@@ -262,6 +264,9 @@ export function resolveSurface(
     } else if (material === 7) {
       out.base[c] = id * albedo * MATERIAL_LOOK.seamShade;
       out.emissive[c] = 0;
+    } else if (material === 8) {
+      out.base[c] = MATERIAL_LOOK.liveryBase[c] * tone;
+      out.emissive[c] = 0;
     } else {
       out.base[c] = id * albedo * tone;
       out.emissive[c] = 0;
@@ -274,7 +279,7 @@ export function resolveSurface(
         ? MATERIAL_LOOK.glassGloss
         : material === 4
           ? MATERIAL_LOOK.metalGloss
-          : material === 6
+          : material === 6 || material === 8
             ? MATERIAL_LOOK.paintGloss
             : material === 7
               ? 0
@@ -310,6 +315,9 @@ void resolveSurface(float material, float jitter, vec3 identity, float albedo, f
   } else if (material == 7.0) {
     base = identity * albedo * ${glslFloat(MATERIAL_LOOK.seamShade)};
     surfaceGloss = 0.0;
+  } else if (material == 8.0) {
+    base = ${glslVec3(MATERIAL_LOOK.liveryBase)} * tone;
+    surfaceGloss = ${glslFloat(MATERIAL_LOOK.paintGloss)};
   } else {
     base = identity * albedo * tone;
   }

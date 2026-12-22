@@ -31,6 +31,8 @@ export const MESH_MATERIAL = {
   paint: 6,
   /** The dark gap between two hull plates on the menu stage. */
   seam: 7,
+  /** The gold livery bands painted round a menu-stage hull. */
+  livery: 8,
 } as const;
 type MeshMaterial = (typeof MESH_MATERIAL)[keyof typeof MESH_MATERIAL];
 

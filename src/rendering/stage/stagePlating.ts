@@ -54,6 +54,11 @@ const PLATE = {
   /** A hatch bigger than this is a louvred vent of this many slats. */
   ventArea: 0.012,
   slats: 5,
+  /** Livery bands painted across the hull, aft to fore along its length. */
+  livery: [
+    [-0.2, -0.08],
+    [-0.05, -0.02],
+  ],
 } as const;
 
 const PLATED: ReadonlySet<number> = new Set([
@@ -304,6 +309,31 @@ function edgeKey(a: Vec3, b: Vec3): string {
   return p < q ? `${p}|${q}` : `${q}|${p}`;
 }
 
+/** Paint the livery bands across a strip of hull, returning what lies between them. */
+function pushLivery(
+  out: StageTriangle[],
+  strip: readonly Corner[],
+  facet: HullFacet
+): readonly (readonly Corner[])[] {
+  const bare: (readonly Corner[])[] = [];
+  let rest = strip;
+  for (const [aft, fore] of PLATE.livery) {
+    const behind = clip(rest, 0, aft, -1);
+    const band = clip(clip(rest, 0, aft, 1), 0, fore, -1);
+    if (behind.length >= 3) {
+      bare.push(behind);
+    }
+    if (band.length >= 3 && area(band, facet.normal) > 1e-6) {
+      pushPlate(out, band, facet.normal, MESH_MATERIAL.livery, facet.tone);
+    }
+    rest = clip(rest, 0, fore, 1);
+  }
+  if (rest.length >= 3) {
+    bare.push(rest);
+  }
+  return bare;
+}
+
 /** Cut a hull's facets into plates. */
 export function plateHull(facets: readonly HullFacet[], seed: number): StageTriangle[] {
   const neighbours = new Map<string, HullFacet[]>();
@@ -357,39 +387,41 @@ export function plateHull(facets: readonly HullFacet[], seed: number): StageTria
       if (strip.length < 3) {
         continue;
       }
-      const shift = (facetHash(seed, mirrored) / 4294967296) * PLATE.length;
-      const xs = strip.map((corner) => corner.p[0] - shift);
-      const first = Math.floor(Math.min(...xs) / PLATE.length);
-      const last = Math.floor(Math.max(...xs) / PLATE.length);
-      for (let column = first; column <= last; column++) {
-        const plate = clip(
-          clip(strip, 0, column * PLATE.length + shift, 1),
-          0,
-          (column + 1) * PLATE.length + shift,
-          -1
-        );
-        if (plate.length < 3 || area(plate, facet.normal) < 1e-5) {
-          continue;
-        }
-        const dice = facetHash(seed + 977 * (mirrored + 1), column);
-        const jitter = ((dice >>> 8) / 16777216) * PLATE.toneRange;
-        const roll = dice % 100;
-        const painted =
-          facet.material === MESH_MATERIAL.paint || facet.material === MESH_MATERIAL.body;
-        let material = facet.material;
-        if (painted && roll < PLATE.metalShare) {
-          material = MESH_MATERIAL.metal;
-        } else if (painted && roll < PLATE.metalShare + PLATE.hatchShare) {
-          material = MESH_MATERIAL.panel;
-        }
-        if (
-          material === MESH_MATERIAL.panel &&
-          painted &&
-          area(plate, facet.normal) > PLATE.ventArea
-        ) {
-          pushVent(out, plate, facet.normal, jitter);
-        } else {
-          pushPlate(out, plate, facet.normal, material, jitter);
+      const painted =
+        facet.material === MESH_MATERIAL.paint || facet.material === MESH_MATERIAL.body;
+      for (const bare of painted ? pushLivery(out, strip, facet) : [strip]) {
+        const shift = (facetHash(seed, mirrored) / 4294967296) * PLATE.length;
+        const xs = bare.map((corner) => corner.p[0] - shift);
+        const first = Math.floor(Math.min(...xs) / PLATE.length);
+        const last = Math.floor(Math.max(...xs) / PLATE.length);
+        for (let column = first; column <= last; column++) {
+          const plate = clip(
+            clip(bare, 0, column * PLATE.length + shift, 1),
+            0,
+            (column + 1) * PLATE.length + shift,
+            -1
+          );
+          if (plate.length < 3 || area(plate, facet.normal) < 1e-5) {
+            continue;
+          }
+          const dice = facetHash(seed + 977 * (mirrored + 1), column);
+          const jitter = ((dice >>> 8) / 16777216) * PLATE.toneRange;
+          const roll = dice % 100;
+          let material = facet.material;
+          if (painted && roll < PLATE.metalShare) {
+            material = MESH_MATERIAL.metal;
+          } else if (painted && roll < PLATE.metalShare + PLATE.hatchShare) {
+            material = MESH_MATERIAL.panel;
+          }
+          if (
+            material === MESH_MATERIAL.panel &&
+            painted &&
+            area(plate, facet.normal) > PLATE.ventArea
+          ) {
+            pushVent(out, plate, facet.normal, jitter);
+          } else {
+            pushPlate(out, plate, facet.normal, material, jitter);
+          }
         }
       }
     }

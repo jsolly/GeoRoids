@@ -75,9 +75,9 @@ const BUILD_CUT: Record<StemId, number> = {
   'score-lead': 0.9,
 };
 /**
- * The title theme plays over the bus's bed level, about 2 dB under flight
- * (about -19 LUFS against play's -16 to -18), so Enter Universe's launch swell
- * is the loudest moment of the session's start.
+ * The title theme plays at about -14 LUFS, level with busy play and a little
+ * over a quiet cruise, and leaves headroom for Enter Universe's launch hit to be
+ * the loudest moment of the session's start.
  */
 const TITLE_LEVEL = 0.55;
 

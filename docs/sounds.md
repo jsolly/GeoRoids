@@ -442,6 +442,10 @@ pilot is to a payoff:
 - the rock being mined, from 30% worn to full at 80%, held 3 s after a chip and
   let go over 1 s (a wingman's rock close by builds a little less, and never
   over the pilot's own);
+- a bolt, the pilot's or a wingman's, within 40 frames of a rock its hit will
+  break, where the pilot will hear it up close: most rocks end on one hit, so
+  only the bolt in flight announces the break. This one is acted on at once
+  rather than at the score's next look;
 - towed cargo on course to strike a rock or enter a furnace within 110 frames;
 - the hull on course to ram a rock within 45 frames.
 

@@ -49,7 +49,7 @@ const CUE_ENERGY: Partial<Record<CueId, readonly [number, number]>> = {
 /** Seconds a moment takes to fall from its level to nothing once its hold ends. */
 const FALL_SECONDS = 2.5;
 /** Only events near the listener move the score. */
-const NEARBY_VOLUME = 0.35;
+export const NEARBY_VOLUME = 0.35;
 /**
  * Pilots flying close by lift a cruise a little, but never into the pulse
  * (which opens at 0.14): flying in company is still the open groove, and the
@@ -67,7 +67,7 @@ interface Moment {
 const moments = new Map<string, Moment>();
 let towing = false;
 let nearbyPilots = 0;
-/** 0..1 how near a contact the pilot can see coming is: cargo about to strike or be swallowed, the hull about to ram. */
+/** 0..1 how near a contact the pilot can see coming is: cargo about to strike or be swallowed, the hull about to ram, a bolt about to break a rock. */
 let approach = 0;
 /** The rock the pilot, or failing that a wingman close by, is wearing down: how worn its last chip left it, and until when that holds. */
 let wear = { own: false, level: 0, heldUntil: 0 };
@@ -160,9 +160,17 @@ export function setTowing(active: boolean): void {
   towing = active;
 }
 
-/** 0..1 how close the nearest contact on the pilot's course is, read from the drawn world each frame. */
+/**
+ * 0..1 how close the next contact is: cargo or hull on its course, or a bolt
+ * about to break a rock. Read from the drawn world each frame; a sudden one is
+ * acted on at once, since a bolt lands within two of the score's looks.
+ */
 export function setApproach(closeness: number): void {
+  const previous = approach;
   approach = Math.min(1, Math.max(0, closeness));
+  if (approach >= previous + JUMP) {
+    onJump?.();
+  }
 }
 
 /** Other pilots flying within sight of the local ship. */
@@ -197,7 +205,7 @@ export function readMusicIntensity(now = performance.now()): number {
 
 /**
  * 0..1 how near the pilot is to a payoff: the rock under the laser worn close
- * to breaking, cargo about to strike a rock or enter a furnace, the hull about
+ * to breaking, a bolt in flight that will break one, cargo about to strike a rock or enter a furnace, the hull about
  * to ram. The score holds its breath as it climbs (its lows and its kit fall
  * away), so the hit lands in open space and the band drops back in on it.
  */

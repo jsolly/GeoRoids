@@ -10,7 +10,7 @@
  * audible changes. A towed rock closing on a target also raises a tension
  * riser, and a rock skimming past the hull at speed tears the air (`pass-by`).
  */
-import { SHIP } from '../../shared/constants/gameplay';
+import { DAMAGE, LASER, SHIP } from '../../shared/constants/gameplay';
 import {
   TOW_SPRING,
   towCargoInvMass,
@@ -25,10 +25,18 @@ import type {
   TowCable,
 } from '../../shared-types';
 import { worldFurnaces } from '../network/worldExploration';
-import { setApproach, setNearbyPilots, setTowing } from './musicIntensity';
+import { NEARBY_VOLUME, setApproach, setNearbyPilots, setTowing } from './musicIntensity';
 import type { SfxAssetId } from './soundBank';
 import { type LoopVoice, playCue, soundEngine } from './soundEngine';
 import { planBoundPlayback } from './spatialAudio';
+
+/** A laser bolt in flight. */
+interface Bolt {
+  position: Position;
+  velocity: Position;
+  /** Share of a full hit it still carries. */
+  energy: number;
+}
 
 interface LocalShip {
   kitId: ShipKitId;
@@ -41,6 +49,7 @@ interface LocalShip {
   exploding: boolean;
   position: Position;
   towCable: TowCable | null;
+  lasers: readonly Bolt[];
 }
 
 /** A slack cable still sways and ticks a little. */
@@ -64,6 +73,7 @@ interface WingmanShip {
     health: number;
     exploding: boolean;
     position: Position;
+    lasers: readonly Bolt[];
   };
 }
 
@@ -74,6 +84,8 @@ interface PassingRock {
   velocity: Position;
   /** Radius, world units. */
   r: number;
+  /** Mining health left; one bolt ends most rocks. */
+  health: number;
 }
 
 /** Wingmen whose engines are voiced at once; farther pilots stay silent. */
@@ -118,7 +130,11 @@ export function updateShipLoops(
   );
   updateTowRiser(cargoSpeed, cargoClosing);
   setTowing(towing);
-  setApproach(Math.max(cargoClosing, alive ? hullApproach(ship, rocks, cargo) : 0));
+  const breakComing =
+    boltDooms(ship.lasers, rocks) || wingmen.some((wing) => boltDooms(wing.ship.lasers, rocks));
+  setApproach(
+    breakComing ? 1 : Math.max(cargoClosing, alive ? hullApproach(ship, rocks, cargo) : 0)
+  );
   updateWingmen(wingmen);
   updateFurnaceRoar(alive ? ship.position : null);
   updatePassBys(alive ? ship : null, rocks, cargo);
@@ -127,6 +143,8 @@ export function updateShipLoops(
 /** Frames ahead (at 60 a second) that a strike, a delivery or a ram on the present course starts to build. */
 const STRIKE_FRAMES = 110;
 const RAM_FRAMES = 45;
+/** Frames ahead that a bolt about to break a rock is seen coming; long enough for the score's lows to clear. */
+const BOLT_FRAMES = 40;
 /** Hull radius near enough for a ram on the present course, world units. */
 const HULL_REACH = 40;
 /** Closing speeds under this share of a hull's top speed are drift, not a course. */
@@ -177,6 +195,30 @@ function cargoApproach(cargo: Cargo, pilot: Position, rocks: readonly PassingRoc
 }
 
 const STILL: Position = { x: 0, y: 0 };
+
+/**
+ * Whether one of these bolts is about to break a rock the pilot will hear up
+ * close: most rocks end on one hit, so no earlier chip announces their break.
+ */
+function boltDooms(bolts: readonly Bolt[], rocks: readonly PassingRock[]): boolean {
+  return bolts.some((bolt) =>
+    rocks.some((rock) => {
+      if (rock.health > DAMAGE.LASER_HIT * bolt.energy) {
+        return false;
+      }
+      const frames = framesToContact(
+        { x: rock.position.x - bolt.position.x, y: rock.position.y - bolt.position.y },
+        { x: bolt.velocity.x - rock.velocity.x, y: bolt.velocity.y - rock.velocity.y },
+        rock.r + LASER.HIT_RADIUS
+      );
+      return (
+        frames !== null &&
+        frames <= BOLT_FRAMES &&
+        planBoundPlayback(rock.position).volumeScale >= NEARBY_VOLUME
+      );
+    })
+  );
+}
 
 /** 0..1 how soon the hull rams a rock on its present course; the towed rock never counts. */
 function hullApproach(ship: LocalShip, rocks: readonly PassingRock[], cargo?: Cargo): number {

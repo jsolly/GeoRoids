@@ -196,6 +196,15 @@ export async function reportedHeadings(page: Page): Promise<number[]> {
   );
 }
 
+/** The server tick `page`'s client flew its latest reported pose for. */
+export async function latestFlownTick(page: Page): Promise<number> {
+  const tick = (await reportedUpdates(page)).at(-1)?.['motionTick'];
+  if (typeof tick !== 'number') {
+    throw new Error('The page has reported no pose flown for a server tick');
+  }
+  return tick;
+}
+
 /**
  * Whether each pose `page`'s client reported asked the server to hold its hull still and out of
  * collisions (an open map, or the title's launch still flying the pilot in), in the order sent.
@@ -229,6 +238,8 @@ function record(value: unknown): value is Record<string, unknown> {
  */
 class Seen {
   readonly poses = new Map<string, Pose>();
+  /** The server tick of the latest frame read. */
+  tick = 0;
   readonly failures: string[] = [];
   private id: string | undefined;
   private readCount = 0;
@@ -301,6 +312,7 @@ class Seen {
       this.failures.push(read.error.message);
       return;
     }
+    this.tick = read.state.gameTime;
     for (const entity of read.state.entities) {
       this.poses.set(entity.id, {
         sequence: read.metadata.sequence,

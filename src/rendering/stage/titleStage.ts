@@ -2,9 +2,12 @@
  * The title screen's living hero shot: owns the title canvas's pixels and its
  * animation frames. The runtime tells it which ship is chosen, when the pilot
  * launches, and where play has put the pilot; it then lifts the ship off its
- * pad, ignites the engines with a flash, follows the ship down onto the contour
- * floor into the play camera's overhead view, and dissolves into play. Any key
- * or tap once play is ready skips straight to play.
+ * pad, ignites the engines with a flash, and follows the ship up and back onto
+ * the play camera's overhead view. Partway through that climb it steers play's
+ * own camera to match its own (`steer`), so play's live world (rocks, Town
+ * Square, the crew) shows through the stage as its hangar thins out, and the
+ * ship lands where play draws the pilot with no cut. Any key or tap once play
+ * is ready skips straight to play.
  */
 
 import { SHIP_KIT_IDS } from '../../../shared/shipKits';
@@ -20,12 +23,15 @@ import { GlStageRenderer } from './glStageRenderer';
 import type { StageMesh } from './stageGeometry';
 import {
   LAUNCH_DONE,
+  REVEAL_AT,
   type StageArrival,
   type StageBox,
   type StageFrame,
+  type StageLanding,
+  type StageLines,
   type StageMeshKey,
   stageFloorLines,
-  stageGridLines,
+  stageGrids,
   stageMeshes,
   stagePortraitFrame,
   stageStars,
@@ -40,11 +46,12 @@ interface TitleStage {
   resetLaunch(): void;
   /**
    * Play has started: `read` says where play shows the pilot (read every frame, since the
-   * playfield lays itself out after this call). The launch lands there and dissolves into
-   * play; without motion, or with no launch running, the stage is gone at once. `landed`
-   * runs once, when the ship is down (or the launch is skipped or ends any other way).
+   * playfield lays itself out after this call). The launch steers play's camera under its dive
+   * (`steer`, null once play's own camera has it) and lands the ship there; without motion, or
+   * with no launch running, the stage is gone at once. `landed` runs once, when the ship is
+   * down, with `skipped` true when a key or tap skipped the launch or it ended any other way.
    */
-  arrive(read: () => StageArrival | null, landed: () => void): void;
+  arrive(read: () => StageArrival | null, hooks: LaunchHooks): void;
   /** Back on the title screen after play. */
   resume(kit: ShipKitId): void;
   /** A lit three-quarter render of each hull as an image URL, for the ship cards. */
@@ -53,12 +60,22 @@ interface TitleStage {
   dispose(): void;
 }
 
+interface LaunchHooks {
+  steer(view: StageLanding | null): void;
+  landed(skipped: boolean): void;
+}
+
 /**
- * The dissolve into play: it runs over the last stretch of the descent, so the live world
- * (rocks, Town Square, the other pilots) fades in under the camera as it settles overhead,
- * and is complete the moment the ship lands.
+ * Seconds the stage's ship takes to hand over to play's own hull once it has landed on it:
+ * the two sit on the same pixels, so this is a breath, not a dissolve.
  */
-const FADE_SECONDS = 1;
+const HANDOFF_SECONDS = 0.16;
+/**
+ * The most stage time one painted frame may advance. A frame the browser held up (play's
+ * first frames, a busy machine) slows the launch down rather than jumping it ahead, so the
+ * camera move stays one continuous shot at any frame rate.
+ */
+const MAX_FRAME_SECONDS = 0.1;
 /** Phones and narrow windows stack the stage above the menu. */
 const COMPACT_MAX_WIDTH = 760;
 /** The start screen's empty window the hero shot frames itself in (`StartScreen.svelte`). */
@@ -83,10 +100,10 @@ interface StageBackend {
 
 function createBackend(
   canvas: HTMLCanvasElement,
-  meshes: Readonly<Record<StageMeshKey, StageMesh>>
+  plated: Readonly<Record<StageMeshKey, StageMesh>>
 ): StageBackend | null {
   const floor = stageFloorLines();
-  const grid = stageGridLines();
+  const grids = stageGrids();
   const stars = stageStars();
   if (forcedWorldBackend(window.location.search) !== 'canvas2d') {
     const gl = canvas.getContext('webgl2', {
@@ -97,7 +114,7 @@ function createBackend(
       powerPreference: 'high-performance',
     });
     if (gl) {
-      const renderer = new GlStageRenderer(gl, meshes, floor, grid, stars);
+      const renderer = new GlStageRenderer(gl, plated, floor, grids, stars);
       return { draw: (frame, dpr) => renderer.draw(frame, dpr), dispose: () => renderer.dispose() };
     }
   }
@@ -105,7 +122,7 @@ function createBackend(
   if (!context) {
     return null;
   }
-  const renderer = new CanvasStageRenderer(context, meshes, floor, grid, stars);
+  const renderer = new CanvasStageRenderer(context, stageMeshes(false), floor, grids, stars);
   return { draw: (frame, dpr) => renderer.draw(frame, dpr), dispose() {} };
 }
 
@@ -118,9 +135,9 @@ export function mountTitleStage(
   const scene = new TitleStageScene(kit, motionAllowed);
   let motion = motionAllowed;
   let backend: StageBackend | null = null;
-  const meshes = stageMeshes();
+  const plated = stageMeshes(true);
   try {
-    backend = createBackend(canvas, meshes);
+    backend = createBackend(canvas, plated);
   } catch (error) {
     // The title still works without its hero shot: the menu sits on the dark backdrop.
     logger.error(
@@ -138,46 +155,77 @@ export function mountTitleStage(
   let hero: StageBox = { x: 0, y: 0, width: 1, height: 1 };
   /** Where play shows the pilot, once play has started under the launch. */
   let readArrival: (() => StageArrival | null) | null = null;
-  let fadeAt: number | null = null;
-  /** Play's callback for the moment the launch hands the pilot the controls. */
-  let onLanded: (() => void) | null = null;
+  /** Play's hooks for the launch: its camera under the dive, and the landing. */
+  let hooks: LaunchHooks | null = null;
+  /** Stage time the ship landed on play's hull, handing it over. */
+  let handoffAt: number | null = null;
+  let veil = 1;
   let visible = true;
   let disposed = false;
 
-  /** One clock for every stage event: the launch is timed on it, never on a frame's timestamp. */
-  const seconds = () => performance.now() / 1000;
+  /**
+   * One clock for every stage event, advanced by each painted frame's real time but never by
+   * more than `MAX_FRAME_SECONDS`, so the launch is a continuous move however the frames come.
+   */
+  let clock = performance.now() / 1000;
+  let clockAt = performance.now();
+  const advance = () => {
+    const now = performance.now();
+    clock += Math.min(MAX_FRAME_SECONDS, Math.max(0, (now - clockAt) / 1000));
+    clockAt = now;
+    return clock;
+  };
+  const seconds = () => clock;
+
+  const setVeil = (next: number) => {
+    if (next !== veil) {
+      veil = next;
+      // The deep-space backdrop behind the stage thins with the stage's own world.
+      canvas.style.setProperty('--stage-veil', next.toFixed(3));
+    }
+  };
 
   const paint = () => {
     if (!backend || !visible) {
       return;
     }
-    const time = seconds();
-    const arrival = readArrival?.();
+    const time = advance();
+    const arrival = readArrival?.() ?? null;
     if (arrival) {
       scene.arrive(arrival);
+    } else {
+      // The world cannot show through before play knows where the pilot is: the launch waits
+      // over the floor until the join is answered.
+      scene.holdLaunch(time, REVEAL_AT);
     }
-    backend.draw(
-      scene.frame(time, { width, height, compact: width <= COMPACT_MAX_WIDTH, hero }),
-      dpr
-    );
-    const elapsed = scene.launchElapsed(time);
-    if (
-      readArrival !== null &&
-      fadeAt === null &&
-      elapsed !== null &&
-      elapsed >= LAUNCH_DONE - FADE_SECONDS
-    ) {
-      // On time, the fade ends as the ship lands; a join answered after that fades from now.
-      fadeAt = elapsed <= LAUNCH_DONE ? time - (elapsed - (LAUNCH_DONE - FADE_SECONDS)) : time;
-      // Play shows through from here, so it paints again.
-      setPlayCovered(false);
+    const frame = scene.frame(time, {
+      width,
+      height,
+      compact: width <= COMPACT_MAX_WIDTH,
+      hero,
+    });
+    backend.draw(frame, dpr);
+    setVeil(frame.veil);
+    if (!arrival) {
+      return;
     }
-    if (fadeAt !== null) {
-      const fade = Math.min(1, Math.max(0, (time - fadeAt) / FADE_SECONDS));
+    if (handoffAt !== null) {
+      // Landed: play draws its own hull now, and the stage's fades off it.
+      const fade = Math.min(1, Math.max(0, (time - handoffAt) / HANDOFF_SECONDS));
       canvas.style.opacity = String(1 - fade);
       if (fade >= 1) {
         hide();
       }
+      return;
+    }
+    if (frame.veil < 1) {
+      // Play shows through from here on the stage's camera, so it paints again.
+      setPlayCovered(false);
+      hooks?.steer(frame.landing);
+    }
+    if ((scene.launchElapsed(time) ?? 0) >= LAUNCH_DONE) {
+      handoffAt = time;
+      land(false);
     }
   };
 
@@ -220,18 +268,20 @@ export function mountTitleStage(
   }
 
   /** Tell play the launch has set the pilot down, once per arrival. */
-  function land() {
-    const landed = onLanded;
-    onLanded = null;
-    landed?.();
+  function land(skipped: boolean) {
+    const launch = hooks;
+    hooks = null;
+    launch?.steer(null);
+    launch?.landed(skipped);
   }
 
   function endLaunch() {
     stopListening();
     setPlayCovered(false);
-    land();
+    land(true);
     readArrival = null;
-    fadeAt = null;
+    handoffAt = null;
+    setVeil(1);
     delete canvas.dataset['launching'];
     canvas.style.opacity = '';
   }
@@ -281,8 +331,8 @@ export function mountTitleStage(
       paint();
       wake();
     },
-    arrive(read, landed) {
-      onLanded = landed;
+    arrive(read, launchHooks) {
+      hooks = launchHooks;
       if (!motion || !backend || scene.launchElapsed(seconds()) === null) {
         hide();
         return;
@@ -312,12 +362,12 @@ export function mountTitleStage(
       if (!context) {
         return out;
       }
-      const empty = { segments: new Float32Array(0), index: new Uint8Array(0) };
+      const bare: StageLines = { segments: new Float32Array(0), index: new Uint8Array(0) };
       const painter = new CanvasStageRenderer(
         context,
-        meshes,
-        { segments: empty.segments, ink: new Float32Array(0) },
-        empty,
+        plated,
+        { segments: bare.segments, ink: new Float32Array(0) },
+        { deck: bare, scout: bare, hauler: bare },
         []
       );
       for (const id of SHIP_KIT_IDS) {

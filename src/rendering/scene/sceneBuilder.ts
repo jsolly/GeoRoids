@@ -61,6 +61,11 @@ interface SceneInputs {
   dtMs: number;
   /** Real-time clock in milliseconds (furnace pulses and conduit embers). */
   nowMs: number;
+  /**
+   * The title launch's own hull is still flying the pilot in over this world: play draws the
+   * local ship's floor light and shadow but not its hull until the launch lands on it.
+   */
+  launchingLocal: boolean;
 }
 
 interface SceneEvents {
@@ -1161,6 +1166,9 @@ export class SceneBuilder {
         intensity: pool.intensity,
         shadow: ship.r * pool.shadow,
       });
+      if (isLocal && inputs.launchingLocal) {
+        continue;
+      }
       this.shipScene.emitHull(
         frame,
         {

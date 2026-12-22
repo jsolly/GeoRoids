@@ -567,6 +567,7 @@ export function playStinger(kind: StingerId, options: { at?: Position } = {}): b
 
 /** The join after a launch failed: the title theme comes back in place of the score. */
 export function cancelLaunchMusic(): void {
+  resetMusicIntensity();
   if (launching) {
     launching = false;
     sync();

@@ -185,6 +185,34 @@
   // Leaving play, or unmounting the shell, drops a hold in progress. The derived value changes
   // only when play starts or ends, so ordinary view updates leave a hold alone.
   const radarInPlay = $derived(view.inPlay);
+  /**
+   * Enter Universe's panels fade over `MENU_FADE_MS` (`StartScreen.svelte`); a join answered
+   * sooner keeps the menu up, inert, until they are gone, so it never vanishes on one frame.
+   */
+  const MENU_FADE_MS = 220;
+  let menuFading = $state(false);
+  let joinedFromMenu = false;
+  $effect(() => {
+    // In play, only play's start or end re-runs this, so the fade's timer survives view updates.
+    if (!radarInPlay) {
+      if (view.joining) {
+        joinedFromMenu = true;
+      }
+      return;
+    }
+    if (!joinedFromMenu) {
+      return;
+    }
+    joinedFromMenu = false;
+    menuFading = true;
+    const timer = setTimeout(() => {
+      menuFading = false;
+    }, MENU_FADE_MS);
+    return () => {
+      clearTimeout(timer);
+      menuFading = false;
+    };
+  });
   $effect(() => {
     if (!radarInPlay) {
       cancelRadarPress();
@@ -382,7 +410,7 @@
 <div id="safe-area-probe" aria-hidden="true"></div>
 <canvas id="title-stage" bind:this={titleCanvas} aria-hidden="true"></canvas>
 <main id="gameWrapper" bind:this={wrapper}>
-  <div id="start-screen" hidden={view.inPlay}>
+  <div id="start-screen" hidden={view.inPlay && !menuFading} inert={view.inPlay}>
     <StartScreen
       view={view.menu}
       bind:playerName={

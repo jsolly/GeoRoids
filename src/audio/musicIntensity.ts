@@ -8,7 +8,7 @@
  *     two seconds, a rock breaking, a tow latching, damage. Each holds its
  *     level for a while, then falls away linearly;
  *   - states that last (`setTowMotion`, `setNearbyPilots`, a travel route, a
- *     hunting spider) that keep a floor while they are true.
+ *     hunting spider, the launch's flight) that keep a floor while they are true.
  *
  * Future events (discoveries, traps, world events, a build finishing) play a
  * cue and give it a row in `CUE_ENERGY`: the level it lifts the score to and
@@ -59,6 +59,8 @@ interface Moment {
 const moments = new Map<string, Moment>();
 let towMotion: number | null = null;
 let nearbyPilots = 0;
+/** The launch is in flight: from Enter Universe until it sets the ship down in play. */
+let launchFlying = false;
 /** A moment this much above the current intensity re-reads the score at once. */
 const JUMP = 0.15;
 let onJump: (() => void) | undefined;
@@ -134,7 +136,7 @@ export function readMusicIntensity(now = performance.now()): number {
   if (towMotion !== null) {
     levels.push(0.5);
   }
-  if (isRouteMusicActive()) {
+  if (isRouteMusicActive() || launchFlying) {
     levels.push(0.36);
   }
   if (isMusicThreatActive()) {
@@ -145,6 +147,28 @@ export function readMusicIntensity(now = performance.now()): number {
   const [top = 0, second = 0] = levels;
   return Math.min(1, top + (second > 0.3 ? OVERLAP_BONUS : 0));
 }
+
+/**
+ * Enter Universe: the pulse comes in under the launch swell and carries the dive, so the score
+ * the ignition starts is already moving rather than a lone pad. It lasts until the landing,
+ * however long a slow machine or a late server answer keeps the ship in the air.
+ */
+export function noteLaunch(): void {
+  launchFlying = true;
+  onJump?.();
+}
+
+/**
+ * The launch has set the ship down in play: the drums and the lead come in with the HUD, on
+ * the score's grid, and fall away to a cruise over the next few bars.
+ */
+export function noteLanding(now = performance.now()): void {
+  launchFlying = false;
+  noteMoment('landing', 0.76, LANDING_HOLD_SECONDS, now);
+}
+
+/** Two bars of the full band after the landing before it eases back to a cruise. */
+const LANDING_HOLD_SECONDS = 4;
 
 /** Share of a hull's top speed at which a towed rock's swing starts to build, and where the build is complete. */
 const BUILD_FROM = 0.2;
@@ -168,4 +192,5 @@ export function resetMusicIntensity(): void {
   moments.clear();
   towMotion = null;
   nearbyPilots = 0;
+  launchFlying = false;
 }

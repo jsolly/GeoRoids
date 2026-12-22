@@ -296,16 +296,27 @@ play uses it.
   that elevation range; the title drifts slowly on its own. The title's
   transition into the fly-in may sweep the camera from the stage view down to
   the play camera, and it ends exactly on the play camera before the pilot has
-  control.
+  control. Play's live world fades in beneath the stage during the sweep, drawn
+  on the stage camera's floor projection, so no frame of the launch is empty.
 - **Models.** The same faceted ships, modules and items as play, from the same
   mesh source, so the hero model is visibly the ship you fly. A stage model may
   have full height and extra facets; in play the same ship keeps the 30% relief
-  cap. The exploded view moves modules along their mount axes in 3D.
+  cap. Up close a bare facet reads as cut paper, so a stage hull's large facets
+  are cut into beveled plates with dark seams, bare-metal plates, louvred vents
+  and two gold livery bands (`stagePlating.ts`), over a belly drawn in to a keel;
+  the outline and the facets' own planes never move. The live Canvas 2D stage
+  draws the same forms uncut and without livery, since it shades every facet on
+  the main thread each frame. The exploded view moves modules along their mount
+  axes in 3D.
 - **Stage.** The model sits on a measured grid with fore and port axis labels,
-  in GeoRoids' colors, over the contour floor or the dark backdrop.
+  in GeoRoids' colors, over the contour floor or the dark backdrop; the
+  labels are lines on the deck that turn with the model.
 - **Light.** The same light rig and shading functions as play: upper-left key,
-  fill, rim light, emissive trims in the identity colors. Still no
-  depth-of-field blur, photoreal textures or physically based material sets.
+  fill, rim light, emissive trims in the identity colors. The close camera adds
+  two terms of its own (`stageSurface.ts`), the hangar's strip lamps mirrored in
+  glossy hulls and an underside shade, and the pads' polished decks mirror the
+  ship above them; all three fade out as the launch reaches play's light. Still
+  no depth-of-field blur, photoreal textures or physically based material sets.
 
 ## Renderers
 

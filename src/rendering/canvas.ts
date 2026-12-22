@@ -162,6 +162,7 @@ function presentWorldScene(
         : { height: navigationTarget.height, locked: ship.contourLock !== null },
     dtMs,
     nowMs: now,
+    launchingLocal: canvasManager.isLaunchViewOn(),
   });
   // Breaks and furnace swallows queued since the last frame sound with the frame that draws them.
   flushFrameSounds(now);
@@ -344,6 +345,11 @@ export function drawGame(currPlayer: Player, currRoidBelt: RoidBelt, allPlayers:
     drawHeadingCue(ctx, currShip);
   } else {
     presentWorldScene(currPlayer, roids, loot, satellitePickups, allPlayers, navigationTarget, now);
+    if (canvasManager.isLaunchViewOn()) {
+      // Under the title launch's dive only the lit world shows; the HUD and the world's
+      // overlays arrive with the landing, on play's own camera.
+      return;
+    }
     hudStarted = clientPerformance.enabled ? performance.now() : 0;
     // Always close the zoomed layer so a painter failure cannot leave the HUD viewport inflated.
     canvasManager.beginWorldLayers(ctx);

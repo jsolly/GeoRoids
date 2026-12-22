@@ -84,7 +84,17 @@ const CALLOUT = { width: 156, height: 38, gap: 10, inset: 10 } as const;
 const LIT: Rgb = [0.37, 0.92, 0.83];
 const QUIET: Rgb = [0.58, 0.64, 0.72];
 /** Frame intervals watched before the stage gives up pixels for smoothness, and the pace it holds. */
-const PACE = { window: 24, slowMs: 30, step: 0.82 } as const;
+const PACE = {
+  window: 24,
+  /** A slow machine is judged by the clock instead, once this many ms and frames have passed. */
+  windowMs: 1500,
+  fewest: 4,
+  slowMs: 30,
+  step: 0.82,
+  /** Slower than this, a move is drawn at `briskDensity` so it reads as motion; the still ship is not. */
+  crawlMs: 70,
+  briskDensity: 0.55,
+} as const;
 
 interface Rect {
   readonly x: number;
@@ -129,6 +139,8 @@ export class HangarStageController {
   private clear: Rect | null = null;
   private lastFrameAt = 0;
   private readonly paces: number[] = [];
+  private paceFrom = 0;
+  private crawling = false;
   /** Device pixels per CSS pixel the stage draws, eased down on a machine that cannot hold the pace. */
   private density = Math.min(window.devicePixelRatio || 1, 2);
   readonly backend: 'webgl2' | 'canvas';
@@ -381,30 +393,36 @@ export class HangarStageController {
       this.uploaded = this.stage.parts;
       this.renderer.setParts(this.stage.parts, this.model.whole);
     }
-    this.renderer.draw(frame, this.density, this.grid.spacing);
+    const brisk = this.crawling && this.stage.moving(now);
+    this.renderer.draw(frame, brisk ? PACE.briskDensity : this.density, this.grid.spacing);
     this.drawLabels(frame, clear, width, height, dpr);
   }
 
   /**
    * Trade pixels for smoothness: when the middle frame of the last window is
    * slow the WebGL stage draws fewer device pixels, never under one per CSS
-   * pixel. The Canvas twin holds its own pixel budget.
+   * pixel except while parts move on a machine that would otherwise show the
+   * move as two or three stills. The Canvas twin holds its own pixel budget.
    */
   private keepPace(now: number): void {
     const took = now - this.lastFrameAt;
     this.lastFrameAt = now;
-    if (this.backend !== 'webgl2' || this.density <= 1) {
+    if (this.backend !== 'webgl2' || this.stage.moving(now)) {
       return;
     }
     this.paces.push(took);
-    if (this.paces.length < PACE.window) {
+    const count = this.paces.length;
+    if (count < PACE.window && (count < PACE.fewest || now - this.paceFrom < PACE.windowMs)) {
       return;
     }
     this.paces.sort((a, b) => a - b);
-    if ((this.paces[PACE.window >> 1] as number) > PACE.slowMs) {
+    const median = this.paces[count >> 1] as number;
+    if (median > PACE.slowMs) {
       this.density = Math.max(1, this.density * PACE.step);
     }
+    this.crawling = median > PACE.crawlMs;
     this.paces.length = 0;
+    this.paceFrom = now;
   }
 
   private drawLabels(

@@ -178,6 +178,9 @@
 
   let shell = $state<HTMLDivElement | null>(null);
 
+  /** Room kept under the model and its callouts when no panel stands there, CSS pixels. */
+  const STAGE_FOOT_PX = 20;
+
   /** The stage rect the panels leave clear, so the model centres in it rather than under them. */
   function measureFocus() {
     const root = shell;
@@ -194,7 +197,7 @@
     let left = frame.left;
     let right = frame.right;
     let top = frame.top;
-    let bottom = frame.bottom;
+    let bottom = frame.bottom - STAGE_FOOT_PX;
     const mid = frame.left + frame.width / 2;
     for (const chrome of root.querySelectorAll('.hangar-bar, .turn')) {
       top = Math.max(top, chrome.getBoundingClientRect().bottom);
@@ -690,6 +693,15 @@
   .stage-labels {
     pointer-events: none;
   }
+  /* The tabs and title read over whatever part of the ship flies up behind them. */
+  .hangar-stage::after {
+    content: '';
+    position: absolute;
+    inset: 0 0 auto;
+    height: 7.5rem;
+    background: linear-gradient(rgb(4 8 20 / 88%) 30%, transparent);
+    pointer-events: none;
+  }
   .turn {
     position: absolute;
     z-index: 1;
@@ -983,10 +995,11 @@
     font-weight: 650;
   }
   .empty-steps {
-    display: grid;
-    gap: 0.3rem;
-    margin: 0;
     padding-left: 1.2rem;
+    list-style: decimal;
+  }
+  .empty-steps li + li {
+    margin-top: 0.3rem;
   }
   .versus {
     margin: 0;
@@ -1040,6 +1053,9 @@
       overflow: hidden;
     }
     /* Named areas are a desktop grid: here every row is placed in order. */
+    .hangar-stage::after {
+      content: none;
+    }
     .hangar-bar {
       grid-area: auto;
       gap: 0.5rem;

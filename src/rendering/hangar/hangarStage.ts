@@ -57,6 +57,8 @@ const HANGAR_MOTION = {
   driftPerSecond: 0.16,
   /** Drift resumes this long after the player last turned the model. */
   driftResumeMs: 3000,
+  /** Share of the camera's distance its framing may be out by before it moves again. */
+  frameSlack: 0.035,
   /** Share of the clear rect the framed ship may fill. */
   fill: 0.93,
   /** The camera eases its framing on this time constant. */
@@ -206,6 +208,9 @@ export class HangarStage {
   /** The part of the canvas the panels leave clear, in CSS pixels; null is all of it. */
   focus: { x: number; y: number; width: number; height: number } | null = null;
   private camera = { x: 0, y: 0, z: 0, distance: 0 };
+  /** Where the camera is going, and what that framing was worked out for. */
+  private goal: { at: Vec3; distance: number; of: string } | null = null;
+  private movingUntil = -Infinity;
   identity: Rgb = [0.37, 0.92, 0.83];
   glow = 0.8;
 
@@ -258,6 +263,9 @@ export class HangarStage {
       }
       return state;
     });
+    if (swappedAny && !reduced) {
+      this.movingUntil = now + HANGAR_MOTION.swapInDelayMs + HANGAR_MOTION.swapInMs;
+    }
     this.pending.sort((a, b) => a.at - b.at);
     this.parts = [...model.parts, ...leaving.map((each) => each.part)];
     this.states = [...states, ...leaving.map((each) => each.state)];
@@ -282,6 +290,12 @@ export class HangarStage {
     this.selected = null;
     this.hovered = null;
     this.camera.distance = 0;
+    this.goal = null;
+  }
+
+  /** Whether the ship is opening, closing, swapping or being brought round to a module. */
+  moving(now: number): boolean {
+    return this.yawGoal !== null || now < this.movingUntil;
   }
 
   /** Drop the parts a swap has finished with. */
@@ -368,6 +382,7 @@ export class HangarStage {
         duration: duration * Math.max(0.35, exploded ? 1 - current : current),
       };
       const slot = slotOf(part);
+      this.movingUntil = Math.max(this.movingUntil, now + delay + state.run.duration);
       if (exploded) {
         if (rank.side === 0 || rank.first) {
           this.pending.push({
@@ -501,6 +516,43 @@ export class HangarStage {
     };
   }
 
+  /**
+   * The framing the camera eases to. While only the turntable moves it holds
+   * the last one until the model would drift noticeably off centre or out of
+   * its margin, so the bay behind stands still and is not drawn again.
+   */
+  private cameraGoal(
+    focus: { x: number; y: number; width: number; height: number },
+    tanHalf: number,
+    height: number
+  ): { at: Vec3; distance: number } {
+    const next = this.framing(
+      (tanHalf * focus.width) / Math.max(1, height),
+      (tanHalf * focus.height) / Math.max(1, height)
+    );
+    const of = [
+      this.explodedState,
+      this.selected,
+      this.elevation,
+      focus.x,
+      focus.y,
+      focus.width,
+      focus.height,
+      height,
+    ].join();
+    const slack = HANGAR_MOTION.frameSlack * next.distance;
+    const held = this.goal;
+    if (
+      held?.of !== of ||
+      Math.abs(held.distance - next.distance) > slack ||
+      Math.hypot(...next.at.map((value, axis) => value - (held.at[axis] as number))) > slack
+    ) {
+      this.goal = { ...next, of };
+      return next;
+    }
+    return held;
+  }
+
   turn(dx: number, dy: number, now: number): void {
     this.yaw += dx * 0.009;
     this.yawGoal = null;
@@ -587,10 +639,7 @@ export class HangarStage {
 
     const focus = this.focus ?? { x: 0, y: 0, width, height };
     const tanHalf = Math.tan((HANGAR_MOTION.fovDegrees * Math.PI) / 180 / 2);
-    const goal = this.framing(
-      (tanHalf * focus.width) / Math.max(1, height),
-      (tanHalf * focus.height) / Math.max(1, height)
-    );
+    const goal = this.cameraGoal(focus, tanHalf, height);
     const ease =
       this.camera.distance === 0 || reduced ? 1 : 1 - Math.exp(-dt / HANGAR_MOTION.frameEaseMs);
     this.camera.x += (goal.at[0] - this.camera.x) * ease;

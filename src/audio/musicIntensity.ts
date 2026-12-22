@@ -71,18 +71,22 @@ let nearbyPilots = 0;
 let launchFlying = false;
 /** 0..1 how near a contact the pilot can see coming is: cargo about to strike or be swallowed, the hull about to ram, a bolt about to break a rock. */
 let approach = 0;
+/** The bolt or the cargo is gone from the drawn world up to this long (ms) before the break it caused arrives. */
+const APPROACH_HOLD_MS = 400;
+let approachHeldUntil = 0;
 /** The rock the pilot, or failing that a wingman close by, is wearing down: how worn its last chip left it, and until when that holds. */
 let wear = { own: false, level: 0, heldUntil: 0 };
 /** A moment this much above the current intensity re-reads the score at once. */
 const JUMP = 0.15;
-let onJump: (() => void) | undefined;
+let onJump: ((heardIn: number) => void) | undefined;
 
 /**
  * The score asks to hear about a sudden rise (a break, a hit) as it happens
  * rather than at its next quarter-second look, so the band answers the event
- * on the next eighth note instead of up to a beat and a tick later.
+ * on the next eighth note instead of up to a beat and a tick later. It is told
+ * how many seconds from now the event is heard.
  */
-export function registerIntensityJumpListener(listener: () => void): void {
+export function registerIntensityJumpListener(listener: (heardIn: number) => void): void {
   onJump = listener;
 }
 
@@ -98,7 +102,8 @@ function noteMoment(
   key: string,
   level: number,
   holdSeconds: number,
-  now = performance.now()
+  heardIn: number,
+  now: number
 ): void {
   const previous = moments.get(key);
   const current = previous ? momentLevel(previous, now) : 0;
@@ -108,7 +113,7 @@ function noteMoment(
     heldUntil: Math.max(now + holdSeconds * 1000, previous?.heldUntil ?? 0),
   });
   if (jumped) {
-    onJump?.();
+    onJump?.(heardIn);
   }
 }
 
@@ -128,11 +133,15 @@ const PAYOFFS: ReadonlySet<CueId> = new Set<CueId>([
   'ship-death',
 ]);
 
-/** A cue sounded at `volumeScale` near the pilot; `progress` is how worn a chipped rock is. */
+/**
+ * A cue sounds at `volumeScale` near the pilot, `heardIn` seconds from now;
+ * `progress` is how worn a chipped rock is.
+ */
 export function noteCueActivity(
   cue: CueId,
   volumeScale: number,
   progress = 0,
+  heardIn = 0,
   now = performance.now()
 ): void {
   if (volumeScale >= NEARBY_VOLUME) {
@@ -146,7 +155,7 @@ export function noteCueActivity(
     } else if (PAYOFFS.has(cue)) {
       wear = { own: false, level: 0, heldUntil: 0 };
       approach = 0;
-      onJump?.();
+      onJump?.(heardIn);
     }
   }
   const energy = CUE_ENERGY[cue];
@@ -154,7 +163,7 @@ export function noteCueActivity(
     return;
   }
   const [level, hold] = energy;
-  noteMoment(cue, level * Math.min(1, 0.4 + volumeScale * 0.6), hold, now);
+  noteMoment(cue, level * Math.min(1, 0.4 + volumeScale * 0.6), hold, heardIn, now);
 }
 
 /** Whether the local pilot has a rock on the line: hauling keeps the pulse and the drums in. */
@@ -165,13 +174,19 @@ export function setTowing(active: boolean): void {
 /**
  * 0..1 how close the next contact is: cargo or hull on its course, or a bolt
  * about to break a rock. Read from the drawn world each frame; a sudden one is
- * acted on at once, since a bolt lands within two of the score's looks.
+ * acted on at once, since a bolt lands within two of the score's looks, and
+ * one that ends is held a moment, until its hit arrives from the server.
  */
-export function setApproach(closeness: number): void {
+export function setApproach(closeness: number, now = performance.now()): void {
+  const next = Math.min(1, Math.max(0, closeness));
+  if (next < approach && now < approachHeldUntil) {
+    return;
+  }
   const previous = approach;
-  approach = Math.min(1, Math.max(0, closeness));
+  approach = next;
+  approachHeldUntil = next > 0 ? now + APPROACH_HOLD_MS : 0;
   if (approach >= previous + JUMP) {
-    onJump?.();
+    onJump?.(0);
   }
 }
 
@@ -212,7 +227,7 @@ export function readMusicIntensity(now = performance.now()): number {
  */
 export function noteLaunch(): void {
   launchFlying = true;
-  onJump?.();
+  onJump?.(0);
 }
 
 /**
@@ -221,7 +236,7 @@ export function noteLaunch(): void {
  */
 export function noteLanding(now = performance.now()): void {
   launchFlying = false;
-  noteMoment('landing', 0.76, LANDING_HOLD_SECONDS, now);
+  noteMoment('landing', 0.76, LANDING_HOLD_SECONDS, 0, now);
 }
 
 /** Two bars of the full band after the landing before it eases back to a cruise. */

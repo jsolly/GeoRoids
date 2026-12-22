@@ -51,7 +51,7 @@ import { resetRouteMusic } from '../../audio/routeMusic';
 import { stopSatelliteOrbit, syncSatelliteOrbit } from '../../audio/satelliteOrbitSound';
 import { playCue } from '../../audio/soundEngine';
 import { withoutWorldAudio } from '../../audio/spatialAudio';
-import { noteRockChip, playImpacts, playSettlementMilestone } from '../../audio/worldSounds';
+import { playImpacts, playRockChip, playSettlementMilestone } from '../../audio/worldSounds';
 import { GameStateManager } from '../../core/services/GameStateManager';
 import {
   noteDebugPingSent,
@@ -2290,14 +2290,16 @@ export class ConnectionManager {
     }
     notifyAsteroidHit(data);
     const own = data.shooterId === PlayerManager.getInstance().getLocalPlayer()?.id;
-    noteRockChip(data.asteroidId, own);
-    playCue(own ? 'mining-hit' : 'wing-hit', {
-      at: data.position,
-      ...(isAsteroidMaterial(data.material) ? { material: data.material } : {}),
-      ...(typeof data.wear === 'number' && Number.isFinite(data.wear)
-        ? { progress: data.wear }
-        : {}),
-    });
+    playRockChip(
+      {
+        asteroidId: data.asteroidId,
+        at: data.position,
+        own,
+        ...(isAsteroidMaterial(data.material) ? { material: data.material } : {}),
+        ...(typeof data.wear === 'number' && Number.isFinite(data.wear) ? { wear: data.wear } : {}),
+      },
+      performance.now()
+    );
   }
 
   /**

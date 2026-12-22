@@ -1,6 +1,6 @@
 import type { AsteroidMaterial, Position } from '../../../shared-types';
 import { playCue } from '../../audio/soundEngine';
-import { playRewardLanded } from '../../audio/worldSounds';
+import { playPayoutLanded } from '../../audio/worldSounds';
 import { formatPoints } from '../../utils/formatPoints';
 import { pointsIcon } from './hudIcons';
 import { HULL_CRITICAL, type HudModel, type HudRequirement } from './hudModel';
@@ -346,10 +346,8 @@ export class HudFx {
       this.countUntil = now + ROLL_MS;
       this.lastTick = now;
     }
-    playCue(flyer.furnace ? 'hud-credit' : 'hud-ore');
-    if (flyer.material) {
-      playRewardLanded();
-    }
+    const paidBy = flyer.material ? 'rock' : 'ore';
+    playPayoutLanded(flyer.furnace ? paidBy : 'field');
   }
 
   /** Points not yet landed in the counter, which it does not show until they arrive. */

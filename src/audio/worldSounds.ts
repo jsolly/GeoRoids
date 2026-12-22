@@ -33,7 +33,7 @@ const SHOOTER_MEMORY = 256;
 const chippedByPilot = new Map<string, boolean>();
 
 /** A chip landed on a rock: remember whether it was the pilot's, so its break sounds in front or behind. */
-export function noteRockChip(asteroidId: string, own: boolean): void {
+function noteRockChip(asteroidId: string, own: boolean): void {
   chippedByPilot.delete(asteroidId);
   chippedByPilot.set(asteroidId, own);
   if (chippedByPilot.size > SHOOTER_MEMORY) {
@@ -55,19 +55,19 @@ const frameBreaks: Position[] = [];
 /** A knock this close (world units) to a rock breaking on the same frame belongs to the break. */
 const BREAK_COVERS = 220;
 /** A held sound older than this (ms) when its frame comes is dropped: the tab was hidden or the scene stalled. */
-const FRAME_SOUND_MAX_WAIT_MS = 250;
+const FRAME_SOUND_MAX_WAIT_MS = 600;
 /** Frame gaps longer than this (ms) are a stall, not the frame rate, and are left out of the average. */
-const FRAME_GAP_MAX_MS = 250;
-/** Smoothing of the measured frame period: about the last ten frames. */
-const FRAME_PERIOD_SMOOTHING = 0.1;
+const FRAME_GAP_MAX_MS = 600;
+/** Smoothing of the measured frame period: about the last five frames. */
+const FRAME_PERIOD_SMOOTHING = 0.2;
 /**
  * Share of a frame period between building a frame's scene and that frame
- * reaching the screen: the draw and the compositor's hand-off take the rest
- * of the frame. Measured on the harness's phone capture, where sound led the
- * smash's flash by 35 ms with no hold and trailed it by 63 ms holding a whole
- * period.
+ * reaching the screen. Measured over 41 hits in the harness's desktop and phone
+ * captures, a frame shows a whole period after its scene is built, from ten
+ * frames a second down to three; a little under that, since a sound that
+ * trails its flash reads as late sooner than one that leads it.
  */
-const PRESENT_SHARE = 0.6;
+const PRESENT_SHARE = 0.9;
 let lastFrameAt: number | null = null;
 /** Time between the last two frames, ms, and its running average. */
 let frameGapMs = 0;
@@ -77,8 +77,8 @@ let framePeriodMs = 1000 / 60;
  * Seconds from the moment a frame's scene is built until it reaches the
  * screen, less the audio output's own latency: a sound voiced from that frame
  * waits this long, so it lands with its picture. On a 60 Hz display this is
- * about nothing, and on a slow phone drawing ten frames a second it holds a
- * break's crack back about 60 ms rather than letting it lead the flash.
+ * a few milliseconds, and on a slow phone drawing ten frames a second it holds a
+ * break's crack back about 80 ms rather than letting it lead the flash.
  */
 function framePresentationDelay(): number {
   const context = getRunningMixer()?.context;
@@ -119,6 +119,31 @@ export function resetWorldSounds(): void {
   frameBreaks.length = 0;
   lastFrameAt = null;
   framePeriodMs = 1000 / 60;
+}
+
+interface RockChip {
+  asteroidId: string;
+  at: Position;
+  /** The local pilot landed it. */
+  own: boolean;
+  material?: AsteroidMaterial;
+  /** 0..1 how worn the chip left the rock. */
+  wear?: number;
+}
+
+/** A chip landed on a rock that held; voiced on the frame that draws its flash. */
+export function playRockChip(chip: RockChip, now: number): void {
+  noteRockChip(chip.asteroidId, chip.own);
+  frameSounds.push({
+    queuedAt: now,
+    play: () =>
+      playCue(chip.own ? 'mining-hit' : 'wing-hit', {
+        at: chip.at,
+        ...(chip.material ? { material: chip.material } : {}),
+        ...(chip.wear === undefined ? {} : { progress: chip.wear }),
+        delaySeconds: framePresentationDelay(),
+      }),
+  });
 }
 
 /** A rock broke or a furnace took it; voiced on the frame that draws it (`flushFrameSounds`). */
@@ -204,7 +229,7 @@ export function playHullDamage(remaining: number, now: number): void {
 
 /**
  * A furnace took a rock at `at` that pays the pilot: the band stops with the swallow's hit, on
- * the frame that draws it, and waits for the payout (`playRewardLanded`).
+ * the frame that draws it, and waits for the payout (`playPayoutLanded`).
  */
 export function playDeliveryAccepted(at: Position, now: number): void {
   frameSounds.push({
@@ -214,12 +239,18 @@ export function playDeliveryAccepted(at: Position, now: number): void {
 }
 
 /**
- * A delivered rock's payout landed in the HUD's credits counter: the reward chord, its coin
- * glitter and the delivery stinger, which brings the band back in on the next downbeat.
+ * A payout's figure landed in the HUD's credits counter, heard on the frame that shows it. A
+ * furnace's rings the counter's confirm, and a delivered rock adds the reward chord, its coin
+ * glitter and the delivery stinger, which brings the band back in on the next downbeat. Points
+ * earned in the field are a light tick.
  */
-export function playRewardLanded(): void {
-  playCue('furnace-reward');
-  playStinger('delivery');
+export function playPayoutLanded(source: 'rock' | 'ore' | 'field'): void {
+  const delaySeconds = framePresentationDelay();
+  playCue(source === 'field' ? 'hud-ore' : 'hud-credit', { delaySeconds });
+  if (source === 'rock') {
+    playCue('furnace-reward', { delaySeconds });
+    playStinger('delivery', { delaySeconds });
+  }
 }
 
 /** Town Square grew a level. */

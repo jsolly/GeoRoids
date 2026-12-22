@@ -102,6 +102,8 @@ type FreePose = Pick<GameEntity, 'position' | 'velocity' | 'angle' | 'thrusting'
   contourLock?: ContourLockState | null;
   /** The rocks its browser bounced the hull off since the last pose, by id. */
   bounced?: readonly string[];
+  /** How many of this epoch's kicks its browser has given the hull; absent reads as none. */
+  kicked?: number;
 };
 
 /** Where a pose puts its hull, and the rocks it says the hull bounced off. */
@@ -139,14 +141,19 @@ interface PoseContactPort {
 
 /**
  * Extra speed the server lets a hull fly with after a contact or a kick. It
- * decays like the browser's own knockback limit, starting at the first pose
- * that uses it: the browser feels a kick only when the snapshot carrying it
- * arrives, and a contact on the pose that showed it.
+ * decays like the browser's own knockback limit, from when the pose that
+ * showed the contact or felt the kick was flown (`flownAt`).
  */
 interface Knockback {
   speed: number;
   at: number;
-  usedAt?: number;
+}
+
+/** A kick on its way to its pilot: no pose has said yet that the browser felt it. */
+interface UnfeltKick extends Velocity {
+  /** Its place in the epoch's running total (`MotionKick.count`). */
+  count: number;
+  at: number;
 }
 
 /** Poses remembered per pilot for its tow cable: half a second past the longest rewind. */
@@ -242,16 +249,21 @@ interface Session {
   knockback?: Knockback;
   /** Kicks given this epoch, summed; the browser applies what it has not seen. */
   kick?: MotionKick;
+  /** The part of `kick` no pose has said its browser felt, oldest first. */
+  unfelt: UnfeltKick[];
   /** This epoch's accepted poses by tick, for the tow cable (`flownHullInto`). */
   flown: FlownPoses;
 }
 
 /**
- * A granted knockback waits this long for its first use. A kick reaches the
- * browser a one-way latency after it is given and comes back a one-way later,
- * plus any stall a lost segment adds; past this the allowance decays anyway.
+ * A kick waits this long to be felt. It reaches the browser a one-way latency
+ * after it is given and comes back a one-way later, plus any stall a lost
+ * segment or a page that paints late adds; past this its speed decays anyway.
  */
 const KNOCKBACK_HOLD_MS = 1_500;
+
+/** Kicks remembered for a pilot whose poses have yet to feel them; far past what a hold collects. */
+const MAX_UNFELT_KICKS = 64;
 
 /**
  * Buffered 60 Hz poses released after a network hold or server stall land
@@ -265,6 +277,22 @@ const KNOCKBACK_HOLD_MS = 1_500;
  * may earn.
  */
 const BURST_CREDIT_MS = PLAYER_MOTION.poseLeadFrames * GAME_TICK_MS;
+
+/**
+ * The fastest a hull at `velocity` goes while `kicks` land on it one after
+ * another, or 0 for none. Kicks may reach the browser in separate snapshots,
+ * and it may thrust up to the fastest speed any of them left it with.
+ */
+function fastestKicked(velocity: Velocity, kicks: readonly UnfeltKick[]): number {
+  let { x, y } = velocity;
+  let fastest = 0;
+  for (const kick of kicks) {
+    x += kick.x;
+    y += kick.y;
+    fastest = Math.max(fastest, Math.hypot(x, y));
+  }
+  return fastest;
+}
 
 /** Cosine of the widest angle between a flown step and the one the rail's guidance takes. */
 const RAIL_ALIGNMENT = 0.92;
@@ -360,14 +388,26 @@ export class PlayerMotionService {
     );
   }
 
+  /**
+   * The fastest a hull may be going now, counting every kick its browser may
+   * have felt since the last pose the server read.
+   */
   public legalSpeed(
     actor: GameEntity,
     now: number,
     locked = actor.contourLock !== null,
     position = actor.position
   ): number {
-    const normal = this.flightSpeed(actor, locked, position);
+    const session = this.sessions.get(actor.id);
+    return Math.max(
+      this.feltSpeed(actor, now, locked, position),
+      session ? fastestKicked(actor.velocity, session.unfelt) : 0
+    );
+  }
 
+  /** `legalSpeed` without the kicks no pose has felt yet. */
+  private feltSpeed(actor: GameEntity, now: number, locked: boolean, position: Position): number {
+    const normal = this.flightSpeed(actor, locked, position);
     const impulse = this.sessions.get(actor.id)?.knockback;
     return impulse ? Math.max(normal, this.knockbackSpeed(impulse, now)) : normal;
   }
@@ -380,23 +420,20 @@ export class PlayerMotionService {
       : terrainSpeedLimit(position, cruise);
   }
 
-  /** Match the browser's fixed-step decay from first use, allowing the transport-jitter budget. */
+  /** Match the browser's fixed-step decay, allowing the transport-jitter budget. */
   private knockbackSpeed(impulse: Knockback, now: number): number {
-    const decayFrom = impulse.usedAt ?? Math.min(now, impulse.at + KNOCKBACK_HOLD_MS);
-    const elapsedFrames = Math.max(
-      0,
-      ((now - decayFrom) * GAME.FPS) / 1000 - PLAYER_MOTION.poseLeadFrames
-    );
-    return impulse.speed * PLAYER_MOTION.knockbackRetention ** elapsedFrames;
+    const elapsedFrames = ((now - impulse.at) * GAME.FPS) / 1000 - PLAYER_MOTION.poseLeadFrames;
+    return impulse.speed * PLAYER_MOTION.knockbackRetention ** Math.max(0, elapsedFrames);
   }
 
   /**
    * When `pose` was flown, in server time. A lost segment holds every pose
-   * queued behind it, so a run of poses reaches the server late and together;
-   * the knockback each flies under is read at the tick it was flown for, as
-   * the browser decayed it. Never before the previous accepted pose, and
-   * never further back than a contact is rewound, so a pose cannot age its
-   * own claim past what transport could have held it.
+   * queued behind it, and a page that paints late flies the steps it owes at
+   * once, so a run of poses reaches the server late and together; the
+   * knockback each flies under is read at the tick it was flown for, as the
+   * browser decayed it. Never before the previous accepted pose, and never
+   * further back than a contact is rewound, so a pose cannot age its own
+   * claim past what transport could have held it.
    */
   private flownAt(session: Session, pose: FreePose, now: number): number {
     if (pose.tick === undefined || !this.contacts) {
@@ -409,13 +446,21 @@ export class PlayerMotionService {
     return Math.min(now, Math.max(session.poseFlownAt, now - ticks * GAME_TICK_MS));
   }
 
-  /** Grant at least `speed` of knockback from `now`, keeping a larger one already running. */
-  private grantKnockback(session: Session, speed: number, now: number, used: boolean): void {
-    const current = session.knockback ? this.knockbackSpeed(session.knockback, now) : 0;
-    if (current >= speed) {
-      return;
+  /**
+   * Grant at least `speed` of knockback from `at`, keeping a faster one still
+   * running. The browser keeps the faster of the two as well, each decayed to
+   * the step they meet on, so the running one is compared without the jitter
+   * budget `knockbackSpeed` allows it: a new grant brings a whole one of its own.
+   */
+  private grantKnockback(session: Session, speed: number, at: number): void {
+    const running = session.knockback;
+    if (running) {
+      const frames = (Math.max(0, at - running.at) * GAME.FPS) / 1000;
+      if (running.speed * PLAYER_MOTION.knockbackRetention ** frames > speed) {
+        return;
+      }
     }
-    session.knockback = used ? { speed, at: now, usedAt: now } : { speed, at: now };
+    session.knockback = { speed, at };
   }
 
   /** Buffered travel may follow stronger currents before its final reported pose. */
@@ -505,6 +550,7 @@ export class PlayerMotionService {
       wasAlive: true,
       hopCount: 0,
       hopAt: -Infinity,
+      unfelt: [],
       flown: new FlownPoses(),
     };
     actor.velocity = capMotionVelocity(actor.velocity, this.legalSpeed(actor, now));
@@ -583,7 +629,7 @@ export class PlayerMotionService {
     session.poseSequence = session.ack;
     // The replacement browser adopts the row's velocity, whatever kicks it had
     // felt, and counts this epoch's kicks from here.
-    delete session.kick;
+    this.forgetKicks(session);
     session.actor.lastUpdate = now;
     this.sockets.set(socket, session);
     this.publish(session);
@@ -645,7 +691,7 @@ export class PlayerMotionService {
     session.mode = mode;
     session.flown.clear();
     session.ack = 0;
-    delete session.kick;
+    this.forgetKicks(session);
     session.poseSequence = -1;
     session.anchor = { ...session.actor.position };
     session.anchorAt = now;
@@ -782,8 +828,15 @@ export class PlayerMotionService {
             'thrusting',
             'contourLock',
             'bounced',
+            'kicked',
           ].includes(key)
       ) ||
+      (pose.kicked !== undefined &&
+        !(
+          Number.isSafeInteger(pose.kicked) &&
+          pose.kicked >= 0 &&
+          pose.kicked <= (session.kick?.count ?? 0)
+        )) ||
       now < session.poseAt
     ) {
       return { ok: false, error: 'Invalid or stale enhanced movement pose' };
@@ -813,20 +866,27 @@ export class PlayerMotionService {
     // envelope; the pose's own claim never does.
     const incoming = { x: session.actor.velocity.x, y: session.actor.velocity.y };
     const contactSpeed = this.contacts?.probe(session.actor, pose, incoming, pose.tick);
+    // The kicks this pose is the first to feel, on the velocity the server
+    // held before it: the server's own figures, like a contact's.
+    const felt = session.unfelt.filter((kick) => kick.count <= (pose.kicked ?? 0));
+    const kickAllowance = fastestKicked(incoming, felt);
+    // A kick felt on the step of a contact adds to the bounce the server computed without it.
     const contactAllowance =
-      contactSpeed === undefined ? 0 : contactSpeed + SHIP_CONTACT.SPEED_TOLERANCE;
+      contactSpeed === undefined
+        ? 0
+        : contactSpeed + fastestKicked({ x: 0, y: 0 }, felt) + SHIP_CONTACT.SPEED_TOLERANCE;
     const flownAt = this.flownAt(session, pose, now);
     // The client samples terrain before its final movement step. Include that
     // point and the last accepted position so current exits and turns do not
     // trigger a correction; displacement is still bounded by server-time credit.
     const normalSpeed = Math.max(
-      this.legalSpeed(session.actor, flownAt, candidate !== null),
-      this.legalSpeed(session.actor, flownAt, candidate !== null, {
+      this.feltSpeed(session.actor, flownAt, candidate !== null, session.actor.position),
+      this.feltSpeed(session.actor, flownAt, candidate !== null, {
         x: pose.position.x - pose.velocity.x,
         y: pose.position.y - pose.velocity.y,
       })
     );
-    const speed = Math.max(normalSpeed, contactAllowance);
+    const speed = Math.max(normalSpeed, contactAllowance, kickAllowance);
     // Use the fastest legal terrain travel for elapsed distance credit. A local
     // endpoint current cannot bound a buffered route through stronger currents.
     // Velocity itself still uses the local ceiling above.
@@ -957,14 +1017,13 @@ export class PlayerMotionService {
       ? { height: candidate.height, direction: candidate.direction }
       : null;
     session.actor.lastUpdate = now;
+    const [oldest] = felt;
+    if (oldest) {
+      session.unfelt = session.unfelt.slice(felt.length);
+      this.grantKnockback(session, kickAllowance, Math.min(flownAt, oldest.at + KNOCKBACK_HOLD_MS));
+    }
     if (contactAllowance > 0) {
-      this.grantKnockback(session, contactAllowance, flownAt, true);
-    } else if (
-      session.knockback &&
-      session.knockback.usedAt === undefined &&
-      velocity > this.flightSpeed(session.actor, candidate !== null, pose.position)
-    ) {
-      session.knockback.usedAt = flownAt;
+      this.grantKnockback(session, contactAllowance, flownAt);
     }
     this.publish(session);
     if (contactSpeed !== undefined) {
@@ -977,11 +1036,11 @@ export class PlayerMotionService {
    * Kick a hull's velocity by `delta`: a hull bump or a surge ring. A hull its
    * pilot flies keeps its epoch; the kick joins the epoch's running total on
    * the motion row, the browser adds it when the snapshot arrives, and the
-   * envelope allows the faster flight that follows. A pilot between sockets
-   * takes the kick at once. A hull on
-   * a ride (a contour bridge or furnace travel) is carried, not kicked, and
-   * neither is a dead, exploding or respawning hull or an actor with no
-   * session.
+   * first pose that says so (`FreePose.kicked`) may fly as fast as the kick
+   * makes the velocity the server held. A pilot between sockets takes the
+   * kick at once. A hull on a ride (a contour bridge or furnace travel) is
+   * carried, not kicked, and neither is a dead, exploding or respawning hull
+   * or an actor with no session.
    */
   public kick(actorId: string, now: number, delta: Velocity): void {
     this.assertTime(now);
@@ -1001,14 +1060,17 @@ export class PlayerMotionService {
     }
     const total = session.kick ?? { count: 0, x: 0, y: 0 };
     session.kick = { count: total.count + 1, x: total.x + delta.x, y: total.y + delta.y };
-    this.grantKnockback(
-      session,
-      Math.max(this.legalSpeed(session.actor, now), this.maximumTravelSpeed(session.actor, now)) +
-        Math.hypot(delta.x, delta.y),
-      now,
-      false
-    );
+    session.unfelt.push({ count: session.kick.count, at: now, x: delta.x, y: delta.y });
+    if (session.unfelt.length > MAX_UNFELT_KICKS) {
+      session.unfelt.shift();
+    }
     this.publish(session);
+  }
+
+  /** A new epoch, or a new browser in this one, counts its kicks from the start. */
+  private forgetKicks(session: Session): void {
+    delete session.kick;
+    session.unfelt = [];
   }
 
   /** Take the hull for a ride the server moves it on: a contour bridge or a furnace pipe. */
@@ -1059,7 +1121,7 @@ export class PlayerMotionService {
     session.flown.clear();
     session.mode = 'free';
     session.ack = 0;
-    delete session.kick;
+    this.forgetKicks(session);
     session.poseSequence = -1;
     session.anchor = undefined;
     session.poseAt = now;

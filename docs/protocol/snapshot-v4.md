@@ -89,7 +89,11 @@ A pilot's own row carries `playerMotion: {epoch, mode, ack, anchor?, kick?}`.
 gave that hull in the current epoch (a hull bump or a surge ring); the browser
 adds whatever part it has not applied yet to its predicted velocity and keeps
 its position, so a kick never opens an epoch and a lost or repeated snapshot
-cannot apply it twice. A new epoch starts the total over and is reserved for
+cannot apply it twice. Each pose says how many of those kicks its hull has felt
+(`kicked`, absent for none, refused above the row's own `count`). From the first
+pose that felt a kick the hull may fly as fast as that kick makes the velocity
+the server held before it, decaying from the tick that pose was flown for; the
+server never guesses from a pose's speed that a kick has landed. A new epoch starts the total over and is reserved for
 true teleports (respawn, rescue, furnace travel, a contour bridge), a blow that
 ends a rail ride, and refused poses.
 

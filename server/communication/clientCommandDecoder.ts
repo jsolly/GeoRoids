@@ -88,6 +88,7 @@ export type ClientCommand =
       motionSequence?: number;
       motionTick?: number;
       bounced?: string[];
+      kicked?: number;
     }
   | {
       type: 'shoot';
@@ -221,6 +222,10 @@ function decodeUpdate(id: string, fields: WireRecord): ClientCommandDecodeResult
   if (bounced !== undefined && !isBounceList(bounced)) {
     return invalid('update', 'Invalid list of rocks bounced off');
   }
+  const kicked = readSafeInteger(fields['kicked']);
+  if (fields['kicked'] !== undefined && (kicked === undefined || kicked < 0)) {
+    return invalid('update', 'Invalid count of kicks felt');
+  }
   return {
     ok: true,
     command: {
@@ -231,6 +236,7 @@ function decodeUpdate(id: string, fields: WireRecord): ClientCommandDecodeResult
       ...(motionSequence !== undefined ? { motionSequence } : {}),
       ...(motionTick !== undefined ? { motionTick } : {}),
       ...(bounced !== undefined ? { bounced } : {}),
+      ...(kicked !== undefined ? { kicked } : {}),
     },
   };
 }

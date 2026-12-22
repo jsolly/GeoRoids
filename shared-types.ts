@@ -147,6 +147,12 @@ export interface PlayerUpdate {
    * not have beside the pose is ignored. Absent when there were none.
    */
   bounced?: string[];
+  /**
+   * How many of the motion row's kicks (`MotionKick.count`) this browser has
+   * given its hull in this epoch. The server lets the hull fly as fast as a
+   * kick makes it from the first pose that has felt it. Absent for none.
+   */
+  kicked?: number;
 }
 
 export interface PlayerJoin {

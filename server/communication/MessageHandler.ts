@@ -557,6 +557,7 @@ export class MessageHandler {
         thrusting: update.thrusting,
         contourLock: update.contourLock ?? null,
         ...(command.bounced !== undefined ? { bounced: command.bounced } : {}),
+        ...(command.kicked !== undefined ? { kicked: command.kicked } : {}),
       },
       motionNow
     );

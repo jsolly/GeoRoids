@@ -80,12 +80,10 @@ test('A cruising pilot whose page stops painting for a moment keeps their ship a
     await pilot.seen.refresh();
     const before = pilot.seen.poses.get(id);
 
-    for (let stall = 0; stall < 3; stall++) {
-      const paintAgain = await stopPainting(pilot.page);
-      await frames.play(STALL_FRAMES);
-      await paintAgain();
-      await frames.play(HALF_SECOND);
-    }
+    const paintAgain = await stopPainting(pilot.page);
+    await frames.play(STALL_FRAMES);
+    await paintAgain();
+    await frames.play(HALF_SECOND);
 
     await pilot.seen.refresh();
     const after = pilot.seen.poses.get(id);

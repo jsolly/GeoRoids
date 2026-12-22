@@ -20,6 +20,7 @@ interface PlayerPose {
   thrusting: boolean;
   contourLock: ContourLockState | null;
   bounced?: string[];
+  kicked?: number;
 }
 
 /** Below this a pose copy is not a visible correction. */
@@ -271,6 +272,7 @@ export class PlayerMotionReconciliation {
       thrusting: ship.thrusting,
       contourLock: ship.contourLock ? { ...ship.contourLock } : null,
       ...(bounced.length > 0 ? { bounced } : {}),
+      ...(this.appliedKick.count > 0 ? { kicked: this.appliedKick.count } : {}),
     };
   }
 

@@ -1,7 +1,8 @@
 /* @vitest-environment node */
+import assert from 'node:assert/strict';
 import { expect, it as test } from 'vitest';
 import { SHIP } from '../../shared/constants/gameplay';
-import { CONTOUR_LOCK, contourLockDistance } from '../../shared/contourLock';
+import { CONTOUR_LOCK, contourLockDistance, contourRailVelocity } from '../../shared/contourLock';
 import { SHIP_CONTACT } from '../../shared/physics/shipContact';
 import { TOW_SPRING } from '../../shared/physics/towSpring';
 import { hullRadiusForKit } from '../../shared/shipKits';
@@ -289,4 +290,52 @@ test('A parked pilot a drifting boulder runs into is carried off faster than a S
   expect(client.diagnostics.report().localContacts).toBeGreaterThan(40);
   expect(actor(latestFrame(scout), scout.id).position.x).toBeGreaterThan(FIELD.x + 100);
   expect(client.epochs.size).toBe(1);
+});
+
+test('A pilot shunted from behind by a crewmate sprinting a rail flies on, however late their page paints the blow', async () => {
+  // Each case is a shunt whose blows reach the shunted browser differently: one by one as it
+  // cruises, all at once after half a second unpainted, and in two snapshots within one stall.
+  for (const { oneWay, paintEvery, headStart, sprint } of [
+    { oneWay: ONE_WAY_FRAMES, paintEvery: 1, headStart: 100, sprint: 0 },
+    { oneWay: ONE_WAY_FRAMES, paintEvery: 29, headStart: 140, sprint: 10 },
+    { oneWay: 2, paintEvery: 55, headStart: 60, sprint: 0 },
+  ]) {
+    const seed = 43;
+    ensureTerrain(seed);
+    const { at, rail } = westboundRail({ x: -6200, y: 6000 });
+    const ahead = { ...at };
+    for (let step = 0; step < headStart; step++) {
+      const along = contourRailVelocity(ahead, rail, 1);
+      assert.ok(along, 'The rail ends before the crewmate ahead');
+      ahead.x += along.x;
+      ahead.y += along.y;
+    }
+    const world = await testWorld({
+      seed,
+      scene: {
+        pilots: [
+          { name: 'Sprinter', kit: 'scout', at },
+          { name: 'Ahead', kit: 'scout', at: ahead },
+        ],
+        rocks: [],
+        joinProtection: false,
+      },
+    });
+    const [sprinter, shunted] = [world.pilot('Sprinter'), world.pilot('Ahead')];
+    const clients = [
+      new PredictingClient(sprinter, await sprinter.frame(), oneWay),
+      new PredictingClient(shunted, await shunted.frame(), oneWay),
+    ] as const;
+    await flyTogether(world, clients, 30, () => face(Math.PI));
+    clients[0].lockContour();
+    await flyTogether(world, clients, sprint, () => cruise(Math.PI));
+    clients[1].labour(paintEvery);
+    await flyTogether(world, clients, 300, () => cruise(Math.PI));
+
+    const shunt = `${paintEvery} frames a paint, ${oneWay} frames away`;
+    expect(clients[1].diagnostics.report().kicks, shunt).toBeGreaterThan(1);
+    for (const client of clients) {
+      expect(client.epochs.size, shunt).toBe(1);
+    }
+  }
 });

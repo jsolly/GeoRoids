@@ -35,7 +35,8 @@ drawing share ([one shape per body](../georoids-art/style-guide.md#one-shape-per
   mechanic you touched.
 - Keep the motion model whole (`src/network/prediction/`). The local hull is
   flown at once and resolves its own rock contacts with the shared core; each
-  simulation step sends one pose, naming the rocks it bounced off; the
+  simulation step sends one pose, naming the rocks it bounced off and how many
+  of the server's kicks its hull has felt; the
   server repeats those contacts (`ContactCombat.poseContact`), never guesses
   one from a changed velocity, and widens
   the pose envelope only from contacts and tows it computes itself; a held

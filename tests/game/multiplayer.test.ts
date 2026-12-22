@@ -18,7 +18,7 @@ const HALF_SECOND = 30;
 
 /**
  * Frames for the observer to see a heading the subject's client reported: the client reports its
- * pose every few frames and the server broadcasts every second frame, so a second is ample.
+ * pose every frame and the server broadcasts every second frame, so a second is ample.
  */
 const SEEN_WITHIN_FRAMES = 60;
 

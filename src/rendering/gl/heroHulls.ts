@@ -32,8 +32,15 @@ import {
   HERO_VERTEX,
 } from './heroShaders';
 
-/** Side of one tile in the atlas, in texels, and the most a hull is supersampled. */
+/** Side of a hull's tile, in texels. */
 const TILE = 512;
+/**
+ * The most of a tile a hull is lit into. Never all of it: Chromium's ANGLE lost one
+ * hull's tile from the second frame on when several hulls each resolved the whole
+ * shared multisampled target, and never when the resolve left a texel out.
+ */
+const LARGEST_HULL = TILE - 1;
+/** The most a hull is supersampled. */
 const MAX_SUPERSAMPLE = 3;
 const SAMPLES = 4;
 /** Canvas pixels kept clear round a hull's reach, for its filtered edge. */
@@ -194,7 +201,7 @@ export class HeroHulls {
       const side = 2 * half;
       const cornerX = Math.floor(px - half);
       const cornerY = Math.floor(py - half);
-      const size = Math.min(TILE, side * MAX_SUPERSAMPLE);
+      const size = Math.min(LARGEST_HULL, side * MAX_SUPERSAMPLE);
       const t = count * 4;
       this.views[t] = view.centerX + (cornerX + half - canvas.width / 2) / kx;
       this.views[t + 1] = view.centerY + (canvas.height / 2 - cornerY - half) / ky;

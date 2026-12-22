@@ -82,9 +82,9 @@ const ENGINE_TRAIL = {
   /** Brightness of the ribbon at the bell at full thrust. */
   alpha: 1,
   /** How steeply a sample's light falls over its life: the plume is hot at the bell, a wisp at the tail. */
-  fadePower: 1.9,
+  fadePower: 2.1,
   /** Share of a sample's life over which its white-hot core cools to the crew colour. */
-  coolShare: 0.34,
+  coolShare: 0.2,
   /** Standing shock diamonds in the hot core: how many fit in it, and how deep they cut. */
   shocks: 2.5,
   shockDepth: 0.4,
@@ -100,7 +100,7 @@ const ENGINE_TRAIL = {
   wobbleRate: 23,
   wobble: 0.7,
   /** Passes that round off the path between samples, so a snapped heading bends the tail, never kinks it. */
-  smoothing: 3,
+  smoothing: 6,
   /** A hard turn shortens the tail by up to this share, so a pivot leaves a thin hook, not a ring. */
   turnShorten: 0.45,
   /** Engine level a spool-up must cross to throw an ignition puff from the bells. */
@@ -683,8 +683,6 @@ export class ShipScene {
       tint[c] = flame[c] ** ENGINE_TRAIL.tintPower;
     }
     const exhaust = ENGINE_TRAIL.exhaustPerRadius * ship.r * (0.35 + 0.65 * level);
-    const carryX = ship.velocity.x * GAME.FPS * ENGINE_TRAIL.carry;
-    const carryY = ship.velocity.y * GAME.FPS * ENGINE_TRAIL.carry;
     const running = level >= IDLE_LEVEL && dt > 0 && ignition > 0;
     // The poses this frame's samples are laid between: last frame's drawn pose and this one.
     const resumed = Number.isFinite(pose.lastX) && Number.isFinite(pose.lastTime);
@@ -699,6 +697,10 @@ export class ShipScene {
     const velocityX = ship.velocity.x * GAME.FPS;
     const velocityY = ship.velocity.y * GAME.FPS;
     const chord = Math.hypot(x - fromX, y - fromY);
+    // Each sample keeps the drift of its own moment, so the plume has no corner at a frame's edge.
+    const carry = ENGINE_TRAIL.carry;
+    const fromCarryX = (resumed ? pose.lastVx : velocityX) * carry;
+    const fromCarryY = (resumed ? pose.lastVy : velocityY) * carry;
     const t0 = tangentScale(pose.lastVx, pose.lastVy, span, chord);
     const t1 = tangentScale(velocityX, velocityY, span, chord);
     const fromTx = pose.lastVx * t0;
@@ -792,8 +794,8 @@ export class ShipScene {
           trail,
           this.corner[0],
           this.corner[1],
-          carryX - Math.cos(angle) * exhaust,
-          carryY + Math.sin(angle) * exhaust,
+          fromCarryX + (velocityX * carry - fromCarryX) * u - Math.cos(angle) * exhaust,
+          fromCarryY + (velocityY * carry - fromCarryY) * u + Math.sin(angle) * exhaust,
           frame.time - (1 - u) * span,
           life,
           halfWidth * trail.flicker,

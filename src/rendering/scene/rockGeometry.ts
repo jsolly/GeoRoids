@@ -45,6 +45,15 @@ const FACET_POINTS = [
 const RING_EDGE = [1, 0.55, 0.25, 0] as const;
 /** Seed offsets of the hashed relief per ring, and of the apex lean. */
 const RELIEF_SALT = { mid: 16, inner: 32, apex: 48, leanX: 49, leanY: 50 } as const;
+/**
+ * Outline corners sit off their even spacing by up to half `jitter` of a step
+ * either way (seeded per corner), so edges run long and short and the outline
+ * reads as a broken rock rather than a regular polygon. Each corner keeps to its
+ * own window, so the outline never folds; radii are untouched, so the drawn
+ * extent stays the normalized outline.
+ */
+const OUTLINE_JITTER = 0.62;
+const ANGLE_SALT = 64;
 /** Point id of the apex; ring points are ring * 16 + outline index. */
 const APEX_POINT = 48;
 
@@ -118,6 +127,11 @@ function rockChip(seed: number, k: number, offset: number, chip: number): number
   return 1 - ROCK_CHIP.depth * (0.55 + 0.45 * rockHash(seed, CHIP_SALT + 16 + k)) * open;
 }
 
+/** Angle, in outline steps, of outline corner `k` of a seeded rock. */
+function cornerStep(seed: number, k: number): number {
+  return k + OUTLINE_JITTER * (rockHash(seed, ANGLE_SALT + k) - 0.5);
+}
+
 function chippedOffset(offsets: ArrayLike<number>, at: number, form: RockForm, k: number): number {
   const offset = offsets[at + k] as number;
   return offset * rockChip(form.seed, k, offset, form.chip);
@@ -144,8 +158,8 @@ export function rockCorner(
   let z: number;
   if (ring === 0) {
     const radius = chippedOffset(offsets, offsetAt, form, k);
-    x = Math.cos(k * step) * radius;
-    y = Math.sin(k * step) * radius;
+    x = Math.cos(cornerStep(seed, k) * step) * radius;
+    y = Math.sin(cornerStep(seed, k) * step) * radius;
     z = 0;
   } else if (ring === 1) {
     const next = (k + 1) % count;
@@ -154,13 +168,15 @@ export function rockCorner(
         (chippedOffset(offsets, offsetAt, form, k) +
           chippedOffset(offsets, offsetAt, form, next))) /
       2;
-    x = Math.cos((k + 0.5) * step) * radius;
-    y = Math.sin((k + 0.5) * step) * radius;
+    // Between this corner and the next, wherever their jitter put them.
+    const mid = (cornerStep(seed, k) + cornerStep(seed, next) + (next === 0 ? count : 0)) / 2;
+    x = Math.cos(mid * step) * radius;
+    y = Math.sin(mid * step) * radius;
     z = shape.midHeight + shape.relief * (2 * rockHash(seed, RELIEF_SALT.mid + k) - 1);
   } else if (ring === 2) {
     const radius = shape.innerRadius * chippedOffset(offsets, offsetAt, form, k);
-    x = Math.cos((k + shape.twist) * step) * radius;
-    y = Math.sin((k + shape.twist) * step) * radius;
+    x = Math.cos((cornerStep(seed, k) + shape.twist) * step) * radius;
+    y = Math.sin((cornerStep(seed, k) + shape.twist) * step) * radius;
     z =
       shape.innerHeight +
       shape.crownRelief * (2 * rockHash(seed, RELIEF_SALT.inner + k) - 1) +
@@ -202,6 +218,9 @@ float chippedOffset(int k) {
   float open = clamp((g_chip - threshold) / ${glslFloat(ROCK_CHIP.ramp)}, 0.0, 1.0);
   return offset * (1.0 - ${glslFloat(ROCK_CHIP.depth)} * (0.55 + 0.45 * rockHash(g_seed, uint(${CHIP_SALT + 16} + k))) * open);
 }
+float cornerStep(int k) {
+  return float(k) + ${glslFloat(OUTLINE_JITTER)} * (rockHash(g_seed, uint(${ANGLE_SALT} + k)) - 0.5);
+}
 int rockPoint(int facet, int corner) {
   int i = facet / ${ROCK_FACETS_PER_VERTEX};
   int kind = facet - i * ${ROCK_FACETS_PER_VERTEX};
@@ -219,15 +238,17 @@ vec4 rockCorner(int facet, int corner) {
   vec3 p;
   if (ring == 0) {
     float radius = chippedOffset(k);
-    p = vec3(cos(float(k) * step) * radius, sin(float(k) * step) * radius, 0.0);
+    float a = cornerStep(k) * step;
+    p = vec3(cos(a) * radius, sin(a) * radius, 0.0);
   } else if (ring == 1) {
-    float radius = SHAPE_MID_RADIUS[m] * (chippedOffset(k) + chippedOffset((k + 1) % g_count)) * 0.5;
-    float a = (float(k) + 0.5) * step;
+    int next = (k + 1) % g_count;
+    float radius = SHAPE_MID_RADIUS[m] * (chippedOffset(k) + chippedOffset(next)) * 0.5;
+    float a = (cornerStep(k) + cornerStep(next) + (next == 0 ? float(g_count) : 0.0)) * 0.5 * step;
     p = vec3(cos(a) * radius, sin(a) * radius,
              SHAPE_MID_HEIGHT[m] + SHAPE_RELIEF[m] * (2.0 * rockHash(g_seed, uint(${RELIEF_SALT.mid} + k)) - 1.0));
   } else if (ring == 2) {
     float radius = SHAPE_INNER_RADIUS[m] * chippedOffset(k);
-    float a = (float(k) + SHAPE_TWIST[m]) * step;
+    float a = (cornerStep(k) + SHAPE_TWIST[m]) * step;
     p = vec3(cos(a) * radius, sin(a) * radius,
              SHAPE_INNER_HEIGHT[m] + SHAPE_CROWN_RELIEF[m] * (2.0 * rockHash(g_seed, uint(${RELIEF_SALT.inner} + k)) - 1.0)
              + (k % 2 == 0 ? SHAPE_RIDGE[m] : -SHAPE_RIDGE[m]));

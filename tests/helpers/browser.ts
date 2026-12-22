@@ -7,7 +7,7 @@ import { HANG_GUARD_MS } from './hang-guard';
 const PHONE = { width: 390, height: 844 } as const;
 const DESKTOP = { width: 1280, height: 900 } as const;
 
-/** The instant every page's clock is installed at and held: 2026-01-01T00:00:00Z. */
+/** The instant every page's clock starts at, held: 2026-01-01T00:00:00Z. */
 const PAGE_CLOCK_START = new Date(Date.UTC(2026, 0, 1));
 
 /**
@@ -137,15 +137,17 @@ function holdPageInputs({ seed, tag }: { seed: number; tag: string }): void {
 }
 
 /**
- * A new page whose clock is installed and held before it loads anything: its `Date`, timers and
- * animation frames move only when a scenario plays frames (`Frames`), so the page lives through
- * the same time on every run, however fast the machine is. Its `Math.random` draws from `seed`,
- * so give each page in a scenario its own; the seed also names the page's game sockets.
+ * A new page whose clock is held before it loads anything: its `Date`, timers and animation
+ * frames move only when a scenario plays frames (`Frames`), so the page lives through the same
+ * time on every run, however fast the machine is. The clock is held from the start, never
+ * installed running and then paused: the milliseconds between those two calls would stay on the
+ * page's `performance.now()`, which its animation frames line up with, and a simulation step would
+ * fall a frame earlier or later from run to run. Its `Math.random` draws from `seed`, so give each
+ * page in a scenario its own; the seed also names the page's game sockets.
  */
 export async function heldPage(context: BrowserContext, seed: number): Promise<Page> {
   const page = await context.newPage();
   await page.addInitScript(holdPageInputs, { seed, tag: String(seed) });
-  await page.clock.install({ time: PAGE_CLOCK_START });
   await page.clock.pauseAt(PAGE_CLOCK_START);
   page.setDefaultTimeout(HANG_GUARD_MS);
   return page;

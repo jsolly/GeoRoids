@@ -6,6 +6,7 @@ import {
   calculateHealthRegenPerFrame,
 } from '../../shared/constants/health';
 import { townSquareSpawn } from '../../shared/furnaces';
+import { type ShipLoadout, STOCK_LOADOUT } from '../../shared/loadout';
 import { tickAbilityHost } from '../../shared/shipAbilities';
 import { applyShipMass, GROWTH, resetShipMass } from '../../shared/shipGrowth';
 import { applyShipKitStats, DEFAULT_SHIP_KIT_ID } from '../../shared/shipKits';
@@ -78,11 +79,18 @@ export interface GameEntity {
 
   harpoonTargetId: string | null;
   harpoonLatchPos?: Position;
-  /** The attached tow cable; written by `shared/towCable.ts`, sent on every snapshot row. */
+  /**
+   * The attached tow cable: made by `attachTowCable` (`shared/physics/towSpring.ts`), dropped by
+   * `pullHarpoonTarget` (`shared/shipAbilities.ts`), sent on every snapshot row.
+   */
   towCable: TowCable | null;
   utilityFlight?: UtilityFlight | null;
   haulerUtility?: HaulerUtilityId;
   scoutUtility?: ScoutUtilityId;
+  /** The mounted modules; saved with the pilot and sent on its row. */
+  loadout: ShipLoadout;
+  /** The frame this pilot last joined: a refit is open for a short launch window after it. */
+  launchedAtFrame?: number;
   tapExtractFrames?: number;
   tapExtractCompleted?: boolean;
   /** Environmental cause of the current death (cleared on respawn). */
@@ -219,6 +227,7 @@ export class EntityManager {
       abilityActiveFrames: 0,
       harpoonTargetId: null,
       towCable: null,
+      loadout: STOCK_LOADOUT,
     };
     applyShipKitStats(entity, kitId ?? DEFAULT_SHIP_KIT_ID);
 

@@ -116,32 +116,72 @@ vec2 placeVertex(vec2 at, vec2 p, float scale) {
 }`;
 })();
 
+/** Every mesh's vertices that can be its farthest point at some bank, as x, y, z triples. */
+const extremes = new WeakMap<MeshEntry, Float64Array>();
+
 /**
- * Farthest planar reach of a mesh banked by `bank`, in model units. Banking
- * tilts the hull, so its footprint narrows; `pushMesh` divides by this to keep
- * the drawn extent on the hit radius at every bank.
+ * A vertex can only be the farthest point at some bank if its distance from the
+ * model's centre reaches the shortest reach the mesh has at any bank, so the rest
+ * are left out once instead of being measured every frame. The shortest reach is
+ * sampled; between samples it moves by at most the step times the mesh's radius.
  */
-export function bankedReach(mesh: MeshEntry, bank: number): number {
-  if (bank === 0) {
-    return mesh.extent;
+function meshExtremes(mesh: MeshEntry): Float64Array {
+  let found = extremes.get(mesh);
+  if (!found) {
+    const vertices = meshAtlas().vertices;
+    const points = new Map<string, readonly [number, number, number]>();
+    let radius = 0;
+    for (let v = mesh.base; v < mesh.base + mesh.count; v++) {
+      const o = v * MESH_FLOATS_PER_VERTEX;
+      const point = [
+        vertices[o] as number,
+        vertices[o + 1] as number,
+        vertices[o + 2] as number,
+      ] as const;
+      points.set(point.join(), point);
+      radius = Math.max(radius, Math.hypot(...point));
+    }
+    const all = Float64Array.from([...points.values()].flat());
+    const samples = 180;
+    let shortest = Infinity;
+    for (let i = 0; i < samples; i++) {
+      shortest = Math.min(shortest, reachAt(all, (i / samples) * Math.PI));
+    }
+    const floor = shortest - (Math.PI / samples) * radius;
+    found = Float64Array.from([...points.values()].filter((p) => Math.hypot(...p) >= floor).flat());
+    extremes.set(mesh, found);
   }
-  const vertices = meshAtlas().vertices;
+  return found;
+}
+
+function reachAt(points: Float64Array, bank: number): number {
   const cb = Math.cos(bank);
   const sb = Math.sin(bank);
-  let reach = 0;
-  for (let v = mesh.base; v < mesh.base + mesh.count; v++) {
-    const o = v * MESH_FLOATS_PER_VERTEX;
+  let squared = 0;
+  for (let i = 0; i < points.length; i += 3) {
     const [x, y] = orient(
       numbers,
-      vertices[o] as number,
-      vertices[o + 1] as number,
-      vertices[o + 2] as number,
+      points[i] as number,
+      points[i + 1] as number,
+      points[i + 2] as number,
       cb,
       sb,
       1,
       0
     );
-    reach = Math.max(reach, Math.hypot(x, y));
+    squared = Math.max(squared, x * x + y * y);
   }
-  return reach;
+  return Math.sqrt(squared);
+}
+
+/**
+ * Farthest planar reach of a mesh banked by `bank`, in model units. Banking
+ * tilts the hull, so its footprint narrows; `pushMesh` divides by this to keep
+ * the drawn extent on the hit radius at every bank. A refitted hull takes its
+ * stock hull's reach, so every fit of a kit is drawn at one scale; should a
+ * module ever stand out past it in a bank, the refit shrinks to stay inside.
+ */
+export function bankedReach(mesh: MeshEntry, bank: number): number {
+  const own = bank === 0 ? mesh.extent : reachAt(meshExtremes(mesh), bank);
+  return mesh.stock ? Math.max(own, bankedReach(mesh.stock, bank)) : own;
 }

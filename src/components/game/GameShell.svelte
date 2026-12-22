@@ -1,6 +1,7 @@
 <script lang="ts">
   import { injectSpeedInsights } from '@vercel/speed-insights';
   import { onMount, untrack } from 'svelte';
+  import { STOCK_LOADOUT } from '../../../shared/loadout';
   import type { DebugDiagnosticSnapshot, ShipKitId } from '../../../shared-types';
   import { debugIsOn } from '../../constants/user-preferences';
   import {
@@ -8,6 +9,7 @@
     type DebugReportClientView,
   } from '../../diagnostics/debugReportClient';
   import type { PlayfieldGeometry } from '../../rendering/canvasSurface';
+  import { hudHintsQuiet } from '../../rendering/hud/hudFx';
   import type { GameRuntime } from '../../runtime/gameRuntime';
   import { closeGameOverlay, openGameOverlay } from '../../runtime/overlayState';
   import { mountRuntime, type RuntimeMountState } from '../../runtime/runtimeMount';
@@ -20,6 +22,7 @@
   import DebugReportForm from './DebugReportForm.svelte';
   import FieldHints from './FieldHints.svelte';
   import GameOverlay from './GameOverlay.svelte';
+  import HangarScreen from './HangarScreen.svelte';
   import HudReadout from './HudReadout.svelte';
   import PhoneCollector from './PhoneCollector.svelte';
   import ShipToolsPanel from './ShipToolsPanel.svelte';
@@ -32,6 +35,7 @@
       initialName: '',
       fallbackName: 'Pilot',
       selectedKit: 'scout',
+      loadout: STOCK_LOADOUT,
       preferences: {
         sound: false,
         music: false,
@@ -48,6 +52,7 @@
     failureNotice: null,
     overlay: null,
     shipTools: null,
+    hangar: null,
     townStore: null,
     townTravel: null,
     debug: null,
@@ -60,6 +65,7 @@
       braking: false,
       toolCycle: { count: 0, changed: false },
       tools: [],
+      fitted: '',
       ability: {
         name: 'Ability',
         ready: false,
@@ -228,9 +234,13 @@
   }
   /**
    * Pilots see a brief reminder that the radar opens the map (a click on desktop, a press and hold
-   * on a phone): a few times per flight, and never again once they have used it.
+   * on a phone): once per flight, in free flight only (never while they tow, mine, are hurt or are paid), and never again once they have used it.
    */
-  const RADAR_HINT = { firstMs: 20_000, everyMs: 240_000, showMs: 6_000, times: 3 } as const;
+  const RADAR_HINT = { firstMs: 20_000, everyMs: 240_000, showMs: 5_000, times: 1 } as const;
+  /** A reminder due while the pilot is busy waits this long and tries again. */
+  const RADAR_HINT_DEFER_MS = 3_000;
+  /** How often a reminder on screen checks that the pilot is still free to read it. */
+  const RADAR_HINT_WATCH_MS = 100;
   // Keyed to the derived value, so the steady stream of view updates in flight cannot restart
   // the countdown before the first reminder.
   $effect(() => {
@@ -256,11 +266,23 @@
           next();
           return;
         }
+        if (hudHintsQuiet()) {
+          chances += 1;
+          schedule(RADAR_HINT_DEFER_MS);
+          return;
+        }
         radarHintVisible = true;
-        timer = setTimeout(() => {
+        // Up only while they stay free to read it: a hit, a tow or a rock takes the screen back.
+        const hideAt = performance.now() + RADAR_HINT.showMs;
+        const watch = () => {
+          if (performance.now() < hideAt && !hudHintsQuiet()) {
+            timer = setTimeout(watch, RADAR_HINT_WATCH_MS);
+            return;
+          }
           radarHintVisible = false;
           next();
-        }, RADAR_HINT.showMs);
+        };
+        timer = setTimeout(watch, RADAR_HINT_WATCH_MS);
       }, delay);
     };
     schedule(RADAR_HINT.firstMs);
@@ -290,6 +312,11 @@
   function setPreference(kind: GamePreference, enabled: boolean) {
     if (startup.kind === 'ready') {
       startup.runtime.commands.setPreference(kind, enabled);
+    }
+  }
+  function openHangar() {
+    if (startup.kind === 'ready') {
+      startup.runtime.commands.openHangar();
     }
   }
   function closeShipTools() {
@@ -411,6 +438,7 @@
       onretry={() => retry()}
       onselectship={selectShip}
       onpreference={setPreference}
+      onhangar={openHangar}
     >
       {#if view.debug && startup.kind === 'ready'}
         <DebugPanel
@@ -436,6 +464,7 @@
         view={view.controls}
         mountActions={startup.runtime.commands.mountTouchActions}
         onequip={startup.runtime.commands.equipShipTool}
+        onhangar={openHangar}
       />
       <!-- The radar itself opens the universe map: a click on desktop, a press and hold on a phone. -->
       <button
@@ -511,6 +540,7 @@
         travel={view.townTravel}
         ontravel={startup.runtime.commands.requestFurnaceTravel}
         onclose={() => closeTownStore(true)}
+        onhangar={openHangar}
       />
     {/if}
   </GameOverlay>
@@ -544,6 +574,18 @@
       onclose={startup.runtime.commands.closeUniverseMap}
       fallbackFocusTarget={() => (view.inPlay ? canvas : null)}
       restoreFocus={view.overlay === null && view.inPlay}
+    />
+    <HangarScreen
+      open={view.overlay === 'hangar'}
+      view={view.hangar}
+      touch={touchControls}
+      onclose={startup.runtime.commands.closeHangar}
+      ontab={startup.runtime.commands.selectHangarTab}
+      onfit={startup.runtime.commands.fitModule}
+      onequip={startup.runtime.commands.equipShipTool}
+      onselectship={selectShip}
+      fallbackFocusTarget={() => (view.inPlay ? canvas : null)}
+      restoreFocus={view.overlay === null}
     />
     <FieldHints hints={view.hints} onactivate={startup.runtime.commands.activateHint} />
     {#if view.phone}<div hidden={view.overlay !== null}>

@@ -13,6 +13,7 @@
 
 import { WORLD_BOUNDARY } from '../../../shared/boundary';
 import { createHeightfield } from '../../../shared/heightfield';
+import type { ShipLoadout } from '../../../shared/loadout';
 import { hullRadiusForKit } from '../../../shared/shipKits';
 import { TERRAIN } from '../../../shared/terrainConfig';
 import type { AsteroidMaterial, ShipKitId } from '../../../shared-types';
@@ -509,7 +510,6 @@ interface ShipSlot {
   readonly offset: number;
   /** Hull heading relative to the bearing toward the camera, so each ship shows three-quarters. */
   readonly yaw: number;
-  readonly engines: readonly (readonly [number, number, number])[];
 }
 
 /**
@@ -528,7 +528,15 @@ function heroSlot(kit: ShipKitId, offset: number, yaw: number, pedestal: number)
     pedestal: radius * pedestal,
     offset,
     yaw,
-    engines: stageEngineMounts(kit),
+  };
+}
+
+type EngineMounts = ReturnType<typeof stageEngineMounts>;
+
+function engineMounts(loadout: ShipLoadout): Record<ShipKitId, EngineMounts> {
+  return {
+    scout: stageEngineMounts('scout', loadout),
+    hauler: stageEngineMounts('hauler', loadout),
   };
 }
 
@@ -793,15 +801,25 @@ const POOLS = [
  * cards' portraits draw them, while the live Canvas 2D stage, which shades, sorts and fills every
  * facet on the main thread each frame, takes the same forms uncut.
  */
-export function stageMeshes(plated: boolean): Record<StageMeshKey, StageMesh> {
+export function stageMeshes(
+  plated: boolean,
+  loadout: ShipLoadout
+): Record<StageMeshKey, StageMesh> {
   return {
-    scout: stageShipMesh('scout', plated),
-    hauler: stageShipMesh('hauler', plated),
+    ...stageShips(plated, loadout),
     pedestal: stagePedestalMesh(plated),
     'pedestal-ring': stagePedestalRingMesh(),
     turntable: stageTurntableMesh(),
     'turntable-lights': stageTurntableLightsMesh(),
     ...rockMeshes(),
+  };
+}
+
+/** Both hulls with `loadout` mounted. */
+export function stageShips(plated: boolean, loadout: ShipLoadout): Record<ShipKitId, StageMesh> {
+  return {
+    scout: stageShipMesh('scout', loadout, plated),
+    hauler: stageShipMesh('hauler', loadout, plated),
   };
 }
 
@@ -1147,8 +1165,11 @@ export class TitleStageScene {
   private lastHeading: number | null = null;
   private bank = 0;
   private readonly projected: Projected = { x: 0, y: 0, depth: 0 };
+  /** Each hull's engine mounts, where its drive puts them. */
+  private engines: Record<ShipKitId, EngineMounts>;
 
-  constructor(kit: ShipKitId, motion: boolean) {
+  constructor(kit: ShipKitId, loadout: ShipLoadout, motion: boolean) {
+    this.engines = engineMounts(loadout);
     this.selected = kit;
     this.motion = motion;
     this.spinTo = this.carouselAngleFor(kit);
@@ -1163,6 +1184,11 @@ export class TitleStageScene {
 
   setMotion(allowed: boolean): void {
     this.motion = allowed;
+  }
+
+  /** The pilot refitted: the flames leave the new drive's bells. */
+  refit(loadout: ShipLoadout): void {
+    this.engines = engineMounts(loadout);
   }
 
   /** Swing `kit` toward the camera. */
@@ -1535,7 +1561,15 @@ export class TitleStageScene {
             deck: [px, py, top, slot.pedestal * PEDESTAL_DECK],
           });
         }
-        pushEngines(streaks, slot, rotation, radius, [x, y, z], glow * coverage, flame);
+        pushEngines(
+          streaks,
+          this.engines[slot.kit],
+          rotation,
+          radius,
+          [x, y, z],
+          glow * coverage,
+          flame
+        );
       }
       if (isSelected) {
         shipAt = [x, y, z];
@@ -1895,10 +1929,15 @@ export class TitleStageScene {
 }
 
 /**
- * A ship card's portrait: `kit` alone in three-quarter view under the stage's own lights,
+ * A ship card's portrait: `kit` with `loadout` mounted, alone in three-quarter view under the stage's own lights,
  * its engines lit, on a clear ground, so the card shows the same lit hull as the hero shot.
  */
-export function stagePortraitFrame(kit: ShipKitId, width: number, height: number): StageFrame {
+export function stagePortraitFrame(
+  kit: ShipKitId,
+  loadout: ShipLoadout,
+  width: number,
+  height: number
+): StageFrame {
   const slot = SLOTS[kit];
   const rotation = shipRotation(TOWARD_CAMERA + slot.yaw, 0.06, -0.04);
   const radius = slot.radius;
@@ -1916,7 +1955,15 @@ export function stagePortraitFrame(kit: ShipKitId, width: number, height: number
     anchorY: 0.5,
   };
   const streaks: StageStreak[] = [];
-  pushEngines(streaks, slot, rotation, radius, [0, 0, 0], 1.4, radius * 0.75);
+  pushEngines(
+    streaks,
+    stageEngineMounts(kit, loadout),
+    rotation,
+    radius,
+    [0, 0, 0],
+    1.4,
+    radius * 0.75
+  );
   return {
     view: stageView(pose, width, height),
     base: [],
@@ -1962,7 +2009,7 @@ export function stagePortraitFrame(kit: ShipKitId, width: number, height: number
 /** Nozzle glows and flames of one hull. */
 function pushEngines(
   streaks: StageStreak[],
-  slot: ShipSlot,
+  mounts: EngineMounts,
   rotation: Float32Array,
   radius: number,
   at: readonly [number, number, number],
@@ -1975,7 +2022,7 @@ function pushEngines(
     (at[1] - back[1]) / radius,
     (at[2] - back[2]) / radius,
   ];
-  for (const mount of slot.engines) {
+  for (const mount of mounts) {
     const nozzle = transform(rotation, radius, at, [mount[0] - 0.04, mount[1], mount[2]]);
     const tail: [number, number, number] = [
       nozzle[0] - forward[0] * flame,

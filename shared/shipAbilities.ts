@@ -22,6 +22,8 @@ import {
 import { segmentCircleContact } from './asteroidPhenomena';
 import { asteroidCrewNeeded, isColossalAsteroid } from './asteroidScale';
 import type { FurnaceField } from './furnaceField';
+import type { ShipLoadout } from './loadout';
+import { loadoutScanCooldownFrames, loadoutTowPull, loadoutTowReach } from './loadoutStats';
 import {
   attachTowCable,
   emptyTowStep,
@@ -71,6 +73,8 @@ export interface AbilityHost {
   tapExtractFrames?: number;
   tapExtractCompleted?: boolean;
   mass?: number;
+  /** Mounted modules: the tow rig sets the line's reach, the scanner the scan's recharge. */
+  loadout?: ShipLoadout | undefined;
 }
 
 /** Asteroid geometry shared by offline ability simulation and authoritative towing. */
@@ -110,13 +114,16 @@ export function canActivateAbility(host: AbilityHost): boolean {
   );
 }
 
-export function abilityCooldownFramesFor(host: { kitId: unknown; scoutUtility?: unknown }): number {
+export function abilityCooldownFramesFor(host: {
+  kitId: unknown;
+  scoutUtility?: unknown;
+  loadout?: ShipLoadout | undefined;
+}): number {
   const kitId = getShipKit(host.kitId).id;
-  if (
-    kitId === 'scout' &&
-    scoutUtilityOf({ kitId, scoutUtility: host.scoutUtility }) === 'survey_probe'
-  ) {
-    return SURVEY_PROBE.COOLDOWN_FRAMES;
+  if (kitId === 'scout') {
+    return scoutUtilityOf({ kitId, scoutUtility: host.scoutUtility }) === 'survey_probe'
+      ? SURVEY_PROBE.COOLDOWN_FRAMES
+      : loadoutScanCooldownFrames({ kitId, loadout: host.loadout });
   }
   return SHIP_ABILITY.COOLDOWN_FRAMES[kitId];
 }
@@ -378,7 +385,8 @@ export function pullHarpoonTarget(
   if (!end) {
     hostEnd.position = host.position;
     hostEnd.velocity = host.velocity;
-    hostEnd.invMass = towHullInvMass(host.kitId);
+    hostEnd.invMass = towHullInvMass(host);
+    hostEnd.pull = loadoutTowPull(host);
     end = hostEnd;
   }
   cargoEnd.position = target.position;
@@ -496,12 +504,12 @@ function activateAbility(
         host,
         'tow',
         hostHullRadius(host),
-        SHIP_ABILITY.HARPOON_RANGE
+        loadoutTowReach(host)
       );
       host.abilityCooldownFrames = SHIP_ABILITY.COOLDOWN_FRAMES.hauler;
       return { activated: true, abilityId: 'harpoon' };
     }
-    const latchRange = SHIP_ABILITY.HARPOON_RANGE;
+    const latchRange = loadoutTowReach(host);
     const target = findHarpoonTarget(
       host,
       candidates.filter((body) => canLatchBoostedBody(host, body)),

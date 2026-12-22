@@ -1,10 +1,12 @@
 /**
  * What the title shows about each hull: its role on the crew and a few
- * figures from the shared rules. Every bar is scaled against the larger of the
+ * figures from the shared rules, with the loadout the next launch flies. Every bar is scaled against the larger of the
  * two ships' figures for that stat, so the hulls' differences read at a glance:
  * each wins two stats, and the other ship's figure is marked on the same bar.
  */
 import { cargoCapacity } from '../../../shared/economy';
+import type { ShipLoadout } from '../../../shared/loadout';
+import { loadoutMass, loadoutMaxHealth, loadoutShotCooldown } from '../../../shared/loadoutStats';
 import { getShipKit, SHIP_KIT_IDS } from '../../../shared/shipKits';
 import type { ShipKitId } from '../../../shared-types';
 
@@ -40,25 +42,26 @@ const ROLES: Record<ShipKitId, { role: string; description: string }> = {
 
 const STATS: readonly {
   label: string;
-  of: (kit: ShipKitId) => number;
+  of: (ship: { kitId: ShipKitId; loadout: ShipLoadout }) => number;
   show: (value: number, most: number) => string;
 }[] = [
-  { label: 'Hull', of: (kit) => getShipKit(kit).maxHealth, show: (v) => `${v}` },
-  { label: 'Cargo', of: (kit) => cargoCapacity(kit), show: (v) => `${v}` },
+  { label: 'Hull', of: loadoutMaxHealth, show: (v) => `${v}` },
+  { label: 'Cargo', of: (ship) => cargoCapacity(ship.kitId), show: (v) => `${v}` },
   {
     // Lighter hulls turn and stop faster: agility is the inverse of mass, out of 100.
     label: 'Agility',
-    of: (kit) => 1 / getShipKit(kit).mass,
+    of: (ship) => 1 / loadoutMass(ship),
     show: (v, most) => `${Math.round((100 * v) / most)}`,
   },
   {
     label: 'Fire rate',
-    of: (kit) => 1000 / getShipKit(kit).shotCooldown,
+    of: (ship) => 1000 / loadoutShotCooldown(ship),
     show: (v) => `${v.toFixed(1)}/s`,
   },
 ];
 
-function entry(id: ShipKitId): ShipEntry {
+/** A hull as it would launch now, against the other hull with the same modules. */
+export function shipEntry(id: ShipKitId, loadout: ShipLoadout): ShipEntry {
   const rival = SHIP_KIT_IDS.find((other) => other !== id) ?? id;
   const kit = getShipKit(id);
   return {
@@ -68,19 +71,14 @@ function entry(id: ShipKitId): ShipEntry {
     ability: kit.abilityName,
     ...ROLES[id],
     stats: STATS.map((stat) => {
-      const most = Math.max(...SHIP_KIT_IDS.map(stat.of));
-      const value = stat.of(id);
+      const most = Math.max(...SHIP_KIT_IDS.map((kitId) => stat.of({ kitId, loadout })));
+      const value = stat.of({ kitId: id, loadout });
       return {
         label: stat.label,
         text: stat.show(value, most),
         share: value / most,
-        rival: stat.of(rival) / most,
+        rival: stat.of({ kitId: rival, loadout }) / most,
       };
     }),
   };
 }
-
-export const SHIP_ROSTER: Record<ShipKitId, ShipEntry> = {
-  scout: entry('scout'),
-  hauler: entry('hauler'),
-};

@@ -173,6 +173,9 @@ export class MessageHandler {
         case 'buyStoreItem':
           this.handleBuyStoreItem(ws, command);
           break;
+        case 'setLoadout':
+          this.handleSetLoadout(ws, command);
+          break;
 
         case 'update':
           this.handlePlayerUpdate(ws, command);
@@ -355,6 +358,7 @@ export class MessageHandler {
       }
     }
 
+    this.gameEngine.markLaunch(player);
     const snapshotVersion = this.broadcaster.negotiateSnapshot(ws, command.worldRemains === 1);
     // A pilot not saved yet has no provenance: no release has written its row.
     const unsaved = this.gameEngine.pilotLedger.unsaved(id) ? { unsaved: true as const } : {};
@@ -556,6 +560,8 @@ export class MessageHandler {
         angle: update.angle,
         thrusting: update.thrusting,
         contourLock: update.contourLock ?? null,
+        ...(command.bounced !== undefined ? { bounced: command.bounced } : {}),
+        ...(command.kicked !== undefined ? { kicked: command.kicked } : {}),
       },
       motionNow
     );
@@ -747,6 +753,23 @@ export class MessageHandler {
     }
   }
 
+  /** A refit: accepted at the Town Square dock or in the launch window after a join. */
+  private handleSetLoadout(ws: WebSocket, command: CommandOf<'setLoadout'>): void {
+    const socketPlayer = this.gameEngine.getPlayerBySocket(ws);
+    if (!socketPlayer || socketPlayer.id !== command.id) {
+      return;
+    }
+    const issue = this.gameEngine.refit(command.id, command.loadout);
+    this.broadcaster.sendToWebSocket(ws, {
+      type: 'loadoutResult',
+      data: issue === undefined ? { loadout: command.loadout } : { message: issue },
+      timestamp: this.gameEngine.getServerTime(),
+    });
+    if (issue === undefined) {
+      this.broadcaster.broadcastGameState();
+    }
+  }
+
   private handleSetScoutUtility(ws: WebSocket, command: CommandOf<'setScoutUtility'>): void {
     const socketPlayer = this.gameEngine.getPlayerBySocket(ws);
     if (!socketPlayer || socketPlayer.id !== command.id || socketPlayer.kitId !== 'scout') {
@@ -869,7 +892,7 @@ export class MessageHandler {
     receivedSequence?: number,
     throttleAt = this.gameEngine.getServerTime()
   ): void {
-    if (outcome.ok) {
+    if (outcome.ok || outcome.superseded) {
       return;
     }
     const previous = this.motionRejections.get(ws);

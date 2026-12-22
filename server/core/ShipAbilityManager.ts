@@ -4,6 +4,7 @@ import { SATELLITE_PICKUP } from '../../shared/constants/gameplay';
 import { canEquipUtility } from '../../shared/equipment';
 import { EXPLORATION_RANGE } from '../../shared/exploration';
 import { type FurnaceField, withinDarkFurnaceReach } from '../../shared/furnaceField';
+import { loadoutScanReach, loadoutTowPull } from '../../shared/loadoutStats';
 import { emptyTowStep, type TowEnd, towHullInvMass } from '../../shared/physics/towSpring';
 import {
   activateAbilityOnHost,
@@ -20,13 +21,21 @@ import {
   isTowCableUtility,
   scoutUtilityOf,
 } from '../../shared/shipUtilities';
-import type { AsteroidData, Position, TapEjected, TowEvent, Velocity } from '../../shared-types';
+import type {
+  AsteroidData,
+  Position,
+  TapEjected,
+  TowCable,
+  TowEvent,
+  Velocity,
+} from '../../shared-types';
 import type { AsteroidManager } from './AsteroidManager';
 import type { CivicTransactions } from './CivicTransactions';
 import type { EntityManager, GameEntity } from './EntityManager';
 import type { HiveEncounters } from './HiveEncounters';
 import type { LootManager } from './LootManager';
 import type { PilotLedger } from './PilotLedger';
+import { MAX_PLAYERS } from './pilotSeats';
 import type { SatellitePickupManager } from './SatellitePickupManager';
 import type { SurveyProbeManager } from './SurveyProbeManager';
 import type { TerrainSpiderManager } from './TerrainSpiderManager';
@@ -66,6 +75,12 @@ interface ShipAbilityInputs {
   revealArea: (position: Position, range: number) => void;
   maximumPendingEjections: number;
 }
+
+/**
+ * Most cable events held between two broadcasts, oldest dropped first. A pilot
+ * holds one cable, so this covers a full world attaching and snapping in one.
+ */
+const MAX_PENDING_TOW_EVENTS = 2 * MAX_PLAYERS;
 
 function tapLootEjection(
   ship: Position,
@@ -119,9 +134,11 @@ function markSurveyedAsteroids(
 export class ShipAbilityManager {
   private pendingTapEjections: TapEjected[] = [];
   private pendingTowEvents: TowEvent[] = [];
-  /** Each host's cable cargo last frame and this one, to tell a fresh cable from a held one. */
-  private cables = new Map<string, string>();
-  private nextCables = new Map<string, string>();
+  /**
+   * The cables whose first tug every pilot nearby has been told of. A cable is one object from the
+   * hook taking hold until it drops, and is never saved, so one not in here is new.
+   */
+  private readonly tugged = new WeakSet<TowCable>();
   /** The hull end of a client-flown cable: a copy, since the pilot's browser flies the hull. */
   private readonly flownEnd: TowEnd = {
     position: { x: 0, y: 0 },
@@ -175,7 +192,7 @@ export class ShipAbilityManager {
       entity.navigationAssistFrames = Math.max(0, (entity.navigationAssistFrames ?? 0) - 1);
       const scanRange =
         entity.kitId === 'scout' && entity.abilityActiveFrames > 0
-          ? SHIP_ABILITY.SCAN_RANGE
+          ? loadoutScanReach(entity)
           : this.inputs.pickups.countOrbitingFor(entity.id) > 0
             ? SATELLITE_PICKUP.SCAN_RANGE
             : 0;
@@ -262,10 +279,6 @@ export class ShipAbilityManager {
         }
       }
     }
-    const held = this.cables;
-    held.clear();
-    this.cables = this.nextCables;
-    this.nextCables = held;
     for (const rock of this.inputs.rocks.boostedAsteroids()) {
       if (rock.boost?.phase !== 'armed') {
         continue;
@@ -306,7 +319,7 @@ export class ShipAbilityManager {
           entity.id,
           entity.position,
           this.inputs.rocks.getAllAsteroids(),
-          SHIP_ABILITY.SCAN_RANGE
+          loadoutScanReach(entity)
         );
       }
       return activated;
@@ -445,7 +458,8 @@ export class ShipAbilityManager {
    */
   private hullEnd(entity: GameEntity, frame: number): TowEnd | undefined {
     const end = this.flownEnd;
-    end.invMass = towHullInvMass(entity.kitId);
+    end.invMass = towHullInvMass(entity);
+    end.pull = loadoutTowPull(entity);
     if (this.inputs.flownHull(entity.id, frame, end)) {
       return end;
     }
@@ -459,10 +473,7 @@ export class ShipAbilityManager {
     return end;
   }
 
-  /**
-   * Report a cable that took hold this frame (the hook's first tug) or snapped,
-   * and remember which cargo each host holds for the next frame.
-   */
+  /** Report a cable that took hold this frame (the hook's first tug) or snapped. */
   private noteCable(
     entity: GameEntity,
     target: { id: string; position: Position } | undefined,
@@ -478,24 +489,22 @@ export class ShipAbilityManager {
       });
       return;
     }
-    const cargoId = entity.towCable?.targetId;
-    if (cargoId === undefined || !target) {
+    const cable = entity.towCable;
+    if (!cable || !target || this.tugged.has(cable)) {
       return;
     }
-    this.nextCables.set(entity.id, cargoId);
-    if (this.cables.get(entity.id) !== cargoId) {
-      this.pushTowEvent({
-        kind: 'attach',
-        hostId: entity.id,
-        cargoId,
-        position: { x: target.position.x, y: target.position.y },
-        tension: step?.tension ?? 0,
-      });
-    }
+    this.tugged.add(cable);
+    this.pushTowEvent({
+      kind: 'attach',
+      hostId: entity.id,
+      cargoId: cable.targetId,
+      position: { x: target.position.x, y: target.position.y },
+      tension: step?.tension ?? 0,
+    });
   }
 
   private pushTowEvent(event: TowEvent): void {
-    if (this.pendingTowEvents.length >= this.inputs.maximumPendingEjections) {
+    if (this.pendingTowEvents.length >= MAX_PENDING_TOW_EVENTS) {
       this.pendingTowEvents.shift();
     }
     this.pendingTowEvents.push(event);

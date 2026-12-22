@@ -1,0 +1,183 @@
+<script lang="ts">
+  import type { HangarStatRow } from '../../ui/hangarStats';
+
+  let {
+    rows,
+    compare = false,
+    label,
+  }: {
+    rows: readonly HangarStatRow[];
+    /** Show the candidate against the equipped value: a green gain or a red loss. */
+    compare?: boolean;
+    label: string;
+  } = $props();
+
+  function delta(row: HangarStatRow): string {
+    if (row.verdict === 'same') {
+      return '';
+    }
+    if (row.current === 0) {
+      return 'New';
+    }
+    const sign = row.next > row.current ? '+' : '−';
+    return `${sign}${Math.abs(row.percent)}%`;
+  }
+</script>
+
+<dl class="stat-bars" aria-label={label}>
+  {#each rows as row (row.id)}
+    {@const shown = compare ? row.next : row.current}
+    <div class={['stat', compare && `is-${row.verdict}`]} data-stat={row.id}>
+      <dt>{row.label}</dt>
+      <dd>
+        <span class="value">
+          {#if compare && row.verdict !== 'same'}
+            <span class="was" aria-hidden="true">{row.currentText}</span>
+            <span aria-hidden="true">→</span>
+            <span class="sr-only">from {row.currentText} to</span>
+          {/if}
+          <strong>{compare ? row.nextText : row.currentText}</strong>
+          <span class="unit">{row.unit}</span>
+          {#if compare && row.verdict !== 'same'}
+            <span class="delta">{delta(row)}</span>
+          {/if}
+        </span>
+        <span
+          class="track"
+          aria-hidden="true"
+          style:--current={row.currentFill}
+          style:--next={compare ? row.nextFill : row.currentFill}
+          data-value={shown}
+        >
+          <span class="fill base"></span>
+          {#if compare && row.verdict !== 'same'}<span class="fill change"></span>{/if}
+        </span>
+      </dd>
+    </div>
+  {/each}
+</dl>
+
+<style>
+  .stat-bars {
+    display: grid;
+    gap: 0.6rem;
+    margin: 0;
+  }
+  .stat {
+    display: grid;
+    gap: 0.25rem;
+  }
+  dt {
+    color: #8ea0b8;
+    font-size: 0.66rem;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+  }
+  dd {
+    display: grid;
+    gap: 0.3rem;
+    margin: 0;
+  }
+  .value {
+    display: flex;
+    align-items: baseline;
+    gap: 0.35rem;
+    color: #e2e8f0;
+    font-variant-numeric: tabular-nums;
+    font-size: 0.86rem;
+  }
+  .value strong {
+    font-weight: 650;
+  }
+  .unit,
+  .was {
+    color: #64748b;
+    font-size: 0.72rem;
+  }
+  .delta {
+    margin-left: auto;
+    font-size: 0.74rem;
+    font-weight: 650;
+  }
+  .is-better .delta,
+  .is-better strong {
+    color: #4ade80;
+  }
+  .is-worse .delta,
+  .is-worse strong {
+    color: #f43f5e;
+  }
+  .is-trade .delta,
+  .is-trade strong {
+    color: #fdba74;
+  }
+  /* In a narrow card each stat is its name, the value it would have and the change. */
+  @container (max-width: 11rem) {
+    .stat-bars {
+      gap: 0.35rem;
+    }
+    .stat {
+      gap: 0.1rem;
+    }
+    dt {
+      overflow: hidden;
+      font-size: 0.54rem;
+      letter-spacing: 0.04em;
+      white-space: nowrap;
+    }
+    dd {
+      gap: 0.15rem;
+    }
+    .value {
+      gap: 0.2rem;
+      font-size: 0.8rem;
+    }
+    .was,
+    .was + span,
+    .unit {
+      display: none;
+    }
+    .delta {
+      font-size: 0.64rem;
+    }
+    .track {
+      height: 4px;
+    }
+  }
+  .track {
+    position: relative;
+    display: block;
+    height: 6px;
+    background: rgb(148 163 184 / 14%);
+    clip-path: polygon(3px 0, 100% 0, 100% calc(100% - 3px), calc(100% - 3px) 100%, 0 100%, 0 3px);
+  }
+  .fill {
+    position: absolute;
+    inset: 0 auto 0 0;
+    display: block;
+  }
+  /* The equipped share is the ship's teal; a change paints only the gained or lost span. */
+  .fill.base {
+    width: calc(min(var(--current), var(--next)) * 100%);
+    background: linear-gradient(180deg, #99f6e4, #5eead4 55%, #2a9d8f);
+  }
+  .fill.change {
+    left: calc(min(var(--current), var(--next)) * 100%);
+    width: calc(max(var(--current) - var(--next), var(--next) - var(--current)) * 100%);
+  }
+  .is-better .fill.change {
+    background: #4ade80;
+    box-shadow: 0 0 8px rgb(74 222 128 / 60%);
+  }
+  .is-worse .fill.change {
+    background: repeating-linear-gradient(
+      135deg,
+      rgb(244 63 94 / 85%) 0 3px,
+      rgb(244 63 94 / 45%) 3px 6px
+    );
+  }
+  .is-trade .fill.change {
+    background: #fdba74;
+  }
+</style>

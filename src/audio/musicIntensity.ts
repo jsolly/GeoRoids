@@ -1,14 +1,18 @@
 /**
  * One number for how intense play feels right now, 0 (drifting alone) to 1
  * (a towed rock just smashed, the hull just took a hit). The adaptive score
- * maps it onto its stems: pad always, then pulse, drums and lead.
+ * maps it onto its stems: the cruise groove always, then pulse, drums and lead.
  *
  * Two kinds of input feed it:
  *   - moments the pilot hears (`noteCueActivity`): firing or mining in the last
  *     two seconds, a rock breaking, a tow latching, damage. Each holds its
  *     level for a while, then falls away linearly;
- *   - states that last (`setTowMotion`, `setNearbyPilots`, a travel route, a
+ *   - states that last (`setTowing`, `setNearbyPilots`, a travel route, a
  *     hunting spider, the launch's flight) that keep a floor while they are true.
+ *
+ * Beside it runs the build-up (`readBuildUp`): how close the pilot is to a
+ * payoff the game can see coming. The score takes its low end away as it
+ * climbs and gives it back on the hit.
  *
  * Future events (discoveries, traps, world events, a build finishing) play a
  * cue and give it a row in `CUE_ENERGY`: the level it lifts the score to and
@@ -45,9 +49,13 @@ const CUE_ENERGY: Partial<Record<CueId, readonly [number, number]>> = {
 /** Seconds a moment takes to fall from its level to nothing once its hold ends. */
 const FALL_SECONDS = 2.5;
 /** Only events near the listener move the score. */
-const NEARBY_VOLUME = 0.35;
-/** Pilots flying close by keep the pulse ticking under a cruise. */
-const NEARBY_PILOT_LEVEL = [0, 0.22, 0.28] as const;
+export const NEARBY_VOLUME = 0.35;
+/**
+ * Pilots flying close by lift a cruise a little, but never into the pulse
+ * (which opens at 0.14): flying in company is still the open groove, and the
+ * crew's engines and shots are its movement.
+ */
+const NEARBY_PILOT_LEVEL = [0, 0.08, 0.12] as const;
 /** Two things at once (towing while mining, fighting while hauling) push a little higher. */
 const OVERLAP_BONUS = 0.1;
 
@@ -57,20 +65,28 @@ interface Moment {
 }
 
 const moments = new Map<string, Moment>();
-let towMotion: number | null = null;
+let towing = false;
 let nearbyPilots = 0;
 /** The launch is in flight: from Enter Universe until it sets the ship down in play. */
 let launchFlying = false;
+/** 0..1 how near a contact the pilot can see coming is: cargo about to strike or be swallowed, the hull about to ram, a bolt about to break a rock. */
+let approach = 0;
+/** The bolt or the cargo is gone from the drawn world up to this long (ms) before the break it caused arrives. */
+const APPROACH_HOLD_MS = 600;
+let approachHeldUntil = 0;
+/** The rock the pilot, or failing that a wingman close by, is wearing down: how worn its last chip left it, and until when that holds. */
+let wear = { own: false, level: 0, heldUntil: 0 };
 /** A moment this much above the current intensity re-reads the score at once. */
 const JUMP = 0.15;
-let onJump: (() => void) | undefined;
+let onJump: ((heardIn: number) => void) | undefined;
 
 /**
  * The score asks to hear about a sudden rise (a break, a hit) as it happens
  * rather than at its next quarter-second look, so the band answers the event
- * on the next eighth note instead of up to a beat and a tick later.
+ * on the next eighth note instead of up to a beat and a tick later. It is told
+ * how many seconds from now the event is heard.
  */
-export function registerIntensityJumpListener(listener: () => void): void {
+export function registerIntensityJumpListener(listener: (heardIn: number) => void): void {
   onJump = listener;
 }
 
@@ -86,7 +102,8 @@ function noteMoment(
   key: string,
   level: number,
   holdSeconds: number,
-  now = performance.now()
+  heardIn: number,
+  now: number
 ): void {
   const previous = moments.get(key);
   const current = previous ? momentLevel(previous, now) : 0;
@@ -96,26 +113,81 @@ function noteMoment(
     heldUntil: Math.max(now + holdSeconds * 1000, previous?.heldUntil ?? 0),
   });
   if (jumped) {
-    onJump?.();
+    onJump?.(heardIn);
   }
 }
 
-export function noteCueActivity(cue: CueId, volumeScale: number, now = performance.now()): void {
+/** Share of a deposit's health spent at which its break starts to build, and where the build is complete. */
+const WEAR_BUILD = [0.3, 0.8] as const;
+/** Seconds a worn rock keeps the build up after its last chip, and then takes to let it go. */
+const WEAR_HOLD_SECONDS = 3;
+const WEAR_FALL_SECONDS = 1;
+/** A wingman's rock builds a little less, and never over the pilot's own. */
+const WING_WEAR = 0.8;
+/** Cues that resolve a build: the breath is let go on their frame. */
+const PAYOFFS: ReadonlySet<CueId> = new Set<CueId>([
+  'rock-break',
+  'tow-smash',
+  'furnace-swallow',
+  'hull-damage',
+  'ship-death',
+]);
+
+/**
+ * A cue sounds at `volumeScale` near the pilot, `heardIn` seconds from now;
+ * `progress` is how worn a chipped rock is.
+ */
+export function noteCueActivity(
+  cue: CueId,
+  volumeScale: number,
+  progress = 0,
+  heardIn = 0,
+  now = performance.now()
+): void {
+  if (volumeScale >= NEARBY_VOLUME) {
+    const own = cue === 'mining-hit';
+    if (own || (cue === 'wing-hit' && (!wear.own || now > wear.heldUntil))) {
+      wear = {
+        own,
+        level: own ? progress : progress * WING_WEAR,
+        heldUntil: now + WEAR_HOLD_SECONDS * 1000,
+      };
+    } else if (PAYOFFS.has(cue)) {
+      wear = { own: false, level: 0, heldUntil: 0 };
+      approach = 0;
+      onJump?.(heardIn);
+    }
+  }
   const energy = CUE_ENERGY[cue];
   if (!energy || volumeScale < NEARBY_VOLUME) {
     return;
   }
   const [level, hold] = energy;
-  noteMoment(cue, level * Math.min(1, 0.4 + volumeScale * 0.6), hold, now);
+  noteMoment(cue, level * Math.min(1, 0.4 + volumeScale * 0.6), hold, heardIn, now);
+}
+
+/** Whether the local pilot has a rock on the line: hauling keeps the pulse and the drums in. */
+export function setTowing(active: boolean): void {
+  towing = active;
 }
 
 /**
- * The local pilot's towed rock: `speed` is its share of a hull's top speed, or
- * null without a tow. Hauling keeps the pulse and the drums in; a fast swing
- * is a build (`readBuildUp`), not a louder band.
+ * 0..1 how close the next contact is: cargo or hull on its course, or a bolt
+ * about to break a rock. Read from the drawn world each frame; a sudden one is
+ * acted on at once, since a bolt lands within two of the score's looks, and
+ * one that ends is held a moment, until its hit arrives from the server.
  */
-export function setTowMotion(speed: number | null): void {
-  towMotion = speed === null ? null : Math.min(1, Math.max(0, speed));
+export function setApproach(closeness: number, now = performance.now()): void {
+  const next = Math.min(1, Math.max(0, closeness));
+  if (next < approach && now < approachHeldUntil) {
+    return;
+  }
+  const previous = approach;
+  approach = next;
+  approachHeldUntil = next > 0 ? now + APPROACH_HOLD_MS : 0;
+  if (approach >= previous + JUMP) {
+    onJump?.(0);
+  }
 }
 
 /** Other pilots flying within sight of the local ship. */
@@ -133,7 +205,7 @@ export function readMusicIntensity(now = performance.now()): number {
       levels.push(level);
     }
   }
-  if (towMotion !== null) {
+  if (towing) {
     levels.push(0.5);
   }
   if (isRouteMusicActive() || launchFlying) {
@@ -150,12 +222,12 @@ export function readMusicIntensity(now = performance.now()): number {
 
 /**
  * Enter Universe: the pulse comes in under the launch swell and carries the dive, so the score
- * the ignition starts is already moving rather than a lone pad. It lasts until the landing,
+ * the ignition starts is already driving rather than cruising. It lasts until the landing,
  * however long a slow machine or a late server answer keeps the ship in the air.
  */
 export function noteLaunch(): void {
   launchFlying = true;
-  onJump?.();
+  onJump?.(0);
 }
 
 /**
@@ -164,33 +236,32 @@ export function noteLaunch(): void {
  */
 export function noteLanding(now = performance.now()): void {
   launchFlying = false;
-  noteMoment('landing', 0.76, LANDING_HOLD_SECONDS, now);
+  noteMoment('landing', 0.76, LANDING_HOLD_SECONDS, 0, now);
 }
 
 /** Two bars of the full band after the landing before it eases back to a cruise. */
 const LANDING_HOLD_SECONDS = 4;
 
-/** Share of a hull's top speed at which a towed rock's swing starts to build, and where the build is complete. */
-const BUILD_FROM = 0.2;
-const BUILD_FULL = 0.9;
-
 /**
- * 0..1 how far a towed rock's swing has built toward its smash. The score
- * thins out under a build (the drums and the lead step back, the tow riser
- * climbs), so the smash lands as a drop into silence and the band comes back
- * in on the hit, the way a riser leads into a drop.
+ * 0..1 how near the pilot is to a payoff: the rock under the laser worn close
+ * to breaking, a bolt in flight that will break one, cargo about to strike a
+ * rock or enter a furnace, the hull about to ram. The score holds its breath as it climbs (its lows and its kit fall
+ * away), so the hit lands in open space and the band drops back in on it.
  */
-export function readBuildUp(): number {
-  if (towMotion === null) {
-    return 0;
-  }
-  return Math.min(1, Math.max(0, (towMotion - BUILD_FROM) / (BUILD_FULL - BUILD_FROM)));
+export function readBuildUp(now = performance.now()): number {
+  const since = (now - wear.heldUntil) / 1000 / WEAR_FALL_SECONDS;
+  const held = Math.min(1, Math.max(0, 1 - since));
+  const [from, full] = WEAR_BUILD;
+  const worn = Math.min(1, Math.max(0, (wear.level - from) / (full - from)));
+  return Math.max(approach, worn * held);
 }
 
 /** A new flight or a reconnect starts calm. */
 export function resetMusicIntensity(): void {
   moments.clear();
-  towMotion = null;
+  towing = false;
+  approach = 0;
+  wear = { own: false, level: 0, heldUntil: 0 };
   nearbyPilots = 0;
   launchFlying = false;
 }

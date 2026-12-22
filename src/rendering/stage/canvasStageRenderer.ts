@@ -6,6 +6,7 @@
  * by play's contour ink and floor lights, as in the WebGL2 stage.
  */
 
+import type { ShipKitId } from '../../../shared-types';
 import { CONTOUR_INK, type ContourInkStyle } from '../scene/floorLook';
 import { shadeRockFacet } from '../scene/rockLight';
 import {
@@ -85,11 +86,16 @@ export class CanvasStageRenderer {
 
   constructor(
     private readonly ctx: CanvasRenderingContext2D,
-    private readonly meshes: Readonly<Record<StageMeshKey, StageMesh>>,
+    private meshes: Readonly<Record<StageMeshKey, StageMesh>>,
     private readonly floor: StageFloor,
     private readonly grids: StageGrids,
     private readonly stars: readonly StageStreak[]
   ) {}
+
+  /** Swap both hulls for newly fitted ones. */
+  setShips(ships: Readonly<Record<ShipKitId, StageMesh>>): void {
+    this.meshes = { ...this.meshes, ...ships };
+  }
 
   draw(frame: StageFrame, dpr: number): void {
     const ctx = this.ctx;

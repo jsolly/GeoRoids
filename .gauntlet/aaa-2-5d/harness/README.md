@@ -440,16 +440,16 @@ flies into its staged wall.
 
 ## Known limitations
 
-- A hull held against a rock can be pinned by the game itself: the server
-  resolves the contact on every tick and each impulse starts a new motion
-  epoch, which snaps the client back to the server's pose before any of its
-  poses can land (`ContactCombat` → `PlayerMotionService.applyExternalImpulse`).
-  The ship then ignores steering for many seconds, so a haul times out. `tow`,
-  `deliver`, `smash` and `ram` report the restarts they saw on failure
-  (`motionRestarts`) and name the pin in the reason when there were many; it is
-  a game fault, not a harness one, and is not worked around. Staged scenes keep
-  hulls clear of rocks, so no scenario relies on avoiding it by luck.
-
+- The sync run judges a rock only once every pilot has heard of its last
+  contact. Ticks still in flight are reported beside the verdict with their own
+  worst spread (tens of px at 150 ms one way) and never fail the run: nobody
+  can draw a crewmate's ram before the news of it arrives. The bound on that
+  spread is in the 3-pilot scenario of
+  `tests/server/rams-under-latency-keep-every-pilot-in-step.test.ts`.
+- The sync run holds the asteroid field (`holdField`), so it says nothing about
+  rocks waking or regrowing. What once showed there as a 34.8 px spread on a
+  drifting deposit was the coast past the newest snapshot giving up after half
+  a second; the stalled-crewmate scenario in the same test file covers it.
 - Choreography is scripted against today's mechanics. Pilots act through real
   input, but the harness decides when to fire, tow and brake by reading
   `window.gameController`; a scenario whose mechanic changes needs its action

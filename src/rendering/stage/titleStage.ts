@@ -206,27 +206,26 @@ export function mountTitleStage(
     });
     backend.draw(frame, dpr);
     setVeil(frame.veil);
-    if (!hooks || !arrival) {
+    if (!arrival) {
       return;
     }
-    const elapsed = scene.launchElapsed(time) ?? 0;
-    if (handoffAt === null) {
-      if (frame.veil < 1) {
-        // Play shows through from here on the stage's camera, so it paints again.
-        setPlayCovered(false);
-        hooks.steer(frame.landing);
-      }
-      if (elapsed >= LAUNCH_DONE) {
-        handoffAt = time;
-        hooks.steer(null);
-        land(false);
+    if (handoffAt !== null) {
+      // Landed: play draws its own hull now, and the stage's fades off it.
+      const fade = Math.min(1, Math.max(0, (time - handoffAt) / HANDOFF_SECONDS));
+      canvas.style.opacity = String(1 - fade);
+      if (fade >= 1) {
+        hide();
       }
       return;
     }
-    const fade = Math.min(1, Math.max(0, (time - handoffAt) / HANDOFF_SECONDS));
-    canvas.style.opacity = String(1 - fade);
-    if (fade >= 1) {
-      hide();
+    if (frame.veil < 1) {
+      // Play shows through from here on the stage's camera, so it paints again.
+      setPlayCovered(false);
+      hooks?.steer(frame.landing);
+    }
+    if ((scene.launchElapsed(time) ?? 0) >= LAUNCH_DONE) {
+      handoffAt = time;
+      land(false);
     }
   };
 

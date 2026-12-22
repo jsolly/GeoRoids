@@ -65,11 +65,11 @@ const HALF_SECOND = 30;
  */
 const LAUNCH_FRAMES = 260;
 
-test('A pilot who watches the whole launch is held still and out of harm until they first take the controls after the landing, and then flies', async ({
+test('A phone pilot who watches the whole launch is held still and out of harm until they first tap after the landing, and then flies', async ({
   game,
   browser,
 }) => {
-  const pilot = await openGame(browser, game, 'desktop', 3);
+  const pilot = await openGame(browser, game, 'phone', 3);
   const frames = new Frames([pilot.page], game);
   const stage = pilot.page.locator('#title-stage');
   try {
@@ -87,7 +87,7 @@ test('A pilot who watches the whole launch is held still and out of harm until t
     expect(flying.every((held) => held)).toBe(true);
 
     // The ship lands where play draws it and the stage hands over to play's own hull. The pilot
-    // has not touched a control yet, so the hull stays parked and out of harm.
+    // has not touched the screen yet, so the hull stays parked and out of harm.
     await frames.until(
       async () => !(await stage.isVisible()),
       'the launch lands and hands over to play',
@@ -97,11 +97,10 @@ test('A pilot who watches the whole launch is held still and out of harm until t
     const parked = await reportedHolds(pilot.page);
     expect(parked.at(-1)).toBe(true);
 
-    // The pilot's first steer lets the hull go, and the server's spawn blink covers their
-    // first moments in control.
-    await frames.act(() => pilot.page.keyboard.down('ArrowRight'));
+    // The pilot's first tap, on open space, lets the hull go, and the server's spawn blink
+    // covers their first moments in control.
+    await frames.act(() => pilot.page.touchscreen.tap(80, 300));
     await frames.play(HALF_SECOND);
-    await frames.act(() => pilot.page.keyboard.up('ArrowRight'));
     const flown = (await reportedHolds(pilot.page)).slice(parked.length);
     expect(flown.length).toBeGreaterThan(0);
     expect(flown.some((held) => held)).toBe(false);

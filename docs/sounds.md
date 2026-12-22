@@ -274,7 +274,7 @@ bus sits 7.5 dB down and its stems play at 0.56 of their written level
 at 20 Hz. As a payoff the game can see coming gets near (`readBuildUp`, see
 [Adaptive score](#adaptive-score)), `holdBreath` climbs it to 240 Hz, taking the
 kick, the bass and the warmth out of the bed, and snaps it open (time constant
-12 ms) on the hit. The impact's thump lands in an empty low end, and the groove
+12 ms) on the hit; a build that comes to nothing lets go over about a second. The impact's thump lands in an empty low end, and the groove
 returning under the debris is the drop.
 
 Stingers play on `accents`, at the

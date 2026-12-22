@@ -83,9 +83,10 @@ const LOWS_MAX_DB = 24;
  */
 const BREATH_OPEN_HZ = 20;
 const BREATH_HELD_HZ = 240;
-/** Time constants of the breath closing in and letting go, s. */
+/** Time constants, s: the breath closing in, let go when a build comes to nothing, and snapping open on a hit. */
 const BREATH_IN = 0.18;
-const BREATH_OUT = 0.012;
+const BREATH_OUT = 0.3;
+const BREATH_SNAP = 0.012;
 /** The fixed low-mid dip: centre, width (Q) and depth on the world's loops and on the score. */
 const CARVE_HZ = 320;
 const CARVE_Q = 0.7;
@@ -161,8 +162,11 @@ export interface Mixer {
   duckBeds(depthDb: number, holdSeconds: number, at?: number): void;
   /** Pull only the looping layers down while a stinger speaks, from `at` (context time). */
   duckLayers(depthDb: number, holdSeconds: number, at?: number): void;
-  /** Take the score's low end away as a payoff nears: 0 breathes freely, 1 holds only the top. */
-  holdBreath(amount: number): void;
+  /**
+   * Take the score's low end away as a payoff nears: 0 breathes freely, 1
+   * holds only the top. `snap` gives it back at once, on a hit.
+   */
+  holdBreath(amount: number, snap?: boolean): void;
   /** Close a low-pass over the world and score for `seconds` (at most 0.4 s, once a second), then open it. */
   muffle(cutoffHz: number, seconds: number): void;
   /** Close the effect and interface buses at once when Sound Effects turn off. */
@@ -484,17 +488,18 @@ export function createMixer(context: AudioContext): Mixer {
     },
     duckLayers: (depthDb, holdSeconds, at) =>
       duck(layers.gain, context, depthDb, holdSeconds, layerState, at),
-    holdBreath: (amount) => {
+    holdBreath: (amount, snap = false) => {
       const held = Math.min(1, Math.max(0, amount));
       if (Math.abs(held - breathHeld) < 0.02) {
         return;
       }
       const target = BREATH_OPEN_HZ * (BREATH_HELD_HZ / BREATH_OPEN_HZ) ** held;
+      const release = snap ? BREATH_SNAP : BREATH_OUT;
       for (const { frequency } of breath) {
         const now = context.currentTime;
         frequency.cancelScheduledValues(now);
         frequency.setValueAtTime(frequency.value, now);
-        frequency.setTargetAtTime(target, now, held > breathHeld ? BREATH_IN : BREATH_OUT);
+        frequency.setTargetAtTime(target, now, held > breathHeld ? BREATH_IN : release);
       }
       breathHeld = held;
     },

@@ -416,7 +416,8 @@ function chordVariantAt(at: number): number {
   return Math.max(0, SCORE_CHORD_SET.indexOf(chord));
 }
 
-function applyIntensity(): void {
+/** Follow the intensity and the build-up; `onHit` when a cue just resolved or lifted them. */
+function applyIntensity(onHit = false): void {
   const mixer = getRunningMixer();
   if (!mixer || !stems) {
     return;
@@ -425,7 +426,7 @@ function applyIntensity(): void {
   intensity = readMusicIntensity();
   const now = mixer.context.currentTime;
   const build = readBuildUp();
-  mixer.holdBreath(build);
+  mixer.holdBreath(build, onHit);
   if (now < dropUntil) {
     return;
   }
@@ -474,7 +475,7 @@ function startScore(mixer: Mixer): void {
       startLoop(mixer, assets[index] as DecodedAsset, mixer.layers, when, stemTargets[id], 0.9),
     ])
   );
-  tick = setInterval(applyIntensity, INTENSITY_TICK_MS);
+  tick = setInterval(() => applyIntensity(), INTENSITY_TICK_MS);
 }
 
 function startTitle(mixer: Mixer): void {
@@ -697,7 +698,7 @@ registerRouteMusicListener(() => {
   applyIntensity();
 });
 registerIntensityJumpListener(() => {
-  applyIntensity();
+  applyIntensity(true);
 });
 
 let listenerScope: AbortController | null = null;

@@ -10,6 +10,7 @@ import { TERRAIN } from '../../shared/terrainConfig';
 import { ensureTerrain } from '../../shared/terrainField';
 import {
   actor,
+  alongRail,
   closeTo,
   cruise,
   face,
@@ -488,4 +489,102 @@ test('A pilot whose page hangs for a second or three is back on the crew’s clo
       }
     );
   }
+});
+
+test('A pilot who locks a rail just as the network holds their poses for a second keeps the ride when they all land at once', async () => {
+  const seed = 43;
+  ensureTerrain(seed);
+  const { at } = westboundRail({ x: -6200, y: 6000 });
+  const world = await testWorld({
+    seed,
+    scene: { pilots: [{ name: 'Scout', kit: 'scout', at }], rocks: [], joinProtection: false },
+  });
+  const scout = world.pilot('Scout');
+  const client = new PredictingClient(scout, await scout.frame(), ONE_WAY_FRAMES);
+  await flyTogether(world, [client], 90, () => cruise(Math.PI));
+  // The last pose to land before the hold was flown free, and the rail is faster than free flight.
+  client.losePose(58);
+  await flyTogether(world, [client], 1, () => cruise(Math.PI));
+  client.lockContour();
+  await flyTogether(world, [client], 120, () => cruise(Math.PI));
+
+  expect(actor(latestFrame(scout), scout.id).contourLock).not.toBeNull();
+  expect(client.epochs.size).toBe(1);
+});
+
+test('A pilot knocked off a rail whose page then hangs for five seconds is put back once, however long they take to answer', async () => {
+  const seed = 43;
+  ensureTerrain(seed);
+  const { at, rail } = westboundRail({ x: -6200, y: 6000 });
+  const world = await testWorld({
+    seed,
+    scene: { pilots: [{ name: 'Scout', kit: 'scout', at }], rocks: [], joinProtection: false },
+  });
+  const scout = world.pilot('Scout');
+  const client = new PredictingClient(scout, await scout.frame(), ONE_WAY_FRAMES);
+  await flyTogether(world, [client], 30, () => face(Math.PI));
+  expect(client.lockContour()).toEqual(rail);
+  await flyTogether(world, [client], 90, () => cruise(Math.PI));
+  // A rock drifts onto the rail right ahead of where the server has the hull, which the pilot's
+  // own screen has passed already: only the server feels the blow, and it ends the ride.
+  const hull = actor(latestFrame(scout), scout.id);
+  world.addRock({
+    id: 'loose',
+    material: 'rubble',
+    size: 15,
+    at: alongRail(hull.position, rail, hullRadiusForKit('scout') + 15 + 4),
+  });
+  let frames = 0;
+  const riding = hull.playerMotion?.epoch;
+  while (actor(latestFrame(scout), scout.id).playerMotion?.epoch === riding) {
+    frames += 1;
+    expect(frames).toBeLessThan(60);
+    await flyTogether(world, [client], 1, () => cruise(Math.PI));
+  }
+  // The news is still on its way when the page hangs.
+  client.labour(300);
+  await flyTogether(world, [client], 300, () => cruise(Math.PI));
+  client.labour(1);
+  await flyTogether(world, [client], 60, () => cruise(Math.PI));
+
+  const row = actor(latestFrame(scout), scout.id);
+  expect(row.playerMotion?.mode).toBe('free');
+  expect(gap(row.position, hull.position)).toBeGreaterThan(50);
+  expect(client.epochs.size).toBe(2);
+});
+
+test('A pilot thrown by a heavy Hauler just before their page hangs flies on at the speed they were thrown', async () => {
+  // Slow ground: the throw is faster than the hull's own engines carry it here.
+  const at = { x: FIELD.x + 1_000, y: FIELD.y + 300 };
+  const world = await testWorld({
+    seed: 61,
+    scene: {
+      pilots: [
+        { name: 'Thrown', kit: 'scout', at },
+        { name: 'Hauler', kit: 'hauler', at: { x: at.x - 160, y: at.y } },
+      ],
+      rocks: [],
+      joinProtection: false,
+    },
+  });
+  const [thrown, hauler] = [world.pilot('Thrown'), world.pilot('Hauler')];
+  const clients = [
+    new PredictingClient(thrown, await thrown.frame(), ONE_WAY_FRAMES),
+    new PredictingClient(hauler, await hauler.frame(), ONE_WAY_FRAMES),
+  ] as const;
+  const [client] = clients;
+  const crew = (of: PredictingClient) => (of === client ? face(0) : thrustX(1));
+  let frames = 0;
+  while (client.diagnostics.report().kicks === 0) {
+    frames += 1;
+    expect(frames).toBeLessThan(240);
+    await flyTogether(world, clients, 1, crew);
+  }
+  // The page hangs for three seconds and flies one of them: the throw fades by the steps it flew,
+  // not by the time that passed.
+  client.labour(180);
+  await flyTogether(world, clients, 180, () => thrustX(1));
+  client.labour(1);
+  await flyTogether(world, clients, 60, () => thrustX(1));
+  expect(client.epochs.size).toBe(1);
 });

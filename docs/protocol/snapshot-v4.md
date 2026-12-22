@@ -92,8 +92,8 @@ its position, so a kick never opens an epoch and a lost or repeated snapshot
 cannot apply it twice. Each pose says how many of those kicks its hull has felt
 (`kicked`, absent for none, refused above the row's own `count`). From the first
 pose that felt a kick the hull may fly as fast as that kick makes the velocity
-the server held before it, decaying from the tick that pose was flown for; the
-server never guesses from a pose's speed that a kick has landed, however long
+the server held before it, decaying once for every pose after it, as the hull
+does for every step it flies; the server never guesses from a pose's speed that a kick has landed, however long
 the page hung before it felt one. Until then a further blow meets the hull at the
 velocity its waiting kicks will give it, so blows on a hung page do not each
 throw it from the same standstill. A new epoch starts the total over and is
@@ -107,7 +107,12 @@ makes the mode `free`, and the browser copies nothing when it hears so. In
 `carried` the server moves the hull along a contour bridge or a furnace pipe,
 the browser copies every row, and no pose is sent or read. Poses that left the
 browser before it heard of a new epoch are dropped without counting as a
-rejection.
+rejection. The server waits for the answer as long as it takes: the row stands in
+every snapshot, so a page that hung needs no second epoch.
+
+Travel is credited in simulation steps, each worth what the pose that spends it
+may fly in one, so steps held back in free flight carry a hull along the faster
+rail it has locked since.
 
 Each `update` pose may carry `motionTick`, the server tick the browser
 flew it for by its snapshot clock (`src/network/prediction/netClock.ts`); the

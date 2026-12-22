@@ -209,8 +209,8 @@ export class GameEngine {
     },
     charged: { isCharging: (actor) => this.chargedWeapons.isCharging(actor) },
     motion: {
-      legalSpeed: (actor, now, locked, position) =>
-        this.playerMotion.legalSpeed(actor, now, locked, position),
+      legalSpeed: (actor, locked, position) =>
+        this.playerMotion.legalSpeed(actor, locked, position),
     },
     rocks: {
       spatialIndex: () => this.asteroidManager.spatialIndex(),

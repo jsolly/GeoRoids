@@ -153,7 +153,6 @@ interface Knockback {
 interface UnfeltKick extends Velocity {
   /** Its place in the epoch's running total (`MotionKick.count`). */
   count: number;
-  at: number;
 }
 
 /** Poses remembered per pilot for its tow cable: half a second past the longest rewind. */
@@ -255,14 +254,7 @@ interface Session {
   flown: FlownPoses;
 }
 
-/**
- * A kick waits this long to be felt. It reaches the browser a one-way latency
- * after it is given and comes back a one-way later, plus any stall a lost
- * segment or a page that paints late adds; past this its speed decays anyway.
- */
-const KNOCKBACK_HOLD_MS = 1_500;
-
-/** Kicks remembered for a pilot whose poses have yet to feel them; far past what a hold collects. */
+/** Kicks kept apart for a pilot whose poses have yet to feel them; past this the oldest join. */
 const MAX_UNFELT_KICKS = 64;
 
 /**
@@ -1017,10 +1009,9 @@ export class PlayerMotionService {
       ? { height: candidate.height, direction: candidate.direction }
       : null;
     session.actor.lastUpdate = now;
-    const [oldest] = felt;
-    if (oldest) {
+    if (felt.length > 0) {
       session.unfelt = session.unfelt.slice(felt.length);
-      this.grantKnockback(session, kickAllowance, Math.min(flownAt, oldest.at + KNOCKBACK_HOLD_MS));
+      this.grantKnockback(session, kickAllowance, flownAt);
     }
     if (contactAllowance > 0) {
       this.grantKnockback(session, contactAllowance, flownAt);
@@ -1060,11 +1051,29 @@ export class PlayerMotionService {
     }
     const total = session.kick ?? { count: 0, x: 0, y: 0 };
     session.kick = { count: total.count + 1, x: total.x + delta.x, y: total.y + delta.y };
-    session.unfelt.push({ count: session.kick.count, at: now, x: delta.x, y: delta.y });
+    session.unfelt.push({ count: session.kick.count, x: delta.x, y: delta.y });
     if (session.unfelt.length > MAX_UNFELT_KICKS) {
-      session.unfelt.shift();
+      const [first, second, ...rest] = session.unfelt;
+      if (first && second) {
+        const joined = { count: second.count, x: first.x + second.x, y: first.y + second.y };
+        session.unfelt = [joined, ...rest];
+      }
     }
     this.publish(session);
+  }
+
+  /**
+   * The velocity `actor` will fly at once its browser has felt every kick on
+   * its way: what the next blow meets. Blows on a hull whose page is not
+   * painting would otherwise each resolve from the same old velocity and pile up.
+   */
+  public kickedVelocity(actor: GameEntity): Velocity {
+    const velocity = { x: actor.velocity.x, y: actor.velocity.y };
+    for (const kick of this.sessions.get(actor.id)?.unfelt ?? []) {
+      velocity.x += kick.x;
+      velocity.y += kick.y;
+    }
+    return velocity;
   }
 
   /** A new epoch, or a new browser in this one, counts its kicks from the start. */

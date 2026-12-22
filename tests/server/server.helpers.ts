@@ -21,6 +21,7 @@ import { BROADCAST_EVERY_FRAMES } from '../../server/services/GameStateBroadcast
 import { AI_SHIPS } from '../../shared/aiShips';
 import { GAME, LASER, SHIP } from '../../shared/constants/gameplay';
 import { acceleratedContourVelocity, contourLockDistance } from '../../shared/contourLock';
+import { MAX_CATCH_UP_TICKS } from '../../shared/gameClock';
 import { sampleGradient, sampleHeight } from '../../shared/heightfield';
 import { createLogRecord, stringifyLogRecord } from '../../shared/logRecords';
 import { readTowEvent } from '../../shared/physics/towSpring';
@@ -1805,6 +1806,10 @@ export class PredictingClient {
     // A page flies every simulation step it owes when it paints (`GameController.updateGame`).
     this.owed += 1;
     if (this.owed >= this.paintEvery) {
+      // Past a second of them it drops the oldest unflown, and its clock passes over those.
+      const dropped = Math.max(0, this.owed - MAX_CATCH_UP_TICKS);
+      this.owed -= dropped;
+      this.clock.catchUp(this.owed, dropped);
       for (; this.owed > 0; this.owed--) {
         this.fly(steer(this.ship));
       }
@@ -1828,7 +1833,7 @@ export class PredictingClient {
 
   /**
    * The page falls behind, as on a loaded machine: from now on it paints once every `every`
-   * frames, and flies all the steps it owes each time it does.
+   * frames, and flies the steps it owes, a second of them at most, each time it does.
    */
   labour(every: number): void {
     this.paintEvery = every;

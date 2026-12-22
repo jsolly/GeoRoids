@@ -511,8 +511,8 @@ export class ContactCombat {
         if (this.bumpedAt.has(pair)) {
           continue;
         }
-        const aBefore = { x: a.velocity.x, y: a.velocity.y };
-        const bBefore = { x: b.velocity.x, y: b.velocity.y };
+        const aBefore = this.inputs.motion.kickedVelocity(a);
+        const bBefore = this.inputs.motion.kickedVelocity(b);
         // Resolve on copies: the kick, not this frame, moves each hull.
         shipBodyInto(
           this.first,

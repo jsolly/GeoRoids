@@ -21,6 +21,7 @@ import {
   PredictingClient,
   reflectiveMetalRock,
   rockIn,
+  serverTick,
   slackOn,
   testWorld,
   thrustX,
@@ -376,5 +377,115 @@ test('A pilot shunted from behind by a crewmate sprinting a rail flies on, howev
     for (const client of clients) {
       expect(client.epochs.size, shunt).toBe(1);
     }
+  }
+});
+
+test('A pilot whose page hangs for five seconds while a crewmate rams them flies on at their own controls, no faster than the crewmate came at them', async () => {
+  // Braking, all the hung hull's speed is what the blows gave it. Under thrust it keeps that speed,
+  // which a heavy hull makes more than its engines alone could reach where it flies.
+  for (const { oneWay, kit, run, steer, blows } of [
+    { oneWay: 1, kit: 'scout', run: 70, steer: face(0), blows: 3 },
+    { oneWay: ONE_WAY_FRAMES, kit: 'scout', run: 70, steer: face(0), blows: 3 },
+    { oneWay: ONE_WAY_FRAMES, kit: 'hauler', run: 160, steer: thrustX(1), blows: 1 },
+  ] as const) {
+    const world = await testWorld({
+      seed: 61,
+      scene: {
+        pilots: [
+          { name: 'Hung', kit: 'scout', at: FIELD },
+          { name: 'Rammer', kit, at: { x: FIELD.x - run, y: FIELD.y } },
+        ],
+        rocks: [],
+        joinProtection: false,
+      },
+    });
+    const [hung, rammer] = [world.pilot('Hung'), world.pilot('Rammer')];
+    const clients = [
+      new PredictingClient(hung, await hung.frame(), oneWay),
+      new PredictingClient(rammer, await rammer.frame(), oneWay),
+    ] as const;
+    // The rammer backs off to the west after each blow and comes again, so every one adds up.
+    // Pressed a few pixels in, so the server's hulls meet as well as the ones the rammer sees.
+    const touching = hullRadiusForKit('scout') + hullRadiusForKit(kit) - 4;
+    let charging = true;
+    const ram = () => {
+      const away = clients[0].ship.position.x - clients[1].ship.position.x;
+      if (away < touching) {
+        charging = false;
+      } else if (away > run) {
+        charging = true;
+      }
+      return thrustX(charging ? 1 : -1);
+    };
+    const crew = (client: PredictingClient) => (client === clients[0] ? steer : ram());
+    await flyTogether(world, clients, 10, (client) =>
+      client === clients[0] ? face(0) : thrustX(-1)
+    );
+    clients[0].labour(320);
+    let charge = 0;
+    let thrown = 0;
+    const watch = () => {
+      const speeds = clients.map(({ ship }) => Math.hypot(ship.velocity.x, ship.velocity.y));
+      thrown = Math.max(thrown, speeds[0] ?? 0);
+      charge = Math.max(charge, speeds[1] ?? 0);
+    };
+    await flyTogether(world, clients, 320, crew, watch);
+    clients[0].labour(1);
+    await flyTogether(world, clients, 60, crew, watch);
+
+    const rammed = `a ${kit} ${oneWay} frames away`;
+    expect(clients[0].diagnostics.report().kicks, rammed).toBeGreaterThanOrEqual(blows);
+    expect(thrown, rammed).toBeGreaterThan(0.5);
+    expect(thrown, rammed).toBeLessThan(charge);
+    expect(clients[0].epochs.size, rammed).toBe(1);
+  }
+});
+
+test('A pilot whose page hangs for a second or three is back on the crew’s clock with the first frame it paints', async () => {
+  // The page flies a second of the steps it missed and drops the rest: a few, then most of them.
+  for (const hang of [80, 180]) {
+    const world = await testWorld({
+      seed: 62,
+      scene: {
+        pilots: [{ name: 'Scout', kit: 'scout', at: FIELD }],
+        // Too far off for the browser to predict: it is drawn between the server's frames.
+        rocks: [
+          {
+            id: 'drifter',
+            material: 'ice',
+            size: 30,
+            at: { x: FIELD.x + 420, y: FIELD.y },
+            velocity: { x: 0, y: 0.6 },
+          },
+        ],
+        joinProtection: false,
+      },
+    });
+    const scout = world.pilot('Scout');
+    const client = new PredictingClient(scout, await scout.frame(), ONE_WAY_FRAMES);
+    /** How far ahead of the world the pilot flies, and how far behind it the rock is drawn. */
+    const clocks = () => {
+      const rock = client.roid('drifter');
+      assert.ok(rock, 'The pilot was never sent the rock');
+      assert.ok(!client.predicts(rock), 'The rock is near enough to be predicted');
+      const now = serverTick(world.engine);
+      return { flown: client.clock.predictionTick() - now, drawn: client.drawnTick(rock) - now };
+    };
+    await flyTogether(world, [client], 120, () => hold);
+    const before = clocks();
+    client.labour(hang);
+    await flyTogether(world, [client], hang, () => hold);
+    client.labour(1);
+    await flyTogether(
+      world,
+      [client],
+      60,
+      () => hold,
+      () => {
+        const after = clocks();
+        expect(Math.abs(after.flown - before.flown), `${hang} frames`).toBeLessThanOrEqual(2);
+        expect(Math.abs(after.drawn - before.drawn), `${hang} frames`).toBeLessThanOrEqual(2);
+      }
+    );
   }
 });

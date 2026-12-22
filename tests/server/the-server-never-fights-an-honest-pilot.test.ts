@@ -331,6 +331,66 @@ test('A parked pilot a drifting boulder runs into while their page paints late i
   }
 });
 
+test('A parked pilot rammed by a boulder someone knocked at them is thrown clear on their own controls, even as their page stalls or their tab comes back', async () => {
+  // Faster than any rock drifts, so the boulder slows on every frame of its way to the hull.
+  for (const { moment, oneWay, size, material, speed, start, abeam, paintEvery, tabBackAt } of [
+    {
+      moment: 'a page painting twice a second',
+      oneWay: ONE_WAY_FRAMES,
+      size: 84,
+      material: 'rubble',
+      speed: 4,
+      start: 73,
+      abeam: 10,
+      paintEvery: 25,
+      tabBackAt: undefined,
+    },
+    {
+      moment: 'a tab shown again as the boulder lands',
+      oneWay: 2,
+      size: 45,
+      material: 'metal',
+      speed: 3,
+      start: 14,
+      abeam: 18,
+      paintEvery: 1,
+      tabBackAt: 3,
+    },
+  ] as const) {
+    const world = await testWorld({
+      seed: 60,
+      scene: {
+        pilots: [{ name: 'Scout', kit: 'scout', at: FIELD }],
+        rocks: [],
+        joinProtection: false,
+      },
+    });
+    const scout = world.pilot('Scout');
+    const client = new PredictingClient(scout, await scout.frame(), oneWay);
+    await flyTogether(world, [client], 45, () => hold);
+    world.addRock({
+      id: 'boulder',
+      material,
+      size,
+      at: { x: FIELD.x - hullRadiusForKit('scout') - size - start, y: FIELD.y + abeam },
+      velocity: { x: speed, y: 0 },
+    });
+    client.labour(paintEvery);
+    if (tabBackAt !== undefined) {
+      await flyTogether(world, [client], tabBackAt, () => hold);
+      // What a shown tab does (`GameController.resetPresentationClock`).
+      client.clock.resync();
+    }
+    await flyTogether(world, [client], 90, () => hold);
+
+    expect(client.diagnostics.report().localContacts, moment).toBeGreaterThan(0);
+    const row = actor(latestFrame(scout), scout.id);
+    expect(row.health, moment).toBeLessThan(100);
+    expect(row.position.x, moment).toBeGreaterThan(FIELD.x + 50);
+    expect(client.epochs.size, moment).toBe(1);
+  }
+});
+
 test('A pilot shunted from behind by a crewmate sprinting a rail flies on, however late their page paints the blow', async () => {
   // Each case is a shunt whose blows reach the shunted browser differently: one by one as it
   // cruises, all at once after half a second unpainted, and in two snapshots within one stall.

@@ -5,6 +5,7 @@ import {
   asteroidBodyInto,
   type ContactBody,
   emptyContactBody,
+  fastestTravel,
   HULL_SEPARATION,
   ROCK_SEPARATION,
   type Separation,
@@ -12,6 +13,7 @@ import {
 } from '../../shared/physics/body';
 import { emptyContactResult, resolveContact } from '../../shared/physics/contact';
 import { hullImpactDamage, IMPACT, rockBreaksOnImpact } from '../../shared/physics/impact';
+import { type DriftingRock, driftRock } from '../../shared/physics/rockStep';
 import {
   hullRams,
   resolvePoseContact,
@@ -19,6 +21,7 @@ import {
   rockTakesRam,
   SHIP_CONTACT,
 } from '../../shared/physics/shipContact';
+import { PLAYER_MOTION } from '../../shared/playerMotion';
 import { hullRadiusForKit } from '../../shared/shipKits';
 import type { AsteroidData, Velocity } from '../../shared-types';
 import { towedCargoId } from './BeltPhysics';
@@ -90,6 +93,11 @@ export class ContactCombat {
   /** Scratch for pose contacts: the hull and the rock as the pose met it. */
   private readonly poseHull = emptyContactBody();
   private readonly poseRock = emptyContactBody();
+  private readonly poseRockDrift: DriftingRock = {
+    position: { x: 0, y: 0 },
+    velocity: { x: 0, y: 0 },
+    angularVelocity: 0,
+  };
   private readonly poseCandidates: AsteroidData[] = [];
   private pendingRams: PendingRam[] = [];
   /** Frame each hull pair last bumped, keyed `a|b` in entity order. */
@@ -163,7 +171,7 @@ export class ContactCombat {
   /**
    * Ship against rock, read from a pose its pilot's browser flew. The browser
    * already bounced its hull off the rock it predicts and keeps flying; this
-   * repeats the contact against the server's rock, rewound to the tick the
+   * repeats the contact against the server's rock, run back or on to the tick the
    * pose was flown for, with the hull's velocity from before the pose. Returns
    * the fastest the hull can be moving afterwards, or undefined when the pose
    * touches nothing. With `commit` false nothing changes; with it the rock takes its
@@ -197,11 +205,11 @@ export class ContactCombat {
       return undefined;
     }
     const radius = hullRadiusForKit(actor.kitId);
-    const rewind =
-      tick === undefined
-        ? 0
-        : Math.max(0, Math.min(SHIP_CONTACT.MAX_REWIND_TICKS, this.inputs.frame() - tick));
-    const reach = radius + SHIP_CONTACT.POSE_SKIN + rewind * SHIP_CONTACT.REWIND_SEARCH_SPEED;
+    const rewind = tick === undefined ? 0 : this.poseAge(tick);
+    const reach =
+      radius +
+      SHIP_CONTACT.POSE_SKIN +
+      fastestTravel(SHIP_CONTACT.REWIND_SEARCH_SPEED, Math.abs(rewind));
     const candidates = this.poseCandidates;
     candidates.length = 0;
     this.inputs.rocks.spatialIndex().visitNear(
@@ -222,15 +230,19 @@ export class ContactCombat {
     const velocity = { x: incoming.x, y: incoming.y };
     let fastest: number | undefined;
     for (const rock of candidates) {
+      // A copy of the rock as it was on the pose's tick.
+      const drift = this.poseRockDrift;
+      drift.position.x = rock.position.x;
+      drift.position.y = rock.position.y;
+      drift.velocity.x = rock.velocity.x;
+      drift.velocity.y = rock.velocity.y;
+      drift.angularVelocity = rock.angularVelocity;
+      drift.fragment = rock.fragment;
+      driftRock(drift, -rewind);
       const body = asteroidBodyInto(this.poseRock, rock, anchored(rock));
-      body.position = {
-        x: rock.position.x - rock.velocity.x * rewind,
-        y: rock.position.y - rock.velocity.y * rewind,
-      };
-      const before = { x: rock.velocity.x, y: rock.velocity.y };
-      if (!commit) {
-        body.velocity = { x: before.x, y: before.y };
-      }
+      body.position = drift.position;
+      body.velocity = drift.velocity;
+      body.spin = drift.angularVelocity;
       const contact = this.contact;
       const share = { x: velocity.x, y: velocity.y };
       const bounced = pose.bounced?.includes(rock.id) === true;
@@ -269,11 +281,15 @@ export class ContactCombat {
         this.inputs.motion.kick(actor.id, this.inputs.serverNow(), blow);
       }
       if (!anchored(rock)) {
-        // The blow landed `rewind` ticks ago: carry the rock on as if it had.
-        rock.position.x += (rock.velocity.x - before.x) * rewind;
-        rock.position.y += (rock.velocity.y - before.y) * rewind;
+        // The blow landed `rewind` ticks ago: carry the rock to now as if it had.
+        drift.angularVelocity = body.spin;
+        driftRock(drift, rewind);
+        rock.position.x = drift.position.x;
+        rock.position.y = drift.position.y;
+        rock.velocity.x = drift.velocity.x;
+        rock.velocity.y = drift.velocity.y;
       }
-      this.settleRock(rock, body.spin);
+      this.settleRock(rock, drift.angularVelocity);
       if (!fresh) {
         continue;
       }
@@ -287,6 +303,20 @@ export class ContactCombat {
       });
     }
     return fastest;
+  }
+
+  /**
+   * How many ticks the rocks are run back to meet a pose flown for `tick`. The
+   * poses read between two frames are flown for the next, and meet the rocks
+   * as they stand. One read earlier than that, as when the connection's trip
+   * has just got shorter, meets them carried on instead (a negative age), at
+   * most the jitter window.
+   */
+  private poseAge(tick: number): number {
+    const late = this.inputs.frame() - tick;
+    return late >= 0
+      ? Math.min(SHIP_CONTACT.MAX_REWIND_TICKS, late)
+      : Math.max(-PLAYER_MOTION.poseLeadFrames, Math.min(0, late + 1));
   }
 
   /** Damage, breaks and rail releases the poses since the last frame rammed into. */

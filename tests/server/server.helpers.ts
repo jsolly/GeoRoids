@@ -514,8 +514,11 @@ class TestWorld {
     readonly material: AsteroidMaterial;
     readonly size: number;
     readonly at: Position;
+    readonly velocity?: Position;
   }): void {
-    this.engine.asteroidLifecycle.insert(rock(entry.id, entry.material, entry.size, entry.at));
+    this.engine.asteroidLifecycle.insert(
+      rock(entry.id, entry.material, entry.size, entry.at, entry.velocity)
+    );
   }
 
   /**

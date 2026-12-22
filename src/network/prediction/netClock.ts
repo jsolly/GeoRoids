@@ -51,6 +51,10 @@ export class NetClock {
   /** `tick - frame sent` for each acknowledged pose: the smallest is the one-way lead. */
   private leads: Sample[] = [];
   private newestTick = -1;
+  /** The offsets above are from before a `resync`: the next snapshot starts them over. */
+  private outdated = false;
+  /** Ticks a pose is read past the newest one heard, as last measured before a `resync`. */
+  private trip = 0;
   private renderTick: number | undefined;
   private lastAck = -1;
 
@@ -98,6 +102,15 @@ export class NetClock {
     if (tick < this.newestTick - TIMELINE_RESET_TICKS) {
       this.resync();
     }
+    if (this.outdated) {
+      this.outdated = false;
+      const heard = this.newestReceipt();
+      if (this.leads.length > 0 && heard !== undefined) {
+        this.trip = Math.max(0, this.predictionTick() - (this.frame + heard));
+      }
+      this.receipts = [];
+      this.leads = [];
+    }
     this.newestTick = Math.max(this.newestTick, tick);
     pushSample(this.receipts, this.frame, tick - this.frame);
     if (ack !== undefined) {
@@ -114,7 +127,8 @@ export class NetClock {
 
   /**
    * The server tick the local simulation is flying now. Before any pose is
-   * acknowledged it is the newest tick heard, carried forward.
+   * acknowledged it is the newest tick heard, carried forward by the trip
+   * measured before the last `resync`.
    */
   predictionTick(): number {
     if (this.leads.length > 0) {
@@ -125,7 +139,7 @@ export class NetClock {
       return this.frame + lead;
     }
     const receipt = this.newestReceipt();
-    return receipt === undefined ? 0 : this.frame + receipt;
+    return receipt === undefined ? 0 : this.frame + receipt + this.trip;
   }
 
   /** The fractional server tick remote motion is drawn at, or undefined before any snapshot. */
@@ -133,10 +147,14 @@ export class NetClock {
     return this.renderTick;
   }
 
-  /** Forget every sample: a new socket, a new world, or a tab that dropped its frame debt. */
+  /**
+   * Measure afresh from the next snapshot: a new socket, a new world, or a tab
+   * that dropped its frame debt. Until it arrives the hull flies on among the
+   * rocks of the old timeline, so its poses keep the ticks of that timeline:
+   * the server then meets each pose with the rocks its browser flew it among.
+   */
   resync(): void {
-    this.receipts = [];
-    this.leads = [];
+    this.outdated = true;
     this.newestTick = -1;
     this.renderTick = undefined;
     this.sentSequences.fill(-1);
@@ -152,7 +170,7 @@ export class NetClock {
   }
 
   private renderTarget(): number | undefined {
-    const receipt = this.newestReceipt();
+    const receipt = this.outdated ? undefined : this.newestReceipt();
     return receipt === undefined ? undefined : this.frame + receipt - INTERPOLATION_DELAY_TICKS;
   }
 }

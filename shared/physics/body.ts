@@ -200,3 +200,31 @@ export function shedExcessMotion(body: {
   }
   return speedSq;
 }
+
+/**
+ * How far past a ceiling a value counts as on it when drag is undone: more
+ * than rounding, or a snapshot's four decimals (`shared/snapshotPrecision.ts`),
+ * leaves on a body that has settled there.
+ */
+const SETTLED_MARGIN = 1.0002;
+
+/**
+ * Undo one tick of `shedExcessMotion`: the speed and spin the body had coming
+ * into it. A body that has settled at a ceiling, or is under it, is taken to
+ * have shed nothing, since what it shed on the way down cannot be told.
+ */
+export function regainExcessMotion(body: { velocity: Velocity; angularVelocity: number }): void {
+  const speed = Math.hypot(body.velocity.x, body.velocity.y);
+  if (speed > PHYSICS.DRIFT_CEILING * SETTLED_MARGIN) {
+    body.velocity.x /= 1 - PHYSICS.LINEAR_DRAG;
+    body.velocity.y /= 1 - PHYSICS.LINEAR_DRAG;
+  }
+  if (Math.abs(body.angularVelocity) > PHYSICS.SPIN_CEILING * SETTLED_MARGIN) {
+    body.angularVelocity /= 1 - PHYSICS.ANGULAR_DRAG;
+  }
+}
+
+/** How far a body moving at `speed` now came in the last `ticks` ticks at most, above the ceiling all the way. */
+export function fastestTravel(speed: number, ticks: number): number {
+  return (speed * ((1 - PHYSICS.LINEAR_DRAG) ** -ticks - 1)) / PHYSICS.LINEAR_DRAG;
+}

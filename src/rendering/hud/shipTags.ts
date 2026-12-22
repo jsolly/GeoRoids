@@ -3,7 +3,7 @@ import type { Position } from '../../../shared-types';
 import type { Player } from '../../entities/player/Player';
 import { hexToRgba } from '../../utils/colorUtils';
 import { crewCallsigns } from '../crewCallsigns';
-import { inMarkerView, panelCovering, partnerTagReach } from './edgeMarkers';
+import { panelCovering, partnerHidden } from './edgeMarkers';
 import type { HudDamage } from './hudDamage';
 import { aroundSpots, type HudLabels, LABEL_RANK, plateLabel } from './hudLabels';
 import { HULL_CRITICAL, type HudCrewMember, type HudRescue, hullInk } from './hudModel';
@@ -28,6 +28,8 @@ const READOUT_MS = 2600;
 const HULL_SOUND = 0.995;
 /** The AI worker's hull green (`CREW_LOOK.worker`). */
 const WORKER_INK = '#65D6A4';
+/** Rescue pulses and hit sparks reach this far past the ring. */
+const RING_BLEED = 30;
 const SPAWN_SHIELD_FRAMES = SHIP.INVINCIBILITY_DURATION_FRAMES;
 
 interface TagMemory {
@@ -46,7 +48,8 @@ const screen = { x: 0, y: 0 };
  * ship wears a slim arc only while it is hurt, so the ring never outweighs the hull. A spawn
  * shield shows as a bubble, and a hit rings the ship red, points a crescent at what hit you and
  * throws the damage out as a large outlined figure on the side away from the blow. A partner
- * under a HUD panel loses the tag; the edge markers put a beacon at the panel's edge instead.
+ * out of sight, past the edge or under a HUD panel, loses the tag; the edge markers put a beacon
+ * there instead.
  */
 export class ShipTags {
   private readonly memory = new Map<string, TagMemory>();
@@ -78,21 +81,16 @@ export class ShipTags {
         // An AI worker is not crew: it wears only its name, in the worker green.
         if (!ship.exploding && ship.health > 0) {
           project(screen, ship.position);
-          const top = screen.y + Math.max(ship.r * worldScale * 1.4, 14) + 2;
-          if (
-            screen.x > -80 &&
-            screen.y > -80 &&
-            screen.x < viewport.width + 80 &&
-            screen.y < viewport.height + 80 &&
-            !panelCovering(screen.x, screen.y, 16, panels)
-          ) {
+          const hull = ship.r * worldScale;
+          if (partnerHidden(screen.x, screen.y, hull, viewport, panels) === null) {
+            labels.reserve(screen.x, screen.y, hull * 2, hull * 2);
             this.nameplate(
               ctx,
               labels,
               player.id,
               player.name,
               null,
-              top - screen.y,
+              Math.max(hull * 1.4, 14) + 2,
               WORKER_INK,
               compact
             );
@@ -112,106 +110,130 @@ export class ShipTags {
       const ringR = local
         ? Math.max(shipR * 1.35, compact ? 17 : 20)
         : Math.max(shipR * 1.7, compact ? 21 : 26);
-      const cull = ringR + 60;
-      if (
-        screen.x < -cull ||
-        screen.y < -cull ||
-        screen.x > viewport.width + cull ||
-        screen.y > viewport.height + cull
-      ) {
+      // A partner out of sight wears an edge marker instead of the tag.
+      if (!local && partnerHidden(screen.x, screen.y, shipR, viewport, panels) !== null) {
         continue;
       }
-      // A partner at the screen's rim or under a panel wears an edge marker instead of the tag.
-      if (
-        !local &&
-        (!inMarkerView(screen.x, screen.y, viewport) ||
-          panelCovering(screen.x, screen.y, partnerTagReach(compact), panels))
-      ) {
-        continue;
-      }
-      const callsign = crewCallsigns.colorOf(player.id, player.color);
-      const rescue = crew.find((member) => member.id === player.id)?.rescue ?? null;
-      if (rescue) {
-        this.rescueBeacon(ctx, screen.x, screen.y, rescue, compact, now);
-        if (!local) {
-          this.nameplate(
-            ctx,
-            labels,
-            player.id,
-            player.name,
-            rescue.revive === null ? `RESCUE ${formatClock(rescue.seconds)}` : 'REVIVING',
-            compact ? 34 : 40,
-            RESCUE_INK,
-            compact
-          );
-        }
-        continue;
-      }
-      const shield = local
-        ? Math.max(0, Math.min(1, player.serverSpawnProtectionTimer / SPAWN_SHIELD_FRAMES))
-        : 0;
-      if (shield > 0 || ship.blinkCount > 0) {
-        this.bubble(ctx, screen.x, screen.y, ringR + 5, shield > 0 ? shield : 1, now);
-      }
-      labels.reserve(screen.x, screen.y, shipR * 2, shipR * 2);
-      const hitAge = now - memory.hitAt;
-      const force = Math.min(1, memory.hitAmount / memory.maxHealth / HEAVY_HIT);
-      const critical = ratio < HULL_CRITICAL;
-      const recent = hitAge >= 0 && hitAge < READOUT_MS;
-      const showFigure = ratio < HULL_SOUND || recent;
-      if (local) {
-        damage.drawCrescent(ctx, screen, ringR, now);
-      }
-      if (local && !showFigure) {
-        continue;
-      }
-      this.arc(
+      ctx.save();
+      clipOutPanels(ctx, screen.x, screen.y, ringR + RING_BLEED, viewport, panels);
+      this.crewTag(
         ctx,
-        screen.x,
-        screen.y,
-        ringR,
+        player,
+        memory,
         ratio,
-        // Right after a hit the whole arc burns red, on the ship that was hurt, and longer for a
-        // heavier blow.
-        hitAge >= 0 && hitAge < HIT_ARC_MS * (0.25 + 0.75 * force) ? HUD_INK.danger : callsign,
+        crew,
         local,
-        critical,
+        shipR,
+        ringR,
+        labels,
+        damage,
+        calledOut,
         compact,
         now
       );
-      if (showFigure && !(local && calledOut)) {
-        this.hullReading(ctx, labels, player.id, ringR, ratio, callsign, local, compact);
-      }
-      if (hitAge >= 0 && hitAge < HIT_RING_MS) {
-        this.hitRing(ctx, screen.x, screen.y, ringR, hitAge / HIT_RING_MS, force);
-      }
-      if (hitAge >= 0 && hitAge < HIT_FIGURE_MS && memory.hitAmount >= 1) {
-        // Your damage flies out on the side away from the blow, so it never sits on the rock.
-        const bearing = local ? damage.hitBearing(now) : Number.NaN;
-        const away = Number.isNaN(bearing) ? -Math.PI / 2 : bearing + Math.PI;
-        // Thrown sideways it needs its own half width of room, or it would sit on the hull.
-        const reach = ringR + 18 + Math.abs(Math.cos(away)) * (compact ? 16 : 22);
-        this.hitFigure(
-          ctx,
-          labels,
-          player.id,
-          { x: Math.cos(away) * reach, y: Math.sin(away) * reach },
-          memory.hitAmount,
-          force,
-          hitAge / HIT_FIGURE_MS,
-          local,
-          compact
-        );
-      }
-      if (!local) {
-        this.nameplate(ctx, labels, player.id, player.name, null, ringR + 4, callsign, compact);
-      }
+      ctx.restore();
     }
     ctx.restore();
     for (const [id, memory] of this.memory) {
       if (!memory.seen) {
         this.memory.delete(id);
       }
+    }
+  }
+
+  /** One crew ship's ring, percentage, hit and name; the ship's screen point is in `screen`. */
+  private crewTag(
+    ctx: CanvasRenderingContext2D,
+    player: Player,
+    memory: TagMemory,
+    ratio: number,
+    crew: readonly HudCrewMember[],
+    local: boolean,
+    shipR: number,
+    ringR: number,
+    labels: HudLabels,
+    damage: HudDamage,
+    calledOut: boolean,
+    compact: boolean,
+    now: number
+  ): void {
+    const ship = player.ship;
+    const callsign = crewCallsigns.colorOf(player.id, player.color);
+    const rescue = crew.find((member) => member.id === player.id)?.rescue ?? null;
+    if (rescue) {
+      this.rescueBeacon(ctx, screen.x, screen.y, rescue, compact, now);
+      if (!local) {
+        this.nameplate(
+          ctx,
+          labels,
+          player.id,
+          player.name,
+          rescue.revive === null ? `RESCUE ${formatClock(rescue.seconds)}` : 'REVIVING',
+          compact ? 34 : 40,
+          RESCUE_INK,
+          compact
+        );
+      }
+      return;
+    }
+    const shield = local
+      ? Math.max(0, Math.min(1, player.serverSpawnProtectionTimer / SPAWN_SHIELD_FRAMES))
+      : 0;
+    if (shield > 0 || ship.blinkCount > 0) {
+      this.bubble(ctx, screen.x, screen.y, ringR + 5, shield > 0 ? shield : 1, now);
+    }
+    labels.reserve(screen.x, screen.y, shipR * 2, shipR * 2);
+    const hitAge = now - memory.hitAt;
+    const force = Math.min(1, memory.hitAmount / memory.maxHealth / HEAVY_HIT);
+    const critical = ratio < HULL_CRITICAL;
+    const recent = hitAge >= 0 && hitAge < READOUT_MS;
+    const showFigure = ratio < HULL_SOUND || recent;
+    if (local) {
+      damage.drawCrescent(ctx, screen, ringR, now);
+    }
+    if (local && !showFigure) {
+      return;
+    }
+    this.arc(
+      ctx,
+      screen.x,
+      screen.y,
+      ringR,
+      ratio,
+      // Right after a hit the whole arc burns red, on the ship that was hurt, and longer for a
+      // heavier blow.
+      hitAge >= 0 && hitAge < HIT_ARC_MS * (0.25 + 0.75 * force) ? HUD_INK.danger : callsign,
+      local,
+      critical,
+      compact,
+      now
+    );
+    if (showFigure && !(local && calledOut)) {
+      this.hullReading(ctx, labels, player.id, ringR, ratio, callsign, local, compact);
+    }
+    if (hitAge >= 0 && hitAge < HIT_RING_MS) {
+      this.hitRing(ctx, screen.x, screen.y, ringR, hitAge / HIT_RING_MS, force);
+    }
+    if (hitAge >= 0 && hitAge < HIT_FIGURE_MS && memory.hitAmount >= 1) {
+      // Your damage flies out on the side away from the blow, so it never sits on the rock.
+      const bearing = local ? damage.hitBearing(now) : Number.NaN;
+      const away = Number.isNaN(bearing) ? -Math.PI / 2 : bearing + Math.PI;
+      // Thrown sideways it needs its own half width of room, or it would sit on the hull.
+      const reach = ringR + 18 + Math.abs(Math.cos(away)) * (compact ? 16 : 22);
+      this.hitFigure(
+        ctx,
+        labels,
+        player.id,
+        { x: Math.cos(away) * reach, y: Math.sin(away) * reach },
+        memory.hitAmount,
+        force,
+        hitAge / HIT_FIGURE_MS,
+        local,
+        compact
+      );
+    }
+    if (!local) {
+      this.nameplate(ctx, labels, player.id, player.name, null, ringR + 4, callsign, compact);
     }
   }
 
@@ -522,6 +544,25 @@ export class ShipTags {
 
   reset(): void {
     this.memory.clear();
+  }
+}
+
+/** Keep a ring at the edge of a panel off its glass; nothing to do while no panel is that close. */
+function clipOutPanels(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  reach: number,
+  viewport: { width: number; height: number },
+  panels: readonly HudRect[]
+): void {
+  for (const panel of panels) {
+    if (panelCovering(x, y, reach, [panel]) !== null) {
+      ctx.beginPath();
+      ctx.rect(0, 0, viewport.width, viewport.height);
+      ctx.rect(panel.x, panel.y, panel.width, panel.height);
+      ctx.clip('evenodd');
+    }
   }
 }
 

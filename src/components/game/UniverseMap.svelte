@@ -162,7 +162,7 @@
       <Button
         id={UNIVERSE_MAP_IDS.close}
         bind:ref={closeButton}
-        class="map-slab universe-map-close"
+        class="hud-slab map-slab universe-map-close"
         aria-keyshortcuts={touch ? undefined : 'Escape'}
         onclick={onclose}
       >
@@ -186,14 +186,14 @@
         aria-details={UNIVERSE_MAP_IDS.locations}
         {@attach attachCanvas}
       ></canvas>
-      <div class="map-slab universe-map-header" bind:this={header} aria-hidden="true">
+      <div class="hud-slab map-slab universe-map-header" bind:this={header} aria-hidden="true">
         <span class="map-north"><i></i>N</span>
         <span class="map-title">
           <strong>Universe map</strong>
           <small>{(chrome?.atlasSyncing ?? true) ? 'Chart syncing' : chrome?.span}</small>
         </span>
       </div>
-      <div class="map-slab universe-map-tools" bind:this={tools}>
+      <div class="hud-slab map-slab universe-map-tools" bind:this={tools}>
         <Button
           variant="ghost"
           aria-label="Zoom in"
@@ -232,7 +232,7 @@
           <LocateIcon aria-hidden="true" />
         </Button>
       </div>
-      <div class="map-slab universe-map-legend" bind:this={legend}>
+      <div class="hud-slab map-slab universe-map-legend" bind:this={legend}>
         {#each MAP_LEGEND_KINDS as kind (kind)}
           <span>
             <canvas
@@ -247,7 +247,7 @@
       </div>
     </div>
     <section
-      class={showLocations ? 'map-slab map-location-panel' : 'sr-only'}
+      class={showLocations ? 'hud-slab map-slab map-location-panel' : 'sr-only'}
       aria-label="Revealed landmarks and crew coordinates"
       onfocusin={() => {
         showLocations = true;
@@ -305,32 +305,11 @@
     outline: 2px solid var(--ring);
     outline-offset: -2px;
   }
-  /*
-   * Every control over the chart is one of the HUD's lit slabs (src/rendering/hud/hudStyle.ts):
-   * navy glass, cut corners, a pale bevel on the lit edges and a crew-teal rim on the others.
-   */
+  /* Every control over the chart is a slab. */
   :global(.universe-map-dialog .map-slab) {
     --map-edge: max(16px, env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
-    --hud-cut: 10px;
     position: absolute;
     z-index: 2;
-    border: 0;
-    border-radius: 0;
-    clip-path: polygon(
-      var(--hud-cut) 0,
-      100% 0,
-      100% calc(100% - var(--hud-cut)),
-      calc(100% - var(--hud-cut)) 100%,
-      0 100%,
-      0 var(--hud-cut)
-    );
-    background:
-      linear-gradient(180deg, rgb(203 213 225 / 12%), rgb(203 213 225 / 0%) 55%),
-      linear-gradient(160deg, rgb(23 36 58 / 94%), rgb(6 10 22 / 94%));
-    box-shadow:
-      inset 1px 1px 0 rgb(226 232 240 / 24%),
-      inset -1.5px -1.5px 0 rgb(94 234 212 / 60%);
-    color: #e2e8f0;
     font-family: var(--font-sans, system-ui, sans-serif);
   }
   :global(.universe-map-dialog .universe-map-close) {

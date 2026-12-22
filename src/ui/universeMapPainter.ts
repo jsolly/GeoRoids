@@ -20,6 +20,7 @@ import { getSpiderField } from '../physics/terrain/spiderSession';
 import { crewCallsigns } from '../rendering/crewCallsigns';
 import { drawFurnaceMapMark } from '../rendering/hud/furnaceMapMark';
 import { aroundSpots, HudLabels, LABEL_RANK, plateLabel } from '../rendering/hud/hudLabels';
+import { furnaceShortName } from '../rendering/hud/hudModel';
 import {
   formatRange,
   HUD_INK,
@@ -37,6 +38,7 @@ import {
   drawSatelliteMark,
   drawThreatMark,
 } from '../rendering/hud/mapGlyphs';
+import { MapContours } from './mapContours';
 import { MapFog } from './mapFog';
 
 /** The window the map shows: its CSS size, the world point at its middle and pixels per unit. */
@@ -134,6 +136,8 @@ function addToCluster(clusters: Cluster[], x: number, y: number): void {
  */
 export class UniverseMapPainter {
   private readonly fog = new MapFog();
+  private readonly contours = new MapContours();
+  private readonly charted = (x: number, y: number) => this.fog.charted(x, y);
   private readonly labels = new HudLabels();
   private view: MapWindow = { width: 1, height: 1, scale: 1, zoom: 1, center: { x: 0, y: 0 } };
 
@@ -191,7 +195,10 @@ export class UniverseMapPainter {
     const { view } = this;
     ctx.fillStyle = '#04070F';
     ctx.fillRect(0, 0, view.width, view.height);
-    this.fog.draw(ctx, getWorldExploration(), view);
+    if (this.fog.draw(ctx, getWorldExploration(), view)) {
+      this.contours.rechart();
+    }
+    this.contours.draw(ctx, view, this.charted);
 
     const step =
       [1, 5, 10]
@@ -462,7 +469,7 @@ export class UniverseMapPainter {
         this.plate(ctx, {
           id: `place:${asset.id}`,
           rank: LABEL_RANK.furnace + (near ? 1 : 0),
-          lines: [asset.name],
+          lines: [furnaceShortName(asset.id, asset.name)],
           ink: HUD_INK.furnace,
           at,
           reach: size * 1.45 + 4,
@@ -615,6 +622,7 @@ export const MAP_LEGEND_KINDS = [
   'You',
   'Crew',
   'Furnace',
+  'Build site',
   'Ore',
   'Cargo',
   'Satellite',
@@ -627,6 +635,7 @@ const LEGEND_MARKS: Record<MapLegendKind, (ctx: CanvasRenderingContext2D) => voi
   You: (ctx) => drawPilotMark(ctx, 9.5, 10, 7, -Math.PI / 2, PALETTE.LOCAL, false),
   Crew: (ctx) => drawPilotMark(ctx, 10, 10, 5, -Math.PI / 2, HUD_INK.teammate, true),
   Furnace: (ctx) => drawFurnaceMapMark(ctx, 10, 10, 8),
+  'Build site': (ctx) => drawFoundationGlyph(ctx, 10, 10, 6.5),
   Ore: (ctx) => {
     drawGemMark(ctx, 6, 10, 4.5, 'ice');
     drawGemMark(ctx, 14, 10, 4.5, 'metal');

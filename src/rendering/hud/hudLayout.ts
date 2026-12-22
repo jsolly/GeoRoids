@@ -41,6 +41,8 @@ export type HudLayout = {
   miniMap: { x: number; y: number; size: number };
   /** Where the DOM action controls sit at the bottom, so edge markers keep clear of them. */
   controls: HudRect;
+  /** Where the page shows what the ship can do here ("Enter"), just over the controls. */
+  prompt: HudRect;
   /** The lowest edge of the top-left column, for DOM chrome placed under it. */
   economyBottomY: number;
   /** The lowest edge of every top panel, for DOM chrome placed under the HUD. */
@@ -76,8 +78,9 @@ const DESKTOP = {
   gap: 10,
   eventMinWidth: 300,
   /** The bottom action dock (Equipment and Brake), with room for longer tool names. */
-  dockHalfWidth: 190,
+  dockHalfWidth: 246,
   dockHeight: 60,
+  promptHalfWidth: 150,
 } as const;
 
 /**
@@ -99,8 +102,14 @@ const PHONE = {
   radarPlate: 8,
   /** The pads left of the radar: Hangar over Brake, Lock and Tool (`ActionControls.svelte`). */
   padsWidth: 262,
-  padsHeight: 128,
+  padsHeight: 136,
 } as const;
+
+/** The page's context prompt ("Enter"): one touch target tall, over the bottom controls. */
+const PROMPT_HEIGHT = 44;
+const PROMPT_GAP = 10;
+/** The phone's prompt clears the radar's bezel and its north tab. */
+const PHONE_PROMPT_GAP = 24;
 
 /** Notices start this far under the phone's top cluster. */
 const PHONE_NOTICE_GAP = 14;
@@ -193,6 +202,12 @@ export function computeHudLayout(
         width: DESKTOP.dockHalfWidth * 2,
         height: DESKTOP.dockHeight + edge,
       },
+      prompt: {
+        x: units.width / 2 - DESKTOP.promptHalfWidth,
+        y: units.height - edge - DESKTOP.dockHeight - PROMPT_GAP - PROMPT_HEIGHT,
+        width: DESKTOP.promptHalfWidth * 2,
+        height: PROMPT_HEIGHT,
+      },
       economyBottomY: leftColumnBottom,
       topClusterBottom: Math.max(leftColumnBottom, rosterBottom),
     };
@@ -252,6 +267,12 @@ export function computeHudLayout(
       y: viewport.height - PHONE.padsHeight - Math.max(0, safe.bottom - 20),
       width: Math.min(PHONE.padsWidth, viewport.width),
       height: PHONE.padsHeight + Math.max(0, safe.bottom - 20),
+    },
+    prompt: {
+      x: 12,
+      y: miniMap.y - PHONE_PROMPT_GAP - PROMPT_HEIGHT,
+      width: viewport.width - 24,
+      height: PROMPT_HEIGHT,
     },
     economyBottomY: leftColumnBottom,
     topClusterBottom,

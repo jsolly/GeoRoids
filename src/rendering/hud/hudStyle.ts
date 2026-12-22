@@ -133,7 +133,7 @@ const GLINT_MS = 7200;
 const GLINT_SHARE = 0.32;
 
 /** Share of a slab's body that clears away when a threat passes under it. */
-const CLEARED_BODY = 0.78;
+const CLEARED_BODY = 0.6;
 
 /**
  * Paints one lit HUD slab: drop shadow, a glass body lit from the upper left, a bright bevel on

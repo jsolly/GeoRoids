@@ -71,13 +71,13 @@
   hidden={!view.inPlay}
   aria-hidden={!view.inPlay}
 >
-  <div class="action-dock">
+  <div class={['action-dock', { 'hud-slab': !view.touchMode }]}>
     <Button
       bind:ref={ability}
       id="touch-ability"
       variant="outline"
       class={[
-        'touch-ability',
+        'hud-key touch-ability',
         {
           'is-ready': view.ability.ready,
           'is-pressed': view.ability.pressed,
@@ -109,7 +109,11 @@
     </Button>
     <Button
       bind:ref={brake}
-      class={['touch-brake', { 'is-pressed': view.braking }]}
+      class={[
+        'touch-brake',
+        view.touchMode ? 'hud-slab' : 'hud-key',
+        { 'is-pressed': view.braking },
+      ]}
       variant="outline"
       title={view.touchMode ? 'Brake: hold to slow to a stop' : 'Brake: hold to slow to a stop (S)'}
       aria-keyshortcuts={view.touchMode ? undefined : 'S'}
@@ -125,7 +129,7 @@
       id="touch-contour-lock"
       variant="outline"
       class={[
-        'touch-contour-lock',
+        'hud-slab touch-contour-lock',
         {
           'is-pressed': view.contourLock.pressed,
           'is-active': view.contourLock.active,
@@ -152,7 +156,7 @@
         id="equipment-chip"
         variant="outline"
         class={[
-          'equipment-chip',
+          'hud-slab equipment-chip',
           {
             'is-active': view.ability.active,
             'is-cooling': view.ability.cooling && !view.ability.active,
@@ -177,7 +181,7 @@
       <Button
         id="hangar-chip"
         variant="outline"
-        class={['hangar-chip', { 'is-idle': view.ability.unavailable }]}
+        class={['hud-slab hangar-chip', { 'is-idle': view.ability.unavailable }]}
         onclick={onhangar}
         disabled={view.ability.unavailable}
         aria-label={`Hangar. Flying with ${view.fitted}.`}
@@ -189,7 +193,7 @@
       <Button
         id="hangar-dock"
         variant="outline"
-        class="hangar-dock"
+        class="hud-key hangar-dock"
         title={`Hangar (H). Flying with ${view.fitted}.`}
         aria-keyshortcuts="H"
         disabled={view.ability.unavailable}
@@ -221,9 +225,7 @@
     gap: var(--pad-gap);
   }
   /*
-   * The desktop dock is one of the HUD's lit slabs (src/rendering/hud/hudStyle.ts): navy glass
-   * with the top-left and bottom-right corners cut, a pale bevel on the lit upper-left edges and
-   * a crew-teal rim on the shaded lower-right ones.
+   * The desktop dock is one slab with a key for each action.
    */
   .is-desktop .action-dock {
     --hud-cut: 11px;
@@ -236,20 +238,6 @@
     justify-content: center;
     gap: 8px;
     padding: 7px 12px;
-    clip-path: polygon(
-      var(--hud-cut) 0,
-      100% 0,
-      100% calc(100% - var(--hud-cut)),
-      calc(100% - var(--hud-cut)) 100%,
-      0 100%,
-      0 var(--hud-cut)
-    );
-    background:
-      linear-gradient(180deg, rgb(203 213 225 / 10%), rgb(203 213 225 / 0%) 55%),
-      linear-gradient(160deg, rgb(23 36 58 / 88%), rgb(6 10 22 / 88%));
-    box-shadow:
-      inset 1px 1px 0 rgb(226 232 240 / 22%),
-      inset -1.5px -1.5px 0 rgb(94 234 212 / 55%);
     pointer-events: auto;
     flex-wrap: nowrap;
   }
@@ -282,14 +270,13 @@
     position: relative;
     display: flex;
     flex-direction: column;
+    grid-row: 2;
     align-items: center;
     justify-content: center;
     gap: 3px;
     width: 100%;
     height: 60px;
     padding: 0 2px 4px;
-    border: 0;
-    border-radius: 0;
     opacity: 1;
     pointer-events: auto;
     touch-action: none;
@@ -297,37 +284,27 @@
     -webkit-user-select: none;
     -webkit-touch-callout: none;
     -webkit-tap-highlight-color: transparent;
-    clip-path: polygon(
-      var(--hud-cut) 0,
-      100% 0,
-      100% calc(100% - var(--hud-cut)),
-      calc(100% - var(--hud-cut)) 100%,
-      0 100%,
-      0 var(--hud-cut)
-    );
-    background:
-      linear-gradient(180deg, rgb(203 213 225 / 14%), rgb(203 213 225 / 0%) 55%),
-      linear-gradient(160deg, rgb(27 42 68 / 96%), rgb(8 13 28 / 96%));
-    box-shadow:
-      inset 1px 1px 0 rgb(226 232 240 / 26%),
-      inset -1.5px -1.5px 0 rgb(94 234 212 / 65%);
     color: #5eead4;
     font-family: var(--font-sans, system-ui, sans-serif);
   }
-  /* Refits happen between flights, so the way into the hangar is a slimmer pad over the row. */
+  /* Refits happen between flights, so the hangar's cell is a slimmer one above the flight row. */
   .is-touch .action-dock > :global(button.hangar-chip) {
     flex-direction: row;
     grid-row: 1;
-    grid-column: 1 / span 2;
-    justify-self: start;
-    gap: 6px;
-    width: auto;
+    grid-column: 1;
+    gap: 4px;
     height: 44px;
-    padding: 0 14px 0 12px;
+    padding: 0 2px;
   }
   .is-touch .action-dock > :global(button.hangar-chip > svg) {
-    width: 18px;
-    height: 18px;
+    width: 16px;
+    height: 16px;
+  }
+  /* The narrowest phones have room for the word alone. */
+  @media (max-width: 379px) {
+    .is-touch .action-dock > :global(button.hangar-chip > svg) {
+      display: none;
+    }
   }
   .is-touch .action-dock > :global(button > svg) {
     width: 24px;
@@ -362,10 +339,8 @@
     );
   }
   .is-touch .action-dock > :global(button.is-idle) {
+    --hud-rim: rgb(148 163 184 / 35%);
     color: #8ea0bb;
-    box-shadow:
-      inset 1px 1px 0 rgb(226 232 240 / 14%),
-      inset -1.5px -1.5px 0 rgb(148 163 184 / 35%);
   }
   .is-touch .action-dock > :global(button.is-idle .pad-label) {
     color: #a9b8cf;
@@ -396,16 +371,11 @@
     height: 40px;
     min-width: 0;
     padding: 0 12px;
-    border-radius: 6px;
     font-family: var(--font-sans, system-ui, sans-serif);
     font-size: 0.72rem;
     font-weight: 700;
     letter-spacing: 0.1em;
     white-space: nowrap;
-    color: #e2e8f0;
-    background: linear-gradient(180deg, rgb(30 45 70 / 85%), rgb(10 16 32 / 85%));
-    border: 1px solid rgb(148 163 184 / 22%);
-    box-shadow: inset 0 1px 0 rgb(226 232 240 / 14%);
   }
   .is-desktop :global(.touch-ability) {
     --action-energy: 1;
@@ -503,13 +473,14 @@
 
   .is-desktop :global(.is-pressed),
   .is-desktop :global(.is-active) {
-    background: var(--accent);
-    color: var(--accent-foreground);
+    border-color: rgb(94 234 212 / 80%);
+    background: linear-gradient(180deg, rgb(20 118 110 / 95%), rgb(8 54 58 / 95%));
+    color: #f0fdfa;
   }
   .is-desktop :global(.is-unavailable) {
     opacity: 0.42;
   }
-  .touch-controls :global(button:focus-visible) {
+  .is-desktop :global(button:focus-visible) {
     outline: 2px solid var(--ring);
     outline-offset: 3px;
   }

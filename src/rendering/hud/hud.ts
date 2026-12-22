@@ -6,6 +6,7 @@ import type { SatellitePickup } from '../../entities/satellitePickup/SatellitePi
 import { getWorldCampaign } from '../../network/worldCampaign';
 import { worldFurnaces } from '../../network/worldExploration';
 import { getSpiderField } from '../../physics/terrain/spiderSession';
+import { readFieldHints } from '../../ui/fieldHint';
 import { canvasManager } from '../canvasSurface';
 import { crewCallsigns } from '../crewCallsigns';
 import { crewRosterHeight, crewRosterRows, drawCrewRoster } from './crewRoster';
@@ -141,7 +142,8 @@ export function drawHud(
   if (alertPresence > 0) {
     glass.push(alertRect);
   }
-  const alertDrop = alertPresence * (alertRect.height + ALERT_GAP);
+  // Notices step clear of the call-out for as long as any of it shows, never sliding through it.
+  const alertDrop = alertPresence > 0 ? alertRect.height + ALERT_GAP : 0;
   spiderThreats.bodies = getSpiderField().spiders;
   meteorThreats.bodies = getWorldCampaign()?.meteors ?? NO_METEORS;
   rockThreats.bodies = roids;
@@ -183,6 +185,9 @@ export function drawHud(
   if (alertPresence > 0) {
     panels.push(alertRect);
   }
+  if (readFieldHints().length > 0) {
+    panels.push(layout.prompt);
+  }
   labels.begin(panels);
   const worldScale = canvasManager.presentedWorldScale() / scale;
 
@@ -203,6 +208,7 @@ export function drawHud(
       project,
       ship.position,
       hudViewport,
+      worldScale,
       panels,
       layout.compact,
       now
@@ -289,7 +295,14 @@ export function drawHud(
       now
     );
     requestWorldLabels(
-      { ctx, labels, project, worldScale, viewport: hudViewport, compact: layout.compact },
+      {
+        ctx,
+        labels,
+        project,
+        worldScale,
+        viewport: hudViewport,
+        compact: layout.compact,
+      },
       players,
       roids,
       loot,

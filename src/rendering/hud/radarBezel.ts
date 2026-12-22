@@ -148,7 +148,10 @@ export function drawRadarSweep(
   ctx.restore();
 }
 
-/** North and the dial's range, each on its own plate on the bezel so the plot stays clean. */
+/**
+ * North and the dial's range, each on a tab cast into the bezel: it starts at the plot's rim and
+ * grows outward, so the text sits wholly on metal and never on the plot or the playfield.
+ */
 export function drawRadarLegend(
   ctx: CanvasRenderingContext2D,
   cx: number,
@@ -157,34 +160,55 @@ export function drawRadarLegend(
   worldRadius: number,
   compact: boolean
 ): void {
-  const ring = radius + radarBezelWidth(radius * 2) / 2;
   const px = compact ? 11 : 10.5;
   ctx.save();
   ctx.font = labelFont(px);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  bezelPlate(ctx, 'N', cx, cy - ring, px, HUD_INK.text);
-  bezelPlate(ctx, formatRange(worldRadius), cx, cy + ring, px, '#C6D3E3');
+  bezelTab(ctx, 'N', cx, cy, radius, -1, px, HUD_INK.text);
+  bezelTab(ctx, formatRange(worldRadius), cx, cy, radius, 1, px, '#D5E0EE');
   ctx.restore();
 }
 
-function bezelPlate(
+/** One tab: `side` is -1 over the dial and 1 under it. */
+function bezelTab(
   ctx: CanvasRenderingContext2D,
   text: string,
-  x: number,
-  y: number,
+  cx: number,
+  cy: number,
+  radius: number,
+  side: -1 | 1,
   px: number,
   ink: string
 ): void {
-  const width = ctx.measureText(text).width + px;
-  const height = px * 1.4;
+  const half = ctx.measureText(text).width / 2 + px * 0.6;
+  const height = px * 1.35;
+  const bezel = radarBezelWidth(radius * 2);
+  // The tab follows the rim: its inner edge is an arc, its shoulders run out into the bezel.
+  const shoulder = half + height * 0.75;
+  const spread = Math.asin(Math.min(1, shoulder / (radius + 1)));
+  const middle = (side * Math.PI) / 2;
+  const far = cy + side * (radius + 1 + height);
+  const near = cy + side * Math.cos(spread) * (radius + bezel);
   ctx.beginPath();
-  ctx.roundRect(x - width / 2, y - height / 2, width, height, 3);
-  ctx.fillStyle = '#0B1526';
+  ctx.arc(cx, cy, radius + 1, middle - spread, middle + spread);
+  // The arc ends at its clockwise side: left of a bottom tab, right of a top one.
+  ctx.lineTo(cx - side * (shoulder + bezel * 0.4), near);
+  ctx.lineTo(cx - side * half, far);
+  ctx.lineTo(cx + side * half, far);
+  ctx.lineTo(cx + side * (shoulder + bezel * 0.4), near);
+  ctx.closePath();
+  const metal = ctx.createLinearGradient(0, cy + side * radius, 0, far);
+  metal.addColorStop(0, '#1B2A44');
+  metal.addColorStop(1, side < 0 ? '#31435F' : '#111C30');
+  ctx.fillStyle = metal;
   ctx.fill();
-  ctx.strokeStyle = 'rgba(148, 197, 230, 0.4)';
-  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(cx - half, far);
+  ctx.lineTo(cx + half, far);
+  ctx.strokeStyle = side < 0 ? HUD_INK.bevel : 'rgba(94, 234, 212, 0.75)';
+  ctx.lineWidth = 1.25;
   ctx.stroke();
   ctx.fillStyle = ink;
-  ctx.fillText(text, x, y + 0.5);
+  ctx.fillText(text, cx, cy + side * (radius + 1 + height / 2) + 0.5);
 }

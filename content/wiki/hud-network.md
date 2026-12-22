@@ -36,13 +36,13 @@ The event line near the top counts down timed world events, such as Meteor showe
 
 ## Travel prompt
 
-At a lit furnace's visible footprint, the prompt offers travel; at Town Square it says Enter and opens a choice of Store or Fast Travel. Living pilots appear by name on the destination map; off-chart pilots get an edge arrow, and their markers do not select a destination. See [furnace travel and store](/wiki/#controls) for controls and boarding rules.
+At a lit furnace's visible footprint, a prompt just above the bottom controls offers travel; at Town Square it says Enter and opens a choice of Store, Fast Travel or Hangar. Your living crew appear by name and color on the destination map; off-chart pilots get an edge arrow, and their markers do not select a destination. See [furnace travel and store](/wiki/#controls) for controls and boarding rules.
 
 ## Radar and universe map
 
 The round radar, bottom right, shows the kilometre around you with north at the top, and answers three questions in order. Biggest are your crew (arrows in their colors), your nearest lit furnace (a gold campfire, with a dashed course while you tow) and red danger triangles; crew and furnace beyond its range sit on the rim. Next come a few gems, the nearest surveyed or scanned deposits, merged where they cluster. Everything else is a faint haze: thicker haze, thicker field.
 
-Press M, click the radar on desktop, or press and hold it on a phone to open the full shared map, which fills the screen with the same marks. Smooth blue ground is charted; uncharted rocks and loot stay hidden. It adds cargo crates (a number counts a pile), satellites, wrecks, Ricochet Court, orange conduits from lit furnaces to Town Square and rings for unlit furnaces; names appear as you zoom in, and crew off the edge are pinned to it with their distance. Drag to pan, pinch or use the mouse wheel and +/− to zoom, and Center on you to return.
+Press M, click the radar on desktop, or press and hold it on a phone to open the full shared map, which fills the screen with the same marks. Smooth blue ground is charted and shows the contour rails you have flown over; uncharted rocks and loot stay hidden. It adds cargo crates (a number counts a pile), satellites, wrecks, Ricochet Court, orange conduits from lit furnaces to Town Square and rings for unlit furnaces; names appear as you zoom in, and crew off the edge are pinned to it with their distance. Drag to pan, pinch or use the mouse wheel and +/− to zoom, and Center on you to return.
 
 ## Wrecks and nest ruins
 

@@ -303,11 +303,18 @@ corner-anchored and quieter than the ships; there is no giant centered score.
 - **Radar tiers.** Crew, the nearest furnace and threats come first: largest,
   outlined, never overlapped, pinned to the rim beyond range. Then at most six
   gems (three on a phone), the nearest or most valuable deposits, merged where
-  they cluster. Everything else is one faint haze. Text sits on the rim, never
-  on the plot.
+  they cluster. Everything else is one faint haze. North and the range sit on
+  tabs cast into the bezel, never on the plot or loose beside it.
 - **World words.** Every name and figure on the playfield goes through one
   layout that hands out places by rank, so text never prints over text or over a
   ship. A word with no free place waits.
+- **A partner has one mark.** A crew ship in sight wears its ring and name; one
+  past the edge or under a panel wears an edge marker instead, never both. Rings
+  stop at a panel's glass.
+- **Page controls are slabs.** Everything the page draws over the playfield wears
+  `hud-slab` (navy glass, two cut corners, pale upper-left bevel, colored rim)
+  and its buttons are `hud-key`, both in `src/styles/theme.css`. Prompts stack
+  just above the bottom controls, never over the place they are about.
 - **Shapes round objects.** Crew marks are round (hull arcs, rescue beacons); a
   mining target wears four square corners in its mineral's color.
 - **Damage in proportion.** The ring, figure, crescent and panel flash grow with

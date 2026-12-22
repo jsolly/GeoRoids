@@ -14,6 +14,7 @@ import { getWorldExploration, worldFurnaces } from '../../network/worldExplorati
 import { formatPoints } from '../../utils/formatPoints';
 import { getBeltRecovery } from '../beltRenderer';
 import { aroundSpots, type HudLabels, LABEL_RANK, plateLabel } from './hudLabels';
+import { furnaceShortName } from './hudModel';
 import { HUD_INK } from './hudStyle';
 
 type WorldToScreen = (out: { x: number; y: number }, world: Position) => void;
@@ -134,7 +135,7 @@ function requestFurnaces(scene: LabelScene, viewer: Position): void {
       LABEL_RANK.furnace,
       furnace.position,
       furnace.radius,
-      furnace.name,
+      furnaceShortName(furnace.id, furnace.name),
       furnace.id === TOWN_HEARTH.id ? 'STORE' : 'DELIVERY ZONE',
       { name: HUD_INK.text, use: FURNACE_USE_INK, rim: HUD_INK.furnace }
     );

@@ -48,7 +48,7 @@ const GAP = 1.5;
 
 /**
  * Places the marks in the order given, most important first. A mark that would overlap an earlier
- * one slides off it: around the bezel when it is pinned there, straight away from it otherwise.
+ * one moves to the nearest free place: around the bezel when it is pinned there.
  */
 export function placePriorityMarks(marks: readonly PriorityMark[], dial: Dial): PlacedMark[] {
   const placed: PlacedMark[] = [];
@@ -81,26 +81,43 @@ export function placePriorityMarks(marks: readonly PriorityMark[], dial: Dial): 
   return placed;
 }
 
-/** Slides `mark` around the dial until it is clear of every placed mark; false when it cannot. */
+/** Moves `mark` to the nearest place clear of every placed mark; false when there is none. */
 function separate(
   mark: PlacedMark,
   placed: readonly PlacedMark[],
   dial: Dial,
   reach: number
 ): boolean {
-  const overlap = () =>
-    placed.find((other) => Math.hypot(mark.x - other.x, mark.y - other.y) < mark.r + other.r + GAP);
-  if (!overlap()) {
+  const free = () =>
+    !placed.some(
+      (other) => Math.hypot(mark.x - other.x, mark.y - other.y) < mark.r + other.r + GAP
+    );
+  if (free()) {
     return true;
   }
-  // Turn a little at a time to either side, so the mark ends on the nearest free bearing.
-  const { bearing } = mark;
-  for (let step = 1; step <= 40; step++) {
-    const turn = Math.ceil(step / 2) * 0.09 * (step % 2 === 0 ? -1 : 1);
-    mark.x = dial.cx + Math.cos(bearing + turn) * reach;
-    mark.y = dial.cy + Math.sin(bearing + turn) * reach;
-    if (!overlap()) {
-      return true;
+  if (mark.pinned) {
+    // Turn a little at a time to either side, so the mark ends on the nearest free bearing.
+    for (let step = 1; step <= 70; step++) {
+      const turn = Math.ceil(step / 2) * 0.09 * (step % 2 === 0 ? -1 : 1);
+      mark.x = dial.cx + Math.cos(mark.bearing + turn) * reach;
+      mark.y = dial.cy + Math.sin(mark.bearing + turn) * reach;
+      if (free()) {
+        return true;
+      }
+    }
+    return false;
+  }
+  // Search outward in rings, so the mark still sits as near its true place as the crowd allows.
+  const { x, y } = mark;
+  for (let away = 2; away <= dial.radius; away += 2) {
+    for (let step = 0; step < 24; step++) {
+      const angle = mark.bearing + (Math.ceil(step / 2) * (step % 2 === 0 ? -1 : 1) * Math.PI) / 12;
+      mark.x = x + Math.cos(angle) * away;
+      mark.y = y + Math.sin(angle) * away;
+      const range = Math.hypot(mark.x - dial.cx, mark.y - dial.cy);
+      if (range <= dial.radius && range >= dial.own + mark.ground + GAP && free()) {
+        return true;
+      }
     }
   }
   return false;

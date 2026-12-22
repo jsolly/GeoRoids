@@ -93,6 +93,8 @@ export interface HudMarker {
   label: string;
   color: string;
   position: Position;
+  /** World radius of what stands there: a partner's hull, a furnace's ring. */
+  radius: number;
   distance: number;
 }
 
@@ -172,10 +174,10 @@ function hazardEvent(phase: HazardPhase | undefined, now: number): HudEvent | nu
 const TONE_RANK: Record<HudTone, number> = { danger: 0, warning: 1, info: 2 };
 
 /**
- * A furnace as a pilot names it on the HUD: a foundation's own name ("East Furnace I") without the
- * builder's possessive the world label carries, so the tow line stays short and readable.
+ * A furnace as a pilot names it on the HUD, in the world and on the map: a foundation's own name
+ * ("East Furnace I"). Who built it stays in the build notice and the travel panel.
  */
-function furnaceShortName(id: string, name: string): string {
+export function furnaceShortName(id: string, name: string): string {
   return CIVIC_LOTS.find((lot) => lot.id === id)?.name ?? name;
 }
 
@@ -319,6 +321,7 @@ function readMarkers(
       label: member.name,
       color: member.color,
       position: player.ship.position,
+      radius: player.ship.r,
       distance: member.distance,
     });
   }
@@ -330,6 +333,7 @@ function readMarkers(
       label: furnaceShortName(hearth.id, hearth.name),
       color: HUD_INK.furnace,
       position: hearth.position,
+      radius: hearth.radius,
       distance: pilot.tow.distance,
     });
   }
@@ -408,5 +412,8 @@ export function readCrewReadout(
       `${member.name}, ${color === null ? '' : `${color}, `}${state}, ${formatRange(member.distance)} ${compassPoint(member.bearing)}`
     );
   }
-  return { hazard: hazardEvent(getWorldCampaign()?.hazard, now)?.text ?? null, crewmates };
+  return {
+    hazard: hazardEvent(getWorldCampaign()?.hazard, now)?.text ?? null,
+    crewmates,
+  };
 }

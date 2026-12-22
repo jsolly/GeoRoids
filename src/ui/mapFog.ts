@@ -12,6 +12,9 @@ const TEXEL = 4;
 const GROUND = [20, 41, 68] as const;
 const SHORE = [66, 122, 164] as const;
 
+/** The blurred chart's value where the shoreline runs. */
+const SHORELINE = 0.5;
+
 export interface MapFogView {
   width: number;
   height: number;
@@ -36,8 +39,14 @@ export class MapFog {
   private image: ImageData | null = null;
   private baked = '';
 
-  draw(ctx: CanvasRenderingContext2D, tiles: readonly ExplorationTile[], view: MapFogView): void {
-    if (this.source !== tiles) {
+  /** Paints the chart; true when it covers other ground than the last one drawn. */
+  draw(
+    ctx: CanvasRenderingContext2D,
+    tiles: readonly ExplorationTile[],
+    view: MapFogView
+  ): boolean {
+    const recharted = this.source !== tiles;
+    if (recharted) {
       this.field = blurredField(tiles);
       this.source = tiles;
       this.baked = '';
@@ -46,7 +55,7 @@ export class MapFog {
     const rows = Math.ceil(view.height / TEXEL) + 1;
     this.canvas ??= document.createElement('canvas');
     if (!resizeBitmap(this.canvas, columns, rows, 'map-fog', 'cache')) {
-      return;
+      return recharted;
     }
     const key = `${columns}x${rows}:${view.scale}:${view.center.x},${view.center.y}`;
     if (key !== this.baked) {
@@ -58,6 +67,16 @@ export class MapFog {
     ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(this.canvas, 0, 0, columns * TEXEL, rows * TEXEL);
     ctx.restore();
+    return recharted;
+  }
+
+  /** Whether a world point is on charted ground, inside the shoreline as it is painted. */
+  charted(x: number, y: number): boolean {
+    const { field } = this;
+    return (
+      field !== null &&
+      sample(field, (x + WORLD.radius) / CELL - 0.5, (y + WORLD.radius) / CELL - 0.5) > SHORELINE
+    );
   }
 
   private bake(columns: number, rows: number, view: MapFogView): void {
@@ -78,7 +97,7 @@ export class MapFog {
       const y = top + (row + 0.5) * step;
       for (let column = 0; column < columns; column += 1) {
         const value = sample(field, left + (column + 0.5) * step, y);
-        const ground = smoothstep(0.34, 0.5, value);
+        const ground = smoothstep(0.34, SHORELINE, value);
         // The shore glows just inside the edge and settles into the ground.
         const shore = ground * (1 - smoothstep(0.46, 0.68, value));
         data[at] = GROUND[0] + (SHORE[0] - GROUND[0]) * shore;

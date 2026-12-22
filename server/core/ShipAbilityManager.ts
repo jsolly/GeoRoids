@@ -4,6 +4,7 @@ import { SATELLITE_PICKUP } from '../../shared/constants/gameplay';
 import { canEquipUtility } from '../../shared/equipment';
 import { EXPLORATION_RANGE } from '../../shared/exploration';
 import { type FurnaceField, withinDarkFurnaceReach } from '../../shared/furnaceField';
+import { loadoutScanReach, loadoutTowPull } from '../../shared/loadoutStats';
 import { emptyTowStep, type TowEnd, towHullInvMass } from '../../shared/physics/towSpring';
 import {
   activateAbilityOnHost,
@@ -191,7 +192,7 @@ export class ShipAbilityManager {
       entity.navigationAssistFrames = Math.max(0, (entity.navigationAssistFrames ?? 0) - 1);
       const scanRange =
         entity.kitId === 'scout' && entity.abilityActiveFrames > 0
-          ? SHIP_ABILITY.SCAN_RANGE
+          ? loadoutScanReach(entity)
           : this.inputs.pickups.countOrbitingFor(entity.id) > 0
             ? SATELLITE_PICKUP.SCAN_RANGE
             : 0;
@@ -318,7 +319,7 @@ export class ShipAbilityManager {
           entity.id,
           entity.position,
           this.inputs.rocks.getAllAsteroids(),
-          SHIP_ABILITY.SCAN_RANGE
+          loadoutScanReach(entity)
         );
       }
       return activated;
@@ -457,7 +458,8 @@ export class ShipAbilityManager {
    */
   private hullEnd(entity: GameEntity, frame: number): TowEnd | undefined {
     const end = this.flownEnd;
-    end.invMass = towHullInvMass(entity.kitId);
+    end.invMass = towHullInvMass(entity);
+    end.pull = loadoutTowPull(entity);
     if (this.inputs.flownHull(entity.id, frame, end)) {
       return end;
     }

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { injectSpeedInsights } from '@vercel/speed-insights';
   import { onMount, untrack } from 'svelte';
+  import { STOCK_LOADOUT } from '../../../shared/loadout';
   import type { DebugDiagnosticSnapshot, ShipKitId } from '../../../shared-types';
   import { debugIsOn } from '../../constants/user-preferences';
   import {
@@ -21,6 +22,7 @@
   import DebugReportForm from './DebugReportForm.svelte';
   import FieldHints from './FieldHints.svelte';
   import GameOverlay from './GameOverlay.svelte';
+  import HangarScreen from './HangarScreen.svelte';
   import HudReadout from './HudReadout.svelte';
   import PhoneCollector from './PhoneCollector.svelte';
   import ShipToolsPanel from './ShipToolsPanel.svelte';
@@ -33,6 +35,7 @@
       initialName: '',
       fallbackName: 'Pilot',
       selectedKit: 'scout',
+      loadout: STOCK_LOADOUT,
       preferences: {
         sound: false,
         music: false,
@@ -49,6 +52,7 @@
     failureNotice: null,
     overlay: null,
     shipTools: null,
+    hangar: null,
     townStore: null,
     townTravel: null,
     debug: null,
@@ -61,6 +65,7 @@
       braking: false,
       toolCycle: { count: 0, changed: false },
       tools: [],
+      fitted: '',
       ability: {
         name: 'Ability',
         ready: false,
@@ -309,6 +314,11 @@
       startup.runtime.commands.setPreference(kind, enabled);
     }
   }
+  function openHangar() {
+    if (startup.kind === 'ready') {
+      startup.runtime.commands.openHangar();
+    }
+  }
   function closeShipTools() {
     if (startup.kind === 'ready') {
       startup.runtime.commands.closeShipTools();
@@ -428,6 +438,7 @@
       onretry={() => retry()}
       onselectship={selectShip}
       onpreference={setPreference}
+      onhangar={openHangar}
     >
       {#if view.debug && startup.kind === 'ready'}
         <DebugPanel
@@ -453,6 +464,7 @@
         view={view.controls}
         mountActions={startup.runtime.commands.mountTouchActions}
         onequip={startup.runtime.commands.equipShipTool}
+        onhangar={openHangar}
       />
       <!-- The radar itself opens the universe map: a click on desktop, a press and hold on a phone. -->
       <button
@@ -528,6 +540,7 @@
         travel={view.townTravel}
         ontravel={startup.runtime.commands.requestFurnaceTravel}
         onclose={() => closeTownStore(true)}
+        onhangar={openHangar}
       />
     {/if}
   </GameOverlay>
@@ -561,6 +574,18 @@
       onclose={startup.runtime.commands.closeUniverseMap}
       fallbackFocusTarget={() => (view.inPlay ? canvas : null)}
       restoreFocus={view.overlay === null && view.inPlay}
+    />
+    <HangarScreen
+      open={view.overlay === 'hangar'}
+      view={view.hangar}
+      touch={touchControls}
+      onclose={startup.runtime.commands.closeHangar}
+      ontab={startup.runtime.commands.selectHangarTab}
+      onfit={startup.runtime.commands.fitModule}
+      onequip={startup.runtime.commands.equipShipTool}
+      onselectship={selectShip}
+      fallbackFocusTarget={() => (view.inPlay ? canvas : null)}
+      restoreFocus={view.overlay === null}
     />
     <FieldHints hints={view.hints} onactivate={startup.runtime.commands.activateHint} />
     {#if view.phone}<div hidden={view.overlay !== null}>

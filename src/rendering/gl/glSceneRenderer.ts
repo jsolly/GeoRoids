@@ -25,7 +25,7 @@ import {
   FLOOR_LIGHT_ROW,
   type FloorRelief,
 } from '../scene/floorLook';
-import { meshAtlas } from '../scene/meshes';
+import { ATLAS_PAGE_VERTICES, type MeshEntry, meshAtlas } from '../scene/meshes';
 import { MESH_FLOATS_PER_VERTEX } from '../scene/meshGeometry';
 import { PARTICLE_FLOATS } from '../scene/particles';
 import { ROCK_FACETS_PER_VERTEX } from '../scene/rockGeometry';
@@ -42,6 +42,7 @@ import {
   type SceneFrame,
 } from '../scene/sceneFrame';
 import { hexToRgb, SHADOW_DIRECTION } from '../scene/shading';
+import { fittedShips } from '../scene/shipFits';
 import { ATLAS_WIDTH } from './glCommon';
 import {
   BLUR_FRAGMENT,
@@ -211,6 +212,8 @@ export class GlSceneRenderer {
   private targets: Targets | null = null;
   private sceneScale = 1;
   private targetBytes = 0;
+  /** The refitted hull each atlas slot held when it was last uploaded. */
+  private readonly fitsUploaded: MeshEntry[];
   /** Set while `warm` draws: every draw call runs, with one empty instance at least. */
   private warming = false;
   private readonly dirty = { from: 0, to: 0 };
@@ -309,12 +312,13 @@ export class GlSceneRenderer {
     const rows = Math.ceil(texels / ATLAS_WIDTH);
     const padded = new Float32Array(ATLAS_WIDTH * rows * 4);
     padded.set(atlasData.vertices);
-    if (MESH_FLOATS_PER_VERTEX !== 8) {
-      throw new Error('The atlas packs two RGBA texels per vertex');
+    if (MESH_FLOATS_PER_VERTEX !== 8 || ATLAS_PAGE_VERTICES * 2 !== ATLAS_WIDTH) {
+      throw new Error('The atlas packs two RGBA texels per vertex and one page per row');
     }
     this.atlas = owner.texture(ATLAS_WIDTH, rows, gl.RGBA32F);
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, ATLAS_WIDTH, rows, gl.RGBA, gl.FLOAT, padded);
     this.nearest();
+    this.fitsUploaded = [...fittedShips()];
 
     const corners = owner.buffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, corners);
@@ -528,6 +532,27 @@ export class GlSceneRenderer {
     }
   }
 
+  /** Send the atlas any refitted hull composed since the last frame. */
+  private syncFits(): void {
+    const gl = this.gl;
+    let slot = 0;
+    for (const entry of fittedShips()) {
+      if (this.fitsUploaded[slot] !== entry) {
+        this.fitsUploaded[slot] = entry;
+        const rows = Math.ceil(entry.count / ATLAS_PAGE_VERTICES);
+        const from = entry.base * MESH_FLOATS_PER_VERTEX;
+        const floats = rows * ATLAS_PAGE_VERTICES * MESH_FLOATS_PER_VERTEX;
+        const texels = meshAtlas().vertices.subarray(from, from + floats);
+        const row = entry.base / ATLAS_PAGE_VERTICES;
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, this.atlas);
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, row, ATLAS_WIDTH, rows, gl.RGBA, gl.FLOAT, texels);
+        this.frameStats.uploadedBytes += texels.byteLength;
+      }
+      slot += 1;
+    }
+  }
+
   /** Draw one frame. `pixelRatio` is scene-target pixels per CSS pixel at the governed scale. */
   render(frame: SceneFrame, pixelRatio: number): void {
     const targets = this.targets;
@@ -544,6 +569,7 @@ export class GlSceneRenderer {
     stats.lines = frame.floorLineCount + frame.lineCount;
     this.syncContours(frame.contours);
     this.syncFloor(frame.floor);
+    this.syncFits();
     this.heroes.assign(frame, targets);
     stats.heroTiles = this.heroes.drawn();
     this.heroes.prepare(frame);

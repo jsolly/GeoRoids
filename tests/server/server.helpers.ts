@@ -23,6 +23,8 @@ import { AI_SHIPS } from '../../shared/aiShips';
 import { GAME, LASER, SHIP } from '../../shared/constants/gameplay';
 import { acceleratedContourVelocity, contourLockDistance } from '../../shared/contourLock';
 import { sampleGradient, sampleHeight } from '../../shared/heightfield';
+import { STOCK_LOADOUT } from '../../shared/loadout';
+import { loadoutTurnSpeed } from '../../shared/loadoutStats';
 import { createLogRecord, stringifyLogRecord } from '../../shared/logRecords';
 import { readTowEvent } from '../../shared/physics/towSpring';
 import { isTowCableUtility } from '../../shared/shipUtilities';
@@ -1962,9 +1964,11 @@ export class PredictingClient {
     if (!own) {
       throw new Error(`${this.pilot.name}'s frame omitted its own row`);
     }
-    // The game's ship takes its harpoon and cable from its own row (`Player.updateFromServer`).
+    // The game's ship takes its harpoon, cable and modules from its own row
+    // (`Player.updateFromServer`, `ConnectionManager`).
     this.ship.harpoonTargetId = own.harpoonTargetId ?? null;
     this.ship.towCable = own.towCable ?? null;
+    this.ship.loadout = own.loadout ?? STOCK_LOADOUT;
     if (own.haulerUtility !== undefined) {
       this.ship.haulerUtility = own.haulerUtility;
     }
@@ -2002,7 +2006,7 @@ export class PredictingClient {
   private fly(input: PilotInput): void {
     const ship = this.ship;
     // The pointer turns the nose at the game's turn rate; a held brake cuts the automatic thrust.
-    const turnSpeed = (SHIP.TURN_SPEED * Math.PI) / (180 * GAME.FPS);
+    const turnSpeed = (loadoutTurnSpeed(ship) * Math.PI) / (180 * GAME.FPS);
     ship.angularVelocity =
       ship.contourLocked || input.heading === null
         ? 0

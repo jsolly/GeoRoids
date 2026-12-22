@@ -1,5 +1,6 @@
 import { SHIP } from '../../shared/constants/gameplay';
-import { SHIP_ABILITY } from '../../shared/shipKits';
+import type { LoadoutHost } from '../../shared/loadout';
+import { loadoutScanReach } from '../../shared/loadoutStats';
 import { isActiveScanner } from '../../shared/surveyScan';
 import { getTerrainField } from '../../shared/terrainField';
 import type { ContourLockState, ImpactEvent, Position } from '../../shared-types';
@@ -54,7 +55,7 @@ const SCAN_VIEW_MARGIN = 1.15;
 
 /** Zoom out while the local Scout's scan pulse runs so the full scan area is visible. */
 function scanCameraZoom(
-  ship: Parameters<typeof isActiveScanner>[0],
+  ship: Parameters<typeof isActiveScanner>[0] & LoadoutHost,
   width: number,
   height: number
 ) {
@@ -65,7 +66,7 @@ function scanCameraZoom(
     1,
     Math.min(width, height) /
       2 /
-      (SHIP_ABILITY.SCAN_RANGE * SCAN_VIEW_MARGIN * canvasManager.getPlayfieldScale())
+      (loadoutScanReach(ship) * SCAN_VIEW_MARGIN * canvasManager.getPlayfieldScale())
   );
 }
 

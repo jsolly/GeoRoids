@@ -576,6 +576,69 @@
       "contentType": "audio/mpeg"
     },
     {
+      "path": "/audio/sfx/hangar-hum-1.mp3",
+      "sha256": "0ac24cbec5cb1175faa4329538c61a6c755470c1b0a54d3a8206542e5b8969db",
+      "bytes": 99744,
+      "key": "sha256/0ac24cbec5cb1175faa4329538c61a6c755470c1b0a54d3a8206542e5b8969db/audio/sfx/hangar-hum-1.mp3",
+      "contentType": "audio/mpeg"
+    },
+    {
+      "path": "/audio/sfx/hangar-seat-1.mp3",
+      "sha256": "efc40dd1755916f9e410a94860e440149ee810c1fd4a41faaddae08233d7d297",
+      "bytes": 27600,
+      "key": "sha256/efc40dd1755916f9e410a94860e440149ee810c1fd4a41faaddae08233d7d297/audio/sfx/hangar-seat-1.mp3",
+      "contentType": "audio/mpeg"
+    },
+    {
+      "path": "/audio/sfx/hangar-seat-2.mp3",
+      "sha256": "147d72acbaebc876d70fb9f95b4538cfa57f3c24b6b5245afe9b1a7587cd4ad3",
+      "bytes": 27888,
+      "key": "sha256/147d72acbaebc876d70fb9f95b4538cfa57f3c24b6b5245afe9b1a7587cd4ad3/audio/sfx/hangar-seat-2.mp3",
+      "contentType": "audio/mpeg"
+    },
+    {
+      "path": "/audio/sfx/hangar-swap-1.mp3",
+      "sha256": "95d0c471e0a4ff1fe226d3e88f9632d27c2b79e10a5590339bbdfdfe9593c6d1",
+      "bytes": 24288,
+      "key": "sha256/95d0c471e0a4ff1fe226d3e88f9632d27c2b79e10a5590339bbdfdfe9593c6d1/audio/sfx/hangar-swap-1.mp3",
+      "contentType": "audio/mpeg"
+    },
+    {
+      "path": "/audio/sfx/hangar-unlatch-1.mp3",
+      "sha256": "fef54a6782e9147949cddfa5e27de21de867701d582c1fe9b2d701d88535f01e",
+      "bytes": 13728,
+      "key": "sha256/fef54a6782e9147949cddfa5e27de21de867701d582c1fe9b2d701d88535f01e/audio/sfx/hangar-unlatch-1.mp3",
+      "contentType": "audio/mpeg"
+    },
+    {
+      "path": "/audio/sfx/hangar-unlatch-2.mp3",
+      "sha256": "1aa50198215ecf6b595e62a71b66e1a2884c72c7c7e113c6783a28b4a21852ba",
+      "bytes": 12840,
+      "key": "sha256/1aa50198215ecf6b595e62a71b66e1a2884c72c7c7e113c6783a28b4a21852ba/audio/sfx/hangar-unlatch-2.mp3",
+      "contentType": "audio/mpeg"
+    },
+    {
+      "path": "/audio/sfx/hangar-unlatch-3.mp3",
+      "sha256": "8e646a6dffbe459ee7049bb626b11456a04ce5a9a9dc7d8da1c82a6bc52f13a5",
+      "bytes": 13176,
+      "key": "sha256/8e646a6dffbe459ee7049bb626b11456a04ce5a9a9dc7d8da1c82a6bc52f13a5/audio/sfx/hangar-unlatch-3.mp3",
+      "contentType": "audio/mpeg"
+    },
+    {
+      "path": "/audio/sfx/hangar-whoosh-1.mp3",
+      "sha256": "10d54f292d9d999d60b4002a425fe25f318d0d067b521086684b7d3887bc63ac",
+      "bytes": 27072,
+      "key": "sha256/10d54f292d9d999d60b4002a425fe25f318d0d067b521086684b7d3887bc63ac/audio/sfx/hangar-whoosh-1.mp3",
+      "contentType": "audio/mpeg"
+    },
+    {
+      "path": "/audio/sfx/hangar-whoosh-2.mp3",
+      "sha256": "3efeddd8dc8476476c8b104b3dca3c4f953afcba6d2911ea549d3a3b58152ac6",
+      "bytes": 26640,
+      "key": "sha256/3efeddd8dc8476476c8b104b3dca3c4f953afcba6d2911ea549d3a3b58152ac6/audio/sfx/hangar-whoosh-2.mp3",
+      "contentType": "audio/mpeg"
+    },
+    {
       "path": "/audio/sfx/hit-crystal-1.mp3",
       "sha256": "ca664afa19a7f3bbf63683d916732e8e3e8bc4ff1e98d247c22d835e2f4f1f32",
       "bytes": 22488,

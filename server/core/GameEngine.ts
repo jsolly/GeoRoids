@@ -6,6 +6,8 @@ import { ExplorationMap } from '../../shared/exploration';
 import { FurnaceField } from '../../shared/furnaceField';
 import { CIVIC_LOTS, TOWN_HEARTH, townSquareSpawn } from '../../shared/furnaces';
 import { consumeTickAccumulator, GAME_TICK_MS, MAX_TICK_DEBT_MS } from '../../shared/gameClock';
+import { canRefitAt, LOADOUT_REFIT, type ShipLoadout } from '../../shared/loadout';
+import { refitShip } from '../../shared/loadoutStats';
 import { chooseCrewSpawn } from '../../shared/player';
 import { captureDiagnosticActorState } from '../../shared/stateDiagnostics';
 import { TERRAIN } from '../../shared/terrainConfig';
@@ -1153,6 +1155,30 @@ export class GameEngine {
 
   public getPlayer(id: string): GameEntity | undefined {
     return this.entityManager.getEntity(id);
+  }
+
+  /** Opens the refit launch window for a pilot that just joined (`LOADOUT_REFIT`). */
+  public markLaunch(actor: GameEntity): void {
+    actor.launchedAtFrame = this.gameTime;
+  }
+
+  /**
+   * Mount `loadout` on pilot `id`. Returns why it was refused, or undefined
+   * once it is mounted. Only a docked pilot, or one still in its launch window,
+   * may refit; a downed, exploding or travelling ship may not.
+   */
+  public refit(id: string, loadout: ShipLoadout): string | undefined {
+    const actor = this.entityManager.getEntity(id);
+    if (!actor || actor.exploding || actor.health <= 0 || actor.furnaceTransit) {
+      return LOADOUT_REFIT.AWAY;
+    }
+    const sinceLaunch =
+      actor.launchedAtFrame === undefined ? Infinity : this.gameTime - actor.launchedAtFrame;
+    if (!canRefitAt(actor.position, sinceLaunch)) {
+      return LOADOUT_REFIT.AWAY;
+    }
+    refitShip(actor, loadout);
+    return undefined;
   }
 
   public getPlayerBySocket(ws: WebSocket): GameEntity | undefined {

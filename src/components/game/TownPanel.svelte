@@ -13,6 +13,7 @@
     onclose,
     travel,
     ontravel,
+    onhangar,
   }: {
     view: TownStoreView;
     onmode: (mode: TownView) => void;
@@ -20,6 +21,7 @@
     onclose: () => void;
     travel: FurnaceTravelView | null;
     ontravel: (id: string) => void;
+    onhangar: () => void;
   } = $props();
 
   let returnButton = $state<HTMLButtonElement | null>(null);
@@ -49,11 +51,12 @@
   </div>
 
   {#if view.mode === 'entry'}
-    <div class="grid gap-3 sm:grid-cols-2">
+    <div class="grid gap-3 sm:grid-cols-3">
       <Button variant="outline" class="min-h-14" onclick={() => onmode('store')}>Store</Button>
       <Button variant="outline" class="min-h-14" onclick={() => onmode('travel')}>
         Fast Travel
       </Button>
+      <Button id="town-hangar" variant="outline" class="min-h-14" onclick={onhangar}>Hangar</Button>
     </div>
   {:else if view.mode === 'store'}
     <p class="text-sm leading-relaxed text-muted-foreground">

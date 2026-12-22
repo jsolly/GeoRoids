@@ -594,6 +594,64 @@ export const CUES = {
     minIntervalMs: 800,
     priority: 7,
   },
+  /** A hangar module slot chosen, from its list row or by clicking the part on the stage. */
+  'hangar-select': {
+    ...base,
+    bus: 'ui',
+    asset: 'ui-confirm',
+    gainDb: -10,
+    voices: 2,
+    pitchJitter: 0.1,
+    gainJitterDb: 0,
+    minIntervalMs: 60,
+    priority: 2,
+  },
+  /** The hangar opening the hull: modules fly out on a rush of air. */
+  'hangar-explode': {
+    ...base,
+    bus: 'ui',
+    asset: 'hangar-whoosh',
+    gainDb: -7,
+    voices: 1,
+    pitchJitter: 0.4,
+    priority: 2,
+    duck: [6, 0.45],
+  },
+  /** One mount letting go, staggered with the explode. */
+  'hangar-unlatch': {
+    ...base,
+    bus: 'ui',
+    asset: 'hangar-unlatch',
+    gainDb: -9,
+    voices: 4,
+    pitchJitter: 0.8,
+    gainJitterDb: 1.5,
+    minIntervalMs: 20,
+    priority: 2,
+    duck: [4, 0.15],
+  },
+  /** Reassembly: the servo pulls the modules home and the hull seats with a thunk. */
+  'hangar-seat': {
+    ...base,
+    bus: 'ui',
+    asset: 'hangar-seat',
+    gainDb: -5,
+    voices: 1,
+    pitchJitter: 0.3,
+    priority: 4,
+    duck: [8, 0.55],
+  },
+  /** A module swapped in on the mount. */
+  'hangar-swap': {
+    ...base,
+    bus: 'ui',
+    asset: 'hangar-swap',
+    gainDb: -6,
+    voices: 1,
+    pitchJitter: 0,
+    priority: 5,
+    duck: [7, 0.4],
+  },
   /**
    * A hull or towed cargo striking a body: a knock whose weight follows
    * `intensity`. Breaks, smashes and hull damage arrive as their own events

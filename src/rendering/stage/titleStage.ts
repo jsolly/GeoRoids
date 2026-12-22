@@ -10,6 +10,7 @@
  * is ready skips straight to play.
  */
 
+import type { ShipLoadout } from '../../../shared/loadout';
 import { SHIP_KIT_IDS } from '../../../shared/shipKits';
 import { boundedDiagnosticError } from '../../../shared/stateDiagnostics';
 import type { ShipKitId } from '../../../shared-types';
@@ -17,6 +18,7 @@ import { setPlayCovered } from '../../ui/uiUtils';
 import { logger } from '../../utils/Logger';
 import { releaseBitmap, resizeBitmap } from '../bitmapBudget';
 import { watchDevicePixelRatio } from '../devicePixelRatioWatcher';
+import { beginShipFits } from '../scene/shipFits';
 import { forcedWorldBackend } from '../worldRenderer';
 import { CanvasStageRenderer } from './canvasStageRenderer';
 import { GlStageRenderer } from './glStageRenderer';
@@ -34,6 +36,7 @@ import {
   stageGrids,
   stageMeshes,
   stagePortraitFrame,
+  stageShips,
   stageStars,
   TitleStageScene,
 } from './stageScene';
@@ -54,7 +57,9 @@ interface TitleStage {
   arrive(read: () => StageArrival | null, hooks: LaunchHooks): void;
   /** Back on the title screen after play. */
   resume(kit: ShipKitId): void;
-  /** A lit three-quarter render of each hull as an image URL, for the ship cards. */
+  /** The pilot refitted: both hulls take the new modules. Call while the title is up. */
+  refit(loadout: ShipLoadout): void;
+  /** A lit three-quarter render of each hull, as it is fitted, as an image URL for the ship cards. */
   portraits(): Partial<Record<ShipKitId, string>>;
   setMotion(allowed: boolean): void;
   dispose(): void;
@@ -95,12 +100,16 @@ function heroWindow(width: number, height: number): StageBox {
 
 interface StageBackend {
   draw(frame: StageFrame, dpr: number): void;
+  setShips(ships: Record<ShipKitId, StageMesh>): void;
+  /** Whether it draws hulls cut into machined plates. */
+  readonly plated: boolean;
   dispose(): void;
 }
 
 function createBackend(
   canvas: HTMLCanvasElement,
-  plated: Readonly<Record<StageMeshKey, StageMesh>>
+  plated: Readonly<Record<StageMeshKey, StageMesh>>,
+  loadout: ShipLoadout
 ): StageBackend | null {
   const floor = stageFloorLines();
   const grids = stageGrids();
@@ -115,29 +124,47 @@ function createBackend(
     });
     if (gl) {
       const renderer = new GlStageRenderer(gl, plated, floor, grids, stars);
-      return { draw: (frame, dpr) => renderer.draw(frame, dpr), dispose: () => renderer.dispose() };
+      return {
+        plated: true,
+        draw: (frame, dpr) => renderer.draw(frame, dpr),
+        setShips: (ships) => renderer.setShips(ships),
+        dispose: () => renderer.dispose(),
+      };
     }
   }
   const context = canvas.getContext('2d');
   if (!context) {
     return null;
   }
-  const renderer = new CanvasStageRenderer(context, stageMeshes(false), floor, grids, stars);
-  return { draw: (frame, dpr) => renderer.draw(frame, dpr), dispose() {} };
+  const renderer = new CanvasStageRenderer(
+    context,
+    stageMeshes(false, loadout),
+    floor,
+    grids,
+    stars
+  );
+  return {
+    plated: false,
+    draw: (frame, dpr) => renderer.draw(frame, dpr),
+    setShips: (ships) => renderer.setShips(ships),
+    dispose() {},
+  };
 }
 
 export function mountTitleStage(
   canvas: HTMLCanvasElement,
   kit: ShipKitId,
+  fitted: ShipLoadout,
   motionAllowed: boolean
 ): TitleStage {
   releaseBitmap(canvas);
-  const scene = new TitleStageScene(kit, motionAllowed);
+  const scene = new TitleStageScene(kit, fitted, motionAllowed);
+  let loadout = fitted;
   let motion = motionAllowed;
   let backend: StageBackend | null = null;
-  const plated = stageMeshes(true);
+  let plated = stageMeshes(true, loadout);
   try {
-    backend = createBackend(canvas, plated);
+    backend = createBackend(canvas, plated, loadout);
   } catch (error) {
     // The title still works without its hero shot: the menu sits on the dark backdrop.
     logger.error(
@@ -353,6 +380,15 @@ export function mountTitleStage(
       resize();
       wake();
     },
+    refit(next) {
+      loadout = next;
+      beginShipFits();
+      const ships = stageShips(true, next);
+      plated = { ...plated, ...ships };
+      backend?.setShips(backend.plated ? ships : stageShips(false, next));
+      scene.refit(next);
+      paint();
+    },
     portraits() {
       const out: Partial<Record<ShipKitId, string>> = {};
       const bitmap = document.createElement('canvas');
@@ -371,7 +407,7 @@ export function mountTitleStage(
         []
       );
       for (const id of SHIP_KIT_IDS) {
-        painter.draw(stagePortraitFrame(id, PORTRAIT_WIDTH, PORTRAIT_HEIGHT), 1);
+        painter.draw(stagePortraitFrame(id, loadout, PORTRAIT_WIDTH, PORTRAIT_HEIGHT), 1);
         out[id] = bitmap.toDataURL('image/png');
       }
       bitmap.width = 0;

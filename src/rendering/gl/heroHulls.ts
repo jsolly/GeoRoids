@@ -9,13 +9,16 @@
  * slopes, and how its bells and guns light its plating. The painted markings
  * come from `shipDetail.ts`. The maps never change afterwards, so a hull costs
  * four draws a frame: its shadow, its light in the scene, its tile and its quad.
+ * A refitted ship is one model like any other (`shipFits.ts`), so it costs the
+ * same; only the most recently flown models keep their maps.
  */
 
 import type { GpuResources } from '../gpuResources';
-import { type MeshEntry, meshAtlas } from '../scene/meshes';
+import type { MeshEntry } from '../scene/meshes';
 import { HERO_SLOTS, MESH_RIM, MESH_ROW, type SceneFrame } from '../scene/sceneFrame';
 import { SHADOW_DIRECTION } from '../scene/shading';
 import { paintShipDetail, type ShipLamps, shipLamps } from '../scene/shipDetail';
+import { meshAt } from '../scene/shipFits';
 import { FULLSCREEN_VERTEX } from './glShaders';
 import {
   HERO_FRAGMENT,
@@ -49,6 +52,9 @@ const PAD = 3;
 const RIM = { width: 0.03, gain: 0.26 } as const;
 /** How far a level hull's shadow falls from it, in hull radii, and how far a full bank slides it. */
 const SHADOW = { offset: 0.2, bankSlide: 0.22 } as const;
+
+/** Models whose maps are kept, the longest unflown dropped first: every hull of a frame, and a few to spare. */
+const MAPS_KEPT = HERO_SLOTS + 4;
 
 interface SurfaceMaps {
   readonly surface: WebGLTexture;
@@ -88,9 +94,10 @@ export class HeroHulls {
   /** The multisampled target every hull is lit into, then the resolved tile of each slot. */
   private readonly samplesFbo: WebGLFramebuffer;
   private readonly tiles: HeroTile[] = [];
-  /** Baked maps by the model's first atlas vertex. */
-  private readonly maps = new Map<number, SurfaceMaps>();
-  private readonly entries = new Map<number, MeshEntry>();
+  /** Baked maps by model, the most recently flown last. */
+  private readonly maps = new Map<MeshEntry, SurfaceMaps>();
+  /** The maps of each hull that holds a tile this frame. */
+  private readonly hullMaps: SurfaceMaps[] = [];
   private count = 0;
   private readonly heroRow = new Int32Array(HERO_SLOTS);
   private readonly sizes = new Float32Array(HERO_SLOTS);
@@ -104,9 +111,6 @@ export class HeroHulls {
     private readonly meshTexture: WebGLTexture,
     private readonly meshRows: WebGLBuffer
   ) {
-    for (const entry of Object.values(meshAtlas().entries)) {
-      this.entries.set(entry.base, entry);
-    }
     this.hull = this.link(HERO_VERTEX, HERO_FRAGMENT, [
       'u_view',
       'u_time',
@@ -263,8 +267,7 @@ export class HeroHulls {
       if (alpha <= 0) {
         continue;
       }
-      const maps = this.maps.get(rows[o + 4] as number) as SurfaceMaps;
-      gl.bindTexture(gl.TEXTURE_2D, maps.surface);
+      gl.bindTexture(gl.TEXTURE_2D, (this.hullMaps[i] as SurfaceMaps).surface);
       gl.uniform4f(
         u.u_place,
         rows[o] as number,
@@ -302,10 +305,18 @@ export class HeroHulls {
       this.tiles.push({ texture, fbo: this.target(texture) });
     }
     for (let i = 0; i < this.count; i++) {
-      const base = frame.meshes[(this.heroRow[i] as number) * MESH_ROW + 4] as number;
-      if (!this.maps.has(base)) {
-        this.maps.set(base, this.bake(this.entries.get(base) as MeshEntry));
+      const model = meshAt(frame.meshes[(this.heroRow[i] as number) * MESH_ROW + 4] as number);
+      const maps = this.maps.get(model) ?? this.bake(model);
+      this.maps.delete(model);
+      this.maps.set(model, maps);
+      this.hullMaps[i] = maps;
+    }
+    for (const [model, { surface, lamps, detail }] of this.maps) {
+      if (this.maps.size <= MAPS_KEPT) {
+        break;
       }
+      this.maps.delete(model);
+      this.owner.releaseTargets([surface, lamps, detail], [], []);
     }
   }
 
@@ -334,13 +345,12 @@ export class HeroHulls {
     gl.clearDepth(1);
     for (let i = 0; i < this.count; i++) {
       const row = this.heroRow[i] as number;
-      const o = row * MESH_ROW;
       const size = this.sizes[i] as number;
       const t = i * 4;
       gl.bindFramebuffer(gl.FRAMEBUFFER, this.samplesFbo);
       gl.viewport(0, 0, size, size);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-      const maps = this.maps.get(frame.meshes[o + 4] as number) as SurfaceMaps;
+      const maps = this.hullMaps[i] as SurfaceMaps;
       gl.activeTexture(gl.TEXTURE1);
       gl.bindTexture(gl.TEXTURE_2D, maps.surface);
       gl.activeTexture(gl.TEXTURE2);

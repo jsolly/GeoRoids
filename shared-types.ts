@@ -2,6 +2,7 @@
 // These types are used in network communication and should be identical on both sides
 
 import type { SatelliteTypeId } from './shared/eoSatellites';
+import type { ShipLoadout } from './shared/loadout';
 
 export type DiagnosticLogRecord = {
   version: 1;
@@ -660,6 +661,8 @@ export interface ServerEntityData {
   haulerUtility?: HaulerUtilityId;
   /** Equipped Scout utility. Omitted on other kits. Missing means mineral scan. */
   scoutUtility?: ScoutUtilityId;
+  /** Mounted ship modules (`shared/loadout.ts`). Every pilot row carries it. */
+  loadout?: ShipLoadout;
   playerMotion?: PlayerMotionState;
 }
 
@@ -712,6 +715,7 @@ export type ClientWireMessage =
   | { type: 'setHaulerUtility'; id: string; data: { utilityId: HaulerUtilityId } }
   | { type: 'setScoutUtility'; id: string; data: { utilityId: ScoutUtilityId } }
   | { type: 'buyStoreItem'; id: string; data: { offerId: string } }
+  | { type: 'setLoadout'; id: string; data: { loadout: ShipLoadout } }
   | { type: 'travelFurnace'; id: string; data: { destinationId: string } }
   | PingMessage;
 
@@ -726,6 +730,7 @@ export type ClientGameplayMessage = Extract<
       | 'setHaulerUtility'
       | 'setScoutUtility'
       | 'buyStoreItem'
+      | 'setLoadout'
       | 'travelFurnace'
       | 'snapshotResync';
   }

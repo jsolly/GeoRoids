@@ -29,7 +29,7 @@ import {
   STAR_DUST,
   shadedReliefFor,
 } from './floorLook';
-import { type MeshEntry, meshAtlas } from './meshes';
+import { meshAtlas } from './meshes';
 import { MESH_FLOATS_PER_VERTEX, MESH_MATERIAL } from './meshGeometry';
 import { assembleVertex, orientVertex, placeVertex } from './meshPlacement';
 import {
@@ -93,6 +93,7 @@ import {
   shadeFacet,
   tonemapShoulder,
 } from './shading';
+import { meshAt } from './shipFits';
 
 export type SceneCanvasContext = Pick<
   CanvasRenderingContext2D,
@@ -726,7 +727,7 @@ export class CanvasSceneRenderer {
       const o = i * MESH_ROW;
       const d = frame.meshes;
       const base = d[o + 4] as number;
-      const entry = entryAt(base);
+      const entry = meshAt(base);
       const scale = d[o + 2] as number;
       const angle = d[o + 3] as number;
       const lift = d[o + 7] as number;
@@ -1452,19 +1453,3 @@ function facetNormal(out: [number, number, number, number]): void {
   out[1] = (ny / length) * sign;
   out[2] = (nz / length) * sign;
 }
-
-function entryAt(base: number): MeshEntry {
-  if (!entriesByBase) {
-    entriesByBase = new Map();
-    for (const entry of Object.values(meshAtlas().entries)) {
-      entriesByBase.set(entry.base, entry);
-    }
-  }
-  const entry = entriesByBase.get(base);
-  if (entry === undefined) {
-    throw new Error(`No mesh starts at atlas vertex ${base}`);
-  }
-  return entry;
-}
-
-let entriesByBase: Map<number, MeshEntry> | null = null;

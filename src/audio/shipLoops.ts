@@ -12,6 +12,8 @@
  * speed tears the air (`pass-by`).
  */
 import { DAMAGE, LASER, SHIP } from '../../shared/constants/gameplay';
+import type { ShipLoadout } from '../../shared/loadout';
+import { loadoutTowPull } from '../../shared/loadoutStats';
 import {
   TOW_SPRING,
   towCargoInvMass,
@@ -51,6 +53,7 @@ interface LocalShip {
   position: Position;
   towCable: TowCable | null;
   lasers: readonly Bolt[];
+  loadout?: ShipLoadout | undefined;
 }
 
 /** A slack cable still sways and ticks a little. */
@@ -561,12 +564,13 @@ function updateWingmen(wingmen: readonly WingmanShip[]): void {
 
 /** The tension the shared spring gives the cable, as a share of its cap, over a slack floor. */
 function cableTension(ship: LocalShip, cargo: Cargo, cable: TowCable): number {
+  const pull = loadoutTowPull(ship);
   const tension = towTension(
-    { position: ship.position, velocity: ship.velocity, invMass: towHullInvMass(ship.kitId) },
+    { position: ship.position, velocity: ship.velocity, invMass: towHullInvMass(ship), pull },
     { position: cargo.position, velocity: cargo.velocity, invMass: towCargoInvMass(cargo) },
     cable.restLength
   );
-  return SLACK_TENSION + (1 - SLACK_TENSION) * (tension / TOW_SPRING.TENSION_CAP);
+  return SLACK_TENSION + (1 - SLACK_TENSION) * (tension / (TOW_SPRING.TENSION_CAP * pull));
 }
 
 interface EngineState {

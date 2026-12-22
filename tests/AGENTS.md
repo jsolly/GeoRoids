@@ -122,7 +122,7 @@ passes or fails the same way on every run and every machine:
   deadline, and a debug report request there has none either; Vitest's hook timeout bounds a
   hang.
 - Browser scenarios hold the page's clock and its randomness: `heldPage(context, seed)` in
-  `tests/helpers/browser.ts` installs Playwright's `page.clock` and pauses it before `goto`, and
+  `tests/helpers/browser.ts` starts Playwright's `page.clock` already paused before `goto`, and
   replaces the page's `Math.random` with a generator seeded by `seed` (so the client's spawn point
   and every other draw repeat; give each page in a scenario its own seed). `Frames` plays in
   lockstep, one game frame at a time: the pages run the frame with `page.clock.runFor` one after

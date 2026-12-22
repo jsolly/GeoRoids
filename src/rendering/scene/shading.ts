@@ -210,8 +210,8 @@ const MATERIAL_LOOK = {
   /** Paint deepens the identity color by this power, so pastel crew colors read saturated. */
   paintPower: 1.7,
   paintGloss: 1.35,
-  /** A plate gap: near black, with no shine to give its depth away. */
-  seamBase: [0.03, 0.045, 0.06] as Rgb,
+  /** A plate gap: a deep shade of the hull's own color, with no shine to give its depth away. */
+  seamShade: 0.2,
   trimGain: 1.9,
   /** Trims reach full strength at this glow, so idling engines leave the running lights on. */
   trimGlowScale: 2.5,
@@ -260,7 +260,7 @@ export function resolveSurface(
       out.base[c] = id ** MATERIAL_LOOK.paintPower * albedo * tone;
       out.emissive[c] = 0;
     } else if (material === 7) {
-      out.base[c] = MATERIAL_LOOK.seamBase[c];
+      out.base[c] = id * albedo * MATERIAL_LOOK.seamShade;
       out.emissive[c] = 0;
     } else {
       out.base[c] = id * albedo * tone;
@@ -308,7 +308,7 @@ void resolveSurface(float material, float jitter, vec3 identity, float albedo, f
     base = pow(identity, vec3(${glslFloat(MATERIAL_LOOK.paintPower)})) * albedo * tone;
     surfaceGloss = ${glslFloat(MATERIAL_LOOK.paintGloss)};
   } else if (material == 7.0) {
-    base = ${glslVec3(MATERIAL_LOOK.seamBase)};
+    base = identity * albedo * ${glslFloat(MATERIAL_LOOK.seamShade)};
     surfaceGloss = 0.0;
   } else {
     base = identity * albedo * tone;

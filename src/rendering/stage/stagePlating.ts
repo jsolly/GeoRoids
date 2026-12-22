@@ -35,11 +35,11 @@ export interface HullFacet {
 /** Plating scale, in model radii. */
 const PLATE = {
   /** Plate length along the hull and width across it. */
-  length: 0.21,
-  width: 0.135,
+  length: 0.3,
+  width: 0.18,
   /** Half the dark gap between two plates, and the bevel inside it. */
-  seam: 0.0028,
-  bevel: 0.0075,
+  seam: 0.0018,
+  bevel: 0.006,
   /** How far a bevel turns away from its plate's face. */
   bevelTurn: 0.75,
   /** Facets smaller than this keep a single face: they are already fine detail. */
@@ -395,9 +395,4 @@ export function plateHull(facets: readonly HullFacet[], seed: number): StageTria
     }
   }
   return out;
-}
-
-/** A plate polygon whose every edge is a seam. */
-export function seamed(points: readonly Vec3[], edge = 0): Corner[] {
-  return points.map((p) => ({ p, edge, seam: true }));
 }

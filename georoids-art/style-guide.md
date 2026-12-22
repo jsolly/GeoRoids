@@ -269,7 +269,8 @@ play uses it.
   cap. Up close a bare facet reads as cut paper, so a stage hull's large facets
   are cut into beveled plates with dark seams, bare-metal plates and louvred
   vents (`stagePlating.ts`), over a belly drawn in to a keel; the outline and the
-  facets' own planes never move. The exploded view moves modules along their
+  facets' own planes never move. The live Canvas 2D stage draws the same forms
+  uncut, since it shades every facet on the main thread each frame. The exploded view moves modules along their
   mount axes in 3D.
 - **Stage.** The model sits on a measured grid with fore and port axis labels,
   in GeoRoids' colors, over the contour floor or the dark backdrop; the

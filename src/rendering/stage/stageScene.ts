@@ -787,11 +787,16 @@ const POOLS = [
   { along: 0.84, side: -260, width: 380, color: '#A855F7', intensity: 0.2 },
 ].map((pool) => ({ ...pool, color: hexToRgb(pool.color) }));
 
-export function stageMeshes(): Record<StageMeshKey, StageMesh> {
+/**
+ * The stage's models. `plated` cuts the hulls and pads into machined plates: WebGL2 and the ship
+ * cards' portraits draw them, while the live Canvas 2D stage, which shades, sorts and fills every
+ * facet on the main thread each frame, takes the same forms uncut.
+ */
+export function stageMeshes(plated: boolean): Record<StageMeshKey, StageMesh> {
   return {
-    scout: stageShipMesh('scout'),
-    hauler: stageShipMesh('hauler'),
-    pedestal: stagePedestalMesh(),
+    scout: stageShipMesh('scout', plated),
+    hauler: stageShipMesh('hauler', plated),
+    pedestal: stagePedestalMesh(plated),
     'pedestal-ring': stagePedestalRingMesh(),
     turntable: stageTurntableMesh(),
     'turntable-lights': stageTurntableLightsMesh(),

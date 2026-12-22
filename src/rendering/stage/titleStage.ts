@@ -100,7 +100,7 @@ interface StageBackend {
 
 function createBackend(
   canvas: HTMLCanvasElement,
-  meshes: Readonly<Record<StageMeshKey, StageMesh>>
+  plated: Readonly<Record<StageMeshKey, StageMesh>>
 ): StageBackend | null {
   const floor = stageFloorLines();
   const grids = stageGrids();
@@ -114,7 +114,7 @@ function createBackend(
       powerPreference: 'high-performance',
     });
     if (gl) {
-      const renderer = new GlStageRenderer(gl, meshes, floor, grids, stars);
+      const renderer = new GlStageRenderer(gl, plated, floor, grids, stars);
       return { draw: (frame, dpr) => renderer.draw(frame, dpr), dispose: () => renderer.dispose() };
     }
   }
@@ -122,7 +122,7 @@ function createBackend(
   if (!context) {
     return null;
   }
-  const renderer = new CanvasStageRenderer(context, meshes, floor, grids, stars);
+  const renderer = new CanvasStageRenderer(context, stageMeshes(false), floor, grids, stars);
   return { draw: (frame, dpr) => renderer.draw(frame, dpr), dispose() {} };
 }
 
@@ -135,9 +135,9 @@ export function mountTitleStage(
   const scene = new TitleStageScene(kit, motionAllowed);
   let motion = motionAllowed;
   let backend: StageBackend | null = null;
-  const meshes = stageMeshes();
+  const plated = stageMeshes(true);
   try {
-    backend = createBackend(canvas, meshes);
+    backend = createBackend(canvas, plated);
   } catch (error) {
     // The title still works without its hero shot: the menu sits on the dark backdrop.
     logger.error(
@@ -366,7 +366,7 @@ export function mountTitleStage(
       const bare: StageLines = { segments: new Float32Array(0), index: new Uint8Array(0) };
       const painter = new CanvasStageRenderer(
         context,
-        meshes,
+        plated,
         { segments: bare.segments, ink: new Float32Array(0) },
         { deck: bare, scout: bare, hauler: bare },
         []

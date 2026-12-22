@@ -24,7 +24,6 @@ import {
   plateHull,
   pushPlate,
   type StageTriangle,
-  seamed,
   type Vec3,
 } from './stagePlating';
 
@@ -50,7 +49,11 @@ class StageMeshBuilder {
   private readonly triangles: StageTriangle[] = [];
   private facets = 0;
 
-  constructor(private readonly seed: number) {}
+  /** `plated` false leaves plates and hulls uncut: a seventh of the facets. */
+  constructor(
+    private readonly seed: number,
+    private readonly plated = true
+  ) {}
 
   /**
    * One flat facet. `up` orients it: +1 faces it toward +z (the default for
@@ -88,11 +91,15 @@ class StageMeshBuilder {
 
   /** A flat machined plate facing up: a dark seam and a lit bevel run round its edge. */
   plate(points: readonly Vec3[], material: number, jitter: number, scale: number): void {
-    pushPlate(this.triangles, seamed(points), [0, 0, 1], material, jitter, scale);
+    const corners = points.map((p) => ({ p, edge: 0, seam: this.plated }));
+    pushPlate(this.triangles, corners, [0, 0, 1], material, jitter, scale);
   }
 
   /** Cut every facet so far into hull plates (`stagePlating.ts`). */
   plateHull(): void {
+    if (!this.plated) {
+      return;
+    }
     const facets = this.triangles.map((triangle): HullFacet => {
       const material = Math.floor(triangle.tone + 0.001);
       return {
@@ -152,13 +159,13 @@ class StageMeshBuilder {
 
 /**
  * A play ship as a stage model: the atlas facets at full height, plus a hull
- * wall under the outline, all cut into machined plates. Radius stays 1, so
+ * wall under the outline, all cut into machined plates when `plated`. Radius stays 1, so
  * instance scale is the hull radius.
  */
-export function stageShipMesh(id: MeshId): StageMesh {
+export function stageShipMesh(id: MeshId, plated: boolean): StageMesh {
   const atlas = meshAtlas();
   const entry = atlas.entries[id];
-  const builder = new StageMeshBuilder(entry.base + 7);
+  const builder = new StageMeshBuilder(entry.base + 7, plated);
   const source = atlas.vertices;
   const stride = MESH_FLOATS_PER_VERTEX;
   const corner = (index: number): Vec3 => {
@@ -278,8 +285,8 @@ const DECK_MARKS = 4;
  * A landing pad of radius 1: a deck of machined plates with landing marks, a lit bevel, and a
  * skirt with a lamp recessed between its buttresses. Its light ring is separate.
  */
-export function stagePedestalMesh(): StageMesh {
-  const builder = new StageMeshBuilder(401);
+export function stagePedestalMesh(plated: boolean): StageMesh {
+  const builder = new StageMeshBuilder(401, plated);
   const h = PEDESTAL_HEIGHT;
   const at = (radius: number, angle: number, z: number): Vec3 => [
     Math.cos(angle) * radius,

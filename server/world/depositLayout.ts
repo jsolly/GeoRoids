@@ -125,9 +125,13 @@ function placeReflectiveClusters(rocks: AsteroidData[], x: number, y: number): v
         )
       ),
     };
-    // At the circular rim, keep the original group rather than placing a
-    // pocket partly outside the playable world.
-    if (Math.hypot(center.x, center.y) + extent > WORLD.radius) {
+    // At the circular rim and beside the launch point, keep the original group rather than
+    // placing a pocket partly outside the playable world or over Town Square.
+    const fromLaunch = Math.hypot(center.x, center.y);
+    if (
+      fromLaunch + extent > WORLD.radius ||
+      fromLaunch - extent < DEPOSIT_FIELD.LAUNCH_CLEARANCE
+    ) {
       continue;
     }
     for (const [index, placement] of layoutReflectiveCluster(center).entries()) {
@@ -256,8 +260,9 @@ export function sectorDeposits(seed: number, x: number, y: number): AsteroidData
     // Keep the launch area navigable; nearby deposits still fit inside the first
     // scan. Sectors meet at the origin, so a radial push never changes sector.
     const fromLaunch = Math.hypot(position.x, position.y);
-    if (fromLaunch < DEPOSIT_FIELD.LAUNCH_CLEARANCE) {
-      const scale = DEPOSIT_FIELD.LAUNCH_CLEARANCE / Math.max(fromLaunch, 1e-6);
+    const clear = DEPOSIT_FIELD.LAUNCH_CLEARANCE + size;
+    if (fromLaunch < clear) {
+      const scale = clear / Math.max(fromLaunch, 1e-6);
       position = { x: position.x * scale, y: position.y * scale };
     }
     rocks.push({

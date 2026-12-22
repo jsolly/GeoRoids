@@ -243,8 +243,8 @@ test('A pilot can keep telling a crewmate by the same color after another crewma
   const observer = await openGame(browser, game, 'desktop', 31);
   const frames = new Frames([observer.page], game);
   const crew: Awaited<ReturnType<typeof crewmateOverWire>>[] = [];
-  const joins = async (name: string) => {
-    const mate = await crewmateOverWire(game, name);
+  const joins = async (name: string, resumeToken?: string) => {
+    const mate = await crewmateOverWire(game, name, resumeToken);
     crew.push(mate);
     return mate;
   };
@@ -273,7 +273,8 @@ test('A pilot can keep telling a crewmate by the same color after another crewma
     lyra.wire.send({ type: 'leave', data: {} });
     expect(await colorsOf(1)).toEqual({ Orion: 'pink' });
 
-    await joins('Lyra');
+    const back = await joins('Lyra', lyra.resumeToken);
+    expect(back.id).toBe(lyra.id);
     expect(await colorsOf(2)).toEqual(together);
 
     expect(await observer.seen.decodeFailures()).toEqual([]);

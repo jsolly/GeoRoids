@@ -17,7 +17,7 @@ function normalize3(x: number, y: number, z: number): Rgb {
 }
 
 /** Direction toward the one world-fixed key light, upper left, about 35° above the plane. */
-const KEY_LIGHT: Readonly<Rgb> = normalize3(-0.55, -0.62, 0.58);
+export const KEY_LIGHT: Readonly<Rgb> = normalize3(-0.55, -0.62, 0.58);
 const HEX_COLOR = /^#[0-9a-fA-F]{6}$/u;
 /** Rim lights silhouette faces turned toward the lower right, away from the key. */
 export const RIM_DIRECTION = (() => {

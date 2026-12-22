@@ -32,7 +32,7 @@ import { shouldDrawShipHull } from '../../entities/ship/shipUtils';
 import { currentTerrainFloor } from '../../physics/terrain/terrainSession';
 import { visibleContourLayers } from '../contourRenderer';
 import { crewCallsigns } from '../crewCallsigns';
-import { CONTOUR_LOCK_LOOK, FLOOR_LIGHT, floorTintFor } from './floorLook';
+import { CONTOUR_LOCK_LOOK, dustStreak, FLOOR_LIGHT, floorReliefFor } from './floorLook';
 import { emitFurnaces } from './furnaceScene';
 import { eoMeshId, type MeshId, meshAtlas } from './meshes';
 import { PARTICLE_KIND, type ParticleKind } from './particles';
@@ -302,6 +302,8 @@ export class SceneBuilder {
   private flameCarry = 0;
   private readonly streamlines = new StreamlineTrails();
   /** The lock the floor last showed: a new lock pulses, a released one fades. */
+  /** Where the camera was last frame, for the star dust's speed streak. */
+  private readonly lastCamera = { seen: false, x: 0, y: 0 };
   private readonly lockMemory = {
     locked: false,
     level: 0,
@@ -447,6 +449,7 @@ export class SceneBuilder {
     this.pendingBreaks.length = 0;
     this.flameCarry = 0;
     this.streamlines.clear();
+    this.lastCamera.seen = false;
     this.lockMemory.locked = false;
     this.lockMemory.engagedAt = Number.NEGATIVE_INFINITY;
     this.lockMemory.releasedAt = Number.NEGATIVE_INFINITY;
@@ -461,7 +464,7 @@ export class SceneBuilder {
     events.explosions = 0;
     events.localExploded = false;
     const local = inputs.localPlayer.ship;
-    this.floor(frame, local.position, inputs.contourFocus);
+    this.floor(frame, local, inputs.contourFocus, inputs.dtMs);
     this.wakes(frame, inputs);
     this.rocks(frame, inputs.roids, inputs.nowMs, inputs.dtMs);
     this.court(frame);
@@ -478,14 +481,35 @@ export class SceneBuilder {
     return events;
   }
 
-  private floor(frame: SceneFrame, center: Position, focus: SceneInputs['contourFocus']): void {
+  private floor(
+    frame: SceneFrame,
+    ship: SceneInputs['localPlayer']['ship'],
+    focus: SceneInputs['contourFocus'],
+    dtMs: number
+  ): void {
+    const center = ship.position;
+    const camera = this.lastCamera;
+    if (camera.seen) {
+      dustStreak(
+        frame.view.centerX - camera.x,
+        frame.view.centerY - camera.y,
+        dtMs / 1000,
+        frame.dustStreak
+      );
+    } else {
+      frame.dustStreak[0] = 0;
+      frame.dustStreak[1] = 0;
+    }
+    camera.seen = true;
+    camera.x = frame.view.centerX;
+    camera.y = frame.view.centerY;
     const view = frame.view;
     const viewport = { width: view.width / view.zoom, height: view.height / view.zoom };
     const viewCenter = { x: view.centerX, y: view.centerY };
     frame.contours = visibleContourLayers(viewCenter, viewport, 1);
     const terrain = currentTerrainFloor();
-    frame.floor = terrain ? floorTintFor(terrain.heights) : null;
-    this.lockFocus(frame, center, focus);
+    frame.floor = terrain ? floorReliefFor(terrain.heights) : null;
+    this.lockFocus(frame, center, focus, ship.angle, ship.r);
     this.boundary(frame);
   }
 
@@ -494,7 +518,13 @@ export class SceneBuilder {
    * frame it lands and sends a pulse out along the rail (a hop to another level
    * pulses again); a capture in reach breathes softly; a released lock fades.
    */
-  private lockFocus(frame: SceneFrame, center: Position, focus: SceneInputs['contourFocus']): void {
+  private lockFocus(
+    frame: SceneFrame,
+    center: Position,
+    focus: SceneInputs['contourFocus'],
+    angle: number,
+    radius: number
+  ): void {
     const look = CONTOUR_LOCK_LOOK;
     const memory = this.lockMemory;
     const time = frame.time;
@@ -503,12 +533,14 @@ export class SceneBuilder {
     if (focus?.locked && level !== null) {
       if (!memory.locked || memory.level !== level) {
         memory.engagedAt = time;
+        this.lockBurst(frame, center, angle, radius, true);
       }
       memory.locked = true;
       memory.level = level;
     } else if (memory.locked) {
       memory.locked = false;
       memory.releasedAt = time;
+      this.lockBurst(frame, center, angle, radius, false);
     }
     const released = (time - memory.releasedAt) / look.releaseSeconds;
     const fading = !memory.locked && released >= 0 && released < 1 ? (1 - released) ** 2 : 0;
@@ -543,6 +575,90 @@ export class SceneBuilder {
     out.color[0] = crew[0];
     out.color[1] = crew[1];
     out.color[2] = crew[2];
+  }
+
+  /**
+   * The lock's hit, under the hull: on engage a flash where the hull meets the
+   * rail, a ring snapping out and sparks thrown both ways along the rail; on
+   * release a softer ring that lets the light go. Effect particles sit under
+   * every body, so the hull's silhouette stays on top.
+   */
+  private lockBurst(
+    frame: SceneFrame,
+    center: Position,
+    angle: number,
+    radius: number,
+    engage: boolean
+  ): void {
+    const look = CONTOUR_LOCK_LOOK.burst;
+    const crew = CREW_LOOK.local.identity;
+    const { x, y } = center;
+    if (!engage) {
+      this.particle(
+        frame,
+        PARTICLE_KIND.ring,
+        x,
+        y,
+        0,
+        0,
+        look.releaseSeconds,
+        radius * 1.4,
+        radius * look.releaseRing,
+        crew,
+        0.55,
+        0
+      );
+      return;
+    }
+    this.particle(
+      frame,
+      PARTICLE_KIND.flash,
+      x,
+      y,
+      0,
+      0,
+      look.flashSeconds,
+      radius * look.flashSize,
+      radius,
+      SPARK,
+      0.9,
+      0
+    );
+    this.particle(
+      frame,
+      PARTICLE_KIND.ring,
+      x,
+      y,
+      0,
+      0,
+      look.ringSeconds,
+      radius * 1.1,
+      radius * look.ring,
+      crew,
+      1,
+      0
+    );
+    const forwardX = Math.cos(angle);
+    const forwardY = -Math.sin(angle);
+    for (let i = 0; i < look.sparks; i++) {
+      const way = i % 2 === 0 ? 1 : -1;
+      const sideways = (this.random() - 0.5) * 0.5;
+      const speed = look.sparkSpeed * (0.6 + this.random() * 0.6);
+      this.particle(
+        frame,
+        PARTICLE_KIND.spark,
+        x,
+        y,
+        (forwardX * way - forwardY * sideways) * speed,
+        (forwardY * way + forwardX * sideways) * speed,
+        0.2 + this.random() * 0.16,
+        1.8,
+        0.4,
+        i < 2 ? SPARK : crew,
+        1,
+        5
+      );
+    }
   }
 
   /** Every pilot riding the contour current trails streamline wakes in its crew color. */

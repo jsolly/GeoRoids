@@ -23,7 +23,7 @@ import {
   contourInk,
   contourRowKey,
   FLOOR_LIGHT_ROW,
-  type FloorTint,
+  type FloorRelief,
 } from '../scene/floorLook';
 import { meshAtlas } from '../scene/meshes';
 import { MESH_FLOATS_PER_VERTEX } from '../scene/meshGeometry';
@@ -153,6 +153,8 @@ export class GlSceneRenderer {
     | 'u_focusColor'
     | 'u_focusRail'
     | 'u_floorLit'
+    | 'u_floor'
+    | 'u_floorMap'
     | 'u_lights'
     | 'u_lightCount'
   >;
@@ -176,6 +178,7 @@ export class GlSceneRenderer {
     | 'u_floorMap'
     | 'u_void'
     | 'u_dustScale'
+    | 'u_dustStreak'
     | 'u_lights'
     | 'u_lightCount'
   >;
@@ -190,7 +193,7 @@ export class GlSceneRenderer {
   private readonly ink: ContourInkStyle = { color: [0, 0, 0], alpha: 0, halfWidth: 0, glow: 0 };
   private floorTexture: WebGLTexture | null = null;
   private floorDim = 0;
-  private floorSource: FloorTint | null = null;
+  private floorSource: FloorRelief | null = null;
   private readonly floorArray: WebGLVertexArrayObject;
   private readonly airArray: WebGLVertexArrayObject;
   private readonly lineBuffer: WebGLBuffer;
@@ -254,6 +257,8 @@ export class GlSceneRenderer {
       'u_focusColor',
       'u_focusRail',
       'u_floorLit',
+      'u_floor',
+      'u_floorMap',
       'u_lights',
       'u_lightCount',
     ]);
@@ -292,6 +297,7 @@ export class GlSceneRenderer {
       'u_floorMap',
       'u_void',
       'u_dustScale',
+      'u_dustStreak',
       'u_lights',
       'u_lightCount',
     ]);
@@ -567,6 +573,7 @@ export class GlSceneRenderer {
     gl.uniform1f(lu.u_widthScale as WebGLUniformLocation, 1 / view.zoom);
     gl.uniform1f(lu.u_glowAlpha as WebGLUniformLocation, CONTOUR_INK.glowAlpha);
     gl.uniform1f(lu.u_floorLit as WebGLUniformLocation, 1);
+    this.bindFloor(lu.u_floor as WebGLUniformLocation, lu.u_floorMap as WebGLUniformLocation);
     this.setLights(
       lu.u_lights as WebGLUniformLocation,
       lu.u_lightCount as WebGLUniformLocation,
@@ -761,21 +768,8 @@ export class GlSceneRenderer {
       view.width / (view.zoom * targets.width),
       1 / view.zoom
     );
-    const floor = this.floorSource;
-    gl.activeTexture(gl.TEXTURE2);
-    gl.bindTexture(gl.TEXTURE_2D, floor ? this.floorTexture : null);
-    gl.uniform1i(cu.u_floor as WebGLUniformLocation, 2);
-    if (floor) {
-      gl.uniform4f(
-        cu.u_floorMap as WebGLUniformLocation,
-        floor.originX,
-        floor.originY,
-        1 / floor.cell,
-        1 / floor.dim
-      );
-    } else {
-      gl.uniform4f(cu.u_floorMap as WebGLUniformLocation, 0, 0, 0, 0);
-    }
+    gl.uniform2f(cu.u_dustStreak as WebGLUniformLocation, frame.dustStreak[0], frame.dustStreak[1]);
+    this.bindFloor(cu.u_floor as WebGLUniformLocation, cu.u_floorMap as WebGLUniformLocation);
     this.setLights(
       cu.u_lights as WebGLUniformLocation,
       cu.u_lightCount as WebGLUniformLocation,
@@ -785,6 +779,21 @@ export class GlSceneRenderer {
     stats.drawCalls += 1;
     stats.drawCalls += this.heroes.drawQuads(frame, targets.bloomA, BLOOM_GAIN);
     gl.bindVertexArray(null);
+  }
+
+  /** Bind the current relief to texture unit 2 for the bound program, or mark it absent. */
+  private bindFloor(sampler: WebGLUniformLocation, map: WebGLUniformLocation): void {
+    const gl = this.gl;
+    const floor = this.floorSource;
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_2D, floor ? this.floorTexture : null);
+    gl.uniform1i(sampler, 2);
+    if (floor) {
+      gl.uniform4f(map, floor.originX, floor.originY, 1 / floor.cell, 1 / floor.dim);
+    } else {
+      gl.uniform4f(map, 0, 0, 0, 0);
+    }
+    gl.activeTexture(gl.TEXTURE0);
   }
 
   /** Upload this frame's floor lights to the bound program. */
@@ -913,8 +922,8 @@ export class GlSceneRenderer {
     this.frameStats.uploadedBytes += total * LINE_ROW * 4;
   }
 
-  /** Upload a patch's baked floor when the visible patch changes; nothing per frame otherwise. */
-  private syncFloor(floor: FloorTint | null): void {
+  /** Upload a patch's baked relief when the visible patch changes; nothing per frame otherwise. */
+  private syncFloor(floor: FloorRelief | null): void {
     if (floor === this.floorSource) {
       return;
     }
@@ -928,7 +937,8 @@ export class GlSceneRenderer {
       this.floorTexture = null;
     }
     if (!this.floorTexture) {
-      this.floorTexture = this.owner.texture(floor.dim, floor.dim, gl.RGBA8);
+      // Half floats filter linearly in WebGL2 without an extension.
+      this.floorTexture = this.owner.texture(floor.dim, floor.dim, gl.RGBA16F);
       this.floorDim = floor.dim;
       this.linear();
     }
@@ -941,10 +951,10 @@ export class GlSceneRenderer {
       floor.dim,
       floor.dim,
       gl.RGBA,
-      gl.UNSIGNED_BYTE,
-      floor.colors
+      gl.FLOAT,
+      floor.samples
     );
-    this.frameStats.uploadedBytes += floor.colors.byteLength;
+    this.frameStats.uploadedBytes += floor.samples.byteLength;
   }
 
   private link<Name extends string>(

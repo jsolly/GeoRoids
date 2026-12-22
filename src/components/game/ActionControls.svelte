@@ -380,11 +380,6 @@
     mask-composite: exclude;
   }
 
-  .touch-controls :global(.touch-contour-lock.is-active) {
-    border-color: var(--primary);
-    color: var(--primary-foreground);
-    background: var(--primary);
-  }
   .touch-controls :global(.touch-contour-lock:disabled) {
     cursor: not-allowed;
   }

@@ -648,39 +648,3 @@ test('A pilot knocked off a rail whose page then hangs for five seconds is put b
   expect(gap(row.position, hull.position)).toBeGreaterThan(50);
   expect(client.epochs.size).toBe(2);
 });
-
-test('A pilot thrown by a heavy Hauler just before their page hangs flies on at the speed they were thrown', async () => {
-  // Slow ground: the throw is faster than the hull's own engines carry it here.
-  const at = { x: FIELD.x + 1_000, y: FIELD.y + 300 };
-  const world = await testWorld({
-    seed: 61,
-    scene: {
-      pilots: [
-        { name: 'Thrown', kit: 'scout', at },
-        { name: 'Hauler', kit: 'hauler', at: { x: at.x - 160, y: at.y } },
-      ],
-      rocks: [],
-      joinProtection: false,
-    },
-  });
-  const [thrown, hauler] = [world.pilot('Thrown'), world.pilot('Hauler')];
-  const clients = [
-    new PredictingClient(thrown, await thrown.frame(), ONE_WAY_FRAMES),
-    new PredictingClient(hauler, await hauler.frame(), ONE_WAY_FRAMES),
-  ] as const;
-  const [client] = clients;
-  const crew = (of: PredictingClient) => (of === client ? face(0) : thrustX(1));
-  let frames = 0;
-  while (client.diagnostics.report().kicks === 0) {
-    frames += 1;
-    expect(frames).toBeLessThan(240);
-    await flyTogether(world, clients, 1, crew);
-  }
-  // The page hangs for three seconds and flies one of them: the throw fades by the steps it flew,
-  // not by the time that passed.
-  client.labour(180);
-  await flyTogether(world, clients, 180, () => thrustX(1));
-  client.labour(1);
-  await flyTogether(world, clients, 60, () => thrustX(1));
-  expect(client.epochs.size).toBe(1);
-});

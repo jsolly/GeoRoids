@@ -1291,30 +1291,20 @@ export class PlayerMotionService {
       continuing && heightLeft > heightLeftBefore
         ? CONTOUR_LOCK.railTolerance
         : CONTOUR_LOCK.hopRadius;
-    // Match the actual accelerated step, including its curved chord, rather than
-    // comparing slow flight against a full-speed turn.
+    // Each pose is sent by the step that flew it, so its velocity is the rail's
+    // guidance where that step began, at the speed the hull flew it.
     const actualSpeed = Math.hypot(pose.velocity.x, pose.velocity.y);
-    const alignmentAt = (position: Position) => {
-      const expected = contourRailVelocity(position, candidate, actualSpeed);
-      if (!expected) {
-        return null;
-      }
-      if (actualSpeed < 1e-6) {
-        return 1;
-      }
-      return (
-        (pose.velocity.x * expected.x + pose.velocity.y * expected.y) /
-        (actualSpeed * Math.hypot(expected.x, expected.y))
-      );
-    };
-    const before = alignmentAt({
-      x: pose.position.x - pose.velocity.x,
-      y: pose.position.y - pose.velocity.y,
-    });
-    // Taking a rail turns the velocity onto it at once, so a pose sent before
-    // the next flight step is aligned where it stands, not where it came from.
-    const at = alignmentAt(pose.position);
-    const alignment = before === null ? at : at === null ? before : Math.max(before, at);
+    const flown = contourRailVelocity(
+      { x: pose.position.x - pose.velocity.x, y: pose.position.y - pose.velocity.y },
+      candidate,
+      actualSpeed
+    );
+    const alignment = !flown
+      ? null
+      : actualSpeed < 1e-6
+        ? 1
+        : (pose.velocity.x * flown.x + pose.velocity.y * flown.y) /
+          (actualSpeed * Math.hypot(flown.x, flown.y));
     const reason =
       geometry.distance === null || geometry.distance > allowedDistance
         ? 'rail-distance'

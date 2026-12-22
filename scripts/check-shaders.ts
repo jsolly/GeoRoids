@@ -26,6 +26,8 @@ const PROGRAM_SOURCES = [
   'src/rendering/gl/heroShaders.ts',
   'src/rendering/stage/glStageRenderer.ts',
   'src/rendering/hangar/glHangarRenderer.ts',
+  'src/rendering/hangar/hero/glProgram.ts',
+  'src/rendering/hangar/hero/heroPass.ts',
 ];
 const ENTRY_ID = 'virtual:georoids-shader-check';
 const RESOLVED_ENTRY_ID = '\0georoids-shader-check';

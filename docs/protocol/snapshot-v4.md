@@ -109,7 +109,9 @@ rejection.
 Each `update` pose may carry `motionTick`, the server tick the browser
 flew it for by its snapshot clock (`src/network/prediction/netClock.ts`); the
 server checks a late pose against rocks rewound to that tick, at most
-`SHIP_CONTACT.MAX_REWIND_TICKS`, and refuses a negative or fractional value.
+`SHIP_CONTACT.MAX_REWIND_TICKS` (the 60 steps a page that paints late may owe),
+and refuses a negative or fractional value. The browser runs a rock whose
+snapshot is newer than the step it is flying back to that step the same way.
 Ship-on-rock contact for a hull its browser flies is read from these poses
 (`ContactCombat.poseContact`): the browser resolves the contact with the shared
 core, names each rock it bounced off since its last pose in `bounced` (ids, at

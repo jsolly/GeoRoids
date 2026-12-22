@@ -292,6 +292,45 @@ test('A parked pilot a drifting boulder runs into is carried off faster than a S
   expect(client.epochs.size).toBe(1);
 });
 
+test('A parked pilot a drifting boulder runs into while their page paints late is carried off on their own controls', async () => {
+  // A page that paints four times a second, and one that paints about once a second: each flies
+  // every step it owes at once, long after the snapshots of the boulder's drift reached it.
+  // Each scene ends before the boulder's blows wear the hull down to nothing.
+  for (const { oneWay, paintEvery, abeam } of [
+    { oneWay: 2, paintEvery: 15, abeam: 0 },
+    { oneWay: ONE_WAY_FRAMES, paintEvery: 55, abeam: 25 },
+  ]) {
+    const world = await testWorld({
+      seed: 60,
+      scene: {
+        pilots: [{ name: 'Scout', kit: 'scout', at: FIELD }],
+        rocks: [
+          {
+            id: 'boulder',
+            material: 'metal',
+            size: 45,
+            at: { x: FIELD.x - 105, y: FIELD.y + abeam },
+            velocity: { x: 2.2, y: 0 },
+          },
+        ],
+        joinProtection: false,
+      },
+    });
+    const scout = world.pilot('Scout');
+    const client = new PredictingClient(scout, await scout.frame(), oneWay);
+    await flyTogether(world, [client], 7, () => hold);
+    client.labour(paintEvery);
+    await flyTogether(world, [client], 100, () => hold);
+
+    const painted = `${paintEvery} frames a paint`;
+    expect(client.diagnostics.report().localContacts, painted).toBeGreaterThan(0);
+    const row = actor(latestFrame(scout), scout.id);
+    expect(row.health, painted).toBeGreaterThan(0);
+    expect(row.position.x, painted).toBeGreaterThan(FIELD.x + 50);
+    expect(client.epochs.size, painted).toBe(1);
+  }
+});
+
 test('A pilot shunted from behind by a crewmate sprinting a rail flies on, however late their page paints the blow', async () => {
   // Each case is a shunt whose blows reach the shunted browser differently: one by one as it
   // cruises, all at once after half a second unpainted, and in two snapshots within one stall.

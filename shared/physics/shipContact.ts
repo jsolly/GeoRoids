@@ -5,6 +5,7 @@ import type {
   ShipKitId,
   Velocity,
 } from '../../shared-types';
+import { MAX_CATCH_UP_TICKS } from '../gameClock';
 import { hullRadiusForKit } from '../shipKits';
 import { type ContactBody, type Separation, shipBodyInto } from './body';
 import { type ContactResult, resolveContact } from './contact';
@@ -25,8 +26,12 @@ export const SHIP_CONTACT = {
   POSE_SKIN: 4,
   /** Most rocks one pose may name as bounced off: more than ever fit around a hull at once. */
   MAX_BOUNCES: 16,
-  /** A late pose is checked against rocks rewound at most this many ticks. */
-  MAX_REWIND_TICKS: 30,
+  /**
+   * A late pose is checked against rocks rewound at most this many ticks: every
+   * step a page that paints late may owe, since it flies them all at once and
+   * each met the rocks of its own tick.
+   */
+  MAX_REWIND_TICKS: MAX_CATCH_UP_TICKS,
   /**
    * Fastest a knocked rock is assumed to move while its rewind window is
    * searched, so the broad-phase box still holds every rock that could have

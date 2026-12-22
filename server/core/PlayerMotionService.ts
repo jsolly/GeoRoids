@@ -157,7 +157,7 @@ interface UnfeltKick extends Velocity {
 }
 
 /** Poses remembered per pilot for its tow cable: half a second past the longest rewind. */
-const FLOWN_POSES = 64;
+const FLOWN_POSES = SHIP_CONTACT.MAX_REWIND_TICKS + GAME.FPS / 2;
 
 /**
  * The poses a pilot flew, by the tick each reports (`FreePose.tick`). A pose

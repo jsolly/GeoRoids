@@ -340,6 +340,10 @@
     opacity: 0;
     pointer-events: none;
   }
+  /* The radar's hint sets its own opacity, which outranks this layer. */
+  body[data-launch="flying"] .radar-map-hint {
+    visibility: hidden;
+  }
   body[data-launch="landed"] :is(#gameArea > :not(canvas), .field-hint) {
     transition: opacity 450ms ease-out;
   }

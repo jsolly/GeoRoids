@@ -154,6 +154,16 @@ Builders and critics act on these; the lead adopts the tools in `docs/asset-pipe
 
 - **`harness.lock` is only for recordings and live play.** On 2026-12-22 it had 13 jobs waiting, some for an hour. Run Vitest, `e2e` tests included, through `gate-slot.sh`: those scenarios step the world by hand, so a busy machine cannot change their result. Start a stack (`stack.mjs start`) with no lock, before you queue. Hold the lock for one capture command at a time, and queue only the scenarios you will look at.
 
+## Open faults seen in the joined round-3 game (2026-12-22)
+
+Each piece's next build fixes its own rows, then deletes them here.
+
+- **HUD:** an off-screen beacon draws over a crewmate who is still on screen; the "Enter" prompt covers the STORE sign and name tags; the "Town Square" label prints over ships; "1.0 km" sits outside the radar bezel and "670 m" runs into its rim on phones; the Town Square panel and Hangar button still use the plain dark style.
+- **Hangar:** with a slot selected, the tabs and the "Docked at" line are unreadable over the bright ship and floor lettering; on phones the Close button takes its own row and leaves an empty band.
+- **Title and launch:** ENTER UNIVERSE is cut off at 1280x720, 360x640 and 844x390; a new pilot drifted into a rock and lost 20 hull with no input, though a ship must stay parked and safe until its first input; two pilots can spawn on the same spot.
+- **Rocks:** the Canvas 2D twin draws thicker white rims than WebGL2; facet boundaries inside rocks step by one pixel on phones.
+- **Physics:** merge fda1708 and later (no conflicts in a trial merge); 3 of 3,904 sweep runs still cause one extra correction when a tab returns during a large latency jump and a very fast boulder lands.
+
 ## Disk space (John, 2026-12-22: "clean up as you go")
 
 - **Agents:** when your step ends, delete the scratch only you made and nobody will read again: code copies and mutation trees, `git worktree` checkouts (`git worktree remove`), rendered sounds, frame dumps and failed or superseded takes. Keep the takes the next capture agent or critic reads, and commit anything worth keeping first.

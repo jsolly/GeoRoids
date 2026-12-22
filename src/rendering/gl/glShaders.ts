@@ -71,6 +71,7 @@ layout(location = 3) in vec4 i_tail;  // b, alpha, occlusion, contour level and 
 uniform float u_pixel;      // world units per device pixel
 uniform float u_height;     // draw height for depth testing
 uniform float u_widthScale; // world units per row width unit
+uniform float u_floorLit;   // 1: the contour pass
 uniform vec3 u_focusLine;   // the lit contour level, its rail, the most light on it (0 = off)
 out vec2 v_local;
 out vec2 v_world;
@@ -95,7 +96,10 @@ void main() {
   float lockMax = focused * u_focusLine.z;
   float reach = halfWidth + ${glslFloat(CONTOUR_LOCK_LOOK.widen)} * u_widthScale * lockMax
     + glow * (1.0 + ${glslFloat(CONTOUR_LOCK_LOOK.glowGrowth)} * lockMax) * 2.5 + u_pixel * 1.5;
-  float along = mix(-reach, len + reach, a_corner.x);
+  // A contour runs on into its next segment within a few degrees, so its quad only has to fill
+  // the wedge between them; any other line needs room for the whole glow past its end.
+  float past = u_floorLit > 0.5 ? reach * 0.16 + u_pixel : reach;
+  float along = mix(-past, len + past, a_corner.x);
   v_local = vec2(along, a_corner.y * reach);
   vec2 world = a + t * along + n * a_corner.y * reach;
   v_world = world;
@@ -606,6 +610,7 @@ uniform float u_aspect;
 uniform float u_damage;
 uniform vec4 u_sceneRect;
 uniform vec4 u_world;    // view center x, y, visible world width, height
+uniform sampler2D u_floorControls;
 uniform vec4 u_floorMap; // relief origin x, y, samples per world unit, 1 / samples per side (0: no floor)
 uniform vec3 u_void;
 uniform vec2 u_dustScale; // world units per device pixel, world units per CSS pixel
@@ -624,7 +629,7 @@ void main() {
   vec3 n = vec3(0.0, 0.0, 1.0);
   if (scene.a < 0.999) {
     if (u_floorMap.w > 0.0) {
-      vec4 relief = sampleRelief(u_floor, world, u_floorMap);
+      vec4 relief = sampleRelief(u_floor, u_floorControls, world, u_floorMap);
       n = reliefSampleNormal(relief);
       floorColor = shadeRelief(relief, world, u_world.xy, u_dustScale.x, n);
     }

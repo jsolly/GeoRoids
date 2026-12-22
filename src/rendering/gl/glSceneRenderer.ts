@@ -20,6 +20,7 @@ import {
   contourRowKey,
   FLOOR_LIGHT_ROW,
   type FloorRelief,
+  packFloorControls,
 } from '../scene/floorLook';
 import { meshAtlas } from '../scene/meshes';
 import { MESH_FLOATS_PER_VERTEX } from '../scene/meshGeometry';
@@ -158,6 +159,7 @@ export class GlSceneRenderer {
     | 'u_damage'
     | 'u_sceneRect'
     | 'u_world'
+    | 'u_floorControls'
     | 'u_floorMap'
     | 'u_void'
     | 'u_dustScale'
@@ -174,7 +176,7 @@ export class GlSceneRenderer {
   private contourCount = 0;
   private readonly contourSources: (readonly Segment[])[] = [];
   private readonly ink: ContourInkStyle = { color: [0, 0, 0], alpha: 0, halfWidth: 0, glow: 0 };
-  /** The relief twice: half floats the line shader filters, and full ones the composite fetches. */
+  /** The relief twice: half floats to filter, and the heights as full floats to fetch. */
   private floorTexture: WebGLTexture | null = null;
   private floorControls: WebGLTexture | null = null;
   private floorDim = 0;
@@ -279,6 +281,7 @@ export class GlSceneRenderer {
       'u_damage',
       'u_sceneRect',
       'u_world',
+      'u_floorControls',
       'u_floorMap',
       'u_void',
       'u_dustScale',
@@ -582,11 +585,7 @@ export class GlSceneRenderer {
     gl.uniform1f(lu.u_widthScale as WebGLUniformLocation, 1 / view.zoom);
     gl.uniform1f(lu.u_glowAlpha as WebGLUniformLocation, CONTOUR_INK.glowAlpha);
     gl.uniform1f(lu.u_floorLit as WebGLUniformLocation, 1);
-    this.bindFloor(
-      this.floorTexture,
-      lu.u_floor as WebGLUniformLocation,
-      lu.u_floorMap as WebGLUniformLocation
-    );
+    this.bindFloor(lu.u_floor as WebGLUniformLocation, lu.u_floorMap as WebGLUniformLocation);
     this.setLights(
       lu.u_lights as WebGLUniformLocation,
       lu.u_lightCount as WebGLUniformLocation,
@@ -774,11 +773,10 @@ export class GlSceneRenderer {
       1 / view.zoom
     );
     gl.uniform2f(cu.u_dustStreak as WebGLUniformLocation, frame.dustStreak[0], frame.dustStreak[1]);
-    this.bindFloor(
-      this.floorControls,
-      cu.u_floor as WebGLUniformLocation,
-      cu.u_floorMap as WebGLUniformLocation
-    );
+    this.bindFloor(cu.u_floor as WebGLUniformLocation, cu.u_floorMap as WebGLUniformLocation);
+    gl.activeTexture(gl.TEXTURE4);
+    gl.bindTexture(gl.TEXTURE_2D, this.floorSource ? this.floorControls : null);
+    gl.uniform1i(cu.u_floorControls as WebGLUniformLocation, 4);
     gl.activeTexture(gl.TEXTURE3);
     gl.bindTexture(gl.TEXTURE_2D, this.grain);
     gl.uniform1i(cu.u_grain as WebGLUniformLocation, 3);
@@ -794,15 +792,11 @@ export class GlSceneRenderer {
   }
 
   /** Bind the current relief to texture unit 2 for the bound program, or mark it absent. */
-  private bindFloor(
-    texture: WebGLTexture | null,
-    sampler: WebGLUniformLocation,
-    map: WebGLUniformLocation
-  ): void {
+  private bindFloor(sampler: WebGLUniformLocation, map: WebGLUniformLocation): void {
     const gl = this.gl;
     const floor = this.floorSource;
     gl.activeTexture(gl.TEXTURE2);
-    gl.bindTexture(gl.TEXTURE_2D, floor ? texture : null);
+    gl.bindTexture(gl.TEXTURE_2D, floor ? this.floorTexture : null);
     gl.uniform1i(sampler, 2);
     if (floor) {
       gl.uniform4f(map, floor.originX, floor.originY, 1 / floor.cell, 1 / floor.dim);
@@ -962,19 +956,12 @@ export class GlSceneRenderer {
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
       this.floorDim = floor.dim;
     }
-    for (const texture of [this.floorTexture, this.floorControls]) {
+    for (const [texture, texels] of [
+      [this.floorTexture, floor.samples],
+      [this.floorControls, packFloorControls(floor)],
+    ] as const) {
       gl.bindTexture(gl.TEXTURE_2D, texture);
-      gl.texSubImage2D(
-        gl.TEXTURE_2D,
-        0,
-        0,
-        0,
-        floor.dim,
-        floor.dim,
-        gl.RGBA,
-        gl.FLOAT,
-        floor.samples
-      );
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, floor.dim, floor.dim, gl.RGBA, gl.FLOAT, texels);
     }
     this.frameStats.uploadedBytes += floor.samples.byteLength * 2;
   }

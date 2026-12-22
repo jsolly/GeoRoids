@@ -82,7 +82,7 @@ const RELIEF = {
   /** Neighbourhood half width, in samples, the cavity is measured against. */
   cavityRadius: 3,
   /** How dark a full cavity gets, and how much a crest (the opposite) lifts toward the ridge tint. */
-  cavityShade: 0.5,
+  cavityShade: 0.4,
   crestLift: 0.3,
   /** Haze: world size of its largest wisps, coverage threshold and peak strength. */
   hazeScale: 2600,
@@ -826,6 +826,27 @@ const splineX = new Float64Array(4);
 const splineY = new Float64Array(4);
 
 /**
+ * The control heights as the GL composite reads them: the texel at (i, j) holds the heights
+ * at i, i + 1 of row j, then of row j + 1, so four fetches bring in a point's 4 × 4.
+ */
+export function packFloorControls(relief: FloorRelief): Float32Array {
+  const { samples, dim } = relief;
+  const packed = new Float32Array(dim * dim * 4);
+  for (let j = 0; j < dim; j++) {
+    const below = Math.min(dim - 1, j + 1);
+    for (let i = 0; i < dim; i++) {
+      const right = Math.min(dim - 1, i + 1);
+      const at = (j * dim + i) * 4;
+      packed[at] = samples[at] as number;
+      packed[at + 1] = samples[(j * dim + right) * 4] as number;
+      packed[at + 2] = samples[(below * dim + i) * 4] as number;
+      packed[at + 3] = samples[(below * dim + right) * 4] as number;
+    }
+  }
+  return packed;
+}
+
+/**
  * The relief at a world point: the cubic B-spline over its lattice, as the GL composite
  * reconstructs it (clamped to the patch).
  */
@@ -847,7 +868,14 @@ export function reliefAt(
   out.height = 0;
   out.slopeX = 0;
   out.slopeY = 0;
-  out.cavity = 0;
+  const fx = smoothstep(0, 1, u - i);
+  const fy = smoothstep(0, 1, v - j);
+  const corner = (j * dim + i) * 4 + 3;
+  const near = samples[corner] as number;
+  const far = samples[corner + dim * 4] as number;
+  out.cavity =
+    (near + ((samples[corner + 4] as number) - near) * fx) * (1 - fy) +
+    (far + ((samples[corner + dim * 4 + 4] as number) - far) * fx) * fy;
   for (let m = 0; m < 4; m++) {
     for (let k = 0; k < 4; k++) {
       const weight = (splineX[k] as number) * (splineY[m] as number);
@@ -856,7 +884,6 @@ export function reliefAt(
       out.height += weight * height;
       out.slopeX += ((splineSlopeX[k] as number) * (splineY[m] as number) * height) / cell;
       out.slopeY += ((splineX[k] as number) * (splineSlopeY[m] as number) * height) / cell;
-      out.cavity += weight * (samples[o + 3] as number);
     }
   }
   return out;
@@ -948,9 +975,10 @@ float hazeDensity(vec2 world) {
   return t * t * (3.0 - 2.0 * t);
 }
 // height, slope x, slope y (height per world unit), cavity: the exact surface, from the 4 x 4
-// control points round the point. The bake holds full floats, which are fetched, never filtered:
-// half floats and filter weights are too coarse to put a gentle slope's ledge on its line.
-vec4 sampleRelief(sampler2D bake, vec2 world, vec4 map) {
+// control heights round the point, packed 2 x 2 to a texel of the controls (packFloorControls).
+// They are full floats, fetched and never filtered: half floats and filter weights are too
+// coarse to put a gentle slope's ledge on its line. The cavity is soft enough for one tap.
+vec4 sampleRelief(sampler2D bake, sampler2D controls, vec2 world, vec4 map) {
   vec2 st = (world - map.xy) * map.z;
   vec2 cell = floor(st);
   vec2 f = st - cell;
@@ -960,15 +988,15 @@ vec4 sampleRelief(sampler2D bake, vec2 world, vec4 map) {
   vec4 wy = vec4(1.0 - 3.0 * f.y + 3.0 * f2.y - f3.y, 4.0 - 6.0 * f2.y + 3.0 * f3.y, 1.0 + 3.0 * f.y + 3.0 * f2.y - 3.0 * f3.y, f3.y) / 6.0;
   vec4 sx = vec4(-1.0 + 2.0 * f.x - f2.x, -4.0 * f.x + 3.0 * f2.x, 1.0 + 2.0 * f.x - 3.0 * f2.x, f2.x) * 0.5 * map.z;
   vec4 sy = vec4(-1.0 + 2.0 * f.y - f2.y, -4.0 * f.y + 3.0 * f2.y, 1.0 + 2.0 * f.y - 3.0 * f2.y, f2.y) * 0.5 * map.z;
-  ivec2 last = textureSize(bake, 0) - 1;
-  vec4 relief = vec4(0.0);
-  for (int m = 0; m < 4; m++) {
-    for (int k = 0; k < 4; k++) {
-      vec2 control = texelFetch(bake, clamp(ivec2(cell) + ivec2(k - 1, m - 1), ivec2(0), last), 0).xw;
-      relief += vec4(control.x * vec3(wx[k] * wy[m], sx[k] * wy[m], wx[k] * sy[m]), control.y * wx[k] * wy[m]);
-    }
-  }
-  return relief;
+  ivec2 at = ivec2(cell) - 1;
+  vec4 a = texelFetch(controls, at, 0);
+  vec4 b = texelFetch(controls, at + ivec2(2, 0), 0);
+  vec4 c = texelFetch(controls, at + ivec2(0, 2), 0);
+  vec4 d = texelFetch(controls, at + ivec2(2, 2), 0);
+  mat4 rows = mat4(vec4(a.xy, b.xy), vec4(a.zw, b.zw), vec4(c.xy, d.xy), vec4(c.zw, d.zw));
+  vec4 across = wx * rows;
+  float cavity = texture(bake, (cell + f2 * (3.0 - 2.0 * f) + 0.5) * map.w).w;
+  return vec4(dot(across, wy), dot(sx * rows, wy), dot(across, sy), cavity);
 }
 // One bilinear tap of the half-float bake: enough for a line fragment's normal.
 vec4 sampleReliefFast(sampler2D bake, vec2 world, vec4 map) {

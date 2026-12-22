@@ -8,7 +8,7 @@
  *     two seconds, a rock breaking, a tow latching, damage. Each holds its
  *     level for a while, then falls away linearly;
  *   - states that last (`setTowMotion`, `setNearbyPilots`, a travel route, a
- *     hunting spider) that keep a floor while they are true.
+ *     hunting spider, the launch's flight) that keep a floor while they are true.
  *
  * Future events (discoveries, traps, world events, a build finishing) play a
  * cue and give it a row in `CUE_ENERGY`: the level it lifts the score to and
@@ -59,6 +59,8 @@ interface Moment {
 const moments = new Map<string, Moment>();
 let towMotion: number | null = null;
 let nearbyPilots = 0;
+/** The launch is in flight: from Enter Universe until it sets the ship down in play. */
+let launchFlying = false;
 /** A moment this much above the current intensity re-reads the score at once. */
 const JUMP = 0.15;
 let onJump: (() => void) | undefined;
@@ -134,7 +136,7 @@ export function readMusicIntensity(now = performance.now()): number {
   if (towMotion !== null) {
     levels.push(0.5);
   }
-  if (isRouteMusicActive()) {
+  if (isRouteMusicActive() || launchFlying) {
     levels.push(0.36);
   }
   if (isMusicThreatActive()) {
@@ -148,10 +150,12 @@ export function readMusicIntensity(now = performance.now()): number {
 
 /**
  * Enter Universe: the pulse comes in under the launch swell and carries the dive, so the score
- * the ignition starts is already moving rather than a lone pad.
+ * the ignition starts is already moving rather than a lone pad. It lasts until the landing,
+ * however long a slow machine or a late server answer keeps the ship in the air.
  */
-export function noteLaunch(now = performance.now()): void {
-  noteMoment('launch', 0.36, LAUNCH_HOLD_SECONDS, now);
+export function noteLaunch(): void {
+  launchFlying = true;
+  onJump?.();
 }
 
 /**
@@ -159,11 +163,10 @@ export function noteLaunch(now = performance.now()): void {
  * the score's grid, and fall away to a cruise over the next few bars.
  */
 export function noteLanding(now = performance.now()): void {
+  launchFlying = false;
   noteMoment('landing', 0.76, LANDING_HOLD_SECONDS, now);
 }
 
-/** Seconds the launch's pulse holds: past the dive (`LAUNCH_DONE` in `stageScene.ts`, 2.9 s). */
-const LAUNCH_HOLD_SECONDS = 3.2;
 /** Two bars of the full band after the landing before it eases back to a cruise. */
 const LANDING_HOLD_SECONDS = 4;
 
@@ -189,4 +192,5 @@ export function resetMusicIntensity(): void {
   moments.clear();
   towMotion = null;
   nearbyPilots = 0;
+  launchFlying = false;
 }

@@ -34,6 +34,8 @@ export interface GameMenuView {
   };
   /** Lit renders of each hull from the menu stage, as image URLs; empty until they exist. */
   readonly portraits: Readonly<Partial<Record<ShipKitId, string>>>;
+  /** Pilots flying right now; null until the server answers. */
+  readonly pilotsOnline: number | null;
 }
 
 export interface GamePresentation {

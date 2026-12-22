@@ -38,6 +38,11 @@ export function setLaunchArrival(state: 'flying' | 'landed' | null): void {
   }
 }
 
+/** Whether the title's launch is still flying the pilot in over play. */
+export function launchFlying(): boolean {
+  return document.body.dataset['launch'] === 'flying';
+}
+
 /**
  * The title's launch covers the whole playfield (before its dissolve begins): play keeps
  * simulating and sounding but need not paint frames nobody can see, so the launch gets the

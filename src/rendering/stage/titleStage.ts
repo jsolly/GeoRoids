@@ -46,7 +46,7 @@ interface TitleStage {
    * playfield lays itself out after this call). The launch steers play's camera under its dive
    * (`steer`, null once play's own camera has it) and lands the ship there; without motion, or
    * with no launch running, the stage is gone at once. `landed` runs once, when the ship is
-   * down, with `skipped` true when a key or tap skipped the launch or it ended any other way.
+   * down, and says how it came down.
    */
   arrive(read: () => StageArrival | null, hooks: LaunchHooks): void;
   /** Back on the title screen after play. */
@@ -62,9 +62,15 @@ interface TitleStage {
   dispose(): void;
 }
 
+/**
+ * How a launch ended: `flown` all the way down; `still`, a join with no launch to watch, so the
+ * pilot has yet to touch anything; or `cut` short by the pilot's own key or tap, or by play ending.
+ */
+type Landing = 'flown' | 'still' | 'cut';
+
 interface LaunchHooks {
   steer(view: StageLanding | null): void;
-  landed(skipped: boolean): void;
+  landed(how: Landing): void;
 }
 
 /**
@@ -77,7 +83,14 @@ const HANDOFF_SECONDS = 0.16;
  * first frames, a busy machine) slows the launch down rather than jumping it ahead, so the
  * camera move stays one continuous shot at any frame rate.
  */
-const MAX_FRAME_SECONDS = 0.1;
+const MAX_FRAME_SECONDS = 0.2;
+/**
+ * A launch frame slower than this drops the stage's resolution a step, down to the floor: the
+ * dive is all motion, so it spends its pixels on frames. The menu takes the full scale back.
+ */
+const SLOW_LAUNCH_FRAME_SECONDS = 0.045;
+const LAUNCH_SCALE_STEP = 0.7;
+const LAUNCH_SCALE_FLOOR = 0.5;
 /** Phones and narrow windows stack the stage above the menu. */
 const COMPACT_MAX_WIDTH = 760;
 /** The start screen's empty window the hero shot frames itself in (`StartScreen.svelte`). */
@@ -158,6 +171,8 @@ export function mountTitleStage(
   let width = 1;
   let height = 1;
   let dpr = 1;
+  /** The launch's share of the full resolution; 1 on the menu. */
+  let launchScale = 1;
   /** The menu's window for the hero shot; held still while a launch is in flight. */
   let hero: StageBox = { x: 0, y: 0, width: 1, height: 1 };
   /** Where play shows the pilot, once play has started under the launch. */
@@ -178,8 +193,12 @@ export function mountTitleStage(
   let clockAt = performance.now();
   const advance = () => {
     const now = performance.now();
-    clock += Math.min(MAX_FRAME_SECONDS, Math.max(0, (now - clockAt) / 1000));
+    const passed = Math.max(0, (now - clockAt) / 1000);
+    clock += Math.min(MAX_FRAME_SECONDS, passed);
     clockAt = now;
+    if (passed > SLOW_LAUNCH_FRAME_SECONDS && (scene.launchElapsed(clock) ?? 0) > passed) {
+      setScale(Math.max(LAUNCH_SCALE_FLOOR, launchScale * LAUNCH_SCALE_STEP));
+    }
     return clock;
   };
   const seconds = () => clock;
@@ -219,6 +238,8 @@ export function mountTitleStage(
       hero,
     });
     backend.draw(frame, dpr);
+    // The start screen's lit pad stands in until the first picture is up (`index.css`).
+    canvas.dataset['painted'] = 'true';
     setVeil(frame.veil);
     placePartnerTag(frame.partner);
     if (!arrival) {
@@ -229,7 +250,7 @@ export function mountTitleStage(
       const fade = Math.min(1, Math.max(0, (time - handoffAt) / HANDOFF_SECONDS));
       canvas.style.opacity = String(1 - fade);
       if (fade >= 1) {
-        hide();
+        hide('flown');
       }
       return;
     }
@@ -240,7 +261,7 @@ export function mountTitleStage(
     }
     if ((scene.launchElapsed(time) ?? 0) >= LAUNCH_DONE) {
       handoffAt = time;
-      land(false);
+      land('flown');
     }
   };
 
@@ -258,22 +279,33 @@ export function mountTitleStage(
     }
   };
 
+  function fitCanvas() {
+    dpr = Math.min(window.devicePixelRatio || 1, 2) * launchScale;
+    resizeBitmap(canvas, Math.round(width * dpr), Math.round(height * dpr), 'title');
+  }
+
+  function setScale(next: number) {
+    if (next !== launchScale) {
+      launchScale = next;
+      fitCanvas();
+    }
+  }
+
   const resize = () => {
     width = Math.max(1, window.innerWidth);
     height = Math.max(1, window.innerHeight);
-    dpr = Math.min(window.devicePixelRatio || 1, 2);
     if (scene.launchElapsed(seconds()) === null) {
       hero = heroWindow(width, height);
     }
     if (visible && backend) {
-      resizeBitmap(canvas, Math.round(width * dpr), Math.round(height * dpr), 'title');
+      fitCanvas();
       paint();
     }
   };
 
   const skip = () => {
     if (readArrival !== null) {
-      hide();
+      hide('cut');
     }
   };
 
@@ -283,17 +315,17 @@ export function mountTitleStage(
   }
 
   /** Tell play the launch has set the pilot down, once per arrival. */
-  function land(skipped: boolean) {
+  function land(how: Landing) {
     const launch = hooks;
     hooks = null;
     launch?.steer(null);
-    launch?.landed(skipped);
+    launch?.landed(how);
   }
 
-  function endLaunch() {
+  function endLaunch(how: Landing) {
     stopListening();
     setPlayCovered(false);
-    land(true);
+    land(how);
     readArrival = null;
     handoffAt = null;
     setVeil(1);
@@ -301,8 +333,8 @@ export function mountTitleStage(
     canvas.style.opacity = '';
   }
 
-  function hide() {
-    endLaunch();
+  function hide(how: Landing) {
+    endLaunch(how);
     visible = false;
     if (frameRequest !== null) {
       window.cancelAnimationFrame(frameRequest);
@@ -372,15 +404,16 @@ export function mountTitleStage(
       wake();
     },
     resetLaunch() {
-      endLaunch();
+      endLaunch('cut');
       scene.resetLaunch();
+      setScale(1);
       paint();
       wake();
     },
     arrive(read, launchHooks) {
       hooks = launchHooks;
       if (!motion || !backend || scene.launchElapsed(seconds()) === null) {
-        hide();
+        hide('still');
         return;
       }
       readArrival = read;
@@ -390,10 +423,11 @@ export function mountTitleStage(
       wake();
     },
     resume(next) {
-      endLaunch();
+      endLaunch('cut');
       visible = true;
       canvas.hidden = false;
       scene.resetLaunch();
+      launchScale = 1;
       scene.place(next);
       watchWindow();
       resize();
@@ -436,7 +470,7 @@ export function mountTitleStage(
         return;
       }
       disposed = true;
-      hide();
+      hide('cut');
       window.removeEventListener('resize', resize);
       windowWatch.disconnect();
       dragging.abort();

@@ -340,13 +340,21 @@ play uses it.
   kind of measured grid, with distances, inside a furnished repair bay: blast
   door, gantries, crates, amber work lamps. The bay falls into haze behind the
   model, so the model stays the brightest and sharpest thing in the frame.
+- **Title composition.** One ship is the subject: it fills the hero window, and
+  the partner's ship waits far behind it, under half its size and almost a
+  silhouette. The foundry on the horizon is the landmark and the only warm light.
+  Idle exhaust is a glow inside the bells. The menu floats over the stage with no
+  panel behind it, and **Enter Universe** is in view, unscrolled, at every size.
+- **Launch.** One shot: the bay dims while the engines charge, ignition flashes
+  behind the hull and never over it, the ship passes the camera once, and the
+  camera falls in behind it onto play's own view. The HUD waits for the landing.
   Callouts sit clear of the model and point to their module with a leader.
 - **Light.** The same key direction, fill and rim as play, with emissive trims in
-  the identity colors. The title's close camera adds two terms of its own
-  (`stageSurface.ts`), the bay's strip lamps mirrored in glossy hulls and an
-  underside shade, and its pads' polished decks mirror the ship above them; all
-  three fade out as the launch reaches play's light. The hangar's models add
-  named finishes (paint, bare metal, copper, glass, foil and so on), a cast
+  the identity colors. The title lights its ship with the hangar's own pass
+  (`heroPass.ts`) in a darker mood: one key from the upper left, a thin rim, the
+  pad ring's colour under the belly, and most of the hull in shadow, so no plate
+  reads as flat white. That mood fades to play's light as the launch lands. The
+  hangar's models add named finishes (paint, bare metal, copper, glass, foil and so on), a cast
   shadow, a contact shadow and a fixed strip-light reflection, all worked out
   from their geometry. Engine glow stays low enough to see into the nozzle, and a
   seat flash stays at its own mount. Still no depth-of-field blur, photoreal

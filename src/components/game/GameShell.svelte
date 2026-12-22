@@ -44,6 +44,7 @@
         hapticsAvailable: false,
       },
       portraits: {},
+      pilotsOnline: null,
     },
     inPlay: false,
     hud: null,

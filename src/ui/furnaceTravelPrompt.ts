@@ -7,6 +7,7 @@ import {
   nearbyFurnaceTarget,
 } from '../input/furnaceActions';
 import { worldFurnaces } from '../network/worldExploration';
+import { hudPayoffQuiet } from '../rendering/hud/hudFx';
 import { getOpenGameOverlay } from '../runtime/overlayState';
 import { canEnterTownStore, isAtTownSquare, openTownStore } from '../runtime/townStore';
 import { formatPoints } from '../utils/formatPoints';
@@ -16,7 +17,7 @@ import { isPlayViewOn } from './uiUtils';
 import { shouldUseTouchControls } from './viewportChrome';
 
 /** Explain who can build, or the Scout's missing points, on a dark foundation. */
-function darkLotBuildHint(): string | undefined {
+function darkLotBuildHint() {
   if (!isPlayViewOn()) {
     return undefined;
   }
@@ -53,7 +54,8 @@ export function syncFurnaceTravelPrompt(): void {
   if (typeof document === 'undefined') {
     return;
   }
-  const overlaysClosed = getOpenGameOverlay() === null;
+  // A payout at the intake owns the moment: the prompt steps aside until it has landed.
+  const overlaysClosed = getOpenGameOverlay() === null && !hudPayoffQuiet();
   const player = PlayerManager.getInstance().getLocalPlayer();
   const candidate =
     player &&
@@ -112,7 +114,8 @@ export function syncFurnaceTravelPrompt(): void {
   }
   const buildHint =
     overlaysClosed && !travel
-      ? (darkLotBuildHint() ?? (touchMode && unavailableBuild && offer ? offer.label : undefined))
+      ? (darkLotBuildHint() ??
+        (touchMode && unavailableBuild && offer !== undefined ? offer.label : undefined))
       : undefined;
   setFieldHint(
     'furnace-build-hint',

@@ -52,7 +52,7 @@ A loaded carrier draws nearby spiders. Escort the carrier and clear its route to
 
 ## Rescue downed crew
 
-On a campaign-enabled server, downed pilots automatically broadcast a rescue beacon that nearby crew see at the playfield edge and on the chart. Hold Revive beside one, or activate it with a keyboard or assistive control to start or cancel the countdown; a downed pilot can choose Give up to respawn. See [survival](/wiki/#combat-survival) for interruption and reconnect rules.
+On a campaign-enabled server, downed pilots automatically broadcast a rescue beacon that the whole crew sees at the playfield edge and on the chart. Hold Revive beside one, or activate it with a keyboard or assistive control to start or cancel the countdown; a downed pilot can choose Give up to respawn. See [survival](/wiki/#combat-survival) for interruption and reconnect rules.
 
 ## Restore the frontier
 

@@ -16,7 +16,7 @@ import { updateRouteMusic } from '../audio/routeMusic';
 import { updateShipLoops } from '../audio/shipLoops';
 import { bindGameAudio, resetGameAudio } from '../audio/spatialAudio';
 import { mountSpiderScore } from '../audio/spiderScore';
-import { playDeliveryReward, playRockDestroyed, resetWorldSounds } from '../audio/worldSounds';
+import { playDeliveryAccepted, playRockDestroyed, resetWorldSounds } from '../audio/worldSounds';
 import { clientPerformance } from '../diagnostics/performanceMetrics';
 import { LootField } from '../entities/loot/LootField';
 import type { Player } from '../entities/player/Player';
@@ -52,6 +52,8 @@ import {
 } from '../rendering/canvas';
 import { canvasManager } from '../rendering/canvasSurface';
 import { noteLocalDelivery } from '../rendering/hud/hudFx';
+import { noteLocalChip } from '../rendering/hud/rockTarget';
+import { getPreferredLoadout, launchNotice } from '../runtime/shipLoadout';
 import { getSelectedShipKitId } from '../runtime/shipSelection';
 import { syncCargoFullHint } from '../ui/cargoFullHint';
 import { mountFurnaceTravelPrompt, syncFurnaceTravelPrompt } from '../ui/furnaceTravelPrompt';
@@ -253,9 +255,14 @@ export class GameController {
       setPlayView(true);
       this.gameStateManager.setIsGameRunning(true);
 
-      if (!this.playerManager.getLocalPlayer()) {
+      const pilot = this.playerManager.getLocalPlayer();
+      if (!pilot) {
         throw new Error('Cannot initialize input listeners without a local player');
       }
+      // The join asks for the hangar's refit, so name it before the server's answer lands.
+      this.gameStateManager.setNotice(
+        launchNotice(pilot.ship.kitId, getPreferredLoadout() ?? pilot.ship.loadout)
+      );
       logger.debug('GAME_CONTROLLER', 'Initializing input listeners');
       this.inputManager.initializeListeners(canvasManager.requireCanvas());
 
@@ -358,6 +365,9 @@ export class GameController {
     const roid = this.currRoidBelt.getById(event.asteroidId);
     if (roid) {
       presentRockHit(roid, event.position);
+      if (event.shooterId === this.networkManager.getLocalPlayerId()) {
+        noteLocalChip(roid.id, event.material ?? roid.material, event.wear ?? 0);
+      }
     }
   };
 
@@ -386,9 +396,10 @@ export class GameController {
     if (!reward) {
       return;
     }
-    this.gameStateManager.setDeliveryMessage(reward.points, delivery.rewards.length);
-    noteLocalDelivery(delivery.position);
-    playDeliveryReward();
+    // The band stops on the furnace's swallow; the HUD stages the payout as one beat and sounds
+    // the reward, which brings the band back, when its figure lands.
+    playDeliveryAccepted(delivery.position, performance.now());
+    noteLocalDelivery(delivery.position, delivery.material);
     playLocalHaptic(true, 'pickup');
   };
 

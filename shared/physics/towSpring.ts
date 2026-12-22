@@ -7,7 +7,9 @@ import type {
   TowEvent,
   Velocity,
 } from '../../shared-types';
-import { getShipKit, hullRadiusForKit } from '../shipKits';
+import type { LoadoutHost } from '../loadout';
+import { loadoutMass } from '../loadoutStats';
+import { hullRadiusForKit } from '../shipKits';
 import { MATERIAL_BODIES } from './body';
 import { rockIsAnchored } from './shipContact';
 
@@ -71,6 +73,12 @@ export interface TowEnd {
   position: Position;
   velocity: Velocity;
   invMass: number;
+  /**
+   * The hull end's tow rig (`loadoutTowPull`): it scales the line's stiffness,
+   * damping and tension cap together, so a heavier rig hauls harder without
+   * snapping sooner. Absent, and on the cargo end, it is the stock 1.
+   */
+  pull?: number;
 }
 
 /** The cargo end also sheds a share of its speed each tick (`towCargoDrag`). */
@@ -80,7 +88,7 @@ export interface TowCargo extends TowEnd {
 
 /**
  * What one tick of the spring did. `tension` is what the cable carried this
- * tick (never above `TOW_SPRING.TENSION_CAP`), `demand` what the stretch and
+ * tick (never above `TOW_SPRING.TENSION_CAP` times the rig's `pull`), `demand` what the stretch and
  * separating speed asked of it, and `nx`/`ny` the unit direction from the
  * cargo to the hull, along which the cargo was pulled and the hull held back.
  */
@@ -97,9 +105,9 @@ export function emptyTowStep(): TowStep {
   return { state: 'slack', tension: 0, demand: 0, stretch: 0, nx: 0, ny: 0 };
 }
 
-/** A Hauler's inverse mass, from its kit. */
-export function towHullInvMass(kitId: ShipKitId): number {
-  return 1 / getShipKit(kitId).mass;
+/** A Hauler's inverse mass, from its kit and mounted modules (`loadoutMass`). */
+export function towHullInvMass(host: LoadoutHost): number {
+  return 1 / loadoutMass(host);
 }
 
 /** What a cable can hold: a rock, a spider or a hive body, by its hit radius. */
@@ -187,16 +195,18 @@ function measureTow(hull: TowEnd, cargo: TowEnd, restLength: number, out: TowSte
   out.ny = ny;
   const separating =
     (hull.velocity.x - cargo.velocity.x) * nx + (hull.velocity.y - cargo.velocity.y) * ny;
+  const rig = hull.pull ?? 1;
+  const cap = TOW_SPRING.TENSION_CAP * rig;
   out.demand = Math.max(
     0,
-    (TOW_SPRING.STIFFNESS * stretch + TOW_SPRING.DAMPING * separating) / invMassSum
+    (rig * (TOW_SPRING.STIFFNESS * stretch + TOW_SPRING.DAMPING * separating)) / invMassSum
   );
-  if (out.demand > TOW_SPRING.TENSION_CAP && stretch >= TOW_SPRING.SNAP_STRETCH) {
+  if (out.demand > cap && stretch >= TOW_SPRING.SNAP_STRETCH) {
     out.state = 'snapped';
     return out;
   }
   out.state = 'taut';
-  out.tension = Math.min(out.demand, TOW_SPRING.TENSION_CAP);
+  out.tension = Math.min(out.demand, cap);
   return out;
 }
 

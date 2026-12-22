@@ -1,4 +1,6 @@
 import { asteroidCrewNeeded } from '../../../shared/asteroidScale';
+import type { ShipLoadout } from '../../../shared/loadout';
+import { loadoutTowPull } from '../../../shared/loadoutStats';
 import {
   asteroidBodyInto,
   type ContactBody,
@@ -6,7 +8,7 @@ import {
   ROCK_SEPARATION,
 } from '../../../shared/physics/body';
 import { emptyContactResult, resolveContact } from '../../../shared/physics/contact';
-import { stepRockMotion } from '../../../shared/physics/rockStep';
+import { driftRock, stepRockMotion } from '../../../shared/physics/rockStep';
 import {
   resolvePoseContact,
   rockIsAnchored,
@@ -86,6 +88,8 @@ interface PredictingHull {
   position: Position;
   velocity: Velocity;
   kitId: ShipKitId;
+  /** Mounted modules: the tow rig sets the cable's pull (`shared/loadout.ts`). */
+  loadout?: ShipLoadout | undefined;
   haulerUtility?: HaulerUtilityId;
   harpoonTargetId: string | null;
   towCable?: TowCable | null;
@@ -887,7 +891,7 @@ export class RockMotion {
    * before that snapshot which it had not read: the server rewinds the rock to
    * each one's tick when it does. A page that paints late hears newer snapshots
    * before it flies the steps it owes, so a rock whose snapshot is ahead of
-   * `targetTick` runs back to it along its velocity, as the server rewinds it.
+   * `targetTick` runs back to it along its drift, as the server rewinds it.
    */
   private startForward(track: RockTrack, frame: RockFrame, targetTick: number): void {
     const forward = track.forward;
@@ -913,9 +917,8 @@ export class RockMotion {
     }
     track.nextPose = pose;
     const ahead = Math.max(0, serverTick - targetTick);
-    forward.position.x -= forward.velocity.x * ahead;
-    forward.position.y -= forward.velocity.y * ahead;
     forward.angle = wrapAngle(forward.angle - forward.angularVelocity * ahead);
+    driftRock(forward, -ahead);
   }
 
   /** Meet every unread pose flown up to `tick` with the rock being carried forward. */
@@ -946,9 +949,7 @@ export class RockMotion {
     }
     this.poses.read(sequence, this.replayPose, this.replayIncoming);
     const forward = track.forward;
-    const position = forward.position;
-    position.x -= forward.velocity.x * rewind;
-    position.y -= forward.velocity.y * rewind;
+    driftRock(forward, -rewind);
     const rock = track.contactBodyAt(this.contactB, forward);
     if (
       resolvePoseContact(
@@ -965,8 +966,7 @@ export class RockMotion {
       forward.angularVelocity = rock.spin;
       forward.contourRider = null;
     }
-    position.x += forward.velocity.x * rewind;
-    position.y += forward.velocity.y * rewind;
+    driftRock(forward, rewind);
   }
 
   /**
@@ -1060,7 +1060,8 @@ export class RockMotion {
     end.position = pose.position;
     end.velocity.x = pose.velocity.x;
     end.velocity.y = pose.velocity.y;
-    end.invMass = towHullInvMass(hull.kitId);
+    end.invMass = towHullInvMass(hull);
+    end.pull = loadoutTowPull(hull);
     const cargo = this.towCargo;
     cargo.position = body.position;
     cargo.velocity = body.velocity;
@@ -1101,7 +1102,8 @@ export class RockMotion {
     end.position = hull.position;
     end.velocity.x = hull.velocity.x;
     end.velocity.y = hull.velocity.y;
-    end.invMass = towHullInvMass(hull.kitId);
+    end.invMass = towHullInvMass(hull);
+    end.pull = loadoutTowPull(hull);
     const cargo = this.towCargo;
     const at = this.heldCargoAt;
     at.x = server.position.x + server.velocity.x * ahead;

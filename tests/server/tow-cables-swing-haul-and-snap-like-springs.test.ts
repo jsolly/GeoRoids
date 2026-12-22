@@ -405,7 +405,7 @@ test('A Hauler sprinting a contour rail with cargo in tow, struck by a rock only
   // it flies: each frame it goes where its velocity takes it, and its velocity changes by no more
   // than one frame of its engines, at the best a contour gives, and of the line's pull at its cap.
   const engines = ((1 + TERRAIN.CONTOUR_SPEED_BONUS) * SHIP.THRUST) / GAME.FPS;
-  const linePull = TOW_SPRING.TENSION_CAP * towHullInvMass('hauler');
+  const linePull = TOW_SPRING.TENSION_CAP * towHullInvMass({ kitId: 'hauler' });
   for (let frame = 0; frame < 120; frame++) {
     const { position, velocity } = structuredClone({
       position: client.ship.position,

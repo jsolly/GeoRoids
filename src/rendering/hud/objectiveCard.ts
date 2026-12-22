@@ -1,4 +1,5 @@
 import { hexToRgba } from '../../utils/colorUtils';
+import type { HudFx } from './hudFx';
 import { checkMark, oreIcon, pointsIcon } from './hudIcons';
 import type { HudObjective, HudRequirement } from './hudModel';
 import {
@@ -33,22 +34,50 @@ function requirementIcon(
   }
 }
 
+/** A chip a payout just fed fills with its mineral's light and fades back. */
+function chipGlow(
+  ctx: CanvasRenderingContext2D,
+  ink: string,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  glow: number
+): void {
+  if (glow <= 0) {
+    return;
+  }
+  ctx.save();
+  ctx.globalAlpha = 0.55 * glow;
+  ctx.fillStyle = ink;
+  ctx.fillRect(x, y, w, h);
+  ctx.globalAlpha = 0.9 * glow;
+  ctx.strokeStyle = ink;
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(x - 1, y - 1, w + 2, h + 2);
+  ctx.restore();
+}
+
 /**
  * The crew's shared build order: what the pair is building next and what it still needs. Desktop
- * shows every requirement with a gauge and count; a phone keeps one line with a ring and an icon
- * per requirement that lights as it is met.
+ * shows every requirement with a gauge and count; a phone keeps one line with a ring, the level
+ * being built and an icon per requirement that lights as it is met. A chip a payout just fed
+ * glows in its mineral's color.
  */
 export function drawObjectiveCard(
   ctx: CanvasRenderingContext2D,
   rect: HudRect,
   objective: HudObjective,
+  fx: Pick<HudFx, 'chipGlow'>,
   compact: boolean,
+  now: number,
   clear = 0
 ): void {
   const { x, y, width: w, height: h } = rect;
   ctx.save();
   paintPanel(ctx, rect, {
     rim: ACCENT,
+    now,
     cut: compact ? 7 : 10,
     opacity: compact ? 0.78 : 0.84,
     clear,
@@ -62,20 +91,21 @@ export function drawObjectiveCard(
       `${Math.floor(objective.progress * 100)}`,
       x + 15,
       cy + 0.5,
-      8,
+      9,
       HUD_INK.text,
       'center',
       700
     );
     const chips = objective.requirements.length;
-    const chipStep = 15;
-    const chipX = x + w - 7 - chipStep * chips;
+    const chipStep = 16;
+    const chipX = x + w - 6 - chipStep * chips;
+    // The strip shares the band with the partner rows, so it names only the level being built.
     drawValue(
       ctx,
-      `${objective.title} \u2192 ${objective.next}`,
+      `Lv ${objective.next}`,
       x + 30,
       cy,
-      10,
+      11.5,
       HUD_INK.text,
       'left',
       600,
@@ -84,6 +114,15 @@ export function drawObjectiveCard(
     objective.requirements.forEach((requirement, index) => {
       const cx = chipX + index * chipStep + chipStep / 2;
       const ratio = Math.min(1, requirement.have / Math.max(1, requirement.need));
+      chipGlow(
+        ctx,
+        requirementInk(requirement),
+        cx - chipStep / 2 + 1,
+        y + 3,
+        chipStep - 2,
+        h - 6,
+        fx.chipGlow(requirement.kind, now)
+      );
       // Icons stay lit in their mineral color; the bar under each shows how much is in.
       ctx.globalAlpha = ratio >= 1 ? 1 : 0.8;
       requirementIcon(ctx, requirement, cx, cy - 2, 4.2);
@@ -141,6 +180,7 @@ export function drawObjectiveCard(
     const chipX = textX + chipStep * index;
     const done = requirement.have >= requirement.need;
     const ink = requirementInk(requirement);
+    chipGlow(ctx, ink, chipX - 2, chipY - 9, chipStep - 6, 28, fx.chipGlow(requirement.kind, now));
     requirementIcon(ctx, requirement, chipX + 6, chipY, 5.5);
     const barWidth = chipStep - (done ? 30 : 22);
     segmentedBar(

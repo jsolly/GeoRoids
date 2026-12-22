@@ -3,7 +3,7 @@ import { TERRAIN } from '../../../shared/terrainConfig';
 import { getTerrainField } from '../../../shared/terrainField';
 import type { Position } from '../../../shared-types';
 import { warmContourSpatialIndex } from '../../rendering/contourSpatialIndex';
-import { floorTintFor } from '../../rendering/scene/floorLook';
+import { floorReliefFor } from '../../rendering/scene/floorLook';
 import {
   type ContourBounds,
   type ContourLevel,
@@ -141,8 +141,8 @@ function marchRegion(
     originY: region.cy - region.radius,
     cell: (2 * region.radius) / region.gridSize,
   };
-  // Bake the floor's tint with the patch (usually in a prefetch), off the crossing frame.
-  floorTintFor(heights);
+  // Bake the floor's relief with the patch (usually in a prefetch), off the crossing frame.
+  floorReliefFor(heights);
   return { levels, floor: { heights, hairlines } };
 }
 
@@ -214,7 +214,7 @@ function scheduleNeighborPrefetch(
     const missing = neighborRegions(region, center).find(
       (candidate) => !contourPatches.has(regionKey(candidate))
     );
-    if (!missing) {
+    if (missing === undefined) {
       return;
     }
     loadContourPatch(field, missing);

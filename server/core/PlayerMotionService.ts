@@ -128,8 +128,6 @@ interface PoseContactPort {
     incoming: Velocity,
     tick: number | undefined
   ): number | undefined;
-  /** The server tick now: how old a pose's `tick` is. */
-  frame(): number;
   /** Apply the same contacts to the rocks, once the pose is accepted. */
   commit(
     actor: GameEntity,

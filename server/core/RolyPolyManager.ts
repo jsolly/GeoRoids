@@ -44,12 +44,13 @@ export class RolyPolyManager {
       const length = Math.hypot(gradient.x, gradient.y);
       const tx = length > 1e-8 ? -gradient.y / length : 1;
       const ty = length > 1e-8 ? gradient.x / length : 0;
-      if (touching && frame >= animal.rollsUntil) {
+      if (touching !== undefined && frame >= animal.rollsUntil) {
         const projection = touching.velocity.x * tx + touching.velocity.y * ty;
         animal.direction = projection === 0 ? animal.direction : Math.sign(projection);
         animal.rollsUntil = frame + ROLY_POLY.rollFrames;
       }
-      state.phase = frame < animal.rollsUntil ? 'rolling' : close ? 'curled' : 'walking';
+      state.phase =
+        frame < animal.rollsUntil ? 'rolling' : close !== undefined ? 'curled' : 'walking';
       const speed =
         state.phase === 'rolling'
           ? ROLY_POLY.rollSpeed

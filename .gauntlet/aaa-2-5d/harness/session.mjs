@@ -11,6 +11,7 @@ export class Session {
   /**
    * @param {object} options
    * @param {string} options.baseUrl client URL from stack.mjs
+   * @param {string} [options.observerUrl] the observer's own URL, when it needs other options
    * @param {'desktop'|'phone'} options.observerProfile
    * @param {string} options.observerKit scout | hauler
    * @param {number} options.pilots total pilots including the observer (default 3)
@@ -43,7 +44,7 @@ export class Session {
       profile: PROFILES[this.options.observerProfile],
       name: this.options.observerName,
       kit: this.options.observerKit,
-      baseUrl: this.options.baseUrl,
+      baseUrl: this.options.observerUrl ?? this.options.baseUrl,
       videoDir: this.videoDir,
       log,
     });

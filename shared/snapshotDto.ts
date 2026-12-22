@@ -37,6 +37,7 @@ import { validExploration } from './exploration';
 import { frontierSite } from './frontier';
 import { civicLot, TOWN_HEARTH, validCivicModules } from './furnaces';
 import { FURNACE_TRAVEL } from './furnaceTravel';
+import { isShipLoadout } from './loadout';
 import { ROLY_POLY } from './rolyPoly';
 import { isHaulerUtilityId, isScoutUtilityId } from './shipUtilities';
 import { SPIDER } from './terrainSpider';
@@ -206,6 +207,7 @@ const entityRow = shape<ServerEntityData>({
   utilityFlight: optional((value) => value === null || utilityFlight(value)),
   haulerUtility: optional(isHaulerUtilityId),
   scoutUtility: optional(isScoutUtilityId),
+  loadout: optional(isShipLoadout),
   playerMotion: optional(motion),
 });
 /** A cable always holds the row's own latch target. */

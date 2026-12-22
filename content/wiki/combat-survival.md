@@ -18,7 +18,7 @@ media:
 
 ## Firing while moving
 
-Shots inherit your ship's motion; tap Space or click on desktop, or tap the playfield on mobile, for a quick mining pulse. Direct crew shots mine rocks and kill spiders without hurting other pilots or AI Workers. After a wall, reflective-rock, or court-panel bounce, a shot becomes a dangerous ricochet that can hit anyone.
+Shots inherit your ship's motion; tap Space or click on desktop, or tap the playfield on mobile, for a quick mining pulse. Direct crew shots mine rocks and kill spiders without hurting other pilots or AI Workers. After a wall, reflective-rock, or court-panel bounce, a shot turns red and becomes a dangerous ricochet that can hit anyone.
 
 ## Charged beam
 

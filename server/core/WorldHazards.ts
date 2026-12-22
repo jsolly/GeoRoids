@@ -43,7 +43,7 @@ export class WorldHazards {
     if (now >= this.nextSpawnAt) {
       this.nextSpawnAt = now + 1000;
       const pilot = crew[this.sequence++ % crew.length];
-      if (pilot) {
+      if (pilot !== undefined) {
         const angle = this.sequence * 2.4;
         const position = {
           x: pilot.position.x + Math.cos(angle) * 700,

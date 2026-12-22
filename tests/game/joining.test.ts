@@ -59,17 +59,17 @@ test('A pilot on a phone can enter the universe and gets the touch controls', as
 /** Half a second of play. */
 const HALF_SECOND = 30;
 /**
- * The most frames a launch watched to the end can take: its 2.7 s flight, which ends its
- * dissolve into play as the ship lands (`LAUNCH_DONE` in `src/rendering/stage/stageScene.ts`),
- * is 162, with room to spare.
+ * The most frames a launch watched to the end can take: its 2.9 s flight to the landing
+ * (`LAUNCH_DONE` in `src/rendering/stage/stageScene.ts`) and the brief hand-over to play's own
+ * hull is about 184, with room to spare.
  */
-const LAUNCH_FRAMES = 240;
+const LAUNCH_FRAMES = 260;
 
-test('A pilot who watches the whole launch is held still and out of harm until the ship lands, and then flies', async ({
+test('A phone pilot who watches the whole launch is held still and out of harm until they first tap after the landing, and then flies', async ({
   game,
   browser,
 }) => {
-  const pilot = await openGame(browser, game, 'desktop', 3);
+  const pilot = await openGame(browser, game, 'phone', 3);
   const frames = new Frames([pilot.page], game);
   const stage = pilot.page.locator('#title-stage');
   try {
@@ -86,16 +86,22 @@ test('A pilot who watches the whole launch is held still and out of harm until t
     expect(flying.length).toBeGreaterThan(0);
     expect(flying.every((held) => held)).toBe(true);
 
-    // The ship lands where play draws it and the stage dissolves; from then on the page lets the
-    // hull go, and the server's spawn blink covers the pilot's first moments in control.
+    // The ship lands where play draws it and the stage hands over to play's own hull. The pilot
+    // has not touched the screen yet, so the hull stays parked and out of harm.
     await frames.until(
       async () => !(await stage.isVisible()),
-      'the launch lands and dissolves into play',
+      'the launch lands and hands over to play',
       LAUNCH_FRAMES
     );
-    const sentBeforeLanding = (await reportedHolds(pilot.page)).length;
     await frames.play(HALF_SECOND);
-    const flown = (await reportedHolds(pilot.page)).slice(sentBeforeLanding);
+    const parked = await reportedHolds(pilot.page);
+    expect(parked.at(-1)).toBe(true);
+
+    // The pilot's first tap, on open space, lets the hull go, and the server's spawn blink
+    // covers their first moments in control.
+    await frames.act(() => pilot.page.touchscreen.tap(80, 300));
+    await frames.play(HALF_SECOND);
+    const flown = (await reportedHolds(pilot.page)).slice(parked.length);
     expect(flown.length).toBeGreaterThan(0);
     expect(flown.some((held) => held)).toBe(false);
     expect(pilot.errors).toEqual([]);

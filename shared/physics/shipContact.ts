@@ -33,9 +33,9 @@ export const SHIP_CONTACT = {
    */
   MAX_REWIND_TICKS: MAX_CATCH_UP_TICKS,
   /**
-   * Fastest a knocked rock is assumed to move while its rewind window is
+   * Fastest a knocked rock is assumed to move when its rewind window is
    * searched, so the broad-phase box still holds every rock that could have
-   * touched the pose.
+   * touched the pose: it went faster still the further back it is run.
    */
   REWIND_SEARCH_SPEED: 4,
   /** Speed above the server's own post-contact result that a pose may report. */

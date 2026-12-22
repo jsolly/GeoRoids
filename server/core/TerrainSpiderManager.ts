@@ -2,7 +2,6 @@ import { segmentCircleContact } from '../../shared/asteroidPhenomena';
 import { FurnaceField } from '../../shared/furnaceField';
 import { GLOWTOY } from '../../shared/glowtoy';
 import { sampleGradient } from '../../shared/heightfield';
-import { SHIP_ABILITY } from '../../shared/shipKits';
 import { getTerrainField } from '../../shared/terrainField';
 import { SPIDER, spiderHitRadius } from '../../shared/terrainSpider';
 import { WORLD } from '../../shared/world';
@@ -18,7 +17,8 @@ interface SpiderActor {
   respawnTimer?: number;
   spawnProtectionTimer?: number;
   radius: number;
-  scanning?: boolean;
+  /** Reach of an active Mineral Scan; 0 or missing when not scanning. */
+  scanReach?: number;
   cargo?: number;
 }
 
@@ -664,8 +664,8 @@ export class TerrainSpiderManager {
     const scanner = players
       .filter(
         (player) =>
-          player.scanning &&
-          distanceBetween(player.position, spider.position) <= SHIP_ABILITY.SCAN_RANGE
+          (player.scanReach ?? 0) > 0 &&
+          distanceBetween(player.position, spider.position) <= (player.scanReach ?? 0)
       )
       .sort(
         (a, b) =>
@@ -806,8 +806,8 @@ export class TerrainSpiderManager {
       !this.canOccupy(spider.position, spider.size) ||
       players.some(
         (player) =>
-          player.scanning &&
-          distanceBetween(player.position, spider.position) <= SHIP_ABILITY.SCAN_RANGE
+          (player.scanReach ?? 0) > 0 &&
+          distanceBetween(player.position, spider.position) <= (player.scanReach ?? 0)
       )
     ) {
       return;

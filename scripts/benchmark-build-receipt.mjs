@@ -64,15 +64,17 @@ function git(root, args) {
   });
 }
 function fileRows(root, paths) {
-  return [...new Set(paths)].sort().map((file) => {
-    const path = join(root, file);
-    if (!existsSync(path)) {
-      return { file, deleted: true };
-    }
-    const info = lstatSync(path);
-    assert(info.isFile(), `Build receipt refuses non-file input: ${file}`);
-    return { file, mode: info.mode & 0o777, sha256: digest(readFileSync(path)) };
-  });
+  return [...new Set(paths)]
+    .sort((a, b) => a.localeCompare(b))
+    .map((file) => {
+      const path = join(root, file);
+      if (!existsSync(path)) {
+        return { file, deleted: true };
+      }
+      const info = lstatSync(path);
+      assert(info.isFile(), `Build receipt refuses non-file input: ${file}`);
+      return { file, mode: info.mode & 0o777, sha256: digest(readFileSync(path)) };
+    });
 }
 function inputs(root, websocketUrl) {
   assert(/^ws:\/\/localhost:[0-9]+\/ws$/u.test(websocketUrl), 'Expected owned benchmark WS URL');

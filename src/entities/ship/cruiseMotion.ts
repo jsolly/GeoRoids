@@ -1,4 +1,5 @@
 import { GAME, SHIP } from '../../../shared/constants/gameplay';
+import { loadoutThrust } from '../../../shared/loadoutStats';
 import { cruiseVelocity } from '../../../shared/shipFlight';
 import { TERRAIN } from '../../../shared/terrainConfig';
 import { terrainCruiseVelocity } from '../../../shared/terrainTravel';
@@ -12,12 +13,12 @@ import type { Ship } from './Ship';
  * win it back.
  */
 export function advanceCruiseVelocity(
-  ship: Pick<Ship, 'position' | 'velocity' | 'angle'>,
+  ship: Pick<Ship, 'position' | 'velocity' | 'angle' | 'kitId' | 'loadout'>,
   speedLimit: number
 ): void {
   const nose = cruiseVelocity(ship.angle, 1);
   const speed = ship.velocity.x * nose.x + ship.velocity.y * nose.y;
-  const acceleration = SHIP.THRUST / GAME.FPS;
+  const acceleration = loadoutThrust(ship) / GAME.FPS;
   const target = terrainCruiseVelocity(ship.position, ship.angle, speedLimit);
   const targetSpeed = Math.hypot(target.x, target.y);
   const propelledSpeed =

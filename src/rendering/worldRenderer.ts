@@ -26,9 +26,10 @@ function sceneCapacity(phone: boolean): SceneCapacity {
   return {
     meshes: 512,
     rocks: 768,
-    floorLines: 4096,
+    // The widest view (a launch over dense contours on a desktop) has needed 4,235.
+    floorLines: 6144,
     lines: 768,
-    ribbonSegments: 1024,
+    ribbonSegments: 2048,
     particles: phone ? PARTICLE_CAPS.phone : PARTICLE_CAPS.desktop,
   };
 }
@@ -51,11 +52,14 @@ export class WorldRenderer {
   private cssWidth = 1;
   private cssHeight = 1;
   private devicePixelRatio = 1;
+  private fixedScale = false;
   private lastPresentAt: number | null = null;
   private lastBackend: WorldBackend = 'canvas2d';
   /** Rows the frame had no room for, summed over every presented frame. */
   private readonly dropped: SceneDroppedRows = { meshes: 0, rocks: 0, lines: 0, ribbons: 0 };
   private droppedReported = false;
+  /** Whether the programs have been drawn once at a real size (see `warmOnce`). */
+  private warmed = false;
   private readonly onLost = (event: Event): void => {
     // Without preventDefault the browser never offers a restore.
     event.preventDefault();
@@ -68,6 +72,7 @@ export class WorldRenderer {
     this.gl?.destroy();
     this.gl = null;
     this.contextLost = false;
+    this.warmed = false;
     this.frame.particles.clear();
     this.createGl();
   };
@@ -95,6 +100,7 @@ export class WorldRenderer {
     try {
       this.gl = GlSceneRenderer.create(this.canvas, this.frame.capacity);
       this.configureTargets();
+      this.warmOnce();
     } catch (error) {
       this.gl = null;
       logger.error(
@@ -105,12 +111,14 @@ export class WorldRenderer {
     }
   }
 
-  resize(cssWidth: number, cssHeight: number, devicePixelRatio: number): void {
+  /** `fixedScale` holds the render scale at `devicePixelRatio` whatever the frame rate. */
+  resize(cssWidth: number, cssHeight: number, devicePixelRatio: number, fixedScale: boolean): void {
     this.cssWidth = cssWidth;
     this.cssHeight = cssHeight;
-    if (devicePixelRatio !== this.devicePixelRatio) {
+    if (devicePixelRatio !== this.devicePixelRatio || fixedScale !== this.fixedScale) {
       this.devicePixelRatio = devicePixelRatio;
-      this.governor.configure(devicePixelRatio);
+      this.fixedScale = fixedScale;
+      this.governor.configure(devicePixelRatio, fixedScale);
     }
     if (this.canvas) {
       const width = `${cssWidth}px`;
@@ -123,6 +131,30 @@ export class WorldRenderer {
       }
     }
     this.configureTargets();
+    this.warmOnce();
+  }
+
+  /**
+   * Once the canvas has its real size (at boot, while the title is up), draw every program
+   * once so the driver compiles them then: a software GPU otherwise stalls the title launch
+   * for a second on play's first full frame.
+   */
+  private warmOnce(): void {
+    if (this.warmed || !this.gl || this.contextLost || this.cssWidth <= 1 || this.cssHeight <= 1) {
+      return;
+    }
+    this.warmed = true;
+    this.frame.begin(
+      {
+        centerX: 0,
+        centerY: 0,
+        zoom: 1,
+        width: this.cssWidth,
+        height: this.cssHeight,
+      },
+      0
+    );
+    this.gl.warm(this.frame, this.governor.scale());
   }
 
   private configureTargets(): void {

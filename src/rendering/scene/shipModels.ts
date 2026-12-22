@@ -338,7 +338,7 @@ function scoutEngine(build: Build): void {
   if (vane) {
     // Vectoring vanes: two broad blades splayed off each bell, lit along their leading edge.
     for (const [x, y] of [
-      [-0.82, 0.55],
+      [-0.77, 0.55],
       [-0.86, 0.17],
     ] as const) {
       const root = 0.36 + Math.sign(y - 0.36) * 0.06;
@@ -758,7 +758,7 @@ function haulerEngine(build: Build): void {
   if (vane) {
     // Broad steering blades splayed either side of each bell, lit along their leading edge.
     for (const [tipX, tipY] of [
-      [-0.76, 1.05],
+      [-0.71, 1.05],
       [-0.92, 0.62],
     ] as const) {
       const root = y + Math.sign(tipY - y) * 0.06;

@@ -48,7 +48,8 @@ Chromium). The server holds one world per process, so each file runs in its own 
 - Scenarios take the game and Chromium as fixtures, never from their own setup hooks: `it` from
   `tests/helpers/fixtures.ts` gives each test its own `game`, started fresh from the same seed and
   closed after the test, so no test depends on which ran before it (`replayGame` is a second such
-  world, for a scenario that plays the same inputs twice and compares); and each test file one
+  world, for a scenario that plays the same inputs twice and compares, and `crewGame` is one whose
+  saved crew campaign is on, for a scenario that downs a pilot); and each test file one
   `browser`, started at first use and closed after the file's last test. `game` is
   `createServerInstance` on the manual loop and a loopback port with a fresh in-memory world,
   serving `dist/` on its own origin as a Railway preview does, so the client joins over the real

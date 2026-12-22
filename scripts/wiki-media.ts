@@ -742,7 +742,6 @@ function makeCargoDemo(): Demo {
   const shipScreen = { x: 350 + pilot.position.x * (55 / TOWN_HEARTH.radius), y: 210 };
   let completedAt = Infinity;
   let acceptedAt = -Infinity;
-  let acceptedPoints = 0;
   return {
     id: 'cargo',
     posterFrame: 12,
@@ -763,7 +762,6 @@ function makeCargoDemo(): Demo {
       const accepted = (pilot.bankedCargo ?? 0) - before;
       if (accepted > 0) {
         acceptedAt = now;
-        acceptedPoints = accepted;
         if (pilot.cargo === 0) {
           completedAt = now;
         }
@@ -803,9 +801,7 @@ function makeCargoDemo(): Demo {
           fraction: pilot.cargo / 400,
           now,
           pulse: Math.max(0, 1 - (now - acceptedAt) / 300),
-          acceptedPoints,
           completionAge: now - completedAt,
-          local: true,
           capacity: cargoCapacity(pilot.kitId),
         });
       }

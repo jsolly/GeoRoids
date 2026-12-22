@@ -37,10 +37,9 @@ import { drawContourTrack } from './contourTrackRenderer';
 import { crewCallsigns } from './crewCallsigns';
 import { drawFurnaceLabels } from './furnaceRenderer';
 import { drawHeadingCue } from './headingCueRenderer';
-import { drawHud, lowHullPulse, resetHud } from './hud/hud';
+import { drawHud, resetHud } from './hud/hud';
 import { hudLayoutForCanvas } from './hud/hudLayout';
 import { drawWorldRemains } from './remainsRenderer';
-import { drawRescueBeacons } from './rescueBeaconRenderer';
 import { drawRicochetCourtLabels } from './ricochetCourtRenderer';
 import { drawRolyPolys } from './rolyPolyRenderer';
 import { drawRouteWaypoints } from './routeWaypoints';
@@ -179,7 +178,7 @@ function presentWorldScene(
     );
     damagePulse.startedAt = now;
   }
-  frame.damagePulse = Math.max(damagePulseAt(now), lowHullPulse(ship, now));
+  frame.damagePulse = damagePulseAt(now);
   if (events.rockBreaks > 0) {
     camera.shake(3, 160);
     camera.hitStop(40);
@@ -265,7 +264,6 @@ function drawWorldLayers(
   }
 
   drawCampaign(currShip.position, Date.now() + currShip.furnaceClockOffsetMs);
-  drawRescueBeacons(allPlayers, currShip.position);
   drawCargoFullBadges(allPlayers, currShip.position);
   drawCargoOffloads(allPlayers, currShip.position);
 

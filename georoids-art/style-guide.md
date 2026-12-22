@@ -128,8 +128,9 @@ be able to tell owner, teammate and mineral from color alone.
 | Health | `#4ADE80` | Health bar |
 | Title accent | `#A78BFA` | Title and menus, never in play |
 
-A rock's `material` sets its color. Ore stays a scan reveal on the radar and in
-the survey marks; it never recolors a rock the pilot has not surveyed.
+A rock's `material` sets its color. Beyond the screen, ore stays a scan reveal
+on the radar and in the survey marks; the radar colors an unsurveyed rock's dot
+only while that rock is on screen, where the pilot already sees its mineral.
 
 Each mineral also has its own surface and relief, so it reads at a glance in a
 busy frame without a fresh rock leaving the 0.85–1.0 outline band. No rock
@@ -277,6 +278,10 @@ light: panels may be filled, shaded and rim-lit. The in-play HUD stays
 corner-anchored and quieter than the ships; there is no giant centered score.
 Radar marks keep their meaning: a scanned mineral is one rock mark in its
 mineral color, and a furnace is a three-tongue campfire in fire colors.
+Marks around world objects keep their own shapes: crew marks are round (hull
+arcs, rescue beacons), a mining target wears four square corners in its
+mineral's color. The one plate that may take the top centre is the hull
+call-out, and only while the pilot is being hurt or the hull is critical.
 
 ## Menu stage
 

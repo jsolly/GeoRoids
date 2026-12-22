@@ -235,7 +235,7 @@ export function kitBadge(
 /** Small event icons for the event line. */
 export function eventIcon(
   ctx: CanvasRenderingContext2D,
-  icon: HudEvent['icon'],
+  icon: HudEvent['icon'] | 'hull',
   cx: number,
   cy: number,
   s: number,

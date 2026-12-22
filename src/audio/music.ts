@@ -23,7 +23,6 @@ import {
   registerMusicAvailability,
   registerMusicSession,
 } from './audioRuntime';
-import { REWARD_DELAY_SECONDS } from './cues';
 import type { Mixer } from './mixer';
 import {
   readBuildUp,
@@ -113,8 +112,6 @@ interface StingerSpec {
   perChord: boolean;
   /** A repeat sooner than this is dropped, so a chain of breaks stays musical. */
   minGapSeconds: number;
-  /** Seconds after the event it answers (a delivery's fanfare follows the swallow's hit). */
-  delaySeconds?: number;
 }
 
 /**
@@ -143,7 +140,6 @@ const STINGERS = {
     asset: 'stinger-delivery',
     level: 0.7,
     grid: 'none',
-    delaySeconds: REWARD_DELAY_SECONDS,
     duck: [8, 1.6],
     perChord: true,
     minGapSeconds: 1.5,
@@ -533,7 +529,7 @@ export function playStinger(kind: StingerId, options: { at?: Position } = {}): b
     void requestAsset(mixer.context, spec.asset);
     return false;
   }
-  const when = nextGridTime(mixer, spec.grid) + (spec.delaySeconds ?? 0);
+  const when = nextGridTime(mixer, spec.grid);
   const variant = spec.perChord ? chordVariantAt(when) : 0;
   const buffer = asset.buffers[variant];
   if (!buffer) {

@@ -16,7 +16,7 @@ import { updateRouteMusic } from '../audio/routeMusic';
 import { updateShipLoops } from '../audio/shipLoops';
 import { bindGameAudio, resetGameAudio } from '../audio/spatialAudio';
 import { mountSpiderScore } from '../audio/spiderScore';
-import { playDeliveryReward, playRockDestroyed, resetWorldSounds } from '../audio/worldSounds';
+import { playRockDestroyed, resetWorldSounds } from '../audio/worldSounds';
 import { clientPerformance } from '../diagnostics/performanceMetrics';
 import { LootField } from '../entities/loot/LootField';
 import type { Player } from '../entities/player/Player';
@@ -52,6 +52,7 @@ import {
 } from '../rendering/canvas';
 import { canvasManager } from '../rendering/canvasSurface';
 import { noteLocalDelivery } from '../rendering/hud/hudFx';
+import { noteLocalChip } from '../rendering/hud/rockTarget';
 import { getSelectedShipKitId } from '../runtime/shipSelection';
 import { syncCargoFullHint } from '../ui/cargoFullHint';
 import { mountFurnaceTravelPrompt, syncFurnaceTravelPrompt } from '../ui/furnaceTravelPrompt';
@@ -358,6 +359,9 @@ export class GameController {
     const roid = this.currRoidBelt.getById(event.asteroidId);
     if (roid) {
       presentRockHit(roid, event.position);
+      if (event.shooterId === this.networkManager.getLocalPlayerId()) {
+        noteLocalChip(roid.id, event.material ?? roid.material, event.wear ?? 0);
+      }
     }
   };
 
@@ -386,9 +390,8 @@ export class GameController {
     if (!reward) {
       return;
     }
-    this.gameStateManager.setDeliveryMessage(reward.points, delivery.rewards.length);
-    noteLocalDelivery(delivery.position);
-    playDeliveryReward();
+    // The HUD stages the payout as one beat and sounds the reward when its figure lands.
+    noteLocalDelivery(delivery.position, delivery.material);
     playLocalHaptic(true, 'pickup');
   };
 

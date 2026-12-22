@@ -110,14 +110,6 @@ const mineral =
 const shatterOf = (options: CueOptions): SfxAssetId =>
   options.material === 'ice' || options.material === 'crystal' ? 'shatter-glass' : 'shatter-metal';
 
-/**
- * How long a delivery's reward waits after the swallow, s: the swallow's hit
- * falls away first and the reward chord and fanfare rise as the HUD's +N
- * flies, instead of stacking on the hit as one held block.
- */
-export const REWARD_DELAY_SECONDS = 0.35;
-const REWARD_DELAY_MS = REWARD_DELAY_SECONDS * 1000;
-
 /** Rocks at least this big (world units) also throw the blast when they break. */
 const BIG_ROCK_SIZE = 80;
 /** Break cues carry a rock's size as `intensity`: the square root of its share of a colossal rock. */
@@ -302,17 +294,17 @@ export const CUES = {
     voices: 2,
   },
   /**
-   * The bright payoff when the delivery is credited, on the swallow's frame:
-   * a chord and a glitter of coins that wait `REWARD_DELAY_SECONDS` under the
-   * swallow's hit, as the reward tail that rises with the HUD's count-up.
+   * The bright payoff of a delivery: a chord and a glitter of coins on the frame
+   * the HUD's flying figure lands in the credits counter, about a second after
+   * the swallow's hit has fallen away, so the hit and the reward are two beats.
    */
   'furnace-reward': {
     ...base,
     ...rung('delivery'),
     gainDb: -15,
     layers: [
-      { asset: 'furnace-reward', gainDb: 0, delayMs: REWARD_DELAY_MS },
-      { asset: 'reward-glitter', gainDb: -2, delayMs: REWARD_DELAY_MS + 30 },
+      { asset: 'furnace-reward', gainDb: 0 },
+      { asset: 'reward-glitter', gainDb: -2, delayMs: 30 },
     ],
     voices: 2,
     pitchJitter: 0,
@@ -477,18 +469,6 @@ export const CUES = {
     pitchJitter: 0,
     gainJitterDb: 0,
     priority: 5,
-  },
-  /** The counter rolling up to its new balance: quick ticks climbing in pitch (`semitones`). */
-  'hud-count': {
-    ...base,
-    bus: 'ui',
-    asset: 'ui-tick',
-    gainDb: -6,
-    voices: 3,
-    pitchJitter: 0,
-    gainJitterDb: 0,
-    minIntervalMs: 45,
-    priority: 3,
   },
   /** A mote of ore landing in the hold bar. */
   'hud-ore': {

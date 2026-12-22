@@ -727,11 +727,7 @@ class ScanFrame {
           );
         }
       }
-      if (
-        ship.downedUntil &&
-        Math.hypot(ship.position.x - view.viewer.x, ship.position.y - view.viewer.y) <=
-          COOPERATIVE.rescueBeaconRadius
-      ) {
+      if (ship.downedUntil) {
         const beacon = this.at(ship.position);
         beacon.x = Math.max(20, Math.min(view.viewport.width - 20, beacon.x));
         beacon.y = Math.max(20, Math.min(view.viewport.height - 20, beacon.y));

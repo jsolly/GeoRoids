@@ -451,8 +451,8 @@ function stageAxisLines(foreOutward: boolean): StageLines {
       segments.push(...to(a0, c0), ...to(a1, c1));
     };
     const start = 1.1;
-    const flag = 1.26;
-    const letter = 0.034;
+    const flag = 1.22;
+    const letter = 0.027;
     const length = name.length * letter * 3 + 0.05;
     line(start, 0, flag, 0);
     for (let tick = 0; tick < 3; tick++) {
@@ -460,11 +460,12 @@ function stageAxisLines(foreOutward: boolean): StageLines {
       line(at, -0.022, at, 0.022);
     }
     // The flag: a plate pointing outward.
-    line(flag, -0.1, flag, 0.1);
-    line(flag, 0.1, flag + length, 0.1);
-    line(flag + length, 0.1, flag + length + 0.1, 0);
-    line(flag + length + 0.1, 0, flag + length, -0.1);
-    line(flag + length, -0.1, flag, -0.1);
+    const half = letter * 3;
+    line(flag, -half, flag, half);
+    line(flag, half, flag + length, half);
+    line(flag + length, half, flag + length + half, 0);
+    line(flag + length + half, 0, flag + length, -half);
+    line(flag + length, -half, flag, -half);
     for (const [i, char] of [...name].entries()) {
       const strokes = LETTERS[char];
       if (!strokes) {
@@ -1068,16 +1069,21 @@ const DEFAULT_ARRIVAL: StageArrival = {
   anchorY: 0.5,
 };
 
-/** Hero framing: the chosen ship fills this share of the shot, beside the menu or above it. */
+/**
+ * Hero framing: the chosen ship fills this share of the shot, beside the menu or above it.
+ * `scout` is how far the choice is the Scout (1) rather than the Hauler (0).
+ */
 function heroPose(
   viewport: StageViewport,
   focus: readonly [number, number, number],
-  radius: number
+  scout: number
 ): StagePose {
+  const radius = lerp(SLOTS.hauler.radius, SLOTS.scout.radius, scout);
   const focalPx = viewport.height / 2 / Math.tan(CAMERA.fov / 2);
   const { hero } = viewport;
   const want = viewport.compact
-    ? Math.min(hero.width * 0.66, hero.height * 0.8)
+    ? // The tall Hauler behind the Scout needs the head room the Hauler itself can fill.
+      Math.min(hero.width * 0.72, hero.height * lerp(0.86, 0.63, scout))
     : Math.min(hero.width * 0.86, hero.height * 0.78);
   return {
     targetX: focus[0],
@@ -1088,9 +1094,10 @@ function heroPose(
     distance: (2.2 * radius * focalPx) / Math.max(1, want),
     fov: CAMERA.fov,
     // Desktop sets the hero a little left of and below the window's middle, leaving the
-    // other ship room behind it on the right.
+    // other ship room behind it on the right; a phone sets it low, so the ship behind clears
+    // the tagline.
     anchorX: (hero.x + hero.width * (viewport.compact ? 0.5 : 0.45)) / viewport.width,
-    anchorY: (hero.y + hero.height * (viewport.compact ? 0.6 : 0.56)) / viewport.height,
+    anchorY: (hero.y + hero.height * (viewport.compact ? 0.66 : 0.56)) / viewport.height,
   };
 }
 
@@ -1575,11 +1582,7 @@ export class TitleStageScene {
     }
 
     // A cool haze behind the turntable and a violet bloom off to one side: depth, not a painting.
-    const rest = heroPose(
-      viewport,
-      focus,
-      lerp(SLOTS.hauler.radius, SLOTS.scout.radius, this.lit.scout)
-    );
+    const rest = heroPose(viewport, focus, this.lit.scout);
     if (veil > 0.01) {
       const behind = stageRayPoint(
         rest,
@@ -1613,7 +1616,7 @@ export class TitleStageScene {
       });
       // The hangar's depth: nebula banks and far stars behind the turntable, light shafts
       // falling through the dust, all fixed in the world so they slide as the camera drifts.
-      const home = heroPose(viewport, [0, 0, TURNTABLE_TOP], SLOTS.hauler.radius);
+      const home = heroPose(viewport, [0, 0, TURNTABLE_TOP], 0);
       const ray = (sx: number, sy: number, depth: number) =>
         stageRayPoint(home, viewport.width, viewport.height, sx, sy, depth * home.distance);
       for (const bank of NEBULA) {

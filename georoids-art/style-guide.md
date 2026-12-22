@@ -315,25 +315,42 @@ play uses it.
   the play camera, and it ends exactly on the play camera before the pilot has
   control. Play's live world fades in beneath the stage during the sweep, drawn
   on the stage camera's floor projection, so no frame of the launch is empty.
-- **Models.** The same faceted ships, modules and items as play, from the same
-  mesh source, so the hero model is visibly the ship you fly. A stage model may
+- **Models.** The same hulls, mounts and modules as play, so the hero model is
+  visibly the ship you fly, with the pilot's own refit on it. A stage model may
   have full height and extra facets; in play the same ship keeps the 30% relief
-  cap. Up close a bare facet reads as cut paper, so a stage hull's large facets
-  are cut into beveled plates with dark seams, bare-metal plates, louvred vents
-  and two gold livery bands (`stagePlating.ts`), over a belly drawn in to a keel;
-  the outline and the facets' own planes never move. The live Canvas 2D stage
-  draws the same forms uncut and without livery, since it shades every facet on
-  the main thread each frame. The exploded view moves modules along their mount
-  axes in 3D.
-- **Stage.** The model sits on a measured grid with fore and port axis labels,
-  in GeoRoids' colors, over the contour floor or the dark backdrop; the
+  cap. Each module has its own silhouette and must read as itself in a card, on
+  the exploded ship and in flight.
+- **Title hulls.** The title and its ship cards raise play's own mesh to full
+  height. Up close a bare facet reads as cut paper, so its large facets are cut
+  into beveled plates with dark seams, bare-metal plates, louvred vents and two
+  gold livery bands (`stagePlating.ts`), over a belly drawn in to a keel; the
+  outline and the facets' own planes never move. The live Canvas 2D stage draws
+  the same forms uncut and without livery, since it shades every facet on the
+  main thread each frame.
+- **Hangar models.** The hangar's ships, modules and items come from a denser
+  faceted source (`src/rendering/hangar/hero/`) with three scales of detail: the
+  silhouette, then panels and hardware, then rivets, seams and stencils.
+- **Exploded view.** Modules leave along their mount axes in 3D. A swap flies the
+  old module off and the new one in while the rest stay out; only seating the
+  modules closes the ship.
+- **Title stage.** The model sits on a measured grid with fore and port axis
+  labels, in GeoRoids' colors, over the contour floor or the dark backdrop; the
   labels are lines on the deck that turn with the model.
-- **Light.** The same light rig and shading functions as play: upper-left key,
-  fill, rim light, emissive trims in the identity colors. The close camera adds
-  two terms of its own (`stageSurface.ts`), the hangar's strip lamps mirrored in
-  glossy hulls and an underside shade, and the pads' polished decks mirror the
-  ship above them; all three fade out as the launch reaches play's light. Still
-  no depth-of-field blur, photoreal textures or physically based material sets.
+- **Hangar stage.** The model stands on a lit pedestal whose deck is the same
+  kind of measured grid, with distances, inside a furnished repair bay: blast
+  door, gantries, crates, amber work lamps. The bay falls into haze behind the
+  model, so the model stays the brightest and sharpest thing in the frame.
+  Callouts sit clear of the model and point to their module with a leader.
+- **Light.** The same key direction, fill and rim as play, with emissive trims in
+  the identity colors. The title's close camera adds two terms of its own
+  (`stageSurface.ts`), the bay's strip lamps mirrored in glossy hulls and an
+  underside shade, and its pads' polished decks mirror the ship above them; all
+  three fade out as the launch reaches play's light. The hangar's models add
+  named finishes (paint, bare metal, copper, glass, foil and so on), a cast
+  shadow, a contact shadow and a fixed strip-light reflection, all worked out
+  from their geometry. Engine glow stays low enough to see into the nozzle, and a
+  seat flash stays at its own mount. Still no depth-of-field blur, photoreal
+  textures or physically based material sets.
 
 ## Renderers
 
@@ -356,8 +373,10 @@ play uses it.
   `webglcontextlost` without starting a second animation loop.
 - **Menu stage in both backends.** WebGL2 draws the stage with a perspective
   matrix and a depth buffer. The Canvas 2D twin projects the same facets with
-  the same matrix and paints them back to front with the same shading
-  functions, so the stage matches with or without WebGL2.
+  the same matrix into its own software depth buffer (`HeroRaster`) and shades
+  each pixel with the same functions, at a resolution it lowers to keep moving.
+  It leaves out only the deck's mirror image of the model. The inventory and
+  module cards are always drawn by the twin, one per frame.
 - **HUD layer.** HUD and text live on a separate transparent 2D canvas or in
   Svelte DOM above the GL canvas. Never call `readPixels`, and never
   `drawImage` the GL canvas into a 2D canvas.
@@ -379,6 +398,15 @@ play uses it.
   bells and canopies are shaded smoothly so their highlight slides as the hull
   turns; plates stay flat. The Canvas 2D twin draws the same models and
   materials per facet, without the surface maps.
+- **Refits in flight.** A ship is always one mesh. The first time a refit flies,
+  its frame, drive, gun and scanner or tow rig are composed into one model with
+  the hull (`shipFits.ts`) and baked like any other, so it costs a frame no more
+  than a stock hull. Sixteen refits are kept, the longest unflown given up first.
+  Modules are cut from the hull's own plates, tubes, collars and enamel, read by
+  their plan shape at flight zoom, and stay inside the stock ship's reach at
+  every bank, so one scale draws every fit. The exhaust, the muzzle fire and
+  their light and soot on the plating follow the fitted bells and guns
+  (`shipMounts.ts`).
 - **Particles.** About 3000 live particles on desktop and 1800 on phones.
 - **Frame budget.** A busy co-op scene holds 60 fps at a 390×844 phone viewport
   under 4× CPU throttle and at 1440×900 unthrottled. Main-thread JavaScript per

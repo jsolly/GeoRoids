@@ -7,11 +7,15 @@
  * Channels: red is tone (128 leaves the paint alone), green a white stencil and
  * blue the pilot's callsign enamel; amber where green and blue lie together.
  * Everything is a fixed drawing plus hashed grain, so a hull always looks the
- * same. The Canvas 2D twin draws the models without it.
+ * same. The kit's own plating carries its marks whatever is fitted; the wings or
+ * sponsons and the drive bring theirs, and soot gathers wherever the fitted
+ * bells and guns are. The Canvas 2D twin draws the models without it.
  */
 
+import type { ShipModuleId } from '../../../shared/loadout';
 import type { ShipKitId } from '../../../shared-types';
-import type { MeshEntry } from './meshes';
+import type { MeshEntry, ShipFit } from './meshes';
+import { shipBells, shipGun } from './shipMounts';
 
 /** Half the side of the square a model's maps cover, in model units: its reach plus a margin. */
 export const SHIP_DETAIL_REACH = 1.05;
@@ -27,38 +31,35 @@ export interface ShipLamps {
 type Line = readonly [x0: number, y0: number, x1: number, y1: number];
 type Rect = readonly [x0: number, y0: number, x1: number, y1: number];
 
-interface DetailPlan {
+interface Marks {
   /** Plates a shade lighter or darker than their neighbours. */
-  readonly plates: readonly (readonly [...Rect, tone: number])[];
-  readonly lines: readonly Line[];
+  readonly plates?: readonly (readonly [...Rect, tone: number])[];
+  readonly lines?: readonly Line[];
   /** Dark slots: vents and louvres. */
-  readonly slots: readonly Rect[];
+  readonly slots?: readonly Rect[];
   /** Rows of rivets, at a fixed pitch. */
-  readonly rivets: readonly Line[];
+  readonly rivets?: readonly Line[];
   /** White stencil bars, callsign bars and hazard-striped bars. */
-  readonly stencils: readonly Rect[];
-  readonly enamel: readonly Rect[];
-  readonly hazard: readonly Rect[];
+  readonly stencils?: readonly Rect[];
+  readonly enamel?: readonly Rect[];
+  readonly hazard?: readonly Rect[];
   /** Hull numbers: where the first bar starts and its height; read as tiny block type. */
-  readonly numbers: readonly (readonly [x: number, y: number, height: number])[];
+  readonly numbers?: readonly (readonly [x: number, y: number, height: number])[];
   /** Soot: centre, radius and depth. */
-  readonly soot: readonly (readonly [x: number, y: number, radius: number, depth: number])[];
-  readonly lamps: ShipLamps;
+  readonly soot?: readonly (readonly [x: number, y: number, radius: number, depth: number])[];
 }
 
-const PLANS: Record<ShipKitId, DetailPlan> = {
+type DetailPlan = Required<Marks>;
+
+/** Marks on the plating every fit of a kit shares. */
+const HULL_MARKS: Readonly<Record<ShipKitId, Marks>> = {
   scout: {
     plates: [
-      // Barrel sections of the capsule, wing skins and nacelle panels.
+      // Barrel sections of the capsule.
       [-0.42, 0, -0.2, 0.2, 138],
       [-0.2, 0, 0.08, 0.2, 118],
       [0.12, 0.06, 0.4, 0.2, 140],
       [0.4, 0, 0.64, 0.16, 116],
-      [-0.42, 0.26, -0.24, 0.48, 142],
-      [-0.12, 0.26, 0.1, 0.4, 114],
-      [-0.56, 0.4, -0.42, 0.5, 112],
-      [-0.6, 0.3, -0.45, 0.46, 116],
-      [-0.28, 0.3, -0.14, 0.46, 140],
     ],
     lines: [
       [-0.42, -0.2, -0.42, 0.2],
@@ -67,16 +68,6 @@ const PLANS: Record<ShipKitId, DetailPlan> = {
       [0.5, -0.15, 0.5, 0.15],
       [0.12, 0.115, 0.6, 0.075],
       [-0.6, 0.14, 0.08, 0.145],
-      // Wing: a spar, two ribs, an access hatch and the flap hinge.
-      [0.06, 0.24, -0.27, 0.6],
-      [-0.52, 0.27, -0.56, 0.66],
-      [-0.24, 0.26, -0.24, 0.56],
-      [-0.42, 0.48, -0.42, 0.64],
-      [-0.1, 0.27, -0.1, 0.34],
-      // Nacelle seams.
-      [-0.5, 0.28, -0.5, 0.48],
-      [-0.2, 0.28, -0.2, 0.48],
-      [-0.7, 0.38, -0.12, 0.38],
     ],
     slots: [
       [-0.56, 0.05, -0.54, 0.11],
@@ -84,42 +75,10 @@ const PLANS: Record<ShipKitId, DetailPlan> = {
       [-0.12, 0.17, 0.02, 0.185],
       [-0.12, 0.2, 0.02, 0.215],
       [-0.12, 0.23, 0.02, 0.245],
-      [-0.66, 0.335, -0.6, 0.35],
-      [-0.66, 0.41, -0.6, 0.425],
     ],
-    rivets: [
-      [-0.4, 0.17, 0.06, 0.18],
-      [0.02, 0.27, -0.24, 0.56],
-      [-0.55, 0.3, -0.59, 0.64],
-      [-0.48, 0.31, -0.22, 0.31],
-      [-0.48, 0.45, -0.22, 0.45],
-    ],
-    stencils: [
-      [0.68, -0.02, 0.8, 0.02],
-      [-0.5, 0.56, -0.36, 0.572],
-    ],
-    enamel: [
-      [0.42, -0.15, 0.48, 0.15],
-      [-0.18, 0.255, -0.14, 0.52],
-    ],
-    hazard: [[-0.62, 0.52, -0.575, 0.68]],
-    numbers: [[-0.34, 0.625, 0.05]],
-    soot: [
-      [-0.78, 0, 0.26, 0.5],
-      [-0.78, 0.38, 0.2, 0.5],
-      [0.34, 0.265, 0.07, 0.5],
-    ],
-    lamps: {
-      bells: [
-        [-0.86, 0, 0.3],
-        [-0.86, 0.38, 0.24],
-        [-0.86, -0.38, 0.24],
-      ],
-      guns: [
-        [0.46, 0.26, 0.26],
-        [0.46, -0.26, 0.26],
-      ],
-    },
+    rivets: [[-0.4, 0.17, 0.06, 0.18]],
+    stencils: [[0.68, -0.02, 0.8, 0.02]],
+    enamel: [[0.42, -0.15, 0.48, 0.15]],
   },
   hauler: {
     plates: [
@@ -128,9 +87,7 @@ const PLANS: Record<ShipKitId, DetailPlan> = {
       [0.32, 0.5, 0.6, 0.9, 122],
       [-0.75, 0.28, -0.4, 0.36, 114],
       [-0.4, 0.28, -0.1, 0.36, 142],
-      [-0.55, 0.88, -0.38, 1.12, 138],
       [-0.12, 0.08, 0.02, 0.24, 140],
-      [-0.68, 0.7, -0.6, 0.98, 116],
     ],
     lines: [
       [0.06, 0.46, 0.06, 0.92],
@@ -140,8 +97,6 @@ const PLANS: Record<ShipKitId, DetailPlan> = {
       [-0.4, 0.845, 0.68, 0.845],
       [-0.4, 0.28, -0.4, 0.36],
       [-0.7, 0.32, -0.16, 0.32],
-      [-0.38, 0.88, -0.38, 1.12],
-      [-0.72, 0.83, -0.4, 0.83],
       [-0.17, -0.26, -0.17, 0.26],
     ],
     slots: [
@@ -150,65 +105,237 @@ const PLANS: Record<ShipKitId, DetailPlan> = {
       [0.5, 0.6, 0.52, 0.7],
       [-0.73, 0.05, -0.7, 0.13],
       [-0.73, 0.17, -0.7, 0.25],
-      [-0.5, 0.92, -0.32, 0.93],
-      [-0.65, 0.76, -0.61, 0.79],
-      [-0.65, 0.87, -0.61, 0.9],
     ],
     rivets: [
       [0.1, 0.87, 0.58, 0.87],
       [0.1, 0.52, 0.58, 0.52],
       [-0.36, 0.87, 0, 0.87],
       [-0.66, 0.34, -0.2, 0.34],
-      [-0.52, 1.07, -0.24, 1.07],
     ],
     stencils: [
       [0.17, 0.79, 0.32, 0.805],
-      [-0.44, 0.97, -0.34, 1.01],
       [-0.115, -0.03, -0.105, 0.03],
     ],
     enamel: [
       [-0.045, 0.2, -0.015, 0.27],
       [-0.75, -0.36, -0.7, 0.36],
     ],
-    hazard: [
-      [0.62, 0.5, 0.67, 0.86],
-      [-0.6, 0.9, -0.555, 1.08],
-    ],
+    hazard: [[0.62, 0.5, 0.67, 0.86]],
     numbers: [[0.16, 0.66, 0.1]],
-    soot: [
-      [-0.74, 0.83, 0.3, 0.55],
-      [0.88, 0.775, 0.09, 0.5],
-      [-0.78, 0, 0.2, 0.25],
-    ],
-    lamps: {
-      bells: [
-        [-0.86, 0.83, 0.34],
-        [-0.86, -0.83, 0.34],
+    soot: [[-0.78, 0, 0.2, 0.25]],
+  },
+};
+
+/** Marks a fitted hull frame or drive brings with its own plating. */
+const MODULE_MARKS: Readonly<Record<ShipKitId, Partial<Record<ShipModuleId, Marks>>>> = {
+  scout: {
+    'frame-standard': {
+      plates: [
+        [-0.42, 0.26, -0.24, 0.48, 142],
+        [-0.12, 0.26, 0.1, 0.4, 114],
+        [-0.56, 0.4, -0.42, 0.5, 112],
       ],
-      guns: [
-        [0.98, 0.72, 0.34],
-        [0.98, -0.72, 0.34],
+      lines: [
+        // A spar, two ribs, an access hatch and the flap hinge.
+        [0.06, 0.24, -0.27, 0.6],
+        [-0.52, 0.27, -0.56, 0.66],
+        [-0.24, 0.26, -0.24, 0.56],
+        [-0.42, 0.48, -0.42, 0.64],
+        [-0.1, 0.27, -0.1, 0.34],
       ],
+      rivets: [
+        [0.02, 0.27, -0.24, 0.56],
+        [-0.55, 0.3, -0.59, 0.64],
+      ],
+      stencils: [[-0.5, 0.56, -0.36, 0.572]],
+      hazard: [[-0.62, 0.52, -0.575, 0.68]],
+      numbers: [[-0.34, 0.625, 0.05]],
+    },
+    'frame-bastion': {
+      plates: [
+        [0.05, 0.22, 0.18, 0.5, 116],
+        [-0.6, 0.5, -0.53, 0.7, 114],
+      ],
+      lines: [
+        [-0.55, 0.515, 0.22, 0.515],
+        [0.26, 0.22, 0.22, 0.52],
+        [-0.2, 0.702, -0.2, 0.77],
+      ],
+      rivets: [
+        [-0.54, 0.7, 0.14, 0.7],
+        [0.25, 0.25, 0.2, 0.66],
+      ],
+      hazard: [[0.19, 0.29, 0.245, 0.51]],
+      numbers: [[-0.225, 0.6, 0.075]],
+    },
+    'frame-gossamer': {
+      lines: [
+        [-0.22, 0.27, -0.5, 0.27],
+        [-0.34, 0.52, -0.52, 0.52],
+        [-0.42, 0.26, -0.5, 0.5],
+      ],
+      rivets: [[-0.32, 0.52, -0.52, 0.74]],
+      stencils: [[-0.5, 0.6, -0.47, 0.66]],
+    },
+    'engine-standard': {
+      plates: [
+        [-0.6, 0.3, -0.45, 0.46, 116],
+        [-0.28, 0.3, -0.14, 0.46, 140],
+      ],
+      lines: [
+        [-0.5, 0.28, -0.5, 0.48],
+        [-0.2, 0.28, -0.2, 0.48],
+        [-0.7, 0.38, -0.12, 0.38],
+      ],
+      slots: [
+        [-0.66, 0.335, -0.6, 0.35],
+        [-0.66, 0.41, -0.6, 0.425],
+      ],
+      rivets: [
+        [-0.48, 0.31, -0.22, 0.31],
+        [-0.48, 0.45, -0.22, 0.45],
+      ],
+      enamel: [[-0.18, 0.255, -0.14, 0.52]],
+    },
+    'engine-torch': {
+      plates: [[-0.31, 0.23, -0.25, 0.5, 118]],
+      lines: [
+        [-0.62, 0.23, -0.62, 0.5],
+        [-0.31, 0.23, -0.31, 0.5],
+        [-0.31, 0.365, -0.08, 0.365],
+      ],
+      slots: [
+        [-0.68, 0.3, -0.64, 0.33],
+        [-0.68, 0.4, -0.64, 0.43],
+      ],
+      hazard: [[-0.13, 0.24, -0.095, 0.49]],
+    },
+    'engine-vane': {
+      lines: [
+        [-0.56, 0.3, -0.56, 0.46],
+        [-0.68, 0.38, -0.24, 0.38],
+      ],
+      enamel: [[-0.3, 0.29, -0.27, 0.47]],
+    },
+  },
+  hauler: {
+    'frame-standard': {
+      plates: [[-0.55, 0.88, -0.38, 1.12, 138]],
+      lines: [[-0.38, 0.88, -0.38, 1.12]],
+      slots: [[-0.5, 0.92, -0.32, 0.93]],
+      rivets: [[-0.52, 1.07, -0.24, 1.07]],
+      stencils: [[-0.44, 0.97, -0.34, 1.01]],
+      hazard: [[-0.6, 0.9, -0.555, 1.08]],
+    },
+    'frame-bastion': {
+      plates: [
+        [-0.54, 0.9, -0.4, 1.08, 116],
+        [0.18, 0.9, 0.3, 1.08, 138],
+      ],
+      lines: [
+        [-0.4, 0.9, -0.4, 1.08],
+        [0.3, 0.9, 0.3, 1.08],
+      ],
+      rivets: [
+        [-0.55, 1.095, 0.44, 1.095],
+        [-0.55, 0.885, 0.44, 0.885],
+      ],
+      stencils: [[-0.35, 0.97, -0.29, 1.01]],
+      hazard: [[-0.075, 0.905, -0.015, 1.075]],
+    },
+    'engine-standard': {
+      plates: [[-0.68, 0.7, -0.6, 0.98, 116]],
+      lines: [[-0.72, 0.83, -0.4, 0.83]],
+      slots: [
+        [-0.65, 0.76, -0.61, 0.79],
+        [-0.65, 0.87, -0.61, 0.9],
+      ],
+    },
+    'engine-torch': {
+      lines: [
+        [-0.65, 0.62, -0.65, 0.95],
+        [-0.72, 0.785, -0.3, 0.785],
+      ],
+      slots: [
+        [-0.71, 0.7, -0.67, 0.73],
+        [-0.71, 0.84, -0.67, 0.87],
+      ],
+      hazard: [[-0.345, 0.62, -0.305, 0.95]],
+    },
+    'engine-vane': {
+      lines: [[-0.7, 0.83, -0.4, 0.83]],
+      enamel: [[-0.47, 0.74, -0.44, 0.92]],
     },
   },
 };
 
-function kitOf(entry: MeshEntry): ShipKitId {
-  if (entry.id === 'scout') {
-    return 'scout';
+/** Where a kit's fire marks and lights its plating, around the fitted bells and guns. */
+const FIRE = {
+  scout: {
+    /** Reach of each bell's light, spine first, and its soot: how far ahead, how wide, how deep. */
+    bells: [0.3, 0.24, 0.24],
+    bellSoot: { ahead: 0.08, radius: [0.26, 0.2], depth: 0.5 },
+    /** The muzzle flash's light sits ahead of the barrel and a little inboard. */
+    gun: { ahead: 0.09, inboard: 0.005, reach: 0.26 },
+    gunSoot: { ahead: -0.03, radius: 0.07 },
+  },
+  hauler: {
+    bells: [0.34, 0.34],
+    bellSoot: { ahead: 0.12, radius: [0.3], depth: 0.55 },
+    gun: { ahead: 0.1, inboard: 0.055, reach: 0.34 },
+    gunSoot: { ahead: 0, radius: 0.09 },
+  },
+} as const;
+
+function fitOf(entry: MeshEntry): ShipFit {
+  if (!entry.ship) {
+    throw new Error(`${entry.id} is not a crew hull`);
   }
-  if (entry.id.startsWith('hauler')) {
-    return 'hauler';
-  }
-  throw new Error(`${entry.id} is not a crew hull`);
+  return entry.ship;
+}
+
+/** The marks of a ship as it is fitted. */
+function planOf({ kitId, loadout }: ShipFit): DetailPlan {
+  const modules = MODULE_MARKS[kitId];
+  const sources = [HULL_MARKS[kitId], modules[loadout.hull], modules[loadout.engine]];
+  const all = <K extends keyof Marks>(key: K): DetailPlan[K][number][] =>
+    sources.flatMap((marks) => [...((marks?.[key] ?? []) as DetailPlan[K][number][])]);
+  const { bellSoot, gunSoot } = FIRE[kitId];
+  const bells = shipBells(kitId, loadout).filter((bell) => bell.p >= 0);
+  const gun = shipGun(kitId, loadout);
+  return {
+    plates: all('plates'),
+    lines: all('lines'),
+    slots: all('slots'),
+    rivets: all('rivets'),
+    stencils: all('stencils'),
+    enamel: all('enamel'),
+    hazard: all('hazard'),
+    numbers: all('numbers'),
+    soot: [
+      ...all('soot'),
+      ...bells.map(
+        ({ f, p }, i) => [f + bellSoot.ahead, p, bellSoot.radius[i] ?? 0.2, bellSoot.depth] as const
+      ),
+      [gun.f + gunSoot.ahead, gun.p, gunSoot.radius, 0.5],
+    ],
+  };
 }
 
 /** Where a hull's bells and guns throw light on it, in its normalized model units. */
 export function shipLamps(entry: MeshEntry): ShipLamps {
-  const { bells, guns } = PLANS[kitOf(entry)].lamps;
+  const { kitId, loadout } = fitOf(entry);
+  const fire = FIRE[kitId];
   const unit = entry.sourceScale;
-  const scale = ([x, y, reach]: Lamp): Lamp => [x * unit, y * unit, reach * unit];
-  return { bells: bells.map(scale), guns: guns.map(scale) };
+  const lamp = (x: number, y: number, radius: number): Lamp => [x * unit, y * unit, radius * unit];
+  const { f, p } = shipGun(kitId, loadout);
+  const { ahead, inboard, reach } = fire.gun;
+  return {
+    bells: shipBells(kitId, loadout).map((bell, i) =>
+      lamp(bell.f, bell.p, fire.bells[i] ?? fire.bells[0])
+    ),
+    guns: [1, -1].map((side) => lamp(f + ahead, (p - inboard) * side, reach)),
+  };
 }
 
 type Layer = CanvasRenderingContext2D;
@@ -376,7 +503,7 @@ function grain(x: number, y: number): number {
 
 /** A hull's painted maps, `size` texels square: RGBA rows from -y to +y. */
 export function paintShipDetail(entry: MeshEntry, size: number): ImageData {
-  const plan = PLANS[kitOf(entry)];
+  const plan = planOf(fitOf(entry));
   const unit = entry.sourceScale;
   const tone = layer(size, unit, 128, (c) => paintTone(c, plan));
   const white = layer(size, unit, 0, (c) => paintWhite(c, plan)).data;

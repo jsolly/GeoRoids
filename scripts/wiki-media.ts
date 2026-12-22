@@ -1512,8 +1512,8 @@ function makeSurgeDemo(): Demo {
   const placements: Array<{ id: string; kitId: ShipKitId; start: Position; angle: number }> = [
     { id: 'shooter', kitId: 'scout', start: { x: -125, y: 15 }, angle: 0 },
     { id: 'hauler', kitId: 'hauler', start: { x: 115, y: -45 }, angle: Math.PI },
-    // Up and left of the rock, so its push never carries it under the caption.
-    { id: 'wing', kitId: 'scout', start: { x: -50, y: -58 }, angle: -Math.PI / 2 },
+    // Up and further left of the rock, so its push never carries it under the caption.
+    { id: 'wing', kitId: 'scout', start: { x: -62, y: -45 }, angle: -Math.PI / 2 },
     {
       id: 'outside',
       kitId: 'scout',

@@ -8,6 +8,8 @@ import {
 } from '../../../shared/contourLock';
 import { withinDarkFurnaceReach } from '../../../shared/furnaceField';
 import { furnaceTravelPose } from '../../../shared/furnaceTravel';
+import { type ShipLoadout, STOCK_LOADOUT } from '../../../shared/loadout';
+import { loadoutThrust } from '../../../shared/loadoutStats';
 import { navigationCaptureRadius } from '../../../shared/navigationSalvage';
 import { PLAYER_MOTION } from '../../../shared/playerMotion';
 import {
@@ -163,6 +165,8 @@ class Ship {
   rescue: RescueState | null = null;
   isLocalPlayer: boolean = false; // Track if this is the local player
   kitId: ShipKitId = DEFAULT_SHIP_KIT_ID;
+  /** Mounted modules, from this pilot's snapshot row (`shared/loadout.ts`). */
+  loadout: ShipLoadout = STOCK_LOADOUT;
   abilityCooldownFrames: number = 0;
   abilityActiveFrames: number = 0;
 
@@ -356,7 +360,7 @@ class Ship {
     }
     const cruise = SHIP.MAX_VELOCITY;
 
-    const acceleration = SHIP.THRUST / GAME.FPS;
+    const acceleration = loadoutThrust(this) / GAME.FPS;
     if (
       !capture ||
       !canReachContour(
@@ -622,14 +626,14 @@ class Ship {
       this.velocity = applyThrustOrFriction(
         this.velocity,
         this.angle,
-        this.thrusting,
+        this.thrusting ? loadoutThrust(this) / GAME.FPS : 0,
         this.frictionCoefficient,
         velocityLimit
       );
     }
     if (!this.thrusting && this.knockbackVelocityLimit <= speed) {
       const current = Math.hypot(this.velocity.x, this.velocity.y);
-      const next = Math.max(0, current - SHIP.THRUST / GAME.FPS);
+      const next = Math.max(0, current - loadoutThrust(this) / GAME.FPS);
       this.velocity =
         current > 0
           ? { x: (this.velocity.x * next) / current, y: (this.velocity.y * next) / current }
@@ -656,7 +660,7 @@ class Ship {
       rail,
       SHIP.MAX_VELOCITY * contourDraftMultiplier(this.contourDraftFrames),
       Math.hypot(this.velocity.x, this.velocity.y),
-      SHIP.THRUST / GAME.FPS
+      loadoutThrust(this) / GAME.FPS
     );
     if (!target) {
       return null;

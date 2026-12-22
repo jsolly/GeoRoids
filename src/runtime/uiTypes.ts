@@ -1,3 +1,4 @@
+import type { ShipLoadout, ShipModuleId } from '../../shared/loadout';
 import type {
   CrewAction,
   DebugDiagnosticSnapshot,
@@ -12,6 +13,7 @@ import type { FurnaceTravelView } from '../ui/furnaceTravelMap';
 import type { NetworkStatusView } from '../ui/networkStatus';
 import type { UniverseMapChrome, UniverseMapController } from '../ui/universeMap';
 import type { DebugView } from './debugPresentation';
+import type { HangarTab, HangarView } from './hangar';
 import type { GameOverlayId } from './overlayState';
 import type { TownStoreView, TownView } from './townStore';
 
@@ -21,6 +23,8 @@ export interface GameMenuView {
   readonly initialName: string;
   readonly fallbackName: string;
   readonly selectedKit: ShipKitId;
+  /** The modules the next launch flies with. */
+  readonly loadout: ShipLoadout;
   readonly preferences: {
     readonly sound: boolean;
     readonly music: boolean;
@@ -43,6 +47,7 @@ export interface GamePresentation {
   readonly failureNotice: string | null;
   readonly overlay: GameOverlayId | null;
   readonly shipTools: ShipToolsView | null;
+  readonly hangar: HangarView | null;
   readonly townStore: TownStoreView | null;
   readonly townTravel: FurnaceTravelView | null;
   readonly debug: DebugView | null;
@@ -77,6 +82,10 @@ export interface GameCommands {
   recoverPhoneCollection(): void;
   downloadPhoneCollection(): Promise<PhoneCollectorDownload | null>;
   closeShipTools(): void;
+  openHangar(): void;
+  closeHangar(): void;
+  selectHangarTab(tab: HangarTab): void;
+  fitModule(id: ShipModuleId): void;
   /** Equip a tool from the picker overlay or the phone Tool chip. */
   equipShipTool(id: HaulerUtilityId | ScoutUtilityId): void;
 }

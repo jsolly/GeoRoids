@@ -10,7 +10,9 @@
  * Vertex layout (8 floats): x, y, z, nx, ny, nz, material + jitter, edge.
  */
 
-import { type MeshId, meshAtlas } from '../scene/meshes';
+import type { ShipLoadout } from '../../../shared/loadout';
+import type { ShipKitId } from '../../../shared-types';
+import { type MeshEntry, meshAtlas } from '../scene/meshes';
 import { MESH_FLOATS_PER_VERTEX, MESH_MATERIAL } from '../scene/meshGeometry';
 import {
   ROCK_FACETS_PER_VERTEX,
@@ -19,6 +21,7 @@ import {
   rockFacetIsEmpty,
 } from '../scene/rockGeometry';
 import { facetJitter } from '../scene/shading';
+import { shipMesh } from '../scene/shipFits';
 import {
   type HullFacet,
   plateHull,
@@ -158,14 +161,14 @@ class StageMeshBuilder {
 }
 
 /**
- * A play ship as a stage model: the atlas facets at full height, plus a hull
- * wall under the outline, all cut into machined plates when `plated`. Radius stays 1, so
- * instance scale is the hull radius.
+ * A play ship, as it is fitted, as a stage model: the atlas facets at full height, plus a
+ * hull wall under the outline, all cut into machined plates when `plated`. Radius stays 1,
+ * so instance scale is the hull radius.
  */
-export function stageShipMesh(id: MeshId, plated: boolean): StageMesh {
+export function stageShipMesh(kit: ShipKitId, loadout: ShipLoadout, plated: boolean): StageMesh {
   const atlas = meshAtlas();
-  const entry = atlas.entries[id];
-  const builder = new StageMeshBuilder(entry.base + 7, plated);
+  const entry = shipMesh(kit, null, loadout);
+  const builder = new StageMeshBuilder(atlas.entries[kit].base + 7, plated);
   const source = atlas.vertices;
   const stride = MESH_FLOATS_PER_VERTEX;
   const corner = (index: number): Vec3 => {
@@ -217,9 +220,12 @@ export function stageShipMesh(id: MeshId, plated: boolean): StageMesh {
  * Where a stage ship's engines are: the centres of its emissive rear bells, in
  * model units. The flames and the launch burn start here.
  */
-export function stageEngineMounts(id: MeshId): readonly (readonly [number, number, number])[] {
+export function stageEngineMounts(
+  kit: ShipKitId,
+  loadout: ShipLoadout
+): readonly (readonly [number, number, number])[] {
   const atlas = meshAtlas();
-  const entry = atlas.entries[id];
+  const entry: MeshEntry = shipMesh(kit, null, loadout);
   const stride = MESH_FLOATS_PER_VERTEX;
   const clusters: { x: number; y: number; z: number; n: number }[] = [];
   for (let i = 0; i < entry.count; i += 3) {

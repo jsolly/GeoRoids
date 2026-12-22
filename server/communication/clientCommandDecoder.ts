@@ -1,5 +1,6 @@
 import { EXPLORATION_VERSION } from '../../shared/atlasTransport';
 import { isContourLockState } from '../../shared/contourLock';
+import { isShipLoadout, type ShipLoadout } from '../../shared/loadout';
 import { SHIP_CONTACT } from '../../shared/physics/shipContact';
 import { isGuestKey, isPageSessionId } from '../../shared/pilotResume';
 import { PLAYER_ID_MAX_BYTES } from '../../shared/player';
@@ -79,6 +80,11 @@ export type ClientCommand =
       type: 'buyStoreItem';
       id: string;
       offerId: string;
+    }
+  | {
+      type: 'setLoadout';
+      id: string;
+      loadout: ShipLoadout;
     }
   | {
       type: 'update';
@@ -409,6 +415,15 @@ export function decodeClientCommand(message: unknown): ClientCommandDecodeResult
       return isScoutUtilityId(utilityId)
         ? { ok: true, command: { type, id, utilityId } }
         : invalid(type, 'Invalid Scout utility');
+    }
+    case 'setLoadout': {
+      if (!id) {
+        return invalid(type, 'Missing player ID for setLoadout');
+      }
+      const loadout = fields['loadout'];
+      return isShipLoadout(loadout)
+        ? { ok: true, command: { type, id, loadout } }
+        : invalid(type, 'Invalid ship loadout');
     }
     case 'buyStoreItem': {
       if (!id) {

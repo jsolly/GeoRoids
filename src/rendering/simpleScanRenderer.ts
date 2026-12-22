@@ -9,6 +9,7 @@ import { CIVIC_LOTS, pipeHopToParent, pipeToTownSquare, TOWN_HEARTH } from '../.
 import { planFurnaceRoute } from '../../shared/furnaceTravel';
 import { isAsteroidLit } from '../../shared/glowtoy';
 import type { Heightfield } from '../../shared/heightfield';
+import { loadoutScanReach } from '../../shared/loadoutStats';
 import { COURT_REFLECTORS } from '../../shared/ricochetCourt';
 import { ROLY_POLY } from '../../shared/rolyPoly';
 import { SHIP_ABILITY } from '../../shared/shipKits';
@@ -621,7 +622,7 @@ class ScanFrame {
             continue;
           }
           const inner = ship.r * view.worldScale;
-          const radius = inner + (SHIP_ABILITY.SCAN_RANGE * view.worldScale - inner) * progress;
+          const radius = inner + (loadoutScanReach(ship) * view.worldScale - inner) * progress;
           ctx.globalAlpha = 0.5 * (progress <= 0.75 ? 1 : (1 - progress) / 0.25);
           this.circle(at, radius, '#67e8f9', 2);
           ctx.globalAlpha = 1;

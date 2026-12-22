@@ -6,6 +6,8 @@
  * `FLOOR_INK_GLSL`, so this renderer and the Canvas 2D twin agree.
  */
 
+import { SHIP_KIT_IDS } from '../../../shared/shipKits';
+import type { ShipKitId } from '../../../shared-types';
 import { CONTOUR_INK, FLOOR_LIGHT_GLSL } from '../scene/floorLook';
 import { ROCK_GEOMETRY_GLSL } from '../scene/rockGeometry';
 import { ROCK_LIGHT_GLSL } from '../scene/rockLight';
@@ -518,6 +520,18 @@ export class GlStageRenderer {
     gl.bindBuffer(gl.ARRAY_BUFFER, this.quad);
     gl.enableVertexAttribArray(location);
     gl.vertexAttribPointer(location, 2, gl.FLOAT, false, 0, 0);
+  }
+
+  /** Swap both hulls for newly fitted ones. */
+  setShips(ships: Readonly<Record<ShipKitId, StageMesh>>): void {
+    for (const kit of SHIP_KIT_IDS) {
+      const old = this.meshes.get(kit);
+      if (old) {
+        this.gl.deleteBuffer(old.buffer);
+        this.gl.deleteVertexArray(old.vao);
+      }
+      this.meshes.set(kit, this.uploadMesh(ships[kit]));
+    }
   }
 
   private uploadMesh(mesh: StageMesh): MeshBuffers {

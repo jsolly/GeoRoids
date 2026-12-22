@@ -1,4 +1,6 @@
 import { asteroidCrewNeeded } from '../../../shared/asteroidScale';
+import type { ShipLoadout } from '../../../shared/loadout';
+import { loadoutTowPull } from '../../../shared/loadoutStats';
 import {
   asteroidBodyInto,
   type ContactBody,
@@ -86,6 +88,8 @@ interface PredictingHull {
   position: Position;
   velocity: Velocity;
   kitId: ShipKitId;
+  /** Mounted modules: the tow rig sets the cable's pull (`shared/loadout.ts`). */
+  loadout?: ShipLoadout | undefined;
   haulerUtility?: HaulerUtilityId;
   harpoonTargetId: string | null;
   towCable?: TowCable | null;
@@ -1060,7 +1064,8 @@ export class RockMotion {
     end.position = pose.position;
     end.velocity.x = pose.velocity.x;
     end.velocity.y = pose.velocity.y;
-    end.invMass = towHullInvMass(hull.kitId);
+    end.invMass = towHullInvMass(hull);
+    end.pull = loadoutTowPull(hull);
     const cargo = this.towCargo;
     cargo.position = body.position;
     cargo.velocity = body.velocity;
@@ -1101,7 +1106,8 @@ export class RockMotion {
     end.position = hull.position;
     end.velocity.x = hull.velocity.x;
     end.velocity.y = hull.velocity.y;
-    end.invMass = towHullInvMass(hull.kitId);
+    end.invMass = towHullInvMass(hull);
+    end.pull = loadoutTowPull(hull);
     const cargo = this.towCargo;
     const at = this.heldCargoAt;
     at.x = server.position.x + server.velocity.x * ahead;

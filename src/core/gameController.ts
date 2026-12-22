@@ -53,6 +53,7 @@ import {
 import { canvasManager } from '../rendering/canvasSurface';
 import { noteLocalDelivery } from '../rendering/hud/hudFx';
 import { noteLocalChip } from '../rendering/hud/rockTarget';
+import { getPreferredLoadout, launchNotice } from '../runtime/shipLoadout';
 import { getSelectedShipKitId } from '../runtime/shipSelection';
 import { syncCargoFullHint } from '../ui/cargoFullHint';
 import { mountFurnaceTravelPrompt, syncFurnaceTravelPrompt } from '../ui/furnaceTravelPrompt';
@@ -254,9 +255,14 @@ export class GameController {
       setPlayView(true);
       this.gameStateManager.setIsGameRunning(true);
 
-      if (!this.playerManager.getLocalPlayer()) {
+      const pilot = this.playerManager.getLocalPlayer();
+      if (!pilot) {
         throw new Error('Cannot initialize input listeners without a local player');
       }
+      // The join asks for the hangar's refit, so name it before the server's answer lands.
+      this.gameStateManager.setNotice(
+        launchNotice(pilot.ship.kitId, getPreferredLoadout() ?? pilot.ship.loadout)
+      );
       logger.debug('GAME_CONTROLLER', 'Initializing input listeners');
       this.inputManager.initializeListeners(canvasManager.requireCanvas());
 

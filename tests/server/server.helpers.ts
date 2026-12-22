@@ -37,6 +37,7 @@ import type {
   ServerGameSnapshot,
   TowEvent,
 } from '../../shared-types';
+import { Laser } from '../../src/entities/laser/Laser';
 import { Player } from '../../src/entities/player/Player';
 import { Roid } from '../../src/entities/roid/Roid';
 import type { Ship } from '../../src/entities/ship/Ship';
@@ -51,6 +52,8 @@ import { NetClock } from '../../src/network/prediction/netClock';
 import { type RockFrame, RockMotion } from '../../src/network/prediction/rockMotion';
 import { applyAsteroidRow } from '../../src/network/services/asteroidFieldSync';
 import { PlayerMotionReconciliation } from '../../src/network/services/PlayerMotionReconciliation';
+import { RockEffects } from '../../src/rendering/scene/rockEffects';
+import { SceneFrame } from '../../src/rendering/scene/sceneFrame';
 import { HANG_GUARD_MS } from '../helpers/hang-guard';
 import { WireClient } from '../helpers/wire-client';
 import { worldHash, worldState } from '../helpers/world-state';
@@ -1128,6 +1131,53 @@ export function chipsSince(
     .slice(mark)
     .filter((message) => message.type === 'asteroidHit')
     .map((message) => message.data as { asteroidId: string; position: Position });
+}
+
+/**
+ * `pilot` fires at `rockId` on a device that repaints only every `ticksPerRepaint` ticks and is yet
+ * to hear the shot landed: the rock, and how far along the shot each repaint draws the bolt, null
+ * where it draws none, for as long as the bolt flies.
+ */
+export async function drawnShot(
+  world: TestWorld,
+  pilot: Pilot,
+  rockId: string,
+  ticksPerRepaint: number
+): Promise<{ toRock: number; size: number; drawn: Array<number | null> }> {
+  const row = rockIn(await pilot.frame(), rockId);
+  const rock = new Roid(row);
+  await world.fire(pilot, rockId);
+  const shot = world.engine.laserCombat.shots()[0];
+  if (!shot) {
+    throw new Error(`${pilot.name}'s shot never left the ship`);
+  }
+  const from = { ...shot.position };
+  const bolt = new Laser({ ...shot.position }, { ...shot.velocity }, 0, 0);
+  const toRock = Math.hypot(rock.position.x - from.x, rock.position.y - from.y);
+  const frame = new SceneFrame({
+    meshes: 256,
+    rocks: 256,
+    floorLines: 256,
+    lines: 256,
+    ribbonSegments: 256,
+    particles: 256,
+  });
+  const effects = new RockEffects(() => 0.5);
+  const drawn: Array<number | null> = [];
+  for (let along = 0, tick = 0; along < 2 * toRock; tick++) {
+    if (tick % ticksPerRepaint === 0) {
+      const nowMs = (tick * 1000) / GAME.FPS;
+      frame.begin(
+        { centerX: rock.position.x, centerY: rock.position.y, zoom: 1, width: 1440, height: 900 },
+        nowMs / 1000
+      );
+      effects.draw(frame, [rock], [bolt], nowMs, (ticksPerRepaint * 1000) / GAME.FPS);
+      drawn.push(effects.hides(bolt) ? null : along);
+    }
+    bolt.move();
+    along = Math.hypot(bolt.position.x - from.x, bolt.position.y - from.y);
+  }
+  return { toRock, size: rock.r, drawn };
 }
 
 /** The first message of `type` that `client` receives from now on. */

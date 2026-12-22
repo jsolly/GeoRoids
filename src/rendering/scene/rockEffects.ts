@@ -122,6 +122,7 @@ interface Bolt {
   prevPosition: Position;
   velocity: Position;
   explodeTime: number;
+  bounceCount: number;
 }
 
 /** Where a rock is mirror-faced, the polygon bolts bounce off. */
@@ -206,8 +207,10 @@ export class RockEffects {
     ny: number;
     strength: number;
   }[] = [];
-  /** Bolts that landed, and the rock each is in: it is not drawn again while inside. */
-  private readonly landed = new WeakMap<Bolt, StruckRoid>();
+  /** Bolts that landed in a rock. The server's word to drop one arrives later; none is drawn again. */
+  private readonly landed = new WeakSet<Bolt>();
+  /** Where each bolt was at the last repaint, which may be many ticks back on a slow device. */
+  private readonly drawnAt = new WeakMap<Bolt, { x: number; y: number; bounceCount: number }>();
   /** Hits seen on screen the server has yet to report, and reports with no bolt seen, by rock. */
   private readonly awaited = new Map<string, number[]>();
   private readonly reported = new Map<string, number[]>();
@@ -295,13 +298,9 @@ export class RockEffects {
     this.land(roid, at, null);
   }
 
-  /** Whether `bolt` has landed in a rock and is still inside it, so it must not be drawn. */
+  /** Whether `bolt` has landed in a rock, so it must not be drawn. */
   hides(bolt: Bolt): boolean {
-    const rock = this.landed.get(bolt);
-    return (
-      rock !== undefined &&
-      Math.hypot(bolt.position.x - rock.position.x, bolt.position.y - rock.position.y) <= rock.r + 4
-    );
+    return this.landed.has(bolt);
   }
 
   /** Land every bolt that reached a rock's hit circle since the last frame. */
@@ -310,6 +309,11 @@ export class RockEffects {
       if (bolt.explodeTime > 0 || this.landed.has(bolt)) {
         continue;
       }
+      const { position: to, bounceCount } = bolt;
+      const last = this.drawnAt.get(bolt);
+      // A bolt that bounced since came from the mirror it left, not straight from there.
+      const from = last?.bounceCount === bounceCount ? last : bolt.prevPosition;
+      this.drawnAt.set(bolt, { x: to.x, y: to.y, bounceCount });
       let nearest: Roid | undefined;
       let first = 2;
       for (const roid of roids) {
@@ -317,7 +321,7 @@ export class RockEffects {
         if (isMirrorRock(roid) || !canDrawAsteroid(roid) || !isAsteroidLit(roid)) {
           continue;
         }
-        const at = segmentCircleContact(bolt.prevPosition, bolt.position, roid.position, roid.r);
+        const at = segmentCircleContact(from, to, roid.position, roid.r);
         if (at !== undefined && at < first) {
           first = at;
           nearest = roid;
@@ -326,12 +330,11 @@ export class RockEffects {
       if (nearest === undefined) {
         continue;
       }
-      this.landed.set(bolt, nearest);
+      this.landed.add(bolt);
       if (this.take(this.reported, nearest.id, nowMs)) {
         continue;
       }
       this.note(this.awaited, nearest.id, nowMs);
-      const { prevPosition: from, position: to } = bolt;
       this.land(
         nearest,
         { x: from.x + (to.x - from.x) * first, y: from.y + (to.y - from.y) * first },

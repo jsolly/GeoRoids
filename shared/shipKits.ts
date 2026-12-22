@@ -1,5 +1,5 @@
 import type { ShipKitId } from '../shared-types';
-import { GAME, SHIP } from './constants/gameplay';
+import { DAMAGE, GAME, SHIP } from './constants/gameplay';
 
 export const SHIP_KIT_IDS = ['scout', 'hauler'] as const;
 
@@ -93,6 +93,11 @@ interface KitStatTarget {
 interface KitShipTarget extends KitStatTarget {
   r: number;
   shotCooldown: number;
+}
+
+/** Health one laser hit from this hull takes from a rock that spends it. */
+export function laserMiningDamage(kitId: ShipKitId | undefined): number {
+  return DAMAGE.LASER_HIT * (kitId === 'hauler' ? SHIP_ABILITY.ASTEROID_DAMAGE_MULTIPLIER : 1);
 }
 
 /** Draw, collision, latch, and loot all use this kit hull radius. */

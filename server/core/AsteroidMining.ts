@@ -1,9 +1,8 @@
 import { asteroidShardMass } from '../../shared/asteroidMaterials';
 import { pointsForRoidSize } from '../../shared/asteroidScale';
-import { DAMAGE } from '../../shared/constants/gameplay';
 import { EQUIPMENT_DROPS, EQUIPMENT_IDS } from '../../shared/equipment';
 import { breakDebris, isRockFragment } from '../../shared/physics/fragments';
-import { SHIP_ABILITY } from '../../shared/shipKits';
+import { laserMiningDamage } from '../../shared/shipKits';
 import type { AsteroidHitCause, AsteroidHitOutcome } from './AsteroidManager';
 import type { AppliedAsteroidHit, AsteroidMiningInputs } from './types';
 
@@ -12,8 +11,7 @@ export class AsteroidMining {
   constructor(private readonly inputs: AsteroidMiningInputs) {}
 
   damageFor(playerId: string): number {
-    const kitId = this.inputs.actors.getEntity(playerId)?.kitId;
-    return DAMAGE.LASER_HIT * (kitId === 'hauler' ? SHIP_ABILITY.ASTEROID_DAMAGE_MULTIPLIER : 1);
+    return laserMiningDamage(this.inputs.actors.getEntity(playerId)?.kitId);
   }
 
   hit(

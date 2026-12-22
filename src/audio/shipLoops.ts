@@ -10,13 +10,15 @@
  * audible changes. A towed rock closing on a target also raises a tension
  * riser, and a rock skimming past the hull at speed tears the air (`pass-by`).
  */
-import { DAMAGE, LASER, SHIP } from '../../shared/constants/gameplay';
+import { takesManyLaserHits } from '../../shared/asteroidScale';
+import { LASER, SHIP } from '../../shared/constants/gameplay';
 import {
   TOW_SPRING,
   towCargoInvMass,
   towHullInvMass,
   towTension,
 } from '../../shared/physics/towSpring';
+import { laserMiningDamage } from '../../shared/shipKits';
 import type {
   AsteroidMaterial,
   AsteroidPhenomenon,
@@ -34,8 +36,6 @@ import { planBoundPlayback } from './spatialAudio';
 interface Bolt {
   position: Position;
   velocity: Position;
-  /** Share of a full hit it still carries. */
-  energy: number;
 }
 
 interface LocalShip {
@@ -84,8 +84,10 @@ interface PassingRock {
   velocity: Position;
   /** Radius, world units. */
   r: number;
-  /** Mining health left; one bolt ends most rocks. */
+  /** Mining health left, spent only by rocks that take many hits. */
   health: number;
+  material?: AsteroidMaterial | undefined;
+  phenomenon?: AsteroidPhenomenon | null | undefined;
 }
 
 /** Wingmen whose engines are voiced at once; farther pilots stay silent. */
@@ -130,8 +132,7 @@ export function updateShipLoops(
   );
   updateTowRiser(cargoSpeed, cargoClosing);
   setTowing(towing);
-  const breakComing =
-    boltDooms(ship.lasers, rocks) || wingmen.some((wing) => boltDooms(wing.ship.lasers, rocks));
+  const breakComing = boltDooms(ship, rocks) || wingmen.some((wing) => boltDooms(wing.ship, rocks));
   setApproach(
     breakComing ? 1 : Math.max(cargoClosing, alive ? hullApproach(ship, rocks, cargo) : 0)
   );
@@ -197,13 +198,19 @@ function cargoApproach(cargo: Cargo, pilot: Position, rocks: readonly PassingRoc
 const STILL: Position = { x: 0, y: 0 };
 
 /**
- * Whether one of these bolts is about to break a rock the pilot will hear up
- * close: most rocks end on one hit, so no earlier chip announces their break.
+ * Whether one of this ship's bolts is about to break a rock the pilot will hear
+ * up close: most rocks end on one hit, so no earlier chip announces their break.
  */
-function boltDooms(bolts: readonly Bolt[], rocks: readonly PassingRock[]): boolean {
-  return bolts.some((bolt) =>
+function boltDooms(
+  shooter: { kitId: ShipKitId; lasers: readonly Bolt[] },
+  rocks: readonly PassingRock[]
+): boolean {
+  const damage = laserMiningDamage(shooter.kitId);
+  return shooter.lasers.some((bolt) =>
     rocks.some((rock) => {
-      if (rock.health > DAMAGE.LASER_HIT * bolt.energy) {
+      const survives =
+        takesManyLaserHits({ size: rock.r, material: rock.material }) && rock.health > damage;
+      if (survives || rock.phenomenon?.kind === 'reflective') {
         return false;
       }
       const frames = framesToContact(

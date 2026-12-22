@@ -74,15 +74,27 @@ export function drawRadarHousing(
     ctx.stroke();
   }
 
-  // Glass disc, opaque so nothing on the playfield shows through: fog stays the void.
+  // Glass disc, opaque so nothing on the playfield shows through, lit from the upper left and
+  // falling to the void at its rim so the marks sit in a clean, deep bowl.
+  const glass = ctx.createRadialGradient(
+    cx - radius * 0.25,
+    cy - radius * 0.3,
+    radius * 0.05,
+    cx,
+    cy,
+    radius
+  );
+  glass.addColorStop(0, '#16304B');
+  glass.addColorStop(0.55, '#0C1A2E');
+  glass.addColorStop(1, PALETTE.BG);
   ctx.beginPath();
   ctx.arc(cx, cy, radius, 0, Math.PI * 2);
-  ctx.fillStyle = PALETTE.BG;
+  ctx.fillStyle = glass;
   ctx.fill();
   ctx.restore();
 }
 
-/** Range rings and a crosshair, over the fog and under the marks. */
+/** Range rings and a crosshair, under the marks. */
 export function drawRadarGrid(
   ctx: CanvasRenderingContext2D,
   cx: number,
@@ -158,11 +170,25 @@ export function drawRadarLegend(
   ctx.fill();
   ctx.fillStyle = HUD_INK.text;
   ctx.fillText('N', cx + 0.5, ny + 0.5);
-  if (!compact) {
-    ctx.fillStyle = HUD_INK.label;
-    ctx.textAlign = 'right';
-    ctx.fillText(`${formatRange(worldRadius)}`, cx - radius * 0.72, cy + radius + bezel - 2);
+  // Each range ring wears its distance just inside it, on the quiet lower-right diagonal.
+  const ringPx = compact ? 7 : 8.5;
+  ctx.font = labelFont(ringPx);
+  ctx.textAlign = 'left';
+  for (const share of [1 / 3, 2 / 3]) {
+    const a = Math.PI * 0.28;
+    const r = radius * share;
+    const lx = cx + Math.cos(a) * r + 2;
+    const ly = cy + Math.sin(a) * r + ringPx * 0.4;
+    ctx.fillStyle = 'rgba(4, 8, 20, 0.6)';
+    const text = formatRange(worldRadius * share);
+    ctx.fillRect(lx - 1, ly - ringPx * 0.6, ctx.measureText(text).width + 2, ringPx * 1.2);
+    ctx.fillStyle = 'rgba(148, 197, 230, 0.8)';
+    ctx.fillText(text, lx, ly);
   }
+  ctx.font = labelFont(px);
+  ctx.fillStyle = HUD_INK.label;
+  ctx.textAlign = 'right';
+  ctx.fillText(`${formatRange(worldRadius)}`, cx - radius * 0.72, cy + radius + bezel - 2);
   setTracking(ctx, 0);
   ctx.restore();
 }

@@ -154,7 +154,7 @@ function createWorldFrame(): SceneFrame {
     rocks: 256,
     floorLines: 4096,
     lines: 4096,
-    ribbonSegments: 1024,
+    ribbonSegments: 2048,
     particles: 2000,
   });
 }
@@ -740,7 +740,6 @@ function makeCargoDemo(): Demo {
   const shipScreen = { x: 350 + pilot.position.x * (55 / TOWN_HEARTH.radius), y: 210 };
   let completedAt = Infinity;
   let acceptedAt = -Infinity;
-  let acceptedPoints = 0;
   return {
     id: 'cargo',
     posterFrame: 12,
@@ -761,7 +760,6 @@ function makeCargoDemo(): Demo {
       const accepted = (pilot.bankedCargo ?? 0) - before;
       if (accepted > 0) {
         acceptedAt = now;
-        acceptedPoints = accepted;
         if (pilot.cargo === 0) {
           completedAt = now;
         }
@@ -801,9 +799,7 @@ function makeCargoDemo(): Demo {
           fraction: pilot.cargo / 400,
           now,
           pulse: Math.max(0, 1 - (now - acceptedAt) / 300),
-          acceptedPoints,
           completionAge: now - completedAt,
-          local: true,
           capacity: cargoCapacity(pilot.kitId),
         });
       }
@@ -1514,8 +1510,8 @@ function makeSurgeDemo(): Demo {
   const placements: Array<{ id: string; kitId: ShipKitId; start: Position; angle: number }> = [
     { id: 'shooter', kitId: 'scout', start: { x: -125, y: 15 }, angle: 0 },
     { id: 'hauler', kitId: 'hauler', start: { x: 115, y: -45 }, angle: Math.PI },
-    // Up and left of the rock, so its push never carries it under the caption.
-    { id: 'wing', kitId: 'scout', start: { x: -50, y: -58 }, angle: -Math.PI / 2 },
+    // Up and further left of the rock, so its push never carries it under the caption.
+    { id: 'wing', kitId: 'scout', start: { x: -62, y: -45 }, angle: -Math.PI / 2 },
     {
       id: 'outside',
       kitId: 'scout',

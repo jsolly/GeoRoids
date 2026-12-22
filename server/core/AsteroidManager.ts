@@ -1,6 +1,6 @@
 import { asteroidMaterialAt, MATERIAL_OUTLINES } from '../../shared/asteroidMaterials';
 import { containAsteroidPosition } from '../../shared/asteroidMotion';
-import { isColossalAsteroid } from '../../shared/asteroidScale';
+import { isColossalAsteroid, takesManyLaserHits } from '../../shared/asteroidScale';
 import { hostsBeltCrawlers } from '../../shared/beltCrawler';
 import { DAMAGE, GAME, ROID } from '../../shared/constants/gameplay';
 
@@ -464,7 +464,7 @@ export class AsteroidManager {
       return { outcome: 'ignored', newAsteroids: [] };
     }
     this.recordMiningHit(asteroidId, shooterId);
-    if (isColossalAsteroid(asteroid.size) || asteroid.material === 'metal') {
+    if (takesManyLaserHits(asteroid)) {
       asteroid.health = Math.max(0, asteroid.health - miningDamage);
       if (asteroid.health > 0) {
         return { outcome: 'damaged', newAsteroids: [] };

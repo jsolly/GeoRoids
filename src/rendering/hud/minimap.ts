@@ -1,6 +1,6 @@
 import { WIRE_PALETTE } from '../../../shared/constants/gameplay';
 import { oreResource, RESOURCES } from '../../../shared/economy';
-import { EXPLORATION_GRID, explorationCellAt, isCellExplored } from '../../../shared/exploration';
+import { explorationCellAt, isCellExplored } from '../../../shared/exploration';
 import { CIVIC_LOTS, pipeHopToParent } from '../../../shared/furnaces';
 import { isAsteroidLit } from '../../../shared/glowtoy';
 import { RICOCHET_COURT } from '../../../shared/ricochetCourt';
@@ -65,6 +65,8 @@ interface MiniMapGeometry {
   readonly size: number;
   readonly exploration: readonly ExplorationTile[];
   readonly projection: { x: number; y: number };
+  /** World half-extents of the playfield on screen: rocks the pilot can see show their mineral. */
+  readonly view: { halfWidth: number; halfHeight: number };
 }
 
 function projectPosition(geometry: MiniMapGeometry, position: { x: number; y: number }): boolean {
@@ -122,140 +124,10 @@ function isExploredPosition(
   return cell !== null && isCellExplored(geometry.exploration, cell);
 }
 
-const EXPLORED_RADAR_ALPHA = 0.18;
-
-function hexChannels(hex: string): [number, number, number] {
-  const raw = hex.startsWith('#') ? hex.slice(1) : hex;
-  return [
-    Number.parseInt(raw.slice(0, 2), 16),
-    Number.parseInt(raw.slice(2, 4), 16),
-    Number.parseInt(raw.slice(4, 6), 16),
-  ];
-}
-
-/** One solid color. Translucent tiles double-paint their overlap and read as a grid. */
-function solidRadarChannels(tint: string, alpha: number): [number, number, number] {
-  const [backR, backG, backB] = hexChannels(PALETTE.BG);
-  const [tintR, tintG, tintB] = hexChannels(tint);
-  const mix = (back: number, front: number) => Math.round(back + (front - back) * alpha);
-  return [mix(backR, tintR), mix(backG, tintG), mix(backB, tintB)];
-}
-
-/** Cells of margin the fog raster keeps around the radar so ordinary flight reuses it. */
-const FOG_MARGIN_CELLS = 6;
-
-/**
- * The radar's exploration fog as a raster of one pixel per exploration cell,
- * rebuilt only when the ship leaves its margin or the explored set changes.
- * Each frame draws it with one smoothed image draw, so the charted area reads as
- * a soft-edged region rather than a staircase of cells, without one fill per cell.
- */
-class RadarFogRaster {
-  private canvas: HTMLCanvasElement | null = null;
-  private exploration: readonly ExplorationTile[] | null = null;
-  private col0 = 0;
-  private row0 = 0;
-  private span = 0;
-
-  draw(ctx: CanvasRenderingContext2D, geometry: MiniMapGeometry): void {
-    const { cellSize } = EXPLORATION_GRID;
-    const half = WORLD.radius;
-    const minCol = Math.floor((geometry.center.x - geometry.radius + half) / cellSize);
-    const maxCol = Math.floor((geometry.center.x + geometry.radius + half) / cellSize);
-    const minRow = Math.floor((geometry.center.y - geometry.radius + half) / cellSize);
-    const maxRow = Math.floor((geometry.center.y + geometry.radius + half) / cellSize);
-    const span = Math.ceil((2 * geometry.radius) / cellSize) + 2 + 2 * FOG_MARGIN_CELLS;
-    if (
-      !this.canvas ||
-      this.exploration !== geometry.exploration ||
-      this.span !== span ||
-      minCol < this.col0 ||
-      minRow < this.row0 ||
-      maxCol >= this.col0 + span ||
-      maxRow >= this.row0 + span
-    ) {
-      this.rebuild(
-        minCol - FOG_MARGIN_CELLS,
-        minRow - FOG_MARGIN_CELLS,
-        span,
-        geometry.exploration
-      );
-    }
-    const canvas = this.canvas;
-    if (!canvas) {
-      return;
-    }
-    const scale = geometry.size / (geometry.radius * 2);
-    const x =
-      geometry.x + geometry.size / 2 + (this.col0 * cellSize - half - geometry.center.x) * scale;
-    const y =
-      geometry.y + geometry.size / 2 + (this.row0 * cellSize - half - geometry.center.y) * scale;
-    const extent = span * cellSize * scale;
-    ctx.save();
-    try {
-      ctx.imageSmoothingEnabled = true;
-      ctx.imageSmoothingQuality = 'high';
-      ctx.drawImage(canvas, 0, 0, span, span, x, y, extent, extent);
-    } finally {
-      ctx.restore();
-    }
-  }
-
-  private rebuild(
-    col0: number,
-    row0: number,
-    span: number,
-    exploration: readonly ExplorationTile[]
-  ): void {
-    const { cells } = EXPLORATION_GRID;
-    const canvas = this.canvas ?? document.createElement('canvas');
-    if (canvas.width !== span || canvas.height !== span) {
-      canvas.width = span;
-      canvas.height = span;
-    }
-    const ctx = canvas.getContext('2d');
-    if (!ctx) {
-      throw new Error('The radar fog raster needs a 2D canvas context.');
-    }
-    const image = ctx.createImageData(span, span);
-    const data = image.data;
-    const explored = solidRadarChannels(WIRE_PALETTE.REMOTE, EXPLORED_RADAR_ALPHA);
-    const fog = hexChannels(PALETTE.BG);
-    for (let row = 0; row < span; row++) {
-      const gridRow = row0 + row;
-      for (let col = 0; col < span; col++) {
-        const gridCol = col0 + col;
-        // Cells beyond the world edge stay transparent, as they were never painted.
-        if (gridRow < 0 || gridCol < 0 || gridRow >= cells || gridCol >= cells) {
-          continue;
-        }
-        const ink = isCellExplored(exploration, gridRow * cells + gridCol) ? explored : fog;
-        const o = (row * span + col) * 4;
-        data[o] = ink[0];
-        data[o + 1] = ink[1];
-        data[o + 2] = ink[2];
-        data[o + 3] = 255;
-      }
-    }
-    ctx.putImageData(image, 0, 0);
-    this.canvas = canvas;
-    this.exploration = exploration;
-    this.col0 = col0;
-    this.row0 = row0;
-    this.span = span;
-  }
-}
-
-const radarFog = new RadarFogRaster();
-
-/** Draw the shared exploration mask behind known world marks. */
-function drawExplorationFog(ctx: CanvasRenderingContext2D, geometry: MiniMapGeometry): void {
-  radarFog.draw(ctx, geometry);
-}
-
 /**
  * A pilot on the radar: a filled arrow in their callsign color, pointing where they fly, with a
- * dark outline so it stays readable over rock marks and the fog. Yours is larger and teal.
+ * dark outline so it stays readable over rock marks. Yours is teal and a touch smaller, so the
+ * crew around you reads first.
  */
 function drawPilotArrow(
   ctx: CanvasRenderingContext2D,
@@ -317,7 +189,16 @@ function drawPilotEdgeMark(
 
 /** Radar arrows: partners and the local pilot, in radar pixels. */
 const RADAR_PARTNER_SIZE = 6;
-const RADAR_LOCAL_SIZE = 7.5;
+const RADAR_LOCAL_SIZE = 5.5;
+
+const inViewByMaterial = new Map<NonNullable<Roid['material']>, Roid[]>();
+
+function inView(geometry: MiniMapGeometry, position: Position): boolean {
+  return (
+    Math.abs(position.x - geometry.center.x) <= geometry.view.halfWidth &&
+    Math.abs(position.y - geometry.center.y) <= geometry.view.halfHeight
+  );
+}
 
 function canDrawAsteroidOnMiniMap(roid: Roid): boolean {
   return (
@@ -342,26 +223,51 @@ function drawAsteroidMarks(
   }
 
   const { projection } = geometry;
-  // Unsurveyed rocks are soft filled dots in the plain-rock grey, sized by the rock, so the belt
-  // reads as a field of bodies; ore color stays a survey or scan reveal (art canon).
+  // Unsurveyed rocks are soft dots sized by the rock. A rock on screen already shows its mineral
+  // in the world, so its dot wears that mineral's color; beyond the screen ore stays a survey or
+  // scan reveal and the dot keeps the plain-rock grey (art canon).
   const pxPerUnit = geometry.size / (geometry.radius * 2);
   ctx.save();
+  inViewByMaterial.clear();
   ctx.beginPath();
-  ctx.fillStyle = hexToRgba(UNSURVEYED_ROCK_INK, 0.7);
+  ctx.fillStyle = hexToRgba(UNSURVEYED_ROCK_INK, 0.55);
   for (const roid of roids) {
     if (
-      canDrawAsteroidOnMiniMap(roid) &&
-      !(roid.surveyedBy && roid.surveyedBy.length > 0 && roid.material !== undefined) &&
-      !scanners.some((scanner) => scannedMaterial(scanner, roid) !== undefined) &&
-      isExploredPosition(geometry, roid.position) &&
-      projectPosition(geometry, roid.position)
+      !canDrawAsteroidOnMiniMap(roid) ||
+      (roid.surveyedBy && roid.surveyedBy.length > 0 && roid.material !== undefined) ||
+      scanners.some((scanner) => scannedMaterial(scanner, roid) !== undefined) ||
+      !isExploredPosition(geometry, roid.position)
     ) {
+      continue;
+    }
+    if (roid.material !== undefined && inView(geometry, roid.position)) {
+      let group = inViewByMaterial.get(roid.material);
+      if (!group) {
+        group = [];
+        inViewByMaterial.set(roid.material, group);
+      }
+      group.push(roid);
+      continue;
+    }
+    if (projectPosition(geometry, roid.position)) {
       const r = Math.max(1.4, Math.min(MINIMAP_ROID_SIZE + 1, roid.r * pxPerUnit));
       ctx.moveTo(projection.x + r, projection.y);
       ctx.arc(projection.x, projection.y, r, 0, Math.PI * 2);
     }
   }
   ctx.fill();
+  for (const [material, group] of inViewByMaterial) {
+    ctx.beginPath();
+    ctx.fillStyle = asteroidMapInk(material);
+    for (const roid of group) {
+      if (projectPosition(geometry, roid.position)) {
+        const r = Math.max(1.8, Math.min(MINIMAP_ROID_SIZE + 1.5, roid.r * pxPerUnit + 0.5));
+        ctx.moveTo(projection.x + r, projection.y);
+        ctx.arc(projection.x, projection.y, r, 0, Math.PI * 2);
+      }
+    }
+    ctx.fill();
+  }
   drawSurgeMarks(ctx, roids, geometry);
   const hasSurveyedDeposits = roids.some(
     (roid) => (Array.isArray(roid.surveyedBy) && roid.surveyedBy.length > 0) || Boolean(roid.probe)
@@ -712,7 +618,28 @@ function drawLitFurnacePipes(ctx: CanvasRenderingContext2D, geometry: MiniMapGeo
 }
 
 /** Furnace destinations become useful landmarks only after the crew reveals them. */
-function drawFurnaceMarks(ctx: CanvasRenderingContext2D, geometry: MiniMapGeometry): void {
+/** A lit furnace is the crew's objective: a warm halo and a slow beacon ring set it apart. */
+function drawFurnaceBeacon(ctx: CanvasRenderingContext2D, x: number, y: number, now: number) {
+  const glow = ctx.createRadialGradient(x, y, 0, x, y, 13);
+  glow.addColorStop(0, 'rgba(251, 191, 36, 0.45)');
+  glow.addColorStop(1, 'rgba(251, 191, 36, 0)');
+  ctx.fillStyle = glow;
+  ctx.beginPath();
+  ctx.arc(x, y, 13, 0, Math.PI * 2);
+  ctx.fill();
+  const t = (now % 1800) / 1800;
+  ctx.beginPath();
+  ctx.arc(x, y, 7 + 9 * t, 0, Math.PI * 2);
+  ctx.strokeStyle = `rgba(253, 230, 138, ${(0.75 * (1 - t)).toFixed(3)})`;
+  ctx.lineWidth = 1.25;
+  ctx.stroke();
+}
+
+function drawFurnaceMarks(
+  ctx: CanvasRenderingContext2D,
+  geometry: MiniMapGeometry,
+  now: number
+): void {
   const { projection } = geometry;
   ctx.save();
   drawLitFurnacePipes(ctx, geometry);
@@ -730,7 +657,8 @@ function drawFurnaceMarks(ctx: CanvasRenderingContext2D, geometry: MiniMapGeomet
     if (!projectPosition(geometry, furnace.position)) {
       continue;
     }
-    drawFurnaceMapMark(ctx, projection.x, projection.y, MINIMAP_FURNACE_MARK_SIZE);
+    drawFurnaceBeacon(ctx, projection.x, projection.y, now);
+    drawFurnaceMapMark(ctx, projection.x, projection.y, MINIMAP_FURNACE_MARK_SIZE * 1.4);
   }
   for (const lot of CIVIC_LOTS) {
     if (worldFurnaces.isLit(lot.id)) {
@@ -826,6 +754,8 @@ export function drawMiniMap(
   loot: readonly LootData[],
   pickups: readonly SatellitePickup[],
   otherPlayers: readonly Player[],
+  /** World half-extents of the playfield on screen. */
+  view: { halfWidth: number; halfHeight: number },
   /** Frame time in milliseconds; it turns the radar sweep. */
   now: number
 ): void {
@@ -840,6 +770,7 @@ export function drawMiniMap(
     size: miniMapSize,
     exploration: getWorldExploration(),
     projection: { x: 0, y: 0 },
+    view,
   };
 
   const scanners = activeScanners(
@@ -859,7 +790,6 @@ export function drawMiniMap(
   ctx.clip();
 
   try {
-    drawExplorationFog(ctx, geometry);
     drawRadarGrid(ctx, centerX, centerY, radius);
     drawRadarSweep(ctx, centerX, centerY, radius, ship.color, now);
     drawAsteroidMarks(ctx, roids, geometry, scanners);
@@ -873,7 +803,7 @@ export function drawMiniMap(
       otherPlayers.map((player) => player.ship),
       roids
     );
-    drawFurnaceMarks(ctx, geometry);
+    drawFurnaceMarks(ctx, geometry, now);
     if (projectPosition(geometry, RICOCHET_COURT.center)) {
       drawCourtMapMark(ctx, geometry.projection.x, geometry.projection.y, 7);
     }

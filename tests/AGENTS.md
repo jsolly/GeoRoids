@@ -31,7 +31,7 @@ Chromium). The server holds one world per process, so each file runs in its own 
 - A test file holds only its scenarios, their wiring and the constants they read; every function
   they call lives in a helpers module. Each area has one, `<area>.helpers.ts`. `tests/helpers/`
   holds only what two or more areas use: `fixtures.ts` (below), `browser.ts` (the loopback-only
-  Chromium, the `PHONE` and `DESKTOP` visitors, the held page clock and console error collection),
+  Chromium, the `PHONE`, `DESKTOP` and `HALF_DESKTOP` visitors, the held page clock and console error collection),
   `game-server.ts` (the built client served by the real server), `hang-guard.ts` (the one hang
   bound every wait shares), and for `server/` the `wire-client.ts` socket client. Whatever a
   server helper opens (a socket, a child process, a scratch directory) it closes with
@@ -48,7 +48,8 @@ Chromium). The server holds one world per process, so each file runs in its own 
 - Scenarios take the game and Chromium as fixtures, never from their own setup hooks: `it` from
   `tests/helpers/fixtures.ts` gives each test its own `game`, started fresh from the same seed and
   closed after the test, so no test depends on which ran before it (`replayGame` is a second such
-  world, for a scenario that plays the same inputs twice and compares); and each test file one
+  world, for a scenario that plays the same inputs twice and compares, and `crewGame` is one whose
+  saved crew campaign is on, for a scenario that downs a pilot); and each test file one
   `browser`, started at first use and closed after the file's last test. `game` is
   `createServerInstance` on the manual loop and a loopback port with a fresh in-memory world,
   serving `dist/` on its own origin as a Railway preview does, so the client joins over the real
@@ -121,7 +122,7 @@ passes or fails the same way on every run and every machine:
   deadline, and a debug report request there has none either; Vitest's hook timeout bounds a
   hang.
 - Browser scenarios hold the page's clock and its randomness: `heldPage(context, seed)` in
-  `tests/helpers/browser.ts` installs Playwright's `page.clock` and pauses it before `goto`, and
+  `tests/helpers/browser.ts` starts Playwright's `page.clock` already paused before `goto`, and
   replaces the page's `Math.random` with a generator seeded by `seed` (so the client's spawn point
   and every other draw repeat; give each page in a scenario its own seed). `Frames` plays in
   lockstep, one game frame at a time: the pages run the frame with `page.clock.runFor` one after

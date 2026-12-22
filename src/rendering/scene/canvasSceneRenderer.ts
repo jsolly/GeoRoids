@@ -8,25 +8,33 @@
 
 import { burstLightOn } from './burstLights';
 import { CanvasRocks } from './canvasRocks';
-import { colorStyle, type SceneCanvasContext } from './canvasStyle';
+import { colorStyle, lineLight, type SceneCanvasContext } from './canvasStyle';
 import {
   CONTOUR_INK,
   CONTOUR_LOCK_LOOK,
   type ContourInkStyle,
   contourInk,
   type DustStar,
+  dustShift,
   dustStarAt,
   FLOOR_LIGHT,
   FLOOR_LIGHT_ROW,
   type FloorLightSample,
-  type FloorTint,
   floorLightAt,
+  inkKeyShade,
   litInk,
   lockedInk,
+  type ReliefNormal,
+  type ReliefSample,
+  reliefAt,
+  reliefNormal,
+  type ShadedRelief,
   STAR_DUST,
+  shadedReliefFor,
 } from './floorLook';
-import { type MeshEntry, meshAtlas } from './meshes';
-import { MESH_FLOATS_PER_VERTEX } from './meshGeometry';
+import { LightStrokes } from './lightStrokes';
+import { meshAtlas } from './meshes';
+import { MESH_FLOATS_PER_VERTEX, MESH_MATERIAL } from './meshGeometry';
 import { assembleVertex, orientVertex, placeVertex } from './meshPlacement';
 import {
   PARTICLE_FLOATS,
@@ -38,6 +46,9 @@ import {
 import {
   LINE_GLOW_ALPHA,
   LINE_ROW,
+  MESH_ACCENT,
+  MESH_CARGO,
+  MESH_RIM,
   MESH_ROW,
   RIBBON_LOOK,
   RIBBON_SEGMENT_VERTICES,
@@ -45,6 +56,10 @@ import {
   type SceneFrame,
 } from './sceneFrame';
 import {
+  accentPaint,
+  beaconPhase,
+  beaconStrobe,
+  fillCargoCell,
   type ResolvedSurface,
   type Rgb,
   resolveSurface,
@@ -52,6 +67,7 @@ import {
   SHADOW_DIRECTION,
   shadeFacet,
 } from './shading';
+import { meshAt } from './shipFits';
 
 const VOID_STYLE = '#000011';
 const corner0: [number, number, number, number] = [0, 0, 0, 0];
@@ -66,6 +82,7 @@ const surface: ResolvedSurface = { base: [0, 0, 0], gloss: 0, emissive: [0, 0, 0
 const shaded: Rgb = [0, 0, 0];
 const burst: Rgb = [0, 0, 0];
 const identity: Rgb = [0, 0, 0];
+const accent: Rgb = [0, 0, 0];
 const normal: [number, number, number, number] = [0, 0, 0, 0];
 const point = { x: 0, y: 0 };
 const ink: ContourInkStyle = { color: [0, 0, 0], alpha: 0, halfWidth: 0, glow: 0 };
@@ -83,26 +100,27 @@ const lightInk: ContourInkStyle = {
   halfWidth: 0,
   glow: 0,
 };
-/** Per-segment core and glow styles of the layer being painted, reused across frames. */
-const coreStyles: string[] = [];
-const glowStyles: string[] = [];
+/** The contour ink or fault light being painted, reused across frames. */
+const lightStrokes = new LightStrokes();
 /** (1 - u)² sampled for the ground glow's (1 - d²/R²)⁴ falloff, by radius share. */
 const GROUND_FALLOFF = [0, 0.2, 0.4, 0.6, 0.8, 1].map((at) => [at, (1 - at * at) ** 4] as const);
 /** Gaussian lock bands the twin re-strokes the locked level in, by lock strength. */
 const LOCK_BANDS = [0.25, 0.55, 0.9] as const;
-const floorStyles = new WeakMap<FloorTint, (string | undefined)[]>();
+const floorStyles = new WeakMap<ShadedRelief, (string | undefined)[]>();
+const segmentRelief: ReliefSample = { height: 0, slopeX: 0, slopeY: 0, cavity: 0 };
+const segmentNormal: ReliefNormal = [0, 0, 1];
 
-/** The CSS color of one floor sample, cached per baked patch. */
-function floorStyle(tint: FloorTint, k: number): string {
-  let styles = floorStyles.get(tint);
+/** The CSS color of one shaded floor sample, cached per patch. */
+function floorStyle(relief: ShadedRelief, k: number): string {
+  let styles = floorStyles.get(relief);
   if (!styles) {
     styles = [];
-    floorStyles.set(tint, styles);
+    floorStyles.set(relief, styles);
   }
   let style = styles[k];
   if (style === undefined) {
-    const c = tint.colors;
-    style = `rgb(${c[k * 4]},${c[k * 4 + 1]},${c[k * 4 + 2]})`;
+    const c = relief.colors;
+    style = `rgb(${c[k * 3]},${c[k * 3 + 1]},${c[k * 3 + 2]})`;
     styles[k] = style;
   }
   return style;
@@ -159,18 +177,19 @@ export class CanvasSceneRenderer {
   }
 
   /**
-   * The baked floor: one rectangle per height sample centred on it, merged into
-   * runs of equal color. The GL composite filters the same samples bilinearly.
+   * The shaded relief: one rectangle per sample of `shadedReliefFor` centred on
+   * it, merged into runs of equal color, where the GL composite shades the same
+   * relief per pixel.
    */
   private paintFloor(ctx: SceneCanvasContext, frame: SceneFrame): void {
-    const tint = frame.floor;
-    if (!tint) {
+    if (!frame.floor) {
       return;
     }
+    const relief = shadedReliefFor(frame.floor);
     const view = frame.view;
     const halfWidth = view.width / (2 * view.zoom);
     const halfHeight = view.height / (2 * view.zoom);
-    const { cell, dim, originX, originY } = tint;
+    const { cell, dim, originX, originY } = relief;
     const clampIndex = (value: number) => Math.min(dim - 1, Math.max(0, value));
     const i0 = clampIndex(Math.floor((view.centerX - halfWidth - originX) / cell + 0.5));
     const i1 = clampIndex(Math.ceil((view.centerX + halfWidth - originX) / cell + 0.5));
@@ -179,9 +198,9 @@ export class CanvasSceneRenderer {
     for (let j = j0; j <= j1; j++) {
       const y = originY + (j - 0.5) * cell;
       let runStart = i0;
-      let runStyle = floorStyle(tint, j * dim + i0);
+      let runStyle = floorStyle(relief, j * dim + i0);
       for (let i = i0 + 1; i <= i1 + 1; i++) {
-        const style = i <= i1 ? floorStyle(tint, j * dim + i) : '';
+        const style = i <= i1 ? floorStyle(relief, j * dim + i) : '';
         if (style !== runStyle) {
           ctx.fillStyle = runStyle;
           // A hair of overlap hides antialiased seams between rows and runs.
@@ -198,7 +217,7 @@ export class CanvasSceneRenderer {
     }
   }
 
-  /** The star dust the GL composite lays per pixel, painted per visible lattice cell. */
+  /** The deep star dust the GL composite lays per pixel, painted per visible lattice cell. */
   private paintStarDust(ctx: SceneCanvasContext, frame: SceneFrame, scale: number): void {
     const view = frame.view;
     const cell = STAR_DUST.cell;
@@ -206,10 +225,14 @@ export class CanvasSceneRenderer {
     const halfHeight = view.height / (2 * view.zoom);
     const cssWorld = 1 / view.zoom;
     const devicePixel = 1 / scale;
-    const x0 = Math.floor((view.centerX - halfWidth) / cell);
-    const x1 = Math.floor((view.centerX + halfWidth) / cell);
-    const y0 = Math.floor((view.centerY - halfHeight) / cell);
-    const y1 = Math.floor((view.centerY + halfHeight) / cell);
+    const shiftX = dustShift(view.centerX);
+    const shiftY = dustShift(view.centerY);
+    const [streakX, streakY] = frame.dustStreak;
+    const streak = Math.hypot(streakX, streakY);
+    const x0 = Math.floor((view.centerX - shiftX - halfWidth) / cell);
+    const x1 = Math.floor((view.centerX - shiftX + halfWidth) / cell);
+    const y0 = Math.floor((view.centerY - shiftY - halfHeight) / cell);
+    const y1 = Math.floor((view.centerY - shiftY + halfHeight) / cell);
     for (let cy = y0; cy <= y1; cy++) {
       for (let cx = x0; cx <= x1; cx++) {
         if (!dustStarAt(cx, cy, dust)) {
@@ -217,10 +240,23 @@ export class CanvasSceneRenderer {
         }
         const [r, g, b] = dust.warm ? STAR_DUST.warm : STAR_DUST.cool;
         const size = Math.max(dust.radius * 2 * cssWorld, devicePixel);
-        // Sub-pixel stars keep their light as coverage, like the GL core.
+        // Sub-pixel stars keep their light as coverage, like the GL core; a streak spreads it.
         const coverage = Math.min(1, (dust.radius * 2 * cssWorld) / devicePixel);
-        ctx.fillStyle = colorStyle(r, g, b, Math.min(1, dust.brightness * coverage));
-        ctx.fillRect(dust.x - size / 2, dust.y - size / 2, size, size);
+        const spread = size / (size + 2 * streak);
+        const style = colorStyle(r, g, b, Math.min(1, dust.brightness * coverage * spread));
+        const x = dust.x + shiftX;
+        const y = dust.y + shiftY;
+        if (streak > 0) {
+          ctx.strokeStyle = style;
+          ctx.lineWidth = size;
+          ctx.beginPath();
+          ctx.moveTo(x - streakX, y - streakY);
+          ctx.lineTo(x + streakX, y + streakY);
+          ctx.stroke();
+        } else {
+          ctx.fillStyle = style;
+          ctx.fillRect(x - size / 2, y - size / 2, size, size);
+        }
       }
     }
   }
@@ -278,8 +314,7 @@ export class CanvasSceneRenderer {
 
   /**
    * Contour ink, lit per segment by the floor lights with the same `litInk` as
-   * the GL line shader. Runs of segments sharing a style stroke as one path, so
-   * the unlit floor still costs a handful of strokes per level.
+   * the GL line shader.
    */
   private paintContours(ctx: SceneCanvasContext, frame: SceneFrame, pixel: number): void {
     // Contour ink is sized in CSS pixels, like the GL line shader's width scale.
@@ -293,60 +328,32 @@ export class CanvasSceneRenderer {
         continue;
       }
       contourInk(layer.index, ink);
-      for (let i = 0; i < segments.length; i++) {
-        const segment = segments[i] as (typeof segments)[number];
-        floorLightAt(
-          lights,
-          lightCount,
-          (segment.ax + segment.bx) / 2,
-          (segment.ay + segment.by) / 2,
-          floorSample
-        );
-        litInk(ink, floorSample, lightInk);
+      const coreWidth = Math.max(ink.halfWidth * 2 * widthScale, pixel);
+      const glowWidth = Math.max((ink.halfWidth + ink.glow) * 2 * widthScale, pixel);
+      for (const segment of segments) {
+        const x = (segment.ax + segment.bx) / 2;
+        const y = (segment.ay + segment.by) / 2;
+        if (frame.floor) {
+          reliefNormal(reliefAt(frame.floor, x, y, segmentRelief), segmentNormal);
+        } else {
+          segmentNormal[0] = 0;
+          segmentNormal[1] = 0;
+          segmentNormal[2] = 1;
+        }
+        floorLightAt(lights, lightCount, x, y, floorSample, segmentNormal);
+        litInk(ink, floorSample, lightInk, inkKeyShade(segmentNormal));
         const [r, g, b] = lightInk.color;
-        coreStyles[i] = colorStyle(r, g, b, lightInk.alpha);
-        glowStyles[i] = colorStyle(r, g, b, lightInk.alpha * CONTOUR_INK.glowAlpha * 0.6);
+        const { ax, ay, bx, by } = segment;
+        lightStrokes.add(coreWidth, lineLight(r, g, b, lightInk.alpha), ax, ay, bx, by);
+        if (ink.glow > 0) {
+          const glow = lineLight(r, g, b, lightInk.alpha * CONTOUR_INK.glowAlpha * 0.6);
+          lightStrokes.add(glowWidth, glow, ax, ay, bx, by);
+        }
       }
-      if (ink.glow > 0) {
-        this.strokeRuns(
-          ctx,
-          segments,
-          Math.max((ink.halfWidth + ink.glow) * 2 * widthScale, pixel),
-          glowStyles
-        );
-      }
-      this.strokeRuns(ctx, segments, Math.max(ink.halfWidth * 2 * widthScale, pixel), coreStyles);
     }
+    lightStrokes.stroke(ctx);
     this.paintContourLock(ctx, frame, widthScale, pixel);
     ctx.globalCompositeOperation = 'source-over';
-  }
-
-  /** Stroke `segments` in runs of equal style from `styles` (one per segment). */
-  private strokeRuns(
-    ctx: SceneCanvasContext,
-    segments: SceneFrame['contours'][number]['segments'],
-    width: number,
-    styles: readonly string[]
-  ): void {
-    ctx.lineWidth = width;
-    let style = '';
-    for (let i = 0; i < segments.length; i++) {
-      const next = styles[i] as string;
-      if (next !== style) {
-        if (style !== '') {
-          ctx.stroke();
-        }
-        style = next;
-        ctx.strokeStyle = style;
-        ctx.beginPath();
-      }
-      const segment = segments[i] as (typeof segments)[number];
-      ctx.moveTo(segment.ax, segment.ay);
-      ctx.lineTo(segment.bx, segment.by);
-    }
-    if (style !== '') {
-      ctx.stroke();
-    }
   }
 
   /**
@@ -553,7 +560,7 @@ export class CanvasSceneRenderer {
       const o = i * MESH_ROW;
       const d = frame.meshes;
       const base = d[o + 4] as number;
-      const entry = entryAt(base);
+      const entry = meshAt(base);
       const scale = d[o + 2] as number;
       const angle = d[o + 3] as number;
       const lift = d[o + 7] as number;
@@ -616,7 +623,9 @@ export class CanvasSceneRenderer {
       const glow = d[o + 14] as number;
       const alpha = d[o + 15] as number;
       const spread = d[o + 17] as number;
-      const rim = d[o + 18] as number;
+      const rim = d[o + MESH_RIM] as number;
+      const cargo = d[o + MESH_CARGO] as number;
+      const cargoLamp = d[o + MESH_CARGO + 1] as number;
       const cos = Math.cos(angle);
       const sin = Math.sin(angle);
       const cb = Math.cos(bank);
@@ -627,14 +636,42 @@ export class CanvasSceneRenderer {
         orientVertex(corner0, cb, sb, cos, sin);
         orientVertex(corner1, cb, sb, cos, sin);
         orientVertex(corner2, cb, sb, cos, sin);
-        // Static meshes carry their face normal; orient it like the corners.
-        normal[0] = vertices[at + 4] as number;
-        normal[1] = vertices[at + 5] as number;
-        normal[2] = vertices[at + 6] as number;
+        // A facet is filled with one normal: the mean of its corners' (they agree on a flat
+        // face; a smooth part's differ and the GL fragment interpolates them).
+        const step = MESH_FLOATS_PER_VERTEX;
+        normal[0] =
+          (vertices[at + 4] as number) +
+          (vertices[at + step + 4] as number) +
+          (vertices[at + 2 * step + 4] as number);
+        normal[1] =
+          (vertices[at + 5] as number) +
+          (vertices[at + step + 5] as number) +
+          (vertices[at + 2 * step + 5] as number);
+        normal[2] =
+          (vertices[at + 6] as number) +
+          (vertices[at + step + 6] as number) +
+          (vertices[at + 2 * step + 6] as number);
+        const length = Math.hypot(normal[0], normal[1], normal[2]) || 1;
+        normal[0] /= length;
+        normal[1] /= length;
+        normal[2] /= length;
         orientVertex(normal, cb, sb, cos, sin);
         const tone = vertices[at + 7] as number;
         const material = Math.floor(tone + 0.001);
         resolveSurface(material, tone - material, identity, albedo, gloss, glow, surface);
+        if (material === MESH_MATERIAL.beacon) {
+          const strobe = beaconStrobe(frame.time, beaconPhase(vertices[at + 1] as number));
+          surface.emissive[0] *= strobe;
+          surface.emissive[1] *= strobe;
+          surface.emissive[2] *= strobe;
+        } else if (material === MESH_MATERIAL.cargo) {
+          fillCargoCell(tone - material, cargo, cargoLamp, surface);
+        } else if (material === MESH_MATERIAL.accent) {
+          accent[0] = d[o + MESH_ACCENT] as number;
+          accent[1] = d[o + MESH_ACCENT + 1] as number;
+          accent[2] = d[o + MESH_ACCENT + 2] as number;
+          accentPaint(accent, tone - material, surface);
+        }
         this.fillFacet(ctx, frame, x, y, scale, surface, flash, alpha, rim);
       }
     }
@@ -833,19 +870,3 @@ function readFacet(vertices: Float32Array, at: number, spread: number): void {
     corner[3] = vertices[o + 3] as number;
   }
 }
-
-function entryAt(base: number): MeshEntry {
-  if (!entriesByBase) {
-    entriesByBase = new Map();
-    for (const entry of Object.values(meshAtlas().entries)) {
-      entriesByBase.set(entry.base, entry);
-    }
-  }
-  const entry = entriesByBase.get(base);
-  if (entry === undefined) {
-    throw new Error(`No mesh starts at atlas vertex ${base}`);
-  }
-  return entry;
-}
-
-let entriesByBase: Map<number, MeshEntry> | null = null;

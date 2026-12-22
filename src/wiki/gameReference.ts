@@ -287,7 +287,7 @@ export const gameReference: Record<string, { heading: string; paragraphs: string
     {
       heading: 'Cooperative campaign',
       paragraphs: [
-        `Downed: ${COOPERATIVE.downedMs / 1000} seconds; the rescue beacon shows to pilots within ${COOPERATIVE.rescueBeaconRadius} units. Revive: hold ${COOPERATIVE.reviveMs / 1000} seconds within ${COOPERATIVE.reviveRadius} units; restores ${COOPERATIVE.reviveHealthFraction * 100}% hull.`,
+        `Downed: ${COOPERATIVE.downedMs / 1000} seconds; the rescue beacon shows to the whole crew at any range. Revive: hold ${COOPERATIVE.reviveMs / 1000} seconds within ${COOPERATIVE.reviveRadius} units; restores ${COOPERATIVE.reviveHealthFraction * 100}% hull.`,
         `Queen: ${COOPERATIVE.queenHealth} HP; one child every ${COOPERATIVE.birthFrames / GAME.FPS} active seconds, at most ${COOPERATIVE.childrenPerHive} living children. Opposite shots from different pilots within ${QUEEN_COMBAT.oppositeWindowMs / 1000} seconds open the shield for ${QUEEN_COMBAT.shieldWindowMs / 1000} seconds (direction cosine at most ${QUEEN_COMBAT.oppositeCosine}). Tow Cable holds it open while attached.`,
         `Sacs: two initially, three in the expanded frontier; ${COOPERATIVE.sacHealth} HP each, ${COOPERATIVE.sacSpacing} units apart, ${COOPERATIVE.sacWindowMs / 1000} seconds from the first pop.`,
         `Restoration: ${COOPERATIVE.restoreValue} physical supply value; each shipment carries at most 1000. Commissioning permanently reveals ${COOPERATIVE.atlasRadius} units.`,

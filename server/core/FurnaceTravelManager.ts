@@ -15,7 +15,7 @@ import type { ShipAbilityManager } from './ShipAbilityManager';
 type FurnaceTravelInputs = Readonly<{
   actors: Pick<EntityManager, 'getEntity'>;
   furnaces: Pick<FurnaceField, 'nearby' | 'isLit'>;
-  motion: Pick<PlayerMotionService, 'handoffActor'>;
+  motion: Pick<PlayerMotionService, 'carryActor' | 'handoffActor'>;
   frame: () => number;
   now: () => number;
   abilities: Pick<ShipAbilityManager, 'cancelArmedBoost'>;
@@ -63,7 +63,7 @@ export class FurnaceTravelManager {
     };
     actor.position = { ...source.position };
     this.startedFrames.set(actor.id, this.inputs.frame());
-    this.inputs.motion.handoffActor(actor.id, now);
+    this.inputs.motion.carryActor(actor.id, now);
     return undefined;
   }
 

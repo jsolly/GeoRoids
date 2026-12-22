@@ -210,6 +210,28 @@ function laser(variant: number, heavy: boolean): Stereo {
 type Mineral = 'ice' | 'metal' | 'rubble' | 'crystal';
 const MINERALS: readonly Mineral[] = ['ice', 'metal', 'rubble', 'crystal'];
 
+/** Each mineral's chip knock: its pitch, and the ratio and level of its modes. */
+const CHIP_KNOCK_HZ: Record<Mineral, number> = { ice: 310, metal: 235, rubble: 165, crystal: 350 };
+const CHIP_KNOCK: Record<Mineral, ReadonlyArray<readonly [number, number]>> = {
+  ice: [
+    [1, 0.6],
+    [1.72, 0.3],
+  ],
+  metal: [
+    [1, 0.6],
+    [1.41, 0.35],
+    [2.2, 0.2],
+  ],
+  rubble: [
+    [1, 0.75],
+    [1.33, 0.4],
+  ],
+  crystal: [
+    [1, 0.5],
+    [1.5, 0.35],
+  ],
+};
+
 function hit(mineral: Mineral, variant: number): Stereo {
   const seed = 8000 + variant * 13 + MINERALS.indexOf(mineral) * 101;
   // Four takes a minor third apart in spread, so round-robin never repeats a shape.
@@ -233,6 +255,18 @@ function hit(mineral: Mineral, variant: number): Stereo {
       place(bus, crack(rng, 0.04, 0.003, 7000), 0, 0.4, 0);
       place(bus, thump(0.22, 150 * detune, 55, 0.05), 0, mineral === 'rubble' ? 0.6 : 0.3, 0);
       mixStereo(bus, widen(rattle(rng, 0.35, 900, 1800, 9000), 1, seed + 7), 0.01, 0.15);
+      // The knock in the rock's chest, 150-400 Hz, that gives a chip its size.
+      const knock = modes(
+        0.3,
+        CHIP_KNOCK[mineral].map(([ratio, gain], k) => ({
+          frequency: CHIP_KNOCK_HZ[mineral] * detune * ratio,
+          gain,
+          decay: 0.075 - k * 0.018,
+        })),
+        rng,
+        (t) => 1 + 0.18 * Math.exp(-t / 0.012)
+      );
+      place(bus, saturate(shape(knock, strike(0.0008, 0.07)), 2.2), 0, 1.1, 0);
       if (mineral === 'ice') {
         const glass = shards(rng, seconds, 2600 * detune, 9, 3.2);
         shape(glass, strike(0.0005, 0.08));
@@ -256,10 +290,10 @@ function hit(mineral: Mineral, variant: number): Stereo {
         mixStereo(bus, widen(clang, 0.5, seed), 0, 0.75);
         place(bus, debris(rng, 0.2, 700, 2500, 9000, 0.05), 0.003, 0.3, 0.2);
       } else if (mineral === 'rubble') {
-        const knock = noise(0.3, rng, 'brown');
-        filter(knock, 'lowpass', 1300 * detune, 1.2);
-        shape(knock, strike(0.001, 0.05));
-        place(bus, knock, 0, 1.3, 0);
+        const thud = noise(0.3, rng, 'brown');
+        filter(thud, 'lowpass', 1300 * detune, 1.2);
+        shape(thud, strike(0.001, 0.05));
+        place(bus, thud, 0, 1.3, 0);
         const gravel = debris(rng, 0.45, 900, 800, 6000, 0.12);
         mixStereo(bus, widen(gravel, 1, seed), 0.01, 0.55);
       } else {
@@ -319,7 +353,7 @@ function impactSub(variant: number): Stereo {
   return oneShot(0.8, seed, null, (bus) => {
     const drop = oscillator(0.8, (t) => to + (from - to) * Math.exp(-t / 0.035), 'sine', 0.25);
     // Its weight is in the first tenth of a second: about -10 dB by 150 ms, gone by half a second.
-    shape(drop, (t) => Math.min(1, t / 0.002) * Math.exp(-t / (0.1 + variant * 0.01)));
+    shape(drop, (t) => Math.min(1, t / 0.002) * Math.exp(-t / (0.11 + variant * 0.01)));
     // A little second harmonic lets a phone speaker hint at the weight.
     saturate(drop, 1.9);
     place(bus, drop, 0, 1, 0);
@@ -535,6 +569,45 @@ function boom(variant: number): Stereo {
 }
 
 /**
+ * The rest of a smash: boulders tumbling away for two seconds. A sub swell
+ * under the blast that shudders as it dies, a run of low knocks slowing and
+ * spreading across the field, and gravel raining after them.
+ */
+function smashRoll(variant: number): Stereo {
+  const seed = 9650 + variant;
+  return oneShot(2.8, seed, { ...SPACE, mix: 0.14 }, (bus, rng) => {
+    const shudder = oscillator(2.4, (t) => 46 - 7 * Math.min(1, t / 1.6), 'sine', 0.25);
+    shape(
+      shudder,
+      (t) =>
+        Math.min(1, t / 0.03) *
+        Math.exp(-t / 0.62) *
+        (0.72 + 0.28 * Math.sin(2 * Math.PI * (9 - 2.5 * t) * t))
+    );
+    place(bus, saturate(shudder, 1.7), 0, 0.9, 0);
+    mixStereo(bus, widen(rumble(rng, 2.4, 170, 0.6), 1, seed), 0.02, 0.7);
+    let at = 0.09;
+    for (let k = 0; k < 9; k++) {
+      const f = rng.range(78, 150) * (1 - 0.03 * k);
+      const boulder = modes(
+        0.5,
+        [
+          { frequency: f, gain: 0.7, decay: 0.1 },
+          { frequency: f * 1.62, gain: 0.35, decay: 0.06 },
+          { frequency: f * 2.9, gain: 0.18, decay: 0.04 },
+        ],
+        rng
+      );
+      const drift = (k / 9) * (variant % 2 === 0 ? -0.8 : 0.8);
+      place(bus, saturate(boulder, 2), at, 0.7 * Math.exp(-at / 0.8), drift);
+      at += 0.09 + 0.024 * k + rng.range(0, 0.05);
+    }
+    const gravel = rattle(rng, 2.2, 520, 700, 6500);
+    mixStereo(bus, widen(gravel, 1, seed + 1), 0.05, 0.4);
+  });
+}
+
+/**
  * The pilot's own hull denting: plate modes crushed into a metallic crunch, a
  * scrape sliding down, and a short electrical buzz of ship systems. No pitch
  * a player could mistake for a chime.
@@ -731,14 +804,16 @@ function towRelease(): Stereo {
   });
 }
 
-function towSnap(): Stereo {
-  return oneShot(1.6, 10300, HALL, (bus, rng) => {
+function towSnap(variant: number): Stereo {
+  const seed = 10300 + 10 * (variant - 1);
+  return oneShot(1.6, seed, HALL, (bus, rng) => {
     place(bus, crack(rng, 0.1, 0.012, 5000), 0, 1, 0);
-    const twang = pluck(1.2, 92, 0.996, rng, 0.6);
+    // Each take's line sings a different note as it parts.
+    const twang = pluck(1.2, [92, 104, 82][variant - 1] ?? 92, 0.996, rng, 0.6);
     filter(twang, 'lowpass', 2400, 0.8);
     shape(twang, (t) => Math.exp(-t / 0.35));
     saturate(twang, 1.8);
-    mixStereo(bus, widen(twang, 0.7, 10301), 0, 0.6);
+    mixStereo(bus, widen(twang, 0.7, seed + 1), 0, 0.6);
     const whip = noise(0.5, rng);
     filter(whip, 'bandpass', (t) => 6000 * Math.exp(-t / 0.08) + 600, 3);
     shape(whip, strike(0.005, 0.1));
@@ -937,7 +1012,7 @@ function lootBreak(variant: number): Stereo {
     place(bus, subDrop(0.35, 180, 60, 0.02, 0.07), 0, 0.7, 0);
     mixStereo(
       bus,
-      widen(shards(rng, 0.6, 1600 * (variant === 1 ? 1 : 1.2), 8, 3), 1, seed),
+      widen(shards(rng, 0.6, 1600 * ([1, 1.2, 0.88, 1.38][variant - 1] ?? 1), 8, 3), 1, seed),
       0.004,
       0.35
     );
@@ -1337,6 +1412,110 @@ function uiHover(variant: number): Stereo {
   });
 }
 
+// ---------------------------------------------------------------------------
+// Hangar refit (feel.md, "Hangar exploded view")
+// ---------------------------------------------------------------------------
+
+/** The hull opening: pneumatic release, then a wide rush of air as the modules fly out. */
+function hangarWhoosh(variant: number): Stereo {
+  const seed = 15000 + variant;
+  return oneShot(1.1, seed, HALL, (bus, rng) => {
+    const hiss = noise(0.35, rng);
+    filter(hiss, 'highpass', 2800, 0.7);
+    shape(hiss, strike(0.002, 0.07));
+    mixStereo(bus, widen(hiss, 1, seed), 0, 0.4);
+    const rush = noise(0.9, rng, 'pink');
+    filter(rush, 'bandpass', (t) => 260 + 2600 * Math.sin(Math.PI * Math.min(1, t / 0.75)), 1.6);
+    shape(
+      rush,
+      envelope([
+        [0, 0],
+        [0.12, 1],
+        [0.38, 0.7],
+        [0.8, 0],
+      ])
+    );
+    mixStereo(bus, widen(rush, 1, seed + 1), 0.02, 0.85);
+    const servo = oscillator(0.45, (t) => 420 + 520 * Math.min(1, t / 0.3), 'saw', rng.next());
+    filter(servo, 'lowpass', 1500, 2);
+    shape(
+      servo,
+      envelope([
+        [0, 0],
+        [0.03, 1],
+        [0.34, 0.4],
+        [0.42, 0],
+      ])
+    );
+    place(bus, servo, 0.01, 0.1, variant === 1 ? -0.2 : 0.2);
+  });
+}
+
+/** One mount letting go: a bright latch clank and a puff of venting gas. */
+function hangarUnlatch(variant: number): Stereo {
+  const seed = 15100 + variant;
+  return oneShot(0.6, seed, SMALL_ROOM, (bus, rng) => {
+    const pitch = [880, 760, 660][variant - 1] ?? 760;
+    place(bus, clampClank(rng, pitch), 0, 0.7, variant === 2 ? 0 : variant === 1 ? -0.35 : 0.35);
+    place(bus, crack(rng, 0.03, 0.002, 6500), 0, 0.35, 0);
+    const vent = noise(0.3, rng);
+    filter(vent, 'bandpass', 4200, 1.2);
+    shape(vent, strike(0.004, 0.06));
+    mixStereo(bus, widen(vent, 0.8, seed), 0.012, 0.28);
+  });
+}
+
+/** Reassembly: a servo whine pulling the modules home into one weighty, ringing thunk. */
+function hangarSeat(variant: number): Stereo {
+  const seed = 15200 + variant;
+  return oneShot(1.3, seed, HALL, (bus, rng) => {
+    const whine = oscillator(0.32, (t) => 380 + 1300 * (t / 0.3) ** 2, 'saw', rng.next());
+    filter(whine, 'bandpass', (t) => 900 + 2400 * (t / 0.3), 2.5);
+    shape(
+      whine,
+      envelope([
+        [0, 0],
+        [0.05, 0.6],
+        [0.27, 1],
+        [0.3, 0],
+      ])
+    );
+    place(bus, whine, 0, 0.16, 0);
+    const at = 0.29;
+    place(bus, thump(0.6, 150, 46, 0.14), at, 1.1, 0);
+    place(bus, clampClank(rng, variant === 1 ? 470 : 430), at, 0.8, -0.15);
+    place(bus, clampClank(rng, 610), at + 0.018, 0.5, 0.15);
+    place(bus, crack(rng, 0.05, 0.004, 5200), at, 0.55, 0);
+    const ring = modes(
+      0.9,
+      [
+        { frequency: 233, gain: 0.4, decay: 0.32 },
+        { frequency: 349, gain: 0.25, decay: 0.24 },
+        { frequency: 1046, gain: 0.08, decay: 0.12 },
+      ],
+      rng
+    );
+    mixStereo(bus, widen(ring, 0.6, seed), at, 0.35);
+  });
+}
+
+/** A new module locking into its mount: a clank under a rising two-note chime. */
+function hangarSwap(): Stereo {
+  return oneShot(1.2, 15300, HALL, (bus, rng) => {
+    place(bus, clampClank(rng, 700), 0, 0.6, 0);
+    place(bus, thump(0.4, 130, 55, 0.08), 0, 0.6, 0);
+    [76, 83].forEach((midi, k) => {
+      const bell = fm(0.9, midiHz(midi), 2, (t) => 1.3 * Math.exp(-t / 0.06) + 0.12);
+      shape(bell, strike(0.001, 0.3));
+      place(bus, bell, 0.05 + k * 0.08, 0.26, k === 0 ? -0.25 : 0.25);
+    });
+    const shine = noise(0.4, rng);
+    filter(shine, 'highpass', 7000, 0.7);
+    shape(shine, strike(0.01, 0.12));
+    mixStereo(bus, widen(shine, 1, 15301), 0.06, 0.12);
+  });
+}
+
 function warning(): Stereo {
   return oneShot(1.4, 13300, HALL, (bus) => {
     [74, 67].forEach((midi, k) => {
@@ -1383,11 +1562,11 @@ function trapWarning(): Stereo {
 // ---------------------------------------------------------------------------
 
 /**
- * A hull's engine: a pitched turbine (whole harmonics of the hull's note), a
- * plasma thrum that pulses a few times a second, a narrow band of air and a
- * low roar. The game glides its rate, level and low-pass with thrust, speed
- * and turning, so the turbine's note is what a player hears change; the air is
- * a seasoning, not a wash over the score.
+ * A hull's engine: a pitched turbine (whole harmonics of the hull's note) and
+ * a plasma thrum that pulses a few times a second, over a trace of air and
+ * roar. The game glides its rate, level and low-pass with thrust, speed and
+ * turning, so the turbine's note is what a player hears change, a line over
+ * the score rather than a wash of noise under it.
  */
 function engineLoop(heavy: boolean): Stereo {
   const seconds = 2;
@@ -1423,16 +1602,16 @@ function engineLoop(heavy: boolean): Stereo {
   const thrum = oscillator(render, base, 'saw', 0);
   filter(thrum, 'lowpass', heavy ? 420 : 640, 1.4);
   const pulse = heavy ? 4 : 6;
-  shape(thrum, (t) => 0.6 + 0.4 * Math.sin(2 * Math.PI * pulse * t) ** 2);
+  shape(thrum, (t) => 0.4 + 0.6 * Math.sin(2 * Math.PI * pulse * t) ** 2);
   mixStereo(bus, widen(thrum, 0.5, seed + 3), 0, heavy ? 0.3 : 0.2);
   const air = noise(render, rng, 'pink');
   filter(air, 'bandpass', heavy ? 1100 : 1800, 1.3);
   shape(air, (t) => 0.85 + 0.15 * Math.sin(2 * Math.PI * 1.5 * t));
-  mixStereo(bus, widen(air, 1, seed + 1), 0, heavy ? 0.1 : 0.12);
+  mixStereo(bus, widen(air, 1, seed + 1), 0, 0.03);
   const roar = noise(render, rng, 'brown');
   filter(roar, 'lowpass', heavy ? 320 : 220, 0.8, 0, 2);
   filter(roar, 'highpass', 70, 0.7, 0, 2);
-  mixStereo(bus, widen(roar, 1, seed + 2), 0, heavy ? 0.8 : 0.45);
+  mixStereo(bus, widen(roar, 1, seed + 2), 0, heavy ? 0.25 : 0.1);
   if (heavy) {
     const growl = fm(render, 55, 0.5, 1.6);
     filter(growl, 'lowpass', 400, 1);
@@ -1578,6 +1757,184 @@ function furnaceRoarLoop(): Stereo {
   return crossfadeLoop(bus, seconds);
 }
 
+/**
+ * The air a hull tears through: a wide pink-noise rush in two bands that
+ * breathe against each other, and a thin top hiss. The game opens its
+ * low-pass, raises its rate and swells it with speed, so flying fast sounds
+ * fast whatever the engine is doing.
+ */
+function flightAirLoop(): Stereo {
+  const seconds = 2;
+  const render = seconds + 0.4;
+  const rng = new Rng(14400);
+  const bus = stereo(render);
+  const low = noise(render, rng, 'pink');
+  filter(low, 'bandpass', (t) => 700 + 160 * Math.sin(2 * Math.PI * 0.5 * t), 0.9);
+  shape(low, (t) => 0.8 + 0.2 * Math.sin(2 * Math.PI * 1 * t));
+  mixStereo(bus, widen(low, 1, 14401), 0, 0.9);
+  const high = noise(render, rng, 'pink');
+  filter(high, 'bandpass', (t) => 2600 + 500 * Math.sin(2 * Math.PI * 0.5 * t + 2), 1.1);
+  shape(high, (t) => 0.75 + 0.25 * Math.sin(2 * Math.PI * 1.5 * t + 1));
+  mixStereo(bus, widen(high, 1, 14402), 0, 0.55);
+  const hiss = noise(render, rng, 'white');
+  filter(hiss, 'highpass', 6500, 0.7);
+  mixStereo(bus, widen(hiss, 1, 14403), 0, 0.05);
+  filter(bus.left, 'highpass', 180, 0.7, 0, 2);
+  filter(bus.right, 'highpass', 180, 0.7, 0, 2);
+  return crossfadeLoop(bus, seconds);
+}
+
+/**
+ * A hard bank: air folding over the hull, a band of noise that swells and
+ * sweeps up and back down with a low push under it,
+ * sweeping across the stereo field (the game pans it toward the turn).
+ */
+function bankWhoosh(variant: number): Stereo {
+  // Four gestures, not four copies: a flick, a long lean, a low heave and a bright slice.
+  const [length, top, peakAt] = (
+    [
+      [0.38, 2600, 0.1],
+      [0.9, 1900, 0.34],
+      [0.62, 1100, 0.2],
+      [0.5, 4200, 0.26],
+    ] as const
+  )[variant - 1] ?? [0.5, 2400, 0.16];
+  return oneShot(length + 0.25, 14600 + variant, SMALL_ROOM, (bus, rng) => {
+    const band = (t: number) =>
+      t < peakAt ? 600 + (top - 600) * (t / peakAt) ** 1.5 : top * 0.6 ** ((t - peakAt) / 0.12);
+    const swell = envelope(
+      [
+        [0, 0],
+        [peakAt, 1],
+        [length, 0],
+      ],
+      2
+    );
+    const rush = noise(length, rng, 'pink');
+    filter(rush, 'bandpass', band, 1.8);
+    shape(rush, swell);
+    const left = Float32Array.from(rush);
+    const right = Float32Array.from(rush);
+    shape(left, (t) => 0.9 - 0.6 * Math.min(1, t / length));
+    shape(right, (t) => 0.3 + 0.6 * Math.min(1, t / length));
+    mixStereo(bus, { left, right }, 0, 1);
+    const push = noise(length, rng, 'brown');
+    filter(push, 'bandpass', 260, 1.1);
+    shape(push, swell);
+    mixStereo(bus, widen(push, 0.5, 14650 + variant), 0, 0.7);
+  });
+}
+
+/**
+ * The engine catching again as the brake lets go: a chuff of burning gas,
+ * a short thump in the hull's low mids and a hiss that tails into the
+ * running engine.
+ */
+function thrustBurst(variant: number): Stereo {
+  return oneShot(0.6, 14700 + variant, SMALL_ROOM, (bus, rng) => {
+    const chuff = noise(0.25, rng, 'pink');
+    filter(chuff, 'bandpass', (t) => 900 + 2200 * Math.exp(-t / 0.05), 1.2);
+    shape(
+      chuff,
+      envelope(
+        [
+          [0, 0],
+          [0.004, 1],
+          [0.25, 0],
+        ],
+        3
+      )
+    );
+    mixStereo(bus, widen(chuff, 0.7, 14750 + variant), 0, 1);
+    place(bus, thump(0.22, 210 + 20 * variant, 120, 0.06), 0, 0.7, 0);
+    const hiss = noise(0.5, rng, 'white');
+    filter(hiss, 'bandpass', 4200 + 500 * variant, 1.4);
+    shape(
+      hiss,
+      envelope(
+        [
+          [0, 0],
+          [0.03, 1],
+          [0.5, 0],
+        ],
+        2
+      )
+    );
+    mixStereo(bus, widen(hiss, 1, 14760 + variant), 0, 0.22);
+  });
+}
+
+/**
+ * A hull riding a contour rail: a magnetic hum on the rail's chord (whole
+ * cycles of its slow beat in two seconds), shimmering eight times a second,
+ * with sparse electric ticks over it. It plays while the lock holds; the game
+ * raises its pitch with speed.
+ */
+function contourHumLoop(): Stereo {
+  const seconds = 2;
+  const render = seconds + 0.4;
+  const rng = new Rng(14800);
+  const bus = stereo(render);
+  const shimmer = (t: number) => 0.7 + 0.3 * Math.sin(2 * Math.PI * 8 * t) ** 2;
+  (
+    [
+      [220, 0.4, -0.2],
+      [220.5, 0.4, 0.2],
+      [330, 0.22, 0],
+      [440, 0.12, -0.3],
+      [661, 0.05, 0.3],
+    ] as const
+  ).forEach(([hz, gain, pan], index) => {
+    const tone = oscillator(render, hz, index < 2 ? 'triangle' : 'sine', index * 0.31);
+    shape(tone, shimmer);
+    place(bus, tone, 0, gain * 0.35, pan);
+  });
+  const field = noise(render, rng, 'pink');
+  filter(field, 'bandpass', 1500, 3);
+  shape(field, shimmer);
+  mixStereo(bus, widen(field, 1, 14801), 0, 0.25);
+  const ticks = crackle(render, 14, rng);
+  filter(ticks, 'bandpass', 5200, 1.5);
+  mixStereo(bus, widen(ticks, 1, 14802), 0, 0.25);
+  filter(bus.left, 'highpass', 150, 0.7, 0, 2);
+  filter(bus.right, 'highpass', 150, 0.7, 0, 2);
+  return crossfadeLoop(bus, seconds);
+}
+
+/**
+ * The hangar bay at rest: a low room tone, slow ventilation and the far-off
+ * tick and clank of other bays, so the refit screen sits in a place.
+ */
+function hangarHumLoop(): Stereo {
+  const seconds = 4;
+  const render = seconds + 0.4;
+  const rng = new Rng(15400);
+  const bus = stereo(render);
+  const room = noise(render, rng, 'brown');
+  filter(room, 'lowpass', 260, 0.7, 0, 2);
+  mixStereo(bus, widen(room, 1, 15401), 0, 1.2);
+  const vent = noise(render, rng, 'pink');
+  filter(vent, 'bandpass', (t) => 700 + 160 * Math.sin((2 * Math.PI * t) / 4), 0.9);
+  shape(vent, (t) => 0.75 + 0.25 * Math.sin((2 * Math.PI * t) / 2));
+  mixStereo(bus, widen(vent, 1, 15402), 0, 0.22);
+  // Mains hum: whole cycles in four seconds.
+  const hum = oscillator(render, 120, 'triangle', 0);
+  filter(hum, 'lowpass', 500, 0.8);
+  place(bus, hum, 0, 0.04, 0);
+  for (const [at, f, pan] of [
+    [0.6, 520, -0.6],
+    [2.3, 410, 0.5],
+    [3.4, 690, -0.2],
+  ] as const) {
+    const far = clampClank(rng, f);
+    filter(far, 'lowpass', 1800, 0.7);
+    place(bus, far, at, 0.08, pan);
+  }
+  filter(bus.left, 'highpass', 60, 0.7, 0, 2);
+  filter(bus.right, 'highpass', 60, 0.7, 0, 2);
+  return crossfadeLoop(bus, seconds);
+}
+
 /** Every effect asset, by id. `variant` is 1-based. */
 export const SFX_RECIPES: Record<SfxAssetId, (variant: number) => Stereo> = {
   'laser-scout': (v) => laser(v, false),
@@ -1599,6 +1956,7 @@ export const SFX_RECIPES: Record<SfxAssetId, (variant: number) => Stereo> = {
   'shatter-metal': (v) => shatter('metal', v),
   'shatter-glass': (v) => shatter('glass', v),
   boom: (v) => boom(v),
+  'smash-roll': (v) => smashRoll(v),
   'hull-plate': (v) => hullPlate(v),
   'hull-alarm': () => hullAlarm(),
   respawn: () => respawn(),
@@ -1606,7 +1964,7 @@ export const SFX_RECIPES: Record<SfxAssetId, (variant: number) => Stereo> = {
   'tow-latch': (v) => towLatch(v),
   'tow-release': () => towRelease(),
   'tow-creak': (v) => towCreak(v),
-  'tow-snap': () => towSnap(),
+  'tow-snap': (v) => towSnap(v),
   'furnace-swallow': (v) => furnaceSwallow(v),
   'furnace-reward': () => furnaceReward(),
   'reward-glitter': (v) => rewardGlitter(v),
@@ -1636,4 +1994,13 @@ export const SFX_RECIPES: Record<SfxAssetId, (variant: number) => Stereo> = {
   'tow-strain': () => towStrainLoop(),
   'tow-riser': () => towRiserLoop(),
   'furnace-roar': () => furnaceRoarLoop(),
+  'flight-air': () => flightAirLoop(),
+  'contour-hum': () => contourHumLoop(),
+  'bank-whoosh': (v) => bankWhoosh(v),
+  'thrust-burst': (v) => thrustBurst(v),
+  'hangar-whoosh': (v) => hangarWhoosh(v),
+  'hangar-unlatch': (v) => hangarUnlatch(v),
+  'hangar-seat': (v) => hangarSeat(v),
+  'hangar-swap': () => hangarSwap(),
+  'hangar-hum': () => hangarHumLoop(),
 };

@@ -11,6 +11,7 @@ import {
   CONTOUR_RAIL_GLSL,
   FLOOR_LIGHT,
   FLOOR_LIGHT_GLSL,
+  RELIEF_GLSL,
   STAR_DUST_GLSL,
 } from '../scene/floorLook';
 import { MESH_MATERIAL } from '../scene/meshGeometry';
@@ -22,6 +23,9 @@ import { ROCK_FACE_GLSL, ROCK_PIXEL_GLSL } from '../scene/rockLight';
 import { ROCK_MINERAL_GLSL, ROCK_SHADOW } from '../scene/rockMinerals';
 import { RIBBON_LOOK } from '../scene/sceneFrame';
 import {
+  ACCENT_GLSL,
+  BEACON_GLSL,
+  CARGO_GLSL,
   FACET_HASH_GLSL,
   glslFloat,
   glslVec3,
@@ -29,14 +33,8 @@ import {
   SHADING,
   SHADING_GLSL,
 } from '../scene/shading';
+import { ATLAS_WIDTH, HEADER, POST_GLSL } from './glCommon';
 
-const HEADER = `#version 300 es
-precision highp float;
-precision highp int;
-`;
-
-/** Width of the vertex atlas texture, in texels (two texels per vertex). */
-export const ATLAS_WIDTH = 1024;
 /** World height at which effects and air lines draw; bodies taller than this hide them. */
 export const EFFECT_HEIGHT = 12;
 const DEPTH_PER_UNIT = 0.002;
@@ -58,7 +56,9 @@ const OFFSCREEN = 'gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return;';
  * Contour rows carry their level and rail in `i_tail.w` (`contourRowKey`; a hairline's level
  * is half-integer, so the lock never matches it); the lock lights the level `u_focus.w`,
  * only along the rail `u_focusRail` when that is not -1. With `u_floorLit` on (the
- * contour pass) the floor lights lift the dim ink around every ship, rock and hearth.
+ * contour pass) the floor lights lift the dim ink around every ship, rock and hearth,
+ * and the relief under each fragment (`u_floor`) shades it: ink on a slope facing the
+ * key light or a floor light reads brighter than ink on its far side.
  */
 export const LINE_VERTEX = `${HEADER}${VIEW}
 layout(location = 0) in vec2 a_corner;
@@ -119,9 +119,12 @@ uniform vec4 u_focus;      // x, y, strength (0 = off), contour level
 uniform vec2 u_pulse;      // engage pulse radius, strength
 uniform vec3 u_focusColor;
 uniform float u_floorLit;  // 1: contour ink, lit by the floor lights
+uniform sampler2D u_floor;
+uniform vec4 u_floorMap;   // relief origin x, y, samples per world unit, 1 / samples per side (0: none)
 out vec4 outColor;
 ${CONTOUR_LOCK_GLSL}
 ${FLOOR_LIGHT_GLSL}
+${RELIEF_GLSL}
 void main() {
   float dx = max(max(-v_local.x, v_local.x - v_length), 0.0);
   float d = length(vec2(dx, v_local.y));
@@ -129,7 +132,10 @@ void main() {
   float alpha = v_tail.y;
   float pocket = 1.0;
   if (u_floorLit > 0.5) {
-    pocket = litInk(v_world, color, alpha);
+    vec3 n = u_floorMap.w > 0.0
+      ? reliefSampleNormal(sampleReliefFast(u_floor, v_world, u_floorMap))
+      : vec3(0.0, 0.0, 1.0);
+    pocket = litInkOn(v_world, n, color, alpha);
   }
   float halfWidth = v_style.x;
   float glowRadius = max(v_style.y, 1e-4);
@@ -156,7 +162,10 @@ void main() {
 const MESH_VERTEX_BODY = `
 uniform float u_shadow;
 uniform vec2 u_shadowDir;
-flat out vec3 v_normal;
+uniform float u_time;     // effects-clock seconds, for the beacon strobe
+out vec3 v_normal;
+flat out float v_glowOnly;
+flat out float v_strobe;
 flat out float v_material;
 flat out float v_jitter;
 out float v_edge;
@@ -164,7 +173,8 @@ flat out vec4 v_identity; // rgb, gloss
 flat out vec4 v_look;     // albedo, flash, glow, alpha
 flat out float v_rim;
 out vec2 v_world;
-${PLACEMENT_GLSL}`;
+${PLACEMENT_GLSL}
+${BEACON_GLSL}`;
 
 /** Vertex-pulled static meshes: every model in one instanced draw. */
 export const MESH_VERTEX = `${HEADER}${VIEW}
@@ -173,14 +183,19 @@ layout(location = 0) in vec4 i_a; // x, y, scale, angle
 layout(location = 1) in vec4 i_b; // base, count, bank, lift
 layout(location = 2) in vec4 i_c; // identity rgb, gloss
 layout(location = 3) in vec4 i_d; // albedo, flash, glow, alpha
-layout(location = 4) in vec4 i_e; // depth bias, assembly spread, rim strength
+layout(location = 4) in vec4 i_e; // depth bias, assembly spread, rim strength, hero
+layout(location = 5) in vec4 i_f; // cargo fill, cargo lamp, muzzle light, unused
+layout(location = 6) in vec4 i_g; // callsign rgb, engine level
+flat out vec2 v_cargo;
+flat out vec3 v_accent;
+uniform float u_heroes; // 1: drawing only hero hulls' light; 0: everything else
 ${MESH_VERTEX_BODY}
 vec4 atlasTexel(int texel) {
   return texelFetch(u_atlas, ivec2(texel % ${ATLAS_WIDTH}, texel / ${ATLAS_WIDTH}), 0);
 }
 void main() {
   int vertexId = gl_VertexID;
-  if (float(vertexId) >= i_b.y) { ${OFFSCREEN} }
+  if (float(vertexId) >= i_b.y || (i_e.w > 0.5) != (u_heroes > 0.5)) { ${OFFSCREEN} }
   int texel = (int(i_b.x) + vertexId) * 2;
   vec4 t0 = atlasTexel(texel);
   vec4 t1 = atlasTexel(texel + 1);
@@ -199,11 +214,16 @@ void main() {
   v_edge = t0.w;
   v_identity = i_c;
   v_look = i_d;
+  v_cargo = i_f.xy;
+  v_accent = i_g.rgb;
   v_rim = i_e.z;
+  // A hero hull is drawn whole in its own tile (heroHulls.ts); the scene keeps only its light for the bloom.
+  v_glowOnly = i_e.w > 0.5 ? 1.0 : 0.0;
+  v_strobe = beaconStrobe(u_time, beaconPhase(local));
   vec2 world = placeVertex(i_a.xy, p.xy, i_a.z);
   float height = (i_b.w + p.z) * i_a.z + i_e.x;
   if (u_shadow > 0.5) {
-    // Only bodies and crew paint cast the shadow; mounted parts would darken it twice.
+    // Only bodies cast the shadow; mounted parts would darken it twice.
     if (v_material != ${MESH_MATERIAL.body}.0 && v_material != ${MESH_MATERIAL.paint}.0) { ${OFFSCREEN} }
     world += u_shadowDir * (i_b.w + t0.z) * i_a.z;
     height = 0.0;
@@ -350,7 +370,9 @@ void main() {
 }`;
 
 export const MESH_FRAGMENT = `${HEADER}
-flat in vec3 v_normal;
+in vec3 v_normal;
+flat in float v_glowOnly;
+flat in float v_strobe;
 flat in float v_material;
 flat in float v_jitter;
 in float v_edge;
@@ -358,11 +380,15 @@ flat in vec4 v_identity;
 flat in vec4 v_look;
 flat in float v_rim;
 in vec2 v_world;
+flat in vec2 v_cargo;
+flat in vec3 v_accent;
 uniform float u_shadow;
 out vec4 outColor;
 ${SHADING_GLSL}
 ${MATERIAL_GLSL}
 ${BURST_LIGHT_GLSL}
+${ACCENT_GLSL}
+${CARGO_GLSL}
 void main() {
   if (u_shadow > 0.5) {
     float soft = 1.0 - v_edge * v_edge;
@@ -374,6 +400,17 @@ void main() {
   vec3 emissive;
   resolveSurface(v_material, v_jitter, v_identity.rgb, v_look.x, v_identity.a, v_look.z,
                  base, gloss, emissive);
+  if (v_material == ${MESH_MATERIAL.beacon}.0) {
+    emissive *= v_strobe;
+  } else if (v_material == ${MESH_MATERIAL.cargo}.0) {
+    fillCargoCell(v_jitter, v_cargo.x, v_cargo.y, base, gloss, emissive);
+  } else if (v_material == ${MESH_MATERIAL.accent}.0) {
+    base = accentPaint(v_accent, v_jitter);
+  }
+  if (v_glowOnly > 0.5) {
+    outColor = vec4(emissive * v_look.w, 0.0);
+    return;
+  }
   vec3 color = shadeFacet(normalize(v_normal), base, gloss, v_edge, v_identity.rgb, v_rim,
                           v_look.y, emissive, 0.0);
   color += burstLight(v_world, normalize(v_normal), 0.0) * (base + 0.12);
@@ -556,10 +593,11 @@ void main() {
 }`;
 
 /**
- * One composite: the contour floor (elevation tint, haze, star dust, floor-light pools and
- * contact shadows) under the scene, bloom, tonemap shoulder,
- * vignette, damage pulse, dither. The scene target starts transparent and every
- * pass blends premultiplied, so its alpha is how much of the floor is covered.
+ * One composite: the contour floor (the relief shaded per pixel, deep star dust,
+ * floor-light pools raking across the relief and contact shadows) under the scene,
+ * bloom, tonemap shoulder, vignette, damage pulse, dither. The scene target starts
+ * transparent and every pass blends premultiplied, so its alpha is how much of the
+ * floor is covered.
  */
 export const COMPOSITE_FRAGMENT = `${HEADER}
 in vec2 v_uv;
@@ -571,39 +609,42 @@ uniform float u_aspect;
 uniform float u_damage;
 uniform vec4 u_sceneRect;
 uniform vec4 u_world;    // view center x, y, visible world width, height
-uniform vec4 u_floorMap; // floor origin x, y, cells per world unit, 1 / samples per side (0: no floor)
+uniform vec4 u_floorMap; // relief origin x, y, samples per world unit, 1 / samples per side (0: no floor)
 uniform vec3 u_void;
 uniform vec2 u_dustScale; // world units per device pixel, world units per CSS pixel
+uniform vec2 u_dustStreak; // the dust's speed streak, half-length vector in world units
 out vec4 outColor;
 ${SHADING_GLSL}
 ${SCENE_RECT_GLSL}
+${RELIEF_GLSL}
 ${STAR_DUST_GLSL}
 ${FLOOR_LIGHT_GLSL}
+${POST_GLSL}
 void main() {
   vec4 scene = texture(u_scene, sceneUv(v_uv * u_sceneRect.xy));
   vec2 world = u_world.xy + (v_uv - 0.5) * vec2(u_world.z, -u_world.w);
   vec3 floorColor = u_void;
-  if (u_floorMap.w > 0.0) {
-    vec2 cell = (world - u_floorMap.xy) * u_floorMap.z;
-    floorColor = texture(u_floor, (cell + 0.5) * u_floorMap.w).rgb;
-  }
-  floorColor += starDust(world, u_dustScale.x, u_dustScale.y);
-  if (u_lightCount > 0) {
-    // Floor lights pool their color on the ground; bodies sit in a soft contact shadow.
-    float gain;
-    vec3 tint;
-    vec3 ground;
-    float shade;
-    floorLight(world, gain, tint, ground, shade);
-    floorColor = floorColor * (1.0 - ${glslFloat(FLOOR_LIGHT.shadow)} * shade) + ground;
+  vec3 n = vec3(0.0, 0.0, 1.0);
+  if (scene.a < 0.999) {
+    if (u_floorMap.w > 0.0) {
+      vec4 relief = sampleRelief(u_floor, world, u_floorMap);
+      n = reliefSampleNormal(relief);
+      floorColor = shadeRelief(relief, world, u_dustScale.x);
+    }
+    floorColor += starDust(world, u_world.xy, u_dustStreak, u_dustScale.x, u_dustScale.y);
+    if (u_lightCount > 0) {
+      // Floor lights pool their color on the relief; bodies sit in a soft contact shadow.
+      float gain;
+      vec3 tint;
+      vec3 ground;
+      float shade;
+      floorLightOn(world, n, gain, tint, ground, shade);
+      floorColor = floorColor * (1.0 - ${glslFloat(FLOOR_LIGHT.shadow)} * shade) + ground;
+    }
   }
   vec3 c = scene.rgb + floorColor * (1.0 - scene.a) + texture(u_bloom, v_uv).rgb * u_bloomGain;
   c = vec3(tonemapShoulder(c.r), tonemapShoulder(c.g), tonemapShoulder(c.b));
-  vec2 q = (v_uv - 0.5) * vec2(u_aspect, 1.0);
-  float edge = length(q) * 1.05;
-  float vignette = smoothstep(0.95, 0.25, edge);
-  c *= mix(0.55, 1.0, vignette);
-  c += vec3(0.95, 0.16, 0.22) * u_damage * smoothstep(0.35, 1.0, edge) * 0.45;
+  c = screenFinish(c, v_uv, u_aspect, u_damage);
   c += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;
   outColor = vec4(c, 1.0);
 }`;

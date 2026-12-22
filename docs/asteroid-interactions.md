@@ -47,8 +47,13 @@ in `ShipAbilityManager` before the belt step, against the hull its pilot's
 browser flew on that tick (`PlayerMotionService.flownHullInto`), so only the
 cargo moves there; the browser runs the same step for its own cable
 (`RockMotion.tow`) and flies the hull's share on its next step (`Ship.towPull`),
-or drops it on a frame the server carries the hull, so a handoff never banks pull
-that lands all at once when the pilot flies again.
+or drops it on a frame the server carries the hull, so a ride never banks pull
+that lands all at once when the pilot flies again. On a contour rail the pull is
+taken from the speed along the rail first and the guidance then turns the hull at
+the speed that is left, in both `Ship` and `PlayerMotionService.validContourRoute`,
+so a hull its cable holds nearly still keeps its rail. Cruise reads speed along the
+nose, never the length of the velocity, so a cable that draws a hull backward is
+met with thrust forward and the moored hull settles.
 A fresh cable and a snap each reach nearby pilots as a
 [`towEvent`](protocol/snapshot-v4.md#wire-contract). Furnace delivery keys off
 the cargo: towed cargo that enters an intake is delivered, and cargo a cable let

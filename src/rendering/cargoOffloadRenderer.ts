@@ -6,6 +6,7 @@ import { worldFurnaces } from '../network/worldExploration';
 import { hexToRgba } from '../utils/colorUtils';
 import { canvasManager } from './canvasSurface';
 import type { DrawingContext } from './drawingContext';
+import { valueFont } from './hud/hudStyle';
 
 interface OffloadVisual {
   furnaceId: string;
@@ -13,7 +14,6 @@ interface OffloadVisual {
   cargo: number;
   bankedCargo: number;
   acceptedAt: number;
-  acceptedPoints: number;
   completedAt: number;
 }
 const visuals = new WeakMap<Player, OffloadVisual>();
@@ -54,7 +54,6 @@ export function drawCargoOffloads(players: readonly Player[], viewer: Position):
         cargo: player.cargo,
         bankedCargo: player.bankedCargo,
         acceptedAt: -Infinity,
-        acceptedPoints: 0,
         completedAt: -Infinity,
       };
       visuals.set(player, visual);
@@ -65,7 +64,6 @@ export function drawCargoOffloads(players: readonly Player[], viewer: Position):
     const transferred = player.bankedCargo - visual.bankedCargo;
     if (transferred > 0) {
       visual.acceptedAt = now;
-      visual.acceptedPoints = transferred;
       if (player.cargo === 0 && transferred >= visual.cargo) {
         visual.completedAt = now;
       }
@@ -88,9 +86,7 @@ export function drawCargoOffloads(players: readonly Player[], viewer: Position):
       fraction: player.cargo / visual.initialCargo,
       now,
       pulse: Math.max(0, 1 - (now - visual.acceptedAt) / 300),
-      acceptedPoints: visual.acceptedPoints,
       completionAge,
-      local: player.type === 'local',
       capacity: cargoCapacity(ship.kitId),
     });
   }
@@ -107,9 +103,7 @@ export function drawCargoOffloadArtwork(
     fraction: number;
     now: number;
     pulse: number;
-    acceptedPoints: number;
     completionAge: number;
-    local: boolean;
     capacity: number;
   }
 ): void {
@@ -166,28 +160,22 @@ export function drawCargoOffloadArtwork(
       }
     }
   }
-  ctx.globalAlpha = complete ? 1 - Math.min(1, completionAge / 900) : 1;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'top';
-  ctx.font = 'bold 11px Arial';
-  const y = ship.y + 30;
-  const label = complete ? 'CARGO BANKED' : `OFFLOADING · ${remaining} LEFT`;
-  const width = ctx.measureText(label).width + 16;
-  ctx.fillStyle = hexToRgba(PALETTE.BG, 0.9);
-  ctx.fillRect(ship.x - width / 2, y - 4, width, 23);
-  ctx.fillStyle = PALETTE.LOOT;
-  ctx.fillText(label, ship.x, y);
   if (!complete) {
+    // The hold drains under the ship; the payout itself is the HUD's one figure at the intake.
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    ctx.font = valueFont(11, 700);
+    const y = ship.y + 30;
+    const label = `OFFLOADING · ${remaining} LEFT`;
+    const width = ctx.measureText(label).width + 16;
+    ctx.fillStyle = hexToRgba(PALETTE.BG, 0.9);
+    ctx.fillRect(ship.x - width / 2, y - 4, width, 23);
+    ctx.fillStyle = PALETTE.LOOT;
+    ctx.fillText(label, ship.x, y);
     ctx.fillStyle = hexToRgba(PALETTE.LOOT, 0.2);
     ctx.fillRect(ship.x - 40, y + 14, 80, 3);
     ctx.fillStyle = PALETTE.LOOT;
     ctx.fillRect(ship.x - 40, y + 14, 80 * Math.min(1, remaining / frame.capacity), 3);
-  }
-  if (frame.local && pulse > 0) {
-    ctx.globalAlpha = pulse;
-    ctx.font = 'bold 14px Arial';
-    ctx.fillStyle = PALETTE.LOOT;
-    ctx.fillText(`+${frame.acceptedPoints}`, furnace.x, furnace.y - radius - 42 - (1 - pulse) * 12);
   }
   ctx.restore();
 }

@@ -21,10 +21,17 @@ import { SERVER_RELEASE_ID } from '../../server/release';
 import { BROADCAST_EVERY_FRAMES } from '../../server/services/GameStateBroadcaster';
 import { AI_SHIPS } from '../../shared/aiShips';
 import { GAME, LASER, SHIP } from '../../shared/constants/gameplay';
+import { acceleratedContourVelocity, contourLockDistance } from '../../shared/contourLock';
+import { MAX_CATCH_UP_TICKS } from '../../shared/gameClock';
+import { sampleGradient, sampleHeight } from '../../shared/heightfield';
+import { STOCK_LOADOUT } from '../../shared/loadout';
+import { loadoutTurnSpeed } from '../../shared/loadoutStats';
 import { createLogRecord, stringifyLogRecord } from '../../shared/logRecords';
 import { readTowEvent } from '../../shared/physics/towSpring';
 import { isTowCableUtility } from '../../shared/shipUtilities';
 import { SNAPSHOT_VERSION, SnapshotDecoder } from '../../shared/snapshotProtocol';
+import { TERRAIN } from '../../shared/terrainConfig';
+import { getTerrainField } from '../../shared/terrainField';
 import type {
   AsteroidData,
   AsteroidMaterial,
@@ -66,6 +73,9 @@ import { worldHash, worldState } from '../helpers/world-state';
 // stamped with the tick it describes, and every window the server measures on its clock (the
 // reconnect grace, a stale pilot's departure, a pose's credit) spans the same frames on every run,
 // however slow the machine is.
+
+/** One frame of a ship's engines on flat ground, in px a tick. */
+const THRUST = SHIP.THRUST / GAME.FPS;
 
 /** More frames than any laser lives; reaching it means a shot never ended. */
 const SHOT_FRAME_CEILING = 200;
@@ -520,8 +530,11 @@ class TestWorld {
     readonly material: AsteroidMaterial;
     readonly size: number;
     readonly at: Position;
+    readonly velocity?: Position;
   }): void {
-    this.engine.asteroidLifecycle.insert(rock(entry.id, entry.material, entry.size, entry.at));
+    this.engine.asteroidLifecycle.insert(
+      rock(entry.id, entry.material, entry.size, entry.at, entry.velocity)
+    );
   }
 
   /**
@@ -1812,7 +1825,6 @@ export function headingTo(from: Position, to: Position): number {
  * comes to rest within a few pixels.
  */
 export function closeTo(point: Position): Steer {
-  const deceleration = SHIP.THRUST / GAME.FPS;
   return (hull) => {
     const distance = gap(hull.position, point);
     if (distance < 3) {
@@ -1823,8 +1835,7 @@ export function closeTo(point: Position): Steer {
     return {
       heading,
       brake:
-        offHeading(hull, heading) > Math.PI / 2 ||
-        (speed * speed) / (2 * deceleration) >= distance - 1,
+        offHeading(hull, heading) > Math.PI / 2 || (speed * speed) / (2 * THRUST) >= distance - 1,
     };
   };
 }
@@ -1880,6 +1891,9 @@ export class PredictingClient {
   private readonly outbox: { due: number; data: Record<string, unknown> }[] = [];
   private heard = 0;
   private played = 0;
+  /** Frames between two paints of the page (`labour`), and simulation steps owed since the last. */
+  private paintEvery = 1;
+  private owed = 0;
   /** No frame heard before this client has played this frame arrives until then (`stall`). */
   private heldUntil = 0;
 
@@ -1949,7 +1963,17 @@ export class PredictingClient {
         this.receive(arrived.tick, arrived.state);
       }
     }
-    this.fly(steer(this.ship));
+    // A page flies every simulation step it owes when it paints (`GameController.updateGame`).
+    this.owed += 1;
+    if (this.owed >= this.paintEvery) {
+      // Past a second of them it drops the oldest unflown, and its clock passes over those.
+      const dropped = Math.max(0, this.owed - MAX_CATCH_UP_TICKS);
+      this.owed -= dropped;
+      this.clock.catchUp(this.owed, dropped);
+      for (; this.owed > 0; this.owed--) {
+        this.fly(steer(this.ship));
+      }
+    }
     while ((this.outbox[0]?.due ?? Number.POSITIVE_INFINITY) <= this.played) {
       const sent = this.outbox.shift();
       if (sent) {
@@ -1965,6 +1989,14 @@ export class PredictingClient {
    */
   stall(frames: number): void {
     this.heldUntil = this.played + this.latency + frames;
+  }
+
+  /**
+   * The page falls behind, as on a loaded machine: from now on it paints once every `every`
+   * frames, and flies the steps it owes, a second of them at most, each time it does.
+   */
+  labour(every: number): void {
+    this.paintEvery = every;
   }
 
   /** After the world played a frame: whatever the socket received starts its trip. */
@@ -1998,9 +2030,11 @@ export class PredictingClient {
     if (!own) {
       throw new Error(`${this.pilot.name}'s frame omitted its own row`);
     }
-    // The game's ship takes its harpoon and cable from its own row (`Player.updateFromServer`).
+    // The game's ship takes its harpoon, cable and modules from its own row
+    // (`Player.updateFromServer`, `ConnectionManager`).
     this.ship.harpoonTargetId = own.harpoonTargetId ?? null;
     this.ship.towCable = own.towCable ?? null;
+    this.ship.loadout = own.loadout ?? STOCK_LOADOUT;
     if (own.haulerUtility !== undefined) {
       this.ship.haulerUtility = own.haulerUtility;
     }
@@ -2024,13 +2058,21 @@ export class PredictingClient {
       }
       this.rocks.receive(roid, row, tick);
     }
+    // A rock the frame no longer holds broke or left the pilot's circle (`ConnectionManager`).
+    const held = new Set(state.asteroids.map((row) => row.id));
+    for (const id of this.roids.keys()) {
+      if (!held.has(id)) {
+        this.roids.delete(id);
+        this.rocks.forget(id);
+      }
+    }
   }
 
-  /** The game loop's order for one frame (`GameController.advanceSimulationFrame`), then the pose it reports. */
+  /** The game loop's order for one simulation step (`GameController.advanceSimulationFrame`), then its pose. */
   private fly(input: PilotInput): void {
     const ship = this.ship;
     // The pointer turns the nose at the game's turn rate; a held brake cuts the automatic thrust.
-    const turnSpeed = (SHIP.TURN_SPEED * Math.PI) / (180 * GAME.FPS);
+    const turnSpeed = (loadoutTurnSpeed(ship) * Math.PI) / (180 * GAME.FPS);
     ship.angularVelocity =
       ship.contourLocked || input.heading === null
         ? 0
@@ -2054,7 +2096,7 @@ export class PredictingClient {
     this.rocks.present();
     this.correction.decay();
     // The pose the game sends (`ConnectionManager.sendPlayerState`).
-    const pose = this.reconciliation.buildHandoffPose(ship);
+    const pose = this.reconciliation.buildPose(ship, this.rocks.takeBounces());
     if (!pose) {
       return;
     }
@@ -2165,13 +2207,13 @@ export class PredictedAgainstServer {
     }
   }
 
-  /** The furthest the client drew rock `id` from the server's, over the ticks both recorded. */
-  worst(id: string): { worst: number; compared: number } {
+  /** The furthest the client drew rock `id` from the server's, over the ticks both recorded from `since`. */
+  worst(id: string, since = 0): { worst: number; compared: number } {
     let worst = 0;
     let compared = 0;
     for (const [tick, pose] of this.drawn.get(id) ?? []) {
       const truth = this.server.get(id)?.get(tick);
-      if (truth) {
+      if (truth && tick >= since) {
         worst = Math.max(worst, gap(pose, truth));
         compared += 1;
       }
@@ -2222,4 +2264,117 @@ export async function flyThroughLostPoses(
     epochs.add(actor(latestFrame(pilot), pilot.id).playerMotion?.epoch);
   }
   return epochs;
+}
+
+/** Frames a fired tow line needs to reach a rock just ahead, with room to spare. */
+const TOW_LINE_FLIGHT_FRAMES = 90;
+
+/** Each Hauler picks the tow cable, faces +x (its nose) and fires the line at its rock. */
+export async function latchAhead(
+  world: TestWorld,
+  clients: readonly PredictingClient[]
+): Promise<void> {
+  for (const client of clients) {
+    client.pilot.send('setHaulerUtility', { utilityId: 'tow_cable' });
+    await client.pilot.settle();
+  }
+  await flyTogether(world, clients, 2, () => hold);
+  for (const client of clients) {
+    client.pilot.send('useAbility');
+    await client.pilot.settle();
+  }
+  await flyTogether(world, clients, TOW_LINE_FLIGHT_FRAMES, () => hold);
+}
+
+/**
+ * A point on a contour rail near `near` whose rail runs west (-x), staying within about 15° of
+ * it through the first two and a half seconds of a sprint from rest, and the rail itself.
+ */
+export function westboundRail(near: Position): {
+  at: Position;
+  rail: ContourLockState;
+} {
+  const field = getTerrainField();
+  for (let dx = -400; dx <= 400; dx += 40) {
+    for (let dy = -400; dy <= 400; dy += 40) {
+      const level =
+        Math.round(sampleHeight(field, near.x + dx, near.y + dy) / TERRAIN.CONTOUR_INTERVAL) *
+        TERRAIN.CONTOUR_INTERVAL;
+      // Step down the slope onto the contour line itself.
+      const at = { x: near.x + dx, y: near.y + dy };
+      for (let step = 0; step < 8; step++) {
+        const slope = sampleGradient(field, at.x, at.y, 0.25);
+        const steepness = slope.x * slope.x + slope.y * slope.y;
+        if (steepness < 1e-16) {
+          break;
+        }
+        const rise = level - sampleHeight(field, at.x, at.y);
+        at.x += (slope.x * rise) / steepness;
+        at.y += (slope.y * rise) / steepness;
+      }
+      if (!(contourLockDistance(at, { height: level, direction: 1 }) < 1)) {
+        continue;
+      }
+      for (const direction of [1, -1] as const) {
+        const rail = { height: level, direction };
+        let cursor = { ...at };
+        let speed = 0;
+        let west = true;
+        for (let frame = 0; frame < 150 && west; frame++) {
+          const velocity = acceleratedContourVelocity(
+            cursor,
+            rail,
+            SHIP.MAX_VELOCITY,
+            speed,
+            THRUST
+          );
+          speed = velocity ? Math.hypot(velocity.x, velocity.y) : 0;
+          west = velocity !== null && -velocity.x > 0.96 * speed;
+          cursor = velocity ? { x: cursor.x + velocity.x, y: cursor.y + velocity.y } : cursor;
+        }
+        if (west) {
+          return { at, rail };
+        }
+      }
+    }
+  }
+  throw new Error(`No westbound contour rail near ${near.x}, ${near.y}`);
+}
+
+/** How far the line between `pilot`'s hull and `cargoId` runs short of its rest length. */
+export function slackOn(frame: AppliedFrame, pilotId: string, cargoId: string): number {
+  const hull = actor(frame, pilotId);
+  const cargo = rockIn(frame, cargoId).position;
+  return (
+    (hull.towCable?.restLength ?? 0) -
+    Math.hypot(cargo.x - hull.position.x, cargo.y - hull.position.y)
+  );
+}
+
+/** Where `rail` runs `distance` px on from `at`, walking it a pixel a step. */
+export function alongRail(at: Position, rail: ContourLockState, distance: number): Position {
+  let cursor = { ...at };
+  for (let walked = 0; walked < distance; walked += 1) {
+    const step = acceleratedContourVelocity(cursor, rail, 1, 1, 0);
+    if (!step) {
+      throw new Error('The rail ran out');
+    }
+    cursor = { x: cursor.x + step.x, y: cursor.y + step.y };
+  }
+  return cursor;
+}
+
+/** How far an unladen hull sprints along `rail` from rest at `at` in `frames` frames. */
+export function unladenSprint(at: Position, rail: ContourLockState, frames: number): number {
+  let cursor = { ...at };
+  let speed = 0;
+  for (let frame = 0; frame < frames; frame++) {
+    const velocity = acceleratedContourVelocity(cursor, rail, SHIP.MAX_VELOCITY, speed, THRUST);
+    if (!velocity) {
+      throw new Error('The rail ran out');
+    }
+    speed = Math.hypot(velocity.x, velocity.y);
+    cursor = { x: cursor.x + velocity.x, y: cursor.y + velocity.y };
+  }
+  return Math.hypot(cursor.x - at.x, cursor.y - at.y);
 }

@@ -1,10 +1,11 @@
 <script lang="ts">
+  import { STOCK_LOADOUT } from '../../../shared/loadout';
   import { SHIP_KIT_IDS } from '../../../shared/shipKits';
   import type { ShipKitId } from '../../../shared-types';
   import { kitHullPickerSvg } from '../../entities/ship/hullOutlines';
   import RadioGroup from '../ui/radio-group/radio-group.svelte';
   import RadioGroupItem from '../ui/radio-group/radio-group-item.svelte';
-  import { SHIP_ROSTER } from './shipRoster';
+  import { shipEntry } from './shipRoster';
 
   let {
     selectedKit,
@@ -20,7 +21,7 @@
   } = $props();
 
   const ships = SHIP_KIT_IDS.map((id) => ({
-    ...SHIP_ROSTER[id],
+    ...shipEntry(id, STOCK_LOADOUT),
     silhouette: `data:image/svg+xml,${encodeURIComponent(kitHullPickerSvg(id))}`,
   }));
 
@@ -117,10 +118,47 @@
       linear-gradient(180deg, rgb(12 26 42 / 94%), rgb(4 9 19 / 96%)) padding-box,
       linear-gradient(135deg, rgb(148 197 255 / 34%), var(--rim)) border-box;
     cursor: pointer;
-    transition: background 180ms ease;
+    transition:
+      background 180ms ease,
+      transform 160ms cubic-bezier(0.2, 0.8, 0.2, 1),
+      filter 160ms ease;
+  }
+  /* A light sweeps the card's face on hover; the card lifts, and presses in under a click. */
+  .ship-card::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+      105deg,
+      transparent 30%,
+      rgb(204 251 241 / 16%) 46%,
+      rgb(255 255 255 / 22%) 50%,
+      transparent 64%
+    );
+    background-size: 260% 100%;
+    background-position: 120% 0;
+    opacity: 0;
+    pointer-events: none;
   }
   .ship-card:hover:not(.disabled) {
-    --rim: rgb(94 234 212 / 65%);
+    --rim: rgb(153 246 228 / 90%);
+    transform: translateY(-3px);
+    filter: drop-shadow(0 6px 14px rgb(45 212 191 / 28%));
+  }
+  .ship-card:hover:not(.disabled)::after {
+    opacity: 1;
+    background-position: -40% 0;
+    transition:
+      background-position 520ms cubic-bezier(0.3, 0.7, 0.2, 1),
+      opacity 120ms ease;
+  }
+  .ship-card:hover:not(.disabled) .render {
+    filter: brightness(1) saturate(0.95);
+    transform: translateY(-2px) scale(1.03);
+  }
+  .ship-card:active:not(.disabled) {
+    transform: translateY(0) scale(0.975);
+    transition-duration: 60ms;
   }
   .ship-card.selected {
     --rim: rgb(252 211 77 / 95%);
@@ -174,7 +212,8 @@
   .render {
     filter: brightness(0.75) saturate(0.75);
   }
-  .selected .render {
+  .selected .render,
+  .ship-card.selected:hover .render {
     filter: brightness(1.08) drop-shadow(0 0 12px rgb(94 234 212 / 40%));
     transform: translateY(-3px);
   }
@@ -229,18 +268,53 @@
     width: 100%;
     height: 100%;
   }
+  @media (prefers-reduced-motion: reduce) {
+    .ship-card,
+    .ship-card::after,
+    .portrait img {
+      transition: none !important;
+    }
+  }
+  /* Phones: each card is one row, the lit render beside the name, so the whole menu fits
+     one screen. */
   @media (max-width: 760px) {
+    .picker-legend {
+      margin-bottom: 4px;
+      font-size: 0.7rem;
+    }
     .ship-picker :global(.ship-grid) {
       gap: 8px;
     }
     .ship-card {
-      padding: 4px 8px 8px;
+      --cut: 9px;
+      flex-direction: row;
+      align-items: center;
+      gap: 4px;
+      padding: 4px 8px 4px 2px;
     }
     .portrait {
-      height: 70px;
+      flex: 0 0 58px;
+      height: 46px;
+    }
+    .pad {
+      bottom: 2px;
+      height: 12px;
+    }
+    .card-foot {
+      flex: 1;
+      min-width: 0;
+      gap: 4px;
     }
     .ship-name {
-      font-size: 1.05rem;
+      font-size: 0.95rem;
+      letter-spacing: 0.06em;
+    }
+    .ship-role {
+      font-size: 0.68rem;
+    }
+    .ship-card :global(.ship-radio) {
+      width: 20px;
+      height: 20px;
     }
   }
 </style>

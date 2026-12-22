@@ -88,6 +88,11 @@ export class PresentationCamera {
     }
   }
 
+  /** Whether motion effects may run, for HUD layers that slam or shake with the camera. */
+  allowsMotion(): boolean {
+    return this.motionAllowed;
+  }
+
   /** Jump to the target with no lag, e.g. on spawn or teleport. */
   private snapTo(target: CameraTarget): void {
     this.followX = target.x;

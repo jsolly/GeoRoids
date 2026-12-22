@@ -29,14 +29,14 @@ Chromium). The server holds one world per process, so each file runs in its own 
   covers one functional area, and each test name says what a person can do or a caller sees:
   "A pilot can …", "A reader can …", "The server …".
 - A test file holds only its scenarios, their wiring and the constants they read; every function
-  they call lives in a helpers module. Each area has one, `<area>.helpers.ts`. `tests/helpers/`
-  holds only what two or more areas use: `fixtures.ts` (below), `browser.ts` (the loopback-only
-  Chromium, the `PHONE` and `DESKTOP` visitors and console error collection), `game-server.ts`
-  (the built client served by the real server), and for `server/` the `wire-client.ts` socket
-  client and `scenario-cleanup.ts`.
+  they call lives in a helpers module. An area's is `<area>.helpers.ts`; `server/` has none yet, so
+  create it with the first helper you add. `tests/helpers/` holds only what two or more areas use:
+  `fixtures.ts` (below), `browser.ts` (the loopback-only Chromium, the `PHONE` and `DESKTOP`
+  visitors and console error collection), `game-server.ts` (the built client served by the real
+  server), and for `server/` the `wire-client.ts` socket client and `scenario-cleanup.ts`.
 - Server scenarios may use the engine's named test hooks (`placeActorForTesting` and its kin) to
   set a scene a player would take minutes to reach; they never stand in for the server itself.
-- Scenarios take the game and Chromium as fixtures, never from their own setup hooks: `it` from
+- `e2e` scenarios take the game and Chromium as fixtures, never from their own setup hooks: `it` from
   `tests/helpers/fixtures.ts` gives each test file one `game` and one `browser`, started at first
   use and closed after the file's last test. `game` is `createServerInstance` on a loopback port
   with a fresh in-memory world, serving `dist/` on its own origin as a Railway preview does, so the

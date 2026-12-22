@@ -184,6 +184,8 @@ export class GlSceneRenderer {
   private readonly maxMeshVertices: number;
   private targets: Targets | null = null;
   private sceneScale = 1;
+  /** Set while `warm` draws: every draw call runs, with one empty instance at least. */
+  private warming = false;
   private readonly dirty = { from: 0, to: 0 };
   private readonly frameStats: GlFrameStats;
 
@@ -479,6 +481,20 @@ export class GlSceneRenderer {
     this.frameStats.targetBytes = bytes;
   }
 
+  /**
+   * Draw `frame` with every draw call issued at least once (an empty instance where the
+   * frame has none), so the driver builds every program and pipeline now, behind the
+   * title, instead of stalling the first busy frame of play mid-launch.
+   */
+  warm(frame: SceneFrame, pixelRatio: number): void {
+    this.warming = true;
+    try {
+      this.render(frame, pixelRatio);
+    } finally {
+      this.warming = false;
+    }
+  }
+
   /** Draw one frame. `pixelRatio` is scene-target pixels per CSS pixel at the governed scale. */
   render(frame: SceneFrame, pixelRatio: number): void {
     const targets = this.targets;
@@ -496,6 +512,13 @@ export class GlSceneRenderer {
     this.syncContours(frame.contours);
     this.syncFloor(frame.floor);
     this.upload(frame);
+    const least = this.warming ? 1 : 0;
+    const floorLineCount = Math.max(least, frame.floorLineCount);
+    const rockCount = Math.max(least, frame.rockCount);
+    const meshCount = Math.max(least, frame.meshCount);
+    const lineCount = Math.max(least, frame.lineCount);
+    const ribbonSegmentCount = Math.max(least, frame.ribbonSegmentCount);
+    const particles = Math.max(least, frame.particles.spawned);
 
     const view = frame.view;
     const viewX = (2 * view.zoom) / view.width;
@@ -556,9 +579,9 @@ export class GlSceneRenderer {
     gl.uniform1f(lu.u_floorLit as WebGLUniformLocation, 0);
     gl.uniform1f(lu.u_widthScale as WebGLUniformLocation, 1);
     gl.uniform1f(lu.u_glowAlpha as WebGLUniformLocation, LINE_GLOW_ALPHA);
-    if (frame.floorLineCount > 0) {
+    if (floorLineCount > 0) {
       gl.bindVertexArray(this.floorArray);
-      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, frame.floorLineCount);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, floorLineCount);
       stats.drawCalls += 1;
     }
 
@@ -578,50 +601,50 @@ export class GlSceneRenderer {
     gl.bindTexture(gl.TEXTURE_2D, this.atlas);
     gl.uniform1i(mu.u_atlas as WebGLUniformLocation, 0);
     const rockVertices = ROCK_MAX_VERTICES * ROCK_FACETS_PER_VERTEX * 3;
-    if (frame.rockCount > 0) {
+    if (rockCount > 0) {
       gl.useProgram(this.rock.program);
       gl.bindVertexArray(this.rockArray);
       // The soft contact shadow round each foot, then the cast shadow.
       gl.uniform1f(ru.u_shadow as WebGLUniformLocation, 2);
-      gl.drawArraysInstanced(gl.TRIANGLES, 0, rockVertices, frame.rockCount);
+      gl.drawArraysInstanced(gl.TRIANGLES, 0, rockVertices, rockCount);
       gl.uniform1f(ru.u_shadow as WebGLUniformLocation, 1);
-      gl.drawArraysInstanced(gl.TRIANGLES, 0, rockVertices, frame.rockCount);
+      gl.drawArraysInstanced(gl.TRIANGLES, 0, rockVertices, rockCount);
       stats.drawCalls += 2;
     }
-    if (frame.meshCount > 0) {
+    if (meshCount > 0) {
       gl.useProgram(this.mesh.program);
       gl.uniform1f(mu.u_shadow as WebGLUniformLocation, 1);
       gl.bindVertexArray(this.meshArray);
-      gl.drawArraysInstanced(gl.TRIANGLES, 0, this.maxMeshVertices, frame.meshCount);
+      gl.drawArraysInstanced(gl.TRIANGLES, 0, this.maxMeshVertices, meshCount);
       stats.drawCalls += 1;
     }
     gl.enable(gl.DEPTH_TEST);
     gl.depthFunc(gl.LEQUAL);
-    if (frame.rockCount > 0) {
+    if (rockCount > 0) {
       gl.useProgram(this.rock.program);
       gl.uniform1f(ru.u_shadow as WebGLUniformLocation, 0);
       gl.bindVertexArray(this.rockArray);
-      gl.drawArraysInstanced(gl.TRIANGLES, 0, rockVertices, frame.rockCount);
+      gl.drawArraysInstanced(gl.TRIANGLES, 0, rockVertices, rockCount);
       stats.drawCalls += 1;
     }
-    if (frame.meshCount > 0) {
+    if (meshCount > 0) {
       gl.useProgram(this.mesh.program);
       gl.uniform1f(mu.u_shadow as WebGLUniformLocation, 0);
       gl.bindVertexArray(this.meshArray);
-      gl.drawArraysInstanced(gl.TRIANGLES, 0, this.maxMeshVertices, frame.meshCount);
+      gl.drawArraysInstanced(gl.TRIANGLES, 0, this.maxMeshVertices, meshCount);
       stats.drawCalls += 1;
     }
 
     // Air: shots and cables, then particles, at effect height so the local ship stays on top.
     gl.depthMask(false);
-    if (frame.lineCount > 0) {
+    if (lineCount > 0) {
       gl.useProgram(this.line.program);
       gl.uniform1f(lu.u_height as WebGLUniformLocation, EFFECT_HEIGHT);
       gl.bindVertexArray(this.airArray);
-      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, frame.lineCount);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, lineCount);
       stats.drawCalls += 1;
     }
-    if (frame.ribbonSegmentCount > 0) {
+    if (ribbonSegmentCount > 0) {
       gl.useProgram(this.ribbon.program);
       const ribbonUniforms = this.ribbon.uniforms;
       gl.uniform4f(
@@ -632,10 +655,10 @@ export class GlSceneRenderer {
         viewY
       );
       gl.bindVertexArray(this.ribbonArray);
-      gl.drawArrays(gl.TRIANGLES, 0, frame.ribbonSegmentCount * RIBBON_SEGMENT_VERTICES);
+      gl.drawArrays(gl.TRIANGLES, 0, ribbonSegmentCount * RIBBON_SEGMENT_VERTICES);
       stats.drawCalls += 1;
     }
-    if (frame.particles.spawned > 0) {
+    if (particles > 0) {
       gl.useProgram(this.particle.program);
       const pu = this.particle.uniforms;
       gl.uniform4f(pu.u_view as WebGLUniformLocation, view.centerX, view.centerY, viewX, viewY);

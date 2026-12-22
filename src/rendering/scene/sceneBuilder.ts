@@ -60,6 +60,11 @@ interface SceneInputs {
   dtMs: number;
   /** Real-time clock in milliseconds (furnace pulses and conduit embers). */
   nowMs: number;
+  /**
+   * The title launch's own hull is still flying the pilot in over this world: play draws the
+   * local ship's floor light and shadow but not its hull until the launch lands on it.
+   */
+  launchingLocal: boolean;
 }
 
 interface SceneEvents {
@@ -145,7 +150,11 @@ const MAX_CONTACT_SPARKS = 24;
 const DENSE_SHARD_MASS = 0.5;
 
 /** A break shard in its rock's mineral: the identity color, polished like a gem. */
-function shardLook(mineral: AsteroidMaterial): { identity: Rgb; gloss: number; albedo: number } {
+function shardLook(mineral: AsteroidMaterial): {
+  identity: Rgb;
+  gloss: number;
+  albedo: number;
+} {
   const look = mineralLook(mineral);
   return { identity: look.identity, gloss: Math.max(0.9, look.gloss), albedo: 0.9 };
 }
@@ -258,7 +267,12 @@ export class SceneBuilder {
     damage: number;
   })[] = [];
   /** Recent breaks, to tell a fragment the server spawned from a rock entering view. */
-  private readonly recentBreaks: { x: number; y: number; radius: number; startedMs: number }[] = [];
+  private readonly recentBreaks: {
+    x: number;
+    y: number;
+    radius: number;
+    startedMs: number;
+  }[] = [];
   /** Rocks created in the last moments: whether each is a fragment, and when it appears. */
   private readonly born = new Map<string, { createdMs: number; appearMs: number | null }>();
   /** Rock-on-rock contacts this frame: a spark spray and a pop of light where they met. */
@@ -1035,6 +1049,9 @@ export class SceneBuilder {
         intensity: pool.intensity,
         shadow: ship.r * pool.shadow,
       });
+      if (isLocal && inputs.launchingLocal) {
+        continue;
+      }
       this.shipScene.emitHull(
         frame,
         { id: player.id, ship, crew, callsign: crewCallsigns.rgbOf(player.id) },

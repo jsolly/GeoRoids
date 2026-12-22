@@ -146,6 +146,27 @@ export function readMusicIntensity(now = performance.now()): number {
   return Math.min(1, top + (second > 0.3 ? OVERLAP_BONUS : 0));
 }
 
+/**
+ * Enter Universe: the pulse comes in under the launch swell and carries the dive, so the score
+ * the ignition starts is already moving rather than a lone pad.
+ */
+export function noteLaunch(now = performance.now()): void {
+  noteMoment('launch', 0.36, LAUNCH_HOLD_SECONDS, now);
+}
+
+/**
+ * The launch has set the ship down in play: the drums and the lead come in with the HUD, on
+ * the score's grid, and fall away to a cruise over the next few bars.
+ */
+export function noteLanding(now = performance.now()): void {
+  noteMoment('landing', 0.76, LANDING_HOLD_SECONDS, now);
+}
+
+/** Seconds the launch's pulse holds: past the dive (`LAUNCH_DONE` in `stageScene.ts`, 2.9 s). */
+const LAUNCH_HOLD_SECONDS = 3.2;
+/** Two bars of the full band after the landing before it eases back to a cruise. */
+const LANDING_HOLD_SECONDS = 4;
+
 /** Share of a hull's top speed at which a towed rock's swing starts to build, and where the build is complete. */
 const BUILD_FROM = 0.2;
 const BUILD_FULL = 0.9;

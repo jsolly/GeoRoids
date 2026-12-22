@@ -338,7 +338,11 @@ swell, fades the title over 1.2 seconds and schedules the flight score on the
 swell's downbeat, the instant the launch ignites (`LAUNCH_SWELL_SECONDS` after
 the click), whether or not the server has answered the join yet; the score's
 stems swell in over about a second, so the hand-over has no gap, and a failed
-join brings the title theme back.
+join brings the title theme back. The launch holds the score's intensity at the
+pulse (`noteLaunch`) while the camera climbs, and the landing, one bar after the
+ignition (`LAUNCH_DONE`), lifts it to the drums and lead (`noteLanding`) on the
+downbeat the HUD arrives on, so the score builds into play instead of dipping
+to the bed at the reveal.
 
 The flight score is one 16-bar arrangement at 120 BPM (Am F C G Am F Dm G, two
 bars per chord) rendered as four stems that start on the same sample and loop

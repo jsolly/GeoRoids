@@ -17,9 +17,11 @@ import {
   FLOOR_INK_FLOATS,
   FLOOR_INK_GLSL,
   GRID_COLOR,
+  isHull,
   packInk,
   STAGE_MESH_KEYS,
   STAGE_RIM_GLSL,
+  type StageDecal,
   type StageFloor,
   type StageFrame,
   type StageLines,
@@ -27,6 +29,7 @@ import {
   type StageMeshKey,
   type StageStreak,
 } from './stageScene';
+import { STAGE_SURFACE_GLSL } from './stageSurface';
 
 const HEADER = `#version 300 es
 precision highp float;
@@ -43,8 +46,13 @@ uniform mat3 u_lightFrame;
 flat out vec3 v_normal;
 flat out float v_tone;
 out float v_edge;
+out vec3 v_world;
+out float v_modelZ;
 void main() {
-  gl_Position = u_viewProjection * (u_model * vec4(a_position, 1.0));
+  vec4 world = u_model * vec4(a_position, 1.0);
+  gl_Position = u_viewProjection * world;
+  v_world = world.xyz;
+  v_modelZ = a_position.z;
   v_normal = normalize(u_lightFrame * (u_rotation * a_normal));
   v_tone = a_info.x;
   v_edge = a_info.y;
@@ -54,14 +62,31 @@ const MESH_FRAGMENT = `${HEADER}
 ${SHADING_GLSL}
 ${MATERIAL_GLSL}
 ${STAGE_RIM_GLSL}
+${STAGE_SURFACE_GLSL}
+uniform mat3 u_lightFrame;
+uniform vec3 u_eye;
 uniform vec3 u_identity;
 uniform vec4 u_look; // albedo, gloss, glow, rim strength
 uniform float u_fresnel;
+uniform float u_alpha;
+uniform vec4 u_deck; // a mirrored hull's deck: x, y, z, radius (0: not a mirror image)
 flat in vec3 v_normal;
 flat in float v_tone;
 in float v_edge;
+in vec3 v_world;
+in float v_modelZ;
 out vec4 outColor;
 void main() {
+  float alpha = u_alpha;
+  if (u_deck.w > 0.0) {
+    // Only what the eye sees through the deck's disc is a reflection in it.
+    float t = (u_eye.z - u_deck.z) / max(1e-3, u_eye.z - v_world.z);
+    vec2 hit = u_eye.xy + (v_world.xy - u_eye.xy) * t;
+    if (length(hit - u_deck.xy) > u_deck.w) {
+      discard;
+    }
+    alpha *= mirrorFade(u_deck.z - v_world.z, u_deck.w);
+  }
   float material = floor(v_tone + 0.001);
   vec3 base;
   float gloss;
@@ -70,7 +95,11 @@ void main() {
   // Play lights its meshes with white specular (metal 0); only minerals tint theirs.
   float edge = stageRimEdge(v_edge, v_normal.z, u_fresnel);
   vec3 lit = shadeFacet(v_normal, base, gloss, edge, u_identity, u_look.w, 0.0, emissive, 0.0);
-  outColor = vec4(tonemapShoulder(lit.r), tonemapShoulder(lit.g), tonemapShoulder(lit.b), 1.0);
+  // The close camera's own terms give way to play's exact light as the launch lands (u_fresnel).
+  vec3 eye = u_lightFrame * normalize(u_eye - v_world);
+  lit = mix(lit, (lit - emissive) * undersideShade(v_modelZ) + emissive, u_fresnel)
+    + stageSheen(v_normal, eye, gloss) * u_fresnel;
+  outColor = vec4(vec3(tonemapShoulder(lit.r), tonemapShoulder(lit.g), tonemapShoulder(lit.b)) * alpha, alpha);
 }`;
 
 /**
@@ -97,6 +126,7 @@ ${STAGE_RIM_GLSL}
 uniform vec3 u_identity;
 uniform vec4 u_look; // albedo, gloss, core glow, mineral id
 uniform float u_fresnel;
+uniform float u_alpha;
 flat in vec3 v_normal;
 flat in float v_tone;
 in float v_edge;
@@ -106,7 +136,7 @@ void main() {
   float edge = stageRimEdge(v_edge, v_normal.z, u_fresnel);
   vec3 lit = shadeRockFacet(v_normal, vec2(0.0), edge, v_tone - material, int(u_look.w + 0.5),
                             u_identity, u_look.y, u_look.x, 0.0, u_look.z, 0.0, vec2(1.0, 0.0));
-  outColor = vec4(tonemapShoulder(lit.r), tonemapShoulder(lit.g), tonemapShoulder(lit.b), 1.0);
+  outColor = vec4(vec3(tonemapShoulder(lit.r), tonemapShoulder(lit.g), tonemapShoulder(lit.b)) * u_alpha, u_alpha);
 }`;
 
 /** Screen-space quads around projected segment ends; shared by lines and glows. */
@@ -264,10 +294,14 @@ const DECAL_FRAGMENT = `${HEADER}
 in vec2 v_offset;
 uniform vec2 u_shape; // ring radius, width
 uniform vec4 u_color; // rgb, intensity
+uniform float u_shadow; // 1: darken by the falloff instead of lighting
 out vec4 outColor;
 void main() {
   float q = (length(v_offset) - u_shape.x) / u_shape.y;
-  outColor = vec4(u_color.rgb * u_color.a * exp(-2.0 * q * q), 0.0);
+  float falloff = exp(-2.0 * q * q);
+  outColor = u_shadow > 0.5
+    ? vec4(0.0, 0.0, 0.0, u_color.a * falloff)
+    : vec4(u_color.rgb * u_color.a * falloff, 0.0);
 }`;
 
 const FLASH_VERTEX = `${HEADER}
@@ -379,6 +413,9 @@ export class GlStageRenderer {
       'u_identity',
       'u_look',
       'u_fresnel',
+      'u_alpha',
+      'u_eye',
+      'u_deck',
     ];
     this.meshProgram = link(gl, MESH_VERTEX, MESH_FRAGMENT, meshUniforms);
     this.rockProgram = link(gl, MESH_VERTEX, ROCK_FRAGMENT, meshUniforms);
@@ -405,6 +442,7 @@ export class GlStageRenderer {
       'u_decal',
       'u_shape',
       'u_color',
+      'u_shadow',
     ]);
     this.flashProgram = link(gl, FLASH_VERTEX, FLASH_FRAGMENT, ['u_flash']);
     for (const key of STAGE_MESH_KEYS) {
@@ -555,23 +593,21 @@ export class GlStageRenderer {
     this.drawGlows(frame, this.starData, this.starData.length / GLOW_FLOATS, frame.starGain);
     this.drawGlowList(frame, frame.backdrop);
 
-    // Solid models.
-    gl.disable(gl.BLEND);
+    // Solid models; a hangar thinning out under the launch's reveal is premultiplied over the rest.
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.enable(gl.DEPTH_TEST);
     gl.depthFunc(gl.LEQUAL);
-    const instances = [...frame.base, ...frame.bodies];
-    for (const program of [this.meshProgram, this.rockProgram]) {
-      const rocks = program === this.rockProgram;
-      gl.useProgram(program.program);
-      gl.uniformMatrix4fv(program.uniforms['u_viewProjection'] ?? null, false, view.viewProjection);
-      gl.uniformMatrix3fv(program.uniforms['u_lightFrame'] ?? null, false, view.lightFrame);
-      gl.uniform1f(program.uniforms['u_fresnel'] ?? null, frame.fresnel);
-      for (const instance of instances) {
-        if ((instance.mineral !== undefined) === rocks) {
-          this.drawMesh(program, instance);
-        }
-      }
+    const standing = [...frame.base, ...frame.bodies.filter((body) => !isHull(body))];
+    this.drawMeshes(frame, standing);
+    if (frame.reflections.length > 0) {
+      this.drawReflections(frame);
+      // The mirror images lie under the decks: their depth goes, and the solids' comes back.
+      gl.colorMask(false, false, false, false);
+      gl.clear(gl.DEPTH_BUFFER_BIT);
+      this.drawMeshes(frame, standing);
+      gl.colorMask(true, true, true, true);
     }
+    this.drawMeshes(frame, frame.bodies.filter(isHull));
 
     // Lines and decals test against the models but leave depth alone.
     gl.depthMask(false);
@@ -611,28 +647,25 @@ export class GlStageRenderer {
     gl.bindVertexArray(this.grid.vao);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.grid.count);
 
-    gl.blendFunc(gl.ONE, gl.ONE);
     const decal = this.decalProgram;
     gl.useProgram(decal.program);
     gl.uniformMatrix4fv(decal.uniforms['u_viewProjection'] ?? null, false, view.viewProjection);
     gl.bindVertexArray(this.decalVao);
+    // Contact shadows darken the pads under the hulls (the depth test keeps them off the
+    // hulls), keeping the canvas's own coverage; light decals add on top.
+    gl.blendFuncSeparate(gl.ZERO, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
+    gl.uniform1f(decal.uniforms['u_shadow'] ?? null, 1);
     for (const item of frame.decals) {
-      gl.uniform4f(
-        decal.uniforms['u_decal'] ?? null,
-        item.x,
-        item.y,
-        item.z,
-        item.ring + item.width * 1.8
-      );
-      gl.uniform2f(decal.uniforms['u_shape'] ?? null, item.ring, item.width);
-      gl.uniform4f(
-        decal.uniforms['u_color'] ?? null,
-        item.color[0],
-        item.color[1],
-        item.color[2],
-        item.intensity
-      );
-      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      if (item.shadow === true) {
+        this.drawDecal(item);
+      }
+    }
+    gl.blendFunc(gl.ONE, gl.ONE);
+    gl.uniform1f(decal.uniforms['u_shadow'] ?? null, 0);
+    for (const item of frame.decals) {
+      if (item.shadow !== true) {
+        this.drawDecal(item);
+      }
     }
 
     // Engine light sits on top: a nozzle glow is a billboard, not a solid to be clipped.
@@ -653,6 +686,62 @@ export class GlStageRenderer {
     }
     gl.depthMask(true);
     gl.bindVertexArray(null);
+  }
+
+  private drawMeshes(frame: StageFrame, instances: readonly StageMeshInstance[]): void {
+    const gl = this.gl;
+    const { view } = frame;
+    for (const program of [this.meshProgram, this.rockProgram]) {
+      const rocks = program === this.rockProgram;
+      const drawn = instances.filter((instance) => (instance.mineral !== undefined) === rocks);
+      if (drawn.length === 0) {
+        continue;
+      }
+      gl.useProgram(program.program);
+      gl.uniformMatrix4fv(program.uniforms['u_viewProjection'] ?? null, false, view.viewProjection);
+      gl.uniformMatrix3fv(program.uniforms['u_lightFrame'] ?? null, false, view.lightFrame);
+      gl.uniform1f(program.uniforms['u_fresnel'] ?? null, frame.fresnel);
+      gl.uniform3f(program.uniforms['u_eye'] ?? null, view.eye[0], view.eye[1], view.eye[2]);
+      gl.uniform4f(program.uniforms['u_deck'] ?? null, 0, 0, 0, 0);
+      for (const instance of drawn) {
+        this.drawMesh(program, instance);
+      }
+    }
+  }
+
+  /**
+   * Each hull mirrored in the deck below it. Its own depth is laid first, so the translucent
+   * image shows its nearest face only.
+   */
+  private drawReflections(frame: StageFrame): void {
+    const gl = this.gl;
+    const program = this.meshProgram;
+    gl.useProgram(program.program);
+    for (const { body, deck } of frame.reflections) {
+      gl.uniform4f(program.uniforms['u_deck'] ?? null, deck[0], deck[1], deck[2], deck[3]);
+      gl.depthMask(true);
+      gl.clear(gl.DEPTH_BUFFER_BIT);
+      gl.colorMask(false, false, false, false);
+      this.drawMesh(program, body, true);
+      gl.colorMask(true, true, true, true);
+      this.drawMesh(program, body);
+    }
+    gl.depthMask(true);
+  }
+
+  private drawDecal(item: StageDecal): void {
+    const gl = this.gl;
+    const uniforms = this.decalProgram.uniforms;
+    gl.uniform4f(uniforms['u_decal'] ?? null, item.x, item.y, item.z, item.ring + item.width * 1.8);
+    gl.uniform2f(uniforms['u_shape'] ?? null, item.ring, item.width);
+    gl.uniform4f(
+      uniforms['u_color'] ?? null,
+      item.color[0],
+      item.color[1],
+      item.color[2],
+      item.intensity
+    );
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
 
   private drawGlowList(frame: StageFrame, glows: readonly StageStreak[]): void {
@@ -684,7 +773,7 @@ export class GlStageRenderer {
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
   }
 
-  private drawMesh(program: Program, instance: StageMeshInstance): void {
+  private drawMesh(program: Program, instance: StageMeshInstance, depth = false): void {
     const gl = this.gl;
     const buffers = this.meshes.get(instance.mesh);
     if (!buffers) {
@@ -707,6 +796,9 @@ export class GlStageRenderer {
       // Rocks take play's rock rim and carry their mineral id in its place.
       instance.mineral ?? instance.rim
     );
+    const alpha = Math.min(1, Math.max(0, instance.alpha ?? 1));
+    gl.uniform1f(uniforms['u_alpha'] ?? null, alpha);
+    gl.depthMask(depth || alpha >= 0.999);
     gl.bindVertexArray(buffers.vao);
     gl.drawArrays(gl.TRIANGLES, 0, buffers.count);
   }

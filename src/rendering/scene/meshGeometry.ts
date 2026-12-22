@@ -29,6 +29,8 @@ export const MESH_MATERIAL = {
   trim: 5,
   /** Deep, glossy crew paint: the identity color saturated under a clear coat. */
   paint: 6,
+  /** The dark gap between two hull plates on the menu stage. */
+  seam: 7,
 } as const;
 type MeshMaterial = (typeof MESH_MATERIAL)[keyof typeof MESH_MATERIAL];
 

@@ -261,7 +261,8 @@ play uses it.
   that elevation range; the title drifts slowly on its own. The title's
   transition into the fly-in may sweep the camera from the stage view down to
   the play camera, and it ends exactly on the play camera before the pilot has
-  control.
+  control. Play's live world fades in beneath the stage during the sweep, drawn
+  on the stage camera's floor projection, so no frame of the launch is empty.
 - **Models.** The same faceted ships, modules and items as play, from the same
   mesh source, so the hero model is visibly the ship you fly. A stage model may
   have full height and extra facets; in play the same ship keeps the 30% relief

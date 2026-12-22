@@ -65,10 +65,20 @@
     height: 100dvh;
     z-index: 0;
     pointer-events: none;
+    /* The launch's dive thins this backdrop (and the stage's own world) to reveal play's. */
+    --stage-veil: 1;
     background:
-      radial-gradient(ellipse 70% 60% at 62% 42%, rgb(30 58 95 / 38%), transparent 70%),
-      radial-gradient(ellipse 50% 40% at 18% 90%, rgb(76 29 149 / 16%), transparent 70%),
-      var(--palette-bg, #000011);
+      radial-gradient(
+        ellipse 70% 60% at 62% 42%,
+        rgb(30 58 95 / calc(38% * var(--stage-veil))),
+        transparent 70%
+      ),
+      radial-gradient(
+        ellipse 50% 40% at 18% 90%,
+        rgb(76 29 149 / calc(16% * var(--stage-veil))),
+        transparent 70%
+      ),
+      color-mix(in srgb, var(--palette-bg, #000011) calc(var(--stage-veil) * 100%), transparent);
   }
 
   /* After play starts, the stage stays up only to finish the launch and fade over the dive. */
@@ -323,6 +333,15 @@
 
   body.in-play #title-stage:not([data-launching]) {
     display: none;
+  }
+
+  /* Play's chrome waits while the title launch flies the pilot in, and arrives with the landing. */
+  body[data-launch="flying"] :is(#gameArea > :not(canvas), .field-hint) {
+    opacity: 0;
+    pointer-events: none;
+  }
+  body[data-launch="landed"] :is(#gameArea > :not(canvas), .field-hint) {
+    transition: opacity 450ms ease-out;
   }
 
   body.in-play:not(.game-overlay-open) {

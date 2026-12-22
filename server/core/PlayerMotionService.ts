@@ -8,7 +8,7 @@ import {
   contourLockDistance,
   contourLockGeometry,
   contourLockSpeed,
-  contourLockVelocity,
+  contourRailVelocity,
   isContourLockState,
 } from '../../shared/contourLock';
 import { GAME_TICK_MS, MAX_CATCH_UP_TICKS, MAX_TICK_DEBT_MS } from '../../shared/gameClock';
@@ -52,7 +52,9 @@ interface ContourPoseRejection {
   previousPosition: Position;
   velocity: Position;
   lock: ContourLockState;
-  acquisitionAgeMs: number;
+  /** Height left to the rail's level at the last accepted pose, and at this one. */
+  heightLeftBefore: number;
+  heightLeft: number;
   allowedDistance: number;
   distance: number | null;
   gradientMagnitude: number;
@@ -72,6 +74,12 @@ export type MotionOutcome =
   | {
       ok: false;
       error: string;
+      /**
+       * Set for a pose its browser sent before it heard of the epoch the
+       * server has since opened: every epoch change leaves a trip's worth of
+       * them in flight, so they are dropped without being a fault.
+       */
+      superseded?: true;
       envelope?: MotionEnvelopeRejection;
       contour?: ContourPoseRejection;
     };
@@ -92,10 +100,12 @@ type FreePose = Pick<GameEntity, 'position' | 'velocity' | 'angle' | 'thrusting'
   /** The server tick the browser flew this pose for; absent reads as the current tick. */
   tick?: number;
   contourLock?: ContourLockState | null;
+  /** The rocks its browser bounced the hull off since the last pose, by id. */
+  bounced?: readonly string[];
 };
 
-/** Where a pose puts its hull, and how fast it says the hull is moving. */
-export type PoseKinematics = Pick<GameEntity, 'position' | 'velocity'>;
+/** Where a pose puts its hull, and the rocks it says the hull bounced off. */
+export type PoseKinematics = Pick<FreePose, 'position' | 'bounced'>;
 
 /**
  * Ship-on-rock contact for client-flown hulls, read from the poses this
@@ -227,7 +237,6 @@ interface Session {
   burstCredit: number;
   burstAt: number;
   wasAlive: boolean;
-  contourLockAt: number;
   hopCount: number;
   hopAt: number;
   knockback?: Knockback;
@@ -256,6 +265,9 @@ const KNOCKBACK_HOLD_MS = 1_500;
  * may earn.
  */
 const BURST_CREDIT_MS = PLAYER_MOTION.poseLeadFrames * GAME_TICK_MS;
+
+/** Cosine of the widest angle between a flown step and the one the rail's guidance takes. */
+const RAIL_ALIGNMENT = 0.92;
 
 /** Ordinary timer jitter is not a blocked loop; anything past two ticks is. */
 const BLOCKED_SPAN_MIN_MS = 2 * GAME_TICK_MS;
@@ -491,7 +503,6 @@ export class PlayerMotionService {
       burstCredit: 0,
       burstAt: now,
       wasAlive: true,
-      contourLockAt: now,
       hopCount: 0,
       hopAt: -Infinity,
       flown: new FlownPoses(),
@@ -570,6 +581,9 @@ export class PlayerMotionService {
     // Pending commands were never simulated. Resume from the acknowledged pose
     // so a replacement socket starts at the same sequence frontier.
     session.poseSequence = session.ack;
+    // The replacement browser adopts the row's velocity, whatever kicks it had
+    // felt, and counts this epoch's kicks from here.
+    delete session.kick;
     session.actor.lastUpdate = now;
     this.sockets.set(socket, session);
     this.publish(session);
@@ -609,13 +623,26 @@ export class PlayerMotionService {
     actor.utilityFlight = null;
   }
 
-  private handoff(session: Session, now: number, poseCredit?: number): void {
+  /**
+   * Open a new epoch from where the server holds the hull. Its browser takes
+   * the row's position and velocity from the first snapshot of the epoch and
+   * flies on at once; the first pose the server accepts from there makes the
+   * mode `free` again and needs no snapshot back, so the flight resumes once,
+   * without waiting out a round trip. A `carried` hull stays the server's
+   * until its ride opens the next epoch.
+   */
+  private handoff(
+    session: Session,
+    now: number,
+    poseCredit?: number,
+    mode: 'handoff' | 'carried' = 'handoff'
+  ): void {
     delete session.actor.contourTransit;
     session.actor.contourLock = null;
     const speed = this.legalSpeed(session.actor, now);
     session.actor.velocity = capMotionVelocity(session.actor.velocity, speed);
     session.epoch += 1;
-    session.mode = 'handoff';
+    session.mode = mode;
     session.flown.clear();
     session.ack = 0;
     delete session.kick;
@@ -720,11 +747,14 @@ export class PlayerMotionService {
     this.assertTime(now);
     const session = this.owner(socket);
     if (
-      !session ||
-      !this.validActor(session.actor) ||
-      session.actor.furnaceTransit ||
-      session.actor.contourTransit
+      session &&
+      pose != null &&
+      pose.epoch === session.epoch - 1 &&
+      now - session.anchorAt <= PLAYER_MOTION.handoffTimeoutMs
     ) {
+      return { ok: false, error: 'Pose from the motion epoch just closed', superseded: true };
+    }
+    if (!session || !this.validActor(session.actor) || session.mode === 'carried') {
       return { ok: false, error: 'Server still owns this motion transform' };
     }
     if (
@@ -751,6 +781,7 @@ export class PlayerMotionService {
             'angle',
             'thrusting',
             'contourLock',
+            'bounced',
           ].includes(key)
       ) ||
       now < session.poseAt
@@ -772,10 +803,7 @@ export class PlayerMotionService {
       this.handoff(session, now, session.poseCredit);
       return { ok: false, error: 'Contour hop combo must settle before another jump' };
     }
-    const acquiredAt = previousLock && !changingRail ? session.contourLockAt : now;
-    const contour = candidate
-      ? this.contourPoseRejection(session, pose, candidate, acquiredAt, now)
-      : null;
+    const contour = candidate ? this.contourPoseRejection(session, pose, candidate) : null;
     if (contour) {
       this.handoff(session, now, session.poseCredit);
       return { ok: false, error: 'Movement left its authoritative contour rail', contour };
@@ -833,6 +861,9 @@ export class PlayerMotionService {
     const anchorReach =
       (travelSpeed * (now - session.anchorAt) * GAME.FPS) / 1000 + PLAYER_MOTION.poseTolerance;
     const hullRadius = hullRadiusForKit(session.actor.kitId);
+    // The pace the hull flew between the two poses, which decides how sharply
+    // the rail's guidance turned it in.
+    const pace = (Math.hypot(incoming.x, incoming.y) + velocity) / 2;
     const failed =
       candidate &&
       !(previousLock && !changingRail
@@ -840,6 +871,7 @@ export class PlayerMotionService {
             session.actor.position,
             pose.position,
             candidate,
+            pace,
             travelSpeed,
             credit
           )
@@ -847,6 +879,7 @@ export class PlayerMotionService {
             session.actor,
             pose.position,
             candidate,
+            pace,
             travelSpeed,
             credit,
             previousLock
@@ -923,7 +956,6 @@ export class PlayerMotionService {
     session.actor.contourLock = candidate
       ? { height: candidate.height, direction: candidate.direction }
       : null;
-    session.contourLockAt = acquiredAt;
     session.actor.lastUpdate = now;
     if (contactAllowance > 0) {
       this.grantKnockback(session, contactAllowance, flownAt, true);
@@ -945,8 +977,8 @@ export class PlayerMotionService {
    * Kick a hull's velocity by `delta`: a hull bump or a surge ring. A hull its
    * pilot flies keeps its epoch; the kick joins the epoch's running total on
    * the motion row, the browser adds it when the snapshot arrives, and the
-   * envelope allows the faster flight that follows. A hull the server moves
-   * (a handoff or a pilot between sockets) takes the kick at once. A hull on
+   * envelope allows the faster flight that follows. A pilot between sockets
+   * takes the kick at once. A hull on
    * a ride (a contour bridge or furnace travel) is carried, not kicked, and
    * neither is a dead, exploding or respawning hull or an actor with no
    * session.
@@ -957,12 +989,7 @@ export class PlayerMotionService {
       throw new RangeError('Motion kick must be finite');
     }
     const session = this.sessions.get(actorId);
-    if (
-      !session ||
-      !this.alive(session.actor) ||
-      session.actor.contourTransit ||
-      session.actor.furnaceTransit
-    ) {
+    if (!session || !this.alive(session.actor) || session.mode === 'carried') {
       return;
     }
     if (this.ownsActorMotion(actorId)) {
@@ -984,7 +1011,16 @@ export class PlayerMotionService {
     this.publish(session);
   }
 
-  /** Start a fresh client prediction epoch after server-owned pipe travel. */
+  /** Take the hull for a ride the server moves it on: a contour bridge or a furnace pipe. */
+  public carryActor(actorId: string, now: number): void {
+    const session = this.sessions.get(actorId);
+    if (session) {
+      delete session.knockback;
+      this.handoff(session, now, 0, 'carried');
+    }
+  }
+
+  /** Give the hull back to its pilot in a fresh epoch, where the server's ride left it. */
   public handoffActor(actorId: string, now: number): void {
     const session = this.sessions.get(actorId);
     if (session) {
@@ -999,7 +1035,6 @@ export class PlayerMotionService {
     if (!session) {
       return;
     }
-    session.contourLockAt = now;
     this.beginFreeEpoch(session, now);
     delete session.knockback;
     this.publish(session);
@@ -1046,11 +1081,24 @@ export class PlayerMotionService {
     return true;
   }
 
-  /** Release at a physical contact even when protection prevents health loss. */
-  public releaseContourLock(actorId: string, now: number): void {
+  /**
+   * End a rail ride or a bridge glide at a physical contact, even when
+   * protection prevents health loss. `blow` is the velocity change of a
+   * contact the browser never felt: the new epoch starts with it.
+   */
+  public releaseContourLock(actorId: string, now: number, blow?: Velocity): void {
     const session = this.sessions.get(actorId);
-    if (session && (session.actor.contourLock || session.actor.contourTransit)) {
+    if (!session) {
+      return;
+    }
+    const { actor } = session;
+    if (actor.contourLock || actor.contourTransit) {
+      if (blow) {
+        actor.velocity = { x: actor.velocity.x + blow.x, y: actor.velocity.y + blow.y };
+      }
       this.handoff(session, now, session.poseCredit);
+    } else if (blow) {
+      this.kick(actorId, now, blow);
     }
   }
 
@@ -1058,6 +1106,7 @@ export class PlayerMotionService {
     actor: GameEntity,
     end: Position,
     state: ContourLockState,
+    pace: number,
     speed: number,
     credit: number,
     previous: ContourLockState | null
@@ -1078,7 +1127,7 @@ export class PlayerMotionService {
         break;
       }
       if (previous && elapsed > previousElapsed) {
-        const velocity = contourLockVelocity(railCursor, previous, freeSpeed / contourLockSpeed(1));
+        const velocity = contourRailVelocity(railCursor, previous, freeSpeed);
         if (!velocity) {
           break;
         }
@@ -1103,7 +1152,7 @@ export class PlayerMotionService {
       const residual = Math.hypot(end.x - start.x, end.y - start.y);
       if (
         residual <= Math.min(remaining, PLAYER_MOTION.poseTolerance) ||
-        this.validContourRoute(start, end, state, speed, remaining)
+        this.validContourRoute(start, end, state, pace, speed, remaining)
       ) {
         return true;
       }
@@ -1114,10 +1163,17 @@ export class PlayerMotionService {
     return false;
   }
 
+  /**
+   * Whether a hull flying `state` from `start` at `pace` px a tick comes to
+   * `end`. The rail's guidance turns a slow hull in more sharply than a fast
+   * one the same distance off, so the route is walked at the pace the hull
+   * flew it, one a tow cable holds nearly still as well as one at full sprint.
+   */
   private validContourRoute(
     start: Position,
     end: Position,
     state: ContourLockState,
+    pace: number,
     speed: number,
     credit: number
   ): boolean {
@@ -1130,66 +1186,82 @@ export class PlayerMotionService {
     if (displacement < 1e-6) {
       return true;
     }
-    // The helper takes cruise, so remove its rail multiplier from the envelope speed.
-    const cruise = speed / contourLockSpeed(1);
-    const first = contourLockVelocity(start, state, cruise);
-    if (!first) {
-      return false;
-    }
+    const ticks = Math.min(
+      MAX_CATCH_UP_TICKS + PLAYER_MOTION.poseLeadFrames,
+      Math.max(1, pace > 0 ? Math.round(displacement / pace) : Number.POSITIVE_INFINITY)
+    );
+    const step = displacement / ticks;
+    let cursor = start;
     if (displacement <= speed * 2) {
-      return (dx * first.x + dy * first.y) / (displacement * Math.hypot(first.x, first.y)) >= 0.92;
+      // Too short to tell apart from standing still by distance: the hull must
+      // have gone the way the rail took it.
+      for (let tick = 0; tick < ticks; tick++) {
+        const velocity = contourRailVelocity(cursor, state, step);
+        if (!velocity) {
+          return false;
+        }
+        cursor = { x: cursor.x + velocity.x, y: cursor.y + velocity.y };
+      }
+      const railX = cursor.x - start.x;
+      const railY = cursor.y - start.y;
+      return dx * railX + dy * railY >= RAIL_ALIGNMENT * displacement * Math.hypot(railX, railY);
     }
     // Walk a bounded forward rail route. Checking only endpoints or the claimed
     // velocity allows a client to fly backwards or jump across a contour bend.
-    const steps = Math.min(128, Math.max(1, Math.ceil(credit / speed)));
-    const stepDistance = credit / steps;
-    let cursor = start;
-    for (let step = 0; step < steps; step++) {
-      const velocity = contourLockVelocity(cursor, state, cruise);
+    const steps = Math.min(128, Math.max(1, Math.ceil(credit / step)));
+    for (let walked = 0; walked < steps; walked++) {
+      const velocity = contourRailVelocity(cursor, state, step);
       if (!velocity) {
         return false;
       }
-      const scale = stepDistance / Math.hypot(velocity.x, velocity.y);
-      const vx = velocity.x * scale;
-      const vy = velocity.y * scale;
       const fraction = Math.max(
         0,
-        Math.min(1, ((end.x - cursor.x) * vx + (end.y - cursor.y) * vy) / (vx * vx + vy * vy))
+        Math.min(
+          1,
+          ((end.x - cursor.x) * velocity.x + (end.y - cursor.y) * velocity.y) / (step * step)
+        )
       );
       const distance = Math.hypot(
-        end.x - cursor.x - vx * fraction,
-        end.y - cursor.y - vy * fraction
+        end.x - cursor.x - velocity.x * fraction,
+        end.y - cursor.y - velocity.y * fraction
       );
       if (distance <= CONTOUR_LOCK.railTolerance) {
         return true;
       }
-      cursor = { x: cursor.x + vx, y: cursor.y + vy };
+      cursor = { x: cursor.x + velocity.x, y: cursor.y + velocity.y };
     }
     return false;
   }
 
+  /**
+   * Why a pose is not on the rail it says it rides, or null when it is. A hull
+   * takes a rail from up to a hop away and glides in at its own pace: a loaded
+   * browser flies fewer frames than the server runs, and a tow cable can hold
+   * a hull nearly still. So a hull still off its rail is judged by whether it
+   * came closer since the last pose, never by how long it has taken.
+   */
   private contourPoseRejection(
     session: Session,
     pose: FreePose,
-    candidate: ContourLockState,
-    acquiredAt: number,
-    now: number
+    candidate: ContourLockState
   ): ContourPoseRejection | null {
-    const acquisitionAgeMs = now - acquiredAt;
-    const allowedDistance =
-      acquisitionAgeMs >= CONTOUR_LOCK.acquisitionMs
-        ? CONTOUR_LOCK.railTolerance
-        : CONTOUR_LOCK.hopRadius;
     const geometry = contourLockGeometry(pose.position, candidate);
-    const actualSpeed = Math.hypot(pose.velocity.x, pose.velocity.y);
     const previous = session.actor.contourLock;
     const continuing =
       previous?.height === candidate.height && previous.direction === candidate.direction;
+    const heightLeft = Math.abs(geometry.height - candidate.height);
+    const heightLeftBefore = Math.abs(
+      contourLockGeometry(session.actor.position, candidate).height - candidate.height
+    );
+    const allowedDistance =
+      continuing && heightLeft > heightLeftBefore
+        ? CONTOUR_LOCK.railTolerance
+        : CONTOUR_LOCK.hopRadius;
     // Match the actual accelerated step, including its curved chord, rather than
     // comparing slow flight against a full-speed turn.
-    const cruise = actualSpeed / contourLockSpeed(1);
+    const actualSpeed = Math.hypot(pose.velocity.x, pose.velocity.y);
     const alignmentAt = (position: Position) => {
-      const expected = contourLockVelocity(position, candidate, cruise);
+      const expected = contourRailVelocity(position, candidate, actualSpeed);
       if (!expected) {
         return null;
       }
@@ -1205,12 +1277,14 @@ export class PlayerMotionService {
       x: pose.position.x - pose.velocity.x,
       y: pose.position.y - pose.velocity.y,
     });
-    const at = continuing ? null : alignmentAt(pose.position);
+    // Taking a rail turns the velocity onto it at once, so a pose sent before
+    // the next flight step is aligned where it stands, not where it came from.
+    const at = alignmentAt(pose.position);
     const alignment = before === null ? at : at === null ? before : Math.max(before, at);
     const reason =
       geometry.distance === null || geometry.distance > allowedDistance
         ? 'rail-distance'
-        : alignment === null || alignment < 0.92
+        : alignment === null || alignment < RAIL_ALIGNMENT
           ? 'rail-heading'
           : null;
     return reason
@@ -1220,7 +1294,8 @@ export class PlayerMotionService {
           previousPosition: { ...session.actor.position },
           velocity: { ...pose.velocity },
           lock: { ...candidate },
-          acquisitionAgeMs,
+          heightLeftBefore,
+          heightLeft,
           allowedDistance,
           ...geometry,
           alignment,
@@ -1247,11 +1322,7 @@ export class PlayerMotionService {
         session.wasAlive = alive;
         this.handoff(session, now);
       }
-      if (
-        !(session.actor.furnaceTransit || session.actor.contourTransit) &&
-        session.mode === 'handoff' &&
-        now - session.anchorAt >= PLAYER_MOTION.handoffTimeoutMs
-      ) {
+      if (session.mode === 'handoff' && now - session.anchorAt >= PLAYER_MOTION.handoffTimeoutMs) {
         this.handoff(session, now);
       }
       this.publish(session);
@@ -1274,7 +1345,7 @@ export class PlayerMotionService {
     return session !== undefined && !this.ownsActorMotion(actorId) && session.flown.at(frame, out);
   }
 
-  /** True while this actor's own browser flies it: a live socket in free mode, no ride. */
+  /** True while this actor's own browser flies it: a live socket, and no ride. */
   public clientFlies(actorId: string): boolean {
     return this.sessions.has(actorId) && !this.ownsActorMotion(actorId);
   }
@@ -1284,11 +1355,7 @@ export class PlayerMotionService {
     if (!session) {
       return false;
     }
-    return (
-      Boolean(session.actor.furnaceTransit ?? session.actor.contourTransit) ||
-      session.mode !== 'free' ||
-      !session.socket
-    );
+    return session.mode === 'carried' || !session.socket;
   }
 
   public getState(actorId: string): PlayerMotionState | undefined {

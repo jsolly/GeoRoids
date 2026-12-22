@@ -125,7 +125,7 @@ const kick = shape<MotionKick>({
 });
 const motion = shape<PlayerMotionState>({
   epoch: counter,
-  mode: choice('free', 'handoff'),
+  mode: choice('free', 'handoff', 'carried'),
   ack: counter,
   anchor: optional(position),
   kick: optional(kick),

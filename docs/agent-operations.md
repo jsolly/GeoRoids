@@ -469,7 +469,7 @@ keeps one pilot through one private guest key that never rotates; see
 
 ### Server-authoritative model
 
-Asteroids live on the server; clients render snapshots. Clients still simulate their local ship for responsiveness. `GameController` owns the wall-clock 60 Hz pose timer; `network/services/ConnectionManager.ts` owns outbound commands and inbound state. Shared message/payload types live in `shared-types.ts` (top level, imported by both client and server).
+Asteroids live on the server; clients render snapshots. Clients still simulate their local ship for responsiveness. `GameController` sends one pose from inside each simulation step, so a page that paints late sends every pose it flew and none it did not (`tests/game/flight.test.ts`); a page that is not simulating repeats its pose every ten seconds to keep its ship. `network/services/ConnectionManager.ts` owns outbound commands and inbound state. Shared message/payload types live in `shared-types.ts` (top level, imported by both client and server).
 
 The server reads time for its rules from one clock, `GameEngine.getServerTime()` (a
 `ServerClock` in `server/core/ServerClock.ts`): join throttles, reconnect grace, laser

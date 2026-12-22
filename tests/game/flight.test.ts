@@ -2,10 +2,19 @@ import { expect } from 'vitest';
 import { playfield } from '../../scripts/ci-browser-sanity-controls';
 import { Frames } from '../helpers/browser';
 import { it as test } from '../helpers/fixtures';
-import { drawnFlight, headingSteps, joinAs, openGame, reportedHeadings } from './game.helpers';
+import {
+  drawnFlight,
+  headingSteps,
+  joinAs,
+  openGame,
+  reportedHeadings,
+  stopPainting,
+} from './game.helpers';
 
 /** Half a second of flight. */
 const HALF_SECOND = 30;
+/** Two thirds of a second without a repaint: a busy machine, or a long screenshot. */
+const STALL_FRAMES = 40;
 
 test('A pilot’s ship turns on the very frame the key goes down, by the same amount every frame, and is drawn exactly where it flies', async ({
   game,
@@ -50,6 +59,47 @@ test('A pilot’s ship turns on the very frame the key goes down, by the same am
     expect(drawn.renders).toBeGreaterThan(HALF_SECOND);
     expect(drawn.maxDrawnDeviationPx).toBeLessThan(1e-6);
     expect([drawn.hardCorrections, drawn.blendedCorrections]).toEqual([0, 0]);
+    expect(pilot.errors).toEqual([]);
+  } finally {
+    await pilot.context.close();
+  }
+});
+
+test('A cruising pilot whose page stops painting for a moment keeps their ship and flies on from where they were', async ({
+  game,
+  browser,
+}) => {
+  const pilot = await openGame(browser, game, 'desktop', 7);
+  const frames = new Frames([pilot.page], game);
+  try {
+    await frames.act(() => joinAs(pilot.page, 'Pilot'));
+    const id = await pilot.seen.pilotId();
+    // The ship cruises forward by itself; a second and a half brings it to speed.
+    await frames.play(3 * HALF_SECOND);
+    await drawnFlight(pilot.page, true);
+    await pilot.seen.refresh();
+    const before = pilot.seen.poses.get(id);
+
+    for (let stall = 0; stall < 3; stall++) {
+      const paintAgain = await stopPainting(pilot.page);
+      await frames.play(STALL_FRAMES);
+      await paintAgain();
+      await frames.play(HALF_SECOND);
+    }
+
+    await pilot.seen.refresh();
+    const after = pilot.seen.poses.get(id);
+    expect(before && after).toBeDefined();
+    // The server never took the ship back, so nothing the pilot saw was put right by a jump.
+    expect(after?.takeovers).toBe(before?.takeovers);
+    expect((await drawnFlight(pilot.page)).hardCorrections).toBe(0);
+    // It flew on: the server shows it further along.
+    expect(
+      Math.hypot(
+        (after?.position.x ?? 0) - (before?.position.x ?? 0),
+        (after?.position.y ?? 0) - (before?.position.y ?? 0)
+      )
+    ).toBeGreaterThan(STALL_FRAMES);
     expect(pilot.errors).toEqual([]);
   } finally {
     await pilot.context.close();

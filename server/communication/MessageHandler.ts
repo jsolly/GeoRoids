@@ -556,6 +556,7 @@ export class MessageHandler {
         angle: update.angle,
         thrusting: update.thrusting,
         contourLock: update.contourLock ?? null,
+        ...(command.bounced !== undefined ? { bounced: command.bounced } : {}),
       },
       motionNow
     );
@@ -869,7 +870,7 @@ export class MessageHandler {
     receivedSequence?: number,
     throttleAt = this.gameEngine.getServerTime()
   ): void {
-    if (outcome.ok) {
+    if (outcome.ok || outcome.superseded) {
       return;
     }
     const previous = this.motionRejections.get(ws);

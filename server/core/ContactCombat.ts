@@ -1,8 +1,9 @@
 import { checkBoundaryCollision } from '../../shared/boundary';
 import { isCombatantImmune } from '../../shared/combat';
-import { DAMAGE } from '../../shared/constants/gameplay';
+import { DAMAGE, SHIP } from '../../shared/constants/gameplay';
 import {
   asteroidBodyInto,
+  type ContactBody,
   emptyContactBody,
   HULL_SEPARATION,
   ROCK_SEPARATION,
@@ -45,8 +46,34 @@ interface PendingRam {
   asteroidId: string;
   damage: number;
   breaks: boolean;
-  /** The pilot rode a rail into the rock without its browser releasing it. */
-  releaseRail: boolean;
+  /** The hull's share of a blow its browser missed while riding a rail, which the blow ends. */
+  railBlow?: Velocity;
+}
+
+/**
+ * How fast a hull `rock` carries along goes: the rock's own speed toward the
+ * hull, with what the hull slides sideways under cruise. Zero when the rock is
+ * not moving toward the hull, or the pose is not beside it. Both figures are
+ * the server's, never the speed the pose reports.
+ */
+function carriedPace(
+  pose: PoseKinematics,
+  held: Velocity,
+  radius: number,
+  rock: ContactBody
+): number {
+  const dx = pose.position.x - rock.position.x;
+  const dy = pose.position.y - rock.position.y;
+  const distance = Math.hypot(dx, dy);
+  if (distance < 1e-6 || distance >= radius + rock.radius + SHIP_CONTACT.POSE_SKIN) {
+    return 0;
+  }
+  const push = (rock.velocity.x * dx + rock.velocity.y * dy) / distance;
+  if (push <= 0) {
+    return 0;
+  }
+  const slide = Math.abs(held.x * dy - held.y * dx) / distance;
+  return Math.hypot(push, Math.min(slide, SHIP.MAX_VELOCITY));
 }
 
 /**
@@ -143,10 +170,15 @@ export class ContactCombat {
    * share of the blow at once, so later poses meet the knocked rock, and the
    * damage and any break wait for the next frame.
    *
-   * A pose that sits within `SHIP_CONTACT.POSE_SKIN` of the rock counts only
-   * when it shows the bounce: that is the contact the browser resolved
-   * against a rock it predicted a few px off. A touching pose that shows no
-   * bounce met a rock its browser did not predict, and is kicked instead.
+   * A pose within `SHIP_CONTACT.POSE_SKIN` of a rock counts when it names that
+   * rock among its bounces: the contact its browser resolved against a rock it
+   * predicted a few px off. A pose inside a rock it does not name met one its
+   * browser did not predict, and is kicked instead.
+   *
+   * A rock that carries the hull along presses on it in contact after contact.
+   * Once the server holds the hull at the rock's own pace a bounce finds
+   * nothing left to resolve, yet the hull still goes as fast as the rock takes
+   * it, however slow its engines are, so that pace counts too.
    */
   public poseContact(
     actor: GameEntity,
@@ -201,8 +233,18 @@ export class ContactCombat {
       }
       const contact = this.contact;
       const share = { x: velocity.x, y: velocity.y };
-      const met = resolvePoseContact(hull, pose, velocity, actor.kitId, body, contact);
+      const bounced = pose.bounced?.includes(rock.id) === true;
+      const met = resolvePoseContact(hull, pose, velocity, actor.kitId, body, bounced, contact);
+      const pair = `${actor.id}|${rock.id}`;
       if (met === 'none') {
+        const pace = bounced ? carriedPace(pose, velocity, radius, body) : 0;
+        if (pace > 0) {
+          fastest = Math.max(fastest ?? 0, pace);
+          if (commit) {
+            // Still the same meeting, however long the rock pushes.
+            this.rammedAt.set(pair, this.inputs.frame());
+          }
+        }
         continue;
       }
       fastest = Math.max(fastest ?? 0, Math.hypot(velocity.x, velocity.y));
@@ -211,17 +253,20 @@ export class ContactCombat {
       }
       // Poses already in flight when the blow landed still sit at the rock;
       // the rock takes their share, but one meeting is one ram.
-      const pair = `${actor.id}|${rock.id}`;
       const fresh = !this.rammedAt.has(pair);
       this.rammedAt.set(pair, this.inputs.frame());
       // A contact the browser missed left no bounce in the pose: the hull's
       // share, the change this rock made to the velocity the server held
-      // before the pose, reaches it as a kick instead.
-      if (fresh && met === 'missed') {
-        this.inputs.motion.kick(actor.id, this.inputs.serverNow(), {
-          x: velocity.x - share.x,
-          y: velocity.y - share.y,
-        });
+      // before the pose, reaches it as a kick instead. A blow also ends a rail
+      // ride, and the browser, which felt none, is still on its rail: the
+      // hull then takes its share as the ride is ended, next frame.
+      const blow =
+        fresh && met === 'missed'
+          ? { x: velocity.x - share.x, y: velocity.y - share.y }
+          : undefined;
+      const onRail = actor.contourLock !== null;
+      if (blow && !onRail) {
+        this.inputs.motion.kick(actor.id, this.inputs.serverNow(), blow);
       }
       if (!anchored(rock)) {
         // The blow landed `rewind` ticks ago: carry the rock on as if it had.
@@ -238,7 +283,7 @@ export class ContactCombat {
         asteroidId: rock.id,
         damage: hullImpactDamage(contact.deltaA),
         breaks: rockBreaksOnImpact(rock, contact.deltaB),
-        releaseRail: actor.contourLock !== null,
+        ...(onRail ? { railBlow: blow ?? { x: 0, y: 0 } } : {}),
       });
     }
     return fastest;
@@ -257,8 +302,8 @@ export class ContactCombat {
     this.pendingRams = [];
     const now = this.inputs.serverNow();
     for (const ram of pending) {
-      if (ram.releaseRail) {
-        this.inputs.motion.releaseContourLock(ram.shipId, now);
+      if (ram.railBlow) {
+        this.inputs.motion.releaseContourLock(ram.shipId, now, ram.railBlow);
       }
       if (ram.damage > 0) {
         const result = this.directedHit(ram.shipId, 'asteroid', ram.damage);
@@ -274,7 +319,7 @@ export class ContactCombat {
 
   /**
    * Ship against rock for hulls the server moves itself: AI ships, and pilots
-   * on a ride, in a handoff or between sockets. The hull is pushed clear at
+   * on a ride or between sockets. The hull is pushed clear at
    * once and both bodies take the impulse. A hard enough blow damages the hull
    * and shatters a light rock, while a heavy rock only tumbles away. Hulls
    * their own browser flies meet rocks through `poseContact` instead.

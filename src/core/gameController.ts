@@ -1,5 +1,5 @@
 import { GAME } from '../../shared/constants/gameplay';
-import { consumeTickAccumulator, GAME_TICK_MS } from '../../shared/gameClock';
+import { consumeTickAccumulator } from '../../shared/gameClock';
 import { isTowCableUtility } from '../../shared/shipUtilities';
 import { boundedDiagnosticError } from '../../shared/stateDiagnostics';
 import { spiderHitRadius } from '../../shared/terrainSpider';
@@ -61,6 +61,12 @@ import { logger } from '../utils/Logger';
 import { GameStateManager } from './services/GameStateManager';
 import { InputManager } from './services/InputManager';
 
+/**
+ * How often a page that is not simulating reports its pilot: well inside the
+ * 30 s after which the server drops a silent ship (`EntityManager`).
+ */
+const IDLE_POSE_MS = 10_000;
+
 export class GameController {
   private harpoonBodies() {
     return [
@@ -91,8 +97,6 @@ export class GameController {
   private readonly drawnHull = { x: 0, y: 0 };
   /** Play has painted its one warm-up frame under the title's launch. */
   private paintedUnderLaunch = false;
-  /** True once this contact run's overlapping pose has actually been sent. */
-  private boundaryContactReported = false;
 
   private constructor() {
     this.gameStateManager = GameStateManager.getInstance();
@@ -109,17 +113,29 @@ export class GameController {
 
   private runtimeListeners: AbortController | null = null;
   private joinGeneration = 0;
-  private poseTimer: ReturnType<typeof setInterval> | null = null;
+  private idlePoseTimer: ReturnType<typeof setInterval> | null = null;
+  /** Whether a simulation step reported its pose since the idle timer last looked. */
+  private flewSinceIdleCheck = false;
 
-  private startPoseUpdates(): void {
-    this.stopPoseUpdates();
-    this.poseTimer = setInterval(() => this.playerManager.updateNetworkState(), GAME_TICK_MS);
+  /**
+   * Every simulation step reports its own pose. A page that is not simulating
+   * (a hidden tab) still has to say its pilot is there, so the server keeps
+   * the ship; that is all this slow timer is for.
+   */
+  private startIdlePoses(): void {
+    this.stopIdlePoses();
+    this.idlePoseTimer = setInterval(() => {
+      if (!this.flewSinceIdleCheck) {
+        this.playerManager.updateNetworkState();
+      }
+      this.flewSinceIdleCheck = false;
+    }, IDLE_POSE_MS);
   }
 
-  private stopPoseUpdates(): void {
-    if (this.poseTimer !== null) {
-      clearInterval(this.poseTimer);
-      this.poseTimer = null;
+  private stopIdlePoses(): void {
+    if (this.idlePoseTimer !== null) {
+      clearInterval(this.idlePoseTimer);
+      this.idlePoseTimer = null;
     }
   }
 
@@ -164,7 +180,7 @@ export class GameController {
     this.runtimeListeners = null;
     this.cleanupServerAsteroidListeners();
     this.inputManager.detachRuntime();
-    this.stopPoseUpdates();
+    this.stopIdlePoses();
     this.networkManager.disconnect();
     resetGameAudio();
     stopTerrainPrefetch();
@@ -188,7 +204,6 @@ export class GameController {
     resetWorldSounds();
     resetFurnacePipePulses();
     this.simulationAccumulatorMs = 0;
-    this.boundaryContactReported = false;
     // Create new player
     this.playerManager.createLocalPlayer(kitId ?? getSelectedShipKitId());
 
@@ -245,7 +260,7 @@ export class GameController {
       this.inputManager.initializeListeners(canvasManager.requireCanvas());
 
       // Begin sending continuous local player updates to server
-      this.startPoseUpdates();
+      this.startIdlePoses();
 
       // The title's launch voices the arrival (its ignition and the launch stinger), so the
       // first spawn plays no respawn tone of its own.
@@ -404,7 +419,7 @@ export class GameController {
   private resetSessionForNewGame(): void {
     this.gameStateManager.clearPickupMessage();
     canvasManager.clearPlayfield();
-    this.stopPoseUpdates();
+    this.stopIdlePoses();
     this.networkManager.disconnect({ newSession: true });
   }
 
@@ -431,7 +446,7 @@ export class GameController {
   /** Stop a broken frame from repeating while the visible restart notice is shown. */
   stopAfterFrameFailure(): void {
     this.gameStateManager.setIsGameRunning(false);
-    this.stopPoseUpdates();
+    this.stopIdlePoses();
     this.inputManager.releaseHeldInput();
     this.networkManager.disconnect();
     setPlayView(false);
@@ -449,7 +464,7 @@ export class GameController {
       () => {
         // Only stop the game when reconnection has permanently failed
         this.gameStateManager.setIsGameRunning(false);
-        this.stopPoseUpdates();
+        this.stopIdlePoses();
         setPlayView(false);
       },
       { signal }
@@ -543,8 +558,13 @@ export class GameController {
     network.localCorrection.decay();
     this.publishLiveHarpoonField();
 
-    // Flash local wall contact, and report it before the frame ends
-    this.reportBoundaryContact();
+    // Flash local wall contact. The server judges it, and every other contact, from the pose.
+    this.collisionManager.checkBoundaryCollisions([ship]);
+    // One pose for each step, from inside the step. A page that paints late flies several steps
+    // in one go: each reaches the server, so no contact is skipped and none is reported twice,
+    // and while the page flies nothing the server hears nothing and keeps the travel it owes.
+    this.playerManager.updateNetworkState();
+    this.flewSinceIdleCheck = true;
 
     // Update game state manager
     this.gameStateManager.updatePickupMessageTimer();
@@ -579,44 +599,6 @@ export class GameController {
       this.localFirstPlayers.push(player);
     }
     return this.localFirstPlayers;
-  }
-
-  /**
-   * Flash the local hull on wall contact and make sure the server sees it.
-   * The latch means one report per contact run, and it is set from the send's
-   * own result so a refused pose is retried on the next overlapping frame.
-   */
-  private reportBoundaryContact(): void {
-    const currPlayer = this.playerManager.getLocalPlayer();
-    if (!currPlayer) {
-      return;
-    }
-
-    // Only check the locally-controlled ship. The network player list holds
-    // server-synced copies (which lag at 30 FPS) rather than the predicted
-    // local ship, and the server kills each pilot from its own reading of
-    // their reported pose, so nothing here needs the hold size.
-    if (!this.collisionManager.checkBoundaryCollisions([currPlayer.ship])) {
-      this.boundaryContactReported = false;
-      return;
-    }
-    if (this.boundaryContactReported) {
-      return;
-    }
-    // Report this frame's overlapping position from inside the simulation
-    // frame. `updateGame` drains the tick accumulator in a synchronous loop, so
-    // the 60 Hz pose timer can only ever sample the burst's final frame: on a
-    // client advancing two frames per repaint, a contact lasting a single frame
-    // would never reach the server and the wall would not be lethal there.
-    // At most one *delivered* report per contact run. A refused attempt puts
-    // nothing on the wire — `sendPlayerState` refuses before building a packet,
-    // and a send that throws retires the socket — so retrying on later
-    // overlapping frames costs no inbound budget:
-    // `server/communication/messageBudget.ts` allows 120/s against roughly 90/s
-    // of poses and snapshot acknowledgments, and exceeding it terminates the
-    // socket rather than throttling it. `InputManager.updateMovementLock`
-    // reports out of band the same way.
-    this.boundaryContactReported = this.playerManager.updateNetworkState();
   }
 
   // Simple render method - no game logic, just rendering

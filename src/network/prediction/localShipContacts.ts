@@ -40,7 +40,8 @@ export function localHullRams(ship: Ship, spawnProtectionFrames: number): boolea
  * The local hull meets the rocks it predicts, with the same contact the
  * server repeats from its poses (`ContactCombat.poseContact`): both bodies
  * take the impulse at once, so a ram bounces this frame and the pilot keeps
- * flying. Only the hull is eased out of an overlap, at most
+ * flying. The next pose names the rock (`RockMotion.noteBounce`), so the
+ * server repeats this contact and never has to guess it. Only the hull is eased out of an overlap, at most
  * `SHIP_CONTACT.HULL_PUSH_PER_TICK` a frame, so a snapshot that corrects a
  * rock onto it never throws the ship and the rock stays where the server,
  * which never pushes it for this hull, will put it. The bounce is the ship's
@@ -82,6 +83,7 @@ export function resolveLocalShipContacts(
       Math.hypot(ship.velocity.x, ship.velocity.y)
     );
     ship.releaseContourLock();
+    rocks.noteBounce(roid.id);
     diagnostics.noteLocalContact();
     hits += 1;
   }

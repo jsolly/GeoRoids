@@ -14,26 +14,43 @@
  * size, and its outline never sinks under `ROCK_OUTLINE_FLOOR` while intact.
  * The WebGL2 rock shader reads the planes from `rockForms`'s texture rows and
  * finds the height, the face and the distance to its edges at every pixel
- * (`ROCK_FORM_GLSL`); the Canvas 2D twin and the title stage draw the same
+ * (`ROCK_FORM_GLSL`), walking only the planes its grid cell lists (`nearPlanes`); the Canvas 2D twin and the title stage draw the same
  * faces as polygons (`rockFaces`).
  */
 
 import { ROCK_MINERAL } from './rockMinerals';
-import { facetHash } from './shading';
+import { facetHash, glslFloat } from './shading';
 
 /** Floats per plane: height slope along x and y, height at the centre, tag. */
 const PLANE_FLOATS = 4;
-/** Texels per form: hull and notch counts, eight block ends, then the planes. */
-export const ROCK_FORM_TEXELS = 72;
-const HEADER_TEXELS = 3;
-const MAX_PLANES = ROCK_FORM_TEXELS - HEADER_TEXELS;
-const MAX_BLOCKS = 8;
+/**
+ * A row lists, for each cell of a grid laid over the rock, the planes that can
+ * show or meet another within it: a pixel tests about ten planes, not fifty.
+ * A list holds plane numbers in groups, six bits each and four to a float: the
+ * hull sides, then every block's planes after a `BLOCK_MARK`, then the notch
+ * walls in pairs after `NOTCH_MARK`, up to `END_MARK`.
+ */
+const GRID = 12;
+/** The grid covers this far out from the centre; beyond it the border cells serve. */
+const GRID_REACH = 1.1;
+const LIST_TEXELS = 3;
+const LIST_ENTRIES = LIST_TEXELS * 16;
+const NOTCH_MARK = 61;
+const BLOCK_MARK = 62;
+const END_MARK = 63;
+/** Planes that meet the visible one this close count: past every seam, cleft and soft shadow edge. */
+const LIST_MARGIN = 0.22;
+const MAX_PLANES = NOTCH_MARK;
+/** Texels per form: the planes, then the grid's lists. */
+export const ROCK_FORM_TEXELS = MAX_PLANES + GRID * GRID * LIST_TEXELS;
 /** A plane's tag is a seeded 0..1 tone; the dark matrix a crystal grows from adds this. */
 export const ROCK_MATRIX_TAG = 1;
 /** Planes of a damage bite add this. */
 export const ROCK_BITE_TAG = 2;
 /** Damage stages: bites opened out of the silhouette. */
 const ROCK_WEAR_STAGES = [0.38, 0.68, 0.86] as const;
+/** Damage below this leaves the outline whole. */
+export const ROCK_FIRST_BITE = ROCK_WEAR_STAGES[0];
 /** The nearest an intact outline comes to its centre, notches included: the canon's band. */
 const ROCK_OUTLINE_FLOOR = 0.85;
 const TAU = Math.PI * 2;
@@ -116,9 +133,6 @@ class RockCutter {
       blockEnds.push(end);
     }
     const planes = Float32Array.from([...this.hull, ...this.blocks.flat(), ...this.notches]);
-    if (planes.length / PLANE_FLOATS > MAX_PLANES || blockEnds.length > MAX_BLOCKS) {
-      throw new Error(`A rock form holds at most ${MAX_PLANES} planes in ${MAX_BLOCKS} blocks`);
-    }
     return {
       planes,
       hull: this.hull.length / PLANE_FLOATS,
@@ -483,6 +497,169 @@ function outlineRadius(form: RockForm, cos: number, sin: number): number {
   return low;
 }
 
+/** The planes that count near a point, one bit each: planes 0-30, then 31-61. */
+const nearby = { low: 0, high: 0 };
+
+function markNear(plane: number): void {
+  if (plane < 31) {
+    nearby.low |= 1 << plane;
+  } else {
+    nearby.high |= 1 << (plane - 31);
+  }
+}
+
+/** How far from (x, y) two planes meet, given their heights there. */
+function meetsWithin(planes: Float32Array, a: number, b: number, rise: number): number {
+  const p = a * PLANE_FLOATS;
+  const q = b * PLANE_FLOATS;
+  const dx = (planes[p] as number) - (planes[q] as number);
+  const dy = (planes[p + 1] as number) - (planes[q + 1] as number);
+  return Math.abs(rise) / Math.max(Math.hypot(dx, dy), 0.02);
+}
+
+/** Mark in `nearby` every plane that shows, or meets what shows, within `margin` of (x, y). */
+function nearPlanes(form: RockForm, x: number, y: number, margin: number): void {
+  const { planes, hull, blockEnds, notches } = form;
+  const { height, index } = sampleRock(form, x, y, sampled);
+  const counts = (plane: number, against: number, base: number): boolean => {
+    const h = planeAt(planes, plane, x, y);
+    const o = plane * PLANE_FLOATS;
+    const slope = Math.hypot(planes[o] as number, planes[o + 1] as number);
+    return (
+      plane === against ||
+      meetsWithin(planes, plane, against, h - base) < margin ||
+      Math.abs(h) < margin * slope
+    );
+  };
+  for (let i = 0; i < hull; i++) {
+    if (counts(i, index, height)) {
+      markNear(i);
+    }
+  }
+  let from = hull;
+  let crown = Number.NEGATIVE_INFINITY;
+  let crownIndex = hull;
+  const lows: { from: number; end: number; low: number; plane: number }[] = [];
+  for (const end of blockEnds) {
+    let low = Number.POSITIVE_INFINITY;
+    let plane = from;
+    for (let i = from; i < end; i++) {
+      const h = planeAt(planes, i, x, y);
+      if (h < low) {
+        low = h;
+        plane = i;
+      }
+    }
+    if (low > crown) {
+      crown = low;
+      crownIndex = plane;
+    }
+    lows.push({ from, end, low, plane });
+    from = end;
+  }
+  for (const block of lows) {
+    if (
+      block.plane === crownIndex ||
+      meetsWithin(planes, block.plane, crownIndex, crown - block.low) < margin
+    ) {
+      for (let i = block.from; i < block.end; i++) {
+        if (counts(i, block.plane, block.low)) {
+          markNear(i);
+        }
+      }
+    }
+  }
+  for (let n = 0; n < notches; n++) {
+    const a = from + n * 2;
+    const higher = planeAt(planes, a, x, y) > planeAt(planes, a + 1, x, y) ? a : a + 1;
+    if (counts(higher, index, height)) {
+      markNear(a);
+      markNear(a + 1);
+    }
+  }
+}
+
+function isNear(plane: number): boolean {
+  return ((plane < 31 ? nearby.low >> plane : nearby.high >> (plane - 31)) & 1) === 1;
+}
+
+/** The planes in `nearby` as a cell's list, or null when it does not fit. */
+function listNear(form: RockForm): number[] | null {
+  const list: number[] = [];
+  for (let i = 0; i < form.hull; i++) {
+    if (isNear(i)) {
+      list.push(i);
+    }
+  }
+  let from = form.hull;
+  for (const end of form.blockEnds) {
+    const planes = range(from, end).filter(isNear);
+    if (planes.length > 0) {
+      list.push(BLOCK_MARK, ...planes);
+    }
+    from = end;
+  }
+  list.push(NOTCH_MARK);
+  for (let i = from; i < from + form.notches * 2; i++) {
+    if (isNear(i)) {
+      list.push(i);
+    }
+  }
+  return list.length <= LIST_ENTRIES ? list : null;
+}
+
+/** Points sampled along one side of the grid: every cell's corners, sides and middle. */
+const LATTICE = GRID * 2 + 1;
+const latticeLow = new Int32Array(LATTICE * LATTICE);
+const latticeHigh = new Int32Array(LATTICE * LATTICE);
+/** Neither the rock nor its soft shadow edge needs a list this far out. */
+const LIST_REACH = 1.16;
+
+/** Sample what counts at every lattice point within reach, for its cells to gather. */
+function sampleLattice(form: RockForm, margin: number): void {
+  const half = GRID_REACH / GRID;
+  for (let point = 0; point < LATTICE * LATTICE; point++) {
+    const x = (point % LATTICE) * half - GRID_REACH;
+    const y = Math.floor(point / LATTICE) * half - GRID_REACH;
+    nearby.low = 0;
+    nearby.high = 0;
+    if (x * x + y * y < LIST_REACH * LIST_REACH) {
+      nearPlanes(form, x, y, margin);
+    }
+    latticeLow[point] = nearby.low;
+    latticeHigh[point] = nearby.high;
+  }
+}
+
+/** Write the lists of every grid cell of `form` into `out` from float `offset`. */
+function writeLists(form: RockForm, out: Float32Array, offset: number): void {
+  let margin = LIST_MARGIN;
+  sampleLattice(form, margin);
+  for (let cell = 0; cell < GRID * GRID; cell++) {
+    const corner = Math.floor(cell / GRID) * 2 * LATTICE + (cell % GRID) * 2;
+    nearby.low = 0;
+    nearby.high = 0;
+    for (let k = 0; k < 9; k++) {
+      const point = corner + Math.floor(k / 3) * LATTICE + (k % 3);
+      nearby.low |= latticeLow[point] as number;
+      nearby.high |= latticeHigh[point] as number;
+    }
+    const list = listNear(form);
+    if (!list) {
+      // Where many edges crowd together, a tighter margin keeps the nearest.
+      margin *= 0.7;
+      sampleLattice(form, margin);
+      cell--;
+      continue;
+    }
+    const o = offset + cell * LIST_TEXELS * 4;
+    for (let k = 0; k < LIST_ENTRIES; k++) {
+      const float = o + (k >> 2);
+      out[float] = (out[float] as number) + (list[k] ?? END_MARK) * 64 ** (k & 3);
+    }
+  }
+}
+
 /** Farthest and nearest outline radius of a form over `rays` directions. */
 function outlineReach(form: RockForm, rays: number): { near: number; far: number } {
   let near = Number.POSITIVE_INFINITY;
@@ -639,6 +816,7 @@ class RockForms {
   private readonly slotOf = new Map<number, number>();
   private readonly changes = new Float64Array(FORM_SLOTS);
   private clock = 0;
+  private warmed = 0;
   version = 0;
 
   /**
@@ -673,6 +851,14 @@ class RockForms {
       const form = cut.build();
       return fitted(form, outlineReach(form, FIT_RAYS).far);
     });
+  }
+
+  /** Cut one more splinter shape, so a mineral's first break need not cut them all: once a frame. */
+  warmShard(): void {
+    if (this.warmed < ROCK_SHARD_VARIANTS * Object.keys(ROCK_MINERAL).length) {
+      this.shard(Math.floor(this.warmed / ROCK_SHARD_VARIANTS), this.warmed % ROCK_SHARD_VARIANTS);
+      this.warmed += 1;
+    }
   }
 
   /** How far the outline of row `slot` lies from its centre along `angle` (rock-local radians). */
@@ -727,15 +913,9 @@ class RockForms {
     }
     this.forms[slot] = form;
     const o = slot * ROCK_FORM_TEXELS * 4;
-    const d = this.texels;
-    d.fill(0, o, o + ROCK_FORM_TEXELS * 4);
-    d[o] = form.hull;
-    d[o + 1] = form.notches;
-    for (let i = 0; i < MAX_BLOCKS; i++) {
-      // Blocks past the last repeat its end, so the shader's loop finds them empty.
-      d[o + 4 + i] = form.blockEnds[Math.min(i, form.blockEnds.length - 1)] ?? form.hull;
-    }
-    d.set(form.planes, o + HEADER_TEXELS * 4);
+    this.texels.fill(0, o, o + ROCK_FORM_TEXELS * 4);
+    this.texels.set(form.planes, o);
+    writeLists(form, this.texels, o + MAX_PLANES * 4);
     this.version += 1;
     this.changes[slot] = this.version;
   }
@@ -987,79 +1167,76 @@ struct RockHit {
   float height;
   float rim;
   int index;
-  int from; // planes of the winner's own group: [from, to)
-  int to;
-  int kind; // 0 hull, 1 crown, 2 notch
+  int group; // which block or notch it belongs to
+  int kind;  // 0 hull, 1 crown, 2 notch
 };
-vec4 rockTexel(int row, int texel) {
-  return texelFetch(u_forms, ivec2(texel, row), 0);
-}
 vec4 rockPlane(int row, int i) {
-  return texelFetch(u_forms, ivec2(${HEADER_TEXELS} + i, row), 0);
+  return texelFetch(u_forms, ivec2(i, row), 0);
 }
 float rockPlaneAt(vec4 plane, vec2 p) {
   return dot(plane.xy, p) + plane.z;
 }
+// The first texel of the list of planes near p.
+int rockList(vec2 p) {
+  ivec2 cell = clamp(ivec2((p + ${glslFloat(GRID_REACH)}) * ${glslFloat(GRID / (2 * GRID_REACH))}), 0, ${GRID - 1});
+  return ${MAX_PLANES} + (cell.y * ${GRID} + cell.x) * ${LIST_TEXELS};
+}
+int rockEntry(uvec4 words, int k) {
+  return int((words[(k >> 2) & 3] >> uint(6 * (k & 3))) & 63u);
+}
 RockHit rockShape(int row, vec2 p) {
-  vec4 head = rockTexel(row, 0);
-  vec4 endsA = rockTexel(row, 1);
-  vec4 endsB = rockTexel(row, 2);
-  int hull = int(head.x);
-  int notches = int(head.y);
-  RockHit hit;
-  hit.plane = vec4(0.0);
-  hit.height = 1e6;
-  hit.rim = 1e6;
-  hit.index = -1;
-  hit.from = 0;
-  hit.to = hull;
-  hit.kind = 0;
-  for (int i = 0; i < hull; i++) {
-    vec4 q = rockPlane(row, i);
-    float h = rockPlaneAt(q, p);
-    hit.rim = min(hit.rim, h / length(q.xy));
-    if (h < hit.height) { hit.plane = q; hit.height = h; hit.index = i; }
-  }
-  // The crown: the highest block, each as high as its lowest plane.
-  vec4 top = vec4(0.0);
-  float topH = -1e6;
-  float crownRim = -1e6;
-  int topAt = -1;
-  int topFrom = hull;
-  int topTo = hull;
-  int from = hull;
-  for (int b = 0; b < ${MAX_BLOCKS}; b++) {
-    int end = int(b < 4 ? endsA[b] : endsB[b - 4]);
-    if (end <= from) { break; }
-    vec4 low = vec4(0.0);
-    float lowH = 1e6;
-    float blockRim = 1e6;
-    int lowAt = -1;
-    for (int i = from; i < end; i++) {
-      vec4 q = rockPlane(row, i);
-      float h = rockPlaneAt(q, p);
-      blockRim = min(blockRim, h / max(length(q.xy), 0.05));
-      if (h < lowH) { low = q; lowH = h; lowAt = i; }
+  RockHit hit = RockHit(vec4(0.0), 1e6, 1e6, -1, 0, 0);
+  RockHit top = RockHit(vec4(0.0), -1e6, -1e6, -1, 0, 1);
+  RockHit low = RockHit(vec4(0.0), 1e6, 1e6, -1, 0, 1);
+  vec4 wall = vec4(0.0);
+  int kind = 0;
+  int group = 0;
+  bool paired = false;
+  int list = rockList(p);
+  uvec4 words = uvec4(0u);
+  for (int k = 0; k < ${LIST_ENTRIES}; k++) {
+    if ((k & 15) == 0) { words = uvec4(rockPlane(row, list + (k >> 4))); }
+    int i = rockEntry(words, k);
+    if (i == ${END_MARK}) { break; }
+    if (i >= ${NOTCH_MARK}) {
+      // A block ends: the crown is the highest of them, each as high as its lowest plane.
+      if (kind == 1) {
+        float crownRim = max(top.rim, low.rim);
+        if (low.height > top.height) { top = low; }
+        top.rim = crownRim;
+      }
+      if (i == ${NOTCH_MARK}) {
+        float rim = min(hit.rim, top.rim);
+        if (top.height < hit.height) { hit = top; }
+        hit.rim = rim;
+        kind = 2;
+      } else {
+        kind = 1;
+      }
+      group++;
+      low = RockHit(vec4(0.0), 1e6, 1e6, -1, group, 1);
+      continue;
     }
-    crownRim = max(crownRim, blockRim);
-    if (lowH > topH) { top = low; topH = lowH; topAt = lowAt; topFrom = from; topTo = end; }
-    from = end;
-  }
-  hit.rim = min(hit.rim, crownRim);
-  if (topH < hit.height) {
-    hit.plane = top; hit.height = topH; hit.index = topAt; hit.from = topFrom; hit.to = topTo; hit.kind = 1;
-  }
-  for (int n = 0; n < notches; n++) {
-    int i = from + n * 2;
-    vec4 qa = rockPlane(row, i);
-    vec4 qb = rockPlane(row, i + 1);
-    float ha = rockPlaneAt(qa, p);
-    float hb = rockPlaneAt(qb, p);
-    float h = max(ha, hb);
-    hit.rim = min(hit.rim, h / length(qa.xy));
-    if (h < hit.height) {
-      bool first = ha > hb;
-      hit.plane = first ? qa : qb; hit.height = h; hit.index = first ? i : i + 1; hit.from = i; hit.to = i + 2; hit.kind = 2;
+    vec4 q = rockPlane(row, i);
+    if (kind == 2) {
+      if (!paired) { wall = q; paired = true; continue; }
+      paired = false;
+      float ha = rockPlaneAt(wall, p);
+      float hb = rockPlaneAt(q, p);
+      float h = max(ha, hb);
+      hit.rim = min(hit.rim, h / length(q.xy));
+      if (h < hit.height) { hit = RockHit(ha > hb ? wall : q, h, hit.rim, ha > hb ? i - 1 : i, group, 2); }
+      group++;
+      continue;
+    }
+    float h = rockPlaneAt(q, p);
+    float rim = h / max(length(q.xy), 0.05);
+    if (kind == 0) {
+      hit.rim = min(hit.rim, rim);
+      if (h < hit.height) { hit.plane = q; hit.height = h; hit.index = i; }
+    } else {
+      low.rim = min(low.rim, rim);
+      if (h < low.height) { low.plane = q; low.height = h; low.index = i; }
     }
   }
   return hit;
@@ -1070,56 +1247,60 @@ float rockOutline(int row, vec2 p) {
 
 /** Expects `ROCK_FORM_GLSL` and a `void rockEdge(float, float, float, vec2)` before inclusion. */
 export const ROCK_EDGE_GLSL = `
-void rockMeet(RockHit hit, vec4 q, float h, float valley) {
-  float pair = fract((hit.plane.w + q.w) * 7.31 + hit.plane.w * q.w * 53.7);
-  rockEdge(abs(h - hit.height) / max(length(q.xy - hit.plane.xy), 0.02), pair, valley, q.xy);
-}
+// One edge at most per entry, met in one place: a software renderer runs every copy of rockEdge.
 void rockEdges(int row, vec2 p, RockHit hit) {
-  vec4 head = rockTexel(row, 0);
-  vec4 endsA = rockTexel(row, 1);
-  vec4 endsB = rockTexel(row, 2);
-  int hull = int(head.x);
-  int notches = int(head.y);
-  // Planes of its own group: a ridge, or the bottom of its notch.
-  for (int i = hit.from; i < hit.to; i++) {
-    if (i == hit.index) { continue; }
-    vec4 q = rockPlane(row, i);
-    rockMeet(hit, q, rockPlaneAt(q, p), hit.kind == 2 ? 1.0 : 0.0);
-  }
-  if (hit.kind != 0) {
-    for (int i = 0; i < hull; i++) {
-      vec4 q = rockPlane(row, i);
-      rockMeet(hit, q, rockPlaneAt(q, p), 0.0);
-    }
-  }
-  // Every other block: a valley where two of them meet, a ridge against hull and notch.
-  int from = hull;
-  float topH = -1e6;
+  vec4 low = vec4(0.0);
+  float lowH = 1e6;
   vec4 top = vec4(0.0);
-  for (int b = 0; b < ${MAX_BLOCKS}; b++) {
-    int end = int(b < 4 ? endsA[b] : endsB[b - 4]);
-    if (end <= from) { break; }
-    if (hit.kind != 1 || from != hit.from) {
-      vec4 low = vec4(0.0);
-      float lowH = 1e6;
-      for (int i = from; i < end; i++) {
-        vec4 q = rockPlane(row, i);
-        float h = rockPlaneAt(q, p);
-        if (h < lowH) { low = q; lowH = h; }
+  float topH = -1e6;
+  vec4 wall = vec4(0.0);
+  int kind = 0;
+  int group = 0;
+  bool paired = false;
+  int list = rockList(p);
+  uvec4 words = uvec4(0u);
+  for (int k = 0; k < ${LIST_ENTRIES}; k++) {
+    if ((k & 15) == 0) { words = uvec4(rockPlane(row, list + (k >> 4))); }
+    int i = rockEntry(words, k);
+    if (i == ${END_MARK}) { break; }
+    vec4 other = vec4(0.0);
+    float h = 0.0;
+    float valley = -1.0; // under zero: nothing meets here
+    if (i >= ${NOTCH_MARK}) {
+      // Another block: a valley where two of them meet, a ridge against hull and notch.
+      if (kind == 1 && lowH < 1e5) {
+        if (hit.kind == 1) { other = low; h = lowH; valley = 1.0; }
+        else if (lowH > topH) { top = low; topH = lowH; }
       }
-      if (hit.kind == 1) { rockMeet(hit, low, lowH, 1.0); }
-      else if (lowH > topH) { top = low; topH = lowH; }
+      lowH = 1e6;
+      kind = i == ${NOTCH_MARK} ? 2 : 1;
+      if (kind == 2 && topH > -1e5) { other = top; h = topH; valley = 0.0; }
+      group++;
+    } else {
+      vec4 q = rockPlane(row, i);
+      h = rockPlaneAt(q, p);
+      if (kind == 2) {
+        if (paired) {
+          // Its own other wall lies across the bottom of the notch.
+          bool own = hit.kind == 2 && hit.group == group;
+          float hw = rockPlaneAt(wall, p);
+          bool first = own ? hit.index == i : hw > h;
+          other = first ? wall : q;
+          h = first ? hw : h;
+          valley = own ? 1.0 : 0.0;
+          group++;
+        }
+        wall = q;
+        paired = !paired;
+      } else if (i != hit.index) {
+        other = q;
+        if (kind == 0 || (hit.kind == 1 && hit.group == group)) { valley = 0.0; }
+        else if (h < lowH) { low = q; lowH = h; }
+      }
     }
-    from = end;
-  }
-  if (hit.kind != 1 && topH > -1e5) { rockMeet(hit, top, topH, 0.0); }
-  for (int n = 0; n < notches; n++) {
-    int i = from + n * 2;
-    if (hit.kind == 2 && hit.from == i) { continue; }
-    vec4 qa = rockPlane(row, i);
-    vec4 qb = rockPlane(row, i + 1);
-    float ha = rockPlaneAt(qa, p);
-    float hb = rockPlaneAt(qb, p);
-    if (ha > hb) { rockMeet(hit, qa, ha, 0.0); } else { rockMeet(hit, qb, hb, 0.0); }
+    if (valley >= 0.0) {
+      rockEdge(abs(h - hit.height) / max(length(other.xy - hit.plane.xy), 0.02),
+               fract((hit.plane.w + other.w) * 7.31 + hit.plane.w * other.w * 53.7), valley, other.xy);
+    }
   }
 }`;

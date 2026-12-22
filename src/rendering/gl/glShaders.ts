@@ -17,7 +17,7 @@ import { MESH_MATERIAL } from '../scene/meshGeometry';
 import { PLACEMENT_GLSL } from '../scene/meshPlacement';
 import { PARTICLE_KIND, PARTICLE_MOTION_GLSL } from '../scene/particles';
 import { ROCK_CRACK_GLSL } from '../scene/rockCracks';
-import { ROCK_FORM_GLSL, ROCK_HASH_GLSL } from '../scene/rockForms';
+import { ROCK_FIRST_BITE, ROCK_FORM_GLSL, ROCK_HASH_GLSL } from '../scene/rockForms';
 import { ROCK_FACE_GLSL, ROCK_PIXEL_GLSL } from '../scene/rockLight';
 import { ROCK_MINERAL_GLSL, ROCK_SHADOW } from '../scene/rockMinerals';
 import { RIBBON_LOOK } from '../scene/sceneFrame';
@@ -219,54 +219,92 @@ void main() {
  * smooth at every size. The shadow pass draws the same outline once, cast away
  * from the key and feathered, over the soft contact shadow round the foot.
  */
-export const ROCK_VERTEX = `${HEADER}${VIEW}
-uniform highp sampler2D u_forms;
-layout(location = 0) in vec4 i_a; // x, y, size, angle
+/** Rocks under this radius in device pixels take a second sample along their edges. */
+const ROCK_FINE_PIXELS = 64;
+
+const ROCK_ROW = `layout(location = 0) in vec4 i_a; // x, y, size, angle
 layout(location = 1) in vec4 i_b; // form row, seed, flash, alpha
 layout(location = 2) in vec4 i_c; // damage, hit x, hit y, squash
 layout(location = 3) in vec4 i_d; // mineral, core glow, lift, heat
 layout(location = 4) in vec4 i_e; // struck x, struck y (first blow), scorch, contact
-uniform float u_shadow;           // 0: lit bodies; 1: shadows on the floor
+// Rock-local to world. Pressed flatter along the blow: only ever inward.
+vec2 rockWorld(vec2 local) {
+  vec2 pressed = local - i_c.yz * dot(local, i_c.yz) * i_c.w;
+  float c = cos(i_a.w);
+  float s = sin(i_a.w);
+  return i_a.xy + vec2(c * pressed.x - s * pressed.y, s * pressed.x + c * pressed.y) * i_a.z;
+}
+vec2 rockCorner() {
+  return vec2(gl_VertexID == 1 || gl_VertexID == 2 || gl_VertexID == 4 ? 1.0 : -1.0,
+              gl_VertexID == 2 || gl_VertexID == 4 || gl_VertexID == 5 ? 1.0 : -1.0);
+}`;
+
+/**
+ * The shadows rocks throw on the floor. A program of its own: a software
+ * renderer runs every branch of a shader, and this quad is the larger one.
+ */
+export const ROCK_SHADOW_VERTEX = `${HEADER}${VIEW}
+${ROCK_ROW}
 uniform vec2 u_shadowDir;
+flat out ivec2 v_form; // form row, and whether its outline is whole
+flat out float v_alpha;
+flat out vec2 v_cast; // rock-local offset of the cast shadow
+out vec2 v_local;
+void main() {
+  float c = cos(i_a.w);
+  float s = sin(i_a.w);
+  vec2 thrown = u_shadowDir * (i_d.z + ${glslFloat(ROCK_SHADOW.reach)});
+  v_form = ivec2(int(i_b.x + 0.5), i_c.x < ${glslFloat(ROCK_FIRST_BITE)} ? 1 : 0);
+  v_alpha = i_b.w;
+  v_cast = vec2(c * thrown.x + s * thrown.y, -s * thrown.x + c * thrown.y);
+  v_local = rockCorner() * (${glslFloat(ROCK_SHADOW.spread + ROCK_SHADOW.soft)} + length(thrown));
+  gl_Position = clipAt(rockWorld(v_local), 0.0);
+}`;
+
+export const ROCK_SHADOW_FRAGMENT = `${HEADER}
+uniform highp sampler2D u_forms;
+flat in ivec2 v_form;
+flat in float v_alpha;
+flat in vec2 v_cast;
+in vec2 v_local;
+out vec4 outColor;
+${ROCK_FORM_GLSL}
+void main() {
+  float contact = ${glslFloat(ROCK_SHADOW.contact)} * (1.0 - smoothstep(0.5, ${glslFloat(ROCK_SHADOW.spread)}, length(v_local - v_cast * 0.3)));
+  // Only the ring its outline falls in needs the outline: inside it is dark, outside clear.
+  vec2 at = v_local - v_cast;
+  float from = length(at);
+  float dark = from > ${glslFloat(1 + ROCK_SHADOW.soft)} ? 0.0 : 1.0;
+  if (dark > 0.0 && from > (v_form.y == 1 ? ${glslFloat(0.84 - ROCK_SHADOW.soft)} : ${glslFloat(0.5 - ROCK_SHADOW.soft)})) {
+    dark = smoothstep(${glslFloat(-ROCK_SHADOW.soft)}, ${glslFloat(ROCK_SHADOW.soft)}, rockOutline(v_form.x, at));
+  }
+  dark *= ${SHADING.shadowAlpha.toFixed(3)};
+  outColor = vec4(0.0, 0.0, 0.0, (1.0 - (1.0 - contact) * (1.0 - dark)) * v_alpha);
+}`;
+
+export const ROCK_VERTEX = `${HEADER}${VIEW}
+uniform highp sampler2D u_forms;
+${ROCK_ROW}
 uniform float u_pixel;
 flat out vec4 v_a;
 flat out vec4 v_b;
 flat out vec4 v_c;
 flat out vec4 v_d;
 flat out vec4 v_e;
-flat out vec2 v_cast; // rock-local offset of the cast shadow
 flat out int v_struckPlane;
 out vec2 v_local;
 out vec2 v_world;
 ${ROCK_FORM_GLSL}
 void main() {
-  vec2 corner = vec2(gl_VertexID == 1 || gl_VertexID == 2 || gl_VertexID == 4 ? 1.0 : -1.0,
-                     gl_VertexID == 2 || gl_VertexID == 4 || gl_VertexID == 5 ? 1.0 : -1.0);
   v_a = i_a;
   v_b = i_b;
   v_c = i_c;
   v_d = i_d;
   v_e = i_e;
-  v_struckPlane = -1;
-  v_cast = vec2(0.0);
-  float c = cos(i_a.w);
-  float s = sin(i_a.w);
-  float reach = 1.0 + u_pixel / max(i_a.z, 1e-3);
-  float height = (i_d.z + 0.3) * i_a.z;
-  if (u_shadow > 0.5) {
-    vec2 thrown = u_shadowDir * (i_d.z + ${glslFloat(ROCK_SHADOW.reach)});
-    v_cast = vec2(c * thrown.x + s * thrown.y, -s * thrown.x + c * thrown.y);
-    reach = ${glslFloat(ROCK_SHADOW.spread + ROCK_SHADOW.soft)} + length(thrown);
-    height = 0.0;
-  } else if (i_b.z > 0.0) {
-    v_struckPlane = rockShape(int(i_b.x + 0.5), i_c.yz * (i_e.w - 0.06)).index;
-  }
-  v_local = corner * reach;
-  // Pressed flatter along the blow: only ever inward.
-  vec2 pressed = v_local - i_c.yz * dot(v_local, i_c.yz) * i_c.w;
-  vec2 world = i_a.xy + vec2(c * pressed.x - s * pressed.y, s * pressed.x + c * pressed.y) * i_a.z;
-  v_world = world;
-  gl_Position = clipAt(world, height);
+  v_struckPlane = i_b.z > 0.0 ? rockShape(int(i_b.x + 0.5), i_c.yz * (i_e.w - 0.06)).index : -1;
+  v_local = rockCorner() * (1.0 + u_pixel / max(i_a.z, 1e-3));
+  v_world = rockWorld(v_local);
+  gl_Position = clipAt(v_world, (i_d.z + 0.3) * i_a.z);
 }`;
 
 export const ROCK_FRAGMENT = `${HEADER}
@@ -276,11 +314,9 @@ flat in vec4 v_b;
 flat in vec4 v_c;
 flat in vec4 v_d;
 flat in vec4 v_e;
-flat in vec2 v_cast;
 flat in int v_struckPlane;
 in vec2 v_local;
 in vec2 v_world;
-uniform float u_shadow;
 uniform float u_pixel; // world units per device pixel
 out vec4 outColor;
 ${FACET_HASH_GLSL}
@@ -292,31 +328,25 @@ ${ROCK_FACE_GLSL}
 ${ROCK_CRACK_GLSL}
 ${BURST_LIGHT_GLSL}
 ${ROCK_PIXEL_GLSL}
-vec4 rockSample(int row, vec2 p, float sizePx) {
-  vec4 lit = rockPixel(row, p, vec2(cos(v_a.w), sin(v_a.w)), sizePx, int(v_d.x + 0.5), uint(v_b.y),
-                       v_c.x, clamp(v_d.w, 0.0, 1.0), v_d.y, v_b.z, v_c.yz * (v_e.w - 0.05), v_struckPlane, v_e.z,
-                       v_e.xy, v_world, v_a.z);
-  return vec4(lit.rgb * lit.a, lit.a);
-}
 void main() {
-  int row = int(v_b.x + 0.5);
-  float alpha = v_b.w;
-  if (u_shadow > 0.5) {
-    float contact = ${glslFloat(ROCK_SHADOW.contact)} * (1.0 - smoothstep(0.5, ${glslFloat(ROCK_SHADOW.spread)}, length(v_local - v_cast * 0.3)));
-    float dark = ${SHADING.shadowAlpha.toFixed(3)}
-      * smoothstep(${glslFloat(-ROCK_SHADOW.soft)}, ${glslFloat(ROCK_SHADOW.soft)}, rockOutline(row, v_local - v_cast));
-    outColor = vec4(0.0, 0.0, 0.0, (1.0 - (1.0 - contact) * (1.0 - dark)) * alpha);
-    return;
-  }
   if (dot(v_local, v_local) > 1.0 + 4.0 * u_pixel / v_a.z) { discard; }
   float sizePx = v_a.z / u_pixel;
-  // A small rock packs its edges into a few pixels: two samples each keep them from stepping.
-  vec2 apart = vec2(0.27, 0.23) / sizePx;
-  bool fine = sizePx < 64.0;
-  vec4 lit = rockSample(row, fine ? v_local + apart : v_local, sizePx);
-  if (fine) { lit = 0.5 * (lit + rockSample(row, v_local - apart, sizePx)); }
-  if (lit.a <= 0.0) { discard; }
-  outColor = lit * alpha;
+  // A small rock packs its edges into a few pixels: a second sample near them keeps them from
+  // stepping. A loop, not a branch: a software renderer skips only what a loop leaves out.
+  bool fine = sizePx < ${ROCK_FINE_PIXELS}.0;
+  vec2 apart = fine ? vec2(0.27, 0.23) / sizePx : vec2(0.0);
+  vec4 sum = vec4(0.0);
+  float samples = 0.0;
+  for (int i = 0; i < 2; i++) {
+    vec4 lit = rockPixel(int(v_b.x + 0.5), v_local + (i == 0 ? apart : -apart), vec2(cos(v_a.w), sin(v_a.w)),
+                         sizePx, int(v_d.x + 0.5), uint(v_b.y), v_c.x, clamp(v_d.w, 0.0, 1.0), v_d.y,
+                         v_b.z, v_c.yz * (v_e.w - 0.05), v_struckPlane, v_e.z, v_e.xy, v_world, v_a.z);
+    sum += vec4(lit.rgb * lit.a, lit.a);
+    samples += 1.0;
+    if (!fine || g_near * sizePx > 1.1) { break; }
+  }
+  if (sum.a <= 0.0) { discard; }
+  outColor = sum / samples * v_b.w;
 }`;
 
 export const MESH_FRAGMENT = `${HEADER}

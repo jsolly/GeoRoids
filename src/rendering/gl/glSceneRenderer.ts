@@ -51,6 +51,8 @@ import {
   RIBBON_FRAGMENT,
   RIBBON_VERTEX_SHADER,
   ROCK_FRAGMENT,
+  ROCK_SHADOW_FRAGMENT,
+  ROCK_SHADOW_VERTEX,
   ROCK_VERTEX,
 } from './glShaders';
 
@@ -138,9 +140,8 @@ export class GlSceneRenderer {
   private readonly mesh: Program<
     'u_view' | 'u_atlas' | 'u_shadow' | 'u_shadowDir' | 'u_bursts' | 'u_burstCount'
   >;
-  private readonly rock: Program<
-    'u_view' | 'u_forms' | 'u_shadow' | 'u_shadowDir' | 'u_pixel' | 'u_bursts' | 'u_burstCount'
-  >;
+  private readonly rock: Program<'u_view' | 'u_forms' | 'u_pixel' | 'u_bursts' | 'u_burstCount'>;
+  private readonly rockShadow: Program<'u_view' | 'u_forms' | 'u_shadowDir'>;
   private readonly particle: Program<'u_view' | 'u_time'>;
   private readonly ribbon: Program<'u_view'>;
   private readonly bright: Program<'u_source' | 'u_texel' | 'u_threshold' | 'u_sceneRect'>;
@@ -251,11 +252,14 @@ export class GlSceneRenderer {
     this.rock = this.link(ROCK_VERTEX, ROCK_FRAGMENT, [
       'u_view',
       'u_forms',
-      'u_shadow',
-      'u_shadowDir',
       'u_pixel',
       'u_bursts',
       'u_burstCount',
+    ]);
+    this.rockShadow = this.link(ROCK_SHADOW_VERTEX, ROCK_SHADOW_FRAGMENT, [
+      'u_view',
+      'u_forms',
+      'u_shadowDir',
     ]);
     this.particle = this.link(PARTICLE_VERTEX, PARTICLE_FRAGMENT, ['u_view', 'u_time']);
     this.ribbon = this.link(RIBBON_VERTEX_SHADER, RIBBON_FRAGMENT, ['u_view']);
@@ -580,11 +584,6 @@ export class GlSceneRenderer {
     // Drop shadows, then lit bodies with depth so banked hulls and stacked parts sort.
     const shadowX = SHADOW_DIRECTION[0];
     const shadowY = SHADOW_DIRECTION[1];
-    gl.useProgram(this.rock.program);
-    const ru = this.rock.uniforms;
-    gl.uniform4f(ru.u_view as WebGLUniformLocation, view.centerX, view.centerY, viewX, viewY);
-    gl.uniform2f(ru.u_shadowDir as WebGLUniformLocation, shadowX, shadowY);
-    gl.uniform1f(ru.u_pixel as WebGLUniformLocation, pixel);
     gl.useProgram(this.mesh.program);
     const mu = this.mesh.uniforms;
     gl.uniform4f(mu.u_view as WebGLUniformLocation, view.centerX, view.centerY, viewX, viewY);
@@ -601,15 +600,12 @@ export class GlSceneRenderer {
     gl.bindTexture(gl.TEXTURE_2D, this.formTexture);
     gl.activeTexture(gl.TEXTURE0);
     if (frame.rockCount > 0) {
-      gl.useProgram(this.rock.program);
-      gl.uniform1i(ru.u_forms as WebGLUniformLocation, 1);
-      this.setBursts(
-        ru.u_bursts as WebGLUniformLocation,
-        ru.u_burstCount as WebGLUniformLocation,
-        frame
-      );
+      gl.useProgram(this.rockShadow.program);
+      const su = this.rockShadow.uniforms;
+      gl.uniform4f(su.u_view as WebGLUniformLocation, view.centerX, view.centerY, viewX, viewY);
+      gl.uniform2f(su.u_shadowDir as WebGLUniformLocation, shadowX, shadowY);
+      gl.uniform1i(su.u_forms as WebGLUniformLocation, 1);
       gl.bindVertexArray(this.rockArray);
-      gl.uniform1f(ru.u_shadow as WebGLUniformLocation, 1);
       gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, frame.rockCount);
       stats.drawCalls += 1;
     }
@@ -624,7 +620,15 @@ export class GlSceneRenderer {
     gl.depthFunc(gl.LEQUAL);
     if (frame.rockCount > 0) {
       gl.useProgram(this.rock.program);
-      gl.uniform1f(ru.u_shadow as WebGLUniformLocation, 0);
+      const ru = this.rock.uniforms;
+      gl.uniform4f(ru.u_view as WebGLUniformLocation, view.centerX, view.centerY, viewX, viewY);
+      gl.uniform1f(ru.u_pixel as WebGLUniformLocation, pixel);
+      gl.uniform1i(ru.u_forms as WebGLUniformLocation, 1);
+      this.setBursts(
+        ru.u_bursts as WebGLUniformLocation,
+        ru.u_burstCount as WebGLUniformLocation,
+        frame
+      );
       gl.bindVertexArray(this.rockArray);
       gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, frame.rockCount);
       stats.drawCalls += 1;

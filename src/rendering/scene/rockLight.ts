@@ -174,7 +174,7 @@ float g_sizePx;
 float g_wear;
 float g_heat;
 float g_along;
-float g_near;     // distance to the nearest edge
+float g_near = 0.0;// distance to the nearest edge
 vec2 g_across;    // and the slope beyond it
 float g_cleft;    // darkness of the valleys
 vec3 g_seam;      // light of the burning seams
@@ -188,9 +188,14 @@ void rockEdge(float d, float pair, float valley, vec2 across) {
   float share = ROCK_VEIN_SHARE[m] * (valley > 0.5 ? 2.4 : 1.0) + ${f(L.veinDamage)} * g_wear + g_heat;
   if (d < g_near) { g_joint = g_near; g_near = d; g_across = across; g_dim = pair >= share; }
   else if (d < g_joint) { g_joint = d; }
-  if (d > 0.35) { return; }
   float px = d * g_sizePx;
-  if (pair < share) {
+  if (pair >= share) {
+    if (pair < ROCK_HAIR_SHARE[m]) {
+      g_hair = max(g_hair, (1.0 - smoothstep(0.2, 1.1, px)) * ROCK_HAIRLINE[m] * smoothstep(0.3, 0.8, g_along));
+    }
+  }
+  // A loop run once at most: few edges burn, and a software renderer skips only loops.
+  for (bool burning = pair < share && d < 0.35; burning; burning = false) {
     float taper = smoothstep(0.26, 0.74, g_along + 0.35 * g_wear + 0.4 * g_heat);
     float widthPx = ROCK_VEIN_WIDTH[m] * (0.25 + 1.0 * taper) * (1.0 + 0.4 * g_wear) * g_sizePx;
     float drawn = max(widthPx, ${f(L.veinMinPixels)});
@@ -200,8 +205,6 @@ void rockEdge(float d, float pair, float valley, vec2 across) {
     float bloom = exp(-px / (reach * 0.5)) * 0.3;
     vec3 hot = ROCK_VEIN_COLOR[m];
     g_seam = max(g_seam, (mix(hot, vec3(1.0), 0.08 * core) * core + hot * bloom) * strength);
-  } else if (pair < ROCK_HAIR_SHARE[m]) {
-    g_hair = max(g_hair, (1.0 - smoothstep(0.2, 1.1, px)) * ROCK_HAIRLINE[m] * smoothstep(0.3, 0.8, g_along));
   }
 }
 ${ROCK_EDGE_GLSL}
@@ -239,12 +242,14 @@ vec4 rockPixel(int row, vec2 p, vec2 turn, float sizePx, int m, uint seed, float
   // Hammered plates, frosted glass, pitted stone: smooth noise tilts the face.
   vec2 slope = at.plane.xy;
   float pitShade = 1.0;
-  if (ROCK_BUMP[m] > 0.0 && !bite) {
+  // Loops run once stand in for branches: a software renderer runs both sides of an if, but
+  // skips a loop, and most rocks need only a few of these.
+  for (bool rough = ROCK_BUMP[m] > 0.0 && detail > 0.0 && !bite; rough; rough = false) {
     vec2 q = p * ROCK_BUMP_SCALE[m];
     float h0 = rockNoise(q, seed + 3u);
     slope += vec2(rockNoise(q + vec2(0.35, 0.0), seed + 3u) - h0, rockNoise(q + vec2(0.0, 0.35), seed + 3u) - h0)
       * ROCK_BUMP[m] * 2.4 * detail;
-    if (ROCK_GRIT[m] > 0.4) {
+    for (bool pitted = ROCK_GRIT[m] > 0.4; pitted; pitted = false) {
       // Pits: one dish per cell, lit on its far lip and dark in its near one.
       vec2 pq = p * 3.3 + 7.0;
       vec2 cell = floor(pq);
@@ -269,7 +274,7 @@ vec4 rockPixel(int row, vec2 p, vec2 turn, float sizePx, int m, uint seed, float
   if (matrix) { c = ROCK_DEEP[m] * (0.7 + 0.8 * tone) + c * 0.12; }
   float lit = matrix ? 0.0 : smoothstep(ROCK_LIT_FROM[m], ROCK_LIT_TO[m], dot(n, KEY_LIGHT));
   c *= pitShade * (1.0 - ${f(FOOT_SHADE)} + ${f(FOOT_SHADE)} * smoothstep(0.0, 0.45, at.height));
-  if (ROCK_VEIL[m] > 0.0) {
+  for (bool glass = ROCK_VEIL[m] > 0.0; glass; glass = false) {
     // Milky veils and cleavage streaks hang inside the glass.
     float a = rockHash(seed, 151u) * 3.14159265;
     vec2 g = vec2(dot(p, vec2(cos(a), sin(a))) * 1.7, dot(p, vec2(-sin(a), cos(a))) * 5.2);
@@ -277,7 +282,7 @@ vec4 rockPixel(int row, vec2 p, vec2 turn, float sizePx, int m, uint seed, float
     veil = pow(1.0 - abs(2.0 * veil - 1.0), 3.0);
     c = c * (1.0 - 0.38 * ROCK_VEIL[m] * (1.0 - mottle)) + ident * veil * ROCK_VEIL[m] * (0.05 + 0.34 * lit) * detail;
   }
-  if (ROCK_GRIT[m] > 0.0) {
+  for (bool gritty = ROCK_GRIT[m] > 0.0; gritty; gritty = false) {
     float cells = clamp(sizePx / ${f(L.gritPixels)}, 4.0, 72.0);
     float grain = 0.55 * rockNoise(p * cells, seed) + 0.45 * mottle;
     c *= 1.0 - ROCK_GRIT[m] * grain;
@@ -297,7 +302,7 @@ vec4 rockPixel(int row, vec2 p, vec2 turn, float sizePx, int m, uint seed, float
   float fine = smoothstep(${f(L.hairFromPixels)}, ${f(L.hairFullPixels)}, sizePx);
   c += (g_seam * bead + hot * g_hair * fine * (0.55 + 0.6 * lit)) * inside * (matrix ? 0.35 : 1.0);
 
-  if (wear > 0.0 || wearHeat > 0.0) {
+  for (bool worn = wear > 0.0 || wearHeat > 0.0; worn; worn = false) {
     // Cracks tear across the faces from the struck side, ragged, widest near it.
     vec2 rag = vec2(rockNoise(p * 7.0, seed + 41u), rockNoise(p * 7.0 + 19.0, seed + 42u)) - 0.5;
     vec2 crack = rockCrack(p + rag * 0.1, seed);

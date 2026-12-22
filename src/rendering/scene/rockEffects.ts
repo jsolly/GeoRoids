@@ -509,6 +509,7 @@ export class RockEffects {
   ): void {
     this.lead = Math.min(FIRST_FRAME_LEAD, Math.max(0, dtMs / 1000));
     this.landBolts(roids, bolts, nowMs);
+    rockForms.warmShard();
     const latchNow = performance.now();
     this.pulses.beginFrame(roids, nowMs);
     this.forget(nowMs);

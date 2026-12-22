@@ -154,6 +154,21 @@ Builders and critics act on these; the lead adopts the tools in `docs/asset-pipe
 
 - **`harness.lock` is only for recordings and live play.** On 2026-12-22 it had 13 jobs waiting, some for an hour. Run Vitest, `e2e` tests included, through `gate-slot.sh`: those scenarios step the world by hand, so a busy machine cannot change their result. Start a stack (`stack.mjs start`) with no lock, before you queue. Hold the lock for one capture command at a time, and queue only the scenarios you will look at.
 
+## Restarted after the usage limit (2026-12-22 23:10)
+
+Every running agent was cut off at about 22:40 to 23:00 and started again with the same prompt. **Pick up your own piece's half-finished work; do not start over or discard it.** In your worktree read `git status`, `git diff` and the last commits first, keep what is sound, then finish the step. End commit messages with `Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>` and the session line; that replaces the older trailer in your prompt.
+
+- **p1-floor capture r4:** both recordings finished (`captures/p1-floor/r4` and `r4-solo`; `r4.done` holds their exit codes). Check them, then build the blind sets.
+- **p2-ships capture r4:** `captures/p2-ships/r4` and `blind/p2-ships/r4` are partly done. Check what is there and add only what is missing.
+- **audio capture r7:** `captures/audio/r7` and part of `blind/audio/r7` exist. Reuse them the same way, and match every set to its key.
+- **p3-rocks, p16-hangar build r4:** all work so far is committed on the branch (a140e95, f22d237).
+- **p14-hud build r4:** about 10 changed files, plus `tests/game/zz-look.test.ts` and `zz-deliver.test.ts`, which are scratch: never commit them, and delete them when done.
+- **p15-title build r4:** 49aac88 plus 6 uncommitted files.
+
+**Merge `gauntlet/aaa-2-5d` into your branch before you finish.** It now holds the whole joined round-3 game.
+
+The integration run (`/home/user/wt-integrate`) owns these fixes, so leave them to it: holding a new ship safe until its first input, two pilots spawning on one spot, the Tool meter's recharge figures and the fitted tool's name in the HUD, and how far a Deep Array scan zooms out.
+
 ## Open faults seen in the joined round-3 game (2026-12-22)
 
 Each piece's next build fixes its own rows, then deletes them here.

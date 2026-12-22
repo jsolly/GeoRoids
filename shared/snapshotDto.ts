@@ -280,6 +280,12 @@ const asteroidShape = shape<AsteroidData>({
   // so a surge row never fails an older validator in either deploy order.
   surge: optional((value) => value === true),
   contourRider: optional((value) => value === null || isContourLockState(value)),
+  fragment: optional(
+    shape({
+      expiresAt: counter,
+      size: (value) => number(value) && (value as number) > 0,
+    })
+  ),
   glowtoy: optional(
     shape({
       charge: (value) => number(value) && (value as number) >= 0 && (value as number) <= 1,

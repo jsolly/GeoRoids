@@ -35,7 +35,7 @@ See [manual maintenance](docs/wiki-maintenance.md) for content and reproducible 
 
 ## Verification
 
-The automated tests are two player-scenario suites, Chromium on the built client and real WebSocket clients against a real game server; [tests/AGENTS.md](tests/AGENTS.md) explains them. Run the complete gate before publication; [CI and local review](docs/ci-and-local-review.md#local-review) owns its stages and evidence requirements.
+The automated tests are two player-scenario suites, Chromium on the built client and real WebSocket clients against a real game server; [tests/AGENTS.md](tests/AGENTS.md) explains them. Before a push, run `npm run check:changed`; CI is the required gate, and [CI and local review](docs/ci-and-local-review.md) owns what runs where.
 
 TypeScript checks the client, server, shared protocol, scripts, tests and build configuration. `strict` (including `noImplicitAny`) is enforced alongside checked indexed access, exact optional properties, index-signature bracket access and side-effect import checking. Clear absent optional state with `delete`; use `| undefined` only when an API intentionally distinguishes clearing a value from leaving it unchanged.
 
@@ -45,7 +45,7 @@ Repeatable client, server, snapshot codec and loopback transport measurements us
 the [benchmark framework](benchmarks/README.md). It documents clean committed
 harness requirements, revision isolation, paired comparisons and raw artifacts.
 The framework reports fixture timings, work counts and outcome equality; it does
-not claim a generic optimization or supported capacity. Browser benchmarks and frame measurements remain manual tools outside the test gate; Playwright also drives them. Wiki media uses node-canvas and Python with `scripts/wiki-media-requirements.txt` (`WIKI_MEDIA_PYTHON`), without a browser; CI's `wiki-media` lane verifies the committed baseline.
+not claim a generic optimization or supported capacity. Browser benchmarks and frame measurements remain manual tools outside the test gate; Playwright also drives them. Wiki media uses node-canvas and Python with `scripts/wiki-media-requirements.txt` (`WIKI_MEDIA_PYTHON`), without a browser; regenerate its committed baseline on linux-x64.
 
 ## Production
 
@@ -63,7 +63,7 @@ Successful production Git deployments establish the release; metadata is diagnos
 
 The art canon (lit, faceted objects over the contour floor, identity colors and the shared shading model), silhouette assets and provenance are indexed in [georoids-art/README.md](georoids-art/README.md). Runtime ship, EO satellite and mineral geometry generates the matching SVG silhouettes.
 
-Contributions use topic branches and pull requests that merge on green `CI / ci`. The agent that opens a pull request arms native squash auto-merge on its reviewed head; convert one to a draft, or run `gh pr merge --disable-auto`, to hold it. Direct pushes to `main` are reserved for an emergency the maintainer explicitly authorizes. Use Conventional Commits with a scope and include relevant validation.
+Contributions use topic branches and pull requests that merge on green `CI / ci`. [AGENTS.md](AGENTS.md#ship) owns merging. Direct pushes to `main` are reserved for an emergency the maintainer explicitly authorizes. Use Conventional Commits with a scope and include relevant validation.
 
 [Apache-2.0 license](LICENSE)
 

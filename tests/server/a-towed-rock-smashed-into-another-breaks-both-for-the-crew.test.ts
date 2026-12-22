@@ -59,7 +59,8 @@ test('A Hauler pilot whose towed rock is struck hard sees both rocks break as on
       .map((message) => message.data as { asteroidId: string; cause?: string });
     expect(destroyed.map((event) => event.asteroidId).sort()).toEqual(['cargo', 'incoming']);
     expect(destroyed.every((event) => event.cause === 'smash')).toBe(true);
-    expect(view.state.asteroids.map((rock) => rock.id)).toEqual([]);
+    // No deposit is left; only the smash's tumbling fragments, which every pilot sees alike.
+    expect(view.state.asteroids.filter((rock) => rock.fragment === undefined)).toEqual([]);
   }
   // The cable went with its cargo.
   expect(actor(haulerView, hauler.id).towCable ?? null).toBeNull();

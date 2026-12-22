@@ -124,7 +124,7 @@ export class HudFx {
     // A delivery announced just after its points still bursts at the furnace, not the ship.
     if (pendingDelivery !== null) {
       const recent = this.credits.find((flyer) => flyer.fromShip && now - flyer.born < RETARGET_MS);
-      if (recent) {
+      if (recent !== undefined) {
         recent.origin.x = pendingDelivery.position.x;
         recent.origin.y = pendingDelivery.position.y;
         recent.fromShip = false;

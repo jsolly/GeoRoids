@@ -15,8 +15,10 @@ under `tests/`. Give each setting one repository-owned home.
 - `app/.env.example` is the non-secret development/benchmark template. Runners
   create native `.env.local` only when missing. Existing local environment settings,
   databases and platform secrets stay with their owners.
-- `server/debug-reports.json` owns debug-report routing. Server imports, release
-  classification and benchmark product fingerprints follow that owner.
+- Debug-report storage limits and the stdout log schema live with
+  `server/debugReports/`. There is no Todoist credential in config. The retired
+  `server/debug-reports.json` destination stays in the server-release classifier
+  so a historical diff still counts as a server input.
 - `typescript/tsconfig.json` owns compiler policy, with empty `files` and `include`
   so it does not independently select inputs during native discovery. Root
   `tsconfig.json` owns the original explicit project membership; Vite, TSX and
@@ -43,10 +45,8 @@ under `tests/`. Give each setting one repository-owned home.
   selects the actual framework/testing/quality owners and retains Svelte's Vite globs.
 - `quality/yamllint.yaml` and `quality/.markdownlint-cli2.jsonc` are selected by
   the existing YAML command and root-anchored Markdown helper.
-- `security/zizmor.yml`, `security/osv-scanner.toml` and `security/checkov.yml` own
-  the recorded workflow audit ignores, the osv-scanner advisory exceptions and
-  the Checkov skips for the prepared CloudFormation template. The security
-  workflow and `scripts/security-scan.sh` select those files.
+- `security/checkov.yml` owns the Checkov skips for the prepared CloudFormation
+  template. `scripts/check-checkov.sh` selects it.
 
 Required native exceptions remain: package manifests and lockfiles, `.npmrc`,
 `.nvmrc`, `.mise.toml`, `mise.lock`, Git files, `.worktreeinclude`, `.github/`, native agent
@@ -66,8 +66,7 @@ Historical root paths remain in the server release classifier when old commit
 diffs require them. Current benchmark inventories use the actual owners;
 older benchmark measurements remain historical evidence.
 Configuration moves cannot bypass the server/client import boundary,
-the complete local gate or any of the five required CI lanes. The Wiki media lane
-must pass on linux-x64; a macOS run cannot replace it.
+the complete local gate or any of the four required CI lanes.
 
 Compare effective roots, inputs, formatting, plugins, test scopes and actual build
 artifacts before merging. Use both the TypeScript 6 API and selected TypeScript 7

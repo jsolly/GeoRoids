@@ -21,12 +21,12 @@ Infrastructure as Code ([Central Station thread](https://station.railway.com/que
 Production builds with Railway's current release, and each deployment's build
 log names it: `using build driver railpack-v0.46.1`.
 
-`build.railpackVersion` records the release production's build log last named,
+`build.railpackVersion` records a release production's build log has named,
 `0.46.1`, and `scripts/railpack-build.sh` uses the same release, so the
-`railpack-build` CI lane builds every pull request the way production builds.
-Move the two together. After a server deployment, compare its build-log line
-with the pin; when Railway has moved to a newer release, move the pin in a
-reviewed pull request. Take the release archive's SHA-256 from that release's
+`railpack-build` CI lane builds every pull request the way production built
+then. Move the two together. Bump the pin when convenient, to the release a
+recent production build log names, in a reviewed pull request; no deployment
+step requires it. Take the release archive's SHA-256 from that release's
 `checksums.txt` and the `railpack-frontend` image's index digest from `ghcr.io`.
 
 ## Node and the start command
@@ -115,9 +115,15 @@ not release that ownership, and no Railway CLI command does either: CLI
 whole-project plans can propose deleting resources the definition omits, so
 decide the owner model and prove a release procedure before any apply. Applying the definition is a separate decision
 for John, made only after reviewing an ownership-only plan and the complete
-live graph, and preserving unrelated staged work. The definition preserves the intentionally configured `TODOIST_API_TOKEN` without
-copying its value; Railway's planner treats an omitted service variable as a
-deletion request, so human-owned credentials must remain explicitly preserved.
+live graph, and preserving unrelated staged work. The definition does not
+declare `TODOIST_API_TOKEN`. The game server must not hold a Todoist API key;
+Railway and Vercel stay without one. Railway's planner treats an omitted
+service variable as a deletion request, so applying this definition would
+propose deleting a live `TODOIST_API_TOKEN` along with any other undeclared
+service variable. That apply remains a human decision. John deletes a live
+`TODOIST_API_TOKEN` or `GEOROIDS_DEBUG_REPORTS_SECTION_ID` in the Railway
+dashboard when he wants the service to match this source; an agent does not
+apply the definition to drop them.
 Follow [world operations](../docs/persistent-world.md) before volume,
 database, replica or recovery changes.
 

@@ -212,7 +212,7 @@ export function stageEngineMounts(id: MeshId): readonly (readonly [number, numbe
     const near = clusters.find(
       (cluster) => Math.hypot(cluster.x / cluster.n - x, cluster.y / cluster.n - y) < 0.16
     );
-    if (near) {
+    if (near !== undefined) {
       near.x += x;
       near.y += y;
       near.z += z;

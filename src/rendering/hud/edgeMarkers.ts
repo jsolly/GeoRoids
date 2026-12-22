@@ -134,7 +134,7 @@ function clearOfMarkers(point: EdgePoint, width: number, height: number): void {
       (other) =>
         Math.abs(other.x - point.x) < MARKER_SPACING && Math.abs(other.y - point.y) < MARKER_SPACING
     );
-    if (!blocker) {
+    if (blocker === undefined) {
       return;
     }
     if (point.edge === 'top' || point.edge === 'bottom') {

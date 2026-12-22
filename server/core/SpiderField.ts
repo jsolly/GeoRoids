@@ -1,4 +1,5 @@
 import { loadoutScanReach } from '../../shared/loadoutStats';
+import { isRockFragment } from '../../shared/physics/fragments';
 import { clearHaulerLatch } from '../../shared/shipAbilities';
 import { hullRadiusForKit } from '../../shared/shipKits';
 import { isTowCableUtility, scoutUtilityOf } from '../../shared/shipUtilities';
@@ -90,12 +91,14 @@ export class SpiderField {
           .queryMany(
             positions.map((position) => spatialQueryBounds(position, SPIDER.NEST_WAKE_DISTANCE))
           )
-          .filter((rock) =>
-            positions.some(
-              (position) =>
-                Math.hypot(position.x - rock.position.x, position.y - rock.position.y) <=
-                SPIDER.NEST_WAKE_DISTANCE
-            )
+          .filter(
+            (rock) =>
+              !isRockFragment(rock) &&
+              positions.some(
+                (position) =>
+                  Math.hypot(position.x - rock.position.x, position.y - rock.position.y) <=
+                  SPIDER.NEST_WAKE_DISTANCE
+              )
           );
         return spiderResources(
           rocks,

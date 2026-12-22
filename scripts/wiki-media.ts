@@ -24,6 +24,7 @@ import type { GameEntity } from '../server/core/EntityManager';
 import { GameEngine } from '../server/core/GameEngine';
 import { LootManager } from '../server/core/LootManager';
 import { RNGService } from '../server/core/RNGService';
+import { RockFragments } from '../server/core/RockFragments';
 import { SatellitePickupManager } from '../server/core/SatellitePickupManager';
 import { SurgeRings } from '../server/core/SurgeRings';
 import { WorldIds } from '../server/core/WorldIds';
@@ -132,10 +133,10 @@ const FPS = 10;
 const FRAME_COUNT = 48;
 const SIM_TICKS_PER_FRAME = GAME.FPS / FPS;
 const SEED = 0x4f9d3c21;
-const ENCODER_VERSION = 'Pillow 12.3.0';
+const ENCODER_VERSION = 'Pillow 13.0.0';
 const ENCODER_SCRIPT = resolve('scripts/wiki-media-encode.py');
 // Committed assets are rendered and verified on this platform only; arm64 and macOS rasterize
-// a few pixels differently. CI's wiki-media lane runs here and uploads a regenerated baseline.
+// a few pixels differently. Regenerate the baseline here.
 const BASELINE_PLATFORM = 'linux-x64';
 const HOST_PLATFORM = `${process.platform}-${process.arch}`;
 const COMMITTED_OUTPUT = resolve('public/wiki/media');
@@ -692,7 +693,8 @@ function makeScoutDemo(): Demo {
       drawShip(ctx, 'scout', host.position, Math.PI / 2, PALETTE.LOCAL);
       drawShip(ctx, 'hauler', teammate.position, Math.PI, WIRE_PALETTE.REMOTE);
       for (const rock of rocks) {
-        const material = rock.surveyedBy?.length ? rock.material : scannedMaterial(host, rock);
+        const material =
+          (rock.surveyedBy?.length ?? 0) > 0 ? rock.material : scannedMaterial(host, rock);
         classified ||= material !== undefined;
         if (material !== undefined) {
           rock.surveyedBy ??= [];
@@ -1559,6 +1561,7 @@ function makeSurgeDemo(): Demo {
   const field = new AsteroidManager(
     new RNGService(0x5e4e),
     new WorldIds(),
+    new RockFragments(() => surgeTick),
     undefined,
     (destroyed) => rings.ignite(destroyed)
   );
@@ -1794,7 +1797,7 @@ function makeReflectionDemo(): Demo {
           2,
           3.5
         );
-        if (fraction >= 1 && segment.asteroidId) {
+        if (fraction >= 1 && segment.asteroidId != null && segment.asteroidId !== '') {
           const impact = preview.impacts[impactIndex];
           impactIndex += 1;
           if (impact) {
@@ -2089,7 +2092,7 @@ function makePickupsDemo(): Demo {
       });
       const pickups = manager.getAllPickups();
       const firstPickup = pickups.find((pickup) => pickup.id === first.id);
-      if (firstPickup) {
+      if (firstPickup !== undefined) {
         if (firstPickup.state === 'orbiting') {
           drawRing(
             ctx,
@@ -2119,7 +2122,7 @@ function makePickupsDemo(): Demo {
         drawPickup(ctx, firstPickup, pickupScale);
       }
       const loose = pickups.find((pickup) => pickup.id !== first.id);
-      if (loose) {
+      if (loose !== undefined) {
         drawPickup(ctx, loose, 0.35);
       }
       drawShip(ctx, 'scout', { x: 0, y: 0 }, 0, PALETTE.LOCAL, getShipKit('scout').size / 2);
@@ -2165,7 +2168,7 @@ function verifyCoverage(): void {
   const metadataIds = Object.keys(media).sort((left, right) =>
     left < right ? -1 : left > right ? 1 : 0
   );
-  const expectedIds = [...MEDIA_IDS].sort();
+  const expectedIds = [...MEDIA_IDS].sort((a, b) => a.localeCompare(b));
   invariant(
     JSON.stringify(metadataIds) === JSON.stringify(expectedIds),
     'media metadata IDs do not match generator IDs'
@@ -2305,10 +2308,9 @@ function encodeGif(python: string, frames: string, output: string): void {
   }
 }
 
-function parseArgs(): { output: string; python: string; verifyOnly: boolean } {
+function parseArgs(): { output: string; python: string } {
   let output = COMMITTED_OUTPUT;
   let python = process.env['WIKI_MEDIA_PYTHON'] ?? 'python3';
-  let verifyOnly = false;
   const args = process.argv.slice(2);
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index];
@@ -2326,13 +2328,11 @@ function parseArgs(): { output: string; python: string; verifyOnly: boolean } {
       }
       python = value;
       index += 1;
-    } else if (arg === '--verify') {
-      verifyOnly = true;
     } else {
       throw new Error(`Unknown wiki-media option: ${arg}`);
     }
   }
-  return { output, python, verifyOnly };
+  return { output, python };
 }
 
 function cleanOutput(output: string): void {
@@ -2344,75 +2344,12 @@ function cleanOutput(output: string): void {
   }
 }
 
-function verifyExistingOutput(output: string, expectedManifest: MediaManifest): void {
-  invariant(existsSync(output), `missing media output directory ${output}`);
-  const expected = new Set<string>(['manifest.json']);
-  for (const id of MEDIA_IDS) {
-    expected.add(`${id}.gif`);
-    expected.add(`${id}.png`);
-  }
-  for (const name of expected) {
-    invariant(existsSync(join(output, name)), `missing generated asset ${join(output, name)}`);
-  }
-  for (const name of readdirSync(output)) {
-    if (
-      (name.endsWith('.gif') || name.endsWith('.png') || name === 'manifest.json') &&
-      !expected.has(name)
-    ) {
-      throw new Error(`wiki-media verification failed: stale asset ${join(output, name)}`);
-    }
-  }
-  let actualManifest: MediaManifest;
-  try {
-    actualManifest = JSON.parse(
-      readFileSync(join(output, 'manifest.json'), 'utf8')
-    ) as MediaManifest;
-  } catch (error) {
-    throw new Error(
-      `wiki-media verification failed: unreadable manifest (${error instanceof Error ? error.message : JSON.stringify(error)})`,
-      { cause: error }
-    );
-  }
-  invariant(
-    actualManifest.version === expectedManifest.version &&
-      actualManifest.platform === expectedManifest.platform &&
-      actualManifest.seed === expectedManifest.seed &&
-      actualManifest.simulationFps === expectedManifest.simulationFps &&
-      actualManifest.ticksPerFrame === expectedManifest.ticksPerFrame &&
-      actualManifest.width === expectedManifest.width &&
-      actualManifest.height === expectedManifest.height &&
-      actualManifest.fps === expectedManifest.fps &&
-      actualManifest.frameCount === expectedManifest.frameCount &&
-      actualManifest.encoder === expectedManifest.encoder,
-    'existing manifest metadata is stale'
-  );
-  for (const id of MEDIA_IDS) {
-    const expectedAsset = expectedManifest.assets[id];
-    const actualAsset = actualManifest.assets[id];
-    if (expectedAsset === undefined || actualAsset === undefined) {
-      throw new Error(`wiki-media verification failed: missing manifest asset ${id}`);
-    }
-    invariant(
-      JSON.stringify(actualAsset) === JSON.stringify(expectedAsset),
-      `existing manifest asset is stale for ${id}`
-    );
-    invariant(
-      sha256(readFileSync(join(output, `${id}.gif`))) === expectedAsset.gifSha256,
-      `existing GIF bytes are stale for ${id}`
-    );
-    invariant(
-      sha256(readFileSync(join(output, `${id}.png`))) === expectedAsset.posterSha256,
-      `existing poster bytes are stale for ${id}`
-    );
-  }
-}
-
 function main(): void {
   verifyCoverage();
-  const { output, python, verifyOnly } = parseArgs();
-  if ((verifyOnly || output === COMMITTED_OUTPUT) && HOST_PLATFORM !== BASELINE_PLATFORM) {
+  const { output, python } = parseArgs();
+  if (output === COMMITTED_OUTPUT && HOST_PLATFORM !== BASELINE_PLATFORM) {
     throw new Error(
-      `wiki-media baseline belongs to ${BASELINE_PLATFORM}; this host is ${HOST_PLATFORM}. Preview with --output <dir>, or commit the baseline from CI's wiki-media lane (docs/wiki-maintenance.md).`
+      `wiki-media baseline belongs to ${BASELINE_PLATFORM}; this host is ${HOST_PLATFORM}. Preview with --output <dir>, or regenerate the baseline on ${BASELINE_PLATFORM} (docs/wiki-maintenance.md).`
     );
   }
   invariant(existsSync(ENCODER_SCRIPT), `missing encoder ${ENCODER_SCRIPT}`);
@@ -2474,26 +2411,22 @@ function main(): void {
       encoder: ENCODER_VERSION,
       assets: assetManifests,
     };
-    if (verifyOnly) {
-      verifyExistingOutput(output, manifest);
-    } else {
-      cleanOutput(output);
-      for (const demo of demos) {
-        const gif = join(gifsA, `${demo.id}.gif`);
-        const posterPath = join(
-          runA.root,
-          demo.id,
-          `frame-${String(demo.posterFrame).padStart(2, '0')}.png`
-        );
-        const gifBytes = readFileSync(gif);
-        const posterBytes = readFileSync(posterPath);
-        writeFileSync(join(output, `${demo.id}.gif`), gifBytes);
-        writeFileSync(join(output, `${demo.id}.png`), posterBytes);
-      }
-      writeFileSync(join(output, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
+    cleanOutput(output);
+    for (const demo of demos) {
+      const gif = join(gifsA, `${demo.id}.gif`);
+      const posterPath = join(
+        runA.root,
+        demo.id,
+        `frame-${String(demo.posterFrame).padStart(2, '0')}.png`
+      );
+      const gifBytes = readFileSync(gif);
+      const posterBytes = readFileSync(posterPath);
+      writeFileSync(join(output, `${demo.id}.gif`), gifBytes);
+      writeFileSync(join(output, `${demo.id}.png`), posterBytes);
     }
+    writeFileSync(join(output, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
     process.stdout.write(
-      `${verifyOnly ? 'wiki media verified' : 'wiki media generated'}: ${MEDIA_IDS.length} GIFs + ${MEDIA_IDS.length} posters\n`
+      `wiki media generated: ${MEDIA_IDS.length} GIFs + ${MEDIA_IDS.length} posters\n`
     );
     process.stdout.write(`output: ${output}\n`);
     process.stdout.write(

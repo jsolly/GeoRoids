@@ -33,6 +33,7 @@ import type {
   AsteroidData,
   AsteroidDestroyEvent,
   AsteroidHitEvent,
+  BreakDebris,
   ClientGameplayMessage,
   ClientWireMessage,
   FurnaceDelivery,
@@ -153,6 +154,23 @@ function isServerMessageEnvelope(value: unknown): value is ServerMessageEnvelope
     !Array.isArray(value) &&
     'type' in value &&
     typeof value.type === 'string'
+  );
+}
+
+/** A break's debris report, when it is whole and finite. */
+function isBreakDebris(value: unknown): value is BreakDebris {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'velocity' in value &&
+    'spin' in value &&
+    'size' in value &&
+    isFinitePosition(value.velocity) &&
+    typeof value.spin === 'number' &&
+    Number.isFinite(value.spin) &&
+    typeof value.size === 'number' &&
+    Number.isFinite(value.size) &&
+    (!('material' in value) || isAsteroidMaterial(value.material))
   );
 }
 
@@ -2282,6 +2300,7 @@ export class ConnectionManager {
     notifyAsteroidDestroyed({
       asteroidId: data.asteroidId,
       ...(data.origin !== undefined ? { origin: data.origin } : {}),
+      ...(isBreakDebris(data.debris) ? { debris: data.debris } : {}),
       ...(data.consumedBy === 'furnace' ? { consumedBy: 'furnace' as const } : {}),
       ...(data.cause === 'smash' ? { cause: 'smash' as const } : {}),
     });

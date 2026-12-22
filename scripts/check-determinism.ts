@@ -487,7 +487,7 @@ function compilerOptions(): ts.CompilerOptions {
 }
 
 /** What a declaration the checker resolved to is, by its fully qualified name. */
-function sourceNamed(name: string): Exclude<HiddenSource, 'clock-reading format'> | undefined {
+function sourceNamed(name: string) {
   const bare = name.replace(/^global\./u, '');
   if (bare === 'Math.random') {
     return 'Math.random';

@@ -1,4 +1,5 @@
 import { segmentCircleContact } from '../../shared/asteroidPhenomena';
+import { isRockFragment } from '../../shared/physics/fragments';
 import { hullRadiusForKit } from '../../shared/shipKits';
 import { probePosition, SURVEY_PROBE } from '../../shared/surveyProbe';
 import { spiderHitRadius } from '../../shared/terrainSpider';
@@ -145,7 +146,8 @@ export class SurveyProbeManager {
     const impact = firstToolFlightContact<ProbeHost>(
       start,
       end,
-      [...candidates, ...spiders],
+      // A probe never lands on a break fragment, which is gone in seconds.
+      [...candidates.filter((rock) => !isRockFragment(rock)), ...spiders],
       (candidate) =>
         'rotation' in candidate
           ? movingAsteroidContact(

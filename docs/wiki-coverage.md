@@ -6,7 +6,7 @@ article IDs are stable fragment links; source paths are repository-relative. Edi
 The earlier browser test suite is retired; the current `e2e` scenarios ([tests/AGENTS.md](../tests/AGENTS.md)) cover only joining, two pilots together, the universe map and the field manual. This inventory identifies owning gameplay
 source; code review and deterministic code checks do not certify native browser
 rendering, keyboard/touch delivery or audio. Assets and Wiki media generation
-are retained; CI verifies the generated baseline. The test-tooling removal changes no player-facing rule or Wiki text.
+are retained; no CI lane compares the committed baseline with regenerated output, so a change that moves it regenerates and commits it on linux-x64 ([Generate GIFs](wiki-maintenance.md#generate-gifs)). The test-tooling removal changes no player-facing rule or Wiki text.
 
 Code cases whose claimed outcomes depend on uncontrolled server deadlines are
 also removed. A retained source-file citation identifies the owning rules and
@@ -89,8 +89,9 @@ while the surviving deterministic cases define the automated proof.
   loot collection or blast, and surviving an environmental asteroid impact.
 - When gameplay source changes, review the affected article and demonstration
   in the same work. Run the normal TypeScript, lint, Markdown and
-  relevant gameplay checks, `npm run build` (which compiles the Wiki) and
-  `npm run wiki:media:check` from the checkout root.
+  relevant gameplay checks and `npm run build` (which compiles the Wiki) from
+  the checkout root. When a change moves the demonstrations, regenerate them
+  with `npm run wiki:media` on linux-x64 and inspect them.
 
 ## Known rule discrepancies and maintenance notes
 

@@ -37,7 +37,7 @@ gate_enter_committing_tree() { # <shim path> [<hook arguments>…]: the hook is 
       if [[ "$shim_root" != "$ROOT" ]]; then
         own="$ROOT/.git-hooks/$hook"
         [[ -x "$own" ]] || { echo "✗ $ROOT has no executable .git-hooks/$hook to gate its own tree" >&2; exit 1; }
-        # stdin, which pre-push reads, passes through exec.
+        # stdin passes through exec.
         [[ "$own" -ef "$shim" ]] || exec "$own" "$@"
       fi
       cd "$ROOT"
@@ -45,74 +45,21 @@ gate_enter_committing_tree() { # <shim path> [<hook arguments>…]: the hook is 
     }
 
     # === Pre-commit checks ==========================================================
-# Commits run only the fast checks: the staged secrets scan, the offline workflow audit, Markdown lint
-# when Markdown is staged, the Bash floor and lint. Before a push, `npm run check:changed` runs the checks
-# the change reaches; GitHub Actions CI runs every step of the complete battery (`npm run gate`,
-# gate/run.sh) on each push. Secrets,
-# markdown-lint-on-change and the failure trap are keyed off `git diff --cached` (the staged index).
+# Commits run only the fast checks: Markdown lint when Markdown is staged, the Bash floor, then the
+# hook's auto-fix of fully staged files, lint and component formatting. Before a push,
+# `npm run check:changed` runs the static checks; GitHub Actions CI is the required gate, and
+# docs/ci-and-local-review.md owns what runs where.
+# Markdown-lint-on-change and the failure trap are keyed off `git diff --cached` (the staged index).
 # DEFINITIONS ONLY — no side effects on source.
 
 gate__on_commit_err() {
   echo "✗ pre-commit checks failed — commit aborted (use 'git commit -n' only to bypass a WIP commit; CI still gates the push)" >&2
 }
 
-# Semgrep and Checkov are Python distributions, not mise tools: scripts/security-scan.sh runs
-# exactly these releases through uvx.
-# shellcheck disable=SC2034 # read by scripts/security-scan.sh, which sources this file
-GATE_SEMGREP_VERSION=1.185.0
-# shellcheck disable=SC2034 # read by scripts/security-scan.sh, which sources this file
+# Checkov is a Python distribution, not a mise tool: scripts/check-checkov.sh runs exactly this
+# release through uvx.
+# shellcheck disable=SC2034 # read by scripts/check-checkov.sh, which sources this file
 GATE_CHECKOV_VERSION=3.3.18
-
-# Staged secrets scan: gitleaks over the index (what the commit will capture), not a
-# ref range. `--pre-commit --staged` is gitleaks' documented pre-commit mode ("scan
-# staged commits"). The caller puts mise.lock's gitleaks on PATH first (gate_use_mise_tools).
-# That mode runs `git diff --staged` itself and takes no git options, so a path .gitattributes marks
-# -diff, or one holding a NUL byte, reached it as "Binary files differ" and went unread. CI's range
-# scan passes --text; here git reads attributes from a tree whose only .gitattributes is `* diff`,
-# which shows every path as text (and drops committed diff drivers). $GIT_DIR/info/attributes still
-# outranks that tree, and a git older than GIT_ATTR_SOURCE ignores it, so a staged path git would
-# still show as binary refuses the commit rather than pass unread. Without --no-color, --verbose
-# also prints the text on either side of a redacted match.
-gate_secrets_scan_staged() {
-  local blob tree numstat added deleted path unread=""
-  echo "• gitleaks (staged)"
-  blob="$(printf '* diff\n' | git hash-object -w --stdin)" || exit 1
-  tree="$(printf '100644 blob %s\t.gitattributes\n' "$blob" | git mktree)" || exit 1
-  numstat="$(GIT_ATTR_SOURCE="$tree" git diff --cached --numstat --diff-filter=d)" || exit 1
-  while IFS=$'\t' read -r added deleted path; do
-    [ "$added$deleted" != -- ] || unread+="  $path"$'\n'
-  done <<<"$numstat"
-  if [ -n "$unread" ]; then
-    printf '✗ gitleaks cannot read these staged paths, which git still shows as binary:\n%s  Fix: drop their -diff from %s, or upgrade git to 2.41 or newer (it is %s), which honors GIT_ATTR_SOURCE.\n' \
-      "$unread" "$(git rev-parse --git-path info/attributes)" "$(git --version)" >&2
-    exit 1
-  fi
-  GIT_ATTR_SOURCE="$tree" gitleaks git --no-banner --no-color --redact --verbose --pre-commit --staged
-}
-
-# Range scan used by pre-push. remerge cannot show a three-parent merge's unique diff, so a range
-# holding one is refused. Flags match CI's range scan in .github/workflows/ci.yml.
-gate_secrets_scan_log() { # <revision-range>
-  local range="$1" merges
-  merges="$(git rev-list --min-parents=3 "$range")" || return 1
-  if [[ -n "$merges" ]]; then
-    printf '✗ gitleaks cannot read a merge with three or more parents in %s\n' "$range" >&2
-    return 1
-  fi
-  gitleaks git --no-banner --no-color --redact --verbose --log-opts="--root --text --diff-merges=remerge --no-color --no-textconv ${range}"
-}
-
-# Full-gate range: commits on HEAD that refs/remotes/origin/main does not contain, the selection CI
-# uses for a pull request. Missing origin/main fails closed (status 3). Log options are
-# gate_secrets_scan_log's, including --root, so a root commit stays visible when log.showRoot is
-# false. Pre-push keeps its own per-ref selection and does not call this.
-gate_secrets_scan_unpushed() {
-  if ! git rev-parse --verify --quiet refs/remotes/origin/main >/dev/null; then
-    echo "✗ the range scan starts at refs/remotes/origin/main, which is missing. Fix: git fetch origin main:refs/remotes/origin/main" >&2
-    return 3
-  fi
-  gate_secrets_scan_log "refs/remotes/origin/main..HEAD"
-}
 
 # Markdown lint when any path on stdin (added/changed, one per line) is authored
 # Markdown. lint-md.sh lints the whole working tree once. A symlink contains a path,
@@ -138,39 +85,24 @@ gate_markdown_lint_staged() {
   gate__markdown_lint_paths < <(git diff --cached --name-only --diff-filter=ACMRT)
 }
 
-# gate_begin_commit: the pre-commit preamble in one call. Skips on the two states where checking is
-# wrong or wasteful, then runs the staged secrets scan, the offline workflow audit and staged
-# Markdown lint and arms the failure trap; the hook runs its repo-specific steps after. Calls
-# `exit 0` itself on every skip path.
+# gate_begin_commit: the pre-commit preamble in one call. Skips a commit that stages no change, then
+# runs staged Markdown lint and arms the failure trap; the hook runs its repo-specific steps after. A
+# merge, rebase or cherry-pick commit is checked like any other: conflict resolution can break lint as
+# easily as any edit. Calls `exit 0` itself on the skip path.
 gate_begin_commit() { # <repo-name>
   GATE_REPO="$1"
-  local gitdir
   if [ -z "${GATE_COMMITTING_TREE:-}" ] || [ "$GATE_COMMITTING_TREE" != "${ROOT:-}" ]; then
     echo "✗ $GATE_REPO: .git-hooks/pre-commit must call gate_enter_committing_tree \"\${BASH_SOURCE[0]}\" right after sourcing gate-lib and must not reassign ROOT — otherwise a linked worktree commit can gate another checkout's tree (anthropics/claude-code#88747)" >&2
     exit 1
   fi
-  gitdir="$(git rev-parse --git-dir 2>/dev/null || echo .git)"
-  # (1) Merge / rebase / cherry-pick in progress: the commits being replayed were already checked
-  # on their original authoring. Conflict resolution CAN introduce a secret, so still run the cheap
-  # staged scan, then pass.
-  if [ -e "$gitdir/MERGE_HEAD" ] || [ -e "$gitdir/CHERRY_PICK_HEAD" ] \
-     || [ -d "$gitdir/rebase-merge" ] || [ -d "$gitdir/rebase-apply" ]; then
-    trap 'gate__on_commit_err' ERR
-    gate_secrets_scan_staged
-    bash "$ROOT/scripts/security-scan.sh" zizmor
-    echo "▶ merge/rebase in progress — skipping the remaining checks (replayed commits were already checked; CI validates the result)"
-    exit 0
-  fi
-  # (2) Nothing staged vs HEAD: a message-only `--amend` or an empty commit — no new tree to check.
+  # Nothing staged vs HEAD: a message-only `--amend` or an empty commit — no new tree to check.
   if git diff --cached --quiet 2>/dev/null; then
     echo "▶ no staged changes vs HEAD — skipping the checks (message-only amend / empty commit)"
     exit 0
   fi
-  # Arm the failure trap BEFORE the first real check so a gitleaks / markdown-lint
-  # failure also prints the standard "commit aborted" line.
+  # Arm the failure trap BEFORE the first real check so a markdown-lint failure also prints the
+  # standard "commit aborted" line.
   trap 'gate__on_commit_err' ERR
-  gate_secrets_scan_staged
-  bash "$ROOT/scripts/security-scan.sh" zizmor
   gate_markdown_lint_staged
   # The checks read the WORKING TREE; the commit captures the STAGED content. CI validates the exact commit.
   if ! git diff --quiet 2>/dev/null; then
@@ -208,7 +140,7 @@ run_step() { # run_step "label" cmd [args...]
 # === Bash floor on entrypoints ===================================================
 # Sourced helpers and CI-only scripts are exempt by explicit repository path.
 # Setup and hook launchers must carry the normal first-command floor.
-GATE_BASH_FLOOR_EXEMPTIONS=(gate/gate-lib.sh scripts/check-actions.sh scripts/ci-verified-tree.sh)
+GATE_BASH_FLOOR_EXEMPTIONS=(gate/gate-lib.sh scripts/check-actions.sh)
 GATE_BASH_FLOOR_LINE='((BASH_VERSINFO[0] >= '"$GATE_BASH_MIN"')) || { echo "✗ $0 requires Bash >= '"$GATE_BASH_MIN"', not $BASH_VERSION. Fix: brew install bash; open a fresh shell and rerun repository setup." >&2; exit 1; }'
 
 # Print why <file> (tracked at repo-relative <rel>) breaks the floor, or nothing. A file with a
@@ -279,8 +211,7 @@ gate_check_bash_floor() { # [<exempt glob>…]
 }
 
 # === Tools =======================================================================
-# .mise.toml and mise.lock pin every system CLI and runtime the gate and hooks run (node, uv,
-# gitleaks, zizmor, osv-scanner); project-local tools run from node_modules/.bin, and the committed
+# .mise.toml and mise.lock pin every system CLI and runtime the gate and hooks run (node, uv); project-local tools run from node_modules/.bin, and the committed
 # .npmrc sets `yes=false`, so an `npx <tool>` that is not installed locally fails closed. This puts
 # the checkout's locked versions first on PATH the way an activated shell has them (`mise env`). In
 # CI, each job's mise-action step has already put them on PATH. Railway never reads these pins: its

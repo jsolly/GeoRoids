@@ -252,6 +252,11 @@ export function readSavedSector(id: string, value: unknown): AsteroidData[] {
         cause: error,
       });
     }
+    if (candidate.fragment !== undefined) {
+      throw new Error(
+        `Saved sector ${id} holds break fragment ${candidate.id}, which is never saved`
+      );
+    }
     if (
       candidate.id.length === 0 ||
       ids.has(candidate.id) ||

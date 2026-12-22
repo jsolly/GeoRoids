@@ -16,7 +16,7 @@ import { isPlayViewOn } from './uiUtils';
 import { shouldUseTouchControls } from './viewportChrome';
 
 /** Explain who can build, or the Scout's missing points, on a dark foundation. */
-function darkLotBuildHint(): string | undefined {
+function darkLotBuildHint() {
   if (!isPlayViewOn()) {
     return undefined;
   }
@@ -112,7 +112,8 @@ export function syncFurnaceTravelPrompt(): void {
   }
   const buildHint =
     overlaysClosed && !travel
-      ? (darkLotBuildHint() ?? (touchMode && unavailableBuild && offer ? offer.label : undefined))
+      ? (darkLotBuildHint() ??
+        (touchMode && unavailableBuild && offer !== undefined ? offer.label : undefined))
       : undefined;
   setFieldHint(
     'furnace-build-hint',

@@ -96,9 +96,10 @@ export class HiveEncounters {
             p.ws &&
             p.health > 0 &&
             !p.exploding &&
-            !p.overlayHold &&
+            p.overlayHold !== true &&
             isTowCableUtility(p) &&
-            p.harpoonTargetId &&
+            p.harpoonTargetId != null &&
+            p.harpoonTargetId !== '' &&
             this.active.has(p.harpoonTargetId) &&
             harpoonSurfaceGap(p, {
               id: p.harpoonTargetId,

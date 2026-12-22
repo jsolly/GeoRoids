@@ -148,7 +148,7 @@ function placeColossalDeposit(rocks: AsteroidData[], x: number, y: number, seed:
   const slot =
     rocks.find((rock) => !rock.phenomenon && rock.velocity.x === 0 && rock.velocity.y === 0) ??
     rocks.find((rock) => !rock.phenomenon);
-  if (slot) {
+  if (slot !== undefined) {
     applyColossalDeposit(slot);
   }
 }
@@ -169,7 +169,7 @@ function placeSurgeRock(rocks: AsteroidData[], x: number, y: number, seed: numbe
       !isColossalAsteroid(rock.size) &&
       Math.hypot(rock.position.x, rock.position.y) <= WORLD.radius - SURGE_RIM_CLEARANCE
   );
-  if (slot) {
+  if (slot !== undefined) {
     slot.surge = true;
   }
 }
@@ -298,7 +298,7 @@ export function sectorDeposits(seed: number, x: number, y: number): AsteroidData
     }
   }
   const glowtoy = rocks.find((rock) => !rock.phenomenon && rock.material === 'crystal');
-  if (glowtoy) {
+  if (glowtoy !== undefined) {
     glowtoy.glowtoy = {
       charge: 0,
       cachePosition: { x: glowtoy.position.x + 420, y: glowtoy.position.y },

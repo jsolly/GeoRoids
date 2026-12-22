@@ -693,7 +693,8 @@ function makeScoutDemo(): Demo {
       drawShip(ctx, 'scout', host.position, Math.PI / 2, PALETTE.LOCAL);
       drawShip(ctx, 'hauler', teammate.position, Math.PI, WIRE_PALETTE.REMOTE);
       for (const rock of rocks) {
-        const material = rock.surveyedBy?.length ? rock.material : scannedMaterial(host, rock);
+        const material =
+          (rock.surveyedBy?.length ?? 0) > 0 ? rock.material : scannedMaterial(host, rock);
         classified ||= material !== undefined;
         if (material !== undefined) {
           rock.surveyedBy ??= [];
@@ -1796,7 +1797,7 @@ function makeReflectionDemo(): Demo {
           2,
           3.5
         );
-        if (fraction >= 1 && segment.asteroidId) {
+        if (fraction >= 1 && segment.asteroidId != null && segment.asteroidId !== '') {
           const impact = preview.impacts[impactIndex];
           impactIndex += 1;
           if (impact) {
@@ -2091,7 +2092,7 @@ function makePickupsDemo(): Demo {
       });
       const pickups = manager.getAllPickups();
       const firstPickup = pickups.find((pickup) => pickup.id === first.id);
-      if (firstPickup) {
+      if (firstPickup !== undefined) {
         if (firstPickup.state === 'orbiting') {
           drawRing(
             ctx,
@@ -2121,7 +2122,7 @@ function makePickupsDemo(): Demo {
         drawPickup(ctx, firstPickup, pickupScale);
       }
       const loose = pickups.find((pickup) => pickup.id !== first.id);
-      if (loose) {
+      if (loose !== undefined) {
         drawPickup(ctx, loose, 0.35);
       }
       drawShip(ctx, 'scout', { x: 0, y: 0 }, 0, PALETTE.LOCAL, getShipKit('scout').size / 2);
@@ -2167,7 +2168,7 @@ function verifyCoverage(): void {
   const metadataIds = Object.keys(media).sort((left, right) =>
     left < right ? -1 : left > right ? 1 : 0
   );
-  const expectedIds = [...MEDIA_IDS].sort();
+  const expectedIds = [...MEDIA_IDS].sort((a, b) => a.localeCompare(b));
   invariant(
     JSON.stringify(metadataIds) === JSON.stringify(expectedIds),
     'media metadata IDs do not match generator IDs'

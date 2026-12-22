@@ -739,7 +739,7 @@ export class SceneBuilder {
           Math.abs(rock.startedMs - birth.createdMs) <= ROCK_BREAK.matchMs &&
           Math.hypot(rock.x - roid.position.x, rock.y - roid.position.y) <= rock.radius + roid.r
       );
-      if (!parent) {
+      if (parent === undefined) {
         this.born.delete(roid.id);
         return 0;
       }

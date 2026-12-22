@@ -59,7 +59,7 @@ function clientAssets(): Plugin {
         type: 'asset',
         fileName: 'client-assets.json',
         source: JSON.stringify({
-          gameplay: [...reachable].sort(),
+          gameplay: [...reachable].sort((a, b) => a.localeCompare(b)),
           modules,
         }),
       });

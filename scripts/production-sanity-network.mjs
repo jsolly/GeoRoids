@@ -1,6 +1,6 @@
 // Generated from production-sanity-network.mts by generate-asset-boundaries.ts; do not edit.
 // GeoRoids-specific code-only production verification. Receipt fields retain
-// the contract consumed by dotagents' production-sanity follower.
+// the contract the `/ship` skill's production-sanity check reads.
 import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { performance } from 'node:perf_hooks';

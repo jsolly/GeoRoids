@@ -116,7 +116,7 @@ function colorStyle(r: number, g: number, b: number, alpha = 1): string {
   const ai = Math.round(Math.min(1, Math.max(0, alpha)) * 100);
   const key = ((ri * 256 + gi) * 256 + bi) * 101 + ai;
   let style = colorStyles.get(key);
-  if (!style) {
+  if (style === undefined) {
     if (colorStyles.size > 8192) {
       colorStyles.clear();
     }

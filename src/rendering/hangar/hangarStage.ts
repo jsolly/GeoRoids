@@ -179,7 +179,7 @@ function hash01(a: number, b: number): number {
 }
 
 function slotOf(part: StagePart): LoadoutSlot | null {
-  return part.slot === 'core' || part.slot === 'tool' ? null : part.slot;
+  return part.slot === 'core' || part.slot === 'gear' || part.slot === 'tool' ? null : part.slot;
 }
 
 export class HangarStage {

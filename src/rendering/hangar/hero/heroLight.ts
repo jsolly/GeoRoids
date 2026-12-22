@@ -353,6 +353,8 @@ export interface HeroMood {
   readonly key: number;
   readonly fill: number;
   readonly rim: number;
+  /** The warm lamps low on the near right. */
+  readonly warm: number;
   /** The bay's strip lights mirrored in metal and gloss. */
   readonly mirror: number;
   /** Light rising from the pad under the model onto its belly. */
@@ -367,6 +369,7 @@ export const OPEN_MOOD: HeroMood = {
   key: 1,
   fill: 1,
   rim: 1,
+  warm: 1,
   mirror: 1,
   under: [0, 0, 0],
   haze: [0, 0, 0],
@@ -502,7 +505,7 @@ export function shadeHero(s: HeroSurface, deck: DeckState, mood: HeroMood, out: 
       fill * s.open * mood.fill +
       base[c] * L.rimColor[c] * rimward * L.rimDiffuse * s.open * mood.rim +
       L.rimColor[c] * rimward * (1 - facing) ** 3 * L.rimEdge * s.open * mood.rim +
-      base[c] * L.warmColor[c] * warmward * L.warmGain * s.open * mood.fill +
+      base[c] * L.warmColor[c] * warmward * L.warmGain * s.open * mood.warm +
       (base[c] + 0.03) * mood.under[c] * downward * (0.35 + 0.65 * s.open) +
       bay(rx, ry, rz, rough, c) * fresnel * mirrored * mood.mirror +
       (base[c] * 0.6 + 0.08) * line * L.edgeGain * s.open * (0.4 + 0.6 * keyLight) * mood.key +
@@ -598,11 +601,11 @@ vec3 deckLines(vec2 at, float pixel, vec3 deck) {
 }
 /**
  * p, n: model space. shade: the normal in shading axes. world, view: world axes.
- * mood: key, fill, rim, mirror; the caller applies the mood's haze.
+ * mood: key, fill, rim, mirror; under: its color, then the warm lamps' gain. The caller applies the mood's haze.
  */
 vec3 shadeHero(int material, float toneIn, float edge, vec3 p, vec3 n, vec3 shade, vec3 world,
                vec3 view, float pixel, float key, float open, vec3 identity, float glow,
-               float highlight, float flash, vec3 deck, vec4 mood, vec3 under) {
+               float highlight, float flash, vec3 deck, vec4 mood, vec4 under) {
   if (FINISH_GLOW[material] > 0.0) {
     vec3 color = material == ${HERO.hot} ? ${glslVec3(L.hotColor)} * glow
       : material == ${HERO.lamp} ? ${glslVec3(L.lampColor)} : identity * ${g(L.lightGain)};
@@ -671,8 +674,8 @@ vec3 shadeHero(int material, float toneIn, float edge, vec3 p, vec3 n, vec3 shad
     + fill * open * mood.y
     + base * ${glslVec3(L.rimColor)} * rimward * ${g(L.rimDiffuse)} * open * mood.z
     + ${glslVec3(L.rimColor)} * rimward * away * away * away * ${g(L.rimEdge)} * open * mood.z
-    + base * ${glslVec3(L.warmColor)} * warmward * ${g(L.warmGain)} * open * mood.y
-    + (base + 0.03) * under * downward * (0.35 + 0.65 * open)
+    + base * ${glslVec3(L.warmColor)} * warmward * ${g(L.warmGain)} * open * under.w
+    + (base + 0.03) * under.rgb * downward * (0.35 + 0.65 * open)
     + bay(mirror, rough) * fresnel * mirrored * mood.w
     + (base * 0.6 + 0.08) * line * ${g(L.edgeGain)} * open * (0.4 + 0.6 * keyLight) * mood.x
     + identity * highlight * (${g(L.highlightFill)} + ${g(L.highlightEdge)} * (away * away + line * 0.5))

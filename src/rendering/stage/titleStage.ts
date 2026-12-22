@@ -18,11 +18,12 @@ import { setPlayCovered } from '../../ui/uiUtils';
 import { logger } from '../../utils/Logger';
 import { releaseBitmap, resizeBitmap } from '../bitmapBudget';
 import { watchDevicePixelRatio } from '../devicePixelRatioWatcher';
-import { beginShipFits } from '../scene/shipFits';
 import { forcedWorldBackend } from '../worldRenderer';
 import { CanvasStageRenderer } from './canvasStageRenderer';
 import { GlStageRenderer } from './glStageRenderer';
-import type { StageMesh } from './stageGeometry';
+import { shipPortrait } from './shipPortraits';
+import { stageFloorLines, stageGrids } from './stageFloor';
+import { type StageModels, type StageShips, stageModels, stageShips } from './stageModels';
 import {
   LAUNCH_DONE,
   REVEAL_AT,
@@ -30,13 +31,6 @@ import {
   type StageBox,
   type StageFrame,
   type StageLanding,
-  type StageLines,
-  type StageMeshKey,
-  stageFloorLines,
-  stageGrids,
-  stageMeshes,
-  stagePortraitFrame,
-  stageShips,
   stageStars,
   TitleStageScene,
 } from './stageScene';
@@ -59,8 +53,11 @@ interface TitleStage {
   resume(kit: ShipKitId): void;
   /** The pilot refitted: both hulls take the new modules. Call while the title is up. */
   refit(loadout: ShipLoadout): void;
-  /** A lit three-quarter render of each hull, as it is fitted, as an image URL for the ship cards. */
-  portraits(): Partial<Record<ShipKitId, string>>;
+  /**
+   * Paint each hull as it is fitted for the ship cards, one between frames so the stage never
+   * stalls; `ready` takes each picture's URL. A later call replaces one still running.
+   */
+  portraits(ready: (kit: ShipKitId, url: string) => void): void;
   setMotion(allowed: boolean): void;
   dispose(): void;
 }
@@ -85,9 +82,10 @@ const MAX_FRAME_SECONDS = 0.1;
 const COMPACT_MAX_WIDTH = 760;
 /** The start screen's empty window the hero shot frames itself in (`StartScreen.svelte`). */
 const HERO_WINDOW_ID = 'title-stage-window';
-/** Ship card portraits, in pixels: twice the card's picture box on desktop. */
-const PORTRAIT_WIDTH = 400;
-const PORTRAIT_HEIGHT = 236;
+/** The start screen's name tag for the partner's ship, placed by `--partner-x` and `--partner-y`. */
+const START_SCREEN_ID = 'start-screen';
+/** Time between two ship card pictures: a few painted frames. */
+const PORTRAIT_GAP_MS = 60;
 
 /** The hero window's box, or the whole viewport while the menu is hidden or not laid out. */
 function heroWindow(width: number, height: number): StageBox {
@@ -100,17 +98,11 @@ function heroWindow(width: number, height: number): StageBox {
 
 interface StageBackend {
   draw(frame: StageFrame, dpr: number): void;
-  setShips(ships: Record<ShipKitId, StageMesh>): void;
-  /** Whether it draws hulls cut into machined plates. */
-  readonly plated: boolean;
+  setShips(ships: StageShips): void;
   dispose(): void;
 }
 
-function createBackend(
-  canvas: HTMLCanvasElement,
-  plated: Readonly<Record<StageMeshKey, StageMesh>>,
-  loadout: ShipLoadout
-): StageBackend | null {
+function createBackend(canvas: HTMLCanvasElement, models: StageModels): StageBackend | null {
   const floor = stageFloorLines();
   const grids = stageGrids();
   const stars = stageStars();
@@ -123,28 +115,15 @@ function createBackend(
       powerPreference: 'high-performance',
     });
     if (gl) {
-      const renderer = new GlStageRenderer(gl, plated, floor, grids, stars);
-      return {
-        plated: true,
-        draw: (frame, dpr) => renderer.draw(frame, dpr),
-        setShips: (ships) => renderer.setShips(ships),
-        dispose: () => renderer.dispose(),
-      };
+      return new GlStageRenderer(gl, models, floor, grids, stars);
     }
   }
   const context = canvas.getContext('2d');
   if (!context) {
     return null;
   }
-  const renderer = new CanvasStageRenderer(
-    context,
-    stageMeshes(false, loadout),
-    floor,
-    grids,
-    stars
-  );
+  const renderer = new CanvasStageRenderer(context, models, floor, grids, stars);
   return {
-    plated: false,
     draw: (frame, dpr) => renderer.draw(frame, dpr),
     setShips: (ships) => renderer.setShips(ships),
     dispose() {},
@@ -158,13 +137,14 @@ export function mountTitleStage(
   motionAllowed: boolean
 ): TitleStage {
   releaseBitmap(canvas);
-  const scene = new TitleStageScene(kit, fitted, motionAllowed);
   let loadout = fitted;
+  const models = stageModels(loadout);
+  const scene = new TitleStageScene(kit, models.ships, motionAllowed);
   let motion = motionAllowed;
   let backend: StageBackend | null = null;
-  let plated = stageMeshes(true, loadout);
+  let portraitTimer: number | null = null;
   try {
-    backend = createBackend(canvas, plated, loadout);
+    backend = createBackend(canvas, models);
   } catch (error) {
     // The title still works without its hero shot: the menu sits on the dark backdrop.
     logger.error(
@@ -212,6 +192,13 @@ export function mountTitleStage(
     }
   };
 
+  /** The start screen's tag follows the partner's ship as the camera drifts. */
+  const placePartnerTag = ({ x, y }: StageFrame['partner']) => {
+    const screen = document.querySelector<HTMLElement>(`#${START_SCREEN_ID}`);
+    screen?.style.setProperty('--partner-x', `${x.toFixed(1)}px`);
+    screen?.style.setProperty('--partner-y', `${y.toFixed(1)}px`);
+  };
+
   const paint = () => {
     if (!backend || !visible) {
       return;
@@ -233,6 +220,7 @@ export function mountTitleStage(
     });
     backend.draw(frame, dpr);
     setVeil(frame.veil);
+    placePartnerTag(frame.partner);
     if (!arrival) {
       return;
     }
@@ -327,10 +315,41 @@ export function mountTitleStage(
   const stopDpr = watchDevicePixelRatio(resize);
   // The menu lays itself out after the stage mounts, and its fonts settle later still.
   const windowWatch = new ResizeObserver(resize);
+  /** A finger or the mouse on the hero window turns the ship; let go, it coasts to a stop. */
+  let dragAt: { x: number; time: number } | null = null;
+  const grab = (event: PointerEvent) => {
+    if (event.button !== 0 || !(event.currentTarget instanceof HTMLElement)) {
+      return;
+    }
+    event.currentTarget.setPointerCapture(event.pointerId);
+    dragAt = { x: event.clientX, time: event.timeStamp };
+    scene.hold(true);
+  };
+  const drag = (event: PointerEvent) => {
+    if (dragAt) {
+      scene.turn(event.clientX - dragAt.x, (event.timeStamp - dragAt.time) / 1000);
+      dragAt = { x: event.clientX, time: event.timeStamp };
+      if (!motion) {
+        paint();
+      }
+    }
+  };
+  const letGo = () => {
+    dragAt = null;
+    scene.hold(false);
+  };
+  let dragging = new AbortController();
   const watchWindow = () => {
-    const element = document.querySelector(`#${HERO_WINDOW_ID}`);
+    const element = document.querySelector<HTMLElement>(`#${HERO_WINDOW_ID}`);
     if (element) {
       windowWatch.observe(element);
+      dragging.abort();
+      dragging = new AbortController();
+      const { signal } = dragging;
+      element.addEventListener('pointerdown', grab, { signal });
+      element.addEventListener('pointermove', drag, { signal });
+      element.addEventListener('pointerup', letGo, { signal });
+      element.addEventListener('pointercancel', letGo, { signal });
     }
   };
   watchWindow();
@@ -382,37 +401,29 @@ export function mountTitleStage(
     },
     refit(next) {
       loadout = next;
-      beginShipFits();
-      const ships = stageShips(true, next);
-      plated = { ...plated, ...ships };
-      backend?.setShips(backend.plated ? ships : stageShips(false, next));
-      scene.refit(next);
+      const ships = stageShips(next);
+      backend?.setShips(ships);
+      scene.refit(ships);
       paint();
     },
-    portraits() {
-      const out: Partial<Record<ShipKitId, string>> = {};
-      const bitmap = document.createElement('canvas');
-      bitmap.width = PORTRAIT_WIDTH;
-      bitmap.height = PORTRAIT_HEIGHT;
-      const context = bitmap.getContext('2d');
-      if (!context) {
-        return out;
+    portraits(ready) {
+      if (portraitTimer !== null) {
+        window.clearTimeout(portraitTimer);
       }
-      const bare: StageLines = { segments: new Float32Array(0), index: new Uint8Array(0) };
-      const painter = new CanvasStageRenderer(
-        context,
-        plated,
-        { segments: bare.segments, ink: new Float32Array(0) },
-        { deck: bare, scout: bare, hauler: bare },
-        []
-      );
-      for (const id of SHIP_KIT_IDS) {
-        painter.draw(stagePortraitFrame(id, loadout, PORTRAIT_WIDTH, PORTRAIT_HEIGHT), 1);
-        out[id] = bitmap.toDataURL('image/png');
-      }
-      bitmap.width = 0;
-      bitmap.height = 0;
-      return out;
+      const waiting = [...SHIP_KIT_IDS];
+      const next = () => {
+        portraitTimer = null;
+        const id = waiting.shift();
+        if (id === undefined || disposed) {
+          return;
+        }
+        const url = shipPortrait(id, loadout);
+        if (url !== null) {
+          ready(id, url);
+        }
+        portraitTimer = window.setTimeout(next, PORTRAIT_GAP_MS);
+      };
+      portraitTimer = window.setTimeout(next, PORTRAIT_GAP_MS);
     },
     setMotion(allowed) {
       motion = allowed;
@@ -428,6 +439,10 @@ export function mountTitleStage(
       hide();
       window.removeEventListener('resize', resize);
       windowWatch.disconnect();
+      dragging.abort();
+      if (portraitTimer !== null) {
+        window.clearTimeout(portraitTimer);
+      }
       stopDpr();
       backend?.dispose();
       backend = null;

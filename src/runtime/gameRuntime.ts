@@ -2,6 +2,7 @@ import { sanitizeDebugDiagnostics } from '../../shared/debugReports';
 import { sameLoadout } from '../../shared/loadout';
 import { sanitizePlayerName } from '../../shared/player';
 import { boundedDiagnosticError } from '../../shared/stateDiagnostics';
+import type { ShipKitId } from '../../shared-types';
 import { activateAudio, disposeAudioRuntime, setSound } from '../audio/audioRuntime';
 import { mountMenuSounds } from '../audio/menuSounds';
 import { cancelLaunchMusic, disposeMusic, mountMusic, playStinger, setMusic } from '../audio/music';
@@ -193,8 +194,14 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
       cameraMotionAllowed()
     );
     cleanup.push(() => titleStage.dispose());
-    // The ship cards show each hull as it is fitted, lit by the stage's own meshes and shading.
-    let portraits = Object.freeze(titleStage.portraits());
+    // The ship cards show each hull as it is fitted, lit as the stage lights it.
+    let portraits: Readonly<Partial<Record<ShipKitId, string>>> = Object.freeze({});
+    const paintPortraits = () =>
+      titleStage.portraits((kit, url) => {
+        portraits = Object.freeze({ ...portraits, [kit]: url });
+        notifyPresentation();
+      });
+    paintPortraits();
     let portrayed = preferredOrStockLoadout();
     /** Put a refit made since on the title's ships and cards, before the title shows again. */
     const refitTitle = () => {
@@ -202,7 +209,7 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
       if (!sameLoadout(portrayed, loadout)) {
         portrayed = loadout;
         titleStage.refit(loadout);
-        portraits = Object.freeze(titleStage.portraits());
+        paintPortraits();
       }
     };
     cleanup.push(() => canvasManager.destroy());

@@ -84,7 +84,7 @@ uniform vec3 u_identity;
 uniform vec3 u_seam;
 uniform vec3 u_deck;
 uniform vec4 u_mood; // key, fill, rim, mirrored surroundings
-uniform vec3 u_under;
+uniform vec4 u_under; // rgb, warm lamps
 uniform vec4 u_haze; // rgb, share
 uniform float u_alpha;
 uniform float u_perPixel;
@@ -94,6 +94,7 @@ uniform float u_highlight;
 uniform float u_flash;
 uniform float u_reflect;
 uniform float u_fog;
+uniform float u_shadowed;
 flat in vec3 v_normal;
 flat in float v_tone;
 in float v_edge;
@@ -158,7 +159,7 @@ void main() {
   }
   vec3 lit = shadeHero(material, v_tone - float(material), v_edge, v_position, n,
       u_toShade * turned, turned, view, u_perPixel / gl_FragCoord.w,
-      u_fog > 0.5 ? 1.0 : keyLight(v_position, n), open, u_identity,
+      u_shadowed > 0.5 ? keyLight(v_position, n) : 1.0, open, u_identity,
       u_glow * (1.0 + 0.4 * u_highlight), u_highlight, flash, u_deck, u_mood, u_under);
   vec3 color = vec3(tonemapShoulder(lit.r), tonemapShoulder(lit.g), tonemapShoulder(lit.b));
   if (u_fog > 0.5) {
@@ -219,6 +220,8 @@ export interface HeroShow {
   readonly deck: DeckState;
   /** 0..1 coverage. */
   readonly alpha: number;
+  /** Lit as if nothing stood in the key's way: bodies too far off to show a shadow. */
+  readonly unshadowed?: boolean;
   /** The set round a turntable: no cast shadow, fading into the dark. */
   readonly fog?: boolean;
   /** Draw it mirrored in the deck. */
@@ -263,6 +266,7 @@ export class HeroPass {
       'u_highlight',
       'u_flash',
       'u_fog',
+      'u_shadowed',
     ]);
     this.depth = linkProgram(gl, HERO_VERTEX, EMPTY_FRAGMENT, [
       'u_viewProjection',
@@ -447,12 +451,13 @@ export class HeroPass {
     gl.uniform3f(at.u_identity, ...show.identity);
     gl.uniform3f(at.u_deck, deck.spacing, deck.ringRadius, deck.ringStrength);
     gl.uniform4f(at.u_mood, mood.key, mood.fill, mood.rim, mood.mirror);
-    gl.uniform3f(at.u_under, ...mood.under);
+    gl.uniform4f(at.u_under, ...mood.under, mood.warm);
     gl.uniform4f(at.u_haze, ...mood.haze, mood.hazeShare);
     gl.uniform1f(at.u_alpha, show.alpha);
     gl.uniform1f(at.u_glow, show.glow);
     gl.uniform1f(at.u_reflect, show.mirror === true ? 1 : 0);
     gl.uniform1f(at.u_fog, show.fog === true ? 1 : 0);
+    gl.uniform1f(at.u_shadowed, show.fog === true || show.unshadowed === true ? 0 : 1);
     const whole = this.grid(body.whole);
     for (const [index, part] of body.parts.entries()) {
       const pose = body.poses[index];

@@ -339,17 +339,22 @@ function cruiseBass(g: Grid): Note[] {
   return notes;
 }
 
-/** Bells answer in the groove's air: three chord tones climbing on the back half of every other bar. */
+/**
+ * Bells answer in the groove's air: three chord tones climbing on the back
+ * half of every other bar, and two falling back, softer, in the bars between.
+ */
 function cruiseAnswers(g: Grid): Note[] {
   const notes: Note[] = [];
-  for (let bar = 0; bar < g.bars; bar += 2) {
-    const tones = chordAt(bar).tones;
-    [8, 11, 14].forEach((step, k) => {
+  for (let bar = 0; bar < g.bars; bar++) {
+    const { tones } = chordAt(bar);
+    const call = bar % 2 === 0;
+    (call ? [8, 11, 14] : [8, 12]).forEach((step, k) => {
+      const tone = call ? k * 2 + (bar % 8 === 0 ? 0 : 1) : 3 - k * 2;
       notes.push({
         time: (bar * 16 + step) * g.step,
         length: g.step * 3,
-        midi: (tones[(k * 2 + (bar % 8 === 0 ? 0 : 1)) % tones.length] ?? 64) + 12,
-        velocity: 0.75 + 0.12 * k,
+        midi: (tones[tone % tones.length] ?? 64) + 12,
+        velocity: call ? 0.75 + 0.12 * k : 0.55,
       });
     });
   }
@@ -379,8 +384,8 @@ function stemCruise(g: Grid): Stereo {
   );
   playPart(bus, cruiseBass(g), bassVoice, 0.42, 0, 11);
   const bed = stereo(g.loop + 6);
-  playPart(bed, padPart(g), padVoice, 0.1, -0.3, 1, 9);
-  playPart(bed, padPart(g), padVoice, 0.1, 0.3, 2, -9);
+  playPart(bed, padPart(g), padVoice, 0.17, -0.3, 1, 9);
+  playPart(bed, padPart(g), padVoice, 0.17, 0.3, 2, -9);
   // The pad keeps out of the low mids, where an impact's body speaks.
   eq(bed, 'highpass', 260, 0.7);
   pumpAt(bed, kickTimes, 0.85, 0.32, g.loop);
@@ -391,12 +396,13 @@ function stemCruise(g: Grid): Stereo {
   playPart(bells, hookNotes(g, 12, 6, 2, 0, 0.9), bellVoice, 0.24, -0.1, 6);
   pingPong(bells, g.step * 3, 0.4, 0.34, 4200);
   mixStereo(bus, bells, 0, 1);
-  const arp = arpPart(g, 2, [0, 2, 4, 2, 1, 3, 4, 3], 12).filter(({ time }) => {
-    const bar = Math.floor(time / g.bar + 1e-6);
-    return bar >= 4 && bar < 12;
+  // Plucks keep the open half of each bar moving: under the bells at first, up front from bar 4.
+  const arp = arpPart(g, 2, [0, 2, 4, 2, 1, 3, 4, 3], 12).map((note) => {
+    const bar = Math.floor(note.time / g.bar + 1e-6);
+    return { ...note, velocity: note.velocity * (bar >= 4 && bar < 12 ? 1 : 0.6) };
   });
   const plucks = stereo(g.loop + 6);
-  playPart(plucks, arp, glassPluck, 0.15, 0.2, 7);
+  playPart(plucks, arp, glassPluck, 0.28, 0.2, 7);
   pingPong(plucks, g.step * 3, 0.3, 0.25, 5200);
   pumpAt(plucks, kickTimes, 0.6, 0.2, g.loop);
   mixStereo(bus, plucks, 0, 1);

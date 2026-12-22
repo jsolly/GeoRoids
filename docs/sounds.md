@@ -411,7 +411,7 @@ together forever. Only their levels move.
 
 | Stem | Writing |
 | --- | --- |
-| `score-cruise` | A whole track on its own: a kick and a sub-bass line on the hook's 3-3-2 rhythm in the first half of each bar, a bell answering in the open second half, a thin pad pumping behind; plucks in bars 5-12, the hook on bells in bars 9-14, a breakdown in bars 13-14, a riser and fill into the top |
+| `score-cruise` | A whole track on its own: a kick and a sub-bass line on the hook's 3-3-2 rhythm in the first half of each bar, a bell answering in the open second half, a pad pumping behind; plucks throughout, up front in bars 5-12, the hook on bells in bars 9-14, a breakdown in bars 13-14, a riser and fill into the top |
 | `score-pulse` | A driving octave-up ostinato, bass fills in the gaps the cruise leaves and a sixteenth arpeggio |
 | `score-drums` | The kit, with kicks only where the cruise has none, so the two lock instead of flamming |
 | `score-lead` | The hook, its double, stabs and risers |

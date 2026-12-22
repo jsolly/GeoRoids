@@ -110,6 +110,53 @@ test('A phone pilot who watches the whole launch is held still and out of harm u
   }
 });
 
+test('A pilot who plays with Motion off and touches nothing after joining stays parked and unhurt as a boulder drifts into them, and flies clear from their first key', async ({
+  game,
+  browser,
+}) => {
+  const pilot = await openGame(browser, game, 'desktop', 5);
+  const frames = new Frames([pilot.page], game);
+  try {
+    const start = startScreen(pilot.page);
+    await pilot.page.locator('#preference-motion').click();
+    await start.pilotName.fill('Vera');
+    await frames.act(() => start.join.click());
+    // With Motion off no launch plays: the pilot is in play at once.
+    await playfield(pilot.page).waitFor({ state: 'visible' });
+    expect(await pilot.page.locator('#title-stage').isVisible()).toBe(false);
+    const id = await pilot.seen.pilotId();
+    const seen = async () => {
+      await pilot.seen.refresh();
+      const pose = pilot.seen.poses.get(id);
+      if (!pose) {
+        throw new Error(`The page was sent no pose for ${id}`);
+      }
+      return pose;
+    };
+    const joined = await seen();
+
+    // The pilot reads the screen; their spawn shield runs out, and a boulder arrives.
+    await frames.play(game.driftRockThrough(id));
+    const parked = await seen();
+    expect(parked.hull).toBe(1);
+    expect(parked.position).toEqual(joined.position);
+    const holds = await reportedHolds(pilot.page);
+    expect(holds.length).toBeGreaterThan(0);
+    expect(holds.every((held) => held)).toBe(true);
+
+    // Their first control input hands them the ship, under a fresh shield, and they fly clear.
+    await frames.act(() => pilot.page.keyboard.press('KeyD'));
+    await frames.play(HALF_SECOND);
+    const flying = await seen();
+    expect(flying.hull).toBe(1);
+    expect(flying.position).not.toEqual(parked.position);
+    expect((await reportedHolds(pilot.page)).at(-1)).toBe(false);
+    expect(pilot.errors).toEqual([]);
+  } finally {
+    await pilot.context.close();
+  }
+});
+
 /** Frames the debug HUD may take to show the pilot id the join answer named. */
 const DEBUG_HUD_FRAMES = 30;
 

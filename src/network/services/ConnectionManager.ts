@@ -1283,6 +1283,7 @@ export class ConnectionManager {
         ...(presented === undefined ? {} : { resumeToken: presented }),
         pageSession: this.pageSessionId,
         ...(takeover ? { takeover: true as const } : {}),
+        ...(localPlayer?.ship.movementLocked === true ? { overlayHold: true as const } : {}),
       },
     };
 

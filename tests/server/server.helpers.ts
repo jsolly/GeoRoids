@@ -59,6 +59,7 @@ import { type RockFrame, RockMotion } from '../../src/network/prediction/rockMot
 import { applyAsteroidRow } from '../../src/network/services/asteroidFieldSync';
 import { PlayerMotionReconciliation } from '../../src/network/services/PlayerMotionReconciliation';
 import { HANG_GUARD_MS } from '../helpers/hang-guard';
+import { rock } from '../helpers/rocks';
 import { WireClient } from '../helpers/wire-client';
 import { worldHash, worldState } from '../helpers/world-state';
 
@@ -264,7 +265,8 @@ class Pilot {
   /**
    * Joins as `name` flying `kitId`, resuming with `resumeToken` when given. With `pageSession`
    * the join comes from a current game page whose pilot pressed Play, so a saved key that names
-   * no pilot in this world makes a new pilot under it instead of being expired.
+   * no pilot in this world makes a new pilot under it instead of being expired, and the page
+   * holds the ship until the first pose it sends.
    */
   async join(name: string, kitId: Kit, resumeToken?: string, pageSession?: string): Promise<void> {
     const after = this.wire.mark();
@@ -280,7 +282,7 @@ class Pilot {
         asteroidInteractions: 1,
         explorationVersion: 1,
         ...(resumeToken === undefined ? {} : { resumeToken }),
-        ...(pageSession === undefined ? {} : { pageSession, takeover: true }),
+        ...(pageSession === undefined ? {} : { pageSession, takeover: true, overlayHold: true }),
       },
     });
     const joined = await this.wire.waitFor(() => {
@@ -808,32 +810,6 @@ function clearTheSky(engine: GameEngine): void {
   for (const existing of engine.asteroidManager.getAllAsteroids()) {
     engine.asteroidLifecycle.remove(existing.id);
   }
-}
-
-/** A round rock, still unless given a spin; `size` is the radius ships and lasers meet. */
-function rock(
-  id: string,
-  material: AsteroidMaterial,
-  size: number,
-  position: Position,
-  velocity: Position = { x: 0, y: 0 },
-  spin = 0
-): AsteroidData {
-  return {
-    id,
-    position: { ...position },
-    velocity: { ...velocity },
-    size,
-    material,
-    ore: material,
-    jaggedness: 0,
-    rotation: 0,
-    angularVelocity: spin,
-    health: 400,
-    maxHealth: 400,
-    vertices: 8,
-    offsets: [1, 1, 1, 1, 1, 1, 1, 1],
-  };
 }
 
 /**

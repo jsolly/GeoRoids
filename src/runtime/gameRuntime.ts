@@ -343,27 +343,37 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
       },
       { signal: events.signal }
     );
-    // Play has the pilot: the title's launch flies the ship in over play's live world and lands
-    // where play draws it. Play holds the hull still and out of harm until the pilot first
-    // touches a control after the landing, so the first moments in the world are never a
-    // collision nobody steered into; a skipped launch hands over the controls at once.
+    // Play has the pilot, in a hull held still and out of harm since the join
+    // (`GameController.startGame`). Their first key or tap in play takes the controls: the one
+    // that skips the launch, or any later one. The launch ending is not input, however it ends,
+    // so a pilot who has touched nothing is never in a collision they did not steer into.
     let releaseOnInput: AbortController | null = null;
     cleanup.push(() => releaseOnInput?.abort());
-    const holdHull = (held: boolean) => {
-      setLaunchHold(held);
-      InputManager.getInstance().updateMovementLock();
+    const releaseHullOnInput = () => {
+      releaseOnInput?.abort();
+      const release = new AbortController();
+      releaseOnInput = release;
+      const takeControls = (event: Event) => {
+        // The key that pressed Enter Universe, still down, repeats into play.
+        if (event instanceof KeyboardEvent && event.repeat) {
+          return;
+        }
+        release.abort();
+        setLaunchHold(false);
+        InputManager.getInstance().updateMovementLock();
+      };
+      for (const type of ['keydown', 'pointerdown'] as const) {
+        window.addEventListener(type, takeControls, { capture: true, signal: release.signal });
+      }
     };
     window.addEventListener(
       'gameStart',
       () => {
-        releaseOnInput?.abort();
-        releaseOnInput = null;
-        // Applied at once, so not even the first pose play sends lets the hull fly off.
-        holdHull(true);
+        releaseHullOnInput();
         setLaunchArrival('flying');
         titleStage.arrive(readLaunchArrival, {
           steer: (view) => canvasManager.setLaunchView(view),
-          landed: (skipped) => {
+          landed: () => {
             setLaunchArrival('landed');
             // The HUD's arrival transition runs once; later chrome changes take their own.
             window.setTimeout(() => {
@@ -372,25 +382,6 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
               }
             }, HUD_ARRIVAL_MS);
             noteLanding();
-            if (skipped) {
-              holdHull(false);
-              return;
-            }
-            const release = new AbortController();
-            releaseOnInput = release;
-            const letGo = () => {
-              release.abort();
-              if (releaseOnInput === release) {
-                releaseOnInput = null;
-              }
-              holdHull(false);
-            };
-            for (const type of ['keydown', 'pointerdown'] as const) {
-              window.addEventListener(type, letGo, {
-                capture: true,
-                signal: release.signal,
-              });
-            }
           },
         });
       },
@@ -404,7 +395,6 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
           closeGameOverlay(overlay);
         }
         releaseOnInput?.abort();
-        releaseOnInput = null;
         setLaunchArrival(null);
         refitTitle();
         titleStage.resume(getSelectedShipKitId());

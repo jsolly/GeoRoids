@@ -266,9 +266,16 @@ class Pilot {
    * Joins as `name` flying `kitId`, resuming with `resumeToken` when given. With `pageSession`
    * the join comes from a current game page whose pilot pressed Play, so a saved key that names
    * no pilot in this world makes a new pilot under it instead of being expired, and the page
-   * holds the ship until the first pose it sends.
+   * holds the ship until the first pose it sends. A page asks to arrive at `position`; the server
+   * honors one on the town ring.
    */
-  async join(name: string, kitId: Kit, resumeToken?: string, pageSession?: string): Promise<void> {
+  async join(
+    name: string,
+    kitId: Kit,
+    resumeToken?: string,
+    pageSession?: string,
+    position: Position = { x: 0, y: 0 }
+  ): Promise<void> {
     const after = this.wire.mark();
     this.wire.send({
       type: 'join',
@@ -276,7 +283,7 @@ class Pilot {
       data: {
         id: name,
         name,
-        position: { x: 0, y: 0 },
+        position,
         kitId,
         snapshotVersion: SNAPSHOT_VERSION,
         asteroidInteractions: 1,
@@ -587,10 +594,16 @@ class TestWorld {
    * A pilot who opens the game and joins as `name` flying `kit`. A join can hand the world writer
    * a batch (a returning pilot's arrival); it has committed before this settles.
    */
-  async join(name: string, kit: Kit, resumeToken?: string, pageSession?: string): Promise<Pilot> {
+  async join(
+    name: string,
+    kit: Kit,
+    resumeToken?: string,
+    pageSession?: string,
+    position?: Position
+  ): Promise<Pilot> {
     const pilot = await connectPilot(this.server, name, this.broadcast);
     this.roster.push(pilot);
-    await pilot.join(name, kit, resumeToken, pageSession);
+    await pilot.join(name, kit, resumeToken, pageSession, position);
     await this.writerIdle();
     return pilot;
   }

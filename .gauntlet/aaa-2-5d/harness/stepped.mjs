@@ -282,7 +282,8 @@ function readFrame() {
   window.__boltIds ??= { of: new WeakMap(), next: 1 };
   const { of } = window.__boltIds;
   const bolts = [];
-  for (const { ship } of window.gameController?.getNetworkManager?.()?.getAllPlayers?.() ?? []) {
+  const network = window.gameController?.getNetworkManager?.();
+  for (const { ship } of network?.getAllPlayers?.() ?? []) {
     for (const bolt of ship.lasers ?? []) {
       if (!of.has(bolt)) {
         of.set(bolt, window.__boltIds.next++);
@@ -298,28 +299,58 @@ function readFrame() {
       players: state.players.map(({ name, x, y }) => [name, x, y]),
       rocks: state.rocks.map(({ id, x, y, health }) => [id, x, y, health]),
       bolts,
+      clientTick: network?.netClock?.frame ?? null,
       cues: window.__harnessCues?.cues.length ?? 0,
     }
   );
 }
 
-/** What the recorded frames say about time: the world's steps, and how far each bolt flew. */
+/**
+ * What the recorded frames say about time: the world's steps, repeated pictures, and whether
+ * each bolt flew as far in a frame as in the one before (its speed is its own: a bolt carries
+ * its ship's). The page's own simulation counts its steps in `clientTick`.
+ */
 function readMotion(frames) {
   const pairs = frames.slice(1).map((frame, index) => [frames[index], frame]);
-  const travel = pairs.flatMap(([before, after]) => {
-    const were = new Map((before.bolts ?? []).map(([id, x, y]) => [id, [x, y]]));
-    return (after.bolts ?? [])
-      .filter(([id]) => were.has(id))
-      .map(([id, x, y]) => Math.hypot(x - were.get(id)[0], y - were.get(id)[1]));
-  });
-  const sorted = travel.toSorted((a, b) => a - b);
-  const usual = sorted[Math.floor(sorted.length / 2)] ?? 0;
+  const lastSteps = new Map();
+  let boltSteps = 0;
+  const uneven = [];
+  for (const [before, after] of pairs) {
+    const were = new Map((before.bolts ?? []).map(([id, ...at]) => [id, at]));
+    for (const [id, x, y] of after.bolts ?? []) {
+      const from = were.get(id);
+      if (from === undefined) {
+        continue;
+      }
+      const step = Math.hypot(x - from[0], y - from[1]);
+      const last = lastSteps.get(id);
+      lastSteps.set(id, step);
+      if (last === undefined) {
+        continue;
+      }
+      boltSteps++;
+      if (Math.abs(step - last) > last * 0.1) {
+        uneven.push({
+          frame: after.frame,
+          bolt: id,
+          last: Number(last.toFixed(3)),
+          step: Number(step.toFixed(3)),
+        });
+      }
+    }
+  }
   return {
     worldSteps: [...new Set(pairs.map(([before, after]) => after.gameTime - before.gameTime))],
+    clientSteps: [
+      ...new Set(
+        pairs
+          .filter(([before]) => before.clientTick != null)
+          .map(([before, after]) => after.clientTick - before.clientTick)
+      ),
+    ],
     samePicture: pairs.filter(([before, after]) => before.hash === after.hash).length,
-    boltSteps: travel.length,
-    boltTravel: [sorted[0] ?? 0, usual, sorted.at(-1) ?? 0].map((step) => Number(step.toFixed(3))),
-    boltStepsOff: travel.filter((step) => Math.abs(step - usual) > usual * 0.1).length,
+    boltSteps,
+    unevenBoltSteps: uneven,
   };
 }
 

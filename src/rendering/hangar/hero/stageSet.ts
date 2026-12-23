@@ -8,9 +8,10 @@
 
 import type { ShipKitId } from '../../../../shared-types';
 import { HERO, pick, Solid, type Vec3 } from './solid';
-import { stencilText } from './stencil';
+import { stencilLength, stencilText } from './stencil';
 
-const { paint, ceramic, steel, mech, light, rubber, copper, amber, slate, lamp, foil } = HERO;
+const { paint, ceramic, steel, mech, light, rubber, copper, amber, slate, lamp, foil, stencil } =
+  HERO;
 const FORE: Vec3 = [1, 0, 0];
 const UP: Vec3 = [0, 0, 1];
 
@@ -31,8 +32,14 @@ export const BAY_LAMPS: readonly {
   { at: [1.86, 0.55, 0.62], warm: true, radius: 0.2 },
 ];
 
+/** The turntable and the axis names painted on it, drawn apart so the names can go out. */
+export interface Turntable {
+  readonly pedestal: Float32Array;
+  readonly names: Float32Array;
+}
+
 /** The turntable, its deck at `deck`; `spacing` model units on the grid are `metres` metres. */
-function pedestal(deck: number, spacing: number, metres: number): Float32Array {
+function turntable(deck: number, spacing: number, metres: number): Turntable {
   const s = new Solid(41);
   const { radius: r, height: h } = PEDESTAL;
   s.turned(
@@ -49,8 +56,9 @@ function pedestal(deck: number, spacing: number, metres: number): Float32Array {
       [h, r + 0.05],
       [h, r],
     ],
-    (band) => (band < 2 ? mech : band < 4 ? steel : band === 4 ? mech : steel),
-    { sides: 72, caps: [null, HERO.deck] }
+    // A dark plinth: only the thin chamfer round the deck is bare steel, so the ship outshines it.
+    (band) => (band === 6 ? steel : band === 3 ? slate : mech),
+    { sides: 96, caps: [null, HERO.deck] }
   );
   // Lamps recessed in the waist, and tread plates and bolts on the lip.
   for (let k = 0; k < 24; k++) {
@@ -62,52 +70,69 @@ function pedestal(deck: number, spacing: number, metres: number): Float32Array {
       s.bolts([r + 0.026, 0.09, deck], [r + 0.026, 0.09, deck], UP, 1, 0.009, mech);
     });
   }
-  // Hazard blocks where the axes cross the lip.
-  for (const angle of [0, 90, 180, 270]) {
-    s.within({ turn: [angle, 0, 0] }, () => {
-      s.hazard([r + 0.026, 0, deck + 0.0005], [0, 1, 0], UP, [0.34, 0.046], 9);
-    });
-  }
-  // The grid's names and metres, lying on the deck.
+  // Each axis is named on one side of its line, far enough in that the foot bar and the callouts
+  // leave it readable, with an arrowhead closing the line; the fore line's distances run along
+  // its other side.
   const mark = 0.0015;
-  const word = (text: string, turn: number, material: typeof light | typeof ceramic) =>
-    s.within({ turn: [turn, 0, 0] }, () => {
-      const height = 0.075;
-      const length = (text.length * 4 - 1) * (height / 5);
-      stencilText(s, text, [r - 0.05, -length / 2, deck + mark], [0, 1, 0], UP, height, material);
+  const nameEnd = r - 0.43;
+  const names = new Solid(47);
+  const name = (text: string, turn: number, material: typeof light | typeof stencil) => {
+    names.within({ turn: [turn, 0, 0] }, () => {
+      const height = 0.068;
+      stencilText(
+        names,
+        text,
+        [nameEnd - height, -0.035 - stencilLength(text, height), deck + mark],
+        [0, 1, 0],
+        [0, 0, 1],
+        height,
+        material
+      );
     });
-  word('FORE', 0, light);
-  word('PORT', 90, light);
-  word('AFT', 180, ceramic);
-  word('STBD', 270, ceramic);
+    s.within({ turn: [turn, 0, 0] }, () => {
+      s.mesh(
+        [
+          [r - 0.13, 0.04, deck + mark],
+          [r - 0.13, -0.04, deck + mark],
+          [r - 0.05, 0, deck + mark],
+        ],
+        [{ at: [0, 1, 2], material }]
+      );
+    });
+  };
+  name('FORE', 0, light);
+  name('PORT', 90, stencil);
+  name('AFT', 180, stencil);
+  name('STBD', 270, stencil);
   for (let k = 1; k * spacing < r - 0.2; k++) {
-    if (k * spacing > 0.3) {
+    // From just past the nose gear out.
+    if (k * spacing > 0.45) {
       stencilText(
         s,
         `${k * metres}`,
-        [k * spacing + 0.012, -0.075, deck + mark],
+        [k * spacing + 0.012, 0.03, deck + mark],
         [0, 1, 0],
         UP,
         0.045,
-        ceramic
+        stencil
       );
     }
   }
-  return Float32Array.from(s.vertices);
+  return { pedestal: Float32Array.from(s.vertices), names: Float32Array.from(names.vertices) };
 }
 
-const pedestals = new Map<ShipKitId | 'item', Float32Array>();
+const turntables = new Map<ShipKitId | 'item', Turntable>();
 
 /** The turntable for a subject, built once per grid scale. */
-export function stagePedestal(
+export function stageTurntable(
   key: ShipKitId | 'item',
   deck: number,
   grid: { metres: number; spacing: number }
-): Float32Array {
-  let made = pedestals.get(key);
+): Turntable {
+  let made = turntables.get(key);
   if (!made) {
-    made = pedestal(deck, grid.spacing, grid.metres);
-    pedestals.set(key, made);
+    made = turntable(deck, grid.spacing, grid.metres);
+    turntables.set(key, made);
   }
   return made;
 }
@@ -150,7 +175,16 @@ function floor(s: Solid, z: number): void {
       s.mark([x, 1.9 + k * 0.4, z + 0.001], [0, 1, 0], UP, [0.26, 0.05], ceramic);
     }
   }
-  stencilText(s, 'BAY 07', [-0.72, 2.75, z + 0.001], FORE, UP, 0.34, ceramic);
+  const bayName = 0.3;
+  stencilText(
+    s,
+    'BAY 07',
+    [-stencilLength('BAY 07', bayName) / 2, 2.72, z + 0.001],
+    FORE,
+    UP,
+    bayName,
+    stencil
+  );
 }
 
 function backWall(s: Solid, z: number): void {

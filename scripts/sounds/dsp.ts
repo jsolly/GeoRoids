@@ -577,6 +577,26 @@ export function setWidth(bus: Stereo, width: number): Stereo {
   return bus;
 }
 
+/**
+ * Spread a bus across the field from `aboveHz` up: its mid is decorrelated
+ * into the sides, so even a part written dead centre surrounds the player,
+ * while the lows stay mono for small speakers and the sum loses nothing.
+ */
+export function surround(bus: Stereo, amount: number, seed: number, aboveHz = 220): Stereo {
+  const mid = new Float32Array(bus.left.length);
+  for (let index = 0; index < mid.length; index++) {
+    mid[index] = ((bus.left[index] ?? 0) + (bus.right[index] ?? 0)) / 2;
+  }
+  filter(mid, 'highpass', aboveHz, 0.7);
+  const around = widen(mid, 1, seed);
+  for (let index = 0; index < mid.length; index++) {
+    const side = (((around.left[index] ?? 0) - (around.right[index] ?? 0)) / 2) * amount;
+    bus.left[index] = (bus.left[index] ?? 0) + side;
+    bus.right[index] = (bus.right[index] ?? 0) - side;
+  }
+  return bus;
+}
+
 /** Tempo-synced ping-pong echo, mixed into the bus in place. */
 export function pingPong(
   bus: Stereo,

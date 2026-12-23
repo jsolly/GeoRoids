@@ -1,11 +1,4 @@
-import {
-  PASSAGES,
-  passageAxis,
-  passageBand,
-  passageEnvelope,
-  passagePhase,
-  passageStrength,
-} from './passages';
+import { PASSAGES, passageStrength } from './passages';
 import { TERRAIN } from './terrainConfig';
 
 interface Landmark {
@@ -21,6 +14,25 @@ export interface Heightfield {
   cy: number;
   radius: number;
   landmarks: Landmark[];
+  /** Control heights already computed (see `controlHeight`). */
+  controls: ControlCache;
+}
+
+/**
+ * A direct-mapped cache of the surface's control heights, so sampling near a pilot
+ * never repeats the noise. It is bounded: a slot covers one lattice point in every
+ * `CONTROL_CACHE_SIDE` lattice points each way, whatever the size of the world.
+ */
+interface ControlCache {
+  keys: Float64Array;
+  heights: Float64Array;
+}
+
+/** The terrain surface at one point: its height and its exact slope (height per world unit). */
+export interface SurfaceSample {
+  height: number;
+  slopeX: number;
+  slopeY: number;
 }
 
 interface HeightfieldBounds {
@@ -87,6 +99,11 @@ function noiseOctaves(): {
 
 const NOISE = noiseOctaves();
 
+/** Lattice points per side of the control cache; a power of two. */
+const CONTROL_CACHE_SIDE = 128;
+/** Packs a lattice column and row into one exact number. */
+const CONTROL_KEY_SPAN = 2 ** 24;
+
 function fbm(x: number, y: number, seed: number): number {
   let sum = 0;
   for (const octave of NOISE.octaves) {
@@ -126,41 +143,24 @@ export function createHeightfield(seed: number, bounds: HeightfieldBounds): Heig
     cy: bounds.cy ?? 0,
     radius: bounds.radius,
     landmarks: buildLandmarks(seed, bounds.radius),
+    controls: {
+      keys: new Float64Array(CONTROL_CACHE_SIDE * CONTROL_CACHE_SIDE).fill(Number.NaN),
+      heights: new Float64Array(CONTROL_CACHE_SIDE * CONTROL_CACHE_SIDE),
+    },
   };
 }
 
 /**
- * Scalar field shaping the contours. The origin has zero gradient so
- * spawn keeps ordinary cruise; landmarks sit in the mid-ring.
+ * The shaping noise under the surface: scrolling hills, landmarks and passages, before the
+ * surface smooths them. The origin has zero gradient so spawn keeps ordinary cruise;
+ * landmarks sit in the mid-ring.
  */
-export function sampleHeight(field: Heightfield, x: number, y: number): number {
-  const lx = x - field.cx;
-  const ly = y - field.cy;
+function shapingHeight(field: Heightfield, lx: number, ly: number): number {
   const r2 = lx * lx + ly * ly;
-  const radius = field.radius;
-  if (r2 > radius * radius) {
+  if (r2 > field.radius * field.radius) {
     return 0;
   }
-
-  return shapeHeight(
-    field,
-    lx,
-    ly,
-    r2,
-    fbm(lx / TERRAIN.FEATURE_SCALE, ly / TERRAIN.FEATURE_SCALE, field.seed),
-    passageStrength(field, x, y)
-  );
-}
-
-function shapeHeight(
-  field: Heightfield,
-  lx: number,
-  ly: number,
-  r2: number,
-  noise: number,
-  passages: number
-): number {
-  let h = noise;
+  let h = fbm(lx / TERRAIN.FEATURE_SCALE, ly / TERRAIN.FEATURE_SCALE, field.seed);
   for (const landmark of field.landmarks) {
     const dx = lx - landmark.x;
     const dy = ly - landmark.y;
@@ -170,13 +170,121 @@ function shapeHeight(
     }
   }
   const flatten = 1 - Math.exp(-r2 / (2 * TERRAIN.FLATTEN_SIGMA * TERRAIN.FLATTEN_SIGMA));
-  // Preserve sqrt for the rim and hypot for passage fading: their rounding can differ.
   const rim = Math.min(1, Math.max(0, (field.radius - Math.sqrt(r2)) / TERRAIN.RIM_FADE_WIDTH));
+  const passages = passageStrength(field, lx + field.cx, ly + field.cy);
   const cut = 1 - (1 - PASSAGES.RELIEF_RETAINED) * passages;
   return h * flatten * fade(rim) * cut;
 }
 
-/** Build one bounded row-major grid, reusing calculations shared by each axis. */
+/**
+ * The control height at lattice point (`column`, `row`), which sits at
+ * (cx + column × SURFACE_CELL, cy + row × SURFACE_CELL). The terrain surface is the uniform
+ * cubic B-spline over these heights, everywhere: the ship's rail, the marched contours and
+ * the shaded relief all evaluate it, so they can never disagree about where a level runs.
+ */
+export function controlHeight(field: Heightfield, column: number, row: number): number {
+  const { keys, heights } = field.controls;
+  const mask = CONTROL_CACHE_SIDE - 1;
+  const slot = (row & mask) * CONTROL_CACHE_SIDE + (column & mask);
+  const key = row * CONTROL_KEY_SPAN + column;
+  if (keys[slot] !== key) {
+    keys[slot] = key;
+    heights[slot] = shapingHeight(field, column * TERRAIN.SURFACE_CELL, row * TERRAIN.SURFACE_CELL);
+  }
+  return heights[slot] as number;
+}
+
+/** The four cubic B-spline weights at share `t` of a cell, from `at` on. */
+export function splineWeights(t: number, out: Float64Array, at: number): void {
+  const t2 = t * t;
+  const t3 = t2 * t;
+  out[at] = (1 - 3 * t + 3 * t2 - t3) / 6;
+  out[at + 1] = (4 - 6 * t2 + 3 * t3) / 6;
+  out[at + 2] = (1 + 3 * t + 3 * t2 - 3 * t3) / 6;
+  out[at + 3] = t3 / 6;
+}
+
+/** The derivatives of `splineWeights` by `t`. */
+export function splineSlopes(t: number, out: Float64Array): void {
+  const t2 = t * t;
+  out[0] = (-1 + 2 * t - t2) / 2;
+  out[1] = (-4 * t + 3 * t2) / 2;
+  out[2] = (1 + 2 * t - 3 * t2) / 2;
+  out[3] = t2 / 2;
+}
+
+const weightX = new Float64Array(4);
+const weightY = new Float64Array(4);
+const slopeX = new Float64Array(4);
+const slopeY = new Float64Array(4);
+
+/** The terrain surface at a world point: height and exact slope, flat beyond the field. */
+export function sampleSurface(
+  field: Heightfield,
+  x: number,
+  y: number,
+  out: SurfaceSample
+): SurfaceSample {
+  out.height = 0;
+  out.slopeX = 0;
+  out.slopeY = 0;
+  const lx = x - field.cx;
+  const ly = y - field.cy;
+  if (!(lx * lx + ly * ly < field.radius * field.radius)) {
+    return out;
+  }
+  const u = lx / TERRAIN.SURFACE_CELL;
+  const v = ly / TERRAIN.SURFACE_CELL;
+  const column = Math.floor(u);
+  const row = Math.floor(v);
+  splineWeights(u - column, weightX, 0);
+  splineWeights(v - row, weightY, 0);
+  splineSlopes(u - column, slopeX);
+  splineSlopes(v - row, slopeY);
+  let height = 0;
+  let gx = 0;
+  let gy = 0;
+  for (let j = 0; j < 4; j++) {
+    let along = 0;
+    let rise = 0;
+    for (let i = 0; i < 4; i++) {
+      const control = controlHeight(field, column - 1 + i, row - 1 + j);
+      along += (weightX[i] as number) * control;
+      rise += (slopeX[i] as number) * control;
+    }
+    height += (weightY[j] as number) * along;
+    gx += (weightY[j] as number) * rise;
+    gy += (slopeY[j] as number) * along;
+  }
+  out.height = height;
+  out.slopeX = gx / TERRAIN.SURFACE_CELL;
+  out.slopeY = gy / TERRAIN.SURFACE_CELL;
+  return out;
+}
+
+const scratch: SurfaceSample = { height: 0, slopeX: 0, slopeY: 0 };
+
+export function sampleHeight(field: Heightfield, x: number, y: number): number {
+  return sampleSurface(field, x, y, scratch).height;
+}
+
+/** Where the samples of one grid axis fall on the control lattice: the first control and four weights each. */
+function splineAxis(origin: number, cell: number, dim: number) {
+  const first = new Int32Array(dim);
+  const weights = new Float64Array(dim * 4);
+  for (let index = 0; index < dim; index++) {
+    const at = (origin + index * cell) / TERRAIN.SURFACE_CELL;
+    const base = Math.floor(at);
+    first[index] = base - 1;
+    splineWeights(at - base, weights, index * 4);
+  }
+  return { first, weights };
+}
+
+/**
+ * The surface on one bounded row-major grid. The spline separates by axis, so each control
+ * row is blended along x once and every grid row then blends four of those.
+ */
 export function createHeightGrid(
   field: Heightfield,
   gridSize: number,
@@ -184,97 +292,54 @@ export function createHeightGrid(
 ): { heights: Float64Array; minH: number; maxH: number } {
   const dim = gridSize + 1;
   const cell = (2 * bounds.radius) / gridSize;
-  const originX = bounds.cx - bounds.radius;
-  const originY = bounds.cy - bounds.radius;
-  const octaves = NOISE.octaves.length;
-  const xs = new Float64Array(dim);
-  const ys = new Float64Array(dim);
-  const xIndex = new Float64Array(dim * octaves);
-  const yIndex = new Float64Array(dim * octaves);
-  const xFade = new Float64Array(dim * octaves);
-  const yFade = new Float64Array(dim * octaves);
-  const xPassageOffset = new Float64Array(dim);
-  const yPassageOffset = new Float64Array(dim);
-  const xPassageWidth = new Float64Array(dim);
-  const yPassageWidth = new Float64Array(dim);
-  const phase = passagePhase(field.seed);
-  for (let index = 0; index < dim; index++) {
-    const lx = originX + index * cell - field.cx;
-    const ly = originY + index * cell - field.cy;
-    xs[index] = lx;
-    ys[index] = ly;
-    const x = lx / TERRAIN.FEATURE_SCALE;
-    const y = ly / TERRAIN.FEATURE_SCALE;
-    for (let octave = 0; octave < octaves; octave++) {
-      const frequency = NOISE.octaves[octave]?.frequency ?? 0;
-      const nx = x * frequency;
-      const ny = y * frequency;
-      const ix = Math.floor(nx);
-      const iy = Math.floor(ny);
-      const offset = index * octaves + octave;
-      xIndex[offset] = ix;
-      yIndex[offset] = iy;
-      xFade[offset] = fade(nx - ix);
-      yFade[offset] = fade(ny - iy);
+  const originX = bounds.cx - bounds.radius - field.cx;
+  const originY = bounds.cy - bounds.radius - field.cy;
+  const across = splineAxis(originX, cell, dim);
+  const down = splineAxis(originY, cell, dim);
+  const rows = new Map<number, Float64Array>();
+  const blendedRow = (row: number): Float64Array => {
+    const known = rows.get(row);
+    if (known) {
+      return known;
     }
-    const horizontal = passageAxis(lx, phase);
-    const vertical = passageAxis(ly, phase + PASSAGES.VERTICAL_PHASE);
-    xPassageOffset[index] = horizontal.offset;
-    yPassageOffset[index] = vertical.offset;
-    xPassageWidth[index] = horizontal.width;
-    yPassageWidth[index] = vertical.width;
-  }
-
+    const blended = new Float64Array(dim);
+    for (let i = 0; i < dim; i++) {
+      const column = across.first[i] as number;
+      let sum = 0;
+      for (let k = 0; k < 4; k++) {
+        sum += (across.weights[i * 4 + k] as number) * controlHeight(field, column + k, row);
+      }
+      blended[i] = sum;
+    }
+    rows.set(row, blended);
+    return blended;
+  };
   const heights = new Float64Array(dim * dim);
   let minH = Number.POSITIVE_INFINITY;
   let maxH = Number.NEGATIVE_INFINITY;
   for (let j = 0; j < dim; j++) {
-    const ly = ys[j] ?? 0;
-    const yBase = j * octaves;
+    const row = down.first[j] as number;
+    const r0 = blendedRow(row);
+    const r1 = blendedRow(row + 1);
+    const r2 = blendedRow(row + 2);
+    const r3 = blendedRow(row + 3);
+    const w0 = down.weights[j * 4] as number;
+    const w1 = down.weights[j * 4 + 1] as number;
+    const w2 = down.weights[j * 4 + 2] as number;
+    const w3 = down.weights[j * 4 + 3] as number;
+    const ly = originY + j * cell;
     for (let i = 0; i < dim; i++) {
-      const lx = xs[i] ?? 0;
-      const r2 = lx * lx + ly * ly;
-      let height = 0;
-      if (!(r2 > field.radius * field.radius)) {
-        let sum = 0;
-        let octaveIndex = 0;
-        for (const octave of NOISE.octaves) {
-          const xOffset = i * octaves + octaveIndex;
-          const yOffset = yBase + octaveIndex;
-          sum +=
-            octave.amplitude *
-            latticeNoise(
-              xIndex[xOffset] ?? 0,
-              yIndex[yOffset] ?? 0,
-              xFade[xOffset] ?? 0,
-              yFade[yOffset] ?? 0,
-              field.seed + octave.seedOffset
-            );
-          octaveIndex++;
-        }
-        const noise = NOISE.normalization > 0 ? sum / NOISE.normalization : 0;
-        const envelope = passageEnvelope(lx, ly, field.radius);
-        const passages = Math.max(
-          passageBand(
-            ly - (xPassageOffset[i] ?? 0) - PASSAGES.HORIZONTAL_OFFSET,
-            xPassageWidth[i] ?? 0,
-            envelope
-          ),
-          passageBand(
-            lx - (yPassageOffset[j] ?? 0) - PASSAGES.VERTICAL_OFFSET,
-            yPassageWidth[j] ?? 0,
-            envelope
-          )
-        );
-        height = shapeHeight(field, lx, ly, r2, noise, passages);
-      }
+      const lx = originX + i * cell;
+      const inside = lx * lx + ly * ly < field.radius * field.radius;
+      const height = inside
+        ? w0 * (r0[i] as number) +
+          w1 * (r1[i] as number) +
+          w2 * (r2[i] as number) +
+          w3 * (r3[i] as number)
+        : 0;
       heights[j * dim + i] = height;
-      if (height < minH) {
-        minH = height;
-      }
-      if (height > maxH) {
-        maxH = height;
-      }
+      minH = Math.min(minH, height);
+      maxH = Math.max(maxH, height);
     }
   }
   return { heights, minH, maxH };
@@ -284,25 +349,14 @@ export function sampleGradientInto(
   out: { x: number; y: number },
   field: Heightfield,
   x: number,
-  y: number,
-  epsilon: number = TERRAIN.GRADIENT_EPS
+  y: number
 ): { x: number; y: number } {
-  if (Math.hypot(x - field.cx, y - field.cy) >= field.radius) {
-    out.x = 0;
-    out.y = 0;
-    return out;
-  }
-  const e = epsilon;
-  out.x = (sampleHeight(field, x + e, y) - sampleHeight(field, x - e, y)) / (2 * e);
-  out.y = (sampleHeight(field, x, y + e) - sampleHeight(field, x, y - e)) / (2 * e);
+  sampleSurface(field, x, y, scratch);
+  out.x = scratch.slopeX;
+  out.y = scratch.slopeY;
   return out;
 }
 
-export function sampleGradient(
-  field: Heightfield,
-  x: number,
-  y: number,
-  epsilon: number = TERRAIN.GRADIENT_EPS
-): { x: number; y: number } {
-  return sampleGradientInto({ x: 0, y: 0 }, field, x, y, epsilon);
+export function sampleGradient(field: Heightfield, x: number, y: number): { x: number; y: number } {
+  return sampleGradientInto({ x: 0, y: 0 }, field, x, y);
 }

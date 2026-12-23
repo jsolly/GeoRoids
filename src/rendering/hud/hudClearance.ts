@@ -15,8 +15,10 @@ export interface HudThreatSet {
   radius: number;
 }
 
-/** A rock counts as incoming once it closes on the ship faster than this (world units a frame). */
-const CLOSING_SPEED = 0.6;
+/** A drifting body is incoming when its path passes this close to the hull, past its own radius. */
+const NEAR_MISS = 50;
+/** It is incoming only this close to contact, in frames: two seconds is time enough to turn away. */
+const CONTACT_FRAMES = 120;
 /** Glass clears this fast when a threat slides under it, and settles back more slowly. */
 const CLEAR_MS = 90;
 const SETTLE_MS = 420;
@@ -33,22 +35,35 @@ function overlaps(rect: HudRect, x: number, y: number, r: number): boolean {
   return dx * dx + dy * dy <= r * r;
 }
 
-/** Whether a rock drifts toward the ship, so it is a danger rather than scenery. */
-function closing(threat: HudThreat, ship: Position, shipVelocity: { x: number; y: number }) {
+/**
+ * Whether a body is on course to hit the ship soon. In a dense field some rock always lies ahead
+ * of a moving ship, so closing in is not enough: the paths must meet, or the glass would stay
+ * clear for the whole flight and the numbers on it would be lost in the rocks.
+ */
+function incoming(
+  threat: HudThreat,
+  radius: number,
+  ship: Position,
+  shipVelocity: { x: number; y: number }
+): boolean {
   if (!threat.velocity) {
     return true;
   }
-  const rx = ship.x - threat.position.x;
-  const ry = ship.y - threat.position.y;
-  const length = Math.hypot(rx, ry) || 1;
+  const dx = threat.position.x - ship.x;
+  const dy = threat.position.y - ship.y;
   const vx = threat.velocity.x - shipVelocity.x;
   const vy = threat.velocity.y - shipVelocity.y;
-  return (vx * rx + vy * ry) / length > CLOSING_SPEED;
+  const speedSquared = vx * vx + vy * vy;
+  const approach = -(dx * vx + dy * vy);
+  if (approach <= 0 || approach > CONTACT_FRAMES * speedSquared) {
+    return false;
+  }
+  return Math.abs(dx * vy - dy * vx) <= (radius + NEAR_MISS) * Math.sqrt(speedSquared);
 }
 
 /**
  * Keeps the HUD's glass from hiding danger. Each frame it asks which panels sit over a live
- * threat (a spider, a meteor or a rock closing on the ship) and eases those panels toward clear
+ * threat (a spider, or a meteor or rock about to hit the ship) and eases those panels toward clear
  * glass, so the threat shows through while the numbers stay legible; the slab settles back once
  * the threat has passed.
  */
@@ -77,10 +92,11 @@ export class PanelClearance {
       if (panel) {
         for (const set of threatSets) {
           for (const threat of set.bodies) {
+            const radius = threat.r ?? set.radius;
             project(screen, threat.position);
             if (
-              overlaps(panel, screen.x, screen.y, (threat.r ?? set.radius) * worldScale) &&
-              closing(threat, ship, shipVelocity)
+              overlaps(panel, screen.x, screen.y, radius * worldScale) &&
+              incoming(threat, radius, ship, shipVelocity)
             ) {
               threatened = true;
               break;

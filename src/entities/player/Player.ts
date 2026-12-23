@@ -19,7 +19,7 @@ import { RemoteShipTimeline } from '../../network/prediction/remoteShipTimeline'
 import { getPlayerColor } from '../../utils/colorUtils';
 import { logger } from '../../utils/Logger';
 import { recordAsteroidLatch } from '../roid/roidRenderer';
-import { applySharedHarpoonLatch } from '../ship/harpoonField';
+import { applySharedToolLine } from '../ship/harpoonField';
 import { Ship } from '../ship/Ship';
 import type { ShipCombatNetwork } from '../ship/shipCombatNetwork';
 import {
@@ -355,6 +355,7 @@ export class Player {
       this.ship.maxHealth = data.maxHealth;
     }
 
+    // The local ship's timers and line follow its own commands first (`ToolReconciliation`).
     if (this.type !== 'local') {
       if (data.abilityCooldownFrames !== undefined) {
         this.ship.abilityCooldownFrames = data.abilityCooldownFrames;
@@ -365,15 +366,8 @@ export class Player {
       if (data.abilityActiveFrames !== undefined) {
         this.ship.abilityActiveFrames = data.abilityActiveFrames;
       }
+      applySharedToolLine(this.ship, data);
     }
-    if (data.utilityFlight !== undefined) {
-      this.ship.utilityFlight = data.utilityFlight ? structuredClone(data.utilityFlight) : null;
-    }
-    applySharedHarpoonLatch(this.ship, {
-      ...(data.harpoonTargetId !== undefined ? { harpoonTargetId: data.harpoonTargetId } : {}),
-      ...(data.harpoonLatchPos !== undefined ? { harpoonLatchPos: data.harpoonLatchPos } : {}),
-      ...(data.towCable !== undefined ? { towCable: data.towCable } : {}),
-    });
     if (data.haulerUtility !== undefined && this.type !== 'local') {
       this.ship.haulerUtility = data.haulerUtility;
     }

@@ -267,8 +267,8 @@ const MATERIAL_LOOK = {
   beaconWhite: 0.35,
   beaconGain: 3.2,
   /** An empty cargo cell: a crew-tinted steel hatch, darker than the frames round it. */
-  cargoTint: [0.3, 0.33, 0.38] as Rgb,
-  cargoMix: 0.52,
+  cargoTint: [0.16, 0.18, 0.22] as Rgb,
+  cargoMix: 0.72,
   cargoTone: 0.8,
   cargoGloss: 0.9,
   /** Callsign enamel: the pilot's callsign color laid on as paint (`accentPaint` colors it). */

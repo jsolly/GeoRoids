@@ -97,7 +97,7 @@ import {
 } from './shading';
 import { type ShipLamps, shipLamps } from './shipDetail';
 import { meshAt } from './shipFits';
-import { lampLight, rollExposure, SHIP_LIGHT, shadeHullFacet } from './shipLight';
+import { lampLight, rollExposure, SHIP_LIGHT, shadeHullFacet, swellNormal } from './shipLight';
 
 export type SceneCanvasContext = Pick<
   CanvasRenderingContext2D,
@@ -1227,6 +1227,9 @@ export class CanvasSceneRenderer {
         normal[0] /= length;
         normal[1] /= length;
         normal[2] /= length;
+        if (lamps) {
+          swellNormal(normal, facetMiddle(vertices, at, 0), facetMiddle(vertices, at, 1));
+        }
         orientVertex(normal, litCb, litSb, cos, sin);
         const tone = vertices[at + 7] as number;
         const material = Math.floor(tone + 0.001);
@@ -1264,14 +1267,8 @@ export class CanvasSceneRenderer {
     flash: number,
     rim: number
   ): void {
-    const step = MESH_FLOATS_PER_VERTEX;
-    const middle = (axis: number): number =>
-      ((vertices[at + axis] as number) +
-        (vertices[at + step + axis] as number) +
-        (vertices[at + 2 * step + axis] as number)) /
-      3;
-    const mx = middle(0);
-    const my = middle(1);
+    const mx = facetMiddle(vertices, at, 0);
+    const my = facetMiddle(vertices, at, 1);
     shadeHullFacet(
       {
         normal: [normal[0], normal[1], normal[2]],
@@ -1460,6 +1457,17 @@ function readFacet(vertices: Float32Array, at: number, spread: number): void {
     );
     corner[3] = vertices[o + 3] as number;
   }
+}
+
+/** The middle of the atlas triangle starting at float `at`, along one model axis. */
+function facetMiddle(vertices: Float32Array, at: number, axis: 0 | 1): number {
+  const step = MESH_FLOATS_PER_VERTEX;
+  return (
+    ((vertices[at + axis] as number) +
+      (vertices[at + step + axis] as number) +
+      (vertices[at + 2 * step + axis] as number)) /
+    3
+  );
 }
 
 /** Unit normal of corner0..2, turned to face up like the GL rock shader's. */

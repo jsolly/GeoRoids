@@ -395,8 +395,7 @@ export class HangarStage {
 
   /**
    * Hold a candidate module up on its mount: `model` is the ship as it would
-   * be with it fitted, or null to put the fitted hardware back. The camera
-   * keeps its framing.
+   * be with it fitted, or null to put the fitted hardware back.
    */
   compare(model: HangarModel | null): void {
     const cast = this.parts
@@ -427,6 +426,12 @@ export class HangarStage {
         (part, index) => part.slot === slot && (this.states[index] as PartState).over !== null
       ) ?? null
     );
+  }
+
+  /** The candidate over one fitted part, which can be bigger than it. */
+  private heldUpOver(fitted: StagePart): StagePart | null {
+    const over = this.states[this.parts.indexOf(fitted)];
+    return this.parts.find((_, index) => (this.states[index] as PartState).over === over) ?? null;
   }
 
   /** Clear the stage: the next model appears seated, with nothing in flight. */
@@ -689,10 +694,11 @@ export class HangarStage {
   /**
    * The camera's aim and distance: the closest it can stand with every part
    * inside the clear rect where the parts are going, or, for a selected
-   * module, with that module filling most of it.
+   * module, with that module, or the one held up over it, filling most of it.
    */
   private framing(tanX: number, tanY: number): { at: Vec3; distance: number } {
     const lead = this.explodedState ? this.leadPart() : null;
+    const subject = lead === null ? null : (this.heldUpOver(lead) ?? lead);
     const [cy, sy] = [Math.cos(this.yaw), Math.sin(this.yaw)];
     const fill = lead === null ? HANGAR_MOTION.fill : HANGAR_MOTION.selectFill;
     const [ce, se] = [Math.cos(this.elevation), Math.sin(this.elevation)];
@@ -701,7 +707,7 @@ export class HangarStage {
     const need = [-Infinity, -Infinity, -Infinity, -Infinity] as [number, number, number, number];
     for (const [index, part] of this.parts.entries()) {
       const state = this.states[index] as PartState;
-      if (!this.stands(state) || part.slot === 'drone' || (lead !== null && part !== lead)) {
+      if (subject === null ? !this.stands(state) || part.slot === 'drone' : part !== subject) {
         continue;
       }
       const travel = this.explodedState ? part.travel : 0;

@@ -478,7 +478,11 @@
                     <li>
                       <button
                         type="button"
-                        class={['module-card', module.equipped && 'is-equipped']}
+                        class={[
+                          'module-card',
+                          module.equipped && 'is-equipped',
+                          module.compare.length > 2 && 'is-long',
+                        ]}
                         aria-pressed={module.equipped}
                         data-hangar-module={module.id}
                         disabled={view.pending || (!module.equipped && !view.canRefit)}
@@ -644,17 +648,7 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 0.75rem 1.5rem;
-    position: relative;
     z-index: 2;
-  }
-  /* The bay's shadow under the bar: its words read over the brightest hull or deck lettering. */
-  .hangar-bar::before {
-    content: '';
-    position: absolute;
-    inset: -1.5rem -2rem -2.2rem;
-    z-index: -1;
-    background: linear-gradient(180deg, rgb(2 5 14 / 94%) 45%, rgb(2 5 14 / 62%) 72%, transparent);
-    pointer-events: none;
   }
   .hangar-title {
     display: grid;
@@ -1092,6 +1086,25 @@
     min-height: 8.6rem;
     background: radial-gradient(70% 70% at 50% 55%, rgb(36 70 90 / 55%), transparent 75%);
   }
+  /* Four figures sit in two columns across the card, so the ship keeps its height above them. */
+  .module-card.is-long {
+    grid-template-columns: 6rem minmax(0, 1fr);
+    grid-template-areas:
+      'render text'
+      'stats stats';
+    padding-inline: 0.8rem;
+  }
+  .is-long .module-render {
+    width: 6rem;
+    min-height: 5rem;
+  }
+  .is-long .module-stats :global(.stat-bars) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 1rem;
+  }
+  .is-long .module-stats :global(:is(.unit, dt small)) {
+    display: none;
+  }
   .module-text {
     grid-area: text;
     display: grid;
@@ -1228,8 +1241,7 @@
       overflow: hidden;
     }
     /* Named areas are a desktop grid: here every row is placed in order. */
-    .hangar-stage::after,
-    .hangar-bar::before {
+    .hangar-stage::after {
       content: none;
     }
     /* The tabs and Close share one row; the name and note take a line under them. */
@@ -1394,7 +1406,8 @@
     .module-cards li {
       display: grid;
     }
-    .module-card {
+    .module-card,
+    .module-card.is-long {
       position: relative;
       grid-template-columns: minmax(0, 1fr);
       grid-template-rows: none;
@@ -1403,10 +1416,22 @@
       gap: 0.35rem;
       padding: 0.4rem 0.45rem 0.5rem;
     }
-    .module-render {
+    .module-render,
+    .is-long .module-render {
       width: 100%;
       height: 4.6rem;
       min-height: 0;
+    }
+    /* Four figures stack in a third of a phone, so the picture and the bars give them the height. */
+    .is-long .module-stats :global(.track) {
+      display: none;
+    }
+    .is-long .module-render {
+      height: 3rem;
+    }
+    .is-long .module-stats :global(.stat-bars) {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 0.3rem;
     }
     /* Two lines for every name, so the stats under them line up from card to card. */
     .module-name {

@@ -9,10 +9,10 @@
   ],
   "port": null,
   "stackArgs": [],
-  "command": "'node' 'n.mjs'",
-  "askedAt": 1798040350004,
+  "command": "./peek.sh",
+  "askedAt": 1798040350014,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/remote-play-check/blt",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/remote-play-check/tiny",
     "links": [
       [
         "/home/user/GeoRoids",
@@ -26,8 +26,7 @@
         "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
         ".gauntlet/aaa-2-5d/harness"
       ]
-    ],
-    "build": "/tmp/claude-0/s/855914813762/scratchpad/remote-play-check/blt/dist"
+    ]
   },
   "target": "8b611adcae9ccfcce208c5fd127e1c20671bfed6"
 }

@@ -439,7 +439,7 @@ export class ShipScene {
     const drawX = ship.position.x - forwardX * nudge;
     const drawY = ship.position.y - forwardY * nudge;
 
-    // The crew-coloured pool of light on the floor under the hull.
+    // The pilot's pool of light on the floor under the hull.
     const pool = this.pool;
     pool.color[0] = color[0];
     pool.color[1] = color[1];

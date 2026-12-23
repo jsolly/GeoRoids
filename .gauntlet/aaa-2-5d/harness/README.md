@@ -83,7 +83,7 @@ node stack.mjs stop --client-port 4310
   checkout: the checkout's own `createServerInstance` on the realtime loop,
   started from `--seed`, with `GEOROIDS_WORLD_PATH` pointing at a fresh
   `world.sqlite` in a new temp directory, so every start begins with a new
-  disposable world. It adds two loopback-only `POST` routes (the client proxy
+  disposable world. It adds three loopback-only `POST` routes (the client proxy
   does not forward them):
   - `/harness/scene {worker, spiders}`, before anyone joins, holds the AI
     Worker fleet and the spider field (nest guards, roamers) unless the
@@ -99,7 +99,11 @@ node stack.mjs stop --client-port 4310
     still reach the action on a long run, so a scene that must hold only its
     own rocks all run (the sync run's) sets `holdField`, which also replaces
     the asteroid field's once-a-second `advanceRegions` with a no-op: no
-    sector wakes, regrows or recovers a belt slot after the stage.
+    sector wakes, regrows or recovers a belt slot after the stage. It refuses,
+    before it moves anything, a scene in which a rock overlaps a hull or
+    another rock, and names both;
+  - `/harness/crew {pilots}` says where the server has each pilot, and which
+    rocks its hull touches.
 - `restartServer` in `stack.mjs` stops only the recorded server group and
   starts it again on a new world from the same seed; `capture.mjs` calls it
   before every scenario.
@@ -154,7 +158,23 @@ previous session is in its reconnect grace; a refused or slow join fails the
 run rather than being retried. With a staged scene, every pilot holds the brake
 after joining (thrust is otherwise automatic), the stage is applied, and the
 run waits until each pilot sits within 4 of its spot and the observer sees
-exactly the staged rocks before the steps start.
+exactly the staged rocks before the steps start. A pilot that cannot stay on its
+spot fails the run at once, with what is in the way: `Staging failed: Lyra cannot
+rest at ...: rock ring-7 ...` from the overlap check, or `The staged crew did not
+stay put: ...` if something moves a pilot afterwards.
+
+After changing a scene or a hull or rock size, stage every scene without
+recording (10 to 35 seconds each on a Mac runner, minutes on one without a
+graphics card):
+
+```bash
+node capture.mjs --client-port 4310 --stage-only --out ../harness-out/stage
+```
+
+It keeps the crew braked until spawn protection has been over for two seconds,
+because a protected hull passes through rocks and only then is pushed off one.
+It prints where each pilot was asked to be, where the server has it and where its
+own page shows it, and exits 1 if any scene failed.
 
 `scenarios.mjs` is data: each scenario names the observer's kit, the wingmen's
 kits, how many pilots it needs, its staged scene and a list of steps from
@@ -169,6 +189,7 @@ No scenario lets the AI Worker or spiders in. Current scenarios:
 | `fly-cruise` | Scout | 3 | ring of rocks at 640 round the cruise | `cruise-a`, `cruise-b` |
 | `fly-turns` | Scout | 3 | ring of 10 at 400 | `turn-a`, `turn-b`, `turn-c` |
 | `fly-hauler` | Hauler | 3 | ring at 480 | `cruise-a`, `turn-a`, `cruise-b` |
+| `satellite` | Scout | 1 | ring at 640; the pilot's own satellite in orbit | `orbit` |
 | `contour-lock` | Scout | 3 | crew only, on a band of long rails at (2380, 1000), flying east | `approach`, `locked`, `lock-pulse`, `ride-a`, `ride-b`, `release` |
 | `mine` | Scout | 3 | metal r30 ahead; each wingman its own durable rock | `approach`, `hit`, `break`, `debris` |
 | `mine-damage` | Scout | 3 | metal r40, health 300, likewise | `approach`, `hit`, `damaged`, `cracked`, `failing`, `break`, `debris` |
@@ -211,6 +232,7 @@ node capture.mjs --client-port 4310 --out ../harness-out/tow-only \
 | `--music on\|off` | follows sound | Force the observer's Music checkbox: `--music off` isolates effects, `--no-sound --music on` the score |
 | `--keep-raw` | off | Keep Playwright's raw WebM as `clips/<scenario>.raw.webm` |
 | `--headed` | off | Show the browsers |
+| `--stage-only` | off | Record nothing: stage the scenarios (default: every staged one, crew variants too) and print where each pilot came to rest (section 2) |
 
 Output per profile: `<out>/<profile>/frames/<scenario>--<moment>.jpg` (page
 screenshots: canvas plus game HUD, no browser chrome),
@@ -319,9 +341,9 @@ timers, `performance.now`, `Date`, CSS animations, random draws and Web Audio,
 the pilots' own waits, and the game server (`createServerInstance({ loop:
 'manual' })`). One turn moves everything one 60th of a second, then takes the
 picture. A slow machine takes longer; the clip does not change. Nothing in
-`src/`, `server/` or `shared/` knows about it: `stepped-page.mjs` goes into the
-page before the game's scripts, and `stage-server.mjs --client DIR` steps the
-server and serves the client.
+`src/`, `server/` or `shared/` knows about it: `stepped-page.mjs` (the clock)
+and `stepped-audio.mjs` (the sound) go into the page before the game's scripts,
+and `stage-server.mjs --client DIR` steps the server and serves the client.
 
 It needs no stack: it builds the client (or takes `--dist DIR`, built with an
 empty `VITE_WEBSOCKET_URL`) and starts its own server on `--port` (4330).
@@ -337,7 +359,7 @@ empty `VITE_WEBSOCKET_URL`) and starts its own server on `--port` (4330).
 
 Output is laid out as a capture's: `<profile>/clips/<scenario>.mp4` (BT.709 as
 well), its cue log, `<profile>/frames/`, and beside them `<scenario>.wav` (the sound before
-AAC) and `<scenario>.frames.jsonl` (each frame's world step, ships, rocks,
+AAC, 32-bit float) and `<scenario>.frames.jsonl` (each frame's world step, ships, rocks,
 bolts and picture hash). `stepped.json` has one report per run; its
 `clip.motion` says whether time ran evenly: `worldSteps` (the server) and
 `clientSteps` (the page's simulation) must be `[1]`,
@@ -346,14 +368,52 @@ lists each bolt move more than 10 % off that bolt's last one. With both steps
 even, such a move is the game's own: a bounce, or a dead pilot's bolt, which
 the page moves only when a snapshot arrives.
 
-Two takes of one command decode to the same pictures (compare `clip.decoded`).
-Their sound does not match bit for bit: samples differ by a few parts in
-32,768, below hearing, so `clip.samples` and the AAC hash differ every time.
+Two takes of one command usually have the same frames, world and cue times. Not
+always: `take-damage` on a phone flies a little differently every time, and a take
+can begin one frame later. So check that both `.frames.jsonl` files agree before
+comparing two takes, and compare takes from one kind of machine only: there the
+pictures decode alike, except that phone takes from two Macs can differ by a
+rounding step no eye sees.
 
-A clip's sound is taken one frame later than its picture, because the game
-holds each impact's sound for the frame a real screen needs to show it, and a
-recorded frame is seen at once. What is left after that is the game's own: see
-the leading silence of its decoded MP3s before calling a hit late.
+Hangar takes on Macs also differ a little in their pictures, below what an eye sees:
+
+- About 30 pixels of the 72 title frames differ by 1 or 2 of 255.
+- In `hangar`, one to eight frames around 445-452, while a module card moves, differ
+  along that card's edge and bar (over 48 dB PSNR). Why is not known. The checker
+  saw it in 8 of 14 takes with the present browser flags and in none of 12 with the
+  old one.
+- Now and then a clip starts one frame later (`frame` of the first line of
+  `<scenario>.frames.jsonl`): 6 of the first 134 hangar takes, none of the last 24.
+
+With the same world the sound is alike
+too, but not always bit for bit, so compare it by difference and not by hash. An
+RMS level under -80 dB passes (`mine-damage` gave -118 dB or `-inf` on Macs, `-inf`
+on Linux arm, and -52 dB between a Mac and Linux arm):
+
+```bash
+ffmpeg -hide_banner -i A/desktop/clips/mine.wav -i B/desktop/clips/mine.wav -filter_complex \
+  "[1]aeval=-val(0)|-val(1)[b];[0][b]amix=normalize=0,astats=measure_perchannel=none" -f null -
+```
+
+The page's own Web Audio graph renders exactly as far as the clock has moved, so
+a sound starts on the frame that asks for it, up to 2.7 ms after it (one audio
+block). The page is told that the sound card is one frame late: a real screen is
+too, and the game then holds no sound back for it. What is left after that is the
+game's own: its limiter and clipper take about 11 ms, and its decoded MP3s have
+leading silence, so look there before calling a hit late.
+
+**Never launch it with `--disable-frame-rate-limit`.** Until 2026-12-23 it had that
+flag, and 24 of 75 hangar takes on Macs stopped for good with `Chromium took no
+picture`, at any frame from 10 to 701. Two things met. Playwright turns on
+`CDPScreenshotNewSurface`, so each picture needs a new frame from the browser. And
+with the flag Chromium 159 sends the next frame only after an answer to the last one:
+a GPU that comes free at the wrong moment sends a frame without a time, which is
+dropped unanswered, so no other ever comes. Asking for the picture again or
+repainting the page does not help. Without the flag a timer sends the next frame
+anyway: 59 takes, no stall. (With the flag but `PLAYWRIGHT_LEGACY_SCREENSHOT=1`, 24
+takes did not stall either; that hides the lost frame, it does not prevent it.) A picture on a
+Mac takes about 30 ms longer than before; Linux arm is as fast as before. A page that
+still gives no picture for a minute fails the recording.
 
 **What it cannot show.** Real frame times, stalls, the quality governor and
 input lag (every frame takes exactly 1/60 s by construction), and play over a
@@ -526,8 +586,11 @@ node remote/remote.mjs capture --checkout /home/user/wt-p3-rocks \
   --harness /home/user/GeoRoids/.gauntlet/aaa-2-5d/harness \
   --scenarios mine-damage,rock-field --profiles desktop,phone --out DIR
 # Any script or shell command from the target tree; files it leaves in --collect land in DIR.
-node remote/remote.mjs run --checkout /home/user/wt-p3-rocks --out DIR --collect shots --stack \
-  -- 'node scratch/check.mjs --url "$HARNESS_BASE_URL" --out shots'
+node remote/remote.mjs run --checkout /home/user/wt-p3-rocks --out DIR --collect results \
+  -- 'mkdir -p results; npx astro sync --config config/app/astro.ts > results/sync.log 2>&1'
+# Your own scratch script, unedited, playing or probing the live game.
+node remote/remote.mjs play --checkout /home/user/wt-p3-rocks --client-port 4470 \
+  --files SCRATCH/critic-p3r4 --out DIR -- node play2.mjs desktop
 ```
 
 `capture` gives every scenario and profile its own machine, all at once, waits,
@@ -543,18 +606,46 @@ off, the `fetch RUN_ID --out DIR` line it printed collects the files.
 - **Everything sent is public.** A capture commit holds the target's tree
   (`--commit REV`, or `--checkout DIR` with its uncommitted tracked edits)
   without `.gauntlet/` or its workflows, plus the harness's scripts from
-  `--harness` (default: the one you run) with their edits. Untracked files stay
+  `--harness` (default: the one you run; for `play`, the lead checkout's, because
+  scratch scripts name that one) with their edits. The scripts in `remote/`
+  always come from the folder you run. Untracked files stay
   here unless `--add` names them. `--dry-run` lists what would go.
 - Commits go on top of `gauntlet/aaa-2-5d-capture-runs`, never forced, built on
   a private index, so no working tree or index in use changes. The branch holds
   no workflow but `remote/workflow.yml`, so a push starts nothing else. Files
   stay on GitHub for 2 days.
-- `run` sets `HARNESS_DIR`, and with `--stack` starts the client and server and
-  sets `HARNESS_BASE_URL` and `HARNESS_CLIENT_PORT`. `--each a,b` runs the
-  command once per word, each on its own machine, as `$REMOTE_CASE`, into
-  `DIR/<word>/`. Use `--runner x64` for what needs Linux, such
-  as the `e2e` suite: `npm run build && TEST_SUITE=e2e npx vitest run --config
-  config/testing/vitest.ts tests/game/flight.test.ts`.
+- `play` runs a command in the first `--files` folder, on Linux unless `--runner
+  mac`, with the checkout, the lead harness, `/opt/pw-browsers`,
+  `/opt/node-tools` and the scratch files at the paths they have here, and the
+  same empty folders to write in. There is one harness there: the checkout's own
+  path holds the lead's too, and the command names the scripts that differ from
+  the ones here (`--harness DIR` sends another). `live-slot.sh` and
+  `gate-slot.sh` just run their command. `--client-port N` starts the stack
+  there; `--build FOLDER` builds the client into a scratch folder for scripts
+  that serve one.
+- `play` on Linux runs on `x64` and draws WebGL with Mesa's lavapipe, whatever
+  swiftshader flags the script passes, because Chromium's own software WebGL
+  cannot carry three pages (table below). Its pictures look the same but are not
+  the same pixels, so `capture` and `run`, and with them the stepped recordings,
+  keep Chromium's own.
+- `play` sends only scripts, and data files beside one that names them. It
+  lists what goes and what stays. Python venvs, packages, other checkouts,
+  scripts named like a verdict, findings, a critique, secrets or credentials, and
+  data files also when named like a report, notes or a key stay; scripts named
+  `report`, `notes` or `keys` do go. A script or command that holds what looks
+  like a key is refused. That check catches honest mistakes only: read the list.
+- `play` returns to `DIR` what the script wrote, laid out as in its folder.
+  Files it wrote elsewhere in `/tmp`, in `os.tmpdir()`, under `/home/user` (the
+  checkout and the lead checkout, git-ignored files too) or in its home folder
+  land in `DIR/elsewhere/` under their full path. Not returned: links,
+  `node_modules`, `.git`, the checkout's `dist` and `.astro`, hidden files of the
+  home folder, and anything elsewhere. `remote-logs/play.log` holds what it
+  printed. The command exits with the script's exit code, or 124 at
+  `--minutes`. `DIR` must be new or empty, unless it is the script's own folder.
+- `run` sets `HARNESS_DIR`. `--each a,b` runs the command once per word, each on
+  its own machine, as `$REMOTE_CASE`, into `DIR/<word>/`. Use `--runner x64` for
+  what needs Linux, such as the `e2e` suite: `npm run build && TEST_SUITE=e2e npx
+  vitest run --config config/testing/vitest.ts tests/game/flight.test.ts`.
 - `--stack-args` needs the `=` form, because its value starts with a dash:
   `--stack-args='--netem --delay 150'`.
 - A job whose install failed, or that GitHub stopped at its own limit, returns
@@ -567,7 +658,7 @@ off, the `fetch RUN_ID --out DIR` line it printed collects the files.
   stack's logs in `DIR/remote-logs/<job>/`; the end of `server.log` is also
   printed when it fails. `--minutes N` (default 15) limits the job's own work:
   at the limit the runner stops it and returns the frames, collected files and
-  logs written so far, but no clip or summary. GitHub's own limit is 10 minutes
+  logs written so far, but no clip or summary. GitHub's own limit is 30 minutes
   later, to leave room for installing; a job it stops returns nothing.
 - A free account runs five Mac jobs at a time, shared by every agent, so ask
   only for the scenarios you will look at; the rest queue.
@@ -582,6 +673,21 @@ in the finished clip (which holds at most 25):
 | `arm` (ubuntu-24.04-arm, 4 cores) | SwiftShader | 1.2 / - | 2.5 / - | rock never broke |
 | `x64` (ubuntu-24.04, 4 cores) | SwiftShader | 1.0 / - | 1.3 / - | rock never broke |
 | this container, same day | SwiftShader | 1.8 / - | 2.7 / - | rock never broke or broke early |
+
+What `play` gets on Linux: one browser with three pages of the live game (1440x900,
+390x844 at 3x, 844x390 at 2x), measured the same day. "Third page" is the time
+until its Enter button works; frames are per second and page once all three play.
+
+| WebGL drawn by | `x64`: third page / frames | `arm`: third page / frames |
+| --- | --- | --- |
+| Chromium's SwiftShader, scripts' flags obeyed | over 120 s / - | over 120 s / - |
+| the same, their swiftshader flags dropped | 40 s / 0.2-0.3 | 68 s / 0.2-0.4 |
+| Mesa's lavapipe, flags dropped (what `play` uses) | 14-18 s / 0.8-1.8 | 20-28 s / 0.7-0.8 |
+
+At one frame a second a script can click and take pictures, but it cannot judge
+motion or fly well: use `--runner mac` for that, and for a script that moves the
+crew with `Session.stage` in the middle of play, which can fail there with "The
+staged crew did not stay put".
 
 Before judging a clip from a Mac:
 

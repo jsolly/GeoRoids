@@ -4,16 +4,22 @@
 //
 //   node remote/remote.mjs capture [--checkout DIR | --commit REV] --out DIR
 //     [--profiles desktop,phone] [--scenarios all|mine,tow] [any other capture.mjs option]
-//   node remote/remote.mjs run [--checkout DIR | --commit REV] --out DIR --collect DIR [--stack]
+//   node remote/remote.mjs run [--checkout DIR | --commit REV] --out DIR --collect DIR
 //     [--each A,B] -- node path/in/the/tree.mjs --its options
+//   node remote/remote.mjs play --checkout DIR --files FOLDER[,FILE] --out DIR
+//     [--client-port N] [--build FOLDER] -- node your-script.mjs --its options
 //   node remote/remote.mjs fetch RUN_ID --out DIR
 //
-//   --harness DIR    harness files to use, uncommitted edits included (default: this harness)
+//   --harness DIR    harness files to use, uncommitted edits included (default: this harness; play:
+//                    the lead checkout's, which scratch scripts name)
 //   --add A,B        untracked files of the checkout to send as well
-//   --stack-args S   options for `stack.mjs start`, as one string
+//   --stack-args S   (capture, play) options for `stack.mjs start`, as one string
 //   --each A,B       (run) one machine per word: the command reads it as $REMOTE_CASE and its
 //                    files land in OUT/<word>/
-//   --runner NAME    mac (default) | mac26 | x64 | arm; only the Macs have a graphics card
+//   --files A,B      (play) scratch scripts to send; the command runs, unedited, in the first folder
+//   --client-port N  (play) start the checkout's client and server at the port the script expects
+//   --build FOLDER   (play) build the checkout's client into this scratch folder first
+//   --runner NAME    mac | mac26 | x64 | arm (default: mac; play: x64); only Macs have a graphics card
 //   --draw-crew      (capture) let the extra pilots' unseen pages draw too
 //   --minutes N      time limit of each job's own work (default 15); what it has by then comes back
 //   --no-wait        print the run and stop; `fetch` collects it later
@@ -37,11 +43,12 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, relative, resolve } from 'node:path';
+import { basename, dirname, extname, join, relative, resolve } from 'node:path';
 import process from 'node:process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs, promisify } from 'node:util';
 import { intArg, listArg, log, run, sleep } from '../util.mjs';
+import { chooseFiles, missingThere, NOT_RETURNED, SCRATCH_IN_TREE } from './scratch.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = 'jsolly/GeoRoids';
@@ -63,13 +70,15 @@ const NAME = /^[a-z0-9][a-z0-9-]*$/u;
 const EXAMPLE_MATRIX = /^( +job: ).*$/mu;
 const SCRIPT_FILE = /\.(?:mjs|sh|py)$/u;
 const TIMED_OUT = /exceeded the maximum execution time/u;
+const LOCAL_PORT = /\b(?:127\.0\.0\.1|localhost):[\d$]/u;
 const LOG_STAMP = /^\d{4}-\d\d-\d\dT[\d:.]+Z /gmu;
 const POLL_MS = 10_000;
+const MOST_LISTED = 40;
 /**
  * Minutes GitHub's limit leaves around the job's own: installing, then sending the files back. A
  * job that hits GitHub's limit returns nothing, so runner.mjs has to stop first.
  */
-const SPARE_MINUTES = 10;
+const SPARE_MINUTES = 30;
 /** GitHub ends every job after six hours. */
 const MOST_MINUTES = 360 - SPARE_MINUTES;
 const TRAILERS = `Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
@@ -82,7 +91,6 @@ const SEND_OPTIONS = {
   commit: TEXT,
   harness: TEXT,
   add: TEXT,
-  'stack-args': TEXT,
   runner: TEXT,
   minutes: TEXT,
   'no-wait': FLAG,
@@ -90,8 +98,21 @@ const SEND_OPTIONS = {
 };
 /** Options this tool reads itself; `capture` hands every other one to capture.mjs. */
 const OWN_OPTIONS = {
-  capture: { ...SEND_OPTIONS, profiles: TEXT, scenarios: TEXT, 'draw-crew': FLAG },
-  run: { ...SEND_OPTIONS, collect: TEXT, each: TEXT, stack: FLAG },
+  capture: {
+    ...SEND_OPTIONS,
+    profiles: TEXT,
+    scenarios: TEXT,
+    'stack-args': TEXT,
+    'draw-crew': FLAG,
+  },
+  run: { ...SEND_OPTIONS, collect: TEXT, each: TEXT },
+  play: {
+    ...SEND_OPTIONS,
+    files: TEXT,
+    'client-port': TEXT,
+    'stack-args': TEXT,
+    build: TEXT,
+  },
   fetch: { out: TEXT },
 };
 
@@ -164,16 +185,22 @@ function indexTarget(git, options, checkout, indexFile) {
   return { commit, edited: edited === '' ? [] : edited.split('\n') };
 }
 
+function harnessScripts(harness) {
+  return readdirSync(harness).filter((name) => SCRIPT_FILE.test(name));
+}
+
 /** The files the runner needs from the harness: its scripts, and this folder's own. */
 function harnessFiles(harness) {
-  const files = readdirSync(harness)
-    .filter((name) => SCRIPT_FILE.test(name))
-    .map((name) => [join(harness, name), `${HARNESS_IN_TREE}/${name}`]);
+  const files = harnessScripts(harness).map((name) => [
+    join(harness, name),
+    `${HARNESS_IN_TREE}/${name}`,
+  ]);
   for (const name of [
     'runner.mjs',
     'picture.mjs',
     'sound-lag.mjs',
     'undrawn-crew.mjs',
+    'scratch.mjs',
     'setup.mjs',
   ]) {
     files.push([join(HERE, name), `${HARNESS_IN_TREE}/remote/${name}`]);
@@ -184,15 +211,17 @@ function harnessFiles(harness) {
 /**
  * The tree to push: the target without `.gauntlet` (plans, reference stills and verdicts stay
  * here) and without its workflows (so this push can start no other), plus the harness, the
- * request and the capture workflow.
+ * request, the capture workflow and an agent's scratch files.
  */
-function buildTree(git, harness, request) {
+function buildTree(git, harness, request, scratchFiles) {
   const dropped = git(['ls-files', '-z', '--', ':(top).gauntlet', ':(top).github/workflows']);
   git(['update-index', '--force-remove', '-z', '--stdin'], { input: dropped });
-  const put = (path, blob) =>
-    git(['update-index', '--add', '--cacheinfo', `100644,${blob},${path}`]);
-  for (const [from, to] of harnessFiles(harness)) {
-    put(to, git(['hash-object', '-w', '--no-filters', '--', from]));
+  const put = (path, blob, mode = '100644') =>
+    git(['update-index', '--add', '--cacheinfo', `${mode},${blob},${path}`]);
+  const scratch = scratchFiles.map((file) => [file, `${SCRATCH_IN_TREE}${file}`]);
+  for (const [from, to] of [...harnessFiles(harness), ...scratch]) {
+    const mode = statSync(from).mode & 0o100 ? '100755' : '100644';
+    put(to, git(['hash-object', '-w', '--no-filters', '--', from]), mode);
   }
   const write = (path, text) => put(path, git(['hash-object', '-w', '--stdin'], { input: text }));
   write(`${HARNESS_IN_TREE}/remote/request.json`, `${JSON.stringify(request, null, 2)}\n`);
@@ -318,10 +347,10 @@ async function unpack(artifact, out) {
       }
     }
     copyPlainFiles(from, out, recorded ? 'summary.json' : null);
-    if (recorded) {
-      return await mergeSummary(JSON.parse(readFileSync(join(from, 'summary.json'), 'utf8')), out);
-    }
-    return null;
+    const taken = recorded
+      ? await mergeSummary(JSON.parse(readFileSync(join(from, 'summary.json'), 'utf8')), out)
+      : null;
+    return { taken, played: job.played };
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }
@@ -392,9 +421,18 @@ async function findRun(commit) {
   throw new Error(`GitHub started no run for ${commit} on ${BRANCH}`);
 }
 
-function jobLine(job, ok, taken) {
+function jobLine(job, ok, { taken, played } = {}) {
   const seconds = Math.round((Date.parse(job.completed_at) - Date.parse(job.started_at)) / 1000);
-  const parts = [ok ? 'ok  ' : 'FAIL', job.name.padEnd(28), `${seconds}s`];
+  const good = ok && !played?.exitCode;
+  const parts = [good ? 'ok  ' : 'FAIL', job.name.padEnd(28), `${seconds}s`];
+  if (played) {
+    parts.push(
+      `script started ${played.startedAfter}s after the command`,
+      `ran ${played.seconds}s`,
+      `exit ${played.exitCode}`,
+      `${played.files.length} files`
+    );
+  }
   if (taken) {
     const { clip } = taken;
     parts.push(
@@ -427,12 +465,12 @@ async function collect(runId, out) {
         empty.add(job.id);
         continue;
       }
-      const taken = artifact === undefined ? null : await unpack(artifact, out);
+      const back = artifact === undefined ? undefined : await unpack(artifact, out);
       // Every job sends back at least its log folder, so one with no files has failed.
       const ok = job.conclusion === 'success' && artifact !== undefined;
       const outcome = `${job.conclusion}${artifact === undefined ? ', but it left no files' : ''}`;
-      const line = jobLine(job, ok, taken);
-      done.set(job.id, { job, ok, outcome, line });
+      const line = jobLine(job, ok, back);
+      done.set(job.id, { job, ok, outcome, line, played: back?.played });
       log(`${done.size}/${jobs.length} ${line}`);
     }
     if (status === 'completed' && done.size === jobs.length) {
@@ -442,6 +480,14 @@ async function collect(runId, out) {
   }
   const results = [...done.values()].toSorted((a, b) => a.job.name.localeCompare(b.job.name));
   process.stdout.write(`${results.map(({ line }) => line).join('\n')}\n\nfiles: ${out}\n`);
+  for (const { played } of results.filter((result) => result.played)) {
+    const more = played.files.length - MOST_LISTED;
+    const rest = more > 0 ? [`and ${more} more, all named in remote-logs/play.json`] : [];
+    const listed = [...played.files.slice(0, MOST_LISTED), ...rest];
+    process.stdout.write(`  ${listed.join('\n  ')}\nnot returned if written: ${NOT_RETURNED}\n`);
+    process.stdout.write(`\n${readFileSync(join(out, played.output), 'utf8')}`);
+    process.exitCode = played.exitCode;
+  }
   const failed = results.filter(({ ok }) => !ok);
   for (const { job, outcome } of failed) {
     process.stderr.write(`\n--- ${job.name}: ${outcome} (${job.html_url})\n`);
@@ -534,8 +580,69 @@ function requireOption(options, name) {
   return options[name];
 }
 
+/** The harness of the checkout every worktree belongs to: scratch scripts name that one. */
+function leadHarness(checkout) {
+  const common = ['rev-parse', '--path-format=absolute', '--git-common-dir'];
+  const { stdout } = run('git', ['-C', checkout, ...common]);
+  return join(dirname(stdout.trim()), HARNESS_IN_TREE);
+}
+
+/** Say so when a harness that the scripts can name here is not what they will find there. */
+function tellOtherHarness(path, sent) {
+  if (!existsSync(path)) {
+    return;
+  }
+  const names = new Set([...harnessScripts(path), ...harnessScripts(sent)]);
+  const read = (file) => (existsSync(file) ? readFileSync(file, 'utf8') : null);
+  const other = [...names].filter((name) => read(join(path, name)) !== read(join(sent, name)));
+  if (other.length > 0) {
+    log(
+      `on GitHub, ${path} is a copy of ${sent}; the one here differs in ${other.join(', ')} (--harness DIR sends another)`
+    );
+  }
+}
+
+/** The scratch scripts to send, told to the agent before they are, and what the runner lays out. */
+function scratchRequest(options, checkout, harness, lead, command) {
+  const { cwd, files, folders, kept, text } = chooseFiles(listArg(options.files, []), command);
+  log(`sending these scripts, which become public:\n  ${files.join('\n  ')}`);
+  for (const [reason, paths] of kept) {
+    const kinds = [...new Set(paths.map((path) => extname(path) || basename(path)))];
+    const which = paths.map((path) => relative(cwd, path));
+    log(
+      `stays here, ${reason}: ${paths.length > 5 ? `${paths.length} files (${kinds.join(' ')})` : which.join(', ')}`
+    );
+  }
+  const own = join(checkout, HARNESS_IN_TREE);
+  for (const path of new Set([lead, own])) {
+    tellOtherHarness(path, harness);
+  }
+  const links = [
+    [checkout, '.'],
+    [harness, HARNESS_IN_TREE],
+    [lead, HARNESS_IN_TREE],
+  ];
+  const missing = missingThere(text, [...links.map(([path]) => path), own, ...files, cwd]);
+  if (missing.length > 0) {
+    log(
+      `the scripts also name these, which will not be there (a folder below /tmp will be, but empty):\n  ${missing.join('\n  ')}`
+    );
+  }
+  if (options['client-port'] === undefined && LOCAL_PORT.test(text)) {
+    log(
+      'WARNING: no stack will be started, because --client-port is missing, but the scripts name a port of this machine; unless they start its server themselves, stop this and add --client-port N'
+    );
+  }
+  // The script may write to any of them.
+  folders.push(
+    ...missing.filter((path) => path.startsWith('/tmp/') && statSync(path).isDirectory())
+  );
+  const build = options.build && resolve(options.build);
+  return { files, scratch: { cwd, folders, links, build } };
+}
+
 async function buildRequest(kind, options, words, harness) {
-  const runner = RUNNERS[options.runner ?? DEFAULT_RUNNER];
+  const runner = RUNNERS[options.runner ?? (kind === 'play' ? 'x64' : DEFAULT_RUNNER)];
   if (runner === undefined) {
     throw new Error(`--runner must be one of ${Object.keys(RUNNERS).join(', ')}`);
   }
@@ -565,6 +672,18 @@ async function buildRequest(kind, options, words, harness) {
   if (words.length === 0) {
     throw new Error('Give the command after --');
   }
+  // One word is a shell command line; several are an argument list, quoted back into one.
+  const command =
+    words.length === 1
+      ? words[0]
+      : words.map((word) => `'${word.replaceAll("'", String.raw`'\''`)}'`).join(' ');
+  if (kind === 'play') {
+    const port = options['client-port'] === undefined ? null : intArg(options['client-port']);
+    if (port === null && stackArgs.length > 0) {
+      throw new Error('--stack-args needs --client-port: without a port no stack is started');
+    }
+    return { kind, jobs: [{ id: 'play', ...defaults }], port, stackArgs, command };
+  }
   const cases = onceEach('--each', options.each);
   const odd = cases.find((word) => !NAME.test(word));
   if (odd !== undefined) {
@@ -576,14 +695,8 @@ async function buildRequest(kind, options, words, harness) {
       cases.length === 0
         ? [{ id: 'command', ...defaults }]
         : cases.map((word) => ({ id: `command-${word}`, case: word, ...defaults })),
-    stack: options.stack === true,
-    stackArgs,
     collect: requireOption(options, 'collect'),
-    // One word is a shell command line; several are an argument list, quoted back into one.
-    command:
-      words.length === 1
-        ? words[0]
-        : words.map((word) => `'${word.replaceAll("'", String.raw`'\''`)}'`).join(' '),
+    command,
   };
 }
 
@@ -595,7 +708,7 @@ function harnessOf(options) {
 async function readOptions(kind, args) {
   const own = OWN_OPTIONS[kind];
   if (own === undefined) {
-    throw new Error('Use capture, run or fetch; see "Remote captures" in the harness README');
+    throw new Error('Use capture, run, play or fetch; see "Remote captures" in the harness README');
   }
   if (kind !== 'capture') {
     return parseArgs({ args, options: own, allowPositionals: kind === 'fetch' });
@@ -609,6 +722,26 @@ async function readOptions(kind, args) {
   return parseArgs({ args, options: { ...accepted, ...own } });
 }
 
+/** Old pictures beside a new log mislead. The scripts' own folder may be `out`: agents do that. */
+function checkOut(out, options) {
+  const old = existsSync(out)
+    ? readdirSync(out, { recursive: true }).filter((name) => {
+        const info = lstatSync(join(out, name));
+        // Empty: the shell has just made it for this command's own output.
+        return info.isFile() && info.size > 0;
+      })
+    : [];
+  if (old.length === 0) {
+    return;
+  }
+  const folderOf = (path) =>
+    statSync(path, { throwIfNoEntry: false })?.isFile() ? dirname(path) : path;
+  if (!listArg(options.files, []).some((path) => folderOf(resolve(path)) === out)) {
+    throw new Error(`--out ${out} already holds ${old.length} files; name a new folder`);
+  }
+  log(`${out} keeps its old files: only those listed at the end are from this run`);
+}
+
 async function send(kind, options, words) {
   const checkout = run('git', [
     '-C',
@@ -616,8 +749,17 @@ async function send(kind, options, words) {
     'rev-parse',
     '--show-toplevel',
   ]).stdout.trim();
-  const harness = harnessOf(options);
+  const lead = leadHarness(checkout);
+  const useLead = kind === 'play' && options.harness === undefined && existsSync(lead);
+  const harness = useLead ? lead : harnessOf(options);
   const request = await buildRequest(kind, options, words, harness);
+  request.askedAt = Date.now();
+  let scratchFiles = [];
+  if (kind === 'play') {
+    const chosen = scratchRequest(options, checkout, harness, lead, request.command);
+    scratchFiles = chosen.files;
+    request.scratch = chosen.scratch;
+  }
   const scratch = mkdtempSync(join(tmpdir(), 'harness-remote-'));
   try {
     const index = join(scratch, 'index');
@@ -627,7 +769,7 @@ async function send(kind, options, words) {
       log(`sending ${target.slice(0, 7)} with ${edited.length} uncommitted edits of ${checkout}`);
     }
     request.target = `${target}${edited.length > 0 ? ' with uncommitted edits' : ''}`;
-    const tree = buildTree(git, harness, request);
+    const tree = buildTree(git, harness, request, scratchFiles);
     if (options['dry-run'] === true) {
       process.stdout.write(`${git(['ls-tree', '-r', '--name-only', tree])}\n`);
       return null;
@@ -652,6 +794,12 @@ async function main() {
   if (kind === 'fetch') {
     await collect(intArg(positionals[0]), out);
     return;
+  }
+  if (kind === 'play') {
+    checkOut(out, options);
+    log(
+      'usually 1 to 2 minutes until your script starts (longer if Macs are all busy), then its own time'
+    );
   }
   const commit = await send(kind, options, words);
   if (commit === null) {

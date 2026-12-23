@@ -1426,20 +1426,6 @@ export class CanvasSceneRenderer {
     gradient.addColorStop(1, 'rgba(0,0,0,0.45)');
     ctx.fillStyle = gradient;
     ctx.fillRect(0, 0, width, height);
-    if (frame.damagePulse > 0) {
-      const pulse = ctx.createRadialGradient(
-        width / 2,
-        height / 2,
-        radius * 0.5,
-        width / 2,
-        height / 2,
-        radius
-      );
-      pulse.addColorStop(0, 'rgba(242,41,56,0)');
-      pulse.addColorStop(1, `rgba(242,41,56,${(0.45 * frame.damagePulse).toFixed(3)})`);
-      ctx.fillStyle = pulse;
-      ctx.fillRect(0, 0, width, height);
-    }
   }
 }
 

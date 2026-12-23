@@ -88,15 +88,7 @@ export class HeroHulls {
   >;
   private readonly shadow: Program<'u_view' | 'u_place' | 'u_cast' | 'u_surface' | 'u_alpha'>;
   private readonly quad: Program<
-    | 'u_rect'
-    | 'u_span'
-    | 'u_rim'
-    | 'u_kicker'
-    | 'u_hero'
-    | 'u_bloom'
-    | 'u_bloomGain'
-    | 'u_aspect'
-    | 'u_damage'
+    'u_rect' | 'u_span' | 'u_rim' | 'u_kicker' | 'u_hero' | 'u_bloom' | 'u_bloomGain' | 'u_aspect'
   >;
   private readonly reliefBake: Program<'u_atlas' | 'u_base'>;
   private readonly surfaceBake: Program<'u_relief'>;
@@ -149,7 +141,6 @@ export class HeroHulls {
       'u_bloom',
       'u_bloomGain',
       'u_aspect',
-      'u_damage',
     ]);
     this.reliefBake = this.link(HERO_RELIEF_VERTEX, HERO_RELIEF_FRAGMENT, ['u_atlas', 'u_base']);
     this.surfaceBake = this.link(FULLSCREEN_VERTEX, HERO_SURFACE_FRAGMENT, ['u_relief']);
@@ -405,7 +396,6 @@ export class HeroHulls {
     gl.uniform1i(u.u_bloom, 1);
     gl.uniform1f(u.u_bloomGain, bloomGain);
     gl.uniform1f(u.u_aspect, frame.view.width / frame.view.height);
-    gl.uniform1f(u.u_damage, frame.damagePulse);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.activeTexture(gl.TEXTURE0);

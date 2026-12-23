@@ -1,42 +1,34 @@
 {
-  "kind": "play",
+  "kind": "run",
   "jobs": [
     {
-      "id": "play",
-      "runner": "ubuntu-24.04",
-      "minutes": 15
+      "id": "command-wide-rock-field",
+      "case": "wide-rock-field",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
+    },
+    {
+      "id": "command-wide-mine-damage",
+      "case": "wide-mine-damage",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
+    },
+    {
+      "id": "command-phone-mine-damage",
+      "case": "phone-mine-damage",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
+    },
+    {
+      "id": "command-wide-smash",
+      "case": "wide-smash",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
     }
   ],
-  "port": null,
+  "stack": false,
   "stackArgs": [],
-  "command": "'node' 'bad.mjs'",
-  "askedAt": 1798055371078,
-  "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/remote-play-check/fail",
-    "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/remote-play-check/fail",
-      "/tmp/claude-0/s/855914813762/scratchpad/remote-play-check/fail/elsewhere",
-      "/tmp/claude-0/s/855914813762/scratchpad/remote-play-check/fail/elsewhere/home",
-      "/tmp/claude-0/s/855914813762/scratchpad/remote-play-check/fail/elsewhere/home/user",
-      "/tmp/claude-0/s/855914813762/scratchpad/remote-play-check/fail/elsewhere/home/user/wt-p3-rocks",
-      "/tmp/claude-0/s/855914813762/scratchpad/remote-play-check/fail/elsewhere/tmp",
-      "/tmp/claude-0/s/855914813762/scratchpad/remote-play-check/fail/outdir",
-      "/tmp/claude-0/s/855914813762/scratchpad/remote-play-check/fail/remote-logs"
-    ],
-    "links": [
-      [
-        "/home/user/wt-p3-rocks",
-        "."
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ]
-    ]
-  },
-  "target": "353abde653a18207adc1969ae8c648837cb005ca with uncommitted edits"
+  "collect": "sout",
+  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4",
+  "target": "aa73017b853e02309d42ae4f8a168f33c9ff18e6"
 }

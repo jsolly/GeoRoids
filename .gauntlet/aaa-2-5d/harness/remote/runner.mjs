@@ -144,8 +144,14 @@ function command() {
 const { id, profile, scenario } = job;
 const about = { kind: request.kind, id, profile, scenario, target: request.target, ...machine() };
 writeFileSync(join(logs, `${id}.json`), `${JSON.stringify(about, null, 2)}\n`);
-if (request.kind === 'capture') {
-  capture();
-} else {
-  command();
+try {
+  if (request.kind === 'capture') {
+    capture();
+  } else {
+    command();
+  }
+} catch (error) {
+  // Without a stack trace, which would push the tool's own last words out of the reported tail.
+  process.stderr.write(`${error.message}\n`);
+  process.exitCode = 1;
 }

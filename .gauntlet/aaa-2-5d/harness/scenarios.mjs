@@ -249,8 +249,9 @@ const FIELD = [
   [-380, -110, 'crystal', 22, 0.015, {}],
   [-300, -380, 'ice', 70, -0.002, { look: 1 }],
   [-220, 140, 'ice', 16, 0.025, {}],
-  [-420, 320, 'ice', 28, 0.006, { drift: [0.45, 0], look: 3 }],
-  [-220, 320, 'rubble', 30, -0.008, { drift: [-0.45, 0], look: 2 }],
+  // They meet about 7 s after staging, so a clip that starts once the scene has settled shows it.
+  [-620, 320, 'ice', 28, 0.006, { drift: [0.42, 0], look: 3 }],
+  [-220, 320, 'rubble', 30, -0.008, { drift: [-0.42, 0], look: 2 }],
   [200, 300, 'metal', 30, 0.006, { name: 'left-target', health: 100_000 }],
   [330, -250, 'ice', 40, -0.006, { look: 2 }],
   [300, -120, 'metal', 24, 0.01, { drift: [0, -0.3], look: 3 }],
@@ -350,6 +351,38 @@ export const scenarios = {
       { action: 'wait', ms: 1500 },
       { action: 'capture', name: 'spawned' },
     ],
+  },
+
+  'title-launch-hauler': {
+    description: 'Hauler chosen on the title, Enter Universe, the launch, and first movement.',
+    observerKit: 'hauler',
+    join: 'manual',
+    steps: [
+      { action: 'selectShip', kit: 'hauler', settleMs: 1500 },
+      { action: 'capture', name: 'picker-hauler' },
+      { action: 'mark', name: 'clip-start-join' },
+      { action: 'joinCrew', skipFlyIn: false },
+      { action: 'wait', ms: 1500 },
+      { action: 'capture', name: 'spawned' },
+      { action: 'cruise', ms: 2500, radius: 260 },
+      { action: 'capture', name: 'moving' },
+    ],
+  },
+
+  'hangar-hero-scout': {
+    description: 'Title hangar at rest, Scout.',
+    observerKit: 'scout',
+    pilots: 1,
+    join: 'manual',
+    steps: [{ action: 'wait', ms: 1200 }, { action: 'hangarHero', kit: 'scout' }],
+  },
+
+  'hangar-hero-hauler': {
+    description: 'Title hangar at rest, Hauler.',
+    observerKit: 'hauler',
+    pilots: 1,
+    join: 'manual',
+    steps: [{ action: 'wait', ms: 1200 }, { action: 'hangarHero', kit: 'hauler' }],
   },
 
   hangar: {
@@ -543,7 +576,7 @@ export const scenarios = {
     steps: [
       { action: 'wingmen', mode: 'hold', fire: true, targets: ['left-target', 'right-target'] },
       { action: 'capture', name: 'field', delayMs: 900 },
-      { action: 'capture', name: 'field-knock', delayMs: 1500 },
+      { action: 'capture', name: 'field-knock', delayMs: 2300 },
       { action: 'capture', name: 'field-late', delayMs: 1500 },
       {
         action: 'mine',

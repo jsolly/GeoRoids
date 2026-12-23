@@ -991,6 +991,19 @@ export const actions = {
    * The hangar's inventory tabs, from the title: open each in turn and capture it as
    * `tab-<name>` once its first item stands on the stage.
    */
+  async hangarHero(ctx, step) {
+    const { observer } = ctx;
+    const { page } = observer;
+    await observer.selectShip(step.kit);
+    await sleep(900);
+    await observer.press('#open-hangar');
+    await page.locator('[data-hangar]:not([data-backend=""])').waitFor({ timeout: 20_000 });
+    await sleep(2200);
+    await hangarStill(page);
+    await captureIf(ctx, 'hero');
+    return { achieved: true };
+  },
+
   async hangarTabs(ctx, step) {
     const { observer } = ctx;
     const { page } = observer;

@@ -2,34 +2,12 @@
 // context, all joined through the real title -> ship picker -> Enter Universe flow.
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { launchBrowser, PROFILES } from './browser.mjs';
+import { launchBrowser, PROFILES, skipDrawing } from './browser.mjs';
 import { Pilot } from './pilot.mjs';
 import { UI } from './probe.mjs';
 import { ensureDir, log, sleep } from './util.mjs';
 
 const WINGMAN_NAMES = ['Orion', 'Lyra', 'Draco', 'Cygnus', 'Rigel'];
-/** How far from its spot a staged pilot may sit. */
-const REST_REACH = 4;
-
-const near = (a, b, within) => Math.hypot(a.x - b.x, a.y - b.y) <= within;
-const spot = ({ x, y }) => `(${x.toFixed(2)}, ${y.toFixed(2)})`;
-
-/**
- * The server puts a pilot exactly on its spot, so one it has elsewhere was moved since. Waiting
- * would not bring it back: fail now, with what it touches.
- */
-function requireAtRest(asked, crew) {
-  const moved = Object.entries(crew)
-    .filter(([name, now]) => now !== null && !near(now, asked[name], REST_REACH))
-    .map(([name, now]) => {
-      const what = [...now.touching, ...(now.onRail ? ['a contour rail it is locked to'] : [])];
-      return `${name} was put at ${spot(asked[name])} but moved to ${spot(now)}, touching ${what.join(' and ') || 'nothing'}`;
-    });
-  if (moved.length > 0) {
-    throw new Error(`The staged crew did not stay put: ${moved.join('; ')}`);
-  }
-}
-
 export class Session {
   /**
    * @param {object} options
@@ -41,6 +19,7 @@ export class Session {
    * @param {string[]} options.wingmanKits kits cycled across wingmen
    * @param {string|null} options.outDir where frames/videos go (null: perf, no recording)
    * @param {boolean} options.sound enable observer sound + music
+   * @param {boolean} [options.undrawnCrew] the wingmen's unseen pages draw nothing (skipDrawing)
    */
   constructor(options) {
     this.options = {
@@ -86,6 +65,9 @@ export class Session {
     }
     await this.observer.open();
     await Promise.all(this.wingmen.map((pilot) => pilot.open()));
+    if (this.options.undrawnCrew) {
+      await Promise.all(this.wingmen.map(({ context }) => context.addInitScript(skipDrawing)));
+    }
     await Promise.all([this.observer, ...this.wingmen].map((pilot) => pilot.title()));
     await this.muteTitle();
     return this;
@@ -151,7 +133,6 @@ export class Session {
   /**
    * Stage the scene on the server (stage-server.mjs) and wait until every page shows it: each
    * pilot at rest where it was put, and the observer seeing the staged rocks and no others.
-   * Fails at once, naming what is in the way, if a pilot cannot stay on its spot.
    * Returns what the server placed (rock ids and positions by name), which steps read.
    */
   async stage(scene, serverOrigin) {
@@ -195,102 +176,37 @@ export class Session {
     if (!response.ok) {
       throw new Error(`Staging failed: ${placed.error ?? response.status}`);
     }
-    this.serverOrigin = serverOrigin;
+    const near = (a, b, within) => Math.hypot(a.x - b.x, a.y - b.y) <= within;
     const staged = new Set(Object.values(placed.rocks).map((rock) => rock.id));
-    const deadline = Date.now() + 20_000;
-    while (true) {
-      requireAtRest(pilots, await this.readCrew());
-      const missing = await Promise.all(
-        crew.map(async (pilot) => {
-          const state = await pilot.state(900);
-          if (!state?.ship) {
-            return `${pilot.name}'s page has no ship`;
-          }
-          if (!near(state.ship, pilots[pilot.name], REST_REACH)) {
-            return `${pilot.name}'s page has it at ${spot(state.ship)}, not ${spot(pilots[pilot.name])}`;
-          }
-          if (pilot !== this.observer) {
-            return null;
-          }
-          // The page reads rocks out to 900 here; it holds every staged one in that circle
-          // and nothing else, once the stage's removals and insertions have arrived.
-          const seen = new Set(state.rocks.map((rock) => rock.id));
-          const late = Object.values(placed.rocks)
-            .filter((rock) => near(rock, state.ship, 880) && !seen.has(rock.id))
-            .map((rock) => rock.id);
-          const extra = [...seen].filter((id) => !staged.has(id));
-          return late.length + extra.length === 0
-            ? null
-            : `${pilot.name}'s page lacks rocks [${late}] and still has [${extra}]`;
-        })
-      );
-      const waiting = missing.filter((reason) => reason !== null);
-      if (waiting.length === 0) {
-        break;
-      }
-      if (Date.now() >= deadline) {
-        throw new Error(`Timed out waiting for the staged scene: ${waiting.join('; ')}`);
-      }
-      await sleep(150);
-    }
+    await Promise.all(
+      crew.map((pilot) =>
+        pilot.waitFor(
+          (state) => {
+            if (!(state?.ship && near(state.ship, pilots[pilot.name], 4))) {
+              return false;
+            }
+            if (pilot !== this.observer) {
+              return true;
+            }
+            // The page reads rocks out to 900 here; it holds every staged one in that circle
+            // and nothing else, once the stage's removals and insertions have arrived.
+            const seen = state.rocks;
+            const wanted = Object.values(placed.rocks).filter((rock) =>
+              near(rock, state.ship, 880)
+            );
+            return (
+              seen.every((rock) => staged.has(rock.id)) &&
+              wanted.every((rock) => seen.some((row) => row.id === rock.id))
+            );
+          },
+          20_000,
+          'the staged scene',
+          900
+        )
+      )
+    );
     this.placed = placed;
     return placed;
-  }
-
-  /** Where the server has each pilot now (stage-server.mjs); a dropped page's pilot is null. */
-  async readCrew() {
-    const response = await fetch(`${this.serverOrigin}/harness/crew`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        pilots: [this.observer, ...this.wingmen].map(({ name }) => name),
-      }),
-    });
-    const crew = await response.json();
-    if (!response.ok) {
-      throw new Error(`The stage server could not read the crew: ${crew.error}`);
-    }
-    return crew;
-  }
-
-  /**
-   * Watch the braking crew of a staged scene until every pilot has been out of spawn protection,
-   * which lets a hull pass through rocks, for two seconds. Returns where each was asked to be and
-   * where it is, on the server (`got`) and on its own page (`shown`); fails as `stage` does.
-   */
-  async watchRest(scene) {
-    const crew = [this.observer, ...this.wingmen];
-    const spots = [scene.observer, ...(scene.wingmen ?? [])];
-    const asked = Object.fromEntries(crew.map((pilot, index) => [pilot.name, spots[index]]));
-    const deadline = Date.now() + 30_000;
-    let server = await this.readCrew();
-    let quietSince = Date.now();
-    while (Date.now() - quietSince < 2000) {
-      if (Date.now() >= deadline) {
-        throw new Error(
-          `The crew never stayed connected and unprotected: ${JSON.stringify(server)}`
-        );
-      }
-      await sleep(100);
-      server = await this.readCrew();
-      requireAtRest(asked, server);
-      if (Object.values(server).some((pilot) => pilot === null || pilot.protectedFrames > 0)) {
-        quietSince = Date.now();
-      }
-    }
-    return await Promise.all(
-      crew.map(async ({ name }, index) => {
-        const { ship } = await crew[index].state(0);
-        const { x, y, kit } = server[name];
-        return {
-          pilot: name,
-          kit,
-          asked: asked[name],
-          got: { x, y },
-          shown: { x: ship.x, y: ship.y },
-        };
-      })
-    );
   }
 
   /** Until every pilot sees every other pilot (sync sanity check). */

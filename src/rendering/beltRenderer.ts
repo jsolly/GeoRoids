@@ -4,7 +4,6 @@ import type { Position, TerrainSpider } from '../../shared-types';
 import type { Roid } from '../entities/roid/Roid';
 import { getSpiderField } from '../physics/terrain/spiderSession';
 import { canvasManager } from './canvasSurface';
-import { labelFont } from './hud/hudStyle';
 
 let recovery: readonly BeltRecoveryWarning[] = [];
 
@@ -151,9 +150,6 @@ export function drawBeltEncounters(pilot: Position, roids: readonly Roid[]): voi
     ctx.arc(0, 0, warning.size + 18 * (1 - progress), 0, Math.PI * 2);
     ctx.stroke();
     ctx.setLineDash([]);
-    ctx.font = labelFont(12 / scale);
-    ctx.textAlign = 'center';
-    ctx.fillText('REFORMING · KEEP CLEAR', 0, -warning.size - 16 / scale);
     ctx.restore();
   }
   const byId = new Map(roids.map((roid) => [roid.id, roid]));

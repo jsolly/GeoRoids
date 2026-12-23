@@ -7,12 +7,12 @@
       "minutes": 15
     }
   ],
-  "port": 4555,
+  "port": 4480,
   "stackArgs": [],
-  "command": "'./peek.sh' 'a b' 'c\"d'",
-  "askedAt": 1798039464020,
+  "command": "'node' 'play.mjs'",
+  "askedAt": 1798039464075,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/remote-play-check/tiny",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/critic-hud-r4b",
     "links": [
       [
         "/home/user/GeoRoids",

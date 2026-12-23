@@ -225,9 +225,8 @@ export async function useStack(clientPort) {
       `No running harness stack on client port ${clientPort}. A stack stops when a recording on it is killed, or when nobody has used it for its --live-minutes. Start one: node ${join(HARNESS_DIR, 'stack.mjs')} start --client-port ${clientPort} --checkout DIR`
     );
   }
-  if (await hold(state.processes.keeper)) {
-    requireFreeSpace(harnessStateRoot());
-  }
+  requireFreeSpace(harnessStateRoot());
+  await hold(state.processes.keeper);
   return state;
 }
 

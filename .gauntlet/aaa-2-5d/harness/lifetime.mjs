@@ -99,10 +99,10 @@ export function keep({ liveMs, stop }) {
 
 const held = new Set();
 
-/** Tie the stack to this process until it exits. Returns false when it already was. */
+/** Tie the stack to this process until it exits. */
 export async function hold(keeper) {
   if (held.has(keeper.pid)) {
-    return false;
+    return;
   }
   const socket = connect(keeper.port, '127.0.0.1');
   await once(socket, 'connect');
@@ -121,7 +121,6 @@ export async function hold(keeper) {
       socket.write('done\n');
     }
   });
-  return true;
 }
 
 /** Ask the keeper to stop its stack; resolves with what it stopped once all of it is gone. */

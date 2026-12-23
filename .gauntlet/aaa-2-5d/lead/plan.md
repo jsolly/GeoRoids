@@ -153,6 +153,7 @@ Builders and critics act on these; the lead adopts the tools in `docs/asset-pipe
 - **After you merge the lead (ece261c or later), run `npm ci` in your worktree.** `main` came in with newer packages, and Biome 2.6.10 now rejects `.sort()` without a compare function, a truthiness test on a `find()` result (`if (rock)`; write `if (rock !== undefined)`) and a return type wider than what the function returns. Run `npm run check:lint` before you commit.
 
 - **`harness.lock` is only for recordings and live play.** On 2026-12-22 it had 13 jobs waiting, some for an hour. Run Vitest, `e2e` tests included, through `gate-slot.sh`: those scenarios step the world by hand, so a busy machine cannot change their result. Start a stack (`stack.mjs start`) with no lock, before you queue. Hold the lock for one capture command at a time, and queue only the scenarios you will look at.
+- **Run the full test suite on GitHub:** `harness/remote/test-suite.sh CHECKOUT OUT`, in the background. Nine machines, 129 tests, under 3 minutes (2026-12-23), against timeouts and a queue here. Exit 0 means every part passed. Run only the one or two test files you are working on locally, through `gate-slot.sh`. Uncommitted edits are sent and become public.
 - **Install once per worktree.** `.cursor/install-app.sh` deletes and reinstalls every package each time, so nothing in that checkout can run meanwhile. Run it only in a new worktree or after the lockfile changes, and never in the lead checkout while others record from it. Node and the repo's tools are already on `PATH`; every other command and commit needs no setup line.
 
 ## Restarted after the usage limit (2026-12-23 04:00)
@@ -163,6 +164,15 @@ Running agents were cut off at about 03:33 and start again with the same prompt.
 - **Built, waiting for a recording:** p3-rocks r4 (7be8561), p14-hud r4 (7e845d7), audio r8 (3de3dff). p2-ships r4 is recorded and waits for its critic. p16-hangar r4 (398a22f) needs its last checks.
 - **The joined game is GitHub's `gauntlet/aaa-2-5d` at 937f940**, newer than this checkout. Tool commands must carry `toolSequence` and player rows must carry `toolAck`: protocol v4 rejects messages without them. Handle this when you merge.
 - **Save unfinished work often**: commit what is sound, so the next cut-off loses little.
+
+## One owner for work two critics asked for (round 5, 2026-12-23)
+
+- **Meteors** (owner: HUD). The HUD critic saw them as thin hollow orange rings that look like pickups, while the radar shows red triangles, and all three pilots went down in both clips. The HUD branch draws the solid, lit, burning body and tail in the world, and the one warning language around it: same red and triangle in the world, on the radar and at the screen edge, at least a second before the hit. No other branch changes how a meteor looks.
+- **Hull paint in play** (owner: ships). **Hull paint on the title and hangar stages** (owner: title, for the shared stage lighting and hero hulls). Critics of both asked for the same thing: dark, middle and light masses, worn paint, warm furnace light. The hangar branch merges the title's version instead of writing a second one.
+
+## Formatting: always pass this repository's settings
+
+A bare `npx biome` or `npx prettier` finds no settings here and silently uses its own style; one such run rewrote about 500 files on 2026-12-23. Use `npm run format`, or `npx biome check --write --config-path=config/quality/biome.settings.jsonc <your files>` and `npx prettier --config config/quality/prettier.json --write <your files>`. Name only files you changed. If it happened to you, run the same command with the settings and confirm that `git diff --stat` shows only your own work.
 
 ## Game faults the frame-by-frame recorder exposed (2026-12-23)
 

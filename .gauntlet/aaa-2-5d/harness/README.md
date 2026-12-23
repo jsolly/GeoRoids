@@ -137,7 +137,8 @@ node stack.mjs stop --client-port 4310
 `session.mjs` drives one co-op session in a single Chromium:
 
 - an **observer** pilot (recorded) in its own context: `desktop` 1440x900 at
-  DPR 1, or `phone` 390x844 at DPR 3 with `isMobile`, `hasTouch` and a phone
+  DPR 1, `wide`, the same desktop at 1600x900 for blind clips against 16:9 games
+  (only when named), or `phone` 390x844 at DPR 3 with `isMobile`, `hasTouch` and a phone
   user agent, steering and firing through real CDP touch events;
 - **wingmen** (default 2, so 3 pilots in all) in their own contexts at a small
   desktop-layout viewport, only in scenarios that show them. They mix Scout and
@@ -145,8 +146,9 @@ node stack.mjs stop --client-port 4310
   spot and fire at their own staged rock (`hold`).
 
 Every pilot joins through the real title screen, ship picker and **Enter
-Universe** button. The observer turns **Sound** on (it is off by default for
-players) and leaves **Music** at its default; wingmen join muted. Real clicks
+Universe** button. The observer keeps **Sound** and **Music** on, as a new
+player has them; whatever `--no-sound` or `--music off` leaves out is switched
+off as soon as the title is up. Wingmen join muted. Real clicks
 or taps unlock audio. Each scenario gets a fresh server, so no pilot from the
 previous session is in its reconnect grace; a refused or slow join fails the
 run rather than being retried. With a staged scene, every pilot holds the brake
@@ -199,21 +201,21 @@ node capture.mjs --client-port 4310 --out ../harness-out/tow-only \
 | --- | --- | --- |
 | `--client-port N` | 4310 | Stack to play; its game server is restarted before each scenario |
 | `--out DIR` | `../harness-out/capture-<stamp>` | Output root |
-| `--profiles` | `desktop,phone` | Observer profiles |
+| `--profiles` | `desktop,phone` | Observer profiles: `desktop`, `wide` (16:9), `phone` |
 | `--scenarios` | `all` | Comma-separated names |
 | `--pilots N` | 3 | Pilots including the observer |
 | `--render-dpr` | `2` | world resolution of the observer page, held whatever the frame rate; `governed` keeps the real quality governor |
 | `--image-format` | `jpeg` | `jpeg` (quality 90) or `png` |
 | `--max-clip-s N` | 20 | Longer clips keep their last N seconds |
-| `--no-sound` | off | Leave the observer's sound off |
+| `--no-sound` | off | Switch the observer's sound off (and its music, unless `--music on`) |
 | `--music on\|off` | follows sound | Force the observer's Music checkbox: `--music off` isolates effects, `--no-sound --music on` the score |
-| `--keep-raw` | off | Keep Playwright's raw WebM |
+| `--keep-raw` | off | Keep Playwright's raw WebM as `clips/<scenario>.raw.webm` |
 | `--headed` | off | Show the browsers |
 
 Output per profile: `<out>/<profile>/frames/<scenario>--<moment>.jpg` (page
 screenshots: canvas plus game HUD, no browser chrome),
-`<out>/<profile>/clips/<scenario>.mp4` (H.264 + AAC, 25 fps, faststart, no
-metadata), `<out>/<profile>/clips/<scenario>.cues.json` (the cue log, below),
+`<out>/<profile>/clips/<scenario>.mp4` (H.264 in labelled BT.709 + AAC, 25 fps,
+faststart, no metadata), `<out>/<profile>/clips/<scenario>.cues.json` (the cue log, below),
 and `<out>/summary.json` with each run's world (seed, worker,
 spiders, staged), its steps (measurements and notes, no pass or fail), a
 harness `error` if the run itself broke, how many harness
@@ -327,14 +329,14 @@ empty `VITE_WEBSOCKET_URL`) and starts its own server on `--port` (4330).
 | Option | Default | Meaning |
 | --- | --- | --- |
 | `--profiles`, `--scenarios`, `--pilots`, `--seed`, `--no-sound`, `--music` | as `capture.mjs`; scenario `mine` | What to record |
-| `--dpr N` | desktop 1, phone 2 | Device scale of the recorded page |
+| `--dpr N` | desktop and wide 1, phone 2 | Device scale of the recorded page |
 | `--settle S` | 3 | Seconds a staged scene runs before the scenario starts, so ships have finished appearing and the launch music has faded |
 | `--clip-from S` | 0 | Where the clip starts, after the settling |
 | `--clip-seconds S` | the scenario's length | Exactly this much clip: cut off or run on |
 | `--crf N` | 14 | H.264 quality |
 
-Output is laid out as a capture's: `<profile>/clips/<scenario>.mp4`, its cue
-log, `<profile>/frames/`, and beside them `<scenario>.wav` (the sound before
+Output is laid out as a capture's: `<profile>/clips/<scenario>.mp4` (BT.709 as
+well), its cue log, `<profile>/frames/`, and beside them `<scenario>.wav` (the sound before
 AAC) and `<scenario>.frames.jsonl` (each frame's world step, ships, rocks,
 bolts and picture hash). `stepped.json` has one report per run; its
 `clip.motion` says whether time ran evenly: `worldSteps` (the server) and
@@ -530,8 +532,9 @@ node remote/remote.mjs run --checkout /home/user/wt-p3-rocks --out DIR --collect
 
 `capture` gives every scenario and profile its own machine, all at once, waits,
 and leaves `DIR` as `capture.mjs` would have: frames, clips, cue logs and one
-merged `summary.json`. It passes on every other `capture.mjs` option. An option,
-scenario or profile that nothing knows is an error before anything is pushed. It
+merged `summary.json`. It passes on every other `capture.mjs` option except
+`--client-port`. An option, value, scenario or profile that nothing knows, or a
+name given twice, is an error before anything is pushed. It
 prints a line per job and exits 1 with the end of the log of any job that
 failed, or that sent no files back even if GitHub calls it a success. Several
 agents can run it at the same moment, into the same folder too. If it is cut
@@ -552,6 +555,10 @@ off, the `fetch RUN_ID --out DIR` line it printed collects the files.
   `DIR/<word>/`. Use `--runner x64` for what needs Linux, such
   as the `e2e` suite: `npm run build && TEST_SUITE=e2e npx vitest run --config
   config/testing/vitest.ts tests/game/flight.test.ts`.
+- `--stack-args` needs the `=` form, because its value starts with a dash:
+  `--stack-args='--netem --delay 150'`.
+- A job whose install failed, or that GitHub stopped at its own limit, returns
+  no files, `remote-logs/` included: what the command prints is all there is.
 - `summary.json` gains `run.remote` (machine, load, target) and, per clip,
   `picture` (different pictures a second, longest hold) and `soundLagMs` (how
   far the sound trails the cue log). `picture.mjs` and `sound-lag.mjs` measure

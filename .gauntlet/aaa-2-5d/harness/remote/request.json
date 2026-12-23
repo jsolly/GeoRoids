@@ -7,15 +7,15 @@
       "minutes": 15
     }
   ],
-  "port": null,
+  "port": 4555,
   "stackArgs": [],
-  "command": "'node' 'bad.mjs'",
-  "askedAt": 1798039464020,
+  "command": "'./peek.sh' 'a b' 'c\"d'",
+  "askedAt": 1798039576462,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/remote-play-check/fail",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/remote-play-check/tiny",
     "links": [
       [
-        "/home/user/wt-p3-rocks",
+        "/home/user/GeoRoids",
         "."
       ],
       [
@@ -28,5 +28,5 @@
       ]
     ]
   },
-  "target": "7be856109b963a6e939aed6f6c6f3ba8bca23c9a"
+  "target": "b7d7c90eb1871edb3cf84c36e33d355c69ba3d68"
 }

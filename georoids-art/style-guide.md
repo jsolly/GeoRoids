@@ -333,12 +333,6 @@ play uses it.
 - **Exploded view.** Modules leave along their mount axes in 3D. A swap flies the
   old module off and the new one in while the rest stay out; only seating the
   modules closes the ship.
-- **Engines as the payoff.** With the modules off their mounts the engine throats
-  go cold. When the last module seats they light, flare aft and settle to an
-  idle, so a refit ends on the ship waking up.
-- **Opening shot.** The hangar opens on a short push in while the turntable brings
-  the ship round to its three-quarter view; every new subject gets a shorter one.
-  Reduced motion skips it and the flare.
 - **Title stage.** The model sits on a measured grid with fore and port axis
   labels, in GeoRoids' colors, over the contour floor or the dark backdrop; the
   labels are lines on the deck that turn with the model.
@@ -346,8 +340,6 @@ play uses it.
   kind of measured grid, with distances, inside a furnished repair bay: blast
   door, gantries, crates, amber work lamps. The bay falls into haze behind the
   model, so the model stays the brightest and sharpest thing in the frame.
-  The pedestal is a dark plinth with one thin steel edge. Its axes are named
-  beside their lines in the HUD's lettering (`stencil.ts`), never across them.
   Callouts sit clear of the model and point to their module with a leader.
 - **Light.** The same key direction, fill and rim as play, with emissive trims in
   the identity colors. The title's close camera adds two terms of its own

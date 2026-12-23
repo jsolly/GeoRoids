@@ -199,6 +199,7 @@ const entityRow = shape<ServerEntityData>({
   spawnProtectionTimer: optional(number),
   kitId: optional(kit),
   abilityCooldownFrames: optional(number),
+  abilityRechargeFrames: optional(number),
   abilityActiveFrames: optional(number),
 
   harpoonTargetId: optional((value) => value === null || string(value)),

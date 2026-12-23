@@ -2,14 +2,21 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command",
-      "runner": "macos-15",
-      "minutes": 60
+      "id": "command-a",
+      "case": "a",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 15
+    },
+    {
+      "id": "command-b",
+      "case": "b",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 15
     }
   ],
-  "stack": false,
   "stackArgs": [],
-  "collect": "shots",
-  "command": "set -e; D=$PWD/distx; VITE_WEBSOCKET_URL= ASTRO_TELEMETRY_DISABLED=1 node_modules/.bin/astro build --config config/app/astro.ts --outDir $D >/dev/null; for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14; do node \"$HARNESS_DIR/stepped.mjs\" --dist $D --out shots/$i --profiles desktop --scenarios smash --clip-seconds 1; done; for i in 1 2 3 4; do node \"$HARNESS_DIR/stepped.mjs\" --dist $D --out shots/p$i --profiles phone --scenarios take-damage; done",
-  "target": "ff14c79e3d61599e8d64e1bc06256c4523b6a5a6"
+  "collect": "results",
+  "command": "mkdir -p results; npx astro sync --config config/app/astro.ts > results/sync.log 2>&1; echo $HARNESS_DIR > results/dir; [ $REMOTE_CASE = a ]",
+  "askedAt": 1798038269267,
+  "target": "b7d7c90eb1871edb3cf84c36e33d355c69ba3d68"
 }

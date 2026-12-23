@@ -7,21 +7,17 @@
       "minutes": 15
     }
   ],
-  "port": 4480,
+  "port": 4470,
   "stackArgs": [],
-  "command": "'node' 'play.mjs'",
-  "askedAt": 1798043444061,
+  "command": "'bash' 'p.sh'",
+  "askedAt": 1798043747094,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/critic-hud-r4b",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/remote-play-2-check/probe",
     "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/critic-hud-r4b",
-      "/tmp/claude-0/s/855914813762/scratchpad/critic-hud-r4b/live",
-      "/tmp/claude-0/s/855914813762/scratchpad/critic-hud-r4b/live/desktop",
-      "/tmp/claude-0/s/855914813762/scratchpad/critic-hud-r4b/live/phone",
-      "/tmp/claude-0/s/855914813762/scratchpad/critic-hud-r4b/live-d",
-      "/tmp/claude-0/s/855914813762/scratchpad/critic-hud-r4b/live-d/desktop",
-      "/tmp/claude-0/s/855914813762/scratchpad/critic-hud-r4b/live-d/desktop/clips",
-      "/tmp/claude-0/s/855914813762/scratchpad/critic-hud-r4b/live-d/desktop/frames"
+      "/tmp/claude-0/s/855914813762/scratchpad/remote-play-2-check/probe",
+      "/tmp/claude-0/s/855914813762/scratchpad/remote-play-2-check/probe/empty",
+      "/tmp/claude-0/s/855914813762/scratchpad/remote-play-2-check/probe/empty/deep",
+      "/tmp/claude-0/s/855914813762/scratchpad/remote-play-2-check/probe/lk"
     ],
     "links": [
       [

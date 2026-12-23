@@ -85,6 +85,6 @@ export function videoStart(file) {
       next = seen + 1;
     }
   }
-  // A page's first paints can reach the screen late, never early: the latest start is the truest.
-  return starts.length === 0 ? null : Math.max(...starts);
+  // A page's first paints can reach the screen late, and a frame's place is good to 40 ms.
+  return starts.toSorted((a, b) => a - b)[Math.floor(starts.length / 2)] ?? null;
 }

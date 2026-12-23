@@ -50,9 +50,10 @@ export function muxClip({ video, videoStartEpoch, audio, startEpoch, endEpoch, o
   args.push(duration.toFixed(3), '-i', video);
   const audioInputs = [];
   for (const [index, recording] of (audio?.results ?? []).entries()) {
-    // The recorder takes samples from its start() call; its 'start' event can
-    // arrive late on a busy page, so the call's epoch anchors the sound.
-    const anchorEpoch = recording.requestedEpoch ?? recording.startedEpoch;
+    // Anchor the sound where the page's audio clock says the first sample was rendered. Without
+    // it, the recorder's start() call: its 'start' event can arrive late on a busy page.
+    const anchorEpoch =
+      recording.renderedEpoch ?? recording.requestedEpoch ?? recording.startedEpoch;
     if (!(recording.base64 && anchorEpoch)) {
       continue;
     }

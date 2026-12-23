@@ -130,8 +130,7 @@ export class PresentationCamera {
       dirY: length > 1e-6 ? dirY / length : 0,
       durationMs,
       ageMs: 0,
-      // A blow with a direction pushes the view that way on its first frame.
-      phase: length > 1e-6 ? Math.PI / 2 : this.shakes.length * 1.7,
+      phase: this.shakes.length * 1.7,
     });
   }
 

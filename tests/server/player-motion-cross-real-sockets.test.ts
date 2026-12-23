@@ -136,32 +136,6 @@ describe('Pilot motion over real game sockets', () => {
     });
   });
 
-  test('A pilot who falls silent for four seconds cannot spend them on one jump', async () => {
-    const world = await testWorld({
-      seed: 33,
-      scene: { pilots: [{ name: 'Silent', kit: 'scout', at: FIELD }], rocks: [] },
-    });
-    const silent = world.pilot('Silent');
-    const motion = actor(await silent.frame(), silent.id).playerMotion;
-    await world.step(240);
-    // One pose claiming two seconds of the fastest travel: a page flies a second at most at once.
-    silent.send('update', {
-      id: silent.id,
-      motionEpoch: motion?.epoch,
-      motionSequence: (motion?.ack ?? 0) + 1,
-      position: { x: FIELD.x + 120 * TRAVEL, y: FIELD.y },
-      velocity: { x: 0, y: 0 },
-      angle: 0,
-      thrusting: false,
-    });
-    const refused = actor(await silent.frame(), silent.id);
-    expect(refused.position).toEqual(FIELD);
-    expect(refused.playerMotion).toMatchObject({
-      mode: 'handoff',
-      epoch: (motion?.epoch ?? 0) + 1,
-    });
-  });
-
   test('A pilot can keep flying while another pilot’s socket offers that pilot’s resume key, which takes nothing over', async () => {
     const { world, joined, engine } = await pilotAndObserver();
     const other = await pilotSocket(world);

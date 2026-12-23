@@ -3,7 +3,6 @@ import { litTravelDestinations, nearestTravelFurnace } from '../../shared/furnac
 import { insideTownStore, STORE_OFFERS, storeOffer } from '../../shared/townStore';
 import { PlayerManager } from '../entities/player/PlayerManager';
 import { takeControls } from '../input/movementLock';
-import { isShortcut } from '../input/shortcut';
 import { ConnectionManager } from '../network/services/ConnectionManager';
 import { getSettlement, worldFurnaces } from '../network/worldExploration';
 import { isPlayViewOn } from '../ui/uiUtils';
@@ -244,9 +243,6 @@ function editable(target: EventTarget | null): boolean {
 }
 
 function handleKeydown(event: KeyboardEvent): void {
-  if (isShortcut(event)) {
-    return;
-  }
   const open = isGameOverlayOpen('town-store');
   if (event.code === 'KeyF') {
     if (!open && (editable(event.target) || !canEnterTownStore())) {

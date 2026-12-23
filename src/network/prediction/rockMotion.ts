@@ -956,7 +956,7 @@ export class RockMotion {
         this.contactA,
         this.replayPose,
         this.replayIncoming,
-        hull.kitId,
+        hull,
         rock,
         this.poses.bounced(sequence, roid.id),
         this.contact

@@ -16,6 +16,7 @@ import type { AsteroidData, Position } from '../../shared-types';
 import { AsteroidSpatialIndex } from '../world/AsteroidSpatialIndex';
 import type { RNGService } from './RNGService';
 import type { RockFragments } from './RockFragments';
+import type { RockPasts } from './RockPasts';
 import type { WorldIds } from './WorldIds';
 
 export type AsteroidHitCause = 'laser' | 'collision';
@@ -83,6 +84,8 @@ export class AsteroidManager {
     private readonly ids: Pick<WorldIds, 'next'>,
     /** The live break fragments, thrown by every break big enough and never saved. */
     private readonly fragments: RockFragments,
+    /** The courses rocks were on before a blow or a break, which a pilot may still fly by. */
+    public readonly pasts: RockPasts,
     private readonly furnaces = new FurnaceField(),
     private readonly onDestroyed?: (rock: AsteroidData) => void,
     /** A rock's saved mining history newly names this pilot. */
@@ -120,6 +123,7 @@ export class AsteroidManager {
       this.crawlerHosts.delete(asteroidId);
       this.awake.forget(asteroidId);
       this.fragments.forget(asteroidId);
+      this.pasts.note(asteroid);
     }
     return asteroid;
   }
@@ -182,6 +186,7 @@ export class AsteroidManager {
     this.crawlerHosts.clear();
     this.awake.clear();
     this.fragments.clear();
+    this.pasts.clear();
   }
 
   /**

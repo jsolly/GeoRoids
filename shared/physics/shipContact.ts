@@ -6,6 +6,7 @@ import type {
   Velocity,
 } from '../../shared-types';
 import { MAX_CATCH_UP_TICKS } from '../gameClock';
+import type { ShipLoadout } from '../loadout';
 import { hullRadiusForKit } from '../shipKits';
 import { type ContactBody, type Separation, shipBodyInto } from './body';
 import { type ContactResult, resolveContact } from './contact';
@@ -87,7 +88,8 @@ type PoseContact = 'none' | 'bounced' | 'missed';
  * velocity the server last accepted) and its velocity after this rock's share
  * of the blow on the way out; `rock` stands where it was on the tick the pose
  * was flown for, and takes its share in its velocity and spin. Neither body
- * moves. `hull` is scratch.
+ * moves. `ship` is the pilot's kit and mounted modules, which set its mass, and
+ * `hull` is scratch.
  *
  * The blow is always resolved from that velocity before the pose, never from
  * the velocity the pose reports: the pose is the pilot's own claim, and the
@@ -104,12 +106,12 @@ export function resolvePoseContact(
   hull: ContactBody,
   pose: { position: Position },
   velocity: Velocity,
-  kitId: ShipKitId,
+  ship: { kitId: ShipKitId; loadout?: ShipLoadout | undefined },
   rock: ContactBody,
   bounced: boolean,
   out: ContactResult
 ): PoseContact {
-  const radius = hullRadiusForKit(kitId);
+  const radius = hullRadiusForKit(ship.kitId);
   const dx = rock.position.x - pose.position.x;
   const dy = rock.position.y - pose.position.y;
   const distance = Math.hypot(dx, dy);
@@ -117,10 +119,13 @@ export function resolvePoseContact(
   if (distance >= touching + (bounced ? SHIP_CONTACT.POSE_SKIN : 0) || distance < 1e-6) {
     return 'none';
   }
-  hull.position = pose.position;
-  hull.velocity = velocity;
-  // Inside the skin the hull counts as just touching.
-  shipBodyInto(hull, hull, kitId, Math.max(radius, distance - rock.radius + 0.01));
+  shipBodyInto(
+    hull,
+    { position: pose.position, velocity, loadout: ship.loadout },
+    ship.kitId,
+    // Inside the skin the hull counts as just touching.
+    Math.max(radius, distance - rock.radius + 0.01)
+  );
   if (!resolveContact(hull, rock, POSE_CONTACT, out) || out.impulse === 0) {
     return 'none';
   }

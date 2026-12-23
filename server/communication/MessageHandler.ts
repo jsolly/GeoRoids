@@ -697,13 +697,6 @@ export class MessageHandler {
    * is not proven reachable, and killing on one is the on-demand self-destruct
    * this rule replaced.
    *
-   * One gap in the proof worth knowing: in `handoff` mode `'boundary'` is still
-   * reached on the displacement credit (about `poseLeadFrames` of travel) even
-   * though the tighter `'anchor'` bound, which is checked after it, would have
-   * refused the pose. The authoritative hull is already at the rim in that
-   * case, so this costs nothing, but the bound is displacement's, not the
-   * anchor's.
-   *
    * The client does not predict this death — `CollisionManager` only flashes —
    * so the hull keeps flying outward and re-reports a deepening overlap until
    * one of its poses is judged here. Predicting it locally is what defeated an

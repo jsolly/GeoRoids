@@ -35,7 +35,7 @@ import type { GameEntity } from './EntityManager';
  * `MessageHandler.applyBoundaryContact` reads it to apply the lethal wall rule.
  * The ordering that makes it safe to read lives on `failedEnvelopeCheck`. */
 interface MotionEnvelopeRejection {
-  check: 'velocity' | 'displacement' | 'boundary' | 'anchor' | 'rail';
+  check: 'velocity' | 'displacement' | 'boundary' | 'rail';
   mode: PlayerMotionState['mode'];
   elapsedMs: number;
   /** Part of `elapsedMs` during which the server loop itself was blocked. */
@@ -55,7 +55,6 @@ interface ContourPoseRejection {
   /** Height left to the rail's level at the last accepted pose, and at this one. */
   heightLeftBefore: number;
   heightLeft: number;
-  allowedDistance: number;
   distance: number | null;
   gradientMagnitude: number;
   height: number;
@@ -146,6 +145,7 @@ interface PoseContactPort {
  */
 interface Knockback {
   speed: number;
+  /** Steps faded; minus one while the browser has yet to fly its first step at the full speed. */
   steps: number;
 }
 
@@ -231,10 +231,9 @@ interface Session {
   epoch: number;
   mode: PlayerMotionState['mode'];
   ack: number;
-  poseSequence: number;
   disconnectedUntil?: number | undefined;
-  anchor?: Position | undefined;
-  anchorAt: number;
+  /** When the current epoch opened. */
+  epochAt: number;
   poseAt: number;
   /**
    * Simulation steps its poses may still fly. A step is worth whatever the pose that spends it
@@ -290,7 +289,7 @@ function fastestKicked(velocity: Velocity, kicks: readonly UnfeltKick[]): number
 
 /** The knockback left `steps` after the last pose read, decayed as the browser decays its own. */
 function knockbackSpeed(impulse: Knockback, steps: number): number {
-  return impulse.speed * PLAYER_MOTION.knockbackRetention ** (impulse.steps + steps);
+  return impulse.speed * PLAYER_MOTION.knockbackRetention ** Math.max(0, impulse.steps + steps);
 }
 
 /** Cosine of the widest angle between a flown step and the one the rail's guidance takes. */
@@ -420,12 +419,14 @@ export class PlayerMotionService {
 
   /**
    * Grant `speed` of knockback from the pose just accepted, unless a faster
-   * one is still running, as the browser keeps the faster of the two.
+   * one is still running, as the browser keeps the faster of the two. A kick
+   * has been flown for one step by the pose that felt it (`steps` 0); a bounce
+   * comes at the end of its step, so the next one flies it whole (`steps` -1).
    */
-  private grantKnockback(session: Session, speed: number): void {
+  private grantKnockback(session: Session, speed: number, steps: 0 | -1): void {
     const running = session.knockback;
     if (!running || knockbackSpeed(running, 0) <= speed) {
-      session.knockback = { speed, steps: 0 };
+      session.knockback = { speed, steps };
     }
   }
 
@@ -449,7 +450,6 @@ export class PlayerMotionService {
       epoch: session.epoch,
       mode: session.mode,
       ack: session.ack,
-      ...(session.anchor ? { anchor: { ...session.anchor } } : {}),
       ...(session.kick ? { kick: { ...session.kick } } : {}),
     };
   }
@@ -502,8 +502,7 @@ export class PlayerMotionService {
       epoch: 1,
       mode: 'free',
       ack: 0,
-      poseSequence: -1,
-      anchorAt: now,
+      epochAt: now,
       poseAt: now,
       poseCredit: PLAYER_MOTION.poseLeadFrames,
       burstCredit: 0,
@@ -526,7 +525,6 @@ export class PlayerMotionService {
         epoch: session.epoch,
         mode: session.mode,
         ack: session.ack,
-        ...(session.anchor ? { anchor: { ...session.anchor } } : {}),
       },
     };
   }
@@ -585,12 +583,9 @@ export class PlayerMotionService {
     session.socket = socket;
     session.actor.ws = socket;
     session.disconnectedUntil = undefined;
-    // Pending commands were never simulated. Resume from the acknowledged pose
-    // so a replacement socket starts at the same sequence frontier.
-    session.poseSequence = session.ack;
-    // The replacement browser adopts the row's velocity, whatever kicks it had
-    // felt, and counts this epoch's kicks from here.
-    this.forgetKicks(session);
+    // The replacement browser flies on from the acknowledged pose: pending
+    // commands were never simulated.
+    this.flyFromRow(session);
     session.actor.lastUpdate = now;
     this.sockets.set(socket, session);
     this.publish(session);
@@ -652,10 +647,8 @@ export class PlayerMotionService {
     session.mode = mode;
     session.flown.clear();
     session.ack = 0;
-    this.forgetKicks(session);
-    session.poseSequence = -1;
-    session.anchor = { ...session.actor.position };
-    session.anchorAt = now;
+    this.flyFromRow(session);
+    session.epochAt = now;
     session.poseAt = now;
     session.poseCredit = Math.min(poseCredit, PLAYER_MOTION.poseLeadFrames);
     session.burstCredit = 0;
@@ -708,14 +701,12 @@ export class PlayerMotionService {
   }
 
   private failedEnvelopeCheck(
-    session: Session,
     pose: FreePose,
     limits: {
       speed: number;
       velocity: number;
       displacement: number;
       credit: number;
-      anchorReach: number;
       hullRadius: number;
     }
   ): MotionEnvelopeRejection['check'] | undefined {
@@ -735,14 +726,6 @@ export class PlayerMotionService {
     if (checkBoundaryCollision(pose.position, limits.hullRadius)) {
       return 'boundary';
     }
-    if (
-      session.mode === 'handoff' &&
-      session.anchor &&
-      Math.hypot(pose.position.x - session.anchor.x, pose.position.y - session.anchor.y) >
-        limits.anchorReach
-    ) {
-      return 'anchor';
-    }
     return undefined;
   }
 
@@ -753,7 +736,7 @@ export class PlayerMotionService {
       session &&
       pose != null &&
       pose.epoch < session.epoch &&
-      now - session.anchorAt <= PLAYER_MOTION.closedEpochMs
+      now - session.epochAt <= PLAYER_MOTION.closedEpochMs
     ) {
       return { ok: false, error: 'Pose from a motion epoch just closed', superseded: true };
     }
@@ -764,8 +747,7 @@ export class PlayerMotionService {
       pose == null ||
       pose.epoch !== session.epoch ||
       !Number.isSafeInteger(pose.sequence) ||
-      pose.sequence < 0 ||
-      pose.sequence <= session.poseSequence ||
+      pose.sequence <= session.ack ||
       (pose.tick !== undefined && (!Number.isSafeInteger(pose.tick) || pose.tick < 0)) ||
       !finiteMotionVector(pose.position) ||
       !finiteMotionVector(pose.velocity) ||
@@ -832,7 +814,7 @@ export class PlayerMotionService {
       contactSpeed === undefined
         ? 0
         : contactSpeed + fastestKicked({ x: 0, y: 0 }, felt) + SHIP_CONTACT.SPEED_TOLERANCE;
-    const flownSteps = pose.sequence - session.poseSequence;
+    const flownSteps = pose.sequence - session.ack;
     // The client samples terrain before its final movement step. Include that
     // point and the last accepted position so current exits and turns do not
     // trigger a correction; displacement is still bounded by server-time credit.
@@ -872,8 +854,6 @@ export class PlayerMotionService {
       pose.position.x - session.actor.position.x,
       pose.position.y - session.actor.position.y
     );
-    const anchorReach =
-      (travelSpeed * (now - session.anchorAt) * GAME.FPS) / 1000 + PLAYER_MOTION.poseTolerance;
     const hullRadius = hullRadiusForKit(session.actor.kitId);
     // The pace the hull flew between the two poses, which decides how sharply
     // the rail's guidance turned it in.
@@ -899,12 +879,11 @@ export class PlayerMotionService {
             previousLock
           ))
         ? 'rail'
-        : this.failedEnvelopeCheck(session, pose, {
+        : this.failedEnvelopeCheck(pose, {
             speed,
             velocity,
             displacement,
             credit,
-            anchorReach,
             hullRadius,
           });
     if (failed) {
@@ -946,9 +925,7 @@ export class PlayerMotionService {
     if (session.knockback) {
       session.knockback.steps += flownSteps;
     }
-    session.poseSequence = pose.sequence;
     session.mode = 'free';
-    session.anchor = undefined;
     session.ack = pose.sequence;
     if (changingRail && candidate && previousLock && candidate.height !== previousLock.height) {
       session.hopCount =
@@ -975,10 +952,10 @@ export class PlayerMotionService {
     session.actor.lastUpdate = now;
     if (felt.length > 0) {
       session.unfelt = session.unfelt.slice(felt.length);
-      this.grantKnockback(session, kickAllowance);
+      this.grantKnockback(session, kickAllowance, 0);
     }
     if (contactAllowance > 0) {
-      this.grantKnockback(session, contactAllowance);
+      this.grantKnockback(session, contactAllowance, -1);
     }
     this.publish(session);
     if (contactSpeed !== undefined) {
@@ -1040,8 +1017,17 @@ export class PlayerMotionService {
     return velocity;
   }
 
-  /** A new epoch, or a new browser in this one, counts its kicks from the start. */
-  private forgetKicks(session: Session): void {
+  /**
+   * A new epoch, or a new browser in this one, adopts the row: it flies its
+   * first step at the row's velocity, which then fades as any knockback does,
+   * and counts its kicks from the start.
+   */
+  private flyFromRow(session: Session): void {
+    const { velocity, contourLock } = session.actor;
+    session.knockback = {
+      speed: contourLock ? 0 : Math.hypot(velocity.x, velocity.y),
+      steps: -1,
+    };
     delete session.kick;
     session.unfelt = [];
   }
@@ -1071,7 +1057,6 @@ export class PlayerMotionService {
       return;
     }
     this.beginFreeEpoch(session, now);
-    delete session.knockback;
     this.publish(session);
   }
 
@@ -1094,21 +1079,19 @@ export class PlayerMotionService {
     session.flown.clear();
     session.mode = 'free';
     session.ack = 0;
-    this.forgetKicks(session);
-    session.poseSequence = -1;
-    session.anchor = undefined;
+    this.flyFromRow(session);
     session.poseAt = now;
-    session.anchorAt = now;
+    session.epochAt = now;
     session.poseCredit = PLAYER_MOTION.poseLeadFrames;
     session.burstCredit = 0;
     session.burstAt = now;
   }
 
   private placeFixtureSession(session: Session, position: Position, now: number): boolean {
-    this.beginFreeEpoch(session, now);
     session.actor.contourLock = null;
     session.actor.position = { ...position };
     session.actor.velocity = { x: 0, y: 0 };
+    this.beginFreeEpoch(session, now);
     session.actor.thrusting = false;
     session.actor.lastUpdate = now;
     this.publish(session);
@@ -1272,7 +1255,10 @@ export class PlayerMotionService {
    * takes a rail from up to a hop away and glides in at its own pace: a loaded
    * browser flies fewer frames than the server runs, and a tow cable can hold
    * a hull nearly still. So a hull still off its rail is judged by whether it
-   * came closer since the last pose, never by how long it has taken.
+   * came closer since the last pose, never by how long it has taken or how far
+   * the slope there makes the rail look. How far off a rail may be taken is
+   * settled where the hull took it (`validContourAcquisition`), and guidance
+   * reaches no further than that from where a step begins.
    */
   private contourPoseRejection(
     session: Session,
@@ -1287,10 +1273,10 @@ export class PlayerMotionService {
     const heightLeftBefore = Math.abs(
       contourLockGeometry(session.actor.position, candidate).height - candidate.height
     );
-    const allowedDistance =
-      continuing && heightLeft > heightLeftBefore
-        ? CONTOUR_LOCK.railTolerance
-        : CONTOUR_LOCK.hopRadius;
+    const strayed =
+      continuing &&
+      heightLeft > heightLeftBefore &&
+      (geometry.distance === null || geometry.distance > CONTOUR_LOCK.railTolerance);
     // Each pose is sent by the step that flew it, so its velocity is the rail's
     // guidance where that step began, at the speed the hull flew it.
     const actualSpeed = Math.hypot(pose.velocity.x, pose.velocity.y);
@@ -1305,12 +1291,11 @@ export class PlayerMotionService {
         ? 1
         : (pose.velocity.x * flown.x + pose.velocity.y * flown.y) /
           (actualSpeed * Math.hypot(flown.x, flown.y));
-    const reason =
-      geometry.distance === null || geometry.distance > allowedDistance
-        ? 'rail-distance'
-        : alignment === null || alignment < RAIL_ALIGNMENT
-          ? 'rail-heading'
-          : null;
+    const reason = strayed
+      ? 'rail-distance'
+      : alignment === null || alignment < RAIL_ALIGNMENT
+        ? 'rail-heading'
+        : null;
     return reason
       ? {
           reason,
@@ -1320,7 +1305,6 @@ export class PlayerMotionService {
           lock: { ...candidate },
           heightLeftBefore,
           heightLeft,
-          allowedDistance,
           ...geometry,
           alignment,
         }
@@ -1381,9 +1365,7 @@ export class PlayerMotionService {
 
   public getState(actorId: string): PlayerMotionState | undefined {
     const state = this.sessions.get(actorId)?.actor.playerMotion;
-    return state
-      ? { ...state, ...(state.anchor ? { anchor: { ...state.anchor } } : {}) }
-      : undefined;
+    return state ? { ...state } : undefined;
   }
 
   public reset(): void {

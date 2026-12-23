@@ -29,7 +29,7 @@ import {
   SHIP_ABILITY,
 } from '../../../shared/shipKits';
 import { scoutUtilityOf } from '../../../shared/shipUtilities';
-import { terrainCruiseVelocity, terrainSpeedLimit } from '../../../shared/terrainTravel';
+import { terrainSpeedLimit } from '../../../shared/terrainTravel';
 import type {
   ContourLockState,
   EquipmentId,
@@ -303,11 +303,6 @@ class Ship {
     }
     this.contourLock = null;
     this.contourLockInputVersion++;
-    const speed = SHIP.MAX_VELOCITY;
-    if (this.knockbackVelocityLimit <= speed) {
-      const target = terrainCruiseVelocity(this.position, this.angle, speed);
-      this.capVelocity(Math.hypot(target.x, target.y));
-    }
   }
 
   canLockContour(): boolean {
@@ -388,14 +383,6 @@ class Ship {
     if (!target) {
       return false;
     }
-    // Input can publish a pose before the next movement tick. Capture intent
-    // and its rail-aligned velocity must therefore become visible together.
-    const targetSpeed = Math.hypot(target.x, target.y);
-    const speed = Math.min(Math.hypot(this.velocity.x, this.velocity.y), targetSpeed);
-    this.velocity = {
-      x: (target.x * speed) / targetSpeed,
-      y: (target.y * speed) / targetSpeed,
-    };
     this.angle = Math.atan2(-target.y, target.x);
     this.contourLock = capture;
     this.contourLockInputVersion++;

@@ -19,7 +19,6 @@
  * chord that is sounding, so an accent is always a payoff inside the music.
  */
 import {
-  LAUNCH_HUSH_SECONDS,
   LAUNCH_SWELL_SECONDS,
   SCORE_BARS_PER_CHORD,
   SCORE_BPM,
@@ -52,6 +51,7 @@ import {
   strike,
   sum,
   supersaw,
+  surround,
   widen,
 } from './dsp';
 import {
@@ -273,8 +273,22 @@ function bassPart(g: Grid, fromBar = 0, toBar = g.bars): Note[] {
   });
 }
 
-/** Finish a looping stem: fold tails over the seam, clean the lows, wrap the room. */
-function finishLoop(bus: Stereo, g: Grid, room: number, mix: number, seed: number): Stereo {
+/** Above this the score belongs to the sides, and how far it is pushed there. */
+const AIR_FROM_HZ = 4000;
+const AIR_WIDTH = 1.1;
+
+/** Finish a looping stem: spread it, fold tails over the seam, clean the lows, wrap the room. */
+function finishLoop(
+  bus: Stereo,
+  g: Grid,
+  room: number,
+  mix: number,
+  seed: number,
+  width: number
+): Stereo {
+  surround(bus, width, seed + 1000);
+  // Hats, shakers, plucks and air open right out to the sides; the kick, bass and snare body stay put.
+  surround(bus, AIR_WIDTH, seed + 2000, AIR_FROM_HZ);
   const folded = foldLoop(bus, g.loop);
   // Air: synth voices roll off early, and a game mix needs top end to cut
   // through effects on small speakers.
@@ -378,19 +392,19 @@ function stemCruise(g: Grid): Stereo {
     bus,
     g.step,
     kicks,
-    (rng) => kick(rng, 1.15),
-    (step) => (step % 16 === 0 ? 0.62 : 0.5),
+    (rng) => kick(rng, 0.9),
+    (step) => (step % 16 === 0 ? 0.46 : 0.36),
     0,
     10
   );
-  playPart(bus, cruiseBass(g), bassVoice, 0.42, 0, 11);
+  playPart(bus, cruiseBass(g), bassVoice, 0.4, 0, 11);
   const bed = stereo(g.loop + 6);
   playPart(bed, padPart(g), padVoice, 0.17, -0.3, 1, 9);
   playPart(bed, padPart(g), padVoice, 0.17, 0.3, 2, -9);
   // The pad keeps out of the low mids, where an impact's body speaks.
   eq(bed, 'highpass', 260, 0.7);
   pumpAt(bed, kickTimes, 0.85, 0.32, g.loop);
-  mixStereo(bus, bed, 0, 1);
+  mixStereo(bus, surround(setWidth(bed, 1.5), 0.6, 15), 0, 1.1);
   const bells = stereo(g.loop + 6);
   playPart(bells, cruiseAnswers(g), bellVoice, 0.26, 0, 4);
   playPart(bells, hookNotes(g, 8, 0, 2, 0, 1), bellVoice, 0.27, 0.1, 5);
@@ -418,7 +432,7 @@ function stemCruise(g: Grid): Stereo {
   );
   hits(bus, g.step, [0, 8 * 16], (rng) => crash(rng, 2.6), 0.13, 0, 9);
   mixStereo(bus, widen(riser(new Rng(12), g.bar * 2), 1, 13), g.bar * 14, 0.12);
-  return finishLoop(bus, g, 2.4, 0.2, 14);
+  return finishLoop(bus, g, 2.4, 0.24, 14, 0.75);
 }
 
 /** The driving ostinato: a saw whose filter snaps shut on every eighth, with nothing under 120 Hz. */
@@ -458,7 +472,7 @@ function stemPulse(g: Grid): Stereo {
   // lifts the score to its pulse has a bass line and a pluck under it, and the
   // pilot's own shots and chips are the rhythm on top.
   mixStereo(bus, arp, 0, 1);
-  return finishLoop(bus, g, 1.4, 0.16, 23);
+  return finishLoop(bus, g, 1.4, 0.18, 23, 0.75);
 }
 
 function stemDrums(g: Grid): Stereo {
@@ -475,8 +489,8 @@ function stemDrums(g: Grid): Stereo {
       }
       return s === 10 || (bar === 12 && s === 6);
     }),
-    (rng) => kick(rng, 0.9),
-    0.55,
+    (rng) => kick(rng, 0.8),
+    0.42,
     0,
     31
   );
@@ -526,7 +540,7 @@ function stemDrums(g: Grid): Stereo {
     36
   );
   hits(bus, g.step, [0, 8 * 16], (rng) => crash(rng, 2.2), 0.24, 0, 37);
-  return finishLoop(bus, g, 0.9, 0.14, 38);
+  return finishLoop(bus, g, 0.9, 0.16, 38, 0.6);
 }
 
 function stemLead(g: Grid): Stereo {
@@ -550,7 +564,7 @@ function stemLead(g: Grid): Stereo {
   mixStereo(bus, widen(riser(new Rng(44), g.bar * 2), 1, 45), g.bar * 6, 0.22);
   mixStereo(bus, widen(riser(new Rng(46), g.bar * 2), 1, 47), g.bar * 14, 0.22);
   hits(bus, g.step, [0, 8 * 16], (rng) => boom(rng, 1.6), 0.55, 0, 48);
-  return setWidth(finishLoop(bus, g, 2.2, 0.26, 49), 1.15);
+  return setWidth(finishLoop(bus, g, 2.2, 0.26, 49, 0.35), 1.15);
 }
 
 /** The four stems render together so they normalize as one mix. */
@@ -667,7 +681,7 @@ function title(): Stereo {
         (titleHalfTime(bar) && s === 0) || (titleFull(bar) && (s === 0 || s === 8 || s === 6))
     ),
     (rng) => kick(rng, 1),
-    0.9,
+    0.72,
     0,
     70
   );
@@ -708,6 +722,8 @@ function title(): Stereo {
   mixStereo(bus, widen(riser(new Rng(79), g.bar * 2), 1, 80), g.bar * 2, 0.14);
   mixStereo(bus, widen(riser(new Rng(81), g.bar * 2), 1, 82), g.bar * 10, 0.12);
   mixStereo(bus, widen(riser(new Rng(84), g.bar * 2), 1, 85), g.bar * 18, 0.14);
+  surround(bus, 0.85, 86);
+  surround(bus, AIR_WIDTH, 2086, AIR_FROM_HZ);
   const out = foldLoop(bus, g.loop);
   eq(out, 'highshelf', 5000, 0.7, 3);
   reverb(out, {
@@ -719,7 +735,28 @@ function title(): Stereo {
     seed: 83,
     wrap: true,
   });
-  return setWidth(out, 1.15);
+  return setWidth(out, 1.2);
+}
+
+/**
+ * The band's way back in after it drops out: a beat of toms falling across the
+ * field into a snare flam, and a crash and a kick on the downbeat it lands on.
+ */
+function scoreFill(): Stereo {
+  const g = SCORE_GRID;
+  const bus = stereo(g.beat + 2.2);
+  const rng = new Rng(181);
+  for (const [k, pitch] of [215, 180, 150, 122].entries()) {
+    place(bus, tom(rng, pitch), k * g.step, 0.5 + 0.1 * k, -0.6 + 0.4 * k);
+  }
+  for (const at of [g.step * 2, g.step * 3, g.step * 3.5]) {
+    place(bus, snare(rng, true), at, 0.2 + 0.25 * (at / g.beat), 0.1);
+  }
+  mixStereo(bus, widen(riser(rng, g.beat), 1, 182), 0, 0.3);
+  place(bus, kick(rng, 1), g.beat, 0.5, 0);
+  mixStereo(bus, widen(crash(rng, 2), 1, 183), g.beat, 0.4);
+  reverb(bus, { decay: 1.4, preDelay: 0.01, mix: 0.16, damping: 6000, lowCut: 220, seed: 184 });
+  return fadeTail(setWidth(bus, 1.2), 0.4);
 }
 
 // ---------------------------------------------------------------------------
@@ -752,15 +789,14 @@ function stingerLaunch(): Stereo {
   const swell = LAUNCH_SWELL_SECONDS;
   const bus = stereo(swell + 4.2);
   const rng = new Rng(201);
-  const held = swell - LAUNCH_HUSH_SECONDS;
-  mixStereo(bus, widen(riser(rng, held), 1, 202), 0, 0.3);
-  const suck = noise(held, rng, 'pink');
-  filter(suck, 'lowpass', (t) => 200 * 30 ** (t / held), 1.2);
-  shape(suck, (t) => (t / held) ** 3);
+  mixStereo(bus, widen(riser(rng, swell), 1, 202), 0, 0.3);
+  const suck = noise(swell, rng, 'pink');
+  filter(suck, 'lowpass', (t) => 200 * 30 ** (t / swell), 1.2);
+  shape(suck, (t) => (t / swell) ** 3);
   mixStereo(bus, widen(suck, 1, 203), 0, 0.35);
   const chord = CHORDS.Am;
-  const pad = chord.bright.map((midi) => ({ time: swell, length: 2.4, midi, velocity: 0.9 }));
-  playPart(bus, pad, padVoice, 0.12, 0, 204);
+  const held = chord.bright.map((midi) => ({ time: swell, length: 2.4, midi, velocity: 0.9 }));
+  playPart(bus, held, padVoice, 0.12, 0, 204);
   chordStab(bus, swell, [45, 57, 64, 69, 72, 76], 0.1, 205);
   playPart(bus, [{ time: swell, length: 2.2, midi: 33, velocity: 1 }], subVoice, 0.5, 0, 206);
   place(bus, boom(rng, 2.8), swell, 0.7, 0);
@@ -771,9 +807,8 @@ function stingerLaunch(): Stereo {
   playPart(bus, hook, bellVoice, 0.18, 0, 207);
   pingPong(bus, SCORE_GRID.step * 3, 0.32, 0.22, 4500);
   reverb(bus, { decay: 3, preDelay: 0.03, mix: 0.3, damping: 5200, lowCut: 180, seed: 208 });
-  // One hit that falls away, not a held wall: the ship's pass has to be heard over it, and the
-  // band's entry on the landing has to be the next big thing.
-  const fall = (t: number) => (t < swell ? 1 : 0.14 + 0.86 * Math.exp(-(t - swell) / 0.42));
+  // One hit that falls away, not a held wall: the score's first bar has to be heard arriving under it.
+  const fall = (t: number) => (t < swell ? 1 : 0.3 + 0.7 * Math.exp(-(t - swell) / 0.7));
   shape(bus.left, fall);
   shape(bus.right, fall);
   return fadeTail(setWidth(bus, 1.2), 0.8);
@@ -1066,6 +1101,7 @@ const perChord =
 
 export const TITLE_RECIPE = title;
 export const STINGER_RECIPES = {
+  'score-fill': () => scoreFill(),
   'stinger-launch': () => stingerLaunch(),
   'stinger-break': perChord(stingerBreak),
   'stinger-delivery': perChord(stingerDelivery),

@@ -27,6 +27,7 @@ import {
 } from './audioRuntime';
 import type { Mixer } from './mixer';
 import {
+  noteLanding,
   readBuildUp,
   readMusicIntensity,
   registerIntensityJumpListener,
@@ -104,8 +105,8 @@ interface StingerSpec {
   /** Seconds the accent waits after the event it answers. */
   delaySeconds?: number;
   /**
-   * A big outcome: the band drops out under the accent and slams back in on
-   * the next downbeat, full and a little hot (`dropAndReturn`).
+   * A big outcome: the band drops out under the accent and comes back whole on
+   * a later half bar, led in by a fill and still under the hit (`dropAndReturn`).
    */
   drop?: boolean;
 }
@@ -126,7 +127,9 @@ const STINGERS = {
   },
   break: {
     asset: 'stinger-break',
-    level: 0.25,
+    level: 0.17,
+    // The burst speaks first, as noise; the band's chord rises out of it.
+    delaySeconds: 0.09,
     grid: 'none',
     duck: [4, 0.5],
     perChord: true,
@@ -136,7 +139,8 @@ const STINGERS = {
   smash: {
     asset: 'stinger-smash',
     drop: true,
-    level: 0.3,
+    level: 0.26,
+    delaySeconds: 0.12,
     grid: 'none',
     duck: [6, 0.9],
     perChord: true,
@@ -145,7 +149,7 @@ const STINGERS = {
   delivery: {
     asset: 'stinger-delivery',
     drop: true,
-    level: 0.7,
+    level: 0.42,
     grid: 'none',
     duck: [8, 1.6],
     perChord: true,
@@ -195,6 +199,7 @@ type StingerId = keyof typeof STINGERS;
 const FLIGHT_MUSIC: readonly MusicAssetId[] = [
   ...STEMS,
   ...Object.values(STINGERS).map((spec) => spec.asset),
+  'score-fill',
 ];
 
 const TITLE_FADE_SECONDS = 1.2;
@@ -210,11 +215,16 @@ const SCHEDULE_LEAD_SECONDS = 0.03;
 const STINGER_VOLUME = 0.5;
 /** Share of its level each stem keeps while a drop's accent speaks: the band all but stops. */
 const DROP_FLOOR = 0.08;
-/** The band comes back on the first downbeat at least this long after the accent lands, s. */
+/** The band comes back on the first half bar at least this long after the accent lands, s: about a bar in all. */
 const DROP_MIN_SECONDS = 0.8;
-/** How far over its full-intensity level the band slams back in (about +3 dB), settling over a bar or two. */
-const DROP_LIFT = 1.4;
-/** How long the slam holds before the intensity model takes the stems back, in bars. */
+/**
+ * How the band comes in, against its full-intensity level, with the level of the drum fill that
+ * leads it. Launched into play it lands a little hot (about +2 dB). Back from a drop it lands under
+ * the hit it stopped for: the return is an answer, and its kick must never outweigh a smash.
+ */
+const LANDING = { lift: 1.25, fill: 0.62 } as const;
+const RETURN = { lift: 0.8, fill: 0.4 } as const;
+/** How long the whole band holds before the intensity model takes the stems back, in bars. */
 const DROP_HOLD_BARS = 2;
 /**
  * A delivery's silence runs from the swallow's hit to the HUD's payout landing, about a second
@@ -346,6 +356,8 @@ function stopLoopNow(loop: Loop): void {
 function stopTick(): void {
   dropUntil = 0;
   heldUntil = 0;
+  fill?.stop();
+  fill = null;
   getRunningMixer()?.holdBreath(0);
   if (tick !== undefined) {
     clearInterval(tick);
@@ -477,7 +489,7 @@ function startScore(mixer: Mixer): void {
   const when = Math.max(mixer.context.currentTime + 0.05, launchDownbeat);
   scoreOrigin = when;
   intensity = readMusicIntensity();
-  stemTargets = stemLevels(intensity, readBuildUp());
+  stemTargets = stemLevels(intensity);
   stems = new Map(
     STEMS.map((id, index) => [
       id,
@@ -540,39 +552,90 @@ function sync(): void {
 }
 
 /**
- * Every stem falls nearly silent from context time `hit`, or stays out if a
- * delivery already holds it there, and on the first downbeat at or after
- * `back` the whole band (drums and lead included) slams in about 3 dB hot, to
- * settle to the intensity model's level over the next bars. Returns that downbeat.
+ * The whole band (drums and lead included) comes in on the first half bar at or
+ * after `back`, led in by a drum fill (`LANDING`, or `RETURN` after a `hit`), and settles to the
+ * intensity model's level over the next bars. With `hit`, every stem first
+ * falls nearly silent from that context time, or stays out if a delivery
+ * already holds it there. Returns when the band lands.
  */
-function dropBand(mixer: Mixer, playing: Map<StemId, Loop>, hit: number, back: number): number {
+function bringBandIn(
+  mixer: Mixer,
+  playing: Map<StemId, Loop>,
+  back: number,
+  hit: number | null
+): number {
   const now = mixer.context.currentTime;
-  const bars = Math.ceil((back - scoreOrigin) / SCORE_BAR_SECONDS - 1e-6);
-  const downbeat = scoreOrigin + bars * SCORE_BAR_SECONDS;
+  const half = SCORE_BAR_SECONDS / 2;
+  const landing = scoreOrigin + Math.ceil((back - scoreOrigin) / half - 1e-6) * half;
   const full = stemLevels(1);
+  const entry = hit === null ? LANDING : RETURN;
   for (const [id, loop] of playing) {
     const param = loop.gain.gain;
-    const lifted = full[id] * DROP_LIFT;
+    const lifted = full[id] * entry.lift;
     param.cancelScheduledValues(now);
     param.setValueAtTime(param.value, now);
-    if (now >= heldUntil) {
+    if (hit !== null && now >= heldUntil) {
       param.setTargetAtTime(param.value * DROP_FLOOR, Math.max(now, hit), 0.03);
     }
-    param.setTargetAtTime(lifted, downbeat - 0.01, 0.006);
+    param.setTargetAtTime(lifted, landing - 0.01, 0.006);
     stemTargets[id] = lifted;
   }
-  dropUntil = downbeat + DROP_HOLD_BARS * SCORE_BAR_SECONDS;
-  return downbeat;
+  dropUntil = landing + DROP_HOLD_BARS * SCORE_BAR_SECONDS;
+  playFill(mixer, landing, entry.fill);
+  return landing;
+}
+
+/** The fill now waiting to lead the band in; a return that moves takes its fill with it. */
+let fill: AudioBufferSourceNode | null = null;
+
+/** A beat of toms and snare, at level `strength`, that ends in a crash on `landing`. */
+function playFill(mixer: Mixer, landing: number, strength: number): void {
+  fill?.stop();
+  fill = null;
+  const asset = readyAsset(mixer.context, 'score-fill');
+  const buffer = asset?.buffers[0];
+  const start = landing - BEAT_SECONDS;
+  if (!buffer || start < mixer.context.currentTime + SCHEDULE_LEAD_SECONDS) {
+    return;
+  }
+  const source = mixer.context.createBufferSource();
+  source.buffer = buffer;
+  const level = mixer.context.createGain();
+  level.gain.value = strength;
+  source.connect(level);
+  level.connect(mixer.music);
+  source.onended = () => {
+    source.disconnect();
+    level.disconnect();
+    if (fill === source) {
+      fill = null;
+    }
+  };
+  source.start(start, asset?.starts[0] ?? 0);
+  fill = source;
+}
+
+/**
+ * The launch has set the ship down in play: the full band lands with the HUD
+ * on the next half bar, led in by its fill, and eases back to a cruise over
+ * the bars after it.
+ */
+export function landScore(): void {
+  noteLanding();
+  const mixer = getRunningMixer();
+  if (mixer && stems) {
+    bringBandIn(mixer, stems, mixer.context.currentTime + SCHEDULE_LEAD_SECONDS, null);
+  }
 }
 
 /**
  * A big outcome punctuates the score instead of only thickening it: the band
- * stops on the accent's hit, so the stinger speaks alone, and comes back on the
- * first downbeat at least `DROP_MIN_SECONDS` later.
+ * stops on the accent's hit, so the stinger speaks alone, and a fill leads it
+ * back in about a bar later.
  */
 function dropAndReturn(mixer: Mixer, accent: number): void {
   if (stems) {
-    dropBand(mixer, stems, accent, accent + DROP_MIN_SECONDS);
+    bringBandIn(mixer, stems, accent + DROP_MIN_SECONDS, accent);
     heldUntil = 0;
   }
 }
@@ -589,7 +652,7 @@ export function holdBandForDelivery(at: Position, delaySeconds: number): void {
     return;
   }
   const hit = mixer.context.currentTime + Math.max(SCHEDULE_LEAD_SECONDS, delaySeconds);
-  heldUntil = dropBand(mixer, stems, hit, hit + DELIVERY_HOLD_SECONDS);
+  heldUntil = bringBandIn(mixer, stems, hit + DELIVERY_HOLD_SECONDS, hit);
 }
 
 /** Near enough to the pilot for the score to answer it. */

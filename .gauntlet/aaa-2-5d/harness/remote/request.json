@@ -3,19 +3,19 @@
   "jobs": [
     {
       "id": "play",
-      "runner": "macos-15",
+      "runner": "ubuntu-24.04-arm",
       "minutes": 15
     }
   ],
-  "port": 4490,
+  "port": 4340,
   "stackArgs": [],
-  "command": "'node' 'play.mjs' '1'",
+  "command": "'bash' 'probe.sh'",
   "askedAt": 1798039112737,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/critic-p15r4",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/audio-r8b",
     "links": [
       [
-        "/home/user/wt-p15-title",
+        "/home/user/wt-audio",
         "."
       ],
       [
@@ -28,5 +28,5 @@
       ]
     ]
   },
-  "target": "d8add960a79d5d8b4f458abba5abc48f06ccf629 with uncommitted edits"
+  "target": "831ab562c620a1ad01d39b1b7a23e5fe1bb469db"
 }

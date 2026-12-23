@@ -69,6 +69,9 @@ export interface GameServer {
   leaveBouldersAt(...places: Position[]): void;
   /** Runs a pilot's recharge out, as waiting for it does. */
   recharge(pilotId: string): void;
+  peek(pilotId: string): Record<string, unknown>;
+  refuseNext(): void;
+  boulders(size: number, places: Position[]): void;
   /** Mounts a module on a docked or just launched pilot's ship, as the hangar does. */
   refit(pilotId: string, module: ShipModuleId): void;
   /** Waits until the server has seen every page's sockets close. */
@@ -228,6 +231,29 @@ export async function serveGame(worldPath = ':memory:'): Promise<GameServer> {
     },
     recharge(pilotId) {
       server.gameEngine.updatePlayer(pilotId, { abilityCooldownFrames: 0 });
+    },
+    peek(pilotId) {
+      const p = server.gameEngine.getPlayer(pilotId);
+      return {
+        cd: p?.abilityCooldownFrames, len: p?.abilityRechargeFrames, act: p?.abilityActiveFrames,
+        target: p?.harpoonTargetId ?? null, flight: p?.utilityFlight?.phase ?? null, ack: p?.toolAck,
+        lock: Boolean((p as unknown as { contourLock?: unknown })?.contourLock),
+        x: p?.position.x, y: p?.position.y, angle: p?.angle, hp: p?.health,
+      };
+    },
+    refuseNext() {
+      const abilities = server.gameEngine.abilities as unknown as { use: (id: string) => boolean };
+      const own = Object.getOwnPropertyDescriptor(abilities, 'use');
+      abilities.use = () => {
+        if (own) { Object.defineProperty(abilities, 'use', own); } else { delete (abilities as { use?: unknown }).use; }
+        return false;
+      };
+    },
+    boulders(size, places) {
+      clearTheSky(server.gameEngine);
+      for (const [index, place] of places.entries()) {
+        server.gameEngine.asteroidLifecycle.insert(rock(`b-${index}-${Math.round(place.x * 10)}-${Math.round(place.y * 10)}`, 'metal', size, place));
+      }
     },
     refit(pilotId, module) {
       const pilot = server.gameEngine.getPlayer(pilotId);

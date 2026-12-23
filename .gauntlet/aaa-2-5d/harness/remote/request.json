@@ -2,8 +2,8 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-46dc1d5",
-      "case": "46dc1d5",
+      "id": "command-shots",
+      "case": "shots",
       "runner": "ubuntu-24.04",
       "minutes": 30
     }
@@ -11,6 +11,6 @@
   "stack": false,
   "stackArgs": [],
   "collect": "results",
-  "command": "git apply mutp/$REMOTE_CASE.patch; npm run build >/dev/null; mkdir -p results; TEST_SUITE=e2e npx vitest run --config config/testing/vitest.ts tests/game/tools.test.ts --reporter=verbose --reporter=json --outputFile.json=results/r.json || true",
+  "command": "npm run build >/dev/null && TEST_SUITE=e2e npx vitest run --config config/testing/vitest.ts tests/game/probe2.test.ts --reporter=verbose",
   "target": "1d82fe7caf3632046db421050f1ec0704e0cb09b with uncommitted edits"
 }

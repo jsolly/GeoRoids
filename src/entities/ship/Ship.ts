@@ -340,7 +340,7 @@ class Ship {
     if (capture === null) {
       return 'out-of-reach';
     }
-    return this.rockEndsRide(capture) ? 'rock' : null;
+    return !(globalThis as { __old?: boolean }).__old && this.rockEndsRide(capture) ? 'rock' : null;
   }
 
   /**

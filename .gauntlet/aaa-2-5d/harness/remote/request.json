@@ -3,14 +3,14 @@
   "jobs": [
     {
       "id": "play",
-      "runner": "ubuntu-24.04-arm",
+      "runner": "ubuntu-24.04",
       "minutes": 7
     }
   ],
   "port": 4488,
   "stackArgs": [],
   "command": "'node' 'bench.mjs' 'lvp'",
-  "askedAt": 1798041495559,
+  "askedAt": 1798041495560,
   "scratch": {
     "cwd": "/tmp/claude-0/s/855914813762/scratchpad/remote-play-2/bench",
     "folders": [

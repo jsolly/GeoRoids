@@ -2,10 +2,16 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-linux",
-      "case": "linux",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 45
+      "id": "command-turns",
+      "case": "turns",
+      "runner": "macos-15",
+      "minutes": 40
+    },
+    {
+      "id": "command-break",
+      "case": "break",
+      "runner": "macos-15",
+      "minutes": 40
     }
   ],
   "stack": false,

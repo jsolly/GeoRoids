@@ -21,7 +21,6 @@ import { clientPerformance, mountPerformanceMetrics } from '../diagnostics/perfo
 import { createPhoneCollector } from '../diagnostics/phoneCollector';
 import { PlayerManager } from '../entities/player/PlayerManager';
 import { hapticsApiAvailable, hapticsPreferenceOn, setHaptics } from '../fx/haptics';
-import { isShortcut } from '../input/shortcut';
 import {
   disposeTouchControls,
   initializeTouchControls,
@@ -29,9 +28,9 @@ import {
   readActionControls,
 } from '../input/touchControls';
 import { ConnectionManager } from '../network/services/ConnectionManager';
+
 import { readStoredResumeName } from '../network/services/resumeCredential';
 import { canvasManager, type PlayfieldGeometry } from '../rendering/canvasSurface';
-import { crewCallsigns } from '../rendering/crewCallsigns';
 import type { StageArrival } from '../rendering/stage/stageScene';
 import { mountTitleStage } from '../rendering/stage/titleStage';
 import { resetCargoFullHint } from '../ui/cargoFullHint';
@@ -243,20 +242,16 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
         pilots: Object.freeze(
           ConnectionManager.getInstance()
             .getAllPlayers()
-            // The docked pilot is the source marker, so the chart places only the crew.
             .filter(
               (pilot) =>
-                pilot.type !== 'local' &&
-                pilot.botRole === undefined &&
-                pilot.ship.health > 0 &&
-                !pilot.ship.exploding
+                pilot.botRole === undefined && pilot.ship.health > 0 && !pilot.ship.exploding
             )
             .map((pilot) =>
               Object.freeze({
                 id: pilot.id,
                 name: pilot.name,
                 position: Object.freeze({ ...pilot.ship.position }),
-                ink: crewCallsigns.colorOf(pilot.id, pilot.color),
+                local: pilot.type === 'local',
               })
             )
         ),
@@ -403,7 +398,6 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
       (event) => {
         if (
           event.code !== 'KeyM' ||
-          isShortcut(event) ||
           !isPlayViewOn() ||
           (event.target instanceof Element &&
             event.target.closest('input, textarea, select, [contenteditable]'))
@@ -607,8 +601,6 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
           return;
         }
         equipShipTool(id);
-        // The pads name the new tool with the HUD's meter, not at their next redraw.
-        notifyPresentation();
         if (overlay === 'ship-tools') {
           closeGameOverlay('ship-tools');
         }

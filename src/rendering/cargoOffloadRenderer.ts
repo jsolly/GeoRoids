@@ -6,6 +6,7 @@ import { worldFurnaces } from '../network/worldExploration';
 import { hexToRgba } from '../utils/colorUtils';
 import { canvasManager } from './canvasSurface';
 import type { DrawingContext } from './drawingContext';
+import { valueFont } from './hud/hudStyle';
 
 interface OffloadVisual {
   furnaceId: string;
@@ -158,6 +159,23 @@ export function drawCargoOffloadArtwork(
         ctx.fillRect(x - 2, y - 2, 4, 4);
       }
     }
+  }
+  if (!complete) {
+    // The hold drains under the ship; the payout itself is the HUD's one figure at the intake.
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    ctx.font = valueFont(11, 700);
+    const y = ship.y + 30;
+    const label = `OFFLOADING · ${remaining} LEFT`;
+    const width = ctx.measureText(label).width + 16;
+    ctx.fillStyle = hexToRgba(PALETTE.BG, 0.9);
+    ctx.fillRect(ship.x - width / 2, y - 4, width, 23);
+    ctx.fillStyle = PALETTE.LOOT;
+    ctx.fillText(label, ship.x, y);
+    ctx.fillStyle = hexToRgba(PALETTE.LOOT, 0.2);
+    ctx.fillRect(ship.x - 40, y + 14, 80, 3);
+    ctx.fillStyle = PALETTE.LOOT;
+    ctx.fillRect(ship.x - 40, y + 14, 80 * Math.min(1, remaining / frame.capacity), 3);
   }
   ctx.restore();
 }

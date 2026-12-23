@@ -13,7 +13,6 @@ import {
 import { consumeTickAccumulator, GAME_TICK_MS, MAX_TICK_DEBT_MS } from '../../shared/gameClock';
 import { canRefitAt, LOADOUT_REFIT, type ShipLoadout } from '../../shared/loadout';
 import { refitShip } from '../../shared/loadoutStats';
-import { METEOR } from '../../shared/meteors';
 import { chooseCrewSpawn } from '../../shared/player';
 import { captureDiagnosticActorState } from '../../shared/stateDiagnostics';
 import { TERRAIN } from '../../shared/terrainConfig';
@@ -59,7 +58,6 @@ import { PilotSessionLifecycle } from './PilotSessionLifecycle';
 import { PlayerMotionService } from './PlayerMotionService';
 import { RNGService } from './RNGService';
 import { RockFragments } from './RockFragments';
-import { RockPasts } from './RockPasts';
 import { RolyPolyManager } from './RolyPolyManager';
 import { SatellitePickupField } from './SatellitePickupField';
 import { SatellitePickupManager } from './SatellitePickupManager';
@@ -359,7 +357,6 @@ export class GameEngine {
       this.rngService,
       this.entityIds,
       new RockFragments(() => this.gameTime),
-      new RockPasts(() => this.gameTime),
       this.furnaces,
       (rock) => {
         this.asteroidLifecycle.afterDestruction(rock);
@@ -461,10 +458,7 @@ export class GameEngine {
       population,
       spiders: this.spiderManager,
       actors: this.entityManager,
-      hit: (id, meteor) => {
-        this.impacts.recordMeteor(meteor);
-        this.shipDamage.apply(id, 'asteroid', METEOR.damage);
-      },
+      hit: (id) => this.shipDamage.apply(id, 'asteroid', 50),
     });
     this.abilities = new ShipAbilityManager({
       actors: this.entityManager,

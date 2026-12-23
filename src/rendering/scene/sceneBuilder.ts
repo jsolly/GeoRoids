@@ -33,7 +33,7 @@ import { currentTerrainFloor } from '../../physics/terrain/terrainSession';
 import { visibleContourLayers } from '../contourRenderer';
 import { crewCallsigns } from '../crewCallsigns';
 import { CONTOUR_LOCK_LOOK, dustStreak, FLOOR_LIGHT, floorReliefFor } from './floorLook';
-import { FloorStrikes, RAIL_BREAK_COLOR, RideSurge } from './floorSurge';
+import { FloorCrossings, FloorStrikes, RAIL_BREAK_COLOR, RideSurge } from './floorSurge';
 import { emitFurnaces } from './furnaceScene';
 import { LockedRail, type RailPoint } from './lockedRail';
 import { eoMeshId, type MeshId, meshAtlas } from './meshes';
@@ -279,6 +279,8 @@ export class SceneBuilder {
   private grindCarry = 0;
   /** Blows running out through the floor: chips, knocks, breaks and lost hulls. */
   private readonly strikes = new FloorStrikes();
+  /** Contours ringing where a hull flew across them. */
+  private readonly crossings = new FloorCrossings();
   /** Motion is off (the setting or the system's request): the floor glows but never moves. */
   private still = false;
   private readonly shipScene = new ShipScene();
@@ -373,6 +375,7 @@ export class SceneBuilder {
     this.ride = new RideSurge();
     this.partnerRides.clear();
     this.strikes.clear();
+    this.crossings.clear();
     this.shipScene.reset();
   }
 
@@ -662,7 +665,10 @@ export class SceneBuilder {
     }
   }
 
-  /** Every pilot pushes a pressure wake through the floor, and streamlines while riding the current. */
+  /**
+   * Every pilot pushes a pressure wake through the floor and plucks the contours it crosses, and
+   * leaves streamlines while riding the current.
+   */
   private wakes(frame: SceneFrame, inputs: SceneInputs): void {
     const localId = inputs.localPlayer.id;
     const time = frame.time;
@@ -675,6 +681,11 @@ export class SceneBuilder {
           : ship.contourLock !== null
             ? 1
             : contourSpeedStrength(ship);
+      const color = wakeColor(player, isLocal);
+      if (riding !== null && ship.contourLock === null) {
+        const speed = Math.hypot(ship.velocity.x, ship.velocity.y) * GAME.FPS;
+        this.crossings.note(player.id, time, ship.position, speed, color);
+      }
       this.streamlines.record(
         player.id,
         time,
@@ -682,10 +693,11 @@ export class SceneBuilder {
         ship.position.x,
         ship.position.y,
         ship.r,
-        wakeColor(player, isLocal)
+        color
       );
     }
     this.streamlines.emit(frame, this.still);
+    this.crossings.emit(frame, this.still);
   }
 
   private boundary(frame: SceneFrame): void {

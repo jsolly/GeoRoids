@@ -45,8 +45,8 @@ const CONTOUR_INDEX_EVERY = 5;
  */
 const RELIEF = {
   /** Basin, flank and ridge albedo of the terraces. */
-  deep: [0.076, 0.072, 0.226] as Rgb,
-  flank: [0.036, 0.104, 0.222] as Rgb,
+  deep: [0.084, 0.078, 0.246] as Rgb,
+  flank: [0.042, 0.122, 0.25] as Rgb,
   high: [0.118, 0.256, 0.312] as Rgb,
   /** Height at which the tint is ~76% of the way from the middle to an extreme. */
   elevationScale: 0.32,
@@ -88,7 +88,7 @@ const RELIEF = {
   hazeScale: 2600,
   hazeFrom: 0.38,
   hazeTo: 0.8,
-  hazeStrength: 0.15,
+  hazeStrength: 0.18,
   /** Share of the haze that survives on the ridges; the rest pools in the basins. */
   hazeRidge: 0.25,
   /** World size over which the haze drifts between its two hues. */
@@ -96,7 +96,7 @@ const RELIEF = {
   hazeCool: [0.22, 0.34, 0.85] as Rgb,
   hazeWarm: [0.5, 0.24, 0.78] as Rgb,
   /**
-   * Rock grain (GL only), three turns of one tile: the world size of the fine, the broad and the
+   * Rock grain (GL only), four turns of one tile: the world size of the fine, the broad and the
    * swell one (the broad ones break up the repeat), how far each tilts the ground toward or away
    * from a light, and how far the two broad ones mottle the ground's color. The swells, whole
    * terraces wide, are the form left where the terrain itself is flat.
@@ -109,9 +109,12 @@ const RELIEF = {
    * The fine grain is roughest on the steep faces: flat ground keeps `grainFlat` of it under a
    * coat of dust, and a worn ridge gives up `grainWorn` of what it has.
    */
-  grainFlat: 0.5,
+  grainFlat: 0.28,
   grainWorn: 0.45,
-  grainBroadRelief: 0.18,
+  /** That dust: a finer turn of the tile, thickest on the flats and in the basins, gone from the cliffs. */
+  grainDustTile: 150,
+  grainDustRelief: 0.17,
+  grainBroadRelief: 0.13,
   grainSwellRelief: 0.42,
   grainMottle: 0.34,
   grainSwellMottle: 0.5,
@@ -120,6 +123,18 @@ const RELIEF = {
   bedContrast: 0.3,
   bedFrom: 0.0008,
   bedTo: 0.002,
+  /**
+   * Fine contours (GL only): where the levels lie far apart, hairlines at quarters and eighths of
+   * the interval fill the open ground, so a wide basin still reads as terrain. Each finer set
+   * fades in as its lines come to lie `fineFrom` to `fineTo` CSS pixels apart: a wide range, so a
+   * line dies away along a slope instead of ending. Then the width and strength of the quarter
+   * lines, in the colors of the ink; eighths show at `fineShare` of that.
+   */
+  fineFrom: 7,
+  fineTo: 34,
+  fineHalfWidth: 0.4,
+  fineStrength: 0.19,
+  fineShare: 0.55,
   /**
    * Slopes are stored in the bake multiplied by this, so a half float keeps
    * their precision.
@@ -1071,17 +1086,40 @@ vec3 grainAt(vec2 world, mat2 turn, float footprint, float size) {
   vec4 texel = textureGrad(u_grain, st, turn[0] * footprint / size, turn[1] * footprint / size);
   return vec3(texel.r, (texel.gb * 2.0 - 1.0) * turn);
 }
+// The fine contours' ink: 'pixel' is the world size of a device pixel, 'css' of a CSS pixel.
+float fineContours(vec4 relief, float pixel, float css) {
+  float steep = max(length(relief.yz), 1e-6);
+  float level = relief.x / ${glslFloat(TERRAIN.CONTOUR_INTERVAL)};
+  float run = ${glslFloat(TERRAIN.CONTOUR_INTERVAL)} / steep;
+  float ink = 0.0;
+  float share = 1.0;
+  for (float parts = 4.0; parts < 9.0; parts *= 2.0) {
+    float shown = smoothstep(${glslFloat(RELIEF.fineFrom)}, ${glslFloat(RELIEF.fineTo)}, run / parts / css);
+    if (shown <= 0.0) { break; }
+    // Only the odd parts: the even ones belong to the coarser set.
+    float at = level * parts * 0.5 + 0.5;
+    float off = abs(at - floor(at + 0.5)) * run * 2.0 / parts;
+    float halfWidth = ${glslFloat(RELIEF.fineHalfWidth)} * css;
+    float line = (1.0 - smoothstep(halfWidth, halfWidth + pixel, off)) + 0.25 * exp(-off * off / (css * css * 9.0));
+    ink = max(ink, line * shown * share);
+    share = ${glslFloat(RELIEF.fineShare)};
+  }
+  return ink;
+}
 // n: the relief's normal in, the rock's normal out, for the floor lights to rake across.
-vec3 shadeRelief(vec4 relief, vec2 world, float footprint, inout vec3 n) {
+vec3 shadeRelief(vec4 relief, vec2 world, float footprint, float css, inout vec3 n) {
   vec4 step = terraceAt(relief, footprint);
   float tone = 0.5 + 0.5 * tanh(mix(relief.x, step.x, ${glslFloat(RELIEF.terrace)}) / ${glslFloat(RELIEF.elevationScale)});
   vec3 fine = grainAt(world, mat2(0.921, 0.389, -0.389, 0.921), footprint, ${glslFloat(RELIEF.grainTile)});
+  vec3 dust = grainAt(world, mat2(-0.682, 0.731, -0.731, -0.682), footprint, ${glslFloat(RELIEF.grainDustTile)});
   vec3 broad = grainAt(world, mat2(0.326, -0.945, 0.945, 0.326), footprint, ${glslFloat(RELIEF.grainBroadTile)});
   vec3 swell = grainAt(world, mat2(0.809, 0.588, -0.588, 0.809), footprint, ${glslFloat(RELIEF.grainSwellTile)});
   float cliff = smoothstep(${glslFloat(RELIEF.bedFrom)}, ${glslFloat(RELIEF.bedTo)}, step.w);
   float ridge = max(0.0, tone * 2.0 - 1.0);
   float rough = mix(${glslFloat(RELIEF.grainFlat)}, 1.0, cliff) * (1.0 - ${glslFloat(RELIEF.grainWorn)} * ridge * ridge);
-  n = normalize(n + vec3(-(fine.yz * rough * ${glslFloat(RELIEF.grainRelief)} + broad.yz * ${glslFloat(RELIEF.grainBroadRelief)}
+  float dusty = (1.0 - cliff) * (1.0 - 0.7 * ridge);
+  n = normalize(n + vec3(-(fine.yz * rough * ${glslFloat(RELIEF.grainRelief)}
+    + dust.yz * dusty * ${glslFloat(RELIEF.grainDustRelief)} + broad.yz * ${glslFloat(RELIEF.grainBroadRelief)}
     + swell.yz * ${glslFloat(RELIEF.grainSwellRelief)}), 0.0));
   float key = max(0.0, dot(n, ${glslVec3(KEY_LIGHT)})) / ${glslFloat(KEY_LIGHT[2])};
   float bedRun = ${glslFloat(TERRAIN.CONTOUR_INTERVAL / RELIEF.beds)} / max(step.w, 1e-6);
@@ -1102,7 +1140,9 @@ vec3 shadeRelief(vec4 relief, vec2 world, float footprint, inout vec3 n) {
   float haze = hazeDensity(world) * ${glslFloat(RELIEF.hazeStrength)}
     * (${glslFloat(RELIEF.hazeRidge)} + ${glslFloat(1 - RELIEF.hazeRidge)} * basin * basin);
   float hue = valueNoise(world / ${glslFloat(RELIEF.hazeHueScale)}, ${HAZE_SEEDS[3]}u);
-  return albedo * light
+  vec3 fineInk = mix(${glslVec3(CONTOUR_INK.low)}, ${glslVec3(CONTOUR_INK.high)}, tone)
+    * (fineContours(relief, footprint, css) * ${glslFloat(RELIEF.fineStrength)} * occlusion);
+  return albedo * light + fineInk
     + ${glslVec3(RELIEF.keyLift)} * max(0.0, key - 1.0) * occlusion * strata
     + ${glslVec3(RELIEF.skyFill)} * max(0.0, 1.0 - key) * occlusion
     + ${glslVec3(RELIEF.lip)} * step.z * strata

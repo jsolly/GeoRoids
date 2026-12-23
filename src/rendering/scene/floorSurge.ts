@@ -8,6 +8,8 @@
  * - `emitWakeSurge`: every moving hull pushes a bow wave that opens behind it and lingers for
  *   the wake's life. Its height and light grow with the square of the speed, so slow and fast
  *   flight differ in one frame.
+ * - `FloorCrossings`: a hull flying free plucks every contour it crosses, and a packet of light runs
+ *   off along that line both ways, so plain cruising plays the terrain like strings.
  * - `RideSurge`: a contour lock sends a front down the whole rail both ways, wide enough to
  *   lift the lines beside it; the ride then charges the rail with a glow that flows ahead of
  *   the ship; a rail that breaks under the ship flares amber and shudders, where a chosen
@@ -18,9 +20,12 @@
  * Reduced motion keeps the light that stays put and drops every swell that runs.
  */
 
+import { sampleSurface } from '../../../shared/heightfield';
+import { TERRAIN } from '../../../shared/terrainConfig';
+import { getTerrainField } from '../../../shared/terrainField';
 import type { Position } from '../../../shared-types';
 import { CONTOUR_LOCK_LOOK } from './floorLook';
-import type { LockedRail, RailPoint } from './lockedRail';
+import { LockedRail, type RailPoint } from './lockedRail';
 import { pushSurge, type SceneFrame } from './sceneFrame';
 import { glslFloat, hexToRgb, type Rgb } from './shading';
 
@@ -138,7 +143,7 @@ const RIDE = {
   frontSeconds: 0.85,
   frontReach: 1700,
   frontHalfWidth: 250,
-  frontStep: 34,
+  frontStep: 24,
   frontRadius: 62,
   frontHeight: 30,
   frontLight: 1.25,
@@ -355,6 +360,153 @@ export class RideSurge {
   }
 }
 
+const PLUCK = {
+  /** Seconds the light runs, how far (world units), and the length of the tail it drags. */
+  seconds: 0.8,
+  reach: 700,
+  tail: 230,
+  step: 11,
+  /** A narrow swell, so it is the line that lights rather than the ground round it. */
+  radius: 24,
+  height: 9,
+  light: 1.5,
+  /** The head runs this far toward white. */
+  hot: 0.6,
+  /** Speed (world units per second) of a full pluck. */
+  fullSpeed: 180,
+  /** Lines crossed closer together than this many seconds each ring softer, down to `softest`. */
+  apart: 0.3,
+  softest: 0.4,
+  /** The same line is not plucked again this soon: a hull may weave along it. */
+  again: 0.5,
+} as const;
+/** The most lines ringing at once; past it the oldest gives way. */
+const PLUCK_LIMIT = 16;
+
+interface Pluck {
+  level: number;
+  x: number;
+  y: number;
+  from: number;
+  strength: number;
+  color: Rgb;
+}
+
+interface Crosser {
+  /** The terrace the hull was over: the whole contour levels at or under it. */
+  terrace: number;
+  lastLevel: number;
+  lastAt: number;
+  seen: number;
+}
+
+/** The contours hulls have plucked by flying across them, each still ringing. */
+export class FloorCrossings {
+  private readonly live: Pluck[] = [];
+  private readonly crossers = new Map<string, Crosser>();
+  private readonly rail = new LockedRail();
+  private readonly point: RailPoint = { x: 0, y: 0, tx: 1, ty: 0 };
+  private readonly surface = { height: 0, slopeX: 0, slopeY: 0 };
+  private readonly hot: Rgb = [0, 0, 0];
+  private generation = 0;
+
+  /**
+   * Note where a free-flying hull is, at `speed` world units per second. A hull that rides a rail,
+   * or is not flown at all, is simply not noted.
+   */
+  note(id: string, time: number, { x, y }: Position, speed: number, color: Readonly<Rgb>): void {
+    const { height } = sampleSurface(getTerrainField(), x, y, this.surface);
+    const terrace = Math.floor(height / TERRAIN.CONTOUR_INTERVAL);
+    let crosser = this.crossers.get(id);
+    if (!crosser || crosser.seen < this.generation - 1) {
+      crosser = { terrace, lastLevel: Number.NaN, lastAt: Number.NEGATIVE_INFINITY, seen: 0 };
+      this.crossers.set(id, crosser);
+    }
+    crosser.seen = this.generation;
+    if (terrace === crosser.terrace) {
+      return;
+    }
+    const level = Math.max(terrace, crosser.terrace);
+    const near = Math.abs(terrace - crosser.terrace) <= 2;
+    crosser.terrace = terrace;
+    const since = time - crosser.lastAt;
+    if (!near || (level === crosser.lastLevel && since < PLUCK.again)) {
+      return;
+    }
+    crosser.lastLevel = level;
+    crosser.lastAt = time;
+    const strength =
+      Math.min(1, speed / PLUCK.fullSpeed) *
+      Math.min(1, Math.max(PLUCK.softest, since / PLUCK.apart));
+    if (this.live.length >= PLUCK_LIMIT) {
+      this.live.shift();
+    }
+    this.live.push({ level, x, y, from: time, strength, color: [...color] });
+  }
+
+  emit(frame: SceneFrame, still: boolean): void {
+    this.generation += 1;
+    for (const [id, crosser] of this.crossers) {
+      if (crosser.seen < this.generation - 2) {
+        this.crossers.delete(id);
+      }
+    }
+    if (still) {
+      this.live.length = 0;
+      return;
+    }
+    let kept = 0;
+    for (const pluck of this.live) {
+      const age = (frame.time - pluck.from) / PLUCK.seconds;
+      if (age >= 1) {
+        continue;
+      }
+      this.live[kept++] = pluck;
+      if (this.rail.locate(frame.contours, pluck.level, pluck.x, pluck.y)) {
+        this.run(frame, pluck, age);
+      }
+    }
+    this.live.length = kept;
+  }
+
+  /** Two packets of light, one each way along the line, each a hot head dragging a tail. */
+  private run(frame: SceneFrame, pluck: Pluck, age: number): void {
+    const { point, hot } = this;
+    const reach = PLUCK.reach * (1 - (1 - age) ** 1.5);
+    const left = (1 - age) ** 1.3 * pluck.strength;
+    for (let c = 0; c < 3; c++) {
+      const own = pluck.color[c] as number;
+      hot[c] = own + (1 - own) * PLUCK.hot;
+    }
+    for (let way = -1; way <= 1; way += 2) {
+      // From the end of the tail out to the head, the way a rail is quickest to walk.
+      const steps = Math.floor(Math.min(reach, PLUCK.tail - PLUCK.step) / PLUCK.step);
+      for (let n = steps; n >= 0; n--) {
+        const back = n * PLUCK.step;
+        if (!this.rail.pointAt(way * (reach - back), point)) {
+          continue;
+        }
+        const fall = (1 - back / PLUCK.tail) ** 1.6 * left;
+        const color = back < PLUCK.step * 2 ? hot : pluck.color;
+        pushSurge(
+          frame,
+          point.x,
+          point.y,
+          PLUCK.radius,
+          PLUCK.height * fall,
+          color,
+          PLUCK.light * fall
+        );
+      }
+    }
+  }
+
+  clear(): void {
+    this.live.length = 0;
+    this.crossers.clear();
+  }
+}
+
 /**
  * What each kind of blow sends out: seconds, how far past the struck body's edge (world units),
  * the ring's width, height and light. Short, so the ground is calm again before the next one.
@@ -367,6 +519,8 @@ const STRIKE = {
 } as const;
 /** The most blows ringing at once; past it the oldest gives way. */
 const STRIKE_LIMIT = 24;
+/** Swells stand this share of their radius apart along a ring: farther, and the ring beads. */
+const RING_STEP = 0.36;
 
 interface Strike {
   kind: keyof typeof STRIKE;
@@ -428,7 +582,7 @@ export class FloorStrikes {
       return;
     }
     const left = (1 - age) ** 1.4 * strike.strength;
-    const count = Math.max(6, Math.ceil((Math.PI * 2 * out) / (wide * 0.7)));
+    const count = Math.max(6, Math.ceil((Math.PI * 2 * out) / (wide * RING_STEP)));
     for (let i = 0; i < count; i++) {
       const angle = (i / count) * Math.PI * 2;
       pushSurge(

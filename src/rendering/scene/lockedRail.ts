@@ -26,10 +26,17 @@ export class LockedRail {
   readonly tangent: RailPoint = { x: 0, y: 0, tx: 1, ty: 0 };
   private segments: readonly Segment[] = [];
   private nearest = 0;
+  /** Where the last search ended, back along the rail and forward: distance reached, segments out. */
+  private readonly reachedBack = { distance: 0, step: 0 };
+  private readonly reachedAhead = { distance: 0, step: 0 };
 
   /** Find the line of `level` nearest (`x`, `y`) among the drawn contours. */
   locate(contours: readonly ContourLayer[], level: number, x: number, y: number): boolean {
     this.rail = -1;
+    for (const end of [this.reachedBack, this.reachedAhead]) {
+      end.distance = 0;
+      end.step = 0;
+    }
     const layer = contours.find((candidate) => candidate.index === level);
     if (layer === undefined) {
       return false;
@@ -64,16 +71,39 @@ export class LockedRail {
 
   /**
    * The point `distance` along the rail from the ship (negative: back along it), written to
-   * `out`; false when the drawn part of the rail does not reach that far.
+   * `out`; false when the drawn part of the rail does not reach that far. A search farther out
+   * than the last goes on from there, so ask for a run of points from the ship outward.
    */
   pointAt(distance: number, out: RailPoint): boolean {
     let target = this.along + distance;
     if (this.loop > 0) {
       target -= Math.floor(target / this.loop) * this.loop;
     }
-    const count = this.segments.length;
     const way = distance < 0 ? -1 : 1;
-    for (let step = 0; step < count; step++) {
+    const end = distance < 0 ? this.reachedBack : this.reachedAhead;
+    const onward = Math.abs(distance) >= end.distance ? end.step : 0;
+    const found =
+      this.search(target, way, onward, this.segments.length, out) ??
+      // Once round a loop the search comes back to where it began.
+      (this.loop > 0 ? this.search(target, way, 0, onward, out) : null);
+    if (found === null) {
+      return false;
+    }
+    end.distance = Math.abs(distance);
+    end.step = found;
+    return true;
+  }
+
+  /** The segment holding `target` between `from` and `to` segments out, its point written to `out`. */
+  private search(
+    target: number,
+    way: number,
+    from: number,
+    to: number,
+    out: RailPoint
+  ): number | null {
+    const count = this.segments.length;
+    for (let step = from; step < to; step++) {
       const segment = this.segments[(this.nearest + way * step + count) % count] as Segment;
       if (segment.rail !== this.rail || segment.along === undefined) {
         continue;
@@ -89,8 +119,8 @@ export class LockedRail {
       out.ty = dy / length;
       out.x = segment.ax + out.tx * at;
       out.y = segment.ay + out.ty * at;
-      return true;
+      return step;
     }
-    return false;
+    return null;
   }
 }

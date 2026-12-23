@@ -202,7 +202,8 @@ carries a bright glass or metal shatter well above any chip.
 - **Contour floor.** A lit stage under the action: crisp, thin, smooth lines
   (true curves of one splined surface: no corner, chord or kink shows even at
   3x) with a faint
-  glowless hairline halfway between each pair of levels (drawn, never caught)
+  glowless hairline halfway between each pair of levels (drawn, never caught),
+  finer ones still where the levels lie far apart, so open ground never empties,
   and every fifth (index) line half again as heavy. The lines sit about two
   value steps under the actors: away from any light they show about 30% of
   their lit ink. Beneath them the floor is lit rock, shaded per pixel from the
@@ -245,7 +246,11 @@ carries a bright glass or metal shatter well above any chip.
   **The terrain answers ships at screen scale** (`floorSurge.ts`). Every moving
   hull, crew included, pushes a bow wave through the ground in its callsign
   color that opens behind it and lingers about half a second: hardly there at a
-  crawl, plain at cruise, broad and bright on a rail. A lock sends a swell down
+  crawl, plain at cruise, broad and bright on a rail. A hull flying free plucks
+  every contour it crosses: a packet of light in its callsign color runs off
+  along that one line both ways, white at the head, and dies in under a second.
+  Lines crossed close together ring softer, so tight terrain shimmers and never
+  strobes. A lock sends a swell down
   the whole rail both ways, wide enough to bend the relief and light the three
   to five lines beside it. The ride then charges for almost two seconds: the
   glow round the rail widens and runs further ahead in pulses that flow away

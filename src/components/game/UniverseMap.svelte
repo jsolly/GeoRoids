@@ -310,7 +310,7 @@
     --map-edge: max(16px, env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
     position: absolute;
     z-index: 2;
-    font-family: var(--font-sans, system-ui, sans-serif);
+    font-family: var(--font-display);
   }
   :global(.universe-map-dialog .universe-map-close) {
     top: max(16px, env(safe-area-inset-top, 0px));

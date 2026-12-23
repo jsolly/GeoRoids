@@ -1,3 +1,4 @@
+import { hexToRgba } from '../../utils/colorUtils';
 import { formatPoints } from '../../utils/formatPoints';
 import type { HudFx } from './hudFx';
 import { crateIcon, kitBadge, oreIcon, pointsIcon, towIcon } from './hudIcons';
@@ -111,6 +112,55 @@ export function pilotPanelFold(compact: boolean, open: number): number {
 /** Credits that are not moving step back, so the hull is what the panel says first. */
 const IDLE_CREDITS = 0.6;
 
+/**
+ * A payout landing on the counter: gold light blooms behind the digits and the star the figure flew
+ * into throws four long glints. All of it fades out at its edges, so nothing reads as a shape.
+ */
+function creditFlare(
+  ctx: CanvasRenderingContext2D,
+  starX: number,
+  right: number,
+  cy: number,
+  px: number,
+  flash: number
+): void {
+  const half = (right - starX) / 2 + px * 1.6;
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.translate(starX + (right - starX) / 2, cy);
+  ctx.scale(1, (px * 2.1) / half);
+  const bloom = ctx.createRadialGradient(0, 0, 0, 0, 0, half);
+  bloom.addColorStop(0, hexToRgba(HUD_INK.points, 0.55 * flash));
+  bloom.addColorStop(0.45, hexToRgba(HUD_INK.points, 0.24 * flash));
+  bloom.addColorStop(1, hexToRgba(HUD_INK.points, 0));
+  ctx.fillStyle = bloom;
+  ctx.fillRect(-half, -half, half * 2, half * 2);
+  ctx.restore();
+
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.translate(starX, cy);
+  for (const [reach, turn] of [
+    [px * (1.6 + 2.6 * flash), 0],
+    [px * (1.2 + 1.5 * flash), Math.PI / 2],
+  ] as const) {
+    ctx.rotate(turn);
+    const glint = ctx.createLinearGradient(-reach, 0, reach, 0);
+    glint.addColorStop(0, hexToRgba(HUD_INK.points, 0));
+    glint.addColorStop(0.5, `rgba(255, 248, 225, ${flash.toFixed(3)})`);
+    glint.addColorStop(1, hexToRgba(HUD_INK.points, 0));
+    ctx.fillStyle = glint;
+    ctx.beginPath();
+    ctx.moveTo(-reach, 0);
+    ctx.lineTo(0, -px * 0.14);
+    ctx.lineTo(reach, 0);
+    ctx.lineTo(0, px * 0.14);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
 /** The pilot panel: who you are, your hull and spawn shield, your hold, your points, your work. */
 export function drawPilotPanel(
   ctx: CanvasRenderingContext2D,
@@ -137,6 +187,8 @@ export function drawPilotPanel(
 
   ctx.save();
   const hitSweep = motion.hitSweep(now);
+  // Only a blow that reached the hull whitens its gauge: ore lost instead of it does not.
+  const hullHit = motion.hitFlash(now);
   paintPanel(ctx, rect, {
     rim: pilot.color,
     now,
@@ -154,43 +206,12 @@ export function drawPilotPanel(
   const pointsText = formatPoints(motion.points());
   const pointsRight = x + w - m.pad;
   const flash = fx.creditFlash(now);
-  if (flash > 0) {
-    ctx.save();
-    ctx.globalAlpha = 0.5 * flash;
-    ctx.fillStyle = HUD_INK.points;
-    ctx.beginPath();
-    ctx.ellipse(
-      pointsRight - m.namePx * 1.8,
-      y + m.nameY,
-      m.namePx * 3.2,
-      m.namePx * 0.95,
-      0,
-      0,
-      Math.PI * 2
-    );
-    ctx.fill();
-    ctx.restore();
-  }
-  if (flash > 0) {
-    // A gold shock ring leaves the counter as the payout lands.
-    ctx.save();
-    ctx.globalAlpha = 0.85 * flash;
-    ctx.strokeStyle = HUD_INK.points;
-    ctx.lineWidth = 1 + 2.5 * flash;
-    ctx.beginPath();
-    ctx.ellipse(
-      pointsRight - m.namePx * 1.8,
-      y + m.nameY,
-      m.namePx * (2.2 + 2.4 * (1 - flash)),
-      m.namePx * (0.8 + 0.9 * (1 - flash)),
-      0,
-      0,
-      Math.PI * 2
-    );
-    ctx.stroke();
-    ctx.restore();
-  }
   const pointsPx = m.namePx * (1 + 0.42 * flash);
+  if (flash > 0) {
+    ctx.font = valueFont(pointsPx, 700);
+    const starX = pointsRight - ctx.measureText(pointsText).width - m.namePx * STAR_GAP;
+    creditFlare(ctx, starX, pointsRight, y + m.nameY, m.namePx, flash);
+  }
   ctx.globalAlpha = fx.earning(now) ? 1 : IDLE_CREDITS;
   const pointsWidth = drawValue(
     ctx,
@@ -276,7 +297,7 @@ export function drawPilotPanel(
     barW,
     m.hullH,
     hull,
-    hullInk(hull, alert > 0.3 ? '#FFF1F2' : HUD_INK.health),
+    hullInk(hull, hullHit > 0.25 ? '#FFF1F2' : HUD_INK.health),
     {
       segments: m.segments,
       trail: motion.hullTrail(),

@@ -386,6 +386,10 @@ The HUD, title, hangar and menus share the in-world language and its upper-left
 light: panels may be filled, shaded and rim-lit. The in-play HUD stays
 corner-anchored and quieter than the ships; there is no giant centered score.
 
+- **One face.** Title, menus, hangar, HUD, map and nameplates are all set in Chakra
+  Petch (`--font-display` for the page, `hudStyle.ts` for the canvas), in its two
+  shipped weights, never in the visitor's system font. Its digits differ in width,
+  so a figure that changes many times a second is set from its left edge.
 - **One set of marks.** The radar and the universe map draw the same solid
   marks, cut out by a dark keyline and lit from the upper left: a pilot is an
   arrow in their color, ore is a cut gem in its mineral's color, danger is a red
@@ -395,15 +399,16 @@ corner-anchored and quieter than the ships; there is no giant centered score.
 - **One danger mark.** What is about to hit the pilot is the danger red
   (`#F43F5E`) and a triangle standing on its base, in the world, at the screen
   edge and on the radar alike; nothing else pairs the two. It is always the
-  reader's own danger: a partner's trouble is their own color or amber, and so is
-  a storm's countdown. A blow that matters (any meteor, or a rock that would down
-  the pilot or knock 150 ore out of the hold) is called before it lands: a red
-  line to where they meet, the seconds left, the screen edge warming on that
-  side, one solid plate at the top that says what is at stake, and a tone that
-  climbs. Rocks that would only down the pilot together count as one blow. Calls
-  keep seconds apart, so a thick field never cries wolf. Every
-  other rock on course gets an arc on the ship and a glow on its struck side,
-  and nothing more.
+  reader's own danger: a partner's trouble is their own color or amber, and so
+  is a storm's countdown. A shove that hurts nobody (a shot drop's shock front)
+  burns ember, and a furnace takes a rock in gold: a reward never flashes red. A
+  blow that matters (any meteor, or a rock that would down the pilot or knock
+  150 ore out of the hold) is called before it lands: a red line to where they
+  meet, the seconds left, the screen edge warming on that side, one solid plate
+  at the top that says what is at stake, and a tone that climbs. Rocks that
+  would only down the pilot together count as one blow. Calls keep seconds
+  apart, so a thick field never cries wolf. Every other rock on course gets an
+  arc on the ship and a glow on its struck side, and nothing more.
 - **Meteors are bodies.** A meteor is a solid, lit, burning rock drawn at its hit
   size with a tapering tail behind its flight, never a ring or an outline.
 - **Radar tiers.** Crew, the nearest furnace and threats come first: largest,

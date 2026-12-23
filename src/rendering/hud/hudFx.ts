@@ -525,19 +525,11 @@ export class HudFx {
       const caption = beat.material
         ? `${beat.banked ? 'cargo + ' : ''}${beat.material} delivered${crew}`
         : 'cargo banked';
-      ctx.globalAlpha = Math.min(1, age / POP_MS);
+      // Cream like the ship's own figures: a mineral's ink sinks into the furnace's glow behind it.
+      ctx.globalAlpha = Math.min(1, (2 * age) / POP_MS);
       const capPx = (compact ? 14 : 18) * Math.max(1, tier.size * 0.85);
-      ctx.font = valueFont(capPx, 800);
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.lineJoin = 'round';
-      ctx.lineWidth = 5;
-      ctx.strokeStyle = 'rgba(6, 10, 20, 0.92)';
       const capY = p0.y + big * 0.5 + capPx * 0.75;
-      const text = caption.toUpperCase();
-      ctx.strokeText(text, p0.x, capY);
-      ctx.fillStyle = ink;
-      ctx.fillText(text, p0.x, capY);
+      drawKeylined(ctx, caption.toUpperCase(), p0.x, capY, capPx, '#FFF8E1');
       if (tier.word !== null) {
         drawKeylined(ctx, tier.word, p0.x, p0.y - big * 0.68, compact ? 19 : 26, '#FFF8E1');
       }

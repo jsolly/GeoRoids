@@ -243,8 +243,11 @@ test('A pilot on a phone nosing into a boulder reads that Contour Lock waits for
 
 /** A Scout's full hold: as much ore as the hardest blow knocks out. */
 const FULL_HOLD = 500;
-/** Open floor far from the Town Square and everything built there. */
-const FAR_FLOOR = { x: -9_000, y: 9_000 };
+/**
+ * Level floor far from the Town Square and everything built there: a slope speeds a ship up and eases
+ * it off again before it lands, and would leave what the blow takes hanging on where it lands.
+ */
+const FAR_FLOOR = { x: -8_150, y: 8_950 };
 /** Room for a ship to come up to speed and for the HUD to call the boulder well before it lands. */
 const RUN_UP = 320;
 /** More than that run takes from a standstill. */

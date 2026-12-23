@@ -33,7 +33,9 @@ export const HUD_INK = {
 /** A downed pilot, wherever the HUD marks them: beacon, roster row and edge marker. */
 export const RESCUE_INK = '#FFBD69';
 
-const HUD_FONT = 'Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+/** The game's own face (`--font-display`), in the two weights it ships; the canvas repaints every
+ * frame, so it swaps in by itself once it has loaded. */
+const HUD_FONT = '"Chakra Petch", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
 
 /** A small-caps label: tracked out, muted, upper case. */
 export function labelFont(px: number): string {

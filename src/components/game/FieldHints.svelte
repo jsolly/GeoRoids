@@ -64,7 +64,7 @@
     gap: 8px;
     width: min(460px, calc(100vw - 24px));
     transform: translateX(-50%);
-    font-family: var(--font-sans);
+    font-family: var(--font-display);
     pointer-events: none;
   }
   .field-hints.is-touch {

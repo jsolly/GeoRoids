@@ -250,7 +250,7 @@
     margin-left: 6px;
     padding: 1px 5px;
     border-radius: 4px;
-    font-family: var(--font-mono, ui-monospace, monospace);
+    font-family: var(--font-display);
     font-size: 0.65rem;
     font-weight: 600;
     letter-spacing: 0;
@@ -289,7 +289,7 @@
     -webkit-touch-callout: none;
     -webkit-tap-highlight-color: transparent;
     color: #5eead4;
-    font-family: var(--font-sans, system-ui, sans-serif);
+    font-family: var(--font-display);
   }
   /* Refits happen between flights, so the hangar's cell is a slimmer one above the flight row. */
   .is-touch .action-dock > :global(button.hangar-chip) {
@@ -376,7 +376,7 @@
     height: 40px;
     min-width: 0;
     padding: 0 12px;
-    font-family: var(--font-sans, system-ui, sans-serif);
+    font-family: var(--font-display);
     font-size: 0.72rem;
     font-weight: 700;
     letter-spacing: 0.1em;

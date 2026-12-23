@@ -128,11 +128,12 @@ export class IncomingAlert {
     drawValue(
       ctx,
       this.seconds.toFixed(1),
-      rect.x + rect.width - pad,
+      // From the left of its room: the digits differ in width, and the seconds must not shiver.
+      rect.x + rect.width - pad - figureWidth,
       cy + 1,
       figurePx,
       '#FFF1F2',
-      'right',
+      'left',
       900
     );
     const textX = rect.x + pad + iconR * 2 + 10;

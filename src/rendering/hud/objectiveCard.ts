@@ -1,4 +1,5 @@
 import type { AsteroidMaterial } from '../../../shared-types';
+import { hexToRgba } from '../../utils/colorUtils';
 import { checkMark, oreIcon, pointsIcon } from './hudIcons';
 import type { HudObjective, HudRequirement } from './hudModel';
 import {
@@ -364,7 +365,7 @@ function swell(fed: number): number {
   return fed < 0.2 ? fed / 0.2 : (1 - fed) / 0.8;
 }
 
-/** A slanted band of light in the item's color crossing its cell once, left to right. */
+/** A soft slanted light in the item's color crossing its cell once, left to right. */
 function sweepLight(
   ctx: CanvasRenderingContext2D,
   x: number,
@@ -377,21 +378,15 @@ function sweepLight(
   if (fed <= 0 || fed >= 1) {
     return;
   }
-  const band = w * 0.55;
+  const band = w * 0.8;
   const head = x - band + (w + band * 2) * Math.min(1, fed * 1.6);
+  const light = ctx.createLinearGradient(head - band / 2, y, head + band / 2, y + h * 0.35);
+  light.addColorStop(0, hexToRgba(ink, 0));
+  light.addColorStop(0.5, hexToRgba(ink, 0.5 * (1 - fed)));
+  light.addColorStop(1, hexToRgba(ink, 0));
   ctx.save();
-  ctx.beginPath();
-  ctx.rect(x, y, w, h);
-  ctx.clip();
   ctx.globalCompositeOperation = 'lighter';
-  ctx.globalAlpha *= 0.6 * (1 - fed);
-  ctx.beginPath();
-  ctx.moveTo(head, y);
-  ctx.lineTo(head + band * 0.5, y);
-  ctx.lineTo(head + band * 0.5 - h * 0.45, y + h);
-  ctx.lineTo(head - h * 0.45, y + h);
-  ctx.closePath();
-  ctx.fillStyle = ink;
-  ctx.fill();
+  ctx.fillStyle = light;
+  ctx.fillRect(x, y, w, h);
   ctx.restore();
 }

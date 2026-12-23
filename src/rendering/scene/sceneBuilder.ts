@@ -35,6 +35,7 @@ import { currentTerrainFloor } from '../../physics/terrain/terrainSession';
 import type { CollisionThreat } from '../collisionCourse';
 import { visibleContourLayers } from '../contourRenderer';
 import { crewCallsigns } from '../crewCallsigns';
+import { BOLT_LENGTH, pushBolt } from './bolts';
 import { CONTOUR_LOCK_LOOK, dustStreak, FLOOR_LIGHT, floorReliefFor } from './floorLook';
 import { FloorCrossings, FloorStrikes, RAIL_BREAK_COLOR, RideSurge } from './floorSurge';
 import { emitFurnaces } from './furnaceScene';
@@ -121,16 +122,6 @@ const KNOCK_FULL_SPEED = 1.8;
 const KNOCK_LEAST = 0.2;
 /** Furnace flame particles per tongue per second. */
 const FLAME_RATE = 34;
-const LASER_TRAIL = 22;
-/** The white-hot leading part of a tracer: its share of the tail's length. */
-const TRACER_CORE = {
-  share: 0.6,
-  color: hexToRgb('#FFF7E6'),
-  halfWidth: LASER.HIT_RADIUS * 0.24,
-  glow: 2,
-  alpha: 1,
-  occlusion: 1,
-} as const;
 const BOUNDARY_SEGMENTS = 256;
 const COURT_COLOR = hexToRgb(WIRE_PALETTE.REMOTE);
 const COURT_FIELD = {
@@ -154,7 +145,7 @@ const COURT_EMITTER = {
   alpha: 0.8,
   occlusion: 0,
 } as const;
-const BLAST_RING = { color: FIRE, halfWidth: 1.2, glow: 6, alpha: 0.9, occlusion: 0 };
+const BLAST_RING = { color: DANGER, halfWidth: 1.2, glow: 6, alpha: 0.95, occlusion: 0 } as const;
 const BLAST_SEGMENTS = 40;
 const COURT_DASH = 10;
 const COURT_GAP = 5;
@@ -215,18 +206,11 @@ function lootMesh(drop: LootData): MeshId {
   return 'loot-crate';
 }
 
-/**
- * A shot drop's shock front, racing out to the reach that shoves rocks and thinning as it goes, at
- * effect height so it reads over every body. It hurts nobody, so it burns ember, never danger red.
- */
-function emitBlastFront(frame: SceneFrame, x: number, y: number, reach: number, age: number): void {
-  if (!frame.isVisible(x, y, reach + 8)) {
+/** A loot blast's danger ring, at effect height so it reads over every body. */
+function emitDangerRing(frame: SceneFrame, x: number, y: number, radius: number): void {
+  if (!frame.isVisible(x, y, radius + 8)) {
     return;
   }
-  const left = 1 - age;
-  const radius = reach * (1 - 0.75 * left ** 3);
-  BLAST_RING.halfWidth = 0.4 + 2 * left;
-  BLAST_RING.alpha = 0.9 * left;
   const step = (Math.PI * 2) / BLAST_SEGMENTS;
   for (let i = 0; i < BLAST_SEGMENTS; i++) {
     const a = i * step;
@@ -454,6 +438,7 @@ export class SceneBuilder {
     emitTerrainSpiders(frame);
     this.loot(frame, inputs.loot, inputs.nowMs);
     this.pickups(frame, inputs.pickups);
+    frame.openCrewRoom();
     this.ships(frame, inputs);
     this.meteorScene.bodies(frame, inputs.meteors, inputs.dtMs);
     this.meteorScene.burst(frame);
@@ -811,7 +796,7 @@ export class SceneBuilder {
     const atlas = meshAtlas().entries;
     const blast = LootField.getInstance().getBlast();
     if (blast && Number.isFinite(blast.radius) && blast.radius > 0) {
-      emitBlastFront(frame, blast.position.x, blast.position.y, blast.radius, blast.age);
+      emitDangerRing(frame, blast.position.x, blast.position.y, blast.radius);
     }
     // Only rare pickups float; ordinary drops never read the motion preferences.
     let still: boolean | undefined;
@@ -997,8 +982,8 @@ export class SceneBuilder {
   }
 
   private shots(frame: SceneFrame, players: readonly Player[]): void {
-    // A tracer in the shooter's callsign color round a white-hot core; a bolt that can hurt
-    // ships after a bounce turns the danger color, whoever fired it.
+    // A bolt wears the shooter's callsign color; one that can hurt ships after a bounce turns
+    // the danger color, whoever fired it. `look` is the flare it leaves where it lands.
     const look = {
       color: [0, 0, 0] as Rgb,
       halfWidth: LASER.HIT_RADIUS * 0.5,
@@ -1010,7 +995,7 @@ export class SceneBuilder {
       const own = crewCallsigns.rgbOf(player.id) ?? CREW_LOOK.teammate.identity;
       for (const laser of player.ship.lasers) {
         const { x, y } = laser.position;
-        if (!frame.isVisible(x, y, LASER_TRAIL + 20) || this.rockEffects.hides(laser)) {
+        if (!frame.isVisible(x, y, BOLT_LENGTH + 20) || this.rockEffects.hides(laser)) {
           continue;
         }
         const rgb = laserDamagesShips(laser.bounceCount) ? DANGER : own;
@@ -1029,25 +1014,14 @@ export class SceneBuilder {
           continue;
         }
         const speed = Math.hypot(laser.velocity.x, laser.velocity.y) || 1;
-        const tail = LASER_TRAIL * (laser.energy ?? 1);
-        pushLine(
+        pushBolt(
           frame,
-          'air',
-          x - (laser.velocity.x / speed) * tail,
-          y - (laser.velocity.y / speed) * tail,
           x,
           y,
-          look
-        );
-        const core = tail * TRACER_CORE.share;
-        pushLine(
-          frame,
-          'air',
-          x - (laser.velocity.x / speed) * core,
-          y - (laser.velocity.y / speed) * core,
-          x,
-          y,
-          TRACER_CORE
+          laser.velocity.x / speed,
+          laser.velocity.y / speed,
+          laser.energy ?? 1,
+          rgb
         );
       }
     }

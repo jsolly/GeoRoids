@@ -2,13 +2,11 @@ import type { AsteroidMaterial, Position } from '../../../shared-types';
 import { playCue } from '../../audio/soundEngine';
 import { playPayoutLanded } from '../../audio/worldSounds';
 import { formatPoints } from '../../utils/formatPoints';
-import { localHit } from '../localHit';
 import { pointsIcon } from './hudIcons';
 import { type HudLabels, LABEL_RANK } from './hudLabels';
 import { HULL_CRITICAL, type HudModel, type HudObjective } from './hudModel';
 import { ROLL_MS } from './hudMotion';
 import { drawKeylined, HUD_INK, type HudRect, valueFont } from './hudStyle';
-import { LOSS_FIGURE_MS } from './lossFigure';
 import { asteroidMapInk } from './resourceMapMark';
 
 type WorldToScreen = (out: { x: number; y: number }, world: Position) => void;
@@ -59,10 +57,10 @@ const ORE_TALLY_MS = 1300;
  * richest rocks in the belt are four different moments.
  */
 const TIERS = [
-  { from: 5000, size: 1.55, coins: 2, word: 'MOTHER LODE' },
-  { from: 1500, size: 1.3, coins: 1.6, word: 'BIG HAUL' },
-  { from: 300, size: 1.12, coins: 1.2, word: null },
-  { from: 0, size: 0.95, coins: 0.8, word: null },
+  { from: 5000, size: 1.45, coins: 2, word: 'MOTHER LODE' },
+  { from: 2000, size: 1.2, coins: 1.5, word: 'BIG HAUL' },
+  { from: 600, size: 1, coins: 1, word: null },
+  { from: 0, size: 0.72, coins: 0.5, word: null },
 ] as const;
 type Tier = (typeof TIERS)[number];
 
@@ -78,7 +76,7 @@ const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
 /** Rises in points or ore this soon after the HUD starts are the session loading, not rewards. */
 const SETTLE_MS = 1500;
 /** While the hull is critical the warning repeats this often. */
-const HULL_ALARM_EVERY_MS = 4000;
+const HULL_ALARM_EVERY_MS = 2200;
 
 /** One payout: everything one delivery or one offload paid, shown as a single figure. */
 interface Payout {
@@ -101,7 +99,6 @@ interface Payout {
 }
 
 interface OreMote {
-  ink: string;
   origin: { x: number; y: number };
   born: number;
 }
@@ -179,8 +176,6 @@ export interface HudFxShip {
   position: Position;
   /** The furnace intake the hull sits in, if any. */
   intake: Position | null;
-  /** The mineral of the loose ore last within the hull's reach, for the color of what it picks up. */
-  gathering: AsteroidMaterial | undefined;
 }
 
 /**
@@ -191,8 +186,7 @@ export interface HudFxShip {
  * amount; the counter punches and ticks as it rolls, the build order (held back with the points)
  * fills on the same frame, and the reward sounds with them: the fanfare for a delivered rock,
  * the counter's confirm alone for banked cargo, a light tick for points earned in the field.
- * Ore tumbles from the ship into the hold bar as nuggets in its mineral's color, and the bar
- * pulses as each lands; a critical hull
+ * Ore streaks from the ship into the hold bar, which pulses as each mote lands; a critical hull
  * keeps sounding its alarm and a partner going down calls out. Payouts not yet landed are held
  * back from the counter, so the number moves when the figure arrives.
  */
@@ -204,6 +198,7 @@ export class HudFx {
   private cargo = Number.NaN;
   private startedAt = Number.NaN;
   private landedAt = Number.NEGATIVE_INFINITY;
+  private landedAmount = 0;
   /** The build order as it stood before the payout still on its way, or null when none is. */
   private heldOrder: HudObjective | null = null;
   private shownOrder: HudObjective | null = null;
@@ -211,7 +206,6 @@ export class HudFx {
   private countUntil = Number.NEGATIVE_INFINITY;
   private lastTick = Number.NEGATIVE_INFINITY;
   private orePulseAt = Number.NEGATIVE_INFINITY;
-  private orePulseInk: string = HUD_INK.cargo;
   private readonly oreTally = {
     amount: 0,
     bornAt: Number.NEGATIVE_INFINITY,
@@ -274,11 +268,6 @@ export class HudFx {
       quietUntil = Math.max(quietUntil, now + QUIET_MS);
     }
 
-    if (localHit.freshOre > 0) {
-      // A spill takes back whatever pickups were still being counted up at the ship.
-      this.oreTally.lastAt = Number.NEGATIVE_INFINITY;
-      this.motes.length = 0;
-    }
     if (Number.isNaN(this.cargo) || settling || pilot.cargo < this.cargo) {
       this.cargo = pilot.cargo;
     } else if (pilot.cargo > this.cargo) {
@@ -294,7 +283,6 @@ export class HudFx {
       const count = Math.max(1, Math.min(MAX_ORE_MOTES, Math.ceil(gained / 4)));
       for (let i = 0; i < count && this.motes.length < MAX_ORE_MOTES * 2; i++) {
         this.motes.push({
-          ink: ship.gathering ? asteroidMapInk(ship.gathering) : HUD_INK.cargo,
           origin: { x: ship.position.x, y: ship.position.y },
           born: now + i * ORE_STAGGER_MS,
         });
@@ -377,6 +365,8 @@ export class HudFx {
   }
 
   private land(flyer: Payout, now: number): void {
+    this.landedAmount =
+      now - this.landedAt < CREDIT_FLASH_MS ? this.landedAmount + flyer.amount : flyer.amount;
     this.landedAt = now;
     if (flyer.furnace) {
       this.countUntil = now + ROLL_MS;
@@ -401,15 +391,10 @@ export class HudFx {
     return t >= 0 && t < 1 ? (1 - t) ** 1.6 : 0;
   }
 
-  /** 0..1 progress of the light a landed payout sends across the panel; -1 when none. */
-  landedSweep(now: number): number {
-    const t = (now - this.landedAt) / CREDIT_FLASH_MS;
-    return t >= 0 && t < 1 ? t : -1;
-  }
-
-  /** Whether the pilot is earning: a payout is on its way in, or its landing still shows. */
-  earning(now: number): boolean {
-    return this.gathering !== null || this.flying.length > 0 || now - this.landedAt < 2400;
+  /** The payout that last landed and how far its small "+N" under the counter has faded. */
+  landed(now: number): { amount: number; t: number } | null {
+    const t = (now - this.landedAt) / (CREDIT_FLASH_MS * 2);
+    return t >= 0 && t < 1 && this.landedAmount > 0 ? { amount: this.landedAmount, t } : null;
   }
 
   /**
@@ -439,11 +424,6 @@ export class HudFx {
   orePulse(now: number): number {
     const t = (now - this.orePulseAt) / ORE_PULSE_MS;
     return t >= 0 && t < 1 ? 1 - t : 0;
-  }
-
-  /** The color of the ore that last landed in the hold. */
-  orePulseColor(): string {
-    return this.orePulseInk;
   }
 
   /**
@@ -526,20 +506,19 @@ export class HudFx {
         ? `${beat.banked ? 'cargo + ' : ''}${beat.material} delivered${crew}`
         : 'cargo banked';
       ctx.globalAlpha = Math.min(1, age / POP_MS);
-      const capPx = (compact ? 14 : 18) * Math.max(1, tier.size * 0.85);
-      ctx.font = valueFont(capPx, 800);
+      ctx.font = valueFont(compact ? 11 : 13, 800);
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.lineJoin = 'round';
-      ctx.lineWidth = 5;
-      ctx.strokeStyle = 'rgba(6, 10, 20, 0.92)';
-      const capY = p0.y + big * 0.5 + capPx * 0.75;
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = 'rgba(6, 10, 20, 0.9)';
+      const capY = p0.y + big * 0.62;
       const text = caption.toUpperCase();
       ctx.strokeText(text, p0.x, capY);
       ctx.fillStyle = ink;
       ctx.fillText(text, p0.x, capY);
       if (tier.word !== null) {
-        drawKeylined(ctx, tier.word, p0.x, p0.y - big * 0.68, compact ? 19 : 26, '#FFF8E1');
+        drawKeylined(ctx, tier.word, p0.x, p0.y - big * 0.66, compact ? 15 : 20, '#FFF8E1');
       }
       ctx.globalAlpha = 1;
     }
@@ -665,9 +644,7 @@ export class HudFx {
   ): void {
     const { amount, bornAt, lastAt, ship } = this.oreTally;
     const age = now - lastAt;
-    // While the ship still says what it lost, scooping some of it back is no good news to pop.
-    const losing = now - localHit.oreAt < LOSS_FIGURE_MS;
-    if (amount < 1 || age < 0 || age >= ORE_TALLY_MS || losing) {
+    if (amount < 1 || age < 0 || age >= ORE_TALLY_MS) {
       return;
     }
     project(p0, ship);
@@ -796,7 +773,6 @@ export class HudFx {
       if (age >= ORE_FLY_MS) {
         this.motes.splice(index, 1);
         this.orePulseAt = now;
-        this.orePulseInk = mote.ink;
         playCue('hud-ore');
         continue;
       }
@@ -806,22 +782,19 @@ export class HudFx {
       const cx = p0.x + (anchor.x - p0.x) * 0.2;
       const cy = Math.min(p0.y, anchor.y) - 40;
       bezier(along, p0.x, p0.y, cx, cy, anchor.x, anchor.y, eased);
-      // A nugget turning over as it goes, never a streak: streaks are shots.
-      const size = 5.2 - 1.4 * eased;
-      const turn = age / 70 + index;
+      bezier(p2, p0.x, p0.y, cx, cy, anchor.x, anchor.y, Math.max(0, eased - 0.08));
+      // A short glowing streak in the hold's ore color, head bright, tail fading.
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = 'rgba(232, 213, 163, 0.55)';
+      ctx.lineWidth = 4;
       ctx.beginPath();
-      for (let corner = 0; corner < 5; corner++) {
-        const a = turn + (corner / 5) * Math.PI * 2;
-        ctx.lineTo(along.x + Math.cos(a) * size, along.y + Math.sin(a) * size);
-      }
-      ctx.closePath();
-      ctx.fillStyle = mote.ink;
-      ctx.fill();
-      ctx.strokeStyle = 'rgba(6, 10, 20, 0.85)';
-      ctx.lineWidth = 1.5;
+      ctx.moveTo(p2.x, p2.y);
+      ctx.lineTo(along.x, along.y);
       ctx.stroke();
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.75)';
-      ctx.fillRect(along.x - size * 0.45, along.y - size * 0.5, size * 0.55, size * 0.4);
+      ctx.fillStyle = '#FFF8E1';
+      ctx.beginPath();
+      ctx.arc(along.x, along.y, 2.6, 0, Math.PI * 2);
+      ctx.fill();
     }
   }
 
@@ -833,6 +806,7 @@ export class HudFx {
     this.cargo = Number.NaN;
     this.startedAt = Number.NaN;
     this.landedAt = Number.NEGATIVE_INFINITY;
+    this.landedAmount = 0;
     this.heldOrder = null;
     this.shownOrder = null;
     this.countUntil = Number.NEGATIVE_INFINITY;

@@ -1,38 +1,35 @@
 {
-  "kind": "capture",
+  "kind": "play",
   "jobs": [
     {
-      "id": "desktop-hud-crew",
-      "profile": "desktop",
-      "scenario": "hud-crew",
-      "runner": "macos-15",
-      "minutes": 15
-    },
-    {
-      "id": "desktop-deliver-crew",
-      "profile": "desktop",
-      "scenario": "deliver-crew",
-      "runner": "macos-15",
-      "minutes": 15
-    },
-    {
-      "id": "phone-hud-crew",
-      "profile": "phone",
-      "scenario": "hud-crew",
-      "runner": "macos-15",
-      "minutes": 15
-    },
-    {
-      "id": "phone-deliver-crew",
-      "profile": "phone",
-      "scenario": "deliver-crew",
-      "runner": "macos-15",
+      "id": "play",
+      "runner": "ubuntu-24.04",
       "minutes": 15
     }
   ],
+  "port": null,
   "stackArgs": [],
-  "captureArgs": [],
-  "drawCrew": false,
-  "askedAt": 1798063666598,
-  "target": "414dd852717ea7d58cb9f71249b598394dabb286 with uncommitted edits"
+  "command": "'bash' 'go.sh' 'm3' 'mix'",
+  "askedAt": 1798063705822,
+  "scratch": {
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p2r6/tool",
+    "folders": [
+      "/tmp/claude-0/s/855914813762/scratchpad/p2r6/tool"
+    ],
+    "links": [
+      [
+        "/home/user/wt-p2-ships",
+        "."
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ]
+    ]
+  },
+  "target": "3e5a9abe08f3c7ec9b2066a57cd2444b9bd06dd9 with uncommitted edits"
 }

@@ -33,11 +33,8 @@ interface PanelMetrics {
   rowYs: readonly [number, number, number];
   barX: number;
   barRight: number;
-  /** The hull's gauge, the largest thing on the panel, and every other gauge. */
-  hullH: number;
   barH: number;
   segments: number;
-  hullPx: number;
   valuePx: number;
 }
 
@@ -48,16 +45,14 @@ const DESKTOP: PanelMetrics = {
   nameX: 64,
   nameY: 22,
   namePx: 16,
-  kitY: 40,
-  labelPx: 12.5,
-  rowYs: [68, 90, 109],
-  barX: 84,
-  barRight: 74,
-  hullH: 14,
+  kitY: 41,
+  labelPx: 10.5,
+  rowYs: [66, 84, 101],
+  barX: 70,
+  barRight: 70,
   barH: 9,
   segments: 20,
-  hullPx: 23,
-  valuePx: 14.5,
+  valuePx: 12.5,
 };
 
 const PHONE: PanelMetrics = {
@@ -67,17 +62,15 @@ const PHONE: PanelMetrics = {
   nameX: 42,
   nameY: 15,
   namePx: 14,
-  kitY: 30,
+  kitY: 31,
   labelPx: 11,
-  rowYs: [50, 68, 84],
+  rowYs: [50, 65, 80],
   /** Clear of SHIELD, the longest label a bar follows. */
-  barX: 68,
-  barRight: 52,
-  hullH: 11,
+  barX: 64,
+  barRight: 38,
   barH: 7,
   segments: 12,
-  hullPx: 18,
-  valuePx: 13,
+  valuePx: 12,
 };
 
 /**
@@ -108,9 +101,6 @@ export function pilotPanelFold(compact: boolean, open: number): number {
   return (rows[2] - rows[1]) * (1 - open);
 }
 
-/** Credits that are not moving step back, so the hull is what the panel says first. */
-const IDLE_CREDITS = 0.6;
-
 /** The pilot panel: who you are, your hull and spawn shield, your hold, your points, your work. */
 export function drawPilotPanel(
   ctx: CanvasRenderingContext2D,
@@ -136,23 +126,22 @@ export function drawPilotPanel(
   );
 
   ctx.save();
+  const landedSweep = fx.landed(now);
   const hitSweep = motion.hitSweep(now);
-  // Only a blow that reached the hull whitens its gauge: ore lost instead of it does not.
-  const hullHit = motion.hitFlash(now);
   paintPanel(ctx, rect, {
     rim: pilot.color,
     now,
     alert,
     clear,
     // A payout landing sweeps gold light across the slab; a hit sweeps red.
-    sweep: hitSweep >= 0 ? hitSweep : fx.landedSweep(now),
+    sweep: hitSweep >= 0 ? hitSweep : landedSweep ? landedSweep.t * 2 : -1,
     sweepInk: hitSweep >= 0 ? HUD_INK.danger : HUD_INK.points,
   });
 
   kitBadge(ctx, pilot.kitId, x + m.pad + m.badgeR - 2, y + m.badgeY, m.badgeR, pilot.color, alert);
 
   // Points, top right, rolling toward the balance. A landing reward lights the counter gold and
-  // swells it; the figure that just flew in said how much, so nothing here repeats it.
+  // swells it, and its "+N" settles underneath.
   const pointsText = formatPoints(motion.points());
   const pointsRight = x + w - m.pad;
   const flash = fx.creditFlash(now);
@@ -193,7 +182,6 @@ export function drawPilotPanel(
     ctx.restore();
   }
   const pointsPx = m.namePx * (1 + 0.42 * flash);
-  ctx.globalAlpha = fx.earning(now) ? 1 : IDLE_CREDITS;
   const pointsWidth = drawValue(
     ctx,
     pointsText,
@@ -205,8 +193,21 @@ export function drawPilotPanel(
     700
   );
   pointsIcon(ctx, pointsRight - pointsWidth - m.namePx * STAR_GAP, y + m.nameY, m.namePx * 0.45);
-  ctx.globalAlpha = 1;
-  if (digging.streak) {
+  const landed = fx.landed(now);
+  if (landed) {
+    ctx.globalAlpha = landed.t < 0.7 ? 1 : 1 - (landed.t - 0.7) / 0.3;
+    drawValue(
+      ctx,
+      `+${formatPoints(landed.amount)}`,
+      pointsRight,
+      y + m.kitY - (compact ? 0 : 2) + landed.t * -3,
+      m.valuePx * (1.2 + 0.25 * flash),
+      HUD_INK.points,
+      'right',
+      700
+    );
+    ctx.globalAlpha = 1;
+  } else if (digging.streak) {
     // Breaking rock after rock: the chain counts up beside the credits while it is still warm.
     const { count, left } = digging.streak;
     const width = drawLabel(
@@ -269,16 +270,16 @@ export function drawPilotPanel(
         ? HUD_INK.shield
         : critical
           ? HUD_INK.danger
-          : HUD_INK.text
+          : HUD_INK.label
   );
   segmentedBar(
     ctx,
     barX,
-    y + hullY - m.hullH / 2,
+    y + hullY - m.barH / 2,
     barW,
-    m.hullH,
+    m.barH,
     hull,
-    hullInk(hull, hullHit > 0.25 ? '#FFF1F2' : HUD_INK.health),
+    hullInk(hull, alert > 0.3 ? '#FFF1F2' : HUD_INK.health),
     {
       segments: m.segments,
       trail: motion.hullTrail(),
@@ -290,7 +291,7 @@ export function drawPilotPanel(
     // The spawn shield is a bright band over the hull that drains as protection runs out.
     ctx.globalAlpha = 0.7 + 0.3 * Math.sin(now / 90) ** 2;
     ctx.fillStyle = HUD_INK.shield;
-    ctx.fillRect(barX, y + hullY - m.hullH / 2 - 3.5, barW * pilot.shield, 2);
+    ctx.fillRect(barX, y + hullY - m.barH / 2 - 3.5, barW * pilot.shield, 2);
     ctx.globalAlpha = 1;
   }
   drawValue(
@@ -298,11 +299,10 @@ export function drawPilotPanel(
     // A downed hull reads DOWN until a crewmate's rescue brings it back.
     pilot.downed ? 'DOWN' : pilot.alive ? String(Math.ceil(pilot.health)) : '0',
     valueX,
-    y + hullY + 0.5,
-    pilot.downed ? m.hullPx * 0.72 : m.hullPx,
+    y + hullY,
+    m.valuePx,
     critical || pilot.downed ? HUD_INK.danger : HUD_INK.text,
-    'right',
-    800
+    'right'
   );
 
   // Ore in the hold.
@@ -311,9 +311,7 @@ export function drawPilotPanel(
   // While you dig, the row wears the rock's mineral: its icon kicks with every chip, and a line
   // under the hold burns down with the rock, so the panel works the rock with you.
   const oreX = x + m.pad + m.labelPx * 0.5;
-  const spill = motion.spillFlash(now);
-  const spilling = motion.oreTrail() > pilot.cargo / pilot.cargoCapacity;
-  const oreInk = rock ? rock.ink : HUD_INK.text;
+  const oreInk = rock ? rock.ink : HUD_INK.label;
   if (rock?.material) {
     oreIcon(ctx, rock.material, oreX, y + oreY, m.labelPx * (0.48 + 0.2 * rock.kick));
   } else if (!compact) {
@@ -332,25 +330,9 @@ export function drawPilotPanel(
     {
       segments: m.segments,
       pulse: full ? 0.5 + 0.5 * Math.sin(now / 220) : 0,
-      flash: Math.max(0.7 * fx.orePulse(now), spill),
-      trail: motion.oreTrail(),
+      flash: 0.7 * fx.orePulse(now),
     }
   );
-  const pulse = fx.orePulse(now);
-  if (pulse > 0) {
-    // Each piece landing in the hold rings the gauge in its own color.
-    const grow = 3 * (1 - pulse);
-    ctx.globalAlpha = pulse;
-    ctx.strokeStyle = fx.orePulseColor();
-    ctx.lineWidth = 2;
-    ctx.strokeRect(
-      barX - 2 - grow,
-      y + oreY - m.barH / 2 - 2 - grow,
-      barW + 4 + grow * 2,
-      m.barH + 4 + grow * 2
-    );
-    ctx.globalAlpha = 1;
-  }
   if (rock) {
     const lineY = y + oreY + m.barH / 2 + 1.5;
     ctx.fillStyle = HUD_INK.track;
@@ -368,7 +350,7 @@ export function drawPilotPanel(
     valueX,
     y + oreY,
     m.valuePx,
-    spilling ? HUD_INK.danger : full ? HUD_INK.points : HUD_INK.text,
+    full ? HUD_INK.points : HUD_INK.text,
     'right'
   );
 
@@ -397,14 +379,13 @@ export function drawPilotPanel(
     );
     drawValue(
       ctx,
-      // Over the intake the ship has arrived and the rock has not: say which is still to come.
-      pilot.tow.inZone ? 'IN THE ZONE' : `→ ${pilot.tow.destination}`,
+      `→ ${pilot.tow.destination}`,
       cursor,
       y + statusY,
       m.valuePx - 1,
-      pilot.tow.inZone ? HUD_INK.furnace : HUD_INK.text,
+      HUD_INK.text,
       'left',
-      pilot.tow.inZone ? 800 : 500,
+      500,
       Math.max(10, valueX - rangeWidth - 8 - cursor)
     );
   } else if (pilot.abilityActive || pilot.abilityCooldown > 0) {

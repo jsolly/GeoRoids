@@ -12,6 +12,12 @@ if [[ "${1:-}" == --mode ]]; then
 fi
 export HARNESS_STATE_ROOT="${HARNESS_STATE_ROOT:-${TMPDIR:-/tmp}/mac-stack}"
 node "$here/../stack.mjs" start --client-port 4310 --mode "$mode" >/dev/null || exit 1
+if [[ "$(uname -s)" == Darwin ]]; then
+  # A fresh runner is still indexing its disk and finishing its own start: both take cores.
+  sudo mdutil -a -i off >/dev/null 2>&1
+  pgrep -f 'provjobd|mdworker|mdbulkimport|mds' | xargs sudo renice -n 20 -p >/dev/null 2>&1
+  sleep "${SETTLE_S:-30}"
+fi
 failed=0
 for command in "$@"; do
   echo "=== $command"

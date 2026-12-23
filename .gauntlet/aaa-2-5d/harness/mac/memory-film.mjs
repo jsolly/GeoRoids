@@ -31,7 +31,9 @@ function filmWorker() {
         break;
       }
       const size = frame.allocationSize();
-      if (layout === null) {
+      // A tab's first pictures can come at another size, before the recorder's own applies.
+      if (layout?.size !== size) {
+        taken = 0;
         layout = {
           size,
           format: frame.format,
@@ -91,6 +93,29 @@ function filmWorker() {
       }
     }
     return best.phase;
+  }
+
+  /**
+   * Every sample at its own time: the sound card's clock misses a beat when the machine is
+   * starved, and chunks merely laid end to end would slide the rest of the sound early.
+   */
+  function layOutSound() {
+    const { timestamp: from, sampleRate } = sound[0];
+    const place = (chunk) => Math.round(((chunk.timestamp - from) * sampleRate) / 1e6);
+    const last = sound.at(-1);
+    const samples = new Float32Array((place(last) + last.samples.length / 2) * 2);
+    let missing = 0;
+    let end = 0;
+    for (const chunk of sound) {
+      // Under 2 ms is the clocks' rounding, not a gap.
+      const at = Math.abs(place(chunk) - end) < sampleRate * 0.002 ? end : place(chunk);
+      missing += Math.max(0, at - end);
+      if (at * 2 + chunk.samples.length <= samples.length) {
+        samples.set(chunk.samples, at * 2);
+      }
+      end = at + chunk.samples.length / 2;
+    }
+    return { samples, missingMs: Math.round((missing * 1000) / sampleRate) };
   }
 
   async function encode(clipS, bitrate) {
@@ -160,12 +185,13 @@ function filmWorker() {
     running = false;
     try {
       const film = await encode(data.clipS, data.bitrate);
+      const track = sound.length > 0 ? layOutSound() : null;
       self.postMessage({
         ...film,
-        sound: new Blob(sound.map(({ samples }) => samples)),
+        sound: new Blob(track ? [track.samples] : []),
         soundEpoch: sound.length > 0 ? (sound[0].timestamp + lag.sound) / 1000 : null,
         sampleRate: sound[0]?.sampleRate ?? null,
-        about: { format: layout.format, taken, copyMs: copyMs / taken, lagMs: { picture: lag.picture / 1000, sound: lag.sound / 1000 } },
+        about: { soundMissingMs: track?.missingMs, format: layout.format, taken, copyMs: copyMs / taken, lagMs: { picture: lag.picture / 1000, sound: lag.sound / 1000 } },
       });
     } catch (error) {
       self.postMessage({ error: String(error?.stack ?? error) });

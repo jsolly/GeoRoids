@@ -3,7 +3,8 @@
 //   node mac/record.mjs --out DIR [--client-port 4310] [--scenario mine-damage]
 //     [--profile desktop|phone] [--recorder memory|tab|canvas|playwright|jpeg|none] [--clip-s 8]
 //     [--render-dpr 2] [--mbps 40] [--scale 2] [--pilots N] [--crew blind|small|usual]
-//     [--flags 'chromium-flag another=1'] [--headless] [--stamp] [--trace]
+//     [--flags 'chromium-flag another=1'] [--crew-flags '...'] [--one-browser] [--same-rank]
+//     [--headless] [--stamp] [--trace]
 //
 // Needs a running stack (stack.mjs). Writes clip.mp4 (the last --clip-s seconds, up to 1.5 s
 // after the scene's end), a still per named moment and report.json: frame times while filming,
@@ -85,6 +86,26 @@ function installStamp({ bits, cell }) {
   requestAnimationFrame(tick);
 }
 
+/**
+ * Put the filmed browser ahead of everything else on the machine's few cores and the crew's
+ * browser behind it. Mac runners give a job passwordless sudo; elsewhere this does nothing.
+ */
+async function rankBrowsers(session) {
+  if (process.platform !== 'darwin') {
+    return;
+  }
+  for (const [browser, nice] of [
+    [session.crewBrowser, 10],
+    [session.browser, -15],
+  ]) {
+    const cdp = await browser.newBrowserCDPSession();
+    const { processInfo } = await cdp.send('SystemInfo.getProcessInfo');
+    await cdp.detach();
+    const pids = processInfo.map(({ id }) => String(id));
+    run('sudo', ['-n', 'renice', '-n', String(nice), '-p', ...pids], { allowFailure: true });
+  }
+}
+
 function busiest() {
   const { stdout } = run('ps', ['-Ao', 'pcpu,comm'], { allowFailure: true });
   return stdout
@@ -153,10 +174,13 @@ async function main() {
   const clipS = numArg(options['clip-s'], 8);
   const pilots = intArg(options.pilots, scenario.pilots ?? 3);
   const crew = options.crew ?? 'blind';
-  const flags = String(options.flags ?? '')
-    .split(' ')
-    .filter(Boolean)
-    .map((flag) => `--${flag}`);
+  const flagList = (value) =>
+    String(value ?? '')
+      .split(' ')
+      .filter(Boolean)
+      .map((flag) => `--${flag}`);
+  const flags = flagList(options.flags);
+  const crewFlags = flagList(options['crew-flags']);
   const base = `http://127.0.0.1:${clientPort}/`;
   const session = new FilmSession({
     baseUrl: base,
@@ -165,6 +189,7 @@ async function main() {
     observerKit: scenario.observerKit ?? 'scout',
     wingmanKits: scenario.wingmanKits ?? ['hauler', 'scout'],
     wingmanProfile: CREWS[crew],
+    ...(options['one-browser'] ? {} : { wingmanBrowser: { args: crewFlags } }),
     ...(crew === 'usual' ? {} : { wingmanUrl: `${base}?performance=1&renderDpr=0.75` }),
     pilots,
     outDir: null,
@@ -176,7 +201,8 @@ async function main() {
     profile,
     recorder: recorderName,
     pilots,
-    crew,
+    crew: { pages: crew, ownBrowser: options['one-browser'] !== true, flags: crewFlags },
+    ranked: options['same-rank'] !== true,
     flags,
     headless: options.headless === true,
     machine: { cpu: cpus()[0]?.model, cores: cpus().length, platform: process.platform },
@@ -197,6 +223,9 @@ async function main() {
       await page.evaluate(installStamp, STAMP);
     }
     await observer.installShipSampler();
+    if (!options['same-rank']) {
+      await rankBrowsers(session);
+    }
     // Shaders, stems and the staged field settle before anything is measured.
     await sleep(numArg(options['settle-s'], 2) * 1000);
     const trace = options.trace ? await startTrace(session.browser, page) : null;

@@ -5,14 +5,14 @@
       "id": "desktop-mine-damage",
       "profile": "desktop",
       "scenario": "mine-damage",
-      "runner": "ubuntu-24.04",
+      "runner": "ubuntu-24.04-arm",
       "minutes": 20
     },
     {
       "id": "phone-mine-damage",
       "profile": "phone",
       "scenario": "mine-damage",
-      "runner": "ubuntu-24.04",
+      "runner": "ubuntu-24.04-arm",
       "minutes": 20
     }
   ],

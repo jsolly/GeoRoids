@@ -74,6 +74,8 @@ export function drawEventLine(
   /** Its plate (`eventLineRect`). */
   rect: HudRect | null,
   slideIn: number,
+  /** 0..1 how much of it shows. */
+  shown: number,
   now: number
 ): void {
   if (!event || !rect) {
@@ -81,12 +83,12 @@ export function drawEventLine(
   }
   const px = layout.compact ? 11 : 13;
   const { x, width, height } = rect;
-  const textWidth = width - height - 18;
   const ink = TONE_INK[event.tone];
+  const textWidth = width - height - 16;
   ctx.save();
   const eased = 1 - (1 - slideIn) ** 3;
   const top = rect.y - (1 - eased) * 10;
-  ctx.globalAlpha = eased;
+  ctx.globalAlpha = eased * shown;
   const urgent = event.tone === 'danger' ? 0.5 + 0.5 * Math.sin(now / 180) : 0;
   paintPanel(
     ctx,

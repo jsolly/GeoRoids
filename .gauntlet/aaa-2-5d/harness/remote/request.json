@@ -1,24 +1,16 @@
 {
-  "kind": "capture",
+  "kind": "run",
   "jobs": [
     {
-      "id": "desktop-hud-busy",
-      "profile": "desktop",
-      "scenario": "hud-busy",
+      "id": "command-landscape",
+      "case": "landscape",
       "runner": "macos-15",
-      "minutes": 15
-    },
-    {
-      "id": "phone-hud-busy",
-      "profile": "phone",
-      "scenario": "hud-busy",
-      "runner": "macos-15",
-      "minutes": 15
+      "minutes": 45
     }
   ],
+  "stack": true,
   "stackArgs": [],
-  "captureArgs": [],
-  "drawCrew": false,
-  "askedAt": 1798060321964,
-  "target": "2b092475bf5d4f34fddf283fac919021c4459908"
+  "collect": "pout",
+  "command": "bash .gauntlet/aaa-2-5d/harness/playset.sh",
+  "target": "217718a88ef695a04765b701ebf12cb0e1a188ae"
 }

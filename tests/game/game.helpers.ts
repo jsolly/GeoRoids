@@ -58,15 +58,12 @@ export async function openGame(
 
 /**
  * A crewmate who joins over the real socket with no page of their own, for a scenario that watches
- * only the observer's screen: a second drawn page would double what every frame costs. A crewmate
- * who left comes back as the same pilot with the `resumeToken` of their first join, the private key
- * a real client keeps. A join the server refuses fails with its answer.
+ * only the observer's screen: a second drawn page would double what every frame costs.
  */
 export async function crewmateOverWire(
   game: GameServer,
-  name: string,
-  resumeToken?: string
-): Promise<{ id: string; wire: WireClient; resumeToken: string }> {
+  name: string
+): Promise<{ id: string; wire: WireClient }> {
   const query = `snapshotVersion=${SNAPSHOT_VERSION}&asteroidInteractions=1&explorationVersion=1`;
   const wire = new WireClient(new WebSocket(`${game.origin.replace('http', 'ws')}/ws?${query}`));
   try {
@@ -83,20 +80,15 @@ export async function crewmateOverWire(
         asteroidInteractions: 1,
         explorationVersion: 1,
         cooperativeVersion: 1,
-        ...(resumeToken === undefined ? {} : { resumeToken }),
       },
     });
-    const joined = await wire.waitFor(() => {
-      const refused = wire.messages.find(
-        ({ type }) => type === 'error' || type === 'sessionExpired'
-      );
-      assert.equal(refused, undefined, `The server let ${name} join: ${JSON.stringify(refused)}`);
+    const id = await wire.waitFor(() => {
       const data = wire.messages.find((message) => message.type === 'joined')?.data;
-      return typeof data === 'object' && data !== null && 'id' in data && 'resumeToken' in data
-        ? { id: String(data.id), resumeToken: String(data.resumeToken) }
+      return typeof data === 'object' && data !== null && 'id' in data
+        ? String(data.id)
         : undefined;
     }, `${name} joins`);
-    return { ...joined, wire };
+    return { id, wire };
   } catch (error) {
     await wire.close();
     throw error;
@@ -108,13 +100,10 @@ export async function crewmateOverWire(
  * the launch once play has started under it; S, the brake, also hands the pilot their parked ship,
  * and neither fires (Space fires on its release) nor steers it. The playfield shows only once the server
  * has answered the join, and play hands the launch its landing in the same task, so the skip
- * always finds it. A pilot flies the Scout the screen starts on unless they pick a `ship`.
+ * always finds it.
  */
-export async function joinAs(page: Page, pilot: string, ship?: 'hauler'): Promise<void> {
+export async function joinAs(page: Page, pilot: string): Promise<void> {
   const start = startScreen(page);
-  if (ship !== undefined) {
-    await start.ship(ship).click();
-  }
   await start.pilotName.fill(pilot);
   await start.join.click();
   await playfield(page).waitFor({ state: 'visible' });
@@ -248,7 +237,7 @@ function record(value: unknown): value is Record<string, unknown> {
  * (`refresh`), after `Frames` has confirmed the page received everything the server sent, so a
  * read stops on the same frame on every run.
  */
-export class Seen {
+class Seen {
   readonly poses = new Map<string, Pose>();
   /** The server tick of the latest frame read. */
   tick = 0;

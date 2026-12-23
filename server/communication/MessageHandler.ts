@@ -94,13 +94,6 @@ export class MessageHandler {
     }
     const command = decoded.command;
     const commandType = command.type;
-    if ('toolSequence' in command) {
-      // Named on the pilot's row whatever becomes of the command: a refusal is an answer too.
-      const pilot = this.gameEngine.getPlayerBySocket(ws);
-      if (pilot?.id === command.id) {
-        pilot.toolAck = command.toolSequence;
-      }
-    }
     if (
       this.gameEngine.getPlayerBySocket(ws)?.furnaceTransit &&
       ['update', 'shoot', 'useAbility', 'setHaulerUtility', 'setScoutUtility'].includes(commandType)
@@ -365,8 +358,6 @@ export class MessageHandler {
       }
     }
 
-    // This socket numbers its tool commands from 1, whatever an earlier one had reached.
-    player.toolAck = 0;
     if (command.overlayHold) {
       this.gameEngine.pilotSessions.setOverlayHold(id, true);
     }

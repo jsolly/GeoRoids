@@ -7,19 +7,23 @@
       "minutes": 15
     }
   ],
-  "port": 4480,
+  "port": 4340,
   "stackArgs": [],
-  "command": "'node' 'play.mjs' 'desktop'",
-  "askedAt": 1798056198457,
+  "command": "OUT=/tmp/claude-0/s/855914813762/scratchpad/critic-audio-r8/play node play.mjs desktop smash-crew",
+  "askedAt": 1798056198436,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/crit-hud5",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/critic-audio-r8",
     "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/crit-hud5",
-      "/tmp/claude-0/s/855914813762/scratchpad/crit-hud5/play"
+      "/tmp/claude-0/s/855914813762/scratchpad/critic-audio-r8",
+      "/tmp/claude-0/s/855914813762/scratchpad/critic-audio-r8/play",
+      "/tmp/claude-0/s/855914813762/scratchpad/critic-audio-r8/play/desktop-smash-crew",
+      "/tmp/claude-0/s/855914813762/scratchpad/critic-audio-r8/play/desktop-take-damage-crew",
+      "/tmp/claude-0/s/855914813762/scratchpad/critic-audio-r8/play/phone-mine",
+      "/tmp/claude-0/s/855914813762/scratchpad/critic-audio-r8/play/phone-title-screen"
     ],
     "links": [
       [
-        "/home/user/wt-p14-hud",
+        "/home/user/wt-audio",
         "."
       ],
       [
@@ -32,5 +36,5 @@
       ]
     ]
   },
-  "target": "97fcff403f6938de9647abc8cfb8c0a91a8a363e with uncommitted edits"
+  "target": "831ab562c620a1ad01d39b1b7a23e5fe1bb469db"
 }

@@ -2,21 +2,14 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-take-a",
-      "case": "take-a",
+      "id": "command",
       "runner": "macos-15",
-      "minutes": 45
-    },
-    {
-      "id": "command-take-b",
-      "case": "take-b",
-      "runner": "macos-15",
-      "minutes": 45
+      "minutes": 15
     }
   ],
-  "stack": false,
+  "stack": true,
   "stackArgs": [],
   "collect": "sout",
-  "command": "set -e; S=\"node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --settle 4\"; $S --out sout --profiles desktop,phone --scenarios mine-damage; $S --out sout/quiet --profiles desktop --scenarios satellite --music off",
-  "target": "f7d1bd528183bb1c29aad082bc8cc90a25303b4c"
+  "command": "node repro.mjs",
+  "target": "f7d1bd528183bb1c29aad082bc8cc90a25303b4c with uncommitted edits"
 }

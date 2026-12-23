@@ -30,7 +30,7 @@ import {
   SHIP_ABILITY,
 } from '../../../shared/shipKits';
 import { scoutUtilityOf } from '../../../shared/shipUtilities';
-import { terrainSpeedLimit } from '../../../shared/terrainTravel';
+import { terrainCruiseVelocity, terrainSpeedLimit } from '../../../shared/terrainTravel';
 import type {
   ContourLockState,
   EquipmentId,
@@ -631,7 +631,7 @@ class Ship {
         this.angle,
         this.thrusting ? loadoutThrust(this) / GAME.FPS : 0,
         this.frictionCoefficient,
-        velocityLimit
+        this.thrusting ? Math.min(velocityLimit, this.fastestUnderThrust(speed)) : velocityLimit
       );
     }
     if (!this.thrusting && this.knockbackVelocityLimit <= speed) {
@@ -649,6 +649,18 @@ class Ship {
     this.capVelocity(velocityLimit);
     this.knockbackVelocityLimit *= PLAYER_MOTION.knockbackRetention;
     this.position = addPositionAndVelocity(this.position, this.velocity);
+  }
+
+  /**
+   * The fastest a thrown hull's engines leave it: the top speed they reach on
+   * this heading, or the speed the blow left it with while that is faster. A
+   * hull leaning on a rock takes a blow from it every step, and engines that
+   * pushed on past their own top speed after each would drive the rock with
+   * them, ever faster.
+   */
+  private fastestUnderThrust(cruise: number): number {
+    const target = terrainCruiseVelocity(this.position, this.angle, cruise);
+    return Math.max(Math.hypot(target.x, target.y), Math.hypot(this.velocity.x, this.velocity.y));
   }
 
   /**

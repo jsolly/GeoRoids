@@ -16,15 +16,15 @@ version-3 decoder, negotiation bridge, rollout flag or protocol rollback mode
 remains. Diagnostic log envelopes and player-motion epochs keep their existing schemas.
 Campaign persistence uses a separately reviewed additive migration.
 
-Version 4 ships with a world reset. `WORLD.generation` is 2 (`shared/world.ts`);
+Version 4 ships with a world reset. `WORLD.generation` is 3 (`shared/world.ts`);
 a server that finds a saved world of any other generation discards every saved
 sector, the economy, every saved pilot and any cooperative records, logs
 `Saved world generation does not match; reset world` at warning level, and
-starts a fresh generation-2 world with its own seed. `WorldStore` reads only the
+starts a fresh generation-3 world with its own seed. `WorldStore` reads only the
 world row's `generation` before it does this, so rows written by a version-3
 server that no longer validate cannot stop the boot; a world row that is not
 JSON, not an object or has a non-integer generation still refuses to start
-rather than replace progress it cannot identify. A second boot finds generation 2
+rather than replace progress it cannot identify. A second boot finds generation 3
 and keeps the world. Wiping production's saved world is a destructive data
 change and needs the owner's go-ahead before this server deploys.
 

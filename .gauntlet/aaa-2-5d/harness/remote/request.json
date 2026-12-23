@@ -1,57 +1,38 @@
 {
-  "kind": "run",
+  "kind": "play",
   "jobs": [
     {
-      "id": "command-base",
-      "case": "base",
-      "runner": "ubuntu-24.04",
-      "minutes": 40
-    },
-    {
-      "id": "command-railpush",
-      "case": "railpush",
-      "runner": "ubuntu-24.04",
-      "minutes": 40
-    },
-    {
-      "id": "command-touchends",
-      "case": "touchends",
-      "runner": "ubuntu-24.04",
-      "minutes": 40
-    },
-    {
-      "id": "command-aheadthere",
-      "case": "aheadthere",
-      "runner": "ubuntu-24.04",
-      "minutes": 40
-    },
-    {
-      "id": "command-herethere",
-      "case": "herethere",
-      "runner": "ubuntu-24.04",
-      "minutes": 40
-    },
-    {
-      "id": "command-serverthere",
-      "case": "serverthere",
-      "runner": "ubuntu-24.04",
-      "minutes": 40
-    },
-    {
-      "id": "command-releasecap",
-      "case": "releasecap",
-      "runner": "ubuntu-24.04",
-      "minutes": 40
-    },
-    {
-      "id": "command-norideahead",
-      "case": "norideahead",
-      "runner": "ubuntu-24.04",
-      "minutes": 40
+      "id": "play",
+      "runner": "macos-15",
+      "minutes": 15
     }
   ],
-  "collect": "results",
-  "command": "mkdir -p results; echo Y29uc3QgTD0nc3JjL25ldHdvcmsvcHJlZGljdGlvbi9sb2NhbFNoaXBDb250YWN0cy50cycsUz0nc2hhcmVkL3BoeXNpY3Mvc2hpcENvbnRhY3QudHMnLEM9J3NlcnZlci9jb3JlL0NvbnRhY3RDb21iYXQudHMnLFA9J3NyYy9lbnRpdGllcy9zaGlwL1NoaXAudHMnOwpjb25zdCBNPXtiYXNlOltdLApyYWlscHVzaDpbTCwnc2hpcC5jb250b3VyTG9jayA/IElNUFVMU0VfT05MWSA6IEZMT1dOX0hVTExfU0VQQVJBVElPTicsJ0ZMT1dOX0hVTExfU0VQQVJBVElPTiddLAp0b3VjaGVuZHM6W1MsJ3JldHVybiBjb250YWN0LmltcHVsc2UgPiAwOycsJ3JldHVybiBjb250YWN0LmltcHVsc2UgPj0gMDsnXSwKYWhlYWR0aGVyZTpbTCwnIXJvY2tzLmlzVGhlcmUocm9pZCwgZnJhbWVzKSB8fCAnLCcnXSwKaGVyZXRoZXJlOltMLCchcm9ja3MuaXNUaGVyZShyb2lkKSB8fCAnLCcnXSwKc2VydmVydGhlcmU6W0MsJ3JvY2tUaGVyZUF0KHJvY2ssIGZsb3duRm9yKSAmJiAnLCcnXSwKcmVsZWFzZWNhcDpbUCwnICAgIHRoaXMuY29udG91ckxvY2tJbnB1dFZlcnNpb24rKztcbiAgfVxuJywnICAgIHRoaXMuY29udG91ckxvY2tJbnB1dFZlcnNpb24rKztcbiAgICBpZiAodGhpcy5rbm9ja2JhY2tWZWxvY2l0eUxpbWl0IDw9IFNISVAuTUFYX1ZFTE9DSVRZKSB7XG4gICAgICB0aGlzLmNhcFZlbG9jaXR5KHRlcnJhaW5TcGVlZExpbWl0KHRoaXMucG9zaXRpb24sIFNISVAuTUFYX1ZFTE9DSVRZKSk7XG4gICAgfVxuICB9XG4nXSwKbm9yaWRlYWhlYWQ6W1AsInJldHVybiB0aGlzLnJvY2tFbmRzUmlkZShjYXB0dXJlKSA/ICdyb2NrJyA6IG51bGw7IiwncmV0dXJuIG51bGw7J119OwppbXBvcnQge3JlYWRGaWxlU3luYyBhcyByLHdyaXRlRmlsZVN5bmMgYXMgd30gZnJvbSAnbm9kZTpmcyc7CmNvbnN0IFtmLGEsYl09TVtwcm9jZXNzLmFyZ3ZbMl1dOyBpZihmKXtjb25zdCBzPXIoZiwndXRmOCcpOyBpZighcy5pbmNsdWRlcyhhKSkgdGhyb3cgbmV3IEVycm9yKCdubyBtYXRjaCAnK3Byb2Nlc3MuYXJndlsyXSk7IHcoZixzLnJlcGxhY2UoYSxiKSk7fQpjb25zb2xlLmxvZygnbXV0YXRlZCcscHJvY2Vzcy5hcmd2WzJdKTsK | base64 -d > /tmp/mut.mjs; node /tmp/mut.mjs $REMOTE_CASE; export TEST_SUITE=server; npx vitest run --config config/testing/vitest.ts --reporter=default --reporter=json --outputFile.json=results/results.json",
-  "askedAt": 1798066225933,
-  "target": "28202d244b203fb1d69cd614804f37f46a8e9ec3"
+  "port": null,
+  "stackArgs": [],
+  "command": "'node' 'run.mjs' 'abl3'",
+  "askedAt": 1798066265167,
+  "scratch": {
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/speed-draw/bench",
+    "folders": [
+      "/tmp/claude-0/s/855914813762/scratchpad/speed-draw/bench",
+      "/tmp/claude-0/s/855914813762/scratchpad/speed-draw/bench/jobs-old",
+      "/tmp/claude-0/s/855914813762/scratchpad/speed-draw/bench/out",
+      "/tmp/claude-0/s/855914813762/scratchpad/speed-draw/bench/out/abl3s"
+    ],
+    "links": [
+      [
+        "/home/user/GeoRoids",
+        "."
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ]
+    ]
+  },
+  "target": "67179ce80ca1d37cd69bdcd2fb2f134bf36f8e58"
 }

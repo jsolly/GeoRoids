@@ -82,7 +82,7 @@ export function loadPlaywright() {
 
 export async function launchBrowser({ headed = false, args = [] } = {}) {
   const { chromium, source, version } = loadPlaywright();
-  const browser = await chromium.launch({ headless: !headed, args: [...CHROMIUM_ARGS, ...args, ...(process.env.PERF_ARGS ?? '').split(' ').filter(Boolean)] });
+  const browser = await chromium.launch({ headless: !headed, args: [...CHROMIUM_ARGS, ...args] });
   return {
     browser,
     executablePath: chromium.executablePath(),
@@ -539,6 +539,66 @@ export function installCueLog() {
   };
   wrapStart(AudioBufferSourceNode.prototype, 'buffer');
   wrapStart(AudioScheduledSourceNode.prototype, 'scheduled');
+}
+
+/**
+ * Runs in an extra pilot's page, before the game: nobody sees that page, so it draws nothing. Its
+ * game, input, network and HUD run as always.
+ */
+export function skipDrawing() {
+  const skip = (proto, names) => {
+    for (const name of names) {
+      proto[name] = () => undefined;
+    }
+  };
+  skip(WebGL2RenderingContext.prototype, [
+    'blitFramebuffer',
+    'clear',
+    'drawArrays',
+    'drawArraysInstanced',
+    'drawElements',
+    'drawElementsInstanced',
+    'drawRangeElements',
+    'generateMipmap',
+  ]);
+  skip(CanvasRenderingContext2D.prototype, [
+    'drawImage',
+    'fill',
+    'fillRect',
+    'fillText',
+    'putImageData',
+    'stroke',
+    'strokeRect',
+    'strokeText',
+  ]);
+}
+
+/** Runs in a page before the game, whose loop then sees one of every `count` display frames. */
+export function runEveryNthFrame(count) {
+  const request = window.requestAnimationFrame.bind(window);
+  const waiting = new Map();
+  let id = 0;
+  let frame = 0;
+  window.requestAnimationFrame = (callback) => {
+    id++;
+    waiting.set(id, callback);
+    return id;
+  };
+  window.cancelAnimationFrame = (cancelled) => {
+    waiting.delete(cancelled);
+  };
+  const tick = (time) => {
+    request(tick);
+    frame++;
+    if (frame % count === 0) {
+      for (const [due, callback] of [...waiting]) {
+        if (waiting.delete(due)) {
+          callback(time);
+        }
+      }
+    }
+  };
+  request(tick);
 }
 
 /** Timestamped log of game CustomEvents on window (delivery, pickups, ...). */

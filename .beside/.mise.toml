@@ -1,0 +1,22 @@
+# Local development and CI tools only. Railway never reads this file: railpack.json excludes it and
+# mise.lock, and .nvmrc pins Railway's Node. node is pinned exactly because .nvmrc must equal
+# mise.lock's node (scripts/railway-start.test.ts checks them): bump node here, in .nvmrc and in
+# mise.lock together.
+# mise.lock pins each tool's download URL and checksum per platform, so installs need no GitHub API
+# release lookup (proxied cloud sessions refuse that API). To bump a pin, edit it here, run
+# `mise lock`, and commit both files.
+# Checkov is not pinned here: scripts/check-checkov.sh owns its version (GATE_CHECKOV_VERSION in
+# gate/gate-lib.sh) and runs it through uvx.
+# Setup installs these (`mise install --locked`); the hooks and the gate put them first on PATH with
+# `mise env` (gate_use_mise_tools in gate/gate-lib.sh), and CI installs them with jdx/mise-action.
+# `locked` makes a pin missing from mise.lock fail the install with "is not in the lockfile"
+# instead of falling back to the GitHub API release lookup. `lockfile_platforms` lists the platforms
+# mise.lock records, so `mise lock` writes exactly those and a locked install works only on them.
+[settings]
+lockfile = true
+locked = true
+lockfile_platforms = ["linux-x64", "linux-arm64", "macos-arm64"]
+
+[tools]
+node = "26.14.0"
+uv = "0.12.22"

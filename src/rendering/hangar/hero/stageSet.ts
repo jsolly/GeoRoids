@@ -152,8 +152,7 @@ function floor(s: Solid, z: number): void {
       s.box([x, y, z - 0.012], [w - 0.02, d - 0.02, 0.024], mech, {
         bevel: 0.006,
       });
-      // The bay's name lies between the taxi lines.
-      if (roll < 0.16 && !(Math.abs(x) < 1.2 && y > 1.6)) {
+      if (roll < 0.16) {
         s.vent([x, y, z], FORE, UP, [w * 0.62, d * 0.4], 9);
       }
     }
@@ -175,16 +174,6 @@ function floor(s: Solid, z: number): void {
       s.mark([x, 1.9 + k * 0.4, z + 0.001], [0, 1, 0], UP, [0.26, 0.05], ceramic);
     }
   }
-  const bayName = 0.3;
-  stencilText(
-    s,
-    'BAY 07',
-    [-stencilLength('BAY 07', bayName) / 2, 2.72, z + 0.001],
-    FORE,
-    UP,
-    bayName,
-    stencil
-  );
 }
 
 function backWall(s: Solid, z: number): void {
@@ -205,6 +194,17 @@ function backWall(s: Solid, z: number): void {
   }
   s.box([0, y - 0.09, z + 0.62], [0.025, 0.05, 1.2], lamp, { bevel: 0.006 });
   s.box([0, y - 0.06, z + 1.5], [3.0, 0.34, 0.2], steel, { bevel: 0.03 });
+  s.box([0, y - 0.24, z + 1.5], [0.86, 0.04, 0.15], mech, { bevel: 0.012 });
+  const name = 0.09;
+  stencilText(
+    s,
+    'BAY 07',
+    [-stencilLength('BAY 07', name) / 2, y - 0.261, z + 1.5 - name / 2],
+    FORE,
+    [0, -1, 0],
+    name,
+    stencil
+  );
   // Ribs, conduits and strip lights along the wall.
   for (const side of [-1, 1]) {
     for (let k = 0; k < 4; k++) {
@@ -314,7 +314,7 @@ function stores(s: Solid, z: number): void {
         [0.65, 0.17],
         [0.7, 0.1],
       ],
-      k === 0 ? foil : ceramic,
+      k === 0 ? HERO.enamel : HERO.bone,
       { sides: 18 }
     );
     for (const x of [-2.8, -2.4]) {
@@ -354,6 +354,13 @@ function stores(s: Solid, z: number): void {
     s.box([side * 2.55, 2.505, 1.02], [0.3, 0.02, 0.1], lamp, { bevel: 0.006 });
   }
 }
+
+/** Floor vents that let off steam, and the bench where something is always being welded. */
+export const STEAM_VENTS: readonly Vec3[] = [
+  [-1.42, 1.5, 0],
+  [1.5, 1.72, 0],
+];
+export const WELD: Vec3 = [2.02, 2.3, 0.02];
 
 let bay: Float32Array | null = null;
 

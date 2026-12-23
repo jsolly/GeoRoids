@@ -4,7 +4,7 @@ import { Frames } from '../helpers/browser';
 import { it as test } from '../helpers/fixtures';
 import { closeHangar, joinAs, moduleCard, openGame, openRefit, shipSystem } from './game.helpers';
 
-test('A pilot who fits a Torch Drive in the title hangar sees it trade turn for thrust, and launches flying it', async ({
+test('A pilot weighs up a Torch Drive in the title hangar, fits it, sees it trade turn for thrust, and launches flying it', async ({
   game,
   browser,
 }) => {
@@ -18,6 +18,13 @@ test('A pilot who fits a Torch Drive in the title hangar sees it trade turn for 
       thrust: await shipSystem(page, 'thrust'),
       turn: await shipSystem(page, 'turn'),
     };
+
+    // Held up over the fitted drive, it shows what it would change; put back, the ship is as it was.
+    await frames.act(() => torch.hover());
+    expect(await shipSystem(page, 'thrust')).toBeGreaterThan(stock.thrust);
+    await frames.act(() => moduleCard(page, 'engine-standard').hover());
+    expect(await shipSystem(page, 'thrust')).toBe(stock.thrust);
+    expect(await torch.getAttribute('aria-pressed')).toBe('false');
 
     await frames.act(() => torch.click());
     // The panel now reads the ship as refitted, not the hovered card's preview of it.

@@ -373,6 +373,35 @@ export const scenarios = {
           hero: 'hero',
           exploded: 'exploded',
           selected: 'selected',
+          compared: 'compared',
+          swapped: 'swapped',
+          reassembled: 'reassembled',
+        },
+      },
+    ],
+  },
+
+  'hangar-hull': {
+    description:
+      'Title hangar: hero model, open refit, choose the hull, fit Bastion Plating, reseat the ship.',
+    observerKit: 'scout',
+    pilots: 1,
+    join: 'manual',
+    steps: [
+      { action: 'wait', ms: 1200 },
+      {
+        action: 'hangar',
+        sound: true,
+        slot: 'hull',
+        module: 'frame-bastion',
+        // Software rendering draws a few frames a second and the stage's clock steps with them.
+        settleMs: 1800,
+        swapSettleMs: 1800,
+        captures: {
+          hero: 'hero',
+          exploded: 'exploded',
+          selected: 'selected',
+          compared: 'compared',
           swapped: 'swapped',
           reassembled: 'reassembled',
         },

@@ -39,6 +39,7 @@ import { isShortcut } from '../input/shortcut';
 import { ConnectionManager } from '../network/services/ConnectionManager';
 import { SLOT_LABEL } from '../rendering/hangar/hangarController';
 import type { HangarItemModel } from '../rendering/hangar/hangarModel';
+import { podModel } from '../rendering/hangar/hero/items';
 import {
   type HangarStatRow,
   hangarStatRows,
@@ -286,7 +287,7 @@ function readCargo(kitId: ShipKitId, player: Player | null): HangarItemView[] {
           ? 'Mined ore rides here until a furnace takes it. A hit spills some of it.'
           : `What the hold becomes if you fly the ${getShipKit(id).name}.`,
       state: id === kitId ? `${cargo} / ${cargoCapacity(id)}` : `Holds ${cargoCapacity(id)}`,
-      model: 'ore-pod' as const,
+      model: podModel(id === kitId ? cargo : 0, cargoCapacity(id)),
       tone: 'cargo' as const,
       equipped: id === kitId,
       held: id === kitId,

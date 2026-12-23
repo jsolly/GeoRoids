@@ -13,11 +13,11 @@ media: []
 
 ## Open the hangar
 
-Choose **Hangar** on the title screen, press H or the **Hangar** button in flight, or choose Hangar inside Town Square. The flight button names the engine and laser you are flying. Drag the ship to turn it and tilt the view; it slowly turns on its own when you let go. Press Esc or **Close** to leave.
+Choose **Hangar** on the title screen, press H or the **Hangar** button in flight, or choose Hangar inside Town Square. Drag the ship to turn it and tilt the view; it slowly turns on its own when you let go. Press Esc or **Close** to leave.
 
 ## Refit a module
 
-Press **Open refit**, click a module on the ship or pick its slot from the list, then choose a card to fit it. Each card shows the module and how it changes the stats that slot moves; hovering one ghosts the change onto the **Systems** bars. The old module flies off and the new one flies in; **Seat modules** snaps the ship back together and lights its engines.
+Press **Open refit**, click a module on the ship or pick its slot from the list, then choose a card to fit it. Each card shows the module and how it changes the stats that slot moves; hovering one holds the module up on its mount in teal outline and shows the change on the **Systems** bars, where a white notch marks the stock ship. Mass decides who gives way when you meet a rock; acceleration is the same at any mass. The old module flies off and the new one flies in; **Seat modules** snaps the ship back together and lights its engines.
 
 ## Where refits apply
 
@@ -25,4 +25,4 @@ A refit made from the title flies with you when you launch: the title shows its 
 
 ## Equipment, satellites and cargo
 
-Choose anything on these tabs to see it on the stage and compare it with what you have now. **Equipment** shows each ship tool, and equipping one in flight works anywhere. **Satellites** lists what you carry or have in orbit, then the types still to find in the field; **Cargo** shows your ore hold beside the other ship's, and your spider silk.
+Choose anything on these tabs to see it on the stage and compare it with what you have now. **Equipment** shows each ship tool, and equipping one in flight works anywhere. **Satellites** lists what you carry or have in orbit, then the types still to find in the field; **Cargo** shows your ore pod filled as your hold is, beside the other ship's, and your spider silk.

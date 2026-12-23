@@ -134,7 +134,7 @@ export class CanvasHangarRenderer {
       identity: this.look.identity,
       glow: frame.heat,
       deck,
-      mood: OPEN_MOOD,
+      mood: frame.mood,
     };
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
@@ -166,6 +166,7 @@ export class CanvasHangarRenderer {
             casters: 0,
             whole: null,
             view,
+            mood: OPEN_MOOD,
             fog: true,
           },
           pixels,

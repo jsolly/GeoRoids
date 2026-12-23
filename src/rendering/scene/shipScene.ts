@@ -26,7 +26,7 @@ import { contourSpeedStrength } from '../../entities/ship/cruiseMotion';
 import type { Ship } from '../../entities/ship/Ship';
 import { pushLance } from './bolts';
 import type { MeshEntry } from './meshes';
-import { bankedReach, orientVertex } from './meshPlacement';
+import { bankedReach, bankVertex } from './meshPlacement';
 import { PARTICLE_KIND, particlePositionAt } from './particles';
 import {
   pushBurstLight,
@@ -52,12 +52,18 @@ const HULL_ASSEMBLY = { durationMs: 700, spread: 2.5 } as const;
 const SHIP_BANK = {
   /** Deepest roll: 25 degrees, the art canon's limit. */
   maxRadians: (25 * Math.PI) / 180,
-  /** Turn rate (radians per second) that reaches the deepest roll: 45% of a full-rate turn. */
-  fullTurnRate: ((SHIP.TURN_SPEED * Math.PI) / 180) * 0.45,
+  /**
+   * Turn rate (radians per second) that reaches three quarters of the deepest roll. The roll
+   * climbs fast and levels off (tanh), so a wide cruising turn leans about ten degrees and only
+   * a hard one lies right over: a full-rate turn is 540 degrees a second, most turns a tenth of it.
+   */
+  leanTurnRate: (95 * Math.PI) / 180,
+  /** Steering comes in steps (a pointer event, a snapshot): the turn rate is averaged over this. */
+  steadyMs: 45,
   /** Time constant of the roll easing toward its target. */
-  responseMs: 65,
+  responseMs: 55,
   /** Slower time constant of the roll easing back to level once the turn lets go. */
-  settleMs: 95,
+  settleMs: 130,
 } as const;
 
 /**
@@ -95,7 +101,7 @@ const HULL_SMOKE: Readonly<Rgb> = [0.1, 0.1, 0.13];
 const ENGINE_TRAIL = {
   /** Sample life at idle-low and at full thrust, seconds. */
   minLife: 0.22,
-  maxLife: 0.4,
+  maxLife: 0.48,
   /** Sample life at full thrust while riding a contour at full bonus speed. */
   boostLife: 0.5,
   /** Exhaust speed off the bell at full thrust, world units per second per hull radius. */
@@ -260,6 +266,8 @@ interface NozzleTrail {
 interface ShipPose {
   kitId: ShipKitId;
   angle: number;
+  /** How fast the heading turns, radians per second, averaged over the last steering steps. */
+  turnRate: number;
   bank: number;
   /** Where the hull was drawn last frame, and its heading, bank and the effects clock then. */
   lastX: number;
@@ -424,8 +432,8 @@ export class ShipScene {
     const step = wrapAngle(ship.angle - pose.angle);
     pose.angle = ship.angle;
     const turnRate = dt > 0 && Math.abs(step) < MAX_TURN_STEP ? step / (dt / 1000) : 0;
-    const bankGoal =
-      Math.max(-1, Math.min(1, turnRate / SHIP_BANK.fullTurnRate)) * SHIP_BANK.maxRadians;
+    pose.turnRate = easeToward(pose.turnRate, turnRate, dt, SHIP_BANK.steadyMs);
+    const bankGoal = Math.tanh(pose.turnRate / SHIP_BANK.leanTurnRate) * SHIP_BANK.maxRadians;
     const settling = Math.abs(bankGoal) < Math.abs(pose.bank) && bankGoal * pose.bank >= 0;
     pose.bank = easeToward(
       pose.bank,
@@ -548,6 +556,7 @@ export class ShipScene {
       pose = {
         kitId: ship.kitId,
         angle: ship.angle,
+        turnRate: 0,
         bank: 0,
         lastX: Number.NaN,
         lastY: Number.NaN,
@@ -680,7 +689,7 @@ export class ShipScene {
     corner[0] = f * unit;
     corner[1] = p * unit;
     corner[2] = height * unit;
-    orientVertex(corner, Math.cos(bank), Math.sin(bank), Math.cos(-angle), Math.sin(-angle));
+    bankVertex(corner, Math.cos(bank), Math.sin(bank), Math.cos(-angle), Math.sin(-angle));
     corner[0] = x + corner[0] * scale;
     corner[1] = y + corner[1] * scale;
   }

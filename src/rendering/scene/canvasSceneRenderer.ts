@@ -38,7 +38,7 @@ import { FLOOR_SURGE } from './floorSurge';
 import { LightStrokes } from './lightStrokes';
 import { meshAtlas } from './meshes';
 import { MESH_FLOATS_PER_VERTEX, MESH_MATERIAL } from './meshGeometry';
-import { assembleVertex, orientVertex, placeVertex } from './meshPlacement';
+import { assembleVertex, bankVertex, orientNormal, placeVertex } from './meshPlacement';
 import {
   PARTICLE_FLOATS,
   PARTICLE_KIND,
@@ -746,9 +746,9 @@ export class CanvasSceneRenderer {
       for (let v = 0; v < count; v += 3) {
         const at = (base + v) * MESH_FLOATS_PER_VERTEX;
         readFacet(vertices, at, spread);
-        orientVertex(corner0, cb, sb, cos, sin);
-        orientVertex(corner1, cb, sb, cos, sin);
-        orientVertex(corner2, cb, sb, cos, sin);
+        bankVertex(corner0, cb, sb, cos, sin);
+        bankVertex(corner1, cb, sb, cos, sin);
+        bankVertex(corner2, cb, sb, cos, sin);
         // A facet is filled with one normal: the mean of its corners' (they agree on a flat
         // face; a smooth part's differ and the GL fragment interpolates them).
         const step = MESH_FLOATS_PER_VERTEX;
@@ -771,7 +771,7 @@ export class CanvasSceneRenderer {
         if (lamps) {
           swellNormal(normal, facetMiddle(vertices, at, 0), facetMiddle(vertices, at, 1));
         }
-        orientVertex(normal, litCb, litSb, cos, sin);
+        orientNormal(normal, litCb, litSb, cos, sin);
         const tone = vertices[at + 7] as number;
         const material = Math.floor(tone + 0.001);
         resolveSurface(material, tone - material, identity, albedo, gloss, glow, surface);

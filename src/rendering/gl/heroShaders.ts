@@ -188,7 +188,7 @@ void main() {
     float reach = length(middle);
     local = assembleVertex(local, reach > 1e-4 ? middle / reach : vec2(0.0), i_e.y);
   }
-  vec3 p = bankAndTurn(local, i_b.z, i_a.w);
+  vec3 p = bankVertex(local, i_b.z, i_a.w);
   v_normal = t1.xyz;
   v_material = floor(t1.w + 0.001);
   v_jitter = t1.w - v_material;
@@ -206,7 +206,7 @@ void main() {
   v_eye = toModel(vec3(0.0, 0.0, 1.0), i_b.z, i_a.w);
   vec2 world = placeVertex(i_a.xy, p.xy, i_a.z);
   v_world = world;
-  v_worldNormal = bankAndTurn(t1.xyz, i_b.z, i_a.w);
+  v_worldNormal = orientNormal(t1.xyz, i_b.z, i_a.w);
   gl_Position = vec4((world - u_view.xy) * u_view.zw, 0.3 - p.z * 0.5, 1.0);
 }`;
 
@@ -318,6 +318,7 @@ void main() {
   float exposure = clamp(1.0 + v_roll * v_local.y, ${glslFloat(SHIP_LIGHT.rollFloor)}, ${glslFloat(SHIP_LIGHT.rollCeiling)});
   vec3 ambient = mix(${glslVec3(SHIP_LIGHT.ambientLow)}, ${glslVec3(SHIP_LIGHT.ambientHigh)}, facing) * open * open;
   vec3 light = (ambient + ${glslVec3(SHIP_LIGHT.key)} * ${glslFloat(SHIP_LIGHT.keyGain)} * pow(lambert, ${glslFloat(SHIP_LIGHT.keyPower)})) * exposure;
+  light += ${glslVec3(SHIP_LIGHT.key)} * ${glslFloat(SHIP_LIGHT.rollSheen)} * clamp(exposure - 1.0, 0.0, 1.0) * facing * open;
   // The warm kicker rakes the flanks the key cannot reach; flat decks never take it.
   float kick = max(dot(n, v_kicker), 0.0);
   light += ${glslVec3(SHIP_LIGHT.kicker)} * ${glslFloat(SHIP_LIGHT.kickerGain)} * kick * kick * kick * (1.0 - lambert) * open;

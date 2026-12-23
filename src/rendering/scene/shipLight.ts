@@ -50,9 +50,14 @@ export const SHIP_LIGHT = {
   /** How much further than the hull the lights turn as it rolls. */
   rollTurn: 1.7,
   /** Light the raised side gains and the dropped side loses, per unit of height the roll gives it. */
-  rollLift: 3,
-  rollFloor: 0.24,
-  rollCeiling: 1.55,
+  rollLift: 4,
+  rollFloor: 0.2,
+  rollCeiling: 2.1,
+  /**
+   * Light the raised side catches from open sky, whichever way the ship heads: without it a hull
+   * that rolls away from the key goes dark on both sides and stops reading as leaning.
+   */
+  rollSheen: 0.75,
   /** The hull's own fire on its plating: hot at the bell, the pilot's colour further out. */
   bellHot: [1, 0.6, 0.26] as Rgb,
   bellGain: 2,
@@ -187,6 +192,8 @@ export function shadeHullFacet(
   const lambert = at(KEY_LIGHT);
   const key = SHIP_LIGHT.keyGain * SHIP_LIGHT.facetKeyShare * lambert ** SHIP_LIGHT.keyPower;
   const kick = SHIP_LIGHT.kickerGain * at(KICKER_LIGHT) ** 3 * (1 - lambert);
+  const sheen =
+    SHIP_LIGHT.rollSheen * Math.max(0, Math.min(1, hull.exposure - 1)) * Math.max(0, nz);
   const planar = Math.hypot(nx, ny);
   const away =
     planar > 1e-4 ? Math.max(0, (nx * RIM_DIRECTION[0] + ny * RIM_DIRECTION[1]) / planar) : 0;
@@ -199,7 +206,11 @@ export function shadeHullFacet(
       SHIP_LIGHT.ambientLow[c] +
       (SHIP_LIGHT.ambientHigh[c] - SHIP_LIGHT.ambientLow[c]) * Math.max(0, nz);
     const base = hull.base[c];
-    out[c] = base * ((sky + SHIP_LIGHT.key[c] * key) * hull.exposure + SHIP_LIGHT.kicker[c] * kick);
+    out[c] =
+      base *
+      ((sky + SHIP_LIGHT.key[c] * key) * hull.exposure +
+        SHIP_LIGHT.key[c] * sheen +
+        SHIP_LIGHT.kicker[c] * kick);
   }
   const shoulder = paintShoulder(Math.max(...out));
   for (const c of CHANNELS) {

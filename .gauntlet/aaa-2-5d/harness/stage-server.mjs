@@ -170,7 +170,7 @@ const HAZARD_ACTIVE_MS = 3 * 60_000;
 /** How long before its hazard moment a scene waits for its crew: far from any active window. */
 const HAZARD_WAIT_MS = 10 * 60_000;
 
-/** The server time a scene with a hazard has to be at when it is staged; null without one. */
+/** The server time a live scene with a hazard has to be at when it is staged; else null. */
 let hazardMoment = null;
 
 /**
@@ -187,9 +187,11 @@ function moveClockTo(at) {
  * have the stage be `endsInMs` before that kind's next active window ends, so the HUD's event
  * line counts it down and meteors fall. Windows alternate by UTC half hour
  * (shared/worldHazards.ts); pages follow the server's clock through the time every frame carries.
- * Before anyone joins the clock moves to ten minutes short of that moment, and the stage moves it
- * the rest of the way: a crew can take half a minute to join, and a countdown that ran meanwhile
- * had meteors wreck the pilots before the clip began.
+ * A live crew can take half a minute to join, and a countdown that ran meanwhile had meteors wreck
+ * the pilots before the clip began. So on the realtime loop the clock first moves to ten minutes
+ * short of that moment, and the stage moves it the rest of the way. A stepped crew joins in under a
+ * second, so its clock goes there at once: the hazard scenes are tuned to the storm this opens, and
+ * one that opened at the stage would aim each meteor at another pilot.
  */
 function startHazard(hazard) {
   if (hazard.kind !== 'meteors' && hazard.kind !== 'swarm') {
@@ -216,11 +218,16 @@ function startHazard(hazard) {
   } finally {
     db.close();
   }
-  hazardMoment = start + HAZARD_ACTIVE_MS - (hazard.endsInMs ?? 35_000);
-  while (hazardMoment - HAZARD_WAIT_MS < now) {
-    hazardMoment += 2 * HALF_HOUR_MS;
+  const moment = start + HAZARD_ACTIVE_MS - (hazard.endsInMs ?? 35_000);
+  if (stepped) {
+    moveClockTo(moment);
+  } else {
+    hazardMoment = moment;
+    while (hazardMoment - HAZARD_WAIT_MS < now) {
+      hazardMoment += 2 * HALF_HOUR_MS;
+    }
+    moveClockTo(hazardMoment - HAZARD_WAIT_MS);
   }
-  moveClockTo(hazardMoment - HAZARD_WAIT_MS);
   engine.cooperative.enabled = true;
   return { kind: hazard.kind, serverTime: engine.getServerTime() };
 }

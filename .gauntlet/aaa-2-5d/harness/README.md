@@ -89,9 +89,10 @@ node stack.mjs stop --client-port 4310
     Worker fleet and the spider field (nest guards, roamers) unless the
     scenario asks for them, by replacing each one's per-frame `advance` with a
     no-op; it fails if either owner is missing. With `hazard {kind, endsInMs}`
-    it also turns the campaign on and sets the clock ten minutes early; the
-    stage then moves it to `endsInMs` before the hazard ends, so the countdown
-    never runs while the crew joins;
+    it also turns the campaign on and sets the clock to `endsInMs` before the
+    hazard ends. For a live crew, which takes up to half a minute to join, it
+    stops ten minutes short and the stage moves it the rest of the way, so no
+    storm runs meanwhile; a stepped crew joins in under a second;
   - `/harness/stage {pilots, rocks, holdField}`, once the crew has joined, puts each
     pilot down at rest by name (`placeActorForTesting`, a new motion epoch the
     page snaps to), removes every awake rock, inserts the scene's rocks (still

@@ -27,12 +27,15 @@ import { findHarpoonFieldBody } from '../../entities/ship/harpoonField';
 import type { Ship } from '../../entities/ship/Ship';
 import { harpoonTetherStyle } from '../../entities/ship/shipRenderer';
 import { shouldDrawShipHull } from '../../entities/ship/shipUtils';
+import type { FallingMeteor } from '../../network/meteorField';
 import { currentTerrainFloor } from '../../physics/terrain/terrainSession';
+import type { CollisionThreat } from '../collisionCourse';
 import { visibleContourLayers } from '../contourRenderer';
 import { crewCallsigns } from '../crewCallsigns';
 import { CONTOUR_LOCK_LOOK, dustStreak, FLOOR_LIGHT, floorReliefFor } from './floorLook';
 import { emitFurnaces } from './furnaceScene';
 import { eoMeshId, type MeshId, meshAtlas } from './meshes';
+import { MeteorScene } from './meteorScene';
 import { PARTICLE_KIND, type ParticleKind } from './particles';
 import { RockEffects, SMOKE, SPARK } from './rockEffects';
 import { mineralLook } from './rockMinerals';
@@ -48,6 +51,9 @@ interface SceneInputs {
   roids: readonly Roid[];
   loot: readonly LootData[];
   pickups: readonly SatellitePickup[];
+  meteors: readonly FallingMeteor[];
+  /** What is on course to hit the local ship, soonest first. */
+  threats: readonly CollisionThreat[];
   /**
    * Contour lock or capture candidate: the target level's line brightens along
    * the ship's track, at full strength on the frame the lock lands.
@@ -259,6 +265,7 @@ export class SceneBuilder {
   private readonly rockEffects = new RockEffects(() => this.random());
   /** Breaks queued since the last build: the frame that draws them shakes the camera. */
   private queuedBreaks = 0;
+  private readonly meteorScene = new MeteorScene(() => this.random());
   private flameCarry = 0;
   private readonly streamlines = new StreamlineTrails();
   /** Where the camera was last frame, for the star dust's speed streak. */
@@ -336,10 +343,12 @@ export class SceneBuilder {
    */
   queueRockImpacts(impacts: readonly ImpactEvent[]): void {
     this.rockEffects.queueImpacts(impacts);
+    this.meteorScene.queueImpacts(impacts);
   }
 
   reset(): void {
     this.rockEffects.reset();
+    this.meteorScene.reset();
     this.queuedBreaks = 0;
     this.lastHealth.clear();
     this.exploding.clear();
@@ -364,6 +373,7 @@ export class SceneBuilder {
     const local = inputs.localPlayer.ship;
     this.floor(frame, local, inputs.contourFocus, inputs.dtMs);
     this.wakes(frame, inputs);
+    this.meteorScene.courses(frame, inputs.meteors, inputs.threats, local);
     this.rockEffects.draw(frame, inputs.roids, inputs.nowMs, inputs.dtMs);
     this.court(frame);
     this.flameCarry += (inputs.dtMs / 1000) * FLAME_RATE;
@@ -374,6 +384,8 @@ export class SceneBuilder {
     this.loot(frame, inputs.loot, inputs.nowMs);
     this.pickups(frame, inputs.pickups);
     this.ships(frame, inputs);
+    this.meteorScene.bodies(frame, inputs.meteors, inputs.dtMs);
+    this.meteorScene.burst(frame);
     this.shots(frame, inputs.players);
     this.bursts(frame);
     return events;

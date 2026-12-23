@@ -108,13 +108,10 @@ export async function crewmateOverWire(
  * the launch once play has started under it; S, the brake, also hands the pilot their parked ship,
  * and neither fires (Space fires on its release) nor steers it. The playfield shows only once the server
  * has answered the join, and play hands the launch its landing in the same task, so the skip
- * always finds it. A pilot flies the Scout the screen starts on unless they pick a `ship`.
+ * always finds it.
  */
-export async function joinAs(page: Page, pilot: string, ship?: 'hauler'): Promise<void> {
+export async function joinAs(page: Page, pilot: string): Promise<void> {
   const start = startScreen(page);
-  if (ship !== undefined) {
-    await start.ship(ship).click();
-  }
   await start.pilotName.fill(pilot);
   await start.join.click();
   await playfield(page).waitFor({ state: 'visible' });
@@ -248,7 +245,7 @@ function record(value: unknown): value is Record<string, unknown> {
  * (`refresh`), after `Frames` has confirmed the page received everything the server sent, so a
  * read stops on the same frame on every run.
  */
-export class Seen {
+class Seen {
   readonly poses = new Map<string, Pose>();
   /** The server tick of the latest frame read. */
   tick = 0;

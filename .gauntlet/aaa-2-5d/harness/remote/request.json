@@ -2,21 +2,21 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-lock-scout-0-rest-0",
-      "case": "lock-scout-0-rest-0",
-      "runner": "ubuntu-24.04",
+      "id": "command-wide-hud-dodge",
+      "case": "wide-hud-dodge",
+      "runner": "macos-15",
       "minutes": 40
     },
     {
-      "id": "command-tools-hauler-80-desk-0",
-      "case": "tools-hauler-80-desk-0",
-      "runner": "ubuntu-24.04",
+      "id": "command-phone-hud-dodge",
+      "case": "phone-hud-dodge",
+      "runner": "macos-15",
       "minutes": 40
     }
   ],
   "stack": false,
   "stackArgs": [],
-  "collect": "results",
-  "command": "mkdir -p results; export TEST_SUITE=e2e; npx astro sync --config config/app/astro.ts && npx astro build --config config/app/astro.ts >/dev/null && npx vitest run --config config/testing/vitest.ts tests/game/probe-${REMOTE_CASE%%-*}.test.ts",
-  "target": "bb532c9451804614d808d505896ea87662ae0d08 with uncommitted edits"
+  "collect": "sout",
+  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4",
+  "target": "c6da0ca40e793fd4bfe3f26d4d333e6447451e2b with uncommitted edits"
 }

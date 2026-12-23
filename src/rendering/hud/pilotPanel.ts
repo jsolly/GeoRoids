@@ -86,7 +86,13 @@ export function pilotPanelAnchors(
   out.ore.y = rect.y + m.rowYs[1];
 }
 
-/** The pilot panel: who you are, your hull and spawn shield, your hold, your points, your tool. */
+/** The status row folds away while no tow and no working tool gives it anything to say. */
+export function pilotPanelFold(compact: boolean, open: number): number {
+  const rows = (compact ? PHONE : DESKTOP).rowYs;
+  return (rows[2] - rows[1]) * (1 - open);
+}
+
+/** The pilot panel: who you are, your hull and spawn shield, your hold, your points, your work. */
 export function drawPilotPanel(
   ctx: CanvasRenderingContext2D,
   rect: HudRect,
@@ -186,7 +192,7 @@ export function drawPilotPanel(
       `+${formatPoints(landed.amount)}`,
       pointsRight,
       y + m.kitY - (compact ? 0 : 2) + landed.t * -3,
-      m.valuePx,
+      m.valuePx * (1.2 + 0.25 * flash),
       HUD_INK.points,
       'right',
       700
@@ -339,7 +345,9 @@ export function drawPilotPanel(
     'right'
   );
 
-  // Status: the tow and where to take it, or the ship tool's charge.
+  // Status: the tow and where to take it, or the ship tool at work or recharging. A tool that is
+  // ready says nothing here: its own button does.
+  ctx.globalAlpha = Math.max(0, motion.statusRow() * 2 - 1);
   if (pilot.tow) {
     towIcon(ctx, x + m.pad + 4, y + statusY, m.labelPx * 0.55, HUD_INK.cargo);
     let cursor = x + m.pad + 14;
@@ -371,21 +379,11 @@ export function drawPilotPanel(
       500,
       Math.max(10, valueX - rangeWidth - 8 - cursor)
     );
-  } else {
-    const ready = pilot.abilityCooldown <= 0;
-    const toolInk = pilot.abilityActive ? HUD_INK.shield : ready ? pilot.color : HUD_INK.label;
+  } else if (pilot.abilityActive || pilot.abilityCooldown > 0) {
+    const toolInk = pilot.abilityActive ? HUD_INK.shield : HUD_INK.label;
     const nameWidth = drawLabel(ctx, pilot.toolName, x + m.pad, y + statusY, m.labelPx, toolInk);
-    if (ready) {
-      drawValue(
-        ctx,
-        pilot.abilityActive ? 'ACTIVE' : 'READY',
-        valueX,
-        y + statusY,
-        m.valuePx - 1,
-        toolInk,
-        'right',
-        700
-      );
+    if (pilot.abilityActive) {
+      drawValue(ctx, 'ACTIVE', valueX, y + statusY, m.valuePx - 1, toolInk, 'right', 700);
     } else {
       const chargeX = x + m.pad + nameWidth + 10;
       const chargeW = Math.max(12, valueX - 36 - chargeX);

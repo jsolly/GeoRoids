@@ -16,12 +16,10 @@ import {
   type HangarItemModel,
   type HangarModel,
 } from './hangarModel';
-import { HangarStage, projectModelPoint } from './hangarStage';
+import { HangarStage } from './hangarStage';
 
 /** Lit pixels per canvas pixel each way, scaled down for clean edges. */
 const SUPERSAMPLE = 2;
-/** The share of a card its model fills. */
-const CARD_FILL = 0.92;
 
 const pictures = new Map<string, HTMLCanvasElement>();
 
@@ -31,35 +29,6 @@ function context(canvas: HTMLCanvasElement): CanvasRenderingContext2D {
     throw new Error('Module thumbnails need a 2D canvas');
   }
   return ctx;
-}
-
-/**
- * Fit the model to its card. The stage frames the circle a model turns in; a
- * still card has no turn to leave room for, so its model fills it instead.
- */
-function closeUp(stage: HangarStage, width: number, height: number): void {
-  const { view, poses } = stage.frame(0, width, height);
-  const point = { x: 0, y: 0, depth: 0 };
-  let [left, top, right, bottom] = [Infinity, Infinity, -Infinity, -Infinity];
-  for (const [index, { vertices }] of stage.parts.entries()) {
-    const model = (poses[index] as (typeof poses)[number]).model;
-    for (let i = 0; i < vertices.length; i += 8) {
-      const [x, y, z] = vertices.subarray(i, i + 3) as unknown as [number, number, number];
-      if (projectModelPoint(view, model, x, y, z, point)) {
-        left = Math.min(left, point.x);
-        right = Math.max(right, point.x);
-        top = Math.min(top, point.y);
-        bottom = Math.max(bottom, point.y);
-      }
-    }
-  }
-  const scale = CARD_FILL * Math.min(width / (right - left), height / (bottom - top));
-  stage.focus = {
-    x: width / 2 - (scale * (left + right)) / 2,
-    y: height / 2 - (scale * (top + bottom)) / 2,
-    width: width * scale,
-    height: height * scale,
-  };
 }
 
 interface Request {
@@ -83,7 +52,6 @@ function paint({ canvas, key, model, identity }: Request): void {
     const stage = new HangarStage(() => true);
     stage.elevation = (34 * Math.PI) / 180;
     stage.setModel(built, 0);
-    closeUp(stage, width, height);
     const renderer = new CanvasHangarRenderer(context(picture), { ...HANGAR_LOOK, identity });
     renderer.setParts(built.parts, built.whole);
     renderer.still(stage.frame(0, width, height), dpr, SUPERSAMPLE);

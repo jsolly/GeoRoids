@@ -44,7 +44,7 @@ import { FRAGMENT, fragmentCount } from '../../shared/physics/fragments';
 import { IMPACT } from '../../shared/physics/impact';
 import { TOW_SPRING } from '../../shared/physics/towSpring';
 import { PILOT_HOLDER_MEMORY_MS } from '../../shared/pilotResume';
-import { PLAYER_MOTION } from '../../shared/playerMotion';
+import { CONNECTION_STALE_TIMEOUT_MS, PLAYER_MOTION } from '../../shared/playerMotion';
 import { ROLY_POLY } from '../../shared/rolyPoly';
 import { GROWTH } from '../../shared/shipGrowth';
 import { getShipKit, SHIP_ABILITY, SHIP_KIT_IDS } from '../../shared/shipKits';
@@ -55,7 +55,6 @@ import { SPIDER } from '../../shared/terrainSpider';
 import { STORE_OFFERS, TOWN_STORE_RADIUS } from '../../shared/townStore';
 import { WORLD } from '../../shared/world';
 import type { ShipKitId } from '../../shared-types';
-import { CONNECTION_STALE_TIMEOUT_MS } from '../network/services/connectionHealth';
 import { RECONNECT_DELAYS_MS } from '../network/services/connectionReconnect';
 import { VIEW_REACH } from '../rendering/playfieldCamera';
 

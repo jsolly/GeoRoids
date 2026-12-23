@@ -202,35 +202,27 @@ test('A pilot on a phone nosing into a boulder reads that Contour Lock waits for
   }
 });
 
-/** A second and a half of braking: a pilot holding the brake from cruise is at rest by then. */
-const BRAKE_TO_REST_FRAMES = 90;
-/** A Scout's full hold: more ore than any one blow knocks out of it. */
+/** A Scout's full hold: as much ore as the hardest blow knocks out. */
 const FULL_HOLD = 500;
 /** Open floor far from the Town Square and everything built there. */
 const FAR_FLOOR = { x: -9_000, y: 9_000 };
 /** Room for a ship to come up to speed and for the HUD to call the boulder well before it lands. */
-const RUN_UP = 600;
-/** Three times what that run takes at cruise. */
-const RUN_FRAMES = 360;
+const RUN_UP = 320;
+/** More than that run takes from a standstill. */
+const RUN_FRAMES = 200;
 
 test('A pilot with a full hold is warned how much ore the boulder ahead would cost them, and told what it took when they hit it', async ({
   game,
   browser,
 }) => {
-  const pilot = await openGame(browser, game, 'desktop', 43);
+  const pilot = await openGame(browser, game, 'half-desktop', 43);
   const frames = new Frames([pilot.page], game);
   try {
     await frames.act(() => joinAs(pilot.page, 'Hana'));
     const id = await pilot.seen.pilotId();
-    await frames.act(async () => {
-      await playfield(pilot.page).focus();
-      await pilot.page.keyboard.down('s');
-    });
-    await frames.play(BRAKE_TO_REST_FRAMES);
     game.place(id, FAR_FLOOR);
     game.leaveBouldersAt({ x: FAR_FLOOR.x + RUN_UP, y: FAR_FLOOR.y });
     game.load(id, FULL_HOLD);
-    await frames.act(() => pilot.page.keyboard.up('s'));
 
     // They have not turned since they joined, so they fly due east, straight at the boulder.
     let warned = '';

@@ -13,7 +13,7 @@ import type { HeroBody, StandingModel } from '../hangar/hero/heroPass';
 import { HeroRaster } from '../hangar/hero/heroRaster';
 import type { Vec3 } from '../hangar/hero/solid';
 import { CONTOUR_INK, type ContourInkStyle } from '../scene/floorLook';
-import { shadeRockFacet } from '../scene/rockLight';
+import { rockSolidLight } from '../scene/rockLight';
 import { type Rgb, tonemapShoulder } from '../scene/shading';
 import { type Projected, projectPoint, type StageView } from './stageCamera';
 import {
@@ -70,8 +70,12 @@ interface FloorBucket {
   glow: number;
 }
 
-/** Lit pixels of the chosen ship's plate: raised or lowered to keep a frame under `frameMs`. */
-const BUDGET = { least: 26_000, most: 260_000, start: 90_000, frameMs: 46 } as const;
+/**
+ * Lit pixels of the chosen ship's plate: raised or lowered to keep a frame under `frameMs`. It
+ * starts at the least, so a slow machine never opens on stalled frames, and a fast one is at the
+ * most within 30 frames.
+ */
+const BUDGET = { least: 26_000, most: 260_000, frameMs: 46 } as const;
 /** Lit pixels of a plate of something far off, and the frames it is kept for at most. */
 const FAR_PIXELS = 34_000;
 const FAR_KEPT = 14;
@@ -251,7 +255,7 @@ export class CanvasStageRenderer {
   private readonly horizon = new Plate();
   private readonly dome = scratchCanvas();
   private readonly moon = scratchCanvas();
-  private budget: number = BUDGET.start;
+  private budget: number = BUDGET.least;
   private farKit: string | null = null;
 
   constructor(
@@ -503,11 +507,14 @@ export class CanvasStageRenderer {
     const started = performance.now();
     const seen = plate.take(frame, subject, hero.chosen ? this.budget : FAR_PIXELS / 2, kept);
     if (hero.chosen) {
-      const took = Math.max(1, performance.now() - started);
-      this.budget = Math.max(
-        BUDGET.least,
-        Math.min(BUDGET.most, this.budget * Math.max(0.7, Math.min(1.08, BUDGET.frameMs / took)))
-      );
+      const took = performance.now() - started;
+      // No plate is drawn in no time: a browser that coarsens this clock has measured nothing.
+      if (took > 0) {
+        this.budget = Math.max(
+          BUDGET.least,
+          Math.min(BUDGET.most, this.budget * Math.max(0.7, Math.min(1.08, BUDGET.frameMs / took)))
+        );
+      }
     } else {
       this.farKit = hero.kit;
     }
@@ -709,25 +716,12 @@ export class CanvasStageRenderer {
       ) as [number, number, number];
       const tone = v[at + 6] as number;
       const material = Math.floor(tone + 0.001);
-      shadeRockFacet(
-        {
-          nx: lnx,
-          ny: lny,
-          nz: lnz,
-          cx: 0,
-          cy: 0,
-          edge: stageRimEdge(edge / 3, lnz, frame.fresnel),
-          jitter: tone - material,
-          mineral: rock.mineral,
-          identity: rock.identity,
-          gloss: rock.gloss,
-          albedo: rock.albedo,
-          damage: 0,
-          glow: rock.glow,
-          flash: 0,
-          hitX: 1,
-          hitY: 0,
-        },
+      rockSolidLight(
+        rock.mineral,
+        [lnx, lny, lnz],
+        tone - material,
+        stageRimEdge(edge / 3, lnz, frame.fresnel),
+        rock.glow,
         this.shaded
       );
       let facet = this.facets[this.facetCount];

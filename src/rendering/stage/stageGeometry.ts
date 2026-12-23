@@ -1,5 +1,5 @@
 /**
- * The menu stage's drifting rocks: play's faceted forms raised as solids, so
+ * The menu stage's drifting rocks: play's cut forms raised as solids, so
  * they can tumble under the stage's perspective camera and still read as the
  * rocks you mine. The ships, their pads and the foundry are hero models
  * (`../hangar/hero/`).
@@ -8,12 +8,7 @@
  */
 
 import { MESH_MATERIAL } from '../scene/meshGeometry';
-import {
-  ROCK_FACETS_PER_VERTEX,
-  type RockForm,
-  rockCorner,
-  rockFacetIsEmpty,
-} from '../scene/rockGeometry';
+import { rockFaces, rockForms } from '../scene/rockForms';
 import { facetJitter } from '../scene/shading';
 
 export const STAGE_FLOATS_PER_VERTEX = 8;
@@ -87,54 +82,31 @@ class StageMeshBuilder {
   }
 }
 
-/** Deterministic 0..1 sequence for rock outlines (mulberry32). */
-function sequence(seed: number): () => number {
-  let state = seed >>> 0;
-  return () => {
-    state = (state + 0x6d2b79f5) >>> 0;
-    let t = state;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
+/** A corner this close to the floor lies on the outline, where the rim light sits. */
+const ROCK_RIM_HEIGHT = 0.02;
 
 /**
- * A drifting stage rock: play's faceted rock crown, raised in `mineral`'s
- * relief by `rockCorner`, on top and its mirror below, so it can tumble in 3D
- * and still read as the rocks you mine. Radius 1.
+ * A drifting stage rock: the very rock play cuts for `mineral` (`rockForms`),
+ * its faces on top and their mirror below, so it can tumble in 3D and still
+ * read as the rocks you mine. Radius 1.
  */
 export function stageRockMesh(seed: number, mineral: number): StageMesh {
-  const next = sequence(seed);
-  const count = 7 + Math.floor(next() * 4);
-  const offsets: number[] = [];
-  for (let i = 0; i < count; i++) {
-    offsets.push(0.74 + next() * 0.26);
-  }
-  const form: RockForm = { count, mineral, seed, squash: 0, dirX: 1, dirY: 0, chip: 0 };
   const builder = new StageMeshBuilder(seed);
-  const corner: [number, number, number, number] = [0, 0, 0, 0];
-  const facets = count * ROCK_FACETS_PER_VERTEX;
-  for (const side of [1, -1] as const) {
-    for (let facet = 0; facet < facets; facet++) {
-      if (rockFacetIsEmpty(count, facet)) {
-        continue;
+  for (const face of rockFaces(rockForms.form(rockForms.rock(seed, mineral, 0, 0)))) {
+    const corners: Vec3[] = [];
+    for (let k = 0; k < face.points.length; k += 2) {
+      const x = face.points[k] as number;
+      const y = face.points[k + 1] as number;
+      corners.push([x, y, Math.max(0, face.gx * x + face.gy * y + face.c)]);
+    }
+    const first = corners[0] as Vec3;
+    for (let k = 1; k + 1 < corners.length; k++) {
+      const triangle = [first, corners[k] as Vec3, corners[k + 1] as Vec3] as const;
+      const edges = triangle.map((at) => (at[2] < ROCK_RIM_HEIGHT ? 1 : 0)) as unknown as Vec3;
+      for (const side of [1, -1] as const) {
+        const [a, b, c] = triangle.map((at): Vec3 => [at[0], at[1], at[2] * side]);
+        builder.facet(a as Vec3, b as Vec3, c as Vec3, MESH_MATERIAL.body, edges, side);
       }
-      const points: Vec3[] = [];
-      const edges: number[] = [];
-      for (let k = 0; k < 3; k++) {
-        rockCorner(offsets, 0, form, facet, k, corner);
-        points.push([corner[0], corner[1], corner[2] * side]);
-        edges.push(corner[3]);
-      }
-      builder.facet(
-        points[0] as Vec3,
-        points[1] as Vec3,
-        points[2] as Vec3,
-        MESH_MATERIAL.body,
-        edges as unknown as Vec3,
-        side
-      );
     }
   }
   return builder.build();

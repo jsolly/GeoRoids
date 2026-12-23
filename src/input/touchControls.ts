@@ -4,7 +4,6 @@ import { STEERING } from '../constants';
 import type { Player } from '../entities/player/Player';
 import { PlayerManager } from '../entities/player/PlayerManager';
 import { canvasManager } from '../rendering/canvasSurface';
-import { PLAYFIELD_CLOSE_SCALE } from '../rendering/playfieldCamera';
 import { getOpenGameOverlay, subscribeGameOverlay } from '../runtime/overlayState';
 import { readShipToolsView } from '../runtime/shipTools';
 import type { ShipToolsView } from '../runtime/uiTypes';
@@ -52,8 +51,6 @@ export type ActionControlsView = {
   tools: ShipToolsView['tools'];
   /** The drive and laser the ship flies with, named on the hangar button. */
   fitted: string;
-  /** The same two, short enough for the button's own line: "Torch · Lance". */
-  fit: string;
 };
 type TouchControlDiagnostics = {
   pointerHeading: number | null;
@@ -219,9 +216,6 @@ export function readActionControls(p: Player | null): ActionControlsView {
   const lockIssue = contourLockIssue(p);
   const actionsLive = flightActionActive();
   const toolCycle = readToolCycleNotice();
-  const carried = p
-    ? [p.ship.loadout.engine, p.ship.loadout.laser].map((id) => shipModule(id).name)
-    : [];
   return {
     inPlay: host?.readInPlay() ?? false,
     touchMode: host?.readTouchMode() ?? false,
@@ -245,8 +239,9 @@ export function readActionControls(p: Player | null): ActionControlsView {
     braking: controlSources.brakeHeld,
     toolCycle: { count: toolCycle.count, changed: toolCycle.changed },
     tools: p ? readShipToolsView().tools : [],
-    fitted: carried.join(' and '),
-    fit: carried.map((name) => name.split(' ')[0]).join(' · '),
+    fitted: p
+      ? [p.ship.loadout.engine, p.ship.loadout.laser].map((id) => shipModule(id).name).join(' · ')
+      : '',
   };
 }
 function steerToward(p: Player, clientX: number, clientY: number): void {
@@ -315,7 +310,7 @@ function onOwnShip(p: Player, clientX: number, clientY: number): boolean {
   const offset = canvasManager.shipScreenOffset();
   const dx = clientX - rect.left - rect.width / 2 - offset.x;
   const dy = clientY - rect.top - rect.height / 2 - offset.y;
-  const restZone = Math.max(STEERING.DEAD_ZONE_PX, p.ship.r * PLAYFIELD_CLOSE_SCALE);
+  const restZone = Math.max(STEERING.DEAD_ZONE_PX, p.ship.r * canvasManager.presentedWorldScale());
   return Math.hypot(dx, dy) <= restZone + SHIP_LONG_PRESS_MARGIN_PX;
 }
 function armShipLongPress(p: Player, ev: PointerEvent): void {

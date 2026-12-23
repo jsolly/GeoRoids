@@ -13,7 +13,7 @@ media: []
 
 ## Open the hangar
 
-Choose **Hangar** on the title screen, press H or the **Hangar** button in flight, or choose Hangar inside Town Square. The flight button gives the first word of the engine and laser you are flying, such as Torch · Lance. Drag the ship to turn it and tilt the view; it slowly turns on its own when you let go. Press Esc or **Close** to leave.
+Choose **Hangar** on the title screen, press H or the **Hangar** button in flight, or choose Hangar inside Town Square. Drag the ship to turn it and tilt the view; it slowly turns on its own when you let go. Press Esc or **Close** to leave.
 
 ## Refit a module
 

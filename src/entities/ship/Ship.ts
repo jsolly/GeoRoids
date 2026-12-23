@@ -13,12 +13,11 @@ import { loadoutThrust } from '../../../shared/loadoutStats';
 import { navigationCaptureRadius } from '../../../shared/navigationSalvage';
 import { PLAYER_MOTION } from '../../../shared/playerMotion';
 import {
+  type AbilityHost,
   type AbilityWorld,
-  abilityCooldownFramesFor,
   activateAbilityOnHost,
   canActivateAbility,
   predictAbilityOnHost,
-  startAbilityRecharge,
   tickAbilityHost,
   tickTowLine,
 } from '../../../shared/shipAbilities';
@@ -27,9 +26,7 @@ import {
   applyShipKitToShip,
   DEFAULT_SHIP_KIT_ID,
   hullRadiusForKit,
-  SHIP_ABILITY,
 } from '../../../shared/shipKits';
-import { scoutUtilityOf } from '../../../shared/shipUtilities';
 import { terrainCruiseVelocity, terrainSpeedLimit } from '../../../shared/terrainTravel';
 import type {
   ContourLockState,
@@ -64,6 +61,9 @@ import {
   calculateHealthAfterDamage,
   tickShipImpactFlash,
 } from './shipUtils';
+
+/** A ride this short is over before the Lock pad, redrawn ten times a second, has shown it. */
+const RIDE_START_FRAMES = 6;
 
 class Ship {
   id: string = crypto.randomUUID(); // Unique identifier for event handling
@@ -312,20 +312,55 @@ class Ship {
     }
   }
 
-  canLockContour(): boolean {
-    return (
-      !this.furnaceTransit &&
-      !this.serverOwnsMotion &&
-      !this.exploding &&
-      this.health > 0 &&
-      !this.movementLocked &&
-      this.knockbackVelocityLimit <= SHIP.MAX_VELOCITY &&
-      findContourCapture(
-        this.position,
-        this.angle,
-        navigationCaptureRadius(this.navigationAssistFrames)
-      ) !== null
+  /**
+   * What keeps this ship off a contour: it is destroyed, something else moves or holds it (a pipe
+   * ride, a rescue, an unloading stop, a knock), no contour is in reach, or a rock would end the
+   * ride as it starts. Null when Contour Lock would catch one and hold it. Play holding the ship
+   * still is no reason: a parked pilot's Contour Lock lets the ship go first
+   * (`togglePlayerContourLock`).
+   */
+  contourLockObstacle(): 'destroyed' | 'not-free' | 'out-of-reach' | 'rock' | null {
+    if (this.exploding || this.health <= 0) {
+      return 'destroyed';
+    }
+    if (
+      this.furnaceTransit ||
+      this.serverOwnsMotion ||
+      this.rescue ||
+      this.cargoHover ||
+      this.knockbackVelocityLimit > SHIP.MAX_VELOCITY
+    ) {
+      return 'not-free';
+    }
+    const capture = findContourCapture(
+      this.position,
+      this.angle,
+      navigationCaptureRadius(this.navigationAssistFrames)
     );
+    if (capture === null) {
+      return 'out-of-reach';
+    }
+    return this.rockEndsRide(capture) ? 'rock' : null;
+  }
+
+  /**
+   * Whether a rock would end a ride on `rail` within its first `RIDE_START_FRAMES`: the ride is
+   * flown ahead with the same rail step and the same rock contact it will really meet.
+   */
+  private rockEndsRide(rail: ContourLockState): boolean {
+    const pose = { position: this.position, velocity: this.velocity };
+    for (let frame = 1; frame <= RIDE_START_FRAMES; frame++) {
+      const step = this.railStep(rail, pose);
+      if (!step) {
+        return false;
+      }
+      pose.velocity = step;
+      pose.position = addPositionAndVelocity(pose.position, step);
+      if (this.combatNetwork?.rockEndsRideAt(this, pose, frame) === true) {
+        return true;
+      }
+    }
+    return false;
   }
 
   toggleContourLock(): boolean {
@@ -333,7 +368,7 @@ class Ship {
       this.releaseContourLock();
       return false;
     }
-    if (!this.canLockContour()) {
+    if (this.movementLocked || this.contourLockObstacle() !== null) {
       return false;
     }
     const capture = findContourCapture(
@@ -345,7 +380,12 @@ class Ship {
   }
 
   hopContour(flick: Position, preserveDirection = false): boolean {
-    if (!this.contourLock || !this.canLockContour()) {
+    if (!this.contourLock || this.movementLocked) {
+      return false;
+    }
+    // A hop may be what carries the ship clear of a rock ahead on its rail.
+    const obstacle = this.contourLockObstacle();
+    if (obstacle !== null && obstacle !== 'rock') {
       return false;
     }
     const now = performance.now();
@@ -405,6 +445,18 @@ class Ship {
     return this.contourLocked;
   }
 
+  /**
+   * Plays a press on a copy of this ship and the rocks around it with the rule the server will
+   * apply, so a press that recalls a line, lets cargo go or finds no rock in reach starts no
+   * recharge here either.
+   */
+  private playAbility(pilotId: string): AbilityHost {
+    const host: AbilityHost = { ...this, id: pilotId };
+    const asteroids = syncHarpoonFieldFromPlay().map((body) => ({ ...body }));
+    activateAbilityOnHost(host, { asteroids, furnaces: worldFurnaces });
+    return host;
+  }
+
   /** Returns request submission when connected, or activation in offline play. */
   activateAbility(world?: AbilityWorld): boolean {
     const building =
@@ -421,20 +473,17 @@ class Ship {
     if (this.isLocalPlayer) {
       const network = this.combatNetwork;
       if (network?.isConnected === true) {
-        // The server owns the ability result and cooldown. An optimistic toggle
-        // can be undone by an older snapshot or disagree about eligible cargo.
-        const sent = network.sendAbility();
-        if (!sent) {
+        // The server owns what the tool does, and answers with the recharge it started. Until it
+        // has, the ship shows the one this press should start. Near a dark furnace a Scout's press
+        // builds instead and starts none.
+        const played = building ? null : this.playAbility(network.pilotId);
+        if (!network.sendAbility()) {
           return false;
         }
-        if (this.kitId === 'scout' && !building) {
-          // Scout tools share the same request, but the probe has no local
-          // world effect. Predict only the user-facing timer; asteroid
-          // attachment and mineral classification remain server-owned. Near a
-          // dark furnace the server builds instead, so skip local scan timing.
-          startAbilityRecharge(this, abilityCooldownFramesFor(this));
-          this.abilityActiveFrames =
-            scoutUtilityOf(this) === 'mineral_scan' ? SHIP_ABILITY.SCAN_FRAMES : 0;
+        if (played) {
+          this.abilityCooldownFrames = played.abilityCooldownFrames;
+          this.abilityRechargeFrames = played.abilityRechargeFrames;
+          this.abilityActiveFrames = played.abilityActiveFrames;
         }
         return true;
       }
@@ -657,19 +706,27 @@ class Ship {
    * the hull goes, the rail decides where, as the server checks it.
    */
   private railVelocity(rail: ContourLockState, pullX: number, pullY: number): Velocity | null {
-    const target = acceleratedContourVelocity(
-      this.position,
-      rail,
-      SHIP.MAX_VELOCITY * contourDraftMultiplier(this.contourDraftFrames),
-      Math.hypot(this.velocity.x, this.velocity.y),
-      loadoutThrust(this) / GAME.FPS
-    );
+    const target = this.railStep(rail, this);
     if (!target) {
       return null;
     }
     const along = Math.hypot(target.x, target.y);
     const held = along > 0 ? (pullX * target.x + pullY * target.y) / along : 0;
     return held < 0 ? contourRailVelocity(this.position, rail, Math.max(0, along + held)) : target;
+  }
+
+  /** One tick along `rail` from `pose`, at the speed this ship's engine brings it to. */
+  private railStep(
+    rail: ContourLockState,
+    pose: { position: Position; velocity: Velocity }
+  ): Velocity | null {
+    return acceleratedContourVelocity(
+      pose.position,
+      rail,
+      SHIP.MAX_VELOCITY * contourDraftMultiplier(this.contourDraftFrames),
+      Math.hypot(pose.velocity.x, pose.velocity.y),
+      loadoutThrust(this) / GAME.FPS
+    );
   }
 
   private capVelocity(maximum: number): void {

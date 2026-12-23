@@ -2,27 +2,21 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-step-1",
-      "case": "step-1",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 45
+      "id": "command-flight",
+      "case": "flight",
+      "runner": "ubuntu-24.04",
+      "minutes": 20
     },
     {
-      "id": "command-step-2",
-      "case": "step-2",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 45
-    },
-    {
-      "id": "command-step-3",
-      "case": "step-3",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 45
+      "id": "command-tools",
+      "case": "tools",
+      "runner": "ubuntu-24.04",
+      "minutes": 20
     }
   ],
   "stack": false,
   "stackArgs": [],
-  "collect": "vout",
-  "command": "bash $HARNESS_DIR/verify.sh $REMOTE_CASE",
-  "target": "87b1ee1c91475cc454c0d5a5fffb8857eae0b9b6"
+  "collect": "results",
+  "command": "mkdir -p results; export TEST_SUITE=e2e; npx astro sync --config config/app/astro.ts && npx astro build --config config/app/astro.ts >/dev/null && npx vitest run --config config/testing/vitest.ts --reporter=default --reporter=json --outputFile.json=results/results.json tests/game/$REMOTE_CASE.test.ts",
+  "target": "bb532c9451804614d808d505896ea87662ae0d08 with uncommitted edits"
 }

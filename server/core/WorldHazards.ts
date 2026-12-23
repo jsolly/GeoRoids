@@ -1,6 +1,4 @@
 import { COOPERATIVE } from '../../shared/cooperativeRules';
-import { METEOR } from '../../shared/meteors';
-import { hullRadiusForKit } from '../../shared/shipKits';
 import { hazardPhase } from '../../shared/worldHazards';
 import type { Position } from '../../shared-types';
 import type { WorldHazardInputs } from './types';
@@ -47,24 +45,21 @@ export class WorldHazards {
       const pilot = crew[this.sequence++ % crew.length];
       if (pilot !== undefined) {
         const angle = this.sequence * 2.4;
-        const from = (distance: number) => ({
-          x: pilot.position.x + Math.cos(angle) * distance,
-          y: pilot.position.y + Math.sin(angle) * distance,
-        });
+        const position = {
+          x: pilot.position.x + Math.cos(angle) * 700,
+          y: pilot.position.y + Math.sin(angle) * 700,
+        };
         if (phase.kind === 'swarm' && this.swarm.size < COOPERATIVE.swarmSlots) {
-          const spider = this.inputs.spiders.spawnSpider(from(700), angle + Math.PI, true);
+          const spider = this.inputs.spiders.spawnSpider(position, angle + Math.PI, true);
           if (spider) {
             this.swarm.add(spider.id);
           }
-        } else if (phase.kind === 'meteors' && this.meteors.length < METEOR.max) {
+        } else if (phase.kind === 'meteors' && this.meteors.length < 12) {
           this.meteors.push({
             id: `meteor:${phase.startsAt}:${this.sequence}`,
-            position: from(METEOR.spawnDistance),
-            velocity: {
-              x: -Math.cos(angle) * METEOR.speed,
-              y: -Math.sin(angle) * METEOR.speed,
-            },
-            expiresAt: Math.min(phase.endsAt, now + METEOR.lifetimeMs),
+            position,
+            velocity: { x: -Math.cos(angle) * 5, y: -Math.sin(angle) * 5 },
+            expiresAt: Math.min(phase.endsAt, now + 8000),
           });
         }
       }
@@ -76,19 +71,16 @@ export class WorldHazards {
       meteor.position.x += meteor.velocity.x;
       meteor.position.y += meteor.velocity.y;
       for (const pilot of targets) {
-        const reach = METEOR.radius + hullRadiusForKit(pilot.kitId);
         if (
           Math.hypot(pilot.position.x - meteor.position.x, pilot.position.y - meteor.position.y) <=
-          reach
+          48
         ) {
-          this.inputs.hit(pilot.id, meteor);
+          this.inputs.hit(pilot.id);
           meteor.expiresAt = now;
           break;
         }
       }
     }
-    // A meteor that burst is gone from this tick's snapshot, not the next one's.
-    this.meteors = this.meteors.filter((m) => m.expiresAt > now);
   }
   private clearActors(): void {
     for (const id of this.swarm) {
@@ -105,10 +97,6 @@ export class WorldHazards {
     this.sequence = 0;
   }
   snapshot() {
-    return this.meteors.map((m) => ({
-      id: m.id,
-      position: { ...m.position },
-      velocity: { ...m.velocity },
-    }));
+    return this.meteors.map((m) => ({ id: m.id, position: { ...m.position } }));
   }
 }

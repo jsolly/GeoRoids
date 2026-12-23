@@ -87,8 +87,18 @@ export class Pilot {
       return;
     }
     const checked = (await box.getAttribute('aria-checked')) === 'true';
-    if (checked !== enabled) {
-      await this.press(selector);
+    if (checked === enabled) {
+      return;
+    }
+    // Phones fold the title's switches behind one settings key on current builds.
+    const drawer = this.page.locator('#open-settings');
+    const folded = !(await box.isVisible()) && (await drawer.isVisible());
+    if (folded) {
+      await this.press('#open-settings');
+    }
+    await this.press(selector);
+    if (folded) {
+      await this.press('#open-settings');
     }
   }
 

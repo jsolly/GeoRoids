@@ -73,7 +73,7 @@ interface FloorBucket {
 const BUDGET = {
   least: 26_000,
   most: 260_000,
-  start: 90_000,
+  start: 42_000,
   frameMs: 46,
 } as const;
 /** Lit pixels of a plate of something far off, and the frames it is kept for at most. */

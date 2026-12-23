@@ -100,21 +100,28 @@ function scan(
   cy: number,
   visit: (index: number, wb: number, wc: number) => void
 ): void {
-  const area = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay);
-  if (Math.abs(area) < 1e-9) {
-    return;
-  }
   const x0 = Math.max(0, Math.ceil(Math.min(ax, bx, cx) - 0.5));
   const x1 = Math.min(width - 1, Math.floor(Math.max(ax, bx, cx) - 0.5));
   const y0 = Math.max(0, Math.ceil(Math.min(ay, by, cy) - 0.5));
   const y1 = Math.min(height - 1, Math.floor(Math.max(ay, by, cy) - 0.5));
-  const inverse = 1 / area;
+  // Most of a hull's facets are smaller than a pixel and cover the middle of none.
+  if (x0 > x1 || y0 > y1) {
+    return;
+  }
+  const area = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay);
+  if (Math.abs(area) < 1e-9) {
+    return;
+  }
+  const stepB = (cy - ay) / area;
+  const stepC = (ay - by) / area;
+  const from = x0 + 0.5 - ax;
   for (let y = y0; y <= y1; y++) {
     const py = y + 0.5 - ay;
+    const rowB = from * stepB - ((cx - ax) / area) * py;
+    const rowC = from * stepC + ((bx - ax) / area) * py;
     for (let x = x0; x <= x1; x++) {
-      const px = x + 0.5 - ax;
-      const wb = (px * (cy - ay) - (cx - ax) * py) * inverse;
-      const wc = ((bx - ax) * py - px * (by - ay)) * inverse;
+      const wb = rowB + (x - x0) * stepB;
+      const wc = rowC + (x - x0) * stepC;
       if (wb >= 0 && wc >= 0 && wb + wc <= 1) {
         visit(y * width + x, wb, wc);
       }
@@ -178,7 +185,9 @@ export class HeroRaster {
           const o = i + k * HERO_FLOATS;
           toKey(key, m, at(v, o), at(v, o + 1), at(v, o + 2), screen, k * 3);
         }
-        const [za, zb, zc] = [at(screen, 2), at(screen, 5), at(screen, 8)];
+        const za = at(screen, 2);
+        const zb = at(screen, 5);
+        const zc = at(screen, 8);
         scan(
           SHADOW_SIZE,
           SHADOW_SIZE,
@@ -224,7 +233,9 @@ export class HeroRaster {
       let behind = false;
       for (let k = 0; k < 3; k++) {
         const o = i + k * HERO_FLOATS;
-        const [x, y, z] = [at(v, o), at(v, o + 1), at(v, o + 2)];
+        const x = at(v, o);
+        const y = at(v, o + 1);
+        const z = at(v, o + 2);
         const w = at(m, 3) * x + at(m, 7) * y + at(m, 11) * z + at(m, 15);
         behind ||= w <= 0.05;
         p[k * 3] =
@@ -236,7 +247,9 @@ export class HeroRaster {
       if (behind) {
         continue;
       }
-      const [ia, ib, ic] = [at(p, 2), at(p, 5), at(p, 8)];
+      const ia = at(p, 2);
+      const ib = at(p, 5);
+      const ic = at(p, 8);
       this.fronts[triangle] =
         (at(p, 3) - at(p, 0)) * (at(p, 7) - at(p, 1)) -
           (at(p, 6) - at(p, 0)) * (at(p, 4) - at(p, 1)) <

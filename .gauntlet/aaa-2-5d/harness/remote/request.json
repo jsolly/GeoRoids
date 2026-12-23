@@ -2,14 +2,15 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command",
-      "runner": "macos-15",
-      "minutes": 40
+      "id": "command-hauler-200",
+      "case": "hauler-200",
+      "runner": "ubuntu-24.04",
+      "minutes": 30
     }
   ],
   "stack": false,
   "stackArgs": [],
-  "collect": "sout",
-  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles wide --scenarios mine-damage,hud-busy --settle 4",
-  "target": "c0f997f59ba1c0a733707fa4cd20d18aea5e8bf8"
+  "collect": "results",
+  "command": "npm run build >/dev/null && TEST_SUITE=e2e npx vitest run --config config/testing/vitest.ts tests/game/probe.test.ts --reporter=verbose",
+  "target": "1d82fe7caf3632046db421050f1ec0704e0cb09b with uncommitted edits"
 }

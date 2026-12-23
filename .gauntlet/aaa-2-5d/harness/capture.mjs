@@ -8,21 +8,13 @@
 //     [--no-sound] [--music on|off] [--keep-raw] [--headed]
 //   --music overrides the observer's Music checkbox (default: follows sound), so a
 //   run can isolate effects (--music off) or the score (--no-sound --music on).
-import {
-  existsSync,
-  readdirSync,
-  readFileSync,
-  renameSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from 'node:fs';
+import { existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import process from 'node:process';
 import { parseArgs } from 'node:util';
 import { actions } from './actions.mjs';
 import { PROFILES } from './browser.mjs';
-import { CAPTURE_OPTIONS, checkCaptureValues, DEFAULT_PROFILES } from './capture-options.mjs';
+import { CAPTURE_OPTIONS, CAPTURE_PROFILES } from './capture-options.mjs';
 import {
   analyzeAudio,
   cueLogPath,
@@ -234,10 +226,7 @@ async function runScenario({ name, scenario, profile, options, outDir }) {
     } catch (error) {
       report.clipError = String(error);
     }
-    if (options.keepRaw) {
-      // Out of `.video-raw`, which is deleted below and which a GitHub job does not send back.
-      renameSync(closed.video, join(clipsDir, `${name}.raw.webm`));
-    } else {
+    if (!options.keepRaw) {
       rmSync(closed.video, { force: true });
     }
   }
@@ -248,7 +237,6 @@ async function runScenario({ name, scenario, profile, options, outDir }) {
 
 async function main() {
   const { values: options } = parseArgs({ options: CAPTURE_OPTIONS });
-  checkCaptureValues(options);
   const clientPort = intArg(options['client-port'], 4310);
   const settings = {
     clientPort,
@@ -262,7 +250,7 @@ async function main() {
     maxClipS: numArg(options['max-clip-s'], 20),
     renderDpr: options['render-dpr'] ?? '2',
   };
-  const profiles = listArg(options.profiles, DEFAULT_PROFILES);
+  const profiles = listArg(options.profiles, CAPTURE_PROFILES);
   const names =
     options.scenarios === undefined || options.scenarios === 'all'
       ? ALL_SCENARIOS

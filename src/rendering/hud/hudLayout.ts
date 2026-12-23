@@ -1,7 +1,8 @@
-import { TOUCH, VISUAL } from '../../constants';
+import { VISUAL } from '../../constants';
 import { queryViewport, shouldUseTouchControls } from '../../ui/viewportChrome';
 import type { PlayfieldSize } from '../playfieldCamera';
-import type { HudRect } from './hudStyle';
+import type { HudCover, HudRect } from './hudStyle';
+import { radarBezelWidth } from './radarBezel';
 
 export type SafeAreaInsets = {
   top: number;
@@ -39,8 +40,14 @@ export type HudLayout = {
   /** Notices such as deliveries and pickups, centred below the event line. */
   notificationY: number;
   miniMap: { x: number; y: number; size: number };
+  /** The key to the radar's mineral colors, shown while a Mineral Scan reads it. */
+  mineralKey: HudRect;
   /** Where the DOM action controls sit at the bottom, so edge markers keep clear of them. */
   controls: HudRect;
+  /** The lower chrome a ship really disappears behind: the pads or dock themselves and the radar. */
+  lowerCover: readonly HudCover[];
+  /** Where the page shows what the ship can do here ("Enter"), just over the controls. */
+  prompt: HudRect;
   /** The lowest edge of the top-left column, for DOM chrome placed under it. */
   economyBottomY: number;
   /** The lowest edge of every top panel, for DOM chrome placed under the HUD. */
@@ -76,8 +83,9 @@ const DESKTOP = {
   gap: 10,
   eventMinWidth: 300,
   /** The bottom action dock (Equipment and Brake), with room for longer tool names. */
-  dockHalfWidth: 190,
+  dockHalfWidth: 246,
   dockHeight: 60,
+  promptHalfWidth: 150,
 } as const;
 
 /**
@@ -92,12 +100,27 @@ const PHONE = {
   rosterHeader: 0,
   rosterRow: 25,
   rosterRows: 2,
-  radar: 104,
+  radar: 112,
   radarShort: 72,
   gap: 6,
-  /** Brake and Contour Lock with the tool chip stacked above Brake (`ActionControls.svelte`). */
-  controlBand: 124,
+  /** The radar's range plate hangs this far under its rim. */
+  radarPlate: 8,
+  /** The pads left of the radar: Hangar over Brake, Lock and Tool (`ActionControls.svelte`). */
+  padsWidth: 262,
+  padsHeight: 136,
+  /** The pads themselves (the sizes in `ActionControls.svelte`): open sky is left beside Hangar. */
+  pads: { left: 16, bottom: 20, row: 60, hangar: 52, gutter: 170, minWidth: 48, maxWidth: 76 },
+  shortPads: { bottom: 12, row: 52 },
 } as const;
+
+/** The mineral key: one row a mineral, standing left of the radar. */
+const MINERAL_KEY = { width: 92, height: 74, gap: 18 } as const;
+
+/** The page's context prompt ("Enter"): one touch target tall, over the bottom controls. */
+const PROMPT_HEIGHT = 44;
+const PROMPT_GAP = 10;
+/** The phone's prompt clears the radar's bezel and its north tab. */
+const PHONE_PROMPT_GAP = 24;
 
 /** Notices start this far under the phone's top cluster. */
 const PHONE_NOTICE_GAP = 14;
@@ -169,6 +192,17 @@ export function computeHudLayout(
           maxWidth: units.width - 2 * edge,
         };
     const size = Math.min(DESKTOP.radar, Math.round(units.height * 0.3));
+    const miniMap = {
+      x: units.width - edge - size,
+      y: units.height - edge - size,
+      size,
+    };
+    const controls = {
+      x: units.width / 2 - DESKTOP.dockHalfWidth,
+      y: units.height - edge - DESKTOP.dockHeight,
+      width: DESKTOP.dockHalfWidth * 2,
+      height: DESKTOP.dockHeight + edge,
+    };
     return {
       compact: false,
       scale,
@@ -179,16 +213,15 @@ export function computeHudLayout(
       roster,
       event,
       notificationY: event.y + 34,
-      miniMap: {
-        x: units.width - edge - size,
-        y: units.height - edge - size,
-        size,
-      },
-      controls: {
-        x: units.width / 2 - DESKTOP.dockHalfWidth,
-        y: units.height - edge - DESKTOP.dockHeight,
-        width: DESKTOP.dockHalfWidth * 2,
-        height: DESKTOP.dockHeight + edge,
+      miniMap,
+      mineralKey: besideRadar(miniMap),
+      controls,
+      lowerCover: [controls, radarCover(miniMap)],
+      prompt: {
+        x: units.width / 2 - DESKTOP.promptHalfWidth,
+        y: units.height - edge - DESKTOP.dockHeight - PROMPT_GAP - PROMPT_HEIGHT,
+        width: DESKTOP.promptHalfWidth * 2,
+        height: PROMPT_HEIGHT,
       },
       economyBottomY: leftColumnBottom,
       topClusterBottom: Math.max(leftColumnBottom, rosterBottom),
@@ -223,17 +256,25 @@ export function computeHudLayout(
   const leftColumnBottom = pilot.y + pilot.height;
   const topClusterBottom = Math.max(leftColumnBottom, objective.y + objective.height);
   const miniMapSize = compactHeight ? PHONE.radarShort : PHONE.radar;
-  const miniMap = compactHeight
-    ? {
-        x: viewport.width - padRight - miniMapSize,
-        y: viewport.height - padBottom - miniMapSize,
-        size: miniMapSize,
-      }
-    : {
-        x: viewport.width - padRight - miniMapSize,
-        y: viewport.height - padBottom - TOUCH.ACTION_RESERVE - miniMapSize,
-        size: miniMapSize,
-      };
+  // The radar stands in the bottom right corner, on one baseline with the pads left of it, so the
+  // whole middle of the screen is sky.
+  const miniMap = {
+    x: viewport.width - padRight - miniMapSize,
+    y: viewport.height - Math.max(padBottom, 20) - PHONE.radarPlate - miniMapSize,
+    size: miniMapSize,
+  };
+  const short = compactHeight ? PHONE.shortPads : PHONE.pads;
+  const flightRowTop = viewport.height - Math.max(short.bottom, safe.bottom) - short.row;
+  const padWidth = Math.max(
+    PHONE.pads.minWidth,
+    Math.min(PHONE.pads.maxWidth, (viewport.width - PHONE.pads.gutter) / 3)
+  );
+  const padsRight = PHONE.pads.left + padWidth * 3 + 16;
+  // Where the pads reach under the mineral key, it stands on top of their row instead.
+  const mineralKey = besideRadar(miniMap);
+  if (mineralKey.x < padsRight) {
+    mineralKey.y = flightRowTop - PHONE.gap - mineralKey.height;
+  }
   // The event line takes the left column under the build order; notices sit under the roster.
   const eventY = leftColumnBottom + 18;
 
@@ -248,16 +289,59 @@ export function computeHudLayout(
     event: { centerX: pilot.x + pilot.width / 2, y: eventY, maxWidth: pilot.width },
     notificationY: topClusterBottom + PHONE_NOTICE_GAP,
     miniMap,
-    // Brake, Contour Lock, the tool chip above Brake and the fire stick share the band above
-    // the bottom safe area; beacons and payouts keep above it.
+    mineralKey,
     controls: {
       x: 0,
-      y: viewport.height - padBottom - PHONE.controlBand,
-      width: viewport.width,
-      height: PHONE.controlBand + padBottom,
+      y: viewport.height - PHONE.padsHeight - Math.max(0, safe.bottom - 20),
+      width: Math.min(PHONE.padsWidth, viewport.width),
+      height: PHONE.padsHeight + Math.max(0, safe.bottom - 20),
+    },
+    lowerCover: [
+      {
+        x: 0,
+        y: flightRowTop,
+        width: padsRight,
+        height: viewport.height - flightRowTop,
+      },
+      {
+        x: 0,
+        y: flightRowTop - PHONE.pads.hangar,
+        width: PHONE.pads.left + padWidth,
+        height: PHONE.pads.hangar,
+      },
+      radarCover(miniMap),
+    ],
+    prompt: {
+      x: 12,
+      y: miniMap.y - PHONE_PROMPT_GAP - PROMPT_HEIGHT,
+      width: viewport.width - 24,
+      height: PROMPT_HEIGHT,
     },
     economyBottomY: leftColumnBottom,
     topClusterBottom,
+  };
+}
+
+/** The mineral key's place left of the radar, level with its middle. */
+function besideRadar(miniMap: HudLayout['miniMap']): HudRect {
+  const { width, height, gap } = MINERAL_KEY;
+  return {
+    x: miniMap.x - gap - width,
+    y: miniMap.y + (miniMap.size - height) / 2,
+    width,
+    height,
+  };
+}
+
+/** The radar's disc and the bezel around it. */
+function radarCover(miniMap: { x: number; y: number; size: number }): HudCover {
+  const bezel = radarBezelWidth(miniMap.size);
+  return {
+    x: miniMap.x - bezel,
+    y: miniMap.y - bezel,
+    width: miniMap.size + bezel * 2,
+    height: miniMap.size + bezel * 2,
+    round: true,
   };
 }
 

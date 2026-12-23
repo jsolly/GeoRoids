@@ -6,7 +6,6 @@ import { SHIP_ABILITY } from '../../../shared/shipKits';
 import { UTILITY_FLIGHT } from '../../../shared/utilityFlight';
 import type { Position } from '../../../shared-types';
 import { PALETTE, VISUAL } from '../../constants';
-import { readToolCycleNotice, TOOL_CYCLE_NOTICE_MS } from '../../input/toolCycleNotice';
 import { readAbilityChrome } from '../../input/touchAbility';
 import { canvasManager } from '../../rendering/canvasSurface';
 import type { DrawingContext } from '../../rendering/drawingContext';
@@ -138,40 +137,6 @@ export function drawShipAtPosition(ship: Ship, shipPosition: { x: number; y: num
   // The lit hull itself is a scene mesh; this pass paints only its floating chrome. Names, hull
   // arcs and hit rings are the HUD's ship tags (`src/rendering/hud/shipTags.ts`).
   drawScoutScanFx(ctx, ship, screenX, screenY, shipR, canvasManager.getViewportSize());
-  drawToolCycleNotice(ctx, ship, screenX, screenY, shipR);
-}
-
-/** Fade the note over its last stretch so it leaves without a pop. */
-const TOOL_CYCLE_NOTICE_FADE_MS = 400;
-
-/**
- * A short note under the local ship's name answering each scroll: which tool
- * is now equipped, or that there is nothing else to switch to.
- */
-function drawToolCycleNotice(
-  ctx: DrawingContext,
-  ship: Ship,
-  screenX: number,
-  screenY: number,
-  shipR: number
-): void {
-  if (!ship.isLocalPlayer) {
-    return;
-  }
-  const notice = readToolCycleNotice();
-  const age = performance.now() - notice.at;
-  if (notice.count === 0 || age < 0 || age >= TOOL_CYCLE_NOTICE_MS) {
-    return;
-  }
-  const alpha = Math.min(1, (TOOL_CYCLE_NOTICE_MS - age) / TOOL_CYCLE_NOTICE_FADE_MS);
-  ctx.save();
-  ctx.globalAlpha = alpha;
-  ctx.fillStyle = notice.changed ? PALETTE.LOCAL : PALETTE.HUD_MUTED;
-  ctx.font = VISUAL.NAME_LABEL_FONT;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'top';
-  ctx.fillText(notice.message, screenX, screenY + shipR + 30);
-  ctx.restore();
 }
 
 /** Tether geometry is already in screen space, so its width stays fixed at every zoom. */

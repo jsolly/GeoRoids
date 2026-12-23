@@ -370,16 +370,19 @@ node blind.mjs images --ours ours.jpg --ref r1.webp --ref r2.webp --ref r3.webp 
   --out DIR --layout grid
 
 # Clips: each input may be trimmed with file.mp4@start-end (seconds).
-node blind.mjs clips --ours ../harness-out/baseline/desktop/clips/mine.mp4 \
-  --ref ../mockups/motion/gemini-gameplay-motion.mp4 --out ../harness-out/blind/clips
+# Record ours with stepped.mjs (60 fps) in the references' shape.
+node blind.mjs clips --ours STEPPED/scenarios/desktop/clips/smash.mp4 \
+  --ref ../references/cygni/combat-dense-01.mp4 --out ../harness-out/blind/clips
 ```
 
-- Images: every panel is scaled to the same display height (`--height`,
-  default 720) and padded to a common width under a bar showing only its
-  letter. Two or three inputs go in a row, four in a 2x2 grid
-  (`--layout auto|row|grid|stack`). The file is `<out>/<opaque-id>.png` with
-  metadata stripped.
-- Clips: per label `<id>-<L>.mp4` (re-encoded, at most `--max-s` 20 s),
+- Every input is first brought to one [common format](#common-format), so size,
+  shape, frame rate, bitrate, length and file properties say nothing about which
+  one is ours.
+- Images: equal panels, each under a bar showing only its letter. Two or three
+  inputs go in a row, four in a 2x2 grid (`--layout auto|row|grid|stack`).
+  `--height` (default 720) is a ceiling: no panel is ever enlarged. The file is
+  `<out>/<opaque-id>.png` with metadata stripped.
+- Clips: per label `<id>-<L>.mp4` (at most `--max-s` 20 s),
   `<id>-<L>-filmstrip.jpg` (12 timestamped frames, `--frames`),
   `<id>-<L>-audio.png` (spectrogram over waveform); `<id>-filmstrips.jpg`
   stacks the strips; `<id>-summary.md` and `.json` give length, LUFS, loudness
@@ -393,7 +396,60 @@ node blind.mjs clips --ours ../harness-out/baseline/desktop/clips/mine.mp4 \
   `cueSync`.
 - The answer key goes to `<out>/../blind-keys/<id>.json` by default, or
   `--key-dir DIR`. Hand critics the output folder only, never the keys folder.
-  The command's stdout names the id and labels, not the mapping.
+  The command's stdout names the id, labels and common format, not the mapping.
+  What was done to each input is in the key alone: per label `changes`, and
+  `format` for the set. The set never mentions it.
+
+### Common format
+
+Everything goes down to the poorest input; nothing gains pixels or frames.
+
+| Property | Clips | Images |
+| --- | --- | --- |
+| Shape | The one every input has; if they differ, a crop to `--shape W:H`. Never padded, because bars show the old shape | Same |
+| Size | The smallest input after the crop | 0.9 of the smallest, unless all are equal: then no panel keeps untouched pixels beside resampled ones |
+| Frame rate | The lowest true rate; the others keep exactly every n-th frame | - |
+| Length | The shortest input, counted from each start | - |
+| Picture bits | One rate for all, raised until every clip keeps 0.98 of its picture (SSIM); two-pass H.264 (`--video-kbps N` fixes it) | PNG, colour at half resolution as in video |
+| Colour | BT.709, video range, tagged alike | - |
+| Sound | The lowest bitrate, sample rate and channel count; nothing above 15 kHz; none at all when one input has none | - |
+
+- **Frame rate.** A 60 fps file can hold a 30 fps game with every frame twice, as
+  three CYGNI clips do; the tool measures that and counts it as 30. 60 to 30
+  keeps every second frame, so motion stays even. Rates that do not divide (60
+  or 30 against 25) are refused, because one clip would judder; old 25 fps
+  `capture.mjs` clips therefore need a `stepped.mjs` recording. `--fps N` accepts
+  the judder and says whose. `repeatedFrames` in the key is the share of frames
+  in the result that show nothing new.
+- **Shape.** Inputs of one shape (within 0.5%) are never cropped. Others are
+  refused, each named with its shape: a program cannot tell a dim, flickering HUD
+  from the world. Record ours at the references' shape, `wide` for the 16:9
+  games, which all current reference clips are.
+- **Cropping anyway.** `--shape W:H` crops the middle of each input that differs.
+  `file.mp4@2-8@x300` puts the left edge of that file's kept window at x 300 in
+  its own pixels (images: `file.png@x300`). Each cropped input leaves a lead-only
+  `<id>-crop-<n>.jpg` beside the key: six moments (one for an image) with the kept
+  window boxed and the cut strips brightened. **Look at it before a critic gets the
+  set.** Half a digit or logo at an edge spoils the picture and says "not ours".
+- **CYGNI cannot be cropped to 16:10.** Its score, timer and KONAMI mark span about
+  x 40 to 1220 of 1280, wider than the 1152 that 16:10 keeps.
+- **Phone.** No reference clip is portrait. Crop the landscape footage by eye:
+  1. Pass the phone clip's own shape, such as `--shape 780:1688`, so ours stays
+     whole. A 720p reference then gives a small set, 332x720.
+  2. Look at the crop pictures. The kept window must hold the action through the
+     used seconds and touch no HUD, label or logo.
+  3. If the middle does not work, move the window with `@x` or pick other seconds,
+     and run again.
+- **Bits.** `ssim` in the key says how much each clip kept of its picture. The tool
+  raises the common bitrate until every clip keeps 0.98, and stops if one can't.
+- **Loudness** is left alone, because the audio reviews judge it. Use
+  `--match-loudness` when they judge something else, such as the character of
+  the sounds, and a louder clip would win by being louder: it turns every clip
+  down to the quietest one's integrated loudness. It never turns one up, so
+  nothing clips. `gainDb` in the key says by how much.
+- **What still tells.** Content: watermarks (CYGNI's KONAMI, Sky Force,
+  Starblast), names in a HUD, and cuts in a trailer. References keep the marks of
+  their own earlier compression. Choose moments with `@start-end` to avoid what you can.
 
 ## 5. Perf: busy co-op frame times
 

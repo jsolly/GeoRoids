@@ -25,6 +25,7 @@ import { GameEngine } from '../server/core/GameEngine';
 import { LootManager } from '../server/core/LootManager';
 import { RNGService } from '../server/core/RNGService';
 import { RockFragments } from '../server/core/RockFragments';
+import { RockPasts } from '../server/core/RockPasts';
 import { SatellitePickupManager } from '../server/core/SatellitePickupManager';
 import { SurgeRings } from '../server/core/SurgeRings';
 import { WorldIds } from '../server/core/WorldIds';
@@ -82,10 +83,8 @@ import { drawCargoHoldArtwork } from '../src/rendering/cargoHoldRenderer';
 import { drawCargoOffloadArtwork } from '../src/rendering/cargoOffloadRenderer';
 import type { DrawingContext } from '../src/rendering/drawingContext';
 import { asteroidMapInk, drawResourceMapMark } from '../src/rendering/hud/resourceMapMark';
-import {
-  CanvasSceneRenderer,
-  type SceneCanvasContext,
-} from '../src/rendering/scene/canvasSceneRenderer';
+import { CanvasSceneRenderer } from '../src/rendering/scene/canvasSceneRenderer';
+import type { SceneCanvasContext } from '../src/rendering/scene/canvasStyle';
 import { emitHearth } from '../src/rendering/scene/furnaceScene';
 import { eoMeshId, type MeshId, meshAtlas, shipMeshId } from '../src/rendering/scene/meshes';
 import { emitMineralRock } from '../src/rendering/scene/rockScene';
@@ -474,7 +473,7 @@ function drawRoid(
     y: screen.y,
     size: radius,
     angle: rock.rotation,
-    offsets: rock.offsets,
+    ...(rock.phenomenon?.kind === 'reflective' ? { mirror: rock.offsets } : {}),
     seed: rockSeed(rock.offsets),
     material: rock.material,
     damage: 1 - health,
@@ -1559,6 +1558,7 @@ function makeSurgeDemo(): Demo {
     new RNGService(0x5e4e),
     new WorldIds(),
     new RockFragments(() => surgeTick),
+    new RockPasts(() => surgeTick),
     undefined,
     (destroyed) => rings.ignite(destroyed)
   );

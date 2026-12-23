@@ -26,6 +26,8 @@ const PROGRAM_SOURCES = [
   'src/rendering/gl/heroShaders.ts',
   'src/rendering/stage/glStageRenderer.ts',
   'src/rendering/hangar/glHangarRenderer.ts',
+  'src/rendering/hangar/hero/glProgram.ts',
+  'src/rendering/hangar/hero/heroPass.ts',
 ];
 const ENTRY_ID = 'virtual:georoids-shader-check';
 const RESOLVED_ENTRY_ID = '\0georoids-shader-check';
@@ -35,7 +37,9 @@ import { GlSceneRenderer } from ${JSON.stringify(join(ROOT, 'src/rendering/gl/gl
 import * as shaders from ${JSON.stringify(join(ROOT, 'src/rendering/gl/glShaders.ts'))};
 import * as heroes from ${JSON.stringify(join(ROOT, 'src/rendering/gl/heroShaders.ts'))};
 import { GlStageRenderer } from ${JSON.stringify(join(ROOT, 'src/rendering/stage/glStageRenderer.ts'))};
-import * as stage from ${JSON.stringify(join(ROOT, 'src/rendering/stage/stageScene.ts'))};
+import { stageFloorLines, stageGrids } from ${JSON.stringify(join(ROOT, 'src/rendering/stage/stageFloor.ts'))};
+import { stageModels } from ${JSON.stringify(join(ROOT, 'src/rendering/stage/stageModels.ts'))};
+import { stageStars } from ${JSON.stringify(join(ROOT, 'src/rendering/stage/stageScene.ts'))};
 import { GlHangarRenderer } from ${JSON.stringify(join(ROOT, 'src/rendering/hangar/glHangarRenderer.ts'))};
 import { STOCK_LOADOUT } from ${JSON.stringify(join(ROOT, 'shared/loadout.ts'))};
 import { HANGAR_LOOK } from ${JSON.stringify(join(ROOT, 'src/rendering/hangar/hangarFloor.ts'))};
@@ -86,10 +90,10 @@ globalThis.georoidsShaderCheck = () => {
     const stageGl = document.createElement('canvas').getContext('webgl2');
     new GlStageRenderer(
       stageGl,
-      stage.stageMeshes(true, STOCK_LOADOUT),
-      stage.stageFloorLines(),
-      stage.stageGrids(),
-      stage.stageStars()
+      stageModels(STOCK_LOADOUT),
+      stageFloorLines(),
+      stageGrids(),
+      stageStars()
     ).dispose();
     // So does the hangar's.
     new GlHangarRenderer(document.createElement('canvas').getContext('webgl2'), HANGAR_LOOK).dispose();

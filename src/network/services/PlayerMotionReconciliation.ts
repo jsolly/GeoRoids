@@ -98,8 +98,7 @@ export class PlayerMotionReconciliation {
       !finiteMotionVector(snapshot.velocity) ||
       !Number.isFinite(snapshot.angle) ||
       !Number.isFinite(snapshot.mass) ||
-      snapshot.mass <= 0 ||
-      (state.mode !== 'free' && (!state.anchor || !finiteMotionVector(state.anchor)))
+      snapshot.mass <= 0
     ) {
       throw new RangeError('Invalid authoritative player motion snapshot');
     }
@@ -126,7 +125,7 @@ export class PlayerMotionReconciliation {
       this.nextPoseSequence = Math.max(this.nextPoseSequence, state.ack + 1);
     }
     this.actorId = snapshot.id;
-    this.motion = { ...state, ...(state.anchor ? { anchor: { ...state.anchor } } : {}) };
+    this.motion = { ...state };
     this.lastSnapshotAt = now;
     this.waitingForResume = false;
     this.authoritativeAlive =

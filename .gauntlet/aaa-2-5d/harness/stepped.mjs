@@ -113,7 +113,7 @@ class SteppedPilot extends Pilot {
     this.context = await this.browser.newContext({
       ...look,
       colorScheme: 'dark',
-      reducedMotion: 'reduce',
+      reducedMotion: 'no-preference',
       locale: 'en-US',
       timezoneId: 'UTC',
     });

@@ -90,8 +90,8 @@ function clearSubsonic(bus: Stereo, floorHz = 40): Stereo {
  * kept for the layers that should feel heavy: the impact sub drop under every
  * break, smash and hull hit, a big blast, the hull plate, the furnace
  * swallowing cargo, a tow line parting and a contour rail catching the hull. Mining chips and the material
- * bodies keep a little punch above 70 Hz; everything else (crack, debris,
- * shatter, shots, tow launch and latch, pickups, the interface) is cut at
+ * bodies keep a little punch above 70 Hz; everything else (crack, burst,
+ * debris, shots, tow launch and latch, pickups, the interface) is cut at
  * 110 Hz, so nineteen chips or a cable latch never pile up a sub block that
  * a smash then has to climb over.
  */

@@ -68,7 +68,7 @@ Destroy every sac around a hive before the countdown from the first pop expires.
 
 ## Scheduled hazards
 
-Meteor showers and spider swarms alternate on UTC half-hours, with a warning followed by a short active window. They threaten nearby ships and cargo; built furnaces, shared discoveries and campaign progress remain intact. See [network and HUD](/wiki/#hud-network) for the shared countdown.
+Meteor showers and spider swarms alternate on UTC half-hours, with a warning followed by a short active window. A meteor is a burning rock that flies one straight line at where a ship was: leave the line and it misses, stay and it costs about a third of a Scout's hull. Each pilot gets a few seconds between them. They threaten nearby ships and cargo; built furnaces, shared discoveries and campaign progress remain intact. See [network and HUD](/wiki/#hud-network) for the shared countdown.
 
 ## Roly-polys
 
@@ -76,7 +76,7 @@ Look for pale green segmented wildlife near the contours. Roly-polys curl when a
 
 ## Light and wreck shadows
 
-Your headlights illuminate the route ahead, while your engines glow and trail in your callsign color, warming toward violet at contour speed. Recent wrecks interrupt those beams with ghostly shadows; their broken hull marks fade with the temporary wreck record. The light is shared by nearby pilots and can charge [glowtoys](/wiki/#asteroids).
+Your headlights illuminate the route ahead, while your engines glow and trail in your callsign color, warming slightly toward violet at contour speed. Recent wrecks interrupt those beams with ghostly shadows; their broken hull marks fade with the temporary wreck record. The light is shared by nearby pilots and can charge [glowtoys](/wiki/#asteroids).
 
 ## Ride the music
 

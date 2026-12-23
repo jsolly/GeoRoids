@@ -1,7 +1,7 @@
 /**
  * The WebGL2 world backend. It draws one `SceneFrame` per animation frame in at
- * most 15 draw calls plus four per hero hull: the floor's surge field,
- * contours, floor lines, three
+ * most 14 draw calls plus four per hero hull: the floor's surge field,
+ * contours, floor lines, two
  * shadow passes, rocks, models, air lines, exhaust ribbons, particles, then bright
  * pass, two blur passes and one composite; each hero adds its shadow, its light
  * for the bloom, its tile and the quad that lays the tile over the finished world.
@@ -33,7 +33,7 @@ import { FLOOR_SURGE } from '../scene/floorSurge';
 import { ATLAS_PAGE_VERTICES, type MeshEntry, meshAtlas } from '../scene/meshes';
 import { MESH_FLOATS_PER_VERTEX } from '../scene/meshGeometry';
 import { PARTICLE_FLOATS } from '../scene/particles';
-import { ROCK_FACETS_PER_VERTEX } from '../scene/rockGeometry';
+import { ROCK_FORM_TEXELS, rockForms } from '../scene/rockForms';
 import {
   type ContourLayer,
   LINE_GLOW_ALPHA,
@@ -42,7 +42,6 @@ import {
   MESH_ROW,
   RIBBON_SEGMENT_VERTICES,
   RIBBON_VERTEX,
-  ROCK_MAX_VERTICES,
   ROCK_ROW,
   type SceneFrame,
   type SceneView,
@@ -50,7 +49,7 @@ import {
 } from '../scene/sceneFrame';
 import { hexToRgb, SHADOW_DIRECTION } from '../scene/shading';
 import { fittedShips } from '../scene/shipFits';
-import { ATLAS_WIDTH } from './glCommon';
+import { ATLAS_WIDTH, setBurstLights } from './glCommon';
 import {
   BLUR_FRAGMENT,
   BRIGHT_FRAGMENT,
@@ -67,6 +66,8 @@ import {
   RIBBON_FRAGMENT,
   RIBBON_VERTEX_SHADER,
   ROCK_FRAGMENT,
+  ROCK_SHADOW_FRAGMENT,
+  ROCK_SHADOW_VERTEX,
   ROCK_VERTEX,
   SURGE_FRAGMENT,
   SURGE_VERTEX,
@@ -191,9 +192,17 @@ export class GlSceneRenderer {
   >;
   private readonly surge: Program<'u_view'>;
   private readonly mesh: Program<
-    'u_view' | 'u_atlas' | 'u_shadow' | 'u_shadowDir' | 'u_time' | 'u_heroes'
+    | 'u_view'
+    | 'u_atlas'
+    | 'u_shadow'
+    | 'u_shadowDir'
+    | 'u_time'
+    | 'u_heroes'
+    | 'u_bursts'
+    | 'u_burstCount'
   >;
-  private readonly rock: Program<'u_view' | 'u_shadow' | 'u_shadowDir' | 'u_pixel'>;
+  private readonly rock: Program<'u_view' | 'u_forms' | 'u_pixel' | 'u_bursts' | 'u_burstCount'>;
+  private readonly rockShadow: Program<'u_view' | 'u_forms' | 'u_shadowDir'>;
   private readonly particle: Program<'u_view' | 'u_time'>;
   private readonly ribbon: Program<'u_view'>;
   private readonly bright: Program<'u_source' | 'u_texel' | 'u_threshold' | 'u_sceneRect'>;
@@ -240,6 +249,9 @@ export class GlSceneRenderer {
   private readonly meshBuffer: WebGLBuffer;
   private readonly rockArray: WebGLVertexArrayObject;
   private readonly rockBuffer: WebGLBuffer;
+  /** One row of planes per cut rock form (`rockForms`), and the version last uploaded. */
+  private readonly formTexture: WebGLTexture;
+  private formVersion = 0;
   private readonly ribbonArray: WebGLVertexArrayObject;
   private readonly ribbonBuffer: WebGLBuffer;
   private readonly surgeArray: WebGLVertexArrayObject;
@@ -317,13 +329,21 @@ export class GlSceneRenderer {
       'u_heroes',
       'u_shadow',
       'u_shadowDir',
+      'u_bursts',
+      'u_burstCount',
       'u_time',
     ]);
     this.rock = this.link(ROCK_VERTEX, ROCK_FRAGMENT, [
       'u_view',
-      'u_shadow',
-      'u_shadowDir',
+      'u_forms',
       'u_pixel',
+      'u_bursts',
+      'u_burstCount',
+    ]);
+    this.rockShadow = this.link(ROCK_SHADOW_VERTEX, ROCK_SHADOW_FRAGMENT, [
+      'u_view',
+      'u_forms',
+      'u_shadowDir',
     ]);
     this.particle = this.link(PARTICLE_VERTEX, PARTICLE_FRAGMENT, ['u_view', 'u_time']);
     this.ribbon = this.link(RIBBON_VERTEX_SHADER, RIBBON_FRAGMENT, ['u_view']);
@@ -419,6 +439,8 @@ export class GlSceneRenderer {
     gl.bindBuffer(gl.ARRAY_BUFFER, this.rockBuffer);
     gl.bufferData(gl.ARRAY_BUFFER, capacity.rocks * ROCK_ROW * 4, gl.DYNAMIC_DRAW);
     this.rockArray = this.instanceArray(this.rockBuffer, ROCK_ROW, ROCK_ROW / 4, 0, null);
+    this.formTexture = owner.texture(ROCK_FORM_TEXELS, rockForms.slots, gl.RGBA32F);
+    this.nearest();
 
     this.ribbonBuffer = owner.buffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, this.ribbonBuffer);
@@ -654,6 +676,7 @@ export class GlSceneRenderer {
     stats.lines = frame.floorLineCount + frame.lineCount;
     this.syncContours(frame.contours);
     this.syncFloor(frame.floor);
+    this.syncForms();
     this.syncFits();
     this.heroes.assign(frame, targets);
     stats.heroTiles = this.heroes.drawn();
@@ -770,11 +793,6 @@ export class GlSceneRenderer {
     // Drop shadows, then lit bodies with depth so banked hulls and stacked parts sort.
     const shadowX = SHADOW_DIRECTION[0];
     const shadowY = SHADOW_DIRECTION[1];
-    gl.useProgram(this.rock.program);
-    const ru = this.rock.uniforms;
-    gl.uniform4f(ru.u_view as WebGLUniformLocation, view.centerX, view.centerY, viewX, viewY);
-    gl.uniform2f(ru.u_shadowDir as WebGLUniformLocation, shadowX, shadowY);
-    gl.uniform1f(ru.u_pixel as WebGLUniformLocation, pixel);
     gl.useProgram(this.mesh.program);
     const mu = this.mesh.uniforms;
     gl.uniform4f(mu.u_view as WebGLUniformLocation, view.centerX, view.centerY, viewX, viewY);
@@ -783,17 +801,22 @@ export class GlSceneRenderer {
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.atlas);
     gl.uniform1i(mu.u_atlas as WebGLUniformLocation, 0);
+    setBurstLights(
+      gl,
+      mu.u_bursts as WebGLUniformLocation,
+      mu.u_burstCount as WebGLUniformLocation,
+      frame
+    );
     const longest = Math.max(least * 3, longestSceneMesh(frame));
-    const rockVertices = ROCK_MAX_VERTICES * ROCK_FACETS_PER_VERTEX * 3;
     if (rockCount > 0) {
-      gl.useProgram(this.rock.program);
+      gl.useProgram(this.rockShadow.program);
+      const su = this.rockShadow.uniforms;
+      gl.uniform4f(su.u_view as WebGLUniformLocation, view.centerX, view.centerY, viewX, viewY);
+      gl.uniform2f(su.u_shadowDir as WebGLUniformLocation, shadowX, shadowY);
+      this.bindForms(su.u_forms as WebGLUniformLocation);
       gl.bindVertexArray(this.rockArray);
-      // The soft contact shadow round each foot, then the cast shadow.
-      gl.uniform1f(ru.u_shadow as WebGLUniformLocation, 2);
-      gl.drawArraysInstanced(gl.TRIANGLES, 0, rockVertices, rockCount);
-      gl.uniform1f(ru.u_shadow as WebGLUniformLocation, 1);
-      gl.drawArraysInstanced(gl.TRIANGLES, 0, rockVertices, rockCount);
-      stats.drawCalls += 2;
+      gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, rockCount);
+      stats.drawCalls += 1;
     }
     if (meshCount > 0) {
       gl.useProgram(this.mesh.program);
@@ -808,9 +831,18 @@ export class GlSceneRenderer {
     gl.depthFunc(gl.LEQUAL);
     if (rockCount > 0) {
       gl.useProgram(this.rock.program);
-      gl.uniform1f(ru.u_shadow as WebGLUniformLocation, 0);
+      const ru = this.rock.uniforms;
+      gl.uniform4f(ru.u_view as WebGLUniformLocation, view.centerX, view.centerY, viewX, viewY);
+      gl.uniform1f(ru.u_pixel as WebGLUniformLocation, pixel);
+      this.bindForms(ru.u_forms as WebGLUniformLocation);
+      setBurstLights(
+        gl,
+        ru.u_bursts as WebGLUniformLocation,
+        ru.u_burstCount as WebGLUniformLocation,
+        frame
+      );
       gl.bindVertexArray(this.rockArray);
-      gl.drawArraysInstanced(gl.TRIANGLES, 0, rockVertices, rockCount);
+      gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, rockCount);
       stats.drawCalls += 1;
     }
     if (meshCount > 0) {
@@ -1037,6 +1069,42 @@ export class GlSceneRenderer {
     if (frame.floorLightCount > 0) {
       gl.uniform4fv(lights, frame.floorLights, 0, frame.floorLightCount * FLOOR_LIGHT_ROW);
     }
+  }
+
+  /** Put the cut rock forms on unit 1, which the hero hulls' shadows also use, for the bound program. */
+  private bindForms(sampler: WebGLUniformLocation): void {
+    const gl = this.gl;
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, this.formTexture);
+    gl.uniform1i(sampler, 1);
+    gl.activeTexture(gl.TEXTURE0);
+  }
+
+  /** Upload the rock forms cut since the last frame, one texture row each. */
+  private syncForms(): void {
+    if (this.formVersion === rockForms.version) {
+      return;
+    }
+    const gl = this.gl;
+    const floats = ROCK_FORM_TEXELS * 4;
+    gl.bindTexture(gl.TEXTURE_2D, this.formTexture);
+    for (let slot = 0; slot < rockForms.slots; slot++) {
+      if (rockForms.changedSince(slot, this.formVersion)) {
+        gl.texSubImage2D(
+          gl.TEXTURE_2D,
+          0,
+          0,
+          slot,
+          ROCK_FORM_TEXELS,
+          1,
+          gl.RGBA,
+          gl.FLOAT,
+          rockForms.row(slot)
+        );
+        this.frameStats.uploadedBytes += floats * 4;
+      }
+    }
+    this.formVersion = rockForms.version;
   }
 
   destroy(): void {

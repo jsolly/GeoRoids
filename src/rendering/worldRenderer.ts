@@ -26,10 +26,11 @@ function sceneCapacity(phone: boolean): SceneCapacity {
   return {
     meshes: 512,
     rocks: 768,
-    // The widest view (a launch over dense contours on a desktop) has needed 4,235.
-    floorLines: 6144,
-    lines: 768,
-    ribbonSegments: 2048,
+    // A crowded field beside Town Square has needed 7,332 floor lines: twice that, so none is dropped.
+    floorLines: 16384,
+    lines: 2048,
+    ribbonSegments: 8192,
+    surges: 4096,
     particles: phone ? PARTICLE_CAPS.phone : PARTICLE_CAPS.desktop,
   };
 }
@@ -56,7 +57,13 @@ export class WorldRenderer {
   private lastPresentAt: number | null = null;
   private lastBackend: WorldBackend = 'canvas2d';
   /** Rows the frame had no room for, summed over every presented frame. */
-  private readonly dropped: SceneDroppedRows = { meshes: 0, rocks: 0, lines: 0, ribbons: 0 };
+  private readonly dropped: SceneDroppedRows = {
+    meshes: 0,
+    rocks: 0,
+    lines: 0,
+    ribbons: 0,
+    surges: 0,
+  };
   private droppedReported = false;
   /** Whether the programs have been drawn once at a real size (see `warmOnce`). */
   private warmed = false;
@@ -215,7 +222,11 @@ export class WorldRenderer {
   private countDroppedRows(): void {
     const frame = this.frame;
     if (
-      frame.droppedMeshes + frame.droppedRocks + frame.droppedLines + frame.droppedRibbons ===
+      frame.droppedMeshes +
+        frame.droppedRocks +
+        frame.droppedLines +
+        frame.droppedRibbons +
+        frame.droppedSurges ===
       0
     ) {
       return;
@@ -224,6 +235,7 @@ export class WorldRenderer {
     this.dropped.rocks += frame.droppedRocks;
     this.dropped.lines += frame.droppedLines;
     this.dropped.ribbons += frame.droppedRibbons;
+    this.dropped.surges += frame.droppedSurges;
     if (this.droppedReported) {
       return;
     }
@@ -237,6 +249,7 @@ export class WorldRenderer {
         droppedRocks: frame.droppedRocks,
         droppedLines: frame.droppedLines,
         droppedRibbons: frame.droppedRibbons,
+        droppedSurges: frame.droppedSurges,
         capacity: { ...frame.capacity },
       }
     );

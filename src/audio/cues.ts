@@ -400,10 +400,12 @@ export const CUES = {
     priority: 5,
   },
   'satellite-break': { ...base, asset: 'satellite-break', gainDb: -14, voices: 2, priority: 5 },
+  /** The rail catching the hull: a clunk with weight, and the score steps back for it. */
   'contour-lock': {
     ...base,
     asset: 'contour-lock',
-    gainDb: -15,
+    gainDb: -13.5,
+    duck: [4, 0.14],
     voices: 2,
     pitchJitter: 0,
     priority: 4,
@@ -411,10 +413,20 @@ export const CUES = {
   'contour-release': {
     ...base,
     asset: 'contour-release',
-    gainDb: -18,
+    gainDb: -16,
     voices: 2,
     pitchJitter: 0,
     priority: 3,
+  },
+  /** The rail lost, not let go: a snapped cable over the held chord falling away. */
+  'contour-break': {
+    ...base,
+    asset: 'contour-break',
+    gainDb: -13,
+    duck: [3, 0.16],
+    voices: 1,
+    pitchJitter: 0,
+    priority: 4,
   },
   'contour-flick': { ...base, asset: 'contour-flick', gainDb: -15, voices: 2, priority: 4 },
   'contour-blocked': {
@@ -564,11 +576,37 @@ export const CUES = {
     ...base,
     bus: 'ui',
     asset: 'ui-tick',
-    gainDb: -8,
+    gainDb: -3,
     voices: 3,
     pitchJitter: 0.4,
     minIntervalMs: 50,
     priority: 3,
+  },
+  /** Another rock broken before the last one went cold: the same bell, a step higher each time. */
+  'hud-chain': {
+    ...base,
+    bus: 'ui',
+    asset: 'ui-confirm',
+    gainDb: -5,
+    voices: 2,
+    pitchJitter: 0,
+    gainJitterDb: 0,
+    priority: 4,
+  },
+  /** The build order filling because a crewmate delivered. */
+  'hud-crew-credit': {
+    ...base,
+    bus: 'ui',
+    layers: [
+      { asset: 'ui-confirm', gainDb: -4 },
+      { asset: 'reward-glitter', gainDb: -8, delayMs: 20 },
+    ],
+    gainDb: -4,
+    voices: 1,
+    pitchJitter: 0,
+    gainJitterDb: 0,
+    minIntervalMs: 400,
+    priority: 4,
   },
   /** The hull alarm repeating while the hull stays critical, so the danger never goes quiet. */
   'hud-hull-critical': {
@@ -640,16 +678,6 @@ export const CUES = {
     pitchJitter: 0.3,
     priority: 4,
     duck: [8, 0.55],
-  },
-  /** The refitted engines lighting as the thunk rings off. */
-  'hangar-ignite': {
-    ...base,
-    bus: 'ui',
-    asset: 'thrust-burst',
-    gainDb: -11,
-    voices: 1,
-    pitchJitter: 0.5,
-    priority: 3,
   },
   /** A module swapped in on the mount. */
   'hangar-swap': {

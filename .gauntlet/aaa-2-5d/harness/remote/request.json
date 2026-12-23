@@ -2,14 +2,21 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
+      "id": "command-desktop",
+      "case": "desktop",
+      "runner": "macos-15",
+      "minutes": 30
+    },
+    {
+      "id": "command-phone",
+      "case": "phone",
+      "runner": "macos-15",
+      "minutes": 30
     }
   ],
-  "stack": false,
+  "stack": true,
   "stackArgs": [],
   "collect": "sout",
-  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles desktop --scenarios fly-turns --settle 0 --clip-seconds 6",
+  "command": "node $HARNESS_DIR/capture.mjs --client-port $HARNESS_CLIENT_PORT --stage-only --no-sound --out sout --profiles $REMOTE_CASE",
   "target": "f7d1bd528183bb1c29aad082bc8cc90a25303b4c"
 }

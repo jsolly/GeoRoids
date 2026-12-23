@@ -194,7 +194,7 @@ budgeted; wire them by calling `playCue` or `playStinger` from the owning event.
 | Tow launch, latch, release | `tow-launch`, `tow-latch`, `tow-release` | Cable whip, clamp seat, unclamp |
 | Tow under load | loop, `tow-creak` | Creaking cable strain that follows the cable's pull on its cargo (`towTension` in `shared/physics/towSpring.ts`); a `tow-creak` (a groan bending down, a stick-slip crackle and the line singing) as the line snaps taut past 40% pull, and another each time load worth 0.45 s at full tension builds up while the cargo drags, counted in presented time so the rhythm holds at any frame rate (load is the pull, or while the cargo moves a third plus the rest scaled by its share of top speed when that is more, so a slow haul groans about every 1.2 s and a fast swing every half second, louder as it pulls harder); the strain loop sings up nearly an octave and 20 dB between a slack line and its limit, and the creak climbs up to 7 semitones and 12 dB with the pull, so the load is heard as a rising line |
 | Towed rock closing on a target | loop | `tow-riser`, an endlessly rising Shepard glissando over a sixteenth-note rush of air: from the cargo's course the game predicts the frame it strikes a rock or reaches a furnace's intake, and over the last 110 frames (1.8 s) the riser swells and climbs faster while the score's lows and kit fall away, so the hit is a drop. A fast swing with nothing ahead has a hint of it. It has no key, so it never clashes with the score |
-| Furnace intake | `furnace-swallow` | A roaring flare with crackle on the frame the rock vanishes, over the impact sub and a fireball a layer back, then an updraft sweeping up the stack; the finished delivery plays `furnace-reward` (a register clack and bright coin chord, a warm brass C major stab and a rising music-box chime, with no noise layer, so it never sounds like a smash), a `reward-glitter` cascade of coin glints, and the `delivery` stinger on the frame the HUD's payout figure lands in the credits counter, about a second after the swallow, so the hit and the reward are two clear beats. The band is out between them (see [Mix](#mix)) |
+| Furnace intake | `furnace-swallow` | A roaring flare with crackle on the frame the rock vanishes, over the impact sub and a fireball a layer back, then an updraft sweeping up the stack; the finished delivery plays `furnace-reward` (a register clack and bright coin chord, a warm brass C major stab and a rising music-box chime, with no noise layer, so it never sounds like a smash), a `reward-glitter` cascade of coin glints, and the `delivery` stinger on the frame the HUD's payout figure lands in the credits counter, about 0.7 s after the swallow, so the hit and the reward are two clear beats. The points and the build order change on that same frame; a crewmate's delivery plays the quieter `hud-crew-credit` when it fills your build order. The band is out between them (see [Mix](#mix)) |
 | Lit furnace nearby | loop | `furnace-roar`, swelling and brightening as the ship nears the rim, panned to the furnace's side, silent beyond 700 units past the rim |
 | Ore banked at a hearth | `ore-drop` | A scoop of ore landing in the tray as the hold empties, 8 dB under a delivery and with no fanfare: `furnace-reward` and its stinger belong to delivered rocks |
 | Settlement level reached | stinger | `milestone` fanfare |
@@ -214,8 +214,7 @@ budgeted; wire them by calling `playCue` or `playStinger` from the owning event.
 | Interface | `ui-hover`, `ui-tick`, `ui-confirm` | Title-screen hover glints (once per control), overlay toggles, and the HUD's credits counter (`src/rendering/hud/hudFx.ts`) taking a payout on its land frame: `hud-credit` (click, thump, rising whoosh and bell dyad) for a delivery or banked ore, then `hud-count` ticks climbing seven semitones while the counter rolls; points earned in the field land as one light `hud-ore` tick |
 | Ship pick | `select-scout`, `select-hauler` | Each hull answers in its own voice: the Scout a light latch and a bright two-note chirp, the Hauler heavy servos, a clamp and one deep engine rev |
 | Hangar | `hangar-explode`, `hangar-unlatch`, `hangar-seat`, `hangar-swap`, `hangar-select`, loop `hangar-hum` | Opening the hull: a rush of air and a clank per module unlatching, each a step lower; reassembly: a rising servo whine ending in a seat thunk as the last module lands (earlier ones tick); fitting a module: a swap stinger; choosing a slot: `ui-confirm`; a low hangar bed loops while the screen is open. The score sits 10 dB lower for as long as the hangar is open, and ducks further for a moment under the unlatch, the swap and the seat |
-| Enter Universe | `launch-ignition` | Engine spool-up, `LAUNCH_HUSH_SECONDS` of near silence, then the ignition: crack, sub thump and a roaring burn, landing at `LAUNCH_SWELL_SECONDS` with the flash behind the hull and the `launch` stinger's downbeat; the hull then sweeps past the camera |
-| The launch sets the ship down | `launch-landing` | One low, clear hit as the HUD arrives and the band comes back. A launch cut short, or a join with no launch, plays none |
+| Enter Universe | `launch-ignition` | Engine spool-up under a rising whoosh, then the ignition: crack, crunch, sub thump, shockwave and a roaring burn, landing at `LAUNCH_SWELL_SECONDS` with the title launch's white flash and the `launch` stinger's downbeat |
 | Permanent disconnect | `connection-lost` | Quiet two-note warning, once |
 
 Automatic thrust and ordinary steering are heard only through the engine and
@@ -411,13 +410,11 @@ swell, fades the title over 1.2 seconds and schedules the flight score on the
 swell's downbeat, the instant the launch ignites (`LAUNCH_SWELL_SECONDS` after
 the click), whether or not the server has answered the join yet; the score's
 stems swell in over about a second, so the hand-over has no gap, and a failed
-join brings the title theme back. The launch holds the score back with the same
-build-up that precedes a rock break (`LAUNCH_BUILD`, from `noteLaunch`), so the
-flight is heard over a thin band, and the landing, a bar and a half after the
+join brings the title theme back. The launch holds the score's intensity at the
+pulse (`noteLaunch`) until the ship is down, and the landing, one bar after the
 ignition (`LAUNCH_DONE`), lifts it to the drums and lead (`noteLanding`) on the
-beat the HUD arrives on. The `launch-ignition` effect carries the ship itself:
-the hit, a roar that climbs for `LAUNCH_HOLD_SECONDS` while the pad holds the
-ship, and its pass as it tears free.
+downbeat the HUD arrives on, so the score builds into play instead of dipping
+to the bed at the reveal.
 
 The flight score is one 16-bar arrangement at 120 BPM (Am F C G Am F Dm G, two
 bars per chord) rendered as four stems that start on the same sample and loop

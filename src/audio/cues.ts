@@ -519,25 +519,11 @@ export const CUES = {
     pitchJitter: 0,
     priority: 2,
   },
-  /**
-   * Enter Universe: spool, a held breath, the ignition hit on the launch's flash, and the ship
-   * tearing past the camera.
-   */
+  /** Enter Universe: spool, whoosh and the ignition hit that lands on the launch's flash. */
   'launch-ignition': {
     ...base,
     bus: 'focus',
     asset: 'launch-ignition',
-    gainDb: -4,
-    voices: 1,
-    pitchJitter: 0,
-    gainJitterDb: 0,
-    priority: 9,
-  },
-  /** The launch sets the ship down in play as the HUD arrives, and the whole band comes in. */
-  'launch-landing': {
-    ...base,
-    bus: 'focus',
-    asset: 'launch-landing',
     gainDb: -4,
     voices: 1,
     pitchJitter: 0,
@@ -578,11 +564,37 @@ export const CUES = {
     ...base,
     bus: 'ui',
     asset: 'ui-tick',
-    gainDb: -8,
+    gainDb: -3,
     voices: 3,
     pitchJitter: 0.4,
     minIntervalMs: 50,
     priority: 3,
+  },
+  /** Another rock broken before the last one went cold: the same bell, a step higher each time. */
+  'hud-chain': {
+    ...base,
+    bus: 'ui',
+    asset: 'ui-confirm',
+    gainDb: -5,
+    voices: 2,
+    pitchJitter: 0,
+    gainJitterDb: 0,
+    priority: 4,
+  },
+  /** The build order filling because a crewmate delivered. */
+  'hud-crew-credit': {
+    ...base,
+    bus: 'ui',
+    layers: [
+      { asset: 'ui-confirm', gainDb: -4 },
+      { asset: 'reward-glitter', gainDb: -8, delayMs: 20 },
+    ],
+    gainDb: -4,
+    voices: 1,
+    pitchJitter: 0,
+    gainJitterDb: 0,
+    minIntervalMs: 400,
+    priority: 4,
   },
   /** The hull alarm repeating while the hull stays critical, so the danger never goes quiet. */
   'hud-hull-critical': {

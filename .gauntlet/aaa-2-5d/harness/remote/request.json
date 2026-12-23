@@ -1,40 +1,42 @@
 {
-  "kind": "run",
+  "kind": "play",
   "jobs": [
     {
-      "id": "command-wide-title-screen",
-      "case": "wide-title-screen",
-      "runner": "macos-15",
-      "minutes": 40
-    },
-    {
-      "id": "command-phone-title-screen",
-      "case": "phone-title-screen",
-      "runner": "macos-15",
-      "minutes": 40
-    },
-    {
-      "id": "command-desktop-title-screen",
-      "case": "desktop-title-screen",
-      "runner": "macos-15",
-      "minutes": 40
-    },
-    {
-      "id": "command-wide-title-launch-hauler",
-      "case": "wide-title-launch-hauler",
-      "runner": "macos-15",
-      "minutes": 40
-    },
-    {
-      "id": "command-phone-title-launch-hauler",
-      "case": "phone-title-launch-hauler",
-      "runner": "macos-15",
-      "minutes": 40
+      "id": "play",
+      "runner": "ubuntu-24.04",
+      "minutes": 15
     }
   ],
-  "stack": false,
+  "port": 4480,
   "stackArgs": [],
-  "collect": "sout",
-  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4",
-  "target": "541b1b61f77975f9ea90ed2f4a5911bbfbfb36e3"
+  "command": "'node' 'play.mjs'",
+  "askedAt": 1798041750387,
+  "scratch": {
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/critic-hud-r4b",
+    "folders": [
+      "/tmp/claude-0/s/855914813762/scratchpad/critic-hud-r4b",
+      "/tmp/claude-0/s/855914813762/scratchpad/critic-hud-r4b/live",
+      "/tmp/claude-0/s/855914813762/scratchpad/critic-hud-r4b/live/desktop",
+      "/tmp/claude-0/s/855914813762/scratchpad/critic-hud-r4b/live/phone",
+      "/tmp/claude-0/s/855914813762/scratchpad/critic-hud-r4b/live-d",
+      "/tmp/claude-0/s/855914813762/scratchpad/critic-hud-r4b/live-d/desktop",
+      "/tmp/claude-0/s/855914813762/scratchpad/critic-hud-r4b/live-d/desktop/clips",
+      "/tmp/claude-0/s/855914813762/scratchpad/critic-hud-r4b/live-d/desktop/frames"
+    ],
+    "links": [
+      [
+        "/home/user/GeoRoids",
+        "."
+      ],
+      [
+        "/home/user/wt-remote-play-2/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ]
+    ]
+  },
+  "target": "da525889cd8714cd1a975a441291ab53e0088091"
 }

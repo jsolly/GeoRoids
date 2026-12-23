@@ -30,14 +30,6 @@ export const OCCLUSION = {
   floor: 0.16,
 } as const;
 
-/** Heights over the deck (model units) at which the model above it is felt, and how much. */
-export const GROUND = [
-  [0.03, 1.1],
-  [0.09, 1],
-  [0.17, 0.8],
-  [0.27, 0.6],
-] as const;
-
 /** Cells along the longest side of a grid. */
 const RESOLUTION = 88;
 
@@ -182,25 +174,5 @@ export function occlusionAt(
   const filled =
     sample(grid, x + nx * near, y + ny * near, z + nz * near, 0) * OCCLUSION.nearGain +
     sample(grid, x + nx * far, y + ny * far, z + nz * far, 1) * 0.5 * OCCLUSION.farGain;
-  return Math.max(OCCLUSION.floor, 1 - filled);
-}
-
-/**
- * Open sky at a point of the deck under a standing model: its own grid read straight up from
- * there, so the hull, its legs and its feet lay a soft shadow whatever the key does. `up` is
- * the deck's vertical in the grid's space.
- */
-export function groundAt(
-  grid: OcclusionGrid,
-  x: number,
-  y: number,
-  z: number,
-  up: readonly [number, number, number]
-): number {
-  let filled = 0;
-  for (const [height, weight] of GROUND) {
-    filled +=
-      sample(grid, x + up[0] * height, y + up[1] * height, z + up[2] * height, 1) * 0.5 * weight;
-  }
   return Math.max(OCCLUSION.floor, 1 - filled);
 }

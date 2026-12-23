@@ -719,6 +719,8 @@ health. Lasers pass through invulnerable hulls without breaking the lock; direct
 crew shots also pass through without contact. Release
 caps velocity back to ordinary contour cruise, except for server-owned knockback.
 There is no charge, recharge timer, or cooldown; pilots may capture again immediately.
+The browser does not offer a capture where a rock touches the hull within the ride's first
+6 frames, since that contact would end it before the pilot saw it.
 
 ## Asteroid belt
 

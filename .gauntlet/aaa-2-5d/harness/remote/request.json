@@ -3,26 +3,24 @@
   "jobs": [
     {
       "id": "play",
-      "runner": "ubuntu-24.04-arm",
+      "runner": "ubuntu-24.04",
       "minutes": 15
     }
   ],
-  "port": 4470,
+  "port": 4310,
   "stackArgs": [],
-  "command": "'node' 'live.mjs' 'phone'",
-  "askedAt": 1798054788150,
+  "command": "'node' 'context-loss.mjs' 'desktop'",
+  "askedAt": 1798054868578,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/join-r5/liveit",
-    "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/join-r5/liveit"
-    ],
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/perf",
+    "folders": [],
     "links": [
       [
-        "/home/user/wt-join-r5",
+        "/home/user/GeoRoids",
         "."
       ],
       [
-        "/home/user/wt-remote-play/.gauntlet/aaa-2-5d/harness",
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
         ".gauntlet/aaa-2-5d/harness"
       ],
       [
@@ -31,5 +29,5 @@
       ]
     ]
   },
-  "target": "217718a88ef695a04765b701ebf12cb0e1a188ae"
+  "target": "318706108845931a979bac33f3df1a79ea56b6ee"
 }

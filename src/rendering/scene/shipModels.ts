@@ -264,7 +264,7 @@ const WING_PROFILE: readonly Point2[] = [
   [1, 0],
 ];
 
-/** The survey frame: a dark structural layer, a painted root and enamel panels in the pilot's color. */
+/** The survey frame: a dark structural layer, a painted skin on it and an enamel outer panel. */
 function surveyWings(builder: MeshBuilder): void {
   // Structural layer, root to tip, along the kit's swept outline.
   pair(
@@ -282,15 +282,15 @@ function surveyWings(builder: MeshBuilder): void {
     builder,
     [
       station(-0.2, 0.14, 0.375, 0.055, 0.065),
-      station(-0.25, 0.28, 0.305, 0.052, 0.062),
-      station(-0.26, 0.3, 0.295, 0.052, 0.061),
+      station(-0.33, 0.42, 0.235, 0.05, 0.058),
+      station(-0.345, 0.45, 0.225, 0.05, 0.057),
     ],
     { profile: WING_PROFILE, across: FORWARD, material: paint, outlineEdge: 0.3 }
   );
   pair(
     builder,
     [
-      station(-0.285, 0.345, 0.275, 0.05, 0.06),
+      station(-0.375, 0.5, 0.2, 0.05, 0.055),
       station(-0.445, 0.65, 0.13, 0.045, 0.05),
       station(-0.46, 0.685, 0.11, 0.02, 0.048),
     ],
@@ -595,7 +595,7 @@ function scoutEngine(builder: MeshBuilder, loadout: ShipLoadout): void {
       true
     );
   }
-  // Nacelles: an enamel barrel under a steel intake cone, on a pylon off the wing root.
+  // Nacelles: a painted barrel under a steel intake cone, on a pylon off the wing root.
   plate(
     builder,
     { x: [-0.56, -0.12], y: 0.29, halfWidth: 0.05, base: 0.1, height: 0.07, material: panel },
@@ -623,7 +623,7 @@ function scoutEngine(builder: MeshBuilder, loadout: ShipLoadout): void {
   tube(
     builder,
     drum.map(([x, halfWidth, height]) => station(x, y, halfWidth * girth, height * girth, 0.045)),
-    [panel, accent, accent, accent, accent, panel],
+    [panel, paint, paint, paint, paint, panel],
     true
   );
   collar(builder, fore, y, 0.05, 0.116 * girth, 0.225 * girth, 0.04, metal, true);
@@ -645,7 +645,7 @@ function scoutEngine(builder: MeshBuilder, loadout: ShipLoadout): void {
     }
     collar(builder, -0.2, y, 0.08, 0.124 * girth, 0.24 * girth, 0.042, accent, true);
   } else {
-    collar(builder, vane ? -0.42 : -0.34, y, 0.1, 0.124 * girth, 0.24 * girth, 0.042, paint, true);
+    collar(builder, vane ? -0.42 : -0.34, y, 0.1, 0.124 * girth, 0.24 * girth, 0.042, accent, true);
   }
   bell(builder, { x: flank.f - 0.02, y, base: 0.03, ...side }, true);
 }
@@ -1025,7 +1025,7 @@ function haulerCore(builder: MeshBuilder): void {
     gap: 0.022,
   });
 
-  // Towers: thick armour with a steel toe, an enamel deck and a painted command panel.
+  // Towers: thick armour with a steel toe, a painted deck and an enamel command panel.
   pair(
     builder,
     [
@@ -1037,7 +1037,7 @@ function haulerCore(builder: MeshBuilder): void {
     {
       profile: LOFT_PROFILE.armor,
       across: ACROSS,
-      material: [panel, accent, accent, accent, accent, panel],
+      material: [panel, paint, paint, paint, paint, panel],
     }
   );
   pair(
@@ -1055,7 +1055,7 @@ function haulerCore(builder: MeshBuilder): void {
   );
   plate(
     builder,
-    { x: [0.12, 0.56], y: 0.7, halfWidth: 0.13, base: 0.235, height: 0.035, material: paint },
+    { x: [0.12, 0.56], y: 0.7, halfWidth: 0.13, base: 0.235, height: 0.035, material: accent },
     true
   );
   // A sunken machinery bay aft, with a turbine housing and cooling fins in it.
@@ -1099,29 +1099,6 @@ function haulerCore(builder: MeshBuilder): void {
   for (const side of [1, -1]) {
     addDome(builder, 0.85, 0.62 * side, 0.028, 0.04, 0.09, 0.03, beacon, 8, true);
   }
-}
-
-/**
- * A tall swept fin on each tower's outer shoulder. Everything else on the yoke stands about as
- * high as its neighbour, so rolling it moves nothing sideways; the fins are edge-on lines while
- * the hull is level and show their pale flanks, both leaning one way, the moment it banks.
- */
-function haulerFins(builder: MeshBuilder): void {
-  pair(
-    builder,
-    [
-      station(-0.7, 0.85, 0.014, 0.28, 0.2),
-      station(-0.62, 0.85, 0.026, 0.31, 0.19),
-      station(-0.34, 0.85, 0.028, 0.31, 0.18),
-      station(0.06, 0.85, 0.026, 0.1, 0.17),
-      station(0.2, 0.85, 0.012, 0.03, 0.17),
-    ],
-    {
-      profile: LOFT_PROFILE.box,
-      across: ACROSS,
-      material: [ceramic, ceramic, trim, ceramic, ceramic],
-    }
-  );
 }
 
 /** Sponsons: the yoke's shoulders outboard of each tower, the Hauler's hull mount. */
@@ -1209,7 +1186,7 @@ function haulerSponsons(builder: MeshBuilder, loadout: ShipLoadout): void {
       station(-0.05, 0.93, 0.06, 0.08, 0.02),
       station(-0.02, 0.92, 0.04, 0.02, 0.02),
     ],
-    { profile: LOFT_PROFILE.box, across: ACROSS, material: [panel, metal, accent, metal, panel] }
+    { profile: LOFT_PROFILE.box, across: ACROSS, material: [panel, metal, paint, metal, panel] }
   );
   plate(
     builder,
@@ -1419,7 +1396,6 @@ function haulerTowRig(builder: MeshBuilder, loadout: ShipLoadout): void {
 
 function hauler(builder: MeshBuilder, utility: HaulerUtilityId | null, loadout: ShipLoadout): void {
   haulerCore(builder);
-  haulerFins(builder);
   haulerSponsons(builder, loadout);
   haulerEngine(builder, loadout);
   haulerLaser(builder, loadout);

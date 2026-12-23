@@ -71,15 +71,8 @@ export function listArg(value, fallback) {
     .filter((item) => item.length > 0);
 }
 
-let pause = delay;
-
-/** Sleep on another clock from here on: a stepped recording's pilots wait in frames (stepped.mjs). */
-export function sleepOn(clock) {
-  pause = clock;
-}
-
 export function sleep(ms) {
-  return pause(ms);
+  return delay(ms);
 }
 
 export function ensureDir(path) {

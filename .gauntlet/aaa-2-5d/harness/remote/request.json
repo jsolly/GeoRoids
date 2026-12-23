@@ -7,31 +7,21 @@
       "minutes": 15
     }
   ],
-  "port": 4450,
+  "port": 4480,
   "stackArgs": [],
-  "command": "'node' 'play.mjs' 'phone' '/tmp/claude-0/s/855914813762/scratchpad/critic-p1-r4/pp'",
-  "askedAt": 1798043444066,
+  "command": "'node' 'play.mjs'",
+  "askedAt": 1798043444061,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/critic-p1-r4",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/critic-hud-r4b",
     "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/critic-p1-r4",
-      "/tmp/claude-0/s/855914813762/scratchpad/critic-p1-r4/live",
-      "/tmp/claude-0/s/855914813762/scratchpad/critic-p1-r4/live/desktop",
-      "/tmp/claude-0/s/855914813762/scratchpad/critic-p1-r4/live/desktop/clips",
-      "/tmp/claude-0/s/855914813762/scratchpad/critic-p1-r4/live/desktop/frames",
-      "/tmp/claude-0/s/855914813762/scratchpad/critic-p1-r4/live/phone",
-      "/tmp/claude-0/s/855914813762/scratchpad/critic-p1-r4/live/phone/clips",
-      "/tmp/claude-0/s/855914813762/scratchpad/critic-p1-r4/live/phone/frames",
-      "/tmp/claude-0/s/855914813762/scratchpad/critic-p1-r4/pd",
-      "/tmp/claude-0/s/855914813762/scratchpad/critic-p1-r4/pd/frames",
-      "/tmp/claude-0/s/855914813762/scratchpad/critic-p1-r4/pp",
-      "/tmp/claude-0/s/855914813762/scratchpad/critic-p1-r4/stepped",
-      "/tmp/claude-0/s/855914813762/scratchpad/critic-p1-r4/stepped/desktop",
-      "/tmp/claude-0/s/855914813762/scratchpad/critic-p1-r4/stepped/desktop/clips",
-      "/tmp/claude-0/s/855914813762/scratchpad/critic-p1-r4/stepped/desktop/frames",
-      "/tmp/claude-0/s/855914813762/scratchpad/critic-p1-r4/stepped/phone",
-      "/tmp/claude-0/s/855914813762/scratchpad/critic-p1-r4/stepped/phone/clips",
-      "/tmp/claude-0/s/855914813762/scratchpad/critic-p1-r4/stepped/phone/frames"
+      "/tmp/claude-0/s/855914813762/scratchpad/critic-hud-r4b",
+      "/tmp/claude-0/s/855914813762/scratchpad/critic-hud-r4b/live",
+      "/tmp/claude-0/s/855914813762/scratchpad/critic-hud-r4b/live/desktop",
+      "/tmp/claude-0/s/855914813762/scratchpad/critic-hud-r4b/live/phone",
+      "/tmp/claude-0/s/855914813762/scratchpad/critic-hud-r4b/live-d",
+      "/tmp/claude-0/s/855914813762/scratchpad/critic-hud-r4b/live-d/desktop",
+      "/tmp/claude-0/s/855914813762/scratchpad/critic-hud-r4b/live-d/desktop/clips",
+      "/tmp/claude-0/s/855914813762/scratchpad/critic-hud-r4b/live-d/desktop/frames"
     ],
     "links": [
       [

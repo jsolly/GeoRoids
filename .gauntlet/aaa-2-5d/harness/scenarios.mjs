@@ -128,50 +128,6 @@ function flightScene(layout, { ringRadius, count = 12, wingmen }) {
 }
 
 /**
- * Hard turns by the whole crew, abreast and in step: wide U-turns each way, a snap reversal and a
- * straight, firing ahead, inside a ring of rocks their shots reach. The judge of roll, hull light
- * and exhaust in a turn.
- */
-function carveScenario(observerKit, wingmanKits) {
-  return {
-    description: `The crew carves hard turns abreast and fires ahead, seen from a ${observerKit}.`,
-    observerKit,
-    wingmanKits,
-    stage: (layout) => {
-      const spread = layout.profile.followDistance;
-      const crew = {
-        observer: layout.at(0),
-        wingmen: [layout.at(-40, spread), layout.at(-40, -spread)],
-      };
-      return { ...crew, rocks: ring(crew.observer, 430, 9) };
-    },
-    steps: [
-      {
-        action: 'carve',
-        turns: [
-          [500, 0],
-          [1600, 112],
-          [500, 0],
-          [1600, -112],
-          [600, 0],
-          [650, 270],
-          [500, 0],
-          [1500, -120],
-          [800, 0],
-        ],
-        captures: [
-          { atMs: 1500, name: 'turn-a' },
-          { atMs: 3600, name: 'turn-b' },
-          { atMs: 5450, name: 'snap' },
-          { atMs: 7300, name: 'turn-c' },
-          { atMs: 8100, name: 'straight' },
-        ],
-      },
-    ],
-  };
-}
-
-/**
  * The sync run's scene (`sync.mjs`): the flight ring to ram and fly past, its centre 260 south
  * of the hauler, with the hauler's cargo at rest one throw north of it, so the tow hauls the
  * cargo south into the open middle of the ring, clear of the ring's rocks, on every profile.
@@ -369,6 +325,45 @@ function fieldScene(layout) {
 }
 
 export const scenarios = {
+  'title-hangar-launch': {
+    description: 'Title, hangar swap, back to the title, launch with the swapped ship.',
+    observerKit: 'scout',
+    join: 'manual',
+    steps: [
+      { action: 'wait', ms: 1500 },
+      { action: 'hangarVisit', from: 'title', tag: 'title', slot: 'engine', module: 'engine-torch' },
+      { action: 'joinCrew', skipFlyIn: false, flyInCaptures: [{ name: 'launch-a', delayMs: 250 }, { name: 'launch-b', delayMs: 500 }, { name: 'launch-c', delayMs: 700 }] },
+      { action: 'wait', ms: 1200 },
+      { action: 'capture', name: 'landed' },
+      { action: 'cruise', ms: 4000, radius: 260, captures: [{ atMs: 3000, name: 'flying' }] },
+    ],
+  },
+  'flight-hangar': {
+    description: 'In flight with two crew, open the hangar, swap the laser, leave, fly on.',
+    observerKit: 'scout',
+    wingmanKits: ['hauler', 'scout'],
+    stage: (layout) => flightScene(layout, { ringRadius: 520 }),
+    steps: [
+      { action: 'wingmen', mode: 'follow', fire: false },
+      { action: 'cruise', ms: 2500, radius: 300 },
+      { action: 'hangarVisit', from: 'flight', tag: 'flight', slot: 'engine', module: 'engine-torch' },
+      { action: 'cruise', ms: 4000, radius: 300, captures: [{ atMs: 3000, name: 'flying-on' }] },
+    ],
+  },
+  'everything': {
+    description: 'The real world with worker, spiders and a storm: mine, fly, storm on.',
+    observerKit: 'scout',
+    wingmanKits: ['hauler', 'scout'],
+    worker: true,
+    spiders: true,
+    hazard: { kind: 'meteors', endsInMs: 45_000 },
+    steps: [
+      { action: 'waitVulnerable' },
+      { action: 'wingmen', mode: 'follow', fire: true },
+      { action: 'cruise', ms: 16_000, radius: 380, fire: true, captures: [2, 5, 8, 11, 14].map((s) => ({ atMs: s * 1000, name: `storm-${s}` })) },
+    ],
+  },
+
   'title-screen': {
     description: 'Title, ship picker (both hulls), Enter Universe and the spawn fly-in.',
     observerKit: 'scout',
@@ -511,9 +506,6 @@ export const scenarios = {
       },
     ],
   },
-
-  'carve-scout': carveScenario('scout', ['hauler', 'scout']),
-  'carve-hauler': carveScenario('hauler', ['scout', 'hauler']),
 
   'contour-lock': {
     description:
@@ -698,30 +690,6 @@ export const scenarios = {
     ],
   },
 
-  'hud-spill': {
-    description:
-      'A laden pilot rams a rock: the crash call says what is at stake, the hold pays for the ' +
-      'blow and the hull does not, then a second rock takes the rest and starts on the hull.',
-    observerKit: 'scout',
-    pilots: 1,
-    stage: (layout) => ({
-      observer: layout.at(0),
-      cargo: 320,
-      rocks: [
-        { name: 'wall', material: 'metal', size: 40, health: 100_000, at: layout.at(460) },
-        { name: 'far', material: 'ice', size: 34, health: 100_000, at: layout.at(-420, 60) },
-      ],
-    }),
-    steps: [
-      { action: 'waitVulnerable' },
-      { action: 'capture', name: 'laden' },
-      { action: 'ram', rock: 'wall', captures: { impact: 'spill', after: 'spill-after' } },
-      { action: 'wait', ms: 1600 },
-      { action: 'ram', rock: 'far', captures: { impact: 'second', after: 'second-after' } },
-      { action: 'wait', ms: 1600 },
-    ],
-  },
-
   'hud-busy': {
     description:
       'HUD in a busy moment: the crew mines while a meteor shower counts down on the event line, ' +
@@ -774,12 +742,13 @@ export const scenarios = {
       'revive key and its hold. The storm has blown over by the time the observer stops.',
     observerKit: 'scout',
     wingmanKits: ['scout', 'hauler'],
-    hazard: { kind: 'meteors', endsInMs: 21_000 },
+    hazard: { kind: 'meteors', endsInMs: 75_000 },
     stage: (layout) => flightScene(layout, { ringRadius: 720 }),
     steps: [
       { action: 'wingmen', mode: 'hold', fire: false },
       {
         action: 'rescue',
+        timeoutMs: 80_000,
         captures: { offer: 'offer', reviving: 'reviving', revived: 'revived' },
       },
       { action: 'wait', ms: 1200 },
@@ -921,7 +890,7 @@ function withCrew(name) {
     ],
   };
 }
-for (const name of ['tow', 'deliver', 'smash', 'take-damage', 'hud-spill']) {
+for (const name of ['tow', 'deliver', 'smash', 'take-damage']) {
   scenarios[`${name}-crew`] = withCrew(name);
 }
 

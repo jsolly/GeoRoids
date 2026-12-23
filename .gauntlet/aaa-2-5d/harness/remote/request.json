@@ -2,26 +2,21 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-wide-carve-hauler",
-      "case": "wide-carve-hauler",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
+      "id": "command-phone-d",
+      "case": "phone-d",
+      "runner": "macos-15",
+      "minutes": 45
     },
     {
-      "id": "command-wide-carve-scout",
-      "case": "wide-carve-scout",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
-    },
-    {
-      "id": "command-phone-carve-scout",
-      "case": "phone-carve-scout",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
+      "id": "command-desktop-d",
+      "case": "desktop-d",
+      "runner": "macos-15",
+      "minutes": 45
     }
   ],
-  "collect": "sout",
-  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4",
-  "askedAt": 1798063901137,
-  "target": "2b29d3376fbd232b42b75cb96bba147885e372c0"
+  "stack": true,
+  "stackArgs": [],
+  "collect": "pout",
+  "command": "bash .gauntlet/aaa-2-5d/harness/playset.sh",
+  "target": "217718a88ef695a04765b701ebf12cb0e1a188ae"
 }

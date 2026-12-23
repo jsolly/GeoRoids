@@ -7,9 +7,9 @@ import {
 } from '../../scripts/ci-browser-sanity-controls';
 import { GAME_TICK_MS } from '../../shared/gameClock';
 import { PLAYER_MOTION } from '../../shared/playerMotion';
-import { Frames } from '../helpers/browser';
+import { Frames, sentOnGameSockets } from '../helpers/browser';
 import { it as test } from '../helpers/fixtures';
-import { joinAs, openGame, reportedHolds, type Seen } from './game.helpers';
+import { joinAs, openGame, reportedHolds, type Seen, toolButton } from './game.helpers';
 
 /** The frames the server holds a closed pilot's place for: the 2000 ms reconnect grace. */
 const GRACE_FRAMES = Math.round(PLAYER_MOTION.reconnectGraceMs / GAME_TICK_MS);
@@ -236,6 +236,70 @@ test('A pilot who plays with Motion off and touches nothing after joining stays 
     expect(flying.hull).toBe(1);
     expect(flying.position).not.toEqual(parked.position);
     expect((await reportedHolds(pilot.page)).at(-1)).toBe(false);
+    expect(pilot.errors).toEqual([]);
+  } finally {
+    await pilot.context.close();
+  }
+});
+
+/** Every shortcut whose key by itself is one of the game's: fire, scan, brake, switch, map, hangar. */
+const SHORTCUTS = [
+  'Control+Space',
+  'Control+KeyE',
+  'Alt+KeyE',
+  'Meta+KeyE',
+  'Control+KeyS',
+  'Control+Digit2',
+  'Control+KeyM',
+  'Control+KeyH',
+];
+
+test('A pilot who uses browser and system shortcuts fires, scans, switches and opens nothing, parked or in flight, and the same keys alone do as ever', async ({
+  game,
+  browser,
+}) => {
+  const pilot = await openGame(browser, game, 'desktop', 6);
+  const { page } = pilot;
+  const frames = new Frames([page], game);
+  /** What the pilot's page has asked the server to do with their weapon and tools. */
+  const commands = async () =>
+    (await sentOnGameSockets(page))
+      .map((message) => (JSON.parse(message) as { type: string }).type)
+      .filter((type) => ['shoot', 'chargeWeapon', 'useAbility', 'setScoutUtility'].includes(type));
+  const map = universeMapControls(page).map;
+  const hangar = page.locator('#hangar-dialog');
+  const useShortcuts = async () => {
+    const before = await commands();
+    for (const shortcut of SHORTCUTS) {
+      await frames.act(() => page.keyboard.press(shortcut));
+      await frames.play(MAP_FRAMES);
+      expect(await map.isVisible()).toBe(false);
+      expect(await hangar.isVisible()).toBe(false);
+    }
+    expect(await commands()).toEqual(before);
+    expect((await toolButton(page)).tool).toBe('MINERAL SCAN');
+  };
+  try {
+    await joinParked(page, frames, 'Edith');
+    game.salvage(await pilot.seen.pilotId(), 'survey_probe');
+    await frames.play(MAP_FRAMES);
+    await useShortcuts();
+    expect((await reportedHolds(page)).every((held) => held)).toBe(true);
+
+    await frames.act(() => page.keyboard.press('KeyD'));
+    await frames.play(HALF_SECOND);
+    expect((await reportedHolds(page)).at(-1)).toBe(false);
+    await useShortcuts();
+
+    const before = (await commands()).length;
+    for (const key of ['Space', 'KeyE', 'Digit2']) {
+      await frames.act(() => page.keyboard.press(key));
+      await frames.play(MAP_FRAMES);
+    }
+    expect((await commands()).slice(before)).toEqual(['shoot', 'useAbility', 'setScoutUtility']);
+    await frames.act(() => page.keyboard.press('KeyM'));
+    await frames.play(MAP_FRAMES);
+    expect(await map.isVisible()).toBe(true);
     expect(pilot.errors).toEqual([]);
   } finally {
     await pilot.context.close();

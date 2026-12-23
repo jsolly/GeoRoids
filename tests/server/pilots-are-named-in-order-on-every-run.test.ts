@@ -38,7 +38,6 @@ test('A pilot can join a fresh world as pilot-1 and keep that name, while a newc
     },
   });
   const [first, visitor] = [world.pilot('First'), world.pilot('Visitor')];
-  expect('broken on purpose').toBe('to prove a failure is reported');
   expect([first.id, visitor.id]).toEqual(['pilot-1', 'pilot-2']);
   expect(world.engine.pilotLedger.awardPoints(first.id, 10)).toBe(10);
   // Both leave before the long wait, so no socket round trips run while the visitor is forgotten:

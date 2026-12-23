@@ -40,7 +40,6 @@ test('A pilot’s ship turns on the very frame the key goes down, by the same am
     // The first pose reported after the key went down already shows the turn: nothing waits
     // for a smoothing filter to catch up.
     const first = headingSteps((await reportedHeadings(pilot.page)).slice(pressedFrom));
-    expect('broken on purpose').toBe('to prove a failure is reported');
     expect(first.some((step) => step < 0)).toBe(true);
     await frames.play(HALF_SECOND - 1);
     await frames.act(() => pilot.page.keyboard.up('ArrowRight'));

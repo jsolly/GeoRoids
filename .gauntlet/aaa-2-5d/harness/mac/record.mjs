@@ -8,9 +8,8 @@
 //
 // Needs a running stack (stack.mjs). Writes clip.mp4 (the last --clip-s seconds, up to 1.5 s
 // after the scene's end), a still per named moment and report.json: frame times while filming,
-// distinct pictures, what the machine was doing. `--recorder none` measures without filming;
-// the default is `screen` for the desktop and `tab` for the phone, whose pictures are twice the
-// size of its page.
+// distinct pictures, what the machine was doing. `--recorder screen` films the page at its
+// own size; `tab` can film the phone at --scale times that; `none` measures without filming.
 // `--crew light` (default) is crew.mjs's; `--stamp` draws a frame counter in the corner to check
 // the picture count; `--trace` also says where a frame's time goes.
 import { readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -169,7 +168,7 @@ async function main() {
   const clientPort = intArg(options['client-port'], 4310);
   const profile = options.profile ?? 'desktop';
   const name = options.scenario ?? 'mine-damage';
-  const recorderName = options.recorder ?? (profile === 'phone' ? 'tab' : 'screen');
+  const recorderName = options.recorder ?? 'screen';
   const scenario = scenarios[name];
   if (!scenario?.stage) {
     throw new Error(`Scenario ${name} is not a staged scene`);
@@ -313,6 +312,9 @@ async function main() {
   }
   if (film) {
     const raw = pictureTimes(film.file);
+    if (raw.length === 0) {
+      throw new Error(`The raw film holds no pictures: ${JSON.stringify(report.film)}`);
+    }
     report.raw = { pictures: raw.length, seconds: Number((raw.at(-1) - raw[0]).toFixed(2)) };
     const at = (mark) =>
       (session.marks.findLast((entry) => entry.name === mark).epoch - film.startEpoch) / 1000;

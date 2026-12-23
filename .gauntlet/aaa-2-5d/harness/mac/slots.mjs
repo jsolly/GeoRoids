@@ -21,6 +21,15 @@ export function slotPictures(times, fps) {
   return { slots, start: (first * 1e6) / fps - best.phase };
 }
 
+/** Add terms up in pairs: ffmpeg refuses an expression nested deeper than 100. */
+function sum(terms) {
+  if (terms.length <= 1) {
+    return terms[0] ?? '0';
+  }
+  const middle = terms.length >> 1;
+  return `(${sum(terms.slice(0, middle))}+${sum(terms.slice(middle))})`;
+}
+
 /**
  * An ffmpeg expression for the slot of picture `N`, from `slots` as slotPictures returns them, so
  * a film holds only the pictures that came, each at its own time, and nothing encoded twice.
@@ -34,10 +43,10 @@ export function slotOfPicture(slots) {
       continue;
     }
     if (slot > expected) {
-      steps.push(`+${slot - expected}*gte(N,${picture})`);
+      steps.push(`${slot - expected}*gte(N,${picture})`);
     }
     expected = slot + 1;
     picture++;
   }
-  return `(N${steps.join('')})`;
+  return sum(['N', ...steps]);
 }

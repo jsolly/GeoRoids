@@ -360,7 +360,7 @@ const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
 /** What each stepped page's game sockets carried, by the tag they name (stepped-page.mjs). */
 const wires = new Map();
 function wireOf(tag) {
-  const wire = wires.get(tag) ?? { inbox: [], arrived: 0, sent: 0, wake: null };
+  const wire = wires.get(tag) ?? { inbox: [], arrived: 0, sent: 0, sending: 0, wake: null };
   wires.set(tag, wire);
   return wire;
 }
@@ -391,25 +391,49 @@ function holdMessages() {
       if (ws.readyState === ws.OPEN) {
         wire.sent++;
       }
-      send(...rest);
+      const written = typeof rest.at(-1) === 'function' ? rest.pop() : undefined;
+      wire.sending++;
+      send(...rest, (error) => {
+        wire.sending--;
+        written?.(error);
+        wire.wake?.();
+      });
     };
   });
+}
+
+/** Until `ready` holds for this wire; everything that can change it wakes it. */
+async function wireUntil(wire, ready) {
+  while (!ready(wire)) {
+    await new Promise((resolve) => {
+      wire.wake = resolve;
+    });
+  }
+}
+
+/**
+ * Until every message sent is written out. The game offers a page no snapshot while its last one
+ * is still being written, and a live server always has time to write between two tasks: reading a
+ * message and playing a tick back to back would drop the tick's own snapshot.
+ */
+async function written() {
+  for (const wire of wires.values()) {
+    await wireUntil(wire, ({ sending }) => sending === 0);
+  }
 }
 
 /** One frame: read everything the pages sent (`sent`, by tag, in this order), then step once. */
 async function playFrame({ sent }) {
   for (const [tag, count] of Object.entries(sent)) {
     const wire = wireOf(tag);
-    while (wire.arrived < count) {
-      await new Promise((resolve) => {
-        wire.wake = resolve;
-      });
-    }
+    await wireUntil(wire, ({ arrived }) => arrived >= count);
     for (const read of wire.inbox.splice(0)) {
       read();
+      await written();
     }
   }
   server.step(1);
+  await written();
   return {
     gameTime: engine.getSimulationClock().gameTime,
     owed: Object.fromEntries(Object.keys(sent).map((tag) => [tag, wireOf(tag).sent])),

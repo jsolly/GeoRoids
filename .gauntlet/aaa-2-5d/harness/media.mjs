@@ -289,22 +289,14 @@ export function cueLogPath(clipFile) {
 
 /**
  * Places the page's cue log (browser.mjs `installCueLog`) on a clip's timeline: each cue's `t` is
- * seconds from the clip's first frame, on the wall clock `muxClip` cut video and audio on. `heard`
- * tells the reader how the sound in the clip sits against `t`; the default is a live capture's.
+ * seconds from the clip's first frame, on the wall clock `muxClip` cut video and audio on.
  */
-export function cuesForClip(
-  log,
-  {
-    startEpoch,
-    durationS,
-    heard = 'Heard sound in the clip trails t by the capture pipeline bias (av-calibrate.mjs) plus the context latency below.',
-  }
-) {
+export function cuesForClip(log, { startEpoch, durationS }) {
   const cues = (log?.cues ?? [])
     .map((cue) => ({ t: Number(((cue.epoch - startEpoch) / 1000).toFixed(3)), ...cue }))
     .filter((cue) => cue.t >= 0 && cue.t <= durationS);
   return {
-    note: `t is seconds from the clip start: when the page started each sound (AudioBufferSourceNode/OscillatorNode start), not when it was heard. ${heard}`,
+    note: 't is seconds from the clip start: when the page started each sound (AudioBufferSourceNode/OscillatorNode start), not when it was heard. Heard sound in the clip trails t by the capture pipeline bias (av-calibrate.mjs) plus the context latency below.',
     clipStartEpoch: startEpoch,
     durationS,
     latency: log?.latency ?? null,

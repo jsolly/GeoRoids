@@ -5,7 +5,7 @@
 //   node remote/remote.mjs capture [--checkout DIR | --commit REV] --out DIR
 //     [--profiles desktop,phone] [--scenarios all|mine,tow] [any other capture.mjs option]
 //   node remote/remote.mjs run [--checkout DIR | --commit REV] --out DIR --collect DIR [--stack]
-//     [--each A,B] -- node path/in/the/tree.mjs --its options
+//     [--each A,B] [--beside DIR|REV] -- node path/in/the/tree.mjs --its options
 //   node remote/remote.mjs fetch RUN_ID --out DIR
 //
 //   --harness DIR    harness files to use, uncommitted edits included (default: this harness)
@@ -13,6 +13,8 @@
 //   --stack-args S   options for `stack.mjs start`, as one string
 //   --each A,B       (run) one machine per word: the command reads it as $REMOTE_CASE and its
 //                    files land in OUT/<word>/
+//   --beside X       (run) a second build, from a checkout (with its edits) or a revision: the
+//                    command finds it, ready to start, in $BESIDE_DIR
 //   --runner NAME    mac (default) | mac26 | x64 | arm; only the Macs have a graphics card
 //   --draw-crew      (capture) let the extra pilots' unseen pages draw too
 //   --minutes N      time limit of each job's own work (default 15); what it has by then comes back
@@ -51,6 +53,8 @@ const REPO = 'jsolly/GeoRoids';
  */
 const BRANCH = 'gauntlet/aaa-2-5d-capture-runs';
 const HARNESS_IN_TREE = '.gauntlet/aaa-2-5d/harness';
+/** Where a pushed tree holds the second build; runner.mjs moves it out before anything runs. */
+const BESIDE_IN_TREE = '.beside';
 const WORKFLOW = '.github/workflows/harness-capture.yml';
 const RUNNERS = {
   x64: 'ubuntu-24.04',
@@ -91,7 +95,7 @@ const SEND_OPTIONS = {
 /** Options this tool reads itself; `capture` hands every other one to capture.mjs. */
 const OWN_OPTIONS = {
   capture: { ...SEND_OPTIONS, profiles: TEXT, scenarios: TEXT, 'draw-crew': FLAG },
-  run: { ...SEND_OPTIONS, collect: TEXT, each: TEXT, stack: FLAG },
+  run: { ...SEND_OPTIONS, collect: TEXT, each: TEXT, stack: FLAG, beside: TEXT },
   fetch: { out: TEXT },
 };
 
@@ -162,6 +166,32 @@ function indexTarget(git, options, checkout, indexFile) {
   }
   const edited = git(['diff', '--cached', '--name-only', commit, '--', ':(exclude,top).gauntlet']);
   return { commit, edited: edited === '' ? [] : edited.split('\n') };
+}
+
+/** What was sent, by commit and whether it had edits. */
+function described({ commit, edited }) {
+  return `${commit}${edited.length > 0 ? ' with uncommitted edits' : ''}`;
+}
+
+/** Add a second build to the private index, from a checkout or a revision of the target's repository. */
+function indexBeside(git, beside, checkout, scratch) {
+  const folder = existsSync(beside);
+  const from = folder
+    ? run('git', ['-C', resolve(beside), 'rev-parse', '--show-toplevel']).stdout.trim()
+    : checkout;
+  const index = join(scratch, 'beside-index');
+  const besideGit = gitIn(from, index);
+  const target = indexTarget(besideGit, folder ? {} : { commit: beside }, from, index);
+  const lockfile = (inGit) => inGit(['ls-files', '--stage', '--', ':(top)package-lock.json']);
+  if (lockfile(besideGit) !== lockfile(git)) {
+    throw new Error(
+      `--beside ${beside} has another package-lock.json, and both builds use one node_modules`
+    );
+  }
+  const dropped = besideGit(['ls-files', '-z', '--', ':(top).gauntlet', ':(top).github']);
+  besideGit(['update-index', '--force-remove', '-z', '--stdin'], { input: dropped });
+  git(['read-tree', `--prefix=${BESIDE_IN_TREE}/`, besideGit(['write-tree'])]);
+  return described(target);
 }
 
 /** The files the runner needs from the harness: its scripts, and this folder's own. */
@@ -622,11 +652,15 @@ async function send(kind, options, words) {
   try {
     const index = join(scratch, 'index');
     const git = gitIn(checkout, index);
-    const { commit: target, edited } = indexTarget(git, options, checkout, index);
+    const indexed = indexTarget(git, options, checkout, index);
+    const { commit: target, edited } = indexed;
     if (edited.length > 0) {
       log(`sending ${target.slice(0, 7)} with ${edited.length} uncommitted edits of ${checkout}`);
     }
-    request.target = `${target}${edited.length > 0 ? ' with uncommitted edits' : ''}`;
+    request.target = described(indexed);
+    if (options.beside !== undefined) {
+      request.beside = indexBeside(git, options.beside, checkout, scratch);
+    }
     const tree = buildTree(git, harness, request);
     if (options['dry-run'] === true) {
       process.stdout.write(`${git(['ls-tree', '-r', '--name-only', tree])}\n`);

@@ -555,6 +555,9 @@ off, the `fetch RUN_ID --out DIR` line it printed collects the files.
   `DIR/<word>/`. Use `--runner x64` for what needs Linux, such
   as the `e2e` suite: `npm run build && TEST_SUITE=e2e npx vitest run --config
   config/testing/vitest.ts tests/game/flight.test.ts`.
+- `run --beside DIR|REV` sends a second build too, for comparing two on one
+  machine: the command finds it, ready to start, in `$BESIDE_DIR`. Both builds
+  use one `node_modules`, so their `package-lock.json` must be the same.
 - `--stack-args` needs the `=` form, because its value starts with a dash:
   `--stack-args='--netem --delay 150'`.
 - A job whose install failed, or that GitHub stopped at its own limit, returns
@@ -599,63 +602,42 @@ the recorded page more room: 19.7 pictures a second on average against 16.4 with
 text without a web font uses the Mac's system font, so compare stills of text
 only with stills from the same kind of machine.
 
-## 8. Smooth clips from GitHub's Macs: live play at 60 frames a second
+## 8. Frame times: one build against another
 
 ```bash
-# From this worktree; needs no stack, no browser and no harness.lock here.
-node mac/send.mjs --out DIR \
-  --job 'desktop=bash with-stack.sh "node takes.mjs --out \"\$MAC_OUT/desktop\""' \
-  --job 'phone=bash with-stack.sh "node takes.mjs --profile phone --out \"\$MAC_OUT/phone\""'
+# --checkout is the new build and --beside the old one, each a folder or (--commit) a revision.
+node remote/remote.mjs run --checkout /home/user/wt-p3-rocks --beside gauntlet/aaa-2-5d \
+  --runner mac --minutes 60 --out DIR --collect times \
+  -- 'node "$HARNESS_DIR/frame-times.mjs" --new . --old "$BESIDE_DIR" --out times'
 ```
 
-Each `--job` is one Mac and one command, run in `mac/`; what it leaves in
-`$MAC_OUT` lands in `DIR/<job>/`. `takes.mjs` films a scene with sound until a
-take holds 58 different pictures a second (`--want`), five times at most, and
-keeps the best: `clip.mp4`, a still per moment, `report.json` and `takes.json`.
-It exits 1 when no take was good enough. A job takes 5 to 10 minutes.
-`record.mjs` films one take and lists the options, `--recorder none` measures
-frame times without filming, and `--trace` says where a frame's time goes.
-**Everything sent is public**, as in section 7.
+`frame-times.mjs` plays both builds on one Mac, six times each (`--takes`) and
+taken turn about, and prints for each case the middle, lowest and highest take:
+frames a second, frame time p50, p95 and p99, longest frame, long page tasks and
+the page's own work a frame. `DIR/comparison.md` holds the tables and
+`DIR/takes.json` every take. Nothing is filmed.
 
-Use the stepped recorder for clips critics compare: it never drops a picture.
-Use this one to show the game running live, at its real speed.
+**What it proves:** whether one build is slower than the other. It says so only
+where every take of one build lies beyond every take of the other; when the
+takes overlap it says "no difference", because one build varies that much by
+itself.
 
-How a take gets there on three cores:
+**What it cannot tell you:** a player's frame rate. The numbers are those of a
+shared virtual Mac with three cores that also runs the server and the whole
+crew. It is no phone and no player's computer.
 
-- macOS films the screen itself (`mac/screen-film.swift`) into memory and
-  encodes after the scene. Filming through the browser came out slower in the
-  same job.
-- The filmed browser is headed. The harness's default headless shell draws in
-  software; `--use-angle=metal`, full Chromium or Chrome, headless or headed,
-  all get the Metal card, but only headed ones held 60 frames a second.
-- The crew has its own browser. Its pages paint nothing, and once in place in a
-  scene that holds them still they stop their game and only repeat their last
-  pose and shots to the server (`mac/crew.mjs`). The filmed page is untouched.
-
-Measured on 2026-12-23 on `macos-15` (M1, 3 cores, 7 GB), `mine-damage` with 3
-pilots. "Pictures" are the different ones a second in the finished clip, checked
-against a frame counter drawn in the page (`--stamp`):
-
-| Film | Pictures a second | Size |
-| --- | --- | --- |
-| `screen`, desktop | 47 to 60, middle 57; 6 of 17 takes reached 58 | 1440x900 |
-| `screen`, phone | 56 to 60, middle 58; 3 of 6 reached 58 | 390x844 |
-| `tab`, phone | 46 to 57, middle 54; 0 of 12 reached 58 | 780x1688 |
-| `tab`, desktop (one take) | 52 | 1440x900 |
-| Playwright `page.screencast`, pictures kept as JPEG, desktop | 38 and 49 | 1440x900 |
-| Playwright `page.screencast` to a file at 60 fps, desktop | 33, some out of order | 1440x900 |
-
-- The same scene varies that much from take to take, so film until one is good.
-  The first take of a job is usually the worst. Why is not established.
-- Scenes where the crew flies cannot use the still crew: `fly-cruise` held 39 and
-  45 pictures a second. `fly-turns` often fails to stage, because Lyra comes to
-  rest 21 units from her place.
-- Sound follows the picture by -5 to 14 ms (`mac/av-check.mjs`, medians).
-- A free account runs five Mac jobs at once, shared by every agent.
-- Frame times describe this virtual Mac, not a player's device: use them to
-  compare two builds in one job, never as the game's speed. `perf.mjs --headed`
-  runs section 5's measurement there; its three pilots in the full world do not
-  fit in three cores (19 frames a second on the desktop, 53 with one pilot).
+- The cases are `desktop-perf` (section 5's crew in the seeded world) and
+  `desktop-smash-crew` unless `--cases` names others: `desktop-` or `phone-`, then
+  `perf` or any staged scenario.
+- The other pilots are full game pages of the same build, flown by the harness as
+  in every capture. The report says how often they clicked to fire.
+- A frame that still fits in 16.7 ms looks the same however much work it holds, so
+  read "page work a frame" first: it moves before the frame rate does. Slower work
+  on the graphics card shows only once frames come late.
+- It refuses to run without a graphics card, and exits 1 if any take failed. A
+  difference is not a failure.
+- Two equal builds will still seem to differ now and then (about 1 case in 90, in
+  a simulation). Run a surprising result again.
 
 ## Concurrency and worktrees
 

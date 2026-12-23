@@ -45,7 +45,7 @@ function round(value, digits = 2) {
   return value === null ? null : Number(value.toFixed(digits));
 }
 
-export function summarizeFrames({ frames, longTasks, ship }) {
+function summarizeFrames({ frames, longTasks, ship, busyMs }) {
   const intervals = frames.slice(1).map((time, index) => time - frames[index]);
   const sorted = [...intervals].sort((a, b) => a - b);
   const spanMs = frames.length > 1 ? frames.at(-1) - frames[0] : 0;
@@ -79,6 +79,8 @@ export function summarizeFrames({ frames, longTasks, ship }) {
       max: round(sorted.at(-1) ?? null),
       mean: intervals.length ? round(spanMs / intervals.length) : null,
     },
+    // The page thread's own processor time, which shows even while a frame still fits in 16.7 ms.
+    pageWorkMs: intervals.length ? round(busyMs / intervals.length) : null,
     percentOver: { '16.7ms': over(16.7), '20ms': over(20), '25ms': over(25), '33.3ms': over(33.3) },
     longTasks: {
       count: longTasks.length,
@@ -95,6 +97,28 @@ export function summarizeFrames({ frames, longTasks, ship }) {
       jerkP99: round(percentile(jerks, 0.99)),
       jerkMax: round(jerks.at(-1) ?? null),
     },
+  };
+}
+
+/**
+ * Time a page's frames, its long tasks and its thread's work from now until the returned
+ * function is called, which answers with the summary.
+ */
+export async function timeFrames({ context, page }) {
+  const cdp = await context.newCDPSession(page);
+  // Processor time, not elapsed time: a crowded machine interrupts the page's work.
+  await cdp.send('Performance.enable', { timeDomain: 'threadTicks' });
+  const busySeconds = async () => {
+    const { metrics } = await cdp.send('Performance.getMetrics');
+    return metrics.find(({ name }) => name === 'TaskDuration').value;
+  };
+  const before = await busySeconds();
+  await page.evaluate(() => window.__harnessPerf.start());
+  return async () => {
+    const raw = await page.evaluate(() => window.__harnessPerf.stop());
+    const busyMs = ((await busySeconds()) - before) * 1000;
+    await cdp.detach();
+    return summarizeFrames({ ...raw, busyMs });
   };
 }
 
@@ -148,11 +172,12 @@ async function waitForQuiet(limit) {
   }
 }
 
-async function measureCase(name, options) {
+export async function measureCase(name, options) {
   const spec = CASES[name];
   const throttle = options.throttle ?? spec.throttle;
   const session = new Session({
     baseUrl: options.baseUrl,
+    observerUrl: options.observerUrl,
     observerProfile: spec.profile,
     observerKit: 'scout',
     pilots: options.pilots,
@@ -161,6 +186,7 @@ async function measureCase(name, options) {
     sound: options.sound,
     music: true,
     headed: options.headed,
+    undrawnCrew: options.undrawnCrew,
   });
   const result = {
     case: name,
@@ -195,7 +221,7 @@ async function measureCase(name, options) {
     }
     await observer.installShipSampler();
     result.loadAverage = { start: loadavg().map((value) => round(value)), cpus: cpus().length };
-    await observer.page.evaluate(() => window.__harnessPerf.start());
+    const stopTiming = await timeFrames(observer);
     const crewSamples = [];
     const crewNames = new Set([observer.name, ...session.wingmen.map((wingman) => wingman.name)]);
     const end = Date.now() + options.seconds * 1000;
@@ -217,7 +243,7 @@ async function measureCase(name, options) {
         });
       }
     }
-    const raw = await observer.page.evaluate(() => window.__harnessPerf.stop());
+    const summary = await stopTiming();
     result.loadAverage.end = loadavg().map((value) => round(value));
     if (throttle > 1) {
       await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
@@ -225,8 +251,9 @@ async function measureCase(name, options) {
     await cdp.detach();
     control.busy = false;
     result.environment = await environment(session, observer.page);
-    result.summary = summarizeFrames(raw);
+    result.summary = summary;
     result.crew = {
+      shots: session.wingmen.map((wingman) => wingman.shots),
       minConnected: Math.min(...crewSamples.map((sample) => sample.connected)),
       minOnScreen: Math.min(...crewSamples.map((sample) => sample.onScreen)),
       maxOtherPlayers: Math.max(0, ...crewSamples.map((sample) => sample.others)),

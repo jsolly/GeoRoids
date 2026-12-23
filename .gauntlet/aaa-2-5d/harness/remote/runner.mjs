@@ -2,7 +2,16 @@
 // Everything it writes under $REMOTE_OUT becomes the job's artifact, laid out as the output
 // folder of a local run, plus `remote-logs/`.
 import { spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { cpus, loadavg } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import process from 'node:process';
@@ -155,12 +164,22 @@ function keepCollected(collect) {
   }
 }
 
+/** Move the second build out of the first, whose own build would otherwise read its files. */
+function placeBeside() {
+  const beside = join(dirname(ROOT), 'beside');
+  renameSync(join(ROOT, '.beside'), beside);
+  symlinkSync(join(ROOT, 'node_modules'), join(beside, 'node_modules'));
+  return beside;
+}
+
 function command() {
   const collect = resolve(ROOT, request.collect);
+  const beside = request.beside === undefined ? {} : { BESIDE_DIR: placeBeside() };
   const work = () =>
     limited('bash', ['-c', request.command], {
       env: {
         ...process.env,
+        ...beside,
         REMOTE_COLLECT: collect,
         REMOTE_CASE: job.case ?? '',
         HARNESS_DIR: HARNESS,
@@ -180,7 +199,8 @@ function command() {
 }
 
 const { id, profile, scenario } = job;
-const about = { kind: request.kind, id, profile, scenario, target: request.target, ...machine() };
+const { kind, target, beside } = request;
+const about = { kind, id, profile, scenario, target, beside, ...machine() };
 writeFileSync(join(logs, `${id}.json`), `${JSON.stringify(about, null, 2)}\n`);
 try {
   if (request.kind === 'capture') {

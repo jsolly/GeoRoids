@@ -134,6 +134,10 @@ export function clientViteConfig() {
       port: testVitePort,
       strictPort: true, // Fail if port is not available
       proxy: {
+        '/health': {
+          target: `http://localhost:${testServerPort}`,
+          changeOrigin: true,
+        },
         '/debug-reports': {
           target: `http://localhost:${testServerPort}`,
           changeOrigin: true,

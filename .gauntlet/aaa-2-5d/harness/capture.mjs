@@ -11,10 +11,8 @@
 import { existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import process from 'node:process';
-import { parseArgs } from 'node:util';
 import { actions } from './actions.mjs';
 import { PROFILES } from './browser.mjs';
-import { CAPTURE_OPTIONS, CAPTURE_PROFILES } from './capture-options.mjs';
 import {
   analyzeAudio,
   cueLogPath,
@@ -36,6 +34,7 @@ import {
   listArg,
   log,
   numArg,
+  parseArgs,
   stamp,
 } from './util.mjs';
 
@@ -236,7 +235,7 @@ async function runScenario({ name, scenario, profile, options, outDir }) {
 }
 
 async function main() {
-  const { values: options } = parseArgs({ options: CAPTURE_OPTIONS });
+  const options = parseArgs(process.argv.slice(2));
   const clientPort = intArg(options['client-port'], 4310);
   const settings = {
     clientPort,
@@ -250,7 +249,7 @@ async function main() {
     maxClipS: numArg(options['max-clip-s'], 20),
     renderDpr: options['render-dpr'] ?? '2',
   };
-  const profiles = listArg(options.profiles, CAPTURE_PROFILES);
+  const profiles = listArg(options.profiles, ['desktop', 'phone']);
   const names =
     options.scenarios === undefined || options.scenarios === 'all'
       ? ALL_SCENARIOS

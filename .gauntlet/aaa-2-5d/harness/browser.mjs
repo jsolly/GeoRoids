@@ -80,9 +80,9 @@ export function loadPlaywright() {
   );
 }
 
-export async function launchBrowser({ headed = false } = {}) {
+export async function launchBrowser({ headed = false, args = [] } = {}) {
   const { chromium, source, version } = loadPlaywright();
-  const browser = await chromium.launch({ headless: !headed, args: CHROMIUM_ARGS });
+  const browser = await chromium.launch({ headless: !headed, args: [...CHROMIUM_ARGS, ...args] });
   return {
     browser,
     executablePath: chromium.executablePath(),
@@ -393,7 +393,7 @@ function installFrameRecorder() {
  * were fetched from (XHR, as Howler loads, or fetch), mapped through `decodeAudioData`. The game's
  * own code is untouched; the log is read once when the session closes.
  */
-function installCueLog() {
+export function installCueLog() {
   const state = { cues: [], errors: [], dropped: 0, latency: null };
   Object.defineProperty(window, '__harnessCues', { value: state, configurable: true });
   const LIMIT = 50_000;
@@ -518,7 +518,7 @@ function installCueLog() {
 }
 
 /** Timestamped log of game CustomEvents on window (delivery, pickups, ...). */
-function installEventLog(names) {
+export function installEventLog(names) {
   const events = [];
   Object.defineProperty(window, '__harnessEvents', { value: events, configurable: true });
   for (const name of names) {

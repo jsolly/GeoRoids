@@ -2,21 +2,21 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-empty",
-      "case": "empty",
-      "runner": "ubuntu-24.04",
-      "minutes": 1
+      "id": "command-desktop-hud-spawn-field",
+      "case": "desktop-hud-spawn-field",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
     },
     {
-      "id": "command-slow",
-      "case": "slow",
-      "runner": "ubuntu-24.04",
-      "minutes": 1
+      "id": "command-phone-hud-busy",
+      "case": "phone-hud-busy",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
     }
   ],
   "stack": false,
   "stackArgs": [],
-  "collect": "shots",
-  "command": "if [ \"$REMOTE_CASE\" = empty ]; then rm -rf \"$RUNNER_TEMP/remote-out\"; else mkdir shots; date > shots/early.txt; echo working; sleep 900; fi",
-  "target": "c7e61f264ab38d4f79645d7c10a7c916516646d3"
+  "collect": "sout",
+  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4 --clip-seconds 8",
+  "target": "7e845d7974c5878e02b5b20de4b48538d58db225"
 }

@@ -1,36 +1,15 @@
 {
-  "kind": "play",
+  "kind": "run",
   "jobs": [
     {
-      "id": "play",
+      "id": "command",
       "runner": "macos-15",
-      "minutes": 15
+      "minutes": 40
     }
   ],
-  "port": null,
-  "stackArgs": [],
-  "command": "'node' 'run.mjs' 'ablate1'",
-  "askedAt": 1798065741583,
-  "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/speed-draw/bench",
-    "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/speed-draw/bench",
-      "/tmp/claude-0/s/855914813762/scratchpad/speed-draw/bench/jobs-old"
-    ],
-    "links": [
-      [
-        "/home/user/GeoRoids",
-        "."
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ]
-    ]
-  },
-  "target": "19db32007b54ade1619b63b4c1523060bf3bd7ec"
+  "collect": "times",
+  "command": "node \"$HARNESS_DIR/frame-times.mjs\" --new . --old \"$BESIDE_DIR\" --out times --cases phone-perf",
+  "askedAt": 1798066010258,
+  "target": "81cd06dc6b0716776de7e5f6033eddafe37c6983",
+  "beside": "81cd06dc6b0716776de7e5f6033eddafe37c6983"
 }

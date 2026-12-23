@@ -114,8 +114,7 @@ function planPositionalPlayback(
     shouldPlay: volumeScale > 0,
     volumeScale,
     offset,
-    // Big events are wide: hard to one side they would lose half the output to its silent channel.
-    pan: (Math.max(-1, Math.min(1, offset.x / halfWidth)) * MAX_PAN) / Math.max(1, reach),
+    pan: Math.max(-1, Math.min(1, offset.x / halfWidth)) * MAX_PAN,
     distance: Math.min(1, distance / maxDistance),
   };
 }

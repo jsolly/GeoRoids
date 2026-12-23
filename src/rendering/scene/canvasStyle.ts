@@ -10,7 +10,6 @@ export type SceneCanvasContext = Pick<
   | 'closePath'
   | 'createLinearGradient'
   | 'createRadialGradient'
-  | 'drawImage'
   | 'fillRect'
   | 'fillStyle'
   | 'globalAlpha'

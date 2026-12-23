@@ -1,35 +1,14 @@
 {
-  "kind": "play",
+  "kind": "run",
   "jobs": [
     {
-      "id": "play",
-      "runner": "ubuntu-24.04",
-      "minutes": 15
+      "id": "command",
+      "runner": "macos-15",
+      "minutes": 50
     }
   ],
-  "port": null,
-  "stackArgs": [],
-  "command": "'bash' 'go.sh' 'l1' 'big' 'ring'",
-  "askedAt": 1798059982545,
-  "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p2r6/tool",
-    "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/p2r6/tool"
-    ],
-    "links": [
-      [
-        "/home/user/wt-p2-ships",
-        "."
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ]
-    ]
-  },
-  "target": "83e295e731e0a3abe1b4b572a91b1b261b7e90eb with uncommitted edits"
+  "collect": "diag",
+  "command": "node \"$HARNESS_DIR/diag.mjs\"",
+  "askedAt": 1798060069516,
+  "target": "af7cf0c05fe6ef57e41bad2cbc4eebfd50dd64cf"
 }

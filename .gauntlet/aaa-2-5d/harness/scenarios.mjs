@@ -651,30 +651,6 @@ export const scenarios = {
     ],
   },
 
-  'hud-spill': {
-    description:
-      'A laden pilot rams a rock: the crash call says what is at stake, the hold pays for the ' +
-      'blow and the hull does not, then a second rock takes the rest and starts on the hull.',
-    observerKit: 'scout',
-    pilots: 1,
-    stage: (layout) => ({
-      observer: layout.at(0),
-      cargo: 320,
-      rocks: [
-        { name: 'wall', material: 'metal', size: 40, health: 100_000, at: layout.at(460) },
-        { name: 'far', material: 'ice', size: 34, health: 100_000, at: layout.at(-420, 60) },
-      ],
-    }),
-    steps: [
-      { action: 'waitVulnerable' },
-      { action: 'capture', name: 'laden' },
-      { action: 'ram', rock: 'wall', captures: { impact: 'spill', after: 'spill-after' } },
-      { action: 'wait', ms: 1600 },
-      { action: 'ram', rock: 'far', captures: { impact: 'second', after: 'second-after' } },
-      { action: 'wait', ms: 1600 },
-    ],
-  },
-
   'hud-busy': {
     description:
       'HUD in a busy moment: the crew mines while a meteor shower counts down on the event line, ' +
@@ -874,7 +850,7 @@ function withCrew(name) {
     ],
   };
 }
-for (const name of ['tow', 'deliver', 'smash', 'take-damage', 'hud-spill']) {
+for (const name of ['tow', 'deliver', 'smash', 'take-damage']) {
   scenarios[`${name}-crew`] = withCrew(name);
 }
 

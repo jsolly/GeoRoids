@@ -16,7 +16,7 @@ media: []
 
 Gold crates fill the cargo bay inside local and crew hulls as they collect points; a full hold wears a **Cargo full** plate, and [offloading](/wiki/#loot-growth) shows a stream and the points still aboard.
 
-Every pilot has one color for the whole session: you are teal, and partners take sky blue, pink, lime and periwinkle. It paints a partner's ship under its white markings, their engine trail and shots, and marks their hull arc, nameplate, roster row, radar arrow and screen-edge marker; a partner who drops and returns keeps it. Their hull arc, with a percentage, shows only while they are hurt.
+Every pilot has one color for the whole session: you are teal, and partners take sky blue, pink, lime and periwinkle. It tints a partner's hull, engine trail and shots, and marks their hull arc (with a percentage once they are hurt), nameplate, roster row, radar arrow and screen-edge marker; a partner who drops and returns keeps it.
 
 A hit rings your ship red, points a red crescent at what hit you and throws the damage out as a figure, all as large as the blow was heavy. A blow that costs a real share of the hull also blinks the screen edge it came from and drops a **Heavy hit** plate in at the top centre; below 30% the plate reads **Hull critical** and stays up.
 

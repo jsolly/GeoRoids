@@ -68,5 +68,12 @@ export function drawCampaign(viewer: Position, now: number): void {
       );
     }
   }
+  ctx.strokeStyle = '#ffad72';
+  for (const meteor of campaign.meteors) {
+    const at = canvasManager.worldToScreen(meteor.position, viewer);
+    ctx.beginPath();
+    ctx.arc(at.x, at.y, 16, 0, Math.PI * 2);
+    ctx.stroke();
+  }
   ctx.restore();
 }

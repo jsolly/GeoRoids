@@ -5,20 +5,15 @@
  */
 
 import type { ContourLevel } from '../../physics/terrain/contours';
-import { BURST_LIGHT_ROW, BURST_LIGHTS } from './burstLights';
-import { type ContourFocus, FLOOR_LIGHT, FLOOR_LIGHT_ROW, type FloorRelief } from './floorLook';
+import { FLOOR_LIGHT, FLOOR_LIGHT_ROW, type FloorRelief } from './floorLook';
 import type { MeshEntry } from './meshes';
 import { bankedReach } from './meshPlacement';
 import { ParticleRing } from './particles';
+import { type RockForm, rockHash } from './rockGeometry';
 import type { Rgb } from './shading';
 
 type ContourSegment = ContourLevel['segments'][number];
-export type ContourLayer = {
-  index: number;
-  segments: readonly ContourSegment[];
-  /** The level's connected lines, by the `rail` its segments name. */
-  rails: ContourLevel['rails'];
-};
+export type ContourLayer = { index: number; segments: readonly ContourSegment[] };
 
 /**
  * x, y, scale, angle | base, count, bank, lift | r, g, b, gloss | albedo, flash, glow, alpha |
@@ -33,7 +28,7 @@ export const MESH_HERO = 19;
 /** Where a mesh row keeps its cargo hold's fill (0..1) and the loaded crates' glow. */
 export const MESH_CARGO = 20;
 /** Where a mesh row keeps the light its own guns throw on the hull (0..1). */
-export const MESH_MUZZLE = 22;
+const MESH_MUZZLE = 22;
 /** Where a mesh row keeps its callsign color, then the engine level (0..1) that lights its tail. */
 export const MESH_ACCENT = 24;
 /**
@@ -43,23 +38,19 @@ export const MESH_ACCENT = 24;
  */
 export const HERO_SLOTS = 8;
 /**
- * x, y, size, angle | form row (`rockForms`), seed, flash, alpha |
- * damage, hit x, hit y, squash | mineral, core glow, lift, heat |
- * struck x, struck y (first blow, rock-local), scorch, contact.
+ * x, y, size, angle | vertices, seed, flash, alpha | r, g, b, gloss | albedo, glow, lift, mineral |
+ * damage, hit x, hit y, squash | heat, 0, 0, 0 | 16 normalized outline offsets.
  */
-export const ROCK_ROW = 20;
-/**
- * ax, ay, bx, by | halfWidth, glow, r, g | b, alpha, occlusion, 0. The GL contour rows use the
- * last two for the distance along the rail and the level and rail (`contourRowKey`).
- */
+export const ROCK_ROW = 40;
+/** Where a rock row's normalized outline offsets start. */
+export const ROCK_OFFSETS = 24;
+export const ROCK_MAX_VERTICES = 16;
+/** ax, ay, bx, by | halfWidth, glow, r, g | b, alpha, occlusion, 0 */
 export const LINE_ROW = 12;
 /** One ribbon vertex: x, y, across (-1..1 over the width), heat | r, g, b, alpha. */
 export const RIBBON_VERTEX = 8;
 /** A ribbon segment is two triangles. */
 export const RIBBON_SEGMENT_VERTICES = 6;
-
-/** One swell of the floor's surge: x, y, radius, height | light r, g, b, 0. */
-export const SURGE_ROW = 8;
 
 export interface SceneCapacity {
   meshes: number;
@@ -70,12 +61,10 @@ export interface SceneCapacity {
   lines: number;
   /** Additive light ribbons (engine exhaust) at effect height, in segments. */
   ribbonSegments: number;
-  /** Swells of the floor's surge (`floorSurge.ts`). */
-  surges: number;
   particles: number;
 }
 
-export interface SceneView {
+interface SceneView {
   /** World point at the screen center. */
   centerX: number;
   centerY: number;
@@ -91,7 +80,6 @@ export interface SceneDroppedRows {
   rocks: number;
   lines: number;
   ribbons: number;
-  surges: number;
 }
 
 export class SceneFrame {
@@ -100,7 +88,6 @@ export class SceneFrame {
   readonly floorLines: Float32Array;
   readonly lines: Float32Array;
   readonly ribbons: Float32Array;
-  readonly surges: Float32Array;
   meshCount = 0;
   /** Mesh rows marked as heroes, in priority order (the local hull first), and each one's world reach. */
   readonly heroRows = new Int32Array(HERO_SLOTS);
@@ -110,7 +97,6 @@ export class SceneFrame {
   floorLineCount = 0;
   lineCount = 0;
   ribbonSegmentCount = 0;
-  surgeCount = 0;
   readonly particles: ParticleRing;
   readonly view: SceneView = { centerX: 0, centerY: 0, zoom: 1, width: 1, height: 1 };
   /** Effects-clock seconds; particles are evaluated at this time. */
@@ -123,30 +109,27 @@ export class SceneFrame {
   /** Floor lights (`FLOOR_LIGHT_ROW` floats each): ships, rocks and hearths lighting the ground. */
   readonly floorLights = new Float32Array(FLOOR_LIGHT.capacity * FLOOR_LIGHT_ROW);
   floorLightCount = 0;
-  /** Burst lights (`BURST_LIGHT_ROW` floats each): impacts lighting the bodies round them. */
-  readonly burstLights = new Float32Array(BURST_LIGHTS * BURST_LIGHT_ROW);
-  burstLightCount = 0;
-  /** Contour lock: the rail that brightens, and how its light runs along it. */
-  readonly contourFocus: ContourFocus = {
+  /**
+   * Contour lock: the contour level `level` brightens around this point, in
+   * `color`, which is how the catchable track reads. Strength 0 turns it off.
+   * An engage pulse lights the same level in a ring `pulseRadius` from the
+   * point, at `pulseStrength` (0 when no pulse runs).
+   */
+  readonly contourFocus = {
+    x: 0,
+    y: 0,
     level: 0,
-    rail: 0,
-    along: 0,
-    loop: 0,
-    way: 1,
+    /** The connected line of `level` that lights; -1 lights every line of the level. */
+    rail: -1,
     strength: 0,
-    ahead: 1,
-    behind: 1,
-    color: [0, 0, 0],
-    pulseReach: 0,
+    color: [0, 0, 0] as Rgb,
+    pulseRadius: 0,
     pulseStrength: 0,
-    flowAt: 0,
-    flowStrength: 0,
   };
   droppedMeshes = 0;
   droppedRocks = 0;
   droppedLines = 0;
   droppedRibbons = 0;
-  droppedSurges = 0;
 
   constructor(readonly capacity: SceneCapacity) {
     this.meshes = new Float32Array(capacity.meshes * MESH_ROW);
@@ -156,7 +139,6 @@ export class SceneFrame {
     this.ribbons = new Float32Array(
       capacity.ribbonSegments * RIBBON_SEGMENT_VERTICES * RIBBON_VERTEX
     );
-    this.surges = new Float32Array(capacity.surges * SURGE_ROW);
     this.particles = new ParticleRing(capacity.particles);
   }
 
@@ -167,14 +149,11 @@ export class SceneFrame {
     this.floorLineCount = 0;
     this.lineCount = 0;
     this.floorLightCount = 0;
-    this.burstLightCount = 0;
     this.ribbonSegmentCount = 0;
-    this.surgeCount = 0;
     this.droppedMeshes = 0;
     this.droppedRocks = 0;
     this.droppedLines = 0;
     this.droppedRibbons = 0;
-    this.droppedSurges = 0;
     this.view.centerX = view.centerX;
     this.view.centerY = view.centerY;
     this.view.zoom = view.zoom;
@@ -183,7 +162,6 @@ export class SceneFrame {
     this.time = time;
     this.contourFocus.strength = 0;
     this.contourFocus.pulseStrength = 0;
-    this.contourFocus.flowStrength = 0;
     this.particles.retire(time);
   }
 
@@ -290,41 +268,123 @@ export function pushMesh(
 }
 
 interface RockLook {
-  /** Row of the rock's cut form in `rockForms`. */
-  form: number;
-  /** `ROCK_MINERAL` id: picks the surface both backends light it with. */
+  /** `ROCK_MINERAL` id: picks the relief and surface both backends raise. */
   mineral: number;
-  seed: number;
-  /** Core light at the root, breathing. */
+  identity: Readonly<Rgb>;
+  gloss: number;
+  albedo: number;
+  /** Core light inside the crown, in identity color. */
   glow?: number;
   alpha?: number;
   lift?: number;
-  /** 0..1 lost health: dims faces, opens seams and cracks. */
+  /** 0..1 lost health: dims facets, opens glowing seams and fissures and chips corners. */
   damage?: number;
-  /** 0..1: every seam blazes, for a rock about to give, a shard just thrown, a fragment just born. */
+  /**
+   * 0..1 white-hot glow over the whole body: a rock held in the instant before
+   * it shatters, a shard just thrown, a fragment just born.
+   */
   heat?: number;
-  /** 0..1 hit flash on the face struck along (hitX, hitY), a rock-local unit direction. */
+  /**
+   * Smallest outline offset once normalized (default 0.85, the canon's rock
+   * band). Shards are visual debris with no hit size, so they may be jagged
+   * down to a lower floor.
+   */
+  band?: number;
+  /** 0..1 hit flash on the facets facing (hitX, hitY), a rock-local unit direction. */
   flash?: number;
   hitX?: number;
   hitY?: number;
-  /** How far from the centre the outline lies where the blow landed (rock-local). */
-  contact?: number;
-  /** 0..1: the pit the last blow left, still glowing. */
-  scorch?: number;
   /** 0..1: the form is pressed flatter along the hit direction (a wobble). */
   squash?: number;
-  /** Rock-local unit direction of the first blow: cracks spread from there (0, 0: a seeded fault). */
+  /** Rock-local unit direction of the first blow: damage fissures spread from there (0, 0: a seeded fault). */
   struckX?: number;
   struckY?: number;
+  /** Facet density: the outline is resampled to this many vertices (0 keeps its own). */
+  vertices?: number;
+  /**
+   * Seeded irregularity of the outline before it is fitted to the band: each
+   * corner sinks by up to `lump` of its offset, and the rock is squeezed by up
+   * to `stretch` across a seeded axis, so it reads lumpy or long.
+   */
+  lump?: number;
+  stretch?: number;
 }
 
-/** Add one rock (or splinter) whose farthest point lies `size` from its centre. */
+/** The canon's rock band: the smallest normalized outline offset. */
+const ROCK_BAND = 0.85;
+
+const LUMP_SALT = 220;
+const STRETCH_SALT = 221;
+
+/**
+ * Normalize a rock's outline offsets into `out` (16 slots): the largest offset
+ * becomes 1 and the smallest at least `floor` (0.85 for rocks), so the rock
+ * lies between 0.85×size and size. The outline is resampled around itself to `vertices` corners when
+ * given, and always to at most 16; seeded lumps and a stretch shape it first.
+ * Returns the vertex count used.
+ */
+function normalizeRockOffsets(
+  offsets: readonly number[],
+  out: Float32Array,
+  at: number,
+  vertices: number,
+  floor: number,
+  seed: number,
+  lump: number,
+  stretch: number
+): number {
+  const source = offsets.length > 0 ? offsets : [1, 1, 1, 1, 1, 1];
+  const count = Math.min(Math.max(vertices > 0 ? vertices : source.length, 3), ROCK_MAX_VERTICES);
+  const axis = rockHash(seed, STRETCH_SALT) * Math.PI;
+  const squeeze = stretch * (0.35 + 0.65 * rockHash(seed, STRETCH_SALT + 1));
+  let max = 0;
+  let min = Infinity;
+  for (let i = 0; i < count; i++) {
+    const across = Math.sin((i / count) * Math.PI * 2 - axis);
+    const value =
+      sampleOffset(source, (i * source.length) / count) *
+      (1 - lump * rockHash(seed, LUMP_SALT + i * 3)) *
+      (1 - squeeze * across * across);
+    out[at + i] = value;
+    max = Math.max(max, value);
+    min = Math.min(min, value);
+  }
+  if (!(max > 0) || !Number.isFinite(max)) {
+    throw new Error('Rock outline offsets must be positive and finite');
+  }
+  const lowest = min / max;
+  const fit = lowest < floor ? (1 - floor) / (1 - lowest) : 1;
+  for (let i = 0; i < ROCK_MAX_VERTICES; i++) {
+    if (i < count) {
+      const value = (out[at + i] as number) / max;
+      out[at + i] = 1 - (1 - value) * fit;
+    } else {
+      out[at + i] = 0;
+    }
+  }
+  return count;
+}
+
+function sampleOffset(source: readonly number[], position: number): number {
+  const index = Math.floor(position);
+  const fraction = position - index;
+  const a = source[index % source.length] ?? 1;
+  if (fraction === 0) {
+    return a;
+  }
+  const b = source[(index + 1) % source.length] ?? 1;
+  return a + (b - a) * fraction;
+}
+
+/** Add one faceted rock (or rock fragment) whose outline peaks at radius `size`. */
 export function pushRock(
   frame: SceneFrame,
   x: number,
   y: number,
   size: number,
   angle: number,
+  offsets: readonly number[],
+  seed: number,
   look: RockLook
 ): void {
   if (frame.rockCount >= frame.capacity.rocks) {
@@ -337,70 +397,48 @@ export function pushRock(
   d[o + 1] = y;
   d[o + 2] = size;
   d[o + 3] = angle;
-  d[o + 4] = look.form;
-  d[o + 5] = look.seed;
+  d[o + 4] = normalizeRockOffsets(
+    offsets,
+    d,
+    o + ROCK_OFFSETS,
+    look.vertices ?? 0,
+    look.band ?? ROCK_BAND,
+    seed,
+    look.lump ?? 0,
+    look.stretch ?? 0
+  );
+  d[o + 5] = seed;
   d[o + 6] = look.flash ?? 0;
   d[o + 7] = look.alpha ?? 1;
-  d[o + 8] = look.damage ?? 0;
-  d[o + 9] = look.hitX ?? 1;
-  d[o + 10] = look.hitY ?? 0;
-  d[o + 11] = look.squash ?? 0;
-  d[o + 12] = look.mineral;
+  d[o + 8] = look.identity[0];
+  d[o + 9] = look.identity[1];
+  d[o + 10] = look.identity[2];
+  d[o + 11] = look.gloss;
+  d[o + 12] = look.albedo;
   d[o + 13] = look.glow ?? 0;
   d[o + 14] = look.lift ?? 0.25;
-  d[o + 15] = look.heat ?? 0;
-  d[o + 16] = look.struckX ?? 0;
-  d[o + 17] = look.struckY ?? 0;
-  d[o + 18] = look.scorch ?? 0;
-  d[o + 19] = look.contact ?? 1;
+  d[o + 15] = look.mineral;
+  d[o + 16] = look.damage ?? 0;
+  d[o + 17] = look.hitX ?? 1;
+  d[o + 18] = look.hitY ?? 0;
+  d[o + 19] = look.squash ?? 0;
+  d[o + 20] = look.heat ?? 0;
+  d[o + 21] = look.struckX ?? 0;
+  d[o + 22] = look.struckY ?? 0;
+  d[o + 23] = 0;
   frame.rockCount += 1;
 }
 
-/** Light every body within `reach` of (x, y) this frame, on the faces turned toward it. */
-export function pushBurstLight(
-  frame: SceneFrame,
-  x: number,
-  y: number,
-  reach: number,
-  intensity: number,
-  color: Readonly<Rgb>
-): void {
-  if (!(intensity > 0) || !frame.isVisible(x, y, reach)) {
-    return;
-  }
-  const rows = frame.burstLights;
-  let slot = frame.burstLightCount;
-  if (slot >= BURST_LIGHTS) {
-    slot = weakestLight(rows, BURST_LIGHTS, BURST_LIGHT_ROW, intensity * reach * reach);
-    if (slot < 0) {
-      return;
-    }
-  } else {
-    frame.burstLightCount += 1;
-  }
-  const o = slot * BURST_LIGHT_ROW;
-  rows[o] = x;
-  rows[o + 1] = y;
-  rows[o + 2] = reach;
-  rows[o + 3] = intensity;
-  rows[o + 4] = color[0];
-  rows[o + 5] = color[1];
-  rows[o + 6] = color[2];
-}
-
-/** Index of the weakest light row (reach at +2, intensity at +3) under `weight`, or -1. */
-function weakestLight(rows: Float32Array, count: number, stride: number, weight: number): number {
-  let weakest = weight;
-  let slot = -1;
-  for (let i = 0; i < count; i++) {
-    const reach = rows[i * stride + 2] as number;
-    const other = (rows[i * stride + 3] as number) * reach * reach;
-    if (other < weakest) {
-      weakest = other;
-      slot = i;
-    }
-  }
-  return slot;
+/** Read the form of the rock row starting at `o` (both backends raise it the same way). */
+export function readRockForm(rows: Float32Array, o: number, out: RockForm): RockForm {
+  out.count = rows[o + 4] as number;
+  out.seed = rows[o + 5] as number;
+  out.mineral = rows[o + 15] as number;
+  out.dirX = rows[o + 17] as number;
+  out.dirY = rows[o + 18] as number;
+  out.squash = rows[o + 19] as number;
+  out.chip = rows[o + 16] as number;
+  return out;
 }
 
 export interface LineLook {
@@ -479,7 +517,17 @@ export function pushFloorLight(
   const weight = look.intensity * look.reach * look.reach;
   let slot = frame.floorLightCount;
   if (slot >= FLOOR_LIGHT.capacity) {
-    slot = weakestLight(rows, FLOOR_LIGHT.capacity, FLOOR_LIGHT_ROW, weight);
+    let weakest = weight;
+    slot = -1;
+    for (let i = 0; i < FLOOR_LIGHT.capacity; i++) {
+      const o = i * FLOOR_LIGHT_ROW;
+      const reach = rows[o + 2] as number;
+      const other = (rows[o + 3] as number) * reach * reach;
+      if (other < weakest) {
+        weakest = other;
+        slot = i;
+      }
+    }
     if (slot < 0) {
       return;
     }
@@ -497,54 +545,19 @@ export function pushFloorLight(
   rows[o + 7] = look.shadow ?? 0;
 }
 
-/**
- * Add one swell of the floor's surge: ground `height` world units up at its middle, falling off as
- * a gaussian of `radius`, lit `light` strong in `color`. Swells out of view are skipped.
- */
-export function pushSurge(
-  frame: SceneFrame,
-  x: number,
-  y: number,
-  radius: number,
-  height: number,
-  color: Readonly<Rgb>,
-  light: number
-): void {
-  if (!frame.isVisible(x, y, radius * 2)) {
-    return;
-  }
-  if (frame.surgeCount >= frame.capacity.surges) {
-    frame.droppedSurges += 1;
-    return;
-  }
-  const o = frame.surgeCount * SURGE_ROW;
-  const d = frame.surges;
-  d[o] = x;
-  d[o + 1] = y;
-  d[o + 2] = radius;
-  d[o + 3] = height;
-  d[o + 4] = color[0] * light;
-  d[o + 5] = color[1] * light;
-  d[o + 6] = color[2] * light;
-  d[o + 7] = 0;
-  frame.surgeCount += 1;
-}
-
 /** Glow strength relative to the core for every line but the contours. */
 export const LINE_GLOW_ALPHA = 0.22;
 
 /**
  * How a ribbon's light falls across its width; the GL fragment and the Canvas 2D
- * twin both read it. The core is a hot streak down the middle: near white at full
- * heat, burning down through gold to orange as it cools.
+ * twin both read it. The core is a hot white-blue streak down the middle.
  */
 export const RIBBON_LOOK = {
   hazeFalloff: 2.6,
   hazeGain: 1.25,
-  coreFalloff: 12,
-  coreGain: 1.7,
-  core: [1, 0.84, 0.5] as Rgb,
-  coolCore: [1, 0.36, 0.06] as Rgb,
+  coreFalloff: 9,
+  coreGain: 1.9,
+  core: [1, 0.9, 0.72] as Rgb,
 } as const;
 
 /** One cross-section of a light ribbon. */
@@ -563,16 +576,9 @@ export interface RibbonKnot {
   alpha: number;
 }
 
-function writeRibbonVertex(
-  d: Float32Array,
-  o: number,
-  k: RibbonKnot,
-  side: number,
-  x: number,
-  y: number
-): void {
-  d[o] = x;
-  d[o + 1] = y;
+function writeRibbonVertex(d: Float32Array, o: number, k: RibbonKnot, side: number): void {
+  d[o] = k.x + k.nx * k.halfWidth * side;
+  d[o + 1] = k.y + k.ny * k.halfWidth * side;
   d[o + 2] = side;
   d[o + 3] = k.heat;
   d[o + 4] = k.r;
@@ -584,8 +590,6 @@ function writeRibbonVertex(
 /**
  * Add one additive ribbon segment between two knots. A ribbon is a run of
  * segments that share their knots, so it is continuous however hard its path bends.
- * On the inside of a bend tighter than the ribbon is wide an edge would run backwards and
- * fold the segment over itself; it pinches to a point there instead.
  */
 export function pushRibbonSegment(frame: SceneFrame, a: RibbonKnot, b: RibbonKnot): void {
   if (frame.ribbonSegmentCount >= frame.capacity.ribbonSegments) {
@@ -594,87 +598,11 @@ export function pushRibbonSegment(frame: SceneFrame, a: RibbonKnot, b: RibbonKno
   }
   const d = frame.ribbons;
   const o = frame.ribbonSegmentCount * RIBBON_SEGMENT_VERTICES * RIBBON_VERTEX;
-  for (let side = -1; side <= 1; side += 2) {
-    let ax = a.x + a.nx * a.halfWidth * side;
-    let ay = a.y + a.ny * a.halfWidth * side;
-    let bx = b.x + b.nx * b.halfWidth * side;
-    let by = b.y + b.ny * b.halfWidth * side;
-    if ((bx - ax) * (b.x - a.x) + (by - ay) * (b.y - a.y) < 0) {
-      ax = (ax + bx) / 2;
-      ay = (ay + by) / 2;
-      bx = ax;
-      by = ay;
-    }
-    // The corners in draw order: a right, a left, b left | a right, b left, b right.
-    if (side < 0) {
-      writeRibbonVertex(d, o, a, side, ax, ay);
-      writeRibbonVertex(d, o + RIBBON_VERTEX * 3, a, side, ax, ay);
-      writeRibbonVertex(d, o + RIBBON_VERTEX * 5, b, side, bx, by);
-    } else {
-      writeRibbonVertex(d, o + RIBBON_VERTEX, a, side, ax, ay);
-      writeRibbonVertex(d, o + RIBBON_VERTEX * 2, b, side, bx, by);
-      writeRibbonVertex(d, o + RIBBON_VERTEX * 4, b, side, bx, by);
-    }
-  }
+  writeRibbonVertex(d, o, a, -1);
+  writeRibbonVertex(d, o + RIBBON_VERTEX, a, 1);
+  writeRibbonVertex(d, o + RIBBON_VERTEX * 2, b, 1);
+  writeRibbonVertex(d, o + RIBBON_VERTEX * 3, a, -1);
+  writeRibbonVertex(d, o + RIBBON_VERTEX * 4, b, 1);
+  writeRibbonVertex(d, o + RIBBON_VERTEX * 5, b, -1);
   frame.ribbonSegmentCount += 1;
-}
-
-/** A ribbon curve is cut so that no joint turns more than this (radians), into at most `cuts`. */
-const RIBBON_CURVE = { jointTurn: 0.09, cuts: 8 } as const;
-
-const curveFrom: RibbonKnot = {
-  x: 0,
-  y: 0,
-  nx: 0,
-  ny: 1,
-  halfWidth: 0,
-  heat: 0,
-  r: 0,
-  g: 0,
-  b: 0,
-  alpha: 0,
-};
-const curveTo: RibbonKnot = { ...curveFrom };
-
-/**
- * Add the ribbon between two knots as a curve that leaves and arrives square to their normals.
- * Knots evenly spaced along a path lie far apart on a lane sweeping round the outside of its
- * bend, where straight segments would show their corners.
- */
-export function pushRibbonCurve(frame: SceneFrame, a: RibbonKnot, b: RibbonKnot): void {
-  const turn = Math.atan2(a.nx * b.ny - a.ny * b.nx, a.nx * b.nx + a.ny * b.ny);
-  const cuts = Math.min(RIBBON_CURVE.cuts, Math.ceil(Math.abs(turn) / RIBBON_CURVE.jointTurn));
-  if (cuts <= 1) {
-    pushRibbonSegment(frame, a, b);
-    return;
-  }
-  const dx = b.x - a.x;
-  const dy = b.y - a.y;
-  // The way along the ribbon is square to its normals, and the length of the end tangents is
-  // the one that turns the curve into a circular arc.
-  const way = a.ny * dx - a.nx * dy < 0 ? -1 : 1;
-  const pull = ((2 * Math.hypot(dx, dy)) / (1 + Math.cos(turn / 2))) * way;
-  Object.assign(curveFrom, a);
-  for (let cut = 1; cut <= cuts; cut++) {
-    const t = cut / cuts;
-    const t2 = t * t;
-    const t3 = t2 * t;
-    const along = 3 * t2 - 2 * t3;
-    const leave = (t3 - 2 * t2 + t) * pull;
-    const arrive = (t3 - t2) * pull;
-    const cos = Math.cos(turn * t);
-    const sin = Math.sin(turn * t);
-    curveTo.x = a.x + dx * along + a.ny * leave + b.ny * arrive;
-    curveTo.y = a.y + dy * along - a.nx * leave - b.nx * arrive;
-    curveTo.nx = a.nx * cos - a.ny * sin;
-    curveTo.ny = a.nx * sin + a.ny * cos;
-    curveTo.halfWidth = a.halfWidth + (b.halfWidth - a.halfWidth) * t;
-    curveTo.heat = a.heat + (b.heat - a.heat) * t;
-    curveTo.r = a.r + (b.r - a.r) * t;
-    curveTo.g = a.g + (b.g - a.g) * t;
-    curveTo.b = a.b + (b.b - a.b) * t;
-    curveTo.alpha = a.alpha + (b.alpha - a.alpha) * t;
-    pushRibbonSegment(frame, curveFrom, curveTo);
-    Object.assign(curveFrom, curveTo);
-  }
 }

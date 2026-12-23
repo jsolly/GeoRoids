@@ -57,7 +57,7 @@
     padding-left: env(safe-area-inset-left, 0px);
   }
 
-  /* The title's menu stage. */
+  /* The title's menu stage: a transparent canvas over a deep-space backdrop. */
   #title-stage {
     position: fixed;
     inset: 0;
@@ -65,46 +65,29 @@
     height: 100dvh;
     z-index: 0;
     pointer-events: none;
-    background: var(--palette-bg, #000011);
+    /* The launch's dive thins this backdrop (and the stage's own world) to reveal play's. */
+    --stage-veil: 1;
+    background:
+      radial-gradient(
+        ellipse 70% 60% at 62% 42%,
+        rgb(30 58 95 / calc(38% * var(--stage-veil))),
+        transparent 70%
+      ),
+      radial-gradient(
+        ellipse 50% 40% at 18% 90%,
+        rgb(76 29 149 / calc(16% * var(--stage-veil))),
+        transparent 70%
+      ),
+      color-mix(in srgb, var(--palette-bg, #000011) calc(var(--stage-veil) * 100%), transparent);
   }
 
-  /* From its first picture on, the stage paints its own sky, and its reveal opens onto play. */
-  #title-stage[data-painted] {
-    background: none;
-  }
-
-  /* After play starts, the stage stays up only to finish the launch and open onto play. */
+  /* After play starts, the stage stays up only to finish the launch and fade over the dive. */
   #title-stage[data-launching] {
     z-index: 2;
   }
 
   #title-stage[hidden] {
     display: none;
-  }
-
-  /* Until the stage paints its first picture, a lit landing pad holds the hero shot's place. */
-  .stage-window::before {
-    content: "";
-    position: absolute;
-    left: 50%;
-    top: 62%;
-    width: min(78%, 46rem);
-    aspect-ratio: 2.3;
-    translate: -50% -50%;
-    border: 1px solid rgb(45 212 191 / 55%);
-    border-radius: 50%;
-    background: radial-gradient(
-      closest-side,
-      rgb(13 27 42 / 92%) 78%,
-      rgb(45 212 191 / 28%) 97%,
-      transparent
-    );
-    box-shadow: 0 0 3.5rem 0.4rem rgb(45 212 191 / 26%);
-    pointer-events: none;
-    transition: opacity 450ms ease-out;
-  }
-  #title-stage[data-painted] ~ #gameWrapper .stage-window::before {
-    opacity: 0;
   }
 
   /* Ensure the game wrapper doesn't create black areas */

@@ -11,7 +11,8 @@ helper (`onsets.py`) and a runner's setup and workflow (`remote/`); no game code
 repository config was changed to make it work.
 
 This is a manual judging tool, not a test: nothing in `npm test`, the gate or CI
-runs it, and nothing merges on its output. It runs in real time on purpose,
+runs it, and nothing merges on its output. Except for `stepped.mjs` (see
+"Stepped recordings"), it runs in real time on purpose,
 because what it records only exists in real time: clips with the game's audio
 placed on the wall clock, frame-time numbers, an impaired network and the
 WebGL2 renderer a player sees. Because its timing varies run to run, it
@@ -283,6 +284,60 @@ since both streams are placed by measurement (section 3). Clips recorded before
 2026-12-23 on this container place sound about 0.06 s after its picture, so read
 their flash-to-onset gaps net of that. In a game clip, sound is heard 30-70 ms
 after its cue-log `t` (`remote/sound-lag.mjs`).
+
+## Stepped recordings: smooth 60 fps clips from a slow machine
+
+```bash
+node stepped.mjs --out ../harness-out/stepped --profiles desktop,phone --scenarios mine \
+  --clip-seconds 5
+```
+
+`capture.mjs` records in real time, so software rendering leaves its clips a few
+distinct pictures a second. `stepped.mjs` runs the same scenarios with the same
+pilots on a clock that only the recorder moves: each page's animation frames,
+timers, `performance.now`, `Date`, CSS animations, random draws and Web Audio,
+the pilots' own waits, and the game server (`createServerInstance({ loop:
+'manual' })`). One turn moves everything one 60th of a second, then takes the
+picture. A slow machine takes longer; the clip does not change. Nothing in
+`src/`, `server/` or `shared/` knows about it: `stepped-page.mjs` goes into the
+page before the game's scripts, and `stage-server.mjs --client DIR` steps the
+server and serves the client.
+
+It needs no stack: it builds the client (or takes `--dist DIR`, built with an
+empty `VITE_WEBSOCKET_URL`) and starts its own server on `--port` (4330).
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `--profiles`, `--scenarios`, `--pilots`, `--seed`, `--no-sound`, `--music` | as `capture.mjs`; scenario `mine` | What to record |
+| `--dpr N` | desktop 1, phone 2 | Device scale of the recorded page |
+| `--settle S` | 3 | Seconds a staged scene runs before the scenario starts, so ships have finished appearing and the launch music has faded |
+| `--clip-from S` | 0 | Where the clip starts, after the settling |
+| `--clip-seconds S` | the scenario's length | Exactly this much clip: cut off or run on |
+| `--crf N` | 14 | H.264 quality |
+
+Output is laid out as a capture's: `<profile>/clips/<scenario>.mp4`, its cue
+log, `<profile>/frames/`, and beside them `<scenario>.wav` (the sound before
+AAC) and `<scenario>.frames.jsonl` (each frame's world step, ships, rocks,
+bolts and picture hash). `stepped.json` has one report per run; its
+`clip.motion` says whether time ran evenly: `worldSteps` must be `[1]`,
+`samePicture` counts frames equal to the one before, and `boltStepsOff` counts
+bolt moves more than 10 % off the usual step.
+
+Two takes of one command decode to the same pictures (compare `clip.decoded`).
+Their sound does not match bit for bit: samples differ by a few parts in
+32,768, below hearing, so `clip.samples` and the AAC hash differ every time.
+
+A clip's sound is taken one frame later than its picture, because the game
+holds each impact's sound for the frame a real screen needs to show it, and a
+recorded frame is seen at once. What is left after that is the game's own: see
+the leading silence of its decoded MP3s before calling a hit late.
+
+**What it cannot show.** Real frame times, stalls, the quality governor and
+input lag (every frame takes exactly 1/60 s by construction), and play over a
+network (every message arrives by the next frame). Use `perf.mjs`, `sync.mjs`
+and `capture.mjs` for those. The pilots also react faster than live ones, whose
+waits stretch on a slow machine, so moments fall at other times than in a
+capture.
 
 ## 4. Blind comparison sets
 

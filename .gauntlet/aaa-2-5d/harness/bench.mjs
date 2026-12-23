@@ -6,6 +6,7 @@ import process from 'node:process';
 import { Session } from './session.mjs';
 import { restartServer } from './stack.mjs';
 import { summarizeFrames } from './perf.mjs';
+import { pictureRate } from './remote/picture.mjs';
 import { sleep } from './util.mjs';
 const require = createRequire(join(process.cwd(), 'package.json'));
 const { chromium } = require('playwright');
@@ -39,6 +40,10 @@ const V = {
   egl: { blindCrew: true, args: ['--use-gl=angle', '--use-angle=gl-egl', '--ignore-gpu-blocklist'], env: { LIBGL_ALWAYS_SOFTWARE: '1' } },
   fullegl: { blindCrew: true, launch: { channel: 'chromium' }, args: ['--use-gl=angle', '--use-angle=gl-egl', '--ignore-gpu-blocklist'], env: { LIBGL_ALWAYS_SOFTWARE: '1' } },
   lvp: { blindCrew: true, launch: { channel: 'chromium' }, args: ['--use-angle=vulkan', '--enable-features=Vulkan', '--disable-vulkan-surface', '--ignore-gpu-blocklist'] },
+  shellall: { args: ['--use-angle=metal'] },
+  shellblind: { blindCrew: true, args: ['--use-angle=metal'] },
+  headed: { blindCrew: true, launch: { headless: false }, args: ['--use-angle=metal'] },
+  headedall: { launch: { headless: false }, args: ['--use-angle=metal'] },
   fullnovideo: { blindCrew: true, noVideo: true, launch: { channel: 'chromium' } },
   metal: { blindCrew: true, launch: { channel: 'chromium' }, args: ['--use-angle=metal', '--ignore-gpu-blocklist', '--enable-gpu'] },
   shellmetal: { blindCrew: true, args: ['--use-angle=metal', '--ignore-gpu-blocklist', '--enable-gpu'] },
@@ -88,7 +93,7 @@ for (const name of process.argv.slice(2)) {
     row.cpuPct = use;
     await s.capture('still');
   } catch (e) { row.error = String(e).slice(0, 400); }
-  try { const c = await s?.close(); row.audioBytes = c?.audio?.results?.map((x) => x.bytes); row.errors = Object.values(c?.errors ?? {}).flat().slice(0, 3); } catch (e) { row.closeError = String(e).slice(0, 200); }
+  try { const c = await s?.close(); if (c?.video) { const { changes, ...r } = pictureRate(c.video); row.picture = r; } row.audioBytes = c?.audio?.results?.map((x) => x.bytes); row.errors = Object.values(c?.errors ?? {}).flat().slice(0, 3); } catch (e) { row.closeError = String(e).slice(0, 200); }
   row.totalS = (Date.now() - t0) / 1000;
   console.log(JSON.stringify(row));
   appendFileSync(join(outDir, 'bench.jsonl'), `${JSON.stringify(row)}\n`);

@@ -2,7 +2,14 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command",
+      "id": "command-desktop",
+      "case": "desktop",
+      "runner": "macos-15",
+      "minutes": 25
+    },
+    {
+      "id": "command-phone",
+      "case": "phone",
       "runner": "macos-15",
       "minutes": 25
     }
@@ -10,6 +17,6 @@
   "stack": true,
   "stackArgs": [],
   "collect": "bench-out",
-  "command": "node $HARNESS_DIR/bench.mjs base solo blind full metal shellmetal metalall fullnovideo",
-  "target": "704848ab953ce4c0a3402b9b8c7bdfebbe429ddb"
+  "command": "PROFILE=$REMOTE_CASE node $HARNESS_DIR/bench.mjs shellblind shellall headed headedall",
+  "target": "d267f189a0f0539e9c5e824f625e55f48e96f260"
 }

@@ -3,13 +3,13 @@
   "jobs": [
     {
       "id": "command",
-      "runner": "macos-15",
-      "minutes": 15
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
     }
   ],
-  "stack": true,
+  "stack": false,
   "stackArgs": [],
   "collect": "sout",
-  "command": "node repro.mjs",
-  "target": "f7d1bd528183bb1c29aad082bc8cc90a25303b4c with uncommitted edits"
+  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles desktop --scenarios fly-turns --settle 0 --clip-seconds 5",
+  "target": "f7d1bd528183bb1c29aad082bc8cc90a25303b4c"
 }

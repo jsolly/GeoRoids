@@ -1,15 +1,14 @@
 import type { GameEngine } from '../../server/core/GameEngine';
 import type { AsteroidData, AsteroidMaterial, Position } from '../../shared-types';
 
-/** A rock, round unless given an outline and still unless given a spin; `size` is the radius ships and lasers meet. */
+/** A round rock, still unless given a spin; `size` is the radius ships and lasers meet. */
 export function rock(
   id: string,
   material: AsteroidMaterial,
   size: number,
   position: Position,
   velocity: Position = { x: 0, y: 0 },
-  spin = 0,
-  outline: readonly number[] = [1, 1, 1, 1, 1, 1, 1, 1]
+  spin = 0
 ): AsteroidData {
   return {
     id,
@@ -23,8 +22,8 @@ export function rock(
     angularVelocity: spin,
     health: 400,
     maxHealth: 400,
-    vertices: outline.length,
-    offsets: [...outline],
+    vertices: 8,
+    offsets: [1, 1, 1, 1, 1, 1, 1, 1],
   };
 }
 

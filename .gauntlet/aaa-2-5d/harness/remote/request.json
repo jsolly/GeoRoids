@@ -2,15 +2,13 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-desktop",
-      "case": "desktop",
+      "id": "command",
       "runner": "macos-15",
-      "minutes": 40
+      "minutes": 45
     }
   ],
-  "stack": false,
-  "stackArgs": [],
-  "collect": "pout",
-  "command": "BASE_SHA=937f940b1930905bd9ec30ec35d0f3e433732356 bash .gauntlet/aaa-2-5d/harness/abbench.sh",
-  "target": "217718a88ef695a04765b701ebf12cb0e1a188ae"
+  "collect": "diag",
+  "command": "node \"$HARNESS_DIR/diag.mjs\"",
+  "askedAt": 1798058606592,
+  "target": "af7cf0c05fe6ef57e41bad2cbc4eebfd50dd64cf"
 }

@@ -11,12 +11,7 @@ import {
   sectorHostsColossal,
 } from '../../shared/asteroidScale';
 import { DAMAGE, DEPOSIT_FIELD, ROID } from '../../shared/constants/gameplay';
-import {
-  createHeightfield,
-  type Heightfield,
-  type SurfaceSample,
-  sampleSurface,
-} from '../../shared/heightfield';
+import { createHeightfield, sampleGradient, sampleHeight } from '../../shared/heightfield';
 import { SURGE_RIM_CLEARANCE, sectorHostsSurge } from '../../shared/surgeRock';
 import { TERRAIN } from '../../shared/terrainConfig';
 import { WORLD } from '../../shared/world';
@@ -27,17 +22,6 @@ const SECTOR_EDGE_EPSILON = 1e-6;
 /** Richness samples per sector axis; the mean sets the sector's slot count. */
 const DENSITY_SAMPLES = 4;
 const PLACEMENT_TRIES = 8;
-
-let terrain: Heightfield | null = null;
-
-/** The terrain deposits are laid on, kept between sectors of one world. */
-function layoutTerrain(seed: number): Heightfield {
-  if (terrain?.seed !== seed) {
-    terrain = createHeightfield(seed, { radius: WORLD.radius });
-  }
-  return terrain;
-}
-
 function lattice(seed: number, x: number, y: number): number {
   let hash = Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ Math.imul(seed, 1274126177);
   hash = Math.imul(hash ^ (hash >>> 13), 1103515245);
@@ -110,25 +94,6 @@ function outline(material: AsteroidMaterial, random: RNGService): number[] {
   );
 }
 
-/**
- * No rock near the launch point drifts across the clear ground round it: one whose straight path
- * would enter that ground heads the other way instead. Runs once every rock has its place.
- */
-function turnDriftersFromLaunch(rocks: AsteroidData[]): void {
-  for (const { position, velocity, size } of rocks) {
-    const inward = position.x * velocity.x + position.y * velocity.y;
-    if (
-      inward < 0 &&
-      Math.hypot(position.x, position.y) < DEPOSIT_FIELD.LAUNCH_CALM_OUTER &&
-      Math.abs(position.x * velocity.y - position.y * velocity.x) <
-        (DEPOSIT_FIELD.LAUNCH_CLEARANCE + size) * Math.hypot(velocity.x, velocity.y)
-    ) {
-      velocity.x = -velocity.x;
-      velocity.y = -velocity.y;
-    }
-  }
-}
-
 /** Keep intact pinball pockets off sector edges. */
 function placeReflectiveClusters(rocks: AsteroidData[], x: number, y: number): void {
   const groups = new Map<string, AsteroidData[]>();
@@ -160,13 +125,9 @@ function placeReflectiveClusters(rocks: AsteroidData[], x: number, y: number): v
         )
       ),
     };
-    // At the circular rim and beside the launch point, keep the original group rather than
-    // placing a pocket partly outside the playable world or over Town Square.
-    const fromLaunch = Math.hypot(center.x, center.y);
-    if (
-      fromLaunch + extent > WORLD.radius ||
-      fromLaunch - extent < DEPOSIT_FIELD.LAUNCH_CLEARANCE
-    ) {
+    // At the circular rim, keep the original group rather than placing a
+    // pocket partly outside the playable world.
+    if (Math.hypot(center.x, center.y) + extent > WORLD.radius) {
       continue;
     }
     for (const [index, placement] of layoutReflectiveCluster(center).entries()) {
@@ -295,9 +256,8 @@ export function sectorDeposits(seed: number, x: number, y: number): AsteroidData
     // Keep the launch area navigable; nearby deposits still fit inside the first
     // scan. Sectors meet at the origin, so a radial push never changes sector.
     const fromLaunch = Math.hypot(position.x, position.y);
-    const clear = DEPOSIT_FIELD.LAUNCH_CLEARANCE + size;
-    if (fromLaunch < clear) {
-      const scale = clear / Math.max(fromLaunch, 1e-6);
+    if (fromLaunch < DEPOSIT_FIELD.LAUNCH_CLEARANCE) {
+      const scale = DEPOSIT_FIELD.LAUNCH_CLEARANCE / Math.max(fromLaunch, 1e-6);
       position = { x: position.x * scale, y: position.y * scale };
     }
     rocks.push({
@@ -320,17 +280,16 @@ export function sectorDeposits(seed: number, x: number, y: number): AsteroidData
   seedAsteroidPhenomena(rocks);
   placeReflectiveClusters(rocks, x, y);
   placeColossalDeposit(rocks, x, y, seed);
-  turnDriftersFromLaunch(rocks);
   if ((Math.abs(x) + Math.abs(y)) % 4 === 0) {
-    const field = layoutTerrain(seed);
-    const surface: SurfaceSample = { height: 0, slopeX: 0, slopeY: 0 };
+    const terrain = createHeightfield(seed, { radius: WORLD.radius });
     for (const rock of rocks) {
       if (rock.phenomenon || rock.material === 'crystal') {
         continue;
       }
-      const value = sampleSurface(field, rock.position.x, rock.position.y, surface).height;
+      const value = sampleHeight(terrain, rock.position.x, rock.position.y);
       const height = Math.round(value / TERRAIN.CONTOUR_INTERVAL) * TERRAIN.CONTOUR_INTERVAL;
-      const magnitude = Math.hypot(surface.slopeX, surface.slopeY);
+      const gradient = sampleGradient(terrain, rock.position.x, rock.position.y, 0.25);
+      const magnitude = Math.hypot(gradient.x, gradient.y);
       if (magnitude < 1e-8 || Math.abs(height - value) / magnitude > 24) {
         continue;
       }

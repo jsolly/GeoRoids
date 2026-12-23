@@ -1,9 +1,5 @@
 import type { AsteroidData, Position, ToolTargetPose } from '../shared-types';
-import {
-  asteroidPolygonPoints,
-  findNearestAsteroidImpact,
-  isMirrorRock,
-} from './asteroidReflection';
+import { asteroidPolygonPoints, findNearestAsteroidImpact } from './asteroidReflection';
 import { findWorldBoundaryImpact } from './boundary';
 
 /** Shift the shot's origin into the target's end-of-frame coordinates. */
@@ -75,10 +71,7 @@ function movingEdgeContact(
 export function movingAsteroidContact(
   start: Position,
   end: Position,
-  asteroid: Pick<
-    AsteroidData,
-    'id' | 'position' | 'size' | 'rotation' | 'vertices' | 'offsets' | 'phenomenon'
-  >,
+  asteroid: Pick<AsteroidData, 'id' | 'position' | 'size' | 'rotation' | 'vertices' | 'offsets'>,
   previous: ToolTargetPose = asteroid.position
 ): number | undefined {
   const relativeStart = relativeFlightStart(start, asteroid.position, previous);
@@ -86,8 +79,7 @@ export function movingAsteroidContact(
     Math.sin(asteroid.rotation - (previous.rotation ?? asteroid.rotation)),
     Math.cos(asteroid.rotation - (previous.rotation ?? asteroid.rotation))
   );
-  // A hit circle looks the same however it turned; only a mirror rock's faces sweep.
-  if (!isMirrorRock(asteroid) || Math.abs(delta) < 1e-9) {
+  if (Math.abs(delta) < 1e-9) {
     const length = Math.hypot(end.x - relativeStart.x, end.y - relativeStart.y);
     const impact = findNearestAsteroidImpact(relativeStart, end, [asteroid]);
     return impact && length > 0 ? impact.distance / length : undefined;

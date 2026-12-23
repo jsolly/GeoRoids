@@ -1,3 +1,4 @@
+import type { Position } from '../../shared-types';
 import type {
   ContourSegments,
   ContourSegment as Segment,
@@ -155,6 +156,79 @@ function segmentsIn(
     }
   }
   return found;
+}
+
+/**
+ * The point of any level's lines nearest (`x`, `y`), or null when there are none. `penalty` is
+ * added to the square of a point's distance, so a caller can prefer some points to others.
+ * Searches outward cell by cell and stops where nothing farther can be nearer.
+ */
+export function nearestContourPoint(
+  levels: readonly ContourLevel[],
+  x: number,
+  y: number,
+  penalty: (x: number, y: number) => number
+): Position | null {
+  const column = cellOf(x);
+  const row = cellOf(y);
+  let rings = -1;
+  for (let ordinal = 0; ordinal < levels.length; ordinal++) {
+    const index = indexFor(levels, ordinal);
+    if (index && index.columns > 0) {
+      const across = Math.max(column - index.minX, index.maxX - column);
+      rings = Math.max(rings, across, row - index.minY, index.maxY - row);
+    }
+  }
+  let nearest = Infinity;
+  const found = { x: 0, y: 0 };
+  for (let ring = 0; ring <= rings; ring++) {
+    for (let ordinal = 0; ordinal < levels.length; ordinal++) {
+      const { segments } = levels[ordinal] as ContourLevel;
+      const index = indexFor(levels, ordinal) as LevelIndex;
+      const { starts, ordinals, columns, minX, maxX, minY, maxY } = index;
+      for (let cy = Math.max(minY, row - ring); cy <= Math.min(maxY, row + ring); cy++) {
+        const whole = Math.abs(cy - row) === ring;
+        for (let cx = column - ring; cx <= column + ring; cx += whole ? 1 : ring * 2) {
+          if (cx < minX || cx > maxX) {
+            continue;
+          }
+          const cell = (cy - minY) * columns + cx - minX;
+          const to = starts[cell + 1] as number;
+          for (let at = starts[cell] as number; at < to; at++) {
+            const segment = ordinals[at] as number;
+            const ax = segments.coordinate(segment, 0);
+            const ay = segments.coordinate(segment, 1);
+            const dx = segments.coordinate(segment, 2) - ax;
+            const dy = segments.coordinate(segment, 3) - ay;
+            const square = dx * dx + dy * dy;
+            const along = square > 0 ? ((x - ax) * dx + (y - ay) * dy) / square : 0;
+            const share = Math.max(0, Math.min(1, along));
+            const px = ax + dx * share;
+            const py = ay + dy * share;
+            const distance = (px - x) ** 2 + (py - y) ** 2;
+            if (distance < nearest) {
+              const score = distance + penalty(px, py);
+              if (score < nearest) {
+                nearest = score;
+                found.x = px;
+                found.y = py;
+              }
+            }
+          }
+        }
+      }
+    }
+    const searched = Math.min(
+      x - (column - ring) * CELL_SIZE,
+      (column + ring + 1) * CELL_SIZE - x,
+      y - (row - ring) * CELL_SIZE,
+      (row + ring + 1) * CELL_SIZE - y
+    );
+    if (nearest <= searched * searched) {
+      break;
+    }
+  }
+  return nearest < Infinity ? found : null;
 }
 
 /** Each consumer retains one rectangle per level without competing with other queries. */

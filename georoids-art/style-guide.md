@@ -405,10 +405,12 @@ corner-anchored and quieter than the ships; there is no giant centered score.
   blow that matters (any meteor, or a rock that would down the pilot or knock
   150 ore out of the hold) is called before it lands: a red line to where they
   meet, the seconds left, the screen edge warming on that side, one solid plate
-  at the top that says what is at stake, and a tone that climbs. Rocks that
-  would only down the pilot together count as one blow. Calls keep seconds
-  apart, so a thick field never cries wolf. Every other rock on course gets an
-  arc on the ship and a glow on its struck side, and nothing more.
+  at the top that says what it could cost, and a tone that climbs. Rocks that
+  would only down the pilot together count as one blow. Calls keep seconds apart
+  and never open with too little time left to steer, and the hull-critical plate
+  speaks once until the hull is repaired, so a thick field never cries wolf.
+  Every other rock on course gets an arc on the ship and a glow on its struck
+  side, and nothing more.
 - **Meteors are bodies.** A meteor is a solid, lit, burning rock drawn at its hit
   size with a tapering tail behind its flight, never a ring or an outline.
 - **Radar tiers.** Crew, the nearest furnace and threats come first: largest,

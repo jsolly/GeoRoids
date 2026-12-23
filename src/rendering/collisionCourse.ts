@@ -50,6 +50,8 @@ export interface CollisionThreat {
   live: boolean;
   /** Milliseconds the course has met the hull without a break. */
   held: number;
+  /** Milliseconds what it would take has been worth calling, without a break. */
+  worthFor: number;
 }
 
 /** A blow this heavy is a crash and closes an arc on the ship; a lighter knock only lights the rock. */
@@ -58,7 +60,10 @@ export const HEAVY_THREAT = 20;
 const WARNING_SECONDS = { meteor: 3.2, crash: 1.5, knock: 0.8 } as const;
 /** A rock that would spill at least this much ore is worth a call. */
 const CALL_ORE = 150;
-/** A rock's course must hold this long before it is called out loud: steering past it is not a crash. */
+/**
+ * A rock's course and what it would take must hold this long before it is called out loud: steering
+ * past it is not a crash, and two rocks that line up for an instant are not one blow.
+ */
 const CALL_CONFIRM_MS = 220;
 /** Damage doubles at a fixed speed, so a blow this close under it is told as the harder one. */
 const SPEED_MARGIN = 1.08;
@@ -69,8 +74,8 @@ const SPEED_MARGIN = 1.08;
 const EASED_OFF = 0.3;
 /** Rocks that land this soon after the first are told as one blow. */
 const TOGETHER_SECONDS = 0.7;
-/** With less time than this left a call only talks over the blow: too late to steer. */
-const CALL_LEAST_SECONDS = 0.4;
+/** With less time than this left a call only talks over the blow: too late to read it and steer. */
+const CALL_LEAST_SECONDS = 0.8;
 /** Two calls for rocks are at least this far apart. */
 const CALL_GAP_MS = 2000;
 /** Calls for cargo alone are this few in any such stretch; one that would down the pilot may add to them. */
@@ -288,6 +293,7 @@ class CollisionCourse {
         level: 0,
         live: true,
         held: 0,
+        worthFor: 0,
       };
       this.known.set(id, threat);
     }
@@ -343,7 +349,10 @@ class CollisionCourse {
     this.ordered.sort((a, b) => a.seconds - b.seconds || a.id.localeCompare(b.id));
     this.priceTogether(local);
     for (const threat of this.ordered) {
-      threat.called ||= threat.live && this.worthCalling(threat, now);
+      const { downs, ore } = threat.stakes;
+      const worth = threat.live && (threat.kind === 'meteor' || downs || ore >= CALL_ORE);
+      threat.worthFor = worth ? threat.worthFor + elapsed : 0;
+      threat.called ||= worth && this.mayCall(threat, now);
     }
   }
 
@@ -362,24 +371,22 @@ class CollisionCourse {
     }
   }
 
-  /** Whether to say this one out loud, which a rock may only do after a gap since the last. */
-  private worthCalling(threat: CollisionThreat, now: number): boolean {
+  /** Whether to say this one out loud now, which a rock may only do after a gap since the last. */
+  private mayCall(threat: CollisionThreat, now: number): boolean {
     if (threat.kind === 'meteor') {
       return true;
     }
-    const { downs, ore } = threat.stakes;
-    if (
-      threat.held < CALL_CONFIRM_MS ||
-      threat.seconds < CALL_LEAST_SECONDS ||
-      !(downs || ore >= CALL_ORE)
-    ) {
+    if (threat.worthFor < CALL_CONFIRM_MS || threat.seconds < CALL_LEAST_SECONDS) {
       return false;
     }
     while (now - (this.rockCalls[0] ?? now) > CALL_WINDOW_MS) {
       this.rockCalls.shift();
     }
     const last = this.rockCalls.at(-1) ?? Number.NEGATIVE_INFINITY;
-    if (now - last < CALL_GAP_MS || (!downs && this.rockCalls.length >= CALLS_PER_WINDOW)) {
+    if (
+      now - last < CALL_GAP_MS ||
+      (!threat.stakes.downs && this.rockCalls.length >= CALLS_PER_WINDOW)
+    ) {
       return false;
     }
     this.rockCalls.push(now);

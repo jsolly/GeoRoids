@@ -8,14 +8,15 @@ const SLAM_MS = 170;
 const SHAKE_MS = 300;
 const FADE_MS = 320;
 
-/** The plate says it once per blow and leaves; the ship's red arc and the panel keep saying it. */
+/** The plate says it once and leaves; the ship's red arc and the panel keep saying it. */
 const SAY_MS = 1150;
 
 /**
- * The hull call-out: one more blow and the ship is down. Each blow that leaves the hull critical
- * slams a lit plate in at the top centre for about a second, with a wide gauge and the hull that
- * is left as one large figure; then the ship's own arc and the pilot panel carry it. Lighter
- * damage never opens it. The call before a crash (`IncomingAlert`) takes the same place and always
+ * The hull call-out: one more blow and the ship is down. The blow that takes the hull into the
+ * critical band slams a lit plate in at the top centre for about a second, with a wide gauge and
+ * the hull that is left as one large figure; then the ship's own arc and the pilot panel carry it.
+ * It speaks again only once the hull has been repaired out of the band. Lighter damage never opens
+ * it. The call before a crash (`IncomingAlert`) takes the same place and always
  * wins it.
  */
 export class HullAlert {
@@ -31,11 +32,12 @@ export class HullAlert {
       this.health = pilot.alive ? pilot.health : Number.NaN;
       return;
     }
-    if (pilot.health < this.health) {
+    const critical = pilot.maxHealth * HULL_CRITICAL;
+    if (pilot.health < critical && this.health >= critical) {
       this.hitAt = now;
     }
     this.health = pilot.health;
-    const wanted = pilot.health / pilot.maxHealth < HULL_CRITICAL && now - this.hitAt < SAY_MS;
+    const wanted = pilot.health < critical && now - this.hitAt < SAY_MS;
     if (wanted) {
       if (Number.isNaN(this.shownAt)) {
         this.shownAt = now;

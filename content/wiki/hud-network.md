@@ -20,7 +20,7 @@ Every pilot has one color for the whole session: you are teal, and partners take
 
 Red always means your own danger. A rock you are about to hit glows red on the side you will meet, and an arc closes on your ship. A meteor, or rocks that would down you or knock out a good share of your ore, also opens a plate at the top that says the most it could cost, such as **Could cost 250 ore**, with the seconds left and a climbing tone. Turn off the line and all of it clears.
 
-A hit rings your ship red, points a red crescent at what hit you and throws out what it took, **HULL**, **ORE** or both, as large as the blow was heavy. [Your ore pays before your hull does](/wiki/#loot-growth), and the pieces it knocked loose lie near you to scoop back up. A blow that leaves you below 30% flashes **Hull critical** at the top.
+A hit rings your ship red, points a red crescent at what hit you and throws out what it took, **HULL**, **ORE** or both, as large as the blow was heavy. [Your ore pays before your hull does](/wiki/#loot-growth), and the pieces it knocked loose lie near you to scoop back up. The blow that takes you below 30% flashes **Hull critical** at the top, once until you are repaired.
 
 The pilot panel, top left, shows your kit, banked points, stored silk once you have any, hull, ore in the hold and the charge of the tool you have equipped; while towing it names the furnace to deliver to and how far the rock still has to go, or **In the zone** once only the rock is still outside. While you mine, the ore row wears the rock's mineral and a line under it burns down with the rock. Every hull gauge turns amber below 55% and red below 30%, when an alarm repeats; a fresh spawn shield brightens the hull bar and wraps your ship in a bubble.
 

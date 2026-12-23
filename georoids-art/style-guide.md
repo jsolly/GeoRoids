@@ -337,7 +337,8 @@ play uses it.
   go cold. When the last module seats they light, flare aft and settle to an
   idle, so a refit ends on the ship waking up.
 - **Opening shot.** The hangar opens on a short push in while the turntable brings
-  the ship round. Reduced motion skips it and the flare.
+  the ship round to its three-quarter view; every new subject gets a shorter one.
+  Reduced motion skips it and the flare.
 - **Title stage.** The model sits on a measured grid with fore and port axis
   labels, in GeoRoids' colors, over the contour floor or the dark backdrop; the
   labels are lines on the deck that turn with the model.

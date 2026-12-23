@@ -68,7 +68,9 @@ const HANGAR_MOTION = {
   /** The turntable brings a chosen module round on this one. */
   turnEaseMs: 160,
   /** A selected module fills this share of the clear rect; the hull stands round it. */
-  selectFill: 1.12,
+  selectFill: 0.92,
+  /** The three-quarter view every subject arrives at. */
+  homeYaw: -0.62,
   /** The opening shot: how far back the camera starts, and how far the turntable turns. */
   openDistance: 1.55,
   openYaw: 0.75,
@@ -216,7 +218,7 @@ export class HangarStage {
   private finalSeatAt = -Infinity;
   /** Moments to voice, by stage time; `lead` is how much sooner, in real ms, a sound must start. */
   private pending: { at: number; lead?: number; event: StageEvent }[] = [];
-  private yaw = -0.62;
+  private yaw: number = HANGAR_MOTION.homeYaw;
   elevation = (32 * Math.PI) / 180;
   private lastTurnAt = -Infinity;
   private lastFrameAt: number | null = null;
@@ -225,6 +227,8 @@ export class HangarStage {
   hoverSlot: LoadoutSlot | null = null;
   private selected: LoadoutSlot | null = null;
   private yawGoal: number | null = null;
+  /** How far back the next frame starts the camera, as a multiple of its framing; null leaves it. */
+  private pullBack: number | null = null;
   /** The opening shot is running, on its own slower ease. */
   private opening = false;
   private readonly vp = new Float32Array(16);
@@ -324,15 +328,21 @@ export class HangarStage {
     this.lit = 1;
   }
 
-  /** The opening shot: the camera starts back and pushes in while the turntable comes round. */
-  arrive(): void {
+  /**
+   * A new subject's entrance: the camera starts back and pushes in while the
+   * turntable brings it round to its three-quarter view. `share` is how much of
+   * the hangar's full opening shot it gets.
+   */
+  arrive(share: number): void {
+    this.yaw = HANGAR_MOTION.homeYaw;
+    this.yawGoal = null;
     if (this.reducedMotion()) {
       return;
     }
-    this.camera.distance = -1;
+    this.pullBack = 1 + (HANGAR_MOTION.openDistance - 1) * share;
     this.opening = true;
     this.yawGoal = this.yaw;
-    this.yaw -= HANGAR_MOTION.openYaw;
+    this.yaw -= HANGAR_MOTION.openYaw * share;
   }
 
   /** How far the last seat's ignition has flared, 0..1. */
@@ -709,14 +719,15 @@ export class HangarStage {
     const focus = this.focus ?? { x: 0, y: 0, width, height };
     const tanHalf = Math.tan((HANGAR_MOTION.fovDegrees * Math.PI) / 180 / 2);
     const goal = this.cameraGoal(focus, tanHalf, height);
-    if (this.camera.distance < 0) {
+    if (this.pullBack !== null) {
       const [x, y, z] = goal.at;
       this.camera = {
         x,
         y,
         z,
-        distance: goal.distance * HANGAR_MOTION.openDistance,
+        distance: goal.distance * this.pullBack,
       };
+      this.pullBack = null;
     }
     this.opening &&= this.yawGoal !== null;
     const frameEase = this.opening ? HANGAR_MOTION.openEaseMs : HANGAR_MOTION.frameEaseMs;

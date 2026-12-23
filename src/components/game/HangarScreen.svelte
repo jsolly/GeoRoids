@@ -374,7 +374,7 @@
           <button type="button" aria-label="Turn left" onclick={() => controller?.turn(-0.4)}>
             ⟲
           </button>
-          <p class="nameplate">
+          <p class="nameplate" hidden={slotView !== undefined && slotView !== null}>
             <strong>
               {view.tab === 'ship' ? view.kitName : (item?.name ?? TAB_LABEL[view.tab])}
             </strong>
@@ -729,12 +729,17 @@
     left: 50%;
   }
   /* The name of what stands on the stage, between the two turn keys. */
+  .nameplate[hidden] {
+    display: grid;
+    visibility: hidden;
+  }
   .nameplate {
     display: grid;
     justify-items: center;
     align-content: center;
     min-width: 13rem;
     margin: 0;
+    padding-inline: 0.9rem;
     line-height: 1.05;
     text-align: center;
     text-shadow: 0 1px 10px rgb(4 8 20 / 90%);
@@ -1235,6 +1240,11 @@
     .modules .panel-label,
     .module-card .module-role {
       display: none;
+    }
+    /* Every system on one phone screen, under the ship. */
+    .systems :global(.stat-bars) {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      column-gap: 1rem;
     }
     .systems.is-behind {
       display: none;

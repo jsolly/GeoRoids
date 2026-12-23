@@ -221,13 +221,13 @@ export class HangarStageController {
         previous.kitId !== subject.kitId ||
         previous.utility !== subject.utility
       ) {
-        this.stage.clear();
+        this.enter(previous === null);
       }
     } else {
       this.model = buildItemModel(subject.model);
       look = { ...HANGAR_LOOK, identity: subject.identity };
       this.grid = { metres: 1, spacing: 1 / 3 };
-      this.stage.clear();
+      this.enter(previous === null);
     }
     this.renderer.setStage({
       pedestal: stagePedestal(
@@ -238,14 +238,17 @@ export class HangarStageController {
       bay: stageBay(STAGE_FLOOR_Z),
     });
     this.renderer.setLook(look);
-    if (previous === null) {
-      this.stage.arrive();
-    }
     this.stage.identity = look.identity;
     this.stage.glow = look.glow;
     if (this.stage.setModel(this.model, now)) {
       playCue('hangar-swap');
     }
+  }
+
+  /** Bring a different subject onto the stage; the hangar opening gets the full shot. */
+  private enter(opening: boolean): void {
+    this.stage.clear();
+    this.stage.arrive(opening ? 1 : 0.4);
   }
 
   setExploded(exploded: boolean): void {

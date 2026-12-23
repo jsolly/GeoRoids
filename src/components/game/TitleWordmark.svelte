@@ -34,6 +34,10 @@
         </text>
       </clipPath>
     </defs>
+    <!-- The teal light the letters stand in, showing as a lit edge under the gold. -->
+    <text x="4" y="79" textLength="410" lengthAdjust="spacingAndGlyphs" class="letters halo">
+      {word}
+    </text>
     {#each depths as depth (depth)}
       <text
         x={4 + depth * 0.7}
@@ -65,9 +69,8 @@
 <style>
   .wordmark {
     display: block;
-    width: min(100%, 26rem);
-    margin-inline: auto;
-    filter: drop-shadow(0 10px 22px rgb(0 0 0 / 55%)) drop-shadow(0 0 18px rgb(252 211 77 / 18%));
+    width: 100%;
+    filter: drop-shadow(0 8px 18px rgb(0 0 0 / 60%)) drop-shadow(0 0 14px rgb(45 212 191 / 45%));
   }
   .wordmark svg {
     display: block;
@@ -80,6 +83,13 @@
     font-size: 92px;
     font-weight: 700;
     letter-spacing: -1px;
+  }
+  .halo {
+    fill: #0f766e;
+    stroke: #2dd4bf;
+    stroke-width: 7px;
+    stroke-linejoin: bevel;
+    opacity: 0.9;
   }
   .face {
     stroke: #7c2d12;
@@ -103,7 +113,7 @@
   }
   @media (max-width: 760px) {
     .wordmark {
-      width: min(100%, 20rem);
+      width: min(62vw, 20rem);
     }
   }
   @media (prefers-reduced-motion: reduce) {

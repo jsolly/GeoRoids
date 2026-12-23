@@ -14,7 +14,6 @@ import type {
 } from '../../shared-types';
 import { updateRouteMusic } from '../audio/routeMusic';
 import { updateShipLoops } from '../audio/shipLoops';
-import { playCue } from '../audio/soundEngine';
 import { bindGameAudio, resetGameAudio } from '../audio/spatialAudio';
 import { mountSpiderScore } from '../audio/spiderScore';
 import { playDeliveryAccepted, playRockDestroyed, resetWorldSounds } from '../audio/worldSounds';
@@ -30,7 +29,6 @@ import { playLocalHaptic } from '../fx/haptics';
 import { resetDesktopMouse } from '../input/mouse';
 import { updateMovementLock } from '../input/movementLock';
 import { tickTouchControls } from '../input/touchControls';
-import { advanceMeteors } from '../network/meteorField';
 import { resolveLocalShipContacts } from '../network/prediction/localShipContacts';
 import type { MotionReport } from '../network/prediction/motionDiagnostics';
 import type { RockFrame } from '../network/prediction/rockMotion';
@@ -54,17 +52,14 @@ import {
   resetWorldScene,
 } from '../rendering/canvas';
 import { canvasManager } from '../rendering/canvasSurface';
-import { crewCallsigns } from '../rendering/crewCallsigns';
-import { noteCrewHaul } from '../rendering/hud/crewHaul';
 import { noteLocalDelivery } from '../rendering/hud/hudFx';
-import { HUD_INK } from '../rendering/hud/hudStyle';
-import { noteCrewChip, noteLocalChip } from '../rendering/hud/rockTarget';
+import { noteLocalChip } from '../rendering/hud/rockTarget';
 import { getPreferredLoadout, launchNotice } from '../runtime/shipLoadout';
 import { getSelectedShipKitId } from '../runtime/shipSelection';
 import { syncCargoFullHint } from '../ui/cargoFullHint';
 import { mountFurnaceTravelPrompt, syncFurnaceTravelPrompt } from '../ui/furnaceTravelPrompt';
 import { isPlayCovered, setLaunchHold, setPlayView } from '../ui/uiUtils';
-import { bindUniverseMapField } from '../ui/universeMap';
+import { bindUniverseMapField, clearMapArtwork } from '../ui/universeMap';
 import { logger } from '../utils/Logger';
 import { GameStateManager } from './services/GameStateManager';
 import { InputManager } from './services/InputManager';
@@ -181,6 +176,7 @@ export class GameController {
   detachRuntime(): void {
     resetWorldScene();
     resetWorldSounds();
+    clearMapArtwork();
     this.joinGeneration++;
     this.gameStateManager.setIsGameRunning(false);
     this.runtimeListeners?.abort();
@@ -376,8 +372,6 @@ export class GameController {
       presentRockHit(roid, event.position);
       if (event.shooterId === this.networkManager.getLocalPlayerId()) {
         noteLocalChip(roid.id, event.material ?? roid.material, event.wear ?? 0);
-      } else {
-        noteCrewChip(roid.id, event.shooterId);
       }
     }
   };
@@ -405,24 +399,12 @@ export class GameController {
       (item) => item.playerId === this.networkManager.getLocalPlayerId()
     );
     if (!reward) {
-      // A crewmate fed the shared build order: say who, and sound it, so their haul is the crew's.
-      const carrier = delivery.rewards[0];
-      if (carrier !== undefined) {
-        noteCrewHaul({
-          name: carrier.playerName,
-          color: crewCallsigns.colorOf(carrier.playerId, HUD_INK.teammate),
-          material: delivery.material,
-          points: delivery.rewards.reduce((sum, item) => sum + item.points, 0),
-          position: delivery.position,
-        });
-        playCue('hud-crew-credit');
-      }
       return;
     }
     // The band stops on the furnace's swallow; the HUD stages the payout as one beat and sounds
     // the reward, which brings the band back, when its figure lands.
     playDeliveryAccepted(delivery.position, performance.now());
-    noteLocalDelivery(delivery.position, delivery.material, delivery.rewards.length);
+    noteLocalDelivery(delivery.position, delivery.material);
     playLocalHaptic(true, 'pickup');
   };
 
@@ -557,7 +539,6 @@ export class GameController {
     tickTouchControls(currPlayer);
     const network = this.networkManager;
     network.netClock.advanceFrame();
-    advanceMeteors(network.netClock.predictionTick());
     const ship = currPlayer.ship;
     ship.update();
     // Only free flight is measured: a wreck, a ride or a server-carried hull

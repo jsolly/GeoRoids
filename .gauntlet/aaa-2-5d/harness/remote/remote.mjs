@@ -15,7 +15,7 @@
 //                    files land in OUT/<word>/
 //   --runner NAME    mac (default) | mac26 | x64 | arm; only the Macs have a graphics card
 //   --draw-crew      (capture) let the extra pilots' unseen pages draw too
-//   --minutes N      time limit of each job
+//   --minutes N      time limit of each job's own work (default 15); what it has by then comes back
 //   --no-wait        print the run and stop; `fetch` collects it later
 //   --dry-run        push nothing; list the files that would go public
 //
@@ -40,8 +40,8 @@ import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import process from 'node:process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { promisify } from 'node:util';
-import { intArg, listArg, log, parseArgs, run, sleep } from '../util.mjs';
+import { parseArgs, promisify } from 'node:util';
+import { intArg, listArg, log, run, sleep } from '../util.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = 'jsolly/GeoRoids';
@@ -59,20 +59,38 @@ const RUNNERS = {
   mac26: 'macos-26',
 };
 const DEFAULT_RUNNER = 'mac';
-const PROFILE_NAMES = ['desktop', 'phone'];
 const NAME = /^[a-z0-9][a-z0-9-]*$/u;
 const EXAMPLE_MATRIX = /^( +job: ).*$/mu;
 const SCRIPT_FILE = /\.(?:mjs|sh|py)$/u;
 const LOG_STAMP = /^\d{4}-\d\d-\d\dT[\d:.]+Z /gmu;
 const POLL_MS = 10_000;
+/**
+ * Minutes GitHub's limit leaves around the job's own: installing, then sending the files back. A
+ * job that hits GitHub's limit returns nothing, so runner.mjs has to stop first.
+ */
+const SPARE_MINUTES = 10;
 const TRAILERS = `Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01VVAzJbfuzLaSGFuvYu6Wtm`;
+const TEXT = { type: 'string' };
+const FLAG = { type: 'boolean' };
+const SEND_OPTIONS = {
+  out: TEXT,
+  checkout: TEXT,
+  commit: TEXT,
+  harness: TEXT,
+  add: TEXT,
+  'stack-args': TEXT,
+  runner: TEXT,
+  minutes: TEXT,
+  'no-wait': FLAG,
+  'dry-run': FLAG,
+};
 /** Options this tool reads itself; `capture` hands every other one to capture.mjs. */
-const OWN_OPTIONS = new Set(
-  '_ checkout commit harness add out profiles scenarios stack-args runner minutes draw-crew no-wait dry-run'.split(
-    ' '
-  )
-);
+const OWN_OPTIONS = {
+  capture: { ...SEND_OPTIONS, profiles: TEXT, scenarios: TEXT, 'draw-crew': FLAG },
+  run: { ...SEND_OPTIONS, collect: TEXT, each: TEXT, stack: FLAG },
+  fetch: { out: TEXT },
+};
 
 const runFile = promisify(execFile);
 
@@ -175,7 +193,11 @@ function buildTree(git, harness, request) {
   }
   const write = (path, text) => put(path, git(['hash-object', '-w', '--stdin'], { input: text }));
   write(`${HARNESS_IN_TREE}/remote/request.json`, `${JSON.stringify(request, null, 2)}\n`);
-  const matrix = request.jobs.map(({ id, runner, minutes }) => ({ id, runner, minutes }));
+  const matrix = request.jobs.map(({ id, runner, minutes }) => ({
+    id,
+    runner,
+    minutes: minutes + SPARE_MINUTES,
+  }));
   const template = readFileSync(join(HERE, 'workflow.yml'), 'utf8');
   if (!EXAMPLE_MATRIX.test(template)) {
     throw new Error('workflow.yml has no `job:` matrix line to fill in');
@@ -283,7 +305,7 @@ async function unpack(artifact, out) {
       readFileSync(join(from, 'remote-logs', `${artifact.name}.json`), 'utf8')
     );
     const recorded = job.kind === 'capture' && existsSync(join(from, 'summary.json'));
-    if (recorded) {
+    if (job.kind === 'capture' && existsSync(join(from, job.profile, 'frames'))) {
       // As capture.mjs does: a new take of a scenario replaces the last one's frames.
       const frames = join(out, job.profile, 'frames');
       for (const name of existsSync(frames) ? readdirSync(frames) : []) {
@@ -367,13 +389,9 @@ async function findRun(commit) {
   throw new Error(`GitHub started no run for ${commit} on ${BRANCH}`);
 }
 
-function jobLine(job, taken) {
+function jobLine(job, ok, taken) {
   const seconds = Math.round((Date.parse(job.completed_at) - Date.parse(job.started_at)) / 1000);
-  const parts = [
-    job.conclusion === 'success' ? 'ok  ' : 'FAIL',
-    job.name.padEnd(28),
-    `${seconds}s`,
-  ];
+  const parts = [ok ? 'ok  ' : 'FAIL', job.name.padEnd(28), `${seconds}s`];
   if (taken) {
     const { clip } = taken;
     parts.push(
@@ -390,6 +408,7 @@ function jobLine(job, taken) {
 /** Wait for a run, moving each job's files into `out` as soon as that job ends. */
 async function collect(runId, out) {
   const done = new Map();
+  const empty = new Set();
   for (;;) {
     const { status } = await ghJson(`actions/runs/${runId}`);
     const { jobs } = await ghJson(`actions/runs/${runId}/jobs?per_page=100`);
@@ -400,9 +419,18 @@ async function collect(runId, out) {
         : await ghJson(`actions/runs/${runId}/artifacts?per_page=100`);
     for (const job of ended) {
       const artifact = artifacts.find((entry) => entry.name === job.name);
+      if (artifact === undefined && job.conclusion === 'success' && !empty.has(job.id)) {
+        // Look once more: GitHub may list the files a moment after the job ends.
+        empty.add(job.id);
+        continue;
+      }
       const taken = artifact === undefined ? null : await unpack(artifact, out);
-      done.set(job.id, { job, line: jobLine(job, taken) });
-      log(`${done.size}/${jobs.length} ${jobLine(job, taken)}`);
+      // Every job sends back at least its log folder, so one with no files has failed.
+      const ok = job.conclusion === 'success' && artifact !== undefined;
+      const outcome = `${job.conclusion}${artifact === undefined ? ', but it left no files' : ''}`;
+      const line = jobLine(job, ok, taken);
+      done.set(job.id, { job, ok, outcome, line });
+      log(`${done.size}/${jobs.length} ${line}`);
     }
     if (status === 'completed' && done.size === jobs.length) {
       break;
@@ -411,12 +439,10 @@ async function collect(runId, out) {
   }
   const results = [...done.values()].toSorted((a, b) => a.job.name.localeCompare(b.job.name));
   process.stdout.write(`${results.map(({ line }) => line).join('\n')}\n\nfiles: ${out}\n`);
-  const failed = results.filter(({ job }) => job.conclusion !== 'success');
-  for (const { job } of failed) {
+  const failed = results.filter(({ ok }) => !ok);
+  for (const { job, outcome } of failed) {
     const text = (await gh(`repos/${REPO}/actions/jobs/${job.id}/logs`)).replaceAll(LOG_STAMP, '');
-    process.stderr.write(
-      `\n--- ${job.name}: ${job.conclusion}; end of its log (${job.html_url})\n`
-    );
+    process.stderr.write(`\n--- ${job.name}: ${outcome}; end of its log (${job.html_url})\n`);
     process.stderr.write(`${tailOf(text)}\n`);
   }
   if (failed.length > 0 || results.length === 0) {
@@ -424,31 +450,44 @@ async function collect(runId, out) {
   }
 }
 
-/** The end of a job's log, up to the failing step: the steps after it only clean up. */
+/**
+ * The end of what the job's own step printed (`setup.mjs` or `runner.mjs`), up to the error: the
+ * steps after it only clean up. A job with no error keeps the upload step, which says what it found.
+ */
 function tailOf(text) {
   const lines = text.split('\n');
-  const at = lines.findLastIndex((line) => line.startsWith('##[error]'));
-  return lines
-    .slice(0, at < 0 ? undefined : at + 1)
-    .slice(-40)
-    .join('\n');
+  const error = lines.findLastIndex((line) => line.startsWith('##[error]'));
+  const end = error < 0 ? lines.indexOf('Post job cleanup.') : error + 1;
+  const from = lines.findLastIndex((line) => line.startsWith('##[group]Run node '));
+  return lines.slice(Math.max(0, from), end).slice(-80).join('\n');
+}
+
+/** The harness's own account of what its capture.mjs accepts. */
+function captureModule(harness) {
+  return import(pathToFileURL(join(harness, 'capture-options.mjs')));
+}
+
+/** The names in a comma-separated option, every one of them known. */
+function knownNames(what, value, known) {
+  const names = listArg(value, []);
+  const bad = names.length === 0 ? `"${value}"` : names.find((name) => !known.includes(name));
+  if (bad !== undefined) {
+    throw new Error(`Unknown ${what} ${bad}; known: ${known.join(', ')}`);
+  }
+  return names;
 }
 
 async function captureJobs(options, harness, defaults) {
   const { ALL_SCENARIOS, scenarios } = await import(pathToFileURL(join(harness, 'scenarios.mjs')));
+  const { CAPTURE_PROFILES } = await captureModule(harness);
   const all = options.scenarios === undefined || options.scenarios === 'all';
-  const names = all ? ALL_SCENARIOS : listArg(options.scenarios, []);
-  const profiles = listArg(options.profiles, PROFILE_NAMES);
-  for (const name of names) {
-    if (!(Object.hasOwn(scenarios, name) && NAME.test(name))) {
-      throw new Error(`Unknown scenario ${name}; known: ${Object.keys(scenarios).join(', ')}`);
-    }
-  }
-  for (const profile of profiles) {
-    if (!PROFILE_NAMES.includes(profile)) {
-      throw new Error(`Unknown profile ${profile}; known: ${PROFILE_NAMES.join(', ')}`);
-    }
-  }
+  const names = all
+    ? ALL_SCENARIOS
+    : knownNames('scenario', options.scenarios, Object.keys(scenarios));
+  const profiles =
+    options.profiles === undefined
+      ? CAPTURE_PROFILES
+      : knownNames('profile', options.profiles, CAPTURE_PROFILES);
   return profiles.flatMap((profile) =>
     names.map((scenario) => ({ id: `${profile}-${scenario}`, profile, scenario, ...defaults }))
   );
@@ -457,8 +496,8 @@ async function captureJobs(options, harness, defaults) {
 /** What capture.mjs should be told: every option that is not this tool's own. */
 function captureArgs(options) {
   return Object.entries(options)
-    .filter(([key]) => !OWN_OPTIONS.has(key))
-    .flatMap(([key, value]) => (value === true ? [`--${key}`] : [`--${key}`, String(value)]));
+    .filter(([key]) => !Object.hasOwn(OWN_OPTIONS.capture, key))
+    .map(([key, value]) => (value === true ? `--${key}` : `--${key}=${value}`));
 }
 
 function requireOption(options, name) {
@@ -512,6 +551,26 @@ async function buildRequest(kind, options, words, harness) {
   };
 }
 
+function harnessOf(options) {
+  return resolve(options.harness ?? join(HERE, '..'));
+}
+
+/** The command's options. Anything unknown is an error: a typo would ask for the wrong jobs. */
+async function readOptions(kind, args) {
+  const own = OWN_OPTIONS[kind];
+  if (own === undefined) {
+    throw new Error('Use capture, run or fetch; see "Remote captures" in the harness README');
+  }
+  if (kind !== 'capture') {
+    return parseArgs({ args, options: own, allowPositionals: kind === 'fetch' });
+  }
+  const { harness } = parseArgs({ args, options: { ...own }, strict: false }).values;
+  const { CAPTURE_OPTIONS } = await captureModule(
+    harnessOf({ harness: harness === true ? undefined : harness })
+  );
+  return parseArgs({ args, options: { ...CAPTURE_OPTIONS, ...own } });
+}
+
 async function send(kind, options, words) {
   const checkout = run('git', [
     '-C',
@@ -519,7 +578,7 @@ async function send(kind, options, words) {
     'rev-parse',
     '--show-toplevel',
   ]).stdout.trim();
-  const harness = resolve(options.harness ?? join(HERE, '..'));
+  const harness = harnessOf(options);
   const request = await buildRequest(kind, options, words, harness);
   const scratch = mkdtempSync(join(tmpdir(), 'harness-remote-'));
   try {
@@ -546,14 +605,14 @@ async function send(kind, options, words) {
 async function main() {
   const [kind, ...rest] = process.argv.slice(2);
   const split = rest.indexOf('--');
-  const options = parseArgs(split < 0 ? rest : rest.slice(0, split));
+  const { values: options, positionals } = await readOptions(
+    kind,
+    split < 0 ? rest : rest.slice(0, split)
+  );
   const words = split < 0 ? [] : rest.slice(split + 1);
-  if (!['capture', 'run', 'fetch'].includes(kind)) {
-    throw new Error('Use capture, run or fetch; see "Remote captures" in the harness README');
-  }
   const out = resolve(requireOption(options, 'out'));
   if (kind === 'fetch') {
-    await collect(intArg(options._[0]), out);
+    await collect(intArg(positionals[0]), out);
     return;
   }
   const commit = await send(kind, options, words);

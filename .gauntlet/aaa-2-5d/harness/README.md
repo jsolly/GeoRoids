@@ -456,10 +456,12 @@ node remote/remote.mjs run --checkout /home/user/wt-p3-rocks --out DIR --collect
 
 `capture` gives every scenario and profile its own machine, all at once, waits,
 and leaves `DIR` as `capture.mjs` would have: frames, clips, cue logs and one
-merged `summary.json`. It passes on every other `capture.mjs` option. It prints
-a line per job and exits 1 with the end of the log of any job that failed.
-Several agents can run it at the same moment, into the same folder too. If it
-is cut off, the `fetch RUN_ID --out DIR` line it printed collects the files.
+merged `summary.json`. It passes on every other `capture.mjs` option. An option,
+scenario or profile that nothing knows is an error before anything is pushed. It
+prints a line per job and exits 1 with the end of the log of any job that
+failed, or that sent no files back even if GitHub calls it a success. Several
+agents can run it at the same moment, into the same folder too. If it is cut
+off, the `fetch RUN_ID --out DIR` line it printed collects the files.
 
 - **Everything sent is public.** A capture commit holds the target's tree
   (`--commit REV`, or `--checkout DIR` with its uncommitted tracked edits)
@@ -480,6 +482,12 @@ is cut off, the `fetch RUN_ID --out DIR` line it printed collects the files.
   `picture` (different pictures a second, longest hold) and `soundLagMs` (how
   far the sound trails the cue log). `picture.mjs` and `sound-lag.mjs` measure
   any clip.
+- Every job, failed ones too, returns `DIR/remote-logs/<job>.json` and its
+  stack's logs in `DIR/remote-logs/<job>/`; the end of `server.log` is also
+  printed when it fails. `--minutes N` (default 15) limits the job's own work:
+  at the limit the runner stops it and returns the frames, collected files and
+  logs written so far, but no clip or summary. GitHub's own limit is 10 minutes
+  later, to leave room for installing; a job it stops returns nothing.
 - A free account runs five Mac jobs at a time, shared by every agent, so ask
   only for the scenarios you will look at; the rest queue.
 
@@ -493,6 +501,15 @@ in the finished clip (which holds at most 25):
 | `arm` (ubuntu-24.04-arm, 4 cores) | SwiftShader | 1.2 / - | 2.5 / - | rock never broke |
 | `x64` (ubuntu-24.04, 4 cores) | SwiftShader | 1.0 / - | 1.3 / - | rock never broke |
 | this container, same day | SwiftShader | 1.8 / - | 2.7 / - | rock never broke or broke early |
+
+Before judging a clip from a Mac:
+
+- Cut its first 1 to 1.5 seconds; they stutter in every clip.
+- A desktop clip shows only about 15 different pictures a second (20 at best,
+  table above), so it proves nothing about the game's smoothness.
+- `soundLagMs` compares the sound with the cue log, not with the picture. It can
+  reach 180 ms while sound and picture still agree to about 80 ms, so it is no
+  evidence that they are out of step.
 
 The extra pilots' pages skip their draw calls (`remote/undrawn-crew.mjs`; nobody
 sees those pages, and their game, input and network run as always), which gives

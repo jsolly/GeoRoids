@@ -282,7 +282,8 @@ function readFrame() {
   window.__boltIds ??= { of: new WeakMap(), next: 1 };
   const { of } = window.__boltIds;
   const bolts = [];
-  for (const { ship } of window.gameController?.getNetworkManager?.()?.getAllPlayers?.() ?? []) {
+  const network = window.gameController?.getNetworkManager?.();
+  for (const { ship } of network?.getAllPlayers?.() ?? []) {
     for (const bolt of ship.lasers ?? []) {
       if (!of.has(bolt)) {
         of.set(bolt, window.__boltIds.next++);
@@ -298,6 +299,7 @@ function readFrame() {
       players: state.players.map(({ name, x, y }) => [name, x, y]),
       rocks: state.rocks.map(({ id, x, y, health }) => [id, x, y, health]),
       bolts,
+      clientTick: network?.netClock?.frame ?? null,
       cues: window.__harnessCues?.cues.length ?? 0,
     }
   );
@@ -306,7 +308,7 @@ function readFrame() {
 /**
  * What the recorded frames say about time: the world's steps, repeated pictures, and whether
  * each bolt flew as far in a frame as in the one before (its speed is its own: a bolt carries
- * its ship's). A repeated or doubled step anywhere in the client shows there.
+ * its ship's). The page's own simulation counts its steps in `clientTick`.
  */
 function readMotion(frames) {
   const pairs = frames.slice(1).map((frame, index) => [frames[index], frame]);
@@ -339,6 +341,13 @@ function readMotion(frames) {
   }
   return {
     worldSteps: [...new Set(pairs.map(([before, after]) => after.gameTime - before.gameTime))],
+    clientSteps: [
+      ...new Set(
+        pairs
+          .filter(([before]) => before.clientTick != null)
+          .map(([before, after]) => after.clientTick - before.clientTick)
+      ),
+    ],
     samePicture: pairs.filter(([before, after]) => before.hash === after.hash).length,
     boltSteps,
     unevenBoltSteps: uneven,

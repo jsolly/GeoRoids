@@ -319,10 +319,12 @@ Output is laid out as a capture's: `<profile>/clips/<scenario>.mp4`, its cue
 log, `<profile>/frames/`, and beside them `<scenario>.wav` (the sound before
 AAC) and `<scenario>.frames.jsonl` (each frame's world step, ships, rocks,
 bolts and picture hash). `stepped.json` has one report per run; its
-`clip.motion` says whether time ran evenly: `worldSteps` must be `[1]`,
+`clip.motion` says whether time ran evenly: `worldSteps` (the server) and
+`clientSteps` (the page's simulation) must be `[1]`,
 `samePicture` counts frames equal to the one before, and `unevenBoltSteps`
-lists each bolt move more than 10 % off that bolt's last one (a bounce shows
-there too).
+lists each bolt move more than 10 % off that bolt's last one. With both steps
+even, such a move is the game's own: a bounce, or a dead pilot's bolt, which
+the page moves only when a snapshot arrives.
 
 Two takes of one command decode to the same pictures (compare `clip.decoded`).
 Their sound does not match bit for bit: samples differ by a few parts in

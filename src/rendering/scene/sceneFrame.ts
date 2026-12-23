@@ -4,7 +4,6 @@
  * paints the same rows. Nothing here allocates per frame.
  */
 
-import type { ContourSegment } from '../../physics/terrain/contourSegments';
 import type { ContourLevel } from '../../physics/terrain/contours';
 import { BURST_LIGHT_ROW, BURST_LIGHTS } from './burstLights';
 import { type ContourFocus, FLOOR_LIGHT, FLOOR_LIGHT_ROW, type FloorRelief } from './floorLook';
@@ -13,6 +12,7 @@ import { bankedReach } from './meshPlacement';
 import { ParticleRing } from './particles';
 import type { Rgb } from './shading';
 
+type ContourSegment = ContourLevel['segments'][number];
 export type ContourLayer = {
   index: number;
   segments: readonly ContourSegment[];

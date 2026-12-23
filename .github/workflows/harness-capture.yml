@@ -21,7 +21,7 @@ jobs:
       # Public repositories share a pool of concurrent runners; leave some for CI and other agents.
       max-parallel: 8
       matrix:
-        job: [{"id":"command","runner":"macos-15","minutes":35}]
+        job: [{"id":"command-capped-desktop","runner":"macos-15","minutes":50},{"id":"command-capped-phone","runner":"macos-15","minutes":50}]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:

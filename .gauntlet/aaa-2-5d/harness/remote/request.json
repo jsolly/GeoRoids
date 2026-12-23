@@ -2,20 +2,21 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command",
+      "id": "command-capped-desktop",
+      "case": "capped-desktop",
       "runner": "macos-15",
-      "minutes": 25
+      "minutes": 40
+    },
+    {
+      "id": "command-capped-phone",
+      "case": "capped-phone",
+      "runner": "macos-15",
+      "minutes": 40
     }
   ],
-  "stack": true,
-  "stackArgs": [
-    "--netem",
-    "--delay",
-    "150",
-    "--loss",
-    "0.02"
-  ],
-  "collect": "sout",
-  "command": "node \"$HARNESS_DIR/sync.mjs\" --client-port \"$HARNESS_CLIENT_PORT\" --out sout",
+  "stack": false,
+  "stackArgs": [],
+  "collect": "pout",
+  "command": "BASE_SHA=937f940b1930905bd9ec30ec35d0f3e433732356 bash .gauntlet/aaa-2-5d/harness/abperf.sh",
   "target": "217718a88ef695a04765b701ebf12cb0e1a188ae"
 }

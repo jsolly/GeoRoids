@@ -1,4 +1,4 @@
-// The `tab` recorder's own sound/picture offset: a page flashes white and plays a click in the
+// A recorder's own sound/picture offset: a page flashes white and plays a click in the
 // same animation frame, filmed and finished as record.mjs does it.
 //
 //   node mac/av-check.mjs --out DIR [--seconds 12] [--recorder screen|tab]

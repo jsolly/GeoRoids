@@ -274,7 +274,7 @@ async function pull(page, part, bytes) {
  * How much sooner the audio tap hears a click than each recorder sees the flash drawn with it,
  * from av-check.mjs on macos-15. The sound is moved later by this much.
  */
-const SOUND_LEAD_MS = { tab: 44, screen: 45, jpeg: 45 };
+const SOUND_LEAD_MS = { tab: 44, screen: 45 };
 
 /** One constant 60 fps film: the encoded pictures, and the sound from the moment they start. */
 export async function muxFilm(

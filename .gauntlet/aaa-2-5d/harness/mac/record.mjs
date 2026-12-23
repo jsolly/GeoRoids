@@ -1,14 +1,16 @@
 // Play a harness scene live on this machine's graphics card and film it at 60 frames a second.
 //
 //   node mac/record.mjs --out DIR [--client-port 4310] [--scenario mine-damage]
-//     [--profile desktop|phone] [--recorder screen|tab|none] [--clip-s 8]
+//     [--profile desktop|phone] [--recorder screen|tab|none] [--clip-s 9]
 //     [--render-dpr 2] [--mbps 40] [--scale 2] [--pilots N] [--crew light|small|usual]
 //     [--flags 'chromium-flag another=1'] [--crew-flags '...'] [--one-browser] [--same-rank]
 //     [--headless] [--stamp] [--trace]
 //
 // Needs a running stack (stack.mjs). Writes clip.mp4 (the last --clip-s seconds, up to 1.5 s
 // after the scene's end), a still per named moment and report.json: frame times while filming,
-// distinct pictures, what the machine was doing. `--recorder none` measures without filming.
+// distinct pictures, what the machine was doing. `--recorder none` measures without filming;
+// the default is `screen` for the desktop and `tab` for the phone, whose pictures are twice the
+// size of its page.
 // `--crew light` (default) is crew.mjs's; `--stamp` draws a frame counter in the corner to check
 // the picture count; `--trace` also says where a frame's time goes.
 import { readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -167,7 +169,7 @@ async function main() {
   const clientPort = intArg(options['client-port'], 4310);
   const profile = options.profile ?? 'desktop';
   const name = options.scenario ?? 'mine-damage';
-  const recorderName = options.recorder ?? 'screen';
+  const recorderName = options.recorder ?? (profile === 'phone' ? 'tab' : 'screen');
   const scenario = scenarios[name];
   if (!scenario?.stage) {
     throw new Error(`Scenario ${name} is not a staged scene`);
@@ -178,7 +180,7 @@ async function main() {
   const scale = numArg(options.scale, profile === 'phone' ? 2 : 1);
   const size = { width: viewport.width * scale, height: viewport.height * scale };
   const recorder = recorderName === 'none' ? null : RECORDERS[recorderName]();
-  const clipS = numArg(options['clip-s'], 8);
+  const clipS = numArg(options['clip-s'], 9);
   const pilots = intArg(options.pilots, scenario.pilots ?? 3);
   const crew = options.crew ?? 'light';
   const flagList = (value) =>

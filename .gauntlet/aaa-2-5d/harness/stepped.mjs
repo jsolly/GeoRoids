@@ -33,6 +33,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import process from 'node:process';
+import { setTimeout as setTimeoutPromise } from 'node:timers/promises';
 import { actions } from './actions.mjs';
 import {
   installCueLog,
@@ -79,6 +80,24 @@ const SCREEN_LAG_FRAMES = 1;
 /** Longest a page may take to load before its first frame, in real time. */
 const LOAD_MS = 120_000;
 const RAW_FPS = ['-framerate', String(FPS)];
+
+/** No frame needs this long (hangar, the slowest, takes 2 s), so one that does has stalled. */
+const STALL_MS = 60_000;
+
+/** `answer`, or the error `stalled` describes once STALL_MS of real time pass without it. */
+async function answered(answer, stalled) {
+  let timer;
+  const late = new Promise((resolve) => {
+    timer = setTimeout(resolve, STALL_MS);
+  }).then(async () => {
+    throw new Error(await stalled());
+  });
+  try {
+    return await Promise.race([answer, late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 /** A pilot whose page lives on the recorder's clock. */
 class SteppedPilot extends Pilot {
@@ -132,11 +151,14 @@ class SteppedPilot extends Pilot {
     });
     this.cdp = steppedSession(session, clock);
     this.shoot = async (format = 'png', quality = undefined) => {
-      const { data } = await session.send('Page.captureScreenshot', {
-        format,
-        ...(quality === undefined ? {} : { quality }),
-        optimizeForSpeed: true,
-      });
+      const { data } = await answered(
+        session.send('Page.captureScreenshot', {
+          format,
+          ...(quality === undefined ? {} : { quality }),
+          optimizeForSpeed: true,
+        }),
+        () => `Stalled at frame ${clock.frame}: Chromium took no picture`
+      );
       return Buffer.from(data, 'base64');
     };
     this.page = steppedPage(this.realPage, clock, async ({ path, type, quality }) => {
@@ -181,7 +203,16 @@ class SteppedPilot extends Pilot {
   }
 
   async play(frame, owed) {
-    return await this.realPage.evaluate((turn) => window.__stepped.play(turn), { frame, owed });
+    return await answered(
+      this.realPage.evaluate((turn) => window.__stepped.play(turn), { frame, owed }),
+      async () => {
+        const where = await Promise.race([
+          this.realPage.evaluate(() => window.__steppedAt),
+          setTimeoutPromise(10_000, 'nowhere, the page answers nothing'),
+        ]);
+        return `Stalled at frame ${frame} of page ${this.tag}, in: ${where}`;
+      }
+    );
   }
 
   async close() {

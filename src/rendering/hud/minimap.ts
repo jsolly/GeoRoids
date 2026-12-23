@@ -262,15 +262,25 @@ function drawCourse(
 }
 
 /** While a Mineral Scan reads the radar, a small lit plate beside it keys the mineral colors. */
-function drawMineralKey(ctx: CanvasRenderingContext2D, { mineralKey, compact }: HudLayout): void {
-  const { x, y, height } = mineralKey;
-  const row = (height - 10) / RESOURCES.length;
+function drawScanLegend(
+  ctx: CanvasRenderingContext2D,
+  radarX: number,
+  radarY: number,
+  radarSize: number,
+  compact: boolean
+): void {
+  const row = compact ? 16 : 17;
+  const px = compact ? 11 : 10;
+  const width = compact ? 84 : 82;
+  const height = RESOURCES.length * row + 10;
+  const x = radarX >= width + 18 ? radarX - width - 18 : radarX + radarSize + 18;
+  const y = radarY + radarSize / 2 - height / 2;
   ctx.save();
-  paintPanel(ctx, mineralKey, { rim: HUD_INK.local, cut: 6, opacity: 0.88 });
+  paintPanel(ctx, { x, y, width, height }, { rim: HUD_INK.local, cut: 6, opacity: 0.88 });
   for (const [index, material] of RESOURCES.entries()) {
     const cy = y + 5 + row * index + row / 2;
     drawGemMark(ctx, x + 12, cy, 5, material);
-    drawLabel(ctx, material, x + 23, cy, compact ? 11 : 10, asteroidMapInk(material));
+    drawLabel(ctx, material, x + 23, cy, px, asteroidMapInk(material));
   }
   ctx.restore();
 }
@@ -308,7 +318,7 @@ export function drawMiniMap(
     otherPlayers.map((player) => player.ship)
   );
   if (scanners.length > 0) {
-    drawMineralKey(ctx, layout);
+    drawScanLegend(ctx, x, y, size, compact);
   }
 
   const placed = placePriorityMarks(

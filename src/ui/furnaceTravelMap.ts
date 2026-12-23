@@ -1,6 +1,5 @@
 import { pipeToTownSquare } from '../../shared/furnaces';
 import type { Position } from '../../shared-types';
-import { isShortcut } from '../input/shortcut';
 
 export interface FurnaceSite {
   readonly id: string;
@@ -177,11 +176,7 @@ export function mountFurnaceMapGestures(
     viewport.scrollTop = top;
   };
   on('keydown', (event) => {
-    if (
-      isShortcut(event) ||
-      event.target !== viewport ||
-      !['+', '=', '-', '_'].includes(event.key)
-    ) {
+    if (event.target !== viewport || !['+', '=', '-', '_'].includes(event.key)) {
       return;
     }
     event.preventDefault();

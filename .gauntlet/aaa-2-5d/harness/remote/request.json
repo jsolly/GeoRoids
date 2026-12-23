@@ -2,15 +2,15 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-scout-80",
-      "case": "scout-80",
-      "runner": "ubuntu-24.04",
+      "id": "command-phone-mine",
+      "case": "phone-mine",
+      "runner": "ubuntu-24.04-arm",
       "minutes": 20
     }
   ],
   "stack": false,
   "stackArgs": [],
-  "collect": "results",
-  "command": "npm run build >/dev/null && TEST_SUITE=e2e npx vitest run --config config/testing/vitest.ts tests/game/probe.test.ts --reporter=verbose",
-  "target": "1d82fe7caf3632046db421050f1ec0704e0cb09b with uncommitted edits"
+  "collect": "sout",
+  "command": "sed -i \"s/STALL_MS = 60_000/STALL_MS = 300/\" .gauntlet/aaa-2-5d/harness/stepped.mjs; node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles phone --scenarios mine --clip-seconds 2",
+  "target": "7e845d7974c5878e02b5b20de4b48538d58db225"
 }

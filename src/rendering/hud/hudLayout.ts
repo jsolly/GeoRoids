@@ -40,8 +40,6 @@ export type HudLayout = {
   /** Notices such as deliveries and pickups, centred below the event line. */
   notificationY: number;
   miniMap: { x: number; y: number; size: number };
-  /** The key to the radar's mineral colors, shown while a Mineral Scan reads it. */
-  mineralKey: HudRect;
   /** Where the DOM action controls sit at the bottom, so edge markers keep clear of them. */
   controls: HudRect;
   /** The lower chrome a ship really disappears behind: the pads or dock themselves and the radar. */
@@ -112,9 +110,6 @@ const PHONE = {
   pads: { left: 16, bottom: 20, row: 60, hangar: 52, gutter: 170, minWidth: 48, maxWidth: 76 },
   shortPads: { bottom: 12, row: 52 },
 } as const;
-
-/** The mineral key: one row a mineral, standing left of the radar. */
-const MINERAL_KEY = { width: 92, height: 74, gap: 18 } as const;
 
 /** The page's context prompt ("Enter"): one touch target tall, over the bottom controls. */
 const PROMPT_HEIGHT = 44;
@@ -214,7 +209,6 @@ export function computeHudLayout(
       event,
       notificationY: event.y + 34,
       miniMap,
-      mineralKey: besideRadar(miniMap),
       controls,
       lowerCover: [controls, radarCover(miniMap)],
       prompt: {
@@ -269,12 +263,6 @@ export function computeHudLayout(
     PHONE.pads.minWidth,
     Math.min(PHONE.pads.maxWidth, (viewport.width - PHONE.pads.gutter) / 3)
   );
-  const padsRight = PHONE.pads.left + padWidth * 3 + 16;
-  // Where the pads reach under the mineral key, it stands on top of their row instead.
-  const mineralKey = besideRadar(miniMap);
-  if (mineralKey.x < padsRight) {
-    mineralKey.y = flightRowTop - PHONE.gap - mineralKey.height;
-  }
   // The event line takes the left column under the build order; notices sit under the roster.
   const eventY = leftColumnBottom + 18;
 
@@ -289,7 +277,6 @@ export function computeHudLayout(
     event: { centerX: pilot.x + pilot.width / 2, y: eventY, maxWidth: pilot.width },
     notificationY: topClusterBottom + PHONE_NOTICE_GAP,
     miniMap,
-    mineralKey,
     controls: {
       x: 0,
       y: viewport.height - PHONE.padsHeight - Math.max(0, safe.bottom - 20),
@@ -300,7 +287,7 @@ export function computeHudLayout(
       {
         x: 0,
         y: flightRowTop,
-        width: padsRight,
+        width: PHONE.pads.left + padWidth * 3 + 16,
         height: viewport.height - flightRowTop,
       },
       {
@@ -319,17 +306,6 @@ export function computeHudLayout(
     },
     economyBottomY: leftColumnBottom,
     topClusterBottom,
-  };
-}
-
-/** The mineral key's place left of the radar, level with its middle. */
-function besideRadar(miniMap: HudLayout['miniMap']): HudRect {
-  const { width, height, gap } = MINERAL_KEY;
-  return {
-    x: miniMap.x - gap - width,
-    y: miniMap.y + (miniMap.size - height) / 2,
-    width,
-    height,
   };
 }
 

@@ -1,15 +1,16 @@
 {
-  "kind": "run",
+  "kind": "capture",
   "jobs": [
     {
-      "id": "command",
+      "id": "desktop-rock-field",
+      "profile": "desktop",
+      "scenario": "rock-field",
       "runner": "ubuntu-24.04",
-      "minutes": 15
+      "minutes": 2
     }
   ],
-  "stack": true,
   "stackArgs": [],
-  "collect": "shots",
-  "command": "true",
-  "target": "c7e61f264ab38d4f79645d7c10a7c916516646d3 with uncommitted edits"
+  "captureArgs": [],
+  "drawCrew": false,
+  "target": "c7e61f264ab38d4f79645d7c10a7c916516646d3"
 }

@@ -3,18 +3,18 @@
   "jobs": [
     {
       "id": "play",
-      "runner": "ubuntu-24.04",
+      "runner": "macos-15",
       "minutes": 14
     }
   ],
   "port": null,
   "stackArgs": [],
   "command": "'node' 'preview.cjs'",
-  "askedAt": 1798062352401,
+  "askedAt": 1798062352404,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/pv-r5l/run",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/pv-r5/run",
     "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/pv-r5l/run"
+      "/tmp/claude-0/s/855914813762/scratchpad/pv-r5/run"
     ],
     "links": [
       [

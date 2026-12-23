@@ -2,12 +2,12 @@
 const { chromium, devices } = require('playwright');
 const url = 'https://georoids-preview-9313.up.railway.app';
 (async () => {
-  const browser = await chromium.launch({ channel: 'chromium', args: process.platform === 'linux' ? [] : ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
+  const browser = await chromium.launch({ channel: 'chromium', args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
   for (const mode of ['desktop', 'phone']) {
     const phone = mode === 'phone';
     const { defaultBrowserType, ...iphone } = devices['iPhone 13'];
     const ctx = await browser.newContext(phone ? iphone : { viewport: { width: 1440, height: 900 } });
-    const page = await ctx.newPage(); page.setDefaultTimeout(180000);
+    const page = await ctx.newPage(); page.setDefaultTimeout(60000);
     const errors = [];
     page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
     page.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text().slice(0, 300)); });
@@ -24,7 +24,7 @@ const url = 'https://georoids-preview-9313.up.railway.app';
     await shot('1-title'); console.log(mode, 'title frames', JSON.stringify(await frames(4000)));
     await page.getByRole('textbox').first().fill('PreviewCheck');
     await page.getByRole('button', { name: /enter universe/i }).first().click();
-    await page.waitForTimeout(2500); await shot('2-launch'); await page.waitForTimeout(20000); await shot('3-spawn');
+    await page.waitForTimeout(2500); await shot('2-launch'); await page.waitForTimeout(6500); await shot('3-spawn');
     const measured = frames(16000);
     if (phone) {
       const v = page.viewportSize();

@@ -34,8 +34,8 @@ export const SHIP_LIGHT = {
   /** How far the hull's broad form (its blurred height) turns each face, so pods read as volumes. */
   form: 1,
   /** Sky light on a face turned down and on one turned up. */
-  ambientLow: [0.01, 0.015, 0.032] as Rgb,
-  ambientHigh: [0.05, 0.068, 0.12] as Rgb,
+  ambientLow: [0.014, 0.02, 0.042] as Rgb,
+  ambientHigh: [0.075, 0.1, 0.165] as Rgb,
   /** Lit paint brightens freely up to the knee, then levels off at the ceiling. */
   paintKnee: 0.58,
   paintCeiling: 1.02,
@@ -46,7 +46,7 @@ export const SHIP_LIGHT = {
   kickerHeight: 0.3,
   kickerGain: 0.35,
   /** The amber glint just inside the outline where the hull turns furthest from the key; it dies out along the flanks. */
-  kickerRim: 0.8,
+  kickerRim: 0.5,
   /** How much further than the hull the lights turn as it rolls. */
   rollTurn: 1.7,
   /** Light the raised side gains and the dropped side loses, per unit of height the roll gives it. */

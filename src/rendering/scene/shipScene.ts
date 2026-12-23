@@ -136,16 +136,16 @@ const ENGINE_TRAIL = {
    * width: a breath of turbulence. A ship flying straight leaves a straight jet; only turns curl it.
    */
   wobbleRate: 17,
-  wobble: 0.3,
+  wobble: 0.15,
   /** Passes that round off the path between samples, so a snapped heading bends the tail, never kinks it. */
-  smoothing: 26,
+  smoothing: 44,
   /**
    * The ribbon is no wider than this share of the radius it bends at, measured over `bendReach`
    * knots each way (but never thinner than `bendFloor` of itself), so a whipped-round tail draws
    * in through the bend instead of folding over itself.
    */
   bendShare: 0.9,
-  bendFloor: 0.4,
+  bendFloor: 0.55,
   bendReach: 3,
   /** A hard turn shortens the tail by up to this share, so a pivot leaves a thin hook, not a ring. */
   turnShorten: 0.45,
@@ -346,7 +346,7 @@ function plumeShape(progress: number, cooled: number): number {
   const flame = Math.max(0, 1 - cooled);
   // The flame leaves the bell as a rounded tongue, never as a flat-cut end.
   const tongue = Math.min(1, 0.5 + 0.5 * Math.sqrt(cooled / 0.16));
-  return (0.55 * (1 - progress) ** 0.6 + 0.75 * flame ** 1.15) * tongue;
+  return (0.85 * (1 - progress) ** 0.75 + 0.6 * flame ** 1.15) * tongue;
 }
 
 /** Heat of the core along its life: white at the bell, with standing shock diamonds as it cools. */

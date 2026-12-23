@@ -1,36 +1,15 @@
 {
-  "kind": "play",
+  "kind": "run",
   "jobs": [
     {
-      "id": "play",
-      "runner": "macos-15",
-      "minutes": 15
+      "id": "command",
+      "runner": "ubuntu-24.04",
+      "minutes": 20
     }
   ],
-  "port": 4480,
+  "stack": false,
   "stackArgs": [],
-  "command": "'node' 'play.mjs' 'desktop'",
-  "askedAt": 1798044711509,
-  "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/crit-hud5",
-    "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/crit-hud5",
-      "/tmp/claude-0/s/855914813762/scratchpad/crit-hud5/play"
-    ],
-    "links": [
-      [
-        "/home/user/GeoRoids",
-        "."
-      ],
-      [
-        "/home/user/wt-remote-play-2/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ]
-    ]
-  },
-  "target": "da525889cd8714cd1a975a441291ab53e0088091"
+  "collect": "out",
+  "command": "mkdir -p out; mkdir -p \"$HOME/.local/bin\"\nrun() { local n=$1; shift; if \"$@\" > out/$n.log 2>&1; then echo \"PASS $n\"; else echo \"FAIL $n\"; tail -40 out/$n.log; fi; }\n{\nrun lint npm run -s check:lint\nrun ts npm run -s check:ts\nrun benchmarks npm run -s check:benchmarks\nrun determinism npm run -s check:determinism\nrun tsprune npm run -s check:ts-prune\nrun knip npm run -s check:knip\nrun format npm run -s check:format\nrun frontend npm run -s check:frontend\nrun md npm run -s check:md\nrun build npm run -s build\n} 2>&1 | tee out/summary.log\ntrue",
+  "target": "6239c65a6eff928c576fffce009d664bcb3dec25"
 }

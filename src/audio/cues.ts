@@ -103,8 +103,8 @@ export type CueSpec = (
  * held under it.
  */
 const LOUDNESS_LADDER = {
-  smash: { gainDb: -13, duck: [14, 0.5], reach: 4, priority: 9 },
-  delivery: { gainDb: -16, duck: [10, 0.4], reach: 2, priority: 8 },
+  smash: { gainDb: -13, duck: [14, 0.5], reach: 3, priority: 9 },
+  delivery: { gainDb: -16, duck: [10, 0.4], reach: 3, priority: 8 },
   break: { gainDb: -14.5, duck: [10, 0.2], reach: 1.8, priority: 7 },
   damage: { gainDb: -16, duck: [9, 0.25], reach: 1, priority: 6 },
   attach: { gainDb: -16, reach: 1.2, priority: 4 },

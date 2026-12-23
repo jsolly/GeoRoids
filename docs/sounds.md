@@ -87,8 +87,8 @@ duck, reach and priority from one rung of `LOUDNESS_LADDER`, loudest first:
 
 | Rung | Cues | Level | Bed duck | Reach |
 | --- | --- | --- | --- | --- |
-| `smash` | `tow-smash` | -13 dB, over hotter layers and with no level jitter | 14 dB for 0.5 s | 4x, so it is never quieter for being near the edge of the screen |
-| `delivery` | `furnace-swallow` (`furnace-reward` -20 dB, as the payout lands) | -16 dB | 10 dB for 0.4 s | 2x |
+| `smash` | `tow-smash` | -13 dB, over hotter layers and with no level jitter | 14 dB for 0.5 s | 3x, so it is barely quieter at the edge of the screen |
+| `delivery` | `furnace-swallow` (`furnace-reward` -20 dB, as the payout lands) | -16 dB | 10 dB for 0.4 s | 3x |
 | `break` | `rock-break` (a rock someone else broke 3.5 dB down) | -14.5 dB | 10 dB for 0.2 s | 1.8x |
 | `damage` | `hull-damage`, `ship-death` | -16 dB | 9 dB for 0.25 s (death 9 dB for 0.8 s) | local |
 | `attach` | `tow-latch` (`tow-twang` -18, `tow-snap` -17, `tow-launch` -20, `tow-release` -22) | -16 dB | none | 1.2x |

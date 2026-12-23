@@ -592,6 +592,64 @@ the recorded page more room: 19.7 pictures a second on average against 16.4 with
 text without a web font uses the Mac's system font, so compare stills of text
 only with stills from the same kind of machine.
 
+## 8. Smooth clips from GitHub's Macs: live play at 60 frames a second
+
+```bash
+# From this worktree; needs no stack, no browser and no harness.lock here.
+node mac/send.mjs --out DIR \
+  --job 'desktop=bash with-stack.sh "node takes.mjs --out \"\$MAC_OUT/desktop\""' \
+  --job 'phone=bash with-stack.sh "node takes.mjs --profile phone --out \"\$MAC_OUT/phone\""'
+```
+
+Each `--job` is one Mac and one command, run in `mac/`; what it leaves in
+`$MAC_OUT` lands in `DIR/<job>/`. `takes.mjs` films a scene with sound until a
+take holds 58 different pictures a second (`--want`), five times at most, and
+keeps the best: `clip.mp4`, a still per moment, `report.json` and `takes.json`.
+It exits 1 when no take was good enough. A job takes 5 to 10 minutes.
+`record.mjs` films one take and lists the options, `--recorder none` measures
+frame times without filming, and `--trace` says where a frame's time goes.
+**Everything sent is public**, as in section 7.
+
+Use the stepped recorder for clips critics compare: it never drops a picture.
+Use this one to show the game running live, at its real speed.
+
+How a take gets there on three cores:
+
+- macOS films the screen itself (`mac/screen-film.swift`) into memory and
+  encodes after the scene. Filming through the browser came out slower in the
+  same job.
+- The filmed browser is headed. The harness's default headless shell draws in
+  software; `--use-angle=metal`, full Chromium or Chrome, headless or headed,
+  all get the Metal card, but only headed ones held 60 frames a second.
+- The crew has its own browser. Its pages paint nothing, and once in place in a
+  scene that holds them still they stop their game and only repeat their last
+  pose and shots to the server (`mac/crew.mjs`). The filmed page is untouched.
+
+Measured on 2026-12-23 on `macos-15` (M1, 3 cores, 7 GB), `mine-damage` with 3
+pilots. "Pictures" are the different ones a second in the finished clip, checked
+against a frame counter drawn in the page (`--stamp`):
+
+| Film | Pictures a second | Size |
+| --- | --- | --- |
+| `screen`, desktop | 47 to 60, middle 57; 6 of 17 takes reached 58 | 1440x900 |
+| `screen`, phone | 56 to 60, middle 58; 3 of 6 reached 58 | 390x844 |
+| `tab`, phone | 46 to 57, middle 54; 0 of 12 reached 58 | 780x1688 |
+| `tab`, desktop (one take) | 52 | 1440x900 |
+| Playwright `page.screencast`, pictures kept as JPEG, desktop | 38 and 49 | 1440x900 |
+| Playwright `page.screencast` to a file at 60 fps, desktop | 33, some out of order | 1440x900 |
+
+- The same scene varies that much from take to take, so film until one is good.
+  The first take of a job is usually the worst. Why is not established.
+- Scenes where the crew flies cannot use the still crew: `fly-cruise` held 39 and
+  45 pictures a second. `fly-turns` often fails to stage, because Lyra comes to
+  rest 21 units from her place.
+- Sound follows the picture by -5 to 14 ms (`mac/av-check.mjs`, medians).
+- A free account runs five Mac jobs at once, shared by every agent.
+- Frame times describe this virtual Mac, not a player's device: use them to
+  compare two builds in one job, never as the game's speed. `perf.mjs --headed`
+  runs section 5's measurement there; its three pilots in the full world do not
+  fit in three cores (19 frames a second on the desktop, 53 with one pilot).
+
 ## Concurrency and worktrees
 
 Give each stack its own `--client-port` (the server and netem ports follow at

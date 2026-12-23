@@ -24,8 +24,11 @@ const REPO = 'jsolly/GeoRoids';
 const BRANCH = 'gauntlet/aaa-2-5d-capture-mac';
 const HARNESS_IN_TREE = '.gauntlet/aaa-2-5d/harness';
 const WORKFLOW = '.github/workflows/mac-capture.yml';
-/** The free standard labels only: a -large or -xlarge Mac costs money even on a public repository. */
-const FREE_RUNNERS = ['macos-latest', 'macos-15', 'macos-26', 'macos-15-intel', 'macos-26-intel'];
+/**
+ * The free arm64 labels only: a -large or -xlarge Mac costs money even on a public repository, and
+ * the free Intel ones cannot install the checkout's pinned tools.
+ */
+const FREE_RUNNERS = ['macos-latest', 'macos-15', 'macos-26'];
 const EXAMPLE_MATRIX = /^( +job: ).*$/mu;
 const SCRIPT_FILE = /\.(?:mjs|sh|py|swift)$/u;
 const JOB = /^([a-z0-9][a-z0-9-]*)(?:@([a-z0-9-]+))?=(.+)$/su;

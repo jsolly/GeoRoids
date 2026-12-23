@@ -5,12 +5,11 @@
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { run } from '../util.mjs';
-import { slotPictures } from './slots.mjs';
+import { slotOfPicture, slotPictures } from './slots.mjs';
 
 /**
  * Runs in a worker of the page. Copies each picture into the ring and every sound sample into a
- * list. On `stop` it puts the pictures in 1/60 s slots (a slot nobody drew for repeats the last
- * picture) and encodes them.
+ * list. On `stop` it gives each picture a 1/60 s slot of its own and encodes them.
  */
 function filmWorker() {
   const FPS = 60;
@@ -144,13 +143,10 @@ function filmWorker() {
       ...{ codec: 'avc1.640033', width: codedWidth, height: codedHeight, framerate: FPS },
       ...{ bitrate, hardwareAcceleration: 'prefer-software', avc: { format: 'annexb' } },
     });
-    let current = kept[0];
-    let repeated = 0;
-    for (const [index, taken] of slots.entries()) {
-      repeated += taken < 0 ? 1 : 0;
-      current = kept[taken] ?? current;
-      const frame = new VideoFrame(current.bytes, {
-        ...{ format, codedWidth, codedHeight, colorSpace, layout: current.planes },
+    for (const [index, picture] of slots.filter((taken) => taken >= 0).entries()) {
+      const { bytes, planes } = kept[picture];
+      const frame = new VideoFrame(bytes, {
+        ...{ format, codedWidth, codedHeight, colorSpace, layout: planes },
         ...{ timestamp: (index * 1e6) / FPS, duration: 1e6 / FPS },
       });
       encoder.encode(frame, { keyFrame: index % FPS === 0 });
@@ -166,8 +162,7 @@ function filmWorker() {
     return {
       picture: new Blob(chunks),
       startEpoch: (start + pictureLag) / 1000,
-      slots: slots.length,
-      repeated,
+      slots,
       pictures: kept.length,
     };
   }
@@ -276,12 +271,12 @@ async function pull(page, part, bytes) {
  */
 const SOUND_LEAD_MS = { tab: 44, screen: 45 };
 
-/** One constant 60 fps film: the encoded pictures, and the sound from the moment they start. */
+/** One film: the encoded pictures, each in its 1/60 s slot, and the sound from their start. */
 export async function muxFilm(
   page,
   dir,
   recorder,
-  { startEpoch, soundEpoch, sampleRate, soundBytes }
+  { slots, startEpoch, soundEpoch, sampleRate, soundBytes }
 ) {
   const file = join(dir, 'raw.mov');
   const sound = join(dir, 'sound.f32');
@@ -296,8 +291,8 @@ export async function muxFilm(
   }
   run('ffmpeg', [
     ...[...input, '-c:v', 'copy', '-c:a', 'pcm_s16le', '-shortest'],
-    // The raw stream carries no times of its own: one picture every 1/60 s.
-    ...['-bsf:v', 'setts=ts=N/(60*TB):duration=1/(60*TB)', file],
+    // The raw stream carries no times of its own.
+    ...['-bsf:v', `setts=ts='${slotOfPicture(slots)}/(60*TB)':duration=1/(60*TB)`, file],
   ]);
   return file;
 }

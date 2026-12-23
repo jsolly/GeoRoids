@@ -142,9 +142,10 @@ export function screenRecorder() {
       const file = openSync(frames, 'r');
       const picture = Buffer.alloc((width * height * 3) / 2);
       for (const index of slots) {
-        if (index >= 0) {
-          readSync(file, picture, 0, picture.length, (from + index) * picture.length);
+        if (index < 0) {
+          continue;
         }
+        readSync(file, picture, 0, picture.length, (from + index) * picture.length);
         if (!encoder.stdin.write(Buffer.from(picture))) {
           await once(encoder.stdin, 'drain');
         }
@@ -159,8 +160,7 @@ export function screenRecorder() {
       const about = {
         ...sound,
         startEpoch: start / 1000,
-        slots: slots.length,
-        repeated: slots.filter((index) => index < 0).length,
+        slots,
         pictures: kept.length,
         copies: counts,
       };

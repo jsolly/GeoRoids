@@ -1,14 +1,15 @@
 // Play a harness scene live on this machine's graphics card and film it at 60 frames a second.
 //
 //   node mac/record.mjs --out DIR [--client-port 4310] [--scenario mine-damage]
-//     [--profile desktop|phone] [--recorder screen|tab|none] [--clip-s 8]
+//     [--profile desktop|phone] [--recorder screen|tab|none] [--clip-s 9]
 //     [--render-dpr 2] [--mbps 40] [--scale 2] [--pilots N] [--crew light|small|usual]
 //     [--flags 'chromium-flag another=1'] [--crew-flags '...'] [--one-browser] [--same-rank]
 //     [--headless] [--stamp] [--trace]
 //
 // Needs a running stack (stack.mjs). Writes clip.mp4 (the last --clip-s seconds, up to 1.5 s
 // after the scene's end), a still per named moment and report.json: frame times while filming,
-// distinct pictures, what the machine was doing. `--recorder none` measures without filming.
+// distinct pictures, what the machine was doing. `--recorder screen` films the page at its
+// own size; `tab` can film the phone at --scale times that; `none` measures without filming.
 // `--crew light` (default) is crew.mjs's; `--stamp` draws a frame counter in the corner to check
 // the picture count; `--trace` also says where a frame's time goes.
 import { readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -178,7 +179,7 @@ async function main() {
   const scale = numArg(options.scale, profile === 'phone' ? 2 : 1);
   const size = { width: viewport.width * scale, height: viewport.height * scale };
   const recorder = recorderName === 'none' ? null : RECORDERS[recorderName]();
-  const clipS = numArg(options['clip-s'], 8);
+  const clipS = numArg(options['clip-s'], 9);
   const pilots = intArg(options.pilots, scenario.pilots ?? 3);
   const crew = options.crew ?? 'light';
   const flagList = (value) =>
@@ -293,10 +294,16 @@ async function main() {
     }
     if (recorder) {
       film = await recorder.stop(page, work);
-      report.film = { ...report.film, ...film, file: undefined };
+      report.film = { ...report.film, ...film, slots: film.slots.length, file: undefined };
     }
   } catch (error) {
     report.error = error.stack ?? String(error);
+    report.where = await Promise.all(
+      [session.observer, ...(session.wingmen ?? [])].map(async (pilot) => {
+        const state = await pilot?.state(0).catch(() => null);
+        return { name: pilot?.name, ship: state?.ship };
+      })
+    );
     process.exitCode = 1;
   } finally {
     closed = await session.close();
@@ -305,14 +312,17 @@ async function main() {
   }
   if (film) {
     const raw = pictureTimes(film.file);
+    if (raw.length === 0) {
+      throw new Error(`The raw film holds no pictures: ${JSON.stringify(report.film)}`);
+    }
     report.raw = { pictures: raw.length, seconds: Number((raw.at(-1) - raw[0]).toFixed(2)) };
     const at = (mark) =>
       (session.marks.findLast((entry) => entry.name === mark).epoch - film.startEpoch) / 1000;
     const end = Math.min(at('end') + 0.3, raw.at(-1));
     const startS = Math.max(raw[0], end - clipS);
     const clip = join(out, 'clip.mp4');
-    finishClip({ raw: film.file, out: clip, startS, durationS: end - startS });
-    report.clip = countPictures(clip);
+    const came = finishClip({ raw: film.file, out: clip, startS, durationS: end - startS });
+    report.clip = countPictures(clip, came);
     if (options.stamp) {
       report.stamps = {
         raw: readStamps(film.file, viewport.width),

@@ -1,4 +1,4 @@
-// The `tab` recorder's own sound/picture offset: a page flashes white and plays a click in the
+// A recorder's own sound/picture offset: a page flashes white and plays a click in the
 // same animation frame, filmed and finished as record.mjs does it.
 //
 //   node mac/av-check.mjs --out DIR [--seconds 12] [--recorder screen|tab]
@@ -106,9 +106,9 @@ const film = await recorder.stop(page, work);
 await browser.close();
 const clip = join(out, 'av-check.mp4');
 const times = pictureTimes(film.file);
-finishClip({ raw: film.file, out: clip, startS: 0.5, durationS: times.at(-1) - 0.5 });
+const came = finishClip({ raw: film.file, out: clip, startS: 0.5, durationS: times.at(-1) - 0.5 });
 rmSync(work, { recursive: true, force: true });
-const { file: _file, ...about } = film;
+const { file: _file, slots: _slots, ...about } = film;
 const report = { about };
 const heard = clicks(clip);
 const gaps = flashes(clip)
@@ -118,5 +118,5 @@ const gaps = flashes(clip)
   .sort((a, b) => a - b);
 report.soundAfterPictureMs = gaps;
 report.median = gaps[Math.floor(gaps.length / 2)];
-report.pictures = countPictures(clip);
+report.pictures = countPictures(clip, came);
 process.stdout.write(`AV ${options.recorder ?? 'screen'} ${JSON.stringify(report)}\n`);

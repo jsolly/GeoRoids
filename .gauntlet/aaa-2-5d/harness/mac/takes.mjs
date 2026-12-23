@@ -4,7 +4,7 @@
 //   node mac/takes.mjs --out DIR [--takes 5] [--want 58] [any record.mjs option]
 //
 // Leaves the best take's files in DIR and every take's numbers in DIR/takes.json.
-import { cpSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
@@ -26,7 +26,10 @@ while (results.length < intArg(takes, 5)) {
     allowFailure: true,
     stdio: 'inherit',
   });
-  const report = JSON.parse(readFileSync(join(dir, 'report.json'), 'utf8'));
+  const file = join(dir, 'report.json');
+  const report = existsSync(file)
+    ? JSON.parse(readFileSync(file, 'utf8'))
+    : { error: 'the take ended without a report: see the job log' };
   const { clip = null, frameTimes = null, load = null, error = null } = report;
   results.push({
     dir,
@@ -41,7 +44,9 @@ while (results.length < intArg(takes, 5)) {
   }
 }
 const best = results.toSorted((a, b) => b.distinctPerSecond - a.distinctPerSecond)[0];
-cpSync(best.dir, out, { recursive: true });
+if (existsSync(best.dir)) {
+  cpSync(best.dir, out, { recursive: true });
+}
 for (const { dir } of results) {
   rmSync(dir, { recursive: true, force: true });
 }

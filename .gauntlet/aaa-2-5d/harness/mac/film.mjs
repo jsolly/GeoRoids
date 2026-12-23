@@ -42,13 +42,15 @@ function bestPhase(times) {
   return best.phase;
 }
 
-/** Cut `[startS, startS + durationS]` of the raw film into a 60 fps H.264/AAC clip. */
+/**
+ * Cut `[startS, startS + durationS]` of the raw film into a 60 fps H.264/AAC clip. Returns the
+ * numbers of the clip's frames for which a new picture came; the others repeat the one before.
+ */
 export function finishClip({ raw, out, startS, durationS }) {
-  const phase = bestPhase(
-    pictureTimes(raw)
-      .map((time) => time - startS)
-      .filter((time) => time >= 0 && time <= durationS)
-  );
+  const times = pictureTimes(raw)
+    .map((time) => time - startS)
+    .filter((time) => time >= 0 && time <= durationS);
+  const phase = bestPhase(times);
   run('ffmpeg', [
     ...['-y', '-v', 'error', '-ss', startS.toFixed(4), '-i', raw, '-t', durationS.toFixed(4)],
     ...['-vf', `setpts=PTS+${phase.toFixed(6)}/TB,fps=${FPS}`],
@@ -56,6 +58,7 @@ export function finishClip({ raw, out, startS, durationS }) {
     ...['-c:v', 'libx264', '-preset', 'medium', '-crf', '18', '-pix_fmt', 'yuv420p'],
     ...['-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', '-map_metadata', '-1', out],
   ]);
+  return new Set(times.map((time) => Math.round((time + phase) * FPS)));
 }
 
 function decode(file, filter, size) {
@@ -100,8 +103,11 @@ function blockChange(pixels, before, after, height) {
   return most / (BLOCK * BLOCK);
 }
 
-/** How many different pictures a film shows a second, and the longest it holds one. */
-export function countPictures(file) {
+/**
+ * How many different pictures a film shows a second, and the longest it holds one. With `came`
+ * (from finishClip) a repeated picture never counts, however its encoding wavers.
+ */
+export function countPictures(file, came = null) {
   const { width, height } = shape(file);
   const scaled = 2 * Math.round((WIDTH * height) / width / 2);
   const size = WIDTH * scaled;
@@ -110,7 +116,8 @@ export function countPictures(file) {
   const seconds = times.at(-1) - times[0] + 1 / FPS;
   const changes = [];
   for (let index = 1; index < frames; index++) {
-    changes.push(blockChange(pixels, (index - 1) * size, index * size, scaled));
+    const repeat = came !== null && !came.has(Math.round((times[index] - times[0]) * FPS));
+    changes.push(repeat ? 0 : blockChange(pixels, (index - 1) * size, index * size, scaled));
   }
   let last = times[0];
   let longest = 0;

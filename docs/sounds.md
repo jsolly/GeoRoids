@@ -173,9 +173,8 @@ The sets differ by event:
 A future physics event (a cable reaching tension, a derelict hull struck) is a
 new `layers` row in `cues.ts` over the same assets.
 
-Cues already reserved for coming features: `trap-warning` (a telegraphed hazard
-arming) and the `discovery` and `build-complete` stingers. They are rendered and
-budgeted; wire them by calling `playCue` or `playStinger` from the owning event.
+Cues already reserved for coming features: the `discovery` and `build-complete`
+stingers. They are rendered and budgeted; wire them by calling `playCue` or `playStinger` from the owning event.
 
 ## Cue inventory
 
@@ -185,10 +184,12 @@ budgeted; wire them by calling `playCue` or `playStinger` from the owning event.
 | Mining hit on a deposit | `mining-hit`, `wing-hit` | Per mineral: ice glassy tick, crystal bell, metal clank, rubble thud; 4 takes, each with its own 150-400 Hz knock (rubble 165 Hz, metal 235, ice 310, crystal 350); rises up to 5 semitones as the deposit wears. The pilot's own chip is layered: an `impact-crack` joins once the deposit has worn a quarter of the way and grows 10 dB louder by its last chip, and the mineral's `debris` trickles in 130 ms after the hit, and past half worn the mineral's `body` joins, 13 dB louder by the last chip, while the score holds its breath, so a failing rock is heard giving way before it breaks; a wingman's chip is the tick alone |
 | Rock break | `rock-break` | Crack, mineral body, sub and mineral debris, lower and longer for a bigger rock; rocks of 80 units or more add the blast; voiced from the frame that draws the shatter; the score answers with a `break` accent on the same frame, the musical tail of the hit; a rock someone else broke plays 5 dB down with no accent |
 | Body contact | `impact`, `rock-knock` | Hull or cargo knock on the struck mineral's body, scaled by the blow; quiet clatter between loose rocks, at most one every 2.5 s |
+| Crash on course (HUD warning) | `threat-tone`, `threat-clear`, `meteor-burst` | One short two-tone pip, repeated by `ThreatWarning.listen` while a *called* blow is on course (a meteor, or a rock that would down the pilot or spill at least 150 ore, at most one rock every 9 s; `src/rendering/collisionCourse.ts`): every 620 ms when it is first called, closing to 95 ms, and climbing fourteen semitones by the hit. A meteor that goes by plays `threat-clear`, a light flick and chime, as the held breath let go; one that lands plays `meteor-burst`, a blast and crack over rubble |
 | Towed rock smashed into another | `tow-smash` | Every break layer heavier and lower, plus a metal crumple or glass burst, the blast and two seconds of boulders rolling away. The server marks both rocks of a cargo smash (`cause: 'smash'` on `asteroidDestroy`), and the cue's 150 ms flam guard voices the pair as one blow |
 | Towed rock breaks on the line | `tow-snap` | Cable whip and recoil over the rock's own break |
 | Ship destruction | `ship-death` | Hull plate, metal shatter and the blast over the sub; the local pilot also hears the `death` stinger |
-| Local hull damage | `hull-damage` | Dented hull plate, crack, sub and a few metal clinks, played from the frame that draws the red edge flash (`src/rendering/canvas.ts`), so sound and flash land together; further blows within 0.9 s (a hull ground against a rock) crunch 9 dB back through `CueOptions.levelDb`, so the first blow is the one heard; dulls the world and the score through a 1.2 kHz low-pass for 0.25 s that opens over half a second (at most once a second) and ducks the score 9 dB |
+| Local hull damage | `hull-damage` | Dented hull plate, crack, sub and a few metal clinks, played from the frame that rings the ship red (`src/rendering/canvas.ts`), so sound and ring land together; further blows within 0.9 s (a hull ground against a rock) crunch 9 dB back through `CueOptions.levelDb`, so the first blow is the one heard; dulls the world and the score through a 1.2 kHz low-pass for 0.25 s that opens over half a second (at most once a second) and ducks the score 9 dB |
+| Ore spilled from the hold | `cargo-spill` | The hold takes a blow before the hull does, so this is what a laden pilot hears instead of `hull-damage` (both when the blow reaches the hull): a hollow crate splitting over the crack and sub, then nine pieces of ore knocking lower and further apart as they tumble away, on the same loudness rung and voiced from the frame that throws the figure |
 | Low hull | `hull-alarm` | Three soft, filtered pulses, 14 dB under the hit, sounded once as the hull falls past 40% and again, a step higher, past 20%; a hit on a repaired or respawned hull re-arms both lines |
 | Respawn | `respawn` | A rising swell into a warm chord as the hull assembles, sealed by a sub thump and a burst of short inharmonic glints that thin out within a quarter second (no held tone) |
 | Tow launch, latch, release | `tow-launch`, `tow-latch`, `tow-release` | Cable whip, clamp seat, unclamp |

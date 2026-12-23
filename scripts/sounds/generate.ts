@@ -110,6 +110,7 @@ function lowEndFloor(
     'boom',
     'smash-roll',
     'hull-plate',
+    'cargo-spill',
     'furnace-swallow',
     'tow-snap',
   ];

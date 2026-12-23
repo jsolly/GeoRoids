@@ -632,6 +632,45 @@ function hullPlate(variant: number): Stereo {
 }
 
 /**
+ * The hold split open: a hollow crate gives way with a wooden crack, and its ore
+ * tumbles out, each piece knocking lower and further apart than the last, so
+ * the ear hears something leaving. Nothing in it rings upward like a pickup.
+ */
+function cargoSpill(variant: number): Stereo {
+  const seed = 9900 + variant;
+  const tone = [1, 0.91, 1.1][variant - 1] ?? 1;
+  return oneShot(1.15, seed, SMALL_ROOM, (bus, rng) => {
+    const crate = modes(
+      0.4,
+      [1, 1.48, 2.2, 3.7].map((ratio, k) => ({
+        frequency: 210 * tone * ratio,
+        gain: 0.6 - k * 0.12,
+        decay: 0.085 - k * 0.015,
+      })),
+      rng
+    );
+    saturate(crate, 2.4);
+    place(bus, crate, 0, 0.9, 0);
+    place(bus, crunch(rng, 0.25, 0.028, 1700 * tone), 0, 0.75, 0);
+    let at = 0.07;
+    for (let piece = 0; piece < 9; piece++) {
+      const fall = piece / 8;
+      const knock = clampClank(rng, 1250 * tone * 2 ** (-1.5 * fall) * rng.range(0.94, 1.06));
+      place(
+        bus,
+        knock,
+        at,
+        0.62 * (1 - 0.65 * fall),
+        (piece % 2 === 0 ? -1 : 1) * (0.2 + 0.6 * fall)
+      );
+      at += 0.045 + 0.055 * fall;
+    }
+    const gravel = debris(rng, 0.8, 240, 900, 3600, 0.24);
+    mixStereo(bus, widen(gravel, 1, seed), 0.05, 0.5);
+  });
+}
+
+/**
  * Low hull: three soft, filtered pulses that fall away, low in the mix. It
  * sounds once as the hull crosses each warning line, never as a held tone.
  */
@@ -1527,25 +1566,28 @@ function warning(): Stereo {
 }
 
 /** A trap arming nearby: a fast, rising two-tone pulse with a hard edge, readable under combat. */
-function trapWarning(): Stereo {
-  return oneShot(1.3, 13400, SMALL_ROOM, (bus, rng) => {
-    for (let pulse = 0; pulse < 4; pulse++) {
-      const midi = pulse % 2 === 0 ? 76 : 83;
-      const tone = oscillator(0.12, (t) => midiHz(midi) * (1 + (0.04 * t) / 0.12), 'square', 0);
-      filter(tone, 'lowpass', 3200, 1.2);
-      shape(
-        tone,
-        envelope([
-          [0, 0],
-          [0.004, 1],
-          [0.09, 0.8],
-          [0.12, 0],
-        ])
-      );
-      place(bus, tone, pulse * 0.15, 0.32, pulse % 2 === 0 ? -0.25 : 0.25);
-      place(bus, crack(rng, 0.02, 0.002, 5000), pulse * 0.15, 0.2, 0);
-    }
-    place(bus, subDrop(0.5, 160, 60, 0.02, 0.1), 0, 0.6, 0);
+function threatTone(): Stereo {
+  return oneShot(0.26, 13400, SMALL_ROOM, (bus, rng) => {
+    // Two stacked notes a fourth apart, hard-edged and dry: it has to cut through a fight on a
+    // phone speaker, and leave room for the next one sixty milliseconds later.
+    const seconds = 0.1;
+    const pip = sum(seconds, [
+      [oscillator(seconds, (t) => midiHz(76) * (1 + (0.05 * t) / seconds), 'square', 0), 0.55],
+      [oscillator(seconds, (t) => midiHz(81) * (1 + (0.05 * t) / seconds), 'saw', 0), 0.35],
+      [oscillator(seconds, midiHz(64), 'triangle', 0), 0.5],
+    ]);
+    filter(pip, 'lowpass', 4200, 1.1);
+    shape(
+      pip,
+      envelope([
+        [0, 0],
+        [0.003, 1],
+        [0.05, 0.75],
+        [seconds, 0],
+      ])
+    );
+    place(bus, pip, 0, 0.5, 0);
+    place(bus, crack(rng, 0.015, 0.0015, 5200), 0, 0.22, 0);
   });
 }
 
@@ -1950,6 +1992,7 @@ export const SFX_RECIPES: Record<SfxAssetId, (variant: number) => Stereo> = {
   boom: (v) => boom(v),
   'smash-roll': (v) => smashRoll(v),
   'hull-plate': (v) => hullPlate(v),
+  'cargo-spill': (v) => cargoSpill(v),
   'hull-alarm': () => hullAlarm(),
   respawn: () => respawn(),
   'tow-launch': (v) => towLaunch(v),
@@ -1979,7 +2022,7 @@ export const SFX_RECIPES: Record<SfxAssetId, (variant: number) => Stereo> = {
   'select-hauler': () => selectHauler(),
   'launch-ignition': () => launchIgnition(),
   warning: () => warning(),
-  'trap-warning': () => trapWarning(),
+  'threat-tone': () => threatTone(),
   'engine-scout': () => engineLoop(false),
   'engine-hauler': () => engineLoop(true),
   'pass-by': (v) => passBy(v),

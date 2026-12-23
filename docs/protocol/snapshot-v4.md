@@ -97,10 +97,14 @@ the server read as `toolAck` (0 after a join), whether the command did anything 
 was refused. The browser starts the recharge the moment a tool is used: it plays the
 press on a copy of the ship with the server's own rule (`activateAbilityOnHost`), so a
 Hauler's press that recalls a line, lets cargo go or finds no rock in reach starts none.
+The copy holds what the presses not yet answered leave behind (`Ship.unansweredTools`), so
+a shot fired straight after a release starts its recharge as any other does.
 A row that names an older command than its last was sent before the server heard it, and
 the browser leaves its tool timers alone (`src/network/services/ToolReconciliation.ts`).
-A change of tool lets the outgoing line and its cargo go at once, so the line and latch
-on a row that names an older command than the last change are left alone too, and an
+A change of tool lets the outgoing line and its cargo go at once, and a press that
+releases cargo lets it go at once, so the line and latch on a row that names an older
+command than the last of these are left alone too. A line or a rock a press takes hold of
+shows once the server says so. An
 `abilityUsed` report, which names no command, never moves the pilot's own line.
 Every later row is authority: a refused shot gives the tool back with the first one.
 The browser reads a row's timers as they will stand at the tick its next command is
@@ -204,7 +208,8 @@ inside its interest square since the last broadcast. An `ImpactEvent`
 first body to the second, the normal `impulse`, the larger speed change either
 body felt (`speed`, px per tick) and `kinds`, a pair of `rock`, `cargo` or
 `ship`. Towed cargo that smashed itself and what it hit adds `smash: true`; a
-smash is always sent and outranks every other contact in the backlog. Contacts
+smash is always sent and outranks every other contact in the backlog. A meteor that
+burst on a hull adds `meteor: true` (`meteorImpact`, `shared/physics/impact.ts`). Contacts
 too gentle to see (`IMPACT.EVENT_SPEED`) are never queued, and when more than
 `IMPACT.EVENT_BACKLOG` land between broadcasts the strongest are kept.
 `readImpacts` (`shared/physics/impact.ts`) validates the batch; the client warns
@@ -714,13 +719,16 @@ The shared guidance and limits live in `shared/contourLock.ts`.
 Snapshot motion acknowledgments protect newer local capture/release input from
 older echoes. A new authoritative epoch rebases the lock along with the pose.
 Menus, death, pipe travel, any collision, knockback, and disconnect release the
-lock. Protected asteroid contact also releases it without removing protected
-health. Lasers pass through invulnerable hulls without breaking the lock; direct
+lock. A rock ends it only with a blow: one rule on both sides
+(`contactEndsRide` in `shared/physics/shipContact.ts`), so a hull the rail is
+already carrying clear of a rock it touches rides on. A blow under protection
+also releases it without removing protected health. Lasers pass through invulnerable hulls without breaking the lock; direct
 crew shots also pass through without contact. Release
 caps velocity back to ordinary contour cruise, except for server-owned knockback.
 There is no charge, recharge timer, or cooldown; pilots may capture again immediately.
-The browser does not offer a capture where a rock touches the hull within the ride's first
-6 frames, since that contact would end it before the pilot saw it.
+The browser does not offer a capture that a rock would end within the ride's first 6 frames,
+before the pilot saw it: it flies those frames ahead with the same rail step, rocks and rule.
+A lock beside a rock the line leads away from is offered and holds.
 
 ## Asteroid belt
 
@@ -751,7 +759,9 @@ the authoritative world must already have its reviewed additive schema activated
 
 Snapshots advertise `cooperativeActive` and an optional `campaign` containing
 nearby hive states, commissioned/cleared identities,
-nearby supply stock, current UTC hazard phase and nearby meteors. Hive and meteor
+nearby supply stock, current UTC hazard phase and nearby meteors. A meteor row carries its
+`id`, `position` and `velocity` (world units a tick); it never turns or slows, so a client
+carries it to its own hull's tick between frames (`src/network/meteorField.ts`). Hive and meteor
 rows are filtered for each recipient's existing world-interest area. Campaign
 objects use ordinary replacement/clear patches. Ship rows carry nullable
 `downedUntil` and `rescue`; identified physical asteroids may carry

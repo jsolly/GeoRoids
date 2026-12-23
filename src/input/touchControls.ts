@@ -40,6 +40,8 @@ export type ActionControlsView = {
   ability: ReturnType<typeof readAbilityChrome> & { pressed: boolean; disabled: boolean };
   contourLock: {
     label: string;
+    /** The pad's own word: Lock, Release, or why it does nothing here. */
+    pad: string;
     name: string;
     active: boolean;
     disabled: boolean;
@@ -184,22 +186,31 @@ export function readTouchControlDiagnostics(): TouchControlDiagnostics {
     liveTouches: live.size,
   };
 }
-/** Why the Lock pad does nothing now, as its label ends; null when a tap locks on or releases. */
-function contourLockIssue(p: Player | null): string | null {
+interface LockIssue {
+  /** How the pad's full label ends. */
+  why: string;
+  /** What the pad itself says in place of Lock, short enough for its cell. */
+  short: string;
+}
+
+/** Why the Lock pad does nothing now; null when a tap locks on or releases. */
+function contourLockIssue(p: Player | null): LockIssue | null {
   const obstacle = p?.ship.contourLockObstacle() ?? null;
   if (p === null || obstacle === 'destroyed') {
-    return ' while the ship is destroyed';
+    return { why: ' while the ship is destroyed', short: 'Lock' };
   }
   if (getOpenGameOverlay() !== null) {
-    return ' while a menu is open';
+    return { why: ' while a menu is open', short: 'Lock' };
   }
   if (p.ship.contourLocked || obstacle === null) {
     return null;
   }
   if (obstacle === 'rock') {
-    return ' until the ship is clear of a rock';
+    return { why: ' until the ship is clear of a rock', short: 'Blocked' };
   }
-  return obstacle === 'not-free' ? ' until the ship flies freely' : ': approach a contour';
+  return obstacle === 'not-free'
+    ? { why: ' until the ship flies freely', short: 'Held' }
+    : { why: ': approach a contour', short: 'Too far' };
 }
 export function readActionControls(p: Player | null): ActionControlsView {
   const ability = p
@@ -227,9 +238,10 @@ export function readActionControls(p: Player | null): ActionControlsView {
     },
     contourLock: {
       label: locked ? 'RELEASE LOCK' : 'CONTOUR LOCK',
+      pad: lockIssue?.short ?? (locked ? 'Release' : 'Lock'),
       name:
         lockIssue !== null
-          ? `Contour Lock unavailable${lockIssue}`
+          ? `Contour Lock unavailable${lockIssue.why}`
           : locked
             ? 'Release lock'
             : 'Contour Lock: lock onto the nearest contour',

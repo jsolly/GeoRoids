@@ -1,4 +1,4 @@
-import { type ContourLevel, SmoothedLevel } from '../physics/terrain/contours';
+import type { ContourLevel } from '../physics/terrain/contours';
 
 type Segment = ContourLevel['segments'][number];
 interface View {
@@ -29,29 +29,19 @@ const CELL_SIZE = 256;
 // Terrain sessions replace this array when their immutable contour geometry changes.
 const cache = new WeakMap<readonly ContourLevel[], LevelIndex[]>();
 
-function indexFor(levels: readonly ContourLevel[], ordinal: number): LevelIndex | undefined {
-  let indices = cache.get(levels);
-  if (!indices) {
-    indices = [];
-    cache.set(levels, indices);
+function indexFor(levels: readonly ContourLevel[]): LevelIndex[] {
+  const existing = cache.get(levels);
+  if (existing) {
+    return existing;
   }
-  const level = levels[ordinal];
-  if (level) {
-    indices[ordinal] ??= buildIndex(level);
-  }
-  return indices[ordinal];
+  const indices = levels.map(buildIndex);
+  cache.set(levels, indices);
+  return indices;
 }
 
-/** Build one level's viewport candidate grid off the crossing frame. */
-export function warmContourSpatialIndex(levels: readonly ContourLevel[], ordinal: number): void {
-  indexFor(levels, ordinal);
-}
-
-/** A level's segments one at a time, without making every object a smoothed level can. */
-function readerOf(level: ContourLevel): { count: number; segment: (ordinal: number) => Segment } {
-  return level instanceof SmoothedLevel
-    ? { count: level.count, segment: (ordinal) => level.segment(ordinal) }
-    : { count: level.segments.length, segment: (ordinal) => level.segments[ordinal] as Segment };
+/** Build the viewport candidate grid off the crossing frame. */
+export function warmContourSpatialIndex(levels: readonly ContourLevel[]): void {
+  indexFor(levels);
 }
 
 function buildIndex(level: ContourLevel): LevelIndex {
@@ -62,9 +52,8 @@ function buildIndex(level: ContourLevel): LevelIndex {
     minY: Infinity,
     maxY: -Infinity,
   };
-  const { count, segment } = readerOf(level);
-  for (let ordinal = 0; ordinal < count; ordinal++) {
-    const { ax, ay, bx, by } = segment(ordinal);
+  for (const [ordinal, segment] of level.segments.entries()) {
+    const { ax, ay, bx, by } = segment;
     const minX = Math.floor(Math.min(ax, bx) / CELL_SIZE);
     const maxX = Math.floor(Math.max(ax, bx) / CELL_SIZE);
     const minY = Math.floor(Math.min(ay, by) / CELL_SIZE);
@@ -118,7 +107,8 @@ function contourCandidates(
   ) {
     return level.segments;
   }
-  const index = indexFor(levels, levelOrdinal);
+  const indices = indexFor(levels);
+  const index = indices[levelOrdinal];
   if (!index) {
     return level.segments;
   }
@@ -165,9 +155,11 @@ function contourCandidates(
     }
   }
   const candidates: Segment[] = [];
-  const { segment } = readerOf(level);
   for (const ordinal of [...ordinals].sort((a, b) => a - b)) {
-    candidates.push(segment(ordinal));
+    const segment = level.segments[ordinal];
+    if (segment) {
+      candidates.push(segment);
+    }
   }
   // Retain one result per level, not every camera position. Publish a new array
   // when the cells change so a caller's previous result remains valid.

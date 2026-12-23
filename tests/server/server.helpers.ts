@@ -102,6 +102,9 @@ interface WorldSpec {
   readonly path?: string;
 }
 
+/** `startsAt` is the UTC time the world's stepped clock opens at, for what the calendar decides. */
+type FirstWorldSpec = WorldSpec & { readonly startsAt?: number };
+
 type Kit = 'scout' | 'hauler';
 
 /**
@@ -300,6 +303,7 @@ class Pilot {
         snapshotVersion: SNAPSHOT_VERSION,
         asteroidInteractions: 1,
         explorationVersion: 1,
+        cooperativeVersion: 1,
         ...(resumeToken === undefined ? {} : { resumeToken }),
         ...(pageSession === undefined ? {} : { pageSession, takeover: true, overlayHold: true }),
       },
@@ -452,15 +456,18 @@ async function serverDid<T>(read: () => T | undefined, label: string): Promise<T
  */
 class TestWorld {
   private current: GameServer | undefined;
-  private readonly clock = new SteppedServerClock();
+  private readonly clock: SteppedServerClock;
   private readonly roster: Pilot[] = [];
   private stopping: Promise<void> | undefined;
 
   /** `observe` sees the world after every frame this world plays, scene setup included. */
   constructor(
     private readonly settings: ServerSettings,
-    private readonly observe?: (engine: GameEngine) => void
-  ) {}
+    private readonly observe?: (engine: GameEngine) => void,
+    startsAt?: number
+  ) {
+    this.clock = new SteppedServerClock(startsAt);
+  }
 
   async start(world: WorldSpec): Promise<void> {
     this.current = await manualServer(this.clock, world, this.settings);
@@ -718,7 +725,7 @@ class TestWorld {
   }
 }
 
-type WorldOptions = WorldSpec & {
+type WorldOptions = FirstWorldSpec & {
   readonly scene?: Scene;
   readonly server?: ServerSettings;
   /** Sees the world once its scene is placed, then after every frame it plays. */
@@ -727,7 +734,7 @@ type WorldOptions = WorldSpec & {
 
 /** Starts a test world and sets its scene; the caller shuts it down. */
 async function openWorld(spec: WorldOptions, closeWhenTestEnds: boolean): Promise<TestWorld> {
-  const world = new TestWorld(spec.server ?? {}, spec.observe);
+  const world = new TestWorld(spec.server ?? {}, spec.observe, spec.startsAt);
   if (closeWhenTestEnds) {
     onTestFinished(() => world.close());
   }

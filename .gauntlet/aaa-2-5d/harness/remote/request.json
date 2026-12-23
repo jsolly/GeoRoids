@@ -2,33 +2,33 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-desktop-hangar",
-      "case": "desktop-hangar",
+      "id": "command-wide-fly-cruise",
+      "case": "wide-fly-cruise",
       "runner": "macos-15",
-      "minutes": 20
+      "minutes": 40
     },
     {
-      "id": "command-wide-hangar",
-      "case": "wide-hangar",
+      "id": "command-wide-fly-hauler",
+      "case": "wide-fly-hauler",
       "runner": "macos-15",
-      "minutes": 20
+      "minutes": 40
     },
     {
-      "id": "command-desktop-hangar-inventory",
-      "case": "desktop-hangar-inventory",
+      "id": "command-wide-fly-turns",
+      "case": "wide-fly-turns",
       "runner": "macos-15",
-      "minutes": 20
+      "minutes": 40
     },
     {
-      "id": "command-wide-hangar-inventory",
-      "case": "wide-hangar-inventory",
+      "id": "command-phone-fly-cruise",
+      "case": "phone-fly-cruise",
       "runner": "macos-15",
-      "minutes": 20
+      "minutes": 40
     }
   ],
   "stack": false,
   "stackArgs": [],
   "collect": "sout",
-  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4",
-  "target": "0f8171519543233edd0fecdef795ddca1ecffaac"
+  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4 --dpr 2",
+  "target": "b5b20b3d2a1e7d1f36399c7d1481e9d6588eb23e"
 }

@@ -28,7 +28,7 @@ export const MESH_HERO = 19;
 /** Where a mesh row keeps its cargo hold's fill (0..1) and the loaded crates' glow. */
 export const MESH_CARGO = 20;
 /** Where a mesh row keeps the light its own guns throw on the hull (0..1). */
-const MESH_MUZZLE = 22;
+export const MESH_MUZZLE = 22;
 /** Where a mesh row keeps its callsign color, then the engine level (0..1) that lights its tail. */
 export const MESH_ACCENT = 24;
 /**
@@ -553,14 +553,16 @@ export const LINE_GLOW_ALPHA = 0.22;
 
 /**
  * How a ribbon's light falls across its width; the GL fragment and the Canvas 2D
- * twin both read it. The core is a hot white-blue streak down the middle.
+ * twin both read it. The core is a hot streak down the middle: near white at full
+ * heat, burning down through gold to orange as it cools.
  */
 export const RIBBON_LOOK = {
   hazeFalloff: 2.6,
   hazeGain: 1.25,
-  coreFalloff: 9,
-  coreGain: 1.9,
-  core: [1, 0.9, 0.72] as Rgb,
+  coreFalloff: 12,
+  coreGain: 1.7,
+  core: [1, 0.84, 0.5] as Rgb,
+  coolCore: [1, 0.36, 0.06] as Rgb,
 } as const;
 
 /** One cross-section of a light ribbon. */

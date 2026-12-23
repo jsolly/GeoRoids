@@ -51,6 +51,7 @@ import {
   LINE_ROW,
   MESH_ACCENT,
   MESH_CARGO,
+  MESH_DAMAGE,
   MESH_MUZZLE,
   MESH_RIM,
   MESH_ROW,
@@ -75,8 +76,10 @@ import {
 import { type ShipLamps, shipLamps } from './shipDetail';
 import { meshAt } from './shipFits';
 import {
+  hullScorch,
   lampLight,
   rollExposure,
+  SCORCH_DEPTH,
   SHIP_LIGHT,
   shadeHullFacet,
   swellNormal,
@@ -807,6 +810,10 @@ export class CanvasSceneRenderer {
     vividPaint(look.base);
     const mx = facetMiddle(vertices, at, 0);
     const my = facetMiddle(vertices, at, 1);
+    const intact = 1 - SCORCH_DEPTH * hullScorch(mx, my, row[o + MESH_DAMAGE] as number);
+    for (const c of [0, 1, 2] as const) {
+      look.base[c] *= intact;
+    }
     shadeHullFacet(
       {
         normal: [normal[0], normal[1], normal[2]],

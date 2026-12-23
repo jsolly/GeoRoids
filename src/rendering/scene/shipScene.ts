@@ -29,6 +29,7 @@ import type { MeshEntry } from './meshes';
 import { bankedReach, orientVertex } from './meshPlacement';
 import { PARTICLE_KIND, particlePositionAt } from './particles';
 import {
+  pushBurstLight,
   pushFloorLight,
   pushLine,
   pushMesh,
@@ -71,6 +72,24 @@ const CREW_LIGHT: Record<CrewRole, { rim: number; underglow: number }> = {
 };
 /** Radius of the crew-coloured pool of light on the floor under a hull, per hull radius. */
 const UNDERGLOW_PER_RADIUS = 1.05;
+
+/** What a blow does to the hull itself, and what a failing hull gives off. */
+const HULL_HIT = {
+  /** Time constant of the flash over the plating. */
+  flashMs: 90,
+  /** The lost share of the hull that throws the most sparks and the brightest light. */
+  heavy: 0.3,
+  sparks: 22,
+  sparkSpeed: 5.5,
+  /** The burst's light on the hull and everything near it: reach per hull radius, strength, how long. */
+  lightReach: 4,
+  light: 1.5,
+  /** Below this share of its hull a ship trails smoke and spits sparks, more the worse it is. */
+  smokeBelow: 0.5,
+  smokePerSecond: 16,
+} as const;
+const HIT_SPARK: Readonly<Rgb> = [1, 0.66, 0.3];
+const HULL_SMOKE: Readonly<Rgb> = [0.1, 0.1, 0.13];
 
 /** Exhaust ribbons. */
 const ENGINE_TRAIL = {
@@ -256,6 +275,9 @@ interface ShipPose {
   lastLevel: number;
   /** 0..1: the relight's kick, burning off. */
   kick: number;
+  /** Health last frame, to catch a blow; how hard the last one was, burning off. */
+  health: number;
+  hurt: number;
   recoil: number;
   muzzle: number;
   trails: NozzleTrail[];
@@ -430,8 +452,12 @@ export class ShipScene {
     const utility = ship.kitId === 'hauler' ? haulerUtilityOf(ship) : null;
     // One mesh whatever is fitted; its bells and guns are where the modules put them.
     const mesh = shipMesh(ship.kitId, utility, ship.loadout);
-    const flash =
-      ship.impactFlashFrames > 0 ? ship.impactFlashFrames / SHIP.IMPACT_FLASH_FRAMES : 0;
+    const lost = ship.maxHealth > 0 ? 1 - Math.max(0, ship.health) / ship.maxHealth : 0;
+    this.takeHit(frame, pose, ship, dt);
+    const flash = Math.max(
+      ship.impactFlashFrames > 0 ? ship.impactFlashFrames / SHIP.IMPACT_FLASH_FRAMES : 0,
+      pose.hurt
+    );
     const assembly = (nowMs - ship.hullAssemblyStartedAt) / HULL_ASSEMBLY.durationMs;
     let spread = 0;
     let ignition = 1;
@@ -496,6 +522,7 @@ export class ShipScene {
       accent: color,
       engine: (0.06 + 0.94 * pose.engine) * ignition,
       muzzle: pose.muzzle * ignition,
+      damage: lost,
       cargo: input.cargo ?? 0,
       cargoLamp: cargoLamp(input.cargo ?? 0, nowMs) * ignition,
     });
@@ -532,6 +559,8 @@ export class ShipScene {
         engine: 0,
         lastLevel: 0,
         kick: 0,
+        health: ship.health,
+        hurt: 0,
         recoil: 0,
         muzzle: 0,
         trails: NOZZLE_BORE[ship.kitId].map(createTrail),
@@ -543,6 +572,73 @@ export class ShipScene {
     }
     pose.seen = true;
     return pose;
+  }
+
+  /** A blow shows on the hull: sparks and light thrown off it; a failing hull trails smoke. */
+  private takeHit(frame: SceneFrame, pose: ShipPose, ship: Ship, dtMs: number): void {
+    const blow = ship.maxHealth > 0 ? (pose.health - ship.health) / ship.maxHealth : 0;
+    pose.health = ship.health;
+    pose.hurt *= Math.exp(-dtMs / HULL_HIT.flashMs);
+    const { x, y } = ship.position;
+    const carryX = ship.velocity.x * GAME.FPS;
+    const carryY = ship.velocity.y * GAME.FPS;
+    if (blow > 0) {
+      const force = Math.min(1, blow / HULL_HIT.heavy);
+      pose.hurt = Math.max(pose.hurt, 0.55 + 0.45 * force);
+      const sparks = Math.round(HULL_HIT.sparks * (0.35 + 0.65 * force));
+      for (let i = 0; i < sparks; i++) {
+        const out = this.random() * Math.PI * 2;
+        const speed = ship.r * HULL_HIT.sparkSpeed * (0.4 + this.random());
+        const from = ship.r * 0.55;
+        frame.particles.spawn({
+          x: x + Math.cos(out) * from,
+          y: y + Math.sin(out) * from,
+          vx: carryX * 0.5 + Math.cos(out) * speed,
+          vy: carryY * 0.5 + Math.sin(out) * speed,
+          t0: frame.time,
+          life: 0.18 + 0.3 * this.random(),
+          size0: 2.1,
+          size1: 0.4,
+          r: HIT_SPARK[0],
+          g: HIT_SPARK[1],
+          b: HIT_SPARK[2],
+          a: 1,
+          kind: PARTICLE_KIND.spark,
+          drag: 3.5,
+          seed: this.random(),
+        });
+      }
+    }
+    pushBurstLight(
+      frame,
+      x,
+      y,
+      ship.r * HULL_HIT.lightReach,
+      HULL_HIT.light * pose.hurt * pose.hurt,
+      HIT_SPARK
+    );
+    const left = ship.maxHealth > 0 ? ship.health / ship.maxHealth : 1;
+    const failing = Math.max(0, 1 - left / HULL_HIT.smokeBelow);
+    if (failing > 0 && this.random() < HULL_HIT.smokePerSecond * failing * (dtMs / 1000)) {
+      const side = (this.random() - 0.5) * ship.r;
+      frame.particles.spawn({
+        x: x + Math.sin(ship.angle) * side,
+        y: y + Math.cos(ship.angle) * side,
+        vx: carryX * 0.25,
+        vy: carryY * 0.25,
+        t0: frame.time,
+        life: 0.55 + 0.35 * this.random(),
+        size0: ship.r * 0.16,
+        size1: ship.r * 0.5,
+        r: HULL_SMOKE[0],
+        g: HULL_SMOKE[1],
+        b: HULL_SMOKE[2],
+        a: 0.3 + 0.3 * failing,
+        kind: PARTICLE_KIND.smoke,
+        drag: 1.2,
+        seed: this.random(),
+      });
+    }
   }
 
   /** True when the ship has a shot this scene has not seen that is still at its guns. */

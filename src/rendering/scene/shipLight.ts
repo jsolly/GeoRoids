@@ -87,6 +87,31 @@ vec3 vividPaint(vec3 paint) {
   return max(mix(vec3(dot(paint, vec3(0.3, 0.5, 0.2))), paint, ${glslFloat(SHIP_LIGHT.vivid)}), 0.0);
 }`;
 
+const SCORCH = { spread: 0.62, soft: 0.2 } as const;
+
+/**
+ * How burnt a hull that has lost `damage` (0..1) of its health is at model point (x, y): 0 clean,
+ * 1 charred. Fixed blotches that spread as the hull fails, on the same places on every ship.
+ * `SCORCH_GLSL` is the same rule.
+ */
+export function hullScorch(x: number, y: number, damage: number): number {
+  const blotch =
+    0.5 + 0.3 * Math.sin(x * 8 + 1.3) * Math.sin(y * 9 + 0.7) + 0.2 * Math.sin(x * 19 - y * 15 + 2);
+  const from = 1 - SCORCH.spread * damage;
+  const t = Math.max(0, Math.min(1, (blotch - from) / SCORCH.soft));
+  return damage > 0 ? t * t * (3 - 2 * t) : 0;
+}
+
+/** Share of a charred face's light that is lost. */
+export const SCORCH_DEPTH = 0.78;
+
+export const SCORCH_GLSL = `
+float hullScorch(vec2 p, float damage) {
+  float blotch = 0.5 + 0.3 * sin(p.x * 8.0 + 1.3) * sin(p.y * 9.0 + 0.7) + 0.2 * sin(p.x * 19.0 - p.y * 15.0 + 2.0);
+  float from = 1.0 - ${glslFloat(SCORCH.spread)} * damage;
+  return damage > 0.0 ? smoothstep(from, from + ${glslFloat(SCORCH.soft)}, blotch) : 0.0;
+}`;
+
 /** Lean a face's normal outward with its place on the hull (`SHIP_LIGHT.dome`), in model axes. */
 export function swellNormal(normal: [number, number, number, number], x: number, y: number): void {
   const nx = normal[0] + SHIP_LIGHT.dome[0] * x;

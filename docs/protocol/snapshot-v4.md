@@ -226,13 +226,13 @@ on from the row's velocity the same way. Pose ticks would not do: a browser that
 has just measured its latency stamps its next step many ticks on. A lost segment
 holds every pose behind it, so that count may trail server time for as long as a
 link can hold them; displacement credit still runs on server time.
-Travel credited across a hold that its released poses have not yet spent stays
-in a reserve, bounded by the 6 s a live link can hold them
-(`CONNECTION_STALE_TIMEOUT_MS`), for 150 ms after it was last earned or drawn
-on, and a later hold's release keeps it: under loss one hold often follows
-another, and the second releases poses flown during the first gap. A pilot who
-hovers never draws on it, so it expires and cannot be spent on a jump; nor can a
-silence, since one pose alone spends at most the lead and the 60 steps a page
+Steps of server time that no pose has been flown for yet are how far the pilot's
+page and link are behind, at most the 6 s a live link can hold their poses
+(`CONNECTION_STALE_TIMEOUT_MS`). They stay spendable until poses fly them,
+however many holds, slow catch-ups and bursts those come in, and time alone never
+takes them away. Every pose uses up its own step of them whether the hull moved
+or not, so a pilot who hovers has none to spend on a jump; nor can a silence be
+spent on one, since one pose alone spends at most the lead and the 60 steps a page
 flies at once after a stall
 (`tests/server/player-motion-cross-real-sockets.test.ts`, and the saved replay
 of a pilot riding a current through lost segments).

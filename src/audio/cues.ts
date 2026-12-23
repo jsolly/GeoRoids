@@ -106,8 +106,8 @@ const LOUDNESS_LADDER = {
   break: { gainDb: -12, duck: [10, 0.2], reach: 1.8, priority: 7 },
   damage: { gainDb: -16, duck: [9, 0.25], reach: 1, priority: 6 },
   attach: { gainDb: -16, reach: 1.2, priority: 4 },
-  chip: { gainDb: -18.5, reach: 1, priority: 3 },
-  shot: { gainDb: -22, reach: 1, priority: 2 },
+  chip: { gainDb: -19.5, reach: 1, priority: 3 },
+  shot: { gainDb: -23.5, reach: 1, priority: 2 },
 } as const satisfies Record<string, Pick<CueSpec, 'gainDb' | 'duck' | 'reach' | 'priority'>>;
 type Rung = keyof typeof LOUDNESS_LADDER;
 const rung = (name: Rung) => LOUDNESS_LADDER[name];
@@ -219,7 +219,7 @@ export const CUES = {
   'wing-shot': {
     ...base,
     asset: kitLaser,
-    gainDb: -26,
+    gainDb: -27.5,
     voices: 4,
     pitchJitter: 1.5,
     gainJitterDb: 2,

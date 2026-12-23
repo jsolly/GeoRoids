@@ -92,8 +92,8 @@ duck, reach and priority from one rung of `LOUDNESS_LADDER`, loudest first:
 | `break` | `rock-break` (a rock someone else broke 5 dB down) | -12 dB | 10 dB for 0.2 s | 1.8x |
 | `damage` | `hull-damage`, `ship-death` | -16 dB | 9 dB for 0.25 s (death 9 dB for 0.8 s) | local |
 | `attach` | `tow-latch` (`tow-twang` -18, `tow-snap` -17, `tow-launch` -20, `tow-release` -22) | -16 dB | none | 1.2x |
-| `chip` | `mining-hit` | -18.5 dB | none | 1x |
-| `shot` | `shot` | -22 dB | none | 1x |
+| `chip` | `mining-hit` | -19.5 dB | none | 1x |
+| `shot` | `shot` | -23.5 dB | none | 1x |
 
 The `smash`, `delivery` and `break` levels go with hot layer gains (`SMASH_LAYERS`
 and its neighbours), so a rung's level alone does not say how loud it lands.

@@ -272,7 +272,7 @@ const MATERIAL_LOOK = {
   cargoTone: 0.8,
   cargoGloss: 0.9,
   /** Callsign enamel: the pilot's callsign color laid on as paint (`accentPaint` colors it). */
-  accentPower: 1.4,
+  accentPower: 1.8,
   accentGloss: 1.2,
   /** Ceramic heat tiles and markings: off-white, faintly tinted by the crew color. */
   ceramicTint: [0.95, 0.97, 1] as Rgb,

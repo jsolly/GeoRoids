@@ -10,11 +10,11 @@
  * reads the same ones.
  */
 
-import { HALF_VECTOR, KEY_LIGHT, type Rgb, RIM_DIRECTION, SHADING } from './shading';
+import { glslFloat, HALF_VECTOR, KEY_LIGHT, type Rgb, RIM_DIRECTION, SHADING } from './shading';
 
 export const SHIP_LIGHT = {
-  key: [1, 0.955, 0.88] as Rgb,
-  keyGain: 4.3,
+  key: [1, 0.965, 0.95] as Rgb,
+  keyGain: 4.8,
   /** The key falls away faster than a matte face's would: lit flanks blaze, decks sit in mid-tone. */
   keyPower: 1.9,
   /** The twin's share of the key: its flat facets carry none of the baked shade that holds the plating down. */
@@ -24,6 +24,9 @@ export const SHIP_LIGHT = {
   /** Sky light on a face turned down and on one turned up. */
   ambientLow: [0.01, 0.015, 0.032] as Rgb,
   ambientHigh: [0.05, 0.068, 0.12] as Rgb,
+  /** Lit paint brightens freely up to the knee, then levels off at the ceiling. */
+  paintKnee: 0.58,
+  paintCeiling: 0.96,
   /** The kicker: furnace amber, low over the floor. */
   kicker: [1, 0.55, 0.22] as Rgb,
   kickerHeight: 0.3,
@@ -33,9 +36,9 @@ export const SHIP_LIGHT = {
   /** How much further than the hull the lights turn as it rolls. */
   rollTurn: 1.7,
   /** Light the raised side gains and the dropped side loses, per unit of height the roll gives it. */
-  rollLift: 2,
-  rollFloor: 0.34,
-  rollCeiling: 1.75,
+  rollLift: 3,
+  rollFloor: 0.24,
+  rollCeiling: 1.55,
   /** The hull's own fire on its plating: hot at the bell, the pilot's colour further out. */
   bellHot: [1, 0.6, 0.26] as Rgb,
   bellGain: 2.4,
@@ -60,6 +63,26 @@ export function rollExposure(y: number, sinBank: number): number {
   const lit = 1 + SHIP_LIGHT.rollLift * sinBank * y;
   return Math.max(SHIP_LIGHT.rollFloor, Math.min(SHIP_LIGHT.rollCeiling, lit));
 }
+
+/**
+ * How far to scale paint whose strongest channel is lit to `peak`. All three channels scale
+ * together, so enamel under the hard key stays the pilot's color instead of clipping to white;
+ * only highlights go white. `PAINT_GLSL` is the same rule.
+ */
+function paintShoulder(peak: number): number {
+  const { paintKnee: knee, paintCeiling: ceiling } = SHIP_LIGHT;
+  const room = ceiling - knee;
+  return peak <= knee ? 1 : (knee + room * (1 - Math.exp(-(peak - knee) / room))) / peak;
+}
+
+const PAINT_KNEE = glslFloat(SHIP_LIGHT.paintKnee);
+const PAINT_ROOM = glslFloat(SHIP_LIGHT.paintCeiling - SHIP_LIGHT.paintKnee);
+export const PAINT_GLSL = `
+vec3 paintShoulder(vec3 paint) {
+  float peak = max(paint.r, max(paint.g, paint.b));
+  if (peak <= ${PAINT_KNEE}) { return paint; }
+  return paint * (${PAINT_KNEE} + ${PAINT_ROOM} * (1.0 - exp(-(peak - ${PAINT_KNEE}) / ${PAINT_ROOM}))) / peak;
+}`;
 
 /** One of the hull's own lights: model x, y and reach. */
 type HullLamp = readonly [x: number, y: number, reach: number];
@@ -114,9 +137,14 @@ export function shadeHullFacet(
       SHIP_LIGHT.ambientLow[c] +
       (SHIP_LIGHT.ambientHigh[c] - SHIP_LIGHT.ambientLow[c]) * Math.max(0, nz);
     const base = hull.base[c];
+    out[c] = base * ((sky + SHIP_LIGHT.key[c] * key) * hull.exposure + SHIP_LIGHT.kicker[c] * kick);
+  }
+  const shoulder = paintShoulder(Math.max(...out));
+  for (const c of CHANNELS) {
+    const base = hull.base[c];
     const flame = hull.flame[c] + (SHIP_LIGHT.bellHot[c] - hull.flame[c]) * heat;
     out[c] =
-      base * ((sky + SHIP_LIGHT.key[c] * key) * hull.exposure + SHIP_LIGHT.kicker[c] * kick) +
+      out[c] * shoulder +
       spot * hull.exposure +
       SHIP_LIGHT.kicker[c] * rim +
       flame * bells * (SHIP_LIGHT.bellWash + SHIP_LIGHT.bellGain * base) +

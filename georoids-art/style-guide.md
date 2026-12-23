@@ -15,9 +15,15 @@ effects with weight. Play is never a tilted 3D scene; only the menu stage
 - In play, the projection is orthographic, straight down and north up. The camera may
   follow, lead, zoom and shake within the plane. It never tilts, rolls or uses
   perspective, and nothing uses depth-of-field blur.
+- Flight shows about 720 world units across the short side of a desktop window. A
+  larger window draws the same stretch bigger, up to 1.4 times (`flightZoom`), so
+  a Scout fills about a tenth of the short side; phones and small windows stay at
+  one pixel per unit.
 - Objects have shallow relief: a model's height is at most 30% of its radius.
   Height feeds shading, shadows and draw order only; it never changes where an
-  object is.
+  object is. The one exception is the Hauler's two tail fins, which stand to 45%:
+  edge-on lines while she is level, they lean over and show their pale flanks when
+  she rolls.
 - A ship may bank about its forward axis by up to 25 degrees to show a turn. Its
   hull lighting follows the bank. Nothing else rotates out of the plane. The
   bank is drawn only: it never changes where the hull is or how it steers.
@@ -300,7 +306,10 @@ the eye must land on it before any ring, name or trail. Its numbers live in
 - **Fire.** The bells spill orange light onto nozzles and inner pods, which dies
   to almost nothing when the ship coasts.
 - **Roll.** The lights turn 1.7 times as far as the hull, the side that rises
-  brightens and the side that drops darkens, so a bank reads on a Hauler too.
+  brightens by up to half and the side that drops falls to a quarter, and the
+  Hauler's tall fins lean across her pods, so a bank reads on her flat yoke too.
+- **Paint.** Lit enamel levels off with its three channels scaled together, so the
+  hard key never bleaches a pilot's color to white; only highlights go white.
 - **Pilot.** Wings and nacelles (Scout), towers and shoulders (Hauler) are
   enamel in the pilot's callsign color; the rest of the paint is teal for you and
   sky blue for the crew. A crew reads with every label hidden.

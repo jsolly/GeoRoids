@@ -89,7 +89,7 @@ const ENGINE_TRAIL = {
   /** Share of a sample's life over which the sheath cools to the pilot's colour. */
   sheathShare: 0.3,
   /** How steeply a sample's light falls over its life: the plume is hot at the bell, a wisp at the tail. */
-  fadePower: 2.1,
+  fadePower: 1.55,
   /** Share of a sample's life over which its white-hot core cools to the crew colour. */
   coolShare: 0.3,
   /** Standing shock diamonds in the hot core: how many fit in it, and how deep they cut. */
@@ -299,7 +299,7 @@ function createTrail(): NozzleTrail {
  */
 function plumeShape(progress: number): number {
   const flame = Math.max(0, 1 - progress / ENGINE_TRAIL.coolShare);
-  return 0.42 * (1 - progress) ** 0.7 + 0.72 * flame ** 1.4;
+  return 0.54 * (1 - progress) ** 0.8 + 0.72 * flame ** 1.4;
 }
 
 /** Heat of the core along its life: white at the bell, with standing shock diamonds as it cools. */

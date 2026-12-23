@@ -22,7 +22,7 @@ import {
   SHADING_GLSL,
 } from '../scene/shading';
 import { SHIP_DETAIL_REACH } from '../scene/shipDetail';
-import { KICKER_LIGHT, SHIP_LIGHT } from '../scene/shipLight';
+import { KICKER_LIGHT, PAINT_GLSL, SHIP_LIGHT } from '../scene/shipLight';
 import { ATLAS_WIDTH, HEADER, POST_GLSL } from './glCommon';
 
 /** Side of a model's baked surface maps, in texels. */
@@ -219,6 +219,7 @@ ${SHADING_GLSL}
 ${MATERIAL_GLSL}
 ${ACCENT_GLSL}
 ${CARGO_GLSL}
+${PAINT_GLSL}
 /** The shade other parts cast here: walk the height map toward the key light. */
 float keyShadow(vec3 p) {
   float shade = 0.0;
@@ -294,7 +295,7 @@ void main() {
   // The warm kicker rakes the flanks the key cannot reach; flat decks never take it.
   float kick = max(dot(n, v_kicker), 0.0);
   light += ${glslVec3(SHIP_LIGHT.kicker)} * ${glslFloat(SHIP_LIGHT.kickerGain)} * kick * kick * kick * (1.0 - lambert) * open;
-  vec3 color = base * light * (1.0 - 0.45 * metal);
+  vec3 color = paintShoulder(base * light * (1.0 - 0.45 * metal));
   float highlight = pow(max(dot(n, h), 0.0), 14.0 + 46.0 * gloss) * (0.1 + 0.5 * gloss) * shadow;
   vec3 mirror = surroundings(reflect(-v_eye, n)) * open * mix(0.25, 1.0, shadow) * exposure;
   float fresnel = pow(1.0 - facing, 4.0);

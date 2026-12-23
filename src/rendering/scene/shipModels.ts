@@ -1101,6 +1101,29 @@ function haulerCore(builder: MeshBuilder): void {
   }
 }
 
+/**
+ * A tall swept fin on each tower's outer shoulder. Everything else on the yoke stands about as
+ * high as its neighbour, so rolling it moves nothing sideways; the fins are edge-on lines while
+ * the hull is level and show their pale flanks, both leaning one way, the moment it banks.
+ */
+function haulerFins(builder: MeshBuilder): void {
+  pair(
+    builder,
+    [
+      station(-0.7, 0.85, 0.014, 0.28, 0.2),
+      station(-0.62, 0.85, 0.026, 0.31, 0.19),
+      station(-0.34, 0.85, 0.028, 0.31, 0.18),
+      station(0.06, 0.85, 0.026, 0.1, 0.17),
+      station(0.2, 0.85, 0.012, 0.03, 0.17),
+    ],
+    {
+      profile: LOFT_PROFILE.box,
+      across: ACROSS,
+      material: [ceramic, ceramic, trim, ceramic, ceramic],
+    }
+  );
+}
+
 /** Sponsons: the yoke's shoulders outboard of each tower, the Hauler's hull mount. */
 function haulerSponsons(builder: MeshBuilder, loadout: ShipLoadout): void {
   if (loadout.hull === 'frame-bastion') {
@@ -1396,6 +1419,7 @@ function haulerTowRig(builder: MeshBuilder, loadout: ShipLoadout): void {
 
 function hauler(builder: MeshBuilder, utility: HaulerUtilityId | null, loadout: ShipLoadout): void {
   haulerCore(builder);
+  haulerFins(builder);
   haulerSponsons(builder, loadout);
   haulerEngine(builder, loadout);
   haulerLaser(builder, loadout);

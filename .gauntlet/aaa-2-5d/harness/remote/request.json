@@ -2,16 +2,34 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-wide-hangar-hero-scout",
-      "case": "wide-hangar-hero-scout",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 60
+      "id": "command-wide-title-screen",
+      "case": "wide-title-screen",
+      "runner": "macos-15",
+      "minutes": 40
     },
     {
-      "id": "command-wide-hangar-hero-hauler",
-      "case": "wide-hangar-hero-hauler",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 60
+      "id": "command-phone-title-screen",
+      "case": "phone-title-screen",
+      "runner": "macos-15",
+      "minutes": 40
+    },
+    {
+      "id": "command-desktop-title-screen",
+      "case": "desktop-title-screen",
+      "runner": "macos-15",
+      "minutes": 40
+    },
+    {
+      "id": "command-wide-title-launch-hauler",
+      "case": "wide-title-launch-hauler",
+      "runner": "macos-15",
+      "minutes": 40
+    },
+    {
+      "id": "command-phone-title-launch-hauler",
+      "case": "phone-title-launch-hauler",
+      "runner": "macos-15",
+      "minutes": 40
     }
   ],
   "stack": false,

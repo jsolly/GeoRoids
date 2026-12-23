@@ -2,8 +2,38 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-shots",
-      "case": "shots",
+      "id": "command-nat-0020",
+      "case": "nat-0020",
+      "runner": "ubuntu-24.04",
+      "minutes": 30
+    },
+    {
+      "id": "command-nat-0040",
+      "case": "nat-0040",
+      "runner": "ubuntu-24.04",
+      "minutes": 30
+    },
+    {
+      "id": "command-nat-0070",
+      "case": "nat-0070",
+      "runner": "ubuntu-24.04",
+      "minutes": 30
+    },
+    {
+      "id": "command-nat-0140",
+      "case": "nat-0140",
+      "runner": "ubuntu-24.04",
+      "minutes": 30
+    },
+    {
+      "id": "command-nat-0170",
+      "case": "nat-0170",
+      "runner": "ubuntu-24.04",
+      "minutes": 30
+    },
+    {
+      "id": "command-nat-1040",
+      "case": "nat-1040",
       "runner": "ubuntu-24.04",
       "minutes": 30
     }

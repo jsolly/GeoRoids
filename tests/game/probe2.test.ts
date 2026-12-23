@@ -193,3 +193,52 @@ if (what === 'shots') test('shots', T, async ({ game, browser }) => {
     await game.pagesGone();
   }
 });
+
+if (what === 'nat') test('nat', T, async ({ game, browser }) => {
+  // arg: spot digit, brake digit, then frames flown
+  const pilot = await openGame(browser, game, 'half-desktop', 71);
+  const { page } = pilot;
+  const frames = new Frames([page], game);
+  await frames.act(() => joinAs(page, 'Ada'));
+  const id = await pilot.seen.pilotId();
+  await frames.play(4);
+  const s = game.peek(id) as { x: number; y: number };
+  const out = Math.hypot(s.x, s.y);
+  const spot = arg[0] === '0' ? { x: s.x, y: s.y } : { x: (s.y / out) * -150 * 1.2, y: (s.x / out) * 150 * 1.2 };
+  const braked = arg[1] === '1';
+  const flown = Number(arg.slice(2));
+  await frames.act(() => page.keyboard.press('KeyD'));
+  const rows: unknown[] = [];
+  const run = async (old: boolean, th: number) => {
+    await page.evaluate((o) => { (globalThis as unknown as { __old: boolean }).__old = o; }, old);
+    game.boulders(40, []);
+    if ((await lockLabel(page))[0] === 'RELEASE LOCK') await frames.act(() => page.keyboard.press('ShiftLeft'));
+    game.place(id, spot);
+    await frames.act(() => page.keyboard.down('KeyS'));
+    await page.mouse.move(320 + 200 * Math.cos(th), 360 + 200 * Math.sin(th));
+    await frames.play(60);
+    game.place(id, spot);
+    game.boulders(40, [{ x: spot.x + 100 * Math.cos(th), y: spot.y + 100 * Math.sin(th) }]);
+    await frames.play(6);
+    await frames.act(() => page.keyboard.up('KeyS'));
+    await frames.play(flown);
+    if (braked) { await frames.act(() => page.keyboard.down('KeyS')); await frames.play(40); }
+    const before = await lockLabel(page);
+    const at = game.peek(id) as { x: number; y: number };
+    await page.evaluate(() => { delete (globalThis as unknown as { __rule?: boolean }).__rule; });
+    await frames.act(() => page.keyboard.press('ShiftLeft'));
+    const rule = await page.evaluate(() => (globalThis as unknown as { __rule?: boolean }).__rule ?? null);
+    const seen: string[] = []; const path: unknown[] = [];
+    for (let i = 0; i < 6; i++) { await frames.play(i === 0 ? 8 : 6); seen.push((await lockLabel(page))[0] === 'RELEASE LOCK' ? 'L' : '-'); const q = game.peek(id) as { x: number; y: number }; path.push(Math.round(Math.hypot(q.x - at.x, q.y - at.y))); }
+    if (braked) await frames.act(() => page.keyboard.up('KeyS'));
+    if (old && rule === true && seen.join('') === 'LLLLLL' ) await page.screenshot({ path: `results/${CASE}-${Math.round(th * 57.3)}.png` });
+    return { title: before[1], rule, seen: seen.join(''), path, rockGap: Math.round((Math.hypot(at.x - spot.x - 100 * Math.cos(th), at.y - spot.y - 100 * Math.sin(th)) - 40) * 100) / 100 };
+  };
+  try {
+    for (let i = 0; i < 12; i++) {
+      const th = (i * Math.PI) / 6;
+      rows.push([i * 30, await run(true, th), await run(false, th)]);
+      writeFileSync('results/nat.json', JSON.stringify({ spot, braked, flown, rows, errors: pilot.errors }));
+    }
+  } finally { await pilot.context.close(); }
+});

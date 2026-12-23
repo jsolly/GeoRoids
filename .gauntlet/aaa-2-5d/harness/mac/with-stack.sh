@@ -23,6 +23,7 @@ if [[ "$(uname -s)" == Darwin ]]; then
   swift "$here/display.swift" 1920 1080
   # The Dock keeps windows from reaching the bottom of the screen.
   defaults write com.apple.dock autohide -bool true && killall Dock
+  pgrep -x 'WindowServer|replayd' | xargs sudo renice -n -20 -p >/dev/null 2>&1
   sleep "${SETTLE_S:-30}"
 fi
 failed=0

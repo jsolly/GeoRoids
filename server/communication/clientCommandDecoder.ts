@@ -66,19 +66,17 @@ export type ClientCommand =
   | { type: 'snapshotResync'; atlasReset: boolean }
   | ({ type: 'snapshotAck' } & SnapshotAcknowledgement)
   | { type: 'crewAction'; id: string; action: CrewAction }
-  | { type: 'useAbility'; id: string; toolSequence: number }
+  | { type: 'useAbility'; id: string }
   | { type: 'chargeWeapon'; id: string; action: WeaponChargeAction }
   | {
       type: 'setHaulerUtility';
       id: string;
       utilityId: HaulerUtilityId;
-      toolSequence: number;
     }
   | {
       type: 'setScoutUtility';
       id: string;
       utilityId: ScoutUtilityId;
-      toolSequence: number;
     }
   | {
       type: 'buyStoreItem';
@@ -251,21 +249,11 @@ function decodeUpdate(id: string, fields: WireRecord): ClientCommandDecodeResult
   };
 }
 
-/** The number a page gives a command that uses or changes its tool: 1, 2, 3 on each socket. */
-function readToolSequence(value: unknown): number | undefined {
-  const sequence = readSafeInteger(value);
-  return sequence !== undefined && sequence > 0 ? sequence : undefined;
-}
-
 /** Kit selection is authoritative at join; extra request fields are ignored. */
-function decodeUseAbility(id: string, rawSequence: unknown): ClientCommandDecodeResult {
-  if (!id) {
-    return invalid('useAbility', 'Missing player ID for useAbility');
-  }
-  const toolSequence = readToolSequence(rawSequence);
-  return toolSequence === undefined
-    ? invalid('useAbility', 'Invalid tool sequence')
-    : { ok: true, command: { type: 'useAbility', id, toolSequence } };
+function decodeUseAbility(id: string): ClientCommandDecodeResult {
+  return id
+    ? { ok: true, command: { type: 'useAbility', id } }
+    : invalid('useAbility', 'Missing player ID for useAbility');
 }
 
 export function decodeClientCommand(message: unknown): ClientCommandDecodeResult {
@@ -401,7 +389,7 @@ export function decodeClientCommand(message: unknown): ClientCommandDecodeResult
         : invalid(type, 'Invalid rescue target');
     }
     case 'useAbility':
-      return decodeUseAbility(id, fields['toolSequence']);
+      return decodeUseAbility(id);
     case 'chargeWeapon': {
       const action = fields['action'];
       return id && (action === 'start' || action === 'release' || action === 'cancel')
@@ -422,12 +410,8 @@ export function decodeClientCommand(message: unknown): ClientCommandDecodeResult
         return invalid(type, 'Missing player ID for setHaulerUtility');
       }
       const utilityId = fields['utilityId'];
-      const toolSequence = readToolSequence(fields['toolSequence']);
-      if (toolSequence === undefined) {
-        return invalid(type, 'Invalid tool sequence');
-      }
       return isHaulerUtilityId(utilityId)
-        ? { ok: true, command: { type, id, utilityId, toolSequence } }
+        ? { ok: true, command: { type, id, utilityId } }
         : invalid(type, 'Invalid Hauler utility');
     }
     case 'setScoutUtility': {
@@ -435,12 +419,8 @@ export function decodeClientCommand(message: unknown): ClientCommandDecodeResult
         return invalid(type, 'Missing player ID for setScoutUtility');
       }
       const utilityId = fields['utilityId'];
-      const toolSequence = readToolSequence(fields['toolSequence']);
-      if (toolSequence === undefined) {
-        return invalid(type, 'Invalid tool sequence');
-      }
       return isScoutUtilityId(utilityId)
-        ? { ok: true, command: { type, id, utilityId, toolSequence } }
+        ? { ok: true, command: { type, id, utilityId } }
         : invalid(type, 'Invalid Scout utility');
     }
     case 'setLoadout': {

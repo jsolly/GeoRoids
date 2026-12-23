@@ -1,5 +1,9 @@
 import { expect } from 'vitest';
-import { playfield, startScreen } from '../../scripts/ci-browser-sanity-controls';
+import {
+  playfield,
+  startScreen,
+  universeMapControls,
+} from '../../scripts/ci-browser-sanity-controls';
 import { GAME_TICK_MS } from '../../shared/gameClock';
 import { PLAYER_MOTION } from '../../shared/playerMotion';
 import { Frames } from '../helpers/browser';
@@ -110,7 +114,10 @@ test('A phone pilot who watches the whole launch is held still and out of harm u
   }
 });
 
-test('A pilot who plays with Motion off and touches nothing after joining stays parked and unhurt as a boulder drifts into them, and flies clear from their first key', async ({
+/** Frames the map may take to open or close on its key. */
+const MAP_FRAMES = 6;
+
+test('A pilot who plays with Motion off and touches nothing after joining stays parked and unhurt as a boulder drifts into them, and flies clear from their first flight key', async ({
   game,
   browser,
 }) => {
@@ -144,7 +151,20 @@ test('A pilot who plays with Motion off and touches nothing after joining stays 
     expect(holds.length).toBeGreaterThan(0);
     expect(holds.every((held) => held)).toBe(true);
 
-    // Their first control input hands them the ship, under a fresh shield, and they fly clear.
+    // They switch to another window and back, then look at the map. Neither flies the ship, so it
+    // stays parked and out of harm.
+    await frames.act(() => pilot.page.keyboard.press('Alt+Tab'));
+    const map = universeMapControls(pilot.page).map;
+    await frames.act(() => pilot.page.keyboard.press('KeyM'));
+    await frames.play(MAP_FRAMES);
+    expect(await map.isVisible()).toBe(true);
+    await frames.act(() => pilot.page.keyboard.press('Escape'));
+    await frames.play(MAP_FRAMES);
+    expect(await map.isVisible()).toBe(false);
+    expect((await reportedHolds(pilot.page)).every((held) => held)).toBe(true);
+    expect((await seen()).position).toEqual(joined.position);
+
+    // Their first flight key hands them the ship, under a fresh shield, and they fly clear.
     await frames.act(() => pilot.page.keyboard.press('KeyD'));
     await frames.play(HALF_SECOND);
     const flying = await seen();

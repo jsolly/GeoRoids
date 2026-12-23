@@ -27,6 +27,7 @@ import { bindHarpoonFieldSource, publishHarpoonField } from '../entities/ship/ha
 import { noteFurnacePipePulse, resetFurnacePipePulses } from '../fx/furnacePipePulse';
 import { playLocalHaptic } from '../fx/haptics';
 import { resetDesktopMouse } from '../input/mouse';
+import { updateMovementLock } from '../input/movementLock';
 import { tickTouchControls } from '../input/touchControls';
 import { resolveLocalShipContacts } from '../network/prediction/localShipContacts';
 import type { MotionReport } from '../network/prediction/motionDiagnostics';
@@ -231,9 +232,9 @@ export class GameController {
       clientPerformance.join(joinStartedAt);
       this.newGame(playerName, kitId ?? getSelectedShipKitId());
       // Held before the join goes out, which tells the server so: the new hull stays parked and
-      // out of harm from its first moment in the world until the pilot's first control input.
+      // out of harm from its first moment in the world until the pilot first uses the ship or a tool (`takeControls`).
       setLaunchHold(true);
-      this.inputManager.updateMovementLock();
+      updateMovementLock();
 
       // Connect before joining the server-owned world.
       await this.networkManager.connect();
@@ -529,7 +530,7 @@ export class GameController {
 
   /** Movement, timers, and swept collisions share one 60 Hz step. */
   private advanceSimulationFrame(currPlayer: Player): void {
-    InputManager.getInstance().updateMovementLock();
+    updateMovementLock();
     syncFurnaceTravelPrompt();
     syncCargoFullHint();
     if (currPlayer.ship.health <= 0 || currPlayer.ship.exploding) {

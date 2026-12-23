@@ -97,8 +97,8 @@ export async function crewmateOverWire(
 
 /**
  * Types a pilot name on the start screen and flies in, skipping the title's launch. Any key skips
- * the launch once play has started under it; Alt is one no flight control reads, so the skip
- * neither fires (Space fires on its release) nor steers. The playfield shows only once the server
+ * the launch once play has started under it; S, the brake, also hands the pilot their parked ship,
+ * and neither fires (Space fires on its release) nor steers it. The playfield shows only once the server
  * has answered the join, and play hands the launch its landing in the same task, so the skip
  * always finds it.
  */
@@ -107,7 +107,7 @@ export async function joinAs(page: Page, pilot: string): Promise<void> {
   await start.pilotName.fill(pilot);
   await start.join.click();
   await playfield(page).waitFor({ state: 'visible' });
-  await page.keyboard.press('Alt');
+  await page.keyboard.press('KeyS');
   await page.locator('#title-stage').waitFor({ state: 'hidden' });
 }
 

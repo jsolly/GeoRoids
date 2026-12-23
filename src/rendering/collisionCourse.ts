@@ -62,8 +62,11 @@ const CALL_ORE = 150;
 const CALL_CONFIRM_MS = 220;
 /** Damage doubles at a fixed speed, so a blow this close under it is told as the harder one. */
 const SPEED_MARGIN = 1.08;
-/** A price told on the way in stands until the pilot has shed this share of the closing speed. */
-const EASED_OFF = 0.12;
+/**
+ * A price told on the way in stands until the pilot has braked away this share of the closing
+ * speed. Slopes under the ship move its speed by less, so they never make the figure flicker.
+ */
+const EASED_OFF = 0.3;
 /** Rocks that land this soon after the first are told as one blow. */
 const TOGETHER_SECONDS = 0.7;
 /** With less time than this left a call only talks over the blow: too late to steer. */

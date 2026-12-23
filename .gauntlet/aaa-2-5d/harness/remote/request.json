@@ -11,6 +11,6 @@
   "stackArgs": [],
   "collect": "times",
   "command": "node \"$HARNESS_DIR/frame-times.mjs\" --new . --old \"$BESIDE_DIR\" --out times",
-  "target": "c813dff9d87b05da17bd0a4b145409c82dbe983e",
+  "target": "c813dff9d87b05da17bd0a4b145409c82dbe983e with uncommitted edits",
   "beside": "c813dff9d87b05da17bd0a4b145409c82dbe983e"
 }

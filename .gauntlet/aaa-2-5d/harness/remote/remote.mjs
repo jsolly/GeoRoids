@@ -47,7 +47,7 @@ import process from 'node:process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs, promisify } from 'node:util';
 import { intArg, listArg, log, run, sleep } from '../util.mjs';
-import { chooseFiles, missingThere, SCRATCH_IN_TREE } from './scratch.mjs';
+import { chooseFiles, missingThere, NOT_RETURNED, SCRATCH_IN_TREE } from './scratch.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = 'jsolly/GeoRoids';
@@ -69,8 +69,10 @@ const NAME = /^[a-z0-9][a-z0-9-]*$/u;
 const EXAMPLE_MATRIX = /^( +job: ).*$/mu;
 const SCRIPT_FILE = /\.(?:mjs|sh|py)$/u;
 const TIMED_OUT = /exceeded the maximum execution time/u;
+const LOCAL_PORT = /\b(?:127\.0\.0\.1|localhost):[\d$]/u;
 const LOG_STAMP = /^\d{4}-\d\d-\d\dT[\d:.]+Z /gmu;
 const POLL_MS = 10_000;
+const MOST_LISTED = 40;
 /**
  * Minutes GitHub's limit leaves around the job's own: installing, then sending the files back. A
  * job that hits GitHub's limit returns nothing, so runner.mjs has to stop first.
@@ -422,7 +424,7 @@ function jobLine(job, ok, { taken, played } = {}) {
       `script started ${played.startedAfter}s after the command`,
       `ran ${played.seconds}s`,
       `exit ${played.exitCode}`,
-      `${played.files} files`
+      `${played.files.length} files`
     );
   }
   if (taken) {
@@ -473,6 +475,10 @@ async function collect(runId, out) {
   const results = [...done.values()].toSorted((a, b) => a.job.name.localeCompare(b.job.name));
   process.stdout.write(`${results.map(({ line }) => line).join('\n')}\n\nfiles: ${out}\n`);
   for (const { played } of results.filter((result) => result.played)) {
+    const more = played.files.length - MOST_LISTED;
+    const rest = more > 0 ? [`and ${more} more, all named in remote-logs/play.json`] : [];
+    const listed = [...played.files.slice(0, MOST_LISTED), ...rest];
+    process.stdout.write(`  ${listed.join('\n  ')}\nnot returned if written: ${NOT_RETURNED}\n`);
     process.stdout.write(`\n${readFileSync(join(out, played.output), 'utf8')}`);
     process.exitCode = played.exitCode;
   }
@@ -570,7 +576,7 @@ function requireOption(options, name) {
 
 /** The scratch scripts to send, told to the agent before they are, and what the runner lays out. */
 function scratchRequest(options, checkout, harness, command) {
-  const { cwd, files, kept, text } = chooseFiles(listArg(options.files, []), command);
+  const { cwd, files, folders, kept, text } = chooseFiles(listArg(options.files, []), command);
   log(`sending these scripts, which become public:\n  ${files.join('\n  ')}`);
   for (const [reason, paths] of kept) {
     const kinds = [...new Set(paths.map((path) => extname(path) || basename(path)))];
@@ -594,9 +600,21 @@ function scratchRequest(options, checkout, harness, command) {
   ];
   const missing = missingThere(text, [...links.map(([path]) => path), ...files, cwd]);
   if (missing.length > 0) {
-    log(`the scripts also name these, which will not be there:\n  ${missing.join('\n  ')}`);
+    log(
+      `the scripts also name these, which will not be there (folders below /tmp will, but empty):\n  ${missing.join('\n  ')}`
+    );
   }
-  return { files, scratch: { cwd, links, build: options.build && resolve(options.build) } };
+  if (options['client-port'] === undefined && LOCAL_PORT.test(text)) {
+    log(
+      'WARNING: no stack will be started, because --client-port is missing, but the scripts name a port of this machine; unless they start its server themselves, stop this and add --client-port N'
+    );
+  }
+  // The script may write to any of them.
+  folders.push(
+    ...missing.filter((path) => path.startsWith('/tmp/') && statSync(path).isDirectory())
+  );
+  const build = options.build && resolve(options.build);
+  return { files, scratch: { cwd, folders, links, build } };
 }
 
 async function buildRequest(kind, options, words, harness) {
@@ -680,6 +698,24 @@ async function readOptions(kind, args) {
   return parseArgs({ args, options: { ...accepted, ...own } });
 }
 
+/** Old pictures beside a new log mislead. The scripts' own folder may be `out`: agents do that. */
+function checkOut(out, options) {
+  const old = existsSync(out)
+    ? readdirSync(out, { recursive: true }).filter((name) => {
+        const info = lstatSync(join(out, name));
+        // Empty: the shell has just made it for this command's own output.
+        return info.isFile() && info.size > 0;
+      })
+    : [];
+  if (old.length === 0) {
+    return;
+  }
+  if (!listArg(options.files, []).some((path) => resolve(path) === out)) {
+    throw new Error(`--out ${out} already holds ${old.length} files; name a new folder`);
+  }
+  log(`${out} keeps its old files: only those listed at the end are from this run`);
+}
+
 async function send(kind, options, words) {
   const checkout = run('git', [
     '-C',
@@ -732,6 +768,7 @@ async function main() {
     return;
   }
   if (kind === 'play') {
+    checkOut(out, options);
     log(
       'usually about 1.5 minutes until your script starts (longer if Macs are all busy), then its own time'
     );

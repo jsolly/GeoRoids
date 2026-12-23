@@ -589,14 +589,23 @@ off, the `fetch RUN_ID --out DIR` line it printed collects the files.
   stay on GitHub for 2 days.
 - `play` runs a command in the first `--files` folder, on Linux unless `--runner
   mac`, with the checkout, the lead harness, `/opt/pw-browsers`,
-  `/opt/node-tools` and the scratch files at the paths they have here;
-  `live-slot.sh` and `gate-slot.sh` just run their command. `--client-port N`
-  starts the stack there; `--build FOLDER` builds the client into a scratch
-  folder for scripts that serve one. Only scripts are sent, and data files
-  beside one that names them; it lists both what goes and what stays. `DIR` gets
-  every file the script wrote, laid out as in its folder (others under
-  `DIR/elsewhere/`), and `remote-logs/play.log` holds what it printed. The
-  command exits with the script's exit code, or 124 at `--minutes`.
+  `/opt/node-tools` and the scratch files at the paths they have here, and the
+  same empty folders to write in; `live-slot.sh` and `gate-slot.sh` just run
+  their command. `--client-port N` starts the stack there; `--build FOLDER`
+  builds the client into a scratch folder for scripts that serve one.
+- `play` sends only scripts, and data files beside one that names them. It
+  lists what goes and what stays. Python venvs, packages, other checkouts and
+  files named like a verdict, a report or a key stay; a script or command that
+  holds what looks like a key is refused. That check catches honest mistakes
+  only: read the list.
+- `play` returns to `DIR` what the script wrote, laid out as in its folder.
+  Files it wrote elsewhere in `/tmp`, in `os.tmpdir()`, under `/home/user` (the
+  checkout and the lead checkout, git-ignored files too) or in its home folder
+  land in `DIR/elsewhere/` under their full path. Not returned: links,
+  `node_modules`, `.git`, the checkout's `dist` and `.astro`, hidden files of the
+  home folder, and anything elsewhere. `remote-logs/play.log` holds what it
+  printed. The command exits with the script's exit code, or 124 at
+  `--minutes`. `DIR` must be new or empty, unless it is the script's own folder.
 - `run` sets `HARNESS_DIR`. `--each a,b` runs the command once per word, each on
   its own machine, as `$REMOTE_CASE`, into `DIR/<word>/`. Use `--runner x64` for
   what needs Linux, such as the `e2e` suite: `npm run build && TEST_SUITE=e2e npx

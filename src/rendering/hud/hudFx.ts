@@ -28,6 +28,8 @@ const POP_MS = 260;
 const BUMP_MS = 200;
 /** The figure's flight on its arc into the credits counter. */
 const FLY_MS = 440;
+/** From this share of its way the figure melts into the counter's star. */
+const POUR_FROM = 0.86;
 /** The counter's punch after the figure lands; the roll itself is `HudMotion`'s. */
 const CREDIT_FLASH_MS = 760;
 /** While the counter rolls it ticks this often, climbing this many semitones to the balance. */
@@ -564,10 +566,18 @@ export class HudFx {
       this.coins(ctx, ax, ay, big, 1, anchor, t, count, compact, now);
     }
     bezier(along, ax, ay, cx, cy, anchor.x, anchor.y, eased);
-    // It shrinks toward the counter's own size and stays solid until it lands: the counter's
-    // punch on the next frame takes over from it.
-    const size = big + (counterPx * 1.4 - big) * eased;
-    this.figure(ctx, `+${formatPoints(flyer.amount)}`, along.x, along.y, size, 1);
+    // It shrinks toward the counter's own size and pours into the counter's star over its last
+    // stretch, so the two figures never overprint; the counter's punch takes over from it.
+    const size = big + (counterPx * 1.1 - big) * eased;
+    const solid = 1 - Math.max(0, (eased - POUR_FROM) / (1 - POUR_FROM));
+    this.figure(
+      ctx,
+      `+${formatPoints(flyer.amount)}`,
+      along.x,
+      along.y,
+      size * (0.4 + 0.6 * solid),
+      solid
+    );
   }
 
   /**

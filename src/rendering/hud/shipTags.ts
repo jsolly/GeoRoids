@@ -30,6 +30,8 @@ const HULL_SOUND = 0.995;
 const WORKER_INK = '#65D6A4';
 /** Rescue pulses and hit sparks reach this far past the ring. */
 const RING_BLEED = 30;
+/** A downed pilot's medallion, in HUD units. */
+const RESCUE_R = { desktop: 25, phone: 21 } as const;
 const SPAWN_SHIELD_FRAMES = SHIP.INVINCIBILITY_DURATION_FRAMES;
 
 interface TagMemory {
@@ -158,6 +160,8 @@ export class ShipTags {
     const callsign = crewCallsigns.colorOf(player.id, player.color);
     const rescue = crew.find((member) => member.id === player.id)?.rescue ?? null;
     if (rescue) {
+      const across = (compact ? RESCUE_R.phone : RESCUE_R.desktop) * 2 + 6;
+      labels.reserve(screen.x, screen.y, across, across);
       this.rescueBeacon(ctx, screen.x, screen.y, rescue, compact, now);
       if (!local) {
         this.nameplate(
@@ -256,7 +260,7 @@ export class ShipTags {
     compact: boolean,
     now: number
   ): void {
-    const r = compact ? 21 : 25;
+    const r = compact ? RESCUE_R.phone : RESCUE_R.desktop;
     const reviving = rescue.revive !== null;
     const ink = reviving ? HUD_INK.health : RESCUE_INK;
     for (const offset of [0, 0.5]) {

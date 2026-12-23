@@ -46,6 +46,8 @@ export type HudLayout = {
   lowerCover: readonly HudCover[];
   /** Where the page shows what the ship can do here ("Enter"), just over the controls. */
   prompt: HudRect;
+  /** The page's rescue panel while your own hull is down (`CrewControls.svelte`). */
+  rescue: HudRect;
   /** The lowest edge of the top-left column, for DOM chrome placed under it. */
   economyBottomY: number;
   /** The lowest edge of every top panel, for DOM chrome placed under the HUD. */
@@ -116,6 +118,36 @@ const PROMPT_HEIGHT = 44;
 const PROMPT_GAP = 10;
 /** The phone's prompt clears the radar's bezel and its north tab. */
 const PHONE_PROMPT_GAP = 24;
+
+/**
+ * The rescue panel (`.rescue-panel` in `CrewControls.svelte`), in CSS pixels: its size, its foot
+ * over the bottom controls, and on a short screen its drop below the middle.
+ */
+const RESCUE_PANEL = {
+  width: 340,
+  height: 124,
+  desktopFoot: 86,
+  phoneFoot: 126,
+  drop: 40,
+} as const;
+
+function rescueRect(viewport: PlayfieldSize, safeBottom: number, scale: number): HudRect {
+  const width = Math.min(RESCUE_PANEL.width, viewport.width - 24);
+  const foot =
+    viewport.width <= 600
+      ? Math.max(20, safeBottom) + RESCUE_PANEL.phoneFoot
+      : Math.max(16, safeBottom) + RESCUE_PANEL.desktopFoot;
+  const top =
+    viewport.height <= 500
+      ? viewport.height / 2 + RESCUE_PANEL.drop
+      : viewport.height - foot - RESCUE_PANEL.height;
+  return {
+    x: (viewport.width - width) / 2 / scale,
+    y: top / scale,
+    width: width / scale,
+    height: RESCUE_PANEL.height / scale,
+  };
+}
 
 /** Notices start this far under the phone's top cluster. */
 const PHONE_NOTICE_GAP = 14;
@@ -217,6 +249,7 @@ export function computeHudLayout(
         width: DESKTOP.promptHalfWidth * 2,
         height: PROMPT_HEIGHT,
       },
+      rescue: rescueRect(viewport, safe.bottom, scale),
       economyBottomY: leftColumnBottom,
       topClusterBottom: Math.max(leftColumnBottom, rosterBottom),
     };
@@ -313,6 +346,7 @@ export function computeHudLayout(
           width: viewport.width - 24,
           height: PROMPT_HEIGHT,
         },
+    rescue: rescueRect(viewport, safe.bottom, 1),
     economyBottomY: leftColumnBottom,
     topClusterBottom,
   };

@@ -1,5 +1,5 @@
 import type { Position } from '../../../shared-types';
-import type { CollisionThreat } from '../collisionCourse';
+import { type CollisionThreat, LANDED_SECONDS } from '../collisionCourse';
 import type { HudLayout } from './hudLayout';
 import {
   chevron,
@@ -46,6 +46,12 @@ export class IncomingAlert {
       return;
     }
     if (Number.isNaN(this.openedAt)) {
+      return;
+    }
+    if (this.seconds < LANDED_SECONDS) {
+      // It hit: the ship's own ring and figure take it from here.
+      this.openedAt = Number.NaN;
+      this.closingAt = Number.NaN;
       return;
     }
     if (Number.isNaN(this.closingAt)) {

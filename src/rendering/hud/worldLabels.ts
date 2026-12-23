@@ -13,9 +13,11 @@ import { readToolCycleNotice, TOOL_CYCLE_NOTICE_MS } from '../../input/toolCycle
 import { getWorldExploration, worldFurnaces } from '../../network/worldExploration';
 import { formatPoints } from '../../utils/formatPoints';
 import { getBeltRecovery } from '../beltRenderer';
+import { partnerHidden } from './edgeMarkers';
+import { crateIcon } from './hudIcons';
 import { aroundSpots, type HudLabels, LABEL_RANK, plateLabel } from './hudLabels';
 import { furnaceShortName } from './hudModel';
-import { HUD_INK } from './hudStyle';
+import { HUD_INK, type HudCover } from './hudStyle';
 
 type WorldToScreen = (out: { x: number; y: number }, world: Position) => void;
 
@@ -33,6 +35,8 @@ export interface LabelScene {
   /** HUD units per world unit. */
   worldScale: number;
   viewport: { width: number; height: number };
+  /** The chrome a ship, and whatever it wears, disappears behind. */
+  covers: readonly HudCover[];
   compact: boolean;
 }
 
@@ -180,7 +184,8 @@ function drawHolds(scene: LabelScene, players: readonly Player[], now: number): 
       ship.health <= 0 ||
       ship.exploding ||
       ship.furnaceTransit ||
-      !onScreen(scene, ship.position, 80)
+      !onScreen(scene, ship.position, 80) ||
+      partnerHidden(at.x, at.y, ship.r * scene.worldScale, scene.viewport, scene.covers) !== null
     ) {
       continue;
     }
@@ -194,21 +199,20 @@ function drawHolds(scene: LabelScene, players: readonly Player[], now: number): 
     const y = at.y - reach * 0.76;
     const beat = banking ? 0 : 0.5 + 0.5 * Math.sin(now / 180);
     scene.labels.reserve(x, y, half * 2 + 6, half * 2 + 6, LABEL_RANK.crewName - 1);
+    const tall = half * 0.8;
     ctx.save();
-    ctx.fillStyle = 'rgba(3, 8, 20, 0.82)';
-    ctx.strokeStyle = PALETTE.LOOT;
-    ctx.lineWidth = 1.5 + beat;
-    ctx.beginPath();
-    ctx.roundRect(x - half, y - half, half * 2, half * 2, 2.5);
-    ctx.fill();
-    ctx.stroke();
+    ctx.fillStyle = 'rgba(3, 8, 20, 0.86)';
+    ctx.fillRect(x - half - 2, y - tall - 2, half * 2 + 4, tall * 2 + 4);
     // The ore left, settling down the crate, with a bright top while it pours.
-    const room = half * 2 - 4;
-    const top = y + half - 2 - room * level;
+    const top = y + tall - tall * 2 * level;
     ctx.fillStyle = PALETTE.LOOT;
-    ctx.fillRect(x - half + 2, top, room, room * level);
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.75)';
-    ctx.fillRect(x - half + 2, top, room, 1.5);
+    ctx.globalAlpha = 0.8;
+    ctx.fillRect(x - half, top, half * 2, tall * 2 * level);
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(x - half, top, half * 2, 1.5);
+    // The same crossed crate that marks ORE on the pilot panel.
+    crateIcon(ctx, x, y, half * (1 + 0.12 * beat), level > 0.55 ? '#FFF3D6' : PALETTE.LOOT);
     ctx.restore();
   }
 }

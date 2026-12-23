@@ -27,6 +27,11 @@ const JUMP_FILL_MS = 520;
 const GAIN_MS = 2600;
 /** The closed card's height; its open height is the layout's. */
 const CLOSED_HEIGHT = 36;
+/**
+ * The order can wait, a ship under it cannot: the card all but leaves while anything that matters
+ * passes beneath, so a crewmate there keeps their own hull, ring and name.
+ */
+const ASIDE_FADE = 0.88;
 
 function requirementInk(requirement: HudRequirement) {
   return requirement.kind === 'points' ? HUD_INK.points : asteroidMapInk(requirement.kind);
@@ -130,26 +135,28 @@ export class ObjectiveCard {
     towed: AsteroidMaterial | null,
     compact: boolean,
     now: number,
-    clear = 0
+    /** 0..1 how far the whole card has stood aside for a ship or a danger under it. */
+    aside = 0
   ): void {
     const rect = this.place(slot, compact);
+    const presence = 1 - ASIDE_FADE * aside;
     ctx.save();
+    ctx.globalAlpha = presence;
     paintPanel(ctx, rect, {
       rim: ACCENT,
       now,
       cut: compact ? 7 : 10,
       opacity: compact ? 0.78 : 0.84,
-      clear,
     });
     ctx.save();
     ctx.beginPath();
     ctx.rect(rect.x, rect.y, rect.width, rect.height);
     ctx.clip();
     if (this.open < 0.5) {
-      ctx.globalAlpha = 1 - this.open * 2;
+      ctx.globalAlpha = presence * (1 - this.open * 2);
       this.drawNext(ctx, rect, objective, towed, compact);
     } else {
-      ctx.globalAlpha = this.open * 2 - 1;
+      ctx.globalAlpha = presence * (this.open * 2 - 1);
       if (compact) {
         this.drawStrip(ctx, rect, objective, now);
       } else {

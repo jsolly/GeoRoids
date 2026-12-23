@@ -14,7 +14,7 @@ import { crewCallsigns } from '../crewCallsigns';
 import { drawCrewHaul, resetCrewHaul } from './crewHaul';
 import { crewRosterHeight, crewRosterRows, drawCrewRoster } from './crewRoster';
 import { beginEdgeMarkers, drawEdgeMarkers } from './edgeMarkers';
-import { drawEventLine, drawToast } from './eventLine';
+import { drawEventLine, drawToast, placeEventLine } from './eventLine';
 import { type HudThreatSet, PanelClearance } from './hudClearance';
 import { HudDamage } from './hudDamage';
 import { HudFx, type HudFxShip, hudPayoffQuiet, noteHudEngaged } from './hudFx';
@@ -133,6 +133,7 @@ export function drawHud(
   rockTarget.observe(roids, now);
   if (
     model.pilot.tow !== null ||
+    model.pilot.downed ||
     model.events.length > 0 ||
     rockTarget.active() ||
     hullAlert.presence(now) > 0 ||
@@ -218,11 +219,24 @@ export function drawHud(
     },
     layout.controls
   );
+  const event = model.events[0];
+  // On a phone the call before a crash has the band to itself: the storm's clock can wait.
+  const eventShown = layout.compact ? 1 - called : 1;
+  const eventDrop = layout.compact && called > 0 ? 0 : alertDrop;
+  const eventRect = event && eventShown > 0 ? placeEventLine(ctx, layout, event, eventDrop) : null;
+  if (eventRect) {
+    panels.push(eventRect);
+  }
   if (alertPresence > 0) {
     panels.push(alertRect);
   }
   covers.length = 0;
-  covers.push(pilotRect, objectiveRect, rosterRect, ...layout.lowerCover);
+  // Not the build order: it stands aside for a ship under it (`ObjectiveCard`).
+  covers.push(pilotRect, rosterRect, ...layout.lowerCover);
+  if (model.pilot.downed) {
+    panels.push(layout.rescue);
+    covers.push(layout.rescue);
+  }
   if (alertPresence > 0) {
     covers.push(alertRect);
   }
@@ -322,7 +336,9 @@ export function drawHud(
       clearance.level(OBJECTIVE_GLASS)
     );
     drawCrewRoster(ctx, layout, model.crew, now, clearance.level(ROSTER_GLASS));
-    drawEventLine(ctx, layout, model.events[0], motion.eventIn(now), alertDrop, now);
+    if (event && eventRect) {
+      drawEventLine(ctx, layout, event, motion.eventIn(now), eventRect, eventShown, now);
+    }
     hullAlert.draw(
       ctx,
       layout,
@@ -370,6 +386,7 @@ export function drawHud(
         project,
         worldScale,
         viewport: hudViewport,
+        covers,
         compact: layout.compact,
       },
       players,
@@ -378,7 +395,7 @@ export function drawHud(
       ship.position,
       now
     );
-    pilotPanelAnchors(pilotRect, layout.compact, anchors);
+    pilotPanelAnchors(ctx, pilotRect, motion.points(), layout.compact, anchors);
     payoffSafe.x = 0;
     payoffSafe.y = layout.topClusterBottom + 8;
     payoffSafe.width = hudViewport.width;

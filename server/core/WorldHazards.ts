@@ -5,6 +5,8 @@ import { hazardPhase } from '../../shared/worldHazards';
 import type { Position } from '../../shared-types';
 import type { WorldHazardInputs } from './types';
 
+const SWARM_GAP_MS = 1_000;
+
 /** Event ownership is explicit so expiration never removes ordinary or queen-owned spiders. */
 export class WorldHazards {
   private window: number | null = null;
@@ -43,7 +45,11 @@ export class WorldHazards {
       return;
     }
     if (now >= this.nextSpawnAt) {
-      this.nextSpawnAt = now + 1000;
+      this.nextSpawnAt =
+        now +
+        (phase.kind === 'meteors'
+          ? Math.max(METEOR.minGapMs, METEOR.perPilotMs / crew.length)
+          : SWARM_GAP_MS);
       const pilot = crew[this.sequence++ % crew.length];
       if (pilot !== undefined) {
         const angle = this.sequence * 2.4;

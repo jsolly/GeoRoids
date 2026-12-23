@@ -12,8 +12,15 @@ export const METEOR = {
   /** How far from its target one appears: about three seconds of warning. */
   spawnDistance: 950,
   lifetimeMs: 8_000,
-  /** Hull a hit costs. */
-  damage: 50,
+  /** Hull a hit costs: a third of a Scout, so one missed warning hurts and a second is a lesson. */
+  damage: 35,
+  /**
+   * Each pilot is aimed at once in this long, however small the crew: time to leave the line and
+   * then hold a whole revive (`COOPERATIVE.reviveMs`) before the next one lands.
+   */
+  perPilotMs: 4_500,
+  /** A full crew's meteors still come no closer together than this. */
+  minGapMs: 1_000,
   /** Most in the sky at once. */
   max: 12,
 } as const;

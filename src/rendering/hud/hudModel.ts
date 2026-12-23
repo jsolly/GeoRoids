@@ -19,7 +19,7 @@ import { SCOUT_UTILITY } from '../../entities/ship/scoutUtility';
 import { getWorldCampaign } from '../../network/worldCampaign';
 import { getSettlement, worldFurnaces } from '../../network/worldExploration';
 import { crewCallsigns } from '../crewCallsigns';
-import { formatRange, HUD_INK } from './hudStyle';
+import { formatClock, formatRange, HUD_INK } from './hudStyle';
 
 /**
  * Everything the in-play HUD shows, read from the game once per frame. Painters draw only from
@@ -170,7 +170,7 @@ function hazardEvent(phase: HazardPhase | undefined, now: number): HudEvent | nu
   return {
     id: `hazard:${phase.kind}:${phase.startsAt}`,
     icon: phase.kind === 'swarm' ? 'swarm' : 'meteors',
-    text: `${name} ${warning ? 'in' : 'ends in'} ${seconds}s`,
+    text: `${name} ${warning ? 'in' : 'ends in'} ${seconds < 100 ? `${seconds}s` : formatClock(seconds)}`,
     tone: warning ? 'warning' : 'danger',
     remaining: span > 0 ? Math.max(0, Math.min(1, (target - now) / span)) : null,
   };

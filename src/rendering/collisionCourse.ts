@@ -50,6 +50,8 @@ const WARNING_SECONDS = { meteor: 3.2, crash: 1.7, knock: 0.8 } as const;
 const CONFIRM_MS = 90;
 const EASE_IN_MS = 110;
 const EASE_OUT_MS = 260;
+/** A threat last seen this close to the hull met it. */
+export const LANDED_SECONDS = 0.12;
 /** Slack round the hull: a meteor that grazes past this close is still called. */
 const METEOR_SLACK = 8;
 /** Nothing rock-sized further off than this can arrive inside the longest rock warning. */
@@ -262,7 +264,10 @@ class CollisionCourse {
       if (threat.live && (threat.held >= CONFIRM_MS || threat.level > 0)) {
         threat.level = Math.min(1, threat.level + elapsed / EASE_IN_MS);
       } else if (!threat.live) {
-        threat.level = Math.max(0, threat.level - elapsed / EASE_OUT_MS);
+        // Averted, the call eases away. Landed, the hit speaks: a count of nothing left would only
+        // talk over it.
+        threat.level =
+          threat.seconds < LANDED_SECONDS ? 0 : Math.max(0, threat.level - elapsed / EASE_OUT_MS);
         if (threat.level <= 0) {
           this.known.delete(id);
           continue;

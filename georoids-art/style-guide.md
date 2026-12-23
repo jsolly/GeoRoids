@@ -323,12 +323,16 @@ corner-anchored and quieter than the ships; there is no giant centered score.
   and moves only when that side stays blocked.
 - **A partner has one mark.** A crew ship in sight wears its ring and name; one
   past the edge or under a panel wears an edge marker instead, never both, and
-  the panel's glass clears over it. A partner's hull arc shows only while they are
+  the panel's glass clears over it. The build order can wait, so it stands aside
+  altogether and the ship under it keeps its ring and name. A partner's hull arc shows only while they are
   hurt; the pilot's own is always there.
 - **Page controls are slabs.** Everything the page draws over the playfield wears
   `hud-slab` (navy glass, two cut corners, pale upper-left bevel, colored rim)
   and its buttons are `hud-key`, both in `src/styles/theme.css`. Prompts stack
   just above the bottom controls, never over the place they are about.
+- **One lit key for a rescue.** The act of a moment (reviving a crewmate) is one key in its
+  mark's color, in the thumb's reach, that fills as the hold runs. It carries a verb and a name,
+  never a paragraph of instructions on the playfield.
 - **Shapes round objects.** Crew marks are round (hull arcs, rescue beacons); a
   mining target wears four square corners in its mineral's color.
 - **Damage in proportion.** The ring, figure, crescent and panel flash grow with

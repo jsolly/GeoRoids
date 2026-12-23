@@ -1,6 +1,7 @@
 /* @vitest-environment node */
 import { join } from 'node:path';
 import { expect, test } from 'vitest';
+import { METEOR } from '../../shared/meteors';
 import { hazardPhase } from '../../shared/worldHazards';
 import { saveCrewWorld } from '../helpers/crew-world';
 import {
@@ -20,8 +21,8 @@ const STORM = Date.UTC(2026, 0, 1, 0, 30);
 /** Open floor far from Town Square, the two pilots far enough apart to share no meteor. */
 const STAYER_AT = { x: -9_000, y: 9_000 };
 const DODGER_AT = { x: -9_000, y: 12_000 };
-/** Long enough for the first meteor aimed at each pilot to cross its whole run. */
-const FRAMES = 280;
+/** Long enough for the first meteor aimed at each pilot to cross its whole run, and no second. */
+const FRAMES = 400;
 
 test('Pilots in a meteor storm see each meteor and where it is headed: one who leaves its line is missed, one who stays is hit', async () => {
   expect(hazardPhase(STORM)).toMatchObject({ phase: 'active', kind: 'meteors' });
@@ -66,7 +67,8 @@ test('Pilots in a meteor storm see each meteor and where it is headed: one who l
 
   expect(away).not.toBeNull();
   const last = await stayer.frame();
-  expect(actor(last, stayer.id).health).toBeLessThan(100);
+  // One hit costs a part of the hull, and no second one is on them before they can move.
+  expect(actor(last, stayer.id).health).toBe(100 - METEOR.damage);
   expect(actor(last, dodger.id).health).toBe(100);
   // The hit reaches the pilot as a meteor's, for the burst their page draws and plays.
   expect(stayer.impacts.some((impact) => impact.meteor === true)).toBe(true);

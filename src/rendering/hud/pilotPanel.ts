@@ -13,9 +13,13 @@ import {
   paintPanel,
   segmentedBar,
   shortCount,
+  valueFont,
 } from './hudStyle';
 import { asteroidMapInk } from './resourceMapMark';
 import type { MiningState } from './rockTarget';
+
+/** The star's centre stands this far left of the balance, in shares of its type size. */
+const STAR_GAP = 0.62;
 
 interface PanelMetrics {
   pad: number;
@@ -70,17 +74,22 @@ const PHONE: PanelMetrics = {
 };
 
 /**
- * Where on the pilot panel rewards land: the credits counter (top right) and the middle of the ore
- * bar, in HUD units, with the counter's type size so a landing figure shrinks to match it. `HudFx` flies delivery figures and ore motes to these points.
+ * Where on the pilot panel rewards land: the star of the credits counter (top right), so nothing
+ * lands on the digits, and the middle of the ore bar, in HUD units, with the counter's type size so a landing figure shrinks to match it. `HudFx` flies delivery figures and ore motes to these points.
  */
 export function pilotPanelAnchors(
+  ctx: CanvasRenderingContext2D,
   rect: HudRect,
+  /** The balance the counter shows now. */
+  points: number,
   compact: boolean,
   out: { points: { x: number; y: number }; ore: { x: number; y: number }; counterPx: number }
 ): void {
   const m = compact ? PHONE : DESKTOP;
   out.counterPx = m.namePx;
-  out.points.x = rect.x + rect.width - m.pad - m.namePx * 1.6;
+  ctx.font = valueFont(m.namePx, 700);
+  out.points.x =
+    rect.x + rect.width - m.pad - ctx.measureText(formatPoints(points)).width - m.namePx * STAR_GAP;
   out.points.y = rect.y + m.nameY;
   out.ore.x = rect.x + m.barX + (rect.width - m.barX - m.barRight) / 2;
   out.ore.y = rect.y + m.rowYs[1];
@@ -183,7 +192,7 @@ export function drawPilotPanel(
     'right',
     700
   );
-  pointsIcon(ctx, pointsRight - pointsWidth - m.namePx * 0.62, y + m.nameY, m.namePx * 0.45);
+  pointsIcon(ctx, pointsRight - pointsWidth - m.namePx * STAR_GAP, y + m.nameY, m.namePx * 0.45);
   const landed = fx.landed(now);
   if (landed) {
     ctx.globalAlpha = landed.t < 0.7 ? 1 : 1 - (landed.t - 0.7) / 0.3;

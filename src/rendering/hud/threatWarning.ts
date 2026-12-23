@@ -86,8 +86,8 @@ export class ThreatWarning {
     }
     const { width: w, height: h } = viewport;
     const bearing = Math.atan2(threat.position.y - origin.y, threat.position.x - origin.x);
-    const strength = threat.level * (0.1 + 0.42 * threat.urgency + 0.28 * this.beat(now));
-    const depth = Math.min(w, h) * (0.05 + 0.07 * threat.urgency);
+    const strength = threat.level * (0.1 + 0.34 * threat.urgency + 0.22 * this.beat(now));
+    const depth = Math.min(w, h) * (0.05 + 0.055 * threat.urgency);
     for (const [x, y, ew, eh, x0, y0, x1, y1, normal] of [
       [0, 0, w, depth, 0, 0, 0, depth, -Math.PI / 2],
       [0, h - depth, w, depth, 0, h, 0, h - depth, Math.PI / 2],

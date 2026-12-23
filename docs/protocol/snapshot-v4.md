@@ -84,6 +84,13 @@ whole (`Incomplete or invalid public snapshot DTO`). No automated test guards
 that refusal now: a malformed frame is fault injection, which the scenario
 suites do not write.
 
+Ship rows carry `abilityCooldownFrames`, the frames left of the one recharge all
+of a ship's tools share, beside `abilityRechargeFrames`, its whole length. The
+tool that started the recharge sets both (`startAbilityRecharge` in
+`shared/shipAbilities.ts`), and a tool switch, a refit or a resume leaves both
+alone, so a meter divides one by the other and never asks which tool is equipped
+now.
+
 A pilot's own row carries `playerMotion: {epoch, mode, ack, anchor?, kick?}`.
 `kick` is the running total `{count, x, y}` of the velocity kicks the server
 gave that hull in the current epoch (a hull bump or a surge ring); the browser

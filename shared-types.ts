@@ -650,6 +650,8 @@ export interface ServerEntityData {
   spawnProtectionTimer?: number;
   kitId?: ShipKitId;
   abilityCooldownFrames?: number;
+  /** The whole length of the running recharge, whichever tool started it. */
+  abilityRechargeFrames?: number;
   abilityActiveFrames?: number;
 
   harpoonTargetId?: string | null;

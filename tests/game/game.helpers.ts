@@ -12,6 +12,7 @@ import {
   type Device,
   Frames,
   heldPage,
+  type Kept,
   newVisitor,
   receivedOnGameSockets,
   sentOnGameSockets,
@@ -33,7 +34,7 @@ const GAME_QUERY = '?worldRenderer=canvas2d';
 
 /**
  * Opens the game as a new visitor on `device`, or with `route: '/debug'` the same game with its
- * diagnostics. `seed` is the page's own: its random draws (where it asks to spawn among them)
+ * diagnostics, or with what an earlier visitor's browser `keeps`, as that player back again. `seed` is the page's own: its random draws (where it asks to spawn among them)
  * repeat on every run, so give each page in a scenario its own.
  */
 export async function openGame(
@@ -41,9 +42,9 @@ export async function openGame(
   game: GameServer,
   device: Device,
   seed: number,
-  route: '/' | '/debug' = '/'
+  { route = '/', keeps }: { route?: '/' | '/debug'; keeps?: Kept } = {}
 ) {
-  const context = await newVisitor(browser, device);
+  const context = await newVisitor(browser, device, keeps);
   const page = await heldPage(context, seed);
   const errors = collectErrors(page);
   const seen = new Seen(page);
@@ -506,4 +507,15 @@ export async function crewmateFrom(
     compass: [...compass],
     hull: target?.hull ?? 0,
   };
+}
+
+/**
+ * What the desktop ability button shows: the equipped tool it names, and how far its recharge
+ * ring has closed, from 0 to 1 (1 with the tool ready).
+ */
+export function toolButton(page: Page): Promise<{ tool: string; charge: number }> {
+  return page.locator('#touch-ability').evaluate((button) => ({
+    tool: button.querySelector('.tool-name')?.textContent?.trim() ?? '',
+    charge: Number((button as HTMLElement).style.getPropertyValue('--action-energy')),
+  }));
 }

@@ -164,7 +164,9 @@ test('A tester on the debug page can enter the universe and read the pilot id th
   game,
   browser,
 }) => {
-  const { context, page, errors, seen } = await openGame(browser, game, 'desktop', 4, '/debug');
+  const { context, page, errors, seen } = await openGame(browser, game, 'desktop', 4, {
+    route: '/debug',
+  });
   const frames = new Frames([page], game);
   try {
     await page.locator('#debug-identity').waitFor();

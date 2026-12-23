@@ -1,5 +1,6 @@
 import { segmentCircleContact } from '../../shared/asteroidPhenomena';
 import { isRockFragment } from '../../shared/physics/fragments';
+import { startAbilityRecharge } from '../../shared/shipAbilities';
 import { hullRadiusForKit } from '../../shared/shipKits';
 import { probePosition, SURVEY_PROBE } from '../../shared/surveyProbe';
 import { spiderHitRadius } from '../../shared/terrainSpider';
@@ -32,6 +33,7 @@ interface SurveyProbeLaunchHost {
   health: number;
   respawnTimer?: number;
   abilityCooldownFrames: number;
+  abilityRechargeFrames: number;
   utilityFlight?: import('../../shared-types').UtilityFlight | null;
 }
 
@@ -114,7 +116,7 @@ export class SurveyProbeManager {
       hullRadiusForKit(scout.kitId),
       SURVEY_PROBE.LAUNCH_RANGE
     );
-    scout.abilityCooldownFrames = SURVEY_PROBE.COOLDOWN_FRAMES;
+    startAbilityRecharge(scout, SURVEY_PROBE.COOLDOWN_FRAMES);
     return true;
   }
 

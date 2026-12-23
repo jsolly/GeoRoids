@@ -2,14 +2,45 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command",
+      "id": "command-wide-hud-rescue",
+      "case": "wide-hud-rescue",
       "runner": "macos-15",
-      "minutes": 60
+      "minutes": 40
+    },
+    {
+      "id": "command-phone-hud-rescue",
+      "case": "phone-hud-rescue",
+      "runner": "macos-15",
+      "minutes": 40
+    },
+    {
+      "id": "command-landscape-hud-rescue",
+      "case": "landscape-hud-rescue",
+      "runner": "macos-15",
+      "minutes": 40
+    },
+    {
+      "id": "command-landscape-hud-dodge",
+      "case": "landscape-hud-dodge",
+      "runner": "macos-15",
+      "minutes": 40
+    },
+    {
+      "id": "command-wide-take-damage",
+      "case": "wide-take-damage",
+      "runner": "macos-15",
+      "minutes": 40
+    },
+    {
+      "id": "command-wide-hud-spawn-field",
+      "case": "wide-hud-spawn-field",
+      "runner": "macos-15",
+      "minutes": 40
     }
   ],
   "stack": false,
   "stackArgs": [],
-  "collect": "shots",
-  "command": "set -e; D=$PWD/distx; VITE_WEBSOCKET_URL= ASTRO_TELEMETRY_DISABLED=1 node_modules/.bin/astro build --config config/app/astro.ts --outDir $D >/dev/null; for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14; do node \"$HARNESS_DIR/stepped.mjs\" --dist $D --out shots/$i --profiles desktop --scenarios smash --clip-seconds 1; done",
-  "target": "ff14c79e3d61599e8d64e1bc06256c4523b6a5a6"
+  "collect": "sout",
+  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4",
+  "target": "954730ad8c22f82aae67e61b0a031342a19a5609 with uncommitted edits"
 }

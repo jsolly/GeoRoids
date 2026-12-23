@@ -41,7 +41,7 @@ const CUE_ENERGY: Partial<Record<CueId, readonly [number, number]>> = {
   'furnace-swallow': [0.62, 3],
   'tow-snap': [0.78, 2.5],
   'tow-smash': [1, 3.5],
-  'trap-warning': [0.85, 3],
+  'threat-tone': [0.85, 2],
   'hull-damage': [0.95, 4],
   'ship-death': [1, 4],
 };

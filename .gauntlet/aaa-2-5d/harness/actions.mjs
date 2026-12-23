@@ -255,6 +255,143 @@ export const actions = {
     return vulnerable ? {} : { achieved: false, reason: 'spawn protection never ended' };
   },
 
+  /**
+   * Sit still until the HUD calls a crash (`UI.incoming`), hold for `holdMs` so the whole warning
+   * shows, then fly square to where it comes from, on whichever side the ship already faces, until
+   * it has gone by, and settle; `times` over.
+   * Captures: `warned` as the call opens, `late` just before the turn, `dodged` after it.
+   */
+  async dodge(ctx, step) {
+    const observer = ctx.observer;
+    const captures = step.captures ?? {};
+    const points = [
+      'east',
+      'south-east',
+      'south',
+      'south-west',
+      'west',
+      'north-west',
+      'north',
+      'north-east',
+    ];
+    const from = async () => {
+      const words = await observer.page.locator(UI.incoming).textContent({ timeout: 1000 });
+      return points.indexOf(/from the ([a-z-]+)/u.exec(words ?? '')?.[1] ?? '');
+    };
+    let dodged = 0;
+    const deadline = Date.now() + (step.timeoutMs ?? 25_000);
+    while (dodged < (step.times ?? 1) && Date.now() < deadline) {
+      await observer.brake(true);
+      let point = -1;
+      while (point < 0 && Date.now() < deadline) {
+        point = await from().catch(() => -1);
+        await sleep(TICK_MS);
+      }
+      if (point < 0) {
+        break;
+      }
+      const first = dodged === 0;
+      await captureIf(ctx, first ? captures.warned : undefined);
+      await sleep(step.holdMs ?? 1300);
+      await captureIf(ctx, first ? captures.late : undefined);
+      const line = (point * Math.PI) / 4;
+      const { angle } = (await observer.state()).ship;
+      const faced = Math.cos(angle) * -Math.sin(line) - Math.sin(angle) * Math.cos(line);
+      const away = line + (faced < 0 ? -1 : 1) * (Math.PI / 2);
+      await observer.brake(false);
+      const end = Date.now() + (step.flyMs ?? 1900);
+      while (Date.now() < end) {
+        const state = await observer.state();
+        await observer.steerToward(state, {
+          x: state.ship.x + Math.cos(away) * 400,
+          y: state.ship.y + Math.sin(away) * 400,
+        });
+        await sleep(TICK_MS);
+      }
+      await captureIf(ctx, first ? captures.dodged : undefined);
+      dodged++;
+    }
+    await observer.brake(false);
+    const health = (await observer.state()).ship.health;
+    return dodged > 0 ? { dodged, health } : { achieved: false, reason: 'no crash was called' };
+  },
+
+  /**
+   * Circle the first wingman, who stays put (`wingmen` mode `hold`), until a hazard has downed
+   * them, then stop beside the wreck and hold the revive key until they are up. Captures: `offer`
+   * as the key appears, `reviving` half way through the hold, `revived` after it.
+   */
+  async rescue(ctx, step) {
+    const observer = ctx.observer;
+    const captures = step.captures ?? {};
+    const mate = ctx.session.wingmen[0];
+    const shown = (pilot, selector) =>
+      pilot.page.evaluate((at) => document.querySelector(at) !== null, selector);
+    const at = (await mate.state()).ship;
+    const deadline = Date.now() + (step.timeoutMs ?? 30_000);
+    await observer.brake(false);
+    while (Date.now() < deadline && !(await shown(mate, UI.downed))) {
+      const state = await observer.state();
+      const ahead = Math.atan2(state.ship.y - at.y, state.ship.x - at.x) + 0.55;
+      await observer.steerToward(state, {
+        x: at.x + Math.cos(ahead) * 300,
+        y: at.y + Math.sin(ahead) * 300,
+      });
+      await sleep(TICK_MS);
+    }
+    while (Date.now() < deadline && !(await shown(observer, UI.revive))) {
+      const state = await observer.state();
+      const near = Math.hypot(state.ship.x - at.x, state.ship.y - at.y) < 75;
+      await observer.brake(near);
+      if (!near) {
+        await observer.steerToward(state, at);
+      }
+      await sleep(TICK_MS);
+    }
+    await observer.brake(true);
+    await sleep(700);
+    const box = (await shown(observer, UI.revive))
+      ? await observer.page.locator(UI.revive).boundingBox()
+      : null;
+    if (!box) {
+      return { achieved: false, reason: 'no revive key was offered' };
+    }
+    await captureIf(ctx, captures.offer);
+    const point = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    if (observer.touch) {
+      await observer.touchDown('button', point);
+    } else {
+      await observer.page.mouse.move(point.x, point.y);
+      await observer.page.mouse.down();
+    }
+    await sleep(1500);
+    await captureIf(ctx, captures.reviving);
+    await sleep(1900);
+    await (observer.touch ? observer.touchUp('button') : observer.page.mouse.up());
+    await captureIf(ctx, captures.revived);
+    await observer.brake(false);
+    return { revived: !(await shown(mate, UI.downed)) };
+  },
+
+  /** Sit still in a hazard until it downs the observer. Captures: `downed`, then `waiting`. */
+  async goDown(ctx, step) {
+    const observer = ctx.observer;
+    const captures = step.captures ?? {};
+    await observer.brake(true);
+    const deadline = Date.now() + (step.timeoutMs ?? 40_000);
+    const down = () =>
+      observer.page.evaluate((at) => document.querySelector(at) !== null, UI.downed);
+    while (Date.now() < deadline && !(await down())) {
+      await sleep(TICK_MS);
+    }
+    const downed = await down();
+    await sleep(500);
+    await captureIf(ctx, captures.downed);
+    await sleep(2500);
+    await captureIf(ctx, captures.waiting);
+    return downed ? { downed } : { achieved: false, reason: 'the observer was never downed' };
+  },
+
   /** Free flight around a centre (self start or Town Square), with timed captures. */
   async cruise(ctx, step) {
     const observer = ctx.observer;

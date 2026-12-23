@@ -649,7 +649,6 @@ async function finishReport({ name, clipsDir, session, recorder, report }) {
     const { cues, errors, dropped, latency } = window.__harnessCues;
     return { cues, errors, dropped, latency };
   });
-  writeFileSync(join(clipsDir, `${name}.allcues.json`), JSON.stringify(cueLog.cues));
   const cues = cuesForClip(cueLog, { startEpoch: made.startEpoch, durationS: made.seconds });
   writeFileSync(cueLogPath(clip), `${JSON.stringify(cues, null, 2)}\n`);
   const { envelope50ms: _envelope, ...audio } = analyzeAudio(clip);

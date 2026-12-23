@@ -471,6 +471,9 @@ export class ConnectionManager {
       get isConnected() {
         return connection.isConnected;
       },
+      get pilotId() {
+        return connection.getLocalPlayerId();
+      },
       sendCharge: (action) =>
         this.chargedWeapons &&
         this.joinAcknowledged &&

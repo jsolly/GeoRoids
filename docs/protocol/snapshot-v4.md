@@ -94,9 +94,11 @@ now.
 Every `useAbility`, `setHaulerUtility` and `setScoutUtility` carries a
 `toolSequence`: 1, 2, 3 on each joined socket. The pilot's row names the last one
 the server read as `toolAck` (0 after a join), whether the command did anything or
-was refused. The browser starts a Scout tool's recharge the moment it is used, so a
-row that names an older command than its last was sent before the server heard it,
-and the browser leaves its tool timers alone (`src/network/services/ToolReconciliation.ts`).
+was refused. The browser starts the recharge the moment a tool is used: it plays the
+press on a copy of the ship with the server's own rule (`activateAbilityOnHost`), so a
+Hauler's press that recalls a line, lets cargo go or finds no rock in reach starts none.
+A row that names an older command than its last was sent before the server heard it, and
+the browser leaves its tool timers alone (`src/network/services/ToolReconciliation.ts`).
 Every later row is authority: a refused shot gives the tool back with the first one.
 The browser reads a row's timers as they will stand at the tick its next command is
 read, and keeps its own count while the two agree within three frames, so a meter

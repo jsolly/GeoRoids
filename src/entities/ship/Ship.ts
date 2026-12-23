@@ -13,12 +13,11 @@ import { loadoutThrust } from '../../../shared/loadoutStats';
 import { navigationCaptureRadius } from '../../../shared/navigationSalvage';
 import { PLAYER_MOTION } from '../../../shared/playerMotion';
 import {
+  type AbilityHost,
   type AbilityWorld,
-  abilityCooldownFramesFor,
   activateAbilityOnHost,
   canActivateAbility,
   predictAbilityOnHost,
-  startAbilityRecharge,
   tickAbilityHost,
   tickTowLine,
 } from '../../../shared/shipAbilities';
@@ -27,9 +26,7 @@ import {
   applyShipKitToShip,
   DEFAULT_SHIP_KIT_ID,
   hullRadiusForKit,
-  SHIP_ABILITY,
 } from '../../../shared/shipKits';
-import { scoutUtilityOf } from '../../../shared/shipUtilities';
 import { terrainCruiseVelocity, terrainSpeedLimit } from '../../../shared/terrainTravel';
 import type {
   ContourLockState,
@@ -420,6 +417,18 @@ class Ship {
     return this.contourLocked;
   }
 
+  /**
+   * Plays a press on a copy of this ship and the rocks around it with the rule the server will
+   * apply, so a press that recalls a line, lets cargo go or finds no rock in reach starts no
+   * recharge here either.
+   */
+  private playAbility(pilotId: string): AbilityHost {
+    const host: AbilityHost = { ...this, id: pilotId };
+    const asteroids = syncHarpoonFieldFromPlay().map((body) => ({ ...body }));
+    activateAbilityOnHost(host, { asteroids, furnaces: worldFurnaces });
+    return host;
+  }
+
   /** Returns request submission when connected, or activation in offline play. */
   activateAbility(world?: AbilityWorld): boolean {
     const building =
@@ -436,19 +445,17 @@ class Ship {
     if (this.isLocalPlayer) {
       const network = this.combatNetwork;
       if (network?.isConnected === true) {
-        // The server owns the ability result and the recharge it starts.
-        const sent = network.sendAbility();
-        if (!sent) {
+        // The server owns what the tool does, and answers with the recharge it started. Until it
+        // has, the ship shows the one this press should start. Near a dark furnace a Scout's press
+        // builds instead and starts none.
+        const played = building ? null : this.playAbility(network.pilotId);
+        if (!network.sendAbility()) {
           return false;
         }
-        if (this.kitId === 'scout' && !building) {
-          // Scout tools share the same request, but the probe has no local
-          // world effect. Predict only the user-facing timer; asteroid
-          // attachment and mineral classification remain server-owned. Near a
-          // dark furnace the server builds instead, so skip local scan timing.
-          startAbilityRecharge(this, abilityCooldownFramesFor(this));
-          this.abilityActiveFrames =
-            scoutUtilityOf(this) === 'mineral_scan' ? SHIP_ABILITY.SCAN_FRAMES : 0;
+        if (played) {
+          this.abilityCooldownFrames = played.abilityCooldownFrames;
+          this.abilityRechargeFrames = played.abilityRechargeFrames;
+          this.abilityActiveFrames = played.abilityActiveFrames;
         }
         return true;
       }

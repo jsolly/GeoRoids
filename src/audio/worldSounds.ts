@@ -288,17 +288,7 @@ export function playImpacts(impacts: readonly ImpactEvent[], now: number): void 
   let knock: ImpactEvent | undefined;
   let clatter: ImpactEvent | undefined;
   for (const impact of impacts) {
-    if (impact.meteor) {
-      frameSounds.push({
-        queuedAt: now,
-        play: () =>
-          playCue('meteor-burst', {
-            at: impact.position,
-            intensity: 1,
-            delaySeconds: framePresentationDelay(),
-          }),
-      });
-    } else if (impact.kinds.some((kind) => kind !== 'rock')) {
+    if (impact.kinds.some((kind) => kind !== 'rock')) {
       knock =
         knock && (knock.smash || (!impact.smash && knock.speed >= impact.speed)) ? knock : impact;
     } else {

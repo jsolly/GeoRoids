@@ -416,12 +416,10 @@ export const CUES = {
     priority: 5,
   },
   'satellite-break': { ...base, asset: 'satellite-break', gainDb: -14, voices: 2, priority: 5 },
-  /** The rail catching the hull: a clunk with weight, and the score steps back for it. */
   'contour-lock': {
     ...base,
     asset: 'contour-lock',
-    gainDb: -16.5,
-    duck: [4, 0.14],
+    gainDb: -18,
     voices: 2,
     pitchJitter: 0,
     priority: 4,
@@ -429,20 +427,10 @@ export const CUES = {
   'contour-release': {
     ...base,
     asset: 'contour-release',
-    gainDb: -18,
+    gainDb: -20,
     voices: 2,
     pitchJitter: 0,
     priority: 3,
-  },
-  /** The rail lost, not let go: a snapped cable over the held chord falling away. */
-  'contour-break': {
-    ...base,
-    asset: 'contour-break',
-    gainDb: -13,
-    duck: [3, 0.16],
-    voices: 1,
-    pitchJitter: 0,
-    priority: 4,
   },
   'contour-flick': { ...base, asset: 'contour-flick', gainDb: -15, voices: 2, priority: 4 },
   'contour-blocked': {
@@ -488,51 +476,15 @@ export const CUES = {
   },
   boost: { ...base, asset: 'boost', gainDb: -15, voices: 3, priority: 5 },
   scan: { ...base, asset: 'scan', gainDb: -14, voices: 2, pitchJitter: 0, priority: 4 },
-  /**
-   * One pip of the collision warning, from the side the danger comes from. The HUD plays it
-   * again and again as the blow nears, each sooner and higher than the last
-   * (`ThreatWarning`), so a pilot hears how long is left without looking.
-   */
-  'threat-tone': {
+  /** A telegraphed trap arming near the pilot; loud and directional so it reads as fair. */
+  'trap-warning': {
     ...base,
-    bus: 'focus',
-    asset: 'threat-tone',
-    gainDb: -13,
+    asset: 'trap-warning',
+    gainDb: -11,
     voices: 2,
     pitchJitter: 0,
-    gainJitterDb: 0,
-    minIntervalMs: 60,
-    reach: 2,
+    minIntervalMs: 200,
     priority: 8,
-  },
-  /** A meteor called on the pilot went by: the held breath let go. */
-  'threat-clear': {
-    ...base,
-    bus: 'ui',
-    layers: [
-      { asset: 'contour-flick', gainDb: 0 },
-      { asset: 'ui-confirm', gainDb: -6, delayMs: 40 },
-    ],
-    gainDb: -9,
-    voices: 1,
-    pitchJitter: 0.2,
-    gainJitterDb: 0,
-    minIntervalMs: 300,
-    priority: 5,
-  },
-  /** A meteor bursting on a hull: the blast over a cracked plate, heard across the screen. */
-  'meteor-burst': {
-    ...base,
-    ...rung('break'),
-    layers: [
-      { asset: 'boom', gainDb: 3 },
-      { asset: 'impact-crack', gainDb: 4 },
-      { asset: 'body-rubble', gainDb: 2, sizePitch: [-4, -4] },
-      { asset: 'debris-rubble', gainDb: -4, delayMs: 60 },
-    ],
-    voices: 2,
-    pitchJitter: 1,
-    minIntervalMs: 60,
   },
   'connection-lost': {
     ...base,
@@ -583,25 +535,11 @@ export const CUES = {
     pitchJitter: 0,
     priority: 2,
   },
-  /**
-   * Enter Universe: spool, a held breath, the ignition hit on the launch's flash, and the ship
-   * tearing past the camera.
-   */
+  /** Enter Universe: spool, whoosh and the ignition hit that lands on the launch's flash. */
   'launch-ignition': {
     ...base,
     bus: 'focus',
     asset: 'launch-ignition',
-    gainDb: -4,
-    voices: 1,
-    pitchJitter: 0,
-    gainJitterDb: 0,
-    priority: 9,
-  },
-  /** The launch sets the ship down in play as the HUD arrives, and the whole band comes in. */
-  'launch-landing': {
-    ...base,
-    bus: 'focus',
-    asset: 'launch-landing',
     gainDb: -4,
     voices: 1,
     pitchJitter: 0,
@@ -643,37 +581,11 @@ export const CUES = {
     ...base,
     bus: 'ui',
     asset: 'ui-tick',
-    gainDb: -6,
+    gainDb: -11,
     voices: 3,
     pitchJitter: 0.4,
     minIntervalMs: 50,
     priority: 3,
-  },
-  /** Another rock broken before the last one went cold: the same bell, a step higher each time. */
-  'hud-chain': {
-    ...base,
-    bus: 'ui',
-    asset: 'ui-confirm',
-    gainDb: -5,
-    voices: 2,
-    pitchJitter: 0,
-    gainJitterDb: 0,
-    priority: 4,
-  },
-  /** The build order filling because a crewmate delivered. */
-  'hud-crew-credit': {
-    ...base,
-    bus: 'ui',
-    layers: [
-      { asset: 'ui-confirm', gainDb: -4 },
-      { asset: 'reward-glitter', gainDb: -8, delayMs: 20 },
-    ],
-    gainDb: -4,
-    voices: 1,
-    pitchJitter: 0,
-    gainJitterDb: 0,
-    minIntervalMs: 400,
-    priority: 4,
   },
   /** The hull alarm repeating while the hull stays critical, so the danger never goes quiet. */
   'hud-hull-critical': {
@@ -745,16 +657,6 @@ export const CUES = {
     pitchJitter: 0.3,
     priority: 4,
     duck: [8, 0.55],
-  },
-  /** The refitted engines lighting as the thunk rings off. */
-  'hangar-ignite': {
-    ...base,
-    bus: 'ui',
-    asset: 'thrust-burst',
-    gainDb: -11,
-    voices: 1,
-    pitchJitter: 0.5,
-    priority: 3,
   },
   /** A module swapped in on the mount. */
   'hangar-swap': {

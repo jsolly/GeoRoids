@@ -44,6 +44,11 @@ export function setPreferredLoadout(loadout: ShipLoadout): void {
   setStoredItem(LOADOUT_STORAGE_KEY, JSON.stringify(loadout));
 }
 
+/** The names of the modules a hull flies with, in mount order. */
+export function fittedNames(kitId: ShipKitId, loadout: ShipLoadout): string[] {
+  return kitSlots(kitId).map((slot) => shipModule(loadout[slot]).name);
+}
+
 /**
  * The launch notice: what this flight is fitted with, so a refit chosen in the
  * hangar is named the moment the ship appears ("Refit: Torch Drive · Lance").

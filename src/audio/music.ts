@@ -489,7 +489,7 @@ function startScore(mixer: Mixer): void {
   const when = Math.max(mixer.context.currentTime + 0.05, launchDownbeat);
   scoreOrigin = when;
   intensity = readMusicIntensity();
-  stemTargets = stemLevels(intensity, readBuildUp());
+  stemTargets = stemLevels(intensity);
   stems = new Map(
     STEMS.map((id, index) => [
       id,

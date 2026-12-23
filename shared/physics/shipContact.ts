@@ -6,7 +6,6 @@ import type {
   Velocity,
 } from '../../shared-types';
 import { MAX_CATCH_UP_TICKS } from '../gameClock';
-import type { ShipLoadout } from '../loadout';
 import { hullRadiusForKit } from '../shipKits';
 import { type ContactBody, type Separation, shipBodyInto } from './body';
 import { type ContactResult, resolveContact } from './contact';
@@ -54,7 +53,7 @@ export const SHIP_CONTACT = {
 /**
  * How a client-flown hull is pushed clear of the rock it hit: the hull alone
  * moves. The server repeats the contact from the pose without pushing the
- * rock (`IMPULSE_ONLY`), so a browser that pushed its predicted rock would
+ * rock (`POSE_CONTACT`), so a browser that pushed its predicted rock would
  * drift it away from the rock every other pilot is shown.
  */
 export const FLOWN_HULL_SEPARATION: Separation = {
@@ -64,20 +63,10 @@ export const FLOWN_HULL_SEPARATION: Separation = {
 };
 
 /**
- * A contact that only trades impulse and moves neither body: how the server
- * repeats a hull's contacts, and how a hull meets a rock from a contour rail,
- * whose guidance alone says where the hull is until a blow ends the ride.
+ * A pose is checked against rocks without moving either body: the browser
+ * owns where its hull ends up, and the rock keeps its position.
  */
-export const IMPULSE_ONLY: Separation = { fraction: 0, maxPush: 0, moves: 'both' };
-
-/**
- * Whether a resolved contact ends a rail ride: only one that struck a blow does. A hull whose rail
- * is already carrying it clear of the rock it touches rides on. The browser's own hull contacts,
- * its promise that a Contour Lock will hold, and both of the server's ship-on-rock paths ask this.
- */
-export function contactEndsRide(contact: ContactResult): boolean {
-  return contact.impulse > 0;
-}
+const POSE_CONTACT: Separation = { fraction: 0, maxPush: 0, moves: 'both' };
 
 /**
  * How a flown pose met one rock: `none` when it did not, `bounced` when its
@@ -98,8 +87,7 @@ type PoseContact = 'none' | 'bounced' | 'missed';
  * velocity the server last accepted) and its velocity after this rock's share
  * of the blow on the way out; `rock` stands where it was on the tick the pose
  * was flown for, and takes its share in its velocity and spin. Neither body
- * moves. `ship` is the pilot's kit and mounted modules, which set its mass, and
- * `hull` is scratch.
+ * moves. `hull` is scratch.
  *
  * The blow is always resolved from that velocity before the pose, never from
  * the velocity the pose reports: the pose is the pilot's own claim, and the
@@ -116,12 +104,12 @@ export function resolvePoseContact(
   hull: ContactBody,
   pose: { position: Position },
   velocity: Velocity,
-  ship: { kitId: ShipKitId; loadout?: ShipLoadout | undefined },
+  kitId: ShipKitId,
   rock: ContactBody,
   bounced: boolean,
   out: ContactResult
 ): PoseContact {
-  const radius = hullRadiusForKit(ship.kitId);
+  const radius = hullRadiusForKit(kitId);
   const dx = rock.position.x - pose.position.x;
   const dy = rock.position.y - pose.position.y;
   const distance = Math.hypot(dx, dy);
@@ -129,14 +117,11 @@ export function resolvePoseContact(
   if (distance >= touching + (bounced ? SHIP_CONTACT.POSE_SKIN : 0) || distance < 1e-6) {
     return 'none';
   }
-  shipBodyInto(
-    hull,
-    { position: pose.position, velocity, loadout: ship.loadout },
-    ship.kitId,
-    // Inside the skin the hull counts as just touching.
-    Math.max(radius, distance - rock.radius + 0.01)
-  );
-  if (!resolveContact(hull, rock, IMPULSE_ONLY, out) || !contactEndsRide(out)) {
+  hull.position = pose.position;
+  hull.velocity = velocity;
+  // Inside the skin the hull counts as just touching.
+  shipBodyInto(hull, hull, kitId, Math.max(radius, distance - rock.radius + 0.01));
+  if (!resolveContact(hull, rock, POSE_CONTACT, out) || out.impulse === 0) {
     return 'none';
   }
   return bounced ? 'bounced' : 'missed';

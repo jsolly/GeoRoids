@@ -1,22 +1,39 @@
 {
-  "kind": "run",
+  "kind": "play",
   "jobs": [
     {
-      "id": "command-capped-desktop",
-      "case": "capped-desktop",
-      "runner": "macos-15",
-      "minutes": 40
-    },
-    {
-      "id": "command-capped-phone",
-      "case": "capped-phone",
-      "runner": "macos-15",
-      "minutes": 40
+      "id": "play",
+      "runner": "ubuntu-24.04",
+      "minutes": 15
     }
   ],
-  "stack": false,
+  "port": 4340,
   "stackArgs": [],
-  "collect": "pout",
-  "command": "BASE_SHA=937f940b1930905bd9ec30ec35d0f3e433732356 bash .gauntlet/aaa-2-5d/harness/abperf.sh",
-  "target": "217718a88ef695a04765b701ebf12cb0e1a188ae"
+  "command": "OUT=/tmp/claude-0/s/855914813762/scratchpad/critic-audio-r8 node play.mjs desktop smash",
+  "askedAt": 1798055798594,
+  "scratch": {
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/critic-audio-r8",
+    "folders": [
+      "/tmp/claude-0/s/855914813762/scratchpad/critic-audio-r8",
+      "/tmp/claude-0/s/855914813762/scratchpad/critic-audio-r8/play",
+      "/tmp/claude-0/s/855914813762/scratchpad/critic-audio-r8/play/desktop-smash-crew",
+      "/tmp/claude-0/s/855914813762/scratchpad/critic-audio-r8/play/desktop-take-damage-crew",
+      "/tmp/claude-0/s/855914813762/scratchpad/critic-audio-r8/play/phone-title-screen"
+    ],
+    "links": [
+      [
+        "/home/user/wt-audio",
+        "."
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ]
+    ]
+  },
+  "target": "831ab562c620a1ad01d39b1b7a23e5fe1bb469db"
 }

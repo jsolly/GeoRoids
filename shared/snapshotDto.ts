@@ -9,7 +9,6 @@ import type {
   LootData,
   LootKind,
   MapAsset,
-  MeteorState,
   MotionKick,
   PlayerMotionState,
   PlayerProjectileState,
@@ -39,7 +38,6 @@ import { frontierSite } from './frontier';
 import { civicLot, TOWN_HEARTH, validCivicModules } from './furnaces';
 import { FURNACE_TRAVEL } from './furnaceTravel';
 import { isShipLoadout } from './loadout';
-import { METEOR } from './meteors';
 import { ROLY_POLY } from './rolyPoly';
 import { isHaulerUtilityId, isScoutUtilityId } from './shipUtilities';
 import { SPIDER } from './terrainSpider';
@@ -130,6 +128,7 @@ const motion = shape<PlayerMotionState>({
   epoch: counter,
   mode: choice('free', 'handoff', 'carried'),
   ack: counter,
+  anchor: optional(position),
   kick: optional(kick),
 });
 const reflective = shape<Extract<AsteroidPhenomenon, { kind: 'reflective' }>>({
@@ -202,7 +201,6 @@ const entityRow = shape<ServerEntityData>({
   abilityCooldownFrames: optional(number),
   abilityRechargeFrames: optional(number),
   abilityActiveFrames: optional(number),
-  toolAck: counter,
 
   harpoonTargetId: optional((value) => value === null || string(value)),
   harpoonLatchPos: optional(position),
@@ -456,9 +454,7 @@ const worldRules = {
         endsAt: counter,
       }),
       meteors: (value) =>
-        Array.isArray(value) &&
-        value.length <= METEOR.max &&
-        value.every(shape<MeteorState>({ id: string, position, velocity: position })),
+        Array.isArray(value) && value.length <= 12 && value.every(shape({ id: string, position })),
     })
   ),
   serverTime: number,

@@ -49,7 +49,7 @@ const CUE_ENERGY: Partial<Record<CueId, readonly [number, number]>> = {
   'furnace-swallow': [0.62, 3],
   'tow-snap': [0.78, 2.5],
   'tow-smash': [1, 3.5],
-  'threat-tone': [0.85, 2],
+  'trap-warning': [0.85, 3],
   'hull-damage': [0.95, 4],
   'ship-death': [1, 4],
 };
@@ -82,13 +82,11 @@ let nearbyPilots = 0;
 let launchFlying = false;
 let launchedAt = 0;
 /**
- * A launch that lands on time flies on a thin pulse. One a slow machine or a late server holds in
- * the air past this long after the click (ms), half a bar past its landing, brings the drums and
- * lead in, so the wait still drives.
+ * A launch that lands on time flies on the pulse. One a slow machine or a late server holds in
+ * the air past this long after the click (ms) brings the drums and lead in, so the wait still drives.
  */
-const LAUNCH_LATE_MS = (LAUNCH_SWELL_SECONDS + 2 * SCORE_BAR_SECONDS) * 1000;
+const LAUNCH_LATE_MS = (LAUNCH_SWELL_SECONDS + 1.5 * SCORE_BAR_SECONDS) * 1000;
 const LAUNCH_LEVEL = { onTime: 0.36, late: 0.8 } as const;
-const launchLate = (now: number): boolean => now - launchedAt >= LAUNCH_LATE_MS;
 /** 0..1 how near a contact the pilot can see coming is: cargo about to strike or be swallowed, the hull about to ram, a bolt about to break a rock. */
 let approach = 0;
 /** The bolt or the cargo is gone from the drawn world up to this long (ms) before the break it caused arrives. */
@@ -256,7 +254,7 @@ export function readMusicIntensity(now = performance.now()): number {
     levels.push(0.36);
   }
   if (launchFlying) {
-    levels.push(launchLate(now) ? LAUNCH_LEVEL.late : LAUNCH_LEVEL.onTime);
+    levels.push(now - launchedAt < LAUNCH_LATE_MS ? LAUNCH_LEVEL.onTime : LAUNCH_LEVEL.late);
   }
   if (isMusicThreatActive()) {
     levels.push(1);
@@ -268,10 +266,10 @@ export function readMusicIntensity(now = performance.now()): number {
 }
 
 /**
- * Enter Universe: the score holds its breath from the click to the landing, so the spool-up,
- * the ignition and the ship's pass stand in open space over a thin pulse, and the band has
- * somewhere to land. A launch that a slow machine or a late server holds past its landing lets
- * the breath go and drives until it lands (`launchLate`).
+ * Enter Universe: the pulse comes in under the launch swell and carries the dive, so the score
+ * the ignition starts is already driving rather than cruising. It lasts until the landing,
+ * however long a slow machine or a late server answer keeps the ship in the air
+ * (`LAUNCH_LATE_MS`).
  */
 export function noteLaunch(now = performance.now()): void {
   launchFlying = true;
@@ -280,16 +278,14 @@ export function noteLaunch(now = performance.now()): void {
 }
 
 /**
- * The launch has set the ship down in play: the breath lets go and the drums and the lead come
- * in with the HUD, on the score's grid, and fall away to a cruise over the next few bars.
+ * The launch has set the ship down in play: the drums and the lead come in with the HUD, on
+ * the score's grid, and fall away to a cruise over the next few bars.
  */
 export function noteLanding(now = performance.now()): void {
   launchFlying = false;
   noteMoment('landing', 0.76, LANDING_HOLD_SECONDS, 0, now);
 }
 
-/** How far the launch closes the score's breath: the bed stays, thin and without its lows. */
-const LAUNCH_BUILD = 0.85;
 /** Four bars of the full band after the landing before it eases back to a cruise. */
 const LANDING_HOLD_SECONDS = 8;
 
@@ -300,9 +296,6 @@ const LANDING_HOLD_SECONDS = 8;
  * away), so the hit lands in open space and the band drops back in on it.
  */
 export function readBuildUp(now = performance.now()): number {
-  if (launchFlying && !launchLate(now)) {
-    return LAUNCH_BUILD;
-  }
   const since = (now - wear.heldUntil) / 1000 / WEAR_FALL_SECONDS;
   const held = Math.min(1, Math.max(0, 1 - since));
   const [from, full] = WEAR_BUILD;

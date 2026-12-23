@@ -34,11 +34,11 @@ Hold or drag one finger anywhere on the playfield to steer toward it; lift to ke
 
 Tap the playfield for one shot, or tap your own ship to use your equipped tool. For a charged beam, hold two fingers down and lift either one to fire.
 
-Tap the tool pad beside Lock to switch to your next owned tool. Hold a finger still on your own ship for half a second to open the tool picker, which also shows where to find locked tools.
+Tap the Tool chip above Brake to switch to your next owned tool. Hold a finger still on your own ship for half a second to open the tool picker, which also shows where to find locked tools.
 
 ## Contour Lock
 
-Near a visible contour, press Shift, right-click, or tap Lock on a phone to catch it and follow its curves at extra speed. The line you would catch glows softly in your crew color near your ship; on desktop the Contour Lock button lights at the same time. Once locked, a wave of light runs out along it and over the lines beside it. The lock follows the direction your nose points, and its hum rises with your speed. A rail you lose flares amber with a snap; one you release fades quietly. Use the same control again to release; ordinary steering is ignored while locked. Damage, a hard shove, the world wall, striking an asteroid (even while protected), opening a menu or map, death, and furnace travel also release it, and you cannot lock during knockback, onto a line that runs into a rock right beside you or while a menu is open. Lasers pass through invulnerable hulls. There is no charge or cooldown, but locking needs a nearby contour: with none in reach, a ship still parked after joining stays parked. A connection interruption releases the lock; reacquire it after reconnecting.
+Near a visible contour, press Shift, right-click, or tap Contour Lock on a phone to catch it and follow its curves at extra speed. The line you would catch glows softly in your crew color near your ship; once locked it lights up brightly at once and a pulse runs out along it. The lock follows the direction your nose points, with distinct chimes when it engages or releases. Use the same control again to release; ordinary steering is ignored while locked. Damage, a hard shove, the world wall, asteroid contact (even while protected), opening a menu or map, death, and furnace travel also release it, and you cannot lock during knockback or while a menu is open. Lasers pass through invulnerable hulls. There is no charge or cooldown, but locking needs a nearby contour. A connection interruption releases the lock; reacquire it after reconnecting.
 
 ## Contour hopping
 
@@ -50,7 +50,7 @@ Follow the glowing contour lines for extra speed in either direction; crossing t
 
 ## Tools and menus
 
-Switch [owned tools](/wiki/#loot-growth) with the scroll wheel or keys 1–3 on desktop, or with the tool pad or tool picker on a phone; [satellites](/wiki/#satellites) deploy on their own. The map, tool picker, and furnace menu hold your ship safely while the world keeps moving; satellite health still drains and you cannot collect pickups. Your ship stops dead and drops Contour Lock. Close with Escape or the close control to resume flight with brief blink protection. Each join starts with Tow Cable or Mineral Scan.
+Switch [owned tools](/wiki/#loot-growth) with the scroll wheel or keys 1–3 on desktop, or with the Tool chip or tool picker on a phone; [satellites](/wiki/#satellites) deploy on their own. The map, tool picker, and furnace menu hold your ship safely while the world keeps moving; satellite health still drains and you cannot collect pickups. Your ship stops dead and drops Contour Lock. Close with Escape or the close control to resume flight with brief blink protection. Each join starts with Tow Cable or Mineral Scan.
 
 ## Furnace travel and store
 
@@ -64,13 +64,13 @@ Town Square's Store offers placeholders purchased with banked points. Higher set
 
 The shared chart fills in after joining or reconnecting. "Chart syncing" means more explored ground is still arriving. The map also provides syncing and completion status for screen readers. Returning to the same connected tab keeps the chart already received.
 
-H, or the Hangar button beside the ability buttons (above Brake on a phone), opens the [hangar](/wiki/#hangar) in flight. M opens the shared universe chart centred on your ship; on desktop you can also click the minimap, which glows when you hover it, and touch pilots press and hold the minimap. Drag to pan and pinch to zoom; desktop also supports arrow keys, the mouse wheel, and +/− keys. Use Center on you or Home to restore the nearby ship view. M, Escape, or Close returns to flight.
+H, or the Hangar button beside the ability buttons (above the Tool chip on a phone), opens the [hangar](/wiki/#hangar) in flight. M opens the shared universe chart centred on your ship; on desktop you can also click the minimap, which glows when you hover it, and touch pilots press and hold the minimap. Drag to pan and pinch to zoom; desktop also supports arrow keys, the mouse wheel, and +/− keys. Use Center on you or Home to restore the nearby ship view. M, Escape, or Close returns to flight.
 
 ## Keyboard access and motion
 
 Tab reaches menu controls and the action bar buttons (your tool and Brake on desktop); Enter or Space activates a focused button, except Brake, which you hold with the pointer or the S key. Focus the universe chart itself for arrow-key panning and +/− zoom, because a focused button keeps its normal keyboard behavior. On the furnace destination map, Tab selects a lit stop and Enter chooses it.
 
-The camera shakes on hits and breaks, pulls back as you speed up, and briefly freezes effects on heavy impacts; turn off **Motion** on the title screen, or set your device to reduce motion, to stop all three, hold the title hangar still, steady prominent loot, keep struck rocks from wobbling (their hit flash stays), keep the contour floor from rippling, and show a deploying hull already assembled. Your device's reduced-motion setting also skips the opening camera dive, steadies travel flames, and replaces Wiki animations with still images. The game still moves in real time, and your ship is always drawn exactly where it flies. The universe chart also exposes a text list of revealed landmarks and crew coordinates for assistive technology.
+The camera shakes on hits and breaks, pulls back as you speed up, and briefly freezes effects on heavy impacts; turn off **Motion** on the title screen, or set your device to reduce motion, to stop all three, hold the title hangar still, steady prominent loot, keep struck rocks from wobbling (their hit flash stays), and show a deploying hull already assembled. Your device's reduced-motion setting also skips the opening camera dive, steadies travel flames, and replaces Wiki animations with still images. The game still moves in real time, and your ship is always drawn exactly where it flies. The universe chart also exposes a text list of revealed landmarks and crew coordinates for assistive technology.
 
 ## Campaign controls
 

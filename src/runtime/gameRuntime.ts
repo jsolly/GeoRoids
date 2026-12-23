@@ -424,14 +424,7 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
     const eventLoop = new EventLoop(controller, {
       window,
       document,
-      requestAnimationFrame: (callback) =>
-        window.requestAnimationFrame((time) => {
-          const until = performance.now() + 8;
-          while (performance.now() < until) {
-            // Waste 8 ms.
-          }
-          callback(time);
-        }),
+      requestAnimationFrame: (callback) => window.requestAnimationFrame(callback),
       cancelAnimationFrame: (id) => window.cancelAnimationFrame(id),
       now: () => performance.now(),
       observeRenderer: () =>

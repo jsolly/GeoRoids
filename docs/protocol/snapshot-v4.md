@@ -91,18 +91,6 @@ tool that started the recharge sets both (`startAbilityRecharge` in
 alone, so a meter divides one by the other and never asks which tool is equipped
 now.
 
-Every `useAbility`, `setHaulerUtility` and `setScoutUtility` carries a
-`toolSequence`: 1, 2, 3 on each joined socket. The pilot's row names the last one
-the server read as `toolAck` (0 after a join), whether the command did anything or
-was refused. The browser starts a Scout tool's recharge the moment it is used, so a
-row that names an older command than its last was sent before the server heard it,
-and the browser leaves its tool timers alone (`src/network/services/ToolReconciliation.ts`).
-Every later row is authority: a refused shot gives the tool back with the first one.
-The browser reads a row's timers as they will stand at the tick its next command is
-read, and keeps its own count while the two agree within three frames, so a meter
-does not step back when the answer lands. `tests/game/tools.test.ts` plays this at
-80 ms each way.
-
 A pilot's own row carries `playerMotion: {epoch, mode, ack, anchor?, kick?}`.
 `kick` is the running total `{count, x, y}` of the velocity kicks the server
 gave that hull in the current epoch (a hull bump or a surge ring); the browser
@@ -197,7 +185,8 @@ inside its interest square since the last broadcast. An `ImpactEvent`
 first body to the second, the normal `impulse`, the larger speed change either
 body felt (`speed`, px per tick) and `kinds`, a pair of `rock`, `cargo` or
 `ship`. Towed cargo that smashed itself and what it hit adds `smash: true`; a
-smash is always sent and outranks every other contact in the backlog. Contacts
+smash is always sent and outranks every other contact in the backlog. A meteor that
+burst on a hull adds `meteor: true` (`meteorImpact`, `shared/physics/impact.ts`). Contacts
 too gentle to see (`IMPACT.EVENT_SPEED`) are never queued, and when more than
 `IMPACT.EVENT_BACKLOG` land between broadcasts the strongest are kept.
 `readImpacts` (`shared/physics/impact.ts`) validates the batch; the client warns
@@ -742,7 +731,9 @@ the authoritative world must already have its reviewed additive schema activated
 
 Snapshots advertise `cooperativeActive` and an optional `campaign` containing
 nearby hive states, commissioned/cleared identities,
-nearby supply stock, current UTC hazard phase and nearby meteors. Hive and meteor
+nearby supply stock, current UTC hazard phase and nearby meteors. A meteor row carries its
+`id`, `position` and `velocity` (world units a tick); it never turns or slows, so a client
+carries it to its own hull's tick between frames (`src/network/meteorField.ts`). Hive and meteor
 rows are filtered for each recipient's existing world-interest area. Campaign
 objects use ordinary replacement/clear patches. Ship rows carry nullable
 `downedUntil` and `rescue`; identified physical asteroids may carry

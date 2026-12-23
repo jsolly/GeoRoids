@@ -171,8 +171,7 @@ function pressButton(ev: PointerEvent, player: Player, button: number): void {
     return;
   }
   controlSources.cursorClientPos = { x: ev.clientX, y: ev.clientY };
-  // The right button is Contour Lock, which takes the controls itself once it catches a line.
-  if (button in BUTTON_BITS && button !== 2) {
+  if (button in BUTTON_BITS) {
     takeControls();
   }
 

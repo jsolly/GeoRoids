@@ -245,7 +245,7 @@ function record(value: unknown): value is Record<string, unknown> {
  * (`refresh`), after `Frames` has confirmed the page received everything the server sent, so a
  * read stops on the same frame on every run.
  */
-export class Seen {
+class Seen {
   readonly poses = new Map<string, Pose>();
   /** The server tick of the latest frame read. */
   tick = 0;

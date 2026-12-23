@@ -2,15 +2,27 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command",
-      "runner": "macos-15",
-      "minutes": 50
+      "id": "command-wide-hud-dodge",
+      "case": "wide-hud-dodge",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
+    },
+    {
+      "id": "command-phone-hud-dodge",
+      "case": "phone-hud-dodge",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
+    },
+    {
+      "id": "command-phone-deliver",
+      "case": "phone-deliver",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
     }
   ],
   "stack": false,
   "stackArgs": [],
-  "collect": "times",
-  "command": "node \"$HARNESS_DIR/frame-times.mjs\" --new . --old \"$BESIDE_DIR\" --out times",
-  "target": "c813dff9d87b05da17bd0a4b145409c82dbe983e with uncommitted edits",
-  "beside": "c813dff9d87b05da17bd0a4b145409c82dbe983e"
+  "collect": "sout",
+  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4",
+  "target": "7ad26c1abba9d69a72cc300f4db8b6c3c1204f28"
 }

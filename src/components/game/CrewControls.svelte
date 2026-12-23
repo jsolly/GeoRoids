@@ -14,7 +14,21 @@
   let requestedTarget = $state<string | null>(null);
   let pointerHeld = false;
   const active = $derived(view.reviveSeconds !== null);
-  const shown = $derived(view.canWithdraw || view.downedSeconds !== null || view.target !== null);
+  const shown = $derived(view.downedSeconds === null && (view.canWithdraw || view.target !== null));
+  /** Who is on the way, in one line that only changes when the answer does. */
+  const hope = $derived.by(() => {
+    if (!view.rescuer) {
+      return 'No crewmate can reach you';
+    }
+    switch (view.rescuer.state) {
+      case 'reviving':
+        return 'is reviving you';
+      case 'coming':
+        return 'is on the way';
+      default:
+        return 'is nearest';
+    }
+  });
   $effect(() => {
     // Target loss must release the external action, including an unacknowledged request.
     if (requestedTarget && view.target?.id !== requestedTarget) {
@@ -75,7 +89,28 @@
   }}
 />
 <svelte:document onvisibilitychange={release} />
-{#if shown}<div class="crew-controls hud-slab">
+{#if view.downedSeconds !== null}<section
+    class={['rescue-panel hud-slab', { 'is-reviving': view.rescuer?.state === 'reviving' }]}
+    aria-label="Hull down"
+  >
+    <div class="rescue-ring" style={`--left: ${view.downedLeft}`} aria-hidden="true"></div>
+    <span class="rescue-clock" role="timer" aria-label="Seconds left for a rescue">
+      {view.downedSeconds}
+    </span>
+    <h2>Hull down</h2>
+    <p class="rescue-hope">
+      <span role="status">
+        {#if view.rescuer}<b style={`color: ${view.rescuer.color}`}>{view.rescuer.name}</b>{/if}
+        {hope}
+      </span>
+      {#if view.rescuer && view.rescuer.state !== 'reviving'}<span class="rescue-range">
+          {view.rescuer.range}
+        </span>{/if}
+    </p>
+    <Button variant="outline" class="hud-key" onclick={() => act({ kind: 'give-up' })}>
+      Give up and respawn
+    </Button>
+  </section>{:else if shown}<div class="crew-controls hud-slab">
     {#if view.canWithdraw}<Button
         variant="outline"
         class="hud-key"
@@ -83,12 +118,7 @@
       >
         Tow supply · {view.shipmentValue} ore
       </Button>{/if}
-    {#if view.downedSeconds !== null}
-      <p role="status">Downed · {view.downedSeconds}s left for a crew rescue</p>
-      <Button variant="outline" class="hud-key" onclick={() => act({ kind: 'give-up' })}>
-        Give up
-      </Button>
-    {:else if view.target}
+    {#if view.target}
       <Button
         variant="outline"
         class="hud-key h-auto min-h-11 max-w-full whitespace-normal [overflow-wrap:anywhere]"
@@ -107,7 +137,95 @@
 
 <style>
   /*
-   * Rescue calls sit bottom centre, clear of the HUD's corner panels, event line and radar: above
+   * Your own hull is down: the rescue panel stands under the wreck in the middle of the screen,
+   * where the eyes already are. The ring drains with the rescue window round the seconds left,
+   * and the line beside it says which crewmate is coming; it turns green while they revive you.
+   */
+  .rescue-panel {
+    --hud-rim: rgb(251 191 36 / 90%);
+    --rescue-ink: #fbbf24;
+    position: absolute;
+    top: calc(50% + 62px);
+    left: 50%;
+    z-index: 25;
+    display: grid;
+    grid-template-columns: 76px auto;
+    column-gap: 16px;
+    align-items: center;
+    width: min(340px, calc(100% - 24px));
+    padding: 14px 18px;
+    transform: translateX(-50%);
+    font-family: var(--font-sans);
+  }
+  .rescue-panel.is-reviving {
+    --hud-rim: rgb(74 222 128 / 90%);
+    --rescue-ink: #4ade80;
+  }
+  .rescue-ring,
+  .rescue-clock {
+    grid-column: 1;
+    grid-row: 1 / span 3;
+  }
+  .rescue-ring {
+    width: 76px;
+    height: 76px;
+    border-radius: 50%;
+    background: conic-gradient(
+      var(--rescue-ink) calc(var(--left) * 360deg),
+      rgb(148 163 184 / 22%) 0
+    );
+    mask: radial-gradient(closest-side, transparent calc(100% - 7px), #000 calc(100% - 6px));
+  }
+  .rescue-clock {
+    justify-self: center;
+    color: #fff7e6;
+    font-size: 34px;
+    font-variant-numeric: tabular-nums;
+    font-weight: 800;
+    line-height: 1;
+  }
+  .rescue-panel h2 {
+    grid-column: 2;
+    margin: 0;
+    color: var(--rescue-ink);
+    font-size: 17px;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    line-height: 1.2;
+    text-transform: uppercase;
+  }
+  .rescue-panel .rescue-hope {
+    grid-column: 2;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 8px;
+    margin: 3px 0 9px;
+    color: #e2e8f0;
+    font-size: 14px;
+    letter-spacing: 0;
+    text-align: left;
+  }
+  .rescue-range {
+    color: #fff7e6;
+    font-variant-numeric: tabular-nums;
+    font-weight: 800;
+  }
+  .rescue-panel :global(.hud-key) {
+    grid-column: 2;
+    justify-self: start;
+    font-size: 13px;
+  }
+  @media (max-height: 500px) {
+    .rescue-panel {
+      top: calc(50% + 40px);
+      padding: 8px 14px;
+    }
+    .rescue-panel .rescue-hope {
+      margin-bottom: 4px;
+    }
+  }
+  /*
+   * A crewmate's rescue and the supply tow sit bottom centre, clear of the HUD's corner panels, event line and radar: above
    * the desktop action dock, and on a phone above the touch controls, left of the radar. A
    * rescue's slab wears the rescue amber.
    */

@@ -312,35 +312,20 @@ class Ship {
     }
   }
 
-  /**
-   * What keeps this ship off a contour: it is destroyed, something else moves or holds it (a pipe
-   * ride, a rescue, an unloading stop, a knock), or no contour is in reach. Null when Contour Lock
-   * would catch one. Play holding the ship still is no reason: a parked pilot's Contour Lock lets
-   * the ship go first (`togglePlayerContourLock`).
-   */
-  contourLockObstacle(): 'destroyed' | 'not-free' | 'out-of-reach' | null {
-    if (this.exploding || this.health <= 0) {
-      return 'destroyed';
-    }
-    if (
-      this.furnaceTransit ||
-      this.serverOwnsMotion ||
-      this.rescue ||
-      this.cargoHover ||
-      this.knockbackVelocityLimit > SHIP.MAX_VELOCITY
-    ) {
-      return 'not-free';
-    }
-    const capture = findContourCapture(
-      this.position,
-      this.angle,
-      navigationCaptureRadius(this.navigationAssistFrames)
+  canLockContour(): boolean {
+    return (
+      !this.furnaceTransit &&
+      !this.serverOwnsMotion &&
+      !this.exploding &&
+      this.health > 0 &&
+      !this.movementLocked &&
+      this.knockbackVelocityLimit <= SHIP.MAX_VELOCITY &&
+      findContourCapture(
+        this.position,
+        this.angle,
+        navigationCaptureRadius(this.navigationAssistFrames)
+      ) !== null
     );
-    return capture === null ? 'out-of-reach' : null;
-  }
-
-  private canLockContour(): boolean {
-    return !this.movementLocked && this.contourLockObstacle() === null;
   }
 
   toggleContourLock(): boolean {
@@ -436,7 +421,8 @@ class Ship {
     if (this.isLocalPlayer) {
       const network = this.combatNetwork;
       if (network?.isConnected === true) {
-        // The server owns the ability result and the recharge it starts.
+        // The server owns the ability result and cooldown. An optimistic toggle
+        // can be undone by an older snapshot or disagree about eligible cargo.
         const sent = network.sendAbility();
         if (!sent) {
           return false;

@@ -72,7 +72,7 @@ const DESKTOP_EDGE = VISUAL.HUD_INSET;
 const DESKTOP = {
   pilotWidth: 304,
   pilotHeight: 112,
-  objectiveHeight: 62,
+  objectiveHeight: 68,
   rosterWidth: 244,
   rosterHeader: 24,
   rosterRow: 30,
@@ -99,7 +99,7 @@ const PHONE = {
   rosterRow: 25,
   rosterRows: 2,
   radar: 112,
-  radarShort: 72,
+  radarShort: 104,
   gap: 6,
   /** The radar's range plate hangs this far under its rim. */
   radarPlate: 8,
@@ -108,7 +108,7 @@ const PHONE = {
   padsHeight: 136,
   /** The pads themselves (the sizes in `ActionControls.svelte`): open sky is left beside Hangar. */
   pads: { left: 16, bottom: 20, row: 60, hangar: 52, gutter: 170, minWidth: 48, maxWidth: 76 },
-  shortPads: { bottom: 12, row: 52 },
+  shortPads: { bottom: 12, row: 52, promptLeft: 276 },
 } as const;
 
 /** The page's context prompt ("Enter"): one touch target tall, over the bottom controls. */
@@ -298,12 +298,21 @@ export function computeHudLayout(
       },
       radarCover(miniMap),
     ],
-    prompt: {
-      x: 12,
-      y: miniMap.y - PHONE_PROMPT_GAP - PROMPT_HEIGHT,
-      width: viewport.width - 24,
-      height: PROMPT_HEIGHT,
-    },
+    // On its side a phone's prompt joins the control row, between the pads and the radar
+    // (`FieldHints.svelte`), so it never lies over the ship.
+    prompt: compactHeight
+      ? {
+          x: PHONE.shortPads.promptLeft,
+          y: flightRowTop,
+          width: miniMap.x - PHONE_PROMPT_GAP - PHONE.shortPads.promptLeft,
+          height: short.row,
+        }
+      : {
+          x: 12,
+          y: miniMap.y - PHONE_PROMPT_GAP - PROMPT_HEIGHT,
+          width: viewport.width - 24,
+          height: PROMPT_HEIGHT,
+        },
     economyBottomY: leftColumnBottom,
     topClusterBottom,
   };

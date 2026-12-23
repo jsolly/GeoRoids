@@ -4,13 +4,8 @@
 
   let {
     hints,
-    touch,
     onactivate,
-  }: {
-    hints: readonly FieldHintView[];
-    touch: boolean;
-    onactivate: (id: FieldHintId) => void;
-  } = $props();
+  }: { hints: readonly FieldHintView[]; onactivate: (id: FieldHintId) => void } = $props();
   function gate(event: KeyboardEvent) {
     if (event.code === 'Space' || event.code === 'Enter') {
       event.stopPropagation();
@@ -21,13 +16,12 @@
 <div role="status" class="sr-only">
   {hints.map((hint) => hint.text || hint.actionLabel).join('. ')}
 </div>
-<div class={['field-hints', { 'is-touch': touch }]}>
-  {#each hints as hint (hint.id)}
+{#each hints as hint (hint.id)}
+  <div id={hint.id} class:above={hint.id === 'cargo-full-hint'} class="field-hint">
     {#if hint.actionLabel}
       <Button
-        id={hint.id}
         variant="outline"
-        class="hud-slab field-action min-h-11 px-6"
+        class="min-h-11 bg-card/95"
         onpointerdown={(event) => {
           if (event.pointerType === 'touch' || event.button === 0) {
             event.preventDefault();
@@ -42,52 +36,28 @@
         {hint.actionLabel}
       </Button>
     {:else}
-      <span id={hint.id} aria-hidden="true" class="hud-slab field-note">{hint.text}</span>
+      <span
+        aria-hidden="true"
+        class="block rounded-md border border-border bg-card/95 px-4 py-3 text-sm text-foreground"
+      >
+        {hint.text}
+      </span>
     {/if}
-  {/each}
-</div>
+  </div>
+{/each}
 
 <style>
-  /*
-   * What the ship can do where it stands, over the action dock (on a phone, over the pads and the
-   * radar), so a prompt never covers the place it is about. The canvas labels keep off this
-   * ground: `prompt` in src/rendering/hud/hudLayout.ts.
-   */
-  .field-hints {
+  .field-hint {
     position: fixed;
     z-index: 24;
     left: 50%;
-    bottom: calc(max(16px, env(safe-area-inset-bottom, 0px)) + 72px);
-    display: flex;
-    flex-direction: column-reverse;
-    align-items: center;
-    gap: 8px;
-    width: min(460px, calc(100vw - 24px));
+    max-width: calc(100vw - 32px);
     transform: translateX(-50%);
-    font-family: var(--font-sans);
-    pointer-events: none;
-  }
-  .field-hints.is-touch {
-    bottom: calc(max(20px, env(safe-area-inset-bottom, 0px) + 8px) + 144px);
-  }
-  .field-hints :global(.field-action) {
-    --hud-rim: rgb(251 191 36 / 85%);
-    pointer-events: auto;
-    font-size: 15px;
-    font-weight: 700;
-    letter-spacing: 0.04em;
-  }
-  .field-note {
-    display: block;
-    padding: 11px 18px;
-    font-size: 14px;
-    font-weight: 600;
-    line-height: 1.35;
+    top: min(calc(50% + 84px), calc(100% - max(20px, env(safe-area-inset-bottom)) - 112px));
     text-align: center;
+    font-family: var(--font-sans);
   }
-  @media (orientation: landscape) and (max-height: 500px) {
-    .field-hints.is-touch {
-      bottom: calc(max(20px, env(safe-area-inset-bottom, 0px) + 8px) + 104px);
-    }
+  .above {
+    top: max(calc(50% - 150px), calc(env(safe-area-inset-top) + 96px));
   }
 </style>

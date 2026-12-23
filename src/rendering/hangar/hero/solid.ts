@@ -58,7 +58,7 @@ export type Vec3 = readonly [number, number, number];
 export type Vec2 = readonly [number, number];
 type MaterialPick = HeroMaterial | ((band: number, side: number) => HeroMaterial);
 
-interface Face {
+export interface Face {
   /** Indices into the primitive's own points. */
   readonly at: readonly number[];
   readonly material: HeroMaterial;

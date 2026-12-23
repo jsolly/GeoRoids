@@ -40,7 +40,7 @@ chromium.launch = async (options) => {
   const newContext = browser.newContext.bind(browser);
   browser.newContext = async (contextOptions = {}) => {
     const context = await newContext(contextOptions);
-    if (contextOptions.viewport?.width === 960) {
+    if (contextOptions.recordVideo === undefined) {
       await context.addInitScript(skipDrawing);
     }
     return context;

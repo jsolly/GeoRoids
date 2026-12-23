@@ -352,7 +352,7 @@ node blind.mjs images --ours ours.jpg --ref r1.webp --ref r2.webp --ref r3.webp 
   --out DIR --layout grid
 
 # Clips: each input may be trimmed with file.mp4@start-end (seconds).
-# Record ours with stepped.mjs (60 fps).
+# Record ours with stepped.mjs (60 fps) in the references' shape.
 node blind.mjs clips --ours STEPPED/scenarios/desktop/clips/smash.mp4 \
   --ref ../references/cygni/combat-dense-01.mp4 --out ../harness-out/blind/clips
 ```
@@ -388,7 +388,7 @@ Everything goes down to the poorest input; nothing gains pixels or frames.
 
 | Property | Clips | Images |
 | --- | --- | --- |
-| Shape | Centred crop to a shape one input already has, or `--shape W:H`; never padded, because bars show the old shape | Same |
+| Shape | The one every input has; if they differ, a crop to `--shape W:H`. Never padded, because bars show the old shape | Same |
 | Size | The smallest input after the crop | 0.9 of the smallest, unless all are equal: then no panel keeps untouched pixels beside resampled ones |
 | Frame rate | The lowest true rate; the others keep exactly every n-th frame | - |
 | Length | The shortest input, counted from each start | - |
@@ -403,18 +403,25 @@ Everything goes down to the poorest input; nothing gains pixels or frames.
   `capture.mjs` clips therefore need a `stepped.mjs` recording. `--fps N` accepts
   the judder and says whose. `repeatedFrames` in the key is the share of frames
   in the result that show nothing new.
-- **Shape and HUD.** Clips: edges that hold their place for a quarter of the clip
-  while the world moves are HUD.
-  When every shared shape would cut one, or cut over 20% of a picture, the tool
-  refuses and lists what each shape cuts; `--allow-cut` goes ahead with the least
-  harmful. Our 1440x900 clips fit CYGNI, Sky Force and most of Nova Drift
-  at 16:10. Galak-Z, Starblast and two Nova Drift clips (`combat-dense-01`,
-  `explosion-layered-02`) have HUD at the sides, and our HUD touches the top and
-  bottom, so those need a 16:9 recording of ours. A phone clip has no fair shape
-  against a landscape game.
-- **Stills.** One frame cannot tell a HUD from the world, so the refusal can be a
-  false alarm. It leaves `<id>-crops.jpg` in the keys folder, with one box per
-  shape: look, then pass `--shape W:H --allow-cut`.
+- **Shape.** Inputs of one shape (within 0.5%) are never cropped. Others are
+  refused, each named with its shape: a program cannot tell a dim, flickering HUD
+  from the world. Record ours at the references' shape, `desktop-wide` for the 16:9
+  games, which all current reference clips are.
+- **Cropping anyway.** `--shape W:H` crops the middle of each input that differs.
+  `file.mp4@2-8@x300` puts the left edge of that file's kept window at x 300 in
+  its own pixels (images: `file.png@x300`). Each cropped input leaves a lead-only
+  `<id>-crop-<n>.jpg` beside the key: six moments (one for an image) with the kept
+  window boxed and the cut strips brightened. **Look at it before a critic gets the
+  set.** Half a digit or logo at an edge spoils the picture and says "not ours".
+- **CYGNI cannot be cropped to 16:10.** Its score, timer and KONAMI mark span about
+  x 40 to 1220 of 1280, wider than the 1152 that 16:10 keeps.
+- **Phone.** No reference clip is portrait. Crop the landscape footage by eye:
+  1. Pass the phone clip's own shape, such as `--shape 780:1688`, so ours stays
+     whole. A 720p reference then gives a small set, 332x720.
+  2. Look at the crop pictures. The kept window must hold the action through the
+     used seconds and touch no HUD, label or logo.
+  3. If the middle does not work, move the window with `@x` or pick other seconds,
+     and run again.
 - **Bits.** `ssim` in the key says how much each clip kept of its picture at the
   common bitrate. If ours is well below the references, raise `--video-kbps`.
 - **Loudness** is left alone, because the audio reviews judge it. Use
@@ -423,9 +430,8 @@ Everything goes down to the poorest input; nothing gains pixels or frames.
   down to the quietest one's integrated loudness. It never turns one up, so
   nothing clips. `gainDb` in the key says by how much.
 - **What still tells.** Content: watermarks (CYGNI's KONAMI, Sky Force,
-  Starblast), names in a HUD, and cuts in a trailer. A faint watermark is not
-  counted as HUD and can be cut. References keep the marks of their own earlier
-  compression. Choose moments with `@start-end` to avoid what you can.
+  Starblast), names in a HUD, and cuts in a trailer. References keep the marks of
+  their own earlier compression. Choose moments with `@start-end` to avoid what you can.
 
 ## 5. Perf: busy co-op frame times
 

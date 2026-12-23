@@ -6,11 +6,13 @@
 // Images (2-4 inputs: ours + 1-3 references):
 //   node blind.mjs images --ours ours.jpg --ref ref1.webp [--ref ref2.png] --out DIR
 //     [--key-dir DIR] [--height 720] [--layout auto|row|grid|stack] [--shape W:H]
-//     [--allow-cut]
 // Clips (filmstrip + spectrogram/waveform + loudness/onset/sync summary per label):
 //   node blind.mjs clips --ours ours.mp4 --ref ref.mp4[@start-end] [--ref ...] --out DIR
-//     [--key-dir DIR] [--frames 12] [--max-s 20] [--shape W:H] [--allow-cut] [--fps N]
-//     [--video-kbps N] [--match-loudness]
+//     [--key-dir DIR] [--frames 12] [--max-s 20] [--shape W:H] [--fps N] [--video-kbps N]
+//     [--match-loudness]
+//
+// Inputs of different shapes need --shape, which crops the middle; `file.mp4@2-8@x300` puts the
+// left edge of that file's kept window at x 300 instead.
 //
 // The key defaults to <out>/../blind-keys/<id>.json: never hand that folder to a critic.
 import { mkdtempSync, writeFileSync } from 'node:fs';
@@ -32,8 +34,8 @@ import {
 import { ensureDir, intArg, log, numArg, opaqueId, run, shuffled } from './util.mjs';
 
 const LABELS = ['A', 'B', 'C', 'D'];
-/** `clip.mp4@12.5-22` selects seconds 12.5 to 22. */
-const RANGE = /^(.*)@([\d.]+)-([\d.]+)$/u;
+/** `clip.mp4@12.5-22` selects seconds 12.5 to 22; a last `@x300` moves the crop window. */
+const INPUT = /^(.*?)(?:@([\d.]+)-([\d.]+))?(?:@x(\d+))?$/u;
 
 /** argv may repeat --ref; collect every value. */
 function collect(argv, flag) {
@@ -62,10 +64,13 @@ function entries(argv) {
     { role: 'ours', input: ours },
     ...refs.map((input, index) => ({ role: `reference-${index + 1}`, input })),
   ].map((entry) => {
-    const match = RANGE.exec(entry.input);
-    return match
-      ? { ...entry, path: resolve(match[1]), start: Number(match[2]), end: Number(match[3]) }
-      : { ...entry, path: resolve(entry.input) };
+    const [, file, start, end, x] = INPUT.exec(entry.input);
+    return {
+      role: entry.role,
+      path: resolve(file),
+      ...(start === undefined ? {} : { start: Number(start), end: Number(end) }),
+      ...(x === undefined ? {} : { cropX: Number(x) }),
+    };
   });
 }
 
@@ -100,38 +105,55 @@ function writeKey(keyDir, id, kind, assigned, format) {
   return key;
 }
 
-const CROP_COLOURS = ['magenta', 'cyan', 'yellow', 'lime'];
+const CROP_MOMENTS = 6;
 
-/** Lead-only picture of what each shape would keep of each still: one coloured box per shape. */
-function showCrops({ stills, options }, file) {
-  const boxes = stills.map((_, index) =>
-    options
-      .map(({ crops }, option) => {
-        const { x, y, width, height } = crops[index];
-        return `drawbox=${x}:${y}:${width}:${height}:${CROP_COLOURS[option]}:3`;
-      })
-      .join(',')
+/**
+ * Lead-only pictures of what --shape cut, one per cropped input: the kept window boxed in magenta,
+ * the cut strips brightened so that a dim HUD in them shows. A clip gets several moments across
+ * its used seconds, because a HUD can flicker. No measurement stands in for this look.
+ */
+function showCrops(inputs, keyDir, id, seconds) {
+  const cropped = inputs.filter(({ crop }) => crop.lost > 0);
+  if (cropped.length === 0) {
+    return;
+  }
+  ensureDir(keyDir);
+  const font = fontFile();
+  const files = cropped.map(({ path, start = 0, width, height, crop }, index) => {
+    const columns = width > height ? 2 : 3;
+    const window = `${crop.width}:${crop.height}:${crop.x}:${crop.y}`;
+    const box = `${crop.x}:${crop.y}:${crop.width}:${crop.height}`;
+    const stamp = font
+      ? `,drawtext=fontfile=${font}:text='%{pts\\:hms\\:${start}}':x=(w-tw)/2:y=h-th-8:fontsize=18:fontcolor=white:box=1:boxcolor=black@0.6:boxborderw=4`
+      : '';
+    const file = join(keyDir, `${id}-crop-${index + 1}.jpg`);
+    run('ffmpeg', [
+      '-y',
+      '-hide_banner',
+      '-loglevel',
+      'error',
+      ...(seconds ? ['-ss', String(start), '-t', String(seconds)] : []),
+      '-i',
+      path,
+      '-an',
+      '-filter_complex',
+      [
+        `[0:v]${seconds ? `fps=${CROP_MOMENTS}/${seconds},` : ''}format=yuv444p,split[all][middle]`,
+        '[all]eq=gamma=1.5[lit]',
+        `[middle]crop=${window}[kept]`,
+        `[lit][kept]overlay=${crop.x}:${crop.y}:format=yuv444,drawbox=${box}:magenta:3${seconds ? `,scale=${1920 / columns}:-2${stamp},tile=${columns}x${CROP_MOMENTS / columns}:padding=4` : ''}`,
+      ].join(';'),
+      '-frames:v',
+      '1',
+      '-q:v',
+      '3',
+      file,
+    ]);
+    return file;
+  });
+  log(
+    `Look at what --shape cut (bright, outside the magenta box) before a critic gets this set, lead only: ${files.join(' ')}`
   );
-  const panels = boxes.map(
-    (box, index) => `[${index}:v]${box},scale=960:-2,setsar=1,format=yuv420p[c${index}]`
-  );
-  run('ffmpeg', [
-    '-y',
-    '-hide_banner',
-    '-loglevel',
-    'error',
-    ...stills.flatMap((still) => ['-i', still.path]),
-    '-filter_complex',
-    `${panels.join(';')};${stills.map((_, index) => `[c${index}]`).join('')}vstack=inputs=${stills.length}`,
-    '-frames:v',
-    '1',
-    '-q:v',
-    '4',
-    file,
-  ]);
-  return options
-    .map(({ shape }, option) => `${CROP_COLOURS[option]} ${shape.toFixed(2)}:1`)
-    .join(', ');
 }
 
 const LAYOUTS = {
@@ -145,26 +167,16 @@ function blindImages(argv) {
   const keyDir = resolve(single(argv, '--key-dir', join(dirname(out), 'blind-keys')));
   const layout = single(argv, '--layout', 'auto');
   const id = opaqueId();
-  const plan = planStills(entries(argv), {
+  const { format, stills } = planStills(entries(argv), {
     maxHeight: intArg(single(argv, '--height'), 720),
     shape: single(argv, '--shape'),
   });
-  const { format, stills } = plan;
-  const { crops } = plan.options[0];
-  if (crops.some((crop) => crop.lost > 0)) {
-    const picture = join(ensureDir(keyDir), `${id}-crops.jpg`);
-    const legend = `${picture} (lead only) shows what each shape keeps: ${showCrops(plan, picture)}`;
-    if (plan.refusal && !argv.includes('--allow-cut')) {
-      throw new Error(
-        `${plan.refusal}\n${legend}\nLook at it, then name a shape that cuts no HUD: --shape W:H --allow-cut`
-      );
-    }
-    log(`Cropped to ${format.shape}. ${legend}`);
-  }
+  showCrops(stills, keyDir, id);
   const assigned = shuffled(
-    stills.map(({ detail: _, width, height, ...entry }, index) => ({
-      ...entry,
-      changes: { was: { width, height }, crop: crops[index] },
+    stills.map(({ role, path, width, height, crop }) => ({
+      role,
+      path,
+      changes: { was: { width, height }, crop },
     }))
   ).map((entry, index) => ({ ...entry, label: LABELS[index] }));
   const count = assigned.length;
@@ -225,10 +237,16 @@ function clipSet(argv, { out, keyDir, frames, maxS, work }) {
     maxS,
     fps: numArg(single(argv, '--fps')),
     shape: single(argv, '--shape'),
-    allowCut: argv.includes('--allow-cut'),
     videoKbps: intArg(single(argv, '--video-kbps')),
   });
   const { format } = plan;
+  const id = opaqueId();
+  showCrops(
+    plan.clips.map(({ clip, crop }) => ({ ...clip, crop })),
+    keyDir,
+    id,
+    format.seconds
+  );
   const sounds = clipSounds(plan, work, argv.includes('--match-loudness'));
   const assigned = shuffled(plan.clips.map((clip, index) => ({ clip, sound: sounds[index] }))).map(
     ({ clip, sound }, index) => {
@@ -236,7 +254,6 @@ function clipSet(argv, { out, keyDir, frames, maxS, work }) {
       return { role, path, start, end, clip, sound, label: LABELS[index] };
     }
   );
-  const id = opaqueId();
   const rows = [];
   const strips = [];
   for (const entry of assigned) {
@@ -260,7 +277,7 @@ function clipSet(argv, { out, keyDir, frames, maxS, work }) {
     // tell a critic which label is ours, so it goes to the lead-only key, not the summary.
     const cueLog = readCueLog(entry.path);
     if (cueLog !== null) {
-      const starts = soundStarts(audio, cueLog, entry.start ?? 0);
+      const starts = soundStarts(audio, cueLog, (entry.start ?? 0) + entry.clip.leadS);
       const heard = starts.times.filter((time) => time <= format.seconds);
       entry.cueSync = syncScore(heard, visual.flashes, 0.12, starts.source);
     }

@@ -10,6 +10,7 @@ const QUIET = ['-y', '-hide_banner', '-loglevel', 'error'];
 /** `16:9`, for --shape. */
 const SHAPE = /^(\d+):(\d+)$/u;
 const SSIM = /SSIM Mean Y:([\d.]+)/u;
+const FRAME_TIME = /pts_time:\s*(-?[\d.]+)/u;
 
 /** Frame rates this close count as whole multiples: 60 and 29.97 differ by 1 in 1000. */
 const RATE_TOLERANCE = 0.005;
@@ -21,20 +22,6 @@ const REPEAT = 0.1;
 
 /** Shapes this close (16:10 against 1152x719) count as one. */
 const SHAPE_TOLERANCE = 0.005;
-/** A crop that takes more of the picture than this is another picture, HUD or not. */
-const MAX_CROP = 0.2;
-const DETAIL_WIDTH = 480;
-const DETAIL_FRAMES = 24;
-/** An edge that holds its place this many samples in a row, a quarter of the clip, stands still. */
-const STANDING_RUN = 6;
-/** Brightness step between neighbouring pixels that counts as a drawn edge. */
-const EDGE = 16;
-/**
- * Share of a cropped strip covered by edges that stand still: a HUD. Our clips and the references
- * measure 1.3% and up where a panel or an icon sits, and at most 0.8% where none does.
- */
-const HUD_SHARE = 0.01;
-
 /**
  * Sound above 15 kHz goes from every clip: the reference clips were compressed on a video site
  * that removes it from about 16 kHz up, ours were not, and a spectrogram shows the difference.
@@ -141,22 +128,25 @@ function readClip(entry, seconds) {
   return ['-ss', String(entry.start ?? 0), '-t', seconds.toFixed(4), '-i', entry.path];
 }
 
-function measureClip(entry, maxS) {
+/** The input with its streams and the size of its picture. */
+function openInput(entry) {
   const streams = probeStreams(entry.path);
   const video = streams.find((stream) => stream.codec_type === 'video');
   const audio = streams.find((stream) => stream.codec_type === 'audio');
+  return { ...entry, video, audio, width: video.width, height: video.height };
+}
+
+function measureClip(input, maxS) {
+  const { video, audio, ...entry } = input;
   const rate = ratio(video.r_frame_rate);
   const steady = Math.abs(ratio(video.avg_frame_rate).value / rate.value - 1) < 4 * RATE_TOLERANCE;
   const wanted = Math.min(maxS, entry.end === undefined ? maxS : entry.end - (entry.start ?? 0));
-  const picture = { width: video.width, height: video.height };
-  const read = readClip(entry, wanted);
-  const changes = frameChanges(read, picture);
+  const changes = frameChanges(readClip(entry, wanted), entry);
   if (changes.length === 0) {
     throw new Error(`${entry.path} has no moving picture in the chosen seconds`);
   }
   return {
     ...entry,
-    ...picture,
     rate,
     steady,
     frames: changes.length + 1,
@@ -228,93 +218,28 @@ function chooseFrames(clips, forced) {
   };
 }
 
-/** 1 where a drawn edge sits, per pixel of a gray frame. */
-function edgeMask(frame, width, height) {
-  const mask = new Uint8Array(width * height);
-  for (let y = 0; y < height - 1; y++) {
-    for (let x = 0; x < width - 1; x++) {
-      const at = y * width + x;
-      if (
-        Math.abs(frame[at] - frame[at + 1]) > EDGE ||
-        Math.abs(frame[at] - frame[at + width]) > EDGE
-      ) {
-        mask[at] = 1;
-      }
-    }
-  }
-  return mask;
-}
-
 /**
- * Where an input's drawing stands still. The world of a moving game slides under its HUD, so an
- * edge that holds its place for a quarter of the clip is HUD, label or logo; an icon shown for only
- * part of a trailer still counts. A still has one frame, so there every edge counts.
+ * The crop of a picture to a shape: centred, or with its left edge at the input's own `@x`. A shape
+ * within the tolerance is left whole.
  */
-function standingDetail(read, picture, everyS) {
-  const width = DETAIL_WIDTH;
-  const height = even((width * picture.height) / picture.width);
-  const pick = everyS ? `fps=1/${everyS.toFixed(5)},` : '';
-  const masks = grayFrames(read, `${pick}scale=${width}:${height}:flags=area`, width, height).map(
-    (frame) => edgeMask(frame, width, height)
-  );
-  const wanted = Math.min(STANDING_RUN, masks.length);
-  const standing = new Uint8Array(width * height);
-  for (let at = 0; at < standing.length; at++) {
-    let held = 0;
-    for (const mask of masks) {
-      held = mask[at] ? held + 1 : 0;
-      if (held >= wanted) {
-        standing[at] = 1;
-        break;
-      }
-    }
-  }
-  return { standing, width, height };
-}
-
-/** The centred crop of a picture to a shape, and how much standing detail each cut strip held. */
-function cropTo(input, shape) {
-  const { width, height } = input;
+function cropTo({ path, width, height, cropX }, shape) {
   const wide = width / height > shape * (1 + SHAPE_TOLERANCE);
   const tall = width / height < shape * (1 - SHAPE_TOLERANCE);
   const crop = {
     width: wide ? Math.min(width, Math.round(height * shape)) : width,
     height: tall ? Math.min(height, Math.round(width / shape)) : height,
   };
-  // Even offsets: colour is stored at half resolution.
-  crop.x = even((width - crop.width) / 2);
-  crop.y = even((height - crop.height) / 2);
-  const lost = 1 - (crop.width * crop.height) / (width * height);
-  const { detail } = input;
-  const depth = wide
-    ? Math.round((crop.x / width) * detail.width)
-    : Math.round((crop.y / height) * detail.height);
-  const strips = {};
-  if ((wide || tall) && depth > 0) {
-    const [near, far] = wide ? ['left', 'right'] : ['top', 'bottom'];
-    const share = (inside) => {
-      let hits = 0;
-      let size = 0;
-      for (let at = 0; at < detail.standing.length; at++) {
-        if (inside(wide ? at % detail.width : Math.floor(at / detail.width))) {
-          hits += detail.standing[at];
-          size++;
-        }
-      }
-      return Number((hits / size).toFixed(4));
-    };
-    const end = wide ? detail.width : detail.height;
-    strips[near] = share((position) => position < depth);
-    strips[far] = share((position) => position >= end - depth);
+  const room = width - crop.width;
+  if (cropX > room) {
+    throw new Error(
+      `${path}@x${cropX}: the kept window is ${crop.width} wide, so x goes to ${room}`
+    );
   }
-  return { ...crop, lost: Number(lost.toFixed(3)), strips };
-}
-
-function describeCrop(input, crop) {
-  const strips = Object.entries(crop.strips).map(
-    ([side, share]) => `${side} strip ${(share * 100).toFixed(1)}% fixed drawing`
-  );
-  return `  ${input.path}: loses ${(crop.lost * 100).toFixed(0)}% of the picture (${strips.join(', ')})`;
+  // Even offsets: colour is stored at half resolution.
+  crop.x = even(cropX ?? room / 2);
+  crop.y = even((height - crop.height) / 2);
+  crop.lost = Number((1 - (crop.width * crop.height) / (width * height)).toFixed(3));
+  return crop;
 }
 
 function shapeName(shape) {
@@ -328,48 +253,30 @@ function shapeName(shape) {
   return known ? known.join(':') : `${shape.toFixed(3)}:1`;
 }
 
-function describeShape({ shape, harmful }) {
-  return [
-    ` at ${shapeName(shape)}`,
-    ...harmful.map(({ input, crop }) => describeCrop(input, crop)),
-  ];
-}
-
 /**
- * The shared shape: one the inputs already have (or --shape), reached by cropping only. Padding
- * would keep the source's shape on show. The shape that cuts the least fixed drawing wins, then the
- * one that cuts the least picture. `harmful` lists crops that lose a HUD or too much picture.
- * Returns every shape, best first.
+ * The shared shape and each input's crop to it. Inputs of one shape stay whole. Otherwise only a
+ * person can say what a crop would cost, so it takes their --shape. It never pads: bars would keep
+ * the source's shape on show.
  */
 function chooseShape(inputs, forced) {
   const match = forced === undefined ? null : SHAPE.exec(forced);
   if (forced !== undefined && !match) {
     throw new Error(`--shape wants W:H such as 16:9, got ${forced}`);
   }
-  const shapes = match
-    ? [Number(match[1]) / Number(match[2])]
-    : inputs
-        .map(({ width, height }) => width / height)
-        .filter(
-          (shape, index, all) =>
-            all.findIndex((other) => Math.abs(other / shape - 1) <= SHAPE_TOLERANCE) === index
-        );
-  const options = shapes.map((shape) => {
-    const crops = inputs.map((input) => cropTo(input, shape));
-    const harmful = inputs
-      .map((input, index) => ({ input, crop: crops[index] }))
-      .filter(
-        ({ crop }) =>
-          crop.lost > MAX_CROP || Object.values(crop.strips).some((share) => share > HUD_SHARE)
-      );
-    const detail = crops.flatMap((crop) => Object.values(crop.strips)).reduce((a, b) => a + b, 0);
-    const lost = crops.reduce((sum, crop) => sum + crop.lost, 0);
-    return { shape, crops, harmful, detail, lost };
-  });
-  options.sort(
-    (a, b) => a.harmful.length - b.harmful.length || a.detail - b.detail || a.lost - b.lost
-  );
-  return options;
+  const shapes = inputs.map(({ width, height }) => width / height);
+  if (!match && Math.max(...shapes) > Math.min(...shapes) * (1 + SHAPE_TOLERANCE)) {
+    throw new Error(
+      [
+        'The inputs have different shapes:',
+        ...inputs.map(
+          ({ path, width, height }) => `  ${path}: ${width}x${height}, ${shapeName(width / height)}`
+        ),
+        "Record ours at the references' shape (profile desktop-wide for 16:9 games), or crop with --shape W:H and look at what that cuts.",
+      ].join('\n')
+    );
+  }
+  const shape = match ? Number(match[1]) / Number(match[2]) : shapes[0];
+  return { shape, crops: inputs.map((input) => cropTo(input, shape)) };
 }
 
 /** The largest even size of a shape that no crop has to grow to reach. */
@@ -387,38 +294,44 @@ function sizeWithin(shape, crops, scale = 1, maxHeight = Number.POSITIVE_INFINIT
   };
 }
 
+/** Seconds from the chosen start to the first kept frame: a start seldom falls on a frame. */
+function firstKeptS({ clip, first }) {
+  const { stderr } = run('ffmpeg', [
+    '-hide_banner',
+    '-nostats',
+    ...readClip(clip, (first + 2) / clip.rate.value),
+    '-an',
+    '-vf',
+    `select='eq(n,${first})',showinfo`,
+    '-frames:v',
+    '1',
+    '-f',
+    'null',
+    '-',
+  ]);
+  return Number(FRAME_TIME.exec(stderr)[1]);
+}
+
 /**
- * Plans the common format of a clip set. Throws, naming the files, when frames cannot drop evenly
- * or when every shared shape would cut a HUD; `notes` says what a lead should know otherwise.
+ * Plans the common format of a clip set. Throws, naming the files, when shapes differ without a
+ * --shape or frames cannot drop evenly; `notes` says what a lead should know otherwise.
  */
-export function planClips(entries, { maxS, fps, shape, allowCut, videoKbps }) {
-  const clips = entries.map((entry) => measureClip(entry, maxS));
+export function planClips(entries, { maxS, fps, shape: forcedShape, videoKbps }) {
+  const inputs = entries.map(openInput);
+  const { shape, crops } = chooseShape(inputs, forcedShape);
+  const clips = inputs.map((input) => measureClip(input, maxS));
   const timing = chooseFrames(clips, fps);
   const seconds = timing.frames / timing.fps;
-  for (const clip of clips) {
-    clip.detail = standingDetail(readClip(clip, seconds), clip, seconds / DETAIL_FRAMES);
-  }
-  const options = chooseShape(clips, shape);
-  const [best] = options;
-  if (best.harmful.length > 0 && !allowCut) {
-    throw new Error(
-      [
-        'No shared shape leaves every HUD whole:',
-        ...options.flatMap(describeShape),
-        "Record ours in the references' shape, pick references in ours, or accept the cut with --allow-cut.",
-      ].join('\n')
-    );
-  }
   const silent = clips.filter((clip) => !clip.audio);
   const lowest = (values) => {
     const known = values.filter((value) => value !== null);
     return known.length > 0 ? Math.min(...known) : null;
   };
-  const size = sizeWithin(best.shape, best.crops);
+  const size = sizeWithin(shape, crops);
   const leastKbps = Math.ceil((LEAST_KBPS_PER_KPIXEL * size.width * size.height) / 1000);
   const format = {
     ...size,
-    shape: shapeName(best.shape),
+    shape: shapeName(shape),
     fps: Number(timing.fps.toFixed(3)),
     rateText: timing.rateText,
     frames: timing.frames,
@@ -435,9 +348,6 @@ export function planClips(entries, { maxS, fps, shape, allowCut, videoKbps }) {
           },
   };
   const notes = [
-    ...(best.harmful.length > 0
-      ? ['--allow-cut: these lose fixed drawing or much picture', ...describeShape(best)]
-      : []),
     ...(silent.length > 0
       ? [
           `Every clip is silent, because these have no sound: ${silent.map((clip) => clip.path).join(', ')}`,
@@ -451,13 +361,16 @@ export function planClips(entries, { maxS, fps, shape, allowCut, videoKbps }) {
   return {
     format,
     notes,
-    clips: timing.plans.map((plan, index) => ({ ...plan, crop: best.crops[index] })),
+    clips: timing.plans.map((plan, index) => ({
+      ...plan,
+      crop: crops[index],
+      leadS: firstKeptS(plan),
+    })),
   };
 }
 
 function soundFile(plan, format, file) {
   const { sampleRate, channels, limitHz } = format.audio;
-  const start = (plan.first / plan.clip.rate.value).toFixed(5);
   const seconds = (format.frames / format.fps).toFixed(5);
   run('ffmpeg', [
     ...QUIET,
@@ -466,7 +379,7 @@ function soundFile(plan, format, file) {
     '-af',
     [
       'aresample=async=1:first_pts=0',
-      `atrim=start=${start}`,
+      `atrim=start=${plan.leadS}`,
       'asetpts=PTS-STARTPTS',
       // Through a rate of twice the limit and back: a steep cut at the limit.
       `aresample=${limitHz * 2}`,
@@ -589,32 +502,19 @@ export function encodeClip(plan, format, sound, file, workDir) {
   };
 }
 
-/**
- * The shared shape and size of a still set. One frame cannot tell a HUD from the world, so
- * `refusal` (or null) can be a false alarm: a person looks at the cut and decides.
- */
-export function planStills(entries, { maxHeight, shape }) {
-  const stills = entries.map((entry) => {
-    const stream = probeStreams(entry.path).find((candidate) => candidate.codec_type === 'video');
-    const picture = { width: stream.width, height: stream.height };
-    return { ...entry, ...picture, detail: standingDetail(['-i', entry.path], picture) };
-  });
-  const options = chooseShape(stills, shape);
-  const [best] = options;
-  const same = best.crops.every(
-    (crop) => crop.width === best.crops[0].width && crop.height === best.crops[0].height
+/** The shared shape and size of a still set, and each still with its crop. */
+export function planStills(entries, { maxHeight, shape: forcedShape }) {
+  const stills = entries.map(openInput);
+  const { shape, crops } = chooseShape(stills, forcedShape);
+  const same = crops.every(
+    (crop) => crop.width === crops[0].width && crop.height === crops[0].height
   );
   return {
     format: {
-      ...sizeWithin(best.shape, best.crops, same ? 1 : STILL_SCALE, maxHeight),
-      shape: shapeName(best.shape),
+      ...sizeWithin(shape, crops, same ? 1 : STILL_SCALE, maxHeight),
+      shape: shapeName(shape),
     },
-    stills,
-    options,
-    refusal:
-      best.harmful.length > 0
-        ? ['Every shared shape cuts something drawn:', ...options.flatMap(describeShape)].join('\n')
-        : null,
+    stills: stills.map((still, index) => ({ ...still, crop: crops[index] })),
   };
 }
 

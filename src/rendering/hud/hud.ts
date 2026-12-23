@@ -18,7 +18,7 @@ import { drawEventLine, drawToast, eventLineRect, toastRect } from './eventLine'
 import { type HudThreatSet, PanelClearance } from './hudClearance';
 import { HudDamage } from './hudDamage';
 import { HudFx, type HudFxShip, hudPayoffQuiet, noteHudEngaged } from './hudFx';
-import { HudLabels } from './hudLabels';
+import { HudLabels, LABEL_RANK } from './hudLabels';
 import type { HudLayout, HudPanels } from './hudLayout';
 import { readHudModel } from './hudModel';
 import { HudMotion } from './hudMotion';
@@ -255,7 +255,18 @@ export function drawHud(
       covers.push(cover);
     }
   }
-  labels.begin(panels);
+  // A build order that has stood aside gives its ground to the name of the crewmate under it.
+  const orderAside = clearance.level(OBJECTIVE_GLASS) > 0.5;
+  labels.begin(orderAside ? panels.filter((panel) => panel !== objectiveRect) : panels);
+  if (orderAside) {
+    labels.reserve(
+      objectiveRect.x + objectiveRect.width / 2,
+      objectiveRect.y + objectiveRect.height / 2,
+      objectiveRect.width,
+      objectiveRect.height,
+      LABEL_RANK.oreGain
+    );
+  }
   const worldScale = canvasManager.presentedWorldScale() / scale;
   const ownRing = Math.max(
     ship.r * worldScale * OWN_RING.share,

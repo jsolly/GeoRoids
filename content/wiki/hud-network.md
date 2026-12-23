@@ -18,7 +18,7 @@ Gold crates fill the cargo bay inside local and crew hulls as they collect point
 
 Every pilot has one color for the whole session: you are teal, and partners take sky blue, pink, lime and periwinkle. It tints a partner's hull, engine trail and shots, and marks their hull arc, nameplate, roster row, radar arrow and screen-edge marker; a partner who drops and returns keeps it. Their hull arc shows only while they are hurt.
 
-Red always means your own danger. A rock you are about to hit glows red on the side you will meet, and an arc closes on your ship. A meteor, or a rock that would down you or knock out a good share of your ore, also opens a plate at the top that says what is at stake, such as **Cargo at risk 250**, with the seconds left and a climbing tone. Turn off the line and all of it clears.
+Red always means your own danger. A rock you are about to hit glows red on the side you will meet, and an arc closes on your ship. A meteor, or rocks that would down you or knock out a good share of your ore, also opens a plate at the top that says what is at stake, such as **Cargo at risk 250**, with the seconds left and a climbing tone. Turn off the line and all of it clears.
 
 A hit rings your ship red, points a red crescent at what hit you and throws out what it took, **HULL**, **ORE** or both, as large as the blow was heavy. [Your ore pays before your hull does](/wiki/#loot-growth), and the pieces it knocked loose lie near you to scoop back up. A blow that leaves you below 30% flashes **Hull critical** at the top.
 

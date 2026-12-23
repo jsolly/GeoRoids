@@ -123,7 +123,8 @@ export class ThreatWarning {
   ): void {
     project(ship, origin);
     const beat = this.beat(now);
-    // The call-out plate counts the soonest call down; its mark never repeats the seconds.
+    // The call-out plate counts the soonest call down; its mark never repeats the seconds,
+    // and a course that has cleared counts nothing.
     const spoken = threats.find((threat) => threat.live && threat.called);
     let shown = 0;
     for (const threat of threats) {
@@ -140,7 +141,16 @@ export class ThreatWarning {
         continue;
       }
       const edge = threatEdgePoint(ship, screen, reach, viewport, panels);
-      this.mark(ctx, labels, threat, edge, reach, compact, lead ? beat : 0, threat === spoken);
+      this.mark(
+        ctx,
+        labels,
+        threat,
+        edge,
+        reach,
+        compact,
+        lead ? beat : 0,
+        threat === spoken || !threat.live
+      );
     }
     this.dodge(ctx, labels, compact, shipRing, now);
   }

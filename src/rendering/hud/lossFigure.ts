@@ -79,7 +79,7 @@ export function drawLosses(
     return;
   }
   project(at, ship.position);
-  if (moves && oreAge < SCATTER_MS) {
+  if (moves && now - localHit.at() < SCATTER_MS && oreAge < SCATTER_MS) {
     scatter(ctx, ringR, spillForce(localHit.ore), oreAge / SCATTER_MS, compact);
   }
   const t = Math.min(...[oreAge, hullAge].filter((age) => age >= 0)) / LOSS_FIGURE_MS;

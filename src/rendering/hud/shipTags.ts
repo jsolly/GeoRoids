@@ -191,7 +191,7 @@ export class ShipTags {
       this.bubble(ctx, screen.x, screen.y, ringR + 5, shield > 0 ? shield : 1, now);
     }
     labels.reserve(screen.x, screen.y, shipR * 2, shipR * 2);
-    const hitAge = now - (local ? localHit.hullAt : memory.hitAt);
+    const hitAge = now - (local ? Math.min(localHit.hullAt, localHit.at()) : memory.hitAt);
     const hitAmount = local ? localHit.hull : memory.hitAmount;
     const force = Math.min(1, hitAmount / memory.maxHealth / HEAVY_HIT);
     const critical = ratio < HULL_CRITICAL;

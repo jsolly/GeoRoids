@@ -19,6 +19,8 @@ class LocalHit {
   /** What this frame alone took. */
   freshHull = 0;
   freshOre = 0;
+  /** When this ship was last struck; a new ship from the Town Square bears no marks. */
+  private struckAt = Number.NEGATIVE_INFINITY;
   private health = Number.NaN;
   private cargo = Number.NaN;
   private points = Number.NaN;
@@ -28,10 +30,14 @@ class LocalHit {
     const { ship } = local;
     this.freshHull = 0;
     this.freshOre = 0;
+    if (this.health <= 0 && ship.health > 0) {
+      this.struckAt = Number.NEGATIVE_INFINITY;
+    }
     if (ship.health < this.health) {
       this.freshHull = this.health - ship.health;
       this.hull = now - this.hullAt < MERGE_MS ? this.hull + this.freshHull : this.freshHull;
       this.hullAt = now;
+      this.struckAt = now;
     }
     // Ore that turned into points went into a furnace; the rest of a fall was spilled.
     const banked = Math.max(0, local.score - this.points);
@@ -40,18 +46,20 @@ class LocalHit {
       this.freshOre = spilled;
       this.ore = now - this.oreAt < MERGE_MS ? this.ore + spilled : spilled;
       this.oreAt = now;
+      this.struckAt = now;
     }
     this.health = ship.health;
     this.cargo = local.cargo;
     this.points = local.score;
   }
 
-  /** When the pilot last lost anything. */
+  /** When the ship they fly now was last struck. */
   at(): number {
-    return Math.max(this.hullAt, this.oreAt);
+    return this.struckAt;
   }
 
   reset(): void {
+    this.struckAt = Number.NEGATIVE_INFINITY;
     this.hullAt = Number.NEGATIVE_INFINITY;
     this.oreAt = Number.NEGATIVE_INFINITY;
     this.hull = 0;

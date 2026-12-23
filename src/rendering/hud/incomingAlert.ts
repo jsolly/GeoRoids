@@ -184,7 +184,7 @@ export class IncomingAlert {
 function stakesText({ stakes: { ore, hull, downs } }: CollisionThreat): string {
   const lost = Math.round(hull);
   if (downs) {
-    return ore > 0 ? `IT WILL DOWN YOU, ${Math.round(ore)} ORE LOST` : 'IT WILL DOWN YOU';
+    return ore > 0 ? `YOU WILL GO DOWN, ${Math.round(ore)} ORE LOST` : 'YOU WILL GO DOWN';
   }
   if (ore > 0) {
     return `CARGO AT RISK ${Math.round(ore)}${lost > 0 ? `, HULL ${lost}` : ''}`;

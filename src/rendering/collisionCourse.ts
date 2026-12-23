@@ -58,6 +58,10 @@ const WARNING_SECONDS = { meteor: 3.2, crash: 1.5, knock: 0.8 } as const;
 const CALL_ORE = 150;
 /** A rock's course must hold this long before it is called out loud: steering past it is not a crash. */
 const CALL_CONFIRM_MS = 220;
+/** Damage doubles at a fixed speed, so a blow this close under it is told as the harder one. */
+const SPEED_MARGIN = 1.08;
+/** Rocks that land this soon after the first are told as one blow. */
+const TOGETHER_SECONDS = 0.7;
 /** With less time than this left a call only talks over the blow: too late to steer. */
 const CALL_LEAST_SECONDS = 0.4;
 /** Two calls for rocks are at least this far apart. */
@@ -110,6 +114,22 @@ function ticksToContact(
   return (closing - Math.sqrt(inside * speedSquared)) / speedSquared;
 }
 
+/** The ore a blow would knock out: the hold takes it before the hull does (`ShipDamage.apply`). */
+function oreLoss(cost: number, local: Player): number {
+  return Math.min(Math.max(0, Math.floor(local.cargo)), Math.ceil(cost * ECONOMY.cargoPointsPerHp));
+}
+
+function hullLoss(cost: number, local: Player): number {
+  return Math.max(0, cost - oreLoss(cost, local) / ECONOMY.cargoPointsPerHp);
+}
+
+/** What a blow of this weight would take from the pilot as they are now. */
+function price({ stakes }: CollisionThreat, cost: number, local: Player): void {
+  stakes.ore = oreLoss(cost, local);
+  stakes.hull = hullLoss(cost, local);
+  stakes.downs = stakes.hull >= local.ship.health;
+}
+
 class CollisionCourse {
   private readonly known = new Map<string, CollisionThreat>();
   private readonly ordered: CollisionThreat[] = [];
@@ -150,7 +170,7 @@ class CollisionCourse {
         this.readRocks(local, roids);
       }
     }
-    this.settle(elapsed, now);
+    this.settle(local, elapsed, now);
   }
 
   private readMeteors(local: Player, now: number): void {
@@ -224,7 +244,7 @@ class CollisionCourse {
       };
       rock.velocity = { x: roid.velocity.x, y: roid.velocity.y };
       const cost = resolveContact(hull, rock, { fraction: 0, maxPush: 0, moves: 'both' }, contact)
-        ? hullImpactDamage(contact.deltaA)
+        ? hullImpactDamage(contact.deltaA * SPEED_MARGIN)
         : 0;
       const seconds = cost >= HEAVY_THREAT ? WARNING_SECONDS.crash : WARNING_SECONDS.knock;
       if (cost > 0 && ticks <= seconds * GAME.FPS) {
@@ -275,21 +295,14 @@ class CollisionCourse {
     threat.r = r;
     threat.seconds = seconds;
     threat.cost = cost;
-    // The hold takes a blow before the hull does (`ShipDamage.apply`).
-    const { stakes } = threat;
-    stakes.ore = Math.min(
-      Math.max(0, Math.floor(local.cargo)),
-      Math.ceil(cost * ECONOMY.cargoPointsPerHp)
-    );
-    stakes.hull = Math.max(0, cost - stakes.ore / ECONOMY.cargoPointsPerHp);
-    stakes.downs = stakes.hull >= ship.health;
+    price(threat, cost, local);
     threat.meet.x = ship.position.x + ship.velocity.x * ticks;
     threat.meet.y = ship.position.y + ship.velocity.y * ticks;
     threat.urgency = Math.max(0, Math.min(1, 1 - seconds / span));
     threat.live = true;
   }
 
-  private settle(elapsed: number, now: number): void {
+  private settle(local: Player, elapsed: number, now: number): void {
     this.ordered.length = 0;
     for (const [id, threat] of this.known) {
       threat.held = threat.live ? threat.held + elapsed : 0;
@@ -310,8 +323,24 @@ class CollisionCourse {
       }
     }
     this.ordered.sort((a, b) => a.seconds - b.seconds || a.id.localeCompare(b.id));
+    this.priceTogether(local);
     for (const threat of this.ordered) {
       threat.called ||= threat.live && this.worthCalling(threat, now);
+    }
+  }
+
+  /** Two rocks the hull could take one at a time can still down it together: the first one says so. */
+  private priceTogether(local: Player): void {
+    const first = this.ordered.find((threat) => threat.live && threat.cost >= HEAVY_THREAT);
+    if (first === undefined || first.stakes.downs) {
+      return;
+    }
+    let cost = 0;
+    for (const { live, seconds, cost: each } of this.ordered) {
+      cost += live && seconds - first.seconds <= TOGETHER_SECONDS ? each : 0;
+    }
+    if (hullLoss(cost, local) >= local.ship.health) {
+      price(first, cost, local);
     }
   }
 

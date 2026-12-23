@@ -32,7 +32,7 @@ function readIncoming(ship: Position): string | null {
   const { ore, hull, downs } = threat.stakes;
   const risks = [
     ...(ore > 0 ? [`${Math.round(ore)} ore at risk`] : []),
-    ...(downs ? ['it will down you'] : hull > 0 ? [`${Math.round(hull)} hull at risk`] : []),
+    ...(downs ? ['you will go down'] : hull > 0 ? [`${Math.round(hull)} hull at risk`] : []),
   ];
   return `${threat.kind === 'meteor' ? 'Meteor incoming' : 'Collision course'} from the ${from}, ${risks.join(', ')}`;
 }

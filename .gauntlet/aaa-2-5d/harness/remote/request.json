@@ -2,39 +2,14 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-wide-hud-dodge",
-      "case": "wide-hud-dodge",
+      "id": "command",
       "runner": "macos-15",
-      "minutes": 40
-    },
-    {
-      "id": "command-phone-hud-dodge",
-      "case": "phone-hud-dodge",
-      "runner": "macos-15",
-      "minutes": 40
-    },
-    {
-      "id": "command-wide-hud-busy",
-      "case": "wide-hud-busy",
-      "runner": "macos-15",
-      "minutes": 40
-    },
-    {
-      "id": "command-phone-hud-busy",
-      "case": "phone-hud-busy",
-      "runner": "macos-15",
-      "minutes": 40
-    },
-    {
-      "id": "command-wide-deliver",
-      "case": "wide-deliver",
-      "runner": "macos-15",
-      "minutes": 40
+      "minutes": 60
     }
   ],
   "stack": false,
   "stackArgs": [],
-  "collect": "sout",
-  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4",
-  "target": "4c8444ae666ca02f1d6dbc08623ac267b82639ea with uncommitted edits"
+  "collect": "shots",
+  "command": "node \"$HARNESS_DIR/stepped.mjs\" --out shots --profiles desktop,phone --scenarios smash,take-damage,rock-field",
+  "target": "ff14c79e3d61599e8d64e1bc06256c4523b6a5a6"
 }

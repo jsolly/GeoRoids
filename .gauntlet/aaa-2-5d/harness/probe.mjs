@@ -19,8 +19,6 @@ export const UI = {
   touchAbility: '#touch-ability',
   touchContourLock: '#touch-contour-lock',
   brake: '.touch-brake',
-  /** The HUD's crash warning in words (absent before 2026-12-23): `... from the south-west`. */
-  incoming: '#incoming-readout',
   overlayClose: '[role="dialog"] [aria-label^="Close "]',
 };
 

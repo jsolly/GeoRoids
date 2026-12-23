@@ -1,16 +1,23 @@
 {
-  "kind": "run",
+  "kind": "capture",
   "jobs": [
     {
-      "id": "command-steprock",
-      "case": "steprock",
+      "id": "desktop-satellite",
+      "profile": "desktop",
+      "scenario": "satellite",
       "runner": "ubuntu-24.04-arm",
-      "minutes": 80
+      "minutes": 30
+    },
+    {
+      "id": "phone-satellite",
+      "profile": "phone",
+      "scenario": "satellite",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 30
     }
   ],
-  "stack": false,
   "stackArgs": [],
-  "collect": "vout",
-  "command": "bash $HARNESS_DIR/verify2.sh $REMOTE_CASE",
-  "target": "87b1ee1c91475cc454c0d5a5fffb8857eae0b9b6"
+  "captureArgs": [],
+  "drawCrew": false,
+  "target": "ff14c79e3d61599e8d64e1bc06256c4523b6a5a6"
 }

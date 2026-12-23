@@ -450,7 +450,7 @@ async function serverDid<T>(read: () => T | undefined, label: string): Promise<T
  * One scenario's world: its server on the manual loop, the stepped clock it reads, and the pilots
  * who joined it. `testWorld` makes one and closes it when the test finishes.
  */
-class TestWorld {
+export class TestWorld {
   private current: GameServer | undefined;
   private readonly clock = new SteppedServerClock();
   private readonly roster: Pilot[] = [];
@@ -1721,7 +1721,7 @@ interface PilotInput {
 }
 
 /** How a predicting client's pilot steers on one frame, reading its own hull. */
-type Steer = (hull: Ship) => PilotInput;
+export type Steer = (hull: Ship) => PilotInput;
 
 /** How far the nose is from `heading`, in radians, either way round. */
 function offHeading(hull: Ship, heading: number): number {
@@ -1854,7 +1854,7 @@ export class PredictingClient {
     this.ship.health = own.health;
     this.ship.blinkCount = 0;
     this.ship.spawnProtectionTimer = 0;
-    this.adopt(own);
+    this.adopt(own, seen.tick);
     this.heard = pilot.frames.length;
     this.rockFrame = { clock: this.clock, hull: this.ship, remoteCargo: this.remoteCargo };
   }
@@ -1965,14 +1965,13 @@ export class PredictingClient {
    * The pilot's own row through the game's motion reconciliation, which decides whether the
    * browser flies the hull or copies the server's pose (`ConnectionManager`).
    */
-  private adopt(own: ServerEntityData): void {
+  private adopt(own: ServerEntityData, tick: number): void {
     const motion = own.playerMotion;
     if (!motion) {
       throw new Error(`${this.pilot.name}'s frame omitted its own motion`);
     }
     this.epochs.add(motion.epoch);
-    this.reconciliation.rebase(own, this.ship, this.played);
-    this.ship.serverOwnsMotion = this.reconciliation.shouldSuppressShipMove();
+    this.reconciliation.rebase(own, this.ship, tick, this.played);
   }
 
   private receive(tick: number, state: ServerGameSnapshot): void {
@@ -1988,7 +1987,7 @@ export class PredictingClient {
     if (own.haulerUtility !== undefined) {
       this.ship.haulerUtility = own.haulerUtility;
     }
-    this.adopt(own);
+    this.adopt(own, tick);
     this.remoteCargo.clear();
     for (const remote of state.entities) {
       const target = remote.harpoonTargetId;
@@ -2029,6 +2028,7 @@ export class PredictingClient {
         : steeringTurn(ship.angle, input.heading, turnSpeed);
     ship.thrusting = !input.brake;
     this.clock.advanceFrame();
+    ship.serverOwnsMotion = this.reconciliation.serverMovesHull();
     const { x, y } = ship.velocity;
     ship.update();
     this.flightStep.x = ship.velocity.x - x;

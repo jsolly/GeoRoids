@@ -581,7 +581,7 @@ export class PlayerMotionService {
       this.sockets.delete(old);
     }
     if (session.actor.contourTransit) {
-      this.handoff(session, now, 0);
+      this.placeAfresh(session, now);
     }
     session.actor.contourLock = null;
     session.actor.velocity = capMotionVelocity(
@@ -617,7 +617,7 @@ export class PlayerMotionService {
     session.disconnectedUntil = now + PLAYER_MOTION.reconnectGraceMs;
     session.actor.thrusting = false;
     if (session.actor.contourTransit) {
-      this.handoff(session, now, 0);
+      this.placeAfresh(session, now);
     }
     session.actor.contourLock = null;
     session.actor.velocity = capMotionVelocity(
@@ -641,18 +641,11 @@ export class PlayerMotionService {
    * without waiting out a round trip. A `carried` hull stays the server's
    * until its ride opens the next epoch.
    *
-   * A hull placed afresh, by a ride, a new life or a new socket, starts with
-   * `travel` steps to fly. One stopped in flight, by a blow or a refused pose,
-   * passes none and keeps the travel it has earned and not flown, no more and
-   * no less: its page may still be behind, and flies the steps it owes from
-   * the new epoch the moment it paints.
+   * A hull stopped in flight, by a blow or a refused pose, keeps the travel it
+   * has earned and not flown, no more and no less, so refused poses mint none.
+   * One the server placed somewhere else starts over (`placeAfresh`).
    */
-  private handoff(
-    session: Session,
-    now: number,
-    travel?: number,
-    mode: 'handoff' | 'carried' = 'handoff'
-  ): void {
+  private handoff(session: Session, now: number, mode: 'handoff' | 'carried' = 'handoff'): void {
     delete session.actor.contourTransit;
     session.actor.contourLock = null;
     const speed = this.legalSpeed(session.actor);
@@ -663,17 +656,25 @@ export class PlayerMotionService {
     session.ack = 0;
     this.flyFromRow(session);
     session.epochAt = now;
-    if (travel !== undefined) {
-      this.grantTravel(session, now, travel);
-    }
     session.actor.thrusting = false;
     this.publish(session);
   }
 
-  /** Forget the travel earned so far: the hull may fly `steps`, and what passes from `now`. */
-  private grantTravel(session: Session, now: number, steps: number): void {
+  /**
+   * Hand the hull back where the server put it: at the end of a ride, in a new
+   * life or for a new socket. Its page flies only the steps due since then,
+   * whatever it owed before (`NetClock.owedSince`), so what its poses may fly
+   * is counted from now.
+   */
+  private placeAfresh(session: Session, now: number): void {
+    this.handoff(session, now);
+    this.restartTravel(session, now);
+  }
+
+  /** Forget the travel earned so far: the hull may fly the lead, and what passes from `now`. */
+  private restartTravel(session: Session, now: number): void {
     session.poseAt = now;
-    session.poseCredit = steps;
+    session.poseCredit = PLAYER_MOTION.poseLeadFrames;
     session.burstCredit = 0;
     session.burstAt = now;
   }
@@ -692,7 +693,7 @@ export class PlayerMotionService {
       this.legalSpeed(session.actor)
     );
     this.clearHarpoon(session.actor);
-    this.handoff(session, now, PLAYER_MOTION.poseLeadFrames);
+    this.placeAfresh(session, now);
   }
 
   private removeSession(session: Session): void {
@@ -1062,7 +1063,7 @@ export class PlayerMotionService {
     const session = this.sessions.get(actorId);
     if (session) {
       delete session.knockback;
-      this.handoff(session, now, 0, 'carried');
+      this.handoff(session, now, 'carried');
     }
   }
 
@@ -1071,7 +1072,7 @@ export class PlayerMotionService {
     const session = this.sessions.get(actorId);
     if (session) {
       delete session.knockback;
-      this.handoff(session, now, 0);
+      this.placeAfresh(session, now);
     }
   }
 
@@ -1106,7 +1107,7 @@ export class PlayerMotionService {
     session.ack = 0;
     this.flyFromRow(session);
     session.epochAt = now;
-    this.grantTravel(session, now, PLAYER_MOTION.poseLeadFrames);
+    this.restartTravel(session, now);
   }
 
   private placeFixtureSession(session: Session, position: Position, now: number): boolean {
@@ -1135,8 +1136,11 @@ export class PlayerMotionService {
       if (blow) {
         actor.velocity = { x: actor.velocity.x + blow.x, y: actor.velocity.y + blow.y };
       }
-      // A bridge was flying the hull, so its page owes no steps of its own.
-      this.handoff(session, now, actor.contourTransit ? 0 : undefined);
+      if (actor.contourTransit) {
+        this.placeAfresh(session, now);
+      } else {
+        this.handoff(session, now);
+      }
     } else if (blow) {
       this.kick(actorId, now, blow);
     }
@@ -1351,7 +1355,7 @@ export class PlayerMotionService {
       const alive = this.alive(session.actor);
       if (alive !== session.wasAlive) {
         session.wasAlive = alive;
-        this.handoff(session, now, PLAYER_MOTION.poseLeadFrames);
+        this.placeAfresh(session, now);
       }
       this.publish(session);
     }

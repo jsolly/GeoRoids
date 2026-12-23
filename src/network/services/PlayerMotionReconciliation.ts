@@ -31,6 +31,9 @@ const NOTICEABLE_PX = 0.5;
  * flight stays predicted. A new epoch places the hull once, on the snapshot
  * that opens it, and the browser flies on from there at once: it never waits
  * for the server to confirm the epoch, so nothing is copied when that comes.
+ * A page that stalled across the news still owes steps for ticks before the
+ * server placed the hull. The hull was the server's then, so it stands where it
+ * was placed through those and flies the rest.
  * Only a hull the server is `carried` along by follows every snapshot. A
  * correction of a living hull is eased on screen by `LocalCorrection`; kicks
  * from the server (hull bumps, surge rings) change the predicted velocity
@@ -49,6 +52,8 @@ export class PlayerMotionReconciliation {
   private motion?: PlayerMotionState;
   private nextPoseSequence = 0;
   private lastSnapshotAt = -1;
+  /** The server tick of the snapshot that last placed the hull. */
+  private placedTick = -1;
   private waitingForResume = false;
   private authoritativeAlive = false;
   private acknowledgedContourLockVersion = 0;
@@ -64,16 +69,21 @@ export class PlayerMotionReconciliation {
     this.waitingForResume = true;
   }
 
-  public shouldSuppressPose(): boolean {
-    const motion = this.motion;
-    return this.waitingForResume || motion?.mode === 'carried';
+  /**
+   * Whether the server moves the hull on the step being flown, so the browser
+   * neither flies it nor sends a pose: it carries the hull, a new socket has
+   * yet to place it, or the step was due before the server placed it.
+   */
+  public serverMovesHull(): boolean {
+    return (
+      this.waitingForResume ||
+      this.motion?.mode === 'carried' ||
+      (this.motion !== undefined && this.clock.owedSince(this.placedTick))
+    );
   }
 
-  public shouldSuppressShipMove(): boolean {
-    return this.shouldSuppressPose();
-  }
-
-  public rebase(snapshot: ServerEntityData, ship: Ship, now: number): boolean {
+  /** Fold in the local pilot's row from the snapshot stamped `tick`. */
+  public rebase(snapshot: ServerEntityData, ship: Ship, tick: number, now: number): boolean {
     this.assertTime(now);
     const state = snapshot.playerMotion;
     if (!state) {
@@ -135,6 +145,7 @@ export class PlayerMotionReconciliation {
     // ship.thrusting remains owned by local keyboard, mouse, and touch intent.
     this.reconcileContourLock(snapshot, ship, placed);
     if (placed) {
+      this.placedTick = tick;
       const flying =
         wasFlying && this.authoritativeAlive && !resumed && !ship.furnaceTransit && !ship.rescue;
       // A hull the server carries is copied every snapshot; only the copy that
@@ -238,7 +249,7 @@ export class PlayerMotionReconciliation {
   public buildPose(ship: Ship, bounced: string[]): PlayerPose | null {
     if (
       !this.motion ||
-      this.shouldSuppressPose() ||
+      this.serverMovesHull() ||
       !this.authoritativeAlive ||
       ship.exploding ||
       ship.health <= 0
@@ -275,18 +286,12 @@ export class PlayerMotionReconciliation {
     };
   }
 
-  public transportClosed(): void {
-    if (!this.motion) {
-      return;
-    }
-    this.waitingForResume = true;
-  }
-
   public reset(): void {
     delete this.actorId;
     delete this.motion;
     this.nextPoseSequence = 0;
     this.lastSnapshotAt = -1;
+    this.placedTick = -1;
     this.waitingForResume = false;
     this.authoritativeAlive = false;
     this.acknowledgedContourLockVersion = 0;

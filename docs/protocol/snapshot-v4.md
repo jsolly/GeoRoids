@@ -130,10 +130,19 @@ browser before it heard of a new epoch are dropped without counting as a
 rejection. The server waits for the answer as long as it takes: the row stands in
 every snapshot, so a page that hung needs no second epoch.
 
-An epoch that stops a hull in flight, on a blow or a refused pose, keeps the
-travel the pilot has earned and not flown: a page that was behind when it opened
-flies every step it owes from the new row at once. Only an epoch that places the
-hull afresh (a ride, a respawn, a new socket) starts the account over.
+A page that hung across the news of a new epoch still owes steps, and the ones
+due by the opening row's tick are not the pilot's to fly: the server was moving
+or placing the hull then. The browser holds the hull where the row put it through
+those, sends no pose for them, and flies the rest from there at once
+(`NetClock.owedSince`). The step due now it always flies, on a page that never
+missed a frame too, so its first poses can be up to a lead ahead of the server.
+
+The server's account matches. An epoch that puts the hull somewhere new or gives
+it back (the end of a furnace ride or a contour bridge, a blow that ends one, a
+respawn, a new socket) starts the account over with the free-flight lead of
+`PLAYER_MOTION.poseLeadFrames` steps, plus what passes from then. An epoch that stops
+a hull in flight, on a blow or a refused pose, keeps the travel the pilot has
+earned and not flown, no more and no less, so refused poses mint none.
 
 Travel is credited in simulation steps, each worth what the pose that spends it
 may fly in one, so steps held back in free flight carry a hull along the faster

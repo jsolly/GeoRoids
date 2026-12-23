@@ -675,7 +675,7 @@ test('A pilot knocked off a rail whose page then hangs for five seconds is put b
   expect(client.epochs.size).toBe(2);
 });
 
-test('A pilot knocked off a rail while their page is behind is put back once, then flies the steps it owes', async () => {
+test('A pilot knocked off a rail while their page is behind is put back once, then flies on from there', async () => {
   // The page paints twice: past a rock whose news the network still holds, then, just after the
   // server read those poses and threw the hull clear, everything it has owed since.
   for (const { oneWay, paintEvery, heldFor } of [

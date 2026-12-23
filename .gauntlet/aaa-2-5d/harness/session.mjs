@@ -2,7 +2,7 @@
 // context, all joined through the real title -> ship picker -> Enter Universe flow.
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { launchBrowser, PROFILES, runEveryNthFrame, skipDrawing } from './browser.mjs';
+import { launchBrowser, PROFILES } from './browser.mjs';
 import { Pilot } from './pilot.mjs';
 import { UI } from './probe.mjs';
 import { ensureDir, log, sleep } from './util.mjs';
@@ -41,7 +41,6 @@ export class Session {
    * @param {string[]} options.wingmanKits kits cycled across wingmen
    * @param {string|null} options.outDir where frames/videos go (null: perf, no recording)
    * @param {boolean} options.sound enable observer sound + music
-   * @param {boolean} [options.undrawnCrew] the wingmen's unseen pages draw nothing (skipDrawing)
    */
   constructor(options) {
     this.options = {
@@ -87,13 +86,6 @@ export class Session {
     }
     await this.observer.open();
     await Promise.all(this.wingmen.map((pilot) => pilot.open()));
-    const every = Number(process.env.CREW_EVERY ?? 1);
-    if (every > 1) {
-      await Promise.all(this.wingmen.map(({ context }) => context.addInitScript(runEveryNthFrame, every)));
-    }
-    if (this.options.undrawnCrew) {
-      await Promise.all(this.wingmen.map(({ context }) => context.addInitScript(skipDrawing)));
-    }
     await Promise.all([this.observer, ...this.wingmen].map((pilot) => pilot.title()));
     await this.muteTitle();
     return this;
@@ -178,6 +170,7 @@ export class Session {
       rocks: scene.rocks ?? [],
       ...(scene.joinProtection === false ? { joinProtection: false } : {}),
       ...(scene.holdField === true ? { holdField: true } : {}),
+      ...(scene.cargo ? { cargo: { [this.observer.name]: scene.cargo } } : {}),
       ...(scene.satellite === true ? { satelliteFor: this.observer.name } : {}),
     });
     const post = () =>

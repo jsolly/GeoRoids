@@ -2,33 +2,33 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-panels-390-844-scout",
-      "case": "panels-390-844-scout",
-      "runner": "ubuntu-24.04",
-      "minutes": 40
+      "id": "command-legacy1",
+      "case": "legacy1",
+      "runner": "macos-15",
+      "minutes": 30
     },
     {
-      "id": "command-panels-360-740-scout",
-      "case": "panels-360-740-scout",
-      "runner": "ubuntu-24.04",
-      "minutes": 40
+      "id": "command-legacy2",
+      "case": "legacy2",
+      "runner": "macos-15",
+      "minutes": 30
     },
     {
-      "id": "command-panels-740-360-scout",
-      "case": "panels-740-360-scout",
-      "runner": "ubuntu-24.04",
-      "minutes": 40
+      "id": "command-plain1",
+      "case": "plain1",
+      "runner": "macos-15",
+      "minutes": 30
     },
     {
-      "id": "command-panels-844-390-scout",
-      "case": "panels-844-390-scout",
-      "runner": "ubuntu-24.04",
-      "minutes": 40
+      "id": "command-plain2",
+      "case": "plain2",
+      "runner": "macos-15",
+      "minutes": 30
     }
   ],
   "stack": false,
   "stackArgs": [],
-  "collect": "results",
-  "command": "mkdir -p results; export TEST_SUITE=e2e; npx astro sync --config config/app/astro.ts && npx astro build --config config/app/astro.ts >/dev/null && npx vitest run --config config/testing/vitest.ts tests/game/probe-${REMOTE_CASE%%-*}.test.ts",
-  "target": "bb532c9451804614d808d505896ea87662ae0d08 with uncommitted edits"
+  "collect": "sout",
+  "command": "case $REMOTE_CASE in legacy*) export PLAYWRIGHT_LEGACY_SCREENSHOT=1;; plain*) export PROBE_PLAIN=1;; esac; export PROBE_OUT=$PWD/sout/probe; mkdir -p $PROBE_OUT; i=0; while [ $SECONDS -lt 1250 ]; do i=$((i+1)); node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout/$i --profiles wide --scenarios hangar --settle 4; done; true",
+  "target": "0f8171519543233edd0fecdef795ddca1ecffaac"
 }

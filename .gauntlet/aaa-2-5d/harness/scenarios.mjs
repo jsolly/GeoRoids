@@ -617,25 +617,6 @@ export const scenarios = {
     ],
   },
 
-  'hud-dodge': {
-    description:
-      'The crash warning end to end: meteors fall on a crew under way, the observer waits out ' +
-      'the call and turns off the line, twice, while the wingmen keep moving and are missed too.',
-    observerKit: 'scout',
-    wingmanKits: ['hauler', 'scout'],
-    hazard: { kind: 'meteors', endsInMs: 60_000 },
-    stage: (layout) => flightScene(layout, { ringRadius: 720 }),
-    steps: [
-      { action: 'wingmen', mode: 'follow', fire: false },
-      {
-        action: 'dodge',
-        times: 2,
-        captures: { warned: 'warned', late: 'late', dodged: 'dodged' },
-      },
-      { action: 'cruise', ms: 3000, radius: 320, captures: [{ atMs: 2500, name: 'after' }] },
-    ],
-  },
-
   'hud-spawn-field': {
     description:
       'HUD in the real, unstaged world: three pilots join and fly the dense field round Town ' +

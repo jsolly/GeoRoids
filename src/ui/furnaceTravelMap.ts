@@ -1,6 +1,5 @@
 import { pipeToTownSquare } from '../../shared/furnaces';
 import type { Position } from '../../shared-types';
-import { isShortcut } from '../input/shortcut';
 
 export interface FurnaceSite {
   readonly id: string;
@@ -10,8 +9,7 @@ export interface FurnaceSite {
 export interface FurnaceTravelView {
   readonly source: FurnaceSite;
   readonly destinations: readonly FurnaceSite[];
-  /** The rest of the crew, each in their callsign color. */
-  readonly pilots?: readonly (FurnaceSite & { readonly ink: string })[];
+  readonly pilots?: readonly (FurnaceSite & { readonly local: boolean })[];
 }
 const MARKER_SIZE = 64;
 const MARKER_GAP = 12;
@@ -94,8 +92,7 @@ export function createFurnaceTravelLayout(
         'north',
         'northeast',
       ][bearing];
-      const west = !offMap && x < origin.x;
-      return { ...pilot, position: { x, y }, offMap, direction, directionName, west };
+      return { ...pilot, position: { x, y }, offMap, direction, directionName };
     }),
     sites: sites.map((site) => ({ ...site, position: project(site.position) })),
     routes: sites.map((site, index) => ({
@@ -177,11 +174,7 @@ export function mountFurnaceMapGestures(
     viewport.scrollTop = top;
   };
   on('keydown', (event) => {
-    if (
-      isShortcut(event) ||
-      event.target !== viewport ||
-      !['+', '=', '-', '_'].includes(event.key)
-    ) {
+    if (event.target !== viewport || !['+', '=', '-', '_'].includes(event.key)) {
       return;
     }
     event.preventDefault();

@@ -8,9 +8,9 @@ import { createServerInstance } from '../../server/createServer';
 import { legacyWorldDigest, migrateCooperativeWorld } from '../../server/world/cooperativeSchema';
 import { WorldStore } from '../../server/world/WorldStore';
 import { type ShipModuleId, withModule } from '../../shared/loadout';
-import type { EquipmentId } from '../../shared-types';
+import type { EquipmentId, Position } from '../../shared-types';
 import { HANG_GUARD_MS } from './hang-guard';
-import { rock } from './rocks';
+import { clearTheSky, rock } from './rocks';
 import { worldHash } from './world-state';
 
 // The game as a preview deploys it: the authoritative server on loopback, serving the built
@@ -29,11 +29,15 @@ const DIST = fileURLToPath(new URL('../../dist/', import.meta.url));
 /** A rock sent at a pilot: how far off it starts, its radius and how far it drifts each frame. */
 const DRIFTING_ROCK = { away: 130, size: 40, speed: 6 } as const;
 
+/** The radius of a boulder a scenario leaves standing. */
+const BOULDER_SIZE = 40;
+
 /** More damage than any kit's hull holds. */
 const HULL_BREAKING_BLOW = 1000;
 
 export interface GameServer {
   readonly origin: string;
+  readonly engine: any;
   /** The server's /health body, read the way Railway's health check reads it. */
   health(): Promise<{ status: string; world: { players: number; gameTime: number } }>;
   /** Plays `frames` game ticks of the world; nothing in it moves otherwise. */
@@ -58,8 +62,14 @@ export interface GameServer {
    * to stand where they are now.
    */
   driftRockThrough(pilotId: string): number;
-  /** Gives a pilot a tool, as taking its equipment drop does. */
-  salvage(pilotId: string, tool: EquipmentId): void;
+  /** Stands a pilot's ship at `position`, still parked if it was. */
+  place(pilotId: string, position: Position): void;
+  /** Gives a pilot these tools, as taking their equipment drops does. */
+  salvage(pilotId: string, ...tools: EquipmentId[]): void;
+  /** Clears the sky the pilots see but for one still boulder at each of these places. */
+  leaveBouldersAt(...places: Position[]): void;
+  /** Runs a pilot's recharge out, as waiting for it does. */
+  recharge(pilotId: string): void;
   /** Mounts a module on a docked or just launched pilot's ship, as the hangar does. */
   refit(pilotId: string, module: ShipModuleId): void;
   /** Waits until the server has seen every page's sockets close. */
@@ -142,6 +152,7 @@ export async function serveGame(worldPath = ':memory:'): Promise<GameServer> {
   });
   return {
     origin,
+    engine: server.gameEngine,
     async health() {
       const response = await fetch(`${origin}/health`);
       if (!response.ok) {
@@ -198,8 +209,27 @@ export async function serveGame(worldPath = ':memory:'): Promise<GameServer> {
       );
       return Math.ceil(away / speed);
     },
-    salvage(pilotId, tool) {
-      server.gameEngine.updatePlayer(pilotId, { equipment: [tool] });
+    place(pilotId, position) {
+      const { playerMotion } = server.gameEngine;
+      if (
+        !playerMotion.placeActorForTesting(pilotId, position, server.gameEngine.getServerTime())
+      ) {
+        throw new Error(`No pilot ${pilotId} to place`);
+      }
+    },
+    salvage(pilotId, ...tools) {
+      server.gameEngine.updatePlayer(pilotId, { equipment: tools });
+    },
+    leaveBouldersAt(...places) {
+      clearTheSky(server.gameEngine);
+      for (const [index, place] of places.entries()) {
+        server.gameEngine.asteroidLifecycle.insert(
+          rock(`boulder-${index}`, 'metal', BOULDER_SIZE, place)
+        );
+      }
+    },
+    recharge(pilotId) {
+      server.gameEngine.updatePlayer(pilotId, { abilityCooldownFrames: 0 });
     },
     refit(pilotId, module) {
       const pilot = server.gameEngine.getPlayer(pilotId);

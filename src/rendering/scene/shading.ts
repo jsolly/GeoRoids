@@ -254,7 +254,7 @@ const MATERIAL_LOOK = {
   metalMix: 0.62,
   metalGloss: 1.15,
   /** Paint deepens the identity color by this power, so pastel crew colors read saturated. */
-  paintPower: 1.7,
+  paintPower: 2.1,
   paintGloss: 1.35,
   /** A plate gap: a deep shade of the hull's own color, with no shine to give its depth away. */
   seamShade: 0.2,
@@ -272,7 +272,7 @@ const MATERIAL_LOOK = {
   cargoTone: 0.8,
   cargoGloss: 0.9,
   /** Callsign enamel: the pilot's callsign color laid on as paint (`accentPaint` colors it). */
-  accentPower: 1.5,
+  accentPower: 1.4,
   accentGloss: 1.2,
   /** Ceramic heat tiles and markings: off-white, faintly tinted by the crew color. */
   ceramicTint: [0.95, 0.97, 1] as Rgb,

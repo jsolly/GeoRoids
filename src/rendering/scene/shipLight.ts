@@ -1,0 +1,128 @@
+/**
+ * How a crew hull takes light, beyond the shared rig in `shading.ts`. The hull is
+ * the richest, highest-contrast thing on screen, so it gets a wide value range of
+ * its own: a strong key, very little ambient, and a warm kicker low on the side
+ * away from the key that cuts the outline out of the teal floor.
+ *
+ * Roll is made plain in light as well as in shape: the lights turn further than
+ * the hull does, the side that rises brightens and the side that drops falls into
+ * shade. The WebGL2 hero shader is built from these numbers and the Canvas 2D twin
+ * reads the same ones.
+ */
+
+import { HALF_VECTOR, KEY_LIGHT, type Rgb, RIM_DIRECTION, SHADING } from './shading';
+
+export const SHIP_LIGHT = {
+  key: [1, 0.955, 0.88] as Rgb,
+  keyGain: 4.3,
+  /** The key falls away faster than a matte face's would: lit flanks blaze, decks sit in mid-tone. */
+  keyPower: 1.9,
+  /** The twin's share of the key: its flat facets carry none of the baked shade that holds the plating down. */
+  facetKeyShare: 0.52,
+  /** How far the hull's broad form (its blurred height) turns each face, so pods read as volumes. */
+  form: 1,
+  /** Sky light on a face turned down and on one turned up. */
+  ambientLow: [0.01, 0.015, 0.032] as Rgb,
+  ambientHigh: [0.05, 0.068, 0.12] as Rgb,
+  /** The kicker: furnace amber, low over the floor. */
+  kicker: [1, 0.55, 0.22] as Rgb,
+  kickerHeight: 0.3,
+  kickerGain: 0.7,
+  /** The amber line just inside the outline on the kicker's side. */
+  kickerRim: 1.05,
+  /** How much further than the hull the lights turn as it rolls. */
+  rollTurn: 1.7,
+  /** Light the raised side gains and the dropped side loses, per unit of height the roll gives it. */
+  rollLift: 2,
+  rollFloor: 0.34,
+  rollCeiling: 1.75,
+  /** The hull's own fire on its plating: hot at the bell, the pilot's colour further out. */
+  bellHot: [1, 0.6, 0.26] as Rgb,
+  bellGain: 2.4,
+  bellWash: 0.16,
+  muzzle: [1, 0.86, 0.6] as Rgb,
+  muzzleGain: 3,
+  muzzleWash: 0.2,
+} as const;
+
+/** Unit direction toward the kicker, in screen axes. */
+export const KICKER_LIGHT: Readonly<Rgb> = (() => {
+  const length = Math.hypot(1, SHIP_LIGHT.kickerHeight);
+  return [
+    RIM_DIRECTION[0] / length,
+    RIM_DIRECTION[1] / length,
+    SHIP_LIGHT.kickerHeight / length,
+  ] as const;
+})();
+
+/** Light on a point `y` model units across a hull banked with sine `sinBank`: 1 when level. */
+export function rollExposure(y: number, sinBank: number): number {
+  const lit = 1 + SHIP_LIGHT.rollLift * sinBank * y;
+  return Math.max(SHIP_LIGHT.rollFloor, Math.min(SHIP_LIGHT.rollCeiling, lit));
+}
+
+/** One of the hull's own lights: model x, y and reach. */
+type HullLamp = readonly [x: number, y: number, reach: number];
+
+/** Light a set of bells or guns throws on model point (x, y); the hero lamp map holds the same falloff. */
+export function lampLight(lamps: readonly HullLamp[], x: number, y: number): number {
+  let lit = 0;
+  for (const [lx, ly, reach] of lamps) {
+    lit += Math.exp(-((lx - x) ** 2 + (ly - y) ** 2) / (reach * reach));
+  }
+  return Math.min(1, lit);
+}
+
+const CHANNELS = [0, 1, 2] as const;
+
+/**
+ * Light one hull facet for the Canvas 2D twin: the hero shader's rig on a flat
+ * face. `normal` is in screen axes with the lights' extra roll already in it.
+ */
+export function shadeHullFacet(
+  hull: {
+    normal: readonly [number, number, number];
+    base: Readonly<Rgb>;
+    emissive: Readonly<Rgb>;
+    gloss: number;
+    /** 1 on a face on the outline. */
+    edge: number;
+    exposure: number;
+    /** Light from the bells (with the engine's level in it) and from the guns' flash. */
+    bells: number;
+    guns: number;
+    flame: Readonly<Rgb>;
+    flash: number;
+  },
+  out: Rgb
+): Rgb {
+  const [nx, ny, nz] = hull.normal;
+  const at = (light: Readonly<Rgb>): number =>
+    Math.max(0, nx * light[0] + ny * light[1] + nz * light[2]);
+  const lambert = at(KEY_LIGHT);
+  const key = SHIP_LIGHT.keyGain * SHIP_LIGHT.facetKeyShare * lambert ** SHIP_LIGHT.keyPower;
+  const kick = SHIP_LIGHT.kickerGain * at(KICKER_LIGHT) ** 3 * (1 - lambert);
+  const planar = Math.hypot(nx, ny);
+  const away =
+    planar > 1e-4 ? Math.max(0, (nx * RIM_DIRECTION[0] + ny * RIM_DIRECTION[1]) / planar) : 0;
+  const rim = SHIP_LIGHT.kickerRim * hull.edge ** 3 * away * away * (1 - nz);
+  const spot = at(HALF_VECTOR) ** (14 + 46 * hull.gloss) * (0.1 + 0.5 * hull.gloss);
+  const bells = hull.bells * hull.bells;
+  const heat = Math.min(1, hull.bells * 1.3);
+  for (const c of CHANNELS) {
+    const sky =
+      SHIP_LIGHT.ambientLow[c] +
+      (SHIP_LIGHT.ambientHigh[c] - SHIP_LIGHT.ambientLow[c]) * Math.max(0, nz);
+    const base = hull.base[c];
+    const flame = hull.flame[c] + (SHIP_LIGHT.bellHot[c] - hull.flame[c]) * heat;
+    out[c] =
+      base * ((sky + SHIP_LIGHT.key[c] * key) * hull.exposure + SHIP_LIGHT.kicker[c] * kick) +
+      spot * hull.exposure +
+      SHIP_LIGHT.kicker[c] * rim +
+      flame * bells * (SHIP_LIGHT.bellWash + SHIP_LIGHT.bellGain * base) +
+      SHIP_LIGHT.muzzle[c] * hull.guns * (SHIP_LIGHT.muzzleWash + SHIP_LIGHT.muzzleGain * base) +
+      hull.emissive[c] +
+      hull.flash * hull.flash * SHADING.flashColor[c] * (2.4 + lambert);
+  }
+  return out;
+}

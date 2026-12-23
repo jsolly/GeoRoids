@@ -82,8 +82,7 @@ module; nothing else hard-codes them. The values below are the starting tune.
 - **Rim.** Silhouette-edge faces get a rim, strongest on edges facing the lower
   right (away from the key, direction `0.62, 0.78`). Its color is the object's
   identity color mixed 35% toward white. The rim separates the object from the
-  floor. A crew hull instead carries one thin line in its pure crew color along
-  the edge the key light strikes, and its far side falls dark.
+  floor. A crew hull is lit harder ([Crew hulls](#crew-hulls)).
 - **Emissive.** Engines, furnace flames, shots, charge cues and lit crystal add
   their identity color unlit; emissive light is what feeds bloom.
 - **Hit flash.** A struck face flashes additively toward hot orange
@@ -108,7 +107,7 @@ be able to tell owner, teammate and mineral from color alone.
 | Stars | `#8BA3C7` | Faint star dust deep under the floor (slight parallax), a few warm |
 | Contour ink | `#29458A` to `#6BA8CC` | Floor lines, steel blue in valleys to pale teal on ridges, dim until a ship, rock or hearth lights them; every fifth (index) line half again as heavy; faint hairlines between levels |
 | Local pilot | `#5EEAD4` | Your hull, engine, trail, shots and contour lock (teal) |
-| Teammates | `#7DD3FC` | Every other pilot's hull (sky blue); wing or tower panels, engine light, trail and shots take their callsign color |
+| Teammates | `#7DD3FC` | Every other pilot's hull (sky blue); wings and nacelles or towers, engine light, trail and shots take their callsign color |
 | Ice | `#A5F3FC` | Ice rocks, shards and ore marks (cyan) |
 | Metal | `#FDE68A` | Metal rocks, shards and ore marks (gold) |
 | Rubble | `#FDBA74` | Rubble rocks, shards and ore marks (orange) |
@@ -262,9 +261,11 @@ hit flashes stay.
 Engines blow an additive exhaust ribbon out of each bell in the pilot's callsign
 color (green-teal for you, the callsign palette for the crew, deepened so a
 wingman's exhaust alone tells the crews apart). It starts as a flame as wide as
-the bell round a white-hot core with standing shock diamonds, necks down as it
-cools, and thins into a snaking tail. It widens and lengthens with thrust,
-flickers, and fades over 200 to 500 ms. Samples are laid from the bells' drawn
+the bell round a white-hot core with standing shock diamonds, in an orange
+sheath that cools to the pilot's color within a third of the tail, necks down,
+and thins into a snaking tail. It widens and lengthens with thrust, flickers,
+throws a few embers wide (more in a hard turn), and fades over 200 to 500 ms.
+Nothing glows at a bend: the bells' halos live for one frame. Samples are laid from the bells' drawn
 positions along a curve through the hull's velocity at both frames and the path
 is rounded off, so the ribbon stays on the bells and curls around a turn without
 kinks even when frames come slowly; a hard turn shortens it, so a pivot leaves a
@@ -274,15 +275,39 @@ and sparks out of the bells.
 A hull banks up to 25 degrees into a turn. The near side foreshortens, the key
 light slides across the plating from one side to the other, and the soft shadow
 on the floor slides toward the wing that dips. The bells' linings heat from amber
-to white with thrust and light the plating round them in the pilot's color. The
-crew-colored pool under a hull stays faint: the plating, not a halo, is what the
-eye reads. Crew-colored beacons on the wingtips, shoulders and tail strobe in
+to white with thrust. The crew-colored pool under a hull stays faint: the
+plating, not a halo, is what the eye reads. Crew-colored beacons on the wingtips, shoulders and tail strobe in
 turn. The cargo hold is part of the lit hull, never a flat panel over it: a grid
 of crate cells on the deck (four on the Scout's spine, twelve on the Hauler's
 deck) that stays crew-tinted steel while empty and lights aft to fore as gold
 crates as the hold fills, pulsing while it is full. A shot throws a tongue of
-flame off each barrel for about 70 ms, lights the nose plating without washing it
-out, and nudges the drawn hull back.
+flame off each barrel for about 70 ms, lights the nose plating and the floor
+under it, and nudges the drawn hull back.
+
+### Crew hulls
+
+A crew hull is the brightest, highest-contrast thing in the frame: in greyscale
+the eye must land on it before any ring, name or trail. Its numbers live in
+`src/rendering/scene/shipLight.ts`, which both renderers read.
+
+- **Value.** The key is over three times a rock's and the sky light under half,
+  and the hull's broad form (its blurred height) turns its flat decks, so each
+  pod and barrel has a lit side and a side near black. Only canopies, winch
+  steel and ceramic noses carry a tight highlight.
+- **Rim.** Furnace amber (`1, 0.55, 0.22`) runs just inside the outline on the
+  side away from the key, against the teal floor; a thinner line in the crew
+  color runs along the side the key strikes.
+- **Fire.** The bells spill orange light onto nozzles and inner pods, which dies
+  to almost nothing when the ship coasts.
+- **Roll.** The lights turn 1.7 times as far as the hull, the side that rises
+  brightens and the side that drops darkens, so a bank reads on a Hauler too.
+- **Pilot.** Wings and nacelles (Scout), towers and shoulders (Hauler) are
+  enamel in the pilot's callsign color; the rest of the paint is teal for you and
+  sky blue for the crew. A crew reads with every label hidden.
+- **Labels.** A sound ship wears no ring. A partner's name sits under their hull
+  and moves above it, or fades, rather than cover yours. The heading chevron
+  stays at half strength.
+
 Banking, recoil, engine glow and trails read the ship's heading and motion but
 never change them. No automated test guards the bank, recoil or the trails:
 check them in the manual browser sanity check at desktop and phone widths on
@@ -394,7 +419,7 @@ play uses it.
   then lit per pixel by the same key light and materials as everything else,
   with the shade its own parts cast, reflections on steel and glass, and a soft
   floor shadow read from its own silhouette. No outline is drawn round a hull;
-  its only edge treatment is the thin crew-colored rim on the lit side. Barrels,
+  its only edge treatment is its two thin rims ([Crew hulls](#crew-hulls)). Barrels,
   bells and canopies are shaded smoothly so their highlight slides as the hull
   turns; plates stay flat. The Canvas 2D twin draws the same models and
   materials per facet, without the surface maps.

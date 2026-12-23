@@ -28,6 +28,7 @@ import type { MeshEntry } from './meshes';
 import { bankedReach, orientVertex } from './meshPlacement';
 import { PARTICLE_KIND, particlePositionAt } from './particles';
 import {
+  pushFloorLight,
   pushLine,
   pushMesh,
   pushRibbonSegment,
@@ -83,10 +84,14 @@ const ENGINE_TRAIL = {
   drag: 2.6,
   /** Brightness of the ribbon at the bell at full thrust. */
   alpha: 1,
+  /** The colour of the flame's sheath at the bell, before it cools to the pilot's own. */
+  sheath: [1, 0.42, 0.1] as Rgb,
+  /** Share of a sample's life over which the sheath cools to the pilot's colour. */
+  sheathShare: 0.3,
   /** How steeply a sample's light falls over its life: the plume is hot at the bell, a wisp at the tail. */
   fadePower: 2.1,
   /** Share of a sample's life over which its white-hot core cools to the crew colour. */
-  coolShare: 0.2,
+  coolShare: 0.3,
   /** Standing shock diamonds in the hot core: how many fit in it, and how deep they cut. */
   shocks: 2.5,
   shockDepth: 0.4,
@@ -97,14 +102,17 @@ const ENGINE_TRAIL = {
    */
   tintPower: 2.1,
   /** Each new sample's width varies by up to this share, smoothed, so the plume flickers and churns. */
-  flicker: 0.4,
+  flicker: 0.7,
   /** How fast (radians per second along the tail) and how far the cooling tail snakes, per half width. */
   wobbleRate: 23,
-  wobble: 0.7,
+  wobble: 1.05,
   /** Passes that round off the path between samples, so a snapped heading bends the tail, never kinks it. */
-  smoothing: 6,
+  smoothing: 9,
   /** A hard turn shortens the tail by up to this share, so a pivot leaves a thin hook, not a ring. */
   turnShorten: 0.45,
+  /** Embers thrown out of each bell per second at full thrust, and how many times that in a full bank. */
+  embersPerSecond: 11,
+  emberTurnBoost: 1.6,
   /** Engine level a spool-up must cross to throw an ignition puff from the bells. */
   ignitePuffAt: 0.35,
   /** Radius of the glow round each bell at full thrust, per hull radius. */
@@ -143,17 +151,20 @@ const FLARE_AHEAD = 0.07;
 /** Firing: a 40-80 ms muzzle flare that lights the nose, and a short recoil nudge. */
 const MUZZLE = {
   flareLife: 0.07,
-  flarePerRadius: 0.2,
+  flarePerRadius: 0.34,
   /** The tongue of flame off each barrel at the shot, per hull radius: its length and half width. */
-  tongueLength: 0.8,
-  tongueWidth: 0.085,
+  tongueLength: 0.95,
+  tongueWidth: 0.12,
   /** Rearward nudge of the drawn hull at the shot, per hull radius. */
-  recoilPerRadius: 0.09,
+  recoilPerRadius: 0.12,
   recoilMs: 60,
   /** Time constant of the nose light and rim boost after a shot. */
   lightMs: 70,
   /** A shot further than this many hull radii from its ship is not a fresh one. */
   freshRadii: 3,
+  /** The flash on the floor under the nose: its reach per hull radius and its strength. */
+  floorReach: 3.4,
+  floorLight: 0.9,
 } as const;
 const MUZZLE_FLASH: Readonly<Rgb> = [1, 0.95, 0.82];
 
@@ -431,6 +442,14 @@ export class ShipScene {
       pushLine(frame, 'floor', drawX, drawY, drawX, drawY, pool);
     }
 
+    if (pose.muzzle > 0.05 && ignition > 0) {
+      pushFloorLight(frame, drawX + forwardX * ship.r, drawY + forwardY * ship.r, {
+        color: MUZZLE_FLASH,
+        reach: MUZZLE.floorReach * ship.r,
+        intensity: MUZZLE.floorLight * pose.muzzle * pose.muzzle,
+      });
+    }
+
     pushMesh(frame, mesh, drawX, drawY, ship.r, -ship.angle, {
       identity: look.identity,
       gloss: look.gloss,
@@ -444,7 +463,7 @@ export class ShipScene {
       rim: light.rim * Math.max(0.25, ignition),
       hero: true,
       accent: input.callsign ?? look.identity,
-      engine: (0.18 + 0.82 * pose.engine) * ignition,
+      engine: (0.06 + 0.94 * pose.engine) * ignition,
       muzzle: pose.muzzle * ignition,
       cargo: input.cargo ?? 0,
       cargoLamp: cargoLamp(input.cargo ?? 0, nowMs) * ignition,
@@ -764,7 +783,8 @@ export class ShipScene {
           vx: 0,
           vy: 0,
           t0: frame.time,
-          life: Math.max(0.03, dt * 1.5),
+          // Gone by the next frame's own: a halo left behind the bell would bead the trail.
+          life: 0.004,
           size0: halo,
           size1: halo,
           r: flame[0],
@@ -775,6 +795,12 @@ export class ShipScene {
           drag: 0,
           seed: this.random(),
         });
+      }
+      if (running) {
+        const rate = ENGINE_TRAIL.embersPerSecond * (1 + ENGINE_TRAIL.emberTurnBoost * turning);
+        if (this.random() < rate * level * dt) {
+          this.ember(frame, ship, bellX, bellY, exhaust);
+        }
       }
       if (ignite) {
         this.ignitionPuff(frame, ship, bellX, bellY, flame);
@@ -948,10 +974,35 @@ export class ShipScene {
     out.ny = tx / length;
     out.halfWidth = (samples[o + 6] as number) * plumeShape(progress);
     out.heat = plumeHeat(progress);
-    out.r = tint[0];
-    out.g = tint[1];
-    out.b = tint[2];
+    // An orange sheath round the hot core cools to the pilot's own colour within a hull length.
+    const heat = Math.max(0, 1 - progress / ENGINE_TRAIL.sheathShare) ** 1.5;
+    out.r = tint[0] + (ENGINE_TRAIL.sheath[0] - tint[0]) * heat;
+    out.g = tint[1] + (ENGINE_TRAIL.sheath[1] - tint[1]) * heat;
+    out.b = tint[2] + (ENGINE_TRAIL.sheath[2] - tint[2]) * heat;
     out.alpha = (samples[o + 7] as number) * (1 - progress) ** ENGINE_TRAIL.fadePower;
+  }
+
+  /** One ember spat out with the exhaust, drifting wide of the ribbon as it burns out. */
+  private ember(frame: SceneFrame, ship: Ship, x: number, y: number, exhaust: number): void {
+    const turn = ship.angle + Math.PI + (this.random() - 0.5) * 0.7;
+    const speed = exhaust * (0.7 + 0.8 * this.random());
+    frame.particles.spawn({
+      x,
+      y,
+      vx: ship.velocity.x * GAME.FPS * ENGINE_TRAIL.carry + Math.cos(turn) * speed,
+      vy: ship.velocity.y * GAME.FPS * ENGINE_TRAIL.carry - Math.sin(turn) * speed,
+      t0: frame.time,
+      life: 0.22 + 0.26 * this.random(),
+      size0: 1.3,
+      size1: 0.3,
+      r: 1,
+      g: 0.62,
+      b: 0.24,
+      a: 0.9,
+      kind: PARTICLE_KIND.spark,
+      drag: 3,
+      seed: this.random(),
+    });
   }
 
   /** A spool-up throws a small puff of the crew's flame and a few sparks out of the bell. */

@@ -28,7 +28,7 @@ export const MESH_HERO = 19;
 /** Where a mesh row keeps its cargo hold's fill (0..1) and the loaded crates' glow. */
 export const MESH_CARGO = 20;
 /** Where a mesh row keeps the light its own guns throw on the hull (0..1). */
-const MESH_MUZZLE = 22;
+export const MESH_MUZZLE = 22;
 /** Where a mesh row keeps its callsign color, then the engine level (0..1) that lights its tail. */
 export const MESH_ACCENT = 24;
 /**

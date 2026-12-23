@@ -2,14 +2,33 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command",
+      "id": "command-desktop-a",
+      "case": "desktop-a",
       "runner": "ubuntu-24.04-arm",
-      "minutes": 15
+      "minutes": 40
+    },
+    {
+      "id": "command-desktop-b",
+      "case": "desktop-b",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
+    },
+    {
+      "id": "command-phone-a",
+      "case": "phone-a",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
+    },
+    {
+      "id": "command-phone-b",
+      "case": "phone-b",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
     }
   ],
   "stack": false,
   "stackArgs": [],
   "collect": "sout",
-  "command": "mkdir -p sout; echo aW1wb3J0IHsgbGF1bmNoQnJvd3NlciB9IGZyb20gJy4vLmdhdW50bGV0L2FhYS0yLTVkL2hhcm5lc3MvYnJvd3Nlci5tanMnOwppbXBvcnQgeyByZWFkRmlsZVN5bmMgfSBmcm9tICdub2RlOmZzJzsKaW1wb3J0IHsgZXhlY1N5bmMgfSBmcm9tICdub2RlOmNoaWxkX3Byb2Nlc3MnOwpjb25zdCBuYW1lcz1bJ2hpdC1tZXRhbC0xJywnaGl0LW1ldGFsLTMnLCdpbXBhY3QtY3JhY2stNCcsJ2ltcGFjdC1jcmFjay02JywnYm9keS1tZXRhbC00JywnaW1wYWN0LXN1Yi0xJywnc2hhdHRlci1tZXRhbC0xJ107CmNvbnN0IHsgYnJvd3NlciB9ID0gYXdhaXQgbGF1bmNoQnJvd3NlcigpOyBjb25zdCBwID0gYXdhaXQgYnJvd3Nlci5uZXdQYWdlKCk7CmZvciAoY29uc3QgbiBvZiBuYW1lcykgewogIGNvbnN0IGYgPSBleGVjU3luYyhgZmluZCBwdWJsaWMgLW5hbWUgJyR7bn0ubXAzJ2ApLnRvU3RyaW5nKCkudHJpbSgpOwogIGNvbnN0IGI2NCA9IHJlYWRGaWxlU3luYyhmKS50b1N0cmluZygnYmFzZTY0Jyk7CiAgY29uc29sZS5sb2cobiwgSlNPTi5zdHJpbmdpZnkoYXdhaXQgcC5ldmFsdWF0ZShhc3luYyAoYik9PnsKICAgIGNvbnN0IGM9bmV3IE9mZmxpbmVBdWRpb0NvbnRleHQoMiw0ODAwMCw0ODAwMCk7IGNvbnN0IGJ1Zj1hd2FpdCBjLmRlY29kZUF1ZGlvRGF0YShVaW50OEFycmF5LmZyb20oYXRvYihiKSx4PT54LmNoYXJDb2RlQXQoMCkpLmJ1ZmZlcik7CiAgICBjb25zdCBkPWJ1Zi5nZXRDaGFubmVsRGF0YSgwKTsgbGV0IHBrPTA7IGZvcihjb25zdCB2IG9mIGQpIHBrPU1hdGgubWF4KHBrLE1hdGguYWJzKHYpKTsKICAgIGNvbnN0IGF0PShxKT0+ZC5maW5kSW5kZXgodj0+TWF0aC5hYnModik+cGsqcSkvNDg7IHJldHVybiB7ZHVyOmJ1Zi5kdXJhdGlvbixtczFwYzphdCguMDEpLG1zMTBwYzphdCguMSksbXM1MHBjOmF0KC41KX07CiAgfSwgYjY0KSkpOwp9CmNvbnNvbGUubG9nKCdpbXB1bHNlIHRocm91Z2ggbGltaXRlcis0eCBjbGlwJywgSlNPTi5zdHJpbmdpZnkoYXdhaXQgcC5ldmFsdWF0ZShhc3luYyAoKT0+ewogIGNvbnN0IGM9bmV3IE9mZmxpbmVBdWRpb0NvbnRleHQoMSw0ODAwMCw0ODAwMCk7IGNvbnN0IGI9Yy5jcmVhdGVCdWZmZXIoMSw0ODAwMCw0ODAwMCk7IGIuZ2V0Q2hhbm5lbERhdGEoMClbMF09LjU7CiAgY29uc3Qgcz1jLmNyZWF0ZUJ1ZmZlclNvdXJjZSgpOyBzLmJ1ZmZlcj1iOyBjb25zdCBsPWMuY3JlYXRlRHluYW1pY3NDb21wcmVzc29yKCk7IGwudGhyZXNob2xkLnZhbHVlPS0zO2wua25lZS52YWx1ZT0wO2wucmF0aW8udmFsdWU9MjA7bC5hdHRhY2sudmFsdWU9LjAwMjsKICBjb25zdCB3PWMuY3JlYXRlV2F2ZVNoYXBlcigpOyB3LmN1cnZlPW5ldyBGbG9hdDMyQXJyYXkoWy0xLDAsMV0pOyB3Lm92ZXJzYW1wbGU9JzR4Jzsgcy5jb25uZWN0KGwpO2wuY29ubmVjdCh3KTt3LmNvbm5lY3QoYy5kZXN0aW5hdGlvbik7IHMuc3RhcnQoMCk7CiAgY29uc3QgZD0oYXdhaXQgYy5zdGFydFJlbmRlcmluZygpKS5nZXRDaGFubmVsRGF0YSgwKTsgbGV0IGs9MDsgZC5mb3JFYWNoKCh2LGkpPT57aWYoTWF0aC5hYnModik+TWF0aC5hYnMoZFtrXSkpaz1pfSk7IHJldHVybiB7cGVha01zOmsvNDh9Owp9KSkpOwphd2FpdCBicm93c2VyLmNsb3NlKCk7Cg== | base64 -d > lat.mjs; node lat.mjs | tee sout/lat.txt",
-  "target": "b1a0433893fd6e2e6ae3157a39731f0527f708d0"
+  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%-*} --scenarios mine --clip-seconds 5",
+  "target": "00b63b19b82963fa2f92d8da0bacd42c68b43eaa"
 }

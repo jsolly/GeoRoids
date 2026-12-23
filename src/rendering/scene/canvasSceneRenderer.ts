@@ -74,7 +74,7 @@ import {
 } from './shading';
 import { type ShipLamps, shipLamps } from './shipDetail';
 import { meshAt } from './shipFits';
-import { lampLight, rollExposure, SHIP_LIGHT, shadeHullFacet } from './shipLight';
+import { lampLight, rollExposure, SHIP_LIGHT, shadeHullFacet, swellNormal } from './shipLight';
 
 const VOID_STYLE = '#000011';
 const corner0: [number, number, number, number] = [0, 0, 0, 0];
@@ -605,7 +605,7 @@ export class CanvasSceneRenderer {
       const b = ((d[ar + 6] as number) + (d[br + 6] as number)) / 2;
       const haze = alpha * RIBBON_LOOK.hazeGain * 0.45;
       ctx.fillStyle = colorStyle(r * haze, g * haze, b * haze);
-      this.ribbonQuad(ctx, d, ar, al, bl, br, 1);
+      this.ribbonQuad(ctx, d, ar, al, bl, br, 0.86);
       const core = alpha * RIBBON_LOOK.hazeGain * 0.55;
       const hot = alpha * heat * RIBBON_LOOK.coreGain;
       const { core: white, coolCore: cool } = RIBBON_LOOK;
@@ -614,7 +614,7 @@ export class CanvasSceneRenderer {
         g * core + (cool[1] + (white[1] - cool[1]) * heat) * hot,
         b * core + (cool[2] + (white[2] - cool[2]) * heat) * hot
       );
-      this.ribbonQuad(ctx, d, ar, al, bl, br, 0.4);
+      this.ribbonQuad(ctx, d, ar, al, bl, br, 0.3 + 0.2 * heat);
     }
     ctx.globalCompositeOperation = 'source-over';
   }
@@ -758,6 +758,9 @@ export class CanvasSceneRenderer {
         normal[0] /= length;
         normal[1] /= length;
         normal[2] /= length;
+        if (lamps) {
+          swellNormal(normal, facetMiddle(vertices, at, 0), facetMiddle(vertices, at, 1));
+        }
         orientVertex(normal, litCb, litSb, cos, sin);
         const tone = vertices[at + 7] as number;
         const material = Math.floor(tone + 0.001);
@@ -794,14 +797,8 @@ export class CanvasSceneRenderer {
     flash: number,
     rim: number
   ): void {
-    const step = MESH_FLOATS_PER_VERTEX;
-    const middle = (axis: number): number =>
-      ((vertices[at + axis] as number) +
-        (vertices[at + step + axis] as number) +
-        (vertices[at + 2 * step + axis] as number)) /
-      3;
-    const mx = middle(0);
-    const my = middle(1);
+    const mx = facetMiddle(vertices, at, 0);
+    const my = facetMiddle(vertices, at, 1);
     shadeHullFacet(
       {
         normal: [normal[0], normal[1], normal[2]],
@@ -1019,4 +1016,15 @@ function readFacet(vertices: Float32Array, at: number, spread: number): void {
     );
     corner[3] = vertices[o + 3] as number;
   }
+}
+
+/** The middle of the atlas triangle starting at float `at`, along one model axis. */
+function facetMiddle(vertices: Float32Array, at: number, axis: 0 | 1): number {
+  const step = MESH_FLOATS_PER_VERTEX;
+  return (
+    ((vertices[at + axis] as number) +
+      (vertices[at + step + axis] as number) +
+      (vertices[at + 2 * step + axis] as number)) /
+    3
+  );
 }

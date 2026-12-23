@@ -151,7 +151,7 @@ async function measureCase(name, options) {
   const spec = CASES[name];
   const throttle = options.throttle ?? spec.throttle;
   const session = new Session({
-    baseUrl: options.baseUrl + (process.env.PERF_QUERY ?? ''),
+    baseUrl: options.baseUrl,
     observerProfile: spec.profile,
     observerKit: 'scout',
     pilots: options.pilots,
@@ -193,7 +193,7 @@ async function measureCase(name, options) {
     }
     await observer.installShipSampler();
     result.loadAverage = { start: loadavg().map((value) => round(value)), cpus: cpus().length };
-    await observer.page.evaluate(() => { window.georoidsPerformance?.read(true); window.__harnessPerf.start(); });
+    await observer.page.evaluate(() => window.__harnessPerf.start());
     const crewSamples = [];
     const crewNames = new Set([observer.name, ...session.wingmen.map((wingman) => wingman.name)]);
     const end = Date.now() + options.seconds * 1000;
@@ -216,7 +216,6 @@ async function measureCase(name, options) {
       }
     }
     const raw = await observer.page.evaluate(() => window.__harnessPerf.stop());
-    result.metrics = await observer.page.evaluate(() => window.georoidsPerformance?.read() ?? null);
     result.loadAverage.end = loadavg().map((value) => round(value));
     if (throttle > 1) {
       await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });

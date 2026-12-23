@@ -1,16 +1,35 @@
 {
-  "kind": "run",
+  "kind": "play",
   "jobs": [
     {
-      "id": "command-landscape",
-      "case": "landscape",
-      "runner": "macos-15",
-      "minutes": 45
+      "id": "play",
+      "runner": "ubuntu-24.04",
+      "minutes": 15
     }
   ],
-  "stack": true,
+  "port": null,
   "stackArgs": [],
-  "collect": "pout",
-  "command": "bash .gauntlet/aaa-2-5d/harness/playset.sh",
-  "target": "217718a88ef695a04765b701ebf12cb0e1a188ae"
+  "command": "'bash' 'go.sh' 'l2' 'big' 'ring' 'move'",
+  "askedAt": 1798060372406,
+  "scratch": {
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p2r6/tool",
+    "folders": [
+      "/tmp/claude-0/s/855914813762/scratchpad/p2r6/tool"
+    ],
+    "links": [
+      [
+        "/home/user/wt-p2-ships",
+        "."
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ]
+    ]
+  },
+  "target": "4893dc39da62aec830e818e0dd713e66fbbbef75 with uncommitted edits"
 }

@@ -4,15 +4,15 @@
     {
       "id": "play",
       "runner": "ubuntu-24.04-arm",
-      "minutes": 15
+      "minutes": 1
     }
   ],
-  "port": 4555,
+  "port": null,
   "stackArgs": [],
-  "command": "'./peek.sh' 'a b' 'c\"d'",
-  "askedAt": 1798039576462,
+  "command": "'node' 'long.mjs'",
+  "askedAt": 1798039576535,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/remote-play-check/tiny",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/remote-play-check/long",
     "links": [
       [
         "/home/user/GeoRoids",

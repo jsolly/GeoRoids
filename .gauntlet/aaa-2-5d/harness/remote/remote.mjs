@@ -78,7 +78,7 @@ const MOST_LISTED = 40;
  * Minutes GitHub's limit leaves around the job's own: installing, then sending the files back. A
  * job that hits GitHub's limit returns nothing, so runner.mjs has to stop first.
  */
-const SPARE_MINUTES = 10;
+const SPARE_MINUTES = 30;
 /** GitHub ends every job after six hours. */
 const MOST_MINUTES = 360 - SPARE_MINUTES;
 const TRAILERS = `Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>

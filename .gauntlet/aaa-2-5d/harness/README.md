@@ -633,7 +633,7 @@ off, the `fetch RUN_ID --out DIR` line it printed collects the files.
   stack's logs in `DIR/remote-logs/<job>/`; the end of `server.log` is also
   printed when it fails. `--minutes N` (default 15) limits the job's own work:
   at the limit the runner stops it and returns the frames, collected files and
-  logs written so far, but no clip or summary. GitHub's own limit is 10 minutes
+  logs written so far, but no clip or summary. GitHub's own limit is 30 minutes
   later, to leave room for installing; a job it stops returns nothing.
 - A free account runs five Mac jobs at a time, shared by every agent, so ask
   only for the scenarios you will look at; the rest queue.

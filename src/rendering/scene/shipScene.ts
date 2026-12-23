@@ -233,9 +233,8 @@ interface CrewHullInput {
   ship: Ship;
   crew: CrewRole;
   /**
-   * The pilot's callsign color: the hull's livery, its floor light, engine glow and exhaust trail,
-   * so two partners' ships read apart without a name tag. Omitted for hulls that are not crew,
-   * which wear their look's identity color.
+   * The pilot's callsign color for the engine glow and exhaust trail; the hull keeps its crew
+   * look. Omitted for hulls that are not crew, which burn in their look's identity color.
    */
   callsign?: Readonly<Rgb> | null;
   /** How full the pilot's cargo hold is, 0..1; lights the bay's crates aft to fore. */
@@ -385,7 +384,6 @@ export class ShipScene {
     );
 
     const look = CREW_LOOK[crew];
-    const livery = input.callsign ?? look.identity;
     const light = CREW_LIGHT[crew];
     const utility = ship.kitId === 'hauler' ? haulerUtilityOf(ship) : null;
     // One mesh whatever is fitted; its bells and guns are where the modules put them.
@@ -408,7 +406,7 @@ export class ShipScene {
     } else if (!pose.assembled) {
       pose.assembled = true;
       if (Number.isFinite(ship.hullAssemblyStartedAt) && assembly < 2) {
-        this.assemblyFlare(frame, ship, livery);
+        this.assemblyFlare(frame, ship, input.callsign ?? look.identity);
       }
     }
 
@@ -422,11 +420,11 @@ export class ShipScene {
     const drawX = ship.position.x - forwardX * nudge;
     const drawY = ship.position.y - forwardY * nudge;
 
-    // The pilot's pool of light on the floor under the hull.
+    // The crew-coloured pool of light on the floor under the hull.
     const pool = this.pool;
-    pool.color[0] = livery[0];
-    pool.color[1] = livery[1];
-    pool.color[2] = livery[2];
+    pool.color[0] = look.identity[0];
+    pool.color[1] = look.identity[1];
+    pool.color[2] = look.identity[2];
     pool.glow = ship.r * UNDERGLOW_PER_RADIUS;
     pool.alpha = light.underglow * (0.75 + 0.25 * pose.engine) * ignition;
     if (pool.alpha > 0) {
@@ -434,7 +432,7 @@ export class ShipScene {
     }
 
     pushMesh(frame, mesh, drawX, drawY, ship.r, -ship.angle, {
-      identity: livery,
+      identity: look.identity,
       gloss: look.gloss,
       albedo: look.albedo,
       flash,
@@ -454,12 +452,24 @@ export class ShipScene {
 
     const scale = ship.r / bankedReach(mesh, pose.bank);
     if (ignition > 0) {
-      this.muzzleTongues(frame, ship, mesh, pose, drawX, drawY, scale, livery);
+      const shotColor = input.callsign ?? look.identity;
+      this.muzzleTongues(frame, ship, mesh, pose, drawX, drawY, scale, shotColor);
       if (fired) {
         this.muzzleFlare(frame, ship, mesh, pose.bank, drawX, drawY, scale);
       }
     }
-    this.exhaust(frame, ship, pose, mesh, livery, dt, ignition, drawX, drawY, scale);
+    this.exhaust(
+      frame,
+      ship,
+      pose,
+      mesh,
+      input.callsign ?? look.identity,
+      dt,
+      ignition,
+      drawX,
+      drawY,
+      scale
+    );
   }
 
   private pose(id: string, ship: Ship): ShipPose {

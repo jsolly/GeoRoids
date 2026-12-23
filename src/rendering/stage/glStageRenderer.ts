@@ -1,45 +1,47 @@
 /**
- * WebGL2 menu stage: the title's hero models drawn with a perspective matrix
- * and a depth buffer (art canon, "Menu stage in both backends"). Facets are
- * lit by the GLSL string-built from `../scene/shading.ts`, rocks by play's
- * `ROCK_LIGHT_GLSL`, and the floor ink by play's `FLOOR_LIGHT_GLSL` under
- * `FLOOR_INK_GLSL`, so this renderer and the Canvas 2D twin agree.
+ * WebGL2 menu stage: the title's hero ships, pads and foundry drawn by the
+ * hangar's hero pass (art canon, "Menu stage in both backends") in one depth
+ * buffer with the drifting rocks, over the belt's contour floor. Rocks are lit
+ * by play's `ROCK_FACE_GLSL` and the floor ink by play's `FLOOR_LIGHT_GLSL`
+ * under `FLOOR_INK_GLSL`, so this renderer and the Canvas 2D twin agree.
  */
 
-import { SHIP_KIT_IDS } from '../../../shared/shipKits';
-import type { ShipKitId } from '../../../shared-types';
+import { type GlProgram, linkProgram, made } from '../hangar/hero/glProgram';
+import { HeroPass } from '../hangar/hero/heroPass';
 import { CONTOUR_INK, FLOOR_LIGHT_GLSL } from '../scene/floorLook';
-import { ROCK_GEOMETRY_GLSL } from '../scene/rockGeometry';
-import { ROCK_LIGHT_GLSL } from '../scene/rockLight';
-import { FACET_HASH_GLSL, glslFloat, MATERIAL_GLSL, SHADING_GLSL } from '../scene/shading';
-import { STAGE_FLOATS_PER_VERTEX, type StageMesh } from './stageGeometry';
+import { ROCK_FACE_GLSL } from '../scene/rockLight';
+import { ROCK_MINERAL_GLSL } from '../scene/rockMinerals';
+import { glslFloat, SHADING_GLSL } from '../scene/shading';
 import {
-  FLASH_COLOR,
   FLOOR_INK,
   FLOOR_INK_FLOATS,
   FLOOR_INK_GLSL,
   GRID_COLOR,
   GRID_WEIGHTS,
-  isHull,
   packInk,
-  STAGE_MESH_KEYS,
   STAGE_RIM_GLSL,
-  type StageDecal,
   type StageFloor,
-  type StageFrame,
   type StageGrids,
   type StageLines,
-  type StageMeshInstance,
-  type StageMeshKey,
-  type StageStreak,
+} from './stageFloor';
+import { STAGE_FLOATS_PER_VERTEX, type StageMesh } from './stageGeometry';
+import { type StageModels, type StageShips, setBody, shipBody } from './stageModels';
+import type {
+  StageDecal,
+  StageFrame,
+  StageHero,
+  StageReveal,
+  StageRockKey,
+  StageStreak,
 } from './stageScene';
-import { STAGE_SURFACE_GLSL } from './stageSurface';
+import { DOME, MOON, skyRays, stageSky } from './stageSky';
+import { heroCamera, heroKey, heroModel, toModel } from './stageSpace';
 
 const HEADER = `#version 300 es
 precision highp float;
 `;
 
-const MESH_VERTEX = `${HEADER}
+const ROCK_VERTEX = `${HEADER}
 layout(location = 0) in vec3 a_position;
 layout(location = 1) in vec3 a_normal;
 layout(location = 2) in vec2 a_info; // material + jitter, edge
@@ -50,85 +52,20 @@ uniform mat3 u_lightFrame;
 flat out vec3 v_normal;
 flat out float v_tone;
 out float v_edge;
-out vec3 v_world;
-out float v_modelZ;
 void main() {
-  vec4 world = u_model * vec4(a_position, 1.0);
-  gl_Position = u_viewProjection * world;
-  v_world = world.xyz;
-  v_modelZ = a_position.z;
+  gl_Position = u_viewProjection * (u_model * vec4(a_position, 1.0));
   v_normal = normalize(u_lightFrame * (u_rotation * a_normal));
   v_tone = a_info.x;
   v_edge = a_info.y;
 }`;
 
-const MESH_FRAGMENT = `${HEADER}
-${SHADING_GLSL}
-${MATERIAL_GLSL}
-${STAGE_RIM_GLSL}
-${STAGE_SURFACE_GLSL}
-uniform mat3 u_lightFrame;
-uniform vec3 u_eye;
-uniform vec3 u_identity;
-uniform vec4 u_look; // albedo, gloss, glow, rim strength
-uniform float u_fresnel;
-uniform float u_alpha;
-uniform vec4 u_deck; // a mirrored hull's deck: x, y, z, radius (0: not a mirror image)
-flat in vec3 v_normal;
-flat in float v_tone;
-in float v_edge;
-in vec3 v_world;
-in float v_modelZ;
-out vec4 outColor;
-void main() {
-  float alpha = u_alpha;
-  if (u_deck.w > 0.0) {
-    // Only what the eye sees through the deck's disc is a reflection in it.
-    float t = (u_eye.z - u_deck.z) / max(1e-3, u_eye.z - v_world.z);
-    vec2 hit = u_eye.xy + (v_world.xy - u_eye.xy) * t;
-    if (length(hit - u_deck.xy) > u_deck.w) {
-      discard;
-    }
-    alpha *= mirrorFade(u_deck.z - v_world.z, u_deck.w);
-  }
-  float material = floor(v_tone + 0.001);
-  vec3 base;
-  float gloss;
-  vec3 emissive;
-  resolveSurface(material, v_tone - material, u_identity, u_look.x, u_look.y, u_look.z, base, gloss, emissive);
-  // Play lights its meshes with white specular (metal 0); only minerals tint theirs.
-  float edge = stageRimEdge(v_edge, v_normal.z, u_fresnel);
-  vec3 lit = shadeFacet(v_normal, base, gloss, edge, u_identity, u_look.w, 0.0, emissive, 0.0);
-  // The close camera's own terms give way to play's exact light as the launch lands (u_fresnel).
-  vec3 eye = u_lightFrame * normalize(u_eye - v_world);
-  lit = mix(lit, (lit - emissive) * undersideShade(v_modelZ) + emissive, u_fresnel)
-    + stageSheen(v_normal, eye, gloss) * u_fresnel;
-  outColor = vec4(vec3(tonemapShoulder(lit.r), tonemapShoulder(lit.g), tonemapShoulder(lit.b)) * alpha, alpha);
-}`;
-
-/**
- * Stage rocks: play's `shadeRockFacet` on the baked facets. Play raises its
- * rocks in the vertex shader from these globals; the stage bakes them into the
- * mesh, so here they only satisfy `ROCK_GEOMETRY_GLSL`, whose `rockHash` and
- * mineral tables the rock light reads.
- */
+/** Stage rocks: play's rock light on the baked facets of the same cut forms. */
 const ROCK_FRAGMENT = `${HEADER}
-int g_count;
-int g_mineral;
-uint g_seed;
-float g_squash;
-vec2 g_dir;
-float g_chip;
-float rockOffset(int k) {
-  return 1.0;
-}
-${FACET_HASH_GLSL}
 ${SHADING_GLSL}
-${ROCK_GEOMETRY_GLSL}
-${ROCK_LIGHT_GLSL}
+${ROCK_MINERAL_GLSL}
+${ROCK_FACE_GLSL}
 ${STAGE_RIM_GLSL}
-uniform vec3 u_identity;
-uniform vec4 u_look; // albedo, gloss, core glow, mineral id
+uniform vec2 u_look; // core glow, mineral id
 uniform float u_fresnel;
 uniform float u_alpha;
 flat in vec3 v_normal;
@@ -138,8 +75,7 @@ out vec4 outColor;
 void main() {
   float material = floor(v_tone + 0.001);
   float edge = stageRimEdge(v_edge, v_normal.z, u_fresnel);
-  vec3 lit = shadeRockFacet(v_normal, vec2(0.0), edge, v_tone - material, int(u_look.w + 0.5),
-                            u_identity, u_look.y, u_look.x, 0.0, u_look.z, 0.0, vec2(1.0, 0.0));
+  vec3 lit = rockSolid(v_normal, v_tone - material, edge, u_look.x, int(u_look.y + 0.5));
   outColor = vec4(vec3(tonemapShoulder(lit.r), tonemapShoulder(lit.g), tonemapShoulder(lit.b)) * u_alpha, u_alpha);
 }`;
 
@@ -258,13 +194,12 @@ ${SEGMENT_QUAD}
 layout(location = 0) in vec2 a_corner;
 layout(location = 1) in vec4 i_a; // x, y, z, world radius
 layout(location = 2) in vec4 i_b; // x, y, z, intensity
-layout(location = 3) in vec3 i_color;
+layout(location = 3) in vec4 i_color; // rgb, how much of what is behind it hides
 uniform float u_focal;
-uniform float u_gain;
 out vec2 v_local;
 flat out float v_length;
 flat out float v_radius;
-flat out vec3 v_color;
+flat out vec4 v_color;
 void main() {
   vec4 ca = u_viewProjection * vec4(i_a.xyz, 1.0);
   vec4 cb = u_viewProjection * vec4(i_b.xyz, 1.0);
@@ -274,7 +209,7 @@ void main() {
   if (segmentQuad(i_a.xyz, i_b.xyz, radius * 2.0, a_corner, v_local, len, t)) {
     v_length = len;
     v_radius = radius;
-    v_color = i_color * i_b.w * u_gain;
+    v_color = vec4(i_color.rgb * i_b.w, i_color.a);
   }
 }`;
 
@@ -282,12 +217,12 @@ const GLOW_FRAGMENT = `${HEADER}
 in vec2 v_local;
 flat in float v_length;
 flat in float v_radius;
-flat in vec3 v_color;
+flat in vec4 v_color;
 out vec4 outColor;
 ${SEGMENT_DISTANCE}
 void main() {
   float q = segmentDistance(v_local, v_length) / max(v_radius, 1e-3);
-  outColor = vec4(v_color * exp(-2.2 * q * q), 0.0);
+  outColor = v_color * exp(-2.2 * q * q);
 }`;
 
 const DECAL_VERTEX = `${HEADER}
@@ -304,75 +239,57 @@ const DECAL_FRAGMENT = `${HEADER}
 in vec2 v_offset;
 uniform vec2 u_shape; // ring radius, width
 uniform vec4 u_color; // rgb, intensity
-uniform float u_shadow; // 1: darken by the falloff instead of lighting
 out vec4 outColor;
 void main() {
   float q = (length(v_offset) - u_shape.x) / u_shape.y;
   float falloff = exp(-2.0 * q * q);
-  outColor = u_shadow > 0.5
-    ? vec4(0.0, 0.0, 0.0, u_color.a * falloff)
-    : vec4(u_color.rgb * u_color.a * falloff, 0.0);
+  outColor = vec4(u_color.rgb * u_color.a * falloff, 0.0);
 }`;
 
-const FLASH_VERTEX = `${HEADER}
+const SKY_VERTEX = `${HEADER}
 layout(location = 0) in vec2 a_corner;
+uniform vec4 u_box; // CSS pixels: left, top, width, height
+uniform vec2 u_viewport;
+out vec2 v_pixel;
+out vec2 v_uv;
 void main() {
-  gl_Position = vec4(a_corner.x * 2.0 - 1.0, a_corner.y, 0.0, 1.0);
+  v_uv = vec2(a_corner.x, a_corner.y * 0.5 + 0.5);
+  v_pixel = u_box.xy + v_uv * u_box.zw;
+  vec2 clip = v_pixel / u_viewport * 2.0 - 1.0;
+  gl_Position = vec4(clip.x, -clip.y, 0.0, 1.0);
 }`;
 
-const FLASH_FRAGMENT = `${HEADER}
-uniform vec4 u_flash; // rgb, strength
+const DOME_FRAGMENT = `${HEADER}
+uniform sampler2D u_picture;
+uniform mat3 u_rays; // a pixel's sight line: origin, across, down
+in vec2 v_pixel;
 out vec4 outColor;
 void main() {
-  outColor = vec4(u_flash.rgb * u_flash.a, u_flash.a);
+  vec3 ray = normalize(u_rays * vec3(1.0, v_pixel));
+  vec2 at = vec2(atan(ray.y, ray.x) / 6.28318530718, acos(clamp(ray.z, -1.0, 1.0)) / 3.14159265359);
+  vec3 color = textureLod(u_picture, at, 0.0).rgb * ${glslFloat(DOME.gain)};
+  // Half a level of grain, or the wide soft clouds would step.
+  float grain = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
+  outColor = vec4(color + grain / 255.0, 1.0);
 }`;
 
-function compile(gl: WebGL2RenderingContext, type: number, source: string): WebGLShader {
-  const shader = gl.createShader(type);
-  if (!shader) {
-    throw new Error('Stage shader allocation failed');
-  }
-  gl.shaderSource(shader, source);
-  gl.compileShader(shader);
-  if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS) && !gl.isContextLost()) {
-    const log = gl.getShaderInfoLog(shader);
-    gl.deleteShader(shader);
-    throw new Error(`Stage shader failed to compile: ${log}`);
-  }
-  return shader;
-}
+const MOON_FRAGMENT = `${HEADER}
+uniform sampler2D u_picture;
+in vec2 v_uv;
+out vec4 outColor;
+void main() {
+  vec4 color = texture(u_picture, v_uv);
+  outColor = vec4(color.rgb * color.a, color.a);
+}`;
 
-interface Program {
-  readonly program: WebGLProgram;
-  readonly uniforms: Record<string, WebGLUniformLocation | null>;
-}
-
-function link(
-  gl: WebGL2RenderingContext,
-  vertex: string,
-  fragment: string,
-  names: readonly string[]
-): Program {
-  const program = gl.createProgram();
-  if (!program) {
-    throw new Error('Stage program allocation failed');
-  }
-  const vs = compile(gl, gl.VERTEX_SHADER, vertex);
-  const fs = compile(gl, gl.FRAGMENT_SHADER, fragment);
-  gl.attachShader(program, vs);
-  gl.attachShader(program, fs);
-  gl.linkProgram(program);
-  gl.deleteShader(vs);
-  gl.deleteShader(fs);
-  if (!gl.getProgramParameter(program, gl.LINK_STATUS) && !gl.isContextLost()) {
-    throw new Error(`Stage program failed to link: ${gl.getProgramInfoLog(program)}`);
-  }
-  const uniforms: Record<string, WebGLUniformLocation | null> = {};
-  for (const name of names) {
-    uniforms[name] = gl.getUniformLocation(program, name);
-  }
-  return { program, uniforms };
-}
+const HOLE_FRAGMENT = `${HEADER}
+in vec2 v_uv;
+uniform vec2 u_hole; // radius and the width it opens over, as shares of the box
+out vec4 outColor;
+void main() {
+  float q = length(v_uv - 0.5) * 2.0;
+  outColor = vec4(0.0, 0.0, 0.0, 1.0 - smoothstep(u_hole.x - u_hole.y, u_hole.x, q));
+}`;
 
 interface MeshBuffers {
   readonly vao: WebGLVertexArrayObject;
@@ -387,19 +304,25 @@ interface LineBuffers {
 }
 
 const QUAD = Float32Array.of(0, -1, 1, -1, 0, 1, 1, 1);
-const GLOW_FLOATS = 11;
-const MAX_GLOWS = 512;
+const GLOW_FLOATS = 12;
+const MAX_GLOWS = 768;
+/** The key light's shadow box round a hull, in hull radii. */
+const SHADOW_REACH = 1.3;
 
 export class GlStageRenderer {
-  private readonly meshProgram: Program;
-  private readonly rockProgram: Program;
-  private readonly lineProgram: Program;
-  private readonly glowProgram: Program;
-  private readonly decalProgram: Program;
-  private readonly flashProgram: Program;
-  private readonly meshes = new Map<StageMeshKey, MeshBuffers>();
+  private readonly pass: HeroPass;
+  private readonly rock;
+  private readonly line;
+  private readonly glow;
+  private readonly decal;
+  private readonly dome;
+  private readonly moon;
+  private readonly hole;
+  private readonly domeMap: WebGLTexture;
+  private readonly moonMap: WebGLTexture;
+  private readonly rocks: ReadonlyMap<StageRockKey, MeshBuffers>;
   private readonly floor: LineBuffers;
-  private readonly grids = new Map<keyof StageGrids, LineBuffers>();
+  private readonly grids: ReadonlyMap<keyof StageGrids, LineBuffers>;
   private readonly quad: WebGLBuffer;
   private readonly glowVao: WebGLVertexArrayObject;
   private readonly glowBuffer: WebGLBuffer;
@@ -410,26 +333,22 @@ export class GlStageRenderer {
 
   constructor(
     private readonly gl: WebGL2RenderingContext,
-    meshes: Readonly<Record<StageMeshKey, StageMesh>>,
+    private models: StageModels,
     floor: StageFloor,
     grids: StageGrids,
     stars: readonly StageStreak[]
   ) {
-    const meshUniforms = [
+    this.pass = new HeroPass(gl);
+    this.rock = linkProgram(gl, ROCK_VERTEX, ROCK_FRAGMENT, [
       'u_viewProjection',
       'u_model',
       'u_rotation',
       'u_lightFrame',
-      'u_identity',
       'u_look',
       'u_fresnel',
       'u_alpha',
-      'u_eye',
-      'u_deck',
-    ];
-    this.meshProgram = link(gl, MESH_VERTEX, MESH_FRAGMENT, meshUniforms);
-    this.rockProgram = link(gl, MESH_VERTEX, ROCK_FRAGMENT, meshUniforms);
-    this.lineProgram = link(gl, LINE_VERTEX, LINE_FRAGMENT, [
+    ]);
+    this.line = linkProgram(gl, LINE_VERTEX, LINE_FRAGMENT, [
       'u_viewProjection',
       'u_viewport',
       'u_plane',
@@ -441,28 +360,46 @@ export class GlStageRenderer {
       'u_grid',
       'u_gridColor',
     ]);
-    this.glowProgram = link(gl, GLOW_VERTEX, GLOW_FRAGMENT, [
+    this.glow = linkProgram(gl, GLOW_VERTEX, GLOW_FRAGMENT, [
       'u_viewProjection',
       'u_viewport',
       'u_focal',
-      'u_gain',
     ]);
-    this.decalProgram = link(gl, DECAL_VERTEX, DECAL_FRAGMENT, [
+    this.decal = linkProgram(gl, DECAL_VERTEX, DECAL_FRAGMENT, [
       'u_viewProjection',
       'u_decal',
       'u_shape',
       'u_color',
-      'u_shadow',
     ]);
-    this.flashProgram = link(gl, FLASH_VERTEX, FLASH_FRAGMENT, ['u_flash']);
-    for (const key of STAGE_MESH_KEYS) {
-      this.meshes.set(key, this.uploadMesh(meshes[key]));
-    }
+    this.dome = linkProgram(gl, SKY_VERTEX, DOME_FRAGMENT, [
+      'u_box',
+      'u_viewport',
+      'u_picture',
+      'u_rays',
+    ]);
+    this.moon = linkProgram(gl, SKY_VERTEX, MOON_FRAGMENT, ['u_box', 'u_viewport', 'u_picture']);
+    this.hole = linkProgram(gl, SKY_VERTEX, HOLE_FRAGMENT, ['u_box', 'u_viewport', 'u_hole']);
+    const sky = stageSky();
+    this.domeMap = this.picture(DOME.width, DOME.height, gl.RGB8, gl.RGB, sky.dome, gl.REPEAT);
+    this.moonMap = this.picture(
+      MOON.size,
+      MOON.size,
+      gl.RGBA8,
+      gl.RGBA,
+      new Uint8Array(sky.moon.buffer),
+      gl.CLAMP_TO_EDGE
+    );
     this.quad = this.buffer(QUAD);
+    this.rocks = new Map(
+      (Object.entries(models.rocks) as [StageRockKey, StageMesh][]).map(([key, mesh]) => [
+        key,
+        this.uploadMesh(mesh),
+      ])
+    );
     this.floor = this.uploadFloor(floor);
-    for (const key of ['deck', 'scout', 'hauler'] as const) {
-      this.grids.set(key, this.uploadLines(grids[key]));
-    }
+    this.grids = new Map(
+      (['deck', 'scout', 'hauler'] as const).map((key) => [key, this.uploadLines(grids[key])])
+    );
 
     this.glowBuffer = this.buffer(this.glowData, gl.DYNAMIC_DRAW);
     this.glowVao = this.vertexArray();
@@ -472,18 +409,14 @@ export class GlStageRenderer {
     for (const [location, size, offset] of [
       [1, 4, 0],
       [2, 4, 4],
-      [3, 3, 8],
+      [3, 4, 8],
     ] as const) {
       gl.enableVertexAttribArray(location);
       gl.vertexAttribPointer(location, size, gl.FLOAT, false, stride, offset * 4);
       gl.vertexAttribDivisor(location, 1);
     }
-    gl.bindVertexArray(null);
-
     this.decalVao = this.vertexArray();
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.quad);
-    gl.enableVertexAttribArray(0);
-    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    this.bindQuad(0);
     gl.bindVertexArray(null);
 
     this.starData = new Float32Array(stars.length * GLOW_FLOATS);
@@ -492,25 +425,37 @@ export class GlStageRenderer {
     }
   }
 
-  private buffer(
-    data: Float32Array | Uint8Array,
-    usage: number = this.gl.STATIC_DRAW
-  ): WebGLBuffer {
+  private buffer(data: Float32Array, usage: number = this.gl.STATIC_DRAW): WebGLBuffer {
     const gl = this.gl;
-    const buffer = gl.createBuffer();
-    if (!buffer) {
-      throw new Error('Stage buffer allocation failed');
-    }
+    const buffer = made(gl.createBuffer());
     gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
     gl.bufferData(gl.ARRAY_BUFFER, data, usage);
     return buffer;
   }
 
+  private picture(
+    width: number,
+    height: number,
+    store: number,
+    format: number,
+    data: Uint8Array,
+    around: number
+  ): WebGLTexture {
+    const gl = this.gl;
+    const texture = made(gl.createTexture());
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.texImage2D(gl.TEXTURE_2D, 0, store, width, height, 0, format, gl.UNSIGNED_BYTE, data);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, around);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    return texture;
+  }
+
   private vertexArray(): WebGLVertexArrayObject {
-    const vao = this.gl.createVertexArray();
-    if (!vao) {
-      throw new Error('Stage vertex array allocation failed');
-    }
+    const vao = made(this.gl.createVertexArray());
     this.gl.bindVertexArray(vao);
     return vao;
   }
@@ -523,15 +468,13 @@ export class GlStageRenderer {
   }
 
   /** Swap both hulls for newly fitted ones. */
-  setShips(ships: Readonly<Record<ShipKitId, StageMesh>>): void {
-    for (const kit of SHIP_KIT_IDS) {
-      const old = this.meshes.get(kit);
-      if (old) {
-        this.gl.deleteBuffer(old.buffer);
-        this.gl.deleteVertexArray(old.vao);
-      }
-      this.meshes.set(kit, this.uploadMesh(ships[kit]));
-    }
+  setShips(ships: StageShips): void {
+    this.models = { ...this.models, ships };
+    const { pads, foundry } = this.models;
+    this.pass.keepOnly(
+      [...ships.scout.parts, ...ships.hauler.parts, pads.scout, pads.hauler, foundry],
+      [ships.scout.whole, ships.hauler.whole]
+    );
   }
 
   private uploadMesh(mesh: StageMesh): MeshBuffers {
@@ -598,245 +541,283 @@ export class GlStageRenderer {
     target[o + 8] = glow.color[0];
     target[o + 9] = glow.color[1];
     target[o + 10] = glow.color[2];
+    target[o + 11] = glow.cover ?? 0;
   }
 
   draw(frame: StageFrame, dpr: number): void {
     const gl = this.gl;
     const { view } = frame;
-    gl.viewport(0, 0, Math.round(view.width * dpr), Math.round(view.height * dpr));
+    const width = Math.round(view.width * dpr);
+    const height = Math.round(view.height * dpr);
     gl.disable(gl.CULL_FACE);
-    gl.clearColor(0, 0, 0, 0);
-    gl.clearDepth(1);
-    gl.depthMask(true);
-    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-
-    // Deep stars, under everything.
-    gl.disable(gl.DEPTH_TEST);
-    gl.enable(gl.BLEND);
-    gl.blendFunc(gl.ONE, gl.ONE);
-    this.drawGlows(frame, this.starData, this.starData.length / GLOW_FLOATS, frame.starGain);
-    this.drawGlowList(frame, frame.backdrop);
-
-    // Solid models; a hangar thinning out under the launch's reveal is premultiplied over the rest.
-    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.disable(gl.BLEND);
     gl.enable(gl.DEPTH_TEST);
     gl.depthFunc(gl.LEQUAL);
-    const standing = [...frame.base, ...frame.bodies.filter((body) => !isHull(body))];
-    this.drawMeshes(frame, standing);
-    if (frame.reflections.length > 0) {
-      this.drawReflections(frame);
-      // The mirror images lie under the decks: their depth goes, and the solids' comes back.
-      gl.colorMask(false, false, false, false);
+    gl.depthMask(true);
+    const chosen = frame.heroes.find((hero) => hero.chosen);
+    if (chosen) {
+      const { toShade } = heroCamera(view, frame.light, chosen.place, dpr);
+      this.pass.castShadow(heroKey(toShade, chosen.centre, SHADOW_REACH), this.ship(chosen));
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, width, height);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clearDepth(1);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+
+    const { reveal } = frame;
+    if (frame.veil > 0) {
+      this.drawStage(frame, dpr, chosen);
+      if (reveal) {
+        this.openHole(frame, reveal);
+      }
+    }
+    if (chosen && (reveal || frame.veil === 0)) {
+      // Over the play it flies into, the pilot's ship is all that is left of the stage.
       gl.clear(gl.DEPTH_BUFFER_BIT);
-      this.drawMeshes(frame, standing);
-      gl.colorMask(true, true, true, true);
+      this.drawShip(frame, chosen, dpr);
     }
-    this.drawMeshes(frame, frame.bodies.filter(isHull));
-
-    // Lines and decals test against the models but leave depth alone.
+    gl.enable(gl.DEPTH_TEST);
     gl.depthMask(false);
-    gl.enable(gl.BLEND);
-    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    const line = this.lineProgram;
-    gl.useProgram(line.program);
-    gl.uniformMatrix4fv(line.uniforms['u_viewProjection'] ?? null, false, view.viewProjection);
-    gl.uniform2f(line.uniforms['u_viewport'] ?? null, view.width, view.height);
-    gl.uniform4fv(line.uniforms['u_ink'] ?? null, packInk(frame.ink, this.inkData));
-    gl.uniform4fv(line.uniforms['u_lights'] ?? null, frame.ink.lights);
-    gl.uniform1i(line.uniforms['u_lightCount'] ?? null, frame.ink.lightCount);
-    gl.uniform1f(line.uniforms['u_grid'] ?? null, 0);
-    gl.uniform4f(line.uniforms['u_plane'] ?? null, 1, 0, 1, 0);
-    gl.uniform2f(line.uniforms['u_offset'] ?? null, frame.floor.x, frame.floor.y);
-    gl.uniform1f(line.uniforms['u_reach'] ?? null, FLOOR_INK.reach);
-    gl.bindVertexArray(this.floor.vao);
-    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.floor.count);
-    gl.uniform1f(line.uniforms['u_grid'] ?? null, 1);
-    gl.uniform1f(line.uniforms['u_reach'] ?? null, 2);
-    for (const grid of frame.grids) {
-      const lines = this.grids.get(grid.lines);
-      if (!lines) {
-        continue;
-      }
-      gl.uniform4f(
-        line.uniforms['u_gridColor'] ?? null,
-        GRID_COLOR[0],
-        GRID_COLOR[1],
-        GRID_COLOR[2],
-        grid.alpha
-      );
-      gl.uniform4f(
-        line.uniforms['u_plane'] ?? null,
-        Math.cos(grid.angle),
-        Math.sin(grid.angle),
-        grid.radius,
-        grid.z
-      );
-      gl.uniform2f(line.uniforms['u_offset'] ?? null, grid.x, grid.y);
-      gl.bindVertexArray(lines.vao);
-      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, lines.count);
-    }
-
-    const decal = this.decalProgram;
-    gl.useProgram(decal.program);
-    gl.uniformMatrix4fv(decal.uniforms['u_viewProjection'] ?? null, false, view.viewProjection);
-    gl.bindVertexArray(this.decalVao);
-    // Contact shadows darken the pads under the hulls (the depth test keeps them off the
-    // hulls), keeping the canvas's own coverage; light decals add on top.
-    gl.blendFuncSeparate(gl.ZERO, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
-    gl.uniform1f(decal.uniforms['u_shadow'] ?? null, 1);
-    for (const item of frame.decals) {
-      if (item.shadow === true) {
-        this.drawDecal(item);
-      }
-    }
-    gl.blendFunc(gl.ONE, gl.ONE);
-    gl.uniform1f(decal.uniforms['u_shadow'] ?? null, 0);
-    for (const item of frame.decals) {
-      if (item.shadow !== true) {
-        this.drawDecal(item);
-      }
-    }
-
-    // Engine light sits on top: a nozzle glow is a billboard, not a solid to be clipped.
-    gl.disable(gl.DEPTH_TEST);
-    this.drawGlowList(frame, frame.streaks);
-    if (frame.flash > 0.002) {
-      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-      gl.useProgram(this.flashProgram.program);
-      gl.uniform4f(
-        this.flashProgram.uniforms['u_flash'] ?? null,
-        FLASH_COLOR[0],
-        FLASH_COLOR[1],
-        FLASH_COLOR[2],
-        Math.min(1, frame.flash)
-      );
-      gl.bindVertexArray(this.decalVao);
-      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-    }
+    this.drawGlowList(frame, frame.wake);
     gl.depthMask(true);
     gl.bindVertexArray(null);
   }
 
-  private drawMeshes(frame: StageFrame, instances: readonly StageMeshInstance[]): void {
+  /** Everything but the chosen ship's own light; the ship too, unless a reveal has to clear it. */
+  private drawStage(frame: StageFrame, dpr: number, chosen: StageHero | undefined): void {
     const gl = this.gl;
     const { view } = frame;
-    for (const program of [this.meshProgram, this.rockProgram]) {
-      const rocks = program === this.rockProgram;
-      const drawn = instances.filter((instance) => (instance.mineral !== undefined) === rocks);
-      if (drawn.length === 0) {
-        continue;
+    gl.disable(gl.DEPTH_TEST);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    this.drawSky(frame);
+    this.drawGlows(frame, this.starData, this.starData.length / GLOW_FLOATS);
+    this.drawGlowList(frame, frame.backdrop);
+    gl.enable(gl.DEPTH_TEST);
+    if (chosen) {
+      this.drawPad(frame, chosen, dpr, true);
+    }
+    for (const hero of frame.heroes) {
+      if (!hero.chosen) {
+        this.drawPad(frame, hero, dpr, false);
       }
-      gl.useProgram(program.program);
-      gl.uniformMatrix4fv(program.uniforms['u_viewProjection'] ?? null, false, view.viewProjection);
-      gl.uniformMatrix3fv(program.uniforms['u_lightFrame'] ?? null, false, view.lightFrame);
-      gl.uniform1f(program.uniforms['u_fresnel'] ?? null, frame.fresnel);
-      gl.uniform3f(program.uniforms['u_eye'] ?? null, view.eye[0], view.eye[1], view.eye[2]);
-      gl.uniform4f(program.uniforms['u_deck'] ?? null, 0, 0, 0, 0);
-      for (const instance of drawn) {
-        this.drawMesh(program, instance);
+    }
+    this.drawFoundry(frame, dpr);
+    this.drawRocks(frame);
+    for (const hero of frame.heroes) {
+      if (hero.shown && !(hero.chosen && frame.reveal)) {
+        this.drawShip(frame, hero, dpr);
+      }
+    }
+    // Lines, floor light and glows test against the models but leave depth alone.
+    gl.depthMask(false);
+    this.drawLines(frame);
+    gl.blendFunc(gl.ONE, gl.ONE);
+    gl.useProgram(this.decal.program);
+    gl.uniformMatrix4fv(this.decal.at.u_viewProjection, false, view.viewProjection);
+    gl.bindVertexArray(this.decalVao);
+    for (const item of frame.decals) {
+      this.drawDecal(item);
+    }
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    this.drawGlowList(frame, frame.streaks);
+    gl.depthMask(true);
+  }
+
+  private drawShip(frame: StageFrame, hero: StageHero, dpr: number): void {
+    const camera = heroCamera(frame.view, frame.light, hero.place, dpr);
+    const body = this.ship(hero);
+    this.pass.layDepth(camera, body);
+    this.pass.draw(camera, { ...hero, alpha: 1, unshadowed: !hero.chosen }, body);
+  }
+
+  /** The nebula over the whole shot, and the moon in it. */
+  private drawSky({ view, moon }: StageFrame): void {
+    const gl = this.gl;
+    gl.bindVertexArray(this.decalVao);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, this.domeMap);
+    gl.useProgram(this.dome.program);
+    gl.uniform1i(this.dome.at.u_picture, 0);
+    gl.uniform2f(this.dome.at.u_viewport, view.width, view.height);
+    gl.uniform4f(this.dome.at.u_box, 0, 0, view.width, view.height);
+    gl.uniformMatrix3fv(this.dome.at.u_rays, false, Float32Array.from(skyRays(view).flat()));
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    if (moon) {
+      const half = moon.radius / MOON.disc;
+      gl.bindTexture(gl.TEXTURE_2D, this.moonMap);
+      gl.useProgram(this.moon.program);
+      gl.uniform1i(this.moon.at.u_picture, 0);
+      gl.uniform2f(this.moon.at.u_viewport, view.width, view.height);
+      gl.uniform4f(this.moon.at.u_box, moon.x - half, moon.y - half, half * 2, half * 2);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    }
+  }
+
+  /** Clear the stage out of the circle play already shows through. */
+  private openHole({ view }: StageFrame, reveal: StageReveal): void {
+    const gl = this.gl;
+    const { x, y, radius, edge } = reveal;
+    gl.disable(gl.DEPTH_TEST);
+    gl.blendFunc(gl.ZERO, gl.ONE_MINUS_SRC_ALPHA);
+    gl.useProgram(this.hole.program);
+    gl.uniform2f(this.hole.at.u_viewport, view.width, view.height);
+    gl.uniform4f(this.hole.at.u_box, x - radius, y - radius, radius * 2, radius * 2);
+    gl.uniform2f(this.hole.at.u_hole, 1, edge / Math.max(1, radius));
+    gl.bindVertexArray(this.decalVao);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.enable(gl.DEPTH_TEST);
+  }
+
+  private ship(hero: StageHero) {
+    return shipBody(this.models.ships[hero.kit], hero.ship, hero.stowed);
+  }
+
+  /** A pad, and under the chosen ship its mirror image in the polished deck. */
+  private drawPad(frame: StageFrame, hero: StageHero, dpr: number, mirrored: boolean): void {
+    const gl = this.gl;
+    const camera = heroCamera(frame.view, frame.light, hero.place, dpr);
+    const pad = setBody(this.models.pads[hero.kit], hero.pad);
+    const { whole } = this.models.ships[hero.kit];
+    const show = {
+      ...hero,
+      mood: hero.padMood,
+      alpha: 1,
+      unshadowed: !hero.chosen,
+      standing: { grid: whole, toModel: toModel(hero.ship) },
+    };
+    this.pass.draw(camera, show, pad);
+    if (mirrored) {
+      // The image lies below the deck: it needs a depth of its own, then the pad's comes back.
+      gl.clear(gl.DEPTH_BUFFER_BIT);
+      this.pass.draw(camera, { ...hero, alpha: 1, mirror: true }, this.ship(hero));
+      gl.clear(gl.DEPTH_BUFFER_BIT);
+      this.pass.layDepth(camera, pad);
+    }
+  }
+
+  private drawFoundry(frame: StageFrame, dpr: number): void {
+    const { place, mood, glow } = frame.foundry;
+    const model = heroModel(place, {
+      x: place.x,
+      y: place.y,
+      z: 0.3 * place.scale,
+      // Fore along the hero space's own x.
+      heading: -place.azimuth,
+      roll: 0,
+      pitch: 0,
+      scale: place.scale,
+    });
+    this.pass.draw(
+      heroCamera(frame.view, frame.light, place, dpr),
+      {
+        identity: GRID_COLOR,
+        glow,
+        mood,
+        deck: { spacing: 1, ringRadius: 0, ringStrength: 0 },
+        alpha: 1,
+        unshadowed: true,
+      },
+      setBody(this.models.foundry, model)
+    );
+  }
+
+  private drawRocks(frame: StageFrame): void {
+    if (frame.rocks.length === 0) {
+      return;
+    }
+    const gl = this.gl;
+    const { program, at } = this.rock;
+    gl.useProgram(program);
+    gl.uniformMatrix4fv(at.u_viewProjection, false, frame.view.viewProjection);
+    gl.uniformMatrix3fv(at.u_lightFrame, false, frame.view.lightFrame);
+    gl.uniform1f(at.u_fresnel, frame.fresnel);
+    gl.uniform1f(at.u_alpha, 1);
+    for (const rock of frame.rocks) {
+      const mesh = this.rocks.get(rock.mesh);
+      if (mesh) {
+        gl.uniformMatrix4fv(at.u_model, false, rock.model);
+        gl.uniformMatrix3fv(at.u_rotation, false, rock.normal);
+        gl.uniform2f(at.u_look, rock.glow, rock.mineral);
+        gl.bindVertexArray(mesh.vao);
+        gl.drawArrays(gl.TRIANGLES, 0, mesh.count);
       }
     }
   }
 
-  /**
-   * Each hull mirrored in the deck below it. Its own depth is laid first, so the translucent
-   * image shows its nearest face only.
-   */
-  private drawReflections(frame: StageFrame): void {
+  private drawLines(frame: StageFrame): void {
     const gl = this.gl;
-    const program = this.meshProgram;
-    gl.useProgram(program.program);
-    for (const { body, deck } of frame.reflections) {
-      gl.uniform4f(program.uniforms['u_deck'] ?? null, deck[0], deck[1], deck[2], deck[3]);
-      gl.depthMask(true);
-      gl.clear(gl.DEPTH_BUFFER_BIT);
-      gl.colorMask(false, false, false, false);
-      this.drawMesh(program, body, true);
-      gl.colorMask(true, true, true, true);
-      this.drawMesh(program, body);
+    const { view, ink } = frame;
+    const { program, at } = this.line;
+    gl.useProgram(program);
+    gl.uniformMatrix4fv(at.u_viewProjection, false, view.viewProjection);
+    gl.uniform2f(at.u_viewport, view.width, view.height);
+    gl.uniform4fv(at.u_ink, packInk(ink, this.inkData));
+    gl.uniform4fv(at.u_lights, ink.lights);
+    gl.uniform1i(at.u_lightCount, ink.lightCount);
+    gl.uniform1f(at.u_grid, 0);
+    gl.uniform4f(at.u_plane, 1, 0, 1, 0);
+    gl.uniform2f(at.u_offset, frame.floor.x, frame.floor.y);
+    gl.uniform1f(at.u_reach, FLOOR_INK.reach);
+    gl.bindVertexArray(this.floor.vao);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.floor.count);
+    gl.uniform1f(at.u_grid, 1);
+    gl.uniform1f(at.u_reach, 2);
+    for (const grid of frame.grids) {
+      const lines = this.grids.get(grid.lines);
+      if (lines && grid.alpha > 0.01) {
+        gl.uniform4f(at.u_gridColor, ...GRID_COLOR, grid.alpha);
+        gl.uniform4f(at.u_plane, Math.cos(grid.angle), Math.sin(grid.angle), grid.radius, grid.z);
+        gl.uniform2f(at.u_offset, grid.x, grid.y);
+        gl.bindVertexArray(lines.vao);
+        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, lines.count);
+      }
     }
-    gl.depthMask(true);
   }
 
   private drawDecal(item: StageDecal): void {
     const gl = this.gl;
-    const uniforms = this.decalProgram.uniforms;
-    gl.uniform4f(uniforms['u_decal'] ?? null, item.x, item.y, item.z, item.ring + item.width * 1.8);
-    gl.uniform2f(uniforms['u_shape'] ?? null, item.ring, item.width);
-    gl.uniform4f(
-      uniforms['u_color'] ?? null,
-      item.color[0],
-      item.color[1],
-      item.color[2],
-      item.intensity
-    );
+    const { at } = this.decal;
+    gl.uniform4f(at.u_decal, item.x, item.y, item.z, item.ring + item.width * 1.8);
+    gl.uniform2f(at.u_shape, item.ring, item.width);
+    gl.uniform4f(at.u_color, ...item.color, item.intensity);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
 
   private drawGlowList(frame: StageFrame, glows: readonly StageStreak[]): void {
-    const count = Math.min(MAX_GLOWS, glows.length);
-    for (let i = 0; i < count; i++) {
-      this.packGlow(this.glowData, i, glows[i] as StageStreak);
+    if (glows.length > MAX_GLOWS) {
+      throw new Error(`The stage draws at most ${MAX_GLOWS} glows at once, not ${glows.length}`);
     }
-    this.drawGlows(frame, this.glowData, count, 1);
+    for (const [i, glow] of glows.entries()) {
+      this.packGlow(this.glowData, i, glow);
+    }
+    this.drawGlows(frame, this.glowData, glows.length);
   }
 
-  private drawGlows(frame: StageFrame, data: Float32Array, count: number, gain: number): void {
-    if (count === 0 || gain <= 0) {
+  private drawGlows(frame: StageFrame, data: Float32Array, count: number): void {
+    if (count === 0) {
       return;
     }
     const gl = this.gl;
-    const glow = this.glowProgram;
-    gl.useProgram(glow.program);
-    gl.uniformMatrix4fv(
-      glow.uniforms['u_viewProjection'] ?? null,
-      false,
-      frame.view.viewProjection
-    );
-    gl.uniform2f(glow.uniforms['u_viewport'] ?? null, frame.view.width, frame.view.height);
-    gl.uniform1f(glow.uniforms['u_focal'] ?? null, frame.view.focalPx);
-    gl.uniform1f(glow.uniforms['u_gain'] ?? null, gain);
+    const { program, at } = this.glow;
+    gl.useProgram(program);
+    gl.uniformMatrix4fv(at.u_viewProjection, false, frame.view.viewProjection);
+    gl.uniform2f(at.u_viewport, frame.view.width, frame.view.height);
+    gl.uniform1f(at.u_focal, frame.view.focalPx);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.glowBuffer);
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, data, 0, count * GLOW_FLOATS);
     gl.bindVertexArray(this.glowVao);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
   }
 
-  private drawMesh(program: Program, instance: StageMeshInstance, depth = false): void {
-    const gl = this.gl;
-    const buffers = this.meshes.get(instance.mesh);
-    if (!buffers) {
-      return;
-    }
-    const uniforms = program.uniforms;
-    gl.uniformMatrix4fv(uniforms['u_model'] ?? null, false, instance.model);
-    gl.uniformMatrix3fv(uniforms['u_rotation'] ?? null, false, instance.normal);
-    gl.uniform3f(
-      uniforms['u_identity'] ?? null,
-      instance.identity[0],
-      instance.identity[1],
-      instance.identity[2]
-    );
-    gl.uniform4f(
-      uniforms['u_look'] ?? null,
-      instance.albedo,
-      instance.gloss,
-      instance.glow,
-      // Rocks take play's rock rim and carry their mineral id in its place.
-      instance.mineral ?? instance.rim
-    );
-    const alpha = Math.min(1, Math.max(0, instance.alpha ?? 1));
-    gl.uniform1f(uniforms['u_alpha'] ?? null, alpha);
-    gl.depthMask(depth || alpha >= 0.999);
-    gl.bindVertexArray(buffers.vao);
-    gl.drawArrays(gl.TRIANGLES, 0, buffers.count);
-  }
-
   dispose(): void {
     const gl = this.gl;
-    for (const buffers of this.meshes.values()) {
-      gl.deleteBuffer(buffers.buffer);
-      gl.deleteVertexArray(buffers.vao);
+    this.pass.dispose();
+    for (const mesh of this.rocks.values()) {
+      gl.deleteBuffer(mesh.buffer);
+      gl.deleteVertexArray(mesh.vao);
     }
     for (const lines of [this.floor, ...this.grids.values()]) {
       for (const buffer of lines.buffers) {
@@ -844,19 +825,23 @@ export class GlStageRenderer {
       }
       gl.deleteVertexArray(lines.vao);
     }
+    gl.deleteTexture(this.domeMap);
+    gl.deleteTexture(this.moonMap);
     gl.deleteBuffer(this.quad);
     gl.deleteBuffer(this.glowBuffer);
     gl.deleteVertexArray(this.glowVao);
     gl.deleteVertexArray(this.decalVao);
-    for (const program of [
-      this.meshProgram,
-      this.rockProgram,
-      this.lineProgram,
-      this.glowProgram,
-      this.decalProgram,
-      this.flashProgram,
-    ]) {
-      gl.deleteProgram(program.program);
+    const programs: readonly GlProgram<string>[] = [
+      this.rock,
+      this.line,
+      this.glow,
+      this.decal,
+      this.dome,
+      this.moon,
+      this.hole,
+    ];
+    for (const { program } of programs) {
+      gl.deleteProgram(program);
     }
   }
 }

@@ -221,6 +221,26 @@ itself, and nearly every other set it won. So in round 6:
   its sides and rear, or it loses its close-up again.
 - Then the room: darker, softer floor, so the ship is the only crisp thing.
 
+## Sound after its round 9 (2026-12-23)
+
+Round 9 scored 6 (round 8: 6.3), won 5 and tied 1 of 9. The score has moved
+less than half a point in two rounds, so round 10 stops adding and fixes the
+balance of what is there, in this order:
+
+1. The break is the biggest thing in mining. Today the last laser hit is 2.5 dB
+   LOUDER than the break it leads to. Hits keep their sub back and stop growing;
+   the break measures 5 to 6 dB above the last hit over 200 ms, with a longer
+   tail, and 8 dB above the mix in a crowded field.
+2. The danger score lets go 4 to 6 s after the last threat, and steps back when
+   a menu is open.
+3. The pilot's own breaks beat a crewmate's; pickups share one capped voice.
+4. Cruise gets a tune and a bass line: it is where players spend their time.
+5. Weight below 120 Hz also lives at 150 to 400 Hz, for phone speakers.
+
+Measure each of these on a real recording of play (GitHub recording is
+allowed), before and after, with one script, and keep that script in the
+harness so that every later round and critic uses the same ruler.
+
 ## Cleaning up the shared scratchpad
 
 Every agent works in one scratchpad. Keep your files in one folder named after your job, and at the end delete that one folder by its full path. Never delete by pattern: on 2026-12-23 `rm -rf r4*` took the round-4 audio folder (451 MB) and other agents' logs with it, and nothing could bring them back. List a folder before you delete it, and leave what you did not make.

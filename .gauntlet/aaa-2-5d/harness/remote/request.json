@@ -2,15 +2,15 @@
   "kind": "capture",
   "jobs": [
     {
-      "id": "phone-mine-damage",
+      "id": "phone-take-damage",
       "profile": "phone",
-      "scenario": "mine-damage",
-      "runner": "macos-15",
+      "scenario": "take-damage",
+      "runner": "ubuntu-24.04",
       "minutes": 15
     }
   ],
   "stackArgs": [],
   "captureArgs": [],
-  "drawCrew": false,
+  "drawCrew": true,
   "target": "7be856109b963a6e939aed6f6c6f3ba8bca23c9a"
 }

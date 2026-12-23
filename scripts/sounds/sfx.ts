@@ -459,14 +459,6 @@ function impactDebris(mineral: Mineral, variant: number): Stereo {
       const pebbles = crackle(span, 90, rng);
       filter(pebbles, 'bandpass', 1100, 1.5);
       mixStereo(bus, widen(shape(pebbles, fall), 1, seed + 1), 0.02, 1.2);
-      for (let k = 0; k < 9; k++) {
-        // Stones skipping to rest, each a dull knock of its own.
-        const knock = noise(0.06, rng);
-        filter(knock, 'bandpass', rng.range(500, 1500), 3);
-        shape(knock, strike(0.0005, rng.range(0.008, 0.02)));
-        const at = length * (k / 9) ** 1.4 + rng.range(0, 0.03);
-        place(bus, knock, at, 1.5 * Math.exp(-at / (length * 0.6)), rng.range(-0.85, 0.85));
-      }
       const dust = noise(span, rng, 'pink');
       filter(dust, 'lowpass', (t) => 300 + 2400 * Math.exp(-t * 3), 0.7);
       mixStereo(bus, widen(shape(dust, fall), 1, seed + 2), 0, 0.35);
@@ -474,10 +466,10 @@ function impactDebris(mineral: Mineral, variant: number): Stereo {
       for (let k = 0; k < 8; k++) {
         const f = rng.range(900, 3200);
         const clink = modes(
-          0.6,
+          0.35,
           [
-            { frequency: f, gain: 0.5, decay: 0.16 },
-            { frequency: f * 2.71, gain: 0.3, decay: 0.08 },
+            { frequency: f, gain: 0.5, decay: 0.07 },
+            { frequency: f * 2.71, gain: 0.3, decay: 0.035 },
           ],
           rng
         );
@@ -491,7 +483,7 @@ function impactDebris(mineral: Mineral, variant: number): Stereo {
     } else if (mineral === 'ice') {
       for (let k = 0; k < 14; k++) {
         const tick = oscillator(0.08, rng.range(2400, 7200), 'sine', rng.next());
-        shape(tick, strike(0.0003, rng.range(0.015, 0.06)));
+        shape(tick, strike(0.0003, rng.range(0.008, 0.025)));
         const at = length * (k / 14) ** 1.5 + rng.range(0, 0.015);
         place(bus, tick, at, 0.4 * Math.exp(-at / (length * 0.4)), rng.range(-0.9, 0.9));
       }
@@ -1535,25 +1527,28 @@ function warning(): Stereo {
 }
 
 /** A trap arming nearby: a fast, rising two-tone pulse with a hard edge, readable under combat. */
-function trapWarning(): Stereo {
-  return oneShot(1.3, 13400, SMALL_ROOM, (bus, rng) => {
-    for (let pulse = 0; pulse < 4; pulse++) {
-      const midi = pulse % 2 === 0 ? 76 : 83;
-      const tone = oscillator(0.12, (t) => midiHz(midi) * (1 + (0.04 * t) / 0.12), 'square', 0);
-      filter(tone, 'lowpass', 3200, 1.2);
-      shape(
-        tone,
-        envelope([
-          [0, 0],
-          [0.004, 1],
-          [0.09, 0.8],
-          [0.12, 0],
-        ])
-      );
-      place(bus, tone, pulse * 0.15, 0.32, pulse % 2 === 0 ? -0.25 : 0.25);
-      place(bus, crack(rng, 0.02, 0.002, 5000), pulse * 0.15, 0.2, 0);
-    }
-    place(bus, subDrop(0.5, 160, 60, 0.02, 0.1), 0, 0.6, 0);
+function threatTone(): Stereo {
+  return oneShot(0.26, 13400, SMALL_ROOM, (bus, rng) => {
+    // Two stacked notes a fourth apart, hard-edged and dry: it has to cut through a fight on a
+    // phone speaker, and leave room for the next one sixty milliseconds later.
+    const seconds = 0.1;
+    const pip = sum(seconds, [
+      [oscillator(seconds, (t) => midiHz(76) * (1 + (0.05 * t) / seconds), 'square', 0), 0.55],
+      [oscillator(seconds, (t) => midiHz(81) * (1 + (0.05 * t) / seconds), 'saw', 0), 0.35],
+      [oscillator(seconds, midiHz(64), 'triangle', 0), 0.5],
+    ]);
+    filter(pip, 'lowpass', 4200, 1.1);
+    shape(
+      pip,
+      envelope([
+        [0, 0],
+        [0.003, 1],
+        [0.05, 0.75],
+        [seconds, 0],
+      ])
+    );
+    place(bus, pip, 0, 0.5, 0);
+    place(bus, crack(rng, 0.015, 0.0015, 5200), 0, 0.22, 0);
   });
 }
 
@@ -1987,7 +1982,7 @@ export const SFX_RECIPES: Record<SfxAssetId, (variant: number) => Stereo> = {
   'select-hauler': () => selectHauler(),
   'launch-ignition': () => launchIgnition(),
   warning: () => warning(),
-  'trap-warning': () => trapWarning(),
+  'threat-tone': () => threatTone(),
   'engine-scout': () => engineLoop(false),
   'engine-hauler': () => engineLoop(true),
   'pass-by': (v) => passBy(v),

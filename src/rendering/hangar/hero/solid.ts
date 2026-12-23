@@ -58,6 +58,14 @@ export const HERO = {
   carbon: 16,
   /** The scorched wall inside a bell: its facet tone says how near the throat, and it glows there. */
   bore: 17,
+  /** The crew's color on small hardware: smooth enamel, no hull plates. */
+  enamel: 18,
+  /** White enamel on small hardware. */
+  bone: 19,
+  /** A solar cell: deep blue glass. */
+  cell: 20,
+  /** Coated optics: a dark, sharp mirror. */
+  lens: 21,
 } as const;
 export type HeroMaterial = (typeof HERO)[keyof typeof HERO];
 
@@ -538,6 +546,49 @@ export class Solid {
       material,
       { sides, crease: ROUND }
     );
+  }
+
+  /**
+   * A curved plate standing `lift` off a round body: from `along[0]` to `along[1]` on the axis
+   * from `origin` along `dir`, over the angles `sweep` (degrees), on radii `radius[0]` to
+   * `radius[1]`. Its sides fall to the body, so neighbours meet in a real groove.
+   */
+  shell(
+    origin: Vec3,
+    dir: Vec3,
+    along: Vec2,
+    radius: Vec2,
+    sweep: Vec2,
+    lift: number,
+    material: HeroMaterial
+  ): void {
+    const axis = unit(dir);
+    const [up, side] = frameOf(axis);
+    const steps = Math.max(2, Math.ceil(Math.abs(sweep[1] - sweep[0]) / 9));
+    const points: Vec3[] = [];
+    for (let k = 0; k <= steps; k++) {
+      const angle = ((sweep[0] + ((sweep[1] - sweep[0]) * k) / steps) * Math.PI) / 180;
+      const out = add(scaleOf(up, Math.cos(angle)), side, Math.sin(angle));
+      for (const [end, off] of [
+        [0, -0.002],
+        [0, lift],
+        [1, lift],
+        [1, -0.002],
+      ] as const) {
+        points.push(add(add(origin, axis, along[end]), out, radius[end] + off));
+      }
+    }
+    const faces: Face[] = [
+      { at: [0, 1, 2, 3], material },
+      { at: [0, 1, 2, 3].map((i) => steps * 4 + i), material },
+    ];
+    for (let k = 0; k < steps; k++) {
+      for (let i = 0; i < 3; i++) {
+        const a = k * 4 + i;
+        faces.push({ at: [a, a + 1, a + 5, a + 4], material });
+      }
+    }
+    this.mesh(points, faces);
   }
 
   /** A pipe or hose curving through `points`. */

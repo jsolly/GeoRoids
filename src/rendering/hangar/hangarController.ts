@@ -21,6 +21,7 @@ import {
   buildItemModel,
   type HangarItemModel,
   type HangarModel,
+  mountOf,
   STAGE_FLOOR_Z,
   type StagePart,
 } from './hangarModel';
@@ -123,13 +124,6 @@ interface Callout {
   left: number;
   top: number;
   width: number;
-}
-
-/** The module slot a part fills, or null for the fixed hull. */
-function moduleSlot(part: StagePart | undefined): LoadoutSlot | null {
-  return part && part.slot !== 'core' && part.slot !== 'gear' && part.slot !== 'tool'
-    ? part.slot
-    : null;
 }
 
 export class HangarStageController {
@@ -335,7 +329,7 @@ export class HangarStageController {
   /** The module slot under a point on the stage, or null over the hull or empty space. */
   private slotAt(x: number, y: number): LoadoutSlot | null {
     const index = this.pick(x, y);
-    return moduleSlot(index === null ? undefined : this.stage.parts[index]);
+    return mountOf(index === null ? undefined : this.stage.parts[index]);
   }
 
   private pick(x: number, y: number): number | null {
@@ -349,7 +343,7 @@ export class HangarStageController {
     }
     const before = this.stage.hovered === null ? null : this.stage.parts[this.stage.hovered]?.slot;
     this.stage.hovered = index;
-    const slot = moduleSlot(index === null ? undefined : this.stage.parts[index]);
+    const slot = mountOf(index === null ? undefined : this.stage.parts[index]);
     if (!this.dragging) {
       this.host.style.cursor = slot === null ? 'grab' : 'pointer';
     }
@@ -494,13 +488,13 @@ export class HangarStageController {
    */
   private callouts({ view, poses }: HangarFrame, clear: Rect): Callout[] {
     const { exploded, selectedSlot, hovered, hoverSlot, parts } = this.stage;
-    const hoveredSlot = moduleSlot(hovered === null ? undefined : parts[hovered]);
+    const hoveredSlot = mountOf(hovered === null ? undefined : parts[hovered]);
     const seen = new Set<LoadoutSlot>();
     const callouts: Callout[] = [];
     const p = { x: 0, y: 0, depth: 0 };
     // The model's own parts come first, so a part leaving in a swap never takes the name.
     for (const [index, part] of parts.entries()) {
-      const slot = moduleSlot(part);
+      const slot = mountOf(part);
       const pose = poses[index];
       if (slot === null || part.moduleId === null || !pose || seen.has(slot)) {
         continue;

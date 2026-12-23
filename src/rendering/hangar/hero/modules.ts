@@ -592,13 +592,7 @@ export function laser(s: Solid, id: ShipModuleId): void {
 }
 
 /** A dish facing +x with its back structure. `depth` is how far the rim stands ahead of the hub. */
-function dish(
-  s: Solid,
-  radius: number,
-  depth: number,
-  sides: number,
-  front: typeof ceramic | typeof foil
-): void {
+function dish(s: Solid, radius: number, depth: number, sides: number, front: HeroMaterial): void {
   const curve = [0.12, 0.36, 0.6, 0.82, 1].map((r) => [r * r * depth, r * radius] as const);
   s.turned(
     [0, 0, 0],
@@ -678,7 +672,7 @@ function surveyArray(s: Solid): void {
   );
   s.rod([0.074, -0.04, 0.1], [0.074, 0.04, 0.1], 0.01, steel);
   s.within({ at: [0.092, 0, 0.102], turn: [0, -26, 0] }, () => {
-    dish(s, 0.108, 0.045, 20, ceramic);
+    dish(s, 0.108, 0.045, 28, HERO.bone);
     for (let k = 0; k < 3; k++) {
       const angle = (k / 3) * Math.PI * 2 + Math.PI / 2;
       s.rod(

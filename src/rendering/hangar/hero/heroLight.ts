@@ -161,9 +161,9 @@ const FINISH: Readonly<Record<HeroMaterial, Finish>> = {
     glow: 0,
   },
   [HERO.foil]: {
-    base: [0.82, 0.56, 0.2],
-    metal: 1,
-    rough: 0.2,
+    base: [0.86, 0.58, 0.2],
+    metal: 0.72,
+    rough: 0.3,
     coat: 0,
     chip: 0,
     plates: 0,
@@ -201,6 +201,42 @@ const FINISH: Readonly<Record<HeroMaterial, Finish>> = {
     metal: 0.5,
     rough: 0.62,
     coat: 0,
+    chip: 0,
+    plates: 0,
+    glow: 0,
+  },
+  [HERO.enamel]: {
+    base: [0.56, 0.56, 0.58],
+    metal: 0,
+    rough: 0.4,
+    coat: 0.7,
+    chip: 0.9,
+    plates: 0,
+    glow: 0,
+  },
+  [HERO.bone]: {
+    base: [0.66, 0.65, 0.61],
+    metal: 0,
+    rough: 0.5,
+    coat: 0.35,
+    chip: 0.7,
+    plates: 0,
+    glow: 0,
+  },
+  [HERO.cell]: {
+    base: [0.012, 0.028, 0.105],
+    metal: 0.25,
+    rough: 0.2,
+    coat: 0.55,
+    chip: 0,
+    plates: 0,
+    glow: 0,
+  },
+  [HERO.lens]: {
+    base: [0.05, 0.03, 0.09],
+    metal: 0.6,
+    rough: 0.08,
+    coat: 1,
     chip: 0,
     plates: 0,
     glow: 0,
@@ -273,6 +309,9 @@ export const HERO_LIGHT = {
   /** Sheet metal is never quite flat: how far, and how often, a surface wanders. */
   warp: 0.07,
   warpScale: 9,
+  /** Foil is crumpled over its blanket: how far it leans, and how fine the creases are. */
+  crumple: 0.62,
+  crumpleScale: 19,
   /** Width of one tow of carbon twill. */
   weave: 0.0065,
   /** Plates: length and height of the courses, seam half-width, rivet pitch and radius. */
@@ -305,7 +344,7 @@ export const HERO_LIGHT = {
   /** The share of the low-key fire's edge light that washes over whole faces. */
   warmWash: 0.3,
   /** The key: its color and strength on a surface turned full to it, and its highlight's. */
-  keyColor: [2.35, 2.05, 1.66] as Rgb,
+  keyColor: [1.66, 1.46, 1.2] as Rgb,
   keySpecular: 2.6,
   specularMost: 5,
   /**
@@ -335,6 +374,10 @@ export const HERO_LIGHT = {
   /** A module under the pointer. */
   highlightFill: 0.012,
   highlightEdge: 0.15,
+  /** A module held up for comparison: how much of its own surface goes, its glow and its lit edges. */
+  ghostClear: 0.62,
+  ghostFill: 0.05,
+  ghostLine: 0.9,
   /** Seat flash: a hot collar at the mount, not the whole part. */
   flashColor: [2.4, 1.9, 1.2] as Rgb,
   flashReach: 0.13,
@@ -435,6 +478,7 @@ export interface HeroSurface {
   open: number;
   identity: Readonly<Rgb>;
   glow: number;
+  /** Hover light to 1; past 1 the part is a module held up for comparison. */
   highlight: number;
   /** Seat flash, already falling off with distance from the mount. */
   flash: number;
@@ -649,9 +693,9 @@ export interface HeroMood {
   readonly hazeShare: number;
 }
 
-/** The hangar: every light at full, nothing from below. */
+/** The hangar: one strong key over the turntable, nothing from below. */
 export const OPEN_MOOD: HeroMood = {
-  key: 1,
+  key: 1.42,
   fill: 1,
   rim: 1,
   warm: 1,
@@ -668,6 +712,8 @@ export const OPEN_MOOD: HeroMood = {
 export function shadeHero(s: HeroSurface, deck: DeckState, mood: HeroMood, out: Rgb): Rgb {
   const L = HERO_LIGHT;
   const finish = FINISH[s.material];
+  const lit = Math.min(1, s.highlight);
+  const ghost = Math.max(0, s.highlight - 1);
   if (finish.glow > 0) {
     rotate(s.turn, s.n, world);
     rotate(s.toShade, world, shade);
@@ -690,7 +736,7 @@ export function shadeHero(s: HeroSurface, deck: DeckState, mood: HeroMood, out: 
   const tone = 0.94 + s.tone * 0.12;
   for (const c of C) {
     base[c] =
-      (s.material === HERO.paint
+      (s.material === HERO.paint || s.material === HERO.enamel
         ? s.identity[c] ** L.paintPower * finish.base[c]
         : finish.base[c]) * tone;
     relief[c] = n[c];
@@ -826,6 +872,14 @@ export function shadeHero(s: HeroSurface, deck: DeckState, mood: HeroMood, out: 
         2
     );
   }
+  if (s.material === HERO.foil) {
+    // Creases are straight: the noise is folded, so each patch is a small flat turned its own way.
+    for (const axis of C) {
+      const at = L.crumpleScale;
+      const fold = valueNoise(p[0] * at + axis * 31, p[1] * at, p[2] * at + axis * 17) - 0.5;
+      lean(axis, (Math.abs(fold) * 4 - 0.5) * L.crumple);
+    }
+  }
   // Hard edges are rounded: the normal swings out over them.
   const roundOver = L.bevel + s.pixel * 0.7;
   const swing = s.edge < roundOver ? (1 - s.edge / roundOver) ** 1.5 * L.bevelLean : 0;
@@ -936,7 +990,7 @@ export function shadeHero(s: HeroSurface, deck: DeckState, mood: HeroMood, out: 
       (base[c] * 0.6 + 0.14) * L.warmColor[c] * warmEdge * warmNear * open * mood.warmRim +
       (base[c] + 0.03) * mood.under[c] * ring * (0.35 + 0.65 * open) +
       (base[c] * 0.6 + 0.08) * line * L.edgeGain * open * (0.4 + 0.6 * keyLight) * mood.key +
-      s.identity[c] * s.highlight * (L.highlightFill + L.highlightEdge * (away ** 2 + line * 0.5)) +
+      s.identity[c] * lit * (L.highlightFill + L.highlightEdge * (away ** 2 + line * 0.5)) +
       L.flashColor[c] * s.flash +
       seen[c] * (1 - fresnel);
     if (s.material === HERO.bore) {
@@ -945,6 +999,10 @@ export function shadeHero(s: HeroSurface, deck: DeckState, mood: HeroMood, out: 
     if (s.material === HERO.deck) {
       // A hull standing over the lines hides their light, as it does the key's.
       out[c] += deckLines(p[0], p[1], s.pixel, deck, c) * open * (0.45 + 0.55 * s.key);
+    }
+    if (ghost > 0) {
+      const outline = L.ghostFill + away ** 2 + line * L.ghostLine;
+      out[c] += (s.identity[c] * outline - out[c] * L.ghostClear) * ghost;
     }
     out[c] = haze(tonemapShoulder(out[c]), mood, c);
   }
@@ -1131,7 +1189,8 @@ vec3 deckLines(vec2 at, float pixel, vec3 deck) {
  * p, n: model space; inward: the way in from the nearest hard edge along the surface.
  * turn: model axes into hero space; toShade: hero space into shading axes.
  * mood: key, fill, rim, mirror; under: its color, then the warm lamps' gain; warm: the way to
- * them and how hard they catch edges. The caller applies the mood's haze.
+ * them and how hard they catch edges. A highlight past 1 is a module held up for comparison. The
+ * caller applies the mood's haze.
  */
 vec3 shadeHero(int material, float toneIn, float edge, vec3 p, vec3 n, vec3 inward, mat3 turn, mat3 toShade, vec3 at, vec3 sight,
                vec3 view, float pixel, float key, float open, vec3 identity, float glow,
@@ -1146,7 +1205,7 @@ vec3 shadeHero(int material, float toneIn, float edge, vec3 p, vec3 n, vec3 inwa
   float metal = FINISH_METAL[material];
   float rough = FINISH_ROUGH[material];
   vec3 base = FINISH_BASE[material] * (0.94 + toneIn * 0.12);
-  if (material == ${HERO.paint}) {
+  if (material == ${HERO.paint} || material == ${HERO.enamel}) {
     base *= pow(identity, vec3(${g(L.paintPower)}));
   }
   if (material == ${HERO.heat}) {
@@ -1230,6 +1289,14 @@ vec3 shadeHero(int material, float toneIn, float edge, vec3 p, vec3 n, vec3 inwa
     relief += (valueNoise(p * ${g(L.warpScale)} + vec3(0.0, 50.0, 0.0)) - 0.5) * wander * along_(vec3(0.0, 1.0, 0.0), n)
       + (valueNoise(p * ${g(L.warpScale)} + vec3(90.0, 0.0, 0.0)) - 0.5) * wander * along_(vec3(0.0, 0.0, 1.0), n);
   }
+  if (material == ${HERO.foil}) {
+    vec3 fold = vec3(
+      valueNoise(p * ${g(L.crumpleScale)}),
+      valueNoise(p * ${g(L.crumpleScale)} + vec3(31.0, 0.0, 17.0)),
+      valueNoise(p * ${g(L.crumpleScale)} + vec3(62.0, 0.0, 34.0))) - 0.5;
+    vec3 crease = (abs(fold) * 4.0 - 0.5) * ${g(L.crumple)};
+    relief += crease - n * dot(crease, n);
+  }
   float roundOver = ${g(L.bevel)} + pixel * 0.7;
   float swing = edge < roundOver ? pow(1.0 - edge / roundOver, 1.5) * ${g(L.bevelLean)} : 0.0;
   relief = normalize(relief - inward * swing);
@@ -1287,7 +1354,7 @@ vec3 shadeHero(int material, float toneIn, float edge, vec3 p, vec3 n, vec3 inwa
   if (material == ${HERO.bore}) {
     marks = (${glslVec3(L.boreNear)} * pow(toneIn, 5.0) + ${glslVec3(L.boreFar)} * toneIn * toneIn) * glow;
   }
-  return marks + body * (1.0 - 0.84 * metal) * (1.0 - coatShare)
+  vec3 lit = marks + body * (1.0 - 0.84 * metal) * (1.0 - coatShare)
     + (keyGleam * ${glslVec3(L.keyColor)} + rimGleam * ${glslVec3(L.rimColor)} + warmGleam * ${glslVec3(L.warmColor)}) * fresnel
     + coatGleam * ${glslVec3(L.keyColor)}
     + mirror * fresnel * mirrored
@@ -1296,7 +1363,9 @@ vec3 shadeHero(int material, float toneIn, float edge, vec3 p, vec3 n, vec3 inwa
     + (base * 0.6 + 0.14) * ${glslVec3(L.warmColor)} * warmEdge * warmNear * open * warm.w
     + (base + 0.03) * under.rgb * padRing(at, world) * (0.35 + 0.65 * open)
     + (base * 0.6 + 0.08) * line * ${g(L.edgeGain)} * open * (0.4 + 0.6 * keyLight) * mood.x
-    + identity * highlight * (${g(L.highlightFill)} + ${g(L.highlightEdge)} * (away * away + line * 0.5))
+    + identity * min(highlight, 1.0) * (${g(L.highlightFill)} + ${g(L.highlightEdge)} * (away * away + line * 0.5))
     + ${glslVec3(L.flashColor)} * flash
     + (material == ${HERO.glass} ? cabin(p, sight) * (1.0 - fresnel) : vec3(0.0));
+  float outline = ${g(L.ghostFill)} + away * away + line * ${g(L.ghostLine)};
+  return mix(lit, lit * ${g(1 - L.ghostClear)} + identity * outline, max(0.0, highlight - 1.0));
 }`;

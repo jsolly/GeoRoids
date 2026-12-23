@@ -533,11 +533,14 @@ export class CanvasStageRenderer {
     const started = performance.now();
     const seen = plate.take(frame, subject, hero.chosen ? this.budget : FAR_PIXELS / 2, kept);
     if (hero.chosen) {
-      const took = Math.max(1, performance.now() - started);
-      this.budget = Math.max(
-        BUDGET.least,
-        Math.min(BUDGET.most, this.budget * Math.max(0.7, Math.min(1.08, BUDGET.frameMs / took)))
-      );
+      const took = performance.now() - started;
+      // A clock that has not moved says nothing about how fast this machine is.
+      if (took > 0) {
+        this.budget = Math.max(
+          BUDGET.least,
+          Math.min(BUDGET.most, this.budget * Math.max(0.7, Math.min(1.08, BUDGET.frameMs / took)))
+        );
+      }
     } else {
       this.farKit = hero.kit;
     }

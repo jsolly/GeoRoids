@@ -1049,6 +1049,7 @@
     .crew,
     .partner-tag,
     .turn-cue,
+    .bay :global(.hangar-key),
     .bay :global(.ship-spec) {
       display: none;
     }

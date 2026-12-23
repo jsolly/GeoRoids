@@ -24,6 +24,11 @@ const GRACE_FRAMES = Math.round(PLAYER_MOTION.reconnectGraceMs / GAME_TICK_MS);
 /** Joins with Motion off, so no launch plays: the pilot is in play at once and touches nothing. */
 async function joinParked(page: Page, frames: Frames, name: string): Promise<void> {
   const start = startScreen(page);
+  // A phone keeps the switches behind its settings key.
+  const settings = page.getByRole('button', { name: 'Settings' });
+  if (await settings.isVisible()) {
+    await settings.click();
+  }
   await page.locator('#preference-motion').click();
   await start.pilotName.fill(name);
   await frames.act(() => start.join.click());
@@ -180,6 +185,37 @@ test('A pilot on a small phone, turned sideways or typing with the keyboard open
         expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(screen.width);
       }
     }
+    expect(errors).toEqual([]);
+  } finally {
+    await context.close();
+  }
+});
+
+test('A pilot whose device asks for reduced motion finds Motion off and locked on the title', async ({
+  game,
+  browser,
+}) => {
+  const { context, page, errors } = await openGame(browser, game, 'desktop', 8);
+  try {
+    await page.getByRole('switch', { name: 'Motion', checked: true, disabled: false }).waitFor();
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.reload();
+    await page.getByRole('switch', { name: 'Motion', checked: false, disabled: true }).waitFor();
+    expect(errors).toEqual([]);
+  } finally {
+    await context.close();
+  }
+});
+
+test('A pilot on a phone can open the hangar from the title, beside the invite under Enter Universe', async ({
+  game,
+  browser,
+}) => {
+  const { context, page, errors } = await openGame(browser, game, 'phone', 9);
+  try {
+    // A press lands only on a key that nothing covers.
+    await page.getByRole('button', { name: 'Hangar' }).click();
+    await page.getByRole('heading', { name: 'Hangar' }).waitFor();
     expect(errors).toEqual([]);
   } finally {
     await context.close();

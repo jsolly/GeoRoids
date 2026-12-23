@@ -2,21 +2,21 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-flight",
-      "case": "flight",
+      "id": "command-panels-390-844-scout",
+      "case": "panels-390-844-scout",
       "runner": "ubuntu-24.04",
-      "minutes": 20
+      "minutes": 40
     },
     {
-      "id": "command-tools",
-      "case": "tools",
+      "id": "command-panels-740-360-scout",
+      "case": "panels-740-360-scout",
       "runner": "ubuntu-24.04",
-      "minutes": 20
+      "minutes": 40
     }
   ],
   "stack": false,
   "stackArgs": [],
   "collect": "results",
-  "command": "mkdir -p results; export TEST_SUITE=e2e; npx astro sync --config config/app/astro.ts && npx astro build --config config/app/astro.ts >/dev/null && npx vitest run --config config/testing/vitest.ts --reporter=default --reporter=json --outputFile.json=results/results.json tests/game/$REMOTE_CASE.test.ts",
+  "command": "mkdir -p results; export TEST_SUITE=e2e; npx astro sync --config config/app/astro.ts && npx astro build --config config/app/astro.ts >/dev/null && npx vitest run --config config/testing/vitest.ts tests/game/probe-${REMOTE_CASE%%-*}.test.ts",
   "target": "bb532c9451804614d808d505896ea87662ae0d08 with uncommitted edits"
 }

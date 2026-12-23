@@ -37,6 +37,7 @@ const HULL_BREAKING_BLOW = 1000;
 
 export interface GameServer {
   readonly origin: string;
+  readonly engine: any;
   /** The server's /health body, read the way Railway's health check reads it. */
   health(): Promise<{ status: string; world: { players: number; gameTime: number } }>;
   /** Plays `frames` game ticks of the world; nothing in it moves otherwise. */
@@ -151,6 +152,7 @@ export async function serveGame(worldPath = ':memory:'): Promise<GameServer> {
   });
   return {
     origin,
+    engine: server.gameEngine,
     async health() {
       const response = await fetch(`${origin}/health`);
       if (!response.ok) {

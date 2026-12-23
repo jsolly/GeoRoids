@@ -11,7 +11,6 @@ import { furnaceTravelPose } from '../../../shared/furnaceTravel';
 import { type ShipLoadout, STOCK_LOADOUT } from '../../../shared/loadout';
 import { loadoutThrust } from '../../../shared/loadoutStats';
 import { navigationCaptureRadius } from '../../../shared/navigationSalvage';
-import { rockTakesRam } from '../../../shared/physics/shipContact';
 import { PLAYER_MOTION } from '../../../shared/playerMotion';
 import {
   type AbilityHost,
@@ -331,8 +330,9 @@ class Ship {
   /**
    * What keeps this ship off a contour: it is destroyed, something else moves or holds it (a pipe
    * ride, a rescue, an unloading stop, a knock), no contour is in reach, or a rock would end the
-   * ride as it starts. Null when Contour Lock would catch one and hold it. Play holding the ship still is no reason: a parked pilot's Contour Lock lets
-   * the ship go first (`togglePlayerContourLock`).
+   * ride as it starts. Null when Contour Lock would catch one and hold it. Play holding the ship
+   * still is no reason: a parked pilot's Contour Lock lets the ship go first
+   * (`togglePlayerContourLock`).
    */
   contourLockObstacle(): 'destroyed' | 'not-free' | 'out-of-reach' | 'rock' | null {
     if (this.exploding || this.health <= 0) {
@@ -359,35 +359,21 @@ class Ship {
   }
 
   /**
-   * Whether a rock touches this hull within the first `RIDE_START_FRAMES` of a ride on `rail`. Any
-   * rock contact ends a ride, so a lock taken against a rock is gone before the pilot sees it.
+   * Whether a rock would end a ride on `rail` within its first `RIDE_START_FRAMES`: the ride is
+   * flown ahead with the same rail step and the same rock contact it will really meet.
    */
   private rockEndsRide(rail: ContourLockState): boolean {
-    const rocks = syncHarpoonFieldFromPlay().filter(
-      (body) => body.kind !== 'spider' && rockTakesRam(this, body)
-    );
-    let hull = this.position;
-    let speed = Math.hypot(this.velocity.x, this.velocity.y);
-    for (let frame = 0; frame <= RIDE_START_FRAMES; frame++) {
-      for (const { position, velocity, r = 0 } of rocks) {
-        const dx = position.x + velocity.x * frame - hull.x;
-        const dy = position.y + velocity.y * frame - hull.y;
-        if (Math.hypot(dx, dy) < this.r + r) {
-          return true;
-        }
-      }
-      const step = acceleratedContourVelocity(
-        hull,
-        rail,
-        SHIP.MAX_VELOCITY,
-        speed,
-        loadoutThrust(this) / GAME.FPS
-      );
+    const pose = { position: this.position, velocity: this.velocity };
+    for (let frame = 1; frame <= RIDE_START_FRAMES; frame++) {
+      const step = this.railStep(rail, pose);
       if (!step) {
         return false;
       }
-      hull = addPositionAndVelocity(hull, step);
-      speed = Math.hypot(step.x, step.y);
+      pose.velocity = step;
+      pose.position = addPositionAndVelocity(pose.position, step);
+      if (this.combatNetwork?.rockEndsRideAt(this, pose, frame) === true) {
+        return true;
+      }
     }
     return false;
   }
@@ -759,19 +745,27 @@ class Ship {
    * the hull goes, the rail decides where, as the server checks it.
    */
   private railVelocity(rail: ContourLockState, pullX: number, pullY: number): Velocity | null {
-    const target = acceleratedContourVelocity(
-      this.position,
-      rail,
-      SHIP.MAX_VELOCITY * contourDraftMultiplier(this.contourDraftFrames),
-      Math.hypot(this.velocity.x, this.velocity.y),
-      loadoutThrust(this) / GAME.FPS
-    );
+    const target = this.railStep(rail, this);
     if (!target) {
       return null;
     }
     const along = Math.hypot(target.x, target.y);
     const held = along > 0 ? (pullX * target.x + pullY * target.y) / along : 0;
     return held < 0 ? contourRailVelocity(this.position, rail, Math.max(0, along + held)) : target;
+  }
+
+  /** One tick along `rail` from `pose`, at the speed this ship's engine brings it to. */
+  private railStep(
+    rail: ContourLockState,
+    pose: { position: Position; velocity: Velocity }
+  ): Velocity | null {
+    return acceleratedContourVelocity(
+      pose.position,
+      rail,
+      SHIP.MAX_VELOCITY * contourDraftMultiplier(this.contourDraftFrames),
+      Math.hypot(pose.velocity.x, pose.velocity.y),
+      loadoutThrust(this) / GAME.FPS
+    );
   }
 
   private capVelocity(maximum: number): void {

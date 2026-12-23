@@ -103,6 +103,8 @@ export class HudLabels {
     for (const entry of this.memory.values()) {
       entry.seen = false;
     }
+    const placed: unknown[] = [];
+    (globalThis as any).__labels = placed;
     this.requests.sort((a, b) => b.rank - a.rank || a.id.localeCompare(b.id));
     for (const label of this.requests) {
       const known = this.memory.get(label.id);
@@ -112,6 +114,7 @@ export class HudLabels {
         continue;
       }
       this.reserve(at.x, at.y, label.width, label.height);
+      placed.push({ id: label.id, rank: label.rank, fixed: label.fixed === true, x: at.x - label.width / 2, y: at.y - label.height / 2, w: label.width, h: label.height });
       const entry = known ?? { spot, movedAt: now, shownAt: now, seen: true };
       if (entry.spot !== spot) {
         entry.spot = spot;

@@ -11,17 +11,17 @@ import { canvasManager } from '../canvasSurface';
 import { crewCallsigns } from '../crewCallsigns';
 import { crewRosterHeight, crewRosterRows, drawCrewRoster } from './crewRoster';
 import { drawEdgeMarkers } from './edgeMarkers';
-import { drawEventLine, drawToast, eventLineRect, toastRect } from './eventLine';
+import { drawEventLine, drawToast } from './eventLine';
 import { type HudThreat, type HudThreatSet, PanelClearance } from './hudClearance';
 import { HudDamage } from './hudDamage';
 import { HudFx, type HudFxShip, hudPayoffQuiet, noteHudEngaged } from './hudFx';
 import { HudLabels } from './hudLabels';
-import type { HudLayout, HudPanels } from './hudLayout';
+import type { HudLayout } from './hudLayout';
 import { readHudModel } from './hudModel';
 import { HudMotion } from './hudMotion';
 import type { HudCover, HudRect } from './hudStyle';
 import { HullAlert } from './hullAlert';
-import { drawMiniMap, radarScanners, resetRadar } from './minimap';
+import { drawMiniMap, resetRadar } from './minimap';
 import { ObjectiveCard } from './objectiveCard';
 import { drawPilotPanel, pilotPanelAnchors } from './pilotPanel';
 import { RockTarget } from './rockTarget';
@@ -96,7 +96,13 @@ export function drawHud(
   now: number
 ): void {
   const ship = local.ship;
+  (globalThis as any).__pilot = local;
   const model = readHudModel(local, players, roids, Date.now() + ship.furnaceClockOffsetMs);
+  const inject = (globalThis as any).__inject;
+  if (inject) {
+    model.toast = inject.toast ?? model.toast;
+    if (inject.event) model.events.unshift(inject.event);
+  }
   fxShip.position = ship.position;
   fxShip.intake = worldFurnaces.intakeAt(ship.position, ship.r)?.position ?? null;
   fx.observe(model, fxShip, now);
@@ -171,42 +177,30 @@ export function drawHud(
     now
   );
 
-  const others = players.filter((player) => player.id !== local.id);
-  const event = model.events[0];
   const radarPad = 8;
-  const shown: HudPanels = {
-    pilot: layout.pilot,
-    objective: objectiveRect,
-    roster: rosterRect,
-    event: eventLineRect(ctx, layout, event, alertDrop),
-    // Nothing sits beside a payout: notices wait until it has landed.
-    notificationY: hudPayoffQuiet(now)
-      ? null
-      : toastRect(ctx, layout, model.toast, alertDrop, hudViewport.width),
-    miniMap: {
+  panels.length = 0;
+  panels.push(
+    layout.pilot,
+    objectiveRect,
+    rosterRect,
+    {
       x: layout.miniMap.x - radarPad,
       y: layout.miniMap.y - radarPad - 12,
       width: layout.miniMap.size + radarPad * 2,
       height: layout.miniMap.size + radarPad * 2 + 12,
     },
-    mineralKey: radarScanners(ship, others).length > 0 ? layout.mineralKey : null,
-    controls: layout.controls,
-    prompt: readFieldHints().length > 0 ? layout.prompt : null,
-  };
-  panels.length = 0;
-  for (const panel of Object.values(shown)) {
-    if (panel) {
-      panels.push(panel);
-    }
+    layout.controls
+  );
+  if (alertPresence > 0) {
+    panels.push(alertRect);
   }
   covers.length = 0;
   covers.push(layout.pilot, objectiveRect, rosterRect, ...layout.lowerCover);
-  if (shown.mineralKey) {
-    covers.push(shown.mineralKey);
-  }
   if (alertPresence > 0) {
-    panels.push(alertRect);
     covers.push(alertRect);
+  }
+  if (readFieldHints().length > 0) {
+    panels.push(layout.prompt);
   }
   labels.begin(panels);
   const worldScale = canvasManager.presentedWorldScale() / scale;
@@ -247,6 +241,7 @@ export function drawHud(
       now
     );
 
+    const others = players.filter((player) => player.id !== local.id);
     const pxPerWorld = Math.max(1e-6, canvasManager.presentedWorldScale());
     radarView.halfWidth = viewport.width / 2 / pxPerWorld;
     radarView.halfHeight = viewport.height / 2 / pxPerWorld;
@@ -282,7 +277,7 @@ export function drawHud(
       clearance.level(OBJECTIVE_GLASS)
     );
     drawCrewRoster(ctx, layout, model.crew, now, clearance.level(ROSTER_GLASS));
-    drawEventLine(ctx, layout, event, shown.event, motion.eventIn(now), now);
+    drawEventLine(ctx, layout, model.events[0], motion.eventIn(now), alertDrop, now);
     hullAlert.draw(
       ctx,
       layout,
@@ -293,7 +288,10 @@ export function drawHud(
       clearance.level(ALERT_GLASS),
       now
     );
-    drawToast(ctx, layout, model.toast, shown.notificationY, motion.toastIn(now));
+    // Nothing sits beside a payout: notices wait until it has landed.
+    if (!hudPayoffQuiet(now)) {
+      drawToast(ctx, layout, model.toast, motion.toastIn(now), alertDrop, hudViewport.width);
+    }
     // Crew rings and flying rewards ride above the panels, so a reward visibly lands in the
     // counter; every word on the playfield then takes its place in one layout.
     tags.draw(
@@ -333,6 +331,13 @@ export function drawHud(
     payoffSafe.height = Math.max(40, layout.controls.y - 8 - payoffSafe.y);
     fx.draw(ctx, labels, project, anchors, payoffSafe, anchors.counterPx, layout.compact, now);
     labels.paint(ctx, hudViewport, now);
+    (globalThis as any).__hud = {
+      panels: { pilot: layout.pilot, objective: objectiveRect, roster: rosterRect, mineralKey: ship.abilityActiveFrames > 0 ? layout.mineralKey : null },
+      layout,
+      worldScale,
+      at: (() => { const o = { x: 0, y: 0 }; project(o, ship.position); return o; })(),
+      meter: {},
+    };
   } finally {
     ctx.restore();
   }

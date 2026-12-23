@@ -86,13 +86,13 @@ duck, reach and priority from one rung of `LOUDNESS_LADDER`, loudest first:
 
 | Rung | Cues | Level | Bed duck | Reach |
 | --- | --- | --- | --- | --- |
-| `smash` | `tow-smash` | -10 dB | 14 dB for 0.5 s | 2.2x |
+| `smash` | `tow-smash` | -9.5 dB | 14 dB for 0.5 s | 2.2x |
 | `delivery` | `furnace-swallow` (`furnace-reward` -20 dB, as the payout lands) | -12.5 dB | 10 dB for 0.4 s | 2x |
-| `break` | `rock-break` (a rock someone else broke 5 dB down) | -10.5 dB | 10 dB for 0.2 s | 1.8x |
+| `break` | `rock-break` (a rock someone else broke 5 dB down) | -10 dB | 10 dB for 0.2 s | 1.8x |
 | `damage` | `hull-damage`, `ship-death` | -16 dB | 9 dB for 0.25 s (death 9 dB for 0.8 s) | local |
 | `attach` | `tow-latch` (`tow-twang` -18, `tow-snap` -17, `tow-launch` -20, `tow-release` -22) | -16 dB | none | 1.2x |
 | `chip` | `mining-hit` | -18.5 dB | none | 1x |
-| `shot` | `shot` | -20.5 dB | none | 1x |
+| `shot` | `shot` | -21 dB | none | 1x |
 
 **The order is judged with everything under 250 Hz filtered out**, because that is
 what a phone or a laptop plays: peak level in 50 ms windows, through the whole
@@ -192,7 +192,7 @@ budgeted; wire them by calling `playCue` or `playStinger` from the owning event.
 | Low hull | `hull-alarm` | Three soft, filtered pulses, 14 dB under the hit, sounded once as the hull falls past 40% and again, a step higher, past 20%; a hit on a repaired or respawned hull re-arms both lines |
 | Respawn | `respawn` | A rising swell into a warm chord as the hull assembles, sealed by a sub thump and a burst of short inharmonic glints that thin out within a quarter second (no held tone) |
 | Tow launch, latch, release | `tow-launch`, `tow-latch`, `tow-release` | Cable whip, clamp seat, unclamp |
-| Tow under load | loops, `tow-creak`, `tow-twang` | Three continuous voices for as long as cargo hangs on the line. `tow-strain`: the cable's lay ratcheting under a wire hum, whose pitch (most of an octave), brightness and level climb with the cable's pull (`towTension` in `shared/physics/towSpring.ts`, full at a Hauler's hardest steady pull) and lean up again with the cargo's swing, its speed across the line. `tow-drag`: a stone rumble that is lower and louder the heavier the cargo (each doubling of `density x size²` is one step) and swells with its speed. `tow-twang`: a thick steel string struck hard whenever the line takes a load at least 30% of full over its last quarter second. A `tow-creak` (a groan bending down, a stick-slip crackle and the line singing) comes each time load worth 0.55 s at full builds up, counted in presented time so the rhythm holds at any frame rate |
+| Tow under load | loops, `tow-creak`, `tow-twang` | Three continuous voices for as long as cargo hangs on the line. `tow-strain`: the cable's lay ratcheting under a wire hum, whose pitch (most of an octave), brightness and level climb with the cable's pull (`towTension` in `shared/physics/towSpring.ts`, full at a Hauler's hardest steady pull) and lean up again with the cargo's swing, its speed across the line. `tow-drag`: a stone rumble that is lower and louder the heavier the cargo (each doubling of `density x size²` is one step) and swells with its speed. `tow-twang`: a thick steel string struck hard whenever the line takes a load at least 30% of full over its last quarter second. A `tow-creak` (a groan bending down, a stick-slip crackle and the line singing) comes each time enough load has built up, worth 0.5 to 1.7 s at full and drawn afresh each time so it never ticks like a clock, counted in presented time so it holds at any frame rate |
 | Towed rock closing on a target | loop | `tow-riser`, an endlessly rising Shepard glissando over a sixteenth-note rush of air: from the cargo's course the game predicts the frame it strikes a rock or reaches a furnace's intake, and over the last 110 frames (1.8 s) the riser swells and climbs faster while the score's lows and kit fall away, so the hit is a drop. A fast swing with nothing ahead has a hint of it. It has no key, so it never clashes with the score |
 | Furnace intake | `furnace-swallow` | A roaring flare with crackle on the frame the rock vanishes, a distorted gulp of flame at 150-700 Hz and a fireball under it, then an updraft sweeping up the stack; the finished delivery plays `furnace-reward` (a register clack and bright coin chord, a warm brass C major stab and a rising music-box chime, with no noise layer, so it never sounds like a smash), a `reward-glitter` cascade of coin glints, and the `delivery` stinger on the frame the HUD's payout figure lands in the credits counter, about a second after the swallow, so the hit and the reward are two clear beats. The band is out between them (see [Mix](#mix)) |
 | Lit furnace nearby | loop | `furnace-roar`, swelling and brightening as the ship nears the rim, panned to the furnace's side, silent beyond 700 units past the rim |
@@ -292,7 +292,7 @@ limiter with a 120 ms release caught every crack and held the body under it,
 so each break swelled for a tenth of a second after its own hit);
 `trim` takes back exactly the makeup gain Web Audio's
 compressor adds (so the quiet cruise bed is not lifted toward a smash), and a
-4x-oversampled soft clipper is linear to -5.5 dBFS and bends into a -2.5 dBFS
+4x-oversampled soft clipper is linear to -5.5 dBFS and bends into a -3 dBFS
 ceiling. The decibel and a half under the usual -1 dBTP is for lossy
 re-encoding: an Opus recording of the game overshoots a hard-held ceiling by up
 1.5 dB or more on a sharp hit, so effects keep their clicks at a millisecond

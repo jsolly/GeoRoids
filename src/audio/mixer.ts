@@ -41,11 +41,11 @@
  * closes the `muffle` low-pass over the world and the score for a moment while
  * the hit itself, on `focus`, stays crisp; it closes at most once a second
  * and never for longer than a breath, so a run of hits never buries the mix. The last stage is a soft clipper
- * whose curve never exceeds -2.5 dBFS, oversampled so inter-sample peaks stay
+ * whose curve never exceeds -3 dBFS, oversampled so inter-sample peaks stay
  * under it too: the limiter catches what it can, the clipper guarantees the
- * ceiling, so the biggest smash can never clip the output. The decibel and a
- * half under the usual -1 dBTP is for lossy re-encoding: a recording of the
- * game in Opus overshoots a hard-held ceiling by 1.5 dB or more on a sharp hit,
+ * ceiling, so the biggest smash can never clip the output. The two
+ * decibels under the usual -1 dBTP are for a sharp crack's overshoot, in the
+ * oversampler's own filter and again in the lossy recording of a stream,
  * so effects keep their clicks at a millisecond or more of attack.
  *
  * There is no glue compressor: a Web Audio compressor adds automatic makeup
@@ -132,8 +132,8 @@ const MUFFLE_MAX_SECONDS = 0.4;
 const MUFFLE_COOLDOWN_SECONDS = 1;
 /** Time constant of the muffle opening again, s: about 95% open within half a second. */
 const MUFFLE_RELEASE = 0.16;
-/** Output ceiling of the final clipper, linear (-2.5 dBFS). */
-const TRUE_PEAK_CEILING = 10 ** (-2.5 / 20);
+/** Output ceiling of the final clipper, linear (-3 dBFS). */
+const TRUE_PEAK_CEILING = 10 ** (-3 / 20);
 /** Below this the clipper is a straight wire (-5.5 dBFS). */
 const CLIP_KNEE = 10 ** (-5.5 / 20);
 const MUFFLE_OPEN_HZ = 20000;

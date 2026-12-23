@@ -740,19 +740,21 @@ const TWANG_JUMP = 0.3;
 /** How fast that recent load follows the line, ms. */
 const LOAD_MEMORY_MS = 260;
 /**
- * Seconds of full load between creaks while the cargo drags. Load is the
- * cable's pull, or, while the cargo moves, a third of full load plus the rest
- * scaled by its share of top speed, whichever is more: a slow haul on a steady
- * line still groans about every 1.6 s, a fast swing every 0.6 s. It counts
- * presented time, so the rhythm holds at any frame rate.
+ * Seconds of full load between creaks while the cargo drags: each wait is
+ * drawn afresh from this range, so the line groans like a load shifting and
+ * never like a clock. Load is the cable's pull or the cargo's swing, or, while
+ * the cargo moves, a third of full load plus the rest scaled by its share of
+ * top speed, whichever is more. It counts presented time, so the rhythm holds
+ * at any frame rate.
  */
-const CREAK_SECONDS = 0.55;
+const CREAK_SECONDS = [0.5, 1.7] as const;
 /** Cargo slower than this share of top speed is resting on the line, not dragging. */
 const DRAG_FROM = 0.04;
 /** Longest frame gap counted toward the next creak (s): a stalled tab never fires a burst. */
 const MAX_FRAME_GAP = 0.1;
 let recentLoad = 0;
 let strainSeconds = 0;
+let creakAfter: number = CREAK_SECONDS[0];
 let strainSeenAt: number | null = null;
 let drag: LoopVoice | null = null;
 let dragLevel = -1;
@@ -801,8 +803,9 @@ function updateTowStrain(line: TowLine | null): void {
   recentLoad += (pull - recentLoad) * (1 - Math.exp((-dt * 1000) / LOAD_MEMORY_MS));
   const moving = speed > DRAG_FROM ? 0.35 + 0.65 * speed : 0;
   strainSeconds += dt * Math.max(pull, swing, moving);
-  if (strainSeconds >= CREAK_SECONDS) {
+  if (strainSeconds >= creakAfter) {
     strainSeconds = 0;
+    creakAfter = CREAK_SECONDS[0] + Math.random() * (CREAK_SECONDS[1] - CREAK_SECONDS[0]);
     playCue('tow-creak', {
       at,
       levelDb: -5 + 11 * Math.max(pull, swing, 0.6 * speed),

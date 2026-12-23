@@ -101,13 +101,13 @@ export type CueSpec = (
  * the sub layers add nothing to it.
  */
 const LOUDNESS_LADDER = {
-  smash: { gainDb: -10, duck: [14, 0.5], reach: 2.2, priority: 9 },
+  smash: { gainDb: -9.5, duck: [14, 0.5], reach: 2.2, priority: 9 },
   delivery: { gainDb: -12.5, duck: [10, 0.4], reach: 2, priority: 8 },
-  break: { gainDb: -10.5, duck: [10, 0.2], reach: 1.8, priority: 7 },
+  break: { gainDb: -10, duck: [10, 0.2], reach: 1.8, priority: 7 },
   damage: { gainDb: -16, duck: [9, 0.25], reach: 1, priority: 6 },
   attach: { gainDb: -16, reach: 1.2, priority: 4 },
   chip: { gainDb: -18.5, reach: 1, priority: 3 },
-  shot: { gainDb: -20.5, reach: 1, priority: 2 },
+  shot: { gainDb: -21, reach: 1, priority: 2 },
 } as const satisfies Record<string, Pick<CueSpec, 'gainDb' | 'duck' | 'reach' | 'priority'>>;
 type Rung = keyof typeof LOUDNESS_LADDER;
 const rung = (name: Rung) => LOUDNESS_LADDER[name];
@@ -380,7 +380,7 @@ export const CUES = {
   'loot-pickup': {
     ...base,
     asset: 'loot-pickup',
-    gainDb: -14,
+    gainDb: -17.5,
     voices: 8,
     pitchJitter: 0,
     gainJitterDb: 0.6,
@@ -389,7 +389,7 @@ export const CUES = {
   'tap-eject': {
     ...base,
     asset: 'tap-eject',
-    gainDb: -14,
+    gainDb: -17,
     voices: 4,
     pitchJitter: 0,
     gainJitterDb: 0.6,
@@ -555,7 +555,7 @@ export const CUES = {
       { asset: 'ui-confirm', gainDb: 0 },
       { asset: 'reward-glitter', gainDb: -4, delayMs: 20 },
     ],
-    gainDb: -11,
+    gainDb: -12.5,
     voices: 2,
     pitchJitter: 0,
     gainJitterDb: 0,
@@ -566,7 +566,7 @@ export const CUES = {
     ...base,
     bus: 'ui',
     asset: 'ui-tick',
-    gainDb: -9,
+    gainDb: -12,
     voices: 3,
     pitchJitter: 0,
     gainJitterDb: 0,

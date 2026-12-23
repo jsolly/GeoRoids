@@ -343,20 +343,26 @@ vec4 rockPixel(int row, vec2 p, vec2 turn, float sizePx, int m, uint seed, float
     c *= 1.0 - 0.6 * min(1.0, scorch * 1.4) * exp(-q / ${f(L.scorchSize * 2.6)});
     c += mix(${glslVec3(SHADING.flashColor)}, hot, 0.35) * scorch * scorch * ${f(L.scorchGain)} * exp(-q / ${f(L.scorchSize)});
   }
+  vec3 thrown = burstLight(world, n, at.height * size) * mix(ROCK_LIT[m], vec3(1.0), 0.12) * ${f(L.burstGain)};
+  vec3 contact = vec3(0.0);
   if (flash > 0.0) {
     // The struck face jumps, the blow's light rakes the faces turned toward it, the contact burns.
     vec3 blaze = mix(${glslVec3(SHADING.flashColor)}, ROCK_LIT[m], 0.85);
-    if (at.index == struckPlane) { c += blaze * ${f(L.flashGain)} * flash * (0.55 + 0.45 * r); }
+    if (at.index == struckPlane) { thrown += blaze * ${f(L.flashGain)} * flash * (0.55 + 0.45 * r); }
     vec3 toward = vec3(hit * ${f(L.spillOut)} - p, ${f(L.spillHeight)} - at.height * 0.5);
     float far = length(toward);
     vec3 local = normalize(vec3(-slope, 1.0));
     float spill = max(dot(local, toward / far), 0.0) * exp(-far * far / ${f(L.spillReach * L.spillReach)});
-    c += blaze * spill * ${f(L.spillGain)} * flash * (1.0 - 0.45 * lit);
-    vec2 spot = hit;
-    float q = dot(p - spot, p - spot);
-    c += mix(blaze, vec3(1.0, 0.95, 0.86), 0.4) * flash * ${f(L.spotGain)} * (exp(-q / ${f(L.spotCore)}) + 0.35 * exp(-q / ${f(L.spotBloom)}));
+    thrown += blaze * spill * ${f(L.spillGain)} * flash * (1.0 - 0.45 * lit);
+    float wide = max(1.0, size / ${f(L.spotFullSize)});
+    float q = dot(p - hit, p - hit) * wide * wide;
+    contact = mix(blaze, vec3(1.0, 0.95, 0.86), 0.4) * flash * ${f(L.spotGain)} * (exp(-q / ${f(L.spotCore)}) + 0.35 * exp(-q / ${f(L.spotBloom)}));
   }
-  c += burstLight(world, n, at.height * size) * (mix(ROCK_LIT[m], vec3(1.0), 0.12)) * ${f(L.burstGain)};
+  // Thrown light fills a face up to its cap in its own hue; only the contact point burns white.
+  vec3 filled = c + thrown;
+  float before = max(c.r, max(c.g, c.b));
+  float after = max(filled.r, max(filled.g, filled.b));
+  c = filled * min(1.0, max(before, ${f(L.thrownPeak)}) / max(after, 1e-4)) + contact;
   c *= 1.0 + ${f(L.heatLift)} * wearHeat;
   return vec4(c, cover);
 }`;

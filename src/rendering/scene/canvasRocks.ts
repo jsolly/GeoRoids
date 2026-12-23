@@ -240,12 +240,14 @@ export class CanvasRocks {
         this.spot(ctx, pitX, pitY, reach, SHADING.flashColor, scorch * scorch * L.scorchGain * 0.6);
       }
       if (flash > 0) {
-        this.spot(ctx, pitX, pitY, Math.sqrt(L.spotBloom) * 1.6, SHADING.flashColor, flash * 0.8);
+        const wide = Math.max(1, rock.size / L.spotFullSize);
+        const bloom = (Math.sqrt(L.spotBloom) * 1.6) / wide;
+        this.spot(ctx, pitX, pitY, bloom, SHADING.flashColor, flash * 0.8);
         this.spot(
           ctx,
           pitX,
           pitY,
-          Math.sqrt(L.spotCore) * 1.6,
+          (Math.sqrt(L.spotCore) * 1.6) / wide,
           [1, 0.95, 0.86],
           flash * L.spotGain
         );
@@ -293,15 +295,22 @@ export class CanvasRocks {
     const facing = Math.max(0, (-face.gx * dx - face.gy * dy + dz) / (length * far));
     const spill =
       flash * L.spillGain * facing * Math.exp(-(far * far) / (L.spillReach * L.spillReach));
+    let before = 0;
     for (const c of [0, 1, 2] as const) {
       const own = Math.min(1.2, bite ? surface.deep[c] * 0.8 + color[c] * 0.3 : color[c] * shade);
       const blaze = SHADING.flashColor[c] + (surface.identity[c] - SHADING.flashColor[c]) * 0.75;
+      const self = (own + surface.veinColor[c] * deep) * (1 + L.heatLift * rock.heat);
+      before = Math.max(before, self);
       color[c] =
-        (own +
-          surface.veinColor[c] * deep +
-          blaze * spill +
-          burst[c] * (surface.lit[c] * 0.88 + 0.12) * L.burstGain) *
-        (1 + L.heatLift * rock.heat);
+        self +
+        (blaze * spill + burst[c] * (surface.lit[c] * 0.88 + 0.12) * L.burstGain) *
+          (1 + L.heatLift * rock.heat);
+    }
+    // Thrown light fills a face up to its cap in its own hue, as the shader does.
+    const peak = Math.max(color[0], color[1], color[2]);
+    const kept = Math.min(1, Math.max(before, L.thrownPeak) / Math.max(peak, 1e-4));
+    for (const c of [0, 1, 2] as const) {
+      color[c] *= kept;
     }
   }
 

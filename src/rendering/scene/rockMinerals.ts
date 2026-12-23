@@ -220,6 +220,10 @@ export const ROCK_LIGHT = {
   spotCore: 0.006,
   spotBloom: 0.04,
   spotGain: 2.2,
+  /** On a rock wider than this radius (world units) the contact point grows no further. */
+  spotFullSize: 46,
+  /** Light thrown on a face lifts its brightest channel no higher: it keeps its mineral's hue. */
+  thrownPeak: 1.15,
   /** The pit it leaves glows, cooling, for `scorchMs`. */
   scorchMs: 620,
   scorchSize: 0.02,

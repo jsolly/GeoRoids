@@ -157,8 +157,10 @@ its own outline. Bigger rocks rise higher off the floor, so size reads as mass.
 
 A bolt lands on the frame it is drawn reaching a rock and is gone on that frame;
 the server's report of the hit, a round trip later, adds nothing. The face it
-struck flares, with a white-hot spot on the drawn surface, for about 90 ms, and
-sparks and two chips spray along the bolt's reflected path. The rock is shoved
+struck flares in its mineral's own color for about 90 ms, never bleaching toward
+white; only a contact spot on the drawn surface, no larger on a giant rock than
+on an ordinary one, burns white-hot. Sparks and
+two chips spray along the bolt's reflected path. The rock is shoved
 along the blow, squashed 4–6% and rocked about its spin, ringing out within
 about 650 ms, and the pit glows for about 600 ms. Every hit, knock and break
 throws a short light in the mineral's color onto the rocks, hulls and floor

@@ -37,6 +37,7 @@ import { meshAtlas } from './meshes';
 import { MESH_FLOATS_PER_VERTEX, MESH_MATERIAL } from './meshGeometry';
 import { assembleVertex, orientVertex, placeVertex } from './meshPlacement';
 import {
+  DUST_LOOK,
   PARTICLE_FLOATS,
   PARTICLE_KIND,
   particleCurlAt,
@@ -60,6 +61,7 @@ import {
   beaconPhase,
   beaconStrobe,
   fillCargoCell,
+  KEY_LIGHT,
   type ResolvedSurface,
   type Rgb,
   resolveSurface,
@@ -161,12 +163,13 @@ export class CanvasSceneRenderer {
       this.paintContactShadows(ctx, frame);
       this.paintLines(ctx, frame.floorLines, frame.floorLineCount, pixel);
       this.paintShadows(ctx, frame);
+      this.paintParticles(ctx, frame, pixel, 'dust');
       // Ribbons sit at effect height, under every body as the GL depth test puts them.
       this.paintRibbons(ctx, frame);
       this.rocks.paint(ctx, frame, pixel);
       this.paintMeshes(ctx, frame, pixel);
       this.paintLines(ctx, frame.lines, frame.lineCount, pixel);
-      this.paintParticles(ctx, frame, pixel);
+      this.paintParticles(ctx, frame, pixel, 'effects');
       ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
       ctx.globalCompositeOperation = 'source-over';
       ctx.globalAlpha = 1;
@@ -731,7 +734,13 @@ export class CanvasSceneRenderer {
     ctx.stroke();
   }
 
-  private paintParticles(ctx: SceneCanvasContext, frame: SceneFrame, pixel: number): void {
+  /** Dust hangs low, under every body; everything else a burst throws flies over them. */
+  private paintParticles(
+    ctx: SceneCanvasContext,
+    frame: SceneFrame,
+    pixel: number,
+    layer: 'dust' | 'effects'
+  ): void {
     const ring = frame.particles;
     const d = ring.data;
     const time = frame.time;
@@ -740,6 +749,9 @@ export class CanvasSceneRenderer {
       const t0 = d[o + 4] as number;
       const life = d[o + 5] as number;
       const age = time - t0;
+      if ((d[o + 12] === PARTICLE_KIND.dust) !== (layer === 'dust')) {
+        continue;
+      }
       if (age < 0 || age > life || life <= 0) {
         continue;
       }
@@ -773,6 +785,25 @@ export class CanvasSceneRenderer {
       if (kind === PARTICLE_KIND.smoke) {
         ctx.globalCompositeOperation = 'source-over';
         paintPuff(ctx, x, y, size, pixel, [r, g, b, a * fade * Math.min(1, progress / 0.12) * 0.8]);
+        continue;
+      }
+      if (kind === PARTICLE_KIND.dust) {
+        ctx.globalCompositeOperation = 'source-over';
+        const fray = Math.max(0, progress - DUST_LOOK.frayFrom) / (1 - DUST_LOOK.frayFrom);
+        const alpha = a * Math.min(1, progress / 0.04) * (1 - fray) * 0.8;
+        const cooling = Math.max(0, 1 - progress / DUST_LOOK.coolBy) ** 2 * DUST_LOOK.glow * 0.85;
+        const far = DUST_LOOK.far + cooling;
+        const near = DUST_LOOK.key * 0.8 + cooling;
+        const span = size * (1 - 0.35 * fray);
+        paintPuff(ctx, x, y, span, pixel, [r * far, g * far, b * far, alpha]);
+        paintPuff(
+          ctx,
+          x + KEY_LIGHT[0] * span * 0.3,
+          y + KEY_LIGHT[1] * span * 0.3,
+          span * 0.7,
+          pixel,
+          [r * near, g * near, b * near, alpha * 0.8]
+        );
         continue;
       }
       ctx.globalCompositeOperation = 'lighter';

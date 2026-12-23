@@ -170,8 +170,8 @@ on an ordinary one, burns white-hot. Sparks, chips, embers and a puff of dust
 spray along the bolt's reflected path with a small ring, more of them and
 farther on a bigger or more broken rock. The rock is shoved along the blow,
 squashed up to 13% and rocked about its spin, ringing out within about 900 ms,
-while a wave of heat runs through its facets from the pit, which glows until the
-next shot. Every hit, knock and break throws a short light in the mineral's
+while a wave of heat runs through its facets from the pit, which glows, smokes
+and spits embers until it cools, so mining never goes still between two shots. Every hit, knock and break throws a short light in the mineral's
 color onto the rocks, hulls and floor around it. A knock from another rock
 flashes at the joint, squeezes sparks, chips and dust out both sides of it, and
 wobbles both rocks.
@@ -194,10 +194,11 @@ when it is far off. Its 15–30 faceted shards are of its own mineral (two or
 three big chunks, many splinters), thrown from points across the body with its
 velocity and spin plus a kick that is faster for smaller pieces. They trail hot
 motes, bounce off the rocks around them, cool, and end by shrinking away or, the
-big ones, crumbling to grit; no piece ever turns see-through. Billows of fire
-well up between the shards and are gone within about half a second, then embers
-and a cloud of its mineral's dust or frost, lit and shaded in billows, linger
-for one to two seconds. Every part of the burst starts already in flight, so
+big ones, crumbling to grit; no piece ever turns see-through. A cloud of its
+mineral's dust or frost wells up between them: it burns in that color for about
+a third of a second, cools into billows lit from the key side, and frays into
+gaps over one to two seconds while embers drift. Dust hangs just over the floor,
+under every rock, shard, pickup and hull, so it never hides a danger. Every part of the burst starts already in flight, so
 even the first frame that draws it, at any frame rate, shows scattered shards
 rather than a white blob. A rock under 32 units bursts as if it were that large,
 so a small one-shot rock still throws pieces you can see. Rocks the server

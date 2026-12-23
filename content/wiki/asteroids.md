@@ -21,7 +21,7 @@ Rocks gather in rich fields separated by quiet voids, and they come in every siz
 
 ## Mining and score
 
-Ordinary ice and crystal rocks break on the first laser hit, whatever their size; metal takes repeated hits, larger rubble fragments, and colossal deposits need sustained mining. Each hit burns a white-hot spot where it landed, throws sparks and chips, and knocks the rock into a wobble; bigger rocks throw more. You can watch a deposit weaken from where you struck it: ice crazes white, metal dents and tears, crystal loses its points, rubble splits and glows hotter, and all of them lose whole chunks. Bolts and tools land at a rock's edge, the same circle your hull bumps. A broken rock blows apart in a flash and a shockwave, throws shards that bounce off the rocks around it, and leaves points and a glowing shard in its color to collect and haul home. Delivery contributors share banked furnace rewards.
+Ordinary ice and crystal rocks break on the first laser hit, whatever their size; metal takes repeated hits, larger rubble fragments, and colossal deposits need sustained mining. Each hit burns a white-hot spot that smokes until it cools, throws sparks and chips, and knocks the rock into a wobble; bigger rocks throw more. You can watch a deposit weaken from where you struck it: ice crazes white, metal dents and tears, crystal loses its points, rubble splits and glows hotter, and all of them lose whole chunks. Bolts and tools land at a rock's edge, the same circle your hull bumps. A broken rock blows apart in a flash and a shockwave, throws shards that bounce off the rocks around it, and leaves points and a glowing shard in its color to collect and haul home. Delivery contributors share banked furnace rewards.
 
 ## Break fragments
 

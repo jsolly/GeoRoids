@@ -16,7 +16,7 @@ import {
 } from '../scene/floorLook';
 import { MESH_MATERIAL } from '../scene/meshGeometry';
 import { PLACEMENT_GLSL } from '../scene/meshPlacement';
-import { PARTICLE_KIND, PARTICLE_MOTION_GLSL } from '../scene/particles';
+import { DUST_LOOK, PARTICLE_KIND, PARTICLE_MOTION_GLSL } from '../scene/particles';
 import { ROCK_CRACK_GLSL } from '../scene/rockCracks';
 import { ROCK_FIRST_BITE, ROCK_FORM_GLSL, ROCK_HASH_GLSL } from '../scene/rockForms';
 import { ROCK_FACE_GLSL, ROCK_PIXEL_GLSL } from '../scene/rockLight';
@@ -29,6 +29,7 @@ import {
   FACET_HASH_GLSL,
   glslFloat,
   glslVec3,
+  KEY_LIGHT,
   MATERIAL_GLSL,
   SHADING,
   SHADING_GLSL,
@@ -468,6 +469,7 @@ flat out vec4 v_color;
 flat out vec4 v_kind;
 out float v_progress;
 flat out float v_stretch;
+flat out vec2 v_axis;
 ${PARTICLE_MOTION_GLSL}
 void main() {
   float age = u_time - p_b.x;
@@ -495,11 +497,13 @@ void main() {
     axis = vec2(cos(spin), sin(spin));
   }
   vec2 side = vec2(-axis.y, axis.x);
+  v_axis = axis;
   v_uv = a_corner;
   v_color = p_c;
   v_kind = p_d;
   v_progress = progress;
-  gl_Position = clipAt(position + axis * a_corner.x * extent.x + side * a_corner.y * extent.y, ${EFFECT_HEIGHT}.0);
+  float height = p_d.x == ${PARTICLE_KIND.dust}.0 ? ${glslFloat(DUST_LOOK.height)} : ${EFFECT_HEIGHT}.0;
+  gl_Position = clipAt(position + axis * a_corner.x * extent.x + side * a_corner.y * extent.y, height);
 }`;
 
 export const PARTICLE_FRAGMENT = `${HEADER}
@@ -508,7 +512,18 @@ flat in vec4 v_color;
 flat in vec4 v_kind;
 in float v_progress;
 flat in float v_stretch;
+flat in vec2 v_axis;
 out vec4 outColor;
+float dustCell(vec2 p) {
+  vec2 cell = floor(p);
+  vec2 t = p - cell;
+  t = t * t * (3.0 - 2.0 * t);
+  vec4 h = fract(sin(vec4(0.0, 1.0, 57.0, 58.0) + cell.x + cell.y * 57.0) * 9143.17);
+  return mix(mix(h.x, h.y, t.x), mix(h.z, h.w, t.x), t.y);
+}
+float dustBillow(vec2 p) {
+  return dustCell(p) * 0.62 + dustCell(p * 2.3 + 11.0) * 0.38;
+}
 void main() {
   float kind = v_kind.x;
   float f = v_progress;
@@ -531,6 +546,22 @@ void main() {
     float m = smoothstep(1.0, 0.15, r) * noise;
     a = m * v_color.a * (1.0 - f) * smoothstep(0.0, 0.12, f);
     c = v_color.rgb * a;
+  } else if (kind == ${PARTICLE_KIND.dust}.0) {
+    vec2 key = normalize(${glslVec3(KEY_LIGHT)}.xy);
+    vec2 side = vec2(-v_axis.y, v_axis.x);
+    vec2 p = v_uv * 1.9 + v_kind.w * vec2(83.0, 61.0);
+    float billow = dustBillow(p);
+    // Thicker here than one step toward the light: this flank of the billow faces it.
+    float toward = billow - dustBillow(p + 0.34 * vec2(dot(key, v_axis), dot(key, side)));
+    float fray = smoothstep(${glslFloat(DUST_LOOK.frayFrom)}, 1.0, f);
+    float body = 1.0 - r * r + (billow - 0.5) * 1.5 - fray * 1.35;
+    a = smoothstep(0.0, 0.75, body) * v_color.a * smoothstep(0.0, 0.04, f) * (1.0 - fray * fray);
+    float across = dot(v_axis * v_uv.x + side * v_uv.y, key);
+    float lit = clamp(0.5 + 0.42 * across + 1.5 * toward, 0.0, 1.0);
+    float glow = 1.0 - smoothstep(0.0, ${glslFloat(DUST_LOOK.coolBy)}, f);
+    // The glow burns in the billow's own color, deepened, and leaves its hollows dark.
+    vec3 burning = v_color.rgb * v_color.rgb * (${glslFloat(DUST_LOOK.glow)} * glow * glow * smoothstep(0.3, 0.85, billow));
+    c = a * (v_color.rgb * mix(${glslFloat(DUST_LOOK.far)}, ${glslFloat(DUST_LOOK.key)}, lit) + burning);
   } else if (kind == ${PARTICLE_KIND.flash}.0) {
     float m = exp(-r * r * 3.5) * (1.0 - f) * (1.0 - f);
     c = v_color.rgb * m * v_color.a;

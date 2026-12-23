@@ -24,7 +24,7 @@ older `/opt/pw-browsers` build stands in under the pinned revision's name; CI ru
 than the CPUs the machine gives it, because each file runs its own game server (and, for `e2e`,
 Chromium). The server holds one world per process, so each file runs in its own forked worker.
 
-- Folders by area: `game/` (joining, flying, the universe map, two pilots together), `wiki/`
+- Folders by area: `game/` (joining, flying, the hangar, the universe map, two pilots together), `wiki/`
   (the field manual) and `server/` (rules over real sockets and engine logic). Each test file
   covers one functional area, and each test name says what a person can do or a caller sees:
   "A pilot can …", "A reader can …", "An operator can …", "The server …".

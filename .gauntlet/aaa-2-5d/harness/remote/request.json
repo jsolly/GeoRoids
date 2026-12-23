@@ -9,8 +9,8 @@
   ],
   "port": 4470,
   "stackArgs": [],
-  "command": "'node' 'run.mjs' 'desktop' 'title-screen,fly-cruise,contour-lock,mine-damage,deliver,hud-dodge,hud-spawn-field,hangar'",
-  "askedAt": 1798044700493,
+  "command": "'node' 'run.mjs' 'phone' 'title-screen,fly-cruise,contour-lock,mine-damage,deliver,hud-dodge,hud-spawn-field,hangar'",
+  "askedAt": 1798044700497,
   "scratch": {
     "cwd": "/tmp/claude-0/s/855914813762/scratchpad/join-r5/playit",
     "folders": [

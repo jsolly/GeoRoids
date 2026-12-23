@@ -108,7 +108,7 @@ be able to tell owner, teammate and mineral from color alone.
 | Stars | `#8BA3C7` | Faint star dust deep under the floor (slight parallax), a few warm |
 | Contour ink | `#29458A` to `#6BA8CC` | Floor lines, steel blue in valleys to pale teal on ridges, dim until a ship, rock or hearth lights them; every fifth (index) line half again as heavy; faint hairlines between levels |
 | Local pilot | `#5EEAD4` | Your hull, engine, trail, shots and contour lock (teal) |
-| Teammates | `#7DD3FC` | Every other pilot's hull (sky blue); wing or tower panels, engine light, trail and shots take their callsign color |
+| Teammates | `#7DD3FC`, then `#F9A8D4`, `#BEF264`, `#A5B4FC` | A partner's hull livery, panels, engine light, trail, shots and every HUD mark: the first partner sky blue, later ones pink, lime and periwinkle, one color per pilot for the session |
 | Ice | `#A5F3FC` | Ice rocks, shards and ore marks (cyan) |
 | Metal | `#FDE68A` | Metal rocks, shards and ore marks (gold) |
 | Rubble | `#FDBA74` | Rubble rocks, shards and ore marks (orange) |
@@ -293,12 +293,41 @@ both renderers.
 The HUD, title, hangar and menus share the in-world language and its upper-left
 light: panels may be filled, shaded and rim-lit. The in-play HUD stays
 corner-anchored and quieter than the ships; there is no giant centered score.
-Radar marks keep their meaning: a scanned mineral is one rock mark in its
-mineral color, and a furnace is a three-tongue campfire in fire colors.
-Marks around world objects keep their own shapes: crew marks are round (hull
-arcs, rescue beacons), a mining target wears four square corners in its
-mineral's color. The one plate that may take the top centre is the hull
-call-out, and only while the pilot is being hurt or the hull is critical.
+
+- **One set of marks.** The radar and the universe map draw the same solid
+  marks, cut out by a dark keyline and lit from the upper left: a pilot is an
+  arrow in their color, ore is a cut gem in its mineral's color, danger is a red
+  triangle standing on its base, a lit furnace is a campfire in a gold ring, an
+  unlit one an amber ring. No line-art glyphs, monospace text or hard-edged fog
+  on either.
+- **Radar tiers.** Crew, the nearest furnace and threats come first: largest,
+  outlined, never overlapped, pinned to the rim beyond range. Then at most six
+  gems (three on a phone), the nearest or most valuable deposits, merged where
+  they cluster. Everything else is one faint haze. North and the range sit on
+  tabs cast into the bezel, never on the plot or loose beside it.
+- **World words.** Every name and figure on the playfield goes through one
+  layout that hands out places by rank, so text never prints over text or over a
+  ship. A word with no free place waits.
+- **A partner has one mark.** A crew ship in sight wears its ring and name; one
+  past the edge or under a panel wears an edge marker instead, never both. Rings
+  stop at a panel's glass.
+- **Page controls are slabs.** Everything the page draws over the playfield wears
+  `hud-slab` (navy glass, two cut corners, pale upper-left bevel, colored rim)
+  and its buttons are `hud-key`, both in `src/styles/theme.css`. Prompts stack
+  just above the bottom controls, never over the place they are about.
+- **Shapes round objects.** Crew marks are round (hull arcs, rescue beacons); a
+  mining target wears four square corners in its mineral's color.
+- **Damage in proportion.** The ring, figure, crescent and panel flash grow with
+  the share of the hull lost. The screen-edge flash is a thin blink on the side
+  the blow came from, gone within a fifth of a second. The one plate that may
+  take the top centre is the hull call-out, and only for a heavy blow or a
+  critical hull. Nothing green sits inside a red alarm.
+- **One beat per payout.** Points, build order and fanfare change on the frame
+  the figure lands. A changed item is swept by a slanted band of light and its
+  icon swells; flat colored boxes never highlight anything.
+
+No automated test guards these rules: check them in the manual browser sanity
+check with three pilots, at desktop and phone widths.
 
 ## Menu stage
 
@@ -340,21 +369,13 @@ play uses it.
   kind of measured grid, with distances, inside a furnished repair bay: blast
   door, gantries, crates, amber work lamps. The bay falls into haze behind the
   model, so the model stays the brightest and sharpest thing in the frame.
-- **Title composition.** One ship is the subject: it fills the hero window, and
-  the partner's ship waits far behind it, under half its size and almost a
-  silhouette. The foundry on the horizon is the landmark and the only warm light.
-  Idle exhaust is a glow inside the bells. The menu floats over the stage with no
-  panel behind it, and **Enter Universe** is in view, unscrolled, at every size.
-- **Launch.** One shot: the bay dims while the engines charge, ignition flashes
-  behind the hull and never over it, the ship passes the camera once, and the
-  camera falls in behind it onto play's own view. The HUD waits for the landing.
   Callouts sit clear of the model and point to their module with a leader.
 - **Light.** The same key direction, fill and rim as play, with emissive trims in
-  the identity colors. The title lights its ship with the hangar's own pass
-  (`heroPass.ts`) in a darker mood: one key from the upper left, a thin rim, the
-  pad ring's colour under the belly, and most of the hull in shadow, so no plate
-  reads as flat white. That mood fades to play's light as the launch lands. The
-  hangar's models add named finishes (paint, bare metal, copper, glass, foil and so on), a cast
+  the identity colors. The title's close camera adds two terms of its own
+  (`stageSurface.ts`), the bay's strip lamps mirrored in glossy hulls and an
+  underside shade, and its pads' polished decks mirror the ship above them; all
+  three fade out as the launch reaches play's light. The hangar's models add
+  named finishes (paint, bare metal, copper, glass, foil and so on), a cast
   shadow, a contact shadow and a fixed strip-light reflection, all worked out
   from their geometry. Engine glow stays low enough to see into the nozzle, and a
   seat flash stays at its own mount. Still no depth-of-field blur, photoreal

@@ -348,36 +348,8 @@ export interface DeckState {
   readonly ringStrength: number;
 }
 
-/** How strongly each light falls on a model: the hangar's even bay, or the title's low-key shot. */
-export interface HeroMood {
-  readonly key: number;
-  readonly fill: number;
-  readonly rim: number;
-  /** The warm lamps low on the near right. */
-  readonly warm: number;
-  /** The bay's strip lights mirrored in metal and gloss. */
-  readonly mirror: number;
-  /** Light rising from the pad under the model onto its belly. */
-  readonly under: Readonly<Rgb>;
-  /** The air between the model and the viewer, and the share of it that hides the model. */
-  readonly haze: Readonly<Rgb>;
-  readonly hazeShare: number;
-}
-
-/** The hangar: every light at full, nothing from below. */
-export const OPEN_MOOD: HeroMood = {
-  key: 1,
-  fill: 1,
-  rim: 1,
-  warm: 1,
-  mirror: 1,
-  under: [0, 0, 0],
-  haze: [0, 0, 0],
-  hazeShare: 0,
-};
-
 /** The lit, tone-mapped color of one point on a hero model. */
-export function shadeHero(s: HeroSurface, deck: DeckState, mood: HeroMood, out: Rgb): Rgb {
+export function shadeHero(s: HeroSurface, deck: DeckState, out: Rgb): Rgb {
   const L = HERO_LIGHT;
   const finish = FINISH[s.material];
   if (finish.glow > 0) {
@@ -389,7 +361,7 @@ export function shadeHero(s: HeroSurface, deck: DeckState, mood: HeroMood, out: 
           : s.material === HERO.lamp
             ? L.lampColor[c]
             : s.identity[c] * L.lightGain;
-      out[c] = haze(tonemapShoulder(color * flat), mood, c);
+      out[c] = tonemapShoulder(color * flat);
     }
     return out;
   }
@@ -485,8 +457,6 @@ export function shadeHero(s: HeroSurface, deck: DeckState, mood: HeroMood, out: 
     0
   );
   const grazing = (1 - facing) ** 4;
-  // The pad's ring lights what faces down, and wraps a little way up the sides.
-  const downward = Math.max(0.3 - s.world[2] * 0.7, 0);
   const rx = 2 * facing * s.world[0] - s.view[0];
   const ry = 2 * facing * s.world[1] - s.view[1];
   const rz = 2 * facing * s.world[2] - s.view[2];
@@ -501,14 +471,13 @@ export function shadeHero(s: HeroSurface, deck: DeckState, mood: HeroMood, out: 
     const reflect = 0.045 + (base[c] * 1.15 - 0.045) * metal;
     const fresnel = reflect + (1 - reflect) * grazing * (1 - rough) * 0.8;
     out[c] =
-      key * (1 - 0.35 * metal) * mood.key +
-      fill * s.open * mood.fill +
-      base[c] * L.rimColor[c] * rimward * L.rimDiffuse * s.open * mood.rim +
-      L.rimColor[c] * rimward * (1 - facing) ** 3 * L.rimEdge * s.open * mood.rim +
-      base[c] * L.warmColor[c] * warmward * L.warmGain * s.open * mood.warm +
-      (base[c] + 0.03) * mood.under[c] * downward * (0.35 + 0.65 * s.open) +
-      bay(rx, ry, rz, rough, c) * fresnel * mirrored * mood.mirror +
-      (base[c] * 0.6 + 0.08) * line * L.edgeGain * s.open * (0.4 + 0.6 * keyLight) * mood.key +
+      key * (1 - 0.35 * metal) +
+      fill * s.open +
+      base[c] * L.rimColor[c] * rimward * L.rimDiffuse * s.open +
+      L.rimColor[c] * rimward * (1 - facing) ** 3 * L.rimEdge * s.open +
+      base[c] * L.warmColor[c] * warmward * L.warmGain * s.open +
+      bay(rx, ry, rz, rough, c) * fresnel * mirrored +
+      (base[c] * 0.6 + 0.08) * line * L.edgeGain * s.open * (0.4 + 0.6 * keyLight) +
       s.identity[c] *
         s.highlight *
         (L.highlightFill + L.highlightEdge * ((1 - facing) ** 2 + line * 0.5)) +
@@ -516,13 +485,9 @@ export function shadeHero(s: HeroSurface, deck: DeckState, mood: HeroMood, out: 
     if (s.material === HERO.deck) {
       out[c] += deckLines(p[0], p[1], s.pixel, deck, c);
     }
-    out[c] = haze(tonemapShoulder(out[c]), mood, c);
+    out[c] = tonemapShoulder(out[c]);
   }
   return out;
-}
-
-function haze(value: number, mood: HeroMood, c: 0 | 1 | 2): number {
-  return value + (mood.haze[c] - value) * mood.hazeShare;
 }
 
 const g = glslFloat;
@@ -599,13 +564,10 @@ vec3 deckLines(vec2 at, float pixel, vec3 deck) {
     + ${glslVec3(L.foreColor)} * fore * 0.75 + ${glslVec3(L.portColor)} * port * 0.6
     + ${glslVec3(L.ringColor)} * exp(-d * d) * deck.z;
 }
-/**
- * p, n: model space. shade: the normal in shading axes. world, view: world axes.
- * mood: key, fill, rim, mirror; under: its color, then the warm lamps' gain. The caller applies the mood's haze.
- */
+/** p, n: model space. shade: the normal in shading axes. world, view: world axes. */
 vec3 shadeHero(int material, float toneIn, float edge, vec3 p, vec3 n, vec3 shade, vec3 world,
                vec3 view, float pixel, float key, float open, vec3 identity, float glow,
-               float highlight, float flash, vec3 deck, vec4 mood, vec4 under) {
+               float highlight, float flash, vec3 deck) {
   if (FINISH_GLOW[material] > 0.0) {
     vec3 color = material == ${HERO.hot} ? ${glslVec3(L.hotColor)} * glow
       : material == ${HERO.lamp} ? ${glslVec3(L.lampColor)} : identity * ${g(L.lightGain)};
@@ -660,7 +622,6 @@ vec3 shadeHero(int material, float toneIn, float edge, vec3 p, vec3 n, vec3 shad
   float warmward = max(dot(world, ${glslVec3(L.warmDirection)}), 0.0);
   float facing = max(dot(world, view), 0.0);
   float away = 1.0 - facing;
-  float downward = max(0.3 - world.z * 0.7, 0.0);
   float grazing = away * away * away * away;
   vec3 mirror = 2.0 * facing * world - view;
   float mirrored = open * (0.35 + 0.65 * keyLight);
@@ -670,14 +631,13 @@ vec3 shadeHero(int material, float toneIn, float edge, vec3 p, vec3 n, vec3 shad
   vec3 reflectance = mix(vec3(0.045), base * 1.15, metal);
   vec3 fresnel = reflectance + (1.0 - reflectance) * grazing * (1.0 - rough) * 0.8;
   vec3 marks = material == ${HERO.deck} ? deckLines(p.xy, pixel, deck) : vec3(0.0);
-  return marks + keyed * (1.0 - 0.35 * metal) * mood.x
-    + fill * open * mood.y
-    + base * ${glslVec3(L.rimColor)} * rimward * ${g(L.rimDiffuse)} * open * mood.z
-    + ${glslVec3(L.rimColor)} * rimward * away * away * away * ${g(L.rimEdge)} * open * mood.z
-    + base * ${glslVec3(L.warmColor)} * warmward * ${g(L.warmGain)} * open * under.w
-    + (base + 0.03) * under.rgb * downward * (0.35 + 0.65 * open)
-    + bay(mirror, rough) * fresnel * mirrored * mood.w
-    + (base * 0.6 + 0.08) * line * ${g(L.edgeGain)} * open * (0.4 + 0.6 * keyLight) * mood.x
+  return marks + keyed * (1.0 - 0.35 * metal)
+    + fill * open
+    + base * ${glslVec3(L.rimColor)} * rimward * ${g(L.rimDiffuse)} * open
+    + ${glslVec3(L.rimColor)} * rimward * away * away * away * ${g(L.rimEdge)} * open
+    + base * ${glslVec3(L.warmColor)} * warmward * ${g(L.warmGain)} * open
+    + bay(mirror, rough) * fresnel * mirrored
+    + (base * 0.6 + 0.08) * line * ${g(L.edgeGain)} * open * (0.4 + 0.6 * keyLight)
     + identity * highlight * (${g(L.highlightFill)} + ${g(L.highlightEdge)} * (away * away + line * 0.5))
     + ${glslVec3(L.flashColor)} * flash;
 }`;

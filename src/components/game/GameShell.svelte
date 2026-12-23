@@ -1,6 +1,6 @@
 <script lang="ts">
   import { injectSpeedInsights } from '@vercel/speed-insights';
-  import { onDestroy, onMount, untrack } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import { STOCK_LOADOUT } from '../../../shared/loadout';
   import type { DebugDiagnosticSnapshot, ShipKitId } from '../../../shared-types';
   import { debugIsOn } from '../../constants/user-preferences';
@@ -44,7 +44,6 @@
         hapticsAvailable: false,
       },
       portraits: {},
-      pilotsOnline: null,
     },
     inPlay: false,
     hud: null,
@@ -192,25 +191,32 @@
   // only when play starts or ends, so ordinary view updates leave a hold alone.
   const radarInPlay = $derived(view.inPlay);
   /**
-   * Enter Universe's panels leave over `MENU_LEAVE_MS` (`StartScreen.svelte`), counted from the
-   * press; a join answered sooner keeps the menu up, inert, until they are gone. Without motion
-   * nothing leaves, so play simply replaces the menu.
+   * Enter Universe's panels fade over `MENU_FADE_MS` (`StartScreen.svelte`); a join answered
+   * sooner keeps the menu up, inert, until they are gone, so it never vanishes on one frame.
    */
-  const MENU_LEAVE_MS = 220;
-  let menuLeaving = $state(false);
-  let menuLeaveTimer: ReturnType<typeof setTimeout> | undefined;
-  const joining = $derived(view.joining);
+  const MENU_FADE_MS = 220;
+  let menuFading = $state(false);
+  let joinedFromMenu = false;
   $effect(() => {
-    if (joining && untrack(() => view.menu.preferences.motion)) {
-      menuLeaving = true;
-      clearTimeout(menuLeaveTimer);
-      menuLeaveTimer = setTimeout(() => {
-        menuLeaving = false;
-      }, MENU_LEAVE_MS);
+    // In play, only play's start or end re-runs this, so the fade's timer survives view updates.
+    if (!radarInPlay) {
+      if (view.joining) {
+        joinedFromMenu = true;
+      }
+      return;
     }
-  });
-  onDestroy(() => {
-    clearTimeout(menuLeaveTimer);
+    if (!joinedFromMenu) {
+      return;
+    }
+    joinedFromMenu = false;
+    menuFading = true;
+    const timer = setTimeout(() => {
+      menuFading = false;
+    }, MENU_FADE_MS);
+    return () => {
+      clearTimeout(timer);
+      menuFading = false;
+    };
   });
   $effect(() => {
     if (!radarInPlay) {
@@ -414,7 +420,7 @@
 <div id="safe-area-probe" aria-hidden="true"></div>
 <canvas id="title-stage" bind:this={titleCanvas} aria-hidden="true"></canvas>
 <main id="gameWrapper" bind:this={wrapper}>
-  <div id="start-screen" hidden={view.inPlay && !menuLeaving} inert={view.inPlay}>
+  <div id="start-screen" hidden={view.inPlay && !menuFading} inert={view.inPlay}>
     <StartScreen
       view={view.menu}
       bind:playerName={
@@ -425,8 +431,7 @@
         }
       }
       ready={startup.kind === 'ready'}
-      {joining}
-      leaving={joining || menuLeaving}
+      joining={view.joining}
       initializationError={startup.kind === 'error' ? startup.message : null}
       joinError={view.joinError ?? view.failureNotice}
       onjoin={join}
@@ -582,7 +587,11 @@
       fallbackFocusTarget={() => (view.inPlay ? canvas : null)}
       restoreFocus={view.overlay === null}
     />
-    <FieldHints hints={view.hints} onactivate={startup.runtime.commands.activateHint} />
+    <FieldHints
+      hints={view.hints}
+      touch={touchControls}
+      onactivate={startup.runtime.commands.activateHint}
+    />
     {#if view.phone}<div hidden={view.overlay !== null}>
         <PhoneCollector
           view={view.phone}

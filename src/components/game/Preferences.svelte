@@ -1,7 +1,3 @@
-<!--
-  The title's four settings as lit console keys: an icon and its name, bright when on, dark with
-  a slash when off. Each key is one switch, so the whole tile takes the tap.
--->
 <script lang="ts">
   import MusicIcon from '@lucide/svelte/icons/music';
   import SparklesIcon from '@lucide/svelte/icons/sparkles';
@@ -32,22 +28,22 @@
   <legend class="sr-only">Settings</legend>
   {#each options as option (option.kind)}
     {#if option.kind !== 'haptics' || preferences.hapticsAvailable}
-      <div class="key" class:on={preferences[option.kind]} class:disabled>
+      <label for={`preference-${option.kind}`} class="setting" class:disabled>
+        <option.icon class="setting-icon" aria-hidden="true" />
+        <span class="setting-label">{option.label}</span>
         <Switch
           id={`preference-${option.kind}`}
           aria-label={option.label}
           checked={preferences[option.kind]}
           {disabled}
-          class="key-switch"
+          class="setting-switch"
           onCheckedChange={(enabled) => {
             if (!disabled) {
               onpreference(option.kind, enabled);
             }
           }}
         />
-        <span class="key-icon" aria-hidden="true"><option.icon /></span>
-        <span class="key-label" aria-hidden="true">{option.label}</span>
-      </div>
+      </label>
     {/if}
   {/each}
 </fieldset>
@@ -55,89 +51,57 @@
 <style>
   .preferences {
     display: flex;
-    gap: 4px;
+    flex-wrap: wrap;
+    gap: 2px 18px;
     min-width: 0;
     margin: 0;
     padding: 0;
     border: 0;
   }
-  .key {
-    position: relative;
-    display: grid;
-    justify-items: center;
-    align-content: center;
-    gap: 3px;
-    width: 62px;
-    height: 48px;
-    color: #64748b;
-    transition: color 140ms ease;
+  .setting {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    color: #cbd5e1;
+    cursor: pointer;
   }
-  .key.on {
-    color: #99f6e4;
-  }
-  .key.disabled {
+  .setting.disabled {
+    cursor: not-allowed;
     opacity: 0.55;
   }
-  /* The switch is the key's whole face; the icon and name draw over it. */
-  .key :global(.key-switch) {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    border: 1px solid rgb(148 163 184 / 18%);
-    border-radius: 3px;
-    background: rgb(4 10 20 / 70%);
-    cursor: pointer;
-    transition:
-      background 140ms ease,
-      border-color 140ms ease;
+  .setting :global(.setting-icon) {
+    width: 16px;
+    height: 16px;
+    color: #5eead4;
   }
-  .key :global(.key-switch:hover:not(:disabled)) {
-    border-color: rgb(252 211 77 / 65%);
-  }
-  .key :global(.key-switch[data-state='checked']) {
-    border-color: rgb(94 234 212 / 45%);
-    background:
-      linear-gradient(90deg, transparent, #5eead4 30% 70%, transparent) 50% 100% / 80% 2px no-repeat,
-      linear-gradient(180deg, rgb(20 184 166 / 6%), rgb(20 184 166 / 26%)),
-      rgb(4 10 20 / 78%);
-  }
-  .key :global([data-slot='switch-thumb']) {
-    display: none;
-  }
-  .key-icon,
-  .key-label {
-    position: relative;
-    pointer-events: none;
-  }
-  .key-icon :global(svg) {
-    display: block;
-    width: 18px;
-    height: 18px;
-  }
-  .key:not(.on) .key-icon::after {
-    content: '';
-    position: absolute;
-    top: 8px;
-    left: -3px;
-    width: 24px;
-    height: 2px;
-    background: #94a3b8;
-    box-shadow: 0 0 0 1px rgb(4 10 20);
-    transform: rotate(-42deg);
-  }
-  .key-label {
+  .setting-label {
     font-family: 'Chakra Petch', var(--font-sans);
-    font-size: 0.66rem;
+    font-size: 0.8rem;
     font-weight: 600;
-    letter-spacing: 0.08em;
-    line-height: 1;
+    letter-spacing: 0.1em;
     text-transform: uppercase;
   }
-  @media (prefers-reduced-motion: reduce) {
-    .key,
-    .key :global(.key-switch) {
-      transition: none;
-    }
+  .setting :global(.setting-switch) {
+    width: 38px;
+    height: 22px;
+    border: 1px solid rgb(148 163 184 / 45%);
+    background: rgb(2 6 16 / 80%);
+  }
+  .setting :global(.setting-switch[data-state='checked']) {
+    border-color: rgb(94 234 212 / 90%);
+    background: rgb(20 184 166 / 55%);
+    box-shadow: 0 0 10px rgb(94 234 212 / 40%);
+  }
+  .setting :global(.setting-switch [data-slot='switch-thumb']) {
+    width: 16px;
+    height: 16px;
+    margin-left: 2px;
+    background: #94a3b8;
+  }
+  .setting :global(.setting-switch[data-state='checked'] [data-slot='switch-thumb']) {
+    /* Replaces the primitive's own `translate`; a transform would add to it. */
+    translate: 16px 0;
+    background: #f0fdfa;
   }
 </style>

@@ -1,8 +1,5 @@
 <script lang="ts">
-  import BookIcon from '@lucide/svelte/icons/book-open';
-  import SlidersIcon from '@lucide/svelte/icons/sliders-horizontal';
   import type { Snippet } from 'svelte';
-  import { getShipKit } from '../../../shared/shipKits';
   import type { ShipKitId } from '../../../shared-types';
   import type { GameMenuView, GamePreference } from '../../runtime/uiTypes';
   import Button from '../ui/button/button.svelte';
@@ -18,7 +15,6 @@
     playerName = $bindable(''),
     ready,
     joining,
-    leaving,
     initializationError,
     joinError,
     onjoin,
@@ -32,8 +28,6 @@
     playerName: string;
     ready: boolean;
     joining: boolean;
-    /** The panels peel off the stage: from the press until they are gone. */
-    leaving: boolean;
     initializationError: string | null;
     joinError: string | null;
     onjoin: (name: string) => void;
@@ -55,98 +49,34 @@
   function inviteLink(): string {
     return `${window.location.origin}/`;
   }
-
-  /** Phones keep the settings behind one key; wider screens always show them. */
-  let settingsOpen = $state(false);
-
-  /** Who a pilot would meet out there, from the server's own count. */
-  const flying = $derived(
-    view.pilotsOnline === null || view.pilotsOnline === 0
-      ? 'Online co-op'
-      : view.pilotsOnline === 1
-        ? '1 pilot flying now'
-        : `${view.pilotsOnline} pilots flying now`
-  );
-  const partnerKit = $derived(getShipKit(view.selectedKit === 'scout' ? 'hauler' : 'scout').name);
 </script>
 
 <section
   class="start-screen dark"
-  class:launching={leaving}
+  class:launching={joining}
   data-motion={view.preferences.motion ? 'on' : 'off'}
   aria-labelledby="game-title"
 >
   <form onsubmit={submit} class="layout" aria-busy={joining}>
-    <!-- The hero shot frames itself in this window (read by the title stage); a drag here turns
-         the ship. The partner's tag follows the second ship through the stage's own variables. -->
-    <div id="title-stage-window" class="stage-window" aria-hidden="true"></div>
-    <p class="partner-tag" aria-hidden="true">
-      <span class="partner-ship">{partnerKit}</span> Your partner's seat
-    </p>
-
-    <header class="brand">
-      <!-- The heading is the plain word; the drawn wordmark beside it is decoration. -->
-      <h1 id="game-title" class="sr-only">GeoRoids</h1>
-      <TitleWordmark />
-      <p class="tagline">A cooperative spaceship game</p>
-    </header>
-
-    <div class="tools">
-      <Button
-        id="open-settings"
-        type="button"
-        variant="outline"
-        size="icon"
-        class="settings-key"
-        aria-label="Settings"
-        aria-expanded={settingsOpen}
-        aria-controls="title-settings"
-        onclick={() => {
-          settingsOpen = !settingsOpen;
-        }}
-      >
-        <SlidersIcon aria-hidden="true" />
-      </Button>
-      <div id="title-settings" class="settings" class:open={settingsOpen}>
-        <Preferences preferences={view.preferences} disabled={joining} {onpreference} />
-        <a href="/wiki/" class="manual-link">
-          <BookIcon aria-hidden="true" /><span>Field manual</span>
-        </a>
-      </div>
-    </div>
-
-    <div class="bay">
-      <ShipPicker
-        selectedKit={view.selectedKit}
-        portraits={view.portraits}
-        disabled={joining}
-        {onselectship}
-      />
-      <ShipSpec kit={view.selectedKit} loadout={view.loadout} />
-      <Button
-        id="open-hangar"
-        type="button"
-        variant="outline"
-        class="hangar-key"
-        disabled={!ready || joining}
-        onclick={onhangar}
-      >
-        <span>Hangar</span>
-        <span class="hangar-note">Refit and inspect your ship</span>
-      </Button>
-    </div>
-
-    <div class="dock">
-      {#if initializationError}
-        <div role="alert" class="notice">
-          <p>{initializationError}</p>
-          <Button onclick={onretry} variant="outline">Retry</Button>
+    <div class="console">
+      <span class="console-corner tl" aria-hidden="true"></span>
+      <span class="console-corner tr" aria-hidden="true"></span>
+      <span class="console-corner bl" aria-hidden="true"></span>
+      <span class="console-corner br" aria-hidden="true"></span>
+      <header class="brand">
+        <div class="logo-frame">
+          <!-- The heading is the plain word; the drawn wordmark beside it is decoration. -->
+          <h1 id="game-title" class="sr-only">GeoRoids</h1>
+          <TitleWordmark />
         </div>
-      {/if}
-      {#if joinError}
-        <p id="join-error" role="alert" class="notice">{joinError}</p>
-      {/if}
-      <div class="pilot">
+        <p class="tagline">
+          <span class="tagline-rule" aria-hidden="true"></span>
+          A cooperative spaceship game
+          <span class="tagline-rule flip" aria-hidden="true"></span>
+        </p>
+      </header>
+
+      <div class="field pilot">
         <label for="playerNameInput" class="eyebrow">Pilot name</label>
         <Input
           id="playerNameInput"
@@ -161,6 +91,70 @@
           class="pilot-input"
         />
       </div>
+
+      <div class="picker">
+        <ShipPicker
+          selectedKit={view.selectedKit}
+          portraits={view.portraits}
+          disabled={joining}
+          {onselectship}
+        />
+        <Button
+          id="open-hangar"
+          type="button"
+          variant="outline"
+          class="mt-2 h-11 w-full justify-between"
+          disabled={!ready || joining}
+          onclick={onhangar}
+        >
+          <span>Hangar</span>
+          <span class="text-xs text-muted-foreground">Refit modules · inspect your ship</span>
+        </Button>
+      </div>
+      <div class="settings">
+        <Preferences preferences={view.preferences} disabled={joining} {onpreference} />
+      </div>
+
+      {#if initializationError}
+        <div role="alert" class="notice">
+          <p>{initializationError}</p>
+          <Button onclick={onretry} variant="outline" class="mt-3">Retry</Button>
+        </div>
+      {/if}
+      {#if joinError}
+        <p id="join-error" role="alert" class="join-error">{joinError}</p>
+      {/if}
+
+      <section class="crew-call" aria-labelledby="crew-call-title">
+        <h2 id="crew-call-title" class="eyebrow">
+          <span class="live-dot" aria-hidden="true"></span>Online co-op
+        </h2>
+        <p class="crew-call-copy">
+          <strong>Two pilots against the world.</strong> One scans the belt, one hauls the rock home.
+        </p>
+        <div class="invite">
+          <CopyControl
+            id="invite-link"
+            name="invite link"
+            label="Copy invite link"
+            value={inviteLink}
+          />
+        </div>
+      </section>
+
+      <a href="/wiki/" class="manual-link">
+        Field manual <span aria-hidden="true">↗</span>
+      </a>
+    </div>
+
+    <!-- The hero shot frames itself in this window (`title-stage-window`, read by the title stage). -->
+    <div id="title-stage-window" class="stage-window" aria-hidden="true"></div>
+
+    <div class="spec">
+      <ShipSpec kit={view.selectedKit} loadout={view.loadout} />
+    </div>
+
+    <div class="launch">
       <button id="start-game" type="submit" class="enter" disabled={!ready || joining}>
         <span class="enter-chevrons" aria-hidden="true">
           <svg viewBox="0 0 24 16"><path d="M2 2l6 6-6 6M9 2l6 6-6 6M16 2l6 6-6 6" /></svg>
@@ -172,20 +166,6 @@
           <svg viewBox="0 0 24 16"><path d="M2 2l6 6-6 6M9 2l6 6-6 6M16 2l6 6-6 6" /></svg>
         </span>
       </button>
-      <section class="crew" aria-labelledby="crew-title">
-        <div class="crew-text">
-          <h2 id="crew-title" class="crew-count">
-            <span class="live-dot" aria-hidden="true"></span>{flying}
-          </h2>
-          <p class="crew-copy">Two pilots against the world</p>
-        </div>
-        <CopyControl
-          id="invite-link"
-          name="invite link"
-          label="Copy invite link"
-          value={inviteLink}
-        />
-      </section>
     </div>
   </form>
   {#if children}
@@ -200,274 +180,251 @@
     --title-gold-deep: #b45309;
     --title-teal: #5eead4;
     --title-ink: #e6edf7;
-    --title-muted: #a3b1c6;
-    --title-out: 200ms cubic-bezier(0.55, 0, 0.75, 0.2) forwards;
+    --title-muted: #94a3b8;
+    --title-cut: 16px;
     position: fixed;
     z-index: 100;
     inset: 0;
-    overflow: hidden auto;
+    overflow-y: auto;
     overscroll-behavior: contain;
     color: var(--title-ink);
     font-family: var(--font-sans);
   }
 
-  /* The whole screen is the stage. The logo and the ship bay stand down its left side, the
-     settings sit in the far corner, and a launch console runs along the bottom edge, always in
-     view however short the window. */
+  /* Desktop: one framed console on the left, the hero shot in the middle with the launch
+     button under it, and the chosen hull's spec plate on the right. */
   .layout {
-    position: relative;
     display: grid;
-    min-height: 100dvh;
-    grid-template-columns: clamp(300px, 29vw, 420px) minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr) auto;
+    min-height: 100%;
+    grid-template-columns: minmax(360px, 30rem) minmax(0, 1fr) minmax(250px, 19rem);
+    grid-template-rows: minmax(0, 1fr) auto;
     grid-template-areas:
-      'brand tools'
-      'bay stage'
-      'dock dock';
-    column-gap: 24px;
-    padding: max(22px, env(safe-area-inset-top)) max(32px, env(safe-area-inset-right)) 0
-      max(32px, env(safe-area-inset-left));
-    background: linear-gradient(
-      90deg,
-      rgb(3 7 18 / 82%) 0,
-      rgb(3 7 18 / 62%) 22rem,
-      rgb(3 7 18 / 0%) 38rem
-    );
+      'console stage spec'
+      'console launch spec';
+    gap: 0 28px;
+    padding: max(24px, env(safe-area-inset-top)) max(32px, env(safe-area-inset-right))
+      max(24px, env(safe-area-inset-bottom)) max(32px, env(safe-area-inset-left));
+    background:
+      radial-gradient(120% 90% at 58% 46%, rgb(3 7 18 / 0%) 40%, rgb(3 7 18 / 55%) 100%),
+      linear-gradient(90deg, rgb(3 7 18 / 70%) 0, rgb(3 7 18 / 20%) 34rem, rgb(3 7 18 / 0%) 46rem);
   }
 
-  .stage-window {
+  .console {
+    grid-area: console;
+    align-self: center;
     position: relative;
-    grid-column: 2;
-    grid-row: 1 / 3;
-    min-height: 0;
-    cursor: grab;
-    touch-action: pan-y;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    min-width: 0;
+    padding: 18px 20px 14px;
+    clip-path: polygon(
+      var(--title-cut) 0,
+      calc(100% - var(--title-cut)) 0,
+      100% var(--title-cut),
+      100% calc(100% - var(--title-cut)),
+      calc(100% - var(--title-cut)) 100%,
+      var(--title-cut) 100%,
+      0 calc(100% - var(--title-cut)),
+      0 var(--title-cut)
+    );
+    border: 1px solid transparent;
+    background:
+      linear-gradient(180deg, rgb(16 30 50 / 90%), rgb(5 10 22 / 94%) 60%, rgb(4 8 18 / 96%))
+        padding-box,
+      linear-gradient(
+          160deg,
+          rgb(254 243 199 / 85%),
+          rgb(252 211 77 / 30%) 22%,
+          rgb(94 234 212 / 35%) 55%,
+          rgb(252 211 77 / 70%)
+        )
+        border-box;
+    box-shadow: inset 0 0 0 1px rgb(94 234 212 / 8%);
   }
-  .stage-window:active {
-    cursor: grabbing;
-  }
-  .partner-tag {
-    position: fixed;
-    z-index: 1;
-    top: 0;
-    left: 0;
-    margin: 0;
-    padding-bottom: 16px;
-    background: linear-gradient(rgb(148 197 255 / 60%), rgb(148 197 255 / 0%)) 50% 100% / 1px 13px
-      no-repeat;
-    color: #bcd4f5;
-    font-size: 0.8rem;
-    text-shadow:
-      0 0 6px #030712,
-      0 1px 2px #030712;
-    white-space: nowrap;
-    transform: translate(var(--partner-x, -100vw), var(--partner-y, 0)) translate(-50%, -100%);
+  /* Gold corner brackets on the console frame. */
+  .console-corner {
+    position: absolute;
+    width: 34px;
+    height: 34px;
+    border: 0 solid var(--title-gold);
+    filter: drop-shadow(0 0 6px rgb(252 211 77 / 60%));
     pointer-events: none;
   }
-  .partner-ship {
-    margin-right: 4px;
-    color: #e0edff;
-    font-family: 'Chakra Petch', var(--font-sans);
-    font-weight: 700;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
+  .console-corner.tl {
+    top: 6px;
+    left: 6px;
+    border-width: 2px 0 0 2px;
+  }
+  .console-corner.tr {
+    top: 6px;
+    right: 6px;
+    border-width: 2px 2px 0 0;
+  }
+  .console-corner.bl {
+    bottom: 6px;
+    left: 6px;
+    border-width: 0 0 2px 2px;
+  }
+  .console-corner.br {
+    right: 6px;
+    bottom: 6px;
+    border-width: 0 2px 2px 0;
   }
 
   .brand {
-    grid-area: brand;
     display: grid;
-    justify-items: start;
-    gap: 2px;
-    pointer-events: none;
+    justify-items: center;
+    gap: 6px;
+  }
+  /* The wordmark sits in its own lit plaque: a gold bevel with a light sweeping its rim. */
+  .logo-frame {
+    position: relative;
+    width: 100%;
+    padding: 14px 22px 10px;
+    clip-path: polygon(
+      22px 0,
+      calc(100% - 22px) 0,
+      100% 50%,
+      calc(100% - 22px) 100%,
+      22px 100%,
+      0 50%
+    );
+    background:
+      radial-gradient(70% 120% at 50% 0%, rgb(252 211 77 / 22%), transparent 70%),
+      linear-gradient(180deg, rgb(30 22 6 / 85%), rgb(8 8 14 / 92%));
+  }
+  .logo-frame::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    clip-path: polygon(
+      22px 0,
+      calc(100% - 22px) 0,
+      100% 50%,
+      calc(100% - 22px) 100%,
+      22px 100%,
+      0 50%,
+      22px 0,
+      23px 2px,
+      1.5px 50%,
+      23px calc(100% - 2px),
+      calc(100% - 23px) calc(100% - 2px),
+      calc(100% - 1.5px) 50%,
+      calc(100% - 23px) 2px,
+      23px 2px
+    );
+    background: linear-gradient(
+      100deg,
+      #b45309 0%,
+      #fde68a 30%,
+      #fffbeb 38%,
+      #fcd34d 46%,
+      #92400e 70%,
+      #fcd34d 100%
+    );
+    background-size: 240% 100%;
+    background-position: 100% 0;
+  }
+  .start-screen[data-motion='on'] .logo-frame::before {
+    animation: frame-sweep 6s ease-in-out infinite;
+  }
+  @keyframes frame-sweep {
+    0%,
+    15% {
+      background-position: 100% 0;
+    }
+    55%,
+    100% {
+      background-position: 0% 0;
+    }
   }
   .tagline {
+    display: flex;
+    align-items: center;
+    gap: 12px;
     margin: 0;
     color: var(--title-gold-hi);
     font-family: 'Chakra Petch', var(--font-sans);
-    font-size: 1.05rem;
+    font-size: 1rem;
     font-weight: 600;
     letter-spacing: 0.02em;
-    text-shadow: 0 1px 8px rgb(3 7 18 / 90%);
   }
-
-  .tools {
-    grid-area: tools;
-    z-index: 2;
-    display: flex;
-    align-items: flex-start;
-    justify-content: flex-end;
-    pointer-events: none;
-  }
-  .tools > :global(*) {
-    pointer-events: auto;
-  }
-  .tools :global(.settings-key) {
-    display: none;
-    width: 44px;
-    height: 44px;
-    border-color: rgb(94 234 212 / 45%);
-    border-radius: 3px;
-    background: rgb(4 10 20 / 78%);
-    color: #99f6e4;
-  }
-  .settings {
-    display: flex;
-    gap: 4px;
-  }
-  .manual-link {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    height: 48px;
-    margin-left: 4px;
-    padding: 0 14px;
-    border: 1px solid rgb(148 163 184 / 18%);
-    border-radius: 3px;
-    background: rgb(4 10 20 / 70%);
-    color: #e2e8f0;
-    font-family: 'Chakra Petch', var(--font-sans);
-    font-size: 0.8rem;
-    font-weight: 600;
-    text-decoration: none;
-    white-space: nowrap;
-  }
-  .manual-link :global(svg) {
-    width: 18px;
-    height: 18px;
-    color: var(--title-teal);
-  }
-  .manual-link:hover {
-    border-color: rgb(252 211 77 / 65%);
-    color: var(--title-gold);
-  }
-  .manual-link:focus-visible {
-    outline: 2px solid var(--title-teal);
-    outline-offset: 2px;
-  }
-
-  .bay {
-    grid-area: bay;
-    position: relative;
-    align-self: center;
-    z-index: 1;
-    display: grid;
-    gap: 14px;
-    min-width: 0;
-    padding: 14px 0;
-  }
-  .bay :global(.hangar-key) {
-    justify-content: space-between;
-    width: 100%;
-    height: 44px;
-    border-color: rgb(94 234 212 / 35%);
-    border-radius: 3px;
-    background: rgb(8 24 36 / 72%);
-    font-family: 'Chakra Petch', var(--font-sans);
-    font-size: 0.95rem;
-    font-weight: 600;
-    letter-spacing: 0.04em;
-  }
-  .bay :global(.hangar-key:hover:not(:disabled)) {
-    border-color: rgb(153 246 228 / 90%);
-    background: rgb(20 184 166 / 22%);
-  }
-  .hangar-note {
-    color: var(--title-muted);
-    font-family: var(--font-sans);
-    font-size: 0.78rem;
-    font-weight: 400;
-    letter-spacing: 0;
-  }
-
-  /* The launch console: pilot, the primary action and the crew on one lit rail. */
-  .dock {
-    grid-area: dock;
-    position: sticky;
-    z-index: 3;
-    bottom: 0;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(300px, 26rem) minmax(0, 1fr);
-    align-items: center;
-    gap: 0 28px;
-    margin: 0 calc(-1 * max(32px, env(safe-area-inset-right))) 0
-      calc(-1 * max(32px, env(safe-area-inset-left)));
-    padding: 0 max(32px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom))
-      max(32px, env(safe-area-inset-left));
+  .tagline-rule {
+    display: block;
+    width: 34px;
+    height: 8px;
     background:
-      linear-gradient(
-          90deg,
-          rgb(94 234 212 / 25%),
-          rgb(252 211 77 / 85%) 38% 62%,
-          rgb(94 234 212 / 25%)
-        )
-        0 22px / 100% 1px no-repeat,
-      linear-gradient(180deg, rgb(9 20 34 / 88%), rgb(3 7 18 / 96%)) 0 23px / 100% 100% no-repeat;
+      linear-gradient(90deg, transparent, var(--title-gold)) 0 3px / 100% 2px no-repeat,
+      linear-gradient(90deg, transparent, var(--title-gold-deep)) 10px 0 / calc(100% - 10px) 1px
+        no-repeat;
   }
-  .pilot {
+  .tagline-rule.flip {
+    transform: scaleX(-1);
+  }
+
+  .stage-window {
+    grid-area: stage;
+    min-height: 0;
+  }
+
+  .spec {
+    grid-area: spec;
+    align-self: center;
+    min-width: 0;
+  }
+
+  .field {
     display: grid;
-    grid-template-columns: auto minmax(0, 17rem);
-    align-items: center;
-    gap: 14px;
-    padding-top: 32px;
+    gap: 6px;
   }
   .eyebrow {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
     color: var(--title-muted);
     font-family: 'Chakra Petch', var(--font-sans);
-    font-size: 0.8rem;
+    font-size: 0.78rem;
     font-weight: 600;
-    letter-spacing: 0.08em;
+    letter-spacing: 0.14em;
     text-transform: uppercase;
-    white-space: nowrap;
   }
-  .pilot :global(.pilot-input) {
+  .console :global(.pilot-input) {
     height: 44px;
-    border-color: rgb(94 234 212 / 40%);
-    border-radius: 3px;
-    background: rgb(2 6 16 / 85%);
+    border-color: rgb(94 234 212 / 35%);
+    border-radius: 2px;
+    background: rgb(2 6 16 / 75%);
     font-family: 'Chakra Petch', var(--font-sans);
     font-size: 1.05rem;
     letter-spacing: 0.04em;
   }
-  .pilot :global(.pilot-input:focus-visible) {
+  .console :global(.pilot-input:focus-visible) {
     border-color: var(--title-gold);
     box-shadow: 0 0 0 3px rgb(252 211 77 / 22%);
   }
 
   .notice {
-    display: flex;
-    grid-column: 1 / -1;
-    align-items: center;
-    justify-content: center;
-    gap: 16px;
-    margin: 0 0 10px;
-    padding: 10px 14px;
-    border: 1px solid rgb(248 113 113 / 45%);
-    background: rgb(69 10 10 / 92%);
-    color: #fecaca;
-    font-size: 0.9rem;
+    padding: 12px;
+    border: 1px solid rgb(248 113 113 / 35%);
+    background: rgb(127 29 29 / 25%);
+    font-size: 0.875rem;
+  }
+  .join-error {
+    margin: 0;
+    color: #fca5a5;
+    font-size: 0.875rem;
   }
 
-  .crew {
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    gap: 16px;
-    padding-top: 32px;
+  .crew-call {
+    display: grid;
+    gap: 6px;
+    margin-top: auto;
+    padding: 12px 0 0;
+    border-top: 1px solid rgb(94 234 212 / 20%);
   }
-  .crew-text {
-    min-width: 0;
-    text-align: right;
-  }
-  .crew-count {
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    gap: 8px;
-    margin: 0;
-    font-family: 'Chakra Petch', var(--font-sans);
-    font-size: 0.95rem;
-    font-weight: 700;
-    white-space: nowrap;
+  .crew-call .eyebrow {
+    color: var(--title-teal);
   }
   .live-dot {
     width: 8px;
@@ -476,34 +433,62 @@
     background: #34d399;
     box-shadow: 0 0 10px #34d399;
   }
-  .crew-copy {
+  .crew-call-copy {
     margin: 0;
-    color: var(--title-muted);
-    font-size: 0.8rem;
+    color: #cbd5e1;
+    font-size: 0.85rem;
+    line-height: 1.45;
   }
-  .crew :global(button) {
-    height: 44px;
-    border-color: rgb(94 234 212 / 50%);
-    border-radius: 3px;
-    background: rgb(20 184 166 / 14%);
-    color: #ccfbf1;
-    font-family: 'Chakra Petch', var(--font-sans);
+  .crew-call-copy strong {
+    color: var(--title-ink);
     font-weight: 600;
   }
-  .crew :global(button:hover:not(:disabled)) {
-    border-color: rgb(153 246 228 / 90%);
-    background: rgb(20 184 166 / 28%);
+  .invite :global(button) {
+    border-color: rgb(94 234 212 / 45%);
+    border-radius: 2px;
+    background: rgb(20 184 166 / 10%);
+    color: #ccfbf1;
+    font-family: 'Chakra Petch', var(--font-sans);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+  .manual-link {
+    display: inline-flex;
+    align-self: flex-start;
+    align-items: center;
+    gap: 8px;
+    min-height: 40px;
+    color: #e2e8f0;
+    font-family: 'Chakra Petch', var(--font-sans);
+    font-size: 0.8rem;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-decoration: none;
+    text-transform: uppercase;
+  }
+  .manual-link:hover {
+    color: var(--title-gold);
+  }
+  .manual-link:focus-visible {
+    outline: 2px solid var(--title-teal);
+    outline-offset: 4px;
   }
 
-  /* The primary action: a lit gold slab standing proud of the console. */
+  /* The primary action: a lit gold slab anchored under the hero. */
+  .launch {
+    grid-area: launch;
+    display: grid;
+    justify-items: center;
+    padding-top: 12px;
+  }
   .enter {
     position: relative;
     display: flex;
     align-items: center;
     justify-content: center;
     gap: 16px;
-    width: 100%;
-    min-height: 66px;
+    width: min(100%, 27rem);
+    min-height: 64px;
     padding: 0 22px;
     border: 0;
     clip-path: polygon(
@@ -525,61 +510,41 @@
       );
     color: #1c1204;
     font-family: 'Chakra Petch', var(--font-sans);
-    font-size: 1.45rem;
+    font-size: 1.4rem;
     font-weight: 700;
-    letter-spacing: 0.1em;
+    letter-spacing: 0.14em;
     text-transform: uppercase;
     text-shadow: 0 1px 0 rgb(255 255 255 / 45%);
-    white-space: nowrap;
     cursor: pointer;
+    filter: drop-shadow(0 0 18px rgb(252 211 77 / 45%));
     transition:
       filter 160ms ease,
       transform 160ms ease;
   }
   .enter:hover:not(:disabled) {
-    filter: brightness(1.1) saturate(1.1);
-    transform: translateY(-2px);
+    filter: brightness(1.08) saturate(1.1) drop-shadow(0 0 26px rgb(252 211 77 / 65%));
   }
   .enter:active:not(:disabled) {
-    transform: translateY(1px) scale(0.985);
+    transform: translateY(1px);
   }
   .enter:focus-visible {
-    outline: 3px solid #0f766e;
+    outline: 3px solid var(--title-teal);
     outline-offset: -8px;
   }
   .enter:disabled {
     cursor: not-allowed;
     filter: saturate(0.4) brightness(0.75);
   }
-  /* A light crosses the slab's face now and then. */
-  .enter::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    background: linear-gradient(
-      105deg,
-      transparent 38%,
-      rgb(255 255 255 / 75%) 50%,
-      transparent 62%
-    );
-    transform: translateX(-100%);
-    pointer-events: none;
+  .start-screen[data-motion='on'] .enter:not(:disabled) {
+    animation: enter-glow 2.4s ease-in-out infinite;
   }
-  .start-screen[data-motion='on'] .enter:not(:disabled)::after {
-    animation: enter-sheen 4.2s ease-in-out 1s infinite;
-  }
-  @keyframes enter-sheen {
-    0% {
-      transform: translateX(-100%);
-    }
-    24%,
-    100% {
-      transform: translateX(100%);
+  @keyframes enter-glow {
+    50% {
+      filter: drop-shadow(0 0 28px rgb(252 211 77 / 70%));
     }
   }
   .enter-chevrons {
     display: inline-flex;
-    flex: none;
     width: 26px;
     height: 18px;
   }
@@ -595,289 +560,194 @@
   .enter-chevrons.flip {
     transform: scaleX(-1);
   }
+  .start-screen[data-motion='on'] .enter:not(:disabled) .enter-chevrons:not(.flip) {
+    animation: chevrons-in 1.6s ease-in-out infinite;
+  }
+  .start-screen[data-motion='on'] .enter:not(:disabled) .enter-chevrons.flip {
+    animation: chevrons-in-flip 1.6s ease-in-out infinite;
+  }
+  @keyframes chevrons-in {
+    50% {
+      transform: translateX(4px);
+    }
+  }
+  @keyframes chevrons-in-flip {
+    0%,
+    100% {
+      transform: scaleX(-1);
+    }
+    50% {
+      transform: scaleX(-1) translateX(4px);
+    }
+  }
 
-  .extra:not(:empty) {
+  .extra {
     padding: 0 32px 24px;
-  }
-
-  /* Arrival: the consoles slide onto the stage under a logo that is there from the first frame. */
-  .start-screen[data-motion='on'] .bay {
-    animation: from-left 420ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
-  }
-  .start-screen[data-motion='on'] .dock {
-    animation: from-below 420ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
-  }
-  @keyframes from-left {
-    from {
-      opacity: 0;
-      transform: translateX(-28px);
-    }
-  }
-  @keyframes from-below {
-    from {
-      opacity: 0;
-      transform: translateY(28px);
-    }
   }
 
   /* Enter Universe: the menu peels away while the stage launches the chosen ship. */
   .start-screen.launching .layout {
     background: transparent;
   }
-  .start-screen.launching .partner-tag {
-    visibility: hidden;
+  .start-screen[data-motion='on'].launching .console {
+    animation: console-out 200ms cubic-bezier(0.55, 0, 0.75, 0.2) forwards;
   }
-  .start-screen[data-motion='on'].launching :is(.brand, .bay) {
-    animation: to-left var(--title-out);
+  .start-screen[data-motion='on'].launching .spec {
+    animation: spec-out 200ms cubic-bezier(0.55, 0, 0.75, 0.2) forwards;
   }
-  .start-screen[data-motion='on'].launching .tools {
-    animation: to-above var(--title-out);
+  .start-screen[data-motion='on'].launching .launch {
+    animation: launch-out 180ms ease-in forwards;
   }
-  .start-screen[data-motion='on'].launching .dock {
-    animation: to-below var(--title-out);
-  }
-  @keyframes to-left {
+  @keyframes console-out {
     to {
       opacity: 0;
       transform: translateX(-56px);
     }
   }
-  @keyframes to-above {
+  @keyframes spec-out {
     to {
       opacity: 0;
-      transform: translateY(-32px);
+      transform: translateX(56px);
     }
   }
-  @keyframes to-below {
+  @keyframes launch-out {
     to {
       opacity: 0;
-      transform: translateY(56px);
+      transform: translateY(24px) scale(0.96);
     }
   }
 
-  @media (max-width: 1180px) {
-    .hangar-note,
-    .crew-copy {
-      display: none;
-    }
-    .pilot {
-      grid-template-columns: minmax(0, 1fr);
-      gap: 2px;
-      padding-top: 28px;
-    }
-    .dock {
-      gap: 0 18px;
-    }
-    .manual-link span {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      overflow: hidden;
-      clip-path: inset(50%);
-    }
-  }
-
-  /* Phones upright: logo and settings key, the hero shot with whatever height is left, the ship
-     cards and figures, then the console with the pilot's name, the launch and the invite. */
+  /* Phones: one screen holds it all, in the flow (never floating over anything): logo, hero
+     shot, the chosen hull's figures, the ship cards, the callsign, the settings, the launch
+     button and the co-op invite; only the field manual link sits below. The hero shot takes
+     whatever height is left. A blank callsign gets a generated one. */
   @media (max-width: 760px) {
     .layout {
-      grid-template-columns: minmax(0, 1fr) auto;
-      grid-template-rows: auto minmax(120px, 1fr) auto auto;
-      grid-template-areas:
-        'brand tools'
-        'stage stage'
-        'bay bay'
-        'dock dock';
-      column-gap: 0;
-      padding: max(10px, env(safe-area-inset-top)) 12px 0;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      min-height: 100dvh;
+      padding: max(8px, env(safe-area-inset-top)) 12px max(10px, env(safe-area-inset-bottom));
       background: linear-gradient(
         180deg,
-        rgb(3 7 18 / 62%) 0,
-        rgb(3 7 18 / 0%) 110px,
-        rgb(3 7 18 / 0%) 44%,
-        rgb(3 7 18 / 88%) 58%
-      );
-    }
-    .stage-window {
-      grid-area: stage;
-    }
-    /* Beside the settings key there is room for the ship's name alone. */
-    .partner-tag {
-      font-size: 0;
-    }
-    .partner-ship {
-      margin: 0;
-      font-size: 0.72rem;
-    }
-    .tagline {
-      font-size: 0.8rem;
-    }
-    .tools :global(.settings-key) {
-      display: inline-flex;
-    }
-    .settings {
-      position: absolute;
-      top: calc(max(10px, env(safe-area-inset-top)) + 50px);
-      right: 12px;
-      flex-wrap: wrap;
-      justify-content: flex-end;
-      max-width: calc(100% - 24px);
-      padding: 8px;
-      border: 1px solid rgb(94 234 212 / 40%);
-      background: rgb(4 10 20 / 97%);
-    }
-    .settings:not(.open) {
-      display: none;
-    }
-    .manual-link {
-      flex: 1;
-      margin-left: 0;
-    }
-    .manual-link span {
-      position: static;
-      width: auto;
-      height: auto;
-      clip-path: none;
-    }
-    .bay {
-      gap: 10px;
-      padding: 0 0 8px;
-    }
-    /* The hangar opens from the corner of the hero shot, under the ship's nose. */
-    .bay :global(.hangar-key) {
-      position: absolute;
-      left: 0;
-      bottom: calc(100% + 8px);
-      width: auto;
-      padding: 0 16px;
-    }
-    .dock {
-      grid-template-columns: minmax(0, 1fr);
-      gap: 8px;
-      margin: 0 -12px;
-      padding: 10px 12px max(10px, env(safe-area-inset-bottom));
-      background:
-        linear-gradient(
-            90deg,
-            rgb(94 234 212 / 20%),
-            rgb(252 211 77 / 75%) 40% 60%,
-            rgb(94 234 212 / 20%)
-          )
-          0 0 / 100% 1px no-repeat,
-        linear-gradient(180deg, rgb(8 18 31 / 97%), rgb(3 7 18 / 98%));
-    }
-    .notice {
-      margin: 0;
-    }
-    .pilot {
-      grid-template-columns: auto minmax(0, 1fr);
-      gap: 12px;
-      padding-top: 0;
-    }
-    .enter {
-      min-height: 56px;
-      font-size: 1.3rem;
-    }
-    .crew {
-      justify-content: space-between;
-      padding-top: 0;
-    }
-    .crew-text {
-      text-align: left;
-    }
-    .crew-count {
-      justify-content: flex-start;
-    }
-    .crew-copy {
-      display: block;
-    }
-  }
-
-  /* Phones on their side: the stage keeps the left, and the whole console stacks on the right. */
-  @media (max-height: 520px) and (min-width: 561px) {
-    .layout {
-      grid-template-columns: minmax(0, 1fr) min(23rem, 46vw);
-      grid-template-rows: auto minmax(0, 1fr) auto;
-      grid-template-areas:
-        'brand tools'
-        'stage bay'
-        'stage dock';
-      column-gap: 16px;
-      padding-top: max(10px, env(safe-area-inset-top));
-      background: linear-gradient(
-        270deg,
         rgb(3 7 18 / 88%) 0,
-        rgb(3 7 18 / 62%) 22rem,
-        transparent 30rem
+        rgb(3 7 18 / 50%) 9%,
+        rgb(3 7 18 / 0%) 15%,
+        rgb(3 7 18 / 0%) 40%,
+        rgb(3 7 18 / 90%) 50%
       );
     }
-    .stage-window {
-      grid-column: 1;
-      grid-row: 1 / 4;
+    .console {
+      display: contents;
+    }
+    .console-corner {
+      display: none;
     }
     .brand {
-      width: 11rem;
+      order: 0;
     }
-    .tagline,
-    .crew-text,
-    .partner-tag {
-      display: none;
+    .brand {
+      gap: 2px;
     }
-    .bay :global(.hangar-key) {
-      position: fixed;
-      bottom: max(10px, env(safe-area-inset-bottom));
-      left: max(32px, env(safe-area-inset-left));
-      width: auto;
+    .logo-frame {
+      width: min(100%, 16rem);
+      padding: 6px 18px 2px;
     }
-    .bay {
+    .tagline {
       gap: 8px;
-      padding: 8px 0;
+      font-size: 0.78rem;
     }
-    .dock {
-      grid-template-columns: minmax(0, 1fr) auto;
-      align-items: end;
-      gap: 8px;
-      margin: 0;
-      padding: 0 0 max(10px, env(safe-area-inset-bottom));
-      background: none;
+    .stage-window {
+      order: 1;
+      flex: 1 1 200px;
+      min-height: 170px;
     }
-    .pilot,
-    .crew {
-      padding-top: 0;
+    .spec {
+      order: 2;
+      align-self: stretch;
+    }
+    .picker {
+      order: 3;
+    }
+    .pilot {
+      order: 4;
+      grid-template-columns: auto 1fr;
+      align-items: center;
+      gap: 12px;
+    }
+    .console :global(.pilot-input) {
+      height: 40px;
+    }
+    .settings {
+      order: 5;
+    }
+    .settings :global(.preferences) {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0 18px;
+    }
+    .settings :global(.setting) {
+      justify-content: space-between;
+      min-height: 36px;
+    }
+    .settings :global(.setting-label) {
+      flex: 1;
+      font-size: 0.72rem;
+    }
+    .settings :global(.setting-switch) {
+      flex: none;
+    }
+    .notice,
+    .join-error {
+      order: 6;
+    }
+    .launch {
+      order: 7;
     }
     .enter {
-      grid-row: 2;
-      grid-column: 1 / -1;
+      width: 100%;
       min-height: 52px;
-      font-size: 1.2rem;
+      font-size: 1.1rem;
     }
-  }
-
-  /* A small phone upright: the second ship stands behind the logo, with no room for its name. */
-  @media (max-width: 760px) and (max-height: 700px) {
-    .partner-tag {
-      display: none;
+    .crew-call {
+      order: 8;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 2px 12px;
+      margin-top: 0;
+      padding-top: 8px;
     }
-  }
-
-  /* An upright phone with its keyboard up: the name and the launch stay, the rest gives way. */
-  @media (max-width: 560px) and (max-height: 520px) {
-    .tagline,
-    .crew,
-    .partner-tag,
-    .bay :global(.ship-spec) {
-      display: none;
+    .crew-call .eyebrow {
+      font-size: 0.7rem;
     }
-    .layout {
-      grid-template-rows: auto minmax(60px, 1fr) auto auto;
+    .crew-call-copy {
+      grid-column: 1;
+      font-size: 0.74rem;
+      line-height: 1.3;
+    }
+    .crew-call .invite {
+      grid-column: 2;
+      grid-row: 1 / span 2;
+    }
+    .manual-link {
+      order: 9;
+    }
+    .start-screen[data-motion='on'].launching .console > *,
+    .start-screen[data-motion='on'].launching .spec {
+      animation: sheet-out 200ms cubic-bezier(0.55, 0, 0.75, 0.2) forwards;
+    }
+    @keyframes sheet-out {
+      to {
+        opacity: 0;
+        transform: translateY(48px);
+      }
     }
   }
 
   @media (prefers-reduced-motion: reduce) {
     .start-screen *,
-    .start-screen *::after {
+    .start-screen *::before {
       animation: none !important;
-      transition: none !important;
     }
   }
 </style>

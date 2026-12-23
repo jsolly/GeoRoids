@@ -3,26 +3,26 @@
   "jobs": [
     {
       "id": "play",
-      "runner": "ubuntu-24.04",
-      "minutes": 12
+      "runner": "macos-15",
+      "minutes": 15
     }
   ],
-  "port": 4450,
+  "port": 4470,
   "stackArgs": [],
-  "command": "'bash' 'both.sh'",
-  "askedAt": 1798053314774,
+  "command": "'node' 'loop.mjs' 'phone' 'deliver' '3'",
+  "askedAt": 1798053361510,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/remote-play-2-check/quad",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/join-r5/playit",
     "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/remote-play-2-check/quad"
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r5/playit"
     ],
     "links": [
       [
-        "/home/user/GeoRoids",
+        "/tmp/claude-0/s/855914813762/scratchpad/join-r5/tree",
         "."
       ],
       [
-        "/home/user/wt-remote-play-2/.gauntlet/aaa-2-5d/harness",
+        "/home/user/wt-remote-play/.gauntlet/aaa-2-5d/harness",
         ".gauntlet/aaa-2-5d/harness"
       ],
       [
@@ -31,5 +31,5 @@
       ]
     ]
   },
-  "target": "f6662b4bc7eae323a2f192504b266cfca06eba7c"
+  "target": "da525889cd8714cd1a975a441291ab53e0088091"
 }

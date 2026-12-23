@@ -4,25 +4,26 @@
     {
       "id": "play",
       "runner": "macos-15",
-      "minutes": 30
+      "minutes": 15
     }
   ],
-  "port": 4470,
+  "port": 4480,
   "stackArgs": [],
-  "command": "'node' 'run.mjs' 'phone' 'title-screen,fly-cruise,contour-lock,mine-damage,deliver,hud-dodge,hud-spawn-field,hangar'",
-  "askedAt": 1798044700497,
+  "command": "'node' 'play.mjs' 'desktop'",
+  "askedAt": 1798044711509,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/join-r5/playit",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/crit-hud5",
     "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/join-r5/playit"
+      "/tmp/claude-0/s/855914813762/scratchpad/crit-hud5",
+      "/tmp/claude-0/s/855914813762/scratchpad/crit-hud5/play"
     ],
     "links": [
       [
-        "/home/user/wt-join-r5",
+        "/home/user/GeoRoids",
         "."
       ],
       [
-        "/home/user/wt-remote-play/.gauntlet/aaa-2-5d/harness",
+        "/home/user/wt-remote-play-2/.gauntlet/aaa-2-5d/harness",
         ".gauntlet/aaa-2-5d/harness"
       ],
       [
@@ -31,5 +32,5 @@
       ]
     ]
   },
-  "target": "6239c65a6eff928c576fffce009d664bcb3dec25"
+  "target": "da525889cd8714cd1a975a441291ab53e0088091"
 }

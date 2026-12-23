@@ -208,19 +208,6 @@ export function shedExcessMotion(body: {
  * leaves on a body that has settled there.
  */
 const SETTLED_MARGIN = 1.0002;
-const SETTLED_SPEED_SQ = (PHYSICS.DRIFT_CEILING * SETTLED_MARGIN) ** 2;
-
-/**
- * Whether the tick a body came into at the squared speed `cameAtSq`
- * (`shedExcessMotion`) is the one that brought it down to its drift ceiling.
- */
-export function justSettled(body: { velocity: Velocity }, cameAtSq: number): boolean {
-  if (cameAtSq <= SETTLED_SPEED_SQ) {
-    return false;
-  }
-  const { x, y } = body.velocity;
-  return x * x + y * y <= SETTLED_SPEED_SQ;
-}
 
 /**
  * Undo one tick of `shedExcessMotion`: the speed and spin the body had coming
@@ -229,7 +216,7 @@ export function justSettled(body: { velocity: Velocity }, cameAtSq: number): boo
  */
 export function regainExcessMotion(body: { velocity: Velocity; angularVelocity: number }): void {
   const speed = Math.hypot(body.velocity.x, body.velocity.y);
-  if (speed * speed > SETTLED_SPEED_SQ) {
+  if (speed > PHYSICS.DRIFT_CEILING * SETTLED_MARGIN) {
     body.velocity.x /= 1 - PHYSICS.LINEAR_DRAG;
     body.velocity.y /= 1 - PHYSICS.LINEAR_DRAG;
   }

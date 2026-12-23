@@ -8,21 +8,14 @@ import type { Player } from '../../entities/player/Player';
 import type { Roid } from '../../entities/roid/Roid';
 import type { SatellitePickup } from '../../entities/satellitePickup/SatellitePickup';
 import type { Ship } from '../../entities/ship/Ship';
-import { fallingMeteors } from '../../network/meteorField';
+import { getWorldCampaign } from '../../network/worldCampaign';
 import { getWorldExploration, worldFurnaces } from '../../network/worldExploration';
 import { getSpiderField } from '../../physics/terrain/spiderSession';
-import { collisionCourse, HEAVY_THREAT } from '../collisionCourse';
 import type { HudLayout } from './hudLayout';
 import type { HudMarker } from './hudModel';
 import { drawLabel, HUD_INK, paintPanel, RESCUE_INK } from './hudStyle';
 import { drawGemMark, drawPilotMark } from './mapGlyphs';
-import {
-  drawRadarGrid,
-  drawRadarHousing,
-  drawRadarLegend,
-  drawRadarSweep,
-  radarTabReach,
-} from './radarBezel';
+import { drawRadarGrid, drawRadarHousing, drawRadarLegend, drawRadarSweep } from './radarBezel';
 import { RadarDeposits } from './radarDeposits';
 import { RadarHaze } from './radarHaze';
 import {
@@ -31,15 +24,13 @@ import {
   type PriorityMark,
   placePriorityMarks,
 } from './radarPriority';
-import { RadarRocks } from './radarRocks';
 import { asteroidMapInk } from './resourceMapMark';
 
 /**
  * The radar answers three questions in order: where is my crew, where do I go and what will hurt
  * me (first tier, `radarPriority.ts`); which deposits are worth flying to (second tier, a capped
- * few, `radarDeposits.ts`); and where the field is thick (third tier: faint discs the size of
- * the rocks, `radarRocks.ts`, over one soft haze, `radarHaze.ts`). A rock on course for the hull
- * leaves the third tier for the first: its disc burns red under a danger triangle. Wrecks, landmarks, loot and every other furnace live on the universe map.
+ * few, `radarDeposits.ts`); and where the field is thick (third tier, one faint haze,
+ * `radarHaze.ts`). Wrecks, landmarks, loot and every other furnace live on the universe map.
  */
 const MARK = {
   desktop: { partner: 7.5, own: 6, objective: 7.5, threat: 6.5 },
@@ -52,13 +43,11 @@ const THREAT_MERGE_PX = 18;
 const METEOR_WARNING_REACH = 1.5;
 
 const haze = new RadarHaze();
-const rocks = new RadarRocks();
 const deposits = new RadarDeposits();
 
 /** Forget the field when a session ends. */
 export function resetRadar(): void {
   haze.reset();
-  rocks.reset();
   deposits.reset();
 }
 
@@ -66,7 +55,6 @@ interface Threat {
   position: Position;
   distance: number;
   count: number;
-  /** On course for this hull: it outranks anything that only sits near. */
   urgent: boolean;
 }
 
@@ -75,10 +63,7 @@ function explored(position: Position): boolean {
   return cell !== null && isCellExplored(getWorldExploration(), cell);
 }
 
-/**
- * The dangers worth a mark: what is on course for the hull first, then the nearest live spiders
- * and uncleared nests on charted ground, and meteors falling on somebody else.
- */
+/** The nearest dangers: live spiders and uncleared nests on charted ground, and falling meteors. */
 function readThreats(center: Position, worldRadius: number, merge: number, cap: number): Threat[] {
   const found: Threat[] = [];
   const add = (position: Position, reach: number, urgent: boolean) => {
@@ -98,19 +83,10 @@ function readThreats(center: Position, worldRadius: number, merge: number, cap: 
       add(nest.position, worldRadius, false);
     }
   }
-  for (const meteor of fallingMeteors()) {
-    add(
-      meteor.position,
-      worldRadius * METEOR_WARNING_REACH,
-      collisionCourse.threat(meteor.id) !== undefined
-    );
+  for (const meteor of getWorldCampaign()?.meteors ?? []) {
+    add(meteor.position, worldRadius * METEOR_WARNING_REACH, true);
   }
-  for (const threat of collisionCourse.threats()) {
-    if (threat.kind === 'rock' && threat.cost >= HEAVY_THREAT) {
-      add(threat.position, worldRadius, true);
-    }
-  }
-  found.sort((a, b) => Number(b.urgent) - Number(a.urgent) || a.distance - b.distance);
+  found.sort((a, b) => a.distance - b.distance);
   const merged: Threat[] = [];
   for (const threat of found) {
     const near = merged.find(
@@ -342,7 +318,7 @@ export function drawMiniMap(
 
   const placed = placePriorityMarks(
     priorityMarks(ship, markers, otherPlayers, load.towing || load.laden, compact, scale),
-    { cx, cy, radius, center, worldRadius, own, tab: radarTabReach(radius, compact) }
+    { cx, cy, radius, center, worldRadius, own }
   );
   const reserved = [...placed, { x: cx, y: cy, r: own + 1 }];
 
@@ -366,7 +342,6 @@ export function drawMiniMap(
   drawConduitThreads(ctx, cx, cy, center, scale, worldRadius);
   drawRadarGrid(ctx, cx, cy, radius);
   drawRadarSweep(ctx, cx, cy, radius, ship.color, now);
-  rocks.draw(ctx, field.roids, { center, worldRadius, scale, cx, cy, explored }, now);
   deposits.draw(
     ctx,
     field.roids,

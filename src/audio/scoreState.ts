@@ -2,11 +2,15 @@
  * Which of the score's three sections the pilot is playing in.
  *
  *   cruise  flying, exploring, waiting: a pad, a soft pulse and a slow tune
- *   work    mining, towing, a crewmate mining alongside: the drums and the bass come in
+ *   work    the pilot mining or towing: the drums and the bass come in
  *   peak    danger and outcomes (a hull hit, a smash, breaks in a row, a hunter):
  *           the whole band, with the driving bass and the lead
  *
- * Moments the pilot hears (`noteCueActivity`) and states that last
+ * It follows what this pilot does and what happens to them, never what the crew does
+ * nearby: with three pilots in one field somebody is always mining, and a score that
+ * answered all of them never reached its cruise. Only a tow smash belongs to everyone.
+ *
+ * Moments (`noteCueActivity`, `noteRockBroken`) and states that last
  * (`setTowLoad`, a hunting spider, the launch's flight) ask for a section and
  * keep it for a number of bars, so a section is long enough to be heard as
  * one. A peak that ends steps down through `work` before the cruise returns.
@@ -36,34 +40,28 @@ interface ScoreReading {
 
 const barsToMs = (bars: number): number => bars * SCORE_BAR_SECONDS * 1000;
 
-/** The section a cue asks for when the pilot hears it nearby, and the bars it holds. */
+/** The section a cue asks for, and the bars it holds: the pilot's own cues, and a smash heard nearby. */
 const CUE_SECTION: Partial<Record<CueId, readonly [Exclude<ScoreSection, 'cruise'>, number]>> = {
   shot: ['work', 2],
   'mining-hit': ['work', 3],
-  'wing-hit': ['work', 2],
-  'tap-eject': ['work', 2],
-  boost: ['work', 2],
-  'rock-break': ['work', 4],
-  'tow-launch': ['work', 2],
-  'tow-latch': ['work', 4],
-  'tow-snap': ['work', 4],
-  'furnace-swallow': ['work', 4],
   'tow-smash': ['peak', 6],
   'hull-damage': ['peak', 5],
   'hud-hull-critical': ['peak', 2],
   'trap-warning': ['peak', 4],
 };
+/** Bars the band works on after the pilot breaks a rock, and after a line lets its cargo go. */
+const BREAK_BARS = 4;
+const RELEASE_BARS = 2;
 /** Bars the drums and bass play on after a peak, so it steps down rather than stopping. */
 const PEAK_TAIL_BARS = 3;
 /** Bars the band plays on after the launch sets the ship down. */
 const LANDING_BARS = 2;
-/** Only events near the listener move the score. */
-export const NEARBY_VOLUME = 0.35;
+/** A smash farther off than this leaves the score alone. */
+const NEARBY_VOLUME = 0.35;
 
 /**
- * Breaks in a row are a peak: each rock the pilot breaks counts one, a
- * crewmate's half, and a boulder two; the count forgets a break after
- * `CHAIN_MS`.
+ * Breaks in a row are a peak: each rock the pilot breaks counts one and a boulder
+ * two; the count forgets a break after `CHAIN_MS`.
  */
 const CHAIN_PEAK = 2;
 const CHAIN_MS = 8000;
@@ -166,18 +164,14 @@ export function noteCueActivity(
   }
 }
 
-/** A rock of `size` broke within earshot; enough of them in a row bring the whole band in. */
-export function noteRockBroken(
-  own: boolean,
-  size: number,
-  heardIn = 0,
-  now = performance.now()
-): void {
+/** The pilot broke a rock of `size`, heard `heardIn` seconds from now; enough of them in a row bring the whole band in. */
+export function noteRockBroken(size: number, heardIn = 0, now = performance.now()): void {
   chain = chain.filter(({ at }) => now - at < CHAIN_MS);
-  const boulder = own && size >= BOULDER_SIZE ? 2 : 1;
-  chain.push({ at: now, worth: own ? boulder : 0.5 });
+  chain.push({ at: now, worth: size >= BOULDER_SIZE ? 2 : 1 });
   if (chain.reduce((sum, { worth }) => sum + worth, 0) >= CHAIN_PEAK) {
     holdSection('peak', CHAIN_BARS, now, heardIn);
+  } else {
+    holdSection('work', BREAK_BARS, now, heardIn);
   }
 }
 
@@ -197,15 +191,25 @@ export function dropToCruise(): void {
 /** Time constant of a remembered load easing off, ms: the band thins over a bar or two, never on a wobble. */
 const TOW_LOAD_FALL_MS = 1800;
 
-/** How hard the line is working, 0..1 (its pull or the cargo's swing), or null with nothing on it. */
+/**
+ * How hard the pilot's line is working, 0..1 (its pull or the cargo's swing), or null with
+ * nothing on it. The band comes in as the line takes its cargo and plays on a little after.
+ */
 export function setTowLoad(load: number | null, now = performance.now()): void {
   if (load === null) {
-    towLoad = null;
+    if (towLoad !== null) {
+      holdSection('work', RELEASE_BARS, now, 0);
+      towLoad = null;
+    }
     return;
   }
+  const before = readSection(now);
   const eased = (towLoad ?? 0) * Math.exp(-Math.max(0, now - towLoadSeenAt) / TOW_LOAD_FALL_MS);
   towLoad = Math.max(Math.min(1, Math.max(0, load)), eased);
   towLoadSeenAt = now;
+  if (readSection(now) !== before) {
+    onChange?.(0);
+  }
 }
 
 /** How fast the plucks answer a harder turn or more speed, and how they settle again, ms. */

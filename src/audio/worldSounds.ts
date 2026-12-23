@@ -13,9 +13,8 @@ import {
   resetRockLoops,
   updateRockLoops,
 } from './rockLoops';
-import { NEARBY_VOLUME, noteRockBroken } from './scoreState';
+import { noteRockBroken } from './scoreState';
 import { playCue } from './soundEngine';
-import { planBoundPlayback } from './spatialAudio';
 
 interface RockDestruction {
   asteroidId: string;
@@ -183,8 +182,8 @@ function voiceRockDestroyed(event: RockDestruction, own: boolean): void {
   if (event.towed === true) {
     playCue('tow-snap', { at, delaySeconds });
   }
-  if (event.smash !== true && planBoundPlayback(at).volumeScale >= NEARBY_VOLUME) {
-    noteRockBroken(own, event.size, delaySeconds);
+  if (own && event.smash !== true) {
+    noteRockBroken(event.size, delaySeconds);
   }
   if (front) {
     // The band answers on the hit, as the tail under it.

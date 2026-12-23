@@ -461,11 +461,14 @@ music and not only over it. `src/audio/scoreState.ts` decides which:
 | Section | Loudness with play over it | What starts it, and for how long |
 | --- | --- | --- |
 | `cruise` | about -18 LUFS | Nothing else is happening |
-| `work` | about -14 LUFS (-12 with the pilot's own hits over it) | The pilot's shots (2 bars), chips (3) and breaks (4) or a crewmate's close by, a tow launch (2), a latch or a parting line (4), and for as long as anything hangs on the line |
+| `work` | about -14 LUFS (-12 with the pilot's own hits over it) | The pilot's own shots (2 bars), chips (3) and breaks (4), and cargo on their line for as long as it hangs there and 2 bars after |
 | `peak` | about -10.5 LUFS | A towed smash (6 bars), a hull hit (5), a critical hull's alarm (2), a trap arming (4), breaks in a row (5), a big outcome's return (4), and for as long as a `pushMusicThreat()` holder such as a hunting spider lasts |
 
-Breaks are in a row when their worth within 8 s reaches 2: the pilot's own counts
-1, a rock of 80 units or more 2, a crewmate's 0.5. A peak that ends plays three
+The score follows this pilot, never the crew around them: with three pilots and the
+workers in one field somebody is always breaking a rock, and a score that answered
+all of them played its drums without end. Only a tow smash nearby is everyone's.
+Breaks are in a row when the pilot lands two within 8 s; a rock of 80 units or
+more counts as two. A peak that ends plays three
 bars of `work` before the cruise returns. A new event plays a cue and gives it
 a row in `CUE_SECTION`. Pair every `pushMusicThreat()` with `clearMusicThreat()`
 (`src/audio/musicThreat.ts`); counts nest and leaving the playfield clears them.

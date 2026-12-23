@@ -492,8 +492,13 @@
     background: linear-gradient(180deg, rgb(20 118 110 / 95%), rgb(8 54 58 / 95%));
     color: #f0fdfa;
   }
-  .is-desktop :global(.is-unavailable) {
-    opacity: 0.42;
+  /* Nothing to do right now, but still readable: the key goes flat and its ink dims. */
+  .is-desktop :global(.hud-key.is-unavailable) {
+    border-color: rgb(148 163 184 / 18%);
+    background: rgb(10 16 32 / 70%);
+    box-shadow: none;
+    color: #8ea0bb;
+    opacity: 1;
   }
   .is-desktop :global(button:focus-visible) {
     outline: 2px solid var(--ring);

@@ -70,8 +70,6 @@ export function drawEventLine(
   /** Its plate (`eventLineRect`). */
   rect: HudRect | null,
   slideIn: number,
-  /** 0..1 how much of it shows. */
-  shown: number,
   now: number
 ): void {
   if (!event || !rect) {
@@ -84,7 +82,7 @@ export function drawEventLine(
   ctx.save();
   const eased = 1 - (1 - slideIn) ** 3;
   const top = rect.y - (1 - eased) * 10;
-  ctx.globalAlpha = eased * shown;
+  ctx.globalAlpha = eased;
   const beat = event.active ? 0.5 + 0.5 * Math.sin(now / 260) : 0;
   paintPanel(ctx, { x, y: top, width, height }, { rim: ink, cut: height * 0.3 });
   eventIcon(

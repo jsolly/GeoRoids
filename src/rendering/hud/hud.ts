@@ -218,13 +218,13 @@ export function drawHud(
   const radarPad = 8;
   // On an upright phone the call before a crash has the band to itself: the storm's clock can wait.
   const shared = layout.compact && layout.callout.y > layout.pilot.y;
-  const eventShown = shared ? 1 - called : 1;
+  const eventShown = !shared || called === 0;
   const eventDrop = layout.compact && (called > 0 || !shared) ? 0 : alertDrop;
   const shown: HudPanels = {
     pilot: pilotRect,
     objective: objectiveRect,
     roster: rosterRect,
-    event: eventShown > 0 ? eventLineRect(ctx, layout, event, eventDrop) : null,
+    event: eventShown ? eventLineRect(ctx, layout, event, eventDrop) : null,
     callout: alertPresence > 0 ? alertRect : null,
     // Nothing sits beside a payout: notices wait until it has landed.
     notificationY: hudPayoffQuiet(now)
@@ -352,14 +352,14 @@ export function drawHud(
       clearance.level(OBJECTIVE_GLASS)
     );
     drawCrewRoster(ctx, layout, crew, now, clearance.level(ROSTER_GLASS));
-    drawEventLine(ctx, layout, event, shown.event, motion.eventIn(now), eventShown, now);
+    drawEventLine(ctx, layout, event, shown.event, motion.eventIn(now), now);
     hullAlert.draw(
       ctx,
       layout,
       model.pilot,
       motion,
       canvasManager.camera.allowsMotion(),
-      called,
+      called > 0,
       now
     );
     incoming.draw(ctx, layout, canvasManager.camera.allowsMotion(), now);

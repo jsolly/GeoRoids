@@ -24,6 +24,8 @@ export class HullAlert {
   private shownAt = Number.NaN;
   private hitAt = Number.NEGATIVE_INFINITY;
   private leavingAt = Number.NaN;
+  /** When the call before a crash last held the place. */
+  private yieldedAt = Number.NEGATIVE_INFINITY;
   private readonly rect: HudRect = { x: 0, y: 0, width: 0, height: 0 };
 
   observe(pilot: HudPilot, now: number): void {
@@ -80,11 +82,15 @@ export class HullAlert {
     motion: HudMotion,
     /** Off with the Motion switch or the system's reduced motion: the plate fades in, still. */
     moves: boolean,
-    /** 0..1 how far the call before a crash has taken the place over. */
-    yielded: number,
+    /** The call before a crash has the place: the two never show through each other. */
+    yielded: boolean,
     now: number
   ): void {
-    const presence = this.presence(now) * (1 - yielded);
+    if (yielded) {
+      this.yieldedAt = now;
+      return;
+    }
+    const presence = Math.min(this.presence(now), (now - this.yieldedAt) / SLAM_MS);
     if (presence <= 0) {
       return;
     }

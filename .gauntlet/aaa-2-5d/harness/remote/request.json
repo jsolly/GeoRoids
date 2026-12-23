@@ -2,14 +2,21 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command",
-      "runner": "ubuntu-24.04",
+      "id": "command-mac1",
+      "case": "mac1",
+      "runner": "macos-15",
+      "minutes": 15
+    },
+    {
+      "id": "command-mac2",
+      "case": "mac2",
+      "runner": "macos-15",
       "minutes": 15
     }
   ],
   "stack": false,
   "stackArgs": [],
-  "collect": "an-out",
-  "command": "node $HARNESS_DIR/anchor.mjs",
+  "collect": "cal",
+  "command": "for i in 1 2 3; do node $HARNESS_DIR/av-calibrate.mjs --out cal/$i; done",
   "target": "d267f189a0f0539e9c5e824f625e55f48e96f260"
 }

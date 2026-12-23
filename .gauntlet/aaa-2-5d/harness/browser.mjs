@@ -6,6 +6,7 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import process from 'node:process';
 import { GAUNTLET_DIR } from './util.mjs';
+import { markVideo } from './video-clock.mjs';
 
 /**
  * Chromium flags. Headless Chromium here has no GPU: canvas, compositing and WebGL run on
@@ -536,5 +537,8 @@ export async function openPage(browser, profile, { videoDir, storageKey } = {}) 
   const before = Date.now();
   const page = await context.newPage();
   const after = Date.now();
+  if (options.recordVideo) {
+    await markVideo(page);
+  }
   return { context, page, videoStartEpoch: (before + after) / 2, storageKey };
 }

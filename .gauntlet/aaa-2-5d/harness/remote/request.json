@@ -1,0 +1,22 @@
+{
+  "kind": "capture",
+  "jobs": [
+    {
+      "id": "desktop-mine",
+      "profile": "desktop",
+      "scenario": "mine",
+      "runner": "ubuntu-24.04",
+      "minutes": 15
+    },
+    {
+      "id": "phone-mine",
+      "profile": "phone",
+      "scenario": "mine",
+      "runner": "ubuntu-24.04",
+      "minutes": 15
+    }
+  ],
+  "stackArgs": [],
+  "captureArgs": [],
+  "target": "704848ab953ce4c0a3402b9b8c7bdfebbe429ddb"
+}

@@ -7,7 +7,7 @@ import {
   settlementRecipe,
 } from '../../../shared/economy';
 import { CIVIC_LOTS } from '../../../shared/furnaces';
-import { abilityCooldownFramesFor } from '../../../shared/shipAbilities';
+import { abilityRechargeLeft } from '../../../shared/shipAbilities';
 import { getShipKit } from '../../../shared/shipKits';
 import { haulerUtilityOf, scoutUtilityOf } from '../../../shared/shipUtilities';
 import type { AsteroidMaterial, HazardPhase, Position, ShipKitId } from '../../../shared-types';
@@ -199,7 +199,6 @@ function towedMaterial(roids: readonly Roid[], id: string | null): AsteroidMater
 function readPilot(player: Player, roids: readonly Roid[]): HudPilot {
   const ship = player.ship;
   const kit = getShipKit(ship.kitId);
-  const cooldownFrames = abilityCooldownFramesFor(ship);
   const tool =
     kit.id === 'scout'
       ? SCOUT_UTILITY[scoutUtilityOf(ship)]
@@ -235,10 +234,7 @@ function readPilot(player: Player, roids: readonly Roid[]): HudPilot {
     alive: !ship.exploding && ship.health > 0,
     downed: Boolean(ship.downedUntil),
     toolName: tool.name,
-    abilityCooldown:
-      cooldownFrames > 0
-        ? Math.max(0, Math.min(1, ship.abilityCooldownFrames / cooldownFrames))
-        : 0,
+    abilityCooldown: abilityRechargeLeft(ship),
     abilityActive: ship.abilityActiveFrames > 0,
     tow,
   };

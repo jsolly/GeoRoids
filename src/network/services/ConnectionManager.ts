@@ -1956,6 +1956,7 @@ export class ConnectionManager {
           entity.ship.abilityCooldownFrames <= 0
         ) {
           entity.ship.abilityCooldownFrames = serverCooldown;
+          entity.ship.abilityRechargeFrames = entityData.abilityRechargeFrames ?? 0;
           entity.ship.abilityActiveFrames = scoutToolSelected
             ? 0
             : (entityData.abilityActiveFrames ?? 0);

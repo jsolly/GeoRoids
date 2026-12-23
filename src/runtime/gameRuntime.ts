@@ -24,7 +24,6 @@ import {
 } from '../constants/user-preferences';
 import { EventLoop } from '../core/eventLoop';
 import { GameController } from '../core/gameController';
-import { InputManager } from '../core/services/InputManager';
 import { clientPerformance, mountPerformanceMetrics } from '../diagnostics/performanceMetrics';
 import { createPhoneCollector } from '../diagnostics/phoneCollector';
 import { PlayerManager } from '../entities/player/PlayerManager';
@@ -50,7 +49,7 @@ import {
 } from '../ui/fieldHint';
 import type { FurnaceSite, FurnaceTravelView } from '../ui/furnaceTravelMap';
 import { mountNetworkStatus, readNetworkStatus, subscribeNetworkStatus } from '../ui/networkStatus';
-import { isPlayViewOn, resetPlayView, setLaunchArrival, setLaunchHold } from '../ui/uiUtils';
+import { isPlayViewOn, resetPlayView, setLaunchArrival } from '../ui/uiUtils';
 import { mountUniverseMap, type UniverseMapController } from '../ui/universeMap';
 import { shouldUseTouchControls } from '../ui/viewportChrome';
 import { installGlobalErrorLogging } from '../utils/globalErrorLogging';
@@ -350,33 +349,9 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
       },
       { signal: events.signal }
     );
-    // Play has the pilot, in a hull held still and out of harm since the join
-    // (`GameController.startGame`). Their first key or tap in play takes the controls: the one
-    // that skips the launch, or any later one. The launch ending is not input, however it ends,
-    // so a pilot who has touched nothing is never in a collision they did not steer into.
-    let releaseOnInput: AbortController | null = null;
-    cleanup.push(() => releaseOnInput?.abort());
-    const releaseHullOnInput = () => {
-      releaseOnInput?.abort();
-      const release = new AbortController();
-      releaseOnInput = release;
-      const takeControls = (event: Event) => {
-        // The key that pressed Enter Universe, still down, repeats into play.
-        if (event instanceof KeyboardEvent && event.repeat) {
-          return;
-        }
-        release.abort();
-        setLaunchHold(false);
-        InputManager.getInstance().updateMovementLock();
-      };
-      for (const type of ['keydown', 'pointerdown'] as const) {
-        window.addEventListener(type, takeControls, { capture: true, signal: release.signal });
-      }
-    };
     window.addEventListener(
       'gameStart',
       () => {
-        releaseHullOnInput();
         setLaunchArrival('flying');
         titleStage.arrive(readLaunchArrival, {
           steer: (view) => canvasManager.setLaunchView(view),
@@ -401,7 +376,6 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
         if (overlay !== null) {
           closeGameOverlay(overlay);
         }
-        releaseOnInput?.abort();
         setLaunchArrival(null);
         refitTitle();
         titleStage.resume(getSelectedShipKitId());

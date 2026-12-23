@@ -12,6 +12,7 @@ import {
   type Device,
   Frames,
   heldPage,
+  type Kept,
   newVisitor,
   receivedOnGameSockets,
   sentOnGameSockets,
@@ -33,7 +34,7 @@ const GAME_QUERY = '?worldRenderer=canvas2d';
 
 /**
  * Opens the game as a new visitor on `device`, or with `route: '/debug'` the same game with its
- * diagnostics. `seed` is the page's own: its random draws (where it asks to spawn among them)
+ * diagnostics, or with what an earlier visitor's browser `keeps`, as that player back again. `seed` is the page's own: its random draws (where it asks to spawn among them)
  * repeat on every run, so give each page in a scenario its own.
  */
 export async function openGame(
@@ -41,9 +42,9 @@ export async function openGame(
   game: GameServer,
   device: Device,
   seed: number,
-  route: '/' | '/debug' = '/'
+  { route = '/', keeps }: { route?: '/' | '/debug'; keeps?: Kept } = {}
 ) {
-  const context = await newVisitor(browser, device);
+  const context = await newVisitor(browser, device, keeps);
   const page = await heldPage(context, seed);
   const errors = collectErrors(page);
   const seen = new Seen(page);
@@ -96,8 +97,8 @@ export async function crewmateOverWire(
 
 /**
  * Types a pilot name on the start screen and flies in, skipping the title's launch. Any key skips
- * the launch once play has started under it; Alt is one no flight control reads, so the skip
- * neither fires (Space fires on its release) nor steers. The playfield shows only once the server
+ * the launch once play has started under it; S, the brake, also hands the pilot their parked ship,
+ * and neither fires (Space fires on its release) nor steers it. The playfield shows only once the server
  * has answered the join, and play hands the launch its landing in the same task, so the skip
  * always finds it.
  */
@@ -106,7 +107,7 @@ export async function joinAs(page: Page, pilot: string): Promise<void> {
   await start.pilotName.fill(pilot);
   await start.join.click();
   await playfield(page).waitFor({ state: 'visible' });
-  await page.keyboard.press('Alt');
+  await page.keyboard.press('KeyS');
   await page.locator('#title-stage').waitFor({ state: 'hidden' });
 }
 
@@ -506,4 +507,15 @@ export async function crewmateFrom(
     compass: [...compass],
     hull: target?.hull ?? 0,
   };
+}
+
+/**
+ * What the desktop ability button shows: the equipped tool it names, and how far its recharge
+ * ring has closed, from 0 to 1 (1 with the tool ready).
+ */
+export function toolButton(page: Page): Promise<{ tool: string; charge: number }> {
+  return page.locator('#touch-ability').evaluate((button) => ({
+    tool: button.querySelector('.tool-name')?.textContent?.trim() ?? '',
+    charge: Number((button as HTMLElement).style.getPropertyValue('--action-energy')),
+  }));
 }

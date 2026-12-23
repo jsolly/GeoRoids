@@ -130,6 +130,7 @@ export class SnapshotProjection {
               : {}),
             kitId: entity.kitId,
             abilityCooldownFrames: entity.abilityCooldownFrames,
+            abilityRechargeFrames: entity.abilityRechargeFrames,
             abilityActiveFrames: entity.abilityActiveFrames,
             utilityFlight: entity.utilityFlight ?? null,
 

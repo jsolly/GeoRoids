@@ -80,15 +80,6 @@ const SCREEN_LAG_FRAMES = 1;
 const LOAD_MS = 120_000;
 const RAW_FPS = ['-framerate', String(FPS)];
 
-/** `answer`, or what `late` gives once `ms` of real time pass without it. */
-function answeredOr(answer, ms, late) {
-  let timer;
-  const timeout = new Promise((resolve) => {
-    timer = setTimeout(resolve, ms, late);
-  }).then((then) => then());
-  return Promise.race([answer, timeout]).finally(() => clearTimeout(timer));
-}
-
 /** A pilot whose page lives on the recorder's clock. */
 class SteppedPilot extends Pilot {
   constructor({ recorder, tag, dpr, ...options }) {
@@ -141,18 +132,10 @@ class SteppedPilot extends Pilot {
     });
     this.cdp = steppedSession(session, clock);
     this.shoot = async (format = 'png', quality = undefined) => {
-      const ask = () =>
-        session.send('Page.captureScreenshot', {
-          format,
-          ...(quality === undefined ? {} : { quality }),
-          optimizeForSpeed: true,
-        });
-      // The page's clock stands still, so a second picture of an unanswered frame is the same one.
-      const { data } = await answeredOr(ask(), 15_000, async () => {
-        log(`frame ${clock.frame}: no picture after 15 s; asking again`);
-        return await answeredOr(ask(), 30_000, () => {
-          throw new Error(`frame ${clock.frame}: Chromium took no picture`);
-        });
+      const { data } = await session.send('Page.captureScreenshot', {
+        format,
+        ...(quality === undefined ? {} : { quality }),
+        optimizeForSpeed: true,
       });
       return Buffer.from(data, 'base64');
     };
@@ -198,18 +181,7 @@ class SteppedPilot extends Pilot {
   }
 
   async play(frame, owed) {
-    return await answeredOr(
-      this.realPage.evaluate((turn) => window.__stepped.play(turn), { frame, owed }),
-      30_000,
-      async () => {
-        const at = await answeredOr(
-          this.realPage.evaluate(() => window.__steppedAt),
-          10_000,
-          () => 'nowhere: the page answers nothing'
-        );
-        throw new Error(`frame ${frame} of page ${this.tag} stopped at: ${at}`);
-      }
-    );
+    return await this.realPage.evaluate((turn) => window.__stepped.play(turn), { frame, owed });
   }
 
   async close() {

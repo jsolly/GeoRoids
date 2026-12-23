@@ -2,21 +2,15 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-wide-hangar",
-      "case": "wide-hangar",
-      "runner": "macos-15",
-      "minutes": 20
-    },
-    {
-      "id": "command-phone-hangar",
-      "case": "phone-hangar",
-      "runner": "macos-15",
+      "id": "command-scout-80",
+      "case": "scout-80",
+      "runner": "ubuntu-24.04",
       "minutes": 20
     }
   ],
   "stack": false,
   "stackArgs": [],
-  "collect": "sout",
-  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4",
-  "target": "0f8171519543233edd0fecdef795ddca1ecffaac"
+  "collect": "results",
+  "command": "npm run build >/dev/null && TEST_SUITE=e2e npx vitest run --config config/testing/vitest.ts tests/game/probe.test.ts --reporter=verbose",
+  "target": "1d82fe7caf3632046db421050f1ec0704e0cb09b with uncommitted edits"
 }

@@ -15,20 +15,8 @@ const hints = new Map<FieldHintId, { view: FieldHintView; run?: () => void }>();
 const subscribers = new Set<() => void>();
 let current: readonly FieldHintView[] = Object.freeze([]);
 
-/**
- * One prompt at a time, what the pilot can do here first: a pair of plates stacks up over the ship
- * and its name.
- */
-const PRIORITY: readonly FieldHintId[] = [
-  'furnace-travel-prompt',
-  'furnace-build-hint',
-  'cargo-full-hint',
-];
-
 function publish(): void {
-  const first = PRIORITY.find((id) => hints.has(id));
-  const view = first && hints.get(first)?.view;
-  current = Object.freeze(view ? [view] : []);
+  current = Object.freeze([...hints.values()].map(({ view }) => view));
   for (const listener of subscribers) {
     listener();
   }

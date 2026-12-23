@@ -601,7 +601,7 @@ function scratchRequest(options, checkout, harness, command) {
   const missing = missingThere(text, [...links.map(([path]) => path), ...files, cwd]);
   if (missing.length > 0) {
     log(
-      `the scripts also name these, which will not be there (folders below /tmp will, but empty):\n  ${missing.join('\n  ')}`
+      `the scripts also name these, which will not be there (a folder below /tmp will be, but empty):\n  ${missing.join('\n  ')}`
     );
   }
   if (options['client-port'] === undefined && LOCAL_PORT.test(text)) {

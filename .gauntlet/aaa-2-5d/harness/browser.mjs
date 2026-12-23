@@ -573,6 +573,34 @@ export function skipDrawing() {
   ]);
 }
 
+/** Runs in a page before the game, whose loop then sees one of every `count` display frames. */
+export function runEveryNthFrame(count) {
+  const request = window.requestAnimationFrame.bind(window);
+  const waiting = new Map();
+  let id = 0;
+  let frame = 0;
+  window.requestAnimationFrame = (callback) => {
+    id++;
+    waiting.set(id, callback);
+    return id;
+  };
+  window.cancelAnimationFrame = (cancelled) => {
+    waiting.delete(cancelled);
+  };
+  const tick = (time) => {
+    request(tick);
+    frame++;
+    if (frame % count === 0) {
+      for (const [due, callback] of [...waiting]) {
+        if (waiting.delete(due)) {
+          callback(time);
+        }
+      }
+    }
+  };
+  request(tick);
+}
+
 /** Timestamped log of game CustomEvents on window (delivery, pickups, ...). */
 export function installEventLog(names) {
   const events = [];

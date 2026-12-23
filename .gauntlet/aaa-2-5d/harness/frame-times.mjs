@@ -18,7 +18,8 @@ import { join, resolve } from 'node:path';
 import process from 'node:process';
 import { actions } from './actions.mjs';
 import { launchBrowser, PROFILES } from './browser.mjs';
-import { measureCase, timeFrames } from './perf.mjs';
+import { CAPTURE_PROFILES } from './capture-options.mjs';
+import { measureCase, CASES as PERF_CASES, timeFrames } from './perf.mjs';
 import { layoutFor, STAGE_ORIGIN, scenarios } from './scenarios.mjs';
 import { Session } from './session.mjs';
 import { restartServer, startStack, stopStack } from './stack.mjs';
@@ -77,10 +78,13 @@ async function requireGraphicsCard() {
 }
 
 function parseCase(id) {
-  const profile = ['desktop', 'phone'].find((name) => id.startsWith(`${name}-`));
-  const scene = id.slice((profile ?? '').length + 1);
-  if (profile === undefined || !(scene === 'perf' || scenarios[scene]?.stage)) {
-    throw new Error(`Unknown case ${id}: use desktop- or phone-, then perf or a staged scenario`);
+  const [profile] = id.split('-', 1);
+  const scene = id.slice(profile.length + 1);
+  const known = scene === 'perf' ? Object.keys(PERF_CASES) : CAPTURE_PROFILES;
+  if (!(known.includes(profile) && (scene === 'perf' || scenarios[scene]?.stage))) {
+    throw new Error(
+      `Unknown case ${id}: use <${Object.keys(PERF_CASES).join('|')}>-perf or <${CAPTURE_PROFILES.join('|')}>-<staged scenario>`
+    );
   }
   return { id, profile, scene };
 }
@@ -178,7 +182,8 @@ function spreadOf(values) {
 /**
  * The builds differ in a measure only when every take of one lies beyond every take of the other;
  * takes that overlap are what one build does by itself. The middles must also be 2% apart,
- * because the browser's frame clock rounds to 0.1 ms.
+ * because the browser's frame clock rounds to 0.1 ms. `hidden` is the largest change that takes
+ * spread like these could still have missed: an overlap alone does not show that the builds match.
  */
 export function compare(takes) {
   return MEASURES.map(({ name, worse, read }) => {
@@ -187,16 +192,23 @@ export function compare(takes) {
     const apart = after.low > before.high || after.high < before.low;
     const change = after.middle - before.middle;
     const differs = apart && Math.abs(change) > 0.02 * Math.abs(before.middle);
-    return { name, before, after, change, verdict: differs ? change * worse > 0 : null };
+    const hidden = Math.max(
+      before.high - before.middle + after.middle - after.low,
+      before.middle - before.low + after.high - after.middle
+    );
+    return { name, before, after, change, hidden, verdict: differs ? change * worse > 0 : null };
   });
 }
 
 function table(rows) {
   const number = (value) => value.toFixed(1);
   const cell = ({ low, middle, high }) => `${number(middle)} (${number(low)} to ${number(high)})`;
-  const lines = rows.map(({ name, before, after, change, verdict }) => {
+  const lines = rows.map(({ name, before, after, change, hidden, verdict }) => {
     const signed = `${change > 0 ? '+' : ''}${number(change)}`;
-    const said = verdict === null ? 'no difference' : `${verdict ? 'WORSE' : 'BETTER'}, ${signed}`;
+    const said =
+      verdict === null
+        ? `none seen; could miss up to ${number(hidden)}`
+        : `${verdict ? 'WORSE' : 'BETTER'}, ${signed}`;
     return `| ${name} | ${cell(before)} | ${cell(after)} | ${said} |`;
   });
   return [
@@ -234,7 +246,7 @@ function report({ id }, takes, failures) {
     const differing = rows.filter(({ verdict }) => verdict !== null);
     lines.push(
       differing.length === 0
-        ? 'No difference between the builds.'
+        ? 'No difference seen between the builds. The last column says how large a change these takes could miss.'
         : `The builds differ in: ${differing.map(({ name }) => name.toLowerCase()).join('; ')}.`,
       '',
       table(rows),

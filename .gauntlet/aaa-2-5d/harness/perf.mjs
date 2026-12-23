@@ -28,7 +28,7 @@ import {
   stamp,
 } from './util.mjs';
 
-const CASES = {
+export const CASES = {
   phone: { profile: 'phone', throttle: 4 },
   desktop: { profile: 'desktop', throttle: 1 },
 };

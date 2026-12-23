@@ -4,26 +4,21 @@
     {
       "id": "play",
       "runner": "ubuntu-24.04",
-      "minutes": 15
+      "minutes": 1
     }
   ],
-  "port": 4340,
+  "port": null,
   "stackArgs": [],
-  "command": "OUT=/tmp/claude-0/s/855914813762/scratchpad/critic-audio-r8/play node play.mjs desktop smash-crew",
-  "askedAt": 1798056198436,
+  "command": "'node' 'l.mjs'",
+  "askedAt": 1798056399791,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/critic-audio-r8",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/remote-play-2-check/r4/late",
     "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/critic-audio-r8",
-      "/tmp/claude-0/s/855914813762/scratchpad/critic-audio-r8/play",
-      "/tmp/claude-0/s/855914813762/scratchpad/critic-audio-r8/play/desktop-smash-crew",
-      "/tmp/claude-0/s/855914813762/scratchpad/critic-audio-r8/play/desktop-take-damage-crew",
-      "/tmp/claude-0/s/855914813762/scratchpad/critic-audio-r8/play/phone-mine",
-      "/tmp/claude-0/s/855914813762/scratchpad/critic-audio-r8/play/phone-title-screen"
+      "/tmp/claude-0/s/855914813762/scratchpad/remote-play-2-check/r4/late"
     ],
     "links": [
       [
-        "/home/user/wt-audio",
+        "/home/user/wt-p2-ships",
         "."
       ],
       [
@@ -36,5 +31,5 @@
       ]
     ]
   },
-  "target": "831ab562c620a1ad01d39b1b7a23e5fe1bb469db"
+  "target": "b5b20b3d2a1e7d1f36399c7d1481e9d6588eb23e"
 }

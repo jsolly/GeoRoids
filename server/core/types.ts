@@ -6,7 +6,6 @@ import type {
   BreakDebris,
   CooperativeRecord,
   CrewAction,
-  MeteorState,
   Position,
   ResumeRefusal,
   ShipKitId,
@@ -72,10 +71,7 @@ export type ContactCombatInputs = {
     PlayerMotionService,
     'releaseContourLock' | 'kick' | 'kickedVelocity' | 'clientFlies'
   >;
-  readonly rocks: Pick<
-    AsteroidManager,
-    'spatialIndex' | 'getAsteroid' | 'pasts' | 'wake' | 'refileContact'
-  >;
+  readonly rocks: Pick<AsteroidManager, 'spatialIndex' | 'getAsteroid' | 'wake' | 'refileContact'>;
   readonly mining: Pick<AsteroidMining, 'apply'>;
   readonly damage: Pick<ShipDamage, 'apply'>;
   readonly pickups: Pick<SatellitePickupManager, 'getAllPickups' | 'damage'>;
@@ -406,8 +402,7 @@ export type WorldHazardInputs = {
   readonly population: Pick<SpiderPopulationBudget, 'refresh'>;
   readonly spiders: Pick<TerrainSpiderManager, 'getBody' | 'spawnSpider' | 'removeSpider'>;
   readonly actors: Pick<EntityManager, 'getAllEntities'>;
-  /** A meteor landed on a pilot's hull. */
-  readonly hit: (id: GameEntity['id'], meteor: Pick<MeteorState, 'position' | 'velocity'>) => void;
+  readonly hit: (id: GameEntity['id']) => void;
 };
 
 export type HiveEncounterInputs = {

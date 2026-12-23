@@ -1,20 +1,15 @@
 import type { ContourLockState, Position, Velocity } from '../shared-types';
 import { GAME } from './constants/gameplay';
-import { type SurfaceSample, sampleSurface } from './heightfield';
+import { sampleGradient, sampleHeight } from './heightfield';
 import { TERRAIN } from './terrainConfig';
 import { getTerrainField } from './terrainField';
 
-const surface: SurfaceSample = { height: 0, slopeX: 0, slopeY: 0 };
-
 /** Geometry for server rail validation; unavailable distance is explicit null. */
 export function contourLockGeometry(position: Position, state: ContourLockState) {
-  const { height, slopeX, slopeY } = sampleSurface(
-    getTerrainField(),
-    position.x,
-    position.y,
-    surface
-  );
-  const gradientMagnitude = Math.hypot(slopeX, slopeY);
+  const field = getTerrainField();
+  const gradient = sampleGradient(field, position.x, position.y, 0.25);
+  const gradientMagnitude = Math.hypot(gradient.x, gradient.y);
+  const height = sampleHeight(field, position.x, position.y);
   return {
     height,
     gradientMagnitude,
@@ -59,38 +54,35 @@ export function contourLockSpeed(cruise: number): number {
 
 /** Local normal distance to the selected level; flat ground cannot supply a rail. */
 export function contourLockDistance(position: Position, state: ContourLockState): number {
-  sampleSurface(getTerrainField(), position.x, position.y, surface);
-  const magnitude = Math.hypot(surface.slopeX, surface.slopeY);
+  const field = getTerrainField();
+  const gradient = sampleGradient(field, position.x, position.y, 0.25);
+  const magnitude = Math.hypot(gradient.x, gradient.y);
   return magnitude > CONTOUR_LOCK.minimumGradient
-    ? Math.abs(surface.height - state.height) / magnitude
+    ? Math.abs(sampleHeight(field, position.x, position.y) - state.height) / magnitude
     : Infinity;
 }
 
-/** Local direction field along the level, easing back onto it from either side. */
+/** Local direction field; guidance needs a finer derivative than ordinary terrain boost. */
 function contourDirection(
   position: Position,
   state: ContourLockState,
   speed: number
 ): Velocity | null {
-  const { height, slopeX, slopeY } = sampleSurface(
-    getTerrainField(),
-    position.x,
-    position.y,
-    surface
-  );
-  const magnitude = Math.hypot(slopeX, slopeY);
+  const field = getTerrainField();
+  const gradient = sampleGradient(field, position.x, position.y, 0.25);
+  const magnitude = Math.hypot(gradient.x, gradient.y);
   if (magnitude <= CONTOUR_LOCK.minimumGradient) {
     return null;
   }
-  const distance = (state.height - height) / magnitude;
+  const distance = (state.height - sampleHeight(field, position.x, position.y)) / magnitude;
   if (Math.abs(distance) > CONTOUR_LOCK.hopRadius) {
     return null;
   }
   const normal = Math.max(-speed * 0.75, Math.min(speed * 0.75, distance * 0.25));
   const tangent = Math.sqrt(speed * speed - normal * normal) * state.direction;
   return {
-    x: (-slopeY * tangent + slopeX * normal) / magnitude,
-    y: (slopeX * tangent + slopeY * normal) / magnitude,
+    x: (-gradient.y * tangent + gradient.x * normal) / magnitude,
+    y: (gradient.x * tangent + gradient.y * normal) / magnitude,
   };
 }
 

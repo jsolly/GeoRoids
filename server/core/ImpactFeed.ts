@@ -1,6 +1,6 @@
 import type { ContactResult } from '../../shared/physics/contact';
-import { IMPACT, impactEvent } from '../../shared/physics/impact';
-import type { ImpactBodyKind, ImpactEvent } from '../../shared-types';
+import { IMPACT, impactEvent, meteorImpact } from '../../shared/physics/impact';
+import type { ImpactBodyKind, ImpactEvent, MeteorState } from '../../shared-types';
 
 /** How an event ranks when the backlog is full: a smash outranks any blow. */
 function strength(event: ImpactEvent | undefined): number {
@@ -26,9 +26,17 @@ export class ImpactFeed {
     smash = false
   ): void {
     const event = impactEvent(contact, first, second, smash);
-    if (!event) {
-      return;
+    if (event) {
+      this.keep(event);
     }
+  }
+
+  /** A meteor burst on a hull, at the point of the meteor that struck first. */
+  recordMeteor(meteor: Pick<MeteorState, 'position' | 'velocity'>): void {
+    this.keep(meteorImpact(meteor));
+  }
+
+  private keep(event: ImpactEvent): void {
     if (this.pending.length < IMPACT.EVENT_BACKLOG) {
       this.pending.push(event);
       return;

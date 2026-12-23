@@ -55,8 +55,8 @@ const HANGAR_MOTION = {
   fovDegrees: 36,
   minElevation: (20 * Math.PI) / 180,
   maxElevation: (70 * Math.PI) / 180,
-  /** Idle turntable drift, radians per second: from the opening view the nose sweeps past the player. */
-  driftPerSecond: -0.13,
+  /** Idle turntable drift, radians per second. */
+  driftPerSecond: 0.16,
   /** Drift resumes this long after the player last turned the model. */
   driftResumeMs: 3000,
   /** Share of the camera's distance its framing may be out by before it moves again. */
@@ -70,7 +70,7 @@ const HANGAR_MOTION = {
   /** A selected module fills this share of the clear rect; the hull stands round it. */
   selectFill: 0.8,
   /** The three-quarter view every subject arrives at. */
-  homeYaw: -0.6,
+  homeYaw: -0.62,
   /** The opening shot: how far back the camera starts, and how far the turntable turns. */
   openDistance: 1.55,
   openYaw: 0.75,

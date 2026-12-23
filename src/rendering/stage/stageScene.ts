@@ -46,16 +46,13 @@ import { type HullPose, heroModel, type StagePlace, toHero, toStage } from './st
 const ROCK_KEYS = ['rock-0', 'rock-1', 'rock-2', 'rock-3', 'rock-4'] as const;
 export type StageRockKey = (typeof ROCK_KEYS)[number];
 
-/** A drifting rock, lit by play's `shadeRockFacet`. */
+/** A drifting rock, lit by play's `rockSolidLight`. */
 export interface StageRock {
   readonly mesh: StageRockKey;
   /** Column-major model matrix: rotation, uniform scale, translation. */
   readonly model: Float32Array;
   /** Column-major 3×3 rotation for normals. */
   readonly normal: Float32Array;
-  readonly identity: Readonly<Rgb>;
-  readonly albedo: number;
-  readonly gloss: number;
   /** The mineral's core light. */
   readonly glow: number;
   /** `rockMineralId`. */
@@ -469,7 +466,7 @@ const SPARKS = (() => {
   }));
 })();
 
-/** Each drifting rock's mesh, raised in its own mineral's relief. */
+/** Each drifting rock's mesh, cut as its own mineral. */
 export function stageRocks(): Record<StageRockKey, StageMesh> {
   return Object.fromEntries(
     ROCKS.map((rock) => [rock.mesh, stageRockMesh(rock.seed, rockMineralId(rock.material))])
@@ -1979,16 +1976,12 @@ function stageRock(
   size: number,
   at: Vec3
 ): StageRock {
-  const look = mineralLook(material);
   return {
     mesh,
     model: modelMatrix(normal, size, ...at),
     normal,
-    identity: look.identity,
-    albedo: look.albedo,
-    gloss: look.gloss,
     // The mineral's steady core light: ice and crystal shine from inside.
-    glow: look.core,
+    glow: mineralLook(material).core,
     mineral: rockMineralId(material),
   };
 }

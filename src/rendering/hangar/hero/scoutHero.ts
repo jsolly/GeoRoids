@@ -18,8 +18,7 @@ export const SCOUT_MOUNT = {
   scanner: [0.66, 0, 0.055] as Vec3,
 } as const;
 
-const { paint, ceramic, steel, mech, glass, light, rubber, copper, amber, slate, lamp, carbon } =
-  HERO;
+const { paint, ceramic, steel, mech, glass, light, rubber, copper, amber, slate, lamp } = HERO;
 
 /** The fuselage's half width and crown height at `x`, nose to tail. */
 const FUSELAGE: readonly (readonly [x: number, half: number, top: number])[] = [
@@ -76,36 +75,8 @@ function shell(
     (_, side) => (side === 3 || side === 4 ? crownBand : side === 8 ? mech : material),
     {
       caps: [mech, mech],
-      round: 0.2,
     }
   );
-}
-
-/** A point on the shoulder plane of the port shells, `up` it from the waist (0) to the crown (1), and the way it faces. */
-function shoulderAt(x: number, up: number): { at: Vec3; out: Vec3 } {
-  const { half, top } = hullAt(x);
-  const h = top - 0.05;
-  const [y0, z0] = [half, 0.05 + h * 0.594];
-  const [y1, z1] = [half * 0.42, top];
-  return { at: [x, y0 + (y1 - y0) * up, z0 + (z1 - z0) * up], out: [0, z1 - z0, y0 - y1] };
-}
-
-/** Paint shop marks on the shells: what a ground crew reads, down to the smallest line. */
-function decals(s: Solid): void {
-  const line = (text: string, x: number, up: number, height: number, material?: HeroMaterial) => {
-    const { at, out } = shoulderAt(x, up);
-    stencilText(s, text, at, [-1, 0, 0], out, height, material);
-  };
-  line('GR-07', -0.262, 0.5, 0.036);
-  line('SURVEY CORPS', -0.014, 0.24, 0.0085);
-  line('RESCUE', 0.075, 0.9, 0.0085, amber);
-  line('PULL TO OPEN', -0.3, 0.9, 0.0062);
-  line('LIFT HERE', -0.43, 0.14, 0.0075, amber);
-  // Warning wedges along the gun line, and a crew stripe over the shoulder.
-  for (const x of [-0.236, -0.225, -0.214]) {
-    const { at, out } = shoulderAt(x, 0.52);
-    s.mark(at, [0, out[2], -out[1]], out, [0.05, 0.0052], HERO.stencil);
-  }
 }
 
 function cockpit(s: Solid): void {
@@ -130,7 +101,7 @@ function cockpit(s: Solid): void {
     line.map(([x, half, z0]) =>
       section(x, half + 0.018, z0 - 0.02, z0 + 0.012, { crown: 0.9, keel: 1 })
     ),
-    carbon
+    mech
   );
   s.skin(
     line.map(([x, half, z0, z1]) => canopy(x, half, z0, z1)),
@@ -156,7 +127,8 @@ function cockpit(s: Solid): void {
   s.pipe(
     line.map(([x, , , z1]) => [x, 0, z1 + 0.003] as Vec3),
     0.006,
-    steel
+    steel,
+    6
   );
   for (const y of [-1, 1]) {
     s.pipe(
@@ -164,7 +136,8 @@ function cockpit(s: Solid): void {
         .slice(0, 5)
         .map(([x, half, z0, z1]) => [x, y * half * 0.72, z0 + (z1 - z0) * 0.7] as Vec3),
       0.004,
-      steel
+      steel,
+      5
     );
   }
   // The instrument glow at the front of the tub.
@@ -194,20 +167,22 @@ export function landingLeg(s: Solid, root: Vec3, foot: Vec2, floor: number, scal
     root[2] + (pad[2] - root[2]) * 0.5,
   ];
   s.box(root, [0.06 * scale, 0.05 * scale, 0.04 * scale], mech);
-  s.rod(root, knee, 0.015 * scale, mech);
-  s.rod(knee, pad, 0.009 * scale, steel);
+  s.rod(root, knee, 0.015 * scale, mech, 10);
+  s.rod(knee, pad, 0.009 * scale, steel, 10);
   s.ring(
     knee,
     [pad[0] - knee[0], pad[1] - knee[1], pad[2] - knee[2]],
     0.014 * scale,
     0.004 * scale,
-    amber
+    amber,
+    { segments: 10 }
   );
   s.rod(
     [root[0] + 0.07 * scale, root[1], root[2]],
     [knee[0], knee[1], knee[2] - 0.02 * scale],
     0.006 * scale,
-    steel
+    steel,
+    6
   );
   s.turned(
     [foot[0], foot[1], floor + 0.001],
@@ -218,7 +193,8 @@ export function landingLeg(s: Solid, root: Vec3, foot: Vec2, floor: number, scal
       [0.013 * scale, 0.032 * scale],
       [0.024 * scale, 0.014 * scale],
     ],
-    mech
+    mech,
+    { sides: 10 }
   );
 }
 
@@ -242,8 +218,7 @@ export function scoutCore(s: Solid): void {
       section(0.5, 0.062, -0.045, 0.02, { crown: 1, keel: 0.7 }),
       section(0.62, 0.03, -0.012, 0.03, { crown: 1, keel: 0.7 }),
     ],
-    carbon,
-    { round: 0.2 }
+    slate
   );
   // Armour shells with a dark gap at every break.
   shell(s, -0.655, -0.505, slate, slate);
@@ -266,7 +241,8 @@ export function scoutCore(s: Solid): void {
         [0.56, 0.08, 0.044],
       ],
       0.0085,
-      copper
+      copper,
+      7
     );
     s.pipe(
       [
@@ -276,7 +252,8 @@ export function scoutCore(s: Solid): void {
         [0.46, 0.096, 0.02],
       ],
       0.006,
-      rubber
+      rubber,
+      6
     );
     for (const x of [-0.46, -0.3, -0.14, 0.02, 0.18, 0.34]) {
       s.box([x, 0.158 - Math.max(0, x) * 0.12, 0.026], [0.014, 0.03, 0.036], steel, {
@@ -302,7 +279,8 @@ export function scoutCore(s: Solid): void {
         [-0.21, 0.126, 0.226],
       ],
       0.0052,
-      light
+      light,
+      6
     );
     s.box([0.6, 0.074, 0.076], [0.05, 0.018, 0.02], mech, { bevel: 0.004 });
     s.turned(
@@ -312,7 +290,8 @@ export function scoutCore(s: Solid): void {
         [0, 0.009],
         [0.008, 0.009],
       ],
-      lamp
+      lamp,
+      { sides: 8 }
     );
     // Wing root: a bolted shoe, spar stubs and the dark sockets around them.
     s.box([-0.24, 0.178, 0.045], [0.4, 0.05, 0.06], mech, { bevel: 0.01 });
@@ -327,7 +306,7 @@ export function scoutCore(s: Solid): void {
           [0.002, 0.018],
         ],
         (band) => (band < 2 ? steel : rubber),
-        { caps: [steel, rubber] }
+        { sides: 12, caps: [steel, rubber] }
       );
     }
     s.bolts([-0.42, 0.203, 0.064], [-0.06, 0.203, 0.064], [0, 1, 0], 9, 0.006);
@@ -343,7 +322,7 @@ export function scoutCore(s: Solid): void {
     // Shell furniture.
     s.hatch([-0.345, 0.082, 0.2355], [1, 0, 0], [0, 0.17, 1], [0.12, 0.05], ceramic);
     s.vent([-0.58, 0.075, 0.2135], [1, 0, 0], [-0.17, 0.17, 1], [0.09, 0.055], 6);
-    decals(s);
+    stencilText(s, 'GR-07', [-0.02, 0.1645, 0.124], [-1, 0, 0], [0, 1, 0.5], 0.026);
   });
   // Dorsal spine: a raised conduit with louvres, a sensor dome and the whip antenna.
   s.skin(
@@ -366,9 +345,12 @@ export function scoutCore(s: Solid): void {
       [0.024, 0.02],
       [0.032, 0.008],
     ],
-    steel
+    steel,
+    {
+      sides: 12,
+    }
   );
-  s.rod([-0.53, 0.0, 0.24], [-0.6, 0, 0.375], 0.0042, steel);
+  s.rod([-0.53, 0.0, 0.24], [-0.6, 0, 0.375], 0.0042, steel, 6);
   s.turned(
     [-0.6, 0, 0.37],
     [-0.45, 0, 1],
@@ -386,7 +368,8 @@ export function scoutCore(s: Solid): void {
       [0, 0.016],
       [0.018, 0.013],
     ],
-    mech
+    mech,
+    { sides: 8 }
   );
   s.mark([0.6, 0, 0.1165], [0, 1, 0], [0.25, 0, 1], [0.07, 0.024], amber);
   // Engine bulkhead: thrust ring, bolt circle and the four umbilical ports.
@@ -401,7 +384,7 @@ export function scoutCore(s: Solid): void {
       [0.002, 0.07],
     ],
     (band) => (band < 3 ? steel : rubber),
-    { caps: [mech, rubber], squash: 0.86 }
+    { sides: 20, caps: [mech, rubber], squash: 0.86 }
   );
   s.boltRing([-0.672, 0, 0.09], [-1, 0, 0], 0.093, 12, 0.007, mech);
   for (const [y, z] of [
@@ -417,7 +400,8 @@ export function scoutCore(s: Solid): void {
         [0, 0.013],
         [0.02, 0.011],
       ],
-      copper
+      copper,
+      { sides: 8 }
     );
   }
   // Scanner socket at the end of the nose.
@@ -432,7 +416,7 @@ export function scoutCore(s: Solid): void {
       [0.002, 0.026],
     ],
     (band) => (band < 3 ? steel : rubber),
-    { caps: [mech, rubber], squash: 0.84 }
+    { sides: 14, caps: [mech, rubber], squash: 0.84 }
   );
 }
 
@@ -456,8 +440,8 @@ function guideRods(
       point[1] - axis[1] * length,
       point[2] - axis[2] * length,
     ];
-    s.rod(inner, point, radius, steel);
-    s.ring(inner, axis, radius * 1.25, radius * 0.4, copper);
+    s.rod(inner, point, radius, steel, 8);
+    s.ring(inner, axis, radius * 1.25, radius * 0.4, copper, { segments: 10 });
   }
 }
 
@@ -496,8 +480,8 @@ function surveyWing(s: Solid): void {
     { bevel: 0.01 }
   );
   // Leading edge: steel lip with the running light under it.
-  s.rod([0.045, 0.225, 0.042], [-0.325, 0.71, 0.042], 0.014, steel);
-  s.rod([0.058, 0.232, 0.042], [-0.318, 0.722, 0.042], 0.0062, light);
+  s.rod([0.045, 0.225, 0.042], [-0.325, 0.71, 0.042], 0.014, steel, 8);
+  s.rod([0.058, 0.232, 0.042], [-0.318, 0.722, 0.042], 0.0062, light, 6);
   // Skin panels, each a separate plate.
   s.plate(
     [
@@ -552,7 +536,7 @@ function surveyWing(s: Solid): void {
     { bevel: 0.005 }
   );
   // The flap, on its own hinge line.
-  s.rod([-0.412, 0.24, 0.045], [-0.482, 0.68, 0.045], 0.011, mech);
+  s.rod([-0.412, 0.24, 0.045], [-0.482, 0.68, 0.045], 0.011, mech, 8);
   s.plate(
     [
       [-0.43, 0.25],
@@ -596,7 +580,7 @@ function surveyWing(s: Solid): void {
     paint,
     { bevel: 0.005 }
   );
-  s.rod([-0.398, 0.715, 0.075], [-0.618, 0.715, 0.236], 0.006, steel);
+  s.rod([-0.398, 0.715, 0.075], [-0.618, 0.715, 0.236], 0.006, steel, 6);
   s.mark([-0.6, 0.7242, 0.19], [1, 0, 0.0], [0, 1, 0], [0.07, 0.016], amber);
 }
 
@@ -620,7 +604,7 @@ function tipPod(s: Solid, material: HeroMaterial): void {
     ],
     (band) =>
       band === 2 || band === 3 || band === 7 || band === 8 ? steel : band > 9 ? light : material,
-    { caps: [mech, light] }
+    { sides: 14, caps: [mech, light] }
   );
 }
 
@@ -641,11 +625,11 @@ function bastionWing(s: Solid): void {
     { bevel: 0.014 }
   );
   // The ram bar on its stand-offs.
-  s.rod([0.075, 0.225, 0.034], [-0.275, 0.695, 0.034], 0.03, steel);
+  s.rod([0.075, 0.225, 0.034], [-0.275, 0.695, 0.034], 0.03, steel, 10);
   for (const t of [0.12, 0.4, 0.68, 0.92]) {
     const x = 0.075 - 0.35 * t;
     const y = 0.225 + 0.47 * t;
-    s.ring([x, y, 0.034], [-0.35, 0.47, 0], 0.031, 0.006, amber);
+    s.ring([x, y, 0.034], [-0.35, 0.47, 0], 0.031, 0.006, amber, { segments: 12 });
   }
   const slabs: readonly (readonly [readonly Vec2[], HeroMaterial, number])[] = [
     [
@@ -764,13 +748,13 @@ function gossamerWing(s: Solid): void {
   const mid = (t: number): Vec3 => [-0.24 - 0.21 * t, 0.23 + 0.47 * t, 0.05];
   const tail = (t: number): Vec3 => [-0.42 - 0.17 * t, 0.23 + 0.47 * t, 0.045];
   s.truss(lead(0), lead(1), 0.016, 9, 0.0052, steel);
-  s.rod(tail(0), tail(1), 0.008, ceramic);
-  s.rod(mid(0), mid(1), 0.0095, ceramic);
-  s.rod([0.052, 0.236, 0.047], [-0.342, 0.71, 0.047], 0.0055, light);
+  s.rod(tail(0), tail(1), 0.008, ceramic, 8);
+  s.rod(mid(0), mid(1), 0.0095, ceramic, 8);
+  s.rod([0.052, 0.236, 0.047], [-0.342, 0.71, 0.047], 0.0055, light, 6);
   const stations = [0.06, 0.3, 0.54, 0.78, 1];
   for (const [index, t] of stations.entries()) {
-    s.rod(lead(t), tail(t), 0.0065, index % 2 === 0 ? steel : ceramic);
-    s.ring(mid(t), [0, 1, 0], 0.011, 0.004, amber);
+    s.rod(lead(t), tail(t), 0.0065, index % 2 === 0 ? steel : ceramic, 7);
+    s.ring(mid(t), [0, 1, 0], 0.011, 0.004, amber, { segments: 10 });
     const next = stations[index + 1];
     if (next !== undefined) {
       const film = (a: Vec3, b: Vec3, c: Vec3, d: Vec3, material: HeroMaterial) => {
@@ -787,13 +771,13 @@ function gossamerWing(s: Solid): void {
       };
       film(lead(t), lead(next), mid(next), mid(t), index % 2 === 0 ? HERO.foil : paint);
       film(mid(t), mid(next), tail(next), tail(t), index % 2 === 0 ? paint : HERO.foil);
-      s.rod(mid(t), lead(next), 0.0032, steel);
-      s.rod(mid(next), tail(t), 0.0032, steel);
+      s.rod(mid(t), lead(next), 0.0032, steel, 5);
+      s.rod(mid(next), tail(t), 0.0032, steel, 5);
     }
   }
   // A tall whisker fin and a needle tip.
-  s.rod([-0.36, 0.71, 0.045], [-0.66, 0.725, 0.33], 0.0062, steel);
-  s.rod([-0.58, 0.71, 0.045], [-0.66, 0.725, 0.33], 0.005, steel);
+  s.rod([-0.36, 0.71, 0.045], [-0.66, 0.725, 0.33], 0.0062, steel, 7);
+  s.rod([-0.58, 0.71, 0.045], [-0.66, 0.725, 0.33], 0.005, steel, 7);
   s.plate(
     [
       [-0.42, 0.075],
@@ -818,6 +802,7 @@ function gossamerWing(s: Solid): void {
     ],
     ceramic,
     {
+      sides: 10,
       caps: [light, light],
     }
   );

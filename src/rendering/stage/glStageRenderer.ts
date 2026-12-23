@@ -2,16 +2,16 @@
  * WebGL2 menu stage: the title's hero ships, pads and foundry drawn by the
  * hangar's hero pass (art canon, "Menu stage in both backends") in one depth
  * buffer with the drifting rocks, over the belt's contour floor. Rocks are lit
- * by play's `ROCK_LIGHT_GLSL` and the floor ink by play's `FLOOR_LIGHT_GLSL`
+ * by play's `ROCK_FACE_GLSL` and the floor ink by play's `FLOOR_LIGHT_GLSL`
  * under `FLOOR_INK_GLSL`, so this renderer and the Canvas 2D twin agree.
  */
 
 import { type GlProgram, linkProgram, made } from '../hangar/hero/glProgram';
 import { HeroPass } from '../hangar/hero/heroPass';
 import { CONTOUR_INK, FLOOR_LIGHT_GLSL } from '../scene/floorLook';
-import { ROCK_GEOMETRY_GLSL } from '../scene/rockGeometry';
-import { ROCK_LIGHT_GLSL } from '../scene/rockLight';
-import { FACET_HASH_GLSL, glslFloat, SHADING_GLSL } from '../scene/shading';
+import { ROCK_FACE_GLSL } from '../scene/rockLight';
+import { ROCK_MINERAL_GLSL } from '../scene/rockMinerals';
+import { glslFloat, SHADING_GLSL } from '../scene/shading';
 import {
   FLOOR_INK,
   FLOOR_INK_FLOATS,
@@ -59,29 +59,13 @@ void main() {
   v_edge = a_info.y;
 }`;
 
-/**
- * Stage rocks: play's `shadeRockFacet` on the baked facets. Play raises its
- * rocks in the vertex shader from these globals; the stage bakes them into the
- * mesh, so here they only satisfy `ROCK_GEOMETRY_GLSL`, whose `rockHash` and
- * mineral tables the rock light reads.
- */
+/** Stage rocks: play's rock light on the baked facets of the same cut forms. */
 const ROCK_FRAGMENT = `${HEADER}
-int g_count;
-int g_mineral;
-uint g_seed;
-float g_squash;
-vec2 g_dir;
-float g_chip;
-float rockOffset(int k) {
-  return 1.0;
-}
-${FACET_HASH_GLSL}
 ${SHADING_GLSL}
-${ROCK_GEOMETRY_GLSL}
-${ROCK_LIGHT_GLSL}
+${ROCK_MINERAL_GLSL}
+${ROCK_FACE_GLSL}
 ${STAGE_RIM_GLSL}
-uniform vec3 u_identity;
-uniform vec4 u_look; // albedo, gloss, core glow, mineral id
+uniform vec2 u_look; // core glow, mineral id
 uniform float u_fresnel;
 uniform float u_alpha;
 flat in vec3 v_normal;
@@ -91,8 +75,7 @@ out vec4 outColor;
 void main() {
   float material = floor(v_tone + 0.001);
   float edge = stageRimEdge(v_edge, v_normal.z, u_fresnel);
-  vec3 lit = shadeRockFacet(v_normal, vec2(0.0), edge, v_tone - material, int(u_look.w + 0.5),
-                            u_identity, u_look.y, u_look.x, 0.0, u_look.z, 0.0, vec2(1.0, 0.0));
+  vec3 lit = rockSolid(v_normal, v_tone - material, edge, u_look.x, int(u_look.y + 0.5));
   outColor = vec4(vec3(tonemapShoulder(lit.r), tonemapShoulder(lit.g), tonemapShoulder(lit.b)) * u_alpha, u_alpha);
 }`;
 
@@ -361,7 +344,6 @@ export class GlStageRenderer {
       'u_model',
       'u_rotation',
       'u_lightFrame',
-      'u_identity',
       'u_look',
       'u_fresnel',
       'u_alpha',
@@ -758,8 +740,7 @@ export class GlStageRenderer {
       if (mesh) {
         gl.uniformMatrix4fv(at.u_model, false, rock.model);
         gl.uniformMatrix3fv(at.u_rotation, false, rock.normal);
-        gl.uniform3f(at.u_identity, ...rock.identity);
-        gl.uniform4f(at.u_look, rock.albedo, rock.gloss, rock.glow, rock.mineral);
+        gl.uniform2f(at.u_look, rock.glow, rock.mineral);
         gl.bindVertexArray(mesh.vao);
         gl.drawArrays(gl.TRIANGLES, 0, mesh.count);
       }

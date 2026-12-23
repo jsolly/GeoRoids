@@ -3,26 +3,29 @@
   "jobs": [
     {
       "id": "play",
-      "runner": "macos-15",
+      "runner": "ubuntu-24.04",
       "minutes": 15
     }
   ],
-  "port": 4480,
+  "port": null,
   "stackArgs": [],
-  "command": "'node' 'play.mjs' 'desktop'",
-  "askedAt": 1798043813664,
+  "command": "'node' 'bad.mjs'",
+  "askedAt": 1798043813646,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/critic-hud-r4",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/remote-play-check/fail",
     "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/critic-hud-r4",
-      "/tmp/claude-0/s/855914813762/scratchpad/critic-hud-r4/live",
-      "/tmp/claude-0/s/855914813762/scratchpad/critic-hud-r4/live/desktop",
-      "/tmp/claude-0/s/855914813762/scratchpad/critic-hud-r4/live/phone",
-      "/tmp/claude-0/s/855914813762/scratchpad/critic-hud-r4/play"
+      "/tmp/claude-0/s/855914813762/scratchpad/remote-play-check/fail",
+      "/tmp/claude-0/s/855914813762/scratchpad/remote-play-check/fail/elsewhere",
+      "/tmp/claude-0/s/855914813762/scratchpad/remote-play-check/fail/elsewhere/home",
+      "/tmp/claude-0/s/855914813762/scratchpad/remote-play-check/fail/elsewhere/home/user",
+      "/tmp/claude-0/s/855914813762/scratchpad/remote-play-check/fail/elsewhere/home/user/wt-p3-rocks",
+      "/tmp/claude-0/s/855914813762/scratchpad/remote-play-check/fail/elsewhere/tmp",
+      "/tmp/claude-0/s/855914813762/scratchpad/remote-play-check/fail/outdir",
+      "/tmp/claude-0/s/855914813762/scratchpad/remote-play-check/fail/remote-logs"
     ],
     "links": [
       [
-        "/home/user/GeoRoids",
+        "/home/user/wt-p3-rocks",
         "."
       ],
       [
@@ -35,5 +38,5 @@
       ]
     ]
   },
-  "target": "da525889cd8714cd1a975a441291ab53e0088091"
+  "target": "a89f38b0cbbe3508a844ae1f269f5a040b033c0b"
 }

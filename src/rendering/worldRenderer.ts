@@ -11,7 +11,8 @@ import { boundedDiagnosticError } from '../../shared/stateDiagnostics';
 import { logger } from '../utils/Logger';
 import { type GlFrameStats, GlSceneRenderer } from './gl/glSceneRenderer';
 import { QualityGovernor } from './qualityGovernor';
-import { CanvasSceneRenderer, type SceneCanvasContext } from './scene/canvasSceneRenderer';
+import { CanvasSceneRenderer } from './scene/canvasSceneRenderer';
+import type { SceneCanvasContext } from './scene/canvasStyle';
 import { type SceneCapacity, type SceneDroppedRows, SceneFrame } from './scene/sceneFrame';
 
 export type WorldBackend = 'webgl2' | 'canvas2d';

@@ -49,8 +49,11 @@ const MAX_SUPERSAMPLE = 3;
 const SAMPLES = 4;
 /** Canvas pixels kept clear round a hull's reach, for its filtered edge. */
 const PAD = 3;
-/** The outline rim: width as a share of the hull's reach, and its strength per unit of rim. */
-const RIM = { width: 0.03, gain: 0.16 } as const;
+/**
+ * The outline rims: width as a share of the hull's reach and never under `leastPixels` canvas
+ * pixels, so a small hull's rim is a line rather than broken dots; and strength per unit of rim.
+ */
+const RIM = { width: 0.055, leastPixels: 2.5, gain: 0.2 } as const;
 /** How far a level hull's shadow falls from it, in hull radii, and how far a full bank slides it. */
 const SHADOW = { offset: 0.22, bankSlide: 0.42 } as const;
 
@@ -110,6 +113,8 @@ export class HeroHulls {
   private count = 0;
   private readonly heroRow = new Int32Array(HERO_SLOTS);
   private readonly sizes = new Float32Array(HERO_SLOTS);
+  /** Side of each hull's quad on the canvas, in canvas pixels. */
+  private readonly sides = new Float32Array(HERO_SLOTS);
   /** World view of each tile: centre x, y, clip units per world unit x, y. */
   private readonly views = new Float32Array(HERO_SLOTS * 4);
   private readonly rects = new Float32Array(HERO_SLOTS * 4);
@@ -227,6 +232,7 @@ export class HeroHulls {
       this.rects[t + 3] = (2 * side) / canvas.height;
       this.heroRow[count] = row;
       this.sizes[count] = size;
+      this.sides[count] = side;
       count += 1;
     }
     this.count = count;
@@ -423,7 +429,7 @@ export class HeroHulls {
         (rows[o + 8] as number) * strength,
         (rows[o + 9] as number) * strength,
         (rows[o + 10] as number) * strength,
-        (RIM.width * span) / 2
+        Math.max(RIM.width / 2, RIM.leastPixels / (this.sides[i] as number)) * span
       );
       gl.uniform1f(
         u.u_kicker,

@@ -29,6 +29,8 @@ import { ATLAS_WIDTH, HEADER, POST_GLSL } from './glCommon';
 export const HERO_MAP = 512;
 /** Model height the height map's full range covers. */
 const HEIGHT_RANGE = 0.5;
+/** Samples along each of the outline's two rims. */
+const RIM_TAPS = 5;
 /** Most light sources (bells, or guns) one model's maps are baked for. */
 export const HERO_LAMPS = 3;
 
@@ -404,10 +406,18 @@ void main() {
   vec2 dy = dFdy(v_uv) * 0.25;
   vec4 h = (tile(v_uv + dx + dy) + tile(v_uv + dx - dy) + tile(v_uv - dx + dy) + tile(v_uv - dx - dy)) * 0.25;
   if (h.a <= 0.0) { discard; }
-  // Two thin rims just inside the outline: crew-colored where the key strikes, warm on the far side.
+  // Two rims that glow inward from the outline: crew-colored where the key strikes, warm on the
+  // far side. Each is a ramp over several taps, so the line has a soft inner edge at any size.
   vec2 toward = vec2(${glslFloat(-RIM_DIRECTION[0])}, ${glslFloat(RIM_DIRECTION[1])}) * u_rim.w;
-  float open = 1.0 - (tile(v_uv + toward * 0.5).a * 0.5 + tile(v_uv + toward).a * 0.5);
-  float far = 1.0 - (tile(v_uv - toward * 0.5).a * 0.5 + tile(v_uv - toward).a * 0.5);
+  float open = 0.0;
+  float far = 0.0;
+  for (int i = 1; i <= ${RIM_TAPS}; i++) {
+    float reach = float(i) * ${glslFloat(1 / RIM_TAPS)};
+    open += 1.0 - tile(v_uv + toward * reach).a;
+    far += 1.0 - tile(v_uv - toward * reach).a;
+  }
+  open *= ${glslFloat(1 / RIM_TAPS)};
+  far *= ${glslFloat(1 / RIM_TAPS)};
   vec3 c = h.rgb + (u_rim.rgb * open + ${glslVec3(SHIP_LIGHT.kicker)} * u_kicker * far) * h.a;
   c += texture(u_bloom, v_screen).rgb * u_bloomGain * 0.35 * h.a;
   c = screenFinish(c, v_screen, u_aspect, u_damage * h.a);

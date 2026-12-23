@@ -87,7 +87,7 @@ const ENGINE_TRAIL = {
   /** The colour of the flame's sheath at the bell, before it cools to the pilot's own. */
   sheath: [1, 0.42, 0.1] as Rgb,
   /** How far past the core the sheath takes to cool to the pilot's colour. */
-  sheathStretch: 1.25,
+  sheathStretch: 1.4,
   /** How steeply a sample's light falls over its life: the plume is hot at the bell, a wisp at the tail. */
   fadePower: 1.55,
   /**
@@ -982,7 +982,7 @@ export class ShipScene {
     out.halfWidth = (samples[o + 6] as number) * plumeShape(progress, cooled);
     out.heat = plumeHeat(cooled);
     // An orange sheath round the hot core cools to the pilot's own colour within a hull length.
-    const heat = Math.max(0, 1 - cooled / ENGINE_TRAIL.sheathStretch) ** 1.5;
+    const heat = Math.max(0, 1 - cooled / ENGINE_TRAIL.sheathStretch) ** 1.15;
     out.r = tint[0] + (ENGINE_TRAIL.sheath[0] - tint[0]) * heat;
     out.g = tint[1] + (ENGINE_TRAIL.sheath[1] - tint[1]) * heat;
     out.b = tint[2] + (ENGINE_TRAIL.sheath[2] - tint[2]) * heat;

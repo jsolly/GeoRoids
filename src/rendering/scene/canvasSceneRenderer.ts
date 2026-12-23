@@ -650,11 +650,11 @@ export class CanvasSceneRenderer {
       this.ribbonQuad(ctx, d, ar, al, bl, br, 1);
       const core = alpha * RIBBON_LOOK.hazeGain * 0.55;
       const hot = alpha * heat * RIBBON_LOOK.coreGain;
-      const c = RIBBON_LOOK.core;
+      const { core: white, coolCore: cool } = RIBBON_LOOK;
       ctx.fillStyle = colorStyle(
-        r * core + c[0] * hot,
-        g * core + c[1] * hot,
-        b * core + c[2] * hot
+        r * core + (cool[0] + (white[0] - cool[0]) * heat) * hot,
+        g * core + (cool[1] + (white[1] - cool[1]) * heat) * hot,
+        b * core + (cool[2] + (white[2] - cool[2]) * heat) * hot
       );
       this.ribbonQuad(ctx, d, ar, al, bl, br, 0.4);
     }

@@ -267,9 +267,10 @@ hit flashes stay.
 Engines blow an additive exhaust ribbon out of each bell in the pilot's callsign
 color (green-teal for you, the callsign palette for the crew, deepened so a
 wingman's exhaust alone tells the crews apart). It starts as a flame as wide as
-the bell round a white-hot core with standing shock diamonds, in an orange
-sheath that cools to the pilot's color within two hull radii at any speed, so
-the flame never outshines or outgrows its hull. It necks down, then spreads into
+the bell round a core with standing shock diamonds that burns down from near
+white through gold to orange, in an orange sheath that cools to the pilot's
+color within two hull radii at any speed, so the flame never outshines or
+outgrows its hull. It necks down, then spreads into
 a soft tail that weaves on two beats and sways wider the longer it runs, so even
 a fast straight run never leaves a ruled line. Contour speed tints it a fifth of
 the way to violet, never enough to hide whose it is. It widens and lengthens with thrust, flickers,
@@ -303,9 +304,10 @@ the eye must land on it before any ring, name or trail. Its numbers live in
   and the hull's broad form (its blurred height) turns its flat decks, so each
   pod and barrel has a lit side and a side near black. Only canopies, winch
   steel and ceramic noses carry a tight highlight.
-- **Rim.** Furnace amber (`1, 0.55, 0.22`) runs just inside the outline on the
-  side away from the key, against the teal floor; a thinner line in the crew
-  color runs along the side the key strikes.
+- **Rim.** Furnace amber (`1, 0.55, 0.22`) glows inward from the outline on the
+  side away from the key, against the teal floor; a fainter one in the crew color
+  runs along the side the key strikes. Each is a soft ramp at least 2.5 canvas
+  pixels wide, so it never breaks into dots on a small hull.
 - **Fire.** The bells spill orange light onto nozzles and inner pods, which dies
   to almost nothing when the ship coasts.
 - **Roll.** The lights turn 1.7 times as far as the hull, the side that rises
@@ -317,6 +319,11 @@ the eye must land on it before any ring, name or trail. Its numbers live in
   pilots' colors at once: bright enamel on wings and nacelles (Scout) or towers
   and shoulders (Hauler), a deeper clear coat on the rest, broken by steel and
   ceramic. A crew reads with every label hidden.
+- **Livery.** Broad white blocks over that color, the same on every ship of a kit:
+  a panel across each wing, a band round each nacelle and nose and a stripe down
+  the spine (Scout); a block round each tower with the hull number cut through it
+  and a stripe across the deck (Hauler). They are big enough
+  to read at flight zoom and never outweigh the pilot's color.
 - **Labels.** A sound ship (90% hull or more) wears no ring, and a hit's ring is
   as loud as the blow: a graze shows its figure and a faint thin ring, never a
   hull arc. A partner's name sits under their hull and moves above it, or fades,
@@ -428,8 +435,8 @@ play uses it.
   and laid over the finished world as one filtered quad, your own hull last. The
   first time a model flies, its surface maps are baked once on the GPU from
   straight above: how much open sky each point sees, where edges wear, its
-  height, and how the bells and guns light it. A painted map adds plating, panel
-  lines, rivets, stencils, hazard bars and soot (`shipDetail.ts`). The hull is
+  height, and how the bells and guns light it. A painted map adds white livery, plating,
+  panel lines, rivets, stencils, hazard bars and soot (`shipDetail.ts`). The hull is
   then lit per pixel by the same key light and materials as everything else,
   with the shade its own parts cast, reflections on steel and glass, and a soft
   floor shadow read from its own silhouette. No outline is drawn round a hull;

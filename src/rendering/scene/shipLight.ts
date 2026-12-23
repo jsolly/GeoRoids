@@ -16,7 +16,7 @@ export const SHIP_LIGHT = {
   key: [1, 0.965, 0.95] as Rgb,
   keyGain: 4.8,
   /** The key falls away faster than a matte face's would: lit flanks blaze, decks sit in mid-tone. */
-  keyPower: 1.9,
+  keyPower: 1.6,
   /** The twin's share of the key: its flat facets carry none of the baked shade that holds the plating down. */
   facetKeyShare: 0.52,
   /** How far the hull's broad form (its blurred height) turns each face, so pods read as volumes. */

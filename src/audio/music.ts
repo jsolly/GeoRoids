@@ -105,8 +105,8 @@ interface StingerSpec {
   /** Seconds the accent waits after the event it answers. */
   delaySeconds?: number;
   /**
-   * A big outcome: the band drops out under the accent and slams back in on
-   * the next half bar, led in by a fill, full and a little hot (`dropAndReturn`).
+   * A big outcome: the band drops out under the accent and comes back whole on
+   * a later half bar, led in by a fill and still under the hit (`dropAndReturn`).
    */
   drop?: boolean;
 }
@@ -217,11 +217,14 @@ const STINGER_VOLUME = 0.5;
 const DROP_FLOOR = 0.08;
 /** The band comes back on the first half bar at least this long after the accent lands, s: about a bar in all. */
 const DROP_MIN_SECONDS = 0.8;
-/** How far over its full-intensity level the band slams back in (about +2 dB), settling over a bar or two. */
-const DROP_LIFT = 1.25;
-/** Level of the drum fill that leads the band back in and lands on its return. */
-const FILL_LEVEL = 0.62;
-/** How long the slam holds before the intensity model takes the stems back, in bars. */
+/**
+ * How the band comes in, against its full-intensity level, with the level of the drum fill that
+ * leads it. Launched into play it lands a little hot (about +2 dB). Back from a drop it lands under
+ * the hit it stopped for: the return is an answer, and its kick must never outweigh a smash.
+ */
+const LANDING = { lift: 1.25, fill: 0.62 } as const;
+const RETURN = { lift: 0.8, fill: 0.4 } as const;
+/** How long the whole band holds before the intensity model takes the stems back, in bars. */
 const DROP_HOLD_BARS = 2;
 /**
  * A delivery's silence runs from the swallow's hit to the HUD's payout landing, about a second
@@ -549,8 +552,8 @@ function sync(): void {
 }
 
 /**
- * The whole band (drums and lead included) slams in a little hot on the first
- * half bar at or after `back`, led in by a drum fill, and settles to the
+ * The whole band (drums and lead included) comes in on the first half bar at or
+ * after `back`, led in by a drum fill (`LANDING`, or `RETURN` after a `hit`), and settles to the
  * intensity model's level over the next bars. With `hit`, every stem first
  * falls nearly silent from that context time, or stays out if a delivery
  * already holds it there. Returns when the band lands.
@@ -565,9 +568,10 @@ function bringBandIn(
   const half = SCORE_BAR_SECONDS / 2;
   const landing = scoreOrigin + Math.ceil((back - scoreOrigin) / half - 1e-6) * half;
   const full = stemLevels(1);
+  const entry = hit === null ? LANDING : RETURN;
   for (const [id, loop] of playing) {
     const param = loop.gain.gain;
-    const lifted = full[id] * DROP_LIFT;
+    const lifted = full[id] * entry.lift;
     param.cancelScheduledValues(now);
     param.setValueAtTime(param.value, now);
     if (hit !== null && now >= heldUntil) {
@@ -577,15 +581,15 @@ function bringBandIn(
     stemTargets[id] = lifted;
   }
   dropUntil = landing + DROP_HOLD_BARS * SCORE_BAR_SECONDS;
-  playFill(mixer, landing);
+  playFill(mixer, landing, entry.fill);
   return landing;
 }
 
 /** The fill now waiting to lead the band in; a return that moves takes its fill with it. */
 let fill: AudioBufferSourceNode | null = null;
 
-/** A beat of toms and snare that ends in a crash on `landing`. */
-function playFill(mixer: Mixer, landing: number): void {
+/** A beat of toms and snare, at level `strength`, that ends in a crash on `landing`. */
+function playFill(mixer: Mixer, landing: number, strength: number): void {
   fill?.stop();
   fill = null;
   const asset = readyAsset(mixer.context, 'score-fill');
@@ -597,7 +601,7 @@ function playFill(mixer: Mixer, landing: number): void {
   const source = mixer.context.createBufferSource();
   source.buffer = buffer;
   const level = mixer.context.createGain();
-  level.gain.value = FILL_LEVEL;
+  level.gain.value = strength;
   source.connect(level);
   level.connect(mixer.music);
   source.onended = () => {

@@ -332,11 +332,13 @@ outcome (a smash, a delivery, a milestone, a discovery, a build finishing)
 drops the band instead (`dropAndReturn` in `src/audio/music.ts`): every stem
 falls to 8% of its level within about 30 ms of the stinger landing, so the
 accent speaks over near silence, then on the first half bar at least 0.8 s
-later the whole arrangement, drums and lead included, slams back in about
-2 dB over its full-intensity level, led in by a beat of falling toms and snare
+later the whole arrangement, drums and lead included, comes back about
+2 dB under its full-intensity level (`RETURN`), led in by a beat of falling toms and snare
 that ends in a crash on the landing (`score-fill`), and holds two bars before the intensity
 model settles it, so the score punctuates the moment rather than only
-thickening. A delivery stretches that over two frames: the band stops on the
+thickening. The return stays under the hit on purpose: returning 2 dB hot, its
+first kick was louder than the smash it answered. Only the landing after Enter
+Universe comes in hot (`LANDING`). A delivery stretches that over two frames: the band stops on the
 swallow's hit (`holdBandForDelivery`) and stays out while the HUD's figure
 gathers and flies, and the stinger on the landing sets the return. If no payout
 lands, the band comes back on the first half bar 2.5 s after the hit.
@@ -374,7 +376,8 @@ master, gives the whole mix its sub-bass floor ahead of the limiter.
 low-pass and stereo panner:
 
 - **Placement.** World cues are culled outside the viewport, attenuated with a
-  smoothstep falloff, panned by screen position (at most 80% to one side) and
+  smoothstep falloff, panned by screen position (at most 80% to one side, less the farther
+  its cue reaches, so a smash at the screen's edge still fills both channels) and
   muffled by a low-pass as they recede. A cue's `reach` stretches that falloff,
   so a smash at the far side of the screen still lands nearly full while a chip
   there is faint. Cues without a position play centred.

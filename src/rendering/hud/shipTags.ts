@@ -16,17 +16,13 @@ const ARC_SPAN = Math.PI * 1.4;
 /** A hit rings the ship this long, its arc burns red for `HIT_ARC_MS`, and its red figure rises for longer. */
 const HIT_ARC_MS = 1500;
 const HIT_RING_MS = 650;
-/** Share of a full hull one blow must take for the loudest ring; a graze's is thin and faint. */
-const FULL_BLOW = 0.2;
-/** A blow under this share of the loudest shows its figure and a faint ring, but no hull arc. */
-const GRAZE = 0.25;
 const HIT_FIGURE_MS = 2000;
 /** Hits closer together than this add into one figure instead of overprinting. */
 const HIT_MERGE_MS = 420;
 /** A hull reading stays up this long after a hit, then hides while the hull is sound. */
 const READOUT_MS = 2600;
-/** A hull at or above this share is sound: no percentage and no ring. */
-const HULL_SOUND = 0.9;
+/** A hull at or above this share is sound: no percentage, and no ring on your own ship. */
+const HULL_SOUND = 0.995;
 /** The AI worker's hull green (`CREW_LOOK.worker`). */
 const WORKER_INK = '#65D6A4';
 const SPAWN_SHIELD_FRAMES = SHIP.INVINCIBILITY_DURATION_FRAMES;
@@ -35,22 +31,15 @@ interface TagMemory {
   health: number;
   hitAt: number;
   hitAmount: number;
-  /** The name stands over the ship because your own hull is under it. */
-  above: boolean;
   seen: boolean;
 }
 
 const screen = { x: 0, y: 0 };
-/** Your own hull on screen this frame: no partner's name is laid over it. */
-const ownHull = { x: 0, y: 0, r: 0 };
-/** A name moved over the ship returns below once it would clear your hull by this many pixels. */
-const NAME_RETURN_PX = 14;
-const NAME_PX = { phone: 13, desktop: 14 } as const;
 
 /**
- * Crew status at the point of action: a sound partner wears only a nameplate under the hull,
- * which steps clear of your own ship, and a hurt one a hull arc in their callsign color with a
- * percentage; your own ship wears a slim arc only while it is hurt, so no ring outweighs a hull. A spawn
+ * Crew status at the point of action: every partner's ship wears a hull arc in their callsign
+ * color, with a percentage once they are hurt, and a bright nameplate under the hull; your own
+ * ship wears a slim arc only while it is hurt, so the ring never outweighs the hull. A spawn
  * shield shows as a bubble, and a hit rings the ship red, points a crescent at what hit you and
  * throws the damage out as a large outlined figure on the side away from the blow. A partner
  * under a HUD panel loses the tag; the edge markers put a beacon at the panel's edge instead.
@@ -74,12 +63,6 @@ export class ShipTags {
   ): void {
     for (const memory of this.memory.values()) {
       memory.seen = false;
-    }
-    ownHull.r = 0;
-    const own = players.find((player) => player.id === localId)?.ship;
-    if (own && !own.exploding) {
-      project(ownHull, own.position);
-      ownHull.r = own.r * worldScale * 1.1;
     }
     ctx.save();
     for (const player of players) {
@@ -155,8 +138,7 @@ export class ShipTags {
       }
       const hitAge = now - memory.hitAt;
       const critical = ratio < HULL_CRITICAL;
-      const blow = Math.min(1, memory.hitAmount / (Math.max(1, ship.maxHealth) * FULL_BLOW));
-      const recent = hitAge >= 0 && hitAge < READOUT_MS && blow >= GRAZE;
+      const recent = hitAge >= 0 && hitAge < READOUT_MS;
       const showFigure = ratio < HULL_SOUND || recent;
       if (local) {
         damage.drawCrescent(ctx, screen, ringR, now);
@@ -164,23 +146,22 @@ export class ShipTags {
       if (local && !showFigure) {
         continue;
       }
-      if (showFigure) {
-        this.arc(
-          ctx,
-          screen.x,
-          screen.y,
-          ringR,
-          ratio,
-          // Right after a hit the whole arc burns red, on the ship that was hurt.
-          hitAge >= 0 && hitAge < HIT_ARC_MS ? HUD_INK.danger : callsign,
-          local,
-          critical,
-          compact,
-          now
-        );
-      }
+      this.arc(
+        ctx,
+        screen.x,
+        screen.y,
+        ringR,
+        ratio,
+        // Right after a hit the whole arc burns red, on the ship that was hurt.
+        hitAge >= 0 && hitAge < HIT_ARC_MS ? HUD_INK.danger : callsign,
+        local,
+        critical,
+        showFigure,
+        compact,
+        now
+      );
       if (hitAge >= 0 && hitAge < HIT_RING_MS) {
-        this.hitRing(ctx, screen.x, screen.y, ringR, hitAge / HIT_RING_MS, blow);
+        this.hitRing(ctx, screen.x, screen.y, ringR, hitAge / HIT_RING_MS);
       }
       if (hitAge >= 0 && hitAge < HIT_FIGURE_MS && memory.hitAmount >= 1) {
         // Your damage flies out on the side away from the blow, so it never sits on the rock.
@@ -199,9 +180,7 @@ export class ShipTags {
         );
       }
       if (!local) {
-        // A sound partner's name sits close under the hull; the plate moves clear of your own ship.
-        const reach = (showFigure ? ringR : shipR * 1.15) + 4;
-        this.crewNameplate(ctx, memory, player.name, reach, callsign, compact);
+        this.nameplate(ctx, player.name, null, screen.x, screen.y + ringR + 4, callsign, compact);
       }
     }
     ctx.restore();
@@ -272,7 +251,6 @@ export class ShipTags {
         health,
         hitAt: Number.NEGATIVE_INFINITY,
         hitAmount: 0,
-        above: false,
         seen: true,
       };
       this.memory.set(id, memory);
@@ -297,6 +275,7 @@ export class ShipTags {
     callsign: string,
     local: boolean,
     critical: boolean,
+    showFigure: boolean,
     compact: boolean,
     now: number
   ): void {
@@ -327,6 +306,9 @@ export class ShipTags {
       ctx.lineWidth = 1.5;
       ctx.stroke();
     }
+    if (!showFigure) {
+      return;
+    }
     const px = compact ? 11.5 : 12.5;
     const angle = -0.32 * Math.PI;
     const tx = x + Math.cos(angle) * (r + 6);
@@ -343,29 +325,20 @@ export class ShipTags {
     ctx.fillText(text, tx, ty);
   }
 
-  private hitRing(
-    ctx: CanvasRenderingContext2D,
-    x: number,
-    y: number,
-    r: number,
-    t: number,
-    blow: number
-  ): void {
+  private hitRing(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, t: number) {
     const fade = 1 - t;
-    ctx.save();
-    ctx.globalAlpha *= 0.25 + 0.75 * blow;
     ctx.lineCap = 'round';
     ctx.beginPath();
     ctx.arc(x, y, r + 2 + 10 * t, 0, Math.PI * 2);
     ctx.strokeStyle = hexToRgba(HUD_INK.danger, 0.9 * fade);
-    ctx.lineWidth = 1 + 4 * blow * fade;
+    ctx.lineWidth = 1 + 4 * fade;
     ctx.stroke();
     // A white-hot flash on the ring itself for the first instant of the hit.
     if (t < 0.35) {
       ctx.beginPath();
       ctx.arc(x, y, r, 0, Math.PI * 2);
       ctx.strokeStyle = `rgba(255, 244, 240, ${(0.9 * (1 - t / 0.35)).toFixed(3)})`;
-      ctx.lineWidth = 1 + 2 * blow;
+      ctx.lineWidth = 3;
       ctx.stroke();
     }
     // Eight short sparks thrown out from the ring.
@@ -380,7 +353,6 @@ export class ShipTags {
       ctx.lineTo(x + Math.cos(a) * outer, y + Math.sin(a) * outer);
     }
     ctx.stroke();
-    ctx.restore();
   }
 
   /** The damage taken, as a large outlined figure that pops and drifts out from the ship. */
@@ -444,33 +416,6 @@ export class ShipTags {
     }
   }
 
-  /**
-   * A partner's name under their ship at `screen`, or over it while your own hull is where the
-   * name would go; with your hull on both sides it thins to a ghost.
-   */
-  private crewNameplate(
-    ctx: CanvasRenderingContext2D,
-    memory: TagMemory,
-    name: string,
-    reach: number,
-    callsign: string,
-    compact: boolean
-  ): void {
-    const height = NAME_PX[compact ? 'phone' : 'desktop'] + 8;
-    const below = screen.y + reach;
-    const above = screen.y - reach - height;
-    const onHull = (top: number, margin: number): boolean => {
-      const dx = Math.max(0, Math.abs(screen.x - ownHull.x) - (compact ? 40 : 48));
-      const dy = Math.max(top - ownHull.y, ownHull.y - top - height, 0);
-      return ownHull.r > 0 && Math.hypot(dx, dy) < ownHull.r + margin;
-    };
-    const belowTaken = onHull(below, memory.above ? NAME_RETURN_PX : 0);
-    memory.above = belowTaken && !onHull(above, 0);
-    ctx.globalAlpha = belowTaken && !memory.above ? 0.25 : 1;
-    this.nameplate(ctx, name, null, screen.x, memory.above ? above : below, callsign, compact);
-    ctx.globalAlpha = 1;
-  }
-
   /** A partner's name on a dark plate under their hull, with a callsign tab at its left end. */
   private nameplate(
     ctx: CanvasRenderingContext2D,
@@ -481,7 +426,7 @@ export class ShipTags {
     ink: string,
     compact: boolean
   ): void {
-    const px = NAME_PX[compact ? 'phone' : 'desktop'];
+    const px = compact ? 13 : 14;
     ctx.font = valueFont(px, 700);
     const nameWidth = Math.min(ctx.measureText(name).width, compact ? 110 : 150);
     const statusPx = px - 3;

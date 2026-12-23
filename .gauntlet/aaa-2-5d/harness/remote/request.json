@@ -2,21 +2,15 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-phone-fly-turns",
-      "case": "phone-fly-turns",
+      "id": "command-desktop-mine",
+      "case": "desktop-mine",
       "runner": "macos-15",
-      "minutes": 40
-    },
-    {
-      "id": "command-phone-fly-hauler",
-      "case": "phone-fly-hauler",
-      "runner": "macos-15",
-      "minutes": 40
+      "minutes": 20
     }
   ],
   "stack": false,
   "stackArgs": [],
   "collect": "sout",
-  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4 --dpr 2",
-  "target": "b5b20b3d2a1e7d1f36399c7d1481e9d6588eb23e"
+  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4 --clip-seconds 5",
+  "target": "0f8171519543233edd0fecdef795ddca1ecffaac"
 }

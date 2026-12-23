@@ -6,8 +6,9 @@ import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync
 import { cpus, loadavg } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import process from 'node:process';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { pictureRate } from './picture.mjs';
+import { soundLag } from './sound-lag.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const HARNESS = resolve(HERE, '..');
@@ -23,8 +24,8 @@ const out = resolve(process.env.REMOTE_OUT);
 const logs = join(out, 'remote-logs');
 mkdirSync(logs, { recursive: true });
 
-function tool(name, args) {
-  return spawnSync(process.execPath, [join(HARNESS, `${name}.mjs`), ...args], {
+function tool(name, args, nodeArgs = []) {
+  return spawnSync(process.execPath, [...nodeArgs, join(HARNESS, `${name}.mjs`), ...args], {
     cwd: ROOT,
     stdio: 'inherit',
   });
@@ -68,17 +69,21 @@ function machine() {
 
 function capture() {
   startStack();
-  const ran = tool('capture', [
-    '--client-port',
-    PORT,
-    '--out',
-    out,
-    '--profiles',
-    job.profile,
-    '--scenarios',
-    job.scenario,
-    ...request.captureArgs,
-  ]);
+  const ran = tool(
+    'capture',
+    [
+      '--client-port',
+      PORT,
+      '--out',
+      out,
+      '--profiles',
+      job.profile,
+      '--scenarios',
+      job.scenario,
+      ...request.captureArgs,
+    ],
+    request.drawCrew ? [] : ['--import', pathToFileURL(join(HERE, 'undrawn-crew.mjs')).href]
+  );
   stopStack();
   const file = join(out, 'summary.json');
   if (ran.status !== 0 || !existsSync(file)) {
@@ -88,8 +93,10 @@ function capture() {
   for (const run of summary.runs) {
     run.remote = { ...machine(), target: request.target };
     if (run.clip) {
-      const { changes: _changes, ...picture } = pictureRate(join(out, job.profile, run.clip.file));
+      const clip = join(out, job.profile, run.clip.file);
+      const { changes: _changes, ...picture } = pictureRate(clip);
       run.clip.picture = picture;
+      run.clip.soundLagMs = soundLag(clip);
     }
   }
   writeFileSync(file, `${JSON.stringify(summary, null, 2)}\n`);
@@ -137,8 +144,14 @@ function command() {
 const { id, profile, scenario } = job;
 const about = { kind: request.kind, id, profile, scenario, target: request.target, ...machine() };
 writeFileSync(join(logs, `${id}.json`), `${JSON.stringify(about, null, 2)}\n`);
-if (request.kind === 'capture') {
-  capture();
-} else {
-  command();
+try {
+  if (request.kind === 'capture') {
+    capture();
+  } else {
+    command();
+  }
+} catch (error) {
+  // Without a stack trace, which would push the tool's own last words out of the reported tail.
+  process.stderr.write(`${error.message}\n`);
+  process.exitCode = 1;
 }

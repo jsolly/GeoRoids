@@ -2,26 +2,20 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-desktop-mine",
-      "case": "desktop-mine",
+      "id": "command-desktop-smash-crew",
+      "case": "desktop-smash-crew",
       "runner": "ubuntu-24.04-arm",
       "minutes": 40
     },
     {
-      "id": "command-desktop-hud-busy",
-      "case": "desktop-hud-busy",
+      "id": "command-phone-smash-crew",
+      "case": "phone-smash-crew",
       "runner": "ubuntu-24.04-arm",
       "minutes": 40
     },
     {
-      "id": "command-phone-mine",
-      "case": "phone-mine",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
-    },
-    {
-      "id": "command-phone-fly-turns",
-      "case": "phone-fly-turns",
+      "id": "command-phone-mine-damage",
+      "case": "phone-mine-damage",
       "runner": "ubuntu-24.04-arm",
       "minutes": 40
     }
@@ -29,6 +23,6 @@
   "stack": false,
   "stackArgs": [],
   "collect": "sout",
-  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --clip-seconds $([ ${REMOTE_CASE#*-} = hud-busy ] && echo 9 || echo 5)",
-  "target": "5e41e4f213520a4d6daca7bc61f3c6132ee3a49b"
+  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-}",
+  "target": "4cacf3f1192eb86c239fd28c7750f40001203577"
 }

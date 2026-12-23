@@ -16,11 +16,10 @@ export const WORLD = {
   driftFlushCheckpoints: 5,
   /**
    * Saved worlds with a different generation reset, pilots included, instead
-   * of loading stale progress. Saved rocks riding a contour store its height, so
-   * a changed `TERRAIN.CONTOUR_INTERVAL` needs a new generation: generation 3 is
-   * the 0.064 spacing.
+   * of loading stale progress. Generation 2 is the snapshot-v4 world; every
+   * generation-1 save predates it.
    */
-  generation: 3,
+  generation: 2,
   spawnClusterRadius: 150,
   spawnInset: 220,
 } as const;

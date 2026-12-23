@@ -1,12 +1,24 @@
 import {
-  type ControlBlock,
   createHeightGrid,
   type Heightfield,
-  type SurfacePoint,
-  sampleBlock,
+  type SurfaceSample,
+  sampleSurface,
 } from '../../../shared/heightfield';
 import { TERRAIN } from '../../../shared/terrainConfig';
-import { type ContourSegment, ContourSegments } from './contourSegments';
+
+interface ContourSegment {
+  ax: number;
+  ay: number;
+  bx: number;
+  by: number;
+  /**
+   * Which connected line of its level the segment belongs to (an index into
+   * `ContourLevel.rails`), and how far along that line it starts. Set once
+   * `traceContourRails` has traced the level.
+   */
+  rail?: number;
+  along?: number;
+}
 
 /** One connected line of a level: a level can cross a patch as several separate lines. */
 interface ContourRail {
@@ -18,7 +30,7 @@ interface ContourRail {
 export interface ContourLevel {
   index: number;
   height: number;
-  segments: ContourSegments;
+  segments: ContourSegment[];
   /** Empty until `traceContourRails` has traced the level. */
   rails: ContourRail[];
 }
@@ -27,6 +39,33 @@ export interface ContourBounds {
   cx: number;
   cy: number;
   radius: number;
+}
+
+function interp(
+  x0: number,
+  y0: number,
+  h0: number,
+  x1: number,
+  y1: number,
+  h1: number,
+  level: number
+): { x: number; y: number } {
+  const t = (level - h0) / (h1 - h0 || 1e-9);
+  return { x: x0 + (x1 - x0) * t, y: y0 + (y1 - y0) * t };
+}
+
+function addSegment(
+  segments: ContourSegment[],
+  a: { x: number; y: number },
+  b: { x: number; y: number },
+  field: Heightfield
+): void {
+  const mx = (a.x + b.x) * 0.5 - field.cx;
+  const my = (a.y + b.y) * 0.5 - field.cy;
+  if (mx * mx + my * my > field.radius * field.radius) {
+    return;
+  }
+  segments.push({ ax: a.x, ay: a.y, bx: b.x, by: b.y });
 }
 
 /**
@@ -48,58 +87,11 @@ export function extractIsoContours(
   );
 }
 
-/** A cell's sides, as the segments below name them. */
-const BOTTOM = 0;
-const RIGHT = 1;
-const TOP = 2;
-const LEFT = 3;
-
-/** The sides each segment of a cell runs between, by which corners stand on or above the level. */
-const CELL_SEGMENTS: readonly (readonly number[])[] = [
-  [],
-  [LEFT, BOTTOM],
-  [BOTTOM, RIGHT],
-  [LEFT, RIGHT],
-  [RIGHT, TOP],
-  [LEFT, TOP, BOTTOM, RIGHT],
-  [BOTTOM, TOP],
-  [LEFT, TOP],
-  [LEFT, TOP],
-  [BOTTOM, TOP],
-  [LEFT, BOTTOM, TOP, RIGHT],
-  [RIGHT, TOP],
-  [LEFT, RIGHT],
-  [BOTTOM, RIGHT],
-  [LEFT, BOTTOM],
-  [],
-];
-
-/** The number of the highest level at or under each of `heights`. */
-function topLevels(heights: Float64Array, interval: number, phase: number): Int32Array {
-  const levels = new Int32Array(heights.length);
-  for (let k = 0; k < heights.length; k++) {
-    const height = heights[k] as number;
-    let level = Math.floor(height / interval - phase);
-    // The division can round across a level the height all but stands on.
-    if ((level + 1 + phase) * interval <= height) {
-      level += 1;
-    } else if ((level + phase) * interval > height) {
-      level -= 1;
-    }
-    levels[k] = level;
-  }
-  return levels;
-}
-
-/** Where the level crosses each side of the cell being marched. */
-const sideX = new Float64Array(4);
-const sideY = new Float64Array(4);
-
 /**
  * Marching squares over a height grid already sampled for `bounds` at `gridSize` cells.
  * Levels sit at `(index + phase) × interval`: phase 0 gives the lockable contours and
- * 0.5 the hairlines drawn halfway between them. Only cells a level crosses are marched, and
- * only for the levels that do, so the cost follows the grid and the lines, not grid × levels.
+ * 0.5 the hairlines drawn halfway between them. Each cell visits only the levels its
+ * corners span, so the cost follows the grid and the lines, not grid × levels.
  */
 export function marchHeightGrid(
   field: Heightfield,
@@ -125,73 +117,50 @@ export function marchHeightGrid(
   const last = Math.floor(maxH / interval - phase);
   const levels: ContourLevel[] = [];
   for (let li = first; li <= last; li++) {
-    levels.push({
-      index: li + phase,
-      height: (li + phase) * interval,
-      segments: new ContourSegments(),
-      rails: [],
-    });
+    levels.push({ index: li + phase, height: (li + phase) * interval, segments: [], rails: [] });
   }
   if (levels.length === 0) {
     return levels;
   }
 
-  const topLevel = topLevels(heights, interval, phase);
   for (let j = 0; j < n; j++) {
-    const y0 = originY + j * cell;
-    const y1 = y0 + cell;
     for (let i = 0; i < n; i++) {
-      const corner = j * dim + i;
-      const l00 = topLevel[corner] as number;
-      const l10 = topLevel[corner + 1] as number;
-      const l11 = topLevel[corner + dim + 1] as number;
-      const l01 = topLevel[corner + dim] as number;
-      if (l00 === l10 && l00 === l11 && l00 === l01) {
+      const h00 = heights[j * dim + i] ?? 0;
+      const h10 = heights[j * dim + i + 1] ?? 0;
+      const h11 = heights[(j + 1) * dim + i + 1] ?? 0;
+      const h01 = heights[(j + 1) * dim + i] ?? 0;
+      const low = Math.min(h00, h10, h11, h01);
+      const high = Math.max(h00, h10, h11, h01);
+      // One level of slack each way: the corner codes below decide exactly.
+      const from = Math.max(first, Math.ceil(low / interval - phase) - 1);
+      const to = Math.min(last, Math.floor(high / interval - phase) + 1);
+      if (from > to) {
         continue;
       }
-      const h00 = heights[corner] as number;
-      const h10 = heights[corner + 1] as number;
-      const h11 = heights[corner + dim + 1] as number;
-      const h01 = heights[corner + dim] as number;
       const x0 = originX + i * cell;
+      const y0 = originY + j * cell;
       const x1 = x0 + cell;
-      const to = Math.max(l00, l10, l11, l01);
-      for (let li = Math.min(l00, l10, l11, l01) + 1; li <= to; li++) {
-        const { height, segments } = levels[li - first] as ContourLevel;
-        const code =
-          (l00 >= li ? 1 : 0) | (l10 >= li ? 2 : 0) | (l11 >= li ? 4 : 0) | (l01 >= li ? 8 : 0);
-        // The level crosses the sides whose two corners it parts.
-        const parted = code ^ ((code >> 1) | ((code & 1) << 3));
-        if (parted & 1) {
-          sideX[BOTTOM] = x0 + (x1 - x0) * ((height - h00) / (h10 - h00));
-          sideY[BOTTOM] = y0;
+      const y1 = y0 + cell;
+      for (let li = from; li <= to; li++) {
+        const level = levels[li - first] as ContourLevel;
+        const height = level.height;
+        let code = 0;
+        if (h00 >= height) {
+          code |= 1;
         }
-        if (parted & 2) {
-          sideX[RIGHT] = x1;
-          sideY[RIGHT] = y0 + (y1 - y0) * ((height - h10) / (h11 - h10));
+        if (h10 >= height) {
+          code |= 2;
         }
-        if (parted & 4) {
-          sideX[TOP] = x0 + (x1 - x0) * ((height - h01) / (h11 - h01));
-          sideY[TOP] = y1;
+        if (h11 >= height) {
+          code |= 4;
         }
-        if (parted & 8) {
-          sideX[LEFT] = x0;
-          sideY[LEFT] = y0 + (y1 - y0) * ((height - h00) / (h01 - h00));
+        if (h01 >= height) {
+          code |= 8;
         }
-        const sides = CELL_SEGMENTS[code] as readonly number[];
-        for (let k = 0; k < sides.length; k += 2) {
-          const a = sides[k] as number;
-          const b = sides[k + 1] as number;
-          const ax = sideX[a] as number;
-          const ay = sideY[a] as number;
-          const bx = sideX[b] as number;
-          const by = sideY[b] as number;
-          const mx = (ax + bx) * 0.5 - field.cx;
-          const my = (ay + by) * 0.5 - field.cy;
-          if (mx * mx + my * my <= field.radius * field.radius) {
-            segments.add(ax, ay, bx, by);
-          }
+        if (code === 0 || code === 15) {
+          continue;
         }
+        marchCell(level.segments, field, code, x0, y0, x1, y1, h00, h10, h11, h01, height);
       }
     }
   }
@@ -199,59 +168,107 @@ export function marchHeightGrid(
   return levels;
 }
 
-/** Neighbouring cells compute a shared edge point to within float noise: points match by 1/64 unit. */
-function quantized(value: number): number {
-  return Math.round(value * 64);
-}
+function marchCell(
+  segments: ContourSegment[],
+  field: Heightfield,
+  code: number,
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+  h00: number,
+  h10: number,
+  h11: number,
+  h01: number,
+  height: number
+): void {
+  const bottom = interp(x0, y0, h00, x1, y0, h10, height);
+  const right = interp(x1, y0, h10, x1, y1, h11, height);
+  const top = interp(x0, y1, h01, x1, y1, h11, height);
+  const left = interp(x0, y0, h00, x0, y1, h01, height);
 
-/** A level's marched segments joined end to end: line `k` is points `starts[k]` to `starts[k + 1]`. */
-interface Chains {
-  /** x and y of each point in turn. */
-  points: Float64Array;
-  starts: number[];
+  switch (code) {
+    case 1:
+    case 14:
+      addSegment(segments, left, bottom, field);
+      break;
+    case 2:
+    case 13:
+      addSegment(segments, bottom, right, field);
+      break;
+    case 3:
+    case 12:
+      addSegment(segments, left, right, field);
+      break;
+    case 4:
+    case 11:
+      addSegment(segments, right, top, field);
+      break;
+    case 6:
+    case 9:
+      addSegment(segments, bottom, top, field);
+      break;
+    case 7:
+    case 8:
+      addSegment(segments, left, top, field);
+      break;
+    case 5:
+      addSegment(segments, left, top, field);
+      addSegment(segments, bottom, right, field);
+      break;
+    case 10:
+      addSegment(segments, left, bottom, field);
+      addSegment(segments, top, right, field);
+      break;
+    default:
+      break;
+  }
 }
 
 /**
- * Chain one level's unordered marching-squares segments into polylines. Segment ends
- * (`2 × segment + 0` for a, `+ 1` for b) sharing a point are linked in a list per point, found
- * through a hash table of the points.
+ * Quantized endpoint key: neighbouring cells compute a shared edge point to within
+ * float noise. A number (x and y at 1/64 world unit, packed), so chaining a patch
+ * builds no strings.
  */
-function chainSegments(segments: ContourSegments): Chains {
+const KEY_OFFSET = 2 ** 24;
+const KEY_SPAN = 2 ** 25;
+function pointKey(x: number, y: number): number {
+  return (Math.round(x * 64) + KEY_OFFSET) * KEY_SPAN + (Math.round(y * 64) + KEY_OFFSET);
+}
+
+function endX(segment: ContourSegment, end: number): number {
+  return end === 0 ? segment.ax : segment.bx;
+}
+
+function endY(segment: ContourSegment, end: number): number {
+  return end === 0 ? segment.ay : segment.by;
+}
+
+/**
+ * Chain one level's unordered marching-squares segments into polylines (x, y
+ * pairs). Segment ends (`2 × segment + 0` for a, `+ 1` for b) sharing a point
+ * are linked in a list per point key.
+ */
+function chainSegments(segments: readonly ContourSegment[]): number[][] {
   const count = segments.length;
-  const tableSize = 2 ** Math.ceil(Math.log2(count * 2 + 1));
-  const pointX = new Int32Array(tableSize);
-  const pointY = new Int32Array(tableSize);
-  const firstAt = new Int32Array(tableSize).fill(-1);
-  const pointOf = new Int32Array(count * 2);
-  const nextEnd = new Int32Array(count * 2);
+  const firstAt = new Map<number, number>();
+  const nextEnd = new Int32Array(count * 2).fill(-1);
   for (let end = 0; end < count * 2; end++) {
-    const x = quantized(segments.coordinate(end >> 1, (end & 1) * 2));
-    const y = quantized(segments.coordinate(end >> 1, (end & 1) * 2 + 1));
-    let point = Math.imul(Math.imul(x, 0x9e3779b1) ^ y, 0x85ebca6b) >>> 0;
-    point = (point ^ (point >>> 15)) & (tableSize - 1);
-    while (firstAt[point] !== -1 && (pointX[point] !== x || pointY[point] !== y)) {
-      point = (point + 1) & (tableSize - 1);
+    const segment = segments[end >> 1] as ContourSegment;
+    const key = pointKey(endX(segment, end & 1), endY(segment, end & 1));
+    const head = firstAt.get(key);
+    if (head !== undefined) {
+      nextEnd[end] = head;
     }
-    pointX[point] = x;
-    pointY[point] = y;
-    pointOf[end] = point;
-    nextEnd[end] = firstAt[point] as number;
-    firstAt[point] = end;
+    firstAt.set(key, end);
   }
   const used = new Uint8Array(count);
-  // A line of n segments has n + 1 points.
-  const points = new Float64Array(count * 4);
-  let length = 0;
-  const addEnd = (end: number) => {
-    points[length * 2] = segments.coordinate(end >> 1, (end & 1) * 2);
-    points[length * 2 + 1] = segments.coordinate(end >> 1, (end & 1) * 2 + 1);
-    length += 1;
-  };
   // From the point at segment end `end`, step onto each next unused segment sharing it.
-  const walk = (end: number) => {
+  const walk = (end: number, out: number[]) => {
     let at = end;
     for (;;) {
-      let other = firstAt[pointOf[at] as number] as number;
+      const segment = segments[at >> 1] as ContourSegment;
+      let other = firstAt.get(pointKey(endX(segment, at & 1), endY(segment, at & 1))) ?? -1;
       while (other >= 0 && used[other >> 1]) {
         other = nextEnd[other] as number;
       }
@@ -261,30 +278,29 @@ function chainSegments(segments: ContourSegments): Chains {
       used[other >> 1] = 1;
       // Leave the joined segment by its far end.
       at = other ^ 1;
-      addEnd(at);
+      const next = segments[at >> 1] as ContourSegment;
+      out.push(endX(next, at & 1), endY(next, at & 1));
     }
   };
-  const starts = [0];
+  const chains: number[][] = [];
+  const behind: number[] = [];
   for (let index = 0; index < count; index++) {
     if (used[index]) {
       continue;
     }
     used[index] = 1;
-    const start = length;
-    walk(index * 2);
-    for (let a = start, b = length - 1; a < b; a++, b--) {
-      for (let k = 0; k < 2; k++) {
-        const near = points[a * 2 + k] as number;
-        points[a * 2 + k] = points[b * 2 + k] as number;
-        points[b * 2 + k] = near;
-      }
+    const segment = segments[index] as ContourSegment;
+    const chain: number[] = [];
+    behind.length = 0;
+    walk(index * 2, behind);
+    for (let k = behind.length - 2; k >= 0; k -= 2) {
+      chain.push(behind[k] as number, behind[k + 1] as number);
     }
-    addEnd(index * 2);
-    addEnd(index * 2 + 1);
-    walk(index * 2 + 1);
-    starts.push(length);
+    chain.push(segment.ax, segment.ay, segment.bx, segment.by);
+    walk(index * 2 + 1, chain);
+    chains.push(chain);
   }
-  return { points, starts };
+  return chains;
 }
 
 /**
@@ -325,319 +341,294 @@ const SHORTEST_RIDE = 480;
 
 /** Whether Contour Lock may catch `segment` of `level`: a knoll's small ring is drawn, never ridden. */
 export function isRideable(level: ContourLevel, segment: ContourSegment): boolean {
-  const rail = level.rails[segment.rail];
+  const rail = level.rails?.[segment.rail ?? -1];
   return rail === undefined || !rail.closed || rail.length >= SHORTEST_RIDE;
 }
 
-/** The ground a patch was marched over: every marched point lies on one of its grid's edges. */
-export interface MarchedGround {
-  field: Heightfield;
-  /** The control heights under the patch. */
-  controls: ControlBlock;
+const surface: SurfaceSample = { height: 0, slopeX: 0, slopeY: 0 };
+
+interface Knot {
+  x: number;
+  y: number;
+  /** Unit tangent along the line. */
+  tx: number;
+  ty: number;
+}
+
+/** The lattice a patch was marched on: every marched point lies on one of its edges. */
+interface MarchLattice {
   originX: number;
   originY: number;
   cell: number;
-  /** Cells per side, and the height at each of the (gridSize + 1)² grid points. */
-  gridSize: number;
-  heights: Float64Array;
 }
 
 /**
- * `Math.hypot`, which is a call that returns a number object: a patch measures some 200,000
- * lengths, and collecting them held up frames.
+ * Slide a marched point along its lattice edge to where the surface truly crosses the
+ * level. The edge brackets the crossing, so the point can neither leave its edge nor
+ * swap places with a neighbour.
  */
-function lengthOf(dx: number, dy: number): number {
-  const longest = Math.max(Math.abs(dx), Math.abs(dy));
-  if (longest === 0) {
-    return 0;
+function crossEdge(
+  field: Heightfield,
+  lattice: MarchLattice,
+  x: number,
+  y: number,
+  height: number
+): Knot {
+  const { originX, originY, cell } = lattice;
+  const u = (x - originX) / cell;
+  const v = (y - originY) / cell;
+  const alongX = Math.abs(v - Math.round(v)) < Math.abs(u - Math.round(u));
+  const base = Math.floor(alongX ? u : v);
+  const fixed = alongX ? originY + Math.round(v) * cell : originX + Math.round(u) * cell;
+  const from = (alongX ? originX : originY) + base * cell;
+  const rise = (share: number) => {
+    const at = from + share * cell;
+    sampleSurface(field, alongX ? at : fixed, alongX ? fixed : at, surface);
+    return surface.height - height;
+  };
+  let low = 0;
+  let high = 1;
+  const lowSign = Math.sign(rise(0));
+  let t = (alongX ? u : v) - base;
+  for (let step = 0; step < TRACE.settleSteps; step++) {
+    const error = rise(t);
+    if (Math.abs(error) < TRACE.settled) {
+      break;
+    }
+    if (Math.sign(error) === lowSign) {
+      low = t;
+    } else {
+      high = t;
+    }
+    const slope = (alongX ? surface.slopeX : surface.slopeY) * cell;
+    const next = Math.abs(slope) > 1e-9 ? t - error / slope : (low + high) / 2;
+    t = next > low && next < high ? next : (low + high) / 2;
   }
-  const x = dx / longest;
-  const y = dy / longest;
-  return Math.sqrt(x * x + y * y) * longest;
+  const at = from + t * cell;
+  return { x: alongX ? at : fixed, y: alongX ? fixed : at, tx: 0, ty: 0 };
+}
+
+/**
+ * Walk `knot` down the slope onto the level; false when that would carry it farther than
+ * `reach`, as it does across a saddle.
+ */
+function settle(field: Heightfield, knot: Knot, height: number, reach: number): boolean {
+  const { x, y } = knot;
+  for (let step = 0; step < TRACE.settleSteps; step++) {
+    sampleSurface(field, knot.x, knot.y, surface);
+    const steep = surface.slopeX * surface.slopeX + surface.slopeY * surface.slopeY;
+    if (steep < TRACE.flatSlope * TRACE.flatSlope) {
+      return false;
+    }
+    if (Math.abs(height - surface.height) < TRACE.settled) {
+      break;
+    }
+    const share = (height - surface.height) / steep;
+    knot.x += surface.slopeX * share;
+    knot.y += surface.slopeY * share;
+  }
+  return Math.hypot(knot.x - x, knot.y - y) <= reach;
+}
+
+/** Aim a knot along the level through it, the way (`dx`, `dy`) runs. */
+function tangentAt(field: Heightfield, knot: Knot, dx: number, dy: number): void {
+  knot.tx = dx;
+  knot.ty = dy;
+  sampleSurface(field, knot.x, knot.y, surface);
+  const steep = Math.hypot(surface.slopeX, surface.slopeY);
+  if (steep < TRACE.flatSlope) {
+    return;
+  }
+  const way = Math.sign(surface.slopeX * dy - surface.slopeY * dx) || 1;
+  knot.tx = (-surface.slopeY * way) / steep;
+  knot.ty = (surface.slopeX * way) / steep;
+}
+
+/** The knots of one chained line, on the level and evenly enough spaced to curve between. */
+function knotsOf(
+  field: Heightfield,
+  lattice: MarchLattice,
+  chain: readonly number[],
+  height: number,
+  closed: boolean
+): Knot[] {
+  const knots: Knot[] = [];
+  const points = chain.length / 2 - (closed ? 1 : 0);
+  for (let k = 0; k < points; k++) {
+    const knot = crossEdge(
+      field,
+      lattice,
+      chain[k * 2] as number,
+      chain[k * 2 + 1] as number,
+      height
+    );
+    const previous = knots.at(-1);
+    if (
+      previous !== undefined &&
+      Math.hypot(knot.x - previous.x, knot.y - previous.y) < TRACE.knotSpacing
+    ) {
+      // An open line keeps its very end so neighbouring patches meet there.
+      if (closed || k < points - 1 || knots.length < 2) {
+        continue;
+      }
+      knots.pop();
+    }
+    knots.push(knot);
+  }
+  const first = knots[0];
+  const last = knots.at(-1);
+  if (
+    closed &&
+    knots.length > 3 &&
+    first !== undefined &&
+    last !== undefined &&
+    Math.hypot(last.x - first.x, last.y - first.y) < TRACE.knotSpacing
+  ) {
+    knots.pop();
+  }
+  for (let k = 0; k < knots.length; k++) {
+    const knot = knots[k] as Knot;
+    const before = knots[closed ? (k + knots.length - 1) % knots.length : Math.max(0, k - 1)];
+    const after = knots[closed ? (k + 1) % knots.length : Math.min(knots.length - 1, k + 1)];
+    const cx = (after as Knot).x - (before as Knot).x;
+    const cy = (after as Knot).y - (before as Knot).y;
+    const chord = Math.hypot(cx, cy) || 1;
+    tangentAt(field, knot, cx / chord, cy / chord);
+  }
+  return knots;
 }
 
 function angleBetween(ax: number, ay: number, bx: number, by: number): number {
   return Math.abs(Math.atan2(ax * by - ay * bx, ax * bx + ay * by));
 }
 
-/** One knot's row: x, y, then the unit tangent along the line, then the slope of the ground there. */
-const KNOT = 6;
-
-/**
- * Turns marched cell segments into the smooth lines they sample: chain them, settle the points
- * onto the true level and curve between them along the surface's own tangents. The result
- * follows the very line a locked ship flies and the very edge the relief shades, with no corner
- * to see at any zoom. It works in numbers side by side: an object for every point of a patch
- * would be megabytes to collect.
- */
-class RailTracer {
-  /** The knots of the line being traced; past them, the middle knot of a split at each depth. */
-  private knots = new Float64Array(128 * KNOT);
-  private knotCount = 0;
-  private readonly point: SurfacePoint = { x: 0, y: 0, height: 0, slopeX: 0, slopeY: 0 };
-  private along = 0;
-  private readonly traced = new ContourSegments();
-  private readonly ground: MarchedGround;
-  private height = 0;
-
-  constructor(ground: MarchedGround) {
-    this.ground = ground;
-  }
-
-  /** Trace `level` in place. Yields after each line. */
-  *trace(level: ContourLevel): Generator<void> {
-    const { traced } = this;
-    this.height = level.height;
-    traced.truncate(0);
-    const rails: ContourRail[] = [];
-    const { points, starts } = chainSegments(level.segments);
-    for (let line = 0; line + 1 < starts.length; line++) {
-      const from = starts[line] as number;
-      const to = starts[line + 1] as number;
-      const meets = (axis: number) =>
-        quantized(points[from * 2 + axis] as number) ===
-        quantized(points[(to - 1) * 2 + axis] as number);
-      const closed = to - from > 3 && meets(0) && meets(1);
-      this.placeKnots(points, from, closed ? to - 1 : to, closed);
-      const start = traced.length;
-      const rail = rails.length;
-      this.along = 0;
-      for (let k = 1; k < this.knotCount; k++) {
-        this.curveSpan(k - 1, k, rail, 0);
-      }
-      if (closed && this.knotCount > 2) {
-        this.curveSpan(this.knotCount - 1, 0, rail, 0);
-      }
-      if (closed && this.along < TRACE.shortestLoop) {
-        traced.truncate(start);
-      } else if (traced.length > start) {
-        rails.push({ length: this.along, closed });
-      }
-      yield;
-    }
-    level.segments = traced.copy();
-    level.rails = rails;
-  }
-
-  /** Write `point` into row `knot`. */
-  private keep(knot: number): void {
-    const { knots, point } = this;
-    const at = knot * KNOT;
-    knots[at] = point.x;
-    knots[at + 1] = point.y;
-    knots[at + 4] = point.slopeX;
-    knots[at + 5] = point.slopeY;
-  }
-
-  /** How far `point` lies from row `knot`. */
-  private distanceTo(knot: number): number {
-    const at = knot * KNOT;
-    const dx = this.point.x - (this.knots[at] as number);
-    return lengthOf(dx, this.point.y - (this.knots[at + 1] as number));
-  }
-
-  /**
-   * The knots of the line through `points` `from` to `to`, on the level and evenly enough spaced
-   * to curve between.
-   */
-  private placeKnots(points: Float64Array, from: number, to: number, closed: boolean): void {
-    const room = (to - from + TRACE.splits) * KNOT;
-    if (this.knots.length < room) {
-      this.knots = new Float64Array(room * 2);
-    }
-    let count = 0;
-    for (let k = from; k < to; k++) {
-      this.crossEdge(points[k * 2] as number, points[k * 2 + 1] as number);
-      if (count > 0 && this.distanceTo(count - 1) < TRACE.knotSpacing) {
-        // An open line keeps its very end so neighbouring patches meet there.
-        if (closed || k < to - 1 || count < 2) {
-          continue;
-        }
-        count -= 1;
-      }
-      this.keep(count);
-      count += 1;
-    }
-    const { knots } = this;
-    const gap = (a: number, b: number, axis: number) =>
-      (knots[b * KNOT + axis] as number) - (knots[a * KNOT + axis] as number);
-    if (
-      closed &&
-      count > 3 &&
-      lengthOf(gap(0, count - 1, 0), gap(0, count - 1, 1)) < TRACE.knotSpacing
-    ) {
-      count -= 1;
-    }
-    this.knotCount = count;
-    for (let k = 0; k < count; k++) {
-      const before = closed ? (k + count - 1) % count : Math.max(0, k - 1);
-      const after = closed ? (k + 1) % count : Math.min(count - 1, k + 1);
-      const cx = gap(before, after, 0);
-      const cy = gap(before, after, 1);
-      const chord = lengthOf(cx, cy) || 1;
-      this.aim(k, cx / chord, cy / chord);
-    }
-  }
-
-  /**
-   * Slide the marched point (`x`, `y`) along its lattice edge to where the surface truly
-   * crosses the level, into `point`. The edge brackets the crossing, so the point can neither
-   * leave its edge nor swap places with a neighbour.
-   */
-  private crossEdge(x: number, y: number): void {
-    const { ground, point, height } = this;
-    const { originX, originY, cell, gridSize, heights } = ground;
-    const u = (x - originX) / cell;
-    const v = (y - originY) / cell;
-    const alongX = Math.abs(v - Math.round(v)) < Math.abs(u - Math.round(u));
-    const base = Math.floor(alongX ? u : v);
-    const line = Math.round(alongX ? v : u);
-    const fixed = (alongX ? originY : originX) + line * cell;
-    const from = (alongX ? originX : originY) + base * cell;
-    const start = alongX ? line * (gridSize + 1) + base : base * (gridSize + 1) + line;
-    const startsLow = (heights[start] as number) < height;
-    let low = 0;
-    let high = 1;
-    let t = (alongX ? u : v) - base;
-    for (let step = 0; ; step++) {
-      const slid = from + t * cell;
-      point.x = alongX ? slid : fixed;
-      point.y = alongX ? fixed : slid;
-      sampleBlock(ground.field, ground.controls, point);
-      const error = point.height - height;
-      if (step === TRACE.settleSteps || Math.abs(error) < TRACE.settled) {
-        return;
-      }
-      if (error < 0 === startsLow) {
-        low = t;
-      } else {
-        high = t;
-      }
-      const slope = (alongX ? point.slopeX : point.slopeY) * cell;
-      const next = Math.abs(slope) > 1e-9 ? t - error / slope : (low + high) / 2;
-      t = next > low && next < high ? next : (low + high) / 2;
-    }
-  }
-
-  /**
-   * Walk `point` down the slope onto the level; false when that would carry it farther than
-   * `reach`, as it does across a saddle.
-   */
-  private settle(reach: number): boolean {
-    const { ground, point, height } = this;
-    const { x, y } = point;
-    for (let step = 0; ; step++) {
-      sampleBlock(ground.field, ground.controls, point);
-      if (step === TRACE.settleSteps) {
-        break;
-      }
-      const { slopeX, slopeY } = point;
-      const steep = slopeX * slopeX + slopeY * slopeY;
-      if (steep < TRACE.flatSlope * TRACE.flatSlope) {
-        return false;
-      }
-      if (Math.abs(height - point.height) < TRACE.settled) {
-        break;
-      }
-      const share = (height - point.height) / steep;
-      point.x += slopeX * share;
-      point.y += slopeY * share;
-    }
-    return lengthOf(point.x - x, point.y - y) <= reach;
-  }
-
-  /** Aim row `knot` along the level through it, the way (`dx`, `dy`) runs. */
-  private aim(knot: number, dx: number, dy: number): void {
-    const { knots } = this;
-    const at = knot * KNOT;
-    const slopeX = knots[at + 4] as number;
-    const slopeY = knots[at + 5] as number;
-    const steep = lengthOf(slopeX, slopeY);
-    const way = Math.sign(slopeX * dy - slopeY * dx) || 1;
-    knots[at + 2] = steep < TRACE.flatSlope ? dx : (-slopeY * way) / steep;
-    knots[at + 3] = steep < TRACE.flatSlope ? dy : (slopeX * way) / steep;
-  }
-
-  /**
-   * Add the curve from row `a` to row `b`. A bend tighter than the knots around it can describe
-   * gets a knot of its own first.
-   */
-  private curveSpan(a: number, b: number, rail: number, depth: number): void {
-    const { knots, point, traced } = this;
-    const ax = knots[a * KNOT] as number;
-    const ay = knots[a * KNOT + 1] as number;
-    const atx = knots[a * KNOT + 2] as number;
-    const aty = knots[a * KNOT + 3] as number;
-    const bx = knots[b * KNOT] as number;
-    const by = knots[b * KNOT + 1] as number;
-    const btx = knots[b * KNOT + 2] as number;
-    const bty = knots[b * KNOT + 3] as number;
-    const dx = bx - ax;
-    const dy = by - ay;
-    const chord = lengthOf(dx, dy);
-    if (chord < 1e-6) {
-      return;
-    }
-    const turn = angleBetween(atx, aty, dx, dy) + angleBetween(dx, dy, btx, bty);
-    // The Hermite tangent length that reproduces a circular arc of this turn.
-    const pull = (2 * chord) / (1 + Math.cos(Math.min(turn, Math.PI) / 2));
-    // Where a level pinches at a saddle two knots can all but touch: join them straight.
-    const stub = chord < TRACE.shortestSpan && turn > TRACE.pinchTurn;
-    const cuts = stub
-      ? 1
-      : Math.max(
-          1,
-          Math.ceil(turn / TRACE.jointTurn),
-          Math.ceil(Math.sqrt((chord * turn) / 8 / TRACE.bulge))
-        );
-    // Cut 0 is the middle of the curve, tried first as a knot of its own.
-    let px = ax;
-    let py = ay;
-    for (let cut = depth < TRACE.splits && !stub ? 0 : 1; cut <= cuts; cut++) {
-      let x = bx;
-      let y = by;
-      if (cut < cuts) {
-        const t = cut === 0 ? 0.5 : cut / cuts;
-        const t2 = t * t;
-        const t3 = t2 * t;
-        const h0 = 2 * t3 - 3 * t2 + 1;
-        const h1 = (t3 - 2 * t2 + t) * pull;
-        const h2 = 3 * t2 - 2 * t3;
-        const h3 = (t3 - t2) * pull;
-        x = h0 * ax + h1 * atx + h2 * bx + h3 * btx;
-        y = h0 * ay + h1 * aty + h2 * by + h3 * bty;
-      }
-      if (cut === 0) {
-        point.x = x;
-        point.y = y;
-        if (
-          this.settle(chord * TRACE.reach) &&
-          (turn > TRACE.splitTurn || lengthOf(point.x - x, point.y - y) > TRACE.stray)
-        ) {
-          const middle = this.knotCount + depth;
-          this.keep(middle);
-          this.aim(middle, dx / chord, dy / chord);
-          this.curveSpan(a, middle, rail, depth + 1);
-          this.curveSpan(middle, b, rail, depth + 1);
-          return;
-        }
-        continue;
-      }
-      traced.add(px, py, x, y, rail, this.along);
-      this.along += lengthOf(x - px, y - py);
-      px = x;
-      py = y;
-    }
-  }
+/** Point `t` of the Hermite curve from `a` to `b` with tangents `pull` long. */
+function curvePoint(a: Knot, b: Knot, pull: number, t: number): Knot {
+  const t2 = t * t;
+  const t3 = t2 * t;
+  const h0 = 2 * t3 - 3 * t2 + 1;
+  const h1 = (t3 - 2 * t2 + t) * pull;
+  const h2 = 3 * t2 - 2 * t3;
+  const h3 = (t3 - t2) * pull;
+  return {
+    x: h0 * a.x + h1 * a.tx + h2 * b.x + h3 * b.tx,
+    y: h0 * a.y + h1 * a.ty + h2 * b.y + h3 * b.ty,
+    tx: 0,
+    ty: 0,
+  };
 }
 
-/** Turn the marched `levels` into rails, in place. Yields after each line of a level. */
-export function* traceContourRails(
-  ground: MarchedGround,
+/**
+ * Append the curve from `a` to `b` to `out`; returns how far along the rail `b` lies. A bend
+ * tighter than the knots around it can describe gets a knot of its own first.
+ */
+function curveSpan(
+  field: Heightfield,
+  height: number,
+  a: Knot,
+  b: Knot,
+  rail: number,
+  from: number,
+  out: ContourSegment[],
+  depth = 0
+): number {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const chord = Math.hypot(dx, dy);
+  if (chord < 1e-6) {
+    return from;
+  }
+  const turn = angleBetween(a.tx, a.ty, dx, dy) + angleBetween(dx, dy, b.tx, b.ty);
+  // The Hermite tangent length that reproduces a circular arc of this turn.
+  const pull = (2 * chord) / (1 + Math.cos(Math.min(turn, Math.PI) / 2));
+  // Where a level pinches at a saddle two knots can all but touch: join them straight.
+  const stub = chord < TRACE.shortestSpan && turn > TRACE.pinchTurn;
+  if (depth < TRACE.splits && !stub) {
+    const middle = curvePoint(a, b, pull, 0.5);
+    const { x, y } = middle;
+    if (
+      settle(field, middle, height, chord * TRACE.reach) &&
+      (turn > TRACE.splitTurn || Math.hypot(middle.x - x, middle.y - y) > TRACE.stray)
+    ) {
+      tangentAt(field, middle, dx / chord, dy / chord);
+      const half = curveSpan(field, height, a, middle, rail, from, out, depth + 1);
+      return curveSpan(field, height, middle, b, rail, half, out, depth + 1);
+    }
+  }
+  const cuts = stub
+    ? 1
+    : Math.max(
+        1,
+        Math.ceil(turn / TRACE.jointTurn),
+        Math.ceil(Math.sqrt((chord * turn) / 8 / TRACE.bulge))
+      );
+  let along = from;
+  let px = a.x;
+  let py = a.y;
+  for (let cut = 1; cut <= cuts; cut++) {
+    const q = cut < cuts ? curvePoint(a, b, pull, cut / cuts) : b;
+    out.push({ ax: px, ay: py, bx: q.x, by: q.y, rail, along });
+    along += Math.hypot(q.x - px, q.y - py);
+    px = q.x;
+    py = q.y;
+  }
+  return along;
+}
+
+/**
+ * Turn every level's marched cell segments into the smooth lines they sample, in place:
+ * chain them, settle the points onto the true level and curve between them along the
+ * surface's own tangents. The result follows the very line a locked ship flies and the very
+ * edge the relief shades, with no corner to see at any zoom.
+ */
+export function traceContourRails(
+  field: Heightfield,
+  lattice: MarchLattice,
   levels: readonly ContourLevel[]
-): Generator<void> {
-  const tracer = new RailTracer(ground);
+): void {
   for (const level of levels) {
-    yield* tracer.trace(level);
+    const traced: ContourSegment[] = [];
+    level.rails = [];
+    for (const chain of chainSegments(level.segments)) {
+      const closed =
+        chain.length > 6 &&
+        pointKey(chain[0] as number, chain[1] as number) ===
+          pointKey(chain[chain.length - 2] as number, chain[chain.length - 1] as number);
+      const knots = knotsOf(field, lattice, chain, level.height, closed);
+      const start = traced.length;
+      const rail = level.rails.length;
+      let along = 0;
+      for (let k = 1; k < knots.length; k++) {
+        along = curveSpan(
+          field,
+          level.height,
+          knots[k - 1] as Knot,
+          knots[k] as Knot,
+          rail,
+          along,
+          traced
+        );
+      }
+      if (closed && knots.length > 2) {
+        along = curveSpan(
+          field,
+          level.height,
+          knots.at(-1) as Knot,
+          knots[0] as Knot,
+          rail,
+          along,
+          traced
+        );
+      }
+      if (traced.length === start) {
+        continue;
+      }
+      if (closed && along < TRACE.shortestLoop) {
+        traced.length = start;
+        continue;
+      }
+      level.rails.push({ length: along, closed });
+    }
+    level.segments = traced;
   }
 }

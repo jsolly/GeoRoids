@@ -258,12 +258,13 @@ export interface PlayerMotionState {
   epoch: number;
   /**
    * Who moves the hull. `free`: its browser flies it. `handoff`: a new epoch
-   * put it at this row's position and velocity, and its browser flies on from
+   * put it at `anchor` with this row's velocity, and its browser flies on from
    * there; the first pose it accepts makes it `free`. `carried`: the server
    * moves it along a contour bridge or a furnace pipe, and no pose is read.
    */
   mode: 'free' | 'handoff' | 'carried';
   ack: number;
+  anchor?: Position;
   /**
    * Every velocity kick the server gave this hull in the current epoch, summed:
    * a hull bump or a surge ring. The pilot's browser adds the part it has not
@@ -487,8 +488,6 @@ export interface ImpactEvent {
   kinds: [ImpactBodyKind, ImpactBodyKind];
   /** Towed cargo struck hard enough to shatter itself and what it hit: the big one. */
   smash?: true;
-  /** A meteor burst on a hull: the second body is the meteor, which is gone. */
-  meteor?: true;
 }
 
 /** A surge rock broke; nearby pilots draw its ring from these shared values. */
@@ -827,19 +826,13 @@ export interface HazardPhase {
   startsAt: number;
   endsAt: number;
 }
-export interface MeteorState {
-  id: string;
-  position: Position;
-  velocity: Velocity;
-}
 export interface CampaignSnapshot {
   supplies: { id: string; value: number }[];
   hives: (Extract<CooperativeRecord, { kind: 'hive' }> & { shieldOpen: boolean })[];
   commissioned: string[];
   cleared: string[];
   hazard: HazardPhase;
-  /** Falling rocks near this pilot; `velocity` is world units per 60 Hz tick and never changes. */
-  meteors: MeteorState[];
+  meteors: { id: string; position: Position }[];
 }
 /** Explicit JSON values crossing the debug-report boundary. */
 export type DebugJsonValue =

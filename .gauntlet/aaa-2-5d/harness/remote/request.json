@@ -1,37 +1,22 @@
 {
-  "kind": "capture",
+  "kind": "run",
   "jobs": [
     {
-      "id": "desktop-smash-crew",
-      "profile": "desktop",
-      "scenario": "smash-crew",
+      "id": "command-desktop-smash-crew",
+      "case": "desktop-smash-crew",
       "runner": "ubuntu-24.04-arm",
-      "minutes": 20
+      "minutes": 40
     },
     {
-      "id": "desktop-mine-damage",
-      "profile": "desktop",
-      "scenario": "mine-damage",
+      "id": "command-desktop-mine-damage",
+      "case": "desktop-mine-damage",
       "runner": "ubuntu-24.04-arm",
-      "minutes": 20
-    },
-    {
-      "id": "phone-smash-crew",
-      "profile": "phone",
-      "scenario": "smash-crew",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 20
-    },
-    {
-      "id": "phone-mine-damage",
-      "profile": "phone",
-      "scenario": "mine-damage",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 20
+      "minutes": 40
     }
   ],
+  "stack": false,
   "stackArgs": [],
-  "captureArgs": [],
-  "drawCrew": false,
+  "collect": "sout",
+  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-}",
   "target": "4cacf3f1192eb86c239fd28c7750f40001203577"
 }

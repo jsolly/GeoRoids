@@ -17,7 +17,7 @@ media:
 
 ## Utility slot
 
-Hauler is the larger cargo ship with stronger mining lasers and Tow Cable as its starter tool. Find Resource Tap and Boost Coupling as [rare equipment drops](/wiki/#loot-growth), usually in spider nests, then switch owned tools live with the scroll wheel or keys 1–3, or the Tool chip on a phone. E, middle-click or tapping your own ship on a phone uses the selected tool.
+Hauler is the larger cargo ship with stronger mining lasers and Tow Cable as its starter tool. Find Resource Tap and Boost Coupling as [rare equipment drops](/wiki/#loot-growth), usually in spider nests, then switch owned tools live with the scroll wheel or keys 1–3, or the tool pad on a phone. E, middle-click or tapping your own ship on a phone uses the selected tool.
 
 ## Resource Tap E
 
@@ -29,7 +29,7 @@ Aim at a rock or spider and middle-click to shoot a tow line; it attaches on con
 
 ## Cargo collisions
 
-Swing towed cargo hard into another rock and both shatter and the cable drops; a gentle nudge just bounces them apart. A taut line holds even at full thrust against a fixed bumper, but racing a contour rail away from one with slack in the line snaps it. Cargo that hits another ship strikes it like any rock, and colossal deposits survive every smash and need two Haulers towing together to move. With Sound Effects on, the smash is the loudest sound in the game, the snapping cable whips, the line sings higher as it stretches or the cargo swings and twangs when it takes a sudden load, heavier rocks rumble lower and louder behind you, and a rising tone builds as the cargo closes on a rock or a furnace.
+Swing towed cargo hard into another rock and both shatter and the cable drops; a gentle nudge just bounces them apart. A taut line holds even at full thrust against a fixed bumper, but racing a contour rail away from one with slack in the line snaps it. Cargo that hits another ship strikes it like any rock, and colossal deposits survive every smash and need two Haulers towing together to move. With Sound Effects on, the smash lands heavy with a crumple of metal or a burst of glass, the snapping cable whips, the cable creaks each time it snaps taut and keeps groaning faster as the cargo drags, your engine drops back under the load, and a rising tone builds as the cargo closes on a rock or a furnace.
 
 ## Reach and release
 

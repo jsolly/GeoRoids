@@ -47,7 +47,7 @@ const CUE_ENERGY: Partial<Record<CueId, readonly [number, number]>> = {
 };
 
 /** Seconds a moment takes to fall from its level to nothing once its hold ends. */
-const FALL_SECONDS = 2.5;
+const FALL_SECONDS = 3.5;
 /** Only events near the listener move the score. */
 export const NEARBY_VOLUME = 0.35;
 /**
@@ -239,8 +239,8 @@ export function noteLanding(now = performance.now()): void {
   noteMoment('landing', 0.76, LANDING_HOLD_SECONDS, 0, now);
 }
 
-/** Two bars of the full band after the landing before it eases back to a cruise. */
-const LANDING_HOLD_SECONDS = 4;
+/** Four bars of the full band after the landing before it eases back to a cruise. */
+const LANDING_HOLD_SECONDS = 8;
 
 /**
  * 0..1 how near the pilot is to a payoff: the rock under the laser worn close

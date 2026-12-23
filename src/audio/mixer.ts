@@ -19,9 +19,10 @@
  * thump lands, and the bass returning under the debris is the drop.
  *
  * The score also rides under the one-shot effects all the time: an
- * audio-rate side-chain keyed by `sfx` and `focus` cuts it by up to 6 dB
+ * audio-rate side-chain keyed by `sfx` and `focus` cuts it by up to 8 dB
  * while shots, chips and whooshes sound, so the moment-to-moment layer is
- * always heard over the arrangement (see `SIDECHAIN_MAX_DB`).
+ * always heard over the arrangement (see `SIDECHAIN_MAX_DB`), and its lows
+ * by more, so the kick never beats the pilot's own hits.
  *
  * Big events side-chain every bed: `duckBeds` pulls the whole score and the
  * continuous world loops (engines, tow strain, furnace roar) down 9-14 dB
@@ -100,10 +101,13 @@ const SCORE_CARVE_DB = -4;
  * are rectified, smoothed over about a tenth of a second and turned into a
  * gain cut on the score of up to `SIDECHAIN_MAX_DB`, so every shot, chip and
  * whoosh is heard over the arrangement and the score swells back between
- * them. `SIDECHAIN_SENSE` sets how loud the effects must be to take the full
- * cut: a lone laser takes about 2 dB, a mining burst 4-5 dB, a break all of it.
+ * them. The same key also pulls the lows shelf down (`SIDECHAIN_LOWS_DB`), so
+ * a kick that lands on a mining hit steps out of its way. `SIDECHAIN_SENSE` sets how loud the effects must be to take the full
+ * cut: a lone laser takes about 2 dB, a mining burst 5-6 dB, a break all of it.
  */
-const SIDECHAIN_MAX_DB = 6;
+const SIDECHAIN_MAX_DB = 8;
+/** The most the same key takes off the score's lows on top, dB: the kick gives way to the pilot's hits. */
+const SIDECHAIN_LOWS_DB = 9;
 const SIDECHAIN_SENSE = 40;
 const SIDECHAIN_SMOOTH_HZ = 3;
 /** The sub-bass shelf on the whole mix. */
@@ -258,10 +262,16 @@ function sidechainCurve(points = 2049): Float32Array<ArrayBuffer> {
 
 /**
  * The audio-rate side-chain: `key` in, a gain offset on `target` out. The
- * target's own gain stays 1 and the shaped key is added to it, so the score
+ * target's own gain stays 1 and the shaped key is added to it (and, in
+ * decibels, to the `lows` shelf), so the score
  * sits at full level whenever the effects are quiet.
  */
-function sidechain(context: AudioContext, key: AudioNode[], target: GainNode): AudioNode[] {
+function sidechain(
+  context: AudioContext,
+  key: AudioNode[],
+  target: GainNode,
+  lows: BiquadFilterNode
+): AudioNode[] {
   const sense = context.createGain();
   sense.gain.value = SIDECHAIN_SENSE;
   const rectify = context.createWaveShaper();
@@ -285,7 +295,12 @@ function sidechain(context: AudioContext, key: AudioNode[], target: GainNode): A
   first.connect(second);
   second.connect(amount);
   amount.connect(target.gain);
-  return [sense, rectify, first, second, amount];
+  // The shaped key runs from 0 to -(1 - the full cut); scale it to the shelf's decibels.
+  const shelf = context.createGain();
+  shelf.gain.value = SIDECHAIN_LOWS_DB / (1 - 10 ** (-SIDECHAIN_MAX_DB / 20));
+  amount.connect(shelf);
+  shelf.connect(lows.gain);
+  return [sense, rectify, first, second, amount, shelf];
 }
 
 /** Asymmetric soft saturation: odd and even harmonics of whatever bass it is fed. */
@@ -444,7 +459,7 @@ export function createMixer(context: AudioContext): Mixer {
   settled.connect(musicSide);
   musicSide.connect(musicCarve);
   musicCarve.connect(muffleFilter);
-  const keyed = sidechain(context, [sfx, focus], musicSide);
+  const keyed = sidechain(context, [sfx, focus], musicSide, lows);
 
   const musicState = { until: 0, depth: 0 };
   const bedsState = { until: 0, depth: 0 };

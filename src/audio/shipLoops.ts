@@ -1,8 +1,8 @@
 /**
  * Continuous sound of flight: the local pilot's engine (one loop per hull
- * class, rising in level, pitch and brightness with thrust and speed), the
- * creak of its tow cable, which tightens with the tension of the shared
- * cable spring, and the engines of the nearest wingmen, panned
+ * class, rising in level, pitch and brightness with thrust, speed and turn), its
+ * tow cable, which strains with the tension of the shared cable spring and the
+ * cargo's swing, the rumble of the rock on it, and the engines of the nearest wingmen, panned
  * and attenuated by where they fly on screen, and the roar of a lit furnace the
  * ship approaches, swelling as it nears the intake. It also tells the adaptive score
  * whether a rock is on the line, how near the next contact is and how many
@@ -118,6 +118,7 @@ export function updateShipLoops(
     ? Math.hypot(cargo.velocity.x, cargo.velocity.y) / SHIP.MAX_VELOCITY
     : null;
   const tension = towing ? cableTension(ship, cargo, cable) : 0;
+  const swing = towing ? cargoSwing(ship, cargo) : 0;
   updateEngineSound({
     kit: ship.kitId,
     thrusting: ship.thrusting,
@@ -125,6 +126,7 @@ export function updateShipLoops(
     maxSpeed: SHIP.MAX_VELOCITY,
     turn: Math.abs(turn),
     load: tension,
+    gripping: ship.contourLocked,
     alive,
   });
   const cargoClosing = towing ? cargoApproach(cargo, ship.position, rocks) : 0;
@@ -132,7 +134,15 @@ export function updateShipLoops(
   updateManoeuvres(alive ? ship : null, share, turn);
   updateContourHum(alive && ship.contourLocked ? share : null);
   updateTowStrain(
-    towing ? { tension, at: cargo.position, speed: Math.min(1, cargoSpeed ?? 0) } : null
+    towing
+      ? {
+          tension,
+          swing,
+          at: cargo.position,
+          speed: Math.min(1, cargoSpeed ?? 0),
+          heft: cargoHeft(cargo),
+        }
+      : null
   );
   updateTowRiser(cargoSpeed, cargoClosing);
   setTowing(towing);
@@ -391,7 +401,7 @@ function updateContourHum(speed: number | null): void {
       return;
     }
   }
-  const level = 0.07 + 0.05 * speed;
+  const level = 0.09 + 0.07 * speed;
   if (differs(level, humLevel)) {
     hum.set(level, 0.9 + 0.2 * speed, 2500 + 5000 * speed, 0.1);
     humLevel = level;
@@ -580,6 +590,35 @@ function cableTension(ship: LocalShip, cargo: Cargo, cable: TowCable): number {
   return SLACK_TENSION + (1 - SLACK_TENSION) * (tension / (TOW_SPRING.TENSION_CAP * pull));
 }
 
+/** Tension share of its cap at which a line sounds fully loaded: a Hauler's hardest steady pull. */
+const FULL_LOAD = 0.62;
+/** Sideways speed of the cargo against the hull, as a share of top speed, that counts as a full swing. */
+const FULL_SWING = 0.6;
+
+/** 0..1 how fast the cargo is swinging round the hull: its speed across the line, not along it. */
+function cargoSwing(ship: LocalShip, cargo: Cargo): number {
+  const dx = cargo.position.x - ship.position.x;
+  const dy = cargo.position.y - ship.position.y;
+  const length = Math.max(1, Math.hypot(dx, dy));
+  const vx = cargo.velocity.x - ship.velocity.x;
+  const vy = cargo.velocity.y - ship.velocity.y;
+  return Math.min(1, Math.abs(vx * dy - vy * dx) / length / (FULL_SWING * SHIP.MAX_VELOCITY));
+}
+
+/** Cargo mass (`density x size^2`) of a light tow and of a full-weight one. */
+const LIGHT_CARGO = 500;
+const HEAVY_CARGO = 12_000;
+
+/** 0..1 how heavy the cargo is, from a pebble to the biggest thing on a line, by ear: each doubling is one step. */
+function cargoHeft(cargo: Cargo): number {
+  const inverse = towCargoInvMass(cargo);
+  if (inverse <= 0) {
+    return 1;
+  }
+  const share = Math.log(1 / inverse / LIGHT_CARGO) / Math.log(HEAVY_CARGO / LIGHT_CARGO);
+  return Math.min(1, Math.max(0, share));
+}
+
 interface EngineState {
   kit: ShipKitId;
   thrusting: boolean;
@@ -591,6 +630,8 @@ interface EngineState {
   turn: number;
   /** 0..1 how hard a tow line is pulling the hull back (`cableTension`). */
   load: number;
+  /** A contour lock is carrying the hull. */
+  gripping: boolean;
   alive: boolean;
 }
 
@@ -604,6 +645,13 @@ const QUIET_LEVEL = 0.1;
 
 let engine: { voice: LoopVoice; kit: ShipKitId } | null = null;
 let engineTargets = { level: -1, rate: -1, cutoff: -1 };
+/** What the pilot last asked of the engine: the throttle, the turn and the contour lock, 0..1 in all. */
+let demanded = 0;
+/** 0..1 the engine answering a new demand; it jumps up with one and settles over about a second. */
+let surge = 0;
+let surgeSeenAt: number | null = null;
+/** Time constant of the surge settling, ms. */
+const SURGE_FALL_MS = 420;
 let strain: LoopVoice | null = null;
 let strainLevel = -1;
 
@@ -630,15 +678,28 @@ function updateEngineSound(state: EngineState): void {
   }
   const speed = Math.min(1, state.speed / Math.max(0.01, state.maxSpeed));
   const push = state.thrusting ? 1 : 0;
-  // The engine is the always-present voice of flight: its turbine note and
-  // brightness rise with speed and thrust and lean up through a turn, and a
-  // brake drops it to a low idle, so the pilot's hands are heard.
-  // A taut tow line drags the note down and steps the engine back, so the
-  // cable's own strain is the voice of a haul.
+  const now = performance.now();
+  const settle =
+    surgeSeenAt === null ? 1 : Math.exp(-Math.min(200, now - surgeSeenAt) / SURGE_FALL_MS);
+  surgeSeenAt = now;
+  const demand = 0.4 * push + 0.4 * state.turn + 0.2 * (state.gripping ? 1 : 0);
+  surge = Math.min(1, surge * settle + Math.max(0, demand - demanded) * 1.6);
+  demanded = demand;
+  // The engine is the always-present voice of flight, and it answers the hands:
+  // its note and brightness rise with speed and thrust, lean up through a turn
+  // and dig in on a contour lock, and every new demand makes it surge before it
+  // settles into the cruise. A brake drops it to a low idle. A taut tow line
+  // drags the note down and steps it back, so the cable is the voice of a haul.
   const labour = state.load * (0.5 + 0.5 * push);
-  const level = (0.02 + 0.026 * speed + 0.034 * push + 0.05 * state.turn) * (1 - 0.35 * labour);
-  const rate = (0.74 + 0.3 * speed + 0.1 * push + 0.14 * state.turn) * (1 - 0.16 * labour);
-  const cutoff = 650 + 2400 * speed + 1800 * push + 1600 * state.turn + 1400 * labour;
+  const grip = state.gripping ? 1 : 0;
+  const level =
+    (0.024 + 0.04 * speed + 0.04 * push + 0.09 * state.turn + 0.018 * grip + 0.09 * surge) *
+    (1 - 0.35 * labour);
+  const rate =
+    (0.72 + 0.3 * speed + 0.1 * push + 0.18 * state.turn + 0.05 * grip + 0.1 * surge) *
+    (1 - 0.16 * labour);
+  const cutoff =
+    650 + 2400 * speed + 1800 * push + 2200 * state.turn + 2600 * surge + 1400 * labour;
   if (
     differs(level, engineTargets.level) ||
     differs(rate, engineTargets.rate) ||
@@ -652,6 +713,9 @@ function updateEngineSound(state: EngineState): void {
 function stopEngineSound(): void {
   engine?.voice.stop(0.25);
   engine = null;
+  demanded = 0;
+  surge = 0;
+  surgeSeenAt = null;
 }
 
 /** Leaving the playfield silences the ship, whatever frame state remains. */
@@ -671,81 +735,111 @@ export function stopShipLoops(): void {
   lastAngle = null;
 }
 
-/** Tension a line must fall under before snapping taut again counts as a new snap, and the tension that snaps it. */
-const SLACK_BELOW = 0.2;
-const TAUT_ABOVE = 0.4;
+/** A line this much tighter than it has lately been (share of a full load) has taken a sudden load. */
+const TWANG_JUMP = 0.3;
+/** How fast that recent load follows the line, ms. */
+const LOAD_MEMORY_MS = 260;
 /**
  * Seconds of full load between creaks while the cargo drags. Load is the
- * cable's pull while taut, or, while the cargo moves, a third of full load
- * plus the rest scaled by its share of top speed, whichever is more: a slow
- * haul on a steady line still groans about every 1.2 s, a fast swing every
- * half second. It counts presented time, so the rhythm holds at any frame rate.
+ * cable's pull, or, while the cargo moves, a third of full load plus the rest
+ * scaled by its share of top speed, whichever is more: a slow haul on a steady
+ * line still groans about every 1.6 s, a fast swing every 0.6 s. It counts
+ * presented time, so the rhythm holds at any frame rate.
  */
-const CREAK_SECONDS = 0.45;
+const CREAK_SECONDS = 0.55;
 /** Cargo slower than this share of top speed is resting on the line, not dragging. */
 const DRAG_FROM = 0.04;
 /** Longest frame gap counted toward the next creak (s): a stalled tab never fires a burst. */
 const MAX_FRAME_GAP = 0.1;
-let taut = false;
+let recentLoad = 0;
 let strainSeconds = 0;
 let strainSeenAt: number | null = null;
+let drag: LoopVoice | null = null;
+let dragLevel = -1;
+
+interface TowLine {
+  tension: number;
+  /** 0..1 how fast the cargo swings across the line. */
+  swing: number;
+  at: Position;
+  /** The cargo's share of a hull's top speed. */
+  speed: number;
+  /** 0..1 how heavy the cargo is. */
+  heft: number;
+}
 
 /**
- * The tow line's voice: a strain loop that tightens with its pull, a creak
- * (`tow-creak`) each time the line snaps taut, and another every time enough
- * load has built up while the cargo drags, so a haul is heard as a run of
- * strains rather than one bed.
+ * The tow line's voice, continuous for as long as something hangs on it: a
+ * strain loop whose pitch, brightness and level climb with the pull and the
+ * cargo's swing, a rumble (`tow-drag`) that says how much rock is behind the
+ * ship, a string struck (`tow-twang`) when the line suddenly takes a load, and
+ * a creak (`tow-creak`) every time enough of it has built up.
  */
-function updateTowStrain(line: { tension: number; at: Position; speed: number } | null): void {
+function updateTowStrain(line: TowLine | null): void {
   if (line === null) {
     strain?.stop(0.2);
     strain = null;
     strainLevel = -1;
-    taut = false;
+    drag?.stop(0.3);
+    drag = null;
+    dragLevel = -1;
+    recentLoad = 0;
     strainSeconds = 0;
     strainSeenAt = null;
     return;
   }
-  const { at } = line;
+  const { at, swing, speed, heft } = line;
   const now = performance.now();
   const dt = strainSeenAt === null ? 0 : Math.min(MAX_FRAME_GAP, (now - strainSeenAt) / 1000);
   strainSeenAt = now;
-  const pull = Math.min(1, Math.max(0, line.tension));
-  if (!taut && pull > TAUT_ABOVE) {
-    taut = true;
+  const pull = Math.min(1, Math.max(0, (line.tension - SLACK_TENSION) / FULL_LOAD));
+  if (pull - recentLoad > TWANG_JUMP) {
+    playCue('tow-twang', { at, intensity: pull - recentLoad });
+    recentLoad = pull;
     strainSeconds = 0;
-    playCue('tow-creak', { at, levelDb: 2 });
-  } else if (taut && pull < SLACK_BELOW) {
-    taut = false;
-  } else {
-    const drag = line.speed > DRAG_FROM ? 0.35 + 0.65 * line.speed : 0;
-    strainSeconds += dt * Math.max(taut ? pull : 0, drag);
-    if (strainSeconds >= CREAK_SECONDS) {
-      strainSeconds = 0;
-      playCue('tow-creak', {
-        at,
-        levelDb: -7 + 12 * Math.max(pull, 0.6 * line.speed),
-        progress: pull,
-      });
-    }
   }
+  recentLoad += (pull - recentLoad) * (1 - Math.exp((-dt * 1000) / LOAD_MEMORY_MS));
+  const moving = speed > DRAG_FROM ? 0.35 + 0.65 * speed : 0;
+  strainSeconds += dt * Math.max(pull, swing, moving);
+  if (strainSeconds >= CREAK_SECONDS) {
+    strainSeconds = 0;
+    playCue('tow-creak', {
+      at,
+      levelDb: -5 + 11 * Math.max(pull, swing, 0.6 * speed),
+      progress: Math.max(pull, swing),
+    });
+  }
+  const { pan } = planBoundPlayback(at);
   if (strain && !strain.alive) {
     strain = null;
   }
   if (!strain) {
     strain = soundEngine.startLoop('tow-strain');
     strainLevel = -1;
-    if (!strain) {
-      return;
-    }
   }
-  // A taut cable groans up front while it hauls, heavier as the cargo picks
-  // up speed; the smash's duck still clears it.
-  const level = 0.01 + 0.1 * pull * pull + 0.012 * line.speed;
-  if (differs(level, strainLevel)) {
-    // The line sings up nearly an octave between slack and its limit.
-    strain.set(level, 0.75 + 0.7 * pull, 700 + 6000 * pull, 0.1);
+  const level = 0.012 + 0.055 * pull ** 1.5 + 0.075 * swing + 0.01 * speed;
+  if (strain && differs(level, strainLevel)) {
+    // The line sings up most of an octave between slack and its limit, and leans up through a swing.
+    strain.set(
+      level,
+      0.74 + 0.55 * pull + 0.24 * swing,
+      900 + 4200 * pull + 2400 * swing,
+      0.09,
+      0.6 * pan
+    );
     strainLevel = level;
+  }
+  if (drag && !drag.alive) {
+    drag = null;
+  }
+  if (!drag) {
+    drag = soundEngine.startLoop('tow-drag');
+    dragLevel = -1;
+  }
+  const rumble = (0.01 + 0.12 * heft) * Math.min(1, 0.15 + 0.65 * speed + 0.6 * swing);
+  if (drag && differs(rumble, dragLevel)) {
+    drag.set(rumble, 1.25 - 0.5 * heft + 0.15 * speed, 900 + 1800 * speed, 0.15, 0.6 * pan);
+    dragLevel = rumble;
   }
 }
 

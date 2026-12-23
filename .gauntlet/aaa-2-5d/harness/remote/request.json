@@ -3,7 +3,7 @@
   "jobs": [
     {
       "id": "command",
-      "runner": "macos-15",
+      "runner": "ubuntu-24.04",
       "minutes": 15
     }
   ],

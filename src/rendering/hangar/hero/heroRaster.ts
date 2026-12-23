@@ -6,8 +6,15 @@
  */
 
 import type { Rgb } from '../../scene/shading';
-import { bayFog, type DeckState, HERO_LIGHT, type HeroSurface, shadeHero } from './heroLight';
-import { type OcclusionGrid, occlusionAt } from './occlusion';
+import {
+  bayFog,
+  type DeckState,
+  HERO_LIGHT,
+  type HeroMood,
+  type HeroSurface,
+  shadeHero,
+} from './heroLight';
+import { groundAt, type OcclusionGrid, occlusionAt } from './occlusion';
 import { HERO_FLOATS, type HeroMaterial, type Vec3 } from './solid';
 
 /** The key light's view of the stage: an orthographic box round `centre`. */
@@ -37,8 +44,8 @@ export interface RasterPose {
 
 interface RasterView {
   readonly viewProjection: Float32Array;
-  readonly normalToShade: Float32Array;
-  readonly yaw: number;
+  /** World to shading axes, column-major. */
+  readonly toShade: Float32Array;
   readonly eye: Vec3;
   readonly focalPx: number;
   readonly width: number;
@@ -52,11 +59,24 @@ interface RasterScene {
   readonly casters: number;
   /** Contact shadow with every part seated; null when the parts are not one model. */
   readonly whole: OcclusionGrid | null;
+  /**
+   * The model standing on the parts from index `from` on: its contact shadow falls on them, and
+   * they are lit in a mood of their own.
+   */
+  readonly standing?: {
+    readonly mood: HeroMood;
+    readonly grid: OcclusionGrid;
+    readonly toModel: Float32Array;
+    readonly from: number;
+  };
   readonly view: RasterView;
   readonly key: KeyView;
+  /** Which light `key` is: the key unless the mood's fire outshines it. */
+  readonly shadow?: 'key' | 'fire';
   readonly identity: Readonly<Rgb>;
   readonly glow: number;
   readonly deck: DeckState;
+  readonly mood: HeroMood;
   /** The bay: no cast shadow, fading into the dark. */
   readonly fog: boolean;
 }
@@ -241,9 +261,7 @@ export class HeroRaster {
     height: number
   ): void {
     const { view } = scene;
-    const cy = Math.cos(view.yaw);
-    const sy = Math.sin(view.yaw);
-    const shade = view.normalToShade;
+    const shade = view.toShade;
     const perPixel = view.height / height / view.focalPx;
     const out: Rgb = [0, 0, 0];
     const spot = new Float32Array(3);
@@ -255,9 +273,12 @@ export class HeroRaster {
       n: [0, 0, 1],
       shade: [0, 0, 1],
       world: [0, 0, 1],
+      at: [0, 0, 0],
+      sight: [0, 0, 1],
       view: [0, 0, 1],
       pixel: perPixel,
       key: 1,
+      fire: 1,
       open: 1,
       identity: scene.identity,
       glow: 0,
@@ -294,6 +315,9 @@ export class HeroRaster {
       const wx = at(m, 0) * p[0] + at(m, 4) * p[1] + at(m, 8) * p[2] + at(m, 12);
       const wy = at(m, 1) * p[0] + at(m, 5) * p[1] + at(m, 9) * p[2] + at(m, 13);
       const wz = at(m, 2) * p[0] + at(m, 6) * p[1] + at(m, 10) * p[2] + at(m, 14);
+      surface.at[0] = wx;
+      surface.at[1] = wy;
+      surface.at[2] = wz;
       const vx = view.eye[0] - wx;
       const vy = view.eye[1] - wy;
       const vz = view.eye[2] - wz;
@@ -304,23 +328,35 @@ export class HeroRaster {
       let nx = at(v, o + 3);
       let ny = at(v, o + 4);
       let nz = at(v, o + 5);
+      // Models are only ever turned, moved and scaled evenly.
+      const { world } = surface;
+      const size = Math.hypot(at(m, 0), at(m, 1), at(m, 2));
+      for (const r of [0, 1, 2] as const) {
+        world[r] = (at(m, r) * nx + at(m, 4 + r) * ny + at(m, 8 + r) * nz) / size;
+      }
+      for (const c of [0, 1, 2] as const) {
+        surface.sight[c] =
+          (at(m, c * 4) * surface.view[0] +
+            at(m, c * 4 + 1) * surface.view[1] +
+            at(m, c * 4 + 2) * surface.view[2]) /
+          size;
+      }
       const facing =
-        (cy * nx - sy * ny) * surface.view[0] +
-        (sy * nx + cy * ny) * surface.view[1] +
-        nz * surface.view[2];
+        world[0] * surface.view[0] + world[1] * surface.view[1] + world[2] * surface.view[2];
       if (facing < 0) {
         nx = -nx;
         ny = -ny;
         nz = -nz;
+        for (const r of [0, 1, 2] as const) {
+          world[r] = -world[r];
+        }
       }
       n[0] = nx;
       n[1] = ny;
       n[2] = nz;
-      surface.world[0] = cy * nx - sy * ny;
-      surface.world[1] = sy * nx + cy * ny;
-      surface.world[2] = nz;
       for (const r of [0, 1, 2] as const) {
-        surface.shade[r] = at(shade, r) * nx + at(shade, 3 + r) * ny + at(shade, 6 + r) * nz;
+        surface.shade[r] =
+          at(shade, r) * world[0] + at(shade, 3 + r) * world[1] + at(shade, 6 + r) * world[2];
       }
       surface.pixel = (this.depth[cell] as number) * perPixel;
       toKey(
@@ -332,7 +368,9 @@ export class HeroRaster {
         spot,
         0
       );
-      surface.key = scene.fog ? 1 : this.lit(at(spot, 0) - 0.5, at(spot, 1) - 0.5, at(spot, 2));
+      const shaded = scene.fog ? 1 : this.lit(at(spot, 0) - 0.5, at(spot, 1) - 0.5, at(spot, 2));
+      surface.key = scene.shadow === 'fire' ? 1 : shaded;
+      surface.fire = scene.shadow === 'fire' ? shaded : 1;
       const seated = scene.whole ? 1 - Math.min(1, Math.max(0, pose.out)) : 0;
       let open = 0;
       if (scene.whole && seated > 0) {
@@ -341,6 +379,19 @@ export class HeroRaster {
       if (seated < 1) {
         open +=
           (1 - seated) * (part.alone ? occlusionAt(part.alone, p[0], p[1], p[2], nx, ny, nz) : 1);
+      }
+      const { standing } = scene;
+      const onDeck = standing !== undefined && index >= standing.from;
+      if (onDeck && world[2] > 0.5) {
+        const g = standing.toModel;
+        const tall = Math.hypot(at(g, 8), at(g, 9), at(g, 10));
+        open *= groundAt(
+          standing.grid,
+          at(g, 0) * wx + at(g, 4) * wy + at(g, 8) * wz + at(g, 12),
+          at(g, 1) * wx + at(g, 5) * wy + at(g, 9) * wz + at(g, 13),
+          at(g, 2) * wx + at(g, 6) * wy + at(g, 10) * wz + at(g, 14),
+          [at(g, 8) / tall, at(g, 9) / tall, at(g, 10) / tall]
+        );
       }
       surface.open = open;
       surface.glow = scene.glow * (1 + 0.4 * pose.highlight);
@@ -356,7 +407,7 @@ export class HeroRaster {
               )
             )
           : 0;
-      shadeHero(surface, scene.deck, out);
+      shadeHero(surface, scene.deck, onDeck ? standing.mood : scene.mood, out);
       if (scene.fog) {
         bayFog(out, Math.hypot(wx, wy));
       }

@@ -43,7 +43,6 @@ import { localHit } from './localHit';
 import { scanViewZoom } from './playfieldCamera';
 import { drawWorldRemains } from './remainsRenderer';
 import { drawRolyPolys } from './rolyPolyRenderer';
-import { drawRouteWaypoints } from './routeWaypoints';
 import { SceneBuilder } from './scene/sceneBuilder';
 import { drawShipHeadlights } from './shipLighting';
 import { simpleScanNavigation } from './simpleScanNavigation';
@@ -211,7 +210,6 @@ function drawWorldLayers(
     allPlayers.map((player) => player.ship),
     currShip
   );
-  drawRouteWaypoints(currShip.position);
   drawContourBridges(currShip.position);
   drawWorldRemains(currShip.position);
   drawRolyPolys(currShip.position);

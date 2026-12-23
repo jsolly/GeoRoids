@@ -4,8 +4,9 @@
  * threat with a time, a place and a price. Every rock's price is told quietly, by an arc closing
  * on the ship and a glow on the rock. The few blows that matter are *called* as well: a meteor, a
  * blow that would down the pilot, or one that would spill a good part of the hold. A call has the
- * triangle, the count, the call-out, the radar's red mark and the tone, and rocks are called at
- * most once in `CALL_GAP_MS`, so in a thick field the loud warning still means something.
+ * triangle, the count, the call-out, the radar's red mark and the tone. Rocks are called seconds
+ * apart and only `CALLS_PER_WINDOW` times in `CALL_WINDOW_MS`, so in a thick field the loud warning
+ * still means something.
  */
 import { isCombatantImmune } from '../../shared/combat';
 import { GAME } from '../../shared/constants/gameplay';
@@ -57,8 +58,13 @@ const WARNING_SECONDS = { meteor: 3.2, crash: 1.5, knock: 0.8 } as const;
 const CALL_ORE = 150;
 /** A rock's course must hold this long before it is called out loud: steering past it is not a crash. */
 const CALL_CONFIRM_MS = 220;
-/** Rocks are called at most this often; one that would down the pilot may cut in sooner. */
-const CALL_GAP_MS = { cargo: 9000, down: 3500 } as const;
+/** With less time than this left a call only talks over the blow: too late to steer. */
+const CALL_LEAST_SECONDS = 0.4;
+/** Two calls for rocks are at least this far apart. */
+const CALL_GAP_MS = 3500;
+/** Calls for cargo alone are this few in any such stretch; one that would down the pilot may add to them. */
+const CALLS_PER_WINDOW = 2;
+const CALL_WINDOW_MS = 18_000;
 /** A course must hold this long before it is called, so a turn across a rock never blinks. */
 const CONFIRM_MS = 90;
 const EASE_IN_MS = 110;
@@ -111,7 +117,8 @@ class CollisionCourse {
   private readonly called = new Set<string>();
   private lastNow = Number.NaN;
   private dodged = Number.NEGATIVE_INFINITY;
-  private calledRockAt = Number.NEGATIVE_INFINITY;
+  /** When rocks were last called, oldest first. */
+  private readonly rockCalls: number[] = [];
 
   /** Read the paths for this frame. */
   observe(local: Player, roids: readonly Roid[], now: number): void {
@@ -216,11 +223,9 @@ class CollisionCourse {
         y: (ny / gap) * (reach - 0.01),
       };
       rock.velocity = { x: roid.velocity.x, y: roid.velocity.y };
-      const felt = resolveContact(hull, rock, { fraction: 0, maxPush: 0, moves: 'both' }, contact)
+      const cost = resolveContact(hull, rock, { fraction: 0, maxPush: 0, moves: 'both' }, contact)
         ? hullImpactDamage(contact.deltaA)
         : 0;
-      // Easing off on the way in never takes a call back while the course still meets the rock.
-      const cost = felt > 0 ? Math.max(felt, this.known.get(roid.id)?.cost ?? 0) : 0;
       const seconds = cost >= HEAVY_THREAT ? WARNING_SECONDS.crash : WARNING_SECONDS.knock;
       if (cost > 0 && ticks <= seconds * GAME.FPS) {
         this.note(roid.id, 'rock', roid, roid.r, ticks, cost, local);
@@ -316,13 +321,21 @@ class CollisionCourse {
       return true;
     }
     const { downs, ore } = threat.stakes;
-    if (threat.held < CALL_CONFIRM_MS || !(downs || ore >= CALL_ORE)) {
+    if (
+      threat.held < CALL_CONFIRM_MS ||
+      threat.seconds < CALL_LEAST_SECONDS ||
+      !(downs || ore >= CALL_ORE)
+    ) {
       return false;
     }
-    if (now - this.calledRockAt < (downs ? CALL_GAP_MS.down : CALL_GAP_MS.cargo)) {
+    while (now - (this.rockCalls[0] ?? now) > CALL_WINDOW_MS) {
+      this.rockCalls.shift();
+    }
+    const last = this.rockCalls.at(-1) ?? Number.NEGATIVE_INFINITY;
+    if (now - last < CALL_GAP_MS || (!downs && this.rockCalls.length >= CALLS_PER_WINDOW)) {
       return false;
     }
-    this.calledRockAt = now;
+    this.rockCalls.push(now);
     return true;
   }
 
@@ -352,7 +365,7 @@ class CollisionCourse {
     this.called.clear();
     this.lastNow = Number.NaN;
     this.dodged = Number.NEGATIVE_INFINITY;
-    this.calledRockAt = Number.NEGATIVE_INFINITY;
+    this.rockCalls.length = 0;
   }
 }
 

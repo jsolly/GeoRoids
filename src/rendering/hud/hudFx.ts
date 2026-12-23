@@ -8,6 +8,7 @@ import { type HudLabels, LABEL_RANK } from './hudLabels';
 import { HULL_CRITICAL, type HudModel, type HudObjective } from './hudModel';
 import { ROLL_MS } from './hudMotion';
 import { drawKeylined, HUD_INK, type HudRect, valueFont } from './hudStyle';
+import { LOSS_FIGURE_MS } from './lossFigure';
 import { asteroidMapInk } from './resourceMapMark';
 
 type WorldToScreen = (out: { x: number; y: number }, world: Position) => void;
@@ -664,7 +665,9 @@ export class HudFx {
   ): void {
     const { amount, bornAt, lastAt, ship } = this.oreTally;
     const age = now - lastAt;
-    if (amount < 1 || age < 0 || age >= ORE_TALLY_MS) {
+    // While the ship still says what it lost, scooping some of it back is no good news to pop.
+    const losing = now - localHit.oreAt < LOSS_FIGURE_MS;
+    if (amount < 1 || age < 0 || age >= ORE_TALLY_MS || losing) {
       return;
     }
     project(p0, ship);

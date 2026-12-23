@@ -2,9 +2,9 @@ import type { Position } from '../../../shared-types';
 import { lastMeteorLanding } from '../../network/meteorField';
 import { hexToRgba } from '../../utils/colorUtils';
 import { localHit } from '../localHit';
-import { spillForce } from './cargoSpill';
 import type { HudThreatSet } from './hudClearance';
 import { HUD_INK } from './hudStyle';
+import { spillForce } from './lossFigure';
 
 const HIT_ARROW_MS = 1200;
 /** A blow taking this share of the hull draws at full strength. */
@@ -49,9 +49,9 @@ export class HudDamage {
     return this.force;
   }
 
-  /** Bearing toward the last hit's source while its crescent shows, else NaN. */
-  hitBearing(now: number): number {
-    return now - localHit.at() < HIT_ARROW_MS ? this.bearing : Number.NaN;
+  /** Bearing toward the last hit's source, or NaN when nothing could be blamed. */
+  hitBearing(): number {
+    return this.bearing;
   }
 
   /** The red crescent on the ship's ring, on the side the blow came from. */

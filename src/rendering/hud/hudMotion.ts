@@ -1,6 +1,6 @@
 import { localHit } from '../localHit';
-import { spillForce } from './cargoSpill';
 import type { HudModel } from './hudModel';
+import { spillForce } from './lossFigure';
 
 /** A gauge's lost share keeps glowing this long before it drains away. */
 const TRAIL_HOLD_MS = 380;

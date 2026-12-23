@@ -14,17 +14,16 @@ import {
   type HudRescue,
   hullInk,
 } from './hudModel';
-import { formatClock, HUD_INK, type HudCover, RESCUE_INK, valueFont } from './hudStyle';
+import { formatClock, HUD_INK, type HudCover, RESCUE_INK } from './hudStyle';
 
 type WorldToScreen = (out: { x: number; y: number }, world: Position) => void;
 
 /** The arc runs over the top of the ship from lower left to lower right, leaving room for the name. */
 const ARC_START = Math.PI * 0.8;
 const ARC_SPAN = Math.PI * 1.4;
-/** A hit rings the ship this long, its arc burns red for `HIT_ARC_MS`, and its red figure rises for longer. */
+/** A hit rings the ship this long, and its arc burns red for `HIT_ARC_MS`. */
 const HIT_ARC_MS = 1500;
 const HIT_RING_MS = 650;
-const HIT_FIGURE_MS = 1500;
 /** A blow that takes this share of the hull is a heavy one: the full figure, ring and sparks. */
 const HEAVY_HIT = 0.25;
 /** Hits closer together than this add into one figure instead of overprinting. */
@@ -56,9 +55,8 @@ const screen = { x: 0, y: 0 };
  * color, and once they are hurt a hull arc and the percentage under their name; your own ship
  * wears a slim arc only while it is hurt. A sound crew in formation is therefore names and hulls,
  * never a knot of rings. A spawn shield shows as a bubble. Your own hit, on the hull or the hold,
- * rings the ship red, points a crescent at what hit you and throws the hull lost out as one figure
- * on the side away from the blow; a partner's only blinks their ring in their own color, because
- * red is always your danger. A partner
+ * rings the ship red and points a crescent at what hit you (what it took is `drawLosses`); a
+ * partner's only blinks their ring in their own color, because red is always your danger. A partner
  * out of sight, past the edge or under a HUD panel, loses the tag; the edge markers put a beacon
  * there instead.
  */
@@ -248,22 +246,6 @@ export class ShipTags {
       compact,
       now
     );
-    if (local && hitAge >= 0 && hitAge < HIT_FIGURE_MS && hitAmount >= 1) {
-      // Your damage flies out on the side away from the blow, so it never sits on the rock.
-      const bearing = damage.hitBearing(now);
-      const away = Number.isNaN(bearing) ? -Math.PI / 2 : bearing + Math.PI;
-      // Thrown sideways it needs its own half width of room, or it would sit on the hull.
-      const reach = ringR + 18 + Math.abs(Math.cos(away)) * (compact ? 16 : 22);
-      this.hitFigure(
-        ctx,
-        labels,
-        { x: Math.cos(away) * reach, y: Math.sin(away) * reach },
-        hitAmount,
-        force,
-        hitAge / HIT_FIGURE_MS,
-        compact
-      );
-    }
   }
 
   /**
@@ -416,61 +398,6 @@ export class ShipTags {
       ctx.lineTo(x + Math.cos(a) * outer, y + Math.sin(a) * outer);
     }
     ctx.stroke();
-  }
-
-  /**
-   * The damage taken, as an outlined figure that pops and drifts out from the ship. Its size is
-   * the blow's: a graze is a small number, a crash the largest thing beside the hull.
-   */
-  private hitFigure(
-    ctx: CanvasRenderingContext2D,
-    labels: HudLabels,
-    offset: { x: number; y: number },
-    amount: number,
-    force: number,
-    t: number,
-    compact: boolean
-  ): void {
-    const pop = t < 0.12 ? 0.6 + (t / 0.12) * 0.7 : 1.3 - Math.min(0.3, (t - 0.12) * 0.9);
-    const px = (compact ? 28 : 34) * (0.5 + 0.5 * force) * pop;
-    // A graze is gone in half the time a crash stays up.
-    const life = Math.min(1, t / (0.5 + 0.5 * force));
-    const alpha = life < 0.65 ? 1 : 1 - (life - 0.65) / 0.35;
-    if (alpha <= 0) {
-      return;
-    }
-    const text = `−${Math.round(amount)}`;
-    ctx.font = valueFont(px, 900);
-    const width = ctx.measureText(text).width + 6;
-    const rise = 14 * t;
-    const spot = (sx: number, sy: number) => ({
-      x: screen.x + offset.x * sx,
-      y: screen.y + offset.y * sy - rise,
-    });
-    labels.request({
-      id: 'own-hit',
-      rank: LABEL_RANK.ownDamage,
-      width,
-      height: px,
-      spots: [spot(1, 1), spot(1, -1), spot(-1, 1), spot(-1, -1)],
-      fixed: true,
-      paint: (target, x, y) => {
-        target.globalAlpha *= alpha;
-        target.font = valueFont(px, 900);
-        target.textAlign = 'center';
-        target.textBaseline = 'middle';
-        target.lineJoin = 'round';
-        // A white-hot outline over a dark keyline, then the red face: legible on rock and fire.
-        target.lineWidth = Math.max(4, px * 0.3);
-        target.strokeStyle = 'rgba(20, 0, 6, 0.9)';
-        target.strokeText(text, x, y);
-        target.lineWidth = Math.max(1.5, px * 0.1);
-        target.strokeStyle = 'rgba(255, 240, 240, 0.95)';
-        target.strokeText(text, x, y);
-        target.fillStyle = '#FF3B5C';
-        target.fillText(text, x, y);
-      },
-    });
   }
 
   /** The spawn shield (and the brief blink after a menu closes) as a faint bubble round the hull. */

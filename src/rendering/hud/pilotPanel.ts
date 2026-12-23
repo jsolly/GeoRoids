@@ -49,15 +49,15 @@ const DESKTOP: PanelMetrics = {
   nameY: 22,
   namePx: 16,
   kitY: 40,
-  labelPx: 11.5,
+  labelPx: 12.5,
   rowYs: [68, 90, 109],
-  barX: 76,
+  barX: 84,
   barRight: 74,
   hullH: 14,
   barH: 9,
   segments: 20,
   hullPx: 23,
-  valuePx: 13.5,
+  valuePx: 14.5,
 };
 
 const PHONE: PanelMetrics = {
@@ -71,8 +71,8 @@ const PHONE: PanelMetrics = {
   labelPx: 11,
   rowYs: [50, 68, 84],
   /** Clear of SHIELD, the longest label a bar follows. */
-  barX: 64,
-  barRight: 42,
+  barX: 68,
+  barRight: 52,
   hullH: 11,
   barH: 7,
   segments: 12,

@@ -28,7 +28,6 @@ import { formatClock, formatRange, HUD_INK } from './hudStyle';
  */
 /** The pair's shared goal. Today the settlement; crew outpost build orders take this slot. */
 export interface HudObjective {
-  label: string;
   title: string;
   next: string;
   progress: number;
@@ -193,7 +192,8 @@ function hazardEvent(phase: HazardPhase | undefined, now: number): HudEvent | nu
  * ("East Furnace I"). Who built it stays in the build notice and the travel panel.
  */
 export function furnaceShortName(id: string, name: string): string {
-  return CIVIC_LOTS.find((lot) => lot.id === id)?.name ?? name;
+  const lot = CIVIC_LOTS.find((site) => site.id === id || name.endsWith(` ${site.name}`));
+  return lot?.name ?? name;
 }
 
 function readPilot(player: Player, roids: readonly Roid[]): HudPilot {
@@ -250,7 +250,6 @@ function readObjective(): HudObjective {
   const settlement = getSettlement();
   const recipe = settlementRecipe(settlement.level);
   return {
-    label: 'Build order',
     title: `Settlement ${settlement.level}`,
     next: `${settlement.level + 1}`,
     progress: settlementProgress(settlement),

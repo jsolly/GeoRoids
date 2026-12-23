@@ -123,6 +123,8 @@ export class ThreatWarning {
   ): void {
     project(ship, origin);
     const beat = this.beat(now);
+    // The call-out plate counts the soonest call down; its mark never repeats the seconds.
+    const spoken = threats.find((threat) => threat.live && threat.called);
     let shown = 0;
     for (const threat of threats) {
       if (threat.cost < HEAVY_THREAT || shown >= (compact ? MARKS.phone : MARKS.desktop)) {
@@ -138,7 +140,7 @@ export class ThreatWarning {
         continue;
       }
       const edge = threatEdgePoint(ship, screen, reach, viewport, panels);
-      this.mark(ctx, labels, threat, edge, reach, compact, lead ? beat : 0);
+      this.mark(ctx, labels, threat, edge, reach, compact, lead ? beat : 0, threat === spoken);
     }
     this.dodge(ctx, labels, compact, shipRing, now);
   }
@@ -176,8 +178,13 @@ export class ThreatWarning {
     edge: EdgePoint | null,
     reach: number,
     compact: boolean,
-    beat: number
+    beat: number,
+    spoken: boolean
   ): void {
+    if (spoken && edge === null) {
+      // In view the body itself, its glow and the red line to it are the mark.
+      return;
+    }
     const size = (compact ? 10 : 12) * (1 + 0.22 * beat);
     const px = compact ? 16 : 19;
     const text = threat.seconds.toFixed(1);
@@ -207,6 +214,9 @@ export class ThreatWarning {
       );
       ctx.restore();
       labels.reserve(edge.x, edge.y, ground * 2, ground * 2);
+      if (spoken) {
+        return;
+      }
       const side = ground + 6 + count / 2;
       this.count(labels, threat, text, px, count, [
         { x: edge.x + (edge.edge === 'right' ? -side : side), y: edge.y },

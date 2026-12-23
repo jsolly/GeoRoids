@@ -11,7 +11,6 @@ import { readFieldHints } from '../../ui/fieldHint';
 import { canvasManager } from '../canvasSurface';
 import { collisionCourse } from '../collisionCourse';
 import { crewCallsigns } from '../crewCallsigns';
-import { drawCargoSpill } from './cargoSpill';
 import { drawCrewHaul, resetCrewHaul } from './crewHaul';
 import { CrewRows, crewRosterHeight, drawCrewRoster } from './crewRoster';
 import { beginEdgeMarkers, drawEdgeMarkers } from './edgeMarkers';
@@ -26,6 +25,7 @@ import { HudMotion } from './hudMotion';
 import type { HudCover, HudRect } from './hudStyle';
 import { HullAlert } from './hullAlert';
 import { IncomingAlert } from './incomingAlert';
+import { drawLosses } from './lossFigure';
 import { drawMiniMap, radarScanners, resetRadar } from './minimap';
 import { ObjectiveCard } from './objectiveCard';
 import { drawPilotPanel, pilotPanelAnchors, pilotPanelFold } from './pilotPanel';
@@ -370,13 +370,13 @@ export function drawHud(
       layout.compact,
       now
     );
-    drawCargoSpill(
+    drawLosses(
       ctx,
       labels,
       project,
-      ship.position,
+      ship,
       ownRing,
-      damage.hitBearing(now),
+      damage.hitBearing(),
       canvasManager.camera.allowsMotion(),
       layout.compact,
       now

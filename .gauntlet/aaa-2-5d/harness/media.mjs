@@ -37,6 +37,18 @@ export function probeStreams(file) {
 }
 
 /**
+ * Encode a clip's picture as BT.709 and say so. Left alone, ffmpeg writes BT.601, on some
+ * machines without a label, which players read as BT.709 at these sizes: every colour shifts.
+ * Playwright's recordings are BT.601 (their VP8 knows nothing else); a PNG has no matrix.
+ */
+export const TO_BT709 = [
+  // Without the flags the conversion rounds down, which darkens every picture by a few levels.
+  'scale=in_color_matrix=bt601:out_color_matrix=bt709:out_range=tv:flags=bicubic+accurate_rnd+full_chroma_int',
+  'format=yuv420p',
+  'setparams=range=tv:color_primaries=bt709:color_trc=bt709:colorspace=bt709',
+].join(',');
+
+/**
  * Cut [startEpoch, endEpoch] out of the observer's recorded video and mux the page audio
  * aligned on wall-clock epochs into an H.264/AAC mp4. Returns details including offsets.
  * `videoStartEpoch` stands in for a recording whose own start cannot be measured.
@@ -91,14 +103,14 @@ export function muxClip({ video, videoStartEpoch, audio, startEpoch, endEpoch, o
     '0:v',
     '-map',
     '[aout]',
+    '-vf',
+    TO_BT709,
     '-c:v',
     'libx264',
     '-preset',
     'veryfast',
     '-crf',
     '27',
-    '-pix_fmt',
-    'yuv420p',
     '-r',
     '25',
     '-c:a',

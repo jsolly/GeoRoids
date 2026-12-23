@@ -2,8 +2,8 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-wide-mine",
-      "case": "wide-mine",
+      "id": "command-wide-rock-field",
+      "case": "wide-rock-field",
       "runner": "macos-15",
       "minutes": 1
     }
@@ -11,6 +11,6 @@
   "stack": false,
   "stackArgs": [],
   "collect": "sout",
-  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --no-sound --music off",
+  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-}",
   "target": "4ff8363769384fdc079fc057a94269c45f26ebe4"
 }

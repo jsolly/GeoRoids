@@ -42,7 +42,7 @@ import {
   WATCHED_EVENTS,
 } from './browser.mjs';
 import { CAPTURE_PROFILES, DEFAULT_PROFILES } from './capture-options.mjs';
-import { analyzeAudio, cueLogPath, cuesForClip } from './media.mjs';
+import { analyzeAudio, cueLogPath, cuesForClip, TO_BT709 } from './media.mjs';
 import { Pilot } from './pilot.mjs';
 import { readGameState } from './probe.mjs';
 import { layoutFor, STAGE_ORIGIN, scenarios } from './scenarios.mjs';
@@ -79,15 +79,6 @@ const SCREEN_LAG_FRAMES = 1;
 /** Longest a page may take to load before its first frame, in real time. */
 const LOAD_MS = 120_000;
 const RAW_FPS = ['-framerate', String(FPS)];
-/**
- * Encode as BT.709 and say so. Left alone, ffmpeg writes BT.601 without a label, which players
- * read as BT.709 in a picture this large, shifting every colour.
- */
-const BT709 = [
-  'scale=out_color_matrix=bt709:out_range=tv',
-  'format=yuv420p',
-  'setparams=range=tv:color_primaries=bt709:color_trc=bt709:colorspace=bt709',
-].join(',');
 
 /** A pilot whose page lives on the recorder's clock. */
 class SteppedPilot extends Pilot {
@@ -441,7 +432,7 @@ class Recorder {
     const encoder = spawn(
       'ffmpeg',
       ['-y', '-hide_banner', '-loglevel', 'error', '-f', 'image2pipe', ...RAW_FPS].concat(
-        ['-c:v', 'png', '-i', '-', '-vf', BT709, '-r', String(FPS)],
+        ['-c:v', 'png', '-i', '-', '-vf', TO_BT709, '-r', String(FPS)],
         ['-c:v', 'libx264', '-preset', 'fast', '-crf', String(this.crf), this.video]
       ),
       { stdio: ['pipe', 'inherit', 'inherit'] }

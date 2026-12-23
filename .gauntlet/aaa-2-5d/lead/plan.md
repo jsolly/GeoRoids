@@ -172,7 +172,7 @@ Running agents were cut off between 11:42 and 11:58 and start again with the sam
 ## One owner for work two critics asked for (round 5, 2026-12-23)
 
 - **Meteors** (owner: HUD). The HUD critic saw them as thin hollow orange rings that look like pickups, while the radar shows red triangles, and all three pilots went down in both clips. The HUD branch draws the solid, lit, burning body and tail in the world, and the one warning language around it: same red and triangle in the world, on the radar and at the screen edge, at least a second before the hit. No other branch changes how a meteor looks.
-- **Hull paint in play** (owner: ships). **Hull paint on the title and hangar stages** (owner: title, for the shared stage lighting and hero hulls). Critics of both asked for the same thing: dark, middle and light masses, worn paint, warm furnace light. The hangar branch merges the title's version instead of writing a second one.
+- **Hull paint in play** (owner: ships). **Hull paint on the title and hangar stages** (owner since 19:35: hangar; see "One ship from hangar to title to play"). Critics of both asked for the same thing: dark, middle and light masses, worn paint, warm furnace light. The title branch merges the hangar's version (64e3109) instead of writing a second one; each stage keeps its own lights.
 
 ## Cleaning up the shared scratchpad
 
@@ -185,6 +185,9 @@ A bare `npx biome` or `npx prettier` finds no settings here and silently uses it
 ## Game faults the frame-by-frame recorder exposed (2026-12-23)
 
 - **Every impact sounds about 23 ms late** (owner: audio). The decoded MP3s start with that much near-silence, so a hit is heard about 1.6 frames after its flash. Trim it where `src/audio/sampleBank.ts` decodes the files, and measure with a stepped clip.
+- **The shove-under-latency scenario passes only on its chosen seed** (owner: physics). The round 5 join tried 48 seeds: 23 go over the 8 px limit, up to about 10. Fix the spread itself, together with the original 150-frame shove; do not pick a kinder seed.
+- **A fast rock drifting across a rail makes the server put the rider back at 150 ms** (owner: physics): 5 of 35 rails tried on the join, 10 of 46 on physics alone.
+- **Phone tow throws often miss in the recorder** (owner: controls, unassigned): about 1 in 3 on the join and 2 in 3 before it. Not known yet whether the recorder's aim or the phone control is at fault.
 - **A dead pilot's bolts judder** (owner: physics). `Ship.update()` in `src/entities/ship/Ship.ts` returns for a wreck before it moves that ship's bolts, so they stand still one frame and jump the next, only when a snapshot arrives. Seen in the desktop `hud-busy` clip from about 7.5 s.
 - **The title menu may vanish in one frame** (owner: title). `StartScreen.svelte` gives the menu a 200 ms peel-away after Enter Universe, but in two round-4 desktop clips checked frame by frame it is gone after one frame. Cause not known; prove it with a stepped clip before and after.
 - **Health rings shout when nobody is hurt** (owner: HUD; ships and floor critics both said so in round 4). At full health hide the arc and the 100% label, or fade them to a thin faint line below hull brightness, on every ship. One rule in the HUD branch; the ships and floor branches must not each write their own.

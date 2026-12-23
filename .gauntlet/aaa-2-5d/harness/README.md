@@ -561,8 +561,11 @@ node remote/remote.mjs capture --checkout /home/user/wt-p3-rocks \
   --harness /home/user/GeoRoids/.gauntlet/aaa-2-5d/harness \
   --scenarios mine-damage,rock-field --profiles desktop,phone --out DIR
 # Any script or shell command from the target tree; files it leaves in --collect land in DIR.
-node remote/remote.mjs run --checkout /home/user/wt-p3-rocks --out DIR --collect shots --stack \
-  -- 'node scratch/check.mjs --url "$HARNESS_BASE_URL" --out shots'
+node remote/remote.mjs run --checkout /home/user/wt-p3-rocks --out DIR --collect results \
+  -- 'mkdir -p results; npx astro sync --config config/app/astro.ts > results/sync.log 2>&1'
+# Your own scratch script, unedited, playing or probing the live game.
+node remote/remote.mjs play --checkout /home/user/wt-p3-rocks --client-port 4470 \
+  --files SCRATCH/critic-p3r4 --out DIR -- node play2.mjs desktop
 ```
 
 `capture` gives every scenario and profile its own machine, all at once, waits,
@@ -578,18 +581,46 @@ off, the `fetch RUN_ID --out DIR` line it printed collects the files.
 - **Everything sent is public.** A capture commit holds the target's tree
   (`--commit REV`, or `--checkout DIR` with its uncommitted tracked edits)
   without `.gauntlet/` or its workflows, plus the harness's scripts from
-  `--harness` (default: the one you run) with their edits. Untracked files stay
+  `--harness` (default: the one you run; for `play`, the lead checkout's, because
+  scratch scripts name that one) with their edits. The scripts in `remote/`
+  always come from the folder you run. Untracked files stay
   here unless `--add` names them. `--dry-run` lists what would go.
 - Commits go on top of `gauntlet/aaa-2-5d-capture-runs`, never forced, built on
   a private index, so no working tree or index in use changes. The branch holds
   no workflow but `remote/workflow.yml`, so a push starts nothing else. Files
   stay on GitHub for 2 days.
-- `run` sets `HARNESS_DIR`, and with `--stack` starts the client and server and
-  sets `HARNESS_BASE_URL` and `HARNESS_CLIENT_PORT`. `--each a,b` runs the
-  command once per word, each on its own machine, as `$REMOTE_CASE`, into
-  `DIR/<word>/`. Use `--runner x64` for what needs Linux, such
-  as the `e2e` suite: `npm run build && TEST_SUITE=e2e npx vitest run --config
-  config/testing/vitest.ts tests/game/flight.test.ts`.
+- `play` runs a command in the first `--files` folder, on Linux unless `--runner
+  mac`, with the checkout, the lead harness, `/opt/pw-browsers`,
+  `/opt/node-tools` and the scratch files at the paths they have here, and the
+  same empty folders to write in. There is one harness there: the checkout's own
+  path holds the lead's too, and the command names the scripts that differ from
+  the ones here (`--harness DIR` sends another). `live-slot.sh` and
+  `gate-slot.sh` just run their command. `--client-port N` starts the stack
+  there; `--build FOLDER` builds the client into a scratch folder for scripts
+  that serve one.
+- `play` on Linux runs on `x64` and draws WebGL with Mesa's lavapipe, whatever
+  swiftshader flags the script passes, because Chromium's own software WebGL
+  cannot carry three pages (table below). Its pictures look the same but are not
+  the same pixels, so `capture` and `run`, and with them the stepped recordings,
+  keep Chromium's own.
+- `play` sends only scripts, and data files beside one that names them. It
+  lists what goes and what stays. Python venvs, packages, other checkouts,
+  scripts named like a verdict, findings, a critique, secrets or credentials, and
+  data files also when named like a report, notes or a key stay; scripts named
+  `report`, `notes` or `keys` do go. A script or command that holds what looks
+  like a key is refused. That check catches honest mistakes only: read the list.
+- `play` returns to `DIR` what the script wrote, laid out as in its folder.
+  Files it wrote elsewhere in `/tmp`, in `os.tmpdir()`, under `/home/user` (the
+  checkout and the lead checkout, git-ignored files too) or in its home folder
+  land in `DIR/elsewhere/` under their full path. Not returned: links,
+  `node_modules`, `.git`, the checkout's `dist` and `.astro`, hidden files of the
+  home folder, and anything elsewhere. `remote-logs/play.log` holds what it
+  printed. The command exits with the script's exit code, or 124 at
+  `--minutes`. `DIR` must be new or empty, unless it is the script's own folder.
+- `run` sets `HARNESS_DIR`. `--each a,b` runs the command once per word, each on
+  its own machine, as `$REMOTE_CASE`, into `DIR/<word>/`. Use `--runner x64` for
+  what needs Linux, such as the `e2e` suite: `npm run build && TEST_SUITE=e2e npx
+  vitest run --config config/testing/vitest.ts tests/game/flight.test.ts`.
 - `--stack-args` needs the `=` form, because its value starts with a dash:
   `--stack-args='--netem --delay 150'`.
 - A job whose install failed, or that GitHub stopped at its own limit, returns
@@ -602,7 +633,7 @@ off, the `fetch RUN_ID --out DIR` line it printed collects the files.
   stack's logs in `DIR/remote-logs/<job>/`; the end of `server.log` is also
   printed when it fails. `--minutes N` (default 15) limits the job's own work:
   at the limit the runner stops it and returns the frames, collected files and
-  logs written so far, but no clip or summary. GitHub's own limit is 10 minutes
+  logs written so far, but no clip or summary. GitHub's own limit is 30 minutes
   later, to leave room for installing; a job it stops returns nothing.
 - A free account runs five Mac jobs at a time, shared by every agent, so ask
   only for the scenarios you will look at; the rest queue.
@@ -617,6 +648,21 @@ in the finished clip (which holds at most 25):
 | `arm` (ubuntu-24.04-arm, 4 cores) | SwiftShader | 1.2 / - | 2.5 / - | rock never broke |
 | `x64` (ubuntu-24.04, 4 cores) | SwiftShader | 1.0 / - | 1.3 / - | rock never broke |
 | this container, same day | SwiftShader | 1.8 / - | 2.7 / - | rock never broke or broke early |
+
+What `play` gets on Linux: one browser with three pages of the live game (1440x900,
+390x844 at 3x, 844x390 at 2x), measured the same day. "Third page" is the time
+until its Enter button works; frames are per second and page once all three play.
+
+| WebGL drawn by | `x64`: third page / frames | `arm`: third page / frames |
+| --- | --- | --- |
+| Chromium's SwiftShader, scripts' flags obeyed | over 120 s / - | over 120 s / - |
+| the same, their swiftshader flags dropped | 40 s / 0.2-0.3 | 68 s / 0.2-0.4 |
+| Mesa's lavapipe, flags dropped (what `play` uses) | 14-18 s / 0.8-1.8 | 20-28 s / 0.7-0.8 |
+
+At one frame a second a script can click and take pictures, but it cannot judge
+motion or fly well: use `--runner mac` for that, and for a script that moves the
+crew with `Session.stage` in the middle of play, which can fail there with "The
+staged crew did not stay put".
 
 Before judging a clip from a Mac:
 

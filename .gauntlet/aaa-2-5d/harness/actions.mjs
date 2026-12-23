@@ -174,6 +174,24 @@ async function hangarStill(page) {
 }
 
 export const actions = {
+  /** Once the tool is ready, press its key and mark the moment. */
+  async useTool({ observer, mark }, { name }) {
+    await observer.waitFor((s) => s?.ship && s.ship.toolCooldown <= 0 && !s.ship.toolFlight, 15000, 'tool ready');
+    mark(name);
+    await observer.page.keyboard.press('KeyE');
+    const seen = await observer.page
+      .waitForFunction(() => Boolean(document.querySelector('#touch-ability .recharge-ring')), null, { timeout: 5000 })
+      .then(() => true, () => false);
+    return { name, ringSeen: seen };
+  },
+
+  async dockShot({ observer }, { ms }) {
+    await sleep(ms);
+    const key = await observer.page.locator('#touch-ability').boundingBox();
+    const clip = { x: key.x - 12, y: key.y - 12, width: key.width + 24, height: key.height + 24 };
+    return { png: (await observer.page.screenshot({ clip })).toString('base64') };
+  },
+
   async wait(_ctx, step) {
     await sleep(step.ms ?? 1000);
   },

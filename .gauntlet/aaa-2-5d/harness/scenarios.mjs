@@ -285,6 +285,24 @@ function fieldScene(layout) {
 }
 
 export const scenarios = {
+  ring: {
+    description: 'A hauler throws its tow line at nothing, twice: the recharge ring shows each time.',
+    observerKit: 'hauler',
+    pilots: 1,
+    stage: (layout) => ({
+      observer: layout.at(0),
+      rocks: [{ name: 'far', material: 'ice', size: 40, at: layout.at(600, 300) }],
+    }),
+    steps: [
+      { action: 'wait', ms: 1000 },
+      { action: 'useTool', name: 'first' },
+      { action: 'wait', ms: 1500 },
+      { action: 'useTool', name: 'second' },
+      { action: 'wait', ms: 1500 },
+      { action: 'useTool', name: 'third' },
+      { action: 'dockShot', ms: 700 },
+    ],
+  },
   'title-screen': {
     description: 'Title, ship picker (both hulls), Enter Universe and the spawn fly-in.',
     observerKit: 'scout',

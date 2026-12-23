@@ -4,7 +4,7 @@ Lead-only. Never hand this file, its folder or its names to a blind critic.
 
 ## Machine limits
 
-- 4 cores, 15 GB RAM, no GPU: WebGL runs on SwiftShader. Every capture or perf run goes through `flock /tmp/claude-0/s/855914813762/scratchpad/harness.lock`, so only one browser session measures at a time.
+- 4 cores, 15 GB RAM, no GPU: WebGL runs on SwiftShader. **Record on GitHub's machines, not here** (`harness/README.md`, "Stepped recordings" and "Remote captures"): frame by frame for blind sets, live on the Macs for real-time clips. What must run here (live play, `perf.mjs`) goes through `/tmp/claude-0/s/855914813762/scratchpad/live-slot.sh <command>`, which takes `harness.lock`, stops after 5 minutes (`LIVE_SLOT_MINUTES` up to 10) and caps memory at 4 GiB. Tests, checks and builds go through `gate-slot.sh` in the same folder.
 - At most two repository gates at once.
 - Critics cannot hear. Audio is judged from spectrograms, loudness, onset timing and event sync against the reference clips.
 
@@ -162,6 +162,11 @@ Running agents were cut off at about 03:33 and start again with the same prompt.
 - **Built, waiting for a recording:** p3-rocks r4 (7be8561), p14-hud r4 (7e845d7), audio r8 (3de3dff). p2-ships r4 is recorded and waits for its critic. p16-hangar r4 (398a22f) needs its last checks.
 - **The joined game is GitHub's `gauntlet/aaa-2-5d` at 937f940**, newer than this checkout. Tool commands must carry `toolSequence` and player rows must carry `toolAck`: protocol v4 rejects messages without them. Handle this when you merge.
 - **Save unfinished work often**: commit what is sound, so the next cut-off loses little.
+
+## Game faults the frame-by-frame recorder exposed (2026-12-23)
+
+- **Every impact sounds about 23 ms late** (owner: audio). The decoded MP3s start with that much near-silence, so a hit is heard about 1.6 frames after its flash. Trim it where `src/audio/sampleBank.ts` decodes the files, and measure with a stepped clip.
+- **A dead pilot's bolts judder** (owner: physics). `Ship.update()` in `src/entities/ship/Ship.ts` returns for a wreck before it moves that ship's bolts, so they stand still one frame and jump the next, only when a snapshot arrives. Seen in the desktop `hud-busy` clip from about 7.5 s.
 
 ## Open faults seen in the joined round-3 game (2026-12-22)
 

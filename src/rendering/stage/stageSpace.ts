@@ -151,6 +151,23 @@ export function heroModel(place: StagePlace, pose: HullPose): Float32Array {
   return m;
 }
 
+/** Hero space back into a posed model's own; `heroModel` only turns, moves and scales evenly. */
+export function toModel(model: Float32Array): Float32Array {
+  const size = at(model, 0) ** 2 + at(model, 1) ** 2 + at(model, 2) ** 2;
+  const m = new Float32Array(16);
+  for (let row = 0; row < 3; row++) {
+    let moved = 0;
+    for (let column = 0; column < 3; column++) {
+      const value = at(model, row * 4 + column) / size;
+      m[column * 4 + row] = value;
+      moved -= value * at(model, 12 + column);
+    }
+    m[12 + row] = moved;
+  }
+  m[15] = 1;
+  return m;
+}
+
 /** A point of a posed model back in the stage's world. */
 export function toStage(place: StagePlace, model: Float32Array, p: Vec3): [number, number, number] {
   const h = [0, 1, 2].map(

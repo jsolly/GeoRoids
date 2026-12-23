@@ -20,6 +20,7 @@
     onpreference: (kind: GamePreference, enabled: boolean) => void;
   } = $props();
 
+  const HELD_NOTE = 'Your device asks for reduced motion';
   const options = [
     { kind: 'sound', label: 'Sound', icon: Volume2Icon },
     { kind: 'music', label: 'Music', icon: MusicIcon },
@@ -32,21 +33,25 @@
   <legend class="sr-only">Settings</legend>
   {#each options as option (option.kind)}
     {#if option.kind !== 'haptics' || preferences.hapticsAvailable}
-      <div class="key" class:on={preferences[option.kind]} class:disabled>
+      {@const held = option.kind === 'motion' && !preferences.motionAvailable}
+      <div class="key" class:on={preferences[option.kind]} class:disabled={disabled || held}>
         <Switch
           id={`preference-${option.kind}`}
           aria-label={option.label}
+          aria-describedby={held ? 'motion-held' : undefined}
+          title={held ? HELD_NOTE : undefined}
           checked={preferences[option.kind]}
-          {disabled}
+          disabled={disabled || held}
           class="key-switch"
           onCheckedChange={(enabled) => {
-            if (!disabled) {
+            if (!(disabled || held)) {
               onpreference(option.kind, enabled);
             }
           }}
         />
         <span class="key-icon" aria-hidden="true"><option.icon /></span>
         <span class="key-label" aria-hidden="true">{option.label}</span>
+        {#if held}<span id="motion-held" class="sr-only">{HELD_NOTE}</span>{/if}
       </div>
     {/if}
   {/each}
@@ -128,9 +133,9 @@
   }
   .key-label {
     font-family: 'Chakra Petch', var(--font-sans);
-    font-size: 0.66rem;
+    font-size: 0.72rem;
     font-weight: 600;
-    letter-spacing: 0.08em;
+    letter-spacing: 0.04em;
     line-height: 1;
     text-transform: uppercase;
   }

@@ -11,10 +11,10 @@ import { stopShipLoops } from '../audio/shipLoops';
 import { playCue } from '../audio/soundEngine';
 import {
   cameraMotionAllowed,
-  motionIsOn,
   musicIsOn,
   setMotionPreference,
   soundIsOn,
+  systemReducesMotion,
 } from '../constants/user-preferences';
 import { EventLoop } from '../core/eventLoop';
 import { GameController } from '../core/gameController';
@@ -279,7 +279,8 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
             sound: soundIsOn(),
             music: musicIsOn(),
             haptics: hapticsPreferenceOn(),
-            motion: motionIsOn(),
+            motion: cameraMotionAllowed(),
+            motionAvailable: !systemReducesMotion(),
             hapticsAvailable: hapticsApiAvailable(),
           }),
           portraits,
@@ -326,6 +327,7 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
         () => !(isPlayViewOn() || joining),
         (pilots) => {
           pilotsOnline = pilots;
+          titleStage.setCrew(pilots !== null && pilots > 0);
           notifyPresentation();
         }
       )

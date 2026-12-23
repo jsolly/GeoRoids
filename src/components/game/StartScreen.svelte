@@ -1,5 +1,6 @@
 <script lang="ts">
   import BookIcon from '@lucide/svelte/icons/book-open';
+  import TurnIcon from '@lucide/svelte/icons/rotate-3d';
   import SlidersIcon from '@lucide/svelte/icons/sliders-horizontal';
   import type { Snippet } from 'svelte';
   import { getShipKit } from '../../../shared/shipKits';
@@ -59,6 +60,10 @@
   /** Phones keep the settings behind one key; wider screens always show them. */
   let settingsOpen = $state(false);
 
+  /** The cue for turning the ship goes once the player has taken hold of it. */
+  let turned = $state(false);
+
+  const crewFlying = $derived((view.pilotsOnline ?? 0) > 0);
   /** Who a pilot would meet out there, from the server's own count. */
   const flying = $derived(
     view.pilotsOnline === null || view.pilotsOnline === 0
@@ -79,9 +84,21 @@
   <form onsubmit={submit} class="layout" aria-busy={joining}>
     <!-- The hero shot frames itself in this window (read by the title stage); a drag here turns
          the ship. The partner's tag follows the second ship through the stage's own variables. -->
-    <div id="title-stage-window" class="stage-window" aria-hidden="true"></div>
-    <p class="partner-tag" aria-hidden="true">
-      <span class="partner-ship">{partnerKit}</span> Your partner's seat
+    <div
+      id="title-stage-window"
+      class="stage-window"
+      aria-hidden="true"
+      onpointerdown={() => {
+        turned = true;
+      }}
+    >
+      <span class="turn-cue" class:spent={turned}>
+        <TurnIcon aria-hidden="true" /> Drag to turn
+      </span>
+    </div>
+    <p class="partner-tag" class:live={crewFlying} aria-hidden="true">
+      <span class="partner-ship">{partnerKit}</span>
+      <span class="partner-note">{crewFlying ? flying : "Your partner's seat"}</span>
     </p>
 
     <header class="brand">
@@ -218,7 +235,7 @@
     position: relative;
     display: grid;
     min-height: 100dvh;
-    grid-template-columns: clamp(300px, 29vw, 420px) minmax(0, 1fr);
+    grid-template-columns: clamp(290px, 25vw, 380px) minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr) auto;
     grid-template-areas:
       'brand tools'
@@ -229,9 +246,9 @@
       max(32px, env(safe-area-inset-left));
     background: linear-gradient(
       90deg,
-      rgb(3 7 18 / 82%) 0,
-      rgb(3 7 18 / 62%) 22rem,
-      rgb(3 7 18 / 0%) 38rem
+      rgb(3 7 18 / 78%) 0,
+      rgb(3 7 18 / 52%) 19rem,
+      rgb(3 7 18 / 0%) 32rem
     );
   }
 
@@ -246,6 +263,32 @@
   .stage-window:active {
     cursor: grabbing;
   }
+  .turn-cue {
+    position: absolute;
+    right: 24%;
+    bottom: 26px;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 5px 11px;
+    border: 1px solid rgb(94 234 212 / 34%);
+    border-radius: 3px;
+    background: rgb(4 10 20 / 62%);
+    color: #c7f5ec;
+    font-family: 'Chakra Petch', var(--font-sans);
+    font-size: 0.85rem;
+    font-weight: 600;
+    pointer-events: none;
+    transition: opacity 260ms ease;
+  }
+  .turn-cue :global(svg) {
+    width: 17px;
+    height: 17px;
+    color: var(--title-teal);
+  }
+  .turn-cue.spent {
+    opacity: 0;
+  }
   .partner-tag {
     position: fixed;
     z-index: 1;
@@ -256,13 +299,18 @@
     background: linear-gradient(rgb(148 197 255 / 60%), rgb(148 197 255 / 0%)) 50% 100% / 1px 13px
       no-repeat;
     color: #bcd4f5;
-    font-size: 0.8rem;
+    font-size: 0.9rem;
+    text-align: center;
     text-shadow:
       0 0 6px #030712,
       0 1px 2px #030712;
     white-space: nowrap;
     transform: translate(var(--partner-x, -100vw), var(--partner-y, 0)) translate(-50%, -100%);
     pointer-events: none;
+  }
+  .partner-tag.live .partner-note {
+    color: #6ee7b7;
+    font-weight: 600;
   }
   .partner-ship {
     margin-right: 4px;
@@ -374,7 +422,7 @@
   .hangar-note {
     color: var(--title-muted);
     font-family: var(--font-sans);
-    font-size: 0.78rem;
+    font-size: 0.85rem;
     font-weight: 400;
     letter-spacing: 0;
   }
@@ -405,7 +453,7 @@
   }
   .pilot {
     display: grid;
-    grid-template-columns: auto minmax(0, 17rem);
+    grid-template-columns: max-content minmax(0, 17rem);
     align-items: center;
     gap: 14px;
     padding-top: 32px;
@@ -479,7 +527,7 @@
   .crew-copy {
     margin: 0;
     color: var(--title-muted);
-    font-size: 0.8rem;
+    font-size: 0.88rem;
   }
   .crew :global(button) {
     height: 44px;
@@ -624,7 +672,7 @@
   .start-screen.launching .layout {
     background: transparent;
   }
-  .start-screen.launching .partner-tag {
+  .start-screen.launching :is(.partner-tag, .turn-cue) {
     visibility: hidden;
   }
   .start-screen[data-motion='on'].launching :is(.brand, .bay) {
@@ -702,12 +750,20 @@
       grid-area: stage;
     }
     /* Beside the settings key there is room for the ship's name alone. */
-    .partner-tag {
-      font-size: 0;
+    .partner-note {
+      display: none;
+    }
+    .turn-cue {
+      right: 50%;
+      bottom: 6px;
+      padding: 3px 9px;
+      font-size: 0.78rem;
+      white-space: nowrap;
+      transform: translateX(50%);
     }
     .partner-ship {
       margin: 0;
-      font-size: 0.72rem;
+      font-size: 0.8rem;
     }
     .tagline {
       font-size: 0.8rem;
@@ -743,13 +799,16 @@
       gap: 10px;
       padding: 0 0 8px;
     }
-    /* The hangar opens from the corner of the hero shot, under the ship's nose. */
+    /* The hangar opens from the empty corner of the hero shot, under the settings key. */
+    .bay {
+      position: static;
+    }
     .bay :global(.hangar-key) {
       position: absolute;
-      left: 0;
-      bottom: calc(100% + 8px);
+      top: calc(max(10px, env(safe-area-inset-top)) + 52px);
+      right: 12px;
       width: auto;
-      padding: 0 16px;
+      padding: 0 14px;
     }
     .dock {
       grid-template-columns: minmax(0, 1fr);
@@ -820,11 +879,14 @@
     }
     .tagline,
     .crew-text,
-    .partner-tag {
+    .partner-tag,
+    .turn-cue {
       display: none;
     }
     .bay :global(.hangar-key) {
       position: fixed;
+      top: auto;
+      right: auto;
       bottom: max(10px, env(safe-area-inset-bottom));
       left: max(32px, env(safe-area-inset-left));
       width: auto;
@@ -853,9 +915,10 @@
     }
   }
 
-  /* A small phone upright: the second ship stands behind the logo, with no room for its name. */
+  /* A small phone upright: the shot is short, so it goes to the ships alone. */
   @media (max-width: 760px) and (max-height: 700px) {
-    .partner-tag {
+    .partner-tag,
+    .turn-cue {
       display: none;
     }
   }
@@ -865,6 +928,7 @@
     .tagline,
     .crew,
     .partner-tag,
+    .turn-cue,
     .bay :global(.ship-spec) {
       display: none;
     }

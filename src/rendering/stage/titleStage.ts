@@ -58,6 +58,8 @@ interface TitleStage {
    * stalls; `ready` takes each picture's URL. A later call replaces one still running.
    */
   portraits(ready: (kit: ShipKitId, url: string) => void): void;
+  /** Other pilots are flying: the partner's pad lights up and its ship wakes. */
+  setCrew(flying: boolean): void;
   setMotion(allowed: boolean): void;
   dispose(): void;
 }
@@ -92,6 +94,8 @@ const COMPACT_MAX_WIDTH = 760;
 const HERO_WINDOW_ID = 'title-stage-window';
 /** The start screen's name tag for the partner's ship, placed by `--partner-x` and `--partner-y`. */
 const START_SCREEN_ID = 'start-screen';
+/** Room the tag needs inside the hero window: half its width, and its height with the stem, in CSS pixels. */
+const PARTNER_TAG = { half: 96, height: 44 } as const;
 /** Time between two ship card pictures: a few painted frames. */
 const PORTRAIT_GAP_MS = 60;
 
@@ -176,7 +180,6 @@ export function mountTitleStage(
   let hooks: LaunchHooks | null = null;
   /** Stage time the ship landed on play's hull, handing it over. */
   let handoffAt: number | null = null;
-  let veil = 1;
   let visible = true;
   let disposed = false;
 
@@ -198,19 +201,16 @@ export function mountTitleStage(
   };
   const seconds = () => clock;
 
-  const setVeil = (next: number) => {
-    if (next !== veil) {
-      veil = next;
-      // The deep-space backdrop behind the stage thins with the stage's own world.
-      canvas.style.setProperty('--stage-veil', next.toFixed(3));
-    }
-  };
-
   /** The start screen's tag follows the partner's ship as the camera drifts. */
   const placePartnerTag = ({ x, y }: StageFrame['partner']) => {
     const screen = document.querySelector<HTMLElement>(`#${START_SCREEN_ID}`);
-    screen?.style.setProperty('--partner-x', `${x.toFixed(1)}px`);
-    screen?.style.setProperty('--partner-y', `${y.toFixed(1)}px`);
+    // Inside the hero window, whatever the camera does: never over the logo or the ship bay.
+    const inside = (at: number, from: number, size: number, before: number, after: number) =>
+      Math.max(from + before, Math.min(from + size - after, at));
+    const left = inside(x, hero.x, hero.width, PARTNER_TAG.half, PARTNER_TAG.half);
+    const top = inside(y, hero.y, hero.height, PARTNER_TAG.height, 0);
+    screen?.style.setProperty('--partner-x', `${left.toFixed(1)}px`);
+    screen?.style.setProperty('--partner-y', `${top.toFixed(1)}px`);
   };
 
   const paint = () => {
@@ -235,7 +235,6 @@ export function mountTitleStage(
     backend.draw(frame, dpr);
     // The start screen's lit pad stands in until the first picture is up (`index.css`).
     canvas.dataset['painted'] = 'true';
-    setVeil(frame.veil);
     placePartnerTag(frame.partner);
     if (!arrival) {
       return;
@@ -249,7 +248,7 @@ export function mountTitleStage(
       }
       return;
     }
-    if (frame.veil < 1) {
+    if (frame.reveal || frame.veil === 0) {
       // Play shows through from here on the stage's camera, so it paints again.
       setPlayCovered(false);
       hooks?.steer(frame.landing);
@@ -324,7 +323,6 @@ export function mountTitleStage(
     land(false);
     readArrival = null;
     handoffAt = null;
-    setVeil(1);
     delete canvas.dataset['launching'];
     canvas.style.opacity = '';
   }
@@ -454,6 +452,10 @@ export function mountTitleStage(
         portraitTimer = window.setTimeout(next, PORTRAIT_GAP_MS);
       };
       portraitTimer = window.setTimeout(next, PORTRAIT_GAP_MS);
+    },
+    setCrew(flying) {
+      scene.setCrew(flying);
+      paint();
     },
     setMotion(allowed) {
       motion = allowed;

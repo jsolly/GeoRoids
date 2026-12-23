@@ -313,8 +313,9 @@ play uses it.
   that elevation range; the title drifts slowly on its own. The title's
   transition into the fly-in may sweep the camera from the stage view down to
   the play camera, and it ends exactly on the play camera before the pilot has
-  control. Play's live world fades in beneath the stage during the sweep, drawn
-  on the stage camera's floor projection, so no frame of the launch is empty.
+  control. A ring of light then opens from the ship onto
+  play's live world, drawn on the stage camera's floor projection, so the two
+  worlds never overlap and no frame of the launch is empty.
 - **Models.** The same hulls, mounts and modules as play, so the hero model is
   visibly the ship you fly, with the pilot's own refit on it. A stage model may
   have full height and extra facets; in play the same ship keeps the 30% relief
@@ -341,24 +342,39 @@ play uses it.
   door, gantries, crates, amber work lamps. The bay falls into haze behind the
   model, so the model stays the brightest and sharpest thing in the frame.
 - **Title composition.** One ship is the subject: it fills the hero window, and
-  the partner's ship waits far behind it, under half its size and almost a
-  silhouette. The foundry on the horizon is the landmark and the only warm light.
-  Idle exhaust is a glow inside the bells. The menu floats over the stage with no
-  panel behind it, and **Enter Universe** is in view, unscrolled, at every size.
+  the partner's ship waits behind it, under half its size and in shadow until
+  pilots are flying; then its pad lights and it wakes. The foundry on the
+  horizon, behind the hero's tail, is the landmark and the only warm light.
+  Rocks hang well behind the pads, never between them and the eye. Idle exhaust
+  is a glow inside the bells. The menu floats over the stage with no panel
+  behind it, and **Enter Universe** is in view, unscrolled, at every size.
+- **Title sky.** The stage paints its own sky in both renderers
+  (`stageSky.ts`): nebula in the identity colors with dark dust lanes, thickest
+  over the horizon, and one great moon, lit from the upper left, whose night
+  side burns with contour lines. It stays darker than the hero's lit planes.
 - **Launch.** One shot: the bay dims while the engines charge, ignition flashes
-  behind the hull and never over it, the ship passes the camera once, and the
-  camera falls in behind it onto play's own view. The HUD waits for the landing.
-  Callouts sit clear of the model and point to their module with a leader.
-- **Light.** The same key direction, fill and rim as play, with emissive trims in
-  the identity colors. The title lights its ship with the hangar's own pass
-  (`heroPass.ts`) in a darker mood: one key from the upper left, a thin rim, the
-  pad ring's colour under the belly, and most of the hull in shadow, so no plate
-  reads as flat white. That mood fades to play's light as the launch lands. The
-  hangar's models add named finishes (paint, bare metal, copper, glass, foil and so on), a cast
-  shadow, a contact shadow and a fixed strip-light reflection, all worked out
-  from their geometry. Engine glow stays low enough to see into the nozzle, and a
-  seat flash stays at its own mount. Still no depth-of-field blur, photoreal
-  textures or physically based material sets.
+  behind the hull and never over it, and the pad holds the ship for half a
+  second while the engines swell, lighting the pad, the hull and the partner's
+  ship through smoke and sparks. The ship then passes the camera once, and the
+  camera falls in behind it through rocks, dust and lit cloud onto play's own
+  view. The partner's ship peels away and the speed lines are gone before
+  play's world appears. The HUD waits for the landing. Callouts sit clear of
+  the model and point to their module with a leader.
+- **Light.** The same key direction, fill and rim as play, with emissive trims
+  in the identity colors. The title lights its ship with the hangar's own pass
+  (`heroPass.ts`) in a darker mood: one key from the upper left, the shadow
+  side near a quarter of its brightness, the foundry's orange along the tail,
+  engines and wing edges, and the pad ring's teal under the belly. In greyscale
+  the hull reads as clear light, middle and dark masses. That mood fades to
+  play's light as the launch lands. Hulls are used machines: paint in two or
+  three values with rough patches, dirt and shadow in every seam, bare metal at
+  leading edges and corners, soot behind the bells, lamps and pilots in the
+  cockpit, and red and green navigation lights. The hangar's models add named
+  finishes (paint, bare metal, copper, glass, foil and so on), a cast shadow, a
+  contact shadow and a fixed strip-light reflection, all worked out from their
+  geometry. Engine glow stays low enough to see into the nozzle, and a seat
+  flash stays at its own mount. Still no depth-of-field blur, photoreal textures
+  or physically based material sets.
 
 ## Renderers
 

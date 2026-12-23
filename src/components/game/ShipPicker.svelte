@@ -85,9 +85,9 @@
     margin-bottom: 8px;
     color: #a3b1c6;
     font-family: 'Chakra Petch', var(--font-sans);
-    font-size: 0.78rem;
+    font-size: 0.88rem;
     font-weight: 600;
-    letter-spacing: 0.1em;
+    letter-spacing: 0.06em;
     text-transform: uppercase;
   }
   .ship-picker :global(.ship-grid) {
@@ -260,8 +260,8 @@
     text-shadow: 0 0 14px rgb(252 211 77 / 45%);
   }
   .ship-role {
-    color: #a3b1c6;
-    font-size: 0.78rem;
+    color: #b6c2d4;
+    font-size: 0.88rem;
     font-weight: 600;
   }
   .ship-card :global(.ship-radio) {

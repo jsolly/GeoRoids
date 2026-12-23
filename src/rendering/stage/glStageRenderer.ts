@@ -26,8 +26,16 @@ import {
 } from './stageFloor';
 import { STAGE_FLOATS_PER_VERTEX, type StageMesh } from './stageGeometry';
 import { type StageModels, type StageShips, setBody, shipBody } from './stageModels';
-import type { StageDecal, StageFrame, StageHero, StageRockKey, StageStreak } from './stageScene';
-import { heroCamera, heroKey, heroModel } from './stageSpace';
+import type {
+  StageDecal,
+  StageFrame,
+  StageHero,
+  StageReveal,
+  StageRockKey,
+  StageStreak,
+} from './stageScene';
+import { DOME, MOON, skyRays, stageSky } from './stageSky';
+import { heroCamera, heroKey, heroModel, toModel } from './stageSpace';
 
 const HEADER = `#version 300 es
 precision highp float;
@@ -203,13 +211,12 @@ ${SEGMENT_QUAD}
 layout(location = 0) in vec2 a_corner;
 layout(location = 1) in vec4 i_a; // x, y, z, world radius
 layout(location = 2) in vec4 i_b; // x, y, z, intensity
-layout(location = 3) in vec3 i_color;
+layout(location = 3) in vec4 i_color; // rgb, how much of what is behind it hides
 uniform float u_focal;
-uniform float u_gain;
 out vec2 v_local;
 flat out float v_length;
 flat out float v_radius;
-flat out vec3 v_color;
+flat out vec4 v_color;
 void main() {
   vec4 ca = u_viewProjection * vec4(i_a.xyz, 1.0);
   vec4 cb = u_viewProjection * vec4(i_b.xyz, 1.0);
@@ -219,7 +226,7 @@ void main() {
   if (segmentQuad(i_a.xyz, i_b.xyz, radius * 2.0, a_corner, v_local, len, t)) {
     v_length = len;
     v_radius = radius;
-    v_color = i_color * i_b.w * u_gain;
+    v_color = vec4(i_color.rgb * i_b.w, i_color.a);
   }
 }`;
 
@@ -227,12 +234,12 @@ const GLOW_FRAGMENT = `${HEADER}
 in vec2 v_local;
 flat in float v_length;
 flat in float v_radius;
-flat in vec3 v_color;
+flat in vec4 v_color;
 out vec4 outColor;
 ${SEGMENT_DISTANCE}
 void main() {
   float q = segmentDistance(v_local, v_length) / max(v_radius, 1e-3);
-  outColor = vec4(v_color * exp(-2.2 * q * q), 0.0);
+  outColor = v_color * exp(-2.2 * q * q);
 }`;
 
 const DECAL_VERTEX = `${HEADER}
@@ -256,6 +263,51 @@ void main() {
   outColor = vec4(u_color.rgb * u_color.a * falloff, 0.0);
 }`;
 
+const SKY_VERTEX = `${HEADER}
+layout(location = 0) in vec2 a_corner;
+uniform vec4 u_box; // CSS pixels: left, top, width, height
+uniform vec2 u_viewport;
+out vec2 v_pixel;
+out vec2 v_uv;
+void main() {
+  v_uv = vec2(a_corner.x, a_corner.y * 0.5 + 0.5);
+  v_pixel = u_box.xy + v_uv * u_box.zw;
+  vec2 clip = v_pixel / u_viewport * 2.0 - 1.0;
+  gl_Position = vec4(clip.x, -clip.y, 0.0, 1.0);
+}`;
+
+const DOME_FRAGMENT = `${HEADER}
+uniform sampler2D u_picture;
+uniform mat3 u_rays; // a pixel's sight line: origin, across, down
+in vec2 v_pixel;
+out vec4 outColor;
+void main() {
+  vec3 ray = normalize(u_rays * vec3(1.0, v_pixel));
+  vec2 at = vec2(atan(ray.y, ray.x) / 6.28318530718, acos(clamp(ray.z, -1.0, 1.0)) / 3.14159265359);
+  vec3 color = textureLod(u_picture, at, 0.0).rgb * ${glslFloat(DOME.gain)};
+  // Half a level of grain, or the wide soft clouds would step.
+  float grain = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
+  outColor = vec4(color + grain / 255.0, 1.0);
+}`;
+
+const MOON_FRAGMENT = `${HEADER}
+uniform sampler2D u_picture;
+in vec2 v_uv;
+out vec4 outColor;
+void main() {
+  vec4 color = texture(u_picture, v_uv);
+  outColor = vec4(color.rgb * color.a, color.a);
+}`;
+
+const HOLE_FRAGMENT = `${HEADER}
+in vec2 v_uv;
+uniform vec2 u_hole; // radius and the width it opens over, as shares of the box
+out vec4 outColor;
+void main() {
+  float q = length(v_uv - 0.5) * 2.0;
+  outColor = vec4(0.0, 0.0, 0.0, 1.0 - smoothstep(u_hole.x - u_hole.y, u_hole.x, q));
+}`;
+
 interface MeshBuffers {
   readonly vao: WebGLVertexArrayObject;
   readonly buffer: WebGLBuffer;
@@ -269,8 +321,8 @@ interface LineBuffers {
 }
 
 const QUAD = Float32Array.of(0, -1, 1, -1, 0, 1, 1, 1);
-const GLOW_FLOATS = 11;
-const MAX_GLOWS = 512;
+const GLOW_FLOATS = 12;
+const MAX_GLOWS = 768;
 /** The key light's shadow box round a hull, in hull radii. */
 const SHADOW_REACH = 1.3;
 
@@ -280,6 +332,11 @@ export class GlStageRenderer {
   private readonly line;
   private readonly glow;
   private readonly decal;
+  private readonly dome;
+  private readonly moon;
+  private readonly hole;
+  private readonly domeMap: WebGLTexture;
+  private readonly moonMap: WebGLTexture;
   private readonly rocks: ReadonlyMap<StageRockKey, MeshBuffers>;
   private readonly floor: LineBuffers;
   private readonly grids: ReadonlyMap<keyof StageGrids, LineBuffers>;
@@ -325,7 +382,6 @@ export class GlStageRenderer {
       'u_viewProjection',
       'u_viewport',
       'u_focal',
-      'u_gain',
     ]);
     this.decal = linkProgram(gl, DECAL_VERTEX, DECAL_FRAGMENT, [
       'u_viewProjection',
@@ -333,6 +389,24 @@ export class GlStageRenderer {
       'u_shape',
       'u_color',
     ]);
+    this.dome = linkProgram(gl, SKY_VERTEX, DOME_FRAGMENT, [
+      'u_box',
+      'u_viewport',
+      'u_picture',
+      'u_rays',
+    ]);
+    this.moon = linkProgram(gl, SKY_VERTEX, MOON_FRAGMENT, ['u_box', 'u_viewport', 'u_picture']);
+    this.hole = linkProgram(gl, SKY_VERTEX, HOLE_FRAGMENT, ['u_box', 'u_viewport', 'u_hole']);
+    const sky = stageSky();
+    this.domeMap = this.picture(DOME.width, DOME.height, gl.RGB8, gl.RGB, sky.dome, gl.REPEAT);
+    this.moonMap = this.picture(
+      MOON.size,
+      MOON.size,
+      gl.RGBA8,
+      gl.RGBA,
+      new Uint8Array(sky.moon.buffer),
+      gl.CLAMP_TO_EDGE
+    );
     this.quad = this.buffer(QUAD);
     this.rocks = new Map(
       (Object.entries(models.rocks) as [StageRockKey, StageMesh][]).map(([key, mesh]) => [
@@ -353,7 +427,7 @@ export class GlStageRenderer {
     for (const [location, size, offset] of [
       [1, 4, 0],
       [2, 4, 4],
-      [3, 3, 8],
+      [3, 4, 8],
     ] as const) {
       gl.enableVertexAttribArray(location);
       gl.vertexAttribPointer(location, size, gl.FLOAT, false, stride, offset * 4);
@@ -375,6 +449,27 @@ export class GlStageRenderer {
     gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
     gl.bufferData(gl.ARRAY_BUFFER, data, usage);
     return buffer;
+  }
+
+  private picture(
+    width: number,
+    height: number,
+    store: number,
+    format: number,
+    data: Uint8Array,
+    around: number
+  ): WebGLTexture {
+    const gl = this.gl;
+    const texture = made(gl.createTexture());
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.texImage2D(gl.TEXTURE_2D, 0, store, width, height, 0, format, gl.UNSIGNED_BYTE, data);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, around);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    return texture;
   }
 
   private vertexArray(): WebGLVertexArrayObject {
@@ -464,6 +559,7 @@ export class GlStageRenderer {
     target[o + 8] = glow.color[0];
     target[o + 9] = glow.color[1];
     target[o + 10] = glow.color[2];
+    target[o + 11] = glow.cover ?? 0;
   }
 
   draw(frame: StageFrame, dpr: number): void {
@@ -487,15 +583,36 @@ export class GlStageRenderer {
     gl.clearDepth(1);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
 
-    // Stars and haze lie under everything.
+    const { reveal } = frame;
+    if (frame.veil > 0) {
+      this.drawStage(frame, dpr, chosen);
+      if (reveal) {
+        this.openHole(frame, reveal);
+      }
+    }
+    if (chosen && (reveal || frame.veil === 0)) {
+      // Over the play it flies into, the pilot's ship is all that is left of the stage.
+      gl.clear(gl.DEPTH_BUFFER_BIT);
+      this.drawShip(frame, chosen, dpr);
+    }
+    gl.enable(gl.DEPTH_TEST);
+    gl.depthMask(false);
+    this.drawGlowList(frame, frame.wake);
+    gl.depthMask(true);
+    gl.bindVertexArray(null);
+  }
+
+  /** Everything but the chosen ship's own light; the ship too, unless a reveal has to clear it. */
+  private drawStage(frame: StageFrame, dpr: number, chosen: StageHero | undefined): void {
+    const gl = this.gl;
+    const { view } = frame;
     gl.disable(gl.DEPTH_TEST);
     gl.enable(gl.BLEND);
-    gl.blendFunc(gl.ONE, gl.ONE);
-    this.drawGlows(frame, this.starData, this.starData.length / GLOW_FLOATS, frame.starGain);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    this.drawSky(frame);
+    this.drawGlows(frame, this.starData, this.starData.length / GLOW_FLOATS);
     this.drawGlowList(frame, frame.backdrop);
     gl.enable(gl.DEPTH_TEST);
-    // A stage thinning out under the launch's reveal is premultiplied over play's world.
-    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     if (chosen) {
       this.drawPad(frame, chosen, dpr, true);
     }
@@ -507,14 +624,10 @@ export class GlStageRenderer {
     this.drawFoundry(frame, dpr);
     this.drawRocks(frame);
     for (const hero of frame.heroes) {
-      if (hero.alpha > 0.01) {
-        const camera = heroCamera(view, frame.light, hero.place, dpr);
-        const body = this.ship(hero);
-        this.pass.layDepth(camera, body);
-        this.pass.draw(camera, { ...hero, unshadowed: !hero.chosen }, body);
+      if (hero.shown && !(hero.chosen && frame.reveal)) {
+        this.drawShip(frame, hero, dpr);
       }
     }
-
     // Lines, floor light and glows test against the models but leave depth alone.
     gl.depthMask(false);
     this.drawLines(frame);
@@ -525,9 +638,55 @@ export class GlStageRenderer {
     for (const item of frame.decals) {
       this.drawDecal(item);
     }
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     this.drawGlowList(frame, frame.streaks);
     gl.depthMask(true);
-    gl.bindVertexArray(null);
+  }
+
+  private drawShip(frame: StageFrame, hero: StageHero, dpr: number): void {
+    const camera = heroCamera(frame.view, frame.light, hero.place, dpr);
+    const body = this.ship(hero);
+    this.pass.layDepth(camera, body);
+    this.pass.draw(camera, { ...hero, alpha: 1, unshadowed: !hero.chosen }, body);
+  }
+
+  /** The nebula over the whole shot, and the moon in it. */
+  private drawSky({ view, moon }: StageFrame): void {
+    const gl = this.gl;
+    gl.bindVertexArray(this.decalVao);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, this.domeMap);
+    gl.useProgram(this.dome.program);
+    gl.uniform1i(this.dome.at.u_picture, 0);
+    gl.uniform2f(this.dome.at.u_viewport, view.width, view.height);
+    gl.uniform4f(this.dome.at.u_box, 0, 0, view.width, view.height);
+    gl.uniformMatrix3fv(this.dome.at.u_rays, false, Float32Array.from(skyRays(view).flat()));
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    if (moon) {
+      const half = moon.radius / MOON.disc;
+      gl.bindTexture(gl.TEXTURE_2D, this.moonMap);
+      gl.useProgram(this.moon.program);
+      gl.uniform1i(this.moon.at.u_picture, 0);
+      gl.uniform2f(this.moon.at.u_viewport, view.width, view.height);
+      gl.uniform4f(this.moon.at.u_box, moon.x - half, moon.y - half, half * 2, half * 2);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    }
+  }
+
+  /** Clear the stage out of the circle play already shows through. */
+  private openHole({ view }: StageFrame, reveal: StageReveal): void {
+    const gl = this.gl;
+    const { x, y, radius, edge } = reveal;
+    gl.disable(gl.DEPTH_TEST);
+    gl.blendFunc(gl.ZERO, gl.ONE_MINUS_SRC_ALPHA);
+    gl.useProgram(this.hole.program);
+    gl.uniform2f(this.hole.at.u_viewport, view.width, view.height);
+    gl.uniform4f(this.hole.at.u_box, x - radius, y - radius, radius * 2, radius * 2);
+    gl.uniform2f(this.hole.at.u_hole, 1, edge / Math.max(1, radius));
+    gl.bindVertexArray(this.decalVao);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.enable(gl.DEPTH_TEST);
   }
 
   private ship(hero: StageHero) {
@@ -536,28 +695,29 @@ export class GlStageRenderer {
 
   /** A pad, and under the chosen ship its mirror image in the polished deck. */
   private drawPad(frame: StageFrame, hero: StageHero, dpr: number, mirrored: boolean): void {
-    if (hero.padAlpha <= 0.01) {
-      return;
-    }
     const gl = this.gl;
     const camera = heroCamera(frame.view, frame.light, hero.place, dpr);
     const pad = setBody(this.models.pads[hero.kit], hero.pad);
-    const show = { ...hero, mood: hero.padMood, alpha: hero.padAlpha, unshadowed: !hero.chosen };
+    const { whole } = this.models.ships[hero.kit];
+    const show = {
+      ...hero,
+      mood: hero.padMood,
+      alpha: 1,
+      unshadowed: !hero.chosen,
+      standing: { grid: whole, toModel: toModel(hero.ship) },
+    };
     this.pass.draw(camera, show, pad);
-    if (mirrored && hero.alpha > 0.99) {
+    if (mirrored) {
       // The image lies below the deck: it needs a depth of its own, then the pad's comes back.
       gl.clear(gl.DEPTH_BUFFER_BIT);
-      this.pass.draw(camera, { ...hero, alpha: hero.padAlpha, mirror: true }, this.ship(hero));
+      this.pass.draw(camera, { ...hero, alpha: 1, mirror: true }, this.ship(hero));
       gl.clear(gl.DEPTH_BUFFER_BIT);
       this.pass.layDepth(camera, pad);
     }
   }
 
   private drawFoundry(frame: StageFrame, dpr: number): void {
-    const { place, mood, glow, alpha } = frame.foundry;
-    if (alpha <= 0.01) {
-      return;
-    }
+    const { place, mood, glow } = frame.foundry;
     const model = heroModel(place, {
       x: place.x,
       y: place.y,
@@ -575,7 +735,7 @@ export class GlStageRenderer {
         glow,
         mood,
         deck: { spacing: 1, ringRadius: 0, ringStrength: 0 },
-        alpha,
+        alpha: 1,
         unshadowed: true,
       },
       setBody(this.models.foundry, model)
@@ -592,7 +752,7 @@ export class GlStageRenderer {
     gl.uniformMatrix4fv(at.u_viewProjection, false, frame.view.viewProjection);
     gl.uniformMatrix3fv(at.u_lightFrame, false, frame.view.lightFrame);
     gl.uniform1f(at.u_fresnel, frame.fresnel);
-    gl.uniform1f(at.u_alpha, frame.rockAlpha);
+    gl.uniform1f(at.u_alpha, 1);
     for (const rock of frame.rocks) {
       const mesh = this.rocks.get(rock.mesh);
       if (mesh) {
@@ -646,15 +806,17 @@ export class GlStageRenderer {
   }
 
   private drawGlowList(frame: StageFrame, glows: readonly StageStreak[]): void {
-    const count = Math.min(MAX_GLOWS, glows.length);
-    for (let i = 0; i < count; i++) {
-      this.packGlow(this.glowData, i, glows[i] as StageStreak);
+    if (glows.length > MAX_GLOWS) {
+      throw new Error(`The stage draws at most ${MAX_GLOWS} glows at once, not ${glows.length}`);
     }
-    this.drawGlows(frame, this.glowData, count, 1);
+    for (const [i, glow] of glows.entries()) {
+      this.packGlow(this.glowData, i, glow);
+    }
+    this.drawGlows(frame, this.glowData, glows.length);
   }
 
-  private drawGlows(frame: StageFrame, data: Float32Array, count: number, gain: number): void {
-    if (count === 0 || gain <= 0) {
+  private drawGlows(frame: StageFrame, data: Float32Array, count: number): void {
+    if (count === 0) {
       return;
     }
     const gl = this.gl;
@@ -663,7 +825,6 @@ export class GlStageRenderer {
     gl.uniformMatrix4fv(at.u_viewProjection, false, frame.view.viewProjection);
     gl.uniform2f(at.u_viewport, frame.view.width, frame.view.height);
     gl.uniform1f(at.u_focal, frame.view.focalPx);
-    gl.uniform1f(at.u_gain, gain);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.glowBuffer);
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, data, 0, count * GLOW_FLOATS);
     gl.bindVertexArray(this.glowVao);
@@ -683,11 +844,21 @@ export class GlStageRenderer {
       }
       gl.deleteVertexArray(lines.vao);
     }
+    gl.deleteTexture(this.domeMap);
+    gl.deleteTexture(this.moonMap);
     gl.deleteBuffer(this.quad);
     gl.deleteBuffer(this.glowBuffer);
     gl.deleteVertexArray(this.glowVao);
     gl.deleteVertexArray(this.decalVao);
-    const programs: readonly GlProgram<string>[] = [this.rock, this.line, this.glow, this.decal];
+    const programs: readonly GlProgram<string>[] = [
+      this.rock,
+      this.line,
+      this.glow,
+      this.decal,
+      this.dome,
+      this.moon,
+      this.hole,
+    ];
     for (const { program } of programs) {
       gl.deleteProgram(program);
     }

@@ -9,7 +9,7 @@
  */
 
 import type { HeroMood } from '../hangar/hero/heroLight';
-import type { HeroBody } from '../hangar/hero/heroPass';
+import type { HeroBody, StandingModel } from '../hangar/hero/heroPass';
 import { HeroRaster } from '../hangar/hero/heroRaster';
 import type { Vec3 } from '../hangar/hero/solid';
 import { CONTOUR_INK, type ContourInkStyle } from '../scene/floorLook';
@@ -28,8 +28,16 @@ import {
 } from './stageFloor';
 import { STAGE_FLOATS_PER_VERTEX } from './stageGeometry';
 import { type StageModels, type StageShips, setBody, shipBody } from './stageModels';
-import type { StageDecal, StageFrame, StageHero, StageRock, StageStreak } from './stageScene';
-import { heroCamera, heroKey, heroModel, type StagePlace, toStage } from './stageSpace';
+import type {
+  StageDecal,
+  StageFrame,
+  StageHero,
+  StageReveal,
+  StageRock,
+  StageStreak,
+} from './stageScene';
+import { domeAt, MOON, skyRays, stageSky } from './stageSky';
+import { heroCamera, heroKey, heroModel, type StagePlace, toModel, toStage } from './stageSpace';
 
 function channel(value: number): number {
   return Math.round(Math.min(1, Math.max(0, tonemapShoulder(value))) * 255);
@@ -83,7 +91,18 @@ interface PlateSubject {
   readonly glow: number;
   readonly mood: HeroMood;
   readonly deck: StageHero['deck'];
-  readonly alpha: number;
+  readonly standing?: StandingModel & { readonly from: number };
+}
+
+/** The nebula is soft: the twin works it out on a grid this wide and lets the canvas smooth it. */
+const DOME_COLUMNS = 96;
+
+function scratchCanvas(): CanvasRenderingContext2D {
+  const ctx = document.createElement('canvas').getContext('2d');
+  if (!ctx) {
+    throw new Error('The title twin needs a 2D canvas');
+  }
+  return ctx;
 }
 
 /** A picture of one hero, and where on the stage it was taken. */
@@ -98,11 +117,7 @@ class Plate {
   private readonly p: Projected = { x: 0, y: 0, depth: 0 };
 
   constructor() {
-    const ctx = document.createElement('canvas').getContext('2d');
-    if (!ctx) {
-      throw new Error('The title twin needs a 2D canvas');
-    }
-    this.ctx = ctx;
+    this.ctx = scratchCanvas();
   }
 
   /** Take the picture again, unless the last one is fresh enough. False when out of shot. */
@@ -192,13 +207,12 @@ class Plate {
   }
 
   /** Lay the picture where its subject stands now. */
-  paint(ctx: CanvasRenderingContext2D, view: StageView, alpha: number): void {
+  paint(ctx: CanvasRenderingContext2D, view: StageView): void {
     const at = projectPoint(view, ...this.anchor, this.p);
-    if (alpha <= 0.01 || at.depth < 8 || !this.image) {
+    if (at.depth < 8 || !this.image) {
       return;
     }
     const grown = this.box.depth / at.depth;
-    ctx.globalAlpha = Math.min(1, alpha);
     ctx.drawImage(
       this.ctx.canvas,
       at.x + this.box.x * grown,
@@ -206,7 +220,6 @@ class Plate {
       this.box.width * grown,
       this.box.height * grown
     );
-    ctx.globalAlpha = 1;
   }
 
   /** The depth of what the picture shows at a CSS pixel, or Infinity where it is empty. */
@@ -236,6 +249,8 @@ export class CanvasStageRenderer {
   private readonly pad = new Plate();
   private readonly far = new Plate();
   private readonly horizon = new Plate();
+  private readonly dome = scratchCanvas();
+  private readonly moon = scratchCanvas();
   private budget: number = BUDGET.start;
   private farKit: string | null = null;
 
@@ -245,7 +260,12 @@ export class CanvasStageRenderer {
     private readonly floor: StageFloor,
     private readonly grids: StageGrids,
     private readonly stars: readonly StageStreak[]
-  ) {}
+  ) {
+    const { size } = MOON;
+    this.moon.canvas.width = size;
+    this.moon.canvas.height = size;
+    this.moon.putImageData(new ImageData(stageSky().moon, size, size), 0, 0);
+  }
 
   /** Swap both hulls for newly fitted ones. */
   setShips(ships: StageShips): void {
@@ -259,16 +279,88 @@ export class CanvasStageRenderer {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, view.width, view.height);
     ctx.imageSmoothingQuality = 'high';
-    ctx.globalCompositeOperation = 'lighter';
-    if (frame.starGain > 0) {
-      for (const star of this.stars) {
-        this.streak(view, star, frame.starGain);
+    const { reveal } = frame;
+    if (frame.veil > 0) {
+      this.drawStage(frame, reveal !== null);
+      if (reveal) {
+        this.openHole(reveal);
       }
     }
-    for (const glow of frame.backdrop) {
-      this.streak(view, glow, 1);
+    const chosen = frame.heroes.find((hero) => hero.chosen);
+    if (chosen && (reveal || frame.veil === 0)) {
+      // Over the play it flies into, the pilot's ship is all that is left of the stage.
+      for (const { paint } of this.heroPlates(frame, chosen, {
+        pad: false,
+        ship: true,
+      })) {
+        paint();
+      }
     }
+    this.smallGlows(frame, frame.wake);
+  }
+
+  /** The nebula over the whole shot, and the moon in it. */
+  private drawSky({ view, moon }: StageFrame): void {
+    const { ctx } = this;
+    const columns = DOME_COLUMNS;
+    const rows = Math.max(8, Math.round((columns * view.height) / view.width));
+    const image = this.dome.createImageData(columns, rows);
+    const [origin, across, down] = skyRays(view);
+    const { dome } = stageSky();
+    const color: Rgb = [0, 0, 0];
+    for (let row = 0; row < rows; row++) {
+      const y = ((row + 0.5) / rows) * view.height;
+      for (let column = 0; column < columns; column++) {
+        const x = ((column + 0.5) / columns) * view.width;
+        const ray = (k: 0 | 1 | 2) => origin[k] + across[k] * x + down[k] * y;
+        domeAt(dome, ray(0), ray(1), ray(2), color);
+        const o = (row * columns + column) * 4;
+        for (const k of CHANNELS) {
+          image.data[o + k] = color[k] * 255;
+        }
+        image.data[o + 3] = 255;
+      }
+    }
+    if (this.dome.canvas.width !== columns || this.dome.canvas.height !== rows) {
+      this.dome.canvas.width = columns;
+      this.dome.canvas.height = rows;
+    }
+    this.dome.putImageData(image, 0, 0);
+    ctx.drawImage(this.dome.canvas, 0, 0, view.width, view.height);
+    if (moon) {
+      const half = moon.radius / MOON.disc;
+      ctx.drawImage(this.moon.canvas, moon.x - half, moon.y - half, half * 2, half * 2);
+    }
+  }
+
+  /** Clear the stage out of the circle play already shows through. */
+  private openHole({ x, y, radius, edge }: StageReveal): void {
+    const { ctx } = this;
+    if (radius < 1) {
+      return;
+    }
+    const gradient = ctx.createRadialGradient(x, y, 0, x, y, radius);
+    gradient.addColorStop(Math.max(0, 1 - edge / radius), 'rgba(0,0,0,1)');
+    gradient.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.globalCompositeOperation = 'destination-out';
+    ctx.fillStyle = gradient;
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, Math.PI * 2);
+    ctx.fill();
     ctx.globalCompositeOperation = 'source-over';
+  }
+
+  /** Everything but the chosen ship's own light; the ship too, unless a reveal has to clear it. */
+  private drawStage(frame: StageFrame, revealing: boolean): void {
+    const { ctx } = this;
+    const { view } = frame;
+    this.drawSky(frame);
+    for (const star of this.stars) {
+      this.streak(view, star);
+    }
+    for (const glow of frame.backdrop) {
+      this.streak(view, glow);
+    }
     this.floorLines(frame);
     this.gridLines(frame);
     ctx.globalCompositeOperation = 'lighter';
@@ -277,99 +369,105 @@ export class CanvasStageRenderer {
     }
     ctx.globalCompositeOperation = 'source-over';
     // Wide light hangs behind the hulls; small glows are tested against them below.
-    const reach = (frame.heroes[0]?.place.scale ?? 1) * 0.5;
-    ctx.globalCompositeOperation = 'lighter';
-    for (const streak of frame.streaks) {
+    const reach = wideGlow(frame);
+    for (const streak of [...frame.streaks, ...frame.wake]) {
       if (streak.radius >= reach) {
-        this.streak(view, streak, 1);
+        this.streak(view, streak);
       }
     }
-    ctx.globalCompositeOperation = 'source-over';
-    const standing = this.standing(frame);
+    const standing = this.standing(frame, revealing);
     standing.sort((a, b) => b.depth - a.depth);
     for (const { paint } of standing) {
       paint();
     }
-    ctx.globalCompositeOperation = 'lighter';
-    for (const streak of frame.streaks) {
+    this.smallGlows(frame, frame.streaks);
+  }
+
+  /** Glows the chosen hull can hide, tested against its plate. */
+  private smallGlows(frame: StageFrame, glows: readonly StageStreak[]): void {
+    const { view } = frame;
+    const reach = wideGlow(frame);
+    for (const streak of glows) {
       const p = projectPoint(view, ...streak.a, this.p0);
       // The plate's depth is in hull radii, as its camera is.
       const seen = this.near.depthAt(view, p.x, p.y) * reach * 2 > p.depth - 0.1 * reach;
       if (streak.radius < reach && seen) {
-        this.streak(view, streak, 1);
+        this.streak(view, streak);
       }
     }
-    ctx.globalCompositeOperation = 'source-over';
   }
 
   /** Everything that stands on or over the floor, with its depth, ready to paint. */
-  private standing(frame: StageFrame): { depth: number; paint: () => void }[] {
+  private standing(frame: StageFrame, revealing: boolean): { depth: number; paint: () => void }[] {
     const { ctx } = this;
     const { view } = frame;
     const depthOf = (x: number, y: number, z: number) => projectPoint(view, x, y, z, this.p0).depth;
     const out: { depth: number; paint: () => void }[] = [];
-    if (frame.rockAlpha > 0.01) {
-      for (const rock of frame.rocks) {
-        const m = rock.model;
-        out.push({
-          depth: depthOf(m[12] as number, m[13] as number, m[14] as number),
-          paint: () => this.paintRock(frame, rock),
-        });
-      }
+    for (const rock of frame.rocks) {
+      const m = rock.model;
+      out.push({
+        depth: depthOf(m[12] as number, m[13] as number, m[14] as number),
+        paint: () => this.paintRock(frame, rock),
+      });
     }
     const { foundry } = frame;
-    if (foundry.alpha > 0.01) {
-      const { place } = foundry;
-      const model = heroModel(place, {
-        x: place.x,
-        y: place.y,
-        z: 0.3 * place.scale,
-        heading: -place.azimuth,
-        roll: 0,
-        pitch: 0,
-        scale: place.scale,
+    const { place } = foundry;
+    const model = heroModel(place, {
+      x: place.x,
+      y: place.y,
+      z: 0.3 * place.scale,
+      heading: -place.azimuth,
+      roll: 0,
+      pitch: 0,
+      scale: place.scale,
+    });
+    const subject: PlateSubject = {
+      ...foundry,
+      body: setBody(this.models.foundry, model),
+      casters: 0,
+      centre: [0.3, 0.6, 1.1],
+      half: [4.6, 2, 1.7],
+      identity: GRID_COLOR,
+      deck: { spacing: 1, ringRadius: 0, ringStrength: 0 },
+    };
+    if (this.horizon.take(frame, subject, FAR_PIXELS, FAR_KEPT)) {
+      out.push({
+        depth: depthOf(place.x, place.y, place.z),
+        paint: () => this.horizon.paint(ctx, view),
       });
-      const subject: PlateSubject = {
-        ...foundry,
-        body: setBody(this.models.foundry, model),
-        casters: 0,
-        centre: [0.3, 0.6, 1.1],
-        half: [4.6, 2, 1.7],
-        identity: GRID_COLOR,
-        deck: { spacing: 1, ringRadius: 0, ringStrength: 0 },
-      };
-      if (this.horizon.take(frame, subject, FAR_PIXELS, FAR_KEPT)) {
-        out.push({
-          depth: depthOf(place.x, place.y, place.z),
-          paint: () => this.horizon.paint(ctx, view, foundry.alpha),
-        });
-      }
     }
     for (const hero of frame.heroes) {
-      out.push(...this.heroPlates(frame, hero));
+      const ship = hero.shown && !(hero.chosen && revealing);
+      out.push(...this.heroPlates(frame, hero, { pad: true, ship }));
     }
     return out;
   }
 
-  private heroPlates(frame: StageFrame, hero: StageHero): { depth: number; paint: () => void }[] {
+  private heroPlates(
+    frame: StageFrame,
+    hero: StageHero,
+    show: { readonly pad: boolean; readonly ship: boolean }
+  ): { depth: number; paint: () => void }[] {
     const { ctx } = this;
     const { view } = frame;
     const model = this.models.ships[hero.kit];
     const { parts, whole } = model;
     const ship = shipBody(model, hero.ship, hero.stowed);
     const pad = setBody(this.models.pads[hero.kit], hero.pad);
+    const onDeck = { grid: whole, toModel: toModel(hero.ship) };
     const away = Math.hypot(...hero.centre) > OFF_PAD;
     const depth = (centre: Vec3) => {
       const at = toStage(hero.place, hero.pad, centre);
       return projectPoint(view, ...at, this.p0).depth;
     };
     const out: { depth: number; paint: () => void }[] = [];
-    if (away && hero.padAlpha > 0.01) {
+    if (away && show.pad) {
       const alone: PlateSubject = {
         ...hero,
         mood: hero.padMood,
         body: pad,
         casters: 0,
+        standing: { ...onDeck, from: 0 },
         centre: [0, 0, -0.42],
         half: [1.36, 1.36, 0.14],
       };
@@ -377,14 +475,14 @@ export class CanvasStageRenderer {
         out.push({
           // The ship has lifted off it: whatever the angle, the pad lies underneath.
           depth: Number.MAX_VALUE,
-          paint: () => this.pad.paint(ctx, view, hero.padAlpha),
+          paint: () => this.pad.paint(ctx, view),
         });
       }
     }
-    if (hero.alpha <= 0.01) {
+    if (!show.ship) {
       return out;
     }
-    const standing = !away && hero.padAlpha > 0.01;
+    const standing = !away && show.pad;
     const subject: PlateSubject = {
       ...hero,
       body: standing
@@ -396,6 +494,7 @@ export class CanvasStageRenderer {
           }
         : ship,
       casters: hero.chosen ? parts.length : 0,
+      ...(standing ? { standing: { ...onDeck, from: parts.length } } : {}),
       centre: standing ? [0, 0, -0.05] : hero.centre,
       half: standing ? [1.36, 1.36, 0.52 + Math.max(0, hero.centre[2])] : [1.15, 1.15, 0.6],
     };
@@ -413,7 +512,10 @@ export class CanvasStageRenderer {
       this.farKit = hero.kit;
     }
     if (seen) {
-      out.push({ depth: depth(subject.centre), paint: () => plate.paint(ctx, view, hero.alpha) });
+      out.push({
+        depth: depth(subject.centre),
+        paint: () => plate.paint(ctx, view),
+      });
     }
     return out;
   }
@@ -549,7 +651,6 @@ export class CanvasStageRenderer {
     const ctx = this.ctx;
     ctx.lineJoin = 'round';
     ctx.lineWidth = 0.6;
-    ctx.globalAlpha = Math.min(1, frame.rockAlpha);
     for (const facet of used) {
       ctx.fillStyle = facet.style;
       ctx.strokeStyle = facet.style;
@@ -561,7 +662,6 @@ export class CanvasStageRenderer {
       ctx.fill();
       ctx.stroke();
     }
-    ctx.globalAlpha = 1;
   }
 
   private collect(frame: StageFrame, rock: StageRock): void {
@@ -690,7 +790,7 @@ export class CanvasStageRenderer {
     ctx.restore();
   }
 
-  private streak(view: StageView, streak: StageStreak, gain: number): void {
+  private streak(view: StageView, streak: StageStreak): void {
     const a = projectPoint(view, streak.a[0], streak.a[1], streak.a[2], this.p0);
     const b = projectPoint(view, streak.b[0], streak.b[1], streak.b[2], this.p1);
     if (a.depth <= 1 || b.depth <= 1) {
@@ -701,7 +801,13 @@ export class CanvasStageRenderer {
       return;
     }
     const ctx = this.ctx;
-    const intensity = streak.intensity * gain;
+    const cover = streak.cover ?? 0;
+    if (cover > 0) {
+      this.puff(a, radius, streak, cover);
+      return;
+    }
+    ctx.globalCompositeOperation = 'lighter';
+    const { intensity } = streak;
     const length = Math.hypot(b.x - a.x, b.y - a.y);
     if (length < radius * 0.25) {
       const gradient = ctx.createRadialGradient(a.x, a.y, 0, a.x, a.y, radius * 2);
@@ -712,6 +818,7 @@ export class CanvasStageRenderer {
       ctx.beginPath();
       ctx.arc(a.x, a.y, radius * 2, 0, Math.PI * 2);
       ctx.fill();
+      ctx.globalCompositeOperation = 'source-over';
       return;
     }
     ctx.lineCap = 'round';
@@ -723,7 +830,28 @@ export class CanvasStageRenderer {
       ctx.lineTo(b.x, b.y);
       ctx.stroke();
     }
+    ctx.globalCompositeOperation = 'source-over';
   }
+
+  /** Smoke: it hides what is behind it as well as catching light. */
+  private puff(at: Projected, radius: number, smoke: StageStreak, cover: number): void {
+    const { ctx } = this;
+    const share = smoke.intensity / cover;
+    const color: Rgb = [smoke.color[0] * share, smoke.color[1] * share, smoke.color[2] * share];
+    const gradient = ctx.createRadialGradient(at.x, at.y, 0, at.x, at.y, radius * 1.6);
+    gradient.addColorStop(0, rgba(color, cover));
+    gradient.addColorStop(0.35, rgba(color, cover * 0.5));
+    gradient.addColorStop(1, rgba(color, 0));
+    ctx.fillStyle = gradient;
+    ctx.beginPath();
+    ctx.arc(at.x, at.y, radius * 1.6, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+/** Glows at least this wide (stage units) hang behind the hulls in the twin. */
+function wideGlow(frame: StageFrame): number {
+  return (frame.heroes[0]?.place.scale ?? 1) * 0.5;
 }
 
 /** Width (in glow radii) and strength of the strokes that approximate a streak's falloff. */

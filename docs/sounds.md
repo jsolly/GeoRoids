@@ -413,9 +413,11 @@ the click), whether or not the server has answered the join yet; the score's
 stems swell in over about a second, so the hand-over has no gap, and a failed
 join brings the title theme back. The launch holds the score back with the same
 build-up that precedes a rock break (`LAUNCH_BUILD`, from `noteLaunch`), so the
-flight is heard over a thin band, and the landing, one bar after the ignition
-(`LAUNCH_DONE`), lifts it to the drums and lead (`noteLanding`) on the downbeat
-the HUD arrives on.
+flight is heard over a thin band, and the landing, a bar and a half after the
+ignition (`LAUNCH_DONE`), lifts it to the drums and lead (`noteLanding`) on the
+beat the HUD arrives on. The `launch-ignition` effect carries the ship itself:
+the hit, a roar that climbs for `LAUNCH_HOLD_SECONDS` while the pad holds the
+ship, and its pass as it tears free.
 
 The flight score is one 16-bar arrangement at 120 BPM (Am F C G Am F Dm G, two
 bars per chord) rendered as four stems that start on the same sample and loop

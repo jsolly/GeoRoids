@@ -107,11 +107,11 @@ test('A pilot on a small phone, turned sideways or typing with the keyboard open
 /** Half a second of play. */
 const HALF_SECOND = 30;
 /**
- * The most frames a launch watched to the end can take: its 2.9 s flight to the landing
+ * The most frames a launch watched to the end can take: its 3.9 s from the press to the landing
  * (`LAUNCH_DONE` in `src/rendering/stage/stageScene.ts`) and the brief hand-over to play's own
- * hull is about 184, with room to spare.
+ * hull is about 244, with room to spare.
  */
-const LAUNCH_FRAMES = 260;
+const LAUNCH_FRAMES = 320;
 
 test('A phone pilot who watches the whole launch is held still and out of harm until they first tap after the landing, and then flies', async ({
   game,

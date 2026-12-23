@@ -14,7 +14,7 @@ import { STAGE_FLOOR_Z } from '../hangarModel';
 import { linkProgram, made } from './glProgram';
 import { type DeckState, HERO_LIGHT, HERO_LIGHT_GLSL, type HeroMood } from './heroLight';
 import { type KeyView, type RasterPose, SHADOW_BIAS } from './heroRaster';
-import { OCCLUSION, type OcclusionGrid } from './occlusion';
+import { GROUND, OCCLUSION, type OcclusionGrid } from './occlusion';
 import { HERO_FLOATS, type Vec3 } from './solid';
 import { PEDESTAL } from './stageSet';
 
@@ -85,7 +85,11 @@ uniform vec3 u_seam;
 uniform vec3 u_deck;
 uniform vec4 u_mood; // key, fill, rim, mirrored surroundings
 uniform vec4 u_under; // rgb, warm lamps
+uniform vec4 u_warm; // unit direction to the warm light, how hard it catches edges
+uniform float u_contact;
 uniform vec4 u_haze; // rgb, share
+uniform vec4 u_groundGrid; // what stands on this deck: its grid, in u_whole
+uniform mat4 u_ground; // hero space to that model's own
 uniform float u_alpha;
 uniform float u_perPixel;
 uniform float u_glow;
@@ -107,6 +111,14 @@ float openness(sampler3D grid, vec4 place, vec3 p, vec3 n) {
   float near = texture(grid, (at + n * ${f(OCCLUSION.nearCells)}) / size).r * ${f(OCCLUSION.nearGain)};
   float far = texture(grid, (at + n * ${f(OCCLUSION.farCells)}) / size).g * ${f(0.5 * OCCLUSION.farGain)};
   return max(${f(OCCLUSION.floor)}, 1.0 - near - far);
+}
+float ground(vec3 world) {
+  vec3 size = vec3(textureSize(u_whole, 0));
+  vec3 at = ((u_ground * vec4(world, 1.0)).xyz - u_groundGrid.xyz) / u_groundGrid.w + 0.5;
+  vec3 up = normalize(u_ground[2].xyz) / u_groundGrid.w;
+  float filled = 0.0;
+${GROUND.map(([height, weight]) => `  filled += texture(u_whole, (at + up * ${f(height)}) / size).g * ${f(0.5 * weight)};`).join('\n')}
+  return max(${f(OCCLUSION.floor)}, 1.0 - filled);
 }
 float keyLight(vec3 p, vec3 n) {
   vec4 at = u_key * (u_model * vec4(p + n * ${f(SHADOW_BIAS)}, 1.0));
@@ -152,15 +164,18 @@ void main() {
       open += (1.0 - seated) * openness(u_alone, u_aloneGrid, v_position, n);
     }
   }
+  if (u_groundGrid.w > 0.0 && turned.z > 0.5) {
+    open *= ground(v_world);
+  }
   float flash = 0.0;
   if (u_flash > 0.0) {
     float d = length(v_position - u_seam) / ${f(HERO_LIGHT.flashReach)};
     flash = u_flash * exp(-d * d);
   }
   vec3 lit = shadeHero(material, v_tone - float(material), v_edge, v_position, n,
-      u_toShade * turned, turned, view, u_perPixel / gl_FragCoord.w,
+      u_toShade * turned, turned, world, normalize(transpose(mat3(u_model)) * view), view, u_perPixel / gl_FragCoord.w,
       u_shadowed > 0.5 ? keyLight(v_position, n) : 1.0, open, u_identity,
-      u_glow * (1.0 + 0.4 * u_highlight), u_highlight, flash, u_deck, u_mood, u_under);
+      u_glow * (1.0 + 0.4 * u_highlight), u_highlight, flash, u_deck, u_mood, u_under, u_warm, u_contact);
   vec3 color = vec3(tonemapShoulder(lit.r), tonemapShoulder(lit.g), tonemapShoulder(lit.b));
   if (u_fog > 0.5) {
     color = bayFog(color, length(v_world.xy));
@@ -211,6 +226,12 @@ export interface HeroCamera {
   readonly shake: readonly [number, number];
 }
 
+/** A model standing over a deck: its grid, and hero space taken into the model's own (column-major). */
+export interface StandingModel {
+  readonly grid: OcclusionGrid;
+  readonly toModel: Float32Array;
+}
+
 /** How a body is lit and shown this frame. */
 export interface HeroShow {
   readonly identity: Readonly<Rgb>;
@@ -220,6 +241,8 @@ export interface HeroShow {
   readonly deck: DeckState;
   /** 0..1 coverage. */
   readonly alpha: number;
+  /** What stands on this body: it lays its contact shadow on every face turned up to it. */
+  readonly standing?: StandingModel;
   /** Lit as if nothing stood in the key's way: bodies too far off to show a shadow. */
   readonly unshadowed?: boolean;
   /** The set round a turntable: no cast shadow, fading into the dark. */
@@ -258,7 +281,11 @@ export class HeroPass {
       'u_deck',
       'u_mood',
       'u_under',
+      'u_warm',
+      'u_contact',
       'u_haze',
+      'u_groundGrid',
+      'u_ground',
       'u_alpha',
       'u_perPixel',
       'u_glow',
@@ -452,19 +479,30 @@ export class HeroPass {
     gl.uniform3f(at.u_deck, deck.spacing, deck.ringRadius, deck.ringStrength);
     gl.uniform4f(at.u_mood, mood.key, mood.fill, mood.rim, mood.mirror);
     gl.uniform4f(at.u_under, ...mood.under, mood.warm);
+    gl.uniform4f(at.u_warm, ...mood.warmFrom, mood.warmRim);
+    gl.uniform1f(at.u_contact, mood.contact);
     gl.uniform4f(at.u_haze, ...mood.haze, mood.hazeShare);
     gl.uniform1f(at.u_alpha, show.alpha);
     gl.uniform1f(at.u_glow, show.glow);
     gl.uniform1f(at.u_reflect, show.mirror === true ? 1 : 0);
     gl.uniform1f(at.u_fog, show.fog === true ? 1 : 0);
     gl.uniform1f(at.u_shadowed, show.fog === true || show.unshadowed === true ? 0 : 1);
+    const { standing } = show;
+    if (standing && body.whole) {
+      throw new Error('A body with its own grid cannot also carry a standing model');
+    }
     const whole = this.grid(body.whole);
+    const above = this.grid(standing?.grid ?? null);
+    gl.uniform4f(at.u_groundGrid, ...(above?.place ?? NO_GRID));
+    if (standing) {
+      gl.uniformMatrix4fv(at.u_ground, false, standing.toModel);
+    }
     for (const [index, part] of body.parts.entries()) {
       const pose = body.poses[index];
       if (!pose) {
         continue;
       }
-      this.bindGrids(whole, this.grid(part.alone));
+      this.bindGrids(whole, this.grid(part.alone), above);
       gl.uniformMatrix4fv(at.u_model, false, pose.model);
       gl.uniform3f(at.u_seam, ...part.seam);
       gl.uniform1f(at.u_out, pose.out);
@@ -474,11 +512,15 @@ export class HeroPass {
     }
   }
 
-  private bindGrids(whole: GridTexture | null, alone: GridTexture | null): void {
+  private bindGrids(
+    whole: GridTexture | null,
+    alone: GridTexture | null,
+    above: GridTexture | null
+  ): void {
     const gl = this.gl;
     const at = this.hero.at;
     gl.activeTexture(gl.TEXTURE1);
-    gl.bindTexture(gl.TEXTURE_3D, (whole ?? this.blankGrid).texture);
+    gl.bindTexture(gl.TEXTURE_3D, (whole ?? above ?? this.blankGrid).texture);
     gl.activeTexture(gl.TEXTURE2);
     gl.bindTexture(gl.TEXTURE_3D, (alone ?? this.blankGrid).texture);
     gl.uniform4f(at.u_wholeGrid, ...(whole?.place ?? NO_GRID));

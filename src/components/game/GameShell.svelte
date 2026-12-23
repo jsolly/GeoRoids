@@ -42,6 +42,7 @@
         haptics: false,
         motion: true,
         hapticsAvailable: false,
+        motionAvailable: true,
       },
       portraits: {},
       pilotsOnline: null,

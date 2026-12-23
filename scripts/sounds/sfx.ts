@@ -4,8 +4,10 @@
  * the layers in a stereo field with a short generated room.
  */
 import {
+  LAUNCH_HOLD_SECONDS,
   LAUNCH_HUSH_SECONDS,
   LAUNCH_SWELL_SECONDS,
+  PAD_STOP_SECONDS,
   type SfxAssetId,
 } from '../../src/audio/soundBank';
 import {
@@ -1256,6 +1258,7 @@ function uiTick(variant: number): Stereo {
 function selectScout(): Stereo {
   return oneShot(0.9, 13110, SMALL_ROOM, (bus, rng) => {
     place(bus, clampClank(rng, 1500), 0, 0.28, 0);
+    place(bus, thump(0.4, 120, 48, 0.09), PAD_STOP_SECONDS, 0.5, 0);
     [76, 83].forEach((midi, k) => {
       const chirp = fm(
         0.25,
@@ -1307,8 +1310,8 @@ function selectHauler(): Stereo {
       ])
     );
     place(bus, servo, 0, 0.22, -0.2);
-    place(bus, clampClank(rng, 520), 0.3, 0.55, 0);
-    place(bus, thump(0.6, 120, 40, 0.16), 0.3, 1, 0);
+    place(bus, clampClank(rng, 520), PAD_STOP_SECONDS, 0.55, 0);
+    place(bus, thump(0.6, 120, 40, 0.16), PAD_STOP_SECONDS, 1, 0);
     const rev = supersaw(
       1,
       (t) => 55 * (1 + 0.7 * Math.sin(Math.PI * Math.min(1, t / 0.9))),
@@ -1363,7 +1366,8 @@ function launchIgnition(): Stereo {
   const hitAt = LAUNCH_SWELL_SECONDS;
   /** Everything that climbs stops here, a breath before the hit. */
   const hushAt = hitAt - LAUNCH_HUSH_SECONDS;
-  return oneShot(hitAt + 2.8, 13200, HALL, (bus, rng) => {
+  const releaseAt = hitAt + LAUNCH_HOLD_SECONDS;
+  return oneShot(hitAt + 3.1, 13200, HALL, (bus, rng) => {
     place(bus, crack(rng, 0.04, 0.004, 6000), 0, 0.3, 0);
     const rising = (t: number) => Math.min(1, t / hushAt);
     const spool = supersaw(hitAt, (t) => 58 * 3.2 ** rising(t), 5, 12, rng);
@@ -1394,6 +1398,22 @@ function launchIgnition(): Stereo {
     filter(air, 'highpass', 7000, 0.7);
     shape(air, strike(0.002, 0.16));
     mixStereo(bus, widen(air, 1, 13206), hitAt, 0.28);
+    // The pad holds the ship while its engines swell: a roar that climbs until it lets go.
+    const strain = supersaw(
+      LAUNCH_HOLD_SECONDS + 0.12,
+      (t) => 73 * 1.6 ** Math.min(1, t / LAUNCH_HOLD_SECONDS),
+      5,
+      14,
+      rng
+    );
+    filter(strain, 'lowpass', (t) => 500 + 3600 * Math.min(1, t / LAUNCH_HOLD_SECONDS) ** 2, 1.3);
+    shape(strain, (t) =>
+      t < LAUNCH_HOLD_SECONDS
+        ? 0.25 + 0.75 * (t / LAUNCH_HOLD_SECONDS) ** 1.6
+        : Math.exp(-(t - LAUNCH_HOLD_SECONDS) / 0.04)
+    );
+    mixStereo(bus, widen(saturate(strain, 2.2), 0.8, 13208), hitAt, 0.42);
+    place(bus, thump(0.7, 140, 40, 0.2), releaseAt, 0.8, 0);
     // The ship tears past the camera, right to left, and its roar falls in pitch behind it.
     const nearest = 0.42;
     const pass = noise(1.5, rng, 'pink');
@@ -1409,7 +1429,7 @@ function launchIgnition(): Stereo {
     const right = Float32Array.from(pass);
     shape(left, (t) => 0.25 + 0.75 * across(t));
     shape(right, (t) => 1 - 0.75 * across(t));
-    mixStereo(bus, { left, right }, hitAt, 2.4);
+    mixStereo(bus, { left, right }, releaseAt, 2.4);
     const roar = supersaw(
       1.5,
       (t) => (t < nearest ? 104 : 104 - 34 * Math.min(1, (t - nearest) / 0.3)),
@@ -1419,7 +1439,7 @@ function launchIgnition(): Stereo {
     );
     filter(roar, 'lowpass', 900, 1.1);
     shape(roar, (t) => (t < nearest ? (t / nearest) ** 2 : Math.exp(-(t - nearest) / 0.3)));
-    mixStereo(bus, widen(saturate(roar, 2), 0.6, 13207), hitAt, 0.4);
+    mixStereo(bus, widen(saturate(roar, 2), 0.6, 13207), releaseAt, 0.4);
   });
 }
 

@@ -82,6 +82,7 @@
     color: #b6c2d4;
     font-size: 0.85rem;
     line-height: 1.45;
+    text-wrap: balance;
   }
   .spec-stats {
     display: grid;
@@ -194,6 +195,8 @@
   }
   .spec-line {
     margin: 0;
+    padding-left: 5.4rem;
+    text-indent: -5.4rem;
     color: #e2e8f0;
     font-size: 0.85rem;
     line-height: 1.5;
@@ -203,8 +206,8 @@
   }
   .spec-line span {
     display: inline-block;
-    min-width: 4.6rem;
-    margin-right: 0.8rem;
+    width: 5.4rem;
+    text-indent: 0;
     color: #a3b1c6;
     font-family: 'Chakra Petch', var(--font-sans);
     font-size: 0.76rem;

@@ -197,7 +197,7 @@ const PHASE: Readonly<Record<ShipKitId, number>> = { scout: 0, hauler: 1.7 };
 /** The two pads ride a wide carousel: the far one stands this many hull radii behind the near one. */
 const PAD_GAP = 6.6;
 /** How far to the right of straight behind the partner's pad stands, in radians. */
-const PARTNER_BEARING = { wide: 0.3, compact: 0.16 } as const;
+const PARTNER_BEARING = { wide: 0.22, compact: 0.09 } as const;
 
 interface Rock {
   readonly mesh: StageRockKey;
@@ -236,8 +236,8 @@ const ROCKS: readonly Rock[] = [
     mesh: 'rock-1',
     seed: 0xddba11,
     material: 'metal',
-    sx: 0.83,
-    sy: 0.05,
+    sx: 0.67,
+    sy: 0.31,
     compact: [0.5, 0.03],
     depth: 4.4,
     size: 30,
@@ -279,7 +279,7 @@ const ROCKS: readonly Rock[] = [
     size: 21,
     spin: 0.05,
     axis: [0.5, 0.3, 0.8],
-    shade: 0.42,
+    shade: 0.28,
   },
   {
     mesh: 'rock-5',

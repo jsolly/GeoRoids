@@ -202,7 +202,7 @@
     position: fixed;
     z-index: 100;
     inset: 0;
-    overflow-y: auto;
+    overflow: hidden auto;
     overscroll-behavior: contain;
     color: var(--title-ink);
     font-family: var(--font-sans);
@@ -590,7 +590,7 @@
     transform: scaleX(-1);
   }
 
-  .extra {
+  .extra:not(:empty) {
     padding: 0 32px 24px;
   }
 
@@ -695,7 +695,12 @@
     .stage-window {
       grid-area: stage;
     }
+    /* Beside the settings key there is room for the ship's name alone. */
     .partner-tag {
+      font-size: 0;
+    }
+    .partner-ship {
+      margin: 0;
       font-size: 0.72rem;
     }
     .tagline {
@@ -732,10 +737,10 @@
       gap: 10px;
       padding: 0 0 8px;
     }
-    /* The hangar opens from the corner of the hero shot. */
+    /* The hangar opens from the corner of the hero shot, under the ship's nose. */
     .bay :global(.hangar-key) {
       position: absolute;
-      right: 0;
+      left: 0;
       bottom: calc(100% + 8px);
       width: auto;
       padding: 0 16px;
@@ -813,9 +818,9 @@
       display: none;
     }
     .bay :global(.hangar-key) {
-      position: absolute;
-      top: calc(100% + 6px);
-      right: calc(100% + 32px);
+      position: fixed;
+      bottom: max(10px, env(safe-area-inset-bottom));
+      left: max(32px, env(safe-area-inset-left));
       width: auto;
     }
     .bay {

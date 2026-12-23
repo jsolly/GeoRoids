@@ -233,7 +233,8 @@ rings, rubble scatters.
   on a phone) toward full in its own color (teal, sky blue, the mineral
   colors, gold), pools a ground glow that rakes across the relief (slopes
   facing the light catch it, their backs stay dark), and sits in a contact
-  shadow. Line widths are screen sized, so they stay crisp at every zoom.
+  shadow. Flashes from blows have light slots of their own, so a hit never puts
+  out a rock's light elsewhere. Line widths are screen sized, so they stay crisp at every zoom.
   Lines brighten under a ship within one frame on contour lock: the ridden
   line turns the pilot's color at full brightness, a flash, a ring and
   sparks thrown both ways along the rail mark the landing under the hull, a

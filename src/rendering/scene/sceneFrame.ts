@@ -107,6 +107,8 @@ export class SceneFrame {
   /** Floor lights (`FLOOR_LIGHT_ROW` floats each): ships, rocks and hearths lighting the ground. */
   readonly floorLights = new Float32Array(FLOOR_LIGHT.capacity * FLOOR_LIGHT_ROW);
   floorLightCount = 0;
+  /** How many of those, the last rows, are flashes. */
+  floorFlashCount = 0;
   /** Burst lights (`BURST_LIGHT_ROW` floats each): impacts lighting the bodies round them. */
   readonly burstLights = new Float32Array(BURST_LIGHTS * BURST_LIGHT_ROW);
   burstLightCount = 0;
@@ -150,6 +152,7 @@ export class SceneFrame {
     this.floorLineCount = 0;
     this.lineCount = 0;
     this.floorLightCount = 0;
+    this.floorFlashCount = 0;
     this.burstLightCount = 0;
     this.ribbonSegmentCount = 0;
     this.droppedMeshes = 0;
@@ -351,7 +354,7 @@ export function pushBurstLight(
   const rows = frame.burstLights;
   let slot = frame.burstLightCount;
   if (slot >= BURST_LIGHTS) {
-    slot = weakestLight(rows, BURST_LIGHTS, BURST_LIGHT_ROW, intensity * reach * reach);
+    slot = weakestLight(rows, 0, BURST_LIGHTS, BURST_LIGHT_ROW, intensity * reach * reach);
     if (slot < 0) {
       return;
     }
@@ -368,11 +371,17 @@ export function pushBurstLight(
   rows[o + 6] = color[2];
 }
 
-/** Index of the weakest light row (reach at +2, intensity at +3) under `weight`, or -1. */
-function weakestLight(rows: Float32Array, count: number, stride: number, weight: number): number {
+/** Index of the weakest light row in `from`..`to` (reach at +2, intensity at +3) under `weight`, or -1. */
+function weakestLight(
+  rows: Float32Array,
+  from: number,
+  to: number,
+  stride: number,
+  weight: number
+): number {
   let weakest = weight;
   let slot = -1;
-  for (let i = 0; i < count; i++) {
+  for (let i = from; i < to; i++) {
     const reach = rows[i * stride + 2] as number;
     const other = (rows[i * stride + 3] as number) * reach * reach;
     if (other < weakest) {
@@ -443,28 +452,34 @@ interface FloorLightLook {
 }
 
 /**
- * Add one floor light at (x, y). Lights out of view are skipped; when the frame
- * is full, the new light replaces the weakest (by intensity × reach²) if it is stronger.
+ * Add one floor light at (x, y). Lights out of view are skipped; when its slots
+ * are full, the new light replaces the weakest (by intensity × reach²) if it is stronger.
+ * A `flash` has slots of its own after every steady light, so push flashes last:
+ * a blow must never put out the light and shadow of a rock across the screen.
  */
 export function pushFloorLight(
   frame: SceneFrame,
   x: number,
   y: number,
-  look: FloorLightLook
+  look: FloorLightLook,
+  flash = false
 ): void {
   if (!(look.reach > 0) || !(look.intensity > 0) || !frame.isVisible(x, y, look.reach)) {
     return;
   }
   const rows = frame.floorLights;
   const weight = look.intensity * look.reach * look.reach;
-  let slot = frame.floorLightCount;
-  if (slot >= FLOOR_LIGHT.capacity) {
-    slot = weakestLight(rows, FLOOR_LIGHT.capacity, FLOOR_LIGHT_ROW, weight);
+  const count = frame.floorLightCount;
+  let slot = count;
+  if (count >= (flash ? FLOOR_LIGHT.capacity : FLOOR_LIGHT.steady)) {
+    const from = flash ? count - frame.floorFlashCount : 0;
+    slot = weakestLight(rows, from, count, FLOOR_LIGHT_ROW, weight);
     if (slot < 0) {
       return;
     }
   } else {
     frame.floorLightCount += 1;
+    frame.floorFlashCount += flash ? 1 : 0;
   }
   const o = slot * FLOOR_LIGHT_ROW;
   rows[o] = x;

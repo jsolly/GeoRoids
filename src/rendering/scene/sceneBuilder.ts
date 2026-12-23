@@ -416,6 +416,7 @@ export class SceneBuilder {
     this.ships(frame, inputs);
     this.shots(frame, inputs.players);
     this.bursts(frame);
+    this.rockEffects.shineLights(frame, inputs.nowMs);
     return events;
   }
 

@@ -472,8 +472,8 @@ export class RockEffects {
     });
   }
 
-  /** Every burning light on the bodies and the floor round it, fading out. */
-  private shineLights(frame: SceneFrame, nowMs: number): void {
+  /** Every burning light on the bodies and the floor round it, fading out. Call after all steady lights. */
+  shineLights(frame: SceneFrame, nowMs: number): void {
     let kept = 0;
     for (const light of this.lights) {
       light.bornMs ??= nowMs;
@@ -484,11 +484,9 @@ export class RockEffects {
       this.lights[kept++] = light;
       const intensity = light.intensity * left * left;
       pushBurstLight(frame, light.x, light.y, light.reach, intensity, light.color);
-      pushFloorLight(frame, light.x, light.y, {
-        color: light.color,
-        reach: light.reach * 1.25,
-        intensity: intensity * 1.3,
-      });
+      const reach = light.reach * 1.25;
+      const floor = { color: light.color, reach, intensity: intensity * 1.3 };
+      pushFloorLight(frame, light.x, light.y, floor, true);
     }
     this.lights.length = kept;
   }
@@ -602,7 +600,6 @@ export class RockEffects {
     this.shards.emit(frame);
     this.burstChips(frame);
     this.burstContacts(frame, roids);
-    this.shineLights(frame, nowMs);
   }
 
   /** Damage opened a new bite in the rock: the chunk that sat there tumbles away in dust and sparks. */

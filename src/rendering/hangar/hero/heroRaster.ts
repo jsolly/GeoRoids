@@ -59,8 +59,12 @@ interface RasterScene {
   readonly casters: number;
   /** Contact shadow with every part seated; null when the parts are not one model. */
   readonly whole: OcclusionGrid | null;
-  /** The model standing on the parts from index `from` on: its contact shadow falls on them. */
+  /**
+   * The model standing on the parts from index `from` on: its contact shadow falls on them, and
+   * they are lit in a mood of their own.
+   */
   readonly standing?: {
+    readonly mood: HeroMood;
     readonly grid: OcclusionGrid;
     readonly toModel: Float32Array;
     readonly from: number;
@@ -372,7 +376,8 @@ export class HeroRaster {
           (1 - seated) * (part.alone ? occlusionAt(part.alone, p[0], p[1], p[2], nx, ny, nz) : 1);
       }
       const { standing } = scene;
-      if (standing && index >= standing.from && world[2] > 0.5) {
+      const onDeck = standing !== undefined && index >= standing.from;
+      if (onDeck && world[2] > 0.5) {
         const g = standing.toModel;
         const tall = Math.hypot(at(g, 8), at(g, 9), at(g, 10));
         open *= groundAt(
@@ -397,7 +402,7 @@ export class HeroRaster {
               )
             )
           : 0;
-      shadeHero(surface, scene.deck, scene.mood, out);
+      shadeHero(surface, scene.deck, onDeck ? standing.mood : scene.mood, out);
       if (scene.fog) {
         bayFog(out, Math.hypot(wx, wy));
       }

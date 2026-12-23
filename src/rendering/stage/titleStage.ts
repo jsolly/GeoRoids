@@ -4,10 +4,10 @@
  * launches, and where play has put the pilot; it then lifts the ship off its
  * pad, ignites the engines with a flash, and follows the ship up and back onto
  * the play camera's overhead view. Partway through that climb it steers play's
- * own camera to match its own (`steer`), so play's live world (rocks, Town
- * Square, the crew) shows through the stage as its hangar thins out, and the
- * ship lands where play draws the pilot with no cut. Any key or tap once play
- * is ready skips straight to play.
+ * own camera to match its own (`steer`) and opens a ring round the ship onto
+ * play's live world (rocks, Town Square, the crew), so the ship lands where play
+ * draws the pilot with no cut. Any key or tap once play is ready skips straight
+ * to play.
  */
 
 import type { ShipLoadout } from '../../../shared/loadout';
@@ -95,7 +95,7 @@ const HERO_WINDOW_ID = 'title-stage-window';
 /** The start screen's name tag for the partner's ship, placed by `--partner-x` and `--partner-y`. */
 const START_SCREEN_ID = 'start-screen';
 /** Room the tag needs inside the hero window: half its width, and its height with the stem, in CSS pixels. */
-const PARTNER_TAG = { half: 96, height: 44 } as const;
+const PARTNER_TAG = { half: 96, height: 34 } as const;
 /** Time between two ship card pictures: a few painted frames. */
 const PORTRAIT_GAP_MS = 60;
 

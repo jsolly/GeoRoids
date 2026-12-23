@@ -205,11 +205,11 @@ const THREE_QUARTER: Readonly<Record<ShipKitId, number>> = { scout: 0.72, hauler
 const PHASE: Readonly<Record<ShipKitId, number>> = { scout: 0, hauler: 1.7 };
 
 /** The two pads ride a wide carousel: the far one stands this many hull radii behind the near one. */
-const PAD_GAP = 6.6;
+const PAD_GAP = { wide: 6.6, compact: 5 } as const;
 /** The pads pass each other this many hull radii to each side, so both hulls stay in the shot. */
 const PAD_PASS = 1.72;
 /** How far off straight behind the partner's pad stands (to the left is negative), in radians. */
-const PARTNER_BEARING = { wide: -0.24, compact: -0.12 } as const;
+const PARTNER_BEARING = { wide: -0.24, compact: -0.1 } as const;
 
 interface Rock {
   readonly mesh: StageRockKey;
@@ -270,11 +270,11 @@ const ROCKS: readonly Rock[] = [
     mesh: 'rock-3',
     seed: 0xbe11a,
     material: 'rubble',
-    sx: 0.05,
-    sy: 0.27,
+    sx: 0.255,
+    sy: 0.4,
     compact: [0.2, 0.1],
     depth: 5,
-    size: 34,
+    size: 22,
     spin: -0.24,
     axis: [0.7, 0.7, 0.1],
   },
@@ -303,17 +303,22 @@ interface CruiseRock {
   readonly spin: number;
 }
 
-/** The belt the launch flies through: rocks close enough on both sides to feel the speed. */
+/**
+ * The belt the launch flies through: rocks close enough on both sides to feel the speed, in three
+ * lanes a side so neighbours never touch.
+ */
+const CRUISE_COUNT = 34;
 const CRUISE_ROCKS: readonly CruiseRock[] = (() => {
   const next = scatter(0xc4015e);
-  return Array.from({ length: 22 }, (_, i) => {
+  return Array.from({ length: CRUISE_COUNT }, (_, i) => {
     const rock = ROCKS[i % ROCKS.length] as Rock;
     const size = 9 + next() ** 2 * 30;
     return {
       mesh: rock.mesh,
       material: rock.material,
-      along: 0.1 + (i / 22) * 0.72,
-      side: (i % 2 === 0 ? 1 : -1) * (1.5 + size / 62 + next() ** 1.6 * 4.2),
+      along: 0.1 + (i / CRUISE_COUNT) * 0.82,
+      side:
+        (i % 2 === 0 ? 1 : -1) * (1.25 + size / 62 + (Math.floor(i / 2) % 3) * 1.7 + next() * 0.6),
       z: 0.1 + next() * 1.5,
       size,
       spin: (next() - 0.5) * 3,
@@ -629,7 +634,7 @@ const DIVE_TURN = 520 * STAGE_SCALE;
  * The partner's ship follows this share of the dive behind and this many hull radii out, then
  * peels off from `peel`, and is out of the shot by `gone`.
  */
-const WINGMAN = { delay: 0.035, side: 2.1, peel: 0.3, gone: 0.52 } as const;
+const WINGMAN = { delay: 0.035, side: 2.7, peel: 0.28, gone: 0.52 } as const;
 
 const SPIN_SECONDS = 0.8;
 /** Bearing from the stage toward the resting camera. */
@@ -798,7 +803,7 @@ function heroPose(viewport: StageViewport, focus: Vec3, kit: ShipKitId): StagePo
     fov: CAMERA.fov,
     anchorX: (hero.x + hero.width * 0.5) / viewport.width,
     // Low in its window: the pad runs off below, the partner and the horizon rise above.
-    anchorY: (hero.y + hero.height * (viewport.compact ? 0.68 : 0.68)) / viewport.height,
+    anchorY: (hero.y + hero.height * 0.68) / viewport.height,
   };
 }
 
@@ -994,7 +999,7 @@ export class TitleStageScene {
   private padAt(kit: ShipKitId, carousel: number, compact: boolean): readonly [number, number] {
     const bearing =
       TOWARD_CAMERA + Math.PI + (compact ? PARTNER_BEARING.compact : PARTNER_BEARING.wide);
-    const middle = (PAD_GAP / 2) * HERO;
+    const middle = ((compact ? PAD_GAP.compact : PAD_GAP.wide) / 2) * HERO;
     const angle = carousel + (kit === 'scout' ? 0 : Math.PI);
     const back = (1 - Math.cos(angle)) * middle;
     const side = -Math.sin(angle) * PAD_PASS * HERO;
@@ -1184,6 +1189,11 @@ export class TitleStageScene {
       const stowed =
         0.24 * (chosen ? smooth((dive - 0.02) / 0.1) : smooth((dive - WINGMAN.delay - 0.04) / 0.1));
       const ringOut = arrived === null || !chosen ? 0 : Math.exp(-arrived / 0.4);
+      const deckMood = blendMood(
+        blendMood(WAITING, CHOSEN, Math.max(lit, awake * 0.4)),
+        DARK,
+        dark
+      );
       heroes.push({
         kit,
         place,
@@ -1204,9 +1214,12 @@ export class TitleStageScene {
         glow,
         mood,
         padMood: {
-          ...blendMood(blendMood(WAITING, CHOSEN, Math.max(lit, awake * 0.4)), DARK, dark),
-          // Darker than what stands on it, so the ship is what the eye finds.
-          key: lerp(0.16, 0.62, Math.max(lit, awake * 0.4)) * (1 - 0.8 * dark),
+          ...deckMood,
+          // Dimmer than what stands on it, so the ship is what the eye finds, but bright enough
+          // to carry its shadow; the fire only grazes it.
+          key: lerp(0.3, 1.2, Math.max(lit, awake * 0.4)) * (1 - 0.8 * dark),
+          warm: deckMood.warm * 0.25,
+          warmRim: deckMood.warmRim * 0.3,
           under: [0, 0, 0],
         },
         deck: {
@@ -1659,8 +1672,8 @@ export class TitleStageScene {
         b: p,
         radius: cloud.radius * HERO,
         color: cloud.color,
-        intensity: 0.17 * near * smooth(dive / 0.1),
-        cover: 0.05 * near,
+        intensity: 0.3 * near * smooth(dive / 0.1),
+        cover: 0.08 * near,
       });
     }
     for (const rush of RUSH) {

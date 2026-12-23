@@ -91,7 +91,7 @@ interface PlateSubject {
   readonly glow: number;
   readonly mood: HeroMood;
   readonly deck: StageHero['deck'];
-  readonly standing?: StandingModel & { readonly from: number };
+  readonly standing?: StandingModel & { readonly from: number; readonly mood: HeroMood };
 }
 
 /** The nebula is soft: the twin works it out on a grid this wide and lets the canvas smooth it. */
@@ -454,7 +454,7 @@ export class CanvasStageRenderer {
     const { parts, whole } = model;
     const ship = shipBody(model, hero.ship, hero.stowed);
     const pad = setBody(this.models.pads[hero.kit], hero.pad);
-    const onDeck = { grid: whole, toModel: toModel(hero.ship) };
+    const onDeck = { grid: whole, toModel: toModel(hero.ship), mood: hero.padMood };
     const away = Math.hypot(...hero.centre) > OFF_PAD;
     const depth = (centre: Vec3) => {
       const at = toStage(hero.place, hero.pad, centre);

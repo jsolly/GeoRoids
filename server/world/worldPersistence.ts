@@ -133,5 +133,3 @@ export class CommitStats {
     };
   }
 }
-
-process.exit(7);

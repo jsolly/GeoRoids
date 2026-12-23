@@ -2,14 +2,33 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command",
+      "id": "command-good",
+      "case": "good",
       "runner": "ubuntu-24.04",
-      "minutes": 15
+      "minutes": 1
+    },
+    {
+      "id": "command-wiped",
+      "case": "wiped",
+      "runner": "ubuntu-24.04",
+      "minutes": 1
+    },
+    {
+      "id": "command-nested",
+      "case": "nested",
+      "runner": "ubuntu-24.04",
+      "minutes": 1
+    },
+    {
+      "id": "command-plainfail",
+      "case": "plainfail",
+      "runner": "ubuntu-24.04",
+      "minutes": 1
     }
   ],
-  "stack": true,
+  "stack": false,
   "stackArgs": [],
   "collect": "shots",
-  "command": "echo never reached; mkdir -p shots; echo x > shots/x",
-  "target": "7af0f4e0082e0b598cb47629c5c6a4ba07fea62b"
+  "command": "mkdir -p shots; case $REMOTE_CASE in good) echo hi > shots/a.txt;; wiped) (sleep 2; rm -rf \"$REMOTE_OUT\") ; echo x > shots/x; rm -rf shots;; nested) (while :; do date >> shots/tick.txt; sleep 1; done) & wait;; plainfail) echo partial > shots/p.txt; echo \"my reason: teapot\" >&2; exit 5;; esac",
+  "target": "cca5d664957bf756606b1cc0f40966c29150a887"
 }

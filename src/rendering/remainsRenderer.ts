@@ -4,7 +4,7 @@ import { canvasManager } from './canvasSurface';
 import type { DrawingContext } from './drawingContext';
 
 /** Broken ribs distinguish empty remains from recoverable cargo. */
-function drawRemainsMark(
+export function drawRemainsMark(
   ctx: DrawingContext,
   x: number,
   y: number,
@@ -34,7 +34,7 @@ function drawRemainsMark(
   ctx.restore();
 }
 
-function isRemains(asset: MapAsset): boolean {
+export function isRemains(asset: MapAsset): boolean {
   return asset.kind === 'ship-remains' || asset.kind === 'nest-remains';
 }
 

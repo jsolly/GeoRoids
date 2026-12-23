@@ -132,7 +132,6 @@ export class SnapshotProjection {
             abilityCooldownFrames: entity.abilityCooldownFrames,
             abilityRechargeFrames: entity.abilityRechargeFrames,
             abilityActiveFrames: entity.abilityActiveFrames,
-            toolAck: entity.toolAck,
             utilityFlight: entity.utilityFlight ?? null,
 
             ...(entity.harpoonTargetId !== undefined

@@ -5,7 +5,6 @@
     type FurnaceTravelView,
     mountFurnaceMapGestures,
   } from '../../ui/furnaceTravelMap';
-  import { paintMapLegend } from '../../ui/universeMap';
   import Button from '../ui/button/button.svelte';
 
   let { view, ontravel }: { view: FurnaceTravelView; ontravel: (id: string) => void } = $props();
@@ -66,17 +65,16 @@
         </svg>
         {#each layout.pilots as pilot (pilot.id)}
           <span
-            class={['furnace-travel-pilot', { west: pilot.west }]}
-            style:color={pilot.ink}
+            class={['furnace-travel-pilot', { local: pilot.local }]}
             style:left={`${pilot.position.x}px`}
             style:top={`${pilot.position.y}px`}
-            title={`${pilot.name}${pilot.offMap ? ` (off chart to the ${pilot.directionName})` : ''}`}
+            title={`${pilot.name}${pilot.local ? ' (you)' : ''}${pilot.offMap ? ` (off chart to the ${pilot.directionName})` : ''}`}
             data-pilot-id={pilot.id}
             data-off-chart={pilot.offMap}
           >
             <span aria-hidden="true">{pilot.offMap ? pilot.direction : '▲'}</span>
             <span class="pilot-name">
-              {pilot.name}{pilot.offMap ? ' (off chart)' : ''}
+              {pilot.name}{pilot.local ? ' (you)' : ''}{pilot.offMap ? ' (off chart)' : ''}
               {#if pilot.offMap}<span class="sr-only"> to the {pilot.directionName}</span>{/if}
             </span>
           </span>
@@ -86,7 +84,7 @@
           {@const label = current ? `${site.name} — You are here` : `Travel to ${site.name}`}
           <Button
             variant="outline"
-            class="hud-key furnace-travel-marker"
+            class="furnace-travel-marker"
             style={`left: ${site.position.x}px; top: ${site.position.y}px; width: ${layout.markerSize}px; height: ${layout.markerSize}px;`}
             title={label}
             aria-label={label}
@@ -106,13 +104,7 @@
               if (!current) ontravel(site.id);
             }}
           >
-            <canvas
-              class="furnace-travel-symbol"
-              width="40"
-              height="40"
-              aria-hidden="true"
-              {@attach (canvas) => paintMapLegend(canvas, 'Furnace')}
-            ></canvas>
+            <span class="furnace-travel-symbol" aria-hidden="true">{current ? '◎' : '♨'}</span>
             <span class="furnace-travel-label">{current ? 'Here' : site.name}</span>
           </Button>
         {/each}
@@ -139,11 +131,8 @@
     height: min(42dvh, 340px);
     overflow: auto;
     overscroll-behavior: contain;
-    border: 1px solid rgb(148 163 184 / 24%);
-    background:
-      linear-gradient(rgb(148 197 233 / 9%) 1px, transparent 1px) 0 0 / 32px 32px local,
-      linear-gradient(90deg, rgb(148 197 233 / 9%) 1px, transparent 1px) 0 0 / 32px 32px local,
-      radial-gradient(circle at 50% 40%, #142944, #070d1b 75%);
+    border: 1px solid var(--border);
+    background: var(--background);
     scrollbar-width: thin;
   }
   .furnace-travel-bounds {
@@ -153,15 +142,19 @@
     contain: size;
     position: absolute;
     transform-origin: top left;
+    background-image:
+      linear-gradient(var(--border) 1px, transparent 1px),
+      linear-gradient(90deg, var(--border) 1px, transparent 1px);
+    background-size: 32px 32px;
   }
   .furnace-travel-pipes {
     position: absolute;
     width: 100%;
     height: 100%;
     fill: none;
-    stroke: #fb923c;
-    stroke-width: 3;
-    opacity: 0.8;
+    stroke: #b89558;
+    stroke-width: 2;
+    opacity: 0.65;
     pointer-events: none;
   }
   .furnace-destinations :global(.furnace-travel-marker) {
@@ -173,7 +166,10 @@
     gap: 3px;
     padding: 4px;
     transform: translate(-50%, -50%);
-    border-color: rgb(251 191 36 / 70%);
+    border-radius: 8px;
+    background: var(--card);
+    color: var(--foreground);
+    border-color: var(--border);
     text-align: center;
     letter-spacing: normal;
     text-transform: none;
@@ -189,34 +185,32 @@
   }
   .furnace-destinations :global(.furnace-travel-marker[aria-current]) {
     pointer-events: none;
-    color: #5eead4;
-    border-color: #5eead4;
+    color: var(--primary);
+    border-color: var(--primary);
     opacity: 1;
     cursor: default;
   }
   .furnace-travel-pilot {
     position: absolute;
     transform: translate(-50%, -50%);
+    color: #7ed8f0;
     z-index: 2;
     pointer-events: none;
     font-size: 13px;
     text-shadow: 0 1px 3px var(--background);
   }
+  .furnace-travel-pilot.local {
+    color: var(--primary);
+  }
   .pilot-name {
     position: absolute;
     left: 14px;
     white-space: nowrap;
-    font-size: 11px;
-    font-weight: 600;
-  }
-  /* A name runs outward from the source marker, never across it. */
-  .west .pilot-name {
-    right: 14px;
-    left: auto;
+    font-size: 10px;
   }
   .furnace-travel-symbol {
-    width: 24px;
-    height: 24px;
+    font-size: 23px;
+    line-height: 1;
   }
   .furnace-travel-label {
     width: 100%;
@@ -226,8 +220,8 @@
     line-clamp: 2;
     -webkit-box-orient: vertical;
     overflow-wrap: anywhere;
-    font-size: 11px;
-    line-height: 1.2;
+    font-size: 10px;
+    line-height: 1.3;
   }
   .furnace-travel-caption,
   .furnace-travel-hint {

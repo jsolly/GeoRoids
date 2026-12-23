@@ -218,6 +218,19 @@ function holdFieldStep() {
   field.advanceRegions = () => undefined;
 }
 
+/** The staged rocks' ids by the scene's names for them. */
+let stagedIds = {};
+
+/** Each staged rock's health by name; a rock that broke is missing. */
+function stagedHealth() {
+  return Object.fromEntries(
+    Object.entries(stagedIds).flatMap(([name, id]) => {
+      const rock = engine.asteroidManager.getAsteroid(id);
+      return rock ? [[name, rock.health]] : [];
+    })
+  );
+}
+
 /** Place the crew, clear the sky, insert the scene's rocks; all between two frames. */
 function applyStage(stage) {
   const now = engine.getServerTime();
@@ -252,6 +265,7 @@ function applyStage(stage) {
       health: row.health,
     };
   }
+  stagedIds = Object.fromEntries(Object.entries(rocks).map(([name, { id }]) => [name, id]));
   engine.lootManager.clear();
   parkSatellitePickups(engine.satellitePickupManager, PICKUP_PARKING);
   return {
@@ -321,6 +335,7 @@ async function playFrame({ sent }) {
   server.step(1);
   return {
     gameTime: engine.getSimulationClock().gameTime,
+    staged: stagedHealth(),
     owed: Object.fromEntries(Object.keys(sent).map((tag) => [tag, wireOf(tag).sent])),
   };
 }

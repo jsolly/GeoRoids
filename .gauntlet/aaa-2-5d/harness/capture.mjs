@@ -6,13 +6,27 @@
 //   node capture.mjs --client-port 4310 --out DIR [--profiles desktop,phone]
 //     [--scenarios all|mine,tow] [--pilots 3] [--image-format jpeg|png] [--max-clip-s 20]
 //     [--no-sound] [--music on|off] [--keep-raw] [--headed]
+//   --stage-only records nothing: it stages each scenario (default: every staged one, crew
+//   variants too), watches the crew until spawn protection is over, and prints where each pilot
+//   was asked to be and where it came to rest.
 //   --music overrides the observer's Music checkbox (default: follows sound), so a
 //   run can isolate effects (--music off) or the score (--no-sound --music on).
-import { existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { join, resolve } from 'node:path';
 import process from 'node:process';
+import { parseArgs } from 'node:util';
 import { actions } from './actions.mjs';
 import { PROFILES } from './browser.mjs';
+import { CAPTURE_OPTIONS, checkCaptureValues, DEFAULT_PROFILES } from './capture-options.mjs';
+import { requireFreeSpace } from './lifetime.mjs';
 import {
   analyzeAudio,
   cueLogPath,
@@ -22,7 +36,13 @@ import {
   syncScore,
   visualFlashes,
 } from './media.mjs';
-import { ALL_SCENARIOS, layoutFor, STAGE_ORIGIN, scenarios } from './scenarios.mjs';
+import {
+  ALL_SCENARIOS,
+  layoutFor,
+  STAGE_ORIGIN,
+  STAGED_SCENARIOS,
+  scenarios,
+} from './scenarios.mjs';
 import { Session } from './session.mjs';
 import { restartServer } from './stack.mjs';
 import {
@@ -34,7 +54,6 @@ import {
   listArg,
   log,
   numArg,
-  parseArgs,
   stamp,
 } from './util.mjs';
 
@@ -70,7 +89,7 @@ async function runScenario({ name, scenario, profile, options, outDir }) {
     observerKit: scenario.observerKit ?? 'scout',
     wingmanKits: scenario.wingmanKits ?? ['hauler', 'scout'],
     pilots: scenario.pilots ?? options.pilots,
-    outDir,
+    outDir: options.stageOnly ? null : outDir,
     prefix: `${name}--`,
     sound: options.sound,
     ...(options.music === undefined ? {} : { music: options.music }),
@@ -103,11 +122,15 @@ async function runScenario({ name, scenario, profile, options, outDir }) {
         const scene = scenario.stage(layoutFor(PROFILES[profile], STAGE_ORIGIN));
         ctx.stage = await session.stage(scene, world.origin);
         report.world.stage = ctx.stage;
-        session.startWingmen();
+        if (options.stageOnly) {
+          report.rest = await session.watchRest(scene);
+        } else {
+          session.startWingmen();
+        }
       }
     }
     session.mark('clip-start');
-    for (const step of scenario.steps) {
+    for (const step of options.stageOnly ? [] : scenario.steps) {
       const action = actions[step.action];
       if (!action) {
         throw new Error(`Unknown action ${step.action} in scenario ${name}`);
@@ -155,12 +178,19 @@ async function runScenario({ name, scenario, profile, options, outDir }) {
   };
   if (closed?.video && existsSync(closed.video)) {
     const clipsDir = ensureDir(join(outDir, 'clips'));
-    const startMark = session.marks.find((mark) => mark.name === 'clip-start');
+    // A scenario that marks its own moment (`clip-start-join`) keeps the clip's head from there;
+    // any other long clip keeps its tail.
+    const ownMark = session.marks.find((mark) => mark.name.startsWith('clip-start-'));
+    const startMark = ownMark ?? session.marks.find((mark) => mark.name === 'clip-start');
     const endMark = session.marks.findLast((mark) => mark.name === 'clip-end');
     let startEpoch = (startMark?.epoch ?? closed.videoStartEpoch) - 300;
-    const endEpoch = endMark.epoch + 300;
+    let endEpoch = endMark.epoch + 300;
     if ((endEpoch - startEpoch) / 1000 > options.maxClipS) {
-      startEpoch = endEpoch - options.maxClipS * 1000;
+      if (ownMark) {
+        endEpoch = startEpoch + options.maxClipS * 1000;
+      } else {
+        startEpoch = endEpoch - options.maxClipS * 1000;
+      }
     }
     const clip = join(clipsDir, `${name}.mp4`);
     try {
@@ -218,7 +248,10 @@ async function runScenario({ name, scenario, profile, options, outDir }) {
     } catch (error) {
       report.clipError = String(error);
     }
-    if (!options.keepRaw) {
+    if (options.keepRaw) {
+      // Out of `.video-raw`, which is deleted below and which a GitHub job does not send back.
+      renameSync(closed.video, join(clipsDir, `${name}.raw.webm`));
+    } else {
       rmSync(closed.video, { force: true });
     }
   }
@@ -228,7 +261,8 @@ async function runScenario({ name, scenario, profile, options, outDir }) {
 }
 
 async function main() {
-  const options = parseArgs(process.argv.slice(2));
+  const { values: options } = parseArgs({ options: CAPTURE_OPTIONS });
+  checkCaptureValues(options);
   const clientPort = intArg(options['client-port'], 4310);
   const settings = {
     clientPort,
@@ -241,15 +275,20 @@ async function main() {
     headed: options.headed === true,
     maxClipS: numArg(options['max-clip-s'], 20),
     renderDpr: options['render-dpr'] ?? '2',
+    stageOnly: options['stage-only'] === true,
   };
-  const profiles = listArg(options.profiles, ['desktop', 'phone']);
+  const profiles = listArg(options.profiles, DEFAULT_PROFILES);
+  const every = settings.stageOnly ? STAGED_SCENARIOS : ALL_SCENARIOS;
   const names =
     options.scenarios === undefined || options.scenarios === 'all'
-      ? ALL_SCENARIOS
-      : listArg(options.scenarios, ALL_SCENARIOS);
+      ? every
+      : listArg(options.scenarios, every);
   for (const name of names) {
     if (!scenarios[name]) {
       throw new Error(`Unknown scenario ${name}; known: ${ALL_SCENARIOS.join(', ')}`);
+    }
+    if (settings.stageOnly && !scenarios[name].stage) {
+      throw new Error(`${name} has no staged scene to check`);
     }
   }
   const out = resolve(options.out ?? join(DEFAULT_OUT_ROOT, `capture-${stamp()}`));
@@ -276,6 +315,8 @@ async function main() {
     const outDir = ensureDir(join(out, profile));
     for (const name of names) {
       log(`--- ${profile} / ${name}`);
+      // Outside runScenario, which records an error and lets the next scenario run.
+      requireFreeSpace(out);
       const framesDir = join(outDir, 'frames');
       if (existsSync(framesDir)) {
         for (const file of readdirSync(framesDir)) {
@@ -302,13 +343,30 @@ async function main() {
   }
   summary.finishedAt = new Date().toISOString();
   writeFileSync(join(out, 'summary.json'), `${JSON.stringify(summary, null, 2)}\n`);
-  const rows = summary.runs.map(
-    (run) =>
-      `${run.profile.padEnd(8)} ${run.scenario.padEnd(14)} ${run.error === undefined ? '   ' : 'ERR'} frames=${run.frames.length} pilotsOnScreen=${run.frames.map((frame) => frame.pilotsOnScreen ?? '-').join('/')} audible=${run.clip?.audible ?? '-'} lufs=${run.clip?.audio?.integratedLufs ?? '-'}`
-  );
+  const at = ({ x, y }) => `(${x.toFixed(2)}, ${y.toFixed(2)})`;
+  const recorded = (run) =>
+    `${run.profile.padEnd(8)} ${run.scenario.padEnd(14)} ${run.error === undefined ? '   ' : 'ERR'} frames=${run.frames.length} pilotsOnScreen=${run.frames.map((frame) => frame.pilotsOnScreen ?? '-').join('/')} audible=${run.clip?.audible ?? '-'} lufs=${run.clip?.audio?.integratedLufs ?? '-'}`;
+  const staged = (run) =>
+    (run.rest ?? [{ pilot: '-' }]).map(({ pilot, asked, got, shown }) =>
+      [run.scenario, run.profile, pilot]
+        .concat(asked === undefined ? run.error.split('\n')[0] : [asked, got, shown].map(at))
+        .join(' | ')
+    );
+  const rows = settings.stageOnly
+    ? [
+        'scenario | profile | pilot | asked | server has | page shows',
+        ...summary.runs.flatMap(staged),
+      ]
+    : summary.runs.map(recorded);
   process.stdout.write(`${rows.join('\n')}\n\nsummary: ${join(out, 'summary.json')}\n`);
   const bytes = folderBytes(out);
   process.stdout.write(`output size: ${(bytes / 1e6).toFixed(1)} MB\n`);
+  const broken = summary.runs.filter((run) => run.error !== undefined);
+  if (broken.length > 0) {
+    throw new Error(
+      `${broken.length} of ${summary.runs.length} recordings hit a harness error: ${broken.map((run) => `${run.profile}/${run.scenario}`).join(', ')}`
+    );
+  }
 }
 
 function folderBytes(dir) {

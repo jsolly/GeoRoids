@@ -35,6 +35,7 @@ import { PlayerManager } from '../entities/player/PlayerManager';
 import { SatellitePickupManager } from '../entities/satellitePickup/SatellitePickupManager';
 import { HAULER_UTILITY } from '../entities/ship/haulerUtility';
 import { SCOUT_UTILITY } from '../entities/ship/scoutUtility';
+import { isShortcut } from '../input/shortcut';
 import { ConnectionManager } from '../network/services/ConnectionManager';
 import { SLOT_LABEL } from '../rendering/hangar/hangarController';
 import type { HangarItemModel } from '../rendering/hangar/hangarModel';
@@ -462,6 +463,7 @@ function handleKeydown(event: KeyboardEvent): void {
   const open = isGameOverlayOpen('hangar');
   if (
     event.code !== 'KeyH' ||
+    isShortcut(event) ||
     !isPlayViewOn() ||
     editable(event.target) ||
     (!open && getOpenGameOverlay() !== null)

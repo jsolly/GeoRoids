@@ -4,13 +4,13 @@
     {
       "id": "command-desktop-smash-crew",
       "case": "desktop-smash-crew",
-      "runner": "ubuntu-24.04-arm",
+      "runner": "macos-15",
       "minutes": 40
     },
     {
-      "id": "command-desktop-mine-damage",
-      "case": "desktop-mine-damage",
-      "runner": "ubuntu-24.04-arm",
+      "id": "command-phone-smash-crew",
+      "case": "phone-smash-crew",
+      "runner": "macos-15",
       "minutes": 40
     }
   ],

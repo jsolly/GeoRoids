@@ -56,6 +56,17 @@ const SMALL_ROOM: Room = { decay: 0.45, preDelay: 0.008, mix: 0.16, damping: 700
 const HALL: Room = { decay: 1.4, preDelay: 0.02, mix: 0.22, damping: 5200, lowCut: 160 };
 const SPACE: Room = { decay: 2.4, preDelay: 0.03, mix: 0.26, damping: 4200, lowCut: 140 };
 
+/**
+ * The contour of a blow, laid over a layer after its distortion: full for
+ * `hold` seconds, then falling with time constant `fall`. Distortion squares
+ * off whatever envelope went into it, and a third of a second pinned at the
+ * ceiling is heard as a block of noise; a hit is a spike that gets out of the
+ * way of its own rubble.
+ */
+function blow(layer: Mono, hold: number, fall: number): Mono {
+  return shape(layer, (t) => Math.exp(-Math.max(0, t - hold) / fall));
+}
+
 /** Broadband crack: the onset everything heavy starts with. */
 function crack(rng: Rng, seconds: number, decay: number, brightness = 4000): Mono {
   const out = noise(seconds, rng);
@@ -542,7 +553,7 @@ function rockBurst(mineral: Mineral, variant: number): Stereo {
     filter(roar, 'highpass', 115, 0.7, 0, 2);
     shape(roar, (t) => Math.min(1, t / 0.0008) * Math.exp(-Math.max(0, t - 0.02) / 0.095));
     // Driven after its envelope, so the hit is square with grit and the tail cleans up as it falls.
-    saturate(roar, voice.drive * 2.2);
+    blow(saturate(roar, voice.drive * 2.2), 0.035, 0.075);
     mixStereo(bus, widen(roar, 0.7, seed), 0, 1);
     let at = 0;
     for (let k = 0; k < 8; k++) {
@@ -550,7 +561,7 @@ function rockBurst(mineral: Mineral, variant: number): Stereo {
       filter(chunk, 'bandpass', rng.range(...voice.chunk) * tune, 1.8);
       shape(chunk, strike(0.0008, rng.range(0.018, 0.045)));
       saturate(chunk, voice.drive * 1.6);
-      place(bus, chunk, at, 0.75 * 0.84 ** k, k === 0 ? 0 : rng.range(-0.75, 0.75));
+      place(bus, chunk, at, 0.75 * 0.74 ** k, k === 0 ? 0 : rng.range(-0.75, 0.75));
       at += 0.016 + 0.011 * k + rng.range(0, 0.012);
     }
     const crunchy = noise(0.6, rng);
@@ -624,7 +635,7 @@ function boom(variant: number): Stereo {
       (t) =>
         Math.min(1, t / 0.001) * Math.exp(-t / (0.17 + variant * 0.02)) * (0.55 + 0.45 * churn(t))
     );
-    saturate(fire, 9);
+    blow(saturate(fire, 9), 0.05, 0.14);
     mixStereo(bus, widen(fire, 0.9, seed), 0, 1);
     mixStereo(bus, widen(shockwave(rng, 0.7, 7500, 320), 1, seed + 1), 0, 0.8);
     const roll = noise(2, rng, 'brown');
@@ -1032,7 +1043,7 @@ function furnaceSwallow(variant: number): Stereo {
     filter(gulp, 'bandpass', (t) => 260 + 420 * Math.exp(-t / 0.07), 0.8);
     filter(gulp, 'highpass', 120, 0.7, 0, 2);
     shape(gulp, strike(0.001, 0.13));
-    mixStereo(bus, widen(saturate(gulp, 10), 0.8, seed + 3), 0, 0.9);
+    mixStereo(bus, widen(blow(saturate(gulp, 10), 0.05, 0.1), 0.8, seed + 3), 0, 0.9);
     const flare = crackle(1.5, 2200, rng);
     filter(flare, 'bandpass', 3500, 0.6);
     shape(flare, (t) => Math.min(1, t / 0.004) * Math.exp(-t / 0.2));

@@ -273,6 +273,10 @@ function bassPart(g: Grid, fromBar = 0, toBar = g.bars): Note[] {
   });
 }
 
+/** Above this the score belongs to the sides, and how far it is pushed there. */
+const AIR_FROM_HZ = 4000;
+const AIR_WIDTH = 1.1;
+
 /** Finish a looping stem: spread it, fold tails over the seam, clean the lows, wrap the room. */
 function finishLoop(
   bus: Stereo,
@@ -283,6 +287,8 @@ function finishLoop(
   width: number
 ): Stereo {
   surround(bus, width, seed + 1000);
+  // Hats, shakers, plucks and air open right out to the sides; the kick, bass and snare body stay put.
+  surround(bus, AIR_WIDTH, seed + 2000, AIR_FROM_HZ);
   const folded = foldLoop(bus, g.loop);
   // Air: synth voices roll off early, and a game mix needs top end to cut
   // through effects on small speakers.
@@ -717,6 +723,7 @@ function title(): Stereo {
   mixStereo(bus, widen(riser(new Rng(81), g.bar * 2), 1, 82), g.bar * 10, 0.12);
   mixStereo(bus, widen(riser(new Rng(84), g.bar * 2), 1, 85), g.bar * 18, 0.14);
   surround(bus, 0.85, 86);
+  surround(bus, AIR_WIDTH, 2086, AIR_FROM_HZ);
   const out = foldLoop(bus, g.loop);
   eq(out, 'highshelf', 5000, 0.7, 3);
   reverb(out, {

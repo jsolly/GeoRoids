@@ -56,7 +56,8 @@ the tow strain, the rock's drag, its groan and the scrape above 80-140 Hz.
 The impact sub drops from about 100 Hz to 50 Hz and decays in 60 ms, saturated a
 little so a phone speaker hints at it through its second harmonic. Pads, bells,
 plucks, debris, rushes of air and the title are decorrelated into the sides above
-220 Hz (`surround` in `dsp.ts`) while every low stays mono, so the mix surrounds
+220 Hz (`surround` in `dsp.ts`), and the score's air above 4 kHz a second time
+(`AIR_WIDTH` in `music.ts`), while every low stays mono, so the mix surrounds
 the player and still folds down cleanly.
 
 `src/audio/soundBank.ts` is the catalog: every asset id, its kind (one-shot,
@@ -86,13 +87,16 @@ duck, reach and priority from one rung of `LOUDNESS_LADDER`, loudest first:
 
 | Rung | Cues | Level | Bed duck | Reach |
 | --- | --- | --- | --- | --- |
-| `smash` | `tow-smash` | -9.5 dB | 14 dB for 0.5 s | 2.2x |
-| `delivery` | `furnace-swallow` (`furnace-reward` -20 dB, as the payout lands) | -12.5 dB | 10 dB for 0.4 s | 2x |
-| `break` | `rock-break` (a rock someone else broke 5 dB down) | -10 dB | 10 dB for 0.2 s | 1.8x |
+| `smash` | `tow-smash` | -12 dB | 14 dB for 0.5 s | 2.2x |
+| `delivery` | `furnace-swallow` (`furnace-reward` -20 dB, as the payout lands) | -16 dB | 10 dB for 0.4 s | 2x |
+| `break` | `rock-break` (a rock someone else broke 5 dB down) | -12 dB | 10 dB for 0.2 s | 1.8x |
 | `damage` | `hull-damage`, `ship-death` | -16 dB | 9 dB for 0.25 s (death 9 dB for 0.8 s) | local |
 | `attach` | `tow-latch` (`tow-twang` -18, `tow-snap` -17, `tow-launch` -20, `tow-release` -22) | -16 dB | none | 1.2x |
 | `chip` | `mining-hit` | -18.5 dB | none | 1x |
-| `shot` | `shot` | -21 dB | none | 1x |
+| `shot` | `shot` | -22 dB | none | 1x |
+
+The `smash`, `delivery` and `break` levels go with hot layer gains (`SMASH_LAYERS`
+and its neighbours), so a rung's level alone does not say how loud it lands.
 
 **The order is judged with everything under 250 Hz filtered out**, because that is
 what a phone or a laptop plays: peak level in 50 ms windows, through the whole
@@ -151,8 +155,11 @@ land together on the frame that first draws the break, whatever the frame rate:
 the scene's own 50 ms white-hot hold (`rockBreakHoldMs`) is short enough to read as
 one blow, and splitting the sound to follow it made two events on a slow frame.
 The mineral's `body` sits 14 dB under the burst, so it colours the hit and never
-rings as a note on it. A smash adds a second, brighter burst, the blast and the
-roll, so it is the longest sound in the game as well as the loudest.
+rings as a note on it. A blow is a spike, not a block: distortion squares off
+whatever envelope went into it, so each driven layer is shaped again after it
+(`blow` in `sfx.ts`), full for 35-50 ms and then falling. A break is 6 dB down
+about 150 ms after its peak, which leaves its rubble room to be heard. A smash adds a second, brighter burst, the blast and the
+roll, which starts 140 ms in as the blow lets go of the ceiling, so it is the longest sound in the game as well as the loudest.
 
 A layer may bend with the event's `intensity`, which a break carries as the
 square root of the rock's share of a colossal one (so an ordinary 30-unit
@@ -192,7 +199,7 @@ budgeted; wire them by calling `playCue` or `playStinger` from the owning event.
 | Low hull | `hull-alarm` | Three soft, filtered pulses, 14 dB under the hit, sounded once as the hull falls past 40% and again, a step higher, past 20%; a hit on a repaired or respawned hull re-arms both lines |
 | Respawn | `respawn` | A rising swell into a warm chord as the hull assembles, sealed by a sub thump and a burst of short inharmonic glints that thin out within a quarter second (no held tone) |
 | Tow launch, latch, release | `tow-launch`, `tow-latch`, `tow-release` | Cable whip, clamp seat, unclamp |
-| Tow under load | loops, `tow-creak`, `tow-twang` | Three continuous voices for as long as cargo hangs on the line. `tow-strain`: the cable's lay ratcheting under a wire hum, whose pitch (most of an octave), brightness and level climb with the cable's pull (`towTension` in `shared/physics/towSpring.ts`, full at a Hauler's hardest steady pull) and lean up again with the cargo's swing, its speed across the line. `tow-drag`: a stone rumble that is lower and louder the heavier the cargo (each doubling of `density x size²` is one step) and swells with its speed. `tow-twang`: a thick steel string struck hard whenever the line takes a load at least 30% of full over its last quarter second. A `tow-creak` (a groan bending down, a stick-slip crackle and the line singing) comes each time enough load has built up, worth 0.5 to 1.7 s at full and drawn afresh each time so it never ticks like a clock, counted in presented time so it holds at any frame rate |
+| Tow under load | loops, `tow-creak`, `tow-twang` | Three continuous voices for as long as cargo hangs on the line. `tow-strain`: the cable's lay ratcheting under a wire hum, whose pitch (most of an octave), brightness and level climb with the cable's pull (`towTension` in `shared/physics/towSpring.ts`, full when a Hauler strains against a mooring, on a curve where an ordinary steady haul, about 4% of the line's cap, still sounds a third loaded) and lean up again with the cargo's swing, its speed across the line. `tow-drag`: a stone rumble that is lower and louder the heavier the cargo (each doubling of `density x size²` is one step) and swells with its speed. `tow-twang`: a thick steel string struck hard whenever the line takes a load at least 30% of full over its last quarter second. A `tow-creak` (a groan bending down, a stick-slip crackle and the line singing) comes each time enough load has built up, worth 0.5 to 1.7 s at full and drawn afresh each time so it never ticks like a clock, counted in presented time so it holds at any frame rate |
 | Towed rock closing on a target | loop | `tow-riser`, an endlessly rising Shepard glissando over a sixteenth-note rush of air: from the cargo's course the game predicts the frame it strikes a rock or reaches a furnace's intake, and over the last 110 frames (1.8 s) the riser swells and climbs faster while the score's lows and kit fall away, so the hit is a drop. A fast swing with nothing ahead has a hint of it. It has no key, so it never clashes with the score |
 | Furnace intake | `furnace-swallow` | A roaring flare with crackle on the frame the rock vanishes, a distorted gulp of flame at 150-700 Hz and a fireball under it, then an updraft sweeping up the stack; the finished delivery plays `furnace-reward` (a register clack and bright coin chord, a warm brass C major stab and a rising music-box chime, with no noise layer, so it never sounds like a smash), a `reward-glitter` cascade of coin glints, and the `delivery` stinger on the frame the HUD's payout figure lands in the credits counter, about a second after the swallow, so the hit and the reward are two clear beats. The band is out between them (see [Mix](#mix)) |
 | Lit furnace nearby | loop | `furnace-roar`, swelling and brightening as the ship nears the rim, panned to the furnace's side, silent beyond 700 units past the rim |
@@ -435,9 +442,9 @@ percentile) while a pilot merely flies.
 
 `src/audio/musicIntensity.ts` reduces play to one intensity from 0 to 1. Cues
 heard at a meaningful level (the pilot's own shots 0.36 and mining hits 0.4,
-which keep the pulse going and no more, a wingman's 0.3, breaks 0.72, a latch 0.6, damage 0.95, a towed smash 1) hold
+which keep the pulse going and no more, a wingman's 0.3, breaks 0.72, a latch 0.6, damage 0.95, a towed smash 1; and flying itself: a hard bank 0.32, a near pass 0.28, the engine catching 0.26, a contour lock 0.4) hold
 their level for 2 to 4 seconds and then fall away over 3.5 seconds; the
-strongest source wins, plus a small bonus when two overlap. Held states keep a floor while true: a towed rock (0.5), other pilots on screen (0.08 for one, 0.12 for
+strongest source wins, plus a small bonus when two overlap. Held states keep a floor while true: a towed rock (0.32 on a slack line, up to 0.74 as the line pulls or the cargo swings: `setTowLoad` holds the hardest recent load and lets it ease over about 2 s, so the band heaves with the haul), a contour rail carrying the hull (0.36), other pilots on screen (0.08 for one, 0.12 for
 two or more, under the pulse: flying in company is still the open groove), a travel route (0.36) and any `pushMusicThreat()` holder such as a
 hunting spider (1). Pair every push with `clearMusicThreat()`
 (`src/audio/musicThreat.ts`); counts nest and leaving the playfield clears them.

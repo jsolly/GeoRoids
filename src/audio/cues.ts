@@ -101,13 +101,13 @@ export type CueSpec = (
  * the sub layers add nothing to it.
  */
 const LOUDNESS_LADDER = {
-  smash: { gainDb: -9.5, duck: [14, 0.5], reach: 2.2, priority: 9 },
-  delivery: { gainDb: -12.5, duck: [10, 0.4], reach: 2, priority: 8 },
-  break: { gainDb: -10, duck: [10, 0.2], reach: 1.8, priority: 7 },
+  smash: { gainDb: -12, duck: [14, 0.5], reach: 2.2, priority: 9 },
+  delivery: { gainDb: -16, duck: [10, 0.4], reach: 2, priority: 8 },
+  break: { gainDb: -12, duck: [10, 0.2], reach: 1.8, priority: 7 },
   damage: { gainDb: -16, duck: [9, 0.25], reach: 1, priority: 6 },
   attach: { gainDb: -16, reach: 1.2, priority: 4 },
   chip: { gainDb: -18.5, reach: 1, priority: 3 },
-  shot: { gainDb: -21, reach: 1, priority: 2 },
+  shot: { gainDb: -22, reach: 1, priority: 2 },
 } as const satisfies Record<string, Pick<CueSpec, 'gainDb' | 'duck' | 'reach' | 'priority'>>;
 type Rung = keyof typeof LOUDNESS_LADDER;
 const rung = (name: Rung) => LOUDNESS_LADDER[name];
@@ -148,11 +148,11 @@ const ROCK_BREAK_LAYERS: readonly CueLayer[] = [
 const SMASH_LAYERS: readonly CueLayer[] = [
   { asset: 'impact-crack', gainDb: 4 },
   { asset: mineral('burst'), gainDb: 6, sizePitch: [-1, -4] },
-  { asset: 'burst-metal', gainDb: 5, sizePitch: [2, 2] },
-  { asset: 'boom', gainDb: 5 },
+  { asset: 'burst-metal', gainDb: 2, sizePitch: [2, 2] },
+  { asset: 'boom', gainDb: 3 },
   { asset: 'impact-sub', gainDb: -6, sizePitch: [-1, -3] },
   { asset: mineral('body'), gainDb: -12, sizePitch: [-3, -7] },
-  { asset: 'smash-roll', gainDb: 1, delayMs: 60 },
+  { asset: 'smash-roll', gainDb: 3, delayMs: 140 },
 ];
 
 /**
@@ -219,7 +219,7 @@ export const CUES = {
   'wing-shot': {
     ...base,
     asset: kitLaser,
-    gainDb: -25,
+    gainDb: -26,
     voices: 4,
     pitchJitter: 1.5,
     gainJitterDb: 2,

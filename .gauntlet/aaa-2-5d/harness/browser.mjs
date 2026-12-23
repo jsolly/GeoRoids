@@ -106,6 +106,27 @@ const DESKTOP = {
   towStandoff: 150,
 };
 
+const PHONE = {
+  label: 'phone',
+  touch: true,
+  context: {
+    viewport: { width: 390, height: 844 },
+    screen: { width: 390, height: 844 },
+    deviceScaleFactor: 3,
+    isMobile: true,
+    hasTouch: true,
+    userAgent: PHONE_UA,
+  },
+  // The CSS viewport size: Playwright records the page at CSS pixels and never scales up, so
+  // a larger size only pads the picture (blank or top-left with grey around it).
+  video: { width: 390, height: 844 },
+  // Two Haulers abreast stay clear of each other (hull radius up to about 48).
+  followDistance: 125,
+  standoff: 90,
+  // Rock and hauler both stay inside the 390 px-wide view.
+  towStandoff: 130,
+};
+
 /** Observer and wingman device profiles. */
 export const PROFILES = {
   desktop: DESKTOP,
@@ -117,25 +138,18 @@ export const PROFILES = {
     context: { viewport: { width: 1600, height: 900 }, deviceScaleFactor: 1 },
     video: { width: 1600, height: 900 },
   },
-  phone: {
-    label: 'phone',
-    touch: true,
+  phone: PHONE,
+  // The phone on its side.
+  landscape: {
+    ...PHONE,
+    label: 'landscape',
     context: {
-      viewport: { width: 390, height: 844 },
-      screen: { width: 390, height: 844 },
-      deviceScaleFactor: 3,
-      isMobile: true,
-      hasTouch: true,
-      userAgent: PHONE_UA,
+      ...PHONE.context,
+      viewport: { width: 844, height: 390 },
+      screen: { width: 844, height: 390 },
+      deviceScaleFactor: 2,
     },
-    // The CSS viewport size: Playwright records the page at CSS pixels and never scales up, so
-    // a larger size only pads the picture (blank or top-left with grey around it).
-    video: { width: 390, height: 844 },
-    // Two Haulers abreast stay clear of each other (hull radius up to about 48).
-    followDistance: 125,
-    standoff: 90,
-    // Rock and hauler both stay inside the 390 px-wide view.
-    towStandoff: 130,
+    video: { width: 844, height: 390 },
   },
   // Unrecorded crew. Desktop layout needs width > 500 and height > 430 (src/ui/viewportChrome.ts);
   // DPR 0.5 keeps the backing canvas at 480x270 so the crew costs little CPU.

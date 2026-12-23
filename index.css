@@ -90,31 +90,6 @@
     display: none;
   }
 
-  /* Until the stage paints its first picture, a lit landing pad holds the hero shot's place. */
-  .stage-window::before {
-    content: "";
-    position: absolute;
-    left: 50%;
-    top: 62%;
-    width: min(78%, 46rem);
-    aspect-ratio: 2.3;
-    translate: -50% -50%;
-    border: 1px solid rgb(45 212 191 / 55%);
-    border-radius: 50%;
-    background: radial-gradient(
-      closest-side,
-      rgb(13 27 42 / 92%) 78%,
-      rgb(45 212 191 / 28%) 97%,
-      transparent
-    );
-    box-shadow: 0 0 3.5rem 0.4rem rgb(45 212 191 / 26%);
-    pointer-events: none;
-    transition: opacity 450ms ease-out;
-  }
-  #title-stage[data-painted] ~ #gameWrapper .stage-window::before {
-    opacity: 0;
-  }
-
   /* Ensure the game wrapper doesn't create black areas */
   #gameWrapper {
     padding: 0;

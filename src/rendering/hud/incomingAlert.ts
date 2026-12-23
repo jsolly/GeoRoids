@@ -181,14 +181,17 @@ export class IncomingAlert {
   }
 }
 
-/** What a blow would take from the pilot, as the plate says it: `CARGO AT RISK 250`. */
+/**
+ * What a blow would take from the pilot, in the words of the figure that follows it: `COULD COST
+ * 250 ORE`. Damage doubles at a fixed speed, so near it the plate tells the worse blow as a chance.
+ */
 function stakesText({ stakes: { ore, hull, downs } }: CollisionThreat): string {
   const lost = Math.round(hull);
   if (downs) {
-    return ore > 0 ? `YOU WILL GO DOWN, ${Math.round(ore)} ORE LOST` : 'YOU WILL GO DOWN';
+    return ore > 0 ? `COULD DOWN YOU, COST ${Math.round(ore)} ORE` : 'COULD DOWN YOU';
   }
   if (ore > 0) {
-    return `CARGO AT RISK ${Math.round(ore)}${lost > 0 ? `, HULL ${lost}` : ''}`;
+    return `COULD COST ${Math.round(ore)} ORE${lost > 0 ? `, ${lost} HULL` : ''}`;
   }
-  return `HULL AT RISK ${lost}`;
+  return `COULD COST ${lost} HULL`;
 }

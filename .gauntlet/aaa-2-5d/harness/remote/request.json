@@ -2,18 +2,22 @@
   "kind": "capture",
   "jobs": [
     {
-      "id": "phone-title-screen",
-      "profile": "phone",
-      "scenario": "title-screen",
+      "id": "desktop-mine",
+      "profile": "desktop",
+      "scenario": "mine",
+      "runner": "macos-15",
+      "minutes": 15
+    },
+    {
+      "id": "wide-mine",
+      "profile": "wide",
+      "scenario": "mine",
       "runner": "macos-15",
       "minutes": 15
     }
   ],
   "stackArgs": [],
-  "captureArgs": [
-    "--no-sound",
-    "--keep-raw"
-  ],
+  "captureArgs": [],
   "drawCrew": false,
   "target": "c0f997f59ba1c0a733707fa4cd20d18aea5e8bf8"
 }

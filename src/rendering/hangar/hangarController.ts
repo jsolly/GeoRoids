@@ -163,8 +163,60 @@ function overlap(a: Rect, b: Rect, apart: number): number {
   return Math.max(0, across) * Math.max(0, down);
 }
 
-/** A part's bounds on screen, or null while any of it is behind the camera or it is folded away. */
-function screenBox(view: StageView, model: Float32Array, part: StagePart): Rect | null {
+interface ScreenPoint {
+  readonly x: number;
+  readonly y: number;
+}
+
+/** Twice the signed area of a turn a → b → c on screen: positive for one side of a → b. */
+function turnOf(a: ScreenPoint, b: ScreenPoint, c: ScreenPoint): number {
+  return (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+}
+
+/** The convex outline of some points, turning one way. */
+function outlineOf(points: ScreenPoint[]): ScreenPoint[] {
+  const sorted = points.toSorted((a, b) => a.x - b.x || a.y - b.y);
+  const half = (from: readonly ScreenPoint[]): ScreenPoint[] => {
+    const edge: ScreenPoint[] = [];
+    for (const point of from) {
+      while (
+        edge.length > 1 &&
+        turnOf(edge.at(-2) as ScreenPoint, edge.at(-1) as ScreenPoint, point) <= 0
+      ) {
+        edge.pop();
+      }
+      edge.push(point);
+    }
+    return edge.slice(0, -1);
+  };
+  return [...half(sorted), ...half(sorted.toReversed())];
+}
+
+/** The share of a plate that lies over an outline, judged at a grid of points on it. */
+function covered(plate: Rect, outline: readonly ScreenPoint[]): number {
+  let inside = 0;
+  for (let k = 0; k < 15; k++) {
+    const at = {
+      x: plate.x + (plate.width * (k % 5)) / 4,
+      y: plate.y + (plate.height * Math.floor(k / 5)) / 2,
+    };
+    if (outline.every((a, i) => turnOf(a, outline[(i + 1) % outline.length] ?? a, at) >= 0)) {
+      inside++;
+    }
+  }
+  return inside / 15;
+}
+
+/**
+ * A part's bounds and outline on screen, or null while any of it is behind the
+ * camera or it is folded away.
+ */
+function onScreen(
+  view: StageView,
+  model: Float32Array,
+  part: StagePart
+): { box: Rect; outline: readonly ScreenPoint[] } | null {
+  const points: ScreenPoint[] = [];
   const p = { x: 0, y: 0, depth: 0 };
   let [left, top, right, bottom] = [Infinity, Infinity, -Infinity, -Infinity];
   for (const corner of part.corners) {
@@ -175,8 +227,15 @@ function screenBox(view: StageView, model: Float32Array, part: StagePart): Rect 
     right = Math.max(right, p.x);
     top = Math.min(top, p.y);
     bottom = Math.max(bottom, p.y);
+    points.push({ x: p.x, y: p.y });
   }
-  return right - left < 4 ? null : { x: left, y: top, width: right - left, height: bottom - top };
+  if (right - left < 4) {
+    return null;
+  }
+  return {
+    box: { x: left, y: top, width: right - left, height: bottom - top },
+    outline: outlineOf(points),
+  };
 }
 
 export class HangarStageController {
@@ -568,11 +627,11 @@ export class HangarStageController {
   private tags(
     { view, poses }: HangarFrame,
     clear: Rect
-  ): { tags: Tag[]; bodies: readonly Rect[] } {
+  ): { tags: Tag[]; bodies: readonly (readonly ScreenPoint[])[] } {
     const { exploded, selectedSlot, hovered, hoverSlot, parts } = this.stage;
     const hoveredSlot = mountOf(hovered === null ? undefined : parts[hovered]);
     const nearest = new Map<LoadoutSlot, Tag & { depth: number }>();
-    const bodies: Rect[] = [];
+    const bodies: (readonly ScreenPoint[])[] = [];
     const p = { x: 0, y: 0, depth: 0 };
     const small = clear.width < 560;
     for (const [index, part] of parts.entries()) {
@@ -580,12 +639,12 @@ export class HangarStageController {
       if (!pose || part.slot === 'drone') {
         continue;
       }
-      const box = screenBox(view, pose.model, part);
-      if (box) {
-        bodies.push(box);
+      const seen = onScreen(view, pose.model, part);
+      if (seen) {
+        bodies.push(seen.outline);
       }
       const slot = mountOf(part);
-      if (slot === null || part.moduleId === null || !box) {
+      if (slot === null || part.moduleId === null || !seen) {
         continue;
       }
       const lit = hoveredSlot === slot || hoverSlot === slot || selectedSlot === slot;
@@ -608,11 +667,11 @@ export class HangarStageController {
         lit,
         name,
         label,
-        box,
+        box: seen.box,
         look: small ? (selectedSlot === null ? TAG.short : TAG.small) : TAG.large,
         // The module in hand fills the view: its name needs no line to it.
         led: selectedSlot === null,
-        plate: box,
+        plate: seen.box,
       });
     }
     return { tags: [...nearest.values()], bodies };
@@ -623,7 +682,12 @@ export class HangarStageController {
    * of the ship and of the other plates. A plate keeps its side until another
    * is clearly better, and eases to a new place rather than jumping there.
    */
-  private placeTags(tags: Tag[], bodies: readonly Rect[], clear: Rect, step: number): void {
+  private placeTags(
+    tags: Tag[],
+    bodies: readonly (readonly ScreenPoint[])[],
+    clear: Rect,
+    step: number
+  ): void {
     const ctx = this.overlay;
     const placed: Rect[] = [];
     tags.sort((a, b) => a.y - b.y);
@@ -655,7 +719,7 @@ export class HangarStageController {
         const plate = { x, y, width, height };
         const area = width * height;
         const cost =
-          bodies.reduce((sum, body) => sum + overlap(plate, body, 0), 0) / area +
+          bodies.reduce((sum, body) => sum + covered(plate, body), 0) +
           (placed.reduce((sum, other) => sum + overlap(plate, other, TAG.gap), 0) / area) * 8 +
           (Math.hypot(x + width / 2 - tag.x, y + height / 2 - tag.y) / width) * 0.35 +
           rank * 0.01 -

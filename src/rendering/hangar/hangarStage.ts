@@ -68,7 +68,7 @@ const HANGAR_MOTION = {
   /** The turntable brings a chosen module round on this one. */
   turnEaseMs: 160,
   /** A selected module fills this share of the clear rect; the hull stands round it. */
-  selectFill: 0.92,
+  selectFill: 0.8,
   /** The three-quarter view every subject arrives at. */
   homeYaw: -0.62,
   /** The opening shot: how far back the camera starts, and how far the turntable turns. */

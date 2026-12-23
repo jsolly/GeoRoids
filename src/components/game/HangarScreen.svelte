@@ -729,10 +729,6 @@
     left: 50%;
   }
   /* The name of what stands on the stage, between the two turn keys. */
-  .nameplate[hidden] {
-    display: grid;
-    visibility: hidden;
-  }
   .nameplate {
     display: grid;
     justify-items: center;
@@ -1142,10 +1138,10 @@
     .hangar-title {
       gap: 0;
     }
+    /* Beside Close, wrapping rather than losing whether refits apply here. */
     :global(.hangar-note) {
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
+      line-height: 1.2;
+      text-wrap: balance;
     }
     .hangar-tabs {
       order: 3;

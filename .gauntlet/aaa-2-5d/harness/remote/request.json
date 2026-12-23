@@ -7,15 +7,18 @@
       "minutes": 15
     }
   ],
-  "port": 4490,
+  "port": 4470,
   "stackArgs": [],
-  "command": "'node' 'play.mjs' '1'",
-  "askedAt": 1798043862033,
+  "command": "'node' 'play2.mjs' 'desktop'",
+  "askedAt": 1798043861901,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/critic-p15r4",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/critic-p3r4",
     "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/critic-p15r4",
-      "/tmp/claude-0/s/855914813762/scratchpad/critic-p15r4/live"
+      "/tmp/claude-0/s/855914813762/scratchpad/critic-p3r4",
+      "/tmp/claude-0/s/855914813762/scratchpad/critic-p3r4/live",
+      "/tmp/claude-0/s/855914813762/scratchpad/critic-p3r4/live/desktop",
+      "/tmp/claude-0/s/855914813762/scratchpad/critic-p3r4/live/desktop2",
+      "/tmp/claude-0/s/855914813762/scratchpad/critic-p3r4/live/phone2"
     ],
     "links": [
       [

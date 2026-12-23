@@ -119,7 +119,8 @@ node stack.mjs stop --client-port 4310
 `session.mjs` drives one co-op session in a single Chromium:
 
 - an **observer** pilot (recorded) in its own context: `desktop` 1440x900 at
-  DPR 1, or `phone` 390x844 at DPR 3 with `isMobile`, `hasTouch` and a phone
+  DPR 1, `wide`, the same desktop at 1600x900 for blind clips against 16:9 games
+  (only when named), or `phone` 390x844 at DPR 3 with `isMobile`, `hasTouch` and a phone
   user agent, steering and firing through real CDP touch events;
 - **wingmen** (default 2, so 3 pilots in all) in their own contexts at a small
   desktop-layout viewport, only in scenarios that show them. They mix Scout and
@@ -181,7 +182,7 @@ node capture.mjs --client-port 4310 --out ../harness-out/tow-only \
 | --- | --- | --- |
 | `--client-port N` | 4310 | Stack to play; its game server is restarted before each scenario |
 | `--out DIR` | `../harness-out/capture-<stamp>` | Output root |
-| `--profiles` | `desktop,phone` | Observer profiles |
+| `--profiles` | `desktop,phone` | Observer profiles: `desktop`, `wide` (16:9), `phone` |
 | `--scenarios` | `all` | Comma-separated names |
 | `--pilots N` | 3 | Pilots including the observer |
 | `--render-dpr` | `2` | world resolution of the observer page, held whatever the frame rate; `governed` keeps the real quality governor |
@@ -309,7 +310,7 @@ empty `VITE_WEBSOCKET_URL`) and starts its own server on `--port` (4330).
 | Option | Default | Meaning |
 | --- | --- | --- |
 | `--profiles`, `--scenarios`, `--pilots`, `--seed`, `--no-sound`, `--music` | as `capture.mjs`; scenario `mine` | What to record |
-| `--dpr N` | desktop 1, phone 2 | Device scale of the recorded page |
+| `--dpr N` | desktop and wide 1, phone 2 | Device scale of the recorded page |
 | `--settle S` | 3 | Seconds a staged scene runs before the scenario starts, so ships have finished appearing and the launch music has faded |
 | `--clip-from S` | 0 | Where the clip starts, after the settling |
 | `--clip-seconds S` | the scenario's length | Exactly this much clip: cut off or run on |

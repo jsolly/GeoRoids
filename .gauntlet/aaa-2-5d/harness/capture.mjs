@@ -14,7 +14,7 @@ import process from 'node:process';
 import { parseArgs } from 'node:util';
 import { actions } from './actions.mjs';
 import { PROFILES } from './browser.mjs';
-import { CAPTURE_OPTIONS, CAPTURE_PROFILES } from './capture-options.mjs';
+import { CAPTURE_OPTIONS, DEFAULT_PROFILES } from './capture-options.mjs';
 import {
   analyzeAudio,
   cueLogPath,
@@ -250,7 +250,7 @@ async function main() {
     maxClipS: numArg(options['max-clip-s'], 20),
     renderDpr: options['render-dpr'] ?? '2',
   };
-  const profiles = listArg(options.profiles, CAPTURE_PROFILES);
+  const profiles = listArg(options.profiles, DEFAULT_PROFILES);
   const names =
     options.scenarios === undefined || options.scenarios === 'all'
       ? ALL_SCENARIOS

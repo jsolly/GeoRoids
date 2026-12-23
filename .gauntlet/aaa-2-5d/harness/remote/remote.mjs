@@ -479,14 +479,14 @@ function knownNames(what, value, known) {
 
 async function captureJobs(options, harness, defaults) {
   const { ALL_SCENARIOS, scenarios } = await import(pathToFileURL(join(harness, 'scenarios.mjs')));
-  const { CAPTURE_PROFILES } = await captureModule(harness);
+  const { CAPTURE_PROFILES, DEFAULT_PROFILES } = await captureModule(harness);
   const all = options.scenarios === undefined || options.scenarios === 'all';
   const names = all
     ? ALL_SCENARIOS
     : knownNames('scenario', options.scenarios, Object.keys(scenarios));
   const profiles =
     options.profiles === undefined
-      ? CAPTURE_PROFILES
+      ? DEFAULT_PROFILES
       : knownNames('profile', options.profiles, CAPTURE_PROFILES);
   return profiles.flatMap((profile) =>
     names.map((scenario) => ({ id: `${profile}-${scenario}`, profile, scenario, ...defaults }))

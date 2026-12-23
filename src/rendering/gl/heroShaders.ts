@@ -23,14 +23,7 @@ import {
   SHADING_GLSL,
 } from '../scene/shading';
 import { SHIP_DETAIL_REACH } from '../scene/shipDetail';
-import {
-  KICKER_LIGHT,
-  PAINT_GLSL,
-  SCORCH_DEPTH,
-  SCORCH_GLSL,
-  SHIP_LIGHT,
-  VIVID_GLSL,
-} from '../scene/shipLight';
+import { KICKER_LIGHT, PAINT_GLSL, SHIP_LIGHT } from '../scene/shipLight';
 import { ATLAS_WIDTH, HEADER, POST_GLSL } from './glCommon';
 
 /** Side of a model's baked surface maps, in texels. */
@@ -146,7 +139,7 @@ layout(location = 1) in vec4 i_b; // base, count, bank, lift
 layout(location = 2) in vec4 i_c; // identity rgb, gloss
 layout(location = 3) in vec4 i_d; // albedo, flash, glow, alpha
 layout(location = 4) in vec4 i_e; // depth bias, assembly spread, rim strength, hero
-layout(location = 5) in vec4 i_f; // cargo fill, cargo lamp, muzzle light, lost health
+layout(location = 5) in vec4 i_f; // cargo fill, cargo lamp, muzzle light, unused
 layout(location = 6) in vec4 i_g; // callsign rgb, engine level
 uniform vec4 u_view; // center x, center y, clip units per world unit x, y
 uniform float u_time;
@@ -188,7 +181,7 @@ void main() {
     float reach = length(middle);
     local = assembleVertex(local, reach > 1e-4 ? middle / reach : vec2(0.0), i_e.y);
   }
-  vec3 p = bankVertex(local, i_b.z, i_a.w);
+  vec3 p = bankAndTurn(local, i_b.z, i_a.w);
   v_normal = t1.xyz;
   v_material = floor(t1.w + 0.001);
   v_jitter = t1.w - v_material;
@@ -206,7 +199,7 @@ void main() {
   v_eye = toModel(vec3(0.0, 0.0, 1.0), i_b.z, i_a.w);
   vec2 world = placeVertex(i_a.xy, p.xy, i_a.z);
   v_world = world;
-  v_worldNormal = orientNormal(t1.xyz, i_b.z, i_a.w);
+  v_worldNormal = bankAndTurn(t1.xyz, i_b.z, i_a.w);
   gl_Position = vec4((world - u_view.xy) * u_view.zw, 0.3 - p.z * 0.5, 1.0);
 }`;
 
@@ -236,20 +229,18 @@ ${MATERIAL_GLSL}
 ${ACCENT_GLSL}
 ${CARGO_GLSL}
 ${PAINT_GLSL}
-${VIVID_GLSL}
-${SCORCH_GLSL}
 ${BURST_LIGHT_GLSL}
 /** The shade other parts cast here: walk the height map toward the key light. */
 float keyShadow(vec3 p) {
   float shade = 0.0;
-  float step = 0.014;
-  float t = 0.016;
-  for (int i = 0; i < 18; i++) {
+  float step = 0.018;
+  float t = 0.02;
+  for (int i = 0; i < 9; i++) {
     vec3 q = p + v_key * t;
-    vec4 s = textureLod(u_surface, mapUv(q.xy), 2.0);
-    shade = max(shade, smoothstep(0.004, 0.03 + t * 0.2, s.b * HEIGHT_RANGE * s.a - q.z));
+    vec4 s = textureLod(u_surface, mapUv(q.xy), 0.0);
+    shade = max(shade, smoothstep(0.004, 0.022 + t * 0.12, s.b * HEIGHT_RANGE * s.a - q.z));
     t += step;
-    step *= 1.07;
+    step *= 1.22;
   }
   return 1.0 - shade;
 }
@@ -291,26 +282,19 @@ void main() {
   float metal = m == ${MESH_MATERIAL.metal}.0 ? 1.0 : 0.0;
   float glass = m == ${MESH_MATERIAL.glass}.0 ? 1.0 : 0.0;
   if (!lamp && glass < 0.5) {
-    base = vividPaint(base);
     // Markings: enamel in the callsign color, white stencils, amber where both lie.
     vec3 white = vec3(0.8, 0.84, 0.87);
     base = mix(base, accentPaint(v_accent.rgb, 0.08), detail.b);
-    base = mix(base, mix(white, vec3(0.95, 0.6, 0.12), detail.b), detail.g * mix(${glslFloat(SHIP_LIGHT.livery)}, 0.75, detail.b));
-    base *= 1.0 + (detail.r * 2.0 - 1.0) * ${glslFloat(SHIP_LIGHT.panel)};
+    base = mix(base, mix(white, vec3(0.95, 0.6, 0.12), detail.b), detail.g);
+    base *= detail.r * 2.0;
     // Paint rubs through to bright steel along edges and collects soot in the corners.
     float wear = surface.g * 2.0 - 1.0;
-    base = mix(base, base * 0.6 + vec3(0.36, 0.4, 0.44), clamp(wear * 0.8, 0.0, 0.34) * ${glslFloat(SHIP_LIGHT.panel)});
-    base *= 1.0 - 0.2 * clamp(-wear, 0.0, 1.0);
+    base = mix(base, base * 0.6 + vec3(0.36, 0.4, 0.44), clamp(wear * 0.8, 0.0, 0.34));
+    base *= 1.0 - 0.45 * clamp(-wear, 0.0, 1.0);
   }
-  // Lost hull is burnt into the plating, with the last of the heat round the edge of each burn.
-  float burn = lamp ? 0.0 : hullScorch(v_local.xy, v_cargo.w);
-  base *= 1.0 - ${glslFloat(SCORCH_DEPTH)} * burn;
-  gloss *= 1.0 - burn;
-  emissive += vec3(1.0, 0.36, 0.08) * burn * (1.0 - burn) * 2.2 * v_cargo.w;
   float open = surface.r;
   vec3 n = normalize(v_normal);
-  n = normalize(n + vec3((lamps.rg * 2.0 - 1.0) * 1.6 * ${glslFloat(SHIP_LIGHT.panel)} * (1.0 - glass) + formSlope(v_local.xy) * ${glslFloat(SHIP_LIGHT.form)}
-    + v_local.xy * vec2(${SHIP_LIGHT.dome.map(glslFloat).join(', ')}), 0.0));
+  n = normalize(n + vec3((lamps.rg * 2.0 - 1.0) * 1.6 * (1.0 - glass) + formSlope(v_local.xy) * ${glslFloat(SHIP_LIGHT.form)}, 0.0));
   float shadow = keyShadow(v_local);
   float lambert = max(dot(n, v_key), 0.0) * shadow;
   float facing = clamp(dot(n, v_eye), 0.0, 1.0);
@@ -318,36 +302,30 @@ void main() {
   float exposure = clamp(1.0 + v_roll * v_local.y, ${glslFloat(SHIP_LIGHT.rollFloor)}, ${glslFloat(SHIP_LIGHT.rollCeiling)});
   vec3 ambient = mix(${glslVec3(SHIP_LIGHT.ambientLow)}, ${glslVec3(SHIP_LIGHT.ambientHigh)}, facing) * open * open;
   vec3 light = (ambient + ${glslVec3(SHIP_LIGHT.key)} * ${glslFloat(SHIP_LIGHT.keyGain)} * pow(lambert, ${glslFloat(SHIP_LIGHT.keyPower)})) * exposure;
-  light += ${glslVec3(SHIP_LIGHT.key)} * ${glslFloat(SHIP_LIGHT.rollSheen)} * clamp(exposure - 1.0, 0.0, 1.0) * facing * open;
   // The warm kicker rakes the flanks the key cannot reach; flat decks never take it.
   float kick = max(dot(n, v_kicker), 0.0);
   light += ${glslVec3(SHIP_LIGHT.kicker)} * ${glslFloat(SHIP_LIGHT.kickerGain)} * kick * kick * kick * (1.0 - lambert) * open;
   vec3 color = paintShoulder(base * light * (1.0 - 0.45 * metal));
-  // A soft sheen, and one tight glint where the swelling hull faces the light: it slides over
-  // the plating as the ship turns and banks.
-  float shine = max(dot(n, h), 0.0);
-  float highlight = (pow(shine, 14.0 + 46.0 * gloss) * (0.1 + 0.5 * gloss) + pow(shine, 220.0) * gloss * ${glslFloat(SHIP_LIGHT.glint)}) * shadow;
-  vec3 mirror = surroundings(reflect(-v_eye, n)) * open * mix(0.2, 1.0, smoothstep(0.0, 0.5, lambert)) * exposure;
+  float highlight = pow(max(dot(n, h), 0.0), 14.0 + 46.0 * gloss) * (0.1 + 0.5 * gloss) * shadow;
+  vec3 mirror = surroundings(reflect(-v_eye, n)) * open * mix(0.25, 1.0, shadow) * exposure;
   float fresnel = pow(1.0 - facing, 4.0);
   color += vec3(1.0, 0.95, 0.87) * highlight;
-  color += mirror * mix(vec3(0.05 + 0.3 * fresnel), base * 0.9, metal);
+  color += mirror * mix(vec3(0.05 + 0.3 * fresnel), base * 1.25, metal);
   // Canopy: deep crew-tinted glass that glows where the key light passes through it to the far
   // side, under two crisp window reflections that slide over it as the hull turns and banks.
   if (glass > 0.5) {
     float key = dot(reflect(-v_eye, n), v_key);
     float through = smoothstep(0.75, -0.25, dot(n, v_key));
     float windows = smoothstep(0.86, 0.9, key) + 0.35 * smoothstep(0.62, 0.66, key) * smoothstep(0.76, 0.72, key);
-    color = v_identity.rgb * v_identity.rgb * (0.05 + 0.14 * through) + mirror * (0.14 + 0.7 * fresnel)
-      + vec3(1.0, 0.97, 0.92) * windows * 1.5 * (0.4 + 0.6 * shadow) + emissive;
+    color = v_identity.rgb * v_identity.rgb * (0.08 + 0.85 * through) + mirror * (0.12 + 0.7 * fresnel)
+      + vec3(1.0, 0.97, 0.92) * windows * (0.4 + 0.6 * shadow) + emissive;
   } else {
     color += emissive;
   }
   // The hull's own fire: hot spill round the bells that dies with the throttle, and the guns' flash.
-  float bells = pow(lamps.b, 1.4) * v_accent.a;
+  float bells = lamps.b * lamps.b * v_accent.a;
   vec3 flame = mix(v_accent.rgb, ${glslVec3(SHIP_LIGHT.bellHot)}, clamp(lamps.b * 1.3, 0.0, 1.0));
-  // Firelight is strong enough to show its own colour on any paint: teal glows amber, not green.
-  vec3 warmed = mix(base, vec3(dot(base, vec3(0.3, 0.5, 0.2))), 0.75);
-  color += flame * bells * (${glslFloat(SHIP_LIGHT.bellWash)} + ${glslFloat(SHIP_LIGHT.bellGain)} * warmed) * (0.3 + 0.7 * open);
+  color += flame * bells * (${glslFloat(SHIP_LIGHT.bellWash)} + ${glslFloat(SHIP_LIGHT.bellGain)} * base) * (0.3 + 0.7 * open);
   color += ${glslVec3(SHIP_LIGHT.muzzle)} * lamps.a * v_cargo.z * (${glslFloat(SHIP_LIGHT.muzzleWash)} + ${glslFloat(SHIP_LIGHT.muzzleGain)} * base);
   // A blow or a rock bursting nearby lights the plating turned toward it.
   color += burstLight(v_world, normalize(v_worldNormal), 0.0) * (base + 0.12);
@@ -445,12 +423,10 @@ void main() {
   for (int i = 1; i <= ${RIM_TAPS}; i++) {
     float reach = float(i) * ${glslFloat(1 / RIM_TAPS)};
     open += 1.0 - tile(v_uv + toward * reach).a;
-    far += 1.0 - tile(v_uv - toward * reach * 0.6).a;
+    far += 1.0 - tile(v_uv - toward * reach).a;
   }
   open *= ${glslFloat(1 / RIM_TAPS)};
-  // The warm glint lives where the outline is furthest from the key and dies out along the flanks.
-  vec2 out2 = (v_uv / u_span - 0.5) * 2.0;
-  far *= ${glslFloat(1 / RIM_TAPS)} * smoothstep(0.1, 0.75, dot(out2, -normalize(toward)));
+  far *= ${glslFloat(1 / RIM_TAPS)};
   vec3 c = h.rgb + (u_rim.rgb * open + ${glslVec3(SHIP_LIGHT.kicker)} * u_kicker * far) * h.a;
   c += texture(u_bloom, v_screen).rgb * u_bloomGain * 0.35 * h.a;
   c = screenFinish(c, v_screen, u_aspect);

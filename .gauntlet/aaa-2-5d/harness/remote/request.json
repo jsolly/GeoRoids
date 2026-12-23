@@ -1,35 +1,57 @@
 {
-  "kind": "play",
+  "kind": "run",
   "jobs": [
     {
-      "id": "play",
-      "runner": "ubuntu-24.04",
-      "minutes": 15
+      "id": "command-wide-hud-spawn-field",
+      "case": "wide-hud-spawn-field",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 50
+    },
+    {
+      "id": "command-phone-hud-spawn-field",
+      "case": "phone-hud-spawn-field",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 50
+    },
+    {
+      "id": "command-wide-deliver-crew",
+      "case": "wide-deliver-crew",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 50
+    },
+    {
+      "id": "command-phone-deliver-crew",
+      "case": "phone-deliver-crew",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 50
+    },
+    {
+      "id": "command-wide-tow-crew",
+      "case": "wide-tow-crew",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 50
+    },
+    {
+      "id": "command-phone-hud-busy",
+      "case": "phone-hud-busy",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 50
+    },
+    {
+      "id": "command-wide-hud-spill-crew",
+      "case": "wide-hud-spill-crew",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 50
+    },
+    {
+      "id": "command-wide-hud-rescue",
+      "case": "wide-hud-rescue",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 50
     }
   ],
-  "port": null,
-  "stackArgs": [],
-  "command": "'bash' 'go.sh' 'm4' 'ring'",
-  "askedAt": 1798064270116,
-  "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p2r6/tool",
-    "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/p2r6/tool"
-    ],
-    "links": [
-      [
-        "/home/user/wt-p2-ships",
-        "."
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ]
-    ]
-  },
-  "target": "2b29d3376fbd232b42b75cb96bba147885e372c0 with uncommitted edits"
+  "collect": "sout",
+  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4",
+  "askedAt": 1798064344251,
+  "target": "45035c691c9dc1e1dc1b9eb9a8d36ab2233c30c7"
 }

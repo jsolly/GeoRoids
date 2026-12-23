@@ -1,36 +1,16 @@
 {
-  "kind": "play",
+  "kind": "run",
   "jobs": [
     {
-      "id": "play",
-      "runner": "macos-15",
-      "minutes": 15
+      "id": "command-try",
+      "case": "try",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 20
     }
   ],
-  "port": 4480,
+  "stack": true,
   "stackArgs": [],
-  "command": "'node' 'play.mjs'",
-  "askedAt": 1798055798638,
-  "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/crit-hud5",
-    "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/crit-hud5",
-      "/tmp/claude-0/s/855914813762/scratchpad/crit-hud5/play"
-    ],
-    "links": [
-      [
-        "/home/user/wt-p14-hud",
-        "."
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ]
-    ]
-  },
-  "target": "e77bddf8b9df462cbcfd870addfa2de152ade37a"
+  "collect": "pout",
+  "command": "bash .gauntlet/aaa-2-5d/harness/playset.sh",
+  "target": "217718a88ef695a04765b701ebf12cb0e1a188ae"
 }

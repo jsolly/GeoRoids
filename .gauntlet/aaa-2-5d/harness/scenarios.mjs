@@ -325,6 +325,45 @@ function fieldScene(layout) {
 }
 
 export const scenarios = {
+  'title-hangar-launch': {
+    description: 'Title, hangar swap, back to the title, launch with the swapped ship.',
+    observerKit: 'scout',
+    join: 'manual',
+    steps: [
+      { action: 'wait', ms: 1500 },
+      { action: 'hangarVisit', from: 'title', tag: 'title', slot: 'engine', module: 'engine-torch' },
+      { action: 'joinCrew', skipFlyIn: false, flyInCaptures: [{ name: 'launch-a', delayMs: 250 }, { name: 'launch-b', delayMs: 500 }, { name: 'launch-c', delayMs: 700 }] },
+      { action: 'wait', ms: 1200 },
+      { action: 'capture', name: 'landed' },
+      { action: 'cruise', ms: 4000, radius: 260, captures: [{ atMs: 3000, name: 'flying' }] },
+    ],
+  },
+  'flight-hangar': {
+    description: 'In flight with two crew, open the hangar, swap the laser, leave, fly on.',
+    observerKit: 'scout',
+    wingmanKits: ['hauler', 'scout'],
+    stage: (layout) => flightScene(layout, { ringRadius: 520 }),
+    steps: [
+      { action: 'wingmen', mode: 'follow', fire: false },
+      { action: 'cruise', ms: 2500, radius: 300 },
+      { action: 'hangarVisit', from: 'flight', tag: 'flight', slot: 'engine', module: 'engine-torch' },
+      { action: 'cruise', ms: 4000, radius: 300, captures: [{ atMs: 3000, name: 'flying-on' }] },
+    ],
+  },
+  'everything': {
+    description: 'The real world with worker, spiders and a storm: mine, fly, storm on.',
+    observerKit: 'scout',
+    wingmanKits: ['hauler', 'scout'],
+    worker: true,
+    spiders: true,
+    hazard: { kind: 'meteors', endsInMs: 45_000 },
+    steps: [
+      { action: 'waitVulnerable' },
+      { action: 'wingmen', mode: 'follow', fire: true },
+      { action: 'cruise', ms: 16_000, radius: 380, fire: true, captures: [2, 5, 8, 11, 14].map((s) => ({ atMs: s * 1000, name: `storm-${s}` })) },
+    ],
+  },
+
   'title-screen': {
     description: 'Title, ship picker (both hulls), Enter Universe and the spawn fly-in.',
     observerKit: 'scout',

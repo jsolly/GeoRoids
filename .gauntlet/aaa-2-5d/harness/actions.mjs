@@ -174,6 +174,46 @@ async function hangarStill(page) {
 }
 
 export const actions = {
+  /** Open the hangar from the title or in flight, fit a module, reseat, and leave it again. */
+  async hangarVisit(ctx, step) {
+    const { observer } = ctx;
+    const { page } = observer;
+    const tag = step.tag;
+    const root = page.locator('[data-hangar]');
+    const hangarText = () => page.evaluate(() => document.querySelector('[data-hangar]')?.dataset.loadout ?? null);
+    if (step.from === 'title') {
+      await observer.press('#open-hangar');
+    } else if (observer.touch) {
+      await observer.tapElement(page.locator('#hangar-chip'));
+    } else {
+      await page.keyboard.press('KeyH');
+    }
+    await page.locator('[data-hangar]:not([data-backend=""])').waitFor({ timeout: 20_000 });
+    await sleep(1800);
+    await ctx.capture(`${tag}-open`);
+    await observer.press('[data-hangar-action="explode"]');
+    await sleep(1500);
+    await ctx.capture(`${tag}-exploded`);
+    await observer.press(`[data-hangar-slot="${step.slot}"]`);
+    await sleep(1500);
+    await ctx.capture(`${tag}-slot`);
+    const before = await hangarText();
+    await observer.press(`[data-hangar-module="${step.module}"]`);
+    await sleep(1800);
+    await ctx.capture(`${tag}-swapped`);
+    const after = await hangarText();
+    await observer.press('[data-hangar-action="assemble"]');
+    await sleep(1800);
+    await ctx.capture(`${tag}-assembled`);
+    await observer.press('#hangar-close');
+    await sleep(120);
+    await ctx.capture(`${tag}-leaving`);
+    await root.waitFor({ state: 'hidden', timeout: 10_000 });
+    await sleep(1200);
+    await ctx.capture(`${tag}-left`);
+    return { achieved: before !== after, before, after };
+  },
+
   async wait(_ctx, step) {
     await sleep(step.ms ?? 1000);
   },

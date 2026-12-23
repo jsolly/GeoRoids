@@ -130,7 +130,6 @@ const motion = shape<PlayerMotionState>({
   epoch: counter,
   mode: choice('free', 'handoff', 'carried'),
   ack: counter,
-  anchor: optional(position),
   kick: optional(kick),
 });
 const reflective = shape<Extract<AsteroidPhenomenon, { kind: 'reflective' }>>({
@@ -203,6 +202,7 @@ const entityRow = shape<ServerEntityData>({
   abilityCooldownFrames: optional(number),
   abilityRechargeFrames: optional(number),
   abilityActiveFrames: optional(number),
+  toolAck: counter,
 
   harpoonTargetId: optional((value) => value === null || string(value)),
   harpoonLatchPos: optional(position),

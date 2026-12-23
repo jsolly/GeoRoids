@@ -11,7 +11,8 @@ import { PALETTE } from '../../constants';
 import type { FallingMeteor } from '../../network/meteorField';
 import { type CollisionThreat, HEAVY_THREAT } from '../collisionCourse';
 import { PARTICLE_KIND, type ParticleKind } from './particles';
-import { rockMineralId, rockShape } from './rockMinerals';
+import { rockForms } from './rockForms';
+import { ROCK_MINERAL, rockSurface } from './rockMinerals';
 import {
   type LineLook,
   pushFloorLight,
@@ -24,8 +25,6 @@ import {
 import { hexToRgb, type Rgb } from './shading';
 
 const DANGER = hexToRgb(PALETTE.DANGER);
-/** Slag: a dark red crust, so the white-hot seams and the lit leading face carry the shape. */
-const CRUST = hexToRgb('#8A2415');
 const FLAME = hexToRgb('#FF5A1F');
 const FLAME_DEEP = hexToRgb('#FF2A2A');
 const EMBER = hexToRgb('#FFC078');
@@ -73,8 +72,6 @@ function hashId(id: string): number {
 function emptyKnot(): RibbonKnot {
   return { x: 0, y: 0, nx: 0, ny: 0, halfWidth: 0, heat: 0, r: 0, g: 0, b: 0, alpha: 0 };
 }
-
-const ROUND: readonly number[] = Array.from({ length: 11 }, () => 1);
 
 export class MeteorScene {
   private readonly bursts: { x: number; y: number; nx: number; ny: number }[] = [];
@@ -254,18 +251,15 @@ export class MeteorScene {
       this.tail(frame, x, y, ux, uy, seed);
       const flicker = Math.sin(frame.time * 31 + seed) * Math.sin(frame.time * 17 + seed * 2);
       const spin = (seed % 2 === 0 ? 1 : -1) * BODY.spinPerSecond;
-      pushRock(frame, x, y, METEOR.radius, frame.time * spin + seed, ROUND, seed, {
-        mineral: SLAG,
-        identity: CRUST,
-        gloss: 0.35,
-        albedo: 0.75,
-        glow: 1.6,
+      pushRock(frame, x, y, METEOR.radius, frame.time * spin + seed, {
+        // Cracked but whole: the outline is the size that hits.
+        form: rockForms.rock(seed, ROCK_MINERAL.slag, 0, 0),
+        mineral: ROCK_MINERAL.slag,
+        seed,
+        glow: rockSurface(ROCK_MINERAL.slag).core,
         lift: 0.5,
         damage: BODY.cracks,
         heat: BODY.heat + BODY.flicker * flicker,
-        vertices: 11,
-        lump: SLAG_SHAPE.lump,
-        stretch: 0,
       });
       // The face it falls on is the hottest: a bow of light just inside the hit size.
       const side = 0.62;
@@ -498,9 +492,6 @@ export class MeteorScene {
   }
 }
 
-/** Rubble's chunked relief, in the crust's own colour. */
-const SLAG = rockMineralId('rubble');
-const SLAG_SHAPE = rockShape(SLAG);
 const BOW = {
   color: WHITE_HOT,
   halfWidth: 2.4,

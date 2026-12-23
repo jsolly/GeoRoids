@@ -258,13 +258,12 @@ export interface PlayerMotionState {
   epoch: number;
   /**
    * Who moves the hull. `free`: its browser flies it. `handoff`: a new epoch
-   * put it at `anchor` with this row's velocity, and its browser flies on from
+   * put it at this row's position and velocity, and its browser flies on from
    * there; the first pose it accepts makes it `free`. `carried`: the server
    * moves it along a contour bridge or a furnace pipe, and no pose is read.
    */
   mode: 'free' | 'handoff' | 'carried';
   ack: number;
-  anchor?: Position;
   /**
    * Every velocity kick the server gave this hull in the current epoch, summed:
    * a hull bump or a surge ring. The pilot's browser adds the part it has not
@@ -655,6 +654,12 @@ export interface ServerEntityData {
   /** The whole length of the running recharge, whichever tool started it. */
   abilityRechargeFrames?: number;
   abilityActiveFrames?: number;
+  /**
+   * The last tool command (`toolSequence`) the server read from this pilot's socket, done or
+   * refused: 0 before any. A row that names an older one than the pilot's page sent last holds
+   * the timers from before it.
+   */
+  toolAck: number;
 
   harpoonTargetId?: string | null;
   harpoonLatchPos?: Position;
@@ -719,10 +724,22 @@ export type ClientWireMessage =
   | { type: 'snapshotResync'; data: EmptyData | { atlas: 'reset' } }
   | { type: 'leave'; data: EmptyData }
   | { type: 'crewAction'; id: string; data: CrewAction }
-  | { type: 'useAbility'; id: string; data: EmptyData }
+  /**
+   * `toolSequence` numbers every command that uses or changes the ship's tool, from 1 on each
+   * joined socket; the pilot's row answers with the last one read (`toolAck`).
+   */
+  | { type: 'useAbility'; id: string; data: { toolSequence: number } }
   | { type: 'chargeWeapon'; id: string; data: { action: WeaponChargeAction } }
-  | { type: 'setHaulerUtility'; id: string; data: { utilityId: HaulerUtilityId } }
-  | { type: 'setScoutUtility'; id: string; data: { utilityId: ScoutUtilityId } }
+  | {
+      type: 'setHaulerUtility';
+      id: string;
+      data: { utilityId: HaulerUtilityId; toolSequence: number };
+    }
+  | {
+      type: 'setScoutUtility';
+      id: string;
+      data: { utilityId: ScoutUtilityId; toolSequence: number };
+    }
   | { type: 'buyStoreItem'; id: string; data: { offerId: string } }
   | { type: 'setLoadout'; id: string; data: { loadout: ShipLoadout } }
   | { type: 'travelFurnace'; id: string; data: { destinationId: string } }
@@ -743,6 +760,12 @@ export type ClientGameplayMessage = Extract<
       | 'travelFurnace'
       | 'snapshotResync';
   }
+>;
+
+/** The commands that use or change the ship's tool. */
+export type ClientToolMessage = Extract<
+  ClientGameplayMessage,
+  { type: 'useAbility' | 'setHaulerUtility' | 'setScoutUtility' }
 >;
 
 /** One newly accepted ship shot; snapshots remain silent on join/reconnect. */

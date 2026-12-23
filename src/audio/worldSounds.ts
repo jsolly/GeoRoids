@@ -4,9 +4,15 @@
 import { ROID } from '../../shared/constants/gameplay';
 import { IMPACT } from '../../shared/physics/impact';
 import type { AsteroidMaterial, ImpactEvent, Position } from '../../shared-types';
-import { rockBreakHoldMs } from '../constants/rock-break';
 import { getRunningMixer } from './audioRuntime';
 import { holdBandForDelivery, playStinger } from './music';
+import {
+  forgetWornRock,
+  noteContact,
+  noteRockWorn,
+  resetRockLoops,
+  updateRockLoops,
+} from './rockLoops';
 import { playCue } from './soundEngine';
 
 interface RockDestruction {
@@ -26,7 +32,7 @@ interface RockDestruction {
  * a little over the attach rung, and earns no stinger: in a crew of three the
  * pilot's own breaks stay in front and a wingman's read as company.
  */
-const WING_BREAK_DB = -5;
+const WING_BREAK_DB = -3.5;
 /** Rocks remembered by who chipped them last; past this the oldest is forgotten. */
 const SHOOTER_MEMORY = 256;
 /** Whether the local pilot landed the last chip on each rock still in the field. */
@@ -69,8 +75,7 @@ const FRAME_PERIOD_SMOOTHING = 0.2;
  */
 const PRESENT_SHARE = 0.9;
 let lastFrameAt: number | null = null;
-/** Time between the last two frames, ms, and its running average. */
-let frameGapMs = 0;
+/** Running average of the time between frames, ms. */
 let framePeriodMs = 1000 / 60;
 
 /**
@@ -86,21 +91,11 @@ function framePresentationDelay(): number {
   return Math.max(0, (PRESENT_SHARE * framePeriodMs) / 1000 - output);
 }
 
-/**
- * Seconds from this frame, the first to draw a break, to the one that draws
- * its burst: the scene's own hold (`rockBreakHoldMs`) rounded up to whole
- * frames, so the blast lands with the burst at any frame rate.
- */
-function burstDelay(): number {
-  const frames = Math.ceil(rockBreakHoldMs(frameGapMs) / framePeriodMs);
-  return (frames * framePeriodMs) / 1000;
-}
-
 /** Voice every sound held for this frame; called once the frame's scene is built. */
 export function flushFrameSounds(now: number): void {
-  frameGapMs = lastFrameAt === null ? 0 : now - lastFrameAt;
-  if (lastFrameAt !== null && frameGapMs < FRAME_GAP_MAX_MS) {
-    framePeriodMs += (frameGapMs - framePeriodMs) * FRAME_PERIOD_SMOOTHING;
+  const gap = lastFrameAt === null ? null : now - lastFrameAt;
+  if (gap !== null && gap < FRAME_GAP_MAX_MS) {
+    framePeriodMs += (gap - framePeriodMs) * FRAME_PERIOD_SMOOTHING;
   }
   lastFrameAt = now;
   const due = frameSounds.splice(0);
@@ -110,6 +105,7 @@ export function flushFrameSounds(now: number): void {
     }
   }
   frameBreaks.length = 0;
+  updateRockLoops(now);
 }
 
 /** Forget chip owners and held sounds when a game session starts or ends. */
@@ -117,6 +113,7 @@ export function resetWorldSounds(): void {
   chippedByPilot.clear();
   frameSounds.length = 0;
   frameBreaks.length = 0;
+  resetRockLoops();
   lastFrameAt = null;
   framePeriodMs = 1000 / 60;
 }
@@ -134,6 +131,9 @@ interface RockChip {
 /** A chip landed on a rock that held; voiced on the frame that draws its flash. */
 export function playRockChip(chip: RockChip, now: number): void {
   noteRockChip(chip.asteroidId, chip.own);
+  if (chip.wear !== undefined) {
+    noteRockWorn({ ...chip, wear: chip.wear }, now);
+  }
   frameSounds.push({
     queuedAt: now,
     play: () =>
@@ -150,6 +150,7 @@ export function playRockChip(chip: RockChip, now: number): void {
 export function playRockDestroyed(event: RockDestruction, now: number): void {
   const own = chippedByPilot.get(event.asteroidId) === true;
   chippedByPilot.delete(event.asteroidId);
+  forgetWornRock(event.asteroidId);
   frameBreaks.push({ x: event.at.x, y: event.at.y });
   frameSounds.push({
     queuedAt: now,
@@ -175,7 +176,6 @@ function voiceRockDestroyed(event: RockDestruction, own: boolean): void {
     ...(material ? { material } : {}),
     intensity,
     delaySeconds,
-    burstSeconds: burstDelay(),
     ...(front ? {} : { levelDb: WING_BREAK_DB }),
   });
   if (event.towed === true) {
@@ -267,8 +267,9 @@ export function playShipDestroyed(at: Position, local: boolean): void {
   }
 }
 
-/** Rock-on-rock contacts gentler than this (speed change, px per tick) stay silent. */
-const ROCK_KNOCK_SPEED = 0.3;
+/** Contacts gentler than these (speed change, px per tick) never knock: they only feed a scrape. */
+const ROCK_KNOCK_SPEED = 0.5;
+const HULL_KNOCK_SPEED = 0.35;
 
 /** How far the gentlest clatter between loose rocks sits under the hardest, dB. */
 const CLATTER_RANGE_DB = 9;
@@ -278,8 +279,10 @@ const CLATTER_RANGE_DB = 9;
  * The hardest blow to a hull or towed cargo knocks by its force (a crushing
  * blow at full weight) and the hardest clash between loose rocks clatters
  * quietly, fainter the gentler it was; the rest of the batch is left to the
- * picture. They wait for the frame that draws them, where a rock breaking at
- * the same spot swallows its own knock.
+ * picture. A contact that goes on at the same spot is a rub: one scrape
+ * carries it (`rockLoops.ts`), so grinding along a rock is a single sound
+ * rather than a run of knocks. They wait for the frame that draws them, where
+ * a rock breaking at the same spot swallows its own knock.
  */
 export function playImpacts(impacts: readonly ImpactEvent[], now: number): void {
   let knock: ImpactEvent | undefined;
@@ -298,15 +301,21 @@ export function playImpacts(impacts: readonly ImpactEvent[], now: number): void 
     } else if (impact.kinds.some((kind) => kind !== 'rock')) {
       knock =
         knock && (knock.smash || (!impact.smash && knock.speed >= impact.speed)) ? knock : impact;
-    } else if (impact.speed >= ROCK_KNOCK_SPEED) {
+    } else {
       clatter = clatter && clatter.speed >= impact.speed ? clatter : impact;
     }
   }
-  for (const [cue, impact] of [
-    ['impact', knock],
-    ['rock-knock', clatter],
+  // The pilot's own contact is the one that may rub; loose rocks only when nothing touches the ship.
+  const pressing = knock ?? clatter;
+  const rubs =
+    pressing !== undefined && !pressing.smash
+      ? noteContact(pressing.position, pressing.speed / IMPACT.HULL_CRUSH, now)
+      : false;
+  for (const [cue, impact, floor] of [
+    ['impact', knock, HULL_KNOCK_SPEED],
+    ['rock-knock', clatter, ROCK_KNOCK_SPEED],
   ] as const) {
-    if (impact) {
+    if (impact && (impact.smash || impact.speed >= floor) && !(rubs && impact === pressing)) {
       frameSounds.push({ queuedAt: now, play: () => voiceKnock(cue, impact) });
     }
   }

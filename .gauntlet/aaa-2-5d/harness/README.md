@@ -320,8 +320,9 @@ log, `<profile>/frames/`, and beside them `<scenario>.wav` (the sound before
 AAC) and `<scenario>.frames.jsonl` (each frame's world step, ships, rocks,
 bolts and picture hash). `stepped.json` has one report per run; its
 `clip.motion` says whether time ran evenly: `worldSteps` must be `[1]`,
-`samePicture` counts frames equal to the one before, and `boltStepsOff` counts
-bolt moves more than 10 % off the usual step.
+`samePicture` counts frames equal to the one before, and `unevenBoltSteps`
+lists each bolt move more than 10 % off that bolt's last one (a bounce shows
+there too).
 
 Two takes of one command decode to the same pictures (compare `clip.decoded`).
 Their sound does not match bit for bit: samples differ by a few parts in

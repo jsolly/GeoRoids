@@ -2,14 +2,21 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command",
+      "id": "command-desktop",
+      "case": "desktop",
       "runner": "ubuntu-24.04-arm",
-      "minutes": 25
+      "minutes": 40
+    },
+    {
+      "id": "command-phone",
+      "case": "phone",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
     }
   ],
   "stack": false,
   "stackArgs": [],
   "collect": "sout",
-  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles desktop --scenarios mine --clip-seconds 1",
+  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles $REMOTE_CASE --scenarios mine",
   "target": "b1a0433893fd6e2e6ae3157a39731f0527f708d0"
 }

@@ -1,7 +1,7 @@
 /* @vitest-environment node */
 import assert from 'node:assert/strict';
 import { expect, it as test } from 'vitest';
-import { SHIP } from '../../shared/constants/gameplay';
+import { GAME, SHIP } from '../../shared/constants/gameplay';
 import { CONTOUR_LOCK, contourLockDistance, contourRailVelocity } from '../../shared/contourLock';
 import { SHIP_CONTACT } from '../../shared/physics/shipContact';
 import { TOW_SPRING } from '../../shared/physics/towSpring';
@@ -610,6 +610,28 @@ test('A pilot who locks a rail just as the network holds their poses for a secon
   expect(client.epochs.size).toBe(1);
 });
 
+test('A pilot riding a rail while the network holds their poses for four seconds keeps the ride when they all land', async () => {
+  const seed = 43;
+  ensureTerrain(seed);
+  const { at, rail } = westboundRail({ x: -6200, y: 6000 });
+  const world = await testWorld({
+    seed,
+    scene: { pilots: [{ name: 'Scout', kit: 'scout', at }], rocks: [], joinProtection: false },
+  });
+  const scout = world.pilot('Scout');
+  const client = new PredictingClient(scout, await scout.frame(), ONE_WAY_FRAMES);
+  await flyTogether(world, [client], 30, () => face(Math.PI));
+  expect(client.lockContour()).toEqual(rail);
+  await flyTogether(world, [client], 60, () => cruise(Math.PI));
+  // The page keeps painting and flying; one lost segment holds everything it sends, far longer
+  // than the second a page may owe after a stall of its own.
+  client.losePose(4 * GAME.FPS);
+  await flyTogether(world, [client], 6 * GAME.FPS, () => cruise(Math.PI));
+
+  expect(client.epochs.size).toBe(1);
+  expect(actor(latestFrame(scout), scout.id).contourLock).toEqual(rail);
+});
+
 test('A pilot knocked off a rail whose page then hangs for five seconds is put back once, however long they take to answer', async () => {
   const seed = 43;
   ensureTerrain(seed);
@@ -649,6 +671,42 @@ test('A pilot knocked off a rail whose page then hangs for five seconds is put b
   expect(row.playerMotion?.mode).toBe('free');
   expect(gap(row.position, hull.position)).toBeGreaterThan(50);
   expect(client.epochs.size).toBe(2);
+});
+
+test('A pilot knocked off a rail while their page is behind is put back once, then flies the steps it owes', async () => {
+  // The page paints twice: past a rock whose news the network still holds, then, just after the
+  // server read those poses and threw the hull clear, everything it has owed since.
+  for (const { oneWay, paintEvery, heldFor } of [
+    { oneWay: 2, paintEvery: 40, heldFor: 54 },
+    { oneWay: ONE_WAY_FRAMES, paintEvery: 40, heldFor: 55 },
+  ]) {
+    const seed = 43;
+    ensureTerrain(seed);
+    const { at, rail } = westboundRail({ x: -6200, y: 6000 });
+    const world = await testWorld({
+      seed,
+      scene: { pilots: [{ name: 'Scout', kit: 'scout', at }], rocks: [], joinProtection: false },
+    });
+    const scout = world.pilot('Scout');
+    const client = new PredictingClient(scout, await scout.frame(), oneWay);
+    await flyTogether(world, [client], 30, () => face(Math.PI));
+    expect(client.lockContour()).toEqual(rail);
+    await flyTogether(world, [client], 75, () => cruise(Math.PI));
+    client.labour(paintEvery);
+    client.stall(paintEvery + 3);
+    client.losePose(heldFor);
+    world.addRock({
+      id: 'loose',
+      material: 'rubble',
+      size: 15,
+      at: alongRail(client.ship.position, rail, 70),
+    });
+    await flyTogether(world, [client], 200, () => cruise(Math.PI));
+
+    const delay = `${oneWay} frames away`;
+    expect(actor(latestFrame(scout), scout.id).contourLock ?? null, delay).toBeNull();
+    expect(client.epochs.size, delay).toBe(2);
+  }
 });
 
 test('A pilot who rides a rail into a rock drifting across it bounces off on their own screen and is never put back', async () => {

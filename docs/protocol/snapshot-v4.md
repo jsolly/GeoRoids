@@ -130,6 +130,11 @@ browser before it heard of a new epoch are dropped without counting as a
 rejection. The server waits for the answer as long as it takes: the row stands in
 every snapshot, so a page that hung needs no second epoch.
 
+An epoch that stops a hull in flight, on a blow or a refused pose, keeps the
+travel the pilot has earned and not flown: a page that was behind when it opened
+flies every step it owes from the new row at once. Only an epoch that places the
+hull afresh (a ride, a respawn, a new socket) starts the account over.
+
 Travel is credited in simulation steps, each worth what the pose that spends it
 may fly in one, so steps held back in free flight carry a hull along the faster
 rail it has locked since.
@@ -199,13 +204,16 @@ bounce comes at the end of its step, so the next step flies it whole and it
 fades from there; a page that opens an epoch or comes back on a new socket flies
 on from the row's velocity the same way. Pose ticks would not do: a browser that
 has just measured its latency stamps its next step many ticks on. A lost segment
-holds every pose behind it, so that count may trail server time, by at most
-`SHIP_CONTACT.MAX_REWIND_TICKS`; displacement credit still runs on server time.
+holds every pose behind it, so that count may trail server time for as long as a
+link can hold them; displacement credit still runs on server time.
 Travel credited across a hold that its released poses have not yet spent stays
-in a reserve, bounded by one gap's catch-up, for 150 ms after it was last earned
-or drawn on, and a later hold's release keeps it: under loss one hold often
-follows another, and the second releases poses flown during the first gap. A
-pilot who hovers never draws on it, so it expires and cannot be spent on a jump
+in a reserve, bounded by the 6 s a live link can hold them
+(`CONNECTION_STALE_TIMEOUT_MS`), for 150 ms after it was last earned or drawn
+on, and a later hold's release keeps it: under loss one hold often follows
+another, and the second releases poses flown during the first gap. A pilot who
+hovers never draws on it, so it expires and cannot be spent on a jump; nor can a
+silence, since one pose alone spends at most the lead and the 60 steps a page
+flies at once after a stall
 (`tests/server/player-motion-cross-real-sockets.test.ts`, and the saved replay
 of a pilot riding a current through lost segments).
 

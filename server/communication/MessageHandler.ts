@@ -604,8 +604,8 @@ export class MessageHandler {
       );
     }
     // Only the first pose after a block carries its credit, so this fires once per
-    // stall: blocked time beyond the one-second client-silence cap
-    // (MAX_TICK_DEBT_MS) was credited and let the pose through.
+    // stall: the loop was blocked for longer than it can catch up on
+    // (MAX_TICK_DEBT_MS), and the time was credited to the pilot.
     if (outcome.ok && outcome.blockedMs >= MAX_TICK_DEBT_MS) {
       logger.warn('STATE', 'motion_blocked_time_credited', {
         releaseId: SERVER_RELEASE_ID,

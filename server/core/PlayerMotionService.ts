@@ -11,10 +11,15 @@ import {
   contourRailVelocity,
   isContourLockState,
 } from '../../shared/contourLock';
-import { GAME_TICK_MS, MAX_CATCH_UP_TICKS, MAX_TICK_DEBT_MS } from '../../shared/gameClock';
+import { GAME_TICK_MS, MAX_CATCH_UP_TICKS } from '../../shared/gameClock';
 import { navigationCaptureRadius } from '../../shared/navigationSalvage';
 import { SHIP_CONTACT } from '../../shared/physics/shipContact';
-import { capMotionVelocity, finiteMotionVector, PLAYER_MOTION } from '../../shared/playerMotion';
+import {
+  CONNECTION_STALE_TIMEOUT_MS,
+  capMotionVelocity,
+  finiteMotionVector,
+  PLAYER_MOTION,
+} from '../../shared/playerMotion';
 import { clearHaulerLatch } from '../../shared/shipAbilities';
 import { hullRadiusForKit } from '../../shared/shipKits';
 import { TERRAIN } from '../../shared/terrainConfig';
@@ -266,10 +271,13 @@ const MAX_UNFELT_KICKS = 64;
  * another: a lost segment holds every pose behind it, and the next hold can
  * release a run of poses flown during the first gap more than this window
  * later. So a release keeps the unspent credit, and every pose that draws on
- * it restarts its clock. Held credit never exceeds the catch-up a single gap
- * may earn.
+ * it restarts its clock. Held credit never exceeds what a live link can hold
+ * (`LINK_HOLD_FRAMES`).
  */
 const BURST_CREDIT_MS = PLAYER_MOTION.poseLeadFrames * GAME_TICK_MS;
+
+/** The most steps a pilot's poses can be flown for while one hold keeps them from the server. */
+const LINK_HOLD_FRAMES = CONNECTION_STALE_TIMEOUT_MS / GAME_TICK_MS;
 
 /**
  * The fastest a hull at `velocity` goes while `kicks` land on it one after
@@ -632,11 +640,17 @@ export class PlayerMotionService {
    * mode `free` again and needs no snapshot back, so the flight resumes once,
    * without waiting out a round trip. A `carried` hull stays the server's
    * until its ride opens the next epoch.
+   *
+   * A hull placed afresh, by a ride, a new life or a new socket, starts with
+   * `travel` steps to fly. One stopped in flight, by a blow or a refused pose,
+   * passes none and keeps the travel it has earned and not flown, no more and
+   * no less: its page may still be behind, and flies the steps it owes from
+   * the new epoch the moment it paints.
    */
   private handoff(
     session: Session,
     now: number,
-    poseCredit: number = PLAYER_MOTION.poseLeadFrames,
+    travel?: number,
     mode: 'handoff' | 'carried' = 'handoff'
   ): void {
     delete session.actor.contourTransit;
@@ -649,12 +663,19 @@ export class PlayerMotionService {
     session.ack = 0;
     this.flyFromRow(session);
     session.epochAt = now;
-    session.poseAt = now;
-    session.poseCredit = Math.min(poseCredit, PLAYER_MOTION.poseLeadFrames);
-    session.burstCredit = 0;
-    session.burstAt = now;
+    if (travel !== undefined) {
+      this.grantTravel(session, now, travel);
+    }
     session.actor.thrusting = false;
     this.publish(session);
+  }
+
+  /** Forget the travel earned so far: the hull may fly `steps`, and what passes from `now`. */
+  private grantTravel(session: Session, now: number, steps: number): void {
+    session.poseAt = now;
+    session.poseCredit = steps;
+    session.burstCredit = 0;
+    session.burstAt = now;
   }
 
   /** Call on authoritative death/respawn even if both occur between service ticks. */
@@ -671,7 +692,7 @@ export class PlayerMotionService {
       this.legalSpeed(session.actor)
     );
     this.clearHarpoon(session.actor);
-    this.handoff(session, now);
+    this.handoff(session, now, PLAYER_MOTION.poseLeadFrames);
   }
 
   private removeSession(session: Session): void {
@@ -792,12 +813,12 @@ export class PlayerMotionService {
       session.hopCount >= CONTOUR_BRIDGE.hopLimit &&
       now - session.hopAt < CONTOUR_BRIDGE.comboWindowMs
     ) {
-      this.handoff(session, now, session.poseCredit);
+      this.handoff(session, now);
       return { ok: false, error: 'Contour hop combo must settle before another jump' };
     }
     const contour = candidate ? this.contourPoseRejection(session, pose, candidate) : null;
     if (contour) {
-      this.handoff(session, now, session.poseCredit);
+      this.handoff(session, now);
       return { ok: false, error: 'Movement left its authoritative contour rail', contour };
     }
     // A contact this pose shows is repeated against the server's own rocks.
@@ -831,12 +852,12 @@ export class PlayerMotionService {
     // Velocity itself still uses the local ceiling above.
     const travelSpeed = this.maximumTravelSpeed(session.actor, candidate !== null);
     const elapsedMs = now - session.poseAt;
-    // Client silence is capped at the client's own bounded catch-up so it
-    // cannot bank an arbitrary jump. Time the server loop spent blocked is
-    // credited in full: the client kept flying and reporting, and nothing it
-    // sent could be read until the block ended.
+    // A silence counts for as long as a live link can hold a pilot's poses: the
+    // browser flew every step of it and keeps sending until it gives the link
+    // up. Time the server loop spent blocked is credited in full: nothing the
+    // client sent could be read until the block ended.
     const blockedMs = this.blockedMsBetween(session.poseAt, now);
-    const creditedMs = Math.min(MAX_TICK_DEBT_MS, elapsedMs - blockedMs) + blockedMs;
+    const creditedMs = Math.min(CONNECTION_STALE_TIMEOUT_MS, elapsedMs - blockedMs) + blockedMs;
     const elapsedFrames = (creditedMs * GAME.FPS) / 1000;
     const blockedFrames = (blockedMs * GAME.FPS) / 1000;
     // A pose after a silence longer than the jitter window is a hold releasing.
@@ -844,11 +865,15 @@ export class PlayerMotionService {
     if (!released && now - session.burstAt > BURST_CREDIT_MS) {
       session.burstCredit = 0;
     }
-    const reserveCap = Math.max(session.burstCredit, MAX_CATCH_UP_TICKS + blockedFrames);
+    const reserveCap = Math.max(session.burstCredit, LINK_HOLD_FRAMES + blockedFrames);
     // Spend elapsed travel before capping unused jitter credit. Capping first
     // rejects ordinary flight whenever updates are more than 150 ms apart.
     const steps = session.poseCredit + Math.min(reserveCap, session.burstCredit + elapsedFrames);
-    const credit = steps * travelSpeed;
+    // Each held pose spends the step it flew. One pose alone spends at most what
+    // a page flies at once after a stall, so a silence cannot be spent on a jump.
+    const credit =
+      Math.min(steps, PLAYER_MOTION.poseLeadFrames + MAX_CATCH_UP_TICKS + blockedFrames) *
+      travelSpeed;
     const velocity = Math.hypot(pose.velocity.x, pose.velocity.y);
     const displacement = Math.hypot(
       pose.position.x - session.actor.position.x,
@@ -888,10 +913,10 @@ export class PlayerMotionService {
           });
     if (failed) {
       session.actor.velocity = capMotionVelocity(session.actor.velocity, speed);
-      // A fresh epoch makes the client adopt the last accepted pose. Preserve
-      // the earned budget so rejected commands cannot mint more movement credit.
+      // A fresh epoch makes the client adopt the last accepted pose. It keeps
+      // the earned budget, so rejected commands cannot mint more movement credit.
       const mode = session.mode;
-      this.handoff(session, now, steps);
+      this.handoff(session, now);
       return {
         ok: false,
         error: 'Enhanced movement exceeds its server-time envelope',
@@ -913,8 +938,8 @@ export class PlayerMotionService {
     // the first one must not be the only pose able to spend the gap they were
     // held for. Excess above the lead stays for one jitter window; its clock
     // starts when the excess first appears, at each hold's release, and
-    // whenever a pose draws on it. Growth is bounded by the client's catch-up
-    // plus any blocked server time this pose was credited; a reserve already
+    // whenever a pose draws on it. Growth is bounded by what a live link can
+    // hold plus any blocked server time this pose was credited; a reserve already
     // earned carries over until it is spent or expires.
     const excess = Math.min(reserveCap, remaining - session.poseCredit);
     if (excess > 0 && (session.burstCredit <= 0 || released || excess < session.burstCredit)) {
@@ -1080,11 +1105,8 @@ export class PlayerMotionService {
     session.mode = 'free';
     session.ack = 0;
     this.flyFromRow(session);
-    session.poseAt = now;
     session.epochAt = now;
-    session.poseCredit = PLAYER_MOTION.poseLeadFrames;
-    session.burstCredit = 0;
-    session.burstAt = now;
+    this.grantTravel(session, now, PLAYER_MOTION.poseLeadFrames);
   }
 
   private placeFixtureSession(session: Session, position: Position, now: number): boolean {
@@ -1113,7 +1135,8 @@ export class PlayerMotionService {
       if (blow) {
         actor.velocity = { x: actor.velocity.x + blow.x, y: actor.velocity.y + blow.y };
       }
-      this.handoff(session, now, session.poseCredit);
+      // A bridge was flying the hull, so its page owes no steps of its own.
+      this.handoff(session, now, actor.contourTransit ? 0 : undefined);
     } else if (blow) {
       this.kick(actorId, now, blow);
     }
@@ -1328,7 +1351,7 @@ export class PlayerMotionService {
       const alive = this.alive(session.actor);
       if (alive !== session.wasAlive) {
         session.wasAlive = alive;
-        this.handoff(session, now);
+        this.handoff(session, now, PLAYER_MOTION.poseLeadFrames);
       }
       this.publish(session);
     }

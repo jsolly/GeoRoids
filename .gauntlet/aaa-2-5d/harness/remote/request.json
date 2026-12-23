@@ -2,33 +2,21 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-trace1",
-      "case": "trace1",
+      "id": "command-take-c",
+      "case": "take-c",
       "runner": "macos-15",
-      "minutes": 30
+      "minutes": 45
     },
     {
-      "id": "command-trace2",
-      "case": "trace2",
+      "id": "command-take-d",
+      "case": "take-d",
       "runner": "macos-15",
-      "minutes": 30
-    },
-    {
-      "id": "command-bare1",
-      "case": "bare1",
-      "runner": "macos-15",
-      "minutes": 30
-    },
-    {
-      "id": "command-bare2",
-      "case": "bare2",
-      "runner": "macos-15",
-      "minutes": 30
+      "minutes": 45
     }
   ],
   "stack": false,
   "stackArgs": [],
   "collect": "sout",
-  "command": "case $REMOTE_CASE in trace*) export PROBE_TRACE=1;; esac; export PROBE_OUT=$PWD/sout/probe; mkdir -p $PROBE_OUT; i=0; while [ $SECONDS -lt 1250 ]; do i=$((i+1)); node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout/$i --profiles wide --scenarios hangar --settle 4; done; true",
-  "target": "0f8171519543233edd0fecdef795ddca1ecffaac"
+  "command": "set -e; H=.gauntlet/aaa-2-5d/harness; S=\"node $H/stepped.mjs --checkout . --settle 4\"; if [ $REMOTE_CASE = take-c ]; then $S --out sout --profiles desktop,phone --scenarios mine-damage; else $S --out sout/with --profiles desktop --scenarios satellite --music off; sed -i.bak \"s/, satellite: true }/ }/\" $H/scenarios.mjs; if cmp -s $H/scenarios.mjs $H/scenarios.mjs.bak; then echo \"sed changed nothing\"; exit 1; fi; $S --out sout/without --profiles desktop --scenarios satellite --music off; fi",
+  "target": "f7d1bd528183bb1c29aad082bc8cc90a25303b4c"
 }

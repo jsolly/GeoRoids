@@ -374,7 +374,9 @@ AAC, 32-bit float) and `<scenario>.frames.jsonl` (each frame's world step, ships
 staged rocks' health, bolts and picture hash). `stepped.json` has one report per
 run. Its `clip.crewMining` counts the hits each wingman's rock took, with the
 clip frames of the first and last and the longest wait between two; `broke` must
-be `null`. Its `clip.motion` says whether time ran evenly: `worldSteps` (the server) and
+be `null`. (In `hud-busy` the wingmen stop mining when the storm comes and fly off, so
+there a rock one of them rams after its `lastHit` is no fault.)
+Its `clip.motion` says whether time ran evenly: `worldSteps` (the server) and
 `clientSteps` (the page's simulation) must be `[1]`,
 `samePicture` counts frames equal to the one before, and `unevenBoltSteps`
 lists each bolt move more than 10 % off that bolt's last one. With both steps

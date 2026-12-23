@@ -213,7 +213,7 @@ function orePod(s: Solid, filled: PodFill): void {
     }
   });
   // Side walls: three pressed panels a side in a steel frame, their inner faces ribbed.
-  s.pair((side) => {
+  s.pair(() => {
     for (const x of [-0.42, 0, 0.42]) {
       s.box([x, hy, 0.24], [0.36, 0.035, 0.28], enamel, { bevel: 0.016 });
       s.box([x, hy + 0.02, 0.24], [0.27, 0.018, 0.19], x === 0 ? bone : carbon, { bevel: 0.009 });
@@ -224,8 +224,7 @@ function orePod(s: Solid, filled: PodFill): void {
       s.bolts([x - 0.155, hy + 0.0175, 0.13], [x + 0.155, hy + 0.0175, 0.13], PORT, 4, 0.0085);
       s.box([x, hy - 0.022, 0.24], [0.3, 0.014, 0.2], mech, { bevel: 0.005 });
     }
-    // `pair` mirrors, so the far side's lettering is written the other way to read right.
-    label(s, 'ORE', [0, hy + 0.0295, 0.25], side === 1 ? AFT : FORE, PORT, 0.075);
+    label(s, 'ORE', [0, hy + 0.0295, 0.25], AFT, PORT, 0.075);
     for (const x of [-0.21, 0.21]) {
       s.box([x, hy + 0.006, 0.24], [0.055, 0.075, 0.36], steel, { bevel: 0.013 });
       s.bolts([x, hy + 0.044, 0.12], [x, hy + 0.044, 0.36], PORT, 3, 0.011, mech);

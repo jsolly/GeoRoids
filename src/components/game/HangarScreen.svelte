@@ -1340,10 +1340,38 @@
     .module-card .module-role {
       display: none;
     }
-    /* Every system on one phone screen, under the ship. */
+    /*
+     * Every system on one phone screen, under the ship: the bars name themselves, so the
+     * heading goes, and each figure stands beside its name.
+     */
+    .systems .panel-label,
+    .items .panel-label {
+      display: none;
+    }
     .systems :global(.stat-bars) {
       grid-template-columns: repeat(2, minmax(0, 1fr));
-      column-gap: 1rem;
+      gap: 0.5rem 1rem;
+    }
+    .panel:not(.modules) :global(.stat) {
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: baseline;
+    }
+    .panel:not(.modules) :global(.stat dt) {
+      font-size: 0.75rem;
+      letter-spacing: 0;
+      text-transform: none;
+    }
+    .panel:not(.modules) :global(.stat dd) {
+      display: contents;
+    }
+    .panel:not(.modules) :global(.stat .value strong) {
+      font-size: 1rem;
+    }
+    .panel:not(.modules) :global(.stat .unit) {
+      font-size: 0.75rem;
+    }
+    .panel:not(.modules) :global(.stat .track) {
+      grid-column: 1 / -1;
     }
     .systems.is-behind {
       display: none;
@@ -1369,8 +1397,11 @@
       height: 4.6rem;
       min-height: 0;
     }
+    /* Two lines for every name, so the stats under them line up from card to card. */
     .module-name {
+      min-height: 2.2em;
       font-size: 0.84rem;
+      line-height: 1.1;
     }
     /*
      * A lit chip on the picture marks the fitted module, so the stats keep the height a line of

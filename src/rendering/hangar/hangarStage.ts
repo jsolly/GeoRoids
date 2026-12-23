@@ -33,6 +33,19 @@ import { BAY_LAMPS, PEDESTAL, STEAM_VENTS, WELD } from './hero/stageSet';
 
 type Vec3 = [number, number, number];
 
+/**
+ * How far to the left of the camera's own line (it looks along +y) a selected module's
+ * mount points, against 1 toward it. A wing lies across the view so its plating
+ * shows, and an engine shows its flank: down its bell there is only the dark.
+ */
+const SELECT_ACROSS: Record<LoadoutSlot, number> = {
+  hull: -1.25,
+  engine: -2.1,
+  laser: -0.45,
+  towRig: -0.45,
+  scanner: -0.45,
+};
+
 const HANGAR_MOTION = {
   /** Each part's flight out. Mounts unlatch one after another, port before starboard. */
   explodeMs: 430,
@@ -503,16 +516,19 @@ export class HangarStage {
     }
     this.selected = slot;
     const lead = this.leadPart();
-    if (lead === null) {
+    if (slot === null || lead === null) {
       this.yawGoal = null;
       return;
     }
-    const x = lead.anchor[0] + lead.axis[0] * lead.travel;
-    const y = lead.anchor[1] + lead.axis[1] * lead.travel;
-    // Turn the module toward the camera (which looks along +y), a little to the left of centre;
-    // a wing lies across the view, so its plating shows.
-    const across = slot === 'hull' ? -1.25 : -0.45;
-    const target = Math.atan2(-1, across) - Math.atan2(y, x || 1e-6);
+    // Every engine points aft, wherever on the ship it hangs.
+    const [x, y] =
+      slot === 'engine'
+        ? [-1, 0]
+        : [
+            lead.anchor[0] + lead.axis[0] * lead.travel,
+            lead.anchor[1] + lead.axis[1] * lead.travel,
+          ];
+    const target = Math.atan2(-1, SELECT_ACROSS[slot]) - Math.atan2(y, x || 1e-6);
     this.turnTo(target);
   }
 

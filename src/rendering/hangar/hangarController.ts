@@ -93,6 +93,8 @@ const HUM_RETRY_MS = 500;
 const TAG = {
   large: { label: 11, name: 16, height: 46, pad: 13 },
   small: { label: 11, name: 13, height: 38, pad: 9 },
+  /** On a phone's open ship: the module alone, as the strip right below names its mount. */
+  short: { label: 0, name: 12, height: 23, pad: 8 },
   gap: 10,
   inset: 6,
   keep: 0.45,
@@ -140,7 +142,9 @@ interface Tag {
   readonly lit: boolean;
   readonly name: string;
   readonly label: string;
-  readonly look: (typeof TAG)['large' | 'small'];
+  readonly look: (typeof TAG)['large' | 'small' | 'short'];
+  /** Whether a line runs from the plate to its part. */
+  readonly led: boolean;
   plate: Rect;
 }
 
@@ -570,7 +574,7 @@ export class HangarStageController {
     const nearest = new Map<LoadoutSlot, Tag & { depth: number }>();
     const bodies: Rect[] = [];
     const p = { x: 0, y: 0, depth: 0 };
-    const look = clear.width < 560 ? TAG.small : TAG.large;
+    const small = clear.width < 560;
     for (const [index, part] of parts.entries()) {
       const pose = poses[index];
       if (!pose || part.slot === 'drone') {
@@ -605,7 +609,9 @@ export class HangarStageController {
         name,
         label,
         box,
-        look,
+        look: small ? (selectedSlot === null ? TAG.short : TAG.small) : TAG.large,
+        // The module in hand fills the view: its name needs no line to it.
+        led: selectedSlot === null,
         plate: box,
       });
     }
@@ -624,7 +630,7 @@ export class HangarStageController {
     for (const tag of tags) {
       const { look, box } = tag;
       ctx.font = `700 ${look.label}px ${DISPLAY_FONT}`;
-      const labelWidth = ctx.measureText(tag.label).width;
+      const labelWidth = look.label > 0 ? ctx.measureText(tag.label).width : 0;
       ctx.font = `650 ${look.name}px ${DISPLAY_FONT}`;
       const width = Math.ceil(Math.max(labelWidth, ctx.measureText(tag.name).width)) + look.pad * 2;
       const { height } = look;
@@ -678,30 +684,12 @@ export class HangarStageController {
   }
 
   /** A dark plate with a lit edge, and a short leader to the part it names. */
-  private drawTag({ x, y, lit, name, label, look, plate }: Tag): void {
+  private drawTag({ x, y, lit, name, label, look, led, plate }: Tag): void {
     const ctx = this.overlay;
     const color = lit ? LIT : QUIET;
-    const joinX = clamp(x, plate.x + 8, plate.x + plate.width - 8);
-    const joinY = clamp(y, plate.y, plate.y + plate.height);
-    for (const [ink, wide] of [
-      ['rgba(2,6,16,0.75)', lit ? 5 : 4],
-      [cssColor(color, 0.95), lit ? 2 : 1.5],
-    ] as const) {
-      ctx.strokeStyle = ink;
-      ctx.lineWidth = wide;
-      ctx.beginPath();
-      ctx.moveTo(joinX, joinY);
-      ctx.lineTo(x, y);
-      ctx.stroke();
+    if (led) {
+      this.drawLeader(x, y, plate, lit, color);
     }
-    ctx.fillStyle = 'rgba(2,6,16,0.85)';
-    ctx.beginPath();
-    ctx.arc(x, y, lit ? 7 : 6, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = cssColor(color);
-    ctx.beginPath();
-    ctx.arc(x, y, lit ? 4.5 : 3.5, 0, Math.PI * 2);
-    ctx.fill();
     // The panels' own cut: a bevelled corner and a lit rim.
     const cut = 7;
     ctx.beginPath();
@@ -722,12 +710,41 @@ export class HangarStageController {
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'left';
     const textX = plate.x + look.pad;
-    ctx.font = `700 ${look.label}px ${DISPLAY_FONT}`;
-    ctx.fillStyle = cssColor(color);
-    ctx.fillText(label, textX, plate.y + look.height * 0.3);
+    if (look.label > 0) {
+      ctx.font = `700 ${look.label}px ${DISPLAY_FONT}`;
+      ctx.fillStyle = cssColor(color);
+      ctx.fillText(label, textX, plate.y + look.height * 0.3);
+    }
     ctx.font = `650 ${look.name}px ${DISPLAY_FONT}`;
     ctx.fillStyle = '#F8FAFC';
-    ctx.fillText(name, textX, plate.y + look.height * 0.68);
+    ctx.fillText(name, textX, plate.y + look.height * (look.label > 0 ? 0.68 : 0.53));
+  }
+
+  /** The line from a plate to the dot on its part, dark-edged so it reads over any paint. */
+  private drawLeader(x: number, y: number, plate: Rect, lit: boolean, color: Rgb): void {
+    const ctx = this.overlay;
+    const joinX = clamp(x, plate.x + 8, plate.x + plate.width - 8);
+    const joinY = clamp(y, plate.y, plate.y + plate.height);
+    for (const [ink, wide] of [
+      ['rgba(2,6,16,0.75)', lit ? 5 : 4],
+      [cssColor(color, 0.95), lit ? 2 : 1.5],
+    ] as const) {
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = wide;
+      ctx.beginPath();
+      ctx.moveTo(joinX, joinY);
+      ctx.lineTo(x, y);
+      ctx.stroke();
+    }
+    for (const [ink, radius] of [
+      ['rgba(2,6,16,0.85)', lit ? 7 : 6],
+      [cssColor(color), lit ? 4.5 : 3.5],
+    ] as const) {
+      ctx.fillStyle = ink;
+      ctx.beginPath();
+      ctx.arc(x, y, radius, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
 
   dispose(): void {

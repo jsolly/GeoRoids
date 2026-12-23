@@ -70,6 +70,8 @@ const POLL_MS = 10_000;
  * job that hits GitHub's limit returns nothing, so runner.mjs has to stop first.
  */
 const SPARE_MINUTES = 10;
+/** GitHub ends every job after six hours. */
+const MOST_MINUTES = 360 - SPARE_MINUTES;
 const TRAILERS = `Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01VVAzJbfuzLaSGFuvYu6Wtm`;
 const TEXT = { type: 'string' };
@@ -482,9 +484,19 @@ function captureModule(harness) {
   return import(pathToFileURL(join(harness, 'capture-options.mjs')));
 }
 
+/** The names in a comma-separated option, each once: a name is one job and one folder. */
+function onceEach(what, value) {
+  const names = listArg(value, []);
+  const again = names.find((name, index) => names.indexOf(name) !== index);
+  if (again !== undefined) {
+    throw new Error(`${what} ${again} is named twice`);
+  }
+  return names;
+}
+
 /** The names in a comma-separated option, every one of them known. */
 function knownNames(what, value, known) {
-  const names = listArg(value, []);
+  const names = onceEach(what, value);
   const bad = names.length === 0 ? `"${value}"` : names.find((name) => !known.includes(name));
   if (bad !== undefined) {
     throw new Error(`Unknown ${what} ${bad}; known: ${known.join(', ')}`);
@@ -527,11 +539,20 @@ async function buildRequest(kind, options, words, harness) {
   if (runner === undefined) {
     throw new Error(`--runner must be one of ${Object.keys(RUNNERS).join(', ')}`);
   }
-  const defaults = { runner, minutes: intArg(options.minutes, 15) };
+  const minutes = Number(options.minutes ?? 15);
+  if (!(Number.isInteger(minutes) && minutes >= 1 && minutes <= MOST_MINUTES)) {
+    throw new Error(`--minutes must be a whole number from 1 to ${MOST_MINUTES}`);
+  }
+  const defaults = { runner, minutes };
   const stackArgs = String(options['stack-args'] ?? '')
     .split(' ')
     .filter(Boolean);
   if (kind === 'capture') {
+    if (words.length > 0) {
+      throw new Error(`capture takes no command after --; "${words.join(' ')}" would be ignored`);
+    }
+    const { checkCaptureValues } = await captureModule(harness);
+    checkCaptureValues(options);
     const jobs = await captureJobs(options, harness, defaults);
     return {
       kind,
@@ -544,7 +565,7 @@ async function buildRequest(kind, options, words, harness) {
   if (words.length === 0) {
     throw new Error('Give the command after --');
   }
-  const cases = listArg(options.each, []);
+  const cases = onceEach('--each', options.each);
   const odd = cases.find((word) => !NAME.test(word));
   if (odd !== undefined) {
     throw new Error(`--each ${odd}: use lower-case letters, digits and dashes`);
@@ -583,7 +604,9 @@ async function readOptions(kind, args) {
   const { CAPTURE_OPTIONS } = await captureModule(
     harnessOf({ harness: harness === true ? undefined : harness })
   );
-  return parseArgs({ args, options: { ...CAPTURE_OPTIONS, ...own } });
+  // The job's stack has its own port, so --client-port is as unknown here as a typo.
+  const { 'client-port': _port, ...accepted } = CAPTURE_OPTIONS;
+  return parseArgs({ args, options: { ...accepted, ...own } });
 }
 
 async function send(kind, options, words) {

@@ -22,7 +22,7 @@ import process from 'node:process';
 import { parseArgs } from 'node:util';
 import { actions } from './actions.mjs';
 import { PROFILES } from './browser.mjs';
-import { CAPTURE_OPTIONS, DEFAULT_PROFILES } from './capture-options.mjs';
+import { CAPTURE_OPTIONS, checkCaptureValues, DEFAULT_PROFILES } from './capture-options.mjs';
 import {
   analyzeAudio,
   cueLogPath,
@@ -248,6 +248,7 @@ async function runScenario({ name, scenario, profile, options, outDir }) {
 
 async function main() {
   const { values: options } = parseArgs({ options: CAPTURE_OPTIONS });
+  checkCaptureValues(options);
   const clientPort = intArg(options['client-port'], 4310);
   const settings = {
     clientPort,

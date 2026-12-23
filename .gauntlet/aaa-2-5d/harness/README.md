@@ -457,8 +457,9 @@ node remote/remote.mjs run --checkout /home/user/wt-p3-rocks --out DIR --collect
 
 `capture` gives every scenario and profile its own machine, all at once, waits,
 and leaves `DIR` as `capture.mjs` would have: frames, clips, cue logs and one
-merged `summary.json`. It passes on every other `capture.mjs` option. An option,
-scenario or profile that nothing knows is an error before anything is pushed. It
+merged `summary.json`. It passes on every other `capture.mjs` option except
+`--client-port`. An option, value, scenario or profile that nothing knows, or a
+name given twice, is an error before anything is pushed. It
 prints a line per job and exits 1 with the end of the log of any job that
 failed, or that sent no files back even if GitHub calls it a success. Several
 agents can run it at the same moment, into the same folder too. If it is cut
@@ -479,6 +480,10 @@ off, the `fetch RUN_ID --out DIR` line it printed collects the files.
   `DIR/<word>/`. Use `--runner x64` for what needs Linux, such
   as the `e2e` suite: `npm run build && TEST_SUITE=e2e npx vitest run --config
   config/testing/vitest.ts tests/game/flight.test.ts`.
+- `--stack-args` needs the `=` form, because its value starts with a dash:
+  `--stack-args='--netem --delay 150'`.
+- A job whose install failed, or that GitHub stopped at its own limit, returns
+  no files, `remote-logs/` included: what the command prints is all there is.
 - `summary.json` gains `run.remote` (machine, load, target) and, per clip,
   `picture` (different pictures a second, longest hold) and `soundLagMs` (how
   far the sound trails the cue log). `picture.mjs` and `sound-lag.mjs` measure

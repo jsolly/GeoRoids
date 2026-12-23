@@ -1,35 +1,51 @@
 {
-  "kind": "play",
+  "kind": "run",
   "jobs": [
     {
-      "id": "play",
-      "runner": "ubuntu-24.04",
-      "minutes": 15
+      "id": "command-wide-mine-damage",
+      "case": "wide-mine-damage",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 45
+    },
+    {
+      "id": "command-wide-tow-crew",
+      "case": "wide-tow-crew",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 45
+    },
+    {
+      "id": "command-wide-deliver",
+      "case": "wide-deliver",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 45
+    },
+    {
+      "id": "command-wide-smash-crew",
+      "case": "wide-smash-crew",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 45
+    },
+    {
+      "id": "command-wide-take-damage-crew",
+      "case": "wide-take-damage-crew",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 45
+    },
+    {
+      "id": "command-phone-mine",
+      "case": "phone-mine",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 45
+    },
+    {
+      "id": "command-phone-smash-crew",
+      "case": "phone-smash-crew",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 45
     }
   ],
-  "port": null,
-  "stackArgs": [],
-  "command": "'bash' 'go.sh' 'm3' 'mix'",
-  "askedAt": 1798063705822,
-  "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p2r6/tool",
-    "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/p2r6/tool"
-    ],
-    "links": [
-      [
-        "/home/user/wt-p2-ships",
-        "."
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ]
-    ]
-  },
-  "target": "3e5a9abe08f3c7ec9b2066a57cd2444b9bd06dd9 with uncommitted edits"
+  "collect": "sout",
+  "command": "case \"$REMOTE_CASE\" in *smash*|*deliver*) n=14.5;; *mine-damage) n=11;; *take-damage*) n=9;; *) n=8;; esac; node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 12 --clip-seconds $n",
+  "askedAt": 1798063708537,
+  "target": "4ce068c9005bbcf1ee75a8f7ab06cbc05529315a"
 }

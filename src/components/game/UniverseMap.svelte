@@ -27,7 +27,7 @@
     center: 'universe-map-center',
     locations: 'universe-map-locations',
   } as const;
-  const UNIVERSE_MAP_LOCATE_LABEL = 'Center on you';
+  const UNIVERSE_MAP_LOCATE_LABEL = 'Fit the charted space';
 
   let {
     open,
@@ -170,8 +170,8 @@
       </Button>
       <p id="universe-map-navigation" class="sr-only">
         {touch
-          ? 'Drag to pan and pinch to zoom. Use Center on you to return to your ship.'
-          : 'Arrow keys pan, plus and minus zoom, and Home centers on your ship.'}
+          ? 'Drag to pan and pinch to zoom. Use Fit to return to the whole chart.'
+          : 'Arrow keys pan, plus and minus zoom, and Home fits the charted space.'}
       </p>
       <p id="universe-map-sync-status" class="sr-only" role="status" aria-atomic="true">
         {(chrome?.atlasSyncing ?? true)

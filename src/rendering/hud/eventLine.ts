@@ -1,14 +1,10 @@
 import { WIRE_PALETTE } from '../../../shared/constants/gameplay';
 import { eventIcon } from './hudIcons';
 import type { HudLayout } from './hudLayout';
-import type { HudEvent, HudTone } from './hudModel';
+import type { HudEvent } from './hudModel';
 import { drawValue, HUD_INK, type HudRect, paintPanel, valueFont } from './hudStyle';
 
-const TONE_INK: Record<HudTone, string> = {
-  info: HUD_INK.text,
-  warning: HUD_INK.warning,
-  danger: HUD_INK.danger,
-};
+const EVENT_INK = HUD_INK.warning;
 
 /** The width `text` takes at `px`, up to `most`. */
 function lineWidth(
@@ -83,19 +79,22 @@ export function drawEventLine(
   }
   const px = layout.compact ? 11 : 13;
   const { x, width, height } = rect;
-  const ink = TONE_INK[event.tone];
+  const ink = EVENT_INK;
   const textWidth = width - height - 16;
   ctx.save();
   const eased = 1 - (1 - slideIn) ** 3;
   const top = rect.y - (1 - eased) * 10;
   ctx.globalAlpha = eased * shown;
-  const urgent = event.tone === 'danger' ? 0.5 + 0.5 * Math.sin(now / 180) : 0;
-  paintPanel(
+  const beat = event.active ? 0.5 + 0.5 * Math.sin(now / 260) : 0;
+  paintPanel(ctx, { x, y: top, width, height }, { rim: ink, cut: height * 0.3 });
+  eventIcon(
     ctx,
-    { x, y: top, width, height },
-    { rim: ink, cut: height * 0.3, alert: urgent * 0.35 }
+    event.icon,
+    x + height / 2 + 2,
+    top + height / 2,
+    height * (0.24 + 0.04 * beat),
+    ink
   );
-  eventIcon(ctx, event.icon, x + height / 2 + 2, top + height / 2, height * 0.24, ink);
   drawValue(ctx, event.text, x + height + 4, top + height / 2, px, ink, 'left', 600, textWidth);
   if (event.remaining !== null) {
     ctx.fillStyle = HUD_INK.track;
@@ -125,7 +124,7 @@ export function drawToast(
   const eased = 1 - (1 - fadeIn) ** 3;
   const top = rect.y + (1 - eased) * 6;
   ctx.globalAlpha = eased;
-  paintPanel(ctx, { x, y: top, width, height }, { rim: ink, cut: height * 0.3, opacity: 0.74 });
+  paintPanel(ctx, { x, y: top, width, height }, { rim: ink, cut: height * 0.3, opacity: 0.94 });
   drawValue(ctx, text, x + width / 2, top + height / 2, px, ink, 'center', 700, width - 28);
   ctx.restore();
 }

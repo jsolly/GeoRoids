@@ -8,12 +8,15 @@ const SLAM_MS = 170;
 const SHAKE_MS = 300;
 const FADE_MS = 320;
 
+/** The plate says it once per blow and leaves; the ship's red arc and the panel keep saying it. */
+const SAY_MS = 1150;
+
 /**
- * The hull call-out: one more blow and the ship is down. It slams a lit plate in at the top centre
- * with a wide gauge and the hull that is left as one large figure, and stays, breathing, until the
- * hull is patched. Lighter damage never opens it: the ship's own ring, its thrown figure and the
- * pilot panel already say it. The call before a crash (`IncomingAlert`) takes the same place and
- * always wins it. Its glass clears over a threat like any other panel.
+ * The hull call-out: one more blow and the ship is down. Each blow that leaves the hull critical
+ * slams a lit plate in at the top centre for about a second, with a wide gauge and the hull that
+ * is left as one large figure; then the ship's own arc and the pilot panel carry it. Lighter
+ * damage never opens it. The call before a crash (`IncomingAlert`) takes the same place and always
+ * wins it.
  */
 export class HullAlert {
   private health = Number.NaN;
@@ -32,7 +35,7 @@ export class HullAlert {
       this.hitAt = now;
     }
     this.health = pilot.health;
-    const wanted = pilot.health / pilot.maxHealth < HULL_CRITICAL;
+    const wanted = pilot.health / pilot.maxHealth < HULL_CRITICAL && now - this.hitAt < SAY_MS;
     if (wanted) {
       if (Number.isNaN(this.shownAt)) {
         this.shownAt = now;
@@ -75,7 +78,6 @@ export class HullAlert {
     motion: HudMotion,
     /** Off with the Motion switch or the system's reduced motion: the plate fades in, still. */
     moves: boolean,
-    clear: number,
     /** 0..1 how far the call before a crash has taken the place over. */
     yielded: number,
     now: number
@@ -106,7 +108,6 @@ export class HullAlert {
       rim: HUD_INK.danger,
       cut: compact ? 10 : 14,
       alert: Math.max(heat, 0.4 + 0.4 * breath),
-      clear,
       sweep: motion.hitSweep(now),
       sweepInk: '#FFF1F2',
     });

@@ -26,11 +26,11 @@ const screen = { x: 0, y: 0 };
 const ship = { x: 0, y: 0 };
 
 /**
- * The warning before a blow. Every body on course for the hull wears the danger triangle the
+ * The warning before a blow. For every crash on course a red arc closes on the ship from the side
+ * the blow will come. A called one (`CollisionThreat.called`) also wears the danger triangle the
  * radar shows, with the seconds left: beside it while it is in view, at the screen's edge, with an
- * arrow, while it is not. A red arc closes on the ship from the side the blow will come and the
- * screen's own edge warms on that side, both by the same clock, and a tone climbs and quickens
- * until it lands or the course clears.
+ * arrow, while it is not; the screen's own edge warms on that side, by the same clock, and a tone
+ * climbs and quickens until it lands or the course clears.
  */
 export class ThreatWarning {
   private tonedAt = Number.NEGATIVE_INFINITY;
@@ -133,6 +133,10 @@ export class ThreatWarning {
       project(screen, threat.position);
       const reach = threat.r * worldScale;
       this.closingArc(ctx, threat, shipRing, compact, lead ? beat : 0);
+      if (!threat.called) {
+        // An ordinary rock: the arc says when and from where, the glow on the rock says which.
+        continue;
+      }
       const edge = threatEdgePoint(ship, screen, reach, viewport, panels);
       this.mark(ctx, labels, threat, edge, reach, compact, lead ? beat : 0);
     }
@@ -153,13 +157,14 @@ export class ThreatWarning {
     ctx.save();
     ctx.lineCap = 'round';
     ctx.globalAlpha = threat.level;
+    const width = (threat.called ? 3 : 2) + 2.5 * threat.urgency;
     ctx.beginPath();
     ctx.arc(ship.x, ship.y, r, bearing - half, bearing + half);
     ctx.strokeStyle = 'rgba(20, 0, 6, 0.65)';
-    ctx.lineWidth = 7 + 2 * threat.urgency;
+    ctx.lineWidth = width + 4;
     ctx.stroke();
-    ctx.strokeStyle = beat > 0.6 ? '#FFD9DF' : HUD_INK.danger;
-    ctx.lineWidth = 3 + 2.5 * threat.urgency;
+    ctx.strokeStyle = beat > 0.6 && threat.called ? '#FFD9DF' : HUD_INK.danger;
+    ctx.lineWidth = width;
     ctx.stroke();
     ctx.restore();
   }

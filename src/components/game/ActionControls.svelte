@@ -144,10 +144,10 @@
       title={view.contourLock.name}
     >
       {#if view.contourLock.active}
-        <LockIcon aria-hidden="true" /><span class="pad-label">Release</span>
+        <LockIcon aria-hidden="true" />
       {:else}
-        <LockOpenIcon aria-hidden="true" /><span class="pad-label">Lock</span>
-      {/if}
+        <LockOpenIcon aria-hidden="true" />
+      {/if}<span class="pad-label">{view.contourLock.pad}</span>
     </Button>
     {#if view.touchMode && equipped}
       {@const pad = TOOL_PADS[equipped.id]}

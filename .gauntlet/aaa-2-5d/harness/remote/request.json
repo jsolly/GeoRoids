@@ -1,16 +1,35 @@
 {
-  "kind": "run",
+  "kind": "play",
   "jobs": [
     {
-      "id": "command-desktop",
-      "case": "desktop",
+      "id": "play",
       "runner": "macos-15",
-      "minutes": 50
+      "minutes": 45
     }
   ],
-  "stack": true,
+  "port": null,
   "stackArgs": [],
-  "collect": "pout",
-  "command": "bash .gauntlet/aaa-2-5d/harness/playset.sh",
-  "target": "28202d244b203fb1d69cd614804f37f46a8e9ec3"
+  "command": "'bash' 'ab.sh' '4' '2'",
+  "askedAt": 1798066167572,
+  "scratch": {
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/speed-terrain/ab",
+    "folders": [
+      "/tmp/claude-0/s/855914813762/scratchpad/speed-terrain/ab"
+    ],
+    "links": [
+      [
+        "/home/user/wt-speed-terrain",
+        "."
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ]
+    ]
+  },
+  "target": "e8c44aaf67c3ddbeb2528d733efffbe3732d7a73 with uncommitted edits"
 }

@@ -415,7 +415,9 @@ is cut off, the `fetch RUN_ID --out DIR` line it printed collects the files.
 - `run` sets `HARNESS_DIR`, and with `--stack` starts the client and server and
   sets `HARNESS_BASE_URL` and `HARNESS_CLIENT_PORT`. `--each a,b` runs the
   command once per word, each on its own machine, as `$REMOTE_CASE`, into
-  `DIR/<word>/`. Use `--runner x64` for what needs Linux.
+  `DIR/<word>/`. Use `--runner x64` for what needs Linux, such
+  as the `e2e` suite: `npm run build && TEST_SUITE=e2e npx vitest run --config
+  config/testing/vitest.ts tests/game/flight.test.ts`.
 - `summary.json` gains `run.remote` (machine, load, target) and, per clip,
   `picture` (different pictures a second, longest hold) and `soundLagMs` (how
   far the sound trails the cue log). `picture.mjs` and `sound-lag.mjs` measure

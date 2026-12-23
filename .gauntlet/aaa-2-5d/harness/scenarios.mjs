@@ -77,17 +77,53 @@ function ring(centre, radius, count, prefix = 'ring') {
   });
 }
 
+/** Least gap between a pilot's hull and a ring rock at the start. */
+const RING_GAP = 24;
+
+/**
+ * `rock` moved out from the ring's `centre`, along its own bearing, until it leaves every
+ * pilot's spot room for the widest hull. A crew at rest can sit as far out as the ring does.
+ */
+function clearOfCrew(rock, centre, crew) {
+  const room = HAULER_R + rock.size + RING_GAP;
+  const radius = Math.hypot(rock.at.x - centre.x, rock.at.y - centre.y);
+  const out = {
+    x: (rock.at.x - centre.x) / radius,
+    y: (rock.at.y - centre.y) / radius,
+  };
+  const crowded = crew.filter((at) => Math.hypot(at.x - rock.at.x, at.y - rock.at.y) < room);
+  if (crowded.length === 0) {
+    return rock;
+  }
+  const clear = crowded.map(({ x, y }) => {
+    const dx = x - centre.x;
+    const dy = y - centre.y;
+    const beside = dx * out.y - dy * out.x;
+    return dx * out.x + dy * out.y + Math.sqrt(room ** 2 - beside ** 2);
+  });
+  const moved = Math.max(...clear);
+  return {
+    ...rock,
+    at: { x: centre.x + out.x * moved, y: centre.y + out.y * moved },
+  };
+}
+
 /**
  * The crew for flight scenes: the observer at the origin and the wingmen abreast of it, as
  * the follow formation holds them. `cruise` steps circle a centre 260 below the start.
  */
-function flightScene(layout, { ringRadius, count = 12 }) {
+function flightScene(layout, { ringRadius, count = 12, wingmen }) {
   const spread = layout.profile.followDistance;
   const start = layout.at(0);
-  return {
+  const centre = { x: start.x, y: start.y + 260 };
+  const crew = {
     observer: start,
-    wingmen: [layout.at(-40, spread), layout.at(-40, -spread)],
-    rocks: ring({ x: start.x, y: start.y + 260 }, ringRadius, count),
+    wingmen: wingmen ?? [layout.at(-40, spread), layout.at(-40, -spread)],
+  };
+  const spots = [crew.observer, ...crew.wingmen];
+  return {
+    ...crew,
+    rocks: ring(centre, ringRadius, count).map((rock) => clearOfCrew(rock, centre, spots)),
   };
 }
 
@@ -101,18 +137,21 @@ function flightScene(layout, { ringRadius, count = 12 }) {
  * The scene holds the field (`holdField`): the staged rocks are the only rocks all run.
  */
 export function syncScene(layout, { rammed = [] } = {}) {
-  const flight = flightScene(layout, { ringRadius: 480 });
+  const start = layout.at(0);
+  const flight = flightScene(layout, {
+    ringRadius: 480,
+    // Abreast of the hauler, well clear of its cargo.
+    wingmen: [
+      { x: start.x - 220, y: start.y + 40 },
+      { x: start.x + 220, y: start.y + 40 },
+    ],
+  });
   const cargo = { material: 'ice', size: 34 };
   const gap = HAULER_R + cargo.size + THROW_GAP;
   const { x, y } = flight.observer;
   const heavy = new Set(rammed);
   return {
     ...flight,
-    // Abreast of the hauler, well clear of its cargo.
-    wingmen: [
-      { x: x - 220, y: y + 40 },
-      { x: x + 220, y: y + 40 },
-    ],
     centre: { x, y: y + 260 },
     rocks: [
       ...flight.rocks.map((rock) => (heavy.has(rock.name) ? { ...rock, ...RAMMED_ROCK } : rock)),
@@ -365,6 +404,21 @@ export const scenarios = {
           { atMs: 2500, name: 'cruise-a' },
           { atMs: 6000, name: 'cruise-b' },
         ],
+      },
+    ],
+  },
+
+  satellite: {
+    description: 'Free flight with a satellite of your own in orbit, chiming once a lap (2.3 s).',
+    observerKit: 'scout',
+    pilots: 1,
+    stage: (layout) => ({ ...flightScene(layout, { ringRadius: 640 }), satellite: true }),
+    steps: [
+      {
+        action: 'cruise',
+        ms: 9000,
+        radius: 320,
+        captures: [{ atMs: 2500, name: 'orbit' }],
       },
     ],
   },
@@ -744,6 +798,9 @@ for (const name of ['tow', 'deliver', 'smash', 'take-damage']) {
 
 /** Where each scenario's scene is laid out from, unless it lays itself out from Town Square. */
 export const STAGE_ORIGIN = OPEN;
+
+/** Every scenario that stages a scene, crew variants included: what `--stage-only` checks. */
+export const STAGED_SCENARIOS = Object.keys(scenarios).filter((name) => scenarios[name].stage);
 
 /** Default order for `capture.mjs --scenarios all`; the crew variants run only by name. */
 export const ALL_SCENARIOS = Object.keys(scenarios).filter((name) => !scenarios[name].crewVariant);

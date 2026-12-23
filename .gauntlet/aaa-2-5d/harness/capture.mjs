@@ -6,6 +6,9 @@
 //   node capture.mjs --client-port 4310 --out DIR [--profiles desktop,phone]
 //     [--scenarios all|mine,tow] [--pilots 3] [--image-format jpeg|png] [--max-clip-s 20]
 //     [--no-sound] [--music on|off] [--keep-raw] [--headed]
+//   --stage-only records nothing: it stages each scenario (default: every staged one, crew
+//   variants too), watches the crew until spawn protection is over, and prints where each pilot
+//   was asked to be and where it came to rest.
 //   --music overrides the observer's Music checkbox (default: follows sound), so a
 //   run can isolate effects (--music off) or the score (--no-sound --music on).
 import {
@@ -33,7 +36,13 @@ import {
   syncScore,
   visualFlashes,
 } from './media.mjs';
-import { ALL_SCENARIOS, layoutFor, STAGE_ORIGIN, scenarios } from './scenarios.mjs';
+import {
+  ALL_SCENARIOS,
+  layoutFor,
+  STAGE_ORIGIN,
+  STAGED_SCENARIOS,
+  scenarios,
+} from './scenarios.mjs';
 import { Session } from './session.mjs';
 import { restartServer } from './stack.mjs';
 import {
@@ -80,7 +89,7 @@ async function runScenario({ name, scenario, profile, options, outDir }) {
     observerKit: scenario.observerKit ?? 'scout',
     wingmanKits: scenario.wingmanKits ?? ['hauler', 'scout'],
     pilots: scenario.pilots ?? options.pilots,
-    outDir,
+    outDir: options.stageOnly ? null : outDir,
     prefix: `${name}--`,
     sound: options.sound,
     ...(options.music === undefined ? {} : { music: options.music }),
@@ -113,11 +122,15 @@ async function runScenario({ name, scenario, profile, options, outDir }) {
         const scene = scenario.stage(layoutFor(PROFILES[profile], STAGE_ORIGIN));
         ctx.stage = await session.stage(scene, world.origin);
         report.world.stage = ctx.stage;
-        session.startWingmen();
+        if (options.stageOnly) {
+          report.rest = await session.watchRest(scene);
+        } else {
+          session.startWingmen();
+        }
       }
     }
     session.mark('clip-start');
-    for (const step of scenario.steps) {
+    for (const step of options.stageOnly ? [] : scenario.steps) {
       const action = actions[step.action];
       if (!action) {
         throw new Error(`Unknown action ${step.action} in scenario ${name}`);
@@ -262,15 +275,20 @@ async function main() {
     headed: options.headed === true,
     maxClipS: numArg(options['max-clip-s'], 20),
     renderDpr: options['render-dpr'] ?? '2',
+    stageOnly: options['stage-only'] === true,
   };
   const profiles = listArg(options.profiles, DEFAULT_PROFILES);
+  const every = settings.stageOnly ? STAGED_SCENARIOS : ALL_SCENARIOS;
   const names =
     options.scenarios === undefined || options.scenarios === 'all'
-      ? ALL_SCENARIOS
-      : listArg(options.scenarios, ALL_SCENARIOS);
+      ? every
+      : listArg(options.scenarios, every);
   for (const name of names) {
     if (!scenarios[name]) {
       throw new Error(`Unknown scenario ${name}; known: ${ALL_SCENARIOS.join(', ')}`);
+    }
+    if (settings.stageOnly && !scenarios[name].stage) {
+      throw new Error(`${name} has no staged scene to check`);
     }
   }
   const out = resolve(options.out ?? join(DEFAULT_OUT_ROOT, `capture-${stamp()}`));
@@ -325,10 +343,21 @@ async function main() {
   }
   summary.finishedAt = new Date().toISOString();
   writeFileSync(join(out, 'summary.json'), `${JSON.stringify(summary, null, 2)}\n`);
-  const rows = summary.runs.map(
-    (run) =>
-      `${run.profile.padEnd(8)} ${run.scenario.padEnd(14)} ${run.error === undefined ? '   ' : 'ERR'} frames=${run.frames.length} pilotsOnScreen=${run.frames.map((frame) => frame.pilotsOnScreen ?? '-').join('/')} audible=${run.clip?.audible ?? '-'} lufs=${run.clip?.audio?.integratedLufs ?? '-'}`
-  );
+  const at = ({ x, y }) => `(${x.toFixed(2)}, ${y.toFixed(2)})`;
+  const recorded = (run) =>
+    `${run.profile.padEnd(8)} ${run.scenario.padEnd(14)} ${run.error === undefined ? '   ' : 'ERR'} frames=${run.frames.length} pilotsOnScreen=${run.frames.map((frame) => frame.pilotsOnScreen ?? '-').join('/')} audible=${run.clip?.audible ?? '-'} lufs=${run.clip?.audio?.integratedLufs ?? '-'}`;
+  const staged = (run) =>
+    (run.rest ?? [{ pilot: '-' }]).map(({ pilot, asked, got, shown }) =>
+      [run.scenario, run.profile, pilot]
+        .concat(asked === undefined ? run.error.split('\n')[0] : [asked, got, shown].map(at))
+        .join(' | ')
+    );
+  const rows = settings.stageOnly
+    ? [
+        'scenario | profile | pilot | asked | server has | page shows',
+        ...summary.runs.flatMap(staged),
+      ]
+    : summary.runs.map(recorded);
   process.stdout.write(`${rows.join('\n')}\n\nsummary: ${join(out, 'summary.json')}\n`);
   const bytes = folderBytes(out);
   process.stdout.write(`output size: ${(bytes / 1e6).toFixed(1)} MB\n`);

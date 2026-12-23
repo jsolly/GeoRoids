@@ -2,18 +2,17 @@
   "kind": "capture",
   "jobs": [
     {
-      "id": "desktop-title-screen",
-      "profile": "desktop",
-      "scenario": "title-screen",
+      "id": "wide-mine",
+      "profile": "wide",
+      "scenario": "mine",
       "runner": "ubuntu-24.04-arm",
       "minutes": 15
     }
   ],
   "stackArgs": [],
   "captureArgs": [
-    "--no-sound",
-    "--music=off"
+    "--max-clip-s=5"
   ],
   "drawCrew": false,
-  "target": "cf5a13e6a3e9ccce04d608b96d2774134ab3201e"
+  "target": "bd789981a9ac14dd0cd8af3aa9dbed7df3245b61 with uncommitted edits"
 }

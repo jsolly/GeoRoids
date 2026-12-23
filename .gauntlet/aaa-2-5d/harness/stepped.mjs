@@ -7,7 +7,8 @@
 //     [--clip-seconds S]
 //     [--no-sound] [--music on|off] [--port 4330] [--seed N] [--crf 14]
 //
-//   --dpr          the recorded page's device scale (desktop 1, phone 2)
+//   --profiles     desktop, phone (the default is both) or wide, a 16:9 desktop
+//   --dpr          the recorded page's device scale (desktop and wide 1, phone 2)
 //   --settle       seconds the staged scene runs before the scenario starts (3): the ships finish
 //                  appearing and the launch music fades, as they have by then in a live capture
 //   --clip-from    seconds after the scene is staged at which the clip starts (0)
@@ -40,6 +41,7 @@ import {
   PROFILES,
   WATCHED_EVENTS,
 } from './browser.mjs';
+import { CAPTURE_PROFILES, DEFAULT_PROFILES } from './capture-options.mjs';
 import { analyzeAudio, cueLogPath, cuesForClip } from './media.mjs';
 import { Pilot } from './pilot.mjs';
 import { readGameState } from './probe.mjs';
@@ -77,6 +79,15 @@ const SCREEN_LAG_FRAMES = 1;
 /** Longest a page may take to load before its first frame, in real time. */
 const LOAD_MS = 120_000;
 const RAW_FPS = ['-framerate', String(FPS)];
+/**
+ * Encode as BT.709 and say so. Left alone, ffmpeg writes BT.601 without a label, which players
+ * read as BT.709 in a picture this large, shifting every colour.
+ */
+const BT709 = [
+  'scale=out_color_matrix=bt709:out_range=tv',
+  'format=yuv420p',
+  'setparams=range=tv:color_primaries=bt709:color_trc=bt709:colorspace=bt709',
+].join(',');
 
 /** A pilot whose page lives on the recorder's clock. */
 class SteppedPilot extends Pilot {
@@ -429,8 +440,8 @@ class Recorder {
     const encoder = spawn(
       'ffmpeg',
       ['-y', '-hide_banner', '-loglevel', 'error', '-f', 'image2pipe', ...RAW_FPS].concat(
-        ['-c:v', 'png', '-i', '-', '-c:v', 'libx264', '-preset', 'fast', '-crf', String(this.crf)],
-        ['-pix_fmt', 'yuv420p', '-r', String(FPS), this.video]
+        ['-c:v', 'png', '-i', '-', '-vf', BT709, '-r', String(FPS)],
+        ['-c:v', 'libx264', '-preset', 'fast', '-crf', String(this.crf), this.video]
       ),
       { stdio: ['pipe', 'inherit', 'inherit'] }
     );
@@ -657,10 +668,12 @@ function buildClient(checkout, dir) {
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   const names = listArg(args.scenarios, ['mine']);
-  const profiles = listArg(args.profiles, ['desktop', 'phone']);
+  const profiles = listArg(args.profiles, DEFAULT_PROFILES);
   const unknown = names.find((name) => !Object.hasOwn(scenarios, name));
-  if (unknown !== undefined || profiles.some((name) => !['desktop', 'phone'].includes(name))) {
-    throw new Error(`Unknown scenario or profile; scenarios: ${Object.keys(scenarios).join(', ')}`);
+  if (unknown !== undefined || profiles.some((name) => !CAPTURE_PROFILES.includes(name))) {
+    throw new Error(
+      `Unknown scenario or profile; profiles: ${CAPTURE_PROFILES.join(', ')}; scenarios: ${Object.keys(scenarios).join(', ')}`
+    );
   }
   if (typeof args.out !== 'string') {
     throw new Error('--out is required');

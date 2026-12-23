@@ -22,3 +22,6 @@ export const CAPTURE_OPTIONS = {
 
 /** The profiles an observer records with; the crew's own is never filmed. */
 export const CAPTURE_PROFILES = Object.keys(PROFILES).filter((name) => PROFILES[name].video);
+
+/** What is recorded when nobody names a profile. */
+export const DEFAULT_PROFILES = ['desktop', 'phone'];

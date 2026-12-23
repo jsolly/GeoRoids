@@ -208,7 +208,8 @@ function startHazard(hazard) {
   }
   // The campaign saves into its own tables: migrate and activate the disposable world file the
   // way scripts/migrate-cooperative-world.ts does, before the engine checkpoints a campaign row.
-  const db = new DatabaseSync(process.env.GEOROIDS_WORLD_PATH);
+  // The game's save thread writes this file too: wait for its turn to end.
+  const db = new DatabaseSync(process.env.GEOROIDS_WORLD_PATH, { timeout: 10_000 });
   try {
     migrateCooperativeWorld(db, legacyWorldDigest(db));
     db.exec('UPDATE cooperative_schema SET activated=1 WHERE version=1');

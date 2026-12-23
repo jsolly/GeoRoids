@@ -124,12 +124,12 @@ export class SceneFrame {
   /** Floor lights (`FLOOR_LIGHT_ROW` floats each): ships, rocks and hearths lighting the ground. */
   readonly floorLights = new Float32Array(FLOOR_LIGHT.capacity * FLOOR_LIGHT_ROW);
   floorLightCount = 0;
-  /** Headlight beams (`HEADLIGHT_ROW` floats each) on the floor, under every body. */
-  readonly headlights = new Float32Array(HEADLIGHT.capacity * HEADLIGHT_ROW);
-  headlightCount = 0;
   /** Burst lights (`BURST_LIGHT_ROW` floats each): impacts lighting the bodies round them. */
   readonly burstLights = new Float32Array(BURST_LIGHTS * BURST_LIGHT_ROW);
   burstLightCount = 0;
+  /** Headlight beams (`HEADLIGHT_ROW` floats each) on the floor, under every body. */
+  readonly headlights = new Float32Array(HEADLIGHT.capacity * HEADLIGHT_ROW);
+  headlightCount = 0;
   /** Contour lock: the rail that brightens, and how its light runs along it. */
   readonly contourFocus: ContourFocus = {
     level: 0,

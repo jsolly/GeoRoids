@@ -490,7 +490,7 @@ vec4 rockPixel(int row, vec2 p, vec4 turns, float sizePx, int m, uint seed, floa
     if (m == ${ROCK_MINERAL.ice}) {
       // Ice crazes: a white web spreads through it and the glass behind goes blind with frost.
       float crazed = max(1.0 - smoothstep(0.2, 1.5, chipPx), (1.0 - smoothstep(0.1, 1.0, fineEdge)) * 0.8);
-      float blind = gash * smoothstep(0.25, 0.8, 0.5 * mottle + 0.35 * chipTone + 0.45 * gash);
+      float blind = gash * smoothstep(0.25, 0.8, 0.5 * mottle + 0.35 * chip.tone + 0.45 * gash);
       c = mix(c, vec3(0.36, 0.62, 0.72) * (0.35 + 0.75 * lit), blind * 0.62);
       c += vec3(0.62, 0.86, 0.95) * crazed * gash * 0.6;
     }

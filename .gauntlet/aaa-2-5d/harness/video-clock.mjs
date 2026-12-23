@@ -67,14 +67,19 @@ export function videoStart(file) {
   );
   const size = SIDE * SIDE * 3;
   const middle = (size / SIDE) * (SIDE / 2) + (SIDE / 2) * 3;
-  const shows = (frame, color) =>
-    color.every(
-      (level, channel) => Math.abs(stdout[frame * size + middle + channel] - level) <= TOLERANCE
+  /** The first marker from `from` on whose colour this frame shows, or -1. */
+  const markerIn = (frame, from) => {
+    const at = frame * size + middle;
+    return COLORS.findIndex(
+      (color, index) =>
+        index >= from &&
+        color.every((level, channel) => Math.abs(stdout[at + channel] - level) <= TOLERANCE)
     );
+  };
   const starts = [];
   let next = 0;
   for (let frame = 0; (frame + 1) * size <= stdout.length && next < COLORS.length; frame++) {
-    const seen = COLORS.findIndex((color, index) => index >= next && shows(frame, color));
+    const seen = markerIn(frame, next);
     if (seen >= 0) {
       starts.push(epochs[seen] - (frame * 1000) / FPS);
       next = seen + 1;

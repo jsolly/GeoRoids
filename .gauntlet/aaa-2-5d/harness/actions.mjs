@@ -174,49 +174,6 @@ async function hangarStill(page) {
 }
 
 export const actions = {
-  /** Open the hangar from the title or in flight, fit a module, reseat, and leave it again. */
-  async hangarVisit(ctx, step) {
-    const { observer } = ctx;
-    const { page } = observer;
-    const tag = step.tag;
-    const root = page.locator('[data-hangar]');
-    const hangarText = () => page.evaluate(() => document.querySelector('[data-hangar]')?.dataset.loadout ?? null);
-    if (step.from === 'title') {
-      await observer.press('#open-hangar');
-    } else if (observer.touch) {
-      await observer.brake(false);
-      await observer.liftAllFingers();
-      await sleep(200);
-      await page.locator('#hangar-chip').tap();
-    } else {
-      await page.keyboard.press('KeyH');
-    }
-    await page.locator('[data-hangar]:not([data-backend=""])').waitFor({ timeout: 20_000 });
-    await sleep(1800);
-    await ctx.capture(`${tag}-open`);
-    await observer.press('[data-hangar-action="explode"]');
-    await sleep(1500);
-    await ctx.capture(`${tag}-exploded`);
-    await observer.press(`[data-hangar-slot="${step.slot}"]`);
-    await sleep(1500);
-    await ctx.capture(`${tag}-slot`);
-    const before = await hangarText();
-    await observer.press(`[data-hangar-module="${step.module}"]`);
-    await sleep(1800);
-    await ctx.capture(`${tag}-swapped`);
-    const after = await hangarText();
-    await observer.press('[data-hangar-action="assemble"]');
-    await sleep(1800);
-    await ctx.capture(`${tag}-assembled`);
-    await observer.press('#hangar-close');
-    await sleep(120);
-    await ctx.capture(`${tag}-leaving`);
-    await root.waitFor({ state: 'hidden', timeout: 10_000 });
-    await sleep(1200);
-    await ctx.capture(`${tag}-left`);
-    return { achieved: before !== after, before, after };
-  },
-
   async wait(_ctx, step) {
     await sleep(step.ms ?? 1000);
   },
@@ -965,7 +922,7 @@ export const actions = {
   },
 
   /**
-   * Take hull damage by ramming the staged rock `rock` while vulnerable. Captures: impact,
+   * Lose hull (or, laden, cargo) by ramming the staged rock `rock` while vulnerable. Captures: impact,
    * after. The scene leaves the rock straight ahead with room to reach cruise speed.
    */
   async ram(ctx, step) {
@@ -975,19 +932,30 @@ export const actions = {
     const first = await observer.state();
     const restarts = motionRestarts(first);
     const startHealth = first.ship.health;
+    const startCargo = first.ship.cargo;
     await observer.brake(false);
     const deadline = Date.now() + (step.timeoutMs ?? 15_000);
     while (Date.now() < deadline) {
       const current = await observer.state();
-      if (current.ship.health < startHealth || current.ship.exploding) {
+      if (
+        current.ship.health < startHealth ||
+        current.ship.cargo < startCargo ||
+        current.ship.exploding
+      ) {
         await captureIf(ctx, captures.impact);
         await sleep(step.afterMs ?? 350);
         await captureIf(ctx, captures.after);
-        return { achieved: true, healthBefore: startHealth, healthAfter: current.ship.health };
+        return {
+          achieved: true,
+          healthBefore: startHealth,
+          healthAfter: current.ship.health,
+          cargoBefore: startCargo,
+          cargoAfter: current.ship.cargo,
+        };
       }
       const target = rockById(current, rockId);
       if (!target) {
-        return { achieved: false, reason: 'the rock broke without hull damage' };
+        return { achieved: false, reason: 'the rock broke without hurting the hull or the hold' };
       }
       // approach() brakes while turning, so a rock off the nose is not orbited forever.
       await observer.approach(current, target);

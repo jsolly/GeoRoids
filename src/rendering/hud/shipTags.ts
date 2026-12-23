@@ -26,8 +26,8 @@ const HIT_MERGE_MS = 420;
 const READOUT_MS = 2600;
 /** A hull at or above this share is sound: no ring and no percentage on any ship. */
 const HULL_SOUND = 0.995;
-/** The AI worker's hull green (`CREW_LOOK.worker`). */
-const WORKER_INK = '#65D6A4';
+/** The AI worker's bone hull (`CREW_LOOK.worker`). */
+const WORKER_INK = '#D2C6B0';
 /** Rescue pulses and hit sparks reach this far past the ring. */
 const RING_BLEED = 30;
 /** A downed pilot's medallion, in HUD units. */
@@ -79,7 +79,7 @@ export class ShipTags {
     for (const player of players) {
       const ship = player.ship;
       if (player.botRole !== undefined) {
-        // An AI worker is not crew: it wears only its name, in the worker green.
+        // An AI worker is not crew: it wears only its name, in the worker bone.
         if (!ship.exploding && ship.health > 0) {
           project(screen, ship.position);
           const hull = ship.r * worldScale;

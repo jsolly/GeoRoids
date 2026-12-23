@@ -1,12 +1,12 @@
 // The `tab` recorder's own sound/picture offset: a page flashes white and plays a click in the
 // same animation frame, filmed and finished as record.mjs does it.
 //
-//   node mac/av-check.mjs --out DIR [--seconds 12]
+//   node mac/av-check.mjs --out DIR [--seconds 12] [--recorder memory|tab]
 import { join, resolve } from 'node:path';
 import process from 'node:process';
 import { launchBrowser, openPage, PROFILES } from '../browser.mjs';
 import { ensureDir, numArg, parseArgs, run, sleep } from '../util.mjs';
-import { finishClip, pictureTimes } from './film.mjs';
+import { countPictures, finishClip, pictureTimes } from './film.mjs';
 import { RECORDER_ARGS, RECORDERS } from './recorders.mjs';
 
 const RATE = 48_000;
@@ -94,29 +94,25 @@ await page.goto('http://localhost/');
 await page.mouse.click(5, 5);
 await page.evaluate(flashAndClick);
 await sleep(1000);
-const recorder = RECORDERS.tab();
-await recorder.start(page, { size: PROFILES.desktop.video, bitrate: 20e6 });
+const recorder = RECORDERS[options.recorder ?? 'memory']();
+await recorder.start(page, {
+  ...{ size: PROFILES.desktop.video, bitrate: 20e6, clipS: 10, dir: out },
+});
 await sleep(numArg(options.seconds, 12) * 1000);
 const film = await recorder.stop(page, out);
-const { baseLatency, outputLatency } = await page.evaluate(() => {
-  const context = window.__harnessAudio.recordings.at(-1).recorder.stream && new AudioContext();
-  return { baseLatency: context.baseLatency, outputLatency: context.outputLatency };
-});
 await browser.close();
 const clip = join(out, 'av-check.mp4');
 const times = pictureTimes(film.file);
 finishClip({ raw: film.file, out: clip, startS: 0.5, durationS: times.at(-1) - 0.5 });
-const report = { latency: { baseLatency, outputLatency } };
-for (const [name, file] of [
-  ['raw', film.file],
-  ['clip', clip],
-]) {
-  const heard = clicks(file);
-  const gaps = flashes(file)
-    .map((flash) => heard.find((at) => Math.abs(at - flash) < 0.3) - flash)
-    .filter(Number.isFinite)
-    .map((gap) => Math.round(gap * 1000))
-    .sort((a, b) => a - b);
-  report[name] = { soundAfterPictureMs: gaps, median: gaps[Math.floor(gaps.length / 2)] };
-}
+const { file: _file, ...about } = film;
+const report = { about };
+const heard = clicks(clip);
+const gaps = flashes(clip)
+  .map((flash) => heard.find((at) => Math.abs(at - flash) < 0.3) - flash)
+  .filter(Number.isFinite)
+  .map((gap) => Math.round(gap * 1000))
+  .sort((a, b) => a - b);
+report.soundAfterPictureMs = gaps;
+report.median = gaps[Math.floor(gaps.length / 2)];
+report.pictures = countPictures(clip);
 process.stdout.write(`AV ${JSON.stringify(report)}\n`);

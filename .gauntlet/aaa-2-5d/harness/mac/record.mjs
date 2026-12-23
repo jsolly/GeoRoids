@@ -1,7 +1,7 @@
 // Play a harness scene live on this machine's graphics card and film it at 60 frames a second.
 //
 //   node mac/record.mjs --out DIR [--client-port 4310] [--scenario mine-damage]
-//     [--profile desktop|phone] [--recorder tab|canvas|playwright|jpeg|none] [--clip-s 8]
+//     [--profile desktop|phone] [--recorder memory|tab|canvas|playwright|jpeg|none] [--clip-s 8]
 //     [--render-dpr 2] [--mbps 40] [--scale 2] [--pilots N] [--crew blind|small|usual]
 //     [--flags 'chromium-flag another=1'] [--headless] [--stamp] [--trace]
 //
@@ -139,7 +139,7 @@ async function main() {
   const clientPort = intArg(options['client-port'], 4310);
   const profile = options.profile ?? 'desktop';
   const name = options.scenario ?? 'mine-damage';
-  const recorderName = options.recorder ?? 'tab';
+  const recorderName = options.recorder ?? 'memory';
   const scenario = scenarios[name];
   if (!scenario?.stage) {
     throw new Error(`Scenario ${name} is not a staged scene`);
@@ -150,6 +150,7 @@ async function main() {
   const scale = numArg(options.scale, profile === 'phone' ? 2 : 1);
   const size = { width: viewport.width * scale, height: viewport.height * scale };
   const recorder = recorderName === 'none' ? null : RECORDERS[recorderName]();
+  const clipS = numArg(options['clip-s'], 8);
   const pilots = intArg(options.pilots, scenario.pilots ?? 3);
   const crew = options.crew ?? 'blind';
   const flags = String(options.flags ?? '')
@@ -203,6 +204,7 @@ async function main() {
       report.film = await recorder.start(page, {
         size,
         dir: work,
+        clipS,
         bitrate: numArg(options.mbps, 40) * 1e6,
       });
       await sleep(400);
@@ -261,7 +263,7 @@ async function main() {
     report.raw = { pictures: raw.length, seconds: Number((raw.at(-1) - raw[0]).toFixed(2)) };
     const at = (mark) => (session.marks.findLast((entry) => entry.name === mark).epoch - film.startEpoch) / 1000;
     const end = Math.min(at('end') + 0.3, raw.at(-1));
-    const startS = Math.max(raw[0], end - numArg(options['clip-s'], 8));
+    const startS = Math.max(raw[0], end - clipS);
     const clip = join(out, 'clip.mp4');
     finishClip({ raw: film.file, out: clip, startS, durationS: end - startS });
     report.clip = countPictures(clip);

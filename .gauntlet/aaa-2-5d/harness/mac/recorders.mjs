@@ -3,6 +3,7 @@
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { run } from '../util.mjs';
+import { memoryRecorder } from './memory-film.mjs';
 
 /** Chromium flags the `tab` recorder needs: accept the page's request to film its own tab. */
 export const RECORDER_ARGS = ['--auto-accept-this-tab-capture'];
@@ -138,6 +139,7 @@ function jpegRecorder() {
 }
 
 export const RECORDERS = {
+  memory: memoryRecorder,
   tab: () => filmRecorder('tab'),
   canvas: () => filmRecorder('canvas'),
   playwright: playwrightRecorder,

@@ -26,7 +26,7 @@ Hold Space or the left mouse button on desktop, or two fingers on mobile, then r
 
 ## Ricochet Court
 
-Meet at the cyan court northeast of Town Square for informal bank-shot duels; it stays marked on both maps before exploration. Its indestructible panels reflect lasers without changing their energy, while ships pass through safely. Banked shots can escape through the gaps and hurt anyone, with normal death and protection rules and no separate duel score.
+Meet at the cyan court northeast of Town Square for informal bank-shot duels; it stays marked on the universe map before exploration. Its indestructible panels reflect lasers without changing their energy, while ships pass through safely. Banked shots can escape through the gaps and hurt anyone, with normal death and protection rules and no separate duel score.
 
 ## Damage and protection
 
@@ -42,7 +42,7 @@ Avoid damage for a short time and your hull repairs itself automatically. A hit 
 
 ## Downed and rescue
 
-On a campaign-enabled server, a lethal hit leaves you downed with a rescue beacon and a countdown. Another live pilot can hold Revive beside you, or activate it with a keyboard or assistive control to start or cancel; moving or turning (hold the brake to stay beside them), damage, releasing a pointer hold, opening an overlay or either pilot disconnecting cancels the attempt. A completed rescue restores part of your hull with brief protection; Give up or an expired countdown causes the ordinary death and cargo loss, even if you reconnect after the deadline.
+On a campaign-enabled server, a lethal hit leaves you downed with a rescue beacon and a countdown. Another live pilot can hold Revive beside you, or activate it with a keyboard or assistive control to start or cancel; moving or turning (hold the brake to stay beside them), damage, releasing a pointer hold, opening an overlay or either pilot disconnecting cancels the attempt. A completed rescue restores part of your hull with brief protection; While you are down, a panel over the controls shows the seconds left and which crewmate is nearest, coming or reviving you. Give up or an expired countdown causes the ordinary death and cargo loss, even if you reconnect after the deadline.
 
 ## Hull deployment
 

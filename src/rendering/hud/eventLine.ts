@@ -2,13 +2,33 @@ import { WIRE_PALETTE } from '../../../shared/constants/gameplay';
 import { eventIcon } from './hudIcons';
 import type { HudLayout } from './hudLayout';
 import type { HudEvent, HudTone } from './hudModel';
-import { drawValue, HUD_INK, paintPanel, valueFont } from './hudStyle';
+import { drawValue, HUD_INK, type HudRect, paintPanel, valueFont } from './hudStyle';
 
 const TONE_INK: Record<HudTone, string> = {
   info: HUD_INK.text,
   warning: HUD_INK.warning,
   danger: HUD_INK.danger,
 };
+
+const line: HudRect = { x: 0, y: 0, width: 0, height: 0 };
+
+/** The event line's plate this frame, `drop` lower while the call-out holds the top centre. */
+export function placeEventLine(
+  ctx: CanvasRenderingContext2D,
+  layout: HudLayout,
+  event: HudEvent,
+  drop: number
+): HudRect {
+  const { centerX, y, maxWidth } = layout.event;
+  const height = layout.compact ? 24 : 30;
+  ctx.font = valueFont(layout.compact ? 11 : 13, 600);
+  const width = Math.min(maxWidth, ctx.measureText(event.text).width + height + 18);
+  line.x = Math.round(centerX - width / 2);
+  line.y = y + drop - height / 2;
+  line.width = width;
+  line.height = height;
+  return line;
+}
 
 /**
  * The event line: the most urgent world event or warning in a small lit plate near the top,
@@ -17,27 +37,21 @@ const TONE_INK: Record<HudTone, string> = {
 export function drawEventLine(
   ctx: CanvasRenderingContext2D,
   layout: HudLayout,
-  event: HudEvent | undefined,
+  event: HudEvent,
   slideIn: number,
-  /** Pushed down by this much while the hull call-out holds the top centre. */
-  drop: number,
+  /** Where `placeEventLine` put it. */
+  { x, y, width, height }: HudRect,
+  /** 0..1 how much of it shows. */
+  shown: number,
   now: number
 ): void {
-  if (!event) {
-    return;
-  }
-  const { centerX, y, maxWidth } = layout.event;
   const px = layout.compact ? 11 : 13;
-  const height = layout.compact ? 24 : 30;
   const ink = TONE_INK[event.tone];
+  const textWidth = width - height - 16;
   ctx.save();
-  ctx.font = valueFont(px, 600);
-  const textWidth = Math.min(ctx.measureText(event.text).width, maxWidth - height - 16);
-  const width = Math.min(maxWidth, textWidth + height + 18);
   const eased = 1 - (1 - slideIn) ** 3;
-  const top = y + drop - height / 2 - (1 - eased) * 10;
-  const x = Math.round(centerX - width / 2);
-  ctx.globalAlpha = eased;
+  const top = y - (1 - eased) * 10;
+  ctx.globalAlpha = eased * shown;
   const urgent = event.tone === 'danger' ? 0.5 + 0.5 * Math.sin(now / 180) : 0;
   paintPanel(
     ctx,

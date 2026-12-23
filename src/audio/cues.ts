@@ -460,51 +460,15 @@ export const CUES = {
   },
   boost: { ...base, asset: 'boost', gainDb: -15, voices: 3, priority: 5 },
   scan: { ...base, asset: 'scan', gainDb: -14, voices: 2, pitchJitter: 0, priority: 4 },
-  /**
-   * One pip of the collision warning, from the side the danger comes from. The HUD plays it
-   * again and again as the blow nears, each sooner and higher than the last
-   * (`ThreatWarning`), so a pilot hears how long is left without looking.
-   */
-  'threat-tone': {
+  /** A telegraphed trap arming near the pilot; loud and directional so it reads as fair. */
+  'trap-warning': {
     ...base,
-    bus: 'focus',
-    asset: 'threat-tone',
-    gainDb: -13,
+    asset: 'trap-warning',
+    gainDb: -11,
     voices: 2,
     pitchJitter: 0,
-    gainJitterDb: 0,
-    minIntervalMs: 60,
-    reach: 2,
+    minIntervalMs: 200,
     priority: 8,
-  },
-  /** A meteor called on the pilot went by: the held breath let go. */
-  'threat-clear': {
-    ...base,
-    bus: 'ui',
-    layers: [
-      { asset: 'contour-flick', gainDb: 0 },
-      { asset: 'ui-confirm', gainDb: -6, delayMs: 40 },
-    ],
-    gainDb: -9,
-    voices: 1,
-    pitchJitter: 0.2,
-    gainJitterDb: 0,
-    minIntervalMs: 300,
-    priority: 5,
-  },
-  /** A meteor bursting on a hull: the blast over a cracked plate, heard across the screen. */
-  'meteor-burst': {
-    ...base,
-    ...rung('break'),
-    layers: [
-      { asset: 'boom', gainDb: 3 },
-      { asset: 'impact-crack', gainDb: 4 },
-      { asset: 'body-rubble', gainDb: 2, sizePitch: [-4, -4] },
-      { asset: 'debris-rubble', gainDb: -4, delayMs: 60 },
-    ],
-    voices: 2,
-    pitchJitter: 1,
-    minIntervalMs: 60,
   },
   'connection-lost': {
     ...base,

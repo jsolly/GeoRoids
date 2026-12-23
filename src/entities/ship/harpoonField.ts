@@ -58,7 +58,13 @@ export function findHarpoonFieldBody(id: string | null | undefined): AbilityBody
   return getHarpoonField().find((body) => body.id === id);
 }
 
-interface HarpoonLatchSnapshot {
+type ToolLineHost = Pick<
+  AbilityHost,
+  'kitId' | 'harpoonTargetId' | 'harpoonLatchPos' | 'towCable' | 'utilityFlight'
+>;
+
+/** What a ship's tool has out in the world, as a row or an ability report names it. */
+interface ToolLineSnapshot {
   harpoonTargetId?: string | null;
   harpoonLatchPos?: Position;
   towCable?: TowCable | null;
@@ -67,7 +73,7 @@ interface HarpoonLatchSnapshot {
 
 function rememberLatchPos(
   host: Pick<AbilityHost, 'harpoonTargetId' | 'harpoonLatchPos'>,
-  snapshot?: HarpoonLatchSnapshot
+  snapshot?: ToolLineSnapshot
 ): void {
   if (snapshot?.harpoonLatchPos) {
     host.harpoonLatchPos = { x: snapshot.harpoonLatchPos.x, y: snapshot.harpoonLatchPos.y };
@@ -79,11 +85,14 @@ function rememberLatchPos(
   }
 }
 
-/** Explicit null detaches the tow on every client; the row's cable follows it. */
-export function applySharedHarpoonLatch(
-  host: Pick<AbilityHost, 'kitId' | 'harpoonTargetId' | 'harpoonLatchPos' | 'towCable'>,
-  snapshot: HarpoonLatchSnapshot
-): void {
+/**
+ * Put a ship's outgoing line, or probe, and its latch where the server has them. Explicit null
+ * detaches the tow on every client; the row's cable follows it.
+ */
+export function applySharedToolLine(host: ToolLineHost, snapshot: ToolLineSnapshot): void {
+  if (snapshot.utilityFlight !== undefined) {
+    host.utilityFlight = snapshot.utilityFlight ? structuredClone(snapshot.utilityFlight) : null;
+  }
   if (host.kitId !== 'hauler') {
     clearHaulerLatch(host);
     return;

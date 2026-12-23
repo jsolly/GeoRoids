@@ -173,8 +173,9 @@ The sets differ by event:
 A future physics event (a cable reaching tension, a derelict hull struck) is a
 new `layers` row in `cues.ts` over the same assets.
 
-Cues already reserved for coming features: the `discovery` and `build-complete`
-stingers. They are rendered and budgeted; wire them by calling `playCue` or `playStinger` from the owning event.
+Cues already reserved for coming features: `trap-warning` (a telegraphed hazard
+arming) and the `discovery` and `build-complete` stingers. They are rendered and
+budgeted; wire them by calling `playCue` or `playStinger` from the owning event.
 
 ## Cue inventory
 
@@ -184,7 +185,6 @@ stingers. They are rendered and budgeted; wire them by calling `playCue` or `pla
 | Mining hit on a deposit | `mining-hit`, `wing-hit` | Per mineral: ice glassy tick, crystal bell, metal clank, rubble thud; 4 takes, each with its own 150-400 Hz knock (rubble 165 Hz, metal 235, ice 310, crystal 350); rises up to 5 semitones as the deposit wears. The pilot's own chip is layered: an `impact-crack` joins once the deposit has worn a quarter of the way and grows 10 dB louder by its last chip, and the mineral's `debris` trickles in 130 ms after the hit, and past half worn the mineral's `body` joins, 13 dB louder by the last chip, while the score holds its breath, so a failing rock is heard giving way before it breaks; a wingman's chip is the tick alone |
 | Rock break | `rock-break` | Crack, mineral body, sub and mineral debris, lower and longer for a bigger rock; rocks of 80 units or more add the blast; voiced from the frame that draws the shatter; the score answers with a `break` accent on the same frame, the musical tail of the hit; a rock someone else broke plays 5 dB down with no accent |
 | Body contact | `impact`, `rock-knock` | Hull or cargo knock on the struck mineral's body, scaled by the blow; quiet clatter between loose rocks, at most one every 2.5 s |
-| Crash on course (HUD warning) | `threat-tone`, `threat-clear`, `meteor-burst` | One short two-tone pip, repeated by `ThreatWarning.listen` while a meteor or a hull-wrecking rock is on course: every 620 ms when it is first called, closing to 95 ms, and climbing fourteen semitones by the hit. A meteor that goes by plays `threat-clear`, a light flick and chime, as the held breath let go; one that lands plays `meteor-burst`, a blast and crack over rubble |
 | Towed rock smashed into another | `tow-smash` | Every break layer heavier and lower, plus a metal crumple or glass burst, the blast and two seconds of boulders rolling away. The server marks both rocks of a cargo smash (`cause: 'smash'` on `asteroidDestroy`), and the cue's 150 ms flam guard voices the pair as one blow |
 | Towed rock breaks on the line | `tow-snap` | Cable whip and recoil over the rock's own break |
 | Ship destruction | `ship-death` | Hull plate, metal shatter and the blast over the sub; the local pilot also hears the `death` stinger |

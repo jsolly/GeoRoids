@@ -4,7 +4,7 @@
  * the same outline units. The WebGL2 hero pass (`heroHulls.ts`) samples it per
  * pixel, so markings stay crisp where geometry that thin would shimmer.
  *
- * Channels: red is tone (128 leaves the paint alone), green a white stencil and
+ * Channels: red is tone (128 leaves the paint alone), green white livery and stencils and
  * blue the pilot's callsign enamel; amber where green and blue lie together.
  * Everything is a fixed drawing plus hashed grain, so a hull always looks the
  * same. The kit's own plating carries its marks whatever is fitted; the wings or
@@ -15,6 +15,7 @@
 import type { ShipModuleId } from '../../../shared/loadout';
 import type { ShipKitId } from '../../../shared-types';
 import type { MeshEntry, ShipFit } from './meshes';
+import type { Point2 } from './meshGeometry';
 import { shipBells, shipGun } from './shipMounts';
 
 /** Half the side of the square a model's maps cover, in model units: its reach plus a margin. */
@@ -39,6 +40,8 @@ interface Marks {
   readonly slots?: readonly Rect[];
   /** Rows of rivets, at a fixed pitch. */
   readonly rivets?: readonly Line[];
+  /** Racing livery: broad white blocks, big enough to read at flight zoom; hull numbers cut through them. */
+  readonly livery?: readonly (readonly Point2[])[];
   /** White stencil bars, callsign bars and hazard-striped bars. */
   readonly stencils?: readonly Rect[];
   readonly enamel?: readonly Rect[];
@@ -77,8 +80,22 @@ const HULL_MARKS: Readonly<Record<ShipKitId, Marks>> = {
       [-0.12, 0.23, 0.02, 0.245],
     ],
     rivets: [[-0.4, 0.17, 0.06, 0.18]],
+    livery: [
+      // A stripe down each side of the spine, and a band behind the nose.
+      [
+        [-0.4, 0.135],
+        [0.36, 0.125],
+        [0.4, 0.2],
+        [-0.4, 0.2],
+      ],
+      [
+        [0.56, -0.18],
+        [0.63, -0.18],
+        [0.63, 0.18],
+        [0.56, 0.18],
+      ],
+    ],
     stencils: [[0.68, -0.02, 0.8, 0.02]],
-    enamel: [[0.42, -0.15, 0.48, 0.15]],
   },
   hauler: {
     plates: [
@@ -112,16 +129,28 @@ const HULL_MARKS: Readonly<Record<ShipKitId, Marks>> = {
       [-0.36, 0.87, 0, 0.87],
       [-0.66, 0.34, -0.2, 0.34],
     ],
-    stencils: [
-      [0.17, 0.79, 0.32, 0.805],
-      [-0.115, -0.03, -0.105, 0.03],
+    livery: [
+      // The number block round each tower, and a band across the winch deck.
+      [
+        [0.1, 0.44],
+        [0.36, 0.44],
+        [0.3, 0.94],
+        [0.04, 0.94],
+      ],
+      [
+        [-0.75, 0.29],
+        [-0.12, 0.29],
+        [-0.12, 0.33],
+        [-0.75, 0.33],
+      ],
     ],
+    stencils: [[-0.115, -0.03, -0.105, 0.03]],
     enamel: [
       [-0.045, 0.2, -0.015, 0.27],
       [-0.75, -0.36, -0.7, 0.36],
     ],
     hazard: [[0.62, 0.5, 0.67, 0.86]],
-    numbers: [[0.16, 0.66, 0.1]],
+    numbers: [[0.1, 0.69, 0.13]],
     soot: [[-0.78, 0, 0.2, 0.25]],
   },
 };
@@ -147,9 +176,17 @@ const MODULE_MARKS: Readonly<Record<ShipKitId, Partial<Record<ShipModuleId, Mark
         [0.02, 0.27, -0.24, 0.56],
         [-0.55, 0.3, -0.59, 0.64],
       ],
-      stencils: [[-0.5, 0.56, -0.36, 0.572]],
-      hazard: [[-0.62, 0.52, -0.575, 0.68]],
-      numbers: [[-0.34, 0.625, 0.05]],
+      // A swept panel across each wing, square to the airflow at both edges.
+      livery: [
+        [
+          [-0.6, 0.5],
+          [-0.14, 0.5],
+          [-0.27, 0.62],
+          [-0.6, 0.62],
+        ],
+      ],
+      hazard: [[-0.62, 0.635, -0.575, 0.69]],
+      numbers: [[-0.5, 0.56, 0.07]],
     },
     'frame-bastion': {
       plates: [
@@ -195,7 +232,14 @@ const MODULE_MARKS: Readonly<Record<ShipKitId, Partial<Record<ShipModuleId, Mark
         [-0.48, 0.31, -0.22, 0.31],
         [-0.48, 0.45, -0.22, 0.45],
       ],
-      enamel: [[-0.18, 0.255, -0.14, 0.52]],
+      livery: [
+        [
+          [-0.22, 0.25],
+          [-0.13, 0.25],
+          [-0.13, 0.52],
+          [-0.22, 0.52],
+        ],
+      ],
     },
     'engine-torch': {
       plates: [[-0.31, 0.23, -0.25, 0.5, 118]],
@@ -273,14 +317,14 @@ const MODULE_MARKS: Readonly<Record<ShipKitId, Partial<Record<ShipModuleId, Mark
 const FIRE = {
   scout: {
     /** Reach of each bell's light, spine first, and its soot: how far ahead, how wide, how deep. */
-    bells: [0.3, 0.24, 0.24],
+    bells: [0.46, 0.38, 0.38],
     bellSoot: { ahead: 0.08, radius: [0.26, 0.2], depth: 0.5 },
     /** The muzzle flash's light sits ahead of the barrel and a little inboard. */
     gun: { ahead: 0.09, inboard: 0.005, reach: 0.26 },
     gunSoot: { ahead: -0.03, radius: 0.07 },
   },
   hauler: {
-    bells: [0.34, 0.34],
+    bells: [0.52, 0.52],
     bellSoot: { ahead: 0.12, radius: [0.3], depth: 0.55 },
     gun: { ahead: 0.1, inboard: 0.055, reach: 0.34 },
     gunSoot: { ahead: 0, radius: 0.09 },
@@ -308,6 +352,7 @@ function planOf({ kitId, loadout }: ShipFit): DetailPlan {
     lines: all('lines'),
     slots: all('slots'),
     rivets: all('rivets'),
+    livery: all('livery'),
     stencils: all('stencils'),
     enamel: all('enamel'),
     hazard: all('hazard'),
@@ -448,11 +493,20 @@ const DIGIT_BARS: readonly (readonly Rect[])[] = [
 function paintWhite(c: Layer, plan: DetailPlan): void {
   c.fillStyle = grey(255);
   bothSides(c, () => {
+    for (const block of plan.livery) {
+      c.beginPath();
+      for (const [x, y] of block) {
+        c.lineTo(x, y);
+      }
+      c.closePath();
+      c.fill();
+    }
     for (const bar of [...plan.stencils, ...plan.hazard]) {
       box(c, bar);
     }
   });
-  // Type is not mirrored: both sides read the same way.
+  // Type is not mirrored: both sides read the same way. Over livery it is cut out of the white.
+  c.globalCompositeOperation = 'difference';
   for (const [x, y, height] of plan.numbers) {
     for (const side of [y, -y]) {
       DIGIT_BARS.forEach((bars, digit) => {
@@ -467,6 +521,7 @@ function paintWhite(c: Layer, plan: DetailPlan): void {
       });
     }
   }
+  c.globalCompositeOperation = 'source-over';
   bothSides(c, () => paintHazardGaps(c, plan));
 }
 

@@ -232,9 +232,6 @@ export const actions = {
   },
 
   wingmen(ctx, step) {
-    for (const name of step.targets ?? []) {
-      stagedRockId(ctx, name);
-    }
     ctx.session.setWingmen({
       mode: step.mode ?? 'follow',
       fire: step.fire === true,
@@ -925,7 +922,7 @@ export const actions = {
   },
 
   /**
-   * Take hull damage by ramming the staged rock `rock` while vulnerable. Captures: impact,
+   * Lose hull (or, laden, cargo) by ramming the staged rock `rock` while vulnerable. Captures: impact,
    * after. The scene leaves the rock straight ahead with room to reach cruise speed.
    */
   async ram(ctx, step) {
@@ -935,19 +932,30 @@ export const actions = {
     const first = await observer.state();
     const restarts = motionRestarts(first);
     const startHealth = first.ship.health;
+    const startCargo = first.ship.cargo;
     await observer.brake(false);
     const deadline = Date.now() + (step.timeoutMs ?? 15_000);
     while (Date.now() < deadline) {
       const current = await observer.state();
-      if (current.ship.health < startHealth || current.ship.exploding) {
+      if (
+        current.ship.health < startHealth ||
+        current.ship.cargo < startCargo ||
+        current.ship.exploding
+      ) {
         await captureIf(ctx, captures.impact);
         await sleep(step.afterMs ?? 350);
         await captureIf(ctx, captures.after);
-        return { achieved: true, healthBefore: startHealth, healthAfter: current.ship.health };
+        return {
+          achieved: true,
+          healthBefore: startHealth,
+          healthAfter: current.ship.health,
+          cargoBefore: startCargo,
+          cargoAfter: current.ship.cargo,
+        };
       }
       const target = rockById(current, rockId);
       if (!target) {
-        return { achieved: false, reason: 'the rock broke without hull damage' };
+        return { achieved: false, reason: 'the rock broke without hurting the hull or the hold' };
       }
       // approach() brakes while turning, so a rock off the nose is not orbited forever.
       await observer.approach(current, target);

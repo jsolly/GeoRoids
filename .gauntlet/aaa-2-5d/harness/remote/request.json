@@ -1,24 +1,35 @@
 {
-  "kind": "capture",
+  "kind": "play",
   "jobs": [
     {
-      "id": "phone-hud-rescue",
-      "profile": "phone",
-      "scenario": "hud-rescue",
-      "runner": "macos-15",
-      "minutes": 15
-    },
-    {
-      "id": "phone-hud-downed",
-      "profile": "phone",
-      "scenario": "hud-downed",
-      "runner": "macos-15",
+      "id": "play",
+      "runner": "ubuntu-24.04",
       "minutes": 15
     }
   ],
+  "port": 4460,
   "stackArgs": [],
-  "captureArgs": [],
-  "drawCrew": false,
-  "askedAt": 1798062217456,
-  "target": "2b092475bf5d4f34fddf283fac919021c4459908"
+  "command": "'bash' 'run.sh'",
+  "askedAt": 1798062292913,
+  "scratch": {
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p2r6/bounds",
+    "folders": [
+      "/tmp/claude-0/s/855914813762/scratchpad/p2r6/bounds"
+    ],
+    "links": [
+      [
+        "/home/user/wt-p2-ships",
+        "."
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ]
+    ]
+  },
+  "target": "3e5a9abe08f3c7ec9b2066a57cd2444b9bd06dd9"
 }

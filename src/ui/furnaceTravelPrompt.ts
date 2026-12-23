@@ -13,7 +13,7 @@ import { canEnterTownStore, isAtTownSquare, openTownStore } from '../runtime/tow
 import { formatPoints } from '../utils/formatPoints';
 import { SCOUT_ONLY_BUILD_HINT } from './constants';
 import { hideFieldHints, setFieldHint } from './fieldHint';
-import { isPlayViewOn } from './uiUtils';
+import { isLaunchHoldOn, isPlayViewOn } from './uiUtils';
 import { shouldUseTouchControls } from './viewportChrome';
 
 /** Explain who can build, or the Scout's missing points, on a dark foundation. */
@@ -54,8 +54,9 @@ export function syncFurnaceTravelPrompt(): void {
   if (typeof document === 'undefined') {
     return;
   }
-  // A payout at the intake owns the moment: the prompt steps aside until it has landed.
-  const overlaysClosed = getOpenGameOverlay() === null && !hudPayoffQuiet();
+  // A payout at the intake owns the moment: the prompt steps aside until it has landed. So does an
+  // arrival: the new pilot sees their own ship and the crew's before anything is laid over them.
+  const overlaysClosed = getOpenGameOverlay() === null && !hudPayoffQuiet() && !isLaunchHoldOn();
   const player = PlayerManager.getInstance().getLocalPlayer();
   const candidate =
     player &&

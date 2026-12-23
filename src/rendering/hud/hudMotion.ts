@@ -13,6 +13,8 @@ const FULL_ALARM = 0.2;
 export const ROLL_MS = 650;
 const EVENT_IN_MS = 260;
 const TOAST_IN_MS = 220;
+/** The pilot panel's status row unfolds and folds over this long. */
+const STATUS_MS = 180;
 
 /**
  * The HUD's short-lived motion: the hull's damage trail and hit flash, the points roll, and the
@@ -29,6 +31,7 @@ export class HudMotion {
   private rollFrom = 0;
   private rollTo = 0;
   private rollAt = Number.NEGATIVE_INFINITY;
+  private status = 0;
   private eventId: string | null = null;
   private eventAt = Number.NEGATIVE_INFINITY;
   private toast: string | null = null;
@@ -70,6 +73,10 @@ export class HudMotion {
     const eased = 1 - (1 - t) ** 3;
     this.shownPoints = this.rollFrom + (this.rollTo - this.rollFrom) * eased;
 
+    const working = pilot.tow !== null || pilot.abilityActive || pilot.abilityCooldown > 0;
+    const turn = elapsed / STATUS_MS;
+    this.status += Math.max(-turn, Math.min(turn, Number(working) - this.status));
+
     const event = model.events[0];
     const eventId = event ? event.id : null;
     if (eventId !== this.eventId) {
@@ -110,6 +117,11 @@ export class HudMotion {
     return Math.round(this.shownPoints);
   }
 
+  /** 0..1 how far the pilot panel's status row (the tow, or a tool at work) is open. */
+  statusRow(): number {
+    return this.status;
+  }
+
   /** 0..1 slide-in of the current top event. */
   eventIn(now: number): number {
     return Math.min(1, Math.max(0, (now - this.eventAt) / EVENT_IN_MS));
@@ -126,6 +138,7 @@ export class HudMotion {
     this.hitAt = Number.NEGATIVE_INFINITY;
     this.lastNow = Number.NaN;
     this.shownPoints = Number.NaN;
+    this.status = 0;
     this.eventId = null;
     this.toast = null;
   }

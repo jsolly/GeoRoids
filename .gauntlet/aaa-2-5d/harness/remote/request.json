@@ -1,22 +1,17 @@
 {
-  "kind": "run",
+  "kind": "capture",
   "jobs": [
     {
-      "id": "command-a",
-      "case": "a",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 15
-    },
-    {
-      "id": "command-b",
-      "case": "b",
+      "id": "phone-title-screen",
+      "profile": "phone",
+      "scenario": "title-screen",
       "runner": "ubuntu-24.04-arm",
       "minutes": 15
     }
   ],
   "stackArgs": [],
-  "collect": "results",
-  "command": "mkdir -p results; npx astro sync --config config/app/astro.ts > results/sync.log 2>&1; echo $HARNESS_DIR > results/dir; [ $REMOTE_CASE = a ]",
-  "askedAt": 1798038269267,
+  "captureArgs": [],
+  "drawCrew": false,
+  "askedAt": 1798038353914,
   "target": "b7d7c90eb1871edb3cf84c36e33d355c69ba3d68"
 }

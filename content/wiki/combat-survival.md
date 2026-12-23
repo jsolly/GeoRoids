@@ -26,7 +26,7 @@ Hold Space or the left mouse button on desktop, or two fingers on mobile, then r
 
 ## Ricochet Court
 
-Meet at the cyan court northeast of Town Square for informal bank-shot duels; it stays marked on both maps before exploration. Its indestructible panels reflect lasers without changing their energy, while ships pass through safely. Banked shots can escape through the gaps and hurt anyone, with normal death and protection rules and no separate duel score.
+Meet at the cyan court northeast of Town Square for informal bank-shot duels; it stays marked on the universe map before exploration. Its indestructible panels reflect lasers without changing their energy, while ships pass through safely. Banked shots can escape through the gaps and hurt anyone, with normal death and protection rules and no separate duel score.
 
 ## Damage and protection
 

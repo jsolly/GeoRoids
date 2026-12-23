@@ -463,7 +463,7 @@ function scoutCore(builder: MeshBuilder): void {
     {
       profile: LOFT_PROFILE.armor,
       across: ACROSS,
-      material: [panel, accent, accent, accent, accent, panel],
+      material: [panel, metal, metal, metal, metal, panel],
     }
   );
   // The capsule fuselage: painted barrel sections between steel collars, under a ceramic nose.
@@ -635,7 +635,7 @@ function scoutEngine(builder: MeshBuilder, loadout: ShipLoadout): void {
       station(fore + 0.2, y, 0.02 * girth, 0.05, 0.075),
       station(fore + 0.215, y, 0.004, 0.02, 0.09),
     ],
-    panel,
+    ceramic,
     true
   );
   if (torch) {
@@ -851,13 +851,13 @@ function haulerUtility(builder: MeshBuilder, utility: HaulerUtilityId): void {
         halfWidth: 0.045,
         base: 0.1,
         height: 0.14,
-        material: panel,
+        material: metal,
       });
     }
     addLoft(
       builder,
       [station(0.21, -0.24, 0.12, 0.17, 0.11), station(0.21, 0.24, 0.12, 0.17, 0.11)],
-      { profile: LOFT_PROFILE.tube, across: FORWARD, material: panel, smooth: true }
+      { profile: LOFT_PROFILE.tube, across: FORWARD, material: metal, smooth: true }
     );
     tube(
       builder,
@@ -990,6 +990,16 @@ function haulerCore(builder: MeshBuilder): void {
     ],
     { profile: LOFT_PROFILE.box, across: ACROSS, material: glass, outlineEdge: 0.2, smooth: true }
   );
+  for (const y of [-0.065, 0.065]) {
+    plate(builder, {
+      x: [-0.09, 0.03],
+      y,
+      halfWidth: 0.008,
+      base: 0.31,
+      height: 0.055,
+      material: metal,
+    });
+  }
   // Cargo deck: a sunken tray between steel rails, twelve crate cells racked in it.
   plate(builder, {
     x: [-0.66, -0.18],
@@ -1048,7 +1058,7 @@ function haulerCore(builder: MeshBuilder): void {
     { x: [0.12, 0.56], y: 0.7, halfWidth: 0.13, base: 0.235, height: 0.035, material: paint },
     true
   );
-  // A sunken machinery bay aft, with a turbine housing in it.
+  // A sunken machinery bay aft, with a turbine housing and cooling fins in it.
   plate(
     builder,
     { x: [-0.34, 0.04], y: 0.685, halfWidth: 0.145, base: 0.225, height: 0.02, material: panel },
@@ -1065,6 +1075,21 @@ function haulerCore(builder: MeshBuilder): void {
     metal,
     true
   );
+  for (const x of [-0.27, -0.2, -0.13, -0.06]) {
+    plate(
+      builder,
+      {
+        x: [x, x + 0.036],
+        y: 0.755,
+        halfWidth: 0.05,
+        base: 0.24,
+        height: 0.045,
+        bevel: 0.01,
+        material: metal,
+      },
+      true
+    );
+  }
   // Inner running-light rail along each tower's wall of the utility bay.
   plate(
     builder,
@@ -1094,7 +1119,7 @@ function haulerFins(builder: MeshBuilder): void {
     {
       profile: LOFT_PROFILE.box,
       across: ACROSS,
-      material: [paint, paint, trim, paint, paint],
+      material: [ceramic, ceramic, trim, ceramic, ceramic],
     }
   );
 }

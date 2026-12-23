@@ -317,14 +317,14 @@ const MODULE_MARKS: Readonly<Record<ShipKitId, Partial<Record<ShipModuleId, Mark
 const FIRE = {
   scout: {
     /** Reach of each bell's light, spine first, and its soot: how far ahead, how wide, how deep. */
-    bells: [0.46, 0.38, 0.38],
+    bells: [0.3, 0.24, 0.24],
     bellSoot: { ahead: 0.08, radius: [0.26, 0.2], depth: 0.5 },
     /** The muzzle flash's light sits ahead of the barrel and a little inboard. */
     gun: { ahead: 0.09, inboard: 0.005, reach: 0.26 },
     gunSoot: { ahead: -0.03, radius: 0.07 },
   },
   hauler: {
-    bells: [0.52, 0.52],
+    bells: [0.34, 0.34],
     bellSoot: { ahead: 0.12, radius: [0.3], depth: 0.55 },
     gun: { ahead: 0.1, inboard: 0.055, reach: 0.34 },
     gunSoot: { ahead: 0, radius: 0.09 },

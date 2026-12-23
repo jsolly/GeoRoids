@@ -1,35 +1,16 @@
 {
-  "kind": "play",
+  "kind": "run",
   "jobs": [
     {
-      "id": "play",
-      "runner": "ubuntu-24.04",
-      "minutes": 15
+      "id": "command-phone-c",
+      "case": "phone-c",
+      "runner": "macos-15",
+      "minutes": 45
     }
   ],
-  "port": null,
+  "stack": true,
   "stackArgs": [],
-  "command": "'bash' 'go.sh' 'm1' 'bank' 'big'",
-  "askedAt": 1798063345471,
-  "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p2r6/tool",
-    "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/p2r6/tool"
-    ],
-    "links": [
-      [
-        "/home/user/wt-p2-ships",
-        "."
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ]
-    ]
-  },
-  "target": "3e5a9abe08f3c7ec9b2066a57cd2444b9bd06dd9 with uncommitted edits"
+  "collect": "pout",
+  "command": "bash .gauntlet/aaa-2-5d/harness/playset.sh",
+  "target": "217718a88ef695a04765b701ebf12cb0e1a188ae"
 }

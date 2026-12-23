@@ -475,10 +475,8 @@ in vec4 v_color;
 out vec4 outColor;
 void main() {
   float across = v_across * v_across;
-  // Both fall to nothing at the ribbon's edge, so its triangles never show an outline.
-  float haze = exp(-across * ${glslFloat(RIBBON_LOOK.hazeFalloff)}) * (1.0 - across);
-  float narrow = mix(${glslFloat(RIBBON_LOOK.coreFalloff)}, ${glslFloat(RIBBON_LOOK.hotFalloff)}, clamp(v_heat, 0.0, 1.0));
-  float core = exp(-across * narrow) * (1.0 - across) * v_heat;
+  float haze = exp(-across * ${glslFloat(RIBBON_LOOK.hazeFalloff)});
+  float core = exp(-across * ${glslFloat(RIBBON_LOOK.coreFalloff)}) * v_heat;
   vec3 c = (v_color.rgb * haze * ${glslFloat(RIBBON_LOOK.hazeGain)}
     + mix(${glslVec3(RIBBON_LOOK.coolCore)}, ${glslVec3(RIBBON_LOOK.core)}, clamp(v_heat, 0.0, 1.0)) * core * ${glslFloat(RIBBON_LOOK.coreGain)}) * v_color.a;
   outColor = vec4(c, 0.0);

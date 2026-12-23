@@ -2,9 +2,8 @@
  * The floor's surface material: one small repeating tile, built once from hashed noise, that
  * the GL composite samples per pixel (mipmapped, so it never shimmers when the camera pulls
  * out). Red is the rock grain's height, green and blue its slopes, which tilt the ground so
- * the key light and every floor light rake across it, and alpha the smooth field whose
- * contours show as the deeper layer under the basins. The Canvas 2D twin paints samples far
- * wider than a grain, where the tile averages to nothing, so it draws none.
+ * the key light and every floor light rake across it; alpha is unused. The Canvas 2D twin
+ * paints samples far wider than a grain, where the tile averages to nothing, so it draws none.
  */
 
 /** Texels per side of the tile; a power of two. */
@@ -51,15 +50,6 @@ function rockGrain(x: number, y: number): number {
   );
 }
 
-function deepField(x: number, y: number): number {
-  return (
-    0.5 +
-    tileNoise(x, y, 4, 0x6c2f) * 0.32 +
-    tileNoise(x, y, 9, 0x2d83) * 0.13 +
-    tileNoise(x, y, 17, 0x4b19) * 0.04
-  );
-}
-
 /** Height difference per texel, times this, is the slope stored around mid grey. */
 const GRAIN_SLOPE = 9;
 
@@ -86,7 +76,7 @@ export function floorGrainTile(): Uint8Array {
       texels[k] = byte(at(x, y));
       texels[k + 1] = byte(0.5 + ((at(x + 1, y) - at(x - 1, y)) / 2) * GRAIN_SLOPE);
       texels[k + 2] = byte(0.5 + ((at(x, y + 1) - at(x, y - 1)) / 2) * GRAIN_SLOPE);
-      texels[k + 3] = byte(deepField(x, y));
+      texels[k + 3] = 255;
     }
   }
   tile = texels;

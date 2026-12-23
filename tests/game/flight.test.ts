@@ -14,6 +14,10 @@ import {
 
 /** Half a second of flight. */
 const HALF_SECOND = 30;
+/** Frames for the action bar to show what the ship did. */
+const SHOWN_FRAMES = 6;
+/** Longer than a cruising pilot takes to come within reach of a contour line from this start. */
+const NEXT_LINE_FRAMES = 600;
 /** Two thirds of a second without a repaint: a busy machine, or a long screenshot. */
 const STALL_FRAMES = 40;
 /** Three seconds without one: longer than the page makes up, so it drops steps it never flew. */
@@ -129,6 +133,41 @@ test('A pilot whose page hangs for three seconds flies on in step with the world
     await frames.play(4);
 
     expect(Math.abs((await lead()) - before)).toBeLessThanOrEqual(2);
+    expect(pilot.errors).toEqual([]);
+  } finally {
+    await pilot.context.close();
+  }
+});
+
+test('A desktop pilot can see on the action bar when a contour is in reach, catch it with Shift and let it go again', async ({
+  game,
+  browser,
+}) => {
+  const pilot = await openGame(browser, game, 'desktop', 7);
+  const frames = new Frames([pilot.page], game);
+  const lock = pilot.page.locator('#touch-contour-lock');
+  const shown = async () => ({
+    reads: ((await lock.textContent()) ?? '').replace(/\s+/gu, ' ').trim(),
+    ready: await lock.isEnabled(),
+    held: (await lock.getAttribute('aria-pressed')) === 'true',
+  });
+  try {
+    await frames.act(() => joinAs(pilot.page, 'Pilot'));
+    await playfield(pilot.page).focus();
+    let flown = 0;
+    while (!(await lock.isEnabled()) && flown < NEXT_LINE_FRAMES) {
+      await frames.play(1);
+      flown += 1;
+    }
+    expect(await shown()).toEqual({ reads: 'CONTOUR LOCKSHIFT', ready: true, held: false });
+
+    await frames.act(() => pilot.page.keyboard.press('Shift'));
+    await frames.play(SHOWN_FRAMES);
+    expect(await shown()).toEqual({ reads: 'RELEASE LOCKSHIFT', ready: true, held: true });
+
+    await frames.act(() => pilot.page.keyboard.press('Shift'));
+    await frames.play(SHOWN_FRAMES);
+    expect((await shown()).held).toBe(false);
     expect(pilot.errors).toEqual([]);
   } finally {
     await pilot.context.close();

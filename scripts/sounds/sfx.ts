@@ -1131,6 +1131,31 @@ function contourRelease(): Stereo {
   });
 }
 
+/**
+ * The rail parts under the hull: the coupling cracks open, the chord the ride hummed on
+ * unwinds in a falling twang and loose sparks scatter, so a lost rail never sounds like one let go.
+ */
+function contourBreak(): Stereo {
+  return oneShot(1.1, 12050, { ...HALL, mix: 0.12 }, (bus, rng) => {
+    place(bus, crack(rng, 0.08, 0.01, 2600), 0, 1.1, 0);
+    place(bus, clampClank(rng, 300), 0.01, 0.8, -0.15);
+    [71, 78].forEach((midi, k) => {
+      const twang = fm(
+        0.8,
+        (t) => midiHz(midi) * (0.32 + 0.68 * Math.exp(-t / 0.16)) * (1 + 0.03 * Math.sin(t * 90)),
+        1.51,
+        (t) => 2.6 * Math.exp(-t / 0.14) + 0.3
+      );
+      shape(twang, strike(0.002, 0.2 - k * 0.05));
+      place(bus, twang, 0, 0.42, k === 0 ? -0.5 : 0.5);
+    });
+    const sparks = crackle(0.6, 900, rng);
+    filter(sparks, 'highpass', 2200, 0.7);
+    shape(sparks, (t) => Math.exp(-t / 0.16));
+    mixStereo(bus, widen(sparks, 1, 12051), 0.02, 0.35);
+  });
+}
+
 function contourFlick(): Stereo {
   return oneShot(0.7, 12200, SMALL_ROOM, (bus, rng) => {
     const whoosh = noise(0.35, rng);
@@ -1981,6 +2006,7 @@ export const SFX_RECIPES: Record<SfxAssetId, (variant: number) => Stereo> = {
   'satellite-break': () => satelliteBreak(),
   'contour-lock': () => contourLock(),
   'contour-release': () => contourRelease(),
+  'contour-break': () => contourBreak(),
   'contour-flick': () => contourFlick(),
   'contour-blocked': () => contourBlocked(),
   boost: (v) => boost(v),

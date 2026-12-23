@@ -79,6 +79,7 @@ export const SFX_ASSETS = {
   'satellite-break': { kind: 'oneShot', variants: 1 },
   'contour-lock': { kind: 'oneShot', variants: 1 },
   'contour-release': { kind: 'oneShot', variants: 1 },
+  'contour-break': { kind: 'oneShot', variants: 1 },
   'contour-flick': { kind: 'oneShot', variants: 1 },
   'contour-blocked': { kind: 'oneShot', variants: 1 },
   'pass-by': { kind: 'oneShot', variants: 4 },

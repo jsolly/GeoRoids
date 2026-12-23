@@ -60,6 +60,9 @@ export const RIBBON_VERTEX = 8;
 /** A ribbon segment is two triangles. */
 export const RIBBON_SEGMENT_VERTICES = 6;
 
+/** One swell of the floor's surge: x, y, radius, height | light r, g, b, 0. */
+export const SURGE_ROW = 8;
+
 export interface SceneCapacity {
   meshes: number;
   rocks: number;
@@ -69,10 +72,12 @@ export interface SceneCapacity {
   lines: number;
   /** Additive light ribbons (engine exhaust) at effect height, in segments. */
   ribbonSegments: number;
+  /** Swells of the floor's surge (`floorSurge.ts`). */
+  surges: number;
   particles: number;
 }
 
-interface SceneView {
+export interface SceneView {
   /** World point at the screen center. */
   centerX: number;
   centerY: number;
@@ -88,6 +93,7 @@ export interface SceneDroppedRows {
   rocks: number;
   lines: number;
   ribbons: number;
+  surges: number;
 }
 
 export class SceneFrame {
@@ -96,6 +102,7 @@ export class SceneFrame {
   readonly floorLines: Float32Array;
   readonly lines: Float32Array;
   readonly ribbons: Float32Array;
+  readonly surges: Float32Array;
   meshCount = 0;
   /** Mesh rows marked as heroes, in priority order (the local hull first), and each one's world reach. */
   readonly heroRows = new Int32Array(HERO_SLOTS);
@@ -105,6 +112,7 @@ export class SceneFrame {
   floorLineCount = 0;
   lineCount = 0;
   ribbonSegmentCount = 0;
+  surgeCount = 0;
   readonly particles: ParticleRing;
   readonly view: SceneView = { centerX: 0, centerY: 0, zoom: 1, width: 1, height: 1 };
   /** Effects-clock seconds; particles are evaluated at this time. */
@@ -130,6 +138,8 @@ export class SceneFrame {
     color: [0, 0, 0],
     pulseReach: 0,
     pulseStrength: 0,
+    flowAt: 0,
+    flowStrength: 0,
   };
   /** Post: screen-edge pulse when the local ship is hit (0..1). */
   damagePulse = 0;
@@ -137,6 +147,7 @@ export class SceneFrame {
   droppedRocks = 0;
   droppedLines = 0;
   droppedRibbons = 0;
+  droppedSurges = 0;
 
   constructor(readonly capacity: SceneCapacity) {
     this.meshes = new Float32Array(capacity.meshes * MESH_ROW);
@@ -146,6 +157,7 @@ export class SceneFrame {
     this.ribbons = new Float32Array(
       capacity.ribbonSegments * RIBBON_SEGMENT_VERTICES * RIBBON_VERTEX
     );
+    this.surges = new Float32Array(capacity.surges * SURGE_ROW);
     this.particles = new ParticleRing(capacity.particles);
   }
 
@@ -157,10 +169,12 @@ export class SceneFrame {
     this.lineCount = 0;
     this.floorLightCount = 0;
     this.ribbonSegmentCount = 0;
+    this.surgeCount = 0;
     this.droppedMeshes = 0;
     this.droppedRocks = 0;
     this.droppedLines = 0;
     this.droppedRibbons = 0;
+    this.droppedSurges = 0;
     this.view.centerX = view.centerX;
     this.view.centerY = view.centerY;
     this.view.zoom = view.zoom;
@@ -169,6 +183,7 @@ export class SceneFrame {
     this.time = time;
     this.contourFocus.strength = 0;
     this.contourFocus.pulseStrength = 0;
+    this.contourFocus.flowStrength = 0;
     this.damagePulse = 0;
     this.particles.retire(time);
   }
@@ -551,6 +566,39 @@ export function pushFloorLight(
   rows[o + 5] = look.color[1];
   rows[o + 6] = look.color[2];
   rows[o + 7] = look.shadow ?? 0;
+}
+
+/**
+ * Add one swell of the floor's surge: ground `height` world units up at its middle, falling off as
+ * a gaussian of `radius`, lit `light` strong in `color`. Swells out of view are skipped.
+ */
+export function pushSurge(
+  frame: SceneFrame,
+  x: number,
+  y: number,
+  radius: number,
+  height: number,
+  color: Readonly<Rgb>,
+  light: number
+): void {
+  if (!frame.isVisible(x, y, radius * 2)) {
+    return;
+  }
+  if (frame.surgeCount >= frame.capacity.surges) {
+    frame.droppedSurges += 1;
+    return;
+  }
+  const o = frame.surgeCount * SURGE_ROW;
+  const d = frame.surges;
+  d[o] = x;
+  d[o + 1] = y;
+  d[o + 2] = radius;
+  d[o + 3] = height;
+  d[o + 4] = color[0] * light;
+  d[o + 5] = color[1] * light;
+  d[o + 6] = color[2] * light;
+  d[o + 7] = 0;
+  frame.surgeCount += 1;
 }
 
 /** Glow strength relative to the core for every line but the contours. */

@@ -157,6 +157,7 @@ function createWorldFrame(): SceneFrame {
     floorLines: 4096,
     lines: 4096,
     ribbonSegments: 2048,
+    surges: 1024,
     particles: 2000,
   });
 }
@@ -1270,7 +1271,7 @@ function makeTerrainDemo(): Demo {
         getShipKit('scout').size / 2,
         CREW_LOOK.local.identity
       );
-      terrainWakes.emit(world, screen.x - wakeX, screen.y - wakeY);
+      terrainWakes.emit(world, false, screen.x - wakeX, screen.y - wakeY);
       drawTag(
         ctx,
         `speed ${(Math.hypot(state.velocity.x, state.velocity.y) / cruise).toFixed(2)}×`,

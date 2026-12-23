@@ -15,7 +15,6 @@ import { ROLY_POLY } from '../../shared/rolyPoly';
 import { SHIP_ABILITY } from '../../shared/shipKits';
 import { probePosition, SURVEY_PROBE } from '../../shared/surveyProbe';
 import { spiderHitRadius } from '../../shared/terrainSpider';
-import { nearbyRouteWaypoints } from '../../shared/travelRoutes';
 import type {
   AsteroidProbe,
   CampaignSnapshot,
@@ -216,16 +215,6 @@ class ScanFrame {
 
   private travelAndTerrainCues(): void {
     const { ctx, scene, view } = this;
-    for (const waypoint of nearbyRouteWaypoints(scene.terrain, view.viewer)) {
-      const at = this.at(waypoint.position);
-      if (!this.visible(at)) {
-        continue;
-      }
-      for (const side of [-1, 1]) {
-        this.line({ x: at.x + side * 4, y: at.y - 4 }, { x: at.x + side * 7, y: at.y }, '#718c96');
-        this.line({ x: at.x + side * 7, y: at.y }, { x: at.x + side * 4, y: at.y + 4 }, '#718c96');
-      }
-    }
     for (const bridge of scene.bridges) {
       const from = this.at(bridge.from),
         to = this.at(bridge.to);

@@ -201,8 +201,8 @@ budgeted; wire them by calling `playCue` or `playStinger` from the owning event.
 | Resource Tap ejection and pickup | `tap-eject`, `loot-pickup` | Crystal phrase (see Resource orchestration) |
 | Loot break | `loot-break` | Light glassy burst |
 | Satellite collect, equip, break | `satellite-collect`, `satellite-equip`, `satellite-break` | Confirming arpeggio, seated click, crunch |
-| Contour lock, release, flick, blocked flick | `contour-*` | Heavy coupling clunk with a low end that briefly ducks the score, unlatch and rush of air, swish, dull refusal |
-| Riding a contour rail | loop | `contour-hum`, a magnetic hum on the rail's chord shimmering eight times a second with sparse electric ticks, for as long as the lock holds, rising in pitch and brightness with speed |
+| Contour lock, release, break, flick, blocked flick | `contour-*` | Heavy coupling clunk with a low end that briefly ducks the score; unlatch and rush of air when the pilot lets go; a crack, a falling twang and loose sparks when the rail is lost; swish; dull refusal |
+| Riding a contour rail | loop | `contour-hum`, a magnetic hum on the rail's chord shimmering eight times a second with sparse electric ticks, for as long as the lock holds, rising in pitch, level and brightness with the hull's share of the rail's top speed, swelling as the ride charges over its first two seconds and straining upward through a bend |
 | Boost Coupling ignition | `boost` | Rocket ignition with a rising tail |
 | Scout scan | `scan` | Sweeping sonar ping |
 | Engine | loop | One loop per hull class: a pitched turbine on whole harmonics of the hull's note (Scout 110 Hz, Hauler 55 Hz), a plasma thrum pulsing six (Scout) or four (Hauler) times a second, over a trace of air and roar; level, pitch and brightness follow thrust and speed and lean up through a turn, about 15 dB from a braked idle to a full-speed bank. It is a tonal line over the score's groove, about 8 dB under it, never a bed of noise; a taut tow line drags it down (up to 16% lower and 4 dB quieter), so the cable's strain is the voice of a haul |

@@ -14,11 +14,11 @@ interface Passage {
   strength: number;
 }
 
-export function passagePhase(seed: number): number {
+function passagePhase(seed: number): number {
   return (((seed >>> 0) % 65536) / 65536) * Math.PI * 2;
 }
 
-export function passageAxis(value: number, phase: number): { offset: number; width: number } {
+function passageAxis(value: number, phase: number): { offset: number; width: number } {
   const a = value / 620 + phase;
   const b = value / 277 - phase;
   return {

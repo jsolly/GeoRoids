@@ -11,6 +11,7 @@ import {
   CONTOUR_LOCK_LOOK,
   type ContourInkStyle,
   contourInk,
+  type DustLayer,
   type DustStar,
   dustShift,
   dustStarAt,
@@ -30,6 +31,7 @@ import {
   STAR_DUST,
   shadedReliefFor,
 } from './floorLook';
+import { FLOOR_SURGE } from './floorSurge';
 import { LightStrokes } from './lightStrokes';
 import { meshAtlas } from './meshes';
 import { MESH_FLOATS_PER_VERTEX, MESH_MATERIAL } from './meshGeometry';
@@ -79,6 +81,7 @@ import {
   ROCK_ROW,
   readRockForm,
   type SceneFrame,
+  SURGE_ROW,
 } from './sceneFrame';
 import {
   accentPaint,
@@ -243,12 +246,51 @@ const lightStrokes = new LightStrokes();
 const GROUND_FALLOFF = [0, 0.2, 0.4, 0.6, 0.8, 1].map((at) => [at, (1 - at * at) ** 4] as const);
 /** Steps of lock strength the twin re-strokes the locked rail in, per unit of light. */
 const LOCK_STEPS = 12;
+/** The twin gathers the surge's light into a picture this many CSS pixels to a pixel. */
+const SURGE_CSS = 4;
+/** Only swells at least this wide (world units) light the ink: a wake's many narrow ones light the ground alone. */
+const SURGE_INK_RADIUS = 60;
+/** How much of the surge's light lands on ordinary lit ground. */
+const SURGE_GROUND = FLOOR_SURGE.ground + FLOOR_SURGE.relief * 0.1;
+const surgeLight: Rgb = [0, 0, 0];
+
+/** The surge's brightest light at a world point, from its wide swells. */
+function surgeLightAt(frame: SceneFrame, x: number, y: number, out: Rgb): number {
+  const rows = frame.surges;
+  let most = 0;
+  for (let o = 0; o < frame.surgeCount * SURGE_ROW; o += SURGE_ROW) {
+    const radius = rows[o + 2] as number;
+    if (radius < SURGE_INK_RADIUS) {
+      continue;
+    }
+    const dx = (x - (rows[o] as number)) / radius;
+    const dy = (y - (rows[o + 1] as number)) / radius;
+    const square = dx * dx + dy * dy;
+    if (square > 4.8) {
+      continue;
+    }
+    const share = Math.exp(-square);
+    const light =
+      share * Math.max(rows[o + 4] as number, rows[o + 5] as number, rows[o + 6] as number);
+    if (light > most) {
+      most = light;
+      out[0] = ((rows[o + 4] as number) * share) / light;
+      out[1] = ((rows[o + 5] as number) * share) / light;
+      out[2] = ((rows[o + 6] as number) * share) / light;
+    }
+  }
+  return most;
+}
+
 const segmentRelief: ReliefSample = { height: 0, slopeX: 0, slopeY: 0, cavity: 0 };
 const segmentNormal: ReliefNormal = [0, 0, 1];
 
 export class CanvasSceneRenderer {
   /** The shaded relief of each patch as a picture, one pixel per sample. */
   private readonly floorPictures = new WeakMap<ShadedRelief, HTMLCanvasElement>();
+
+  /** The surge's light, gathered at low resolution so overlapping swells never stack. */
+  private surgePicture: HTMLCanvasElement | null = null;
 
   constructor(
     private readonly createCanvas: () => HTMLCanvasElement = () => document.createElement('canvas')
@@ -282,6 +324,7 @@ export class CanvasSceneRenderer {
       this.paintFloor(ctx, frame);
       this.paintStarDust(ctx, frame, scale);
       this.paintGroundGlow(ctx, frame);
+      this.paintSurge(ctx, frame);
       this.paintContours(ctx, frame, pixel);
       this.paintContactShadows(ctx, frame);
       this.paintLines(ctx, frame.floorLines, frame.floorLineCount, pixel);
@@ -340,15 +383,27 @@ export class CanvasSceneRenderer {
 
   /** The deep star dust the GL composite lays per pixel, painted per visible lattice cell. */
   private paintStarDust(ctx: SceneCanvasContext, frame: SceneFrame, scale: number): void {
+    for (const layer of STAR_DUST.layers) {
+      this.paintDustLayer(ctx, frame, scale, layer);
+    }
+  }
+
+  private paintDustLayer(
+    ctx: SceneCanvasContext,
+    frame: SceneFrame,
+    scale: number,
+    layer: DustLayer
+  ): void {
     const view = frame.view;
-    const cell = STAR_DUST.cell;
+    const { cell } = layer;
     const halfWidth = view.width / (2 * view.zoom);
     const halfHeight = view.height / (2 * view.zoom);
     const cssWorld = 1 / view.zoom;
     const devicePixel = 1 / scale;
-    const shiftX = dustShift(view.centerX);
-    const shiftY = dustShift(view.centerY);
-    const [streakX, streakY] = frame.dustStreak;
+    const shiftX = dustShift(layer, view.centerX);
+    const shiftY = dustShift(layer, view.centerY);
+    const streakX = frame.dustStreak[0] * layer.streak;
+    const streakY = frame.dustStreak[1] * layer.streak;
     const streak = Math.hypot(streakX, streakY);
     const x0 = Math.floor((view.centerX - shiftX - halfWidth) / cell);
     const x1 = Math.floor((view.centerX - shiftX + halfWidth) / cell);
@@ -356,7 +411,7 @@ export class CanvasSceneRenderer {
     const y1 = Math.floor((view.centerY - shiftY + halfHeight) / cell);
     for (let cy = y0; cy <= y1; cy++) {
       for (let cx = x0; cx <= x1; cx++) {
-        if (!dustStarAt(cx, cy, dust)) {
+        if (!dustStarAt(layer, cx, cy, dust)) {
           continue;
         }
         const [r, g, b] = dust.warm ? STAR_DUST.warm : STAR_DUST.cool;
@@ -406,6 +461,58 @@ export class CanvasSceneRenderer {
       ctx.fillStyle = glow;
       ctx.fillRect(x - reach, y - reach, reach * 2, reach * 2);
     }
+    ctx.globalCompositeOperation = 'source-over';
+  }
+
+  /**
+   * The surge's light on the ground. The twin paints no heave: tilting the relief needs its
+   * shading per pixel, which only the GL composite does.
+   */
+  private paintSurge(ctx: SceneCanvasContext, frame: SceneFrame): void {
+    if (frame.surgeCount === 0) {
+      return;
+    }
+    const { view } = frame;
+    this.surgePicture ??= this.createCanvas();
+    const picture = this.surgePicture;
+    const width = Math.max(1, Math.ceil(view.width / SURGE_CSS));
+    const height = Math.max(1, Math.ceil(view.height / SURGE_CSS));
+    if (picture.width !== width || picture.height !== height) {
+      picture.width = width;
+      picture.height = height;
+    }
+    const field = picture.getContext('2d');
+    if (!field) {
+      return;
+    }
+    const scale = view.zoom / SURGE_CSS;
+    field.globalCompositeOperation = 'source-over';
+    field.fillStyle = '#000';
+    field.fillRect(0, 0, width, height);
+    field.globalCompositeOperation = 'lighten';
+    const rows = frame.surges;
+    for (let o = 0; o < frame.surgeCount * SURGE_ROW; o += SURGE_ROW) {
+      const x = ((rows[o] as number) - view.centerX) * scale + width / 2;
+      const y = ((rows[o + 1] as number) - view.centerY) * scale + height / 2;
+      const reach = (rows[o + 2] as number) * scale * 1.6;
+      const glow = field.createRadialGradient(x, y, 0, x, y, reach);
+      for (const [at, share] of GLOW_FALLOFF) {
+        glow.addColorStop(
+          at,
+          colorStyle(
+            (rows[o + 4] as number) * share * SURGE_GROUND,
+            (rows[o + 5] as number) * share * SURGE_GROUND,
+            (rows[o + 6] as number) * share * SURGE_GROUND
+          )
+        );
+      }
+      field.fillStyle = glow;
+      field.fillRect(x - reach, y - reach, reach * 2, reach * 2);
+    }
+    ctx.globalCompositeOperation = 'lighter';
+    const across = (width * SURGE_CSS) / view.zoom;
+    const down = (height * SURGE_CSS) / view.zoom;
+    ctx.drawImage(picture, view.centerX - across / 2, view.centerY - down / 2, across, down);
     ctx.globalCompositeOperation = 'source-over';
   }
 
@@ -465,6 +572,15 @@ export class CanvasSceneRenderer {
         }
         floorLightAt(lights, lightCount, x, y, floorSample, segmentNormal);
         litInk(ink, floorSample, lightInk, inkKeyShade(segmentNormal));
+        const swell = surgeLightAt(frame, x, y, surgeLight);
+        if (swell > 1e-3) {
+          const turn = Math.min(1, swell) * FLOOR_SURGE.inkTint;
+          for (let c = 0; c < 3; c++) {
+            const own = lightInk.color[c] as number;
+            lightInk.color[c] = own + ((surgeLight[c] as number) - own) * turn;
+          }
+          lightInk.alpha = Math.min(1, lightInk.alpha * (1 + FLOOR_SURGE.inkGain * swell));
+        }
         const [r, g, b] = lightInk.color;
         const { ax, ay, bx, by } = segment;
         lightStrokes.add(coreWidth, lineLight(r, g, b, lightInk.alpha), ax, ay, bx, by);
@@ -672,13 +788,16 @@ export class CanvasSceneRenderer {
       const angle = d[o + 3] as number;
       const lift = d[o + 14] as number;
       const alpha = d[o + 7] as number;
-      // The soft contact shadow round the foot, as the GL contact pass draws it.
+      // The contact shadow round the foot, as the GL contact pass draws it.
       const cx = (d[o] as number) + sx * lift * size * ROCK_CONTACT_SHADOW.offset;
       const cy = (d[o + 1] as number) + sy * lift * size * ROCK_CONTACT_SHADOW.offset;
       const reach = size * ROCK_CONTACT_SHADOW.spread;
       const contact = ctx.createRadialGradient(cx, cy, 0, cx, cy, reach);
       contact.addColorStop(0, colorStyle(0, 0, 0, ROCK_CONTACT_SHADOW.alpha * alpha));
-      contact.addColorStop(0.45, colorStyle(0, 0, 0, ROCK_CONTACT_SHADOW.alpha * alpha));
+      contact.addColorStop(
+        ROCK_CONTACT_SHADOW.core,
+        colorStyle(0, 0, 0, ROCK_CONTACT_SHADOW.alpha * alpha)
+      );
       contact.addColorStop(1, colorStyle(0, 0, 0, 0));
       ctx.fillStyle = contact;
       ctx.beginPath();

@@ -14,6 +14,7 @@ import {
   RELIEF_GLSL,
   STAR_DUST_GLSL,
 } from '../scene/floorLook';
+import { FLOOR_SURGE, FLOOR_SURGE_GROUND_GLSL, FLOOR_SURGE_INK_GLSL } from '../scene/floorSurge';
 import { MESH_MATERIAL } from '../scene/meshGeometry';
 import { PLACEMENT_GLSL } from '../scene/meshPlacement';
 import { PARTICLE_KIND, PARTICLE_MOTION_GLSL } from '../scene/particles';
@@ -60,6 +61,9 @@ const OFFSCREEN = 'gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return;';
  * and the relief under each fragment (`u_floor`) shades it: ink on a slope facing the
  * key light or a floor light reads brighter than ink on its far side.
  */
+/** Columns a contour segment's strip is cut into, so a line bends round a swell narrower than it. */
+export const CONTOUR_COLUMNS = 5;
+
 export const LINE_VERTEX = `${HEADER}${VIEW}
 layout(location = 0) in vec2 a_corner;
 layout(location = 1) in vec4 i_segment;
@@ -78,6 +82,7 @@ flat out vec4 v_tail;
 flat out float v_focused;
 flat out float v_rail;
 ${CONTOUR_RAIL_GLSL}
+${FLOOR_SURGE_INK_GLSL}
 void main() {
   vec2 a = i_segment.xy;
   vec2 b = i_segment.zw;
@@ -99,6 +104,10 @@ void main() {
   float along = mix(-past, len + past, a_corner.x);
   v_local = vec2(along, a_corner.y * reach);
   vec2 world = a + t * along + n * a_corner.y * reach;
+  if (u_floorLit > 0.5) {
+    // The ink bows with the ground under it, column by column along the strip.
+    world += surgeBow(surgeUv(a + t * clamp(along, 0.0, len)));
+  }
   v_world = world;
   v_length = len;
   v_style = vec4(halfWidth, glow, i_style.zw);
@@ -122,7 +131,7 @@ uniform float u_widthScale;
 uniform float u_glowAlpha;
 uniform vec4 u_focus;      // along, loop, way, strength
 uniform vec2 u_reach;      // ahead, behind
-uniform vec2 u_pulse;      // engage pulse reach, strength
+uniform vec4 u_pulse;      // engage pulse reach, strength; the ride's comets: how far run, strength
 uniform vec3 u_focusColor;
 uniform float u_floorLit;  // 1: contour ink, lit by the floor lights
 uniform sampler2D u_floor;
@@ -131,20 +140,31 @@ out vec4 outColor;
 ${CONTOUR_LOCK_GLSL}
 ${FLOOR_LIGHT_GLSL}
 ${RELIEF_GLSL}
+${FLOOR_SURGE_INK_GLSL}
 void main() {
   float dx = max(max(-v_local.x, v_local.x - v_length), 0.0);
   float d = length(vec2(dx, v_local.y));
   vec3 color = vec3(v_style.z, v_style.w, v_tail.x);
   float alpha = v_tail.y;
   float pocket = 1.0;
+  vec3 swell = vec3(0.0);
   if (u_floorLit > 0.5) {
     vec3 n = u_floorMap.w > 0.0
       ? reliefSampleNormal(sampleReliefFast(u_floor, v_world, u_floorMap))
       : vec3(0.0, 0.0, 1.0);
     pocket = litInkOn(v_world, n, color, alpha);
+    swell = texture(u_surge, surgeUv(v_world)).rgb;
   }
   float halfWidth = v_style.x;
   float glowRadius = max(v_style.y, 1e-4);
+  float swollen = max(swell.r, max(swell.g, swell.b));
+  if (swollen > 1e-3) {
+    // A swell of the floor lights every line it passes under in its own color.
+    float lit = min(1.0, swollen);
+    color = mix(color, swell / swollen, lit * ${glslFloat(FLOOR_SURGE.inkTint)});
+    alpha = min(1.0, alpha * (1.0 + ${glslFloat(FLOOR_SURGE.inkGain)} * swollen));
+    halfWidth += ${glslFloat(FLOOR_SURGE.inkWiden)} * lit * u_widthScale;
+  }
   float glowGain = 1.0;
   if (v_focused > 0.5) {
     // The lock look is sized in CSS pixels, like the contour ink it lights.
@@ -305,7 +325,7 @@ void main() {
     vec3 p = bankAndTurn(here.xyz, 0.0, i_a.w);
     vec2 world;
     if (u_shadow > 1.5) {
-      // Contact shadow: the foot's outline spread a little, barely offset, soft all round.
+      // Contact shadow: the foot's outline spread a little, barely offset, dark right up to it.
       world = placeVertex(i_a.xy, p.xy * ${glslFloat(ROCK_CONTACT_SHADOW.spread)}, i_a.z)
         + u_shadowDir * i_d.z * i_a.z * ${glslFloat(ROCK_CONTACT_SHADOW.offset)};
     } else {
@@ -378,7 +398,7 @@ void main() {
   float alpha = v_color.a;
   if (u_shadow > 1.5) {
     float r = length(v_local);
-    float soft = smoothstep(1.0, 0.45, r);
+    float soft = smoothstep(1.0, ${glslFloat(ROCK_CONTACT_SHADOW.core)}, r);
     outColor = vec4(0.0, 0.0, 0.0, ${glslFloat(ROCK_CONTACT_SHADOW.alpha)} * soft * alpha);
     return;
   }
@@ -484,6 +504,31 @@ void main() {
   vec3 c = (v_color.rgb * haze * ${glslFloat(RIBBON_LOOK.hazeGain)}
     + ${glslVec3(RIBBON_LOOK.core)} * core * ${glslFloat(RIBBON_LOOK.coreGain)}) * v_color.a;
   outColor = vec4(c, 0.0);
+}`;
+
+/**
+ * The floor's surge field: one soft swell per instance, gathered with a MAX blend into a target
+ * `FLOOR_SURGE.divisor` times smaller than the canvas. Light in rgb, height in alpha.
+ */
+export const SURGE_VERTEX = `${HEADER}
+uniform vec4 u_view; // centre x, y, 2 * zoom / width, -2 * zoom / height
+layout(location = 0) in vec4 i_place; // x, y, radius, height
+layout(location = 1) in vec4 i_light;
+out vec2 v_at;
+flat out vec4 v_swell;
+void main() {
+  v_at = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1)) * 4.4 - 2.2;
+  v_swell = vec4(i_light.rgb, i_place.w / ${glslFloat(FLOOR_SURGE.heightUnit)});
+  gl_Position = vec4((i_place.xy + v_at * i_place.z - u_view.xy) * u_view.zw, 0.0, 1.0);
+}`;
+
+export const SURGE_FRAGMENT = `${HEADER}
+in vec2 v_at;
+flat in vec4 v_swell;
+out vec4 outColor;
+void main() {
+  // A gaussian that reaches exactly zero at the quad's edge.
+  outColor = v_swell * max(0.0, (exp(-dot(v_at, v_at)) - 0.0079) / 0.9921);
 }`;
 
 /** Particles: closed-form motion from their spawn rows. */
@@ -658,6 +703,7 @@ ${RELIEF_GLSL}
 ${FLOOR_MATERIAL_GLSL}
 ${STAR_DUST_GLSL}
 ${FLOOR_LIGHT_GLSL}
+${FLOOR_SURGE_GROUND_GLSL}
 ${POST_GLSL}
 void main() {
   vec4 scene = texture(u_scene, sceneUv(v_uv * u_sceneRect.xy));
@@ -665,10 +711,13 @@ void main() {
   vec3 floorColor = u_void;
   vec3 n = vec3(0.0, 0.0, 1.0);
   if (scene.a < 0.999) {
+    vec3 swell = texture(u_surge, v_uv).rgb;
     if (u_floorMap.w > 0.0) {
-      vec4 relief = sampleRelief(u_floor, u_floorControls, world, u_floorMap);
-      n = reliefSampleNormal(relief);
-      floorColor = shadeRelief(relief, world, u_world.xy, u_dustScale.x, n);
+      vec2 ground = world - surgeBow(v_uv);
+      vec4 relief = sampleRelief(u_floor, u_floorControls, ground, u_floorMap);
+      n = surgeNormal(v_uv, reliefSampleNormal(relief));
+      floorColor = shadeRelief(relief, ground, u_dustScale.x, n);
+      floorColor += surgeGround(swell, floorColor, relief.w);
     }
     floorColor += starDust(world, u_world.xy, u_dustStreak, u_dustScale.x, u_dustScale.y);
     if (u_lightCount > 0) {

@@ -1,12 +1,14 @@
 /**
- * Streamlines: while a pilot rides the contour current (a speed bonus from
- * flying along the grain, or a Contour Lock), light ribbons peel off both
- * wings and trail behind it along the path flown: narrow where they leave the
+ * Wakes. Every moving pilot pushes a pressure wave through the floor behind it
+ * (`emitWakeSurge`). While it rides the contour current (a speed bonus from
+ * flying along the grain, or a Contour Lock), streamlines, light ribbons, also
+ * peel off both wings and trail along the path flown: narrow where they leave the
  * hull, fullest a moment later, then tapering to nothing as they ease apart
- * and fade over a little over half a second. A faster ship lays longer,
- * brighter ribbons, and more of them. They are world-fixed light on the floor,
- * and the young part of each wake is a floor light that briefly brightens the
- * contours it passes.
+ * and fade over a little over half a second. They leave the wing ice white and cool to the
+ * violet of contour speed, so they never read as exhaust or as one more contour. A faster ship lays longer,
+ * brighter ribbons, and more of them; a ride that lasts adds lanes farther out.
+ * They are world-fixed light on the floor, and the young part of each streamline
+ * wake is a floor light that briefly brightens the contours it passes.
  *
  * The path flown is never the raw frame samples: a long step (a slow frame)
  * is walked along the terrain level the ship rode, then the whole path is
@@ -20,22 +22,27 @@
 import { type SurfaceSample, sampleSurface } from '../../../shared/heightfield';
 import { getTerrainField } from '../../../shared/terrainField';
 import { FLOOR_LIGHT } from './floorLook';
+import { emitWakeSurge, WAKE_CROSS_EVERY, type WakePoint } from './floorSurge';
 import { pushFloorLight, pushRibbonCurve, type RibbonKnot, type SceneFrame } from './sceneFrame';
-import type { Rgb } from './shading';
+import { hexToRgb, type Rgb } from './shading';
 
 const STREAMLINE = {
   /** A sample fades from full to nothing over this many effects-clock seconds. */
-  lifeSeconds: 0.56,
+  lifeSeconds: 0.6,
   /**
    * Ribbons per side, inner to outer: lateral offset and aft offset in hull radii,
    * how fast the ribbon drifts outward (world units per second of age), peak
-   * alpha and half width (hull radii), and the pace at which it starts to show.
+   * alpha and half width (hull radii), the pace at which it starts to show, and
+   * how charged the ride must be (0..1) before it does.
    */
   lanes: [
-    { offset: 0.5, aft: 0.7, spread: 10, alpha: 1.3, halfWidth: 0.2, from: 0 },
-    { offset: 1.02, aft: 0.45, spread: 20, alpha: 1.15, halfWidth: 0.15, from: 0 },
-    { offset: 1.55, aft: 0.3, spread: 34, alpha: 0.9, halfWidth: 0.11, from: 0.45 },
-    { offset: 2.1, aft: 0.15, spread: 50, alpha: 0.65, halfWidth: 0.08, from: 0.7 },
+    { offset: 0.5, aft: 0.7, spread: 10, alpha: 1.3, halfWidth: 0.2, from: 0, charge: 0 },
+    { offset: 1.02, aft: 0.45, spread: 20, alpha: 1.15, halfWidth: 0.15, from: 0, charge: 0 },
+    { offset: 1.55, aft: 0.3, spread: 34, alpha: 0.9, halfWidth: 0.11, from: 0.45, charge: 0 },
+    { offset: 2.1, aft: 0.15, spread: 50, alpha: 0.65, halfWidth: 0.08, from: 0.7, charge: 0 },
+    { offset: 2.75, aft: 0.1, spread: 68, alpha: 0.6, halfWidth: 0.075, from: 0.7, charge: 0.2 },
+    { offset: 3.5, aft: 0.05, spread: 88, alpha: 0.5, halfWidth: 0.07, from: 0.75, charge: 0.45 },
+    { offset: 4.35, aft: 0, spread: 110, alpha: 0.42, halfWidth: 0.06, from: 0.8, charge: 0.7 },
   ],
   /** A ribbon leaves the hull at this share of its width and reaches full width this old (s). */
   birthWidth: 0.3,
@@ -52,8 +59,10 @@ const STREAMLINE = {
   fastShare: 1.25,
   /** Wake ages (seconds) whose points light the contours around them. */
   lightAges: [0.08, 0.26],
-  /** Below this ride strength a pilot leaves no wake. */
-  minStrength: 0.06,
+  /** A ride at least this strong charges, to full over `chargeSeconds`; ribbons then burn this much brighter. */
+  chargeFrom: 0.5,
+  chargeSeconds: 1.8,
+  chargeGain: 0.35,
   /**
    * A sample is at least as old as its distance behind the ship over this speed (world units per
    * second), so the capped effects clock of a slow frame cannot stretch a wake.
@@ -82,16 +91,24 @@ const STREAMLINE = {
   roomy: 1.6,
   /** A bend's room reaches this many path points either side of it, so lanes fade in and out. */
   easePoints: 9,
-  /** The wake starts this far toward white from the pilot's color. */
-  whiteMix: 0.3,
+  /**
+   * Streamlines burn in a light of their own, apart from the teal rail and the exhaust: ice white
+   * off the wing, cooling to the violet of contour speed along the ribbon, with a share of the
+   * pilot's color so partners' wakes stay theirs.
+   */
+  young: hexToRgb('#DCE4FF'),
+  old: hexToRgb('#8B6CFF'),
+  crewShare: 0.28,
+  /** Share of a ribbon's life over which it has cooled. */
+  coolShare: 0.45,
   /** Ring capacity per pilot: enough samples for one life at 240 Hz. */
   samples: 160,
   /** The most resampled points one wake carries. */
   points: 150,
 } as const;
 
-/** time, signed strength, x, y, speed, distance flown. */
-const STRIDE = 6;
+/** time, strength, x, y, speed, distance flown, 1 for a wake's first sample. */
+const STRIDE = 7;
 
 const surface: SurfaceSample = { height: 0, slopeX: 0, slopeY: 0 };
 /** The way a level runs at the last point asked about, and the slide back onto it. */
@@ -165,8 +182,13 @@ class Trail {
   head = 0;
   count = 0;
   radius = 1;
-  color: Rgb = [1, 1, 1];
-  /** False while the pilot is not riding: the next sample starts a new wake. */
+  /** The ribbons' color as they leave the wing and once cooled, and the pilot's own. */
+  young: Rgb = [1, 1, 1];
+  old: Rgb = [1, 1, 1];
+  hue: Rgb = [1, 1, 1];
+  /** When the ride under way began to charge (infinite: none is). */
+  ridingSince = Number.POSITIVE_INFINITY;
+  /** False while the pilot flies no hull: the next sample starts a new wake. */
   joined = false;
   seen = 0;
   private flown = 0;
@@ -183,9 +205,8 @@ class Trail {
       this.count = 0;
       this.joined = false;
     }
-    if (!this.joined) {
-      // A negative strength marks a wake's first sample: nothing joins it to the one before.
-      this.write(time, -strength, x, y, 0);
+    if (!this.joined || this.count === 0) {
+      this.write(time, strength, x, y, 0, true);
       this.joined = true;
       return;
     }
@@ -216,7 +237,14 @@ class Trail {
     this.write(time, strength, x, y, speed);
   }
 
-  private write(time: number, strength: number, x: number, y: number, speed: number): void {
+  private write(
+    time: number,
+    strength: number,
+    x: number,
+    y: number,
+    speed: number,
+    opens = false
+  ): void {
     const o = this.head * STRIDE;
     const d = this.data;
     d[o] = time;
@@ -225,6 +253,7 @@ class Trail {
     d[o + 3] = y;
     d[o + 4] = speed;
     d[o + 5] = this.flown;
+    d[o + 6] = opens ? 1 : 0;
     this.lastX = x;
     this.lastY = y;
     this.lastTime = time;
@@ -239,6 +268,17 @@ function emptyKnot(): RibbonKnot {
 
 const knotA = emptyKnot();
 const knotB = emptyKnot();
+
+const wakePoint: WakePoint = {
+  x: 0,
+  y: 0,
+  nx: 0,
+  ny: 1,
+  age: 0,
+  life: 1,
+  speed: 0,
+  radius: 1,
+};
 
 /** Room on the open side of a bend, and along a straight: more than any lane asks for. */
 const WIDE_OPEN = 160;
@@ -273,12 +313,11 @@ class WakePath {
       return from + ((data[b + field] as number) - from) * share;
     };
     this.time[k] = mix(0);
-    this.strength[k] =
-      Math.abs(data[a + 1] as number) * (1 - share) + Math.abs(data[b + 1] as number) * share;
+    this.strength[k] = mix(1);
     this.x[k] = mix(2);
     this.y[k] = mix(3);
     // A wake's first sample has no speed of its own.
-    this.speed[k] = (data[b + 1] as number) < 0 ? (data[a + 4] as number) : mix(4);
+    this.speed[k] = data[b + 6] === 1 ? (data[a + 4] as number) : mix(4);
     this.back[k] = back;
     this.count = k + 1;
   }
@@ -367,10 +406,11 @@ function laneKnot(
   side: number,
   trail: Trail,
   time: number,
+  charge: number,
   out: RibbonKnot
 ): RibbonKnot {
   const look = STREAMLINE;
-  const { radius, color } = trail;
+  const { radius, young, old } = trail;
   const age = path.age(k, time);
   const life = Math.max(0, 1 - age / look.lifeSeconds);
   const strength = path.strength[k] as number;
@@ -396,14 +436,17 @@ function laneKnot(
   out.y = (path.y[k] as number) + out.ny * lateral;
   out.halfWidth = half;
   out.heat = Math.max(0, 1 - age / look.hotSeconds) * strength * look.hot;
-  out.r = color[0];
-  out.g = color[1];
-  out.b = color[2];
-  const shown = lane.from > 0 ? Math.min(1, Math.max(0, (pace - lane.from) / 0.3)) : 1;
+  const cooled = Math.min(1, age / (look.lifeSeconds * look.coolShare));
+  out.r = young[0] + (old[0] - young[0]) * cooled;
+  out.g = young[1] + (old[1] - young[1]) * cooled;
+  out.b = young[2] + (old[2] - young[2]) * cooled;
+  const quick = lane.from > 0 ? Math.min(1, Math.max(0, (pace - lane.from) / 0.3)) : 1;
+  const charged = lane.charge > 0 ? Math.min(1, Math.max(0, (charge - lane.charge) / 0.3)) : 1;
+  const shown = quick * charged * (1 + look.chargeGain * charge);
   // A lane on the inside of a bend dies away before it runs out of room to follow its own curve.
   const eased = Math.min(1, Math.max(0, (room / reach - 1) / (look.roomy - 1)));
   const open = eased * eased * (3 - 2 * eased);
-  out.alpha = lane.alpha * life ** 1.6 * strength * pace * shown * taper * open;
+  out.alpha = lane.alpha * life ** 1.3 * strength * pace * shown * taper * open;
   return out;
 }
 
@@ -415,20 +458,24 @@ export class StreamlineTrails {
   /** `scale` is how large the terrain is drawn: 1 in the game, less in the Wiki media. */
   constructor(private readonly scale = 1) {}
 
-  /** Record where pilot `id` is this frame; strength 0..1 is how hard it rides the current. */
+  /**
+   * Record where pilot `id` is this frame; strength 0..1 is how hard it rides the current, and
+   * null means it flies no hull.
+   */
   record(
     id: string,
     time: number,
-    strength: number,
+    strength: number | null,
     x: number,
     y: number,
     radius: number,
     color: Readonly<Rgb>
   ): void {
     let trail = this.trails.get(id);
-    if (strength < STREAMLINE.minStrength) {
+    if (strength === null) {
       if (trail) {
         trail.joined = false;
+        trail.ridingSince = Number.POSITIVE_INFINITY;
         trail.seen = this.generation;
       }
       return;
@@ -439,19 +486,29 @@ export class StreamlineTrails {
     }
     trail.seen = this.generation;
     trail.radius = radius;
-    const white = STREAMLINE.whiteMix;
-    trail.color[0] = color[0] + (1 - color[0]) * white;
-    trail.color[1] = color[1] + (1 - color[1]) * white;
-    trail.color[2] = color[2] + (1 - color[2]) * white;
+    const { young, old, crewShare } = STREAMLINE;
+    for (let c = 0; c < 3; c++) {
+      const crew = color[c] as number;
+      const from = young[c] as number;
+      const to = old[c] as number;
+      trail.hue[c] = crew;
+      trail.young[c] = from + (crew - from) * crewShare;
+      trail.old[c] = to + (crew - to) * crewShare;
+    }
+    trail.ridingSince =
+      strength < STREAMLINE.chargeFrom
+        ? Number.POSITIVE_INFINITY
+        : Math.min(trail.ridingSince, time);
     trail.push(time, Math.min(1, strength), x, y);
   }
 
   /**
    * Push every live wake as ribbons and floor light, then forget pilots gone for a
-   * whole life. The Wiki media scrolls its world under a fixed ship, so it
+   * whole life. `still` (reduced motion) leaves the ground flat under them. The Wiki media scrolls its world under a fixed ship, so it
    * shifts the wakes by (`shiftX`, `shiftY`); the game passes none.
    */
-  emit(frame: SceneFrame, shiftX = 0, shiftY = 0): void {
+  emit(frame: SceneFrame, still = false, shiftX = 0, shiftY = 0): void {
+    this.still = still;
     const time = frame.time;
     const ring = STREAMLINE.samples;
     for (const [id, trail] of this.trails) {
@@ -474,7 +531,7 @@ export class StreamlineTrails {
         }
         live += 1;
         const older = ((trail.head - 2 - n + 2 * ring) % ring) * STRIDE;
-        const opens = (d[o + 1] as number) < 0;
+        const opens = d[o + 6] === 1;
         if (opens || n + 1 >= trail.count) {
           this.ribbons(frame, trail, shiftX, shiftY);
           path.count = 0;
@@ -517,10 +574,11 @@ export class StreamlineTrails {
     }
   }
 
+  private still = false;
   /** Distance flown at the newest point of the wake being followed. */
   private newest = 0;
 
-  /** Smooth the gathered path and push its ribbons and floor lights. */
+  /** Smooth the gathered path and push its pressure wave, ribbons and floor lights. */
   private ribbons(frame: SceneFrame, trail: Trail, shiftX: number, shiftY: number): void {
     const { path } = this;
     if (path.count < 4) {
@@ -528,29 +586,36 @@ export class StreamlineTrails {
     }
     const time = frame.time;
     path.settle();
+    const charge = Math.min(1, Math.max(0, (time - trail.ridingSince) / STREAMLINE.chargeSeconds));
     for (let k = 1; k < path.count; k++) {
       const x = (path.x[k] as number) + shiftX;
       const y = (path.y[k] as number) + shiftY;
       const newerAge = path.age(k - 1, time);
       const age = path.age(k, time);
       for (const lit of STREAMLINE.lightAges) {
-        if (newerAge < lit && age >= lit) {
+        const strength = path.strength[k] as number;
+        if (strength > 0 && newerAge < lit && age >= lit) {
           const wake = FLOOR_LIGHT.wake;
           pushFloorLight(frame, x, y, {
-            color: trail.color,
+            color: trail.old,
             reach: wake.reach,
-            intensity:
-              wake.intensity * (1 - lit / STREAMLINE.lifeSeconds) * (path.strength[k] as number),
+            intensity: wake.intensity * (1 - lit / STREAMLINE.lifeSeconds) * strength,
           });
         }
       }
       if (!frame.isVisible(x, y, trail.radius * 4)) {
         continue;
       }
+      if (!this.still) {
+        this.pressure(frame, trail, k, age, x, y);
+      }
+      if ((path.strength[k - 1] as number) + (path.strength[k] as number) < 0.01) {
+        continue;
+      }
       for (const lane of STREAMLINE.lanes) {
         for (let side = -1; side <= 1; side += 2) {
-          laneKnot(path, k - 1, lane, side, trail, time, knotA);
-          laneKnot(path, k, lane, side, trail, time, knotB);
+          laneKnot(path, k - 1, lane, side, trail, time, charge, knotA);
+          laneKnot(path, k, lane, side, trail, time, charge, knotB);
           if (knotA.alpha > 0.004 || knotB.alpha > 0.004) {
             knotA.x += shiftX;
             knotA.y += shiftY;
@@ -561,6 +626,33 @@ export class StreamlineTrails {
         }
       }
     }
+  }
+
+  /** The swell the hull left at point `k` of its path, with a cross wave every so far flown. */
+  private pressure(
+    frame: SceneFrame,
+    trail: Trail,
+    k: number,
+    age: number,
+    x: number,
+    y: number
+  ): void {
+    const { path } = this;
+    const waves = (at: number) =>
+      Math.floor((this.newest - (path.back[at] as number)) / WAKE_CROSS_EVERY);
+    const cross = waves(k - 1) !== waves(k);
+    if (k % 2 === 1 && !cross) {
+      return;
+    }
+    wakePoint.x = x;
+    wakePoint.y = y;
+    wakePoint.nx = path.nx[k] as number;
+    wakePoint.ny = path.ny[k] as number;
+    wakePoint.age = age;
+    wakePoint.life = STREAMLINE.lifeSeconds;
+    wakePoint.speed = path.speed[k] as number;
+    wakePoint.radius = trail.radius;
+    emitWakeSurge(frame, wakePoint, trail.hue, cross);
   }
 
   clear(): void {

@@ -5,7 +5,7 @@
  * through one retained query per guard, so a still guard repeats no index work.
  */
 import { SPIDER, spiderHash, spiderHitRadius, spiderScale } from '../../../shared/terrainSpider';
-import type { TerrainSpider } from '../../../shared-types';
+import type { Position, TerrainSpider } from '../../../shared-types';
 import { clientPerformance } from '../../diagnostics/performanceMetrics';
 import type { ContourLevel } from '../../physics/terrain/contours';
 import { getSpiderField } from '../../physics/terrain/spiderSession';
@@ -113,6 +113,18 @@ function clipToDisc(
 /** Longer than any contour segment and its glow, so one that crosses the screen edge still draws. */
 const INFESTED_MARGIN = 80;
 
+/** Guards whose isolines this frame already draws: where their discs overlap, a line is drawn once. */
+const infestedBefore: Position[] = [];
+
+/** Whether an earlier guard's disc already covers the middle of the clipped piece. */
+function alreadyInfested(): boolean {
+  const x = (clipped.ax + clipped.bx) / 2;
+  const y = (clipped.ay + clipped.by) / 2;
+  return infestedBefore.some(
+    (guard) => Math.hypot(x - guard.x, y - guard.y) < SPIDER.INFLUENCE_RADIUS
+  );
+}
+
 /** The isolines a nest guard has infested, clipped to its influence disc, pulse on the floor. */
 function emitInfestedContours(
   frame: SceneFrame,
@@ -136,7 +148,8 @@ function emitInfestedContours(
     for (const segment of segments) {
       if (
         frame.isVisible(segment.ax, segment.ay, INFESTED_MARGIN) &&
-        clipToDisc(segment.ax, segment.ay, segment.bx, segment.by, x, y, radius)
+        clipToDisc(segment.ax, segment.ay, segment.bx, segment.by, x, y, radius) &&
+        !alreadyInfested()
       ) {
         pushLine(frame, 'floor', clipped.ax, clipped.ay, clipped.bx, clipped.by, infestedLook);
       }
@@ -227,6 +240,7 @@ export function emitTerrainSpiders(frame: SceneFrame): void {
   const center = { x: view.centerX, y: view.centerY };
   const levels = getTerrainContours(center, radius + 32 / view.zoom);
   let visibleSpiders = 0;
+  infestedBefore.length = 0;
   for (const spider of field.spiders) {
     if (spider.crawler) {
       continue;
@@ -240,6 +254,7 @@ export function emitTerrainSpiders(frame: SceneFrame): void {
     visibleSpiders++;
     const state = stateFor(spider);
     emitInfestedContours(frame, spider, time, levels, state);
+    infestedBefore.push(spider.position);
     emitSpider(frame, spider, time, levels, state);
   }
   clientPerformance.recordVisibleSpiders(visibleSpiders);

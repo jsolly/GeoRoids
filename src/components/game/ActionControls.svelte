@@ -129,16 +129,17 @@
         {
           'is-pressed': view.contourLock.pressed,
           'is-active': view.contourLock.active,
+          'is-catchable': !view.contourLock.disabled && !view.contourLock.active,
           'is-unavailable': view.contourLock.disabled,
         },
       ]}
       aria-pressed={view.contourLock.active}
       aria-disabled={view.contourLock.disabled}
+      aria-keyshortcuts={view.touchMode ? undefined : 'Shift'}
       disabled={view.contourLock.disabled}
-      hidden={!view.touchMode}
-      title={view.contourLock.name}
+      title={view.touchMode ? view.contourLock.name : `${view.contourLock.name} (Shift)`}
     >
-      {view.contourLock.label}
+      {view.contourLock.label}{#if !view.touchMode}<kbd class="dock-kbd">SHIFT</kbd>{/if}
     </Button>
     <Button
       bind:ref={brake}
@@ -313,6 +314,7 @@
     color: #f0fdfa;
   }
   .is-desktop :global(.touch-ability),
+  .is-desktop :global(.touch-contour-lock),
   .is-desktop :global(.hangar-dock),
   .is-desktop :global(.touch-brake) {
     position: static;
@@ -339,12 +341,35 @@
     min-width: 10.5rem;
     justify-content: center;
   }
+  /* Contour Lock keeps one width through its labels; it lights when a line is in reach, and fills while held. */
+  .is-desktop :global(.touch-contour-lock) {
+    min-width: 13.5rem;
+    justify-content: center;
+    transition:
+      color 120ms ease-out,
+      border-color 120ms ease-out,
+      box-shadow 120ms ease-out;
+  }
+  .is-desktop :global(.touch-contour-lock.is-catchable) {
+    color: #99f6e4;
+    border-color: rgb(94 234 212 / 75%);
+    box-shadow:
+      inset 0 1px 0 rgb(204 251 241 / 30%),
+      inset 0 0 14px rgb(94 234 212 / 24%);
+  }
+  .is-desktop :global(.touch-contour-lock.is-active) {
+    color: #04211f;
+    border-color: #ccfbf1;
+    background: linear-gradient(180deg, #99f6e4, #2dd4bf);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 60%);
+  }
   @media (min-width: 1360px) and (min-height: 860px) {
     .is-desktop .action-dock {
       padding: 8px 14px;
       gap: 10px;
     }
     .is-desktop :global(.touch-ability),
+    .is-desktop :global(.touch-contour-lock),
     .is-desktop :global(.hangar-dock),
     .is-desktop :global(.touch-brake) {
       height: 46px;

@@ -213,9 +213,11 @@ carries a bright glass or metal shatter well above any chip.
   step facing the light catches a thin lip of light, broad slopes facing the
   key warm a little while their far sides take a cool fill, hollows sit in
   soft occlusion, and violet-blue haze pools in the basins under a vignette.
-  Worn rock grain catches the key and every floor light, strata band the steep
-  faces, and in the basins a dimmer, deeper layer of contours slides past
-  below. No large area falls to flat black: basins stay a readable indigo.
+  Rock grain catches the key and every floor light, rough on the steep faces,
+  worn smooth on ridges and dusted over on flat ground; strata band the steep
+  faces, and long worn swells, whole terraces wide, give the flattest basin a
+  form of its own. No line is ever drawn that is not a contour. No large area
+  falls to flat black: basins stay a readable indigo.
   Line ink on a slope facing the key reads brighter than on its shadowed
   side. Every ship, rock and hearth is a floor light: it lifts the lines
   within its reach (about 300 px round the local ship on desktop, half that
@@ -232,12 +234,32 @@ carries a bright glass or metal shatter well above any chip.
   terrace lip, and it fades over a quarter second on release behind a soft
   ring; the
   hot spot under the hull stays low so the hull's silhouette and rim read on
-  top of the rail. Streamlines are two to four light ribbons a side, more with speed, bent along
+  top of the rail. Streamlines are two to seven light ribbons a side, more with speed and as the ride charges, bent along
   the path flown: hot and narrow at the hull, fullest a moment later, then
   tapering and fading in a little over half a second; faster flight lays
   longer, brighter ribbons, and they briefly light the contours they pass.
+  They burn in a light of their own, ice white at the wing cooling to the
+  violet of contour speed with a trace of the callsign color, and the exhaust
+  dims while a rail is held, so rail (teal), streamlines (violet) and plume
+  never blur into one.
+  **The terrain answers ships at screen scale** (`floorSurge.ts`). Every moving
+  hull, crew included, pushes a bow wave through the ground in its callsign
+  color that opens behind it and lingers about half a second: hardly there at a
+  crawl, plain at cruise, broad and bright on a rail. A lock sends a swell down
+  the whole rail both ways, wide enough to bend the relief and light the three
+  to five lines beside it. The ride then charges for almost two seconds: the
+  glow round the rail widens and runs further ahead in pulses that flow away
+  from the ship, a white-hot comet at the head of each, and extra streamlines
+  fan out. Contours bow away from a swell and spring back as it passes. Every
+  blow rings the ground once: a chip a small ripple in the rock's mineral
+  color, a break a broad one, a lost hull the widest. The swell is light and
+  slope on the ground, never a disc over it, brief and local, and stays under
+  every body; reduced motion keeps only the ridden rail's steady glow. A rail lost
+  (it ran out, or a blow threw the hull off) flares amber, stutters and
+  sparks; one let go only fades.
   Star dust lies deep under the floor and drifts at about 0.86 of the
-  camera's motion, so fast and slow flight read differently.
+  camera's motion, and sparse motes adrift over it stream by at 1.2; both
+  stretch along the motion with speed, so fast and slow flight read differently.
 - **Vector structures.** Town Square spokes and docking arms, orange conduits,
   the furnace intake ring, tow cables, scan rings, surge rings and the fiery
   boundary wall stay line-drawn with glow. They may gain an emissive core and

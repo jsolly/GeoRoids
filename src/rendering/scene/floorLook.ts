@@ -11,7 +11,8 @@
  *   fill in their shadows, step shadows and lit lips, soft occlusion in hollows
  *   and violet haze pooling in the basins. Per pixel the ground is also rock
  *   (`floorGrain.ts`): grain that catches the light, bedding on the steep faces
- *   and a deeper layer of contours sliding under the basins.
+ *   and long worn swells that give the flattest basin a form of its own.
+ * - The terrain answers a ship (`floorSurge.ts`): swells bend its light, and light it.
  * - Contour ink climbs from deep blue in valleys to pale teal on ridges; every
  *   fifth (index) line is half again as heavy, and a faint glowless hairline runs
  *   halfway between each pair of levels. Widths are CSS pixels, so lines stay
@@ -32,7 +33,6 @@ import { splineSlopes, splineWeights } from '../../../shared/heightfield';
 import { TERRAIN } from '../../../shared/terrainConfig';
 import { PALETTE } from '../../constants';
 import type { TerrainHeights } from '../../physics/terrain/terrainSession';
-import { GRAIN_SIZE } from './floorGrain';
 import { glslFloat, glslVec3, hexToRgb, KEY_LIGHT, type Rgb } from './shading';
 
 /** Every 5th contour level is an index line, half again as heavy as the rest. */
@@ -45,9 +45,9 @@ const CONTOUR_INDEX_EVERY = 5;
  */
 const RELIEF = {
   /** Basin, flank and ridge albedo of the terraces. */
-  deep: [0.074, 0.046, 0.186] as Rgb,
-  flank: [0.03, 0.084, 0.186] as Rgb,
-  high: [0.112, 0.244, 0.296] as Rgb,
+  deep: [0.076, 0.072, 0.226] as Rgb,
+  flank: [0.036, 0.104, 0.222] as Rgb,
+  high: [0.118, 0.256, 0.312] as Rgb,
   /** Height at which the tint is ~76% of the way from the middle to an extreme. */
   elevationScale: 0.32,
   /** How much of a terrace's tint follows its own level rather than the height under the point. */
@@ -96,31 +96,30 @@ const RELIEF = {
   hazeCool: [0.22, 0.34, 0.85] as Rgb,
   hazeWarm: [0.5, 0.24, 0.78] as Rgb,
   /**
-   * Rock grain (GL only), two turns of one tile: the world size of the fine and the broad one
-   * (the broad one breaks up the repeat), how far each tilts the ground toward or away from
-   * a light, and how far the broad one mottles the ground's color.
+   * Rock grain (GL only), three turns of one tile: the world size of the fine, the broad and the
+   * swell one (the broad ones break up the repeat), how far each tilts the ground toward or away
+   * from a light, and how far the two broad ones mottle the ground's color. The swells, whole
+   * terraces wide, are the form left where the terrain itself is flat.
    */
   grainTile: 460,
   grainBroadTile: 1730,
+  grainSwellTile: 6700,
   grainRelief: 0.3,
+  /**
+   * The fine grain is roughest on the steep faces: flat ground keeps `grainFlat` of it under a
+   * coat of dust, and a worn ridge gives up `grainWorn` of what it has.
+   */
+  grainFlat: 0.5,
+  grainWorn: 0.45,
   grainBroadRelief: 0.18,
+  grainSwellRelief: 0.42,
   grainMottle: 0.34,
+  grainSwellMottle: 0.5,
   /** Bedding: strata per terrace on the steep faces, their contrast, and the slopes over which they show. */
   beds: 5,
   bedContrast: 0.3,
   bedFrom: 0.0008,
   bedTo: 0.002,
-  /**
-   * The deeper layer: how far it moves for each unit the camera moves, the world size of its
-   * tile, its contours per tile height, their half width and light, and the tone (0 the
-   * deepest basin) above which the ground closes over it.
-   */
-  deepParallax: 0.8,
-  deepTile: 2900,
-  deepLevels: 17,
-  deepWidth: 2.4,
-  deepInk: [0.045, 0.056, 0.17] as Rgb,
-  deepTone: 0.4,
   /**
    * Slopes are stored in the bake multiplied by this, so a half float keeps
    * their precision.
@@ -174,7 +173,7 @@ export const FLOOR_LIGHT = {
   /** Lights one frame carries; when full, a stronger light replaces the weakest. */
   capacity: 16,
   /** Contour ink brightness with no light near it, as a share of its lit look. */
-  ambient: 0.46,
+  ambient: 0.53,
   /** The most light can lift a line, as a share of its lit look. */
   maxGain: 1.4,
   /** How far a fully lit line turns toward the light's color. */
@@ -205,7 +204,7 @@ export const FLOOR_LIGHT = {
   poolView: 900,
   minPoolShare: 0.5,
   crewShip: { reach: 250, intensity: 1, shadow: 2.4 },
-  rock: { reach: 110, reachPerRadius: 3, intensity: 1.05, shadow: 1.4 },
+  rock: { reach: 110, reachPerRadius: 3, intensity: 1.35, shadow: 2.1 },
   hearth: { reach: 220, reachPerRadius: 1.6, intensity: 0.95 },
   /** A streamline wake lights the contours it passes: reach and intensity at full ride. */
   wake: { reach: 130, intensity: 0.55 },
@@ -404,12 +403,11 @@ export const CONTOUR_LOCK_LOOK = {
   /**
    * How far along the rail (gaussian, world units) a lock's light reaches ahead of the ship
    * and behind it on the frame it lands, and how much farther ahead it has run once the ride
-   * is `rideSeconds` old.
+   * has charged (`RideSurge.charge`).
    */
   ahead: 420,
   behind: 260,
   rideAhead: 900,
-  rideSeconds: 1.6,
   /** The rail ahead of the ship burns this much hotter than the rail behind it, once riding. */
   leadGain: 0.3,
   /** How far the lit line turns to the pilot's color, and how opaque it gets. */
@@ -436,13 +434,21 @@ export const CONTOUR_LOCK_LOOK = {
   pulseTail: 230,
   pulseGain: 1.5,
   pulseLight: { reach: 230, intensity: 1.5 },
+  /**
+   * Riding: comets of white-hot light run ahead of the ship along the rail. World units between
+   * them and a second they gain on the ship, the length of each one's tail and of the soft edge
+   * at its head, and the light the brightest carries once the ride has charged.
+   */
+  flow: { spacing: 330, speed: 780, tail: 74, head: 9, gain: 0.85 },
   /** A released lock fades over this long instead of snapping off. */
   releaseSeconds: 0.24,
+  /** One that breaks under the ship stutters out in amber over this long. */
+  breakSeconds: 0.5,
   /**
    * The lock's hit under the hull: sparks thrown both ways along the rail at this speed (world
    * units per second) on engage, and on release a soft ring (hull radii) that lets the light go.
    */
-  burst: { sparks: 14, sparkSpeed: 520, releaseSeconds: 0.3, releaseRing: 4 },
+  burst: { sparks: 14, sparkSpeed: 520, breakSpeed: 0.6, releaseSeconds: 0.3, releaseRing: 4 },
   /**
    * Riding a bend grinds sparks and dust off the terrace lip on its outer side: the rail's
    * turn radius (world units) at which they start and at which they pour, how many a second
@@ -470,11 +476,15 @@ export interface ContourFocus {
   /** How far from the ship the engage pulse has run, and its strength (0 when none runs). */
   pulseReach: number;
   pulseStrength: number;
+  /** How far the ride's comets have run past a multiple of their spacing, and their light (0: none run). */
+  flowAt: number;
+  flowStrength: number;
 }
 
 /**
  * Lock strength `along` the focused rail: a gaussian about the ship, longer and hotter ahead of it,
- * plus the engage pulse's two packets, each a sharp front dragging a tail back to the ship.
+ * plus the engage pulse's two packets, each a sharp front dragging a tail back to the ship, and
+ * the comets a ride sends ahead of itself.
  * On a closed loop the light runs both ways round and the brighter wins, so it has no seam.
  * `CONTOUR_LOCK_GLSL`'s `railLight` is the same expression.
  */
@@ -498,6 +508,13 @@ export function railLight(focus: Readonly<ContourFocus>, along: number): number 
     const past = Math.abs(s) - focus.pulseReach;
     const band = past / (past > 0 ? look.pulseFront : look.pulseTail);
     light += Math.exp(-band * band) * focus.pulseStrength;
+  }
+  if (focus.flowStrength > 0 && forward <= back) {
+    const { spacing, tail, head } = look.flow;
+    const past = focus.flowAt - forward;
+    const behind = past - Math.floor(past / spacing) * spacing;
+    const comet = Math.min(1, behind / head) * Math.exp(-behind / tail);
+    light += comet * Math.exp(-((forward / focus.ahead) ** 2)) * focus.flowStrength;
   }
   return light;
 }
@@ -701,8 +718,8 @@ const shadeTerrace: TerraceSample = { height: 0, shadow: 0, lip: 0 };
  * any floor light: terraces tinted by their level, broad slope light from the
  * key, step shadows and lit lips, occlusion in hollows, crest lift and basin
  * haze. `footprint` is the world size of one pixel or sample. `RELIEF_GLSL`'s
- * `shadeRelief` is the same expression with the surface material (grain, bedding and the
- * deeper layer) worked in, all of which average out over one of the twin's samples.
+ * `shadeRelief` is the same expression with the surface material (grain, swells and
+ * bedding) worked in, most of which averages out over one of the twin's samples.
  */
 function shadeRelief(
   sample: Readonly<ReliefSample>,
@@ -1048,33 +1065,6 @@ float bedNoise(float p) {
   f = f * f * (3.0 - 2.0 * f);
   return mix(cellHash(ivec2(int(i), 7), 911u), cellHash(ivec2(int(i) + 1, 7), 911u), f);
 }
-// The deeper layer's height at a point of the tile's second mip, splined over that coarser
-// lattice: its bytes round too steeply texel to texel for a line to stay round.
-float deepHeight(vec2 st) {
-  vec2 i = floor(st);
-  vec2 f = st - i;
-  vec2 f2 = f * f;
-  vec2 f3 = f2 * f;
-  vec2 g0 = (5.0 - 3.0 * f - 3.0 * f2 + 2.0 * f3) / 6.0;
-  vec2 g1 = 1.0 - g0;
-  vec2 h0 = (i - 0.5 + (4.0 - 6.0 * f2 + 3.0 * f3) / 6.0 / g0) / ${glslFloat(GRAIN_SIZE / 4)};
-  vec2 h1 = (i + 1.5 + f3 / 6.0 / g1) / ${glslFloat(GRAIN_SIZE / 4)};
-  float a = textureLod(u_grain, vec2(h0.x, h0.y), 2.0).a;
-  float b = textureLod(u_grain, vec2(h1.x, h0.y), 2.0).a;
-  float c = textureLod(u_grain, vec2(h0.x, h1.y), 2.0).a;
-  float d = textureLod(u_grain, vec2(h1.x, h1.y), 2.0).a;
-  return mix(mix(a, b, g1.x), mix(c, d, g1.x), g1.y) * ${glslFloat(RELIEF.deepLevels)};
-}
-// The deeper layer's contours at a world point, 0..1.
-float deepContours(vec2 world, vec2 camera) {
-  const float scale = ${glslFloat(GRAIN_SIZE / 4 / RELIEF.deepTile)};
-  vec2 st = (world - camera * ${glslFloat(1 - RELIEF.deepParallax)}) * scale;
-  float height = deepHeight(st);
-  vec2 slope = vec2(deepHeight(st + vec2(0.25, 0.0)), deepHeight(st + vec2(0.0, 0.25))) - height;
-  float run = max(length(slope) * 4.0 * scale, 1e-5);
-  float away = abs(fract(height) - 0.5) / run / ${glslFloat(RELIEF.deepWidth)};
-  return exp(-away * away);
-}
 // The tile turned by an odd angle: its height, then its slopes turned back to world axes.
 vec3 grainAt(vec2 world, mat2 turn, float footprint, float size) {
   vec2 st = turn * world / size;
@@ -1082,14 +1072,18 @@ vec3 grainAt(vec2 world, mat2 turn, float footprint, float size) {
   return vec3(texel.r, (texel.gb * 2.0 - 1.0) * turn);
 }
 // n: the relief's normal in, the rock's normal out, for the floor lights to rake across.
-vec3 shadeRelief(vec4 relief, vec2 world, vec2 camera, float footprint, inout vec3 n) {
+vec3 shadeRelief(vec4 relief, vec2 world, float footprint, inout vec3 n) {
   vec4 step = terraceAt(relief, footprint);
   float tone = 0.5 + 0.5 * tanh(mix(relief.x, step.x, ${glslFloat(RELIEF.terrace)}) / ${glslFloat(RELIEF.elevationScale)});
   vec3 fine = grainAt(world, mat2(0.921, 0.389, -0.389, 0.921), footprint, ${glslFloat(RELIEF.grainTile)});
   vec3 broad = grainAt(world, mat2(0.326, -0.945, 0.945, 0.326), footprint, ${glslFloat(RELIEF.grainBroadTile)});
-  n = normalize(n + vec3(-(fine.yz * ${glslFloat(RELIEF.grainRelief)} + broad.yz * ${glslFloat(RELIEF.grainBroadRelief)}), 0.0));
-  float key = max(0.0, dot(n, ${glslVec3(KEY_LIGHT)})) / ${glslFloat(KEY_LIGHT[2])};
+  vec3 swell = grainAt(world, mat2(0.809, 0.588, -0.588, 0.809), footprint, ${glslFloat(RELIEF.grainSwellTile)});
   float cliff = smoothstep(${glslFloat(RELIEF.bedFrom)}, ${glslFloat(RELIEF.bedTo)}, step.w);
+  float ridge = max(0.0, tone * 2.0 - 1.0);
+  float rough = mix(${glslFloat(RELIEF.grainFlat)}, 1.0, cliff) * (1.0 - ${glslFloat(RELIEF.grainWorn)} * ridge * ridge);
+  n = normalize(n + vec3(-(fine.yz * rough * ${glslFloat(RELIEF.grainRelief)} + broad.yz * ${glslFloat(RELIEF.grainBroadRelief)}
+    + swell.yz * ${glslFloat(RELIEF.grainSwellRelief)}), 0.0));
+  float key = max(0.0, dot(n, ${glslVec3(KEY_LIGHT)})) / ${glslFloat(KEY_LIGHT[2])};
   float bedRun = ${glslFloat(TERRAIN.CONTOUR_INTERVAL / RELIEF.beds)} / max(step.w, 1e-6);
   cliff *= smoothstep(1.5, 4.0, bedRun / footprint);
   float beds = bedNoise((relief.x / ${glslFloat(TERRAIN.CONTOUR_INTERVAL)}) * ${glslFloat(RELIEF.beds)} + (fine.x + broad.x - 1.0) * 1.1);
@@ -1102,23 +1096,22 @@ vec3 shadeRelief(vec4 relief, vec2 world, vec2 camera, float footprint, inout ve
     ? mix(${glslVec3(RELIEF.deep)}, ${glslVec3(RELIEF.flank)}, tone * 2.0)
     : mix(${glslVec3(RELIEF.flank)}, ${glslVec3(RELIEF.high)}, tone * 2.0 - 1.0);
   albedo += (${glslVec3(RELIEF.high)} - albedo) * crest * ${glslFloat(RELIEF.crestLift)};
-  albedo *= 1.0 + (broad.x - 0.5) * 2.0 * ${glslFloat(RELIEF.grainMottle)};
+  albedo *= 1.0 + (broad.x - 0.5) * 2.0 * ${glslFloat(RELIEF.grainMottle)}
+    + (swell.x - 0.5) * 2.0 * ${glslFloat(RELIEF.grainSwellMottle)};
   float basin = 1.0 - tone;
   float haze = hazeDensity(world) * ${glslFloat(RELIEF.hazeStrength)}
     * (${glslFloat(RELIEF.hazeRidge)} + ${glslFloat(1 - RELIEF.hazeRidge)} * basin * basin);
   float hue = valueNoise(world / ${glslFloat(RELIEF.hazeHueScale)}, ${HAZE_SEEDS[3]}u);
-  float open = 1.0 - smoothstep(0.0, ${glslFloat(RELIEF.deepTone)}, tone);
-  float deep = open > 0.01 ? deepContours(world, camera) * open * (1.0 - step.y) : 0.0;
   return albedo * light
     + ${glslVec3(RELIEF.keyLift)} * max(0.0, key - 1.0) * occlusion * strata
     + ${glslVec3(RELIEF.skyFill)} * max(0.0, 1.0 - key) * occlusion
     + ${glslVec3(RELIEF.lip)} * step.z * strata
-    + ${glslVec3(RELIEF.deepInk)} * deep
     + haze * mix(${glslVec3(RELIEF.hazeCool)}, ${glslVec3(RELIEF.hazeWarm)}, hue);
 }`;
 
 /**
- * Star dust: a faint sprinkle of stars deep under the floor. One cell of the
+ * Star dust: a faint sprinkle of stars deep under the floor, and sparser motes adrift just
+ * over it that stream past faster than the ground, so speed shows in the floor. One cell of a
  * dust lattice holds at most one star; a hash of the cell picks whether it does,
  * where, how bright and how warm. The dust scrolls at `parallax` of the camera's
  * motion (a point of dust at lattice position p shows at world position
@@ -1127,10 +1120,23 @@ vec3 shadeRelief(vec4 relief, vec2 world, vec2 camera, float footprint, inout ve
  * same hash, so the sky costs no per-frame state and is identical on every client.
  */
 export const STAR_DUST = {
-  /** Lattice units per cell. */
-  cell: 54,
-  /** How far the dust moves for each unit the camera moves (1: fixed to the floor). */
-  parallax: 0.86,
+  /**
+   * Two depths of it: stars far under the floor, and sparse motes adrift just above it. Lattice
+   * units per cell and the share of cells that hold one; how far it moves for each unit the
+   * camera moves (1: fixed to the floor); its share of the speed streak and of the brightness;
+   * and what sets its hashes apart.
+   */
+  layers: [
+    { cell: 54, presence: 0.4, parallax: 0.86, streak: 1, gain: 1, salt: 0 },
+    {
+      cell: 150,
+      presence: 0.55,
+      parallax: 1.2,
+      streak: 2.6,
+      gain: 1.1,
+      salt: 0x51ed,
+    },
+  ],
   /**
    * Speed streaks: above `streakFrom` (world units per second of camera motion)
    * each star smears along the motion, `streakPerSpeed` world units of half
@@ -1138,12 +1144,10 @@ export const STAR_DUST = {
    * top-speed flight reads in the floor. A jump faster than `streakJump` (a
    * respawn or a snap) streaks nothing.
    */
-  streakFrom: 450,
-  streakPerSpeed: 0.02,
-  maxStreak: 9,
+  streakFrom: 120,
+  streakPerSpeed: 0.085,
+  maxStreak: 9.5,
   streakJump: 6000,
-  /** Share of cells that hold a star. */
-  presence: 0.4,
   /** Star centres keep this share of their cell clear of its edges. */
   margin: 0.18,
   /** Core radius range (CSS px): brighter stars are larger. */
@@ -1162,6 +1166,8 @@ export const STAR_DUST = {
   seeds: [0x2f6b, 0x11c9, 0x5ad3, 0x7e41, 0x3b97],
 } as const;
 
+export type DustLayer = (typeof STAR_DUST.layers)[number];
+
 export interface DustStar {
   /** Lattice position: add `dustShift` of the camera for its world position. */
   x: number;
@@ -1172,25 +1178,27 @@ export interface DustStar {
   warm: boolean;
 }
 
-/** How far the dust lattice is shifted for a camera centred on `center` (world units). */
-export function dustShift(center: number): number {
-  return center * (1 - STAR_DUST.parallax);
+/** How far a layer's lattice is shifted for a camera centred on `center` (world units). */
+export function dustShift(layer: DustLayer, center: number): number {
+  return center * (1 - layer.parallax);
 }
 
-/** The star of lattice cell (`cellX`, `cellY`), written to `out`, or false when the cell is empty. */
-export function dustStarAt(cellX: number, cellY: number, out: DustStar): boolean {
+/** The star in a layer's cell (`cellX`, `cellY`), written to `out`, or false when the cell is empty. */
+export function dustStarAt(layer: DustLayer, cellX: number, cellY: number, out: DustStar): boolean {
   const dust = STAR_DUST;
   const [present, seedX, seedY, seedBright, seedTint] = dust.seeds;
-  if (hash2(cellX, cellY, present) >= dust.presence) {
+  const hash = (seed: number) => hash2(cellX, cellY, seed + layer.salt);
+  if (hash(present) >= layer.presence) {
     return false;
   }
   const span = 1 - 2 * dust.margin;
-  out.x = (cellX + dust.margin + span * hash2(cellX, cellY, seedX)) * dust.cell;
-  out.y = (cellY + dust.margin + span * hash2(cellX, cellY, seedY)) * dust.cell;
-  const u = hash2(cellX, cellY, seedBright);
-  out.brightness = dust.minBrightness + (dust.maxBrightness - dust.minBrightness) * u * u * u;
+  out.x = (cellX + dust.margin + span * hash(seedX)) * layer.cell;
+  out.y = (cellY + dust.margin + span * hash(seedY)) * layer.cell;
+  const u = hash(seedBright);
+  out.brightness =
+    layer.gain * (dust.minBrightness + (dust.maxBrightness - dust.minBrightness) * u * u * u);
   out.radius = dust.minRadius + (dust.maxRadius - dust.minRadius) * u;
-  out.warm = hash2(cellX, cellY, seedTint) < dust.warmShare;
+  out.warm = hash(seedTint) < dust.warmShare;
   return true;
 }
 
@@ -1223,18 +1231,18 @@ export function dustStreak(dx: number, dy: number, seconds: number, out: [number
  * vector, world units). Expects `RELIEF_GLSL` (its `cellHash`) before inclusion.
  */
 export const STAR_DUST_GLSL = `
-// world point, camera centre, streak, world units per device pixel, world units per CSS pixel.
-vec3 starDust(vec2 world, vec2 center, vec2 streak, float worldPerPixel, float worldPerCss) {
-  vec2 lattice = world - center * ${glslFloat(1 - STAR_DUST.parallax)};
-  ivec2 c = ivec2(floor(lattice / ${glslFloat(STAR_DUST.cell)}));
-  if (cellHash(c, ${STAR_DUST.seeds[0]}u) >= ${glslFloat(STAR_DUST.presence)}) {
+// One layer: a point of its lattice, its cell size, presence and hash salt, then the streak,
+// world units per device pixel and world units per CSS pixel.
+vec3 dustLayer(vec2 lattice, float cell, float presence, uint salt, vec2 streak, float worldPerPixel, float worldPerCss) {
+  ivec2 c = ivec2(floor(lattice / cell));
+  if (cellHash(c, ${STAR_DUST.seeds[0]}u + salt) >= presence) {
     return vec3(0.0);
   }
   float span = ${glslFloat(1 - 2 * STAR_DUST.margin)};
   vec2 centre = (vec2(c) + ${glslFloat(STAR_DUST.margin)}
-    + span * vec2(cellHash(c, ${STAR_DUST.seeds[1]}u), cellHash(c, ${STAR_DUST.seeds[2]}u)))
-    * ${glslFloat(STAR_DUST.cell)};
-  float u = cellHash(c, ${STAR_DUST.seeds[3]}u);
+    + span * vec2(cellHash(c, ${STAR_DUST.seeds[1]}u + salt), cellHash(c, ${STAR_DUST.seeds[2]}u + salt)))
+    * cell;
+  float u = cellHash(c, ${STAR_DUST.seeds[3]}u + salt);
   float brightness = ${glslFloat(STAR_DUST.minBrightness)}
     + ${glslFloat(STAR_DUST.maxBrightness - STAR_DUST.minBrightness)} * u * u * u;
   float radius = (${glslFloat(STAR_DUST.minRadius)}
@@ -1248,18 +1256,28 @@ vec3 starDust(vec2 world, vec2 center, vec2 streak, float worldPerPixel, float w
   float core = 1.0 - smoothstep(radius - 0.5, radius + 0.5, d);
   core *= min(1.0, radius * 2.0);
   float halo = exp(-(d * d) / (4.0 * radius * radius + 1.0)) * ${glslFloat(STAR_DUST.halo)};
-  vec3 tint = cellHash(c, ${STAR_DUST.seeds[4]}u) < ${glslFloat(STAR_DUST.warmShare)}
+  vec3 tint = cellHash(c, ${STAR_DUST.seeds[4]}u + salt) < ${glslFloat(STAR_DUST.warmShare)}
     ? ${glslVec3(STAR_DUST.warm)} : ${glslVec3(STAR_DUST.cool)};
   return tint * (core + halo) * brightness;
+}
+// world point, camera centre, streak, world units per device pixel, world units per CSS pixel.
+vec3 starDust(vec2 world, vec2 center, vec2 streak, float worldPerPixel, float worldPerCss) {
+  return ${STAR_DUST.layers
+    .map(
+      (layer) =>
+        `dustLayer(world - center * ${glslFloat(1 - layer.parallax)}, ${glslFloat(layer.cell)}, ${glslFloat(layer.presence)}, ${layer.salt}u, streak * ${glslFloat(layer.streak)}, worldPerPixel, worldPerCss) * ${glslFloat(layer.gain)}`
+    )
+    .join('\n    + ')};
 }`;
 
 /**
  * Shared GLSL for the contour lock's light on one line fragment: `railLight` at its distance
  * along the rail, then the same `lockedInk` the 2D twin applies. `focus` is (along, loop, way,
- * strength), `reach` (ahead, behind) and `pulse` (reach, strength).
+ * strength), `reach` (ahead, behind) and `pulse` (the engage pulse's reach and strength, then how
+ * far the comets have run and their strength).
  */
 export const CONTOUR_LOCK_GLSL = `
-float railLight(float along, vec4 focus, vec2 reach, vec2 pulse) {
+float railLight(float along, vec4 focus, vec2 reach, vec4 pulse) {
   float s = (along - focus.x) * focus.z;
   if (focus.y > 0.0) { s -= floor(s / focus.y + 0.5) * focus.y; }
   float once = focus.y > 0.0 ? focus.y : 1e6;
@@ -1274,6 +1292,11 @@ float railLight(float along, vec4 focus, vec2 reach, vec2 pulse) {
     float past = abs(s) - pulse.x;
     float band = past / (past > 0.0 ? ${glslFloat(CONTOUR_LOCK_LOOK.pulseFront)} : ${glslFloat(CONTOUR_LOCK_LOOK.pulseTail)});
     light += exp(-band * band) * pulse.y;
+  }
+  if (pulse.w > 0.0 && forward <= back) {
+    float behind = mod(pulse.z - forward, ${glslFloat(CONTOUR_LOCK_LOOK.flow.spacing)});
+    float comet = min(1.0, behind / ${glslFloat(CONTOUR_LOCK_LOOK.flow.head)}) * exp(-behind / ${glslFloat(CONTOUR_LOCK_LOOK.flow.tail)});
+    light += comet * exp(-f * f) * pulse.w;
   }
   return light;
 }

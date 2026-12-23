@@ -21,7 +21,7 @@ On supported low-end devices, Scan uses a simpler wide view with coarse distant 
 
 ## Survey probe
 
-Find Survey Probe as a rare equipment drop, usually in a spider nest, then switch to it live with the scroll wheel or keys 1–2, or the Tool chip on a phone, and aim at a rock or spider and middle-click to shoot a beacon that attaches on contact. Missed probes disintegrate and still use the shared Scan recharge. An attached beacon scans along its host's route and earns delivery credit, but can be shot off, expires, and is lost on a server restart; probes do not repel spiders.
+Find Survey Probe as a rare equipment drop, usually in a spider nest, then switch to it live with the scroll wheel or keys 1–2, or the tool pad on a phone, and aim at a rock or spider and middle-click to shoot a beacon that attaches on contact. Missed probes disintegrate and still use the shared Scan recharge. An attached beacon scans along its host's route and earns delivery credit, but can be shot off, expires, and is lost on a server restart; probes do not repel spiders.
 
 ## Probe limits
 

@@ -9,7 +9,8 @@ export interface FurnaceSite {
 export interface FurnaceTravelView {
   readonly source: FurnaceSite;
   readonly destinations: readonly FurnaceSite[];
-  readonly pilots?: readonly (FurnaceSite & { readonly local: boolean })[];
+  /** The rest of the crew, each in their callsign color. */
+  readonly pilots?: readonly (FurnaceSite & { readonly ink: string })[];
 }
 const MARKER_SIZE = 64;
 const MARKER_GAP = 12;
@@ -92,7 +93,8 @@ export function createFurnaceTravelLayout(
         'north',
         'northeast',
       ][bearing];
-      return { ...pilot, position: { x, y }, offMap, direction, directionName };
+      const west = !offMap && x < origin.x;
+      return { ...pilot, position: { x, y }, offMap, direction, directionName, west };
     }),
     sites: sites.map((site) => ({ ...site, position: project(site.position) })),
     routes: sites.map((site, index) => ({

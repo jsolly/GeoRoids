@@ -58,12 +58,15 @@ export async function openGame(
 
 /**
  * A crewmate who joins over the real socket with no page of their own, for a scenario that watches
- * only the observer's screen: a second drawn page would double what every frame costs.
+ * only the observer's screen: a second drawn page would double what every frame costs. A crewmate
+ * who left comes back as the same pilot with the `resumeToken` of their first join, the private key
+ * a real client keeps. A join the server refuses fails with its answer.
  */
 export async function crewmateOverWire(
   game: GameServer,
-  name: string
-): Promise<{ id: string; wire: WireClient }> {
+  name: string,
+  resumeToken?: string
+): Promise<{ id: string; wire: WireClient; resumeToken: string }> {
   const query = `snapshotVersion=${SNAPSHOT_VERSION}&asteroidInteractions=1&explorationVersion=1`;
   const wire = new WireClient(new WebSocket(`${game.origin.replace('http', 'ws')}/ws?${query}`));
   try {
@@ -80,15 +83,20 @@ export async function crewmateOverWire(
         asteroidInteractions: 1,
         explorationVersion: 1,
         cooperativeVersion: 1,
+        ...(resumeToken === undefined ? {} : { resumeToken }),
       },
     });
-    const id = await wire.waitFor(() => {
+    const joined = await wire.waitFor(() => {
+      const refused = wire.messages.find(
+        ({ type }) => type === 'error' || type === 'sessionExpired'
+      );
+      assert.equal(refused, undefined, `The server let ${name} join: ${JSON.stringify(refused)}`);
       const data = wire.messages.find((message) => message.type === 'joined')?.data;
-      return typeof data === 'object' && data !== null && 'id' in data
-        ? String(data.id)
+      return typeof data === 'object' && data !== null && 'id' in data && 'resumeToken' in data
+        ? { id: String(data.id), resumeToken: String(data.resumeToken) }
         : undefined;
     }, `${name} joins`);
-    return { id, wire };
+    return { ...joined, wire };
   } catch (error) {
     await wire.close();
     throw error;
@@ -237,7 +245,7 @@ function record(value: unknown): value is Record<string, unknown> {
  * (`refresh`), after `Frames` has confirmed the page received everything the server sent, so a
  * read stops on the same frame on every run.
  */
-class Seen {
+export class Seen {
   readonly poses = new Map<string, Pose>();
   /** The server tick of the latest frame read. */
   tick = 0;

@@ -295,14 +295,14 @@ async function main() {
     }
     if (recorder) {
       film = await recorder.stop(page, work);
-      report.film = { ...report.film, ...film, file: undefined };
+      report.film = { ...report.film, ...film, slots: film.slots.length, file: undefined };
     }
   } catch (error) {
     report.error = error.stack ?? String(error);
     report.where = await Promise.all(
       [session.observer, ...(session.wingmen ?? [])].map(async (pilot) => {
         const state = await pilot?.state(0).catch(() => null);
-        return { name: pilot?.name, ship: state?.ship, connected: state?.connected };
+        return { name: pilot?.name, ship: state?.ship };
       })
     );
     process.exitCode = 1;
@@ -319,8 +319,8 @@ async function main() {
     const end = Math.min(at('end') + 0.3, raw.at(-1));
     const startS = Math.max(raw[0], end - clipS);
     const clip = join(out, 'clip.mp4');
-    finishClip({ raw: film.file, out: clip, startS, durationS: end - startS });
-    report.clip = countPictures(clip);
+    const came = finishClip({ raw: film.file, out: clip, startS, durationS: end - startS });
+    report.clip = countPictures(clip, came);
     if (options.stamp) {
       report.stamps = {
         raw: readStamps(film.file, viewport.width),

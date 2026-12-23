@@ -21,7 +21,7 @@ jobs:
       # A free account runs five standard Mac jobs at once, shared with every other agent.
       max-parallel: 4
       matrix:
-        job: [{"id":"perf","runner":"macos-15","minutes":25,"command":"bash with-stack.sh 'node ../perf.mjs --headed --pilots 1 --client-port 4310 --case desktop --out \"$MAC_OUT/perf-solo-desktop.json\"' 'node ../perf.mjs --headed --pilots 1 --client-port 4310 --case phone --out \"$MAC_OUT/perf-solo-phone-4x.json\"' 'node ../perf.mjs --headed --pilots 1 --client-port 4310 --case phone --throttle 1 --out \"$MAC_OUT/perf-solo-phone-1x.json\"'"},{"id":"desktop","runner":"macos-15","minutes":25,"command":"bash with-stack.sh 'node takes.mjs --out \"$MAC_OUT/desktop\"'"},{"id":"phone","runner":"macos-15","minutes":25,"command":"bash with-stack.sh 'node takes.mjs --profile phone --out \"$MAC_OUT/phone\"'"}]
+        job: [{"id":"desktop","runner":"macos-15","minutes":25,"command":"bash with-stack.sh 'node takes.mjs --out \"$MAC_OUT/desktop\"' 'node record.mjs --out \"$MAC_OUT/stamp\" --stamp'"},{"id":"phone","runner":"macos-15","minutes":25,"command":"bash with-stack.sh 'node takes.mjs --profile phone --out \"$MAC_OUT/phone\" --takes 6'"},{"id":"phone-small","runner":"macos-15","minutes":25,"command":"bash with-stack.sh 'node takes.mjs --profile phone --recorder screen --takes 3 --want 59.9 --out \"$MAC_OUT/phone\"' 'node av-check.mjs --recorder tab --out \"$MAC_OUT/av-tab\"' 'node av-check.mjs --recorder screen --out \"$MAC_OUT/av\"'"}]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:

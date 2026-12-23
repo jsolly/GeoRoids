@@ -2,15 +2,14 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-phone",
-      "case": "phone",
-      "runner": "macos-15",
-      "minutes": 55
+      "id": "command-phone-hud-rescue",
+      "case": "phone-hud-rescue",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 45
     }
   ],
-  "stack": false,
-  "stackArgs": [],
-  "collect": "pout",
-  "command": "BASE_SHA=937f940b1930905bd9ec30ec35d0f3e433732356 bash .gauntlet/aaa-2-5d/harness/abbench.sh",
-  "target": "28202d244b203fb1d69cd614804f37f46a8e9ec3"
+  "collect": "sout",
+  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles phone --scenarios hud-rescue",
+  "askedAt": 1798068402571,
+  "target": "e8c44aaf67c3ddbeb2528d733efffbe3732d7a73"
 }

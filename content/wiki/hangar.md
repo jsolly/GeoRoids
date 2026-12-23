@@ -17,7 +17,7 @@ Choose **Hangar** on the title screen, press H or the **Hangar** button in fligh
 
 ## Refit a module
 
-Press **Open refit**, click a module on the ship or pick its slot from the list, then choose a card to fit it. Each card shows the module and how it changes the stats that slot moves; hovering one ghosts the change onto the **Systems** bars. The old module flies off and the new one flies in; **Seat modules** snaps the ship back together and lights its engines.
+Press **Open refit**, click a module on the ship or pick its slot from the list, then choose a card to fit it. Each card shows the module and how it changes the stats that slot moves; hovering one ghosts the change onto the **Systems** bars. The old module flies off and the new one flies in; **Seat modules** snaps the ship back together.
 
 ## Where refits apply
 

@@ -6,7 +6,7 @@ import { gridMetres } from '../hangar/hangarFloor';
 import { buildHangarModel, type HangarModel, STAGE_FLOOR_Z } from '../hangar/hangarModel';
 import type { HeroBody, HeroPart } from '../hangar/hero/heroPass';
 import { type OcclusionGrid, occlusionGrid } from '../hangar/hero/occlusion';
-import { stageTurntable } from '../hangar/hero/stageSet';
+import { stagePedestal } from '../hangar/hero/stageSet';
 import { stageFoundry } from './stageFoundry';
 import type { StageMesh } from './stageGeometry';
 import { type StageRockKey, stageRocks } from './stageScene';
@@ -33,13 +33,7 @@ export function stageShips(loadout: ShipLoadout): StageShips {
 }
 
 export function stageModels(loadout: ShipLoadout): StageModels {
-  const pad = (kit: ShipKitId) => {
-    const { pedestal, names } = stageTurntable(kit, STAGE_FLOOR_Z, gridMetres(kit));
-    const vertices = new Float32Array(pedestal.length + names.length);
-    vertices.set(pedestal);
-    vertices.set(names, pedestal.length);
-    return setPiece(vertices);
-  };
+  const pad = (kit: ShipKitId) => setPiece(stagePedestal(kit, STAGE_FLOOR_Z, gridMetres(kit)));
   return {
     ships: stageShips(loadout),
     pads: { scout: pad('scout'), hauler: pad('hauler') },

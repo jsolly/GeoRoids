@@ -71,6 +71,8 @@ interface RasterScene {
   };
   readonly view: RasterView;
   readonly key: KeyView;
+  /** Which light `key` is: the key unless the mood's fire outshines it. */
+  readonly shadow?: 'key' | 'fire';
   readonly identity: Readonly<Rgb>;
   readonly glow: number;
   readonly deck: DeckState;
@@ -124,6 +126,8 @@ export class HeroRaster {
   private depth = new Float32Array(0);
   private facet = new Int32Array(0);
   private weights = new Float32Array(0);
+  /** Which triangles turn the side their normal stands on to the viewer. */
+  private fronts = new Uint8Array(0);
   private readonly shadow = new Float32Array(SHADOW_SIZE * SHADOW_SIZE);
 
   /** Draw the parts into `pixels` (RGBA, straight alpha), `width` by `height`. */
@@ -142,6 +146,11 @@ export class HeroRaster {
     const { view } = scene;
     const starts: number[] = [];
     let triangles = 0;
+    const most =
+      scene.parts.reduce((sum, part) => sum + part.vertices.length, 0) / (HERO_FLOATS * 3);
+    if (this.fronts.length < most) {
+      this.fronts = new Uint8Array(most);
+    }
     for (const [index, part] of scene.parts.entries()) {
       starts.push(triangles);
       triangles += part.vertices.length / (HERO_FLOATS * 3);
@@ -228,6 +237,12 @@ export class HeroRaster {
         continue;
       }
       const [ia, ib, ic] = [at(p, 2), at(p, 5), at(p, 8)];
+      this.fronts[triangle] =
+        (at(p, 3) - at(p, 0)) * (at(p, 7) - at(p, 1)) -
+          (at(p, 6) - at(p, 0)) * (at(p, 4) - at(p, 1)) <
+        0
+          ? 1
+          : 0;
       scan(
         width,
         height,
@@ -276,6 +291,7 @@ export class HeroRaster {
       view: [0, 0, 1],
       pixel: perPixel,
       key: 1,
+      fire: 1,
       open: 1,
       identity: scene.identity,
       glow: 0,
@@ -322,9 +338,13 @@ export class HeroRaster {
       surface.view[0] = vx / reach;
       surface.view[1] = vy / reach;
       surface.view[2] = vz / reach;
-      let nx = at(v, o + 3);
-      let ny = at(v, o + 4);
-      let nz = at(v, o + 5);
+      let nx = mix(3);
+      let ny = mix(4);
+      let nz = mix(5);
+      const bent = Math.hypot(nx, ny, nz);
+      nx /= bent;
+      ny /= bent;
+      nz /= bent;
       // Models are only ever turned, moved and scaled evenly.
       const { world } = surface;
       const size = Math.hypot(at(m, 0), at(m, 1), at(m, 2));
@@ -338,14 +358,21 @@ export class HeroRaster {
             at(m, c * 4 + 2) * surface.view[2]) /
           size;
       }
-      const facing =
-        world[0] * surface.view[0] + world[1] * surface.view[1] + world[2] * surface.view[2];
-      if (facing < 0) {
+      if (!this.fronts[triangle]) {
         nx = -nx;
         ny = -ny;
         nz = -nz;
         for (const r of [0, 1, 2] as const) {
           world[r] = -world[r];
+        }
+      }
+      // A rounded face still shows its own light where its shared normal leans past the horizon.
+      const facing =
+        world[0] * surface.view[0] + world[1] * surface.view[1] + world[2] * surface.view[2];
+      if (facing < 0) {
+        const length = Math.sqrt(1 - facing * facing);
+        for (const r of [0, 1, 2] as const) {
+          world[r] = (world[r] - surface.view[r] * facing) / length;
         }
       }
       n[0] = nx;
@@ -365,7 +392,9 @@ export class HeroRaster {
         spot,
         0
       );
-      surface.key = scene.fog ? 1 : this.lit(at(spot, 0) - 0.5, at(spot, 1) - 0.5, at(spot, 2));
+      const shaded = scene.fog ? 1 : this.lit(at(spot, 0) - 0.5, at(spot, 1) - 0.5, at(spot, 2));
+      surface.key = scene.shadow === 'fire' ? 1 : shaded;
+      surface.fire = scene.shadow === 'fire' ? shaded : 1;
       const seated = scene.whole ? 1 - Math.min(1, Math.max(0, pose.out)) : 0;
       let open = 0;
       if (scene.whole && seated > 0) {

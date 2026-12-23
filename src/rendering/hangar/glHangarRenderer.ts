@@ -17,7 +17,6 @@ import { type DeckState, HERO_LIGHT, OPEN_MOOD } from './hero/heroLight';
 import { type HeroCamera, HeroPass, type HeroShow } from './hero/heroPass';
 import { type OcclusionGrid, occlusionGrid } from './hero/occlusion';
 import type { Vec3 } from './hero/solid';
-import type { Turntable } from './hero/stageSet';
 
 const HEADER = `#version 300 es
 precision highp float;
@@ -108,7 +107,8 @@ interface BayImage {
 }
 
 /** What stands round the model: the turntable for its grid, and the bay behind. */
-export interface StageSet extends Turntable {
+export interface StageSet {
+  readonly pedestal: Float32Array;
   readonly bay: Float32Array;
 }
 
@@ -203,16 +203,13 @@ export class GlHangarRenderer {
   /** Free what nothing on the stage uses any more. */
   private release(): void {
     this.pass.keepOnly(
-      [
-        ...this.parts,
-        ...(this.set ? [this.set.pedestal, this.set.names, this.set.bay].map(setPiece) : []),
-      ],
+      [...this.parts, ...(this.set ? [this.set.pedestal, this.set.bay].map(setPiece) : [])],
       [this.whole, this.pedestalGrid]
     );
   }
 
-  private show(glow: number, deck: DeckState): HeroShow {
-    return { identity: this.look.identity, glow, mood: OPEN_MOOD, deck, alpha: 1 };
+  private show(deck: DeckState): HeroShow {
+    return { ...this.look, mood: OPEN_MOOD, deck, alpha: 1 };
   }
 
   draw(frame: HangarFrame, dpr: number, spacing: number): void {
@@ -250,7 +247,7 @@ export class GlHangarRenderer {
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     const shake = [(view.shakeX / view.width) * 2, (-view.shakeY / view.height) * 2] as const;
     const camera: HeroCamera = { ...still, shake };
-    const show = this.show(frame.heat, {
+    const show = this.show({
       spacing,
       ringRadius: frame.ring.radius,
       ringStrength: frame.ring.strength,
@@ -265,11 +262,9 @@ export class GlHangarRenderer {
       gl.bindVertexArray(this.cornerVao);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       gl.enable(gl.DEPTH_TEST);
-      const deck = { ...STILL, model: this.turnModel };
-      const pieces = frame.named ? [this.set.pedestal, this.set.names] : [this.set.pedestal];
       this.pass.draw(camera, show, {
-        parts: pieces.map((vertices) => ({ ...setPiece(vertices), alone: this.pedestalGrid })),
-        poses: pieces.map(() => deck),
+        parts: [{ ...setPiece(this.set.pedestal), alone: this.pedestalGrid }],
+        poses: [{ ...STILL, model: this.turnModel }],
         whole: null,
       });
       // The model mirrored in the deck, clipped to it.
@@ -304,7 +299,7 @@ export class GlHangarRenderer {
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     this.pass.draw(
       still,
-      { ...this.show(0, { spacing: 1, ringRadius: 0, ringStrength: 0 }), fog: true },
+      { ...this.show({ spacing: 1, ringRadius: 0, ringStrength: 0 }), fog: true },
       { parts: [setPiece(set.bay)], poses: [STILL], whole: null }
     );
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.bayImage.samples);

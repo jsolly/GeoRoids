@@ -49,7 +49,7 @@ uniform mat4 u_viewProjection;
 uniform mat4 u_model;
 uniform vec2 u_shake;
 uniform float u_reflect;
-flat out vec3 v_normal;
+out vec3 v_normal;
 flat out float v_tone;
 out float v_edge;
 out vec3 v_position;
@@ -87,6 +87,9 @@ uniform vec4 u_mood; // key, fill, rim, mirrored surroundings
 uniform vec4 u_under; // rgb, warm lamps
 uniform vec4 u_warm; // unit direction to the warm light, how hard it catches edges
 uniform float u_contact;
+uniform vec4 u_fire; // where it burns, how far its light reaches
+uniform vec3 u_fireColor;
+uniform float u_fireShadow; // 1 when the shadow map was cast from the fire, not the key
 uniform vec4 u_haze; // rgb, share
 uniform vec4 u_groundGrid; // what stands on this deck: its grid, in u_whole
 uniform mat4 u_ground; // hero space to that model's own
@@ -99,7 +102,7 @@ uniform float u_flash;
 uniform float u_reflect;
 uniform float u_fog;
 uniform float u_shadowed;
-flat in vec3 v_normal;
+in vec3 v_normal;
 flat in float v_tone;
 in float v_edge;
 in vec3 v_position;
@@ -148,10 +151,11 @@ void main() {
   }
   vec3 view = normalize((u_reflect > 0.5 ? vec3(u_eye.xy, ${f(2 * STAGE_FLOOR_Z)} - u_eye.z) : u_eye) - world);
   // Models are only ever turned, moved and scaled evenly.
-  vec3 turned = normalize(mat3(u_model) * v_normal);
-  float side = dot(turned, view) < 0.0 ? -1.0 : 1.0;
-  vec3 n = v_normal * side;
-  turned *= side;
+  float side = gl_FrontFacing == (u_reflect < 0.5) ? 1.0 : -1.0;
+  vec3 n = normalize(v_normal) * side;
+  vec3 turned = normalize(mat3(u_model) * n);
+  // A rounded face still shows its own light where its shared normal leans past the horizon.
+  turned = normalize(turned - view * min(0.0, dot(turned, view)));
   int material = int(v_tone + 0.001);
   float open = 1.0;
   if (u_aloneGrid.w > 0.0) {
@@ -172,10 +176,12 @@ void main() {
     float d = length(v_position - u_seam) / ${f(HERO_LIGHT.flashReach)};
     flash = u_flash * exp(-d * d);
   }
+  float shaded = u_shadowed > 0.5 ? keyLight(v_position, n) : 1.0;
   vec3 lit = shadeHero(material, v_tone - float(material), v_edge, v_position, n,
       u_toShade * turned, turned, world, normalize(transpose(mat3(u_model)) * view), view, u_perPixel / gl_FragCoord.w,
-      u_shadowed > 0.5 ? keyLight(v_position, n) : 1.0, open, u_identity,
-      u_glow * (1.0 + 0.4 * u_highlight), u_highlight, flash, u_deck, u_mood, u_under, u_warm, u_contact);
+      mix(shaded, 1.0, u_fireShadow), open, u_identity,
+      u_glow * (1.0 + 0.4 * u_highlight), u_highlight, flash, u_deck, u_mood, u_under, u_warm, u_contact,
+      u_fire, vec4(u_fireColor, mix(1.0, shaded, u_fireShadow)));
   vec3 color = vec3(tonemapShoulder(lit.r), tonemapShoulder(lit.g), tonemapShoulder(lit.b));
   if (u_fog > 0.5) {
     color = bayFog(color, length(v_world.xy));
@@ -243,6 +249,8 @@ export interface HeroShow {
   readonly alpha: number;
   /** What stands on this body: it lays its contact shadow on every face turned up to it. */
   readonly standing?: StandingModel;
+  /** Whose shadow `castShadow` last drew: the key's unless the mood's fire outshines it. */
+  readonly shadow?: 'key' | 'fire';
   /** Lit as if nothing stood in the key's way: bodies too far off to show a shadow. */
   readonly unshadowed?: boolean;
   /** The set round a turntable: no cast shadow, fading into the dark. */
@@ -283,6 +291,9 @@ export class HeroPass {
       'u_under',
       'u_warm',
       'u_contact',
+      'u_fire',
+      'u_fireColor',
+      'u_fireShadow',
       'u_haze',
       'u_groundGrid',
       'u_ground',
@@ -407,7 +418,7 @@ export class HeroPass {
     this.gl.drawArrays(this.gl.TRIANGLES, 0, mesh.count);
   }
 
-  /** The key light's depth over `body`. Leaves the shadow map's framebuffer and viewport bound. */
+  /** The depth of `body` seen from the light in `key`. Leaves the shadow map's framebuffer and viewport bound. */
   castShadow(key: KeyView, body: HeroBody): void {
     const gl = this.gl;
     const { toward, right, up, centre, reach } = key;
@@ -481,6 +492,9 @@ export class HeroPass {
     gl.uniform4f(at.u_under, ...mood.under, mood.warm);
     gl.uniform4f(at.u_warm, ...mood.warmFrom, mood.warmRim);
     gl.uniform1f(at.u_contact, mood.contact);
+    gl.uniform4f(at.u_fire, ...mood.fire.at, mood.fire.reach);
+    gl.uniform3f(at.u_fireColor, ...mood.fire.color);
+    gl.uniform1f(at.u_fireShadow, show.shadow === 'fire' ? 1 : 0);
     gl.uniform4f(at.u_haze, ...mood.haze, mood.hazeShare);
     gl.uniform1f(at.u_alpha, show.alpha);
     gl.uniform1f(at.u_glow, show.glow);

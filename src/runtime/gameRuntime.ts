@@ -5,15 +5,8 @@ import { boundedDiagnosticError } from '../../shared/stateDiagnostics';
 import type { ShipKitId } from '../../shared-types';
 import { activateAudio, disposeAudioRuntime, setSound } from '../audio/audioRuntime';
 import { mountMenuSounds } from '../audio/menuSounds';
-import {
-  cancelLaunchMusic,
-  disposeMusic,
-  landScore,
-  mountMusic,
-  playStinger,
-  setMusic,
-} from '../audio/music';
-import { noteLaunch } from '../audio/musicIntensity';
+import { cancelLaunchMusic, disposeMusic, mountMusic, playStinger, setMusic } from '../audio/music';
+import { noteLanding, noteLaunch } from '../audio/musicIntensity';
 import { stopShipLoops } from '../audio/shipLoops';
 import { playCue } from '../audio/soundEngine';
 import {
@@ -109,7 +102,7 @@ interface GameRuntimeHosts {
 let activeRuntime: (() => void) | undefined;
 
 /** How long the HUD takes to arrive with the launch's landing (`index.css`, `body[data-launch]`). */
-const HUD_ARRIVAL_MS = 600;
+const HUD_ARRIVAL_MS = 1500;
 
 /** Where play draws the local pilot, for the title launch to land on; null before it exists. */
 function readLaunchArrival(): StageArrival | null {
@@ -391,7 +384,7 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
                 setLaunchArrival(null);
               }
             }, HUD_ARRIVAL_MS);
-            landScore();
+            noteLanding();
             if (flown) {
               playCue('launch-landing');
             }

@@ -729,6 +729,16 @@ export const CUES = {
     priority: 4,
     duck: [8, 0.55],
   },
+  /** The refitted engines lighting as the thunk rings off. */
+  'hangar-ignite': {
+    ...base,
+    bus: 'ui',
+    asset: 'thrust-burst',
+    gainDb: -11,
+    voices: 1,
+    pitchJitter: 0.5,
+    priority: 3,
+  },
   /** A module swapped in on the mount. */
   'hangar-swap': {
     ...base,

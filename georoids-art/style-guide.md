@@ -475,6 +475,12 @@ play uses it.
 - **Exploded view.** Modules leave along their mount axes in 3D. A swap flies the
   old module off and the new one in while the rest stay out; only seating the
   modules closes the ship.
+- **Engines as the payoff.** With the modules off their mounts the engine throats
+  go cold. When the last module seats they light, flare aft and settle to an
+  idle, so a refit ends on the ship waking up.
+- **Opening shot.** The hangar opens on a short push in while the turntable brings
+  the ship round to its three-quarter view; every new subject gets a shorter one.
+  Reduced motion skips it and the flare.
 - **Title stage.** The model sits on a measured grid with fore and port axis
   labels, in GeoRoids' colors, over the contour floor or the dark backdrop; the
   labels are lines on the deck that turn with the model.
@@ -482,6 +488,11 @@ play uses it.
   kind of measured grid, with distances, inside a furnished repair bay: blast
   door, gantries, crates, amber work lamps. The bay falls into haze behind the
   model, so the model stays the brightest and sharpest thing in the frame.
+  The deck names its axes only under a whole ship; opening the refit puts the
+  names out, so no lettering is left half hidden behind a module.
+  The pedestal is a dark plinth with one thin steel edge. Its axes are named
+  beside their lines in the HUD's lettering (`stencil.ts`), never across them.
+  Callouts sit clear of the model and point to their module with a leader.
 - **Title composition.** One ship is the subject: it fills the hero window, and
   the partner's ship waits behind it, under half its size and in shadow until
   pilots are flying; then its pad lights and it wakes. The foundry on the
@@ -501,8 +512,7 @@ play uses it.
   through rocks, dust and nebula in cool colors onto play's own view. The
   partner's ship flies on the pilot's wing, on phones too, and never crosses
   the hero; it peels away and the speed lines are gone before play's world
-  appears. The HUD waits for the landing. Callouts sit clear of
-  the model and point to their module with a leader.
+  appears. The HUD waits for the landing.
 - **Light.** The same key direction, fill and rim as play, with emissive trims
   in the identity colors. The title lights its ship with the hangar's own pass
   (`heroPass.ts`) in a darker mood: one key from the upper left, the shadow

@@ -190,7 +190,6 @@ A bare `npx biome` or `npx prettier` finds no settings here and silently uses it
 
 Each piece's next build fixes its own rows, then deletes them here.
 
-- **HUD:** an off-screen beacon draws over a crewmate who is still on screen; the "Enter" prompt covers the STORE sign and name tags; the "Town Square" label prints over ships; "1.0 km" sits outside the radar bezel and "670 m" runs into its rim on phones; the Town Square panel and Hangar button still use the plain dark style.
 - **Hangar:** with a slot selected, the tabs and the "Docked at" line are unreadable over the bright ship and floor lettering; on phones the Close button takes its own row and leaves an empty band.
 - **Title and launch:** ENTER UNIVERSE is cut off at 1280x720, 360x640 and 844x390.
 - **Rocks:** the Canvas 2D twin draws thicker white rims than WebGL2; facet boundaries inside rocks step by one pixel on phones.

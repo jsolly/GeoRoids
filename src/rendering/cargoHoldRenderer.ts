@@ -1,12 +1,7 @@
-import { cargoCapacity } from '../../shared/economy';
 import type { Position, ShipKitId } from '../../shared-types';
 import { PALETTE } from '../constants';
-import type { Player } from '../entities/player/Player';
 import { hexToRgba } from '../utils/colorUtils';
-import { canvasManager } from './canvasSurface';
 import type { DrawingContext } from './drawingContext';
-
-const holdScreen = { x: 0, y: 0 };
 
 /**
  * The Wiki art's hull-local holds, aft of the cockpit and clear of the equipped
@@ -19,32 +14,6 @@ const CARGO_BAYS: Record<
   scout: { forward: -0.4, length: 0.3, width: 0.6, columns: 2, rows: 2 },
   hauler: { forward: -0.6, length: 0.4, width: 0.52, columns: 4, rows: 3 },
 };
-
-/**
- * The in-game hold is lit in the hull itself: its bay cells turn into gold crates
- * (`MESH_MATERIAL.cargo`). Here only a full hold's Cargo Full badge is drawn,
- * below the hull, as text the hull cannot carry.
- */
-export function drawCargoFullBadges(players: readonly Player[], viewer: Position): void {
-  const ctx = canvasManager.getContext();
-  if (!ctx) {
-    return;
-  }
-  const scale = canvasManager.getPlayfieldScale();
-  for (const player of players) {
-    if (
-      player.cargo < cargoCapacity(player.ship.kitId) ||
-      player.ship.health <= 0 ||
-      player.ship.exploding ||
-      player.ship.furnaceTransit ||
-      (player.ship.blinkCount > 0 && !player.ship.blinkOn)
-    ) {
-      continue;
-    }
-    canvasManager.worldToScreenInto(holdScreen, player.ship.position, viewer);
-    drawCargoFullBadge(ctx, holdScreen, player.ship.r * scale);
-  }
-}
 
 /** Flat Wiki demonstration art: cargo crates fill the bay from aft to fore as the hold fills. */
 export function drawCargoHoldArtwork(
@@ -101,22 +70,5 @@ export function drawCargoHoldArtwork(
       ctx.fillRect(cellX, cellY, cellWidth * covered, cellHeight);
     }
   }
-  ctx.restore();
-  if (full) {
-    drawCargoFullBadge(ctx, position, radius);
-  }
-}
-
-function drawCargoFullBadge(ctx: DrawingContext, position: Position, radius: number): void {
-  ctx.save();
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'top';
-  ctx.font = 'bold 10px Arial';
-  const text = 'CARGO FULL';
-  const badgeWidth = ctx.measureText(text).width + 10;
-  ctx.fillStyle = hexToRgba(PALETTE.BG, 0.9);
-  ctx.fillRect(position.x - badgeWidth / 2, position.y + radius + 27, badgeWidth, 17);
-  ctx.fillStyle = PALETTE.LOOT;
-  ctx.fillText(text, position.x, position.y + radius + 29);
   ctx.restore();
 }

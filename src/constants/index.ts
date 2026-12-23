@@ -7,8 +7,6 @@
 // TOUCH CONTROLS
 // ============================================================================
 export const TOUCH = {
-  // Canvas space reserved above the ability buttons so the radar stays readable.
-  ACTION_RESERVE: 112,
   PHONE_MAX_WIDTH: 500,
   PHONE_LANDSCAPE_MAX_HEIGHT: 430,
   PHONE_LANDSCAPE_MAX_WIDTH: 1000,

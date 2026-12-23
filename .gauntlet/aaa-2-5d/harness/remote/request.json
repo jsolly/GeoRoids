@@ -1,23 +1,15 @@
 {
-  "kind": "capture",
+  "kind": "run",
   "jobs": [
     {
-      "id": "desktop-mine-damage",
-      "profile": "desktop",
-      "scenario": "mine-damage",
-      "runner": "macos-15",
-      "minutes": 15
-    },
-    {
-      "id": "phone-mine-damage",
-      "profile": "phone",
-      "scenario": "mine-damage",
+      "id": "command",
       "runner": "macos-15",
       "minutes": 15
     }
   ],
+  "stack": false,
   "stackArgs": [],
-  "captureArgs": [],
-  "drawCrew": false,
-  "target": "d940aa15e1b9caced56c0a26309d5858ba2144ec"
+  "collect": "an-out",
+  "command": "node $HARNESS_DIR/anchor.mjs",
+  "target": "d267f189a0f0539e9c5e824f625e55f48e96f260"
 }

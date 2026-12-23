@@ -71,6 +71,8 @@ interface SceneEvents {
   localDamage: number;
   /** Rocks broken this frame. */
   rockBreaks: number;
+  /** How hard this frame's rock bursts push the view (CSS pixels, 0 for none), and which way. */
+  burstKick: Readonly<{ amplitude: number; x: number; y: number }>;
   /** Ships that began exploding this frame, and whether one of them is the local ship. */
   explosions: number;
   localExploded: boolean;
@@ -302,6 +304,7 @@ export class SceneBuilder {
   private readonly events: SceneEvents = {
     localDamage: 0,
     rockBreaks: 0,
+    burstKick: this.rockEffects.burstKick,
     explosions: 0,
     localExploded: false,
   };

@@ -55,6 +55,8 @@ export function mineralRockForm(rock: RockShape): number {
       );
 }
 
+/** Rocks from this radius on light the floor under them fully. */
+const HALO_FULL_SIZE = 48;
 const haloColor: [number, number, number] = [0, 0, 0];
 
 /** Add one rock in its mineral's look. */
@@ -71,7 +73,9 @@ export function emitMineralRock(frame: SceneFrame, rock: MineralRock): void {
   const flash = pose?.flash ?? 0;
   // The halo breathes with the core it shines from, and a hit adds a burst of light.
   const breathing = surface.core > 0 ? core / surface.core : 1;
-  const halo = surface.halo * breathing + flash * ROCK_LIGHT.flashHalo;
+  // A small rock keeps its floor dark, or its own light swallows its outline.
+  const share = 0.4 + 0.6 * Math.min(1, rock.size / HALO_FULL_SIZE);
+  const halo = surface.halo * breathing * share + flash * ROCK_LIGHT.flashHalo;
   if (halo > 0.01) {
     // The halo is light on the floor under the rock, never part of its body: it is drawn
     // beneath the facets and fades well below solid, so the drawn extent stays the hit size.

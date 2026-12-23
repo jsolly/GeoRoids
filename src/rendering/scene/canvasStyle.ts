@@ -8,6 +8,7 @@ export type SceneCanvasContext = Pick<
   | 'beginPath'
   | 'clip'
   | 'closePath'
+  | 'createLinearGradient'
   | 'createRadialGradient'
   | 'fillRect'
   | 'fillStyle'

@@ -20,23 +20,23 @@ const ROCK_WOBBLE = {
   /** Share of the punch the body is knocked back by. */
   knock: 0.9,
   /** A pulse is forgotten after this long. */
-  lifeMs: 640,
+  lifeMs: 900,
   /** Wobble cycle and its decay: a sharp shove, then about three swings ringing out. */
   periodMs: 165,
-  decayMs: 170,
+  decayMs: 230,
   /** Peak turn, press and scale punch of a full-strength hit on a reference-size rock. */
   turn: 0.15,
-  squash: 0.075,
-  punch: 0.06,
+  squash: 0.13,
+  punch: 0.07,
   /** Smaller rocks rock harder: amplitude scales by reference / radius, clamped. */
   referenceRadius: 30,
-  minScale: 0.6,
+  minScale: 0.75,
   maxScale: 1.6,
   /** Knocks lighter than a full laser chip: speed change (px per tick) for full strength. */
   impactFullSpeed: 0.9,
   impactMinStrength: 0.25,
   /** A knock lights the rock less than a laser chip. */
-  impactFlash: 0.6,
+  impactFlash: 0.9,
   /** A contact this close to a rock's hit circle belongs to it. */
   contactSlack: 6,
 } as const;
@@ -211,7 +211,7 @@ export class RockPulses {
     // The blow turns the rock away from the struck side at once, then it rocks back and settles.
     out.turn = ROCK_WOBBLE.turn * envelope * Math.sin(phase + ROCK_WOBBLE.turnLead) * pulse.spin;
     const press = 0.5 + 0.5 * Math.cos(phase);
-    out.squash = Math.min(0.12, ROCK_WOBBLE.squash * envelope * press);
+    out.squash = Math.min(0.17, ROCK_WOBBLE.squash * envelope * press);
     out.punch = Math.min(0.075, ROCK_WOBBLE.punch * envelope * press);
     // Knocked back from the blow by no more than the punch shrank it, so it stays in its hit circle.
     const knock = out.punch * ROCK_WOBBLE.knock;

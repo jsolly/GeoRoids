@@ -14,8 +14,9 @@
  * size, and its outline never sinks under `ROCK_OUTLINE_FLOOR` while intact.
  * The WebGL2 rock shader reads the planes from `rockForms`'s texture rows and
  * finds the height, the face and the distance to its edges at every pixel
- * (`ROCK_FORM_GLSL`), walking only the planes its grid cell lists (`nearPlanes`); the Canvas 2D twin and the title stage draw the same
- * faces as polygons (`rockFaces`).
+ * (`ROCK_FORM_GLSL`), walking only the planes its grid cell lists
+ * (`nearPlanes`); the Canvas 2D twin and the title stage draw the same faces as
+ * polygons (`rockFaces`).
  */
 
 import { ROCK_MINERAL } from './rockMinerals';
@@ -48,7 +49,7 @@ export const ROCK_MATRIX_TAG = 1;
 /** Planes of a damage bite add this. */
 export const ROCK_BITE_TAG = 2;
 /** Damage stages: bites opened out of the silhouette. */
-const ROCK_WEAR_STAGES = [0.38, 0.68, 0.86] as const;
+const ROCK_WEAR_STAGES = [0.26, 0.56, 0.8] as const;
 /** Damage below this leaves the outline whole. */
 export const ROCK_FIRST_BITE = ROCK_WEAR_STAGES[0];
 /** The nearest an intact outline comes to its centre, notches included: the canon's band. */
@@ -168,17 +169,15 @@ function boulder(
 function cutIce(cut: RockCutter): void {
   const axis = cut.random() * TAU;
   const across = axis + Math.PI / 2;
-  // Two long cleaved flanks, parallel to each other.
+  // Two long cleaved flanks, parallel to each other, and a point at either end set askew: six
+  // straight sides and hard corners, where every other rock is rounder or notched.
   cut.side(across, 0.85, 2.6);
-  cut.side(across + Math.PI + cut.between(-0.06, 0.06), 0.85, 2.6);
-  // One clean sheared end, set askew.
+  cut.side(across + Math.PI + cut.between(-0.04, 0.04), 0.85, 2.6);
   const shear = cut.random() < 0.5 ? 1 : -1;
-  cut.side(axis + shear * cut.between(0.42, 0.5), 0.852, 1.1);
-  cut.side(axis - shear * cut.between(0.36, 0.5), 0.9, 2.4);
-  // The other end broken in short steps.
-  cut.side(axis + Math.PI + cut.between(0.46, 0.62), 0.9, 1.9);
-  cut.side(axis + Math.PI + cut.between(-0.08, 0.08), 0.95, 1.7);
-  cut.side(axis + Math.PI - cut.between(0.46, 0.62), 0.89, 2.2);
+  cut.side(axis + shear * cut.between(0.44, 0.52), 0.855, 1.1);
+  cut.side(axis - shear * cut.between(0.5, 0.58), 0.875, 2.4);
+  cut.side(axis + Math.PI + cut.between(0.46, 0.56), 0.87, 1.9);
+  cut.side(axis + Math.PI - cut.between(0.46, 0.56), 0.86, 2.2);
   // Terraces: long strips along the axis, each stepping down across it.
   const lean = cut.random() < 0.5 ? 1 : -1;
   const ridge = lean * cut.between(0.02, 0.22);
@@ -197,9 +196,8 @@ function cutIce(cut: RockCutter): void {
   strip(ridge + 0.12, 1, 0.42, 0.62, -0.18);
   strip(-1, ridge - 0.16, 0.46, -0.66, 0.2);
   strip(ridge - 0.72, ridge + 0.66, 0.34, -0.1 * lean, -0.24);
-  // A cleaved chip out of the broken end and one flank corner.
-  cut.notch(axis + Math.PI + cut.between(-0.34, 0.34), cut.between(0.8, 0.84), 0.62, 2.2);
-  cut.notch(axis - shear * cut.between(0.72, 0.86), cut.between(0.82, 0.87), 0.95, 2);
+  // A cleaved chip out of one corner.
+  cut.notch(axis - shear * cut.between(0.86, 0.98), cut.between(0.86, 0.88), 1.02, 2);
 }
 
 /** Metal: a squared block of folded plates, corners stepped out of it at right angles. */
@@ -207,14 +205,18 @@ function cutMetal(cut: RockCutter): void {
   const axis = cut.random() * TAU;
   const quarter = Math.PI / 2;
   for (let i = 0; i < 4; i++) {
-    cut.side(axis + i * quarter + cut.between(-0.03, 0.03), 0.853, 2.2);
-    cut.side(axis + (i + 0.5) * quarter + cut.between(-0.05, 0.05), cut.between(0.95, 0.975), 1.5);
+    cut.side(axis + i * quarter + cut.between(-0.015, 0.015), 0.866, 2.2);
   }
   metalPlates(cut, axis);
-  // A corner stepped out square to the block, and a gouge scored into the opposite side.
-  const corner = Math.floor(cut.random() * 4);
-  cut.notch(axis + (corner + 0.5) * quarter, 0.8, Math.PI / 4, 3);
-  cut.notch(axis + (corner + 2) * quarter + cut.between(-0.3, 0.3), 0.8, 0.5, 2.4);
+  // Every corner is stepped out square to the block: a cross-cut casting, never a disc.
+  for (let i = 0; i < 4; i++) {
+    cut.notch(
+      axis + (i + 0.5) * quarter + cut.between(-0.025, 0.025),
+      cut.between(0.866, 0.885),
+      cut.between(1.2, 1.26),
+      2.8
+    );
+  }
 }
 
 /** The folded bed of a metal block and the plates that lie on it, square to `axis`. */
@@ -270,18 +272,19 @@ function metalPlates(cut: RockCutter, axis: number): void {
 
 /** Rubble: a few boulders fused into a lump, parted by deep clefts and pitted. */
 function cutRubble(cut: RockCutter): void {
-  const sides = 11;
+  // Four big boulders or five smaller ones, within the planes a form may hold once bitten.
+  const lumps = cut.random() < 0.5 ? 4 : 5;
+  const sides = lumps === 4 ? 13 : 11;
   const turn = cut.random() * TAU;
   for (let i = 0; i < sides; i++) {
-    const angle = turn + ((i + cut.between(-0.22, 0.22)) / sides) * TAU;
-    cut.side(angle, cut.between(0.89, 0.965), cut.between(1.4, 2.4));
+    const angle = turn + ((i + cut.between(-0.2, 0.2)) / sides) * TAU;
+    cut.side(angle, cut.between(0.94, 0.985), cut.between(1.4, 2.4));
   }
-  const lumps = cut.random() < 0.5 ? 3 : 4;
   const start = cut.random() * TAU;
   let angle = start;
   const steps: number[] = [];
   for (let i = 0; i < lumps; i++) {
-    steps.push(cut.between(0.7, 1.35));
+    steps.push(cut.between(0.75, 1.3));
   }
   const total = steps.reduce((sum, step) => sum + step, 0);
   for (let i = 0; i < lumps; i++) {
@@ -292,17 +295,62 @@ function cutRubble(cut: RockCutter): void {
       cut,
       Math.cos(angle) * reach,
       Math.sin(angle) * reach,
-      cut.between(0.56, 0.72),
+      cut.between(0.54, 0.68),
       cut.between(0.46, 0.7),
-      5
+      lumps === 4 ? 5 : 4
     );
     angle += half;
     // The cleft between this boulder and the next, down to the outline's floor.
-    cut.notch(angle, cut.between(0.8, 0.83), cut.between(0.7, 1), cut.between(1.3, 1.9));
+    cut.notch(angle, cut.between(0.82, 0.845), cut.between(0.84, 1.02), cut.between(1.3, 1.9));
   }
   // A cap boulder wedged on top, off centre.
   const cap = cut.random() * TAU;
-  boulder(cut, Math.cos(cap) * 0.12, Math.sin(cap) * 0.12, 0.42, 0.74, 5);
+  boulder(cut, Math.cos(cap) * 0.12, Math.sin(cap) * 0.12, 0.42, 0.74, 4);
+}
+
+/** Sides of the bed a crystal stands in, the prisms on it, and the planes of each. */
+const CRYSTAL_BED = 7;
+const CRYSTAL_PRISMS = 7;
+const PRISM_PLANES = 6;
+/** Prisms gone at each damage stage. */
+const CRYSTAL_SNAPPED = [0, 2, 4, 6] as const;
+
+/**
+ * Snap the points off the prisms nearest the struck side: each ends in a stump,
+ * its broken face tagged so it glows.
+ */
+function snapped(form: RockForm, seed: number, stage: number, struck: number): RockForm {
+  const planes = form.planes.slice();
+  const prisms = range(0, CRYSTAL_PRISMS).map((i) => {
+    const o = (form.hull + CRYSTAL_BED + i * PRISM_PLANES + 2) * PLANE_FLOATS;
+    // Its two point facets face either side of the way it lies.
+    const x = -(planes[o] as number) / Math.hypot(planes[o] as number, planes[o + 1] as number);
+    const y = -(planes[o + 1] as number) / Math.hypot(planes[o] as number, planes[o + 1] as number);
+    const x2 =
+      -(planes[o + 4] as number) / Math.hypot(planes[o + 4] as number, planes[o + 5] as number);
+    const y2 =
+      -(planes[o + 5] as number) / Math.hypot(planes[o + 4] as number, planes[o + 5] as number);
+    const angle = Math.atan2(y + y2, x + x2);
+    return {
+      i,
+      o,
+      angle,
+      off: Math.abs(Math.atan2(Math.sin(angle - struck), Math.cos(angle - struck))),
+    };
+  });
+  prisms.sort((a, b) => a.off - b.off);
+  for (const { i, o, angle } of prisms.slice(0, CRYSTAL_SNAPPED[stage])) {
+    const stump = 0.42 + 0.24 * rockHash(seed, SNAP_SALT + i);
+    for (const [k, lean] of [0.5, -0.25].entries()) {
+      const slope = 2.4;
+      const at = o + k * PLANE_FLOATS;
+      planes[at] = -Math.cos(angle + lean) * slope;
+      planes[at + 1] = -Math.sin(angle + lean) * slope;
+      planes[at + 2] = stump * slope;
+      planes[at + 3] = ROCK_BITE_TAG + rockHash(seed, SNAP_SALT + 20 + i * 2 + k);
+    }
+  }
+  return { ...form, planes };
 }
 
 /** Crystal: a cluster of pointed prisms fanned out of one off-centre root, in a dark matrix. */
@@ -313,23 +361,22 @@ function cutCrystal(cut: RockCutter): void {
   const start = cut.random() * TAU;
   // The matrix the prisms stand in: a low, broken, near-black bed.
   const bed: number[][] = [];
-  for (let i = 0; i < 8; i++) {
+  for (let i = 0; i < CRYSTAL_BED; i++) {
     bed.push(
       cut.rise(
-        start + ((i + 0.5 + cut.between(-0.2, 0.2)) / 8) * TAU,
-        cut.between(0.8, 0.83),
-        cut.between(0.55, 0.9),
+        start + ((i + 0.5 + cut.between(-0.06, 0.06)) / CRYSTAL_BED) * TAU,
+        cut.between(0.864, 0.872),
+        cut.between(0.5, 0.78),
         ROCK_MATRIX_TAG + cut.random() * 0.99
       )
     );
   }
   cut.block(...bed);
-  const prisms = 6;
-  for (let i = 0; i < prisms; i++) {
+  for (let i = 0; i < CRYSTAL_PRISMS; i++) {
     const long = i % 2 === 0;
-    const angle = start + ((i + cut.between(-0.2, 0.2)) / prisms) * TAU;
-    const tip = long ? cut.between(0.97, 1) : cut.between(0.88, 0.94);
-    const half = long ? cut.between(0.24, 0.32) : cut.between(0.15, 0.21);
+    const angle = start + ((i + cut.between(-0.16, 0.16)) / CRYSTAL_PRISMS) * TAU;
+    const tip = long ? cut.between(0.98, 1) : cut.between(0.93, 0.98);
+    const half = long ? cut.between(0.27, 0.33) : cut.between(0.18, 0.23);
     const tipX = Math.cos(angle) * tip;
     const tipY = Math.sin(angle) * tip;
     // The prism lies along the line from the root to its tip.
@@ -340,7 +387,7 @@ function cutCrystal(cut: RockCutter): void {
     const heel = Math.cos(axis) * rootX + Math.sin(axis) * rootY;
     const wide = long ? 2.1 : 2.4;
     const skew = cut.between(-0.4, 0.4);
-    const point = cut.between(0.5, 0.72);
+    const point = cut.between(0.82, 1);
     // Two flanks under a ridge, two facets meeting in the point, and a heel buried in the root.
     cut.block(
       cut.rise(side, middle + half, wide * (1 + skew)),
@@ -353,8 +400,8 @@ function cutCrystal(cut: RockCutter): void {
   }
   // One prism stands up at the root, seen from its point.
   const crown: number[][] = [];
-  for (let i = 0; i < 5; i++) {
-    const angle = start + 0.4 + ((i + cut.between(-0.15, 0.15)) / 5) * TAU;
+  for (let i = 0; i < 4; i++) {
+    const angle = start + 0.4 + ((i + cut.between(-0.15, 0.15)) / 4) * TAU;
     const base = 0.42 + rootX * 1.2 * Math.cos(angle) + rootY * 1.2 * Math.sin(angle);
     crown.push(cut.rise(angle, base, cut.between(1.9, 2.5)));
   }
@@ -709,12 +756,11 @@ function filled(form: RockForm, floor: number, rays: number): RockForm {
 
 /** Attempts at a cut whose outline fits the band before the closest one is taken. */
 const CUT_ATTEMPTS = 12;
-const FIT_RAYS = 90;
 /** Fine enough that the point of a notch cannot hide between two rays. */
 const FILL_RAYS = 360;
-const FIT_PASSES = 2;
+const FIT_PASSES = 5;
 /** Fitted a little above the floor, so a cut between two rays stays inside the band too. */
-const FIT_FLOOR = ROCK_OUTLINE_FLOOR + 0.008;
+const FIT_FLOOR = ROCK_OUTLINE_FLOOR + 0.014;
 
 /** Cut an intact rock: the first seeded cut whose fitted outline stays above the floor, else the closest. */
 function cutIntact(seed: number, mineral: number): RockForm {
@@ -729,11 +775,12 @@ function cutIntact(seed: number, mineral: number): RockForm {
     const cut = new RockCutter(() => rockHash(seed, salt++));
     shape(cut);
     let form = cut.build();
+    let { near, far } = outlineReach(form, FILL_RAYS);
     // Pushing a side out lengthens the corners beside it, so fit and fill settle together.
-    for (let pass = 0; pass < FIT_PASSES; pass++) {
-      form = filled(fitted(form, outlineReach(form, FIT_RAYS).far), FIT_FLOOR, FILL_RAYS);
+    for (let pass = 0; pass < FIT_PASSES && near < far * ROCK_OUTLINE_FLOOR; pass++) {
+      form = filled(fitted(form, far), FIT_FLOOR, FILL_RAYS);
+      ({ near, far } = outlineReach(form, FILL_RAYS));
     }
-    const { near, far } = outlineReach(form, FIT_RAYS);
     const share = near / far;
     if (share > bestNear) {
       bestNear = share;
@@ -750,6 +797,7 @@ function cutIntact(seed: number, mineral: number): RockForm {
 }
 
 const BITE_SALT = 40_000;
+const SNAP_SALT = 41_000;
 /** Where each lost chunk sat, round from the side the rock was first struck. */
 const BITE_TURNS = [0, 2.5, -1.6] as const;
 
@@ -827,7 +875,12 @@ class RockForms {
     const step = stage === 0 ? 0 : Math.round((struck / TAU) * STRUCK_STEPS) & (STRUCK_STEPS - 1);
     return this.slot(((seed * 8 + mineral) * 4 + stage) * STRUCK_STEPS + step, () => {
       const intact = cutIntact(seed, mineral);
-      return stage === 0 ? intact : bitten(intact, seed, stage, (step / STRUCK_STEPS) * TAU);
+      if (stage === 0) {
+        return intact;
+      }
+      const from = (step / STRUCK_STEPS) * TAU;
+      const worn = mineral === ROCK_MINERAL.crystal ? snapped(intact, seed, stage, from) : intact;
+      return bitten(worn, seed, stage, from);
     });
   }
 
@@ -849,7 +902,7 @@ class RockForms {
       const cut = new RockCutter(() => rockHash(9001 - key, salt++));
       cutShard(cut, mineral);
       const form = cut.build();
-      return fitted(form, outlineReach(form, FIT_RAYS).far);
+      return fitted(form, outlineReach(form, FILL_RAYS).far);
     });
   }
 

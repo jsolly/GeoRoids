@@ -16,13 +16,14 @@ import {
   type RockForm,
   rockDrawing,
   rockForms,
+  rockHash,
   rockPlaneTag,
   rockValley,
 } from './rockForms';
-import { rockFaceLight, rockFootShade, rockRim, rockSeam } from './rockLight';
+import { rockFaceLight, rockFootShade, rockRim, rockSeam, rockTowardKey } from './rockLight';
 import { ROCK_LIGHT, ROCK_SHADOW, rockRimWidth, rockSurface } from './rockMinerals';
 import { ROCK_ROW, type SceneFrame } from './sceneFrame';
-import { type Rgb, SHADING } from './shading';
+import { KEY_LIGHT, type Rgb, SHADING } from './shading';
 
 const L = ROCK_LIGHT;
 
@@ -64,6 +65,10 @@ const rock: PlacedRock = {
 const color: Rgb = [0, 0, 0];
 const burst: Rgb = [0, 0, 0];
 const seam = { burn: 0, hair: 0 };
+const BLACK: Readonly<Rgb> = [0, 0, 0];
+/** Rocks over this radius (device pixels) show the smaller facets their faces are chipped into. */
+const CHIPPED_FROM = 18;
+const CHIP_CONTRAST = 0.75;
 
 function read(d: Float32Array, o: number): void {
   const angle = d[o + 3] as number;
@@ -215,11 +220,15 @@ export class CanvasRocks {
           trace(ctx, piece.points, 0, 0);
         }
         ctx.fill();
+        if (rock.size / pixel > CHIPPED_FROM) {
+          this.chip(ctx, facet);
+        }
       }
       ctx.save();
       ctx.beginPath();
       trace(ctx, outline, 0, 0);
       ctx.clip();
+      this.round(ctx);
       ctx.globalCompositeOperation = 'lighter';
       this.strokeSeams(ctx, form, facets, pixel);
       this.strokeCracks(ctx, pixel);
@@ -237,7 +246,8 @@ export class CanvasRocks {
       const scorch = d[o + 18] as number;
       if (scorch > 0) {
         const reach = Math.sqrt(L.scorchSize) * 1.6;
-        this.spot(ctx, pitX, pitY, reach, SHADING.flashColor, scorch * scorch * L.scorchGain * 0.6);
+        const { veinColor } = rockSurface(rock.mineral);
+        this.spot(ctx, pitX, pitY, reach, veinColor, scorch * scorch * L.scorchGain * 0.6);
       }
       if (flash > 0) {
         const wide = Math.max(1, rock.size / L.spotFullSize);
@@ -257,6 +267,61 @@ export class CanvasRocks {
     ctx.globalCompositeOperation = 'source-over';
   }
 
+  /** Break a big face into wedges round an off-centre point, each a shade lighter or darker than it. */
+  private chip(ctx: SceneCanvasContext, facet: RockFacet): void {
+    for (const { points } of facet.pieces) {
+      const count = points.length / 2;
+      let cx = 0;
+      let cy = 0;
+      let share = 0;
+      for (let k = 0; k < count; k++) {
+        const weight = 0.25 + rockHash(rock.seed + facet.plane, 300 + k);
+        cx += (points[k * 2] as number) * weight;
+        cy += (points[k * 2 + 1] as number) * weight;
+        share += weight;
+      }
+      cx /= share;
+      cy /= share;
+      for (let k = 0; k < count; k++) {
+        const next = (k + 1) % count;
+        const tone = rockHash(rock.seed + facet.plane, 340 + k) - 0.55;
+        const c = tone > 0 ? rockSurface(rock.mineral).lit : BLACK;
+        const alpha = Math.abs(tone) * CHIP_CONTRAST * rock.alpha;
+        ctx.fillStyle = colorStyle(c[0] * alpha, c[1] * alpha, c[2] * alpha, alpha);
+        ctx.beginPath();
+        trace(
+          ctx,
+          [
+            cx,
+            cy,
+            points[k * 2] as number,
+            points[k * 2 + 1] as number,
+            points[next * 2] as number,
+            points[next * 2 + 1] as number,
+          ],
+          0,
+          0
+        );
+        ctx.fill();
+      }
+    }
+  }
+
+  /** One mass, not a plate: lit toward the key, falling dark across to the far side. */
+  private round(ctx: SceneCanvasContext): void {
+    const flat = Math.hypot(KEY_LIGHT[0], KEY_LIGHT[1]);
+    const dx = (KEY_LIGHT[0] / flat) * rock.size;
+    const dy = (KEY_LIGHT[1] / flat) * rock.size;
+    const { lit } = rockSurface(rock.mineral);
+    const across = ctx.createLinearGradient(rock.x + dx, rock.y + dy, rock.x - dx, rock.y - dy);
+    const a = 0.3 * rock.alpha;
+    across.addColorStop(0, colorStyle(lit[0] * a, lit[1] * a, lit[2] * a, a));
+    across.addColorStop(0.4, colorStyle(0, 0, 0, 0));
+    across.addColorStop(1, colorStyle(0, 0, 0, 0.5 * rock.alpha));
+    ctx.fillStyle = across;
+    ctx.fillRect(rock.x - rock.size, rock.y - rock.size, rock.size * 2, rock.size * 2);
+  }
+
   /** The color of one whole facet, as the shader lights its middle. */
   private lightFacet(frame: SceneFrame, face: RockFacet, flash: number): void {
     const surface = rockSurface(rock.mineral);
@@ -273,6 +338,11 @@ export class CanvasRocks {
       for (const c of [0, 1, 2] as const) {
         color[c] = surface.deep[c] * (0.7 + 0.8 * tone) + color[c] * 0.12;
       }
+    }
+    // The floor throws a little of the mineral's own light back on the faces turned from the key.
+    const back = 0.25 + 1.1 * Math.max(0, -rockTowardKey(nx, ny));
+    for (const c of [0, 1, 2] as const) {
+      color[c] += surface.fill[c] * back;
     }
     const shade =
       rockFootShade(height) * (1 - L.damageDim * rock.damage) * (1 - surface.grit * 0.5);
@@ -370,9 +440,9 @@ export class CanvasRocks {
     }
     const width = Math.max(pixel, surface.veinWidth * (0.8 + 0.4 * rock.damage) * rock.size);
     this.rims.stroke(ctx, surface.identity, [
-      [0.06, rimWide * 3],
-      [0.1, rimWide * 1.8],
-      [0.45, rimWide],
+      [0.08, rimWide * 5],
+      [0.14, rimWide * 2.6],
+      [0.5, rimWide],
     ]);
     this.burns.stroke(ctx, surface.veinColor, [
       [0.2, width * L.veinGlow],

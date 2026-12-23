@@ -772,10 +772,7 @@ export class CanvasSceneRenderer {
       const fade = 1 - progress;
       if (kind === PARTICLE_KIND.smoke) {
         ctx.globalCompositeOperation = 'source-over';
-        ctx.fillStyle = colorStyle(r, g, b, a * fade * Math.min(1, progress / 0.12) * 0.7);
-        ctx.beginPath();
-        ctx.arc(x, y, size, 0, Math.PI * 2);
-        ctx.fill();
+        paintPuff(ctx, x, y, size, pixel, [r, g, b, a * fade * Math.min(1, progress / 0.12) * 0.8]);
         continue;
       }
       ctx.globalCompositeOperation = 'lighter';
@@ -797,10 +794,7 @@ export class CanvasSceneRenderer {
         ctx.stroke();
       } else {
         const heat = kind === PARTICLE_KIND.fire ? 1 + (1 - Math.min(1, progress / 0.3)) * 1.2 : 1;
-        ctx.fillStyle = colorStyle(r * heat, g * heat, b * heat, a * fade * 0.8);
-        ctx.beginPath();
-        ctx.arc(x, y, size * 0.6, 0, Math.PI * 2);
-        ctx.fill();
+        paintPuff(ctx, x, y, size * 0.8, pixel, [r * heat, g * heat, b * heat, a * fade]);
       }
     }
     ctx.globalCompositeOperation = 'source-over';
@@ -822,6 +816,32 @@ export class CanvasSceneRenderer {
     ctx.fillStyle = gradient;
     ctx.fillRect(0, 0, width, height);
   }
+}
+
+/** Puffs under this radius in device pixels are plain dots: too small to show a soft edge. */
+const SOFT_PUFF_PIXELS = 4;
+
+/** A round puff, thick in the middle and gone at its edge. */
+function paintPuff(
+  ctx: SceneCanvasContext,
+  x: number,
+  y: number,
+  size: number,
+  pixel: number,
+  [r, g, b, a]: readonly [number, number, number, number]
+): void {
+  if (size < SOFT_PUFF_PIXELS * pixel) {
+    ctx.fillStyle = colorStyle(r, g, b, a * 0.8);
+  } else {
+    const soft = ctx.createRadialGradient(x, y, 0, x, y, size);
+    soft.addColorStop(0, colorStyle(r, g, b, a));
+    soft.addColorStop(0.35, colorStyle(r, g, b, a * 0.7));
+    soft.addColorStop(1, colorStyle(r, g, b, 0));
+    ctx.fillStyle = soft;
+  }
+  ctx.beginPath();
+  ctx.arc(x, y, size, 0, Math.PI * 2);
+  ctx.fill();
 }
 
 /**

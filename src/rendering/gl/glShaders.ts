@@ -239,9 +239,6 @@ void main() {
  * smooth at every size. The shadow pass draws the same outline once, cast away
  * from the key and feathered, over the soft contact shadow round the foot.
  */
-/** Rocks under this radius in device pixels take a second sample along their edges. */
-const ROCK_FINE_PIXELS = 200;
-
 const ROCK_ROW = `layout(location = 0) in vec4 i_a; // x, y, size, angle
 layout(location = 1) in vec4 i_b; // form row, seed, flash, alpha
 layout(location = 2) in vec4 i_c; // damage, hit x, hit y, squash
@@ -351,22 +348,31 @@ ${ROCK_PIXEL_GLSL}
 void main() {
   if (dot(v_local, v_local) > 1.0 + 4.0 * u_pixel / v_a.z) { discard; }
   float sizePx = v_a.z / u_pixel;
-  // A small rock packs its edges into a few pixels: a second sample near them keeps them from
-  // stepping. A loop, not a branch: a software renderer skips only what a loop leaves out.
-  bool fine = sizePx < ${ROCK_FINE_PIXELS}.0;
-  vec2 apart = fine ? vec2(0.27, 0.23) / sizePx : vec2(0.0);
-  vec4 sum = vec4(0.0);
-  float samples = 0.0;
-  for (int i = 0; i < 2; i++) {
-    vec4 lit = rockPixel(int(v_b.x + 0.5), v_local + (i == 0 ? apart : -apart), vec2(cos(v_a.w), sin(v_a.w)),
+  // Facets, seams and chips meet at hard edges: near one, three more looks smooth it. A loop, not
+  // a branch: a software renderer skips only what a loop leaves out. Each look counts for less the
+  // brighter it is, so a white-hot seam does not step.
+  vec3 light = vec3(0.0);
+  float weight = 0.0;
+  float cover = 0.0;
+  float looks = 0.0;
+  for (int i = 0; i < 4; i++) {
+    vec2 apart = (i == 0 ? vec2(-0.12, -0.37) : i == 1 ? vec2(0.12, 0.37) : i == 2 ? vec2(0.37, -0.12) : vec2(-0.37, 0.12)) / sizePx;
+    vec4 lit = rockPixel(int(v_b.x + 0.5), v_local + apart, vec2(cos(v_a.w), sin(v_a.w)),
                          sizePx, int(v_d.x + 0.5), uint(v_b.y), v_c.x, clamp(v_d.w, 0.0, 1.0), v_d.y,
                          v_b.z, v_c.yz * (v_e.w - 0.05), v_struckPlane, v_e.z, v_e.xy, v_world, v_a.z);
-    sum += vec4(lit.rgb * lit.a, lit.a);
-    samples += 1.0;
-    if (!fine || g_near * sizePx > 1.1) { break; }
+    float counts = lit.a / (1.0 + max(lit.r, max(lit.g, lit.b)));
+    light += lit.rgb * counts;
+    weight += counts;
+    cover += lit.a;
+    looks += 1.0;
+    if (lit.a >= 1.0 && g_edge > 1.4) { break; }
   }
-  if (sum.a <= 0.0) { discard; }
-  outColor = sum / samples * v_b.w;
+  if (cover <= 0.0) { discard; }
+  cover /= looks;
+  light /= weight;
+  // A half-covered pixel of a rim brighter than white must still read as half.
+  light *= mix(1.0 / max(1.0, max(light.r, max(light.g, light.b))), 1.0, cover);
+  outColor = vec4(light * cover, cover) * v_b.w;
 }`;
 
 export const MESH_FRAGMENT = `${HEADER}

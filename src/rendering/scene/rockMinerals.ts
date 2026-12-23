@@ -1,14 +1,15 @@
 /**
  * What each mineral looks like as a lit rock: how its faces take the light and
- * what burns in it. Every mineral keeps the same value structure, a bright
- * plane or two toward the key, most of the body in a deep near-black tint, a
- * thin rim of its own color along the shadow side, and differs in what the
- * faces are made of: cyan ice is glass with veils and cleavage lines; gold metal
- * mirrors the light in hard bands off hammered plates; orange rubble is matte,
- * gritty and pitted with embers deep in its clefts; violet crystal is a cluster
- * of prisms lit from their root. The shapes are cut in `rockForms.ts`. Both
- * world backends read these tables, the WebGL2 shaders through
- * `ROCK_MINERAL_GLSL`, which is string-built from the same numbers.
+ * what burns in it. Every mineral is one solid mass: a wide hot rim and bright
+ * chipped planes toward the key, falling across the body to a deep tint of its
+ * own color with light left in it. They differ in what the faces are made of:
+ * cyan ice is glass, webbed with cracks under the surface and clear over a dark
+ * heart; gold metal is brushed plate with bands of sky sliding over it; orange
+ * rubble is matte and pitted, its joints pooled with embers; violet crystal is
+ * a cluster of prisms with light climbing them from the root. Damage has its
+ * own form in each. The shapes are cut in `rockForms.ts`. Both world backends
+ * read these tables, the WebGL2 shaders through `ROCK_MINERAL_GLSL`, which is
+ * string-built from the same numbers.
  */
 
 import type { AsteroidMaterial } from '../../../shared-types';
@@ -39,22 +40,27 @@ interface RockSurface {
   veinWidth: number;
   /** Darkening in the valley between two blocks. */
   cleft: number;
-  /** Thin rim light along the shadow side of the outline. */
+  /** Hot rim along the side of the outline that faces the key, gone on the far side. */
   rim: number;
   /** Sharp highlight strength and exponent. */
   glint: number;
   glintExponent: number;
-  /** How far smooth noise tilts a face's normal, and how many cells of it span a unit. */
-  bump: number;
-  bumpScale: number;
   /** Fine grain darkening the faces: rough stone. */
   grit: number;
-  /** Milky veils inside lit faces. */
-  veil: number;
   /** Banded reflections: how much of the lit light is a hard-edged mirror of the sky. */
   mirror: number;
-  /** Light held inside the body: it shows on the dark faces, near the heart. */
-  inner: number;
+  /** How far a big face keeps its own slope, how far its chips tilt, and how the mass rounds off. */
+  relief: number;
+  chipTilt: number;
+  dome: number;
+  /** Chips per unit on a middling rock, and how short they are along the grain. */
+  chips: number;
+  stretch: number;
+  /** Share of the chipped edges that burn, and how bright the lit ones' bevels are. */
+  burn: number;
+  bevel: number;
+  /** Light the floor throws back on the far side. */
+  fill: Rgb;
   /** Emissive core at the root, and the share of it that breathes. */
   core: number;
   pulse: number;
@@ -80,12 +86,16 @@ const SURFACES: readonly RockSurface[] = [
     rim: 0.55,
     glint: 0.12,
     glintExponent: 12,
-    bump: 0.3,
-    bumpScale: 5,
     grit: 0.35,
-    veil: 0,
     mirror: 0,
-    inner: 0,
+    relief: 0.8,
+    chipTilt: 0.42,
+    dome: 0.7,
+    chips: 3.0,
+    stretch: 1,
+    burn: 0,
+    bevel: 0.5,
+    fill: [0.05, 0.06, 0.09],
     core: 0,
     pulse: 0,
     halo: 0,
@@ -93,12 +103,12 @@ const SURFACES: readonly RockSurface[] = [
   // ice
   {
     identity: hexToRgb('#A5F3FC'),
-    lit: [0.32, 0.98, 1.2],
-    deep: [0.008, 0.09, 0.22],
+    lit: [0.2, 0.82, 1.06],
+    deep: [0.004, 0.07, 0.19],
     litFrom: 0.38,
     litTo: 0.86,
     veinColor: [0.4, 0.92, 1],
-    vein: 1.05,
+    vein: 0.9,
     hairline: 0.34,
     veinShare: 0.26,
     hairShare: 0.75,
@@ -107,12 +117,16 @@ const SURFACES: readonly RockSurface[] = [
     rim: 1.05,
     glint: 0.55,
     glintExponent: 90,
-    bump: 0.08,
-    bumpScale: 2.2,
     grit: 0,
-    veil: 0.55,
     mirror: 0,
-    inner: 0.4,
+    relief: 0.75,
+    chipTilt: 0.3,
+    dome: 0.65,
+    chips: 3.4,
+    stretch: 0.42,
+    burn: 0.2,
+    bevel: 0.9,
+    fill: [0, 0.09, 0.19],
     core: 0.1,
     pulse: 0,
     halo: 0.45,
@@ -120,8 +134,8 @@ const SURFACES: readonly RockSurface[] = [
   // metal
   {
     identity: hexToRgb('#FDE68A'),
-    lit: [1.28, 0.84, 0.25],
-    deep: [0.1, 0.05, 0.008],
+    lit: [1.36, 0.9, 0.27],
+    deep: [0.13, 0.06, 0.008],
     litFrom: 0.36,
     litTo: 0.88,
     veinColor: [1, 0.7, 0.22],
@@ -134,12 +148,16 @@ const SURFACES: readonly RockSurface[] = [
     rim: 0.95,
     glint: 0.5,
     glintExponent: 60,
-    bump: 0.16,
-    bumpScale: 3.4,
     grit: 0.08,
-    veil: 0,
-    mirror: 0.75,
-    inner: 0.16,
+    mirror: 0.6,
+    relief: 0.8,
+    chipTilt: 0.2,
+    dome: 0.5,
+    chips: 2.2,
+    stretch: 0.8,
+    burn: 0.05,
+    bevel: 0.8,
+    fill: [0.24, 0.11, 0.015],
     core: 0,
     pulse: 0,
     halo: 0.3,
@@ -147,26 +165,30 @@ const SURFACES: readonly RockSurface[] = [
   // rubble
   {
     identity: hexToRgb('#FDBA74'),
-    lit: [1.2, 0.46, 0.15],
-    deep: [0.085, 0.024, 0.008],
+    lit: [0.98, 0.42, 0.16],
+    deep: [0.07, 0.022, 0.01],
     litFrom: 0.28,
     litTo: 0.9,
-    veinColor: [1, 0.4, 0.08],
-    vein: 1.35,
+    veinColor: [1, 0.36, 0.05],
+    vein: 1.12,
     hairline: 0.1,
-    veinShare: 0.2,
+    veinShare: 0.3,
     hairShare: 0.3,
-    veinWidth: 0.026,
+    veinWidth: 0.03,
     cleft: 0.95,
     rim: 0.75,
     glint: 0,
     glintExponent: 10,
-    bump: 0.6,
-    bumpScale: 5.5,
     grit: 0.55,
-    veil: 0,
     mirror: 0,
-    inner: 0.22,
+    relief: 0.75,
+    chipTilt: 0.5,
+    dome: 0.8,
+    chips: 3.4,
+    stretch: 1,
+    burn: 0.2,
+    bevel: 0.35,
+    fill: [0.1, 0.03, 0.014],
     core: 0,
     pulse: 0,
     halo: 0.28,
@@ -174,7 +196,7 @@ const SURFACES: readonly RockSurface[] = [
   // crystal
   {
     identity: hexToRgb('#D8B4FE'),
-    lit: [0.86, 0.44, 1.35],
+    lit: [0.78, 0.36, 1.28],
     deep: [0.075, 0.016, 0.22],
     litFrom: 0.26,
     litTo: 0.84,
@@ -188,12 +210,16 @@ const SURFACES: readonly RockSurface[] = [
     rim: 1.1,
     glint: 0.4,
     glintExponent: 70,
-    bump: 0.05,
-    bumpScale: 2,
     grit: 0,
-    veil: 0.25,
     mirror: 0,
-    inner: 0.55,
+    relief: 0.9,
+    chipTilt: 0.22,
+    dome: 0.3,
+    chips: 3.6,
+    stretch: 0.3,
+    burn: 0.2,
+    bevel: 0.9,
+    fill: [0.13, 0.03, 0.3],
     core: 1,
     pulse: 0.35,
     halo: 0.75,
@@ -225,7 +251,7 @@ export const ROCK_LIGHT = {
   /** Light thrown on a face lifts its brightest channel no higher: it keeps its mineral's hue. */
   thrownPeak: 1.15,
   /** The pit it leaves glows, cooling, for `scorchMs`. */
-  scorchMs: 620,
+  scorchMs: 880,
   scorchSize: 0.02,
   scorchGain: 1.5,
   /** Rim band: this share of the radius wide, within the clamp (device pixels). */
@@ -335,16 +361,19 @@ const NUMBERS: readonly NumberKey[] = [
   'rim',
   'glint',
   'glintExponent',
-  'bump',
-  'bumpScale',
   'grit',
-  'veil',
   'mirror',
-  'inner',
+  'relief',
+  'chipTilt',
+  'dome',
+  'chips',
+  'stretch',
+  'burn',
+  'bevel',
 ];
 
 /** The table as GLSL constant arrays (`ROCK_LIT_FROM[m]`), indexed by the row's mineral id. */
 export const ROCK_MINERAL_GLSL = [
   ...NUMBERS.map(table),
-  ...(['identity', 'lit', 'deep', 'veinColor'] as const).map(colorTable),
+  ...(['identity', 'lit', 'deep', 'veinColor', 'fill'] as const).map(colorTable),
 ].join('\n');

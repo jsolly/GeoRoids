@@ -1,15 +1,23 @@
 {
-  "kind": "run",
+  "kind": "capture",
   "jobs": [
     {
-      "id": "command",
-      "runner": "ubuntu-24.04",
+      "id": "desktop-mine-damage",
+      "profile": "desktop",
+      "scenario": "mine-damage",
+      "runner": "macos-15",
+      "minutes": 15
+    },
+    {
+      "id": "phone-mine-damage",
+      "profile": "phone",
+      "scenario": "mine-damage",
+      "runner": "macos-15",
       "minutes": 15
     }
   ],
-  "stack": false,
   "stackArgs": [],
-  "collect": "cal",
-  "command": "mkdir cal; for b in 0 4; do node $HARNESS_DIR/av-calibrate.mjs --busy $b --out cal/$b > cal/$b.json; done",
-  "target": "0687efc8fb53302c54ebfd82d639afdc00f59726"
+  "captureArgs": [],
+  "drawCrew": false,
+  "target": "d940aa15e1b9caced56c0a26309d5858ba2144ec"
 }

@@ -68,6 +68,8 @@ const ROCK_WEAR = {
   vapourRate: 7,
   emberRate: 10,
 } as const;
+/** A struck pit keeps venting dust and embers until it cools: rates per second at its hottest. */
+const PIT_VENT = { dustRate: 9, emberRate: 20 } as const;
 const MAX_PENDING = 32;
 /** A server hit report within this long of a landed bolt is that bolt's. */
 const LANDED_MS = 700;
@@ -589,6 +591,9 @@ export class RockEffects {
       if (!mirror) {
         this.loseChunks(frame, roid, seed, damage, struck);
       }
+      if (pose.scorch > 0) {
+        this.vent(frame, roid, pose, seconds);
+      }
       if (damage > ROCK_WEAR.flakeFrom && seconds > 0) {
         this.wear(frame, roid, seed, damage, seconds);
       }
@@ -631,6 +636,58 @@ export class RockEffects {
       this.shards.chunk(rock, angle, frame.time, this.lead);
       this.dust(frame, rock, roid.r * 0.5, 5, 0.5);
       this.throwLight(x, y, roid.r, rock.mineral, BLOW_LIGHT.hit, 1.2);
+    }
+  }
+
+  /** The pit a bolt burned goes on smoking and spitting embers off the rim until it cools. */
+  private vent(frame: SceneFrame, roid: Roid, pose: Readonly<RockPose>, seconds: number): void {
+    const toward = roid.angle + Math.atan2(pose.hitY, pose.hitX);
+    const surface = rockSurface(rockMineralId(roid.material));
+    const power = Math.min(1.8, Math.max(0.8, Math.sqrt(roid.r / 28)));
+    const puff = this.random() < PIT_VENT.dustRate * pose.scorch * seconds;
+    const ember = this.random() < PIT_VENT.emberRate * pose.scorch * seconds;
+    const angle = toward + (this.random() - 0.5) * 0.7;
+    const ux = Math.cos(angle);
+    const uy = Math.sin(angle);
+    const x = roid.position.x + ux * roid.r * 0.88;
+    const y = roid.position.y + uy * roid.r * 0.88;
+    const vx = roid.velocity.x * GAME.FPS;
+    const vy = roid.velocity.y * GAME.FPS;
+    if (puff) {
+      const speed = (22 + 26 * this.random()) * power;
+      this.particle(
+        frame,
+        PARTICLE_KIND.dust,
+        x,
+        y,
+        vx + ux * speed,
+        vy + uy * speed,
+        0.8 + 0.5 * this.random(),
+        5 * power,
+        (15 + 8 * this.random()) * power,
+        dustOf(surface, 0.75),
+        0.6,
+        1.3,
+        0
+      );
+    }
+    if (ember) {
+      const speed = (40 + 90 * this.random()) * power;
+      this.particle(
+        frame,
+        PARTICLE_KIND.glow,
+        x,
+        y,
+        vx + ux * speed,
+        vy + uy * speed,
+        0.5 + 0.6 * this.random(),
+        2.2 + this.random(),
+        0.6,
+        lifted(saturated(surface.identity), 0.25),
+        0.95,
+        1.8,
+        0
+      );
     }
   }
 
@@ -781,6 +838,8 @@ export class RockEffects {
     const bright = lifted(rockSurface(rock.mineral).veinColor, 0.25);
     const glow = lifted(saturated(identity), 0.2);
     const r = burstRadius(rock.size);
+    // First, so the sparks and embers burn over it.
+    this.dust(frame, rock, r * 1.1, Math.min(24, 13 + Math.round(r / 8)), 1);
     this.gatherObstacles(rock, roids);
     this.shards.shatter(rock, frame.time, this.lead, this.obstacles, frame.particles);
     this.kickCamera(frame, rock, r);
@@ -813,8 +872,8 @@ export class RockEffects {
       0.24,
       r * 1.5,
       r * 2.2,
-      scaled(glow, 1.3),
-      0.62,
+      scaled(glow, 1.2),
+      0.42,
       0,
       0
     );
@@ -839,7 +898,7 @@ export class RockEffects {
         size * 1.4,
         size * 2.6,
         fire,
-        0.85,
+        0.34,
         3.4,
         this.spread()
       );
@@ -889,7 +948,6 @@ export class RockEffects {
         this.spread()
       );
     }
-    this.dust(frame, rock, r * 1.15, Math.min(34, 17 + Math.round(r / 5)), 1);
     // The shock front: a hot thin ring racing out, and a slower one in the mineral's color behind it.
     for (const [life, reach, color, alpha] of [
       [0.3, 4.2, lifted(bright, 0.5), 0.95],
@@ -946,30 +1004,29 @@ export class RockEffects {
     puffs: number,
     strength: number
   ): void {
-    const tint = dustOf(rockSurface(rock.mineral), 0.8);
+    const tint = dustOf(rockSurface(rock.mineral), 0.85);
     const turn = this.random() * Math.PI * 2;
     for (let i = 0; i < puffs; i++) {
       // Spread round the rock in turn and out to its rim, so the cloud keeps gaps and billows.
       const angle = turn + (i + 0.7 * this.random()) * 2.4;
-      const from = r * (0.25 + 0.6 * this.random());
+      const from = r * (0.3 + 0.7 * this.random());
       // Two in three billow out and hang; the rest race ahead thin.
       const slow = i % 3 !== 0;
       const speed = slow ? 8 + r * (0.15 + 0.35 * this.random()) : 50 + r * (0.6 + this.random());
-      const size = r * (slow ? 0.7 + 0.5 * this.random() : 0.55);
-      // Lit and shaded billows side by side give the cloud its volume.
-      const lit = 0.4 + 0.75 * this.random();
+      const size = r * (slow ? 0.6 + 0.55 * this.random() : 0.42);
+      const lit = 0.75 + 0.45 * this.random();
       this.particle(
         frame,
-        PARTICLE_KIND.smoke,
+        PARTICLE_KIND.dust,
         rock.x + Math.cos(angle) * from,
         rock.y + Math.sin(angle) * from,
         rock.vx * 0.5 + Math.cos(angle) * speed,
         rock.vy * 0.5 + Math.sin(angle) * speed,
-        (slow ? 1.5 : 0.8) + this.random() * 0.9,
-        size * 0.55,
+        (slow ? 1.1 : 0.7) + this.random() * 0.9,
+        size * 0.5,
         size,
         scaled(tint, lit),
-        (slow ? 0.36 + 0.16 * this.random() : 0.26) * strength,
+        (slow ? 0.5 + 0.2 * this.random() : 0.42) * strength,
         1.6,
         this.spread()
       );
@@ -1057,21 +1114,21 @@ export class RockEffects {
         );
       }
       const tint = dustOf(surface, 0.7);
-      for (let i = 0; i < 5; i++) {
-        const [ux, uy] = fan(1.6);
-        const speed = (18 + this.random() * 42) * power;
+      for (let i = 0; i < 7; i++) {
+        const [ux, uy] = fan(1.8);
+        const speed = (26 + this.random() * 60) * power;
         this.particle(
           frame,
-          PARTICLE_KIND.smoke,
+          PARTICLE_KIND.dust,
           chip.x,
           chip.y,
           chip.vx + ux * speed,
           chip.vy + uy * speed,
-          0.5 + this.random() * 0.5,
-          4 * power,
-          (11 + 7 * this.random()) * power,
-          scaled(tint, 0.45 + 0.6 * this.random()),
-          0.72,
+          0.7 + this.random() * 0.6,
+          5 * power,
+          (15 + 10 * this.random()) * power,
+          scaled(tint, 0.8 + 0.4 * this.random()),
+          0.75,
           2,
           this.spread()
         );
@@ -1170,7 +1227,7 @@ export class RockEffects {
         const speed = (16 + this.random() * 60) * strength;
         this.particle(
           frame,
-          PARTICLE_KIND.smoke,
+          PARTICLE_KIND.dust,
           contact.x,
           contact.y,
           -contact.ny * side * speed,
@@ -1178,8 +1235,8 @@ export class RockEffects {
           0.7 + this.random() * 0.6,
           5 + 4 * strength,
           14 + 14 * strength,
-          scaled(dust, 0.45 + 0.6 * this.random()),
-          0.4,
+          scaled(dust, 0.8 + 0.4 * this.random()),
+          0.6,
           1.4,
           this.spread()
         );

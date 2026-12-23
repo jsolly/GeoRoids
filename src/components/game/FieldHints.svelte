@@ -87,16 +87,7 @@
   }
   @media (orientation: landscape) and (max-height: 500px) {
     .field-hints.is-touch {
-      /* A phone on its side has no sky to spare: the prompt joins the control row, between the
-         pads and the radar, so it never lies over the ship. */
-      bottom: max(12px, env(safe-area-inset-bottom, 0px));
-      left: 276px;
-      right: calc(var(--radar-size, 104px) + 44px + env(safe-area-inset-right, 0px));
-      width: auto;
-      transform: none;
-    }
-    .field-hints.is-touch :global(.field-action) {
-      height: 52px;
+      bottom: calc(max(20px, env(safe-area-inset-bottom, 0px) + 8px) + 104px);
     }
   }
 </style>

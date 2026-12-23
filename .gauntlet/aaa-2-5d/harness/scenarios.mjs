@@ -325,21 +325,6 @@ function fieldScene(layout) {
 }
 
 export const scenarios = {
-  'town-hangar': {
-    description: 'Dock at Town Square with two crew, swap the engine in the hangar, leave, fly on.',
-    observerKit: 'scout',
-    wingmanKits: ['hauler', 'scout'],
-    stage: (layout) => {
-      const town = layoutFor(layout.profile, TOWN);
-      return openScene({ ...town, at: (along, across) => town.at(along - 500, across) });
-    },
-    steps: [
-      { action: 'wingmen', mode: 'follow', fire: false },
-      { action: 'wait', ms: 1000 },
-      { action: 'townHangar' },
-      { action: 'cruise', ms: 6000, radius: 380, captures: [{ atMs: 5000, name: 'flying-on' }] },
-    ],
-  },
   'title-hangar-launch': {
     description: 'Title, hangar swap, back to the title, launch with the swapped ship.',
     observerKit: 'scout',

@@ -2,16 +2,10 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-desktop",
-      "case": "desktop",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 30
-    },
-    {
       "id": "command-phone",
       "case": "phone",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 30
+      "runner": "macos-15",
+      "minutes": 50
     }
   ],
   "stack": true,

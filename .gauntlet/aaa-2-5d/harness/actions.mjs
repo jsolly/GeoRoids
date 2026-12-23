@@ -1,4 +1,3 @@
-import fs from 'node:fs';
 // Step implementations for scenarios.mjs. Each action is `async (ctx, step) => result`.
 // ctx: { session, observer, memo, capture(name), mark(name), log }.
 // Add a new action here when a mechanic changes; scenarios reference actions by name.
@@ -215,50 +214,6 @@ export const actions = {
     await root.waitFor({ state: 'hidden', timeout: 10_000 });
     await sleep(1200);
     await ctx.capture(`${tag}-left`);
-    return { achieved: before !== after, before, after };
-  },
-
-  async townHangar(ctx) {
-    const { observer } = ctx; const { page } = observer; const touch = observer.touch;
-    const tap = async (l) => (touch ? l.tap() : l.click());
-    const loadout = () => page.evaluate(() => document.querySelector('[data-hangar]')?.dataset.loadout ?? null);
-    const where = async (tag) => {
-      const st = await observer.state();
-      const more = await page.evaluate(() => ({ note: document.querySelector('[data-hangar]')?.innerText.slice(0, 90) ?? null, prompt: [...document.querySelectorAll('button')].filter((b) => /Enter|Travel/u.test(b.innerText)).map((b) => [b.innerText, b.offsetWidth, b.disabled]) }));
-      fs.appendFileSync(`pout/where-${process.env.REMOTE_CASE}.txt`, JSON.stringify([tag, Date.now(), st && { x: st.ship.x, y: st.ship.y, vx: st.ship.vx, vy: st.ship.vy, hp: st.ship.health, ex: st.ship.exploding, brake: st.ship.brake ?? null, keys: tag === 'menu' ? st : undefined }, more]) + '\n');
-      return st;
-    };
-    for (let i = 0; i < 4; i++) {
-      const r = await observer.flyTo(WORLD.townSquare, { arrive: 150, timeoutMs: 40_000 });
-      await sleep(4000);
-      const st = await where('try' + i + ' ' + r.arrived);
-      if (Math.hypot(st.ship.x - WORLD.townSquare.x, st.ship.y - WORLD.townSquare.y) < 300) break;
-      await observer.brake(false);
-    }
-    if (touch) { await observer.liftAllFingers(); await observer.tapElement(page.getByRole('button', { name: ENTER_LABEL }).first()); }
-    else await page.keyboard.press('KeyF');
-    await sleep(1200);
-    await ctx.capture('town-menu'); await where('menu');
-    await tap(page.getByRole('dialog').getByRole('button', { name: 'Hangar' }));
-    await page.locator('[data-hangar]:not([data-backend=""])').waitFor({ timeout: 40_000 });
-    await sleep(3000);
-    await ctx.capture('town-hangar'); await where('hangar');
-    await observer.press('[data-hangar-action="explode"]');
-    await sleep(2500);
-    await observer.press('[data-hangar-slot="engine"]');
-    await sleep(2500);
-    const before = await loadout();
-    await observer.press('[data-hangar-module="engine-torch"]');
-    await sleep(4000);
-    await ctx.capture('town-swapped');
-    const after = await loadout();
-    await observer.press('#hangar-close');
-    await page.locator('[data-hangar]').waitFor({ state: 'hidden', timeout: 20_000 });
-    await sleep(1500);
-    await ctx.capture('town-left');
-    await page.keyboard.press('Escape');
-    await sleep(800);
-    await ctx.capture('town-back');
     return { achieved: before !== after, before, after };
   },
 

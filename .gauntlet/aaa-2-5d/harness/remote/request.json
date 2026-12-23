@@ -9,10 +9,10 @@
   ],
   "port": 4310,
   "stackArgs": [],
-  "command": "'node' 'context-loss.mjs' 'desktop'",
-  "askedAt": 1798054868578,
+  "command": "'node' 'dbg2.mjs'",
+  "askedAt": 1798054878650,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/perf",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad",
     "folders": [],
     "links": [
       [

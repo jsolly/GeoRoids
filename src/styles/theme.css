@@ -1,4 +1,4 @@
-@layer theme, base, georoids, components, utilities;
+@layer theme, base, georoids, components, utilities, hud;
 @import "tailwindcss/theme.css" layer(theme);
 @import "tailwindcss/preflight.css" layer(base);
 @import "tailwindcss/utilities.css" layer(utilities);
@@ -70,5 +70,53 @@
   }
   [data-slot="button"] {
     min-width: 44px;
+  }
+}
+
+/*
+ * The HUD's lit slab for page controls over the playfield, the DOM twin of `paintPanel`
+ * (src/rendering/hud/hudStyle.ts): navy glass with two cut corners, a pale bevel on the lit
+ * upper-left edges and a rim in the owner's color on the shaded lower-right ones. Its layer
+ * comes last, so it wins over the utility classes of the button or sheet that wears it.
+ */
+@layer hud {
+  .hud-slab {
+    --hud-cut: 10px;
+    --hud-rim: rgb(94 234 212 / 60%);
+    border: 0;
+    border-radius: 0;
+    clip-path: polygon(
+      var(--hud-cut) 0,
+      100% 0,
+      100% calc(100% - var(--hud-cut)),
+      calc(100% - var(--hud-cut)) 100%,
+      0 100%,
+      0 var(--hud-cut)
+    );
+    background:
+      linear-gradient(180deg, rgb(203 213 225 / 12%), rgb(203 213 225 / 0%) 55%),
+      linear-gradient(160deg, rgb(23 36 58 / 94%), rgb(6 10 22 / 94%));
+    box-shadow:
+      inset 1px 1px 0 rgb(226 232 240 / 24%),
+      inset -1.5px -1.5px 0 var(--hud-rim);
+    color: #e2e8f0;
+  }
+  /* The cut corners clip an outer focus ring, so the slab draws it inside. */
+  .hud-slab:focus-visible {
+    outline: 2px solid #f0fdfa;
+    outline-offset: -5px;
+  }
+  /* A key set into a slab: what a pilot presses on one. */
+  .hud-key {
+    border: 1px solid rgb(148 163 184 / 26%);
+    border-radius: 6px;
+    background: linear-gradient(180deg, rgb(30 45 70 / 85%), rgb(10 16 32 / 85%));
+    box-shadow: inset 0 1px 0 rgb(226 232 240 / 14%);
+    color: #e2e8f0;
+  }
+  .hud-key:hover:not(:disabled) {
+    border-color: rgb(94 234 212 / 70%);
+    background: linear-gradient(180deg, rgb(38 66 92 / 90%), rgb(12 28 44 / 90%));
+    color: #f0fdfa;
   }
 }

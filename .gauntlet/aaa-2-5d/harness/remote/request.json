@@ -1,22 +1,32 @@
 {
-  "kind": "run",
+  "kind": "play",
   "jobs": [
     {
-      "id": "command-phone-mine",
-      "case": "phone-mine",
+      "id": "play",
       "runner": "ubuntu-24.04-arm",
-      "minutes": 45
-    },
-    {
-      "id": "command-phone-smash-crew",
-      "case": "phone-smash-crew",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 45
+      "minutes": 15
     }
   ],
-  "stack": false,
+  "port": 4480,
   "stackArgs": [],
-  "collect": "sout",
-  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4",
-  "target": "831ab562c620a1ad01d39b1b7a23e5fe1bb469db"
+  "command": "'node' 'play.mjs'",
+  "askedAt": 1798040070474,
+  "scratch": {
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/remote-play-check/hudnf",
+    "links": [
+      [
+        "/home/user/GeoRoids",
+        "."
+      ],
+      [
+        "/home/user/wt-remote-play/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ]
+    ]
+  },
+  "target": "3de2bd62b53b439348b94c42852cce3786e6aaa9"
 }

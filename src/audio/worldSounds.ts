@@ -32,7 +32,7 @@ interface RockDestruction {
  * a little over the attach rung, and earns no stinger: in a crew of three the
  * pilot's own breaks stay in front and a wingman's read as company.
  */
-const WING_BREAK_DB = -5;
+const WING_BREAK_DB = -3.5;
 /** Rocks remembered by who chipped them last; past this the oldest is forgotten. */
 const SHOOTER_MEMORY = 256;
 /** Whether the local pilot landed the last chip on each rock still in the field. */

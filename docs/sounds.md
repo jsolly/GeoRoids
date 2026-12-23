@@ -87,9 +87,9 @@ duck, reach and priority from one rung of `LOUDNESS_LADDER`, loudest first:
 
 | Rung | Cues | Level | Bed duck | Reach |
 | --- | --- | --- | --- | --- |
-| `smash` | `tow-smash` | -12 dB | 14 dB for 0.5 s | 2.2x |
+| `smash` | `tow-smash` | -13 dB, over hotter layers and with no level jitter | 14 dB for 0.5 s | 4x, so it is never quieter for being near the edge of the screen |
 | `delivery` | `furnace-swallow` (`furnace-reward` -20 dB, as the payout lands) | -16 dB | 10 dB for 0.4 s | 2x |
-| `break` | `rock-break` (a rock someone else broke 5 dB down) | -12 dB | 10 dB for 0.2 s | 1.8x |
+| `break` | `rock-break` (a rock someone else broke 3.5 dB down) | -14.5 dB | 10 dB for 0.2 s | 1.8x |
 | `damage` | `hull-damage`, `ship-death` | -16 dB | 9 dB for 0.25 s (death 9 dB for 0.8 s) | local |
 | `attach` | `tow-latch` (`tow-twang` -18, `tow-snap` -17, `tow-launch` -20, `tow-release` -22) | -16 dB | none | 1.2x |
 | `chip` | `mining-hit` | -19.5 dB | none | 1x |
@@ -97,6 +97,9 @@ duck, reach and priority from one rung of `LOUDNESS_LADDER`, loudest first:
 
 The `smash`, `delivery` and `break` levels go with hot layer gains (`SMASH_LAYERS`
 and its neighbours), so a rung's level alone does not say how loud it lands.
+The output ceiling decides the top of the ladder: a smash already fills it in its
+first tenth of a second, so turning a smash up only flattens it. Room above a break
+is made by holding the break lower, not by raising the smash.
 
 **The order is judged with everything under 250 Hz filtered out**, because that is
 what a phone or a laptop plays: peak level in 50 ms windows, through the whole
@@ -190,7 +193,7 @@ budgeted; wire them by calling `playCue` or `playStinger` from the owning event.
 | Laser fire | `shot`, `wing-shot` | A bit-crushed noise blast and click lead, over a doubled chirp that drops an octave and a half in about 30 ms, an FM ring and a small recoil kick; Hauler: wider, saturated bolt with a low air body; 4 takes each; other pilots' shots a layer back |
 | Mining hit on a deposit | `mining-hit`, `wing-hit` | Per mineral: ice glassy tick, crystal bell, metal clank, rubble thud; 4 takes, each with its own 150-400 Hz knock (rubble 165 Hz, metal 235, ice 310, crystal 350); rises up to 5 semitones as the deposit wears. The pilot's own chip is layered: an `impact-crack` joins once the deposit has worn a quarter of the way and grows 10 dB louder by its last chip, and the mineral's `debris` trickles in 130 ms after the hit, and past half worn the mineral's `body` joins, 13 dB louder by the last chip, while the score holds its breath, so a failing rock is heard giving way before it breaks; a wingman's chip is the tick alone |
 | Worn deposit between shots | loop, `rock-stress` | A deposit more than 20% worn goes on by itself for 4 s after each chip: `rock-groan`, a stone groan that grips and slips, swells and climbs with the wear, and dry cracks with a trickle of pebbles come every 1.15 s at first and three times a second near the break. A wingman's deposit sits 7 dB back and never over the pilot's own (`src/audio/rockLoops.ts`) |
-| Rock break | `rock-break` | A distorted burst of rock and grit on the crack, over a short push of sub, then a second of rubble; lower and longer for a bigger rock; rocks of 80 units or more add the blast; voiced from the frame that draws the break; the score answers with a quiet `break` accent 90 ms later, rising out of the noise as its musical tail; a rock someone else broke plays 5 dB down with no accent |
+| Rock break | `rock-break` | A distorted burst of rock and grit on the crack, over a short push of sub, then a second of rubble; lower and longer for a bigger rock; rocks of 80 units or more add the blast; voiced from the frame that draws the break; the score answers with a quiet `break` accent 90 ms later, rising out of the noise as its musical tail; a rock someone else broke plays 3.5 dB down with no accent |
 | Body contact | `impact`, `rock-knock` | Hull or cargo knock on the struck mineral's body, scaled by the blow; quiet clatter between loose rocks, at most one every 2.5 s; a contact that keeps rubbing is one `rock-scrape` loop |
 | Towed rock smashed into another | `tow-smash` | Two bursts, the lower one the mineral's own and the other torn metal, with the blast on the same sample and two seconds of boulders rolling away. The server marks both rocks of a cargo smash (`cause: 'smash'` on `asteroidDestroy`), and the cue's 150 ms flam guard voices the pair as one blow |
 | Towed rock breaks on the line | `tow-snap` | Cable whip and recoil over the rock's own break |
@@ -244,7 +247,7 @@ the same voices a layer back and only nudge the score toward its pulse, so a
 crew firing beside a cruising pilot reads as company, and the pilot's own
 trigger is the loudest gun in the mix. Breaks follow the chip: each chip's
 `shooterId` marks whether the pilot landed the rock's last blow
-(`noteRockChip`), and a rock the pilot did not break plays its break 5 dB
+(`noteRockChip`), and a rock the pilot did not break plays its break 3.5 dB
 down (`WING_BREAK_DB`) with no stinger. A towed-rock smash is everyone's moment
 and always plays in front, attenuated only by distance.
 

@@ -149,7 +149,7 @@ const STINGERS = {
   delivery: {
     asset: 'stinger-delivery',
     drop: true,
-    level: 0.52,
+    level: 0.42,
     grid: 'none',
     duck: [8, 1.6],
     perChord: true,

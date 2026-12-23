@@ -91,19 +91,21 @@ export type CueSpec = (
  * survives a full voice budget from its rung, so the order a player hears
  * is written once: a towed rock's smash, then a delivery, a rock the pilot
  * broke, the pilot's own hull taking damage, a tow line latching, a mining
- * chip, a laser shot. A rock someone else broke plays its break a rung pair
+ * chip, a laser shot. A rock someone else broke plays its break about a rung
  * lower (`WING_BREAK_DB` in `worldSounds.ts`).
  *
  * The order is judged the way a phone or a laptop plays it, with everything
  * under 250 Hz filtered out: there a smash peaks at least 8 dB over a laser
  * shot, a break at least 6 dB over one, a chip about 2 dB over one, and no
  * interface sound reaches a break. Read a layer's own level that way too:
- * the sub layers add nothing to it.
+ * the sub layers add nothing to it. A smash fills the output ceiling, so
+ * raising it further only flattens it: it stands out because the break is
+ * held under it.
  */
 const LOUDNESS_LADDER = {
-  smash: { gainDb: -12, duck: [14, 0.5], reach: 2.2, priority: 9 },
+  smash: { gainDb: -13, duck: [14, 0.5], reach: 4, priority: 9 },
   delivery: { gainDb: -16, duck: [10, 0.4], reach: 2, priority: 8 },
-  break: { gainDb: -12, duck: [10, 0.2], reach: 1.8, priority: 7 },
+  break: { gainDb: -14.5, duck: [10, 0.2], reach: 1.8, priority: 7 },
   damage: { gainDb: -16, duck: [9, 0.25], reach: 1, priority: 6 },
   attach: { gainDb: -16, reach: 1.2, priority: 4 },
   chip: { gainDb: -19.5, reach: 1, priority: 3 },
@@ -146,13 +148,13 @@ const ROCK_BREAK_LAYERS: readonly CueLayer[] = [
  * two seconds, so the biggest event in the game is the loudest and the longest.
  */
 const SMASH_LAYERS: readonly CueLayer[] = [
-  { asset: 'impact-crack', gainDb: 4 },
-  { asset: mineral('burst'), gainDb: 6, sizePitch: [-1, -4] },
-  { asset: 'burst-metal', gainDb: 2, sizePitch: [2, 2] },
-  { asset: 'boom', gainDb: 3 },
-  { asset: 'impact-sub', gainDb: -6, sizePitch: [-1, -3] },
+  { asset: 'impact-crack', gainDb: 6 },
+  { asset: mineral('burst'), gainDb: 8, sizePitch: [-1, -4] },
+  { asset: 'burst-metal', gainDb: 5, sizePitch: [2, 2] },
+  { asset: 'boom', gainDb: 0 },
+  { asset: 'impact-sub', gainDb: -10, sizePitch: [-1, -3] },
   { asset: mineral('body'), gainDb: -12, sizePitch: [-3, -7] },
-  { asset: 'smash-roll', gainDb: 3, delayMs: 140 },
+  { asset: 'smash-roll', gainDb: -5, delayMs: 140 },
 ];
 
 /**
@@ -275,6 +277,7 @@ export const CUES = {
     layers: SMASH_LAYERS,
     voices: 2,
     pitchJitter: 1.2,
+    gainJitterDb: 0,
     minIntervalMs: 150,
   },
   'ship-death': {

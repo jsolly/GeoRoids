@@ -4,7 +4,7 @@ Lead-only. Never hand this file, its folder or its names to a blind critic.
 
 ## Machine limits
 
-- 4 cores, 15 GB RAM, no GPU: WebGL runs on SwiftShader. Every capture or perf run goes through `flock /tmp/claude-0/s/855914813762/scratchpad/harness.lock`, so only one browser session measures at a time.
+- 4 cores, 15 GB RAM, no GPU: WebGL runs on SwiftShader. **Record on GitHub's machines, not here** (`harness/README.md`, "Stepped recordings" and "Remote captures"): frame by frame for blind sets, live on the Macs for real-time clips. What must run here (live play, `perf.mjs`) goes through `/tmp/claude-0/s/855914813762/scratchpad/live-slot.sh <command>`, which takes `harness.lock`, stops after 5 minutes (`LIVE_SLOT_MINUTES` up to 10) and caps memory at 4 GiB. Tests, checks and builds go through `gate-slot.sh` in the same folder.
 - At most two repository gates at once.
 - Critics cannot hear. Audio is judged from spectrograms, loudness, onset timing and event sync against the reference clips.
 
@@ -153,30 +153,69 @@ Builders and critics act on these; the lead adopts the tools in `docs/asset-pipe
 - **After you merge the lead (ece261c or later), run `npm ci` in your worktree.** `main` came in with newer packages, and Biome 2.6.10 now rejects `.sort()` without a compare function, a truthiness test on a `find()` result (`if (rock)`; write `if (rock !== undefined)`) and a return type wider than what the function returns. Run `npm run check:lint` before you commit.
 
 - **`harness.lock` is only for recordings and live play.** On 2026-12-22 it had 13 jobs waiting, some for an hour. Run Vitest, `e2e` tests included, through `gate-slot.sh`: those scenarios step the world by hand, so a busy machine cannot change their result. Start a stack (`stack.mjs start`) with no lock, before you queue. Hold the lock for one capture command at a time, and queue only the scenarios you will look at.
+- **Run the full test suite on GitHub:** `harness/remote/test-suite.sh CHECKOUT OUT`, in the background. Nine machines, 129 tests, under 3 minutes (2026-12-23), against timeouts and a queue here. Exit 0 means every part passed. Run only the one or two test files you are working on locally, through `gate-slot.sh`. Uncommitted edits are sent and become public.
+- **Install once per worktree.** `.cursor/install-app.sh` deletes and reinstalls every package each time, so nothing in that checkout can run meanwhile. Run it only in a new worktree or after the lockfile changes, and never in the lead checkout while others record from it. Node and the repo's tools are already on `PATH`; every other command and commit needs no setup line.
 
-## Restarted after the usage limit (2026-12-22 23:10)
+## Restarted after the usage limit (2026-12-23 14:00)
 
-Every running agent was cut off at about 22:40 to 23:00 and started again with the same prompt. **Pick up your own piece's half-finished work; do not start over or discard it.** In your worktree read `git status`, `git diff` and the last commits first, keep what is sound, then finish the step. End commit messages with `Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>` and the session line; that replaces the older trailer in your prompt.
+Running agents were cut off between 11:42 and 11:58 and start again with the same prompt. The machine also restarted: **every stack, server and background job is gone; start your own again.** Files are all still there. **Pick up the half-finished work; do not start over or discard it.** In your worktree read `git status`, `git log` and `git diff` first, and your own scratch folder, keep what is sound, then finish the step. For a capture, check what is already in `captures/<piece>/<round>` and `blind/<piece>/<round>` and add only what is missing. End commit messages with `Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>` and the session line.
 
-- **p1-floor capture r4:** both recordings finished (`captures/p1-floor/r4` and `r4-solo`; `r4.done` holds their exit codes). Check them, then build the blind sets.
-- **p2-ships capture r4:** `captures/p2-ships/r4` and `blind/p2-ships/r4` are partly done. Check what is there and add only what is missing.
-- **audio capture r7:** `captures/audio/r7` and part of `blind/audio/r7` exist. Reuse them the same way, and match every set to its key.
-- **p3-rocks, p16-hangar build r4:** all work so far is committed on the branch (a140e95, f22d237).
-- **p14-hud build r4:** about 10 changed files, plus `tests/game/zz-look.test.ts` and `zz-deliver.test.ts`, which are scratch: never commit them, and delete them when done.
-- **p15-title build r4:** 49aac88 plus 6 uncommitted files.
+- **Recordings no longer run on this machine.** `live-slot.sh` refuses `capture.mjs` and `stepped.mjs`: its queue had grown to an hour. Record on GitHub (`RECORDER.md` section 1; `--clip-seconds 4` for a quick look). The local slot is for playing by hand and short scripted probes.
+- **Uncommitted work in this checkout's harness** (`actions.mjs`, `probe.mjs`, `scenarios.mjs`: the `dodge` action and crash-warning reader) belongs to the p14-hud builder. Only that builder finishes and commits it.
+- **Restarted 19:05 after a usage limit and a machine restart.** Every local stack is gone: start your own again. Your work folder and scratch folder are as you left them: look there first and continue, do not start over. Next limit: about 22:00, reset at 00:00; commit finished steps as you go.
+- **Play and probe scripts run on GitHub** (`RECORDER.md` section 6): the local browser line refuses you when two jobs already wait.
+- **Disk is short (about 8 GB).** Delete your own finished takes and code copies now, by full path.
+- **The round 5 join is in the lead branch (e2e7259, 21:05).** Merge `gauntlet/aaa-2-5d` into your branch before your next capture, so every piece is judged in the same game.
+- **"Do not push" in your task does not forbid GitHub recording.** John approved it: `remote.mjs run`, `play` and `capture` commit to throwaway `gauntlet/aaa-2-5d-capture-*` branches and nothing else. Record your own work there and look at it in motion before you hand it in. Only your piece branch and `gauntlet/aaa-2-5d` are off limits for pushes.
+- **The joined game is in `gauntlet/aaa-2-5d` since 15:45 (3de2bd6)**: round 4 of every piece, protocol v4 and the checked control fixes. Merge it into your branch when your work is sound, and resolve the clashes there: you know your own code best. Tool commands must carry `toolSequence` and player rows must carry `toolAck`: protocol v4 rejects messages without them. Handle this when you merge.
+- **Save unfinished work often**: commit what is sound, so the next cut-off (19:00) loses little.
 
-**Merge `gauntlet/aaa-2-5d` into your branch before you finish.** It now holds the whole joined round-3 game.
+## One owner for work two critics asked for (round 5, 2026-12-23)
 
-The integration run (`/home/user/wt-integrate`) owns these fixes, so leave them to it: holding a new ship safe until its first input, two pilots spawning on one spot, the Tool meter's recharge figures and the fitted tool's name in the HUD, and how far a Deep Array scan zooms out.
+- **Meteors** (owner: HUD). The HUD critic saw them as thin hollow orange rings that look like pickups, while the radar shows red triangles, and all three pilots went down in both clips. The HUD branch draws the solid, lit, burning body and tail in the world, and the one warning language around it: same red and triangle in the world, on the radar and at the screen edge, at least a second before the hit. No other branch changes how a meteor looks.
+- **Hull paint in play** (owner: ships). **Hull paint on the title and hangar stages** (owner since 19:35: hangar; see "One ship from hangar to title to play"). Critics of both asked for the same thing: dark, middle and light masses, worn paint, warm furnace light. The title branch merges the hangar's version (64e3109) instead of writing a second one; each stage keeps its own lights.
+
+## Cleaning up the shared scratchpad
+
+Every agent works in one scratchpad. Keep your files in one folder named after your job, and at the end delete that one folder by its full path. Never delete by pattern: on 2026-12-23 `rm -rf r4*` took the round-4 audio folder (451 MB) and other agents' logs with it, and nothing could bring them back. List a folder before you delete it, and leave what you did not make.
+
+## Formatting: always pass this repository's settings
+
+A bare `npx biome` or `npx prettier` finds no settings here and silently uses its own style; one such run rewrote about 500 files on 2026-12-23. Use `npm run format`, or `npx biome check --write --config-path=config/quality/biome.settings.jsonc <your files>` and `npx prettier --config config/quality/prettier.json --write <your files>`. Name only files you changed. If it happened to you, run the same command with the settings and confirm that `git diff --stat` shows only your own work.
+
+## Game faults the frame-by-frame recorder exposed (2026-12-23)
+
+- **Every impact sounds about 23 ms late** (owner: audio). The decoded MP3s start with that much near-silence, so a hit is heard about 1.6 frames after its flash. Trim it where `src/audio/sampleBank.ts` decodes the files, and measure with a stepped clip.
+- **The shove-under-latency scenario passes only on its chosen seed** (owner: physics). The round 5 join tried 48 seeds: 23 go over the 8 px limit, up to about 10. Fix the spread itself, together with the original 150-frame shove; do not pick a kinder seed.
+- **A fast rock drifting across a rail makes the server put the rider back at 150 ms** (owner: physics): 5 of 35 rails tried on the join, 10 of 46 on physics alone.
+- **Phone tow throws often miss in the recorder** (owner: controls, unassigned): about 1 in 3 on the join and 2 in 3 before it. Not known yet whether the recorder's aim or the phone control is at fault.
+- **A dead pilot's bolts judder** (owner: physics). `Ship.update()` in `src/entities/ship/Ship.ts` returns for a wreck before it moves that ship's bolts, so they stand still one frame and jump the next, only when a snapshot arrives. Seen in the desktop `hud-busy` clip from about 7.5 s.
+- **The title menu may vanish in one frame** (owner: title). `StartScreen.svelte` gives the menu a 200 ms peel-away after Enter Universe, but in two round-4 desktop clips checked frame by frame it is gone after one frame. Cause not known; prove it with a stepped clip before and after.
+- **Health rings shout when nobody is hurt** (owner: HUD; ships and floor critics both said so in round 4). At full health hide the arc and the 100% label, or fade them to a thin faint line below hull brightness, on every ship. One rule in the HUD branch; the ships and floor branches must not each write their own.
+- **The hangar's cargo preview shows a heaped ore pod when the hold is empty** (owner: hangar). At 0 / 500 the pod must look empty, and fill as ore comes in.
+
+- **One ship from hangar to title to play** (asked for by the round 4 hangar critic and the round 5 title critic; one owner each, so nobody builds it twice):
+  - The large hull's materials, surface detail and pilot: hangar. It rebuilt them in 64e3109 on `gauntlet/aaa-2-5d-p16-hangar`; the title merges that branch and does not write its own.
+  - The title showing the ship and parts fitted in the hangar: hangar.
+  - The hand-over from the large hull to the ship in play (keep hull paint and dish, crew colour as an accent), the ignition and the fly-in: title.
+  - How the small hull looks in play: ships.
+- **Title rocks are plainer than the rocks in play** (owner: rocks, with the title's stage). The menu's drifting rocks are flat facets without veins; the purple ones are the weakest objects on that screen. Share the play material once round 5 of the rocks settles.
+
+Found by the check of the joined controls (2026-12-23 15:40). Owner in brackets; fix on top of 3de2bd6:
+
+- **Name plates hidden on phones** (HUD). The crew rescue panel (`src/components/game/CrewControls.svelte`) is missing from the `HudPanels` list in `src/rendering/hud/hudLayout.ts`, so at 740x360 and 844x390 it covers plates in 8 to 12 of 12 positions. Hints keep one 44 px strip clear, but wrap to two lines (60 px) or stack in pairs ("You need 1,450 more points...", "Cargo full..." beside a dark furnace) and hide a plate at all four phone sizes.
+- **A notice covers most of the event line** on portrait phones: "Meteor sh" (HUD).
+- **"Orion delivered metal acquired"** (HUD): `src/core/gameController.ts` line 407 passes a full sentence to `setPickupMessage`, which adds "acquired".
+- **"Scene frame full"** (floor): a phone at 390x844 near Northeast Furnace I drops 2,372 floor lines, and a one-minute phone play dropped 5,865. The error is right to be loud; the floor must fit its budget.
+- **Contour Lock pressed just after a bump on a slow connection** (physics): the lock starts, then drops when the bump's damage message arrives. Within 0.1 s of the hit at 80 ms each way, and 0.4 s at 200 ms.
 
 ## Open faults seen in the joined round-3 game (2026-12-22)
 
 Each piece's next build fixes its own rows, then deletes them here.
 
-- **Hangar:** with a slot selected, the tabs and the "Docked at" line are unreadable over the bright ship and floor lettering; on phones the Close button takes its own row and leaves an empty band.
 - **Title and launch:** ENTER UNIVERSE is cut off at 1280x720, 360x640 and 844x390.
-- **Rocks:** the Canvas 2D twin draws thicker white rims than WebGL2; facet boundaries inside rocks step by one pixel on phones.
 - **Floor and HUD:** p1-floor 45fc1b2 stops 'Scene frame full' during scans (nest guards' contours: off-screen lines skipped, room for 16,384). A Deep Array scan still used 15,397 at the one spot measured, because overlapping guards draw the same contour several times. Draw each segment once; do not raise the room again.
+- **HUD (desktop, floor critic r4):** the action bar has no Contour Lock chip, though phones have a large button. Add one that lights when a contour is catchable and changes while locked. The small angle brackets scattered on the floor have no clear meaning: explain or delete them. Crew arcs and name tags still draw over panels.
 - **HUD (phone):** Contour Lock is greyed out while a new ship is parked, with nothing saying why.
 - **Physics:** merge fda1708 and later (no conflicts in a trial merge); 3 of 3,904 sweep runs still cause one extra correction when a tab returns during a large latency jump and a very fast boulder lands.
 
@@ -185,6 +224,13 @@ Each piece's next build fixes its own rows, then deletes them here.
 - **Agents:** when your step ends, delete the scratch only you made and nobody will read again: code copies and mutation trees, `git worktree` checkouts (`git worktree remove`), rendered sounds, frame dumps and failed or superseded takes. Keep the takes the next capture agent or critic reads, and commit anything worth keeping first.
 - **Lead:** after every critic round, run `df -h /` and size the scratchpad. Delete earlier rounds' takes and blind sets once their verdict is read, keeping the latest round of each piece. Below 10 GB free, clean up before starting another workflow.
 - **Before deleting:** look inside, check that no running process or recent agent transcript names it, and that no link or uncommitted work depends on it. Use full literal paths. Never clear the authoring tools (`tools`, `bpyvenv`), the reference downloads (`dl-*`), `keys`, or a folder another agent is using.
+
+## Saved worlds and the preview
+
+The Railway preview keeps its world between deploys. On 2026-12-23 at 21:04 the round 5 join would not start there: the contour spacing had changed, and rocks saved on the old spacing failed validation. No test loads a world saved by the previous version, so nothing caught it. `WORLD.generation` is now 3.
+
+- **Before every preview push:** `.gauntlet/aaa-2-5d/harness/old-save-boot.sh <live preview commit> <checkout>` (about 20 s).
+- **Builders:** a change to a number that saved rows are checked against (contour spacing, limits, ids, material names) changes the save format. Say so in your report, and leave `WORLD.generation` to the lead.
 
 ## Production world wipe
 

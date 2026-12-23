@@ -1,0 +1,62 @@
+---
+# Template: remote.mjs copies this file to .github/workflows/ of a capture commit, with the
+# request's jobs in place of the example, and pushes that commit to a capture branch. It is
+# never in the .github/workflows of a branch anyone merges.
+name: Harness capture
+
+'on':
+  push:
+    branches: ['gauntlet/aaa-2-5d-capture-*']
+
+permissions:
+  contents: read
+
+jobs:
+  capture:
+    name: ${{ matrix.job.id }}
+    runs-on: ${{ matrix.job.runner }}
+    timeout-minutes: ${{ matrix.job.minutes }}
+    strategy:
+      fail-fast: false
+      # Public repositories share a pool of concurrent runners; leave some for CI and other agents.
+      max-parallel: 8
+      matrix:
+        job: [{"id": "example", "runner": "ubuntu-24.04", "minutes": 15}]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      # The tools the checkout pins, as CI installs them.
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca  # v5.6.0
+        with:
+          version: 2026.9.12
+          add_shims_to_path: false
+          cache: false
+          install_args: node
+      - name: Clear mise's GitHub token
+        run: echo "MISE_GITHUB_TOKEN=" >> "$GITHUB_ENV"
+      - name: Restore dependencies
+        id: cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: |
+            node_modules
+            ~/.cache/capture
+          key: capture-3-${{ matrix.job.runner }}-${{ hashFiles('package-lock.json', '.nvmrc') }}
+      - name: Install dependencies
+        env:
+          CACHE_HIT: ${{ steps.cache.outputs.cache-hit }}
+        run: node .gauntlet/aaa-2-5d/harness/remote/setup.mjs
+      - name: Run ${{ matrix.job.id }}
+        env:
+          JOB_ID: ${{ matrix.job.id }}
+          REMOTE_OUT: ${{ runner.temp }}/remote-out
+        run: node .gauntlet/aaa-2-5d/harness/remote/runner.mjs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        if: always()
+        with:
+          name: ${{ matrix.job.id }}
+          path: ${{ runner.temp }}/remote-out
+          if-no-files-found: ignore
+          include-hidden-files: true
+          retention-days: 2

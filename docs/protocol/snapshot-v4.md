@@ -16,15 +16,15 @@ version-3 decoder, negotiation bridge, rollout flag or protocol rollback mode
 remains. Diagnostic log envelopes and player-motion epochs keep their existing schemas.
 Campaign persistence uses a separately reviewed additive migration.
 
-Version 4 ships with a world reset. `WORLD.generation` is 2 (`shared/world.ts`);
+Version 4 ships with a world reset. `WORLD.generation` is 3 (`shared/world.ts`);
 a server that finds a saved world of any other generation discards every saved
 sector, the economy, every saved pilot and any cooperative records, logs
 `Saved world generation does not match; reset world` at warning level, and
-starts a fresh generation-2 world with its own seed. `WorldStore` reads only the
+starts a fresh generation-3 world with its own seed. `WorldStore` reads only the
 world row's `generation` before it does this, so rows written by a version-3
 server that no longer validate cannot stop the boot; a world row that is not
 JSON, not an object or has a non-integer generation still refuses to start
-rather than replace progress it cannot identify. A second boot finds generation 2
+rather than replace progress it cannot identify. A second boot finds generation 3
 and keeps the world. Wiping production's saved world is a destructive data
 change and needs the owner's go-ahead before this server deploys.
 
@@ -94,14 +94,25 @@ now.
 Every `useAbility`, `setHaulerUtility` and `setScoutUtility` carries a
 `toolSequence`: 1, 2, 3 on each joined socket. The pilot's row names the last one
 the server read as `toolAck` (0 after a join), whether the command did anything or
-was refused. The browser starts a Scout tool's recharge the moment it is used, so a
-row that names an older command than its last was sent before the server heard it,
-and the browser leaves its tool timers alone (`src/network/services/ToolReconciliation.ts`).
+was refused. The browser starts the recharge the moment a tool is used: it plays the
+press on a copy of the ship with the server's own rule (`activateAbilityOnHost`), so a
+Hauler's press that recalls a line, lets cargo go or finds no rock in reach starts none.
+The copy holds what the presses not yet answered leave behind (`Ship.unansweredTools`), so
+a shot fired straight after a release starts its recharge as any other does.
+A row that names an older command than its last was sent before the server heard it, and
+the browser leaves its tool timers alone (`src/network/services/ToolReconciliation.ts`).
+A change of tool lets the outgoing line and its cargo go at once, and a press that
+releases cargo lets it go at once, so the line and latch on a row that names an older
+command than the last of these are left alone too. A line or a rock a press takes hold of
+shows once the server says so. An
+`abilityUsed` report, which names no command, never moves the pilot's own line.
 Every later row is authority: a refused shot gives the tool back with the first one.
 The browser reads a row's timers as they will stand at the tick its next command is
-read, and keeps its own count while the two agree within three frames, so a meter
-does not step back when the answer lands. `tests/game/tools.test.ts` plays this at
-80 ms each way.
+read. A shot that travels slower than the last ones is heard later than the browser
+reckoned, so its recharge ends later: the meter then closes a little slower from where
+it stands, to be full when the server's recharge is over, and never steps back.
+`tests/game/tools.test.ts` plays all of this at 80 ms each way, and a connection that
+slows to 200 ms as a tool is used.
 
 A pilot's own row carries `playerMotion: {epoch, mode, ack, kick?}`.
 `kick` is the running total `{count, x, y}` of the velocity kicks the server
@@ -234,7 +245,8 @@ inside its interest square since the last broadcast. An `ImpactEvent`
 first body to the second, the normal `impulse`, the larger speed change either
 body felt (`speed`, px per tick) and `kinds`, a pair of `rock`, `cargo` or
 `ship`. Towed cargo that smashed itself and what it hit adds `smash: true`; a
-smash is always sent and outranks every other contact in the backlog. Contacts
+smash is always sent and outranks every other contact in the backlog. A meteor that
+burst on a hull adds `meteor: true` (`meteorImpact`, `shared/physics/impact.ts`). Contacts
 too gentle to see (`IMPACT.EVENT_SPEED`) are never queued, and when more than
 `IMPACT.EVENT_BACKLOG` land between broadcasts the strongest are kept.
 `readImpacts` (`shared/physics/impact.ts`) validates the batch; the client warns
@@ -744,11 +756,17 @@ The shared guidance and limits live in `shared/contourLock.ts`.
 Snapshot motion acknowledgments protect newer local capture/release input from
 older echoes. A new authoritative epoch rebases the lock along with the pose.
 Menus, death, pipe travel, any collision, knockback, and disconnect release the
-lock. Protected asteroid contact also releases it without removing protected
-health. Lasers pass through invulnerable hulls without breaking the lock; direct
-crew shots also pass through without contact. Release
-caps velocity back to ordinary contour cruise, except for server-owned knockback.
+lock. A rock ends it only with a blow: one rule on both sides
+(`contactEndsRide` in `shared/physics/shipContact.ts`), so a hull the rail is
+already carrying clear of a rock it touches rides on. A blow under protection
+also releases it without removing protected health. Lasers pass through invulnerable hulls without breaking the lock; direct
+crew shots also pass through without contact. A
+release itself changes no speed; the next flight step caps it back to ordinary contour
+cruise, except for server-owned knockback.
 There is no charge, recharge timer, or cooldown; pilots may capture again immediately.
+The browser does not offer a capture that a rock would end within the ride's first 6 frames,
+before the pilot saw it: it flies those frames ahead with the same rail step, rocks and rule.
+A lock beside a rock the line leads away from is offered and holds.
 
 ## Asteroid belt
 
@@ -779,7 +797,9 @@ the authoritative world must already have its reviewed additive schema activated
 
 Snapshots advertise `cooperativeActive` and an optional `campaign` containing
 nearby hive states, commissioned/cleared identities,
-nearby supply stock, current UTC hazard phase and nearby meteors. Hive and meteor
+nearby supply stock, current UTC hazard phase and nearby meteors. A meteor row carries its
+`id`, `position` and `velocity` (world units a tick); it never turns or slows, so a client
+carries it to its own hull's tick between frames (`src/network/meteorField.ts`). Hive and meteor
 rows are filtered for each recipient's existing world-interest area. Campaign
 objects use ordinary replacement/clear patches. Ship rows carry nullable
 `downedUntil` and `rescue`; identified physical asteroids may carry

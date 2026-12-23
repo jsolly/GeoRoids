@@ -113,7 +113,7 @@ test('A pilot whose furnace ride ends flies off from the far furnace and is neve
 async function worldWithABridge(): Promise<{ world: TestWorld; bridge: ContourBridge }> {
   const seed = 43;
   ensureTerrain(seed);
-  const { at, rail } = westboundRail({ x: -6200, y: 6000 });
+  const { at, rail } = westboundRail({ x: -4000, y: 4600 });
   const world = await testWorld({
     seed,
     scene: { pilots: [{ name: 'Leader', kit: 'scout', at }], rocks: [], joinProtection: false },

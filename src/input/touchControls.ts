@@ -4,7 +4,6 @@ import { STEERING } from '../constants';
 import type { Player } from '../entities/player/Player';
 import { PlayerManager } from '../entities/player/PlayerManager';
 import { canvasManager } from '../rendering/canvasSurface';
-import { PLAYFIELD_CLOSE_SCALE } from '../rendering/playfieldCamera';
 import { getOpenGameOverlay, subscribeGameOverlay } from '../runtime/overlayState';
 import { readShipToolsView } from '../runtime/shipTools';
 import type { ShipToolsView } from '../runtime/uiTypes';
@@ -196,6 +195,9 @@ function contourLockIssue(p: Player | null): string | null {
   if (p.ship.contourLocked || obstacle === null) {
     return null;
   }
+  if (obstacle === 'rock') {
+    return ' until the ship is clear of a rock';
+  }
   return obstacle === 'not-free' ? ' until the ship flies freely' : ': approach a contour';
 }
 export function readActionControls(p: Player | null): ActionControlsView {
@@ -308,7 +310,7 @@ function onOwnShip(p: Player, clientX: number, clientY: number): boolean {
   const offset = canvasManager.shipScreenOffset();
   const dx = clientX - rect.left - rect.width / 2 - offset.x;
   const dy = clientY - rect.top - rect.height / 2 - offset.y;
-  const restZone = Math.max(STEERING.DEAD_ZONE_PX, p.ship.r * PLAYFIELD_CLOSE_SCALE);
+  const restZone = Math.max(STEERING.DEAD_ZONE_PX, p.ship.r * canvasManager.presentedWorldScale());
   return Math.hypot(dx, dy) <= restZone + SHIP_LONG_PRESS_MARGIN_PX;
 }
 function armShipLongPress(p: Player, ev: PointerEvent): void {

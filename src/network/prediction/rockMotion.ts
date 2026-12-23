@@ -596,9 +596,9 @@ export class RockMotion {
     return this.predictedRocks;
   }
 
-  /** Whether `roid` is there to be met on the tick the local hull flies this frame. */
-  isThere(roid: Roid): boolean {
-    return rockThereAt(roid, this.predictionTick);
+  /** Whether `roid` is there to be met on the tick the local hull flies `frames` from now. */
+  isThere(roid: Roid, frames = 0): boolean {
+    return rockThereAt(roid, this.predictionTick + frames);
   }
 
   /**

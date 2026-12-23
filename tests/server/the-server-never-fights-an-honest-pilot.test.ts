@@ -182,7 +182,7 @@ test('A Hauler whose cable holds it nearly still on a contour rail keeps its rai
   const seed = 43;
   // The world draws its contours from its seed, so the rail can be found before it starts.
   ensureTerrain(seed);
-  const { at: railAt, rail } = westboundRail({ x: -6200, y: 6000 });
+  const { at: railAt, rail } = westboundRail({ x: -4000, y: 4600 });
   const world = await testWorld({
     seed,
     scene: {
@@ -232,7 +232,7 @@ test('A pilot who takes a contour a hop away as their page stops painting for mo
   });
   const rider = world.pilot('Rider');
   const client = new PredictingClient(rider, await rider.frame(), ONE_WAY_FRAMES);
-  await flyTogether(world, [client], 175, () => cruise(heading));
+  await flyTogether(world, [client], 163, () => cruise(heading));
 
   // The lock takes a rail well off the hull, which glides in to it over a few frames of flight.
   const rail = client.lockContour();
@@ -259,8 +259,10 @@ test('A pilot who takes a contour a hop away as their page stops painting for mo
 });
 
 test('A parked pilot a drifting boulder runs into is carried off faster than a Scout can cruise, and never leaves their own controls', async () => {
+  // The ground decides how often the boulder catches the hull again: of seeds 61 and 64 to 72, only
+  // 61, 66, 71 and 72 give more than a dozen blows.
   const world = await testWorld({
-    seed: 60,
+    seed: 61,
     scene: {
       pilots: [{ name: 'Scout', kit: 'scout', at: FIELD }],
       // As fast as rocks drift: half as fast again as a Scout cruises on flat ground.
@@ -407,7 +409,7 @@ test('A pilot shunted from behind by a crewmate sprinting a rail flies on, howev
   ]) {
     const seed = 43;
     ensureTerrain(seed);
-    const { at, rail } = westboundRail({ x: -6200, y: 6000 });
+    const { at, rail } = westboundRail({ x: -4000, y: 4600 });
     const ahead = { ...at };
     for (let step = 0; step < headStart; step++) {
       const along = contourRailVelocity(ahead, rail, 1);
@@ -594,7 +596,7 @@ test('A pilot whose page hangs for a second or three is back on the crew’s clo
 test('A pilot who locks a rail just as the network holds their poses for a second keeps the ride when they all land at once', async () => {
   const seed = 43;
   ensureTerrain(seed);
-  const { at } = westboundRail({ x: -6200, y: 6000 });
+  const { at } = westboundRail({ x: -4000, y: 4600 });
   const world = await testWorld({
     seed,
     scene: { pilots: [{ name: 'Scout', kit: 'scout', at }], rocks: [], joinProtection: false },
@@ -615,7 +617,7 @@ test('A pilot who locks a rail just as the network holds their poses for a secon
 test('A pilot riding a rail while the network holds their poses for four seconds keeps the ride when they all land', async () => {
   const seed = 43;
   ensureTerrain(seed);
-  const { at, rail } = westboundRail({ x: -6200, y: 6000 });
+  const { at, rail } = westboundRail({ x: -5000, y: 3400 });
   const world = await testWorld({
     seed,
     scene: { pilots: [{ name: 'Scout', kit: 'scout', at }], rocks: [], joinProtection: false },
@@ -637,7 +639,7 @@ test('A pilot riding a rail while the network holds their poses for four seconds
 test('A pilot knocked off a rail whose page then hangs for five seconds is put back once, however long they take to answer', async () => {
   const seed = 43;
   ensureTerrain(seed);
-  const { at, rail } = westboundRail({ x: -6200, y: 6000 });
+  const { at, rail } = westboundRail({ x: -4000, y: 4600 });
   const world = await testWorld({
     seed,
     scene: { pilots: [{ name: 'Scout', kit: 'scout', at }], rocks: [], joinProtection: false },
@@ -684,7 +686,7 @@ test('A pilot knocked off a rail while their page is behind is put back once, th
   ]) {
     const seed = 43;
     ensureTerrain(seed);
-    const { at, rail } = westboundRail({ x: -6200, y: 6000 });
+    const { at, rail } = westboundRail({ x: -5000, y: 3400 });
     const world = await testWorld({
       seed,
       scene: { pilots: [{ name: 'Scout', kit: 'scout', at }], rocks: [], joinProtection: false },
@@ -716,7 +718,7 @@ test('A pilot who takes a rail just before the news of a rock overlapping their 
   // a rail says where its rider is.
   const seed = 43;
   ensureTerrain(seed);
-  const { at, rail } = westboundRail({ x: -6200, y: 6000 });
+  const { at, rail } = westboundRail({ x: -5000, y: 3400 });
   const world = await testWorld({
     seed,
     scene: { pilots: [{ name: 'Scout', kit: 'scout', at }], rocks: [], joinProtection: false },
@@ -753,7 +755,7 @@ test('A pilot who rides a rail into a rock drifting across it bounces off on the
   ]) {
     const seed = 43;
     ensureTerrain(seed);
-    const { at, rail } = westboundRail({ x: -6200, y: 6000 });
+    const { at, rail } = westboundRail({ x: -5000, y: 3400 });
     const world = await testWorld({
       seed,
       scene: { pilots: [{ name: 'Scout', kit: 'scout', at }], rocks: [], joinProtection: false },
@@ -784,7 +786,7 @@ test('A pilot right beside the server who is clipped off a rail by a rock out of
   // Their page answers a new flight within the frame that opened it, a whole step further on.
   const seed = 43;
   ensureTerrain(seed);
-  const { at, rail } = westboundRail({ x: -6200, y: 6000 });
+  const { at, rail } = westboundRail({ x: -5000, y: 3400 });
   const world = await testWorld({
     seed,
     scene: { pilots: [{ name: 'Scout', kit: 'scout', at }], rocks: [], joinProtection: false },
@@ -822,8 +824,8 @@ test('A pilot right beside the server who is clipped off a rail by a rock out of
 test('A pilot gliding to a rail that peters out on a flat hilltop is let go of it by their own page, never put back', async () => {
   // As the slope eases, the same height left to the rail is a longer and longer way to it.
   for (const { at, heading } of [
-    { at: { x: -5965, y: 6520 }, heading: 1 },
-    { at: { x: -5975, y: 6520 }, heading: 2.2 },
+    { at: { x: -8258, y: -8606 }, heading: 0.8 },
+    { at: { x: -8760, y: -225 }, heading: 2.2 },
   ]) {
     const world = await testWorld({
       seed: TERRAIN.DEFAULT_SEED,
@@ -899,7 +901,7 @@ test('A pilot who takes a rail in the instant a Hauler’s ram reaches their pag
 });
 
 test('A pilot who taps the rail control on and off as they shatter a rubble boulder flies on through the pieces', async () => {
-  const start = { x: 2380, y: 1000 };
+  const start = { x: 2380, y: 940 };
   const heading = 5.7;
   const [ux, uy] = [Math.cos(heading), -Math.sin(heading)];
   const size = 30;

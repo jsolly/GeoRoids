@@ -83,10 +83,8 @@ import { drawCargoHoldArtwork } from '../src/rendering/cargoHoldRenderer';
 import { drawCargoOffloadArtwork } from '../src/rendering/cargoOffloadRenderer';
 import type { DrawingContext } from '../src/rendering/drawingContext';
 import { asteroidMapInk, drawResourceMapMark } from '../src/rendering/hud/resourceMapMark';
-import {
-  CanvasSceneRenderer,
-  type SceneCanvasContext,
-} from '../src/rendering/scene/canvasSceneRenderer';
+import { CanvasSceneRenderer } from '../src/rendering/scene/canvasSceneRenderer';
+import type { SceneCanvasContext } from '../src/rendering/scene/canvasStyle';
 import { emitHearth } from '../src/rendering/scene/furnaceScene';
 import { eoMeshId, type MeshId, meshAtlas, shipMeshId } from '../src/rendering/scene/meshes';
 import { emitMineralRock } from '../src/rendering/scene/rockScene';
@@ -149,7 +147,7 @@ const COMMITTED_OUTPUT = resolve('public/wiki/media');
  * `composeFrame` paints the twin under the chrome, tags and HUD cues.
  */
 let world = createWorldFrame();
-const twin = new CanvasSceneRenderer();
+const twin = new CanvasSceneRenderer(() => createCanvas(1, 1) as unknown as HTMLCanvasElement);
 
 function createWorldFrame(): SceneFrame {
   return new SceneFrame({
@@ -158,6 +156,7 @@ function createWorldFrame(): SceneFrame {
     floorLines: 4096,
     lines: 4096,
     ribbonSegments: 2048,
+    surges: 1024,
     particles: 2000,
   });
 }
@@ -474,7 +473,7 @@ function drawRoid(
     y: screen.y,
     size: radius,
     angle: rock.rotation,
-    offsets: rock.offsets,
+    ...(rock.phenomenon?.kind === 'reflective' ? { mirror: rock.offsets } : {}),
     seed: rockSeed(rock.offsets),
     material: rock.material,
     damage: 1 - health,
@@ -1121,7 +1120,8 @@ function makeTerrainDemo(): Demo {
   let sawRailGuidance = false;
   let maxRailSpeed = 0;
   let maxContourSpeed = 0;
-  const terrainWakes = new StreamlineTrails();
+  const contourScale = 0.18;
+  const terrainWakes = new StreamlineTrails(contourScale);
   return {
     id: 'terrain',
     posterFrame: 24,
@@ -1204,7 +1204,6 @@ function makeTerrainDemo(): Demo {
         const gradient = sampleGradient(field, state.position.x, state.position.y);
         gradients.push(Math.hypot(gradient.x, gradient.y));
       }
-      const contourScale = 0.18;
       ctx.save();
       ctx.beginPath();
       ctx.rect(0, 72, WIDTH, HEIGHT - 112);
@@ -1268,11 +1267,10 @@ function makeTerrainDemo(): Demo {
             ),
         wakeX,
         wakeY,
-        state.angle,
         getShipKit('scout').size / 2,
         CREW_LOOK.local.identity
       );
-      terrainWakes.emit(world, screen.x - wakeX, screen.y - wakeY);
+      terrainWakes.emit(world, false, screen.x - wakeX, screen.y - wakeY);
       drawTag(
         ctx,
         `speed ${(Math.hypot(state.velocity.x, state.velocity.y) / cruise).toFixed(2)}×`,

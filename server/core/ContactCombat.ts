@@ -15,6 +15,7 @@ import { rockThereAt } from '../../shared/physics/fragments';
 import { hullImpactDamage, IMPACT, rockBreaksOnImpact } from '../../shared/physics/impact';
 import { type DriftingRock, driftRock } from '../../shared/physics/rockStep';
 import {
+  contactEndsRide,
   hullRams,
   IMPULSE_ONLY,
   resolvePoseContact,
@@ -438,7 +439,9 @@ export class ContactCombat {
       }
       this.settleRock(rock, this.second.spin);
       this.inputs.impacts.record(contact, 'ship', 'rock');
-      this.inputs.motion.releaseContourLock(ship.id, now);
+      if (contactEndsRide(contact)) {
+        this.inputs.motion.releaseContourLock(ship.id, now);
+      }
       const damage = hullImpactDamage(contact.deltaA);
       if (damage > 0) {
         const result = this.directedHit(ship.id, 'asteroid', damage);

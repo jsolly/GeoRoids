@@ -7,9 +7,16 @@ import {
 } from '../../scripts/ci-browser-sanity-controls';
 import { GAME_TICK_MS } from '../../shared/gameClock';
 import { PLAYER_MOTION } from '../../shared/playerMotion';
-import { Frames } from '../helpers/browser';
+import { Frames, sentOnGameSockets } from '../helpers/browser';
 import { it as test } from '../helpers/fixtures';
-import { joinAs, openGame, reportedHolds, type Seen } from './game.helpers';
+import {
+  crewmateOverWire,
+  joinAs,
+  openGame,
+  reportedHolds,
+  type Seen,
+  toolButton,
+} from './game.helpers';
 
 /** The frames the server holds a closed pilot's place for: the 2000 ms reconnect grace. */
 const GRACE_FRAMES = Math.round(PLAYER_MOTION.reconnectGraceMs / GAME_TICK_MS);
@@ -17,7 +24,12 @@ const GRACE_FRAMES = Math.round(PLAYER_MOTION.reconnectGraceMs / GAME_TICK_MS);
 /** Joins with Motion off, so no launch plays: the pilot is in play at once and touches nothing. */
 async function joinParked(page: Page, frames: Frames, name: string): Promise<void> {
   const start = startScreen(page);
-  await page.locator('#preference-motion').click();
+  const motion = page.locator('#preference-motion');
+  if (!(await motion.isVisible())) {
+    // A phone keeps the title's settings behind one key.
+    await page.locator('#open-settings').click();
+  }
+  await motion.click();
   await start.pilotName.fill(name);
   await frames.act(() => start.join.click());
   await playfield(page).waitFor({ state: 'visible' });
@@ -76,7 +88,7 @@ test.for([
     const frames = new Frames([page], game);
     const touchControls = page.locator('#touch-controls');
     const pad = page.locator('#touch-contour-lock');
-    /** What the Lock pad says it would do. A desktop draws no pad but keeps the same words. */
+    /** What the Lock pad, or the desktop bar's Contour Lock button, says it would do. */
     const says = () => pad.getAttribute('title');
     const press = async () => {
       if (control === 'Shift') {
@@ -135,14 +147,58 @@ test.for([
   }
 );
 
+test('A pilot who opens the title while a partner is flying sees one pilot flying now before they enter', async ({
+  game,
+  browser,
+}) => {
+  const partner = await crewmateOverWire(game, 'Lyra');
+  const { context, page, errors } = await openGame(browser, game, 'desktop', 5);
+  try {
+    await page.getByRole('heading', { name: '1 pilot flying now' }).waitFor();
+    expect(errors).toEqual([]);
+  } finally {
+    await context.close();
+    await partner.wire.close();
+  }
+});
+
+/** A small phone on its side, and one held upright with its keyboard open. */
+const SHORT_SCREENS = [
+  { width: 740, height: 360 },
+  { width: 360, height: 380 },
+] as const;
+
+test('A pilot on a small phone, turned sideways or typing with the keyboard open, sees the name field and Enter Universe without scrolling', async ({
+  game,
+  browser,
+}) => {
+  const { context, page, errors } = await openGame(browser, game, 'phone', 6);
+  try {
+    const start = startScreen(page);
+    for (const screen of SHORT_SCREENS) {
+      await page.setViewportSize(screen);
+      for (const control of [start.pilotName, start.join]) {
+        const box = await control.boundingBox();
+        expect(box).not.toBeNull();
+        expect(box?.y).toBeGreaterThanOrEqual(0);
+        expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(screen.height);
+        expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(screen.width);
+      }
+    }
+    expect(errors).toEqual([]);
+  } finally {
+    await context.close();
+  }
+});
+
 /** Half a second of play. */
 const HALF_SECOND = 30;
 /**
- * The most frames a launch watched to the end can take: its 2.9 s flight to the landing
+ * The most frames a launch watched to the end can take: its 3.9 s from the press to the landing
  * (`LAUNCH_DONE` in `src/rendering/stage/stageScene.ts`) and the brief hand-over to play's own
- * hull is about 184, with room to spare.
+ * hull is about 244, with room to spare.
  */
-const LAUNCH_FRAMES = 260;
+const LAUNCH_FRAMES = 320;
 
 test('A phone pilot who watches the whole launch is held still and out of harm until they first tap after the landing, and then flies', async ({
   game,
@@ -236,6 +292,70 @@ test('A pilot who plays with Motion off and touches nothing after joining stays 
     expect(flying.hull).toBe(1);
     expect(flying.position).not.toEqual(parked.position);
     expect((await reportedHolds(pilot.page)).at(-1)).toBe(false);
+    expect(pilot.errors).toEqual([]);
+  } finally {
+    await pilot.context.close();
+  }
+});
+
+/** Every shortcut whose key by itself is one of the game's: fire, scan, brake, switch, map, hangar. */
+const SHORTCUTS = [
+  'Control+Space',
+  'Control+KeyE',
+  'Alt+KeyE',
+  'Meta+KeyE',
+  'Control+KeyS',
+  'Control+Digit2',
+  'Control+KeyM',
+  'Control+KeyH',
+];
+
+test('A pilot who uses browser and system shortcuts fires, scans, switches and opens nothing, parked or in flight, and the same keys alone do as ever', async ({
+  game,
+  browser,
+}) => {
+  const pilot = await openGame(browser, game, 'desktop', 6);
+  const { page } = pilot;
+  const frames = new Frames([page], game);
+  /** What the pilot's page has asked the server to do with their weapon and tools. */
+  const commands = async () =>
+    (await sentOnGameSockets(page))
+      .map((message) => (JSON.parse(message) as { type: string }).type)
+      .filter((type) => ['shoot', 'chargeWeapon', 'useAbility', 'setScoutUtility'].includes(type));
+  const map = universeMapControls(page).map;
+  const hangar = page.locator('#hangar-dialog');
+  const useShortcuts = async () => {
+    const before = await commands();
+    for (const shortcut of SHORTCUTS) {
+      await frames.act(() => page.keyboard.press(shortcut));
+      await frames.play(MAP_FRAMES);
+      expect(await map.isVisible()).toBe(false);
+      expect(await hangar.isVisible()).toBe(false);
+    }
+    expect(await commands()).toEqual(before);
+    expect((await toolButton(page)).tool).toBe('MINERAL SCAN');
+  };
+  try {
+    await joinParked(page, frames, 'Edith');
+    game.salvage(await pilot.seen.pilotId(), 'survey_probe');
+    await frames.play(MAP_FRAMES);
+    await useShortcuts();
+    expect((await reportedHolds(page)).every((held) => held)).toBe(true);
+
+    await frames.act(() => page.keyboard.press('KeyD'));
+    await frames.play(HALF_SECOND);
+    expect((await reportedHolds(page)).at(-1)).toBe(false);
+    await useShortcuts();
+
+    const before = (await commands()).length;
+    for (const key of ['Space', 'KeyE', 'Digit2']) {
+      await frames.act(() => page.keyboard.press(key));
+      await frames.play(MAP_FRAMES);
+    }
+    expect((await commands()).slice(before)).toEqual(['shoot', 'useAbility', 'setScoutUtility']);
+    await frames.act(() => page.keyboard.press('KeyM'));
+    await frames.play(MAP_FRAMES);
+    expect(await map.isVisible()).toBe(true);
     expect(pilot.errors).toEqual([]);
   } finally {
     await pilot.context.close();

@@ -71,6 +71,15 @@ export const FLOWN_HULL_SEPARATION: Separation = {
 export const IMPULSE_ONLY: Separation = { fraction: 0, maxPush: 0, moves: 'both' };
 
 /**
+ * Whether a resolved contact ends a rail ride: only one that struck a blow does. A hull whose rail
+ * is already carrying it clear of the rock it touches rides on. The browser's own hull contacts,
+ * its promise that a Contour Lock will hold, and both of the server's ship-on-rock paths ask this.
+ */
+export function contactEndsRide(contact: ContactResult): boolean {
+  return contact.impulse > 0;
+}
+
+/**
  * How a flown pose met one rock: `none` when it did not, `bounced` when its
  * browser resolved this contact and the pose already carries it, and `missed`
  * when it sits inside the rock still closing on it, a contact its browser
@@ -127,7 +136,7 @@ export function resolvePoseContact(
     // Inside the skin the hull counts as just touching.
     Math.max(radius, distance - rock.radius + 0.01)
   );
-  if (!resolveContact(hull, rock, IMPULSE_ONLY, out) || out.impulse === 0) {
+  if (!resolveContact(hull, rock, IMPULSE_ONLY, out) || !contactEndsRide(out)) {
     return 'none';
   }
   return bounced ? 'bounced' : 'missed';

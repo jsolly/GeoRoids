@@ -150,6 +150,29 @@ function beyond(from, to, reach) {
   };
 }
 
+/**
+ * Wait until the hangar stage has drawn a frame since the last press and every part, the camera
+ * and the seat effects are at rest (`data-motion`); a build without the attribute passes at once.
+ */
+async function hangarStill(page) {
+  // The page only notes the frames; waiting for them inside the page would stop a stepped clock.
+  await page.evaluate(() => {
+    window.__hangarDrawn = false;
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        window.__hangarDrawn = true;
+      })
+    );
+  });
+  await page.waitForFunction(
+    () =>
+      window.__hangarDrawn &&
+      (document.querySelector('.hangar-stage')?.dataset.motion ?? 'still') === 'still',
+    undefined,
+    { timeout: 60_000 }
+  );
+}
+
 export const actions = {
   async wait(_ctx, step) {
     await sleep(step.ms ?? 1000);
@@ -165,6 +188,34 @@ export const actions = {
   mark(ctx, step) {
     ctx.mark(step.name);
     return Promise.resolve();
+  },
+
+  /** Open the universe map from the radar (a click, or a held finger on a phone) and capture it. */
+  async universeMap(ctx, step) {
+    const observer = ctx.observer;
+    await observer.brake(true);
+    const box = await observer.page.locator('#universe-map-toggle').boundingBox();
+    if (!box) {
+      return { achieved: false, reason: 'the radar has no on-screen box' };
+    }
+    const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    const map = observer.page.locator('#universe-map-dialog');
+    const opened = () => map.waitFor({ state: 'visible', timeout: step.timeoutMs ?? 20_000 });
+    if (observer.profile.touch) {
+      // Hold until the map shows: on a slow page a timed hold can lift before the radar counts it.
+      await observer.touchDown('map', at);
+      try {
+        await opened();
+      } finally {
+        await observer.touchUp('map');
+      }
+    } else {
+      await observer.page.mouse.click(at.x, at.y);
+      await opened();
+    }
+    await sleep(step.settleMs ?? 900);
+    await captureIf(ctx, step.capture);
+    return {};
   },
 
   async selectShip(ctx, step) {
@@ -202,6 +253,157 @@ export const actions = {
       .then(() => true)
       .catch(() => false);
     return vulnerable ? {} : { achieved: false, reason: 'spawn protection never ended' };
+  },
+
+  /**
+   * Sit still until the HUD calls a crash (`UI.incoming`), hold for `holdMs` so the whole warning
+   * shows, then fly square to where it comes from, on whichever side the ship already faces, until
+   * it has gone by, and settle; `times` over.
+   * Captures: `warned` as the call opens, `late` just before the turn, `dodged` after it.
+   */
+  async dodge(ctx, step) {
+    const observer = ctx.observer;
+    const captures = step.captures ?? {};
+    const points = [
+      'east',
+      'south-east',
+      'south',
+      'south-west',
+      'west',
+      'north-west',
+      'north',
+      'north-east',
+    ];
+    const from = async () => {
+      const words = await observer.page.locator(UI.incoming).textContent({ timeout: 1000 });
+      return points.indexOf(/from the ([a-z-]+)/u.exec(words ?? '')?.[1] ?? '');
+    };
+    let dodged = 0;
+    const deadline = Date.now() + (step.timeoutMs ?? 25_000);
+    while (dodged < (step.times ?? 1) && Date.now() < deadline) {
+      await observer.brake(true);
+      let point = -1;
+      while (point < 0 && Date.now() < deadline) {
+        point = await from().catch(() => -1);
+        await sleep(TICK_MS);
+      }
+      if (point < 0) {
+        break;
+      }
+      const first = dodged === 0;
+      await captureIf(ctx, first ? captures.warned : undefined);
+      await sleep(step.holdMs ?? 1300);
+      await captureIf(ctx, first ? captures.late : undefined);
+      const line = (point * Math.PI) / 4;
+      const { angle } = (await observer.state()).ship;
+      const faced = Math.cos(angle) * -Math.sin(line) - Math.sin(angle) * Math.cos(line);
+      const away = line + (faced < 0 ? -1 : 1) * (Math.PI / 2);
+      await observer.brake(false);
+      const end = Date.now() + (step.flyMs ?? 1900);
+      while (Date.now() < end) {
+        const state = await observer.state();
+        await observer.steerToward(state, {
+          x: state.ship.x + Math.cos(away) * 400,
+          y: state.ship.y + Math.sin(away) * 400,
+        });
+        await sleep(TICK_MS);
+      }
+      await captureIf(ctx, first ? captures.dodged : undefined);
+      dodged++;
+    }
+    await observer.brake(false);
+    const health = (await observer.state()).ship.health;
+    return dodged > 0 ? { dodged, health } : { achieved: false, reason: 'no crash was called' };
+  },
+
+  /**
+   * Circle the crew, who stay put (`wingmen` mode `hold`), until a hazard has downed one of
+   * them, then stop beside the wreck and hold the revive key until they are up. Captures: `offer`
+   * as the key appears, `reviving` half way through the hold, `revived` after it.
+   */
+  async rescue(ctx, step) {
+    const observer = ctx.observer;
+    const captures = step.captures ?? {};
+    const crew = ctx.session.wingmen;
+    const shown = (pilot, selector) =>
+      pilot.page.evaluate((at) => document.querySelector(at) !== null, selector);
+    const deadline = Date.now() + (step.timeoutMs ?? 30_000);
+    const wreck = async () => {
+      for (const pilot of crew) {
+        if (await shown(pilot, UI.downed)) {
+          return pilot;
+        }
+      }
+      return null;
+    };
+    await observer.brake(false);
+    let at = (await crew[0].state()).ship;
+    let mate = await wreck();
+    while (Date.now() < deadline && mate === null) {
+      const state = await observer.state();
+      const ahead = Math.atan2(state.ship.y - at.y, state.ship.x - at.x) + 0.55;
+      await observer.steerToward(state, {
+        x: at.x + Math.cos(ahead) * 300,
+        y: at.y + Math.sin(ahead) * 300,
+      });
+      await sleep(TICK_MS);
+      mate = await wreck();
+    }
+    if (mate === null) {
+      return { achieved: false, reason: 'nobody was downed' };
+    }
+    at = (await mate.state()).ship;
+    while (Date.now() < deadline && !(await shown(observer, UI.revive))) {
+      const state = await observer.state();
+      const near = Math.hypot(state.ship.x - at.x, state.ship.y - at.y) < 75;
+      await observer.brake(near);
+      if (!near) {
+        await observer.steerToward(state, at);
+      }
+      await sleep(TICK_MS);
+    }
+    await observer.brake(true);
+    await sleep(700);
+    const box = (await shown(observer, UI.revive))
+      ? await observer.page.locator(UI.revive).boundingBox()
+      : null;
+    if (!box) {
+      return { achieved: false, reason: 'no revive key was offered' };
+    }
+    await captureIf(ctx, captures.offer);
+    const point = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    if (observer.touch) {
+      await observer.touchDown('button', point);
+    } else {
+      await observer.page.mouse.move(point.x, point.y);
+      await observer.page.mouse.down();
+    }
+    await sleep(1500);
+    await captureIf(ctx, captures.reviving);
+    await sleep(1900);
+    await (observer.touch ? observer.touchUp('button') : observer.page.mouse.up());
+    await captureIf(ctx, captures.revived);
+    await observer.brake(false);
+    return { revived: !(await shown(mate, UI.downed)) };
+  },
+
+  /** Sit still in a hazard until it downs the observer. Captures: `downed`, then `waiting`. */
+  async goDown(ctx, step) {
+    const observer = ctx.observer;
+    const captures = step.captures ?? {};
+    await observer.brake(true);
+    const deadline = Date.now() + (step.timeoutMs ?? 40_000);
+    const down = () =>
+      observer.page.evaluate((at) => document.querySelector(at) !== null, UI.downed);
+    while (Date.now() < deadline && !(await down())) {
+      await sleep(TICK_MS);
+    }
+    const downed = await down();
+    await sleep(500);
+    await captureIf(ctx, captures.downed);
+    await sleep(2500);
+    await captureIf(ctx, captures.waiting);
+    return downed ? { downed } : { achieved: false, reason: 'the observer was never downed' };
   },
 
   /** Free flight around a centre (self start or Town Square), with timed captures. */
@@ -387,6 +589,8 @@ export const actions = {
         if (shots === 0) {
           return { achieved: false, reason: 'the rock broke before the first bolt' };
         }
+        // The rock holds still for a moment before it bursts; wait that out to picture the burst.
+        await sleep(step.breakDelayMs ?? 0);
         await captureIf(ctx, captures.break);
         await sleep(step.afterMs ?? 450);
         await captureIf(ctx, captures.after);
@@ -786,9 +990,30 @@ export const actions = {
   },
 
   /**
+   * The hangar's inventory tabs, from the title: open each in turn and capture it as
+   * `tab-<name>` once its first item stands on the stage.
+   */
+  async hangarTabs(ctx, step) {
+    const { observer } = ctx;
+    const { page } = observer;
+    const timeout = 20_000;
+    await observer.press('#open-hangar');
+    await page.locator('[data-hangar]:not([data-backend=""])').waitFor({ timeout });
+    for (const tab of step.tabs ?? ['equipment', 'satellites', 'cargo']) {
+      await observer.press(`[data-hangar-tab="${tab}"]`);
+      await page.locator('[data-hangar-item]').first().waitFor({ timeout });
+      await sleep(step.settleMs ?? 2500);
+      await hangarStill(page);
+      await captureIf(ctx, `tab-${tab}`);
+    }
+    return { achieved: true };
+  },
+
+  /**
    * The title hangar: hero model, refit opened, a slot chosen (its module cards carry the
    * compare deltas), a module swapped in and the ship reseated. Each beat waits on the
-   * screen's own data attributes (data-backend, -exploded, -selected, -loadout, -snaps).
+   * screen's own data attributes (data-backend, -exploded, -selected, -loadout, -snaps) and on
+   * the stage standing still (data-motion).
    */
   async hangar(ctx, step) {
     const { observer } = ctx;
@@ -798,20 +1023,23 @@ export const actions = {
     const slot = step.slot ?? 'engine';
     const timeout = 20_000;
     const root = page.locator('[data-hangar]');
-    if (step.sound !== undefined) {
+    if (step.sound !== undefined && ctx.session.options.sound) {
       await observer.setPreference(UI.soundToggle, step.sound);
     }
     await observer.press('#open-hangar');
     await page.locator('[data-hangar]:not([data-backend=""])').waitFor({ timeout });
     await sleep(step.heroMs ?? 2200);
+    await hangarStill(page);
     await captureIf(ctx, captures.hero);
     await observer.press('[data-hangar-action="explode"]');
     await page.locator('[data-hangar][data-exploded="true"]').waitFor({ timeout });
     await sleep(settle);
+    await hangarStill(page);
     await captureIf(ctx, captures.exploded);
     await observer.press(`[data-hangar-slot="${slot}"]`);
     await page.locator(`[data-hangar][data-selected="${slot}"]`).waitFor({ timeout });
     await sleep(settle);
+    await hangarStill(page);
     await captureIf(ctx, captures.selected);
     const before = await root.getAttribute('data-loadout');
     await observer.press(`[data-hangar-module="${step.module ?? 'engine-torch'}"]`);
@@ -821,6 +1049,7 @@ export const actions = {
       { timeout }
     );
     await sleep(step.swapSettleMs ?? 600);
+    await hangarStill(page);
     await captureIf(ctx, captures.swapped);
     const snaps = Number(await root.getAttribute('data-snaps'));
     await observer.press('[data-hangar-action="assemble"]');
@@ -830,6 +1059,7 @@ export const actions = {
       { timeout }
     );
     await sleep(settle);
+    await hangarStill(page);
     await captureIf(ctx, captures.reassembled);
     await sleep(step.tailMs ?? 1200);
     return { achieved: true };

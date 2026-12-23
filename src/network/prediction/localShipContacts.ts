@@ -2,12 +2,14 @@ import { isCombatantImmune } from '../../../shared/combat';
 import { emptyContactBody, shipBodyInto } from '../../../shared/physics/body';
 import { emptyContactResult, resolveContact } from '../../../shared/physics/contact';
 import {
+  contactEndsRide,
   FLOWN_HULL_SEPARATION,
   hullRams,
   IMPULSE_ONLY,
   rockTakesRam,
 } from '../../../shared/physics/shipContact';
 import { hullRadiusForKit } from '../../../shared/shipKits';
+import type { Position, Velocity } from '../../../shared-types';
 import type { Ship } from '../../entities/ship/Ship';
 import type { MotionDiagnostics } from './motionDiagnostics';
 import type { RockMotion } from './rockMotion';
@@ -82,7 +84,7 @@ export function resolveLocalShipContacts(
     shipBodyInto(hull, ship, ship.kitId, radius);
     predicted.contactBodyInto(rock);
     const separation = ship.contourLock ? IMPULSE_ONLY : FLOWN_HULL_SEPARATION;
-    if (!resolveContact(hull, rock, separation, contact) || contact.impulse === 0) {
+    if (!resolveContact(hull, rock, separation, contact) || !contactEndsRide(contact)) {
       continue;
     }
     body.angularVelocity = rock.spin;
@@ -90,10 +92,38 @@ export function resolveLocalShipContacts(
       ship.knockbackVelocityLimit,
       Math.hypot(ship.velocity.x, ship.velocity.y)
     );
-    ship.releaseContourLock();
+    ship.releaseContourLock(true);
     rocks.noteBounce(roid.id);
     diagnostics.noteLocalContact();
     hits += 1;
   }
   return hits;
+}
+
+/**
+ * Whether a rock would end this ship's ride where it stands at `pose`, `frames` from now: the same
+ * contact as above, on copies, against the same rocks drifted on.
+ */
+export function rockEndsRideAt(
+  ship: Ship,
+  pose: { position: Position; velocity: Velocity },
+  frames: number,
+  rocks: RockMotion
+): boolean {
+  const radius = hullRadiusForKit(ship.kitId);
+  return rocks.predicted().some((predicted) => {
+    const { roid, body } = predicted;
+    if (roid.health <= 0 || !rocks.isThere(roid, frames) || !rockTakesRam(ship, roid)) {
+      return false;
+    }
+    shipBodyInto(hull, { ...pose, loadout: ship.loadout }, ship.kitId, radius);
+    hull.velocity = { ...pose.velocity };
+    predicted.contactBodyInto(rock);
+    rock.velocity = { ...body.velocity };
+    rock.position = {
+      x: body.position.x + body.velocity.x * frames,
+      y: body.position.y + body.velocity.y * frames,
+    };
+    return resolveContact(hull, rock, IMPULSE_ONLY, contact) && contactEndsRide(contact);
+  });
 }

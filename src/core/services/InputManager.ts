@@ -23,6 +23,7 @@ import {
   disposePlayfieldSelection,
   initializePlayfieldSelection,
 } from '../../input/playfieldSelection';
+import { isShortcut } from '../../input/shortcut';
 import { selectOwnedToolSlot } from '../../input/toolSwitching';
 import {
   closeGameOverlay,
@@ -83,6 +84,9 @@ export class InputManager {
         ) {
           return;
         }
+        if (isShortcut(ev)) {
+          return;
+        }
         // Shared overlay state gates gameplay synchronously before Svelte mounts
         // the dialog and its map keyboard controller.
         if (getOpenGameOverlay() !== null) {
@@ -96,9 +100,6 @@ export class InputManager {
         if (this.gameStateManager.getIsGameRunning()) {
           if (
             !ev.repeat &&
-            !ev.ctrlKey &&
-            !ev.metaKey &&
-            !ev.altKey &&
             (ev.code === 'Digit1' || ev.code === 'Digit2' || ev.code === 'Digit3')
           ) {
             selectOwnedToolSlot(localPlayer, Number(ev.code.slice('Digit'.length)) - 1);

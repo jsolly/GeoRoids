@@ -177,6 +177,34 @@ Running agents were cut off between 11:42 and 11:58 and start again with the sam
 - **Meteors** (owner: HUD). The HUD critic saw them as thin hollow orange rings that look like pickups, while the radar shows red triangles, and all three pilots went down in both clips. The HUD branch draws the solid, lit, burning body and tail in the world, and the one warning language around it: same red and triangle in the world, on the radar and at the screen edge, at least a second before the hit. No other branch changes how a meteor looks.
 - **Hull paint in play** (owner: ships). **Hull paint on the title and hangar stages** (owner since 19:35: hangar; see "One ship from hangar to title to play"). Critics of both asked for the same thing: dark, middle and light masses, worn paint, warm furnace light. The title branch merges the hangar's version (64e3109) instead of writing a second one; each stage keeps its own lights.
 
+## Speed work after round 5 (2026-12-23)
+
+The joined game is slower on desktop than 937f940 (21.5 against 26.6 fps on
+GitHub's Macs, 10 runs each). Branch `gauntlet/aaa-2-5d-speed-terrain` owns the
+fix until it is in the lead: the cost of building contour patches, the recharge
+ring's first draw, the cost of the rocks' material and floor light, and soft
+headlight shadows in `src/rendering/shipLighting.ts`. Piece builders leave those
+costs to it, and merge the lead at the start of each round to pick it up. A
+piece that adds work per pixel or per frame says what it costs on a Mac.
+
+## Open faults after the round 5 join (2026-12-23)
+
+Each builder takes its own row in its next round.
+
+- HUD: warning banners show two texts while they cross-fade; a leftover digit
+  sits beside the phone countdown; crew ships slide under panels, and tags
+  crowd when ships overlap; the Contour Lock button goes blank for a moment on
+  Canvas 2D; no scenario checks that labels keep clear of the rescue and
+  callout panels.
+- Physics: the server puts an honest pilot back once at some start positions
+  while they tap the rail control through a break (2 of 16, for example
+  2380/925); `sync.mjs` at 150 ms and 2% loss is not reliably green.
+- Title: the Canvas 2D title ship is still coarse 1.3 s after leaving the hangar.
+- Hangar: one phone Hangar tap in flight did nothing (1 of 5 tries); find out
+  whether the game or the test tool lost it.
+- Lead: a meteor hit cancels the 3 s rescue hold, so a rescue in a storm rarely
+  finishes; decide it in the gameplay wave.
+
 ## Cleaning up the shared scratchpad
 
 Every agent works in one scratchpad. Keep your files in one folder named after your job, and at the end delete that one folder by its full path. Never delete by pattern: on 2026-12-23 `rm -rf r4*` took the round-4 audio folder (451 MB) and other agents' logs with it, and nothing could bring them back. List a folder before you delete it, and leave what you did not make.

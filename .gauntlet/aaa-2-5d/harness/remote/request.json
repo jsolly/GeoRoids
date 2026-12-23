@@ -2,27 +2,33 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-old-desktop-mine",
-      "case": "old-desktop-mine",
-      "runner": "ubuntu-24.04-arm",
+      "id": "command-vsync-wide-hangar",
+      "case": "vsync-wide-hangar",
+      "runner": "macos-15",
       "minutes": 20
     },
     {
-      "id": "command-vsync-desktop-mine",
-      "case": "vsync-desktop-mine",
-      "runner": "ubuntu-24.04-arm",
+      "id": "command-vsync-desktop-hangar",
+      "case": "vsync-desktop-hangar",
+      "runner": "macos-15",
       "minutes": 20
     },
     {
-      "id": "command-none-desktop-mine",
-      "case": "none-desktop-mine",
-      "runner": "ubuntu-24.04-arm",
+      "id": "command-vsync-wide-hangar-inventory",
+      "case": "vsync-wide-hangar-inventory",
+      "runner": "macos-15",
+      "minutes": 20
+    },
+    {
+      "id": "command-none-desktop-hangar-inventory",
+      "case": "none-desktop-hangar-inventory",
+      "runner": "macos-15",
       "minutes": 20
     }
   ],
   "stack": false,
   "stackArgs": [],
   "collect": "sout",
-  "command": "K=${REMOTE_CASE%%-*}; R=${REMOTE_CASE#*-}; case $K in old) A=\"--disable-frame-rate-limit --disable-gpu-vsync\";; vsync) A=\"--disable-gpu-vsync\";; none) A=\" \";; esac; PROBE_ARGS=\"$A\" node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${R%%-*} --scenarios ${R#*-} --settle 4 --clip-seconds 5",
+  "command": "K=${REMOTE_CASE%%-*}; R=${REMOTE_CASE#*-}; case $K in old) A=\"--disable-frame-rate-limit --disable-gpu-vsync\";; vsync) A=\"--disable-gpu-vsync\";; none) A=\" \";; esac; PROBE_ARGS=\"$A\" node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${R%%-*} --scenarios ${R#*-} --settle 4",
   "target": "0f8171519543233edd0fecdef795ddca1ecffaac"
 }

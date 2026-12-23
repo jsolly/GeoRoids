@@ -13,9 +13,13 @@ import {
   paintPanel,
   segmentedBar,
   shortCount,
+  valueFont,
 } from './hudStyle';
 import { asteroidMapInk } from './resourceMapMark';
 import type { MiningState } from './rockTarget';
+
+/** The star's centre stands this far left of the balance, in shares of its type size. */
+const STAR_GAP = 0.62;
 
 interface PanelMetrics {
   pad: number;
@@ -70,23 +74,34 @@ const PHONE: PanelMetrics = {
 };
 
 /**
- * Where on the pilot panel rewards land: the credits counter (top right) and the middle of the ore
- * bar, in HUD units, with the counter's type size so a landing figure shrinks to match it. `HudFx` flies delivery figures and ore motes to these points.
+ * Where on the pilot panel rewards land: the star of the credits counter (top right), so nothing
+ * lands on the digits, and the middle of the ore bar, in HUD units, with the counter's type size so a landing figure shrinks to match it. `HudFx` flies delivery figures and ore motes to these points.
  */
 export function pilotPanelAnchors(
+  ctx: CanvasRenderingContext2D,
   rect: HudRect,
+  /** The balance the counter shows now. */
+  points: number,
   compact: boolean,
   out: { points: { x: number; y: number }; ore: { x: number; y: number }; counterPx: number }
 ): void {
   const m = compact ? PHONE : DESKTOP;
   out.counterPx = m.namePx;
-  out.points.x = rect.x + rect.width - m.pad - m.namePx * 1.6;
+  ctx.font = valueFont(m.namePx, 700);
+  out.points.x =
+    rect.x + rect.width - m.pad - ctx.measureText(formatPoints(points)).width - m.namePx * STAR_GAP;
   out.points.y = rect.y + m.nameY;
   out.ore.x = rect.x + m.barX + (rect.width - m.barX - m.barRight) / 2;
   out.ore.y = rect.y + m.rowYs[1];
 }
 
-/** The pilot panel: who you are, your hull and spawn shield, your hold, your points, your tool. */
+/** The status row folds away while no tow and no working tool gives it anything to say. */
+export function pilotPanelFold(compact: boolean, open: number): number {
+  const rows = (compact ? PHONE : DESKTOP).rowYs;
+  return (rows[2] - rows[1]) * (1 - open);
+}
+
+/** The pilot panel: who you are, your hull and spawn shield, your hold, your points, your work. */
 export function drawPilotPanel(
   ctx: CanvasRenderingContext2D,
   rect: HudRect,
@@ -177,7 +192,7 @@ export function drawPilotPanel(
     'right',
     700
   );
-  pointsIcon(ctx, pointsRight - pointsWidth - m.namePx * 0.62, y + m.nameY, m.namePx * 0.45);
+  pointsIcon(ctx, pointsRight - pointsWidth - m.namePx * STAR_GAP, y + m.nameY, m.namePx * 0.45);
   const landed = fx.landed(now);
   if (landed) {
     ctx.globalAlpha = landed.t < 0.7 ? 1 : 1 - (landed.t - 0.7) / 0.3;
@@ -186,7 +201,7 @@ export function drawPilotPanel(
       `+${formatPoints(landed.amount)}`,
       pointsRight,
       y + m.kitY - (compact ? 0 : 2) + landed.t * -3,
-      m.valuePx,
+      m.valuePx * (1.2 + 0.25 * flash),
       HUD_INK.points,
       'right',
       700
@@ -339,7 +354,9 @@ export function drawPilotPanel(
     'right'
   );
 
-  // Status: the tow and where to take it, or the ship tool's charge.
+  // Status: the tow and where to take it, or the ship tool at work or recharging. A tool that is
+  // ready says nothing here: its own button does.
+  ctx.globalAlpha = Math.max(0, motion.statusRow() * 2 - 1);
   if (pilot.tow) {
     towIcon(ctx, x + m.pad + 4, y + statusY, m.labelPx * 0.55, HUD_INK.cargo);
     let cursor = x + m.pad + 14;
@@ -371,21 +388,11 @@ export function drawPilotPanel(
       500,
       Math.max(10, valueX - rangeWidth - 8 - cursor)
     );
-  } else {
-    const ready = pilot.abilityCooldown <= 0;
-    const toolInk = pilot.abilityActive ? HUD_INK.shield : ready ? pilot.color : HUD_INK.label;
+  } else if (pilot.abilityActive || pilot.abilityCooldown > 0) {
+    const toolInk = pilot.abilityActive ? HUD_INK.shield : HUD_INK.label;
     const nameWidth = drawLabel(ctx, pilot.toolName, x + m.pad, y + statusY, m.labelPx, toolInk);
-    if (ready) {
-      drawValue(
-        ctx,
-        pilot.abilityActive ? 'ACTIVE' : 'READY',
-        valueX,
-        y + statusY,
-        m.valuePx - 1,
-        toolInk,
-        'right',
-        700
-      );
+    if (pilot.abilityActive) {
+      drawValue(ctx, 'ACTIVE', valueX, y + statusY, m.valuePx - 1, toolInk, 'right', 700);
     } else {
       const chargeX = x + m.pad + nameWidth + 10;
       const chargeW = Math.max(12, valueX - 36 - chargeX);

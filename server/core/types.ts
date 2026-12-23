@@ -6,6 +6,7 @@ import type {
   BreakDebris,
   CooperativeRecord,
   CrewAction,
+  MeteorState,
   Position,
   ResumeRefusal,
   ShipKitId,
@@ -405,7 +406,8 @@ export type WorldHazardInputs = {
   readonly population: Pick<SpiderPopulationBudget, 'refresh'>;
   readonly spiders: Pick<TerrainSpiderManager, 'getBody' | 'spawnSpider' | 'removeSpider'>;
   readonly actors: Pick<EntityManager, 'getAllEntities'>;
-  readonly hit: (id: GameEntity['id']) => void;
+  /** A meteor landed on a pilot's hull. */
+  readonly hit: (id: GameEntity['id'], meteor: Pick<MeteorState, 'position' | 'velocity'>) => void;
 };
 
 export type HiveEncounterInputs = {

@@ -94,7 +94,7 @@ export const SFX_ASSETS = {
   'select-hauler': { kind: 'oneShot', variants: 1 },
   'launch-ignition': { kind: 'oneShot', variants: 1 },
   warning: { kind: 'oneShot', variants: 1 },
-  'trap-warning': { kind: 'oneShot', variants: 1 },
+  'threat-tone': { kind: 'oneShot', variants: 1 },
   'engine-scout': { kind: 'loop', seconds: 2 },
   'engine-hauler': { kind: 'loop', seconds: 2 },
   'tow-strain': { kind: 'loop', seconds: 2 },

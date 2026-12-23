@@ -13,6 +13,7 @@ import {
 import { consumeTickAccumulator, GAME_TICK_MS, MAX_TICK_DEBT_MS } from '../../shared/gameClock';
 import { canRefitAt, LOADOUT_REFIT, type ShipLoadout } from '../../shared/loadout';
 import { refitShip } from '../../shared/loadoutStats';
+import { METEOR } from '../../shared/meteors';
 import { chooseCrewSpawn } from '../../shared/player';
 import { captureDiagnosticActorState } from '../../shared/stateDiagnostics';
 import { TERRAIN } from '../../shared/terrainConfig';
@@ -460,7 +461,10 @@ export class GameEngine {
       population,
       spiders: this.spiderManager,
       actors: this.entityManager,
-      hit: (id) => this.shipDamage.apply(id, 'asteroid', 50),
+      hit: (id, meteor) => {
+        this.impacts.recordMeteor(meteor);
+        this.shipDamage.apply(id, 'asteroid', METEOR.damage);
+      },
     });
     this.abilities = new ShipAbilityManager({
       actors: this.entityManager,

@@ -2,34 +2,15 @@
   "kind": "capture",
   "jobs": [
     {
-      "id": "desktop-hud-crew",
-      "profile": "desktop",
-      "scenario": "hud-crew",
-      "runner": "macos-15",
-      "minutes": 15
-    },
-    {
-      "id": "desktop-hud-spawn-field",
-      "profile": "desktop",
-      "scenario": "hud-spawn-field",
-      "runner": "macos-15",
-      "minutes": 15
-    },
-    {
-      "id": "desktop-mine-damage",
-      "profile": "desktop",
-      "scenario": "mine-damage",
-      "runner": "macos-15",
+      "id": "phone-mine",
+      "profile": "phone",
+      "scenario": "mine",
+      "runner": "ubuntu-24.04",
       "minutes": 15
     }
   ],
   "stackArgs": [],
-  "captureArgs": [
-    "--pilots",
-    "3",
-    "--image-format",
-    "png"
-  ],
+  "captureArgs": [],
   "drawCrew": false,
-  "target": "7e845d7974c5878e02b5b20de4b48538d58db225"
+  "target": "d8840df0e76df543fd94c8b2f1015e79bc325c55"
 }

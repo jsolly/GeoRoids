@@ -1,3 +1,4 @@
+import './doesNotExist';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { performance } from 'node:perf_hooks';
 import process from 'node:process';

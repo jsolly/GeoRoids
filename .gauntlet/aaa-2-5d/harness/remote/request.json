@@ -2,22 +2,18 @@
   "kind": "capture",
   "jobs": [
     {
-      "id": "desktop-mine-damage",
+      "id": "desktop-title-screen",
       "profile": "desktop",
-      "scenario": "mine-damage",
-      "runner": "macos-15",
-      "minutes": 15
-    },
-    {
-      "id": "phone-mine-damage",
-      "profile": "phone",
-      "scenario": "mine-damage",
-      "runner": "macos-15",
+      "scenario": "title-screen",
+      "runner": "ubuntu-24.04-arm",
       "minutes": 15
     }
   ],
   "stackArgs": [],
-  "captureArgs": [],
+  "captureArgs": [
+    "--no-sound",
+    "--music=off"
+  ],
   "drawCrew": false,
-  "target": "cca5d664957bf756606b1cc0f40966c29150a887"
+  "target": "cf5a13e6a3e9ccce04d608b96d2774134ab3201e"
 }

@@ -2,6 +2,7 @@
 // same animation frame, filmed and finished as record.mjs does it.
 //
 //   node mac/av-check.mjs --out DIR [--seconds 12] [--recorder screen|tab]
+import { rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import process from 'node:process';
 import { launchBrowser, openPage, PROFILES } from '../browser.mjs';
@@ -85,6 +86,7 @@ function clicks(file) {
 
 const options = parseArgs(process.argv.slice(2));
 const out = ensureDir(resolve(options.out));
+const work = ensureDir(join(out, '.work'));
 const { browser } = await launchBrowser({ headed: true, args: RECORDER_ARGS });
 const { page } = await openPage(browser, PROFILES.desktop);
 await page.route('**/*', (route) =>
@@ -96,15 +98,16 @@ await page.evaluate(flashAndClick);
 await sleep(1000);
 const recorder = RECORDERS[options.recorder ?? 'screen']();
 await recorder.start(page, {
-  ...{ size: PROFILES.desktop.video, bitrate: 20e6, clipS: 10, dir: out },
+  ...{ size: PROFILES.desktop.video, bitrate: 20e6, clipS: 10, dir: work },
 });
 await sleep(numArg(options.seconds, 12) * 1000);
 await recorder.hold(page);
-const film = await recorder.stop(page, out);
+const film = await recorder.stop(page, work);
 await browser.close();
 const clip = join(out, 'av-check.mp4');
 const times = pictureTimes(film.file);
 finishClip({ raw: film.file, out: clip, startS: 0.5, durationS: times.at(-1) - 0.5 });
+rmSync(work, { recursive: true, force: true });
 const { file: _file, ...about } = film;
 const report = { about };
 const heard = clicks(clip);

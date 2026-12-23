@@ -80,10 +80,11 @@ interface LaunchHooks {
 const HANDOFF_SECONDS = 0.16;
 /**
  * The most stage time one painted frame may advance. A longer stall (play's first frames, a tab
- * left behind) holds the launch where it was rather than jumping past a beat of it; a machine
- * that is merely slow keeps real time, so the picture stays with the launch's sound.
+ * left behind) holds the launch where it was rather than jumping past a beat of it, the
+ * ignition above all; any machine painting five frames a second or more keeps real time, and
+ * with it the launch's sound.
  */
-const MAX_FRAME_SECONDS = 0.34;
+const MAX_FRAME_SECONDS = 0.2;
 /**
  * A launch frame slower than this drops the stage's resolution a step, down to the floor: the
  * dive is all motion, so it spends its pixels on frames. The menu takes the full scale back.

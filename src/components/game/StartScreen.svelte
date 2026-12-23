@@ -18,6 +18,7 @@
     playerName = $bindable(''),
     ready,
     joining,
+    leaving,
     initializationError,
     joinError,
     onjoin,
@@ -31,6 +32,8 @@
     playerName: string;
     ready: boolean;
     joining: boolean;
+    /** The panels peel off the stage: from the press until they are gone. */
+    leaving: boolean;
     initializationError: string | null;
     joinError: string | null;
     onjoin: (name: string) => void;
@@ -69,7 +72,7 @@
 
 <section
   class="start-screen dark"
-  class:launching={joining}
+  class:launching={leaving}
   data-motion={view.preferences.motion ? 'on' : 'off'}
   aria-labelledby="game-title"
 >
@@ -254,6 +257,9 @@
       no-repeat;
     color: #bcd4f5;
     font-size: 0.8rem;
+    text-shadow:
+      0 0 6px #030712,
+      0 1px 2px #030712;
     white-space: nowrap;
     transform: translate(var(--partner-x, -100vw), var(--partner-y, 0)) translate(-50%, -100%);
     pointer-events: none;
@@ -829,6 +835,7 @@
     }
     .dock {
       grid-template-columns: minmax(0, 1fr) auto;
+      align-items: end;
       gap: 8px;
       margin: 0;
       padding: 0 0 max(10px, env(safe-area-inset-bottom));
@@ -843,6 +850,13 @@
       grid-column: 1 / -1;
       min-height: 52px;
       font-size: 1.2rem;
+    }
+  }
+
+  /* A small phone upright: the second ship stands behind the logo, with no room for its name. */
+  @media (max-width: 760px) and (max-height: 700px) {
+    .partner-tag {
+      display: none;
     }
   }
 

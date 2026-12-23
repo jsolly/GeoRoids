@@ -18,7 +18,7 @@ export interface PriorityMark {
   ink: string;
   /** Canvas bearing a partner's arrow points along; ignored by the others. */
   heading: number;
-  /** A downed partner, a furnace a load is bound for, or a body on course for you: it breathes. */
+  /** A downed partner, a furnace a load is bound for, or a falling meteor: it breathes. */
   urgent: boolean;
   /** Dropped when the dial has no free place left for it. */
   optional: boolean;
@@ -41,8 +41,6 @@ interface Dial {
   worldRadius: number;
   /** Radius of the pilot's own arrow, which every mark keeps off. */
   own: number;
-  /** Half the angle of the range tab at the foot of the bezel, which no pinned mark covers. */
-  tab: number;
 }
 
 /** Clear space between two marks. */
@@ -83,12 +81,6 @@ export function placePriorityMarks(marks: readonly PriorityMark[], dial: Dial): 
   return placed;
 }
 
-/** Whether a mark on the bezel sits over the dial's range, at its foot. */
-function onRangeTab(mark: PlacedMark, dial: Dial): boolean {
-  const bearing = Math.atan2(mark.y - dial.cy, mark.x - dial.cx);
-  return Math.abs(bearing - Math.PI / 2) < dial.tab + Math.asin(Math.min(1, mark.r / dial.radius));
-}
-
 /** Moves `mark` to the nearest place clear of every placed mark; false when there is none. */
 function separate(
   mark: PlacedMark,
@@ -99,7 +91,7 @@ function separate(
   const free = () =>
     !placed.some(
       (other) => Math.hypot(mark.x - other.x, mark.y - other.y) < mark.r + other.r + GAP
-    ) && !(mark.pinned && onRangeTab(mark, dial));
+    );
   if (free()) {
     return true;
   }

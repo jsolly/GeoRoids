@@ -13,11 +13,9 @@ import { readToolCycleNotice, TOOL_CYCLE_NOTICE_MS } from '../../input/toolCycle
 import { getWorldExploration, worldFurnaces } from '../../network/worldExploration';
 import { formatPoints } from '../../utils/formatPoints';
 import { getBeltRecovery } from '../beltRenderer';
-import { partnerHidden } from './edgeMarkers';
-import { crateIcon } from './hudIcons';
 import { aroundSpots, type HudLabels, LABEL_RANK, plateLabel } from './hudLabels';
 import { furnaceShortName } from './hudModel';
-import { HUD_INK, type HudCover } from './hudStyle';
+import { HUD_INK } from './hudStyle';
 
 type WorldToScreen = (out: { x: number; y: number }, world: Position) => void;
 
@@ -35,8 +33,6 @@ export interface LabelScene {
   /** HUD units per world unit. */
   worldScale: number;
   viewport: { width: number; height: number };
-  /** The chrome a ship, and whatever it wears, disappears behind. */
-  covers: readonly HudCover[];
   compact: boolean;
 }
 
@@ -80,15 +76,13 @@ function requestPlace(
     rank,
     width: plate.width,
     height: plate.height,
-    // Over the ring or under it, and nowhere else: a place's name holds still.
-    spots: aroundSpots(at.x, at.y, reach + 8, plate.width, plate.height, 'above').slice(0, 2),
-    steady: true,
+    spots: aroundSpots(at.x, at.y, reach + 8, plate.width, plate.height, 'above'),
     paint: plate.paint,
   });
 }
 
 /**
- * The names of places and pickups on the playfield, and each hold at work. The names all go through one layout
+ * The names of places, holds and pickups on the playfield. They all go through one layout
  * (`HudLabels`), so a furnace's name gives way to a crewmate's and nothing prints over anything.
  */
 export function requestWorldLabels(
@@ -100,7 +94,7 @@ export function requestWorldLabels(
   now: number
 ): void {
   requestFurnaces(scene, viewer);
-  drawHolds(scene, players, now);
+  requestHolds(scene, players);
   requestPickups(scene, roids, loot);
   requestWarnings(scene);
   requestToolNotice(scene, viewer, now);
@@ -122,7 +116,6 @@ export function requestWorldLabels(
         { x: at.x, y: at.y - 100 * scene.worldScale },
         { x: at.x, y: at.y + 100 * scene.worldScale },
       ],
-      steady: true,
       paint: plate.paint,
     });
   }
@@ -167,16 +160,8 @@ function requestFurnaces(scene: LabelScene, viewer: Position): void {
   }
 }
 
-/** The hold's crate at the ship's shoulder: this many HUD units across, half of it. */
-const CRATE = { desktop: 8, phone: 7 } as const;
-
-/**
- * A hold at work, as a crate at the ship's own shoulder: it drains as the ore goes into the
- * furnace, and beats gold while it is full. No words: how much is left is the crate's level.
- */
-function drawHolds(scene: LabelScene, players: readonly Player[], now: number): void {
-  const { ctx, compact } = scene;
-  const half = compact ? CRATE.phone : CRATE.desktop;
+/** A full hold, or cargo draining into the furnace the ship sits in. */
+function requestHolds(scene: LabelScene, players: readonly Player[]): void {
   for (const player of players) {
     const { ship } = player;
     if (
@@ -184,36 +169,31 @@ function drawHolds(scene: LabelScene, players: readonly Player[], now: number): 
       ship.health <= 0 ||
       ship.exploding ||
       ship.furnaceTransit ||
-      !onScreen(scene, ship.position, 80) ||
-      partnerHidden(at.x, at.y, ship.r * scene.worldScale, scene.viewport, scene.covers) !== null
+      !onScreen(scene, ship.position, 80)
     ) {
       continue;
     }
-    const banking = worldFurnaces.intakeAt(ship.position, ship.r) !== undefined;
-    const level = Math.min(1, player.cargo / cargoCapacity(ship.kitId));
-    if (!banking && level < 1) {
+    const banking = worldFurnaces.intakeAt(ship.position, ship.r) !== null;
+    const full = player.cargo >= cargoCapacity(ship.kitId);
+    if (!(banking || full)) {
       continue;
     }
-    const reach = Math.max(ship.r * scene.worldScale * 0.95, compact ? 15 : 19) + half;
-    const x = at.x - reach * 0.76;
-    const y = at.y - reach * 0.76;
-    const beat = banking ? 0 : 0.5 + 0.5 * Math.sin(now / 180);
-    scene.labels.reserve(x, y, half * 2 + 6, half * 2 + 6, LABEL_RANK.crewName - 1);
-    const tall = half * 0.8;
-    ctx.save();
-    ctx.fillStyle = 'rgba(3, 8, 20, 0.86)';
-    ctx.fillRect(x - half - 2, y - tall - 2, half * 2 + 4, tall * 2 + 4);
-    // The ore left, settling down the crate, with a bright top while it pours.
-    const top = y + tall - tall * 2 * level;
-    ctx.fillStyle = PALETTE.LOOT;
-    ctx.globalAlpha = 0.8;
-    ctx.fillRect(x - half, top, half * 2, tall * 2 * level);
-    ctx.globalAlpha = 1;
-    ctx.fillStyle = '#FFFFFF';
-    ctx.fillRect(x - half, top, half * 2, 1.5);
-    // The same crossed crate that marks ORE on the pilot panel.
-    crateIcon(ctx, x, y, half * (1 + 0.12 * beat), level > 0.55 ? '#FFF3D6' : PALETTE.LOOT);
-    ctx.restore();
+    const text = banking ? `BANKING, ${formatPoints(player.cargo)} LEFT` : 'CARGO FULL';
+    const plate = plateLabel(
+      scene.ctx,
+      [{ text, px: scene.compact ? 11 : 12, ink: PALETTE.LOOT }],
+      PALETTE.LOOT
+    );
+    // Clear of the ship's own ring and, for a partner, of the nameplate under it.
+    const reach = Math.max(ship.r * scene.worldScale * 1.7, scene.compact ? 21 : 26) + 6;
+    scene.labels.request({
+      id: `hold:${player.id}`,
+      rank: banking ? LABEL_RANK.offload : LABEL_RANK.cargoFull,
+      width: plate.width,
+      height: plate.height,
+      spots: aroundSpots(at.x, at.y, reach, plate.width, plate.height),
+      paint: plate.paint,
+    });
   }
 }
 

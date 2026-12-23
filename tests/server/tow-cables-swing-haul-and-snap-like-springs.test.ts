@@ -234,7 +234,7 @@ test('A slack line yanked at full thrust off a moored bumper holds in the open f
   const seed = 43;
   // The world draws its contours from its seed, so the rail can be found before it starts.
   ensureTerrain(seed);
-  const { at: railAt, rail } = westboundRail({ x: -4000, y: 4600 });
+  const { at: railAt, rail } = westboundRail({ x: -6200, y: 6000 });
   // Each Hauler starts 150 px short of where it will yank, with its bumper 110 px past that.
   const yankFrom = { open: FIELD, rail: railAt };
   const world = await testWorld({
@@ -324,7 +324,7 @@ test('A slack line yanked at full thrust off a moored bumper holds in the open f
 test('A Hauler sprinting a contour rail feels its cargo hold it back along the rail', async () => {
   const seed = 43;
   ensureTerrain(seed);
-  const { at: railAt, rail } = westboundRail({ x: -4000, y: 4600 });
+  const { at: railAt, rail } = westboundRail({ x: -6200, y: 6000 });
   const world = await testWorld({
     seed,
     scene: {
@@ -359,7 +359,7 @@ test('A Hauler sprinting a contour rail feels its cargo hold it back along the r
 test('A Hauler sprinting a contour rail with cargo in tow, struck by a rock only the server saw, is put back once and flies on without a jolt', async () => {
   const seed = 43;
   ensureTerrain(seed);
-  const { at: railAt, rail } = westboundRail({ x: -4000, y: 4600 });
+  const { at: railAt, rail } = westboundRail({ x: -6200, y: 6000 });
   const world = await testWorld({
     seed,
     scene: {

@@ -490,7 +490,7 @@
     stroke: var(--primary);
     stroke-dasharray: var(--action-energy) calc(1 - var(--action-energy));
     /* A rect's outline starts at its top left corner; the fill starts about halfway along the top. */
-    stroke-dashoffset: -0.17;
+    stroke-dashoffset: -0.18;
   }
 
   .is-desktop :global(.is-pressed),

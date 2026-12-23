@@ -3,18 +3,18 @@
   "jobs": [
     {
       "id": "play",
-      "runner": "macos-15",
-      "minutes": 55
+      "runner": "ubuntu-24.04",
+      "minutes": 12
     }
   ],
-  "port": null,
+  "port": 4310,
   "stackArgs": [],
-  "command": "'bash' 'ab.sh' '5' '2'",
-  "askedAt": 1798067384290,
+  "command": "'node' 'ringgame.mjs'",
+  "askedAt": 1798067435281,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/speed-terrain/ab",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/speed-terrain/ring2files",
     "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/speed-terrain/ab"
+      "/tmp/claude-0/s/855914813762/scratchpad/speed-terrain/ring2files"
     ],
     "links": [
       [
@@ -31,5 +31,5 @@
       ]
     ]
   },
-  "target": "b045090762a2c5493ca3a5fb9e056d8afca30e11"
+  "target": "7aac1f9b9751e3f70c4c0542cc536fc30d41fe0d"
 }

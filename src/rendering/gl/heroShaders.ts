@@ -9,6 +9,7 @@
  * light its own engines and guns throw on its plating.
  */
 
+import { BURST_LIGHT_GLSL } from '../scene/burstLights';
 import { MESH_MATERIAL } from '../scene/meshGeometry';
 import { PLACEMENT_GLSL } from '../scene/meshPlacement';
 import {
@@ -140,6 +141,8 @@ uniform vec4 u_view; // center x, center y, clip units per world unit x, y
 uniform float u_time;
 out vec3 v_local;
 out vec3 v_normal;
+out vec2 v_world;
+out vec3 v_worldNormal;
 flat out float v_material;
 flat out float v_jitter;
 flat out float v_strobe;
@@ -185,12 +188,16 @@ void main() {
   v_key = toModel(KEY_LIGHT, i_b.z, i_a.w);
   v_eye = toModel(vec3(0.0, 0.0, 1.0), i_b.z, i_a.w);
   vec2 world = placeVertex(i_a.xy, p.xy, i_a.z);
+  v_world = world;
+  v_worldNormal = bankAndTurn(t1.xyz, i_b.z, i_a.w);
   gl_Position = vec4((world - u_view.xy) * u_view.zw, 0.3 - p.z * 0.5, 1.0);
 }`;
 
 export const HERO_FRAGMENT = `${HEADER}${MAP_GLSL}
 in vec3 v_local;
 in vec3 v_normal;
+in vec2 v_world;
+in vec3 v_worldNormal;
 flat in float v_material;
 flat in float v_jitter;
 flat in float v_strobe;
@@ -209,6 +216,7 @@ ${SHADING_GLSL}
 ${MATERIAL_GLSL}
 ${ACCENT_GLSL}
 ${CARGO_GLSL}
+${BURST_LIGHT_GLSL}
 /** The shade other parts cast here: walk the height map toward the key light. */
 float keyShadow(vec3 p) {
   float shade = 0.0;
@@ -294,6 +302,8 @@ void main() {
   vec3 flame = mix(v_accent.rgb, vec3(1.0, 0.62, 0.3), 0.45);
   color += flame * lamps.b * v_accent.a * (0.12 + 1.5 * base) * (0.4 + 0.6 * open);
   color += vec3(1.0, 0.9, 0.68) * lamps.a * v_cargo.z * (0.08 + 0.9 * base);
+  // A blow or a rock bursting nearby lights the plating turned toward it.
+  color += burstLight(v_world, normalize(v_worldNormal), 0.0) * (base + 0.12);
   // A thin crew-colored rim on faces that turn away from the eye.
   color += v_identity.rgb * fresnel * 0.22 * v_rim * open;
   color += v_look.y * v_look.y * vec3(1.0, 0.42, 0.1) * (1.4 + lambert);
@@ -370,7 +380,6 @@ uniform sampler2D u_hero;
 uniform sampler2D u_bloom;
 uniform float u_bloomGain;
 uniform float u_aspect;
-uniform float u_damage;
 out vec4 outColor;
 ${POST_GLSL}
 vec4 tile(vec2 uv) { return texture(u_hero, clamp(uv, vec2(0.0), vec2(u_span))); }
@@ -385,6 +394,6 @@ void main() {
   float open = 1.0 - (tile(v_uv + toward * 0.5).a * 0.5 + tile(v_uv + toward).a * 0.5);
   vec3 c = h.rgb + u_rim.rgb * open * h.a;
   c += texture(u_bloom, v_screen).rgb * u_bloomGain * 0.35 * h.a;
-  c = screenFinish(c, v_screen, u_aspect, u_damage * h.a);
+  c = screenFinish(c, v_screen, u_aspect);
   outColor = vec4(c, h.a);
 }`;

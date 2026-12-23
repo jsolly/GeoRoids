@@ -10,6 +10,7 @@ import { FirePress } from './firePress';
 import { reconcilePlayerInput, togglePlayerContourLock } from './keybindings';
 import { takeControls } from './movementLock';
 import { pointerHeadingFromCenter } from './pointerSteering';
+import { isShortcut } from './shortcut';
 import { cycleOwnedTool } from './toolSwitching';
 
 const WHEEL_STEP_THRESHOLD = 40;
@@ -171,7 +172,8 @@ function pressButton(ev: PointerEvent, player: Player, button: number): void {
     return;
   }
   controlSources.cursorClientPos = { x: ev.clientX, y: ev.clientY };
-  if (button in BUTTON_BITS) {
+  // The right button is Contour Lock, which takes the controls itself once it catches a line.
+  if (button in BUTTON_BITS && button !== 2) {
     takeControls();
   }
 
@@ -293,7 +295,7 @@ export function handleCanvasPointerLeave(): void {
 }
 
 export function handleCanvasWheel(ev: WheelEvent, player: Player): void {
-  if (!desktopMouseAllowed(player) || ev.deltaY === 0) {
+  if (isShortcut(ev) || !desktopMouseAllowed(player) || ev.deltaY === 0) {
     return;
   }
   ev.preventDefault();

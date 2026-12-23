@@ -49,7 +49,6 @@ import { readGameState } from './probe.mjs';
 import { layoutFor, STAGE_ORIGIN, scenarios } from './scenarios.mjs';
 import { Session } from './session.mjs';
 import { DEFAULT_CHECKOUT, DEFAULT_SEED } from './stack.mjs';
-import { Probe } from './probe-stall.mjs';
 import { note, SteppedClock, steppedPage, steppedSession } from './stepped-clock.mjs';
 import { installPageClock } from './stepped-page.mjs';
 import {
@@ -151,18 +150,14 @@ class SteppedPilot extends Pilot {
       ...(isMobile ? { screenOrientation: { angle: 0, type: 'portraitPrimary' } } : {}),
     });
     this.cdp = steppedSession(session, clock);
-    if (recorded) {
-      this.probe = new Probe();
-      await this.probe.start(this.browser, this.realPage, session);
-    }
     this.shoot = async (format = 'png', quality = undefined) => {
-      const { data } = await this.probe.shoot(
-        {
+      const { data } = await answered(
+        session.send('Page.captureScreenshot', {
           format,
           ...(quality === undefined ? {} : { quality }),
           optimizeForSpeed: true,
-        },
-        clock.frame
+        }),
+        () => `Stalled at frame ${clock.frame}: Chromium took no picture`
       );
       return Buffer.from(data, 'base64');
     };
@@ -231,7 +226,7 @@ class SteppedSession extends Session {
   async open() {
     const { recorder, observerProfile, pilots, wingmanKits } = this.options;
     const { browser, executablePath } = await recorder.clock.track(
-      launchBrowser({ args: process.env.PROBE_PLAIN === '1' ? [] : ['--disable-frame-rate-limit', '--disable-gpu-vsync'] })
+      launchBrowser({ args: ['--disable-frame-rate-limit', '--disable-gpu-vsync'] })
     );
     this.browser = browser;
     this.executablePath = executablePath;

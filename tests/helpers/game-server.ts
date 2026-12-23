@@ -7,6 +7,8 @@ import { WebSocket } from 'ws';
 import { createServerInstance } from '../../server/createServer';
 import { legacyWorldDigest, migrateCooperativeWorld } from '../../server/world/cooperativeSchema';
 import { WorldStore } from '../../server/world/WorldStore';
+import { type ShipModuleId, withModule } from '../../shared/loadout';
+import type { EquipmentId, Position } from '../../shared-types';
 import { HANG_GUARD_MS } from './hang-guard';
 import { rock } from './rocks';
 import { worldHash } from './world-state';
@@ -56,6 +58,14 @@ export interface GameServer {
    * to stand where they are now.
    */
   driftRockThrough(pilotId: string): number;
+  /** Stands a pilot's ship at `position`, still parked if it was. */
+  place(pilotId: string, position: Position): void;
+  /** Gives a pilot a tool, as taking its equipment drop does. */
+  salvage(pilotId: string, tool: EquipmentId): void;
+  /** Runs a pilot's recharge out, as waiting for it does. */
+  recharge(pilotId: string): void;
+  /** Mounts a module on a docked or just launched pilot's ship, as the hangar does. */
+  refit(pilotId: string, module: ShipModuleId): void;
   /** Waits until the server has seen every page's sockets close. */
   pagesGone(): Promise<void>;
   close(): Promise<void>;
@@ -191,6 +201,29 @@ export async function serveGame(worldPath = ':memory:'): Promise<GameServer> {
         )
       );
       return Math.ceil(away / speed);
+    },
+    place(pilotId, position) {
+      const { playerMotion } = server.gameEngine;
+      if (
+        !playerMotion.placeActorForTesting(pilotId, position, server.gameEngine.getServerTime())
+      ) {
+        throw new Error(`No pilot ${pilotId} to place`);
+      }
+    },
+    salvage(pilotId, tool) {
+      server.gameEngine.updatePlayer(pilotId, { equipment: [tool] });
+    },
+    recharge(pilotId) {
+      server.gameEngine.updatePlayer(pilotId, { abilityCooldownFrames: 0 });
+    },
+    refit(pilotId, module) {
+      const pilot = server.gameEngine.getPlayer(pilotId);
+      const refused = pilot
+        ? server.gameEngine.refit(pilotId, withModule(pilot.loadout, module))
+        : `No pilot ${pilotId}`;
+      if (refused !== undefined) {
+        throw new Error(refused);
+      }
     },
     async pagesGone() {
       let hung = false;

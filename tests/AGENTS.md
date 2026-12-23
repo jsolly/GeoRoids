@@ -146,15 +146,17 @@ passes or fails the same way on every run and every machine:
   event's own `timeStamp`, which follows the machine's clock rather than `page.clock`, so no
   scenario uses one; the phone map scenario holds the radar button, which runs on the page's
   timers. Join and a desktop click need no page time. `joinAs`
-  skips the title's launch with Alt, a key no flight control reads, so joining fires nothing, and
-  runs inside `frames.act`, so each page's join and its acknowledgement of the joined world have
+  skips the title's launch with S, the brake, which hands the pilot their parked ship and neither
+  fires nor steers it, and runs inside `frames.act`, so each page's join and its acknowledgement of the joined world have
   reached the server before the next page joins. A
   dialog closing, a phone's long press and a heartbeat do need page time, so wait for them with
   `frames.until(ready, label, maxFrames)`, which plays frames until the page shows the result and
   fails after `maxFrames`, a bound taken from what it waits on (the radar's 500 ms hold is 30
   frames); never bound it with wall time. Read what a page's client sent and received from the page
   itself (`sentOnGameSockets`, `reportedHeadings`, `receivedOnGameSockets`), not from Playwright's
-  socket events, which reach the test later.
+  socket events, which reach the test later. A scenario about latency puts its page on a slower
+  connection with `delayGameSockets(page, ms)` once it has joined: each message then waits on the
+  page's held clock, so it lands on the same frame on every run.
 - The game page loads as `/?worldRenderer=canvas2d`, so every machine draws the world with the
   Canvas 2D twin and no scenario depends on a GPU, driver or software rasterizer; the WebGL2
   renderer has no browser scenario. A console or page error still fails the scenario: there is no

@@ -7,7 +7,7 @@ import {
   settlementRecipe,
 } from '../../../shared/economy';
 import { CIVIC_LOTS } from '../../../shared/furnaces';
-import { abilityCooldownFramesFor } from '../../../shared/shipAbilities';
+import { abilityRechargeLeft } from '../../../shared/shipAbilities';
 import { getShipKit } from '../../../shared/shipKits';
 import { haulerUtilityOf, scoutUtilityOf } from '../../../shared/shipUtilities';
 import type { AsteroidMaterial, HazardPhase, Position, ShipKitId } from '../../../shared-types';
@@ -97,6 +97,8 @@ export interface HudMarker {
   label: string;
   color: string;
   position: Position;
+  /** World radius of what stands there: a partner's hull, a furnace's ring. */
+  radius: number;
   distance: number;
 }
 
@@ -177,10 +179,10 @@ function hazardEvent(phase: HazardPhase | undefined, now: number): HudEvent | nu
 const TONE_RANK: Record<HudTone, number> = { danger: 0, warning: 1, info: 2 };
 
 /**
- * A furnace as a pilot names it on the HUD: a foundation's own name ("East Furnace I") without the
- * builder's possessive the world label carries, so the tow line stays short and readable.
+ * A furnace as a pilot names it on the HUD, in the world and on the map: a foundation's own name
+ * ("East Furnace I"). Who built it stays in the build notice and the travel panel.
  */
-function furnaceShortName(id: string, name: string): string {
+export function furnaceShortName(id: string, name: string): string {
   return CIVIC_LOTS.find((lot) => lot.id === id)?.name ?? name;
 }
 
@@ -199,7 +201,6 @@ function towedMaterial(roids: readonly Roid[], id: string | null): AsteroidMater
 function readPilot(player: Player, roids: readonly Roid[]): HudPilot {
   const ship = player.ship;
   const kit = getShipKit(ship.kitId);
-  const cooldownFrames = abilityCooldownFramesFor(ship);
   const tool =
     kit.id === 'scout'
       ? SCOUT_UTILITY[scoutUtilityOf(ship)]
@@ -235,10 +236,7 @@ function readPilot(player: Player, roids: readonly Roid[]): HudPilot {
     alive: !ship.exploding && ship.health > 0,
     downed: Boolean(ship.downedUntil),
     toolName: tool.name,
-    abilityCooldown:
-      cooldownFrames > 0
-        ? Math.max(0, Math.min(1, ship.abilityCooldownFrames / cooldownFrames))
-        : 0,
+    abilityCooldown: abilityRechargeLeft(ship),
     abilityActive: ship.abilityActiveFrames > 0,
     tow,
   };
@@ -328,6 +326,7 @@ function readMarkers(
       label: member.name,
       color: member.color,
       position: player.ship.position,
+      radius: player.ship.r,
       distance: member.distance,
     });
   }
@@ -339,6 +338,7 @@ function readMarkers(
       label: furnaceShortName(hearth.id, hearth.name),
       color: HUD_INK.furnace,
       position: hearth.position,
+      radius: hearth.radius,
       distance: pilot.tow.distance,
     });
   }
@@ -417,5 +417,8 @@ export function readCrewReadout(
       `${member.name}, ${color === null ? '' : `${color}, `}${state}, ${formatRange(member.distance)} ${compassPoint(member.bearing)}`
     );
   }
-  return { hazard: hazardEvent(getWorldCampaign()?.hazard, now)?.text ?? null, crewmates };
+  return {
+    hazard: hazardEvent(getWorldCampaign()?.hazard, now)?.text ?? null,
+    crewmates,
+  };
 }

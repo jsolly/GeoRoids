@@ -11,12 +11,15 @@ const SHAKE_MS = 300;
 const FADE_MS = 320;
 /** Hits closer together than this add into one figure. */
 const MERGE_MS = 900;
+/** Only a blow that costs this share of the hull is worth stopping the pilot for. */
+const CALL_OUT_SHARE = 0.15;
 
 /**
- * The hull call-out: the moment you are hurt, a lit plate slams in at the top centre with what the
- * blow cost, a wide segmented gauge that burns away the lost cells, and the hull that is left as
- * one large figure. It leaves once the hits stop, except while the hull is critical, when it stays
- * and breathes. Its glass clears over a threat like any other panel.
+ * The hull call-out: a blow that takes a real share of the hull slams a lit plate in at the top
+ * centre with what it cost, a wide segmented gauge that burns away the lost cells, and the hull
+ * that is left as one large figure in the hull state's own color. Grazes stay on the ship, where
+ * their small number already tells the story. It leaves once the hits stop, except while the hull
+ * is critical, when it stays and breathes. Its glass clears over a threat like any other panel.
  */
 export class HullAlert {
   private health = Number.NaN;
@@ -38,7 +41,8 @@ export class HullAlert {
       this.hitAt = now;
     }
     this.health = pilot.health;
-    const wanted = now - this.hitAt < HOLD_MS || pilot.health / pilot.maxHealth < HULL_CRITICAL;
+    const heavy = this.lost / pilot.maxHealth >= CALL_OUT_SHARE && now - this.hitAt < HOLD_MS;
+    const wanted = heavy || pilot.health / pilot.maxHealth < HULL_CRITICAL;
     if (wanted) {
       if (Number.isNaN(this.shownAt)) {
         this.shownAt = now;
@@ -129,7 +133,8 @@ export class HullAlert {
     const pad = compact ? 12 : 16;
     const iconR = compact ? 9 : 11;
     const topY = rect.y + (compact ? 17 : 21);
-    const ink = hullInk(ratio);
+    // Pale while the hull is sound: a healthy green would argue with a red plate.
+    const ink = hullInk(ratio, '#FFF1F2');
     const alarm = critical ? HUD_INK.danger : '#FFE4E6';
     eventIcon(ctx, 'hull', rect.x + pad + iconR, topY, iconR * 0.8, HUD_INK.danger);
 
@@ -149,7 +154,7 @@ export class HullAlert {
 
     const textX = rect.x + pad + iconR * 2 + 8;
     const titlePx = compact ? 14.5 : 18;
-    const title = critical ? 'HULL CRITICAL' : 'HULL HIT';
+    const title = critical ? 'HULL CRITICAL' : 'HEAVY HIT';
     const titleWidth = drawValue(ctx, title, textX, topY, titlePx, alarm, 'left', 800);
     if (recent && this.lost >= 1) {
       const lost = `−${Math.round(this.lost)}`;

@@ -22,10 +22,10 @@ import { BROADCAST_EVERY_FRAMES } from '../../server/services/GameStateBroadcast
 import { AI_SHIPS } from '../../shared/aiShips';
 import { GAME, LASER, SHIP } from '../../shared/constants/gameplay';
 import { acceleratedContourVelocity, contourLockDistance } from '../../shared/contourLock';
-import { MAX_CATCH_UP_TICKS } from '../../shared/gameClock';
+import { GAME_TICK_MS, MAX_CATCH_UP_TICKS } from '../../shared/gameClock';
 import { sampleGradient, sampleHeight } from '../../shared/heightfield';
 import { STOCK_LOADOUT } from '../../shared/loadout';
-import { loadoutTurnSpeed } from '../../shared/loadoutStats';
+import { loadoutScanReach, loadoutTurnSpeed } from '../../shared/loadoutStats';
 import { createLogRecord, stringifyLogRecord } from '../../shared/logRecords';
 import { readTowEvent } from '../../shared/physics/towSpring';
 import { isTowCableUtility } from '../../shared/shipUtilities';
@@ -58,6 +58,8 @@ import { NetClock } from '../../src/network/prediction/netClock';
 import { type RockFrame, RockMotion } from '../../src/network/prediction/rockMotion';
 import { applyAsteroidRow } from '../../src/network/services/asteroidFieldSync';
 import { PlayerMotionReconciliation } from '../../src/network/services/PlayerMotionReconciliation';
+import { PresentationCamera } from '../../src/rendering/camera';
+import { scanViewZoom } from '../../src/rendering/playfieldCamera';
 import { HANG_GUARD_MS } from '../helpers/hang-guard';
 import { rock } from '../helpers/rocks';
 import { WireClient } from '../helpers/wire-client';
@@ -182,6 +184,9 @@ function failure(error: unknown): Error {
   return error instanceof Error ? error : new Error(String(error));
 }
 
+/** The commands a page numbers, so the pilot's row can say which the server has read (`toolAck`). */
+const TOOL_COMMANDS = new Set(['useAbility', 'setHaulerUtility', 'setScoutUtility']);
+
 /** A pilot's client: it decodes and acknowledges every frame, as the game page does. */
 class Pilot {
   readonly wire: WireClient;
@@ -192,6 +197,7 @@ class Pilot {
   /** Every furnace delivery the server announced, in order. */
   readonly deliveries: FurnaceDelivery[] = [];
   private readonly decoder = new SnapshotDecoder('live');
+  private toolSequence = 0;
   id = '';
   resumeToken = '';
 
@@ -258,8 +264,14 @@ class Pilot {
     }
   }
 
+  /** Sends a message as the game page does, which numbers each command that uses or changes a tool. */
   send(type: string, data: Record<string, unknown> = {}): void {
-    this.wire.send({ type, ...(this.id === '' ? {} : { id: this.id }), data });
+    const numbered = TOOL_COMMANDS.has(type) ? { toolSequence: ++this.toolSequence } : {};
+    this.wire.send({
+      type,
+      ...(this.id === '' ? {} : { id: this.id }),
+      data: { ...data, ...numbered },
+    });
   }
 
   /**
@@ -2091,6 +2103,42 @@ export function rockSpread(clients: readonly PredictingClient[], id: string): nu
     }
   }
   return widest;
+}
+
+/**
+ * A scanning pilot's screen of `width` by `height` CSS pixels, framed by the game's own camera
+ * (`PresentationCamera`, at the zoom a running scan pulls out to). `look` frames the next repaint
+ * and tells whether a point of the world is on the screen.
+ */
+export class ScanScreen {
+  private readonly camera = new PresentationCamera();
+
+  constructor(
+    private readonly ship: Ship,
+    private readonly width: number,
+    private readonly height: number
+  ) {}
+
+  look(): (point: Position) => boolean {
+    const { position, velocity, contourLock } = this.ship;
+    const { centerX, centerY, zoom } = this.camera.update(
+      {
+        x: position.x,
+        y: position.y,
+        vx: velocity.x,
+        vy: velocity.y,
+        cruiseSpeed: SHIP.MAX_VELOCITY,
+        locked: contourLock !== null,
+      },
+      GAME_TICK_MS,
+      this.width,
+      this.height,
+      scanViewZoom(loadoutScanReach(this.ship), this.width, this.height)
+    );
+    return (point) =>
+      Math.abs(point.x - centerX) <= this.width / 2 / zoom &&
+      Math.abs(point.y - centerY) <= this.height / 2 / zoom;
+  }
 }
 
 /** The newest frame `pilot`'s socket received. */

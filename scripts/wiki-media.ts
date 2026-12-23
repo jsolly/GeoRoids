@@ -609,6 +609,7 @@ function makeAbilityHost(kitId: ShipKitId, position: Position, angle = 0): Abili
     exploding: false,
     health: getShipKit(kitId).maxHealth,
     abilityCooldownFrames: 0,
+    abilityRechargeFrames: 0,
     abilityActiveFrames: 0,
 
     harpoonTargetId: null,

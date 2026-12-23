@@ -15,6 +15,7 @@ import type { Player } from '../entities/player/Player';
 import { PlayerManager } from '../entities/player/PlayerManager';
 import { HAULER_UTILITY } from '../entities/ship/haulerUtility';
 import { SCOUT_UTILITY } from '../entities/ship/scoutUtility';
+import { takeControls } from '../input/movementLock';
 import { ConnectionManager } from '../network/services/ConnectionManager';
 import { shouldUseTouchControls } from '../ui/viewportChrome';
 import { openGameOverlay } from './overlayState';
@@ -82,30 +83,32 @@ export function equipShipTool(
   if (ship.kitId === 'hauler' && isHaulerUtilityId(id)) {
     const changed = haulerUtilityOf(ship) !== id;
     if (changed) {
+      takeControls();
       playCue('ui-tick');
     }
     setHaulerUtilityOnHost(ship, id);
     if (network.isConnected) {
-      network.sendMessage({
+      network.sendTool((toolSequence) => ({
         type: 'setHaulerUtility',
         id: network.getLocalPlayerId() || player.id,
-        data: { utilityId: id },
-      });
+        data: { utilityId: id, toolSequence },
+      }));
     }
     return changed;
   }
   if (ship.kitId === 'scout' && isScoutUtilityId(id)) {
     const changed = scoutUtilityOf(ship) !== id;
     if (changed) {
+      takeControls();
       playCue('ui-tick');
     }
     setScoutUtilityOnHost(ship, id);
     if (network.isConnected) {
-      network.sendMessage({
+      network.sendTool((toolSequence) => ({
         type: 'setScoutUtility',
         id: network.getLocalPlayerId() || player.id,
-        data: { utilityId: id },
-      });
+        data: { utilityId: id, toolSequence },
+      }));
     }
     return changed;
   }

@@ -75,7 +75,11 @@ export interface GameEntity {
   explodeTime?: number;
   kitId: ShipKitId;
   abilityCooldownFrames: number;
+  /** The whole length of the running recharge (`startAbilityRecharge`). */
+  abilityRechargeFrames: number;
   abilityActiveFrames: number;
+  /** The last tool command read from this pilot's current socket, done or refused. */
+  toolAck: number;
 
   harpoonTargetId: string | null;
   harpoonLatchPos?: Position;
@@ -231,7 +235,9 @@ export class EntityManager {
       ...(ws ? { ws } : {}),
       kitId: DEFAULT_SHIP_KIT_ID,
       abilityCooldownFrames: 0,
+      abilityRechargeFrames: 0,
       abilityActiveFrames: 0,
+      toolAck: 0,
       harpoonTargetId: null,
       towCable: null,
       loadout: STOCK_LOADOUT,

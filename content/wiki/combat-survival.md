@@ -26,7 +26,7 @@ Hold Space or the left mouse button on desktop, or two fingers on mobile, then r
 
 ## Ricochet Court
 
-Meet at the cyan court northeast of Town Square for informal bank-shot duels; it stays marked on both maps before exploration. Its indestructible panels reflect lasers without changing their energy, while ships pass through safely. Banked shots can escape through the gaps and hurt anyone, with normal death and protection rules and no separate duel score.
+Meet at the cyan court northeast of Town Square for informal bank-shot duels; it stays marked on the universe map before exploration. Its indestructible panels reflect lasers without changing their energy, while ships pass through safely. Banked shots can escape through the gaps and hurt anyone, with normal death and protection rules and no separate duel score.
 
 ## Damage and protection
 
@@ -34,7 +34,7 @@ Hazards spill [cargo](/wiki/#loot-growth) before damaging your hull; with an emp
 
 ## Lives and respawn
 
-Death loses your carried points. You respawn at Town Square with restored health and brief protection; banked points, salvaged tools, and silk remain safe. Death also releases any tow and drops satellites. There are no lives or game over. An automatic reconnect after a brief disconnect skips spawn protection; entering again from the title parks your ship, out of harm, until your first input.
+Death loses your carried points. You respawn at Town Square with restored health and brief protection; banked points, salvaged tools, and silk remain safe. Death also releases any tow and drops satellites. There are no lives or game over. An automatic reconnect after a brief disconnect skips spawn protection; entering again from the title parks your ship, out of harm, until you first use its controls.
 
 ## Recovery
 

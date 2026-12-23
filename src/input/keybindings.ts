@@ -5,8 +5,10 @@ import type { Player } from '../entities/player/Player';
 import { worldFurnaces } from '../network/worldExploration';
 import { canvasManager } from '../rendering/canvasSurface';
 import { getOpenGameOverlay } from '../runtime/overlayState';
+import { isLaunchHoldOn } from '../ui/uiUtils';
 import { controlSources } from './controlSources';
 import { FirePress } from './firePress';
+import { takeControls } from './movementLock';
 import { pointerHeadingFromCenter, steeringTurn } from './pointerSteering';
 
 // Track pressed keys per-player to avoid cross-player/global interference (e.g., parallel tests)
@@ -26,6 +28,22 @@ export function getPressedKeysForPlayer(player: Player): Set<string> {
 
 const TURN_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'KeyA', 'KeyD']);
 const BRAKE_KEYS = new Set(['ArrowDown', 'KeyS']);
+const CONTOUR_LOCK_KEYS = new Set(['ShiftLeft', 'ShiftRight']);
+/** Every key the ship reads the moment it goes down: steering, brake, fire and the equipped tool. */
+const SHIP_KEYS = new Set([...TURN_KEYS, ...BRAKE_KEYS, 'Space', 'KeyE']);
+/**
+ * A pilot whose ship is still parked holds Shift, and has pressed nothing with it. Shift is also
+ * half of Shift+Tab and other shortcuts, so there it is Contour Lock only once it comes back up on
+ * its own; in flight it locks the moment it goes down.
+ */
+let loneShift = false;
+
+/** Every key pressed anywhere on the page comes here first: another key makes Shift its shortcut. */
+export function noteKeyPressed(ev: KeyboardEvent): void {
+  if (!CONTOUR_LOCK_KEYS.has(ev.code)) {
+    loneShift = false;
+  }
+}
 
 function isBraking(player: Player): boolean {
   if (controlSources.brakeHeld) {
@@ -86,9 +104,19 @@ function hopContourRelative(player: Player, kind: 'left' | 'right' | 'reverse'):
   return hopped;
 }
 
-/** Explicit lock controls discard steering that predates the new flight mode. */
+/**
+ * Every Contour Lock control (Shift, a right-click, the phone's Lock pad) ends here. One that can
+ * catch a contour lets a new pilot's parked ship go and locks on; one that cannot leaves it parked.
+ * Locking and releasing both discard steering that predates the new flight mode.
+ */
 export function togglePlayerContourLock(player: Player): boolean {
   const wasLocked = player.ship.contourLocked;
+  if (!wasLocked) {
+    if (player.ship.contourLockObstacle() !== null) {
+      return false;
+    }
+    takeControls();
+  }
   const active = player.ship.toggleContourLock();
   if (wasLocked !== active) {
     controlSources.pointerHeading = null;
@@ -204,6 +232,12 @@ export function keyDown(ev: KeyboardEvent, player: Player): void {
     return;
   }
 
+  // A key held down since before play, or one that belongs to a browser or system shortcut, is no
+  // move of the pilot's.
+  if (SHIP_KEYS.has(ev.code) && !ev.repeat && !ev.altKey && !ev.ctrlKey && !ev.metaKey) {
+    takeControls();
+  }
+
   if (player.ship.contourLocked) {
     if (ev.code === 'ArrowLeft' || ev.code === 'KeyA') {
       if (!ev.repeat) {
@@ -252,7 +286,12 @@ export function keyDown(ev: KeyboardEvent, player: Player): void {
     }
     case 'ShiftLeft':
     case 'ShiftRight':
-      if (!ev.repeat) {
+      if (ev.repeat) {
+        break;
+      }
+      if (isLaunchHoldOn()) {
+        loneShift = !ev.altKey && !ev.ctrlKey && !ev.metaKey;
+      } else {
         togglePlayerContourLock(player);
       }
       break;
@@ -281,6 +320,15 @@ export function keyDown(ev: KeyboardEvent, player: Player): void {
 export function keyUp(ev: KeyboardEvent, player: Player): void {
   // Update per-player pressed keys set
   getPressedKeysForPlayer(player).delete(ev.code);
+
+  if (CONTOUR_LOCK_KEYS.has(ev.code)) {
+    const alone = loneShift;
+    loneShift = false;
+    if (alone && isLaunchHoldOn() && player.ship.health > 0 && !player.ship.exploding) {
+      togglePlayerContourLock(player);
+    }
+    return;
+  }
 
   // Unified Space mining laser: quick tap fires one pulse; hold (>=220ms) releases charged beam.
   if (ev.code === 'Space') {

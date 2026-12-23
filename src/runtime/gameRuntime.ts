@@ -17,7 +17,6 @@ import {
 } from '../constants/user-preferences';
 import { EventLoop } from '../core/eventLoop';
 import { GameController } from '../core/gameController';
-import { InputManager } from '../core/services/InputManager';
 import { clientPerformance, mountPerformanceMetrics } from '../diagnostics/performanceMetrics';
 import { createPhoneCollector } from '../diagnostics/phoneCollector';
 import { PlayerManager } from '../entities/player/PlayerManager';
@@ -29,9 +28,9 @@ import {
   readActionControls,
 } from '../input/touchControls';
 import { ConnectionManager } from '../network/services/ConnectionManager';
-
 import { readStoredResumeName } from '../network/services/resumeCredential';
 import { canvasManager, type PlayfieldGeometry } from '../rendering/canvasSurface';
+import { crewCallsigns } from '../rendering/crewCallsigns';
 import type { StageArrival } from '../rendering/stage/stageScene';
 import { mountTitleStage } from '../rendering/stage/titleStage';
 import { resetCargoFullHint } from '../ui/cargoFullHint';
@@ -43,7 +42,7 @@ import {
 } from '../ui/fieldHint';
 import type { FurnaceSite, FurnaceTravelView } from '../ui/furnaceTravelMap';
 import { mountNetworkStatus, readNetworkStatus, subscribeNetworkStatus } from '../ui/networkStatus';
-import { isPlayViewOn, resetPlayView, setLaunchArrival, setLaunchHold } from '../ui/uiUtils';
+import { isPlayViewOn, resetPlayView, setLaunchArrival } from '../ui/uiUtils';
 import { mountUniverseMap, type UniverseMapController } from '../ui/universeMap';
 import { shouldUseTouchControls } from '../ui/viewportChrome';
 import { installGlobalErrorLogging } from '../utils/globalErrorLogging';
@@ -243,16 +242,20 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
         pilots: Object.freeze(
           ConnectionManager.getInstance()
             .getAllPlayers()
+            // The docked pilot is the source marker, so the chart places only the crew.
             .filter(
               (pilot) =>
-                pilot.botRole === undefined && pilot.ship.health > 0 && !pilot.ship.exploding
+                pilot.type !== 'local' &&
+                pilot.botRole === undefined &&
+                pilot.ship.health > 0 &&
+                !pilot.ship.exploding
             )
             .map((pilot) =>
               Object.freeze({
                 id: pilot.id,
                 name: pilot.name,
                 position: Object.freeze({ ...pilot.ship.position }),
-                local: pilot.type === 'local',
+                ink: crewCallsigns.colorOf(pilot.id, pilot.color),
               })
             )
         ),
@@ -343,33 +346,9 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
       },
       { signal: events.signal }
     );
-    // Play has the pilot, in a hull held still and out of harm since the join
-    // (`GameController.startGame`). Their first key or tap in play takes the controls: the one
-    // that skips the launch, or any later one. The launch ending is not input, however it ends,
-    // so a pilot who has touched nothing is never in a collision they did not steer into.
-    let releaseOnInput: AbortController | null = null;
-    cleanup.push(() => releaseOnInput?.abort());
-    const releaseHullOnInput = () => {
-      releaseOnInput?.abort();
-      const release = new AbortController();
-      releaseOnInput = release;
-      const takeControls = (event: Event) => {
-        // The key that pressed Enter Universe, still down, repeats into play.
-        if (event instanceof KeyboardEvent && event.repeat) {
-          return;
-        }
-        release.abort();
-        setLaunchHold(false);
-        InputManager.getInstance().updateMovementLock();
-      };
-      for (const type of ['keydown', 'pointerdown'] as const) {
-        window.addEventListener(type, takeControls, { capture: true, signal: release.signal });
-      }
-    };
     window.addEventListener(
       'gameStart',
       () => {
-        releaseHullOnInput();
         setLaunchArrival('flying');
         titleStage.arrive(readLaunchArrival, {
           steer: (view) => canvasManager.setLaunchView(view),
@@ -394,7 +373,6 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
         if (overlay !== null) {
           closeGameOverlay(overlay);
         }
-        releaseOnInput?.abort();
         setLaunchArrival(null);
         refitTitle();
         titleStage.resume(getSelectedShipKitId());

@@ -14,6 +14,7 @@ import type { ShipLoadout } from '../../../shared/loadout';
 import { SHIP_KIT_IDS } from '../../../shared/shipKits';
 import { boundedDiagnosticError } from '../../../shared/stateDiagnostics';
 import type { ShipKitId } from '../../../shared-types';
+import { isShortcut } from '../../input/shortcut';
 import { setPlayCovered } from '../../ui/uiUtils';
 import { logger } from '../../utils/Logger';
 import { releaseBitmap, resizeBitmap } from '../bitmapBudget';
@@ -298,8 +299,12 @@ export function mountTitleStage(
   };
 
   const skip = (event: Event) => {
-    // The key that pressed Enter Universe, still down, repeats: that is no new input.
-    if (readArrival !== null && !(event instanceof KeyboardEvent && event.repeat)) {
+    // The key that pressed Enter Universe, still down, repeats: that is no new input. Nor is a
+    // browser or system shortcut.
+    if (
+      readArrival !== null &&
+      !(event instanceof KeyboardEvent && (event.repeat || isShortcut(event)))
+    ) {
       hide();
     }
   };

@@ -583,7 +583,11 @@
       fallbackFocusTarget={() => (view.inPlay ? canvas : null)}
       restoreFocus={view.overlay === null}
     />
-    <FieldHints hints={view.hints} onactivate={startup.runtime.commands.activateHint} />
+    <FieldHints
+      hints={view.hints}
+      touch={touchControls}
+      onactivate={startup.runtime.commands.activateHint}
+    />
     {#if view.phone}<div hidden={view.overlay !== null}>
         <PhoneCollector
           view={view.phone}

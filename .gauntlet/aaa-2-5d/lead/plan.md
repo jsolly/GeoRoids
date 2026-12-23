@@ -156,14 +156,18 @@ Builders and critics act on these; the lead adopts the tools in `docs/asset-pipe
 - **Run the full test suite on GitHub:** `harness/remote/test-suite.sh CHECKOUT OUT`, in the background. Nine machines, 129 tests, under 3 minutes (2026-12-23), against timeouts and a queue here. Exit 0 means every part passed. Run only the one or two test files you are working on locally, through `gate-slot.sh`. Uncommitted edits are sent and become public.
 - **Install once per worktree.** `.cursor/install-app.sh` deletes and reinstalls every package each time, so nothing in that checkout can run meanwhile. Run it only in a new worktree or after the lockfile changes, and never in the lead checkout while others record from it. Node and the repo's tools are already on `PATH`; every other command and commit needs no setup line.
 
-## Restarted after the usage limit (2026-12-23 04:00)
+## Restarted after the usage limit (2026-12-23 14:00)
 
-Running agents were cut off at about 03:33 and start again with the same prompt. **Pick up the half-finished work; do not start over or discard it.** In your worktree read `git status`, `git diff` and the last commits first, keep what is sound, then finish the step. For a capture, check what is already in `captures/<piece>/<round>` and `blind/<piece>/<round>` and add only what is missing. End commit messages with `Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>` and the session line.
+Running agents were cut off between 11:42 and 11:58 and start again with the same prompt. The machine also restarted: **every stack, server and background job is gone; start your own again.** Files are all still there. **Pick up the half-finished work; do not start over or discard it.** In your worktree read `git status`, `git log` and `git diff` first, and your own scratch folder, keep what is sound, then finish the step. For a capture, check what is already in `captures/<piece>/<round>` and `blind/<piece>/<round>` and add only what is missing. End commit messages with `Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>` and the session line.
 
-- **Uncommitted work to pick up:** p1-floor r5 in `wt-p1-floor` and p15-title r4 in `wt-p15-title`.
-- **Built, waiting for a recording:** p3-rocks r4 (7be8561), p14-hud r4 (7e845d7), audio r8 (3de3dff). p2-ships r4 is recorded and waits for its critic. p16-hangar r4 (398a22f) needs its last checks.
-- **The joined game is GitHub's `gauntlet/aaa-2-5d` at 937f940**, newer than this checkout. Tool commands must carry `toolSequence` and player rows must carry `toolAck`: protocol v4 rejects messages without them. Handle this when you merge.
-- **Save unfinished work often**: commit what is sound, so the next cut-off loses little.
+- **Recordings no longer run on this machine.** `live-slot.sh` refuses `capture.mjs` and `stepped.mjs`: its queue had grown to an hour. Record on GitHub (`RECORDER.md` section 1; `--clip-seconds 4` for a quick look). The local slot is for playing by hand and short scripted probes.
+- **Uncommitted work in this checkout's harness** (`actions.mjs`, `probe.mjs`, `scenarios.mjs`: the `dodge` action and crash-warning reader) belongs to the p14-hud builder. Only that builder finishes and commits it.
+- **Restarted 19:05 after a usage limit and a machine restart.** Every local stack is gone: start your own again. Your work folder and scratch folder are as you left them: look there first and continue, do not start over. Next limit: about 22:00, reset at 00:00; commit finished steps as you go.
+- **Play and probe scripts run on GitHub** (`RECORDER.md` section 6): the local browser line refuses you when two jobs already wait.
+- **Disk is short (about 8 GB).** Delete your own finished takes and code copies now, by full path.
+- **"Do not push" in your task does not forbid GitHub recording.** John approved it: `remote.mjs run`, `play` and `capture` commit to throwaway `gauntlet/aaa-2-5d-capture-*` branches and nothing else. Record your own work there and look at it in motion before you hand it in. Only your piece branch and `gauntlet/aaa-2-5d` are off limits for pushes.
+- **The joined game is in `gauntlet/aaa-2-5d` since 15:45 (3de2bd6)**: round 4 of every piece, protocol v4 and the checked control fixes. Merge it into your branch when your work is sound, and resolve the clashes there: you know your own code best. Tool commands must carry `toolSequence` and player rows must carry `toolAck`: protocol v4 rejects messages without them. Handle this when you merge.
+- **Save unfinished work often**: commit what is sound, so the next cut-off (19:00) loses little.
 
 ## One owner for work two critics asked for (round 5, 2026-12-23)
 
@@ -186,11 +190,20 @@ A bare `npx biome` or `npx prettier` finds no settings here and silently uses it
 - **Health rings shout when nobody is hurt** (owner: HUD; ships and floor critics both said so in round 4). At full health hide the arc and the 100% label, or fade them to a thin faint line below hull brightness, on every ship. One rule in the HUD branch; the ships and floor branches must not each write their own.
 - **The hangar's cargo preview shows a heaped ore pod when the hold is empty** (owner: hangar). At 0 / 500 the pod must look empty, and fill as ore comes in.
 
+- **Title rocks are plainer than the rocks in play** (owner: rocks, with the title's stage). The menu's drifting rocks are flat facets without veins; the purple ones are the weakest objects on that screen. Share the play material once round 5 of the rocks settles.
+
+Found by the check of the joined controls (2026-12-23 15:40). Owner in brackets; fix on top of 3de2bd6:
+
+- **Name plates hidden on phones** (HUD). The crew rescue panel (`src/components/game/CrewControls.svelte`) is missing from the `HudPanels` list in `src/rendering/hud/hudLayout.ts`, so at 740x360 and 844x390 it covers plates in 8 to 12 of 12 positions. Hints keep one 44 px strip clear, but wrap to two lines (60 px) or stack in pairs ("You need 1,450 more points...", "Cargo full..." beside a dark furnace) and hide a plate at all four phone sizes.
+- **A notice covers most of the event line** on portrait phones: "Meteor sh" (HUD).
+- **"Orion delivered metal acquired"** (HUD): `src/core/gameController.ts` line 407 passes a full sentence to `setPickupMessage`, which adds "acquired".
+- **"Scene frame full"** (floor): a phone at 390x844 near Northeast Furnace I drops 2,372 floor lines, and a one-minute phone play dropped 5,865. The error is right to be loud; the floor must fit its budget.
+- **Contour Lock pressed just after a bump on a slow connection** (physics): the lock starts, then drops when the bump's damage message arrives. Within 0.1 s of the hit at 80 ms each way, and 0.4 s at 200 ms.
+
 ## Open faults seen in the joined round-3 game (2026-12-22)
 
 Each piece's next build fixes its own rows, then deletes them here.
 
-- **HUD:** an off-screen beacon draws over a crewmate who is still on screen; the "Enter" prompt covers the STORE sign and name tags; the "Town Square" label prints over ships; "1.0 km" sits outside the radar bezel and "670 m" runs into its rim on phones; the Town Square panel and Hangar button still use the plain dark style.
 - **Hangar:** with a slot selected, the tabs and the "Docked at" line are unreadable over the bright ship and floor lettering; on phones the Close button takes its own row and leaves an empty band.
 - **Title and launch:** ENTER UNIVERSE is cut off at 1280x720, 360x640 and 844x390.
 - **Rocks:** the Canvas 2D twin draws thicker white rims than WebGL2; facet boundaries inside rocks step by one pixel on phones.

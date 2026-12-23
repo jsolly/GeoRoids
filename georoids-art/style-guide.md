@@ -177,8 +177,10 @@ about 30 ms there is no hold. Then it shatters: a brief additive spark no wider
 than the rock, a glow in its mineral, 15–30 faceted shards of mixed sizes in its
 own mineral (two or three big chunks parting to separate sides, many splinters), thrown from points across the
 body with its velocity and spin plus a kick that is faster for smaller pieces,
-tumbling and fading over 0.4–1.8 s, a dense spark burst, embers and a cloud of
-its mineral's dust that lingers 1–2 s, and a faint shockwave ring. Every part of the burst
+tumbling and fading over 0.4–1.8 s, billows of fire in the mineral's own color that
+well up between the shards and are gone within about half a second, a dense spark
+burst, embers and a cloud of its mineral's dust, lit and shaded in billows, that
+lingers 1–2 s, and a faint shockwave ring. Every part of the burst
 starts already in flight, so even the first frame that draws it, at any frame
 rate, shows scattered shards rather than a white blob. A rock under 32 units
 bursts as if it were that large, so a small one-shot rock still throws pieces

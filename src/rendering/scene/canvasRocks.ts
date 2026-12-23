@@ -361,8 +361,9 @@ export class CanvasRocks {
     }
     const width = Math.max(pixel, surface.veinWidth * (0.8 + 0.4 * rock.damage) * rock.size);
     this.rims.stroke(ctx, surface.identity, [
-      [0.2, rimWide * 3],
-      [0.5, rimWide],
+      [0.06, rimWide * 3],
+      [0.1, rimWide * 1.8],
+      [0.45, rimWide],
     ]);
     this.burns.stroke(ctx, surface.veinColor, [
       [0.2, width * L.veinGlow],

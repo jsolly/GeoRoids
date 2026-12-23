@@ -152,6 +152,10 @@ function saturated(identity: Readonly<Rgb>): Rgb {
   return [identity[0] - grey + 0.08, identity[1] - grey + 0.08, identity[2] - grey + 0.08];
 }
 
+function scaled(color: Readonly<Rgb>, by: number): Rgb {
+  return [color[0] * by, color[1] * by, color[2] * by];
+}
+
 function dustOf(identity: Readonly<Rgb>, share: number): Rgb {
   return [
     SMOKE[0] * (1 - share) + identity[0] * share,
@@ -787,6 +791,32 @@ export class RockEffects {
       0,
       0
     );
+    // Billows of the mineral's own fire well up between the shards and are gone
+    // while they still fly; there are gaps between them, never one disk.
+    const billows = Math.min(12, 6 + Math.round(r / 18));
+    const fire = scaled(saturated(identity), 1.5);
+    const swirl = this.random() * Math.PI * 2;
+    for (let i = 0; i < billows; i++) {
+      const angle = swirl + (i + 0.6 * this.random()) * 2.4;
+      const from = r * (0.1 + 0.5 * this.random());
+      const speed = r * (0.5 + 1.5 * this.random());
+      const size = r * (0.24 + 0.2 * this.random());
+      this.particle(
+        frame,
+        PARTICLE_KIND.flash,
+        rock.x + Math.cos(angle) * from,
+        rock.y + Math.sin(angle) * from,
+        rock.vx * 0.7 + Math.cos(angle) * speed,
+        rock.vy * 0.7 + Math.sin(angle) * speed,
+        0.26 + 0.34 * this.random(),
+        size * 1.3,
+        size * 2.4,
+        fire,
+        0.75,
+        2.6,
+        this.spread()
+      );
+    }
     const sparks = Math.min(64, 26 + Math.round(r * 0.6));
     for (let i = 0; i < sparks; i++) {
       const angle = this.random() * Math.PI * 2;
@@ -854,7 +884,7 @@ export class RockEffects {
     puffs: number,
     strength: number
   ): void {
-    const tint = dustOf(mineralLook(rock.material).identity, 0.68);
+    const tint = dustOf(mineralLook(rock.material).identity, 0.8);
     const turn = this.random() * Math.PI * 2;
     for (let i = 0; i < puffs; i++) {
       // Spread round the rock in turn and out to its rim, so the cloud keeps gaps and billows.
@@ -864,6 +894,8 @@ export class RockEffects {
       const slow = i % 3 !== 0;
       const speed = slow ? 8 + r * (0.15 + 0.35 * this.random()) : 50 + r * (0.6 + this.random());
       const size = r * (slow ? 0.7 + 0.5 * this.random() : 0.55);
+      // Lit and shaded billows side by side give the cloud its volume.
+      const lit = 0.32 + 0.6 * this.random();
       this.particle(
         frame,
         PARTICLE_KIND.smoke,
@@ -874,7 +906,7 @@ export class RockEffects {
         (slow ? 1.2 : 0.7) + this.random() * 0.9,
         size * 0.55,
         size,
-        tint,
+        scaled(tint, lit),
         (slow ? 0.42 + 0.2 * this.random() : 0.3) * strength,
         1.6,
         this.spread()

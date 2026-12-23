@@ -259,9 +259,6 @@ function applyStage(stage) {
   };
 }
 
-/** The last is how 127.0.0.1 reads on a machine with IPv6, where the server listens on both. */
-const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
-
 const ROUTES = { '/harness/scene': applyScene, '/harness/stage': applyStage };
 
 function readJson(req) {
@@ -287,7 +284,7 @@ server.httpServer.on('request', (req, res) => {
     gameRoutes(req, res);
     return;
   }
-  if (req.method !== 'POST' || !LOOPBACK.has(req.socket.remoteAddress ?? '')) {
+  if (req.method !== 'POST' || !['127.0.0.1', '::1'].includes(req.socket.remoteAddress ?? '')) {
     res.writeHead(403).end();
     return;
   }

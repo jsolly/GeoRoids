@@ -6,7 +6,6 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import process from 'node:process';
 import { GAUNTLET_DIR } from './util.mjs';
-import { markVideo } from './video-clock.mjs';
 
 /**
  * Chromium flags. Headless Chromium here has no GPU: canvas, compositing and WebGL run on
@@ -227,11 +226,6 @@ function installAudioTap() {
       // reach a busy main thread hundreds of milliseconds after the recorder
       // began taking samples, which used to slide a whole clip's sound late.
       requestedEpoch: null,
-      // The context and its time at that call. The recorder holds what the context rendered
-      // from there on, and on a machine starting its sound device for the first time the
-      // context renders nothing until up to 0.8 s later; see `renderedFrom`.
-      context,
-      contextTime: null,
       sampleRate: context.sampleRate,
       mimeType: mimeType || recorder.mimeType,
     };
@@ -245,7 +239,6 @@ function installAudioTap() {
     });
     state.recordings.push(entry);
     entry.requestedEpoch = performance.timeOrigin + performance.now();
-    entry.contextTime = context.currentTime;
     recorder.start(1000);
   };
   const tapFor = (context) => {
@@ -294,15 +287,9 @@ function installAudioTap() {
       return result;
     },
   });
-  /** When the recording's first sample was rendered, by the context's own clock at the end. */
-  const renderedFrom = ({ context, contextTime }) =>
-    context.state === 'running'
-      ? performance.timeOrigin + performance.now() - (context.currentTime - contextTime) * 1000
-      : null;
   state.stop = async () => {
     const results = [];
-    const anchors = state.recordings.map(renderedFrom);
-    for (const [index, entry] of state.recordings.entries()) {
+    for (const entry of state.recordings) {
       if (entry.recorder.state !== 'inactive') {
         await new Promise((resolveStop) => {
           entry.recorder.addEventListener('stop', resolveStop, { once: true });
@@ -320,7 +307,6 @@ function installAudioTap() {
       results.push({
         startedEpoch: entry.startedEpoch,
         requestedEpoch: entry.requestedEpoch,
-        renderedEpoch: anchors[index],
         sampleRate: entry.sampleRate,
         mimeType: entry.mimeType,
         bytes: blob.size,
@@ -550,8 +536,5 @@ export async function openPage(browser, profile, { videoDir, storageKey } = {}) 
   const before = Date.now();
   const page = await context.newPage();
   const after = Date.now();
-  if (options.recordVideo) {
-    await markVideo(page);
-  }
   return { context, page, videoStartEpoch: (before + after) / 2, storageKey };
 }

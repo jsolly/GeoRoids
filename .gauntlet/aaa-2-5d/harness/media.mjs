@@ -2,7 +2,6 @@
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ensureDir, run } from './util.mjs';
-import { videoStart } from './video-clock.mjs';
 
 const PTS_TIME = /pts_time:([\d.]+)/u;
 const RMS_LEVEL = /RMS_level=(-?[\d.]+|-inf)/u;
@@ -39,21 +38,18 @@ export function probeStreams(file) {
 /**
  * Cut [startEpoch, endEpoch] out of the observer's recorded video and mux the page audio
  * aligned on wall-clock epochs into an H.264/AAC mp4. Returns details including offsets.
- * `videoStartEpoch` stands in for a recording whose own start cannot be measured.
  */
 export function muxClip({ video, videoStartEpoch, audio, startEpoch, endEpoch, out, workDir }) {
   ensureDir(workDir);
-  const videoEpoch = videoStart(video) ?? videoStartEpoch;
-  const clipStart = Math.max(0, (startEpoch - videoEpoch) / 1000);
+  const clipStart = Math.max(0, (startEpoch - videoStartEpoch) / 1000);
   const duration = Math.max(0.5, (endEpoch - startEpoch) / 1000);
   const args = ['-y', '-hide_banner', '-loglevel', 'error', '-ss', clipStart.toFixed(3), '-t'];
   args.push(duration.toFixed(3), '-i', video);
   const audioInputs = [];
   for (const [index, recording] of (audio?.results ?? []).entries()) {
-    // Anchor the sound where the page's audio clock says the first sample was rendered. Without
-    // it, the recorder's start() call: its 'start' event can arrive late on a busy page.
-    const anchorEpoch =
-      recording.renderedEpoch ?? recording.requestedEpoch ?? recording.startedEpoch;
+    // The recorder takes samples from its start() call; its 'start' event can
+    // arrive late on a busy page, so the call's epoch anchors the sound.
+    const anchorEpoch = recording.requestedEpoch ?? recording.startedEpoch;
     if (!(recording.base64 && anchorEpoch)) {
       continue;
     }
@@ -115,10 +111,7 @@ export function muxClip({ video, videoStartEpoch, audio, startEpoch, endEpoch, o
     out
   );
   run('ffmpeg', args);
-  // How far the page-open guess was from the recording's measured start; null when not measured.
-  const videoStartErrorMs =
-    videoEpoch === videoStartEpoch ? null : Math.round(videoEpoch - videoStartEpoch);
-  return { clipStart, duration, audioInputs: audioInputs.length, videoStartErrorMs };
+  return { clipStart, duration, audioInputs: audioInputs.length };
 }
 
 /** Integrated loudness, peaks, silence share and onset times for one media file's audio. */

@@ -128,6 +128,50 @@ function flightScene(layout, { ringRadius, count = 12, wingmen }) {
 }
 
 /**
+ * Hard turns by the whole crew, abreast and in step: wide U-turns each way, a snap reversal and a
+ * straight, firing ahead, inside a ring of rocks their shots reach. The judge of roll, hull light
+ * and exhaust in a turn.
+ */
+function carveScenario(observerKit, wingmanKits) {
+  return {
+    description: `The crew carves hard turns abreast and fires ahead, seen from a ${observerKit}.`,
+    observerKit,
+    wingmanKits,
+    stage: (layout) => {
+      const spread = layout.profile.followDistance;
+      const crew = {
+        observer: layout.at(0),
+        wingmen: [layout.at(-40, spread), layout.at(-40, -spread)],
+      };
+      return { ...crew, rocks: ring(crew.observer, 430, 9) };
+    },
+    steps: [
+      {
+        action: 'carve',
+        turns: [
+          [500, 0],
+          [1600, 112],
+          [500, 0],
+          [1600, -112],
+          [600, 0],
+          [650, 270],
+          [500, 0],
+          [1500, -120],
+          [800, 0],
+        ],
+        captures: [
+          { atMs: 1500, name: 'turn-a' },
+          { atMs: 3600, name: 'turn-b' },
+          { atMs: 5450, name: 'snap' },
+          { atMs: 7300, name: 'turn-c' },
+          { atMs: 8100, name: 'straight' },
+        ],
+      },
+    ],
+  };
+}
+
+/**
  * The sync run's scene (`sync.mjs`): the flight ring to ram and fly past, its centre 260 south
  * of the hauler, with the hauler's cargo at rest one throw north of it, so the tow hauls the
  * cargo south into the open middle of the ring, clear of the ring's rocks, on every profile.
@@ -206,15 +250,6 @@ function haulScene(layout, cargo, extra = []) {
 }
 
 /**
- * A rock a wingman mines for the whole clip without breaking it. It has to be metal: any other
- * mineral below the colossal size (90) breaks on its first bolt, whatever its health
- * (`takesManyLaserHits` in shared/asteroidScale.ts).
- */
-function wingRock(name, at, look = 0) {
-  return { name, material: 'metal', size: 26, look, health: 100_000, at };
-}
-
-/**
  * A miner at rest with its rock ahead, inside shooting range, and each wingman abreast of it
  * with a rock of its own straight ahead: their bolts fly parallel to the miner's, and their
  * rocks are too tough to break, so no debris reaches the miner's rock.
@@ -227,8 +262,15 @@ function mineScene(layout, ore) {
     wingmen: [layout.at(0, lane), layout.at(0, -lane)],
     rocks: [
       { name: 'ore', ...ore, at: layout.at(ahead) },
-      wingRock('left-wing', layout.at(ahead, lane)),
-      wingRock('right-wing', layout.at(ahead, -lane), 2),
+      { name: 'left-wing', material: 'ice', size: 26, health: 100_000, at: layout.at(ahead, lane) },
+      {
+        name: 'right-wing',
+        material: 'rubble',
+        size: 26,
+        look: 2,
+        health: 100_000,
+        at: layout.at(ahead, -lane),
+      },
     ],
   };
 }
@@ -470,6 +512,9 @@ export const scenarios = {
     ],
   },
 
+  'carve-scout': carveScenario('scout', ['hauler', 'scout']),
+  'carve-hauler': carveScenario('hauler', ['scout', 'hauler']),
+
   'contour-lock': {
     description:
       'Cruise over the contour floor, lock onto a contour, ride it with streamlines, release.',
@@ -653,6 +698,30 @@ export const scenarios = {
     ],
   },
 
+  'hud-spill': {
+    description:
+      'A laden pilot rams a rock: the crash call says what is at stake, the hold pays for the ' +
+      'blow and the hull does not, then a second rock takes the rest and starts on the hull.',
+    observerKit: 'scout',
+    pilots: 1,
+    stage: (layout) => ({
+      observer: layout.at(0),
+      cargo: 320,
+      rocks: [
+        { name: 'wall', material: 'metal', size: 40, health: 100_000, at: layout.at(460) },
+        { name: 'far', material: 'ice', size: 34, health: 100_000, at: layout.at(-420, 60) },
+      ],
+    }),
+    steps: [
+      { action: 'waitVulnerable' },
+      { action: 'capture', name: 'laden' },
+      { action: 'ram', rock: 'wall', captures: { impact: 'spill', after: 'spill-after' } },
+      { action: 'wait', ms: 1600 },
+      { action: 'ram', rock: 'far', captures: { impact: 'second', after: 'second-after' } },
+      { action: 'wait', ms: 1600 },
+    ],
+  },
+
   'hud-busy': {
     description:
       'HUD in a busy moment: the crew mines while a meteor shower counts down on the event line, ' +
@@ -820,18 +889,29 @@ function withCrew(name) {
     crewVariant: true,
     stage: (layout) => {
       const scene = solo.stage(layout);
-      // From where the observer starts: `deliver` lays itself out from Town Square.
-      const beside = layoutFor(layout.profile, scene.observer);
       const lane = layout.profile.touch ? 150 : 260;
       const back = -180;
       const ahead = back + 26 + layout.profile.standoff + 20;
       return {
         ...scene,
-        wingmen: [beside.at(back, lane), beside.at(back, -lane)],
+        wingmen: [layout.at(back, lane), layout.at(back, -lane)],
         rocks: [
           ...scene.rocks,
-          wingRock('left-wing', beside.at(ahead, lane)),
-          wingRock('right-wing', beside.at(ahead, -lane), 2),
+          {
+            name: 'left-wing',
+            material: 'ice',
+            size: 26,
+            health: 100_000,
+            at: layout.at(ahead, lane),
+          },
+          {
+            name: 'right-wing',
+            material: 'rubble',
+            size: 26,
+            look: 2,
+            health: 100_000,
+            at: layout.at(ahead, -lane),
+          },
         ],
       };
     },
@@ -841,7 +921,7 @@ function withCrew(name) {
     ],
   };
 }
-for (const name of ['tow', 'deliver', 'smash', 'take-damage']) {
+for (const name of ['tow', 'deliver', 'smash', 'take-damage', 'hud-spill']) {
   scenarios[`${name}-crew`] = withCrew(name);
 }
 

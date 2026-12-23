@@ -1,24 +1,57 @@
 {
-  "kind": "capture",
+  "kind": "run",
   "jobs": [
     {
-      "id": "phone-hud-rescue",
-      "profile": "phone",
-      "scenario": "hud-rescue",
-      "runner": "macos-15",
-      "minutes": 15
+      "id": "command-wide-carve-scout",
+      "case": "wide-carve-scout",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
     },
     {
-      "id": "phone-hud-downed",
-      "profile": "phone",
-      "scenario": "hud-downed",
-      "runner": "macos-15",
-      "minutes": 15
+      "id": "command-wide-carve-hauler",
+      "case": "wide-carve-hauler",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
+    },
+    {
+      "id": "command-phone-carve-scout",
+      "case": "phone-carve-scout",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
+    },
+    {
+      "id": "command-phone-carve-hauler",
+      "case": "phone-carve-hauler",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
+    },
+    {
+      "id": "command-wide-fly-cruise",
+      "case": "wide-fly-cruise",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
+    },
+    {
+      "id": "command-wide-mine",
+      "case": "wide-mine",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
+    },
+    {
+      "id": "command-phone-mine",
+      "case": "phone-mine",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
+    },
+    {
+      "id": "command-phone-fly-hauler",
+      "case": "phone-fly-hauler",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
     }
   ],
-  "stackArgs": [],
-  "captureArgs": [],
-  "drawCrew": false,
-  "askedAt": 1798064791876,
-  "target": "da829922a8b4970a00fce63ad317eafbee49ae50"
+  "collect": "sout",
+  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4",
+  "askedAt": 1798064834073,
+  "target": "532a3478d0031c72f38075eae57be0c7e0f4de91"
 }

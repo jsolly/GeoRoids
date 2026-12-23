@@ -6,7 +6,6 @@ import {
   existsSync,
   mkdirSync,
   readdirSync,
-  readFileSync,
   renameSync,
   writeFileSync,
 } from 'node:fs';
@@ -56,13 +55,6 @@ if (process.env.CACHE_HIT !== 'true') {
 if (process.platform === 'darwin') {
   if (spawnSync('ffmpeg', ['-version']).status !== 0) {
     sh('brew', ['install', '--quiet', 'ffmpeg']);
-  }
-  if (JSON.parse(readFileSync(new URL('request.json', import.meta.url), 'utf8')).kind === 'play') {
-    // The agents' scripts were written on Linux.
-    sh('brew', ['install', '--quiet', 'bash', 'coreutils', 'gnu-sed', 'flock']);
-    for (const name of ['coreutils', 'gnu-sed']) {
-      appendFileSync(process.env.GITHUB_PATH, `/opt/homebrew/opt/${name}/libexec/gnubin\n`);
-    }
   }
   useGraphicsCard();
 } else {

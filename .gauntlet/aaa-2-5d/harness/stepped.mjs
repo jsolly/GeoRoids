@@ -323,12 +323,22 @@ function readFrame() {
         of.set(bolt, window.__boltIds.next++);
       }
       if (bolt.explodeTime === 0) {
-        bolts.push([of.get(bolt), bolt.position.x, bolt.position.y]);
+        bolts.push([of.get(bolt), bolt.position.x, bolt.position.y, bolt.serverId ?? null]);
       }
     }
   }
+  if (network?.netClock && !window.__heard) {
+    window.__heard = [];
+    const clock = network.netClock;
+    const note = clock.noteSnapshot.bind(clock);
+    clock.noteSnapshot = (tick, ack) => {
+      window.__heard.push(tick);
+      note(tick, ack);
+    };
+  }
   return (
     state && {
+      heard: window.__heard?.splice(0),
       ship: [state.ship.x, state.ship.y, state.ship.angle, state.ship.health],
       players: state.players.map(({ name, x, y }) => [name, x, y]),
       rocks: state.rocks.map(({ id, x, y, health }) => [id, x, y, health]),
@@ -336,6 +346,32 @@ function readFrame() {
       clientTick: network?.netClock?.frame ?? null,
       cues: window.__harnessCues?.cues.length ?? 0,
     }
+  );
+}
+
+/**
+ * How each rock the wingmen were given to mine fared: the hits it took, the frames (counted from
+ * the clip's start) of the first and last, the longest wait between two, and when it broke.
+ */
+function readCrewMining(frames, steps) {
+  const targets = new Set(steps.flatMap((step) => (step.fire === true ? step.targets : []) ?? []));
+  return Object.fromEntries(
+    [...targets].map((name) => {
+      const health = frames.map((frame) => frame.staged[name]);
+      const hits = health.flatMap((now, at) => (at > 0 && now < health[at - 1] ? [at] : []));
+      const gaps = hits.slice(1).map((at, index) => at - hits[index]);
+      const broke = health.indexOf(undefined);
+      return [
+        name,
+        {
+          hits: hits.length,
+          firstHit: hits[0] ?? null,
+          lastHit: hits.at(-1) ?? null,
+          longestWait: Math.max(0, ...gaps),
+          broke: broke < 0 ? null : broke,
+        },
+      ];
+    })
   );
 }
 
@@ -434,7 +470,7 @@ class Recorder {
       return false;
     }
     this.firstFrame ??= frame;
-    this.frames.push({ frame, gameTime: world.gameTime, ...state });
+    this.frames.push({ frame, gameTime: world.gameTime, staged: world.staged, ...state });
     this.costs.push({
       inClip,
       total: performance.now() - started,
@@ -659,6 +695,7 @@ async function finishReport({ name, clipsDir, session, recorder, report }) {
     bytes: statSync(clip).size,
     decoded: decodedHashes(clip),
     motion: readMotion(recorder.frames),
+    crewMining: readCrewMining(recorder.frames, scenarios[name].steps),
     audio,
     cues: cues.cues.length,
   };

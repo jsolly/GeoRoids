@@ -232,6 +232,9 @@ export const actions = {
   },
 
   wingmen(ctx, step) {
+    for (const name of step.targets ?? []) {
+      stagedRockId(ctx, name);
+    }
     ctx.session.setWingmen({
       mode: step.mode ?? 'follow',
       fire: step.fire === true,
@@ -253,63 +256,6 @@ export const actions = {
       .then(() => true)
       .catch(() => false);
     return vulnerable ? {} : { achieved: false, reason: 'spawn protection never ended' };
-  },
-
-  /**
-   * Sit still until the HUD calls a crash (`UI.incoming`), hold for `holdMs` so the whole warning
-   * shows, then fly square to where it comes from until it has gone by, and settle; `times` over.
-   * Captures: `warned` as the call opens, `late` just before the turn, `dodged` after it.
-   */
-  async dodge(ctx, step) {
-    const observer = ctx.observer;
-    const captures = step.captures ?? {};
-    const points = [
-      'east',
-      'south-east',
-      'south',
-      'south-west',
-      'west',
-      'north-west',
-      'north',
-      'north-east',
-    ];
-    const from = async () => {
-      const words = await observer.page.locator(UI.incoming).textContent({ timeout: 1000 });
-      return points.indexOf(/from the ([a-z-]+)/u.exec(words ?? '')?.[1] ?? '');
-    };
-    let dodged = 0;
-    const deadline = Date.now() + (step.timeoutMs ?? 25_000);
-    while (dodged < (step.times ?? 1) && Date.now() < deadline) {
-      await observer.brake(true);
-      let point = -1;
-      while (point < 0 && Date.now() < deadline) {
-        point = await from().catch(() => -1);
-        await sleep(TICK_MS);
-      }
-      if (point < 0) {
-        break;
-      }
-      const first = dodged === 0;
-      await captureIf(ctx, first ? captures.warned : undefined);
-      await sleep(step.holdMs ?? 1300);
-      await captureIf(ctx, first ? captures.late : undefined);
-      const away = (point * Math.PI) / 4 + Math.PI / 2;
-      await observer.brake(false);
-      const end = Date.now() + (step.flyMs ?? 1900);
-      while (Date.now() < end) {
-        const state = await observer.state();
-        await observer.steerToward(state, {
-          x: state.ship.x + Math.cos(away) * 400,
-          y: state.ship.y + Math.sin(away) * 400,
-        });
-        await sleep(TICK_MS);
-      }
-      await captureIf(ctx, first ? captures.dodged : undefined);
-      dodged++;
-    }
-    await observer.brake(false);
-    const health = (await observer.state()).ship.health;
-    return dodged > 0 ? { dodged, health } : { achieved: false, reason: 'no crash was called' };
   },
 
   /** Free flight around a centre (self start or Town Square), with timed captures. */

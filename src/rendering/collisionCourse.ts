@@ -34,6 +34,8 @@ export interface CollisionThreat {
   seconds: number;
   /** The blow's weight in points of damage, before the hold takes its share. */
   cost: number;
+  /** The fastest this approach has closed since it was last priced, in world units per tick. */
+  closing: number;
   /** What it would take from this pilot as they are now. */
   readonly stakes: { ore: number; hull: number; downs: boolean };
   /** The HUD calls it out loud; every other threat is told by its arc and its glow alone. */
@@ -60,12 +62,14 @@ const CALL_ORE = 150;
 const CALL_CONFIRM_MS = 220;
 /** Damage doubles at a fixed speed, so a blow this close under it is told as the harder one. */
 const SPEED_MARGIN = 1.08;
+/** A price told on the way in stands until the pilot has shed this share of the closing speed. */
+const EASED_OFF = 0.12;
 /** Rocks that land this soon after the first are told as one blow. */
 const TOGETHER_SECONDS = 0.7;
 /** With less time than this left a call only talks over the blow: too late to steer. */
 const CALL_LEAST_SECONDS = 0.4;
 /** Two calls for rocks are at least this far apart. */
-const CALL_GAP_MS = 3500;
+const CALL_GAP_MS = 2000;
 /** Calls for cargo alone are this few in any such stretch; one that would down the pilot may add to them. */
 const CALLS_PER_WINDOW = 2;
 const CALL_WINDOW_MS = 18_000;
@@ -273,6 +277,7 @@ class CollisionCourse {
         r,
         seconds: 0,
         cost,
+        closing: 0,
         stakes: { ore: 0, hull: 0, downs: false },
         called: false,
         meet: { x: 0, y: 0 },
@@ -287,15 +292,25 @@ class CollisionCourse {
     const span =
       kind === 'meteor'
         ? WARNING_SECONDS.meteor
-        : cost >= HEAVY_THREAT
+        : threat.cost >= HEAVY_THREAT
           ? WARNING_SECONDS.crash
           : WARNING_SECONDS.knock;
     threat.position = body.position;
     threat.velocity = body.velocity;
     threat.r = r;
     threat.seconds = seconds;
-    threat.cost = cost;
-    price(threat, cost, local);
+    const closing = Math.hypot(
+      body.velocity.x - ship.velocity.x,
+      body.velocity.y - ship.velocity.y
+    );
+    if (closing < threat.closing * (1 - EASED_OFF)) {
+      threat.closing = closing;
+      threat.cost = cost;
+    } else {
+      threat.closing = Math.max(threat.closing, closing);
+      threat.cost = Math.max(threat.cost, cost);
+    }
+    price(threat, threat.cost, local);
     threat.meet.x = ship.position.x + ship.velocity.x * ticks;
     threat.meet.y = ship.position.y + ship.velocity.y * ticks;
     threat.urgency = Math.max(0, Math.min(1, 1 - seconds / span));

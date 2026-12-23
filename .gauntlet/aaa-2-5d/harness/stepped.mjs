@@ -192,17 +192,6 @@ class SteppedPilot extends Pilot {
         .then(() => this.recorder.join(this))
     );
     await this.page.locator('#start-game:not([disabled])').waitFor({ timeout: 90_000 });
-    // Loading takes real time, so whether its transitions (the switches taking their saved
-    // settings) are over by now is chance. They are over in every take's first frame.
-    await this.recorder.clock.track(
-      this.realPage.evaluate(() => {
-        for (const animation of document.getAnimations()) {
-          if (animation instanceof CSSTransition) {
-            animation.finish();
-          }
-        }
-      })
-    );
   }
 
   /** A tap lasts whole frames here; the page stamps each touch with the frame it lands on. */
@@ -236,11 +225,7 @@ class SteppedSession extends Session {
   async open() {
     const { recorder, observerProfile, pilots, wingmanKits } = this.options;
     const { browser, executablePath } = await recorder.clock.track(
-      // Never --disable-frame-rate-limit: with it Chromium (159) can stop drawing a page for good.
-      // Its next frame then waits for an answer to the last one, and a GPU that comes free at the
-      // wrong moment sends a frame with no time, which the browser drops unanswered. Every later
-      // picture of that page waits for ever, asked again or not.
-      launchBrowser({ args: ['--disable-gpu-vsync'] })
+      launchBrowser({ args: ['--disable-frame-rate-limit', '--disable-gpu-vsync'] })
     );
     this.browser = browser;
     this.executablePath = executablePath;
@@ -354,32 +339,6 @@ function readFrame() {
 }
 
 /**
- * How each rock the wingmen were given to mine fared: the hits it took, the frames (counted from
- * the clip's start) of the first and last, the longest wait between two, and when it broke.
- */
-function readCrewMining(frames, steps) {
-  const targets = new Set(steps.flatMap((step) => (step.fire === true ? step.targets : []) ?? []));
-  return Object.fromEntries(
-    [...targets].map((name) => {
-      const health = frames.map((frame) => frame.staged[name]);
-      const hits = health.flatMap((now, at) => (at > 0 && now < health[at - 1] ? [at] : []));
-      const gaps = hits.slice(1).map((at, index) => at - hits[index]);
-      const broke = health.indexOf(undefined);
-      return [
-        name,
-        {
-          hits: hits.length,
-          firstHit: hits[0] ?? null,
-          lastHit: hits.at(-1) ?? null,
-          longestWait: Math.max(0, ...gaps),
-          broke: broke < 0 ? null : broke,
-        },
-      ];
-    })
-  );
-}
-
-/**
  * What the recorded frames say about time: the world's steps, repeated pictures, and whether
  * each bolt flew as far in a frame as in the one before (its speed is its own: a bolt carries
  * its ship's). The page's own simulation counts its steps in `clientTick`.
@@ -474,7 +433,7 @@ class Recorder {
       return false;
     }
     this.firstFrame ??= frame;
-    this.frames.push({ frame, gameTime: world.gameTime, staged: world.staged, ...state });
+    this.frames.push({ frame, gameTime: world.gameTime, ...state });
     this.costs.push({
       inClip,
       total: performance.now() - started,
@@ -700,7 +659,6 @@ async function finishReport({ name, clipsDir, session, recorder, report }) {
     bytes: statSync(clip).size,
     decoded: decodedHashes(clip),
     motion: readMotion(recorder.frames),
-    crewMining: readCrewMining(recorder.frames, scenarios[name].steps),
     audio,
     cues: cues.cues.length,
   };

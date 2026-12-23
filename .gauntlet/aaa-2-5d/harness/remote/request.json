@@ -2,15 +2,15 @@
   "kind": "capture",
   "jobs": [
     {
-      "id": "phone-mine",
+      "id": "phone-hud-busy",
       "profile": "phone",
-      "scenario": "mine",
+      "scenario": "hud-busy",
       "runner": "ubuntu-24.04",
-      "minutes": 1
+      "minutes": 2
     }
   ],
   "stackArgs": [],
   "captureArgs": [],
   "drawCrew": false,
-  "target": "d8840df0e76df543fd94c8b2f1015e79bc325c55"
+  "target": "cca5d664957bf756606b1cc0f40966c29150a887"
 }

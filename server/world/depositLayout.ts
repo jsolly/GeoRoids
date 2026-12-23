@@ -95,18 +95,22 @@ function outline(material: AsteroidMaterial, random: RNGService): number[] {
 }
 
 /**
- * A drift that never crosses the clear ground round the launch point: a rock near it whose
- * straight path would enter that ground heads the other way instead.
+ * No rock near the launch point drifts across the clear ground round it: one whose straight path
+ * would enter that ground heads the other way instead. Runs once every rock has its place.
  */
-function driftClearOfLaunch(position: Position, velocity: Position, clear: number): Position {
-  const inward = position.x * velocity.x + position.y * velocity.y;
-  const speed = Math.hypot(velocity.x, velocity.y);
-  const passes = Math.abs(position.x * velocity.y - position.y * velocity.x) / speed;
-  return inward < 0 &&
-    passes < clear &&
-    Math.hypot(position.x, position.y) < DEPOSIT_FIELD.LAUNCH_CALM_OUTER
-    ? { x: -velocity.x, y: -velocity.y }
-    : velocity;
+function turnDriftersFromLaunch(rocks: AsteroidData[]): void {
+  for (const { position, velocity, size } of rocks) {
+    const inward = position.x * velocity.x + position.y * velocity.y;
+    if (
+      inward < 0 &&
+      Math.hypot(position.x, position.y) < DEPOSIT_FIELD.LAUNCH_CALM_OUTER &&
+      Math.abs(position.x * velocity.y - position.y * velocity.x) <
+        (DEPOSIT_FIELD.LAUNCH_CLEARANCE + size) * Math.hypot(velocity.x, velocity.y)
+    ) {
+      velocity.x = -velocity.x;
+      velocity.y = -velocity.y;
+    }
+  }
 }
 
 /** Keep intact pinball pockets off sector edges. */
@@ -285,11 +289,7 @@ export function sectorDeposits(seed: number, x: number, y: number): AsteroidData
       position,
       velocity: stationary
         ? { x: 0, y: 0 }
-        : driftClearOfLaunch(
-            position,
-            { x: Math.cos(direction) * speed, y: Math.sin(direction) * speed },
-            clear
-          ),
+        : { x: Math.cos(direction) * speed, y: Math.sin(direction) * speed },
       size,
       material,
       health,
@@ -304,6 +304,7 @@ export function sectorDeposits(seed: number, x: number, y: number): AsteroidData
   seedAsteroidPhenomena(rocks);
   placeReflectiveClusters(rocks, x, y);
   placeColossalDeposit(rocks, x, y, seed);
+  turnDriftersFromLaunch(rocks);
   if ((Math.abs(x) + Math.abs(y)) % 4 === 0) {
     const terrain = createHeightfield(seed, { radius: WORLD.radius });
     for (const rock of rocks) {

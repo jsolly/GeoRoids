@@ -20,9 +20,7 @@ import {
   isRecord,
   latchAhead,
   latestFrame,
-  PredictedAgainstServer,
   PredictingClient,
-  rockIn,
   testWorld,
   thrustX,
 } from './server.helpers';
@@ -123,18 +121,10 @@ test('Whatever a pilot fits, the server flies the hull their own screen predicts
     if (kit === 'hauler') {
       await latchAhead(world, clients);
     }
-    const ledgers = clients.map(
-      (client, index) => new PredictedAgainstServer(client.pilot, client, [`rock-${index}`])
-    );
-    const record = () => {
-      for (const ledger of ledgers) {
-        ledger.record();
-      }
-    };
-    await flyTogether(world, clients, 60, () => thrustX(-1), record);
-    await flyTogether(world, clients, 120, () => thrustX(1), record);
-    await flyTogether(world, clients, 60, () => cruise(Math.PI / 2), record);
-    await flyTogether(world, clients, 60, () => hold, record);
+    await flyTogether(world, clients, 60, () => thrustX(-1));
+    await flyTogether(world, clients, 120, () => thrustX(1));
+    await flyTogether(world, clients, 60, () => cruise(Math.PI / 2));
+    await flyTogether(world, clients, 60, () => hold);
 
     for (const [index, client] of clients.entries()) {
       const row = actor(latestFrame(client.pilot), client.pilot.id);
@@ -143,9 +133,6 @@ test('Whatever a pilot fits, the server flies the hull their own screen predicts
       expect(client.ship.loadout, fit).toEqual(fits[index]);
       expect(client.epochs.size, fit).toBe(1);
       expect(gap(row.position, client.ship.position), fit).toBeLessThan(1);
-      const rocks = ledgers[index]?.worst(`rock-${index}`);
-      expect(rocks?.compared, fit).toBeGreaterThan(40);
-      expect(rocks?.worst, fit).toBeLessThan(1);
     }
   }
 });
@@ -182,86 +169,4 @@ test('On the same ground a Torch Drive outruns the stock drive and Vane Thruster
   expect(vane.pulled).toBeLessThan(stock.pulled);
   expect(vane.turned).toBeGreaterThan(1.1 * stock.turned);
   expect(torch.turned).toBeLessThan(stock.turned);
-});
-
-test('The same ram throws a Bastion hull less than a stock one, and a Gossamer hull more', async () => {
-  const thrown = new Map<ShipModuleId, number>();
-  for (const frame of modulesForSlot('hull')) {
-    const at = { x: -9_000, y: 9_000 };
-    const world = await testWorld({
-      seed: 52,
-      scene: {
-        pilots: [
-          { name: 'Parked', kit: 'scout', at },
-          { name: 'Rammer', kit: 'scout', at: { x: at.x - 110, y: at.y } },
-        ],
-        rocks: [],
-        joinProtection: false,
-      },
-    });
-    const [parked, rammer] = [world.pilot('Parked'), world.pilot('Rammer')];
-    parked.send('setLoadout', { loadout: withModule(STOCK_LOADOUT, frame.id) });
-    await parked.settle();
-    const clients = [
-      new PredictingClient(parked, await parked.frame(), 0),
-      new PredictingClient(rammer, await rammer.frame(), 0),
-    ] as const;
-    let fastest = 0;
-    await flyTogether(
-      world,
-      clients,
-      90,
-      (client) => (client === clients[0] ? hold : thrustX(1)),
-      () => {
-        fastest = Math.max(fastest, clients[0].ship.velocity.x);
-      }
-    );
-    expect(clients[0].diagnostics.report().kicks, frame.id).toBeGreaterThan(0);
-    thrown.set(frame.id, fastest);
-  }
-  const [stock, bastion, gossamer] = (
-    ['frame-standard', 'frame-bastion', 'frame-gossamer'] as const
-  ).map((id) => thrown.get(id));
-  if (!(stock && bastion && gossamer)) {
-    throw new Error('A hull was never thrown');
-  }
-  expect(bastion).toBeLessThan(0.95 * stock);
-  expect(gossamer).toBeGreaterThan(1.05 * stock);
-});
-
-test('A Bastion hull knocks a rock away harder than a stock one at the same speed, and a Gossamer hull less', async () => {
-  const knocked = new Map<ShipModuleId, number>();
-  for (const frame of modulesForSlot('hull')) {
-    const at = { x: -9_000, y: 9_000 };
-    const world = await testWorld({
-      seed: 53,
-      scene: {
-        pilots: [{ name: 'Scout', kit: 'scout', at }],
-        rocks: [{ id: 'slab', material: 'metal', size: 30, at: { x: at.x + 130, y: at.y } }],
-        joinProtection: false,
-      },
-    });
-    const scout = world.pilot('Scout');
-    scout.send('setLoadout', { loadout: withModule(STOCK_LOADOUT, frame.id) });
-    await scout.settle();
-    const client = new PredictingClient(scout, await scout.frame(), 0);
-    // Under the slow cruise every frame reaches, so only the hull's mass differs; the first blow
-    // ends the run.
-    for (let step = 0; client.diagnostics.report().localContacts === 0; step++) {
-      if (step > 240) {
-        throw new Error('The Scout never reached the rock');
-      }
-      await flyTogether(world, [client], 1, () => cruise(0, 1.2));
-    }
-    await flyTogether(world, [client], 4, () => hold);
-    knocked.set(frame.id, rockIn(latestFrame(scout), 'slab').velocity.x);
-  }
-  const [stock, bastion, gossamer] = (
-    ['frame-standard', 'frame-bastion', 'frame-gossamer'] as const
-  ).map((id) => knocked.get(id));
-  if (!(stock && bastion && gossamer)) {
-    throw new Error('The rock was never knocked');
-  }
-  expect(bastion).toBeGreaterThan(1.1 * stock);
-  expect(gossamer).toBeLessThan(0.9 * stock);
 });

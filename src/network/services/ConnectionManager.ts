@@ -12,7 +12,6 @@ import {
   SHARED_GUEST_KEY_ERROR,
 } from '../../../shared/pilotResume';
 import { PLAYER_ID_MAX_BYTES, sanitizePlayerName } from '../../../shared/player';
-import { CONNECTION_STALE_TIMEOUT_MS } from '../../../shared/playerMotion';
 import { readReleaseId, releaseField } from '../../../shared/releaseId';
 import { setScoutUtilityOnHost } from '../../../shared/shipAbilities';
 import { applyShipKitToShip, DEFAULT_SHIP_KIT_ID, isShipKitId } from '../../../shared/shipKits';
@@ -112,6 +111,7 @@ import {
 } from './asteroidFieldSync';
 import {
   CONNECTION_HANDSHAKE_TIMEOUT_MS,
+  CONNECTION_STALE_TIMEOUT_MS,
   HEARTBEAT_INTERVAL_MS,
   isConnectionStale,
   JOIN_COMPLETION_TIMEOUT_MS,

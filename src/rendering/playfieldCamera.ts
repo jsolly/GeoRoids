@@ -19,19 +19,6 @@ export function widestViewZoom(width: number, height: number): number {
   return Math.max(width, height) / 2 / (VIEW_REACH * PLAYFIELD_CLOSE_SCALE);
 }
 
-/** Short side of the screen, in CSS pixels, that flight shows at one CSS pixel per world unit. */
-const FLIGHT_SHORT_SIDE = 720;
-const CLOSEST_FLIGHT_ZOOM = 1.4;
-
-/**
- * The zoom of plain flight. A larger screen draws the same stretch of the world bigger instead of
- * showing more of it, so your ship keeps its share of the picture and every desktop pilot sees
- * about as far ahead. Phones and small windows stay at 1.
- */
-export function flightZoom(width: number, height: number): number {
-  return Math.max(1, Math.min(CLOSEST_FLIGHT_ZOOM, Math.min(width, height) / FLIGHT_SHORT_SIDE));
-}
-
 /** Mineral Scan widens the view to the whole scanned disc plus this margin, where it can. */
 const SCAN_VIEW_MARGIN = 1.15;
 

@@ -8,7 +8,7 @@
 
 export const PARTICLE_FLOATS = 16;
 
-/** How a particle is drawn. Additive kinds add light; smoke darkens and occludes. */
+/** How a particle is drawn. Additive kinds add light; smoke and dust occlude. */
 export const PARTICLE_KIND = {
   /** Hot ball that cools from white through its color to ember red. */
   fire: 0,
@@ -22,6 +22,12 @@ export const PARTICLE_KIND = {
   ring: 4,
   /** Soft glow dot (engine wash, embers, muzzle glints). */
   glow: 5,
+  /**
+   * A billow of a broken rock's dust: it wells up glowing in its color, cools
+   * under the key light, and frays into gaps instead of turning see-through.
+   * Every body stands in front of it, so it never hides a danger.
+   */
+  dust: 6,
 } as const;
 export type ParticleKind = (typeof PARTICLE_KIND)[keyof typeof PARTICLE_KIND];
 
@@ -59,6 +65,20 @@ interface ParticleSpawn {
 export function particlePositionAt(x0: number, v0: number, drag: number, age: number): number {
   return drag > 0.001 ? x0 + (v0 * (1 - Math.exp(-drag * age))) / drag : x0 + v0 * age;
 }
+
+/** How `dust` burns, cools and frays over its life; both renderers read it. */
+export const DUST_LOOK = {
+  /** World height it hangs at: just over the floor, so every rock, shard, pickup and hull stands clear of it. */
+  height: 0.5,
+  /** Share of its life over which its glow dies. */
+  coolBy: 0.34,
+  glow: 1.9,
+  /** Brightness of its far and key sides. */
+  far: 0.22,
+  key: 1.25,
+  /** Share of its life at which it starts to fray. */
+  frayFrom: 0.14,
+} as const;
 
 /** Radians per second of a curling particle's sway. */
 const CURL_RATE = 7.5;

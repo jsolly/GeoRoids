@@ -1,5 +1,5 @@
 import { STEERING } from '../constants';
-import { canvasManager } from '../rendering/canvasSurface';
+import { PLAYFIELD_CLOSE_SCALE } from '../rendering/playfieldCamera';
 
 /** CSS-pixel offsets keep pointer steering stable across canvas backing resolutions. */
 export function pointerHeadingFromCenter(
@@ -7,8 +7,7 @@ export function pointerHeadingFromCenter(
   dy: number,
   hullRadius: number
 ): number | null {
-  return Math.hypot(dx, dy) <=
-    Math.max(STEERING.DEAD_ZONE_PX, hullRadius * canvasManager.presentedWorldScale())
+  return Math.hypot(dx, dy) <= Math.max(STEERING.DEAD_ZONE_PX, hullRadius * PLAYFIELD_CLOSE_SCALE)
     ? null
     : Math.atan2(-dy, dx);
 }

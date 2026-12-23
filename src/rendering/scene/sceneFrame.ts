@@ -23,7 +23,7 @@ export type ContourLayer = {
 /**
  * x, y, scale, angle | base, count, bank, lift | r, g, b, gloss | albedo, flash, glow, alpha |
  * depth bias, assembly spread, rim strength, hero (1: drawn in a full-resolution hero tile) |
- * cargo fill, cargo lamp, muzzle light, lost health | callsign r, g, b, engine level
+ * cargo fill, cargo lamp, muzzle light, unused | callsign r, g, b, engine level
  */
 export const MESH_ROW = 28;
 /** Where a mesh row keeps its rim strength. */
@@ -34,8 +34,6 @@ export const MESH_HERO = 19;
 export const MESH_CARGO = 20;
 /** Where a mesh row keeps the light its own guns throw on the hull (0..1). */
 export const MESH_MUZZLE = 22;
-/** Where a mesh row keeps a crew hull's lost health (0..1), burnt into its plating. */
-export const MESH_DAMAGE = 23;
 /** Where a mesh row keeps its callsign color, then the engine level (0..1) that lights its tail. */
 export const MESH_ACCENT = 24;
 /**
@@ -233,8 +231,6 @@ interface MeshLook {
   engine?: number;
   /** 0..1 light a shot just fired throws back on the nose. */
   muzzle?: number;
-  /** 0..1 lost health of a crew hull: it spreads scorch over the plating. */
-  damage?: number;
 }
 
 /** Add one lit model whose farthest solid point lands on radius `scale`, banked or level. */
@@ -278,7 +274,7 @@ export function pushMesh(
   d[o + MESH_CARGO] = look.cargo ?? 0;
   d[o + MESH_CARGO + 1] = look.cargoLamp ?? 1;
   d[o + MESH_MUZZLE] = look.muzzle ?? 0;
-  d[o + MESH_DAMAGE] = look.damage ?? 0;
+  d[o + 23] = 0;
   const accent = look.accent ?? look.identity;
   d[o + MESH_ACCENT] = accent[0];
   d[o + MESH_ACCENT + 1] = accent[1];
@@ -543,12 +539,10 @@ export const LINE_GLOW_ALPHA = 0.22;
  * heat, burning down through gold to orange as it cools.
  */
 export const RIBBON_LOOK = {
-  hazeFalloff: 1.9,
-  hazeGain: 1.3,
-  /** The core narrows from `hotFalloff` at full heat to `coreFalloff` as it cools. */
-  coreFalloff: 13,
-  hotFalloff: 4.6,
-  coreGain: 2.1,
+  hazeFalloff: 2.6,
+  hazeGain: 1.25,
+  coreFalloff: 12,
+  coreGain: 1.7,
   core: [1, 0.84, 0.5] as Rgb,
   coolCore: [1, 0.36, 0.06] as Rgb,
 } as const;

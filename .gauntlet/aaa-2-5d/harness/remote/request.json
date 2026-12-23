@@ -1,35 +1,16 @@
 {
-  "kind": "play",
+  "kind": "run",
   "jobs": [
     {
-      "id": "play",
-      "runner": "ubuntu-24.04",
-      "minutes": 15
+      "id": "command-desktop-b",
+      "case": "desktop-b",
+      "runner": "macos-15",
+      "minutes": 45
     }
   ],
-  "port": null,
+  "stack": true,
   "stackArgs": [],
-  "command": "'bash' 'go.sh' 'l5' 'move'",
-  "askedAt": 1798060848647,
-  "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p2r6/tool",
-    "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/p2r6/tool"
-    ],
-    "links": [
-      [
-        "/home/user/wt-p2-ships",
-        "."
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ]
-    ]
-  },
-  "target": "ff31b6a5915b5bb3d5c5169f552de0baca06ceac with uncommitted edits"
+  "collect": "pout",
+  "command": "bash .gauntlet/aaa-2-5d/harness/playset.sh",
+  "target": "217718a88ef695a04765b701ebf12cb0e1a188ae"
 }

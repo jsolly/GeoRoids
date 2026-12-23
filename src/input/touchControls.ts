@@ -183,8 +183,24 @@ export function readTouchControlDiagnostics(): TouchControlDiagnostics {
     liveTouches: live.size,
   };
 }
+/** Why the Lock pad does nothing now, as its label ends; null when a tap locks on or releases. */
+function contourLockIssue(p: Player | null): string | null {
+  const obstacle = p?.ship.contourLockObstacle() ?? null;
+  if (p === null || obstacle === 'destroyed') {
+    return ' while the ship is destroyed';
+  }
+  if (getOpenGameOverlay() !== null) {
+    return ' while a menu is open';
+  }
+  if (p.ship.contourLocked || obstacle === null) {
+    return null;
+  }
+  if (obstacle === 'rock') {
+    return ' until the ship is clear of a rock';
+  }
+  return obstacle === 'not-free' ? ' until the ship flies freely' : ': approach a contour';
+}
 export function readActionControls(p: Player | null): ActionControlsView {
-  const alive = p !== null && p.ship.health > 0 && !p.ship.exploding;
   const ability = p
     ? readAbilityChrome(p.ship)
     : {
@@ -197,6 +213,7 @@ export function readActionControls(p: Player | null): ActionControlsView {
         energy: 0,
       };
   const locked = Boolean(p?.ship.contourLocked);
+  const lockIssue = contourLockIssue(p);
   const actionsLive = flightActionActive();
   const toolCycle = readToolCycleNotice();
   return {
@@ -209,16 +226,14 @@ export function readActionControls(p: Player | null): ActionControlsView {
     },
     contourLock: {
       label: locked ? 'RELEASE LOCK' : 'CONTOUR LOCK',
-      name: locked
-        ? 'Release lock'
-        : !alive
-          ? 'Contour Lock unavailable while the ship is destroyed'
-          : (p?.ship.canLockContour() ?? false) === false
-            ? 'Contour Lock unavailable: approach a contour'
+      name:
+        lockIssue !== null
+          ? `Contour Lock unavailable${lockIssue}`
+          : locked
+            ? 'Release lock'
             : 'Contour Lock: lock onto the nearest contour',
       active: locked,
-      disabled:
-        !alive || getOpenGameOverlay() !== null || !(locked || (p?.ship.canLockContour() ?? false)),
+      disabled: lockIssue !== null,
       pressed: contourPressed,
     },
     braking: controlSources.brakeHeld,
@@ -566,8 +581,7 @@ export function mountTouchActionControls(elements: TouchActionElements): () => v
     elements.contourLock,
     () => {
       const p = player();
-      if (p && !readActionControls(p).contourLock.disabled) {
-        takeControls();
+      if (p && contourLockIssue(p) === null) {
         togglePlayerContourLock(p);
       }
     },

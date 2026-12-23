@@ -82,7 +82,7 @@ export class CooperativeContourBridges {
     const to = { ...from };
     const field = getTerrainField();
     for (let step = 0; step < 8; step++) {
-      const gradient = sampleGradient(field, to.x, to.y, 0.25);
+      const gradient = sampleGradient(field, to.x, to.y);
       const squared = gradient.x ** 2 + gradient.y ** 2;
       if (squared < 1e-16) {
         return;

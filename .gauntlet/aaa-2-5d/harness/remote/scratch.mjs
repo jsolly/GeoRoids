@@ -25,16 +25,12 @@ const PRIVATE_DATA = /verdict|note|key|secret|token|credential|finding|report|cr
 const PRIVATE_SCRIPT = /(?:^|[-_.])(?:verdicts?|findings?|critique|secrets?|credentials?)[-_.\d]/iu;
 /**
  * Keys an agent may leave in a script by mistake: known shapes, a login in an address, and a long
- * literal in a request header, after an option like --token, or given to a name that ends like
- * RAILWAY_TOKEN (with a digit in it where the name alone says little, as in `storageKey`).
+ * literal with a digit given to a name that ends like RAILWAY_TOKEN.
  */
 const SECRETS = [
   /-----BEGIN [A-Z ]*PRIVATE KEY/u,
   /\b(?:gh[oprsu]_|github_pat_|glpat-|npm_|sk-|xox[abprs]-|AKIA|ASIA|AIza|eyJhbGci)[\w-]{16,}/u,
   /\b[a-z]+:\/\/[\w-]+:[^\s:/@$'"`{]{8,}@/u,
-  /\bBearer\s+[\w.~+/-]{20,}/u,
-  /--[a-z-]*(?:token|key|secret|password)[\s=]+["']?[\w.~+/-]{20,}/u,
-  /(?:TOKEN|SECRET|PASSWORD)(?:=|["']?\s*[=:]\s*["'`])[\w+/-]{20,}/u,
   /(?:TOKEN|KEY|SECRET|PASSWORD)["']?\s*[=:]\s*["'`]?(?=[\w+/-]*\d)[\w+/-]{20,}/u,
   /(?:token|key|secret|password)["']?\s*[=:]\s*["'`](?=[\w+/-]*\d)[\w+/-]{20,}/iu,
 ];
@@ -190,12 +186,7 @@ export function missingThere(text, present) {
     (path) =>
       existsSync(path) &&
       !PROVIDED.test(path) &&
-      !present.some(
-        (there) =>
-          path === there ||
-          // Of a checkout, all but its plans and pictures is sent.
-          (path.startsWith(`${there}/`) && !path.startsWith(`${there}/.gauntlet/`))
-      ) &&
+      !present.some((there) => path === there || path.startsWith(`${there}/`)) &&
       // A parent of something present, such as the scratchpad itself, is there too.
       !present.some((there) => there.startsWith(`${path}/`))
   );

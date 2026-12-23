@@ -22,6 +22,7 @@
 import type { CueId } from './cues';
 import { isMusicThreatActive } from './musicThreat';
 import { isRouteMusicActive } from './routeMusic';
+import { LAUNCH_SWELL_SECONDS, SCORE_BAR_SECONDS } from './soundBank';
 
 /** [level reached, seconds held at that level] when the pilot hears the cue nearby. */
 const CUE_ENERGY: Partial<Record<CueId, readonly [number, number]>> = {
@@ -79,6 +80,13 @@ let railRiding = false;
 let nearbyPilots = 0;
 /** The launch is in flight: from Enter Universe until it sets the ship down in play. */
 let launchFlying = false;
+let launchedAt = 0;
+/**
+ * A launch that lands on time flies on the pulse. One a slow machine or a late server holds in
+ * the air past this long after the click (ms) brings the drums and lead in, so the wait still drives.
+ */
+const LAUNCH_LATE_MS = (LAUNCH_SWELL_SECONDS + 1.5 * SCORE_BAR_SECONDS) * 1000;
+const LAUNCH_LEVEL = { onTime: 0.36, late: 0.8 } as const;
 /** 0..1 how near a contact the pilot can see coming is: cargo about to strike or be swallowed, the hull about to ram, a bolt about to break a rock. */
 let approach = 0;
 /** The bolt or the cargo is gone from the drawn world up to this long (ms) before the break it caused arrives. */
@@ -242,8 +250,11 @@ export function readMusicIntensity(now = performance.now()): number {
     const step = Math.round(towLoad / TOW_LOAD_STEP) * TOW_LOAD_STEP;
     levels.push(TOW_FLOOR + TOW_RANGE * step);
   }
-  if (isRouteMusicActive() || launchFlying || railRiding) {
+  if (isRouteMusicActive() || railRiding) {
     levels.push(0.36);
+  }
+  if (launchFlying) {
+    levels.push(now - launchedAt < LAUNCH_LATE_MS ? LAUNCH_LEVEL.onTime : LAUNCH_LEVEL.late);
   }
   if (isMusicThreatActive()) {
     levels.push(1);
@@ -257,10 +268,12 @@ export function readMusicIntensity(now = performance.now()): number {
 /**
  * Enter Universe: the pulse comes in under the launch swell and carries the dive, so the score
  * the ignition starts is already driving rather than cruising. It lasts until the landing,
- * however long a slow machine or a late server answer keeps the ship in the air.
+ * however long a slow machine or a late server answer keeps the ship in the air
+ * (`LAUNCH_LATE_MS`).
  */
-export function noteLaunch(): void {
+export function noteLaunch(now = performance.now()): void {
   launchFlying = true;
+  launchedAt = now;
   onJump?.(0);
 }
 

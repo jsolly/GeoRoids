@@ -429,7 +429,8 @@ swell's downbeat, the instant the launch ignites (`LAUNCH_SWELL_SECONDS` after
 the click), whether or not the server has answered the join yet; the score's
 stems swell in over about a second, so the hand-over has no gap, and a failed
 join brings the title theme back. The launch holds the score's intensity at the
-pulse (`noteLaunch`) until the ship is down, and the landing, one bar after the
+pulse (`noteLaunch`) until the ship is down, adding the drums and lead if a slow machine
+or a late server keeps it in the air more than half a bar past its landing, and the landing, one bar after the
 ignition (`LAUNCH_DONE`), brings the whole band in with the HUD (`landScore`): on the next half bar, a
 little hot, led in by the fill where there is a beat for it, held by the drums
 and lead for 8 s and eased back to a cruise over the bars after, so the launch

@@ -6,8 +6,8 @@
 //     [--cases desktop-perf,desktop-smash-crew]
 //
 //   --new, --old  two checkouts, each with a node_modules
-//   --cases       <desktop|phone>-perf is perf.mjs's crew flying the seeded world;
-//                 <profile>-<scenario> is any staged scene of scenarios.mjs
+//   --cases       <desktop|phone>-perf is perf.mjs's flight through the seeded world, by one pilot
+//                 alone; <profile>-<scenario> is any staged scene of scenarios.mjs, with its crew
 //
 // Nothing is filmed. Writes takes.json (every take, failed ones too) and comparison.md, which it
 // also prints. A software renderer is refused. Exits 1 when any take failed, never because the
@@ -89,14 +89,17 @@ function parseCase(id) {
   return { id, profile, scene };
 }
 
+/**
+ * One pilot, not perf.mjs's three: three pages in the full world keep all three cores of GitHub's
+ * Macs busy, and the measured one then ran anywhere from 14 to 35 frames a second.
+ */
 async function takePerf(profile, urls) {
   const result = await measureCase(profile, {
     ...urls,
-    pilots: 3,
+    pilots: 1,
     seconds: 20,
     warmupS: 6,
     headed: HEADED,
-    undrawnCrew: true,
   });
   if (result.error) {
     throw new Error(result.error);
@@ -124,7 +127,7 @@ async function takeScene(name, profile, urls, serverPort) {
     pilots: scenario.pilots ?? 3,
     outDir: null,
     headed: HEADED,
-    undrawnCrew: true,
+    lightCrew: true,
   });
   let summary;
   let pageErrors;
@@ -225,7 +228,7 @@ function crewLine(takes) {
     return 'Crew: none, one pilot alone.';
   }
   const shots = spreadOf(all.flatMap(({ crew }) => crew.shots));
-  return `Crew: ${crews[0]} more pilots, each a real game page of the same build, joined and flown by the harness, that skips only its drawing; each clicked to fire ${shots.low} to ${shots.high} times a take.`;
+  return `Crew: ${crews[0]} more pilots, each a real game page of the same build, joined and flown by the harness, that skips its drawing and runs at half the frame rate; each clicked to fire ${shots.low} to ${shots.high} times a take.`;
 }
 
 /** Takes in which a page reported an error, by build; takes.json holds the errors themselves. */

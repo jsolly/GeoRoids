@@ -186,7 +186,6 @@ export async function measureCase(name, options) {
     sound: options.sound,
     music: true,
     headed: options.headed,
-    undrawnCrew: options.undrawnCrew,
   });
   const result = {
     case: name,

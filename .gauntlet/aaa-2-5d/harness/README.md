@@ -717,32 +717,33 @@ node remote/remote.mjs run --checkout /home/user/wt-p3-rocks --beside gauntlet/a
   -- 'node "$HARNESS_DIR/frame-times.mjs" --new . --old "$BESIDE_DIR" --out times'
 ```
 
-`frame-times.mjs` plays both builds on one Mac, six times each (`--takes`) and
-taken turn about, and prints for each case the middle, lowest and highest take:
-frames a second, frame time p50, p95 and p99, longest frame, long page tasks and
-the page's own work a frame. `DIR/comparison.md` holds the tables and
-`DIR/takes.json` every take. Nothing is filmed.
+`frame-times.mjs` plays both builds on one GitHub Mac, taken turn about, six
+times each (`--takes`), and films nothing. For each case it prints the middle,
+lowest and highest take of each build: frames a second, frame time p50, p95 and
+p99, longest frame, long page tasks and the page's own work a frame.
+`DIR/comparison.md` holds the tables and `DIR/takes.json` every take.
 
-**What it proves:** whether one build is slower than the other. It says so only
-where every take of one build lies beyond every take of the other; when the
-takes overlap it says "no difference", because one build varies that much by
-itself.
+**What it proves:** that one build is slower than the other. It says so only
+where every take of one build lies beyond every take of the other. "None seen"
+does not prove the builds equal: the number beside it is the largest change
+these takes could have missed.
 
-**What it cannot tell you:** a player's frame rate. The numbers are those of a
-shared virtual Mac with three cores that also runs the server and the whole
-crew. It is no phone and no player's computer.
+**What it cannot tell you:** a player's frame rate. This is a virtual Mac with
+three cores that also runs the server and the crew. It is no phone and no
+player's computer.
 
-- The cases are `desktop-perf` (section 5's crew in the seeded world) and
-  `desktop-smash-crew` unless `--cases` names others: `desktop-` or `phone-`, then
-  `perf` or any staged scenario.
-- The other pilots are full game pages of the same build, flown by the harness as
-  in every capture. The report says how often they clicked to fire.
-- A frame that still fits in 16.7 ms looks the same however much work it holds, so
-  read "page work a frame" first: it moves before the frame rate does. Slower work
-  on the graphics card shows only once frames come late.
+- The cases are `desktop-perf` and `desktop-smash-crew` unless `--cases` names
+  others. `desktop-perf` and `phone-perf` are section 5's flight by **one pilot
+  alone**, because three full pages do not fit on this Mac. Any other case is a
+  capture profile and a staged scenario, with that scenario's crew.
+- The other pilots in a staged scene are real game pages of the same build, joined
+  and flown by the harness as in every capture. Nobody sees them, so they draw
+  nothing and run at half the frame rate. The report says how often each fired.
+- Read "page work a frame" first: it moves even while every frame still fits in
+  16.7 ms. Slower work on the graphics card shows only once frames come late.
 - It refuses to run without a graphics card, and exits 1 if any take failed. A
   difference is not a failure.
-- Two equal builds will still seem to differ now and then (about 1 case in 90, in
+- Now and then two equal builds will still seem to differ (about 1 case in 90, in
   a simulation). Run a surprising result again.
 
 ## Concurrency and worktrees

@@ -1,21 +1,19 @@
 // Film one rectangle of the screen into memory, then write it out.
 //
-//   screen-film <stream|input> x y width height pictures out.nv12
+//   screen-film x y width height pictures out.nv12
 //
 // Prints "ready" once pictures arrive. Any line on stdin ends the film: the last `pictures` of
 // them go to out.nv12 and one JSON line gives each one's wall-clock time in ms. macOS draws the
 // screen in its own process, so the filmed browser does no work for the film at all.
-// `stream` is ScreenCaptureKit, `input` the older AVCaptureScreenInput.
-import AVFoundation
 import CoreMedia
 import CoreVideo
 import Foundation
 import ScreenCaptureKit
 
 let arguments = CommandLine.arguments
-let numbers = arguments.dropFirst(2).prefix(5).compactMap { Int($0) }
-if arguments.count != 8 || numbers.count != 5 {
-  fatalError("screen-film <stream|input> x y width height pictures out.nv12")
+let numbers = arguments.dropFirst().prefix(5).compactMap { Int($0) }
+if arguments.count != 7 || numbers.count != 5 {
+  fatalError("screen-film x y width height pictures out.nv12")
 }
 let width = numbers[2]
 let height = numbers[3]
@@ -23,9 +21,7 @@ let capacity = numbers[4]
 let area = CGRect(x: numbers[0], y: numbers[1], width: width, height: height)
 let queue = DispatchQueue(label: "pictures", qos: .userInteractive)
 
-final class Film: NSObject, SCStreamOutput, SCStreamDelegate,
-  AVCaptureVideoDataOutputSampleBufferDelegate
-{
+final class Film: NSObject, SCStreamOutput, SCStreamDelegate {
   let size = width * height * 3 / 2
   let ring: UnsafeMutableRawPointer
   var times: [Double]
@@ -68,10 +64,6 @@ final class Film: NSObject, SCStreamOutput, SCStreamDelegate,
 
   func stream(_: SCStream, didStopWithError error: Error) { fail(error) }
 
-  func captureOutput(
-    _: AVCaptureOutput, didOutput buffer: CMSampleBuffer, from _: AVCaptureConnection
-  ) { take(buffer) }
-
   func write(to path: String) throws {
     FileManager.default.createFile(atPath: path, contents: nil)
     let file = try FileHandle(forWritingTo: URL(fileURLWithPath: path))
@@ -95,7 +87,6 @@ func fail(_ error: Error) -> Never {
 
 let film = Film()
 var stream: SCStream?
-let session = AVCaptureSession()
 
 func startStream() async throws {
   let content = try await SCShareableContent.excludingDesktopWindows(
@@ -119,37 +110,13 @@ func startStream() async throws {
   stream = made
 }
 
-func startInput() {
-  let input = AVCaptureScreenInput(displayID: CGMainDisplayID())!
-  let screen = CGDisplayBounds(CGMainDisplayID())
-  // This older API counts from the bottom of the screen.
-  input.cropRect = CGRect(
-    x: area.minX, y: screen.height - area.maxY, width: area.width, height: area.height)
-  input.minFrameDuration = CMTime(value: 1, timescale: 120)
-  input.capturesCursor = false
-  let output = AVCaptureVideoDataOutput()
-  output.videoSettings = [
-    kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
-  ]
-  output.alwaysDiscardsLateVideoFrames = false
-  output.setSampleBufferDelegate(film, queue: queue)
-  session.addInput(input)
-  session.addOutput(output)
-  session.startRunning()
-}
-
 Thread.detachNewThread {
   _ = readLine()
-  session.stopRunning()
   stream?.stopCapture { _ in }
   queue.sync {
-    do { try film.write(to: arguments[7]) } catch { fail(error) }
+    do { try film.write(to: arguments[6]) } catch { fail(error) }
   }
   exit(0)
 }
-if arguments[1] == "input" {
-  startInput()
-} else {
-  Task { do { try await startStream() } catch { fail(error) } }
-}
+Task { do { try await startStream() } catch { fail(error) } }
 dispatchMain()

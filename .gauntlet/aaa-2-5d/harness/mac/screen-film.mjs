@@ -3,12 +3,12 @@
 // screen (with-stack.sh sets it) and a headed browser.
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { openSync, readSync, writeFileSync } from 'node:fs';
+import { closeSync, openSync, readSync } from 'node:fs';
 import { join } from 'node:path';
 import process from 'node:process';
 import { createInterface } from 'node:readline';
 import { run, sleep } from '../util.mjs';
-import { holdWorker, muxFilm, startWorker, stopWorker } from './memory-film.mjs';
+import { holdWorker, muxFilm, startWorker, stopWorker } from './tab-film.mjs';
 import { slotPictures } from './slots.mjs';
 
 const SCREEN = { width: 1920, height: 1080 };
@@ -61,7 +61,7 @@ async function findPage(page, dir) {
   return { x: found.left, y: found.top, width, height };
 }
 
-export function screenRecorder(api) {
+export function screenRecorder() {
   let clipS = 8;
   let area = null;
   let camera = null;
@@ -82,7 +82,7 @@ export function screenRecorder(api) {
       camera = spawn(
         join(process.env.MAC_TOOLS, 'screen-film'),
         [
-          ...[api, area.x, area.y, area.width, area.height].map(String),
+          ...[area.x, area.y, area.width, area.height].map(String),
           ...[String(Math.ceil((clipS + 0.5) * 62)), frames],
         ],
         { stdio: ['pipe', 'pipe', 'inherit'] }
@@ -124,12 +124,12 @@ export function screenRecorder(api) {
           await once(encoder.stdin, 'drain');
         }
       }
+      closeSync(file);
       encoder.stdin.end();
       const [status] = await once(encoder, 'close');
       if (status !== 0) {
         throw new Error(`ffmpeg could not encode the screen's pictures: ${status}`);
       }
-      writeFileSync(join(dir, 'times.json'), JSON.stringify(times));
       const { picture: _picture, pictureBytes: _bytes, ...sound } = await stopWorker(page, {});
       const about = {
         ...sound,
@@ -139,8 +139,7 @@ export function screenRecorder(api) {
         pictures: kept.length,
         copies: counts,
       };
-      const recorder = api === 'input' ? 'screen-old' : 'screen';
-      return { ...about, file: await muxFilm(page, dir, recorder, about) };
+      return { ...about, file: await muxFilm(page, dir, 'screen', about) };
     },
   };
 }

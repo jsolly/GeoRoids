@@ -42,6 +42,7 @@ function thinkSlowly(hz) {
 function installCoast({ poseMs, shotMs }) {
   const last = { socket: null, update: null, shoot: null, shots: 0 };
   let coasting = false;
+  let heard = 0;
   window.WebSocket = class extends window.WebSocket {
     constructor(...args) {
       super(...args);
@@ -53,11 +54,7 @@ function installCoast({ poseMs, shotMs }) {
         event.stopImmediatePropagation();
         const head = event.data.slice(0, 200);
         const sequence = head.startsWith('{"type":"snapshot"') && /"sequence":(\d+)/u.exec(head);
-        if (sequence) {
-          super.send(
-            JSON.stringify({ type: 'snapshotAck', data: { sequence: Number(sequence[1]) } })
-          );
-        }
+        heard = sequence ? Number(sequence[1]) : heard;
       });
     }
 
@@ -74,6 +71,7 @@ function installCoast({ poseMs, shotMs }) {
   window.__crewShots = () => last.shots;
   window.__coast = () => {
     coasting = true;
+    document.documentElement.style.display = 'none';
     for (let id = setTimeout(() => undefined, 0); id > 0; id--) {
       clearTimeout(id);
     }
@@ -89,6 +87,14 @@ function installCoast({ poseMs, shotMs }) {
       }
       socket.send(JSON.stringify({ ...update, data }));
     }, poseMs);
+    // The server holds new snapshots back until the last ones are acknowledged: a page that
+    // reads none of them asks for two a second, not every one.
+    setInterval(() => {
+      if (heard > 0) {
+        socket.send(JSON.stringify({ type: 'snapshotAck', data: { sequence: heard } }));
+        heard = 0;
+      }
+    }, 500);
     if (shoot) {
       setInterval(() => {
         const data = { ...shoot.data, requestId: crypto.randomUUID() };

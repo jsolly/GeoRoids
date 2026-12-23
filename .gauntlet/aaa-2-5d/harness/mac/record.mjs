@@ -1,7 +1,7 @@
 // Play a harness scene live on this machine's graphics card and film it at 60 frames a second.
 //
 //   node mac/record.mjs --out DIR [--client-port 4310] [--scenario mine-damage]
-//     [--profile desktop|phone] [--recorder memory|tab|canvas|playwright|jpeg|none] [--clip-s 8]
+//     [--profile desktop|phone] [--recorder screen|tab|none] [--clip-s 8]
 //     [--render-dpr 2] [--mbps 40] [--scale 2] [--pilots N] [--crew light|small|usual]
 //     [--flags 'chromium-flag another=1'] [--crew-flags '...'] [--one-browser] [--same-rank]
 //     [--headless] [--stamp] [--trace]
@@ -159,7 +159,7 @@ async function main() {
   const clientPort = intArg(options['client-port'], 4310);
   const profile = options.profile ?? 'desktop';
   const name = options.scenario ?? 'mine-damage';
-  const recorderName = options.recorder ?? 'memory';
+  const recorderName = options.recorder ?? 'screen';
   const scenario = scenarios[name];
   if (!scenario?.stage) {
     throw new Error(`Scenario ${name} is not a staged scene`);
@@ -275,7 +275,7 @@ async function main() {
       report.gameTimes = gameTimes(measured.game);
       report.gpu = measured.game.renderer;
     }
-    await recorder?.hold?.(page);
+    await recorder?.hold(page);
     writeFileSync(join(out, 'frames.json'), JSON.stringify(measured.frames.frames));
     if (trace) {
       report.trace = await stopTrace(trace, session.browser, measured.frames.frames.length, out);

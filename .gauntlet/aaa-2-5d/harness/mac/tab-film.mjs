@@ -271,7 +271,7 @@ async function pull(page, part, bytes) {
  * How much sooner the audio tap hears a click than each recorder sees the flash drawn with it,
  * from av-check.mjs on macos-15. The sound is moved later by this much.
  */
-const SOUND_LEAD_MS = { memory: 44, screen: 0, 'screen-old': 0 };
+const SOUND_LEAD_MS = { tab: 44, screen: 45 };
 
 /** One constant 60 fps film: the encoded pictures, and the sound from the moment they start. */
 export async function muxFilm(page, dir, recorder, { startEpoch, soundEpoch, sampleRate, soundBytes }) {
@@ -308,7 +308,7 @@ export const holdWorker = (page) =>
 
 export const stopWorker = (page, options) => page.evaluate(stop, options);
 
-export function memoryRecorder() {
+export function tabRecorder() {
   let clipS = 8;
   let bitrate = 0;
   return {
@@ -320,7 +320,7 @@ export function memoryRecorder() {
     async stop(page, dir) {
       const { pictureBytes, ...about } = await stopWorker(page, { clipS, bitrate });
       writeFileSync(join(dir, 'picture.h264'), await pull(page, 'picture', pictureBytes));
-      return { ...about, file: await muxFilm(page, dir, 'memory', about) };
+      return { ...about, file: await muxFilm(page, dir, 'tab', about) };
     },
   };
 }

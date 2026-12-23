@@ -1,7 +1,7 @@
 // The `tab` recorder's own sound/picture offset: a page flashes white and plays a click in the
 // same animation frame, filmed and finished as record.mjs does it.
 //
-//   node mac/av-check.mjs --out DIR [--seconds 12] [--recorder memory|tab]
+//   node mac/av-check.mjs --out DIR [--seconds 12] [--recorder screen|tab]
 import { join, resolve } from 'node:path';
 import process from 'node:process';
 import { launchBrowser, openPage, PROFILES } from '../browser.mjs';
@@ -94,12 +94,12 @@ await page.goto('http://localhost/');
 await page.mouse.click(5, 5);
 await page.evaluate(flashAndClick);
 await sleep(1000);
-const recorder = RECORDERS[options.recorder ?? 'memory']();
+const recorder = RECORDERS[options.recorder ?? 'screen']();
 await recorder.start(page, {
   ...{ size: PROFILES.desktop.video, bitrate: 20e6, clipS: 10, dir: out },
 });
 await sleep(numArg(options.seconds, 12) * 1000);
-await recorder.hold?.(page);
+await recorder.hold(page);
 const film = await recorder.stop(page, out);
 await browser.close();
 const clip = join(out, 'av-check.mp4');
@@ -116,4 +116,4 @@ const gaps = flashes(clip)
 report.soundAfterPictureMs = gaps;
 report.median = gaps[Math.floor(gaps.length / 2)];
 report.pictures = countPictures(clip);
-process.stdout.write(`AV ${options.recorder ?? 'memory'} ${JSON.stringify(report)}\n`);
+process.stdout.write(`AV ${options.recorder ?? 'screen'} ${JSON.stringify(report)}\n`);

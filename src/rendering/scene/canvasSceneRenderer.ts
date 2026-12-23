@@ -74,7 +74,14 @@ import {
 } from './shading';
 import { type ShipLamps, shipLamps } from './shipDetail';
 import { meshAt } from './shipFits';
-import { lampLight, rollExposure, SHIP_LIGHT, shadeHullFacet, swellNormal } from './shipLight';
+import {
+  lampLight,
+  rollExposure,
+  SHIP_LIGHT,
+  shadeHullFacet,
+  swellNormal,
+  vividPaint,
+} from './shipLight';
 
 const VOID_STYLE = '#000011';
 const corner0: [number, number, number, number] = [0, 0, 0, 0];
@@ -797,6 +804,7 @@ export class CanvasSceneRenderer {
     flash: number,
     rim: number
   ): void {
+    vividPaint(look.base);
     const mx = facetMiddle(vertices, at, 0);
     const my = facetMiddle(vertices, at, 1);
     shadeHullFacet(

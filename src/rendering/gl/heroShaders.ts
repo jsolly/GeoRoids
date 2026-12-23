@@ -23,7 +23,7 @@ import {
   SHADING_GLSL,
 } from '../scene/shading';
 import { SHIP_DETAIL_REACH } from '../scene/shipDetail';
-import { KICKER_LIGHT, PAINT_GLSL, SHIP_LIGHT } from '../scene/shipLight';
+import { KICKER_LIGHT, PAINT_GLSL, SHIP_LIGHT, VIVID_GLSL } from '../scene/shipLight';
 import { ATLAS_WIDTH, HEADER, POST_GLSL } from './glCommon';
 
 /** Side of a model's baked surface maps, in texels. */
@@ -229,6 +229,7 @@ ${MATERIAL_GLSL}
 ${ACCENT_GLSL}
 ${CARGO_GLSL}
 ${PAINT_GLSL}
+${VIVID_GLSL}
 ${BURST_LIGHT_GLSL}
 /** The shade other parts cast here: walk the height map toward the key light. */
 float keyShadow(vec3 p) {
@@ -282,6 +283,7 @@ void main() {
   float metal = m == ${MESH_MATERIAL.metal}.0 ? 1.0 : 0.0;
   float glass = m == ${MESH_MATERIAL.glass}.0 ? 1.0 : 0.0;
   if (!lamp && glass < 0.5) {
+    base = vividPaint(base);
     // Markings: enamel in the callsign color, white stencils, amber where both lie.
     vec3 white = vec3(0.8, 0.84, 0.87);
     base = mix(base, accentPaint(v_accent.rgb, 0.08), detail.b);
@@ -290,7 +292,7 @@ void main() {
     // Paint rubs through to bright steel along edges and collects soot in the corners.
     float wear = surface.g * 2.0 - 1.0;
     base = mix(base, base * 0.6 + vec3(0.36, 0.4, 0.44), clamp(wear * 0.8, 0.0, 0.34) * ${glslFloat(SHIP_LIGHT.panel)});
-    base *= 1.0 - 0.45 * clamp(-wear, 0.0, 1.0);
+    base *= 1.0 - 0.2 * clamp(-wear, 0.0, 1.0);
   }
   float open = surface.r;
   vec3 n = normalize(v_normal);
@@ -318,7 +320,7 @@ void main() {
     float key = dot(reflect(-v_eye, n), v_key);
     float through = smoothstep(0.75, -0.25, dot(n, v_key));
     float windows = smoothstep(0.86, 0.9, key) + 0.35 * smoothstep(0.62, 0.66, key) * smoothstep(0.76, 0.72, key);
-    color = v_identity.rgb * v_identity.rgb * (0.05 + 0.3 * through) + mirror * (0.14 + 0.7 * fresnel)
+    color = v_identity.rgb * v_identity.rgb * (0.05 + 0.14 * through) + mirror * (0.14 + 0.7 * fresnel)
       + vec3(1.0, 0.97, 0.92) * windows * 1.5 * (0.4 + 0.6 * shadow) + emissive;
   } else {
     color += emissive;

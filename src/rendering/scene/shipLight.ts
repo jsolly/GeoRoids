@@ -14,11 +14,11 @@ import { glslFloat, HALF_VECTOR, KEY_LIGHT, type Rgb, RIM_DIRECTION, SHADING } f
 
 export const SHIP_LIGHT = {
   key: [1, 0.965, 0.95] as Rgb,
-  keyGain: 3.7,
+  keyGain: 4.8,
   /** The key falls away faster than a matte face's would: lit flanks blaze, decks sit in mid-tone. */
   keyPower: 1.8,
   /** The twin's share of the key: its flat facets carry none of the baked shade that holds the plating down. */
-  facetKeyShare: 0.85,
+  facetKeyShare: 0.65,
   /**
    * The hull is lit as one swelling body: each face leans outward by this much per unit of its
    * distance from the centre, along the hull and across it. That is what gives a ship a light side,
@@ -28,7 +28,9 @@ export const SHIP_LIGHT = {
   /** How much of the painted plating shows: panel lines, vents and wear are texture, not tone. */
   panel: 0.36,
   /** How far white livery and its numbers lift the pilot's colour toward white. */
-  livery: 0.3,
+  livery: 0.18,
+  /** How far a hull's paint is pushed from grey: enamel, not pastel. */
+  vivid: 1.3,
   /** How far the hull's broad form (its blurred height) turns each face, so pods read as volumes. */
   form: 1,
   /** Sky light on a face turned down and on one turned up. */
@@ -58,6 +60,8 @@ export const SHIP_LIGHT = {
   muzzleWash: 0.2,
 } as const;
 
+const CHANNELS = [0, 1, 2] as const;
+
 /** Unit direction toward the kicker, in screen axes. */
 export const KICKER_LIGHT: Readonly<Rgb> = (() => {
   const length = Math.hypot(1, SHIP_LIGHT.kickerHeight);
@@ -67,6 +71,19 @@ export const KICKER_LIGHT: Readonly<Rgb> = (() => {
     SHIP_LIGHT.kickerHeight / length,
   ] as const;
 })();
+
+/** Push paint away from grey by `SHIP_LIGHT.vivid`, in place; `VIVID_GLSL` is the same rule. */
+export function vividPaint(paint: Rgb): void {
+  const grey = paint[0] * 0.3 + paint[1] * 0.5 + paint[2] * 0.2;
+  for (const c of CHANNELS) {
+    paint[c] = Math.max(0, grey + (paint[c] - grey) * SHIP_LIGHT.vivid);
+  }
+}
+
+export const VIVID_GLSL = `
+vec3 vividPaint(vec3 paint) {
+  return max(mix(vec3(dot(paint, vec3(0.3, 0.5, 0.2))), paint, ${glslFloat(SHIP_LIGHT.vivid)}), 0.0);
+}`;
 
 /** Lean a face's normal outward with its place on the hull (`SHIP_LIGHT.dome`), in model axes. */
 export function swellNormal(normal: [number, number, number, number], x: number, y: number): void {
@@ -115,8 +132,6 @@ export function lampLight(lamps: readonly HullLamp[], x: number, y: number): num
   }
   return Math.min(1, lit);
 }
-
-const CHANNELS = [0, 1, 2] as const;
 
 /**
  * Light one hull facet for the Canvas 2D twin: the hero shader's rig on a flat

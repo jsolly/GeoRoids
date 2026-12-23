@@ -170,6 +170,10 @@ Running agents were cut off at about 03:33 and start again with the same prompt.
 - **Meteors** (owner: HUD). The HUD critic saw them as thin hollow orange rings that look like pickups, while the radar shows red triangles, and all three pilots went down in both clips. The HUD branch draws the solid, lit, burning body and tail in the world, and the one warning language around it: same red and triangle in the world, on the radar and at the screen edge, at least a second before the hit. No other branch changes how a meteor looks.
 - **Hull paint in play** (owner: ships). **Hull paint on the title and hangar stages** (owner: title, for the shared stage lighting and hero hulls). Critics of both asked for the same thing: dark, middle and light masses, worn paint, warm furnace light. The hangar branch merges the title's version instead of writing a second one.
 
+## Cleaning up the shared scratchpad
+
+Every agent works in one scratchpad. Keep your files in one folder named after your job, and at the end delete that one folder by its full path. Never delete by pattern: on 2026-12-23 `rm -rf r4*` took the round-4 audio folder (451 MB) and other agents' logs with it, and nothing could bring them back. List a folder before you delete it, and leave what you did not make.
+
 ## Formatting: always pass this repository's settings
 
 A bare `npx biome` or `npx prettier` finds no settings here and silently uses its own style; one such run rewrote about 500 files on 2026-12-23. Use `npm run format`, or `npx biome check --write --config-path=config/quality/biome.settings.jsonc <your files>` and `npx prettier --config config/quality/prettier.json --write <your files>`. Name only files you changed. If it happened to you, run the same command with the settings and confirm that `git diff --stat` shows only your own work.

@@ -68,10 +68,10 @@
     gap: 0.25rem;
   }
   dt {
-    color: #a9b8cc;
-    font-size: 0.74rem;
+    color: #8ea0b8;
+    font-size: 0.66rem;
     font-weight: 600;
-    letter-spacing: 0.1em;
+    letter-spacing: 0.14em;
     text-transform: uppercase;
   }
   dd {
@@ -85,22 +85,20 @@
     gap: 0.35rem;
     color: #e2e8f0;
     font-variant-numeric: tabular-nums;
-    font-size: 0.95rem;
-    line-height: 1.1;
+    font-size: 0.86rem;
   }
   .value strong {
-    font-size: 1.12rem;
-    font-weight: 700;
+    font-weight: 650;
   }
   .unit,
   .was {
-    color: #8294ac;
-    font-size: 0.8rem;
+    color: #64748b;
+    font-size: 0.72rem;
   }
   .delta {
     margin-left: auto;
-    font-size: 0.95rem;
-    font-weight: 700;
+    font-size: 0.74rem;
+    font-weight: 650;
   }
   .is-better .delta,
   .is-better strong {
@@ -124,8 +122,8 @@
     }
     dt {
       overflow: hidden;
-      font-size: 0.64rem;
-      letter-spacing: 0.02em;
+      font-size: 0.54rem;
+      letter-spacing: 0.04em;
       white-space: nowrap;
     }
     dd {
@@ -133,9 +131,7 @@
     }
     .value {
       gap: 0.2rem;
-    }
-    .value strong {
-      font-size: 0.95rem;
+      font-size: 0.8rem;
     }
     .was,
     .was + span,
@@ -143,10 +139,10 @@
       display: none;
     }
     .delta {
-      font-size: 0.76rem;
+      font-size: 0.64rem;
     }
     .track {
-      height: 5px;
+      height: 4px;
     }
   }
   .track {

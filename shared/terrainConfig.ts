@@ -6,16 +6,8 @@ export const TERRAIN = {
   DEFAULT_SEED: 0x7ec01d,
   /** Height samples across the arena diameter for marching squares. */
   GRID_SIZE: 224,
-  /**
-   * World units between the control heights the terrain surface is splined over. Wider
-   * than the finest noise, so every contour bends as a smooth curve a ship can fly.
-   */
-  SURFACE_CELL: 64,
-  /**
-   * Fixed levels keep each visible rail stable across camera patches. Saved rocks store the
-   * level they ride, so a new spacing needs a new `WORLD.generation`.
-   */
-  CONTOUR_INTERVAL: 0.064,
+  /** Fixed levels keep each visible rail stable across camera patches. */
+  CONTOUR_INTERVAL: 0.08,
   /** World units per noise cell — varied hills within the close gameplay view. */
   FEATURE_SCALE: 650,
   OCTAVES: 4,
@@ -32,11 +24,14 @@ export const TERRAIN = {
   FLATTEN_SIGMA: 140,
   /** Smoothly meet the flat exterior instead of introducing a rim cliff. */
   RIM_FADE_WIDTH: 260,
+  GRADIENT_EPS: 6,
   /** Sparse contours keep ordinary handling; tight contours reach the full speed bonus. */
-  TRAVEL_FLAT_GRADIENT: 0.00015,
-  TRAVEL_STEEP_GRADIENT: 0.0019,
+  TRAVEL_FLAT_GRADIENT: 0.0002,
+  TRAVEL_STEEP_GRADIENT: 0.0025,
   /** Maximum extra cruise speed when following a contour in either direction. */
   CONTOUR_SPEED_BONUS: 1.15,
   /** Maximum time to shed the full contour bonus after turning across the grain. */
   CONTOUR_RELEASE_SECONDS: 0.35,
+  /** Below this, contour-laser ticks stay off (flat spawn saddle stays quiet). */
+  CONTOUR_LASER_MIN_GRAD: 0.00045,
 } as const;

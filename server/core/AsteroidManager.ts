@@ -7,7 +7,7 @@ import { DAMAGE, GAME, ROID } from '../../shared/constants/gameplay';
 import { oreResource } from '../../shared/economy';
 import { FurnaceField } from '../../shared/furnaceField';
 import { ActiveBodySet } from '../../shared/physics/activeBodies';
-import { asteroidBodyInto, justSettled, PHYSICS } from '../../shared/physics/body';
+import { asteroidBodyInto, PHYSICS } from '../../shared/physics/body';
 import type { ContactResult } from '../../shared/physics/contact';
 import { FRAGMENT, isRockFragment } from '../../shared/physics/fragments';
 import { stepRockMotion } from '../../shared/physics/rockStep';
@@ -16,7 +16,6 @@ import type { AsteroidData, Position } from '../../shared-types';
 import { AsteroidSpatialIndex } from '../world/AsteroidSpatialIndex';
 import type { RNGService } from './RNGService';
 import type { RockFragments } from './RockFragments';
-import type { RockPasts } from './RockPasts';
 import type { WorldIds } from './WorldIds';
 
 export type AsteroidHitCause = 'laser' | 'collision';
@@ -84,8 +83,6 @@ export class AsteroidManager {
     private readonly ids: Pick<WorldIds, 'next'>,
     /** The live break fragments, thrown by every break big enough and never saved. */
     private readonly fragments: RockFragments,
-    /** The courses rocks were on before a blow or a break, which a pilot may still fly by. */
-    public readonly pasts: RockPasts,
     private readonly furnaces = new FurnaceField(),
     private readonly onDestroyed?: (rock: AsteroidData) => void,
     /** A rock's saved mining history newly names this pilot. */
@@ -123,7 +120,6 @@ export class AsteroidManager {
       this.crawlerHosts.delete(asteroidId);
       this.awake.forget(asteroidId);
       this.fragments.forget(asteroidId);
-      this.pasts.note(asteroid);
     }
     return asteroid;
   }
@@ -186,7 +182,6 @@ export class AsteroidManager {
     this.crawlerHosts.clear();
     this.awake.clear();
     this.fragments.clear();
-    this.pasts.clear();
   }
 
   /**
@@ -377,11 +372,7 @@ export class AsteroidManager {
       const previous = captureMotion
         ? { ...asteroid.position, rotation: asteroid.rotation }
         : undefined;
-      const cameAtSq = stepRockMotion(asteroid, asteroid.size, this.furnaces);
-      fastestSq = Math.max(fastestSq, cameAtSq);
-      if (justSettled(asteroid, cameAtSq)) {
-        this.pasts.settled(asteroid, Math.sqrt(cameAtSq));
-      }
+      fastestSq = Math.max(fastestSq, stepRockMotion(asteroid, asteroid.size, this.furnaces));
       // The pass already touches every boost, so it backstops the set for
       // free: a row armed in place is tracked within one frame of play.
       if (asteroid.boost) {

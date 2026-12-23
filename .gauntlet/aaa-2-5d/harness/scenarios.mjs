@@ -742,12 +742,13 @@ export const scenarios = {
       'revive key and its hold. The storm has blown over by the time the observer stops.',
     observerKit: 'scout',
     wingmanKits: ['scout', 'hauler'],
-    hazard: { kind: 'meteors', endsInMs: 21_000 },
+    hazard: { kind: 'meteors', endsInMs: 75_000 },
     stage: (layout) => flightScene(layout, { ringRadius: 720 }),
     steps: [
       { action: 'wingmen', mode: 'hold', fire: false },
       {
         action: 'rescue',
+        timeoutMs: 80_000,
         captures: { offer: 'offer', reviving: 'reviving', revived: 'revived' },
       },
       { action: 'wait', ms: 1200 },

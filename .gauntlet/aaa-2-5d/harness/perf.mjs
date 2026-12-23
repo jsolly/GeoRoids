@@ -97,28 +97,6 @@ export function summarizeFrames({ frames, longTasks, ship }) {
   };
 }
 
-function digest(profile) {
-  const byId = new Map(profile.nodes.map((n) => [n.id, n]));
-  const parent = new Map();
-  for (const n of profile.nodes) for (const c of n.children ?? []) parent.set(c, n.id);
-  const name = (n) => `${n.callFrame.functionName || 'anon'}@${n.callFrame.url.split('/').at(-1).slice(0, 14)}:${n.callFrame.lineNumber}`;
-  const self = {}; const total = {};
-  let all = 0;
-  profile.samples.forEach((id, i) => {
-    const dt = (profile.timeDeltas[i] ?? 0) / 1000;
-    all += dt;
-    const seen = new Set();
-    const leaf = name(byId.get(id));
-    self[leaf] = (self[leaf] ?? 0) + dt;
-    for (let at = id; at !== undefined; at = parent.get(at)) {
-      const k = name(byId.get(at));
-      if (!seen.has(k)) { seen.add(k); total[k] = (total[k] ?? 0) + dt; }
-    }
-  });
-  const top = (o, n) => Object.entries(o).sort((a, b) => b[1] - a[1]).slice(0, n).map(([k, v]) => [k, Math.round(v)]);
-  return { ms: Math.round(all), self: top(self, 60), total: top(total, 110) };
-}
-
 async function environment(session, page) {
   // SystemInfo is only served on the browser target.
   const cdp = await session.browser.newBrowserCDPSession();
@@ -216,8 +194,6 @@ async function measureCase(name, options) {
     await observer.installShipSampler();
     result.loadAverage = { start: loadavg().map((value) => round(value)), cpus: cpus().length };
     await observer.page.evaluate(() => { window.georoidsPerformance?.read(true); window.__harnessPerf.start(); });
-    const prof = process.env.PROFILE ? await observer.context.newCDPSession(observer.page) : null;
-    if (prof) { await prof.send('Profiler.enable'); await prof.send('Profiler.setSamplingInterval', { interval: 500 }); await prof.send('Profiler.start'); }
     const crewSamples = [];
     const crewNames = new Set([observer.name, ...session.wingmen.map((wingman) => wingman.name)]);
     const end = Date.now() + options.seconds * 1000;
@@ -240,7 +216,6 @@ async function measureCase(name, options) {
       }
     }
     const raw = await observer.page.evaluate(() => window.__harnessPerf.stop());
-    if (prof) { const { profile } = await prof.send('Profiler.stop'); result.profile = digest(profile); }
     result.metrics = await observer.page.evaluate(() => window.georoidsPerformance?.read() ?? null);
     result.loadAverage.end = loadavg().map((value) => round(value));
     if (throttle > 1) {

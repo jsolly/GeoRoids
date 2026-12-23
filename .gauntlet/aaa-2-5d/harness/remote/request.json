@@ -5,12 +5,12 @@
       "id": "command-desktop",
       "case": "desktop",
       "runner": "macos-15",
-      "minutes": 55
+      "minutes": 50
     }
   ],
-  "stack": false,
+  "stack": true,
   "stackArgs": [],
   "collect": "pout",
-  "command": "BASE_SHA=937f940b1930905bd9ec30ec35d0f3e433732356 bash .gauntlet/aaa-2-5d/harness/abbench.sh",
+  "command": "bash .gauntlet/aaa-2-5d/harness/playset.sh",
   "target": "28202d244b203fb1d69cd614804f37f46a8e9ec3"
 }

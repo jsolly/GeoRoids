@@ -165,6 +165,15 @@ Running agents were cut off at about 03:33 and start again with the same prompt.
 - **The joined game is GitHub's `gauntlet/aaa-2-5d` at 937f940**, newer than this checkout. Tool commands must carry `toolSequence` and player rows must carry `toolAck`: protocol v4 rejects messages without them. Handle this when you merge.
 - **Save unfinished work often**: commit what is sound, so the next cut-off loses little.
 
+## One owner for work two critics asked for (round 5, 2026-12-23)
+
+- **Meteors** (owner: HUD). The HUD critic saw them as thin hollow orange rings that look like pickups, while the radar shows red triangles, and all three pilots went down in both clips. The HUD branch draws the solid, lit, burning body and tail in the world, and the one warning language around it: same red and triangle in the world, on the radar and at the screen edge, at least a second before the hit. No other branch changes how a meteor looks.
+- **Hull paint in play** (owner: ships). **Hull paint on the title and hangar stages** (owner: title, for the shared stage lighting and hero hulls). Critics of both asked for the same thing: dark, middle and light masses, worn paint, warm furnace light. The hangar branch merges the title's version instead of writing a second one.
+
+## Formatting: always pass this repository's settings
+
+A bare `npx biome` or `npx prettier` finds no settings here and silently uses its own style; one such run rewrote about 500 files on 2026-12-23. Use `npm run format`, or `npx biome check --write --config-path=config/quality/biome.settings.jsonc <your files>` and `npx prettier --config config/quality/prettier.json --write <your files>`. Name only files you changed. If it happened to you, run the same command with the settings and confirm that `git diff --stat` shows only your own work.
+
 ## Game faults the frame-by-frame recorder exposed (2026-12-23)
 
 - **Every impact sounds about 23 ms late** (owner: audio). The decoded MP3s start with that much near-silence, so a hit is heard about 1.6 frames after its flash. Trim it where `src/audio/sampleBank.ts` decodes the files, and measure with a stepped clip.

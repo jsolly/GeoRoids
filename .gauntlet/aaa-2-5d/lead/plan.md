@@ -162,7 +162,7 @@ Running agents were cut off between 11:42 and 11:58 and start again with the sam
 
 - **Recordings no longer run on this machine.** `live-slot.sh` refuses `capture.mjs` and `stepped.mjs`: its queue had grown to an hour. Record on GitHub (`RECORDER.md` section 1; `--clip-seconds 4` for a quick look). The local slot is for playing by hand and short scripted probes.
 - **Uncommitted work in this checkout's harness** (`actions.mjs`, `probe.mjs`, `scenarios.mjs`: the `dodge` action and crash-warning reader) belongs to the p14-hud builder. Only that builder finishes and commits it.
-- **The joined game is GitHub's `gauntlet/aaa-2-5d` at 937f940**, newer than this checkout. Tool commands must carry `toolSequence` and player rows must carry `toolAck`: protocol v4 rejects messages without them. Handle this when you merge.
+- **The joined game is in `gauntlet/aaa-2-5d` since 15:45 (3de2bd6)**: round 4 of every piece, protocol v4 and the checked control fixes. Merge it into your branch when your work is sound, and resolve the clashes there: you know your own code best. Tool commands must carry `toolSequence` and player rows must carry `toolAck`: protocol v4 rejects messages without them. Handle this when you merge.
 - **Save unfinished work often**: commit what is sound, so the next cut-off (19:00) loses little.
 
 ## One owner for work two critics asked for (round 5, 2026-12-23)
@@ -185,6 +185,14 @@ A bare `npx biome` or `npx prettier` finds no settings here and silently uses it
 - **The title menu may vanish in one frame** (owner: title). `StartScreen.svelte` gives the menu a 200 ms peel-away after Enter Universe, but in two round-4 desktop clips checked frame by frame it is gone after one frame. Cause not known; prove it with a stepped clip before and after.
 - **Health rings shout when nobody is hurt** (owner: HUD; ships and floor critics both said so in round 4). At full health hide the arc and the 100% label, or fade them to a thin faint line below hull brightness, on every ship. One rule in the HUD branch; the ships and floor branches must not each write their own.
 - **The hangar's cargo preview shows a heaped ore pod when the hold is empty** (owner: hangar). At 0 / 500 the pod must look empty, and fill as ore comes in.
+
+Found by the check of the joined controls (2026-12-23 15:40). Owner in brackets; fix on top of 3de2bd6:
+
+- **Name plates hidden on phones** (HUD). The crew rescue panel (`src/components/game/CrewControls.svelte`) is missing from the `HudPanels` list in `src/rendering/hud/hudLayout.ts`, so at 740x360 and 844x390 it covers plates in 8 to 12 of 12 positions. Hints keep one 44 px strip clear, but wrap to two lines (60 px) or stack in pairs ("You need 1,450 more points...", "Cargo full..." beside a dark furnace) and hide a plate at all four phone sizes.
+- **A notice covers most of the event line** on portrait phones: "Meteor sh" (HUD).
+- **"Orion delivered metal acquired"** (HUD): `src/core/gameController.ts` line 407 passes a full sentence to `setPickupMessage`, which adds "acquired".
+- **"Scene frame full"** (floor): a phone at 390x844 near Northeast Furnace I drops 2,372 floor lines, and a one-minute phone play dropped 5,865. The error is right to be loud; the floor must fit its budget.
+- **Contour Lock pressed just after a bump on a slow connection** (physics): the lock starts, then drops when the bump's damage message arrives. Within 0.1 s of the hit at 80 ms each way, and 0.4 s at 200 ms.
 
 ## Open faults seen in the joined round-3 game (2026-12-22)
 

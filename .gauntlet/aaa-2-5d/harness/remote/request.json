@@ -1,34 +1,111 @@
 {
-  "kind": "run",
+  "kind": "play",
   "jobs": [
     {
-      "id": "command-desktop-hangar",
-      "case": "desktop-hangar",
-      "runner": "macos-15",
-      "minutes": 20
-    },
-    {
-      "id": "command-wide-hangar",
-      "case": "wide-hangar",
-      "runner": "macos-15",
-      "minutes": 20
-    },
-    {
-      "id": "command-desktop-hangar-inventory",
-      "case": "desktop-hangar-inventory",
-      "runner": "macos-15",
-      "minutes": 20
-    },
-    {
-      "id": "command-wide-hangar-inventory",
-      "case": "wide-hangar-inventory",
-      "runner": "macos-15",
-      "minutes": 20
+      "id": "play",
+      "runner": "ubuntu-24.04",
+      "minutes": 15
     }
   ],
-  "stack": false,
+  "port": 4340,
   "stackArgs": [],
-  "collect": "sout",
-  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4",
-  "target": "0f8171519543233edd0fecdef795ddca1ecffaac"
+  "command": "'bash' 'probe.sh'",
+  "askedAt": 1798042070687,
+  "scratch": {
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/audio-r8b",
+    "folders": [
+      "/tmp/claude-0/s/855914813762/scratchpad/audio-r8b",
+      "/tmp/claude-0/s/855914813762/scratchpad/audio-r8b/L1",
+      "/tmp/claude-0/s/855914813762/scratchpad/audio-r8b/L1/desktop",
+      "/tmp/claude-0/s/855914813762/scratchpad/audio-r8b/L1/desktop/desktop",
+      "/tmp/claude-0/s/855914813762/scratchpad/audio-r8b/L1/desktop/desktop/clips",
+      "/tmp/claude-0/s/855914813762/scratchpad/audio-r8b/L1/desktop/desktop/frames",
+      "/tmp/claude-0/s/855914813762/scratchpad/audio-r8b/L2",
+      "/tmp/claude-0/s/855914813762/scratchpad/audio-r8b/L2/desktop",
+      "/tmp/claude-0/s/855914813762/scratchpad/audio-r8b/L2/desktop/clips",
+      "/tmp/claude-0/s/855914813762/scratchpad/audio-r8b/L2/desktop/frames",
+      "/tmp/claude-0/s/855914813762/scratchpad/audio-r8b/L2/phone",
+      "/tmp/claude-0/s/855914813762/scratchpad/audio-r8b/L2/phone/clips",
+      "/tmp/claude-0/s/855914813762/scratchpad/audio-r8b/L2/phone/frames",
+      "/tmp/claude-0/s/855914813762/scratchpad/audio-r8b/L3",
+      "/tmp/claude-0/s/855914813762/scratchpad/audio-r8b/L3/desktop",
+      "/tmp/claude-0/s/855914813762/scratchpad/audio-r8b/L3/desktop/clips",
+      "/tmp/claude-0/s/855914813762/scratchpad/audio-r8b/L3/desktop/frames",
+      "/tmp/claude-0/s/855914813762/scratchpad/audio-r8b/L3/phone",
+      "/tmp/claude-0/s/855914813762/scratchpad/audio-r8b/L3/phone/clips",
+      "/tmp/claude-0/s/855914813762/scratchpad/audio-r8b/L3/phone/frames",
+      "/tmp/claude-0/s/855914813762/scratchpad/audio-r8b/P",
+      "/tmp/claude-0/s/855914813762/scratchpad/audio-r8b/__pycache__",
+      "/tmp/claude-0/s/855914813762/scratchpad/audio-r8b/final",
+      "/tmp/claude-0/s/855914813762/scratchpad/audio-r8b/final/desktop",
+      "/tmp/claude-0/s/855914813762/scratchpad/audio-r8b/final/desktop/clips",
+      "/tmp/claude-0/s/855914813762/scratchpad/audio-r8b/final/desktop/frames",
+      "/tmp/claude-0/s/855914813762/scratchpad/audio-r8b/liveA",
+      "/tmp/claude-0/s/855914813762/scratchpad/audio-r8b/liveA/desktop",
+      "/tmp/claude-0/s/855914813762/scratchpad/audio-r8b/liveA/desktop/clips",
+      "/tmp/claude-0/s/855914813762/scratchpad/audio-r8b/liveA/desktop/frames",
+      "/tmp/claude-0/s/855914813762/scratchpad/audio-r8b/liveB",
+      "/tmp/claude-0/s/855914813762/scratchpad/audio-r8b/liveB/phone",
+      "/tmp/claude-0/s/855914813762/scratchpad/audio-r8b/liveB/phone/clips",
+      "/tmp/claude-0/s/855914813762/scratchpad/audio-r8b/liveB/phone/frames",
+      "/tmp/claude-0/s/855914813762/scratchpad/audio-r8b/ref",
+      "/tmp/claude-0/s/855914813762/scratchpad/audio-r8b/rt",
+      "/tmp/claude-0/s/855914813762/scratchpad/audio-r8b/rt/desktop",
+      "/tmp/claude-0/s/855914813762/scratchpad/audio-r8b/rt/desktop-base",
+      "/tmp/claude-0/s/855914813762/scratchpad/audio-r8b/rt/desktop-f",
+      "/tmp/claude-0/s/855914813762/scratchpad/audio-r8b/rt/desktop-h",
+      "/tmp/claude-0/s/855914813762/scratchpad/audio-r8b/rt/desktop-late",
+      "/tmp/claude-0/s/855914813762/scratchpad/audio-r8b/rt/desktop-ld",
+      "/tmp/claude-0/s/855914813762/scratchpad/audio-r8b/rt/desktop-mus",
+      "/tmp/claude-0/s/855914813762/scratchpad/audio-r8b/rt/desktop-nm",
+      "/tmp/claude-0/s/855914813762/scratchpad/audio-r8b/rt/desktop-nm2",
+      "/tmp/claude-0/s/855914813762/scratchpad/audio-r8b/rt/desktop-ns",
+      "/tmp/claude-0/s/855914813762/scratchpad/audio-r8b/rt/desktop-s1",
+      "/tmp/claude-0/s/855914813762/scratchpad/audio-r8b/rt/desktop-s2",
+      "/tmp/claude-0/s/855914813762/scratchpad/audio-r8b/rt/desktop-s3",
+      "/tmp/claude-0/s/855914813762/scratchpad/audio-r8b/rt/desktop-s4",
+      "/tmp/claude-0/s/855914813762/scratchpad/audio-r8b/rt/desktop-sfx",
+      "/tmp/claude-0/s/855914813762/scratchpad/audio-r8b/rt/desktop-sw",
+      "/tmp/claude-0/s/855914813762/scratchpad/audio-r8b/rt/desktop-tr",
+      "/tmp/claude-0/s/855914813762/scratchpad/audio-r8b/rt/desktop-v0",
+      "/tmp/claude-0/s/855914813762/scratchpad/audio-r8b/rt/desktop-v1",
+      "/tmp/claude-0/s/855914813762/scratchpad/audio-r8b/rt/desktop-v2",
+      "/tmp/claude-0/s/855914813762/scratchpad/audio-r8b/rt/desktop-v3",
+      "/tmp/claude-0/s/855914813762/scratchpad/audio-r8b/rt/desktop-v4",
+      "/tmp/claude-0/s/855914813762/scratchpad/audio-r8b/rt/desktop-w",
+      "/tmp/claude-0/s/855914813762/scratchpad/audio-r8b/rt/desktop-x",
+      "/tmp/claude-0/s/855914813762/scratchpad/audio-r8b/rt/phone",
+      "/tmp/claude-0/s/855914813762/scratchpad/audio-r8b/rt/phone-f",
+      "/tmp/claude-0/s/855914813762/scratchpad/audio-r8b/rt/phone-h",
+      "/tmp/claude-0/s/855914813762/scratchpad/audio-r8b/rt/phone-nm",
+      "/tmp/claude-0/s/855914813762/scratchpad/audio-r8b/rt/phone-ns",
+      "/tmp/claude-0/s/855914813762/scratchpad/audio-r8b/rt/phone-s1",
+      "/tmp/claude-0/s/855914813762/scratchpad/audio-r8b/rt/phone-s2",
+      "/tmp/claude-0/s/855914813762/scratchpad/audio-r8b/rt/phone-s3",
+      "/tmp/claude-0/s/855914813762/scratchpad/audio-r8b/rt/phone-s4",
+      "/tmp/claude-0/s/855914813762/scratchpad/audio-r8b/rt/phone-sw",
+      "/tmp/claude-0/s/855914813762/scratchpad/audio-r8b/rt/phone-v0",
+      "/tmp/claude-0/s/855914813762/scratchpad/audio-r8b/rt/phone-v1",
+      "/tmp/claude-0/s/855914813762/scratchpad/audio-r8b/rt/phone-v3",
+      "/tmp/claude-0/s/855914813762/scratchpad/audio-r8b/rt/phone-v4",
+      "/tmp/claude-0/s/855914813762/scratchpad/audio-r8b/rt/phone-w",
+      "/tmp/claude-0/s/855914813762/scratchpad/audio-r8b/shp",
+      "/tmp/claude-0/s/855914813762/scratchpad/audio-r7/nwa"
+    ],
+    "links": [
+      [
+        "/home/user/wt-audio",
+        "."
+      ],
+      [
+        "/home/user/wt-remote-play-2/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ]
+    ]
+  },
+  "target": "831ab562c620a1ad01d39b1b7a23e5fe1bb469db"
 }

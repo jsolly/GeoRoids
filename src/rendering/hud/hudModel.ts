@@ -19,7 +19,7 @@ import { SCOUT_UTILITY } from '../../entities/ship/scoutUtility';
 import { getWorldCampaign } from '../../network/worldCampaign';
 import { getSettlement, worldFurnaces } from '../../network/worldExploration';
 import { crewCallsigns } from '../crewCallsigns';
-import { formatRange, HUD_INK } from './hudStyle';
+import { formatClock, formatRange, HUD_INK } from './hudStyle';
 
 /**
  * Everything the in-play HUD shows, read from the game once per frame. Painters draw only from
@@ -97,6 +97,8 @@ export interface HudMarker {
   label: string;
   color: string;
   position: Position;
+  /** World radius of what stands there: a partner's hull, a furnace's ring. */
+  radius: number;
   distance: number;
 }
 
@@ -168,7 +170,7 @@ function hazardEvent(phase: HazardPhase | undefined, now: number): HudEvent | nu
   return {
     id: `hazard:${phase.kind}:${phase.startsAt}`,
     icon: phase.kind === 'swarm' ? 'swarm' : 'meteors',
-    text: `${name} ${warning ? 'in' : 'ends in'} ${seconds}s`,
+    text: `${name} ${warning ? 'in' : 'ends in'} ${seconds < 100 ? `${seconds}s` : formatClock(seconds)}`,
     tone: warning ? 'warning' : 'danger',
     remaining: span > 0 ? Math.max(0, Math.min(1, (target - now) / span)) : null,
   };
@@ -177,10 +179,10 @@ function hazardEvent(phase: HazardPhase | undefined, now: number): HudEvent | nu
 const TONE_RANK: Record<HudTone, number> = { danger: 0, warning: 1, info: 2 };
 
 /**
- * A furnace as a pilot names it on the HUD: a foundation's own name ("East Furnace I") without the
- * builder's possessive the world label carries, so the tow line stays short and readable.
+ * A furnace as a pilot names it on the HUD, in the world and on the map: a foundation's own name
+ * ("East Furnace I"). Who built it stays in the build notice and the travel panel.
  */
-function furnaceShortName(id: string, name: string): string {
+export function furnaceShortName(id: string, name: string): string {
   return CIVIC_LOTS.find((lot) => lot.id === id)?.name ?? name;
 }
 
@@ -324,6 +326,7 @@ function readMarkers(
       label: member.name,
       color: member.color,
       position: player.ship.position,
+      radius: player.ship.r,
       distance: member.distance,
     });
   }
@@ -335,6 +338,7 @@ function readMarkers(
       label: furnaceShortName(hearth.id, hearth.name),
       color: HUD_INK.furnace,
       position: hearth.position,
+      radius: hearth.radius,
       distance: pilot.tow.distance,
     });
   }
@@ -382,7 +386,7 @@ const COMPASS = [
 ] as const;
 
 /** The compass point of a canvas bearing (0 = east, y grows south). */
-function compassPoint(bearing: number) {
+export function compassPoint(bearing: number) {
   const step = Math.round(bearing / (Math.PI / 4));
   return COMPASS[((step % 8) + 8) % 8] ?? 'east';
 }
@@ -408,10 +412,13 @@ export function readCrewReadout(
       ? 'lost'
       : member.downed
         ? 'needs rescue'
-        : `hull ${Math.round(member.health * 100)}%`;
+        : `hull ${Math.ceil(member.health * 100)}%`;
     crewmates.push(
       `${member.name}, ${color === null ? '' : `${color}, `}${state}, ${formatRange(member.distance)} ${compassPoint(member.bearing)}`
     );
   }
-  return { hazard: hazardEvent(getWorldCampaign()?.hazard, now)?.text ?? null, crewmates };
+  return {
+    hazard: hazardEvent(getWorldCampaign()?.hazard, now)?.text ?? null,
+    crewmates,
+  };
 }

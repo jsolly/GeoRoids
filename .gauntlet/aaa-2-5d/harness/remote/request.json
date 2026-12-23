@@ -2,45 +2,14 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-wide-fly-cruise",
-      "case": "wide-fly-cruise",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 45
-    },
-    {
-      "id": "command-wide-mine",
-      "case": "wide-mine",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 45
-    },
-    {
-      "id": "command-wide-tow-crew",
-      "case": "wide-tow-crew",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 45
-    },
-    {
-      "id": "command-wide-deliver",
-      "case": "wide-deliver",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 45
-    },
-    {
-      "id": "command-wide-smash-crew",
-      "case": "wide-smash-crew",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 45
-    },
-    {
-      "id": "command-wide-take-damage-crew",
-      "case": "wide-take-damage-crew",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 45
+      "id": "command",
+      "runner": "macos-15",
+      "minutes": 12
     }
   ],
   "stack": false,
   "stackArgs": [],
   "collect": "sout",
-  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4",
-  "target": "831ab562c620a1ad01d39b1b7a23e5fe1bb469db"
+  "command": "node .gauntlet/aaa-2-5d/harness/stack.mjs start --checkout . --client-port 4480 --mode built && node recon-hud.mjs",
+  "target": "f2122ddebebeb8e6a15371eb50a85aaee079d260 with uncommitted edits"
 }

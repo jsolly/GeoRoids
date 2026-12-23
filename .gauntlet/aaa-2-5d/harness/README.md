@@ -6,12 +6,13 @@ clean frames at named moments, clips with game audio, blind comparison sets,
 frame-time numbers and an impaired-network mode. Every capture runs on a
 staged world: a fixed seed and a scene holding only what that capture needs,
 so each scenario passes by construction rather than by finding a usable rock.
-Everything here is plain Node `.mjs`, one Bash launcher and one optional
-Python helper (`onsets.py`); no game code or
+Everything here is plain Node `.mjs`, one Bash launcher, one optional Python
+helper (`onsets.py`) and a runner's setup and workflow (`remote/`); no game code or
 repository config was changed to make it work.
 
 This is a manual judging tool, not a test: nothing in `npm test`, the gate or CI
-runs it, and nothing merges on its output. It runs in real time on purpose,
+runs it, and nothing merges on its output. Except for `stepped.mjs` (see
+"Stepped recordings"), it runs in real time on purpose,
 because what it records only exists in real time: clips with the game's audio
 placed on the wall clock, frame-time numbers, an impaired network and the
 WebGL2 renderer a player sees. Because its timing varies run to run, it
@@ -51,6 +52,7 @@ bash harness.sh capture [...]
 bash harness.sh blind images|clips [...]
 bash harness.sh perf [...]
 bash harness.sh netem [...]
+bash harness.sh remote capture|run|fetch [...]
 bash harness.sh baseline [--client-port 4310] [--checkout DIR] [--out DIR]
 ```
 
@@ -75,6 +77,7 @@ node stack.mjs stop --client-port 4310
 | `--seed N` | `0x7ec01d` | World seed every world of this stack starts from |
 | `--netem` | off | Put `netem.mjs` between client and server (see section 6) |
 | `--server-log-level L` | `warn` | Server `SERVER_LOG_LEVEL` |
+| `--live-minutes N` | 120 | How long an unused stack stays up |
 
 - The server is `stage-server.mjs`, run with `node --import tsx` inside the
   checkout: the checkout's own `createServerInstance` on the realtime loop,
@@ -108,7 +111,24 @@ node stack.mjs stop --client-port 4310
   `stack-<client-port>/`: `stack.json` records each process group with its
   pid **and** `/proc` start time. `stop` signals only those groups (TERM, then
   KILL after a grace period), never anything found by port, then deletes the
-  world and the build output. Logs stay under `logs-<stamp>/`.
+  world and the build output. Logs stay under `logs-<stamp>/` for a day.
+- **Lifetime.** A stack outlives `start`, so a capture, a critic's live play and
+  the next capture can use it in turn. Its keeper process (`lifetime.mjs`,
+  recorded as `processes.keeper`) stops it in two cases, and then deletes the
+  run's folders, logs included, except one that another running process names
+  (a build passed as `--dist`, say):
+  - a process that uses the stack is killed: `kill`, `timeout`, Ctrl-C or
+    SIGKILL. `start` counts while it builds; so does every script that calls
+    `restartServer` or `useStack` from `stack.mjs` (capture, sync, bounds, perf,
+    and a live-play script of your own). Start the stack again before you retry;
+  - nobody has used it for `--live-minutes`. A script that ends by itself, even
+    with an error, leaves the stack up and starts that count again. A browser
+    opened on the URL by hand does not count as use: give such a session a
+    longer `--live-minutes`.
+- **Disk.** `start` also clears what earlier runs left: a recorded run whose
+  processes or keeper are dead, folders older than an hour that no running
+  process names, and logs older than a day. A stack with a live process keeps
+  its whole folder. `start` and each recording fail when under 5 GB is free.
 - Several stacks run side by side on different ports (one per worktree, say).
   `start` refuses busy ports or a live stack already recorded on that port.
 
@@ -206,14 +226,17 @@ connection to an `AudioContext`'s speakers is mirrored into a
 `MediaStreamAudioDestinationNode`, which a `MediaRecorder` (Opus) records from
 the moment the context starts running. At the end the recording is pulled out
 as base64 and `ffmpeg` muxes it with Playwright's video. Both streams are
-placed on the wall clock (`performance.timeOrigin` for audio, the page-open
-time for video), so alignment is within roughly one video frame (+-40 ms) plus
-Playwright's screencast latency. The audio is anchored at the epoch of the
-page's `recorder.start()` call (`requestedEpoch`), not at the recorder's
-`start` event: on a page busy loading the game that event arrived 220-620 ms
-after the recorder began taking samples, which slid every sound in a clip that
-much late against its picture and its cue log (recordings made before
-2026-12-16 carry that error; `summary.json` lists both epochs). A clip is called `audible` when its audio has
+placed on the page's wall clock, each by its own measurement. The recorder holds
+what the audio context rendered, so its first sample is dated by the context's
+clock, read as the recording ends (`renderedEpoch`): a machine starting its sound
+device for the first time rendered nothing for up to 0.8 s after `start()`. The
+video file starts at the first picture the browser delivered, up to seconds from
+when the page opened, so the page paints a few marker colours before the game
+loads and `video-clock.mjs` finds them in the file; `clip.videoStartErrorMs` is
+how far off the old guess was, and null means no marker was found and that guess
+was used. Neither marker nor blank page is in the clip. Recordings made before
+2026-12-16 have sound 220-620 ms late.
+A clip is called `audible` when its audio has
 more than 5 % of 50 ms windows above -50 dBFS; the game is quiet by design
 (sound effects at 0.05 gain), so expect integrated loudness around -40 to
 -55 LUFS.
@@ -274,11 +297,68 @@ node av-calibrate.mjs --out ../harness-out/av-cal [--busy 4]
 `av-calibrate.mjs` records a blank page that flashes white and plays a noise
 burst in the same animation frame once a second, through the same audio tap,
 Playwright video and `muxClip` as a capture, and prints the median gap
-(`audioLagS`). On this image the pipeline itself places sound about 0.06 s
-after its picture (0.13-0.14 s before the `requestedEpoch` anchor), so read a
-clip's flash-to-onset gap (and `blind.mjs`'s 120 ms sync window) net of that
-bias. In a game clip, a cue's sound now starts within about 20 ms of its
-cue-log `t`.
+(`audioLagS`): -0.02 to 0.02 s on Mac runners, a freshly started one included,
+since both streams are placed by measurement (section 3). Clips recorded before
+2026-12-23 on this container place sound about 0.06 s after its picture, so read
+their flash-to-onset gaps net of that. In a game clip, sound is heard 30-70 ms
+after its cue-log `t` (`remote/sound-lag.mjs`).
+
+## Stepped recordings: smooth 60 fps clips from a slow machine
+
+```bash
+node stepped.mjs --out ../harness-out/stepped --profiles desktop,phone --scenarios mine \
+  --clip-seconds 5
+```
+
+`capture.mjs` records in real time, so software rendering leaves its clips a few
+distinct pictures a second. `stepped.mjs` runs the same scenarios with the same
+pilots on a clock that only the recorder moves: each page's animation frames,
+timers, `performance.now`, `Date`, CSS animations, random draws and Web Audio,
+the pilots' own waits, and the game server (`createServerInstance({ loop:
+'manual' })`). One turn moves everything one 60th of a second, then takes the
+picture. A slow machine takes longer; the clip does not change. Nothing in
+`src/`, `server/` or `shared/` knows about it: `stepped-page.mjs` goes into the
+page before the game's scripts, and `stage-server.mjs --client DIR` steps the
+server and serves the client.
+
+It needs no stack: it builds the client (or takes `--dist DIR`, built with an
+empty `VITE_WEBSOCKET_URL`) and starts its own server on `--port` (4330).
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `--profiles`, `--scenarios`, `--pilots`, `--seed`, `--no-sound`, `--music` | as `capture.mjs`; scenario `mine` | What to record |
+| `--dpr N` | desktop 1, phone 2 | Device scale of the recorded page |
+| `--settle S` | 3 | Seconds a staged scene runs before the scenario starts, so ships have finished appearing and the launch music has faded |
+| `--clip-from S` | 0 | Where the clip starts, after the settling |
+| `--clip-seconds S` | the scenario's length | Exactly this much clip: cut off or run on |
+| `--crf N` | 14 | H.264 quality |
+
+Output is laid out as a capture's: `<profile>/clips/<scenario>.mp4`, its cue
+log, `<profile>/frames/`, and beside them `<scenario>.wav` (the sound before
+AAC) and `<scenario>.frames.jsonl` (each frame's world step, ships, rocks,
+bolts and picture hash). `stepped.json` has one report per run; its
+`clip.motion` says whether time ran evenly: `worldSteps` (the server) and
+`clientSteps` (the page's simulation) must be `[1]`,
+`samePicture` counts frames equal to the one before, and `unevenBoltSteps`
+lists each bolt move more than 10 % off that bolt's last one. With both steps
+even, such a move is the game's own: a bounce, or a dead pilot's bolt, which
+the page moves only when a snapshot arrives.
+
+Two takes of one command decode to the same pictures (compare `clip.decoded`).
+Their sound does not match bit for bit: samples differ by a few parts in
+32,768, below hearing, so `clip.samples` and the AAC hash differ every time.
+
+A clip's sound is taken one frame later than its picture, because the game
+holds each impact's sound for the frame a real screen needs to show it, and a
+recorded frame is seen at once. What is left after that is the game's own: see
+the leading silence of its decoded MP3s before calling a hit late.
+
+**What it cannot show.** Real frame times, stalls, the quality governor and
+input lag (every frame takes exactly 1/60 s by construction), and play over a
+network (every message arrives by the next frame). Use `perf.mjs`, `sync.mjs`
+and `capture.mjs` for those. The pilots also react faster than live ones, whose
+waits stretch on a slow machine, so moments fall at other times than in a
+capture.
 
 ## 4. Blind comparison sets
 
@@ -290,16 +370,19 @@ node blind.mjs images --ours ours.jpg --ref r1.webp --ref r2.webp --ref r3.webp 
   --out DIR --layout grid
 
 # Clips: each input may be trimmed with file.mp4@start-end (seconds).
-node blind.mjs clips --ours ../harness-out/baseline/desktop/clips/mine.mp4 \
-  --ref ../mockups/motion/gemini-gameplay-motion.mp4 --out ../harness-out/blind/clips
+# Record ours with stepped.mjs (60 fps) in the references' shape.
+node blind.mjs clips --ours STEPPED/scenarios/desktop/clips/smash.mp4 \
+  --ref ../references/cygni/combat-dense-01.mp4 --out ../harness-out/blind/clips
 ```
 
-- Images: every panel is scaled to the same display height (`--height`,
-  default 720) and padded to a common width under a bar showing only its
-  letter. Two or three inputs go in a row, four in a 2x2 grid
-  (`--layout auto|row|grid|stack`). The file is `<out>/<opaque-id>.png` with
-  metadata stripped.
-- Clips: per label `<id>-<L>.mp4` (re-encoded, at most `--max-s` 20 s),
+- Every input is first brought to one [common format](#common-format), so size,
+  shape, frame rate, bitrate, length and file properties say nothing about which
+  one is ours.
+- Images: equal panels, each under a bar showing only its letter. Two or three
+  inputs go in a row, four in a 2x2 grid (`--layout auto|row|grid|stack`).
+  `--height` (default 720) is a ceiling: no panel is ever enlarged. The file is
+  `<out>/<opaque-id>.png` with metadata stripped.
+- Clips: per label `<id>-<L>.mp4` (at most `--max-s` 20 s),
   `<id>-<L>-filmstrip.jpg` (12 timestamped frames, `--frames`),
   `<id>-<L>-audio.png` (spectrogram over waveform); `<id>-filmstrips.jpg`
   stacks the strips; `<id>-summary.md` and `.json` give length, LUFS, loudness
@@ -313,7 +396,60 @@ node blind.mjs clips --ours ../harness-out/baseline/desktop/clips/mine.mp4 \
   `cueSync`.
 - The answer key goes to `<out>/../blind-keys/<id>.json` by default, or
   `--key-dir DIR`. Hand critics the output folder only, never the keys folder.
-  The command's stdout names the id and labels, not the mapping.
+  The command's stdout names the id, labels and common format, not the mapping.
+  What was done to each input is in the key alone: per label `changes`, and
+  `format` for the set. The set never mentions it.
+
+### Common format
+
+Everything goes down to the poorest input; nothing gains pixels or frames.
+
+| Property | Clips | Images |
+| --- | --- | --- |
+| Shape | The one every input has; if they differ, a crop to `--shape W:H`. Never padded, because bars show the old shape | Same |
+| Size | The smallest input after the crop | 0.9 of the smallest, unless all are equal: then no panel keeps untouched pixels beside resampled ones |
+| Frame rate | The lowest true rate; the others keep exactly every n-th frame | - |
+| Length | The shortest input, counted from each start | - |
+| Picture bits | One rate for all, raised until every clip keeps 0.98 of its picture (SSIM); two-pass H.264 (`--video-kbps N` fixes it) | PNG, colour at half resolution as in video |
+| Colour | BT.709, video range, tagged alike | - |
+| Sound | The lowest bitrate, sample rate and channel count; nothing above 15 kHz; none at all when one input has none | - |
+
+- **Frame rate.** A 60 fps file can hold a 30 fps game with every frame twice, as
+  three CYGNI clips do; the tool measures that and counts it as 30. 60 to 30
+  keeps every second frame, so motion stays even. Rates that do not divide (60
+  or 30 against 25) are refused, because one clip would judder; old 25 fps
+  `capture.mjs` clips therefore need a `stepped.mjs` recording. `--fps N` accepts
+  the judder and says whose. `repeatedFrames` in the key is the share of frames
+  in the result that show nothing new.
+- **Shape.** Inputs of one shape (within 0.5%) are never cropped. Others are
+  refused, each named with its shape: a program cannot tell a dim, flickering HUD
+  from the world. Record ours at the references' shape, `wide` for the 16:9
+  games, which all current reference clips are.
+- **Cropping anyway.** `--shape W:H` crops the middle of each input that differs.
+  `file.mp4@2-8@x300` puts the left edge of that file's kept window at x 300 in
+  its own pixels (images: `file.png@x300`). Each cropped input leaves a lead-only
+  `<id>-crop-<n>.jpg` beside the key: six moments (one for an image) with the kept
+  window boxed and the cut strips brightened. **Look at it before a critic gets the
+  set.** Half a digit or logo at an edge spoils the picture and says "not ours".
+- **CYGNI cannot be cropped to 16:10.** Its score, timer and KONAMI mark span about
+  x 40 to 1220 of 1280, wider than the 1152 that 16:10 keeps.
+- **Phone.** No reference clip is portrait. Crop the landscape footage by eye:
+  1. Pass the phone clip's own shape, such as `--shape 780:1688`, so ours stays
+     whole. A 720p reference then gives a small set, 332x720.
+  2. Look at the crop pictures. The kept window must hold the action through the
+     used seconds and touch no HUD, label or logo.
+  3. If the middle does not work, move the window with `@x` or pick other seconds,
+     and run again.
+- **Bits.** `ssim` in the key says how much each clip kept of its picture. The tool
+  raises the common bitrate until every clip keeps 0.98, and stops if one can't.
+- **Loudness** is left alone, because the audio reviews judge it. Use
+  `--match-loudness` when they judge something else, such as the character of
+  the sounds, and a louder clip would win by being louder: it turns every clip
+  down to the quietest one's integrated loudness. It never turns one up, so
+  nothing clips. `gainDb` in the key says by how much.
+- **What still tells.** Content: watermarks (CYGNI's KONAMI, Sky Force,
+  Starblast), names in a HUD, and cuts in a trailer. References keep the marks of
+  their own earlier compression. Choose moments with `@start-end` to avoid what you can.
 
 ## 5. Perf: busy co-op frame times
 
@@ -380,6 +516,82 @@ and everything queued behind it stall for `--stall` ms (default 2 x delay +
 It can also run standalone:
 `node netem.mjs --listen 4320 --target 127.0.0.1:4311`.
 
+## 7. Remote captures: record on GitHub's machines
+
+```bash
+# From any checkout of the harness; needs no stack, no browser and no harness.lock here.
+node remote/remote.mjs capture --checkout /home/user/wt-p3-rocks \
+  --harness /home/user/GeoRoids/.gauntlet/aaa-2-5d/harness \
+  --scenarios mine-damage,rock-field --profiles desktop,phone --out DIR
+# Any script or shell command from the target tree; files it leaves in --collect land in DIR.
+node remote/remote.mjs run --checkout /home/user/wt-p3-rocks --out DIR --collect shots --stack \
+  -- 'node scratch/check.mjs --url "$HARNESS_BASE_URL" --out shots'
+```
+
+`capture` gives every scenario and profile its own machine, all at once, waits,
+and leaves `DIR` as `capture.mjs` would have: frames, clips, cue logs and one
+merged `summary.json`. It passes on every other `capture.mjs` option. An option,
+scenario or profile that nothing knows is an error before anything is pushed. It
+prints a line per job and exits 1 with the end of the log of any job that
+failed, or that sent no files back even if GitHub calls it a success. Several
+agents can run it at the same moment, into the same folder too. If it is cut
+off, the `fetch RUN_ID --out DIR` line it printed collects the files.
+
+- **Everything sent is public.** A capture commit holds the target's tree
+  (`--commit REV`, or `--checkout DIR` with its uncommitted tracked edits)
+  without `.gauntlet/` or its workflows, plus the harness's scripts from
+  `--harness` (default: the one you run) with their edits. Untracked files stay
+  here unless `--add` names them. `--dry-run` lists what would go.
+- Commits go on top of `gauntlet/aaa-2-5d-capture-runs`, never forced, built on
+  a private index, so no working tree or index in use changes. The branch holds
+  no workflow but `remote/workflow.yml`, so a push starts nothing else. Files
+  stay on GitHub for 2 days.
+- `run` sets `HARNESS_DIR`, and with `--stack` starts the client and server and
+  sets `HARNESS_BASE_URL` and `HARNESS_CLIENT_PORT`. `--each a,b` runs the
+  command once per word, each on its own machine, as `$REMOTE_CASE`, into
+  `DIR/<word>/`. Use `--runner x64` for what needs Linux, such
+  as the `e2e` suite: `npm run build && TEST_SUITE=e2e npx vitest run --config
+  config/testing/vitest.ts tests/game/flight.test.ts`.
+- `summary.json` gains `run.remote` (machine, load, target) and, per clip,
+  `picture` (different pictures a second, longest hold) and `soundLagMs` (how
+  far the sound trails the cue log). `picture.mjs` and `sound-lag.mjs` measure
+  any clip.
+- Every job, failed ones too, returns `DIR/remote-logs/<job>.json` and its
+  stack's logs in `DIR/remote-logs/<job>/`; the end of `server.log` is also
+  printed when it fails. `--minutes N` (default 15) limits the job's own work:
+  at the limit the runner stops it and returns the frames, collected files and
+  logs written so far, but no clip or summary. GitHub's own limit is 10 minutes
+  later, to leave room for installing; a job it stops returns nothing.
+- A free account runs five Mac jobs at a time, shared by every agent, so ask
+  only for the scenarios you will look at; the rest queue.
+
+The Macs are the default because they alone have a graphics card (WebGL2 through
+Metal). Measured on 2026-12-23, 3 pilots with sound, different pictures a second
+in the finished clip (which holds at most 25):
+
+| Machine | WebGL2 | desktop `mine-damage` / `rock-field` | phone `mine-damage` / `rock-field` | Outcome |
+| --- | --- | --- | --- | --- |
+| `mac` (macos-15, 3 cores) | Metal | 13.6-17.1 / 18.6-19.8 | 19.7-22.9 / 22.3-23.0 | every moment recorded |
+| `arm` (ubuntu-24.04-arm, 4 cores) | SwiftShader | 1.2 / - | 2.5 / - | rock never broke |
+| `x64` (ubuntu-24.04, 4 cores) | SwiftShader | 1.0 / - | 1.3 / - | rock never broke |
+| this container, same day | SwiftShader | 1.8 / - | 2.7 / - | rock never broke or broke early |
+
+Before judging a clip from a Mac:
+
+- Cut its first 1 to 1.5 seconds; they stutter in every clip.
+- A desktop clip shows only about 15 different pictures a second (20 at best,
+  table above), so it proves nothing about the game's smoothness.
+- `soundLagMs` compares the sound with the cue log, not with the picture. It can
+  reach 180 ms while sound and picture still agree to about 80 ms, so it is no
+  evidence that they are out of step.
+
+The extra pilots' pages skip their draw calls (`remote/undrawn-crew.mjs`; nobody
+sees those pages, and their game, input and network run as always), which gives
+the recorded page more room: 19.7 pictures a second on average against 16.4 with
+`--draw-crew`, which turns that off. HUD
+text without a web font uses the Mac's system font, so compare stills of text
+only with stills from the same kind of machine.
+
 ## Concurrency and worktrees
 
 Give each stack its own `--client-port` (the server and netem ports follow at
@@ -396,8 +608,8 @@ yamllint, gitleaks and Semgrep pass with the harness in place. Cleanup is:
   (the sound venv lives outside the checkout and belongs to
   `scripts/setup-asset-tools.sh`, which stays);
 - delete `.gauntlet/aaa-2-5d/.gitignore` (it only ignores `harness-out/`);
-- remove leftover state in `/tmp/georoids-harness` (stopped stacks keep only
-  their logs there).
+- remove leftover state in `/tmp/georoids-harness` (stopped stacks keep their
+  logs there for a day).
 
 ## Phone touch input
 

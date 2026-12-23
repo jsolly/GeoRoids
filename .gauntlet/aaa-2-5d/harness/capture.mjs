@@ -11,8 +11,10 @@
 import { existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import process from 'node:process';
+import { parseArgs } from 'node:util';
 import { actions } from './actions.mjs';
 import { PROFILES } from './browser.mjs';
+import { CAPTURE_OPTIONS, CAPTURE_PROFILES } from './capture-options.mjs';
 import {
   analyzeAudio,
   cueLogPath,
@@ -34,7 +36,6 @@ import {
   listArg,
   log,
   numArg,
-  parseArgs,
   stamp,
 } from './util.mjs';
 
@@ -155,12 +156,19 @@ async function runScenario({ name, scenario, profile, options, outDir }) {
   };
   if (closed?.video && existsSync(closed.video)) {
     const clipsDir = ensureDir(join(outDir, 'clips'));
-    const startMark = session.marks.find((mark) => mark.name === 'clip-start');
+    // A scenario that marks its own moment (`clip-start-join`) keeps the clip's head from there;
+    // any other long clip keeps its tail.
+    const ownMark = session.marks.find((mark) => mark.name.startsWith('clip-start-'));
+    const startMark = ownMark ?? session.marks.find((mark) => mark.name === 'clip-start');
     const endMark = session.marks.findLast((mark) => mark.name === 'clip-end');
     let startEpoch = (startMark?.epoch ?? closed.videoStartEpoch) - 300;
-    const endEpoch = endMark.epoch + 300;
+    let endEpoch = endMark.epoch + 300;
     if ((endEpoch - startEpoch) / 1000 > options.maxClipS) {
-      startEpoch = endEpoch - options.maxClipS * 1000;
+      if (ownMark) {
+        endEpoch = startEpoch + options.maxClipS * 1000;
+      } else {
+        startEpoch = endEpoch - options.maxClipS * 1000;
+      }
     }
     const clip = join(clipsDir, `${name}.mp4`);
     try {
@@ -228,7 +236,7 @@ async function runScenario({ name, scenario, profile, options, outDir }) {
 }
 
 async function main() {
-  const options = parseArgs(process.argv.slice(2));
+  const { values: options } = parseArgs({ options: CAPTURE_OPTIONS });
   const clientPort = intArg(options['client-port'], 4310);
   const settings = {
     clientPort,
@@ -242,7 +250,7 @@ async function main() {
     maxClipS: numArg(options['max-clip-s'], 20),
     renderDpr: options['render-dpr'] ?? '2',
   };
-  const profiles = listArg(options.profiles, ['desktop', 'phone']);
+  const profiles = listArg(options.profiles, CAPTURE_PROFILES);
   const names =
     options.scenarios === undefined || options.scenarios === 'all'
       ? ALL_SCENARIOS

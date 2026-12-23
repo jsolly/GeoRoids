@@ -14,6 +14,7 @@ import process from 'node:process';
 import { actions } from './actions.mjs';
 import { CHROMIUM_ARGS, PROFILES } from './browser.mjs';
 import { Session } from './session.mjs';
+import { useStack } from './stack.mjs';
 import {
   DEFAULT_OUT_ROOT,
   ensureDir,
@@ -267,6 +268,9 @@ async function main() {
   const which = options.case ?? 'both';
   const names = which === 'both' ? ['phone', 'desktop'] : [which];
   const runs = intArg(options.runs, 1);
+  if (options.url === undefined) {
+    await useStack(clientPort);
+  }
   const results = [];
   for (const name of names) {
     if (!CASES[name]) {

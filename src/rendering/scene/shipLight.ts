@@ -24,7 +24,7 @@ export const SHIP_LIGHT = {
    * distance from the centre, along the hull and across it. That is what gives a ship a light side,
    * a middle and a near-black side that survive at any size, whatever its plating is doing.
    */
-  dome: [0.5, 1] as const,
+  dome: [0.38, 1] as const,
   /** How much of the painted plating shows: panel lines, vents and wear are texture, not tone. */
   panel: 0.36,
   /** How far white livery and its numbers lift the pilot's colour toward white. */

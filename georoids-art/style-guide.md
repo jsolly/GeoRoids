@@ -321,9 +321,12 @@ tighter than the flame is wide, so it curls round a turn or a reversal without a
 elbow, a knot or a star, even when frames come slowly. A hard turn shortens it, so
 a pivot leaves a hook rather than a ring.
 
-A hull banks up to 25 degrees into a turn. The near side foreshortens, the key
-light slides across the plating from one side to the other, and the soft shadow
-on the floor slides toward the wing that dips. The bells' linings heat from amber
+A hull banks up to 25 degrees into a turn: about 10 in a wide cruising turn, right
+over in a hard one, and back to level over about 300 ms. Seen straight down a hull
+hides its height, so while it rolls its height counts for nearly twice as much: the
+spine slides toward the inside of the turn, the side that dips closes up and
+darkens, and the side that rises opens and lights, whichever way the ship heads.
+The soft shadow on the floor slides toward the wing that dips. The bells' linings heat from amber
 to white with thrust. The crew-colored pool under a hull stays faint: the
 plating, not a halo, is what the eye reads. Crew-colored beacons on the wingtips, shoulders and tail strobe in
 turn. The cargo hold is part of the lit hull, never a flat panel over it: a grid

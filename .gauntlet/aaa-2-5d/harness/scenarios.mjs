@@ -353,6 +353,39 @@ export const scenarios = {
     ],
   },
 
+  'title-rest': {
+    description: 'Title at rest for eleven seconds on the Scout, then the Hauler chosen.',
+    observerKit: 'scout',
+    pilots: 1,
+    join: 'manual',
+    steps: [
+      { action: 'wait', ms: 2500 },
+      { action: 'capture', name: 'early' },
+      { action: 'wait', ms: 2500 },
+      { action: 'capture', name: 'middle' },
+      { action: 'wait', ms: 6000 },
+      { action: 'capture', name: 'late' },
+      { action: 'selectShip', kit: 'hauler', settleMs: 2500 },
+      { action: 'capture', name: 'hauler' },
+    ],
+  },
+
+  'title-launch-hauler': {
+    description: 'Hauler chosen on the title, Enter Universe, the launch, and first movement.',
+    observerKit: 'hauler',
+    join: 'manual',
+    steps: [
+      { action: 'selectShip', kit: 'hauler', settleMs: 1500 },
+      { action: 'capture', name: 'picker-hauler' },
+      { action: 'mark', name: 'clip-start-join' },
+      { action: 'joinCrew', skipFlyIn: false },
+      { action: 'wait', ms: 1500 },
+      { action: 'capture', name: 'spawned' },
+      { action: 'cruise', ms: 2500, radius: 260 },
+      { action: 'capture', name: 'moving' },
+    ],
+  },
+
   hangar: {
     description:
       'Title hangar: hero model, open refit, choose the engine, fit the Torch, reseat the ship.',

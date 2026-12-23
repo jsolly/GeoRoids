@@ -74,11 +74,10 @@ const BUILD_CUT: Record<StemId, number> = {
   'score-lead': 0.9,
 };
 /**
- * The title theme plays at about -14 LUFS, level with busy play and a little
- * over a quiet cruise, and leaves headroom for Enter Universe's launch hit to be
- * the loudest moment of the session's start.
+ * The title theme plays at about -19 LUFS, under a cruise: it is the quiet that Enter
+ * Universe's launch hit breaks, some 9 dB over it without leaning on the limiter.
  */
-const TITLE_LEVEL = 0.55;
+const TITLE_LEVEL = 0.3;
 
 const BEAT_SECONDS = SCORE_BAR_SECONDS / 4;
 type Grid = 'none' | 'eighth' | 'beat' | 'bar';
@@ -477,7 +476,7 @@ function startScore(mixer: Mixer): void {
   const when = Math.max(mixer.context.currentTime + 0.05, launchDownbeat);
   scoreOrigin = when;
   intensity = readMusicIntensity();
-  stemTargets = stemLevels(intensity);
+  stemTargets = stemLevels(intensity, readBuildUp());
   stems = new Map(
     STEMS.map((id, index) => [
       id,

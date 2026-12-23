@@ -9,7 +9,14 @@ import { GAME_TICK_MS } from '../../shared/gameClock';
 import { PLAYER_MOTION } from '../../shared/playerMotion';
 import { Frames, sentOnGameSockets } from '../helpers/browser';
 import { it as test } from '../helpers/fixtures';
-import { joinAs, openGame, reportedHolds, type Seen, toolButton } from './game.helpers';
+import {
+  crewmateOverWire,
+  joinAs,
+  openGame,
+  reportedHolds,
+  type Seen,
+  toolButton,
+} from './game.helpers';
 
 /** The frames the server holds a closed pilot's place for: the 2000 ms reconnect grace. */
 const GRACE_FRAMES = Math.round(PLAYER_MOTION.reconnectGraceMs / GAME_TICK_MS);
@@ -17,6 +24,11 @@ const GRACE_FRAMES = Math.round(PLAYER_MOTION.reconnectGraceMs / GAME_TICK_MS);
 /** Joins with Motion off, so no launch plays: the pilot is in play at once and touches nothing. */
 async function joinParked(page: Page, frames: Frames, name: string): Promise<void> {
   const start = startScreen(page);
+  // A phone keeps the switches behind its settings key.
+  const settings = page.getByRole('button', { name: 'Settings' });
+  if (await settings.isVisible()) {
+    await settings.click();
+  }
   await page.locator('#preference-motion').click();
   await start.pilotName.fill(name);
   await frames.act(() => start.join.click());
@@ -135,14 +147,90 @@ test.for([
   }
 );
 
+test('A pilot who opens the title while a partner is flying sees one pilot flying now before they enter', async ({
+  game,
+  browser,
+}) => {
+  const partner = await crewmateOverWire(game, 'Lyra');
+  const { context, page, errors } = await openGame(browser, game, 'desktop', 5);
+  try {
+    await page.getByRole('heading', { name: '1 pilot flying now' }).waitFor();
+    expect(errors).toEqual([]);
+  } finally {
+    await context.close();
+    await partner.wire.close();
+  }
+});
+
+/** A small phone on its side, and one held upright with its keyboard open. */
+const SHORT_SCREENS = [
+  { width: 740, height: 360 },
+  { width: 360, height: 380 },
+] as const;
+
+test('A pilot on a small phone, turned sideways or typing with the keyboard open, sees the name field and Enter Universe without scrolling', async ({
+  game,
+  browser,
+}) => {
+  const { context, page, errors } = await openGame(browser, game, 'phone', 6);
+  try {
+    const start = startScreen(page);
+    for (const screen of SHORT_SCREENS) {
+      await page.setViewportSize(screen);
+      for (const control of [start.pilotName, start.join]) {
+        const box = await control.boundingBox();
+        expect(box).not.toBeNull();
+        expect(box?.y).toBeGreaterThanOrEqual(0);
+        expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(screen.height);
+        expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(screen.width);
+      }
+    }
+    expect(errors).toEqual([]);
+  } finally {
+    await context.close();
+  }
+});
+
+test('A pilot whose device asks for reduced motion finds Motion off and locked on the title', async ({
+  game,
+  browser,
+}) => {
+  const { context, page, errors } = await openGame(browser, game, 'desktop', 8);
+  try {
+    await page.getByRole('switch', { name: 'Motion', checked: true, disabled: false }).waitFor();
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.reload();
+    await page.getByRole('switch', { name: 'Motion', checked: false, disabled: true }).waitFor();
+    expect(errors).toEqual([]);
+  } finally {
+    await context.close();
+  }
+});
+
+test('A pilot on a phone can open the hangar from the title, beside the invite under Enter Universe', async ({
+  game,
+  browser,
+}) => {
+  const { context, page, errors } = await openGame(browser, game, 'phone', 9);
+  try {
+    // A press lands only on a key that nothing covers.
+    await page.getByRole('button', { name: 'Hangar' }).click();
+    await page.getByRole('heading', { name: 'Hangar' }).waitFor();
+    expect(errors).toEqual([]);
+  } finally {
+    await context.close();
+  }
+});
+
 /** Half a second of play. */
 const HALF_SECOND = 30;
 /**
- * The most frames a launch watched to the end can take: its 2.9 s flight to the landing
+ * The most frames a launch watched to the end can take: its 3.9 s from the press to the landing
  * (`LAUNCH_DONE` in `src/rendering/stage/stageScene.ts`) and the brief hand-over to play's own
- * hull is about 184, with room to spare.
+ * hull is about 244, with room to spare. The scenario takes more than 30 seconds because the Canvas
+ * twin lights every pixel of the ship on each of those frames, and cutting any would skip the landing.
  */
-const LAUNCH_FRAMES = 260;
+const LAUNCH_FRAMES = 320;
 
 test('A phone pilot who watches the whole launch is held still and out of harm until they first tap after the landing, and then flies', async ({
   game,

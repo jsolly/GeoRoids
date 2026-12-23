@@ -19,7 +19,6 @@ import { HERO_SLOTS, MESH_RIM, MESH_ROW, type SceneFrame } from '../scene/sceneF
 import { SHADOW_DIRECTION } from '../scene/shading';
 import { paintShipDetail, type ShipLamps, shipLamps } from '../scene/shipDetail';
 import { meshAt } from '../scene/shipFits';
-import { SHIP_LIGHT } from '../scene/shipLight';
 import { FULLSCREEN_VERTEX } from './glShaders';
 import {
   HERO_FRAGMENT,
@@ -49,13 +48,10 @@ const MAX_SUPERSAMPLE = 3;
 const SAMPLES = 4;
 /** Canvas pixels kept clear round a hull's reach, for its filtered edge. */
 const PAD = 3;
-/**
- * The outline rims: width as a share of the hull's reach and never under `leastPixels` canvas
- * pixels, so a small hull's rim is a line rather than broken dots; and strength per unit of rim.
- */
-const RIM = { width: 0.055, leastPixels: 2.5, gain: 0.2 } as const;
+/** The outline rim: width as a share of the hull's reach, and its strength per unit of rim. */
+const RIM = { width: 0.03, gain: 0.26 } as const;
 /** How far a level hull's shadow falls from it, in hull radii, and how far a full bank slides it. */
-const SHADOW = { offset: 0.22, bankSlide: 0.42 } as const;
+const SHADOW = { offset: 0.2, bankSlide: 0.22 } as const;
 
 /** Models whose maps are kept, the longest unflown dropped first: every hull of a frame, and a few to spare. */
 const MAPS_KEPT = HERO_SLOTS + 4;
@@ -88,7 +84,7 @@ export class HeroHulls {
   >;
   private readonly shadow: Program<'u_view' | 'u_place' | 'u_cast' | 'u_surface' | 'u_alpha'>;
   private readonly quad: Program<
-    'u_rect' | 'u_span' | 'u_rim' | 'u_kicker' | 'u_hero' | 'u_bloom' | 'u_bloomGain' | 'u_aspect'
+    'u_rect' | 'u_span' | 'u_rim' | 'u_hero' | 'u_bloom' | 'u_bloomGain' | 'u_aspect'
   >;
   private readonly reliefBake: Program<'u_atlas' | 'u_base'>;
   private readonly surfaceBake: Program<'u_relief'>;
@@ -105,8 +101,6 @@ export class HeroHulls {
   private count = 0;
   private readonly heroRow = new Int32Array(HERO_SLOTS);
   private readonly sizes = new Float32Array(HERO_SLOTS);
-  /** Side of each hull's quad on the canvas, in canvas pixels. */
-  private readonly sides = new Float32Array(HERO_SLOTS);
   /** World view of each tile: centre x, y, clip units per world unit x, y. */
   private readonly views = new Float32Array(HERO_SLOTS * 4);
   private readonly rects = new Float32Array(HERO_SLOTS * 4);
@@ -136,7 +130,6 @@ export class HeroHulls {
       'u_rect',
       'u_span',
       'u_rim',
-      'u_kicker',
       'u_hero',
       'u_bloom',
       'u_bloomGain',
@@ -223,7 +216,6 @@ export class HeroHulls {
       this.rects[t + 3] = (2 * side) / canvas.height;
       this.heroRow[count] = row;
       this.sizes[count] = size;
-      this.sides[count] = side;
       count += 1;
     }
     this.count = count;
@@ -419,11 +411,7 @@ export class HeroHulls {
         (rows[o + 8] as number) * strength,
         (rows[o + 9] as number) * strength,
         (rows[o + 10] as number) * strength,
-        Math.max(RIM.width / 2, RIM.leastPixels / (this.sides[i] as number)) * span
-      );
-      gl.uniform1f(
-        u.u_kicker,
-        SHIP_LIGHT.kickerRim * (rows[o + 15] as number) * Math.max(0, 1 - (rows[o + 17] as number))
+        (RIM.width * span) / 2
       );
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     }

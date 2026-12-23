@@ -475,7 +475,7 @@ void main() {
   float haze = exp(-across * ${glslFloat(RIBBON_LOOK.hazeFalloff)});
   float core = exp(-across * ${glslFloat(RIBBON_LOOK.coreFalloff)}) * v_heat;
   vec3 c = (v_color.rgb * haze * ${glslFloat(RIBBON_LOOK.hazeGain)}
-    + mix(${glslVec3(RIBBON_LOOK.coolCore)}, ${glslVec3(RIBBON_LOOK.core)}, clamp(v_heat, 0.0, 1.0)) * core * ${glslFloat(RIBBON_LOOK.coreGain)}) * v_color.a;
+    + ${glslVec3(RIBBON_LOOK.core)} * core * ${glslFloat(RIBBON_LOOK.coreGain)}) * v_color.a;
   outColor = vec4(c, 0.0);
 }`;
 

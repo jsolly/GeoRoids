@@ -2,14 +2,26 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-desktop",
-      "case": "desktop",
+      "id": "command-desktop-a",
+      "case": "desktop-a",
       "runner": "ubuntu-24.04-arm",
       "minutes": 40
     },
     {
-      "id": "command-phone",
-      "case": "phone",
+      "id": "command-desktop-b",
+      "case": "desktop-b",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
+    },
+    {
+      "id": "command-phone-a",
+      "case": "phone-a",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
+    },
+    {
+      "id": "command-phone-b",
+      "case": "phone-b",
       "runner": "ubuntu-24.04-arm",
       "minutes": 40
     }
@@ -17,6 +29,6 @@
   "stack": false,
   "stackArgs": [],
   "collect": "sout",
-  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles $REMOTE_CASE --scenarios mine",
+  "command": "p=${REMOTE_CASE%-*}; from=0; [ $p = phone ] && from=1.5; node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles $p --scenarios mine --clip-seconds 5 --clip-from $from",
   "target": "b1a0433893fd6e2e6ae3157a39731f0527f708d0"
 }

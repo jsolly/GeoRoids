@@ -3,12 +3,16 @@
 // frame starts. A slow machine takes longer; the clip is always 60 frames a second and in sync.
 //
 //   node stepped.mjs --out DIR [--checkout DIR] [--dist DIR] [--profiles desktop,phone]
-//     [--scenarios mine,rock-field] [--pilots 3] [--dpr N] [--clip-from S] [--clip-seconds S]
+//     [--scenarios mine,rock-field] [--pilots 3] [--dpr N] [--settle S] [--clip-from S]
+//     [--clip-seconds S]
 //     [--no-sound] [--music on|off] [--port 4330] [--seed N] [--crf 14]
 //
 //   --dpr          the recorded page's device scale (desktop 1, phone 2)
+//   --settle       seconds the staged scene runs before the scenario starts (3): the ships finish
+//                  appearing and the launch music fades, as they have by then in a live capture
 //   --clip-from    seconds after the scene is staged at which the clip starts (0)
-//   --clip-seconds stop after this much clip (default: the scenario's whole run)
+//   --clip-seconds record exactly this much: a longer scenario is cut off, a shorter one runs on
+//                  (default: the scenario's own length)
 //   --dist         a client already built with an empty VITE_WEBSOCKET_URL
 //
 // It shows how the game looks, moves and sounds. It cannot show real frame times, a stall, or
@@ -260,20 +264,54 @@ async function post(url, body) {
 /** Evaluated in the page each recorded frame: where things are, to check motion against. */
 function readFrame() {
   const state = window.__readGameState(700);
+  window.__boltIds ??= { of: new WeakMap(), next: 1 };
+  const { of } = window.__boltIds;
+  const bolts = [];
+  for (const { ship } of window.gameController?.getNetworkManager?.()?.getAllPlayers?.() ?? []) {
+    for (const bolt of ship.lasers ?? []) {
+      if (!of.has(bolt)) {
+        of.set(bolt, window.__boltIds.next++);
+      }
+      if (bolt.explodeTime === 0) {
+        bolts.push([of.get(bolt), bolt.position.x, bolt.position.y]);
+      }
+    }
+  }
   return (
     state && {
       ship: [state.ship.x, state.ship.y, state.ship.angle, state.ship.health],
       players: state.players.map(({ name, x, y }) => [name, x, y]),
       rocks: state.rocks.map(({ id, x, y, health }) => [id, x, y, health]),
+      bolts,
       cues: window.__harnessCues?.cues.length ?? 0,
     }
   );
 }
 
+/** What the recorded frames say about time: the world's steps, and how far each bolt flew. */
+function readMotion(frames) {
+  const pairs = frames.slice(1).map((frame, index) => [frames[index], frame]);
+  const travel = pairs.flatMap(([before, after]) => {
+    const were = new Map((before.bolts ?? []).map(([id, x, y]) => [id, [x, y]]));
+    return (after.bolts ?? [])
+      .filter(([id]) => were.has(id))
+      .map(([id, x, y]) => Math.hypot(x - were.get(id)[0], y - were.get(id)[1]));
+  });
+  const sorted = travel.toSorted((a, b) => a - b);
+  const usual = sorted[Math.floor(sorted.length / 2)] ?? 0;
+  return {
+    worldSteps: [...new Set(pairs.map(([before, after]) => after.gameTime - before.gameTime))],
+    samePicture: pairs.filter(([before, after]) => before.hash === after.hash).length,
+    boltSteps: travel.length,
+    boltTravel: [sorted[0] ?? 0, usual, sorted.at(-1) ?? 0].map((step) => Number(step.toFixed(3))),
+    boltStepsOff: travel.filter((step) => Math.abs(step - usual) > usual * 0.1).length,
+  };
+}
+
 /** Plays frames on every page and the server, and keeps the picture of the ones in the clip. */
 class Recorder {
-  constructor({ clock, origin, dir, fromFrames, maxFrames, crf }) {
-    Object.assign(this, { clock, origin, dir, fromFrames, maxFrames, crf });
+  constructor({ clock, origin, dir, settle, fromFrames, maxFrames, crf }) {
+    Object.assign(this, { clock, origin, dir, settle, fromFrames, maxFrames, crf });
     this.observerTag = '1';
     this.pilots = [];
     this.owed = {};
@@ -388,6 +426,13 @@ function sha(bytes) {
   return createHash('sha256').update(bytes).digest('hex').slice(0, 16);
 }
 
+/** Hashes of every decoded picture and of the decoded sound, to compare two takes. */
+function decodedHashes(clip) {
+  const hash = (stream) =>
+    sha(run('ffmpeg', ['-v', 'error', '-i', clip, '-map', stream, '-f', 'framemd5', '-']).stdout);
+  return { video: hash('0:v'), audio: hash('0:a') };
+}
+
 function middle(values) {
   return Math.round(values.toSorted((a, b) => a - b)[Math.floor(values.length / 2)] ?? 0);
 }
@@ -468,6 +513,7 @@ async function playScenario({ name, scenario, profile, session, recorder, report
     if (scenario.stage) {
       const scene = scenario.stage(layoutFor(PROFILES[profile], STAGE_ORIGIN));
       ctx.stage = await session.stage(scene, origin);
+      await recorder.clock.sleep(recorder.settle * 1000);
       session.startWingmen();
     }
   }
@@ -487,6 +533,11 @@ async function playScenario({ name, scenario, profile, session, recorder, report
     note(recorder.clock, `${step.action} done${reason === undefined ? '' : `: ${reason}`}`);
   }
   session.mark('clip-end');
+  if (Number.isFinite(recorder.maxFrames)) {
+    // The recorder stops the clock itself once the clip has all its frames.
+    const last = recorder.stagedAt + recorder.fromFrames + recorder.maxFrames;
+    await recorder.clock.sleep(((last - recorder.clock.frame) * 1000) / FPS);
+  }
 }
 
 async function finishReport({ name, clipsDir, session, recorder, report }) {
@@ -518,6 +569,8 @@ async function finishReport({ name, clipsDir, session, recorder, report }) {
     file: `clips/${name}.mp4`,
     ...made,
     bytes: statSync(clip).size,
+    decoded: decodedHashes(clip),
+    motion: readMotion(recorder.frames),
     audio,
     cues: cues.cues.length,
   };
@@ -571,8 +624,9 @@ async function main() {
     dpr: numArg(args.dpr, undefined),
     sound: args['no-sound'] !== true,
     music: args.music === undefined ? undefined : args.music === 'on',
+    settle: numArg(args.settle, 3),
     fromFrames: Math.round(numArg(args['clip-from'], 0) * FPS),
-    maxFrames: seconds * FPS,
+    maxFrames: Math.round(seconds * FPS),
     crf: intArg(args.crf, 14),
   };
   const file = join(out, 'stepped.json');

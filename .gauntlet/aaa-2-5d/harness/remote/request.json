@@ -2,39 +2,45 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-keys",
-      "case": "keys",
+      "id": "command-539ca29",
+      "case": "539ca29",
       "runner": "ubuntu-24.04",
-      "minutes": 40
+      "minutes": 30
     },
     {
-      "id": "command-shots",
-      "case": "shots",
+      "id": "command-46dc1d5",
+      "case": "46dc1d5",
       "runner": "ubuntu-24.04",
-      "minutes": 40
+      "minutes": 30
     },
     {
-      "id": "command-lock-00",
-      "case": "lock-00",
+      "id": "command-abilityused",
+      "case": "abilityused",
       "runner": "ubuntu-24.04",
-      "minutes": 40
+      "minutes": 30
     },
     {
-      "id": "command-lock-090",
-      "case": "lock-090",
+      "id": "command-605a01b",
+      "case": "605a01b",
       "runner": "ubuntu-24.04",
-      "minutes": 40
+      "minutes": 30
     },
     {
-      "id": "command-lock-10",
-      "case": "lock-10",
+      "id": "command-f4650b4",
+      "case": "f4650b4",
       "runner": "ubuntu-24.04",
-      "minutes": 40
+      "minutes": 30
+    },
+    {
+      "id": "command-1d82fe7",
+      "case": "1d82fe7",
+      "runner": "ubuntu-24.04",
+      "minutes": 30
     }
   ],
   "stack": false,
   "stackArgs": [],
   "collect": "results",
-  "command": "npm run build >/dev/null && TEST_SUITE=e2e npx vitest run --config config/testing/vitest.ts tests/game/probe2.test.ts --reporter=verbose",
+  "command": "git apply mutp/$REMOTE_CASE.patch && case $REMOTE_CASE in f4650b4) F=\"tests/game/joining.test.ts\";; 1d82fe7) F=\"tests/game/flight.test.ts\";; *) F=\"tests/game/tools.test.ts\";; esac; npm run build >/dev/null; mkdir -p results; TEST_SUITE=e2e npx vitest run --config config/testing/vitest.ts $F --reporter=verbose --reporter=json --outputFile.json=results/r.json || true",
   "target": "1d82fe7caf3632046db421050f1ec0704e0cb09b with uncommitted edits"
 }

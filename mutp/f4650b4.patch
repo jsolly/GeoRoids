@@ -1,0 +1,248 @@
+diff --git a/src/components/game/CrewControls.svelte b/src/components/game/CrewControls.svelte
+index 29ee5b8..1cf8e9b 100644
+--- a/src/components/game/CrewControls.svelte
++++ b/src/components/game/CrewControls.svelte
+@@ -1,7 +1,6 @@
+ <script lang="ts">
+   import { onDestroy } from 'svelte';
+   import type { CrewAction } from '../../../shared-types';
+-  import { isShortcut } from '../../input/shortcut';
+   import type { CrewRescueView } from '../../runtime/crewRescue';
+   import Button from '../ui/button/button.svelte';
+ 
+@@ -69,7 +68,7 @@
+   onblur={release}
+   onkeydown={(event) => {
+     // Turning cancels a revive; holding the brake (S/Down) is how a pilot stays beside the crewmate.
+-    if (!isShortcut(event) && ['a', 'd', 'ArrowLeft', 'ArrowRight'].includes(event.key)) release();
++    if (['a', 'd', 'ArrowLeft', 'ArrowRight'].includes(event.key)) release();
+   }}
+   onpointerdown={(event) => {
+     if (!(event.target instanceof Element) || !event.target.closest('[data-revive]')) release();
+diff --git a/src/core/services/InputManager.ts b/src/core/services/InputManager.ts
+index 460af39..ceb7e25 100644
+--- a/src/core/services/InputManager.ts
++++ b/src/core/services/InputManager.ts
+@@ -23,7 +23,6 @@ import {
+   disposePlayfieldSelection,
+   initializePlayfieldSelection,
+ } from '../../input/playfieldSelection';
+-import { isShortcut } from '../../input/shortcut';
+ import { selectOwnedToolSlot } from '../../input/toolSwitching';
+ import {
+   closeGameOverlay,
+@@ -84,9 +83,6 @@ export class InputManager {
+         ) {
+           return;
+         }
+-        if (isShortcut(ev)) {
+-          return;
+-        }
+         // Shared overlay state gates gameplay synchronously before Svelte mounts
+         // the dialog and its map keyboard controller.
+         if (getOpenGameOverlay() !== null) {
+@@ -100,6 +96,9 @@ export class InputManager {
+         if (this.gameStateManager.getIsGameRunning()) {
+           if (
+             !ev.repeat &&
++            !ev.ctrlKey &&
++            !ev.metaKey &&
++            !ev.altKey &&
+             (ev.code === 'Digit1' || ev.code === 'Digit2' || ev.code === 'Digit3')
+           ) {
+             selectOwnedToolSlot(localPlayer, Number(ev.code.slice('Digit'.length)) - 1);
+diff --git a/src/input/keybindings.ts b/src/input/keybindings.ts
+index 17d5134..23948a6 100644
+--- a/src/input/keybindings.ts
++++ b/src/input/keybindings.ts
+@@ -232,8 +232,9 @@ export function keyDown(ev: KeyboardEvent, player: Player): void {
+     return;
+   }
+ 
+-  // A key held down since before play is no move of the pilot's.
+-  if (SHIP_KEYS.has(ev.code) && !ev.repeat) {
++  // A key held down since before play, or one that belongs to a browser or system shortcut, is no
++  // move of the pilot's.
++  if (SHIP_KEYS.has(ev.code) && !ev.repeat && !ev.altKey && !ev.ctrlKey && !ev.metaKey) {
+     takeControls();
+   }
+ 
+@@ -289,7 +290,7 @@ export function keyDown(ev: KeyboardEvent, player: Player): void {
+         break;
+       }
+       if (isLaunchHoldOn()) {
+-        loneShift = true;
++        loneShift = !ev.altKey && !ev.ctrlKey && !ev.metaKey;
+       } else {
+         togglePlayerContourLock(player);
+       }
+diff --git a/src/input/mouse.ts b/src/input/mouse.ts
+index c1ebf25..a76f98e 100644
+--- a/src/input/mouse.ts
++++ b/src/input/mouse.ts
+@@ -10,7 +10,6 @@ import { FirePress } from './firePress';
+ import { reconcilePlayerInput, togglePlayerContourLock } from './keybindings';
+ import { takeControls } from './movementLock';
+ import { pointerHeadingFromCenter } from './pointerSteering';
+-import { isShortcut } from './shortcut';
+ import { cycleOwnedTool } from './toolSwitching';
+ 
+ const WHEEL_STEP_THRESHOLD = 40;
+@@ -295,7 +294,7 @@ export function handleCanvasPointerLeave(): void {
+ }
+ 
+ export function handleCanvasWheel(ev: WheelEvent, player: Player): void {
+-  if (isShortcut(ev) || !desktopMouseAllowed(player) || ev.deltaY === 0) {
++  if (!desktopMouseAllowed(player) || ev.deltaY === 0) {
+     return;
+   }
+   ev.preventDefault();
+diff --git a/src/input/shortcut.ts b/src/input/shortcut.ts
+deleted file mode 100644
+index b5530b3..0000000
+--- a/src/input/shortcut.ts
++++ /dev/null
+@@ -1,9 +0,0 @@
+-/**
+- * Whether a key press or wheel turn belongs to the browser or the system: Ctrl, Alt or Cmd is down
+- * with it. The game binds none of them, so every handler of the page's keys and wheel leaves such
+- * an event alone: it moves nothing in the game, and the browser still gets it. Shift by itself is
+- * Contour Lock, and no part of a shortcut here.
+- */
+-export function isShortcut(event: KeyboardEvent | WheelEvent): boolean {
+-  return event.altKey || event.ctrlKey || event.metaKey;
+-}
+diff --git a/src/rendering/stage/titleStage.ts b/src/rendering/stage/titleStage.ts
+index 0791746..8e4ee77 100644
+--- a/src/rendering/stage/titleStage.ts
++++ b/src/rendering/stage/titleStage.ts
+@@ -14,7 +14,6 @@ import type { ShipLoadout } from '../../../shared/loadout';
+ import { SHIP_KIT_IDS } from '../../../shared/shipKits';
+ import { boundedDiagnosticError } from '../../../shared/stateDiagnostics';
+ import type { ShipKitId } from '../../../shared-types';
+-import { isShortcut } from '../../input/shortcut';
+ import { setPlayCovered } from '../../ui/uiUtils';
+ import { logger } from '../../utils/Logger';
+ import { releaseBitmap, resizeBitmap } from '../bitmapBudget';
+@@ -285,12 +284,8 @@ export function mountTitleStage(
+   };
+ 
+   const skip = (event: Event) => {
+-    // The key that pressed Enter Universe, still down, repeats: that is no new input. Nor is a
+-    // browser or system shortcut.
+-    if (
+-      readArrival !== null &&
+-      !(event instanceof KeyboardEvent && (event.repeat || isShortcut(event)))
+-    ) {
++    // The key that pressed Enter Universe, still down, repeats: that is no new input.
++    if (readArrival !== null && !(event instanceof KeyboardEvent && event.repeat)) {
+       hide();
+     }
+   };
+diff --git a/src/runtime/gameRuntime.ts b/src/runtime/gameRuntime.ts
+index 7ae0566..0b5bf80 100644
+--- a/src/runtime/gameRuntime.ts
++++ b/src/runtime/gameRuntime.ts
+@@ -21,7 +21,6 @@ import { clientPerformance, mountPerformanceMetrics } from '../diagnostics/perfo
+ import { createPhoneCollector } from '../diagnostics/phoneCollector';
+ import { PlayerManager } from '../entities/player/PlayerManager';
+ import { hapticsApiAvailable, hapticsPreferenceOn, setHaptics } from '../fx/haptics';
+-import { isShortcut } from '../input/shortcut';
+ import {
+   disposeTouchControls,
+   initializeTouchControls,
+@@ -403,7 +402,6 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
+       (event) => {
+         if (
+           event.code !== 'KeyM' ||
+-          isShortcut(event) ||
+           !isPlayViewOn() ||
+           (event.target instanceof Element &&
+             event.target.closest('input, textarea, select, [contenteditable]'))
+diff --git a/src/runtime/hangar.ts b/src/runtime/hangar.ts
+index 6e60a64..ba1b94f 100644
+--- a/src/runtime/hangar.ts
++++ b/src/runtime/hangar.ts
+@@ -34,7 +34,6 @@ import { PlayerManager } from '../entities/player/PlayerManager';
+ import { SatellitePickupManager } from '../entities/satellitePickup/SatellitePickupManager';
+ import { HAULER_UTILITY } from '../entities/ship/haulerUtility';
+ import { SCOUT_UTILITY } from '../entities/ship/scoutUtility';
+-import { isShortcut } from '../input/shortcut';
+ import { ConnectionManager } from '../network/services/ConnectionManager';
+ import { SLOT_LABEL } from '../rendering/hangar/hangarController';
+ import type { HangarItemModel } from '../rendering/hangar/hangarModel';
+@@ -459,7 +458,6 @@ function handleKeydown(event: KeyboardEvent): void {
+   const open = isGameOverlayOpen('hangar');
+   if (
+     event.code !== 'KeyH' ||
+-    isShortcut(event) ||
+     !isPlayViewOn() ||
+     editable(event.target) ||
+     (!open && getOpenGameOverlay() !== null)
+diff --git a/src/runtime/townStore.ts b/src/runtime/townStore.ts
+index a962f2f..3295ec7 100644
+--- a/src/runtime/townStore.ts
++++ b/src/runtime/townStore.ts
+@@ -3,7 +3,6 @@ import { litTravelDestinations, nearestTravelFurnace } from '../../shared/furnac
+ import { insideTownStore, STORE_OFFERS, storeOffer } from '../../shared/townStore';
+ import { PlayerManager } from '../entities/player/PlayerManager';
+ import { takeControls } from '../input/movementLock';
+-import { isShortcut } from '../input/shortcut';
+ import { ConnectionManager } from '../network/services/ConnectionManager';
+ import { getSettlement, worldFurnaces } from '../network/worldExploration';
+ import { isPlayViewOn } from '../ui/uiUtils';
+@@ -244,9 +243,6 @@ function editable(target: EventTarget | null): boolean {
+ }
+ 
+ function handleKeydown(event: KeyboardEvent): void {
+-  if (isShortcut(event)) {
+-    return;
+-  }
+   const open = isGameOverlayOpen('town-store');
+   if (event.code === 'KeyF') {
+     if (!open && (editable(event.target) || !canEnterTownStore())) {
+diff --git a/src/ui/furnaceTravelMap.ts b/src/ui/furnaceTravelMap.ts
+index 01a04df..563b03a 100644
+--- a/src/ui/furnaceTravelMap.ts
++++ b/src/ui/furnaceTravelMap.ts
+@@ -1,6 +1,5 @@
+ import { pipeToTownSquare } from '../../shared/furnaces';
+ import type { Position } from '../../shared-types';
+-import { isShortcut } from '../input/shortcut';
+ 
+ export interface FurnaceSite {
+   readonly id: string;
+@@ -177,11 +176,7 @@ export function mountFurnaceMapGestures(
+     viewport.scrollTop = top;
+   };
+   on('keydown', (event) => {
+-    if (
+-      isShortcut(event) ||
+-      event.target !== viewport ||
+-      !['+', '=', '-', '_'].includes(event.key)
+-    ) {
++    if (event.target !== viewport || !['+', '=', '-', '_'].includes(event.key)) {
+       return;
+     }
+     event.preventDefault();
+diff --git a/src/ui/universeMap.ts b/src/ui/universeMap.ts
+index 8ef543f..c2a6024 100644
+--- a/src/ui/universeMap.ts
++++ b/src/ui/universeMap.ts
+@@ -3,7 +3,6 @@ import { WORLD } from '../../shared/world';
+ import type { MapAsset, Position } from '../../shared-types';
+ import { PlayerManager } from '../entities/player/PlayerManager';
+ import type { Roid } from '../entities/roid/Roid';
+-import { isShortcut } from '../input/shortcut';
+ import { isAtlasSyncing } from '../network/worldExploration';
+ import { releaseBitmap, resizeBitmap } from '../rendering/bitmapBudget';
+ import { formatRange, type HudRect } from '../rendering/hud/hudStyle';
+@@ -334,7 +333,7 @@ export function mountUniverseMap(
+   }
+ 
+   function handleMapKeydown(ev: KeyboardEvent): void {
+-    if (disposed || isShortcut(ev)) {
++    if (disposed) {
+       return;
+     }
+     if (ev.code === 'Home') {

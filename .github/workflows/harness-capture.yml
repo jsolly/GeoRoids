@@ -21,7 +21,7 @@ jobs:
       # Public repositories share a pool of concurrent runners; leave some for CI and other agents.
       max-parallel: 8
       matrix:
-        job: [{"id":"command-keys","runner":"ubuntu-24.04","minutes":50},{"id":"command-shots","runner":"ubuntu-24.04","minutes":50},{"id":"command-lock-00","runner":"ubuntu-24.04","minutes":50},{"id":"command-lock-090","runner":"ubuntu-24.04","minutes":50},{"id":"command-lock-10","runner":"ubuntu-24.04","minutes":50}]
+        job: [{"id":"command-539ca29","runner":"ubuntu-24.04","minutes":40},{"id":"command-46dc1d5","runner":"ubuntu-24.04","minutes":40},{"id":"command-abilityused","runner":"ubuntu-24.04","minutes":40},{"id":"command-605a01b","runner":"ubuntu-24.04","minutes":40},{"id":"command-f4650b4","runner":"ubuntu-24.04","minutes":40},{"id":"command-1d82fe7","runner":"ubuntu-24.04","minutes":40}]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:

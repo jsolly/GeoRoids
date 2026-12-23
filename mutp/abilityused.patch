@@ -1,0 +1,13 @@
+diff --git a/src/network/services/ConnectionManager.ts b/src/network/services/ConnectionManager.ts
+index d990ef6..74e4673 100644
+--- a/src/network/services/ConnectionManager.ts
++++ b/src/network/services/ConnectionManager.ts
+@@ -1827,7 +1827,7 @@ export class ConnectionManager {
+     }
+     // The local ship's timers and line come from its rows alone: a row names the command it
+     // answers, and this report does not.
+-    if (!isLocalAbility) {
++    if (isLocalAbility || !isLocalAbility) {
+       entity.updateFromServer({
+         ...(data.utilityFlight !== undefined ? { utilityFlight: data.utilityFlight } : {}),
+         ...(data.abilityActiveFrames !== undefined

@@ -1,0 +1,103 @@
+diff --git a/src/entities/ship/Ship.ts b/src/entities/ship/Ship.ts
+index 251095c..a4f911e 100644
+--- a/src/entities/ship/Ship.ts
++++ b/src/entities/ship/Ship.ts
+@@ -14,11 +14,12 @@ import { navigationCaptureRadius } from '../../../shared/navigationSalvage';
+ import { rockTakesRam } from '../../../shared/physics/shipContact';
+ import { PLAYER_MOTION } from '../../../shared/playerMotion';
+ import {
+-  type AbilityHost,
+   type AbilityWorld,
++  abilityCooldownFramesFor,
+   activateAbilityOnHost,
+   canActivateAbility,
+   predictAbilityOnHost,
++  startAbilityRecharge,
+   tickAbilityHost,
+   tickTowLine,
+ } from '../../../shared/shipAbilities';
+@@ -27,7 +28,9 @@ import {
+   applyShipKitToShip,
+   DEFAULT_SHIP_KIT_ID,
+   hullRadiusForKit,
++  SHIP_ABILITY,
+ } from '../../../shared/shipKits';
++import { scoutUtilityOf } from '../../../shared/shipUtilities';
+ import { terrainCruiseVelocity, terrainSpeedLimit } from '../../../shared/terrainTravel';
+ import type {
+   ContourLockState,
+@@ -459,18 +462,6 @@ class Ship {
+     return this.contourLocked;
+   }
+ 
+-  /**
+-   * Plays a press on a copy of this ship and the rocks around it with the rule the server will
+-   * apply, so a press that recalls a line, lets cargo go or finds no rock in reach starts no
+-   * recharge here either.
+-   */
+-  private playAbility(pilotId: string): AbilityHost {
+-    const host: AbilityHost = { ...this, id: pilotId };
+-    const asteroids = syncHarpoonFieldFromPlay().map((body) => ({ ...body }));
+-    activateAbilityOnHost(host, { asteroids, furnaces: worldFurnaces });
+-    return host;
+-  }
+-
+   /** Returns request submission when connected, or activation in offline play. */
+   activateAbility(world?: AbilityWorld): boolean {
+     const building =
+@@ -487,17 +478,19 @@ class Ship {
+     if (this.isLocalPlayer) {
+       const network = this.combatNetwork;
+       if (network?.isConnected === true) {
+-        // The server owns what the tool does, and answers with the recharge it started. Until it
+-        // has, the ship shows the one this press should start. Near a dark furnace a Scout's press
+-        // builds instead and starts none.
+-        const played = building ? null : this.playAbility(network.pilotId);
+-        if (!network.sendAbility()) {
++        // The server owns the ability result and the recharge it starts.
++        const sent = network.sendAbility();
++        if (!sent) {
+           return false;
+         }
+-        if (played) {
+-          this.abilityCooldownFrames = played.abilityCooldownFrames;
+-          this.abilityRechargeFrames = played.abilityRechargeFrames;
+-          this.abilityActiveFrames = played.abilityActiveFrames;
++        if (this.kitId === 'scout' && !building) {
++          // Scout tools share the same request, but the probe has no local
++          // world effect. Predict only the user-facing timer; asteroid
++          // attachment and mineral classification remain server-owned. Near a
++          // dark furnace the server builds instead, so skip local scan timing.
++          startAbilityRecharge(this, abilityCooldownFramesFor(this));
++          this.abilityActiveFrames =
++            scoutUtilityOf(this) === 'mineral_scan' ? SHIP_ABILITY.SCAN_FRAMES : 0;
+         }
+         return true;
+       }
+diff --git a/src/entities/ship/shipCombatNetwork.ts b/src/entities/ship/shipCombatNetwork.ts
+index 98f7932..36a9399 100644
+--- a/src/entities/ship/shipCombatNetwork.ts
++++ b/src/entities/ship/shipCombatNetwork.ts
+@@ -3,8 +3,6 @@ import type { Laser } from '../laser/Laser';
+ 
+ export interface ShipCombatNetwork {
+   readonly isConnected: boolean;
+-  /** The id the server knows this browser's pilot by, as a rock's boost crew names them. */
+-  readonly pilotId: string;
+   sendShoot(laser: Laser): void;
+   sendAbility(): boolean;
+   sendCharge(action: WeaponChargeAction): boolean;
+diff --git a/src/network/services/ConnectionManager.ts b/src/network/services/ConnectionManager.ts
+index d990ef6..6c13c88 100644
+--- a/src/network/services/ConnectionManager.ts
++++ b/src/network/services/ConnectionManager.ts
+@@ -471,9 +471,6 @@ export class ConnectionManager {
+       get isConnected() {
+         return connection.isConnected;
+       },
+-      get pilotId() {
+-        return connection.getLocalPlayerId();
+-      },
+       sendCharge: (action) =>
+         this.chargedWeapons &&
+         this.joinAcknowledged &&

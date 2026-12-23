@@ -111,7 +111,6 @@ function holdPageInputs({ seed, tag }: { seed: number; tag: string }): void {
     sent: 0,
     received: 0,
     delayMs: 0,
-    jitterMs: 0,
     sentLog: [] as string[],
     receivedLog: [] as ReceivedMessage[],
   };
@@ -120,19 +119,6 @@ function holdPageInputs({ seed, tag }: { seed: number; tag: string }): void {
     '*, *::before, *::after { animation: none !important; transition: none !important; }';
   document.addEventListener('DOMContentLoaded', () => document.head.append(still), { once: true });
   let sockets = 0;
-  let lagSeed = (seed * 7919 + 13) >>> 0;
-  const lagRandom = () => {
-    lagSeed = (Math.imul(lagSeed, 1664525) + 1013904223) >>> 0;
-    return lagSeed / 4294967296;
-  };
-  // In order, as TCP delivers: a message never overtakes the one before it.
-  const due = { up: 0, down: 0 };
-  const lag = (way: 'up' | 'down') => {
-    const now = performance.now();
-    due[way] = Math.max(due[way], now + wire.delayMs + lagRandom() * wire.jitterMs);
-    return due[way] - now;
-  };
-  const lagging = () => wire.delayMs > 0 || wire.jitterMs > 0;
   Object.defineProperty(globalThis, '__georoidsWire', { value: wire });
   const Native = globalThis.WebSocket;
   class CountedWebSocket extends Native {
@@ -151,11 +137,11 @@ function holdPageInputs({ seed, tag }: { seed: number; tag: string }): void {
         this.addEventListener('message', (event) => {
           if (event.isTrusted) {
             wire.received++;
-            if (lagging()) {
+            if (wire.delayMs > 0) {
               event.stopImmediatePropagation();
               setTimeout(
                 () => this.dispatchEvent(new MessageEvent('message', { data: event.data })),
-                lag('down')
+                wire.delayMs
               );
               return;
             }
@@ -169,8 +155,8 @@ function holdPageInputs({ seed, tag }: { seed: number; tag: string }): void {
     }
 
     override send(data: Parameters<WebSocket['send']>[0]): void {
-      if (this.game && lagging()) {
-        setTimeout(() => this.sendNow(data), lag('up'));
+      if (this.game && wire.delayMs > 0) {
+        setTimeout(() => this.sendNow(data), wire.delayMs);
       } else {
         this.sendNow(data);
       }
@@ -216,7 +202,6 @@ type WireCounts = PageWire & {
   readonly sentLog: readonly string[];
   readonly receivedLog: readonly ReceivedMessage[];
   delayMs: number;
-  jitterMs: number;
 };
 
 /** What `page`'s game sockets have carried so far. */
@@ -424,15 +409,4 @@ export class Frames {
       played += 2;
     }
   }
-}
-
-export function lagGameSockets(page: Page, ms: number, jitter: number): Promise<void> {
-  return page.evaluate(
-    ([delay, uneven]) => {
-      const wire = (globalThis as unknown as { __georoidsWire: WireCounts }).__georoidsWire;
-      wire.delayMs = delay ?? 0;
-      wire.jitterMs = uneven ?? 0;
-    },
-    [ms, jitter]
-  );
 }

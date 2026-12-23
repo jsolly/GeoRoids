@@ -617,7 +617,7 @@ test('A pilot who locks a rail just as the network holds their poses for a secon
 test('A pilot riding a rail while the network holds their poses for four seconds keeps the ride when they all land', async () => {
   const seed = 43;
   ensureTerrain(seed);
-  const { at, rail } = westboundRail({ x: -6200, y: 6000 });
+  const { at, rail } = westboundRail({ x: -5000, y: 3400 });
   const world = await testWorld({
     seed,
     scene: { pilots: [{ name: 'Scout', kit: 'scout', at }], rocks: [], joinProtection: false },
@@ -686,7 +686,7 @@ test('A pilot knocked off a rail while their page is behind is put back once, th
   ]) {
     const seed = 43;
     ensureTerrain(seed);
-    const { at, rail } = westboundRail({ x: -6200, y: 6000 });
+    const { at, rail } = westboundRail({ x: -5000, y: 3400 });
     const world = await testWorld({
       seed,
       scene: { pilots: [{ name: 'Scout', kit: 'scout', at }], rocks: [], joinProtection: false },
@@ -718,7 +718,7 @@ test('A pilot who takes a rail just before the news of a rock overlapping their 
   // a rail says where its rider is.
   const seed = 43;
   ensureTerrain(seed);
-  const { at, rail } = westboundRail({ x: -6200, y: 6000 });
+  const { at, rail } = westboundRail({ x: -5000, y: 3400 });
   const world = await testWorld({
     seed,
     scene: { pilots: [{ name: 'Scout', kit: 'scout', at }], rocks: [], joinProtection: false },
@@ -755,7 +755,7 @@ test('A pilot who rides a rail into a rock drifting across it bounces off on the
   ]) {
     const seed = 43;
     ensureTerrain(seed);
-    const { at, rail } = westboundRail({ x: -6200, y: 6000 });
+    const { at, rail } = westboundRail({ x: -5000, y: 3400 });
     const world = await testWorld({
       seed,
       scene: { pilots: [{ name: 'Scout', kit: 'scout', at }], rocks: [], joinProtection: false },
@@ -786,7 +786,7 @@ test('A pilot right beside the server who is clipped off a rail by a rock out of
   // Their page answers a new flight within the frame that opened it, a whole step further on.
   const seed = 43;
   ensureTerrain(seed);
-  const { at, rail } = westboundRail({ x: -6200, y: 6000 });
+  const { at, rail } = westboundRail({ x: -5000, y: 3400 });
   const world = await testWorld({
     seed,
     scene: { pilots: [{ name: 'Scout', kit: 'scout', at }], rocks: [], joinProtection: false },
@@ -824,8 +824,8 @@ test('A pilot right beside the server who is clipped off a rail by a rock out of
 test('A pilot gliding to a rail that peters out on a flat hilltop is let go of it by their own page, never put back', async () => {
   // As the slope eases, the same height left to the rail is a longer and longer way to it.
   for (const { at, heading } of [
-    { at: { x: -5965, y: 6520 }, heading: 1 },
-    { at: { x: -5975, y: 6520 }, heading: 2.2 },
+    { at: { x: -8258, y: -8606 }, heading: 0.8 },
+    { at: { x: -8760, y: -225 }, heading: 2.2 },
   ]) {
     const world = await testWorld({
       seed: TERRAIN.DEFAULT_SEED,
@@ -901,7 +901,7 @@ test('A pilot who takes a rail in the instant a Hauler’s ram reaches their pag
 });
 
 test('A pilot who taps the rail control on and off as they shatter a rubble boulder flies on through the pieces', async () => {
-  const start = { x: 2380, y: 1000 };
+  const start = { x: 2380, y: 940 };
   const heading = 5.7;
   const [ux, uy] = [Math.cos(heading), -Math.sin(heading)];
   const size = 30;

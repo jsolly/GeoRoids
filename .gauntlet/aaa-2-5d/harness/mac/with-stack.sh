@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+((BASH_VERSINFO[0] >= 5)) || { echo "✗ $0 requires Bash >= 5, not $BASH_VERSION. Fix: brew install bash; open a fresh shell and rerun repository setup." >&2; exit 1; }
 # Start this checkout's stack, run each argument as a command beside it (a failed one does not
 # stop the next), stop the stack and keep its logs.
 #
@@ -16,7 +17,7 @@ if [[ "$(uname -s)" == Darwin ]]; then
   # A fresh runner is still indexing its disk and finishing its own start: both take cores.
   # Its background chores (photos, widgets, updates) also wake at random, so they are held still
   # until the films are done.
-  chores='/(mds|mds_stores|mdworker|mdworker_shared|mdbulkimport|CacheDeleteExtension|deleted|axassetsd|mobileassetd|storagekitd|amsengagementd|mapssyncd|duetexpertd|softwareupdated|photolibraryd|photoanalysisd|mediaanalysisd|triald|nbagent|analyticsagent|tipsd|AddressBookSourceSync|AddressBookManager|intelligenceplatformd|privatecloudcomputed|cloudd|chronod|contactsd|WeatherWidget|NewsToday2|suggestd|knowledge-agent|siriknowledged|assistantd|biomesyncd|appstoreagent|backgroundassets.user|XProtect.*)( |$)'
+  chores='/(triald|softwareupdated|mobileassetd|axassetsd|mapssyncd|photolibraryd|photoanalysisd|mediaanalysisd|amsengagementd|duetexpertd|tipsd|WeatherWidget|NewsToday2|intelligenceplatformd|analyticsagent|nbagent|CacheDeleteExtension)( |$)'
   sudo mdutil -a -i off >/dev/null 2>&1
   pgrep -f 'provjobd|mdworker|mdbulkimport|mds' | xargs sudo renice -n 20 -p >/dev/null 2>&1
   # The `screen` recorder films a window, so the whole window has to fit on the screen.

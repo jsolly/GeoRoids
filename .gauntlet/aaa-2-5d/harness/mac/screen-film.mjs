@@ -8,8 +8,8 @@ import { join } from 'node:path';
 import process from 'node:process';
 import { createInterface } from 'node:readline';
 import { run, sleep } from '../util.mjs';
-import { holdWorker, muxFilm, startWorker, stopWorker } from './tab-film.mjs';
 import { slotPictures } from './slots.mjs';
+import { holdWorker, muxFilm, startWorker, stopWorker } from './tab-film.mjs';
 
 const SCREEN = { width: 1920, height: 1080 };
 
@@ -56,7 +56,9 @@ async function findPage(page, dir) {
   }
   const seen = { width: found.right - found.left + 1, height: found.bottom - found.top + 1 };
   if (seen.width !== width || seen.height !== height) {
-    throw new Error(`The page is ${width}x${height} but shows as ${JSON.stringify({ found, seen })}`);
+    throw new Error(
+      `The page is ${width}x${height} but shows as ${JSON.stringify({ found, seen })}`
+    );
   }
   return { x: found.left, y: found.top, width, height };
 }
@@ -107,8 +109,31 @@ export function screenRecorder() {
       const encoder = spawn(
         'ffmpeg',
         [
-          ...['-y', '-v', 'error', '-f', 'rawvideo', '-pix_fmt', 'nv12', '-s', `${width}x${height}`],
-          ...['-r', '60', '-i', '-', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '8', '-bf', '0'],
+          ...[
+            '-y',
+            '-v',
+            'error',
+            '-f',
+            'rawvideo',
+            '-pix_fmt',
+            'nv12',
+            '-s',
+            `${width}x${height}`,
+          ],
+          ...[
+            '-r',
+            '60',
+            '-i',
+            '-',
+            '-c:v',
+            'libx264',
+            '-preset',
+            'veryfast',
+            '-crf',
+            '8',
+            '-bf',
+            '0',
+          ],
           ...['-pix_fmt', 'yuv420p', '-colorspace', 'bt709', '-color_primaries', 'bt709'],
           ...['-color_trc', 'bt709', '-color_range', 'tv', '-f', 'h264', join(dir, 'picture.h264')],
         ],

@@ -21,7 +21,7 @@ jobs:
       # A free account runs five standard Mac jobs at once, shared with every other agent.
       max-parallel: 4
       matrix:
-        job: [{"id":"q1","runner":"macos-15","minutes":25,"command":"bash with-stack.sh 'node record.mjs --clip-s 9 --out \"$MAC_OUT/a\"' 'node record.mjs --clip-s 9 --out \"$MAC_OUT/b\"' 'node record.mjs --clip-s 9 --out \"$MAC_OUT/c\"' 'node record.mjs --clip-s 9 --out \"$MAC_OUT/d\"'"},{"id":"q2","runner":"macos-15","minutes":25,"command":"bash with-stack.sh 'node record.mjs --clip-s 9 --out \"$MAC_OUT/a\"' 'node record.mjs --clip-s 9 --out \"$MAC_OUT/b\"' 'node record.mjs --clip-s 9 --out \"$MAC_OUT/c\"' 'node record.mjs --clip-s 9 --out \"$MAC_OUT/d\"'"},{"id":"loose","runner":"macos-15","minutes":25,"command":"HOLD_CHORES=no bash with-stack.sh 'node record.mjs --clip-s 9 --out \"$MAC_OUT/a\"' 'node record.mjs --clip-s 9 --out \"$MAC_OUT/b\"' 'node record.mjs --clip-s 9 --out \"$MAC_OUT/c\"' 'node record.mjs --clip-s 9 --out \"$MAC_OUT/d\"'"},{"id":"perf","runner":"macos-15","minutes":25,"command":"bash with-stack.sh 'node ../perf.mjs --headed --client-port 4310 --out \"$MAC_OUT/perf.json\"' 'node ../perf.mjs --headed --client-port 4310 --case phone --throttle 1 --out \"$MAC_OUT/perf-phone-1x.json\"' 'node record.mjs --recorder none --scenario fly-turns --out \"$MAC_OUT/turns-none\"' 'node record.mjs --scenario fly-turns --out \"$MAC_OUT/turns\"' 'node record.mjs --profile phone --recorder tab --clip-s 9 --out \"$MAC_OUT/phone\"'"}]
+        job: [{"id":"hold","runner":"macos-15","minutes":22,"command":"bash with-stack.sh 'node record.mjs --clip-s 9 --out \"$MAC_OUT/a\"' 'node record.mjs --clip-s 9 --out \"$MAC_OUT/b\"' 'node record.mjs --clip-s 9 --out \"$MAC_OUT/c\"' 'node record.mjs --clip-s 9 --out \"$MAC_OUT/d\"' 'node record.mjs --clip-s 9 --out \"$MAC_OUT/e\"'"},{"id":"flight","runner":"macos-15","minutes":22,"command":"HOLD_CHORES=no bash with-stack.sh 'node record.mjs --recorder none --trace --scenario fly-turns --out \"$MAC_OUT/turns-none\"' 'node record.mjs --recorder none --crew usual --one-browser --scenario fly-turns --out \"$MAC_OUT/turns-usual\"' 'node record.mjs --scenario fly-turns --out \"$MAC_OUT/turns\"' 'node record.mjs --recorder none --scenario fly-turns --profile phone --out \"$MAC_OUT/turns-phone\"' 'node record.mjs --scenario fly-cruise --out \"$MAC_OUT/cruise\"' 'node record.mjs --recorder none --pilots 1 --scenario fly-cruise --out \"$MAC_OUT/cruise-solo\"'"},{"id":"ways","runner":"macos-15","minutes":22,"command":"HOLD_CHORES=no bash with-stack.sh 'node record.mjs --clip-s 9 --stamp --recorder jpeg --out \"$MAC_OUT/jpeg\"' 'node record.mjs --clip-s 9 --stamp --recorder playwright --out \"$MAC_OUT/playwright\"' 'node record.mjs --clip-s 9 --stamp --recorder tab --out \"$MAC_OUT/tab\"' 'node record.mjs --clip-s 9 --stamp --out \"$MAC_OUT/screen\"' 'node record.mjs --clip-s 9 --stamp --recorder jpeg --out \"$MAC_OUT/jpeg2\"' 'node record.mjs --clip-s 9 --stamp --recorder jpeg --profile phone --out \"$MAC_OUT/jpeg-phone\"' 'node av-check.mjs --recorder jpeg --out \"$MAC_OUT/av-jpeg\"' 'node av-check.mjs --recorder screen --out \"$MAC_OUT/av\"'"}]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -43,11 +43,19 @@ jobs:
             node_modules
             ~/.cache/capture
           key: mac-1-${{ matrix.job.runner }}-${{ hashFiles('package-lock.json', '.nvmrc') }}
+      # macOS brings Bash 3; the repository's scripts need 5.
+      - name: Install Bash
+        run: brew install --quiet bash
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_CLEANUP: "1"
       - name: Install dependencies
         env:
           CACHE_HIT: ${{ steps.cache.outputs.cache-hit }}
         run: bash .gauntlet/aaa-2-5d/harness/mac/setup.sh
       - name: Run ${{ matrix.job.id }}
+        # Named, so that a failed command fails the job through `tee`.
+        shell: bash
         env:
           JOB_COMMAND: ${{ matrix.job.command }}
           MAC_OUT: ${{ runner.temp }}/mac-out

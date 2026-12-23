@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+((BASH_VERSINFO[0] >= 5)) || { echo "✗ $0 requires Bash >= 5, not $BASH_VERSION. Fix: brew install bash; open a fresh shell and rerun repository setup." >&2; exit 1; }
 # Runs on the GitHub Mac: the checkout's npm packages, its Playwright's Chromium (the full
 # browser and the headless shell) and ffmpeg. The workflow caches all but ffmpeg's own install.
 set -euo pipefail

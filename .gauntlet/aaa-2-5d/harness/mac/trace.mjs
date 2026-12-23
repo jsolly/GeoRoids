@@ -83,7 +83,14 @@ function threads(events, frames) {
 export async function stopTrace({ cdp }, browser, frames, out) {
   const { profile } = await cdp.send('Profiler.stop');
   const trace = JSON.parse((await browser.stopTracing()).toString('utf8'));
-  const summary = { threads: threads(trace.traceEvents, frames), functions: functions(profile, frames) };
+  const summary = {
+    threads: threads(trace.traceEvents, frames),
+    functions: functions(profile, frames),
+  };
   writeFileSync(join(out, 'trace-summary.json'), `${JSON.stringify(summary, null, 2)}\n`);
-  return { frames, threads: summary.threads.slice(0, 6), functions: summary.functions.slice(0, 15) };
+  return {
+    frames,
+    threads: summary.threads.slice(0, 6),
+    functions: summary.functions.slice(0, 15),
+  };
 }

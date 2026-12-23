@@ -133,11 +133,19 @@ async function stageWorld(clientPort, scenario) {
 
 /** Each metric the game keeps about its own frames, as median and 95th percentile. */
 function gameTimes(report) {
-  const names = ['updateMs', 'sceneBuildMs', 'worldSubmitMs', 'hudPaintMs', 'renderMs', 'frameCpuMs'];
+  const names = [
+    'updateMs',
+    'sceneBuildMs',
+    'worldSubmitMs',
+    'hudPaintMs',
+    'renderMs',
+    'frameCpuMs',
+  ];
   return Object.fromEntries(
     names.map((name) => {
       const values = (report.metrics[`play.${name}`]?.values ?? []).toSorted((a, b) => a - b);
-      const at = (share) => Number((values[Math.floor(share * (values.length - 1))] ?? 0).toFixed(2));
+      const at = (share) =>
+        Number((values[Math.floor(share * (values.length - 1))] ?? 0).toFixed(2));
       return [name, { p50: at(0.5), p95: at(0.95), p99: at(0.99) }];
     })
   );
@@ -269,7 +277,10 @@ async function main() {
       frames: window.__harnessPerf.stop(),
       game: window.georoidsPerformance?.read(false) ?? null,
     }));
-    report.load = { average: loadavg()[0], cores: coreShares(cpuBefore, await cpuSeconds(session)) };
+    report.load = {
+      average: loadavg()[0],
+      cores: coreShares(cpuBefore, await cpuSeconds(session)),
+    };
     report.frameTimes = summarizeFrames(measured.frames);
     if (measured.game) {
       report.gameTimes = gameTimes(measured.game);
@@ -295,25 +306,51 @@ async function main() {
   if (film) {
     const raw = pictureTimes(film.file);
     report.raw = { pictures: raw.length, seconds: Number((raw.at(-1) - raw[0]).toFixed(2)) };
-    const at = (mark) => (session.marks.findLast((entry) => entry.name === mark).epoch - film.startEpoch) / 1000;
+    const at = (mark) =>
+      (session.marks.findLast((entry) => entry.name === mark).epoch - film.startEpoch) / 1000;
     const end = Math.min(at('end') + 0.3, raw.at(-1));
     const startS = Math.max(raw[0], end - clipS);
     const clip = join(out, 'clip.mp4');
     finishClip({ raw: film.file, out: clip, startS, durationS: end - startS });
     report.clip = countPictures(clip);
     if (options.stamp) {
-      report.stamps = { raw: readStamps(film.file, viewport.width), clip: readStamps(clip, viewport.width) };
+      report.stamps = {
+        raw: readStamps(film.file, viewport.width),
+        clip: readStamps(clip, viewport.width),
+      };
     }
-    for (const mark of session.marks.filter(({ name: moment }) => !['start', 'end', 'observer-joined'].includes(moment))) {
+    for (const mark of session.marks.filter(
+      ({ name: moment }) => !['start', 'end', 'observer-joined'].includes(moment)
+    )) {
       const seconds = (mark.epoch - film.startEpoch) / 1000 - startS;
       if (seconds >= 0 && seconds < end - startS) {
         mark.clipS = Number(seconds.toFixed(3));
-        run('ffmpeg', ['-y', '-v', 'error', '-ss', mark.clipS.toFixed(3), '-i', clip, '-frames:v', '1', '-q:v', '2', join(out, `${mark.name}.jpg`)], { allowFailure: true });
+        run(
+          'ffmpeg',
+          [
+            '-y',
+            '-v',
+            'error',
+            '-ss',
+            mark.clipS.toFixed(3),
+            '-i',
+            clip,
+            '-frames:v',
+            '1',
+            '-q:v',
+            '2',
+            join(out, `${mark.name}.jpg`),
+          ],
+          { allowFailure: true }
+        );
       }
     }
     if (closed.cues) {
       const startEpoch = film.startEpoch + startS * 1000;
-      writeFileSync(join(out, 'clip.cues.json'), `${JSON.stringify(cuesForClip(closed.cues, { startEpoch, durationS: end - startS }), null, 2)}\n`);
+      writeFileSync(
+        join(out, 'clip.cues.json'),
+        `${JSON.stringify(cuesForClip(closed.cues, { startEpoch, durationS: end - startS }), null, 2)}\n`
+      );
     }
     if (options['keep-raw']) {
       writeFileSync(join(out, 'raw.mp4'), readFileSync(film.file));

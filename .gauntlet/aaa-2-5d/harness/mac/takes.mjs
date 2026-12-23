@@ -28,7 +28,14 @@ while (results.length < intArg(takes, 5)) {
   });
   const report = JSON.parse(readFileSync(join(dir, 'report.json'), 'utf8'));
   const { clip = null, frameTimes = null, load = null, error = null } = report;
-  results.push({ dir, distinctPerSecond: clip?.distinctPerSecond ?? 0, clip, frameTimes, load, error });
+  results.push({
+    dir,
+    distinctPerSecond: clip?.distinctPerSecond ?? 0,
+    clip,
+    frameTimes,
+    load,
+    error,
+  });
   if (results.at(-1).distinctPerSecond >= wanted) {
     break;
   }
@@ -40,7 +47,11 @@ for (const { dir } of results) {
 }
 writeFileSync(
   join(out, 'takes.json'),
-  `${JSON.stringify(results.map(({ dir: _dir, ...result }) => result), null, 2)}\n`
+  `${JSON.stringify(
+    results.map(({ dir: _dir, ...result }) => result),
+    null,
+    2
+  )}\n`
 );
 process.stdout.write(
   `TAKES ${folder}: ${results.map((take) => take.distinctPerSecond).join(', ')} pictures a second; kept ${best.distinctPerSecond}\n`

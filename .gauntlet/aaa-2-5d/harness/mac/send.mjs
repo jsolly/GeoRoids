@@ -62,7 +62,10 @@ function buildTree(git, jobs) {
     [HERE, `${HARNESS_IN_TREE}/mac`],
   ]) {
     for (const name of readdirSync(folder).filter((entry) => SCRIPT_FILE.test(entry))) {
-      put(`${inTree}/${name}`, git(['hash-object', '-w', '--no-filters', '--', join(folder, name)]));
+      put(
+        `${inTree}/${name}`,
+        git(['hash-object', '-w', '--no-filters', '--', join(folder, name)])
+      );
     }
   }
   const template = readFileSync(join(HERE, 'workflow.yml'), 'utf8');

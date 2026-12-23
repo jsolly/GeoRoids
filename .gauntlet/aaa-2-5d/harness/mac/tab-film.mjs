@@ -43,7 +43,10 @@ function filmWorker() {
           colorSpace: frame.colorSpace.toJSON(),
         };
         // Touched now, so the first pictures do not pay for the memory.
-        ring = Array.from({ length: slots }, () => ({ time: -1, bytes: new Uint8Array(size).fill(1) }));
+        ring = Array.from({ length: slots }, () => ({
+          time: -1,
+          bytes: new Uint8Array(size).fill(1),
+        }));
       }
       pictureLag = Math.min(pictureLag, wall() - frame.timestamp);
       const begun = performance.now();
@@ -271,10 +274,15 @@ async function pull(page, part, bytes) {
  * How much sooner the audio tap hears a click than each recorder sees the flash drawn with it,
  * from av-check.mjs on macos-15. The sound is moved later by this much.
  */
-const SOUND_LEAD_MS = { tab: 44, screen: 45 };
+const SOUND_LEAD_MS = { tab: 44, screen: 45, jpeg: 45 };
 
 /** One constant 60 fps film: the encoded pictures, and the sound from the moment they start. */
-export async function muxFilm(page, dir, recorder, { startEpoch, soundEpoch, sampleRate, soundBytes }) {
+export async function muxFilm(
+  page,
+  dir,
+  recorder,
+  { startEpoch, soundEpoch, sampleRate, soundBytes }
+) {
   const file = join(dir, 'raw.mov');
   const sound = join(dir, 'sound.f32');
   const input = ['-y', '-v', 'error', '-r', '60', '-f', 'h264', '-i', join(dir, 'picture.h264')];

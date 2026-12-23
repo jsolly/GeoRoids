@@ -41,18 +41,18 @@ encoding: one-shots to a momentary maximum of -15 LUFS, ship loops to -18 LUFS,
 the four score stems together to -15 LUFS integrated (so their balance survives)
 and stingers to -13 LUFS, with a -1.2 dBFS ceiling enforced by the limiter.
 Loops are cleaned under 32 Hz and nothing else is cut: the score owns a real
-kick and sub-bass line, as the reference games' scores do, and it hands the
-low end over to impacts at run time instead of never holding it (the breath
-and the duck, see [Mix](#mix)). What the score never does is sustain a sub:
-every kick and bass note decays, and the cruise groove leaves the second half
-of each bar open. Effects are cut by their job (`lowEndFloor`
-in `generate.ts`): the impact sub, the blast, the hull plate, the furnace's
-swallow, a parting tow line and a contour rail catching the hull keep everything above 40 Hz, mining chips and
-material bodies keep a little punch above 70 Hz, and every other one-shot
-(crack, burst, debris, shots, tow launch and latch, pickups, the
-interface) is cut at 110 Hz, so a run of chips or a cable latch never piles up
-a sub block. The engine loops sit above 75 Hz (Hauler) and 95 Hz (Scout), and
-the tow strain, the rock's drag, its groan and the scrape above 80-140 Hz.
+kick and bass line, as the reference games' scores do, but only while the pilot
+is working or in danger, and it hands the low end over to impacts at run time
+(the breath and the duck, see [Mix](#mix)). A cruise has no sub at all, so the
+drums coming in are heard as weight as well as rhythm. Effects are cut by their job (`lowEndFloor`
+in `generate.ts`): the impact sub, a smash's drop and roll, the blast, the hull
+struck or lost, the furnace's swallow and a tow line latching or parting keep
+everything above 34 Hz, mining chips and material bodies keep their punch above
+70 Hz, and every other one-shot (crack, burst, debris, shots, tow launch,
+pickups, contour, the interface) is cut at 110 Hz, so a run of chips never piles
+up a sub block. The engine loops sit above 75 Hz (Hauler) and 95 Hz (Scout), and
+the tow strain, a worn rock's groan and the scrape above 110-140 Hz; only the
+drag of a towed rock reaches down to 38 Hz.
 The impact sub drops from about 100 Hz to 50 Hz and decays in 60 ms, saturated a
 little so a phone speaker hints at it through its second harmonic. Pads, bells,
 plucks, debris, rushes of air and the title are decorrelated into the sides above
@@ -87,35 +87,37 @@ duck, reach and priority from one rung of `LOUDNESS_LADDER`, loudest first:
 
 | Rung | Cues | Level | Bed duck | Reach |
 | --- | --- | --- | --- | --- |
-| `smash` | `tow-smash` | -13 dB, over hotter layers and with no level jitter | 14 dB for 0.5 s | 3x, so it is barely quieter at the edge of the screen |
-| `delivery` | `furnace-swallow` (`furnace-reward` -20 dB, as the payout lands) | -16 dB | 10 dB for 0.4 s | 3x |
-| `break` | `rock-break` (a rock someone else broke 3.5 dB down) | -15 dB | 10 dB for 0.2 s | 1.8x |
-| `damage` | `hull-damage`, `ship-death` | -16 dB | 9 dB for 0.25 s (death 9 dB for 0.8 s) | local |
-| `attach` | `tow-latch` (`tow-twang` -18, `tow-snap` -17, `tow-launch` -20, `tow-release` -22) | -16 dB | none | 1.2x |
-| `chip` | `mining-hit` | -19.5 dB | none | 1x |
-| `shot` | `shot` | -23.5 dB | none | 1x |
+| `smash` | `tow-smash` | -9.5 dB, over hotter layers, with its own sub drop and no level jitter | 14 dB for 0.6 s | 3x, so it is barely quieter at the edge of the screen |
+| `delivery` | `furnace-swallow` (`furnace-reward` -20 dB, as the payout lands) | -15 dB | 10 dB for 0.4 s | 3x |
+| `damage` | `hull-damage`, `ship-death` | -14 dB | 11 dB for 0.4 s (death 12 dB for 1.2 s) | local |
+| `break` | `rock-break` (a rock someone else broke 3.5 dB down) | -15.5 dB | 10 dB for 0.2 s | 1.8x |
+| `attach` | `tow-latch` (`tow-twang` -18, `tow-snap` -17, `tow-launch` -20, `tow-release` -22) | -17 dB | 6 dB for 0.2 s on the latch | 1.2x |
+| `chip` | `mining-hit` | -18 dB | none | 1x |
+| `shot` | `shot` (`wing-shot` -33) | -18.5 dB | 4 dB for 50 ms | 1x |
 
 The `smash`, `delivery` and `break` levels go with hot layer gains (`SMASH_LAYERS`
 and its neighbours), so a rung's level alone does not say how loud it lands.
 The output ceiling decides the top of the ladder: a smash already fills it in its
-first tenth of a second, so turning a smash up only flattens it. Room above a break
-is made by holding the break lower, not by raising the smash.
+first tenth of a second, so turning a smash up only flattens it. It stands over a
+break by what a break does not have, a drop to 36 Hz and two seconds of roll, which
+put it about 6 dB up over its first 400 ms, and by holding the break lower.
 
 **The order is judged with everything under 250 Hz filtered out**, because that is
 what a phone or a laptop plays: peak level in 50 ms windows, through the whole
-mix. There a smash stands at least 8 dB over a laser shot, a break the pilot
-landed at least 6 dB over it at typical takes, a chip about 2 dB over it, and no
-interface sound reaches a break. Judged full-range instead, a sub drop makes any
+mix. There a smash stands about 8 dB over a laser shot, a break the pilot
+landed about 6 dB over it at typical takes, a deposit's last chips a dB or two over it,
+and no interface sound reaches a break. Judged full-range instead, a sub drop makes any
 event look big: when the sub carried 80-90% of a break's first 150 ms, a break
-was no louder than a laser on a laptop. The sub also drove the master limiter 12 dB deep, which held the
-crack and the body down with it. So a layer's weight comes from its 120-600 Hz
-noise, and the sub under it is a short push. Cues off the
+was no louder than a laser on a laptop. So a layer's weight comes from its 120-600 Hz
+noise, and the sub under it is a short push; the smash's drop blooms over 35 ms, so
+its crack and burst have the ceiling to themselves first. Cues off the
 ladder (pickups, satellites, contour, boost, the interface) stay at or under
 the latch.
 Helpers in `src/audio/worldSounds.ts` (`playRockDestroyed`, `playDeliveryAccepted`,
-`playPayoutLanded`, `playSettlementMilestone`, `playShipDestroyed`) combine cues with stingers.
+`playPayoutLanded`, `playSettlementMilestone`, `playShipDestroyed`,
+`playShipRespawned`) combine cues with stingers.
 `src/audio/music.ts` exports `playStinger(kind)` for `launch`, `break`, `smash`,
-`delivery`, `milestone`, `death`, `discovery` and `build-complete`.
+`delivery`, `milestone`, `hurt`, `death`, `discovery` and `build-complete`.
 
 Physics contacts arrive in the server's `impacts` broadcast and play through
 `playImpacts`: a hull or towed cargo striking anything plays `impact`, a knock
@@ -143,12 +145,16 @@ shape:
 | Layer | Asset | Content |
 | --- | --- | --- |
 | Crack | `impact-crack` (6 takes) | A sub-millisecond click and a crushed 2-6 kHz snap with a spray of crackle |
-| Burst | `burst-<mineral>` (4 takes each) | The rock coming apart, all noise: a roar at 120-600 Hz driven hard into distortion, eight chunks letting go over the first 200 ms, a bit-crushed 1-6 kHz crunch on the same sample, and more than a second of rubble thinning out across the field; ice and crystal add splinters, metal tears |
+| Burst | `burst-<mineral>` (4 takes each) | The rock coming apart, all noise: a roar at 120-600 Hz driven hard into distortion, eight chunks letting go over the first 200 ms, a bit-crushed 1-6 kHz crunch on the same sample, and rubble thinning out across the field. The minerals differ in pitch, length and tail (`BURST` in `sfx.ts`): ice snaps at 480 Hz with splinters and is gone in a third of a second, rubble slumps at 215 Hz and slides for more than a second, metal roars at 180 Hz, tears and leaves its slab ringing, crystal bursts at 340 Hz and its lattice shimmers on for a second |
 | Body | `body-<mineral>` (4 takes each) | The struck rock's pitched voice at 150-600 Hz: dull rubble thud, ringing inharmonic metal, glassy ice, chiming crystal bell |
 | Sub | `impact-sub` (4 takes) | A push of air from about 100 to 50 Hz, gone in 200 ms |
 | Debris | `debris-<mineral>` (4 takes each) | 300-900 ms of gravel, metal clinks, ice ticks or crystal glints thinning out across the stereo field |
 | Blast | `boom` (3 takes) | A fireball of distorted noise falling from bright to dark, a shockwave whoosh and a rolling rumble |
-| Roll | `smash-roll` (3 takes) | The smash's own tail: a grinding rumble, eleven boulder knocks slowing and spreading across the field, and gravel after them, 2.8 s in all |
+| Drop | `smash-drop` (3 takes) | Under a smash and nothing else: a driven sine falling from 98 to 36 Hz in a third of a second and holding the floor for most of another |
+| Roll | `smash-roll` (3 takes) | The smash's own tail: a grinding rumble down to 45 Hz, eleven boulder knocks slowing and spreading across the field, and gravel after them, 2.8 s in all |
+| Chip knock | `chip-knock` (4 takes) | One dull knock in a deposit's chest, 80-240 Hz |
+| Hull hit | `hull-hit` (3 takes) | Bent steel falling a fourth as it rings, a fluttering two-tone alarm falling with it, and a 58 Hz thump that lasts a third of a second |
+| Collapse | `ship-collapse` (2 takes) | A slam, the reactor's whine running down three octaves, six bulkheads going one after the other, each lower and later, and the hull sagging |
 | Hull | `hull-plate` (4 takes) | Plate modes crushed into a metallic crunch, a sliding scrape and a short electrical buzz |
 | Groan | `hull-groan` (3 takes) | The frame taking the load for a second after the blow: a stick-slip buzz bending down through the plate, and sparks spitting across the field |
 
@@ -157,12 +163,12 @@ layer starts on the same sample.** The crack, the burst, the blast and the sub
 land together on the frame that first draws the break, whatever the frame rate:
 the scene's own 50 ms white-hot hold (`rockBreakHoldMs`) is short enough to read as
 one blow, and splitting the sound to follow it made two events on a slow frame.
-The mineral's `body` sits 14 dB under the burst, so it colours the hit and never
+The mineral's `body` sits 11 dB under the burst, so it colours the hit and never
 rings as a note on it. A blow is a spike, not a block: distortion squares off
 whatever envelope went into it, so each driven layer is shaped again after it
 (`blow` in `sfx.ts`), full for 35-50 ms and then falling. A break is 6 dB down
-about 150 ms after its peak, which leaves its rubble room to be heard. A smash adds a second, brighter burst, the blast and the
-roll, which starts 140 ms in as the blow lets go of the ceiling, so it is the longest sound in the game as well as the loudest.
+about 150 ms after its peak, which leaves its rubble room to be heard. A smash adds its drop, a second, brighter burst, the blast and the
+roll, which starts 110 ms in as the blow lets go of the ceiling, so it is the deepest and longest sound in the game as well as the loudest.
 
 A layer may bend with the event's `intensity`, which a break carries as the
 square root of the rock's share of a colossal one (so an ordinary 30-unit
@@ -174,35 +180,36 @@ The sets differ by event:
 | Event | Layers |
 | --- | --- |
 | `rock-break` | crack, burst, sub, body far back, debris (and the blast for a big rock) |
-| `tow-smash` | crack, the mineral's burst lower, a brighter metal burst, blast, sub, roll |
-| `hull-damage` | crack, hull plate, metal burst, sub, groan and sparks |
-| `ship-death` | crack, metal burst a third down, blast, hull plate, sub, groan |
+| `tow-smash` | drop, crack, the mineral's burst lower, a brighter metal burst, blast, roll |
+| `mining-hit` | the mineral's tick, chip knock, and with wear a crack, the body and debris |
+| `hull-damage` | hull hit, hull plate, groan and sparks: no layer a rock uses |
+| `ship-death` | collapse, hull plate and groan pitched down |
 | `impact` | body (and the crack for a hard blow) |
 
 A future physics event (a derelict hull struck, a trap closing) is a
 new `layers` row in `cues.ts` over the same assets.
 
-Cues already reserved for coming features: the `discovery` and `build-complete`
-stingers. They are rendered and budgeted; wire them by calling `playCue` or `playStinger` from the owning event.
+Cues already reserved for coming features: `trap-warning` (a telegraphed hazard
+arming) and the `discovery` and `build-complete` stingers. They are rendered and
+budgeted; wire them by calling `playCue` or `playStinger` from the owning event.
 
 ## Cue inventory
 
 | Event | Cue | Character |
 | --- | --- | --- |
-| Laser fire | `shot`, `wing-shot` | A bit-crushed noise blast and click lead, over a doubled chirp that drops an octave and a half in about 30 ms, an FM ring and a small recoil kick; Hauler: wider, saturated bolt with a low air body; 4 takes each; other pilots' shots a layer back |
-| Mining hit on a deposit | `mining-hit`, `wing-hit` | Per mineral: ice glassy tick, crystal bell, metal clank, rubble thud; 4 takes, each with its own 150-400 Hz knock (rubble 165 Hz, metal 235, ice 310, crystal 350); rises up to 5 semitones as the deposit wears. The pilot's own chip is layered: an `impact-crack` joins once the deposit has worn a quarter of the way and grows 10 dB louder by its last chip, and the mineral's `debris` trickles in 130 ms after the hit, and past half worn the mineral's `body` joins, 13 dB louder by the last chip, while the score holds its breath, so a failing rock is heard giving way before it breaks; a wingman's chip is the tick alone |
+| Laser fire | `shot`, `wing-shot` | A bit-crushed noise blast and click lead, under a hard 3-8 kHz snap, over a doubled chirp that drops an octave and a half in about 30 ms, an FM ring and a 110-560 Hz recoil kick, with the bed stepping 4 dB back for 50 ms; Hauler: wider, saturated bolt with a low air body; 4 takes each; other pilots' shots two layers back (see [Who is in front](#who-is-in-front)) |
+| Mining hit on a deposit | `mining-hit`, `wing-hit` | Per mineral: ice glassy tick, crystal bell, metal clank, rubble thud; 4 takes, each with its own 150-400 Hz knock (rubble 165 Hz, metal 235, ice 310, crystal 350); rises up to 3 semitones as the deposit wears. The pilot's own chip is layered: a `chip-knock` under every blow gets 8 dB louder and 9 semitones deeper from the first to the last, an `impact-crack` joins once the deposit has worn a quarter of the way and grows 12 dB louder by its last chip, the mineral's `debris` trickles in 130 ms after the hit, and past half worn the mineral's `body` joins, 14 dB louder by the last chip, while the band leans in, so a failing rock is heard giving way before it breaks; a wingman's chip is the tick alone |
 | Worn deposit between shots | loop, `rock-stress` | A deposit more than 20% worn goes on by itself for 4 s after each chip: `rock-groan`, a stone groan that grips and slips, swells and climbs with the wear, and dry cracks with a trickle of pebbles come every 1.15 s at first and three times a second near the break. A wingman's deposit sits 7 dB back and never over the pilot's own (`src/audio/rockLoops.ts`) |
 | Rock break | `rock-break` | A distorted burst of rock and grit on the crack, over a short push of sub, then a second of rubble; lower and longer for a bigger rock; rocks of 80 units or more add the blast; voiced from the frame that draws the break; the score answers with a quiet `break` accent 90 ms later, rising out of the noise as its musical tail; a rock someone else broke plays 3.5 dB down with no accent |
 | Body contact | `impact`, `rock-knock` | Hull or cargo knock on the struck mineral's body, scaled by the blow; quiet clatter between loose rocks, at most one every 2.5 s; a contact that keeps rubbing is one `rock-scrape` loop |
-| Crash on course (HUD warning) | `threat-tone`, `threat-clear`, `meteor-burst` | One short two-tone pip, repeated by `ThreatWarning.listen` while a meteor or a hull-wrecking rock is on course: every 620 ms when it is first called, closing to 95 ms, and climbing fourteen semitones by the hit. A meteor that goes by plays `threat-clear`, a light flick and chime, as the held breath let go; one that lands plays `meteor-burst`, a blast and crack over rubble |
-| Towed rock smashed into another | `tow-smash` | Two bursts, the lower one the mineral's own and the other torn metal, with the blast on the same sample and two seconds of boulders rolling away. The server marks both rocks of a cargo smash (`cause: 'smash'` on `asteroidDestroy`), and the cue's 150 ms flam guard voices the pair as one blow |
+| Towed rock smashed into another | `tow-smash` | A drop to 36 Hz that no other event has, two bursts, the lower one the mineral's own and the other torn metal, and the blast on the same sample, then two seconds of boulders rolling away. The server marks both rocks of a cargo smash (`cause: 'smash'` on `asteroidDestroy`), and the cue's 150 ms flam guard voices the pair as one blow |
 | Towed rock breaks on the line | `tow-snap` | Cable whip and recoil over the rock's own break |
-| Ship destruction | `ship-death` | Metal burst, blast and hull plate over the sub, then the frame groaning; the local pilot also hears the `death` stinger |
-| Local hull damage | `hull-damage` | Dented hull plate, crack, torn metal and a push of sub, then a second of the frame groaning and spitting sparks, played from the frame that draws the red edge flash (`src/rendering/canvas.ts`), so sound and flash land together; further blows within 0.9 s (a hull ground against a rock) crunch 9 dB back through `CueOptions.levelDb`, so the first blow is the one heard; dulls the world and the score through a 900 Hz low-pass for 0.35 s that opens over half a second (at most once a second) and ducks the score 9 dB |
+| Ship destruction | `ship-death` | A machine coming down rather than a blast: a slam, the reactor running down three octaves and bulkheads going one by one, then the frame groaning; the local pilot also hears the `death` stinger run the band down, and the score stays out until the ship respawns |
+| Local hull damage | `hull-damage` | Bent steel and a tripped alarm falling over a thump that lasts a third of a second, then a second of the frame groaning and spitting sparks, with the `hurt` stinger under it, played from the frame that draws the red edge flash (`src/rendering/canvas.ts`), so sound and flash land together; further blows within 0.9 s (a hull ground against a rock) crunch 9 dB back through `CueOptions.levelDb`, so the first blow is the one heard; dulls the world and the score through a 900 Hz low-pass for 0.35 s that opens over half a second (at most once a second) and ducks the score 11 dB |
 | Low hull | `hull-alarm` | Three soft, filtered pulses, 14 dB under the hit, sounded once as the hull falls past 40% and again, a step higher, past 20%; a hit on a repaired or respawned hull re-arms both lines |
 | Respawn | `respawn` | A rising swell into a warm chord as the hull assembles, sealed by a sub thump and a burst of short inharmonic glints that thin out within a quarter second (no held tone) |
-| Tow launch, latch, release | `tow-launch`, `tow-latch`, `tow-release` | Cable whip, clamp seat, unclamp |
-| Tow under load | loops, `tow-creak`, `tow-twang` | Three continuous voices for as long as cargo hangs on the line. `tow-strain`: the cable's lay ratcheting under a wire hum, whose pitch (most of an octave), brightness and level climb with the cable's pull (`towTension` in `shared/physics/towSpring.ts`, full when a Hauler strains against a mooring, on a curve where an ordinary steady haul, about 4% of the line's cap, still sounds a third loaded) and lean up again with the cargo's swing, its speed across the line. `tow-drag`: a stone rumble that is lower and louder the heavier the cargo (each doubling of `density x size²` is one step) and swells with its speed. `tow-twang`: a thick steel string struck hard whenever the line takes a load at least 30% of full over its last quarter second. A `tow-creak` (a groan bending down, a stick-slip crackle and the line singing) comes each time enough load has built up, worth 0.5 to 1.7 s at full and drawn afresh each time so it never ticks like a clock, counted in presented time so it holds at any frame rate |
+| Tow launch, latch, release | `tow-launch`, `tow-latch`, `tow-release` | Cable whip; two clamps seating on a 48 Hz thump, the cargo's weight arriving; unclamp |
+| Tow under load | loops, `tow-creak`, `tow-twang` | Three continuous voices for as long as cargo hangs on the line. `tow-strain`: the cable's lay ratcheting under a wire hum, whose pitch (most of an octave), brightness and level climb with the cable's pull (`towTension` in `shared/physics/towSpring.ts`, full when a Hauler strains against a mooring, on a curve where an ordinary steady haul, about 4% of the line's cap, still sounds a third loaded) and lean up again with the cargo's swing, its speed across the line. `tow-drag`: a 45-70 Hz heave under a stone rumble, lower and up to four times louder the heavier the cargo (each doubling of `density x size²` is one step), that swells with the line's pull, the cargo's speed and its swing, so a big rock is felt before it is heard. It lets go as the cargo closes on its target, so the smash lands in an empty low end. `tow-twang`: a thick steel string struck hard whenever the line takes a load at least 30% of full over its last quarter second. A `tow-creak` (a groan bending down, a stick-slip crackle and the line singing) comes each time enough load has built up, worth 0.5 to 1.7 s at full and drawn afresh each time so it never ticks like a clock, counted in presented time so it holds at any frame rate |
 | Towed rock closing on a target | loop | `tow-riser`, an endlessly rising Shepard glissando over a sixteenth-note rush of air: from the cargo's course the game predicts the frame it strikes a rock or reaches a furnace's intake, and over the last 110 frames (1.8 s) the riser swells and climbs faster while the score's lows and kit fall away, so the hit is a drop. A fast swing with nothing ahead has a hint of it. It has no key, so it never clashes with the score |
 | Furnace intake | `furnace-swallow` | A roaring flare with crackle on the frame the rock vanishes, a distorted gulp of flame at 150-700 Hz and a fireball under it, then an updraft sweeping up the stack; the finished delivery plays `furnace-reward` (a register clack and bright coin chord, a warm brass C major stab and a rising music-box chime, with no noise layer, so it never sounds like a smash), a `reward-glitter` cascade of coin glints, and the `delivery` stinger on the frame the HUD's payout figure lands in the credits counter, about 0.7 s after the swallow, so the hit and the reward are two clear beats. The points and the build order change on that same frame; a crewmate's delivery plays the quieter `hud-crew-credit` when it fills your build order. The band is out between them (see [Mix](#mix)) |
 | Lit furnace nearby | loop | `furnace-roar`, swelling and brightening as the ship nears the rim, panned to the furnace's side, silent beyond 700 units past the rim |
@@ -211,21 +218,20 @@ stingers. They are rendered and budgeted; wire them by calling `playCue` or `pla
 | Resource Tap ejection and pickup | `tap-eject`, `loot-pickup` | Crystal phrase (see Resource orchestration) |
 | Loot break | `loot-break` | Light glassy burst |
 | Satellite collect, equip, break | `satellite-collect`, `satellite-equip`, `satellite-break` | Confirming arpeggio, seated click, crunch |
-| Contour lock, release, break, flick, blocked flick | `contour-*` | Heavy coupling clunk with a low end that briefly ducks the score; unlatch and rush of air when the pilot lets go; a crack, a falling twang and loose sparks when the rail is lost; swish; dull refusal |
-| Riding a contour rail | loop | `contour-hum`, a magnetic hum on the rail's chord shimmering eight times a second with sparse electric ticks, for as long as the lock holds, rising in pitch, level and brightness with the hull's share of the rail's top speed, swelling as the ride charges over its first two seconds and straining upward through a bend |
+| Contour lock, release, flick, blocked flick | `contour-*` | Magnetic clunk, soft release, swish, dull refusal |
+| Riding a contour rail | loop | `contour-hum`, a magnetic hum on the rail's chord shimmering eight times a second with sparse electric ticks, for as long as the lock holds, rising in pitch and brightness with speed |
 | Boost Coupling ignition | `boost` | Rocket ignition with a rising tail |
 | Scout scan | `scan` | Sweeping sonar ping |
-| Engine | loop | One loop per hull class: a pitched turbine on whole harmonics of the hull's note (Scout 110 Hz, Hauler 55 Hz), a plasma thrum pulsing six (Scout) or four (Hauler) times a second, over a trace of air and roar; level, pitch and brightness follow thrust and speed, lean up through a turn and dig in on a contour lock, and every new demand (throttle, turn, lock) makes it surge about 8 dB before it settles within a second, and a brake drops it to a low, dull idle, so the hands are always heard. It is a tonal line under the score's groove, never a bed of noise; a taut tow line drags it down (up to 16% lower and 4 dB quieter), so the cable's strain is the voice of a haul |
+| Engine | loop | One loop per hull class: a pitched turbine on whole harmonics of the hull's note (Scout 110 Hz, Hauler 55 Hz), a plasma thrum pulsing six (Scout) or four (Hauler) times a second, over a trace of air and roar; level, pitch and brightness follow thrust and speed, lean up through a turn and dig in on a contour lock, every new demand (throttle, turn, lock) makes it surge before it settles within a second, and on a straight it hunts a little, like a turbine holding its speed, and a brake drops it to a low, dull idle, so the hands are always heard. It is a tonal line under the score, never a bed of noise; a taut tow line drags it down (up to 18% lower and 4 dB quieter), so the cable's strain is the voice of a haul |
 | Flight air | loop | `flight-air`, a wide two-band rush of air and a thin hiss: silent at rest, then a thread of it under the engine that rises with the square of the hull's speed and leans in through a turn |
 | Hard bank | `bank-whoosh` | Air folding over the hull: a band of noise sweeping up and back down, with a low push; 4 takes of different shapes (a flick, a long lean, a low heave, a bright slice). A turn past 70% of a full-rate turn (the nose's or the flight path's) at more than 30% of top speed throws one, placed 160 units off the side the hull turns toward, so it pans with the bank; it re-arms once the turn eases under 45% (a steady curve holds about 30%), at most one every 2.5 s, louder for a harder and faster turn, so a steady orbit is one whoosh and not a train |
 | Engine relight | `thrust-burst` | A chuff of burning gas, a low-mid thump and a hiss tailing into the running engine, when thrust returns after a brake held at least 0.22 s; 3 takes |
-| Rock skimming past | `pass-by` | Air torn by the pass, its band rising as the rock closes and falling as it recedes, a faint whistle gliding with it and a low push of air; 4 takes, each swelling for 0.3 s to its loudest; from the rock's motion relative to the hull the game predicts the nearest point of each pass and, when it lies within 420 units (rim to rim) at more than 25% of top speed, starts the take 0.3 s ahead of it at the rock, up to 14 dB quieter for a slow or distant pass, once per pass |
+| Rock skimming past | `pass-by` | Air torn by the pass, its band rising as the rock closes and falling as it recedes, a faint whistle gliding with it and a low push of air; 6 takes that differ in length, height, body and flutter, each swelling for 0.3 s to its loudest and pitched by the rock's size, a boulder a full octave under a pebble; from the rock's motion relative to the hull the game predicts the nearest point of each pass and, when it lies within 420 units (rim to rim) at more than 25% of top speed, starts the take 0.3 s ahead of it at the rock, up to 14 dB quieter for a slow or distant pass, once per pass |
 | Wingmen | loop | The two loudest other pilots on screen play their hull's engine loop, well under the pilot's own, panned and dulled by distance |
 | Interface | `ui-hover`, `ui-tick`, `ui-confirm` | Title-screen hover glints (once per control), overlay toggles, and the HUD's credits counter (`src/rendering/hud/hudFx.ts`) taking a payout on its land frame: `hud-credit` (a small click, thump and bell dyad, well under the reward chord it lands with) for a delivery or banked ore, then `hud-count` ticks climbing seven semitones while the counter rolls; points earned in the field land as one light `hud-ore` tick |
-| Ship pick | `select-scout`, `select-hauler` | Each hull answers in its own voice: the Scout a light latch and a bright two-note chirp, the Hauler heavy servos, a clamp and one deep engine rev |
-| Hangar | `hangar-explode`, `hangar-unlatch`, `hangar-seat`, `hangar-swap`, `hangar-select`, loop `hangar-hum` | Opening the hull: a rush of air and a clank per module unlatching, each a step lower; reassembly: a rising servo whine ending in a seat thunk as the last module lands (earlier ones tick), then `hangar-ignite` as the engines light (the `thrust-burst` takes); fitting a module: a swap stinger; choosing a slot: `ui-confirm`; a low hangar bed loops while the screen is open. The hum stays far under the refit's own sounds, and the score sits 7 dB lower for as long as the hangar is open, and ducks further for a moment under the unlatch, the swap and the seat |
-| Enter Universe | `launch-ignition` | Engine spool-up, `LAUNCH_HUSH_SECONDS` of near silence, then the ignition: crack, sub thump and a roaring burn, landing at `LAUNCH_SWELL_SECONDS` with the flash behind the hull and the `launch` stinger's downbeat; the hull then sweeps past the camera |
-| The launch sets the ship down | `launch-landing` | One low, clear hit as the HUD arrives and the band comes back. A launch cut short, or a join with no launch, plays none |
+| Ship pick | `select-scout`, `select-hauler` | Each hull answers in its own voice, no louder than the theme it plays over: the Scout a light latch and a bright two-note chirp, the Hauler heavy servos, a clamp and one deep engine rev |
+| Hangar | `hangar-explode`, `hangar-unlatch`, `hangar-seat`, `hangar-swap`, `hangar-select`, loop `hangar-hum` | Opening the hull: a rush of air and a clank per module unlatching, each a step lower; reassembly: a rising servo whine ending in a seat thunk as the last module lands (earlier ones tick); fitting a module: a swap stinger; choosing a slot: `ui-confirm`; a low hangar bed loops while the screen is open. The score sits 10 dB lower for as long as the hangar is open, and ducks further for a moment under the unlatch, the swap and the seat |
+| Enter Universe | `launch-ignition` | Engine spool-up under a rising whoosh, then the ignition: crack, crunch, sub thump, shockwave and a roaring burn, landing at `LAUNCH_SWELL_SECONDS` with the title launch's white flash and the `launch` stinger's downbeat |
 | Permanent disconnect | `connection-lost` | Quiet two-note warning, once |
 
 Automatic thrust and ordinary steering are heard only through the engine and
@@ -242,11 +248,12 @@ wingman's chip plays as `wing-hit` a layer behind the pilot's own.
 
 ## Who is in front
 
-The local pilot's own gun and chips play at full weight and drive the score. A
-wingman's laser (`wing-shot`, 5 dB down) and chips (`wing-hit`, 5 dB down) are
-the same voices a layer back and only nudge the score toward its pulse, so a
-crew firing beside a cruising pilot reads as company, and the pilot's own
-trigger is the loudest gun in the mix. Breaks follow the chip: each chip's
+The local pilot's own gun and chips play at full weight and bring the score's
+drums in. A wingman's laser (`wing-shot`) is 14 dB and chips (`wing-hit`) 9 dB
+under them, dulled by a low-pass of their own (`toneHz`) before distance takes
+more, spread over 3 semitones and 4 dB either way, and held back by up to 80 ms at
+random (`swayMs`), so a crewmate firing on a steady trigger reads as company and
+never as a clock. Breaks follow the chip: each chip's
 `shooterId` marks whether the pilot landed the rock's last blow
 (`noteRockChip`), and a rock the pilot did not break plays its break 3.5 dB
 down (`WING_BREAK_DB`) with no stinger. A towed-rock smash is everyone's moment
@@ -282,11 +289,11 @@ interface ─────────── ui ───────────
 ```
 
 `src/audio/mixer.ts` builds the graph. The master sits 15 dB up. The `music`
-bus sits 7.5 dB down and its stems play at 0.56 of their written level
-(`SCORE_DRIVE`), so a cruise sits near -16 LUFS and a mining run near -14.
+bus sits 7.5 dB down and its stems play at the levels of the section they are in
+(`SECTION_MIX`, see [Adaptive score](#adaptive-score)).
 
 **The breath.** The score's `breath` is a 24 dB per octave high-pass that idles
-at 20 Hz. As a payoff the game can see coming gets near (`readBuildUp`, see
+at 20 Hz. As a payoff the game can see coming gets near (`build` in `readScoreState`, see
 [Adaptive score](#adaptive-score)), `holdBreath` climbs it to 240 Hz, taking the
 kick, the bass and the warmth out of the bed, and snaps it open (time constant
 12 ms) on the hit; a build that comes to nothing lets go over about a second. The impact's thump lands in an empty low end, and the groove
@@ -303,8 +310,8 @@ limiter with a 120 ms release caught every crack and held the body under it,
 so each break swelled for a tenth of a second after its own hit);
 `trim` takes back exactly the makeup gain Web Audio's
 compressor adds (so the quiet cruise bed is not lifted toward a smash), and a
-4x-oversampled soft clipper is linear to -5.5 dBFS and bends into a -3 dBFS
-ceiling. The decibel and a half under the usual -1 dBTP is for lossy
+4x-oversampled soft clipper is linear to -4.5 dBFS and bends into a -1.8 dBFS
+ceiling. The margin under the usual -1 dBTP is for lossy
 re-encoding: an Opus recording of the game overshoots a hard-held ceiling by up
 1.5 dB or more on a sharp hit, so effects keep their clicks at a millisecond
 or more of attack (the furnace reward's 0.4 ms register clack overshot by 3
@@ -323,9 +330,8 @@ same side-chain cuts the score's `lows` shelf (under 280 Hz) twice as deep, up
 to 24 dB, so the impact's sub drop and body own the low end for their moment
 without the whole score pumping. A break's stinger starts 90 ms after its hit and a
 smash's 120 ms, so noise leads and the band's chord rises out of it; a delivery's sounds
-as its payout lands in the HUD and a death's waits 0.7 s (the respawn delay is 0.3 s, so the death's
-explosion, the respawn swell 3 dB under it and the stinger arrive one after
-another rather than as one plateau); only milestones, builds and discoveries
+as its payout lands in the HUD, and a death's 120 ms after the collapse, which it runs down with;
+only milestones, builds and discoveries
 wait for the score's grid.
 Stingers duck the stems (`layers`) by their own depth from the moment they
 land; overlapping ducks keep the deepest depth and the latest release. A big
@@ -333,20 +339,21 @@ outcome (a smash, a delivery, a milestone, a discovery, a build finishing)
 drops the band instead (`dropAndReturn` in `src/audio/music.ts`): every stem
 falls to 8% of its level within about 30 ms of the stinger landing, so the
 accent speaks over near silence, then on the first half bar at least 0.8 s
-later the whole arrangement, drums and lead included, comes back about
-2 dB under its full-intensity level (`RETURN`), led in by a beat of falling toms and snare
-that ends in a crash on the landing (`score-fill`), and holds two bars before the intensity
-model settles it, so the score punctuates the moment rather than only
-thickening. The return stays under the hit on purpose: returning 2 dB hot, its
-first kick was louder than the smash it answered. Only the landing after Enter
-Universe comes in hot (`LANDING`). A delivery stretches that over two frames: the band stops on the
+later the whole band comes back in the `peak` section, led in by a beat of
+falling toms and snare that ends in a crash on the landing (`score-fill`), and
+plays on for at least four bars, so the score punctuates the moment and then
+celebrates it. The return stays under the hit it stopped for: its first kick is
+never louder than the smash it answers. A death stops the band the same way and
+keeps it out for at least 2.6 s and until the ship is whole again
+(`resumeScoreAfterDeath`), when the quiet cruise swells back.
+A delivery stretches that over two frames: the band stops on the
 swallow's hit (`holdBandForDelivery`) and stays out while the HUD's figure
 gathers and flies, and the stinger on the landing sets the return. If no payout
 lands, the band comes back on the first half bar 2.5 s after the hit.
 
 On phones and tablets (a coarse pointer) the lows leaving `weight` under
 90 Hz also feed a saturator whose upper harmonics, kept between 105 and
-380 Hz, are mixed back in at 0.4 of the dry level: a handset speaker plays
+380 Hz, are mixed back in at 0.3 of the dry level: a handset speaker plays
 nothing at a kick's or an impact sub's 41-54 Hz, but the ear rebuilds the
 missing fundamental from its harmonics, so the groove and a smash still thump
 there. The lows themselves stay in, for headphones and larger speakers, and
@@ -388,7 +395,7 @@ low-pass and stereo panner:
   there is faint. Cues without a position play centred.
 - **Variation.** Each cue picks a take that differs from its last one (round
   robin across 4 takes for shots and hits) and applies its own pitch jitter (±1
-  semitone for shots, ±1.5 for mining hits, ±1.6 for each break layer) and
+  semitone for shots, ±1.5 for mining hits, ±1.6 for each break layer, ±3 for a wingman's fire) and
   level jitter, so repeated shots never play the same take at the same pitch
   twice in a row. A layered cue draws a take and a pitch per layer. A
   cue with a `rise` also climbs with its `progress`, which is how worn deposits
@@ -417,7 +424,8 @@ riser; the hook then returns doubled with stabs for ten bars, and the last two
 bars fall back to the opening. It has no hat grid:
 its time is kept by the bass, the kick and claps and the bells, so the
 in-game drums' hats are new when play heats up. It plays at about
--14 LUFS. Enter Universe's `launch` hit stands about 6 dB over it and falls
+-17 LUFS, level with quiet work and well under a peak, so the loudest thing in a session is
+something the player does in it. Enter Universe's `launch` hit stands about 8 dB over it and falls
 away within a second, so the score's first bar is heard arriving under it. It also opens with the
 page wherever the browser allows: a browser that reports its policy
 (`navigator.getAutoplayPolicy`) is taken at its word, Chromium (which cannot
@@ -429,16 +437,11 @@ swell, fades the title over 1.2 seconds and schedules the flight score on the
 swell's downbeat, the instant the launch ignites (`LAUNCH_SWELL_SECONDS` after
 the click), whether or not the server has answered the join yet; the score's
 stems swell in over about a second, so the hand-over has no gap, and a failed
-join brings the title theme back. The launch holds the score back with the same
-build-up that precedes a rock break (`LAUNCH_BUILD`, from `noteLaunch`), so the
-flight is heard over a thin band; if a slow machine or a late server keeps it in
-the air more than half a bar past its landing, the breath lets go and the drums
-and lead carry the wait. The landing, a bar and a half after the ignition
-(`LAUNCH_DONE`), brings the whole band in with the HUD (`landScore`): on the next
-half bar, a little hot, led in by the fill where there is a beat for it, held by
-the drums and lead for 8 s and eased back to a cruise over the bars after. The
-`launch-ignition` effect carries the ship itself: the hit, a roar that climbs for
-`LAUNCH_HOLD_SECONDS` while the pad holds the ship, and its pass as it tears free.
+join brings the title theme back. The launch plays the `work` section
+(`noteLaunch`) until the ship is down, however long a slow machine or a late
+server keeps it in the air, and the landing (`LAUNCH_DONE`, `landScore`) leads
+two more bars of it in with a fill before it settles to a cruise, so the launch
+hands into a groove instead of dipping to the bed at the reveal.
 
 The flight score is one 16-bar arrangement at 120 BPM (Am F C G Am F Dm G, two
 bars per chord) rendered as four stems that start on the same sample and loop
@@ -446,56 +449,51 @@ together forever. Only their levels move.
 
 | Stem | Writing |
 | --- | --- |
-| `score-cruise` | A whole track on its own: a kick and a sub-bass line on the hook's 3-3-2 rhythm in the first half of each bar, a bell answering in the open second half, a pad pumping behind; plucks throughout, up front in bars 5-12, the hook on bells in bars 9-14, a breakdown in bars 13-14, a riser and fill into the top |
-| `score-pulse` | A driving octave-up ostinato, bass fills in the gaps the cruise leaves and a sixteenth arpeggio |
-| `score-drums` | The kit, with kicks only where the cruise has none, so the two lock instead of flamming |
-| `score-lead` | The hook, its double, stabs and risers |
+| `score-cruise` | A wide pad, a felt mallet on the root (110 Hz and down to 87) for a heartbeat, and a slow tune on bells that goes somewhere new every two bars and gains an octave in the second half. No kick, no bass line, no grid |
+| `score-flow` | Plucks running over the chord and a high open fifth |
+| `score-work` | The groove: kick and bass in the hook's 3-3-2, snare and clap on two and four, a shaker, a filtered sixteenth run, and toms closing every fourth bar |
+| `score-peak` | The rest of the band: a kick on every beat, a saw bass hammering eighths, sixteenth hats, ghost snares and rolls, the hook on a lead in octaves, 3-3-2 stabs, a crash every four bars |
 
-The rule the cruise is written to is space: the groove is loud and the bar's
-second half is open, so 50 ms levels spread at least 9 dB (5th to 95th
-percentile) while a pilot merely flies.
+**The score plays in three sections a player can tell apart**, about 4 dB from
+one to the next through the whole mix, so what the pilot is doing is heard in the
+music and not only over it. `src/audio/scoreState.ts` decides which:
 
-`src/audio/musicIntensity.ts` reduces play to one intensity from 0 to 1. Cues
-heard at a meaningful level (the pilot's own shots 0.36 and mining hits 0.4,
-which keep the pulse going and no more, a wingman's 0.3, breaks 0.72, a latch 0.6, damage 0.95, a towed smash 1; and flying itself: a hard bank 0.32, a near pass 0.28, the engine catching 0.26, a contour lock 0.4) hold
-their level for 2 to 4 seconds and then fall away over 3.5 seconds; the
-strongest source wins, plus a small bonus when two overlap. Held states keep a floor while true: a towed rock (0.32 on a slack line, up to 0.74 as the line pulls or the cargo swings: `setTowLoad` holds the hardest recent load and lets it ease over about 2 s, so the band heaves with the haul), a contour rail carrying the hull (0.36), other pilots on screen (0.08 for one, 0.12 for
-two or more, under the pulse: flying in company is still the open groove), a travel route (0.36) and any `pushMusicThreat()` holder such as a
-hunting spider (1). Pair every push with `clearMusicThreat()`
+| Section | Loudness with play over it | What starts it, and for how long |
+| --- | --- | --- |
+| `cruise` | about -18 LUFS | Nothing else is happening |
+| `work` | about -14 LUFS (-12 with the pilot's own hits over it) | The pilot's own shots (2 bars), chips (3) and breaks (4), and cargo on their line for as long as it hangs there and 2 bars after |
+| `peak` | about -10.5 LUFS | A towed smash (6 bars), a hull hit (5), a critical hull's alarm (2), a trap arming (4), breaks in a row (5), a big outcome's return (4), and for as long as a `pushMusicThreat()` holder such as a hunting spider lasts |
+
+The score follows this pilot, never the crew around them: with three pilots and the
+workers in one field somebody is always breaking a rock, and a score that answered
+all of them played its drums without end. Only a tow smash nearby is everyone's.
+Breaks are in a row when the pilot lands two within 8 s; a rock of 80 units or
+more counts as two. A peak that ends plays three
+bars of `work` before the cruise returns. A new event plays a cue and gives it
+a row in `CUE_SECTION`. Pair every `pushMusicThreat()` with `clearMusicThreat()`
 (`src/audio/musicThreat.ts`); counts nest and leaving the playfield clears them.
-New events play a cue and give it a row in `CUE_ENERGY` (level, seconds held).
 
-Every 250 ms `src/audio/music.ts` maps intensity to stem levels: the cruise
-always plays, the pulse fades in between 0.14 and 0.3, the drums (the only stem
-with hats, kept light) between 0.42 and 0.55 and the lead between 0.62 and 0.8.
-Each stem that comes in takes 8% off the others (`CROWD_TRIM`), so the full
-band lands about 3 dB over a cruise and sections open and close with the action.
+A louder section comes in on the very next beat, fully up within a tenth of a
+second, and a peak that nothing led in brings its own crash and slam
+(`score-slam`). The cue that starts it wakes the score at once; otherwise it
+looks every 250 ms. A quieter section waits for the bar line and takes about two
+bars to settle, and only a louder one interrupts it. `SECTION_MIX` in
+`src/audio/music.ts` holds every stem's level in every section; three readings
+move them within it:
 
-Beside the intensity runs the build-up (`readBuildUp`), 0 to 1, how near the
-pilot is to a payoff:
+- **flow**, how the ship is flown: speed and hard turns open the plucks in a cruise;
+- **effort**, how hard the work is: the line's pull, or how worn the rock under
+  the laser is, lifts the working band by up to a fifth in four steps;
+- **build**, how near a collision the game can see coming is: towed cargo on
+  course to strike a rock or enter a furnace within 110 frames, or the hull on
+  course to ram a rock within 45.
 
-- the rock being mined, from 30% worn to full at 80%, held 3 s after a chip and
-  let go over 1 s (a wingman's rock close by builds a little less, and never
-  over the pilot's own);
-- a bolt, the pilot's or a wingman's, within 40 frames of a rock its hit will
-  break, where the pilot will hear it up close: most rocks end on one hit, so
-  only the bolt in flight announces the break (`takesManyLaserHits` and
-  `loadoutRockDamage` in `shared/` say which hit is the last). This one is
-  acted on at once rather than at the score's next look;
-- towed cargo on course to strike a rock or enter a furnace within 110 frames;
-- the hull on course to ram a rock within 45 frames.
-
-As it climbs, the breath closes on the score's lows, the drums and lead fade
-almost out and the pulse and cruise thin. The cue that resolves it (a break, a
-smash, a swallow, a hull hit) opens everything on its own frame. An ordinary
-haul with nothing ahead keeps its kick and bass.
-
-A stem coming in swells up from the
-next beat over about half a second, so it enters in time without a block
-step; one leaving fades over a couple of seconds. A surge does not wait for the quarter-second
-look: a cue that lifts intensity by 0.15 or more re-reads the score at once,
-and a rise of 0.25 or more brings the new stems in on the next eighth note, so
-the band answers a break or a hit within about a quarter second.
+As the build climbs, the breath closes on the score's lows and the drums and lead
+fade almost out. The cue that resolves it (a smash, a swallow, a hull hit) opens
+everything on its own frame. Each approach holds the breath once: after its hit, or
+2.6 s without one, the band plays on until the way ahead has been clear, so a hull
+rubbing along a rock never keeps the low end out. An ordinary haul with nothing ahead keeps its kick
+and bass, and an ordinary break is heard through its duck alone.
 
 The `delivery` stinger is a fanfare rather than a ping: a brass section
 chord (detuned saws whose filter blooms open over 80 ms, with a square an
@@ -506,26 +504,28 @@ run up the chord and a high bell and shimmer on beat four.
 Stingers are voiced in the chord sounding when they land. A break's (at most
 one every 0.9 seconds, and only for breaks heard at half level or more) sounds just behind the event, as the musical tail of its impact, and a delivery's with the
 reward chord as the payout lands in the counter, because a payoff that waits
-for the beat lands after its picture has passed. A death's
-waits 0.7 s, past the explosion and the respawn swell. A milestone or build
+for the beat lands after its picture has passed. A hull hit's `hurt` (at most
+one every 4 s) is brass barking the root with a tritone over it and bending a tone down:
+the only accent that leaves the key, so it is never taken for a reward. A
+`death` runs the band's last chord down like a tape losing power. A milestone or build
 waits for the next beat, and a discovery for the next bar. A towed rock's
 smash has its own `smash` stinger rather than a louder break's: a low brass
 chord slammed just behind the hit over the root and a crash (the smash's own blast is
 the boom), a falling
 three-tom answer and a second brass blast on the next beat, so the drop the
 swing built toward lands as the band's biggest hit and never repeats the
-mining break's accent. Breaks, smashes, deliveries
-and discoveries have one rendering per chord. Stingers and the stems are
+mining break's accent. Breaks, smashes, deliveries,
+hull hits and discoveries have one rendering per chord. Stingers and the stems are
 preloaded on entering flight so the first delivery is heard. Music off stops
-every stem and stinger without muting effects. The diagnostics panel reports the current intensity and stem levels.
+every stem and stinger without muting effects. The diagnostics panel reports the current section and stem levels.
 
 ## Terrain spiders
 
 Nearby spiders play sparse ominous tones; being hunted adds a descending
 stinger and a faster pulse. These tones are synthesized live on the effect bus,
 follow Sound Effects and stop on mute, hidden tabs and session cleanup. A hunted
-pilot holds one threat reference, independently of Sound Effects, so every
-score stem comes in while Music is on.
+pilot holds one threat reference, independently of Sound Effects, so the score
+plays its peak while Music is on.
 
 ## Satellite orbit
 

@@ -11,8 +11,8 @@ import { logger } from '../utils/Logger';
 import { getRunningMixer, registerSfxSession } from './audioRuntime';
 import { CUES, type CueId, type CueLayer, type CueOptions, type CueSpec } from './cues';
 import type { Mixer } from './mixer';
-import { noteCueActivity } from './musicIntensity';
 import { type DecodedAsset, readyAsset, requestAsset, resetSampleBank } from './sampleBank';
+import { noteCueActivity } from './scoreState';
 import { SFX_ASSETS, type SfxAssetId } from './soundBank';
 import { planBoundPlayback } from './spatialAudio';
 
@@ -189,7 +189,9 @@ class SoundEngine {
       return false;
     }
     this.lastPlay.set(cue, now);
-    const startAt = now + Math.min(MAX_DELAY_SECONDS, Math.max(0, options.delaySeconds ?? 0));
+    const sway = (Math.random() * (spec.swayMs ?? 0)) / 1000;
+    const startAt =
+      now + Math.min(MAX_DELAY_SECONDS, Math.max(0, options.delaySeconds ?? 0) + sway);
 
     const intensity = options.intensity === undefined ? 1 : 0.55 + 0.45 * size;
     const jitter = (Math.random() * 2 - 1) * spec.gainJitterDb;
@@ -198,10 +200,14 @@ class SoundEngine {
       dbToGain(spec.gainDb + (options.levelDb ?? 0) + jitter) * plan.volumeScale * intensity;
     const nodes: AudioNode[] = [gain];
     let tail: AudioNode = gain;
-    if (plan.distance > 0.3) {
+    const cutoff = Math.min(
+      spec.toneHz ?? Number.POSITIVE_INFINITY,
+      plan.distance > 0.3 ? 1200 + 16000 * (1 - plan.distance) ** 2 : Number.POSITIVE_INFINITY
+    );
+    if (Number.isFinite(cutoff)) {
       const muffle = context.createBiquadFilter();
       muffle.type = 'lowpass';
-      muffle.frequency.value = 1200 + 16000 * (1 - plan.distance) ** 2;
+      muffle.frequency.value = cutoff;
       tail.connect(muffle);
       tail = muffle;
       nodes.push(muffle);
@@ -239,7 +245,10 @@ class SoundEngine {
       // Each layer draws its own pitch, so a crack, a body and a tail never repeat as one shape.
       const semitones =
         options.semitones ??
-        (Math.random() * 2 - 1) * spec.pitchJitter + rise + lerp(layer.sizePitch, size);
+        (Math.random() * 2 - 1) * spec.pitchJitter +
+          rise +
+          lerp(layer.sizePitch, size) +
+          lerp(layer.wearPitch, wear);
       source.playbackRate.value = 2 ** (semitones / 12);
       const level = layer.gainDb + lerp(layer.sizeGainDb, size) + lerp(layer.wearGainDb, wear);
       if (level === 0) {

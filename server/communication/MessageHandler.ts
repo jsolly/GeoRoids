@@ -604,8 +604,8 @@ export class MessageHandler {
       );
     }
     // Only the first pose after a block carries its credit, so this fires once per
-    // stall: the loop was blocked for longer than it can catch up on
-    // (MAX_TICK_DEBT_MS), and the time was credited to the pilot.
+    // stall: blocked time beyond the one-second client-silence cap
+    // (MAX_TICK_DEBT_MS) was credited and let the pose through.
     if (outcome.ok && outcome.blockedMs >= MAX_TICK_DEBT_MS) {
       logger.warn('STATE', 'motion_blocked_time_credited', {
         releaseId: SERVER_RELEASE_ID,
@@ -708,6 +708,13 @@ export class MessageHandler {
    * one before the envelope runs. Every one of those is deliberate: such a pose
    * is not proven reachable, and killing on one is the on-demand self-destruct
    * this rule replaced.
+   *
+   * One gap in the proof worth knowing: in `handoff` mode `'boundary'` is still
+   * reached on the displacement credit (about `poseLeadFrames` of travel) even
+   * though the tighter `'anchor'` bound, which is checked after it, would have
+   * refused the pose. The authoritative hull is already at the rim in that
+   * case, so this costs nothing, but the bound is displacement's, not the
+   * anchor's.
    *
    * The client does not predict this death — `CollisionManager` only flashes —
    * so the hull keeps flying outward and re-reports a deepening overlap until

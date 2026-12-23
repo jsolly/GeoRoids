@@ -28,7 +28,7 @@ import {
   DEFAULT_SHIP_KIT_ID,
   hullRadiusForKit,
 } from '../../../shared/shipKits';
-import { terrainSpeedLimit } from '../../../shared/terrainTravel';
+import { terrainCruiseVelocity, terrainSpeedLimit } from '../../../shared/terrainTravel';
 import type {
   AsteroidBoost,
   ContourLockState,
@@ -148,19 +148,10 @@ class Ship {
     this.contourLockState = state;
     // Predicted input and authoritative reconciliation share this transition.
     // Changing rails stays locked; repeated snapshots never replay the cue.
-    if (wasLocked && state === null) {
-      this.contourLockBroke = !this.lettingGo;
-    }
     if (this.isLocalPlayer && wasLocked !== (state !== null)) {
-      playCue(state ? 'contour-lock' : this.contourLockBroke ? 'contour-break' : 'contour-release');
+      playCue(state ? 'contour-lock' : 'contour-release');
     }
   }
-  /**
-   * Whether the last Contour Lock was lost (the rail ran out, or a blow or the server took the
-   * hull off it) rather than let go by the pilot.
-   */
-  contourLockBroke = false;
-  private lettingGo = false;
   /** Local input revision prevents lagging snapshots from undoing a new toggle. */
   contourLockInputVersion = 0;
 
@@ -323,15 +314,17 @@ class Ship {
     this.sendShootEvent(laser);
   }
 
-  /** Leave the rail: by the pilot's choice, or `lost` when it ran out or something threw the hull off. */
-  releaseContourLock(lost = false): void {
+  releaseContourLock(): void {
     if (this.contourLock === null) {
       return;
     }
-    this.lettingGo = !lost;
     this.contourLock = null;
-    this.lettingGo = false;
     this.contourLockInputVersion++;
+    const speed = SHIP.MAX_VELOCITY;
+    if (this.knockbackVelocityLimit <= speed) {
+      const target = terrainCruiseVelocity(this.position, this.angle, speed);
+      this.capVelocity(Math.hypot(target.x, target.y));
+    }
   }
 
   /**
@@ -452,6 +445,14 @@ class Ship {
     if (!target) {
       return false;
     }
+    // Input can publish a pose before the next movement tick. Capture intent
+    // and its rail-aligned velocity must therefore become visible together.
+    const targetSpeed = Math.hypot(target.x, target.y);
+    const speed = Math.min(Math.hypot(this.velocity.x, this.velocity.y), targetSpeed);
+    this.velocity = {
+      x: (target.x * speed) / targetSpeed,
+      y: (target.y * speed) / targetSpeed,
+    };
     this.angle = Math.atan2(-target.y, target.x);
     this.contourLock = capture;
     this.contourLockInputVersion++;
@@ -689,7 +690,7 @@ class Ship {
     this.angle += this.angularVelocity;
     const speed = SHIP.MAX_VELOCITY;
     if (this.knockbackVelocityLimit > speed) {
-      this.releaseContourLock(true);
+      this.releaseContourLock();
     }
     if (this.contourLock) {
       const target = this.railVelocity(this.contourLock, pullX, pullY);
@@ -701,7 +702,7 @@ class Ship {
         this.position = addPositionAndVelocity(this.position, this.velocity);
         return;
       }
-      this.releaseContourLock(true);
+      this.releaseContourLock();
     }
     const velocityLimit = Math.max(
       terrainSpeedLimit(this.position, speed),

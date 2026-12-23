@@ -64,7 +64,7 @@ const CALL_ORE = 150;
  * A rock's course and what it would take must hold this long before it is called out loud: steering
  * past it is not a crash, and two rocks that line up for an instant are not one blow.
  */
-const CALL_CONFIRM_MS = 220;
+const CALL_CONFIRM_MS = 320;
 /** Damage doubles at a fixed speed, so a blow this close under it is told as the harder one. */
 const SPEED_MARGIN = 1.08;
 /**
@@ -75,7 +75,7 @@ const EASED_OFF = 0.3;
 /** Rocks that land this soon after the first are told as one blow. */
 const TOGETHER_SECONDS = 0.7;
 /** With less time than this left a call only talks over the blow: too late to read it and steer. */
-const CALL_LEAST_SECONDS = 0.8;
+const CALL_LEAST_SECONDS = 0.7;
 /** Two calls for rocks are at least this far apart. */
 const CALL_GAP_MS = 2000;
 /** Calls for cargo alone are this few in any such stretch; one that would down the pilot may add to them. */

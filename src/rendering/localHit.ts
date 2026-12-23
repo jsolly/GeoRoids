@@ -11,9 +11,10 @@ const MERGE_MS = 420;
 const BANKING_SLACK = 1;
 
 class LocalHit {
-  /** When the hull and the hold last lost something; the figures count everything in that hit. */
+  /** When the hull and the hold last lost something. */
   hullAt = Number.NEGATIVE_INFINITY;
   oreAt = Number.NEGATIVE_INFINITY;
+  /** What the last hit took from each; a gauge it left alone counts nothing. */
   hull = 0;
   ore = 0;
   /** What this frame alone took. */
@@ -35,17 +36,19 @@ class LocalHit {
     }
     if (ship.health < this.health) {
       this.freshHull = this.health - ship.health;
-      this.hull = now - this.hullAt < MERGE_MS ? this.hull + this.freshHull : this.freshHull;
       this.hullAt = now;
-      this.struckAt = now;
     }
     // Ore that turned into points went into a furnace; the rest of a fall was spilled.
     const banked = Math.max(0, local.score - this.points);
     const spilled = this.cargo - local.cargo - banked;
     if (spilled > BANKING_SLACK) {
       this.freshOre = spilled;
-      this.ore = now - this.oreAt < MERGE_MS ? this.ore + spilled : spilled;
       this.oreAt = now;
+    }
+    if (this.freshHull > 0 || this.freshOre > 0) {
+      const same = now - this.struckAt < MERGE_MS;
+      this.hull = (same ? this.hull : 0) + this.freshHull;
+      this.ore = (same ? this.ore : 0) + this.freshOre;
       this.struckAt = now;
     }
     this.health = ship.health;

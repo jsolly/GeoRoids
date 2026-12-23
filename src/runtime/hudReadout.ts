@@ -42,8 +42,12 @@ const LOSS_MS = 2000;
 
 function readLoss(now: number): string | null {
   const lost = [
-    ...(now - localHit.oreAt < LOSS_MS ? [`${Math.round(localHit.ore)} ore`] : []),
-    ...(now - localHit.hullAt < LOSS_MS ? [`${Math.round(localHit.hull)} hull`] : []),
+    ...(now - localHit.oreAt < LOSS_MS && localHit.ore > 0
+      ? [`${Math.round(localHit.ore)} ore`]
+      : []),
+    ...(now - localHit.hullAt < LOSS_MS && localHit.hull > 0
+      ? [`${Math.round(localHit.hull)} hull`]
+      : []),
   ];
   return lost.length > 0 ? `Lost ${lost.join(' and ')}` : null;
 }

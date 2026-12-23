@@ -82,7 +82,7 @@ export function loadPlaywright() {
 
 export async function launchBrowser({ headed = false, args = [] } = {}) {
   const { chromium, source, version } = loadPlaywright();
-  const browser = await chromium.launch({ headless: !headed, args: [...CHROMIUM_ARGS, ...args] });
+  const browser = await chromium.launch({ headless: !headed, args: [...CHROMIUM_ARGS, ...args, ...(process.env.PERF_ARGS ?? '').split(' ').filter(Boolean)] });
   return {
     browser,
     executablePath: chromium.executablePath(),

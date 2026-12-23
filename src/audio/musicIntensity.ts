@@ -7,8 +7,9 @@
  *   - moments the pilot hears (`noteCueActivity`): firing or mining in the last
  *     two seconds, a rock breaking, a tow latching, damage. Each holds its
  *     level for a while, then falls away linearly;
- *   - states that last (`setTowing`, `setNearbyPilots`, a travel route, a
- *     hunting spider, the launch's flight) that keep a floor while they are true.
+ *   - states that last (`setTowLoad`, `setRailRide`, `setNearbyPilots`, a
+ *     travel route, a hunting spider, the launch's flight) that keep a floor
+ *     while they are true. A haul's floor follows how hard the line pulls.
  *
  * Beside it runs the build-up (`readBuildUp`): how close the pilot is to a
  * payoff the game can see coming. The score takes its low end away as it
@@ -21,6 +22,7 @@
 import type { CueId } from './cues';
 import { isMusicThreatActive } from './musicThreat';
 import { isRouteMusicActive } from './routeMusic';
+import { LAUNCH_SWELL_SECONDS, SCORE_BAR_SECONDS } from './soundBank';
 
 /** [level reached, seconds held at that level] when the pilot hears the cue nearby. */
 const CUE_ENERGY: Partial<Record<CueId, readonly [number, number]>> = {
@@ -35,6 +37,12 @@ const CUE_ENERGY: Partial<Record<CueId, readonly [number, number]>> = {
   'wing-hit': [0.3, 2],
   'tap-eject': [0.45, 2],
   boost: [0.5, 2],
+  // Flying itself moves the band: a hard bank, a near pass or the engine catching brings the pulse in.
+  'bank-whoosh': [0.32, 1.6],
+  'pass-by': [0.28, 1.4],
+  'thrust-burst': [0.26, 1.2],
+  'contour-lock': [0.4, 2],
+  'contour-flick': [0.5, 2],
   'rock-break': [0.72, 2.5],
   'tow-launch': [0.5, 2.5],
   'tow-latch': [0.6, 3],
@@ -43,12 +51,11 @@ const CUE_ENERGY: Partial<Record<CueId, readonly [number, number]>> = {
   'tow-smash': [1, 3.5],
   'threat-tone': [0.85, 2],
   'hull-damage': [0.95, 4],
-  'cargo-spill': [0.9, 3],
   'ship-death': [1, 4],
 };
 
 /** Seconds a moment takes to fall from its level to nothing once its hold ends. */
-const FALL_SECONDS = 2.5;
+const FALL_SECONDS = 3.5;
 /** Only events near the listener move the score. */
 export const NEARBY_VOLUME = 0.35;
 /**
@@ -66,10 +73,22 @@ interface Moment {
 }
 
 const moments = new Map<string, Moment>();
-let towing = false;
+/** How hard the rock on the tow line is pulling, 0..1, or null with nothing on it. */
+let towLoad: number | null = null;
+let towLoadSeenAt = 0;
+let railRiding = false;
 let nearbyPilots = 0;
 /** The launch is in flight: from Enter Universe until it sets the ship down in play. */
 let launchFlying = false;
+let launchedAt = 0;
+/**
+ * A launch that lands on time flies on a thin pulse. One a slow machine or a late server holds in
+ * the air past this long after the click (ms), half a bar past its landing, brings the drums and
+ * lead in, so the wait still drives.
+ */
+const LAUNCH_LATE_MS = (LAUNCH_SWELL_SECONDS + 2 * SCORE_BAR_SECONDS) * 1000;
+const LAUNCH_LEVEL = { onTime: 0.36, late: 0.8 } as const;
+const launchLate = (now: number): boolean => now - launchedAt >= LAUNCH_LATE_MS;
 /** 0..1 how near a contact the pilot can see coming is: cargo about to strike or be swallowed, the hull about to ram, a bolt about to break a rock. */
 let approach = 0;
 /** The bolt or the cargo is gone from the drawn world up to this long (ms) before the break it caused arrives. */
@@ -131,7 +150,6 @@ const PAYOFFS: ReadonlySet<CueId> = new Set<CueId>([
   'tow-smash',
   'furnace-swallow',
   'hull-damage',
-  'cargo-spill',
   'ship-death',
 ]);
 
@@ -168,9 +186,32 @@ export function noteCueActivity(
   noteMoment(cue, level * Math.min(1, 0.4 + volumeScale * 0.6), hold, heardIn, now);
 }
 
-/** Whether the local pilot has a rock on the line: hauling keeps the pulse and the drums in. */
-export function setTowing(active: boolean): void {
-  towing = active;
+/** Score level of a haul whose line is slack, and what a full load adds to it. */
+const TOW_FLOOR = 0.32;
+const TOW_RANGE = 0.42;
+/** Time constant of a remembered load easing off, ms: the band thins over a bar or two, never on a wobble. */
+const TOW_LOAD_FALL_MS = 1800;
+/** The load moves the score in steps this big, so a trembling line never re-schedules the stems every look. */
+const TOW_LOAD_STEP = 0.25;
+
+/**
+ * How hard the line is working, 0..1 (its pull or the cargo's swing), or null
+ * with nothing on it: a slack haul is the pulse alone, a loaded one brings
+ * the drums and a hard swing the lead, so the band heaves with the cargo.
+ */
+export function setTowLoad(load: number | null, now = performance.now()): void {
+  if (load === null) {
+    towLoad = null;
+    return;
+  }
+  const eased = (towLoad ?? 0) * Math.exp(-Math.max(0, now - towLoadSeenAt) / TOW_LOAD_FALL_MS);
+  towLoad = Math.max(Math.min(1, Math.max(0, load)), eased);
+  towLoadSeenAt = now;
+}
+
+/** Whether a contour rail is carrying the hull: the pulse runs for as long as the ride does. */
+export function setRailRide(active: boolean): void {
+  railRiding = active;
 }
 
 /**
@@ -207,11 +248,15 @@ export function readMusicIntensity(now = performance.now()): number {
       levels.push(level);
     }
   }
-  if (towing) {
-    levels.push(0.5);
+  if (towLoad !== null) {
+    const step = Math.round(towLoad / TOW_LOAD_STEP) * TOW_LOAD_STEP;
+    levels.push(TOW_FLOOR + TOW_RANGE * step);
   }
-  if (isRouteMusicActive() || launchFlying) {
+  if (isRouteMusicActive() || railRiding) {
     levels.push(0.36);
+  }
+  if (launchFlying) {
+    levels.push(launchLate(now) ? LAUNCH_LEVEL.late : LAUNCH_LEVEL.onTime);
   }
   if (isMusicThreatActive()) {
     levels.push(1);
@@ -223,26 +268,30 @@ export function readMusicIntensity(now = performance.now()): number {
 }
 
 /**
- * Enter Universe: the pulse comes in under the launch swell and carries the dive, so the score
- * the ignition starts is already driving rather than cruising. It lasts until the landing,
- * however long a slow machine or a late server answer keeps the ship in the air.
+ * Enter Universe: the score holds its breath from the click to the landing, so the spool-up,
+ * the ignition and the ship's pass stand in open space over a thin pulse, and the band has
+ * somewhere to land. A launch that a slow machine or a late server holds past its landing lets
+ * the breath go and drives until it lands (`launchLate`).
  */
-export function noteLaunch(): void {
+export function noteLaunch(now = performance.now()): void {
   launchFlying = true;
+  launchedAt = now;
   onJump?.(0);
 }
 
 /**
- * The launch has set the ship down in play: the drums and the lead come in with the HUD, on
- * the score's grid, and fall away to a cruise over the next few bars.
+ * The launch has set the ship down in play: the breath lets go and the drums and the lead come
+ * in with the HUD, on the score's grid, and fall away to a cruise over the next few bars.
  */
 export function noteLanding(now = performance.now()): void {
   launchFlying = false;
   noteMoment('landing', 0.76, LANDING_HOLD_SECONDS, 0, now);
 }
 
-/** Two bars of the full band after the landing before it eases back to a cruise. */
-const LANDING_HOLD_SECONDS = 4;
+/** How far the launch closes the score's breath: the bed stays, thin and without its lows. */
+const LAUNCH_BUILD = 0.85;
+/** Four bars of the full band after the landing before it eases back to a cruise. */
+const LANDING_HOLD_SECONDS = 8;
 
 /**
  * 0..1 how near the pilot is to a payoff: the rock under the laser worn close
@@ -251,6 +300,9 @@ const LANDING_HOLD_SECONDS = 4;
  * away), so the hit lands in open space and the band drops back in on it.
  */
 export function readBuildUp(now = performance.now()): number {
+  if (launchFlying && !launchLate(now)) {
+    return LAUNCH_BUILD;
+  }
   const since = (now - wear.heldUntil) / 1000 / WEAR_FALL_SECONDS;
   const held = Math.min(1, Math.max(0, 1 - since));
   const [from, full] = WEAR_BUILD;
@@ -261,7 +313,8 @@ export function readBuildUp(now = performance.now()): number {
 /** A new flight or a reconnect starts calm. */
 export function resetMusicIntensity(): void {
   moments.clear();
-  towing = false;
+  towLoad = null;
+  railRiding = false;
   approach = 0;
   wear = { own: false, level: 0, heldUntil: 0 };
   nearbyPilots = 0;

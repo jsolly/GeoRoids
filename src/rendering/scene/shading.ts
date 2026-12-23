@@ -254,7 +254,7 @@ const MATERIAL_LOOK = {
   metalMix: 0.62,
   metalGloss: 1.15,
   /** Paint deepens the identity color by this power, so pastel crew colors read saturated. */
-  paintPower: 1.7,
+  paintPower: 2.1,
   paintGloss: 1.35,
   /** A plate gap: a deep shade of the hull's own color, with no shine to give its depth away. */
   seamShade: 0.2,
@@ -272,7 +272,7 @@ const MATERIAL_LOOK = {
   cargoTone: 0.8,
   cargoGloss: 0.9,
   /** Callsign enamel: the pilot's callsign color laid on as paint (`accentPaint` colors it). */
-  accentPower: 1.5,
+  accentPower: 1.8,
   accentGloss: 1.2,
   /** Ceramic heat tiles and markings: off-white, faintly tinted by the crew color. */
   ceramicTint: [0.95, 0.97, 1] as Rgb,
@@ -386,8 +386,8 @@ export function resolveSurface(
 }
 
 /**
- * Paint an enamel panel (`MESH_MATERIAL.accent`) in the pilot's callsign color, so two
- * teammates in the same sky-blue crew paint read apart by their hulls alone.
+ * Paint an enamel panel (`MESH_MATERIAL.accent`) in the pilot's callsign color: flatter and
+ * brighter than the clear-coated `paint` beside it, so the two tones break up a one-color hull.
  * `GLSL accentPaint` is the same rule.
  */
 export function accentPaint(accent: Readonly<Rgb>, jitter: number, out: ResolvedSurface): void {
@@ -486,11 +486,11 @@ void fillCargoCell(float order, float fill, float lamp, inout vec3 base, inout f
   }
 }`;
 
-/** Crew hulls: teal for the local pilot, sky blue for teammates, steel for AI Workers. */
+/** Crew hulls: teal for the local pilot, sky blue for teammates, green for AI Workers. */
 export const CREW_LOOK = {
   local: { identity: hexToRgb('#5EEAD4'), gloss: 0.95, albedo: 0.82 },
   teammate: { identity: hexToRgb('#7DD3FC'), gloss: 0.95, albedo: 0.96 },
-  worker: { identity: hexToRgb('#AEBBCB'), gloss: 0.8, albedo: 0.74 },
+  worker: { identity: hexToRgb('#65D6A4'), gloss: 0.8, albedo: 0.74 },
 } as const;
 
 export type CrewRole = keyof typeof CREW_LOOK;

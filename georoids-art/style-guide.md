@@ -108,7 +108,7 @@ be able to tell owner, teammate and mineral from color alone.
 | Stars | `#8BA3C7` | Faint star dust deep under the floor (slight parallax), a few warm |
 | Contour ink | `#29458A` to `#6BA8CC` | Floor lines, steel blue in valleys to pale teal on ridges, dim until a ship, rock or hearth lights them; every fifth (index) line half again as heavy; faint hairlines between levels |
 | Local pilot | `#5EEAD4` | Your hull, engine, trail, shots and contour lock (teal) |
-| Teammates | `#7DD3FC`, then `#F9A8D4`, `#BEF264`, `#A5B4FC` | A partner's hull livery, panels, engine light, trail, shots and every HUD mark: the first partner sky blue, later ones pink, lime and periwinkle, one color per pilot for the session |
+| Teammates | `#7DD3FC` | Every other pilot's hull (sky blue); wing or tower panels, engine light, trail and shots take their callsign color |
 | Ice | `#A5F3FC` | Ice rocks, shards and ore marks (cyan) |
 | Metal | `#FDE68A` | Metal rocks, shards and ore marks (gold) |
 | Rubble | `#FDBA74` | Rubble rocks, shards and ore marks (orange) |
@@ -293,63 +293,12 @@ both renderers.
 The HUD, title, hangar and menus share the in-world language and its upper-left
 light: panels may be filled, shaded and rim-lit. The in-play HUD stays
 corner-anchored and quieter than the ships; there is no giant centered score.
-
-- **One set of marks.** The radar and the universe map draw the same solid
-  marks, cut out by a dark keyline and lit from the upper left: a pilot is an
-  arrow in their color, ore is a cut gem in its mineral's color, danger is a red
-  triangle standing on its base, a lit furnace is a campfire in a gold ring, an
-  unlit one an amber ring. No line-art glyphs, monospace text or hard-edged fog
-  on either.
-- **One danger mark.** What is about to hit the pilot is the danger red
-  (`#F43F5E`) and a triangle standing on its base, in the world, at the screen
-  edge and on the radar alike; nothing else pairs the two. A crash is called
-  before it lands: at least a second of red line from the body to where the hull
-  meets it, the seconds left, the screen edge warming on that side, one plate at
-  the top and a tone that climbs. The warning is the loudest thing the HUD
-  says, so it is louder than the hit's own report, and it goes the moment the
-  course clears. Only a blow that costs a real share of the hull is called in
-  full; a lighter knock gets the line and triangle alone.
-- **Meteors are bodies.** A meteor is a solid, lit, burning rock drawn at its hit
-  size with a tapering tail behind its flight, never a ring or an outline.
-- **Radar tiers.** Crew, the nearest furnace and threats come first: largest,
-  outlined, never overlapped, pinned to the rim beyond range. Then at most six
-  gems (three on a phone), the nearest or most valuable deposits, merged where
-  they cluster. Every other rock is a faint disc scaled to its size over a soft haze, so a
-  busy field looks busy; one on course for the hull turns red. North and the range sit on
-  tabs cast into the bezel, never on the plot or loose beside it.
-- **World words.** Every name and figure on the playfield goes through one
-  layout that hands out places by rank, so text never prints over text or over a
-  ship. A word with no free place waits. A place's name keeps to one side of it
-  and moves only when that side stays blocked.
-- **A partner has one mark.** A crew ship in sight wears its ring and name; one
-  past the edge or under a panel wears an edge marker instead, never both, and
-  the panel's glass clears over it. The build order can wait, so it stands aside
-  altogether and the ship under it keeps its ring and name. A partner's hull arc shows only while they are
-  hurt; the pilot's own is always there.
-- **Page controls are slabs.** Everything the page draws over the playfield wears
-  `hud-slab` (navy glass, two cut corners, pale upper-left bevel, colored rim)
-  and its buttons are `hud-key`, both in `src/styles/theme.css`. Prompts stack
-  just above the bottom controls, never over the place they are about.
-- **One lit key for a rescue.** The act of a moment (reviving a crewmate) is one key in its
-  mark's color, in the thumb's reach, that fills as the hold runs. It carries a verb and a name,
-  never a paragraph of instructions on the playfield.
-- **Shapes round objects.** Crew marks are round (hull arcs, rescue beacons); a
-  mining target wears four square corners in its mineral's color.
-- **Damage in proportion.** The ring, figure, crescent and panel flash grow with
-  the share of the hull lost. The heaviest blows freeze the frame and jolt the camera away from
-  the hit. A blow is
-  reported once: at the ship, and in the pilot panel. The one hull plate that may
-  take the top centre is for a critical hull. Nothing green sits inside a red alarm.
-- **One beat per payout.** Points, build order and fanfare change on the frame
-  the figure lands. A changed item is swept by a slanted band of light and its
-  icon swells; its gauge fills from the old level to the new, white over the share
-  just won. Richer loads pay out larger, with more stars and a name over the
-  figure. Flat colored boxes never highlight anything.
-- **Quiet at rest.** What has not changed is not written: a ready tool, a full
-  count or a loadout belongs to its button, not to a second line of small text.
-
-No automated test guards these rules: check them in the manual browser sanity
-check with three pilots, at desktop and phone widths.
+Radar marks keep their meaning: a scanned mineral is one rock mark in its
+mineral color, and a furnace is a three-tongue campfire in fire colors.
+Marks around world objects keep their own shapes: crew marks are round (hull
+arcs, rescue beacons), a mining target wears four square corners in its
+mineral's color. The one plate that may take the top centre is the hull
+call-out, and only while the pilot is being hurt or the hull is critical.
 
 ## Menu stage
 
@@ -364,23 +313,22 @@ play uses it.
   that elevation range; the title drifts slowly on its own. The title's
   transition into the fly-in may sweep the camera from the stage view down to
   the play camera, and it ends exactly on the play camera before the pilot has
-  control. Play's live world fades in beneath the stage during the sweep, drawn
-  on the stage camera's floor projection, so no frame of the launch is empty.
+  control. A ring of light then opens from the ship onto
+  play's live world, drawn on the stage camera's floor projection, so the two
+  worlds never overlap and no frame of the launch is empty.
 - **Models.** The same hulls, mounts and modules as play, so the hero model is
   visibly the ship you fly, with the pilot's own refit on it. A stage model may
   have full height and extra facets; in play the same ship keeps the 30% relief
   cap. Each module has its own silhouette and must read as itself in a card, on
   the exploded ship and in flight.
-- **Title hulls.** The title and its ship cards raise play's own mesh to full
-  height. Up close a bare facet reads as cut paper, so its large facets are cut
-  into beveled plates with dark seams, bare-metal plates, louvred vents and two
-  gold livery bands (`stagePlating.ts`), over a belly drawn in to a keel; the
-  outline and the facets' own planes never move. The live Canvas 2D stage draws
-  the same forms uncut and without livery, since it shades every facet on the
-  main thread each frame.
+- **Title hulls.** The title and its ship cards draw the hangar's own hero models
+  with the pilot's refit on them, so the ship on the pad, in the hangar and in
+  the card is one ship. Both renderers shade every pixel of it.
 - **Hangar models.** The hangar's ships, modules and items come from a denser
   faceted source (`src/rendering/hangar/hero/`) with three scales of detail: the
-  silhouette, then panels and hardware, then rivets, seams and stencils.
+  silhouette, then panels and hardware, then rivets, seams and stencils. Large
+  plates also carry access hatches and louvred vents let into the paint
+  (`heroLight.ts`), clear of every hard edge, so no panel reads as bare plastic.
 - **Exploded view.** Modules leave along their mount axes in 3D. A swap flies the
   old module off and the new one in while the rest stay out; only seating the
   modules closes the ship.
@@ -391,17 +339,44 @@ play uses it.
   kind of measured grid, with distances, inside a furnished repair bay: blast
   door, gantries, crates, amber work lamps. The bay falls into haze behind the
   model, so the model stays the brightest and sharpest thing in the frame.
-  Callouts sit clear of the model and point to their module with a leader.
-- **Light.** The same key direction, fill and rim as play, with emissive trims in
-  the identity colors. The title's close camera adds two terms of its own
-  (`stageSurface.ts`), the bay's strip lamps mirrored in glossy hulls and an
-  underside shade, and its pads' polished decks mirror the ship above them; all
-  three fade out as the launch reaches play's light. The hangar's models add
-  named finishes (paint, bare metal, copper, glass, foil and so on), a cast
-  shadow, a contact shadow and a fixed strip-light reflection, all worked out
-  from their geometry. Engine glow stays low enough to see into the nozzle, and a
-  seat flash stays at its own mount. Still no depth-of-field blur, photoreal
-  textures or physically based material sets.
+- **Title composition.** One ship is the subject: it fills the hero window, and
+  the partner's ship waits behind it, under half its size and in shadow until
+  pilots are flying; then its pad lights and it wakes. The foundry on the
+  horizon, behind the hero's tail, is the landmark and the only warm light.
+  Rocks hang well behind the pads, never between them and the eye. Idle exhaust
+  is a glow inside the bells. The menu floats over the stage with no panel
+  behind it, and **Enter Universe** is in view, unscrolled, at every size.
+- **Title sky.** The stage paints its own sky in both renderers
+  (`stageSky.ts`): nebula in the identity colors with dark dust lanes, thickest
+  over the horizon, and one great moon, lit from the upper left, whose night
+  side burns with contour lines. It stays darker than the hero's lit planes.
+- **Launch.** One shot: the bay dims while the engines charge, ignition flashes
+  behind the hull and never over it, and the pad holds the ship for half a
+  second while the engines swell, lighting the pad, the hull and the partner's
+  ship through smoke and sparks. The ship then passes the camera once, and the
+  camera falls in close behind it, the ship filling the middle of the shot,
+  through rocks, dust and nebula in cool colors onto play's own view. The
+  partner's ship flies on the pilot's wing, on phones too, and never crosses
+  the hero; it peels away and the speed lines are gone before play's world
+  appears. The HUD waits for the landing. Callouts sit clear of
+  the model and point to their module with a leader.
+- **Light.** The same key direction, fill and rim as play, with emissive trims
+  in the identity colors. The title lights its ship with the hangar's own pass
+  (`heroPass.ts`) in a darker mood: one key from the upper left, the shadow
+  side near a quarter of its brightness, the foundry's orange along the tail,
+  engines and wing edges, and the pad ring's teal under the belly. The fire's
+  light runs level with the floor: it rakes edges and flanks and never bleaches
+  the tops, which belong to the key. In greyscale
+  the hull reads as clear light, middle and dark masses. That mood fades to
+  play's light as the launch lands. Hulls are used machines: paint in two or
+  three values with rough patches, dirt and shadow in every seam, bare metal at
+  leading edges and corners, soot behind the bells, lamps and pilots in the
+  cockpit, and red and green navigation lights. The hangar's models add named
+  finishes (paint, bare metal, copper, glass, foil and so on), a cast shadow, a
+  contact shadow and a fixed strip-light reflection, all worked out from their
+  geometry. Engine glow stays low enough to see into the nozzle, and a seat
+  flash stays at its own mount. Still no depth-of-field blur, photoreal textures
+  or physically based material sets.
 
 ## Renderers
 

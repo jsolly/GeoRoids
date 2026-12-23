@@ -28,7 +28,7 @@ function sceneCapacity(phone: boolean): SceneCapacity {
     rocks: 768,
     // The widest view (a launch over dense contours on a desktop) has needed 4,235.
     floorLines: 6144,
-    lines: 1536,
+    lines: 768,
     ribbonSegments: 2048,
     particles: phone ? PARTICLE_CAPS.phone : PARTICLE_CAPS.desktop,
   };

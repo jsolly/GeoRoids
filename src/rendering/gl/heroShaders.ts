@@ -370,6 +370,7 @@ uniform sampler2D u_hero;
 uniform sampler2D u_bloom;
 uniform float u_bloomGain;
 uniform float u_aspect;
+uniform float u_damage;
 out vec4 outColor;
 ${POST_GLSL}
 vec4 tile(vec2 uv) { return texture(u_hero, clamp(uv, vec2(0.0), vec2(u_span))); }
@@ -384,6 +385,6 @@ void main() {
   float open = 1.0 - (tile(v_uv + toward * 0.5).a * 0.5 + tile(v_uv + toward).a * 0.5);
   vec3 c = h.rgb + u_rim.rgb * open * h.a;
   c += texture(u_bloom, v_screen).rgb * u_bloomGain * 0.35 * h.a;
-  c = screenFinish(c, v_screen, u_aspect);
+  c = screenFinish(c, v_screen, u_aspect, u_damage * h.a);
   outColor = vec4(c, h.a);
 }`;

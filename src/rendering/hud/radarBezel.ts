@@ -1,6 +1,6 @@
 import { PALETTE } from '../../constants';
 import { hexToRgba } from '../../utils/colorUtils';
-import { formatRange, HUD_INK, labelFont } from './hudStyle';
+import { formatRange, HUD_INK, labelFont, setTracking } from './hudStyle';
 
 /** One sweep of the radar arm takes this long. */
 const SWEEP_MS = 3200;
@@ -9,7 +9,7 @@ const SWEEP_SLICES = 6;
 const SWEEP_SPAN = 0.9;
 
 /** Width of the faceted bezel ring outside the radar disc. */
-export function radarBezelWidth(size: number): number {
+function radarBezelWidth(size: number): number {
   return Math.max(5, Math.round(size * 0.045));
 }
 
@@ -94,7 +94,7 @@ export function drawRadarHousing(
   ctx.restore();
 }
 
-/** The half-range ring and a short crosshair, under the marks. */
+/** Range rings and a crosshair, under the marks. */
 export function drawRadarGrid(
   ctx: CanvasRenderingContext2D,
   cx: number,
@@ -102,23 +102,21 @@ export function drawRadarGrid(
   radius: number
 ) {
   ctx.save();
-  ctx.strokeStyle = 'rgba(125, 211, 252, 0.14)';
+  ctx.strokeStyle = 'rgba(125, 211, 252, 0.13)';
   ctx.lineWidth = 1;
   ctx.beginPath();
-  ctx.arc(cx, cy, radius / 2, 0, Math.PI * 2);
+  ctx.arc(cx, cy, radius / 3, 0, Math.PI * 2);
+  ctx.moveTo(cx + (radius * 2) / 3, cy);
+  ctx.arc(cx, cy, (radius * 2) / 3, 0, Math.PI * 2);
   ctx.moveTo(cx - radius, cy);
-  ctx.lineTo(cx - radius * 0.86, cy);
-  ctx.moveTo(cx + radius * 0.86, cy);
   ctx.lineTo(cx + radius, cy);
   ctx.moveTo(cx, cy - radius);
-  ctx.lineTo(cx, cy - radius * 0.86);
-  ctx.moveTo(cx, cy + radius * 0.86);
   ctx.lineTo(cx, cy + radius);
   ctx.stroke();
   ctx.restore();
 }
 
-/** The sweeping arm: a quiet wedge of light that never competes with a mark. */
+/** The sweeping arm: a bright leading edge with a fading wedge behind it. */
 export function drawRadarSweep(
   ctx: CanvasRenderingContext2D,
   cx: number,
@@ -136,22 +134,19 @@ export function drawRadarSweep(
     ctx.moveTo(cx, cy);
     ctx.arc(cx, cy, radius, a0, a1);
     ctx.closePath();
-    ctx.fillStyle = hexToRgba(ink, 0.07 * (1 - i / SWEEP_SLICES));
+    ctx.fillStyle = hexToRgba(ink, 0.12 * (1 - i / SWEEP_SLICES));
     ctx.fill();
   }
   ctx.beginPath();
   ctx.moveTo(cx, cy);
   ctx.lineTo(cx + Math.cos(lead) * radius, cy + Math.sin(lead) * radius);
-  ctx.strokeStyle = hexToRgba(ink, 0.22);
-  ctx.lineWidth = 1;
+  ctx.strokeStyle = hexToRgba(ink, 0.55);
+  ctx.lineWidth = 1.25;
   ctx.stroke();
   ctx.restore();
 }
 
-/**
- * North and the dial's range, each on a tab cast into the bezel: it starts at the plot's rim and
- * grows outward, so the text sits wholly on metal and never on the plot or the playfield.
- */
+/** North letter on the bezel and the radar's range under it. */
 export function drawRadarLegend(
   ctx: CanvasRenderingContext2D,
   cx: number,
@@ -160,60 +155,40 @@ export function drawRadarLegend(
   worldRadius: number,
   compact: boolean
 ): void {
-  const px = compact ? 11 : 10.5;
+  const bezel = radarBezelWidth(radius * 2);
+  const px = compact ? 7.5 : 9;
   ctx.save();
   ctx.font = labelFont(px);
+  setTracking(ctx, 0.12);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  bezelTab(ctx, 'N', cx, cy, radius, -1, px, HUD_INK.text);
-  bezelTab(ctx, formatRange(worldRadius), cx, cy, radius, 1, px, '#D5E0EE');
-  ctx.restore();
-}
-
-/** Half the range tab's width as an angle at the bezel: pinned marks keep out of it. */
-export function radarTabReach(radius: number, compact: boolean): number {
-  return Math.asin(Math.min(1, (compact ? 27 : 25) / radius));
-}
-
-/** One tab: `side` is -1 over the dial and 1 under it. */
-function bezelTab(
-  ctx: CanvasRenderingContext2D,
-  text: string,
-  cx: number,
-  cy: number,
-  radius: number,
-  side: -1 | 1,
-  px: number,
-  ink: string
-): void {
-  const half = ctx.measureText(text).width / 2 + px * 0.6;
-  const height = px * 1.35;
-  const bezel = radarBezelWidth(radius * 2);
-  // The tab follows the rim: its inner edge is an arc, its shoulders run out into the bezel.
-  const shoulder = half + height * 0.75;
-  const spread = Math.asin(Math.min(1, shoulder / (radius + 1)));
-  const middle = (side * Math.PI) / 2;
-  const far = cy + side * (radius + 1 + height);
-  const near = cy + side * Math.cos(spread) * (radius + bezel);
+  // A small plate behind the N so it reads over the bezel.
+  const ny = cy - radius - bezel - px * 0.9;
+  ctx.fillStyle = 'rgba(4, 8, 20, 0.8)';
   ctx.beginPath();
-  ctx.arc(cx, cy, radius + 1, middle - spread, middle + spread);
-  // The arc ends at its clockwise side: left of a bottom tab, right of a top one.
-  ctx.lineTo(cx - side * (shoulder + bezel * 0.4), near);
-  ctx.lineTo(cx - side * half, far);
-  ctx.lineTo(cx + side * half, far);
-  ctx.lineTo(cx + side * (shoulder + bezel * 0.4), near);
-  ctx.closePath();
-  const metal = ctx.createLinearGradient(0, cy + side * radius, 0, far);
-  metal.addColorStop(0, '#1B2A44');
-  metal.addColorStop(1, side < 0 ? '#31435F' : '#111C30');
-  ctx.fillStyle = metal;
+  ctx.arc(cx, ny, px * 0.95, 0, Math.PI * 2);
   ctx.fill();
-  ctx.beginPath();
-  ctx.moveTo(cx - half, far);
-  ctx.lineTo(cx + half, far);
-  ctx.strokeStyle = side < 0 ? HUD_INK.bevel : 'rgba(94, 234, 212, 0.75)';
-  ctx.lineWidth = 1.25;
-  ctx.stroke();
-  ctx.fillStyle = ink;
-  ctx.fillText(text, cx, cy + side * (radius + 1 + height / 2) + 0.5);
+  ctx.fillStyle = HUD_INK.text;
+  ctx.fillText('N', cx + 0.5, ny + 0.5);
+  // Each range ring wears its distance just inside it, on the quiet lower-right diagonal.
+  const ringPx = compact ? 7 : 8.5;
+  ctx.font = labelFont(ringPx);
+  ctx.textAlign = 'left';
+  for (const share of [1 / 3, 2 / 3]) {
+    const a = Math.PI * 0.28;
+    const r = radius * share;
+    const lx = cx + Math.cos(a) * r + 2;
+    const ly = cy + Math.sin(a) * r + ringPx * 0.4;
+    ctx.fillStyle = 'rgba(4, 8, 20, 0.6)';
+    const text = formatRange(worldRadius * share);
+    ctx.fillRect(lx - 1, ly - ringPx * 0.6, ctx.measureText(text).width + 2, ringPx * 1.2);
+    ctx.fillStyle = 'rgba(148, 197, 230, 0.8)';
+    ctx.fillText(text, lx, ly);
+  }
+  ctx.font = labelFont(px);
+  ctx.fillStyle = HUD_INK.label;
+  ctx.textAlign = 'right';
+  ctx.fillText(`${formatRange(worldRadius)}`, cx - radius * 0.72, cy + radius + bezel - 2);
+  setTracking(ctx, 0);
+  ctx.restore();
 }

@@ -13,6 +13,7 @@ interface PendingShot {
 export class AuthoritativeProjectileField {
   private static instance: AuthoritativeProjectileField;
   private rows: PlayerProjectileState[] = [];
+  private ticksLate = 0;
   private pending = new Map<string, PendingShot>();
   static getInstance(): AuthoritativeProjectileField {
     if (!AuthoritativeProjectileField.instance) {
@@ -20,7 +21,9 @@ export class AuthoritativeProjectileField {
     }
     return AuthoritativeProjectileField.instance;
   }
-  sync(projectiles: readonly PlayerProjectileState[]): void {
+  /** `ticksLate`: how old the rows are; each bolt flies that many ticks on from its row. */
+  sync(projectiles: readonly PlayerProjectileState[], ticksLate = 0): void {
+    this.ticksLate = ticksLate;
     this.rows = projectiles.map((row) => ({
       ...row,
       position: { ...row.position },
@@ -95,6 +98,9 @@ export class AuthoritativeProjectileField {
         laser.distTraveled = 0;
         laser.hasExploded = false;
         laser.explodeTime = 0;
+        for (let tick = 0; tick < this.ticksLate; tick++) {
+          laser.move();
+        }
         return laser;
       });
     for (const pending of this.pending.values()) {

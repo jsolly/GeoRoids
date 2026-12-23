@@ -2,21 +2,39 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-panels-390-844-scout",
-      "case": "panels-390-844-scout",
-      "runner": "ubuntu-24.04",
-      "minutes": 40
+      "id": "command-phone-smash-crew",
+      "case": "phone-smash-crew",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 50
     },
     {
-      "id": "command-panels-740-360-scout",
-      "case": "panels-740-360-scout",
-      "runner": "ubuntu-24.04",
-      "minutes": 40
+      "id": "command-phone-tow-crew",
+      "case": "phone-tow-crew",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 50
+    },
+    {
+      "id": "command-phone-deliver-crew",
+      "case": "phone-deliver-crew",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 50
+    },
+    {
+      "id": "command-desktop-smash-crew",
+      "case": "desktop-smash-crew",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 50
+    },
+    {
+      "id": "command-desktop-deliver-crew",
+      "case": "desktop-deliver-crew",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 50
     }
   ],
   "stack": false,
   "stackArgs": [],
-  "collect": "results",
-  "command": "mkdir -p results; export TEST_SUITE=e2e; npx astro sync --config config/app/astro.ts && npx astro build --config config/app/astro.ts >/dev/null && npx vitest run --config config/testing/vitest.ts tests/game/probe-${REMOTE_CASE%%-*}.test.ts",
-  "target": "bb532c9451804614d808d505896ea87662ae0d08 with uncommitted edits"
+  "collect": "sout",
+  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-}",
+  "target": "fc834490a6943351e36d3e0a540990ed4a32073d with uncommitted edits"
 }

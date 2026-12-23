@@ -11,8 +11,7 @@ import { boundedDiagnosticError } from '../../shared/stateDiagnostics';
 import { logger } from '../utils/Logger';
 import { type GlFrameStats, GlSceneRenderer } from './gl/glSceneRenderer';
 import { QualityGovernor } from './qualityGovernor';
-import { CanvasSceneRenderer } from './scene/canvasSceneRenderer';
-import type { SceneCanvasContext } from './scene/canvasStyle';
+import { CanvasSceneRenderer, type SceneCanvasContext } from './scene/canvasSceneRenderer';
 import { type SceneCapacity, type SceneDroppedRows, SceneFrame } from './scene/sceneFrame';
 
 export type WorldBackend = 'webgl2' | 'canvas2d';
@@ -29,7 +28,7 @@ function sceneCapacity(phone: boolean): SceneCapacity {
     rocks: 768,
     // The widest view (a launch over dense contours on a desktop) has needed 4,235.
     floorLines: 6144,
-    lines: 768,
+    lines: 1536,
     ribbonSegments: 2048,
     particles: phone ? PARTICLE_CAPS.phone : PARTICLE_CAPS.desktop,
   };

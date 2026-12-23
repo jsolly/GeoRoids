@@ -19,7 +19,6 @@ import { HERO_SLOTS, MESH_RIM, MESH_ROW, type SceneFrame } from '../scene/sceneF
 import { SHADOW_DIRECTION } from '../scene/shading';
 import { paintShipDetail, type ShipLamps, shipLamps } from '../scene/shipDetail';
 import { meshAt } from '../scene/shipFits';
-import { setBurstLights } from './glCommon';
 import { FULLSCREEN_VERTEX } from './glShaders';
 import {
   HERO_FRAGMENT,
@@ -81,18 +80,11 @@ interface HeroTile {
 
 export class HeroHulls {
   private readonly hull: Program<
-    | 'u_view'
-    | 'u_time'
-    | 'u_atlas'
-    | 'u_surface'
-    | 'u_lamps'
-    | 'u_detail'
-    | 'u_bursts'
-    | 'u_burstCount'
+    'u_view' | 'u_time' | 'u_atlas' | 'u_surface' | 'u_lamps' | 'u_detail'
   >;
   private readonly shadow: Program<'u_view' | 'u_place' | 'u_cast' | 'u_surface' | 'u_alpha'>;
   private readonly quad: Program<
-    'u_rect' | 'u_span' | 'u_rim' | 'u_hero' | 'u_bloom' | 'u_bloomGain' | 'u_aspect' | 'u_damage'
+    'u_rect' | 'u_span' | 'u_rim' | 'u_hero' | 'u_bloom' | 'u_bloomGain' | 'u_aspect'
   >;
   private readonly reliefBake: Program<'u_atlas' | 'u_base'>;
   private readonly surfaceBake: Program<'u_relief'>;
@@ -126,8 +118,6 @@ export class HeroHulls {
       'u_surface',
       'u_lamps',
       'u_detail',
-      'u_bursts',
-      'u_burstCount',
     ]);
     this.shadow = this.link(HERO_SHADOW_VERTEX, HERO_SHADOW_FRAGMENT, [
       'u_view',
@@ -144,7 +134,6 @@ export class HeroHulls {
       'u_bloom',
       'u_bloomGain',
       'u_aspect',
-      'u_damage',
     ]);
     this.reliefBake = this.link(HERO_RELIEF_VERTEX, HERO_RELIEF_FRAGMENT, ['u_atlas', 'u_base']);
     this.surfaceBake = this.link(FULLSCREEN_VERTEX, HERO_SURFACE_FRAGMENT, ['u_relief']);
@@ -343,7 +332,6 @@ export class HeroHulls {
     gl.uniform1i(u.u_surface, 1);
     gl.uniform1i(u.u_lamps, 2);
     gl.uniform1i(u.u_detail, 3);
-    setBurstLights(gl, u.u_bursts, u.u_burstCount, frame);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.meshTexture);
     gl.bindVertexArray(this.rows);
@@ -400,7 +388,6 @@ export class HeroHulls {
     gl.uniform1i(u.u_bloom, 1);
     gl.uniform1f(u.u_bloomGain, bloomGain);
     gl.uniform1f(u.u_aspect, frame.view.width / frame.view.height);
-    gl.uniform1f(u.u_damage, frame.damagePulse);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.activeTexture(gl.TEXTURE0);

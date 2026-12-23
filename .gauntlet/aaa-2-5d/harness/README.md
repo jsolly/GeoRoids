@@ -385,7 +385,19 @@ always: `take-damage` on a phone flies a little differently every time, and a ta
 can begin one frame later. So check that both `.frames.jsonl` files agree before
 comparing two takes, and compare takes from one kind of machine only: there the
 pictures decode alike, except that phone takes from two Macs can differ by a
-rounding step no eye sees. With the same world the sound is alike
+rounding step no eye sees.
+
+Hangar takes on Macs also differ a little in their pictures, below what an eye sees:
+
+- About 30 pixels of the 72 title frames differ by 1 or 2 of 255.
+- In `hangar`, one to eight frames around 445-452, while a module card moves, differ
+  along that card's edge and bar (over 48 dB PSNR). Why is not known. The checker
+  saw it in 8 of 14 takes with the present browser flags and in none of 12 with the
+  old one.
+- Now and then a clip starts one frame later (`frame` of the first line of
+  `<scenario>.frames.jsonl`): 6 of the first 134 hangar takes, none of the last 24.
+
+With the same world the sound is alike
 too, but not always bit for bit, so compare it by difference and not by hash. An
 RMS level under -80 dB passes (`mine-damage` gave -118 dB or `-inf` on Macs, `-inf`
 on Linux arm, and -52 dB between a Mac and Linux arm):
@@ -401,6 +413,19 @@ block). The page is told that the sound card is one frame late: a real screen is
 too, and the game then holds no sound back for it. What is left after that is the
 game's own: its limiter and clipper take about 11 ms, and its decoded MP3s have
 leading silence, so look there before calling a hit late.
+
+**Never launch it with `--disable-frame-rate-limit`.** Until 2026-12-23 it had that
+flag, and 24 of 75 hangar takes on Macs stopped for good with `Chromium took no
+picture`, at any frame from 10 to 701. Two things met. Playwright turns on
+`CDPScreenshotNewSurface`, so each picture needs a new frame from the browser. And
+with the flag Chromium 159 sends the next frame only after an answer to the last one:
+a GPU that comes free at the wrong moment sends a frame without a time, which is
+dropped unanswered, so no other ever comes. Asking for the picture again or
+repainting the page does not help. Without the flag a timer sends the next frame
+anyway: 59 takes, no stall. (With the flag but `PLAYWRIGHT_LEGACY_SCREENSHOT=1`, 24
+takes did not stall either; that hides the lost frame, it does not prevent it.) A picture on a
+Mac takes about 30 ms longer than before; Linux arm is as fast as before. A page that
+still gives no picture for a minute fails the recording.
 
 **What it cannot show.** Real frame times, stalls, the quality governor and
 input lag (every frame takes exactly 1/60 s by construction), and play over a

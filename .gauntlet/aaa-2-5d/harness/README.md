@@ -734,15 +734,18 @@ player's computer.
 
 - The cases are `desktop-perf` and `desktop-smash-crew` unless `--cases` names
   others. `desktop-perf` and `phone-perf` are section 5's flight by **one pilot
-  alone**, because three full pages do not fit on this Mac. Any other case is a
+  alone**, because three full pages do not fit on this Mac, and without its 4x
+  processor slowdown on a phone, which hid real changes. Any other case is a
   capture profile and a staged scenario, with that scenario's crew.
 - The other pilots in a staged scene are real game pages of the same build, joined
   and flown by the harness as in every capture. Nobody sees them, so they draw
   nothing and run at half the frame rate. The report says how often each fired.
 - Read "page work a frame" first: it moves even while every frame still fits in
   16.7 ms, and it is the steadiest row. On 2026-12-23 a copy that wasted 8 ms a
-  frame was called worse in both cases by this row alone (+8.6 and +6.3 ms), and
-  a build against itself showed no difference. Expect to miss less than about 4 ms.
+  frame was called worse by this row in `desktop-perf`, `desktop-smash-crew`,
+  `phone-perf` and `phone-smash-crew` (+6.1 to +8.6 ms), and a build against
+  itself showed no difference in any. Frames a second never told them apart.
+  A change of less than about 5 ms a frame can go unseen.
 - Slower work on the graphics card shows only once frames come late, and those rows
   swing widely from take to take.
 - It refuses to run without a graphics card, and exits 1 if any take failed. A

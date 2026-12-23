@@ -180,7 +180,7 @@ const IN_REACH = { x: 100, y: -40 };
 /** The one recharge a Hauler's tools share, as the Wiki gives it: 3 seconds. */
 const HAULER_RECHARGE_FRAMES = 3 * 60;
 
-test('A Hauler on a slow connection sees every shot start the recharge at once and only ever close it, sees none start when a press finds no rock or calls the line back, and gets the tool back when the server never fired it', async ({
+test('A Hauler on a slow connection sees every shot start the recharge at once and only ever close it, straight after letting a rock go as well, sees none start when a press finds no rock or calls the line back, and gets the tool back when the server never fired it', async ({
   game,
   browser,
 }) => {
@@ -216,6 +216,16 @@ test('A Hauler on a slow connection sees every shot start the recharge at once a
     await frames.play(ROUND_TRIP_FRAMES + REDRAWN_FRAMES);
     expect(await shown()).toEqual({ tool, charge: 1 });
   };
+  /** Plays on from `since` frames after a shot until the server's answer names `tool`. */
+  const answersWith = async (tool: string, since: number) => {
+    let frame = since;
+    while ((await shown()).tool !== tool) {
+      expect(frame).toBeLessThan(ROUND_TRIP_FRAMES + REDRAWN_FRAMES);
+      frame++;
+      await frames.play(1);
+    }
+    return frame;
+  };
   try {
     await frames.act(() => joinAs(pilot.page, 'Ada', 'hauler'));
     const id = await pilot.seen.pilotId();
@@ -231,12 +241,7 @@ test('A Hauler on a slow connection sees every shot start the recharge at once a
     // hands, and calling it back leaves the ring where the shot's own recharge has it.
     await frames.act(() => keyboard.press('KeyE'));
     expect(await rechargesSinceShot('TOW CABLE', 0, REDRAWN_FRAMES)).toBeGreaterThan(0);
-    let since = REDRAWN_FRAMES;
-    while ((await shown()).tool !== 'RECALL TOW LINE') {
-      expect(since).toBeLessThan(ROUND_TRIP_FRAMES + REDRAWN_FRAMES);
-      since++;
-      await frames.play(1);
-    }
+    let since = await answersWith('RECALL TOW LINE', REDRAWN_FRAMES);
     await frames.act(() => keyboard.press('KeyE'));
     const answered = ROUND_TRIP_FRAMES + REDRAWN_FRAMES;
     expect(await rechargesSinceShot('TOW CABLE', since, answered)).toBeGreaterThan(0);
@@ -252,17 +257,23 @@ test('A Hauler on a slow connection sees every shot start the recharge at once a
       expect(await shown()).toEqual({ tool: 'RESOURCE TAP', charge: 1 });
     }
 
-    // Beside a rock it does. Letting go again is no shot, and starts no second recharge.
+    // Beside a rock it does.
     game.leaveBouldersAt(IN_REACH);
     await ready('RESOURCE TAP');
     await frames.act(() => keyboard.press('KeyE'));
     expect(await rechargesSinceShot('RESOURCE TAP', 0, REDRAWN_FRAMES)).toBeGreaterThan(0);
-    since = REDRAWN_FRAMES;
-    while ((await shown()).tool !== 'RELEASE ASTEROID') {
-      expect(since).toBeLessThan(answered);
-      since++;
-      await frames.play(1);
-    }
+    await answersWith('RELEASE ASTEROID', REDRAWN_FRAMES);
+    game.recharge(id);
+    await ready('RELEASE ASTEROID');
+
+    // The rock is let go at once, and the next shot, fired before the server has heard of that,
+    // starts the ring as any other does. Letting go again is no shot, and starts no second one.
+    await frames.act(() => keyboard.press('KeyE'));
+    await frames.play(REDRAWN_FRAMES);
+    expect(await shown()).toEqual({ tool: 'RESOURCE TAP', charge: 1 });
+    await frames.act(() => keyboard.press('KeyE'));
+    expect(await rechargesSinceShot('RESOURCE TAP', 0, REDRAWN_FRAMES)).toBeGreaterThan(0);
+    since = await answersWith('RELEASE ASTEROID', REDRAWN_FRAMES);
     await frames.act(() => keyboard.press('KeyE'));
     expect(await rechargesSinceShot('RESOURCE TAP', since, answered)).toBeGreaterThan(0);
     game.recharge(id);

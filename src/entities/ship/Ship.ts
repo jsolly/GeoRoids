@@ -17,6 +17,7 @@ import {
   type AbilityWorld,
   activateAbilityOnHost,
   canActivateAbility,
+  clearHaulerLatch,
   predictAbilityOnHost,
   tickAbilityHost,
   tickTowLine,
@@ -29,6 +30,7 @@ import {
 } from '../../../shared/shipKits';
 import { terrainCruiseVelocity, terrainSpeedLimit } from '../../../shared/terrainTravel';
 import type {
+  AsteroidBoost,
   ContourLockState,
   EquipmentId,
   FurnaceTransit,
@@ -39,6 +41,7 @@ import type {
   ScoutUtilityId,
   ShipKitId,
   TowCable,
+  UtilityFlight,
   Velocity,
 } from '../../../shared-types';
 import { playCue } from '../../audio/soundEngine';
@@ -64,6 +67,13 @@ import {
 
 /** A ride this short is over before the Lock pad, redrawn ten times a second, has shown it. */
 const RIDE_START_FRAMES = 6;
+
+/** What a press leaves the next one to work with: the line and latch, and the rocks it armed or lit. */
+interface UnansweredTools {
+  harpoonTargetId: string | null;
+  utilityFlight: UtilityFlight | null;
+  boosts: ReadonlyMap<string, AsteroidBoost>;
+}
 
 class Ship {
   id: string = crypto.randomUUID(); // Unique identifier for event handling
@@ -172,8 +182,13 @@ class Ship {
   abilityRechargeFrames: number = 0;
   abilityActiveFrames: number = 0;
 
-  utilityFlight: import('../../../shared-types').UtilityFlight | null = null;
+  utilityFlight: UtilityFlight | null = null;
   harpoonTargetId: string | null = null;
+  /**
+   * The tools as the presses sent since the server's last answer leave them, which the next press
+   * is played on; null once every press is answered (`ToolReconciliation`) or the tool is changed.
+   */
+  unansweredTools: UnansweredTools | null = null;
   harpoonLatchPos?: Position;
   /** The tow cable on this hull's authoritative row, or a local offline latch. */
   towCable: TowCable | null = null;
@@ -446,15 +461,50 @@ class Ship {
   }
 
   /**
-   * Plays a press on a copy of this ship and the rocks around it with the rule the server will
-   * apply, so a press that recalls a line, lets cargo go or finds no rock in reach starts no
-   * recharge here either.
+   * Plays a press with the rule the server will apply, on copies of this ship and the rocks around
+   * it as the presses the server has yet to answer leave them: a press that recalls a line, lets
+   * cargo go or finds no rock in reach starts no recharge here either.
    */
-  private playAbility(pilotId: string): AbilityHost {
-    const host: AbilityHost = { ...this, id: pilotId };
-    const asteroids = syncHarpoonFieldFromPlay().map((body) => ({ ...body }));
+  private playPress(host: AbilityHost, pilotId: string): UnansweredTools {
+    const boosts = new Map(this.unansweredTools?.boosts);
+    const asteroids = syncHarpoonFieldFromPlay().map((body) => {
+      const boost = boosts.get(body.id) ?? body.boost;
+      return boost === undefined ? { ...body } : { ...body, boost };
+    });
+    const before = asteroids.map((body) => body.boost);
+    host.id = pilotId;
     activateAbilityOnHost(host, { asteroids, furnaces: worldFurnaces });
-    return host;
+    for (const [index, { id, boost }] of asteroids.entries()) {
+      if (boost && boost !== before[index]) {
+        boosts.set(id, boost);
+      }
+    }
+    return {
+      harpoonTargetId: host.harpoonTargetId,
+      utilityFlight: host.utilityFlight ?? null,
+      boosts,
+    };
+  }
+
+  /**
+   * Sends a press, and shows at once the recharge it starts and the cargo it lets go. What it takes
+   * hold of is the server's to say.
+   */
+  private sendPress(network: ShipCombatNetwork, host: AbilityHost): boolean {
+    const held = host.harpoonTargetId;
+    const tools = this.playPress(host, network.pilotId);
+    const letsGo = held !== null && tools.harpoonTargetId === null;
+    if (!network.sendAbility(letsGo)) {
+      return false;
+    }
+    this.unansweredTools = tools;
+    if (letsGo) {
+      clearHaulerLatch(this);
+    }
+    this.abilityCooldownFrames = host.abilityCooldownFrames;
+    this.abilityRechargeFrames = host.abilityRechargeFrames;
+    this.abilityActiveFrames = host.abilityActiveFrames;
+    return true;
   }
 
   /** Returns request submission when connected, or activation in offline play. */
@@ -462,31 +512,20 @@ class Ship {
     const building =
       this.kitId === 'scout' &&
       withinDarkFurnaceReach(this.position, (id) => worldFurnaces.isLit(id));
+    const network =
+      this.isLocalPlayer && this.combatNetwork?.isConnected === true ? this.combatNetwork : null;
+    const host: AbilityHost = network ? { ...this, ...this.unansweredTools } : this;
     if (
       this.furnaceTransit ||
       this.exploding ||
       this.health <= 0 ||
-      (!building && !canActivateAbility(this))
+      (!building && !canActivateAbility(host))
     ) {
       return false;
     }
-    if (this.isLocalPlayer) {
-      const network = this.combatNetwork;
-      if (network?.isConnected === true) {
-        // The server owns what the tool does, and answers with the recharge it started. Until it
-        // has, the ship shows the one this press should start. Near a dark furnace a Scout's press
-        // builds instead and starts none.
-        const played = building ? null : this.playAbility(network.pilotId);
-        if (!network.sendAbility()) {
-          return false;
-        }
-        if (played) {
-          this.abilityCooldownFrames = played.abilityCooldownFrames;
-          this.abilityRechargeFrames = played.abilityRechargeFrames;
-          this.abilityActiveFrames = played.abilityActiveFrames;
-        }
-        return true;
-      }
+    if (network) {
+      // Near a dark furnace a Scout's press builds, and starts no recharge.
+      return building ? network.sendAbility(false) : this.sendPress(network, host);
     }
     return (
       world

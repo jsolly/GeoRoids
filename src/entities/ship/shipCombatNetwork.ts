@@ -13,6 +13,7 @@ export interface ShipCombatNetwork {
     frames: number
   ): boolean;
   sendShoot(laser: Laser): void;
-  sendAbility(): boolean;
+  /** Uses the tool; `letsLineGo` says the press has let the ship's cargo go already. */
+  sendAbility(letsLineGo: boolean): boolean;
   sendCharge(action: WeaponChargeAction): boolean;
 }

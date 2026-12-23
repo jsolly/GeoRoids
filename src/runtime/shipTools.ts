@@ -85,6 +85,7 @@ export function equipShipTool(
     if (changed) {
       takeControls();
       playCue('ui-tick');
+      ship.unansweredTools = null;
     }
     setHaulerUtilityOnHost(ship, id);
     if (network.isConnected) {
@@ -104,6 +105,7 @@ export function equipShipTool(
     if (changed) {
       takeControls();
       playCue('ui-tick');
+      ship.unansweredTools = null;
     }
     setScoutUtilityOnHost(ship, id);
     if (network.isConnected) {

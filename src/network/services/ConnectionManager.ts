@@ -480,12 +480,15 @@ export class ConnectionManager {
         this.joinAcknowledged &&
         this.sendMessage({ type: 'chargeWeapon', id: this.getLocalPlayerId(), data: { action } }),
       sendShoot: (laser) => this.sendShootEvent(laser),
-      sendAbility: () =>
-        this.sendTool((toolSequence) => ({
-          type: 'useAbility',
-          id: this.getLocalPlayerId(),
-          data: { toolSequence },
-        })),
+      sendAbility: (letsLineGo) =>
+        this.sendTool(
+          (toolSequence) => ({
+            type: 'useAbility',
+            id: this.getLocalPlayerId(),
+            data: { toolSequence },
+          }),
+          letsLineGo
+        ),
     };
     this.state = {
       isConnected: false,
@@ -1333,7 +1336,7 @@ export class ConnectionManager {
 
   /**
    * Send a command that uses or changes the ship's tool, numbered so the server's rows can name it.
-   * One that changes it `letsLineGo`: the ship has dropped its line and cargo already.
+   * One that changes it, or lets cargo go, `letsLineGo`: the ship has dropped them already.
    */
   sendTool(build: (toolSequence: number) => ClientToolMessage, letsLineGo = false): boolean {
     const toolSequence = this.tools.nextSequence();
@@ -1813,6 +1816,8 @@ export class ConnectionManager {
     }
     if (
       isHarpoonRelease &&
+      // The pilot's own release sounded when they pressed.
+      !(isLocalAbility && this.tools.lineIsLetGo) &&
       !isTowCableUtility(entity.ship) &&
       (entity.ship.harpoonTargetId == null || entity.ship.harpoonTargetId === '')
     ) {

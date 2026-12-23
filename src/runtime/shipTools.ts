@@ -88,11 +88,14 @@ export function equipShipTool(
     }
     setHaulerUtilityOnHost(ship, id);
     if (network.isConnected) {
-      network.sendTool((toolSequence) => ({
-        type: 'setHaulerUtility',
-        id: network.getLocalPlayerId() || player.id,
-        data: { utilityId: id, toolSequence },
-      }));
+      network.sendTool(
+        (toolSequence) => ({
+          type: 'setHaulerUtility',
+          id: network.getLocalPlayerId() || player.id,
+          data: { utilityId: id, toolSequence },
+        }),
+        changed
+      );
     }
     return changed;
   }
@@ -104,11 +107,14 @@ export function equipShipTool(
     }
     setScoutUtilityOnHost(ship, id);
     if (network.isConnected) {
-      network.sendTool((toolSequence) => ({
-        type: 'setScoutUtility',
-        id: network.getLocalPlayerId() || player.id,
-        data: { utilityId: id, toolSequence },
-      }));
+      network.sendTool(
+        (toolSequence) => ({
+          type: 'setScoutUtility',
+          id: network.getLocalPlayerId() || player.id,
+          data: { utilityId: id, toolSequence },
+        }),
+        changed
+      );
     }
     return changed;
   }

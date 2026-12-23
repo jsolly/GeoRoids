@@ -229,3 +229,56 @@ test('A Hauler on a slow connection sees every shot start the recharge at once a
     await pilot.context.close();
   }
 });
+
+/** Frames between a shot and the wheel: less than an answer takes, more than the button's redraw. */
+const WHEEL_FRAMES = 6;
+
+test('A Hauler on a slow connection who wheels to another tool straight after a shot never sees the line or the cargo they left behind come back', async ({
+  game,
+  browser,
+}) => {
+  const pilot = await openGame(browser, game, 'half-desktop', 35);
+  const { keyboard } = pilot.page;
+  const frames = new Frames([pilot.page], game);
+  /** From the switch until well after the server's answer to it, the button is the new tool's own. */
+  const staysOn = async (tool: string) => {
+    await frames.until(
+      async () => (await toolButton(pilot.page)).tool === tool,
+      `the button names ${tool}`,
+      REDRAWN_FRAMES
+    );
+    for (let frame = 0; frame < ROUND_TRIP_FRAMES + REDRAWN_FRAMES; frame++) {
+      await frames.play(1);
+      const { tool: named, charge } = await toolButton(pilot.page);
+      expect(named).toBe(tool);
+      expect(charge).toBeLessThan(1);
+    }
+  };
+  try {
+    await frames.act(() => joinAs(pilot.page, 'Ada', 'hauler'));
+    const id = await pilot.seen.pilotId();
+    game.salvage(id, 'resource_tap');
+    await frames.act(() => keyboard.down('KeyS'));
+    game.place(id, BERTH);
+    game.leaveBouldersAt(IN_REACH);
+    await delayGameSockets(pilot.page, ONE_WAY_MS);
+    await frames.play(ROUND_TRIP_FRAMES);
+
+    // The server fires the line, and hears of the wheel to the tap only a few frames later.
+    await frames.act(() => keyboard.press('KeyE'));
+    await frames.play(WHEEL_FRAMES);
+    await frames.act(() => keyboard.press('Digit2'));
+    await staysOn('RESOURCE TAP');
+
+    // The tap takes hold of the boulder the same way, and the pilot is back on Tow Cable by then.
+    game.recharge(id);
+    await frames.play(ROUND_TRIP_FRAMES);
+    await frames.act(() => keyboard.press('KeyE'));
+    await frames.play(WHEEL_FRAMES);
+    await frames.act(() => keyboard.press('Digit1'));
+    await staysOn('TOW CABLE');
+    expect(pilot.errors).toEqual([]);
+  } finally {
+    await pilot.context.close();
+  }
+});

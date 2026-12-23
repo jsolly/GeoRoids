@@ -45,6 +45,7 @@ export const media: Record<string, WikiMediaEntry> = {
       'shared/utilityFlight.ts',
       'shared/toolFlightContact.ts',
       'shared/furnaces.ts',
+      'src/rendering/furnaceRenderer.ts',
       'server/core/PilotLedger.ts',
       'server/core/FurnaceDeliveryManager.ts',
       'server/core/AsteroidLifecycle.ts',

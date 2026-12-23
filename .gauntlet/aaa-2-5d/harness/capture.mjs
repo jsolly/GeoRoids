@@ -15,6 +15,7 @@ import { parseArgs } from 'node:util';
 import { actions } from './actions.mjs';
 import { PROFILES } from './browser.mjs';
 import { CAPTURE_OPTIONS, CAPTURE_PROFILES } from './capture-options.mjs';
+import { requireFreeSpace } from './lifetime.mjs';
 import {
   analyzeAudio,
   cueLogPath,
@@ -284,6 +285,8 @@ async function main() {
     const outDir = ensureDir(join(out, profile));
     for (const name of names) {
       log(`--- ${profile} / ${name}`);
+      // Outside runScenario, which records an error and lets the next scenario run.
+      requireFreeSpace(out);
       const framesDir = join(outDir, 'frames');
       if (existsSync(framesDir)) {
         for (const file of readdirSync(framesDir)) {
@@ -317,6 +320,12 @@ async function main() {
   process.stdout.write(`${rows.join('\n')}\n\nsummary: ${join(out, 'summary.json')}\n`);
   const bytes = folderBytes(out);
   process.stdout.write(`output size: ${(bytes / 1e6).toFixed(1)} MB\n`);
+  const broken = summary.runs.filter((run) => run.error !== undefined);
+  if (broken.length > 0) {
+    throw new Error(
+      `${broken.length} of ${summary.runs.length} recordings hit a harness error: ${broken.map((run) => `${run.profile}/${run.scenario}`).join(', ')}`
+    );
+  }
 }
 
 function folderBytes(dir) {

@@ -70,7 +70,8 @@ function cssColor(color: Readonly<Rgb>, alpha = 1): string {
   return `rgba(${Math.round(color[0] * 255)},${Math.round(color[1] * 255)},${Math.round(color[2] * 255)},${alpha})`;
 }
 
-const DISPLAY_FONT = 'Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+/** The HUD's own face, so the stage's plates and the panels are one hand. */
+const DISPLAY_FONT = '"Chakra Petch", system-ui, sans-serif';
 /** A drag shorter than this many pixels is a click. */
 const CLICK_SLOP = 6;
 /** The bay's room tone under the hangar, as a loop level. */
@@ -91,12 +92,18 @@ const PACE = {
   fewest: 4,
   slowMs: 30,
   step: 0.82,
-  /** Slower than this, a move is drawn at `briskDensity` so it reads as motion; the still ship is not. */
+  /** Slower than this, a move is drawn at `briskShare` density so it reads as motion; the still ship is not. */
   crawlMs: 70,
-  briskDensity: 0.55,
+  briskShare: 0.55,
   /** The most one frame may advance the stage's clock. */
   stepMs: 140,
 } as const;
+
+/**
+ * The stage's size in pixels: the most it draws, and the least it is eased down
+ * to. A phone's short stage stays sharp at a share of a desktop's cost.
+ */
+const PIXELS = { most: 5_200_000, least: 1_000_000, density: 3 } as const;
 
 interface Rect {
   readonly x: number;
@@ -149,8 +156,8 @@ export class HangarStageController {
   private readonly paces: number[] = [];
   private paceFrom = 0;
   private crawling = false;
-  /** Device pixels per CSS pixel the stage draws, eased down on a machine that cannot hold the pace. */
-  private density = Math.min(window.devicePixelRatio || 1, 2);
+  /** Share of the full density drawn, eased down on a machine that cannot hold the pace. */
+  private share = 1;
   readonly backend: 'webgl2' | 'canvas';
 
   constructor(
@@ -231,6 +238,9 @@ export class HangarStageController {
       bay: stageBay(STAGE_FLOOR_Z),
     });
     this.renderer.setLook(look);
+    if (previous === null) {
+      this.stage.arrive();
+    }
     this.stage.identity = look.identity;
     this.stage.glow = look.glow;
     if (this.stage.setModel(this.model, now)) {
@@ -354,6 +364,7 @@ export class HangarStageController {
       unlatch: 'hangar-unlatch',
       dock: 'hangar-unlatch',
       servo: 'hangar-seat',
+      ignite: 'hangar-ignite',
       seat: event.kind === 'seat' && event.last ? null : 'ui-tick',
     };
     const cue = cues[event.kind];
@@ -405,16 +416,25 @@ export class HangarStageController {
       this.uploaded = this.stage.parts;
       this.renderer.setParts(this.stage.parts, this.model.whole);
     }
-    const brisk = this.crawling && this.stage.moving(now);
-    this.renderer.draw(frame, brisk ? PACE.briskDensity : this.density, this.grid.spacing);
+    this.renderer.draw(frame, this.density(width, height, now), this.grid.spacing);
     this.drawLabels(frame, clear, width, height, dpr);
+  }
+
+  /** Device pixels per CSS pixel this frame. */
+  private density(width: number, height: number, now: number): number {
+    const holding = (pixels: number) => Math.max(1, Math.sqrt(pixels / (width * height)));
+    const device = window.devicePixelRatio || 1;
+    const full = Math.min(device, PIXELS.density, holding(PIXELS.most));
+    const least = Math.min(full, holding(PIXELS.least));
+    const density = Math.max(least, full * this.share);
+    return this.crawling && this.stage.moving(now) ? least * PACE.briskShare : density;
   }
 
   /**
    * Trade pixels for smoothness: when the middle frame of the last window is
-   * slow the WebGL stage draws fewer device pixels, never under one per CSS
-   * pixel except while parts move on a machine that would otherwise show the
-   * move as two or three stills. The Canvas twin holds its own pixel budget.
+   * slow the WebGL stage draws fewer device pixels, never under `PIXELS.least`
+   * except while parts move on a machine that would otherwise show the move as
+   * two or three stills. The Canvas twin holds its own pixel budget.
    */
   private keepPace(now: number): void {
     const took = now - this.lastFrameAt;
@@ -430,7 +450,7 @@ export class HangarStageController {
     this.paces.sort((a, b) => a - b);
     const median = this.paces[count >> 1] as number;
     if (median > PACE.slowMs) {
-      this.density = Math.max(1, this.density * PACE.step);
+      this.share *= PACE.step;
     }
     this.crawling = median > PACE.crawlMs;
     this.paces.length = 0;

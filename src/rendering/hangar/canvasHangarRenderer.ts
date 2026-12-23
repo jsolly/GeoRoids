@@ -129,7 +129,7 @@ export class CanvasHangarRenderer {
     const ctx = this.ctx;
     const [cy, sy] = [Math.cos(view.yaw), Math.sin(view.yaw)];
     const deck = { spacing, ringRadius: frame.ring.radius, ringStrength: frame.ring.strength };
-    const shared = { key: frame.key, identity: this.look.identity, glow: this.look.glow, deck };
+    const shared = { key: frame.key, identity: this.look.identity, glow: frame.heat, deck };
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
     ctx.imageSmoothingQuality = 'high';

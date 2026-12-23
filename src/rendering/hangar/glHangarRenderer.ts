@@ -676,7 +676,7 @@ export class GlHangarRenderer {
     gl.uniform3f(at.u_identity, ...this.look.identity);
     gl.uniform3f(at.u_deck, spacing, ring.radius, ring.strength);
     gl.uniform1f(at.u_perPixel, perPixel);
-    gl.uniform1f(at.u_glow, this.look.glow);
+    gl.uniform1f(at.u_glow, frame.heat);
     gl.uniform1f(at.u_reflect, 0);
     gl.uniform1f(at.u_fog, 0);
     gl.uniform1f(at.u_out, 0);

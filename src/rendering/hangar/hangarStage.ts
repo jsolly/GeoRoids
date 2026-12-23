@@ -9,7 +9,9 @@
  * the old hardware flies off along its axis and the new one flies in to the
  * station it left. Reassembly drives every part home, each seating with a
  * flash at its own mount and a spray of sparks, and the last one lands with a
- * shake and a shockwave across the deck.
+ * shake and a shockwave across the deck. Off their mounts the engines are cold;
+ * once the last module seats they light, flare aft and settle to an idle. The
+ * hangar opens on a short push in as the turntable brings the ship round.
  *
  * Time is passed in by the caller (milliseconds on the page's animation
  * clock), so a frame is a pure function of the timeline and the input.
@@ -63,8 +65,24 @@ const HANGAR_MOTION = {
   fill: 0.93,
   /** The camera eases its framing on this time constant. */
   frameEaseMs: 220,
+  /** The turntable brings a chosen module round on this one. */
+  turnEaseMs: 160,
   /** A selected module fills this share of the clear rect; the hull stands round it. */
-  selectFill: 0.74,
+  selectFill: 1.12,
+  /** The opening shot: how far back the camera starts, and how far the turntable turns. */
+  openDistance: 1.55,
+  openYaw: 0.75,
+  openEaseMs: 380,
+  /** Engine throat heat with the modules off their mounts, as a share of idle, and its ease. */
+  coldThroat: 0.16,
+  throatEaseMs: 180,
+  /** Ignition after the last seat: its delay, rise and decay, and its peak over idle. */
+  igniteDelayMs: 90,
+  igniteRiseMs: 90,
+  igniteDecayMs: 420,
+  ignitePeak: 1.5,
+  /** The flare's reach aft at its peak, in throat radii. */
+  flareReach: 10,
 } as const;
 
 export interface StageView {
@@ -114,6 +132,8 @@ export interface HangarFrame {
   readonly glows: readonly StageGlow[];
   readonly glowCount: number;
   readonly key: KeyView;
+  /** Engine throat heat this frame, 1 at a bright idle. */
+  readonly heat: number;
   /** The snap's shockwave across the deck. */
   readonly ring: { readonly radius: number; readonly strength: number };
 }
@@ -129,6 +149,8 @@ export type StageEvent =
   /** A swapped-in module reaching its station. */
   | { readonly kind: 'dock'; readonly slot: LoadoutSlot | null }
   | { readonly kind: 'servo' }
+  /** The engines lighting after the last seat. */
+  | { readonly kind: 'ignite' }
   | { readonly kind: 'seat'; readonly slot: LoadoutSlot | null; readonly last: boolean };
 
 /** How long before the last seat the servo's sound starts, so its thunk lands on it. */
@@ -170,8 +192,10 @@ interface PartState {
 }
 
 const SPARKS_PER_SEAT = 9;
+const FLARE_PUFFS = 8;
 const MAX_GLOWS = 256;
 const SPARK_COLOR: Rgb = [1, 0.74, 0.42];
+const IGNITION_COLOR: Rgb = [0.86, 1, 0.98];
 const SEAT_COLOR: Rgb = [1, 0.86, 0.6];
 const WARM_LAMP: Rgb = [1, 0.62, 0.28];
 const COOL_LAMP: Rgb = [0.45, 0.85, 1];
@@ -201,6 +225,8 @@ export class HangarStage {
   hoverSlot: LoadoutSlot | null = null;
   private selected: LoadoutSlot | null = null;
   private yawGoal: number | null = null;
+  /** The opening shot is running, on its own slower ease. */
+  private opening = false;
   private readonly vp = new Float32Array(16);
   private readonly shade = new Float32Array(9);
   private poses: { model: Float32Array; highlight: number; flash: number; out: number }[] = [];
@@ -213,7 +239,10 @@ export class HangarStage {
   private goal: { at: Vec3; distance: number; of: string } | null = null;
   private movingUntil = -Infinity;
   identity: Rgb = [0.37, 0.92, 0.83];
+  /** Engine throat heat at idle. */
   glow = 0.8;
+  /** Share of the idle heat the throats hold now. */
+  private lit = 1;
 
   constructor(private readonly reducedMotion: () => boolean) {
     for (let i = 0; i < MAX_GLOWS; i++) {
@@ -292,6 +321,29 @@ export class HangarStage {
     this.hovered = null;
     this.camera.distance = 0;
     this.goal = null;
+    this.lit = 1;
+  }
+
+  /** The opening shot: the camera starts back and pushes in while the turntable comes round. */
+  arrive(): void {
+    if (this.reducedMotion()) {
+      return;
+    }
+    this.camera.distance = -1;
+    this.opening = true;
+    this.yawGoal = this.yaw;
+    this.yaw -= HANGAR_MOTION.openYaw;
+  }
+
+  /** How far the last seat's ignition has flared, 0..1. */
+  private ignition(now: number): number {
+    const t = now - this.finalSeatAt - HANGAR_MOTION.igniteDelayMs;
+    if (this.explodedState || t <= 0 || this.reducedMotion()) {
+      return 0;
+    }
+    return t < HANGAR_MOTION.igniteRiseMs
+      ? t / HANGAR_MOTION.igniteRiseMs
+      : Math.exp((HANGAR_MOTION.igniteRiseMs - t) / HANGAR_MOTION.igniteDecayMs);
   }
 
   /** Whether the ship is opening, closing, swapping or being brought round to a module. */
@@ -400,6 +452,12 @@ export class HangarStage {
     if (!exploded) {
       this.finalSeatAt = lastEnd;
       this.pending.push({ at: lastEnd, lead: SERVO_LEAD_MS, event: { kind: 'servo' } });
+      if (!reduced) {
+        this.pending.push({
+          at: lastEnd + HANGAR_MOTION.igniteDelayMs,
+          event: { kind: 'ignite' },
+        });
+      }
       const slots = new Map<LoadoutSlot | null, number>();
       for (const [index, part] of this.parts.entries()) {
         if (part.travel > 0) {
@@ -610,7 +668,9 @@ export class HangarStage {
     this.retire(now);
     const reduced = this.reducedMotion();
     if (this.yawGoal !== null) {
-      const ease = reduced ? 1 : 1 - Math.exp(-dt / 160);
+      const ease = reduced
+        ? 1
+        : 1 - Math.exp(-dt / (this.opening ? HANGAR_MOTION.openEaseMs : HANGAR_MOTION.turnEaseMs));
       this.yaw += (this.yawGoal - this.yaw) * ease;
       if (Math.abs(this.yawGoal - this.yaw) < 1e-3) {
         this.yawGoal = null;
@@ -649,8 +709,18 @@ export class HangarStage {
     const focus = this.focus ?? { x: 0, y: 0, width, height };
     const tanHalf = Math.tan((HANGAR_MOTION.fovDegrees * Math.PI) / 180 / 2);
     const goal = this.cameraGoal(focus, tanHalf, height);
-    const ease =
-      this.camera.distance === 0 || reduced ? 1 : 1 - Math.exp(-dt / HANGAR_MOTION.frameEaseMs);
+    if (this.camera.distance < 0) {
+      const [x, y, z] = goal.at;
+      this.camera = {
+        x,
+        y,
+        z,
+        distance: goal.distance * HANGAR_MOTION.openDistance,
+      };
+    }
+    this.opening &&= this.yawGoal !== null;
+    const frameEase = this.opening ? HANGAR_MOTION.openEaseMs : HANGAR_MOTION.frameEaseMs;
+    const ease = this.camera.distance === 0 || reduced ? 1 : 1 - Math.exp(-dt / frameEase);
     this.camera.x += (goal.at[0] - this.camera.x) * ease;
     this.camera.y += (goal.at[1] - this.camera.y) * ease;
     this.camera.z += (goal.at[2] - this.camera.z) * ease;
@@ -679,6 +749,17 @@ export class HangarStage {
         shakeAmount = HANGAR_MOTION.shakePx * k * k;
       }
     }
+
+    // The throats go cold as the modules leave, and light again once the last one seats.
+    const flare = this.ignition(now);
+    const throat =
+      this.explodedState || now < this.finalSeatAt + HANGAR_MOTION.igniteDelayMs
+        ? HANGAR_MOTION.coldThroat
+        : 1;
+    this.lit = reduced
+      ? throat
+      : throat + (this.lit - throat) * Math.exp(-dt / HANGAR_MOTION.throatEaseMs);
+    const idle = this.glow * this.lit;
 
     this.glowCount = 0;
     const scratch: Vec3 = [0, 0, 0];
@@ -761,8 +842,31 @@ export class HangarStage {
       // Engine throats: a small halo at the core. It is depth-tested, so the bell always reads.
       for (const glow of part.glows) {
         toWorld(model, glow.at, scratch);
-        const heat = this.glow * (1 + 0.5 * state.hover);
+        const heat = idle * (1 + 0.5 * state.hover) + flare;
         this.addGlow(scratch, scratch, glow.radius * 1.5, this.identity, 0.38 * heat);
+        if (flare > 0.01 && slot === 'engine') {
+          // The exhaust: puffs thinning aft of the throat, white-hot at its root.
+          const reach = glow.radius * HANGAR_MOTION.flareReach * (0.4 + 0.6 * flare);
+          for (let k = 0; k < FLARE_PUFFS; k++) {
+            const u = (k + 0.5) / FLARE_PUFFS;
+            toWorld(model, [glow.at[0] - reach * u, glow.at[1], glow.at[2]], scratchB);
+            const strength = flare * (1 - u) ** 1.4;
+            this.addGlow(
+              scratchB,
+              scratchB,
+              glow.radius * (2.4 - 1.3 * u),
+              this.identity,
+              0.5 * strength
+            );
+            this.addGlow(
+              scratchB,
+              scratchB,
+              glow.radius * (1.1 - 0.7 * u),
+              IGNITION_COLOR,
+              0.55 * strength * (1 - u)
+            );
+          }
+        }
       }
       if (part.travel === 0) {
         continue;
@@ -834,6 +938,7 @@ export class HangarStage {
       glows: this.glowPool,
       glowCount: this.glowCount,
       key: this.keyView(view),
+      heat: idle + this.glow * HANGAR_MOTION.ignitePeak * flare,
       ring: {
         radius: 0.35 + 1.9 * easeOutCubic(clamp01(ringT)),
         strength: ringT >= 0 && ringT < 1 ? (1 - ringT) ** 2 : 0,

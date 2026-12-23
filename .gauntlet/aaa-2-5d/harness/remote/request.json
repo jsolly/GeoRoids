@@ -3,14 +3,14 @@
   "jobs": [
     {
       "id": "play",
-      "runner": "ubuntu-24.04-arm",
+      "runner": "macos-15",
       "minutes": 15
     }
   ],
   "port": null,
   "stackArgs": [],
   "command": "'./three.sh' 'a' 'b c'",
-  "askedAt": 1798036809697,
+  "askedAt": 1798036809698,
   "scratch": {
     "cwd": "/tmp/claude-0/s/855914813762/scratchpad/remote-play/t1",
     "links": [

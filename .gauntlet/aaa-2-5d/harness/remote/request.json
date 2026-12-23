@@ -2,8 +2,8 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-touch-76",
-      "case": "touch-76",
+      "id": "command-keys",
+      "case": "keys",
       "runner": "ubuntu-24.04",
       "minutes": 30
     }

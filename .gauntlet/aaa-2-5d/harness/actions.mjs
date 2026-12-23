@@ -870,7 +870,7 @@ export const actions = {
     const slot = step.slot ?? 'engine';
     const timeout = 20_000;
     const root = page.locator('[data-hangar]');
-    if (step.sound !== undefined) {
+    if (step.sound !== undefined && ctx.session.options.sound) {
       await observer.setPreference(UI.soundToggle, step.sound);
     }
     await observer.press('#open-hangar');

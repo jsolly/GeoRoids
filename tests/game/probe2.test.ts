@@ -115,7 +115,6 @@ if (what === 'keys') test('keys', T, async ({ game, browser }) => {
     game.salvage(id, 'survey_probe' as never);
     await frames.play(8);
     log.push(['joined hold', (await state()).hold]);
-    await sweep('parked');
     log.push(['still parked', (await reportedHolds(page)).every(Boolean)]);
     // plain Tab + Shift+Tab, then lone Shift
     await frames.act(() => page.keyboard.press('Shift+Tab')); await frames.play(8);
@@ -126,7 +125,10 @@ if (what === 'keys') test('keys', T, async ({ game, browser }) => {
     await frames.act(() => page.keyboard.press('ShiftLeft')); await frames.play(8);
     log.push(['Shift again', (await lockLabel(page)), (await state()).hold]);
     game.boulders(40, []);
+    await frames.act(() => page.keyboard.press('KeyD')); await frames.play(20);
+    log.push(['flying: hold', (await state()).hold, await lockLabel(page)]);
     await sweep('flight');
+    log.push(['after flight sweep hold', (await state()).hold]);
     // Plain keys, and letting go of a held key under a modifier.
     await frames.act(() => page.keyboard.down('KeyD')); await frames.play(5);
     await frames.act(() => page.keyboard.down('Control')); await frames.play(2);

@@ -4,6 +4,7 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { launchBrowser, PROFILES } from './browser.mjs';
 import { Pilot } from './pilot.mjs';
+import { UI } from './probe.mjs';
 import { ensureDir, log, sleep } from './util.mjs';
 
 const WINGMAN_NAMES = ['Orion', 'Lyra', 'Draco', 'Cygnus', 'Rigel'];
@@ -12,7 +13,7 @@ export class Session {
    * @param {object} options
    * @param {string} options.baseUrl client URL from stack.mjs
    * @param {string} [options.observerUrl] the observer's own URL, when it needs other options
-   * @param {'desktop'|'phone'} options.observerProfile
+   * @param {'desktop'|'wide'|'phone'} options.observerProfile
    * @param {string} options.observerKit scout | hauler
    * @param {number} options.pilots total pilots including the observer (default 3)
    * @param {string[]} options.wingmanKits kits cycled across wingmen
@@ -64,7 +65,22 @@ export class Session {
     await this.observer.open();
     await Promise.all(this.wingmen.map((pilot) => pilot.open()));
     await Promise.all([this.observer, ...this.wingmen].map((pilot) => pilot.title()));
+    await this.muteTitle();
     return this;
+  }
+
+  /**
+   * The title plays its theme by default, and a scenario may record it long before the observer
+   * joins, so whatever the run leaves off goes off as soon as the title is up.
+   */
+  async muteTitle() {
+    const { sound, music = sound } = this.options;
+    if (!sound) {
+      await this.observer.setPreference(UI.soundToggle, false);
+    }
+    if (!music) {
+      await this.observer.setPreference(UI.musicToggle, false);
+    }
   }
 
   /**

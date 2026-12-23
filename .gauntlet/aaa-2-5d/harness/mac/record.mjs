@@ -4,7 +4,7 @@
 //     [--profile desktop|phone] [--recorder memory|tab|canvas|playwright|jpeg|none] [--clip-s 8]
 //     [--render-dpr 2] [--mbps 40] [--scale 2] [--pilots N] [--crew blind|small|usual]
 //     [--flags 'chromium-flag another=1'] [--crew-flags '...'] [--one-browser] [--same-rank]
-//     [--crew-hz 30] [--pace 60] [--headless] [--stamp] [--trace]
+//     [--crew-hz 30] [--headless] [--stamp] [--trace]
 //
 // Needs a running stack (stack.mjs). Writes clip.mp4 (the last --clip-s seconds, up to 1.5 s
 // after the scene's end), a still per named moment and report.json: frame times while filming,
@@ -157,38 +157,6 @@ function coreShares(before, after) {
   ]);
 }
 
-/**
- * Runs in the filmed page before the game when `--pace` is given, with Chromium's own frame limit
- * off: frames start on a steady clock of `hz` instead of the display's.
- */
-function paceFrames(hz) {
-  const period = 1000 / hz;
-  let next = performance.now();
-  let queue = new Map();
-  let handles = 0;
-  let timer = null;
-  const tick = () => {
-    timer = null;
-    const due = queue;
-    queue = new Map();
-    const now = next;
-    for (const callback of due.values()) {
-      callback(now);
-    }
-  };
-  window.requestAnimationFrame = (callback) => {
-    handles++;
-    queue.set(handles, callback);
-    if (timer === null) {
-      const now = performance.now();
-      next = Math.max(next + period, now - ((now - next) % period));
-      timer = setTimeout(tick, Math.max(0, next - now));
-    }
-    return handles;
-  };
-  window.cancelAnimationFrame = (handle) => queue.delete(handle);
-}
-
 async function stageWorld(clientPort, scenario) {
   const stack = await restartServer(clientPort);
   const origin = `http://127.0.0.1:${stack.serverPort}`;
@@ -259,7 +227,6 @@ async function main() {
     baseUrl: base,
     observerUrl: `${base}?performance=1&renderDpr=${options['render-dpr'] ?? 2}`,
     observerProfile: profile,
-    ...(options.pace ? { observerInitScript: `(${paceFrames})(${options.pace});` } : {}),
     observerKit: scenario.observerKit ?? 'scout',
     wingmanKits: scenario.wingmanKits ?? ['hauler', 'scout'],
     wingmanProfile:

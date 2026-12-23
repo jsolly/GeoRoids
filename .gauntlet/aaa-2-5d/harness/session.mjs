@@ -13,7 +13,6 @@ export class Session {
    * @param {string} options.baseUrl client URL from stack.mjs
    * @param {string} [options.observerUrl] the observer's own URL, when it needs other options
    * @param {'desktop'|'phone'} options.observerProfile
-   * @param {string} [options.observerInitScript] runs in the observer's page before the game
    * @param {string} options.observerKit scout | hauler
    * @param {number} options.pilots total pilots including the observer (default 3)
    * @param {string[]} options.wingmanKits kits cycled across wingmen
@@ -54,10 +53,7 @@ export class Session {
     this.videoDir = outDir ? ensureDir(join(outDir, '.video-raw')) : null;
     this.observer = new Pilot({
       browser,
-      profile: {
-        ...PROFILES[this.options.observerProfile],
-        initScript: this.options.observerInitScript,
-      },
+      profile: PROFILES[this.options.observerProfile],
       name: this.options.observerName,
       kit: this.options.observerKit,
       baseUrl: this.options.observerUrl ?? this.options.baseUrl,

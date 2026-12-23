@@ -88,7 +88,10 @@ node stack.mjs stop --client-port 4310
   - `/harness/scene {worker, spiders}`, before anyone joins, holds the AI
     Worker fleet and the spider field (nest guards, roamers) unless the
     scenario asks for them, by replacing each one's per-frame `advance` with a
-    no-op; it fails if either owner is missing;
+    no-op; it fails if either owner is missing. With `hazard {kind, endsInMs}`
+    it also turns the campaign on and sets the clock ten minutes early; the
+    stage then moves it to `endsInMs` before the hazard ends, so the countdown
+    never runs while the crew joins;
   - `/harness/stage {pilots, rocks, holdField}`, once the crew has joined, puts each
     pilot down at rest by name (`placeActorForTesting`, a new motion epoch the
     page snaps to), removes every awake rock, inserts the scene's rocks (still

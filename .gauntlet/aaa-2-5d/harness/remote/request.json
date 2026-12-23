@@ -7,22 +7,25 @@
       "minutes": 15
     }
   ],
-  "port": 4340,
+  "port": 4480,
   "stackArgs": [],
-  "command": "OUT=/tmp/claude-0/s/855914813762/scratchpad/critic-audio-r8 node play.mjs desktop smash",
-  "askedAt": 1798055798594,
+  "command": "'node' 'play.mjs' 'desktop' 'free'",
+  "askedAt": 1798055798635,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/critic-audio-r8",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/critic-hud-r4b",
     "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/critic-audio-r8",
-      "/tmp/claude-0/s/855914813762/scratchpad/critic-audio-r8/play",
-      "/tmp/claude-0/s/855914813762/scratchpad/critic-audio-r8/play/desktop-smash-crew",
-      "/tmp/claude-0/s/855914813762/scratchpad/critic-audio-r8/play/desktop-take-damage-crew",
-      "/tmp/claude-0/s/855914813762/scratchpad/critic-audio-r8/play/phone-title-screen"
+      "/tmp/claude-0/s/855914813762/scratchpad/critic-hud-r4b",
+      "/tmp/claude-0/s/855914813762/scratchpad/critic-hud-r4b/live",
+      "/tmp/claude-0/s/855914813762/scratchpad/critic-hud-r4b/live/desktop",
+      "/tmp/claude-0/s/855914813762/scratchpad/critic-hud-r4b/live/phone",
+      "/tmp/claude-0/s/855914813762/scratchpad/critic-hud-r4b/live-d",
+      "/tmp/claude-0/s/855914813762/scratchpad/critic-hud-r4b/live-d/desktop",
+      "/tmp/claude-0/s/855914813762/scratchpad/critic-hud-r4b/live-d/desktop/clips",
+      "/tmp/claude-0/s/855914813762/scratchpad/critic-hud-r4b/live-d/desktop/frames"
     ],
     "links": [
       [
-        "/home/user/wt-audio",
+        "/home/user/GeoRoids",
         "."
       ],
       [
@@ -35,5 +38,5 @@
       ]
     ]
   },
-  "target": "831ab562c620a1ad01d39b1b7a23e5fe1bb469db"
+  "target": "c66b2d7c84710eac5c41488c13e2775c714b11da"
 }

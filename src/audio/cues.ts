@@ -639,7 +639,7 @@ export const CUES = {
     ...base,
     bus: 'ui',
     asset: 'ui-confirm',
-    gainDb: -10,
+    gainDb: -13,
     voices: 2,
     pitchJitter: 0.1,
     gainJitterDb: 0,
@@ -651,7 +651,7 @@ export const CUES = {
     ...base,
     bus: 'ui',
     asset: 'hangar-whoosh',
-    gainDb: -7,
+    gainDb: -11,
     voices: 1,
     pitchJitter: 0.4,
     priority: 2,
@@ -662,7 +662,7 @@ export const CUES = {
     ...base,
     bus: 'ui',
     asset: 'hangar-unlatch',
-    gainDb: -9,
+    gainDb: -12,
     voices: 4,
     pitchJitter: 0.8,
     gainJitterDb: 1.5,
@@ -670,7 +670,10 @@ export const CUES = {
     priority: 2,
     duck: [4, 0.15],
   },
-  /** Reassembly: the servo pulls the modules home and the hull seats with a thunk. */
+  /**
+   * Reassembly: the servo pulls the modules home. It starts before they touch, so the room is
+   * already hushed when `hangar-lock` lands.
+   */
   'hangar-seat': {
     ...base,
     bus: 'ui',
@@ -679,9 +682,40 @@ export const CUES = {
     voices: 1,
     pitchJitter: 0.3,
     priority: 4,
-    duck: [8, 0.55],
+    duck: [12, 0.9],
   },
-  /** The refitted engines lighting as the thunk rings off. */
+  /** The last module home: one heavy blow of metal with a long tail, the loudest beat in the hangar. */
+  'hangar-lock': {
+    ...base,
+    bus: 'ui',
+    layers: [
+      { asset: 'body-metal', gainDb: 0, sizePitch: [-7, -7] },
+      { asset: 'hull-plate', gainDb: -3, sizePitch: [-5, -5] },
+      { asset: 'impact-sub', gainDb: 0 },
+      { asset: 'smash-roll', gainDb: -7, delayMs: 15, sizePitch: [-3, -3] },
+      { asset: 'debris-metal', gainDb: -13, delayMs: 70, sizePitch: [-4, -4] },
+    ],
+    gainDb: -6,
+    voices: 1,
+    pitchJitter: 0,
+    gainJitterDb: 0,
+    priority: 8,
+    duck: [14, 0.5],
+  },
+  /** The bay doors parting as the hangar opens. */
+  'hangar-door': {
+    ...base,
+    bus: 'ui',
+    layers: [
+      { asset: 'hangar-whoosh', gainDb: 0, sizePitch: [-6, -6] },
+      { asset: 'hangar-unlatch', gainDb: -4, sizePitch: [-5, -5] },
+    ],
+    gainDb: -11,
+    voices: 1,
+    pitchJitter: 0,
+    priority: 3,
+  },
+  /** The refitted engines lighting as the blow rings off. */
   'hangar-ignite': {
     ...base,
     bus: 'ui',
@@ -696,7 +730,7 @@ export const CUES = {
     ...base,
     bus: 'ui',
     asset: 'hangar-swap',
-    gainDb: -6,
+    gainDb: -9,
     voices: 1,
     pitchJitter: 0,
     priority: 5,

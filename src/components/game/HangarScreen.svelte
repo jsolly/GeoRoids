@@ -67,6 +67,8 @@
   /** The module card under the pointer. */
   let ghostId = $state<HangarModuleView['id'] | null>(null);
   let snaps = $state(0);
+  /** The bay doors part once the stage has its first picture. */
+  let doorsOpen = $state(false);
   let backend = $state('');
   let preview = $state<Partial<Record<HangarTab, string>>>({});
   let opener: HTMLElement | null = null;
@@ -128,11 +130,15 @@
     controller?.select(selected);
   });
   $effect(() => {
+    controller?.compare(ghost?.id ?? null);
+  });
+  $effect(() => {
     if (!open) {
       selected = null;
       hovered = null;
       ghostId = null;
       exploded = false;
+      doorsOpen = false;
       preview = {};
     }
   });
@@ -151,6 +157,10 @@
       },
       hover(slot) {
         hovered = slot;
+      },
+      ready() {
+        doorsOpen = true;
+        playCue('hangar-door');
       },
       seated() {
         snaps += 1;
@@ -369,6 +379,10 @@
         >
           <canvas class="stage-gl" aria-hidden="true"></canvas>
           <canvas class="stage-labels" aria-hidden="true"></canvas>
+          <div class={['doors', doorsOpen && 'is-open']} aria-hidden="true">
+            <span class="door"><b>BAY</b></span>
+            <span class="door"><b>07</b></span>
+          </div>
         </div>
         <div class="turn">
           <button type="button" aria-label="Turn left" onclick={() => controller?.turn(-0.4)}>
@@ -725,6 +739,61 @@
   }
   .stage-labels {
     pointer-events: none;
+  }
+  /* The bay doors: they part as the camera pushes in, so the hangar opens rather than cuts. */
+  .doors {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    overflow: hidden;
+    pointer-events: none;
+  }
+  .door {
+    position: relative;
+    display: grid;
+    align-items: center;
+    background:
+      repeating-linear-gradient(90deg, transparent 0 11.8rem, rgb(0 0 8 / 55%) 11.8rem 12rem),
+      repeating-linear-gradient(
+        180deg,
+        rgb(226 232 240 / 7%) 0 1px,
+        transparent 1px 8.8rem,
+        rgb(0 0 8 / 60%) 8.8rem 9rem
+      ),
+      linear-gradient(180deg, #243245, #141d2c 55%, #0a101c);
+    transition: transform 620ms cubic-bezier(0.62, 0, 0.18, 1);
+  }
+  .door b {
+    padding-inline: 2.6rem;
+    color: rgb(226 232 240 / 34%);
+    font-size: clamp(3rem, 11vw, 9rem);
+    font-weight: 700;
+    letter-spacing: 0.06em;
+  }
+  .door:first-child {
+    justify-items: end;
+    border-right: 3px solid #5eead4;
+  }
+  .door::after {
+    content: '';
+    position: absolute;
+    inset-block: 0;
+    width: 1.5rem;
+    background: repeating-linear-gradient(-45deg, #e08a2c 0 1.1rem, #10151f 1.1rem 2.2rem);
+    box-shadow: 0 0 2rem rgb(0 0 8 / 80%);
+  }
+  .door:first-child::after {
+    right: 0;
+  }
+  .door:last-child::after {
+    left: 0;
+  }
+  .doors.is-open .door:first-child {
+    transform: translateX(-102%);
+  }
+  .doors.is-open .door:last-child {
+    transform: translateX(102%);
   }
   /* The tabs and title read over whatever part of the ship flies up behind them. */
   .hangar-stage::after {
@@ -1121,6 +1190,9 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
+    .doors {
+      display: none;
+    }
     .module-card {
       transition: none;
     }
@@ -1149,32 +1221,41 @@
     .hangar-stage::after {
       content: none;
     }
-    /* The title and Close share one row whatever the note says; the tabs take the next. */
+    /* The tabs and Close share one row; the name and note take a line under them. */
     .hangar-bar {
       grid-area: auto;
       display: grid;
       grid-template-columns: minmax(0, 1fr) auto;
-      gap: 0.35rem 0.75rem;
+      gap: 0.2rem 0.5rem;
     }
     .hangar-title {
-      gap: 0;
-    }
-    /* Beside Close, wrapping rather than losing whether refits apply here. */
-    :global(.hangar-note) {
-      line-height: 1.2;
-      text-wrap: balance;
-    }
-    .hangar-tabs {
       order: 3;
       grid-column: 1 / -1;
+      display: flex;
+      align-items: baseline;
+      gap: 0.5rem;
+    }
+    :global(.hangar-heading) {
+      font-size: 0.8rem;
+      letter-spacing: 0.14em;
+    }
+    :global(.hangar-note) {
+      font-size: 0.75rem;
+      line-height: 1.2;
+    }
+    .hangar-tabs {
       margin: 0;
-      overflow-x: auto;
     }
     .tab {
-      flex: 1;
-      padding: 0 0.4rem;
-      font-size: 0.8rem;
-      letter-spacing: 0.06em;
+      flex: 1 1 auto;
+      padding: 0 0.15rem;
+      font-size: 0.78rem;
+      letter-spacing: 0.02em;
+    }
+    .hangar-bar :global(.hangar-close) {
+      padding-inline: 0.6rem;
+      font-size: 0.74rem;
+      letter-spacing: 0.04em;
     }
     .turn {
       display: none;
@@ -1234,9 +1315,10 @@
       text-align: center;
     }
     .slot .slot-label {
-      font-size: 0.6rem;
-      letter-spacing: 0.02em;
+      font-size: 0.69rem;
+      letter-spacing: 0;
       line-height: 1.1;
+      text-transform: none;
     }
     .slot .slot-module {
       overflow: hidden;
@@ -1305,8 +1387,8 @@
       padding: 0.1rem 0.4rem;
       background: #5eead4;
       color: #04121a;
-      font-size: 0.6rem;
-      letter-spacing: 0.08em;
+      font-size: 0.69rem;
+      letter-spacing: 0.04em;
     }
     /* Inventory: the chosen item reads first, right under its model; the rows become a rail. */
     .detail {
@@ -1337,8 +1419,8 @@
       font-size: 0.86rem;
     }
     .item-row .item-state {
-      font-size: 0.62rem;
-      letter-spacing: 0.06em;
+      font-size: 0.69rem;
+      letter-spacing: 0.02em;
     }
   }
 
@@ -1355,12 +1437,12 @@
       grid-column: 1 / -1;
       grid-template-columns: auto minmax(0, 1fr) auto;
     }
-    .hangar-title :global(.hangar-note) {
-      display: none;
-    }
-    .hangar-tabs {
+    .hangar-title {
       order: 0;
       grid-column: auto;
+    }
+    .hangar-title :global(.hangar-note) {
+      display: none;
     }
     .hangar-stage {
       height: auto;

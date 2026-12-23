@@ -201,7 +201,7 @@
       >
         <span class="hangar-dock-text">
           <span>HANGAR<kbd class="dock-kbd">H</kbd></span>
-          <span class="hangar-fit">{view.fitted}</span>
+          <span class="hangar-fit">{view.fit}</span>
         </span>
       </Button>
     {/if}
@@ -408,7 +408,7 @@
   }
   .hangar-fit {
     color: #5eead4;
-    font-size: 0.62rem;
+    font-size: 0.69rem;
     font-weight: 600;
     letter-spacing: 0.04em;
   }

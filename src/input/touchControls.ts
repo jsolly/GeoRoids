@@ -52,6 +52,8 @@ export type ActionControlsView = {
   tools: ShipToolsView['tools'];
   /** The drive and laser the ship flies with, named on the hangar button. */
   fitted: string;
+  /** The same two, short enough for the button's own line: "Torch · Lance". */
+  fit: string;
 };
 type TouchControlDiagnostics = {
   pointerHeading: number | null;
@@ -217,6 +219,9 @@ export function readActionControls(p: Player | null): ActionControlsView {
   const lockIssue = contourLockIssue(p);
   const actionsLive = flightActionActive();
   const toolCycle = readToolCycleNotice();
+  const carried = p
+    ? [p.ship.loadout.engine, p.ship.loadout.laser].map((id) => shipModule(id).name)
+    : [];
   return {
     inPlay: host?.readInPlay() ?? false,
     touchMode: host?.readTouchMode() ?? false,
@@ -240,9 +245,8 @@ export function readActionControls(p: Player | null): ActionControlsView {
     braking: controlSources.brakeHeld,
     toolCycle: { count: toolCycle.count, changed: toolCycle.changed },
     tools: p ? readShipToolsView().tools : [],
-    fitted: p
-      ? [p.ship.loadout.engine, p.ship.loadout.laser].map((id) => shipModule(id).name).join(' · ')
-      : '',
+    fitted: carried.join(' and '),
+    fit: carried.map((name) => name.split(' ')[0]).join(' · '),
   };
 }
 function steerToward(p: Player, clientX: number, clientY: number): void {

@@ -1,0 +1,11 @@
+diff --git a/scripts/client-build.ts b/scripts/client-build.ts
+index 6667d50..b0f4948 100644
+--- a/scripts/client-build.ts
++++ b/scripts/client-build.ts
+@@ -153,5 +153,6 @@ export function clientViteConfig() {
+       },
+     },
+     define,
++    build: { minify: false as const },
+   };
+ }

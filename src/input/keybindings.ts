@@ -232,9 +232,8 @@ export function keyDown(ev: KeyboardEvent, player: Player): void {
     return;
   }
 
-  // A key held down since before play, or one that belongs to a browser or system shortcut, is no
-  // move of the pilot's.
-  if (SHIP_KEYS.has(ev.code) && !ev.repeat && !ev.altKey && !ev.ctrlKey && !ev.metaKey) {
+  // A key held down since before play is no move of the pilot's.
+  if (SHIP_KEYS.has(ev.code) && !ev.repeat) {
     takeControls();
   }
 
@@ -290,7 +289,7 @@ export function keyDown(ev: KeyboardEvent, player: Player): void {
         break;
       }
       if (isLaunchHoldOn()) {
-        loneShift = !ev.altKey && !ev.ctrlKey && !ev.metaKey;
+        loneShift = true;
       } else {
         togglePlayerContourLock(player);
       }

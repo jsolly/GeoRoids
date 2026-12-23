@@ -7,7 +7,8 @@
 //     [--clip-seconds S]
 //     [--no-sound] [--music on|off] [--port 4330] [--seed N] [--crf 14]
 //
-//   --dpr          the recorded page's device scale (desktop 1, phone 2)
+//   --profiles     desktop, phone (the default is both) or wide, a 16:9 desktop
+//   --dpr          the recorded page's device scale (desktop and wide 1, phone 2)
 //   --settle       seconds the staged scene runs before the scenario starts (3): the ships finish
 //                  appearing and the launch music fades, as they have by then in a live capture
 //   --clip-from    seconds after the scene is staged at which the clip starts (0)
@@ -32,6 +33,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import process from 'node:process';
+import { setTimeout as setTimeoutPromise } from 'node:timers/promises';
 import { actions } from './actions.mjs';
 import {
   installCueLog,
@@ -40,7 +42,8 @@ import {
   PROFILES,
   WATCHED_EVENTS,
 } from './browser.mjs';
-import { analyzeAudio, cueLogPath, cuesForClip } from './media.mjs';
+import { CAPTURE_PROFILES, DEFAULT_PROFILES } from './capture-options.mjs';
+import { analyzeAudio, cueLogPath, cuesForClip, TO_BT709 } from './media.mjs';
 import { Pilot } from './pilot.mjs';
 import { readGameState } from './probe.mjs';
 import { layoutFor, STAGE_ORIGIN, scenarios } from './scenarios.mjs';
@@ -77,6 +80,24 @@ const SCREEN_LAG_FRAMES = 1;
 /** Longest a page may take to load before its first frame, in real time. */
 const LOAD_MS = 120_000;
 const RAW_FPS = ['-framerate', String(FPS)];
+
+/** No frame needs this long (hangar, the slowest, takes 2 s), so one that does has stalled. */
+const STALL_MS = 60_000;
+
+/** `answer`, or the error `stalled` describes once STALL_MS of real time pass without it. */
+async function answered(answer, stalled) {
+  let timer;
+  const late = new Promise((resolve) => {
+    timer = setTimeout(resolve, STALL_MS);
+  }).then(async () => {
+    throw new Error(await stalled());
+  });
+  try {
+    return await Promise.race([answer, late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 /** A pilot whose page lives on the recorder's clock. */
 class SteppedPilot extends Pilot {
@@ -130,11 +151,14 @@ class SteppedPilot extends Pilot {
     });
     this.cdp = steppedSession(session, clock);
     this.shoot = async (format = 'png', quality = undefined) => {
-      const { data } = await session.send('Page.captureScreenshot', {
-        format,
-        ...(quality === undefined ? {} : { quality }),
-        optimizeForSpeed: true,
-      });
+      const { data } = await answered(
+        session.send('Page.captureScreenshot', {
+          format,
+          ...(quality === undefined ? {} : { quality }),
+          optimizeForSpeed: true,
+        }),
+        () => `Stalled at frame ${clock.frame}: Chromium took no picture`
+      );
       return Buffer.from(data, 'base64');
     };
     this.page = steppedPage(this.realPage, clock, async ({ path, type, quality }) => {
@@ -179,7 +203,16 @@ class SteppedPilot extends Pilot {
   }
 
   async play(frame, owed) {
-    return await this.realPage.evaluate((turn) => window.__stepped.play(turn), { frame, owed });
+    return await answered(
+      this.realPage.evaluate((turn) => window.__stepped.play(turn), { frame, owed }),
+      async () => {
+        const where = await Promise.race([
+          this.realPage.evaluate(() => window.__steppedAt),
+          setTimeoutPromise(10_000, 'nowhere, the page answers nothing'),
+        ]);
+        return `Stalled at frame ${frame} of page ${this.tag}, in: ${where}`;
+      }
+    );
   }
 
   async close() {
@@ -217,6 +250,7 @@ class SteppedSession extends Session {
       await recorder.clock.track(pilot.open());
     }
     await Promise.all(crew.map((pilot) => pilot.title()));
+    await this.muteTitle();
     return this;
   }
 
@@ -429,8 +463,8 @@ class Recorder {
     const encoder = spawn(
       'ffmpeg',
       ['-y', '-hide_banner', '-loglevel', 'error', '-f', 'image2pipe', ...RAW_FPS].concat(
-        ['-c:v', 'png', '-i', '-', '-c:v', 'libx264', '-preset', 'fast', '-crf', String(this.crf)],
-        ['-pix_fmt', 'yuv420p', '-r', String(FPS), this.video]
+        ['-c:v', 'png', '-i', '-', '-vf', TO_BT709, '-r', String(FPS)],
+        ['-c:v', 'libx264', '-preset', 'fast', '-crf', String(this.crf), this.video]
       ),
       { stdio: ['pipe', 'inherit', 'inherit'] }
     );
@@ -657,10 +691,12 @@ function buildClient(checkout, dir) {
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   const names = listArg(args.scenarios, ['mine']);
-  const profiles = listArg(args.profiles, ['desktop', 'phone']);
+  const profiles = listArg(args.profiles, DEFAULT_PROFILES);
   const unknown = names.find((name) => !Object.hasOwn(scenarios, name));
-  if (unknown !== undefined || profiles.some((name) => !['desktop', 'phone'].includes(name))) {
-    throw new Error(`Unknown scenario or profile; scenarios: ${Object.keys(scenarios).join(', ')}`);
+  if (unknown !== undefined || profiles.some((name) => !CAPTURE_PROFILES.includes(name))) {
+    throw new Error(
+      `Unknown scenario or profile; profiles: ${CAPTURE_PROFILES.join(', ')}; scenarios: ${Object.keys(scenarios).join(', ')}`
+    );
   }
   if (typeof args.out !== 'string') {
     throw new Error('--out is required');

@@ -1,9 +1,10 @@
 // Where a frame's time goes: a Chromium trace (which thread is busy, doing what) and a sampling
 // profile of the page's own JavaScript, each summed per frame.
 import { writeFileSync } from 'node:fs';
+import { gzipSync } from 'node:zlib';
 import { join } from 'node:path';
 
-const CATEGORIES = ['toplevel', 'devtools.timeline', 'gpu', 'viz', 'cc', 'media', '__metadata'];
+const CATEGORIES = ['toplevel', 'devtools.timeline', 'gpu', 'gpu.angle', 'viz', 'cc', 'v8', 'v8.execute', 'disabled-by-default-v8.gc', 'disabled-by-default-v8.compile', 'blink.user_timing', 'webaudio', 'latencyInfo', 'benchmark', '__metadata'];
 
 export async function startTrace(browser, page) {
   await browser.startTracing(page, { categories: CATEGORIES });
@@ -83,6 +84,8 @@ function threads(events, frames) {
 export async function stopTrace({ cdp }, browser, frames, out) {
   const { profile } = await cdp.send('Profiler.stop');
   const trace = JSON.parse((await browser.stopTracing()).toString('utf8'));
+  writeFileSync(join(out, 'trace.json.gz'), gzipSync(JSON.stringify(trace)));
+  writeFileSync(join(out, 'profile.json.gz'), gzipSync(JSON.stringify(profile)));
   const summary = {
     threads: threads(trace.traceEvents, frames),
     functions: functions(profile, frames),

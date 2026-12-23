@@ -124,3 +124,210 @@ test('A Scout on a slow connection sees every tool they use start the ring once 
     await pilot.context.close();
   }
 });
+
+/** The same connection once it has slowed: the shot and all that follows take this long each way. */
+const SLOWED_ONE_WAY_MS = 200;
+const SLOWED_ROUND_TRIP_FRAMES = 28;
+/** A Survey Probe's recharge, as the Wiki gives it: 3 seconds. */
+const PROBE_RECHARGE_FRAMES = 3 * 60;
+
+test('A Scout whose connection slows as they fire a Survey Probe sees the ring only ever close, and the next probe leaves as soon as it has', async ({
+  game,
+  browser,
+}) => {
+  const pilot = await openGame(browser, game, 'half-desktop', 36);
+  const frames = new Frames([pilot.page], game);
+  const charge = async () => (await toolButton(pilot.page)).charge;
+  const opens = () =>
+    frames.until(async () => (await charge()) < 1, 'the ring opens', REDRAWN_FRAMES);
+  /** Plays `count` frames, or until the ring has closed, in which it never reopens. */
+  const closes = async (count: number) => {
+    let last = await charge();
+    for (let frame = 0; frame < count && last < 1; frame++) {
+      await frames.play(1);
+      const next = await charge();
+      expect(next).toBeGreaterThanOrEqual(last);
+      last = next;
+    }
+    return last;
+  };
+  try {
+    await frames.act(() => joinAs(pilot.page, 'Ada'));
+    game.salvage(await pilot.seen.pilotId(), 'survey_probe');
+    await delayGameSockets(pilot.page, ONE_WAY_MS);
+    await frames.play(ROUND_TRIP_FRAMES);
+    await frames.act(() => pilot.page.keyboard.press('Digit2'));
+    await frames.play(ROUND_TRIP_FRAMES + REDRAWN_FRAMES);
+    expect(await toolButton(pilot.page)).toEqual({ tool: 'SURVEY PROBE', charge: 1 });
+
+    await delayGameSockets(pilot.page, SLOWED_ONE_WAY_MS);
+    await frames.act(() => pilot.page.keyboard.press('KeyE'));
+    await opens();
+    expect(await closes(PROBE_RECHARGE_FRAMES + SLOWED_ROUND_TRIP_FRAMES)).toBe(1);
+
+    await frames.act(() => pilot.page.keyboard.press('KeyE'));
+    await opens();
+    expect(await closes(SLOWED_ROUND_TRIP_FRAMES + REDRAWN_FRAMES)).toBeLessThan(0.5);
+    expect(pilot.errors).toEqual([]);
+  } finally {
+    await pilot.context.close();
+  }
+});
+
+/** Where the ship stands, and a boulder in reach of its tools and clear of its hull. */
+const BERTH = { x: -60, y: -40 };
+const IN_REACH = { x: 100, y: -40 };
+/** The one recharge a Hauler's tools share, as the Wiki gives it: 3 seconds. */
+const HAULER_RECHARGE_FRAMES = 3 * 60;
+
+test('A Hauler on a slow connection sees every shot start the recharge at once and only ever close it, sees none start when a press finds no rock or calls the line back, and gets the tool back when the server never fired it', async ({
+  game,
+  browser,
+}) => {
+  const pilot = await openGame(browser, game, 'half-desktop', 34);
+  const { keyboard } = pilot.page;
+  const frames = new Frames([pilot.page], game);
+  const shown = () => toolButton(pilot.page);
+  /** The frames of `rechargeOf`'s shot the ring has closed over, or null with the tool ready. */
+  const run = (charge: number) => (charge < 1 ? charge * HAULER_RECHARGE_FRAMES : null);
+  /**
+   * Plays `count` frames after a press. While the button names `tool`, and not what a line or its
+   * cargo makes of it, the ring has closed over just the frames since the shot.
+   */
+  const rechargesSinceShot = async (tool: string, since: number, count: number) => {
+    let read = 0;
+    let last = 0;
+    for (let frame = since; frame < since + count; frame++) {
+      await frames.play(1);
+      const button = await shown();
+      const closed = run(button.charge);
+      if (button.tool !== tool || (closed === null && frame < REDRAWN_FRAMES)) {
+        continue;
+      }
+      expect(closed).not.toBeNull();
+      expect(Math.abs((closed ?? 0) - frame)).toBeLessThan(REDRAWN_FRAMES);
+      expect(closed).toBeGreaterThanOrEqual(last);
+      last = closed ?? 0;
+      read++;
+    }
+    return read;
+  };
+  const ready = async (tool: string) => {
+    await frames.play(ROUND_TRIP_FRAMES + REDRAWN_FRAMES);
+    expect(await shown()).toEqual({ tool, charge: 1 });
+  };
+  try {
+    await frames.act(() => joinAs(pilot.page, 'Ada', 'hauler'));
+    const id = await pilot.seen.pilotId();
+    game.salvage(id, 'resource_tap');
+    // The brake stays on, so the ship holds still beside whatever the scene leaves there.
+    await frames.act(() => keyboard.down('KeyS'));
+    game.place(id, BERTH);
+    game.leaveBouldersAt();
+    await delayGameSockets(pilot.page, ONE_WAY_MS);
+    await ready('TOW CABLE');
+
+    // The line leaves; the ring starts before the server's answer puts the line in the pilot's
+    // hands, and calling it back leaves the ring where the shot's own recharge has it.
+    await frames.act(() => keyboard.press('KeyE'));
+    expect(await rechargesSinceShot('TOW CABLE', 0, REDRAWN_FRAMES)).toBeGreaterThan(0);
+    let since = REDRAWN_FRAMES;
+    while ((await shown()).tool !== 'RECALL TOW LINE') {
+      expect(since).toBeLessThan(ROUND_TRIP_FRAMES + REDRAWN_FRAMES);
+      since++;
+      await frames.play(1);
+    }
+    await frames.act(() => keyboard.press('KeyE'));
+    const answered = ROUND_TRIP_FRAMES + REDRAWN_FRAMES;
+    expect(await rechargesSinceShot('TOW CABLE', since, answered)).toBeGreaterThan(0);
+    game.recharge(id);
+    await ready('TOW CABLE');
+
+    // With no rock in reach the tap takes hold of nothing and spends nothing.
+    await frames.act(() => keyboard.press('Digit2'));
+    await ready('RESOURCE TAP');
+    await frames.act(() => keyboard.press('KeyE'));
+    for (let frame = 0; frame < answered; frame++) {
+      await frames.play(1);
+      expect(await shown()).toEqual({ tool: 'RESOURCE TAP', charge: 1 });
+    }
+
+    // Beside a rock it does. Letting go again is no shot, and starts no second recharge.
+    game.leaveBouldersAt(IN_REACH);
+    await ready('RESOURCE TAP');
+    await frames.act(() => keyboard.press('KeyE'));
+    expect(await rechargesSinceShot('RESOURCE TAP', 0, REDRAWN_FRAMES)).toBeGreaterThan(0);
+    since = REDRAWN_FRAMES;
+    while ((await shown()).tool !== 'RELEASE ASTEROID') {
+      expect(since).toBeLessThan(answered);
+      since++;
+      await frames.play(1);
+    }
+    await frames.act(() => keyboard.press('KeyE'));
+    expect(await rechargesSinceShot('RESOURCE TAP', since, answered)).toBeGreaterThan(0);
+    game.recharge(id);
+    await ready('RESOURCE TAP');
+
+    // The boulder is gone before the shot arrives, so the server fires nothing.
+    await frames.act(() => keyboard.press('KeyE'));
+    game.leaveBouldersAt();
+    await frames.until(async () => (await shown()).charge < 1, 'the ring opens', REDRAWN_FRAMES);
+    await ready('RESOURCE TAP');
+    expect(pilot.errors).toEqual([]);
+  } finally {
+    await pilot.context.close();
+  }
+});
+
+/** Frames between a shot and the wheel: less than an answer takes, more than the button's redraw. */
+const WHEEL_FRAMES = 6;
+
+test('A Hauler on a slow connection who wheels to another tool straight after a shot never sees the line or the cargo they left behind come back', async ({
+  game,
+  browser,
+}) => {
+  const pilot = await openGame(browser, game, 'half-desktop', 35);
+  const { keyboard } = pilot.page;
+  const frames = new Frames([pilot.page], game);
+  /** From the switch until well after the server's answer to it, the button is the new tool's own. */
+  const staysOn = async (tool: string) => {
+    await frames.until(
+      async () => (await toolButton(pilot.page)).tool === tool,
+      `the button names ${tool}`,
+      REDRAWN_FRAMES
+    );
+    for (let frame = 0; frame < ROUND_TRIP_FRAMES + REDRAWN_FRAMES; frame++) {
+      await frames.play(1);
+      const { tool: named, charge } = await toolButton(pilot.page);
+      expect(named).toBe(tool);
+      expect(charge).toBeLessThan(1);
+    }
+  };
+  try {
+    await frames.act(() => joinAs(pilot.page, 'Ada', 'hauler'));
+    const id = await pilot.seen.pilotId();
+    game.salvage(id, 'resource_tap');
+    await frames.act(() => keyboard.down('KeyS'));
+    game.place(id, BERTH);
+    game.leaveBouldersAt(IN_REACH);
+    await delayGameSockets(pilot.page, ONE_WAY_MS);
+    await frames.play(ROUND_TRIP_FRAMES);
+
+    // The server fires the line, and hears of the wheel to the tap only a few frames later.
+    await frames.act(() => keyboard.press('KeyE'));
+    await frames.play(WHEEL_FRAMES);
+    await frames.act(() => keyboard.press('Digit2'));
+    await staysOn('RESOURCE TAP');
+
+    // The tap takes hold of the boulder the same way, and the pilot is back on Tow Cable by then.
+    game.recharge(id);
+    await frames.play(ROUND_TRIP_FRAMES);
+    await frames.act(() => keyboard.press('KeyE'));
+    await frames.play(WHEEL_FRAMES);
+    await frames.act(() => keyboard.press('Digit1'));
+    await staysOn('TOW CABLE');
+    expect(pilot.errors).toEqual([]);
+  } finally {
+    await pilot.context.close();
+  }
+});

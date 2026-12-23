@@ -196,6 +196,9 @@ function contourLockIssue(p: Player | null): string | null {
   if (p.ship.contourLocked || obstacle === null) {
     return null;
   }
+  if (obstacle === 'rock') {
+    return ' until the ship is clear of a rock';
+  }
   return obstacle === 'not-free' ? ' until the ship flies freely' : ': approach a contour';
 }
 export function readActionControls(p: Player | null): ActionControlsView {

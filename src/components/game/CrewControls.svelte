@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
   import type { CrewAction } from '../../../shared-types';
+  import { isShortcut } from '../../input/shortcut';
   import type { CrewRescueView } from '../../runtime/crewRescue';
   import Button from '../ui/button/button.svelte';
 
@@ -68,7 +69,7 @@
   onblur={release}
   onkeydown={(event) => {
     // Turning cancels a revive; holding the brake (S/Down) is how a pilot stays beside the crewmate.
-    if (['a', 'd', 'ArrowLeft', 'ArrowRight'].includes(event.key)) release();
+    if (!isShortcut(event) && ['a', 'd', 'ArrowLeft', 'ArrowRight'].includes(event.key)) release();
   }}
   onpointerdown={(event) => {
     if (!(event.target instanceof Element) || !event.target.closest('[data-revive]')) release();

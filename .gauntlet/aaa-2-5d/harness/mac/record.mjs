@@ -255,6 +255,7 @@ async function main() {
     const cpuBefore = await cpuSeconds(session);
     await page.evaluate(() => {
       window.georoidsPerformance?.read(true);
+      performance.mark('hs-start');
       window.__harnessPerf.start();
     });
     session.mark('start');
@@ -288,7 +289,8 @@ async function main() {
       report.gpu = measured.game.renderer;
     }
     await recorder?.hold(page);
-    writeFileSync(join(out, 'frames.json'), JSON.stringify(measured.frames.frames));
+    writeFileSync(join(out, 'frames.json'), JSON.stringify({ ...measured.frames, origin: await page.evaluate(() => performance.timeOrigin) }));
+    writeFileSync(join(out, 'game.json'), JSON.stringify(measured.game));
     if (trace) {
       report.trace = await stopTrace(trace, session.browser, measured.frames.frames.length, out);
     }

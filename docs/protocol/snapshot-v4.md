@@ -94,14 +94,21 @@ now.
 Every `useAbility`, `setHaulerUtility` and `setScoutUtility` carries a
 `toolSequence`: 1, 2, 3 on each joined socket. The pilot's row names the last one
 the server read as `toolAck` (0 after a join), whether the command did anything or
-was refused. The browser starts a Scout tool's recharge the moment it is used, so a
-row that names an older command than its last was sent before the server heard it,
-and the browser leaves its tool timers alone (`src/network/services/ToolReconciliation.ts`).
+was refused. The browser starts the recharge the moment a tool is used: it plays the
+press on a copy of the ship with the server's own rule (`activateAbilityOnHost`), so a
+Hauler's press that recalls a line, lets cargo go or finds no rock in reach starts none.
+A row that names an older command than its last was sent before the server heard it, and
+the browser leaves its tool timers alone (`src/network/services/ToolReconciliation.ts`).
+A change of tool lets the outgoing line and its cargo go at once, so the line and latch
+on a row that names an older command than the last change are left alone too, and an
+`abilityUsed` report, which names no command, never moves the pilot's own line.
 Every later row is authority: a refused shot gives the tool back with the first one.
 The browser reads a row's timers as they will stand at the tick its next command is
-read, and keeps its own count while the two agree within three frames, so a meter
-does not step back when the answer lands. `tests/game/tools.test.ts` plays this at
-80 ms each way.
+read. A shot that travels slower than the last ones is heard later than the browser
+reckoned, so its recharge ends later: the meter then closes a little slower from where
+it stands, to be full when the server's recharge is over, and never steps back.
+`tests/game/tools.test.ts` plays all of this at 80 ms each way, and a connection that
+slows to 200 ms as a tool is used.
 
 A pilot's own row carries `playerMotion: {epoch, mode, ack, anchor?, kick?}`.
 `kick` is the running total `{count, x, y}` of the velocity kicks the server
@@ -712,6 +719,8 @@ health. Lasers pass through invulnerable hulls without breaking the lock; direct
 crew shots also pass through without contact. Release
 caps velocity back to ordinary contour cruise, except for server-owned knockback.
 There is no charge, recharge timer, or cooldown; pilots may capture again immediately.
+The browser does not offer a capture where a rock touches the hull within the ride's first
+6 frames, since that contact would end it before the pilot saw it.
 
 ## Asteroid belt
 

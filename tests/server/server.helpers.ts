@@ -61,7 +61,7 @@ import { PlayerMotionReconciliation } from '../../src/network/services/PlayerMot
 import { PresentationCamera } from '../../src/rendering/camera';
 import { scanViewZoom } from '../../src/rendering/playfieldCamera';
 import { HANG_GUARD_MS } from '../helpers/hang-guard';
-import { rock } from '../helpers/rocks';
+import { clearTheSky, rock } from '../helpers/rocks';
 import { WireClient } from '../helpers/wire-client';
 import { worldHash, worldState } from '../helpers/world-state';
 
@@ -823,17 +823,6 @@ function placePilots(engine: GameEngine, spots: ReadonlyArray<[Pilot, Position]>
     if (!engine.playerMotion.placeActorForTesting(pilot.id, spot, engine.getServerTime())) {
       throw new Error(`${pilot.id} could not be placed`);
     }
-  }
-}
-
-/**
- * Wakes the sectors around the placed pilots now, then clears every rock, so the scene holds only
- * the rocks a scenario puts there: a rock regrows only out of every pilot's sight.
- */
-function clearTheSky(engine: GameEngine): void {
-  engine.asteroidField.ensure();
-  for (const existing of engine.asteroidManager.getAllAsteroids()) {
-    engine.asteroidLifecycle.remove(existing.id);
   }
 }
 

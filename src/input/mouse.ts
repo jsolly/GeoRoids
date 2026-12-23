@@ -10,6 +10,7 @@ import { FirePress } from './firePress';
 import { reconcilePlayerInput, togglePlayerContourLock } from './keybindings';
 import { takeControls } from './movementLock';
 import { pointerHeadingFromCenter } from './pointerSteering';
+import { isShortcut } from './shortcut';
 import { cycleOwnedTool } from './toolSwitching';
 
 const WHEEL_STEP_THRESHOLD = 40;
@@ -294,7 +295,7 @@ export function handleCanvasPointerLeave(): void {
 }
 
 export function handleCanvasWheel(ev: WheelEvent, player: Player): void {
-  if (!desktopMouseAllowed(player) || ev.deltaY === 0) {
+  if (isShortcut(ev) || !desktopMouseAllowed(player) || ev.deltaY === 0) {
     return;
   }
   ev.preventDefault();

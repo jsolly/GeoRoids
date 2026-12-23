@@ -2,15 +2,39 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-hauler-200",
-      "case": "hauler-200",
+      "id": "command-keys",
+      "case": "keys",
       "runner": "ubuntu-24.04",
-      "minutes": 30
+      "minutes": 40
+    },
+    {
+      "id": "command-shots",
+      "case": "shots",
+      "runner": "ubuntu-24.04",
+      "minutes": 40
+    },
+    {
+      "id": "command-lock-00",
+      "case": "lock-00",
+      "runner": "ubuntu-24.04",
+      "minutes": 40
+    },
+    {
+      "id": "command-lock-090",
+      "case": "lock-090",
+      "runner": "ubuntu-24.04",
+      "minutes": 40
+    },
+    {
+      "id": "command-lock-10",
+      "case": "lock-10",
+      "runner": "ubuntu-24.04",
+      "minutes": 40
     }
   ],
   "stack": false,
   "stackArgs": [],
   "collect": "results",
-  "command": "npm run build >/dev/null && TEST_SUITE=e2e npx vitest run --config config/testing/vitest.ts tests/game/probe.test.ts --reporter=verbose",
+  "command": "npm run build >/dev/null && TEST_SUITE=e2e npx vitest run --config config/testing/vitest.ts tests/game/probe2.test.ts --reporter=verbose",
   "target": "1d82fe7caf3632046db421050f1ec0704e0cb09b with uncommitted edits"
 }

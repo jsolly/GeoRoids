@@ -539,10 +539,12 @@ export const LINE_GLOW_ALPHA = 0.22;
  * heat, burning down through gold to orange as it cools.
  */
 export const RIBBON_LOOK = {
-  hazeFalloff: 2.6,
-  hazeGain: 1.25,
-  coreFalloff: 12,
-  coreGain: 1.7,
+  hazeFalloff: 1.9,
+  hazeGain: 1.3,
+  /** The core narrows from `hotFalloff` at full heat to `coreFalloff` as it cools. */
+  coreFalloff: 13,
+  hotFalloff: 4.6,
+  coreGain: 2.1,
   core: [1, 0.84, 0.5] as Rgb,
   coolCore: [1, 0.36, 0.06] as Rgb,
 } as const;

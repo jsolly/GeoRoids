@@ -1,11 +1,12 @@
 // What a stepped recording (stepped.mjs) puts in each page before the game's own scripts: one
 // clock behind everything the page can tell time by, which moves only when the recorder plays a
-// frame, and the page's sound rendered in step with it. The game itself is untouched.
+// frame. The page's sound follows it (stepped-audio.mjs). The game itself is untouched.
 //
 // One frame is one call of `__stepped.play({ frame, owed })`:
 //   1. deliver every message the server sent the page since the last frame;
-//   2. render the sound up to the frame's instant;
-//   3. move the clock through the timers due, one task each, then run the animation frames;
+//   2. move the clock through the timers due, one task each, then to the frame's instant, with
+//      the sound rendered up to each of those times first;
+//   3. run the animation frames;
 //   4. put every CSS animation and transition at its time on the clock;
 //   5. wait for what those started off the clock: loads, decodes, sockets opening.
 // Between frames nothing moves, so input lands on the frame the recorder chose.
@@ -13,10 +14,10 @@
 /**
  * Evaluated in the page (`addInitScript`), so it may use nothing from this file.
  * `epoch`: the wall time of frame 0; `fps`: frames a second; `seed`: this page's random draws;
- * `tag`: names the page's game sockets to the server; `audioSeconds`: the longest sound it can
- * render; `draws`: false for a page nobody looks at, whose WebGL draw calls then do nothing.
+ * `tag`: names the page's game sockets to the server; `draws`: false for a page nobody looks at,
+ * whose WebGL draw calls then do nothing. The page's sound is stepped-audio.mjs, installed after this.
  */
-export function installPageClock({ epoch, fps, seed, tag, audioSeconds, draws }) {
+export function installPageClock({ epoch, fps, seed, tag, draws }) {
   const real = {
     raf: window.requestAnimationFrame.bind(window),
     setTimeout: window.setTimeout.bind(window),
@@ -118,9 +119,17 @@ export function installPageClock({ epoch, fps, seed, tag, audioSeconds, draws })
     }
     return next;
   };
+  // The sound follows the clock before anything runs at a page time, so `currentTime` matches it.
+  let soundMs = 0;
+  const advanceSound = async () => {
+    const started = real.now();
+    await window.__steppedAudio.advance();
+    soundMs += real.now() - started;
+  };
   const runTimers = async (until) => {
     for (let timer = nextTimer(until); timer !== null; timer = nextTimer(until)) {
       now = Math.max(now, timer.at);
+      await advanceSound();
       if (timer.every === null) {
         timers.delete(timer.id);
       } else {
@@ -136,6 +145,7 @@ export function installPageClock({ epoch, fps, seed, tag, audioSeconds, draws })
       await task();
     }
     now = until;
+    await advanceSound();
   };
   const runFrames = async () => {
     const due = frames;
@@ -152,9 +162,7 @@ export function installPageClock({ epoch, fps, seed, tag, audioSeconds, draws })
         continue;
       }
       try {
-        drew.clear();
         callback(now);
-        markCanvases();
       } catch (error) {
         report(error);
       }
@@ -328,124 +336,6 @@ export function installPageClock({ epoch, fps, seed, tag, audioSeconds, draws })
     }
   };
 
-  // --- sound ----------------------------------------------------------------------------------------
-  // The page's AudioContext is an OfflineAudioContext that renders exactly as far as the clock has
-  // moved (in blocks of 128 samples, so up to 2.7 ms past the frame). Nothing is played.
-  const QUANTUM = 128;
-  const RATE = 48_000;
-  const offline = OfflineAudioContext.prototype;
-  const native = {
-    suspend: offline.suspend,
-    resume: offline.resume,
-    start: offline.startRendering,
-  };
-  const contexts = [];
-  class SteppedAudioContext extends OfflineAudioContext {
-    #state = 'suspended';
-    /** Stretches of the page's clock this context was running for: `{ page, sound }`, in seconds. */
-    runs = [];
-    blocks = 0;
-    rendered = null;
-    constructor() {
-      super({ numberOfChannels: 2, length: RATE * audioSeconds, sampleRate: RATE });
-      // The offline context's own state follows every rendered block; the game hears ours.
-      this.addEventListener('statechange', (event) => {
-        if (event.isTrusted) {
-          event.stopImmediatePropagation();
-        }
-      });
-      contexts.push(this);
-    }
-    get state() {
-      return this.#state;
-    }
-    get baseLatency() {
-      return 0;
-    }
-    get outputLatency() {
-      return 0;
-    }
-    #become(next) {
-      if (this.#state !== next && this.#state !== 'closed') {
-        this.#state = next;
-        if (next === 'running') {
-          this.runs.push({ page: now / 1000, sound: (this.blocks * QUANTUM) / RATE });
-        }
-        this.dispatchEvent(new Event('statechange'));
-      }
-      return Promise.resolve();
-    }
-    resume() {
-      return this.#become('running');
-    }
-    suspend() {
-      return this.#become('suspended');
-    }
-    close() {
-      return this.#become('closed');
-    }
-    async renderTo(pageSeconds) {
-      const run = this.runs.at(-1);
-      if (this.#state !== 'running' || run === undefined) {
-        return;
-      }
-      const wanted = run.sound + pageSeconds - run.page;
-      const blocks = Math.ceil((wanted * RATE) / QUANTUM - 1e-6);
-      if (blocks <= this.blocks) {
-        return;
-      }
-      if (blocks * QUANTUM >= this.length) {
-        throw new Error(`The recording is longer than its ${audioSeconds} s of sound`);
-      }
-      const reached = native.suspend.call(this, (blocks * QUANTUM) / RATE);
-      if (this.rendered === null) {
-        this.rendered = native.start.call(this);
-      } else {
-        native.resume.call(this);
-      }
-      await reached;
-      this.blocks = blocks;
-    }
-  }
-  window.AudioContext = SteppedAudioContext;
-
-  /** The page's sound between two instants of its clock (seconds), as base64 16-bit stereo. */
-  const takeSound = async (from, to) => {
-    const length = Math.round((to - from) * RATE);
-    const mix = [new Float32Array(length), new Float32Array(length)];
-    for (const context of contexts) {
-      if (context.rendered === null) {
-        continue;
-      }
-      native.resume.call(context);
-      const buffer = await context.rendered;
-      for (const [index, run] of context.runs.entries()) {
-        const end = context.runs[index + 1]?.sound ?? (context.blocks * QUANTUM) / RATE;
-        const first = Math.round((run.page - from) * RATE);
-        const source = Math.round(run.sound * RATE);
-        const count = Math.round((end - run.sound) * RATE);
-        for (const [channelIndex, out] of mix.entries()) {
-          const samples = buffer.getChannelData(channelIndex);
-          for (let at = Math.max(0, -first); at < count && first + at < length; at++) {
-            out[first + at] += samples[source + at];
-          }
-        }
-      }
-    }
-    const pcm = new Int16Array(length * 2);
-    for (let at = 0; at < length; at++) {
-      for (const [index, out] of mix.entries()) {
-        pcm[at * 2 + index] = Math.round(Math.max(-1, Math.min(1, out[at])) * 32_767);
-      }
-    }
-    const bytes = new Uint8Array(pcm.buffer);
-    let text = '';
-    for (let at = 0; at < bytes.length; at += 0x8000) {
-      text += String.fromCharCode(...bytes.subarray(at, at + 0x8000));
-    }
-    return { rate: RATE, base64: btoa(text) };
-  };
-
   // --- drawing -----------------------------------------------------------------------------------------
   const gl = WebGL2RenderingContext.prototype;
   const drawCalls = ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced'];
@@ -455,68 +345,6 @@ export function installPageClock({ epoch, fps, seed, tag, audioSeconds, draws })
     }
   }
 
-  // --- THROWAWAY: the frame's number, painted in the WebGL canvas and in the DOM ---
-  const bound = new WeakMap();
-  const drew = new Set();
-  let glMark = 0;
-  let glMarks = 0;
-  const bitsOf = (n) => [1, 0].concat(Array.from({ length: 10 }, (_, b) => (n >> b) & 1));
-  if (draws) {
-    const bind = gl.bindFramebuffer;
-    gl.bindFramebuffer = function (target, fb) {
-      if (target !== this.READ_FRAMEBUFFER) bound.set(this, fb);
-      return bind.call(this, target, fb);
-    };
-    for (const name of [...drawCalls, 'blitFramebuffer']) {
-      const original = gl[name];
-      gl[name] = function (...args) {
-        if ((bound.get(this) ?? null) === null) drew.add(this);
-        return original.apply(this, args);
-      };
-    }
-  }
-  const markCanvases = () => {
-    for (const g of drew) {
-      if (!g.canvas.isConnected || g.canvas.width < 800) continue;
-      const on = g.isEnabled(g.SCISSOR_TEST);
-      const box = g.getParameter(g.SCISSOR_BOX);
-      const color = g.getParameter(g.COLOR_CLEAR_VALUE);
-      const mask = g.getParameter(g.COLOR_WRITEMASK);
-      g.enable(g.SCISSOR_TEST);
-      g.colorMask(true, true, true, true);
-      const scale = g.canvas.width / g.canvas.clientWidth;
-      const cell = Math.round(12 * scale);
-      for (const [i, bit] of bitsOf(frame).entries()) {
-        g.scissor(Math.round(20 * scale) + i * cell, Math.round(20 * scale), cell, cell);
-        g.clearColor(bit, bit, bit, 1);
-        g.clear(g.COLOR_BUFFER_BIT);
-      }
-      g.scissor(...box);
-      g.clearColor(...color);
-      g.colorMask(...mask);
-      if (!on) g.disable(g.SCISSOR_TEST);
-      glMark = frame;
-      glMarks++;
-    }
-    drew.clear();
-  };
-  let cells = null;
-  const markPage = () => {
-    if (!draws || document.body === null) return;
-    if (cells === null || !cells[0].isConnected) {
-      const bar = document.createElement('div');
-      bar.style.cssText = 'position:fixed;left:20px;bottom:60px;display:flex;z-index:2147483647;pointer-events:none';
-      cells = Array.from({ length: 12 }, () => {
-        const cell = document.createElement('div');
-        cell.style.cssText = 'width:12px;height:12px';
-        bar.append(cell);
-        return cell;
-      });
-      document.documentElement.append(bar);
-    }
-    for (const [i, bit] of bitsOf(frame).entries()) cells[i].style.background = bit ? '#fff' : '#000';
-  };
-
   // --- one frame ----------------------------------------------------------------------------------------
   const realFrame = () => new Promise((resolve) => real.raf(() => resolve()));
   const play = async ({ frame: target, owed }) => {
@@ -524,13 +352,9 @@ export function installPageClock({ epoch, fps, seed, tag, audioSeconds, draws })
     window.__steppedAt = 'waiting for server messages';
     await until(() => wire.received >= owed);
     await readMail();
-    window.__steppedAt = 'sound';
     const at = frameMs(target);
-    for (const context of contexts) {
-      await context.renderTo(at / 1000);
-    }
-    const sounded = real.now();
-    window.__steppedAt = 'timers';
+    soundMs = 0;
+    window.__steppedAt = 'timers and sound';
     await runTimers(at);
     frame = target;
     window.__steppedAt = 'animation frames';
@@ -543,18 +367,15 @@ export function installPageClock({ epoch, fps, seed, tag, audioSeconds, draws })
     }
     window.__steppedAt = 'off-clock work';
     await offClockWork();
-    markPage();
     window.__steppedAt = 'done';
     return {
-      glMark,
-      glMarks,
       sent: wire.sent,
       errors: errors.splice(0),
-      soundMs: sounded - started,
-      frameMs: real.now() - sounded,
+      soundMs,
+      frameMs: real.now() - started - soundMs,
     };
   };
   Object.defineProperty(window, '__stepped', {
-    value: { play, takeSound, offClockWork, realFrame, frame: () => frame, sent: () => wire.sent },
+    value: { play, offClockWork, realFrame, frame: () => frame, sent: () => wire.sent },
   });
 }

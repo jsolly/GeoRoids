@@ -347,9 +347,12 @@ lists each bolt move more than 10 % off that bolt's last one. With both steps
 even, such a move is the game's own: a bounce, or a dead pilot's bolt, which
 the page moves only when a snapshot arrives.
 
-Two takes of one command have the same frames, world and cue times. Compare takes
-from one kind of machine only: there the pictures decode alike, except that phone
-takes from two Macs can differ by a rounding step no eye sees. The sound is alike
+Two takes of one command usually have the same frames, world and cue times. Not
+always: `take-damage` on a phone flies a little differently every time, and a take
+can begin one frame later. So check that both `.frames.jsonl` files agree before
+comparing two takes, and compare takes from one kind of machine only: there the
+pictures decode alike, except that phone takes from two Macs can differ by a
+rounding step no eye sees. With the same world the sound is alike
 too, but not always bit for bit, so compare it by difference and not by hash. An
 RMS level under -80 dB passes (`mine-damage` gave -118 dB or `-inf` on Macs, `-inf`
 on Linux arm, and -52 dB between a Mac and Linux arm):

@@ -21,14 +21,11 @@ import { writeFileSync } from 'node:fs';
  * throws. `outputLatency`: what the page is told, in seconds. One video frame models a screen
  * that shows a frame one period after it is built and a sound card just as late, so a page that
  * delays a sound to meet its picture and one that does not both land on the captured frame.
- * `replaceContext: false` leaves the page a live context and only fixes the order sounds are added
- * in, for comparing a live run with a stepped one sample by sample.
  */
 export function installSteppedAudio({
   maxSeconds = 240,
   sampleRate = 48_000,
   outputLatency = 1 / 60,
-  replaceContext = true,
 } = {}) {
   const QUANTUM = 128;
   const offline = OfflineAudioContext.prototype;
@@ -57,8 +54,7 @@ export function installSteppedAudio({
   const outputs = new WeakMap();
   /** Chains holding an adder whose source has gone, by context. */
   const loose = new WeakMap();
-  const chains = (node) =>
-    node instanceof AudioNode && (!replaceContext || node.context instanceof SteppedContext);
+  const chains = (node) => node instanceof AudioNode && node.context instanceof SteppedContext;
   const plain = (args) => !args[1] && !args[2];
   const attach = (source, target) => {
     const chain = inputs.get(target) ?? [];
@@ -291,9 +287,6 @@ export function installSteppedAudio({
     SteppedContext.prototype[name] = refuse(name);
   }
   Object.defineProperty(SteppedContext, 'name', { value: 'AudioContext' });
-  if (!replaceContext) {
-    return;
-  }
   window.AudioContext = SteppedContext;
   for (const name of ['createBufferSource', 'createConstantSource', 'createOscillator']) {
     const create = BaseAudioContext.prototype[name];

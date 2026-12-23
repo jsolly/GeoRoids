@@ -179,12 +179,16 @@ class SteppedPilot extends Pilot {
     });
   }
 
-  /** The page loads off the clock; its first frame comes once nothing is left to load. */
+  /**
+   * The page loads off the clock; its first frame comes once nothing is left to load or decode.
+   * A pilot who enters before the launch sound is decoded gets no launch sound and an early score.
+   */
   async title() {
     await this.recorder.clock.track(
       // biome-ignore lint/suspicious/noPlaywrightNetworkidle: not a test's wait; the page's clock stands still, so only its downloads can still change it.
       this.realPage
         .goto(this.baseUrl, { waitUntil: 'networkidle', timeout: LOAD_MS })
+        .then(() => this.realPage.evaluate(() => window.__stepped.offClockWork()))
         .then(() => this.recorder.join(this))
     );
     await this.page.locator('#start-game:not([disabled])').waitFor({ timeout: 90_000 });
@@ -640,7 +644,12 @@ async function finishReport({ name, clipsDir, session, recorder, report }) {
     const { cues, errors, dropped, latency } = window.__harnessCues;
     return { cues, errors, dropped, latency };
   });
-  const cues = cuesForClip(cueLog, { startEpoch: made.startEpoch, durationS: made.seconds });
+  const cues = cuesForClip(cueLog, {
+    startEpoch: made.startEpoch,
+    durationS: made.seconds,
+    heard:
+      'Heard sound starts within 2.7 ms of t; do not add the latency below, which is only what the page was told.',
+  });
   writeFileSync(cueLogPath(clip), `${JSON.stringify(cues, null, 2)}\n`);
   const { envelope50ms: _envelope, ...audio } = analyzeAudio(clip);
   const shot = recorder.costs.filter((cost) => cost.inClip);

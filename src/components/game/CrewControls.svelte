@@ -248,9 +248,11 @@
   }
   @media (max-height: 500px) {
     .rescue-panel {
-      /* A phone on its side: under the wreck, between the pads and the radar. */
+      /* A phone on its side: midway between the pads (264px) and the radar (124px). */
       top: calc(50% + 40px);
       bottom: auto;
+      left: calc(50% + 70px);
+      width: min(320px, calc(100% - 404px));
       padding: 8px 14px;
     }
     .rescue-panel .rescue-hope {
@@ -275,6 +277,11 @@
     z-index: 25;
     max-width: min(520px, calc(100% - 24px));
     touch-action: none;
+  }
+  @media (max-height: 500px) {
+    .crew-controls {
+      bottom: max(16px, env(safe-area-inset-bottom, 0px));
+    }
   }
   .crew-controls :global(.crew-action) {
     height: 48px;

@@ -134,6 +134,7 @@ export function drawHud(
   if (
     model.pilot.tow !== null ||
     model.pilot.downed ||
+    model.crew.some((member) => member.downed) ||
     model.events.length > 0 ||
     rockTarget.active() ||
     hullAlert.presence(now) > 0 ||
@@ -172,7 +173,7 @@ export function drawHud(
   // One plate at the top: the call before a crash takes the hull's place while it is up.
   const called = incoming.presence(now);
   const alertPresence = Math.max(called, hullAlert.presence(now));
-  const alertRect = (called > 0 ? incoming : hullAlert).place(layout, hudViewport.width);
+  const alertRect = (called > 0 ? incoming : hullAlert).place(layout);
   if (alertPresence > 0) {
     glass.push(alertRect);
   }
@@ -220,9 +221,10 @@ export function drawHud(
     layout.controls
   );
   const event = model.events[0];
-  // On a phone the call before a crash has the band to itself: the storm's clock can wait.
-  const eventShown = layout.compact ? 1 - called : 1;
-  const eventDrop = layout.compact && called > 0 ? 0 : alertDrop;
+  // On an upright phone the call before a crash has the band to itself: the storm's clock can wait.
+  const shared = layout.compact && layout.callout.y > layout.pilot.y;
+  const eventShown = shared ? 1 - called : 1;
+  const eventDrop = layout.compact && (called > 0 || !shared) ? 0 : alertDrop;
   const eventRect = event && eventShown > 0 ? placeEventLine(ctx, layout, event, eventDrop) : null;
   if (eventRect) {
     panels.push(eventRect);
@@ -342,7 +344,6 @@ export function drawHud(
     hullAlert.draw(
       ctx,
       layout,
-      hudViewport.width,
       model.pilot,
       motion,
       canvasManager.camera.allowsMotion(),
@@ -353,7 +354,6 @@ export function drawHud(
     incoming.draw(
       ctx,
       layout,
-      hudViewport.width,
       canvasManager.camera.allowsMotion(),
       clearance.level(ALERT_GLASS),
       now

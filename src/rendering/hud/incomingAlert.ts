@@ -74,27 +74,18 @@ export class IncomingAlert {
     return Math.min(1, (now - this.openedAt) / OPEN_MS);
   }
 
-  /** Top centre on desktop, the full width under the phone's top band. */
-  place(layout: HudLayout, viewportWidth: number): HudRect {
+  place({ callout, compact }: HudLayout): HudRect {
     const { rect } = this;
-    if (layout.compact) {
-      rect.width = Math.min(320, viewportWidth - layout.pilot.x - layout.padRight);
-      rect.x = Math.round(viewportWidth / 2 - rect.width / 2);
-      rect.y = layout.topClusterBottom + 8;
-      rect.height = 46;
-    } else {
-      rect.width = Math.min(360, layout.event.maxWidth);
-      rect.x = Math.round(layout.event.centerX - rect.width / 2);
-      rect.y = layout.event.y - 18;
-      rect.height = 56;
-    }
+    rect.width = Math.min(compact ? 320 : 360, callout.maxWidth);
+    rect.x = Math.round(callout.centerX - rect.width / 2);
+    rect.y = callout.y;
+    rect.height = compact ? 46 : 56;
     return rect;
   }
 
   draw(
     ctx: CanvasRenderingContext2D,
     layout: HudLayout,
-    viewportWidth: number,
     /** Off with the Motion switch or the system's reduced motion: the plate fades in, still. */
     moves: boolean,
     clear: number,
@@ -104,7 +95,7 @@ export class IncomingAlert {
     if (presence <= 0) {
       return;
     }
-    const rect = this.place(layout, viewportWidth);
+    const rect = this.place(layout);
     const { compact } = layout;
     const cx = rect.x + rect.width / 2;
     const cy = rect.y + rect.height / 2;

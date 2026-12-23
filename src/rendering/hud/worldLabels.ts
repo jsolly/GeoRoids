@@ -189,7 +189,7 @@ function drawHolds(scene: LabelScene, players: readonly Player[], now: number): 
     ) {
       continue;
     }
-    const banking = worldFurnaces.intakeAt(ship.position, ship.r) !== null;
+    const banking = worldFurnaces.intakeAt(ship.position, ship.r) !== undefined;
     const level = Math.min(1, player.cargo / cargoCapacity(ship.kitId));
     if (!banking && level < 1) {
       continue;

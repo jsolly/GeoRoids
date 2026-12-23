@@ -42,8 +42,8 @@ export interface CollisionThreat {
   held: number;
 }
 
-/** A blow that costs this much is a crash: it gets the full warning, not only its line. */
-export const HEAVY_THREAT = METEOR.damage;
+/** A blow that costs this much hull is a crash: it gets the full warning, not only its line. */
+export const HEAVY_THREAT = 20;
 /** How long before contact each kind of blow is called, in seconds. */
 const WARNING_SECONDS = { meteor: 3.2, crash: 1.7, knock: 0.8 } as const;
 /** A course must hold this long before it is called, so a turn across a rock never blinks. */
@@ -202,9 +202,11 @@ class CollisionCourse {
         y: (ny / gap) * (reach - 0.01),
       };
       rock.velocity = { x: roid.velocity.x, y: roid.velocity.y };
-      const cost = resolveContact(hull, rock, { fraction: 0, maxPush: 0, moves: 'both' }, contact)
+      const felt = resolveContact(hull, rock, { fraction: 0, maxPush: 0, moves: 'both' }, contact)
         ? hullImpactDamage(contact.deltaA)
         : 0;
+      // Easing off on the way in never takes a call back while the course still meets the rock.
+      const cost = felt > 0 ? Math.max(felt, this.known.get(roid.id)?.cost ?? 0) : 0;
       const seconds = cost >= HEAVY_THREAT ? WARNING_SECONDS.crash : WARNING_SECONDS.knock;
       if (cost > 0 && ticks <= seconds * GAME.FPS) {
         this.note(roid.id, 'rock', roid, roid.r, ticks, cost, ship);

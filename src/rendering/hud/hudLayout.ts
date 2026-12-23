@@ -37,6 +37,8 @@ export type HudLayout = {
   };
   /** The timed-event line, centred near the top. */
   event: { centerX: number; y: number; maxWidth: number };
+  /** The one plate that calls out an incoming crash or a critical hull. */
+  callout: { centerX: number; y: number; maxWidth: number };
   /** Notices such as deliveries and pickups, centred below the event line. */
   notificationY: number;
   miniMap: { x: number; y: number; size: number };
@@ -120,35 +122,38 @@ const PROMPT_GAP = 10;
 const PHONE_PROMPT_GAP = 24;
 
 /**
- * The rescue panel (`.rescue-panel` in `CrewControls.svelte`), in CSS pixels: its size, its foot
- * over the bottom controls, and on a short screen its drop below the middle.
+ * The rescue panel (`.rescue-panel` in `CrewControls.svelte`), in CSS pixels: centred with its foot
+ * over the bottom controls, or on a short screen between the pads and the radar.
  */
-const RESCUE_PANEL = {
-  width: 340,
-  height: 124,
-  desktopFoot: 86,
-  phoneFoot: 126,
-  drop: 40,
-} as const;
+const RESCUE_PANEL = { width: 340, height: 124, desktopFoot: 86, phoneFoot: 126 } as const;
+const SHORT_RESCUE_PANEL = { width: 320, height: 108, drop: 40, shift: 70, sides: 404 } as const;
 
 function rescueRect(viewport: PlayfieldSize, safeBottom: number, scale: number): HudRect {
+  if (viewport.height <= 500) {
+    const { drop, height, shift, sides } = SHORT_RESCUE_PANEL;
+    const width = Math.min(SHORT_RESCUE_PANEL.width, viewport.width - sides);
+    return {
+      x: (viewport.width / 2 + shift - width / 2) / scale,
+      y: (viewport.height / 2 + drop) / scale,
+      width: width / scale,
+      height: height / scale,
+    };
+  }
   const width = Math.min(RESCUE_PANEL.width, viewport.width - 24);
   const foot =
     viewport.width <= 600
       ? Math.max(20, safeBottom) + RESCUE_PANEL.phoneFoot
       : Math.max(16, safeBottom) + RESCUE_PANEL.desktopFoot;
-  const top =
-    viewport.height <= 500
-      ? viewport.height / 2 + RESCUE_PANEL.drop
-      : viewport.height - foot - RESCUE_PANEL.height;
   return {
     x: (viewport.width - width) / 2 / scale,
-    y: top / scale,
+    y: (viewport.height - foot - RESCUE_PANEL.height) / scale,
     width: width / scale,
     height: RESCUE_PANEL.height / scale,
   };
 }
 
+/** A call-out needs this much sky between a sideways phone's top panels to stand there. */
+const PHONE_CALLOUT_MIN = 260;
 /** Notices start this far under the phone's top cluster. */
 const PHONE_NOTICE_GAP = 14;
 
@@ -239,6 +244,7 @@ export function computeHudLayout(
       objective,
       roster,
       event,
+      callout: { centerX: event.centerX, y: event.y - 18, maxWidth: event.maxWidth },
       notificationY: event.y + 34,
       miniMap,
       controls,
@@ -298,6 +304,8 @@ export function computeHudLayout(
   );
   // The event line takes the left column under the build order; notices sit under the roster.
   const eventY = leftColumnBottom + 18;
+  // On its side the ship flies just under the top band, so a call-out goes up between its panels.
+  const skyBetween = roster.x - pilot.x - pilotWidth;
 
   return {
     compact: true,
@@ -308,6 +316,14 @@ export function computeHudLayout(
     objective,
     roster,
     event: { centerX: pilot.x + pilot.width / 2, y: eventY, maxWidth: pilot.width },
+    callout:
+      compactHeight && skyBetween >= PHONE_CALLOUT_MIN
+        ? { centerX: pilot.x + pilotWidth + skyBetween / 2, y: padTop, maxWidth: skyBetween - 24 }
+        : {
+            centerX: viewport.width / 2,
+            y: topClusterBottom + 8,
+            maxWidth: viewport.width - padLeft - padRight,
+          },
     notificationY: topClusterBottom + PHONE_NOTICE_GAP,
     miniMap,
     controls: {

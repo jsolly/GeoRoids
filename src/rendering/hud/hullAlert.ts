@@ -59,27 +59,18 @@ export class HullAlert {
     return Math.min(1, (now - this.shownAt) / SLAM_MS);
   }
 
-  /** Where the plate sits: top centre on desktop, the full width under the phone's top band. */
-  place(layout: HudLayout, viewportWidth: number): HudRect {
+  place({ callout, compact }: HudLayout): HudRect {
     const { rect } = this;
-    if (layout.compact) {
-      rect.x = layout.pilot.x;
-      rect.width = viewportWidth - layout.pilot.x - layout.padRight;
-      rect.y = layout.topClusterBottom + 8;
-      rect.height = 50;
-    } else {
-      rect.width = Math.min(400, layout.event.maxWidth);
-      rect.x = Math.round(layout.event.centerX - rect.width / 2);
-      rect.y = layout.event.y - 18;
-      rect.height = 62;
-    }
+    rect.width = Math.min(400, callout.maxWidth);
+    rect.x = Math.round(callout.centerX - rect.width / 2);
+    rect.y = callout.y;
+    rect.height = compact ? 50 : 62;
     return rect;
   }
 
   draw(
     ctx: CanvasRenderingContext2D,
     layout: HudLayout,
-    viewportWidth: number,
     pilot: HudPilot,
     motion: HudMotion,
     /** Off with the Motion switch or the system's reduced motion: the plate fades in, still. */
@@ -93,7 +84,7 @@ export class HullAlert {
     if (presence <= 0) {
       return;
     }
-    const rect = this.place(layout, viewportWidth);
+    const rect = this.place(layout);
     const { compact } = layout;
     const ratio = pilot.health / pilot.maxHealth;
     const age = now - this.hitAt;

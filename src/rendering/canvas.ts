@@ -26,7 +26,7 @@ import { drawBeltEncounters, getBeltRecovery } from './beltRenderer';
 import { drawCampaign } from './campaignRenderer';
 import { canvasManager } from './canvasSurface';
 import { drawCargoOffloads } from './cargoOffloadRenderer';
-import { collisionCourse, HEAVY_THREAT } from './collisionCourse';
+import { collisionCourse } from './collisionCourse';
 import { drawContourBridges } from './contourBridgeRenderer';
 import {
   drawContourLaserTicks,
@@ -62,6 +62,8 @@ const laserHosts: LiveLaserSource[] = [{ lasers: [] }];
 const liveLaserScratch: Position[] = [];
 const sceneBuilder = new SceneBuilder();
 let lastSceneAt: number | null = null;
+/** A hit that costs this much hull stops the frame and throws the camera. */
+const CRASH_DAMAGE = 28;
 
 /** A rock broke in view: it holds briefly with its fissures blazing, then shatters, with a short camera kick and hit-stop. */
 export function presentRockBreak(
@@ -153,7 +155,7 @@ function presentWorldScene(
     if (ship.health > 0 && !ship.exploding) {
       playHullDamage(ship.health / Math.max(1, ship.maxHealth), now);
     }
-    if (events.localDamage >= HEAVY_THREAT * 0.8) {
+    if (events.localDamage >= CRASH_DAMAGE) {
       // A crash stops the frame, then throws it the way the blow went.
       const landing = lastMeteorLanding();
       const fresh = now - landing.at < 250;

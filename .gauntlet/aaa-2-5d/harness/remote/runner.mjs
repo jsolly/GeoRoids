@@ -1,36 +1,26 @@
 // Runs on the GitHub runner: one job of a remote.mjs request, against the checkout around it.
 // Everything it writes under $REMOTE_OUT becomes the job's artifact, laid out as the output
 // folder of a local run, plus `remote-logs/`.
-import { spawn, spawnSync } from 'node:child_process';
-import { once } from 'node:events';
-import {
-  cpSync,
-  existsSync,
-  mkdirSync,
-  openSync,
-  readdirSync,
-  readFileSync,
-  writeFileSync,
-} from 'node:fs';
-import { constants, cpus, loadavg } from 'node:os';
+import { spawnSync } from 'node:child_process';
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpus, loadavg } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import process from 'node:process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { harnessStateRoot } from '../util.mjs';
 import { pictureRate } from './picture.mjs';
-import { keepWritten, layOut } from './scratch.mjs';
 import { soundLag } from './sound-lag.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const HARNESS = resolve(HERE, '..');
 const ROOT = resolve(HARNESS, '..', '..', '..');
+const PORT = '4310';
 
 const request = JSON.parse(readFileSync(join(HERE, 'request.json'), 'utf8'));
 const job = request.jobs.find((entry) => entry.id === process.env.JOB_ID);
 if (job === undefined) {
   throw new Error(`No job ${process.env.JOB_ID} in request.json`);
 }
-const PORT = String(request.port ?? 4310);
 const out = resolve(process.env.REMOTE_OUT);
 const logs = join(out, 'remote-logs');
 mkdirSync(logs, { recursive: true });
@@ -86,10 +76,10 @@ function stopStack() {
 }
 
 /** Do the work beside a running stack, whose logs are kept however either of them ends. */
-async function withStack(work) {
+function withStack(work) {
   try {
     startStack();
-    return await work();
+    return work();
   } finally {
     stopStack();
   }
@@ -112,8 +102,8 @@ function machine() {
   };
 }
 
-async function capture() {
-  const ran = await withStack(() =>
+function capture() {
+  const ran = withStack(() =>
     tool(
       'capture',
       [
@@ -167,16 +157,20 @@ function keepCollected(collect) {
 
 function command() {
   const collect = resolve(ROOT, request.collect);
-  let ran;
-  try {
-    ran = limited('bash', ['-c', request.command], {
+  const work = () =>
+    limited('bash', ['-c', request.command], {
       env: {
         ...process.env,
         REMOTE_COLLECT: collect,
         REMOTE_CASE: job.case ?? '',
         HARNESS_DIR: HARNESS,
+        HARNESS_CLIENT_PORT: PORT,
+        HARNESS_BASE_URL: `http://127.0.0.1:${PORT}/`,
       },
     });
+  let ran;
+  try {
+    ran = request.stack ? withStack(work) : work();
   } finally {
     keepCollected(collect);
   }
@@ -185,58 +179,15 @@ function command() {
   }
 }
 
-/** Run an agent's scratch script where its paths work, and keep all it wrote and printed. */
-async function play() {
-  const { scratch } = request;
-  // Away from /tmp, so that what is new there was written by the script on purpose.
-  process.env.TMPDIR = join(process.env.RUNNER_TEMP, 'tmp');
-  mkdirSync(process.env.TMPDIR, { recursive: true });
-  layOut(scratch, ROOT);
-  if (scratch.build) {
-    if (limited('npm', ['run', 'build']).status !== 0) {
-      throw new Error('The client did not build');
-    }
-    cpSync(join(ROOT, 'dist'), scratch.build, { recursive: true });
-  }
-  const output = join('remote-logs', 'play.log');
-  const work = async () => {
-    const started = Date.now();
-    const print = openSync(join(out, output), 'w');
-    const script = spawn('bash', ['-c', request.command], {
-      cwd: scratch.cwd,
-      detached: true,
-      stdio: ['ignore', print, print],
-    });
-    let late = false;
-    const limit = setTimeout(() => {
-      late = true;
-      process.kill(-script.pid, 'SIGKILL');
-    }, deadline - started);
-    const [code, signal] = await once(script, 'exit');
-    clearTimeout(limit);
-    const seconds = Math.round((Date.now() - started) / 1000);
-    if (late) {
-      writeFileSync(print, `Stopped at the job's ${job.minutes}-minute limit (--minutes)\n`);
-    }
-    about.played = {
-      exitCode: late ? 124 : (code ?? 128 + constants.signals[signal]),
-      startedAfter: Math.round((started - request.askedAt) / 1000),
-      seconds,
-      files: keepWritten(scratch, ROOT, started, out),
-      output,
-    };
-    saveAbout();
-  };
-  await (request.port === null ? work() : withStack(work));
-}
-
 const { id, profile, scenario } = job;
 const about = { kind: request.kind, id, profile, scenario, target: request.target, ...machine() };
-const saveAbout = () =>
-  writeFileSync(join(logs, `${id}.json`), `${JSON.stringify(about, null, 2)}\n`);
-saveAbout();
+writeFileSync(join(logs, `${id}.json`), `${JSON.stringify(about, null, 2)}\n`);
 try {
-  await { capture, run: command, play }[request.kind]();
+  if (request.kind === 'capture') {
+    capture();
+  } else {
+    command();
+  }
 } catch (error) {
   printServerLog();
   // Without a stack trace, which would push the tool's own last words out of the reported tail.

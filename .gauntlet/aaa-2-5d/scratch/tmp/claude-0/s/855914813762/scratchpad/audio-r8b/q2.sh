@@ -1,1 +1,0 @@
-LIVE_SLOT_MINUTES=10 /tmp/claude-0/s/855914813762/scratchpad/live-slot.sh /tmp/claude-0/s/855914813762/scratchpad/audio-r8b/live2.sh /tmp/claude-0/s/855914813762/scratchpad/audio-r8b/L3 desktop,phone smash,mine > /tmp/claude-0/s/855914813762/scratchpad/audio-r8b/L3.log 2>&1

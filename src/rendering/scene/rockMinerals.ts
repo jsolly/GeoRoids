@@ -441,11 +441,12 @@ export const ROCK_LIGHT = {
 } as const;
 
 /**
- * The soft shadow round a rock's foot: its outline spread `spread` times, set
- * `offset` of its lift away from the key, at `alpha` under its middle and
- * fading to nothing at the spread outline.
+ * The tight dark shadow round a rock's foot, which pins it to the floor: its
+ * outline spread `spread` times, set `offset` of its lift away from the key, at
+ * `alpha` out to `core` of the spread outline and fading to nothing at its edge.
+ * The rock's floor light carries the wide soft shadow past it (`FLOOR_LIGHT.rock`).
  */
-export const ROCK_CONTACT_SHADOW = { spread: 1.14, offset: 0.35, alpha: 0.5 } as const;
+export const ROCK_CONTACT_SHADOW = { spread: 1.14, core: 0.7, offset: 0.62, alpha: 0.7 } as const;
 
 export function rockMineralId(material: AsteroidMaterial | undefined): RockMineralId {
   return material ? ROCK_MINERAL[material] : ROCK_MINERAL.plain;

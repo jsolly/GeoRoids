@@ -32,7 +32,7 @@ import {
   type StageEvent,
 } from './hangarStage';
 import type { OcclusionGrid } from './hero/occlusion';
-import { stageBay, stagePedestal } from './hero/stageSet';
+import { stageBay, stageTurntable } from './hero/stageSet';
 
 export const SLOT_LABEL: Readonly<Record<LoadoutSlot, string>> = {
   hull: 'Hull plating',
@@ -230,11 +230,7 @@ export class HangarStageController {
       this.enter(previous === null);
     }
     this.renderer.setStage({
-      pedestal: stagePedestal(
-        subject.kind === 'ship' ? subject.kitId : 'item',
-        STAGE_FLOOR_Z,
-        this.grid
-      ),
+      ...stageTurntable(subject.kind === 'ship' ? subject.kitId : 'item', STAGE_FLOOR_Z, this.grid),
       bay: stageBay(STAGE_FLOOR_Z),
     });
     this.renderer.setLook(look);

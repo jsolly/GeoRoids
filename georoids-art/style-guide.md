@@ -346,6 +346,8 @@ play uses it.
   kind of measured grid, with distances, inside a furnished repair bay: blast
   door, gantries, crates, amber work lamps. The bay falls into haze behind the
   model, so the model stays the brightest and sharpest thing in the frame.
+  The deck names its axes only under a whole ship; opening the refit puts the
+  names out, so no lettering is left half hidden behind a module.
   The pedestal is a dark plinth with one thin steel edge. Its axes are named
   beside their lines in the HUD's lettering (`stencil.ts`), never across them.
   Callouts sit clear of the model and point to their module with a leader.

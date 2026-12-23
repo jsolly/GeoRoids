@@ -176,11 +176,13 @@ export class CanvasHangarRenderer {
         }
       }
       blit(this.bayPlate.finish());
-      parts.push({ vertices: this.set.pedestal, seam: ORIGIN, alone: this.pedestalGrid });
-      poses.push({
-        ...STILL,
-        model: Float32Array.of(cy, sy, 0, 0, -sy, cy, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1),
-      });
+      const model = Float32Array.of(cy, sy, 0, 0, -sy, cy, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1);
+      for (const vertices of frame.named
+        ? [this.set.pedestal, this.set.names]
+        : [this.set.pedestal]) {
+        parts.push({ vertices, seam: ORIGIN, alone: this.pedestalGrid });
+        poses.push({ ...STILL, model });
+      }
     }
     this.raster.draw(
       { ...shared, parts, poses, casters, whole: this.whole, view, fog: false },

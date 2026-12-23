@@ -32,8 +32,14 @@ export const BAY_LAMPS: readonly {
   { at: [1.86, 0.55, 0.62], warm: true, radius: 0.2 },
 ];
 
+/** The turntable and the axis names painted on it, drawn apart so the names can go out. */
+export interface Turntable {
+  readonly pedestal: Float32Array;
+  readonly names: Float32Array;
+}
+
 /** The turntable, its deck at `deck`; `spacing` model units on the grid are `metres` metres. */
-function pedestal(deck: number, spacing: number, metres: number): Float32Array {
+function turntable(deck: number, spacing: number, metres: number): Turntable {
   const s = new Solid(41);
   const { radius: r, height: h } = PEDESTAL;
   s.turned(
@@ -69,11 +75,12 @@ function pedestal(deck: number, spacing: number, metres: number): Float32Array {
   // its other side.
   const mark = 0.0015;
   const nameEnd = r - 0.43;
-  const name = (text: string, turn: number, material: typeof light | typeof stencil) =>
-    s.within({ turn: [turn, 0, 0] }, () => {
+  const names = new Solid(47);
+  const name = (text: string, turn: number, material: typeof light | typeof stencil) => {
+    names.within({ turn: [turn, 0, 0] }, () => {
       const height = 0.068;
       stencilText(
-        s,
+        names,
         text,
         [nameEnd - height, -0.035 - stencilLength(text, height), deck + mark],
         [0, 1, 0],
@@ -81,6 +88,8 @@ function pedestal(deck: number, spacing: number, metres: number): Float32Array {
         height,
         material
       );
+    });
+    s.within({ turn: [turn, 0, 0] }, () => {
       s.mesh(
         [
           [r - 0.13, 0.04, deck + mark],
@@ -90,6 +99,7 @@ function pedestal(deck: number, spacing: number, metres: number): Float32Array {
         [{ at: [0, 1, 2], material }]
       );
     });
+  };
   name('FORE', 0, light);
   name('PORT', 90, stencil);
   name('AFT', 180, stencil);
@@ -108,21 +118,21 @@ function pedestal(deck: number, spacing: number, metres: number): Float32Array {
       );
     }
   }
-  return Float32Array.from(s.vertices);
+  return { pedestal: Float32Array.from(s.vertices), names: Float32Array.from(names.vertices) };
 }
 
-const pedestals = new Map<ShipKitId | 'item', Float32Array>();
+const turntables = new Map<ShipKitId | 'item', Turntable>();
 
 /** The turntable for a subject, built once per grid scale. */
-export function stagePedestal(
+export function stageTurntable(
   key: ShipKitId | 'item',
   deck: number,
   grid: { metres: number; spacing: number }
-): Float32Array {
-  let made = pedestals.get(key);
+): Turntable {
+  let made = turntables.get(key);
   if (!made) {
-    made = pedestal(deck, grid.spacing, grid.metres);
-    pedestals.set(key, made);
+    made = turntable(deck, grid.spacing, grid.metres);
+    turntables.set(key, made);
   }
   return made;
 }

@@ -136,6 +136,8 @@ export interface HangarFrame {
   readonly key: KeyView;
   /** Engine throat heat this frame, 1 at a bright idle. */
   readonly heat: number;
+  /** Whether the deck names its axes: only under a whole ship, never behind loose modules. */
+  readonly named: boolean;
   /** The snap's shockwave across the deck. */
   readonly ring: { readonly radius: number; readonly strength: number };
 }
@@ -959,6 +961,7 @@ export class HangarStage {
       glows: this.glowPool,
       glowCount: this.glowCount,
       key: this.keyView(view),
+      named: !this.explodedState && now >= this.finalSeatAt,
       heat: idle + this.glow * HANGAR_MOTION.ignitePeak * flare,
       ring: {
         radius: 0.35 + 1.9 * easeOutCubic(clamp01(ringT)),

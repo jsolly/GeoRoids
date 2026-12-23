@@ -114,7 +114,7 @@ it stands, to be full when the server's recharge is over, and never steps back.
 `tests/game/tools.test.ts` plays all of this at 80 ms each way, and a connection that
 slows to 200 ms as a tool is used.
 
-A pilot's own row carries `playerMotion: {epoch, mode, ack, anchor?, kick?}`.
+A pilot's own row carries `playerMotion: {epoch, mode, ack, kick?}`.
 `kick` is the running total `{count, x, y}` of the velocity kicks the server
 gave that hull in the current epoch (a hull bump or a surge ring); the browser
 adds whatever part it has not applied yet to its predicted velocity and keeps
@@ -141,64 +141,92 @@ browser before it heard of a new epoch are dropped without counting as a
 rejection. The server waits for the answer as long as it takes: the row stands in
 every snapshot, so a page that hung needs no second epoch.
 
+An epoch that stops a hull in flight, on a blow or a refused pose, keeps the
+travel the pilot has earned and not flown: a page that was behind when it opened
+flies every step it owes from the new row at once. Only an epoch that places the
+hull afresh (a ride, a respawn, a new socket) starts the account over.
+
 Travel is credited in simulation steps, each worth what the pose that spends it
 may fly in one, so steps held back in free flight carry a hull along the faster
 rail it has locked since.
 
-Each `update` pose may carry `motionTick`, the server tick the browser
-flew it for by its snapshot clock (`src/network/prediction/netClock.ts`); the
-server checks a late pose against rocks run back to that tick, at most
-`SHIP_CONTACT.MAX_REWIND_TICKS` (the 60 steps a page that paints late may owe),
-one read before its frame is next, as when the trip has just got shorter,
-against rocks carried on to it, at most the 150 ms jitter window,
-and refuses a negative or fractional value. A knocked rock sheds speed every
-tick, so it is run back with that drag undone (`driftRock` in
-`shared/physics/rockStep.ts`): the blow is the one the browser felt, never one
-from the slower rock it has become. A rock that has since settled at its drift
-ceiling no longer says how fast it came, and is run back at the ceiling. A
-browser measuring its clock afresh, as a tab shown again does, stamps the ticks
-of its old measure until a snapshot replaces it, then keeps the trip it knew
-until a pose is acknowledged. The browser runs a rock whose
-snapshot is newer than the step it is flying back to that step the same way.
-Ship-on-rock contact for a hull its browser flies is read from these poses
-(`ContactCombat.poseContact`): the browser resolves the contact with the shared
-core, names each rock it bounced off since its last pose in `bounced` (ids, at
-most `SHIP_CONTACT.MAX_BOUNCES`) and keeps flying, the server repeats it against its own rock with the
-shared `resolvePoseContact` (`shared/physics/shipContact.ts`), and only the
-speed the server itself computes for that bounce widens the pose envelope.
-Every contact is resolved from the velocity the server accepted before the
-pose, never from the velocity the pose reports, which is the pilot's own
-claim. A pose that names a rock is the contact its browser resolved, and counts
-within `SHIP_CONTACT.POSE_SKIN` of that rock, since the browser predicted it a
-few px off. The server never infers a bounce from a changed velocity: brakes, a
-turn and a tow cable all slow a hull beside a rock it never touches. A pose
-inside a rock it does not name, still closing on it, met a rock its browser
-missed, and the change the rock made to that earlier velocity reaches the hull
-as a `kick`, or, on a contour rail, which the blow ends, as the velocity the new
-epoch starts with. A rock drifting or shoved into a hull carries it along: the
-bounces leave nothing more to resolve, so a named rock moving toward the hull
-allows it the rock's own speed, read from the server's row
-(`tests/server/the-server-never-fights-an-honest-pilot.test.ts`). So a pose that overlaps a rock while claiming a speed its earlier
-velocity could not have reached is refused like any over-speed pose. The
-browser pushes only its own hull out of an overlap, as the server never pushes
-the rock for it, and when it carries a snapshot forward it repeats the same
-`resolvePoseContact` for every pose that snapshot's `ack` has not read yet, so
-the rammer draws the rock where the server is about to put it. A
-pose claiming a bounce off a rock the server does not have, or faster than the
-server's bounce, fails the velocity check like any over-speed pose
-(`tests/server/rams-under-latency-keep-every-pilot-in-step.test.ts`).
-The server ages the knockback a pose flies under by the poses the browser has
-numbered since it began, one for each step it flew and decayed, never by
-`motionTick`: a browser that has just measured its latency stamps its next step
-many ticks on. A lost segment holds every pose behind it, so that count may
-trail server time, by at most `SHIP_CONTACT.MAX_REWIND_TICKS`; displacement
-credit still runs on server time. Travel credited across a hold that its released poses
-have not yet spent stays in a reserve, bounded by one gap's catch-up, for 150 ms
-after it was last earned or drawn on, and a later hold's release keeps it: under
-loss one hold often follows another, and the second releases poses flown during
-the first gap. A pilot who hovers never draws on it, so it expires and cannot be
-spent on a jump (`tests/server/player-motion-cross-real-sockets.test.ts`, and the
-saved replay of a pilot riding a current through lost segments).
+A hull riding a contour rail is judged by its heading, the rail's guidance where
+its step began, and by whether it strays: one off its rail
+(`CONTOUR_LOCK.railTolerance`) must come no further from the rail's height than it
+was at the pose before. How far off the rail it still is proves nothing, since
+the same height is a longer way across flatter ground; how far away a rail may be
+taken is settled once, where the hull takes it.
+
+Each `update` pose may carry `motionTick`, the server tick the browser flew it
+for by its snapshot clock (`src/network/prediction/netClock.ts`); the server
+checks the pose against its rocks as they stand on exactly that tick, and
+refuses a negative or fractional value. Most poses are read between two frames
+and flown for the next, so their rocks are carried one tick on; a late pose has
+them run back, at most `SHIP_CONTACT.MAX_REWIND_TICKS` (the 60 steps a page that
+paints late may owe), and one read earlier still, as when the trip has just got
+shorter, has them carried on, at most the 150 ms jitter window. One tick
+matters: a rock drifting across a hull's path is a few px somewhere else by
+then. A knocked rock sheds speed every tick, so it is run back with that drag
+undone (`driftRock` in `shared/physics/rockStep.ts`): the blow is the one the
+browser felt, never one from the slower rock it has become. A rock that has
+since settled at its drift ceiling no longer says how fast it came and is run
+back at the ceiling, but the course it settled from still counts for how fast a
+bounce may leave the hull (`RockPasts`). A browser measuring its clock afresh,
+as a tab shown again does, stamps the ticks of its old measure until a snapshot
+replaces it, then keeps the trip it knew until a pose is acknowledged. The
+browser runs a rock whose snapshot is newer than the step it is flying back to
+that step the same way. Ship-on-rock contact for a hull its browser flies is
+read from these poses (`ContactCombat.poseContact`): the browser resolves the
+contact with the shared core, names each rock it bounced off since its last pose
+in `bounced` (ids, at most `SHIP_CONTACT.MAX_BOUNCES`) and keeps flying, the
+server repeats it against its own rock with the shared `resolvePoseContact`
+(`shared/physics/shipContact.ts`), at the hull's fitted mass, and only the speed
+the server itself computes for that bounce widens the pose envelope. Every
+contact is resolved from the velocity the server accepted before the pose, never
+from the velocity the pose reports, which is the pilot's own claim. A pose that
+names a rock is the contact its browser resolved, and counts within
+`SHIP_CONTACT.POSE_SKIN` of that rock, since the browser predicted it a few px
+off. The server never infers a bounce from a changed velocity: brakes, a turn
+and a tow cable all slow a hull beside a rock it never touches. A pose inside a
+rock it does not name, still closing on it, met a rock its browser missed, and
+the change the rock made to that earlier velocity reaches the hull as a `kick`,
+or, on a contour rail, which the blow ends, as the velocity the new epoch starts
+with. A browser that has the rock a few px off strikes another side of it than
+the server does, so a named bounce allows the fastest speed any side of the
+server's rock could give that hull (`fastestBounce` in
+`server/core/ContactCombat.ts`), which also covers a rock that carries the hull
+along and leaves the server's own contact nothing to resolve. A browser also
+meets a rock on the course it knew until word of a crewmate's blow to it, or of
+its break, arrives, so a named bounce is judged against those courses too
+(`server/core/RockPasts.ts`), for `SHIP_CONTACT.MAX_REWIND_TICKS` after the rock
+left them (`tests/server/the-server-never-fights-an-honest-pilot.test.ts`). So a
+pose that overlaps a rock while claiming a speed its earlier velocity could not
+have reached is refused like any over-speed pose. The browser pushes only its
+own hull out of an overlap, as the server never pushes the rock for it, and when
+it carries a snapshot forward it repeats the same `resolvePoseContact` for every
+pose that snapshot's `ack` has not read yet, so the rammer draws the rock where
+the server is about to put it. A pose claiming a bounce off a rock the server
+does not have, or faster than the server's bounce, fails the velocity check like
+any over-speed pose
+(`tests/server/rams-under-latency-keep-every-pilot-in-step.test.ts`). The server
+ages the knockback a pose flies under by the poses the browser has numbered
+since it began, one for each step it flew and decayed, never by `motionTick`. A
+bounce comes at the end of its step, so the next step flies it whole and it
+fades from there; a page that opens an epoch or comes back on a new socket flies
+on from the row's velocity the same way. Pose ticks would not do: a browser that
+has just measured its latency stamps its next step many ticks on. A lost segment
+holds every pose behind it, so that count may trail server time for as long as a
+link can hold them; displacement credit still runs on server time.
+Travel credited across a hold that its released poses have not yet spent stays
+in a reserve, bounded by the 6 s a live link can hold them
+(`CONNECTION_STALE_TIMEOUT_MS`), for 150 ms after it was last earned or drawn
+on, and a later hold's release keeps it: under loss one hold often follows
+another, and the second releases poses flown during the first gap. A pilot who
+hovers never draws on it, so it expires and cannot be spent on a jump; nor can a
+silence, since one pose alone spends at most the lead and the 60 steps a page
+flies at once after a stall
+(`tests/server/player-motion-cross-real-sockets.test.ts`, and the saved replay
+of a pilot riding a current through lost segments).
 
 Physical contacts reach clients beside snapshots, not in them. Each 30 Hz
 broadcast drains `GameEngine.impacts` and sends a pilot one
@@ -208,7 +236,8 @@ inside its interest square since the last broadcast. An `ImpactEvent`
 first body to the second, the normal `impulse`, the larger speed change either
 body felt (`speed`, px per tick) and `kinds`, a pair of `rock`, `cargo` or
 `ship`. Towed cargo that smashed itself and what it hit adds `smash: true`; a
-smash is always sent and outranks every other contact in the backlog. Contacts
+smash is always sent and outranks every other contact in the backlog. A meteor that
+burst on a hull adds `meteor: true` (`meteorImpact`, `shared/physics/impact.ts`). Contacts
 too gentle to see (`IMPACT.EVENT_SPEED`) are never queued, and when more than
 `IMPACT.EVENT_BACKLOG` land between broadcasts the strongest are kept.
 `readImpacts` (`shared/physics/impact.ts`) validates the batch; the client warns
@@ -453,8 +482,8 @@ world to four decimal places: asteroid position, velocity and rotation; loot
 position; satellite pickup position, velocity and angle; spider position and
 angle; and projectile
 position, previous position where present, and velocity. Integers and values
-above the safe multiplication cutoff remain exact. Every player field,
-including motion-handoff anchors, remains exact, as do resources, timers,
+above the safe multiplication cutoff remain exact. Every player field
+remains exact, as do resources, timers,
 counters, asteroid geometry/spin rate and unknown fields. This changes neither
 server simulation nor collision authority. Encoder baselines retain the rounded
 wire world so unchanged rounded values need no delta field.
@@ -722,8 +751,9 @@ lock. A rock ends it only with a blow: one rule on both sides
 (`contactEndsRide` in `shared/physics/shipContact.ts`), so a hull the rail is
 already carrying clear of a rock it touches rides on. A blow under protection
 also releases it without removing protected health. Lasers pass through invulnerable hulls without breaking the lock; direct
-crew shots also pass through without contact. Release
-caps velocity back to ordinary contour cruise, except for server-owned knockback.
+crew shots also pass through without contact. A
+release itself changes no speed; the next flight step caps it back to ordinary contour
+cruise, except for server-owned knockback.
 There is no charge, recharge timer, or cooldown; pilots may capture again immediately.
 The browser does not offer a capture that a rock would end within the ride's first 6 frames,
 before the pilot saw it: it flies those frames ahead with the same rail step, rocks and rule.
@@ -758,7 +788,9 @@ the authoritative world must already have its reviewed additive schema activated
 
 Snapshots advertise `cooperativeActive` and an optional `campaign` containing
 nearby hive states, commissioned/cleared identities,
-nearby supply stock, current UTC hazard phase and nearby meteors. Hive and meteor
+nearby supply stock, current UTC hazard phase and nearby meteors. A meteor row carries its
+`id`, `position` and `velocity` (world units a tick); it never turns or slows, so a client
+carries it to its own hull's tick between frames (`src/network/meteorField.ts`). Hive and meteor
 rows are filtered for each recipient's existing world-interest area. Campaign
 objects use ordinary replacement/clear patches. Ship rows carry nullable
 `downedUntil` and `rescue`; identified physical asteroids may carry

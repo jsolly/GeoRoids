@@ -132,7 +132,7 @@ export class RockPulses {
       if (this.pendingImpacts.length >= PENDING_LIMIT) {
         return;
       }
-      if (!impact.kinds.includes('rock')) {
+      if (impact.meteor || !impact.kinds.includes('rock')) {
         continue;
       }
       this.pendingImpacts.push({

@@ -465,6 +465,7 @@ const CUTS: Readonly<Record<number, (cut: RockCutter) => void>> = {
   [ROCK_MINERAL.metal]: cutMetal,
   [ROCK_MINERAL.rubble]: cutRubble,
   [ROCK_MINERAL.crystal]: cutCrystal,
+  [ROCK_MINERAL.slag]: cutRubble,
 };
 
 /** How a height sample came about: outside the rock the height is below zero. `index` is the winning plane. */
@@ -906,9 +907,12 @@ class RockForms {
     });
   }
 
-  /** Cut one more splinter shape, so a mineral's first break need not cut them all: once a frame. */
+  /**
+   * Cut one more splinter shape, so a mineral's first break need not cut them all: once a frame.
+   * A meteor bursts into fire, never into splinters.
+   */
   warmShard(): void {
-    if (this.warmed < ROCK_SHARD_VARIANTS * Object.keys(ROCK_MINERAL).length) {
+    if (this.warmed < ROCK_SHARD_VARIANTS * ROCK_MINERAL.slag) {
       this.shard(Math.floor(this.warmed / ROCK_SHARD_VARIANTS), this.warmed % ROCK_SHARD_VARIANTS);
       this.warmed += 1;
     }

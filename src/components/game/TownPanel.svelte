@@ -1,4 +1,7 @@
 <script lang="ts">
+  import RouteIcon from '@lucide/svelte/icons/route';
+  import StoreIcon from '@lucide/svelte/icons/store';
+  import WrenchIcon from '@lucide/svelte/icons/wrench';
   import { tick } from 'svelte';
   import type { TownStoreView, TownView } from '../../runtime/townStore';
   import type { FurnaceTravelView } from '../../ui/furnaceTravelMap';
@@ -45,18 +48,32 @@
 </script>
 
 <div class="town-panel grid gap-5">
-  <div class="flex flex-wrap justify-between gap-2 text-sm text-muted-foreground">
-    <p>{view.sourceName}</p>
-    <p>Bank {formatPoints(view.bank)} · Settlement level {view.level}</p>
-  </div>
+  <dl class="town-ledger">
+    <div>
+      <dt>Docked at</dt>
+      <dd>{view.sourceName}</dd>
+    </div>
+    <div>
+      <dt>Bank</dt>
+      <dd class="gold">{formatPoints(view.bank)}</dd>
+    </div>
+    <div>
+      <dt>Settlement</dt>
+      <dd>Level {view.level}</dd>
+    </div>
+  </dl>
 
   {#if view.mode === 'entry'}
-    <div class="grid gap-3 sm:grid-cols-3">
-      <Button variant="outline" class="min-h-14" onclick={() => onmode('store')}>Store</Button>
-      <Button variant="outline" class="min-h-14" onclick={() => onmode('travel')}>
-        Fast Travel
+    <div class="grid grid-cols-3 gap-3">
+      <Button variant="outline" class="hud-key town-door" onclick={() => onmode('store')}>
+        <StoreIcon aria-hidden="true" />Store
       </Button>
-      <Button id="town-hangar" variant="outline" class="min-h-14" onclick={onhangar}>Hangar</Button>
+      <Button variant="outline" class="hud-key town-door" onclick={() => onmode('travel')}>
+        <RouteIcon aria-hidden="true" />Fast Travel
+      </Button>
+      <Button id="town-hangar" variant="outline" class="hud-key town-door" onclick={onhangar}>
+        <WrenchIcon aria-hidden="true" />Hangar
+      </Button>
     </div>
   {:else if view.mode === 'store'}
     <p class="text-sm leading-relaxed text-muted-foreground">
@@ -64,9 +81,7 @@
     </p>
     <ul class="grid gap-3">
       {#each view.offers as offer (offer.id)}
-        <li
-          class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border p-3"
-        >
+        <li class="town-offer flex flex-wrap items-center justify-between gap-3 p-3">
           <div class="min-w-0">
             <p class="text-sm font-medium">{offer.name}</p>
             <p id={`town-price-${offer.id}`} class="text-xs leading-relaxed text-muted-foreground">
@@ -75,7 +90,7 @@
           </div>
           <Button
             variant="outline"
-            class="min-h-11 whitespace-normal"
+            class="hud-key min-h-11 whitespace-normal"
             data-town-offer={offer.id}
             aria-describedby={`town-price-${offer.id}`}
             disabled={!offer.available || offer.owned || offer.locked}
@@ -105,14 +120,14 @@
   {/if}
 
   {#if view.atTown && view.mode !== 'entry'}
-    <Button variant="outline" class="min-h-11" onclick={() => onmode('entry')}>
+    <Button variant="outline" class="hud-key min-h-11" onclick={() => onmode('entry')}>
       Back to Town Square
     </Button>
   {/if}
   <p role="status" aria-live="polite" aria-atomic="true" class="text-sm text-muted-foreground">
     {view.status}
   </p>
-  <Button bind:ref={returnButton} class="min-h-11 w-full" onclick={onclose}>
+  <Button bind:ref={returnButton} class="town-leave min-h-12 w-full" onclick={onclose}>
     Return to flight
   </Button>
 </div>
@@ -120,5 +135,57 @@
 <style>
   .town-panel {
     font-family: var(--font-sans);
+  }
+  /* Where you are, what the crew has banked and how far the settlement has come. */
+  .town-ledger {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: 4px 28px;
+    padding: 12px 0;
+    border-block: 1px solid rgb(148 163 184 / 24%);
+  }
+  .town-ledger dt {
+    color: #9fb0c8;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+  }
+  .town-ledger dd {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+  .town-ledger .gold {
+    color: #fcd34d;
+  }
+  /* The three doors of the square: an icon over a word, large enough for a thumb. */
+  .town-panel :global(.town-door) {
+    display: grid;
+    gap: 10px;
+    place-content: center;
+    justify-items: center;
+    height: 96px;
+    padding: 0 4px;
+    font-size: 15px;
+    font-weight: 700;
+  }
+  .town-panel :global(.town-door svg) {
+    width: 28px;
+    height: 28px;
+    color: #5eead4;
+  }
+  .town-offer {
+    border-bottom: 1px solid rgb(148 163 184 / 20%);
+  }
+  .town-panel :global(.town-leave) {
+    border-radius: 6px;
+    background: linear-gradient(180deg, #7ff0de, #2fb8a8);
+    color: #04201d;
+    font-size: 15px;
+    font-weight: 700;
+  }
+  .town-panel :global(.town-leave:hover) {
+    background: linear-gradient(180deg, #a5f7ea, #3fcbba);
   }
 </style>

@@ -2,27 +2,23 @@ import { eventIcon } from './hudIcons';
 import type { HudLayout } from './hudLayout';
 import { HULL_CRITICAL, type HudPilot, hullInk } from './hudModel';
 import type { HudMotion } from './hudMotion';
-import { drawValue, HUD_INK, type HudRect, paintPanel, segmentedBar, valueFont } from './hudStyle';
+import { drawValue, HUD_INK, type HudRect, paintPanel, segmentedBar } from './hudStyle';
 
-/** The call-out stays this long after the last hit; a critical hull keeps it up. */
-const HOLD_MS = 2600;
 const SLAM_MS = 170;
 const SHAKE_MS = 300;
 const FADE_MS = 320;
-/** Hits closer together than this add into one figure. */
-const MERGE_MS = 900;
 
 /**
- * The hull call-out: the moment you are hurt, a lit plate slams in at the top centre with what the
- * blow cost, a wide segmented gauge that burns away the lost cells, and the hull that is left as
- * one large figure. It leaves once the hits stop, except while the hull is critical, when it stays
- * and breathes. Its glass clears over a threat like any other panel.
+ * The hull call-out: one more blow and the ship is down. It slams a lit plate in at the top centre
+ * with a wide gauge and the hull that is left as one large figure, and stays, breathing, until the
+ * hull is patched. Lighter damage never opens it: the ship's own ring, its thrown figure and the
+ * pilot panel already say it. The call before a crash (`IncomingAlert`) takes the same place and
+ * always wins it. Its glass clears over a threat like any other panel.
  */
 export class HullAlert {
   private health = Number.NaN;
   private shownAt = Number.NaN;
   private hitAt = Number.NEGATIVE_INFINITY;
-  private lost = 0;
   private leavingAt = Number.NaN;
   private readonly rect: HudRect = { x: 0, y: 0, width: 0, height: 0 };
 
@@ -33,12 +29,10 @@ export class HullAlert {
       return;
     }
     if (pilot.health < this.health) {
-      const cost = this.health - pilot.health;
-      this.lost = now - this.hitAt < MERGE_MS ? this.lost + cost : cost;
       this.hitAt = now;
     }
     this.health = pilot.health;
-    const wanted = now - this.hitAt < HOLD_MS || pilot.health / pilot.maxHealth < HULL_CRITICAL;
+    const wanted = pilot.health / pilot.maxHealth < HULL_CRITICAL;
     if (wanted) {
       if (Number.isNaN(this.shownAt)) {
         this.shownAt = now;
@@ -65,45 +59,36 @@ export class HullAlert {
     return Math.min(1, (now - this.shownAt) / SLAM_MS);
   }
 
-  /** Where the plate sits: top centre on desktop, the full width under the phone's top band. */
-  place(layout: HudLayout, viewportWidth: number): HudRect {
+  place({ callout, compact }: HudLayout): HudRect {
     const { rect } = this;
-    if (layout.compact) {
-      rect.x = layout.pilot.x;
-      rect.width = viewportWidth - layout.pilot.x - layout.padRight;
-      rect.y = layout.topClusterBottom + 8;
-      rect.height = 50;
-    } else {
-      rect.width = Math.min(400, layout.event.maxWidth);
-      rect.x = Math.round(layout.event.centerX - rect.width / 2);
-      rect.y = layout.event.y - 18;
-      rect.height = 62;
-    }
+    rect.width = Math.min(400, callout.maxWidth);
+    rect.x = Math.round(callout.centerX - rect.width / 2);
+    rect.y = callout.y;
+    rect.height = compact ? 50 : 62;
     return rect;
   }
 
   draw(
     ctx: CanvasRenderingContext2D,
     layout: HudLayout,
-    viewportWidth: number,
     pilot: HudPilot,
     motion: HudMotion,
     /** Off with the Motion switch or the system's reduced motion: the plate fades in, still. */
     moves: boolean,
     clear: number,
+    /** 0..1 how far the call before a crash has taken the place over. */
+    yielded: number,
     now: number
   ): void {
-    const presence = this.presence(now);
+    const presence = this.presence(now) * (1 - yielded);
     if (presence <= 0) {
       return;
     }
-    const rect = this.place(layout, viewportWidth);
+    const rect = this.place(layout);
     const { compact } = layout;
     const ratio = pilot.health / pilot.maxHealth;
-    const critical = ratio < HULL_CRITICAL;
     const age = now - this.hitAt;
-    const recent = age >= 0 && age < HOLD_MS;
-    const breath = critical ? 0.5 + 0.5 * Math.sin(now / 140) : 0;
+    const breath = 0.5 + 0.5 * Math.sin(now / 140);
     const heat = age >= 0 && age < 900 ? 1 - age / 900 : 0;
     const cx = rect.x + rect.width / 2;
     const cy = rect.y + rect.height / 2;
@@ -120,7 +105,7 @@ export class HullAlert {
     paintPanel(ctx, rect, {
       rim: HUD_INK.danger,
       cut: compact ? 10 : 14,
-      alert: Math.max(0.35, heat, critical ? 0.4 + 0.4 * breath : 0),
+      alert: Math.max(heat, 0.4 + 0.4 * breath),
       clear,
       sweep: motion.hitSweep(now),
       sweepInk: '#FFF1F2',
@@ -130,7 +115,6 @@ export class HullAlert {
     const iconR = compact ? 9 : 11;
     const topY = rect.y + (compact ? 17 : 21);
     const ink = hullInk(ratio);
-    const alarm = critical ? HUD_INK.danger : '#FFE4E6';
     eventIcon(ctx, 'hull', rect.x + pad + iconR, topY, iconR * 0.8, HUD_INK.danger);
 
     // What is left, as one large figure at the right of both rows.
@@ -149,14 +133,7 @@ export class HullAlert {
 
     const textX = rect.x + pad + iconR * 2 + 8;
     const titlePx = compact ? 14.5 : 18;
-    const title = critical ? 'HULL CRITICAL' : 'HULL HIT';
-    const titleWidth = drawValue(ctx, title, textX, topY, titlePx, alarm, 'left', 800);
-    if (recent && this.lost >= 1) {
-      const lost = `−${Math.round(this.lost)}`;
-      ctx.font = valueFont(titlePx, 800);
-      ctx.fillStyle = '#FF5C77';
-      ctx.fillText(lost, textX + titleWidth + 9, topY);
-    }
+    drawValue(ctx, 'HULL CRITICAL', textX, topY, titlePx, HUD_INK.danger, 'left', 800);
 
     const barH = compact ? 10 : 13;
     segmentedBar(
@@ -182,7 +159,6 @@ export class HullAlert {
     this.health = Number.NaN;
     this.shownAt = Number.NaN;
     this.hitAt = Number.NEGATIVE_INFINITY;
-    this.lost = 0;
     this.leavingAt = Number.NaN;
   }
 }

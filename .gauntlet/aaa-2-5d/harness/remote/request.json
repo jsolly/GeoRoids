@@ -1,38 +1,15 @@
 {
-  "kind": "play",
+  "kind": "run",
   "jobs": [
     {
-      "id": "play",
+      "id": "command-desk",
+      "case": "desk",
       "runner": "macos-15",
-      "minutes": 15
+      "minutes": 60
     }
   ],
-  "port": null,
-  "stackArgs": [],
-  "command": "'node' 'run.mjs' 'ablate1'",
-  "askedAt": 1798065449205,
-  "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/speed-draw/bench",
-    "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/speed-draw/bench",
-      "/tmp/claude-0/s/855914813762/scratchpad/speed-draw/bench/jobs",
-      "/tmp/claude-0/s/855914813762/scratchpad/speed-draw/bench/out",
-      "/tmp/claude-0/s/855914813762/scratchpad/speed-draw/bench/out/smoke"
-    ],
-    "links": [
-      [
-        "/home/user/GeoRoids",
-        "."
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ]
-    ]
-  },
-  "target": "19db32007b54ade1619b63b4c1523060bf3bd7ec"
+  "collect": "times",
+  "command": "bash \"$HARNESS_DIR/verify-job.sh\" \"$REMOTE_CASE\"",
+  "askedAt": 1798065478905,
+  "target": "1d82fe7caf3632046db421050f1ec0704e0cb09b"
 }

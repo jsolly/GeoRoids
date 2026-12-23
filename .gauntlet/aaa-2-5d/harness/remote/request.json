@@ -2,39 +2,21 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-phone-smash-crew",
-      "case": "phone-smash-crew",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 50
+      "id": "command-a",
+      "case": "a",
+      "runner": "macos-15",
+      "minutes": 40
     },
     {
-      "id": "command-phone-tow-crew",
-      "case": "phone-tow-crew",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 50
-    },
-    {
-      "id": "command-phone-deliver-crew",
-      "case": "phone-deliver-crew",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 50
-    },
-    {
-      "id": "command-desktop-smash-crew",
-      "case": "desktop-smash-crew",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 50
-    },
-    {
-      "id": "command-desktop-deliver-crew",
-      "case": "desktop-deliver-crew",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 50
+      "id": "command-b",
+      "case": "b",
+      "runner": "macos-15",
+      "minutes": 40
     }
   ],
   "stack": false,
   "stackArgs": [],
-  "collect": "sout",
-  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-}",
-  "target": "fc834490a6943351e36d3e0a540990ed4a32073d with uncommitted edits"
+  "collect": "shots",
+  "command": "node \"$HARNESS_DIR/stepped.mjs\" --out shots --scenarios fly-turns,smash,take-damage --profiles desktop,phone",
+  "target": "ff14c79e3d61599e8d64e1bc06256c4523b6a5a6"
 }

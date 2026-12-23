@@ -167,15 +167,6 @@ function haulScene(layout, cargo, extra = []) {
 }
 
 /**
- * A rock a wingman mines for the whole clip without breaking it. It has to be metal: any other
- * mineral below the colossal size (90) breaks on its first bolt, whatever its health
- * (`takesManyLaserHits` in shared/asteroidScale.ts).
- */
-function wingRock(name, at, look = 0) {
-  return { name, material: 'metal', size: 26, look, health: 100_000, at };
-}
-
-/**
  * A miner at rest with its rock ahead, inside shooting range, and each wingman abreast of it
  * with a rock of its own straight ahead: their bolts fly parallel to the miner's, and their
  * rocks are too tough to break, so no debris reaches the miner's rock.
@@ -188,8 +179,15 @@ function mineScene(layout, ore) {
     wingmen: [layout.at(0, lane), layout.at(0, -lane)],
     rocks: [
       { name: 'ore', ...ore, at: layout.at(ahead) },
-      wingRock('left-wing', layout.at(ahead, lane)),
-      wingRock('right-wing', layout.at(ahead, -lane), 2),
+      { name: 'left-wing', material: 'ice', size: 26, health: 100_000, at: layout.at(ahead, lane) },
+      {
+        name: 'right-wing',
+        material: 'rubble',
+        size: 26,
+        look: 2,
+        health: 100_000,
+        at: layout.at(ahead, -lane),
+      },
     ],
   };
 }
@@ -367,6 +365,21 @@ export const scenarios = {
           { atMs: 2500, name: 'cruise-a' },
           { atMs: 6000, name: 'cruise-b' },
         ],
+      },
+    ],
+  },
+
+  satellite: {
+    description: 'Free flight with a satellite of your own in orbit, chiming once a lap (2.3 s).',
+    observerKit: 'scout',
+    pilots: 1,
+    stage: (layout) => ({ ...flightScene(layout, { ringRadius: 640 }), satellite: true }),
+    steps: [
+      {
+        action: 'cruise',
+        ms: 9000,
+        radius: 320,
+        captures: [{ atMs: 2500, name: 'orbit' }],
       },
     ],
   },
@@ -708,18 +721,29 @@ function withCrew(name) {
     crewVariant: true,
     stage: (layout) => {
       const scene = solo.stage(layout);
-      // From where the observer starts: `deliver` lays itself out from Town Square.
-      const beside = layoutFor(layout.profile, scene.observer);
       const lane = layout.profile.touch ? 150 : 260;
       const back = -180;
       const ahead = back + 26 + layout.profile.standoff + 20;
       return {
         ...scene,
-        wingmen: [beside.at(back, lane), beside.at(back, -lane)],
+        wingmen: [layout.at(back, lane), layout.at(back, -lane)],
         rocks: [
           ...scene.rocks,
-          wingRock('left-wing', beside.at(ahead, lane)),
-          wingRock('right-wing', beside.at(ahead, -lane), 2),
+          {
+            name: 'left-wing',
+            material: 'ice',
+            size: 26,
+            health: 100_000,
+            at: layout.at(ahead, lane),
+          },
+          {
+            name: 'right-wing',
+            material: 'rubble',
+            size: 26,
+            look: 2,
+            health: 100_000,
+            at: layout.at(ahead, -lane),
+          },
         ],
       };
     },

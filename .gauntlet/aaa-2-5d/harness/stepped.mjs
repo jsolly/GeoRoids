@@ -49,6 +49,7 @@ import { readGameState } from './probe.mjs';
 import { layoutFor, STAGE_ORIGIN, scenarios } from './scenarios.mjs';
 import { Session } from './session.mjs';
 import { DEFAULT_CHECKOUT, DEFAULT_SEED } from './stack.mjs';
+import { installSteppedAudio, readSteppedAudio, sliceSound, writeWav } from './stepped-audio.mjs';
 import { note, SteppedClock, steppedPage, steppedSession } from './stepped-clock.mjs';
 import { installPageClock } from './stepped-page.mjs';
 import {
@@ -71,12 +72,6 @@ const FPS = 60;
 const EPOCH = Date.UTC(2026, 0, 1);
 /** Sound the page can hold: the join, the staging and the longest scenario fit well inside it. */
 const AUDIO_SECONDS = 240;
-/**
- * A screen shows a frame about one frame after the game draws it, and the game holds a hit's
- * sound for that (`framePresentationDelay` in src/audio/worldSounds.ts). A recorded frame is
- * seen at once, so the clip's sound is taken this many frames later than its picture.
- */
-const SCREEN_LAG_FRAMES = 1;
 /** Longest a page may take to load before its first frame, in real time. */
 const LOAD_MS = 120_000;
 const RAW_FPS = ['-framerate', String(FPS)];
@@ -127,9 +122,9 @@ class SteppedPilot extends Pilot {
       fps: FPS,
       seed: Number(this.tag) * 7919,
       tag: this.tag,
-      audioSeconds: AUDIO_SECONDS,
       draws: recorded,
     });
+    await this.context.addInitScript(installSteppedAudio, { maxSeconds: AUDIO_SECONDS });
     if (recorded) {
       await this.context.addInitScript(installCueLog);
       await this.context.addInitScript(`window.__readGameState = ${readGameState}`);
@@ -323,22 +318,12 @@ function readFrame() {
         of.set(bolt, window.__boltIds.next++);
       }
       if (bolt.explodeTime === 0) {
-        bolts.push([of.get(bolt), bolt.position.x, bolt.position.y, bolt.serverId ?? null]);
+        bolts.push([of.get(bolt), bolt.position.x, bolt.position.y]);
       }
     }
   }
-  if (network?.netClock && !window.__heard) {
-    window.__heard = [];
-    const clock = network.netClock;
-    const note = clock.noteSnapshot.bind(clock);
-    clock.noteSnapshot = (tick, ack) => {
-      window.__heard.push(tick);
-      note(tick, ack);
-    };
-  }
   return (
     state && {
-      heard: window.__heard?.splice(0),
       ship: [state.ship.x, state.ship.y, state.ship.angle, state.ship.health],
       players: state.players.map(({ name, x, y }) => [name, x, y]),
       rocks: state.rocks.map(({ id, x, y, health }) => [id, x, y, health]),
@@ -346,32 +331,6 @@ function readFrame() {
       clientTick: network?.netClock?.frame ?? null,
       cues: window.__harnessCues?.cues.length ?? 0,
     }
-  );
-}
-
-/**
- * How each rock the wingmen were given to mine fared: the hits it took, the frames (counted from
- * the clip's start) of the first and last, the longest wait between two, and when it broke.
- */
-function readCrewMining(frames, steps) {
-  const targets = new Set(steps.flatMap((step) => (step.fire === true ? step.targets : []) ?? []));
-  return Object.fromEntries(
-    [...targets].map((name) => {
-      const health = frames.map((frame) => frame.staged[name]);
-      const hits = health.flatMap((now, at) => (at > 0 && now < health[at - 1] ? [at] : []));
-      const gaps = hits.slice(1).map((at, index) => at - hits[index]);
-      const broke = health.indexOf(undefined);
-      return [
-        name,
-        {
-          hits: hits.length,
-          firstHit: hits[0] ?? null,
-          lastHit: hits.at(-1) ?? null,
-          longestWait: Math.max(0, ...gaps),
-          broke: broke < 0 ? null : broke,
-        },
-      ];
-    })
   );
 }
 
@@ -470,7 +429,7 @@ class Recorder {
       return false;
     }
     this.firstFrame ??= frame;
-    this.frames.push({ frame, gameTime: world.gameTime, staged: world.staged, ...state });
+    this.frames.push({ frame, gameTime: world.gameTime, ...state });
     this.costs.push({
       inClip,
       total: performance.now() - started,
@@ -518,28 +477,24 @@ class Recorder {
     if (code !== 0) {
       throw new Error(`ffmpeg exited ${code}`);
     }
-    const from = (this.firstFrame + SCREEN_LAG_FRAMES) / FPS;
+    const from = this.firstFrame / FPS;
     const seconds = this.frames.length / FPS;
     // The sound of the last frame's screen time is rendered by one more frame.
-    await this.observer.play(this.clock.frame + SCREEN_LAG_FRAMES + 1, 0);
-    const sound = await this.observer.realPage.evaluate(
-      ([start, end]) => window.__stepped.takeSound(start, end),
-      [from, from + seconds]
-    );
-    const samples = Buffer.from(sound.base64, 'base64');
-    const pcm = join(this.dir, 'sound.pcm');
-    writeFileSync(pcm, samples);
-    const input = ['-f', 's16le', '-ar', String(sound.rate), '-ac', '2', '-i', pcm];
+    await this.observer.play(this.clock.frame + 1, 0);
+    const sound = sliceSound(await readSteppedAudio(this.observer.realPage), from, from + seconds);
+    // The samples as rendered, 32-bit float: AAC hides which ones two takes disagree on.
+    const wav = clip.replace(/\.mp4$/u, '.wav');
+    writeWav(wav, sound);
     const quiet = ['-y', '-hide_banner', '-loglevel', 'error'];
-    // The samples as rendered: AAC hides which ones two takes disagree on.
-    run('ffmpeg', [...quiet, ...input, clip.replace(/\.mp4$/u, '.wav')]);
-    const encoding = ['-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-map_metadata', '-1'];
+    const encoding = ['-c:v', 'copy', '-c:a', 'aac', '-b:a', '320k', '-map_metadata', '-1'];
     run('ffmpeg', [
-      ...[...quiet, '-i', this.video, ...input],
+      ...[...quiet, '-i', this.video, '-i', wav],
       ...['-map', '0:v', '-map', '1:a', ...encoding, '-movflags', '+faststart', clip],
     ]);
+    const { samples } = sound;
+    const hash = sha(Buffer.from(samples.buffer, samples.byteOffset, samples.byteLength));
     const startEpoch = EPOCH + from * 1000;
-    return { seconds, frames: this.frames.length, startEpoch, samples: sha(samples) };
+    return { seconds, frames: this.frames.length, startEpoch, samples: hash };
   }
 }
 
@@ -695,7 +650,6 @@ async function finishReport({ name, clipsDir, session, recorder, report }) {
     bytes: statSync(clip).size,
     decoded: decodedHashes(clip),
     motion: readMotion(recorder.frames),
-    crewMining: readCrewMining(recorder.frames, scenarios[name].steps),
     audio,
     cues: cues.cues.length,
   };

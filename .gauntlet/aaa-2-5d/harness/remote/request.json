@@ -1,23 +1,15 @@
 {
-  "kind": "capture",
+  "kind": "run",
   "jobs": [
     {
-      "id": "desktop-hud-spawn-field",
-      "profile": "desktop",
-      "scenario": "hud-spawn-field",
-      "runner": "macos-15",
-      "minutes": 15
-    },
-    {
-      "id": "phone-hud-spawn-field",
-      "profile": "phone",
-      "scenario": "hud-spawn-field",
-      "runner": "macos-15",
+      "id": "command",
+      "runner": "ubuntu-24.04",
       "minutes": 15
     }
   ],
+  "stack": true,
   "stackArgs": [],
-  "captureArgs": [],
-  "drawCrew": false,
-  "target": "7e845d7974c5878e02b5b20de4b48538d58db225"
+  "collect": "shots",
+  "command": "true",
+  "target": "c7e61f264ab38d4f79645d7c10a7c916516646d3 with uncommitted edits"
 }

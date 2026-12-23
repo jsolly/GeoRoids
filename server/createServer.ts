@@ -732,3 +732,5 @@ export function createServerInstance(options: CreateServerOptions = {}) {
     close,
   };
 }
+
+throw new Error('deliberate boot crash: proof for the recorder');

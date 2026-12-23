@@ -7,6 +7,7 @@ import { cpus, loadavg } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import process from 'node:process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { harnessStateRoot } from '../util.mjs';
 import { pictureRate } from './picture.mjs';
 import { soundLag } from './sound-lag.mjs';
 
@@ -23,12 +24,27 @@ if (job === undefined) {
 const out = resolve(process.env.REMOTE_OUT);
 const logs = join(out, 'remote-logs');
 mkdirSync(logs, { recursive: true });
+const stackLogs = join(logs, job.id);
+// GitHub's own limit is later (SPARE_MINUTES in remote.mjs): past that one no file comes back.
+const deadline = Date.now() + job.minutes * 60_000;
 
-function tool(name, args, nodeArgs = []) {
-  return spawnSync(process.execPath, [...nodeArgs, join(HARNESS, `${name}.mjs`), ...args], {
+/** Run a command, killed outright at the job's limit so what it has written can still be sent. */
+function limited(name, args, options) {
+  const ran = spawnSync(name, args, {
     cwd: ROOT,
     stdio: 'inherit',
+    timeout: Math.max(1, deadline - Date.now()),
+    killSignal: 'SIGKILL',
+    ...options,
   });
+  if (ran.error?.code === 'ETIMEDOUT') {
+    throw new Error(`Stopped at the job's limit of ${job.minutes} minutes (--minutes)`);
+  }
+  return ran;
+}
+
+function tool(name, args, nodeArgs = []) {
+  return limited(process.execPath, [...nodeArgs, join(HARNESS, `${name}.mjs`), ...args]);
 }
 
 function startStack() {
@@ -45,16 +61,35 @@ function startStack() {
   }
 }
 
-/** Stop the stack and keep its client and server logs. */
+/** Stop the stack and keep its client and server logs, also those of one that never came up. */
 function stopStack() {
-  const stopped = spawnSync(
-    process.execPath,
-    [join(HARNESS, 'stack.mjs'), 'stop', '--client-port', PORT],
-    { cwd: ROOT, encoding: 'utf8' }
-  );
-  const from = /"logs": "([^"]+)"/u.exec(stopped.stdout ?? '')?.[1];
-  if (from !== undefined && existsSync(from)) {
-    cpSync(from, join(logs, job.id), { recursive: true });
+  spawnSync(process.execPath, [join(HARNESS, 'stack.mjs'), 'stop', '--client-port', PORT], {
+    cwd: ROOT,
+    stdio: 'ignore',
+  });
+  const state = join(harnessStateRoot(), `stack-${PORT}`);
+  for (const name of existsSync(state) ? readdirSync(state) : []) {
+    if (name.startsWith('logs-')) {
+      cpSync(join(state, name), stackLogs, { recursive: true });
+    }
+  }
+}
+
+/** Do the work beside a running stack, whose logs are kept however either of them ends. */
+function withStack(work) {
+  try {
+    startStack();
+    return work();
+  } finally {
+    stopStack();
+  }
+}
+
+function printServerLog() {
+  const file = join(stackLogs, 'server.log');
+  if (existsSync(file)) {
+    const end = readFileSync(file, 'utf8').trimEnd().split('\n').slice(-30).join('\n');
+    process.stderr.write(`--- end of server.log\n${end}\n---\n`);
   }
 }
 
@@ -68,23 +103,23 @@ function machine() {
 }
 
 function capture() {
-  startStack();
-  const ran = tool(
-    'capture',
-    [
-      '--client-port',
-      PORT,
-      '--out',
-      out,
-      '--profiles',
-      job.profile,
-      '--scenarios',
-      job.scenario,
-      ...request.captureArgs,
-    ],
-    request.drawCrew ? [] : ['--import', pathToFileURL(join(HERE, 'undrawn-crew.mjs')).href]
+  const ran = withStack(() =>
+    tool(
+      'capture',
+      [
+        '--client-port',
+        PORT,
+        '--out',
+        out,
+        '--profiles',
+        job.profile,
+        '--scenarios',
+        job.scenario,
+        ...request.captureArgs,
+      ],
+      request.drawCrew ? [] : ['--import', pathToFileURL(join(HERE, 'undrawn-crew.mjs')).href]
+    )
   );
-  stopStack();
   const file = join(out, 'summary.json');
   if (ran.status !== 0 || !existsSync(file)) {
     throw new Error(`capture.mjs exited ${ran.status}`);
@@ -107,26 +142,8 @@ function capture() {
   }
 }
 
-function command() {
-  if (request.stack) {
-    startStack();
-  }
-  const collect = resolve(ROOT, request.collect);
-  const ran = spawnSync('bash', ['-c', request.command], {
-    cwd: ROOT,
-    stdio: 'inherit',
-    env: {
-      ...process.env,
-      REMOTE_COLLECT: collect,
-      REMOTE_CASE: job.case ?? '',
-      HARNESS_DIR: HARNESS,
-      HARNESS_CLIENT_PORT: PORT,
-      HARNESS_BASE_URL: `http://127.0.0.1:${PORT}/`,
-    },
-  });
-  if (request.stack) {
-    stopStack();
-  }
+/** Copy what the command left in --collect to where its case's files go. */
+function keepCollected(collect) {
   const into = job.case === undefined ? out : join(out, job.case);
   if (existsSync(collect)) {
     mkdirSync(into, { recursive: true });
@@ -135,6 +152,27 @@ function command() {
     }
   } else {
     process.stderr.write(`The command wrote no ${request.collect}\n`);
+  }
+}
+
+function command() {
+  const collect = resolve(ROOT, request.collect);
+  const work = () =>
+    limited('bash', ['-c', request.command], {
+      env: {
+        ...process.env,
+        REMOTE_COLLECT: collect,
+        REMOTE_CASE: job.case ?? '',
+        HARNESS_DIR: HARNESS,
+        HARNESS_CLIENT_PORT: PORT,
+        HARNESS_BASE_URL: `http://127.0.0.1:${PORT}/`,
+      },
+    });
+  let ran;
+  try {
+    ran = request.stack ? withStack(work) : work();
+  } finally {
+    keepCollected(collect);
   }
   if (ran.status !== 0) {
     throw new Error(`The command exited ${ran.status ?? ran.signal}`);
@@ -151,6 +189,7 @@ try {
     command();
   }
 } catch (error) {
+  printServerLog();
   // Without a stack trace, which would push the tool's own last words out of the reported tail.
   process.stderr.write(`${error.message}\n`);
   process.exitCode = 1;

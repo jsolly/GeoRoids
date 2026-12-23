@@ -9,7 +9,7 @@
   ],
   "collect": "times",
   "command": "node \"$HARNESS_DIR/frame-times.mjs\" --new . --old \"$BESIDE_DIR\" --out times",
-  "askedAt": 1798067825736,
-  "target": "f41b031025c80a01fc0875931da956d1b6c055b2",
+  "askedAt": 1798067830750,
+  "target": "f41b031025c80a01fc0875931da956d1b6c055b2 with uncommitted edits",
   "beside": "f41b031025c80a01fc0875931da956d1b6c055b2"
 }

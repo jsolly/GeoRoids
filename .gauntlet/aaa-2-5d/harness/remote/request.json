@@ -2,21 +2,21 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-desktop-x-smash-x-10-x-1",
-      "case": "desktop-x-smash-x-10-x-1",
-      "runner": "macos-15",
+      "id": "command-phone-x-smash-x-3-x-1",
+      "case": "phone-x-smash-x-3-x-1",
+      "runner": "ubuntu-24.04-arm",
       "minutes": 30
     },
     {
-      "id": "command-phone-x-mine-x-3-x-3",
-      "case": "phone-x-mine-x-3-x-3",
-      "runner": "macos-15",
+      "id": "command-desktop-x-title-screen-x-2-x-2",
+      "case": "desktop-x-title-screen-x-2-x-2",
+      "runner": "ubuntu-24.04-arm",
       "minutes": 30
     },
     {
-      "id": "command-desktop-x-satellite-x-2-x-3",
-      "case": "desktop-x-satellite-x-2-x-3",
-      "runner": "macos-15",
+      "id": "command-desktop-x-fly-turns-x-2-x-1",
+      "case": "desktop-x-fly-turns-x-2-x-1",
+      "runner": "ubuntu-24.04-arm",
       "minutes": 30
     }
   ],

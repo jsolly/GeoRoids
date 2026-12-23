@@ -967,3 +967,29 @@ test('Two pilots who meet one boulder in the same second, before either hears of
     }
   }
 });
+
+test('A parked pilot a knocked boulder drifts into as it slows to the belt’s pace keeps their own controls', async () => {
+  // The boulder meets the page still faster than the belt drifts. By the time word of that bounce
+  // crosses 150 ms of connection, the server's boulder has slowed to the belt's own pace.
+  const world = await testWorld({
+    seed: 61,
+    scene: {
+      pilots: [{ name: 'Scout', kit: 'scout', at: FIELD }],
+      rocks: [
+        {
+          id: 'boulder',
+          material: 'metal',
+          size: 30,
+          at: { x: FIELD.x - 88, y: FIELD.y },
+          velocity: { x: 3, y: 0 },
+        },
+      ],
+      joinProtection: false,
+    },
+  });
+  const scout = world.pilot('Scout');
+  const client = new PredictingClient(scout, await scout.frame(), ONE_WAY_FRAMES);
+  await flyTogether(world, [client], 100, () => hold);
+  expect(client.diagnostics.report().localContacts).toBeGreaterThan(0);
+  expect(client.epochs.size).toBe(1);
+});

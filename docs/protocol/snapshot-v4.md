@@ -153,7 +153,9 @@ a rock drifting across a hull's path is a few px somewhere else by then. A knock
 tick, so it is run back with that drag undone (`driftRock` in
 `shared/physics/rockStep.ts`): the blow is the one the browser felt, never one
 from the slower rock it has become. A rock that has since settled at its drift
-ceiling no longer says how fast it came, and is run back at the ceiling. A
+ceiling no longer says how fast it came and is run back at the ceiling, but the
+course it settled from still counts for how fast a bounce may leave the hull
+(`RockPasts`). A
 browser measuring its clock afresh, as a tab shown again does, stamps the ticks
 of its old measure until a snapshot replaces it, then keeps the trip it knew
 until a pose is acknowledged. The browser runs a rock whose

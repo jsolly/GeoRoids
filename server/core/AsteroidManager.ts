@@ -7,7 +7,7 @@ import { DAMAGE, GAME, ROID } from '../../shared/constants/gameplay';
 import { oreResource } from '../../shared/economy';
 import { FurnaceField } from '../../shared/furnaceField';
 import { ActiveBodySet } from '../../shared/physics/activeBodies';
-import { asteroidBodyInto, PHYSICS } from '../../shared/physics/body';
+import { asteroidBodyInto, justSettled, PHYSICS } from '../../shared/physics/body';
 import type { ContactResult } from '../../shared/physics/contact';
 import { FRAGMENT, isRockFragment } from '../../shared/physics/fragments';
 import { stepRockMotion } from '../../shared/physics/rockStep';
@@ -377,7 +377,11 @@ export class AsteroidManager {
       const previous = captureMotion
         ? { ...asteroid.position, rotation: asteroid.rotation }
         : undefined;
-      fastestSq = Math.max(fastestSq, stepRockMotion(asteroid, asteroid.size, this.furnaces));
+      const cameAtSq = stepRockMotion(asteroid, asteroid.size, this.furnaces);
+      fastestSq = Math.max(fastestSq, cameAtSq);
+      if (justSettled(asteroid, cameAtSq)) {
+        this.pasts.settled(asteroid, Math.sqrt(cameAtSq));
+      }
       // The pass already touches every boost, so it backstops the set for
       // free: a row armed in place is tracked within one frame of play.
       if (asteroid.boost) {

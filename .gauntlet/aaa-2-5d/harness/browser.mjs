@@ -79,9 +79,9 @@ export function loadPlaywright() {
   );
 }
 
-export async function launchBrowser({ headed = false } = {}) {
+export async function launchBrowser({ headed = false, args = [] } = {}) {
   const { chromium, source, version } = loadPlaywright();
-  const browser = await chromium.launch({ headless: !headed, args: CHROMIUM_ARGS });
+  const browser = await chromium.launch({ headless: !headed, args: [...CHROMIUM_ARGS, ...args] });
   return {
     browser,
     executablePath: chromium.executablePath(),
@@ -533,6 +533,9 @@ export async function openPage(browser, profile, { videoDir, storageKey } = {}) 
   await context.addInitScript(installCueLog);
   await context.addInitScript(installFrameRecorder);
   await context.addInitScript(installEventLog, WATCHED_EVENTS);
+  if (profile.initScript) {
+    await context.addInitScript(profile.initScript);
+  }
   const before = Date.now();
   const page = await context.newPage();
   const after = Date.now();

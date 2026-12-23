@@ -18,6 +18,12 @@ export class Session {
    * @param {string[]} options.wingmanKits kits cycled across wingmen
    * @param {string|null} options.outDir where frames/videos go (null: perf, no recording)
    * @param {boolean} options.sound enable observer sound + music
+   * @param {boolean} [options.headed] show the browser (on a Mac, the way to its graphics card)
+   * @param {string[]} [options.browserArgs] Chromium flags besides the harness's own
+   * @param {{headed?: boolean, args?: string[]}} [options.wingmanBrowser] give the wingmen a browser
+   *   of their own, launched with these options
+   * @param {string} [options.wingmanUrl] the wingmen's own URL, when they need other options
+   * @param {object} [options.wingmanProfile] a cheaper page than PROFILES.wingman
    */
   constructor(options) {
     this.options = {
@@ -34,9 +40,15 @@ export class Session {
   }
 
   async open() {
-    const { browser, executablePath } = await launchBrowser({ headed: this.options.headed });
+    const { browser, executablePath } = await launchBrowser({
+      headed: this.options.headed,
+      args: this.options.browserArgs,
+    });
     this.browser = browser;
     this.executablePath = executablePath;
+    this.crewBrowser = this.options.wingmanBrowser
+      ? (await launchBrowser(this.options.wingmanBrowser)).browser
+      : browser;
     const { outDir } = this.options;
     this.videoDir = outDir ? ensureDir(join(outDir, '.video-raw')) : null;
     this.observer = new Pilot({
@@ -52,11 +64,11 @@ export class Session {
     for (let index = 0; index < this.options.pilots - 1; index++) {
       this.wingmen.push(
         new Pilot({
-          browser,
-          profile: PROFILES.wingman,
+          browser: this.crewBrowser,
+          profile: this.options.wingmanProfile ?? PROFILES.wingman,
           name: WINGMAN_NAMES[index % WINGMAN_NAMES.length],
           kit: this.options.wingmanKits[index % this.options.wingmanKits.length],
-          baseUrl: this.options.baseUrl,
+          baseUrl: this.options.wingmanUrl ?? this.options.baseUrl,
           log,
         })
       );
@@ -420,6 +432,7 @@ export class Session {
       (this.wingmen ?? []).filter((pilot) => pilot.page).map((pilot) => pilot.close())
     );
     await this.browser?.close().catch(() => undefined);
+    await this.crewBrowser?.close().catch(() => undefined);
     return { video, videoStartEpoch: this.observer?.videoStartEpoch, audio, cues, errors };
   }
 

@@ -17,5 +17,5 @@
   ],
   "collect": "sout",
   "command": "node \"$HARNESS_DIR/sync.mjs\" --client-port \"$HARNESS_CLIENT_PORT\" --out sout",
-  "target": "da525889cd8714cd1a975a441291ab53e0088091"
+  "target": "217718a88ef695a04765b701ebf12cb0e1a188ae"
 }

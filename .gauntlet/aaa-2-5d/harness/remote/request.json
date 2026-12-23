@@ -2,81 +2,39 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-lock-scout-0-rest-1",
-      "case": "lock-scout-0-rest-1",
-      "runner": "ubuntu-24.04",
+      "id": "command-wide-hud-dodge",
+      "case": "wide-hud-dodge",
+      "runner": "macos-15",
       "minutes": 40
     },
     {
-      "id": "command-lock-scout-0-bump-1",
-      "case": "lock-scout-0-bump-1",
-      "runner": "ubuntu-24.04",
+      "id": "command-phone-hud-dodge",
+      "case": "phone-hud-dodge",
+      "runner": "macos-15",
       "minutes": 40
     },
     {
-      "id": "command-lock-scout-80-rest-1",
-      "case": "lock-scout-80-rest-1",
-      "runner": "ubuntu-24.04",
+      "id": "command-wide-hud-busy",
+      "case": "wide-hud-busy",
+      "runner": "macos-15",
       "minutes": 40
     },
     {
-      "id": "command-lock-scout-80-bump-1",
-      "case": "lock-scout-80-bump-1",
-      "runner": "ubuntu-24.04",
+      "id": "command-phone-deliver",
+      "case": "phone-deliver",
+      "runner": "macos-15",
       "minutes": 40
     },
     {
-      "id": "command-lock-scout-200-rest-1",
-      "case": "lock-scout-200-rest-1",
-      "runner": "ubuntu-24.04",
-      "minutes": 40
-    },
-    {
-      "id": "command-lock-scout-200-bump-1",
-      "case": "lock-scout-200-bump-1",
-      "runner": "ubuntu-24.04",
-      "minutes": 40
-    },
-    {
-      "id": "command-lock-hauler-0-rest-1",
-      "case": "lock-hauler-0-rest-1",
-      "runner": "ubuntu-24.04",
-      "minutes": 40
-    },
-    {
-      "id": "command-lock-hauler-0-bump-1",
-      "case": "lock-hauler-0-bump-1",
-      "runner": "ubuntu-24.04",
-      "minutes": 40
-    },
-    {
-      "id": "command-lock-hauler-80-rest-1",
-      "case": "lock-hauler-80-rest-1",
-      "runner": "ubuntu-24.04",
-      "minutes": 40
-    },
-    {
-      "id": "command-lock-hauler-80-bump-1",
-      "case": "lock-hauler-80-bump-1",
-      "runner": "ubuntu-24.04",
-      "minutes": 40
-    },
-    {
-      "id": "command-lock-hauler-200-rest-1",
-      "case": "lock-hauler-200-rest-1",
-      "runner": "ubuntu-24.04",
-      "minutes": 40
-    },
-    {
-      "id": "command-lock-hauler-200-bump-1",
-      "case": "lock-hauler-200-bump-1",
-      "runner": "ubuntu-24.04",
+      "id": "command-wide-hud-spawn-field",
+      "case": "wide-hud-spawn-field",
+      "runner": "macos-15",
       "minutes": 40
     }
   ],
   "stack": false,
   "stackArgs": [],
-  "collect": "results",
-  "command": "mkdir -p results; export TEST_SUITE=e2e; npx astro sync --config config/app/astro.ts && npx astro build --config config/app/astro.ts >/dev/null && npx vitest run --config config/testing/vitest.ts tests/game/probe-${REMOTE_CASE%%-*}.test.ts",
-  "target": "bb532c9451804614d808d505896ea87662ae0d08 with uncommitted edits"
+  "collect": "sout",
+  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4",
+  "target": "7ad26c1abba9d69a72cc300f4db8b6c3c1204f28"
 }

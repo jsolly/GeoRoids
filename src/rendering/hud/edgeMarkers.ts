@@ -16,7 +16,7 @@ const placed: EdgePoint[] = [];
 
 type WorldToScreen = (out: { x: number; y: number }, world: Position) => void;
 
-interface EdgePoint {
+export interface EdgePoint {
   x: number;
   y: number;
   edge: 'top' | 'bottom' | 'left' | 'right';
@@ -240,6 +240,34 @@ function clearOfMarkers(point: EdgePoint, width: number, height: number): void {
   }
 }
 
+/** Start a frame's edge: whoever asks for a place first keeps it. */
+export function beginEdgeMarkers(): void {
+  placed.length = 0;
+}
+
+/**
+ * Where on the screen's edge a threat out of view is marked, or null while its body shows. It
+ * asks before the crew's markers do, so theirs move along for it.
+ */
+export function threatEdgePoint(
+  ship: { x: number; y: number },
+  body: { x: number; y: number },
+  reach: number,
+  viewport: { width: number; height: number },
+  panels: readonly HudRect[]
+): EdgePoint | null {
+  const { width, height } = viewport;
+  const inside = reach * 0.3;
+  if (body.x > -inside && body.y > -inside && body.x < width + inside && body.y < height + inside) {
+    return null;
+  }
+  const point = edgePoint(ship.x, ship.y, body.x, body.y, width, height);
+  clearOfPanels(point, panels, width, height);
+  clearOfMarkers(point, width, height);
+  placed.push(point);
+  return point;
+}
+
 /**
  * Off-screen markers: a lit chevron at the screen edge pointing at each partner (and at the
  * furnace a tow is headed for), with a name and range, so the pair always knows where the other
@@ -267,7 +295,6 @@ export function drawEdgeMarkers(
   const originX = screen.x;
   const originY = screen.y;
   const px = compact ? 12 : 13;
-  placed.length = 0;
   ctx.save();
   for (const marker of markers) {
     project(screen, marker.position);

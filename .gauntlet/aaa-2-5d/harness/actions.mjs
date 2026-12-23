@@ -150,6 +150,29 @@ function beyond(from, to, reach) {
   };
 }
 
+/**
+ * Wait until the hangar stage has drawn a frame since the last press and every part, the camera
+ * and the seat effects are at rest (`data-motion`); a build without the attribute passes at once.
+ */
+async function hangarStill(page) {
+  // The page only notes the frames; waiting for them inside the page would stop a stepped clock.
+  await page.evaluate(() => {
+    window.__hangarDrawn = false;
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        window.__hangarDrawn = true;
+      })
+    );
+  });
+  await page.waitForFunction(
+    () =>
+      window.__hangarDrawn &&
+      (document.querySelector('.hangar-stage')?.dataset.motion ?? 'still') === 'still',
+    undefined,
+    { timeout: 60_000 }
+  );
+}
+
 export const actions = {
   async wait(_ctx, step) {
     await sleep(step.ms ?? 1000);
@@ -165,6 +188,34 @@ export const actions = {
   mark(ctx, step) {
     ctx.mark(step.name);
     return Promise.resolve();
+  },
+
+  /** Open the universe map from the radar (a click, or a held finger on a phone) and capture it. */
+  async universeMap(ctx, step) {
+    const observer = ctx.observer;
+    await observer.brake(true);
+    const box = await observer.page.locator('#universe-map-toggle').boundingBox();
+    if (!box) {
+      return { achieved: false, reason: 'the radar has no on-screen box' };
+    }
+    const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    const map = observer.page.locator('#universe-map-dialog');
+    const opened = () => map.waitFor({ state: 'visible', timeout: step.timeoutMs ?? 20_000 });
+    if (observer.profile.touch) {
+      // Hold until the map shows: on a slow page a timed hold can lift before the radar counts it.
+      await observer.touchDown('map', at);
+      try {
+        await opened();
+      } finally {
+        await observer.touchUp('map');
+      }
+    } else {
+      await observer.page.mouse.click(at.x, at.y);
+      await opened();
+    }
+    await sleep(step.settleMs ?? 900);
+    await captureIf(ctx, step.capture);
+    return {};
   },
 
   async selectShip(ctx, step) {
@@ -786,9 +837,30 @@ export const actions = {
   },
 
   /**
+   * The hangar's inventory tabs, from the title: open each in turn and capture it as
+   * `tab-<name>` once its first item stands on the stage.
+   */
+  async hangarTabs(ctx, step) {
+    const { observer } = ctx;
+    const { page } = observer;
+    const timeout = 20_000;
+    await observer.press('#open-hangar');
+    await page.locator('[data-hangar]:not([data-backend=""])').waitFor({ timeout });
+    for (const tab of step.tabs ?? ['equipment', 'satellites', 'cargo']) {
+      await observer.press(`[data-hangar-tab="${tab}"]`);
+      await page.locator('[data-hangar-item]').first().waitFor({ timeout });
+      await sleep(step.settleMs ?? 2500);
+      await hangarStill(page);
+      await captureIf(ctx, `tab-${tab}`);
+    }
+    return { achieved: true };
+  },
+
+  /**
    * The title hangar: hero model, refit opened, a slot chosen (its module cards carry the
    * compare deltas), a module swapped in and the ship reseated. Each beat waits on the
-   * screen's own data attributes (data-backend, -exploded, -selected, -loadout, -snaps).
+   * screen's own data attributes (data-backend, -exploded, -selected, -loadout, -snaps) and on
+   * the stage standing still (data-motion).
    */
   async hangar(ctx, step) {
     const { observer } = ctx;
@@ -798,20 +870,23 @@ export const actions = {
     const slot = step.slot ?? 'engine';
     const timeout = 20_000;
     const root = page.locator('[data-hangar]');
-    if (step.sound !== undefined) {
+    if (step.sound !== undefined && ctx.session.options.sound) {
       await observer.setPreference(UI.soundToggle, step.sound);
     }
     await observer.press('#open-hangar');
     await page.locator('[data-hangar]:not([data-backend=""])').waitFor({ timeout });
     await sleep(step.heroMs ?? 2200);
+    await hangarStill(page);
     await captureIf(ctx, captures.hero);
     await observer.press('[data-hangar-action="explode"]');
     await page.locator('[data-hangar][data-exploded="true"]').waitFor({ timeout });
     await sleep(settle);
+    await hangarStill(page);
     await captureIf(ctx, captures.exploded);
     await observer.press(`[data-hangar-slot="${slot}"]`);
     await page.locator(`[data-hangar][data-selected="${slot}"]`).waitFor({ timeout });
     await sleep(settle);
+    await hangarStill(page);
     await captureIf(ctx, captures.selected);
     const before = await root.getAttribute('data-loadout');
     await observer.press(`[data-hangar-module="${step.module ?? 'engine-torch'}"]`);
@@ -821,6 +896,7 @@ export const actions = {
       { timeout }
     );
     await sleep(step.swapSettleMs ?? 600);
+    await hangarStill(page);
     await captureIf(ctx, captures.swapped);
     const snaps = Number(await root.getAttribute('data-snaps'));
     await observer.press('[data-hangar-action="assemble"]');
@@ -830,6 +906,7 @@ export const actions = {
       { timeout }
     );
     await sleep(settle);
+    await hangarStill(page);
     await captureIf(ctx, captures.reassembled);
     await sleep(step.tailMs ?? 1200);
     return { achieved: true };

@@ -2,6 +2,7 @@
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ensureDir, run } from './util.mjs';
+import { videoStart } from './video-clock.mjs';
 
 const PTS_TIME = /pts_time:([\d.]+)/u;
 const RMS_LEVEL = /RMS_level=(-?[\d.]+|-inf)/u;
@@ -36,20 +37,35 @@ export function probeStreams(file) {
 }
 
 /**
+ * Encode a clip's picture as BT.709 and say so. Left alone, ffmpeg writes BT.601, mostly without
+ * a label, which players read as BT.709 at these sizes: every colour shifts. Playwright's
+ * recordings are BT.601, whether they say so or not; for a PNG the input matrix means nothing.
+ */
+export const TO_BT709 = [
+  // Without the flags the conversion rounds down, which darkens every picture by a few levels.
+  'scale=in_color_matrix=bt601:out_color_matrix=bt709:out_range=tv:flags=bicubic+accurate_rnd+full_chroma_int',
+  'format=yuv420p',
+  'setparams=range=tv:color_primaries=bt709:color_trc=bt709:colorspace=bt709',
+].join(',');
+
+/**
  * Cut [startEpoch, endEpoch] out of the observer's recorded video and mux the page audio
  * aligned on wall-clock epochs into an H.264/AAC mp4. Returns details including offsets.
+ * `videoStartEpoch` stands in for a recording whose own start cannot be measured.
  */
 export function muxClip({ video, videoStartEpoch, audio, startEpoch, endEpoch, out, workDir }) {
   ensureDir(workDir);
-  const clipStart = Math.max(0, (startEpoch - videoStartEpoch) / 1000);
+  const videoEpoch = videoStart(video) ?? videoStartEpoch;
+  const clipStart = Math.max(0, (startEpoch - videoEpoch) / 1000);
   const duration = Math.max(0.5, (endEpoch - startEpoch) / 1000);
   const args = ['-y', '-hide_banner', '-loglevel', 'error', '-ss', clipStart.toFixed(3), '-t'];
   args.push(duration.toFixed(3), '-i', video);
   const audioInputs = [];
   for (const [index, recording] of (audio?.results ?? []).entries()) {
-    // The recorder takes samples from its start() call; its 'start' event can
-    // arrive late on a busy page, so the call's epoch anchors the sound.
-    const anchorEpoch = recording.requestedEpoch ?? recording.startedEpoch;
+    // Anchor the sound where the page's audio clock says the first sample was rendered. Without
+    // it, the recorder's start() call: its 'start' event can arrive late on a busy page.
+    const anchorEpoch =
+      recording.renderedEpoch ?? recording.requestedEpoch ?? recording.startedEpoch;
     if (!(recording.base64 && anchorEpoch)) {
       continue;
     }
@@ -87,14 +103,14 @@ export function muxClip({ video, videoStartEpoch, audio, startEpoch, endEpoch, o
     '0:v',
     '-map',
     '[aout]',
+    '-vf',
+    TO_BT709,
     '-c:v',
     'libx264',
     '-preset',
     'veryfast',
     '-crf',
     '27',
-    '-pix_fmt',
-    'yuv420p',
     '-r',
     '25',
     '-c:a',
@@ -111,7 +127,10 @@ export function muxClip({ video, videoStartEpoch, audio, startEpoch, endEpoch, o
     out
   );
   run('ffmpeg', args);
-  return { clipStart, duration, audioInputs: audioInputs.length };
+  // How far the page-open guess was from the recording's measured start; null when not measured.
+  const videoStartErrorMs =
+    videoEpoch === videoStartEpoch ? null : Math.round(videoEpoch - videoStartEpoch);
+  return { clipStart, duration, audioInputs: audioInputs.length, videoStartErrorMs };
 }
 
 /** Integrated loudness, peaks, silence share and onset times for one media file's audio. */

@@ -4,6 +4,7 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { launchBrowser, PROFILES } from './browser.mjs';
 import { Pilot } from './pilot.mjs';
+import { UI } from './probe.mjs';
 import { ensureDir, log, sleep } from './util.mjs';
 
 const WINGMAN_NAMES = ['Orion', 'Lyra', 'Draco', 'Cygnus', 'Rigel'];
@@ -12,7 +13,7 @@ export class Session {
    * @param {object} options
    * @param {string} options.baseUrl client URL from stack.mjs
    * @param {string} [options.observerUrl] the observer's own URL, when it needs other options
-   * @param {'desktop'|'phone'} options.observerProfile
+   * @param {'desktop'|'wide'|'phone'} options.observerProfile
    * @param {string} options.observerKit scout | hauler
    * @param {number} options.pilots total pilots including the observer (default 3)
    * @param {string[]} options.wingmanKits kits cycled across wingmen
@@ -64,7 +65,22 @@ export class Session {
     await this.observer.open();
     await Promise.all(this.wingmen.map((pilot) => pilot.open()));
     await Promise.all([this.observer, ...this.wingmen].map((pilot) => pilot.title()));
+    await this.muteTitle();
     return this;
+  }
+
+  /**
+   * The title plays its theme by default, and a scenario may record it long before the observer
+   * joins, so whatever the run leaves off goes off as soon as the title is up.
+   */
+  async muteTitle() {
+    const { sound, music = sound } = this.options;
+    if (!sound) {
+      await this.observer.setPreference(UI.soundToggle, false);
+    }
+    if (!music) {
+      await this.observer.setPreference(UI.musicToggle, false);
+    }
   }
 
   /**
@@ -126,17 +142,33 @@ export class Session {
       await pilot.brake(true);
       pilots[pilot.name] = spots[index];
     }
-    const response = await fetch(`${serverOrigin}/harness/stage`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        pilots,
-        rocks: scene.rocks ?? [],
-        ...(scene.joinProtection === false ? { joinProtection: false } : {}),
-        ...(scene.holdField === true ? { holdField: true } : {}),
-      }),
+    const body = JSON.stringify({
+      pilots,
+      rocks: scene.rocks ?? [],
+      ...(scene.joinProtection === false ? { joinProtection: false } : {}),
+      ...(scene.holdField === true ? { holdField: true } : {}),
     });
-    const placed = await response.json();
+    const post = () =>
+      fetch(`${serverOrigin}/harness/stage`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body,
+      });
+    // A page that stalls past the connection timeout while it loads the unstaged field drops and
+    // resumes its place. Wait here until the server has every pilot connected at once; a refused
+    // request leaves the sky as it was, and placing a pilot twice changes nothing.
+    let response = await post();
+    let placed = await response.json();
+    const connectedBy = Date.now() + 90_000;
+    while (
+      !response.ok &&
+      (placed.error ?? '').startsWith('Expected one connected pilot') &&
+      Date.now() < connectedBy
+    ) {
+      await sleep(100);
+      response = await post();
+      placed = await response.json();
+    }
     if (!response.ok) {
       throw new Error(`Staging failed: ${placed.error ?? response.status}`);
     }

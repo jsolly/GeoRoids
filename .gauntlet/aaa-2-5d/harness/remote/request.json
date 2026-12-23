@@ -3,13 +3,13 @@
   "jobs": [
     {
       "id": "command",
-      "runner": "ubuntu-24.04",
+      "runner": "macos-15",
       "minutes": 25
     }
   ],
   "stack": true,
   "stackArgs": [],
   "collect": "bench-out",
-  "command": "sudo apt-get install -y -qq --no-install-recommends libgl1-mesa-dri libegl1 libegl-mesa0 libgles2 mesa-vulkan-drivers >/dev/null; node $HARNESS_DIR/bench.mjs base solo blind blindnovideo full egl fullegl lvp",
+  "command": "node $HARNESS_DIR/bench.mjs base solo blind full metal shellmetal metalall fullnovideo",
   "target": "704848ab953ce4c0a3402b9b8c7bdfebbe429ddb"
 }

@@ -2,33 +2,57 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-vsync-wide-hangar",
-      "case": "vsync-wide-hangar",
+      "id": "command-wide-mine",
+      "case": "wide-mine",
       "runner": "macos-15",
-      "minutes": 20
+      "minutes": 40
     },
     {
-      "id": "command-vsync-desktop-hangar",
-      "case": "vsync-desktop-hangar",
+      "id": "command-wide-deliver-crew",
+      "case": "wide-deliver-crew",
       "runner": "macos-15",
-      "minutes": 20
+      "minutes": 40
     },
     {
-      "id": "command-vsync-wide-hangar-inventory",
-      "case": "vsync-wide-hangar-inventory",
+      "id": "command-wide-hud-spawn-field",
+      "case": "wide-hud-spawn-field",
       "runner": "macos-15",
-      "minutes": 20
+      "minutes": 40
     },
     {
-      "id": "command-none-desktop-hangar-inventory",
-      "case": "none-desktop-hangar-inventory",
+      "id": "command-wide-hud-rescue",
+      "case": "wide-hud-rescue",
       "runner": "macos-15",
-      "minutes": 20
+      "minutes": 40
+    },
+    {
+      "id": "command-phone-take-damage-crew",
+      "case": "phone-take-damage-crew",
+      "runner": "macos-15",
+      "minutes": 40
+    },
+    {
+      "id": "command-phone-deliver-crew",
+      "case": "phone-deliver-crew",
+      "runner": "macos-15",
+      "minutes": 40
+    },
+    {
+      "id": "command-phone-mine",
+      "case": "phone-mine",
+      "runner": "macos-15",
+      "minutes": 40
+    },
+    {
+      "id": "command-landscape-hud-dodge",
+      "case": "landscape-hud-dodge",
+      "runner": "macos-15",
+      "minutes": 40
     }
   ],
   "stack": false,
   "stackArgs": [],
   "collect": "sout",
-  "command": "K=${REMOTE_CASE%%-*}; R=${REMOTE_CASE#*-}; case $K in old) A=\"--disable-frame-rate-limit --disable-gpu-vsync\";; vsync) A=\"--disable-gpu-vsync\";; none) A=\" \";; esac; PROBE_ARGS=\"$A\" node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${R%%-*} --scenarios ${R#*-} --settle 4",
-  "target": "0f8171519543233edd0fecdef795ddca1ecffaac"
+  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4",
+  "target": "e77bddf8b9df462cbcfd870addfa2de152ade37a"
 }

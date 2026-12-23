@@ -3,13 +3,13 @@
   "jobs": [
     {
       "id": "command",
-      "runner": "ubuntu-24.04",
-      "minutes": 10
+      "runner": "macos-15",
+      "minutes": 60
     }
   ],
   "collect": "times",
-  "command": "mkdir -p times; xvfb-run -a node \"$HARNESS_DIR/frame-times.mjs\" --new . --old \"$BESIDE_DIR\" --out times",
-  "askedAt": 1798064551413,
-  "target": "81cd06dc6b0716776de7e5f6033eddafe37c6983",
+  "command": "node \"$HARNESS_DIR/frame-times.mjs\" --new . --old \"$BESIDE_DIR\" --out times --cases phone-perf,phone-smash-crew",
+  "askedAt": 1798064689666,
+  "target": "81cd06dc6b0716776de7e5f6033eddafe37c6983 with uncommitted edits",
   "beside": "81cd06dc6b0716776de7e5f6033eddafe37c6983"
 }

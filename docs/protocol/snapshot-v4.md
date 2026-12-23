@@ -185,7 +185,8 @@ inside its interest square since the last broadcast. An `ImpactEvent`
 first body to the second, the normal `impulse`, the larger speed change either
 body felt (`speed`, px per tick) and `kinds`, a pair of `rock`, `cargo` or
 `ship`. Towed cargo that smashed itself and what it hit adds `smash: true`; a
-smash is always sent and outranks every other contact in the backlog. Contacts
+smash is always sent and outranks every other contact in the backlog. A meteor that
+burst on a hull adds `meteor: true` (`meteorImpact`, `shared/physics/impact.ts`). Contacts
 too gentle to see (`IMPACT.EVENT_SPEED`) are never queued, and when more than
 `IMPACT.EVENT_BACKLOG` land between broadcasts the strongest are kept.
 `readImpacts` (`shared/physics/impact.ts`) validates the batch; the client warns
@@ -730,7 +731,9 @@ the authoritative world must already have its reviewed additive schema activated
 
 Snapshots advertise `cooperativeActive` and an optional `campaign` containing
 nearby hive states, commissioned/cleared identities,
-nearby supply stock, current UTC hazard phase and nearby meteors. Hive and meteor
+nearby supply stock, current UTC hazard phase and nearby meteors. A meteor row carries its
+`id`, `position` and `velocity` (world units a tick); it never turns or slows, so a client
+carries it to its own hull's tick between frames (`src/network/meteorField.ts`). Hive and meteor
 rows are filtered for each recipient's existing world-interest area. Campaign
 objects use ordinary replacement/clear patches. Ship rows carry nullable
 `downedUntil` and `rescue`; identified physical asteroids may carry

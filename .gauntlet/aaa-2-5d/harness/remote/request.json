@@ -1,28 +1,32 @@
 {
-  "kind": "run",
+  "kind": "play",
   "jobs": [
     {
-      "id": "command-phone-x-smash-x-3-x-1",
-      "case": "phone-x-smash-x-3-x-1",
+      "id": "play",
       "runner": "ubuntu-24.04-arm",
-      "minutes": 30
-    },
-    {
-      "id": "command-desktop-x-title-screen-x-2-x-2",
-      "case": "desktop-x-title-screen-x-2-x-2",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 30
-    },
-    {
-      "id": "command-desktop-x-fly-turns-x-2-x-1",
-      "case": "desktop-x-fly-turns-x-2-x-1",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 30
+      "minutes": 15
     }
   ],
-  "stack": false,
+  "port": 4480,
   "stackArgs": [],
-  "collect": "shots",
-  "command": "set -e; D=$PWD/distx; VITE_WEBSOCKET_URL= ASTRO_TELEMETRY_DISABLED=1 node_modules/.bin/astro build --config config/app/astro.ts --outDir $D >/dev/null; IFS=_ read -r p s n t <<<\"${REMOTE_CASE//-x-/_}\"; for i in $(seq $n); do node $HARNESS_DIR/stepped.mjs --dist $D --out shots/$i --profiles $p --scenarios $s --clip-seconds $t; done",
-  "target": "0e8789409b89c7822b830278f1e403727decde4d"
+  "command": "'node' 'play.mjs'",
+  "askedAt": 1798039112665,
+  "scratch": {
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/critic-hud-r4b",
+    "links": [
+      [
+        "/home/user/wt-p14-hud",
+        "."
+      ],
+      [
+        "/home/user/wt-remote-play/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ]
+    ]
+  },
+  "target": "954730ad8c22f82aae67e61b0a031342a19a5609 with uncommitted edits"
 }

@@ -270,7 +270,7 @@ export class ObjectiveCard {
     drawValue(ctx, percent, ringX, ringY + 0.5, 12, HUD_INK.text, 'center', 700);
 
     const textX = x + 60;
-    drawLabel(ctx, 'Still needed', textX, y + 16, 11.5, ACCENT);
+    drawLabel(ctx, 'Needed', textX, y + 16, 11.5, ACCENT);
     const titleRight = x + w - 14;
     drawValue(
       ctx,

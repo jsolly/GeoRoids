@@ -369,6 +369,21 @@ export const scenarios = {
     ],
   },
 
+  satellite: {
+    description: 'Free flight with a satellite of your own in orbit, chiming once a lap (2.3 s).',
+    observerKit: 'scout',
+    pilots: 1,
+    stage: (layout) => ({ ...flightScene(layout, { ringRadius: 640 }), satellite: true }),
+    steps: [
+      {
+        action: 'cruise',
+        ms: 9000,
+        radius: 320,
+        captures: [{ atMs: 2500, name: 'orbit' }],
+      },
+    ],
+  },
+
   'fly-turns': {
     description:
       'Scout carves tight turns and fires while two wingmen follow and fire: bank, engine trails, crew colours.',

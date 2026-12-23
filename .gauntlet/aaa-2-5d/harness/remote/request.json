@@ -2,33 +2,21 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-a-wide-hangar",
-      "case": "a-wide-hangar",
+      "id": "command-take-a",
+      "case": "take-a",
       "runner": "macos-15",
-      "minutes": 25
+      "minutes": 45
     },
     {
-      "id": "command-b-wide-hangar",
-      "case": "b-wide-hangar",
+      "id": "command-take-b",
+      "case": "take-b",
       "runner": "macos-15",
-      "minutes": 25
-    },
-    {
-      "id": "command-c-desktop-hangar",
-      "case": "c-desktop-hangar",
-      "runner": "macos-15",
-      "minutes": 25
-    },
-    {
-      "id": "command-d-wide-hangar-inventory",
-      "case": "d-wide-hangar-inventory",
-      "runner": "macos-15",
-      "minutes": 25
+      "minutes": 45
     }
   ],
   "stack": false,
   "stackArgs": [],
   "collect": "sout",
-  "command": "C=${REMOTE_CASE#*-}; for i in 1 2 3 4; do node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout/$i --profiles ${C%%-*} --scenarios ${C#*-} --settle 4; done; true",
-  "target": "0f8171519543233edd0fecdef795ddca1ecffaac"
+  "command": "set -e; S=\"node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --settle 4\"; $S --out sout --profiles desktop,phone --scenarios mine-damage; $S --out sout/quiet --profiles desktop --scenarios satellite --music off",
+  "target": "f7d1bd528183bb1c29aad082bc8cc90a25303b4c"
 }

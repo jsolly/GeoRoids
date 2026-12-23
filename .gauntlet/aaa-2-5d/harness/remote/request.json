@@ -2,27 +2,39 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-quiet",
-      "case": "quiet",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 90
+      "id": "command-wide-hud-dodge",
+      "case": "wide-hud-dodge",
+      "runner": "macos-15",
+      "minutes": 40
     },
     {
-      "id": "command-score",
-      "case": "score",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 90
+      "id": "command-phone-hud-dodge",
+      "case": "phone-hud-dodge",
+      "runner": "macos-15",
+      "minutes": 40
     },
     {
-      "id": "command-satphone",
-      "case": "satphone",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 90
+      "id": "command-wide-hud-busy",
+      "case": "wide-hud-busy",
+      "runner": "macos-15",
+      "minutes": 40
+    },
+    {
+      "id": "command-phone-hud-busy",
+      "case": "phone-hud-busy",
+      "runner": "macos-15",
+      "minutes": 40
+    },
+    {
+      "id": "command-wide-deliver",
+      "case": "wide-deliver",
+      "runner": "macos-15",
+      "minutes": 40
     }
   ],
   "stack": false,
   "stackArgs": [],
-  "collect": "shots",
-  "command": "case $REMOTE_CASE in quiet) node \"$HARNESS_DIR/stepped.mjs\" --out shots --profiles desktop --scenarios take-damage --no-sound;; score) node \"$HARNESS_DIR/stepped.mjs\" --out shots --profiles desktop --scenarios take-damage --no-sound --music on;; satphone) node \"$HARNESS_DIR/stepped.mjs\" --out shots --profiles phone --scenarios satellite --music off;; esac",
-  "target": "ff14c79e3d61599e8d64e1bc06256c4523b6a5a6"
+  "collect": "sout",
+  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4",
+  "target": "4c8444ae666ca02f1d6dbc08623ac267b82639ea with uncommitted edits"
 }

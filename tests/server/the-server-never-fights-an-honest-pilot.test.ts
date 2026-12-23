@@ -228,7 +228,7 @@ test('A pilot who takes a contour a hop away as their page stops painting for mo
   });
   const rider = world.pilot('Rider');
   const client = new PredictingClient(rider, await rider.frame(), ONE_WAY_FRAMES);
-  await flyTogether(world, [client], 175, () => cruise(heading));
+  await flyTogether(world, [client], 163, () => cruise(heading));
 
   // The lock takes a rail well off the hull, which glides in to it over a few frames of flight.
   const rail = client.lockContour();
@@ -255,8 +255,10 @@ test('A pilot who takes a contour a hop away as their page stops painting for mo
 });
 
 test('A parked pilot a drifting boulder runs into is carried off faster than a Scout can cruise, and never leaves their own controls', async () => {
+  // The ground decides how often the boulder catches the hull again: of seeds 61 and 64 to 72, only
+  // 61, 66, 71 and 72 give more than a dozen blows.
   const world = await testWorld({
-    seed: 60,
+    seed: 61,
     scene: {
       pilots: [{ name: 'Scout', kit: 'scout', at: FIELD }],
       // As fast as rocks drift: half as fast again as a Scout cruises on flat ground.

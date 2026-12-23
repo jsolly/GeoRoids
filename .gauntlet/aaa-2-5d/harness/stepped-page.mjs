@@ -266,11 +266,12 @@ export function installPageClock({ epoch, fps, seed, tag, audioSeconds, draws })
   holdMethod(HTMLImageElement.prototype, 'decode');
   holdMethod(window, 'createImageBitmap');
   /** Until nothing is loading; a finished load often starts the next, so look twice. */
+  const idle = () => busy === 0;
   const offClockWork = async () => {
     for (let quiet = 0; quiet < 2; quiet++) {
-      if (busy > 0) {
+      if (!idle()) {
         quiet = -1;
-        await until(() => busy === 0);
+        await until(idle);
       }
       await task();
     }

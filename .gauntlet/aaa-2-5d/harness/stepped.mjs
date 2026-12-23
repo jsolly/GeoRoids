@@ -90,9 +90,12 @@ class SteppedPilot extends Pilot {
   async open() {
     const { clock } = this.recorder;
     const recorded = this.recorder.observerTag === this.tag;
-    this.context = await this.browser.newContext({
+    const look = {
       ...this.profile.context,
       deviceScaleFactor: this.dpr ?? this.profile.context.deviceScaleFactor,
+    };
+    this.context = await this.browser.newContext({
+      ...look,
       colorScheme: 'dark',
       reducedMotion: 'no-preference',
       locale: 'en-US',
@@ -114,13 +117,21 @@ class SteppedPilot extends Pilot {
     this.realPage = await this.context.newPage();
     this.watchErrors(this.realPage);
     const session = await this.context.newCDPSession(this.realPage);
+    // This session takes the pictures. Chromium scales them down to CSS pixels, or resets the
+    // page's scale, unless the session itself holds the metrics Playwright gave its own.
+    const { viewport, deviceScaleFactor, isMobile = false } = look;
+    await session.send('Emulation.setDeviceMetricsOverride', {
+      ...viewport,
+      screenWidth: viewport.width,
+      screenHeight: viewport.height,
+      deviceScaleFactor,
+      mobile: isMobile,
+      ...(isMobile ? { screenOrientation: { angle: 0, type: 'portraitPrimary' } } : {}),
+    });
     this.cdp = steppedSession(session, clock);
     this.shoot = async (format = 'png', quality = undefined) => {
-      const { width, height } = this.profile.context.viewport;
       const { data } = await session.send('Page.captureScreenshot', {
         format,
-        // Without a clip, Chromium scales the picture down to CSS pixels.
-        clip: { x: 0, y: 0, width, height, scale: 1 },
         ...(quality === undefined ? {} : { quality }),
         optimizeForSpeed: true,
       });
@@ -152,6 +163,7 @@ class SteppedPilot extends Pilot {
   /** The page loads off the clock; its first frame comes once nothing is left to load. */
   async title() {
     await this.recorder.clock.track(
+      // biome-ignore lint/suspicious/noPlaywrightNetworkidle: not a test's wait; the page's clock stands still, so only its downloads can still change it.
       this.realPage
         .goto(this.baseUrl, { waitUntil: 'networkidle', timeout: LOAD_MS })
         .then(() => this.recorder.join(this))

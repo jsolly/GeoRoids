@@ -20,8 +20,18 @@ const OPEN_MS = 4200;
 const TURN_MS = 200;
 /** A band of light crosses a requirement a delivery just fed, and its icon swells with it. */
 const FED_MS = 900;
+/** Its gauge holds the old level this long, white where the new ore will land, then fills. */
+const JUMP_HOLD_MS = 260;
+const JUMP_FILL_MS = 520;
+/** What was added stays up in place of its count this long. */
+const GAIN_MS = 2600;
 /** The closed card's height; its open height is the layout's. */
 const CLOSED_HEIGHT = 36;
+/**
+ * The order can wait, a ship under it cannot: the card all but leaves while anything that matters
+ * passes beneath, so a crewmate there keeps their own hull, ring and name.
+ */
+const ASIDE_FADE = 0.88;
 
 function requirementInk(requirement: HudRequirement) {
   return requirement.kind === 'points' ? HUD_INK.points : asteroidMapInk(requirement.kind);
@@ -66,11 +76,14 @@ function nextRequirement(
 /**
  * The crew's shared build order. In flight it is one line, the next thing to bring and how much
  * is still missing, so it costs the sky almost nothing. A delivery, or coming in to a furnace
- * with a load, opens the full list; what was just fed is swept with light and its icon swells.
+ * with a load, opens the full list. What was just fed jumps: its gauge fills from the old level to
+ * the new, white-hot over the share that was won, under the amount as a figure. Only that item and
+ * the next one to bring carry numbers; the rest have not changed and stay gauges.
  */
 export class ObjectiveCard {
   private readonly have = new Map<HudRequirement['kind'], number>();
   private readonly fedAt = new Map<HudRequirement['kind'], number>();
+  private readonly fedFrom = new Map<HudRequirement['kind'], number>();
   private level = '';
   private changedAt = Number.NEGATIVE_INFINITY;
   private open = 0;
@@ -83,6 +96,10 @@ export class ObjectiveCard {
     for (const { kind, have } of objective.requirements) {
       const before = this.have.get(kind);
       if (settled && before !== undefined && have > before) {
+        // Ore from the same haul keeps counting from where the haul began.
+        if (now - (this.fedAt.get(kind) ?? Number.NEGATIVE_INFINITY) > GAIN_MS) {
+          this.fedFrom.set(kind, before);
+        }
         this.fedAt.set(kind, now);
         this.changedAt = now;
       }
@@ -118,30 +135,32 @@ export class ObjectiveCard {
     towed: AsteroidMaterial | null,
     compact: boolean,
     now: number,
-    clear = 0
+    /** 0..1 how far the whole card has stood aside for a ship or a danger under it. */
+    aside = 0
   ): void {
     const rect = this.place(slot, compact);
+    const presence = 1 - ASIDE_FADE * aside;
     ctx.save();
+    ctx.globalAlpha = presence;
     paintPanel(ctx, rect, {
       rim: ACCENT,
       now,
       cut: compact ? 7 : 10,
       opacity: compact ? 0.78 : 0.84,
-      clear,
     });
     ctx.save();
     ctx.beginPath();
     ctx.rect(rect.x, rect.y, rect.width, rect.height);
     ctx.clip();
     if (this.open < 0.5) {
-      ctx.globalAlpha = 1 - this.open * 2;
+      ctx.globalAlpha = presence * (1 - this.open * 2);
       this.drawNext(ctx, rect, objective, towed, compact);
     } else {
-      ctx.globalAlpha = this.open * 2 - 1;
+      ctx.globalAlpha = presence * (this.open * 2 - 1);
       if (compact) {
         this.drawStrip(ctx, rect, objective, now);
       } else {
-        this.drawList(ctx, rect, objective, now);
+        this.drawList(ctx, rect, objective, nextRequirement(objective, towed), now);
       }
     }
     ctx.restore();
@@ -209,8 +228,11 @@ export class ObjectiveCard {
       const barW = step - 8;
       ctx.fillStyle = HUD_INK.track;
       ctx.fillRect(cx - barW / 2, cy + 6, barW, 3);
-      ctx.fillStyle = swell(fed) > 0.6 ? '#FFFFFF' : ink;
-      ctx.fillRect(cx - barW / 2, cy + 6, barW * share(requirement), 3);
+      const jump = this.jump(requirement, now);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(cx - barW / 2, cy + 6, barW * jump.goal, 3);
+      ctx.fillStyle = ink;
+      ctx.fillRect(cx - barW / 2, cy + 6, barW * jump.shown, 3);
       sweepLight(ctx, cx - step / 2, rect.y, step, rect.height, ink, fed);
     });
   }
@@ -220,6 +242,7 @@ export class ObjectiveCard {
     ctx: CanvasRenderingContext2D,
     rect: HudRect,
     objective: HudObjective,
+    next: HudRequirement | undefined,
     now: number
   ): void {
     const { x, y, width: w } = rect;
@@ -250,29 +273,44 @@ export class ObjectiveCard {
       const done = share(requirement) >= 1;
       const ink = requirementInk(requirement);
       const fed = this.fed(requirement.kind, now);
-      requirementIcon(ctx, requirement, chipX + 6, chipY, 5.5 * (1 + 0.55 * swell(fed)));
+      const jump = this.jump(requirement, now);
+      requirementIcon(ctx, requirement, chipX + 6, chipY, 6 * (1 + 0.55 * swell(fed)));
       const barWidth = step - (done ? 30 : 22);
-      segmentedBar(
-        ctx,
-        chipX + 15,
-        chipY - 2.5,
-        barWidth,
-        5,
-        share(requirement),
-        done ? ACCENT : ink,
-        {
-          segments: 4,
-          gap: 1.5,
-          flash: swell(fed),
-        }
-      );
+      segmentedBar(ctx, chipX + 15, chipY - 2.5, barWidth, 6, jump.shown, done ? ACCENT : ink, {
+        segments: 4,
+        gap: 1.5,
+        trail: jump.goal,
+        trailInk: '#FFFFFF',
+      });
       if (done) {
         checkMark(ctx, chipX + 15 + barWidth + 6, chipY, 3, ACCENT);
       }
-      const count = `${shortCount(Math.min(requirement.have, requirement.need))}/${shortCount(requirement.need)}`;
-      drawValue(ctx, count, chipX + 15, chipY + 13, 11, HUD_INK.text, 'left', 600);
+      if (jump.gain > 0) {
+        const px = 14 * (1 + 0.45 * swell(fed));
+        drawValue(ctx, `+${shortCount(jump.gain)}`, chipX + 2, chipY + 17, px, ink, 'left', 800);
+      } else if (requirement === next) {
+        const count = `${shortCount(requirement.have)}/${shortCount(requirement.need)}`;
+        drawValue(ctx, count, chipX + 2, chipY + 17, 13, HUD_INK.text, 'left', 700, step + 6);
+      }
       sweepLight(ctx, chipX - 4, y + 24, step, rect.height - 26, ink, fed);
     });
+  }
+
+  /** A gauge on its way to a new level: what it shows, where it is going and what was won. */
+  private jump(
+    requirement: HudRequirement,
+    now: number
+  ): { shown: number; goal: number; gain: number } {
+    const goal = share(requirement);
+    const age = now - (this.fedAt.get(requirement.kind) ?? Number.NEGATIVE_INFINITY);
+    if (age >= GAIN_MS) {
+      return { shown: goal, goal, gain: 0 };
+    }
+    const from = this.fedFrom.get(requirement.kind) ?? requirement.have;
+    const start = Math.min(1, from / Math.max(1, requirement.need));
+    const t = Math.max(0, Math.min(1, (age - JUMP_HOLD_MS) / JUMP_FILL_MS));
+    const eased = 1 - (1 - t) ** 3;
+    return { shown: start + (goal - start) * eased, goal, gain: requirement.have - from };
   }
 
   /** 0..1 progress of the light over an item just fed; 1 when none runs. */
@@ -284,6 +322,7 @@ export class ObjectiveCard {
   reset(): void {
     this.have.clear();
     this.fedAt.clear();
+    this.fedFrom.clear();
     this.level = '';
     this.changedAt = Number.NEGATIVE_INFINITY;
     this.open = 0;

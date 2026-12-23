@@ -2,8 +2,8 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-desktop-b",
-      "case": "desktop-b",
+      "id": "command-canvas",
+      "case": "canvas",
       "runner": "macos-15",
       "minutes": 45
     }

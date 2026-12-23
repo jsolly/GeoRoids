@@ -3,6 +3,7 @@ import { WORLD } from '../../shared/world';
 import type { MapAsset, Position } from '../../shared-types';
 import { PlayerManager } from '../entities/player/PlayerManager';
 import type { Roid } from '../entities/roid/Roid';
+import { isShortcut } from '../input/shortcut';
 import { isAtlasSyncing } from '../network/worldExploration';
 import { releaseBitmap, resizeBitmap } from '../rendering/bitmapBudget';
 import { formatRange, type HudRect } from '../rendering/hud/hudStyle';
@@ -333,7 +334,7 @@ export function mountUniverseMap(
   }
 
   function handleMapKeydown(ev: KeyboardEvent): void {
-    if (disposed) {
+    if (disposed || isShortcut(ev)) {
       return;
     }
     if (ev.code === 'Home') {

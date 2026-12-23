@@ -21,6 +21,7 @@ import { clientPerformance, mountPerformanceMetrics } from '../diagnostics/perfo
 import { createPhoneCollector } from '../diagnostics/phoneCollector';
 import { PlayerManager } from '../entities/player/PlayerManager';
 import { hapticsApiAvailable, hapticsPreferenceOn, setHaptics } from '../fx/haptics';
+import { isShortcut } from '../input/shortcut';
 import {
   disposeTouchControls,
   initializeTouchControls,
@@ -402,6 +403,7 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
       (event) => {
         if (
           event.code !== 'KeyM' ||
+          isShortcut(event) ||
           !isPlayViewOn() ||
           (event.target instanceof Element &&
             event.target.closest('input, textarea, select, [contenteditable]'))
@@ -605,6 +607,8 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
           return;
         }
         equipShipTool(id);
+        // The pads name the new tool with the HUD's meter, not at their next redraw.
+        notifyPresentation();
         if (overlay === 'ship-tools') {
           closeGameOverlay('ship-tools');
         }

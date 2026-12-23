@@ -14,18 +14,18 @@ import { crewCallsigns } from '../crewCallsigns';
 import { drawCrewHaul, resetCrewHaul } from './crewHaul';
 import { crewRosterHeight, crewRosterRows, drawCrewRoster } from './crewRoster';
 import { beginEdgeMarkers, drawEdgeMarkers } from './edgeMarkers';
-import { drawEventLine, drawToast, placeEventLine } from './eventLine';
+import { drawEventLine, drawToast, eventLineRect, toastRect } from './eventLine';
 import { type HudThreatSet, PanelClearance } from './hudClearance';
 import { HudDamage } from './hudDamage';
 import { HudFx, type HudFxShip, hudPayoffQuiet, noteHudEngaged } from './hudFx';
 import { HudLabels } from './hudLabels';
-import type { HudLayout } from './hudLayout';
+import type { HudLayout, HudPanels } from './hudLayout';
 import { readHudModel } from './hudModel';
 import { HudMotion } from './hudMotion';
 import type { HudCover, HudRect } from './hudStyle';
 import { HullAlert } from './hullAlert';
 import { IncomingAlert } from './incomingAlert';
-import { drawMiniMap, resetRadar } from './minimap';
+import { drawMiniMap, radarScanners, resetRadar } from './minimap';
 import { ObjectiveCard } from './objectiveCard';
 import { drawPilotPanel, pilotPanelAnchors, pilotPanelFold } from './pilotPanel';
 import { RockTarget } from './rockTarget';
@@ -206,44 +206,47 @@ export function drawHud(
     now
   );
 
+  const others = players.filter((player) => player.id !== local.id);
+  const event = model.events[0];
   const radarPad = 8;
-  panels.length = 0;
-  panels.push(
-    pilotRect,
-    objectiveRect,
-    rosterRect,
-    {
+  // On an upright phone the call before a crash has the band to itself: the storm's clock can wait.
+  const shared = layout.compact && layout.callout.y > layout.pilot.y;
+  const eventShown = shared ? 1 - called : 1;
+  const eventDrop = layout.compact && (called > 0 || !shared) ? 0 : alertDrop;
+  const shown: HudPanels = {
+    pilot: pilotRect,
+    objective: objectiveRect,
+    roster: rosterRect,
+    event: eventShown > 0 ? eventLineRect(ctx, layout, event, eventDrop) : null,
+    callout: alertPresence > 0 ? alertRect : null,
+    // Nothing sits beside a payout: notices wait until it has landed.
+    notificationY: hudPayoffQuiet(now)
+      ? null
+      : toastRect(ctx, layout, model.toast, alertDrop, hudViewport.width),
+    miniMap: {
       x: layout.miniMap.x - radarPad,
       y: layout.miniMap.y - radarPad - 12,
       width: layout.miniMap.size + radarPad * 2,
       height: layout.miniMap.size + radarPad * 2 + 12,
     },
-    layout.controls
-  );
-  const event = model.events[0];
-  // On an upright phone the call before a crash has the band to itself: the storm's clock can wait.
-  const shared = layout.compact && layout.callout.y > layout.pilot.y;
-  const eventShown = shared ? 1 - called : 1;
-  const eventDrop = layout.compact && (called > 0 || !shared) ? 0 : alertDrop;
-  const eventRect = event && eventShown > 0 ? placeEventLine(ctx, layout, event, eventDrop) : null;
-  if (eventRect) {
-    panels.push(eventRect);
-  }
-  if (alertPresence > 0) {
-    panels.push(alertRect);
+    mineralKey: radarScanners(ship, others).length > 0 ? layout.mineralKey : null,
+    controls: layout.controls,
+    prompt: readFieldHints().length > 0 ? layout.prompt : null,
+    rescue: model.pilot.downed ? layout.rescue : null,
+  };
+  panels.length = 0;
+  for (const panel of Object.values(shown)) {
+    if (panel) {
+      panels.push(panel);
+    }
   }
   covers.length = 0;
   // Not the build order: it stands aside for a ship under it (`ObjectiveCard`).
   covers.push(pilotRect, rosterRect, ...layout.lowerCover);
-  if (model.pilot.downed) {
-    panels.push(layout.rescue);
-    covers.push(layout.rescue);
-  }
-  if (alertPresence > 0) {
-    covers.push(alertRect);
-  }
-  if (readFieldHints().length > 0) {
-    panels.push(layout.prompt);
+  for (const cover of [shown.mineralKey, shown.rescue, shown.callout]) {
+    if (cover) {
+      covers.push(cover);
+    }
   }
   labels.begin(panels);
   const worldScale = canvasManager.presentedWorldScale() / scale;
@@ -302,7 +305,6 @@ export function drawHud(
       now
     );
 
-    const others = players.filter((player) => player.id !== local.id);
     const pxPerWorld = Math.max(1e-6, canvasManager.presentedWorldScale());
     radarView.halfWidth = viewport.width / 2 / pxPerWorld;
     radarView.halfHeight = viewport.height / 2 / pxPerWorld;
@@ -338,9 +340,7 @@ export function drawHud(
       clearance.level(OBJECTIVE_GLASS)
     );
     drawCrewRoster(ctx, layout, model.crew, now, clearance.level(ROSTER_GLASS));
-    if (event && eventRect) {
-      drawEventLine(ctx, layout, event, motion.eventIn(now), eventRect, eventShown, now);
-    }
+    drawEventLine(ctx, layout, event, shown.event, motion.eventIn(now), eventShown, now);
     hullAlert.draw(
       ctx,
       layout,
@@ -358,10 +358,7 @@ export function drawHud(
       clearance.level(ALERT_GLASS),
       now
     );
-    // Nothing sits beside a payout: notices wait until it has landed.
-    if (!hudPayoffQuiet(now)) {
-      drawToast(ctx, layout, model.toast, motion.toastIn(now), alertDrop, hudViewport.width);
-    }
+    drawToast(ctx, layout, model.toast, shown.notificationY, motion.toastIn(now));
     drawCrewHaul(ctx, layout, hudViewport, objectiveRect, project, alertDrop, now);
     // Crew rings and flying rewards ride above the panels, so a reward visibly lands in the
     // counter; every word on the playfield then takes its place in one layout.

@@ -2,13 +2,13 @@
  * Canvas 2D twin of the menu stage. It projects the same facets through the
  * same matrix as the WebGL2 stage, shades each with `shadeFacet`, and paints
  * them back to front, so the title looks the same with or without WebGL2 (art
- * canon, "Renderers"). Rocks are lit by play's rock light and the floor
+ * canon, "Renderers"). Rocks are lit by play's `shadeRockFacet` and the floor
  * by play's contour ink and floor lights, as in the WebGL2 stage.
  */
 
 import type { ShipKitId } from '../../../shared-types';
 import { CONTOUR_INK, type ContourInkStyle } from '../scene/floorLook';
-import { rockSolidLight } from '../scene/rockLight';
+import { shadeRockFacet } from '../scene/rockLight';
 import {
   type ResolvedSurface,
   type Rgb,
@@ -447,12 +447,25 @@ export class CanvasStageRenderer {
         this.facing[2] = lnz;
         addStageSheen(this.shaded, this.facing, this.toEye, this.surface.gloss * fresnel);
       } else {
-        rockSolidLight(
-          instance.mineral,
-          [lnx, lny, lnz],
-          tone - material,
-          stageRimEdge(edge / 3, lnz, fresnel),
-          instance.glow,
+        shadeRockFacet(
+          {
+            nx: lnx,
+            ny: lny,
+            nz: lnz,
+            cx: 0,
+            cy: 0,
+            edge: stageRimEdge(edge / 3, lnz, fresnel),
+            jitter: tone - material,
+            mineral: instance.mineral,
+            identity: instance.identity,
+            gloss: instance.gloss,
+            albedo: instance.albedo,
+            damage: 0,
+            glow: instance.glow,
+            flash: 0,
+            hitX: 1,
+            hitY: 0,
+          },
           this.shaded
         );
       }

@@ -17,7 +17,6 @@ import { TERRAIN } from '../../../shared/terrainConfig';
 import type { AsteroidMaterial, ImpactEvent, LootData, Position } from '../../../shared-types';
 import { PALETTE, VISUAL } from '../../constants';
 import { cameraMotionAllowed } from '../../constants/user-preferences';
-import type { Laser } from '../../entities/laser/Laser';
 import { LootField } from '../../entities/loot/LootField';
 import { isProminentLoot, lootBob, lootPulse } from '../../entities/loot/lootRenderer';
 import type { Player } from '../../entities/player/Player';
@@ -36,9 +35,8 @@ import { emitFurnaces } from './furnaceScene';
 import { eoMeshId, type MeshId, meshAtlas } from './meshes';
 import { PARTICLE_KIND, type ParticleKind } from './particles';
 import { RockEffects, SMOKE, SPARK } from './rockEffects';
-import { rockForms } from './rockForms';
-import { mineralLook, rockMineralId } from './rockMinerals';
-import { pushFloorLight, pushLine, pushMesh, pushRock, type SceneFrame } from './sceneFrame';
+import { mineralLook } from './rockMinerals';
+import { pushFloorLight, pushLine, pushMesh, type SceneFrame } from './sceneFrame';
 import { CREW_LOOK, type CrewRole, hexToRgb, type Rgb } from './shading';
 import { ShipScene } from './shipScene';
 import { emitTerrainSpiders } from './spiderScene';
@@ -143,40 +141,17 @@ const COURT_GAP = 5;
 const DENSE_SHARD_MASS = 0.5;
 
 /**
- * A break's payoff is a splinter of its rock, cut and lit like the rock it came
- * from, burning in its seams over a pool of its own light.
+ * A break shard in its rock's mineral: the saturated light of its fissures,
+ * polished like a gem and glowing, so the payoff reads as ice, gold, rubble or
+ * crystal at a glance rather than a pale pebble.
  */
-const NUGGET = { damage: 0.55, heat: 0.22, halo: 0.75, haloReach: 2.6 } as const;
-
-function emitNugget(
-  frame: SceneFrame,
-  mineral: AsteroidMaterial,
-  drop: LootData,
-  spin: number
-): void {
-  const { x, y } = drop.position;
+function shardLook(mineral: AsteroidMaterial): { identity: Rgb; gloss: number; albedo: number } {
   const look = mineralLook(mineral);
-  const id = rockMineralId(mineral);
-  const seed = hashId(drop.id);
-  pushLine(frame, 'floor', x, y, x, y, {
-    color: look.veinColor,
-    halfWidth: 0,
-    glow: drop.radius * NUGGET.haloReach,
-    alpha: NUGGET.halo,
-    occlusion: 0,
-  });
-  pushRock(frame, x, y, drop.radius, spin, {
-    form: rockForms.shard(id, seed),
-    mineral: id,
-    seed,
-    glow: 0.5 + look.core * 0.5,
-    lift: 0.35,
-    damage: NUGGET.damage,
-    heat: NUGGET.heat,
-  });
+  return { identity: look.veinColor, gloss: Math.max(0.9, look.gloss), albedo: 0.8 };
 }
 
-/** Core light of loot that is not a rock's. */
+/** Mineral shards glow this much (core light), other loot `LOOT_GLOW`. */
+const SHARD_GLOW = 1;
 const LOOT_GLOW = 0.6;
 
 function lootMesh(drop: LootData): MeshId {
@@ -268,6 +243,8 @@ export class SceneBuilder {
   private readonly lastHealth = new Map<string, number>();
   private readonly exploding = new Set<string>();
   private readonly seenExploding = new Set<string>();
+  /** The crew in drawing priority, rebuilt each frame. */
+  private readonly hullOrder: Player[] = [];
   /** Shots whose impact burst already spawned: each hit bursts once, on the frame it lands. */
   private readonly burstShots = new WeakSet<object>();
   private readonly pendingBreaks: {
@@ -281,7 +258,6 @@ export class SceneBuilder {
     vy: number;
   }[] = [];
   /** Rock hits, knocks, wear, breaks and shards. */
-  private readonly bolts: Laser[] = [];
   private readonly rockEffects = new RockEffects(() => this.random());
   /** Breaks queued since the last build: the frame that draws them shakes the camera. */
   private queuedBreaks = 0;
@@ -316,15 +292,7 @@ export class SceneBuilder {
   queueRockBreak(
     roid: Pick<
       Roid,
-      | 'id'
-      | 'position'
-      | 'r'
-      | 'material'
-      | 'angle'
-      | 'offsets'
-      | 'phenomenon'
-      | 'health'
-      | 'maxHealth'
+      'id' | 'position' | 'r' | 'material' | 'angle' | 'offsets' | 'health' | 'maxHealth'
     >,
     motion: { velocity: Position; spin: number },
     furnace: boolean,
@@ -357,8 +325,11 @@ export class SceneBuilder {
    * A laser chipped a durable rock at world point `at`: the struck facet
    * flashes on the next frame, the rock wobbles, and sparks and chips fly off the face.
    */
-  queueRockHit(roid: Parameters<RockEffects['queueHit']>[0], at: Position, nowMs: number): void {
-    this.rockEffects.queueHit(roid, at, nowMs);
+  queueRockHit(
+    roid: Pick<Roid, 'id' | 'position' | 'angle' | 'r' | 'material' | 'velocity'>,
+    at: Position
+  ): void {
+    this.rockEffects.queueHit(roid, at);
   }
 
   /**
@@ -395,11 +366,7 @@ export class SceneBuilder {
     const local = inputs.localPlayer.ship;
     this.floor(frame, local, inputs.contourFocus, inputs.dtMs);
     this.wakes(frame, inputs);
-    this.bolts.length = 0;
-    for (const player of inputs.players) {
-      this.bolts.push(...player.ship.lasers);
-    }
-    this.rockEffects.draw(frame, inputs.roids, this.bolts, inputs.nowMs, inputs.dtMs);
+    this.rockEffects.draw(frame, inputs.roids, inputs.nowMs, inputs.dtMs);
     this.court(frame);
     this.flameCarry += (inputs.dtMs / 1000) * FLAME_RATE;
     const flames = Math.floor(this.flameCarry);
@@ -615,7 +582,7 @@ export class SceneBuilder {
         ship.position.y,
         ship.angle,
         ship.r,
-        (isLocal ? CREW_LOOK.local : CREW_LOOK.teammate).identity
+        crewCallsigns.rgbOf(player.id) ?? CREW_LOOK.teammate.identity
       );
     }
     this.streamlines.emit(frame);
@@ -690,19 +657,22 @@ export class SceneBuilder {
       }
       const prominent = isProminentLoot(drop);
       let y = drop.position.y;
-      let glow = LOOT_GLOW;
+      let glow = drop.mineral && !drop.salvage ? SHARD_GLOW : LOOT_GLOW;
       if (prominent) {
         still ??= !cameraMotionAllowed();
         y += lootBob(drop, nowMs, still);
         glow = lootPulse(nowMs, still);
       }
+      // A break's shard and points keep its rock's mineral, so the payoff reads as ice, gold, rubble or crystal.
+      const look =
+        prominent || drop.salvage
+          ? SALVAGE_LOOK
+          : drop.mineral
+            ? shardLook(drop.mineral)
+            : LOOT_LOOK;
       const spin = frame.time * (prominent ? 0.6 : 1.1) + hashId(drop.id) * 0.01;
-      if (drop.mineral && !drop.salvage && !prominent) {
-        emitNugget(frame, drop.mineral, drop, spin);
-        continue;
-      }
       pushMesh(frame, atlas[lootMesh(drop)], drop.position.x, y, drop.radius, spin, {
-        ...(prominent || drop.salvage ? SALVAGE_LOOK : LOOT_LOOK),
+        ...look,
         glow,
         lift: 0.35,
       });
@@ -746,7 +716,17 @@ export class SceneBuilder {
       still ??= !cameraMotionAllowed();
       return still;
     };
+    // The local hull goes first: the earliest hull takes the first hero slot and is drawn on top.
+    const order = this.hullOrder;
+    order.length = 0;
     for (const player of inputs.players) {
+      if (player.id === localId) {
+        order.unshift(player);
+      } else {
+        order.push(player);
+      }
+    }
+    for (const player of order) {
       const ship = player.ship;
       const isLocal = player.id === localId;
       const crew: CrewRole = isLocal
@@ -754,6 +734,7 @@ export class SceneBuilder {
         : player.botRole === 'worker'
           ? 'worker'
           : 'teammate';
+      const color = crewCallsigns.rgbOf(player.id) ?? CREW_LOOK[crew].identity;
       const previous = this.lastHealth.get(player.id);
       this.lastHealth.set(player.id, ship.health);
       if (isLocal && previous !== undefined && ship.health < previous) {
@@ -765,7 +746,7 @@ export class SceneBuilder {
           this.exploding.add(player.id);
           this.events.explosions += 1;
           this.events.localExploded ||= isLocal;
-          this.explode(frame, ship, crew);
+          this.explode(frame, ship, color);
         }
         continue;
       }
@@ -775,10 +756,10 @@ export class SceneBuilder {
       if (!frame.isVisible(ship.position.x, ship.position.y, ship.r * 3)) {
         continue;
       }
-      // Every hull lights the floor around it in its crew color and sits in a contact shadow.
+      // Every hull lights the floor around it in its pilot's color and sits in a contact shadow.
       const pool = isLocal ? FLOOR_LIGHT.localShip : FLOOR_LIGHT.crewShip;
       pushFloorLight(frame, ship.position.x, ship.position.y, {
-        color: CREW_LOOK[crew].identity,
+        color,
         reach: pool.reach * shipPoolShare(frame),
         intensity: pool.intensity,
         shadow: ship.r * pool.shadow,
@@ -792,7 +773,7 @@ export class SceneBuilder {
           id: player.id,
           ship,
           crew,
-          callsign: crewCallsigns.rgbOf(player.id),
+          color,
           cargo: player.cargo / cargoCapacity(ship.kitId),
         },
         inputs.dtMs,
@@ -865,7 +846,7 @@ export class SceneBuilder {
       const own = crewCallsigns.rgbOf(player.id) ?? CREW_LOOK.teammate.identity;
       for (const laser of player.ship.lasers) {
         const { x, y } = laser.position;
-        if (!frame.isVisible(x, y, LASER_TRAIL + 20) || this.rockEffects.hides(laser)) {
+        if (!frame.isVisible(x, y, LASER_TRAIL + 20)) {
           continue;
         }
         const rgb = laserDamagesShips(laser.bounceCount) ? DANGER : own;
@@ -953,9 +934,8 @@ export class SceneBuilder {
     this.pendingBreaks.length = 0;
   }
 
-  private explode(frame: SceneFrame, ship: Ship, crew: CrewRole): void {
+  private explode(frame: SceneFrame, ship: Ship, identity: Readonly<Rgb>): void {
     const { x, y } = ship.position;
-    const identity = CREW_LOOK[crew].identity;
     for (let i = 0; i < 46; i++) {
       const angle = this.random() * Math.PI * 2;
       const speed = 60 + this.random() * 220;

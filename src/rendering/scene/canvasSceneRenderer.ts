@@ -74,7 +74,14 @@ import {
 } from './shading';
 import { type ShipLamps, shipLamps } from './shipDetail';
 import { meshAt } from './shipFits';
-import { lampLight, rollExposure, SHIP_LIGHT, shadeHullFacet, swellNormal } from './shipLight';
+import {
+  lampLight,
+  rollExposure,
+  SHIP_LIGHT,
+  shadeHullFacet,
+  swellNormal,
+  vividPaint,
+} from './shipLight';
 
 const VOID_STYLE = '#000011';
 const corner0: [number, number, number, number] = [0, 0, 0, 0];
@@ -605,7 +612,7 @@ export class CanvasSceneRenderer {
       const b = ((d[ar + 6] as number) + (d[br + 6] as number)) / 2;
       const haze = alpha * RIBBON_LOOK.hazeGain * 0.45;
       ctx.fillStyle = colorStyle(r * haze, g * haze, b * haze);
-      this.ribbonQuad(ctx, d, ar, al, bl, br, 1);
+      this.ribbonQuad(ctx, d, ar, al, bl, br, 0.86);
       const core = alpha * RIBBON_LOOK.hazeGain * 0.55;
       const hot = alpha * heat * RIBBON_LOOK.coreGain;
       const { core: white, coolCore: cool } = RIBBON_LOOK;
@@ -614,7 +621,7 @@ export class CanvasSceneRenderer {
         g * core + (cool[1] + (white[1] - cool[1]) * heat) * hot,
         b * core + (cool[2] + (white[2] - cool[2]) * heat) * hot
       );
-      this.ribbonQuad(ctx, d, ar, al, bl, br, 0.4);
+      this.ribbonQuad(ctx, d, ar, al, bl, br, 0.3 + 0.2 * heat);
     }
     ctx.globalCompositeOperation = 'source-over';
   }
@@ -797,6 +804,7 @@ export class CanvasSceneRenderer {
     flash: number,
     rim: number
   ): void {
+    vividPaint(look.base);
     const mx = facetMiddle(vertices, at, 0);
     const my = facetMiddle(vertices, at, 1);
     shadeHullFacet(

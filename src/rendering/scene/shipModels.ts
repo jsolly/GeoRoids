@@ -857,7 +857,7 @@ function haulerUtility(builder: MeshBuilder, utility: HaulerUtilityId): void {
     addLoft(
       builder,
       [station(0.21, -0.24, 0.12, 0.17, 0.11), station(0.21, 0.24, 0.12, 0.17, 0.11)],
-      { profile: LOFT_PROFILE.tube, across: FORWARD, material: metal, smooth: true }
+      { profile: LOFT_PROFILE.tube, across: FORWARD, material: panel, smooth: true }
     );
     tube(
       builder,

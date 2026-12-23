@@ -36,6 +36,4 @@ export const TERRAIN = {
   CONTOUR_SPEED_BONUS: 1.15,
   /** Maximum time to shed the full contour bonus after turning across the grain. */
   CONTOUR_RELEASE_SECONDS: 0.35,
-  /** Below this, contour-laser ticks stay off (flat spawn saddle stays quiet). */
-  CONTOUR_LASER_MIN_GRAD: 0.00035,
 } as const;

@@ -23,7 +23,7 @@ import {
   SHADING_GLSL,
 } from '../scene/shading';
 import { SHIP_DETAIL_REACH } from '../scene/shipDetail';
-import { KICKER_LIGHT, PAINT_GLSL, SHIP_LIGHT } from '../scene/shipLight';
+import { KICKER_LIGHT, PAINT_GLSL, SHIP_LIGHT, VIVID_GLSL } from '../scene/shipLight';
 import { ATLAS_WIDTH, HEADER, POST_GLSL } from './glCommon';
 
 /** Side of a model's baked surface maps, in texels. */
@@ -229,18 +229,19 @@ ${MATERIAL_GLSL}
 ${ACCENT_GLSL}
 ${CARGO_GLSL}
 ${PAINT_GLSL}
+${VIVID_GLSL}
 ${BURST_LIGHT_GLSL}
 /** The shade other parts cast here: walk the height map toward the key light. */
 float keyShadow(vec3 p) {
   float shade = 0.0;
-  float step = 0.018;
-  float t = 0.02;
-  for (int i = 0; i < 9; i++) {
+  float step = 0.014;
+  float t = 0.016;
+  for (int i = 0; i < 18; i++) {
     vec3 q = p + v_key * t;
-    vec4 s = textureLod(u_surface, mapUv(q.xy), 1.5);
+    vec4 s = textureLod(u_surface, mapUv(q.xy), 2.0);
     shade = max(shade, smoothstep(0.004, 0.03 + t * 0.2, s.b * HEIGHT_RANGE * s.a - q.z));
     t += step;
-    step *= 1.22;
+    step *= 1.07;
   }
   return 1.0 - shade;
 }
@@ -282,6 +283,7 @@ void main() {
   float metal = m == ${MESH_MATERIAL.metal}.0 ? 1.0 : 0.0;
   float glass = m == ${MESH_MATERIAL.glass}.0 ? 1.0 : 0.0;
   if (!lamp && glass < 0.5) {
+    base = vividPaint(base);
     // Markings: enamel in the callsign color, white stencils, amber where both lie.
     vec3 white = vec3(0.8, 0.84, 0.87);
     base = mix(base, accentPaint(v_accent.rgb, 0.08), detail.b);
@@ -290,7 +292,7 @@ void main() {
     // Paint rubs through to bright steel along edges and collects soot in the corners.
     float wear = surface.g * 2.0 - 1.0;
     base = mix(base, base * 0.6 + vec3(0.36, 0.4, 0.44), clamp(wear * 0.8, 0.0, 0.34) * ${glslFloat(SHIP_LIGHT.panel)});
-    base *= 1.0 - 0.45 * clamp(-wear, 0.0, 1.0);
+    base *= 1.0 - 0.2 * clamp(-wear, 0.0, 1.0);
   }
   float open = surface.r;
   vec3 n = normalize(v_normal);
@@ -307,7 +309,10 @@ void main() {
   float kick = max(dot(n, v_kicker), 0.0);
   light += ${glslVec3(SHIP_LIGHT.kicker)} * ${glslFloat(SHIP_LIGHT.kickerGain)} * kick * kick * kick * (1.0 - lambert) * open;
   vec3 color = paintShoulder(base * light * (1.0 - 0.45 * metal));
-  float highlight = pow(max(dot(n, h), 0.0), 14.0 + 46.0 * gloss) * (0.1 + 0.5 * gloss) * shadow;
+  // A soft sheen, and one tight glint where the swelling hull faces the light: it slides over
+  // the plating as the ship turns and banks.
+  float shine = max(dot(n, h), 0.0);
+  float highlight = (pow(shine, 14.0 + 46.0 * gloss) * (0.1 + 0.5 * gloss) + pow(shine, 220.0) * gloss * ${glslFloat(SHIP_LIGHT.glint)}) * shadow;
   vec3 mirror = surroundings(reflect(-v_eye, n)) * open * mix(0.2, 1.0, smoothstep(0.0, 0.5, lambert)) * exposure;
   float fresnel = pow(1.0 - facing, 4.0);
   color += vec3(1.0, 0.95, 0.87) * highlight;
@@ -318,7 +323,7 @@ void main() {
     float key = dot(reflect(-v_eye, n), v_key);
     float through = smoothstep(0.75, -0.25, dot(n, v_key));
     float windows = smoothstep(0.86, 0.9, key) + 0.35 * smoothstep(0.62, 0.66, key) * smoothstep(0.76, 0.72, key);
-    color = v_identity.rgb * v_identity.rgb * (0.05 + 0.3 * through) + mirror * (0.14 + 0.7 * fresnel)
+    color = v_identity.rgb * v_identity.rgb * (0.05 + 0.14 * through) + mirror * (0.14 + 0.7 * fresnel)
       + vec3(1.0, 0.97, 0.92) * windows * 1.5 * (0.4 + 0.6 * shadow) + emissive;
   } else {
     color += emissive;

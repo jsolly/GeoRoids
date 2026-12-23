@@ -179,7 +179,7 @@
     text-transform: none;
     cursor: pointer;
     white-space: normal;
-    font-family: var(--font-display);
+    font-family: var(--font-sans, system-ui, sans-serif);
   }
   .furnace-destinations :global(.furnace-travel-marker:hover),
   .furnace-destinations :global(.furnace-travel-marker:focus-visible) {

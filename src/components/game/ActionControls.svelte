@@ -146,14 +146,12 @@
       disabled={view.contourLock.disabled}
       title={view.contourLock.name}
     >
-      {#if view.touchMode}
-        {#if view.contourLock.active}
-          <LockIcon aria-hidden="true" />
-        {:else}
-          <LockOpenIcon aria-hidden="true" />
-        {/if}<span class="pad-label">{view.contourLock.pad}</span>
-      {:else}
+      {#if !view.touchMode}
         {view.contourLock.label}<kbd class="dock-kbd">SHIFT</kbd>
+      {:else if view.contourLock.active}
+        <LockIcon aria-hidden="true" /><span class="pad-label">Release</span>
+      {:else}
+        <LockOpenIcon aria-hidden="true" /><span class="pad-label">Lock</span>
       {/if}
     </Button>
     {#if view.touchMode && equipped}
@@ -250,7 +248,7 @@
     margin-left: 6px;
     padding: 1px 5px;
     border-radius: 4px;
-    font-family: var(--font-display);
+    font-family: var(--font-mono, ui-monospace, monospace);
     font-size: 0.65rem;
     font-weight: 600;
     letter-spacing: 0;
@@ -289,7 +287,7 @@
     -webkit-touch-callout: none;
     -webkit-tap-highlight-color: transparent;
     color: #5eead4;
-    font-family: var(--font-display);
+    font-family: var(--font-sans, system-ui, sans-serif);
   }
   /* Refits happen between flights, so the hangar's cell is a slimmer one above the flight row. */
   .is-touch .action-dock > :global(button.hangar-chip) {
@@ -376,7 +374,7 @@
     height: 40px;
     min-width: 0;
     padding: 0 12px;
-    font-family: var(--font-display);
+    font-family: var(--font-sans, system-ui, sans-serif);
     font-size: 0.72rem;
     font-weight: 700;
     letter-spacing: 0.1em;
@@ -492,13 +490,8 @@
     background: linear-gradient(180deg, rgb(20 118 110 / 95%), rgb(8 54 58 / 95%));
     color: #f0fdfa;
   }
-  /* Nothing to do right now, but still readable: the key goes flat and its ink dims. */
-  .is-desktop :global(.hud-key.is-unavailable) {
-    border-color: rgb(148 163 184 / 18%);
-    background: rgb(10 16 32 / 70%);
-    box-shadow: none;
-    color: #8ea0bb;
-    opacity: 1;
+  .is-desktop :global(.is-unavailable) {
+    opacity: 0.42;
   }
   .is-desktop :global(button:focus-visible) {
     outline: 2px solid var(--ring);

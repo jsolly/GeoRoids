@@ -496,8 +496,8 @@ class ScanFrame {
     if (scene.lootBlast !== null) {
       this.circle(
         this.at(scene.lootBlast.position),
-        scene.lootBlast.radius * view.worldScale * (0.4 + 0.6 * scene.lootBlast.age),
-        PALETTE.LOOT,
+        scene.lootBlast.radius * view.worldScale,
+        PALETTE.DANGER,
         2
       );
     }

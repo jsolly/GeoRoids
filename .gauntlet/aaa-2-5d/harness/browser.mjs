@@ -541,38 +541,6 @@ export function installCueLog() {
   wrapStart(AudioScheduledSourceNode.prototype, 'scheduled');
 }
 
-/**
- * Runs in an extra pilot's page, before the game: nobody sees that page, so it draws nothing. Its
- * game, input, network and HUD run as always.
- */
-export function skipDrawing() {
-  const skip = (proto, names) => {
-    for (const name of names) {
-      proto[name] = () => undefined;
-    }
-  };
-  skip(WebGL2RenderingContext.prototype, [
-    'blitFramebuffer',
-    'clear',
-    'drawArrays',
-    'drawArraysInstanced',
-    'drawElements',
-    'drawElementsInstanced',
-    'drawRangeElements',
-    'generateMipmap',
-  ]);
-  skip(CanvasRenderingContext2D.prototype, [
-    'drawImage',
-    'fill',
-    'fillRect',
-    'fillText',
-    'putImageData',
-    'stroke',
-    'strokeRect',
-    'strokeText',
-  ]);
-}
-
 /** Timestamped log of game CustomEvents on window (delivery, pickups, ...). */
 export function installEventLog(names) {
   const events = [];

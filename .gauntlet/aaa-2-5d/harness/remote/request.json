@@ -2,13 +2,32 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command",
-      "runner": "macos-15",
-      "minutes": 40
+      "id": "command-phone-smash-crew",
+      "case": "phone-smash-crew",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 50
+    },
+    {
+      "id": "command-phone-tow-crew",
+      "case": "phone-tow-crew",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 50
+    },
+    {
+      "id": "command-desktop-smash-crew",
+      "case": "desktop-smash-crew",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 50
+    },
+    {
+      "id": "command-desktop-tow-crew",
+      "case": "desktop-tow-crew",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 50
     }
   ],
-  "collect": "diag",
-  "command": "node \"$HARNESS_DIR/diag.mjs\"",
-  "askedAt": 1798057630776,
-  "target": "af7cf0c05fe6ef57e41bad2cbc4eebfd50dd64cf"
+  "collect": "sout",
+  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-}",
+  "askedAt": 1798057642141,
+  "target": "456b713fd479d2cae9da408f9c2929a7071558ac with uncommitted edits"
 }

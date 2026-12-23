@@ -2,7 +2,7 @@
 // context, all joined through the real title -> ship picker -> Enter Universe flow.
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { launchBrowser, PROFILES, skipDrawing } from './browser.mjs';
+import { launchBrowser, PROFILES } from './browser.mjs';
 import { Pilot } from './pilot.mjs';
 import { UI } from './probe.mjs';
 import { ensureDir, log, sleep } from './util.mjs';
@@ -41,7 +41,6 @@ export class Session {
    * @param {string[]} options.wingmanKits kits cycled across wingmen
    * @param {string|null} options.outDir where frames/videos go (null: perf, no recording)
    * @param {boolean} options.sound enable observer sound + music
-   * @param {boolean} [options.undrawnCrew] the wingmen's unseen pages draw nothing (skipDrawing)
    */
   constructor(options) {
     this.options = {
@@ -76,7 +75,7 @@ export class Session {
     for (let index = 0; index < this.options.pilots - 1; index++) {
       this.wingmen.push(
         new Pilot({
-          browser: this.crewBrowser ?? browser,
+          browser,
           profile: PROFILES.wingman,
           name: WINGMAN_NAMES[index % WINGMAN_NAMES.length],
           kit: this.options.wingmanKits[index % this.options.wingmanKits.length],
@@ -87,10 +86,6 @@ export class Session {
     }
     await this.observer.open();
     await Promise.all(this.wingmen.map((pilot) => pilot.open()));
-    await this.hook?.();
-    if (this.options.undrawnCrew) {
-      await Promise.all(this.wingmen.map(({ context }) => context.addInitScript(skipDrawing)));
-    }
     await Promise.all([this.observer, ...this.wingmen].map((pilot) => pilot.title()));
     await this.muteTitle();
     return this;
@@ -421,8 +416,15 @@ export class Session {
     const id = name ? this.placed?.rocks[name]?.id : undefined;
     const target = id ? state.rocks.find((rock) => rock.id === id) : undefined;
     if (!target) {
+      if (pilot.mining === name) {
+        // It had the rock in view and lost it, so this wingman sits idle from here on.
+        pilot.mining = undefined;
+        pilot.errors.push(`${name}, the rock ${pilot.name} was mining, is gone`);
+        log(pilot.errors.at(-1));
+      }
       return lastShot;
     }
+    pilot.mining = name;
     if (Math.abs(pilot.headingError(state, target)) > 0.08) {
       await pilot.steerToward(state, target);
       return lastShot;

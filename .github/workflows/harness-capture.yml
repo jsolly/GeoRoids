@@ -21,7 +21,7 @@ jobs:
       # Public repositories share a pool of concurrent runners; leave some for CI and other agents.
       max-parallel: 8
       matrix:
-        job: [{"id":"desktop-mine-damage","runner":"macos-15","minutes":15},{"id":"desktop-rock-field","runner":"macos-15","minutes":15},{"id":"phone-mine-damage","runner":"macos-15","minutes":15},{"id":"phone-rock-field","runner":"macos-15","minutes":15}]
+        job: [{"id":"desktop-mine-damage","runner":"ubuntu-24.04","minutes":20},{"id":"phone-mine-damage","runner":"ubuntu-24.04","minutes":20}]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -42,7 +42,7 @@ jobs:
           path: |
             node_modules
             ~/.cache/capture
-          key: capture-2-${{ matrix.job.runner }}-${{ hashFiles('package-lock.json', '.nvmrc') }}
+          key: capture-3-${{ matrix.job.runner }}-${{ hashFiles('package-lock.json', '.nvmrc') }}
       - name: Install dependencies
         env:
           CACHE_HIT: ${{ steps.cache.outputs.cache-hit }}

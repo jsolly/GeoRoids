@@ -5,33 +5,19 @@
       "id": "desktop-mine-damage",
       "profile": "desktop",
       "scenario": "mine-damage",
-      "runner": "macos-15",
-      "minutes": 15
-    },
-    {
-      "id": "desktop-rock-field",
-      "profile": "desktop",
-      "scenario": "rock-field",
-      "runner": "macos-15",
-      "minutes": 15
+      "runner": "ubuntu-24.04",
+      "minutes": 20
     },
     {
       "id": "phone-mine-damage",
       "profile": "phone",
       "scenario": "mine-damage",
-      "runner": "macos-15",
-      "minutes": 15
-    },
-    {
-      "id": "phone-rock-field",
-      "profile": "phone",
-      "scenario": "rock-field",
-      "runner": "macos-15",
-      "minutes": 15
+      "runner": "ubuntu-24.04",
+      "minutes": 20
     }
   ],
   "stackArgs": [],
   "captureArgs": [],
-  "drawCrew": true,
+  "drawCrew": false,
   "target": "d940aa15e1b9caced56c0a26309d5858ba2144ec"
 }

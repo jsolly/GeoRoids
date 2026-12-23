@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # Runs on the GitHub runner: the checkout's npm packages, its Playwright's Chromium and ffmpeg.
-# The workflow caches node_modules, the browsers and the ffmpeg packages, so a warm run only
-# installs those packages from disk.
+# The workflow caches node_modules, the browsers and Homebrew's downloads.
 set -euo pipefail
 cache="$HOME/.cache/capture"
 export PLAYWRIGHT_BROWSERS_PATH="$cache/browsers"
@@ -27,20 +26,9 @@ if [[ "$(uname -s)" == Darwin ]]; then
   exit 0
 fi
 
-debs="$cache/debs"
 if [[ "${CACHE_HIT:-}" != true ]]; then
-  mkdir -p "$debs/partial"
-  printf 'Dir::Cache::archives "%s";\nAPT::Keep-Downloaded-Packages "true";\n' "$debs" |
-    sudo tee /etc/apt/apt.conf.d/99capture >/dev/null
   npm ci --no-audit --no-fund
-  node node_modules/playwright/cli.js install --with-deps chromium ffmpeg
-  sudo apt-get install -y -qq --no-install-recommends ffmpeg >/dev/null
-  sudo rm -rf "$debs/partial" "$debs/lock"
-  sudo chown -R "$USER" "$debs"
-  exit 0
+  node node_modules/playwright/cli.js install chromium ffmpeg
 fi
-shopt -s nullglob
-packages=("$debs"/*.deb)
-if ((${#packages[@]})); then
-  sudo dpkg --force-unsafe-io -i "${packages[@]}" >/dev/null
-fi
+node node_modules/playwright/cli.js install-deps chromium >/dev/null
+sudo apt-get install -y -qq --no-install-recommends ffmpeg >/dev/null

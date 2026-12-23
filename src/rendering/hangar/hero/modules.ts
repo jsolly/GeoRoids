@@ -7,7 +7,7 @@
  */
 
 import type { ShipModuleId } from '../../../../shared/loadout';
-import { HERO, type Solid, section, type Vec3 } from './solid';
+import { HERO, type HeroMaterial, type Solid, section, type Vec3 } from './solid';
 
 const { paint, ceramic, steel, mech, glass, hot, light, rubber, copper, amber, slate, foil } = HERO;
 
@@ -22,10 +22,11 @@ function bell(
   throat: number,
   mouth: number,
   length: number,
-  options: { sides?: number; wall?: number; ribs?: number } = {}
+  options: { sides?: number; wall?: number; ribs?: number; neck?: HeroMaterial } = {}
 ): void {
   const sides = options.sides ?? 20;
   const wall = options.wall ?? 0.007;
+  const neck = options.neck ?? copper;
   const outer = Array.from({ length: 6 }, (_, k) => {
     const t = k / 5;
     return [t * length, throat + (mouth - throat) * t ** 0.62] as const;
@@ -35,7 +36,7 @@ function bell(
     [x, 0, 0],
     AFT,
     [...outer, [length + 0.005, mouth - wall * 0.5], ...inner],
-    (band) => (band < 3 ? copper : band < 5 ? steel : band < 7 ? steel : mech),
+    (band) => (band < 3 ? neck : band < 5 ? steel : band < 7 ? steel : mech),
     { sides, caps: [mech, hot] }
   );
   // A short hot core down in the throat; the mouth stays dark enough to read the bore.
@@ -108,7 +109,7 @@ function kestrel(s: Solid): void {
     { sides: 14 }
   );
   s.ring([-0.056, 0, 0], AFT, 0.086, 0.009, amber, { segments: 20 });
-  bell(s, -0.095, 0.045, 0.116, 0.17, { ribs: 4 });
+  bell(s, -0.095, 0.045, 0.116, 0.17, { ribs: 4, neck: ceramic });
   s.pair(() => {
     s.turned(
       [-0.03, 0.093, 0.028],

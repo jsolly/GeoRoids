@@ -132,8 +132,9 @@ function stopSources(voice: Voice, when?: number): void {
   }
 }
 
-/** Longest a cue may be held back for its frame to reach the screen, s. */
+/** Longest a cue may be held back for its frame to reach the screen, and a layer for its burst, s. */
 const MAX_DELAY_SECONDS = 0.5;
+const MAX_BURST_SECONDS = 0.5;
 
 class SoundEngine {
   private readonly voices: Voice[] = [];
@@ -225,6 +226,7 @@ class SoundEngine {
       nodes,
     };
     const rise = (spec.rise ?? 0) * wear;
+    const burst = Math.min(MAX_BURST_SECONDS, Math.max(0, options.burstSeconds ?? 0));
     for (const { layer, id, asset } of layers) {
       if (!asset) {
         continue;
@@ -260,7 +262,10 @@ class SoundEngine {
           this.release(voice);
         }
       };
-      source.start(startAt + (layer.delayMs ?? 0) / 1000, asset.starts[variant] ?? 0);
+      source.start(
+        startAt + (layer.delayMs ?? 0) / 1000 + (layer.onBurst === true ? burst : 0),
+        asset.starts[variant] ?? 0
+      );
     }
     this.voices.push(voice);
     if (spec.duck && plan.volumeScale > 0.4) {

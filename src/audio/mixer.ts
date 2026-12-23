@@ -6,7 +6,7 @@
  *   score stems ─ layers ─ music ─ breath ─ lows ─ side-chain ─ carve ┤
  *   stingers ─────────────────────── accents ──────────────────┴─ muffle ─┐
  *   the pilot's own hull hits ─ focus ─ bite ─────────────────────────────┤
- *   interface clicks ───────── ui ────────────────────────────────────────┴─ master ─ weight ─ width ─ limiter ─ trim ─ true-peak clip ─ speakers
+ *   interface clicks ───────── ui ────────────────────────────────────────┴─ master ─ weight ─ limiter ─ trim ─ true-peak clip ─ speakers
  *
  * On phones and tablets `weight` also feeds `limiter` through a bass
  * harmonics path (see `SPEAKER_SPLIT_HZ`) and the effects' `bite` lifts
@@ -19,10 +19,9 @@
  * thump lands, and the bass returning under the debris is the drop.
  *
  * The score also rides under the one-shot effects all the time: an
- * audio-rate side-chain keyed by `sfx` and `focus` cuts it by up to 8 dB
+ * audio-rate side-chain keyed by `sfx` and `focus` cuts it by up to 6 dB
  * while shots, chips and whooshes sound, so the moment-to-moment layer is
- * always heard over the arrangement (see `SIDECHAIN_MAX_DB`), and its lows
- * by more, so the kick never beats the pilot's own hits.
+ * always heard over the arrangement (see `SIDECHAIN_MAX_DB`).
  *
  * Big events side-chain every bed: `duckBeds` pulls the whole score and the
  * continuous world loops (engines, tow strain, furnace roar) down 9-14 dB
@@ -41,11 +40,11 @@
  * closes the `muffle` low-pass over the world and the score for a moment while
  * the hit itself, on `focus`, stays crisp; it closes at most once a second
  * and never for longer than a breath, so a run of hits never buries the mix. The last stage is a soft clipper
- * whose curve never exceeds -3 dBFS, oversampled so inter-sample peaks stay
+ * whose curve never exceeds -2.5 dBFS, oversampled so inter-sample peaks stay
  * under it too: the limiter catches what it can, the clipper guarantees the
- * ceiling, so the biggest smash can never clip the output. The two
- * decibels under the usual -1 dBTP are for a sharp crack's overshoot, in the
- * oversampler's own filter and again in the lossy recording of a stream,
+ * ceiling, so the biggest smash can never clip the output. The decibel and a
+ * half under the usual -1 dBTP is for lossy re-encoding: a recording of the
+ * game in Opus overshoots a hard-held ceiling by 1.5 dB or more on a sharp hit,
  * so effects keep their clicks at a millisecond or more of attack.
  *
  * There is no glue compressor: a Web Audio compressor adds automatic makeup
@@ -101,26 +100,15 @@ const SCORE_CARVE_DB = -4;
  * are rectified, smoothed over about a tenth of a second and turned into a
  * gain cut on the score of up to `SIDECHAIN_MAX_DB`, so every shot, chip and
  * whoosh is heard over the arrangement and the score swells back between
- * them. The same key also pulls the lows shelf down (`SIDECHAIN_LOWS_DB`), so
- * a kick that lands on a mining hit steps out of its way. `SIDECHAIN_SENSE` sets how loud the effects must be to take the full
- * cut: a lone laser takes about 2 dB, a mining burst 5-6 dB, a break all of it.
+ * them. `SIDECHAIN_SENSE` sets how loud the effects must be to take the full
+ * cut: a lone laser takes about 2 dB, a mining burst 4-5 dB, a break all of it.
  */
-const SIDECHAIN_MAX_DB = 8;
-/** The most the same key takes off the score's lows on top, dB: the kick gives way to the pilot's hits. */
-const SIDECHAIN_LOWS_DB = 9;
+const SIDECHAIN_MAX_DB = 6;
 const SIDECHAIN_SENSE = 40;
 const SIDECHAIN_SMOOTH_HZ = 3;
 /** The sub-bass shelf on the whole mix. */
 const WEIGHT_HZ = 90;
 const WEIGHT_DB = 4;
-/**
- * Stereo width: everything over `WIDTH_HZ` that differs between the two
- * channels (panned events, pads, debris, whooshes) is raised by this share, so
- * the mix spreads round the pilot while the kick, the subs and whatever plays
- * in the middle stay exactly as they were.
- */
-const WIDTH_HZ = 220;
-const WIDTH = 0.35;
 /**
  * Phone and tablet speakers roll off under about 150 Hz, so an impact's sub
  * drop and the score's kick would vanish on them. On a coarse-pointer device
@@ -140,8 +128,8 @@ const MUFFLE_MAX_SECONDS = 0.4;
 const MUFFLE_COOLDOWN_SECONDS = 1;
 /** Time constant of the muffle opening again, s: about 95% open within half a second. */
 const MUFFLE_RELEASE = 0.16;
-/** Output ceiling of the final clipper, linear (-3 dBFS). */
-const TRUE_PEAK_CEILING = 10 ** (-3 / 20);
+/** Output ceiling of the final clipper, linear (-2.5 dBFS). */
+const TRUE_PEAK_CEILING = 10 ** (-2.5 / 20);
 /** Below this the clipper is a straight wire (-5.5 dBFS). */
 const CLIP_KNEE = 10 ** (-5.5 / 20);
 const MUFFLE_OPEN_HZ = 20000;
@@ -270,16 +258,10 @@ function sidechainCurve(points = 2049): Float32Array<ArrayBuffer> {
 
 /**
  * The audio-rate side-chain: `key` in, a gain offset on `target` out. The
- * target's own gain stays 1 and the shaped key is added to it (and, in
- * decibels, to the `lows` shelf), so the score
+ * target's own gain stays 1 and the shaped key is added to it, so the score
  * sits at full level whenever the effects are quiet.
  */
-function sidechain(
-  context: AudioContext,
-  key: AudioNode[],
-  target: GainNode,
-  lows: BiquadFilterNode
-): AudioNode[] {
+function sidechain(context: AudioContext, key: AudioNode[], target: GainNode): AudioNode[] {
   const sense = context.createGain();
   sense.gain.value = SIDECHAIN_SENSE;
   const rectify = context.createWaveShaper();
@@ -303,12 +285,7 @@ function sidechain(
   first.connect(second);
   second.connect(amount);
   amount.connect(target.gain);
-  // The shaped key runs from 0 to -(1 - the full cut); scale it to the shelf's decibels.
-  const shelf = context.createGain();
-  shelf.gain.value = SIDECHAIN_LOWS_DB / (1 - 10 ** (-SIDECHAIN_MAX_DB / 20));
-  amount.connect(shelf);
-  shelf.connect(lows.gain);
-  return [sense, rectify, first, second, amount, shelf];
+  return [sense, rectify, first, second, amount];
 }
 
 /** Asymmetric soft saturation: odd and even harmonics of whatever bass it is fed. */
@@ -363,35 +340,6 @@ function speakerHarmonics(context: AudioContext, from: AudioNode, to: AudioNode)
   return chain;
 }
 
-/** The width stage (see `WIDTH`): `from` arrives at `to` with its side signal lifted above `WIDTH_HZ`. */
-function widen(context: AudioContext, from: AudioNode, to: AudioNode): AudioNode[] {
-  const split = context.createChannelSplitter(2);
-  const right = context.createGain();
-  right.gain.value = -1;
-  const side = context.createBiquadFilter();
-  side.type = 'highpass';
-  side.frequency.value = WIDTH_HZ;
-  // Mono (left minus right), so its one channel feeds both sides of the merger.
-  side.channelCount = 1;
-  side.channelCountMode = 'explicit';
-  const left = context.createGain();
-  left.gain.value = WIDTH / 2;
-  const opposite = context.createGain();
-  opposite.gain.value = -WIDTH / 2;
-  const merge = context.createChannelMerger(2);
-  from.connect(to);
-  from.connect(split);
-  split.connect(side, 0);
-  split.connect(right, 1);
-  right.connect(side);
-  side.connect(left);
-  side.connect(opposite);
-  left.connect(merge, 0, 0);
-  opposite.connect(merge, 0, 1);
-  merge.connect(to);
-  return [split, right, side, left, opposite, merge];
-}
-
 function carve(context: AudioContext, depthDb: number): BiquadFilterNode {
   const filter = context.createBiquadFilter();
   filter.type = 'peaking';
@@ -420,7 +368,7 @@ export function createMixer(context: AudioContext): Mixer {
   weight.frequency.value = WEIGHT_HZ;
   weight.gain.value = WEIGHT_DB;
   master.connect(weight);
-  const width = widen(context, weight, limiter);
+  weight.connect(limiter);
   const speaker = hasSmallSpeakers() ? speakerHarmonics(context, weight, limiter) : [];
   limiter.connect(trim);
   trim.connect(clip);
@@ -496,7 +444,7 @@ export function createMixer(context: AudioContext): Mixer {
   settled.connect(musicSide);
   musicSide.connect(musicCarve);
   musicCarve.connect(muffleFilter);
-  const keyed = sidechain(context, [sfx, focus], musicSide, lows);
+  const keyed = sidechain(context, [sfx, focus], musicSide);
 
   const musicState = { until: 0, depth: 0 };
   const bedsState = { until: 0, depth: 0 };
@@ -530,7 +478,6 @@ export function createMixer(context: AudioContext): Mixer {
     focusBite,
     ...breath,
     ...keyed,
-    ...width,
     ...speaker,
   ];
   return {

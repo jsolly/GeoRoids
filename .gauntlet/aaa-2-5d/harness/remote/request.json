@@ -2,14 +2,14 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-desktop-hud-spawn-field",
-      "case": "desktop-hud-spawn-field",
+      "id": "command-desktop-mine-damage",
+      "case": "desktop-mine-damage",
       "runner": "ubuntu-24.04-arm",
       "minutes": 40
     },
     {
-      "id": "command-phone-hud-busy",
-      "case": "phone-hud-busy",
+      "id": "command-phone-mine-damage",
+      "case": "phone-mine-damage",
       "runner": "ubuntu-24.04-arm",
       "minutes": 40
     }
@@ -18,5 +18,5 @@
   "stackArgs": [],
   "collect": "sout",
   "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4 --clip-seconds 8",
-  "target": "7e845d7974c5878e02b5b20de4b48538d58db225"
+  "target": "7be856109b963a6e939aed6f6c6f3ba8bca23c9a"
 }

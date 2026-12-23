@@ -35,7 +35,7 @@ function darkLotBuildHint() {
   const lot = civicLotAt(ship.position);
   if (ship.kitId === 'scout' && lot && player.score < lot.cost) {
     const remaining = lot.cost - Math.max(0, player.score);
-    return `You need ${formatPoints(remaining)} more ${remaining === 1 ? 'point' : 'points'} to build this furnace`;
+    return `${formatPoints(remaining)} more ${remaining === 1 ? 'point' : 'points'} to build here`;
   }
   return undefined;
 }

@@ -9,6 +9,7 @@ import type {
   LootData,
   LootKind,
   MapAsset,
+  MeteorState,
   MotionKick,
   PlayerMotionState,
   PlayerProjectileState,
@@ -38,6 +39,7 @@ import { frontierSite } from './frontier';
 import { civicLot, TOWN_HEARTH, validCivicModules } from './furnaces';
 import { FURNACE_TRAVEL } from './furnaceTravel';
 import { isShipLoadout } from './loadout';
+import { METEOR } from './meteors';
 import { ROLY_POLY } from './rolyPoly';
 import { isHaulerUtilityId, isScoutUtilityId } from './shipUtilities';
 import { SPIDER } from './terrainSpider';
@@ -455,7 +457,9 @@ const worldRules = {
         endsAt: counter,
       }),
       meteors: (value) =>
-        Array.isArray(value) && value.length <= 12 && value.every(shape({ id: string, position })),
+        Array.isArray(value) &&
+        value.length <= METEOR.max &&
+        value.every(shape<MeteorState>({ id: string, position, velocity: position })),
     })
   ),
   serverTime: number,

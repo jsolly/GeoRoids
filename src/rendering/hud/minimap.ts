@@ -8,14 +8,21 @@ import type { Player } from '../../entities/player/Player';
 import type { Roid } from '../../entities/roid/Roid';
 import type { SatellitePickup } from '../../entities/satellitePickup/SatellitePickup';
 import type { Ship } from '../../entities/ship/Ship';
-import { getWorldCampaign } from '../../network/worldCampaign';
+import { fallingMeteors } from '../../network/meteorField';
 import { getWorldExploration, worldFurnaces } from '../../network/worldExploration';
 import { getSpiderField } from '../../physics/terrain/spiderSession';
+import { collisionCourse } from '../collisionCourse';
 import type { HudLayout } from './hudLayout';
 import type { HudMarker } from './hudModel';
 import { drawLabel, HUD_INK, paintPanel, RESCUE_INK } from './hudStyle';
 import { drawGemMark, drawPilotMark } from './mapGlyphs';
-import { drawRadarGrid, drawRadarHousing, drawRadarLegend, drawRadarSweep } from './radarBezel';
+import {
+  drawRadarGrid,
+  drawRadarHousing,
+  drawRadarLegend,
+  drawRadarSweep,
+  radarTabReach,
+} from './radarBezel';
 import { RadarDeposits } from './radarDeposits';
 import { RadarHaze } from './radarHaze';
 import {
@@ -24,13 +31,15 @@ import {
   type PriorityMark,
   placePriorityMarks,
 } from './radarPriority';
+import { RadarRocks } from './radarRocks';
 import { asteroidMapInk } from './resourceMapMark';
 
 /**
  * The radar answers three questions in order: where is my crew, where do I go and what will hurt
  * me (first tier, `radarPriority.ts`); which deposits are worth flying to (second tier, a capped
- * few, `radarDeposits.ts`); and where the field is thick (third tier, one faint haze,
- * `radarHaze.ts`). Wrecks, landmarks, loot and every other furnace live on the universe map.
+ * few, `radarDeposits.ts`); and where the field is thick (third tier: faint discs the size of
+ * the rocks, `radarRocks.ts`, over one soft haze, `radarHaze.ts`). A rock the HUD is calling
+ * leaves the third tier for the first: its disc burns red under a danger triangle. Wrecks, landmarks, loot and every other furnace live on the universe map.
  */
 const MARK = {
   desktop: { partner: 7.5, own: 6, objective: 7.5, threat: 6.5 },
@@ -42,12 +51,17 @@ const THREAT_MERGE_PX = 18;
 /** A falling meteor just outside the dial already shows on the bezel. */
 const METEOR_WARNING_REACH = 1.5;
 
+/** Partners closer than this, in world units, fly beside you on the screen. */
+const FORMATION_RANGE = 320;
+
 const haze = new RadarHaze();
+const rocks = new RadarRocks();
 const deposits = new RadarDeposits();
 
 /** Forget the field when a session ends. */
 export function resetRadar(): void {
   haze.reset();
+  rocks.reset();
   deposits.reset();
 }
 
@@ -55,6 +69,7 @@ interface Threat {
   position: Position;
   distance: number;
   count: number;
+  /** On course for this hull: it outranks anything that only sits near. */
   urgent: boolean;
 }
 
@@ -63,7 +78,10 @@ function explored(position: Position): boolean {
   return cell !== null && isCellExplored(getWorldExploration(), cell);
 }
 
-/** The nearest dangers: live spiders and uncleared nests on charted ground, and falling meteors. */
+/**
+ * The dangers worth a mark: what is on course for the hull first, then the nearest live spiders
+ * and uncleared nests on charted ground, and meteors falling on somebody else.
+ */
 function readThreats(center: Position, worldRadius: number, merge: number, cap: number): Threat[] {
   const found: Threat[] = [];
   const add = (position: Position, reach: number, urgent: boolean) => {
@@ -83,10 +101,19 @@ function readThreats(center: Position, worldRadius: number, merge: number, cap: 
       add(nest.position, worldRadius, false);
     }
   }
-  for (const meteor of getWorldCampaign()?.meteors ?? []) {
-    add(meteor.position, worldRadius * METEOR_WARNING_REACH, true);
+  for (const meteor of fallingMeteors()) {
+    add(
+      meteor.position,
+      worldRadius * METEOR_WARNING_REACH,
+      collisionCourse.threat(meteor.id) !== undefined
+    );
   }
-  found.sort((a, b) => a.distance - b.distance);
+  for (const threat of collisionCourse.threats()) {
+    if (threat.kind === 'rock' && threat.called) {
+      add(threat.position, worldRadius, true);
+    }
+  }
+  found.sort((a, b) => Number(b.urgent) - Number(a.urgent) || a.distance - b.distance);
   const merged: Threat[] = [];
   for (const threat of found) {
     const near = merged.find(
@@ -119,13 +146,15 @@ function priorityMarks(
       continue;
     }
     const downed = marker.kind === 'downed-partner';
+    // A wingman in formation is on the screen itself: a smaller badge leaves your arrow its room.
+    const near = !downed && marker.distance < FORMATION_RANGE ? 0.74 : 1;
     const partner = otherPlayers.find((player) => player.id === marker.id);
     const beyond = marker.distance >= WORLD.minimapRadius;
     marks.push({
       kind: 'partner',
       position: marker.position,
-      size: size.partner,
-      ground: size.partner * 1.75,
+      size: size.partner * near,
+      ground: size.partner * 1.75 * near,
       ink: downed ? RESCUE_INK : marker.color,
       // In range the arrow flies the way they fly; on the bezel it points at them.
       heading:
@@ -137,7 +166,9 @@ function priorityMarks(
     });
   }
   const goal = worldFurnaces.nearest(ship.position);
+  // A load's furnace stays marked right up to the intake; an empty ship over it needs no pointer.
   if (
+    laden ||
     Math.hypot(goal.position.x - ship.position.x, goal.position.y - ship.position.y) > goal.radius
   ) {
     marks.push({
@@ -318,7 +349,7 @@ export function drawMiniMap(
 
   const placed = placePriorityMarks(
     priorityMarks(ship, markers, otherPlayers, load.towing || load.laden, compact, scale),
-    { cx, cy, radius, center, worldRadius, own }
+    { cx, cy, radius, center, worldRadius, own, tab: radarTabReach(radius, compact) }
   );
   const reserved = [...placed, { x: cx, y: cy, r: own + 1 }];
 
@@ -342,6 +373,7 @@ export function drawMiniMap(
   drawConduitThreads(ctx, cx, cy, center, scale, worldRadius);
   drawRadarGrid(ctx, cx, cy, radius);
   drawRadarSweep(ctx, cx, cy, radius, ship.color, now);
+  rocks.draw(ctx, field.roids, { center, worldRadius, scale, cx, cy, explored }, now);
   deposits.draw(
     ctx,
     field.roids,
@@ -356,7 +388,7 @@ export function drawMiniMap(
   ctx.restore();
 
   // The first tier paints last and unclipped, so a pinned mark sits whole on the bezel.
-  drawRadarLegend(ctx, cx, cy, radius, worldRadius, compact);
+  drawRadarLegend(ctx, cx, cy, radius, worldRadius);
   if (!ship.exploding) {
     drawPilotMark(ctx, cx, cy, own, -ship.angle, HUD_INK.local, false);
   }

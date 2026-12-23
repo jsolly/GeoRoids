@@ -162,6 +162,9 @@ Running agents were cut off between 11:42 and 11:58 and start again with the sam
 
 - **Recordings no longer run on this machine.** `live-slot.sh` refuses `capture.mjs` and `stepped.mjs`: its queue had grown to an hour. Record on GitHub (`RECORDER.md` section 1; `--clip-seconds 4` for a quick look). The local slot is for playing by hand and short scripted probes.
 - **Uncommitted work in this checkout's harness** (`actions.mjs`, `probe.mjs`, `scenarios.mjs`: the `dodge` action and crash-warning reader) belongs to the p14-hud builder. Only that builder finishes and commits it.
+- **Restarted 19:05 after a usage limit and a machine restart.** Every local stack is gone: start your own again. Your work folder and scratch folder are as you left them: look there first and continue, do not start over. Next limit: about 22:00, reset at 00:00; commit finished steps as you go.
+- **Play and probe scripts run on GitHub** (`RECORDER.md` section 6): the local browser line refuses you when two jobs already wait.
+- **Disk is short (about 8 GB).** Delete your own finished takes and code copies now, by full path.
 - **"Do not push" in your task does not forbid GitHub recording.** John approved it: `remote.mjs run`, `play` and `capture` commit to throwaway `gauntlet/aaa-2-5d-capture-*` branches and nothing else. Record your own work there and look at it in motion before you hand it in. Only your piece branch and `gauntlet/aaa-2-5d` are off limits for pushes.
 - **The joined game is in `gauntlet/aaa-2-5d` since 15:45 (3de2bd6)**: round 4 of every piece, protocol v4 and the checked control fixes. Merge it into your branch when your work is sound, and resolve the clashes there: you know your own code best. Tool commands must carry `toolSequence` and player rows must carry `toolAck`: protocol v4 rejects messages without them. Handle this when you merge.
 - **Save unfinished work often**: commit what is sound, so the next cut-off (19:00) loses little.

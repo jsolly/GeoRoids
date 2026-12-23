@@ -2,32 +2,20 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-phone-smash-crew",
-      "case": "phone-smash-crew",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
+      "id": "command-desk",
+      "case": "desk",
+      "runner": "macos-15",
+      "minutes": 75
     },
     {
-      "id": "command-phone-tow-crew",
-      "case": "phone-tow-crew",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
-    },
-    {
-      "id": "command-phone-deliver-crew",
-      "case": "phone-deliver-crew",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
-    },
-    {
-      "id": "command-desktop-smash-crew",
-      "case": "desktop-smash-crew",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
+      "id": "command-rest",
+      "case": "rest",
+      "runner": "macos-15",
+      "minutes": 75
     }
   ],
-  "collect": "sout",
-  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-}",
-  "askedAt": 1798064475197,
-  "target": "da829922a8b4970a00fce63ad317eafbee49ae50 with uncommitted edits"
+  "collect": "times",
+  "command": "bash \"$HARNESS_DIR/verify-job.sh\" \"$REMOTE_CASE\"",
+  "askedAt": 1798064484928,
+  "target": "1d82fe7caf3632046db421050f1ec0704e0cb09b"
 }

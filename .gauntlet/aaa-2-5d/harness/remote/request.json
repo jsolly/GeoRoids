@@ -1,36 +1,14 @@
 {
-  "kind": "play",
+  "kind": "run",
   "jobs": [
     {
-      "id": "play",
+      "id": "command",
       "runner": "ubuntu-24.04",
       "minutes": 15
     }
   ],
-  "port": 4490,
-  "stackArgs": [],
-  "command": "'node' 'shot.mjs' 'r3'",
-  "askedAt": 1798054647991,
-  "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p15",
-    "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/p15",
-      "/tmp/claude-0/s/855914813762/scratchpad/p15/shots"
-    ],
-    "links": [
-      [
-        "/home/user/GeoRoids",
-        "."
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ]
-    ]
-  },
+  "collect": "results",
+  "command": "mkdir -p results; TEST_SUITE=server npx vitest run --config config/testing/vitest.ts tests/server/player-motion-cross-real-sockets.test.ts > results/t.txt 2>&1",
+  "askedAt": 1798054738088,
   "target": "318706108845931a979bac33f3df1a79ea56b6ee"
 }

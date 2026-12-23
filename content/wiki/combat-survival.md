@@ -34,7 +34,7 @@ Hazards spill [cargo](/wiki/#loot-growth) before damaging your hull; with an emp
 
 ## Lives and respawn
 
-Death loses your carried points. You respawn at Town Square with restored health and brief protection; banked points, salvaged tools, and silk remain safe. Death also releases any tow and drops satellites. There are no lives or game over. An automatic reconnect after a brief disconnect skips spawn protection; entering again from the title parks your ship, out of harm, until you first use its controls.
+Death loses your carried points. You respawn at Town Square with restored health and brief protection; banked points, salvaged tools, and silk remain safe. Death also releases any tow and drops satellites. There are no lives or game over. Returning after a brief disconnect skips spawn protection.
 
 ## Recovery
 

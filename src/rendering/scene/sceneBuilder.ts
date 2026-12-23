@@ -261,9 +261,9 @@ export class SceneBuilder {
   private queuedBreaks = 0;
   private flameCarry = 0;
   private readonly streamlines = new StreamlineTrails();
+  /** The lock the floor last showed: a new lock pulses, a released one fades. */
   /** Where the camera was last frame, for the star dust's speed streak. */
   private readonly lastCamera = { seen: false, x: 0, y: 0 };
-  /** The lock the floor last showed: a new lock pulses, a released one fades. */
   private readonly lockMemory = {
     locked: false,
     level: 0,

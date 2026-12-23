@@ -1,5 +1,5 @@
 import { withinDarkFurnaceReach } from '../../shared/furnaceField';
-import { abilityRechargeLeft } from '../../shared/shipAbilities';
+import { abilityCooldownFramesFor } from '../../shared/shipAbilities';
 import { getShipKit, SHIP_ABILITY } from '../../shared/shipKits';
 import { haulerUtilityOf, scoutUtilityOf } from '../../shared/shipUtilities';
 import type { HaulerUtilityId, ScoutUtilityId, ShipKitId, UtilityFlight } from '../../shared-types';
@@ -19,7 +19,6 @@ type AbilityChromeHost = {
   exploding: boolean;
   health: number;
   abilityCooldownFrames: number;
-  abilityRechargeFrames: number;
   abilityActiveFrames: number;
   harpoonTargetId?: string | null;
   utilityFlight?: UtilityFlight | null;
@@ -39,7 +38,7 @@ type AbilityChromeState = {
   contextual: boolean;
   /**
    * Charge for the recharge rings: 1 when ready, the remaining share of an
-   * active window while one runs, then the share of the running recharge that has passed.
+   * active window while one runs, then the share of the cooldown that has passed.
    */
   energy: number;
 };
@@ -61,8 +60,13 @@ function touchAbilityName(kitId: unknown, utilityId?: unknown): string {
   return HAULER_ABILITY_NAME[haulerUtilityOf({ kitId: kit.id, haulerUtility: utilityId })];
 }
 
-/** Presentation only: the recharge and active frames the ship already keeps. */
-function abilityEnergy(host: AbilityChromeHost, kitId: ShipKitId, contextual: boolean): number {
+/** Presentation only: the cooldown and active frames the ship already keeps. */
+function abilityEnergy(
+  host: AbilityChromeHost,
+  kitId: ShipKitId,
+  contextual: boolean,
+  cooling: boolean
+): number {
   if (contextual) {
     return 1;
   }
@@ -75,7 +79,16 @@ function abilityEnergy(host: AbilityChromeHost, kitId: ShipKitId, contextual: bo
   ) {
     return Math.min(1, Math.max(0, host.abilityActiveFrames / activeWindow));
   }
-  return 1 - abilityRechargeLeft(host);
+  if (!cooling) {
+    return 1;
+  }
+  const refillFrames =
+    (kitId === 'scout' ? abilityCooldownFramesFor(host) : SHIP_ABILITY.COOLDOWN_FRAMES[kitId]) -
+    activeWindow;
+  if (refillFrames <= 0) {
+    return 0;
+  }
+  return Math.min(1, Math.max(0, 1 - host.abilityCooldownFrames / refillFrames));
 }
 
 export function readAbilityChrome(host: AbilityChromeHost): AbilityChromeState {
@@ -114,6 +127,6 @@ export function readAbilityChrome(host: AbilityChromeHost): AbilityChromeState {
     cooling: offeringBuild ? false : cooling,
     unavailable,
     contextual,
-    energy: abilityEnergy(host, kit.id, contextual),
+    energy: abilityEnergy(host, kit.id, contextual, cooling),
   };
 }

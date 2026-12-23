@@ -2,7 +2,6 @@ import { TOWN_HEARTH } from '../../shared/furnaces';
 import { litTravelDestinations, nearestTravelFurnace } from '../../shared/furnaceTravel';
 import { insideTownStore, STORE_OFFERS, storeOffer } from '../../shared/townStore';
 import { PlayerManager } from '../entities/player/PlayerManager';
-import { takeControls } from '../input/movementLock';
 import { ConnectionManager } from '../network/services/ConnectionManager';
 import { getSettlement, worldFurnaces } from '../network/worldExploration';
 import { isPlayViewOn } from '../ui/uiUtils';
@@ -204,7 +203,6 @@ export function requestFurnaceTravel(id: string): void {
   if (!destinations.some((destination) => destination.id === id)) {
     return;
   }
-  takeControls();
   network.sendMessage({ type: 'travelFurnace', id: player.id, data: { destinationId: id } });
   status = 'Preparing rocket…';
   publish();

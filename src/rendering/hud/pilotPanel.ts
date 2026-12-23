@@ -331,7 +331,7 @@ export function drawPilotPanel(
   } else {
     const ready = pilot.abilityCooldown <= 0;
     const toolInk = pilot.abilityActive ? HUD_INK.shield : ready ? pilot.color : HUD_INK.label;
-    const nameWidth = drawLabel(ctx, pilot.toolName, x + m.pad, y + statusY, m.labelPx, toolInk);
+    const nameWidth = drawLabel(ctx, pilot.abilityName, x + m.pad, y + statusY, m.labelPx, toolInk);
     if (ready) {
       drawValue(
         ctx,

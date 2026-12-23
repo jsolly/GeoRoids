@@ -6,7 +6,6 @@ import {
   drawnFlight,
   headingSteps,
   joinAs,
-  latestFlownTick,
   openGame,
   reportedHeadings,
   stopPainting,
@@ -16,8 +15,6 @@ import {
 const HALF_SECOND = 30;
 /** Two thirds of a second without a repaint: a busy machine, or a long screenshot. */
 const STALL_FRAMES = 40;
-/** Three seconds without one: longer than the page makes up, so it drops steps it never flew. */
-const HANG_FRAMES = 180;
 
 test('A pilot’s ship turns on the very frame the key goes down, by the same amount every frame, and is drawn exactly where it flies', async ({
   game,
@@ -101,34 +98,6 @@ test('A cruising pilot whose page stops painting for a moment keeps their ship a
         (after?.position.y ?? 0) - (before?.position.y ?? 0)
       )
     ).toBeGreaterThan(STALL_FRAMES);
-    expect(pilot.errors).toEqual([]);
-  } finally {
-    await pilot.context.close();
-  }
-});
-
-test('A pilot whose page hangs for three seconds flies on in step with the world from the next frame', async ({
-  game,
-  browser,
-}) => {
-  const pilot = await openGame(browser, game, 'desktop', 7);
-  const frames = new Frames([pilot.page], game);
-  /** How far ahead of the server's latest frame the ship is flown. */
-  const lead = async () => {
-    await pilot.seen.refresh();
-    return (await latestFlownTick(pilot.page)) - pilot.seen.tick;
-  };
-  try {
-    await frames.act(() => joinAs(pilot.page, 'Pilot'));
-    await frames.play(HALF_SECOND);
-    const before = await lead();
-
-    const paintAgain = await stopPainting(pilot.page);
-    await frames.play(HANG_FRAMES);
-    await paintAgain();
-    await frames.play(4);
-
-    expect(Math.abs((await lead()) - before)).toBeLessThanOrEqual(2);
     expect(pilot.errors).toEqual([]);
   } finally {
     await pilot.context.close();

@@ -148,7 +148,6 @@ export class Player {
       spawnProtectionTimer?: number;
       kitId?: ShipKitId;
       abilityCooldownFrames?: number;
-      abilityRechargeFrames?: number;
       abilityActiveFrames?: number;
 
       utilityFlight?: import('../../../shared-types').UtilityFlight | null;
@@ -358,9 +357,6 @@ export class Player {
     if (this.type !== 'local') {
       if (data.abilityCooldownFrames !== undefined) {
         this.ship.abilityCooldownFrames = data.abilityCooldownFrames;
-      }
-      if (data.abilityRechargeFrames !== undefined) {
-        this.ship.abilityRechargeFrames = data.abilityRechargeFrames;
       }
       if (data.abilityActiveFrames !== undefined) {
         this.ship.abilityActiveFrames = data.abilityActiveFrames;

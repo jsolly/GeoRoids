@@ -16,7 +16,6 @@ import {
 } from './controlSources';
 import { FirePress } from './firePress';
 import { reconcilePlayerInput, togglePlayerContourLock } from './keybindings';
-import { takeControls } from './movementLock';
 import { pointerHeadingFromCenter } from './pointerSteering';
 import { readToolCycleNotice } from './toolCycleNotice';
 import { readAbilityChrome } from './touchAbility';
@@ -260,7 +259,6 @@ function down(ev: PointerEvent): void {
   if (!p || p.ship.health <= 0 || p.ship.exploding) {
     return;
   }
-  takeControls();
   ev.preventDefault();
   live.add(ev.pointerId);
   capture(host.canvas, ev.pointerId);
@@ -555,7 +553,6 @@ export function mountTouchActionControls(elements: TouchActionElements): () => v
     () => {
       const p = player();
       if (p) {
-        takeControls();
         triggerTouchAbility(p);
       }
     },
@@ -568,7 +565,6 @@ export function mountTouchActionControls(elements: TouchActionElements): () => v
     () => {
       const p = player();
       if (p && !readActionControls(p).contourLock.disabled) {
-        takeControls();
         togglePlayerContourLock(p);
       }
     },
@@ -581,9 +577,6 @@ export function mountTouchActionControls(elements: TouchActionElements): () => v
     elements.brake,
     () => {},
     (v) => {
-      if (v) {
-        takeControls();
-      }
       controlSources.brakeHeld = v;
       const p = player();
       if (p) {

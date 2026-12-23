@@ -26,7 +26,7 @@ Steer with A/D or Left/Right; keyboard steering takes over until you move the po
 
 Move the pointer to steer toward it. Click to fire once, or hold the left button and release for a charged beam. Press E, middle-click (press the scroll wheel) or click the ability button to use your equipped tool; the button names that tool, such as Mineral Scan or Tow Cable, and changes as you scroll. Using it does not interrupt a held shot. A quick right-click toggles Contour Lock; hold the right button and drag to surf between lines. Scroll the wheel to cycle your owned tools in free flight; a short note under your ship names the tool you equipped, or says no other equipment is available. While Contour Locked, the wheel hops up and down elevation contours instead.
 
-While your tool recharges, a ring around the ability button closes clockwise and disappears once it is ready again; on a phone the ring circles your ship instead. Your ship's tools share that recharge, so switching tools neither shortens nor hides it.
+While your tool recharges, a ring around the ability button closes clockwise and disappears once it is ready again; on a phone the ring circles your ship instead.
 
 ## Touch
 

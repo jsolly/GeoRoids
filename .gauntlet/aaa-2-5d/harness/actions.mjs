@@ -167,34 +167,6 @@ export const actions = {
     return Promise.resolve();
   },
 
-  /** Open the universe map from the radar (a click, or a held finger on a phone) and capture it. */
-  async universeMap(ctx, step) {
-    const observer = ctx.observer;
-    await observer.brake(true);
-    const box = await observer.page.locator('#universe-map-toggle').boundingBox();
-    if (!box) {
-      return { achieved: false, reason: 'the radar has no on-screen box' };
-    }
-    const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-    const map = observer.page.locator('#universe-map-dialog');
-    const opened = () => map.waitFor({ state: 'visible', timeout: step.timeoutMs ?? 20_000 });
-    if (observer.profile.touch) {
-      // Hold until the map shows: on a slow page a timed hold can lift before the radar counts it.
-      await observer.touchDown('map', at);
-      try {
-        await opened();
-      } finally {
-        await observer.touchUp('map');
-      }
-    } else {
-      await observer.page.mouse.click(at.x, at.y);
-      await opened();
-    }
-    await sleep(step.settleMs ?? 900);
-    await captureIf(ctx, step.capture);
-    return {};
-  },
-
   async selectShip(ctx, step) {
     await ctx.observer.selectShip(step.kit);
     await sleep(step.settleMs ?? 400);
@@ -809,25 +781,6 @@ export const actions = {
       await observer.page.keyboard.press('Escape');
       await sleep(400);
       await observer.brake(false);
-    }
-    return { achieved: true };
-  },
-
-  /**
-   * The hangar's inventory tabs, from the title: open each in turn and capture it as
-   * `tab-<name>` once its first item stands on the stage.
-   */
-  async hangarTabs(ctx, step) {
-    const { observer } = ctx;
-    const { page } = observer;
-    const timeout = 20_000;
-    await observer.press('#open-hangar');
-    await page.locator('[data-hangar]:not([data-backend=""])').waitFor({ timeout });
-    for (const tab of step.tabs ?? ['equipment', 'satellites', 'cargo']) {
-      await observer.press(`[data-hangar-tab="${tab}"]`);
-      await page.locator('[data-hangar-item]').first().waitFor({ timeout });
-      await sleep(step.settleMs ?? 2500);
-      await captureIf(ctx, `tab-${tab}`);
     }
     return { achieved: true };
   },

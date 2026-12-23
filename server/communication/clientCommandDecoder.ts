@@ -57,8 +57,6 @@ export type ClientCommand =
       staleResumeToken?: true;
       /** The player started this join, so it takes the pilot over. */
       takeover: boolean;
-      /** The page holds this hull, so it arrives parked and out of harm. */
-      overlayHold: boolean;
       clientReleaseId?: string;
     }
   | { type: 'travelFurnace'; id: string; destinationId: string }
@@ -310,10 +308,6 @@ export function decodeClientCommand(message: unknown): ClientCommandDecodeResult
       if (takeover !== undefined && takeover !== true) {
         return invalid(type, 'Invalid takeover request');
       }
-      const overlayHold = message['overlayHold'] ?? payload['overlayHold'];
-      if (overlayHold !== undefined && overlayHold !== true) {
-        return invalid(type, 'Invalid overlay hold');
-      }
       if (
         snapshotOffer !== SNAPSHOT_VERSION ||
         (message['explorationVersion'] ?? payload['explorationVersion']) !== EXPLORATION_VERSION ||
@@ -342,7 +336,6 @@ export function decodeClientCommand(message: unknown): ClientCommandDecodeResult
           ...(staleResumeToken ? { staleResumeToken: true as const } : {}),
           ...(pageSession === undefined ? {} : { pageSession }),
           takeover: takeover === true,
-          overlayHold: overlayHold === true,
           ...(clientReleaseId != null && clientReleaseId !== '' ? { clientReleaseId } : {}),
         },
       };

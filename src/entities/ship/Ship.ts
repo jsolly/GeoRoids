@@ -18,7 +18,6 @@ import {
   activateAbilityOnHost,
   canActivateAbility,
   predictAbilityOnHost,
-  startAbilityRecharge,
   tickAbilityHost,
   tickTowLine,
 } from '../../../shared/shipAbilities';
@@ -169,7 +168,6 @@ class Ship {
   /** Mounted modules, from this pilot's snapshot row (`shared/loadout.ts`). */
   loadout: ShipLoadout = STOCK_LOADOUT;
   abilityCooldownFrames: number = 0;
-  abilityRechargeFrames: number = 0;
   abilityActiveFrames: number = 0;
 
   utilityFlight: import('../../../shared-types').UtilityFlight | null = null;
@@ -432,7 +430,7 @@ class Ship {
           // world effect. Predict only the user-facing timer; asteroid
           // attachment and mineral classification remain server-owned. Near a
           // dark furnace the server builds instead, so skip local scan timing.
-          startAbilityRecharge(this, abilityCooldownFramesFor(this));
+          this.abilityCooldownFrames = abilityCooldownFramesFor(this);
           this.abilityActiveFrames =
             scoutUtilityOf(this) === 'mineral_scan' ? SHIP_ABILITY.SCAN_FRAMES : 0;
         }

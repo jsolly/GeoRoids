@@ -8,7 +8,6 @@ import { shouldUseTouchControls } from '../ui/viewportChrome';
 import { controlSources } from './controlSources';
 import { FirePress } from './firePress';
 import { reconcilePlayerInput, togglePlayerContourLock } from './keybindings';
-import { takeControls } from './movementLock';
 import { pointerHeadingFromCenter } from './pointerSteering';
 import { cycleOwnedTool } from './toolSwitching';
 
@@ -171,9 +170,6 @@ function pressButton(ev: PointerEvent, player: Player, button: number): void {
     return;
   }
   controlSources.cursorClientPos = { x: ev.clientX, y: ev.clientY };
-  if (button in BUTTON_BITS) {
-    takeControls();
-  }
 
   // A quick right-click toggles Contour Lock exactly as Shift does, on release; holding it
   // and dragging surfs between lines. Middle-click (the wheel button) is the ship's ability.

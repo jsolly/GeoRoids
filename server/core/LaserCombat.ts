@@ -144,8 +144,8 @@ export class LaserCombat {
     // Pose velocity is sampled before the client's final movement step. Use
     // that same current sample so a fast shot is not rejected after leaving a contour.
     const maxShipSpeed = Math.max(
-      this.inputs.motion.legalSpeed(shooter),
-      this.inputs.motion.legalSpeed(shooter, shooter.contourLock !== null, {
+      this.inputs.motion.legalSpeed(shooter, now),
+      this.inputs.motion.legalSpeed(shooter, now, shooter.contourLock !== null, {
         x: shooter.position.x - shooter.velocity.x,
         y: shooter.position.y - shooter.velocity.y,
       })

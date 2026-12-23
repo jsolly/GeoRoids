@@ -1,4 +1,5 @@
 import { PlayerManager } from '../../entities/player/PlayerManager';
+import { applyLocalOverlayHold } from '../../entities/ship/shipUtils';
 import { resetControlSources } from '../../input/controlSources';
 import {
   getPressedKeysForPlayer,
@@ -17,7 +18,6 @@ import {
   preventMiddleClickDefault,
   resetDesktopMouse,
 } from '../../input/mouse';
-import { updateMovementLock } from '../../input/movementLock';
 import {
   disposePlayfieldSelection,
   initializePlayfieldSelection,
@@ -28,6 +28,7 @@ import {
   getOpenGameOverlay,
   subscribeGameOverlay,
 } from '../../runtime/overlayState';
+import { isLaunchHoldOn } from '../../ui/uiUtils';
 import { logger } from '../../utils/Logger';
 import { GameStateManager } from './GameStateManager';
 
@@ -197,7 +198,7 @@ export class InputManager {
   }
 
   releaseHeldInput(): void {
-    updateMovementLock();
+    this.updateMovementLock();
     const localPlayer = PlayerManager.getInstance().getLocalPlayer();
     resetDesktopMouse(localPlayer);
     resetControlSources();
@@ -221,5 +222,19 @@ export class InputManager {
     this.listenerScope = null;
     this.listenersInitialized = false;
     disposePlayfieldSelection();
+  }
+
+  /** Hold the ship and collisions while a map, tool picker, or town store is open, or the title's launch is landing. */
+  updateMovementLock(): void {
+    const player = PlayerManager.getInstance().getLocalPlayer();
+    const ship = player?.ship;
+    if (!ship) {
+      return;
+    }
+    const held = getOpenGameOverlay() !== null || isLaunchHoldOn();
+    const changed = applyLocalOverlayHold(ship, held);
+    if (changed) {
+      PlayerManager.getInstance().updateNetworkState();
+    }
   }
 }

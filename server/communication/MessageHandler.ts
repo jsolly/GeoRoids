@@ -358,9 +358,6 @@ export class MessageHandler {
       }
     }
 
-    if (command.overlayHold) {
-      this.gameEngine.pilotSessions.setOverlayHold(id, true);
-    }
     this.gameEngine.markLaunch(player);
     const snapshotVersion = this.broadcaster.negotiateSnapshot(ws, command.worldRemains === 1);
     // A pilot not saved yet has no provenance: no release has written its row.

@@ -7,7 +7,6 @@ import { canvasManager } from '../rendering/canvasSurface';
 import { getOpenGameOverlay } from '../runtime/overlayState';
 import { controlSources } from './controlSources';
 import { FirePress } from './firePress';
-import { takeControls } from './movementLock';
 import { pointerHeadingFromCenter, steeringTurn } from './pointerSteering';
 
 // Track pressed keys per-player to avoid cross-player/global interference (e.g., parallel tests)
@@ -27,15 +26,6 @@ export function getPressedKeysForPlayer(player: Player): Set<string> {
 
 const TURN_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'KeyA', 'KeyD']);
 const BRAKE_KEYS = new Set(['ArrowDown', 'KeyS']);
-/** Every key the ship reads here: steering, brake, fire, Contour Lock and the equipped tool. */
-const SHIP_KEYS = new Set([
-  ...TURN_KEYS,
-  ...BRAKE_KEYS,
-  'Space',
-  'ShiftLeft',
-  'ShiftRight',
-  'KeyE',
-]);
 
 function isBraking(player: Player): boolean {
   if (controlSources.brakeHeld) {
@@ -212,12 +202,6 @@ export function keyDown(ev: KeyboardEvent, player: Player): void {
 
   if (player.ship.health <= 0 || player.ship.exploding) {
     return;
-  }
-
-  // A key held down since before play, or one that belongs to a browser or system shortcut, is no
-  // move of the pilot's.
-  if (SHIP_KEYS.has(ev.code) && !ev.repeat && !ev.altKey && !ev.ctrlKey && !ev.metaKey) {
-    takeControls();
   }
 
   if (player.ship.contourLocked) {

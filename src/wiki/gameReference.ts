@@ -35,8 +35,6 @@ import {
 import { FURNACE_TRAVEL } from '../../shared/furnaceTravel';
 import { MAX_CATCH_UP_TICKS } from '../../shared/gameClock';
 import { GLOWTOY } from '../../shared/glowtoy';
-import { type ShipLoadout, STOCK_LOADOUT, withModule } from '../../shared/loadout';
-import { loadoutScanReach } from '../../shared/loadoutStats';
 import { LOOT_BLAST } from '../../shared/lootBlast';
 import { NAVIGATION_SALVAGE } from '../../shared/navigationSalvage';
 import { MATERIAL_BODIES, PHYSICS } from '../../shared/physics/body';
@@ -57,15 +55,9 @@ import { WORLD } from '../../shared/world';
 import type { ShipKitId } from '../../shared-types';
 import { CONNECTION_STALE_TIMEOUT_MS } from '../network/services/connectionHealth';
 import { RECONNECT_DELAYS_MS } from '../network/services/connectionReconnect';
-import { VIEW_REACH } from '../rendering/playfieldCamera';
 
 function seconds(frames: number): string {
   return `${frames / GAME.FPS} seconds`;
-}
-
-/** The most a screen's long side may be of its short side for the whole scan range to show. */
-function wholeScanRatio(loadout: ShipLoadout): string {
-  return (VIEW_REACH / loadoutScanReach({ kitId: 'scout', loadout })).toFixed(1);
 }
 
 /** A per-tick speed in world units per second, as the manual quotes speeds. */
@@ -77,11 +69,10 @@ function frameValue(frames: number): string {
   return `${frames} frames (${seconds(frames)})`;
 }
 
-/** A kit's figures with its stock parts; the Hangar's cards show what each other part changes. */
 function shipStats(id: ShipKitId): string {
   const kit = getShipKit(id);
   const cooldown = SHIP_ABILITY.COOLDOWN_FRAMES[id];
-  return `${kit.name} with stock parts: ${kit.maxHealth} maximum health, size ${kit.size}, thrust ${SHIP.THRUST}, maximum velocity ${SHIP.MAX_VELOCITY}, ${SHIP.TURN_SPEED} degree per second turn rate, ${kit.shotCooldown} millisecond shot interval, and E cooldown ${frameValue(cooldown)}. Parts fitted in the Hangar change these.`;
+  return `${kit.name}: ${kit.maxHealth} maximum health, size ${kit.size}, thrust ${SHIP.THRUST}, maximum velocity ${SHIP.MAX_VELOCITY}, ${SHIP.TURN_SPEED} degree per second turn rate, ${kit.shotCooldown} millisecond shot interval, and E cooldown ${frameValue(cooldown)}.`;
 }
 
 function satelliteProfiles(): string[] {
@@ -114,7 +105,7 @@ export const gameReference: Record<string, { heading: string; paragraphs: string
     {
       heading: 'Movement values',
       paragraphs: [
-        `With stock parts, both kits share thrust ${SHIP.THRUST}, maximum velocity ${SHIP.MAX_VELOCITY}, and turn rate ${SHIP.TURN_SPEED} degrees per second, regardless of cargo or saved hull mass; an engine or hull fitted in the Hangar can change thrust and turn rate. Terrain still affects flight. The simulation runs at ${GAME.FPS} frames per second.`,
+        `Both kits share thrust ${SHIP.THRUST}, maximum velocity ${SHIP.MAX_VELOCITY}, and turn rate ${SHIP.TURN_SPEED} degrees per second, regardless of cargo or saved hull mass. Terrain still affects flight. The simulation runs at ${GAME.FPS} frames per second.`,
         `Shift, a desktop right-click, or the Contour Lock button catches the nearest visible contour within ${CONTOUR_LOCK.captureRadius} world units. Desktop A/D/S keys, the scroll wheel, and mobile flicks can catch an adjacent line within ${CONTOUR_LOCK.hopRadius} world units or reverse along the current line. Locked travel follows its curves at ${CONTOUR_LOCK.speedMultiplier} times maximum contour cruise. Tap the same control again to release. Ordinary steering is ignored while locked; damage, the wall, asteroid contact even while protected, a shove above cruise speed, opening a menu or map, death, and furnace travel also release it, while lasers pass through invulnerable hulls without releasing it. There is no charge or cooldown.`,
       ],
     },
@@ -140,7 +131,7 @@ export const gameReference: Record<string, { heading: string; paragraphs: string
       heading: 'Ability and exploration values',
       paragraphs: [
         'Supported low-end devices use a softer, lower-resolution wide Scan view with coarse distant terrain and mineral symbols; hazards, ships, shots and controls stay live. Detailed flight resolution returns as the camera settles back.',
-        `With Mineral Scan equipped, E runs one radar pulse lasting ${seconds(SHIP_ABILITY.SCAN_FRAMES)} within ${SHIP_ABILITY.SCAN_RANGE} units with the stock scanner. The camera zooms out to fit the whole scan range while that thin cyan sweep expands to the view edge, then eases back; neither visual cue expands the scan range. The view never reaches more than ${VIEW_REACH.toLocaleString('en-US')} units from your ship, so the outer edge of the range runs off a screen whose long side is more than about ${wholeScanRatio(STOCK_LOADOUT)} times its short side with the stock scanner, or ${wholeScanRatio(withModule(STOCK_LOADOUT, 'scan-deep'))} times with a Deep Array; rocks there are still scanned. Spiders inside that range flee and cannot bite while the pulse is active. The stock scan cooldown is ${seconds(SHIP_ABILITY.COOLDOWN_FRAMES.scout)}, and another scanner changes both reach and cooldown; each identified rock keeps its classification and records the Scout player ID for a later furnace delivery. A probe shares the scan cooldown. Beacons are lost on a server restart.`,
+        `With Mineral Scan equipped, E runs one radar pulse lasting ${seconds(SHIP_ABILITY.SCAN_FRAMES)} within ${SHIP_ABILITY.SCAN_RANGE} units. The camera zooms out to fit the whole scan range while that thin cyan sweep expands to the view edge, then eases back; neither visual cue expands the scan range. Spiders inside that range flee and cannot bite while the pulse is active. The scan cooldown is ${seconds(SHIP_ABILITY.COOLDOWN_FRAMES.scout)}; each identified rock keeps its classification and records the Scout player ID for a later furnace delivery. A probe shares the scan cooldown. Beacons are lost on a server restart.`,
         `Survey Probe: launch range ${SURVEY_PROBE.LAUNCH_RANGE} units; beacon scan radius ${SURVEY_PROBE.RANGE} units every ${SURVEY_PROBE.PULSE_MS / 1000} seconds; battery ${SURVEY_PROBE.LIFETIME_MS / 60000} minutes with a warning during the last ${SURVEY_PROBE.WARNING_MS / 1000} seconds. Health: ${SURVEY_PROBE.MAX_HEALTH}. Maximum ${SURVEY_PROBE.MAX_PER_OWNER} active probes per Scout; a successful extra attachment replaces the oldest. Launch cooldown, including misses: ${seconds(SURVEY_PROBE.COOLDOWN_FRAMES)}.`,
         `Passive shared exploration reaches ${EXPLORATION_RANGE.scout} world units for Scout and ${EXPLORATION_RANGE.hauler} for Hauler; revealed cells persist with the world, including server restarts. An active Mineral Scan charts its whole scan range, and live probes chart around their host.`,
       ],
@@ -155,7 +146,7 @@ export const gameReference: Record<string, { heading: string; paragraphs: string
       heading: 'Tow and mining values',
       paragraphs: [
         `Hauler lasers deal ${SHIP_ABILITY.ASTEROID_DAMAGE_MULTIPLIER} times normal mining damage to metal asteroids and colossal deposits. The ability has no ship-targeting mode.`,
-        `With the stock tow rig, Resource Tap and Boost Coupling attach within a ${SHIP_ABILITY.HARPOON_RANGE}-unit hull gap, and Tow Cable shoots forward from the nose for ${SHIP_ABILITY.HARPOON_RANGE} units and attaches on contact; a miss reels back. Another tow rig changes that reach and how hard the line pulls. Resource Tap ejects ${SHIP_ABILITY.TAP_EXTRACT_BURSTS} canisters over ${seconds(SHIP_ABILITY.TAP_EXTRACT_FRAMES)} and leaves the rock intact. Tow Cable is a springy line: it takes up ${TOW_SPRING.ATTACH_TAKEUP} units of slack with a tug when it hooks, pulls the rock along and lets it swing out on turns, and holds the Hauler back by the rock's share of the load, so a heavy rock slows it more than a light one. The line carries at most ${TOW_SPRING.TENSION_CAP} units of tension a tick, more than a Hauler's engines ever pull, so a full-thrust pull on a fixed bumper holds; asked for more while stretched ${TOW_SPRING.SNAP_STRETCH} units past its length, it snaps and drops the latch, which a Hauler racing a contour rail away from a bumper on a slack line does. A rock the line lets go of while still moving stays the crew's for ${seconds(TOW_SPRING.SLING_FRAMES)}, so a slung rock that drifts into an intake is still delivered. Launching starts the ${seconds(SHIP_ABILITY.COOLDOWN_FRAMES.hauler)} cooldown even on a miss; E again recalls an outgoing line or releases attached cargo. Towed cargo that strikes another rock with an impulse of at least ${IMPACT.CARGO_SMASH_IMPULSE} (mass times units per tick) shatters both and detaches the cable; a softer blow bounces them apart. Cargo striking another ship is an ordinary asteroid impact. A colossal deposit needs ${ROID.COLOSSAL_CREW} Tow Cables before it will haul, and ${ROID.COLOSSAL_CREW} Boost Couplings for full burn speed (fewer crawl at ${ASTEROID_BOOST.undercrewedFactor * 100}% speed); ramming it or dragging it into another rock does not shatter it.`,
+        `Resource Tap and Boost Coupling attach within a ${SHIP_ABILITY.HARPOON_RANGE}-unit hull gap. Tow Cable shoots forward from the nose for ${SHIP_ABILITY.HARPOON_RANGE} units and attaches on contact; a miss reels back. Resource Tap ejects ${SHIP_ABILITY.TAP_EXTRACT_BURSTS} canisters over ${seconds(SHIP_ABILITY.TAP_EXTRACT_FRAMES)} and leaves the rock intact. Tow Cable is a springy line: it takes up ${TOW_SPRING.ATTACH_TAKEUP} units of slack with a tug when it hooks, pulls the rock along and lets it swing out on turns, and holds the Hauler back by the rock's share of the load, so a heavy rock slows it more than a light one. The line carries at most ${TOW_SPRING.TENSION_CAP} units of tension a tick, more than a Hauler's engines ever pull, so a full-thrust pull on a fixed bumper holds; asked for more while stretched ${TOW_SPRING.SNAP_STRETCH} units past its length, it snaps and drops the latch, which a Hauler racing a contour rail away from a bumper on a slack line does. A rock the line lets go of while still moving stays the crew's for ${seconds(TOW_SPRING.SLING_FRAMES)}, so a slung rock that drifts into an intake is still delivered. Launching starts the ${seconds(SHIP_ABILITY.COOLDOWN_FRAMES.hauler)} cooldown even on a miss; E again recalls an outgoing line or releases attached cargo. Towed cargo that strikes another rock with an impulse of at least ${IMPACT.CARGO_SMASH_IMPULSE} (mass times units per tick) shatters both and detaches the cable; a softer blow bounces them apart. Cargo striking another ship is an ordinary asteroid impact. A colossal deposit needs ${ROID.COLOSSAL_CREW} Tow Cables before it will haul, and ${ROID.COLOSSAL_CREW} Boost Couplings for full burn speed (fewer crawl at ${ASTEROID_BOOST.undercrewedFactor * 100}% speed); ramming it or dragging it into another rock does not shatter it.`,
         `Furnace intakes are ${TOWN_HEARTH.radius} units, and a rock delivers the moment its own centre enters one, wherever its Hauler is: still on the cable, or slung off it within the last ${seconds(TOW_SPRING.SLING_FRAMES)} and still moving at ${(TOW_SPRING.SLING_MIN_SPEED * GAME.FPS).toLocaleString('en-US')} world units per second or faster. At size 25, delivery rewards are ice ${furnaceReward({ id: 'reference', ore: 'ice', material: 'ice', size: 25 })}, metal ${furnaceReward({ id: 'reference', ore: 'metal', material: 'metal', size: 25 })}, rubble ${furnaceReward({ id: 'reference', ore: 'rubble', material: 'rubble', size: 25 })}, and crystal ${furnaceReward({ id: 'reference', ore: 'crystal', material: 'crystal', size: 25 })} points for each launcher and every recorded scanner (Scout scan, Survey Probe, or deployed satellite); a barren rock pays only a token amount. A lit furnace shows a right-angle fire trail from its grate through each inward lot on its parent chain to ${TOWN_HEARTH.name}. A delivery sends a brighter head along that trail at ${FURNACE_PIPE_SPEED.toLocaleString('en-US')} world units per second.`,
       ],
     },
@@ -266,7 +257,7 @@ export const gameReference: Record<string, { heading: string; paragraphs: string
     {
       heading: 'Lifecycle and health values',
       paragraphs: [
-        `Explosion duration is ${frameValue(SHIP.EXPLODE_DURATION_FRAMES)}; respawn delay is ${frameValue(SHIP.RESPAWN_DELAY_FRAMES)}. New pilots arrive, and every ship respawns, on a ring ${TOWN_SPAWN_RADIUS} units from the center of Town Square, at a place clear of other ships and rocks when there is one. Carried points are lost on death; banked points survive.`,
+        `Explosion duration is ${frameValue(SHIP.EXPLODE_DURATION_FRAMES)}; respawn delay is ${frameValue(SHIP.RESPAWN_DELAY_FRAMES)}. Players always respawn at Town Square with a ${TOWN_SPAWN_RADIUS}-unit offset. Carried points are lost on death; banked points survive.`,
         `Health regeneration restores ${SHIP.HEALTH_REGEN_FRACTION_PER_SECOND * 100}% of current max health per second after a ${SHIP.HEALTH_REGEN_DELAY} second delay (${calculateHealthRegenDelayFrames()} frames).`,
       ],
     },
@@ -308,7 +299,7 @@ export const gameReference: Record<string, { heading: string; paragraphs: string
     {
       heading: 'Shared field values',
       paragraphs: [
-        `World radius is ${WORLD.radius.toLocaleString('en-US')} units with ${WORLD.sectorSize.toLocaleString('en-US')}-unit sectors. Passive exploration ranges are Scout ${EXPLORATION_RANGE.scout} and Hauler ${EXPLORATION_RANGE.hauler} world units. Active Scout scans reach ${SHIP_ABILITY.SCAN_RANGE} with the stock scanner; explored cells persist and are shared by every pilot. Player cruise uses speed scale ${GAME.PLAYER_SPEED_SCALE}. Mined regions stay flyable while their harvested deposits regrow out of sight.`,
+        `World radius is ${WORLD.radius.toLocaleString('en-US')} units with ${WORLD.sectorSize.toLocaleString('en-US')}-unit sectors. Passive exploration ranges are Scout ${EXPLORATION_RANGE.scout} and Hauler ${EXPLORATION_RANGE.hauler} world units. Active Scout scans reach ${SHIP_ABILITY.SCAN_RANGE}; explored cells persist and are shared by every pilot. Player cruise uses speed scale ${GAME.PLAYER_SPEED_SCALE}. Mined regions stay flyable while their harvested deposits regrow out of sight.`,
         `Cargo capacity: Scout ${ECONOMY.scoutCapacity}, Hauler ${ECONOMY.haulerCapacity}. Each requirement scales with the current level: the next settlement tier costs the current level times ${settlementRecipe(1).points} points, ${settlementRecipe(1).resources.ice} ice, ${settlementRecipe(1).resources.metal} metal, ${settlementRecipe(1).resources.rubble} rubble, and ${settlementRecipe(1).resources.crystal} crystal. All five requirements must be met; surplus carries forward.`,
         `${TOWN_HEARTH.name} (${TOWN_HEARTH.radius}-unit intake) is the only pre-lit hearth. ${furnaceLots(1).length} furnace lots sit in the first band, then ${furnaceLots(2).length} and ${furnaceLots(3).length} farther lots scattered through outer bands. A Scout builds the next dark foundation with their own score once its inward parent lot is burning and that score covers ${furnaceCost(1)}, ${furnaceCost(2)}, or ${furnaceCost(3)}. The furnace keeps the builder's name. Each launcher and every recorded scanner receives the size-scaled material reward. Size-25 base values are ice ${furnaceReward({ id: 'reference', ore: 'ice', material: 'ice', size: 25 })}, metal ${furnaceReward({ id: 'reference', ore: 'metal', material: 'metal', size: 25 })}, and rubble ${furnaceReward({ id: 'reference', ore: 'rubble', material: 'rubble', size: 25 })}. The Town Square store sells level-gated placeholders with no gameplay effect.`,
       ],

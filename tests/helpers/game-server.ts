@@ -7,10 +7,7 @@ import { WebSocket } from 'ws';
 import { createServerInstance } from '../../server/createServer';
 import { legacyWorldDigest, migrateCooperativeWorld } from '../../server/world/cooperativeSchema';
 import { WorldStore } from '../../server/world/WorldStore';
-import { type ShipModuleId, withModule } from '../../shared/loadout';
-import type { EquipmentId } from '../../shared-types';
 import { HANG_GUARD_MS } from './hang-guard';
-import { rock } from './rocks';
 import { worldHash } from './world-state';
 
 // The game as a preview deploys it: the authoritative server on loopback, serving the built
@@ -25,9 +22,6 @@ const BROWSER_WORLD_SEED = 0x7ec01d;
 
 /** The repository's built client, as `npm run build` writes it. */
 const DIST = fileURLToPath(new URL('../../dist/', import.meta.url));
-
-/** A rock sent at a pilot: how far off it starts, its radius and how far it drifts each frame. */
-const DRIFTING_ROCK = { away: 130, size: 40, speed: 6 } as const;
 
 /** More damage than any kit's hull holds. */
 const HULL_BREAKING_BLOW = 1000;
@@ -52,16 +46,6 @@ export interface GameServer {
    * `joinProtection: false` has it.
    */
   wreck(pilotId: string): void;
-  /**
-   * Lets a pilot's spawn shield run out, as it does a few seconds after they join, and sends a
-   * boulder drifting along the Town Square's ring straight at them. Returns the frames it takes
-   * to stand where they are now.
-   */
-  driftRockThrough(pilotId: string): number;
-  /** Gives a pilot a tool, as taking its equipment drop does. */
-  salvage(pilotId: string, tool: EquipmentId): void;
-  /** Mounts a module on a docked or just launched pilot's ship, as the hangar does. */
-  refit(pilotId: string, module: ShipModuleId): void;
   /** Waits until the server has seen every page's sockets close. */
   pagesGone(): Promise<void>;
   close(): Promise<void>;
@@ -174,40 +158,6 @@ export async function serveGame(worldPath = ':memory:'): Promise<GameServer> {
       server.gameEngine.updatePlayer(pilotId, { spawnProtectionTimer: 0 });
       if (!server.gameEngine.shipDamage.apply(pilotId, 'asteroid', HULL_BREAKING_BLOW).applied) {
         throw new Error(`${pilotId} took no damage`);
-      }
-    },
-    driftRockThrough(pilotId) {
-      const pilot = server.gameEngine.getPlayer(pilotId);
-      if (!pilot) {
-        throw new Error(`No pilot ${pilotId} to send a rock at`);
-      }
-      server.gameEngine.updatePlayer(pilotId, { spawnProtectionTimer: 0 });
-      const { x, y } = pilot.position;
-      const out = Math.hypot(x, y);
-      // Across the line to the hearth, so nothing in the square stands in its way.
-      const along = { x: -y / out, y: x / out };
-      const { away, size, speed } = DRIFTING_ROCK;
-      server.gameEngine.asteroidLifecycle.insert(
-        rock(
-          'drifting-boulder',
-          'metal',
-          size,
-          { x: x - along.x * away, y: y - along.y * away },
-          { x: along.x * speed, y: along.y * speed }
-        )
-      );
-      return Math.ceil(away / speed);
-    },
-    salvage(pilotId, tool) {
-      server.gameEngine.updatePlayer(pilotId, { equipment: [tool] });
-    },
-    refit(pilotId, module) {
-      const pilot = server.gameEngine.getPlayer(pilotId);
-      const refused = pilot
-        ? server.gameEngine.refit(pilotId, withModule(pilot.loadout, module))
-        : `No pilot ${pilotId}`;
-      if (refused !== undefined) {
-        throw new Error(refused);
       }
     },
     async pagesGone() {

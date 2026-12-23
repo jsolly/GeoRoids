@@ -22,10 +22,10 @@ import { BROADCAST_EVERY_FRAMES } from '../../server/services/GameStateBroadcast
 import { AI_SHIPS } from '../../shared/aiShips';
 import { GAME, LASER, SHIP } from '../../shared/constants/gameplay';
 import { acceleratedContourVelocity, contourLockDistance } from '../../shared/contourLock';
-import { GAME_TICK_MS, MAX_CATCH_UP_TICKS } from '../../shared/gameClock';
+import { MAX_CATCH_UP_TICKS } from '../../shared/gameClock';
 import { sampleGradient, sampleHeight } from '../../shared/heightfield';
 import { STOCK_LOADOUT } from '../../shared/loadout';
-import { loadoutScanReach, loadoutTurnSpeed } from '../../shared/loadoutStats';
+import { loadoutTurnSpeed } from '../../shared/loadoutStats';
 import { createLogRecord, stringifyLogRecord } from '../../shared/logRecords';
 import { readTowEvent } from '../../shared/physics/towSpring';
 import { isTowCableUtility } from '../../shared/shipUtilities';
@@ -58,10 +58,7 @@ import { NetClock } from '../../src/network/prediction/netClock';
 import { type RockFrame, RockMotion } from '../../src/network/prediction/rockMotion';
 import { applyAsteroidRow } from '../../src/network/services/asteroidFieldSync';
 import { PlayerMotionReconciliation } from '../../src/network/services/PlayerMotionReconciliation';
-import { PresentationCamera } from '../../src/rendering/camera';
-import { scanViewZoom } from '../../src/rendering/playfieldCamera';
 import { HANG_GUARD_MS } from '../helpers/hang-guard';
-import { rock } from '../helpers/rocks';
 import { WireClient } from '../helpers/wire-client';
 import { worldHash, worldState } from '../helpers/world-state';
 
@@ -267,17 +264,9 @@ class Pilot {
   /**
    * Joins as `name` flying `kitId`, resuming with `resumeToken` when given. With `pageSession`
    * the join comes from a current game page whose pilot pressed Play, so a saved key that names
-   * no pilot in this world makes a new pilot under it instead of being expired, and the page
-   * holds the ship until the first pose it sends. A page asks to arrive at `position`; the server
-   * honors one on the town ring.
+   * no pilot in this world makes a new pilot under it instead of being expired.
    */
-  async join(
-    name: string,
-    kitId: Kit,
-    resumeToken?: string,
-    pageSession?: string,
-    position: Position = { x: 0, y: 0 }
-  ): Promise<void> {
+  async join(name: string, kitId: Kit, resumeToken?: string, pageSession?: string): Promise<void> {
     const after = this.wire.mark();
     this.wire.send({
       type: 'join',
@@ -285,13 +274,13 @@ class Pilot {
       data: {
         id: name,
         name,
-        position,
+        position: { x: 0, y: 0 },
         kitId,
         snapshotVersion: SNAPSHOT_VERSION,
         asteroidInteractions: 1,
         explorationVersion: 1,
         ...(resumeToken === undefined ? {} : { resumeToken }),
-        ...(pageSession === undefined ? {} : { pageSession, takeover: true, overlayHold: true }),
+        ...(pageSession === undefined ? {} : { pageSession, takeover: true }),
       },
     });
     const joined = await this.wire.waitFor(() => {
@@ -596,16 +585,10 @@ class TestWorld {
    * A pilot who opens the game and joins as `name` flying `kit`. A join can hand the world writer
    * a batch (a returning pilot's arrival); it has committed before this settles.
    */
-  async join(
-    name: string,
-    kit: Kit,
-    resumeToken?: string,
-    pageSession?: string,
-    position?: Position
-  ): Promise<Pilot> {
+  async join(name: string, kit: Kit, resumeToken?: string, pageSession?: string): Promise<Pilot> {
     const pilot = await connectPilot(this.server, name, this.broadcast);
     this.roster.push(pilot);
-    await pilot.join(name, kit, resumeToken, pageSession, position);
+    await pilot.join(name, kit, resumeToken, pageSession);
     await this.writerIdle();
     return pilot;
   }
@@ -825,6 +808,32 @@ function clearTheSky(engine: GameEngine): void {
   for (const existing of engine.asteroidManager.getAllAsteroids()) {
     engine.asteroidLifecycle.remove(existing.id);
   }
+}
+
+/** A round rock, still unless given a spin; `size` is the radius ships and lasers meet. */
+function rock(
+  id: string,
+  material: AsteroidMaterial,
+  size: number,
+  position: Position,
+  velocity: Position = { x: 0, y: 0 },
+  spin = 0
+): AsteroidData {
+  return {
+    id,
+    position: { ...position },
+    velocity: { ...velocity },
+    size,
+    material,
+    ore: material,
+    jaggedness: 0,
+    rotation: 0,
+    angularVelocity: spin,
+    health: 400,
+    maxHealth: 400,
+    vertices: 8,
+    offsets: [1, 1, 1, 1, 1, 1, 1, 1],
+  };
 }
 
 /**
@@ -1826,8 +1835,6 @@ export class PredictingClient {
   private owed = 0;
   /** No frame heard before this client has played this frame arrives until then (`stall`). */
   private heldUntil = 0;
-  /** No pose this client sends before then reaches the server sooner (`losePose`). */
-  private sentUntil = 0;
 
   constructor(
     readonly pilot: Pilot,
@@ -1921,14 +1928,6 @@ export class PredictingClient {
    */
   stall(frames: number): void {
     this.heldUntil = this.played + this.latency + frames;
-  }
-
-  /**
-   * The segment holding this client's next pose is lost: that pose and every one behind it reach
-   * the server together, `frames` frames later than they would have.
-   */
-  losePose(frames: number): void {
-    this.sentUntil = this.played + this.latency + frames;
   }
 
   /**
@@ -2042,7 +2041,7 @@ export class PredictingClient {
     }
     this.rocks.notePoseSent(pose.motionSequence, pose.motionTick, pose, localHullRams(ship, 0));
     this.outbox.push({
-      due: Math.max(this.played + this.latency, this.sentUntil),
+      due: this.played + this.latency,
       data: { id: this.pilot.id, ...pose },
     });
   }
@@ -2093,42 +2092,6 @@ export function rockSpread(clients: readonly PredictingClient[], id: string): nu
     }
   }
   return widest;
-}
-
-/**
- * A scanning pilot's screen of `width` by `height` CSS pixels, framed by the game's own camera
- * (`PresentationCamera`, at the zoom a running scan pulls out to). `look` frames the next repaint
- * and tells whether a point of the world is on the screen.
- */
-export class ScanScreen {
-  private readonly camera = new PresentationCamera();
-
-  constructor(
-    private readonly ship: Ship,
-    private readonly width: number,
-    private readonly height: number
-  ) {}
-
-  look(): (point: Position) => boolean {
-    const { position, velocity, contourLock } = this.ship;
-    const { centerX, centerY, zoom } = this.camera.update(
-      {
-        x: position.x,
-        y: position.y,
-        vx: velocity.x,
-        vy: velocity.y,
-        cruiseSpeed: SHIP.MAX_VELOCITY,
-        locked: contourLock !== null,
-      },
-      GAME_TICK_MS,
-      this.width,
-      this.height,
-      scanViewZoom(loadoutScanReach(this.ship), this.width, this.height)
-    );
-    return (point) =>
-      Math.abs(point.x - centerX) <= this.width / 2 / zoom &&
-      Math.abs(point.y - centerY) <= this.height / 2 / zoom;
-  }
 }
 
 /** The newest frame `pilot`'s socket received. */

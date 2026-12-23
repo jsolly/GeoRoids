@@ -27,7 +27,6 @@ import { bindHarpoonFieldSource, publishHarpoonField } from '../entities/ship/ha
 import { noteFurnacePipePulse, resetFurnacePipePulses } from '../fx/furnacePipePulse';
 import { playLocalHaptic } from '../fx/haptics';
 import { resetDesktopMouse } from '../input/mouse';
-import { updateMovementLock } from '../input/movementLock';
 import { tickTouchControls } from '../input/touchControls';
 import { resolveLocalShipContacts } from '../network/prediction/localShipContacts';
 import type { MotionReport } from '../network/prediction/motionDiagnostics';
@@ -58,7 +57,7 @@ import { getPreferredLoadout, launchNotice } from '../runtime/shipLoadout';
 import { getSelectedShipKitId } from '../runtime/shipSelection';
 import { syncCargoFullHint } from '../ui/cargoFullHint';
 import { mountFurnaceTravelPrompt, syncFurnaceTravelPrompt } from '../ui/furnaceTravelPrompt';
-import { isPlayCovered, setLaunchHold, setPlayView } from '../ui/uiUtils';
+import { isPlayCovered, setPlayView } from '../ui/uiUtils';
 import { bindUniverseMapField, clearMapArtwork } from '../ui/universeMap';
 import { logger } from '../utils/Logger';
 import { GameStateManager } from './services/GameStateManager';
@@ -231,10 +230,6 @@ export class GameController {
       this.resetSessionForNewGame();
       clientPerformance.join(joinStartedAt);
       this.newGame(playerName, kitId ?? getSelectedShipKitId());
-      // Held before the join goes out, which tells the server so: the new hull stays parked and
-      // out of harm from its first moment in the world until the pilot first uses the ship or a tool (`takeControls`).
-      setLaunchHold(true);
-      updateMovementLock();
 
       // Connect before joining the server-owned world.
       await this.networkManager.connect();
@@ -530,7 +525,7 @@ export class GameController {
 
   /** Movement, timers, and swept collisions share one 60 Hz step. */
   private advanceSimulationFrame(currPlayer: Player): void {
-    updateMovementLock();
+    InputManager.getInstance().updateMovementLock();
     syncFurnaceTravelPrompt();
     syncCargoFullHint();
     if (currPlayer.ship.health <= 0 || currPlayer.ship.exploding) {

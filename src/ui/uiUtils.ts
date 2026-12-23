@@ -11,9 +11,10 @@ export function resetPlayView(): void {
 }
 
 /**
- * The pilot has joined and has not used the ship or its tools yet: play holds the hull still and out
- * of collisions, as an open map does, however the title's launch goes. The first control the ship
- * uses releases it (`takeControls` in `src/input/movementLock.ts`) and arms the usual spawn blink, so the pilot's first seconds in control are safe wherever they were set down.
+ * The title's launch is flying the pilot in, or has set the ship down and the pilot has not
+ * touched a control yet: play holds the hull still and out of collisions, as an open map
+ * does, and releasing it arms the usual spawn blink, so the pilot's first seconds in control
+ * are safe wherever the launch set them down.
  */
 export function isLaunchHoldOn(): boolean {
   return launchHold;

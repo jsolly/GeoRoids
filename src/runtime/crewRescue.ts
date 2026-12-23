@@ -2,7 +2,6 @@ import { COOPERATIVE } from '../../shared/cooperativeRules';
 import { isTowCableUtility } from '../../shared/shipUtilities';
 import type { CrewAction } from '../../shared-types';
 import { PlayerManager } from '../entities/player/PlayerManager';
-import { takeControls } from '../input/movementLock';
 import { ConnectionManager } from '../network/services/ConnectionManager';
 import { cooperativeActive, getWorldCampaign } from '../network/worldCampaign';
 import { worldFurnaces } from '../network/worldExploration';
@@ -72,7 +71,6 @@ export function sendCrewAction(action: CrewAction): void {
     return;
   }
   if (action.kind === 'revive') {
-    takeControls();
     pilot.ship.rescue = {
       targetId: action.targetId,
       completesAt: Date.now() + pilot.ship.furnaceClockOffsetMs + COOPERATIVE.reviveMs,

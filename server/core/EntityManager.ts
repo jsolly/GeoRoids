@@ -75,8 +75,6 @@ export interface GameEntity {
   explodeTime?: number;
   kitId: ShipKitId;
   abilityCooldownFrames: number;
-  /** The whole length of the running recharge (`startAbilityRecharge`). */
-  abilityRechargeFrames: number;
   abilityActiveFrames: number;
 
   harpoonTargetId: string | null;
@@ -104,17 +102,10 @@ export class EntityManager {
   private entities = new Map<string, GameEntity>();
   private rng: RNGService;
   private readonly now: () => number;
-  private readonly settleInTown: (entity: GameEntity) => void;
 
-  /** `settleInTown` moves a ship just put on the town ring clear of other ships and rocks. */
-  constructor(
-    rngService: RNGService,
-    now: () => number,
-    settleInTown: (entity: GameEntity) => void
-  ) {
+  constructor(rngService: RNGService, now: () => number) {
     this.rng = rngService;
     this.now = now;
-    this.settleInTown = settleInTown;
   }
 
   // Entity management
@@ -233,7 +224,6 @@ export class EntityManager {
       ...(ws ? { ws } : {}),
       kitId: DEFAULT_SHIP_KIT_ID,
       abilityCooldownFrames: 0,
-      abilityRechargeFrames: 0,
       abilityActiveFrames: 0,
       harpoonTargetId: null,
       towCable: null,
@@ -411,7 +401,6 @@ export class EntityManager {
 
   private placeEntityInArena(entity: GameEntity): void {
     entity.position = townSquareSpawn(() => this.rng.random());
-    this.settleInTown(entity);
     entity.angle = this.rng.random() * Math.PI * 2;
     entity.velocity = { x: 0, y: 0 };
     delete entity.knockbackVelocityLimit;

@@ -53,7 +53,6 @@ export function snapshotFixture(tick = 0): ServerGameSnapshot {
         mass: 4,
         kitId,
         abilityCooldownFrames: 0,
-        abilityRechargeFrames: 0,
         abilityActiveFrames: 0,
       };
     }),

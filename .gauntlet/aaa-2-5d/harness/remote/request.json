@@ -2,27 +2,15 @@
   "kind": "capture",
   "jobs": [
     {
-      "id": "phone-title-screen",
+      "id": "phone-mine",
       "profile": "phone",
-      "scenario": "title-screen",
+      "scenario": "mine",
       "runner": "ubuntu-24.04",
-      "minutes": 15
+      "minutes": 1
     }
   ],
-  "stackArgs": [
-    "--seed",
-    "7"
-  ],
-  "captureArgs": [
-    "--pilots=1",
-    "--render-dpr=1",
-    "--image-format=png",
-    "--max-clip-s=4",
-    "--no-sound",
-    "--keep-raw",
-    "--music=off",
-    "--client-port=4310"
-  ],
-  "drawCrew": true,
-  "target": "cca5d664957bf756606b1cc0f40966c29150a887"
+  "stackArgs": [],
+  "captureArgs": [],
+  "drawCrew": false,
+  "target": "d8840df0e76df543fd94c8b2f1015e79bc325c55"
 }

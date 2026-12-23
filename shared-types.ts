@@ -653,12 +653,6 @@ export interface ServerEntityData {
   /** The whole length of the running recharge, whichever tool started it. */
   abilityRechargeFrames?: number;
   abilityActiveFrames?: number;
-  /**
-   * The last tool command (`toolSequence`) the server read from this pilot's socket, done or
-   * refused: 0 before any. A row that names an older one than the pilot's page sent last holds
-   * the timers from before it.
-   */
-  toolAck: number;
 
   harpoonTargetId?: string | null;
   harpoonLatchPos?: Position;
@@ -723,22 +717,10 @@ export type ClientWireMessage =
   | { type: 'snapshotResync'; data: EmptyData | { atlas: 'reset' } }
   | { type: 'leave'; data: EmptyData }
   | { type: 'crewAction'; id: string; data: CrewAction }
-  /**
-   * `toolSequence` numbers every command that uses or changes the ship's tool, from 1 on each
-   * joined socket; the pilot's row answers with the last one read (`toolAck`).
-   */
-  | { type: 'useAbility'; id: string; data: { toolSequence: number } }
+  | { type: 'useAbility'; id: string; data: EmptyData }
   | { type: 'chargeWeapon'; id: string; data: { action: WeaponChargeAction } }
-  | {
-      type: 'setHaulerUtility';
-      id: string;
-      data: { utilityId: HaulerUtilityId; toolSequence: number };
-    }
-  | {
-      type: 'setScoutUtility';
-      id: string;
-      data: { utilityId: ScoutUtilityId; toolSequence: number };
-    }
+  | { type: 'setHaulerUtility'; id: string; data: { utilityId: HaulerUtilityId } }
+  | { type: 'setScoutUtility'; id: string; data: { utilityId: ScoutUtilityId } }
   | { type: 'buyStoreItem'; id: string; data: { offerId: string } }
   | { type: 'setLoadout'; id: string; data: { loadout: ShipLoadout } }
   | { type: 'travelFurnace'; id: string; data: { destinationId: string } }
@@ -759,12 +741,6 @@ export type ClientGameplayMessage = Extract<
       | 'travelFurnace'
       | 'snapshotResync';
   }
->;
-
-/** The commands that use or change the ship's tool. */
-export type ClientToolMessage = Extract<
-  ClientGameplayMessage,
-  { type: 'useAbility' | 'setHaulerUtility' | 'setScoutUtility' }
 >;
 
 /** One newly accepted ship shot; snapshots remain silent on join/reconnect. */

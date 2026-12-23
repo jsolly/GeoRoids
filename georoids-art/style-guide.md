@@ -43,11 +43,12 @@ it too.
   0.95 and 1.0 times its hit radius. Glow, bloom, shadows, trails, particles
   and thin line parts (legs, cables) may extend beyond it; solid geometry may
   not.
-- **Rocks.** A fresh rock's drawn outline lies between `0.85 × size` and
-  `size`, notches included, and its farthest point is exactly `size`. Bolts and
-  tools stop at the `size` circle, the same circle a ram uses. Only damage cuts
-  deeper, and only inward. A mirror rock is the one exception: its flat faces
-  throw bolts back, so bolts and tools meet the very polygon it is drawn as.
+- **Rocks.** Vertex offsets are normalized so the largest is 1.0 and the
+  smallest is at least 0.85, so the faceted rock lies between `0.85 × size`
+  and `size`. Lasers and tools stop at the `size` circle, the same circle a ram
+  uses. Today offsets reach about 1.32 and lasers and tools trace the offset
+  polygon; the change that normalizes the offsets also moves those paths to the
+  circle.
 - **Ships.** Lit hulls are raised over `src/entities/ship/hullOutlines.ts` and
   normalized (`src/rendering/scene/meshes.ts`) so the farthest hull point sits
   at the hit radius. A bank only rolls a hull about its forward axis, which
@@ -107,7 +108,7 @@ be able to tell owner, teammate and mineral from color alone.
 | Stars | `#8BA3C7` | Faint star dust deep under the floor (slight parallax), a few warm |
 | Contour ink | `#29458A` to `#6BA8CC` | Floor lines, steel blue in valleys to pale teal on ridges, dim until a ship, rock or hearth lights them; every fifth (index) line half again as heavy; faint hairlines between levels |
 | Local pilot | `#5EEAD4` | Your hull, engine, trail, shots and contour lock (teal) |
-| Teammates | `#7DD3FC`, then `#F9A8D4`, `#BEF264`, `#A5B4FC` | A partner's hull livery, panels, engine light, trail, shots and every HUD mark: the first partner sky blue, later ones pink, lime and periwinkle, one color per pilot for the session |
+| Teammates | `#7DD3FC` | Every other pilot's hull (sky blue); wing or tower panels, engine light, trail and shots take their callsign color |
 | Ice | `#A5F3FC` | Ice rocks, shards and ore marks (cyan) |
 | Metal | `#FDE68A` | Metal rocks, shards and ore marks (gold) |
 | Rubble | `#FDBA74` | Rubble rocks, shards and ore marks (orange) |
@@ -131,68 +132,70 @@ A rock's `material` sets its color. Beyond the screen, ore stays a scan reveal
 on the radar and in the survey marks; the radar colors an unsurveyed rock's dot
 only while that rock is on screen, where the pilot already sees its mineral.
 
-Each mineral has its own outline family, relief and shading, so it reads in
-greyscale at 60 px, before color. A rock is cut from planes: side planes give
-the outline, a few blocks standing on it give the relief, and V notches open
-real concavities. Each rock is cut once from its seed, so no two match:
+Each mineral also has its own surface, relief and silhouette, so it reads at a
+glance in a busy frame without a fresh rock leaving the 0.85–1.0 outline band.
+Outline corners sit at seeded, uneven angles, and each rock carries seeded
+lumps and a stretch along a seeded axis before it is fitted back into the band,
+so no two rocks share a die-like or gem-token outline. No rock carries an
+outline stroke on its faces; what changes across a face is drawn per pixel,
+from smooth noise rather than pixel-sized speckle, and the silhouette's outer
+edge is anti-aliased:
 
-- **Ice** is a long cleaved slab: parallel terraces in clear blue, one end
-  sheared off, frost veils inside and a sharp glint on one face.
-- **Metal** is a squared block of folded plates: a corner stepped out, a gouge
-  opposite, polished flats that reflect a light band and near-black folds.
-- **Rubble** is boulders fused into a lump: a matte, pitted, gritty skin with
-  deep clefts between them and embers in one or two.
-- **Crystal** is a cluster of pointed prisms fanned out of an off-centre root in
-  a near-black bed, lit from the root.
-- **Plain rock** is an evenly broken slate stone.
+- **Ice** is glassy and translucent: a deep blue-cyan body that leans blue
+  (never the local pilot's teal), lit from its heart, lifting toward white at
+  the silhouette, a sharp pinpoint glint and fine frosted fractures in pale
+  cyan inside. Its outline is smooth and gently stretched.
+- **Metal** is a gold nugget: broad polished plates with a soft brushed sheen
+  and one hard glint, gold seams between some plates and a fine amber
+  crackle. Its outline is round and solid.
+- **Rubble** is rough and matte: a coarse grain, a lumpy, chunky outline with
+  many corners and a dense network of orange cracks between the chunks.
+- **Crystal** is a cut violet gem: few, long sides, a tall ridged point, bright
+  violet veins and crackle glowing through a dark body, a breathing emissive
+  heart and a violet glow round it.
+- **Plain rock** is slate, matte, with dark creases.
 
-Every rock is shaded in three bands: the planes facing the key light (upper
-left) are bright, at least 40% of the body falls to a near-black tint of its
-mineral, and a thin rim in the mineral's color runs along the shadow side. Ice
-and metal highlights stop below white, which is kept for hits. Hot veins are few
-and thick: they run in the clefts, taper toward their ends and pool where they
-meet, and whole faces carry none. No rock carries an outline stroke or a mesh of
-lines. Outlines and seams are anti-aliased, and each rock casts the shadow of
-its own outline. Bigger rocks rise higher off the floor, so size reads as mass.
+Creases fall on a seeded share of inner facet edges, never all of them, so a
+rock reads as chunks and plates rather than a mesh; the fine crackle shows only
+once a rock is big enough on screen to carry it. Every silhouette carries a
+crisp rim in its mineral's color that fades inward over a few pixels, full on
+the side away from the key light and never fainter than about a third on the
+lit side. Rocks are domed, so the key light rakes across them from upper left
+to lower right, and each sits on a soft contact shadow under its foot as well
+as its cast shadow. Bigger rocks rise higher off the floor and big plain rocks
+cut twice as many facets, so size reads as mass.
 
-A bolt lands on the frame it is drawn reaching a rock and is gone on that frame;
-the server's report of the hit, a round trip later, adds nothing. The face it
-struck flares in its mineral's own color for about 90 ms, never bleaching toward
-white; only a contact spot on the drawn surface, no larger on a giant rock than
-on an ordinary one, burns white-hot. Sparks and
-two chips spray along the bolt's reflected path. The rock is shoved
-along the blow, squashed 4–6% and rocked about its spin, ringing out within
-about 650 ms, and the pit glows for about 600 ms. Every hit, knock and break
-throws a short light in the mineral's color onto the rocks, hulls and floor
-around it. A knock from another rock does the same as a hit, lighter, with a
-puff of dust.
-
-Damage opens hot cracks from where the rock was first struck and, at about 40%,
-70% and 85%, knocks a visible chunk out of the silhouette. The chunk tumbles off
-in dust, and the gap left is dark with a glow inside. A failing rock sheds flakes
-and embers and trails vapour. The silhouette only ever pulls inward, so the drawn
-extent stays inside the hit size.
+A laser chip reports the point on the rim it struck, so a white-hot spot with a
+soft bloom burns there on the first frame that draws it, holds about a third of
+its life and fades within 90 ms; the facets facing the blow glow with it, a
+burst of light blooms on the floor round the rock, sparks and two small chips of
+the rock's mineral fly from that point, and the rock is punched about 5%
+smaller, knocked a few pixels along the blow, pressed flatter along it and
+rocked about its spin, settling within about 150 ms. A knock from another rock
+does the same, lighter, with sparks, a flash and a puff of dust in the mineral's
+color at the contact. Damage spreads glowing fissures in the mineral's color
+outward from where the rock was first struck, across its seeded vein and crackle
+networks (cells scattered on a jittered spiral, so the cracks never radiate as
+spokes from the centre), dims the surface toward its burning cracks, chips
+outline corners inward so the silhouette breaks up, sheds flakes and embers; a
+failing rock trails vapour. The silhouette only ever pulls inward, and glows are
+light on the floor that never reach solid, so the drawn extent stays inside the
+hit size.
 
 A shot-apart rock holds at most 50 ms (the hit-stop), still shaded, with its
 fissures blazing and white heat added as a tint; when frames run slower than
 about 30 ms there is no hold. Then it shatters: a brief additive spark no wider
-than the rock, a glow in its mineral, 15–30 faceted shards of mixed sizes in its
-own mineral (two or three big chunks parting to separate sides, many splinters), thrown from points across the
+than the rock, a glow in its mineral, 15–30 faceted shards of mixed sizes (a
+few chunks, many splinters) in its own mineral, thrown from points across the
 body with its velocity and spin plus a kick that is faster for smaller pieces,
-tumbling and fading over 0.4–1.8 s, billows of fire in the mineral's own color that
-well up between the shards and are gone within about half a second, a dense spark
-burst, embers and a cloud of its mineral's dust, lit and shaded in billows, that
-lingers 1–2 s, and a faint shockwave ring. Every part of the burst
+tumbling and fading over 0.4–1.2 s, a dense spark burst, embers and a tinted
+dust cloud that linger 0.6–1.3 s, and a faint shockwave ring. Every part of the burst
 starts already in flight, so even the first frame that draws it, at any frame
-rate, shows scattered shards rather than a white blob. A rock under 32 units
-bursts as if it were that large, so a small one-shot rock still throws pieces
-you can see. Rocks the server splits
+rate, shows scattered shards rather than a white blob. Rocks the server splits
 off are born hot and cool to their mineral. What the break leaves behind, its
-shard and its points, is a glowing splinter cut and lit like the rock. Its sound
-carries a bright glass or metal shatter well above any chip, then up to a second
-of that mineral's pieces settling: ice tinkles, metal rings, rubble scatters.
-`src/rendering/scene/rockForms.ts` owns the cuts and
-`src/rendering/scene/rockMinerals.ts` the materials.
+shard and its points, keeps and glows in the rock's mineral color. Its sound
+carries a bright glass or metal shatter well above any chip.
+`src/rendering/scene/rockMinerals.ts` owns the tables.
 
 ## Kept forms
 
@@ -290,41 +293,12 @@ both renderers.
 The HUD, title, hangar and menus share the in-world language and its upper-left
 light: panels may be filled, shaded and rim-lit. The in-play HUD stays
 corner-anchored and quieter than the ships; there is no giant centered score.
-
-- **One set of marks.** The radar and the universe map draw the same solid
-  marks, cut out by a dark keyline and lit from the upper left: a pilot is an
-  arrow in their color, ore is a cut gem in its mineral's color, danger is a red
-  triangle standing on its base, a lit furnace is a campfire in a gold ring, an
-  unlit one an amber ring. No line-art glyphs, monospace text or hard-edged fog
-  on either.
-- **Radar tiers.** Crew, the nearest furnace and threats come first: largest,
-  outlined, never overlapped, pinned to the rim beyond range. Then at most six
-  gems (three on a phone), the nearest or most valuable deposits, merged where
-  they cluster. Everything else is one faint haze. North and the range sit on
-  tabs cast into the bezel, never on the plot or loose beside it.
-- **World words.** Every name and figure on the playfield goes through one
-  layout that hands out places by rank, so text never prints over text or over a
-  ship. A word with no free place waits.
-- **A partner has one mark.** A crew ship in sight wears its ring and name; one
-  past the edge or under a panel wears an edge marker instead, never both. Rings
-  stop at a panel's glass.
-- **Page controls are slabs.** Everything the page draws over the playfield wears
-  `hud-slab` (navy glass, two cut corners, pale upper-left bevel, colored rim)
-  and its buttons are `hud-key`, both in `src/styles/theme.css`. Prompts stack
-  just above the bottom controls, never over the place they are about.
-- **Shapes round objects.** Crew marks are round (hull arcs, rescue beacons); a
-  mining target wears four square corners in its mineral's color.
-- **Damage in proportion.** The ring, figure, crescent and panel flash grow with
-  the share of the hull lost. The screen-edge flash is a thin blink on the side
-  the blow came from, gone within a fifth of a second. The one plate that may
-  take the top centre is the hull call-out, and only for a heavy blow or a
-  critical hull. Nothing green sits inside a red alarm.
-- **One beat per payout.** Points, build order and fanfare change on the frame
-  the figure lands. A changed item is swept by a slanted band of light and its
-  icon swells; flat colored boxes never highlight anything.
-
-No automated test guards these rules: check them in the manual browser sanity
-check with three pilots, at desktop and phone widths.
+Radar marks keep their meaning: a scanned mineral is one rock mark in its
+mineral color, and a furnace is a three-tongue campfire in fire colors.
+Marks around world objects keep their own shapes: crew marks are round (hull
+arcs, rescue beacons), a mining target wears four square corners in its
+mineral's color. The one plate that may take the top centre is the hull
+call-out, and only while the pilot is being hurt or the hull is critical.
 
 ## Menu stage
 
@@ -359,6 +333,12 @@ play uses it.
 - **Exploded view.** Modules leave along their mount axes in 3D. A swap flies the
   old module off and the new one in while the rest stay out; only seating the
   modules closes the ship.
+- **Engines as the payoff.** With the modules off their mounts the engine throats
+  go cold. When the last module seats they light, flare aft and settle to an
+  idle, so a refit ends on the ship waking up.
+- **Opening shot.** The hangar opens on a short push in while the turntable brings
+  the ship round to its three-quarter view; every new subject gets a shorter one.
+  Reduced motion skips it and the flare.
 - **Title stage.** The model sits on a measured grid with fore and port axis
   labels, in GeoRoids' colors, over the contour floor or the dark backdrop; the
   labels are lines on the deck that turn with the model.
@@ -366,6 +346,10 @@ play uses it.
   kind of measured grid, with distances, inside a furnished repair bay: blast
   door, gantries, crates, amber work lamps. The bay falls into haze behind the
   model, so the model stays the brightest and sharpest thing in the frame.
+  The deck names its axes only under a whole ship; opening the refit puts the
+  names out, so no lettering is left half hidden behind a module.
+  The pedestal is a dark plinth with one thin steel edge. Its axes are named
+  beside their lines in the HUD's lettering (`stencil.ts`), never across them.
   Callouts sit clear of the model and point to their module with a leader.
 - **Light.** The same key direction, fill and rim as play, with emissive trims in
   the identity colors. The title's close camera adds two terms of its own

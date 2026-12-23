@@ -2,21 +2,15 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-desktop-a",
-      "case": "desktop-a",
-      "runner": "macos-15",
-      "minutes": 45
-    },
-    {
-      "id": "command-phone-a",
-      "case": "phone-a",
-      "runner": "macos-15",
-      "minutes": 45
+      "id": "command-try",
+      "case": "try",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 20
     }
   ],
-  "stack": true,
+  "stack": false,
   "stackArgs": [],
   "collect": "pout",
-  "command": "bash .gauntlet/aaa-2-5d/harness/playset.sh",
+  "command": "BASE_SHA=937f940b1930905bd9ec30ec35d0f3e433732356 bash .gauntlet/aaa-2-5d/harness/abbench.sh",
   "target": "217718a88ef695a04765b701ebf12cb0e1a188ae"
 }

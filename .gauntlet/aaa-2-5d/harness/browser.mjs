@@ -533,6 +533,9 @@ export async function openPage(browser, profile, { videoDir, storageKey } = {}) 
   await context.addInitScript(installCueLog);
   await context.addInitScript(installFrameRecorder);
   await context.addInitScript(installEventLog, WATCHED_EVENTS);
+  if (profile.initScript) {
+    await context.addInitScript(profile.initScript);
+  }
   const before = Date.now();
   const page = await context.newPage();
   const after = Date.now();

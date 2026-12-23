@@ -2,12 +2,13 @@
 //
 //   node mac/record.mjs --out DIR [--client-port 4310] [--scenario mine-damage]
 //     [--profile desktop|phone] [--recorder tab|canvas|playwright|jpeg|none] [--clip-s 8]
-//     [--render-dpr 2] [--mbps 40] [--scale 2] [--full-crew] [--headless] [--stamp] [--trace]
+//     [--render-dpr 2] [--mbps 40] [--scale 2] [--pilots N] [--crew blind|small|usual]
+//     [--flags 'chromium-flag another=1'] [--headless] [--stamp] [--trace]
 //
 // Needs a running stack (stack.mjs). Writes clip.mp4 (the last --clip-s seconds, up to 1.5 s
 // after the scene's end), a still per named moment and report.json: frame times while filming,
 // distinct pictures, what the machine was doing. `--recorder none` measures without filming.
-// `--full-crew` keeps the harness's usual wingman pages; `--stamp` draws a frame counter in the
+// `--crew blind` (default) lets the wingmen's pages play without painting; `--stamp` draws a frame counter in the
 // corner to check the picture count; `--trace` also says where a frame's time goes.
 import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { cpus, loadavg } from 'node:os';
@@ -25,10 +26,36 @@ import { countPictures, finishClip, pictureTimes, readStamps, STAMP } from './fi
 import { RECORDER_ARGS, RECORDERS } from './recorders.mjs';
 import { startTrace, stopTrace } from './trace.mjs';
 
+/**
+ * Runs in a wingman's page before the game: it plays as usual but paints nothing, since nobody
+ * sees it. The crew then costs the graphics card nothing, and the recorded page has it alone.
+ */
+function paintNothing() {
+  const skip = (proto, names) => {
+    for (const name of names) {
+      proto[name] = () => undefined;
+    }
+  };
+  skip(WebGL2RenderingContext.prototype, [
+    ...['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced'],
+    ...['drawRangeElements', 'clear', 'blitFramebuffer'],
+    ...['clearBufferfv', 'clearBufferfi', 'clearBufferiv', 'clearBufferuiv'],
+  ]);
+  skip(CanvasRenderingContext2D.prototype, [
+    ...['fill', 'stroke', 'fillRect', 'strokeRect', 'clearRect'],
+    ...['fillText', 'strokeText', 'drawImage', 'putImageData'],
+  ]);
+}
+
 /** The smallest page that still gets the desktop layout: the crew only has to fly. */
 const SMALL_WINGMAN = {
   ...PROFILES.wingman,
   context: { viewport: { width: 640, height: 440 }, deviceScaleFactor: 0.5 },
+};
+const CREWS = {
+  blind: { ...SMALL_WINGMAN, initScript: paintNothing },
+  small: SMALL_WINGMAN,
+  usual: PROFILES.wingman,
 };
 
 /** A named moment is a mark here: a screenshot would stall the film, so stills come from it. */
@@ -89,7 +116,7 @@ function gameTimes(report) {
   const names = ['updateMs', 'sceneBuildMs', 'worldSubmitMs', 'hudPaintMs', 'renderMs', 'frameCpuMs'];
   return Object.fromEntries(
     names.map((name) => {
-      const values = (report.metrics[name]?.values ?? []).toSorted((a, b) => a - b);
+      const values = (report.metrics[`play.${name}`]?.values ?? []).toSorted((a, b) => a - b);
       const at = (share) => Number((values[Math.floor(share * (values.length - 1))] ?? 0).toFixed(2));
       return [name, { p50: at(0.5), p95: at(0.95), p99: at(0.99) }];
     })
@@ -123,27 +150,33 @@ async function main() {
   const scale = numArg(options.scale, profile === 'phone' ? 2 : 1);
   const size = { width: viewport.width * scale, height: viewport.height * scale };
   const recorder = recorderName === 'none' ? null : RECORDERS[recorderName]();
+  const pilots = intArg(options.pilots, scenario.pilots ?? 3);
+  const crew = options.crew ?? 'blind';
+  const flags = String(options.flags ?? '')
+    .split(' ')
+    .filter(Boolean)
+    .map((flag) => `--${flag}`);
   const base = `http://127.0.0.1:${clientPort}/`;
   const session = new FilmSession({
     baseUrl: base,
-    observerUrl: `${base}?performance=collect&renderDpr=${options['render-dpr'] ?? 2}`,
+    observerUrl: `${base}?performance=1&renderDpr=${options['render-dpr'] ?? 2}`,
     observerProfile: profile,
     observerKit: scenario.observerKit ?? 'scout',
     wingmanKits: scenario.wingmanKits ?? ['hauler', 'scout'],
-    ...(options['full-crew']
-      ? {}
-      : { wingmanProfile: SMALL_WINGMAN, wingmanUrl: `${base}?performance=1&renderDpr=0.75` }),
-    pilots: scenario.pilots ?? 3,
+    wingmanProfile: CREWS[crew],
+    ...(crew === 'usual' ? {} : { wingmanUrl: `${base}?performance=1&renderDpr=0.75` }),
+    pilots,
     outDir: null,
     headed: options.headless !== true,
-    browserArgs: RECORDER_ARGS,
+    browserArgs: [...RECORDER_ARGS, ...flags],
   });
   const report = {
     scenario: name,
     profile,
     recorder: recorderName,
-    pilots: scenario.pilots ?? 3,
-    crew: options['full-crew'] ? 'usual pages' : 'small pages',
+    pilots,
+    crew,
+    flags,
     headless: options.headless === true,
     machine: { cpu: cpus()[0]?.model, cores: cpus().length, platform: process.platform },
   };
@@ -254,7 +287,7 @@ async function main() {
   writeFileSync(join(out, 'report.json'), `${JSON.stringify(report, null, 2)}\n`);
   const { frameMs, fps, percentOver } = report.frameTimes ?? { frameMs: {}, percentOver: {} };
   process.stdout.write(
-    `RESULT ${name}/${profile}/${recorderName}: ${report.error ?? `${fps} fps, p50 ${frameMs.p50} p95 ${frameMs.p95} p99 ${frameMs.p99} max ${frameMs.max} ms, >16.7 ${percentOver['16.7ms']}%, >20 ${percentOver['20ms']}%; clip ${JSON.stringify(report.clip ?? null)}; stamps ${JSON.stringify(report.stamps ?? null)}`}\n`
+    `RESULT ${name}/${profile}/${recorderName} ${out.split('/').at(-1)}: load ${report.load?.average.toFixed(0)}; ${report.error ?? `${fps} fps, p50 ${frameMs.p50} p95 ${frameMs.p95} p99 ${frameMs.p99} max ${frameMs.max} ms, >16.7 ${percentOver['16.7ms']}%, >20 ${percentOver['20ms']}%; clip ${JSON.stringify(report.clip ?? null)}; stamps ${JSON.stringify(report.stamps ?? null)}`}\n`
   );
 }
 

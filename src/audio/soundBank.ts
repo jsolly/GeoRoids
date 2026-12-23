@@ -27,6 +27,13 @@ export const SCORE_PROGRESSION: readonly ScoreChord[] = ['Am', 'F', 'C', 'G', 'A
 export const SCORE_BARS_PER_CHORD = 2;
 /** Seconds of swell before the Enter Universe stinger lands on its downbeat. */
 export const LAUNCH_SWELL_SECONDS = 0.9;
+/** Seconds the pad holds the ship after the ignition while its engines swell, before it tears away. */
+export const LAUNCH_HOLD_SECONDS = 0.45;
+/** The breath held before it lands: the spool and the riser cut out, so the ignition hits silence. */
+export const LAUNCH_HUSH_SECONDS = 0.14;
+
+/** Seconds after a ship is picked that its pad swings in and stops: the stage's bump, the sound's thump. */
+export const PAD_STOP_SECONDS = 0.48;
 
 const barSeconds = (bpm: number): number => (4 * 60) / bpm;
 export const SCORE_BAR_SECONDS = barSeconds(SCORE_BPM);
@@ -61,11 +68,6 @@ export const SFX_ASSETS = {
   'burst-rubble': { kind: 'oneShot', variants: 4 },
   'burst-crystal': { kind: 'oneShot', variants: 4 },
   boom: { kind: 'oneShot', variants: 3 },
-  // Only a towed rock's smash plays the drop.
-  'smash-drop': { kind: 'oneShot', variants: 3 },
-  'chip-knock': { kind: 'oneShot', variants: 4 },
-  'hull-hit': { kind: 'oneShot', variants: 3 },
-  'ship-collapse': { kind: 'oneShot', variants: 2 },
   'smash-roll': { kind: 'oneShot', variants: 3 },
   'hull-plate': { kind: 'oneShot', variants: 4 },
   'hull-groan': { kind: 'oneShot', variants: 3 },
@@ -89,9 +91,10 @@ export const SFX_ASSETS = {
   'satellite-break': { kind: 'oneShot', variants: 1 },
   'contour-lock': { kind: 'oneShot', variants: 1 },
   'contour-release': { kind: 'oneShot', variants: 1 },
+  'contour-break': { kind: 'oneShot', variants: 1 },
   'contour-flick': { kind: 'oneShot', variants: 1 },
   'contour-blocked': { kind: 'oneShot', variants: 1 },
-  'pass-by': { kind: 'oneShot', variants: 6 },
+  'pass-by': { kind: 'oneShot', variants: 4 },
   'bank-whoosh': { kind: 'oneShot', variants: 4 },
   'thrust-burst': { kind: 'oneShot', variants: 3 },
   boost: { kind: 'oneShot', variants: 2 },
@@ -102,8 +105,9 @@ export const SFX_ASSETS = {
   'select-scout': { kind: 'oneShot', variants: 1 },
   'select-hauler': { kind: 'oneShot', variants: 1 },
   'launch-ignition': { kind: 'oneShot', variants: 1 },
+  'launch-landing': { kind: 'oneShot', variants: 1 },
   warning: { kind: 'oneShot', variants: 1 },
-  'trap-warning': { kind: 'oneShot', variants: 1 },
+  'threat-tone': { kind: 'oneShot', variants: 1 },
   'engine-scout': { kind: 'loop', seconds: 2 },
   'engine-hauler': { kind: 'loop', seconds: 2 },
   'tow-strain': { kind: 'loop', seconds: 4 },
@@ -124,29 +128,22 @@ export const SFX_ASSETS = {
 
 export const MUSIC_ASSETS = {
   title: { kind: 'loop', seconds: TITLE_LOOP_SECONDS },
-  // Four stems of one arrangement, played as the score's three sections (`scoreState.ts`).
+  // Four stems of one arrangement, layered in by game intensity.
   'score-cruise': { kind: 'loop', seconds: SCORE_LOOP_SECONDS },
-  'score-flow': { kind: 'loop', seconds: SCORE_LOOP_SECONDS },
-  'score-work': { kind: 'loop', seconds: SCORE_LOOP_SECONDS },
-  'score-peak': { kind: 'loop', seconds: SCORE_LOOP_SECONDS },
+  'score-pulse': { kind: 'loop', seconds: SCORE_LOOP_SECONDS },
+  'score-drums': { kind: 'loop', seconds: SCORE_LOOP_SECONDS },
+  'score-lead': { kind: 'loop', seconds: SCORE_LOOP_SECONDS },
   // The beat of drums that leads the band back in after it drops out.
   'score-fill': { kind: 'stinger', variants: 1 },
-  // The crash and slam a peak comes in on when nothing led it.
-  'score-slam': { kind: 'stinger', variants: 1 },
   'stinger-launch': { kind: 'stinger', variants: 1 },
   'stinger-break': { kind: 'stinger', variants: SCORE_CHORD_SET.length },
   'stinger-delivery': { kind: 'stinger', variants: SCORE_CHORD_SET.length },
   'stinger-smash': { kind: 'stinger', variants: SCORE_CHORD_SET.length },
   'stinger-milestone': { kind: 'stinger', variants: 1 },
-  'stinger-hurt': { kind: 'stinger', variants: SCORE_CHORD_SET.length },
   'stinger-death': { kind: 'stinger', variants: 1 },
   'stinger-discovery': { kind: 'stinger', variants: SCORE_CHORD_SET.length },
   'stinger-build': { kind: 'stinger', variants: 1 },
 } as const satisfies Record<string, AssetSpec>;
-
-/** The score's stems, in the order they stack. */
-export const SCORE_STEMS = ['score-cruise', 'score-flow', 'score-work', 'score-peak'] as const;
-export type ScoreStemId = (typeof SCORE_STEMS)[number];
 
 export type SfxAssetId = keyof typeof SFX_ASSETS;
 export type MusicAssetId = keyof typeof MUSIC_ASSETS;

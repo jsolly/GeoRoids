@@ -444,6 +444,37 @@ export const actions = {
   },
 
   /**
+   * Hard turns the way a player's mouse or thumb flies them: the heading sweeps smoothly through
+   * `turns` ([milliseconds, degrees per second] each, from `heading` degrees), firing straight
+   * ahead every `fireEveryMs`. Nobody aims aside to shoot, so every turn is one turn and its roll
+   * and exhaust show whole. Wingmen fly the same headings, so the crew turns as one.
+   */
+  async carve(ctx, step) {
+    const start = Date.now();
+    const headingAt = () => {
+      let left = Date.now() - start;
+      let heading = step.heading ?? 0;
+      for (const [ms, rate] of step.turns) {
+        heading += (Math.min(Math.max(left, 0), ms) / 1000) * rate;
+        left -= ms;
+      }
+      return (heading * Math.PI) / 180;
+    };
+    const carve = { headingAt, fireEveryMs: step.fireEveryMs ?? 450 };
+    ctx.session.setWingmen({ mode: 'carve', carve });
+    const due = scheduleCaptures(ctx, step.captures, { background: true });
+    const end = start + step.turns.reduce((total, [ms]) => total + ms, 0);
+    let lastShot = start;
+    while (Date.now() < end) {
+      lastShot = await ctx.observer.carve(carve, lastShot);
+      await due();
+      await sleep(16);
+    }
+    await due.settle();
+    return {};
+  },
+
+  /**
    * Cruise, catch a contour with Contour Lock, ride it, then let go. Captures: `approach`
    * (cruising before the lock), `locked` (as soon as the lock lands), `ride` (timed list
    * after the lock) and `release` (just after letting go). Lock is retried every 350 ms

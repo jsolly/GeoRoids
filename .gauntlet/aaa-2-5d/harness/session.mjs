@@ -332,6 +332,11 @@ export class Session {
           await sleep(110);
           continue;
         }
+        if (state && mode === 'carve') {
+          lastShot = await pilot.carve(this.wingmanMode.carve, lastShot);
+          await sleep(16);
+          continue;
+        }
         const leader = state?.players.find((player) => player.name === this.options.observerName);
         if (state && leader && mode === 'orbit' && this.wingmanMode.orbit) {
           await this.orbitInTrail(pilot, state, leader, index);

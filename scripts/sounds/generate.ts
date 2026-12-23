@@ -19,7 +19,6 @@ import {
   assetUrl,
   LOOP_PAD_SECONDS,
   MUSIC_ASSETS,
-  SCORE_STEMS,
   SFX_ASSETS,
   type SfxAssetId,
   variantCount,
@@ -75,12 +74,12 @@ function parseArgs(argv: readonly string[]): Options {
 let lastReduction = 0;
 
 /**
- * Clear everything under `floorHz` from a one-shot before it is measured. Sub
+ * Clear everything under 40 Hz from a one-shot before it is measured. Sub
  * drops and brown-noise rumbles pile most of their energy down there, where
  * phone and laptop speakers play nothing, K-weighted loudness barely counts
  * it and the master limiter in the game still has to hold it back.
  */
-function clearSubsonic(bus: Stereo, floorHz = IMPACT_FLOOR_HZ): Stereo {
+function clearSubsonic(bus: Stereo, floorHz = 40): Stereo {
   filter(bus.left, 'highpass', floorHz, 0.7, 0, 2);
   filter(bus.right, 'highpass', floorHz, 0.7, 0, 2);
   return bus;
@@ -89,34 +88,31 @@ function clearSubsonic(bus: Stereo, floorHz = IMPACT_FLOOR_HZ): Stereo {
 /**
  * Who may speak below 100 Hz. The sub is the weight a player feels, so it is
  * kept for the layers that should feel heavy: the impact sub drop under every
- * break, a smash's own drop, a big blast, the hull struck or lost, the furnace
- * swallowing cargo, and a tow line taking its load or parting. Mining chips and the
- * material bodies keep their punch above 70 Hz; everything else (crack, burst,
- * debris, shots, tow launch, pickups, contour, the interface) is cut at
- * 110 Hz, so nineteen chips never pile up a sub block that a smash then has to
- * climb over.
+ * break, smash and hull hit, a big blast, the hull plate, the furnace
+ * swallowing cargo, a tow line parting and a contour rail catching the hull. Mining chips and the material
+ * bodies keep a little punch above 70 Hz; everything else (crack, burst,
+ * debris, shots, tow launch and latch, pickups, the interface) is cut at
+ * 110 Hz, so nineteen chips or a cable latch never pile up a sub block that
+ * a smash then has to climb over.
  */
-const IMPACT_FLOOR_HZ = 34;
+const IMPACT_FLOOR_HZ = 40;
 const CHIP_FLOOR_HZ = 70;
 const LIGHT_FLOOR_HZ = 110;
 
 function lowEndFloor(
   id: SfxAssetId
 ): typeof IMPACT_FLOOR_HZ | typeof CHIP_FLOOR_HZ | typeof LIGHT_FLOOR_HZ {
-  if (id.startsWith('hit-') || id.startsWith('body-') || id === 'chip-knock') {
+  if (id.startsWith('hit-') || id.startsWith('body-')) {
     return CHIP_FLOOR_HZ;
   }
   const impacts: readonly SfxAssetId[] = [
     'impact-sub',
     'boom',
-    'smash-drop',
     'smash-roll',
-    'hull-hit',
     'hull-plate',
-    'ship-collapse',
     'furnace-swallow',
-    'tow-latch',
     'tow-snap',
+    'contour-lock',
   ];
   return impacts.includes(id) ? IMPACT_FLOOR_HZ : LIGHT_FLOOR_HZ;
 }
@@ -268,16 +264,21 @@ function* renderAll(options: Options): Generator<Rendered> {
       bus: padLoop(master(raw, integratedLufs(raw), SCORE_TARGET_LUFS - 1, true)),
     };
   }
-  if (SCORE_STEMS.some(wanted)) {
+  const stemIds = ['score-cruise', 'score-pulse', 'score-drums', 'score-lead'] as const;
+  if (stemIds.some(wanted)) {
     const rendered = renderScoreStems();
-    const stems = SCORE_STEMS.map((id) => clearLoopSubsonic(rendered[id]));
-    const mixdown = (side: keyof Stereo): Float32Array =>
-      Float32Array.from({ length: stems[0]?.[side].length ?? 0 }, (_, i) =>
-        stems.reduce((sum, stem) => sum + (stem[side][i] ?? 0), 0)
-      );
+    const cruise = clearLoopSubsonic(rendered.cruise);
+    const stems = [
+      cruise,
+      ...[rendered.pulse, rendered.drums, rendered.lead].map(clearLoopSubsonic),
+    ];
     // One gain for all four keeps the composed balance between stems.
-    const level = integratedLufs({ left: mixdown('left'), right: mixdown('right') });
-    for (const [index, id] of SCORE_STEMS.entries()) {
+    const together: Stereo = {
+      left: cruise.left.map((_, i) => stems.reduce((sum, stem) => sum + (stem.left[i] ?? 0), 0)),
+      right: cruise.right.map((_, i) => stems.reduce((sum, stem) => sum + (stem.right[i] ?? 0), 0)),
+    };
+    const level = integratedLufs(together);
+    for (const [index, id] of stemIds.entries()) {
       const stem = stems[index];
       if (stem && wanted(id)) {
         yield { id, variant: 1, bus: padLoop(master(stem, level, SCORE_TARGET_LUFS, true)) };

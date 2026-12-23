@@ -41,10 +41,10 @@
  * closes the `muffle` low-pass over the world and the score for a moment while
  * the hit itself, on `focus`, stays crisp; it closes at most once a second
  * and never for longer than a breath, so a run of hits never buries the mix. The last stage is a soft clipper
- * whose curve never exceeds -1.8 dBFS, oversampled so inter-sample peaks stay
+ * whose curve never exceeds -3 dBFS, oversampled so inter-sample peaks stay
  * under it too: the limiter catches what it can, the clipper guarantees the
- * ceiling, so the biggest smash can never clip the output. The
- * margin under the usual -1 dBTP is for a sharp crack's overshoot, in the
+ * ceiling, so the biggest smash can never clip the output. The two
+ * decibels under the usual -1 dBTP are for a sharp crack's overshoot, in the
  * oversampler's own filter and again in the lossy recording of a stream,
  * so effects keep their clicks at a millisecond or more of attack.
  *
@@ -131,7 +131,7 @@ const WIDTH = 0.35;
  */
 const SPEAKER_SPLIT_HZ = 90;
 const SPEAKER_HARMONICS_HZ = [105, 380] as const;
-const SPEAKER_HARMONICS_GAIN = 0.3;
+const SPEAKER_HARMONICS_GAIN = 0.4;
 /** A handset speaker is loudest here, so the effects get a lift where a crack, a chip and a shot bite. */
 const SPEAKER_BITE_HZ = 2500;
 const SPEAKER_BITE_DB = 3;
@@ -140,10 +140,10 @@ const MUFFLE_MAX_SECONDS = 0.4;
 const MUFFLE_COOLDOWN_SECONDS = 1;
 /** Time constant of the muffle opening again, s: about 95% open within half a second. */
 const MUFFLE_RELEASE = 0.16;
-/** Output ceiling of the final clipper, linear (-1.8 dBFS). */
-const TRUE_PEAK_CEILING = 10 ** (-1.8 / 20);
-/** Below this the clipper is a straight wire (-4.5 dBFS). */
-const CLIP_KNEE = 10 ** (-4.5 / 20);
+/** Output ceiling of the final clipper, linear (-3 dBFS). */
+const TRUE_PEAK_CEILING = 10 ** (-3 / 20);
+/** Below this the clipper is a straight wire (-5.5 dBFS). */
+const CLIP_KNEE = 10 ** (-5.5 / 20);
 const MUFFLE_OPEN_HZ = 20000;
 /**
  * The limiter sits above the clipper's knee and lets go fast. A crack's first

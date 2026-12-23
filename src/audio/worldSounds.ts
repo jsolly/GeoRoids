@@ -5,7 +5,7 @@ import { ROID } from '../../shared/constants/gameplay';
 import { IMPACT } from '../../shared/physics/impact';
 import type { AsteroidMaterial, ImpactEvent, Position } from '../../shared-types';
 import { getRunningMixer } from './audioRuntime';
-import { holdBandForDelivery, playStinger, resumeScoreAfterDeath } from './music';
+import { holdBandForDelivery, playStinger } from './music';
 import {
   forgetWornRock,
   noteContact,
@@ -13,7 +13,6 @@ import {
   resetRockLoops,
   updateRockLoops,
 } from './rockLoops';
-import { noteRockBroken } from './scoreState';
 import { playCue } from './soundEngine';
 
 interface RockDestruction {
@@ -182,9 +181,6 @@ function voiceRockDestroyed(event: RockDestruction, own: boolean): void {
   if (event.towed === true) {
     playCue('tow-snap', { at, delaySeconds });
   }
-  if (own && event.smash !== true) {
-    noteRockBroken(event.size, delaySeconds);
-  }
   if (front) {
     // The band answers on the hit, as the tail under it.
     playStinger(event.smash === true ? 'smash' : 'break', { at, delaySeconds });
@@ -223,9 +219,6 @@ export function playHullDamage(remaining: number, now: number): void {
     delaySeconds: framePresentationDelay(),
     ...(repeat ? { levelDb: HULL_REPEAT_DB } : {}),
   });
-  if (!repeat) {
-    playStinger('hurt', { delaySeconds: framePresentationDelay() });
-  }
   const crossed = HULL_ALARM_LINES.filter((line) => left > 0 && left < line && line < alarmedBelow);
   const lowest = crossed.at(-1);
   if (lowest !== undefined) {
@@ -266,19 +259,11 @@ export function playSettlementMilestone(): void {
   playStinger('milestone');
 }
 
-/** A ship broke apart; the local pilot also hears the band run down and stop with it. */
+/** A ship broke apart; the local pilot also hears the score fall away. */
 export function playShipDestroyed(at: Position, local: boolean): void {
   playCue('ship-death', local ? {} : { at });
   if (local) {
     playStinger('death');
-  }
-}
-
-/** A ship assembled again; the local pilot's brings the band back. */
-export function playShipRespawned(at: Position, local: boolean): void {
-  playCue('respawn', local ? {} : { at });
-  if (local) {
-    resumeScoreAfterDeath();
   }
 }
 
@@ -303,7 +288,17 @@ export function playImpacts(impacts: readonly ImpactEvent[], now: number): void 
   let knock: ImpactEvent | undefined;
   let clatter: ImpactEvent | undefined;
   for (const impact of impacts) {
-    if (impact.kinds.some((kind) => kind !== 'rock')) {
+    if (impact.meteor) {
+      frameSounds.push({
+        queuedAt: now,
+        play: () =>
+          playCue('meteor-burst', {
+            at: impact.position,
+            intensity: 1,
+            delaySeconds: framePresentationDelay(),
+          }),
+      });
+    } else if (impact.kinds.some((kind) => kind !== 'rock')) {
       knock =
         knock && (knock.smash || (!impact.smash && knock.speed >= impact.speed)) ? knock : impact;
     } else {

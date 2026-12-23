@@ -1,15 +1,8 @@
 import type { Position } from '../../../shared-types';
 import { hexToRgba } from '../../utils/colorUtils';
+import { type HudLabels, LABEL_RANK, plateLabel } from './hudLabels';
 import type { HudMarker } from './hudModel';
-import {
-  chevron,
-  drawFloatingValue,
-  formatRange,
-  HUD_INK,
-  type HudRect,
-  RESCUE_INK,
-  valueFont,
-} from './hudStyle';
+import { chevron, formatRange, HUD_INK, type HudCover, type HudRect, RESCUE_INK } from './hudStyle';
 
 const EDGE = 30;
 // Room for the halo and the two-line label beside it, so neither touches a panel.
@@ -29,16 +22,37 @@ interface EdgePoint {
   edge: 'top' | 'bottom' | 'left' | 'right';
 }
 
+/** True when a screen point is far enough inside the viewport for a place to be its own mark. */
+function inMarkerView(x: number, y: number, viewport: { width: number; height: number }): boolean {
+  return x >= EDGE && x <= viewport.width - EDGE && y >= EDGE && y <= viewport.height - EDGE;
+}
+
+/** A hull this far past an edge, in shares of its radius, is out of sight. */
+const HULL_OFF_SCREEN = 0.8;
+/** A hull this deep under a panel, in shares of its radius, is out of sight. */
+const HULL_UNDER_PANEL = 0.4;
+/** Half the gap between stacked panels: a hull that only shows through it is out of sight too. */
+const PANEL_GAP = 5;
+
 /**
- * True when a screen point is far enough inside the viewport to be drawn where it is. A partner
- * outside it gets an edge marker instead of an in-world tag, never both.
+ * Why a crewmate's hull cannot be seen: it is past the screen's edge, or under a panel (the
+ * panel is returned). Null while enough of the hull shows. A partner in sight wears the in-world
+ * tag and a hidden one gets an edge marker; the tags and the markers both ask here, so a partner
+ * always has exactly one and no marker ever covers a hull the pilot can see.
  */
-export function inMarkerView(
+export function partnerHidden(
   x: number,
   y: number,
-  viewport: { width: number; height: number }
-): boolean {
-  return x >= EDGE && x <= viewport.width - EDGE && y >= EDGE && y <= viewport.height - EDGE;
+  hull: number,
+  viewport: { width: number; height: number },
+  covers: readonly HudCover[]
+): 'off-screen' | HudCover | null {
+  const past = hull * HULL_OFF_SCREEN;
+  if (x < -past || y < -past || x > viewport.width + past || y > viewport.height + past) {
+    return 'off-screen';
+  }
+  const reach = PANEL_GAP - hull * HULL_UNDER_PANEL;
+  return covers.find((cover) => coverTouches(cover, x, y, reach)) ?? null;
 }
 
 /** Where the ray from the ship toward an off-screen point leaves the inset screen rectangle. */
@@ -94,19 +108,9 @@ function edgePoint(
   };
 }
 
-const PARTNER_TAG_REACH = { phone: 36, desktop: 48 } as const;
 /**
- * How far around a partner's screen point their in-world tag (hull ring, percentage, nameplate)
- * reaches. Within this of a panel the tag would overlap the glass, so the partner gets a beacon at
- * the panel's edge instead; the tags and the markers share it so a partner always has exactly one.
- */
-export function partnerTagReach(compact: boolean): number {
-  return PARTNER_TAG_REACH[compact ? 'phone' : 'desktop'];
-}
-
-/**
- * The HUD panel a screen point (with `reach` around it) sits under, if any. A partner under a
- * panel loses their in-world tag and gets a beacon at the panel's edge instead.
+ * The HUD panel a screen point, with `reach` around it, touches, if any. A negative `reach` asks
+ * for a point that deep inside the panel.
  */
 export function panelCovering(
   x: number,
@@ -125,6 +129,15 @@ export function panelCovering(
     }
   }
   return null;
+}
+
+/** Whether a point, with `reach` around it, touches a piece of glass; a round one by its disc. */
+export function coverTouches(cover: HudCover, x: number, y: number, reach: number): boolean {
+  if (cover.round !== true) {
+    return panelCovering(x, y, reach, [cover]) !== null;
+  }
+  const radius = cover.width / 2;
+  return Math.hypot(x - cover.x - radius, y - cover.y - radius) < radius + reach;
 }
 
 /**
@@ -155,45 +168,53 @@ function panelEntry(
   return { x, y, edge: dy > 0 ? 'bottom' : 'top' };
 }
 
-/** Slide a marker along its edge until it clears every HUD panel. */
+/**
+ * Where a point ends up when it slides one way along one axis until no panel, margin included, is
+ * under it. Panels stack, so sliding off one can land on the next; the direction never turns back.
+ */
+function slideClear(
+  point: { x: number; y: number },
+  axis: 'x' | 'y',
+  toward: -1 | 1,
+  panels: readonly HudRect[]
+): number {
+  const at = { x: point.x, y: point.y };
+  for (let pass = 0; pass <= panels.length; pass++) {
+    const covering = panelCovering(at.x, at.y, OBSTACLE_MARGIN, panels);
+    if (!covering) {
+      break;
+    }
+    const length = axis === 'x' ? covering.width : covering.height;
+    at[axis] =
+      toward < 0 ? covering[axis] - OBSTACLE_MARGIN : covering[axis] + length + OBSTACLE_MARGIN;
+  }
+  return at[axis];
+}
+
+/**
+ * Slide a marker along its edge, the shorter way that stays on screen, until it clears every HUD
+ * panel. Where panels take the whole edge (the phone's control row) it moves inward past them.
+ */
 function clearOfPanels(
   point: EdgePoint,
   panels: readonly HudRect[],
   width: number,
   height: number
-) {
-  for (let pass = 0; pass < 3; pass++) {
-    let moved = false;
-    for (const panel of panels) {
-      const x0 = panel.x - OBSTACLE_MARGIN;
-      const x1 = panel.x + panel.width + OBSTACLE_MARGIN;
-      const y0 = panel.y - OBSTACLE_MARGIN;
-      const y1 = panel.y + panel.height + OBSTACLE_MARGIN;
-      if (point.x < x0 || point.x > x1 || point.y < y0 || point.y > y1) {
-        continue;
-      }
-      if (point.edge === 'top' || point.edge === 'bottom') {
-        const leftFree = x0 > EDGE;
-        const rightFree = x1 < width - EDGE;
-        if (!(leftFree || rightFree)) {
-          // A band as wide as the screen (the phone's control row): rise above it or drop below.
-          point.y = point.edge === 'bottom' ? y0 : y1;
-        } else {
-          const toLeft = point.x - x0;
-          const toRight = x1 - point.x;
-          point.x = leftFree && (toLeft < toRight || !rightFree) ? x0 : x1;
-        }
-      } else {
-        const toTop = point.y - y0;
-        const toBottom = y1 - point.y;
-        point.y = toTop < toBottom && y0 > EDGE ? y0 : y1 < height - EDGE ? y1 : y0;
-      }
-      moved = true;
-    }
-    if (!moved) {
-      return;
-    }
+): void {
+  const level = point.edge === 'top' || point.edge === 'bottom';
+  const along = level ? 'x' : 'y';
+  const limit = (level ? width : height) - EDGE;
+  const before = slideClear(point, along, -1, panels);
+  const after = slideClear(point, along, 1, panels);
+  const toBefore = before >= EDGE ? point[along] - before : Number.POSITIVE_INFINITY;
+  const toAfter = after <= limit ? after - point[along] : Number.POSITIVE_INFINITY;
+  if (Number.isFinite(Math.min(toBefore, toAfter))) {
+    point[along] = toBefore < toAfter ? before : after;
+    return;
   }
+  const inward = point.edge === 'top' || point.edge === 'left' ? 1 : -1;
+  const across = level ? 'y' : 'x';
+  point[across] = slideClear(point, across, inward, panels);
 }
 
 /**
@@ -227,11 +248,15 @@ function clearOfMarkers(point: EdgePoint, width: number, height: number): void {
  */
 export function drawEdgeMarkers(
   ctx: CanvasRenderingContext2D,
+  labels: HudLabels,
   markers: readonly HudMarker[],
   project: WorldToScreen,
   origin: Position,
   viewport: { width: number; height: number },
+  /** HUD units per world unit. */
+  worldScale: number,
   panels: readonly HudRect[],
+  covers: readonly HudCover[],
   compact: boolean,
   now: number
 ): void {
@@ -241,23 +266,25 @@ export function drawEdgeMarkers(
   project(screen, origin);
   const originX = screen.x;
   const originY = screen.y;
-  const px = compact ? 10 : 11;
+  const px = compact ? 12 : 13;
   placed.length = 0;
   ctx.save();
   for (const marker of markers) {
     project(screen, marker.position);
-    const onScreen = inMarkerView(screen.x, screen.y, viewport);
-    // A partner flying under a panel is as hidden as one off-screen: beacon at the panel's edge.
-    const covering =
-      onScreen && marker.kind !== 'destination'
-        ? panelCovering(screen.x, screen.y, partnerTagReach(compact), panels)
-        : null;
-    if (onScreen && !covering) {
+    const hidden =
+      marker.kind === 'destination'
+        ? inMarkerView(screen.x, screen.y, viewport)
+          ? null
+          : 'off-screen'
+        : partnerHidden(screen.x, screen.y, marker.radius * worldScale, viewport, covers);
+    if (hidden === null) {
       continue;
     }
-    const point = covering
-      ? panelEntry(originX, originY, screen.x, screen.y, covering)
-      : edgePoint(originX, originY, screen.x, screen.y, viewport.width, viewport.height);
+    // A partner flying under a panel is as hidden as one off-screen: beacon at the panel's edge.
+    const point =
+      hidden === 'off-screen'
+        ? edgePoint(originX, originY, screen.x, screen.y, viewport.width, viewport.height)
+        : panelEntry(originX, originY, screen.x, screen.y, hidden);
     clearOfPanels(point, panels, viewport.width, viewport.height);
     clearOfMarkers(point, viewport.width, viewport.height);
     placed.push(point);
@@ -297,35 +324,56 @@ export function drawEdgeMarkers(
       chevron(ctx, point.x, point.y, size, bearing, ink);
     }
 
-    // Label inward from the edge: name, then range.
-    const label = marker.kind === 'downed-partner' ? `${marker.label} · rescue` : marker.label;
-    const range = formatRange(marker.distance);
-    ctx.font = valueFont(px, 600);
-    const labelWidth = Math.min(ctx.measureText(label).width, compact ? 96 : 140);
-    ctx.font = valueFont(px - 1, 500);
-    const rangeWidth = ctx.measureText(range).width;
-    const blockWidth = Math.max(labelWidth, rangeWidth);
-    let lx = point.x;
-    let ly = point.y;
-    let align: CanvasTextAlign = 'center';
-    const gap = size + 9;
-    if (point.edge === 'left') {
-      lx = point.x + gap;
-      align = 'left';
-    } else if (point.edge === 'right') {
-      lx = point.x - gap;
-      align = 'right';
-    } else if (point.edge === 'top') {
-      ly = point.y + gap + 4;
-    } else {
-      ly = point.y - gap - 14;
-    }
-    if (align === 'center') {
-      lx = Math.max(blockWidth / 2 + 6, Math.min(viewport.width - blockWidth / 2 - 6, lx));
-    }
-    const topLine = align === 'center' ? ly : ly - 6;
-    drawFloatingValue(ctx, label, lx, topLine, px, ink, align, 600, labelWidth);
-    drawFloatingValue(ctx, range, lx, topLine + px + 1, px - 1, HUD_INK.label, align, 500);
+    // Name and range on one plate: inward from the edge, or along it when something is there.
+    const plate = plateLabel(
+      ctx,
+      [
+        { text: marker.label, px, ink },
+        {
+          text:
+            marker.kind === 'downed-partner'
+              ? `RESCUE, ${formatRange(marker.distance)}`
+              : formatRange(marker.distance),
+          px: px - 1,
+          ink: HUD_INK.text,
+        },
+      ],
+      ink
+    );
+    labels.reserve(point.x, point.y, (size + 5) * 2, (size + 5) * 2);
+    labels.request({
+      id: `beacon:${marker.id}`,
+      rank: LABEL_RANK.beacon,
+      width: plate.width,
+      height: plate.height,
+      spots: beaconSpots(point, size + 9, plate.width, plate.height),
+      paint: plate.paint,
+    });
   }
   ctx.restore();
+}
+
+/** Beside a beacon, starting on the side away from its edge. */
+function beaconSpots(
+  point: EdgePoint,
+  gap: number,
+  width: number,
+  height: number
+): Array<{ x: number; y: number }> {
+  const right = { x: point.x + gap + width / 2, y: point.y };
+  const left = { x: point.x - gap - width / 2, y: point.y };
+  const under = { x: point.x, y: point.y + gap + height / 2 };
+  const over = { x: point.x, y: point.y - gap - height / 2 };
+  switch (point.edge) {
+    case 'left':
+      return [right, under, over];
+    case 'right':
+      return [left, under, over];
+    case 'top':
+      return [under, right, left];
+    case 'bottom':
+      return [over, right, left];
+    default:
+      throw new Error(`Unknown screen edge: ${point.edge satisfies never}`);
+  }
 }

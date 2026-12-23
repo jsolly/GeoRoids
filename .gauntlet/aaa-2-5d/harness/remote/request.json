@@ -1,76 +1,35 @@
 {
-  "kind": "run",
+  "kind": "play",
   "jobs": [
     {
-      "id": "command-sounds",
-      "case": "sounds",
-      "runner": "ubuntu-24.04",
-      "minutes": 20
-    },
-    {
-      "id": "command-west",
-      "case": "west",
-      "runner": "ubuntu-24.04",
-      "minutes": 20
-    },
-    {
-      "id": "command-peter-10",
-      "case": "peter-10",
-      "runner": "ubuntu-24.04",
-      "minutes": 20
-    },
-    {
-      "id": "command-peter-22",
-      "case": "peter-22",
-      "runner": "ubuntu-24.04",
-      "minutes": 20
-    },
-    {
-      "id": "command-peter-0",
-      "case": "peter-0",
-      "runner": "ubuntu-24.04",
-      "minutes": 20
-    },
-    {
-      "id": "command-peter-40",
-      "case": "peter-40",
-      "runner": "ubuntu-24.04",
-      "minutes": 20
-    },
-    {
-      "id": "command-rubble-57",
-      "case": "rubble-57",
-      "runner": "ubuntu-24.04",
-      "minutes": 20
-    },
-    {
-      "id": "command-rubble-52",
-      "case": "rubble-52",
-      "runner": "ubuntu-24.04",
-      "minutes": 20
-    },
-    {
-      "id": "command-shove-21",
-      "case": "shove-21",
-      "runner": "ubuntu-24.04",
-      "minutes": 20
-    },
-    {
-      "id": "command-shove-37",
-      "case": "shove-37",
-      "runner": "ubuntu-24.04",
-      "minutes": 20
-    },
-    {
-      "id": "command-shove-53",
-      "case": "shove-53",
-      "runner": "ubuntu-24.04",
-      "minutes": 20
+      "id": "play",
+      "runner": "macos-15",
+      "minutes": 30
     }
   ],
-  "stack": false,
+  "port": 4470,
   "stackArgs": [],
-  "collect": "out",
-  "command": "mkdir -p out\nv=\"npx vitest run --config config/testing/vitest.ts --reporter=default --disable-console-intercept\"\nexport TEST_SUITE=server\ncase $REMOTE_CASE in\n  sounds) npm run -s sounds:generate | tee out/log.txt; cp -r public/audio out/audio ;;\n  west) $v tests/server/zz-find.test.ts; cat near.txt; shuf --random-source=<(yes) -n 24 near.txt > pick.txt; while read -r n; do echo \"NEAR $n\"; NEAR=\"$n\" $v tests/server/zz-west.test.ts < /dev/null 2>&1 | grep -E \"✗|×|FAIL|Tests \" | sort -u | cut -c1-240; done < pick.txt ;;\n  peter-*) HEADING=$(awk \"BEGIN{print ${REMOTE_CASE#peter-}/10}\") $v tests/server/zz-peter.test.ts ;;\n  rubble-*) HEADING=$(awk \"BEGIN{print ${REMOTE_CASE#rubble-}/10}\") $v tests/server/zz-rubble.test.ts ;;\n  shove-*) for i in 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do s=$((${REMOTE_CASE#shove-} + i)); echo \"SEED $s\"; SEED=$s $v tests/server/zz-shove.test.ts -t \"can shove a rock into another\" 2>&1 | grep -E \"Error|Tests \" | sort -u | cut -c1-200; done ;;\nesac 2>&1 | tee -a out/probe.log\ntrue",
+  "command": "'node' 'run.mjs' 'desktop' 'title-screen,fly-cruise,contour-lock,mine-damage,deliver,hud-dodge,hud-spawn-field,hangar'",
+  "askedAt": 1798044700493,
+  "scratch": {
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/join-r5/playit",
+    "folders": [
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r5/playit"
+    ],
+    "links": [
+      [
+        "/home/user/wt-join-r5",
+        "."
+      ],
+      [
+        "/home/user/wt-remote-play/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ]
+    ]
+  },
   "target": "6239c65a6eff928c576fffce009d664bcb3dec25"
 }

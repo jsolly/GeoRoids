@@ -190,6 +190,11 @@ A bare `npx biome` or `npx prettier` finds no settings here and silently uses it
 - **Health rings shout when nobody is hurt** (owner: HUD; ships and floor critics both said so in round 4). At full health hide the arc and the 100% label, or fade them to a thin faint line below hull brightness, on every ship. One rule in the HUD branch; the ships and floor branches must not each write their own.
 - **The hangar's cargo preview shows a heaped ore pod when the hold is empty** (owner: hangar). At 0 / 500 the pod must look empty, and fill as ore comes in.
 
+- **One ship from hangar to title to play** (asked for by the round 4 hangar critic and the round 5 title critic; one owner each, so nobody builds it twice):
+  - The large hull's materials, surface detail and pilot: hangar. It rebuilt them in 64e3109 on `gauntlet/aaa-2-5d-p16-hangar`; the title merges that branch and does not write its own.
+  - The title showing the ship and parts fitted in the hangar: hangar.
+  - The hand-over from the large hull to the ship in play (keep hull paint and dish, crew colour as an accent), the ignition and the fly-in: title.
+  - How the small hull looks in play: ships.
 - **Title rocks are plainer than the rocks in play** (owner: rocks, with the title's stage). The menu's drifting rocks are flat facets without veins; the purple ones are the weakest objects on that screen. Share the play material once round 5 of the rocks settles.
 
 Found by the check of the joined controls (2026-12-23 15:40). Owner in brackets; fix on top of 3de2bd6:

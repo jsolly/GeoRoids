@@ -10,6 +10,6 @@
   "stack": false,
   "stackArgs": [],
   "collect": "shots",
-  "command": "node \"$HARNESS_DIR/stepped.mjs\" --out shots --profiles desktop,phone --scenarios smash,take-damage,rock-field",
+  "command": "node \"$HARNESS_DIR/stepped.mjs\" --out shots --profiles wide --scenarios town-square --clip-seconds 45",
   "target": "ff14c79e3d61599e8d64e1bc06256c4523b6a5a6"
 }

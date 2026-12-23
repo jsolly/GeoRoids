@@ -12,6 +12,8 @@
 // own size; `tab` can film the phone at --scale times that; `none` measures without filming.
 // `--crew light` (default) is crew.mjs's; `--stamp` draws a frame counter in the corner to check
 // the picture count; `--trace` also says where a frame's time goes.
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { cpus, loadavg } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -242,7 +244,7 @@ async function main() {
     }
     // Shaders, stems and the staged field settle before anything is measured.
     await sleep(numArg(options['settle-s'], 2) * 1000);
-    const trace = options.trace ? await startTrace(session.browser, page) : null;
+    const trace = options.trace ? await startTrace(session.browser, page, options.trace !== 'events') : null;
     if (recorder) {
       report.film = await recorder.start(page, {
         size,
@@ -252,6 +254,7 @@ async function main() {
       });
       await sleep(400);
     }
+    const sampler = process.env.MAC_TOOLS && options.cpu ? spawn('sudo', ['-n', 'nice', '-n', '-20', join(process.env.MAC_TOOLS, 'cpu-sampler'), '16', join(out, 'cpu.json')], { stdio: 'inherit' }) : null;
     const cpuBefore = await cpuSeconds(session);
     await page.evaluate(() => {
       window.georoidsPerformance?.read(true);
@@ -291,6 +294,9 @@ async function main() {
     await recorder?.hold(page);
     writeFileSync(join(out, 'frames.json'), JSON.stringify({ ...measured.frames, origin: await page.evaluate(() => performance.timeOrigin) }));
     writeFileSync(join(out, 'game.json'), JSON.stringify(measured.game));
+    if (sampler) {
+      if (sampler.exitCode === null) await once(sampler, 'exit');
+    }
     if (trace) {
       report.trace = await stopTrace(trace, session.browser, measured.frames.frames.length, out);
     }

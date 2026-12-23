@@ -21,6 +21,7 @@ if [[ "$(uname -s)" == Darwin ]]; then
   MAC_TOOLS="$(mktemp -d)"
   export MAC_TOOLS
   swiftc -O "$here/screen-film.swift" -o "$MAC_TOOLS/screen-film" || exit 1
+  swiftc -O "$here/cpu-sampler.swift" -o "$MAC_TOOLS/cpu-sampler" || exit 1
   swift "$here/display.swift" 1920 1080
   # The Dock keeps windows from reaching the bottom of the screen.
   defaults write com.apple.dock autohide -bool true && killall Dock

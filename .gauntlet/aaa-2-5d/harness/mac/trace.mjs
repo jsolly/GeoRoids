@@ -4,11 +4,12 @@ import { writeFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { join } from 'node:path';
 
-const CATEGORIES = ['toplevel', 'devtools.timeline', 'gpu', 'gpu.angle', 'viz', 'cc', 'v8', 'v8.execute', 'disabled-by-default-v8.gc', 'disabled-by-default-v8.compile', 'blink.user_timing', 'webaudio', 'latencyInfo', 'benchmark', '__metadata'];
+const CATEGORIES = ['toplevel', 'devtools.timeline', 'gpu', 'gpu.angle', 'viz', 'cc', 'v8', 'v8.execute', 'disabled-by-default-v8.gc', 'disabled-by-default-v8.compile', 'blink.user_timing', 'webaudio', 'skia', 'skia.gpu', 'skia.shaders', 'disabled-by-default-skia', 'disabled-by-default-skia.gpu', 'disabled-by-default-skia.shaders', 'dawn', 'gpu.dawn', 'disabled-by-default-gpu.dawn', 'disabled-by-default-gpu.graphite.dawn', 'disabled-by-default-gpu.angle', 'latencyInfo', 'benchmark', '__metadata'];
 
-export async function startTrace(browser, page) {
+export async function startTrace(browser, page, script = true) {
   await browser.startTracing(page, { categories: CATEGORIES });
   const cdp = await page.context().newCDPSession(page);
+  if (!script) return { cdp: null };
   await cdp.send('Profiler.enable');
   await cdp.send('Profiler.setSamplingInterval', { interval: 500 });
   await cdp.send('Profiler.start');
@@ -82,7 +83,7 @@ function threads(events, frames) {
 }
 
 export async function stopTrace({ cdp }, browser, frames, out) {
-  const { profile } = await cdp.send('Profiler.stop');
+  const { profile } = cdp ? await cdp.send('Profiler.stop') : { profile: { nodes: [], samples: [], timeDeltas: [], startTime: 0 } };
   const trace = JSON.parse((await browser.stopTracing()).toString('utf8'));
   writeFileSync(join(out, 'trace.json.gz'), gzipSync(JSON.stringify(trace)));
   writeFileSync(join(out, 'profile.json.gz'), gzipSync(JSON.stringify(profile)));

@@ -1,16 +1,36 @@
 {
-  "kind": "run",
+  "kind": "play",
   "jobs": [
     {
-      "id": "command-desktop-mine",
-      "case": "desktop-mine",
-      "runner": "macos-15",
-      "minutes": 20
+      "id": "play",
+      "runner": "ubuntu-24.04",
+      "minutes": 15
     }
   ],
-  "stack": false,
+  "port": 4480,
   "stackArgs": [],
-  "collect": "sout",
-  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4 --clip-seconds 5",
-  "target": "0f8171519543233edd0fecdef795ddca1ecffaac"
+  "command": "'node' 'play.mjs' 'desktop'",
+  "askedAt": 1798043443937,
+  "scratch": {
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/crit-hud5",
+    "folders": [
+      "/tmp/claude-0/s/855914813762/scratchpad/crit-hud5",
+      "/tmp/claude-0/s/855914813762/scratchpad/crit-hud5/play"
+    ],
+    "links": [
+      [
+        "/home/user/GeoRoids",
+        "."
+      ],
+      [
+        "/home/user/wt-remote-play-2/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ]
+    ]
+  },
+  "target": "da525889cd8714cd1a975a441291ab53e0088091"
 }

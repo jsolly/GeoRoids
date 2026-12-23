@@ -154,7 +154,7 @@ const FINISH: Readonly<Record<HeroMaterial, Finish>> = {
 
 export const HERO_LIGHT = {
   /** Crew paint deepens the identity color by this power. */
-  paintPower: 1.85,
+  paintPower: 1.55,
   chipColor: [0.62, 0.65, 0.68] as Rgb,
   /** Chips reach this far in from an edge at most, in hull radii. */
   chipReach: 0.0055,
@@ -166,20 +166,20 @@ export const HERO_LIGHT = {
   plateHeight: 0.105,
   seam: 0.0013,
   seamDepth: 0.62,
-  plateTone: 0.24,
+  plateTone: 0.16,
   rivetPitch: 0.021,
   rivetInset: 0.008,
   rivetRadius: 0.0021,
   /** Grime: how much it darkens, and how far soot reaches forward of the bells. */
-  grime: 0.36,
+  grime: 0.3,
   /** Fill from the whole bay, above and below. */
   sky: [0.2, 0.27, 0.36] as Rgb,
   ground: [0.05, 0.08, 0.1] as Rgb,
   /** Cool rim from behind the model, world axes. */
   rimDirection: unitRgb(0.5, 0.76, 0.42),
   rimColor: hexToRgb('#7DD3FC'),
-  rimDiffuse: 0.8,
-  rimEdge: 2.1,
+  rimDiffuse: 0.55,
+  rimEdge: 1.5,
   /** Warm fill from the bay's lamps, low on the near right. */
   warmDirection: unitRgb(0.78, -0.6, 0.12),
   warmColor: [1, 0.62, 0.3] as Rgb,
@@ -203,7 +203,7 @@ export const HERO_LIGHT = {
   /** How dark the key's shadow falls. */
   shadow: 0.86,
   /** The bay is lit under the turntable's key, and fades into the dark with distance from it. */
-  bayLevel: 0.4,
+  bayLevel: 0.5,
   fogColor: hexToRgb('#0A1424'),
   fogNear: 1.2,
   fogFar: 6.4,

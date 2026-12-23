@@ -43,7 +43,8 @@ drawing share ([one shape per body](../georoids-art/style-guide.md#one-shape-per
   contact never opens an epoch, so a pilot pressed against a rock steers away
   as soon as the server reads the turn. The local
   hull is eased out of an overlap at most `SHIP_CONTACT.HULL_PUSH_PER_TICK` a
-  frame, so a snapshot that corrects a rock onto it never throws it. Server
+  frame, so a snapshot that corrects a rock onto it never throws it; a hull on a
+  contour rail is never eased, since the server refuses a pose off its line. Server
   corrections of the local hull are a render-only offset that fades in about
   150 ms (`LocalCorrection`); heading and input are never smoothed
   (`tests/game/flight.test.ts`). Rocks near

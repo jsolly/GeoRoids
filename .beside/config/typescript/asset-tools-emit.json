@@ -1,0 +1,18 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "noEmitOnError": true,
+    "sourceMap": false,
+    "rewriteRelativeImportExtensions": true,
+    "rootDir": "../../scripts"
+  },
+  "include": [
+    "../../scripts/build-vercel-output.mts",
+    "../../scripts/production-sanity-network.mts",
+    "../../scripts/production-sanity-scenario.mts",
+    "../../scripts/production-sanity-entry.mts",
+    "../../scripts/verify-retained-assets.mts",
+    "../../scripts/benchmark-build-receipt.mts"
+  ]
+}

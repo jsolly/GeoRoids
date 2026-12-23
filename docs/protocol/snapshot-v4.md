@@ -92,10 +92,10 @@ its position, so a kick never opens an epoch and a lost or repeated snapshot
 cannot apply it twice. Each pose says how many of those kicks its hull has felt
 (`kicked`, absent for none, refused above the row's own `count`). From the first
 pose that felt a kick the hull may fly as fast as that kick makes the velocity
-the server held before it, decaying once for each pose the browser numbers after
-it and not at all while the page hangs, since it drops those steps unflown; the
-server never guesses from a pose's speed that a kick has landed, however
-long the page hung before it felt one. Until then a further blow meets the hull at the
+the server held before it, decaying once for every pose after it, as the hull
+does for every step it flies; steps a hung page drops unflown decay nothing. The
+server never guesses from a pose's speed that a kick has landed, however long the
+page hung before it felt one. Until then a further blow meets the hull at the
 velocity its waiting kicks will give it, so blows on a hung page do not each
 throw it from the same standstill. A new epoch starts the total over and is
 reserved for true teleports (respawn, rescue, furnace travel, a contour bridge), a blow that
@@ -108,7 +108,12 @@ makes the mode `free`, and the browser copies nothing when it hears so. In
 `carried` the server moves the hull along a contour bridge or a furnace pipe,
 the browser copies every row, and no pose is sent or read. Poses that left the
 browser before it heard of a new epoch are dropped without counting as a
-rejection.
+rejection. The server waits for the answer as long as it takes: the row stands in
+every snapshot, so a page that hung needs no second epoch.
+
+Travel is credited in simulation steps, each worth what the pose that spends it
+may fly in one, so steps held back in free flight carry a hull along the faster
+rail it has locked since.
 
 Each `update` pose may carry `motionTick`, the server tick the browser
 flew it for by its snapshot clock (`src/network/prediction/netClock.ts`); the
@@ -601,7 +606,10 @@ in `joined.resumeToken`.
 Every current join carries the browser's guest key (`resumeToken`, 64 lowercase
 hex), the page's session id (`pageSession`, 32 lowercase hex, also the join's
 `id`) and, for a join the player started, `takeover: true`; a malformed key,
-page session or takeover is refused with an error. A join with no
+page session or takeover is refused with an error. A page that holds its hull (a
+pilot who has touched no control since Enter Universe, or an open menu) adds
+`overlayHold: true`, and the server holds the hull, parked and out of harm, from
+the moment it arrives until a pose arrives without the hold. A join with no
 `pageSession` (a cached older client) whose `resumeToken` is not a guest key,
 such as a stored token from before guest keys or one in uppercase hex, names
 no pilot and is answered `sessionExpired`, as its own server did. The server names the pilot:

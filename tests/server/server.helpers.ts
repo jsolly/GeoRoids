@@ -59,6 +59,7 @@ import { type RockFrame, RockMotion } from '../../src/network/prediction/rockMot
 import { applyAsteroidRow } from '../../src/network/services/asteroidFieldSync';
 import { PlayerMotionReconciliation } from '../../src/network/services/PlayerMotionReconciliation';
 import { HANG_GUARD_MS } from '../helpers/hang-guard';
+import { rock } from '../helpers/rocks';
 import { WireClient } from '../helpers/wire-client';
 import { worldHash, worldState } from '../helpers/world-state';
 
@@ -264,9 +265,17 @@ class Pilot {
   /**
    * Joins as `name` flying `kitId`, resuming with `resumeToken` when given. With `pageSession`
    * the join comes from a current game page whose pilot pressed Play, so a saved key that names
-   * no pilot in this world makes a new pilot under it instead of being expired.
+   * no pilot in this world makes a new pilot under it instead of being expired, and the page
+   * holds the ship until the first pose it sends. A page asks to arrive at `position`; the server
+   * honors one on the town ring.
    */
-  async join(name: string, kitId: Kit, resumeToken?: string, pageSession?: string): Promise<void> {
+  async join(
+    name: string,
+    kitId: Kit,
+    resumeToken?: string,
+    pageSession?: string,
+    position: Position = { x: 0, y: 0 }
+  ): Promise<void> {
     const after = this.wire.mark();
     this.wire.send({
       type: 'join',
@@ -274,13 +283,13 @@ class Pilot {
       data: {
         id: name,
         name,
-        position: { x: 0, y: 0 },
+        position,
         kitId,
         snapshotVersion: SNAPSHOT_VERSION,
         asteroidInteractions: 1,
         explorationVersion: 1,
         ...(resumeToken === undefined ? {} : { resumeToken }),
-        ...(pageSession === undefined ? {} : { pageSession, takeover: true }),
+        ...(pageSession === undefined ? {} : { pageSession, takeover: true, overlayHold: true }),
       },
     });
     const joined = await this.wire.waitFor(() => {
@@ -585,10 +594,16 @@ class TestWorld {
    * A pilot who opens the game and joins as `name` flying `kit`. A join can hand the world writer
    * a batch (a returning pilot's arrival); it has committed before this settles.
    */
-  async join(name: string, kit: Kit, resumeToken?: string, pageSession?: string): Promise<Pilot> {
+  async join(
+    name: string,
+    kit: Kit,
+    resumeToken?: string,
+    pageSession?: string,
+    position?: Position
+  ): Promise<Pilot> {
     const pilot = await connectPilot(this.server, name, this.broadcast);
     this.roster.push(pilot);
-    await pilot.join(name, kit, resumeToken, pageSession);
+    await pilot.join(name, kit, resumeToken, pageSession, position);
     await this.writerIdle();
     return pilot;
   }
@@ -808,32 +823,6 @@ function clearTheSky(engine: GameEngine): void {
   for (const existing of engine.asteroidManager.getAllAsteroids()) {
     engine.asteroidLifecycle.remove(existing.id);
   }
-}
-
-/** A round rock, still unless given a spin; `size` is the radius ships and lasers meet. */
-function rock(
-  id: string,
-  material: AsteroidMaterial,
-  size: number,
-  position: Position,
-  velocity: Position = { x: 0, y: 0 },
-  spin = 0
-): AsteroidData {
-  return {
-    id,
-    position: { ...position },
-    velocity: { ...velocity },
-    size,
-    material,
-    ore: material,
-    jaggedness: 0,
-    rotation: 0,
-    angularVelocity: spin,
-    health: 400,
-    maxHealth: 400,
-    vertices: 8,
-    offsets: [1, 1, 1, 1, 1, 1, 1, 1],
-  };
 }
 
 /**
@@ -1835,6 +1824,8 @@ export class PredictingClient {
   private owed = 0;
   /** No frame heard before this client has played this frame arrives until then (`stall`). */
   private heldUntil = 0;
+  /** No pose this client sends before then reaches the server sooner (`losePose`). */
+  private sentUntil = 0;
 
   constructor(
     readonly pilot: Pilot,
@@ -1928,6 +1919,14 @@ export class PredictingClient {
    */
   stall(frames: number): void {
     this.heldUntil = this.played + this.latency + frames;
+  }
+
+  /**
+   * The segment holding this client's next pose is lost: that pose and every one behind it reach
+   * the server together, `frames` frames later than they would have.
+   */
+  losePose(frames: number): void {
+    this.sentUntil = this.played + this.latency + frames;
   }
 
   /**
@@ -2041,7 +2040,7 @@ export class PredictingClient {
     }
     this.rocks.notePoseSent(pose.motionSequence, pose.motionTick, pose, localHullRams(ship, 0));
     this.outbox.push({
-      due: this.played + this.latency,
+      due: Math.max(this.played + this.latency, this.sentUntil),
       data: { id: this.pilot.id, ...pose },
     });
   }

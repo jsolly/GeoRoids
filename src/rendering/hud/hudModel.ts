@@ -7,11 +7,15 @@ import {
   settlementRecipe,
 } from '../../../shared/economy';
 import { CIVIC_LOTS } from '../../../shared/furnaces';
-import { getShipKit, SHIP_ABILITY } from '../../../shared/shipKits';
+import { abilityCooldownFramesFor } from '../../../shared/shipAbilities';
+import { getShipKit } from '../../../shared/shipKits';
+import { haulerUtilityOf, scoutUtilityOf } from '../../../shared/shipUtilities';
 import type { AsteroidMaterial, HazardPhase, Position, ShipKitId } from '../../../shared-types';
 import { GameStateManager } from '../../core/services/GameStateManager';
 import type { Player } from '../../entities/player/Player';
 import type { Roid } from '../../entities/roid/Roid';
+import { HAULER_UTILITY } from '../../entities/ship/haulerUtility';
+import { SCOUT_UTILITY } from '../../entities/ship/scoutUtility';
 import { getWorldCampaign } from '../../network/worldCampaign';
 import { getSettlement, worldFurnaces } from '../../network/worldExploration';
 import { crewCallsigns } from '../crewCallsigns';
@@ -115,8 +119,9 @@ export interface HudPilot {
   alive: boolean;
   /** Downed in a campaign world: the hull is out and only a crew rescue brings it back. */
   downed: boolean;
-  abilityName: string;
-  /** 0..1 of the ability recharge still to go; 0 when ready. */
+  /** The equipped tool's own name. */
+  toolName: string;
+  /** 0..1 of the equipped tool's recharge, with the fitted parts, still to go; 0 when ready. */
   abilityCooldown: number;
   abilityActive: boolean;
   tow: HudTow | null;
@@ -196,7 +201,11 @@ function towedMaterial(roids: readonly Roid[], id: string | null): AsteroidMater
 function readPilot(player: Player, roids: readonly Roid[]): HudPilot {
   const ship = player.ship;
   const kit = getShipKit(ship.kitId);
-  const cooldownFrames = SHIP_ABILITY.COOLDOWN_FRAMES[kit.id];
+  const cooldownFrames = abilityCooldownFramesFor(ship);
+  const tool =
+    kit.id === 'scout'
+      ? SCOUT_UTILITY[scoutUtilityOf(ship)]
+      : HAULER_UTILITY[haulerUtilityOf(ship)];
   const towing = ship.harpoonTargetId !== null && ship.harpoonTargetId !== '';
   let tow: HudTow | null = null;
   if (towing) {
@@ -227,7 +236,7 @@ function readPilot(player: Player, roids: readonly Roid[]): HudPilot {
     silk: Math.max(0, player.silk),
     alive: !ship.exploding && ship.health > 0,
     downed: Boolean(ship.downedUntil),
-    abilityName: kit.abilityName,
+    toolName: tool.name,
     abilityCooldown:
       cooldownFrames > 0
         ? Math.max(0, Math.min(1, ship.abilityCooldownFrames / cooldownFrames))

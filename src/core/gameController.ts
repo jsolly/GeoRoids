@@ -58,7 +58,7 @@ import { getPreferredLoadout, launchNotice } from '../runtime/shipLoadout';
 import { getSelectedShipKitId } from '../runtime/shipSelection';
 import { syncCargoFullHint } from '../ui/cargoFullHint';
 import { mountFurnaceTravelPrompt, syncFurnaceTravelPrompt } from '../ui/furnaceTravelPrompt';
-import { isPlayCovered, setPlayView } from '../ui/uiUtils';
+import { isPlayCovered, setLaunchHold, setPlayView } from '../ui/uiUtils';
 import { bindUniverseMapField } from '../ui/universeMap';
 import { logger } from '../utils/Logger';
 import { GameStateManager } from './services/GameStateManager';
@@ -230,6 +230,10 @@ export class GameController {
       this.resetSessionForNewGame();
       clientPerformance.join(joinStartedAt);
       this.newGame(playerName, kitId ?? getSelectedShipKitId());
+      // Held before the join goes out, which tells the server so: the new hull stays parked and
+      // out of harm from its first moment in the world until the pilot's first control input.
+      setLaunchHold(true);
+      this.inputManager.updateMovementLock();
 
       // Connect before joining the server-owned world.
       await this.networkManager.connect();

@@ -20,7 +20,7 @@ Every pilot has one color for the whole session: you are teal, and partners take
 
 A hit rings your ship red, points a red crescent at what hit you and throws the damage out as a figure, all as large as the blow was heavy. A blow that costs a real share of the hull also blinks the screen edge it came from and drops a **Heavy hit** plate in at the top centre; below 30% the plate reads **Hull critical** and stays up.
 
-The pilot panel, top left, shows your kit, banked points, hull, ore in the hold and your ship tool's charge; while towing it names the furnace to deliver to and how far it is. While you mine, the ore row wears the rock's mineral and a line under it burns down with the rock. Every hull gauge turns amber below 55% and red below 30%, when an alarm repeats; a fresh spawn shield brightens the hull bar and wraps your ship in a bubble.
+The pilot panel, top left, shows your kit, banked points, stored silk once you have any, hull, ore in the hold and the charge of the tool you have equipped; while towing it names the furnace to deliver to and how far it is. While you mine, the ore row wears the rock's mineral and a line under it burns down with the rock. Every hull gauge turns amber below 55% and red below 30%, when an alarm repeats; a fresh spawn shield brightens the hull bar and wraps your ship in a bubble.
 
 Each delivery or cargo offload pays out as one gold +N at the furnace that flies into your points. The points and the build order land together, with a fanfare for a delivered rock; cargo you bank while towing a rock in waits for that rock. Hints stay hidden around a payout, and collected ore pops a +N by your ship.
 

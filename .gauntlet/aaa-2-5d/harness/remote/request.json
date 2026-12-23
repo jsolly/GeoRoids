@@ -1,34 +1,16 @@
 {
-  "kind": "run",
+  "kind": "capture",
   "jobs": [
     {
-      "id": "command-good",
-      "case": "good",
+      "id": "phone-mine",
+      "profile": "phone",
+      "scenario": "mine",
       "runner": "ubuntu-24.04",
-      "minutes": 1
-    },
-    {
-      "id": "command-wiped",
-      "case": "wiped",
-      "runner": "ubuntu-24.04",
-      "minutes": 1
-    },
-    {
-      "id": "command-nested",
-      "case": "nested",
-      "runner": "ubuntu-24.04",
-      "minutes": 1
-    },
-    {
-      "id": "command-plainfail",
-      "case": "plainfail",
-      "runner": "ubuntu-24.04",
-      "minutes": 1
+      "minutes": 15
     }
   ],
-  "stack": false,
   "stackArgs": [],
-  "collect": "shots",
-  "command": "mkdir -p shots; case $REMOTE_CASE in good) echo hi > shots/a.txt;; wiped) (sleep 2; rm -rf \"$REMOTE_OUT\") ; echo x > shots/x; rm -rf shots;; nested) (while :; do date >> shots/tick.txt; sleep 1; done) & wait;; plainfail) echo partial > shots/p.txt; echo \"my reason: teapot\" >&2; exit 5;; esac",
-  "target": "cca5d664957bf756606b1cc0f40966c29150a887"
+  "captureArgs": [],
+  "drawCrew": false,
+  "target": "180032bc92b232fd110978492c2d090f98ef11f6"
 }

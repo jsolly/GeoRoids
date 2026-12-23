@@ -205,6 +205,22 @@ Each builder takes its own row in its next round.
 - Lead: a meteor hit cancels the 3 s rescue hold, so a rescue in a storm rarely
   finishes; decide it in the gameplay wave.
 
+## Hangar and title after the hangar's round 5 (2026-12-23)
+
+The hangar scored 7.4 twice. It lost every set that judged the ship's model by
+itself, and nearly every other set it won. So in round 6:
+
+- The hangar owns the hero ships' surface for both screens (the title builder
+  leaves it alone and merges it). Give it most of the round. Shading made from
+  gradients in code has now lost three rounds; bake it instead: a detailed
+  model in Blender, with its normals, occlusion, edge wear and roughness baked
+  into small textures shipped with the game (docs/asset-pipeline.md).
+- Bright edges thinner than a pixel break into white dashes. Widen them or fade
+  them with distance, on both renderers.
+- Bastion Plating is a blank slab: give it ribs, bolts, vents and structure on
+  its sides and rear, or it loses its close-up again.
+- Then the room: darker, softer floor, so the ship is the only crisp thing.
+
 ## Cleaning up the shared scratchpad
 
 Every agent works in one scratchpad. Keep your files in one folder named after your job, and at the end delete that one folder by its full path. Never delete by pattern: on 2026-12-23 `rm -rf r4*` took the round-4 audio folder (451 MB) and other agents' logs with it, and nothing could bring them back. List a folder before you delete it, and leave what you did not make.

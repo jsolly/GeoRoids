@@ -2,21 +2,14 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-mine",
-      "case": "mine",
+      "id": "command",
       "runner": "ubuntu-24.04-arm",
-      "minutes": 60
-    },
-    {
-      "id": "command-satellite",
-      "case": "satellite",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 60
+      "minutes": 45
     }
   ],
-  "stack": false,
+  "stack": true,
   "stackArgs": [],
   "collect": "sout",
-  "command": "S=\"node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --settle 4 --out sout --profiles desktop\"; if [ $REMOTE_CASE = mine ]; then $S --scenarios mine-damage; else $S --scenarios satellite; fi",
+  "command": "node $HARNESS_DIR/capture.mjs --client-port $HARNESS_CLIENT_PORT --stage-only --no-sound --out sout --profiles desktop --scenarios fly-turns",
   "target": "f7d1bd528183bb1c29aad082bc8cc90a25303b4c"
 }

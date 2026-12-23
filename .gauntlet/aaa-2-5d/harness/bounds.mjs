@@ -2,7 +2,7 @@
 // the hit radius the server collides with, on the WebGL2 renderer and on the Canvas 2D twin.
 //
 //   node bounds.mjs --client-port 4310 [--kits scout,hauler] [--backends webgl2,canvas2d]
-//     [--dpr 4] [--threshold 48] [--ink 40] [--out DIR]
+//     [--dpr 4] [--threshold 48] [--out DIR]
 //
 // Each case starts a fresh world from the stack's seed with two pilots: an observer and the
 // subject flying the kit under test. Both brake; the stage parks the subject 150 east of the
@@ -10,9 +10,7 @@
 // assembly done, engines idle, camera at rest, so the view is centred on the observer at
 // zoom 1). The observer's page is screenshotted with the subject parked, then again with the
 // subject moved out of view. Pixels whose largest channel changed by more than `--threshold`
-// count as changed: the faint headlight cone (alpha 0.10) and idle engine glow stay below it. A
-// ship also lights the contour lines round it, so a pixel already brighter than `--ink` with no
-// ship there is floor ink and never counts; a line under the hull only leaves a gap in it. Every
+// count as changed: the faint headlight cone (alpha 0.10) and idle engine glow stay below it. Every
 // connected piece of those that reaches within 0.9 hit radii of the subject's centre is hull
 // (the name label and health bar change too but lie wholly beyond the hull, and are drawn yellow
 // in the mask); the farthest hull pixel, in world units, is the drawn reach.
@@ -51,7 +49,7 @@ const SUBJECT_OFFSET = 150;
 const AWAY = { x: OPEN_GROUND.x + 4000, y: OPEN_GROUND.y };
 
 /** Evaluated in the page: decode two PNG screenshots and return the changed pixels near `at`. */
-async function changedPixels({ withShip, without, at, reach, inside, threshold, ink }) {
+async function changedPixels({ withShip, without, at, reach, inside, threshold }) {
   const decode = async (base64) => {
     const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
     const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
@@ -75,8 +73,7 @@ async function changedPixels({ withShip, without, at, reach, inside, threshold, 
       Math.abs(a.data[o + 1] - b.data[o + 1]),
       Math.abs(a.data[o + 2] - b.data[o + 2])
     );
-    const floor = Math.max(b.data[o], b.data[o + 1], b.data[o + 2]);
-    changed[i] = delta > threshold && floor < ink ? 1 : 0;
+    changed[i] = delta > threshold ? 1 : 0;
     out.data[o] = a.data[o] >> 2;
     out.data[o + 1] = a.data[o + 1] >> 2;
     out.data[o + 2] = a.data[o + 2] >> 2;
@@ -274,7 +271,6 @@ async function measure({ browser, options, backend, kit, outDir }) {
       reach: hit * 2.5 * dpr,
       inside: hit * 0.9 * dpr,
       threshold: options.threshold,
-      ink: options.ink,
     });
     writeFileSync(join(outDir, `${backend}-${kit}-mask.png`), Buffer.from(result.mask, 'base64'));
     const reach = result.farthest / dpr;
@@ -310,7 +306,6 @@ async function main() {
     baseUrl: `http://127.0.0.1:${clientPort}/`,
     dpr: intArg(args.dpr, 4),
     threshold: intArg(args.threshold, 48),
-    ink: intArg(args.ink, 40),
   };
   const outDir = ensureDir(args.out ?? join(DEFAULT_OUT_ROOT, `bounds-${stamp()}`));
   const kits = listArg(args.kits, ['scout', 'hauler']);

@@ -19,7 +19,6 @@ import { HERO_SLOTS, MESH_RIM, MESH_ROW, type SceneFrame } from '../scene/sceneF
 import { SHADOW_DIRECTION } from '../scene/shading';
 import { paintShipDetail, type ShipLamps, shipLamps } from '../scene/shipDetail';
 import { meshAt } from '../scene/shipFits';
-import { setBurstLights } from './glCommon';
 import { FULLSCREEN_VERTEX } from './glShaders';
 import {
   HERO_FRAGMENT,
@@ -81,14 +80,7 @@ interface HeroTile {
 
 export class HeroHulls {
   private readonly hull: Program<
-    | 'u_view'
-    | 'u_time'
-    | 'u_atlas'
-    | 'u_surface'
-    | 'u_lamps'
-    | 'u_detail'
-    | 'u_bursts'
-    | 'u_burstCount'
+    'u_view' | 'u_time' | 'u_atlas' | 'u_surface' | 'u_lamps' | 'u_detail'
   >;
   private readonly shadow: Program<'u_view' | 'u_place' | 'u_cast' | 'u_surface' | 'u_alpha'>;
   private readonly quad: Program<
@@ -126,8 +118,6 @@ export class HeroHulls {
       'u_surface',
       'u_lamps',
       'u_detail',
-      'u_bursts',
-      'u_burstCount',
     ]);
     this.shadow = this.link(HERO_SHADOW_VERTEX, HERO_SHADOW_FRAGMENT, [
       'u_view',
@@ -342,7 +332,6 @@ export class HeroHulls {
     gl.uniform1i(u.u_surface, 1);
     gl.uniform1i(u.u_lamps, 2);
     gl.uniform1i(u.u_detail, 3);
-    setBurstLights(gl, u.u_bursts, u.u_burstCount, frame);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.meshTexture);
     gl.bindVertexArray(this.rows);

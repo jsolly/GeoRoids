@@ -5,28 +5,28 @@
       "id": "desktop-mine",
       "profile": "desktop",
       "scenario": "mine",
-      "runner": "ubuntu-24.04-arm",
+      "runner": "ubuntu-24.04",
       "minutes": 15
     },
     {
       "id": "desktop-fly-cruise",
       "profile": "desktop",
       "scenario": "fly-cruise",
-      "runner": "ubuntu-24.04-arm",
+      "runner": "ubuntu-24.04",
       "minutes": 15
     },
     {
       "id": "phone-mine",
       "profile": "phone",
       "scenario": "mine",
-      "runner": "ubuntu-24.04-arm",
+      "runner": "ubuntu-24.04",
       "minutes": 15
     },
     {
       "id": "phone-fly-cruise",
       "profile": "phone",
       "scenario": "fly-cruise",
-      "runner": "ubuntu-24.04-arm",
+      "runner": "ubuntu-24.04",
       "minutes": 15
     }
   ],

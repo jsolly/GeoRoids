@@ -1,0 +1,1 @@
+ls dist | head; ls x/dist | head -5; (cd x/dist && python3 -m http.server 4999 >/dev/null 2>&1 & ) ; sleep 1; curl -s http://127.0.0.1:4999/ | head -c 60; echo; ls x/dist/client-assets.json; echo hi > x/out.txt

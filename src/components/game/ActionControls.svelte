@@ -146,12 +146,14 @@
       disabled={view.contourLock.disabled}
       title={view.contourLock.name}
     >
-      {#if !view.touchMode}
-        {view.contourLock.label}<kbd class="dock-kbd">SHIFT</kbd>
-      {:else if view.contourLock.active}
-        <LockIcon aria-hidden="true" /><span class="pad-label">Release</span>
+      {#if view.touchMode}
+        {#if view.contourLock.active}
+          <LockIcon aria-hidden="true" />
+        {:else}
+          <LockOpenIcon aria-hidden="true" />
+        {/if}<span class="pad-label">{view.contourLock.pad}</span>
       {:else}
-        <LockOpenIcon aria-hidden="true" /><span class="pad-label">Lock</span>
+        {view.contourLock.label}<kbd class="dock-kbd">SHIFT</kbd>
       {/if}
     </Button>
     {#if view.touchMode && equipped}

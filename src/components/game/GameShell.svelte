@@ -81,6 +81,7 @@
       },
       contourLock: {
         label: 'CONTOUR LOCK',
+        pad: 'Lock',
         name: 'Contour Lock',
         active: false,
         disabled: true,

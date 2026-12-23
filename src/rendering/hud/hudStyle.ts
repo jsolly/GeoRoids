@@ -116,10 +116,8 @@ interface PanelOptions {
   rim: string;
   /** 0..1 danger flash that warms the rim and body toward red. */
   alert?: number;
-  /** Body opacity; busy phone layouts use a lighter slab. */
+  /** Body opacity: nearly solid, so rock and flame never print through the words. */
   opacity?: number;
-  /** Whether an alert also warms the body, not only the rim. */
-  alertBody?: boolean;
   cut?: number;
   /** 0..1 how far the glass has cleared over a threat beneath it (see `PanelClearance`). */
   clear?: number;
@@ -138,7 +136,7 @@ const GLINT_MS = 7200;
 const GLINT_SHARE = 0.32;
 
 /** Share of a slab's body that clears away when a threat passes under it. */
-const CLEARED_BODY = 0.6;
+const CLEARED_BODY = 0.55;
 
 /**
  * Paints one lit HUD slab: drop shadow, a glass body lit from the upper left, a bright bevel on
@@ -149,7 +147,7 @@ export function paintPanel(ctx: CanvasRenderingContext2D, rect: HudRect, options
   const cut = options.cut ?? Math.min(12, h * 0.28);
   const alert = Math.max(0, Math.min(1, options.alert ?? 0));
   const solid = 1 - CLEARED_BODY * Math.max(0, Math.min(1, options.clear ?? 0));
-  const opacity = (options.opacity ?? 0.84) * solid;
+  const opacity = (options.opacity ?? 0.94) * solid;
 
   ctx.save();
   // A slab sliding in or out fades as one piece.
@@ -169,7 +167,7 @@ export function paintPanel(ctx: CanvasRenderingContext2D, rect: HudRect, options
     return gradient;
   });
   ctx.fill();
-  if (alert > 0 && options.alertBody !== false) {
+  if (alert > 0) {
     ctx.globalAlpha = presence * alert * 0.28;
     ctx.fillStyle = HUD_INK.danger;
     ctx.fill();

@@ -30,7 +30,7 @@ The event line near the top counts down timed world events, such as Meteor showe
 
 ## Travel prompt
 
-At a lit furnace's visible footprint, the prompt offers travel; at Town Square it says Enter and opens a choice of Store or Fast Travel. Living pilots appear by name on the destination map; off-chart pilots get an edge arrow, and their markers do not select a destination. See [furnace travel and store](/wiki/#controls) for controls and boarding rules.
+At a lit furnace's visible footprint, the prompt offers travel; at Town Square it says Enter (once a new pilot has first moved) and opens a choice of Store or Fast Travel. Living pilots appear by name on the destination map; off-chart pilots get an edge arrow, and their markers do not select a destination. See [furnace travel and store](/wiki/#controls) for controls and boarding rules.
 
 ## Radar and universe map
 

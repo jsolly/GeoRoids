@@ -7,8 +7,9 @@ const HOLD_FRAME_MS = 30;
 
 /**
  * How long a break holds, counted from the first frame that draws it, when frames are `frameMs`
- * apart; none under reduced motion. The scene draws the hold (`rockEffects.ts`); every
- * layer of the sound starts with it, since it is short enough to read as one blow.
+ * apart; none under reduced motion. The scene draws the hold (`rockEffects.ts`) and the sound
+ * keeps it (`worldSounds.ts`): the crack and the thump land with the held rock, the blast and the
+ * debris with the burst.
  */
 export function rockBreakHoldMs(frameMs: number) {
   return !cameraMotionAllowed() || frameMs >= HOLD_FRAME_MS ? 0 : HOLD_MS;

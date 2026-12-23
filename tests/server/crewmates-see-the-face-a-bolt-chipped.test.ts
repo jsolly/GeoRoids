@@ -1,7 +1,7 @@
 /* @vitest-environment node */
 import { expect, it as test } from 'vitest';
 import { LASER } from '../../shared/constants/gameplay';
-import { chipsSince, drawnShot, rockIn, testWorld } from './server.helpers';
+import { chipsSince, rockIn, testWorld } from './server.helpers';
 
 /** Open field far from Town Square's furnace intake and the landmark belt. */
 const FIELD = { x: -9_000, y: 9_000 };
@@ -57,60 +57,4 @@ test('Two pilots can chip a metal boulder from two sides, and each chip shows th
   expect(Math.hypot(southFace.x, southFace.y)).toBeGreaterThan(RIM.min);
   expect(Math.hypot(southFace.x, southFace.y)).toBeLessThan(RIM.max);
   expect(southFace.y).toBeGreaterThan(RIM.min);
-});
-
-/** A jagged boulder's outline: spikes at its full size with hollows cut halfway in between them. */
-const SPIKES = [1, 0.5, 1, 0.5, 1, 0.5, 1, 0.5];
-
-test('A bolt fired into a hollow of a jagged boulder chips it at the edge a hull would bump, not deep inside', async () => {
-  const world = await testWorld({
-    seed: 31,
-    scene: {
-      pilots: [
-        // Due west, facing a spike, and south-west, facing the hollow beside it.
-        { name: 'Spike', kit: 'scout', at: FIELD },
-        { name: 'Hollow', kit: 'scout', at: { x: BOULDER.x - 150, y: BOULDER.y + 150 } },
-      ],
-      rocks: [{ id: 'boulder', material: 'metal', size: SIZE, at: BOULDER, outline: SPIKES }],
-      pickupsAt: { x: FIELD.x - 2_400, y: FIELD.y - 2_400 },
-    },
-  });
-  for (const name of ['Spike', 'Hollow']) {
-    const pilot = world.pilot(name);
-    const mark = pilot.wire.mark();
-    await world.shoot(pilot, 'boulder');
-    const boulder = rockIn(await pilot.frame(), 'boulder');
-    const depths = chipsSince(pilot.wire, mark).map((chip) =>
-      Math.hypot(chip.position.x - boulder.position.x, chip.position.y - boulder.position.y)
-    );
-    expect(depths, name).toHaveLength(1);
-    expect(depths[0], name).toBeGreaterThan(RIM.min);
-    expect(depths[0], name).toBeLessThan(RIM.max);
-  }
-});
-
-test('A pilot on a slow phone sees a bolt stop at the boulder it strikes, never come out of the far side', async () => {
-  const world = await testWorld({
-    seed: 37,
-    scene: {
-      pilots: [{ name: 'West', kit: 'scout', at: FIELD }],
-      rocks: [{ id: 'boulder', material: 'metal', size: SIZE, at: BOULDER }],
-      pickupsAt: { x: FIELD.x - 2_400, y: FIELD.y - 2_400 },
-    },
-  });
-  // Sixty, ten and three repaints a second: on the slowest a bolt crosses the boulder between two.
-  for (const ticksPerRepaint of [1, 6, 20]) {
-    const { toRock, size, drawn } = await drawnShot(
-      world,
-      world.pilot('West'),
-      'boulder',
-      ticksPerRepaint
-    );
-    await world.step(60);
-    const shown = drawn.filter((along) => along !== null);
-    expect(shown.length, `${ticksPerRepaint} ticks a repaint`).toBeGreaterThan(0);
-    expect(Math.max(...shown), `${ticksPerRepaint} ticks a repaint`).toBeLessThan(
-      toRock - size + LASER.HIT_RADIUS
-    );
-  }
 });

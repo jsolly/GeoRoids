@@ -1052,14 +1052,6 @@ export const actions = {
     await sleep(settle);
     await hangarStill(page);
     await captureIf(ctx, captures.selected);
-    if (captures.compared && !observer.touch) {
-      // Rest the pointer on the card: the module ghosts onto the ship and its deltas onto the bars.
-      await page.locator(`[data-hangar-module="${step.module}"]`).hover();
-      await page.locator('.ghost-note').waitFor({ timeout });
-      await sleep(step.compareMs ?? 1400);
-      await hangarStill(page);
-      await captureIf(ctx, captures.compared);
-    }
     const before = await root.getAttribute('data-loadout');
     await observer.press(`[data-hangar-module="${step.module ?? 'engine-torch'}"]`);
     await page.waitForFunction(

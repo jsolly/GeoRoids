@@ -14,19 +14,23 @@ import {
 const OPEN_MS = 120;
 const CLOSE_MS = 220;
 /** Once called a crash is named at least this long, so a course that wavers never strobes. */
-const HOLD_MS = 420;
+const HOLD_MS = 700;
+/** What the blow would take, against the plate's pale title. */
+const STAKES_INK = '#FFC2CC';
 
 /**
  * The call before a crash: the loudest thing the HUD says. A red plate opens at the top centre
- * while there is still time to turn, with what is coming, an arrow toward it, the seconds left as
- * one large figure and a gauge that runs out on the frame it hits. It folds as soon as the course
- * clears. Only the soonest crash speaks; the rest wear their triangles.
+ * while there is still time to turn, with what is coming, an arrow toward it, what it would cost,
+ * the seconds left as one large figure and a gauge that runs out on the frame it hits. It folds as
+ * soon as the course clears. Only the soonest called blow speaks. The plate is solid: it is read
+ * in a glance or not at all, so nothing shows through it.
  */
 export class IncomingAlert {
   private kind: CollisionThreat['kind'] = 'meteor';
   private seconds = 0;
   private urgency = 0;
   private bearing = 0;
+  private stakes = '';
   private openedAt = Number.NaN;
   private seenAt = Number.NEGATIVE_INFINITY;
   private closingAt = Number.NaN;
@@ -35,6 +39,7 @@ export class IncomingAlert {
   observe(threat: CollisionThreat | undefined, origin: Position, now: number): void {
     if (threat) {
       this.kind = threat.kind;
+      this.stakes = stakesText(threat);
       this.seconds = threat.seconds;
       this.urgency = threat.urgency;
       this.bearing = Math.atan2(threat.position.y - origin.y, threat.position.x - origin.x);
@@ -76,10 +81,10 @@ export class IncomingAlert {
 
   place({ callout, compact }: HudLayout): HudRect {
     const { rect } = this;
-    rect.width = Math.min(compact ? 320 : 360, callout.maxWidth);
+    rect.width = Math.min(compact ? 330 : 400, callout.maxWidth);
     rect.x = Math.round(callout.centerX - rect.width / 2);
     rect.y = callout.y;
-    rect.height = compact ? 46 : 56;
+    rect.height = compact ? 62 : 76;
     return rect;
   }
 
@@ -88,7 +93,6 @@ export class IncomingAlert {
     layout: HudLayout,
     /** Off with the Motion switch or the system's reduced motion: the plate fades in, still. */
     moves: boolean,
-    clear: number,
     now: number
   ): void {
     const presence = this.presence(now);
@@ -112,13 +116,13 @@ export class IncomingAlert {
       rim: HUD_INK.danger,
       cut: compact ? 10 : 14,
       alert: 0.45 + 0.55 * this.urgency * (0.5 + 0.5 * pulse),
-      clear,
+      opacity: 0.97,
     });
     const pad = compact ? 12 : 16;
     const iconR = compact ? 11 : 13;
     chevron(ctx, rect.x + pad + iconR, cy, iconR, this.bearing, HUD_INK.danger);
 
-    const figurePx = compact ? 29 : 36;
+    const figurePx = compact ? 32 : 42;
     ctx.font = valueFont(figurePx, 900);
     const figureWidth = ctx.measureText('0.0').width;
     drawValue(
@@ -144,6 +148,17 @@ export class IncomingAlert {
       800,
       room
     );
+    drawValue(
+      ctx,
+      this.stakes,
+      textX,
+      rect.y + (compact ? 34 : 42),
+      compact ? 13.5 : 16,
+      STAKES_INK,
+      'left',
+      800,
+      room
+    );
     const barH = compact ? 8 : 10;
     segmentedBar(
       ctx,
@@ -163,4 +178,16 @@ export class IncomingAlert {
     this.closingAt = Number.NaN;
     this.seenAt = Number.NEGATIVE_INFINITY;
   }
+}
+
+/** What a blow would take from the pilot, as the plate says it: `CARGO AT RISK 250`. */
+function stakesText({ stakes: { ore, hull, downs } }: CollisionThreat): string {
+  const lost = Math.round(hull);
+  if (downs) {
+    return ore > 0 ? `YOU WILL GO DOWN, ${Math.round(ore)} ORE LOST` : 'YOU WILL GO DOWN';
+  }
+  if (ore > 0) {
+    return `CARGO AT RISK ${Math.round(ore)}${lost > 0 ? `, HULL ${lost}` : ''}`;
+  }
+  return `HULL AT RISK ${lost}`;
 }

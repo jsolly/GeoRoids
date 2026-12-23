@@ -289,6 +289,12 @@
       clip-path: inset(50%);
     }
   }
+  @media (max-width: 1100px) {
+    .ship-role {
+      font-size: 0.88rem;
+      white-space: nowrap;
+    }
+  }
   @media (max-width: 760px) {
     .ship-picker :global(.ship-grid) {
       gap: 8px;
@@ -296,12 +302,9 @@
     .portrait {
       height: clamp(52px, 11vh, 96px);
     }
-    .ship-role {
-      font-size: 0.88rem;
-    }
   }
-  /* A phone on its side, or with its keyboard up: the picture sits beside the name. */
-  @media (max-height: 520px) {
+  /* A small phone, one on its side or with its keyboard up: the picture sits beside the name. */
+  @media (max-height: 520px), (max-width: 760px) and (max-height: 700px) {
     .ship-card {
       --cut: 9px;
       flex-direction: row;

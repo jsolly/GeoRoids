@@ -49,11 +49,13 @@ const BURN: readonly {
   readonly to: number;
   readonly color: Rgb;
 }[] = [
-  { from: 0.02, to: 0.34, color: [0.46, 0.035, 0.03] },
+  { from: 0.06, to: 0.36, color: [0.42, 0.04, 0.02] },
   { from: 0.22, to: 0.56, color: [0.72, 0.27, 0.02] },
   { from: 0.5, to: 0.84, color: [0.5, 0.66, 0.2] },
   { from: 0.8, to: 1.06, color: [0.4, 0.62, 1.1] },
 ];
+/** As a fireball cools its billows crust over first, by this much, and the fire is left in the gaps. */
+const COOLING = 0.42;
 /** The clean jet: its sheath, the core it runs into, and the fringe where it dies. */
 const JET = {
   sheath: [0.05, 0.6, 0.62] as Rgb,
@@ -188,7 +190,8 @@ export function puffAt(
   const fine = sample(1, x * 0.19 - u + warp - time * 0.04, y * 0.19 - v + warp);
   const body = broad * 0.62 + fine * 0.38;
   const dense = ramp(0, 0.62, 1 - r + (body - 0.5) * 1.7) * ramp(1.55, 0.95, r);
-  const burning = fireColor(heat * (0.4 + 0.72 * dense) + (0.5 - body) * 1.5 * heat);
+  const crust = COOLING * (1 - ramp(0.25, 0.85, heat)) * ramp(0.4, 0.58, body);
+  const burning = fireColor(heat * (0.4 + 0.72 * dense) + (0.5 - body) * 1.5 * heat - crust);
   const gain = dense * ramp(0, 0.5, heat);
   return {
     fire: [burning[0] * gain, burning[1] * gain, burning[2] * gain],
@@ -247,7 +250,8 @@ vec4 puff(vec2 local, float radius, vec4 look, vec4 lit, vec2 rise) {
   float dense = smoothstep(0.0, 0.62, 1.0 - r + (body - 0.5) * 1.7) * smoothstep(1.55, 0.95, r)
     * smoothstep(0.0, 0.4, rise.x + p.y * rise.y);
   // The hottest gas shows through the gaps between the billows.
-  float heat = look.x * (0.4 + 0.72 * dense) + (0.5 - body) * 1.5 * look.x;
+  float heat = look.x * (0.4 + 0.72 * dense) + (0.5 - body) * 1.5 * look.x
+    - ${glslFloat(COOLING)} * (1.0 - smoothstep(0.25, 0.85, look.x)) * smoothstep(0.4, 0.58, body);
   vec3 fire = fireColor(heat) * dense * smoothstep(0.0, 0.5, look.x);
   float shade = 0.3 + 1.25 * smoothstep(0.3, 0.72, body) * (0.75 - 0.35 * p.y);
   return vec4(fire + lit.rgb * lit.a * dense * shade, lit.a * dense * (1.0 - 0.75 * smoothstep(0.35, 0.8, look.x)));

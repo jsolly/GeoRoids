@@ -190,12 +190,13 @@
     }
     .spec-stat {
       grid-template-columns: minmax(0, 1fr);
-      gap: 3px;
+      gap: 5px;
     }
     .spec-stat dt {
       grid-area: 1 / 1;
       font-size: 0.9rem;
       line-height: 1.2rem;
+      align-self: start;
     }
     .spec-stat dd {
       grid-area: 1 / 1;

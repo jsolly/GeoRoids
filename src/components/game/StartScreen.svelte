@@ -233,9 +233,9 @@
     font-family: var(--font-sans);
   }
 
-  /* The whole screen is the stage. The logo and the ship bay stand down its left side, the
-     settings sit in the far corner, and a launch console runs along the bottom edge, always in
-     view however short the window. */
+  /* The whole screen is the stage. The logo, the ship bay and the settings stand down
+     its left side, clear of the ships and the furnace, and a launch console runs along the
+     bottom edge, always in view however short the window. */
   .layout {
     position: relative;
     display: grid;
@@ -774,6 +774,16 @@
       clip-path: inset(50%);
     }
   }
+  /* Too narrow for it beside the launch: the tag over the partner's ship says who is out there. */
+  @media (max-width: 1000px) {
+    .crew-text {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+  }
   /* A short window: the ship's bay gives up its air before anything else does. */
   @media (max-height: 780px) and (min-width: 761px) {
     .brand {
@@ -887,13 +897,13 @@
       height: auto;
       clip-path: none;
     }
-    .bay {
-      gap: 10px;
-      padding: 0 0 8px;
-    }
-    /* The hangar's door stands beside the invite, on the console under the launch. */
+    /* The hangar's door stands beside the invite, on the console under the launch, so the bay
+       it belongs to is stacked over that console. */
     .bay {
       position: static;
+      z-index: 4;
+      gap: 10px;
+      padding: 0 0 8px;
     }
     .bay :global(.hangar-key) {
       position: absolute;
@@ -945,14 +955,6 @@
     .crew {
       min-height: 46px;
       padding-top: 0;
-    }
-    /* The tag over the partner's ship says who is out there. */
-    .crew-text {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      overflow: hidden;
-      clip-path: inset(50%);
     }
     .crew :global(button) {
       width: calc(50% - 4px);
@@ -1035,6 +1037,9 @@
     .partner-note,
     .turn-cue {
       display: none;
+    }
+    .brand {
+      width: 56vw;
     }
   }
 

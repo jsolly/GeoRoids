@@ -283,8 +283,8 @@ const ROCKS: readonly Rock[] = [
     mesh: 'rock-0',
     seed: 0x51a7e,
     material: 'ice',
-    sx: 0.34,
-    sy: 0.27,
+    sx: 0.375,
+    sy: 0.26,
     compact: [0.06, 0.2],
     depth: 3,
     size: 26,
@@ -295,9 +295,9 @@ const ROCKS: readonly Rock[] = [
     mesh: 'rock-1',
     seed: 0xddba11,
     material: 'metal',
-    sx: 0.345,
-    sy: 0.1,
-    compact: [0.5, 0.03],
+    sx: 0.375,
+    sy: 0.5,
+    compact: [0.76, 0.2],
     depth: 4.4,
     size: 30,
     spin: -0.13,
@@ -321,7 +321,7 @@ const ROCKS: readonly Rock[] = [
     material: 'rubble',
     sx: 0.255,
     sy: 0.4,
-    compact: [0.2, 0.1],
+    compact: [0.92, 0.13],
     depth: 5,
     size: 22,
     spin: -0.24,
@@ -617,6 +617,8 @@ const WAITING: HeroMood = {
   hazeShare: 0.14,
   fire: NO_FIRE,
 };
+/** The pilot's own color laid over the hull as it nears play, where every hull wears its crew's. */
+const CREW_WASH = CREW_LOOK.local.identity.map((c) => 0.72 * c ** 1.7) as Rgb;
 /** Just before the ignition: only the pad ring and the foundry still find the hull. */
 const DARK: HeroMood = {
   key: 0.05,
@@ -1392,6 +1394,8 @@ export class TitleStageScene {
           : weld > 0
             ? weldLight(WELD[kit], seconds, weld)
             : NO_FIRE;
+      // Nearing play, the hull takes on the crew color play paints it, so the hand-over is one ship.
+      const worn = chosen ? smooth((dive - 0.5) / 0.42) : 0;
       const mood: HeroMood = {
         ...lights,
         mirror: lights.mirror * glint,
@@ -1405,6 +1409,9 @@ export class TitleStageScene {
           : lights.under,
         fire,
         fill: lerp(lights.fill, 0.9, diveEase),
+        key: lerp(lights.key, 2.6, worn),
+        haze: worn > 0 ? CREW_WASH : lights.haze,
+        hazeShare: lerp(lights.hazeShare, 0.56, worn),
       };
       const stowed =
         0.24 * (chosen ? smooth((dive - 0.02) / 0.1) : smooth((dive - WINGMAN.delay - 0.04) / 0.1));
@@ -2195,7 +2202,7 @@ export class TitleStageScene {
         heat,
         seed: gas.seed,
         time: age * 3,
-        cover: 0.62 * smooth(age / 0.14) * (1 - smooth((age - 0.45) / 1.2)),
+        cover: 0.8 * smooth(age / 0.14) * (1 - smooth((age - 0.45) / 1.2)),
         lit,
         ground: over(x, y),
       });

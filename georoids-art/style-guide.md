@@ -405,7 +405,8 @@ play uses it.
   partner's ship flies on the pilot's wing, on phones too, and never crosses
   the hero; it peels away as play's world comes up. Town Square's fire rises
   ahead of the ship as it nears, and the ship stops over its spot on a retro
-  burst, under which play's own hull takes over. The landing is the pilot's
+  burst, under which play's own hull takes over; by then the stage's hull wears the
+  crew color play paints it, so it is seen as one ship. The landing is the pilot's
   alone for a beat; then the HUD slides in from the edges one panel at a time,
   the marks over the field last (`hudArrival.ts`). Callouts sit clear of the
   model and point to their module with a leader.

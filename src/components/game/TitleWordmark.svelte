@@ -164,7 +164,7 @@
   }
   @media (max-width: 760px) {
     .wordmark {
-      width: min(66vw, 22rem);
+      width: min(66vw, 22rem, 100%);
     }
   }
   @media (prefers-reduced-motion: reduce) {

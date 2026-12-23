@@ -249,8 +249,9 @@ const FIELD = [
   [-380, -110, 'crystal', 22, 0.015, {}],
   [-300, -380, 'ice', 70, -0.002, { look: 1 }],
   [-220, 140, 'ice', 16, 0.025, {}],
-  [-420, 320, 'ice', 28, 0.006, { drift: [0.45, 0], look: 3 }],
-  [-220, 320, 'rubble', 30, -0.008, { drift: [-0.45, 0], look: 2 }],
+  // They meet about 7 s after staging, so a clip that starts once the scene has settled shows it.
+  [-620, 320, 'ice', 28, 0.006, { drift: [0.42, 0], look: 3 }],
+  [-220, 320, 'rubble', 30, -0.008, { drift: [-0.42, 0], look: 2 }],
   [200, 300, 'metal', 30, 0.006, { name: 'left-target', health: 100_000 }],
   [330, -250, 'ice', 40, -0.006, { look: 2 }],
   [300, -120, 'metal', 24, 0.01, { drift: [0, -0.3], look: 3 }],
@@ -324,6 +325,45 @@ function fieldScene(layout) {
 }
 
 export const scenarios = {
+  'title-hangar-launch': {
+    description: 'Title, hangar swap, back to the title, launch with the swapped ship.',
+    observerKit: 'scout',
+    join: 'manual',
+    steps: [
+      { action: 'wait', ms: 1500 },
+      { action: 'hangarVisit', from: 'title', tag: 'title', slot: 'engine', module: 'engine-torch' },
+      { action: 'joinCrew', skipFlyIn: false, flyInCaptures: [{ name: 'launch-a', delayMs: 250 }, { name: 'launch-b', delayMs: 500 }, { name: 'launch-c', delayMs: 700 }] },
+      { action: 'wait', ms: 1200 },
+      { action: 'capture', name: 'landed' },
+      { action: 'cruise', ms: 4000, radius: 260, captures: [{ atMs: 3000, name: 'flying' }] },
+    ],
+  },
+  'flight-hangar': {
+    description: 'In flight with two crew, open the hangar, swap the laser, leave, fly on.',
+    observerKit: 'scout',
+    wingmanKits: ['hauler', 'scout'],
+    stage: (layout) => flightScene(layout, { ringRadius: 520 }),
+    steps: [
+      { action: 'wingmen', mode: 'follow', fire: false },
+      { action: 'cruise', ms: 2500, radius: 300 },
+      { action: 'hangarVisit', from: 'flight', tag: 'flight', slot: 'engine', module: 'engine-torch' },
+      { action: 'cruise', ms: 4000, radius: 300, captures: [{ atMs: 3000, name: 'flying-on' }] },
+    ],
+  },
+  'everything': {
+    description: 'The real world with worker, spiders and a storm: mine, fly, storm on.',
+    observerKit: 'scout',
+    wingmanKits: ['hauler', 'scout'],
+    worker: true,
+    spiders: true,
+    hazard: { kind: 'meteors', endsInMs: 45_000 },
+    steps: [
+      { action: 'waitVulnerable' },
+      { action: 'wingmen', mode: 'follow', fire: true },
+      { action: 'cruise', ms: 16_000, radius: 380, fire: true, captures: [2, 5, 8, 11, 14].map((s) => ({ atMs: s * 1000, name: `storm-${s}` })) },
+    ],
+  },
+
   'title-screen': {
     description: 'Title, ship picker (both hulls), Enter Universe and the spawn fly-in.',
     observerKit: 'scout',
@@ -503,6 +543,7 @@ export const scenarios = {
       {
         action: 'mine',
         rock: 'ore',
+        breakDelayMs: 130,
         captures: { approach: 'approach', hit: 'hit', break: 'break', after: 'debris' },
       },
       { action: 'wait', ms: 1200 },
@@ -522,6 +563,7 @@ export const scenarios = {
         rock: 'ore',
         shotIntervalMs: 420,
         hitDelayMs: 40,
+        breakDelayMs: 130,
         captures: { approach: 'approach', hit: 'hit', break: 'break', after: 'debris' },
         damageCaptures: [
           { belowShare: 0.75, name: 'damaged' },
@@ -543,7 +585,7 @@ export const scenarios = {
     steps: [
       { action: 'wingmen', mode: 'hold', fire: true, targets: ['left-target', 'right-target'] },
       { action: 'capture', name: 'field', delayMs: 900 },
-      { action: 'capture', name: 'field-knock', delayMs: 1500 },
+      { action: 'capture', name: 'field-knock', delayMs: 2300 },
       { action: 'capture', name: 'field-late', delayMs: 1500 },
       {
         action: 'mine',
@@ -552,6 +594,7 @@ export const scenarios = {
         // The colossal block takes a long burst under software rendering: give it room to break.
         timeoutMs: 90_000,
         hitWhenLanded: true,
+        breakDelayMs: 130,
         captures: { hit: 'hit', break: 'break', after: 'debris' },
         damageCaptures: [
           { belowShare: 0.75, name: 'damaged' },

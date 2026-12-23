@@ -83,7 +83,7 @@ node stack.mjs stop --client-port 4310
   checkout: the checkout's own `createServerInstance` on the realtime loop,
   started from `--seed`, with `GEOROIDS_WORLD_PATH` pointing at a fresh
   `world.sqlite` in a new temp directory, so every start begins with a new
-  disposable world. It adds two loopback-only `POST` routes (the client proxy
+  disposable world. It adds three loopback-only `POST` routes (the client proxy
   does not forward them):
   - `/harness/scene {worker, spiders}`, before anyone joins, holds the AI
     Worker fleet and the spider field (nest guards, roamers) unless the
@@ -99,7 +99,11 @@ node stack.mjs stop --client-port 4310
     still reach the action on a long run, so a scene that must hold only its
     own rocks all run (the sync run's) sets `holdField`, which also replaces
     the asteroid field's once-a-second `advanceRegions` with a no-op: no
-    sector wakes, regrows or recovers a belt slot after the stage.
+    sector wakes, regrows or recovers a belt slot after the stage. It refuses,
+    before it moves anything, a scene in which a rock overlaps a hull or
+    another rock, and names both;
+  - `/harness/crew {pilots}` says where the server has each pilot, and which
+    rocks its hull touches.
 - `restartServer` in `stack.mjs` stops only the recorded server group and
   starts it again on a new world from the same seed; `capture.mjs` calls it
   before every scenario.
@@ -154,7 +158,23 @@ previous session is in its reconnect grace; a refused or slow join fails the
 run rather than being retried. With a staged scene, every pilot holds the brake
 after joining (thrust is otherwise automatic), the stage is applied, and the
 run waits until each pilot sits within 4 of its spot and the observer sees
-exactly the staged rocks before the steps start.
+exactly the staged rocks before the steps start. A pilot that cannot stay on its
+spot fails the run at once, with what is in the way: `Staging failed: Lyra cannot
+rest at ...: rock ring-7 ...` from the overlap check, or `The staged crew did not
+stay put: ...` if something moves a pilot afterwards.
+
+After changing a scene or a hull or rock size, stage every scene without
+recording (10 to 35 seconds each on a Mac runner, minutes on one without a
+graphics card):
+
+```bash
+node capture.mjs --client-port 4310 --stage-only --out ../harness-out/stage
+```
+
+It keeps the crew braked until spawn protection has been over for two seconds,
+because a protected hull passes through rocks and only then is pushed off one.
+It prints where each pilot was asked to be, where the server has it and where its
+own page shows it, and exits 1 if any scene failed.
 
 `scenarios.mjs` is data: each scenario names the observer's kit, the wingmen's
 kits, how many pilots it needs, its staged scene and a list of steps from
@@ -211,6 +231,7 @@ node capture.mjs --client-port 4310 --out ../harness-out/tow-only \
 | `--music on\|off` | follows sound | Force the observer's Music checkbox: `--music off` isolates effects, `--no-sound --music on` the score |
 | `--keep-raw` | off | Keep Playwright's raw WebM as `clips/<scenario>.raw.webm` |
 | `--headed` | off | Show the browsers |
+| `--stage-only` | off | Record nothing: stage the scenarios (default: every staged one, crew variants too) and print where each pilot came to rest (section 2) |
 
 Output per profile: `<out>/<profile>/frames/<scenario>--<moment>.jpg` (page
 screenshots: canvas plus game HUD, no browser chrome),

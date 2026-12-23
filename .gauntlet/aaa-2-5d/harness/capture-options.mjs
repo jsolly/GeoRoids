@@ -18,6 +18,7 @@ export const CAPTURE_OPTIONS = {
   music: TEXT,
   'keep-raw': FLAG,
   headed: FLAG,
+  'stage-only': FLAG,
 };
 
 const VALUES = {

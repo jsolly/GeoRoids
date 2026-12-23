@@ -1,35 +1,57 @@
 {
-  "kind": "play",
+  "kind": "run",
   "jobs": [
     {
-      "id": "play",
-      "runner": "ubuntu-24.04",
-      "minutes": 14
+      "id": "command-wide-fly-turns",
+      "case": "wide-fly-turns",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
+    },
+    {
+      "id": "command-wide-fly-cruise",
+      "case": "wide-fly-cruise",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
+    },
+    {
+      "id": "command-wide-fly-hauler",
+      "case": "wide-fly-hauler",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
+    },
+    {
+      "id": "command-wide-mine",
+      "case": "wide-mine",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
+    },
+    {
+      "id": "command-wide-hud-crew",
+      "case": "wide-hud-crew",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
+    },
+    {
+      "id": "command-phone-fly-turns",
+      "case": "phone-fly-turns",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
+    },
+    {
+      "id": "command-phone-fly-hauler",
+      "case": "phone-fly-hauler",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
+    },
+    {
+      "id": "command-phone-mine",
+      "case": "phone-mine",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
     }
   ],
-  "port": null,
-  "stackArgs": [],
-  "command": "'node' 'preview.cjs'",
-  "askedAt": 1798061726392,
-  "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/pv-r5l/run",
-    "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/pv-r5l/run"
-    ],
-    "links": [
-      [
-        "/home/user/GeoRoids",
-        "."
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ]
-    ]
-  },
-  "target": "ad837829463691f0d0a235e05ed8d0a1c710f5c6"
+  "collect": "sout",
+  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4",
+  "askedAt": 1798061847258,
+  "target": "3e5a9abe08f3c7ec9b2066a57cd2444b9bd06dd9"
 }

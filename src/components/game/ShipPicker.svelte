@@ -320,6 +320,10 @@
       flex: 1;
       min-width: 0;
     }
+    .ship-name {
+      font-size: 1.05rem;
+      letter-spacing: 0.02em;
+    }
     .ship-role {
       display: none;
     }

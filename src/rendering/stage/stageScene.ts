@@ -265,10 +265,11 @@ interface Rock {
   /** What its cuts and veins are drawn from. */
   readonly seed: number;
   readonly material: AsteroidMaterial;
-  /** Where the rock sits in the resting shot, as a share of the viewport from its top-left. */
+  /** Where the rock sits in the resting shot: across the hero's window, clear of the menu, and
+   *  down the viewport, as shares of each. */
   readonly sx: number;
   readonly sy: number;
-  /** The same on a phone, whose menu covers the lower half. */
+  /** Shares of the whole viewport on a phone, whose menu covers the lower half. */
   readonly compact: readonly [sx: number, sy: number];
   /** View depth in resting camera distances. */
   readonly depth: number;
@@ -283,7 +284,7 @@ const ROCKS: readonly Rock[] = [
     mesh: 'rock-0',
     seed: 0x51a7e,
     material: 'ice',
-    sx: 0.375,
+    sx: 0.055,
     sy: 0.26,
     compact: [0.06, 0.2],
     depth: 3,
@@ -295,8 +296,8 @@ const ROCKS: readonly Rock[] = [
     mesh: 'rock-1',
     seed: 0xddba11,
     material: 'metal',
-    sx: 0.375,
-    sy: 0.5,
+    sx: 0.05,
+    sy: 0.48,
     compact: [0.76, 0.2],
     depth: 4.4,
     size: 30,
@@ -307,7 +308,7 @@ const ROCKS: readonly Rock[] = [
     mesh: 'rock-2',
     seed: 0x7f00d,
     material: 'crystal',
-    sx: 0.985,
+    sx: 1.01,
     sy: 0.5,
     compact: [0.98, 0.2],
     depth: 3.4,
@@ -319,8 +320,8 @@ const ROCKS: readonly Rock[] = [
     mesh: 'rock-3',
     seed: 0xbe11a,
     material: 'rubble',
-    sx: 0.255,
-    sy: 0.4,
+    sx: 0.86,
+    sy: 0.36,
     compact: [0.92, 0.13],
     depth: 5,
     size: 22,
@@ -331,7 +332,7 @@ const ROCKS: readonly Rock[] = [
     mesh: 'rock-4',
     seed: 0x2c0de,
     material: 'crystal',
-    sx: 0.62,
+    sx: 0.44,
     sy: 0.06,
     compact: [0.8, 0.33],
     depth: 6,
@@ -1852,7 +1853,8 @@ export class TitleStageScene {
     return ROCKS.map((item, i) => {
       const normal = axisRotation(item.axis, drift * item.spin + i);
       const sway = this.motion ? Math.sin(drift * 0.11 + i * 1.7) * 0.012 : 0;
-      const [sx, sy] = viewport.compact ? item.compact : [item.sx, item.sy];
+      const { compact, hero, width } = viewport;
+      const [sx, sy] = compact ? item.compact : [(hero.x + item.sx * hero.width) / width, item.sy];
       const at = stageRayPoint(
         rest,
         viewport.width,

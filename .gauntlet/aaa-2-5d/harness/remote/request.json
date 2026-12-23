@@ -9,8 +9,8 @@
   ],
   "port": 4470,
   "stackArgs": [],
-  "command": "'node' 'live.mjs' 'desktop'",
-  "askedAt": 1798054784241,
+  "command": "'node' 'live.mjs' 'phone'",
+  "askedAt": 1798054788150,
   "scratch": {
     "cwd": "/tmp/claude-0/s/855914813762/scratchpad/join-r5/liveit",
     "folders": [

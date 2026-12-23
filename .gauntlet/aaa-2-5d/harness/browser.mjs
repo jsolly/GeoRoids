@@ -94,28 +94,18 @@ export async function launchBrowser({ headed = false, args = [] } = {}) {
 const PHONE_UA =
   'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Mobile Safari/537.36';
 
-const DESKTOP = {
-  label: 'desktop',
-  touch: false,
-  context: { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 },
-  video: { width: 1440, height: 900 },
-  followDistance: 170,
-  // How far from a rock's rim the observer stops to shoot (keeps it in frame).
-  standoff: 170,
-  // How far from a rock's centre a hauler stops to throw the tow cable.
-  towStandoff: 150,
-};
-
 /** Observer and wingman device profiles. */
 export const PROFILES = {
-  desktop: DESKTOP,
-  // The desktop at 16:9, for blind clips against 16:9 games. Its name has no dash, because
-  // `remote.mjs run --each desktop-mine` commands split profile from scenario at the first one.
-  wide: {
-    ...DESKTOP,
-    label: 'wide',
-    context: { viewport: { width: 1600, height: 900 }, deviceScaleFactor: 1 },
-    video: { width: 1600, height: 900 },
+  desktop: {
+    label: 'desktop',
+    touch: false,
+    context: { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 },
+    video: { width: 1440, height: 900 },
+    followDistance: 170,
+    // How far from a rock's rim the observer stops to shoot (keeps it in frame).
+    standoff: 170,
+    // How far from a rock's centre a hauler stops to throw the tow cable.
+    towStandoff: 150,
   },
   phone: {
     label: 'phone',

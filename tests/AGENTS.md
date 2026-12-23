@@ -24,7 +24,7 @@ older `/opt/pw-browsers` build stands in under the pinned revision's name; CI ru
 than the CPUs the machine gives it, because each file runs its own game server (and, for `e2e`,
 Chromium). The server holds one world per process, so each file runs in its own forked worker.
 
-- Folders by area: `game/` (joining, flying, the hangar, the universe map, two pilots together), `wiki/`
+- Folders by area: `game/` (joining, flying, the universe map, two pilots together), `wiki/`
   (the field manual) and `server/` (rules over real sockets and engine logic). Each test file
   covers one functional area, and each test name says what a person can do or a caller sees:
   "A pilot can …", "A reader can …", "An operator can …", "The server …".
@@ -154,7 +154,9 @@ passes or fails the same way on every run and every machine:
   fails after `maxFrames`, a bound taken from what it waits on (the radar's 500 ms hold is 30
   frames); never bound it with wall time. Read what a page's client sent and received from the page
   itself (`sentOnGameSockets`, `reportedHeadings`, `receivedOnGameSockets`), not from Playwright's
-  socket events, which reach the test later.
+  socket events, which reach the test later. A scenario about latency puts its page on a slower
+  connection with `delayGameSockets(page, ms)` once it has joined: each message then waits on the
+  page's held clock, so it lands on the same frame on every run.
 - The game page loads as `/?worldRenderer=canvas2d`, so every machine draws the world with the
   Canvas 2D twin and no scenario depends on a GPU, driver or software rasterizer; the WebGL2
   renderer has no browser scenario. A console or page error still fails the scenario: there is no

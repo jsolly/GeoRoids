@@ -68,7 +68,7 @@ Destroy every sac around a hive before the countdown from the first pop expires.
 
 ## Scheduled hazards
 
-Meteor showers and spider swarms alternate on UTC half-hours, with a warning followed by a short active window. A meteor is a burning rock that flies one straight line at where a ship was: leave the line and it misses, stay and it costs about a third of a Scout's hull. Each pilot gets a few seconds between them. They threaten nearby ships and cargo; built furnaces, shared discoveries and campaign progress remain intact. See [network and HUD](/wiki/#hud-network) for the shared countdown.
+Meteor showers and spider swarms alternate on UTC half-hours, with a warning followed by a short active window. They threaten nearby ships and cargo; built furnaces, shared discoveries and campaign progress remain intact. See [network and HUD](/wiki/#hud-network) for the shared countdown.
 
 ## Roly-polys
 
@@ -80,4 +80,4 @@ Your headlights illuminate the route ahead, while your engines glow and trail in
 
 ## Ride the music
 
-With Music enabled, flying along one of the narrow passages between contour districts brings in the score's bass pulse on the next beat. Leaving the route lets it fade back to the cruising groove; mining, towing and danger still push the music further.
+Follow the paired stone-like arches through the narrow passages between contour districts. With Music enabled, traveling along a passage brings in the score's bass pulse on the next beat. Leaving the route lets it fade back to the cruising groove; mining, towing and danger still push the music further.

@@ -227,14 +227,6 @@ export function playHullDamage(remaining: number, now: number): void {
   }
 }
 
-/** A blow spilled `ore` from the hold; voiced like `playHullDamage`, with the figure it throws. */
-export function playCargoSpill(ore: number): void {
-  playCue('cargo-spill', {
-    intensity: Math.min(1, 0.4 + ore / 400),
-    delaySeconds: framePresentationDelay(),
-  });
-}
-
 /**
  * A furnace took a rock at `at` that pays the pilot: the band stops with the swallow's hit, on
  * the frame that draws it, and waits for the payout (`playPayoutLanded`).
@@ -293,17 +285,7 @@ export function playImpacts(impacts: readonly ImpactEvent[], now: number): void 
   let knock: ImpactEvent | undefined;
   let clatter: ImpactEvent | undefined;
   for (const impact of impacts) {
-    if (impact.meteor) {
-      frameSounds.push({
-        queuedAt: now,
-        play: () =>
-          playCue('meteor-burst', {
-            at: impact.position,
-            intensity: 1,
-            delaySeconds: framePresentationDelay(),
-          }),
-      });
-    } else if (impact.kinds.some((kind) => kind !== 'rock')) {
+    if (impact.kinds.some((kind) => kind !== 'rock')) {
       knock =
         knock && (knock.smash || (!impact.smash && knock.speed >= impact.speed)) ? knock : impact;
     } else if (impact.speed >= ROCK_KNOCK_SPEED) {

@@ -157,9 +157,10 @@ export function drawRadarLegend(
   cx: number,
   cy: number,
   radius: number,
-  worldRadius: number
+  worldRadius: number,
+  compact: boolean
 ): void {
-  const px = 12;
+  const px = compact ? 11 : 10.5;
   ctx.save();
   ctx.font = labelFont(px);
   ctx.textAlign = 'center';
@@ -167,11 +168,6 @@ export function drawRadarLegend(
   bezelTab(ctx, 'N', cx, cy, radius, -1, px, HUD_INK.text);
   bezelTab(ctx, formatRange(worldRadius), cx, cy, radius, 1, px, '#D5E0EE');
   ctx.restore();
-}
-
-/** Half the range tab's width as an angle at the bezel: pinned marks keep out of it. */
-export function radarTabReach(radius: number, compact: boolean): number {
-  return Math.asin(Math.min(1, (compact ? 30 : 29) / radius));
 }
 
 /** One tab: `side` is -1 over the dial and 1 under it. */

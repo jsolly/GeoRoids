@@ -37,12 +37,6 @@ export type HudLayout = {
   };
   /** The timed-event line, centred near the top. */
   event: { centerX: number; y: number; maxWidth: number };
-  /** The one plate that calls out an incoming crash or a critical hull. */
-  callout: { centerX: number; y: number; maxWidth: number };
-  /** Where the page's connection notice hangs, under the tallest call-out. */
-  notice: { centerX: number; y: number };
-  /** The page's tip about the radar: over it, and clear of the context prompt. */
-  tipY: number;
   /** Notices such as deliveries and pickups, centred below the event line. */
   notificationY: number;
   miniMap: { x: number; y: number; size: number };
@@ -54,26 +48,19 @@ export type HudLayout = {
   lowerCover: readonly HudCover[];
   /** Where the page shows what the ship can do here ("Enter"), just over the controls. */
   prompt: HudRect;
-  /** The page's rescue panel while your own hull is down (`CrewControls.svelte`). */
-  rescue: HudRect;
   /** The lowest edge of the top-left column, for DOM chrome placed under it. */
   economyBottomY: number;
   /** The lowest edge of every top panel, for DOM chrome placed under the HUD. */
   topClusterBottom: number;
 };
 
-/**
- * The parts of the layout that place no panel: scales, margins, edges, the hull's cover and where
- * the page hangs its own passing lines.
- */
+/** The parts of the layout that place no panel: scales, margins, edges and the hull's cover. */
 type NotAPanel =
   | 'compact'
   | 'scale'
   | 'padRight'
   | 'balance'
   | 'lowerCover'
-  | 'notice'
-  | 'tipY'
   | 'economyBottomY'
   | 'topClusterBottom';
 
@@ -103,11 +90,11 @@ const DESKTOP_EDGE = VISUAL.HUD_INSET;
 /** Desktop panel sizes. The roster grows a row per pilot up to its cap. */
 const DESKTOP = {
   pilotWidth: 304,
-  pilotHeight: 122,
-  objectiveHeight: 74,
+  pilotHeight: 112,
+  objectiveHeight: 62,
   rosterWidth: 244,
   rosterHeader: 24,
-  rosterRow: 32,
+  rosterRow: 30,
   rosterRows: 6,
   radar: 184,
   gap: 10,
@@ -125,13 +112,13 @@ const DESKTOP = {
  */
 const PHONE = {
   pilotMaxWidth: 204,
-  pilotHeight: 95,
-  objectiveHeight: 33,
+  pilotHeight: 90,
+  objectiveHeight: 28,
   rosterHeader: 0,
   rosterRow: 25,
   rosterRows: 2,
   radar: 112,
-  radarShort: 104,
+  radarShort: 72,
   gap: 6,
   /** The radar's range plate hangs this far under its rim. */
   radarPlate: 8,
@@ -140,7 +127,7 @@ const PHONE = {
   padsHeight: 136,
   /** The pads themselves (the sizes in `ActionControls.svelte`): open sky is left beside Hangar. */
   pads: { left: 16, bottom: 20, row: 60, hangar: 52, gutter: 170, minWidth: 48, maxWidth: 76 },
-  shortPads: { bottom: 12, row: 52, promptLeft: 276 },
+  shortPads: { bottom: 12, row: 52 },
 } as const;
 
 /** The mineral key: one row a mineral, standing left of the radar. */
@@ -149,44 +136,9 @@ const MINERAL_KEY = { width: 92, height: 74, gap: 18 } as const;
 /** The page's context prompt ("Enter"): one touch target tall, over the bottom controls. */
 const PROMPT_HEIGHT = 44;
 const PROMPT_GAP = 10;
-/** The tip's top edge stands this far over the radar, or over the prompt between them. */
-const TIP_LIFT = 56;
 /** The phone's prompt clears the radar's bezel and its north tab. */
 const PHONE_PROMPT_GAP = 24;
 
-/**
- * The rescue panel (`.rescue-panel` in `CrewControls.svelte`), in CSS pixels: centred with its foot
- * over the bottom controls, or on a short screen between the pads and the radar.
- */
-const RESCUE_PANEL = { width: 340, height: 124, desktopFoot: 86, phoneFoot: 126 } as const;
-const SHORT_RESCUE_PANEL = { width: 320, height: 108, drop: 40, shift: 70, sides: 404 } as const;
-
-function rescueRect(viewport: PlayfieldSize, safeBottom: number, scale: number): HudRect {
-  if (viewport.height <= 500) {
-    const { drop, height, shift, sides } = SHORT_RESCUE_PANEL;
-    const width = Math.min(SHORT_RESCUE_PANEL.width, viewport.width - sides);
-    return {
-      x: (viewport.width / 2 + shift - width / 2) / scale,
-      y: (viewport.height / 2 + drop) / scale,
-      width: width / scale,
-      height: height / scale,
-    };
-  }
-  const width = Math.min(RESCUE_PANEL.width, viewport.width - 24);
-  const foot =
-    viewport.width <= 600
-      ? Math.max(20, safeBottom) + RESCUE_PANEL.phoneFoot
-      : Math.max(16, safeBottom) + RESCUE_PANEL.desktopFoot;
-  return {
-    x: (viewport.width - width) / 2 / scale,
-    y: (viewport.height - foot - RESCUE_PANEL.height) / scale,
-    width: width / scale,
-    height: RESCUE_PANEL.height / scale,
-  };
-}
-
-/** A call-out needs this much sky between a sideways phone's top panels to stand there. */
-const PHONE_CALLOUT_MIN = 260;
 /** Notices start this far under the phone's top cluster. */
 const PHONE_NOTICE_GAP = 14;
 
@@ -277,9 +229,6 @@ export function computeHudLayout(
       objective,
       roster,
       event,
-      callout: { centerX: event.centerX, y: event.y - 18, maxWidth: event.maxWidth },
-      notice: { centerX: event.centerX, y: event.y + 88 },
-      tipY: miniMap.y - TIP_LIFT,
       notificationY: event.y + 34,
       miniMap,
       mineralKey: besideRadar(miniMap),
@@ -291,7 +240,6 @@ export function computeHudLayout(
         width: DESKTOP.promptHalfWidth * 2,
         height: PROMPT_HEIGHT,
       },
-      rescue: rescueRect(viewport, safe.bottom, scale),
       economyBottomY: leftColumnBottom,
       topClusterBottom: Math.max(leftColumnBottom, rosterBottom),
     };
@@ -346,32 +294,6 @@ export function computeHudLayout(
   }
   // The event line takes the left column under the build order; notices sit under the roster.
   const eventY = leftColumnBottom + 18;
-  // On its side the ship flies just under the top band, so a call-out goes up between its panels.
-  const skyBetween = roster.x - pilot.x - pilotWidth;
-
-  // On its side a phone's prompt joins the control row, between the pads and the radar
-  // (`FieldHints.svelte`), so it never lies over the ship.
-  const prompt = compactHeight
-    ? {
-        x: PHONE.shortPads.promptLeft,
-        y: flightRowTop,
-        width: miniMap.x - PHONE_PROMPT_GAP - PHONE.shortPads.promptLeft,
-        height: short.row,
-      }
-    : {
-        x: 12,
-        y: miniMap.y - PHONE_PROMPT_GAP - PROMPT_HEIGHT,
-        width: viewport.width - 24,
-        height: PROMPT_HEIGHT,
-      };
-  const callout =
-    compactHeight && skyBetween >= PHONE_CALLOUT_MIN
-      ? { centerX: pilot.x + pilotWidth + skyBetween / 2, y: padTop, maxWidth: skyBetween - 24 }
-      : {
-          centerX: viewport.width / 2,
-          y: topClusterBottom + 8,
-          maxWidth: viewport.width - padLeft - padRight,
-        };
 
   return {
     compact: true,
@@ -382,10 +304,6 @@ export function computeHudLayout(
     objective,
     roster,
     event: { centerX: pilot.x + pilot.width / 2, y: eventY, maxWidth: pilot.width },
-    callout,
-    notice: { centerX: callout.centerX, y: callout.y + 72 },
-    // Upright, the prompt lies between the radar and its tip; on its side it is down in the pads.
-    tipY: (compactHeight ? miniMap.y : prompt.y + PROMPT_GAP) - TIP_LIFT,
     notificationY: topClusterBottom + PHONE_NOTICE_GAP,
     miniMap,
     mineralKey,
@@ -410,8 +328,12 @@ export function computeHudLayout(
       },
       radarCover(miniMap),
     ],
-    prompt,
-    rescue: rescueRect(viewport, safe.bottom, 1),
+    prompt: {
+      x: 12,
+      y: miniMap.y - PHONE_PROMPT_GAP - PROMPT_HEIGHT,
+      width: viewport.width - 24,
+      height: PROMPT_HEIGHT,
+    },
     economyBottomY: leftColumnBottom,
     topClusterBottom,
   };

@@ -1,57 +1,52 @@
 {
-  "kind": "run",
+  "kind": "capture",
   "jobs": [
     {
-      "id": "command-wide-hud-spawn-field",
-      "case": "wide-hud-spawn-field",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
+      "id": "desktop-mine-damage",
+      "profile": "desktop",
+      "scenario": "mine-damage",
+      "runner": "macos-15",
+      "minutes": 15
     },
     {
-      "id": "command-phone-hud-spawn-field",
-      "case": "phone-hud-spawn-field",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
+      "id": "desktop-hud-busy",
+      "profile": "desktop",
+      "scenario": "hud-busy",
+      "runner": "macos-15",
+      "minutes": 15
     },
     {
-      "id": "command-phone-hud-spill",
-      "case": "phone-hud-spill",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
+      "id": "desktop-smash-crew",
+      "profile": "desktop",
+      "scenario": "smash-crew",
+      "runner": "macos-15",
+      "minutes": 15
     },
     {
-      "id": "command-phone-hud-busy",
-      "case": "phone-hud-busy",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
+      "id": "phone-mine-damage",
+      "profile": "phone",
+      "scenario": "mine-damage",
+      "runner": "macos-15",
+      "minutes": 15
     },
     {
-      "id": "command-phone-deliver-crew",
-      "case": "phone-deliver-crew",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
+      "id": "phone-hud-busy",
+      "profile": "phone",
+      "scenario": "hud-busy",
+      "runner": "macos-15",
+      "minutes": 15
     },
     {
-      "id": "command-wide-tow-crew",
-      "case": "wide-tow-crew",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
-    },
-    {
-      "id": "command-wide-hud-dodge",
-      "case": "wide-hud-dodge",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
-    },
-    {
-      "id": "command-landscape-hud-busy",
-      "case": "landscape-hud-busy",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
+      "id": "phone-smash-crew",
+      "profile": "phone",
+      "scenario": "smash-crew",
+      "runner": "macos-15",
+      "minutes": 15
     }
   ],
-  "collect": "sout",
-  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4",
-  "askedAt": 1798058662242,
-  "target": "8f19ccc29a87bff74995e302d51d6d0535dd3daa"
+  "stackArgs": [],
+  "captureArgs": [],
+  "drawCrew": false,
+  "askedAt": 1798059152875,
+  "target": "8f90add5fcc47dec7bd2b48463fd66ed171f05ae"
 }

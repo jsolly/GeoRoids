@@ -20,7 +20,10 @@ small rocks drift and spin faster and a few streak near the server speed limit.
 Every property is a pure function of seed, sector, and slot index. The launch
 neighborhood caps richness at `DEPOSIT_FIELD.LAUNCH_RICHNESS` inside
 `LAUNCH_CALM_INNER`, blends to full strength by `LAUNCH_CALM_OUTER`, and has no
-fast drifters, so new pilots start in a busy but survivable field. Generated
+fast drifters, so new pilots start in a busy but survivable field, and every
+deposit's edge starts at least `LAUNCH_CLEARANCE` from the launch point, so Town
+Square stands clear in a pilot's first view, and no nearby deposit is laid out
+drifting towards it (collisions and pilots can still send one in). Generated
 deposits skip the eastern belt's footprint so its rows keep clear lanes.
 
 A slot regrows when its ID exists nowhere: not awake, not in any dormant

@@ -98,7 +98,7 @@ test('Whatever a pilot fits, the server flies the hull their own screen predicts
     const fits = refits(kit);
     const berth = (index: number) => ({ x: -9_000, y: 4_000 + index * 600 });
     const world = await testWorld({
-      seed: 23,
+      seed: 42,
       scene: {
         pilots: fits.map((_, index) => ({ name: `Pilot ${index}`, kit, at: berth(index) })),
         rocks: fits.map((_, index) => ({

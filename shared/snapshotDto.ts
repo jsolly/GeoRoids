@@ -201,7 +201,6 @@ const entityRow = shape<ServerEntityData>({
   abilityCooldownFrames: optional(number),
   abilityRechargeFrames: optional(number),
   abilityActiveFrames: optional(number),
-  toolAck: counter,
 
   harpoonTargetId: optional((value) => value === null || string(value)),
   harpoonLatchPos: optional(position),

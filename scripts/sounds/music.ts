@@ -19,6 +19,7 @@
  * chord that is sounding, so an accent is always a payoff inside the music.
  */
 import {
+  LAUNCH_HUSH_SECONDS,
   LAUNCH_SWELL_SECONDS,
   SCORE_BARS_PER_CHORD,
   SCORE_BPM,
@@ -751,14 +752,15 @@ function stingerLaunch(): Stereo {
   const swell = LAUNCH_SWELL_SECONDS;
   const bus = stereo(swell + 4.2);
   const rng = new Rng(201);
-  mixStereo(bus, widen(riser(rng, swell), 1, 202), 0, 0.3);
-  const suck = noise(swell, rng, 'pink');
-  filter(suck, 'lowpass', (t) => 200 * 30 ** (t / swell), 1.2);
-  shape(suck, (t) => (t / swell) ** 3);
+  const held = swell - LAUNCH_HUSH_SECONDS;
+  mixStereo(bus, widen(riser(rng, held), 1, 202), 0, 0.3);
+  const suck = noise(held, rng, 'pink');
+  filter(suck, 'lowpass', (t) => 200 * 30 ** (t / held), 1.2);
+  shape(suck, (t) => (t / held) ** 3);
   mixStereo(bus, widen(suck, 1, 203), 0, 0.35);
   const chord = CHORDS.Am;
-  const held = chord.bright.map((midi) => ({ time: swell, length: 2.4, midi, velocity: 0.9 }));
-  playPart(bus, held, padVoice, 0.12, 0, 204);
+  const pad = chord.bright.map((midi) => ({ time: swell, length: 2.4, midi, velocity: 0.9 }));
+  playPart(bus, pad, padVoice, 0.12, 0, 204);
   chordStab(bus, swell, [45, 57, 64, 69, 72, 76], 0.1, 205);
   playPart(bus, [{ time: swell, length: 2.2, midi: 33, velocity: 1 }], subVoice, 0.5, 0, 206);
   place(bus, boom(rng, 2.8), swell, 0.7, 0);
@@ -769,8 +771,9 @@ function stingerLaunch(): Stereo {
   playPart(bus, hook, bellVoice, 0.18, 0, 207);
   pingPong(bus, SCORE_GRID.step * 3, 0.32, 0.22, 4500);
   reverb(bus, { decay: 3, preDelay: 0.03, mix: 0.3, damping: 5200, lowCut: 180, seed: 208 });
-  // One hit that falls away, not a held wall: the score's first bar has to be heard arriving under it.
-  const fall = (t: number) => (t < swell ? 1 : 0.3 + 0.7 * Math.exp(-(t - swell) / 0.7));
+  // One hit that falls away, not a held wall: the ship's pass has to be heard over it, and the
+  // band's entry on the landing has to be the next big thing.
+  const fall = (t: number) => (t < swell ? 1 : 0.14 + 0.86 * Math.exp(-(t - swell) / 0.42));
   shape(bus.left, fall);
   shape(bus.right, fall);
   return fadeTail(setWidth(bus, 1.2), 0.8);

@@ -1,34 +1,35 @@
 {
-  "kind": "run",
+  "kind": "play",
   "jobs": [
     {
-      "id": "command-wide-fly-cruise",
-      "case": "wide-fly-cruise",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
-    },
-    {
-      "id": "command-wide-contour-lock",
-      "case": "wide-contour-lock",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
-    },
-    {
-      "id": "command-phone-fly-cruise",
-      "case": "phone-fly-cruise",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
-    },
-    {
-      "id": "command-phone-contour-lock",
-      "case": "phone-contour-lock",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
+      "id": "play",
+      "runner": "ubuntu-24.04",
+      "minutes": 15
     }
   ],
-  "stack": false,
+  "port": 4490,
   "stackArgs": [],
-  "collect": "sout",
-  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4 --pilots 1",
-  "target": "323fadbffcd1e21cb5ca7b0e963cfe0bb2eea62d"
+  "command": "'node' 'live.mjs'",
+  "askedAt": 1798053067248,
+  "scratch": {
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/critic-p15r5",
+    "folders": [
+      "/tmp/claude-0/s/855914813762/scratchpad/critic-p15r5"
+    ],
+    "links": [
+      [
+        "/home/user/wt-p15-title",
+        "."
+      ],
+      [
+        "/home/user/wt-remote-play-2/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ]
+    ]
+  },
+  "target": "541b1b61f77975f9ea90ed2f4a5911bbfbfb36e3"
 }

@@ -36,7 +36,6 @@ export function visibleContourLayers(
   const visible = (set: readonly ContourLevel[]) =>
     set.map((level, ordinal) => ({
       index: level.index,
-      rails: level.rails,
       segments: playfieldCandidates(set, ordinal, view),
     }));
   return [...visible(hairlines), ...visible(levels)];

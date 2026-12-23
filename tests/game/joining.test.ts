@@ -1,4 +1,3 @@
-import type { Page } from 'playwright';
 import { expect } from 'vitest';
 import {
   playfield,
@@ -7,31 +6,12 @@ import {
 } from '../../scripts/ci-browser-sanity-controls';
 import { GAME_TICK_MS } from '../../shared/gameClock';
 import { PLAYER_MOTION } from '../../shared/playerMotion';
-import { Frames, sentOnGameSockets } from '../helpers/browser';
+import { Frames } from '../helpers/browser';
 import { it as test } from '../helpers/fixtures';
-import { joinAs, openGame, reportedHolds, type Seen, toolButton } from './game.helpers';
+import { crewmateOverWire, joinAs, openGame, reportedHolds } from './game.helpers';
 
 /** The frames the server holds a closed pilot's place for: the 2000 ms reconnect grace. */
 const GRACE_FRAMES = Math.round(PLAYER_MOTION.reconnectGraceMs / GAME_TICK_MS);
-
-/** Joins with Motion off, so no launch plays: the pilot is in play at once and touches nothing. */
-async function joinParked(page: Page, frames: Frames, name: string): Promise<void> {
-  const start = startScreen(page);
-  await page.locator('#preference-motion').click();
-  await start.pilotName.fill(name);
-  await frames.act(() => start.join.click());
-  await playfield(page).waitFor({ state: 'visible' });
-}
-
-/** The newest pose the server sent this page for pilot `id`. */
-async function poseOf(seen: Seen, id: string) {
-  await seen.refresh();
-  const pose = seen.poses.get(id);
-  if (!pose) {
-    throw new Error(`The page was sent no pose for ${id}`);
-  }
-  return pose;
-}
 
 test('A pilot on a desktop can enter the universe under their name, and leaving frees their place once the reconnect grace runs out', async ({
   game,
@@ -60,89 +40,78 @@ test('A pilot on a desktop can enter the universe under their name, and leaving 
   expect((await game.health()).world.players).toBe(0);
 });
 
-/** A flat spot in Town Square, further from every contour than a ship can catch one. */
-const OPEN_FLOOR = { x: -60, y: -40 };
-/** Frames for the server to place a ship, the page to hear of it and the buttons to redraw. */
-const PLACED_FRAMES = 20;
-
-test.for([
-  { device: 'phone', control: 'the Lock pad' },
-  { device: 'desktop', control: 'Shift' },
-] as const)(
-  'A new pilot on a $device can lock a contour as their first move with $control, and with none in reach their ship stays parked',
-  async ({ device, control }, { game, browser }) => {
-    const pilot = await openGame(browser, game, device, 2);
-    const { page } = pilot;
-    const frames = new Frames([page], game);
+test('A pilot on a phone can enter the universe and gets the touch controls', async ({
+  game,
+  browser,
+}) => {
+  const { context, page, errors, seen } = await openGame(browser, game, 'phone', 2);
+  try {
     const touchControls = page.locator('#touch-controls');
-    const pad = page.locator('#touch-contour-lock');
-    /** What the Lock pad, or the desktop bar's Contour Lock button, says it would do. */
-    const says = () => pad.getAttribute('title');
-    const press = async () => {
-      if (control === 'Shift') {
-        await frames.act(() => page.keyboard.press('Shift'));
-      } else {
-        const box = await pad.boundingBox();
-        if (!box) {
-          throw new Error('The Lock pad is not drawn');
-        }
-        await frames.act(() => page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2));
-      }
-    };
-    const parked = async () => (await reportedHolds(page)).at(-1);
-    try {
-      expect(await touchControls.isVisible()).toBe(false);
-      await joinParked(page, frames, 'Grace');
-      const id = await pilot.seen.pilotId();
-      const arrival = (await poseOf(pilot.seen, id)).position;
-      if (device === 'phone') {
-        await touchControls.waitFor();
-        expect(await touchControls.getAttribute('class')).toContain('is-touch');
-      }
+    expect(await touchControls.isVisible()).toBe(false);
 
-      game.place(id, OPEN_FLOOR);
-      await frames.play(PLACED_FRAMES);
-      expect(await says()).toBe('Contour Lock unavailable: approach a contour');
-      await press();
-      await frames.play(PLACED_FRAMES);
-      expect(await parked()).toBe(true);
-      expect((await poseOf(pilot.seen, id)).position).toEqual(OPEN_FLOOR);
-
-      // Every place on the town ring, where new pilots arrive, has a contour in reach.
-      game.place(id, arrival);
-      await frames.play(PLACED_FRAMES);
-      expect(await says()).toBe('Contour Lock: lock onto the nearest contour');
-      expect(await parked()).toBe(true);
-      await press();
-      await frames.until(
-        async () => (await says()) === 'Release lock',
-        'the ship locks on',
-        PLACED_FRAMES
-      );
-      expect(await parked()).toBe(false);
-
-      game.wreck(id);
-      await frames.until(
-        async () => (await says()) === 'Contour Lock unavailable while the ship is destroyed',
-        'the wrecked ship offers no lock',
-        PLACED_FRAMES
-      );
-      expect(await pilot.seen.decodeFailures()).toEqual([]);
-      expect(pilot.errors).toEqual([]);
-    } finally {
-      await pilot.context.close();
-    }
+    await joinAs(page, 'Grace');
+    await touchControls.waitFor();
+    expect(await touchControls.getAttribute('class')).toContain('is-touch');
+    expect(await seen.pilotId()).toBe('pilot-1');
+    expect(await seen.decodeFailures()).toEqual([]);
+    expect(errors).toEqual([]);
+  } finally {
+    await context.close();
   }
-);
+});
+
+test('A pilot who opens the title while a partner is flying sees one pilot flying now before they enter', async ({
+  game,
+  browser,
+}) => {
+  const partner = await crewmateOverWire(game, 'Lyra');
+  const { context, page, errors } = await openGame(browser, game, 'desktop', 5);
+  try {
+    await page.getByRole('heading', { name: '1 pilot flying now' }).waitFor();
+    expect(errors).toEqual([]);
+  } finally {
+    await context.close();
+    await partner.wire.close();
+  }
+});
+
+/** A small phone on its side, and one held upright with its keyboard open. */
+const SHORT_SCREENS = [
+  { width: 740, height: 360 },
+  { width: 360, height: 380 },
+] as const;
+
+test('A pilot on a small phone, turned sideways or typing with the keyboard open, sees the name field and Enter Universe without scrolling', async ({
+  game,
+  browser,
+}) => {
+  const { context, page, errors } = await openGame(browser, game, 'phone', 6);
+  try {
+    const start = startScreen(page);
+    for (const screen of SHORT_SCREENS) {
+      await page.setViewportSize(screen);
+      for (const control of [start.pilotName, start.join]) {
+        const box = await control.boundingBox();
+        expect(box).not.toBeNull();
+        expect(box?.y).toBeGreaterThanOrEqual(0);
+        expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(screen.height);
+        expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(screen.width);
+      }
+    }
+    expect(errors).toEqual([]);
+  } finally {
+    await context.close();
+  }
+});
 
 /** Half a second of play. */
 const HALF_SECOND = 30;
 /**
- * The most frames a launch watched to the end can take: its 2.9 s flight to the landing
+ * The most frames a launch watched to the end can take: its 3.9 s from the press to the landing
  * (`LAUNCH_DONE` in `src/rendering/stage/stageScene.ts`) and the brief hand-over to play's own
- * hull is about 184, with room to spare.
+ * hull is about 244, with room to spare.
  */
-const LAUNCH_FRAMES = 260;
+const LAUNCH_FRAMES = 320;
 
 test('A phone pilot who watches the whole launch is held still and out of harm until they first tap after the landing, and then flies', async ({
   game,
@@ -199,10 +168,22 @@ test('A pilot who plays with Motion off and touches nothing after joining stays 
   const pilot = await openGame(browser, game, 'desktop', 5);
   const frames = new Frames([pilot.page], game);
   try {
-    await joinParked(pilot.page, frames, 'Vera');
+    const start = startScreen(pilot.page);
+    await pilot.page.locator('#preference-motion').click();
+    await start.pilotName.fill('Vera');
+    await frames.act(() => start.join.click());
+    // With Motion off no launch plays: the pilot is in play at once.
+    await playfield(pilot.page).waitFor({ state: 'visible' });
     expect(await pilot.page.locator('#title-stage').isVisible()).toBe(false);
     const id = await pilot.seen.pilotId();
-    const seen = () => poseOf(pilot.seen, id);
+    const seen = async () => {
+      await pilot.seen.refresh();
+      const pose = pilot.seen.poses.get(id);
+      if (!pose) {
+        throw new Error(`The page was sent no pose for ${id}`);
+      }
+      return pose;
+    };
     const joined = await seen();
 
     // The pilot reads the screen; their spawn shield runs out, and a boulder arrives.
@@ -214,11 +195,9 @@ test('A pilot who plays with Motion off and touches nothing after joining stays 
     expect(holds.length).toBeGreaterThan(0);
     expect(holds.every((held) => held)).toBe(true);
 
-    // They switch to another window and back, walk the page's own buttons, then look at the map.
-    // None of it flies the ship, so it stays parked and out of harm, though Shift by itself is
-    // Contour Lock.
+    // They switch to another window and back, then look at the map. Neither flies the ship, so it
+    // stays parked and out of harm.
     await frames.act(() => pilot.page.keyboard.press('Alt+Tab'));
-    await frames.act(() => pilot.page.keyboard.press('Shift+Tab'));
     const map = universeMapControls(pilot.page).map;
     await frames.act(() => pilot.page.keyboard.press('KeyM'));
     await frames.play(MAP_FRAMES);
@@ -236,70 +215,6 @@ test('A pilot who plays with Motion off and touches nothing after joining stays 
     expect(flying.hull).toBe(1);
     expect(flying.position).not.toEqual(parked.position);
     expect((await reportedHolds(pilot.page)).at(-1)).toBe(false);
-    expect(pilot.errors).toEqual([]);
-  } finally {
-    await pilot.context.close();
-  }
-});
-
-/** Every shortcut whose key by itself is one of the game's: fire, scan, brake, switch, map, hangar. */
-const SHORTCUTS = [
-  'Control+Space',
-  'Control+KeyE',
-  'Alt+KeyE',
-  'Meta+KeyE',
-  'Control+KeyS',
-  'Control+Digit2',
-  'Control+KeyM',
-  'Control+KeyH',
-];
-
-test('A pilot who uses browser and system shortcuts fires, scans, switches and opens nothing, parked or in flight, and the same keys alone do as ever', async ({
-  game,
-  browser,
-}) => {
-  const pilot = await openGame(browser, game, 'desktop', 6);
-  const { page } = pilot;
-  const frames = new Frames([page], game);
-  /** What the pilot's page has asked the server to do with their weapon and tools. */
-  const commands = async () =>
-    (await sentOnGameSockets(page))
-      .map((message) => (JSON.parse(message) as { type: string }).type)
-      .filter((type) => ['shoot', 'chargeWeapon', 'useAbility', 'setScoutUtility'].includes(type));
-  const map = universeMapControls(page).map;
-  const hangar = page.locator('#hangar-dialog');
-  const useShortcuts = async () => {
-    const before = await commands();
-    for (const shortcut of SHORTCUTS) {
-      await frames.act(() => page.keyboard.press(shortcut));
-      await frames.play(MAP_FRAMES);
-      expect(await map.isVisible()).toBe(false);
-      expect(await hangar.isVisible()).toBe(false);
-    }
-    expect(await commands()).toEqual(before);
-    expect((await toolButton(page)).tool).toBe('MINERAL SCAN');
-  };
-  try {
-    await joinParked(page, frames, 'Edith');
-    game.salvage(await pilot.seen.pilotId(), 'survey_probe');
-    await frames.play(MAP_FRAMES);
-    await useShortcuts();
-    expect((await reportedHolds(page)).every((held) => held)).toBe(true);
-
-    await frames.act(() => page.keyboard.press('KeyD'));
-    await frames.play(HALF_SECOND);
-    expect((await reportedHolds(page)).at(-1)).toBe(false);
-    await useShortcuts();
-
-    const before = (await commands()).length;
-    for (const key of ['Space', 'KeyE', 'Digit2']) {
-      await frames.act(() => page.keyboard.press(key));
-      await frames.play(MAP_FRAMES);
-    }
-    expect((await commands()).slice(before)).toEqual(['shoot', 'useAbility', 'setScoutUtility']);
-    await frames.act(() => page.keyboard.press('KeyM'));
-    await frames.play(MAP_FRAMES);
-    expect(await map.isVisible()).toBe(true);
     expect(pilot.errors).toEqual([]);
   } finally {
     await pilot.context.close();

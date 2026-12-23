@@ -457,21 +457,29 @@ export function installPageClock({ epoch, fps, seed, tag, audioSeconds, draws })
   const realFrame = () => new Promise((resolve) => real.raf(() => resolve()));
   const play = async ({ frame: target, owed }) => {
     const started = real.now();
+    window.__steppedAt = 'mail';
     await until(() => wire.received >= owed);
     await readMail();
+    window.__steppedAt = 'sound';
     const at = frameMs(target);
     for (const context of contexts) {
       await context.renderTo(at / 1000);
     }
     const sounded = real.now();
+    window.__steppedAt = 'timers';
     await runTimers(at);
     frame = target;
+    window.__steppedAt = 'frames';
     await runFrames();
+    window.__steppedAt = 'animations';
     if (runAnimations()) {
       // An ended animation's events are sent with the next real frame.
+      window.__steppedAt = 'real frame after an animation ended';
       await realFrame();
     }
+    window.__steppedAt = 'off-clock work';
     await offClockWork();
+    window.__steppedAt = 'done';
     return {
       sent: wire.sent,
       errors: errors.splice(0),

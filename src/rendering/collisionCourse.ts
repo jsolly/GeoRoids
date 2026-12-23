@@ -11,7 +11,7 @@ import { METEOR } from '../../shared/meteors';
 import { asteroidBodyInto, emptyContactBody, shipBodyInto } from '../../shared/physics/body';
 import { emptyContactResult, resolveContact } from '../../shared/physics/contact';
 import { hullImpactDamage } from '../../shared/physics/impact';
-import { IMPULSE_ONLY, rockIsAnchored, rockTakesRam } from '../../shared/physics/shipContact';
+import { rockIsAnchored, rockTakesRam } from '../../shared/physics/shipContact';
 import { hullRadiusForKit } from '../../shared/shipKits';
 import type { Position, Velocity } from '../../shared-types';
 import type { Player } from '../entities/player/Player';
@@ -202,7 +202,7 @@ class CollisionCourse {
         y: (ny / gap) * (reach - 0.01),
       };
       rock.velocity = { x: roid.velocity.x, y: roid.velocity.y };
-      const felt = resolveContact(hull, rock, IMPULSE_ONLY, contact)
+      const felt = resolveContact(hull, rock, { fraction: 0, maxPush: 0, moves: 'both' }, contact)
         ? hullImpactDamage(contact.deltaA)
         : 0;
       // Easing off on the way in never takes a call back while the course still meets the rock.

@@ -68,8 +68,8 @@ const HANGAR_MOTION = {
 export interface StageView {
   /** World to clip, column-major. */
   readonly viewProjection: Float32Array;
-  /** Model rotation (yaw) then camera rotation, into shading axes: x right, y down, z toward the viewer. */
-  readonly normalToShade: Float32Array;
+  /** Camera rotation into shading axes: x right, y down, z toward the viewer. Column-major. */
+  readonly toShade: Float32Array;
   readonly width: number;
   readonly height: number;
   readonly yaw: number;
@@ -179,7 +179,7 @@ function hash01(a: number, b: number): number {
 }
 
 function slotOf(part: StagePart): LoadoutSlot | null {
-  return part.slot === 'core' || part.slot === 'tool' ? null : part.slot;
+  return part.slot === 'core' || part.slot === 'gear' || part.slot === 'tool' ? null : part.slot;
 }
 
 export class HangarStage {
@@ -199,7 +199,6 @@ export class HangarStage {
   private selected: LoadoutSlot | null = null;
   private yawGoal: number | null = null;
   private readonly vp = new Float32Array(16);
-  private readonly shade = new Float32Array(9);
   private poses: { model: Float32Array; highlight: number; flash: number; out: number }[] = [];
   private readonly glowPool: StageGlow[] = [];
   private glowCount = 0;
@@ -602,13 +601,6 @@ export class HangarStage {
       1 - ((focus.y + focus.height / 2) / Math.max(1, height)) * 2,
     ];
     const axes = viewProjection(this.elevation, this.camera, width, height, shift, this.vp);
-    const rows = [axes.right, axes.up.map((v) => -v), axes.forward.map((v) => -v)] as const;
-    for (let r = 0; r < 3; r++) {
-      const row = rows[r] as readonly number[];
-      this.shade[0 * 3 + r] = (row[0] as number) * cy + (row[1] as number) * sy;
-      this.shade[1 * 3 + r] = -(row[0] as number) * sy + (row[1] as number) * cy;
-      this.shade[2 * 3 + r] = row[2] as number;
-    }
     const focalPx = height / (2 * tanHalf);
     const unitsPerPx = this.camera.distance / focalPx;
 
@@ -758,7 +750,7 @@ export class HangarStage {
     const ringT = !this.explodedState && !reduced ? sinceFinal / HANGAR_MOTION.ringMs : 2;
     const view: StageView = {
       viewProjection: this.vp,
-      normalToShade: this.shade,
+      toShade: shadingAxes(axes),
       width,
       height,
       yaw: this.yaw,
@@ -999,17 +991,17 @@ export function pickPart(
   return best;
 }
 
-/** The shading axes for hardware that stands still while the model turns: the bay. */
-export function stillShade({ right, up, back }: StageView): Float32Array {
+/** World to shading axes: x screen right, y screen down, z toward the viewer. */
+function shadingAxes({ right, up, forward }: { right: Vec3; up: Vec3; forward: Vec3 }) {
   return Float32Array.of(
     right[0],
     -up[0],
-    back[0],
+    -forward[0],
     right[1],
     -up[1],
-    back[1],
+    -forward[1],
     right[2],
     -up[2],
-    back[2]
+    -forward[2]
   );
 }

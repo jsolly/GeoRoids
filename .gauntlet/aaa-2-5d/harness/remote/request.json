@@ -1,21 +1,24 @@
 {
-  "kind": "run",
+  "kind": "capture",
   "jobs": [
     {
-      "id": "command-phone",
-      "case": "phone",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 30
+      "id": "desktop-hud-busy",
+      "profile": "desktop",
+      "scenario": "hud-busy",
+      "runner": "macos-15",
+      "minutes": 15
     },
     {
-      "id": "command-desktop",
-      "case": "desktop",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 30
+      "id": "phone-hud-busy",
+      "profile": "phone",
+      "scenario": "hud-busy",
+      "runner": "macos-15",
+      "minutes": 15
     }
   ],
-  "collect": "sout",
-  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios hud-busy,hud-downed,hud-rescue",
-  "askedAt": 1798060306913,
+  "stackArgs": [],
+  "captureArgs": [],
+  "drawCrew": false,
+  "askedAt": 1798060321964,
   "target": "2b092475bf5d4f34fddf283fac919021c4459908"
 }

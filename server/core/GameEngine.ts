@@ -58,6 +58,7 @@ import { PilotSessionLifecycle } from './PilotSessionLifecycle';
 import { PlayerMotionService } from './PlayerMotionService';
 import { RNGService } from './RNGService';
 import { RockFragments } from './RockFragments';
+import { RockPasts } from './RockPasts';
 import { RolyPolyManager } from './RolyPolyManager';
 import { SatellitePickupField } from './SatellitePickupField';
 import { SatellitePickupManager } from './SatellitePickupManager';
@@ -357,6 +358,7 @@ export class GameEngine {
       this.rngService,
       this.entityIds,
       new RockFragments(() => this.gameTime),
+      new RockPasts(() => this.gameTime),
       this.furnaces,
       (rock) => {
         this.asteroidLifecycle.afterDestruction(rock);

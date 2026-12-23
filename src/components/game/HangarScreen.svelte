@@ -67,8 +67,6 @@
   /** The module card under the pointer. */
   let ghostId = $state<HangarModuleView['id'] | null>(null);
   let snaps = $state(0);
-  /** The bay doors part once the stage has its first picture. */
-  let doorsOpen = $state(false);
   let backend = $state('');
   let preview = $state<Partial<Record<HangarTab, string>>>({});
   let opener: HTMLElement | null = null;
@@ -101,11 +99,6 @@
   const ghost = $derived(
     slotView?.modules.find((module) => module.id === ghostId && !module.equipped) ?? null
   );
-  /** What the ship carries over a stock hull, under its name on the stage. */
-  const fitNote = $derived.by(() => {
-    const refits = view?.slots.filter((slot) => !slot.stock).length ?? 0;
-    return refits === 0 ? 'Stock fit' : refits === 1 ? '1 refit fitted' : `${refits} refits fitted`;
-  });
   const systemsRows = $derived(ghost?.systems ?? view?.systems ?? []);
 
   const subject = $derived.by((): HangarSubject | null => {
@@ -130,15 +123,11 @@
     controller?.select(selected);
   });
   $effect(() => {
-    controller?.compare(ghost?.id ?? null);
-  });
-  $effect(() => {
     if (!open) {
       selected = null;
       hovered = null;
       ghostId = null;
       exploded = false;
-      doorsOpen = false;
       preview = {};
     }
   });
@@ -157,10 +146,6 @@
       },
       hover(slot) {
         hovered = slot;
-      },
-      ready() {
-        doorsOpen = true;
-        playCue('hangar-door');
       },
       seated() {
         snaps += 1;
@@ -197,9 +182,6 @@
 
   let shell = $state<HTMLDivElement | null>(null);
 
-  /** Room kept under the model and its callouts when no panel stands there, CSS pixels. */
-  const STAGE_FOOT_PX = 20;
-
   /** The stage rect the panels leave clear, so the model centres in it rather than under them. */
   function measureFocus() {
     const root = shell;
@@ -216,7 +198,7 @@
     let left = frame.left;
     let right = frame.right;
     let top = frame.top;
-    let bottom = frame.bottom - STAGE_FOOT_PX;
+    let bottom = frame.bottom;
     const mid = frame.left + frame.width / 2;
     for (const chrome of root.querySelectorAll('.hangar-bar, .turn')) {
       top = Math.max(top, chrome.getBoundingClientRect().bottom);
@@ -379,21 +361,11 @@
         >
           <canvas class="stage-gl" aria-hidden="true"></canvas>
           <canvas class="stage-labels" aria-hidden="true"></canvas>
-          <div class={['doors', doorsOpen && 'is-open']} aria-hidden="true">
-            <span class="door"><b>BAY</b></span>
-            <span class="door"><b>07</b></span>
-          </div>
         </div>
-        <div class="turn">
+        <div class="turn" role="group" aria-label="Turn the model">
           <button type="button" aria-label="Turn left" onclick={() => controller?.turn(-0.4)}>
             ⟲
           </button>
-          <p class="nameplate" hidden={slotView !== undefined && slotView !== null}>
-            <strong>
-              {view.tab === 'ship' ? view.kitName : (item?.name ?? TAB_LABEL[view.tab])}
-            </strong>
-            <span>{view.tab === 'ship' ? fitNote : (item?.state ?? '')}</span>
-          </p>
           <button type="button" aria-label="Turn right" onclick={() => controller?.turn(0.4)}>
             ⟳
           </button>
@@ -435,7 +407,7 @@
               aria-labelledby="hangar-refit"
             >
               <div class="refit-head">
-                <h2 id="hangar-refit" class="sr-only">Modules</h2>
+                <h2 id="hangar-refit" class="panel-label">Modules</h2>
                 <button
                   type="button"
                   class="action"
@@ -606,22 +578,27 @@
     z-index: 1600;
     display: block;
     color: #e2e8f0;
-    font-family: 'Chakra Petch', var(--font-sans);
+    font-family:
+      Inter,
+      system-ui,
+      -apple-system,
+      'Segoe UI',
+      Roboto,
+      sans-serif;
     background: radial-gradient(120% 90% at 50% 58%, #0f1a2e 0%, #050816 62%, #000011 100%);
   }
   .hangar {
     position: relative;
     display: grid;
     height: 100%;
-    grid-template-columns: minmax(16rem, 19rem) minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr) auto auto;
-    /* The mounts run along the foot with their cards over them, so the ship has the rest. */
+    grid-template-columns: minmax(16rem, 20rem) 1fr minmax(18rem, 24rem);
+    grid-template-rows: auto 1fr auto;
+    /* The systems panel runs the full height, so the compare drawer never clips it. */
     grid-template-areas:
-      'bar bar'
-      'systems stage'
-      'systems modules'
-      'systems refit';
-    gap: 0.7rem;
+      'bar bar bar'
+      'systems stage refit'
+      'systems modules modules';
+    gap: 0.9rem;
     padding: max(0.9rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right))
       max(0.9rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
     overflow: hidden;
@@ -629,10 +606,9 @@
   .hangar[data-tab='equipment'],
   .hangar[data-tab='satellites'],
   .hangar[data-tab='cargo'] {
-    grid-template-columns: minmax(16rem, 19rem) minmax(0, 1fr) minmax(17rem, 21rem);
-    grid-template-rows: auto minmax(0, 1fr);
     grid-template-areas:
       'bar bar bar'
+      'items stage detail'
       'items stage detail';
   }
   .hangar-sheet {
@@ -644,17 +620,7 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 0.75rem 1.5rem;
-    position: relative;
     z-index: 2;
-  }
-  /* The bay's shadow under the bar: its words read over the brightest hull or deck lettering. */
-  .hangar-bar::before {
-    content: '';
-    position: absolute;
-    inset: -1.5rem -2rem -2.2rem;
-    z-index: -1;
-    background: linear-gradient(180deg, rgb(2 5 14 / 94%) 45%, rgb(2 5 14 / 62%) 72%, transparent);
-    pointer-events: none;
   }
   .hangar-title {
     display: grid;
@@ -663,16 +629,15 @@
   }
   :global(.hangar-heading) {
     margin: 0;
-    font-size: 1.3rem;
+    font-size: 1.05rem;
     font-weight: 700;
-    letter-spacing: 0.22em;
+    letter-spacing: 0.32em;
     text-transform: uppercase;
     color: #e2e8f0;
   }
   :global(.hangar-note) {
     margin: 0;
-    color: #a9b8cc;
-    font-family: var(--font-sans);
+    color: #8ea0b8;
     font-size: 0.8rem;
   }
   .hangar-tabs {
@@ -686,10 +651,10 @@
     border: 0;
     border-bottom: 2px solid transparent;
     background: transparent;
-    color: #a9b8cc;
-    font-size: 0.86rem;
-    font-weight: 600;
-    letter-spacing: 0.12em;
+    color: #8ea0b8;
+    font-size: 0.74rem;
+    font-weight: 650;
+    letter-spacing: 0.16em;
     text-transform: uppercase;
     cursor: pointer;
   }
@@ -700,33 +665,12 @@
     color: #e2e8f0;
     border-bottom-color: #a78bfa;
   }
-  /* The way out is a quiet plate in the panels' own cut, not a floating web button. */
-  .hangar-bar :global(.hangar-close) {
+  :global(.hangar-close) {
     margin-left: auto;
-    padding-inline: 0.95rem;
-    border: 1px solid rgb(148 163 184 / 40%);
-    border-radius: 0;
-    background: linear-gradient(180deg, rgb(23 36 58 / 88%), rgb(6 10 22 / 90%));
-    color: #e2e8f0;
-    font-size: 0.8rem;
-    font-weight: 650;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
-    box-shadow: none;
   }
-  .hangar-bar :global(.hangar-close:hover) {
-    border-color: #a78bfa;
-    background: linear-gradient(180deg, rgb(167 139 250 / 22%), rgb(6 10 22 / 90%));
-  }
-  .hangar-bar :global(.hangar-close:focus-visible) {
-    border-color: #a78bfa;
-    outline: 2px solid rgb(167 139 250 / 70%);
-    outline-offset: 2px;
-  }
-  .hangar-bar :global(.hangar-close kbd) {
-    font-family: inherit;
-    font-size: 0.68rem;
-    color: #8294ac;
+  :global(.hangar-close kbd) {
+    font-size: 0.7rem;
+    color: #64748b;
   }
 
   /* The cursor is the controller's: a hand over a module, grab off it, grabbing in a drag. */
@@ -750,108 +694,14 @@
   .stage-labels {
     pointer-events: none;
   }
-  /* The bay doors: they part as the camera pushes in, so the hangar opens rather than cuts. */
-  .doors {
-    position: absolute;
-    inset: 0;
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    overflow: hidden;
-    pointer-events: none;
-  }
-  .door {
-    position: relative;
-    display: grid;
-    align-items: center;
-    background:
-      repeating-linear-gradient(90deg, transparent 0 11.8rem, rgb(0 0 8 / 55%) 11.8rem 12rem),
-      repeating-linear-gradient(
-        180deg,
-        rgb(226 232 240 / 7%) 0 1px,
-        transparent 1px 8.8rem,
-        rgb(0 0 8 / 60%) 8.8rem 9rem
-      ),
-      linear-gradient(180deg, #243245, #141d2c 55%, #0a101c);
-    transition: transform 620ms cubic-bezier(0.62, 0, 0.18, 1);
-  }
-  .door b {
-    padding-inline: 2.6rem;
-    color: rgb(226 232 240 / 34%);
-    font-size: clamp(3rem, 11vw, 9rem);
-    font-weight: 700;
-    letter-spacing: 0.06em;
-  }
-  .door:first-child {
-    justify-items: end;
-    border-right: 3px solid #5eead4;
-  }
-  .door::after {
-    content: '';
-    position: absolute;
-    inset-block: 0;
-    width: 1.5rem;
-    background: repeating-linear-gradient(-45deg, #e08a2c 0 1.1rem, #10151f 1.1rem 2.2rem);
-    box-shadow: 0 0 2rem rgb(0 0 8 / 80%);
-  }
-  .door:first-child::after {
-    right: 0;
-  }
-  .door:last-child::after {
-    left: 0;
-  }
-  .doors.is-open .door:first-child {
-    transform: translateX(-102%);
-  }
-  .doors.is-open .door:last-child {
-    transform: translateX(102%);
-  }
-  /* The tabs and title read over whatever part of the ship flies up behind them. */
-  .hangar-stage::after {
-    content: '';
-    position: absolute;
-    inset: 0 0 auto;
-    height: 9rem;
-    background: linear-gradient(rgb(4 8 20 / 94%) 42%, transparent);
-    pointer-events: none;
-  }
   .turn {
     position: absolute;
     z-index: 1;
-    /* Centred on the stage the left column leaves clear. */
-    left: calc(50% + 9.5rem);
-    top: 4.4rem;
+    left: 50%;
+    top: 4.75rem;
     display: flex;
-    align-items: center;
     gap: 0.4rem;
     translate: -50% 0;
-  }
-  .hangar:not([data-tab='ship']) .turn {
-    left: 50%;
-  }
-  /* The name of what stands on the stage, between the two turn keys. */
-  .nameplate {
-    display: grid;
-    justify-items: center;
-    align-content: center;
-    min-width: 13rem;
-    margin: 0;
-    padding-inline: 0.9rem;
-    line-height: 1.05;
-    text-align: center;
-    text-shadow: 0 1px 10px rgb(4 8 20 / 90%);
-  }
-  .nameplate strong {
-    color: #f8fafc;
-    font-size: 1.7rem;
-    font-weight: 700;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-  }
-  .nameplate span {
-    color: #5eead4;
-    font-size: 0.8rem;
-    font-weight: 600;
-    letter-spacing: 0.08em;
   }
   .turn button {
     width: 2.75rem;
@@ -955,23 +805,11 @@
   .action.wide {
     width: 100%;
   }
-  /* One strip of mounts with the refit key at its end; the cards for a mount open above it. */
-  .refit {
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: stretch;
-    padding: 0.6rem 0.7rem 0.7rem;
-  }
   .refit-head {
-    grid-row: 1;
-    grid-column: 2;
-    display: grid;
-  }
-  .refit-head .action {
-    min-width: 10rem;
-    font-size: 0.86rem;
-  }
-  .refit .status {
-    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
   }
   ul {
     margin: 0;
@@ -979,15 +817,8 @@
     list-style: none;
   }
   .slots {
-    grid-row: 1;
-    grid-column: 1;
     display: grid;
-    grid-auto-columns: minmax(0, 1fr);
-    grid-auto-flow: column;
-    gap: 0.35rem;
-  }
-  .slots li {
-    display: grid;
+    gap: 0.3rem;
   }
   .slot,
   .item-row {
@@ -1004,12 +835,6 @@
     color: #e2e8f0;
     text-align: left;
     cursor: pointer;
-  }
-  .slot {
-    flex-direction: column;
-    justify-content: center;
-    align-items: flex-start;
-    gap: 0.1rem;
   }
   .slot:hover,
   .slot.is-lit,
@@ -1036,7 +861,7 @@
   }
   .slot-module,
   .item-name {
-    font-size: 1rem;
+    font-size: 0.88rem;
     font-weight: 600;
   }
   .status {
@@ -1053,13 +878,13 @@
     display: grid;
     width: 100%;
     height: 100%;
-    grid-template-columns: 8.2rem minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr);
+    align-content: start;
+    grid-template-columns: 8.5rem 1fr;
     grid-template-areas:
       'render text'
-      'render stats';
-    gap: 0.5rem 0.8rem;
-    padding: 0.6rem 0.8rem 0.7rem 0.6rem;
+      'stats stats';
+    gap: 0.55rem 0.75rem;
+    padding: 0.8rem 0.9rem;
     border: 1px solid rgb(148 163 184 / 25%);
     background: rgb(2 6 23 / 55%);
     color: #e2e8f0;
@@ -1087,9 +912,8 @@
   .module-render {
     grid-area: render;
     display: block;
-    width: 8.2rem;
-    height: 100%;
-    min-height: 8.6rem;
+    width: 8.5rem;
+    height: 6rem;
     background: radial-gradient(70% 70% at 50% 55%, rgb(36 70 90 / 55%), transparent 75%);
   }
   .module-text {
@@ -1121,9 +945,7 @@
     gap: 0.5rem;
   }
   .module-name {
-    font-size: 1.05rem;
-    font-weight: 700;
-    line-height: 1.1;
+    font-weight: 650;
   }
   .module-tag {
     color: #a78bfa;
@@ -1165,11 +987,10 @@
     font-weight: 650;
   }
   .empty-steps {
+    display: grid;
+    gap: 0.3rem;
+    margin: 0;
     padding-left: 1.2rem;
-    list-style: decimal;
-  }
-  .empty-steps li + li {
-    margin-top: 0.3rem;
   }
   .versus {
     margin: 0;
@@ -1183,16 +1004,14 @@
   .item-detail,
   .empty-steps {
     margin: 0;
-    color: #a9b8cc;
-    font-family: var(--font-sans);
+    color: #94a3b8;
     font-size: 0.8rem;
-    line-height: 1.4;
+    line-height: 1.45;
   }
   .item-title {
     margin: 0;
-    font-size: 1.35rem;
-    font-weight: 700;
-    line-height: 1.1;
+    font-size: 1.1rem;
+    font-weight: 650;
   }
   .item-list {
     display: grid;
@@ -1200,9 +1019,6 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .doors {
-      display: none;
-    }
     .module-card {
       transition: none;
     }
@@ -1228,45 +1044,20 @@
       overflow: hidden;
     }
     /* Named areas are a desktop grid: here every row is placed in order. */
-    .hangar-stage::after,
-    .hangar-bar::before {
-      content: none;
-    }
-    /* The tabs and Close share one row; the name and note take a line under them. */
     .hangar-bar {
       grid-area: auto;
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) auto;
-      gap: 0.2rem 0.5rem;
-    }
-    .hangar-title {
-      order: 3;
-      grid-column: 1 / -1;
-      display: flex;
-      align-items: baseline;
       gap: 0.5rem;
     }
-    :global(.hangar-heading) {
-      font-size: 0.8rem;
-      letter-spacing: 0.14em;
-    }
-    :global(.hangar-note) {
-      font-size: 0.75rem;
-      line-height: 1.2;
-    }
     .hangar-tabs {
+      order: 3;
+      width: 100%;
       margin: 0;
+      overflow-x: auto;
     }
     .tab {
-      flex: 1 1 auto;
-      padding: 0 0.15rem;
-      font-size: 0.78rem;
-      letter-spacing: 0.02em;
-    }
-    .hangar-bar :global(.hangar-close) {
-      padding-inline: 0.6rem;
-      font-size: 0.74rem;
-      letter-spacing: 0.04em;
+      flex: 1;
+      padding: 0 0.5rem;
+      letter-spacing: 0.08em;
     }
     .turn {
       display: none;
@@ -1274,7 +1065,7 @@
     .hangar-stage {
       position: relative;
       inset: auto;
-      height: min(45dvh, 25rem);
+      height: min(43dvh, 23rem);
       margin-inline: calc(-1 * max(1rem, env(safe-area-inset-left)));
     }
     .hangar-sheet {
@@ -1302,22 +1093,36 @@
      */
     .refit {
       order: -2;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: stretch;
+    }
+    .refit-head {
+      grid-column: 2;
+      grid-row: 1;
+    }
+    .refit-head .panel-label {
+      display: none;
     }
     .refit-head .action {
       height: 100%;
       width: 5rem;
-      min-width: 0;
       padding: 0 0.4rem;
-      font-size: 0.76rem;
-      letter-spacing: 0.04em;
-      line-height: 1.15;
+      font-size: 0.62rem;
+      letter-spacing: 0.08em;
       white-space: normal;
     }
     .slots {
+      grid-column: 1;
+      grid-row: 1;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
       gap: 0.25rem;
     }
+    .slots li {
+      display: grid;
+    }
     .slot {
-      align-items: center;
+      flex-direction: column;
+      justify-content: center;
       gap: 0.15rem;
       min-height: 3.1rem;
       padding: 0.3rem 0.2rem;
@@ -1326,16 +1131,14 @@
       text-align: center;
     }
     .slot .slot-label {
-      font-size: 0.69rem;
-      letter-spacing: 0;
-      line-height: 1.1;
-      text-transform: none;
+      font-size: 0.55rem;
+      letter-spacing: 0.04em;
     }
     .slot .slot-module {
       overflow: hidden;
       max-width: 100%;
-      font-size: 0.78rem;
-      line-height: 1.1;
+      font-size: 0.68rem;
+      line-height: 1.15;
     }
     .slot.is-lit,
     .slot[aria-pressed='true'] {
@@ -1351,39 +1154,6 @@
     .module-card .module-role {
       display: none;
     }
-    /*
-     * Every system on one phone screen, under the ship: the bars name themselves, so the
-     * heading goes, and each figure stands beside its name.
-     */
-    .systems .panel-label,
-    .items .panel-label {
-      display: none;
-    }
-    .systems :global(.stat-bars) {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 0.5rem 1rem;
-    }
-    .panel:not(.modules) :global(.stat) {
-      grid-template-columns: minmax(0, 1fr) auto;
-      align-items: baseline;
-    }
-    .panel:not(.modules) :global(.stat dt) {
-      font-size: 0.75rem;
-      letter-spacing: 0;
-      text-transform: none;
-    }
-    .panel:not(.modules) :global(.stat dd) {
-      display: contents;
-    }
-    .panel:not(.modules) :global(.stat .value strong) {
-      font-size: 1rem;
-    }
-    .panel:not(.modules) :global(.stat .unit) {
-      font-size: 0.75rem;
-    }
-    .panel:not(.modules) :global(.stat .track) {
-      grid-column: 1 / -1;
-    }
     .systems.is-behind {
       display: none;
     }
@@ -1395,42 +1165,25 @@
       display: grid;
     }
     .module-card {
-      position: relative;
       grid-template-columns: minmax(0, 1fr);
-      grid-template-rows: none;
-      align-content: start;
       grid-template-areas: 'render' 'text' 'stats';
       gap: 0.35rem;
       padding: 0.4rem 0.45rem 0.5rem;
     }
     .module-render {
       width: 100%;
-      height: 4.6rem;
-      min-height: 0;
+      height: 3.9rem;
     }
-    /* Two lines for every name, so the stats under them line up from card to card. */
+    .module-head {
+      flex-direction: column-reverse;
+      gap: 0.1rem;
+    }
     .module-name {
-      min-height: 2.2em;
-      font-size: 0.84rem;
-      line-height: 1.1;
+      font-size: 0.74rem;
+      line-height: 1.15;
     }
-    /*
-     * A lit chip on the picture marks the fitted module, so the stats keep the height a line of
-     * its own took; the other cards are plainly the ones to tap.
-     */
     .module-tag {
-      display: none;
-    }
-    .is-equipped .module-tag {
-      position: absolute;
-      top: 0;
-      left: 0;
-      display: block;
-      padding: 0.1rem 0.4rem;
-      background: #5eead4;
-      color: #04121a;
-      font-size: 0.69rem;
-      letter-spacing: 0.04em;
+      font-size: 0.56rem;
     }
     /* Inventory: the chosen item reads first, right under its model; the rows become a rail. */
     .detail {
@@ -1458,37 +1211,11 @@
       height: 3.6rem;
     }
     .item-row .item-name {
-      font-size: 0.86rem;
+      font-size: 0.76rem;
     }
     .item-row .item-state {
-      font-size: 0.69rem;
-      letter-spacing: 0.02em;
-    }
-  }
-
-  /* A phone on its side: the stage keeps the left half and the sheet scrolls beside it. */
-  @media (max-height: 520px) and (min-width: 600px) {
-    .hangar,
-    .hangar[data-tab='equipment'],
-    .hangar[data-tab='satellites'],
-    .hangar[data-tab='cargo'] {
-      grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
-      grid-template-rows: auto minmax(0, 1fr);
-    }
-    .hangar-bar {
-      grid-column: 1 / -1;
-      grid-template-columns: auto minmax(0, 1fr) auto;
-    }
-    .hangar-title {
-      order: 0;
-      grid-column: auto;
-    }
-    .hangar-title :global(.hangar-note) {
-      display: none;
-    }
-    .hangar-stage {
-      height: auto;
-      margin-inline: calc(-1 * max(1rem, env(safe-area-inset-left))) 0;
+      font-size: 0.56rem;
+      letter-spacing: 0.06em;
     }
   }
 </style>

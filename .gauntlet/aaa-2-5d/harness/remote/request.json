@@ -4,22 +4,23 @@
     {
       "id": "play",
       "runner": "ubuntu-24.04",
-      "minutes": 15
+      "minutes": 30
     }
   ],
-  "port": 4580,
+  "port": 4460,
   "stackArgs": [],
-  "command": "'bash' 'both.sh'",
-  "askedAt": 1798055149715,
+  "command": "'bash' 'run.sh'",
+  "askedAt": 1798055149699,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p16r5",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/critic-p2r5",
     "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/p16r5",
-      "/tmp/claude-0/s/855914813762/scratchpad/p16r5/gl"
+      "/tmp/claude-0/s/855914813762/scratchpad/critic-p2r5",
+      "/tmp/claude-0/s/855914813762/scratchpad/critic-p2r5/live-desktop-scout",
+      "/tmp/claude-0/s/855914813762/scratchpad/critic-p2r5/live-phone-hauler"
     ],
     "links": [
       [
-        "/home/user/wt-p16-hangar",
+        "/home/user/wt-p2-ships",
         "."
       ],
       [
@@ -32,5 +33,5 @@
       ]
     ]
   },
-  "target": "3ea241d5d07c8c7f51875d627913327c195cdfc5"
+  "target": "b5b20b3d2a1e7d1f36399c7d1481e9d6588eb23e"
 }

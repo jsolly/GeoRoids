@@ -4,17 +4,11 @@
  * pointer (a hand cursor on parts, the grab cursor off them), selects one on
  * a click, voices the refit (feel.md, "Hangar exploded view"), and paints the
  * callouts on a transparent 2D layer above the stage (art canon, "HUD layer":
- * text never goes through the GL canvas). Each callout stands against the part
- * it names, on the side that covers least of the ship.
+ * text never goes through the GL canvas). Callouts stand in rows the camera
+ * keeps clear of the model, so a name never covers what it names.
  */
 
-import {
-  type LoadoutSlot,
-  type ShipLoadout,
-  type ShipModuleId,
-  shipModule,
-  withModule,
-} from '../../../shared/loadout';
+import { type LoadoutSlot, type ShipLoadout, shipModule } from '../../../shared/loadout';
 import type { HaulerUtilityId, ShipKitId } from '../../../shared-types';
 import type { CueId } from '../../audio/cues';
 import { type LoopVoice, playCue, soundEngine } from '../../audio/soundEngine';
@@ -27,7 +21,6 @@ import {
   buildItemModel,
   type HangarItemModel,
   type HangarModel,
-  mountOf,
   STAGE_FLOOR_Z,
   type StagePart,
 } from './hangarModel';
@@ -37,10 +30,9 @@ import {
   pickPart,
   projectModelPoint,
   type StageEvent,
-  type StageView,
 } from './hangarStage';
 import type { OcclusionGrid } from './hero/occlusion';
-import { stageBay, stageTurntable } from './hero/stageSet';
+import { stageBay, stagePedestal } from './hero/stageSet';
 
 export const SLOT_LABEL: Readonly<Record<LoadoutSlot, string>> = {
   hull: 'Hull plating',
@@ -58,8 +50,6 @@ interface HangarStageEvents {
   /** The player clicked a module (or empty space, `null`). */
   select(slot: LoadoutSlot | null): void;
   hover(slot: LoadoutSlot | null): void;
-  /** The first picture is up. */
-  ready(): void;
   /** Every module seated after a reassembly. */
   seated(): void;
 }
@@ -80,51 +70,21 @@ function cssColor(color: Readonly<Rgb>, alpha = 1): string {
   return `rgba(${Math.round(color[0] * 255)},${Math.round(color[1] * 255)},${Math.round(color[2] * 255)},${alpha})`;
 }
 
-/** The HUD's own face, so the stage's plates and the panels are one hand. */
-const DISPLAY_FONT = '"Chakra Petch", system-ui, sans-serif';
+const DISPLAY_FONT = 'Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
 /** A drag shorter than this many pixels is a click. */
 const CLICK_SLOP = 6;
 /** The bay's room tone under the hangar, as a loop level. */
-const HUM_LEVEL = 0.1;
+const HUM_LEVEL = 0.4;
 /** How far the score steps back while the hangar is open, dB, so the refit's own sounds lead. */
-const SCORE_DEPTH_DB = 7;
+const SCORE_DEPTH_DB = 10;
 const HUM_RETRY_MS = 500;
-/** Callout plates: text sizes, spacing, and how firmly one keeps its side of its part. */
-const TAG = {
-  large: { label: 11, name: 16, height: 46, pad: 13 },
-  small: { label: 11, name: 13, height: 38, pad: 9 },
-  /** On a phone's open ship: the module alone, as the strip right below names its mount. */
-  short: { label: 0, name: 12, height: 23, pad: 8 },
-  gap: 10,
-  inset: 6,
-  keep: 0.45,
-  easeMs: 90,
-  /** Room the camera leaves round the open ship for the plates. */
-  margin: { x: 46, y: 34 },
-} as const;
+/** Callout plates: their size, the gap between them and their inset from the clear rect. */
+const CALLOUT = { width: 156, height: 38, gap: 10, inset: 10 } as const;
 /** The page's accents, as the callouts use them. */
 const LIT: Rgb = [0.37, 0.92, 0.83];
-const QUIET: Rgb = [0.72, 0.79, 0.88];
+const QUIET: Rgb = [0.58, 0.64, 0.72];
 /** Frame intervals watched before the stage gives up pixels for smoothness, and the pace it holds. */
-const PACE = {
-  window: 24,
-  /** A slow machine is judged by the clock instead, once this many ms and frames have passed. */
-  windowMs: 1500,
-  fewest: 4,
-  slowMs: 30,
-  step: 0.82,
-  /** Slower than this, a move is drawn at `briskShare` density so it reads as motion; the still ship is not. */
-  crawlMs: 70,
-  briskShare: 0.55,
-  /** The most one frame may advance the stage's clock. */
-  stepMs: 140,
-} as const;
-
-/**
- * The stage's size in pixels: the most it draws, and the least it is eased down
- * to. A phone's short stage stays sharp at a share of a desktop's cost.
- */
-const PIXELS = { most: 5_200_000, least: 1_000_000, density: 3 } as const;
+const PACE = { window: 24, slowMs: 30, step: 0.82 } as const;
 
 interface Rect {
   readonly x: number;
@@ -133,50 +93,22 @@ interface Rect {
   readonly height: number;
 }
 
-interface Tag {
-  readonly slot: LoadoutSlot;
-  /** The part's centre and bounds, on screen. */
-  readonly x: number;
-  readonly y: number;
-  readonly box: Rect;
-  readonly lit: boolean;
-  readonly name: string;
-  readonly label: string;
-  readonly look: (typeof TAG)['large' | 'small' | 'short'];
-  /** Whether a line runs from the plate to its part. */
-  readonly led: boolean;
-  plate: Rect;
+interface Callout {
+  slot: LoadoutSlot;
+  /** The part, on screen. */
+  x: number;
+  y: number;
+  lit: boolean;
+  name: string;
+  /** The plate. */
+  left: number;
+  top: number;
+  width: number;
 }
 
-function clamp(value: number, low: number, high: number): number {
-  return Math.max(low, Math.min(high, value));
-}
-
-function contains(rect: Rect, x: number, y: number): boolean {
-  return x >= rect.x && x <= rect.x + rect.width && y >= rect.y && y <= rect.y + rect.height;
-}
-
-/** The area two rects share, `apart` pixels of air counting as touching. */
-function overlap(a: Rect, b: Rect, apart: number): number {
-  const across = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x) + apart;
-  const down = Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y) + apart;
-  return Math.max(0, across) * Math.max(0, down);
-}
-
-/** A part's bounds on screen, or null while any of it is behind the camera or it is folded away. */
-function screenBox(view: StageView, model: Float32Array, part: StagePart): Rect | null {
-  const p = { x: 0, y: 0, depth: 0 };
-  let [left, top, right, bottom] = [Infinity, Infinity, -Infinity, -Infinity];
-  for (const corner of part.corners) {
-    if (!projectModelPoint(view, model, ...corner, p)) {
-      return null;
-    }
-    left = Math.min(left, p.x);
-    right = Math.max(right, p.x);
-    top = Math.min(top, p.y);
-    bottom = Math.max(bottom, p.y);
-  }
-  return right - left < 4 ? null : { x: left, y: top, width: right - left, height: bottom - top };
+/** The module slot a part fills, or null for the fixed hull. */
+function moduleSlot(part: StagePart | undefined): LoadoutSlot | null {
+  return part && part.slot !== 'core' && part.slot !== 'tool' ? part.slot : null;
 }
 
 export class HangarStageController {
@@ -195,21 +127,10 @@ export class HangarStageController {
   private model: HangarModel | null = null;
   private uploaded: readonly StagePart[] | null = null;
   private clear: Rect | null = null;
-  /** Where each callout stands, from its part. */
-  private readonly plates = new Map<LoadoutSlot, { side: string; x: number; y: number }>();
-  private shown = false;
   private lastFrameAt = 0;
-  /**
-   * The stage's own clock, ms. It follows the page's, but one frame moves it
-   * by at most `PACE.stepMs`, so on a machine that draws a few frames a second
-   * a module still flies in rather than jumping to its seat.
-   */
-  private stageTime = 0;
   private readonly paces: number[] = [];
-  private paceFrom = 0;
-  private crawling = false;
-  /** Share of the full density drawn, eased down on a machine that cannot hold the pace. */
-  private share = 1;
+  /** Device pixels per CSS pixel the stage draws, eased down on a machine that cannot hold the pace. */
+  private density = Math.min(window.devicePixelRatio || 1, 2);
   readonly backend: 'webgl2' | 'canvas';
 
   constructor(
@@ -263,7 +184,7 @@ export class HangarStageController {
   show(subject: HangarSubject): void {
     const previous = this.subject;
     this.subject = subject;
-    const now = this.stageTime;
+    const now = performance.now();
     let look = HANGAR_LOOK;
     if (subject.kind === 'ship') {
       this.model = buildHangarModel(subject.kitId, subject.loadout, subject.utility);
@@ -273,16 +194,20 @@ export class HangarStageController {
         previous.kitId !== subject.kitId ||
         previous.utility !== subject.utility
       ) {
-        this.enter(previous === null);
+        this.stage.clear();
       }
     } else {
       this.model = buildItemModel(subject.model);
       look = { ...HANGAR_LOOK, identity: subject.identity };
       this.grid = { metres: 1, spacing: 1 / 3 };
-      this.enter(previous === null);
+      this.stage.clear();
     }
     this.renderer.setStage({
-      ...stageTurntable(subject.kind === 'ship' ? subject.kitId : 'item', STAGE_FLOOR_Z, this.grid),
+      pedestal: stagePedestal(
+        subject.kind === 'ship' ? subject.kitId : 'item',
+        STAGE_FLOOR_Z,
+        this.grid
+      ),
       bay: stageBay(STAGE_FLOOR_Z),
     });
     this.renderer.setLook(look);
@@ -293,29 +218,13 @@ export class HangarStageController {
     }
   }
 
-  /** Bring a different subject onto the stage; the hangar opening gets the full shot. */
-  private enter(opening: boolean): void {
-    this.stage.clear();
-    this.stage.arrive(opening ? 1 : 0.4);
-  }
-
   setExploded(exploded: boolean): void {
-    this.stage.setExploded(exploded, this.stageTime);
+    this.stage.setExploded(exploded, performance.now());
   }
 
   /** The selected module: lit, lifted, turned toward the camera and framed. */
   select(slot: LoadoutSlot | null): void {
     this.stage.select(slot);
-  }
-
-  /** Hold a module up on its mount to compare it with what is fitted, or null to put that back. */
-  compare(id: ShipModuleId | null): void {
-    const { subject } = this;
-    this.stage.compare(
-      subject?.kind === 'ship' && id !== null
-        ? buildHangarModel(subject.kitId, withModule(subject.loadout, id), subject.utility)
-        : null
-    );
   }
 
   /** Light a module from outside the stage (its row in the list under the pointer). */
@@ -329,25 +238,23 @@ export class HangarStageController {
   }
 
   /**
-   * Where the camera frames the model: the clear rect, less a margin for the
-   * callouts while the whole ship is open.
+   * Where the camera frames the model: the clear rect less the rows the
+   * callouts stand in while the refit is open, so plates never cover the ship.
    */
   private frameRect(clear: Rect): Rect {
-    if (!this.stage.exploded || this.stage.selectedSlot !== null || clear.width < 560) {
+    if (!this.stage.exploded) {
       return clear;
     }
-    const { x, y } = TAG.margin;
-    return {
-      x: clear.x + x,
-      y: clear.y + y,
-      width: Math.max(1, clear.width - x * 2),
-      height: Math.max(1, clear.height - y * 2),
-    };
+    const row = CALLOUT.height + CALLOUT.inset;
+    if (this.stage.selectedSlot !== null) {
+      return { ...clear, y: clear.y + row, height: Math.max(1, clear.height - row) };
+    }
+    return { ...clear, y: clear.y + row, height: Math.max(1, clear.height - row * 2) };
   }
 
   /** Turn the model by a keyboard or button nudge. */
   turn(radians: number): void {
-    this.stage.turn(radians / 0.009, 0, this.stageTime);
+    this.stage.turn(radians / 0.009, 0, performance.now());
   }
 
   private local(event: PointerEvent): { x: number; y: number } {
@@ -374,7 +281,7 @@ export class HangarStageController {
     if (drag.moved > CLICK_SLOP) {
       this.host.style.cursor = 'grabbing';
       this.setHovered(null);
-      this.stage.turn(dx, dy, this.stageTime);
+      this.stage.turn(dx, dy, performance.now());
     }
   }
 
@@ -397,7 +304,7 @@ export class HangarStageController {
   /** The module slot under a point on the stage, or null over the hull or empty space. */
   private slotAt(x: number, y: number): LoadoutSlot | null {
     const index = this.pick(x, y);
-    return mountOf(index === null ? undefined : this.stage.parts[index]);
+    return moduleSlot(index === null ? undefined : this.stage.parts[index]);
   }
 
   private pick(x: number, y: number): number | null {
@@ -411,7 +318,7 @@ export class HangarStageController {
     }
     const before = this.stage.hovered === null ? null : this.stage.parts[this.stage.hovered]?.slot;
     this.stage.hovered = index;
-    const slot = mountOf(index === null ? undefined : this.stage.parts[index]);
+    const slot = moduleSlot(index === null ? undefined : this.stage.parts[index]);
     if (!this.dragging) {
       this.host.style.cursor = slot === null ? 'grab' : 'pointer';
     }
@@ -427,8 +334,7 @@ export class HangarStageController {
       unlatch: 'hangar-unlatch',
       dock: 'hangar-unlatch',
       servo: 'hangar-seat',
-      ignite: 'hangar-ignite',
-      seat: event.kind === 'seat' && event.last ? 'hangar-lock' : 'ui-tick',
+      seat: event.kind === 'seat' && event.last ? null : 'ui-tick',
     };
     const cue = cues[event.kind];
     if (cue) {
@@ -452,17 +358,13 @@ export class HangarStageController {
     this.hum?.set(HUM_LEVEL, 1, 9000, 0.6);
   }
 
-  private frame(page: number): void {
+  private frame(now: number): void {
     this.frameHandle = requestAnimationFrame((next) => this.frame(next));
-    this.keepHum(page);
+    this.keepHum(now);
     const width = Math.max(1, this.host.clientWidth);
     const height = Math.max(1, this.host.clientHeight);
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const took = Math.max(0, page - this.lastFrameAt);
-    const step = Math.min(PACE.stepMs, took);
-    const now = this.stageTime + step;
-    this.stageTime = now;
-    this.keepPace(page);
+    this.keepPace(now);
     if (this.pointer && !this.dragging && this.subject?.kind === 'ship') {
       const index = this.pick(this.pointer.x, this.pointer.y);
       const part = index === null ? undefined : this.stage.parts[index];
@@ -472,61 +374,37 @@ export class HangarStageController {
     this.stage.focus = this.frameRect(clear);
     const frame = this.stage.frame(now, width, height);
     this.lastFrame = frame;
-    for (const event of this.stage.drain(now, took > 0 ? step / took : 1)) {
+    for (const event of this.stage.drain(now)) {
       this.voice(event);
     }
     if (this.model && this.uploaded !== this.stage.parts) {
       this.uploaded = this.stage.parts;
       this.renderer.setParts(this.stage.parts, this.model.whole);
     }
-    this.renderer.draw(frame, this.density(width, height, now), this.grid.spacing);
-    this.drawLabels(frame, clear, width, height, dpr, step);
-    if (!this.shown && this.model) {
-      this.shown = true;
-      this.events.ready();
-    }
-    // What a recording waits on, so it never shoots a half-finished move.
-    const motion = this.stage.atRest(now) ? 'still' : 'moving';
-    if (this.host.dataset['motion'] !== motion) {
-      this.host.dataset['motion'] = motion;
-    }
-  }
-
-  /** Device pixels per CSS pixel this frame. */
-  private density(width: number, height: number, now: number): number {
-    const holding = (pixels: number) => Math.max(1, Math.sqrt(pixels / (width * height)));
-    const device = window.devicePixelRatio || 1;
-    const full = Math.min(device, PIXELS.density, holding(PIXELS.most));
-    const least = Math.min(full, holding(PIXELS.least));
-    const density = Math.max(least, full * this.share);
-    return this.crawling && this.stage.moving(now) ? least * PACE.briskShare : density;
+    this.renderer.draw(frame, this.density, this.grid.spacing);
+    this.drawLabels(frame, clear, width, height, dpr);
   }
 
   /**
    * Trade pixels for smoothness: when the middle frame of the last window is
-   * slow the WebGL stage draws fewer device pixels, never under `PIXELS.least`
-   * except while parts move on a machine that would otherwise show the move as
-   * two or three stills. The Canvas twin holds its own pixel budget.
+   * slow the WebGL stage draws fewer device pixels, never under one per CSS
+   * pixel. The Canvas twin holds its own pixel budget.
    */
   private keepPace(now: number): void {
     const took = now - this.lastFrameAt;
     this.lastFrameAt = now;
-    if (this.backend !== 'webgl2' || this.stage.moving(this.stageTime)) {
+    if (this.backend !== 'webgl2' || this.density <= 1) {
       return;
     }
     this.paces.push(took);
-    const count = this.paces.length;
-    if (count < PACE.window && (count < PACE.fewest || now - this.paceFrom < PACE.windowMs)) {
+    if (this.paces.length < PACE.window) {
       return;
     }
     this.paces.sort((a, b) => a - b);
-    const median = this.paces[count >> 1] as number;
-    if (median > PACE.slowMs) {
-      this.share *= PACE.step;
+    if ((this.paces[PACE.window >> 1] as number) > PACE.slowMs) {
+      this.density = Math.max(1, this.density * PACE.step);
     }
-    this.crawling = median > PACE.crawlMs;
     this.paces.length = 0;
-    this.paceFrom = now;
   }
 
   private drawLabels(
@@ -534,8 +412,7 @@ export class HangarStageController {
     clear: Rect,
     width: number,
     height: number,
-    dpr: number,
-    step: number
+    dpr: number
   ): void {
     const ctx = this.overlay;
     const canvas = ctx.canvas;
@@ -545,206 +422,119 @@ export class HangarStageController {
     }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, width, height);
-    if (this.subject?.kind !== 'ship') {
-      return;
-    }
-    const { tags, bodies } = this.tags(frame, clear);
-    for (const slot of this.plates.keys()) {
-      if (!tags.some((tag) => tag.slot === slot)) {
-        this.plates.delete(slot);
+    if (this.subject?.kind === 'ship') {
+      const callouts = this.callouts(frame);
+      this.placeCallouts(callouts, clear);
+      for (const callout of callouts) {
+        this.drawCallout(callout);
       }
-    }
-    this.placeTags(tags, bodies, clear, step);
-    for (const tag of tags) {
-      this.drawTag(tag);
     }
   }
 
   /**
-   * One tag per module, on the part of it nearest the viewer: all of them while
-   * the whole ship is open, only the module in hand while one is selected or
-   * hovered on the seated ship. A module held up for comparison takes the name.
+   * One callout per module: all of them while the whole ship is open, only the
+   * module in hand while one is selected or hovered on the seated ship.
    */
-  private tags(
-    { view, poses }: HangarFrame,
-    clear: Rect
-  ): { tags: Tag[]; bodies: readonly Rect[] } {
+  private callouts({ view, poses }: HangarFrame): Callout[] {
     const { exploded, selectedSlot, hovered, hoverSlot, parts } = this.stage;
-    const hoveredSlot = mountOf(hovered === null ? undefined : parts[hovered]);
-    const nearest = new Map<LoadoutSlot, Tag & { depth: number }>();
-    const bodies: Rect[] = [];
+    const hoveredSlot = moduleSlot(hovered === null ? undefined : parts[hovered]);
+    const seen = new Set<LoadoutSlot>();
+    const callouts: Callout[] = [];
     const p = { x: 0, y: 0, depth: 0 };
-    const small = clear.width < 560;
+    // The model's own parts come first, so a part leaving in a swap never takes the name.
     for (const [index, part] of parts.entries()) {
+      const slot = moduleSlot(part);
       const pose = poses[index];
-      if (!pose || part.slot === 'drone') {
+      if (slot === null || part.moduleId === null || !pose || seen.has(slot)) {
         continue;
       }
-      const box = screenBox(view, pose.model, part);
-      if (box) {
-        bodies.push(box);
-      }
-      const slot = mountOf(part);
-      if (slot === null || part.moduleId === null || !box) {
-        continue;
-      }
+      seen.add(slot);
       const lit = hoveredSlot === slot || hoverSlot === slot || selectedSlot === slot;
       if (
         ((!exploded || selectedSlot !== null) && !lit) ||
-        !projectModelPoint(view, pose.model, ...part.anchor, p) ||
-        !contains(clear, p.x, p.y) ||
-        p.depth >= (nearest.get(slot)?.depth ?? Infinity)
+        !projectModelPoint(view, pose.model, ...part.anchor, p)
       ) {
         continue;
       }
-      const candidate = this.stage.comparing(slot);
-      const name = shipModule(candidate?.moduleId ?? part.moduleId).name;
-      const label = `${SLOT_LABEL[slot]}${candidate ? ' · preview' : ''}`.toUpperCase();
-      nearest.set(slot, {
+      callouts.push({
         slot,
         x: p.x,
         y: p.y,
-        depth: p.depth,
         lit,
-        name,
-        label,
-        box,
-        look: small ? (selectedSlot === null ? TAG.short : TAG.small) : TAG.large,
-        // The module in hand fills the view: its name needs no line to it.
-        led: selectedSlot === null,
-        plate: box,
+        name: shipModule(part.moduleId).name,
+        left: 0,
+        top: 0,
+        width: CALLOUT.width,
       });
     }
-    return { tags: [...nearest.values()], bodies };
+    return callouts;
   }
 
-  /**
-   * Stand each plate against its own part, on whichever side covers the least
-   * of the ship and of the other plates. A plate keeps its side until another
-   * is clearly better, and eases to a new place rather than jumping there.
-   */
-  private placeTags(tags: Tag[], bodies: readonly Rect[], clear: Rect, step: number): void {
-    const ctx = this.overlay;
-    const placed: Rect[] = [];
-    tags.sort((a, b) => a.y - b.y);
-    for (const tag of tags) {
-      const { look, box } = tag;
-      ctx.font = `700 ${look.label}px ${DISPLAY_FONT}`;
-      const labelWidth = look.label > 0 ? ctx.measureText(tag.label).width : 0;
-      ctx.font = `650 ${look.name}px ${DISPLAY_FONT}`;
-      const width = Math.ceil(Math.max(labelWidth, ctx.measureText(tag.name).width)) + look.pad * 2;
-      const { height } = look;
-      const known = this.plates.get(tag.slot);
-      const [midX, midY] = [box.x + box.width / 2, box.y + box.height / 2];
-      const spots: { side: string; x: number; y: number }[] = [];
-      for (const [k, shift] of [0, -0.5, 0.5].entries()) {
-        const x = midX - width / 2 + shift * box.width;
-        const y = midY - height / 2 + shift * box.height;
-        spots.push(
-          { side: `over${k}`, x, y: box.y - TAG.gap - height },
-          { side: `under${k}`, x, y: box.y + box.height + TAG.gap },
-          { side: `left${k}`, x: box.x - TAG.gap - width, y },
-          { side: `right${k}`, x: box.x + box.width + TAG.gap, y }
+  /** Stand the plates in two rows, over and under the model, each nearest its own part. */
+  private placeCallouts(callouts: Callout[], clear: Rect): void {
+    const { inset, gap, height } = CALLOUT;
+    const byY = [...callouts].sort((a, b) => a.y - b.y);
+    const half = Math.ceil(byY.length / 2);
+    for (const [row, plates] of [byY.slice(0, half), byY.slice(half)].entries()) {
+      plates.sort((a, b) => a.x - b.x);
+      const width = Math.min(
+        CALLOUT.width,
+        (clear.width - inset * 2 - gap * (plates.length - 1)) / plates.length
+      );
+      // Each plate stands over its part; the row slides to keep plates apart and inside.
+      let next = clear.x + inset;
+      for (const [index, callout] of plates.entries()) {
+        const after = (plates.length - 1 - index) * (width + gap);
+        callout.width = width;
+        callout.left = Math.min(
+          clear.x + clear.width - inset - width - after,
+          Math.max(next, callout.x - width / 2)
         );
+        callout.top = row === 0 ? clear.y + inset / 2 : clear.y + clear.height - inset / 2 - height;
+        next = callout.left + width + gap;
       }
-      let best: { side: string; x: number; y: number } | null = null;
-      let least = Infinity;
-      for (const [rank, spot] of spots.entries()) {
-        const x = clamp(spot.x, clear.x + TAG.inset, clear.x + clear.width - TAG.inset - width);
-        const y = clamp(spot.y, clear.y + TAG.inset, clear.y + clear.height - TAG.inset - height);
-        const plate = { x, y, width, height };
-        const area = width * height;
-        const cost =
-          bodies.reduce((sum, body) => sum + overlap(plate, body, 0), 0) / area +
-          (placed.reduce((sum, other) => sum + overlap(plate, other, TAG.gap), 0) / area) * 8 +
-          (Math.hypot(x + width / 2 - tag.x, y + height / 2 - tag.y) / width) * 0.35 +
-          rank * 0.01 -
-          (known?.side === spot.side ? TAG.keep : 0);
-        if (cost < least) {
-          least = cost;
-          best = { side: spot.side, x, y };
-        }
-      }
-      if (!best) {
-        continue;
-      }
-      // Held relative to the part, so a plate rides with it and only a change of side slides.
-      const goal = { x: best.x - tag.x, y: best.y - tag.y };
-      const ease = known && !reducedMotion() ? 1 - Math.exp(-step / TAG.easeMs) : 1;
-      const from = known ?? goal;
-      const at = {
-        side: best.side,
-        x: from.x + (goal.x - from.x) * ease,
-        y: from.y + (goal.y - from.y) * ease,
-      };
-      this.plates.set(tag.slot, at);
-      tag.plate = { x: tag.x + at.x, y: tag.y + at.y, width, height };
-      placed.push({ x: best.x, y: best.y, width, height });
     }
   }
 
-  /** A dark plate with a lit edge, and a short leader to the part it names. */
-  private drawTag({ x, y, lit, name, label, look, led, plate }: Tag): void {
+  /** A dark plate, its lit edge toward the model, and an elbowed leader to the part it names. */
+  private drawCallout(callout: Callout): void {
     const ctx = this.overlay;
+    const { x, y, left, top, width, lit } = callout;
+    const { height } = CALLOUT;
     const color = lit ? LIT : QUIET;
-    if (led) {
-      this.drawLeader(x, y, plate, lit, color);
-    }
-    // The panels' own cut: a bevelled corner and a lit rim.
-    const cut = 7;
-    ctx.beginPath();
-    ctx.moveTo(plate.x + cut, plate.y);
-    ctx.lineTo(plate.x + plate.width, plate.y);
-    ctx.lineTo(plate.x + plate.width, plate.y + plate.height - cut);
-    ctx.lineTo(plate.x + plate.width - cut, plate.y + plate.height);
-    ctx.lineTo(plate.x, plate.y + plate.height);
-    ctx.lineTo(plate.x, plate.y + cut);
-    ctx.closePath();
-    ctx.fillStyle = lit ? 'rgba(8,30,38,0.95)' : 'rgba(8,14,28,0.92)';
-    ctx.fill();
-    ctx.strokeStyle = cssColor(color, lit ? 0.95 : 0.5);
+    const under = y > top;
+    const foot = under ? top + height : top;
+    const joinX = Math.max(left + 12, Math.min(left + width - 12, x));
+    const elbow = foot + (under ? 1 : -1) * Math.min(12, Math.abs(y - foot) / 2);
+    ctx.strokeStyle = cssColor(color, lit ? 0.95 : 0.6);
     ctx.lineWidth = lit ? 1.5 : 1;
+    ctx.beginPath();
+    ctx.moveTo(joinX, foot);
+    ctx.lineTo(joinX, elbow);
+    ctx.lineTo(x, y);
     ctx.stroke();
-    ctx.fillStyle = cssColor(color);
-    ctx.fillRect(plate.x, plate.y + cut, 3, plate.height - cut);
+    ctx.strokeStyle = 'rgba(2,6,16,0.8)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(x, y, lit ? 5 : 4, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = cssColor(color, 0.95);
+    ctx.beginPath();
+    ctx.arc(x, y, lit ? 4 : 3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = lit ? 'rgba(8,24,32,0.9)' : 'rgba(6,10,22,0.82)';
+    ctx.fillRect(left, top, width, height);
+    ctx.fillStyle = cssColor(color, lit ? 1 : 0.55);
+    ctx.fillRect(left, under ? top + height - 2 : top, width, 2);
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'left';
-    const textX = plate.x + look.pad;
-    if (look.label > 0) {
-      ctx.font = `700 ${look.label}px ${DISPLAY_FONT}`;
-      ctx.fillStyle = cssColor(color);
-      ctx.fillText(label, textX, plate.y + look.height * 0.3);
-    }
-    ctx.font = `650 ${look.name}px ${DISPLAY_FONT}`;
-    ctx.fillStyle = '#F8FAFC';
-    ctx.fillText(name, textX, plate.y + look.height * (look.label > 0 ? 0.68 : 0.53));
-  }
-
-  /** The line from a plate to the dot on its part, dark-edged so it reads over any paint. */
-  private drawLeader(x: number, y: number, plate: Rect, lit: boolean, color: Rgb): void {
-    const ctx = this.overlay;
-    const joinX = clamp(x, plate.x + 8, plate.x + plate.width - 8);
-    const joinY = clamp(y, plate.y, plate.y + plate.height);
-    for (const [ink, wide] of [
-      ['rgba(2,6,16,0.75)', lit ? 5 : 4],
-      [cssColor(color, 0.95), lit ? 2 : 1.5],
-    ] as const) {
-      ctx.strokeStyle = ink;
-      ctx.lineWidth = wide;
-      ctx.beginPath();
-      ctx.moveTo(joinX, joinY);
-      ctx.lineTo(x, y);
-      ctx.stroke();
-    }
-    for (const [ink, radius] of [
-      ['rgba(2,6,16,0.85)', lit ? 7 : 6],
-      [cssColor(color), lit ? 4.5 : 3.5],
-    ] as const) {
-      ctx.fillStyle = ink;
-      ctx.beginPath();
-      ctx.arc(x, y, radius, 0, Math.PI * 2);
-      ctx.fill();
-    }
+    const textX = left + 10;
+    ctx.font = `700 10px ${DISPLAY_FONT}`;
+    ctx.fillStyle = cssColor(color, lit ? 1 : 0.85);
+    ctx.fillText(SLOT_LABEL[callout.slot].toUpperCase(), textX, top + 12, width - 16);
+    ctx.font = `600 13px ${DISPLAY_FONT}`;
+    ctx.fillStyle = lit ? '#F8FAFC' : 'rgba(226,232,240,0.92)';
+    ctx.fillText(callout.name, textX, top + 27, width - 16);
   }
 
   dispose(): void {

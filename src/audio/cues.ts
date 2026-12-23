@@ -519,25 +519,11 @@ export const CUES = {
     pitchJitter: 0,
     priority: 2,
   },
-  /**
-   * Enter Universe: spool, a held breath, the ignition hit on the launch's flash, and the ship
-   * tearing past the camera.
-   */
+  /** Enter Universe: spool, whoosh and the ignition hit that lands on the launch's flash. */
   'launch-ignition': {
     ...base,
     bus: 'focus',
     asset: 'launch-ignition',
-    gainDb: -4,
-    voices: 1,
-    pitchJitter: 0,
-    gainJitterDb: 0,
-    priority: 9,
-  },
-  /** The launch sets the ship down in play as the HUD arrives, and the whole band comes in. */
-  'launch-landing': {
-    ...base,
-    bus: 'focus',
-    asset: 'launch-landing',
     gainDb: -4,
     voices: 1,
     pitchJitter: 0,
@@ -578,37 +564,11 @@ export const CUES = {
     ...base,
     bus: 'ui',
     asset: 'ui-tick',
-    gainDb: -3,
+    gainDb: -8,
     voices: 3,
     pitchJitter: 0.4,
     minIntervalMs: 50,
     priority: 3,
-  },
-  /** Another rock broken before the last one went cold: the same bell, a step higher each time. */
-  'hud-chain': {
-    ...base,
-    bus: 'ui',
-    asset: 'ui-confirm',
-    gainDb: -5,
-    voices: 2,
-    pitchJitter: 0,
-    gainJitterDb: 0,
-    priority: 4,
-  },
-  /** The build order filling because a crewmate delivered. */
-  'hud-crew-credit': {
-    ...base,
-    bus: 'ui',
-    layers: [
-      { asset: 'ui-confirm', gainDb: -4 },
-      { asset: 'reward-glitter', gainDb: -8, delayMs: 20 },
-    ],
-    gainDb: -4,
-    voices: 1,
-    pitchJitter: 0,
-    gainJitterDb: 0,
-    minIntervalMs: 400,
-    priority: 4,
   },
   /** The hull alarm repeating while the hull stays critical, so the danger never goes quiet. */
   'hud-hull-critical': {
@@ -639,7 +599,7 @@ export const CUES = {
     ...base,
     bus: 'ui',
     asset: 'ui-confirm',
-    gainDb: -13,
+    gainDb: -10,
     voices: 2,
     pitchJitter: 0.1,
     gainJitterDb: 0,
@@ -651,7 +611,7 @@ export const CUES = {
     ...base,
     bus: 'ui',
     asset: 'hangar-whoosh',
-    gainDb: -11,
+    gainDb: -7,
     voices: 1,
     pitchJitter: 0.4,
     priority: 2,
@@ -662,7 +622,7 @@ export const CUES = {
     ...base,
     bus: 'ui',
     asset: 'hangar-unlatch',
-    gainDb: -12,
+    gainDb: -9,
     voices: 4,
     pitchJitter: 0.8,
     gainJitterDb: 1.5,
@@ -670,10 +630,7 @@ export const CUES = {
     priority: 2,
     duck: [4, 0.15],
   },
-  /**
-   * Reassembly: the servo pulls the modules home. It starts before they touch, so the room is
-   * already hushed when `hangar-lock` lands.
-   */
+  /** Reassembly: the servo pulls the modules home and the hull seats with a thunk. */
   'hangar-seat': {
     ...base,
     bus: 'ui',
@@ -682,55 +639,14 @@ export const CUES = {
     voices: 1,
     pitchJitter: 0.3,
     priority: 4,
-    duck: [12, 0.9],
-  },
-  /** The last module home: one heavy blow of metal with a long tail, the loudest beat in the hangar. */
-  'hangar-lock': {
-    ...base,
-    bus: 'ui',
-    layers: [
-      { asset: 'body-metal', gainDb: 0, sizePitch: [-7, -7] },
-      { asset: 'hull-plate', gainDb: -3, sizePitch: [-5, -5] },
-      { asset: 'impact-sub', gainDb: 0 },
-      { asset: 'smash-roll', gainDb: -7, delayMs: 15, sizePitch: [-3, -3] },
-      { asset: 'debris-metal', gainDb: -13, delayMs: 70, sizePitch: [-4, -4] },
-    ],
-    gainDb: -6,
-    voices: 1,
-    pitchJitter: 0,
-    gainJitterDb: 0,
-    priority: 8,
-    duck: [14, 0.5],
-  },
-  /** The bay doors parting as the hangar opens. */
-  'hangar-door': {
-    ...base,
-    bus: 'ui',
-    layers: [
-      { asset: 'hangar-whoosh', gainDb: 0, sizePitch: [-6, -6] },
-      { asset: 'hangar-unlatch', gainDb: -4, sizePitch: [-5, -5] },
-    ],
-    gainDb: -11,
-    voices: 1,
-    pitchJitter: 0,
-    priority: 3,
-  },
-  /** The refitted engines lighting as the blow rings off. */
-  'hangar-ignite': {
-    ...base,
-    bus: 'ui',
-    asset: 'thrust-burst',
-    gainDb: -11,
-    voices: 1,
-    pitchJitter: 0.5,
-    priority: 3,
+    duck: [8, 0.55],
   },
   /** A module swapped in on the mount. */
   'hangar-swap': {
     ...base,
     bus: 'ui',
     asset: 'hangar-swap',
-    gainDb: -9,
+    gainDb: -6,
     voices: 1,
     pitchJitter: 0,
     priority: 5,

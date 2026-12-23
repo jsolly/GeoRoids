@@ -106,7 +106,8 @@ export function drawHud(
     laden &&
     Math.hypot(hearth.position.x - ship.position.x, hearth.position.y - ship.position.y) <
       hearth.radius + ARRIVAL_RANGE;
-  buildOrder.observe(objective, arriving, now);
+  // The list the load came in under stays open until its payout lands in it.
+  buildOrder.observe(objective, arriving || fx.orderHeld(), now);
   hullAlert.observe(model.pilot, now);
   rockTarget.observe(roids, now);
   if (

@@ -386,6 +386,11 @@ export class HudFx {
     return this.shownOrder;
   }
 
+  /** Whether a furnace payout is still on its way to the build order. */
+  orderHeld(): boolean {
+    return this.heldOrder !== null;
+  }
+
   /** 0..1 flash on the ore bar as a mote lands. */
   orePulse(now: number): number {
     const t = (now - this.orePulseAt) / ORE_PULSE_MS;

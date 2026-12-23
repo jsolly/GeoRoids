@@ -53,7 +53,7 @@ export const SHIP_CONTACT = {
 /**
  * How a client-flown hull is pushed clear of the rock it hit: the hull alone
  * moves. The server repeats the contact from the pose without pushing the
- * rock (`POSE_CONTACT`), so a browser that pushed its predicted rock would
+ * rock (`NO_SEPARATION`), so a browser that pushed its predicted rock would
  * drift it away from the rock every other pilot is shown.
  */
 export const FLOWN_HULL_SEPARATION: Separation = {
@@ -63,10 +63,20 @@ export const FLOWN_HULL_SEPARATION: Separation = {
 };
 
 /**
- * A pose is checked against rocks without moving either body: the browser
- * owns where its hull ends up, and the rock keeps its position.
+ * A contact that moves neither body. A pose is checked against rocks this way: the browser owns
+ * where its hull ends up, and the rock keeps its position. So is a hull on a rail, in the browser:
+ * the rail alone says where it goes, and a hull pushed off it is refused by the server.
  */
-const POSE_CONTACT: Separation = { fraction: 0, maxPush: 0, moves: 'both' };
+export const NO_SEPARATION: Separation = { fraction: 0, maxPush: 0, moves: 'both' };
+
+/**
+ * Whether a resolved contact ends a rail ride: only one that struck a blow does. A hull whose rail
+ * is already carrying it clear of the rock it touches rides on. The browser's own hull contacts,
+ * its promise that a Contour Lock will hold, and both of the server's ship-on-rock paths ask this.
+ */
+export function contactEndsRide(contact: ContactResult): boolean {
+  return contact.impulse > 0;
+}
 
 /**
  * How a flown pose met one rock: `none` when it did not, `bounced` when its
@@ -121,7 +131,7 @@ export function resolvePoseContact(
   hull.velocity = velocity;
   // Inside the skin the hull counts as just touching.
   shipBodyInto(hull, hull, kitId, Math.max(radius, distance - rock.radius + 0.01));
-  if (!resolveContact(hull, rock, POSE_CONTACT, out) || out.impulse === 0) {
+  if (!resolveContact(hull, rock, NO_SEPARATION, out) || !contactEndsRide(out)) {
     return 'none';
   }
   return bounced ? 'bounced' : 'missed';

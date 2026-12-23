@@ -21,7 +21,7 @@ jobs:
       # A free account runs five standard Mac jobs at once, shared with every other agent.
       max-parallel: 4
       matrix:
-        job: [{"id":"desktop","runner":"macos-15","minutes":30,"command":"bash with-stack.sh \"node takes.mjs --scenario smash-crew --out \\\"\\$MAC_OUT/desktop\\\"\""},{"id":"phone","runner":"macos-15","minutes":30,"command":"bash with-stack.sh \"node takes.mjs --scenario smash-crew --profile phone --out \\\"\\$MAC_OUT/phone\\\"\""}]
+        job: [{"id":"times","runner":"macos-15","minutes":30,"command":"bash with-stack.sh 'node record.mjs --recorder none --out \"$MAC_OUT/md1\"' 'node record.mjs --recorder none --out \"$MAC_OUT/md2\"' 'node record.mjs --recorder none --scenario smash-crew --out \"$MAC_OUT/sc1\"' 'node record.mjs --recorder none --scenario smash-crew --out \"$MAC_OUT/sc2\"' 'node record.mjs --recorder none --scenario smash-crew --out \"$MAC_OUT/sc3\"' 'node record.mjs --recorder none --scenario smash-crew --crew usual --out \"$MAC_OUT/scusual\"' 'node record.mjs --recorder none --scenario smash-crew --profile phone --out \"$MAC_OUT/scphone\"'"}]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:

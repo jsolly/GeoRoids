@@ -506,7 +506,7 @@ export class CanvasSceneRenderer {
       run = [];
     };
     for (const segment of target.segments) {
-      const along = segment.along ?? 0;
+      const { along } = segment;
       const light =
         segment.rail === focus.rail
           ? Math.round(

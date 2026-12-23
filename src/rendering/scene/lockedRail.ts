@@ -45,9 +45,6 @@ export class LockedRail {
     let nearest = Number.POSITIVE_INFINITY;
     for (let i = 0; i < layer.segments.length; i++) {
       const segment = layer.segments[i] as Segment;
-      if (segment.rail === undefined || segment.along === undefined) {
-        continue;
-      }
       const dx = segment.bx - segment.ax;
       const dy = segment.by - segment.ay;
       const square = dx * dx + dy * dy;
@@ -105,7 +102,7 @@ export class LockedRail {
     const count = this.segments.length;
     for (let step = from; step < to; step++) {
       const segment = this.segments[(this.nearest + way * step + count) % count] as Segment;
-      if (segment.rail !== this.rail || segment.along === undefined) {
+      if (segment.rail !== this.rail) {
         continue;
       }
       const dx = segment.bx - segment.ax;

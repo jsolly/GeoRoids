@@ -1,38 +1,64 @@
 {
-  "kind": "play",
+  "kind": "run",
   "jobs": [
     {
-      "id": "play",
+      "id": "command-universe-map",
+      "case": "universe-map",
       "runner": "ubuntu-24.04",
-      "minutes": 15
+      "minutes": 40
+    },
+    {
+      "id": "command-tools",
+      "case": "tools",
+      "runner": "ubuntu-24.04",
+      "minutes": 40
+    },
+    {
+      "id": "command-multiplayer",
+      "case": "multiplayer",
+      "runner": "ubuntu-24.04",
+      "minutes": 40
+    },
+    {
+      "id": "command-joining",
+      "case": "joining",
+      "runner": "ubuntu-24.04",
+      "minutes": 40
+    },
+    {
+      "id": "command-flight",
+      "case": "flight",
+      "runner": "ubuntu-24.04",
+      "minutes": 40
+    },
+    {
+      "id": "command-wiki",
+      "case": "wiki",
+      "runner": "ubuntu-24.04",
+      "minutes": 40
+    },
+    {
+      "id": "command-server-1",
+      "case": "server-1",
+      "runner": "ubuntu-24.04",
+      "minutes": 40
+    },
+    {
+      "id": "command-server-2",
+      "case": "server-2",
+      "runner": "ubuntu-24.04",
+      "minutes": 40
+    },
+    {
+      "id": "command-server-3",
+      "case": "server-3",
+      "runner": "ubuntu-24.04",
+      "minutes": 40
     }
   ],
-  "port": 4470,
+  "stack": false,
   "stackArgs": [],
-  "command": "'bash' 'p.sh'",
-  "askedAt": 1798043747094,
-  "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/remote-play-2-check/probe",
-    "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/remote-play-2-check/probe",
-      "/tmp/claude-0/s/855914813762/scratchpad/remote-play-2-check/probe/empty",
-      "/tmp/claude-0/s/855914813762/scratchpad/remote-play-2-check/probe/empty/deep",
-      "/tmp/claude-0/s/855914813762/scratchpad/remote-play-2-check/probe/lk"
-    ],
-    "links": [
-      [
-        "/home/user/GeoRoids",
-        "."
-      ],
-      [
-        "/home/user/wt-remote-play-2/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ]
-    ]
-  },
-  "target": "da525889cd8714cd1a975a441291ab53e0088091"
+  "collect": "results",
+  "command": "mkdir -p results\nrun=\"npx vitest run --config config/testing/vitest.ts --reporter=default --reporter=json --outputFile.json=results/results.json\"\ncase $REMOTE_CASE in\n  server-*) export TEST_SUITE=server; $run --shard=${REMOTE_CASE#server-}/3 ;;\n  wiki) export TEST_SUITE=e2e; npm run build && $run tests/wiki ;;\n  *) export TEST_SUITE=e2e; npm run build && $run tests/game/$REMOTE_CASE.test.ts ;;\nesac",
+  "target": "7fd65e16f30817d6ce0efe7f7b7e7b0ac1150cf5"
 }

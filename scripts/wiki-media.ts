@@ -25,6 +25,7 @@ import { GameEngine } from '../server/core/GameEngine';
 import { LootManager } from '../server/core/LootManager';
 import { RNGService } from '../server/core/RNGService';
 import { RockFragments } from '../server/core/RockFragments';
+import { RockPasts } from '../server/core/RockPasts';
 import { SatellitePickupManager } from '../server/core/SatellitePickupManager';
 import { SurgeRings } from '../server/core/SurgeRings';
 import { WorldIds } from '../server/core/WorldIds';
@@ -148,7 +149,7 @@ const COMMITTED_OUTPUT = resolve('public/wiki/media');
  * `composeFrame` paints the twin under the chrome, tags and HUD cues.
  */
 let world = createWorldFrame();
-const twin = new CanvasSceneRenderer();
+const twin = new CanvasSceneRenderer(() => createCanvas(1, 1) as unknown as HTMLCanvasElement);
 
 function createWorldFrame(): SceneFrame {
   return new SceneFrame({
@@ -157,6 +158,7 @@ function createWorldFrame(): SceneFrame {
     floorLines: 4096,
     lines: 4096,
     ribbonSegments: 2048,
+    surges: 1024,
     particles: 2000,
   });
 }
@@ -1120,7 +1122,8 @@ function makeTerrainDemo(): Demo {
   let sawRailGuidance = false;
   let maxRailSpeed = 0;
   let maxContourSpeed = 0;
-  const terrainWakes = new StreamlineTrails();
+  const contourScale = 0.18;
+  const terrainWakes = new StreamlineTrails(contourScale);
   return {
     id: 'terrain',
     posterFrame: 24,
@@ -1203,7 +1206,6 @@ function makeTerrainDemo(): Demo {
         const gradient = sampleGradient(field, state.position.x, state.position.y);
         gradients.push(Math.hypot(gradient.x, gradient.y));
       }
-      const contourScale = 0.18;
       ctx.save();
       ctx.beginPath();
       ctx.rect(0, 72, WIDTH, HEIGHT - 112);
@@ -1267,11 +1269,10 @@ function makeTerrainDemo(): Demo {
             ),
         wakeX,
         wakeY,
-        state.angle,
         getShipKit('scout').size / 2,
         CREW_LOOK.local.identity
       );
-      terrainWakes.emit(world, screen.x - wakeX, screen.y - wakeY);
+      terrainWakes.emit(world, false, screen.x - wakeX, screen.y - wakeY);
       drawTag(
         ctx,
         `speed ${(Math.hypot(state.velocity.x, state.velocity.y) / cruise).toFixed(2)}×`,
@@ -1559,6 +1560,7 @@ function makeSurgeDemo(): Demo {
     new RNGService(0x5e4e),
     new WorldIds(),
     new RockFragments(() => surgeTick),
+    new RockPasts(() => surgeTick),
     undefined,
     (destroyed) => rings.ignite(destroyed)
   );

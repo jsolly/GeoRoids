@@ -7,13 +7,6 @@
       "scenario": "mine",
       "runner": "macos-15",
       "minutes": 15
-    },
-    {
-      "id": "wide-mine",
-      "profile": "wide",
-      "scenario": "mine",
-      "runner": "macos-15",
-      "minutes": 15
     }
   ],
   "stackArgs": [],

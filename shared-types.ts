@@ -650,6 +650,8 @@ export interface ServerEntityData {
   spawnProtectionTimer?: number;
   kitId?: ShipKitId;
   abilityCooldownFrames?: number;
+  /** The whole length of the running recharge, whichever tool started it. */
+  abilityRechargeFrames?: number;
   abilityActiveFrames?: number;
 
   harpoonTargetId?: string | null;
@@ -698,6 +700,11 @@ export type ClientWireMessage =
         pageSession: string;
         /** A join the player started (Enter Universe, Play here): it takes the pilot over. */
         takeover?: true;
+        /**
+         * The page holds this hull (a new pilot who has touched no control yet, or an open map),
+         * so the server holds it from the moment it arrives, before the page's first pose.
+         */
+        overlayHold?: true;
       };
     }
   | { type: 'update'; data: PlayerUpdate }

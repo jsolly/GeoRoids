@@ -52,7 +52,7 @@ interface TitleStage {
    * playfield lays itself out after this call). The launch steers play's camera under its dive
    * (`steer`, null once play's own camera has it) and lands the ship there; without motion, or
    * with no launch running, the stage is gone at once. `landed` runs once, when the ship is
-   * down, with `skipped` true when a key or tap skipped the launch or it ended any other way.
+   * down, however the launch ended.
    */
   arrive(read: () => StageArrival | null, hooks: LaunchHooks): void;
   /** Back on the title screen after play. */
@@ -67,7 +67,7 @@ interface TitleStage {
 
 interface LaunchHooks {
   steer(view: StageLanding | null): void;
-  landed(skipped: boolean): void;
+  landed(): void;
 }
 
 /**
@@ -252,7 +252,7 @@ export function mountTitleStage(
     }
     if ((scene.launchElapsed(time) ?? 0) >= LAUNCH_DONE) {
       handoffAt = time;
-      land(false);
+      land();
     }
   };
 
@@ -283,8 +283,9 @@ export function mountTitleStage(
     }
   };
 
-  const skip = () => {
-    if (readArrival !== null) {
+  const skip = (event: Event) => {
+    // The key that pressed Enter Universe, still down, repeats: that is no new input.
+    if (readArrival !== null && !(event instanceof KeyboardEvent && event.repeat)) {
       hide();
     }
   };
@@ -295,17 +296,17 @@ export function mountTitleStage(
   }
 
   /** Tell play the launch has set the pilot down, once per arrival. */
-  function land(skipped: boolean) {
+  function land() {
     const launch = hooks;
     hooks = null;
     launch?.steer(null);
-    launch?.landed(skipped);
+    launch?.landed();
   }
 
   function endLaunch() {
     stopListening();
     setPlayCovered(false);
-    land(true);
+    land();
     readArrival = null;
     handoffAt = null;
     setVeil(1);

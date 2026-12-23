@@ -40,6 +40,7 @@ import { drawFurnaceLabels } from './furnaceRenderer';
 import { drawHeadingCue } from './headingCueRenderer';
 import { drawHud, resetHud } from './hud/hud';
 import { hudLayoutForCanvas } from './hud/hudLayout';
+import { scanViewZoom } from './playfieldCamera';
 import { drawWorldRemains } from './remainsRenderer';
 import { drawRicochetCourtLabels } from './ricochetCourtRenderer';
 import { drawRolyPolys } from './rolyPolyRenderer';
@@ -50,24 +51,13 @@ import { simpleScanNavigation } from './simpleScanNavigation';
 import { drawSpiderDanger, drawTerrainSpiders } from './spiderRenderer';
 import { drawSurgeRings } from './surgeRingRenderer';
 
-/** Mineral Scan widens the view to the whole scanned disc plus this margin. */
-const SCAN_VIEW_MARGIN = 1.15;
-
-/** Zoom out while the local Scout's scan pulse runs so the full scan area is visible. */
+/** The zoom this frame's view heads for: pulled out while the local Scout's scan pulse runs. */
 function scanCameraZoom(
   ship: Parameters<typeof isActiveScanner>[0] & LoadoutHost,
   width: number,
   height: number
 ) {
-  if (!isActiveScanner(ship)) {
-    return 1;
-  }
-  return Math.min(
-    1,
-    Math.min(width, height) /
-      2 /
-      (loadoutScanReach(ship) * SCAN_VIEW_MARGIN * canvasManager.getPlayfieldScale())
-  );
+  return isActiveScanner(ship) ? scanViewZoom(loadoutScanReach(ship), width, height) : 1;
 }
 
 const laserHosts: LiveLaserSource[] = [{ lasers: [] }];

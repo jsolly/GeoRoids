@@ -2,15 +2,18 @@
   "kind": "capture",
   "jobs": [
     {
-      "id": "phone-mine",
+      "id": "phone-title-screen",
       "profile": "phone",
-      "scenario": "mine",
+      "scenario": "title-screen",
       "runner": "ubuntu-24.04",
       "minutes": 15
     }
   ],
   "stackArgs": [],
-  "captureArgs": [],
+  "captureArgs": [
+    "--headed",
+    "--max-clip-s=3"
+  ],
   "drawCrew": false,
-  "target": "180032bc92b232fd110978492c2d090f98ef11f6"
+  "target": "cca5d664957bf756606b1cc0f40966c29150a887"
 }

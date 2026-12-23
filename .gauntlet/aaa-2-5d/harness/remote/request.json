@@ -2,7 +2,14 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command",
+      "id": "command-t1",
+      "case": "t1",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 90
+    },
+    {
+      "id": "command-t2",
+      "case": "t2",
       "runner": "ubuntu-24.04-arm",
       "minutes": 90
     }
@@ -10,6 +17,6 @@
   "stack": false,
   "stackArgs": [],
   "collect": "shots",
-  "command": "node \"$HARNESS_DIR/stepped.mjs\" --out shots --profiles desktop,phone --scenarios smash,take-damage",
+  "command": "node \"$HARNESS_DIR/stepped.mjs\" --out shots --profiles desktop --scenarios title-screen",
   "target": "ff14c79e3d61599e8d64e1bc06256c4523b6a5a6"
 }

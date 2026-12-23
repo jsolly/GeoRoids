@@ -10,6 +10,6 @@
   ],
   "collect": "sout",
   "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles phone --scenarios hud-rescue",
-  "askedAt": 1798068402571,
+  "askedAt": 1798068533907,
   "target": "e8c44aaf67c3ddbeb2528d733efffbe3732d7a73"
 }

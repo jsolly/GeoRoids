@@ -147,21 +147,27 @@ export function processAlive(pid) {
   }
 }
 
-/** Spawn a detached child in its own process group with output appended to a log file. */
-export function spawnLogged(command, args, { cwd, env, logFile }) {
+/** Start a detached child in its own process group with output appended to a log file. */
+export function startLogged(command, args, { cwd, env, logFile }) {
   ensureDir(dirname(logFile));
-  const child = spawn(
-    'bash',
-    ['-c', 'exec "$@" >>"$HARNESS_LOG" 2>&1', 'harness', command, ...args],
-    {
-      cwd,
-      env: { ...env, HARNESS_LOG: logFile },
-      detached: true,
-      stdio: 'ignore',
-    }
-  );
-  child.unref();
+  return spawn('bash', ['-c', 'exec "$@" >>"$HARNESS_LOG" 2>&1', 'harness', command, ...args], {
+    cwd,
+    env: { ...env, HARNESS_LOG: logFile },
+    detached: true,
+    stdio: 'ignore',
+  });
+}
+
+/** What `killOwnedGroup` needs to recognize a child later. */
+export function recordOf(child) {
   return { pid: child.pid, start: processStart(child.pid) };
+}
+
+/** `startLogged` for a child that outlives this process; returns its record. */
+export function spawnLogged(command, args, options) {
+  const child = startLogged(command, args, options);
+  child.unref();
+  return recordOf(child);
 }
 
 /** Kill a process group we recorded, only while its pid still carries the recorded start time. */

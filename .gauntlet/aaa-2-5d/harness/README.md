@@ -75,6 +75,7 @@ node stack.mjs stop --client-port 4310
 | `--seed N` | `0x7ec01d` | World seed every world of this stack starts from |
 | `--netem` | off | Put `netem.mjs` between client and server (see section 6) |
 | `--server-log-level L` | `warn` | Server `SERVER_LOG_LEVEL` |
+| `--live-minutes N` | 120 | How long an unused stack stays up |
 
 - The server is `stage-server.mjs`, run with `node --import tsx` inside the
   checkout: the checkout's own `createServerInstance` on the realtime loop,
@@ -108,7 +109,24 @@ node stack.mjs stop --client-port 4310
   `stack-<client-port>/`: `stack.json` records each process group with its
   pid **and** `/proc` start time. `stop` signals only those groups (TERM, then
   KILL after a grace period), never anything found by port, then deletes the
-  world and the build output. Logs stay under `logs-<stamp>/`.
+  world and the build output. Logs stay under `logs-<stamp>/` for a day.
+- **Lifetime.** A stack outlives `start`, so a capture, a critic's live play and
+  the next capture can use it in turn. Its keeper process (`lifetime.mjs`,
+  recorded as `processes.keeper`) stops it in two cases, and then deletes the
+  run's folders, logs included, except one that another running process names
+  (a build passed as `--dist`, say):
+  - a process that uses the stack is killed: `kill`, `timeout`, Ctrl-C or
+    SIGKILL. `start` counts while it builds; so does every script that calls
+    `restartServer` or `useStack` from `stack.mjs` (capture, sync, bounds, perf,
+    and a live-play script of your own). Start the stack again before you retry;
+  - nobody has used it for `--live-minutes`. A script that ends by itself, even
+    with an error, leaves the stack up and starts that count again. A browser
+    opened on the URL by hand does not count as use: give such a session a
+    longer `--live-minutes`.
+- **Disk.** `start` also clears what earlier runs left: a recorded run whose
+  processes or keeper are dead, folders older than an hour that no running
+  process names, and logs older than a day. A stack with a live process keeps
+  its whole folder. `start` and each recording fail when under 5 GB is free.
 - Several stacks run side by side on different ports (one per worktree, say).
   `start` refuses busy ports or a live stack already recorded on that port.
 
@@ -396,8 +414,8 @@ yamllint, gitleaks and Semgrep pass with the harness in place. Cleanup is:
   (the sound venv lives outside the checkout and belongs to
   `scripts/setup-asset-tools.sh`, which stays);
 - delete `.gauntlet/aaa-2-5d/.gitignore` (it only ignores `harness-out/`);
-- remove leftover state in `/tmp/georoids-harness` (stopped stacks keep only
-  their logs there).
+- remove leftover state in `/tmp/georoids-harness` (stopped stacks keep their
+  logs there for a day).
 
 ## Phone touch input
 

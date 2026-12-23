@@ -2,15 +2,33 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-tools-scout-80-phone-0",
-      "case": "tools-scout-80-phone-0",
-      "runner": "ubuntu-24.04",
-      "minutes": 40
+      "id": "command-deliver-desktop",
+      "case": "deliver-desktop",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 60
+    },
+    {
+      "id": "command-deliver-phone",
+      "case": "deliver-phone",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 60
+    },
+    {
+      "id": "command-town-square-desktop",
+      "case": "town-square-desktop",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 60
+    },
+    {
+      "id": "command-rock-field-phone",
+      "case": "rock-field-phone",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 60
     }
   ],
   "stack": false,
   "stackArgs": [],
-  "collect": "results",
-  "command": "mkdir -p results; export TEST_SUITE=e2e; npx astro sync --config config/app/astro.ts && npx astro build --config config/app/astro.ts >/dev/null && npx vitest run --config config/testing/vitest.ts tests/game/probe-${REMOTE_CASE%%-*}.test.ts",
-  "target": "bb532c9451804614d808d505896ea87662ae0d08 with uncommitted edits"
+  "collect": "shots",
+  "command": "node \"$HARNESS_DIR/stepped.mjs\" --out shots --scenarios \"${REMOTE_CASE%-*}\" --profiles \"${REMOTE_CASE##*-}\"",
+  "target": "ff14c79e3d61599e8d64e1bc06256c4523b6a5a6"
 }

@@ -54,7 +54,7 @@ export const SHIP_CONTACT = {
 /**
  * How a client-flown hull is pushed clear of the rock it hit: the hull alone
  * moves. The server repeats the contact from the pose without pushing the
- * rock (`POSE_CONTACT`), so a browser that pushed its predicted rock would
+ * rock (`IMPULSE_ONLY`), so a browser that pushed its predicted rock would
  * drift it away from the rock every other pilot is shown.
  */
 export const FLOWN_HULL_SEPARATION: Separation = {
@@ -64,10 +64,11 @@ export const FLOWN_HULL_SEPARATION: Separation = {
 };
 
 /**
- * A pose is checked against rocks without moving either body: the browser
- * owns where its hull ends up, and the rock keeps its position.
+ * A contact that only trades impulse and moves neither body: how the server
+ * repeats a hull's contacts, and how a hull meets a rock from a contour rail,
+ * whose guidance alone says where the hull is until a blow ends the ride.
  */
-const POSE_CONTACT: Separation = { fraction: 0, maxPush: 0, moves: 'both' };
+export const IMPULSE_ONLY: Separation = { fraction: 0, maxPush: 0, moves: 'both' };
 
 /**
  * How a flown pose met one rock: `none` when it did not, `bounced` when its
@@ -126,7 +127,7 @@ export function resolvePoseContact(
     // Inside the skin the hull counts as just touching.
     Math.max(radius, distance - rock.radius + 0.01)
   );
-  if (!resolveContact(hull, rock, POSE_CONTACT, out) || out.impulse === 0) {
+  if (!resolveContact(hull, rock, IMPULSE_ONLY, out) || out.impulse === 0) {
     return 'none';
   }
   return bounced ? 'bounced' : 'missed';

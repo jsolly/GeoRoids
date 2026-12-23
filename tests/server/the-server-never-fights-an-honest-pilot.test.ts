@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { expect, it as test } from 'vitest';
 import { GAME, SHIP } from '../../shared/constants/gameplay';
 import { CONTOUR_LOCK, contourLockDistance, contourRailVelocity } from '../../shared/contourLock';
+import { fragmentCount } from '../../shared/physics/fragments';
 import { SHIP_CONTACT } from '../../shared/physics/shipContact';
 import { TOW_SPRING } from '../../shared/physics/towSpring';
 import { hullRadiusForKit } from '../../shared/shipKits';
@@ -21,6 +22,7 @@ import {
   hold,
   latchAhead,
   latestFrame,
+  PredictedAgainstServer,
   PredictingClient,
   reflectiveMetalRock,
   rockIn,
@@ -709,6 +711,39 @@ test('A pilot knocked off a rail while their page is behind is put back once, th
   }
 });
 
+test('A pilot who takes a rail just before the news of a rock overlapping their hull rides out of it and keeps the ride', async () => {
+  // The frame that brings a rock can put it well inside a hull. A free hull is eased out of it;
+  // a rail says where its rider is.
+  const seed = 43;
+  ensureTerrain(seed);
+  const { at, rail } = westboundRail({ x: -6200, y: 6000 });
+  const world = await testWorld({
+    seed,
+    scene: { pilots: [{ name: 'Scout', kit: 'scout', at }], rocks: [], joinProtection: false },
+  });
+  const scout = world.pilot('Scout');
+  const client = new PredictingClient(scout, await scout.frame(), ONE_WAY_FRAMES);
+  await flyTogether(world, [client], 30, () => face(Math.PI));
+  const apart = hullRadiusForKit('scout') + 30 - 24;
+  const boulder = {
+    x: client.ship.position.x + Math.cos(-0.8) * apart,
+    y: client.ship.position.y + Math.sin(-0.8) * apart,
+  };
+  world.addRock({ id: 'boulder', material: 'metal', size: 30, at: boulder });
+  await flyTogether(world, [client], ONE_WAY_FRAMES + 1, () => cruise(Math.PI));
+  expect(client.lockContour()).toEqual(rail);
+  expect(client.roid('boulder')).toBeUndefined();
+  await flyTogether(world, [client], 1, () => cruise(Math.PI));
+  const heard = client.roid('boulder');
+  assert.ok(heard, 'The rock is news after the rail is taken');
+  expect(gap(client.ship.position, heard.position)).toBeLessThan(hullRadiusForKit('scout') + 30);
+  await flyTogether(world, [client], 60, () => cruise(Math.PI));
+
+  expect(gap(client.ship.position, boulder)).toBeGreaterThan(apart + 50);
+  expect(client.ship.contourLock).toEqual(rail);
+  expect(client.epochs.size).toBe(1);
+});
+
 test('A pilot who rides a rail into a rock drifting across it bounces off on their own screen and is never put back', async () => {
   // The rock crosses the rail fast enough to be somewhere else a tick later, so a server that met
   // the hull with the rock a tick early would take a near miss for a crash the page never felt.
@@ -1050,4 +1085,58 @@ test('A parked pilot a knocked boulder drifts into as it slows to the belt’s p
   await flyTogether(world, [client], 100, () => hold);
   expect(client.diagnostics.report().localContacts).toBeGreaterThan(0);
   expect(client.epochs.size).toBe(1);
+});
+
+test('A pilot parked beside a rock a crewmate shatters is never hit by a piece flying the other way, and sees every piece where the server has it, though their page hangs or the network holds their poses through the break', async () => {
+  // Three pieces fly off: two past the parked pilot on either side, the third straight away from
+  // them. Run back along its flight to before the break, that third one would cross their ship.
+  const size = 40;
+  expect(fragmentCount(size)).toBe(3);
+  const pieces = ['fragment-1', 'fragment-2', 'fragment-3'];
+  for (const trouble of ['page hangs', 'network holds poses'] as const) {
+    const rock = { x: FIELD.x - 90, y: FIELD.y };
+    const world = await testWorld({
+      seed: 62,
+      scene: {
+        pilots: [
+          { name: 'Parked', kit: 'scout', at: FIELD },
+          { name: 'Shooter', kit: 'scout', at: { x: rock.x - 40, y: rock.y + 140 } },
+        ],
+        rocks: [{ id: 'rock', material: 'ice', size, at: rock }],
+        joinProtection: false,
+      },
+    });
+    const parked = world.pilot('Parked');
+    const client = new PredictingClient(parked, await parked.frame(), ONE_WAY_FRAMES);
+    const drawn = new PredictedAgainstServer(parked, client, pieces);
+    await flyTogether(world, [client], 20, () => hold);
+    const { health } = actor(latestFrame(parked), parked.id);
+    if (trouble === 'page hangs') {
+      client.labour(55);
+    } else {
+      client.losePose(55);
+    }
+    await world.fire(world.pilot('Shooter'), 'rock');
+    await flyTogether(
+      world,
+      [client],
+      100,
+      () => hold,
+      () => drawn.record()
+    );
+
+    expect(
+      fragmentsIn(latestFrame(parked)).map((piece) => piece.id),
+      trouble
+    ).toEqual(pieces);
+    const { localContacts, kicks } = client.diagnostics.report();
+    expect({ localContacts, kicks }, trouble).toEqual({ localContacts: 0, kicks: 0 });
+    expect(actor(latestFrame(parked), parked.id).health, trouble).toBe(health);
+    expect(client.epochs.size, trouble).toBe(1);
+    for (const piece of pieces) {
+      const { worst, compared } = drawn.worst(piece);
+      expect(compared, `${trouble}: ${piece}`).toBeGreaterThan(0);
+      expect(worst, `${trouble}: ${piece}`).toBeLessThan(0.5);
+    }
+  }
 });

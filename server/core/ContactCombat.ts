@@ -8,14 +8,15 @@ import {
   fastestTravel,
   HULL_SEPARATION,
   ROCK_SEPARATION,
-  type Separation,
   shipBodyInto,
 } from '../../shared/physics/body';
 import { emptyContactResult, resolveContact } from '../../shared/physics/contact';
+import { rockThereAt } from '../../shared/physics/fragments';
 import { hullImpactDamage, IMPACT, rockBreaksOnImpact } from '../../shared/physics/impact';
 import { type DriftingRock, driftRock } from '../../shared/physics/rockStep';
 import {
   hullRams,
+  IMPULSE_ONLY,
   resolvePoseContact,
   rockIsAnchored,
   rockTakesRam,
@@ -29,9 +30,6 @@ import type { GameEntity } from './EntityManager';
 import type { PoseKinematics } from './PlayerMotionService';
 import type { RockPast } from './RockPasts';
 import type { AppliedAsteroidHit, CombatBroadcast, CombatSink, ContactCombatInputs } from './types';
-
-/** Hulls bump without separating by force: two pilots only push apart while closing. */
-const HULL_BUMP: Separation = { fraction: 0, maxPush: 0, moves: 'both' };
 
 /**
  * Frames before the same two hulls bump again, or the same hull rams the same
@@ -203,6 +201,7 @@ export class ContactCombat {
       return undefined;
     }
     const radius = hullRadiusForKit(actor.kitId);
+    const flownFor = tick ?? this.inputs.frame();
     const rewind = tick === undefined ? 0 : this.poseAge(tick);
     const reach =
       radius +
@@ -218,7 +217,7 @@ export class ContactCombat {
         maxY: pose.position.y + reach,
       },
       (rock) => {
-        if (rock.health > 0 && rockTakesRam(actor, rock)) {
+        if (rock.health > 0 && rockThereAt(rock, flownFor) && rockTakesRam(actor, rock)) {
           candidates.push(rock);
         }
       }
@@ -293,7 +292,6 @@ export class ContactCombat {
     }
     // A browser meets a rock on the course it knew until it hears of a crewmate's
     // blow to it, or of its break.
-    const flownFor = tick ?? this.inputs.frame();
     for (const id of pose.bounced ?? []) {
       for (const past of this.inputs.rocks.pasts.unheardBy(actor.id, id)) {
         const body = this.rockAt(past, flownFor - past.frame);
@@ -607,7 +605,8 @@ export class ContactCombat {
           radiusB
         );
         if (
-          !resolveContact(this.first, this.second, HULL_BUMP, this.contact) ||
+          // Two pilots only push apart while closing, never by force.
+          !resolveContact(this.first, this.second, IMPULSE_ONLY, this.contact) ||
           this.contact.impulse === 0
         ) {
           continue;

@@ -3,7 +3,8 @@
 # Launcher for the GeoRoids judging harness.
 #   harness.sh stack start|stop|status [...]   harness.sh capture [...]
 #   harness.sh blind images|clips [...]        harness.sh perf [...]
-#   harness.sh netem [...]                     harness.sh baseline [--client-port N] [--checkout DIR] [--out DIR]
+#   harness.sh netem [...]                     harness.sh remote capture|run|fetch [...]
+#   harness.sh baseline [--client-port N] [--checkout DIR] [--out DIR]
 # See README.md beside this file.
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -13,6 +14,9 @@ command -v ffmpeg >/dev/null || { echo "ffmpeg is required" >&2; exit 1; }
 tool="${1:-help}"
 shift || true
 case "$tool" in
+  remote)
+    exec node "$HERE/remote/remote.mjs" "$@"
+    ;;
   stack|capture|blind|perf|netem)
     exec node "$HERE/$tool.mjs" "$@"
     ;;
@@ -36,7 +40,7 @@ case "$tool" in
     node "$HERE/perf.mjs" --client-port "$port" --case both --out "$out/perf.json"
     ;;
   help|-h|--help)
-    sed -n '3,7p' "$0"
+    sed -n "3,8p" "$0"
     ;;
   *)
     echo "unknown tool: $tool" >&2

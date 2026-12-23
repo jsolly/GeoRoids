@@ -182,7 +182,6 @@ export class GlSceneRenderer {
     | 'u_floor'
     | 'u_bloomGain'
     | 'u_aspect'
-    | 'u_damage'
     | 'u_sceneRect'
     | 'u_world'
     | 'u_floorMap'
@@ -316,7 +315,6 @@ export class GlSceneRenderer {
       'u_floor',
       'u_bloomGain',
       'u_aspect',
-      'u_damage',
       'u_sceneRect',
       'u_world',
       'u_floorMap',
@@ -833,7 +831,6 @@ export class GlSceneRenderer {
     gl.uniform1i(cu.u_bloom as WebGLUniformLocation, 1);
     gl.uniform1f(cu.u_bloomGain as WebGLUniformLocation, BLOOM_GAIN);
     gl.uniform1f(cu.u_aspect as WebGLUniformLocation, view.width / view.height);
-    gl.uniform1f(cu.u_damage as WebGLUniformLocation, frame.damagePulse);
     gl.uniform4f(cu.u_sceneRect as WebGLUniformLocation, rectX, rectY, clampX, clampY);
     gl.uniform4f(
       cu.u_world as WebGLUniformLocation,

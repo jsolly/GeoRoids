@@ -3,10 +3,14 @@
 //
 //   node --import tsx stage-server.mjs --checkout DIR --seed N
 //   (cwd = the checkout; PORT, NODE_ENV, GEOROIDS_* as server.ts reads them)
+//   --client DIR   also serve the built client in DIR and hold the world still: it moves one
+//                  60th of a second for each POST /harness/frame (stepped.mjs)
 //
 //   POST /harness/scene  { worker, spiders }   before anyone joins: the world's standing rules
-//   POST /harness/stage  { pilots, rocks, holdField }
+//   POST /harness/stage  { pilots, rocks, holdField, satelliteFor }
 //                                              after the crew joined: place everything, now
+//   POST /harness/crew   { pilots }            where the server has each named pilot, and the
+//                                              bodies its hull touches
 //
 // A stage runs between two frames (the HTTP handler and the game loop share one thread), so
 // every pilot, rock and pickup moves at once. It uses the engine's test hooks only:
@@ -16,9 +20,12 @@
 // REGROWTH_HIDDEN_DISTANCE (2,800) of every pilot; a scene that must hold only its own rocks
 // for its whole run (`holdField`) also holds the field's once-a-second step, so no sector wakes,
 // regrows or recovers a belt slot after the stage and nothing the harness did not place enters
-// the action however far the crew flies or however long it plays. Loot is cleared and satellite pickups are parked far away, as the server
-// scenarios' test world does. The serve.mjs client proxy does not forward /harness/, so only
-// the harness (on loopback) reaches these routes.
+// the action however far the crew flies or however long it plays. Loot is cleared and satellite
+// pickups are parked far away, as the server scenarios' test world does. A scene whose rocks
+// overlap a hull or each other is refused, by name, before anything moves: the game eases the hull
+// off the rock, at once or when its spawn protection ends, so the pilot would not stay on its spot.
+// The serve.mjs client proxy does not forward /harness/, so only the harness (on loopback)
+// reaches these routes.
 
 import { join } from 'node:path';
 import process from 'node:process';
@@ -37,18 +44,21 @@ const fromCheckout = (path) => import(pathToFileURL(join(checkout, path)).href);
 const { readServerConfiguration } = await fromCheckout('server/configuration.ts');
 const { createServerInstance } = await fromCheckout('server/createServer.ts');
 const { sectorDeposits } = await fromCheckout('server/world/depositLayout.ts');
+const { hullRadiusForKit } = await fromCheckout('shared/shipKits.ts');
 const { parkSatellitePickups } = await fromCheckout('scripts/harness/satellitePickups.ts');
 const { legacyWorldDigest, migrateCooperativeWorld } = await fromCheckout(
   'server/world/cooperativeSchema.ts'
 );
 
 const configuration = readServerConfiguration();
+const stepped = typeof args.client === 'string';
 const server = createServerInstance({
   port: configuration.port,
   nodeEnv: configuration.nodeEnv,
   localPlayground: configuration.localPlayground,
   worldPath: process.env.GEOROIDS_WORLD_PATH,
   seed,
+  ...(stepped ? { loop: 'manual', serveClientFrom: args.client, debugReports: false } : {}),
 });
 const engine = server.gameEngine;
 
@@ -214,12 +224,94 @@ function holdFieldStep() {
   field.advanceRegions = () => undefined;
 }
 
+/** Store a parked satellite with `actor`; the server's next frame puts it into orbit. */
+function giveSatellite(actor) {
+  const pickups = engine.satellitePickupManager;
+  if (!pickups.getAllPickups().some(({ id }) => pickups.collect(id, actor) !== null)) {
+    throw new Error(`No loose satellite for ${actor.name}`);
+  }
+}
+
+const spot = ({ x, y }) => `(${x.toFixed(2)}, ${y.toFixed(2)})`;
+
+/** How far apart two round bodies' edges are; below zero they overlap. */
+function gapBetween(a, b) {
+  return Math.hypot(a.at.x - b.at.x, a.at.y - b.at.y) - a.radius - b.radius;
+}
+
+/** Refuse a scene whose rocks overlap a pilot's hull or each other. Ships pass through ships. */
+function requireClearOfRocks(hulls, rocks) {
+  const overlaps = rocks.flatMap((rock, index) =>
+    [...hulls, ...rocks.slice(0, index)]
+      .map((body) => ({ body, gap: gapBetween(body, rock) }))
+      .filter(({ gap }) => gap < 0)
+      .map(
+        ({ body, gap }) =>
+          `${body.name} cannot rest at ${spot(body.at)}: rock ${rock.name} (radius ${rock.radius}) at ${spot(rock.at)} overlaps it by ${(-gap).toFixed(1)}`
+      )
+  );
+  if (overlaps.length > 0) {
+    throw new Error(overlaps.join('; '));
+  }
+}
+
+/** A hull this close to a rock is held off by it (the game leaves a resting overlap of 0.25). */
+const TOUCHING = 1;
+
+/** Where the server has each named pilot; null for one whose page is not connected. */
+function readCrew({ pilots }) {
+  const rocks = engine.asteroidManager.getAllAsteroids().map((rock) => ({
+    name: rock.id,
+    at: rock.position,
+    radius: rock.size,
+  }));
+  return Object.fromEntries(
+    pilots.map((name) => {
+      const actor = engine.getAllPlayers().find((player) => player.name === name && player.ws);
+      if (actor === undefined) {
+        return [name, null];
+      }
+      const hull = {
+        at: actor.position,
+        radius: hullRadiusForKit(actor.kitId),
+      };
+      const touching = rocks
+        .filter((rock) => gapBetween(hull, rock) < TOUCHING)
+        .map((rock) => `rock ${rock.name} (radius ${rock.radius}) at ${spot(rock.at)}`);
+      const { x, y } = actor.position;
+      const protectedFrames = actor.spawnProtectionTimer ?? 0;
+      return [
+        name,
+        {
+          x,
+          y,
+          kit: actor.kitId,
+          protectedFrames,
+          onRail: actor.contourLock !== null,
+          touching,
+        },
+      ];
+    })
+  );
+}
+
 /** Place the crew, clear the sky, insert the scene's rocks; all between two frames. */
 function applyStage(stage) {
   const now = engine.getServerTime();
-  const pilots = {};
-  for (const [name, at] of Object.entries(stage.pilots ?? {})) {
+  const crew = Object.entries(stage.pilots ?? {}).map(([name, at]) => {
     const actor = humanByName(name);
+    return { name, at, radius: hullRadiusForKit(actor.kitId), actor };
+  });
+  requireClearOfRocks(
+    crew,
+    (stage.rocks ?? []).map(({ name, at, size }) => ({
+      name,
+      at,
+      radius: size,
+    }))
+  );
+  const pilots = {};
+  for (const { name, at, actor } of crew) {
     if (!engine.playerMotion.placeActorForTesting(actor.id, at, now)) {
       throw new Error(`${name} could not be placed`);
     }
@@ -250,6 +342,9 @@ function applyStage(stage) {
   }
   engine.lootManager.clear();
   parkSatellitePickups(engine.satellitePickupManager, PICKUP_PARKING);
+  if (stage.satelliteFor !== undefined) {
+    giveSatellite(humanByName(stage.satelliteFor));
+  }
   return {
     seed,
     gameTime: engine.getDiagnostics().gameTime,
@@ -259,7 +354,77 @@ function applyStage(stage) {
   };
 }
 
-const ROUTES = { '/harness/scene': applyScene, '/harness/stage': applyStage };
+/** The last is how 127.0.0.1 reads on a machine with IPv6, where the server listens on both. */
+const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
+
+/** What each stepped page's game sockets carried, by the tag they name (stepped-page.mjs). */
+const wires = new Map();
+function wireOf(tag) {
+  const wire = wires.get(tag) ?? { inbox: [], arrived: 0, sent: 0, wake: null };
+  wires.set(tag, wire);
+  return wire;
+}
+
+/**
+ * Hold what the pages send until the next frame reads it. Pages play a frame side by side, so
+ * their messages arrive in any order; the frame reads them page by page.
+ */
+function holdMessages() {
+  server.wss.prependListener('connection', (ws, req) => {
+    const tag = new URL(req.url ?? '/', 'http://localhost').searchParams.get('wire');
+    if (tag === null) {
+      return;
+    }
+    const wire = wireOf(tag);
+    const emit = ws.emit.bind(ws);
+    ws.emit = (event, ...rest) => {
+      if (event !== 'message') {
+        return emit(event, ...rest);
+      }
+      wire.inbox.push(() => emit(event, ...rest));
+      wire.arrived++;
+      wire.wake?.();
+      return true;
+    };
+    const send = ws.send.bind(ws);
+    ws.send = (...rest) => {
+      if (ws.readyState === ws.OPEN) {
+        wire.sent++;
+      }
+      send(...rest);
+    };
+  });
+}
+
+/** One frame: read everything the pages sent (`sent`, by tag, in this order), then step once. */
+async function playFrame({ sent }) {
+  for (const [tag, count] of Object.entries(sent)) {
+    const wire = wireOf(tag);
+    while (wire.arrived < count) {
+      await new Promise((resolve) => {
+        wire.wake = resolve;
+      });
+    }
+    for (const read of wire.inbox.splice(0)) {
+      read();
+    }
+  }
+  server.step(1);
+  return {
+    gameTime: engine.getSimulationClock().gameTime,
+    owed: Object.fromEntries(Object.keys(sent).map((tag) => [tag, wireOf(tag).sent])),
+  };
+}
+
+const ROUTES = {
+  '/harness/scene': applyScene,
+  '/harness/stage': applyStage,
+  '/harness/crew': readCrew,
+  ...(stepped ? { '/harness/frame': playFrame } : {}),
+};
+if (stepped) {
+  holdMessages();
+}
 
 function readJson(req) {
   return new Promise((resolve, reject) => {
@@ -284,13 +449,13 @@ server.httpServer.on('request', (req, res) => {
     gameRoutes(req, res);
     return;
   }
-  if (req.method !== 'POST' || !['127.0.0.1', '::1'].includes(req.socket.remoteAddress ?? '')) {
+  if (req.method !== 'POST' || !LOOPBACK.has(req.socket.remoteAddress ?? '')) {
     res.writeHead(403).end();
     return;
   }
   readJson(req)
-    .then((body) => {
-      const result = route(body);
+    .then(route)
+    .then((result) => {
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify(result));
     })

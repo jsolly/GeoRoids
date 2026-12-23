@@ -64,7 +64,7 @@ import { scanViewZoom } from '../../src/rendering/playfieldCamera';
 import { RockEffects } from '../../src/rendering/scene/rockEffects';
 import { SceneFrame } from '../../src/rendering/scene/sceneFrame';
 import { HANG_GUARD_MS } from '../helpers/hang-guard';
-import { rock } from '../helpers/rocks';
+import { clearTheSky, rock } from '../helpers/rocks';
 import { WireClient } from '../helpers/wire-client';
 import { worldHash, worldState } from '../helpers/world-state';
 
@@ -189,6 +189,9 @@ function failure(error: unknown): Error {
   return error instanceof Error ? error : new Error(String(error));
 }
 
+/** The commands a page numbers, so the pilot's row can say which the server has read (`toolAck`). */
+const TOOL_COMMANDS = new Set(['useAbility', 'setHaulerUtility', 'setScoutUtility']);
+
 /** A pilot's client: it decodes and acknowledges every frame, as the game page does. */
 class Pilot {
   readonly wire: WireClient;
@@ -199,6 +202,7 @@ class Pilot {
   /** Every furnace delivery the server announced, in order. */
   readonly deliveries: FurnaceDelivery[] = [];
   private readonly decoder = new SnapshotDecoder('live');
+  private toolSequence = 0;
   id = '';
   resumeToken = '';
 
@@ -265,8 +269,14 @@ class Pilot {
     }
   }
 
+  /** Sends a message as the game page does, which numbers each command that uses or changes a tool. */
   send(type: string, data: Record<string, unknown> = {}): void {
-    this.wire.send({ type, ...(this.id === '' ? {} : { id: this.id }), data });
+    const numbered = TOOL_COMMANDS.has(type) ? { toolSequence: ++this.toolSequence } : {};
+    this.wire.send({
+      type,
+      ...(this.id === '' ? {} : { id: this.id }),
+      data: { ...data, ...numbered },
+    });
   }
 
   /**
@@ -826,17 +836,6 @@ function placePilots(engine: GameEngine, spots: ReadonlyArray<[Pilot, Position]>
     if (!engine.playerMotion.placeActorForTesting(pilot.id, spot, engine.getServerTime())) {
       throw new Error(`${pilot.id} could not be placed`);
     }
-  }
-}
-
-/**
- * Wakes the sectors around the placed pilots now, then clears every rock, so the scene holds only
- * the rocks a scenario puts there: a rock regrows only out of every pilot's sight.
- */
-function clearTheSky(engine: GameEngine): void {
-  engine.asteroidField.ensure();
-  for (const existing of engine.asteroidManager.getAllAsteroids()) {
-    engine.asteroidLifecycle.remove(existing.id);
   }
 }
 

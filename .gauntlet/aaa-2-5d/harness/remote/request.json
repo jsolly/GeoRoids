@@ -2,21 +2,33 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-mine",
-      "case": "mine",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 60
+      "id": "command-panels-390-844-scout",
+      "case": "panels-390-844-scout",
+      "runner": "ubuntu-24.04",
+      "minutes": 40
     },
     {
-      "id": "command-satellite",
-      "case": "satellite",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 60
+      "id": "command-panels-360-740-scout",
+      "case": "panels-360-740-scout",
+      "runner": "ubuntu-24.04",
+      "minutes": 40
+    },
+    {
+      "id": "command-panels-740-360-scout",
+      "case": "panels-740-360-scout",
+      "runner": "ubuntu-24.04",
+      "minutes": 40
+    },
+    {
+      "id": "command-panels-844-390-scout",
+      "case": "panels-844-390-scout",
+      "runner": "ubuntu-24.04",
+      "minutes": 40
     }
   ],
   "stack": false,
   "stackArgs": [],
-  "collect": "sout",
-  "command": "S=\"node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --settle 4 --out sout --profiles desktop\"; if [ $REMOTE_CASE = mine ]; then $S --scenarios mine-damage; else $S --scenarios satellite; fi",
-  "target": "30d67474b37a2e9dcb661e16cc09a02b4e1a2bde"
+  "collect": "results",
+  "command": "mkdir -p results; export TEST_SUITE=e2e; npx astro sync --config config/app/astro.ts && npx astro build --config config/app/astro.ts >/dev/null && npx vitest run --config config/testing/vitest.ts tests/game/probe-${REMOTE_CASE%%-*}.test.ts",
+  "target": "bb532c9451804614d808d505896ea87662ae0d08 with uncommitted edits"
 }

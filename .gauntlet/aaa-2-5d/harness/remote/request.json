@@ -3,22 +3,22 @@
   "jobs": [
     {
       "id": "play",
-      "runner": "ubuntu-24.04",
+      "runner": "macos-15",
       "minutes": 15
     }
   ],
-  "port": 4460,
+  "port": 4450,
   "stackArgs": [],
-  "command": "'node' 'play.mjs' 'desktop' 'scout'",
-  "askedAt": 1798053067156,
+  "command": "'bash' 'both.sh'",
+  "askedAt": 1798053159874,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/judge-p2",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/remote-play-2-check/quad",
     "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/judge-p2"
+      "/tmp/claude-0/s/855914813762/scratchpad/remote-play-2-check/quad"
     ],
     "links": [
       [
-        "/home/user/wt-p2-ships",
+        "/home/user/GeoRoids",
         "."
       ],
       [
@@ -31,5 +31,5 @@
       ]
     ]
   },
-  "target": "b5b20b3d2a1e7d1f36399c7d1481e9d6588eb23e"
+  "target": "f6662b4bc7eae323a2f192504b266cfca06eba7c"
 }

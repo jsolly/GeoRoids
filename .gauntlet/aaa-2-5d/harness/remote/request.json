@@ -1,15 +1,32 @@
 {
-  "kind": "run",
+  "kind": "play",
   "jobs": [
     {
-      "id": "command",
-      "runner": "macos-15",
-      "minutes": 60
+      "id": "play",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 15
     }
   ],
-  "stack": false,
+  "port": null,
   "stackArgs": [],
-  "collect": "shots",
-  "command": "set -e; D=$PWD/distx; VITE_WEBSOCKET_URL= ASTRO_TELEMETRY_DISABLED=1 node_modules/.bin/astro build --config config/app/astro.ts --outDir $D >/dev/null; for i in 1 2 3 4 5 6; do node \"$HARNESS_DIR/stepped.mjs\" --dist $D --out shots/$i --profiles desktop --scenarios smash --clip-seconds 1; node \"$HARNESS_DIR/stepped.mjs\" --dist $D --out shots/$i --profiles phone --scenarios take-damage; done",
-  "target": "ff14c79e3d61599e8d64e1bc06256c4523b6a5a6"
+  "command": "'./three.sh' 'a' 'b c'",
+  "askedAt": 1798036809697,
+  "scratch": {
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/remote-play/t1",
+    "links": [
+      [
+        "/home/user/wt-remote-play",
+        "."
+      ],
+      [
+        "/home/user/wt-remote-play/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ]
+    ]
+  },
+  "target": "b7d7c90eb1871edb3cf84c36e33d355c69ba3d68"
 }

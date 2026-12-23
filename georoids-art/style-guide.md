@@ -172,7 +172,8 @@ farther on a bigger or more broken rock. The rock is shoved along the blow,
 squashed up to 13% and rocked about its spin, ringing out within about 900 ms,
 while a wave of heat runs through its facets from the pit, which glows, smokes
 and spits embers until it cools, so mining never goes still between two shots. Every hit, knock and break throws a short light in the mineral's
-color onto the rocks, hulls and floor around it. A knock from another rock
+color onto the rocks, hulls and floor around it, which lifts bright faces more than
+dark ones, so a lit rock keeps its dark side. A knock from another rock
 flashes at the joint, squeezes sparks, chips and dust out both sides of it, and
 wobbles both rocks.
 

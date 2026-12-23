@@ -250,6 +250,9 @@ export const ROCK_LIGHT = {
   spotFullSize: 46,
   /** Light thrown on a face lifts its brightest channel no higher: it keeps its mineral's hue. */
   thrownPeak: 1.15,
+  /** Nor past this many times what it was, plus a little: a rock lit by a blow keeps its dark side. */
+  thrownLift: 1.7,
+  thrownFloor: 0.2,
   /** The pit it leaves glows, cooling, for `scorchMs`. */
   scorchMs: 880,
   scorchSize: 0.02,

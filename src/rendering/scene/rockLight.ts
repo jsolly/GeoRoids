@@ -441,8 +441,8 @@ vec4 rockPixel(int row, vec2 p, vec2 turn, float sizePx, int m, uint seed, float
       // Ice crazes: a white web spreads through it and the glass behind goes blind with frost.
       float crazed = max(1.0 - smoothstep(0.2, 1.5, chipPx), (1.0 - smoothstep(0.1, 1.0, fineEdge)) * 0.8);
       float blind = gash * smoothstep(0.25, 0.8, 0.5 * mottle + 0.35 * chip.tone + 0.45 * gash);
-      c = mix(c, vec3(0.36, 0.62, 0.72) * (0.35 + 0.75 * lit), blind * 0.62);
-      c += vec3(0.62, 0.86, 0.95) * crazed * gash * 0.6;
+      c = mix(c, vec3(0.3, 0.58, 0.72) * (0.28 + 0.72 * lit), blind * 0.58);
+      c += vec3(0.56, 0.84, 0.95) * crazed * gash * (0.26 + 0.3 * lit);
     }
     if (m == ${ROCK_MINERAL.metal}) {
       // Gold dents: hammered dishes with a bright near lip and a dark far wall.
@@ -529,7 +529,8 @@ vec4 rockPixel(int row, vec2 p, vec2 turn, float sizePx, int m, uint seed, float
   vec3 filled = c + thrown;
   float before = max(c.r, max(c.g, c.b));
   float after = max(filled.r, max(filled.g, filled.b));
-  c = filled * min(1.0, max(before, ${f(L.thrownPeak)}) / max(after, 1e-4)) + contact;
+  float most = min(${f(L.thrownPeak)}, before * ${f(L.thrownLift)} + ${f(L.thrownFloor)});
+  c = filled * min(1.0, max(before, most) / max(after, 1e-4)) + contact;
   c *= 1.0 + ${f(L.heatLift)} * wearHeat;
   return vec4(c, cover);
 }`;

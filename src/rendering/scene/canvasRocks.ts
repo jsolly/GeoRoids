@@ -378,7 +378,8 @@ export class CanvasRocks {
     }
     // Thrown light fills a face up to its cap in its own hue, as the shader does.
     const peak = Math.max(color[0], color[1], color[2]);
-    const kept = Math.min(1, Math.max(before, L.thrownPeak) / Math.max(peak, 1e-4));
+    const most = Math.min(L.thrownPeak, before * L.thrownLift + L.thrownFloor);
+    const kept = Math.min(1, Math.max(before, most) / Math.max(peak, 1e-4));
     for (const c of [0, 1, 2] as const) {
       color[c] *= kept;
     }

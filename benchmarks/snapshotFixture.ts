@@ -55,6 +55,7 @@ export function snapshotFixture(tick = 0): ServerGameSnapshot {
         abilityCooldownFrames: 0,
         abilityRechargeFrames: 0,
         abilityActiveFrames: 0,
+        toolAck: 0,
       };
     }),
     asteroids: Array.from({ length: 80 }, (_, i) => {

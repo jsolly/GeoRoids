@@ -1,6 +1,6 @@
 import { formatPoints } from '../../utils/formatPoints';
 import type { HudFx } from './hudFx';
-import { crateIcon, kitBadge, oreIcon, pointsIcon, towIcon } from './hudIcons';
+import { crateIcon, kitBadge, pointsIcon, towIcon } from './hudIcons';
 import type { HudPilot } from './hudModel';
 import { HULL_CRITICAL, hullInk } from './hudModel';
 import type { HudMotion } from './hudMotion';
@@ -13,13 +13,8 @@ import {
   paintPanel,
   segmentedBar,
   shortCount,
-  valueFont,
 } from './hudStyle';
 import { asteroidMapInk } from './resourceMapMark';
-import type { MiningState } from './rockTarget';
-
-/** The star's centre stands this far left of the balance, in shares of its type size. */
-const STAR_GAP = 0.62;
 
 interface PanelMetrics {
   pad: number;
@@ -46,13 +41,13 @@ const DESKTOP: PanelMetrics = {
   nameY: 22,
   namePx: 16,
   kitY: 41,
-  labelPx: 10.5,
+  labelPx: 9,
   rowYs: [66, 84, 101],
-  barX: 70,
+  barX: 62,
   barRight: 70,
   barH: 9,
   segments: 20,
-  valuePx: 12.5,
+  valuePx: 12,
 };
 
 const PHONE: PanelMetrics = {
@@ -74,42 +69,29 @@ const PHONE: PanelMetrics = {
 };
 
 /**
- * Where on the pilot panel rewards land: the star of the credits counter (top right), so nothing
- * lands on the digits, and the middle of the ore bar, in HUD units, with the counter's type size so a landing figure shrinks to match it. `HudFx` flies delivery figures and ore motes to these points.
+ * Where on the pilot panel rewards land: the credits counter (top right) and the middle of the ore
+ * bar, in HUD units, with the counter's type size so a landing figure shrinks to match it. `HudFx` flies delivery figures and ore motes to these points.
  */
 export function pilotPanelAnchors(
-  ctx: CanvasRenderingContext2D,
   rect: HudRect,
-  /** The balance the counter shows now. */
-  points: number,
   compact: boolean,
   out: { points: { x: number; y: number }; ore: { x: number; y: number }; counterPx: number }
 ): void {
   const m = compact ? PHONE : DESKTOP;
   out.counterPx = m.namePx;
-  ctx.font = valueFont(m.namePx, 700);
-  out.points.x =
-    rect.x + rect.width - m.pad - ctx.measureText(formatPoints(points)).width - m.namePx * STAR_GAP;
+  out.points.x = rect.x + rect.width - m.pad - m.namePx * 1.6;
   out.points.y = rect.y + m.nameY;
   out.ore.x = rect.x + m.barX + (rect.width - m.barX - m.barRight) / 2;
   out.ore.y = rect.y + m.rowYs[1];
 }
 
-/** The status row folds away while no tow and no working tool gives it anything to say. */
-export function pilotPanelFold(compact: boolean, open: number): number {
-  const rows = (compact ? PHONE : DESKTOP).rowYs;
-  return (rows[2] - rows[1]) * (1 - open);
-}
-
-/** The pilot panel: who you are, your hull and spawn shield, your hold, your points, your work. */
+/** The pilot panel: who you are, your hull and spawn shield, your hold, your points, your tool. */
 export function drawPilotPanel(
   ctx: CanvasRenderingContext2D,
   rect: HudRect,
   pilot: HudPilot,
   motion: HudMotion,
   fx: HudFx,
-  /** The rock under your laser and the chain of breaks behind it, if any. */
-  digging: { rock: MiningState | null; streak: { count: number; left: number } | null },
   compact: boolean,
   now: number,
   clear = 0
@@ -192,7 +174,7 @@ export function drawPilotPanel(
     'right',
     700
   );
-  pointsIcon(ctx, pointsRight - pointsWidth - m.namePx * STAR_GAP, y + m.nameY, m.namePx * 0.45);
+  pointsIcon(ctx, pointsRight - pointsWidth - m.namePx * 0.62, y + m.nameY, m.namePx * 0.45);
   const landed = fx.landed(now);
   if (landed) {
     ctx.globalAlpha = landed.t < 0.7 ? 1 : 1 - (landed.t - 0.7) / 0.3;
@@ -201,28 +183,12 @@ export function drawPilotPanel(
       `+${formatPoints(landed.amount)}`,
       pointsRight,
       y + m.kitY - (compact ? 0 : 2) + landed.t * -3,
-      m.valuePx * (1.2 + 0.25 * flash),
+      m.valuePx,
       HUD_INK.points,
       'right',
       700
     );
     ctx.globalAlpha = 1;
-  } else if (digging.streak) {
-    // Breaking rock after rock: the chain counts up beside the credits while it is still warm.
-    const { count, left } = digging.streak;
-    const width = drawLabel(
-      ctx,
-      `Chain ×${count}`,
-      pointsRight,
-      y + m.kitY,
-      m.labelPx,
-      HUD_INK.points,
-      'right'
-    );
-    ctx.fillStyle = HUD_INK.track;
-    ctx.fillRect(pointsRight - width, y + m.kitY + m.labelPx * 0.75, width, 2);
-    ctx.fillStyle = HUD_INK.points;
-    ctx.fillRect(pointsRight - width * left, y + m.kitY + m.labelPx * 0.75, width * left, 2);
   } else if (pilot.silk > 0) {
     // Stored spider silk sits quietly under the points once you hold any.
     drawLabel(
@@ -231,7 +197,7 @@ export function drawPilotPanel(
       pointsRight,
       y + m.kitY,
       m.labelPx,
-      HUD_INK.label,
+      HUD_INK.muted,
       'right'
     );
   }
@@ -272,21 +238,12 @@ export function drawPilotPanel(
           ? HUD_INK.danger
           : HUD_INK.label
   );
-  segmentedBar(
-    ctx,
-    barX,
-    y + hullY - m.barH / 2,
-    barW,
-    m.barH,
-    hull,
-    hullInk(hull, alert > 0.3 ? '#FFF1F2' : HUD_INK.health),
-    {
-      segments: m.segments,
-      trail: motion.hullTrail(),
-      flash: motion.hitFlash(now),
-      pulse: critical ? breathe : 0,
-    }
-  );
+  segmentedBar(ctx, barX, y + hullY - m.barH / 2, barW, m.barH, hull, hullInk(hull), {
+    segments: m.segments,
+    trail: motion.hullTrail(),
+    flash: motion.hitFlash(now),
+    pulse: critical ? breathe : 0,
+  });
   if (shielded) {
     // The spawn shield is a bright band over the hull that drains as protection runs out.
     ctx.globalAlpha = 0.7 + 0.3 * Math.sin(now / 90) ** 2;
@@ -307,18 +264,12 @@ export function drawPilotPanel(
 
   // Ore in the hold.
   const full = pilot.cargo >= pilot.cargoCapacity;
-  const { rock } = digging;
-  // While you dig, the row wears the rock's mineral: its icon kicks with every chip, and a line
-  // under the hold burns down with the rock, so the panel works the rock with you.
-  const oreX = x + m.pad + m.labelPx * 0.5;
-  const oreInk = rock ? rock.ink : HUD_INK.label;
-  if (rock?.material) {
-    oreIcon(ctx, rock.material, oreX, y + oreY, m.labelPx * (0.48 + 0.2 * rock.kick));
-  } else if (!compact) {
-    crateIcon(ctx, oreX, y + oreY, m.labelPx * 0.5, HUD_INK.cargo);
+  if (compact) {
+    drawLabel(ctx, 'Ore', x + m.pad, y + oreY, m.labelPx);
+  } else {
+    crateIcon(ctx, x + m.pad + m.labelPx * 0.5, y + oreY, m.labelPx * 0.5, HUD_INK.cargo);
+    drawLabel(ctx, 'Ore', x + m.pad + m.labelPx * 1.5, y + oreY, m.labelPx);
   }
-  const oreLabelX = compact && !rock?.material ? x + m.pad : oreX + m.labelPx * 1.05;
-  drawLabel(ctx, 'Ore', oreLabelX, y + oreY, m.labelPx, oreInk);
   segmentedBar(
     ctx,
     barX,
@@ -333,13 +284,6 @@ export function drawPilotPanel(
       flash: 0.7 * fx.orePulse(now),
     }
   );
-  if (rock) {
-    const lineY = y + oreY + m.barH / 2 + 1.5;
-    ctx.fillStyle = HUD_INK.track;
-    ctx.fillRect(barX, lineY, barW, 2);
-    ctx.fillStyle = rock.kick > 0.4 ? '#FFFFFF' : rock.ink;
-    ctx.fillRect(barX, lineY, barW * rock.left, 2);
-  }
   drawValue(
     ctx,
     full
@@ -354,15 +298,11 @@ export function drawPilotPanel(
     'right'
   );
 
-  // Status: the tow and where to take it, or the ship tool at work or recharging. A tool that is
-  // ready says nothing here: its own button does.
-  ctx.globalAlpha = Math.max(0, motion.statusRow() * 2 - 1);
+  // Status: the tow and where to take it, or the ship tool's charge.
   if (pilot.tow) {
     towIcon(ctx, x + m.pad + 4, y + statusY, m.labelPx * 0.55, HUD_INK.cargo);
     let cursor = x + m.pad + 14;
-    if (!compact) {
-      cursor += drawLabel(ctx, 'Tow', cursor, y + statusY, m.labelPx, HUD_INK.cargo) + 8;
-    }
+    cursor += drawLabel(ctx, 'Tow', cursor, y + statusY, m.labelPx, HUD_INK.cargo) + 8;
     if (pilot.tow.material) {
       const ink = asteroidMapInk(pilot.tow.material);
       cursor += drawLabel(ctx, pilot.tow.material, cursor, y + statusY, m.labelPx, ink) + 8;
@@ -388,11 +328,21 @@ export function drawPilotPanel(
       500,
       Math.max(10, valueX - rangeWidth - 8 - cursor)
     );
-  } else if (pilot.abilityActive || pilot.abilityCooldown > 0) {
-    const toolInk = pilot.abilityActive ? HUD_INK.shield : HUD_INK.label;
+  } else {
+    const ready = pilot.abilityCooldown <= 0;
+    const toolInk = pilot.abilityActive ? HUD_INK.shield : ready ? pilot.color : HUD_INK.label;
     const nameWidth = drawLabel(ctx, pilot.toolName, x + m.pad, y + statusY, m.labelPx, toolInk);
-    if (pilot.abilityActive) {
-      drawValue(ctx, 'ACTIVE', valueX, y + statusY, m.valuePx - 1, toolInk, 'right', 700);
+    if (ready) {
+      drawValue(
+        ctx,
+        pilot.abilityActive ? 'ACTIVE' : 'READY',
+        valueX,
+        y + statusY,
+        m.valuePx - 1,
+        toolInk,
+        'right',
+        700
+      );
     } else {
       const chargeX = x + m.pad + nameWidth + 10;
       const chargeW = Math.max(12, valueX - 36 - chargeX);

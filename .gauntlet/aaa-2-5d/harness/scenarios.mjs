@@ -249,9 +249,8 @@ const FIELD = [
   [-380, -110, 'crystal', 22, 0.015, {}],
   [-300, -380, 'ice', 70, -0.002, { look: 1 }],
   [-220, 140, 'ice', 16, 0.025, {}],
-  // They meet about 7 s after staging, so a clip that starts once the scene has settled shows it.
-  [-620, 320, 'ice', 28, 0.006, { drift: [0.42, 0], look: 3 }],
-  [-220, 320, 'rubble', 30, -0.008, { drift: [-0.42, 0], look: 2 }],
+  [-420, 320, 'ice', 28, 0.006, { drift: [0.45, 0], look: 3 }],
+  [-220, 320, 'rubble', 30, -0.008, { drift: [-0.45, 0], look: 2 }],
   [200, 300, 'metal', 30, 0.006, { name: 'left-target', health: 100_000 }],
   [330, -250, 'ice', 40, -0.006, { look: 2 }],
   [300, -120, 'metal', 24, 0.01, { drift: [0, -0.3], look: 3 }],
@@ -504,7 +503,6 @@ export const scenarios = {
       {
         action: 'mine',
         rock: 'ore',
-        breakDelayMs: 130,
         captures: { approach: 'approach', hit: 'hit', break: 'break', after: 'debris' },
       },
       { action: 'wait', ms: 1200 },
@@ -524,7 +522,6 @@ export const scenarios = {
         rock: 'ore',
         shotIntervalMs: 420,
         hitDelayMs: 40,
-        breakDelayMs: 130,
         captures: { approach: 'approach', hit: 'hit', break: 'break', after: 'debris' },
         damageCaptures: [
           { belowShare: 0.75, name: 'damaged' },
@@ -546,7 +543,7 @@ export const scenarios = {
     steps: [
       { action: 'wingmen', mode: 'hold', fire: true, targets: ['left-target', 'right-target'] },
       { action: 'capture', name: 'field', delayMs: 900 },
-      { action: 'capture', name: 'field-knock', delayMs: 2300 },
+      { action: 'capture', name: 'field-knock', delayMs: 1500 },
       { action: 'capture', name: 'field-late', delayMs: 1500 },
       {
         action: 'mine',
@@ -555,7 +552,6 @@ export const scenarios = {
         // The colossal block takes a long burst under software rendering: give it room to break.
         timeoutMs: 90_000,
         hitWhenLanded: true,
-        breakDelayMs: 130,
         captures: { hit: 'hit', break: 'break', after: 'debris' },
         damageCaptures: [
           { belowShare: 0.75, name: 'damaged' },
@@ -648,30 +644,6 @@ export const scenarios = {
       { action: 'waitVulnerable' },
       { action: 'ram', rock: 'wall', captures: { impact: 'impact', after: 'after' } },
       { action: 'wait', ms: 1200 },
-    ],
-  },
-
-  'hud-spill': {
-    description:
-      'A laden pilot rams a rock: the crash call says what is at stake, the hold pays for the ' +
-      'blow and the hull does not, then a second rock takes the rest and starts on the hull.',
-    observerKit: 'scout',
-    pilots: 1,
-    stage: (layout) => ({
-      observer: layout.at(0),
-      cargo: 320,
-      rocks: [
-        { name: 'wall', material: 'metal', size: 40, health: 100_000, at: layout.at(460) },
-        { name: 'far', material: 'ice', size: 34, health: 100_000, at: layout.at(-420, 60) },
-      ],
-    }),
-    steps: [
-      { action: 'waitVulnerable' },
-      { action: 'capture', name: 'laden' },
-      { action: 'ram', rock: 'wall', captures: { impact: 'spill', after: 'spill-after' } },
-      { action: 'wait', ms: 1600 },
-      { action: 'ram', rock: 'far', captures: { impact: 'second', after: 'second-after' } },
-      { action: 'wait', ms: 1600 },
     ],
   },
 
@@ -874,7 +846,7 @@ function withCrew(name) {
     ],
   };
 }
-for (const name of ['tow', 'deliver', 'smash', 'take-damage', 'hud-spill']) {
+for (const name of ['tow', 'deliver', 'smash', 'take-damage']) {
   scenarios[`${name}-crew`] = withCrew(name);
 }
 

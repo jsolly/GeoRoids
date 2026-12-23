@@ -12,7 +12,7 @@ export const LOCAL_STORAGE_KEYS = {
 /* Preferences from Localstorage */
 
 /** Camera motion (shake, zoom pulses, hit-stop). On unless the pilot turned it off. */
-export function motionIsOn(): boolean {
+function motionIsOn(): boolean {
   return getStoredItem(LOCAL_STORAGE_KEYS.motionOn) !== 'false';
 }
 
@@ -22,10 +22,15 @@ export function setMotionPreference(enabled: boolean): void {
 
 /** The in-game Motion setting and the operating system's reduced-motion request both apply. */
 export function cameraMotionAllowed(): boolean {
-  const reduced =
+  return motionIsOn() && !systemReducesMotion();
+}
+
+/** The operating system's own request for less motion, which the Motion setting cannot override. */
+export function systemReducesMotion(): boolean {
+  return (
     typeof window !== 'undefined' &&
-    window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
-  return motionIsOn() && !reduced;
+    window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true
+  );
 }
 
 export function soundIsOn(): boolean {

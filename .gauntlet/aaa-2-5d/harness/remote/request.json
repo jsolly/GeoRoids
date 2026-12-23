@@ -1,36 +1,34 @@
 {
-  "kind": "play",
+  "kind": "run",
   "jobs": [
     {
-      "id": "play",
+      "id": "command-desktop-hangar",
+      "case": "desktop-hangar",
       "runner": "macos-15",
-      "minutes": 15
+      "minutes": 40
+    },
+    {
+      "id": "command-phone-hangar-inventory",
+      "case": "phone-hangar-inventory",
+      "runner": "macos-15",
+      "minutes": 40
+    },
+    {
+      "id": "command-desktop-title-screen",
+      "case": "desktop-title-screen",
+      "runner": "macos-15",
+      "minutes": 40
+    },
+    {
+      "id": "command-phone-hud-busy",
+      "case": "phone-hud-busy",
+      "runner": "macos-15",
+      "minutes": 40
     }
   ],
-  "port": 4480,
+  "stack": false,
   "stackArgs": [],
-  "command": "'node' 'play.mjs' 'desktop'",
-  "askedAt": 1798056721305,
-  "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/crit-hud5",
-    "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/crit-hud5",
-      "/tmp/claude-0/s/855914813762/scratchpad/crit-hud5/play"
-    ],
-    "links": [
-      [
-        "/home/user/wt-p14-hud",
-        "."
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ]
-    ]
-  },
-  "target": "e65a8048b31e041e5f989afc54e1fbb120d6520d"
+  "collect": "sout",
+  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4",
+  "target": "217718a88ef695a04765b701ebf12cb0e1a188ae"
 }

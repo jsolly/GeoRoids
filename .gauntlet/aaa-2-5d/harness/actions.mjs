@@ -589,8 +589,6 @@ export const actions = {
         if (shots === 0) {
           return { achieved: false, reason: 'the rock broke before the first bolt' };
         }
-        // The rock holds still for a moment before it bursts; wait that out to picture the burst.
-        await sleep(step.breakDelayMs ?? 0);
         await captureIf(ctx, captures.break);
         await sleep(step.afterMs ?? 450);
         await captureIf(ctx, captures.after);
@@ -922,7 +920,7 @@ export const actions = {
   },
 
   /**
-   * Lose hull (or, laden, cargo) by ramming the staged rock `rock` while vulnerable. Captures: impact,
+   * Take hull damage by ramming the staged rock `rock` while vulnerable. Captures: impact,
    * after. The scene leaves the rock straight ahead with room to reach cruise speed.
    */
   async ram(ctx, step) {
@@ -932,30 +930,19 @@ export const actions = {
     const first = await observer.state();
     const restarts = motionRestarts(first);
     const startHealth = first.ship.health;
-    const startCargo = first.ship.cargo;
     await observer.brake(false);
     const deadline = Date.now() + (step.timeoutMs ?? 15_000);
     while (Date.now() < deadline) {
       const current = await observer.state();
-      if (
-        current.ship.health < startHealth ||
-        current.ship.cargo < startCargo ||
-        current.ship.exploding
-      ) {
+      if (current.ship.health < startHealth || current.ship.exploding) {
         await captureIf(ctx, captures.impact);
         await sleep(step.afterMs ?? 350);
         await captureIf(ctx, captures.after);
-        return {
-          achieved: true,
-          healthBefore: startHealth,
-          healthAfter: current.ship.health,
-          cargoBefore: startCargo,
-          cargoAfter: current.ship.cargo,
-        };
+        return { achieved: true, healthBefore: startHealth, healthAfter: current.ship.health };
       }
       const target = rockById(current, rockId);
       if (!target) {
-        return { achieved: false, reason: 'the rock broke without hurting the hull or the hold' };
+        return { achieved: false, reason: 'the rock broke without hull damage' };
       }
       // approach() brakes while turning, so a rock off the nose is not orbited forever.
       await observer.approach(current, target);

@@ -48,6 +48,7 @@
         class:selected={selectedKit === ship.id}
         class:disabled
       >
+        <span class="bracket" aria-hidden="true"></span>
         <span class="portrait" aria-hidden="true">
           <span class="pad"></span>
           {#if portraits[ship.id]}
@@ -82,11 +83,11 @@
   }
   .picker-legend {
     margin-bottom: 8px;
-    color: #94a3b8;
+    color: #a3b1c6;
     font-family: 'Chakra Petch', var(--font-sans);
-    font-size: 0.78rem;
+    font-size: 0.88rem;
     font-weight: 600;
-    letter-spacing: 0.14em;
+    letter-spacing: 0.06em;
     text-transform: uppercase;
   }
   .ship-picker :global(.ship-grid) {
@@ -95,13 +96,14 @@
     gap: 12px;
   }
   .ship-card {
-    --rim: rgb(94 234 212 / 28%);
+    --rim: rgb(94 234 212 / 42%);
+    --glow: 45 212 191;
     --cut: 12px;
     position: relative;
     display: flex;
     flex-direction: column;
     min-width: 0;
-    padding: 6px 10px 10px;
+    padding: 4px 10px 8px 12px;
     clip-path: polygon(
       var(--cut) 0,
       100% 0,
@@ -112,14 +114,13 @@
     );
     border: 1px solid transparent;
     background:
-      radial-gradient(90% 60% at 50% 46%, rgb(45 212 191 / 10%), transparent 70%) padding-box,
-      linear-gradient(rgb(94 234 212 / 7%) 1px, transparent 1px) 0 0 / 100% 14px padding-box,
-      linear-gradient(90deg, rgb(94 234 212 / 7%) 1px, transparent 1px) 0 0 / 14px 100% padding-box,
-      linear-gradient(180deg, rgb(12 26 42 / 94%), rgb(4 9 19 / 96%)) padding-box,
+      radial-gradient(80% 62% at 50% 44%, rgb(var(--glow) / 26%), transparent 72%) padding-box,
+      linear-gradient(rgb(var(--glow) / 8%) 1px, transparent 1px) 0 0 / 100% 14px padding-box,
+      linear-gradient(90deg, rgb(var(--glow) / 8%) 1px, transparent 1px) 0 0 / 14px 100% padding-box,
+      linear-gradient(180deg, rgb(8 24 36 / 92%), rgb(4 9 19 / 94%)) padding-box,
       linear-gradient(135deg, rgb(148 197 255 / 34%), var(--rim)) border-box;
     cursor: pointer;
     transition:
-      background 180ms ease,
       transform 160ms cubic-bezier(0.2, 0.8, 0.2, 1),
       filter 160ms ease;
   }
@@ -153,8 +154,8 @@
       opacity 120ms ease;
   }
   .ship-card:hover:not(.disabled) .render {
-    filter: brightness(1) saturate(0.95);
-    transform: translateY(-2px) scale(1.03);
+    filter: brightness(1);
+    transform: scale(1.04);
   }
   .ship-card:active:not(.disabled) {
     transform: translateY(0) scale(0.975);
@@ -162,18 +163,35 @@
   }
   .ship-card.selected {
     --rim: rgb(252 211 77 / 95%);
+    --glow: 252 211 77;
+  }
+  /* The chosen card wears the console's gold corners. */
+  .bracket {
+    position: absolute;
+    inset: 5px;
+    opacity: 0;
     background:
-      radial-gradient(90% 60% at 50% 46%, rgb(252 211 77 / 16%), transparent 72%) padding-box,
-      linear-gradient(rgb(252 211 77 / 8%) 1px, transparent 1px) 0 0 / 100% 14px padding-box,
-      linear-gradient(90deg, rgb(252 211 77 / 8%) 1px, transparent 1px) 0 0 / 14px 100% padding-box,
-      linear-gradient(180deg, rgb(24 36 52 / 94%), rgb(8 12 22 / 96%)) padding-box,
-      linear-gradient(135deg, rgb(254 243 199 / 90%), var(--rim)) border-box;
+      linear-gradient(#fcd34d, #fcd34d) 100% 0 / 22px 2px no-repeat,
+      linear-gradient(#fcd34d, #fcd34d) 100% 0 / 2px 22px no-repeat,
+      linear-gradient(#fcd34d, #fcd34d) 0 100% / 22px 2px no-repeat,
+      linear-gradient(#fcd34d, #fcd34d) 0 100% / 2px 22px no-repeat;
+    filter: drop-shadow(0 0 5px rgb(252 211 77 / 70%));
+    transition:
+      opacity 160ms ease,
+      inset 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    pointer-events: none;
+  }
+  .ship-card:not(.selected) .bracket {
+    inset: 14px;
+  }
+  .selected .bracket {
+    opacity: 1;
   }
   .ship-card.disabled {
     cursor: not-allowed;
     opacity: 0.55;
   }
-  .ship-card:focus-within {
+  .ship-card:focus-within:has(:focus-visible) {
     outline: 2px solid #5eead4;
     outline-offset: -4px;
   }
@@ -181,23 +199,17 @@
     position: relative;
     display: grid;
     place-items: center;
-    height: 118px;
+    height: clamp(74px, 13vh, 112px);
   }
   .pad {
     position: absolute;
-    bottom: 6px;
+    bottom: 4px;
     left: 50%;
-    width: 72%;
-    height: 22px;
+    width: 84%;
+    height: 26px;
     border-radius: 50%;
-    background: radial-gradient(closest-side, rgb(94 234 212 / 45%), rgb(94 234 212 / 0%));
+    background: radial-gradient(closest-side, rgb(var(--glow) / 50%), rgb(var(--glow) / 0%));
     transform: translateX(-50%);
-    opacity: 0.55;
-    transition: opacity 180ms ease;
-  }
-  .selected .pad {
-    background: radial-gradient(closest-side, rgb(252 211 77 / 55%), rgb(252 211 77 / 0%));
-    opacity: 1;
   }
   .portrait img {
     position: absolute;
@@ -210,14 +222,14 @@
       transform 220ms ease;
   }
   .render {
-    filter: brightness(0.75) saturate(0.75);
+    filter: brightness(0.8) saturate(0.85);
   }
   .selected .render,
   .ship-card.selected:hover .render {
-    filter: brightness(1.08) drop-shadow(0 0 12px rgb(94 234 212 / 40%));
-    transform: translateY(-3px);
+    filter: brightness(1.12);
+    transform: scale(1.04);
   }
-  .line {
+  .portrait .line {
     inset: 10% 15%;
     width: 70%;
     height: 80%;
@@ -237,10 +249,10 @@
   .ship-name {
     color: #f8fafc;
     font-family: 'Chakra Petch', var(--font-sans);
-    font-size: 1.25rem;
+    font-size: 1.15rem;
     font-weight: 700;
-    letter-spacing: 0.1em;
-    line-height: 1.1;
+    letter-spacing: 0.08em;
+    line-height: 1.15;
     text-transform: uppercase;
   }
   .selected .ship-name {
@@ -248,14 +260,14 @@
     text-shadow: 0 0 14px rgb(252 211 77 / 45%);
   }
   .ship-role {
-    color: #94a3b8;
-    font-size: 0.75rem;
+    color: #b6c2d4;
+    font-size: 0.88rem;
     font-weight: 600;
   }
   .ship-card :global(.ship-radio) {
     flex: none;
-    width: 26px;
-    height: 26px;
+    width: 22px;
+    height: 22px;
     border-color: rgb(148 163 184 / 55%);
     background: rgb(2 6 16 / 70%);
   }
@@ -268,53 +280,60 @@
     width: 100%;
     height: 100%;
   }
-  @media (prefers-reduced-motion: reduce) {
-    .ship-card,
-    .ship-card::after,
-    .portrait img {
-      transition: none !important;
+  @media (max-width: 760px), (max-height: 520px) {
+    .picker-legend {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
     }
   }
-  /* Phones: each card is one row, the lit render beside the name, so the whole menu fits
-     one screen. */
   @media (max-width: 760px) {
-    .picker-legend {
-      margin-bottom: 4px;
-      font-size: 0.7rem;
-    }
     .ship-picker :global(.ship-grid) {
       gap: 8px;
     }
+    .portrait {
+      height: clamp(52px, 11vh, 96px);
+    }
+    .ship-role {
+      font-size: 0.75rem;
+    }
+  }
+  /* A phone on its side, or with its keyboard up: the picture sits beside the name. */
+  @media (max-height: 520px) {
     .ship-card {
       --cut: 9px;
       flex-direction: row;
       align-items: center;
-      gap: 4px;
-      padding: 4px 8px 4px 2px;
+      gap: 6px;
+      padding: 4px 8px 4px 4px;
     }
     .portrait {
-      flex: 0 0 58px;
+      flex: 0 0 72px;
       height: 46px;
-    }
-    .pad {
-      bottom: 2px;
-      height: 12px;
     }
     .card-foot {
       flex: 1;
       min-width: 0;
-      gap: 4px;
-    }
-    .ship-name {
-      font-size: 0.95rem;
-      letter-spacing: 0.06em;
     }
     .ship-role {
-      font-size: 0.68rem;
+      display: none;
     }
     .ship-card :global(.ship-radio) {
-      width: 20px;
-      height: 20px;
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      opacity: 0;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .ship-card,
+    .ship-card::after,
+    .bracket,
+    .portrait img {
+      transition: none !important;
     }
   }
 </style>

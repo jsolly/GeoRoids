@@ -610,6 +610,7 @@ export function tickTowLine(
               rotation: body.rotation,
               vertices: body.vertices,
               offsets: body.offsets,
+              ...(body.phenomenon ? { phenomenon: body.phenomenon } : {}),
             },
             previous
           )

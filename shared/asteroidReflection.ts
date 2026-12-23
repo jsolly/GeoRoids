@@ -2,7 +2,7 @@ import type { AsteroidData, Position } from '../shared-types';
 
 type ReflectionAsteroid = Pick<
   AsteroidData,
-  'id' | 'position' | 'size' | 'rotation' | 'vertices' | 'offsets'
+  'id' | 'position' | 'size' | 'rotation' | 'vertices' | 'offsets' | 'phenomenon'
 >;
 
 /** Invalid/excessive geometry fails before tracing; never omit a nearer obstacle. */
@@ -51,6 +51,7 @@ interface PreparedAsteroid {
   rotation: number;
   vertices: number;
   offsets: number[];
+  mirror: boolean;
   minX: number;
   maxX: number;
   minY: number;
@@ -68,7 +69,8 @@ function sameContour(asteroid: ReflectionAsteroid, cached: PreparedAsteroid): bo
     !Object.is(asteroid.size, cached.size) ||
     !Object.is(asteroid.rotation, cached.rotation) ||
     asteroid.vertices !== cached.vertices ||
-    asteroid.offsets.length !== cached.offsets.length
+    asteroid.offsets.length !== cached.offsets.length ||
+    isMirrorRock(asteroid) !== cached.mirror
   ) {
     return false;
   }
@@ -96,6 +98,7 @@ function prepareContour(asteroid: ReflectionAsteroid): PreparedAsteroid {
     rotation: asteroid.rotation,
     vertices: asteroid.vertices,
     offsets: [...asteroid.offsets],
+    mirror: isMirrorRock(asteroid),
     minX: Infinity,
     maxX: -Infinity,
     minY: Infinity,
@@ -140,7 +143,18 @@ function advance(start: Position, direction: Position, distance: number): Positi
   return { x: start.x + direction.x * distance, y: start.y + direction.y * distance };
 }
 
-/** Same outer-contour math as vectorJuice.polygonPoints; no client/Canvas dependency. */
+/** Sides standing in for a hit circle: they stray less than 1% inside it. */
+const CIRCLE_SIDES = 24;
+
+/** A mirror rock's flat faces throw bolts back, so its hit shape is the polygon it is drawn as. */
+export function isMirrorRock(asteroid: Pick<AsteroidData, 'phenomenon'>): boolean {
+  return asteroid.phenomenon?.kind === 'reflective';
+}
+
+/**
+ * The outline bolts, tools and crawlers meet: the hit circle every other
+ * collision uses, or a mirror rock's own polygon.
+ */
 export function asteroidPolygonPoints(asteroid: ReflectionAsteroid): Position[] {
   assertPoint(asteroid.position);
   if (
@@ -156,12 +170,14 @@ export function asteroidPolygonPoints(asteroid: ReflectionAsteroid): Position[] 
     throw new RangeError('Invalid reflection asteroid contour');
   }
   const points: Position[] = [];
-  for (let index = 0; index < asteroid.vertices; index += 1) {
-    const offset = asteroid.offsets[index] ?? 1;
+  const mirror = isMirrorRock(asteroid);
+  const sides = mirror ? asteroid.vertices : CIRCLE_SIDES;
+  for (let index = 0; index < sides; index += 1) {
+    const offset = mirror ? (asteroid.offsets[index] ?? 1) : 1;
     if (!Number.isFinite(offset) || offset < 0 || offset > 4) {
       throw new RangeError('Invalid reflection asteroid radial offset');
     }
-    const angle = asteroid.rotation + (index * Math.PI * 2) / asteroid.vertices;
+    const angle = asteroid.rotation + (index * Math.PI * 2) / sides;
     const point = {
       x: asteroid.position.x + asteroid.size * offset * Math.cos(angle),
       y: asteroid.position.y + asteroid.size * offset * Math.sin(angle),

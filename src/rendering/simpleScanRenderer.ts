@@ -1,5 +1,6 @@
 import type { BeltRecoveryWarning } from '../../shared/asteroidBelt';
 import { WORLD_BOUNDARY } from '../../shared/boundary';
+import { GAME } from '../../shared/constants/gameplay';
 import { COOPERATIVE, QUEEN_COMBAT } from '../../shared/cooperativeRules';
 import { cargoCapacity } from '../../shared/economy';
 import { explorationCellAt, isCellExplored } from '../../shared/exploration';
@@ -15,7 +16,6 @@ import { ROLY_POLY } from '../../shared/rolyPoly';
 import { SHIP_ABILITY } from '../../shared/shipKits';
 import { probePosition, SURVEY_PROBE } from '../../shared/surveyProbe';
 import { spiderHitRadius } from '../../shared/terrainSpider';
-import { nearbyRouteWaypoints } from '../../shared/travelRoutes';
 import type {
   AsteroidProbe,
   CampaignSnapshot,
@@ -32,6 +32,7 @@ import type { LootField } from '../entities/loot/LootField';
 import type { Player } from '../entities/player/Player';
 import type { Roid } from '../entities/roid/Roid';
 import type { SatellitePickup } from '../entities/satellitePickup/SatellitePickup';
+import { fallingMeteors } from '../network/meteorField';
 import { laserBoltColor } from '../utils/colorUtils';
 import { formatPoints } from '../utils/formatPoints';
 import type { DrawingContext } from './drawingContext';
@@ -216,16 +217,6 @@ class ScanFrame {
 
   private travelAndTerrainCues(): void {
     const { ctx, scene, view } = this;
-    for (const waypoint of nearbyRouteWaypoints(scene.terrain, view.viewer)) {
-      const at = this.at(waypoint.position);
-      if (!this.visible(at)) {
-        continue;
-      }
-      for (const side of [-1, 1]) {
-        this.line({ x: at.x + side * 4, y: at.y - 4 }, { x: at.x + side * 7, y: at.y }, '#718c96');
-        this.line({ x: at.x + side * 7, y: at.y }, { x: at.x + side * 4, y: at.y + 4 }, '#718c96');
-      }
-    }
     for (const bridge of scene.bridges) {
       const from = this.at(bridge.from),
         to = this.at(bridge.to);
@@ -483,19 +474,20 @@ class ScanFrame {
         );
       }
     }
-    for (const meteor of campaign.meteors) {
+    for (const meteor of fallingMeteors()) {
       const at = this.at(meteor.position),
-        r = Math.max(4, 16 * this.view.worldScale);
+        r = Math.max(5, meteor.r * this.view.worldScale);
       if (!this.visible(at, r)) {
         continue;
       }
       this.counts.visibleMeteors++;
-      this.circle(at, r, '#ffad72', 2);
-      this.line(
-        { x: at.x - r / 2, y: at.y - r / 2 },
-        { x: at.x + r / 2, y: at.y + r / 2 },
-        '#ffad72'
-      );
+      // One second of its course, then the body, in the danger red every threat wears.
+      const ahead = this.at({
+        x: meteor.position.x + meteor.velocity.x * GAME.FPS,
+        y: meteor.position.y + meteor.velocity.y * GAME.FPS,
+      });
+      this.line(at, ahead, PALETTE.DANGER);
+      this.circle(at, r, PALETTE.DANGER, 3);
     }
   }
 

@@ -1,5 +1,11 @@
-import type { AsteroidMaterial, ImpactBodyKind, ImpactEvent } from '../../shared-types';
+import type {
+  AsteroidMaterial,
+  ImpactBodyKind,
+  ImpactEvent,
+  MeteorState,
+} from '../../shared-types';
 import { DAMAGE } from '../constants/gameplay';
+import { METEOR } from '../meteors';
 import type { ContactResult } from './contact';
 
 /**
@@ -70,6 +76,24 @@ export function impactEvent(
   };
 }
 
+/** The event a meteor reports when it bursts on a hull; its own speed is what it is worth. */
+export function meteorImpact(meteor: Pick<MeteorState, 'position' | 'velocity'>): ImpactEvent {
+  const speed = Math.hypot(meteor.velocity.x, meteor.velocity.y);
+  const x = meteor.velocity.x / speed;
+  const y = meteor.velocity.y / speed;
+  return {
+    position: {
+      x: meteor.position.x + x * METEOR.radius,
+      y: meteor.position.y + y * METEOR.radius,
+    },
+    normal: { x: -x, y: -y },
+    impulse: 0,
+    speed,
+    kinds: ['ship', 'rock'],
+    meteor: true,
+  };
+}
+
 const IMPACT_BODY_KINDS: readonly string[] = ['rock', 'cargo', 'ship'] satisfies ImpactBodyKind[];
 
 function finiteNumber(value: unknown): value is number {
@@ -102,7 +126,8 @@ function readImpact(value: unknown): ImpactEvent | undefined {
     !finiteNumber(value.speed) ||
     !Array.isArray(value.kinds) ||
     value.kinds.length !== 2 ||
-    ('smash' in value && value.smash !== true)
+    ('smash' in value && value.smash !== true) ||
+    ('meteor' in value && value.meteor !== true)
   ) {
     return undefined;
   }
@@ -122,6 +147,7 @@ function readImpact(value: unknown): ImpactEvent | undefined {
     speed: value.speed,
     kinds: [first as ImpactBodyKind, second as ImpactBodyKind],
     ...('smash' in value ? { smash: true as const } : {}),
+    ...('meteor' in value ? { meteor: true as const } : {}),
   };
 }
 

@@ -62,6 +62,11 @@ export interface HudRect {
   height: number;
 }
 
+/** Glass a ship can fly behind: a slab, or the disc that fills the rect when it is round. */
+export interface HudCover extends HudRect {
+  round?: boolean;
+}
+
 /** An octagonal slab with the top-left and bottom-right corners cut, like a faceted plate. */
 function chamferPath(
   ctx: CanvasRenderingContext2D,

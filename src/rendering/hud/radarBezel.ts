@@ -9,7 +9,7 @@ const SWEEP_SLICES = 6;
 const SWEEP_SPAN = 0.9;
 
 /** Width of the faceted bezel ring outside the radar disc. */
-function radarBezelWidth(size: number): number {
+export function radarBezelWidth(size: number): number {
   return Math.max(5, Math.round(size * 0.045));
 }
 

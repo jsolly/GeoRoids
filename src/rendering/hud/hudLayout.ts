@@ -1,7 +1,8 @@
 import { VISUAL } from '../../constants';
 import { queryViewport, shouldUseTouchControls } from '../../ui/viewportChrome';
 import type { PlayfieldSize } from '../playfieldCamera';
-import type { HudRect } from './hudStyle';
+import type { HudCover, HudRect } from './hudStyle';
+import { radarBezelWidth } from './radarBezel';
 
 export type SafeAreaInsets = {
   top: number;
@@ -41,6 +42,8 @@ export type HudLayout = {
   miniMap: { x: number; y: number; size: number };
   /** Where the DOM action controls sit at the bottom, so edge markers keep clear of them. */
   controls: HudRect;
+  /** The lower chrome a ship really disappears behind: the pads or dock themselves and the radar. */
+  lowerCover: readonly HudCover[];
   /** Where the page shows what the ship can do here ("Enter"), just over the controls. */
   prompt: HudRect;
   /** The lowest edge of the top-left column, for DOM chrome placed under it. */
@@ -103,6 +106,9 @@ const PHONE = {
   /** The pads left of the radar: Hangar over Brake, Lock and Tool (`ActionControls.svelte`). */
   padsWidth: 262,
   padsHeight: 136,
+  /** The pads themselves (the sizes in `ActionControls.svelte`): open sky is left beside Hangar. */
+  pads: { left: 16, bottom: 20, row: 60, hangar: 52, gutter: 170, minWidth: 48, maxWidth: 76 },
+  shortPads: { bottom: 12, row: 52 },
 } as const;
 
 /** The page's context prompt ("Enter"): one touch target tall, over the bottom controls. */
@@ -181,6 +187,17 @@ export function computeHudLayout(
           maxWidth: units.width - 2 * edge,
         };
     const size = Math.min(DESKTOP.radar, Math.round(units.height * 0.3));
+    const miniMap = {
+      x: units.width - edge - size,
+      y: units.height - edge - size,
+      size,
+    };
+    const controls = {
+      x: units.width / 2 - DESKTOP.dockHalfWidth,
+      y: units.height - edge - DESKTOP.dockHeight,
+      width: DESKTOP.dockHalfWidth * 2,
+      height: DESKTOP.dockHeight + edge,
+    };
     return {
       compact: false,
       scale,
@@ -191,17 +208,9 @@ export function computeHudLayout(
       roster,
       event,
       notificationY: event.y + 34,
-      miniMap: {
-        x: units.width - edge - size,
-        y: units.height - edge - size,
-        size,
-      },
-      controls: {
-        x: units.width / 2 - DESKTOP.dockHalfWidth,
-        y: units.height - edge - DESKTOP.dockHeight,
-        width: DESKTOP.dockHalfWidth * 2,
-        height: DESKTOP.dockHeight + edge,
-      },
+      miniMap,
+      controls,
+      lowerCover: [controls, radarCover(miniMap)],
       prompt: {
         x: units.width / 2 - DESKTOP.promptHalfWidth,
         y: units.height - edge - DESKTOP.dockHeight - PROMPT_GAP - PROMPT_HEIGHT,
@@ -248,6 +257,12 @@ export function computeHudLayout(
     y: viewport.height - Math.max(padBottom, 20) - PHONE.radarPlate - miniMapSize,
     size: miniMapSize,
   };
+  const short = compactHeight ? PHONE.shortPads : PHONE.pads;
+  const flightRowTop = viewport.height - Math.max(short.bottom, safe.bottom) - short.row;
+  const padWidth = Math.max(
+    PHONE.pads.minWidth,
+    Math.min(PHONE.pads.maxWidth, (viewport.width - PHONE.pads.gutter) / 3)
+  );
   // The event line takes the left column under the build order; notices sit under the roster.
   const eventY = leftColumnBottom + 18;
 
@@ -268,6 +283,21 @@ export function computeHudLayout(
       width: Math.min(PHONE.padsWidth, viewport.width),
       height: PHONE.padsHeight + Math.max(0, safe.bottom - 20),
     },
+    lowerCover: [
+      {
+        x: 0,
+        y: flightRowTop,
+        width: PHONE.pads.left + padWidth * 3 + 16,
+        height: viewport.height - flightRowTop,
+      },
+      {
+        x: 0,
+        y: flightRowTop - PHONE.pads.hangar,
+        width: PHONE.pads.left + padWidth,
+        height: PHONE.pads.hangar,
+      },
+      radarCover(miniMap),
+    ],
     prompt: {
       x: 12,
       y: miniMap.y - PHONE_PROMPT_GAP - PROMPT_HEIGHT,
@@ -276,6 +306,18 @@ export function computeHudLayout(
     },
     economyBottomY: leftColumnBottom,
     topClusterBottom,
+  };
+}
+
+/** The radar's disc and the bezel around it. */
+function radarCover(miniMap: { x: number; y: number; size: number }): HudCover {
+  const bezel = radarBezelWidth(miniMap.size);
+  return {
+    x: miniMap.x - bezel,
+    y: miniMap.y - bezel,
+    width: miniMap.size + bezel * 2,
+    height: miniMap.size + bezel * 2,
+    round: true,
   };
 }
 

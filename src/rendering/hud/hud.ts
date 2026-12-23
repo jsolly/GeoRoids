@@ -19,7 +19,7 @@ import { HudLabels } from './hudLabels';
 import type { HudLayout } from './hudLayout';
 import { readHudModel } from './hudModel';
 import { HudMotion } from './hudMotion';
-import type { HudRect } from './hudStyle';
+import type { HudCover, HudRect } from './hudStyle';
 import { HullAlert } from './hullAlert';
 import { drawMiniMap, resetRadar } from './minimap';
 import { ObjectiveCard } from './objectiveCard';
@@ -43,6 +43,8 @@ const fxShip: HudFxShip = { position: { x: 0, y: 0 }, intake: null };
 const payoffSafe: HudRect = { x: 0, y: 0, width: 0, height: 0 };
 const clearance = new PanelClearance();
 const panels: HudRect[] = [];
+/** The opaque chrome a crewmate can be hidden behind; `panels` is the ground words keep clear of. */
+const covers: HudCover[] = [];
 /** The panels whose glass clears over a threat, in `PanelClearance` order. */
 const glass: HudRect[] = [];
 const PILOT_GLASS = 0;
@@ -186,6 +188,11 @@ export function drawHud(
   if (alertPresence > 0) {
     panels.push(alertRect);
   }
+  covers.length = 0;
+  covers.push(layout.pilot, objectiveRect, rosterRect, ...layout.lowerCover);
+  if (alertPresence > 0) {
+    covers.push(alertRect);
+  }
   if (readFieldHints().length > 0) {
     panels.push(layout.prompt);
   }
@@ -211,6 +218,7 @@ export function drawHud(
       hudViewport,
       worldScale,
       panels,
+      covers,
       layout.compact,
       now
     );
@@ -288,7 +296,7 @@ export function drawHud(
       project,
       worldScale,
       hudViewport,
-      panels,
+      covers,
       labels,
       damage,
       alertPresence > 0,

@@ -3,11 +3,11 @@ import type { Position } from '../../../shared-types';
 import type { Player } from '../../entities/player/Player';
 import { hexToRgba } from '../../utils/colorUtils';
 import { crewCallsigns } from '../crewCallsigns';
-import { panelCovering, partnerHidden } from './edgeMarkers';
+import { coverTouches, partnerHidden } from './edgeMarkers';
 import type { HudDamage } from './hudDamage';
 import { aroundSpots, type HudLabels, LABEL_RANK, plateLabel } from './hudLabels';
 import { HULL_CRITICAL, type HudCrewMember, type HudRescue, hullInk } from './hudModel';
-import { formatClock, HUD_INK, type HudRect, RESCUE_INK, valueFont } from './hudStyle';
+import { formatClock, HUD_INK, type HudCover, RESCUE_INK, valueFont } from './hudStyle';
 
 type WorldToScreen = (out: { x: number; y: number }, world: Position) => void;
 
@@ -63,7 +63,7 @@ export class ShipTags {
     /** HUD units per world unit. */
     worldScale: number,
     viewport: { width: number; height: number },
-    panels: readonly HudRect[],
+    covers: readonly HudCover[],
     labels: HudLabels,
     damage: HudDamage,
     /** The hull call-out is up and already reads the hull, so the ship's own ring does not. */
@@ -82,7 +82,7 @@ export class ShipTags {
         if (!ship.exploding && ship.health > 0) {
           project(screen, ship.position);
           const hull = ship.r * worldScale;
-          if (partnerHidden(screen.x, screen.y, hull, viewport, panels) === null) {
+          if (partnerHidden(screen.x, screen.y, hull, viewport, covers) === null) {
             labels.reserve(screen.x, screen.y, hull * 2, hull * 2);
             this.nameplate(
               ctx,
@@ -111,11 +111,11 @@ export class ShipTags {
         ? Math.max(shipR * 1.35, compact ? 17 : 20)
         : Math.max(shipR * 1.7, compact ? 21 : 26);
       // A partner out of sight wears an edge marker instead of the tag.
-      if (!local && partnerHidden(screen.x, screen.y, shipR, viewport, panels) !== null) {
+      if (!local && partnerHidden(screen.x, screen.y, shipR, viewport, covers) !== null) {
         continue;
       }
       ctx.save();
-      clipOutPanels(ctx, screen.x, screen.y, ringR + RING_BLEED, viewport, panels);
+      clipOutPanels(ctx, screen.x, screen.y, ringR + RING_BLEED, viewport, covers);
       this.crewTag(
         ctx,
         player,
@@ -554,13 +554,19 @@ function clipOutPanels(
   y: number,
   reach: number,
   viewport: { width: number; height: number },
-  panels: readonly HudRect[]
+  covers: readonly HudCover[]
 ): void {
-  for (const panel of panels) {
-    if (panelCovering(x, y, reach, [panel]) !== null) {
+  for (const cover of covers) {
+    if (coverTouches(cover, x, y, reach)) {
       ctx.beginPath();
       ctx.rect(0, 0, viewport.width, viewport.height);
-      ctx.rect(panel.x, panel.y, panel.width, panel.height);
+      if (cover.round === true) {
+        const radius = cover.width / 2;
+        ctx.moveTo(cover.x + radius * 2, cover.y + radius);
+        ctx.arc(cover.x + radius, cover.y + radius, radius, 0, Math.PI * 2);
+      } else {
+        ctx.rect(cover.x, cover.y, cover.width, cover.height);
+      }
       ctx.clip('evenodd');
     }
   }

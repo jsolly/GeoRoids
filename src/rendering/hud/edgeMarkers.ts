@@ -2,7 +2,7 @@ import type { Position } from '../../../shared-types';
 import { hexToRgba } from '../../utils/colorUtils';
 import { type HudLabels, LABEL_RANK, plateLabel } from './hudLabels';
 import type { HudMarker } from './hudModel';
-import { chevron, formatRange, HUD_INK, type HudRect, RESCUE_INK } from './hudStyle';
+import { chevron, formatRange, HUD_INK, type HudCover, type HudRect, RESCUE_INK } from './hudStyle';
 
 const EDGE = 30;
 // Room for the halo and the two-line label beside it, so neither touches a panel.
@@ -45,13 +45,14 @@ export function partnerHidden(
   y: number,
   hull: number,
   viewport: { width: number; height: number },
-  panels: readonly HudRect[]
-): 'off-screen' | HudRect | null {
+  covers: readonly HudCover[]
+): 'off-screen' | HudCover | null {
   const past = hull * HULL_OFF_SCREEN;
   if (x < -past || y < -past || x > viewport.width + past || y > viewport.height + past) {
     return 'off-screen';
   }
-  return panelCovering(x, y, PANEL_GAP - hull * HULL_UNDER_PANEL, panels);
+  const reach = PANEL_GAP - hull * HULL_UNDER_PANEL;
+  return covers.find((cover) => coverTouches(cover, x, y, reach)) ?? null;
 }
 
 /** Where the ray from the ship toward an off-screen point leaves the inset screen rectangle. */
@@ -128,6 +129,15 @@ export function panelCovering(
     }
   }
   return null;
+}
+
+/** Whether a point, with `reach` around it, touches a piece of glass; a round one by its disc. */
+export function coverTouches(cover: HudCover, x: number, y: number, reach: number): boolean {
+  if (cover.round !== true) {
+    return panelCovering(x, y, reach, [cover]) !== null;
+  }
+  const radius = cover.width / 2;
+  return Math.hypot(x - cover.x - radius, y - cover.y - radius) < radius + reach;
 }
 
 /**
@@ -246,6 +256,7 @@ export function drawEdgeMarkers(
   /** HUD units per world unit. */
   worldScale: number,
   panels: readonly HudRect[],
+  covers: readonly HudCover[],
   compact: boolean,
   now: number
 ): void {
@@ -265,7 +276,7 @@ export function drawEdgeMarkers(
         ? inMarkerView(screen.x, screen.y, viewport)
           ? null
           : 'off-screen'
-        : partnerHidden(screen.x, screen.y, marker.radius * worldScale, viewport, panels);
+        : partnerHidden(screen.x, screen.y, marker.radius * worldScale, viewport, covers);
     if (hidden === null) {
       continue;
     }

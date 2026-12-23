@@ -2,15 +2,15 @@
   "kind": "capture",
   "jobs": [
     {
-      "id": "desktop-rock-field",
-      "profile": "desktop",
-      "scenario": "rock-field",
+      "id": "phone-mine",
+      "profile": "phone",
+      "scenario": "mine",
       "runner": "ubuntu-24.04",
-      "minutes": 2
+      "minutes": 15
     }
   ],
   "stackArgs": [],
   "captureArgs": [],
   "drawCrew": false,
-  "target": "c7e61f264ab38d4f79645d7c10a7c916516646d3"
+  "target": "c7e61f264ab38d4f79645d7c10a7c916516646d3 with uncommitted edits"
 }

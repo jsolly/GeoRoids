@@ -44,7 +44,6 @@ import type {
   ServerGameSnapshot,
   TowEvent,
 } from '../../shared-types';
-import { Laser } from '../../src/entities/laser/Laser';
 import { Player } from '../../src/entities/player/Player';
 import { Roid } from '../../src/entities/roid/Roid';
 import type { Ship } from '../../src/entities/ship/Ship';
@@ -61,10 +60,8 @@ import { applyAsteroidRow } from '../../src/network/services/asteroidFieldSync';
 import { PlayerMotionReconciliation } from '../../src/network/services/PlayerMotionReconciliation';
 import { PresentationCamera } from '../../src/rendering/camera';
 import { scanViewZoom } from '../../src/rendering/playfieldCamera';
-import { RockEffects } from '../../src/rendering/scene/rockEffects';
-import { SceneFrame } from '../../src/rendering/scene/sceneFrame';
 import { HANG_GUARD_MS } from '../helpers/hang-guard';
-import { clearTheSky, rock } from '../helpers/rocks';
+import { rock } from '../helpers/rocks';
 import { WireClient } from '../helpers/wire-client';
 import { worldHash, worldState } from '../helpers/world-state';
 
@@ -122,7 +119,7 @@ interface Scene {
     /** A current game page's session, so an unknown key makes a new pilot under it. */
     readonly page?: string;
   }>;
-  /** When given, the sky around the placed pilots is cleared and holds only these rocks. */
+  /** When given, the sky around the placed pilots is cleared and holds only these round rocks. */
   readonly rocks?: ReadonlyArray<{
     readonly id: string;
     readonly material: AsteroidMaterial;
@@ -131,8 +128,6 @@ interface Scene {
     readonly velocity?: Position;
     /** Spin in radians per tick; a scene rock otherwise starts still. */
     readonly spin?: number;
-    /** The spiky outline a grown rock carries, as shares of its size; absent for a round rock. */
-    readonly outline?: readonly number[];
   }>;
   /** Point loot lying where a scenario wants it. */
   readonly loot?: ReadonlyArray<{
@@ -189,9 +184,6 @@ function failure(error: unknown): Error {
   return error instanceof Error ? error : new Error(String(error));
 }
 
-/** The commands a page numbers, so the pilot's row can say which the server has read (`toolAck`). */
-const TOOL_COMMANDS = new Set(['useAbility', 'setHaulerUtility', 'setScoutUtility']);
-
 /** A pilot's client: it decodes and acknowledges every frame, as the game page does. */
 class Pilot {
   readonly wire: WireClient;
@@ -202,7 +194,6 @@ class Pilot {
   /** Every furnace delivery the server announced, in order. */
   readonly deliveries: FurnaceDelivery[] = [];
   private readonly decoder = new SnapshotDecoder('live');
-  private toolSequence = 0;
   id = '';
   resumeToken = '';
 
@@ -269,14 +260,8 @@ class Pilot {
     }
   }
 
-  /** Sends a message as the game page does, which numbers each command that uses or changes a tool. */
   send(type: string, data: Record<string, unknown> = {}): void {
-    const numbered = TOOL_COMMANDS.has(type) ? { toolSequence: ++this.toolSequence } : {};
-    this.wire.send({
-      type,
-      ...(this.id === '' ? {} : { id: this.id }),
-      data: { ...data, ...numbered },
-    });
+    this.wire.send({ type, ...(this.id === '' ? {} : { id: this.id }), data });
   }
 
   /**
@@ -520,15 +505,7 @@ class TestWorld {
       clearTheSky(this.engine);
       for (const entry of scene.rocks) {
         this.engine.asteroidLifecycle.insert(
-          rock(
-            entry.id,
-            entry.material,
-            entry.size,
-            entry.at,
-            entry.velocity,
-            entry.spin,
-            entry.outline
-          )
+          rock(entry.id, entry.material, entry.size, entry.at, entry.velocity, entry.spin)
         );
       }
     }
@@ -840,6 +817,17 @@ function placePilots(engine: GameEngine, spots: ReadonlyArray<[Pilot, Position]>
 }
 
 /**
+ * Wakes the sectors around the placed pilots now, then clears every rock, so the scene holds only
+ * the rocks a scenario puts there: a rock regrows only out of every pilot's sight.
+ */
+function clearTheSky(engine: GameEngine): void {
+  engine.asteroidField.ensure();
+  for (const existing of engine.asteroidManager.getAllAsteroids()) {
+    engine.asteroidLifecycle.remove(existing.id);
+  }
+}
+
+/**
  * The world file a snapshot-v3 server left on the volume, in a fresh directory: generation 1,
  * seed 4242, a deposit and a cooperative record shaped for that world, and a veteran pilot with
  * 900 points saved under `veteranKey`. Call `discard` once the scenario is done with it.
@@ -1133,53 +1121,6 @@ export function chipsSince(
     .slice(mark)
     .filter((message) => message.type === 'asteroidHit')
     .map((message) => message.data as { asteroidId: string; position: Position });
-}
-
-/**
- * `pilot` fires at `rockId` on a device that repaints only every `ticksPerRepaint` ticks and is yet
- * to hear the shot landed: the rock, and how far along the shot each repaint draws the bolt, null
- * where it draws none, for as long as the bolt flies.
- */
-export async function drawnShot(
-  world: TestWorld,
-  pilot: Pilot,
-  rockId: string,
-  ticksPerRepaint: number
-): Promise<{ toRock: number; size: number; drawn: Array<number | null> }> {
-  const row = rockIn(await pilot.frame(), rockId);
-  const rock = new Roid(row);
-  await world.fire(pilot, rockId);
-  const shot = world.engine.laserCombat.shots()[0];
-  if (!shot) {
-    throw new Error(`${pilot.name}'s shot never left the ship`);
-  }
-  const from = { ...shot.position };
-  const bolt = new Laser({ ...shot.position }, { ...shot.velocity }, 0, 0);
-  const toRock = Math.hypot(rock.position.x - from.x, rock.position.y - from.y);
-  const frame = new SceneFrame({
-    meshes: 256,
-    rocks: 256,
-    floorLines: 256,
-    lines: 256,
-    ribbonSegments: 256,
-    particles: 256,
-  });
-  const effects = new RockEffects(() => 0.5);
-  const drawn: Array<number | null> = [];
-  for (let along = 0, tick = 0; along < 2 * toRock; tick++) {
-    if (tick % ticksPerRepaint === 0) {
-      const nowMs = (tick * 1000) / GAME.FPS;
-      frame.begin(
-        { centerX: rock.position.x, centerY: rock.position.y, zoom: 1, width: 1440, height: 900 },
-        nowMs / 1000
-      );
-      effects.draw(frame, [rock], [bolt], nowMs, (ticksPerRepaint * 1000) / GAME.FPS);
-      drawn.push(effects.hides(bolt) ? null : along);
-    }
-    bolt.move();
-    along = Math.hypot(bolt.position.x - from.x, bolt.position.y - from.y);
-  }
-  return { toRock, size: rock.r, drawn };
 }
 
 /** The first message of `type` that `client` receives from now on. */

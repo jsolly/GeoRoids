@@ -77,53 +77,17 @@ function ring(centre, radius, count, prefix = 'ring') {
   });
 }
 
-/** Least gap between a pilot's hull and a ring rock at the start. */
-const RING_GAP = 24;
-
-/**
- * `rock` moved out from the ring's `centre`, along its own bearing, until it leaves every
- * pilot's spot room for the widest hull. A crew at rest can sit as far out as the ring does.
- */
-function clearOfCrew(rock, centre, crew) {
-  const room = HAULER_R + rock.size + RING_GAP;
-  const radius = Math.hypot(rock.at.x - centre.x, rock.at.y - centre.y);
-  const out = {
-    x: (rock.at.x - centre.x) / radius,
-    y: (rock.at.y - centre.y) / radius,
-  };
-  const crowded = crew.filter((at) => Math.hypot(at.x - rock.at.x, at.y - rock.at.y) < room);
-  if (crowded.length === 0) {
-    return rock;
-  }
-  const clear = crowded.map(({ x, y }) => {
-    const dx = x - centre.x;
-    const dy = y - centre.y;
-    const beside = dx * out.y - dy * out.x;
-    return dx * out.x + dy * out.y + Math.sqrt(room ** 2 - beside ** 2);
-  });
-  const moved = Math.max(...clear);
-  return {
-    ...rock,
-    at: { x: centre.x + out.x * moved, y: centre.y + out.y * moved },
-  };
-}
-
 /**
  * The crew for flight scenes: the observer at the origin and the wingmen abreast of it, as
  * the follow formation holds them. `cruise` steps circle a centre 260 below the start.
  */
-function flightScene(layout, { ringRadius, count = 12, wingmen }) {
+function flightScene(layout, { ringRadius, count = 12 }) {
   const spread = layout.profile.followDistance;
   const start = layout.at(0);
-  const centre = { x: start.x, y: start.y + 260 };
-  const crew = {
-    observer: start,
-    wingmen: wingmen ?? [layout.at(-40, spread), layout.at(-40, -spread)],
-  };
-  const spots = [crew.observer, ...crew.wingmen];
   return {
-    ...crew,
-    rocks: ring(centre, ringRadius, count).map((rock) => clearOfCrew(rock, centre, spots)),
+    observer: start,
+    wingmen: [layout.at(-40, spread), layout.at(-40, -spread)],
+    rocks: ring({ x: start.x, y: start.y + 260 }, ringRadius, count),
   };
 }
 
@@ -137,21 +101,18 @@ function flightScene(layout, { ringRadius, count = 12, wingmen }) {
  * The scene holds the field (`holdField`): the staged rocks are the only rocks all run.
  */
 export function syncScene(layout, { rammed = [] } = {}) {
-  const start = layout.at(0);
-  const flight = flightScene(layout, {
-    ringRadius: 480,
-    // Abreast of the hauler, well clear of its cargo.
-    wingmen: [
-      { x: start.x - 220, y: start.y + 40 },
-      { x: start.x + 220, y: start.y + 40 },
-    ],
-  });
+  const flight = flightScene(layout, { ringRadius: 480 });
   const cargo = { material: 'ice', size: 34 };
   const gap = HAULER_R + cargo.size + THROW_GAP;
   const { x, y } = flight.observer;
   const heavy = new Set(rammed);
   return {
     ...flight,
+    // Abreast of the hauler, well clear of its cargo.
+    wingmen: [
+      { x: x - 220, y: y + 40 },
+      { x: x + 220, y: y + 40 },
+    ],
     centre: { x, y: y + 260 },
     rocks: [
       ...flight.rocks.map((rock) => (heavy.has(rock.name) ? { ...rock, ...RAMMED_ROCK } : rock)),
@@ -249,9 +210,8 @@ const FIELD = [
   [-380, -110, 'crystal', 22, 0.015, {}],
   [-300, -380, 'ice', 70, -0.002, { look: 1 }],
   [-220, 140, 'ice', 16, 0.025, {}],
-  // They meet about 7 s after staging, so a clip that starts once the scene has settled shows it.
-  [-620, 320, 'ice', 28, 0.006, { drift: [0.42, 0], look: 3 }],
-  [-220, 320, 'rubble', 30, -0.008, { drift: [-0.42, 0], look: 2 }],
+  [-420, 320, 'ice', 28, 0.006, { drift: [0.45, 0], look: 3 }],
+  [-220, 320, 'rubble', 30, -0.008, { drift: [-0.45, 0], look: 2 }],
   [200, 300, 'metal', 30, 0.006, { name: 'left-target', health: 100_000 }],
   [330, -250, 'ice', 40, -0.006, { look: 2 }],
   [300, -120, 'metal', 24, 0.01, { drift: [0, -0.3], look: 3 }],
@@ -409,21 +369,6 @@ export const scenarios = {
     ],
   },
 
-  satellite: {
-    description: 'Free flight with a satellite of your own in orbit, chiming once a lap (2.3 s).',
-    observerKit: 'scout',
-    pilots: 1,
-    stage: (layout) => ({ ...flightScene(layout, { ringRadius: 640 }), satellite: true }),
-    steps: [
-      {
-        action: 'cruise',
-        ms: 9000,
-        radius: 320,
-        captures: [{ atMs: 2500, name: 'orbit' }],
-      },
-    ],
-  },
-
   'fly-turns': {
     description:
       'Scout carves tight turns and fires while two wingmen follow and fire: bank, engine trails, crew colours.',
@@ -504,7 +449,6 @@ export const scenarios = {
       {
         action: 'mine',
         rock: 'ore',
-        breakDelayMs: 130,
         captures: { approach: 'approach', hit: 'hit', break: 'break', after: 'debris' },
       },
       { action: 'wait', ms: 1200 },
@@ -524,7 +468,6 @@ export const scenarios = {
         rock: 'ore',
         shotIntervalMs: 420,
         hitDelayMs: 40,
-        breakDelayMs: 130,
         captures: { approach: 'approach', hit: 'hit', break: 'break', after: 'debris' },
         damageCaptures: [
           { belowShare: 0.75, name: 'damaged' },
@@ -546,7 +489,7 @@ export const scenarios = {
     steps: [
       { action: 'wingmen', mode: 'hold', fire: true, targets: ['left-target', 'right-target'] },
       { action: 'capture', name: 'field', delayMs: 900 },
-      { action: 'capture', name: 'field-knock', delayMs: 2300 },
+      { action: 'capture', name: 'field-knock', delayMs: 1500 },
       { action: 'capture', name: 'field-late', delayMs: 1500 },
       {
         action: 'mine',
@@ -555,7 +498,6 @@ export const scenarios = {
         // The colossal block takes a long burst under software rendering: give it room to break.
         timeoutMs: 90_000,
         hitWhenLanded: true,
-        breakDelayMs: 130,
         captures: { hit: 'hit', break: 'break', after: 'debris' },
         damageCaptures: [
           { belowShare: 0.75, name: 'damaged' },
@@ -653,16 +595,16 @@ export const scenarios = {
 
   'hud-busy': {
     description:
-      'HUD in a busy moment: the crew mines while a meteor shower counts down on the event line, ' +
-      'the storm opens over them, the observer dodges the call and one wingman splits off.',
+      'HUD in a busy moment: a staged meteor shower counts down on the event line while meteors ' +
+      'fall on the crew, the observer mines through the hits and one wingman splits off.',
     observerKit: 'scout',
     wingmanKits: ['hauler', 'scout'],
-    // The storm opens about 8 s into the clip (the settle takes 4).
-    hazard: { kind: 'meteors', endsInMs: 192_000 },
-    stage: (layout) => mineScene(layout, { name: 'ore', material: 'metal', size: 40, health: 160 }),
+    hazard: { kind: 'meteors', endsInMs: 40_000 },
+    stage: (layout) => mineScene(layout, { name: 'ore', material: 'metal', size: 40, health: 300 }),
     steps: [
       { action: 'wingmen', mode: 'hold', fire: true, targets: ['left-wing', 'right-wing'] },
-      { action: 'capture', name: 'countdown', delayMs: 1300 },
+      // Meteors fall from 700 out at 5 a frame: in view and on the radar before the first hits.
+      { action: 'capture', name: 'shower', delayMs: 1300 },
       {
         action: 'mine',
         rock: 'ore',
@@ -670,62 +612,8 @@ export const scenarios = {
         hitDelayMs: 40,
         captures: { hit: 'busy-hit', break: 'busy-break', after: 'busy-after' },
       },
-      { action: 'wingmen', mode: 'follow', fire: false },
-      { action: 'dodge', times: 1, captures: { warned: 'shower', late: 'late', dodged: 'dodged' } },
       { action: 'wingmen', mode: 'follow', fire: false, spread: [9, 1] },
       { action: 'cruise', ms: 4000, radius: 320, captures: [{ atMs: 3500, name: 'busy-split' }] },
-    ],
-  },
-
-  'hud-dodge': {
-    description:
-      'The crash warning end to end: meteors fall on a crew under way, the observer waits out ' +
-      'the call and turns off the line, twice, while the wingmen keep moving and are missed too.',
-    observerKit: 'scout',
-    wingmanKits: ['hauler', 'scout'],
-    // The storm opens about 3 s into the clip, so its first call is seen from the start.
-    hazard: { kind: 'meteors', endsInMs: 187_000 },
-    stage: (layout) => flightScene(layout, { ringRadius: 720 }),
-    steps: [
-      { action: 'wingmen', mode: 'follow', fire: false },
-      {
-        action: 'dodge',
-        times: 2,
-        captures: { warned: 'warned', late: 'late', dodged: 'dodged' },
-      },
-      { action: 'cruise', ms: 3000, radius: 320, captures: [{ atMs: 2500, name: 'after' }] },
-    ],
-  },
-
-  'hud-rescue': {
-    description:
-      'A crewmate downed by a meteor shower, then revived: the wreck beacon, the roster row, the ' +
-      'revive key and its hold. The storm has blown over by the time the observer stops.',
-    observerKit: 'scout',
-    wingmanKits: ['scout', 'hauler'],
-    hazard: { kind: 'meteors', endsInMs: 21_000 },
-    stage: (layout) => flightScene(layout, { ringRadius: 720 }),
-    steps: [
-      { action: 'wingmen', mode: 'hold', fire: false },
-      {
-        action: 'rescue',
-        captures: { offer: 'offer', reviving: 'reviving', revived: 'revived' },
-      },
-      { action: 'wait', ms: 1200 },
-    ],
-  },
-
-  'hud-downed': {
-    description:
-      'The observer sits out a meteor shower until it is downed, while the crew keeps moving: ' +
-      'the hull running out, then the rescue panel with its countdown and who is coming.',
-    observerKit: 'scout',
-    wingmanKits: ['hauler', 'scout'],
-    hazard: { kind: 'meteors', endsInMs: 60_000 },
-    stage: (layout) => flightScene(layout, { ringRadius: 720 }),
-    steps: [
-      { action: 'wingmen', mode: 'follow', fire: false },
-      { action: 'goDown', captures: { downed: 'downed', waiting: 'waiting' } },
     ],
   },
 
@@ -856,9 +744,6 @@ for (const name of ['tow', 'deliver', 'smash', 'take-damage']) {
 
 /** Where each scenario's scene is laid out from, unless it lays itself out from Town Square. */
 export const STAGE_ORIGIN = OPEN;
-
-/** Every scenario that stages a scene, crew variants included: what `--stage-only` checks. */
-export const STAGED_SCENARIOS = Object.keys(scenarios).filter((name) => scenarios[name].stage);
 
 /** Default order for `capture.mjs --scenarios all`; the crew variants run only by name. */
 export const ALL_SCENARIOS = Object.keys(scenarios).filter((name) => !scenarios[name].crewVariant);

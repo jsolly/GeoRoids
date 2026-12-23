@@ -1,23 +1,22 @@
 {
-  "kind": "capture",
+  "kind": "run",
   "jobs": [
     {
-      "id": "desktop-mine-damage",
-      "profile": "desktop",
-      "scenario": "mine-damage",
-      "runner": "macos-15",
+      "id": "command-good",
+      "case": "good",
+      "runner": "ubuntu-24.04",
       "minutes": 15
     },
     {
-      "id": "phone-mine-damage",
-      "profile": "phone",
-      "scenario": "mine-damage",
-      "runner": "macos-15",
+      "id": "command-bad",
+      "case": "bad",
+      "runner": "ubuntu-24.04",
       "minutes": 15
     }
   ],
+  "stack": true,
   "stackArgs": [],
-  "captureArgs": [],
-  "drawCrew": false,
-  "target": "7be856109b963a6e939aed6f6c6f3ba8bca23c9a"
+  "collect": "shots",
+  "command": "mkdir -p shots && curl -sS -o shots/index.html -w \"%{http_code}\\n\" \"$HARNESS_BASE_URL\" && uname -a > shots/uname.txt && echo \"case=$REMOTE_CASE\" && if [ \"$REMOTE_CASE\" = bad ]; then echo \"deliberate failure: the check found 3 wrong pixels\" >&2; exit 7; fi",
+  "target": "d940aa15e1b9caced56c0a26309d5858ba2144ec"
 }

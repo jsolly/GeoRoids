@@ -116,8 +116,11 @@ class SteppedPilot extends Pilot {
     const session = await this.context.newCDPSession(this.realPage);
     this.cdp = steppedSession(session, clock);
     this.shoot = async (format = 'png', quality = undefined) => {
+      const { width, height } = this.profile.context.viewport;
       const { data } = await session.send('Page.captureScreenshot', {
         format,
+        // Without a clip, Chromium scales the picture down to CSS pixels.
+        clip: { x: 0, y: 0, width, height, scale: 1 },
         ...(quality === undefined ? {} : { quality }),
         optimizeForSpeed: true,
       });
@@ -410,15 +413,20 @@ class Recorder {
       ([start, end]) => window.__stepped.takeSound(start, end),
       [from, from + seconds]
     );
+    const samples = Buffer.from(sound.base64, 'base64');
     const pcm = join(this.dir, 'sound.pcm');
-    writeFileSync(pcm, Buffer.from(sound.base64, 'base64'));
+    writeFileSync(pcm, samples);
+    const input = ['-f', 's16le', '-ar', String(sound.rate), '-ac', '2', '-i', pcm];
+    const quiet = ['-y', '-hide_banner', '-loglevel', 'error'];
+    // The samples as rendered: AAC hides which ones two takes disagree on.
+    run('ffmpeg', [...quiet, ...input, clip.replace(/\.mp4$/u, '.wav')]);
     const encoding = ['-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-map_metadata', '-1'];
     run('ffmpeg', [
-      ...['-y', '-hide_banner', '-loglevel', 'error', '-i', this.video],
-      ...['-f', 's16le', '-ar', String(sound.rate), '-ac', '2', '-i', pcm],
+      ...[...quiet, '-i', this.video, ...input],
       ...['-map', '0:v', '-map', '1:a', ...encoding, '-movflags', '+faststart', clip],
     ]);
-    return { seconds, frames: this.frames.length, startEpoch: EPOCH + from * 1000 };
+    const startEpoch = EPOCH + from * 1000;
+    return { seconds, frames: this.frames.length, startEpoch, samples: sha(samples) };
   }
 }
 

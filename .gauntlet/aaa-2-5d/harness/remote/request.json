@@ -59,6 +59,6 @@
   "stack": false,
   "stackArgs": [],
   "collect": "results",
-  "command": "mkdir -p results; V=\"npx vitest run --config config/testing/vitest.ts --reporter=default --reporter=json --outputFile.json=results/results.json\"; case $REMOTE_CASE in server-*) export TEST_SUITE=server; $V --shard=${REMOTE_CASE#server-}/3;; wiki) export TEST_SUITE=e2e; npm run build && $V tests/wiki;; *) export TEST_SUITE=e2e; npm run build && $V tests/game/$REMOTE_CASE.test.ts;; esac",
+  "command": "mkdir -p results; case \"$REMOTE_CASE\" in server-*) TEST_SUITE=server npx vitest run --config config/testing/vitest.ts --shard=\"${REMOTE_CASE#server-}/3\" --reporter=verbose --reporter=json --outputFile.json=results/r.json;; wiki) npm run build && TEST_SUITE=e2e npx vitest run --config config/testing/vitest.ts tests/wiki --reporter=verbose --reporter=json --outputFile.json=results/r.json;; *) npm run build && TEST_SUITE=e2e npx vitest run --config config/testing/vitest.ts \"tests/game/$REMOTE_CASE.test.ts\" --reporter=verbose --reporter=json --outputFile.json=results/r.json;; esac",
   "target": "1d82fe7caf3632046db421050f1ec0704e0cb09b"
 }

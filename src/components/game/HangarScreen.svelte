@@ -874,7 +874,7 @@
     padding: 1rem 1.1rem 1.1rem;
     background:
       linear-gradient(135deg, rgb(226 232 240 / 9%) 0, transparent 30%),
-      linear-gradient(180deg, rgb(23 36 58 / 88%), rgb(6 10 22 / 90%));
+      linear-gradient(180deg, rgb(23 36 58 / 96%), rgb(6 10 22 / 97%));
     box-shadow:
       inset 1px 1px 0 rgb(226 232 240 / 22%),
       inset -1px -1px 0 rgb(94 234 212 / 45%),
@@ -1427,7 +1427,7 @@
       display: none;
     }
     .is-long .module-render {
-      height: 3rem;
+      height: 2.4rem;
     }
     .is-long .module-stats :global(.stat-bars) {
       grid-template-columns: minmax(0, 1fr);

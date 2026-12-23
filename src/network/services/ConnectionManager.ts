@@ -1960,7 +1960,8 @@ export class ConnectionManager {
           this.tools.reconcile(
             entityData,
             entity.ship,
-            Math.max(0, Math.round(this.netClock.predictionTick() - data.gameTime))
+            data.gameTime,
+            Math.round(this.netClock.predictionTick())
           );
         }
 

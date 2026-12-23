@@ -104,9 +104,11 @@ on a row that names an older command than the last change are left alone too, an
 `abilityUsed` report, which names no command, never moves the pilot's own line.
 Every later row is authority: a refused shot gives the tool back with the first one.
 The browser reads a row's timers as they will stand at the tick its next command is
-read, and keeps its own count while the two agree within three frames, so a meter
-does not step back when the answer lands. `tests/game/tools.test.ts` plays this at
-80 ms each way.
+read. A shot that travels slower than the last ones is heard later than the browser
+reckoned, so its recharge ends later: the meter then closes a little slower from where
+it stands, to be full when the server's recharge is over, and never steps back.
+`tests/game/tools.test.ts` plays all of this at 80 ms each way, and a connection that
+slows to 200 ms as a tool is used.
 
 A pilot's own row carries `playerMotion: {epoch, mode, ack, anchor?, kick?}`.
 `kick` is the running total `{count, x, y}` of the velocity kicks the server

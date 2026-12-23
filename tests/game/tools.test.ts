@@ -125,6 +125,55 @@ test('A Scout on a slow connection sees every tool they use start the ring once 
   }
 });
 
+/** The same connection once it has slowed: the shot and all that follows take this long each way. */
+const SLOWED_ONE_WAY_MS = 200;
+const SLOWED_ROUND_TRIP_FRAMES = 28;
+/** A Survey Probe's recharge, as the Wiki gives it: 3 seconds. */
+const PROBE_RECHARGE_FRAMES = 3 * 60;
+
+test('A Scout whose connection slows as they fire a Survey Probe sees the ring only ever close, and the next probe leaves as soon as it has', async ({
+  game,
+  browser,
+}) => {
+  const pilot = await openGame(browser, game, 'half-desktop', 36);
+  const frames = new Frames([pilot.page], game);
+  const charge = async () => (await toolButton(pilot.page)).charge;
+  const opens = () =>
+    frames.until(async () => (await charge()) < 1, 'the ring opens', REDRAWN_FRAMES);
+  /** Plays `count` frames, or until the ring has closed, in which it never reopens. */
+  const closes = async (count: number) => {
+    let last = await charge();
+    for (let frame = 0; frame < count && last < 1; frame++) {
+      await frames.play(1);
+      const next = await charge();
+      expect(next).toBeGreaterThanOrEqual(last);
+      last = next;
+    }
+    return last;
+  };
+  try {
+    await frames.act(() => joinAs(pilot.page, 'Ada'));
+    game.salvage(await pilot.seen.pilotId(), 'survey_probe');
+    await delayGameSockets(pilot.page, ONE_WAY_MS);
+    await frames.play(ROUND_TRIP_FRAMES);
+    await frames.act(() => pilot.page.keyboard.press('Digit2'));
+    await frames.play(ROUND_TRIP_FRAMES + REDRAWN_FRAMES);
+    expect(await toolButton(pilot.page)).toEqual({ tool: 'SURVEY PROBE', charge: 1 });
+
+    await delayGameSockets(pilot.page, SLOWED_ONE_WAY_MS);
+    await frames.act(() => pilot.page.keyboard.press('KeyE'));
+    await opens();
+    expect(await closes(PROBE_RECHARGE_FRAMES + SLOWED_ROUND_TRIP_FRAMES)).toBe(1);
+
+    await frames.act(() => pilot.page.keyboard.press('KeyE'));
+    await opens();
+    expect(await closes(SLOWED_ROUND_TRIP_FRAMES + REDRAWN_FRAMES)).toBeLessThan(0.5);
+    expect(pilot.errors).toEqual([]);
+  } finally {
+    await pilot.context.close();
+  }
+});
+
 /** Where the ship stands, and a boulder in reach of its tools and clear of its hull. */
 const BERTH = { x: -60, y: -40 };
 const IN_REACH = { x: 100, y: -40 };

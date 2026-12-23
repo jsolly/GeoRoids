@@ -1,16 +1,15 @@
 {
-  "kind": "capture",
+  "kind": "run",
   "jobs": [
     {
-      "id": "phone-hud-busy",
-      "profile": "phone",
-      "scenario": "hud-busy",
+      "id": "command",
       "runner": "ubuntu-24.04",
-      "minutes": 2
+      "minutes": 1
     }
   ],
+  "stack": true,
   "stackArgs": [],
-  "captureArgs": [],
-  "drawCrew": false,
+  "collect": "shots",
+  "command": "mkdir -p shots; date > shots/start; while :; do date >> shots/ticks; sleep 1; done",
   "target": "cca5d664957bf756606b1cc0f40966c29150a887"
 }

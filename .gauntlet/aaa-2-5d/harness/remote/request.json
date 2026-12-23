@@ -2,20 +2,14 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-phone-hud-spawn-field",
-      "case": "phone-hud-spawn-field",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 50
-    },
-    {
-      "id": "command-wide-hud-spawn-field",
-      "case": "wide-hud-spawn-field",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 50
+      "id": "command",
+      "runner": "macos-15",
+      "minutes": 40
     }
   ],
-  "collect": "sout",
-  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4",
-  "askedAt": 1798070244274,
-  "target": "111437b7f3cf6d587ab12aeda72afdf093600d2c"
+  "collect": "times",
+  "command": "node \"$HARNESS_DIR/frame-times.mjs\" --new . --old \"$BESIDE_DIR\" --out times --cases desktop-perf",
+  "askedAt": 1798070267582,
+  "target": "f41b031025c80a01fc0875931da956d1b6c055b2 with uncommitted edits",
+  "beside": "f41b031025c80a01fc0875931da956d1b6c055b2"
 }

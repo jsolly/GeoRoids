@@ -166,8 +166,11 @@ export const DEPOSIT_FIELD = {
   REGROWTH_FRACTION: 0.05,
   /** Generated deposits keep this far inside the world rim. */
   RIM_MARGIN: 100,
-  /** Generated deposits keep this far from the launch point. */
-  LAUNCH_CLEARANCE: 240,
+  /**
+   * Generated deposits keep this far, edge to edge, from the launch point: Town Square and the
+   * ring pilots arrive on stand clear in a new pilot's first view.
+   */
+  LAUNCH_CLEARANCE: 420,
   /**
    * Richness is capped near launch and blends to full strength between these
    * radii; fast drifters stay out of the launch neighborhood.

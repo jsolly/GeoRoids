@@ -84,6 +84,8 @@ const ENGINE_TRAIL = {
   drag: 2.6,
   /** Brightness of the ribbon at the bell at full thrust. */
   alpha: 1,
+  /** Share of that left while the hull rides a rail: the streamlines own the ride, not the plume. */
+  lockedShare: 0.45,
   /** The colour of the flame's sheath at the bell, before it cools to the pilot's own. */
   sheath: [1, 0.42, 0.1] as Rgb,
   /** How far past the core the sheath takes to cool to the pilot's colour. */
@@ -803,7 +805,10 @@ export class ShipScene {
       }
       const bore = (bores[n] ?? 0.12) * ship.r * plume.width;
       const halfWidth = bore * (0.4 + 0.75 * level) * (1 + 0.25 * boost);
-      const alpha = ENGINE_TRAIL.alpha * (0.4 + 0.6 * level);
+      const alpha =
+        ENGINE_TRAIL.alpha *
+        (0.4 + 0.6 * level) *
+        (ship.contourLock === null ? 1 : ENGINE_TRAIL.lockedShare);
       // A fresh ribbon has no previous pose to fill in from: it starts at the bell.
       const fresh = jumped || trail.idle;
       for (let i = fresh ? steps : 1; i <= steps; i++) {

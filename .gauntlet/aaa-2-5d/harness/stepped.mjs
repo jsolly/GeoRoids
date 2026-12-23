@@ -219,6 +219,7 @@ class SteppedSession extends Session {
       await recorder.clock.track(pilot.open());
     }
     await Promise.all(crew.map((pilot) => pilot.title()));
+    await this.muteTitle();
     return this;
   }
 

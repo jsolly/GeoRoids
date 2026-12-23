@@ -128,8 +128,9 @@ node stack.mjs stop --client-port 4310
   spot and fire at their own staged rock (`hold`).
 
 Every pilot joins through the real title screen, ship picker and **Enter
-Universe** button. The observer turns **Sound** on (it is off by default for
-players) and leaves **Music** at its default; wingmen join muted. Real clicks
+Universe** button. The observer keeps **Sound** and **Music** on, as a new
+player has them; whatever `--no-sound` or `--music off` leaves out is switched
+off as soon as the title is up. Wingmen join muted. Real clicks
 or taps unlock audio. Each scenario gets a fresh server, so no pilot from the
 previous session is in its reconnect grace; a refused or slow join fails the
 run rather than being retried. With a staged scene, every pilot holds the brake
@@ -188,7 +189,7 @@ node capture.mjs --client-port 4310 --out ../harness-out/tow-only \
 | `--render-dpr` | `2` | world resolution of the observer page, held whatever the frame rate; `governed` keeps the real quality governor |
 | `--image-format` | `jpeg` | `jpeg` (quality 90) or `png` |
 | `--max-clip-s N` | 20 | Longer clips keep their last N seconds |
-| `--no-sound` | off | Leave the observer's sound off |
+| `--no-sound` | off | Switch the observer's sound off (and its music, unless `--music on`) |
 | `--music on\|off` | follows sound | Force the observer's Music checkbox: `--music off` isolates effects, `--no-sound --music on` the score |
 | `--keep-raw` | off | Keep Playwright's raw WebM as `clips/<scenario>.raw.webm` |
 | `--headed` | off | Show the browsers |

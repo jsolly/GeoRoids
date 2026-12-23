@@ -27,13 +27,6 @@ export const SCORE_PROGRESSION: readonly ScoreChord[] = ['Am', 'F', 'C', 'G', 'A
 export const SCORE_BARS_PER_CHORD = 2;
 /** Seconds of swell before the Enter Universe stinger lands on its downbeat. */
 export const LAUNCH_SWELL_SECONDS = 0.9;
-/** Seconds the pad holds the ship after the ignition while its engines swell, before it tears away. */
-export const LAUNCH_HOLD_SECONDS = 0.45;
-/** The breath held before it lands: the spool and the riser cut out, so the ignition hits silence. */
-export const LAUNCH_HUSH_SECONDS = 0.14;
-
-/** Seconds after a ship is picked that its pad swings in and stops: the stage's bump, the sound's thump. */
-export const PAD_STOP_SECONDS = 0.48;
 
 const barSeconds = (bpm: number): number => (4 * 60) / bpm;
 export const SCORE_BAR_SECONDS = barSeconds(SCORE_BPM);
@@ -63,22 +56,18 @@ export const SFX_ASSETS = {
   'debris-metal': { kind: 'oneShot', variants: 4 },
   'debris-rubble': { kind: 'oneShot', variants: 4 },
   'debris-crystal': { kind: 'oneShot', variants: 4 },
-  'burst-ice': { kind: 'oneShot', variants: 4 },
-  'burst-metal': { kind: 'oneShot', variants: 4 },
-  'burst-rubble': { kind: 'oneShot', variants: 4 },
-  'burst-crystal': { kind: 'oneShot', variants: 4 },
+  'shatter-metal': { kind: 'oneShot', variants: 3 },
+  'shatter-glass': { kind: 'oneShot', variants: 3 },
   boom: { kind: 'oneShot', variants: 3 },
   'smash-roll': { kind: 'oneShot', variants: 3 },
   'hull-plate': { kind: 'oneShot', variants: 4 },
-  'hull-groan': { kind: 'oneShot', variants: 3 },
+  'cargo-spill': { kind: 'oneShot', variants: 3 },
   'hull-alarm': { kind: 'oneShot', variants: 1 },
-  'rock-stress': { kind: 'oneShot', variants: 6 },
   respawn: { kind: 'oneShot', variants: 1 },
   'tow-launch': { kind: 'oneShot', variants: 2 },
   'tow-latch': { kind: 'oneShot', variants: 2 },
   'tow-release': { kind: 'oneShot', variants: 1 },
   'tow-creak': { kind: 'oneShot', variants: 4 },
-  'tow-twang': { kind: 'oneShot', variants: 4 },
   'tow-snap': { kind: 'oneShot', variants: 3 },
   'furnace-swallow': { kind: 'oneShot', variants: 2 },
   'furnace-reward': { kind: 'oneShot', variants: 1 },
@@ -91,7 +80,6 @@ export const SFX_ASSETS = {
   'satellite-break': { kind: 'oneShot', variants: 1 },
   'contour-lock': { kind: 'oneShot', variants: 1 },
   'contour-release': { kind: 'oneShot', variants: 1 },
-  'contour-break': { kind: 'oneShot', variants: 1 },
   'contour-flick': { kind: 'oneShot', variants: 1 },
   'contour-blocked': { kind: 'oneShot', variants: 1 },
   'pass-by': { kind: 'oneShot', variants: 4 },
@@ -105,15 +93,11 @@ export const SFX_ASSETS = {
   'select-scout': { kind: 'oneShot', variants: 1 },
   'select-hauler': { kind: 'oneShot', variants: 1 },
   'launch-ignition': { kind: 'oneShot', variants: 1 },
-  'launch-landing': { kind: 'oneShot', variants: 1 },
   warning: { kind: 'oneShot', variants: 1 },
   'threat-tone': { kind: 'oneShot', variants: 1 },
   'engine-scout': { kind: 'loop', seconds: 2 },
   'engine-hauler': { kind: 'loop', seconds: 2 },
-  'tow-strain': { kind: 'loop', seconds: 4 },
-  'tow-drag': { kind: 'loop', seconds: 4 },
-  'rock-scrape': { kind: 'loop', seconds: 2 },
-  'rock-groan': { kind: 'loop', seconds: 4 },
+  'tow-strain': { kind: 'loop', seconds: 2 },
   'tow-riser': { kind: 'loop', seconds: 4 },
   'furnace-roar': { kind: 'loop', seconds: 2 },
   'flight-air': { kind: 'loop', seconds: 2 },
@@ -133,8 +117,6 @@ export const MUSIC_ASSETS = {
   'score-pulse': { kind: 'loop', seconds: SCORE_LOOP_SECONDS },
   'score-drums': { kind: 'loop', seconds: SCORE_LOOP_SECONDS },
   'score-lead': { kind: 'loop', seconds: SCORE_LOOP_SECONDS },
-  // The beat of drums that leads the band back in after it drops out.
-  'score-fill': { kind: 'stinger', variants: 1 },
   'stinger-launch': { kind: 'stinger', variants: 1 },
   'stinger-break': { kind: 'stinger', variants: SCORE_CHORD_SET.length },
   'stinger-delivery': { kind: 'stinger', variants: SCORE_CHORD_SET.length },

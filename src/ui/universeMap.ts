@@ -1,11 +1,13 @@
+import { cellWorldBounds, exploredCells } from '../../shared/exploration';
 import { RICOCHET_COURT } from '../../shared/ricochetCourt';
 import { WORLD } from '../../shared/world';
 import type { MapAsset, Position } from '../../shared-types';
 import { PlayerManager } from '../entities/player/PlayerManager';
 import type { Roid } from '../entities/roid/Roid';
 import { isShortcut } from '../input/shortcut';
-import { isAtlasSyncing } from '../network/worldExploration';
+import { getWorldExploration, isAtlasSyncing } from '../network/worldExploration';
 import { releaseBitmap, resizeBitmap } from '../rendering/bitmapBudget';
+import { furnaceShortName } from '../rendering/hud/hudModel';
 import { formatRange, type HudRect } from '../rendering/hud/hudStyle';
 import { formatMapCoordinate } from './mapCoordinates';
 import {
@@ -22,9 +24,12 @@ import {
 export const UNIVERSE_MAP_ZOOM = {
   min: 1,
   max: 48,
-  initial: 24,
+  /** The opening view never pulls back further than this, however much the crew has charted. */
+  openingMin: 9,
   step: 1.35,
 } as const;
+/** Dark ground kept round the charted ground in the opening view, in world units. */
+const OPENING_MARGIN = 500;
 
 const WORLD_DIAMETER = WORLD.radius * 2;
 const BLOCKED_GAMEPLAY_KEYS = new Set([
@@ -107,8 +112,31 @@ function clampCenter(center: Position, dimensions: MapCanvasDimensions, scale: n
   return { x: clamp(center.x, dimensions.width), y: clamp(center.y, dimensions.height) };
 }
 
-function isNearbyZoom(zoom: number): boolean {
-  return Math.round(zoom * 100) === Math.round(UNIVERSE_MAP_ZOOM.initial * 100);
+/**
+ * The view the map opens on and Locate returns to: everything the crew has charted, filling the
+ * window, with the pilot in it. A chart too wide for that opens on the pilot instead.
+ */
+function openingView(dimensions: MapCanvasDimensions): MapView {
+  const local = PlayerManager.getInstance().getLocalPlayer()?.ship.position ?? { x: 0, y: 0 };
+  let [left, right, top, bottom] = [local.x, local.x, local.y, local.y];
+  for (const cell of exploredCells(getWorldExploration())) {
+    const { x, y, size } = cellWorldBounds(cell);
+    left = Math.min(left, x);
+    right = Math.max(right, x + size);
+    top = Math.min(top, y);
+    bottom = Math.max(bottom, y + size);
+  }
+  const across = right - left + OPENING_MARGIN * 2;
+  const down = bottom - top + OPENING_MARGIN * 2;
+  const fitted =
+    Math.min(dimensions.width / across, dimensions.height / down) / mapScale(dimensions, 1);
+  if (fitted < UNIVERSE_MAP_ZOOM.openingMin) {
+    return { center: { ...local }, zoom: UNIVERSE_MAP_ZOOM.openingMin };
+  }
+  return {
+    center: { x: (left + right) / 2, y: (top + bottom) / 2 },
+    zoom: clampZoom(fitted),
+  };
 }
 
 export function paintMapLegend(
@@ -139,7 +167,8 @@ function accessibleLocations(assets: readonly MapAsset[]): string[] {
       ? [{ name: 'Asteroid belt · rich mining / surface crawlers', position: knownBelt }]
       : []),
     { name: `${RICOCHET_COURT.name} · bank-shot dueling`, position: RICOCHET_COURT.center },
-    ...assets.map((asset) => ({ name: `${asset.name} (${asset.kind})`, position: asset.position })),
+    ...assets.map((asset) => ({
+      name: `${furnaceShortName(asset.id, asset.name)} (${asset.kind})`, position: asset.position })),
     ...chartedNests().map((nest) => ({
       name: nest.cleared ? 'Cleared spider nest' : 'Spider nest · guarded resource',
       position: nest.position,
@@ -168,11 +197,10 @@ export function mountUniverseMap(
   let disposed = false;
   let frameRequest: number | null = null;
   let dimensions: MapCanvasDimensions = { width: 1, height: 1, dpr: 1 };
-  const openingPilot = PlayerManager.getInstance().getLocalPlayer();
-  const view: MapView = {
-    center: openingPilot?.ship.position ? { ...openingPilot.ship.position } : { x: 0, y: 0 },
-    zoom: UNIVERSE_MAP_ZOOM.initial,
-  };
+  const view: MapView = { center: { x: 0, y: 0 }, zoom: UNIVERSE_MAP_ZOOM.openingMin };
+  /** The opening view as last framed; while the pilot has not moved off it, it follows the chart. */
+  let home: MapView | null = null;
+  let framedFor = '';
   const mapPointers = new Map<number, Position>();
   let occlusions: readonly HudRect[] = [];
   const painter = new UniverseMapPainter();
@@ -191,7 +219,7 @@ export function mountUniverseMap(
     locationPage = Math.min(locationPage, locationPages - 1);
     const chrome: UniverseMapChrome = {
       span: `${formatRange(dimensions.width / mapScale(dimensions, view.zoom))} across`,
-      centered: isNearbyLocalView(),
+      centered: isHome(),
       atlasSyncing: isAtlasSyncing(),
       locations: locations.slice(
         locationPage * LOCATION_PAGE_SIZE,
@@ -216,14 +244,21 @@ export function mountUniverseMap(
     };
   }
 
-  function isNearbyLocalView(): boolean {
-    if (!isNearbyZoom(view.zoom)) {
-      return false;
+  function isHome(): boolean {
+    return (
+      home !== null &&
+      Math.abs(view.zoom - home.zoom) < 0.01 &&
+      Math.hypot(view.center.x - home.center.x, view.center.y - home.center.y) < 1
+    );
+  }
+
+  /** The saved chart arrives after the map opens, and a window turns: frame each once. */
+  function followChart(): void {
+    const frame = `${dimensions.width}x${dimensions.height}:${isAtlasSyncing()}`;
+    if (frame !== framedFor && (home === null || isHome())) {
+      goHome();
     }
-    const local = PlayerManager.getInstance().getLocalPlayer();
-    const target = local?.ship.position ?? { x: 0, y: 0 };
-    const expected = clampCenter(target, dimensions, mapScale(dimensions, view.zoom));
-    return Math.hypot(view.center.x - expected.x, view.center.y - expected.y) < 1;
+    framedFor = frame;
   }
 
   function setViewCenter(center: Position): void {
@@ -285,6 +320,7 @@ export function mountUniverseMap(
       return;
     }
     resizeCanvas();
+    followChart();
     publishChrome();
     const context = canvas.getContext('2d');
     if (!context) {
@@ -340,7 +376,7 @@ export function mountUniverseMap(
     if (ev.code === 'Home') {
       ev.preventDefault();
       ev.stopPropagation();
-      centerOnLocalPlayer();
+      goHome();
       return;
     }
     if (ev.target instanceof HTMLButtonElement) {
@@ -395,10 +431,11 @@ export function mountUniverseMap(
     };
   }
 
-  function centerOnLocalPlayer(): void {
-    const local = PlayerManager.getInstance().getLocalPlayer();
-    setViewZoom(UNIVERSE_MAP_ZOOM.initial);
-    setViewCenter(local?.ship.position ?? { x: 0, y: 0 });
+  function goHome(): void {
+    const opening = openingView(dimensions);
+    view.zoom = opening.zoom;
+    setViewCenter(opening.center);
+    home = { center: { ...view.center }, zoom: view.zoom };
   }
 
   function mapGesture(): { center: Position; distance: number } | undefined {
@@ -503,7 +540,6 @@ export function mountUniverseMap(
     observer.observe(canvas);
     window.addEventListener('resize', renderMap, { signal });
     resizeCanvas();
-    setViewCenter(view.center);
     renderMap();
     startRenderLoop();
   } catch (error) {
@@ -513,7 +549,7 @@ export function mountUniverseMap(
   return {
     center() {
       if (!disposed) {
-        centerOnLocalPlayer();
+        goHome();
       }
     },
     zoomBy(factor) {

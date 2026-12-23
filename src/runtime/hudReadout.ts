@@ -5,7 +5,7 @@ import { compassPoint, readCrewReadout } from '../rendering/hud/hudModel';
 
 /** The canvas HUD's crash warning, crew roster and event line, in words, for the screen-reader readout. */
 export interface HudReadoutView {
-  /** The crash the HUD is calling and where it comes from: `Meteor incoming from the south-west`. */
+  /** The blow the HUD is calling, where from and what it would take: `Collision course from the south-west, 250 ore at risk`. */
   readonly incoming: string | null;
   /** The world event the event line counts down, such as `Meteor shower ends in 29s`. */
   readonly hazard: string | null;
@@ -25,7 +25,12 @@ function readIncoming(ship: Position): string | null {
     return null;
   }
   const from = compassPoint(Math.atan2(threat.position.y - ship.y, threat.position.x - ship.x));
-  return `${threat.kind === 'meteor' ? 'Meteor incoming' : 'Collision course'} from the ${from}`;
+  const { ore, hull, downs } = threat.stakes;
+  const risks = [
+    ...(ore > 0 ? [`${Math.round(ore)} ore at risk`] : []),
+    ...(downs ? ['it will down you'] : hull > 0 ? [`${Math.round(hull)} hull at risk`] : []),
+  ];
+  return `${threat.kind === 'meteor' ? 'Meteor incoming' : 'Collision course'} from the ${from}, ${risks.join(', ')}`;
 }
 
 /**

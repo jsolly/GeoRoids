@@ -27,7 +27,7 @@
     center: 'universe-map-center',
     locations: 'universe-map-locations',
   } as const;
-  const UNIVERSE_MAP_LOCATE_LABEL = 'Center on you';
+  const UNIVERSE_MAP_LOCATE_LABEL = 'Fit the charted space';
 
   let {
     open,

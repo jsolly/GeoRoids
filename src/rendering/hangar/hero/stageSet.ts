@@ -64,15 +64,18 @@ function pedestal(deck: number, spacing: number, metres: number): Float32Array {
       s.bolts([r + 0.026, 0.09, deck], [r + 0.026, 0.09, deck], UP, 1, 0.009, mech);
     });
   }
-  // Each axis is named beside its line, near the lip, with an arrowhead closing the line.
+  // Each axis is named on one side of its line, far enough in that the foot bar and the callouts
+  // leave it readable, with an arrowhead closing the line; the fore line's distances run along
+  // its other side.
   const mark = 0.0015;
+  const nameEnd = r - 0.43;
   const name = (text: string, turn: number, material: typeof light | typeof stencil) =>
     s.within({ turn: [turn, 0, 0] }, () => {
-      const height = 0.078;
+      const height = 0.068;
       stencilText(
         s,
         text,
-        [r - 0.13 - height, -0.045 - stencilLength(text, height), deck + mark],
+        [nameEnd - height, -0.035 - stencilLength(text, height), deck + mark],
         [0, 1, 0],
         [0, 0, 1],
         height,
@@ -91,12 +94,13 @@ function pedestal(deck: number, spacing: number, metres: number): Float32Array {
   name('PORT', 90, stencil);
   name('AFT', 180, stencil);
   name('STBD', 270, stencil);
-  for (let k = 1; k * spacing < r - 0.27; k++) {
-    if (k * spacing > 0.3) {
+  for (let k = 1; k * spacing < r - 0.2; k++) {
+    // From just past the nose gear out.
+    if (k * spacing > 0.45) {
       stencilText(
         s,
         `${k * metres}`,
-        [k * spacing + 0.012, -0.075, deck + mark],
+        [k * spacing + 0.012, 0.03, deck + mark],
         [0, 1, 0],
         UP,
         0.045,

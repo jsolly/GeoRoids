@@ -676,12 +676,33 @@
     color: #e2e8f0;
     border-bottom-color: #a78bfa;
   }
-  :global(.hangar-close) {
+  /* The way out is a quiet plate in the panels' own cut, not a floating web button. */
+  .hangar-bar :global(.hangar-close) {
     margin-left: auto;
+    padding-inline: 0.95rem;
+    border: 1px solid rgb(148 163 184 / 40%);
+    border-radius: 0;
+    background: linear-gradient(180deg, rgb(23 36 58 / 88%), rgb(6 10 22 / 90%));
+    color: #e2e8f0;
+    font-size: 0.8rem;
+    font-weight: 650;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    box-shadow: none;
   }
-  :global(.hangar-close kbd) {
-    font-size: 0.7rem;
-    color: #64748b;
+  .hangar-bar :global(.hangar-close:hover) {
+    border-color: #a78bfa;
+    background: linear-gradient(180deg, rgb(167 139 250 / 22%), rgb(6 10 22 / 90%));
+  }
+  .hangar-bar :global(.hangar-close:focus-visible) {
+    border-color: #a78bfa;
+    outline: 2px solid rgb(167 139 250 / 70%);
+    outline-offset: 2px;
+  }
+  .hangar-bar :global(.hangar-close kbd) {
+    font-family: inherit;
+    font-size: 0.68rem;
+    color: #8294ac;
   }
 
   /* The cursor is the controller's: a hand over a module, grab off it, grabbing in a drag. */
@@ -1253,6 +1274,7 @@
       display: grid;
     }
     .module-card {
+      position: relative;
       grid-template-columns: minmax(0, 1fr);
       grid-template-rows: none;
       align-content: start;
@@ -1265,15 +1287,26 @@
       height: 4.6rem;
       min-height: 0;
     }
-    .module-head {
-      flex-direction: column-reverse;
-      gap: 0.1rem;
-    }
     .module-name {
       font-size: 0.84rem;
     }
+    /*
+     * A lit chip on the picture marks the fitted module, so the stats keep the height a line of
+     * its own took; the other cards are plainly the ones to tap.
+     */
     .module-tag {
-      font-size: 0.64rem;
+      display: none;
+    }
+    .is-equipped .module-tag {
+      position: absolute;
+      top: 0;
+      left: 0;
+      display: block;
+      padding: 0.1rem 0.4rem;
+      background: #5eead4;
+      color: #04121a;
+      font-size: 0.6rem;
+      letter-spacing: 0.08em;
     }
     /* Inventory: the chosen item reads first, right under its model; the rows become a rail. */
     .detail {

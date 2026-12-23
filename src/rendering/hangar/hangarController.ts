@@ -421,6 +421,11 @@ export class HangarStageController {
     }
     this.renderer.draw(frame, this.density(width, height, now), this.grid.spacing);
     this.drawLabels(frame, clear, width, height, dpr);
+    // What a recording waits on, so it never shoots a half-finished move.
+    const motion = this.stage.atRest(now) ? 'still' : 'moving';
+    if (this.host.dataset['motion'] !== motion) {
+      this.host.dataset['motion'] = motion;
+    }
   }
 
   /** Device pixels per CSS pixel this frame. */

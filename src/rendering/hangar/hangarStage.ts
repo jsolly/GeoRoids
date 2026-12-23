@@ -361,6 +361,16 @@ export class HangarStage {
     return this.yawGoal !== null || now < this.movingUntil;
   }
 
+  /** Whether every part, the camera and the last seat's effects have come to rest. */
+  atRest(now: number): boolean {
+    return (
+      this.goal !== null &&
+      !this.moving(now) &&
+      Math.abs(this.camera.distance / this.goal.distance - 1) < 0.005 &&
+      now >= this.finalSeatAt + HANGAR_MOTION.ringMs
+    );
+  }
+
   /** Drop the parts a swap has finished with. */
   private retire(now: number): void {
     const keep = this.states.map(

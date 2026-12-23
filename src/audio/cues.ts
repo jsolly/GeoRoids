@@ -567,11 +567,25 @@ export const CUES = {
     pitchJitter: 0,
     priority: 2,
   },
-  /** Enter Universe: spool, whoosh and the ignition hit that lands on the launch's flash. */
+  /**
+   * Enter Universe: spool, a held breath, the ignition hit on the launch's flash, and the ship
+   * tearing past the camera.
+   */
   'launch-ignition': {
     ...base,
     bus: 'focus',
     asset: 'launch-ignition',
+    gainDb: -4,
+    voices: 1,
+    pitchJitter: 0,
+    gainJitterDb: 0,
+    priority: 9,
+  },
+  /** The launch sets the ship down in play as the HUD arrives, and the whole band comes in. */
+  'launch-landing': {
+    ...base,
+    bus: 'focus',
+    asset: 'launch-landing',
     gainDb: -4,
     voices: 1,
     pitchJitter: 0,

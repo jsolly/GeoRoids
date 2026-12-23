@@ -1,8 +1,9 @@
 /**
  * What the title shows about each hull: its role on the crew and a few
- * figures from the shared rules, with the loadout the next launch flies. Every bar is scaled against the larger of the
- * two ships' figures for that stat, so the hulls' differences read at a glance:
- * each wins two stats, and the other ship's figure is marked on the same bar.
+ * figures from the shared rules, with the loadout the next launch flies. Every
+ * bar is scaled against the larger of the two ships' figures for that stat, so
+ * the hulls' differences read at a glance: each wins two stats, and the other
+ * ship's figure is marked on the same bar.
  */
 import { cargoCapacity } from '../../../shared/economy';
 import type { ShipLoadout } from '../../../shared/loadout';
@@ -24,20 +25,13 @@ interface ShipEntry {
   readonly name: string;
   readonly rivalName: string;
   readonly role: string;
-  readonly description: string;
   readonly ability: string;
   readonly stats: readonly ShipStat[];
 }
 
-const ROLES: Record<ShipKitId, { role: string; description: string }> = {
-  scout: {
-    role: 'The strategist',
-    description: 'Quick and light. Reads the belt and picks where the crew strikes next.',
-  },
-  hauler: {
-    role: 'The muscle',
-    description: 'Heavy and armoured. Drags the biggest rock home to the furnace.',
-  },
+const ROLES: Record<ShipKitId, string> = {
+  scout: 'The strategist',
+  hauler: 'The muscle',
 };
 
 const STATS: readonly {
@@ -69,7 +63,7 @@ export function shipEntry(id: ShipKitId, loadout: ShipLoadout): ShipEntry {
     name: kit.name,
     rivalName: getShipKit(rival).name,
     ability: kit.abilityName,
-    ...ROLES[id],
+    role: ROLES[id],
     stats: STATS.map((stat) => {
       const most = Math.max(...SHIP_KIT_IDS.map((kitId) => stat.of({ kitId, loadout })));
       const value = stat.of({ kitId: id, loadout });

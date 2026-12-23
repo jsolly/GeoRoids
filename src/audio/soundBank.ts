@@ -27,6 +27,13 @@ export const SCORE_PROGRESSION: readonly ScoreChord[] = ['Am', 'F', 'C', 'G', 'A
 export const SCORE_BARS_PER_CHORD = 2;
 /** Seconds of swell before the Enter Universe stinger lands on its downbeat. */
 export const LAUNCH_SWELL_SECONDS = 0.9;
+/** Seconds the pad holds the ship after the ignition while its engines swell, before it tears away. */
+export const LAUNCH_HOLD_SECONDS = 0.45;
+/** The breath held before it lands: the spool and the riser cut out, so the ignition hits silence. */
+export const LAUNCH_HUSH_SECONDS = 0.14;
+
+/** Seconds after a ship is picked that its pad swings in and stops: the stage's bump, the sound's thump. */
+export const PAD_STOP_SECONDS = 0.48;
 
 const barSeconds = (bpm: number): number => (4 * 60) / bpm;
 export const SCORE_BAR_SECONDS = barSeconds(SCORE_BPM);
@@ -93,6 +100,7 @@ export const SFX_ASSETS = {
   'select-scout': { kind: 'oneShot', variants: 1 },
   'select-hauler': { kind: 'oneShot', variants: 1 },
   'launch-ignition': { kind: 'oneShot', variants: 1 },
+  'launch-landing': { kind: 'oneShot', variants: 1 },
   warning: { kind: 'oneShot', variants: 1 },
   'threat-tone': { kind: 'oneShot', variants: 1 },
   'engine-scout': { kind: 'loop', seconds: 2 },

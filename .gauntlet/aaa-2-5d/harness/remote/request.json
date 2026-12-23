@@ -2,20 +2,13 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-phone-hud-rescue",
-      "case": "phone-hud-rescue",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 45
-    },
-    {
-      "id": "command-desktop-hud-rescue",
-      "case": "desktop-hud-rescue",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 45
+      "id": "command",
+      "runner": "ubuntu-24.04",
+      "minutes": 25
     }
   ],
-  "collect": "sout",
-  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-}",
-  "askedAt": 1798068533907,
-  "target": "4806c16637f5709a97df6d966012b0bc832ad84b"
+  "collect": "pout",
+  "command": "mkdir -p pout; node \"$HARNESS_DIR/stack.mjs\" start --checkout . --client-port 4310 && node \"$HARNESS_DIR/perf.mjs\" --client-port 4310 --case both --seconds 15 --out pout/perf.json; node \"$HARNESS_DIR/stack.mjs\" stop --client-port 4310; node \"$HARNESS_DIR/frame-times.mjs\" --new . --old . --out pout/ft; echo \"frame-times exit $?\"",
+  "askedAt": 1798068582338,
+  "target": "f41b031025c80a01fc0875931da956d1b6c055b2"
 }

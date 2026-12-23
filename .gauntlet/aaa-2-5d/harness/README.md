@@ -526,8 +526,11 @@ node remote/remote.mjs capture --checkout /home/user/wt-p3-rocks \
   --harness /home/user/GeoRoids/.gauntlet/aaa-2-5d/harness \
   --scenarios mine-damage,rock-field --profiles desktop,phone --out DIR
 # Any script or shell command from the target tree; files it leaves in --collect land in DIR.
-node remote/remote.mjs run --checkout /home/user/wt-p3-rocks --out DIR --collect shots --stack \
-  -- 'node scratch/check.mjs --url "$HARNESS_BASE_URL" --out shots'
+node remote/remote.mjs run --checkout /home/user/wt-p3-rocks --out DIR --collect results \
+  -- 'mkdir -p results; npx astro sync --config config/app/astro.ts > results/sync.log 2>&1'
+# Your own scratch script, unedited, playing or probing the live game.
+node remote/remote.mjs play --checkout /home/user/wt-p3-rocks --client-port 4470 \
+  --files SCRATCH/critic-p3r4 --out DIR -- node play2.mjs desktop
 ```
 
 `capture` gives every scenario and profile its own machine, all at once, waits,
@@ -549,12 +552,20 @@ off, the `fetch RUN_ID --out DIR` line it printed collects the files.
   a private index, so no working tree or index in use changes. The branch holds
   no workflow but `remote/workflow.yml`, so a push starts nothing else. Files
   stay on GitHub for 2 days.
-- `run` sets `HARNESS_DIR`, and with `--stack` starts the client and server and
-  sets `HARNESS_BASE_URL` and `HARNESS_CLIENT_PORT`. `--each a,b` runs the
-  command once per word, each on its own machine, as `$REMOTE_CASE`, into
-  `DIR/<word>/`. Use `--runner x64` for what needs Linux, such
-  as the `e2e` suite: `npm run build && TEST_SUITE=e2e npx vitest run --config
-  config/testing/vitest.ts tests/game/flight.test.ts`.
+- `play` runs a command in the first `--files` folder, on Linux unless `--runner
+  mac`, with the checkout, the lead harness, `/opt/pw-browsers`,
+  `/opt/node-tools` and the scratch files at the paths they have here;
+  `live-slot.sh` and `gate-slot.sh` just run their command. `--client-port N`
+  starts the stack there; `--build FOLDER` builds the client into a scratch
+  folder for scripts that serve one. Only scripts are sent, and data files
+  beside one that names them; it lists both what goes and what stays. `DIR` gets
+  every file the script wrote, laid out as in its folder (others under
+  `DIR/elsewhere/`), and `remote-logs/play.log` holds what it printed. The
+  command exits with the script's exit code, or 124 at `--minutes`.
+- `run` sets `HARNESS_DIR`. `--each a,b` runs the command once per word, each on
+  its own machine, as `$REMOTE_CASE`, into `DIR/<word>/`. Use `--runner x64` for
+  what needs Linux, such as the `e2e` suite: `npm run build && TEST_SUITE=e2e npx
+  vitest run --config config/testing/vitest.ts tests/game/flight.test.ts`.
 - `--stack-args` needs the `=` form, because its value starts with a dash:
   `--stack-args='--netem --delay 150'`.
 - A job whose install failed, or that GitHub stopped at its own limit, returns

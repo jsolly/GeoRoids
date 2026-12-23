@@ -7,15 +7,15 @@
       "minutes": 15
     }
   ],
-  "port": null,
+  "port": 4500,
   "stackArgs": [],
-  "command": "'./three.sh' 'a' 'b c'",
-  "askedAt": 1798036809698,
+  "command": "'timeout' '560' 'node' 'scripts/hangar.mjs' 'desktop' 'engine-torch'",
+  "askedAt": 1798036938394,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/remote-play/t1",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/critic-p16r4",
     "links": [
       [
-        "/home/user/wt-remote-play",
+        "/home/user/wt-p16-hangar",
         "."
       ],
       [
@@ -28,5 +28,5 @@
       ]
     ]
   },
-  "target": "b7d7c90eb1871edb3cf84c36e33d355c69ba3d68"
+  "target": "0f8171519543233edd0fecdef795ddca1ecffaac"
 }

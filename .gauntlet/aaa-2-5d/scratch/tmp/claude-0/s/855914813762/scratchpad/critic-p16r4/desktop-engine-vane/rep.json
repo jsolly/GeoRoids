@@ -1,0 +1,152 @@
+{
+ "FAIL open": "locator.click: Timeout 30000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('#open-hangar')\u001b[22m\n\u001b[2m    - locator resolved to <button type=\"button\" id=\"open-hangar\" data-slot=\"button\" class=\"focus-visible:border-ring focus-visible:ring-ring/50 aria-invalid:ring-destructive/20 dark:aria-invalid:r",
+ "stage": {
+  "x": 0,
+  "y": 0,
+  "width": 1440,
+  "height": 900
+ },
+ "exploded": {
+  "hangar": "",
+  "tab": "ship",
+  "exploded": "true",
+  "selected": "",
+  "snaps": "0",
+  "backend": "webgl2",
+  "kit": "scout",
+  "loadout": "{\"hull\":\"frame-standard\",\"engine\":\"engine-standard\",\"laser\":\"laser-standard\",\"towRig\":\"tow-standard\",\"scanner\":\"scan-standard\"}",
+  "motion": "moving"
+ },
+ "hover": [
+  [
+   1037,
+   342,
+   "",
+   "pointer"
+  ],
+  [
+   1123,
+   342,
+   "",
+   "pointer"
+  ],
+  [
+   1210,
+   342,
+   "",
+   "pointer"
+  ],
+  [
+   950,
+   504,
+   "",
+   "pointer"
+  ],
+  [
+   1037,
+   504,
+   "",
+   "pointer"
+  ],
+  [
+   1210,
+   504,
+   "",
+   "pointer"
+  ],
+  [
+   864,
+   585,
+   "",
+   "pointer"
+  ],
+  [
+   950,
+   666,
+   "",
+   "pointer"
+  ],
+  [
+   1037,
+   666,
+   "",
+   "pointer"
+  ]
+ ],
+ "modules": {
+  "hull": [
+   [
+    "frame-standard",
+    "Survey Frame FITTED Balanced stock hull. HULL 100 HP MASS 260 t ACCELERATION 211 m/s² TURN RATE 540 °/s"
+   ],
+   [
+    "frame-bastion",
+    "Bastion Plating FIT Takes a beating and shoulders rocks aside, but drags on the engines. HULL 100 → from 100 to 140 HP +40% MASS 260 → from 260 to 338 t +30% ACCELERATION 211 → from 211 to 179 m/s² −15% TURN RATE 540 °/s"
+   ],
+   [
+    "frame-gossamer",
+    "Gossamer Frame FIT Light and nimble; one bad ram hurts. HULL 100 → from 100 to 70 HP −30% MASS 260 → from 260 to 195 t −25% ACCELERATION 211 → from 211 to 236 m/s² +12% TURN RATE 540 → from 540 to 594 °/s +10%"
+   ]
+  ],
+  "engine": [
+   [
+    "engine-standard",
+    "Kestrel Drive FITTED Even thrust and turn. ACCELERATION 211 m/s² TURN RATE 540 °/s"
+   ],
+   [
+    "engine-torch",
+    "Torch Drive FIT Hard acceleration for hauling runs; wide turns. ACCELERATION 211 → from 211 to 285 m/s² +35% TURN RATE 540 → from 540 to 443 °/s −18%"
+   ],
+   [
+    "engine-vane",
+    "Vane Thrusters FIT Pivots on the spot for dogfights and tight fields. ACCELERATION 211 → from 211 to 186 m/s² −12% TURN RATE 540 → from 540 to 729 °/s +35%"
+   ]
+  ],
+  "laser": [
+   [
+    "laser-standard",
+    "Cutter Laser FITTED Stock mining laser. FIRE RATE 4.0 /s ROCK DAMAGE 25 /bolt"
+   ],
+   [
+    "laser-lance",
+    "Lance Laser FIT Heavy bolts that crack rocks fast, at a slow cadence. FIRE RATE 4.0 → from 4.0 to 2.8 /s −31% ROCK DAMAGE 25 → from 25 to 40 /bolt +60%"
+   ],
+   [
+    "laser-stitcher",
+    "Stitcher Laser FIT Rapid light bolts for chasing spiders. FIRE RATE 4.0 → from 4.0 to 6.1 /s +53% ROCK DAMAGE 25 → from 25 to 18 /bolt −28%"
+   ]
+  ],
+  "scanner": [
+   [
+    "scan-standard",
+    "Survey Array FITTED Stock Mineral Scan. SCAN REACH 1,200 m SCAN RECHARGE 20.0 s"
+   ],
+   [
+    "scan-deep",
+    "Deep Array FIT Reads rocks far across the field; slow to recharge. SCAN REACH 1,200 → from 1,200 to 1,680 m +40% SCAN RECHARGE 20.0 → from 20.0 to 30.0 s +50%"
+   ],
+   [
+    "scan-quick",
+    "Quick Array FIT Pings often over a short reach. SCAN REACH 1,200 → from 1,200 to 900 m −25% SCAN RECHARGE 20.0 → from 20.0 to 11.0 s −45%"
+   ]
+  ]
+ },
+ "hoverCard": {
+  "hangar": "",
+  "tab": "ship",
+  "exploded": "true",
+  "selected": "engine",
+  "snaps": "0",
+  "backend": "webgl2",
+  "kit": "scout",
+  "loadout": "{\"hull\":\"frame-standard\",\"engine\":\"engine-standard\",\"laser\":\"laser-standard\",\"towRig\":\"tow-standard\",\"scanner\":\"scan-standard\"}",
+  "motion": "moving"
+ },
+ "FAIL swap": "page.evaluate: Target page, context or browser has been closed",
+ "FAIL seat": "locator.click: Target page, context or browser has been closed",
+ "FAIL hauler": "locator.click: Target page, context or browser has been closed",
+ "FAIL close": "locator.click: Target page, context or browser has been closed",
+ "FAIL join": "locator.fill: Target page, context or browser has been closed",
+ "FAIL peer": "page.screenshot: Target page, context or browser has been closed",
+ "errors": []
+}

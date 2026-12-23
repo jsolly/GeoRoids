@@ -6,10 +6,16 @@
       "case": "phone-hud-rescue",
       "runner": "ubuntu-24.04-arm",
       "minutes": 45
+    },
+    {
+      "id": "command-desktop-hud-rescue",
+      "case": "desktop-hud-rescue",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 45
     }
   ],
   "collect": "sout",
-  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles phone --scenarios hud-rescue",
+  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-}",
   "askedAt": 1798068533907,
-  "target": "e8c44aaf67c3ddbeb2528d733efffbe3732d7a73"
+  "target": "4806c16637f5709a97df6d966012b0bc832ad84b"
 }

@@ -412,7 +412,7 @@ export function readCrewReadout(
       ? 'lost'
       : member.downed
         ? 'needs rescue'
-        : `hull ${Math.ceil(member.health * 100)}%`;
+        : `hull ${Math.round(member.health * 100)}%`;
     crewmates.push(
       `${member.name}, ${color === null ? '' : `${color}, `}${state}, ${formatRange(member.distance)} ${compassPoint(member.bearing)}`
     );

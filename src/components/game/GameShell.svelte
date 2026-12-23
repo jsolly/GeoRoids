@@ -606,7 +606,7 @@
   {#if view.network}<div
       id="network-status-banner"
       role="alert"
-      class={['network-banner hud-slab', { 'is-in-play': view.inPlay }]}
+      class="network-banner flex flex-wrap items-center gap-3 rounded-lg border border-border bg-card px-4 py-3 text-foreground"
     >
       <span>{view.network.message}</span>
       {#if view.network.action === 'play-here'}<Button
@@ -722,21 +722,6 @@
     top: max(12px, env(safe-area-inset-top));
     left: 50%;
     transform: translateX(-50%);
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: center;
-    gap: 4px 12px;
     max-width: min(32rem, 90vw);
-    padding: 10px 20px;
-    --hud-rim: rgb(251 191 36 / 90%);
-    color: #fde68a;
-    font-family: var(--font-sans);
-    font-size: 14px;
-    font-weight: 700;
-  }
-  /* In flight the HUD's call-outs own the top centre, so the notice stands clear under them. */
-  .network-banner.is-in-play {
-    top: max(132px, calc(var(--mobile-controls-top, 0px) + 72px));
   }
 </style>

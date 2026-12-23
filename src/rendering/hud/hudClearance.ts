@@ -1,7 +1,7 @@
 import type { Position } from '../../../shared-types';
 import type { HudRect } from './hudStyle';
 
-/** A world body the HUD must never hide, a danger or a crewmate: where it is, and how it is moving when it drifts. */
+/** A world body the HUD must never hide: where it is, and how it is moving when it drifts. */
 export interface HudThreat {
   position: Position;
   /** A rock's own radius; bodies without one use their set's radius. */
@@ -9,7 +9,7 @@ export interface HudThreat {
   velocity?: { x: number; y: number };
 }
 
-/** One kind of body: spiders, meteors, rocks or the crew's ships, with the radius bodies of that kind share. */
+/** One kind of threat: spiders, meteors or rocks, with the radius bodies of that kind share. */
 export interface HudThreatSet {
   bodies: readonly HudThreat[];
   radius: number;
@@ -63,7 +63,7 @@ function incoming(
 
 /**
  * Keeps the HUD's glass from hiding danger. Each frame it asks which panels sit over a live
- * body that matters (a spider, a crewmate, or a meteor or rock about to hit the ship) and eases those panels toward clear
+ * threat (a spider, or a meteor or rock about to hit the ship) and eases those panels toward clear
  * glass, so the threat shows through while the numbers stay legible; the slab settles back once
  * the threat has passed.
  */

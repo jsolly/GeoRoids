@@ -2,7 +2,7 @@ import { formatPoints } from '../../utils/formatPoints';
 import type { HudFx } from './hudFx';
 import { crateIcon, kitBadge, pointsIcon, towIcon } from './hudIcons';
 import type { HudPilot } from './hudModel';
-import { HULL_CRITICAL } from './hudModel';
+import { HULL_CRITICAL, hullInk } from './hudModel';
 import type { HudMotion } from './hudMotion';
 import {
   drawLabel,
@@ -56,27 +56,29 @@ const PHONE: PanelMetrics = {
   badgeY: 21,
   nameX: 42,
   nameY: 15,
-  namePx: 13,
-  kitY: 29,
-  labelPx: 8,
-  rowYs: [47, 61, 75],
-  barX: 40,
-  barRight: 44,
+  namePx: 14,
+  kitY: 31,
+  labelPx: 11,
+  rowYs: [50, 65, 80],
+  /** Clear of SHIELD, the longest label a bar follows. */
+  barX: 64,
+  barRight: 38,
   barH: 7,
-  segments: 14,
-  valuePx: 10,
+  segments: 12,
+  valuePx: 12,
 };
 
 /**
  * Where on the pilot panel rewards land: the credits counter (top right) and the middle of the ore
- * bar, in HUD units. `HudFx` flies delivery figures and ore motes to these points.
+ * bar, in HUD units, with the counter's type size so a landing figure shrinks to match it. `HudFx` flies delivery figures and ore motes to these points.
  */
 export function pilotPanelAnchors(
   rect: HudRect,
   compact: boolean,
-  out: { points: { x: number; y: number }; ore: { x: number; y: number } }
+  out: { points: { x: number; y: number }; ore: { x: number; y: number }; counterPx: number }
 ): void {
   const m = compact ? PHONE : DESKTOP;
+  out.counterPx = m.namePx;
   out.points.x = rect.x + rect.width - m.pad - m.namePx * 1.6;
   out.points.y = rect.y + m.nameY;
   out.ore.x = rect.x + m.barX + (rect.width - m.barX - m.barRight) / 2;
@@ -106,7 +108,17 @@ export function drawPilotPanel(
   );
 
   ctx.save();
-  paintPanel(ctx, rect, { rim: pilot.color, alert, clear });
+  const landedSweep = fx.landed(now);
+  const hitSweep = motion.hitSweep(now);
+  paintPanel(ctx, rect, {
+    rim: pilot.color,
+    now,
+    alert,
+    clear,
+    // A payout landing sweeps gold light across the slab; a hit sweeps red.
+    sweep: hitSweep >= 0 ? hitSweep : landedSweep ? landedSweep.t * 2 : -1,
+    sweepInk: hitSweep >= 0 ? HUD_INK.danger : HUD_INK.points,
+  });
 
   kitBadge(ctx, pilot.kitId, x + m.pad + m.badgeR - 2, y + m.badgeY, m.badgeR, pilot.color, alert);
 
@@ -132,7 +144,26 @@ export function drawPilotPanel(
     ctx.fill();
     ctx.restore();
   }
-  const pointsPx = m.namePx * (1 + 0.28 * flash);
+  if (flash > 0) {
+    // A gold shock ring leaves the counter as the payout lands.
+    ctx.save();
+    ctx.globalAlpha = 0.85 * flash;
+    ctx.strokeStyle = HUD_INK.points;
+    ctx.lineWidth = 1 + 2.5 * flash;
+    ctx.beginPath();
+    ctx.ellipse(
+      pointsRight - m.namePx * 1.8,
+      y + m.nameY,
+      m.namePx * (2.2 + 2.4 * (1 - flash)),
+      m.namePx * (0.8 + 0.9 * (1 - flash)),
+      0,
+      0,
+      Math.PI * 2
+    );
+    ctx.stroke();
+    ctx.restore();
+  }
+  const pointsPx = m.namePx * (1 + 0.42 * flash);
   const pointsWidth = drawValue(
     ctx,
     pointsText,
@@ -191,7 +222,7 @@ export function drawPilotPanel(
   const [hullY, oreY, statusY] = m.rowYs;
 
   // Hull, with the spawn shield wrapped around it while it lasts.
-  const hullInk = critical ? HUD_INK.danger : HUD_INK.health;
+  // The gauge changes color as it drains: green, amber below 55%, red and breathing below 30%.
   const shielded = pilot.shield > 0;
   drawLabel(
     ctx,
@@ -207,7 +238,7 @@ export function drawPilotPanel(
           ? HUD_INK.danger
           : HUD_INK.label
   );
-  segmentedBar(ctx, barX, y + hullY - m.barH / 2, barW, m.barH, hull, hullInk, {
+  segmentedBar(ctx, barX, y + hullY - m.barH / 2, barW, m.barH, hull, hullInk(hull), {
     segments: m.segments,
     trail: motion.hullTrail(),
     flash: motion.hitFlash(now),
@@ -300,7 +331,7 @@ export function drawPilotPanel(
   } else {
     const ready = pilot.abilityCooldown <= 0;
     const toolInk = pilot.abilityActive ? HUD_INK.shield : ready ? pilot.color : HUD_INK.label;
-    const nameWidth = drawLabel(ctx, pilot.abilityName, x + m.pad, y + statusY, m.labelPx, toolInk);
+    const nameWidth = drawLabel(ctx, pilot.toolName, x + m.pad, y + statusY, m.labelPx, toolInk);
     if (ready) {
       drawValue(
         ctx,

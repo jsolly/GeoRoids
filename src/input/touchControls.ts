@@ -1,3 +1,4 @@
+import { shipModule } from '../../shared/loadout';
 import { playCue } from '../audio/soundEngine';
 import { STEERING } from '../constants';
 import type { Player } from '../entities/player/Player';
@@ -15,6 +16,7 @@ import {
 } from './controlSources';
 import { FirePress } from './firePress';
 import { reconcilePlayerInput, togglePlayerContourLock } from './keybindings';
+import { takeControls } from './movementLock';
 import { pointerHeadingFromCenter } from './pointerSteering';
 import { readToolCycleNotice } from './toolCycleNotice';
 import { readAbilityChrome } from './touchAbility';
@@ -48,6 +50,8 @@ export type ActionControlsView = {
   toolCycle: { count: number; changed: boolean };
   /** The kit's tools for the phone Tool chip. */
   tools: ShipToolsView['tools'];
+  /** The drive and laser the ship flies with, named on the hangar button. */
+  fitted: string;
 };
 type TouchControlDiagnostics = {
   pointerHeading: number | null;
@@ -221,6 +225,9 @@ export function readActionControls(p: Player | null): ActionControlsView {
     braking: controlSources.brakeHeld,
     toolCycle: { count: toolCycle.count, changed: toolCycle.changed },
     tools: p ? readShipToolsView().tools : [],
+    fitted: p
+      ? [p.ship.loadout.engine, p.ship.loadout.laser].map((id) => shipModule(id).name).join(' · ')
+      : '',
   };
 }
 function steerToward(p: Player, clientX: number, clientY: number): void {
@@ -253,6 +260,7 @@ function down(ev: PointerEvent): void {
   if (!p || p.ship.health <= 0 || p.ship.exploding) {
     return;
   }
+  takeControls();
   ev.preventDefault();
   live.add(ev.pointerId);
   capture(host.canvas, ev.pointerId);
@@ -547,6 +555,7 @@ export function mountTouchActionControls(elements: TouchActionElements): () => v
     () => {
       const p = player();
       if (p) {
+        takeControls();
         triggerTouchAbility(p);
       }
     },
@@ -559,6 +568,7 @@ export function mountTouchActionControls(elements: TouchActionElements): () => v
     () => {
       const p = player();
       if (p && !readActionControls(p).contourLock.disabled) {
+        takeControls();
         togglePlayerContourLock(p);
       }
     },
@@ -571,6 +581,9 @@ export function mountTouchActionControls(elements: TouchActionElements): () => v
     elements.brake,
     () => {},
     (v) => {
+      if (v) {
+        takeControls();
+      }
       controlSources.brakeHeld = v;
       const p = player();
       if (p) {

@@ -7,8 +7,11 @@
  * ship offset (`shipScreenOffset`).
  *
  * The local ship always stays inside the central 30% of the screen: the framing
- * offset is clamped to 15% of the viewport on each axis.
+ * offset is clamped to 15% of the viewport on each axis. A wide Scan view also never reaches
+ * past `VIEW_REACH`, where the server's rocks end: the speed zoom and the framing give way.
  */
+
+import { VIEW_REACH, widestViewZoom } from './playfieldCamera';
 
 interface CameraTarget {
   x: number;
@@ -56,6 +59,11 @@ interface CameraFrame {
   effectsTime: number;
 }
 
+/** How far the view center may sit from the ship along an axis the view spans `span` units of. */
+function framingLimit(span: number): number {
+  return Math.max(0, Math.min(span * CAMERA_TUNING.centralBox, VIEW_REACH - span / 2));
+}
+
 export class PresentationCamera {
   private followX = 0;
   private followY = 0;
@@ -86,6 +94,11 @@ export class PresentationCamera {
       this.slowMs = 0;
       this.speedZoom = 1;
     }
+  }
+
+  /** Whether motion effects may run, for HUD layers that slam or shake with the camera. */
+  allowsMotion(): boolean {
+    return this.motionAllowed;
   }
 
   /** Jump to the target with no lag, e.g. on spawn or teleport. */
@@ -184,13 +197,13 @@ export class PresentationCamera {
     this.advanceShakes(dt);
     this.advanceEffectsClock(dt);
 
-    const zoom = baseZoom * this.speedZoom;
+    const zoom = Math.max(baseZoom * this.speedZoom, widestViewZoom(width, height));
     // Framing offset of the view center from the ship, in world units, clamped so the
-    // ship stays inside the central box of the screen.
+    // ship stays inside the central box of the screen and the view inside its reach.
     let frameX = this.followX - target.x + this.leadX + this.shakeX / zoom;
     let frameY = this.followY - target.y + this.leadY + this.shakeY / zoom;
-    const limitX = (width * CAMERA_TUNING.centralBox) / zoom;
-    const limitY = (height * CAMERA_TUNING.centralBox) / zoom;
+    const limitX = framingLimit(width / zoom);
+    const limitY = framingLimit(height / zoom);
     frameX = Math.max(-limitX, Math.min(limitX, frameX));
     frameY = Math.max(-limitY, Math.min(limitY, frameY));
     this.frameState.centerX = target.x + frameX;

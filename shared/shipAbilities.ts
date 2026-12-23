@@ -22,6 +22,8 @@ import {
 import { segmentCircleContact } from './asteroidPhenomena';
 import { asteroidCrewNeeded, isColossalAsteroid } from './asteroidScale';
 import type { FurnaceField } from './furnaceField';
+import type { ShipLoadout } from './loadout';
+import { loadoutScanCooldownFrames, loadoutTowPull, loadoutTowReach } from './loadoutStats';
 import {
   attachTowCable,
   emptyTowStep,
@@ -59,6 +61,8 @@ export interface AbilityHost {
   exploding: boolean;
   health: number;
   abilityCooldownFrames: number;
+  /** The whole length of the recharge `abilityCooldownFrames` is counting down. */
+  abilityRechargeFrames: number;
   abilityActiveFrames: number;
 
   harpoonTargetId: string | null;
@@ -71,6 +75,8 @@ export interface AbilityHost {
   tapExtractFrames?: number;
   tapExtractCompleted?: boolean;
   mass?: number;
+  /** Mounted modules: the tow rig sets the line's reach, the scanner the scan's recharge. */
+  loadout?: ShipLoadout | undefined;
 }
 
 /** Asteroid geometry shared by offline ability simulation and authoritative towing. */
@@ -110,13 +116,38 @@ export function canActivateAbility(host: AbilityHost): boolean {
   );
 }
 
-export function abilityCooldownFramesFor(host: { kitId: unknown; scoutUtility?: unknown }): number {
+/**
+ * Start the one recharge all of a ship's tools share, and note how long it is: the meters read
+ * that length, because the pilot may wheel to another tool, or refit, while it runs.
+ */
+export function startAbilityRecharge(
+  host: Pick<AbilityHost, 'abilityCooldownFrames' | 'abilityRechargeFrames'>,
+  frames: number
+): void {
+  host.abilityCooldownFrames = frames;
+  host.abilityRechargeFrames = frames;
+}
+
+/** The share of the running recharge still to come: 1 as it starts, 0 once the tools are ready. */
+export function abilityRechargeLeft(
+  host: Pick<AbilityHost, 'abilityCooldownFrames' | 'abilityRechargeFrames'>
+): number {
+  return host.abilityCooldownFrames > 0 && host.abilityRechargeFrames > 0
+    ? Math.min(1, host.abilityCooldownFrames / host.abilityRechargeFrames)
+    : 0;
+}
+
+/** How long a recharge the equipped tool starts when it is used. */
+export function abilityCooldownFramesFor(host: {
+  kitId: unknown;
+  scoutUtility?: unknown;
+  loadout?: ShipLoadout | undefined;
+}): number {
   const kitId = getShipKit(host.kitId).id;
-  if (
-    kitId === 'scout' &&
-    scoutUtilityOf({ kitId, scoutUtility: host.scoutUtility }) === 'survey_probe'
-  ) {
-    return SURVEY_PROBE.COOLDOWN_FRAMES;
+  if (kitId === 'scout') {
+    return scoutUtilityOf({ kitId, scoutUtility: host.scoutUtility }) === 'survey_probe'
+      ? SURVEY_PROBE.COOLDOWN_FRAMES
+      : loadoutScanCooldownFrames({ kitId, loadout: host.loadout });
   }
   return SHIP_ABILITY.COOLDOWN_FRAMES[kitId];
 }
@@ -378,7 +409,8 @@ export function pullHarpoonTarget(
   if (!end) {
     hostEnd.position = host.position;
     hostEnd.velocity = host.velocity;
-    hostEnd.invMass = towHullInvMass(host.kitId);
+    hostEnd.invMass = towHullInvMass(host);
+    hostEnd.pull = loadoutTowPull(host);
     end = hostEnd;
   }
   cargoEnd.position = target.position;
@@ -460,7 +492,7 @@ function activateAbility(
         latchStillValid(host, target, SHIP_ABILITY.HARPOON_RANGE * 3)
       ) {
         target.boost = igniteBoost(armed, furnaceHeading(target.position, world?.furnaces));
-        host.abilityCooldownFrames = SHIP_ABILITY.COOLDOWN_FRAMES.hauler;
+        startAbilityRecharge(host, SHIP_ABILITY.COOLDOWN_FRAMES.hauler);
       } else if (world) {
         if (ownsArmedBoost && host.id != null && host.id !== '' && armed && target) {
           target.boost = removeBoostOwner(armed, host.id);
@@ -482,7 +514,7 @@ function activateAbility(
   }
   const kit = getShipKit(host.kitId);
   if (kit.abilityId === 'surveyScan') {
-    host.abilityCooldownFrames = abilityCooldownFramesFor(host);
+    startAbilityRecharge(host, abilityCooldownFramesFor(host));
     host.abilityActiveFrames =
       scoutUtilityOf(host) === 'mineral_scan' ? SHIP_ABILITY.SCAN_FRAMES : 0;
     return { activated: true, abilityId: kit.abilityId };
@@ -496,12 +528,12 @@ function activateAbility(
         host,
         'tow',
         hostHullRadius(host),
-        SHIP_ABILITY.HARPOON_RANGE
+        loadoutTowReach(host)
       );
-      host.abilityCooldownFrames = SHIP_ABILITY.COOLDOWN_FRAMES.hauler;
+      startAbilityRecharge(host, SHIP_ABILITY.COOLDOWN_FRAMES.hauler);
       return { activated: true, abilityId: 'harpoon' };
     }
-    const latchRange = SHIP_ABILITY.HARPOON_RANGE;
+    const latchRange = loadoutTowReach(host);
     const target = findHarpoonTarget(
       host,
       candidates.filter((body) => canLatchBoostedBody(host, body)),
@@ -517,7 +549,7 @@ function activateAbility(
       if (target.boost?.phase === 'burning') {
         // A late coupling joins the burn instead of holding a latch.
         target.boost = addBoostOwner(target.boost, host.id);
-        host.abilityCooldownFrames = SHIP_ABILITY.COOLDOWN_FRAMES[kit.id];
+        startAbilityRecharge(host, SHIP_ABILITY.COOLDOWN_FRAMES[kit.id]);
         return { activated: true, abilityId: 'harpoon' };
       }
       target.boost = target.boost
@@ -528,7 +560,7 @@ function activateAbility(
             angle: furnaceHeading(target.position, world?.furnaces),
           };
     }
-    host.abilityCooldownFrames = SHIP_ABILITY.COOLDOWN_FRAMES[kit.id];
+    startAbilityRecharge(host, SHIP_ABILITY.COOLDOWN_FRAMES[kit.id]);
     host.harpoonTargetId = target.id;
     host.tapExtractFrames = 0;
     host.tapExtractCompleted = false;

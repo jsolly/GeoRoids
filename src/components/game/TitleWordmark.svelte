@@ -1,15 +1,14 @@
 <!--
   The GeoRoids wordmark: chamfered display letters in faceted Town Square gold,
-  extruded toward the lower right like the lit slabs of the HUD. The heading's
-  accessible name is the plain word beside the drawing.
+  extruded toward the lower right like the lit slabs of the HUD. It is decoration:
+  the start screen's heading is the plain word beside it.
 -->
 <script lang="ts">
   const word = 'GeoRoids';
   const depths = [6, 5, 4, 3, 2, 1];
 </script>
 
-<span class="wordmark">
-  <span class="sr-only">{word}</span>
+<span class="wordmark" aria-hidden="true">
   <svg viewBox="0 0 424 100" aria-hidden="true" focusable="false">
     <defs>
       <linearGradient id="wordmark-face" x1="0" y1="0" x2="0" y2="1">
@@ -67,6 +66,7 @@
   .wordmark {
     display: block;
     width: min(100%, 26rem);
+    margin-inline: auto;
     filter: drop-shadow(0 10px 22px rgb(0 0 0 / 55%)) drop-shadow(0 0 18px rgb(252 211 77 / 18%));
   }
   .wordmark svg {
@@ -103,8 +103,7 @@
   }
   @media (max-width: 760px) {
     .wordmark {
-      width: min(78vw, 20rem);
-      margin-inline: auto;
+      width: min(100%, 20rem);
     }
   }
   @media (prefers-reduced-motion: reduce) {

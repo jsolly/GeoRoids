@@ -18,7 +18,7 @@ media:
 
 ## Firing while moving
 
-Shots inherit your ship's motion; tap Space or click on desktop, or tap the playfield on mobile, for a quick mining pulse. Direct crew shots mine rocks and kill spiders without hurting other pilots or AI Workers. After a wall, reflective-rock, or court-panel bounce, a shot becomes a dangerous ricochet that can hit anyone.
+Shots inherit your ship's motion; tap Space or click on desktop, or tap the playfield on mobile, for a quick mining pulse. Direct crew shots mine rocks and kill spiders without hurting other pilots or AI Workers. After a wall, reflective-rock, or court-panel bounce, a shot turns red and becomes a dangerous ricochet that can hit anyone.
 
 ## Charged beam
 
@@ -34,7 +34,7 @@ Hazards spill [cargo](/wiki/#loot-growth) before damaging your hull; with an emp
 
 ## Lives and respawn
 
-Death loses your carried points. You respawn at Town Square with restored health and brief protection; banked points, salvaged tools, and silk remain safe. Death also releases any tow and drops satellites. There are no lives or game over. Returning after a brief disconnect skips spawn protection.
+Death loses your carried points. You respawn at Town Square with restored health and brief protection; banked points, salvaged tools, and silk remain safe. Death also releases any tow and drops satellites. There are no lives or game over. An automatic reconnect after a brief disconnect skips spawn protection; entering again from the title parks your ship, out of harm, until you first use its controls.
 
 ## Recovery
 

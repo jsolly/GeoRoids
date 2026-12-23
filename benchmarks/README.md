@@ -291,8 +291,8 @@ desktop WebKit with touch emulation is not an iPhone measurement.
 
 The load driver uses the real protocol and decoder, realistic input/shoot
 messages, phased admissions, pings and resync requests. Every pilot uses the
-current snapshot protocol. Free/handoff motion uses epoch-tagged
-poses; constrained motion uses input messages. Measured authoritative
+current snapshot protocol. Motion uses epoch-tagged
+poses, none while the server carries the hull. Measured authoritative
 acknowledgment advancement for commands sent during measurement is required, so
 warmup acknowledgments and rejected commands cannot pass as useful load. Each
 negotiated session must deliver contiguous sequences. The diagnostic delivery

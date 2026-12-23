@@ -58,7 +58,7 @@ export class GpuResources {
     return array;
   }
 
-  /** An immutable 2D texture of `width` × `height` texels. */
+  /** An immutable 2D texture of `width` × `height` texels, with `levels` mip levels. */
   texture(width: number, height: number, format: number, levels = 1): WebGLTexture {
     const gl = this.gl;
     const texture = this.require(gl.createTexture(), 'texture');

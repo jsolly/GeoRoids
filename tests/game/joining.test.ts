@@ -1,5 +1,9 @@
 import { expect } from 'vitest';
-import { playfield, startScreen } from '../../scripts/ci-browser-sanity-controls';
+import {
+  playfield,
+  startScreen,
+  universeMapControls,
+} from '../../scripts/ci-browser-sanity-controls';
 import { GAME_TICK_MS } from '../../shared/gameClock';
 import { PLAYER_MOTION } from '../../shared/playerMotion';
 import { Frames } from '../helpers/browser';
@@ -59,17 +63,17 @@ test('A pilot on a phone can enter the universe and gets the touch controls', as
 /** Half a second of play. */
 const HALF_SECOND = 30;
 /**
- * The most frames a launch watched to the end can take: its 2.7 s flight, which ends its
- * dissolve into play as the ship lands (`LAUNCH_DONE` in `src/rendering/stage/stageScene.ts`),
- * is 162, with room to spare.
+ * The most frames a launch watched to the end can take: its 2.9 s flight to the landing
+ * (`LAUNCH_DONE` in `src/rendering/stage/stageScene.ts`) and the brief hand-over to play's own
+ * hull is about 184, with room to spare.
  */
-const LAUNCH_FRAMES = 240;
+const LAUNCH_FRAMES = 260;
 
-test('A pilot who watches the whole launch is held still and out of harm until the ship lands, and then flies', async ({
+test('A phone pilot who watches the whole launch is held still and out of harm until they first tap after the landing, and then flies', async ({
   game,
   browser,
 }) => {
-  const pilot = await openGame(browser, game, 'desktop', 3);
+  const pilot = await openGame(browser, game, 'phone', 3);
   const frames = new Frames([pilot.page], game);
   const stage = pilot.page.locator('#title-stage');
   try {
@@ -86,18 +90,87 @@ test('A pilot who watches the whole launch is held still and out of harm until t
     expect(flying.length).toBeGreaterThan(0);
     expect(flying.every((held) => held)).toBe(true);
 
-    // The ship lands where play draws it and the stage dissolves; from then on the page lets the
-    // hull go, and the server's spawn blink covers the pilot's first moments in control.
+    // The ship lands where play draws it and the stage hands over to play's own hull. The pilot
+    // has not touched the screen yet, so the hull stays parked and out of harm.
     await frames.until(
       async () => !(await stage.isVisible()),
-      'the launch lands and dissolves into play',
+      'the launch lands and hands over to play',
       LAUNCH_FRAMES
     );
-    const sentBeforeLanding = (await reportedHolds(pilot.page)).length;
     await frames.play(HALF_SECOND);
-    const flown = (await reportedHolds(pilot.page)).slice(sentBeforeLanding);
+    const parked = await reportedHolds(pilot.page);
+    expect(parked.at(-1)).toBe(true);
+
+    // The pilot's first tap, on open space, lets the hull go, and the server's spawn blink
+    // covers their first moments in control.
+    await frames.act(() => pilot.page.touchscreen.tap(80, 300));
+    await frames.play(HALF_SECOND);
+    const flown = (await reportedHolds(pilot.page)).slice(parked.length);
     expect(flown.length).toBeGreaterThan(0);
     expect(flown.some((held) => held)).toBe(false);
+    expect(pilot.errors).toEqual([]);
+  } finally {
+    await pilot.context.close();
+  }
+});
+
+/** Frames the map may take to open or close on its key. */
+const MAP_FRAMES = 6;
+
+test('A pilot who plays with Motion off and touches nothing after joining stays parked and unhurt as a boulder drifts into them, and flies clear from their first flight key', async ({
+  game,
+  browser,
+}) => {
+  const pilot = await openGame(browser, game, 'desktop', 5);
+  const frames = new Frames([pilot.page], game);
+  try {
+    const start = startScreen(pilot.page);
+    await pilot.page.locator('#preference-motion').click();
+    await start.pilotName.fill('Vera');
+    await frames.act(() => start.join.click());
+    // With Motion off no launch plays: the pilot is in play at once.
+    await playfield(pilot.page).waitFor({ state: 'visible' });
+    expect(await pilot.page.locator('#title-stage').isVisible()).toBe(false);
+    const id = await pilot.seen.pilotId();
+    const seen = async () => {
+      await pilot.seen.refresh();
+      const pose = pilot.seen.poses.get(id);
+      if (!pose) {
+        throw new Error(`The page was sent no pose for ${id}`);
+      }
+      return pose;
+    };
+    const joined = await seen();
+
+    // The pilot reads the screen; their spawn shield runs out, and a boulder arrives.
+    await frames.play(game.driftRockThrough(id));
+    const parked = await seen();
+    expect(parked.hull).toBe(1);
+    expect(parked.position).toEqual(joined.position);
+    const holds = await reportedHolds(pilot.page);
+    expect(holds.length).toBeGreaterThan(0);
+    expect(holds.every((held) => held)).toBe(true);
+
+    // They switch to another window and back, then look at the map. Neither flies the ship, so it
+    // stays parked and out of harm.
+    await frames.act(() => pilot.page.keyboard.press('Alt+Tab'));
+    const map = universeMapControls(pilot.page).map;
+    await frames.act(() => pilot.page.keyboard.press('KeyM'));
+    await frames.play(MAP_FRAMES);
+    expect(await map.isVisible()).toBe(true);
+    await frames.act(() => pilot.page.keyboard.press('Escape'));
+    await frames.play(MAP_FRAMES);
+    expect(await map.isVisible()).toBe(false);
+    expect((await reportedHolds(pilot.page)).every((held) => held)).toBe(true);
+    expect((await seen()).position).toEqual(joined.position);
+
+    // Their first flight key hands them the ship, under a fresh shield, and they fly clear.
+    await frames.act(() => pilot.page.keyboard.press('KeyD'));
+    await frames.play(HALF_SECOND);
+    const flying = await seen();
+    expect(flying.hull).toBe(1);
+    expect(flying.position).not.toEqual(parked.position);
+    expect((await reportedHolds(pilot.page)).at(-1)).toBe(false);
     expect(pilot.errors).toEqual([]);
   } finally {
     await pilot.context.close();
@@ -111,7 +184,9 @@ test('A tester on the debug page can enter the universe and read the pilot id th
   game,
   browser,
 }) => {
-  const { context, page, errors, seen } = await openGame(browser, game, 'desktop', 4, '/debug');
+  const { context, page, errors, seen } = await openGame(browser, game, 'desktop', 4, {
+    route: '/debug',
+  });
   const frames = new Frames([page], game);
   try {
     await page.locator('#debug-identity').waitFor();

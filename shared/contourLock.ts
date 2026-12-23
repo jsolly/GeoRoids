@@ -94,8 +94,16 @@ function contourDirection(
   };
 }
 
-/** Integrate the bend in bounded substeps; return the actual displacement as velocity. */
-function contourStep(position: Position, state: ContourLockState, speed: number): Velocity | null {
+/**
+ * One tick along the rail at `speed` px, wherever the speed came from: live
+ * flight, a hull a tow cable holds back, and the server's route validation.
+ * Integrate the bend in bounded substeps; return the actual displacement as velocity.
+ */
+export function contourRailVelocity(
+  position: Position,
+  state: ContourLockState,
+  speed: number
+): Velocity | null {
   const steps = Math.min(16, Math.max(1, Math.ceil(speed)));
   const dt = 1 / steps;
   let cursor = { ...position };
@@ -127,7 +135,7 @@ export function contourLockVelocity(
   state: ContourLockState,
   cruise: number
 ): Velocity | null {
-  return contourStep(position, state, contourLockSpeed(cruise));
+  return contourRailVelocity(position, state, contourLockSpeed(cruise));
 }
 
 /** A settled pilot may reverse on the current rail or catch one adjacent level. */
@@ -154,7 +162,7 @@ export function acceleratedContourVelocity(
 ): Velocity | null {
   const targetSpeed = contourLockSpeed(cruise);
   const actualSpeed = Math.min(targetSpeed, speed + (acceleration * targetSpeed) / cruise);
-  return contourStep(position, state, actualSpeed);
+  return contourRailVelocity(position, state, actualSpeed);
 }
 
 /** Refuse a line whose intervening bend or flat patch would drop guidance mid-glide. */

@@ -67,7 +67,10 @@ export type CombatSink = (result: CombatBroadcast) => void;
 
 export type ContactCombatInputs = {
   readonly actors: Pick<EntityManager, 'getEntity' | 'getAllEntities'>;
-  readonly motion: Pick<PlayerMotionService, 'releaseContourLock' | 'kick' | 'clientFlies'>;
+  readonly motion: Pick<
+    PlayerMotionService,
+    'releaseContourLock' | 'kick' | 'kickedVelocity' | 'clientFlies'
+  >;
   readonly rocks: Pick<AsteroidManager, 'spatialIndex' | 'getAsteroid' | 'wake' | 'refileContact'>;
   readonly mining: Pick<AsteroidMining, 'apply'>;
   readonly damage: Pick<ShipDamage, 'apply'>;

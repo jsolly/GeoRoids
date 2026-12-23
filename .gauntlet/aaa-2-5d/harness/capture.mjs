@@ -60,6 +60,12 @@ async function freshWorld(options, scenario) {
 async function runScenario({ name, scenario, profile, options, outDir }) {
   const session = new Session({
     baseUrl: options.baseUrl,
+    // This machine renders in software, so the quality governor would drop a phone to one world
+    // pixel per three screen pixels. A judged frame must show what a phone that keeps up shows.
+    observerUrl:
+      options.renderDpr === 'governed'
+        ? options.baseUrl
+        : `${options.baseUrl}?performance=1&renderDpr=${options.renderDpr}`,
     observerProfile: profile,
     observerKit: scenario.observerKit ?? 'scout',
     wingmanKits: scenario.wingmanKits ?? ['hauler', 'scout'],
@@ -234,6 +240,7 @@ async function main() {
     keepRaw: options['keep-raw'] === true,
     headed: options.headed === true,
     maxClipS: numArg(options['max-clip-s'], 20),
+    renderDpr: options['render-dpr'] ?? '2',
   };
   const profiles = listArg(options.profiles, ['desktop', 'phone']);
   const names =

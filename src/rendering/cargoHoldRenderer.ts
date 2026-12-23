@@ -8,7 +8,10 @@ import type { DrawingContext } from './drawingContext';
 
 const holdScreen = { x: 0, y: 0 };
 
-/** Hull-local holds sit aft of the cockpit and clear of the equipped tool. */
+/**
+ * The Wiki art's hull-local holds, aft of the cockpit and clear of the equipped
+ * tool; the game's lit bays (`cargoBay` in `scene/shipModels.ts`) sit on the same decks.
+ */
 const CARGO_BAYS: Record<
   ShipKitId,
   { forward: number; length: number; width: number; columns: number; rows: number }
@@ -17,15 +20,20 @@ const CARGO_BAYS: Record<
   hauler: { forward: -0.6, length: 0.4, width: 0.52, columns: 4, rows: 3 },
 };
 
-export function drawCargoHolds(players: readonly Player[], viewer: Position): void {
+/**
+ * The in-game hold is lit in the hull itself: its bay cells turn into gold crates
+ * (`MESH_MATERIAL.cargo`). Here only a full hold's Cargo Full badge is drawn,
+ * below the hull, as text the hull cannot carry.
+ */
+export function drawCargoFullBadges(players: readonly Player[], viewer: Position): void {
   const ctx = canvasManager.getContext();
   if (!ctx) {
     return;
   }
   const scale = canvasManager.getPlayfieldScale();
-  const now = performance.now();
   for (const player of players) {
     if (
+      player.cargo < cargoCapacity(player.ship.kitId) ||
       player.ship.health <= 0 ||
       player.ship.exploding ||
       player.ship.furnaceTransit ||
@@ -34,19 +42,11 @@ export function drawCargoHolds(players: readonly Player[], viewer: Position): vo
       continue;
     }
     canvasManager.worldToScreenInto(holdScreen, player.ship.position, viewer);
-    drawCargoHoldArtwork(ctx, {
-      position: holdScreen,
-      radius: player.ship.r * scale,
-      angle: player.ship.angle,
-      kitId: player.ship.kitId,
-      color: player.color,
-      fraction: player.cargo / cargoCapacity(player.ship.kitId),
-      now,
-    });
+    drawCargoFullBadge(ctx, holdScreen, player.ship.r * scale);
   }
 }
 
-/** Cargo crates fill the ship's recessed bay from aft to fore as the hold fills. */
+/** Flat Wiki demonstration art: cargo crates fill the bay from aft to fore as the hold fills. */
 export function drawCargoHoldArtwork(
   ctx: DrawingContext,
   {
@@ -103,16 +103,20 @@ export function drawCargoHoldArtwork(
   }
   ctx.restore();
   if (full) {
-    ctx.save();
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'top';
-    ctx.font = 'bold 10px Arial';
-    const text = 'CARGO FULL';
-    const badgeWidth = ctx.measureText(text).width + 10;
-    ctx.fillStyle = hexToRgba(PALETTE.BG, 0.9);
-    ctx.fillRect(position.x - badgeWidth / 2, position.y + radius + 27, badgeWidth, 17);
-    ctx.fillStyle = PALETTE.LOOT;
-    ctx.fillText(text, position.x, position.y + radius + 29);
-    ctx.restore();
+    drawCargoFullBadge(ctx, position, radius);
   }
+}
+
+function drawCargoFullBadge(ctx: DrawingContext, position: Position, radius: number): void {
+  ctx.save();
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'top';
+  ctx.font = 'bold 10px Arial';
+  const text = 'CARGO FULL';
+  const badgeWidth = ctx.measureText(text).width + 10;
+  ctx.fillStyle = hexToRgba(PALETTE.BG, 0.9);
+  ctx.fillRect(position.x - badgeWidth / 2, position.y + radius + 27, badgeWidth, 17);
+  ctx.fillStyle = PALETTE.LOOT;
+  ctx.fillText(text, position.x, position.y + radius + 29);
+  ctx.restore();
 }

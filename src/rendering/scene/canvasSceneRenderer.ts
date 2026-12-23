@@ -30,8 +30,9 @@ import {
   STAR_DUST,
   shadedReliefFor,
 } from './floorLook';
-import { type MeshEntry, meshAtlas } from './meshes';
-import { MESH_FLOATS_PER_VERTEX } from './meshGeometry';
+import { LightStrokes } from './lightStrokes';
+import { meshAtlas } from './meshes';
+import { MESH_FLOATS_PER_VERTEX, MESH_MATERIAL } from './meshGeometry';
 import { assembleVertex, orientVertex, placeVertex } from './meshPlacement';
 import {
   PARTICLE_FLOATS,
@@ -63,10 +64,13 @@ import {
   rockRimWidth,
   rockSurface,
 } from './rockMinerals';
-import { rockFaultSpread, rockVeinSegments } from './rockVeins';
+import { rockCrackleSegments, rockFaultSpread, rockVeinSegments } from './rockVeins';
 import {
   LINE_GLOW_ALPHA,
   LINE_ROW,
+  MESH_ACCENT,
+  MESH_CARGO,
+  MESH_RIM,
   MESH_ROW,
   RIBBON_LOOK,
   RIBBON_SEGMENT_VERTICES,
@@ -77,7 +81,11 @@ import {
   type SceneFrame,
 } from './sceneFrame';
 import {
+  accentPaint,
+  beaconPhase,
+  beaconStrobe,
   facetJitter,
+  fillCargoCell,
   HALF_VECTOR,
   type ResolvedSurface,
   type Rgb,
@@ -87,6 +95,7 @@ import {
   shadeFacet,
   tonemapShoulder,
 } from './shading';
+import { meshAt } from './shipFits';
 
 export type SceneCanvasContext = Pick<
   CanvasRenderingContext2D,
@@ -122,6 +131,10 @@ function colorStyle(r: number, g: number, b: number, alpha = 1): string {
   const ri = Math.round(Math.min(1, Math.max(0, tonemapShoulder(r))) * 255);
   const gi = Math.round(Math.min(1, Math.max(0, tonemapShoulder(g))) * 255);
   const bi = Math.round(Math.min(1, Math.max(0, tonemapShoulder(b))) * 255);
+  return byteStyle(ri, gi, bi, alpha);
+}
+
+function byteStyle(ri: number, gi: number, bi: number, alpha: number): string {
   const ai = Math.round(Math.min(1, Math.max(0, alpha)) * 100);
   const key = ((ri * 256 + gi) * 256 + bi) * 101 + ai;
   let style = colorStyles.get(key);
@@ -135,12 +148,32 @@ function colorStyle(r: number, g: number, b: number, alpha = 1): string {
   return style;
 }
 
+/**
+ * The steps, in bytes, of light drawn as lines. Relief, floor lights and faults tint every segment
+ * a little differently, so exact colors would cost a stroke a segment; steps this small do not
+ * show on a line a pixel or two wide.
+ */
+const LINE_LIGHT_STEP = 4;
+
+/**
+ * What a line of display color `(r, g, b)` at `alpha` adds to the pixels under it, in whole
+ * `LINE_LIGHT_STEP`s; null when it would add nothing. Only for strokes that add light.
+ */
+function lineLight(r: number, g: number, b: number, alpha: number): string | null {
+  const steps = (Math.min(1, Math.max(0, alpha)) * 255) / LINE_LIGHT_STEP;
+  const byte = (value: number) => {
+    const added = Math.round(Math.min(1, Math.max(0, tonemapShoulder(value))) * steps);
+    return Math.min(255, added * LINE_LIGHT_STEP);
+  };
+  const [ri, gi, bi] = [byte(r), byte(g), byte(b)];
+  return ri + gi + bi === 0 ? null : byteStyle(ri, gi, bi, 1);
+}
+
 const corner0: [number, number, number, number] = [0, 0, 0, 0];
 const corner0Local: [number, number, number, number] = [0, 0, 0, 0];
 const corner1Local: [number, number, number, number] = [0, 0, 0, 0];
 const corner2Local: [number, number, number, number] = [0, 0, 0, 0];
 const form: RockForm = { count: 0, mineral: 0, seed: 0, squash: 0, dirX: 1, dirY: 0, chip: 0 };
-const veinColor: Rgb = [0, 0, 0];
 const heatColor: Rgb = [0, 0, 0];
 const rimColor: Rgb = [0, 0, 0];
 /**
@@ -186,6 +219,7 @@ const corner2: [number, number, number, number] = [0, 0, 0, 0];
 const surface: ResolvedSurface = { base: [0, 0, 0], gloss: 0, emissive: [0, 0, 0] };
 const shaded: Rgb = [0, 0, 0];
 const identity: Rgb = [0, 0, 0];
+const accent: Rgb = [0, 0, 0];
 const normal: [number, number, number, number] = [0, 0, 0, 0];
 const point = { x: 0, y: 0 };
 const ink: ContourInkStyle = { color: [0, 0, 0], alpha: 0, halfWidth: 0, glow: 0 };
@@ -203,9 +237,8 @@ const lightInk: ContourInkStyle = {
   halfWidth: 0,
   glow: 0,
 };
-/** Per-segment core and glow styles of the layer being painted, reused across frames. */
-const coreStyles: string[] = [];
-const glowStyles: string[] = [];
+/** The contour ink or fault light being painted, reused across frames. */
+const lightStrokes = new LightStrokes();
 /** (1 - u)² sampled for the ground glow's (1 - d²/R²)⁴ falloff, by radius share. */
 const GROUND_FALLOFF = [0, 0.2, 0.4, 0.6, 0.8, 1].map((at) => [at, (1 - at * at) ** 4] as const);
 /** Steps of lock strength the twin re-strokes the locked rail in, per unit of light. */
@@ -402,8 +435,7 @@ export class CanvasSceneRenderer {
 
   /**
    * Contour ink, lit per segment by the floor lights with the same `litInk` as
-   * the GL line shader. Runs of segments sharing a style stroke as one path, so
-   * the unlit floor still costs a handful of strokes per level.
+   * the GL line shader.
    */
   private paintContours(ctx: SceneCanvasContext, frame: SceneFrame, pixel: number): void {
     // Contour ink is sized in CSS pixels, like the GL line shader's width scale.
@@ -419,8 +451,9 @@ export class CanvasSceneRenderer {
         continue;
       }
       contourInk(layer.index, ink);
-      for (let i = 0; i < segments.length; i++) {
-        const segment = segments[i] as (typeof segments)[number];
+      const coreWidth = Math.max(ink.halfWidth * 2 * widthScale, pixel);
+      const glowWidth = Math.max((ink.halfWidth + ink.glow) * 2 * widthScale, pixel);
+      for (const segment of segments) {
         const x = (segment.ax + segment.bx) / 2;
         const y = (segment.ay + segment.by) / 2;
         if (frame.floor) {
@@ -433,54 +466,18 @@ export class CanvasSceneRenderer {
         floorLightAt(lights, lightCount, x, y, floorSample, segmentNormal);
         litInk(ink, floorSample, lightInk, inkKeyShade(segmentNormal));
         const [r, g, b] = lightInk.color;
-        coreStyles[i] = colorStyle(r, g, b, lightInk.alpha);
-        glowStyles[i] = colorStyle(r, g, b, lightInk.alpha * CONTOUR_INK.glowAlpha * 0.6);
+        const { ax, ay, bx, by } = segment;
+        lightStrokes.add(coreWidth, lineLight(r, g, b, lightInk.alpha), ax, ay, bx, by);
+        if (ink.glow > 0) {
+          const glow = lineLight(r, g, b, lightInk.alpha * CONTOUR_INK.glowAlpha * 0.6);
+          lightStrokes.add(glowWidth, glow, ax, ay, bx, by);
+        }
       }
-      if (ink.glow > 0) {
-        this.strokeRuns(
-          ctx,
-          segments,
-          Math.max((ink.halfWidth + ink.glow) * 2 * widthScale, pixel),
-          glowStyles
-        );
-      }
-      this.strokeRuns(ctx, segments, Math.max(ink.halfWidth * 2 * widthScale, pixel), coreStyles);
     }
+    lightStrokes.stroke(ctx);
     this.paintContourLock(ctx, frame, widthScale, pixel);
     ctx.lineCap = 'round';
     ctx.globalCompositeOperation = 'source-over';
-  }
-
-  /** Stroke `segments` in runs of equal style from `styles` (one per segment). */
-  private strokeRuns(
-    ctx: SceneCanvasContext,
-    segments: SceneFrame['contours'][number]['segments'],
-    width: number,
-    styles: readonly string[]
-  ): void {
-    ctx.lineWidth = width;
-    let style = '';
-    for (let i = 0; i < segments.length; i++) {
-      const next = styles[i] as string;
-      const previous = style;
-      if (next !== style) {
-        if (style !== '') {
-          ctx.stroke();
-        }
-        style = next;
-        ctx.strokeStyle = style;
-        ctx.beginPath();
-      }
-      const segment = segments[i] as (typeof segments)[number];
-      const before = segments[i - 1];
-      if (next !== previous || before?.bx !== segment.ax || before.by !== segment.ay) {
-        ctx.moveTo(segment.ax, segment.ay);
-      }
-      ctx.lineTo(segment.bx, segment.by);
-    }
-    if (style !== '') {
-      ctx.stroke();
-    }
   }
 
   /**
@@ -699,7 +696,7 @@ export class CanvasSceneRenderer {
       const o = i * MESH_ROW;
       const d = frame.meshes;
       const base = d[o + 4] as number;
-      const entry = entryAt(base);
+      const entry = meshAt(base);
       const scale = d[o + 2] as number;
       const angle = d[o + 3] as number;
       const lift = d[o + 7] as number;
@@ -787,10 +784,11 @@ export class CanvasSceneRenderer {
       this.paintRockEdges(ctx, frame, o, pixel, cos, sin);
       const heat = Math.min(1, Math.max(0, d[o + 20] as number));
       if (heat > 0) {
-        // White heat over the whole body, as the GL fragment mixes it.
+        // Heat lifts the body toward white as light, so the facets underneath still read.
         rockHeatColor(identity, heatColor);
-        ctx.globalCompositeOperation = 'source-over';
-        ctx.fillStyle = colorStyle(heatColor[0], heatColor[1], heatColor[2], heat * alpha);
+        const k = heat * (ROCK_LIGHT.heatLift + ROCK_LIGHT.heatGain * 0.25) * alpha;
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.fillStyle = colorStyle(heatColor[0] * k, heatColor[1] * k, heatColor[2] * k, 1);
         this.traceRockOutline(ctx, d, o, x, y, size, cos, sin);
         ctx.fill();
       }
@@ -847,6 +845,8 @@ export class CanvasSceneRenderer {
     const alpha = d[o + 7] as number;
     const damage = d[o + 16] as number;
     const flash = d[o + 6] as number;
+    // Damage dims the body's own light as it does in the GL fragment.
+    const bodyLight = alpha * (1 - ROCK_LIGHT.damageDim * damage);
     ctx.save();
     this.traceRockOutline(ctx, d, o, x, y, size, cos, sin);
     ctx.clip();
@@ -854,7 +854,7 @@ export class CanvasSceneRenderer {
     if (look.inner > 0) {
       const heart = ctx.createRadialGradient(x, y, 0, x, y, size);
       for (const [at, share] of HEART_FALLOFF) {
-        const k = look.inner * share * alpha;
+        const k = look.inner * share * bodyLight;
         heart.addColorStop(
           at,
           colorStyle(
@@ -871,7 +871,7 @@ export class CanvasSceneRenderer {
     if (look.fresnel > 0) {
       const glass = ctx.createRadialGradient(x, y, 0, x, y, size);
       for (const [at, share] of EDGE_RISE) {
-        const k = look.fresnel * share * alpha;
+        const k = look.fresnel * share * bodyLight;
         glass.addColorStop(
           at,
           colorStyle(
@@ -890,7 +890,7 @@ export class CanvasSceneRenderer {
       const gx = x + GLINT_AT[0] * size;
       const gy = y + GLINT_AT[1] * size;
       const reach = size * Math.min(0.5, 2.2 / Math.sqrt(look.glintExponent));
-      const k = Math.min(1, look.glint * look.smooth) * alpha;
+      const k = Math.min(1, look.glint * look.smooth) * bodyLight;
       const spot = ctx.createRadialGradient(gx, gy, 0, gx, gy, reach);
       spot.addColorStop(0, colorStyle(k, k * 0.97, k * 0.92, 1));
       spot.addColorStop(1, colorStyle(0, 0, 0, 1));
@@ -899,56 +899,27 @@ export class CanvasSceneRenderer {
       ctx.arc(gx, gy, reach, 0, Math.PI * 2);
       ctx.fill();
     }
-    const segments = rockVeinSegments(form.seed, look.veinSites);
-    rockVeinColor(identity, form.mineral, veinColor);
-    for (let i = 0; i < segments.length; i += 5) {
-      const ax = segments[i] as number;
-      const ay = segments[i + 1] as number;
-      const bx = segments[i + 2] as number;
-      const by = segments[i + 3] as number;
-      const spread = rockFaultSpread(form.seed, (ax + bx) / 2, (ay + by) / 2, damage);
-      const strength = rockVeinStrength(form.mineral, damage, spread) * (segments[i + 4] as number);
-      const width = look.veinWidth * (1 + ROCK_LIGHT.veinDamageWidth * damage * spread) * size;
-      const drawn = Math.max(width, pixel * ROCK_LIGHT.veinMinPixels);
-      const coverage = Math.min(1, width / (pixel * ROCK_LIGHT.veinMinPixels));
-      const fromX = x + (cos * ax - sin * ay) * size;
-      const fromY = y + (sin * ax + cos * ay) * size;
-      const toX = x + (cos * bx - sin * by) * size;
-      const toY = y + (sin * bx + cos * by) * size;
-      if (look.veinLip > 0) {
-        ctx.globalCompositeOperation = 'source-over';
-        ctx.strokeStyle = colorStyle(0, 0, 0, look.veinLip * coverage * alpha * 0.8);
-        ctx.lineWidth = drawn * 2.4;
-        ctx.beginPath();
-        ctx.moveTo(fromX, fromY);
-        ctx.lineTo(toX, toY);
-        ctx.stroke();
-        ctx.globalCompositeOperation = 'lighter';
-      }
-      if (strength <= 0) {
-        continue;
-      }
-      const glow = strength * 0.2 * alpha;
-      ctx.strokeStyle = colorStyle(
-        veinColor[0] * glow,
-        veinColor[1] * glow,
-        veinColor[2] * glow,
-        1
+    const struckX = d[o + 21] as number;
+    const struckY = d[o + 22] as number;
+    const network = { x, y, size, pixel, cos, sin, alpha, damage, struckX, struckY, look };
+    this.strokeRockVeins(ctx, network, rockVeinSegments(form.seed, look.veinSites), 1, 1, true);
+    const fine = Math.min(
+      1,
+      Math.max(
+        0,
+        (size / pixel - ROCK_LIGHT.crackleFromPixels) /
+          (ROCK_LIGHT.crackleFullPixels - ROCK_LIGHT.crackleFromPixels)
+      )
+    );
+    if (fine > 0 && (look.crackle > 0 || damage > 0)) {
+      this.strokeRockVeins(
+        ctx,
+        network,
+        rockCrackleSegments(form.seed, look.crackleScale),
+        ROCK_LIGHT.crackleWidth,
+        fine,
+        false
       );
-      ctx.lineWidth = drawn * ROCK_LIGHT.veinGlow;
-      ctx.beginPath();
-      ctx.moveTo(fromX, fromY);
-      ctx.lineTo(toX, toY);
-      ctx.stroke();
-      const core = strength * coverage * alpha;
-      ctx.strokeStyle = colorStyle(
-        veinColor[0] * core,
-        veinColor[1] * core,
-        veinColor[2] * core,
-        1
-      );
-      ctx.lineWidth = drawn;
-      ctx.stroke();
     }
     if (flash > 0) {
       // The bolt's burning spot with its bloom, just inside the struck rim.
@@ -973,6 +944,86 @@ export class CanvasSceneRenderer {
       ctx.fill();
     }
     ctx.restore();
+  }
+
+  /**
+   * Stroke one fissure network (the major veins or the fine crackle) the way
+   * the GL fragment lights it: a dark lip on rough stone, a soft glow and a
+   * core, burning brighter and wider where damage has spread from the fault.
+   */
+  private strokeRockVeins(
+    ctx: SceneCanvasContext,
+    rock: {
+      x: number;
+      y: number;
+      size: number;
+      pixel: number;
+      cos: number;
+      sin: number;
+      alpha: number;
+      damage: number;
+      struckX: number;
+      struckY: number;
+      look: ReturnType<typeof rockSurface>;
+    },
+    segments: Float32Array,
+    widthShare: number,
+    fade: number,
+    major: boolean
+  ): void {
+    const { x, y, size, pixel, cos, sin, alpha, damage, look } = rock;
+    for (let i = 0; i < segments.length; i += 5) {
+      const ax = segments[i] as number;
+      const ay = segments[i + 1] as number;
+      const bx = segments[i + 2] as number;
+      const by = segments[i + 3] as number;
+      const spread = rockFaultSpread(
+        form.seed,
+        rock.struckX,
+        rock.struckY,
+        (ax + bx) / 2,
+        (ay + by) / 2,
+        damage
+      );
+      const strength =
+        (major
+          ? rockVeinStrength(form.mineral, damage, spread)
+          : look.crackle + ROCK_LIGHT.crackleDamage * damage * spread) *
+        (segments[i + 4] as number) *
+        fade;
+      const width =
+        look.veinWidth * widthShare * (1 + ROCK_LIGHT.veinDamageWidth * damage * spread) * size;
+      const drawn = Math.max(width, pixel * ROCK_LIGHT.veinMinPixels);
+      const thin = width / (pixel * ROCK_LIGHT.veinMinPixels);
+      const coverage = Math.min(
+        1,
+        major ? ROCK_LIGHT.veinCoverageFloor + (1 - ROCK_LIGHT.veinCoverageFloor) * thin : thin
+      );
+      const fromX = x + (cos * ax - sin * ay) * size;
+      const fromY = y + (sin * ax + cos * ay) * size;
+      const toX = x + (cos * bx - sin * by) * size;
+      const toY = y + (sin * bx + cos * by) * size;
+      if (major && look.veinLip > 0) {
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.strokeStyle = colorStyle(0, 0, 0, look.veinLip * coverage * alpha * 0.8);
+        ctx.lineWidth = drawn * 2.4;
+        ctx.beginPath();
+        ctx.moveTo(fromX, fromY);
+        ctx.lineTo(toX, toY);
+        ctx.stroke();
+        ctx.globalCompositeOperation = 'lighter';
+      }
+      if (strength <= 0) {
+        continue;
+      }
+      const [r, g, b] = rockVeinColor(form.mineral);
+      const glow = strength * 0.2 * alpha;
+      const halo = lineLight(r * glow, g * glow, b * glow, 1);
+      lightStrokes.add(drawn * ROCK_LIGHT.veinGlow, halo, fromX, fromY, toX, toY);
+      const core = strength * coverage * alpha;
+      lightStrokes.add(drawn, lineLight(r * core, g * core, b * core, 1), fromX, fromY, toX, toY);
+    }
+    lightStrokes.stroke(ctx);
   }
 
   /**
@@ -1108,7 +1159,9 @@ export class CanvasSceneRenderer {
       const glow = d[o + 14] as number;
       const alpha = d[o + 15] as number;
       const spread = d[o + 17] as number;
-      const rim = d[o + 18] as number;
+      const rim = d[o + MESH_RIM] as number;
+      const cargo = d[o + MESH_CARGO] as number;
+      const cargoLamp = d[o + MESH_CARGO + 1] as number;
       const cos = Math.cos(angle);
       const sin = Math.sin(angle);
       const cb = Math.cos(bank);
@@ -1119,14 +1172,42 @@ export class CanvasSceneRenderer {
         orientVertex(corner0, cb, sb, cos, sin);
         orientVertex(corner1, cb, sb, cos, sin);
         orientVertex(corner2, cb, sb, cos, sin);
-        // Static meshes carry their face normal; orient it like the corners.
-        normal[0] = vertices[at + 4] as number;
-        normal[1] = vertices[at + 5] as number;
-        normal[2] = vertices[at + 6] as number;
+        // A facet is filled with one normal: the mean of its corners' (they agree on a flat
+        // face; a smooth part's differ and the GL fragment interpolates them).
+        const step = MESH_FLOATS_PER_VERTEX;
+        normal[0] =
+          (vertices[at + 4] as number) +
+          (vertices[at + step + 4] as number) +
+          (vertices[at + 2 * step + 4] as number);
+        normal[1] =
+          (vertices[at + 5] as number) +
+          (vertices[at + step + 5] as number) +
+          (vertices[at + 2 * step + 5] as number);
+        normal[2] =
+          (vertices[at + 6] as number) +
+          (vertices[at + step + 6] as number) +
+          (vertices[at + 2 * step + 6] as number);
+        const length = Math.hypot(normal[0], normal[1], normal[2]) || 1;
+        normal[0] /= length;
+        normal[1] /= length;
+        normal[2] /= length;
         orientVertex(normal, cb, sb, cos, sin);
         const tone = vertices[at + 7] as number;
         const material = Math.floor(tone + 0.001);
         resolveSurface(material, tone - material, identity, albedo, gloss, glow, surface);
+        if (material === MESH_MATERIAL.beacon) {
+          const strobe = beaconStrobe(frame.time, beaconPhase(vertices[at + 1] as number));
+          surface.emissive[0] *= strobe;
+          surface.emissive[1] *= strobe;
+          surface.emissive[2] *= strobe;
+        } else if (material === MESH_MATERIAL.cargo) {
+          fillCargoCell(tone - material, cargo, cargoLamp, surface);
+        } else if (material === MESH_MATERIAL.accent) {
+          accent[0] = d[o + MESH_ACCENT] as number;
+          accent[1] = d[o + MESH_ACCENT + 1] as number;
+          accent[2] = d[o + MESH_ACCENT + 2] as number;
+          accentPaint(accent, tone - material, surface);
+        }
         this.fillFacet(ctx, x, y, scale, surface, flash, alpha, rim);
       }
     }
@@ -1326,19 +1407,3 @@ function facetNormal(out: [number, number, number, number]): void {
   out[1] = (ny / length) * sign;
   out[2] = (nz / length) * sign;
 }
-
-function entryAt(base: number): MeshEntry {
-  if (!entriesByBase) {
-    entriesByBase = new Map();
-    for (const entry of Object.values(meshAtlas().entries)) {
-      entriesByBase.set(entry.base, entry);
-    }
-  }
-  const entry = entriesByBase.get(base);
-  if (entry === undefined) {
-    throw new Error(`No mesh starts at atlas vertex ${base}`);
-  }
-  return entry;
-}
-
-let entriesByBase: Map<number, MeshEntry> | null = null;

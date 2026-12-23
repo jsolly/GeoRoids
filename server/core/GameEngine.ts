@@ -4,8 +4,15 @@ import { GAME, ROID } from '../../shared/constants/gameplay';
 import { EQUIPMENT_IDS } from '../../shared/equipment';
 import { ExplorationMap } from '../../shared/exploration';
 import { FurnaceField } from '../../shared/furnaceField';
-import { CIVIC_LOTS, TOWN_HEARTH, townSquareSpawn } from '../../shared/furnaces';
+import {
+  CIVIC_LOTS,
+  isTownSquareArrival,
+  TOWN_HEARTH,
+  townSquareSpawn,
+} from '../../shared/furnaces';
 import { consumeTickAccumulator, GAME_TICK_MS, MAX_TICK_DEBT_MS } from '../../shared/gameClock';
+import { canRefitAt, LOADOUT_REFIT, type ShipLoadout } from '../../shared/loadout';
+import { refitShip } from '../../shared/loadoutStats';
 import { chooseCrewSpawn } from '../../shared/player';
 import { captureDiagnosticActorState } from '../../shared/stateDiagnostics';
 import { TERRAIN } from '../../shared/terrainConfig';
@@ -65,6 +72,7 @@ import { SurgeRings } from './SurgeRings';
 import { SurveyProbeManager } from './SurveyProbeManager';
 import { TerrainSpiderManager } from './TerrainSpiderManager';
 import { ToolFlightManager } from './ToolFlightManager';
+import { TownArrivals } from './TownArrivals';
 import type {
   PilotArrival,
   PilotArrivalOutcome,
@@ -103,6 +111,7 @@ export class GameEngine {
   private readonly asteroidMining: AsteroidMining;
   public readonly contactCombat: ContactCombat;
   public readonly civicTransactions: CivicTransactions;
+  private readonly townArrivals: TownArrivals;
   private readonly entityManager: EntityManager;
   public readonly asteroidManager: AsteroidManager;
   public readonly asteroidLifecycle: AsteroidLifecycle;
@@ -209,8 +218,8 @@ export class GameEngine {
     },
     charged: { isCharging: (actor) => this.chargedWeapons.isCharging(actor) },
     motion: {
-      legalSpeed: (actor, now, locked, position) =>
-        this.playerMotion.legalSpeed(actor, now, locked, position),
+      legalSpeed: (actor, locked, position) =>
+        this.playerMotion.legalSpeed(actor, locked, position),
     },
     rocks: {
       spatialIndex: () => this.asteroidManager.spatialIndex(),
@@ -268,7 +277,6 @@ export class GameEngine {
     {
       probe: (actor, pose, incoming, tick) =>
         this.contactCombat.poseContact(actor, pose, incoming, tick, false),
-      frame: () => this.gameTime,
       commit: (actor, pose, incoming, tick) => {
         this.contactCombat.poseContact(actor, pose, incoming, tick, true);
       },
@@ -312,7 +320,15 @@ export class GameEngine {
       this.furnaces.replaceLit(loaded.world.civicModules ?? []);
       this.exploration.restore(loaded.world.exploration);
     }
-    this.entityManager = new EntityManager(this.rngService, () => this.getServerTime());
+    this.townArrivals = new TownArrivals({
+      actors: () => this.entityManager.getAllEntities(),
+      rocks: () => this.asteroidManager.spatialIndex(),
+    });
+    this.entityManager = new EntityManager(
+      this.rngService,
+      () => this.getServerTime(),
+      (ship) => this.townArrivals.settle(ship)
+    );
     this.rolyPolys = new RolyPolyManager(this.entityManager);
     this.pilotLedger = new PilotLedger({
       saved: loaded?.pilots ?? [],
@@ -1081,6 +1097,10 @@ export class GameEngine {
           entity.score = 5_000;
         }
         this.pause.arrived();
+        // Only now are the rocks around the ring awake. A pilot back in the field stays where it left.
+        if (isTownSquareArrival(entity.position)) {
+          this.townArrivals.settle(entity);
+        }
         return entity;
       },
     };
@@ -1154,6 +1174,30 @@ export class GameEngine {
 
   public getPlayer(id: string): GameEntity | undefined {
     return this.entityManager.getEntity(id);
+  }
+
+  /** Opens the refit launch window for a pilot that just joined (`LOADOUT_REFIT`). */
+  public markLaunch(actor: GameEntity): void {
+    actor.launchedAtFrame = this.gameTime;
+  }
+
+  /**
+   * Mount `loadout` on pilot `id`. Returns why it was refused, or undefined
+   * once it is mounted. Only a docked pilot, or one still in its launch window,
+   * may refit; a downed, exploding or travelling ship may not.
+   */
+  public refit(id: string, loadout: ShipLoadout): string | undefined {
+    const actor = this.entityManager.getEntity(id);
+    if (!actor || actor.exploding || actor.health <= 0 || actor.furnaceTransit) {
+      return LOADOUT_REFIT.AWAY;
+    }
+    const sinceLaunch =
+      actor.launchedAtFrame === undefined ? Infinity : this.gameTime - actor.launchedAtFrame;
+    if (!canRefitAt(actor.position, sinceLaunch)) {
+      return LOADOUT_REFIT.AWAY;
+    }
+    refitShip(actor, loadout);
+    return undefined;
   }
 
   public getPlayerBySocket(ws: WebSocket): GameEntity | undefined {

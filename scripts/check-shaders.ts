@@ -9,7 +9,8 @@ import { build, type Rolldown } from 'vite';
 // fails with the shader log on any error (`npm run check:shaders`). It does not copy the program
 // list: it bundles the renderer and calls `GlSceneRenderer.create`, the same entry the game calls,
 // with WebGL2's compile and link calls wrapped so every program's outcome is recorded, and then
-// builds the title stage's renderer (`GlStageRenderer`) the same way. A program
+// builds the title stage's renderer (`GlStageRenderer`) and the hangar's (`GlHangarRenderer`)
+// the same way. A program
 // the renderer adds is checked without touching this file. A new place that builds programs
 // outside the renderer fails the source scan below until it is added to ENTRY.
 // SwiftShader is forced so the verdict is the same with or without a GPU; ANGLE's GLSL ES
@@ -19,8 +20,12 @@ const ROOT = fileURLToPath(new URL('..', import.meta.url));
 /** The modules allowed to create programs or hold GLSL, each reached through ENTRY. */
 const PROGRAM_SOURCES = [
   'src/rendering/gpuResources.ts',
+  'src/rendering/gl/glCommon.ts',
   'src/rendering/gl/glShaders.ts',
+  'src/rendering/gl/heroHulls.ts',
+  'src/rendering/gl/heroShaders.ts',
   'src/rendering/stage/glStageRenderer.ts',
+  'src/rendering/hangar/glHangarRenderer.ts',
 ];
 const ENTRY_ID = 'virtual:georoids-shader-check';
 const RESOLVED_ENTRY_ID = '\0georoids-shader-check';
@@ -28,12 +33,16 @@ const RESOLVED_ENTRY_ID = '\0georoids-shader-check';
 const ENTRY = `
 import { GlSceneRenderer } from ${JSON.stringify(join(ROOT, 'src/rendering/gl/glSceneRenderer.ts'))};
 import * as shaders from ${JSON.stringify(join(ROOT, 'src/rendering/gl/glShaders.ts'))};
+import * as heroes from ${JSON.stringify(join(ROOT, 'src/rendering/gl/heroShaders.ts'))};
 import { GlStageRenderer } from ${JSON.stringify(join(ROOT, 'src/rendering/stage/glStageRenderer.ts'))};
 import * as stage from ${JSON.stringify(join(ROOT, 'src/rendering/stage/stageScene.ts'))};
+import { GlHangarRenderer } from ${JSON.stringify(join(ROOT, 'src/rendering/hangar/glHangarRenderer.ts'))};
+import { STOCK_LOADOUT } from ${JSON.stringify(join(ROOT, 'shared/loadout.ts'))};
+import { HANGAR_LOOK } from ${JSON.stringify(join(ROOT, 'src/rendering/hangar/hangarFloor.ts'))};
 
 globalThis.georoidsShaderCheck = () => {
   const names = new Map();
-  for (const [name, value] of Object.entries(shaders)) {
+  for (const [name, value] of Object.entries({ ...shaders, ...heroes })) {
     if (typeof value === 'string' && value.startsWith('#version')) names.set(value, name);
   }
   const proto = WebGL2RenderingContext.prototype;
@@ -76,11 +85,13 @@ globalThis.georoidsShaderCheck = () => {
     const stageGl = document.createElement('canvas').getContext('webgl2');
     new GlStageRenderer(
       stageGl,
-      stage.stageMeshes(),
+      stage.stageMeshes(true, STOCK_LOADOUT),
       stage.stageFloorLines(),
-      stage.stageGridLines(),
+      stage.stageGrids(),
       stage.stageStars()
     ).dispose();
+    // So does the hangar's.
+    new GlHangarRenderer(document.createElement('canvas').getContext('webgl2'), HANGAR_LOOK).dispose();
   } catch (failure) {
     error = String(failure?.message ?? failure);
   } finally {

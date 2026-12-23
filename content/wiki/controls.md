@@ -16,7 +16,7 @@ media:
 
 ## North-up view
 
-The viewport and maps keep north at the top while your ship turns toward the pointer or your finger; pointing at or very near your own hull stops the turn. Your ship always flies forward under automatic thrust, so steering is all it takes to move. Drift and knockback can carry the ship sideways without rotating the view. Your hull rolls into each turn and its engines blow an exhaust trail that grows with thrust and curls through the turn, teal for you and sky blue for teammates; each shot flares at your guns. The roll and the shot's kick are only drawn, so steering stays instant.
+The viewport and maps keep north at the top while your ship turns toward the pointer or your finger; pointing at or very near your own hull stops the turn. Your ship always flies forward under automatic thrust, so steering is all it takes to move. Drift and knockback can carry the ship sideways without rotating the view. Your hull rolls into each turn, blinks its nav lights, and its engines blow a hot flame that thins into an exhaust trail; it grows with thrust and curls through the turn, teal for you and each teammate's callsign color for them, and each shot is a tracer in the same color. The roll and the shot's kick are only drawn, so steering stays instant.
 
 ## Keyboard
 
@@ -26,7 +26,7 @@ Steer with A/D or Left/Right; keyboard steering takes over until you move the po
 
 Move the pointer to steer toward it. Click to fire once, or hold the left button and release for a charged beam. Press E, middle-click (press the scroll wheel) or click the ability button to use your equipped tool; the button names that tool, such as Mineral Scan or Tow Cable, and changes as you scroll. Using it does not interrupt a held shot. A quick right-click toggles Contour Lock; hold the right button and drag to surf between lines. Scroll the wheel to cycle your owned tools in free flight; a short note under your ship names the tool you equipped, or says no other equipment is available. While Contour Locked, the wheel hops up and down elevation contours instead.
 
-While your tool recharges, a ring around the ability button closes clockwise and disappears once it is ready again; on a phone the ring circles your ship instead.
+While your tool recharges, a ring around the ability button closes clockwise and disappears once it is ready again; on a phone the ring circles your ship instead. Your ship's tools share that recharge, so switching tools neither shortens nor hides it.
 
 ## Touch
 
@@ -54,7 +54,7 @@ Switch [owned tools](/wiki/#loot-growth) with the scroll wheel or keys 1–3 on 
 
 ## Furnace travel and store
 
-At a lit furnace's visible footprint, press F or click or tap the action prompt to open the destination map (middle-click stays on your equipped ship tool and right-click on Contour Lock, even on a lit furnace). Enter, Travel and Build work only once your ship reaches the furnace or foundation or comes within a short reach of its rim. The prompt appears a short way before the rim and stays until you are the same distance past it, so you can act while flying through; hold the brake to linger. At Town Square, enter and choose Store or Fast Travel; Back to Town Square returns to that choice.
+At a lit furnace's visible footprint, press F or click or tap the action prompt to open the destination map (middle-click stays on your equipped ship tool and right-click on Contour Lock, even on a lit furnace). Enter, Travel and Build work only once your ship reaches the furnace or foundation or comes within a short reach of its rim. The prompt appears a short way before the rim and stays until you are the same distance past it, so you can act while flying through; hold the brake to linger. At Town Square, enter and choose Store, Fast Travel or [Hangar](/wiki/#hangar); Back to Town Square returns to that choice.
 
 Pinch the destination map to zoom in or out, and drag to explore. Keyboard users can focus the map and use +/− to zoom. Choose another lit furnace for a free ride along the pipes in your equipped ship; dark foundations are not destinations. Boarding releases your tow or armed coupling, and you cannot steer, fire, change tools, collect loot, or take damage during the ride.
 
@@ -64,7 +64,7 @@ Town Square's Store offers placeholders purchased with banked points. Higher set
 
 The shared chart fills in after joining or reconnecting. "Chart syncing" means more explored ground is still arriving. The map also provides syncing and completion status for screen readers. Returning to the same connected tab keeps the chart already received.
 
-M opens the shared universe chart centred on your ship; on desktop you can also click the minimap, which glows when you hover it, and touch pilots press and hold the minimap. Drag to pan and pinch to zoom; desktop also supports arrow keys, the mouse wheel, and +/− keys. Use Center on you or Home to restore the nearby ship view. M, Escape, or Close returns to flight.
+H, or the Hangar button beside the ability buttons (above the Tool chip on a phone), opens the [hangar](/wiki/#hangar) in flight. M opens the shared universe chart centred on your ship; on desktop you can also click the minimap, which glows when you hover it, and touch pilots press and hold the minimap. Drag to pan and pinch to zoom; desktop also supports arrow keys, the mouse wheel, and +/− keys. Use Center on you or Home to restore the nearby ship view. M, Escape, or Close returns to flight.
 
 ## Keyboard access and motion
 

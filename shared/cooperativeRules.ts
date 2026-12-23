@@ -9,7 +9,6 @@ export const COOPERATIVE = {
   schemaVersion: 1,
   swarmSlots: 12,
   shipmentValue: 1000,
-  rescueBeaconRadius: 3600,
   queenHealth: 500,
   birthFrames: 8 * 60,
   childrenPerHive: 6,

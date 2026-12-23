@@ -37,6 +37,9 @@ interface MineralRock {
   pose?: RockPose;
   /** 0..1 white heat: held before it shatters, or a fragment just born. */
   heat?: number;
+  /** Rock-local unit direction of the first blow, where damage fissures open (omitted: a seeded fault). */
+  struckX?: number;
+  struckY?: number;
   alpha?: number;
 }
 
@@ -46,6 +49,7 @@ const haloColor: [number, number, number] = [0, 0, 0];
 export function emitMineralRock(frame: SceneFrame, rock: MineralRock): void {
   const mineral = rockMineralId(rock.material);
   const surface = rockSurface(mineral);
+  const shape = rockShape(mineral);
   const breath = (rock.nowMs / 1000) * ((Math.PI * 2) / ROCK_LIGHT.pulsePeriod) + rock.seed;
   // A crystal's core breathes; damage lets more of its light out.
   const core =
@@ -90,7 +94,11 @@ export function emitMineralRock(frame: SceneFrame, rock: MineralRock): void {
     hitY: pose?.hitY ?? 0,
     squash: pose?.squash ?? 0,
     heat: rock.heat ?? 0,
-    vertices: facetVertices(rock.size, rock.offsets.length, rockShape(mineral).fine),
+    vertices: facetVertices(rock.size, Math.max(rock.offsets.length, shape.corners), shape.fine),
+    lump: shape.lump,
+    stretch: shape.stretch,
+    struckX: rock.struckX ?? 0,
+    struckY: rock.struckY ?? 0,
     alpha: rock.alpha ?? 1,
   });
 }

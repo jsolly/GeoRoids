@@ -6,6 +6,7 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import process from 'node:process';
 import { GAUNTLET_DIR } from './util.mjs';
+import { markVideo } from './video-clock.mjs';
 
 /**
  * Chromium flags. Headless Chromium here has no GPU: canvas, compositing and WebGL run on
@@ -79,9 +80,9 @@ export function loadPlaywright() {
   );
 }
 
-export async function launchBrowser({ headed = false } = {}) {
+export async function launchBrowser({ headed = false, args = [] } = {}) {
   const { chromium, source, version } = loadPlaywright();
-  const browser = await chromium.launch({ headless: !headed, args: CHROMIUM_ARGS });
+  const browser = await chromium.launch({ headless: !headed, args: [...CHROMIUM_ARGS, ...args] });
   return {
     browser,
     executablePath: chromium.executablePath(),
@@ -93,18 +94,28 @@ export async function launchBrowser({ headed = false } = {}) {
 const PHONE_UA =
   'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Mobile Safari/537.36';
 
+const DESKTOP = {
+  label: 'desktop',
+  touch: false,
+  context: { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 },
+  video: { width: 1440, height: 900 },
+  followDistance: 170,
+  // How far from a rock's rim the observer stops to shoot (keeps it in frame).
+  standoff: 170,
+  // How far from a rock's centre a hauler stops to throw the tow cable.
+  towStandoff: 150,
+};
+
 /** Observer and wingman device profiles. */
 export const PROFILES = {
-  desktop: {
-    label: 'desktop',
-    touch: false,
-    context: { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 },
-    video: { width: 1440, height: 900 },
-    followDistance: 170,
-    // How far from a rock's rim the observer stops to shoot (keeps it in frame).
-    standoff: 170,
-    // How far from a rock's centre a hauler stops to throw the tow cable.
-    towStandoff: 150,
+  desktop: DESKTOP,
+  // The desktop at 16:9, for blind clips against 16:9 games. Its name has no dash, because
+  // `remote.mjs run --each desktop-mine` commands split profile from scenario at the first one.
+  wide: {
+    ...DESKTOP,
+    label: 'wide',
+    context: { viewport: { width: 1600, height: 900 }, deviceScaleFactor: 1 },
+    video: { width: 1600, height: 900 },
   },
   phone: {
     label: 'phone',
@@ -226,6 +237,11 @@ function installAudioTap() {
       // reach a busy main thread hundreds of milliseconds after the recorder
       // began taking samples, which used to slide a whole clip's sound late.
       requestedEpoch: null,
+      // The context and its time at that call. The recorder holds what the context rendered
+      // from there on, and on a machine starting its sound device for the first time the
+      // context renders nothing until up to 0.8 s later; see `renderedFrom`.
+      context,
+      contextTime: null,
       sampleRate: context.sampleRate,
       mimeType: mimeType || recorder.mimeType,
     };
@@ -239,6 +255,7 @@ function installAudioTap() {
     });
     state.recordings.push(entry);
     entry.requestedEpoch = performance.timeOrigin + performance.now();
+    entry.contextTime = context.currentTime;
     recorder.start(1000);
   };
   const tapFor = (context) => {
@@ -287,9 +304,15 @@ function installAudioTap() {
       return result;
     },
   });
+  /** When the recording's first sample was rendered, by the context's own clock at the end. */
+  const renderedFrom = ({ context, contextTime }) =>
+    context.state === 'running'
+      ? performance.timeOrigin + performance.now() - (context.currentTime - contextTime) * 1000
+      : null;
   state.stop = async () => {
     const results = [];
-    for (const entry of state.recordings) {
+    const anchors = state.recordings.map(renderedFrom);
+    for (const [index, entry] of state.recordings.entries()) {
       if (entry.recorder.state !== 'inactive') {
         await new Promise((resolveStop) => {
           entry.recorder.addEventListener('stop', resolveStop, { once: true });
@@ -307,6 +330,7 @@ function installAudioTap() {
       results.push({
         startedEpoch: entry.startedEpoch,
         requestedEpoch: entry.requestedEpoch,
+        renderedEpoch: anchors[index],
         sampleRate: entry.sampleRate,
         mimeType: entry.mimeType,
         bytes: blob.size,
@@ -379,7 +403,7 @@ function installFrameRecorder() {
  * were fetched from (XHR, as Howler loads, or fetch), mapped through `decodeAudioData`. The game's
  * own code is untouched; the log is read once when the session closes.
  */
-function installCueLog() {
+export function installCueLog() {
   const state = { cues: [], errors: [], dropped: 0, latency: null };
   Object.defineProperty(window, '__harnessCues', { value: state, configurable: true });
   const LIMIT = 50_000;
@@ -504,7 +528,7 @@ function installCueLog() {
 }
 
 /** Timestamped log of game CustomEvents on window (delivery, pickups, ...). */
-function installEventLog(names) {
+export function installEventLog(names) {
   const events = [];
   Object.defineProperty(window, '__harnessEvents', { value: events, configurable: true });
   for (const name of names) {
@@ -536,5 +560,8 @@ export async function openPage(browser, profile, { videoDir, storageKey } = {}) 
   const before = Date.now();
   const page = await context.newPage();
   const after = Date.now();
+  if (options.recordVideo) {
+    await markVideo(page);
+  }
   return { context, page, videoStartEpoch: (before + after) / 2, storageKey };
 }

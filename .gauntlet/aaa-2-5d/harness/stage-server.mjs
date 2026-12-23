@@ -3,6 +3,8 @@
 //
 //   node --import tsx stage-server.mjs --checkout DIR --seed N
 //   (cwd = the checkout; PORT, NODE_ENV, GEOROIDS_* as server.ts reads them)
+//   --client DIR   also serve the built client in DIR and hold the world still: it moves one
+//                  60th of a second for each POST /harness/frame (stepped.mjs)
 //
 //   POST /harness/scene  { worker, spiders }   before anyone joins: the world's standing rules
 //   POST /harness/stage  { pilots, rocks, holdField }
@@ -43,12 +45,14 @@ const { legacyWorldDigest, migrateCooperativeWorld } = await fromCheckout(
 );
 
 const configuration = readServerConfiguration();
+const stepped = typeof args.client === 'string';
 const server = createServerInstance({
   port: configuration.port,
   nodeEnv: configuration.nodeEnv,
   localPlayground: configuration.localPlayground,
   worldPath: process.env.GEOROIDS_WORLD_PATH,
   seed,
+  ...(stepped ? { loop: 'manual', serveClientFrom: args.client, debugReports: false } : {}),
 });
 const engine = server.gameEngine;
 
@@ -259,7 +263,76 @@ function applyStage(stage) {
   };
 }
 
-const ROUTES = { '/harness/scene': applyScene, '/harness/stage': applyStage };
+/** The last is how 127.0.0.1 reads on a machine with IPv6, where the server listens on both. */
+const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
+
+/** What each stepped page's game sockets carried, by the tag they name (stepped-page.mjs). */
+const wires = new Map();
+function wireOf(tag) {
+  const wire = wires.get(tag) ?? { inbox: [], arrived: 0, sent: 0, wake: null };
+  wires.set(tag, wire);
+  return wire;
+}
+
+/**
+ * Hold what the pages send until the next frame reads it. Pages play a frame side by side, so
+ * their messages arrive in any order; the frame reads them page by page.
+ */
+function holdMessages() {
+  server.wss.prependListener('connection', (ws, req) => {
+    const tag = new URL(req.url ?? '/', 'http://localhost').searchParams.get('wire');
+    if (tag === null) {
+      return;
+    }
+    const wire = wireOf(tag);
+    const emit = ws.emit.bind(ws);
+    ws.emit = (event, ...rest) => {
+      if (event !== 'message') {
+        return emit(event, ...rest);
+      }
+      wire.inbox.push(() => emit(event, ...rest));
+      wire.arrived++;
+      wire.wake?.();
+      return true;
+    };
+    const send = ws.send.bind(ws);
+    ws.send = (...rest) => {
+      if (ws.readyState === ws.OPEN) {
+        wire.sent++;
+      }
+      send(...rest);
+    };
+  });
+}
+
+/** One frame: read everything the pages sent (`sent`, by tag, in this order), then step once. */
+async function playFrame({ sent }) {
+  for (const [tag, count] of Object.entries(sent)) {
+    const wire = wireOf(tag);
+    while (wire.arrived < count) {
+      await new Promise((resolve) => {
+        wire.wake = resolve;
+      });
+    }
+    for (const read of wire.inbox.splice(0)) {
+      read();
+    }
+  }
+  server.step(1);
+  return {
+    gameTime: engine.getSimulationClock().gameTime,
+    owed: Object.fromEntries(Object.keys(sent).map((tag) => [tag, wireOf(tag).sent])),
+  };
+}
+
+const ROUTES = {
+  '/harness/scene': applyScene,
+  '/harness/stage': applyStage,
+  ...(stepped ? { '/harness/frame': playFrame } : {}),
+};
+if (stepped) {
+  holdMessages();
+}
 
 function readJson(req) {
   return new Promise((resolve, reject) => {
@@ -284,13 +357,13 @@ server.httpServer.on('request', (req, res) => {
     gameRoutes(req, res);
     return;
   }
-  if (req.method !== 'POST' || !['127.0.0.1', '::1'].includes(req.socket.remoteAddress ?? '')) {
+  if (req.method !== 'POST' || !LOOPBACK.has(req.socket.remoteAddress ?? '')) {
     res.writeHead(403).end();
     return;
   }
   readJson(req)
-    .then((body) => {
-      const result = route(body);
+    .then(route)
+    .then((result) => {
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify(result));
     })

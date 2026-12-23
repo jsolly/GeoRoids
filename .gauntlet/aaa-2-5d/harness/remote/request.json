@@ -2,21 +2,21 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-t1",
-      "case": "t1",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 90
+      "id": "command-play-desktop",
+      "case": "play-desktop",
+      "runner": "macos-15",
+      "minutes": 80
     },
     {
-      "id": "command-t2",
-      "case": "t2",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 90
+      "id": "command-play-phone",
+      "case": "play-phone",
+      "runner": "macos-15",
+      "minutes": 80
     }
   ],
   "stack": false,
   "stackArgs": [],
-  "collect": "shots",
-  "command": "node \"$HARNESS_DIR/stepped.mjs\" --out shots --profiles desktop --scenarios title-screen",
-  "target": "ff14c79e3d61599e8d64e1bc06256c4523b6a5a6"
+  "collect": "vout",
+  "command": "bash $HARNESS_DIR/verify2.sh $REMOTE_CASE",
+  "target": "87b1ee1c91475cc454c0d5a5fffb8857eae0b9b6"
 }

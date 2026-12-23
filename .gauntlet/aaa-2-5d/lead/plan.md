@@ -178,6 +178,7 @@ Each piece's next build fixes its own rows, then deletes them here.
 - **Title and launch:** ENTER UNIVERSE is cut off at 1280x720, 360x640 and 844x390.
 - **Rocks:** the Canvas 2D twin draws thicker white rims than WebGL2; facet boundaries inside rocks step by one pixel on phones.
 - **Floor and HUD:** p1-floor 45fc1b2 stops 'Scene frame full' during scans (nest guards' contours: off-screen lines skipped, room for 16,384). A Deep Array scan still used 15,397 at the one spot measured, because overlapping guards draw the same contour several times. Draw each segment once; do not raise the room again.
+- **HUD (desktop, floor critic r4):** the action bar has no Contour Lock chip, though phones have a large button. Add one that lights when a contour is catchable and changes while locked. The small angle brackets scattered on the floor have no clear meaning: explain or delete them. Crew arcs and name tags still draw over panels.
 - **HUD (phone):** Contour Lock is greyed out while a new ship is parked, with nothing saying why.
 - **Physics:** merge fda1708 and later (no conflicts in a trial merge); 3 of 3,904 sweep runs still cause one extra correction when a tab returns during a large latency jump and a very fast boulder lands.
 

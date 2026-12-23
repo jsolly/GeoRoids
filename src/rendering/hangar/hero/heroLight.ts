@@ -85,8 +85,24 @@ const FINISH: Readonly<Record<HeroMaterial, Finish>> = {
     plates: 0,
     glow: 0,
   },
-  [HERO.hot]: { base: [0, 0, 0], gloss: 0, metal: 0, rough: 1, chip: 0, plates: 0, glow: 1 },
-  [HERO.light]: { base: [0, 0, 0], gloss: 0, metal: 0, rough: 1, chip: 0, plates: 0, glow: 1 },
+  [HERO.hot]: {
+    base: [0, 0, 0],
+    gloss: 0,
+    metal: 0,
+    rough: 1,
+    chip: 0,
+    plates: 0,
+    glow: 1,
+  },
+  [HERO.light]: {
+    base: [0, 0, 0],
+    gloss: 0,
+    metal: 0,
+    rough: 1,
+    chip: 0,
+    plates: 0,
+    glow: 1,
+  },
   [HERO.rubber]: {
     base: [0.03, 0.034, 0.042],
     gloss: 0.2,
@@ -123,7 +139,15 @@ const FINISH: Readonly<Record<HeroMaterial, Finish>> = {
     plates: 1,
     glow: 0,
   },
-  [HERO.lamp]: { base: [0, 0, 0], gloss: 0, metal: 0, rough: 1, chip: 0, plates: 0, glow: 1 },
+  [HERO.lamp]: {
+    base: [0, 0, 0],
+    gloss: 0,
+    metal: 0,
+    rough: 1,
+    chip: 0,
+    plates: 0,
+    glow: 1,
+  },
   [HERO.stencil]: {
     base: [0.8, 0.82, 0.82],
     gloss: 0.4,
@@ -158,18 +182,18 @@ export const HERO_LIGHT = {
   paintPower: 1.55,
   chipColor: [0.62, 0.65, 0.68] as Rgb,
   /** Chips reach this far in from an edge at most, in hull radii. */
-  chipReach: 0.0095,
+  chipReach: 0.0062,
   /** Edges that meet the oncoming dust wear this many times further back. */
-  leadingWear: 2.4,
+  leadingWear: 2.8,
   /** The flanks wear a deeper coat than the decks: its share of the paint, and its tint. */
   flankPaint: [0.5, 0.42, 0.52] as Rgb,
   /** One plate in this many was replaced and never painted to match; how far it fades to grey. */
-  patchShare: 0.2,
-  patchFade: 0.55,
+  patchShare: 0.08,
+  patchFade: 0.4,
   patchColor: [0.3, 0.34, 0.36] as Rgb,
   /** Sun and dust bleach the coat in broad patches: how far toward its own grey, and how much darker. */
-  weather: 0.26,
-  weatherDark: 0.26,
+  weather: 0.2,
+  weatherDark: 0.2,
   /** Dirt gathers this far in from each seam, and this dark; each plate bows a little to the light. */
   seamDirt: 0.4,
   seamDirtReach: 0.011,
@@ -179,15 +203,15 @@ export const HERO_LIGHT = {
    * holds a hatch `hatchInset` in from its cell, and some hatches are vents with slats.
    */
   hatchCells: [3, 2] as const,
-  hatchShare: 0.36,
+  hatchShare: 0.13,
   hatchInset: 0.0075,
-  hatchDepth: 0.5,
-  hatchTone: 0.34,
-  ventShare: 0.1,
+  hatchDepth: 0.42,
+  hatchTone: 0.2,
+  ventShare: 0.04,
   ventPitch: 0.0072,
   ventDepth: 0.62,
   /** Fine scratches along the hull, down to primer. */
-  scratch: 0.3,
+  scratch: 0.14,
   /** Soot: where it starts, forward of the bells, where it is thickest, and how dark. */
   sootFrom: -0.22,
   sootFull: -0.72,
@@ -196,15 +220,17 @@ export const HERO_LIGHT = {
   roughen: 0.42,
   /** Every hard edge catches a thin line of light. */
   edgeWidth: 0.0026,
-  edgeGain: 0.5,
+  edgeGain: 0.26,
   /** Plates: length and height of the courses, seam half-width, rivet pitch and radius. */
-  plateLength: 0.21,
-  plateHeight: 0.105,
+  plateLength: 0.31,
+  plateHeight: 0.135,
   seam: 0.0016,
   seamDepth: 0.55,
   /** The far lip of each seam catches the key. */
-  seamLip: 0.3,
-  plateTone: 0.16,
+  seamLip: 0.16,
+  plateTone: 0.1,
+  /** How far one plate's finish differs from the next: some satin, some worn to a gloss. */
+  plateRough: 0.3,
   rivetPitch: 0.021,
   rivetInset: 0.008,
   rivetRadius: 0.0021,
@@ -223,7 +249,9 @@ export const HERO_LIGHT = {
   warmColor: [1, 0.52, 0.2] as Rgb,
   warmGain: 0.42,
   /** The share of the low-key fire's edge light that washes over whole faces. */
-  warmWash: 0.3,
+  warmWash: 0.42,
+  /** The share of it that edges turned to the fire catch. */
+  warmLine: 0.3,
   /** The bay mirrored in metal and gloss: overhead strip lights, a lit horizon, a dark floor. */
   strip: [2.3, 2.45, 2.6] as Rgb,
   stripOffsets: [-0.95, 0.12, 1.25] as const,
@@ -240,6 +268,10 @@ export const HERO_LIGHT = {
   /** Seat flash: a hot collar at the mount, not the whole part. */
   flashColor: [2.4, 1.9, 1.2] as Rgb,
   flashReach: 0.13,
+  /** Firelight: how far it wraps past the edge of the light, and its glint on gloss and metal. */
+  fireWrap: 0.12,
+  fireGlint: 3.2,
+  fireSheen: 0.16,
   /** How dark the key's shadow falls. */
   shadow: 0.86,
   /** The bay is lit under the turntable's key, and fades into the dark with distance from it. */
@@ -248,15 +280,16 @@ export const HERO_LIGHT = {
   fogNear: 1.2,
   fogFar: 6.4,
   fogMost: 0.86,
-  /** Behind the glass: the console's top, its cell size, how far a sight line is followed, its lights. */
+  /** Behind the glass: the console's top, how far a sight line is followed, the lights and the crew. */
   consoleTop: 0.168,
-  consoleCell: 0.0095,
   cabinDepth: 0.3,
   cabin: [0.012, 0.03, 0.036] as Rgb,
   consoleCool: [0.35, 1.5, 1.45] as Rgb,
   consoleWarm: [1.7, 0.85, 0.25] as Rgb,
-  helmet: [0.5, 0.47, 0.42] as Rgb,
-  visor: [0.03, 0.11, 0.12] as Rgb,
+  cabinLamp: [1.5, 1.22, 0.88] as Rgb,
+  helmet: [0.82, 0.8, 0.74] as Rgb,
+  suit: [0.8, 0.3, 0.06] as Rgb,
+  skin: [0.78, 0.47, 0.32] as Rgb,
   /** The pad's ring of lamps: how far from the middle, and the distance its light halves over. */
   ringRadius: 1.12,
   ringReach: 0.34,
@@ -328,6 +361,8 @@ export interface HeroSurface {
   pixel: number;
   /** 1 lit by the key, 0 in its shadow. */
   key: number;
+  /** The share of the mood's fire that reaches here past the model's own parts. */
+  fire: number;
   /** 1 open, 0 closed in by other parts. */
   open: number;
   identity: Readonly<Rgb>;
@@ -375,60 +410,95 @@ export function bayFog(color: Rgb, distance: number): Rgb {
   return color;
 }
 
-/** Pilots' helmets in model space, middle and radius: the Scout's, then the Hauler's crew of two. */
-const HELMETS = [
-  [0.2, 0, 0.216, 0.037],
-  [-0.025, 0.072, 0.236, 0.04],
-  [-0.025, -0.072, 0.236, 0.04],
+/**
+ * What sits under the glass, in model space: middle, radii, and what it is made of. The Scout's
+ * pilot, then the Hauler's crew of two: a seat behind each, a suit and a helmet.
+ */
+const SCOUT_CREW = figure(0.225, 0, 0.23, 1.12);
+const HAULER_CREW = [...figure(-0.03, 0.078, 0.25, 1.2), ...figure(-0.03, -0.078, 0.25, 1.2)];
+const CREW_FIGURES = [...SCOUT_CREW, ...HAULER_CREW];
+
+type CrewFigure = readonly [Vec3, Vec3, 0 | 1 | 2];
+
+function figure(x: number, y: number, z: number, size: number): CrewFigure[] {
+  return [
+    [[x - 0.042 * size, y, z - 0.012 * size], [0.014 * size, 0.034 * size, 0.05 * size], 0],
+    [[x - 0.012 * size, y, z - 0.068 * size], [0.036 * size, 0.054 * size, 0.042 * size], 1],
+    [[x, y, z], [0.036 * size, 0.032 * size, 0.036 * size], 2],
+  ];
+}
+
+/** Forward of this is the Scout's cockpit; the Hauler's cab lies wholly behind it. */
+const SCOUT_CABIN = 0.0885;
+
+/** The instrument banks ahead of each seat: from x to x, and half their width. */
+const CONSOLES = [
+  [0.3, 0.43, 0.068],
+  [0.012, 0.07, 0.115],
 ] as const;
 
 /**
- * What shows through a pane at `p`, looking along -`sight`, both in model space: the lit
- * instruments on the console and the pilot's helmet over them.
+ * What shows through a pane at `p`, looking along -`sight`, both in model space: banks of lit
+ * screens on the console, and the crew in their seats under a warm cabin lamp.
  */
 function cabin(p: Vec3, sight: Vec3, out: Rgb): Rgb {
   const L = HERO_LIGHT;
   const wash = Math.exp(-Math.max(0, p[2] - L.consoleTop) / 0.035);
   for (const c of C) {
-    out[c] = L.cabin[c] + L.consoleCool[c] * 0.05 * wash;
+    out[c] = L.cabin[c] + L.consoleCool[c] * 0.045 * wash;
   }
+  const scout = p[0] > SCOUT_CABIN;
   let nearest: number = L.cabinDepth;
   const down = (p[2] - L.consoleTop) / Math.max(1e-3, sight[2]);
   if (down > 0 && down < nearest) {
     nearest = down;
-    const u = (p[0] - sight[0] * down) / L.consoleCell;
-    const v = (p[1] - sight[1] * down) / L.consoleCell;
-    const [i, j] = [Math.floor(u), Math.floor(v)];
-    const lamp = hash3(i, j, 41);
-    const cell =
-      (1 - smooth(0.24, 0.42, Math.abs(u - i - 0.5))) *
-      (1 - smooth(0.16, 0.32, Math.abs(v - j - 0.5)));
-    if (lamp > 0.8) {
-      const color = lamp > 0.94 ? L.consoleWarm : L.consoleCool;
-      for (const c of C) {
-        out[c] += color[c] * cell * (lamp - 0.4) * 2.4;
-      }
+    const x = p[0] - sight[0] * down;
+    const y = p[1] - sight[1] * down;
+    const [from, to, half] = CONSOLES[scout ? 0 : 1];
+    const u = (x - from) / (to - from);
+    const v = Math.abs(y) / half;
+    const deep = smooth(0, 0.08, u) * (1 - smooth(0.82, 0.92, u));
+    const middle = 1 - smooth(0.3, 0.36, v);
+    const outer = smooth(0.42, 0.48, v) * (1 - smooth(0.88, 0.96, v));
+    const row = u * 5 - Math.floor(u * 5);
+    const rows = 0.62 + 0.38 * smooth(0.25, 0.6, Math.abs(row - 0.5) * 2);
+    for (const c of C) {
+      out[c] += deep * rows * (L.consoleCool[c] * middle * 0.5 + L.consoleWarm[c] * outer * 0.34);
     }
   }
-  for (const [x, y, z, radius] of HELMETS) {
-    const [dx, dy, dz] = [p[0] - x, p[1] - y, p[2] - z];
-    const toward = dx * sight[0] + dy * sight[1] + dz * sight[2];
-    const inside = toward * toward - (dx * dx + dy * dy + dz * dz - radius * radius);
+  for (const [at, radii, kind] of scout ? SCOUT_CREW : HAULER_CREW) {
+    const [ox, oy, oz] = [
+      (p[0] - at[0]) / radii[0],
+      (p[1] - at[1]) / radii[1],
+      (p[2] - at[2]) / radii[2],
+    ];
+    const [sx, sy, sz] = [sight[0] / radii[0], sight[1] / radii[1], sight[2] / radii[2]];
+    const along = sx * sx + sy * sy + sz * sz;
+    const toward = (ox * sx + oy * sy + oz * sz) / along;
+    const inside = toward * toward - (ox * ox + oy * oy + oz * oz - 1) / along;
     const reach = toward - Math.sqrt(Math.max(0, inside));
     if (inside > 0 && reach > 0 && reach < nearest) {
       nearest = reach;
-      const nx = (dx - sight[0] * reach) / radius;
-      const nz = (dz - sight[2] * reach) / radius;
-      const visor = smooth(0.42, 0.5, nx) * (1 - smooth(0.42, 0.5, Math.abs(nz - 0.05)));
-      const stripe = 1 - smooth(0.12, 0.17, Math.abs((dy - sight[1] * reach) / radius));
-      const top = 0.2 + 0.9 * Math.max(0, nz);
+      const [nx, ny, nz] = [ox - sx * reach, oy - sy * reach, oz - sz * reach];
+      // A warm lamp over the seat, and the screens' teal from ahead and below.
+      const lamp = 0.24 + 0.95 * Math.max(0, nz * 0.8 + Math.abs(ny) * 0.2);
+      const screens = Math.max(0, nx * 0.8 - nz * 0.45 + 0.1);
+      const pane =
+        kind === 2 ? smooth(0.12, 0.2, nx) * (1 - smooth(0.52, 0.6, Math.abs(nz + 0.08))) : 0;
+      const brow = smooth(-0.04, 0.02, nz);
+      const stripe = kind === 2 ? 1 - smooth(0.16, 0.22, Math.abs(ny)) : 0;
       for (const c of C) {
-        const shell = (stripe > 0.5 ? L.consoleWarm[c] * 0.45 : L.helmet[c]) * top;
-        const under = L.consoleCool[c] * 0.2 * Math.max(0, 0.2 - nz);
+        const cloth =
+          kind === 0
+            ? L.cabin[c]
+            : kind === 1
+              ? L.suit[c]
+              : L.helmet[c] + (L.suit[c] - L.helmet[c]) * stripe;
+        const skin = L.skin[c] * (1 - 0.8 * brow) + L.consoleCool[c] * 0.16 * brow;
         out[c] =
-          shell +
-          under +
-          (L.visor[c] + L.consoleCool[c] * 0.18 * Math.max(0, 0.4 - nz) - shell - under) * visor;
+          (cloth + (skin - cloth) * pane) *
+            (lamp * L.cabinLamp[c] * (1 - 0.35 * pane) + 0.5 * pane) +
+          L.consoleCool[c] * 0.11 * screens * (0.3 + cloth);
       }
     }
   }
@@ -486,7 +556,18 @@ export interface HeroMood {
   /** The air between the model and the viewer, and the share of it that hides the model. */
   readonly haze: Readonly<Rgb>;
   readonly hazeShare: number;
+  readonly fire: HeroFire;
 }
+
+/** A fire burning beside the model, in hero space: its light falls off with distance. */
+export interface HeroFire {
+  readonly at: Vec3;
+  readonly color: Readonly<Rgb>;
+  /** The distance its light halves over, in hull radii. */
+  readonly reach: number;
+}
+
+export const NO_FIRE: HeroFire = { at: [0, 0, 0], color: [0, 0, 0], reach: 1 };
 
 /** The hangar: every light at full, nothing from below. */
 export const OPEN_MOOD: HeroMood = {
@@ -501,6 +582,7 @@ export const OPEN_MOOD: HeroMood = {
   under: [0, 0, 0],
   haze: [0, 0, 0],
   hazeShare: 0,
+  fire: NO_FIRE,
 };
 
 /** The lit, tone-mapped color of one point on a hero model. */
@@ -549,6 +631,7 @@ export function shadeHero(s: HeroSurface, deck: DeckState, mood: HeroMood, out: 
     const visible = 1 - smooth(0.004, 0.009, s.pixel);
     const plate = hash3(row, column, 11) - 0.5;
     shadeDown *= 1 + plate * L.plateTone * finish.plates;
+    rough = Math.max(0.12, rough + (hash3(row, column, 19) - 0.6) * L.plateRough * finish.plates);
     shadeDown *= 1 - seam * L.seamDepth * finish.plates * visible;
     // The lip across the seam from the key shows bright, so a joint reads as cut metal.
     const lip =
@@ -671,7 +754,7 @@ export function shadeHero(s: HeroSurface, deck: DeckState, mood: HeroMood, out: 
   );
   const grazing = (1 - facing) ** 4;
   const warmEdge =
-    smooth(-0.3, 0.4, warmDot) * ((1 - facing) ** 2.5 + line * 0.8) + warmward * L.warmWash;
+    smooth(-0.3, 0.4, warmDot) * ((1 - facing) ** 2.5 + line * L.warmLine) + warmward * L.warmWash;
   // The end nearest the fire takes most of it.
   const warmNear =
     0.3 +
@@ -687,6 +770,22 @@ export function shadeHero(s: HeroSurface, deck: DeckState, mood: HeroMood, out: 
   const rz = 2 * facing * s.world[2] - s.view[2];
   const mirrored = open * (0.35 + 0.65 * keyLight);
   const seen = s.material === HERO.glass ? cabin(p, s.sight, inner) : NONE;
+  const { fire } = mood;
+  const [lx, ly, lz] = [fire.at[0] - s.at[0], fire.at[1] - s.at[1], fire.at[2] - s.at[2]];
+  const far = Math.max(1e-3, Math.hypot(lx, ly, lz));
+  const burning =
+    fire.color[0] > 0 ? (s.fire * (0.35 + 0.65 * s.open)) / (1 + (far / fire.reach) ** 2) : 0;
+  const toFire = (s.world[0] * lx + s.world[1] * ly + s.world[2] * lz) / far;
+  const [hx, hy, hz] = [lx / far + s.view[0], ly / far + s.view[1], lz / far + s.view[2]];
+  const half =
+    Math.max(0, s.world[0] * hx + s.world[1] * hy + s.world[2] * hz) /
+    Math.max(1e-3, Math.hypot(hx, hy, hz));
+  const fireDiffuse = Math.max(0, toFire * (1 - L.fireWrap) + L.fireWrap);
+  const fireGlint =
+    half ** (L.fireGlint / (0.06 + rough)) *
+    (L.fireSheen + metal) *
+    (1 - 0.6 * rough) *
+    smooth(-0.1, 0.25, toFire);
   for (const c of C) {
     const ambient =
       base[c] *
@@ -710,6 +809,7 @@ export function shadeHero(s: HeroSurface, deck: DeckState, mood: HeroMood, out: 
         s.highlight *
         (L.highlightFill + L.highlightEdge * ((1 - facing) ** 2 + line * 0.5)) +
       L.flashColor[c] * s.flash +
+      fire.color[c] * burning * ((base[c] + 0.02) * (fireDiffuse + line * 0.3) + fireGlint) +
       seen[c] * (1 - fresnel);
     if (s.material === HERO.deck) {
       // A hull standing over the lines hides their light, as it does the key's.
@@ -805,38 +905,48 @@ float padRing(vec3 at, vec3 n) {
   return max(facing + 0.15, 0.0) / (1.0 + q * q)
     + below * 0.55 * (1.0 - smoothstep(${g(L.ringRadius)}, ${g(L.ringRadius * 1.6)}, out_));
 }
-const vec4 HELMETS[${HELMETS.length}] = vec4[${HELMETS.length}](${HELMETS.map((at) => `vec4(${at.map(g).join(', ')})`).join(', ')});
+const vec3 CREW_AT[${CREW_FIGURES.length}] = vec3[${CREW_FIGURES.length}](${CREW_FIGURES.map(([at]) => glslVec3(at)).join(', ')});
+const vec3 CREW_RADII[${CREW_FIGURES.length}] = vec3[${CREW_FIGURES.length}](${CREW_FIGURES.map(([, radii]) => glslVec3(radii)).join(', ')});
+const vec3 CONSOLES[${CONSOLES.length}] = vec3[${CONSOLES.length}](${CONSOLES.map((bank) => glslVec3(bank)).join(', ')});
 vec3 cabin(vec3 p, vec3 sight) {
   float wash = exp(-max(0.0, p.z - ${g(L.consoleTop)}) / 0.035);
-  vec3 color = ${glslVec3(L.cabin)} + ${glslVec3(L.consoleCool)} * 0.05 * wash;
+  vec3 color = ${glslVec3(L.cabin)} + ${glslVec3(L.consoleCool)} * 0.045 * wash;
+  bool scout = p.x > ${g(SCOUT_CABIN)};
   float nearest = ${g(L.cabinDepth)};
   float down = (p.z - ${g(L.consoleTop)}) / max(1e-3, sight.z);
   if (down > 0.0 && down < nearest) {
     nearest = down;
-    vec2 uv = (p.xy - sight.xy * down) / ${g(L.consoleCell)};
-    vec2 cellAt = floor(uv);
-    vec2 off = abs(uv - cellAt - 0.5);
-    float lit = hash3(ivec3(ivec2(cellAt), 41));
-    float cell = (1.0 - smoothstep(0.24, 0.42, off.x)) * (1.0 - smoothstep(0.16, 0.32, off.y));
-    if (lit > 0.8) {
-      color += (lit > 0.94 ? ${glslVec3(L.consoleWarm)} : ${glslVec3(L.consoleCool)}) * cell * (lit - 0.4) * 2.4;
-    }
+    vec2 at = p.xy - sight.xy * down;
+    vec3 bank = CONSOLES[scout ? 0 : 1];
+    float u = (at.x - bank.x) / (bank.y - bank.x);
+    float v = abs(at.y) / bank.z;
+    float deep = smoothstep(0.0, 0.08, u) * (1.0 - smoothstep(0.82, 0.92, u));
+    float middle = 1.0 - smoothstep(0.3, 0.36, v);
+    float outer = smoothstep(0.42, 0.48, v) * (1.0 - smoothstep(0.88, 0.96, v));
+    float rows = 0.62 + 0.38 * smoothstep(0.25, 0.6, abs(fract(u * 5.0) - 0.5) * 2.0);
+    color += deep * rows * (${glslVec3(L.consoleCool)} * middle * 0.5 + ${glslVec3(L.consoleWarm)} * outer * 0.34);
   }
-  for (int i = 0; i < ${HELMETS.length}; i++) {
-    vec3 d = p - HELMETS[i].xyz;
-    float radius = HELMETS[i].w;
-    float toward = dot(d, sight);
-    float inside = toward * toward - (dot(d, d) - radius * radius);
+  for (int i = scout ? 0 : ${SCOUT_CREW.length}; i < (scout ? ${SCOUT_CREW.length} : ${CREW_FIGURES.length}); i++) {
+    int kind = i % 3; // seat, suit, helmet
+    vec3 o = (p - CREW_AT[i]) / CREW_RADII[i];
+    vec3 s = sight / CREW_RADII[i];
+    float along = dot(s, s);
+    float toward = dot(o, s) / along;
+    float inside = toward * toward - (dot(o, o) - 1.0) / along;
     float reach = toward - sqrt(max(0.0, inside));
     if (inside > 0.0 && reach > 0.0 && reach < nearest) {
       nearest = reach;
-      vec3 out_ = (d - sight * reach) / radius;
-      float visor = smoothstep(0.42, 0.5, out_.x) * (1.0 - smoothstep(0.42, 0.5, abs(out_.z - 0.05)));
-      float stripe = 1.0 - smoothstep(0.12, 0.17, abs(out_.y));
-      float top = 0.2 + 0.9 * max(0.0, out_.z);
-      vec3 shell = (stripe > 0.5 ? ${glslVec3(L.consoleWarm)} * 0.45 : ${glslVec3(L.helmet)}) * top
-        + ${glslVec3(L.consoleCool)} * 0.2 * max(0.0, 0.2 - out_.z);
-      color = mix(shell, ${glslVec3(L.visor)} + ${glslVec3(L.consoleCool)} * 0.18 * max(0.0, 0.4 - out_.z), visor);
+      vec3 n = o - s * reach;
+      float lamp = 0.24 + 0.95 * max(0.0, n.z * 0.8 + abs(n.y) * 0.2);
+      float screens = max(0.0, n.x * 0.8 - n.z * 0.45 + 0.1);
+      float pane = kind == 2 ? smoothstep(0.12, 0.2, n.x) * (1.0 - smoothstep(0.52, 0.6, abs(n.z + 0.08))) : 0.0;
+      float brow = smoothstep(-0.04, 0.02, n.z);
+      float stripe = kind == 2 ? 1.0 - smoothstep(0.16, 0.22, abs(n.y)) : 0.0;
+      vec3 cloth = kind == 0 ? ${glslVec3(L.cabin)} : kind == 1 ? ${glslVec3(L.suit)}
+        : mix(${glslVec3(L.helmet)}, ${glslVec3(L.suit)}, stripe);
+      vec3 skin = ${glslVec3(L.skin)} * (1.0 - 0.8 * brow) + ${glslVec3(L.consoleCool)} * 0.16 * brow;
+      color = mix(cloth, skin, pane) * (lamp * ${glslVec3(L.cabinLamp)} * (1.0 - 0.35 * pane) + 0.5 * pane)
+        + ${glslVec3(L.consoleCool)} * 0.11 * screens * (0.3 + cloth);
     }
   }
   return color;
@@ -867,11 +977,13 @@ vec3 deckLines(vec2 at, float pixel, vec3 deck) {
 /**
  * p, n: model space. shade: the normal in shading axes. world, view: world axes.
  * mood: key, fill, rim, mirror; under: its color, then the warm lamps' gain; warm: the way to
- * them and how hard they catch edges. The caller applies the mood's haze.
+ * them and how hard they catch edges. fire: where it burns, then its reach; fireLight: its color,
+ * then the share that reaches here. The caller applies the mood's haze.
  */
 vec3 shadeHero(int material, float toneIn, float edge, vec3 p, vec3 n, vec3 shade, vec3 world, vec3 at, vec3 sight,
                vec3 view, float pixel, float key, float open, vec3 identity, float glow,
-               float highlight, float flash, vec3 deck, vec4 mood, vec4 under, vec4 warm, float contact) {
+               float highlight, float flash, vec3 deck, vec4 mood, vec4 under, vec4 warm, float contact,
+               vec4 fire, vec4 fireLight) {
   if (FINISH_GLOW[material] > 0.0) {
     vec3 color = material == ${HERO.hot} ? ${glslVec3(L.hotColor)} * glow
       : material == ${HERO.lamp} ? ${glslVec3(L.lampColor)} : identity * ${g(L.lightGain)};
@@ -898,6 +1010,7 @@ vec3 shadeHero(int material, float toneIn, float edge, vec3 p, vec3 n, vec3 shad
     float seam = 1.0 - smoothstep(${g(L.seam)}, ${g(L.seam)} + pixel * 1.2, min(du, dv));
     float visible = 1.0 - smoothstep(0.004, 0.009, pixel);
     down *= 1.0 + (hash3(ivec3(int(row), int(column), 11)) - 0.5) * ${g(L.plateTone)} * plates;
+    rough = max(0.12, rough + (hash3(ivec3(int(row), int(column), 19)) - 0.6) * ${g(L.plateRough)} * plates);
     down *= 1.0 - seam * ${g(L.seamDepth)} * plates * visible;
     float l = (dv - ${g(L.seam * 2.6)}) / (${g(L.seam)} + pixel);
     float lip = exp(-l * l) * (uv.y > row * ${g(L.plateHeight)} ? 1.0 : 0.0);
@@ -959,6 +1072,14 @@ vec3 shadeHero(int material, float toneIn, float edge, vec3 p, vec3 n, vec3 shad
   float line = 1.0 - smoothstep(${g(L.edgeWidth * 0.4)}, ${g(L.edgeWidth)} + pixel, edge);
   vec3 lit = shadeFacet(shade, base, gloss, 0.0, identity, 0.0, 0.0, vec3(0.0), 0.0);
   float keyLight = 1.0 - (1.0 - key) * ${g(L.shadow)};
+  vec3 toFire = fire.xyz - at;
+  float far = max(1e-3, length(toFire));
+  toFire /= far;
+  float burning = fireLight.a * (0.35 + 0.65 * open) / (1.0 + far * far / (fire.w * fire.w));
+  float flame = dot(world, toFire);
+  float fireDiffuse = max(0.0, flame * ${g(1 - L.fireWrap)} + ${g(L.fireWrap)});
+  float fireGlint = pow(max(1e-4, dot(world, normalize(toFire + view))), ${g(L.fireGlint)} / (0.06 + rough))
+    * (${g(L.fireSheen)} + metal) * (1.0 - 0.6 * rough) * smoothstep(-0.1, 0.25, flame);
   open = pow(open, contact);
   float up = world.z * 0.5 + 0.5;
   float rimward = max(dot(world, ${glslVec3(L.rimDirection)}), 0.0);
@@ -966,7 +1087,7 @@ vec3 shadeHero(int material, float toneIn, float edge, vec3 p, vec3 n, vec3 shad
   float warmward = max(warmDot, 0.0);
   float facing = max(dot(world, view), 0.0);
   float away = 1.0 - facing;
-  float warmEdge = smoothstep(-0.3, 0.4, warmDot) * (pow(away, 2.5) + line * 0.8) + warmward * ${g(L.warmWash)};
+  float warmEdge = smoothstep(-0.3, 0.4, warmDot) * (pow(away, 2.5) + line * ${g(L.warmLine)}) + warmward * ${g(L.warmWash)};
   float warmNear = 0.3 + 0.7 * smoothstep(-0.6, 0.9, dot(at, warm.xyz));
   float grazing = away * away * away * away;
   vec3 mirror = 2.0 * facing * world - view;
@@ -988,5 +1109,6 @@ vec3 shadeHero(int material, float toneIn, float edge, vec3 p, vec3 n, vec3 shad
     + (base * 0.6 + 0.08) * line * ${g(L.edgeGain)} * open * (0.4 + 0.6 * keyLight) * mood.x
     + identity * highlight * (${g(L.highlightFill)} + ${g(L.highlightEdge)} * (away * away + line * 0.5))
     + ${glslVec3(L.flashColor)} * flash
+    + fireLight.rgb * burning * ((base + 0.02) * (fireDiffuse + line * 0.3) + fireGlint)
     + (material == ${HERO.glass} ? cabin(p, sight) * (1.0 - fresnel) : vec3(0.0));
 }`;

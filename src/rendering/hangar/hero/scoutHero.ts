@@ -127,8 +127,7 @@ function cockpit(s: Solid): void {
   s.pipe(
     line.map(([x, , , z1]) => [x, 0, z1 + 0.003] as Vec3),
     0.006,
-    steel,
-    6
+    steel
   );
   for (const y of [-1, 1]) {
     s.pipe(
@@ -136,8 +135,7 @@ function cockpit(s: Solid): void {
         .slice(0, 5)
         .map(([x, half, z0, z1]) => [x, y * half * 0.72, z0 + (z1 - z0) * 0.7] as Vec3),
       0.004,
-      steel,
-      5
+      steel
     );
   }
   // The instrument glow at the front of the tub.

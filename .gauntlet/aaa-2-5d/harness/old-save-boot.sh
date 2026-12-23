@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-((BASH_VERSINFO[0] >= 5)) || { echo "error: Bash 5+ required, found ${BASH_VERSION}" >&2; exit 1; }
+((BASH_VERSINFO[0] >= 5)) || { echo "✗ $0 requires Bash >= 5, not $BASH_VERSION. Fix: brew install bash; open a fresh shell and rerun repository setup." >&2; exit 1; }
 # old-save-boot.sh OLD_COMMIT [NEW_CHECKOUT]
 # Save a world with the server at OLD_COMMIT (the live preview), then start NEW_CHECKOUT's server on
 # that save twice. Fails when the new server refuses the old save, as Railway did on 2026-12-23.

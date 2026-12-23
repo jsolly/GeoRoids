@@ -14,11 +14,11 @@ import { glslFloat, HALF_VECTOR, KEY_LIGHT, type Rgb, RIM_DIRECTION, SHADING } f
 
 export const SHIP_LIGHT = {
   key: [1, 0.965, 0.95] as Rgb,
-  keyGain: 4.8,
+  keyGain: 5.6,
   /** The key falls away faster than a matte face's would: lit flanks blaze, decks sit in mid-tone. */
   keyPower: 1.8,
   /** The twin's share of the key: its flat facets carry none of the baked shade that holds the plating down. */
-  facetKeyShare: 0.65,
+  facetKeyShare: 0.56,
   /**
    * The hull is lit as one swelling body: each face leans outward by this much per unit of its
    * distance from the centre, along the hull and across it. That is what gives a ship a light side,
@@ -39,6 +39,8 @@ export const SHIP_LIGHT = {
   /** Lit paint brightens freely up to the knee, then levels off at the ceiling. */
   paintKnee: 0.58,
   paintCeiling: 1.02,
+  /** Strength of the tight glint on glossy paint. */
+  glint: 0.6,
   /** The kicker: furnace amber, low over the floor. */
   kicker: [1, 0.55, 0.22] as Rgb,
   kickerHeight: 0.3,

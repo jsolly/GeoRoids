@@ -7,7 +7,7 @@ import { CREW_LOOK, hexToRgb } from '/WT/src/rendering/scene/shading.ts';
 import { pushBolt } from '/WT/src/rendering/scene/bolts.ts';
 import { STOCK_LOADOUT } from '/WT/shared/loadout.ts';
 import { SHIP } from '/WT/shared/constants/gameplay.ts';
-const COLORS: Record<string, string> = { teal: '#5EEAD4', blue: '#7DD3FC', pink: '#F9A8D4', lime: '#BEF264' };
+const COLORS: Record<string, string> = { teal: '#5EEAD4', blue: '#7DD3FC', pink: '#F9A8D4', lime: '#BEF264', bone: '#D2C6B0' };
 // spec: { width,height,dpr,zoom, steps, ships:[{kit,crew,color,x,y,angle,turn(deg/s),thrust,fire(step),r}], twin }
 (globalThis as any).draw = (spec: any) => {
   const frame = new SceneFrame({ meshes: 64, rocks: 4, floorLines: 512, lines: 256, ribbonSegments: 8192, particles: 4096, surges: 64 } as any);

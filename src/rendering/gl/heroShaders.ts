@@ -234,14 +234,14 @@ ${BURST_LIGHT_GLSL}
 /** The shade other parts cast here: walk the height map toward the key light. */
 float keyShadow(vec3 p) {
   float shade = 0.0;
-  float step = 0.018;
-  float t = 0.02;
-  for (int i = 0; i < 9; i++) {
+  float step = 0.014;
+  float t = 0.016;
+  for (int i = 0; i < 18; i++) {
     vec3 q = p + v_key * t;
-    vec4 s = textureLod(u_surface, mapUv(q.xy), 1.5);
+    vec4 s = textureLod(u_surface, mapUv(q.xy), 2.0);
     shade = max(shade, smoothstep(0.004, 0.03 + t * 0.2, s.b * HEIGHT_RANGE * s.a - q.z));
     t += step;
-    step *= 1.22;
+    step *= 1.07;
   }
   return 1.0 - shade;
 }
@@ -309,7 +309,10 @@ void main() {
   float kick = max(dot(n, v_kicker), 0.0);
   light += ${glslVec3(SHIP_LIGHT.kicker)} * ${glslFloat(SHIP_LIGHT.kickerGain)} * kick * kick * kick * (1.0 - lambert) * open;
   vec3 color = paintShoulder(base * light * (1.0 - 0.45 * metal));
-  float highlight = pow(max(dot(n, h), 0.0), 14.0 + 46.0 * gloss) * (0.1 + 0.5 * gloss) * shadow;
+  // A soft sheen, and one tight glint where the swelling hull faces the light: it slides over
+  // the plating as the ship turns and banks.
+  float shine = max(dot(n, h), 0.0);
+  float highlight = (pow(shine, 14.0 + 46.0 * gloss) * (0.1 + 0.5 * gloss) + pow(shine, 220.0) * gloss * ${glslFloat(SHIP_LIGHT.glint)}) * shadow;
   vec3 mirror = surroundings(reflect(-v_eye, n)) * open * mix(0.2, 1.0, smoothstep(0.0, 0.5, lambert)) * exposure;
   float fresnel = pow(1.0 - facing, 4.0);
   color += vec3(1.0, 0.95, 0.87) * highlight;

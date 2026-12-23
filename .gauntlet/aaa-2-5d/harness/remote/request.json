@@ -2,16 +2,16 @@
   "kind": "capture",
   "jobs": [
     {
-      "id": "desktop-mine-damage",
+      "id": "desktop-hud-spawn-field",
       "profile": "desktop",
-      "scenario": "mine-damage",
+      "scenario": "hud-spawn-field",
       "runner": "macos-15",
       "minutes": 15
     },
     {
-      "id": "phone-mine-damage",
+      "id": "phone-hud-spawn-field",
       "profile": "phone",
-      "scenario": "mine-damage",
+      "scenario": "hud-spawn-field",
       "runner": "macos-15",
       "minutes": 15
     }
@@ -19,5 +19,5 @@
   "stackArgs": [],
   "captureArgs": [],
   "drawCrew": false,
-  "target": "7be856109b963a6e939aed6f6c6f3ba8bca23c9a"
+  "target": "7e845d7974c5878e02b5b20de4b48538d58db225"
 }

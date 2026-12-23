@@ -386,6 +386,7 @@ registerSfxSession({
 
 /** The one way gameplay makes a sound. Returns whether a voice actually started. */
 export function playCue(cue: CueId, options?: CueOptions): boolean {
+  ((globalThis as any).__cues ??= []).push(cue);
   try {
     return soundEngine.play(cue, options);
   } catch (error: unknown) {

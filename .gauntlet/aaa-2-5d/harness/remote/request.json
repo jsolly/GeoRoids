@@ -2,14 +2,45 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 60
+      "id": "command-lock-scout-0-bump-1",
+      "case": "lock-scout-0-bump-1",
+      "runner": "ubuntu-24.04",
+      "minutes": 40
+    },
+    {
+      "id": "command-lock-scout-80-bump-1",
+      "case": "lock-scout-80-bump-1",
+      "runner": "ubuntu-24.04",
+      "minutes": 40
+    },
+    {
+      "id": "command-lock-scout-200-bump-1",
+      "case": "lock-scout-200-bump-1",
+      "runner": "ubuntu-24.04",
+      "minutes": 40
+    },
+    {
+      "id": "command-lock-hauler-0-bump-2",
+      "case": "lock-hauler-0-bump-2",
+      "runner": "ubuntu-24.04",
+      "minutes": 40
+    },
+    {
+      "id": "command-lock-hauler-80-bump-2",
+      "case": "lock-hauler-80-bump-2",
+      "runner": "ubuntu-24.04",
+      "minutes": 40
+    },
+    {
+      "id": "command-lock-hauler-200-bump-2",
+      "case": "lock-hauler-200-bump-2",
+      "runner": "ubuntu-24.04",
+      "minutes": 40
     }
   ],
   "stack": false,
   "stackArgs": [],
-  "collect": "shots",
-  "command": "H=\"$HARNESS_DIR/stepped.mjs\"; r=0; node \"$H\" --out shots/title --scenarios title-screen --profiles desktop || r=1; node \"$H\" --out shots/mute --scenarios take-damage --profiles desktop --no-sound --music off || r=1; node \"$H\" --out shots/cut --scenarios take-damage --profiles wide --clip-from 1 --clip-seconds 2.5 || r=1; node \"$H\" --out shots/full --scenarios take-damage --profiles wide || r=1; exit $r",
-  "target": "ff14c79e3d61599e8d64e1bc06256c4523b6a5a6"
+  "collect": "results",
+  "command": "mkdir -p results; export TEST_SUITE=e2e; npx astro sync --config config/app/astro.ts && npx astro build --config config/app/astro.ts >/dev/null && npx vitest run --config config/testing/vitest.ts tests/game/probe-${REMOTE_CASE%%-*}.test.ts",
+  "target": "bb532c9451804614d808d505896ea87662ae0d08 with uncommitted edits"
 }

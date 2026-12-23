@@ -196,8 +196,8 @@ node capture.mjs --client-port 4310 --out ../harness-out/tow-only \
 
 Output per profile: `<out>/<profile>/frames/<scenario>--<moment>.jpg` (page
 screenshots: canvas plus game HUD, no browser chrome),
-`<out>/<profile>/clips/<scenario>.mp4` (H.264 + AAC, 25 fps, faststart, no
-metadata), `<out>/<profile>/clips/<scenario>.cues.json` (the cue log, below),
+`<out>/<profile>/clips/<scenario>.mp4` (H.264 in labelled BT.709 + AAC, 25 fps,
+faststart, no metadata), `<out>/<profile>/clips/<scenario>.cues.json` (the cue log, below),
 and `<out>/summary.json` with each run's world (seed, worker,
 spiders, staged), its steps (measurements and notes, no pass or fail), a
 harness `error` if the run itself broke, how many harness
@@ -317,8 +317,8 @@ empty `VITE_WEBSOCKET_URL`) and starts its own server on `--port` (4330).
 | `--clip-seconds S` | the scenario's length | Exactly this much clip: cut off or run on |
 | `--crf N` | 14 | H.264 quality |
 
-Output is laid out as a capture's: `<profile>/clips/<scenario>.mp4`, its cue
-log, `<profile>/frames/`, and beside them `<scenario>.wav` (the sound before
+Output is laid out as a capture's: `<profile>/clips/<scenario>.mp4` (BT.709 as
+well), its cue log, `<profile>/frames/`, and beside them `<scenario>.wav` (the sound before
 AAC) and `<scenario>.frames.jsonl` (each frame's world step, ships, rocks,
 bolts and picture hash). `stepped.json` has one report per run; its
 `clip.motion` says whether time ran evenly: `worldSteps` (the server) and

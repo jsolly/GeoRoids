@@ -42,7 +42,7 @@ import {
   WATCHED_EVENTS,
 } from './browser.mjs';
 import { CAPTURE_PROFILES, DEFAULT_PROFILES } from './capture-options.mjs';
-import { analyzeAudio, cueLogPath, cuesForClip } from './media.mjs';
+import { analyzeAudio, cueLogPath, cuesForClip, TO_BT709 } from './media.mjs';
 import { Pilot } from './pilot.mjs';
 import { readGameState } from './probe.mjs';
 import { layoutFor, STAGE_ORIGIN, scenarios } from './scenarios.mjs';
@@ -432,8 +432,8 @@ class Recorder {
     const encoder = spawn(
       'ffmpeg',
       ['-y', '-hide_banner', '-loglevel', 'error', '-f', 'image2pipe', ...RAW_FPS].concat(
-        ['-c:v', 'png', '-i', '-', '-c:v', 'libx264', '-preset', 'fast', '-crf', String(this.crf)],
-        ['-pix_fmt', 'yuv420p', '-r', String(FPS), this.video]
+        ['-c:v', 'png', '-i', '-', '-vf', TO_BT709, '-r', String(FPS)],
+        ['-c:v', 'libx264', '-preset', 'fast', '-crf', String(this.crf), this.video]
       ),
       { stdio: ['pipe', 'inherit', 'inherit'] }
     );

@@ -380,6 +380,7 @@ vec4 rockPixel(int row, vec2 p, vec4 turns, float sizePx, int m, uint seed, floa
   vec3 c = mix(rockFace(n, shade, m), rockFace(past, pastShade, m), beyond);
   shade = mix(shade, pastShade, beyond);
   float chipTone = mix(chip.tone, pastChip, beyond);
+  vec3 between = normalize(mix(n, past, beyond));
   vec2 facings = vec2(dot(n, KEY_LIGHT), dot(past, KEY_LIGHT));
   vec2 lits = smoothstep(vec2(ROCK_LIT_FROM[m]), vec2(ROCK_LIT_TO[m]), facings);
   float facing = mix(facings.x, facings.y, beyond);
@@ -557,7 +558,7 @@ vec4 rockPixel(int row, vec2 p, vec4 turns, float sizePx, int m, uint seed, floa
     c *= 1.0 - 0.6 * min(1.0, scorch * 1.4) * exp(-q / ${f(L.scorchSize * 2.6)});
     c += mix(${glslVec3(SHADING.flashColor)}, hot, 0.85) * scorch * scorch * ${f(L.scorchGain)} * exp(-q / ${f(L.scorchSize)});
   }
-  vec3 thrown = burstLight(world, n, at.height * size) * mix(ROCK_LIT[m], vec3(1.0), 0.12) * (0.3 + 0.9 * shade) * ${f(L.burstGain)};
+  vec3 thrown = burstLight(world, between, at.height * size) * mix(ROCK_LIT[m], vec3(1.0), 0.12) * (0.3 + 0.9 * shade) * ${f(L.burstGain)};
   vec3 contact = vec3(0.0);
   if (flash > 0.0) {
     // The struck face jumps, the blow's light rakes the faces turned toward it, the contact burns.

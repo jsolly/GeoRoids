@@ -15,6 +15,7 @@ import {
   modulesForSlot,
   type ShipLoadout,
   type ShipModuleId,
+  STOCK_LOADOUT,
   sameLoadout,
   shipModule,
   withModule,
@@ -34,7 +35,6 @@ import { PlayerManager } from '../entities/player/PlayerManager';
 import { SatellitePickupManager } from '../entities/satellitePickup/SatellitePickupManager';
 import { HAULER_UTILITY } from '../entities/ship/haulerUtility';
 import { SCOUT_UTILITY } from '../entities/ship/scoutUtility';
-import { isShortcut } from '../input/shortcut';
 import { ConnectionManager } from '../network/services/ConnectionManager';
 import { SLOT_LABEL } from '../rendering/hangar/hangarController';
 import type { HangarItemModel } from '../rendering/hangar/hangarModel';
@@ -75,6 +75,8 @@ interface HangarSlotView {
   readonly slot: LoadoutSlot;
   readonly label: string;
   readonly equippedName: string;
+  /** Whether the mount still carries what the hull shipped with. */
+  readonly stock: boolean;
   readonly modules: readonly HangarModuleView[];
 }
 
@@ -319,6 +321,7 @@ export function readHangarView(): HangarView {
       slot,
       label: SLOT_LABEL[slot],
       equippedName: equipped.name,
+      stock: loadout[slot] === STOCK_LOADOUT[slot],
       modules: Object.freeze(
         modulesForSlot(slot).map((module) =>
           Object.freeze({
@@ -459,7 +462,6 @@ function handleKeydown(event: KeyboardEvent): void {
   const open = isGameOverlayOpen('hangar');
   if (
     event.code !== 'KeyH' ||
-    isShortcut(event) ||
     !isPlayViewOn() ||
     editable(event.target) ||
     (!open && getOpenGameOverlay() !== null)

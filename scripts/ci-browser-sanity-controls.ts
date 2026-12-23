@@ -5,11 +5,7 @@ import type { Locator, Page } from 'playwright';
 // of this module) find what they drive by the element ids the components carry and the role each
 // one must keep, never by visible copy, so rewording a control breaks neither. A change that
 // renames an id updates it here in the same commit.
-function control(
-  page: Page,
-  id: string,
-  role: 'button' | 'dialog' | 'heading' | 'radio' | 'textbox'
-) {
+function control(page: Page, id: string, role: 'button' | 'dialog' | 'heading' | 'textbox') {
   return page.locator(`#${id}`).and(page.getByRole(role));
 }
 
@@ -17,7 +13,6 @@ export function startScreen(page: Page) {
   return {
     title: control(page, 'game-title', 'heading'),
     pilotName: control(page, 'playerNameInput', 'textbox'),
-    ship: (kit: 'scout' | 'hauler') => control(page, `ship-${kit}`, 'radio'),
     join: control(page, 'start-game', 'button'),
   };
 }

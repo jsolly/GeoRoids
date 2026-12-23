@@ -9,14 +9,12 @@
   ],
   "port": 4460,
   "stackArgs": [],
-  "command": "'node' 'play.mjs' 'phone' 'hauler'",
-  "askedAt": 1798053067317,
+  "command": "'node' 'play.mjs' 'desktop' 'scout'",
+  "askedAt": 1798053067156,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/critic-p2r5",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/judge-p2",
     "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/critic-p2r5",
-      "/tmp/claude-0/s/855914813762/scratchpad/critic-p2r5/live-desktop-scout",
-      "/tmp/claude-0/s/855914813762/scratchpad/critic-p2r5/live-phone-hauler"
+      "/tmp/claude-0/s/855914813762/scratchpad/judge-p2"
     ],
     "links": [
       [

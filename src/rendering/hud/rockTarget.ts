@@ -1,9 +1,7 @@
 import type { AsteroidMaterial, Position } from '../../../shared-types';
-import { playCue } from '../../audio/soundEngine';
 import type { Roid } from '../../entities/roid/Roid';
 import { hexToRgba } from '../../utils/colorUtils';
 import { panelCovering } from './edgeMarkers';
-import { type HudLabels, LABEL_RANK } from './hudLabels';
 import { drawFloatingValue, HUD_INK, type HudRect, segmentedBar, valueFont } from './hudStyle';
 import { asteroidMapInk } from './resourceMapMark';
 
@@ -18,24 +16,6 @@ const BURST_MS = 420;
 /** The share a chip knocked off glows this long before it drains. */
 const TRAIL_MS = 340;
 
-/** A rock broken this soon after the last keeps the chain going. */
-const CHAIN_MS = 7000;
-/** A crewmate's chip this recent counts as working the rock together. */
-const SHARED_MS = 3500;
-const BREAK_WORD_MS = 1300;
-/** The chain bell climbs a major pentatonic and stays at its top. */
-const CHAIN_STEPS = [0, 2, 4, 7, 9, 12] as const;
-
-/** What the pilot panel shows of the rock under the pilot's laser. */
-export interface MiningState {
-  ink: string;
-  material: AsteroidMaterial | null;
-  /** 0..1 of the rock left. */
-  left: number;
-  /** 0..1 fading punch of the last chip. */
-  kick: number;
-}
-
 interface LocalChip {
   rockId: string;
   material: AsteroidMaterial | undefined;
@@ -43,12 +23,6 @@ interface LocalChip {
 }
 
 let pendingChip: LocalChip | null = null;
-const pendingCrewChips = new Map<string, string>();
-
-/** A crewmate's laser chipped a rock: if it is yours too, you are breaking it together. */
-export function noteCrewChip(rockId: string, pilotId: string): void {
-  pendingCrewChips.set(rockId, pilotId);
-}
 
 /** The local pilot's laser chipped a durable rock: the HUD puts its readout on that rock. */
 export function noteLocalChip(
@@ -64,9 +38,8 @@ const screen = { x: 0, y: 0 };
 /**
  * The mining readout: four angular corner brackets close on the rock you are chipping, in its
  * mineral's color, with the mineral's name and a gauge of what is left of it above. Each chip
- * kicks the brackets and burns cells off the gauge; the break throws the brackets outward. Rocks
- * broken in quick succession count up as a chain, and a rock a crewmate is chipping too says so in
- * their color, so digging together feels like one job. Its square corners are the target's own shape, so it never reads as a crew mark, which is round.
+ * kicks the brackets and burns cells off the gauge; the break throws the brackets outward. Its
+ * square corners are the target's own shape, so it never reads as a crew mark, which is round.
  */
 export class RockTarget {
   private rockId: string | null = null;
@@ -78,25 +51,14 @@ export class RockTarget {
   private burstAt = Number.NEGATIVE_INFINITY;
   private readonly at = { x: 0, y: 0 };
   private r = 0;
-  private chain = 0;
-  private brokeAt = Number.NEGATIVE_INFINITY;
-  private readonly brokeWhere = { x: 0, y: 0 };
-  private mateId: string | null = null;
-  private mateAt = Number.NEGATIVE_INFINITY;
-  private brokeTogether = false;
 
   observe(roids: readonly Roid[], now: number): void {
     const chip = pendingChip;
     pendingChip = null;
-    if (now - this.brokeAt > CHAIN_MS) {
-      this.chain = 0;
-    }
     if (chip) {
       if (chip.rockId !== this.rockId) {
         this.rockId = chip.rockId;
         this.lockedAt = now;
-        this.mateId = null;
-        this.mateAt = Number.NEGATIVE_INFINITY;
         this.left = 1;
         this.trail = 1;
       }
@@ -106,12 +68,6 @@ export class RockTarget {
       this.left = Math.max(0, Math.min(this.left, 1 - chip.wear));
       this.chippedAt = now;
     }
-    const mate = this.rockId === null ? undefined : pendingCrewChips.get(this.rockId);
-    pendingCrewChips.clear();
-    if (mate !== undefined) {
-      this.mateId = mate;
-      this.mateAt = now;
-    }
     if (this.rockId === null || this.burstAt !== Number.NEGATIVE_INFINITY) {
       return;
     }
@@ -120,7 +76,6 @@ export class RockTarget {
       // Gone right after a chip means it broke; a rock that merely left the view just lets go.
       if (now - this.chippedAt < HOLD_MS / 2) {
         this.burstAt = now;
-        this.noteBreak(now);
       } else {
         this.rockId = null;
       }
@@ -135,39 +90,6 @@ export class RockTarget {
     }
   }
 
-  private noteBreak(now: number): void {
-    this.chain += 1;
-    this.brokeAt = now;
-    this.brokeWhere.x = this.at.x;
-    this.brokeWhere.y = this.at.y;
-    this.brokeTogether = this.mateId !== null && now - this.mateAt < SHARED_MS;
-    if (this.chain > 1) {
-      playCue('hud-chain', {
-        semitones: CHAIN_STEPS[Math.min(this.chain - 2, CHAIN_STEPS.length - 1)] ?? 0,
-      });
-    }
-  }
-
-  /** The rock under the pilot's laser, or null while nothing is being chipped. */
-  mining(now: number): MiningState | null {
-    const age = now - this.chippedAt;
-    if (this.rockId === null || age >= HOLD_MS) {
-      return null;
-    }
-    return {
-      ink: asteroidMapInk(this.material),
-      material: this.material ?? null,
-      left: this.burstAt === Number.NEGATIVE_INFINITY ? this.left : 0,
-      kick: age < KICK_MS ? 1 - age / KICK_MS : 0,
-    };
-  }
-
-  /** Rocks broken in a row and 0..1 of the time left to break the next, once there are two. */
-  streak(now: number): { count: number; left: number } | null {
-    const left = 1 - (now - this.brokeAt) / CHAIN_MS;
-    return this.chain > 1 && left > 0 ? { count: this.chain, left } : null;
-  }
-
   /** True while the readout is on a rock. */
   active(): boolean {
     return this.rockId !== null;
@@ -175,8 +97,6 @@ export class RockTarget {
 
   draw(
     ctx: CanvasRenderingContext2D,
-    labels: HudLabels,
-    crew: readonly { id: string; name: string; color: string }[],
     project: WorldToScreen,
     /** HUD units per world unit. */
     worldScale: number,
@@ -186,7 +106,6 @@ export class RockTarget {
     compact: boolean,
     now: number
   ): void {
-    this.breakWord(ctx, labels, project, compact, now);
     if (this.rockId === null) {
       return;
     }
@@ -234,139 +153,50 @@ export class RockTarget {
     ctx.lineWidth = 2.25;
     ctx.stroke();
 
-    ctx.restore();
     if (!breaking) {
-      const mate =
-        this.mateId !== null && now - this.mateAt < SHARED_MS
-          ? (crew.find((member) => member.id === this.mateId) ?? null)
-          : null;
-      this.readout(ctx, labels, { half, top, alpha, kick, age, ink, mate, compact });
+      const barH = compact ? 5 : 6;
+      // Above the rock, or below it when the top panels would sit over the readout.
+      const above = y - half - 12 - barH > top + 16;
+      const barY = above ? y - half - 8 - barH : y + half + 22;
+      const labelY = barY - (compact ? 9 : 10);
+      const px = compact ? 11 : 12;
+      const name = (this.material ?? 'rock').toUpperCase();
+      ctx.font = valueFont(px, 800);
+      // Never narrower than its own label, however small the rock.
+      const label = ctx.measureText(`${name}100%`).width + 8;
+      const width = Math.max(label, Math.min(120, half * 1.5));
+      drawFloatingValue(ctx, name, x - width / 2, labelY, px, ink, 'left', 800);
+      drawFloatingValue(
+        ctx,
+        `${Math.ceil(this.left * 100)}%`,
+        x + width / 2,
+        labelY,
+        px,
+        HUD_INK.text,
+        'right',
+        800
+      );
+      ctx.fillStyle = 'rgba(3, 8, 20, 0.75)';
+      ctx.fillRect(x - width / 2 - 2, barY - 2, width + 4, barH + 4);
+      const drained = age < TRAIL_MS ? 0 : Math.min(1, (age - TRAIL_MS) / 260);
+      segmentedBar(ctx, x - width / 2, barY, width, barH, this.left, ink, {
+        segments: 12,
+        trail: this.left + (this.trail - this.left) * (1 - drained),
+        trailInk: '#FFFFFF',
+        flash: kick * 0.8,
+        gap: 1.5,
+      });
+      ctx.strokeStyle = hexToRgba(ink, 0.35);
+      ctx.lineWidth = 1;
+      ctx.strokeRect(x - width / 2 - 2.5, barY - 2.5, width + 5, barH + 5);
     }
-  }
-
-  /** The mineral, what is left of it as a gauge, and who is digging it with you. */
-  private readout(
-    ctx: CanvasRenderingContext2D,
-    labels: HudLabels,
-    look: {
-      half: number;
-      top: number;
-      alpha: number;
-      kick: number;
-      age: number;
-      ink: string;
-      mate: { name: string; color: string } | null;
-      compact: boolean;
-    }
-  ): void {
-    const { half, alpha, kick, ink, mate, compact } = look;
-    const { x, y } = screen;
-    const barH = compact ? 5 : 6;
-    const px = compact ? 11.5 : 12.5;
-    const name = (this.material ?? 'rock').toUpperCase();
-    ctx.font = valueFont(px, 800);
-    // Never narrower than its own words, however small the rock.
-    const words = ctx.measureText(`${name}100%`).width + 10;
-    const together = mate === null ? '' : `WITH ${mate.name.toUpperCase()}`;
-    ctx.font = valueFont(px - 1, 800);
-    const mateWidth = together === '' ? 0 : ctx.measureText(together).width;
-    const width = Math.max(words, mateWidth, Math.min(120, half * 1.5));
-    const height = barH + 6 + px + 3 + (together === '' ? 0 : px + 2);
-    const above = { x, y: y - half - 6 - height / 2 };
-    const below = { x, y: y + half + 6 + height / 2 };
-    const drained = look.age < TRAIL_MS ? 0 : Math.min(1, (look.age - TRAIL_MS) / 260);
-    const trail = this.left + (this.trail - this.left) * (1 - drained);
-    const { left } = this;
-    labels.request({
-      id: 'rock-readout',
-      rank: LABEL_RANK.rockReadout,
-      width: width + 6,
-      height,
-      // Above the rock, unless the top panels would sit over it.
-      spots: above.y - height / 2 > look.top ? [above, below] : [below, above],
-      paint: (target, cx, cy) => {
-        target.globalAlpha *= alpha;
-        let line = cy - height / 2 + px / 2 + 1;
-        if (mate !== null) {
-          drawFloatingValue(target, together, cx, line, px - 1, mate.color, 'center', 800);
-          line += px + 2;
-        }
-        drawFloatingValue(target, name, cx - width / 2, line, px, ink, 'left', 800);
-        const share = `${Math.ceil(left * 100)}%`;
-        drawFloatingValue(target, share, cx + width / 2, line, px, HUD_INK.text, 'right', 800);
-        const barY = line + px / 2 + 4;
-        target.fillStyle = 'rgba(3, 8, 20, 0.75)';
-        target.fillRect(cx - width / 2 - 2, barY - 2, width + 4, barH + 4);
-        segmentedBar(target, cx - width / 2, barY, width, barH, left, ink, {
-          segments: 12,
-          trail,
-          trailInk: '#FFFFFF',
-          flash: kick * 0.8,
-          gap: 1.5,
-        });
-        target.strokeStyle = hexToRgba(ink, 0.35);
-        target.lineWidth = 1;
-        target.strokeRect(cx - width / 2 - 2.5, barY - 2.5, width + 5, barH + 5);
-      },
-    });
-  }
-
-  /** What the break was worth saying: a chain, or a rock two pilots took apart together. */
-  private breakWord(
-    ctx: CanvasRenderingContext2D,
-    labels: HudLabels,
-    project: WorldToScreen,
-    compact: boolean,
-    now: number
-  ): void {
-    const t = (now - this.brokeAt) / BREAK_WORD_MS;
-    if (!(t >= 0 && t < 1) || (this.chain < 2 && !this.brokeTogether)) {
-      return;
-    }
-    const text = [
-      this.brokeTogether ? 'CREW BREAK' : 'CHAIN',
-      ...(this.chain > 1 ? [`×${this.chain}`] : []),
-    ].join(' ');
-    project(screen, this.brokeWhere);
-    const pop = t < 0.12 ? 0.6 + 4 * t : 1.08 - Math.min(0.08, (t - 0.12) * 0.5);
-    const px = (compact ? 17 : 21) * pop;
-    ctx.font = valueFont(px, 900);
-    const width = ctx.measureText(text).width + 8;
-    const ink = this.brokeTogether ? HUD_INK.local : HUD_INK.points;
-    const rise = 16 * t;
-    labels.request({
-      id: 'break-word',
-      rank: LABEL_RANK.oreGain + 1,
-      width,
-      height: px + 4,
-      spots: [
-        { x: screen.x, y: screen.y - rise },
-        { x: screen.x, y: screen.y - 40 - rise },
-        { x: screen.x, y: screen.y + 40 - rise },
-      ],
-      paint: (target, x, y) => {
-        target.globalAlpha *= t < 0.7 ? 1 : 1 - (t - 0.7) / 0.3;
-        target.font = valueFont(px, 900);
-        target.textAlign = 'center';
-        target.textBaseline = 'middle';
-        target.lineJoin = 'round';
-        target.lineWidth = 5;
-        target.strokeStyle = 'rgba(6, 10, 20, 0.92)';
-        target.strokeText(text, x, y);
-        target.fillStyle = ink;
-        target.fillText(text, x, y);
-      },
-    });
+    ctx.restore();
   }
 
   reset(): void {
     this.rockId = null;
     this.burstAt = Number.NEGATIVE_INFINITY;
     this.chippedAt = Number.NEGATIVE_INFINITY;
-    this.brokeAt = Number.NEGATIVE_INFINITY;
-    this.chain = 0;
-    this.mateId = null;
     pendingChip = null;
-    pendingCrewChips.clear();
   }
 }

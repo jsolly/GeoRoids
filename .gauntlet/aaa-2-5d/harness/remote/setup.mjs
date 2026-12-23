@@ -6,7 +6,6 @@ import {
   existsSync,
   mkdirSync,
   readdirSync,
-  readFileSync,
   renameSync,
   writeFileSync,
 } from 'node:fs';
@@ -33,48 +32,22 @@ function sh(command, args) {
 
 const playwright = (...args) => sh(process.execPath, ['node_modules/playwright/cli.js', ...args]);
 
-/** Start each headless shell below `folder` through these lines, whatever flags a script passes. */
-function wrapShells(folder, lines) {
-  for (const name of readdirSync(folder, { recursive: true })) {
-    const shell = join(folder, name);
+/**
+ * The headless shell draws WebGL in software unless told to use the Mac's graphics card. A
+ * wrapper tells it for every script that starts it, whatever flags the script passes.
+ */
+function useGraphicsCard() {
+  for (const name of readdirSync(browsers, { recursive: true })) {
+    const shell = join(browsers, name);
     if (name.endsWith('/chrome-headless-shell') && !existsSync(`${shell}.real`)) {
       renameSync(shell, `${shell}.real`);
-      writeFileSync(shell, `#!/bin/bash\n${lines}\n`, { mode: 0o755 });
+      writeFileSync(shell, '#!/bin/bash\nexec "$0.real" "$@" --use-angle=metal\n', { mode: 0o755 });
     }
   }
 }
 
-/**
- * Chromium's own software WebGL gives three pages of the game 0.2 frames a second here, and often
- * never opens the third; Mesa's lavapipe gives them 1 to 2. Only WebGL goes to it: the scripts'
- * swiftshader flags would send all drawing to software Vulkan. Only for `play`, in a copy of the
- * cached browsers, so that recordings keep Chromium's own pictures.
- */
-function useLavapipe() {
-  sh('sudo', ['apt-get', 'install', '-y', '-qq', '--no-install-recommends', 'mesa-vulkan-drivers']);
-  const drivers = '/usr/share/vulkan/icd.d';
-  const lavapipe = readdirSync(drivers).find((name) => name.startsWith('lvp_icd'));
-  const copy = join(process.env.RUNNER_TEMP, 'browsers');
-  sh('cp', ['-al', browsers, copy]);
-  wrapShells(
-    copy,
-    `for arg; do
-  shift
-  case $arg in --use-gl=swiftshader* | --use-gl=angle) ;; *) set -- "$@" "$arg" ;; esac
-done
-unset VK_DRIVER_FILES
-export VK_ICD_FILENAMES=${join(drivers, lavapipe)}
-# Smooth heights from 8-bit textures, as SwiftShader has them.
-export GALLIVM_PERF=no_aos_sampling LP_PERF=no_rast_linear
-exec "$0.real" "$@" --use-angle=vulkan --ignore-gpu-blocklist --disable-gpu-compositing \\
-  --disable-gpu-rasterization --disable-accelerated-2d-canvas --disable-gpu-watchdog`
-  );
-  return copy;
-}
-
-const { kind } = JSON.parse(readFileSync(new URL('request.json', import.meta.url), 'utf8'));
-let used = browsers;
 mkdirSync(cache, { recursive: true });
+appendFileSync(process.env.GITHUB_ENV, `PLAYWRIGHT_BROWSERS_PATH=${browsers}\n`);
 if (process.env.CACHE_HIT !== 'true') {
   sh('npm', ['ci', '--no-audit', '--no-fund']);
   playwright('install', 'chromium', 'ffmpeg');
@@ -83,20 +56,8 @@ if (process.platform === 'darwin') {
   if (spawnSync('ffmpeg', ['-version']).status !== 0) {
     sh('brew', ['install', '--quiet', 'ffmpeg']);
   }
-  if (kind === 'play') {
-    // The agents' scripts were written on Linux.
-    sh('brew', ['install', '--quiet', 'bash', 'coreutils', 'gnu-sed', 'flock']);
-    for (const name of ['coreutils', 'gnu-sed']) {
-      appendFileSync(process.env.GITHUB_PATH, `/opt/homebrew/opt/${name}/libexec/gnubin\n`);
-    }
-  }
-  // It draws WebGL in software unless told to use the Mac's graphics card.
-  wrapShells(browsers, 'exec "$0.real" "$@" --use-angle=metal');
+  useGraphicsCard();
 } else {
   playwright('install-deps', 'chromium');
   sh('sudo', ['apt-get', 'install', '-y', '-qq', '--no-install-recommends', 'ffmpeg']);
-  if (kind === 'play') {
-    used = useLavapipe();
-  }
 }
-appendFileSync(process.env.GITHUB_ENV, `PLAYWRIGHT_BROWSERS_PATH=${used}\n`);

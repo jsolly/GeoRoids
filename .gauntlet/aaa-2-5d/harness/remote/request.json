@@ -1,33 +1,34 @@
 {
-  "kind": "play",
+  "kind": "run",
   "jobs": [
     {
-      "id": "play",
-      "runner": "ubuntu-24.04",
-      "minutes": 15
+      "id": "command-desktop-hangar",
+      "case": "desktop-hangar",
+      "runner": "macos-15",
+      "minutes": 35
+    },
+    {
+      "id": "command-wide-hangar",
+      "case": "wide-hangar",
+      "runner": "macos-15",
+      "minutes": 35
+    },
+    {
+      "id": "command-desktop-hangar-inventory",
+      "case": "desktop-hangar-inventory",
+      "runner": "macos-15",
+      "minutes": 35
+    },
+    {
+      "id": "command-wide-hangar-inventory",
+      "case": "wide-hangar-inventory",
+      "runner": "macos-15",
+      "minutes": 35
     }
   ],
-  "port": 4310,
+  "stack": false,
   "stackArgs": [],
-  "command": "'node' 'dbg2.mjs'",
-  "askedAt": 1798054878650,
-  "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad",
-    "folders": [],
-    "links": [
-      [
-        "/home/user/GeoRoids",
-        "."
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ]
-    ]
-  },
-  "target": "318706108845931a979bac33f3df1a79ea56b6ee"
+  "collect": "sout",
+  "command": "for i in 1 2 3 4 5; do for f in 1 0; do echo \"== take $i OLD_FLAG=$f\"; OLD_FLAG=$f node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout/old$f-$i --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4 || echo \"take failed\"; done; done",
+  "target": "0f8171519543233edd0fecdef795ddca1ecffaac"
 }

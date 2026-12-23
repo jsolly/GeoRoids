@@ -174,8 +174,10 @@ The integration run (`/home/user/wt-integrate`) owns these fixes, so leave them 
 Each piece's next build fixes its own rows, then deletes them here.
 
 - **Hangar:** with a slot selected, the tabs and the "Docked at" line are unreadable over the bright ship and floor lettering; on phones the Close button takes its own row and leaves an empty band.
-- **Title and launch:** ENTER UNIVERSE is cut off at 1280x720, 360x640 and 844x390; a new pilot drifted into a rock and lost 20 hull with no input, though a ship must stay parked and safe until its first input; two pilots can spawn on the same spot.
+- **Title and launch:** ENTER UNIVERSE is cut off at 1280x720, 360x640 and 844x390.
 - **Rocks:** the Canvas 2D twin draws thicker white rims than WebGL2; facet boundaries inside rocks step by one pixel on phones.
+- **Floor and HUD:** p1-floor 45fc1b2 stops 'Scene frame full' during scans (nest guards' contours: off-screen lines skipped, room for 16,384). A Deep Array scan still used 15,397 at the one spot measured, because overlapping guards draw the same contour several times. Draw each segment once; do not raise the room again.
+- **HUD (phone):** Contour Lock is greyed out while a new ship is parked, with nothing saying why.
 - **Physics:** merge fda1708 and later (no conflicts in a trial merge); 3 of 3,904 sweep runs still cause one extra correction when a tab returns during a large latency jump and a very fast boulder lands.
 
 ## Disk space (John, 2026-12-22: "clean up as you go")

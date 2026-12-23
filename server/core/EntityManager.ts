@@ -75,6 +75,8 @@ export interface GameEntity {
   explodeTime?: number;
   kitId: ShipKitId;
   abilityCooldownFrames: number;
+  /** The whole length of the running recharge (`startAbilityRecharge`). */
+  abilityRechargeFrames: number;
   abilityActiveFrames: number;
 
   harpoonTargetId: string | null;
@@ -231,6 +233,7 @@ export class EntityManager {
       ...(ws ? { ws } : {}),
       kitId: DEFAULT_SHIP_KIT_ID,
       abilityCooldownFrames: 0,
+      abilityRechargeFrames: 0,
       abilityActiveFrames: 0,
       harpoonTargetId: null,
       towCable: null,

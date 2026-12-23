@@ -37,7 +37,7 @@ import { crewCallsigns } from './crewCallsigns';
 import { drawHeadingCue } from './headingCueRenderer';
 import { drawHud, resetHud } from './hud/hud';
 import { hudLayoutForCanvas } from './hud/hudLayout';
-import { widestViewZoom } from './playfieldCamera';
+import { scanViewZoom } from './playfieldCamera';
 import { drawWorldRemains } from './remainsRenderer';
 import { drawRolyPolys } from './rolyPolyRenderer';
 import { drawRouteWaypoints } from './routeWaypoints';
@@ -47,32 +47,13 @@ import { simpleScanNavigation } from './simpleScanNavigation';
 import { drawSpiderDanger, drawTerrainSpiders } from './spiderRenderer';
 import { drawSurgeRings } from './surgeRingRenderer';
 
-/** Mineral Scan widens the view to the whole scanned disc plus this margin, where it can. */
-const SCAN_VIEW_MARGIN = 1.15;
-
-/**
- * Zoom out while the local Scout's scan pulse runs so the full scan area is visible. The long
- * side of the screen stops at the rocks the server sends (`widestViewZoom`), so on a screen
- * longer than `VIEW_REACH` over the scan's reach (1.6:1 for a Deep Array) the ends of the disc
- * across the short side run off screen. They are scanned and charted all the same.
- */
+/** The zoom this frame's view heads for: pulled out while the local Scout's scan pulse runs. */
 function scanCameraZoom(
   ship: Parameters<typeof isActiveScanner>[0] & LoadoutHost,
   width: number,
   height: number
 ) {
-  if (!isActiveScanner(ship)) {
-    return 1;
-  }
-  return Math.min(
-    1,
-    Math.max(
-      widestViewZoom(width, height),
-      Math.min(width, height) /
-        2 /
-        (loadoutScanReach(ship) * SCAN_VIEW_MARGIN * canvasManager.getPlayfieldScale())
-    )
-  );
+  return isActiveScanner(ship) ? scanViewZoom(loadoutScanReach(ship), width, height) : 1;
 }
 
 const laserHosts: LiveLaserSource[] = [{ lasers: [] }];

@@ -234,6 +234,7 @@ export async function startFixtureControl(
             purchases: [],
             score: 0,
             abilityCooldownFrames: 0,
+            abilityRechargeFrames: 0,
             abilityActiveFrames: 0,
           });
         }

@@ -35,6 +35,8 @@ import {
 import { FURNACE_TRAVEL } from '../../shared/furnaceTravel';
 import { MAX_CATCH_UP_TICKS } from '../../shared/gameClock';
 import { GLOWTOY } from '../../shared/glowtoy';
+import { type ShipLoadout, STOCK_LOADOUT, withModule } from '../../shared/loadout';
+import { loadoutScanReach } from '../../shared/loadoutStats';
 import { LOOT_BLAST } from '../../shared/lootBlast';
 import { NAVIGATION_SALVAGE } from '../../shared/navigationSalvage';
 import { MATERIAL_BODIES, PHYSICS } from '../../shared/physics/body';
@@ -59,6 +61,11 @@ import { VIEW_REACH } from '../rendering/playfieldCamera';
 
 function seconds(frames: number): string {
   return `${frames / GAME.FPS} seconds`;
+}
+
+/** The most a screen's long side may be of its short side for the whole scan range to show. */
+function wholeScanRatio(loadout: ShipLoadout): string {
+  return (VIEW_REACH / loadoutScanReach({ kitId: 'scout', loadout })).toFixed(1);
 }
 
 /** A per-tick speed in world units per second, as the manual quotes speeds. */
@@ -133,7 +140,7 @@ export const gameReference: Record<string, { heading: string; paragraphs: string
       heading: 'Ability and exploration values',
       paragraphs: [
         'Supported low-end devices use a softer, lower-resolution wide Scan view with coarse distant terrain and mineral symbols; hazards, ships, shots and controls stay live. Detailed flight resolution returns as the camera settles back.',
-        `With Mineral Scan equipped, E runs one radar pulse lasting ${seconds(SHIP_ABILITY.SCAN_FRAMES)} within ${SHIP_ABILITY.SCAN_RANGE} units with the stock scanner. The camera zooms out to fit the whole scan range while that thin cyan sweep expands to the view edge, then eases back; neither visual cue expands the scan range. The view never reaches more than ${VIEW_REACH.toLocaleString('en-US')} units from your ship, so with a long-reach scanner on a wide or tall screen the outer edge of the range can run off screen; rocks there are still scanned. Spiders inside that range flee and cannot bite while the pulse is active. The stock scan cooldown is ${seconds(SHIP_ABILITY.COOLDOWN_FRAMES.scout)}, and another scanner changes both reach and cooldown; each identified rock keeps its classification and records the Scout player ID for a later furnace delivery. A probe shares the scan cooldown. Beacons are lost on a server restart.`,
+        `With Mineral Scan equipped, E runs one radar pulse lasting ${seconds(SHIP_ABILITY.SCAN_FRAMES)} within ${SHIP_ABILITY.SCAN_RANGE} units with the stock scanner. The camera zooms out to fit the whole scan range while that thin cyan sweep expands to the view edge, then eases back; neither visual cue expands the scan range. The view never reaches more than ${VIEW_REACH.toLocaleString('en-US')} units from your ship, so the outer edge of the range runs off a screen whose long side is more than about ${wholeScanRatio(STOCK_LOADOUT)} times its short side with the stock scanner, or ${wholeScanRatio(withModule(STOCK_LOADOUT, 'scan-deep'))} times with a Deep Array; rocks there are still scanned. Spiders inside that range flee and cannot bite while the pulse is active. The stock scan cooldown is ${seconds(SHIP_ABILITY.COOLDOWN_FRAMES.scout)}, and another scanner changes both reach and cooldown; each identified rock keeps its classification and records the Scout player ID for a later furnace delivery. A probe shares the scan cooldown. Beacons are lost on a server restart.`,
         `Survey Probe: launch range ${SURVEY_PROBE.LAUNCH_RANGE} units; beacon scan radius ${SURVEY_PROBE.RANGE} units every ${SURVEY_PROBE.PULSE_MS / 1000} seconds; battery ${SURVEY_PROBE.LIFETIME_MS / 60000} minutes with a warning during the last ${SURVEY_PROBE.WARNING_MS / 1000} seconds. Health: ${SURVEY_PROBE.MAX_HEALTH}. Maximum ${SURVEY_PROBE.MAX_PER_OWNER} active probes per Scout; a successful extra attachment replaces the oldest. Launch cooldown, including misses: ${seconds(SURVEY_PROBE.COOLDOWN_FRAMES)}.`,
         `Passive shared exploration reaches ${EXPLORATION_RANGE.scout} world units for Scout and ${EXPLORATION_RANGE.hauler} for Hauler; revealed cells persist with the world, including server restarts. An active Mineral Scan charts its whole scan range, and live probes chart around their host.`,
       ],

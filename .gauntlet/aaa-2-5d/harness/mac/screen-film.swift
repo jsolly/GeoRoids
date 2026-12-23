@@ -13,10 +13,14 @@ import Foundation
 import ScreenCaptureKit
 
 let arguments = CommandLine.arguments
-guard arguments.count == 8, let left = Int(arguments[2]), let top = Int(arguments[3]),
-  let width = Int(arguments[4]), let height = Int(arguments[5]), let capacity = Int(arguments[6])
-else { fatalError("screen-film <stream|input> x y width height pictures out.nv12") }
-let area = CGRect(x: left, y: top, width: width, height: height)
+let numbers = arguments.dropFirst(2).prefix(5).compactMap { Int($0) }
+if arguments.count != 8 || numbers.count != 5 {
+  fatalError("screen-film <stream|input> x y width height pictures out.nv12")
+}
+let width = numbers[2]
+let height = numbers[3]
+let capacity = numbers[4]
+let area = CGRect(x: numbers[0], y: numbers[1], width: width, height: height)
 let queue = DispatchQueue(label: "pictures", qos: .userInteractive)
 
 final class Film: NSObject, SCStreamOutput, SCStreamDelegate,

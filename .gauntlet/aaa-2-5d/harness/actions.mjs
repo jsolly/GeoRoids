@@ -589,6 +589,8 @@ export const actions = {
         if (shots === 0) {
           return { achieved: false, reason: 'the rock broke before the first bolt' };
         }
+        // The rock holds still for a moment before it bursts; wait that out to picture the burst.
+        await sleep(step.breakDelayMs ?? 0);
         await captureIf(ctx, captures.break);
         await sleep(step.afterMs ?? 450);
         await captureIf(ctx, captures.after);

@@ -11,7 +11,8 @@ import { PALETTE } from '../../constants';
 import type { FallingMeteor } from '../../network/meteorField';
 import { type CollisionThreat, HEAVY_THREAT } from '../collisionCourse';
 import { PARTICLE_KIND, type ParticleKind } from './particles';
-import { rockMineralId, rockShape } from './rockMinerals';
+import { rockForms } from './rockForms';
+import { ROCK_MINERAL, rockSurface } from './rockMinerals';
 import {
   type LineLook,
   pushFloorLight,
@@ -24,8 +25,6 @@ import {
 import { hexToRgb, type Rgb } from './shading';
 
 const DANGER = hexToRgb(PALETTE.DANGER);
-/** Slag: a dark red crust, so the white-hot seams and the lit leading face carry the shape. */
-const CRUST = hexToRgb('#8A2415');
 const FLAME = hexToRgb('#FF5A1F');
 const FLAME_DEEP = hexToRgb('#FF2A2A');
 const EMBER = hexToRgb('#FFC078');
@@ -60,16 +59,7 @@ const COURSE = {
   runPerSecond: 150,
 } as const;
 /** How far round a rock's rim its struck side is marked, either way from the point that will hit. */
-const RIM_MARK = {
-  spread: 0.62,
-  segments: 8,
-  clear: 5,
-  /** Half-width in world units and share of the mark's strength. */
-  bands: [
-    [5.5, 0.32],
-    [1.7, 1.1],
-  ],
-} as const;
+const RIM_MARK = { spread: 0.62, segments: 8, clear: 5 } as const;
 
 function hashId(id: string): number {
   let hash = 2166136261;
@@ -82,8 +72,6 @@ function hashId(id: string): number {
 function emptyKnot(): RibbonKnot {
   return { x: 0, y: 0, nx: 0, ny: 0, halfWidth: 0, heat: 0, r: 0, g: 0, b: 0, alpha: 0 };
 }
-
-const ROUND: readonly number[] = Array.from({ length: 11 }, () => 1);
 
 export class MeteorScene {
   private readonly bursts: { x: number; y: number; nx: number; ny: number }[] = [];
@@ -171,11 +159,7 @@ export class MeteorScene {
     );
   }
 
-  /**
-   * A rock drifts too slowly for its own line to say much. A called one lays the hull's course to
-   * where they meet; every rock on course burns red along the side the hull will meet, and that
-   * glow is all an ordinary one gets, so a thick field stays readable.
-   */
+  /** A rock drifts too slowly for its own line to say much: the line is the hull's, to where it hits. */
   private rockCourse(
     frame: SceneFrame,
     threat: CollisionThreat,
@@ -186,7 +170,7 @@ export class MeteorScene {
     const length = Math.hypot(dx, dy);
     const heavy = threat.cost >= HEAVY_THREAT ? 1 : 0.6;
     const alpha = threat.level * heavy * (0.7 + 0.3 * threat.urgency);
-    if (threat.called && length > ship.r * 1.2) {
+    if (length > ship.r * 1.2) {
       const ux = dx / length;
       const uy = dy / length;
       this.dash.halfWidth = 1.3 + threat.urgency;
@@ -204,23 +188,20 @@ export class MeteorScene {
     const { x, y } = threat.position;
     const facing = Math.atan2(ship.position.y - y, ship.position.x - x);
     const r = threat.r + RIM_MARK.clear;
+    this.dash.halfWidth = 1.6 + 1.6 * threat.urgency;
+    this.dash.alpha = Math.min(1, alpha * 1.15);
     const step = (RIM_MARK.spread * 2) / RIM_MARK.segments;
-    // A soft wide band under a thin hot one reads as heat on the rock, not as a drawn arc.
-    for (const [halfWidth, share] of RIM_MARK.bands) {
-      this.dash.halfWidth = halfWidth * (1 + threat.urgency);
-      this.dash.alpha = Math.min(1, alpha * share);
-      for (let i = 0; i < RIM_MARK.segments; i++) {
-        const a = facing - RIM_MARK.spread + step * i;
-        pushLine(
-          frame,
-          'air',
-          x + Math.cos(a) * r,
-          y + Math.sin(a) * r,
-          x + Math.cos(a + step) * r,
-          y + Math.sin(a + step) * r,
-          this.dash
-        );
-      }
+    for (let i = 0; i < RIM_MARK.segments; i++) {
+      const a = facing - RIM_MARK.spread + step * i;
+      pushLine(
+        frame,
+        'air',
+        x + Math.cos(a) * r,
+        y + Math.sin(a) * r,
+        x + Math.cos(a + step) * r,
+        y + Math.sin(a + step) * r,
+        this.dash
+      );
     }
   }
 
@@ -270,18 +251,15 @@ export class MeteorScene {
       this.tail(frame, x, y, ux, uy, seed);
       const flicker = Math.sin(frame.time * 31 + seed) * Math.sin(frame.time * 17 + seed * 2);
       const spin = (seed % 2 === 0 ? 1 : -1) * BODY.spinPerSecond;
-      pushRock(frame, x, y, METEOR.radius, frame.time * spin + seed, ROUND, seed, {
-        mineral: SLAG,
-        identity: CRUST,
-        gloss: 0.35,
-        albedo: 0.75,
-        glow: 1.6,
+      pushRock(frame, x, y, METEOR.radius, frame.time * spin + seed, {
+        // Cracked but whole: the outline is the size that hits.
+        form: rockForms.rock(seed, ROCK_MINERAL.slag, 0, 0),
+        mineral: ROCK_MINERAL.slag,
+        seed,
+        glow: rockSurface(ROCK_MINERAL.slag).core,
         lift: 0.5,
         damage: BODY.cracks,
         heat: BODY.heat + BODY.flicker * flicker,
-        vertices: 11,
-        lump: SLAG_SHAPE.lump,
-        stretch: 0,
       });
       // The face it falls on is the hottest: a bow of light just inside the hit size.
       const side = 0.62;
@@ -514,9 +492,6 @@ export class MeteorScene {
   }
 }
 
-/** Rubble's chunked relief, in the crust's own colour. */
-const SLAG = rockMineralId('rubble');
-const SLAG_SHAPE = rockShape(SLAG);
 const BOW = {
   color: WHITE_HOT,
   halfWidth: 2.4,

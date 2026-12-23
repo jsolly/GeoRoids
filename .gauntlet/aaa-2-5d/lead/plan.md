@@ -153,6 +153,7 @@ Builders and critics act on these; the lead adopts the tools in `docs/asset-pipe
 - **After you merge the lead (ece261c or later), run `npm ci` in your worktree.** `main` came in with newer packages, and Biome 2.6.10 now rejects `.sort()` without a compare function, a truthiness test on a `find()` result (`if (rock)`; write `if (rock !== undefined)`) and a return type wider than what the function returns. Run `npm run check:lint` before you commit.
 
 - **`harness.lock` is only for recordings and live play.** On 2026-12-22 it had 13 jobs waiting, some for an hour. Run Vitest, `e2e` tests included, through `gate-slot.sh`: those scenarios step the world by hand, so a busy machine cannot change their result. Start a stack (`stack.mjs start`) with no lock, before you queue. Hold the lock for one capture command at a time, and queue only the scenarios you will look at.
+- **Run the full test suite on GitHub:** `harness/remote/test-suite.sh CHECKOUT OUT`, in the background. Nine machines, 129 tests, under 3 minutes (2026-12-23), against timeouts and a queue here. Exit 0 means every part passed. Run only the one or two test files you are working on locally, through `gate-slot.sh`. Uncommitted edits are sent and become public.
 - **Install once per worktree.** `.cursor/install-app.sh` deletes and reinstalls every package each time, so nothing in that checkout can run meanwhile. Run it only in a new worktree or after the lockfile changes, and never in the lead checkout while others record from it. Node and the repo's tools are already on `PATH`; every other command and commit needs no setup line.
 
 ## Restarted after the usage limit (2026-12-23 04:00)
@@ -169,6 +170,7 @@ Running agents were cut off at about 03:33 and start again with the same prompt.
 - **Every impact sounds about 23 ms late** (owner: audio). The decoded MP3s start with that much near-silence, so a hit is heard about 1.6 frames after its flash. Trim it where `src/audio/sampleBank.ts` decodes the files, and measure with a stepped clip.
 - **A dead pilot's bolts judder** (owner: physics). `Ship.update()` in `src/entities/ship/Ship.ts` returns for a wreck before it moves that ship's bolts, so they stand still one frame and jump the next, only when a snapshot arrives. Seen in the desktop `hud-busy` clip from about 7.5 s.
 - **The title menu may vanish in one frame** (owner: title). `StartScreen.svelte` gives the menu a 200 ms peel-away after Enter Universe, but in two round-4 desktop clips checked frame by frame it is gone after one frame. Cause not known; prove it with a stepped clip before and after.
+- **Health rings shout when nobody is hurt** (owner: HUD; ships and floor critics both said so in round 4). At full health hide the arc and the 100% label, or fade them to a thin faint line below hull brightness, on every ship. One rule in the HUD branch; the ships and floor branches must not each write their own.
 - **The hangar's cargo preview shows a heaped ore pod when the hold is empty** (owner: hangar). At 0 / 500 the pod must look empty, and fill as ore comes in.
 
 ## Open faults seen in the joined round-3 game (2026-12-22)

@@ -4,6 +4,7 @@
 //   node stack.mjs start  [--checkout DIR] [--client-port 4310] [--server-port 4311]
 //                         [--mode built|dev] [--playground 1|0] [--seed N] [--netem]
 //                         [--netem-port 4312] [--delay 150 --jitter 30 --loss 0.02 --stall MS]
+//                         [--live-minutes 120]
 //   node stack.mjs status [--client-port 4310]
 //   node stack.mjs stop   [--client-port 4310]
 //
@@ -12,9 +13,24 @@
 // server, seeded with --seed, plus the routes that stage a scenario (capture.mjs restarts it
 // before every scenario, so each one starts from the same fresh world). `stop` signals only
 // the process groups this stack recorded (pid + /proc start time), never anything found by port.
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+//
+// A stack outlives `start` so that recordings and live play can use it in turn. It stops by
+// itself when a process using it is killed, or once nobody has used it for --live-minutes
+// (lifetime.mjs).
+import { once } from 'node:events';
+import {
+  existsSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmdirSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
+import { basename, dirname, join, resolve } from 'node:path';
 import process from 'node:process';
+import { askToStop, hold, keep, pathsInUse, requireFreeSpace, spawnKeeper } from './lifetime.mjs';
 import {
   ensureDir,
   GAUNTLET_DIR,
@@ -23,20 +39,27 @@ import {
   intArg,
   killOwnedGroup,
   log,
+  numArg,
   parseArgs,
   portFree,
   processAlive,
   processStart,
+  recordOf,
   requireCheckout,
-  run,
   spawnLogged,
   stamp,
+  startLogged,
   waitForHttp,
 } from './util.mjs';
 
 export const DEFAULT_CHECKOUT = resolve(GAUNTLET_DIR, '..', '..');
 /** The world seed every harness world starts from: the one a fresh production world takes. */
 export const DEFAULT_SEED = 0x7ec01d;
+
+/** Folders and logs of runs that nobody stopped or read are deleted once they are this old. */
+const LEFTOVER_MS = 60 * 60 * 1000;
+const LOGS_MS = 24 * LEFTOVER_MS;
+const STACK_FOLDER = /^stack-(\d+)$/u;
 
 function stateDirFor(clientPort) {
   return join(harnessStateRoot(), `stack-${clientPort}`);
@@ -59,11 +82,94 @@ function liveProcesses(state) {
   );
 }
 
+/** Replaced in one step, so a process killed while saving never leaves half a record. */
 function saveState(state) {
-  writeFileSync(
-    join(stateDirFor(state.clientPort), 'stack.json'),
-    `${JSON.stringify(state, null, 2)}\n`
-  );
+  const file = join(stateDirFor(state.clientPort), 'stack.json');
+  writeFileSync(`${file}.new`, `${JSON.stringify(state, null, 2)}\n`);
+  renameSync(`${file}.new`, file);
+}
+
+/** The stamp every folder of the recorded run carries. */
+function runIdOf(state) {
+  return basename(state.logDir).slice('logs-'.length);
+}
+
+function removeIfEmpty(dir) {
+  try {
+    rmdirSync(dir);
+  } catch (error) {
+    if (!['ENOTEMPTY', 'ENOENT'].includes(error.code)) {
+      throw error;
+    }
+  }
+}
+
+/**
+ * Stop one run's processes and delete its folders. Its logs stay when asked, and so does a folder
+ * another process still uses, such as a build that `stepped.mjs --dist` serves, until a later sweep.
+ */
+async function tearDown(clientPort, runId, { keepLogs }) {
+  const stateDir = stateDirFor(clientPort);
+  const ofThisRun = () => {
+    const state = readState(clientPort);
+    return state !== null && runIdOf(state) === runId ? state : null;
+  };
+  const processes = ofThisRun()?.processes ?? {};
+  const outcome = {};
+  // Client first so no page reconnects while the server goes away.
+  for (const name of ['build', 'client', 'netem', 'server']) {
+    if (processes[name]) {
+      outcome[name] = await killOwnedGroup(processes[name]);
+    }
+  }
+  const inUse = pathsInUse();
+  for (const kind of keepLogs ? ['world', 'dist', 'cache'] : ['world', 'dist', 'cache', 'logs']) {
+    const folder = join(stateDir, `${kind}-${runId}`);
+    if (!inUse?.includes(folder)) {
+      rmSync(folder, { recursive: true, force: true });
+    }
+  }
+  if (ofThisRun() !== null) {
+    rmSync(join(stateDir, 'stack.json'));
+  }
+  removeIfEmpty(stateDir);
+  return { clientPort, stopped: true, outcome, logs: join(stateDir, `logs-${runId}`) };
+}
+
+/**
+ * Clear what earlier runs left: a recorded run with no live process, or whose keeper was killed,
+ * and old folders that no record names. A stack with a live process keeps its whole folder.
+ */
+async function sweep() {
+  const root = ensureDir(harnessStateRoot());
+  const inUse = pathsInUse();
+  for (const name of readdirSync(root)) {
+    const clientPort = STACK_FOLDER.exec(name)?.[1];
+    if (clientPort === undefined) {
+      continue;
+    }
+    const state = readState(clientPort);
+    if (state !== null) {
+      const live = liveProcesses(state);
+      if (live.keeper ?? Object.values(live).some(Boolean)) {
+        continue;
+      }
+      await tearDown(clientPort, runIdOf(state), { keepLogs: true });
+    }
+    const stateDir = join(root, name);
+    // Without /proc nothing shows whether an unrecorded folder is in use, so it stays.
+    if (inUse === null || inUse.includes(`${stateDir}/`) || !existsSync(stateDir)) {
+      continue;
+    }
+    for (const entry of readdirSync(stateDir)) {
+      const path = join(stateDir, entry);
+      const age = Date.now() - statSync(path).mtimeMs;
+      if (age > (entry.startsWith('logs-') ? LOGS_MS : LEFTOVER_MS)) {
+        rmSync(path, { recursive: true, force: true });
+      }
+    }
+    removeIfEmpty(stateDir);
+  }
 }
 
 /** The environment every server start inherits; the checkout's own .env.local must not steer it. */
@@ -108,14 +214,28 @@ async function spawnServer(state, baseEnv) {
 }
 
 /**
+ * Tie the running stack on this port to this process: if the process is killed, the stack stops
+ * with it. Every script that uses a stack calls this, most of them through `restartServer`.
+ */
+export async function useStack(clientPort) {
+  const state = readState(clientPort);
+  const live = state === null ? {} : liveProcesses(state);
+  if (!(live.client && live.keeper)) {
+    throw new Error(
+      `No running harness stack on client port ${clientPort}. A stack stops when a recording on it is killed, or when nobody has used it for its --live-minutes. Start one: node ${join(HARNESS_DIR, 'stack.mjs')} start --client-port ${clientPort} --checkout DIR`
+    );
+  }
+  requireFreeSpace(harnessStateRoot());
+  await hold(state.processes.keeper);
+  return state;
+}
+
+/**
  * Stop the stack's game server and start it again on a fresh world from the same seed, so the
  * next scenario starts from exactly the world the last one did. The client keeps running.
  */
 export async function restartServer(clientPort) {
-  const state = readState(clientPort);
-  if (state === null || !liveProcesses(state).client) {
-    throw new Error(`No running harness stack on client port ${clientPort}`);
-  }
+  const state = await useStack(clientPort);
   await killOwnedGroup(state.processes.server);
   rmSync(state.worldDir, { recursive: true, force: true });
   state.worlds = (state.worlds ?? 0) + 1;
@@ -129,21 +249,10 @@ export async function stopStack(clientPort) {
   if (state === null) {
     return { clientPort, stopped: false, reason: 'no recorded stack' };
   }
-  const outcome = {};
-  // Client first so no page reconnects while the server goes away.
-  for (const name of ['client', 'netem', 'server']) {
-    if (state.processes?.[name]) {
-      outcome[name] = await killOwnedGroup(state.processes[name]);
-    }
-  }
-  // The worlds and the built client are disposable; logs stay for inspection.
-  for (const dir of [state.worldDir && dirname(state.worldDir), state.distDir]) {
-    if (typeof dir === 'string' && existsSync(dir)) {
-      rmSync(dir, { recursive: true, force: true });
-    }
-  }
-  rmSync(join(stateDirFor(clientPort), 'stack.json'), { force: true });
-  return { clientPort, stopped: true, outcome, logs: state.logDir };
+  // The keeper stops its own stack, so a stop and a dying user never do it twice at once.
+  return liveProcesses(state).keeper
+    ? await askToStop(state.processes.keeper)
+    : await tearDown(clientPort, runIdOf(state), { keepLogs: true });
 }
 
 export async function startStack(options) {
@@ -157,6 +266,12 @@ export async function startStack(options) {
   if (!['built', 'dev'].includes(mode)) {
     throw new Error('--mode must be built or dev');
   }
+  const liveMinutes = numArg(options['live-minutes'], 120);
+  if (liveMinutes <= 0) {
+    throw new Error('--live-minutes must be above 0');
+  }
+  await sweep();
+  requireFreeSpace(harnessStateRoot());
   const existing = readState(clientPort);
   if (existing !== null && Object.values(liveProcesses(existing)).some(Boolean)) {
     throw new Error(
@@ -172,6 +287,7 @@ export async function startStack(options) {
   const runId = stamp();
   const logDir = ensureDir(join(stateDir, `logs-${runId}`));
   const worldDir = ensureDir(join(stateDir, `world-${runId}`, '0'));
+  const cacheDir = join(stateDir, `cache-${runId}`);
   const state = {
     checkout,
     mode,
@@ -191,6 +307,7 @@ export async function startStack(options) {
     serverLogLevel: options['server-log-level'] ?? 'warn',
     worldDir,
     logDir,
+    liveMinutes,
     startedAt: new Date().toISOString(),
     processes: {},
     clientUrl: `http://127.0.0.1:${clientPort}/`,
@@ -198,11 +315,17 @@ export async function startStack(options) {
   };
   const save = () => saveState(state);
   const baseEnv = serverBaseEnv();
+  state.processes.keeper = await spawnKeeper(
+    ['--client-port', clientPort, '--run', runId, '--live-minutes', liveMinutes].map(String),
+    join(logDir, 'keeper.log')
+  );
+  save();
   try {
     if (mode === 'built') {
       const distDir = join(stateDir, `dist-${runId}`);
       log(`building client from ${checkout} into ${distDir}`);
-      run(
+      const buildLog = join(logDir, 'build.log');
+      const build = startLogged(
         join(checkout, 'node_modules', '.bin', 'astro'),
         ['build', '--config', 'config/app/astro.ts', '--outDir', distDir],
         {
@@ -210,12 +333,19 @@ export async function startStack(options) {
           env: {
             ...baseEnv,
             VITE_WEBSOCKET_URL: '',
-            GEOROIDS_TEST_SESSION_DIR: stateDir,
+            GEOROIDS_TEST_SESSION_DIR: cacheDir,
             ASTRO_TELEMETRY_DISABLED: '1',
           },
-          stdio: ['ignore', 'pipe', 'pipe'],
+          logFile: buildLog,
         }
       );
+      state.processes.build = recordOf(build);
+      save();
+      const [code] = await once(build, 'exit');
+      state.processes.build = undefined;
+      if (code !== 0) {
+        throw new Error(`astro build failed\n${readFileSync(buildLog, 'utf8').slice(-4000)}`);
+      }
       state.distDir = distDir;
     }
     await spawnServer(state, baseEnv);
@@ -286,7 +416,7 @@ export async function startStack(options) {
             VITE_WEBSOCKET_URL: '',
             GEOROIDS_TEST_VITE_PORT: String(clientPort),
             GEOROIDS_TEST_SERVER_PORT: String(upstreamPort),
-            GEOROIDS_TEST_SESSION_DIR: stateDir,
+            GEOROIDS_TEST_SESSION_DIR: cacheDir,
             ASTRO_TELEMETRY_DISABLED: '1',
           },
         }
@@ -319,12 +449,17 @@ async function main() {
     const state = await startStack(options);
     process.stdout.write(`${JSON.stringify(state, null, 2)}\n`);
     process.stdout.write(
-      `\nclient: ${state.clientUrl}\nserver: ${state.serverHealth}\nstop:   node ${join(HARNESS_DIR, 'stack.mjs')} stop --client-port ${state.clientPort}\n`
+      `\nclient: ${state.clientUrl}\nserver: ${state.serverHealth}\nlives:  until ${state.liveMinutes} minutes after its last use, or until a process using it is killed\nstop:   node ${join(HARNESS_DIR, 'stack.mjs')} stop --client-port ${state.clientPort}\n`
     );
   } else if (command === 'stop') {
     process.stdout.write(`${JSON.stringify(await stopStack(clientPort), null, 2)}\n`);
   } else if (command === 'status') {
     process.stdout.write(`${JSON.stringify(stackStatus(clientPort), null, 2)}\n`);
+  } else if (command === 'keep') {
+    keep({
+      liveMs: numArg(options['live-minutes']) * 60_000,
+      stop: (how) => tearDown(clientPort, options.run, how),
+    });
   } else {
     throw new Error(`Unknown command ${command}; use start, status or stop`);
   }

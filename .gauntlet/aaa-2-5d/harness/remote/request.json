@@ -2,15 +2,21 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-try",
-      "case": "try",
-      "runner": "ubuntu-24.04-arm",
+      "id": "command-multiplayer",
+      "case": "multiplayer",
+      "runner": "ubuntu-24.04",
+      "minutes": 20
+    },
+    {
+      "id": "command-flight",
+      "case": "flight",
+      "runner": "ubuntu-24.04",
       "minutes": 20
     }
   ],
-  "stack": true,
+  "stack": false,
   "stackArgs": [],
-  "collect": "pout",
-  "command": "bash .gauntlet/aaa-2-5d/harness/playset.sh",
-  "target": "217718a88ef695a04765b701ebf12cb0e1a188ae"
+  "collect": "results",
+  "command": "mkdir -p results; TEST_SUITE=e2e; export TEST_SUITE; npm run build && npx vitest run --config config/testing/vitest.ts --reporter=default tests/game/$REMOTE_CASE.test.ts",
+  "target": "217718a88ef695a04765b701ebf12cb0e1a188ae with uncommitted edits"
 }

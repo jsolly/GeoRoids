@@ -218,7 +218,7 @@ export function drawHud(
     objective: objectiveRect,
     roster: rosterRect,
     event: eventShown > 0 ? eventLineRect(ctx, layout, event, eventDrop) : null,
-    callout: alertPresence > 0 ? alertRect : null,
+    callout: null,
     // Nothing sits beside a payout: notices wait until it has landed.
     notificationY: hudPayoffQuiet(now)
       ? null
@@ -232,7 +232,7 @@ export function drawHud(
     mineralKey: radarScanners(ship, others).length > 0 ? layout.mineralKey : null,
     controls: layout.controls,
     prompt: readFieldHints().length > 0 ? layout.prompt : null,
-    rescue: model.pilot.downed ? layout.rescue : null,
+    rescue: null,
   };
   panels.length = 0;
   for (const panel of Object.values(shown)) {

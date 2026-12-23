@@ -102,9 +102,6 @@ interface WorldSpec {
   readonly path?: string;
 }
 
-/** `startsAt` is the UTC time the world's stepped clock opens at, for what the calendar decides. */
-type FirstWorldSpec = WorldSpec & { readonly startsAt?: number };
-
 type Kit = 'scout' | 'hauler';
 
 /**
@@ -293,7 +290,6 @@ class Pilot {
         snapshotVersion: SNAPSHOT_VERSION,
         asteroidInteractions: 1,
         explorationVersion: 1,
-        cooperativeVersion: 1,
         ...(resumeToken === undefined ? {} : { resumeToken }),
         ...(pageSession === undefined ? {} : { pageSession, takeover: true, overlayHold: true }),
       },
@@ -446,18 +442,15 @@ async function serverDid<T>(read: () => T | undefined, label: string): Promise<T
  */
 class TestWorld {
   private current: GameServer | undefined;
-  private readonly clock: SteppedServerClock;
+  private readonly clock = new SteppedServerClock();
   private readonly roster: Pilot[] = [];
   private stopping: Promise<void> | undefined;
 
   /** `observe` sees the world after every frame this world plays, scene setup included. */
   constructor(
     private readonly settings: ServerSettings,
-    private readonly observe?: (engine: GameEngine) => void,
-    startsAt?: number
-  ) {
-    this.clock = new SteppedServerClock(startsAt);
-  }
+    private readonly observe?: (engine: GameEngine) => void
+  ) {}
 
   async start(world: WorldSpec): Promise<void> {
     this.current = await manualServer(this.clock, world, this.settings);
@@ -715,7 +708,7 @@ class TestWorld {
   }
 }
 
-type WorldOptions = FirstWorldSpec & {
+type WorldOptions = WorldSpec & {
   readonly scene?: Scene;
   readonly server?: ServerSettings;
   /** Sees the world once its scene is placed, then after every frame it plays. */
@@ -724,7 +717,7 @@ type WorldOptions = FirstWorldSpec & {
 
 /** Starts a test world and sets its scene; the caller shuts it down. */
 async function openWorld(spec: WorldOptions, closeWhenTestEnds: boolean): Promise<TestWorld> {
-  const world = new TestWorld(spec.server ?? {}, spec.observe, spec.startsAt);
+  const world = new TestWorld(spec.server ?? {}, spec.observe);
   if (closeWhenTestEnds) {
     onTestFinished(() => world.close());
   }
@@ -2286,7 +2279,7 @@ export function westboundRail(near: Position): {
       // Step down the slope onto the contour line itself.
       const at = { x: near.x + dx, y: near.y + dy };
       for (let step = 0; step < 8; step++) {
-        const slope = sampleGradient(field, at.x, at.y, 0.25);
+        const slope = sampleGradient(field, at.x, at.y);
         const steepness = slope.x * slope.x + slope.y * slope.y;
         if (steepness < 1e-16) {
           break;

@@ -138,10 +138,19 @@ class Ship {
     this.contourLockState = state;
     // Predicted input and authoritative reconciliation share this transition.
     // Changing rails stays locked; repeated snapshots never replay the cue.
+    if (wasLocked && state === null) {
+      this.contourLockBroke = !this.lettingGo;
+    }
     if (this.isLocalPlayer && wasLocked !== (state !== null)) {
-      playCue(state ? 'contour-lock' : 'contour-release');
+      playCue(state ? 'contour-lock' : this.contourLockBroke ? 'contour-break' : 'contour-release');
     }
   }
+  /**
+   * Whether the last Contour Lock was lost (the rail ran out, or a blow or the server took the
+   * hull off it) rather than let go by the pilot.
+   */
+  contourLockBroke = false;
+  private lettingGo = false;
   /** Local input revision prevents lagging snapshots from undoing a new toggle. */
   contourLockInputVersion = 0;
 
@@ -299,11 +308,14 @@ class Ship {
     this.sendShootEvent(laser);
   }
 
-  releaseContourLock(): void {
+  /** Leave the rail: by the pilot's choice, or `lost` when it ran out or something threw the hull off. */
+  releaseContourLock(lost = false): void {
     if (this.contourLock === null) {
       return;
     }
+    this.lettingGo = !lost;
     this.contourLock = null;
+    this.lettingGo = false;
     this.contourLockInputVersion++;
     const speed = SHIP.MAX_VELOCITY;
     if (this.knockbackVelocityLimit <= speed) {
@@ -602,7 +614,7 @@ class Ship {
     this.angle += this.angularVelocity;
     const speed = SHIP.MAX_VELOCITY;
     if (this.knockbackVelocityLimit > speed) {
-      this.releaseContourLock();
+      this.releaseContourLock(true);
     }
     if (this.contourLock) {
       const target = this.railVelocity(this.contourLock, pullX, pullY);
@@ -614,7 +626,7 @@ class Ship {
         this.position = addPositionAndVelocity(this.position, this.velocity);
         return;
       }
-      this.releaseContourLock();
+      this.releaseContourLock(true);
     }
     const velocityLimit = Math.max(
       terrainSpeedLimit(this.position, speed),

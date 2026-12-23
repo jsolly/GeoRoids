@@ -82,7 +82,7 @@ export function resolveLocalShipContacts(
       ship.knockbackVelocityLimit,
       Math.hypot(ship.velocity.x, ship.velocity.y)
     );
-    ship.releaseContourLock();
+    ship.releaseContourLock(true);
     rocks.noteBounce(roid.id);
     diagnostics.noteLocalContact();
     hits += 1;

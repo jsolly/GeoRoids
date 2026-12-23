@@ -7,15 +7,15 @@
       "minutes": 15
     }
   ],
-  "port": 4480,
+  "port": null,
   "stackArgs": [],
-  "command": "'./states.sh' 'landscape' 'st1l'",
-  "askedAt": 1798036938274,
+  "command": "./d1.sh",
+  "askedAt": 1798036938347,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p14r5",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p1r5",
     "links": [
       [
-        "/home/user/wt-p14-hud",
+        "/home/user/wt-p1-floor",
         "."
       ],
       [
@@ -26,7 +26,8 @@
         "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
         ".gauntlet/aaa-2-5d/harness"
       ]
-    ]
+    ],
+    "build": "/tmp/claude-0/s/855914813762/scratchpad/p1r5/distD"
   },
-  "target": "4c8444ae666ca02f1d6dbc08623ac267b82639ea with uncommitted edits"
+  "target": "fbc95dc00ca29d524bd8d19d6fcc6c9a3890efc7 with uncommitted edits"
 }

@@ -1,7 +1,5 @@
 <script lang="ts">
-  import CrossIcon from '@lucide/svelte/icons/cross';
   import { onDestroy } from 'svelte';
-  import { COOPERATIVE } from '../../../shared/cooperativeRules';
   import type { CrewAction } from '../../../shared-types';
   import type { CrewRescueView } from '../../runtime/crewRescue';
   import Button from '../ui/button/button.svelte';
@@ -16,21 +14,7 @@
   let requestedTarget = $state<string | null>(null);
   let pointerHeld = false;
   const active = $derived(view.reviveSeconds !== null);
-  const shown = $derived(view.downedSeconds === null && (view.canWithdraw || view.target !== null));
-  /** Who is on the way, in one line that only changes when the answer does. */
-  const hope = $derived.by(() => {
-    if (!view.rescuer) {
-      return 'No crewmate can reach you';
-    }
-    switch (view.rescuer.state) {
-      case 'reviving':
-        return 'is reviving you';
-      case 'coming':
-        return 'is on the way';
-      default:
-        return 'is nearest';
-    }
-  });
+  const shown = $derived(view.canWithdraw || view.downedSeconds !== null || view.target !== null);
   $effect(() => {
     // Target loss must release the external action, including an unacknowledged request.
     if (requestedTarget && view.target?.id !== requestedTarget) {
@@ -91,178 +75,41 @@
   }}
 />
 <svelte:document onvisibilitychange={release} />
-{#if view.downedSeconds !== null}<section
-    class={['rescue-panel hud-slab', { 'is-reviving': view.rescuer?.state === 'reviving' }]}
-    aria-label="Hull down"
-  >
-    <div class="rescue-ring" style={`--left: ${view.downedLeft}`} aria-hidden="true"></div>
-    <span class="rescue-clock" role="timer" aria-label="Seconds left for a rescue">
-      {view.downedSeconds}
-    </span>
-    <h2>Hull down</h2>
-    <p class="rescue-hope">
-      <span role="status">
-        {#if view.rescuer}<b style={`color: ${view.rescuer.color}`}>{view.rescuer.name}</b>{/if}
-        {hope}
-      </span>
-      {#if view.rescuer && view.rescuer.state !== 'reviving'}<span class="rescue-range">
-          {view.rescuer.range}
-        </span>{/if}
-    </p>
-    <Button
-      variant="outline"
-      class={['hud-key', { 'is-only-hope': !view.rescuer }]}
-      onclick={() => act({ kind: 'give-up' })}
-    >
-      {view.rescuer ? 'Give up and respawn' : 'Respawn now'}
-    </Button>
-  </section>{:else if shown}<div class="crew-controls">
+{#if shown}<div class="crew-controls">
     {#if view.canWithdraw}<Button
         variant="outline"
-        class="crew-action hud-slab"
         onclick={() => act({ kind: 'withdraw-supply' })}
       >
         Tow supply · {view.shipmentValue} ore
       </Button>{/if}
-    {#if view.target}
+    {#if view.downedSeconds !== null}
+      <p role="status">Downed · {view.downedSeconds}s left for a crew rescue</p>
+      <Button variant="outline" onclick={() => act({ kind: 'give-up' })}>Give up</Button>
+    {:else if view.target}
       <Button
         variant="outline"
-        class={['crew-action rescue-action hud-slab', { 'is-reviving': active }]}
-        style={`--revive: ${COOPERATIVE.reviveMs}ms`}
+        class="h-auto min-h-11 max-w-full whitespace-normal [overflow-wrap:anywhere]"
         data-revive
         aria-pressed={active}
-        aria-describedby="revive-help"
         onpointerdown={begin}
         onclick={activate}
         onblur={release}
       >
-        <CrossIcon aria-hidden="true" />
-        <span class="action-words">
-          <b>{active ? 'Reviving' : 'Revive'} {view.target.name}</b>
-          <small>{active ? `${view.reviveSeconds}s, keep holding` : 'Press and hold'}</small>
-        </span>
+        {active ? 'Cancel rescue of' : 'Revive'}
+        {view.target.name}{view.reviveSeconds !== null ? ` · ${view.reviveSeconds}s` : ''}
       </Button>
-      <span id="revive-help" class="sr-only">
-        Hold the button, or activate it to start or cancel rescue.
-      </span>
+      <p>Hold the button, or activate it to start or cancel rescue.</p>
     {/if}
   </div>{/if}
 
 <style>
   /*
-   * Your own hull is down: the rescue panel stands centred over the bottom controls, low enough
-   * that the crew closing in on the wreck stay in sight. `rescueRect` in
-   * `src/rendering/hud/hudLayout.ts` keeps the HUD's words and marks off it. The ring drains with the rescue window round the seconds left,
-   * and the line beside it says which crewmate is coming; it turns green while they revive you.
-   */
-  .rescue-panel {
-    --hud-rim: rgb(251 191 36 / 90%);
-    --rescue-ink: #fbbf24;
-    position: absolute;
-    bottom: calc(max(16px, env(safe-area-inset-bottom, 0px)) + 86px);
-    left: 50%;
-    z-index: 25;
-    display: grid;
-    grid-template-columns: 76px auto;
-    column-gap: 16px;
-    align-items: center;
-    width: min(340px, calc(100% - 24px));
-    padding: 14px 18px;
-    transform: translateX(-50%);
-    font-family: var(--font-sans);
-  }
-  .rescue-panel.is-reviving {
-    --hud-rim: rgb(74 222 128 / 90%);
-    --rescue-ink: #4ade80;
-  }
-  .rescue-ring,
-  .rescue-clock {
-    grid-column: 1;
-    grid-row: 1 / span 3;
-  }
-  .rescue-ring {
-    width: 76px;
-    height: 76px;
-    border-radius: 50%;
-    background: conic-gradient(
-      var(--rescue-ink) calc(var(--left) * 360deg),
-      rgb(148 163 184 / 22%) 0
-    );
-    mask: radial-gradient(closest-side, transparent calc(100% - 7px), #000 calc(100% - 6px));
-  }
-  .rescue-clock {
-    justify-self: center;
-    color: #fff7e6;
-    font-size: 34px;
-    font-variant-numeric: tabular-nums;
-    font-weight: 800;
-    line-height: 1;
-  }
-  .rescue-panel h2 {
-    grid-column: 2;
-    margin: 0;
-    color: var(--rescue-ink);
-    font-size: 17px;
-    font-weight: 800;
-    letter-spacing: 0.08em;
-    line-height: 1.2;
-    text-transform: uppercase;
-  }
-  .rescue-panel .rescue-hope {
-    grid-column: 2;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0 8px;
-    margin: 3px 0 9px;
-    color: #e2e8f0;
-    font-size: 14px;
-    letter-spacing: 0;
-    text-align: left;
-  }
-  .rescue-range {
-    color: #fff7e6;
-    font-variant-numeric: tabular-nums;
-    font-weight: 800;
-  }
-  .rescue-panel :global(.hud-key) {
-    grid-column: 2;
-    justify-self: start;
-    font-size: 13px;
-  }
-  /* Nobody left to wait for: the way back into the fight is the thing to press. */
-  .rescue-panel :global(.is-only-hope) {
-    border-color: #fde68a;
-    background: linear-gradient(180deg, #fbbf24, #b45309);
-    color: #1c0f02;
-    font-weight: 800;
-  }
-  .rescue-panel :global(.is-only-hope:hover:not(:disabled)) {
-    background: linear-gradient(180deg, #fcd34d, #c2640c);
-    color: #1c0f02;
-  }
-  @media (max-width: 600px) {
-    .rescue-panel {
-      /* Over the Hangar pad's row. */
-      bottom: calc(max(20px, env(safe-area-inset-bottom, 0px)) + 126px);
-    }
-  }
-  @media (max-height: 500px) {
-    .rescue-panel {
-      /* A phone on its side: under the wreck, between the pads and the radar. */
-      top: calc(50% + 40px);
-      bottom: auto;
-      padding: 8px 14px;
-    }
-    .rescue-panel .rescue-hope {
-      margin-bottom: 4px;
-    }
-  }
-  /*
-   * A crewmate's rescue and the supply tow are one lit key each: over the desktop action dock,
-   * and on a phone beside the Hangar pad, in the thumb's reach and off the sky. The rescue key is
-   * the medallion's amber, and fills green from the left while the hold runs.
+   * Rescue calls sit bottom centre, clear of the HUD's corner panels, event line and radar: above
+   * the desktop action dock, and on a phone above the touch controls, left of the radar. They wear
+   * the HUD's lit slab (src/rendering/hud/hudStyle.ts) so the words read over the playfield.
    */
   .crew-controls {
+    --hud-cut: 10px;
     position: absolute;
     bottom: calc(max(16px, env(safe-area-inset-bottom, 0px)) + 70px);
     left: 50%;
@@ -271,90 +118,43 @@
     flex-wrap: wrap;
     align-items: center;
     justify-content: center;
-    gap: 8px;
+    gap: 6px 10px;
     z-index: 25;
     max-width: min(520px, calc(100% - 24px));
+    padding: 8px 14px;
+    clip-path: polygon(
+      var(--hud-cut) 0,
+      100% 0,
+      100% calc(100% - var(--hud-cut)),
+      calc(100% - var(--hud-cut)) 100%,
+      0 100%,
+      0 var(--hud-cut)
+    );
+    background:
+      linear-gradient(180deg, rgb(203 213 225 / 10%), rgb(203 213 225 / 0%) 55%),
+      linear-gradient(160deg, rgb(23 36 58 / 86%), rgb(6 10 22 / 86%));
+    box-shadow:
+      inset 1px 1px 0 rgb(226 232 240 / 22%),
+      inset -1.5px -1.5px 0 rgb(251 191 36 / 60%);
     touch-action: none;
-  }
-  .crew-controls :global(.crew-action) {
-    height: 48px;
-    min-width: 0;
-    max-width: 100%;
-    padding: 0 18px 0 14px;
-    font-family: var(--font-sans);
-    font-size: 14px;
-    font-weight: 700;
-  }
-  .crew-controls :global(.rescue-action) {
-    --hud-rim: #fde68a;
-    justify-content: flex-start;
-    gap: 10px;
-    background:
-      linear-gradient(180deg, rgb(255 251 235 / 34%), rgb(255 251 235 / 0%) 55%),
-      linear-gradient(160deg, #b45309, #6b2f06);
-    color: #fff7e6;
-  }
-  .crew-controls :global(.rescue-action > svg) {
-    width: 22px;
-    height: 22px;
-    flex: none;
-    fill: #fde68a;
-    stroke: #fff7e6;
-  }
-  .crew-controls :global(.rescue-action.is-reviving) {
-    --hud-rim: #bbf7d0;
-    background:
-      linear-gradient(180deg, rgb(240 253 244 / 30%), rgb(240 253 244 / 0%) 55%) 0 0 / 100% 100%,
-      linear-gradient(90deg, #16a34a, #22c55e) 0 0 / 0% 100% no-repeat,
-      linear-gradient(160deg, #14532d, #052e16) 0 0 / 100% 100%;
-    animation: revive-fill var(--revive) linear forwards;
-  }
-  .crew-controls :global(.rescue-action.is-reviving > svg) {
-    fill: #bbf7d0;
-  }
-  @keyframes -global-revive-fill {
-    to {
-      background-size:
-        100% 100%,
-        100% 100%,
-        100% 100%;
-    }
-  }
-  .action-words {
-    display: grid;
-    min-width: 0;
-    text-align: left;
-    line-height: 1.15;
-  }
-  .action-words b,
-  .action-words small {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .action-words small {
-    color: rgb(255 247 230 / 82%);
-    font-size: 11.5px;
-    font-weight: 600;
   }
   @media (max-width: 600px) {
     .crew-controls {
-      /* The Hangar pad's row (`ActionControls.svelte`): from its right edge to the radar. */
-      bottom: calc(max(20px, env(safe-area-inset-bottom, 0px)) + 68px);
-      left: calc(24px + clamp(48px, (100vw - 170px) / 3, 76px));
-      right: calc(var(--radar-size, 112px) + 34px);
-      flex-direction: column-reverse;
-      flex-wrap: nowrap;
-      align-items: stretch;
+      /* Level with the radar's foot (the touch band's 112px reserve over the safe area). */
+      bottom: calc(max(12px, env(safe-area-inset-bottom, 0px) + 8px) + 112px);
+      left: 12px;
+      right: calc(var(--radar-size, 112px) + 24px);
       transform: none;
       max-width: none;
     }
-    .crew-controls :global(.crew-action) {
-      padding: 0 10px;
-      font-size: 13px;
-    }
-    .crew-controls :global(.rescue-action) {
-      gap: 8px;
-    }
+  }
+  p {
+    width: 100%;
+    margin: 0;
+    text-align: center;
+    color: #fde68a;
+    font-size: 0.8rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
   }
 </style>

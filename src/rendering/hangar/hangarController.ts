@@ -108,9 +108,7 @@ interface Callout {
 
 /** The module slot a part fills, or null for the fixed hull. */
 function moduleSlot(part: StagePart | undefined): LoadoutSlot | null {
-  return part && part.slot !== 'core' && part.slot !== 'gear' && part.slot !== 'tool'
-    ? part.slot
-    : null;
+  return part && part.slot !== 'core' && part.slot !== 'tool' ? part.slot : null;
 }
 
 export class HangarStageController {

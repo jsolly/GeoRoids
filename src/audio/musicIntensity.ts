@@ -221,10 +221,9 @@ export function readMusicIntensity(now = performance.now()): number {
 }
 
 /**
- * Enter Universe: the score holds its breath from the click to the landing, so the spool-up,
- * the ignition and the ship's pass stand in open space over a thin pulse, and the band has
- * somewhere to land. It lasts however long a slow machine or a late server answer keeps the
- * ship in the air.
+ * Enter Universe: the pulse comes in under the launch swell and carries the dive, so the score
+ * the ignition starts is already driving rather than cruising. It lasts until the landing,
+ * however long a slow machine or a late server answer keeps the ship in the air.
  */
 export function noteLaunch(): void {
   launchFlying = true;
@@ -232,16 +231,14 @@ export function noteLaunch(): void {
 }
 
 /**
- * The launch has set the ship down in play: the breath lets go and the drums and the lead come
- * in with the HUD, on the score's grid, and fall away to a cruise over the next few bars.
+ * The launch has set the ship down in play: the drums and the lead come in with the HUD, on
+ * the score's grid, and fall away to a cruise over the next few bars.
  */
 export function noteLanding(now = performance.now()): void {
   launchFlying = false;
   noteMoment('landing', 0.76, LANDING_HOLD_SECONDS, 0, now);
 }
 
-/** How far the launch closes the score's breath: the bed stays, thin and without its lows. */
-const LAUNCH_BUILD = 0.85;
 /** Two bars of the full band after the landing before it eases back to a cruise. */
 const LANDING_HOLD_SECONDS = 4;
 
@@ -252,9 +249,6 @@ const LANDING_HOLD_SECONDS = 4;
  * away), so the hit lands in open space and the band drops back in on it.
  */
 export function readBuildUp(now = performance.now()): number {
-  if (launchFlying) {
-    return LAUNCH_BUILD;
-  }
   const since = (now - wear.heldUntil) / 1000 / WEAR_FALL_SECONDS;
   const held = Math.min(1, Math.max(0, 1 - since));
   const [from, full] = WEAR_BUILD;

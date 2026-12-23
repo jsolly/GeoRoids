@@ -4,21 +4,22 @@
     {
       "id": "play",
       "runner": "ubuntu-24.04",
-      "minutes": 15
+      "minutes": 4
     }
   ],
-  "port": 4490,
+  "port": 4470,
   "stackArgs": [],
-  "command": "'node' 'live.mjs'",
-  "askedAt": 1798053067248,
+  "command": "'node' 'fps.mjs'",
+  "askedAt": 1798053067324,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/critic-p15r5",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/remote-play-2-check/fps",
     "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/critic-p15r5"
+      "/tmp/claude-0/s/855914813762/scratchpad/remote-play-2-check/fps",
+      "/tmp/claude-0/s/855914813762/scratchpad/remote-play-2-check/fps/made"
     ],
     "links": [
       [
-        "/home/user/wt-p15-title",
+        "/home/user/wt-p2-ships",
         "."
       ],
       [
@@ -31,5 +32,5 @@
       ]
     ]
   },
-  "target": "541b1b61f77975f9ea90ed2f4a5911bbfbfb36e3"
+  "target": "b5b20b3d2a1e7d1f36399c7d1481e9d6588eb23e"
 }

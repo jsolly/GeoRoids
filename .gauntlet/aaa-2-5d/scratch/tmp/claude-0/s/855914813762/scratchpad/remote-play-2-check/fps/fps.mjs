@@ -1,0 +1,13 @@
+import { execSync } from 'node:child_process';
+import { writeFileSync } from 'node:fs';
+const H='/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness';
+console.log(execSync(`sha256sum ${H}/bounds.mjs ${H}/scenarios.mjs /home/user/wt-p2-ships/.gauntlet/aaa-2-5d/harness/scenarios.mjs`).toString());
+const {Session}=await import(H+'/session.mjs');
+const s=new Session({baseUrl:'http://127.0.0.1:4470/',observerProfile:'desktop',observerKit:'hauler',pilots:3,outDir:null,sound:true});
+const t0=Date.now(); await s.open(); console.log('open',Date.now()-t0); await s.joinAll({startWingmen:false}); console.log('joined',Date.now()-t0);
+const pages=[s.observer.page,...s.wingmen.map(w=>w.page)];
+for(const p of pages) await p.evaluate(()=>{window.__n=0;const f=()=>{window.__n++;requestAnimationFrame(f)};requestAnimationFrame(f)});
+await new Promise(r=>setTimeout(r,20000));
+for(const p of pages) console.log('rAF/s',(await p.evaluate(()=>window.__n))/20);
+await s.observer.page.screenshot({path:'made/a.png'}); writeFileSync('made/early.txt','kept');
+console.log('waiting for the limit'); setInterval(()=>{},1000);

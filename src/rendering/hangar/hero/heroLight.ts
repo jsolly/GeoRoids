@@ -20,8 +20,7 @@ import {
   shadeFacet,
   tonemapShoulder,
 } from '../../scene/shading';
-import { STAGE_FLOOR_Z } from '../hangarModel';
-import { HERO, type HeroMaterial, type Vec3 } from './solid';
+import { HERO, type HeroMaterial } from './solid';
 
 interface Finish {
   readonly base: Readonly<Rgb>;
@@ -41,7 +40,7 @@ interface Finish {
 /** Paint, light and glow take the crew color; `base` scales it for those. */
 const FINISH: Readonly<Record<HeroMaterial, Finish>> = {
   [HERO.paint]: {
-    base: [0.5, 0.45, 0.47],
+    base: [0.58, 0.58, 0.6],
     gloss: 0.6,
     metal: 0,
     rough: 0.36,
@@ -50,8 +49,8 @@ const FINISH: Readonly<Record<HeroMaterial, Finish>> = {
     glow: 0,
   },
   [HERO.ceramic]: {
-    base: [0.54, 0.53, 0.5],
-    gloss: 0.34,
+    base: [0.72, 0.74, 0.74],
+    gloss: 0.42,
     metal: 0,
     rough: 0.48,
     chip: 0.7,
@@ -158,58 +157,21 @@ export const HERO_LIGHT = {
   paintPower: 1.55,
   chipColor: [0.62, 0.65, 0.68] as Rgb,
   /** Chips reach this far in from an edge at most, in hull radii. */
-  chipReach: 0.0095,
-  /** Edges that meet the oncoming dust wear this many times further back. */
-  leadingWear: 2.4,
-  /** The flanks wear a deeper coat than the decks: its share of the paint, and its tint. */
-  flankPaint: [0.5, 0.42, 0.52] as Rgb,
-  /** One plate in this many was replaced and never painted to match; how far it fades to grey. */
-  patchShare: 0.2,
-  patchFade: 0.55,
-  patchColor: [0.3, 0.34, 0.36] as Rgb,
-  /** Sun and dust bleach the coat in broad patches: how far toward its own grey, and how much darker. */
-  weather: 0.26,
-  weatherDark: 0.26,
-  /** Dirt gathers this far in from each seam, and this dark; each plate bows a little to the light. */
-  seamDirt: 0.4,
-  seamDirtReach: 0.011,
-  bow: 0.22,
-  /**
-   * Access hatches: each plate splits into this many cells along and across, this share of them
-   * holds a hatch `hatchInset` in from its cell, and some hatches are vents with slats.
-   */
-  hatchCells: [3, 2] as const,
-  hatchShare: 0.36,
-  hatchInset: 0.0075,
-  hatchDepth: 0.5,
-  hatchTone: 0.34,
-  ventShare: 0.1,
-  ventPitch: 0.0072,
-  ventDepth: 0.62,
-  /** Fine scratches along the hull, down to primer. */
-  scratch: 0.3,
-  /** Soot: where it starts, forward of the bells, where it is thickest, and how dark. */
-  sootFrom: -0.22,
-  sootFull: -0.72,
-  soot: 0.62,
-  /** Patches of dulled and rubbed finish break every reflection up. */
-  roughen: 0.42,
+  chipReach: 0.0055,
   /** Every hard edge catches a thin line of light. */
   edgeWidth: 0.0026,
   edgeGain: 0.5,
   /** Plates: length and height of the courses, seam half-width, rivet pitch and radius. */
   plateLength: 0.21,
   plateHeight: 0.105,
-  seam: 0.0016,
-  seamDepth: 0.55,
-  /** The far lip of each seam catches the key. */
-  seamLip: 0.3,
+  seam: 0.0013,
+  seamDepth: 0.62,
   plateTone: 0.16,
   rivetPitch: 0.021,
   rivetInset: 0.008,
   rivetRadius: 0.0021,
   /** Grime: how much it darkens, and how far soot reaches forward of the bells. */
-  grime: 0.42,
+  grime: 0.3,
   /** Fill from the whole bay, above and below. */
   sky: [0.2, 0.27, 0.36] as Rgb,
   ground: [0.05, 0.08, 0.1] as Rgb,
@@ -220,10 +182,8 @@ export const HERO_LIGHT = {
   rimEdge: 1.5,
   /** Warm fill from the bay's lamps, low on the near right. */
   warmDirection: unitRgb(0.78, -0.6, 0.12),
-  warmColor: [1, 0.52, 0.2] as Rgb,
+  warmColor: [1, 0.62, 0.3] as Rgb,
   warmGain: 0.42,
-  /** The share of the low-key fire's edge light that washes over whole faces. */
-  warmWash: 0.3,
   /** The bay mirrored in metal and gloss: overhead strip lights, a lit horizon, a dark floor. */
   strip: [2.3, 2.45, 2.6] as Rgb,
   stripOffsets: [-0.95, 0.12, 1.25] as const,
@@ -248,19 +208,6 @@ export const HERO_LIGHT = {
   fogNear: 1.2,
   fogFar: 6.4,
   fogMost: 0.86,
-  /** Behind the glass: the console's top, its cell size, how far a sight line is followed, its lights. */
-  consoleTop: 0.168,
-  consoleCell: 0.0095,
-  cabinDepth: 0.3,
-  cabin: [0.012, 0.03, 0.036] as Rgb,
-  consoleCool: [0.35, 1.5, 1.45] as Rgb,
-  consoleWarm: [1.7, 0.85, 0.25] as Rgb,
-  helmet: [0.5, 0.47, 0.42] as Rgb,
-  visor: [0.03, 0.11, 0.12] as Rgb,
-  /** The pad's ring of lamps: how far from the middle, and the distance its light halves over. */
-  ringRadius: 1.12,
-  ringReach: 0.34,
-  ringWidth: 0.026,
   /** The deck's grid: line half-widths in model units, minor and every fourth. */
   gridMinor: 0.0022,
   gridMajor: 0.0042,
@@ -289,7 +236,7 @@ function hash3(x: number, y: number, z: number): number {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 
-export function valueNoise(x: number, y: number, z: number): number {
+function noise(x: number, y: number, z: number): number {
   const ix = Math.floor(x);
   const iy = Math.floor(y);
   const iz = Math.floor(z);
@@ -318,10 +265,6 @@ export interface HeroSurface {
   /** The same normal in shading axes (x right, y down, z to the viewer) and in the world. */
   shade: [number, number, number];
   world: [number, number, number];
-  /** The point itself in hero space, whose origin is the middle of the turntable. */
-  at: [number, number, number];
-  /** Unit direction to the eye, model space. */
-  sight: [number, number, number];
   /** Unit direction to the eye, world axes. */
   view: [number, number, number];
   /** Model units per pixel here, for soft-edged markings. */
@@ -339,7 +282,6 @@ export interface HeroSurface {
 
 const base: Rgb = [0, 0, 0];
 const lit: Rgb = [0, 0, 0];
-const inner: Rgb = [0, 0, 0];
 const NONE: Rgb = [0, 0, 0];
 
 /** The bay as a mirror sees it along (x, y, z), blurred by `rough`. */
@@ -375,66 +317,6 @@ export function bayFog(color: Rgb, distance: number): Rgb {
   return color;
 }
 
-/** Pilots' helmets in model space, middle and radius: the Scout's, then the Hauler's crew of two. */
-const HELMETS = [
-  [0.2, 0, 0.216, 0.037],
-  [-0.025, 0.072, 0.236, 0.04],
-  [-0.025, -0.072, 0.236, 0.04],
-] as const;
-
-/**
- * What shows through a pane at `p`, looking along -`sight`, both in model space: the lit
- * instruments on the console and the pilot's helmet over them.
- */
-function cabin(p: Vec3, sight: Vec3, out: Rgb): Rgb {
-  const L = HERO_LIGHT;
-  const wash = Math.exp(-Math.max(0, p[2] - L.consoleTop) / 0.035);
-  for (const c of C) {
-    out[c] = L.cabin[c] + L.consoleCool[c] * 0.05 * wash;
-  }
-  let nearest: number = L.cabinDepth;
-  const down = (p[2] - L.consoleTop) / Math.max(1e-3, sight[2]);
-  if (down > 0 && down < nearest) {
-    nearest = down;
-    const u = (p[0] - sight[0] * down) / L.consoleCell;
-    const v = (p[1] - sight[1] * down) / L.consoleCell;
-    const [i, j] = [Math.floor(u), Math.floor(v)];
-    const lamp = hash3(i, j, 41);
-    const cell =
-      (1 - smooth(0.24, 0.42, Math.abs(u - i - 0.5))) *
-      (1 - smooth(0.16, 0.32, Math.abs(v - j - 0.5)));
-    if (lamp > 0.8) {
-      const color = lamp > 0.94 ? L.consoleWarm : L.consoleCool;
-      for (const c of C) {
-        out[c] += color[c] * cell * (lamp - 0.4) * 2.4;
-      }
-    }
-  }
-  for (const [x, y, z, radius] of HELMETS) {
-    const [dx, dy, dz] = [p[0] - x, p[1] - y, p[2] - z];
-    const toward = dx * sight[0] + dy * sight[1] + dz * sight[2];
-    const inside = toward * toward - (dx * dx + dy * dy + dz * dz - radius * radius);
-    const reach = toward - Math.sqrt(Math.max(0, inside));
-    if (inside > 0 && reach > 0 && reach < nearest) {
-      nearest = reach;
-      const nx = (dx - sight[0] * reach) / radius;
-      const nz = (dz - sight[2] * reach) / radius;
-      const visor = smooth(0.42, 0.5, nx) * (1 - smooth(0.42, 0.5, Math.abs(nz - 0.05)));
-      const stripe = 1 - smooth(0.12, 0.17, Math.abs((dy - sight[1] * reach) / radius));
-      const top = 0.2 + 0.9 * Math.max(0, nz);
-      for (const c of C) {
-        const shell = (stripe > 0.5 ? L.consoleWarm[c] * 0.45 : L.helmet[c]) * top;
-        const under = L.consoleCool[c] * 0.2 * Math.max(0, 0.2 - nz);
-        out[c] =
-          shell +
-          under +
-          (L.visor[c] + L.consoleCool[c] * 0.18 * Math.max(0, 0.4 - nz) - shell - under) * visor;
-      }
-    }
-  }
-  return out;
-}
-
 /** The deck's painted light: grid, axes and the snap's shockwave at (x, y) on the turntable. */
 function deckLines(x: number, y: number, pixel: number, deck: DeckState, c: 0 | 1 | 2): number {
   const L = HERO_LIGHT;
@@ -450,8 +332,7 @@ function deckLines(x: number, y: number, pixel: number, deck: DeckState, c: 0 | 
   );
   const fore = x > 0 ? line(Math.abs(y), L.gridMajor * 1.3) : 0;
   const port = y > 0 ? line(Math.abs(x), L.gridMajor * 1.3) : 0;
-  const wave =
-    Math.exp(-(((Math.hypot(x, y) - deck.ringRadius) / L.ringWidth) ** 2)) * deck.ringStrength;
+  const wave = Math.exp(-(((Math.hypot(x, y) - deck.ringRadius) / 0.05) ** 2)) * deck.ringStrength;
   return (
     L.gridColor[c] * (minor * 0.35 + major * 0.5) +
     L.foreColor[c] * fore * 0.75 +
@@ -467,44 +348,8 @@ export interface DeckState {
   readonly ringStrength: number;
 }
 
-/** How strongly each light falls on a model: the hangar's even bay, or the title's low-key shot. */
-export interface HeroMood {
-  readonly key: number;
-  readonly fill: number;
-  readonly rim: number;
-  /** The warm lamps low on the near right. */
-  readonly warm: number;
-  /** Unit direction to the warm light, hero space, and how hard it catches edges turned to it. */
-  readonly warmFrom: Vec3;
-  readonly warmRim: number;
-  /** How deep contact shadow falls: 1 as the hangar's open bay, more for a low-key shot. */
-  readonly contact: number;
-  /** The bay's strip lights mirrored in metal and gloss. */
-  readonly mirror: number;
-  /** The ring of lamps round the pad: it lights the belly and whatever faces outward and down. */
-  readonly under: Readonly<Rgb>;
-  /** The air between the model and the viewer, and the share of it that hides the model. */
-  readonly haze: Readonly<Rgb>;
-  readonly hazeShare: number;
-}
-
-/** The hangar: every light at full, nothing from below. */
-export const OPEN_MOOD: HeroMood = {
-  key: 1,
-  fill: 1,
-  rim: 1,
-  warm: 1,
-  warmFrom: HERO_LIGHT.warmDirection,
-  warmRim: 0,
-  contact: 1,
-  mirror: 1,
-  under: [0, 0, 0],
-  haze: [0, 0, 0],
-  hazeShare: 0,
-};
-
 /** The lit, tone-mapped color of one point on a hero model. */
-export function shadeHero(s: HeroSurface, deck: DeckState, mood: HeroMood, out: Rgb): Rgb {
+export function shadeHero(s: HeroSurface, deck: DeckState, out: Rgb): Rgb {
   const L = HERO_LIGHT;
   const finish = FINISH[s.material];
   if (finish.glow > 0) {
@@ -516,7 +361,7 @@ export function shadeHero(s: HeroSurface, deck: DeckState, mood: HeroMood, out: 
           : s.material === HERO.lamp
             ? L.lampColor[c]
             : s.identity[c] * L.lightGain;
-      out[c] = haze(tonemapShoulder(color * flat), mood, c);
+      out[c] = tonemapShoulder(color * flat);
     }
     return out;
   }
@@ -550,47 +395,6 @@ export function shadeHero(s: HeroSurface, deck: DeckState, mood: HeroMood, out: 
     const plate = hash3(row, column, 11) - 0.5;
     shadeDown *= 1 + plate * L.plateTone * finish.plates;
     shadeDown *= 1 - seam * L.seamDepth * finish.plates * visible;
-    // The lip across the seam from the key shows bright, so a joint reads as cut metal.
-    const lip =
-      Math.exp(-(((dv - L.seam * 2.6) / (L.seam + s.pixel)) ** 2)) *
-      (v > row * L.plateHeight ? 1 : 0);
-    shadeDown *= 1 + lip * L.seamLip * finish.plates * visible * (1 - seam);
-    shadeDown *= 1 - L.seamDirt * finish.plates * Math.exp(-Math.min(du, dv) / L.seamDirtReach);
-    shadeDown *= 1 + L.bow * finish.plates * (v / L.plateHeight - row) * (level ? 0.6 : 1);
-    // Hatches and vents let into the plates, clear of every hard edge.
-    const [cu, cv] = L.hatchCells;
-    const hu = (along - column) * cu;
-    const hv = (v / L.plateHeight - row + 0.5) * cv;
-    const [iu, iv] = [Math.floor(hu), Math.floor(hv)];
-    const pick = hash3(row * cv + iv, column * cu + iu, 53);
-    const inset = Math.min(
-      (0.5 - Math.abs(hu - iu - 0.5)) * (L.plateLength / cu),
-      (0.5 - Math.abs(hv - iv - 0.5)) * (L.plateHeight / cv)
-    );
-    const rim = inset - L.hatchInset;
-    const cut =
-      pick < L.hatchShare ? finish.plates * visible * smooth(L.hatchInset, 0.018, s.edge) : 0;
-    const within = smooth(-s.pixel, s.pixel, rim);
-    const groove = 1 - smooth(L.seam * 0.8, L.seam * 0.8 + s.pixel * 1.2, Math.abs(rim));
-    const slat = Math.abs(v / L.ventPitch - Math.floor(v / L.ventPitch) - 0.5) * 2;
-    const vent = pick < L.ventShare ? within * smooth(0.3, 0.7, slat) * L.ventDepth : 0;
-    shadeDown *= 1 + (pick / L.hatchShare - 0.6) * L.hatchTone * within * cut;
-    shadeDown *= 1 - Math.max(groove * L.hatchDepth, vent) * cut;
-    if (s.material === HERO.paint) {
-      const bleached = smooth(0.35, 0.75, valueNoise(p[0] * 3.1 + 17, p[1] * 5.3, p[2] * 5.3));
-      const own = base[0] * 0.3 + base[1] * 0.5 + base[2] * 0.2;
-      for (const c of C) {
-        base[c] += (own - base[c]) * bleached * L.weather;
-        base[c] *= 1 - L.weatherDark * bleached;
-      }
-      const flank = 1 - smooth(0.35, 0.7, n[2]);
-      const patched = hash3(column, row, 29) < L.patchShare ? L.patchFade : 0;
-      const grey = (base[0] + base[1] + base[2]) / 3;
-      for (const c of C) {
-        base[c] *= 1 + (L.flankPaint[c] - 1) * flank;
-        base[c] += (L.patchColor[c] * (0.55 + grey) - base[c]) * patched * (1 - 0.6 * flank);
-      }
-    }
     // Rivets along each plate's long seams.
     const ru = (u / L.rivetPitch - Math.floor(u / L.rivetPitch) - 0.5) * L.rivetPitch;
     const rivet = Math.hypot(ru, dv - L.rivetInset);
@@ -599,31 +403,12 @@ export function shadeHero(s: HeroSurface, deck: DeckState, mood: HeroMood, out: 
   }
   // Grime streaks run aft; soot gathers round the bells.
   const dirt =
-    valueNoise(p[0] * 5 + 9, p[1] * 17, p[2] * 17) * 0.65 +
-    valueNoise(p[0] * 31, p[1] * 31, p[2] * 31 + 5) * 0.35;
+    noise(p[0] * 5 + 9, p[1] * 17, p[2] * 17) * 0.65 +
+    noise(p[0] * 31, p[1] * 31, p[2] * 31 + 5) * 0.35;
   shadeDown *= 1 - L.grime * smooth(0.42, 0.8, dirt);
-  const worn = finish.plates > 0 ? 1 : 0.5;
-  rough = Math.min(
-    1,
-    Math.max(0.02, rough + (dirt - 0.42) * L.roughen * (s.material === HERO.glass ? 0.1 : 1))
-  );
-  if (finish.plates > 0) {
-    const scratch = smooth(0.8, 0.9, valueNoise(p[0] * 7 + 31, p[1] * 150, p[2] * 150));
-    for (const c of C) {
-      base[c] +=
-        (L.chipColor[c] * 0.7 - base[c]) *
-        scratch *
-        L.scratch *
-        (1 - smooth(0.004, 0.009, s.pixel));
-    }
-  }
-  const soot = smooth(L.sootFrom, L.sootFull, p[0]) * smooth(0.2, 0.62, dirt + 0.12) * worn;
-  shadeDown *= 1 - L.soot * soot;
-  gloss *= 1 - 0.7 * soot;
-  const reachMost = L.chipReach * (1 + (L.leadingWear - 1) * smooth(0.15, 0.6, n[0]));
-  if (finish.chip > 0 && s.edge < reachMost * 1.4) {
-    const ragged = valueNoise(p[0] * 46 + 3, p[1] * 46, p[2] * 46);
-    const reach = reachMost * finish.chip * ragged * ragged * 1.5;
+  if (finish.chip > 0 && s.edge < L.chipReach * 1.4) {
+    const ragged = noise(p[0] * 46 + 3, p[1] * 46, p[2] * 46);
+    const reach = L.chipReach * finish.chip * ragged * ragged * 1.5;
     const chip = 1 - smooth(reach - s.pixel * 0.6, reach + s.pixel * 0.6, s.edge);
     for (const c of C) {
       base[c] += (L.chipColor[c] - base[c]) * chip * 0.7;
@@ -654,7 +439,6 @@ export function shadeHero(s: HeroSurface, deck: DeckState, mood: HeroMood, out: 
     lit
   );
   const keyLight = 1 - (1 - s.key) * L.shadow;
-  const open = s.open ** mood.contact;
   const up = s.world[2] * 0.5 + 0.5;
   const rimward = Math.max(
     s.world[0] * L.rimDirection[0] +
@@ -662,84 +446,48 @@ export function shadeHero(s: HeroSurface, deck: DeckState, mood: HeroMood, out: 
       s.world[2] * L.rimDirection[2],
     0
   );
-  const warmDot =
-    s.world[0] * mood.warmFrom[0] + s.world[1] * mood.warmFrom[1] + s.world[2] * mood.warmFrom[2];
-  const warmward = Math.max(warmDot, 0);
+  const warmward = Math.max(
+    s.world[0] * L.warmDirection[0] +
+      s.world[1] * L.warmDirection[1] +
+      s.world[2] * L.warmDirection[2],
+    0
+  );
   const facing = Math.max(
     s.world[0] * s.view[0] + s.world[1] * s.view[1] + s.world[2] * s.view[2],
     0
   );
   const grazing = (1 - facing) ** 4;
-  const warmEdge =
-    smooth(-0.3, 0.4, warmDot) * ((1 - facing) ** 2.5 + line * 0.8) + warmward * L.warmWash;
-  // The end nearest the fire takes most of it.
-  const warmNear =
-    0.3 +
-    0.7 *
-      smooth(
-        -0.6,
-        0.9,
-        s.at[0] * mood.warmFrom[0] + s.at[1] * mood.warmFrom[1] + s.at[2] * mood.warmFrom[2]
-      );
-  const ring = padRing(s.at, s.world);
   const rx = 2 * facing * s.world[0] - s.view[0];
   const ry = 2 * facing * s.world[1] - s.view[1];
   const rz = 2 * facing * s.world[2] - s.view[2];
-  const mirrored = open * (0.35 + 0.65 * keyLight);
-  const seen = s.material === HERO.glass ? cabin(p, s.sight, inner) : NONE;
+  const mirrored = s.open * (0.35 + 0.65 * keyLight);
   for (const c of C) {
     const ambient =
       base[c] *
       (SHADING.ambientLow[c] +
         (SHADING.ambientHigh[c] - SHADING.ambientLow[c]) * Math.max(s.shade[2], 0));
-    const key = (lit[c] - ambient) * keyLight * (0.55 + 0.45 * open);
+    const key = (lit[c] - ambient) * keyLight * (0.55 + 0.45 * s.open);
     const fill = base[c] * (L.ground[c] + (L.sky[c] - L.ground[c]) * up) + ambient;
     const reflect = 0.045 + (base[c] * 1.15 - 0.045) * metal;
     const fresnel = reflect + (1 - reflect) * grazing * (1 - rough) * 0.8;
     out[c] =
-      key * (1 - 0.35 * metal) * mood.key +
-      fill * open * mood.fill +
-      base[c] * L.rimColor[c] * rimward * L.rimDiffuse * open * mood.rim +
-      L.rimColor[c] * rimward * (1 - facing) ** 3 * L.rimEdge * open * mood.rim +
-      base[c] * L.warmColor[c] * warmward * L.warmGain * open * mood.warm +
-      (base[c] * 0.6 + 0.14) * L.warmColor[c] * warmEdge * warmNear * open * mood.warmRim +
-      (base[c] + 0.03) * mood.under[c] * ring * (0.35 + 0.65 * open) +
-      bay(rx, ry, rz, rough, c) * fresnel * mirrored * mood.mirror +
-      (base[c] * 0.6 + 0.08) * line * L.edgeGain * open * (0.4 + 0.6 * keyLight) * mood.key +
+      key * (1 - 0.35 * metal) +
+      fill * s.open +
+      base[c] * L.rimColor[c] * rimward * L.rimDiffuse * s.open +
+      L.rimColor[c] * rimward * (1 - facing) ** 3 * L.rimEdge * s.open +
+      base[c] * L.warmColor[c] * warmward * L.warmGain * s.open +
+      bay(rx, ry, rz, rough, c) * fresnel * mirrored +
+      (base[c] * 0.6 + 0.08) * line * L.edgeGain * s.open * (0.4 + 0.6 * keyLight) +
       s.identity[c] *
         s.highlight *
         (L.highlightFill + L.highlightEdge * ((1 - facing) ** 2 + line * 0.5)) +
-      L.flashColor[c] * s.flash +
-      seen[c] * (1 - fresnel);
+      L.flashColor[c] * s.flash;
     if (s.material === HERO.deck) {
-      // A hull standing over the lines hides their light, as it does the key's.
-      out[c] += deckLines(p[0], p[1], s.pixel, deck, c) * open * (0.45 + 0.55 * s.key);
+      out[c] += deckLines(p[0], p[1], s.pixel, deck, c);
     }
-    out[c] = haze(tonemapShoulder(out[c]), mood, c);
+    out[c] = tonemapShoulder(out[c]);
   }
   return out;
-}
-
-/** How much of the pad's ring of lamps a point turned along `n` catches. */
-function padRing(at: Vec3, n: Vec3): number {
-  const L = HERO_LIGHT;
-  const out = Math.max(1e-4, Math.hypot(at[0], at[1]));
-  const over = Math.max(0.02, at[2] - STAGE_FLOOR_Z);
-  const across = L.ringRadius - out;
-  const near = Math.hypot(across, over);
-  const facing = ((n[0] * at[0] + n[1] * at[1]) / out) * (across / near) - n[2] * (over / near);
-  // The lit ring behind reaches the belly too.
-  const below = Math.max(0.25 - n[2] * 0.75, 0) / (1 + (over / 0.3) ** 2);
-  return Math.max(facing + 0.15, 0) / (1 + (near / L.ringReach) ** 2) + below * 0.55 * fade(out);
-}
-
-/** The lit deck ends at its ring. */
-function fade(out: number): number {
-  return 1 - smooth(HERO_LIGHT.ringRadius, HERO_LIGHT.ringRadius * 1.6, out);
-}
-
-function haze(value: number, mood: HeroMood, c: 0 | 1 | 2): number {
-  return value + (mood.haze[c] - value) * mood.hazeShare;
 }
 
 const g = glslFloat;
@@ -793,54 +541,6 @@ ${L.stripOffsets.map((offset) => `    strips += 1.0 - smoothstep(from, to, abs(q
   }
   return value;
 }
-float padRing(vec3 at, vec3 n) {
-  float out_ = max(1e-4, length(at.xy));
-  float over = max(0.02, at.z - ${g(STAGE_FLOOR_Z)});
-  float across = ${g(L.ringRadius)} - out_;
-  float near = length(vec2(across, over));
-  float facing = dot(n.xy, at.xy) / out_ * (across / near) - n.z * (over / near);
-  float q = near / ${g(L.ringReach)};
-  float h = over / 0.3;
-  float below = max(0.25 - n.z * 0.75, 0.0) / (1.0 + h * h);
-  return max(facing + 0.15, 0.0) / (1.0 + q * q)
-    + below * 0.55 * (1.0 - smoothstep(${g(L.ringRadius)}, ${g(L.ringRadius * 1.6)}, out_));
-}
-const vec4 HELMETS[${HELMETS.length}] = vec4[${HELMETS.length}](${HELMETS.map((at) => `vec4(${at.map(g).join(', ')})`).join(', ')});
-vec3 cabin(vec3 p, vec3 sight) {
-  float wash = exp(-max(0.0, p.z - ${g(L.consoleTop)}) / 0.035);
-  vec3 color = ${glslVec3(L.cabin)} + ${glslVec3(L.consoleCool)} * 0.05 * wash;
-  float nearest = ${g(L.cabinDepth)};
-  float down = (p.z - ${g(L.consoleTop)}) / max(1e-3, sight.z);
-  if (down > 0.0 && down < nearest) {
-    nearest = down;
-    vec2 uv = (p.xy - sight.xy * down) / ${g(L.consoleCell)};
-    vec2 cellAt = floor(uv);
-    vec2 off = abs(uv - cellAt - 0.5);
-    float lit = hash3(ivec3(ivec2(cellAt), 41));
-    float cell = (1.0 - smoothstep(0.24, 0.42, off.x)) * (1.0 - smoothstep(0.16, 0.32, off.y));
-    if (lit > 0.8) {
-      color += (lit > 0.94 ? ${glslVec3(L.consoleWarm)} : ${glslVec3(L.consoleCool)}) * cell * (lit - 0.4) * 2.4;
-    }
-  }
-  for (int i = 0; i < ${HELMETS.length}; i++) {
-    vec3 d = p - HELMETS[i].xyz;
-    float radius = HELMETS[i].w;
-    float toward = dot(d, sight);
-    float inside = toward * toward - (dot(d, d) - radius * radius);
-    float reach = toward - sqrt(max(0.0, inside));
-    if (inside > 0.0 && reach > 0.0 && reach < nearest) {
-      nearest = reach;
-      vec3 out_ = (d - sight * reach) / radius;
-      float visor = smoothstep(0.42, 0.5, out_.x) * (1.0 - smoothstep(0.42, 0.5, abs(out_.z - 0.05)));
-      float stripe = 1.0 - smoothstep(0.12, 0.17, abs(out_.y));
-      float top = 0.2 + 0.9 * max(0.0, out_.z);
-      vec3 shell = (stripe > 0.5 ? ${glslVec3(L.consoleWarm)} * 0.45 : ${glslVec3(L.helmet)}) * top
-        + ${glslVec3(L.consoleCool)} * 0.2 * max(0.0, 0.2 - out_.z);
-      color = mix(shell, ${glslVec3(L.visor)} + ${glslVec3(L.consoleCool)} * 0.18 * max(0.0, 0.4 - out_.z), visor);
-    }
-  }
-  return color;
-}
 vec3 bayFog(vec3 color, float distance_) {
   float fog = smoothstep(${g(L.fogNear)}, ${g(L.fogFar)}, distance_) * ${g(L.fogMost)};
   return mix(color * ${g(L.bayLevel)}, ${glslVec3(L.fogColor)}, fog);
@@ -859,19 +559,15 @@ vec3 deckLines(vec2 at, float pixel, vec3 deck) {
                     deckLine(gridDistance(at.y, deck.x * 4.0), ${g(L.gridMajor)}, pixel));
   float fore = at.x > 0.0 ? deckLine(abs(at.y), ${g(L.gridMajor * 1.3)}, pixel) : 0.0;
   float port = at.y > 0.0 ? deckLine(abs(at.x), ${g(L.gridMajor * 1.3)}, pixel) : 0.0;
-  float d = (length(at) - deck.y) / ${g(L.ringWidth)};
+  float d = (length(at) - deck.y) / 0.05;
   return ${glslVec3(L.gridColor)} * (minor * 0.35 + major * 0.5)
     + ${glslVec3(L.foreColor)} * fore * 0.75 + ${glslVec3(L.portColor)} * port * 0.6
     + ${glslVec3(L.ringColor)} * exp(-d * d) * deck.z;
 }
-/**
- * p, n: model space. shade: the normal in shading axes. world, view: world axes.
- * mood: key, fill, rim, mirror; under: its color, then the warm lamps' gain; warm: the way to
- * them and how hard they catch edges. The caller applies the mood's haze.
- */
-vec3 shadeHero(int material, float toneIn, float edge, vec3 p, vec3 n, vec3 shade, vec3 world, vec3 at, vec3 sight,
+/** p, n: model space. shade: the normal in shading axes. world, view: world axes. */
+vec3 shadeHero(int material, float toneIn, float edge, vec3 p, vec3 n, vec3 shade, vec3 world,
                vec3 view, float pixel, float key, float open, vec3 identity, float glow,
-               float highlight, float flash, vec3 deck, vec4 mood, vec4 under, vec4 warm, float contact) {
+               float highlight, float flash, vec3 deck) {
   if (FINISH_GLOW[material] > 0.0) {
     vec3 color = material == ${HERO.hot} ? ${glslVec3(L.hotColor)} * glow
       : material == ${HERO.lamp} ? ${glslVec3(L.lampColor)} : identity * ${g(L.lightGain)};
@@ -899,34 +595,6 @@ vec3 shadeHero(int material, float toneIn, float edge, vec3 p, vec3 n, vec3 shad
     float visible = 1.0 - smoothstep(0.004, 0.009, pixel);
     down *= 1.0 + (hash3(ivec3(int(row), int(column), 11)) - 0.5) * ${g(L.plateTone)} * plates;
     down *= 1.0 - seam * ${g(L.seamDepth)} * plates * visible;
-    float l = (dv - ${g(L.seam * 2.6)}) / (${g(L.seam)} + pixel);
-    float lip = exp(-l * l) * (uv.y > row * ${g(L.plateHeight)} ? 1.0 : 0.0);
-    down *= 1.0 + lip * ${g(L.seamLip)} * plates * visible * (1.0 - seam);
-    down *= 1.0 - ${g(L.seamDirt)} * plates * exp(-min(du, dv) / ${g(L.seamDirtReach)});
-    down *= 1.0 + ${g(L.bow)} * plates * (uv.y / ${g(L.plateHeight)} - row) * (flatTop ? 0.6 : 1.0);
-    vec2 cells = vec2(${L.hatchCells.map(g).join(', ')});
-    vec2 h = vec2(along - column, uv.y / ${g(L.plateHeight)} - row + 0.5) * cells;
-    vec2 cellAt = floor(h);
-    float pick = hash3(ivec3(ivec2(row * cells.y + cellAt.y, column * cells.x + cellAt.x), 53));
-    vec2 toCell = (0.5 - abs(h - cellAt - 0.5)) * vec2(${g(L.plateLength)}, ${g(L.plateHeight)}) / cells;
-    float rim = min(toCell.x, toCell.y) - ${g(L.hatchInset)};
-    float cut = pick < ${g(L.hatchShare)} ? plates * visible * smoothstep(${g(L.hatchInset)}, 0.018, edge) : 0.0;
-    float within = smoothstep(-pixel, pixel, rim);
-    float groove = 1.0 - smoothstep(${g(L.seam * 0.8)}, ${g(L.seam * 0.8)} + pixel * 1.2, abs(rim));
-    float slat = abs(fract(uv.y / ${g(L.ventPitch)}) - 0.5) * 2.0;
-    float vent = pick < ${g(L.ventShare)} ? within * smoothstep(0.3, 0.7, slat) * ${g(L.ventDepth)} : 0.0;
-    down *= 1.0 + (pick / ${g(L.hatchShare)} - 0.6) * ${g(L.hatchTone)} * within * cut;
-    down *= 1.0 - max(groove * ${g(L.hatchDepth)}, vent) * cut;
-    if (material == ${HERO.paint}) {
-      float bleached = smoothstep(0.35, 0.75, valueNoise(p * vec3(3.1, 5.3, 5.3) + vec3(17.0, 0.0, 0.0)));
-      base = mix(base, vec3(dot(base, vec3(0.3, 0.5, 0.2))), bleached * ${g(L.weather)});
-      base *= 1.0 - ${g(L.weatherDark)} * bleached;
-      float flank = 1.0 - smoothstep(0.35, 0.7, n.z);
-      float patched = hash3(ivec3(int(column), int(row), 29)) < ${g(L.patchShare)} ? ${g(L.patchFade)} : 0.0;
-      float grey = (base.r + base.g + base.b) / 3.0;
-      base *= mix(vec3(1.0), ${glslVec3(L.flankPaint)}, flank);
-      base = mix(base, ${glslVec3(L.patchColor)} * (0.55 + grey), patched * (1.0 - 0.6 * flank));
-    }
     float ru = (fract(uv.x / ${g(L.rivetPitch)}) - 0.5) * ${g(L.rivetPitch)};
     float rivet = length(vec2(ru, dv - ${g(L.rivetInset)}));
     float head = 1.0 - smoothstep(${g(L.rivetRadius)} - pixel * 0.5, ${g(L.rivetRadius)} + pixel, rivet);
@@ -935,20 +603,10 @@ vec3 shadeHero(int material, float toneIn, float edge, vec3 p, vec3 n, vec3 shad
   float dirt = valueNoise(p * vec3(5.0, 17.0, 17.0) + vec3(9.0, 0.0, 0.0)) * 0.65
     + valueNoise(p * 31.0 + vec3(0.0, 0.0, 5.0)) * 0.35;
   down *= 1.0 - ${g(L.grime)} * smoothstep(0.42, 0.8, dirt);
-  rough = clamp(rough + (dirt - 0.42) * (material == ${HERO.glass} ? ${g(L.roughen * 0.1)} : ${g(L.roughen)}), 0.02, 1.0);
-  if (plates > 0.0) {
-    float scratch = smoothstep(0.8, 0.9, valueNoise(p * vec3(7.0, 150.0, 150.0) + vec3(31.0, 0.0, 0.0)));
-    base = mix(base, ${glslVec3(L.chipColor)} * 0.7, scratch * ${g(L.scratch)} * (1.0 - smoothstep(0.004, 0.009, pixel)));
-  }
-  float soot = (1.0 - smoothstep(${g(L.sootFull)}, ${g(L.sootFrom)}, p.x)) * smoothstep(0.2, 0.62, dirt + 0.12)
-    * (plates > 0.0 ? 1.0 : 0.5);
-  down *= 1.0 - ${g(L.soot)} * soot;
-  gloss *= 1.0 - 0.7 * soot;
   float chips = FINISH_CHIP[material];
-  float reachMost = ${g(L.chipReach)} * mix(1.0, ${g(L.leadingWear)}, smoothstep(0.15, 0.6, n.x));
-  if (chips > 0.0 && edge < reachMost * 1.4) {
+  if (chips > 0.0 && edge < ${g(L.chipReach * 1.4)}) {
     float ragged = valueNoise(p * 46.0 + vec3(3.0, 0.0, 0.0));
-    float reach = reachMost * chips * ragged * ragged * 1.5;
+    float reach = ${g(L.chipReach)} * chips * ragged * ragged * 1.5;
     float chip = 1.0 - smoothstep(reach - pixel * 0.6, reach + pixel * 0.6, edge);
     base = mix(base, ${glslVec3(L.chipColor)}, chip * 0.7);
     metal = mix(metal, 0.6, chip);
@@ -959,15 +617,11 @@ vec3 shadeHero(int material, float toneIn, float edge, vec3 p, vec3 n, vec3 shad
   float line = 1.0 - smoothstep(${g(L.edgeWidth * 0.4)}, ${g(L.edgeWidth)} + pixel, edge);
   vec3 lit = shadeFacet(shade, base, gloss, 0.0, identity, 0.0, 0.0, vec3(0.0), 0.0);
   float keyLight = 1.0 - (1.0 - key) * ${g(L.shadow)};
-  open = pow(open, contact);
   float up = world.z * 0.5 + 0.5;
   float rimward = max(dot(world, ${glslVec3(L.rimDirection)}), 0.0);
-  float warmDot = dot(world, warm.xyz);
-  float warmward = max(warmDot, 0.0);
+  float warmward = max(dot(world, ${glslVec3(L.warmDirection)}), 0.0);
   float facing = max(dot(world, view), 0.0);
   float away = 1.0 - facing;
-  float warmEdge = smoothstep(-0.3, 0.4, warmDot) * (pow(away, 2.5) + line * 0.8) + warmward * ${g(L.warmWash)};
-  float warmNear = 0.3 + 0.7 * smoothstep(-0.6, 0.9, dot(at, warm.xyz));
   float grazing = away * away * away * away;
   vec3 mirror = 2.0 * facing * world - view;
   float mirrored = open * (0.35 + 0.65 * keyLight);
@@ -976,17 +630,14 @@ vec3 shadeHero(int material, float toneIn, float edge, vec3 p, vec3 n, vec3 shad
   vec3 fill = base * mix(${glslVec3(L.ground)}, ${glslVec3(L.sky)}, up) + ambient;
   vec3 reflectance = mix(vec3(0.045), base * 1.15, metal);
   vec3 fresnel = reflectance + (1.0 - reflectance) * grazing * (1.0 - rough) * 0.8;
-  vec3 marks = material == ${HERO.deck} ? deckLines(p.xy, pixel, deck) * open * (0.45 + 0.55 * key) : vec3(0.0);
-  return marks + keyed * (1.0 - 0.35 * metal) * mood.x
-    + fill * open * mood.y
-    + base * ${glslVec3(L.rimColor)} * rimward * ${g(L.rimDiffuse)} * open * mood.z
-    + ${glslVec3(L.rimColor)} * rimward * away * away * away * ${g(L.rimEdge)} * open * mood.z
-    + base * ${glslVec3(L.warmColor)} * warmward * ${g(L.warmGain)} * open * under.w
-    + (base * 0.6 + 0.14) * ${glslVec3(L.warmColor)} * warmEdge * warmNear * open * warm.w
-    + (base + 0.03) * under.rgb * padRing(at, world) * (0.35 + 0.65 * open)
-    + bay(mirror, rough) * fresnel * mirrored * mood.w
-    + (base * 0.6 + 0.08) * line * ${g(L.edgeGain)} * open * (0.4 + 0.6 * keyLight) * mood.x
+  vec3 marks = material == ${HERO.deck} ? deckLines(p.xy, pixel, deck) : vec3(0.0);
+  return marks + keyed * (1.0 - 0.35 * metal)
+    + fill * open
+    + base * ${glslVec3(L.rimColor)} * rimward * ${g(L.rimDiffuse)} * open
+    + ${glslVec3(L.rimColor)} * rimward * away * away * away * ${g(L.rimEdge)} * open
+    + base * ${glslVec3(L.warmColor)} * warmward * ${g(L.warmGain)} * open
+    + bay(mirror, rough) * fresnel * mirrored
+    + (base * 0.6 + 0.08) * line * ${g(L.edgeGain)} * open * (0.4 + 0.6 * keyLight)
     + identity * highlight * (${g(L.highlightFill)} + ${g(L.highlightEdge)} * (away * away + line * 0.5))
-    + ${glslVec3(L.flashColor)} * flash
-    + (material == ${HERO.glass} ? cabin(p, sight) * (1.0 - fresnel) : vec3(0.0));
+    + ${glslVec3(L.flashColor)} * flash;
 }`;

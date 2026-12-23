@@ -644,7 +644,17 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 0.75rem 1.5rem;
+    position: relative;
     z-index: 2;
+  }
+  /* The bay's shadow under the bar: its words read over the brightest hull or deck lettering. */
+  .hangar-bar::before {
+    content: '';
+    position: absolute;
+    inset: -1.5rem -2rem -2.2rem;
+    z-index: -1;
+    background: linear-gradient(180deg, rgb(2 5 14 / 94%) 45%, rgb(2 5 14 / 62%) 72%, transparent);
+    pointer-events: none;
   }
   .hangar-title {
     display: grid;
@@ -1218,7 +1228,8 @@
       overflow: hidden;
     }
     /* Named areas are a desktop grid: here every row is placed in order. */
-    .hangar-stage::after {
+    .hangar-stage::after,
+    .hangar-bar::before {
       content: none;
     }
     /* The tabs and Close share one row; the name and note take a line under them. */

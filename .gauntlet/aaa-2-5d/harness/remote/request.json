@@ -1,15 +1,24 @@
 {
-  "kind": "run",
+  "kind": "capture",
   "jobs": [
     {
-      "id": "command",
+      "id": "phone-hud-rescue",
+      "profile": "phone",
+      "scenario": "hud-rescue",
       "runner": "macos-15",
-      "minutes": 60
+      "minutes": 15
+    },
+    {
+      "id": "phone-hud-downed",
+      "profile": "phone",
+      "scenario": "hud-downed",
+      "runner": "macos-15",
+      "minutes": 15
     }
   ],
-  "collect": "times",
-  "command": "node \"$HARNESS_DIR/frame-times.mjs\" --new . --old \"$BESIDE_DIR\" --out times --cases phone-perf,phone-smash-crew",
-  "askedAt": 1798064689666,
-  "target": "81cd06dc6b0716776de7e5f6033eddafe37c6983 with uncommitted edits",
-  "beside": "81cd06dc6b0716776de7e5f6033eddafe37c6983"
+  "stackArgs": [],
+  "captureArgs": [],
+  "drawCrew": false,
+  "askedAt": 1798064791876,
+  "target": "da829922a8b4970a00fce63ad317eafbee49ae50"
 }

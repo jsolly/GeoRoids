@@ -16,6 +16,11 @@ if [[ "$(uname -s)" == Darwin ]]; then
   # A fresh runner is still indexing its disk and finishing its own start: both take cores.
   sudo mdutil -a -i off >/dev/null 2>&1
   pgrep -f 'provjobd|mdworker|mdbulkimport|mds' | xargs sudo renice -n 20 -p >/dev/null 2>&1
+  # The `screen` recorder films a window, so the whole window has to fit on the screen.
+  MAC_TOOLS="$(mktemp -d)"
+  export MAC_TOOLS
+  swiftc -O "$here/screen-film.swift" -o "$MAC_TOOLS/screen-film" || exit 1
+  swift "$here/display.swift" 1920 1080
   sleep "${SETTLE_S:-30}"
 fi
 failed=0

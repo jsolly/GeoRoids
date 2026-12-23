@@ -285,6 +285,7 @@ async function main() {
       report.gameTimes = gameTimes(measured.game);
       report.gpu = measured.game.renderer;
     }
+    await recorder?.hold?.(page);
     writeFileSync(join(out, 'frames.json'), JSON.stringify(measured.frames.frames));
     if (trace) {
       report.trace = await stopTrace(trace, session.browser, measured.frames.frames.length, out);

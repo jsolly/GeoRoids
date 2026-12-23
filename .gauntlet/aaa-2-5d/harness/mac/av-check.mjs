@@ -99,6 +99,7 @@ await recorder.start(page, {
   ...{ size: PROFILES.desktop.video, bitrate: 20e6, clipS: 10, dir: out },
 });
 await sleep(numArg(options.seconds, 12) * 1000);
+await recorder.hold?.(page);
 const film = await recorder.stop(page, out);
 await browser.close();
 const clip = join(out, 'av-check.mp4');
@@ -115,4 +116,4 @@ const gaps = flashes(clip)
 report.soundAfterPictureMs = gaps;
 report.median = gaps[Math.floor(gaps.length / 2)];
 report.pictures = countPictures(clip);
-process.stdout.write(`AV ${JSON.stringify(report)}\n`);
+process.stdout.write(`AV ${options.recorder ?? 'memory'} ${JSON.stringify(report)}\n`);

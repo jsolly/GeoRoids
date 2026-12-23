@@ -5,6 +5,7 @@
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { run } from '../util.mjs';
+import { slotPictures } from './slots.mjs';
 
 /**
  * Runs in a worker of the page. Copies each picture into the ring and every sound sample into a
@@ -82,19 +83,6 @@ function filmWorker() {
     reader.cancel().catch(() => undefined);
   }
 
-  /** The sub-slot shift (µs) that leaves the fewest pictures sharing a slot. */
-  function choosePhase(times) {
-    let best = { phase: 0, filled: 0 };
-    for (let step = 0; step < 16; step++) {
-      const phase = ((step / 16) * 1e6) / FPS;
-      const filled = new Set(times.map((time) => Math.round(((time + phase) * FPS) / 1e6))).size;
-      if (filled > best.filled) {
-        best = { phase, filled };
-      }
-    }
-    return best.phase;
-  }
-
   /**
    * Every sample at its own time. A new sound stream opens with a chunk or two on some older
    * clock, then delivers a second of backlog, so time counts from where the clock last jumped
@@ -132,13 +120,10 @@ function filmWorker() {
     const pictures = ring.filter(({ time }) => time >= 0).sort((a, b) => a.time - b.time);
     const last = pictures.at(-1).time;
     const kept = pictures.filter(({ time }) => time >= last - clipS * 1e6);
-    const phase = choosePhase(kept.map(({ time }) => time));
-    const slotOf = (time) => Math.round(((time + phase) * FPS) / 1e6);
-    const first = slotOf(kept[0].time);
-    const slots = Array.from({ length: slotOf(last) - first + 1 }, () => null);
-    for (const picture of kept) {
-      slots[slotOf(picture.time) - first] = picture;
-    }
+    const { slots, start } = slotPictures(
+      kept.map(({ time }) => time),
+      FPS
+    );
     const chunks = [];
     let failed = null;
     const encoder = new VideoEncoder({
@@ -156,11 +141,11 @@ function filmWorker() {
       ...{ codec: 'avc1.640033', width: codedWidth, height: codedHeight, framerate: FPS },
       ...{ bitrate, hardwareAcceleration: 'prefer-software', avc: { format: 'annexb' } },
     });
-    let current = slots[0];
+    let current = kept[0];
     let repeated = 0;
-    for (const [index, picture] of slots.entries()) {
-      repeated += picture === null ? 1 : 0;
-      current = picture ?? current;
+    for (const [index, taken] of slots.entries()) {
+      repeated += taken < 0 ? 1 : 0;
+      current = kept[taken] ?? current;
       const frame = new VideoFrame(current.bytes, {
         ...{ format, codedWidth, codedHeight, colorSpace, layout: current.planes },
         ...{ timestamp: (index * 1e6) / FPS, duration: 1e6 / FPS },
@@ -177,7 +162,7 @@ function filmWorker() {
     await encoder.flush();
     return {
       picture: new Blob(chunks),
-      startEpoch: ((first * 1e6) / FPS - phase + pictureLag) / 1000,
+      startEpoch: (start + pictureLag) / 1000,
       slots: slots.length,
       repeated,
       pictures: kept.length,
@@ -185,16 +170,19 @@ function filmWorker() {
   }
 
   self.addEventListener('message', async ({ data }) => {
-    if (data.pictures) {
+    if (data.pictures || data.sound) {
       Promise.all([
-        takePictures(data.pictures, data.slots),
+        ...(data.pictures ? [takePictures(data.pictures, data.slots)] : []),
         ...(data.sound ? [takeSound(data.sound)] : []),
       ]).catch((error) => self.postMessage({ error: String(error) }));
       return;
     }
     running = false;
+    if (data.hold) {
+      return;
+    }
     try {
-      const film = await encode(data.clipS, data.bitrate);
+      const film = layout ? await encode(data.clipS, data.bitrate) : { picture: new Blob([]) };
       const track = sound.length > 0 ? layOutSound() : null;
       self.postMessage({
         ...film,
@@ -202,7 +190,7 @@ function filmWorker() {
         soundEpoch: track?.startEpoch ?? null,
         sampleRate: track?.sampleRate ?? null,
         soundGaps: { droppedChunks: track?.dropped, missingMs: track?.missingMs },
-        copies: { taken, meanMs: copyMs / taken, format: layout.format },
+        copies: { taken, meanMs: copyMs / taken, format: layout?.format },
       });
     } catch (error) {
       self.postMessage({ error: String(error?.stack ?? error) });
@@ -210,15 +198,18 @@ function filmWorker() {
   });
 }
 
-/** Runs in the page. */
-async function start({ source, width, height, slots }) {
-  const stream = await navigator.mediaDevices.getDisplayMedia({
-    video: { width, height, frameRate: 60, cursor: 'never' },
-    audio: false,
-    preferCurrentTab: true,
-    selfBrowserSurface: 'include',
-  });
-  const [track] = stream.getVideoTracks();
+/** Runs in the page: film its own tab, or only listen to the harness's audio tap. */
+async function start({ source, tab, slots }) {
+  let track = null;
+  if (tab) {
+    const stream = await navigator.mediaDevices.getDisplayMedia({
+      video: { ...tab, frameRate: 60, cursor: 'never' },
+      audio: false,
+      preferCurrentTab: true,
+      selfBrowserSurface: 'include',
+    });
+    track = stream.getVideoTracks()[0];
+  }
   const soundTrack = (window.__harnessAudio?.recordings ?? [])
     .flatMap((recording) => recording.recorder.stream.getAudioTracks())
     .at(-1)
@@ -232,12 +223,14 @@ async function start({ source, width, height, slots }) {
     film.error = data.error ?? film.error;
   });
   window.__film = film;
-  const pictures = new MediaStreamTrackProcessor({ track, maxBufferSize: 8 }).readable;
+  const pictures = track
+    ? new MediaStreamTrackProcessor({ track, maxBufferSize: 8 }).readable
+    : null;
   const sound = soundTrack
     ? new MediaStreamTrackProcessor({ track: soundTrack, maxBufferSize: 100 }).readable
     : null;
   worker.postMessage({ pictures, sound, slots }, [pictures, sound].filter(Boolean));
-  return { settings: track.getSettings(), sound: soundTrack !== undefined };
+  return { settings: track?.getSettings() ?? null, sound: soundTrack !== undefined };
 }
 
 /** Runs in the page: stop taking pictures, encode what the ring holds. */
@@ -254,8 +247,8 @@ async function stop({ clipS, bitrate }) {
   film.worker.postMessage({ clipS, bitrate });
   film.done = await answer;
   const { picture, sound, ...about } = film.done;
-  about.delivered = film.track.stats?.toJSON?.() ?? null;
-  film.track.stop();
+  about.delivered = film.track?.stats?.toJSON?.() ?? null;
+  film.track?.stop();
   return { ...about, pictureBytes: picture.size, soundBytes: sound.size };
 }
 
@@ -274,38 +267,60 @@ async function pull(page, part, bytes) {
   return Buffer.concat(parts);
 }
 
+/**
+ * How much sooner the audio tap hears a click than each recorder sees the flash drawn with it,
+ * from av-check.mjs on macos-15. The sound is moved later by this much.
+ */
+const SOUND_LEAD_MS = { memory: 44, screen: 0, 'screen-old': 0 };
+
+/** One constant 60 fps film: the encoded pictures, and the sound from the moment they start. */
+export async function muxFilm(page, dir, recorder, { startEpoch, soundEpoch, sampleRate, soundBytes }) {
+  const file = join(dir, 'raw.mov');
+  const sound = join(dir, 'sound.f32');
+  const input = ['-y', '-v', 'error', '-r', '60', '-f', 'h264', '-i', join(dir, 'picture.h264')];
+  if (soundBytes > 0) {
+    writeFileSync(sound, await pull(page, 'sound', soundBytes));
+    const from = (startEpoch - soundEpoch - SOUND_LEAD_MS[recorder]) / 1000;
+    input.push(
+      ...['-ss', Math.max(0, from).toFixed(4)],
+      ...['-f', 'f32le', '-ar', String(sampleRate), '-ac', '2', '-i', sound]
+    );
+  }
+  run('ffmpeg', [
+    ...[...input, '-c:v', 'copy', '-c:a', 'pcm_s16le', '-shortest'],
+    // The raw stream carries no times of its own: one picture every 1/60 s.
+    ...['-bsf:v', 'setts=ts=N/(60*TB):duration=1/(60*TB)', file],
+  ]);
+  return file;
+}
+
+/** The worker's side of a film: `tab` is the picture size, or null to take the sound alone. */
+export function startWorker(page, { tab, clipS }) {
+  return page.evaluate(start, {
+    tab,
+    source: `${slotPictures}(${filmWorker})()`,
+    slots: Math.ceil((clipS + 0.5) * 62),
+  });
+}
+
+export const holdWorker = (page) =>
+  page.evaluate(() => window.__film.worker.postMessage({ hold: true }));
+
+export const stopWorker = (page, options) => page.evaluate(stop, options);
+
 export function memoryRecorder() {
   let clipS = 8;
   let bitrate = 0;
   return {
-    async start(page, options) {
+    start(page, options) {
       ({ clipS, bitrate } = options);
-      return await page.evaluate(start, {
-        ...options.size,
-        source: `(${filmWorker})()`,
-        slots: Math.ceil((clipS + 0.5) * 62),
-      });
+      return startWorker(page, { tab: options.size, clipS });
     },
+    hold: holdWorker,
     async stop(page, dir) {
-      const { pictureBytes, soundBytes, ...about } = await page.evaluate(stop, { clipS, bitrate });
-      const picture = join(dir, 'picture.h264');
-      writeFileSync(picture, await pull(page, 'picture', pictureBytes));
-      const file = join(dir, 'raw.mov');
-      const sound = join(dir, 'sound.f32');
-      const input = ['-y', '-v', 'error', '-r', '60', '-f', 'h264', '-i', picture];
-      if (soundBytes > 0) {
-        writeFileSync(sound, await pull(page, 'sound', soundBytes));
-        input.push(
-          ...['-ss', Math.max(0, (about.startEpoch - about.soundEpoch) / 1000).toFixed(4)],
-          ...['-f', 'f32le', '-ar', String(about.sampleRate), '-ac', '2', '-i', sound]
-        );
-      }
-      run('ffmpeg', [
-        ...[...input, '-c:v', 'copy', '-c:a', 'pcm_s16le', '-shortest'],
-        // The raw stream carries no times of its own: one picture every 1/60 s.
-        ...['-bsf:v', 'setts=ts=N/(60*TB):duration=1/(60*TB)', file],
-      ]);
-      return { ...about, file };
+      const { pictureBytes, ...about } = await stopWorker(page, { clipS, bitrate });
+      writeFileSync(join(dir, 'picture.h264'), await pull(page, 'picture', pictureBytes));
+      return { ...about, file: await muxFilm(page, dir, 'memory', about) };
     },
   };
 }

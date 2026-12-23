@@ -104,9 +104,19 @@ function hopContourRelative(player: Player, kind: 'left' | 'right' | 'reverse'):
   return hopped;
 }
 
-/** Explicit lock controls discard steering that predates the new flight mode. */
+/**
+ * Every Contour Lock control (Shift, a right-click, the phone's Lock pad) ends here. One that can
+ * catch a contour lets a new pilot's parked ship go and locks on; one that cannot leaves it parked.
+ * Locking and releasing both discard steering that predates the new flight mode.
+ */
 export function togglePlayerContourLock(player: Player): boolean {
   const wasLocked = player.ship.contourLocked;
+  if (!wasLocked) {
+    if (player.ship.contourLockObstacle() !== null) {
+      return false;
+    }
+    takeControls();
+  }
   const active = player.ship.toggleContourLock();
   if (wasLocked !== active) {
     controlSources.pointerHeading = null;
@@ -315,7 +325,6 @@ export function keyUp(ev: KeyboardEvent, player: Player): void {
     const alone = loneShift;
     loneShift = false;
     if (alone && isLaunchHoldOn() && player.ship.health > 0 && !player.ship.exploding) {
-      takeControls();
       togglePlayerContourLock(player);
     }
     return;

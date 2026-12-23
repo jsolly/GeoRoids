@@ -48,7 +48,7 @@ export function valueFont(px: number, weight = 600): string {
 type Spaced = CanvasRenderingContext2D & { letterSpacing?: string };
 
 /** Track text out where the browser supports it; other contexts draw it untracked. */
-export function setTracking(ctx: CanvasRenderingContext2D, em: number): void {
+function setTracking(ctx: CanvasRenderingContext2D, em: number): void {
   const spaced = ctx as Spaced;
   if ('letterSpacing' in spaced) {
     spaced.letterSpacing = em === 0 ? '0px' : `${em}em`;
@@ -60,6 +60,11 @@ export interface HudRect {
   y: number;
   width: number;
   height: number;
+}
+
+/** Glass a ship can fly behind: a slab, or the disc that fills the rect when it is round. */
+export interface HudCover extends HudRect {
+  round?: boolean;
 }
 
 /** An octagonal slab with the top-left and bottom-right corners cut, like a faceted plate. */
@@ -133,7 +138,7 @@ const GLINT_MS = 7200;
 const GLINT_SHARE = 0.32;
 
 /** Share of a slab's body that clears away when a threat passes under it. */
-const CLEARED_BODY = 0.78;
+const CLEARED_BODY = 0.6;
 
 /**
  * Paints one lit HUD slab: drop shadow, a glass body lit from the upper left, a bright bevel on
@@ -147,14 +152,16 @@ export function paintPanel(ctx: CanvasRenderingContext2D, rect: HudRect, options
   const opacity = (options.opacity ?? 0.84) * solid;
 
   ctx.save();
+  // A slab sliding in or out fades as one piece.
+  const presence = ctx.globalAlpha;
   // Short shadow down and right, away from the key light.
   chamferPath(ctx, x + 3, y + 4, w, h, cut);
-  ctx.globalAlpha = solid;
+  ctx.globalAlpha = presence * solid;
   ctx.fillStyle = 'rgba(0, 0, 6, 0.42)';
   ctx.fill();
 
   chamferPath(ctx, x, y, w, h, cut);
-  ctx.globalAlpha = opacity;
+  ctx.globalAlpha = presence * opacity;
   ctx.fillStyle = cachedGradient(ctx, `body:${x}:${y}:${w}:${h}`, () => {
     const gradient = ctx.createLinearGradient(x, y, x + w * 0.35, y + h);
     gradient.addColorStop(0, HUD_INK.bodyTop);
@@ -163,11 +170,11 @@ export function paintPanel(ctx: CanvasRenderingContext2D, rect: HudRect, options
   });
   ctx.fill();
   if (alert > 0 && options.alertBody !== false) {
-    ctx.globalAlpha = alert * 0.28;
+    ctx.globalAlpha = presence * alert * 0.28;
     ctx.fillStyle = HUD_INK.danger;
     ctx.fill();
   }
-  ctx.globalAlpha = 1;
+  ctx.globalAlpha = presence;
 
   // A soft sheen across the upper third, the glass catching the key light.
   ctx.save();
@@ -291,6 +298,7 @@ export function segmentedBar(
   const pulse = options.pulse ?? 0;
   const flash = options.flash ?? 0;
   ctx.save();
+  const presence = ctx.globalAlpha;
   for (let index = 0; index < segments; index++) {
     const cx = x + index * (cell + gap);
     const amount = Math.max(0, Math.min(1, fill - index));
@@ -306,7 +314,7 @@ export function segmentedBar(
     if (amount <= 0) {
       continue;
     }
-    ctx.globalAlpha = 1 - pulse * 0.45;
+    ctx.globalAlpha = presence * (1 - pulse * 0.45);
     ctx.fillStyle = ink;
     ctx.fillRect(cx, y, cell * amount, h);
     // Lit top edge and shaded foot.
@@ -315,11 +323,11 @@ export function segmentedBar(
     ctx.fillStyle = 'rgba(0, 0, 10, 0.32)';
     ctx.fillRect(cx, y + h - Math.max(1, h * 0.25), cell * amount, Math.max(1, h * 0.25));
     if (flash > 0) {
-      ctx.globalAlpha = flash;
+      ctx.globalAlpha = presence * flash;
       ctx.fillStyle = '#FFFFFF';
       ctx.fillRect(cx, y, cell * amount, h);
     }
-    ctx.globalAlpha = 1;
+    ctx.globalAlpha = presence;
   }
   ctx.restore();
 }
@@ -429,6 +437,27 @@ export function drawFloatingValue(
   ctx.fillText(text, x, y, maxWidth);
 }
 
+/** Words over the playfield with a dark keyline, centered on a point: legible over rock and flame. */
+export function drawKeylined(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  x: number,
+  y: number,
+  px: number,
+  ink: string,
+  weight = 900
+): void {
+  ctx.font = valueFont(px, weight);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = Math.max(3.5, px * 0.24);
+  ctx.strokeStyle = 'rgba(6, 4, 14, 0.9)';
+  ctx.strokeText(text, x, y);
+  ctx.fillStyle = ink;
+  ctx.fillText(text, x, y);
+}
+
 /** A short count: 18,000 reads 18k and 2,500 reads 2.5k so a chip stays one width. */
 export function shortCount(value: number): string {
   if (value < 1000) {
@@ -449,8 +478,9 @@ export function formatRange(distance: number): string {
   if (!Number.isFinite(distance) || distance < 0) {
     return '';
   }
-  if (distance < 1000) {
-    return `${Math.round(distance / 10) * 10} m`;
+  const metres = Math.round(distance / 10) * 10;
+  if (metres < 1000) {
+    return `${metres} m`;
   }
   return `${(distance / 1000).toFixed(distance < 10_000 ? 1 : 0)} km`;
 }

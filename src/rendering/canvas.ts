@@ -15,6 +15,7 @@ import { SatellitePickupManager } from '../entities/satellitePickup/SatellitePic
 import { drawSatellitePickups } from '../entities/satellitePickup/satellitePickupRenderer';
 import { drawHaulerHarpoonRelative, drawShipAtPosition } from '../entities/ship/shipRenderer';
 import { shouldDrawShipHull } from '../entities/ship/shipUtils';
+import { fallingMeteors, lastMeteorLanding } from '../network/meteorField';
 import { getWorldCampaign } from '../network/worldCampaign';
 import { getWorldExploration, getWorldRemains, worldFurnaces } from '../network/worldExploration';
 import { getContourBridges } from '../physics/terrain/contourBridgeSession';
@@ -25,6 +26,7 @@ import { drawBeltEncounters, getBeltRecovery } from './beltRenderer';
 import { drawCampaign } from './campaignRenderer';
 import { canvasManager } from './canvasSurface';
 import { drawCargoOffloads } from './cargoOffloadRenderer';
+import { collisionCourse, HEAVY_THREAT } from './collisionCourse';
 import { drawContourBridges } from './contourBridgeRenderer';
 import {
   drawContourLaserTicks,
@@ -91,6 +93,7 @@ export function presentRockImpacts(impacts: readonly ImpactEvent[]): void {
 /** Forget remembered health and explosions when the game session ends. */
 export function resetWorldScene(): void {
   sceneBuilder.reset();
+  collisionCourse.reset();
   resetHud();
   clearAsteroidLatches();
   lastSceneAt = null;
@@ -132,6 +135,8 @@ function presentWorldScene(
     roids,
     loot,
     pickups: satellitePickups,
+    meteors: fallingMeteors(),
+    threats: collisionCourse.threats(),
     contourFocus:
       navigationTarget === null
         ? null
@@ -148,7 +153,18 @@ function presentWorldScene(
     if (ship.health > 0 && !ship.exploding) {
       playHullDamage(ship.health / Math.max(1, ship.maxHealth), now);
     }
-    camera.shake(Math.min(14, 1.5 + events.localDamage * 0.5), 260);
+    if (events.localDamage >= HEAVY_THREAT * 0.8) {
+      // A crash stops the frame, then throws it the way the blow went.
+      const landing = lastMeteorLanding();
+      const fresh = now - landing.at < 250;
+      const dx = fresh ? ship.position.x - landing.x : 0;
+      const dy = fresh ? ship.position.y - landing.y : 0;
+      const away = Math.hypot(dx, dy) || 1;
+      camera.hitStop(75);
+      camera.shake(17, 420, dx / away, dy / away);
+    } else {
+      camera.shake(Math.min(14, 1.5 + events.localDamage * 0.5), 260);
+    }
   }
   if (events.rockBreaks > 0) {
     camera.shake(3, 160);
@@ -254,6 +270,7 @@ export function drawGame(currPlayer: Player, currRoidBelt: RoidBelt, allPlayers:
   const roids = currRoidBelt.getRoids();
   const loot = LootField.getInstance().getAll();
   const satellitePickups = SatellitePickupManager.getInstance().getAll();
+  collisionCourse.observe(currPlayer, roids, now);
   const localId = currPlayer.id;
   const navigable = !currShip.exploding && currShip.health > 0 && !currShip.furnaceTransit;
   // Resolve against the genuine flight viewport, before world painters enlarge it for Scan.

@@ -267,8 +267,8 @@ const MATERIAL_LOOK = {
   beaconWhite: 0.35,
   beaconGain: 3.2,
   /** An empty cargo cell: a crew-tinted steel hatch, darker than the frames round it. */
-  cargoTint: [0.16, 0.18, 0.22] as Rgb,
-  cargoMix: 0.72,
+  cargoTint: [0.3, 0.33, 0.38] as Rgb,
+  cargoMix: 0.52,
   cargoTone: 0.8,
   cargoGloss: 0.9,
   /** Callsign enamel: the pilot's callsign color laid on as paint (`accentPaint` colors it). */
@@ -486,11 +486,11 @@ void fillCargoCell(float order, float fill, float lamp, inout vec3 base, inout f
   }
 }`;
 
-/** Crew hulls: teal for the local pilot, sky blue for teammates, bone for AI Workers, so no worker passes for a pilot. */
+/** Crew hulls: teal for the local pilot, sky blue for teammates, steel for AI Workers. */
 export const CREW_LOOK = {
   local: { identity: hexToRgb('#5EEAD4'), gloss: 0.95, albedo: 0.82 },
   teammate: { identity: hexToRgb('#7DD3FC'), gloss: 0.95, albedo: 0.96 },
-  worker: { identity: hexToRgb('#D2C6B0'), gloss: 0.8, albedo: 0.74 },
+  worker: { identity: hexToRgb('#AEBBCB'), gloss: 0.8, albedo: 0.74 },
 } as const;
 
 export type CrewRole = keyof typeof CREW_LOOK;

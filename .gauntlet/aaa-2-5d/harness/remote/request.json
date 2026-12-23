@@ -2,20 +2,13 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-desktop",
-      "case": "desktop",
+      "id": "command",
       "runner": "macos-15",
-      "minutes": 60
-    },
-    {
-      "id": "command-phone",
-      "case": "phone",
-      "runner": "macos-15",
-      "minutes": 60
+      "minutes": 40
     }
   ],
-  "collect": "sout",
-  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios mine,mine-damage,rock-field,hud-busy,tow-crew,deliver-crew,smash-crew,take-damage-crew",
-  "askedAt": 1798057621926,
-  "target": "456b713fd479d2cae9da408f9c2929a7071558ac"
+  "collect": "diag",
+  "command": "node \"$HARNESS_DIR/diag.mjs\"",
+  "askedAt": 1798057630776,
+  "target": "af7cf0c05fe6ef57e41bad2cbc4eebfd50dd64cf"
 }

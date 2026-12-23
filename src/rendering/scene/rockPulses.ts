@@ -20,14 +20,14 @@ const ROCK_WOBBLE = {
   /** Share of the punch the body is knocked back by. */
   knock: 0.9,
   /** A pulse is forgotten after this long. */
-  lifeMs: 620,
-  /** Wobble cycle and its decay. */
-  periodMs: 150,
-  decayMs: 150,
+  lifeMs: 640,
+  /** Wobble cycle and its decay: a sharp shove, then about three swings ringing out. */
+  periodMs: 165,
+  decayMs: 170,
   /** Peak turn, press and scale punch of a full-strength hit on a reference-size rock. */
-  turn: 0.14,
-  squash: 0.1,
-  punch: 0.055,
+  turn: 0.15,
+  squash: 0.075,
+  punch: 0.06,
   /** Smaller rocks rock harder: amplitude scales by reference / radius, clamped. */
   referenceRadius: 30,
   minScale: 0.6,
@@ -53,6 +53,7 @@ interface Pulse {
   spin: number;
   strength: number;
   flash: number;
+  scorch: number;
 }
 
 interface RockBody {
@@ -65,9 +66,11 @@ interface RockBody {
 /** A rock's pose this frame; `hitX`/`hitY` is the rock-local unit direction of the last blow. */
 export interface RockPose {
   flash: number;
+  /** 0..1: the pit the blow burned, cooling. */
+  scorch: number;
   turn: number;
   squash: number;
-  /** 0..~0.06: the body is drawn this share smaller (a squash-and-recoil punch). */
+  /** 0..0.075: the body is drawn this share smaller (a squash-and-recoil punch). */
   punch: number;
   hitX: number;
   hitY: number;
@@ -88,7 +91,13 @@ export class RockPulses {
    * A blow landed on `rock` at world point `at` with 0..1 `strength`; it starts
    * on the next frame drawn. Returns the rock-local unit direction of the blow.
    */
-  strike(rock: RockBody, at: Position, strength = 1, flash = 1): { x: number; y: number } {
+  strike(
+    rock: RockBody,
+    at: Position,
+    strength = 1,
+    flash = 1,
+    scorch = 1
+  ): { x: number; y: number } {
     const dx = at.x - rock.position.x;
     const dy = at.y - rock.position.y;
     const length = Math.hypot(dx, dy);
@@ -111,6 +120,7 @@ export class RockPulses {
       spin: (this.pulseCount++ & 1) === 0 ? 1 : -1,
       strength: Math.min(1, Math.max(strength, carried)),
       flash: Math.min(1, Math.max(flash * strength, carried)),
+      scorch,
     };
     this.pulses.set(rock.id, pulse);
     return { x: pulse.hitX, y: pulse.hitY };
@@ -151,7 +161,7 @@ export class RockPulses {
         const dx = impact.x - rock.position.x;
         const dy = impact.y - rock.position.y;
         if (dx * dx + dy * dy <= reach * reach) {
-          this.strike(rock, impact, impact.strength, ROCK_WOBBLE.impactFlash);
+          this.strike(rock, impact, impact.strength, ROCK_WOBBLE.impactFlash, 0);
         }
       }
     }
@@ -169,6 +179,7 @@ export class RockPulses {
   /** Pose of `rock` at `nowMs`; `still` (reduced motion) keeps the flash and drops the wobble. */
   pose(rock: RockBody, nowMs: number, still: boolean, out: RockPose): RockPose {
     out.flash = 0;
+    out.scorch = 0;
     out.turn = 0;
     out.squash = 0;
     out.punch = 0;
@@ -187,6 +198,7 @@ export class RockPulses {
     out.hitX = pulse.hitX;
     out.hitY = pulse.hitY;
     out.flash = this.flashAt(pulse, nowMs);
+    out.scorch = pulse.scorch * Math.max(0, 1 - age / ROCK_LIGHT.scorchMs);
     if (still) {
       return out;
     }
@@ -199,8 +211,8 @@ export class RockPulses {
     // The blow turns the rock away from the struck side at once, then it rocks back and settles.
     out.turn = ROCK_WOBBLE.turn * envelope * Math.sin(phase + ROCK_WOBBLE.turnLead) * pulse.spin;
     const press = 0.5 + 0.5 * Math.cos(phase);
-    out.squash = Math.min(0.2, ROCK_WOBBLE.squash * envelope * press);
-    out.punch = Math.min(0.06, ROCK_WOBBLE.punch * envelope * press);
+    out.squash = Math.min(0.12, ROCK_WOBBLE.squash * envelope * press);
+    out.punch = Math.min(0.075, ROCK_WOBBLE.punch * envelope * press);
     // Knocked back from the blow by no more than the punch shrank it, so it stays in its hit circle.
     const knock = out.punch * ROCK_WOBBLE.knock;
     out.knockX = pulse.pushX * knock;

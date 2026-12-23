@@ -84,7 +84,7 @@ export function presentRockHit(
   roid: Parameters<SceneBuilder['queueRockHit']>[0],
   at: Position
 ): void {
-  sceneBuilder.queueRockHit(roid, at);
+  sceneBuilder.queueRockHit(roid, at, performance.now());
 }
 
 /** Physical contacts near this pilot: the rocks they touched flash and wobble. */

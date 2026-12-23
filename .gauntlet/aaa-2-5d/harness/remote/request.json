@@ -7,15 +7,15 @@
       "minutes": 15
     }
   ],
-  "port": 4500,
+  "port": 4470,
   "stackArgs": [],
-  "command": "'timeout' '560' 'node' 'scripts/hangar.mjs' 'desktop' 'engine-torch'",
+  "command": "'node' 'play2.mjs' 'desktop'",
   "askedAt": 1798037539720,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/critic-p16r4",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/critic-p3r4",
     "links": [
       [
-        "/home/user/wt-p16-hangar",
+        "/home/user/wt-p3-rocks",
         "."
       ],
       [
@@ -28,5 +28,5 @@
       ]
     ]
   },
-  "target": "0f8171519543233edd0fecdef795ddca1ecffaac"
+  "target": "7be856109b963a6e939aed6f6c6f3ba8bca23c9a"
 }

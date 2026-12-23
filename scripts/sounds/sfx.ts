@@ -459,6 +459,14 @@ function impactDebris(mineral: Mineral, variant: number): Stereo {
       const pebbles = crackle(span, 90, rng);
       filter(pebbles, 'bandpass', 1100, 1.5);
       mixStereo(bus, widen(shape(pebbles, fall), 1, seed + 1), 0.02, 1.2);
+      for (let k = 0; k < 9; k++) {
+        // Stones skipping to rest, each a dull knock of its own.
+        const knock = noise(0.06, rng);
+        filter(knock, 'bandpass', rng.range(500, 1500), 3);
+        shape(knock, strike(0.0005, rng.range(0.008, 0.02)));
+        const at = length * (k / 9) ** 1.4 + rng.range(0, 0.03);
+        place(bus, knock, at, 1.5 * Math.exp(-at / (length * 0.6)), rng.range(-0.85, 0.85));
+      }
       const dust = noise(span, rng, 'pink');
       filter(dust, 'lowpass', (t) => 300 + 2400 * Math.exp(-t * 3), 0.7);
       mixStereo(bus, widen(shape(dust, fall), 1, seed + 2), 0, 0.35);
@@ -466,10 +474,10 @@ function impactDebris(mineral: Mineral, variant: number): Stereo {
       for (let k = 0; k < 8; k++) {
         const f = rng.range(900, 3200);
         const clink = modes(
-          0.35,
+          0.6,
           [
-            { frequency: f, gain: 0.5, decay: 0.07 },
-            { frequency: f * 2.71, gain: 0.3, decay: 0.035 },
+            { frequency: f, gain: 0.5, decay: 0.16 },
+            { frequency: f * 2.71, gain: 0.3, decay: 0.08 },
           ],
           rng
         );
@@ -483,7 +491,7 @@ function impactDebris(mineral: Mineral, variant: number): Stereo {
     } else if (mineral === 'ice') {
       for (let k = 0; k < 14; k++) {
         const tick = oscillator(0.08, rng.range(2400, 7200), 'sine', rng.next());
-        shape(tick, strike(0.0003, rng.range(0.008, 0.025)));
+        shape(tick, strike(0.0003, rng.range(0.015, 0.06)));
         const at = length * (k / 14) ** 1.5 + rng.range(0, 0.015);
         place(bus, tick, at, 0.4 * Math.exp(-at / (length * 0.4)), rng.range(-0.9, 0.9));
       }

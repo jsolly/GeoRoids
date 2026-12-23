@@ -1,40 +1,24 @@
 {
-  "kind": "play",
+  "kind": "capture",
   "jobs": [
     {
-      "id": "play",
+      "id": "desktop-hud-busy",
+      "profile": "desktop",
+      "scenario": "hud-busy",
       "runner": "macos-15",
-      "minutes": 20
+      "minutes": 15
+    },
+    {
+      "id": "phone-hud-busy",
+      "profile": "phone",
+      "scenario": "hud-busy",
+      "runner": "macos-15",
+      "minutes": 15
     }
   ],
-  "port": null,
   "stackArgs": [],
-  "command": "'node' 'run.mjs' 'cmp3'",
-  "askedAt": 1798067587117,
-  "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/speed-draw/bench",
-    "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/speed-draw/bench",
-      "/tmp/claude-0/s/855914813762/scratchpad/speed-draw/bench/jobs-old",
-      "/tmp/claude-0/s/855914813762/scratchpad/speed-draw/bench/out",
-      "/tmp/claude-0/s/855914813762/scratchpad/speed-draw/bench/out/gold",
-      "/tmp/claude-0/s/855914813762/scratchpad/speed-draw/bench/out/shots1",
-      "/tmp/claude-0/s/855914813762/scratchpad/speed-draw/bench/out/wreck"
-    ],
-    "links": [
-      [
-        "/home/user/GeoRoids",
-        "."
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ]
-    ]
-  },
-  "target": "34b227de09d8339aa002f6d5c2201f934e9722a4"
+  "captureArgs": [],
+  "drawCrew": false,
+  "askedAt": 1798067599246,
+  "target": "da829922a8b4970a00fce63ad317eafbee49ae50"
 }

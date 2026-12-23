@@ -656,7 +656,13 @@ function cargoSpill(variant: number): Stereo {
     for (let piece = 0; piece < 9; piece++) {
       const fall = piece / 8;
       const knock = clampClank(rng, 1250 * tone * 2 ** (-1.5 * fall) * rng.range(0.94, 1.06));
-      place(bus, knock, at, 0.62 * (1 - 0.65 * fall), (piece % 2 === 0 ? -1 : 1) * (0.2 + 0.6 * fall));
+      place(
+        bus,
+        knock,
+        at,
+        0.62 * (1 - 0.65 * fall),
+        (piece % 2 === 0 ? -1 : 1) * (0.2 + 0.6 * fall)
+      );
       at += 0.045 + 0.055 * fall;
     }
     const gravel = debris(rng, 0.8, 240, 900, 3600, 0.24);

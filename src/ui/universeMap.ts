@@ -168,7 +168,9 @@ function accessibleLocations(assets: readonly MapAsset[]): string[] {
       : []),
     { name: `${RICOCHET_COURT.name} · bank-shot dueling`, position: RICOCHET_COURT.center },
     ...assets.map((asset) => ({
-      name: `${furnaceShortName(asset.id, asset.name)} (${asset.kind})`, position: asset.position })),
+      name: `${furnaceShortName(asset.id, asset.name)} (${asset.kind})`,
+      position: asset.position,
+    })),
     ...chartedNests().map((nest) => ({
       name: nest.cleared ? 'Cleared spider nest' : 'Spider nest · guarded resource',
       position: nest.position,

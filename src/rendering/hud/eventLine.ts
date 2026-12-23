@@ -86,11 +86,7 @@ export function drawEventLine(
   const top = rect.y - (1 - eased) * 10;
   ctx.globalAlpha = eased * shown;
   const beat = event.active ? 0.5 + 0.5 * Math.sin(now / 260) : 0;
-  paintPanel(
-    ctx,
-    { x, y: top, width, height },
-    { rim: ink, cut: height * 0.3 }
-  );
+  paintPanel(ctx, { x, y: top, width, height }, { rim: ink, cut: height * 0.3 });
   eventIcon(
     ctx,
     event.icon,

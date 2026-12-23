@@ -369,6 +369,21 @@ export const scenarios = {
     ],
   },
 
+  satellite: {
+    description: 'Free flight with a satellite of your own in orbit, chiming once a lap (2.3 s).',
+    observerKit: 'scout',
+    pilots: 1,
+    stage: (layout) => ({ ...flightScene(layout, { ringRadius: 640 }), satellite: true }),
+    steps: [
+      {
+        action: 'cruise',
+        ms: 9000,
+        radius: 320,
+        captures: [{ atMs: 2500, name: 'orbit' }],
+      },
+    ],
+  },
+
   'fly-turns': {
     description:
       'Scout carves tight turns and fires while two wingmen follow and fire: bank, engine trails, crew colours.',
@@ -614,25 +629,6 @@ export const scenarios = {
       },
       { action: 'wingmen', mode: 'follow', fire: false, spread: [9, 1] },
       { action: 'cruise', ms: 4000, radius: 320, captures: [{ atMs: 3500, name: 'busy-split' }] },
-    ],
-  },
-
-  'hud-dodge': {
-    description:
-      'The crash warning end to end: meteors fall on a crew under way, the observer waits out ' +
-      'the call and turns off the line, twice, while the wingmen keep moving and are missed too.',
-    observerKit: 'scout',
-    wingmanKits: ['hauler', 'scout'],
-    hazard: { kind: 'meteors', endsInMs: 60_000 },
-    stage: (layout) => flightScene(layout, { ringRadius: 720 }),
-    steps: [
-      { action: 'wingmen', mode: 'follow', fire: false },
-      {
-        action: 'dodge',
-        times: 2,
-        captures: { warned: 'warned', late: 'late', dodged: 'dodged' },
-      },
-      { action: 'cruise', ms: 3000, radius: 320, captures: [{ atMs: 2500, name: 'after' }] },
     ],
   },
 

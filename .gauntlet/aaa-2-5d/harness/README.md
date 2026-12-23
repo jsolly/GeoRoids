@@ -740,7 +740,11 @@ player's computer.
   and flown by the harness as in every capture. Nobody sees them, so they draw
   nothing and run at half the frame rate. The report says how often each fired.
 - Read "page work a frame" first: it moves even while every frame still fits in
-  16.7 ms. Slower work on the graphics card shows only once frames come late.
+  16.7 ms, and it is the steadiest row. On 2026-12-23 a copy that wasted 8 ms a
+  frame was called worse in both cases by this row alone (+8.6 and +6.3 ms), and
+  a build against itself showed no difference. Expect to miss less than about 4 ms.
+- Slower work on the graphics card shows only once frames come late, and those rows
+  swing widely from take to take.
 - It refuses to run without a graphics card, and exits 1 if any take failed. A
   difference is not a failure.
 - Now and then two equal builds will still seem to differ (about 1 case in 90, in

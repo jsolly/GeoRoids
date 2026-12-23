@@ -31,6 +31,8 @@ function inMarkerView(x: number, y: number, viewport: { width: number; height: n
 const HULL_OFF_SCREEN = 0.8;
 /** A hull this deep under a panel, in shares of its radius, is out of sight. */
 const HULL_UNDER_PANEL = 0.4;
+/** Half the gap between stacked panels: a hull that only shows through it is out of sight too. */
+const PANEL_GAP = 5;
 
 /**
  * Why a crewmate's hull cannot be seen: it is past the screen's edge, or under a panel (the
@@ -49,7 +51,7 @@ export function partnerHidden(
   if (x < -past || y < -past || x > viewport.width + past || y > viewport.height + past) {
     return 'off-screen';
   }
-  return panelCovering(x, y, -hull * HULL_UNDER_PANEL, panels);
+  return panelCovering(x, y, PANEL_GAP - hull * HULL_UNDER_PANEL, panels);
 }
 
 /** Where the ray from the ship toward an off-screen point leaves the inset screen rectangle. */

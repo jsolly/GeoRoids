@@ -449,8 +449,9 @@ export function formatRange(distance: number): string {
   if (!Number.isFinite(distance) || distance < 0) {
     return '';
   }
-  if (distance < 1000) {
-    return `${Math.round(distance / 10) * 10} m`;
+  const metres = Math.round(distance / 10) * 10;
+  if (metres < 1000) {
+    return `${metres} m`;
   }
   return `${(distance / 1000).toFixed(distance < 10_000 ? 1 : 0)} km`;
 }

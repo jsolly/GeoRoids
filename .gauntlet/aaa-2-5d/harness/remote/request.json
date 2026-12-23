@@ -2,11 +2,11 @@
   "kind": "capture",
   "jobs": [
     {
-      "id": "phone-deliver",
-      "profile": "phone",
+      "id": "desktop-deliver",
+      "profile": "desktop",
       "scenario": "deliver",
       "runner": "ubuntu-24.04",
-      "minutes": 1
+      "minutes": 15
     }
   ],
   "stackArgs": [],

@@ -1,16 +1,16 @@
 {
-  "kind": "run",
+  "kind": "capture",
   "jobs": [
     {
-      "id": "command",
+      "id": "desktop-mine-damage",
+      "profile": "desktop",
+      "scenario": "mine-damage",
       "runner": "macos-15",
-      "minutes": 50
+      "minutes": 15
     }
   ],
-  "stack": false,
   "stackArgs": [],
-  "collect": "times",
-  "command": "node \"$HARNESS_DIR/frame-times.mjs\" --new . --old \"$BESIDE_DIR\" --out times",
-  "target": "c813dff9d87b05da17bd0a4b145409c82dbe983e with uncommitted edits",
-  "beside": "c813dff9d87b05da17bd0a4b145409c82dbe983e"
+  "captureArgs": [],
+  "drawCrew": false,
+  "target": "f7d1bd528183bb1c29aad082bc8cc90a25303b4c"
 }

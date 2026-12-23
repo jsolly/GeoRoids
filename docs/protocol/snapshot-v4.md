@@ -91,18 +91,6 @@ tool that started the recharge sets both (`startAbilityRecharge` in
 alone, so a meter divides one by the other and never asks which tool is equipped
 now.
 
-Every `useAbility`, `setHaulerUtility` and `setScoutUtility` carries a
-`toolSequence`: 1, 2, 3 on each joined socket. The pilot's row names the last one
-the server read as `toolAck` (0 after a join), whether the command did anything or
-was refused. The browser starts a Scout tool's recharge the moment it is used, so a
-row that names an older command than its last was sent before the server heard it,
-and the browser leaves its tool timers alone (`src/network/services/ToolReconciliation.ts`).
-Every later row is authority: a refused shot gives the tool back with the first one.
-The browser reads a row's timers as they will stand at the tick its next command is
-read, and keeps its own count while the two agree within three frames, so a meter
-does not step back when the answer lands. `tests/game/tools.test.ts` plays this at
-80 ms each way.
-
 A pilot's own row carries `playerMotion: {epoch, mode, ack, anchor?, kick?}`.
 `kick` is the running total `{count, x, y}` of the velocity kicks the server
 gave that hull in the current epoch (a hull bump or a surge ring); the browser

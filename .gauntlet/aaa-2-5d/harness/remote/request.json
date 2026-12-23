@@ -3,31 +3,26 @@
   "jobs": [
     {
       "id": "play",
-      "runner": "ubuntu-24.04",
+      "runner": "macos-15",
       "minutes": 15
     }
   ],
-  "port": 4460,
+  "port": 4470,
   "stackArgs": [],
-  "command": "'bash' 'pass2.sh'",
-  "askedAt": 1798053511839,
+  "command": "'node' 'live.mjs' 'desktop'",
+  "askedAt": 1798053664591,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p2r5c",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/join-r5/liveit",
     "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/p2r5c",
-      "/tmp/claude-0/s/855914813762/scratchpad/p2r5c/bounds-gl",
-      "/tmp/claude-0/s/855914813762/scratchpad/p2r5c/f1",
-      "/tmp/claude-0/s/855914813762/scratchpad/p2r5c/f2",
-      "/tmp/claude-0/s/855914813762/scratchpad/p2r5c/tool",
-      "/tmp/claude-0/s/855914813762/scratchpad/p2r5/tool"
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r5/liveit"
     ],
     "links": [
       [
-        "/home/user/wt-p2-ships",
+        "/home/user/wt-join-r5",
         "."
       ],
       [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        "/home/user/wt-remote-play/.gauntlet/aaa-2-5d/harness",
         ".gauntlet/aaa-2-5d/harness"
       ],
       [
@@ -36,5 +31,5 @@
       ]
     ]
   },
-  "target": "b5b20b3d2a1e7d1f36399c7d1481e9d6588eb23e"
+  "target": "99ed03e3a0950536be9628bcc73e7ce7491ec6fe with uncommitted edits"
 }

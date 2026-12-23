@@ -4,7 +4,7 @@
 //     [--profile desktop|phone] [--recorder memory|tab|canvas|playwright|jpeg|none] [--clip-s 8]
 //     [--render-dpr 2] [--mbps 40] [--scale 2] [--pilots N] [--crew blind|small|usual]
 //     [--flags 'chromium-flag another=1'] [--crew-flags '...'] [--one-browser] [--same-rank]
-//     [--headless] [--stamp] [--trace]
+//     [--crew-hz 30] [--headless] [--stamp] [--trace]
 //
 // Needs a running stack (stack.mjs). Writes clip.mp4 (the last --clip-s seconds, up to 1.5 s
 // after the scene's end), a still per named moment and report.json: frame times while filming,
@@ -48,13 +48,23 @@ function paintNothing() {
   ]);
 }
 
+/**
+ * Runs in a wingman's page before the game: its frames come from a timer, not the display, so a
+ * page nobody sees thinks 30 times a second instead of 60.
+ */
+function thinkSlowly(hz) {
+  window.requestAnimationFrame = (callback) =>
+    setTimeout(() => callback(performance.now()), 1000 / hz);
+  window.cancelAnimationFrame = (handle) => clearTimeout(handle);
+}
+
 /** The smallest page that still gets the desktop layout: the crew only has to fly. */
 const SMALL_WINGMAN = {
   ...PROFILES.wingman,
   context: { viewport: { width: 640, height: 440 }, deviceScaleFactor: 0.5 },
 };
 const CREWS = {
-  blind: { ...SMALL_WINGMAN, initScript: paintNothing },
+  blind: SMALL_WINGMAN,
   small: SMALL_WINGMAN,
   usual: PROFILES.wingman,
 };
@@ -174,6 +184,7 @@ async function main() {
   const clipS = numArg(options['clip-s'], 8);
   const pilots = intArg(options.pilots, scenario.pilots ?? 3);
   const crew = options.crew ?? 'blind';
+  const crewHz = intArg(options['crew-hz'], 30);
   const flagList = (value) =>
     String(value ?? '')
       .split(' ')
@@ -188,7 +199,10 @@ async function main() {
     observerProfile: profile,
     observerKit: scenario.observerKit ?? 'scout',
     wingmanKits: scenario.wingmanKits ?? ['hauler', 'scout'],
-    wingmanProfile: CREWS[crew],
+    wingmanProfile:
+      crew === 'blind'
+        ? { ...CREWS.blind, initScript: `(${paintNothing})();(${thinkSlowly})(${crewHz});` }
+        : CREWS[crew],
     ...(options['one-browser'] ? {} : { wingmanBrowser: { args: crewFlags } }),
     ...(crew === 'usual' ? {} : { wingmanUrl: `${base}?performance=1&renderDpr=0.75` }),
     pilots,
@@ -201,7 +215,7 @@ async function main() {
     profile,
     recorder: recorderName,
     pilots,
-    crew: { pages: crew, ownBrowser: options['one-browser'] !== true, flags: crewFlags },
+    crew: { pages: crew, hz: crew === 'blind' ? crewHz : 60, ownBrowser: options['one-browser'] !== true, flags: crewFlags },
     ranked: options['same-rank'] !== true,
     flags,
     headless: options.headless === true,

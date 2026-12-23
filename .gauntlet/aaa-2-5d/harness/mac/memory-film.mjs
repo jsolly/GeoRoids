@@ -19,8 +19,8 @@ function filmWorker() {
   let copyMs = 0;
   let running = true;
   const sound = [];
-  // Each stream's own clock against the wall clock: the quickest delivery is the best estimate.
-  const lag = { picture: Number.POSITIVE_INFINITY, sound: Number.POSITIVE_INFINITY };
+  // A stream's own clock against the wall clock: the quickest delivery is the best estimate.
+  let pictureLag = Number.POSITIVE_INFINITY;
   const wall = () => (performance.timeOrigin + performance.now()) * 1000;
 
   async function takePictures(stream, slots) {
@@ -44,7 +44,7 @@ function filmWorker() {
         // Touched now, so the first pictures do not pay for the memory.
         ring = Array.from({ length: slots }, () => ({ time: -1, bytes: new Uint8Array(size).fill(1) }));
       }
-      lag.picture = Math.min(lag.picture, wall() - frame.timestamp);
+      pictureLag = Math.min(pictureLag, wall() - frame.timestamp);
       const begun = performance.now();
       const slot = ring[taken % ring.length];
       slot.planes = await frame.copyTo(slot.bytes);
@@ -63,7 +63,7 @@ function filmWorker() {
       if (done) {
         break;
       }
-      lag.sound = Math.min(lag.sound, wall() - data.timestamp - data.duration);
+      const arrived = wall() - data.duration;
       const { numberOfFrames, numberOfChannels, sampleRate, timestamp } = data;
       const samples = new Float32Array(numberOfFrames * 2);
       for (let channel = 0; channel < 2; channel++) {
@@ -76,7 +76,7 @@ function filmWorker() {
           samples[index * 2 + channel] = plane[index];
         }
       }
-      sound.push({ timestamp, sampleRate, samples, arrived: wall() });
+      sound.push({ timestamp, sampleRate, samples, arrived });
       data.close();
     }
     reader.cancel().catch(() => undefined);
@@ -96,26 +96,36 @@ function filmWorker() {
   }
 
   /**
-   * Every sample at its own time: the sound card's clock misses a beat when the machine is
-   * starved, and chunks merely laid end to end would slide the rest of the sound early.
+   * Every sample at its own time. A new sound stream opens with a chunk or two on some older
+   * clock, then delivers a second of backlog, so time counts from where the clock last jumped
+   * back and the quickest delivery after that ties it to the wall clock.
    */
   function layOutSound() {
-    const { timestamp: from, sampleRate } = sound[0];
-    const place = (chunk) => Math.round(((chunk.timestamp - from) * sampleRate) / 1e6);
-    const last = sound.at(-1);
-    const samples = new Float32Array((place(last) + last.samples.length / 2) * 2);
+    const reset = sound.findLastIndex(
+      ({ timestamp }, index) => index > 0 && timestamp < sound[index - 1].timestamp
+    );
+    const chunks = sound.slice(Math.max(0, reset));
+    const { timestamp: from, sampleRate } = chunks[0];
+    const place = ({ timestamp }) => Math.round(((timestamp - from) * sampleRate) / 1e6);
+    const ends = chunks.map((chunk) => place(chunk) + chunk.samples.length / 2);
+    const samples = new Float32Array((Math.max(...ends) + sampleRate) * 2);
     let missing = 0;
     let end = 0;
-    for (const chunk of sound) {
-      // Under 2 ms is the clocks' rounding, not a gap.
-      const at = Math.abs(place(chunk) - end) < sampleRate * 0.002 ? end : place(chunk);
+    for (const chunk of chunks) {
+      // The stream's times wobble by a few ms; only a longer gap is one.
+      const at = Math.abs(place(chunk) - end) < sampleRate * 0.01 ? end : place(chunk);
       missing += Math.max(0, at - end);
-      if (at * 2 + chunk.samples.length <= samples.length) {
-        samples.set(chunk.samples, at * 2);
-      }
+      samples.set(chunk.samples, at * 2);
       end = at + chunk.samples.length / 2;
     }
-    return { samples, missingMs: Math.round((missing * 1000) / sampleRate) };
+    const lag = Math.min(...chunks.map(({ timestamp, arrived }) => arrived - timestamp));
+    return {
+      samples: samples.subarray(0, end * 2),
+      sampleRate,
+      startEpoch: (from + lag) / 1000,
+      dropped: sound.length - chunks.length,
+      missingMs: Math.round((missing * 1000) / sampleRate),
+    };
   }
 
   async function encode(clipS, bitrate) {
@@ -167,7 +177,7 @@ function filmWorker() {
     await encoder.flush();
     return {
       picture: new Blob(chunks),
-      startEpoch: ((first * 1e6) / FPS - phase + lag.picture) / 1000,
+      startEpoch: ((first * 1e6) / FPS - phase + pictureLag) / 1000,
       slots: slots.length,
       repeated,
       pictures: kept.length,
@@ -185,22 +195,14 @@ function filmWorker() {
     running = false;
     try {
       const film = await encode(data.clipS, data.bitrate);
-      const soundTimes = sound.map(({ timestamp, samples, arrived }) => [
-        timestamp,
-        samples.length / 2,
-        Math.round(arrived - sound[0].arrived),
-      ]);
-      const track =
-        sound.length > 0
-          ? { samples: new Blob(sound.map(({ samples }) => samples)), missingMs: null }
-          : null;
+      const track = sound.length > 0 ? layOutSound() : null;
       self.postMessage({
         ...film,
         sound: new Blob(track ? [track.samples] : []),
-        soundEpoch: sound.length > 0 ? (sound[0].timestamp + lag.sound) / 1000 : null,
-        sampleRate: sound[0]?.sampleRate ?? null,
-        soundTimes,
-        about: { soundMissingMs: track?.missingMs, format: layout.format, taken, copyMs: copyMs / taken, lagMs: { picture: lag.picture / 1000, sound: lag.sound / 1000 } },
+        soundEpoch: track?.startEpoch ?? null,
+        sampleRate: track?.sampleRate ?? null,
+        soundGaps: { droppedChunks: track?.dropped, missingMs: track?.missingMs },
+        copies: { taken, meanMs: copyMs / taken, format: layout.format },
       });
     } catch (error) {
       self.postMessage({ error: String(error?.stack ?? error) });
@@ -285,11 +287,7 @@ export function memoryRecorder() {
       });
     },
     async stop(page, dir) {
-      const { pictureBytes, soundBytes, soundTimes, ...about } = await page.evaluate(stop, {
-        clipS,
-        bitrate,
-      });
-      writeFileSync(join(dir, '..', 'sound-times.json'), JSON.stringify(soundTimes));
+      const { pictureBytes, soundBytes, ...about } = await page.evaluate(stop, { clipS, bitrate });
       const picture = join(dir, 'picture.h264');
       writeFileSync(picture, await pull(page, 'picture', pictureBytes));
       const file = join(dir, 'raw.mov');

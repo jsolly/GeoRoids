@@ -21,74 +21,42 @@ const CALLSIGN_NAMES: Readonly<Record<string, string>> = {
 
 /**
  * Each pilot's identity color on this screen, read once a frame. The local pilot is always teal;
- * partners (human pilots, not AI workers) take the callsign palette in join order. A color belongs
- * to its pilot for the whole session: nobody else's color moves when a pilot leaves, and one who
- * comes back under the same name gets theirs back. One color carries a pilot through their hull's
- * livery and engine trail, world nameplate and hull arc, roster row, radar arrow and screen-edge
- * beacon.
+ * partners (human pilots, not AI workers) take the callsign palette in join order, so the colors
+ * stay put while the crew flies around. One color carries a pilot through their engine trail,
+ * world nameplate and hull arc, roster row, radar chevron and screen-edge beacon.
  */
 class CrewCallsigns {
   private readonly hex = new Map<string, string>();
   private readonly rgb = new Map<string, Rgb>();
-  /** Palette slots by pilot id, and by name for a pilot who rejoins under a new id. */
-  private readonly slots = new Map<string, number>();
-  private readonly slotByName = new Map<string, number>();
-  private readonly present: Player[] = [];
+  private signature = '';
+  private readonly ids: string[] = [];
 
   update(localId: string, players: readonly Player[]): void {
-    if (!this.hex.has(localId)) {
-      this.hex.set(localId, PALETTE.LOCAL);
-      this.rgb.set(localId, hexToRgb(PALETTE.LOCAL));
-    }
-    const { present } = this;
-    present.length = 0;
-    let newcomer = false;
+    const ids = this.ids;
+    ids.length = 0;
     for (const player of players) {
       if (player.id !== localId && player.botRole === undefined) {
-        present.push(player);
-        newcomer ||= !this.slots.has(player.id);
+        ids.push(player.id);
       }
     }
-    if (!newcomer) {
+    ids.sort(joinOrder);
+    let signature = localId;
+    for (const id of ids) {
+      signature += `|${id}`;
+    }
+    if (signature === this.signature) {
       return;
     }
-    present.sort((a, b) => joinOrder(a.id, b.id));
-    for (const player of present) {
-      if (this.slots.has(player.id)) {
-        continue;
-      }
-      const slot = this.freeSlot(player.name);
-      this.slots.set(player.id, slot);
-      this.slotByName.set(player.name, slot);
-      const color = PARTNER_CALLSIGNS[slot] ?? PARTNER_CALLSIGNS[0];
-      this.hex.set(player.id, color);
-      this.rgb.set(player.id, hexToRgb(color));
-    }
-  }
-
-  /**
-   * The slot a newcomer takes: their own from earlier in the session, else the first no pilot has
-   * worn, else the first no present pilot is wearing. A crew larger than the palette shares.
-   */
-  private freeSlot(name: string): number {
-    const worn = new Set<number>();
-    for (const player of this.present) {
-      const slot = this.slots.get(player.id);
-      if (slot !== undefined) {
-        worn.add(slot);
-      }
-    }
-    const own = this.slotByName.get(name);
-    if (own !== undefined && !worn.has(own)) {
-      return own;
-    }
-    const reserved = new Set(this.slotByName.values());
-    const palette = PARTNER_CALLSIGNS.map((_, slot) => slot);
-    return (
-      palette.find((slot) => !(worn.has(slot) || reserved.has(slot))) ??
-      palette.find((slot) => !worn.has(slot)) ??
-      this.present.length % PARTNER_CALLSIGNS.length
-    );
+    this.signature = signature;
+    this.hex.clear();
+    this.rgb.clear();
+    this.hex.set(localId, PALETTE.LOCAL);
+    this.rgb.set(localId, hexToRgb(PALETTE.LOCAL));
+    ids.forEach((id, index) => {
+      const color = PARTNER_CALLSIGNS[index % PARTNER_CALLSIGNS.length] ?? PARTNER_CALLSIGNS[0];
+      this.hex.set(id, color);
+      this.rgb.set(id, hexToRgb(color));
+    });
   }
 
   /** The pilot's callsign color, or `fallback` for a hull that is not crew (an AI worker). */
@@ -108,10 +76,9 @@ class CrewCallsigns {
   }
 
   reset(): void {
+    this.signature = '';
     this.hex.clear();
     this.rgb.clear();
-    this.slots.clear();
-    this.slotByName.clear();
   }
 }
 

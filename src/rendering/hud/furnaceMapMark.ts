@@ -2,11 +2,59 @@ import { PALETTE } from '../../constants';
 
 /** Fire ink on radar and the universe map — distinct from lilac EO hardware. */
 const FURNACE_MAP_INK = PALETTE.LASER_LOCAL;
-/** The flame's solid body, its white-hot heart and the dark keyline that cuts it out. */
-const FURNACE_FLAME_BODY = '#F59E0B';
-const FURNACE_FLAME_HEART = '#FFF8E1';
-const FURNACE_KEYLINE = 'rgba(4, 8, 20, 0.9)';
+/** Radar glyph half-height in canvas pixels; pin-scale with the local ship pip. */
+export const MINIMAP_FURNACE_MARK_SIZE = 4;
+/** Shared universe-map landmark half-size in screen pixels at the nearby view. */
+export const UNIVERSE_MAP_LANDMARK_SIZE = 11;
+/** Landmark half-size in screen pixels at minimum zoom. */
+const UNIVERSE_MAP_LANDMARK_FAR_SIZE = 6;
+/**
+ * Universe-map zoom where the pin becomes the three-tongue campfire.
+ * Keep in lockstep with `UNIVERSE_MAP_ZOOM.initial`.
+ */
+const FURNACE_MAP_CAMPFIRE_ZOOM = 24;
+/**
+ * Universe-map zoom where landmark size reaches the far-pin floor.
+ * Keep in lockstep with `UNIVERSE_MAP_ZOOM.min`.
+ */
+const FURNACE_MAP_FAR_ZOOM = 1;
 const INNER_FLAME_MIN_SIZE = 5;
+
+type FurnaceMapLod = 'distant' | 'campfire';
+
+function universeMapZoomAtLeast(zoom: number, threshold: number): boolean {
+  if (!Number.isFinite(zoom) || !Number.isFinite(threshold)) {
+    return false;
+  }
+  return Math.round(zoom * 100) >= Math.round(threshold * 100);
+}
+
+/** Keep furnaces, satellites, cargo, and ships on one zoom scale. */
+export function universeMapMarkScreenSize(nearSize: number, zoom: number): number {
+  if (!(nearSize > 0) || !Number.isFinite(nearSize)) {
+    return 0;
+  }
+  if (!(zoom > 0) || !Number.isFinite(zoom)) {
+    return nearSize * (UNIVERSE_MAP_LANDMARK_FAR_SIZE / UNIVERSE_MAP_LANDMARK_SIZE);
+  }
+  if (universeMapZoomAtLeast(zoom, FURNACE_MAP_CAMPFIRE_ZOOM)) {
+    return nearSize;
+  }
+  const span = FURNACE_MAP_CAMPFIRE_ZOOM - FURNACE_MAP_FAR_ZOOM;
+  const t = span > 0 ? Math.max(0, Math.min(1, (zoom - FURNACE_MAP_FAR_ZOOM) / span)) : 0;
+  const far = nearSize * (UNIVERSE_MAP_LANDMARK_FAR_SIZE / UNIVERSE_MAP_LANDMARK_SIZE);
+  return far + t * (nearSize - far);
+}
+
+export function universeMapFurnaceMarkAppearance(zoom: number): {
+  lod: FurnaceMapLod;
+  screen: number;
+} {
+  return {
+    lod: universeMapZoomAtLeast(zoom, FURNACE_MAP_CAMPFIRE_ZOOM) ? 'campfire' : 'distant',
+    screen: universeMapMarkScreenSize(UNIVERSE_MAP_LANDMARK_SIZE, zoom),
+  };
+}
 
 type FlamePathTarget = {
   moveTo(x: number, y: number): void;
@@ -56,6 +104,18 @@ const FURNACE_CAMPFIRE_PATH: readonly FlameCommand[] = [
   { t: 'C', x1: -0.055, y1: -0.783, x2: -0.009, y2: -0.968, x: 0, y: -1 },
 ];
 
+/**
+ * Far-zoom flame pin: one right-leaning tongue and a rounded U base.
+ * Tongues and the nested inner campfire wait until the nearby view.
+ */
+const FURNACE_DISTANT_FLAME_PATH: readonly FlameCommand[] = [
+  { t: 'M', x: 0.06, y: -1 },
+  { t: 'C', x1: 0.2, y1: -0.52, x2: 0.46, y2: -0.08, x: 0.4, y: 0.28 },
+  { t: 'C', x1: 0.36, y1: 0.58, x2: 0.2, y2: 0.9, x: 0, y: 1 },
+  { t: 'C', x1: -0.2, y1: 0.9, x2: -0.36, y2: 0.58, x: -0.36, y: 0.28 },
+  { t: 'C', x1: -0.4, y1: -0.08, x2: -0.1, y2: -0.52, x: 0.06, y: -1 },
+];
+
 /** Nested inner campfire from mockup C, in the same unit space as the outer path. */
 const FURNACE_INNER_CAMPFIRE_PATH: readonly FlameCommand[] = [
   { t: 'M', x: 0.04, y: -0.08 },
@@ -97,11 +157,38 @@ function applyCampfirePath(
   ctx.closePath();
 }
 
-/**
- * Compact fire landmark used by the radar and the universe map: a solid three-tongue campfire on
- * a dark keyline, so it holds over a busy chart, with the pale inner flame once there is room.
- */
+/** Compact fire landmark used by the local radar and the universe map. */
 export function drawFurnaceMapMark(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  size: number,
+  lod: FurnaceMapLod = 'campfire'
+): void {
+  if (!(size > 0) || !Number.isFinite(size)) {
+    return;
+  }
+
+  const distant = lod === 'distant';
+  ctx.save();
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = FURNACE_MAP_INK;
+  ctx.lineWidth = size * (distant ? 0.16 : 0.08);
+  ctx.beginPath();
+  applyCampfirePath(ctx, x, y, size, distant ? FURNACE_DISTANT_FLAME_PATH : FURNACE_CAMPFIRE_PATH);
+  ctx.stroke();
+  if (!distant && size >= INNER_FLAME_MIN_SIZE) {
+    ctx.lineWidth = size * 0.07;
+    ctx.beginPath();
+    applyCampfirePath(ctx, x, y, size, FURNACE_INNER_CAMPFIRE_PATH);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/** Unlit furnace lot: a hollow ring, not a flame. */
+export function drawFoundationMapMark(
   ctx: CanvasRenderingContext2D,
   x: number,
   y: number,
@@ -110,25 +197,13 @@ export function drawFurnaceMapMark(
   if (!(size > 0) || !Number.isFinite(size)) {
     return;
   }
-
   ctx.save();
-  ctx.lineJoin = 'round';
-  ctx.lineCap = 'round';
-  ctx.beginPath();
-  applyCampfirePath(ctx, x, y, size, FURNACE_CAMPFIRE_PATH);
-  ctx.strokeStyle = FURNACE_KEYLINE;
-  ctx.lineWidth = Math.max(2.5, size * 0.4);
-  ctx.stroke();
-  ctx.fillStyle = FURNACE_FLAME_BODY;
-  ctx.fill();
   ctx.strokeStyle = FURNACE_MAP_INK;
-  ctx.lineWidth = Math.max(0.8, size * 0.1);
+  ctx.globalAlpha = 0.7;
+  ctx.lineWidth = Math.max(1, size * 0.12);
+  ctx.setLineDash([Math.max(2, size * 0.35), Math.max(1.5, size * 0.22)]);
+  ctx.beginPath();
+  ctx.arc(x, y, size, 0, Math.PI * 2);
   ctx.stroke();
-  if (size >= INNER_FLAME_MIN_SIZE) {
-    ctx.beginPath();
-    applyCampfirePath(ctx, x, y, size, FURNACE_INNER_CAMPFIRE_PATH);
-    ctx.fillStyle = FURNACE_FLAME_HEART;
-    ctx.fill();
-  }
   ctx.restore();
 }

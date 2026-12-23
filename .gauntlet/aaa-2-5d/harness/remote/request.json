@@ -2,63 +2,21 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-flight",
-      "case": "flight",
-      "runner": "ubuntu-24.04",
+      "id": "command-desktop-mine",
+      "case": "desktop-mine",
+      "runner": "ubuntu-24.04-arm",
       "minutes": 40
     },
     {
-      "id": "command-joining",
-      "case": "joining",
-      "runner": "ubuntu-24.04",
-      "minutes": 40
-    },
-    {
-      "id": "command-multiplayer",
-      "case": "multiplayer",
-      "runner": "ubuntu-24.04",
-      "minutes": 40
-    },
-    {
-      "id": "command-tools",
-      "case": "tools",
-      "runner": "ubuntu-24.04",
-      "minutes": 40
-    },
-    {
-      "id": "command-universe-map",
-      "case": "universe-map",
-      "runner": "ubuntu-24.04",
-      "minutes": 40
-    },
-    {
-      "id": "command-wiki",
-      "case": "wiki",
-      "runner": "ubuntu-24.04",
-      "minutes": 40
-    },
-    {
-      "id": "command-server-1",
-      "case": "server-1",
-      "runner": "ubuntu-24.04",
-      "minutes": 40
-    },
-    {
-      "id": "command-server-2",
-      "case": "server-2",
-      "runner": "ubuntu-24.04",
-      "minutes": 40
-    },
-    {
-      "id": "command-server-3",
-      "case": "server-3",
-      "runner": "ubuntu-24.04",
+      "id": "command-phone-mine",
+      "case": "phone-mine",
+      "runner": "ubuntu-24.04-arm",
       "minutes": 40
     }
   ],
   "stack": false,
   "stackArgs": [],
-  "collect": "results",
-  "command": "mkdir -p results; case \"$REMOTE_CASE\" in server-*) TEST_SUITE=server npx vitest run --config config/testing/vitest.ts --shard=\"${REMOTE_CASE#server-}/3\" --reporter=verbose --reporter=json --outputFile.json=results/r.json;; wiki) npm run build && TEST_SUITE=e2e npx vitest run --config config/testing/vitest.ts tests/wiki --reporter=verbose --reporter=json --outputFile.json=results/r.json;; *) npm run build && TEST_SUITE=e2e npx vitest run --config config/testing/vitest.ts \"tests/game/$REMOTE_CASE.test.ts\" --reporter=verbose --reporter=json --outputFile.json=results/r.json;; esac",
-  "target": "1d82fe7caf3632046db421050f1ec0704e0cb09b"
+  "collect": "sout",
+  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 3 --clip-seconds 4",
+  "target": "c0f997f59ba1c0a733707fa4cd20d18aea5e8bf8"
 }

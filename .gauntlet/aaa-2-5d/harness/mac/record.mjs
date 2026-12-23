@@ -191,7 +191,7 @@ async function main() {
       .map((flag) => `--${flag}`);
   const flags = flagList(options.flags);
   const crewFlags = flagList(options['crew-flags']);
-  const base = `http://127.0.0.1:${clientPort}/`;
+  const base = `http://127.0.0.1:${intArg(options['page-port'], clientPort)}/`;
   const session = new FilmSession({
     baseUrl: base,
     observerUrl: `${base}?performance=1&renderDpr=${options['render-dpr'] ?? 2}`,

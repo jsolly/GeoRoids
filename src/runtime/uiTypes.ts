@@ -31,9 +31,13 @@ export interface GameMenuView {
     readonly haptics: boolean;
     readonly motion: boolean;
     readonly hapticsAvailable: boolean;
+    /** False while the operating system asks for less motion, which overrides the setting. */
+    readonly motionAvailable: boolean;
   };
   /** Lit renders of each hull from the menu stage, as image URLs; empty until they exist. */
   readonly portraits: Readonly<Partial<Record<ShipKitId, string>>>;
+  /** Pilots flying right now; null until the server answers. */
+  readonly pilotsOnline: number | null;
 }
 
 export interface GamePresentation {

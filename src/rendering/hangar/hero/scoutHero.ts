@@ -198,7 +198,7 @@ export function landingLeg(s: Solid, root: Vec3, foot: Vec2, floor: number, scal
   );
 }
 
-export function scoutCore(s: Solid, floor: number): void {
+export function scoutCore(s: Solid): void {
   // The chassis everything bolts to, and the keel tray under it.
   s.skin(
     [
@@ -418,6 +418,10 @@ export function scoutCore(s: Solid, floor: number): void {
     (band) => (band < 3 ? steel : rubber),
     { sides: 14, caps: [mech, rubber], squash: 0.84 }
   );
+}
+
+/** The Scout's three legs, down on the deck at `floor`. */
+export function scoutGear(s: Solid, floor: number): void {
   landingLeg(s, [0.42, 0, -0.045], [0.46, 0], floor, 0.9);
   s.pair(() => landingLeg(s, [-0.34, 0.1, -0.07], [-0.38, 0.2], floor));
 }

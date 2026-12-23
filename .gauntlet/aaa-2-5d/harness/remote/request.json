@@ -1,22 +1,23 @@
 {
-  "kind": "run",
+  "kind": "capture",
   "jobs": [
     {
-      "id": "command-take-c",
-      "case": "take-c",
+      "id": "desktop-fly-turns",
+      "profile": "desktop",
+      "scenario": "fly-turns",
       "runner": "macos-15",
-      "minutes": 45
+      "minutes": 15
     },
     {
-      "id": "command-take-d",
-      "case": "take-d",
+      "id": "desktop-fly-hauler",
+      "profile": "desktop",
+      "scenario": "fly-hauler",
       "runner": "macos-15",
-      "minutes": 45
+      "minutes": 15
     }
   ],
-  "stack": false,
   "stackArgs": [],
-  "collect": "sout",
-  "command": "set -e; H=.gauntlet/aaa-2-5d/harness; S=\"node $H/stepped.mjs --checkout . --settle 4\"; if [ $REMOTE_CASE = take-c ]; then $S --out sout --profiles desktop,phone --scenarios mine-damage; else $S --out sout/with --profiles desktop --scenarios satellite --music off; sed -i.bak \"s/, satellite: true }/ }/\" $H/scenarios.mjs; if cmp -s $H/scenarios.mjs $H/scenarios.mjs.bak; then echo \"sed changed nothing\"; exit 1; fi; $S --out sout/without --profiles desktop --scenarios satellite --music off; fi",
+  "captureArgs": [],
+  "drawCrew": false,
   "target": "f7d1bd528183bb1c29aad082bc8cc90a25303b4c"
 }

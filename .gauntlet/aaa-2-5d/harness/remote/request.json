@@ -2,26 +2,7 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-deliver-desktop",
-      "case": "deliver-desktop",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 60
-    },
-    {
-      "id": "command-deliver-phone",
-      "case": "deliver-phone",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 60
-    },
-    {
-      "id": "command-town-square-desktop",
-      "case": "town-square-desktop",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 60
-    },
-    {
-      "id": "command-rock-field-phone",
-      "case": "rock-field-phone",
+      "id": "command",
       "runner": "ubuntu-24.04-arm",
       "minutes": 60
     }
@@ -29,6 +10,6 @@
   "stack": false,
   "stackArgs": [],
   "collect": "shots",
-  "command": "node \"$HARNESS_DIR/stepped.mjs\" --out shots --scenarios \"${REMOTE_CASE%-*}\" --profiles \"${REMOTE_CASE##*-}\"",
+  "command": "H=\"$HARNESS_DIR/stepped.mjs\"; r=0; node \"$H\" --out shots/title --scenarios title-screen --profiles desktop || r=1; node \"$H\" --out shots/mute --scenarios take-damage --profiles desktop --no-sound --music off || r=1; node \"$H\" --out shots/cut --scenarios take-damage --profiles wide --clip-from 1 --clip-seconds 2.5 || r=1; node \"$H\" --out shots/full --scenarios take-damage --profiles wide || r=1; exit $r",
   "target": "ff14c79e3d61599e8d64e1bc06256c4523b6a5a6"
 }

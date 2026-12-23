@@ -1,4 +1,3 @@
-throw new Error("deliberate: stage server refuses to boot");
 // The harness's game server: the checkout's own createServerInstance on the realtime loop,
 // started from a fixed seed, plus two loopback-only routes that stage a scenario's world.
 //

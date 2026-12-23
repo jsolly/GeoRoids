@@ -1,16 +1,15 @@
 {
-  "kind": "capture",
+  "kind": "run",
   "jobs": [
     {
-      "id": "desktop-deliver",
-      "profile": "desktop",
-      "scenario": "deliver",
-      "runner": "ubuntu-24.04",
+      "id": "command",
+      "runner": "macos-15",
       "minutes": 15
     }
   ],
+  "stack": true,
   "stackArgs": [],
-  "captureArgs": [],
-  "drawCrew": false,
+  "collect": "shots",
+  "command": "mkdir -p shots\ncat > shots/probe.mjs <<'J'\nimport { writeFileSync } from 'node:fs';\nconst H = process.env.HARNESS_DIR;\nconst { Session } = await import(`${H}/session.mjs`);\nconst { loadPlaywright } = await import(`${H}/browser.mjs`);\nconst { chromium } = loadPlaywright();\nconst launch = chromium.launch.bind(chromium);\nchromium.launch = async (o) => { const b = await launch(o); const nc = b.newContext.bind(b);\n  b.newContext = async (c) => { const x = await nc(c); await x.addInitScript(() => {\n    window.__draws = {}; const P = WebGL2RenderingContext.prototype;\n    for (const n of ['drawArrays','drawElements','drawArraysInstanced','drawElementsInstanced']) { const f = P[n]; P[n] = function (...a) { const c = this.canvas; const k = `${c.id || 'canvas'} ${c.className || ''} ${c.width}x${c.height}`; window.__draws[k] = (window.__draws[k] ?? 0) + 1; return f.apply(this, a); }; }\n  }); return x; }; return b; };\nconst s = new Session({ baseUrl: process.env.HARNESS_BASE_URL, observerUrl: `${process.env.HARNESS_BASE_URL}?performance=1&renderDpr=2`, observerProfile: 'desktop', observerKit: 'scout', pilots: 1, outDir: 'shots/s', sound: true });\nawait s.open(); await s.joinAll();\nconst res = await s.observer.page.evaluate(async () => { window.__draws = {}; let n = 0; const t = performance.now(); await new Promise((d) => { const f = () => { n++; performance.now() - t < 3000 ? requestAnimationFrame(f) : d(); }; requestAnimationFrame(f); });\n  const g = document.createElement('canvas').getContext('webgl2'); const e = g.getExtension('WEBGL_debug_renderer_info');\n  return { gpu: g.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : g.RENDERER), rafFps: n / 3, draws: window.__draws, canvases: [...document.querySelectorAll('canvas')].map((c) => `${c.id} ${c.className} ${c.width}x${c.height}`) }; });\nwriteFileSync('shots/renderer.json', JSON.stringify(res, null, 1)); console.log(JSON.stringify(res)); await s.close();\nJ\nnode shots/probe.mjs\nrm -rf shots/s\nfor i in 1 2 3; do node \"$HARNESS_DIR/av-calibrate.mjs\" --out shots/cal$i > shots/cal$i.json; grep -E 'audioLagS|flashes' shots/cal$i.json; done; rm -rf shots/cal?/",
   "target": "d940aa15e1b9caced56c0a26309d5858ba2144ec"
 }

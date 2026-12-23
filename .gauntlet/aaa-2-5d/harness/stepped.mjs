@@ -192,17 +192,6 @@ class SteppedPilot extends Pilot {
         .then(() => this.recorder.join(this))
     );
     await this.page.locator('#start-game:not([disabled])').waitFor({ timeout: 90_000 });
-    // Loading takes real time, so whether its transitions (the switches taking their saved
-    // settings) are over by now is chance. They are over in every take's first frame.
-    await this.recorder.clock.track(
-      this.realPage.evaluate(() => {
-        for (const animation of document.getAnimations()) {
-          if (animation instanceof CSSTransition) {
-            animation.finish();
-          }
-        }
-      })
-    );
   }
 
   /** A tap lasts whole frames here; the page stamps each touch with the frame it lands on. */
@@ -236,11 +225,7 @@ class SteppedSession extends Session {
   async open() {
     const { recorder, observerProfile, pilots, wingmanKits } = this.options;
     const { browser, executablePath } = await recorder.clock.track(
-      // Never --disable-frame-rate-limit: with it Chromium (159) can stop drawing a page for good.
-      // Its next frame then waits for an answer to the last one, and a GPU that comes free at the
-      // wrong moment sends a frame with no time, which the browser drops unanswered. Every later
-      // picture of that page waits for ever, asked again or not.
-      launchBrowser({ args: ['--disable-gpu-vsync'] })
+      launchBrowser({ args: ['--disable-frame-rate-limit', '--disable-gpu-vsync'] })
     );
     this.browser = browser;
     this.executablePath = executablePath;

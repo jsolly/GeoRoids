@@ -1,35 +1,16 @@
 {
-  "kind": "play",
+  "kind": "run",
   "jobs": [
     {
-      "id": "play",
-      "runner": "ubuntu-24.04",
-      "minutes": 15
+      "id": "command-landscape",
+      "case": "landscape",
+      "runner": "macos-15",
+      "minutes": 50
     }
   ],
-  "port": 4470,
+  "stack": true,
   "stackArgs": [],
-  "command": "cd /home/user/GeoRoids/.gauntlet/aaa-2-5d/harness && node perf.mjs --client-port 4470 --case both --seconds 15 --out /tmp/claude-0/s/855914813762/scratchpad/fcheck/playfiles/perf.json",
-  "askedAt": 1798069240719,
-  "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/fcheck/playfiles",
-    "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/fcheck/playfiles"
-    ],
-    "links": [
-      [
-        "/home/user/wt-mac-capture",
-        "."
-      ],
-      [
-        "/tmp/claude-0/s/855914813762/scratchpad/fcheck/old/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ]
-    ]
-  },
-  "target": "f41b031025c80a01fc0875931da956d1b6c055b2"
+  "collect": "pout",
+  "command": "bash .gauntlet/aaa-2-5d/harness/playset.sh",
+  "target": "28202d244b203fb1d69cd614804f37f46a8e9ec3"
 }

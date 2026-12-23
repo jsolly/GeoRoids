@@ -1,36 +1,16 @@
 {
-  "kind": "play",
+  "kind": "run",
   "jobs": [
     {
-      "id": "play",
-      "runner": "ubuntu-24.04",
-      "minutes": 4
+      "id": "command-desktop-mine",
+      "case": "desktop-mine",
+      "runner": "macos-15",
+      "minutes": 20
     }
   ],
-  "port": 4470,
+  "stack": false,
   "stackArgs": [],
-  "command": "'node' 'fps.mjs'",
-  "askedAt": 1798053067324,
-  "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/remote-play-2-check/fps",
-    "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/remote-play-2-check/fps",
-      "/tmp/claude-0/s/855914813762/scratchpad/remote-play-2-check/fps/made"
-    ],
-    "links": [
-      [
-        "/home/user/wt-p2-ships",
-        "."
-      ],
-      [
-        "/home/user/wt-remote-play-2/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ]
-    ]
-  },
-  "target": "b5b20b3d2a1e7d1f36399c7d1481e9d6588eb23e"
+  "collect": "sout",
+  "command": "for i in 1 2; do node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout/$i --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4 --clip-seconds 5 || exit 1; done",
+  "target": "0f8171519543233edd0fecdef795ddca1ecffaac"
 }

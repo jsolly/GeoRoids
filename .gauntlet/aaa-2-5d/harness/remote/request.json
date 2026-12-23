@@ -2,33 +2,33 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-wide-hangar",
-      "case": "wide-hangar",
+      "id": "command-trace",
+      "case": "trace",
       "runner": "macos-15",
-      "minutes": 30
+      "minutes": 25
     },
     {
-      "id": "command-desktop-hangar",
-      "case": "desktop-hangar",
+      "id": "command-bare",
+      "case": "bare",
       "runner": "macos-15",
-      "minutes": 30
+      "minutes": 25
     },
     {
-      "id": "command-desktop-hangar-inventory",
-      "case": "desktop-hangar-inventory",
+      "id": "command-legacy",
+      "case": "legacy",
       "runner": "macos-15",
-      "minutes": 30
+      "minutes": 25
     },
     {
-      "id": "command-wide-hangar-inventory",
-      "case": "wide-hangar-inventory",
+      "id": "command-plain",
+      "case": "plain",
       "runner": "macos-15",
-      "minutes": 30
+      "minutes": 25
     }
   ],
   "stack": false,
   "stackArgs": [],
   "collect": "sout",
-  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4",
+  "command": "case $REMOTE_CASE in trace) export PROBE_TRACE=1;; legacy) export PLAYWRIGHT_LEGACY_SCREENSHOT=1;; plain) export PROBE_PLAIN=1;; esac; export PROBE_OUT=$PWD/sout/probe; mkdir -p $PROBE_OUT; for i in 1 2 3; do node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout/$i --profiles wide --scenarios hangar --settle 4; done",
   "target": "0f8171519543233edd0fecdef795ddca1ecffaac"
 }

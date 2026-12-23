@@ -21,7 +21,7 @@ jobs:
       # Public repositories share a pool of concurrent runners; leave some for CI and other agents.
       max-parallel: 8
       matrix:
-        job: [{"id":"command-wide-hangar","runner":"macos-15","minutes":40},{"id":"command-desktop-hangar","runner":"macos-15","minutes":40},{"id":"command-desktop-hangar-inventory","runner":"macos-15","minutes":40},{"id":"command-wide-hangar-inventory","runner":"macos-15","minutes":40}]
+        job: [{"id":"command-trace","runner":"macos-15","minutes":35},{"id":"command-bare","runner":"macos-15","minutes":35},{"id":"command-legacy","runner":"macos-15","minutes":35},{"id":"command-plain","runner":"macos-15","minutes":35}]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:

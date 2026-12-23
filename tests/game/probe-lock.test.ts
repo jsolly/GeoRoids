@@ -43,9 +43,7 @@ test('lock', async ({ game, browser }) => {
   const unlock = async () => {
     if ((await read()).locked) { await frames.act(() => keyboard.press('ShiftLeft')); await frames.play(2); }
   };
-  let forcedFrom = null;
   const force = async () => {
-    forcedFrom = (await read()).obs;
     await page.evaluate(() => { globalThis.__pilot.ship.contourLockObstacle = () => null; });
     await frames.act(() => keyboard.press('ShiftLeft'));
     await page.evaluate(() => { delete globalThis.__pilot.ship.contourLockObstacle; });
@@ -98,13 +96,10 @@ test('lock', async ({ game, browser }) => {
           const r = (await read()).r;
           const rock = { x: spot.x + Math.cos(th) * (r + 40 - depth), y: spot.y + Math.sin(th) * (r + 40 - depth) };
           await place(spot, [rock], angle);
-          const flick = [];
-          for (let i = 0; i < 6; i++) { flick.push(((await read()).obs ?? 'ok')[0]); await frames.play(1); }
-          await frames.act(() => keyboard.up('KeyS'));
           const before = await read();
-          const base = { spot, depth, d, obs: before.obs, title: before.title, off: before.off, flick: flick.join(''), gap: Math.hypot(before.x - rock.x, before.y - rock.y) - r - 40 };
-          if (before.off && before.obs === null) await frames.act(() => keyboard.press('ShiftLeft'));
-          else await tap();
+          const base = { spot, depth, d, obs: before.obs, title: before.title, off: before.off, gap: Math.hypot(before.x - rock.x, before.y - rock.y) - r - 40 };
+          await frames.act(() => keyboard.up('KeyS'));
+          await tap();
           const real = await ride(rock);
           let forced = null;
           if (!real.locked0) {
@@ -112,7 +107,7 @@ test('lock', async ({ game, browser }) => {
             await place(spot, [rock], angle);
             await frames.act(() => keyboard.up('KeyS'));
             await force();
-            forced = { ...(await ride(rock)), from: forcedFrom };
+            forced = await ride(rock);
           }
           rows.push({ ...base, real, forced });
           await frames.act(() => keyboard.down('KeyS'));

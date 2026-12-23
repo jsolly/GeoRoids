@@ -19,16 +19,10 @@ test('panels', async ({ game, browser }) => {
   const id = await pilot.seen.pilotId();
   await frames.act(() => keyboard.down('KeyS'));
   await frames.play(4);
-  let mates = [];
-  let crews = 0;
-  const crew = async () => {
-    for (const m of mates) await m.wire.close();
-    mates = [];
-    crews++;
-    for (const name of ['Bartholomew', 'Clementine']) mates.push(await crewmateOverWire(game, name.slice(0, 8) + crews));
-    await frames.play(4);
-  };
-  await crew();
+  const mates = [];
+  for (const name of ['Bartholomew', 'Clementine']) {
+    try { mates.push(await crewmateOverWire(game, name)); } catch (e) { console.log('mate', e); }
+  }
   game.leaveBouldersAt();
   await frames.play(4);
   const rows = [];
@@ -57,7 +51,6 @@ test('panels', async ({ game, browser }) => {
   let shot = 0;
   for (const place of [TOWN_HEARTH, ...near]) {
     for (const [panel, rect] of Object.entries(layout)) {
-      await crew();
       for (const [n, [ox, oy]] of [[0, 0], [0, 1], [0.6, 0.5], [-0.6, 0.5]].entries()) {
         const r = (place.radius ?? 85) * first.scale;
         // Aim the place's name plate (over, or under, its ring) at the panel.
@@ -65,7 +58,7 @@ test('panels', async ({ game, browser }) => {
         const py = rect.y + rect.height / 2 + (oy === 1 ? -(r + 26) : r + 26) * (oy === 0.5 ? 0.9 : 1);
         const at = { x: place.position.x - (px - first.at.x) / first.scale, y: place.position.y - (py - first.at.y) / first.scale };
         game.place(id, at);
-        mates.forEach((m, i) => game.engine.getPlayer(m.id) && game.place(m.id, { x: at.x + (i ? -1 : 1) * (60 + 50 * n), y: at.y + 70 - 60 * n }));
+        mates.forEach((m, i) => game.place(m.id, { x: at.x + (i ? -1 : 1) * (60 + 50 * n), y: at.y + 70 - 60 * n }));
         const p = game.engine.getPlayer(id);
         const low = panel === 'alert' || (n === 3 && panel !== 'mineralKey');
         game.engine.updatePlayer(id, { health: low ? Math.ceil(p.maxHealth * 0.12) : p.maxHealth, spawnProtectionTimer: 0 });

@@ -2,80 +2,8 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-tools-hauler-0-desk-0-1",
-      "case": "tools-hauler-0-desk-0-1",
-      "runner": "ubuntu-24.04",
-      "minutes": 40
-    },
-    {
-      "id": "command-tools-hauler-80-desk-0-0",
-      "case": "tools-hauler-80-desk-0-0",
-      "runner": "ubuntu-24.04",
-      "minutes": 40
-    },
-    {
-      "id": "command-tools-hauler-80-desk-0-1",
-      "case": "tools-hauler-80-desk-0-1",
-      "runner": "ubuntu-24.04",
-      "minutes": 40
-    },
-    {
-      "id": "command-tools-hauler-80-desk-0-2",
-      "case": "tools-hauler-80-desk-0-2",
-      "runner": "ubuntu-24.04",
-      "minutes": 40
-    },
-    {
-      "id": "command-tools-hauler-200-desk-0-0",
-      "case": "tools-hauler-200-desk-0-0",
-      "runner": "ubuntu-24.04",
-      "minutes": 40
-    },
-    {
-      "id": "command-tools-hauler-200-desk-0-1",
-      "case": "tools-hauler-200-desk-0-1",
-      "runner": "ubuntu-24.04",
-      "minutes": 40
-    },
-    {
-      "id": "command-tools-hauler-200-desk-0-2",
-      "case": "tools-hauler-200-desk-0-2",
-      "runner": "ubuntu-24.04",
-      "minutes": 40
-    },
-    {
-      "id": "command-tools-scout-80-desk-0",
-      "case": "tools-scout-80-desk-0",
-      "runner": "ubuntu-24.04",
-      "minutes": 40
-    },
-    {
-      "id": "command-tools-scout-200-phone-0",
-      "case": "tools-scout-200-phone-0",
-      "runner": "ubuntu-24.04",
-      "minutes": 40
-    },
-    {
-      "id": "command-tools-hauler-80-phone-0-0",
-      "case": "tools-hauler-80-phone-0-0",
-      "runner": "ubuntu-24.04",
-      "minutes": 40
-    },
-    {
-      "id": "command-tools-hauler-80-phone-120-1",
-      "case": "tools-hauler-80-phone-120-1",
-      "runner": "ubuntu-24.04",
-      "minutes": 40
-    },
-    {
-      "id": "command-tools-scout-0-desk-0",
-      "case": "tools-scout-0-desk-0",
-      "runner": "ubuntu-24.04",
-      "minutes": 40
-    },
-    {
-      "id": "command-tools-hauler-0-phone-0-0",
-      "case": "tools-hauler-0-phone-0-0",
+      "id": "command-tools-scout-80-phone-0",
+      "case": "tools-scout-80-phone-0",
       "runner": "ubuntu-24.04",
       "minutes": 40
     }

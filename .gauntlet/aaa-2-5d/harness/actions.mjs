@@ -155,19 +155,11 @@ function beyond(from, to, reach) {
  * and the seat effects are at rest (`data-motion`); a build without the attribute passes at once.
  */
 async function hangarStill(page) {
-  // The page only notes the frames; waiting for them inside the page would stop a stepped clock.
-  await page.evaluate(() => {
-    window.__hangarDrawn = false;
-    requestAnimationFrame(() =>
-      requestAnimationFrame(() => {
-        window.__hangarDrawn = true;
-      })
-    );
-  });
+  await page.evaluate(
+    () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
+  );
   await page.waitForFunction(
-    () =>
-      window.__hangarDrawn &&
-      (document.querySelector('.hangar-stage')?.dataset.motion ?? 'still') === 'still',
+    () => (document.querySelector('.hangar-stage')?.dataset.motion ?? 'still') === 'still',
     undefined,
     { timeout: 60_000 }
   );
@@ -870,7 +862,7 @@ export const actions = {
     const slot = step.slot ?? 'engine';
     const timeout = 20_000;
     const root = page.locator('[data-hangar]');
-    if (step.sound !== undefined) {
+    if (step.sound !== undefined && ctx.session.options.sound) {
       await observer.setPreference(UI.soundToggle, step.sound);
     }
     await observer.press('#open-hangar');

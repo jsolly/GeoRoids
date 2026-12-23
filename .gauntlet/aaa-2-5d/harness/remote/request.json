@@ -2,15 +2,15 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-wide-rock-field",
-      "case": "wide-rock-field",
+      "id": "command-wide-mine",
+      "case": "wide-mine",
       "runner": "macos-15",
-      "minutes": 1
+      "minutes": 20
     }
   ],
-  "stack": false,
+  "stack": true,
   "stackArgs": [],
   "collect": "sout",
-  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-}",
-  "target": "4ff8363769384fdc079fc057a94269c45f26ebe4"
+  "command": "ffmpeg -version | head -1 && node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4 --clip-seconds 3 && node .gauntlet/aaa-2-5d/harness/capture.mjs --client-port $HARNESS_CLIENT_PORT --out sout/live --profiles wide --scenarios mine --max-clip-s 5",
+  "target": "bd789981a9ac14dd0cd8af3aa9dbed7df3245b61 with uncommitted edits"
 }

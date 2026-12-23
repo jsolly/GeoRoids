@@ -714,13 +714,16 @@ The shared guidance and limits live in `shared/contourLock.ts`.
 Snapshot motion acknowledgments protect newer local capture/release input from
 older echoes. A new authoritative epoch rebases the lock along with the pose.
 Menus, death, pipe travel, any collision, knockback, and disconnect release the
-lock. Protected asteroid contact also releases it without removing protected
-health. Lasers pass through invulnerable hulls without breaking the lock; direct
+lock. A rock ends it only with a blow: one rule on both sides
+(`contactEndsRide` in `shared/physics/shipContact.ts`), so a hull the rail is
+already carrying clear of a rock it touches rides on. A blow under protection
+also releases it without removing protected health. Lasers pass through invulnerable hulls without breaking the lock; direct
 crew shots also pass through without contact. Release
 caps velocity back to ordinary contour cruise, except for server-owned knockback.
 There is no charge, recharge timer, or cooldown; pilots may capture again immediately.
-The browser does not offer a capture where a rock touches the hull within the ride's first
-6 frames, since that contact would end it before the pilot saw it.
+The browser does not offer a capture that a rock would end within the ride's first 6 frames,
+before the pilot saw it: it flies those frames ahead with the same rail step, rocks and rule.
+A lock beside a rock the line leads away from is offered and holds.
 
 ## Asteroid belt
 

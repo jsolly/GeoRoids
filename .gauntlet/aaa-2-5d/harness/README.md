@@ -581,7 +581,9 @@ off, the `fetch RUN_ID --out DIR` line it printed collects the files.
 - **Everything sent is public.** A capture commit holds the target's tree
   (`--commit REV`, or `--checkout DIR` with its uncommitted tracked edits)
   without `.gauntlet/` or its workflows, plus the harness's scripts from
-  `--harness` (default: the one you run) with their edits. Untracked files stay
+  `--harness` (default: the one you run; for `play`, the lead checkout's, because
+  scratch scripts name that one) with their edits. The scripts in `remote/`
+  always come from the folder you run. Untracked files stay
   here unless `--add` names them. `--dry-run` lists what would go.
 - Commits go on top of `gauntlet/aaa-2-5d-capture-runs`, never forced, built on
   a private index, so no working tree or index in use changes. The branch holds
@@ -590,19 +592,23 @@ off, the `fetch RUN_ID --out DIR` line it printed collects the files.
 - `play` runs a command in the first `--files` folder, on Linux unless `--runner
   mac`, with the checkout, the lead harness, `/opt/pw-browsers`,
   `/opt/node-tools` and the scratch files at the paths they have here, and the
-  same empty folders to write in; `live-slot.sh` and `gate-slot.sh` just run
-  their command. `--client-port N` starts the stack there; `--build FOLDER`
-  builds the client into a scratch folder for scripts that serve one.
+  same empty folders to write in. There is one harness there: the checkout's own
+  path holds the lead's too, and the command names the scripts that differ from
+  the ones here (`--harness DIR` sends another). `live-slot.sh` and
+  `gate-slot.sh` just run their command. `--client-port N` starts the stack
+  there; `--build FOLDER` builds the client into a scratch folder for scripts
+  that serve one.
 - `play` on Linux runs on `x64` and draws WebGL with Mesa's lavapipe, whatever
   swiftshader flags the script passes, because Chromium's own software WebGL
   cannot carry three pages (table below). Its pictures look the same but are not
   the same pixels, so `capture` and `run`, and with them the stepped recordings,
   keep Chromium's own.
 - `play` sends only scripts, and data files beside one that names them. It
-  lists what goes and what stays. Python venvs, packages, other checkouts and
-  files named like a verdict, a report or a key stay; a script or command that
-  holds what looks like a key is refused. That check catches honest mistakes
-  only: read the list.
+  lists what goes and what stays. Python venvs, packages, other checkouts,
+  scripts named like a verdict, findings, a critique, secrets or credentials, and
+  data files also when named like a report, notes or a key stay; scripts named
+  `report`, `notes` or `keys` do go. A script or command that holds what looks
+  like a key is refused. That check catches honest mistakes only: read the list.
 - `play` returns to `DIR` what the script wrote, laid out as in its folder.
   Files it wrote elsewhere in `/tmp`, in `os.tmpdir()`, under `/home/user` (the
   checkout and the lead checkout, git-ignored files too) or in its home folder
@@ -654,7 +660,9 @@ until its Enter button works; frames are per second and page once all three play
 | Mesa's lavapipe, flags dropped (what `play` uses) | 14-18 s / 0.8-1.8 | 20-28 s / 0.7-0.8 |
 
 At one frame a second a script can click and take pictures, but it cannot judge
-motion or fly well: use `--runner mac` for that.
+motion or fly well: use `--runner mac` for that, and for a script that moves the
+crew with `Session.stage` in the middle of play, which can fail there with "The
+staged crew did not stay put".
 
 Before judging a clip from a Mac:
 

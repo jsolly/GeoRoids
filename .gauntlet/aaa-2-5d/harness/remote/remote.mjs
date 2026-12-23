@@ -10,7 +10,8 @@
 //     [--client-port N] [--build FOLDER] -- node your-script.mjs --its options
 //   node remote/remote.mjs fetch RUN_ID --out DIR
 //
-//   --harness DIR    harness files to use, uncommitted edits included (default: this harness)
+//   --harness DIR    harness files to use, uncommitted edits included (default: this harness; play:
+//                    the lead checkout's, which scratch scripts name)
 //   --add A,B        untracked files of the checkout to send as well
 //   --stack-args S   (capture, play) options for `stack.mjs start`, as one string
 //   --each A,B       (run) one machine per word: the command reads it as $REMOTE_CASE and its
@@ -184,11 +185,16 @@ function indexTarget(git, options, checkout, indexFile) {
   return { commit, edited: edited === '' ? [] : edited.split('\n') };
 }
 
+function harnessScripts(harness) {
+  return readdirSync(harness).filter((name) => SCRIPT_FILE.test(name));
+}
+
 /** The files the runner needs from the harness: its scripts, and this folder's own. */
 function harnessFiles(harness) {
-  const files = readdirSync(harness)
-    .filter((name) => SCRIPT_FILE.test(name))
-    .map((name) => [join(harness, name), `${HARNESS_IN_TREE}/${name}`]);
+  const files = harnessScripts(harness).map((name) => [
+    join(harness, name),
+    `${HARNESS_IN_TREE}/${name}`,
+  ]);
   for (const name of [
     'runner.mjs',
     'picture.mjs',
@@ -574,8 +580,30 @@ function requireOption(options, name) {
   return options[name];
 }
 
+/** The harness of the checkout every worktree belongs to: scratch scripts name that one. */
+function leadHarness(checkout) {
+  const common = ['rev-parse', '--path-format=absolute', '--git-common-dir'];
+  const { stdout } = run('git', ['-C', checkout, ...common]);
+  return join(dirname(stdout.trim()), HARNESS_IN_TREE);
+}
+
+/** Say so when a harness that the scripts can name here is not what they will find there. */
+function tellOtherHarness(path, sent) {
+  if (!existsSync(path)) {
+    return;
+  }
+  const names = new Set([...harnessScripts(path), ...harnessScripts(sent)]);
+  const read = (file) => (existsSync(file) ? readFileSync(file, 'utf8') : null);
+  const other = [...names].filter((name) => read(join(path, name)) !== read(join(sent, name)));
+  if (other.length > 0) {
+    log(
+      `on GitHub, ${path} is a copy of ${sent}; the one here differs in ${other.join(', ')} (--harness DIR sends another)`
+    );
+  }
+}
+
 /** The scratch scripts to send, told to the agent before they are, and what the runner lays out. */
-function scratchRequest(options, checkout, harness, command) {
+function scratchRequest(options, checkout, harness, lead, command) {
   const { cwd, files, folders, kept, text } = chooseFiles(listArg(options.files, []), command);
   log(`sending these scripts, which become public:\n  ${files.join('\n  ')}`);
   for (const [reason, paths] of kept) {
@@ -585,20 +613,16 @@ function scratchRequest(options, checkout, harness, command) {
       `stays here, ${reason}: ${paths.length > 5 ? `${paths.length} files (${kinds.join(' ')})` : which.join(', ')}`
     );
   }
-  // The checkout every worktree belongs to: scripts name the lead harness there.
-  const common = run('git', [
-    '-C',
-    checkout,
-    'rev-parse',
-    '--path-format=absolute',
-    '--git-common-dir',
-  ]);
+  const own = join(checkout, HARNESS_IN_TREE);
+  for (const path of new Set([lead, own])) {
+    tellOtherHarness(path, harness);
+  }
   const links = [
     [checkout, '.'],
     [harness, HARNESS_IN_TREE],
-    [join(dirname(common.stdout.trim()), HARNESS_IN_TREE), HARNESS_IN_TREE],
+    [lead, HARNESS_IN_TREE],
   ];
-  const missing = missingThere(text, [...links.map(([path]) => path), ...files, cwd]);
+  const missing = missingThere(text, [...links.map(([path]) => path), own, ...files, cwd]);
   if (missing.length > 0) {
     log(
       `the scripts also name these, which will not be there (a folder below /tmp will be, but empty):\n  ${missing.join('\n  ')}`
@@ -710,7 +734,9 @@ function checkOut(out, options) {
   if (old.length === 0) {
     return;
   }
-  if (!listArg(options.files, []).some((path) => resolve(path) === out)) {
+  const folderOf = (path) =>
+    statSync(path, { throwIfNoEntry: false })?.isFile() ? dirname(path) : path;
+  if (!listArg(options.files, []).some((path) => folderOf(resolve(path)) === out)) {
     throw new Error(`--out ${out} already holds ${old.length} files; name a new folder`);
   }
   log(`${out} keeps its old files: only those listed at the end are from this run`);
@@ -723,12 +749,14 @@ async function send(kind, options, words) {
     'rev-parse',
     '--show-toplevel',
   ]).stdout.trim();
-  const harness = harnessOf(options);
+  const lead = leadHarness(checkout);
+  const useLead = kind === 'play' && options.harness === undefined && existsSync(lead);
+  const harness = useLead ? lead : harnessOf(options);
   const request = await buildRequest(kind, options, words, harness);
   request.askedAt = Date.now();
   let scratchFiles = [];
   if (kind === 'play') {
-    const chosen = scratchRequest(options, checkout, harness, request.command);
+    const chosen = scratchRequest(options, checkout, harness, lead, request.command);
     scratchFiles = chosen.files;
     request.scratch = chosen.scratch;
   }
@@ -770,7 +798,7 @@ async function main() {
   if (kind === 'play') {
     checkOut(out, options);
     log(
-      'usually about 1.5 minutes until your script starts (longer if Macs are all busy), then its own time'
+      'usually 1 to 2 minutes until your script starts (longer if Macs are all busy), then its own time'
     );
   }
   const commit = await send(kind, options, words);

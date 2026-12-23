@@ -16,7 +16,7 @@ media: []
 
 Gold crates fill the cargo bay inside local and crew hulls as they collect points; a small crossed gold crate by the hull, the same mark as ORE on your panel, pulses when the hold is full and drains as you [offload](/wiki/#loot-growth).
 
-Every pilot has one color for the whole session: you are teal, and partners take sky blue, pink, lime and periwinkle. It tints a partner's hull, engine trail and shots, and marks their hull arc, nameplate, roster row, radar arrow and screen-edge marker; a partner who drops and returns keeps it. Their hull arc shows only while they are hurt.
+Every pilot has one color for the whole session: you are teal, and partners take sky blue, pink, lime and periwinkle. It paints a partner's ship under its white markings, their engine trail and shots, and marks their hull arc, nameplate, roster row, radar arrow and screen-edge marker; a partner who drops and returns keeps it. Their hull arc shows only while they are hurt.
 
 Red always means about to hit you. A meteor, or a rock heavy enough to wreck a good part of your hull, wears a red triangle with the seconds left, draws a red line to where you will meet, reddens the screen edge it comes from and opens an **Incoming** plate at the top while a tone climbs. Turn off the line and all of it clears.
 
@@ -28,7 +28,7 @@ Each delivery or cargo offload pays out as one gold +N at the furnace that flies
 
 Chip a tough rock and four square corners close on it in its mineral's color, with its name and a gauge of what is left. Break another rock within a few seconds and a chain counts up beside your points; a rock a partner is chipping too names them, and breaking it together calls a **Crew break**.
 
-Names and figures in the world never print over each other: the most important keeps its place and the rest move aside or wait. Panel glass clears while a partner, a spider, or a meteor or rock heading for you passes beneath; the build order all but leaves.
+Names and figures in the world never print over each other: the most important keeps its place and the rest move aside or wait. On a large desktop window the world and the panels are drawn bigger rather than wider, so every pilot sees about as far ahead. Panel glass clears while a partner, a spider, or a meteor or rock heading for you passes beneath; the build order all but leaves.
 
 The build order is one line: the settlement's level ring, the next ore to bring and how much is in. It opens to the full list (points, ice, metal, rubble, crystal; a check marks each one met) for a few seconds, its gauges filling by what was won, after any crew delivery, and while you bring a load in to a furnace.
 

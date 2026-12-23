@@ -44,6 +44,24 @@
     }
     return undefined;
   });
+  /**
+   * The first repaint of a key makes the browser compile the shaders that redraw part of the
+   * dock. Repaint one with an invisible change while the title fades, not on the first press.
+   */
+  let warmed = $state(false);
+  let inPlay = $derived(view.inPlay);
+  $effect(() => {
+    if (!inPlay || untrack(() => warmed)) {
+      return undefined;
+    }
+    // Two frames on, so the dock has been painted once and this repaint is a partial one.
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => {
+        warmed = true;
+      });
+    });
+    return () => cancelAnimationFrame(frame);
+  });
   let equippedIndex = $derived(view.tools.findIndex((tool) => tool.selected));
   let equipped = $derived(view.tools[equippedIndex] ?? view.tools[0]);
   /** The next owned tool after the equipped one, wrapping; null when there is nothing to switch to. */
@@ -84,6 +102,7 @@
           'is-active': view.ability.active,
           'is-cooling': view.ability.cooling && !view.ability.active,
           'is-unavailable': view.ability.unavailable,
+          'is-warmed': warmed,
         },
       ]}
       hidden={view.touchMode}
@@ -398,6 +417,9 @@
   .is-desktop :global(.touch-ability.is-cooling),
   .is-desktop :global(.touch-ability[aria-disabled='true']) {
     color: color-mix(in srgb, var(--foreground) 50%, transparent);
+  }
+  .is-desktop :global(.touch-ability.is-warmed) {
+    box-shadow: inset 0 1px 0 rgb(226 232 240 / 13%);
   }
   /* The way into the hangar names the drive and laser the ship flies with. */
   .hangar-dock-text {

@@ -87,7 +87,7 @@ import { getClientReleaseId } from '../../utils/buildInfo';
 import { setClientLogContext } from '../../utils/clientLogContext';
 import { logger } from '../../utils/Logger';
 import { LocalCorrection } from '../prediction/localCorrection';
-import { localHullRams, rockEndsRideAt } from '../prediction/localShipContacts';
+import { localHullRams } from '../prediction/localShipContacts';
 import { MotionDiagnostics } from '../prediction/motionDiagnostics';
 import { NetClock } from '../prediction/netClock';
 import { RockMotion } from '../prediction/rockMotion';
@@ -474,21 +474,17 @@ export class ConnectionManager {
       get pilotId() {
         return connection.getLocalPlayerId();
       },
-      rockEndsRideAt: (ship, pose, frames) => rockEndsRideAt(ship, pose, frames, this.rockMotion),
       sendCharge: (action) =>
         this.chargedWeapons &&
         this.joinAcknowledged &&
         this.sendMessage({ type: 'chargeWeapon', id: this.getLocalPlayerId(), data: { action } }),
       sendShoot: (laser) => this.sendShootEvent(laser),
-      sendAbility: (letsLineGo) =>
-        this.sendTool(
-          (toolSequence) => ({
-            type: 'useAbility',
-            id: this.getLocalPlayerId(),
-            data: { toolSequence },
-          }),
-          letsLineGo
-        ),
+      sendAbility: () =>
+        this.sendTool((toolSequence) => ({
+          type: 'useAbility',
+          id: this.getLocalPlayerId(),
+          data: { toolSequence },
+        })),
     };
     this.state = {
       isConnected: false,
@@ -1336,7 +1332,7 @@ export class ConnectionManager {
 
   /**
    * Send a command that uses or changes the ship's tool, numbered so the server's rows can name it.
-   * One that changes it, or lets cargo go, `letsLineGo`: the ship has dropped them already.
+   * One that changes it `letsLineGo`: the ship has dropped its line and cargo already.
    */
   sendTool(build: (toolSequence: number) => ClientToolMessage, letsLineGo = false): boolean {
     const toolSequence = this.tools.nextSequence();
@@ -1816,8 +1812,6 @@ export class ConnectionManager {
     }
     if (
       isHarpoonRelease &&
-      // The pilot's own release sounded when they pressed.
-      !(isLocalAbility && this.tools.lineIsLetGo) &&
       !isTowCableUtility(entity.ship) &&
       (entity.ship.harpoonTargetId == null || entity.ship.harpoonTargetId === '')
     ) {
@@ -2014,7 +2008,7 @@ export class ConnectionManager {
       )
     );
     const projectileField = AuthoritativeProjectileField.getInstance();
-    projectileField.sync(data.playerProjectiles, this.netClock.ticksLate(data.gameTime));
+    projectileField.sync(data.playerProjectiles);
     for (const player of this.allPlayers.values()) {
       projectileField.reconcileShip(player.ship, player.id);
     }

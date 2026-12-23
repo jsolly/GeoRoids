@@ -140,15 +140,10 @@ const SHORT_OF_A_LINE = { x: 700, y: 300 };
 const BOULDER_BY_THE_LINE = { x: 810, y: 300 };
 /** Two seconds of cruise: more than the ship needs to reach the boulder, or the line without it. */
 const TWO_SECONDS = 120;
-/** On that line, and a boulder just touching the hull there with the line running clear of it. */
-const ON_THE_LINE = { x: 795, y: 300 };
-const BOULDER_ASTERN = { x: 740.2, y: 245.2 };
-/** Half a second along the line: far longer than a lock the boulder ends would last. */
-const RIDE_FRAMES = 30;
 /** The phone's pads are redrawn ten times a second; this shows what a tap did. */
 const PAD_FRAMES = 12;
 
-test('A pilot on a phone nosing into a boulder reads that Contour Lock waits for the rock, and with one against the hull but behind it locks on with one tap and rides the line', async ({
+test('A pilot on a phone nosing into a boulder reads that Contour Lock waits for the rock, and locks on with one tap once it is gone', async ({
   game,
   browser,
 }) => {
@@ -169,8 +164,7 @@ test('A pilot on a phone nosing into a boulder reads that Contour Lock waits for
   try {
     await frames.act(() => joinAs(page, 'Ada'));
     await frames.act(() => page.keyboard.press('KeyD'));
-    const id = await pilot.seen.pilotId();
-    game.place(id, SHORT_OF_A_LINE);
+    game.place(await pilot.seen.pilotId(), SHORT_OF_A_LINE);
     game.leaveBouldersAt(BOULDER_BY_THE_LINE);
 
     await frames.until(
@@ -182,18 +176,13 @@ test('A pilot on a phone nosing into a boulder reads that Contour Lock waits for
     await tapPad();
     expect(await pad.getAttribute('aria-label')).toBe('CONTOUR LOCK');
 
-    // The brake holds the ship where it is put, so only the line can take it off the boulder.
-    await frames.act(() => page.keyboard.down('KeyS'));
-    game.place(id, ON_THE_LINE);
-    game.leaveBouldersAt(BOULDER_ASTERN);
-    await frames.play(PAD_FRAMES);
+    game.leaveBouldersAt();
     await frames.until(
       says('lock onto the nearest contour'),
       'the pad offers the line',
       TWO_SECONDS
     );
     await tapPad();
-    await frames.play(RIDE_FRAMES);
     expect(await pad.getAttribute('aria-label')).toBe('RELEASE LOCK');
     expect(pilot.errors).toEqual([]);
   } finally {

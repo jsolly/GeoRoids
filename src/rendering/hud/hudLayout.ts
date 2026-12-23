@@ -54,23 +54,6 @@ export type HudLayout = {
   topClusterBottom: number;
 };
 
-/** The parts of the layout that place no panel: scales, margins, edges and the hull's cover. */
-type NotAPanel =
-  | 'compact'
-  | 'scale'
-  | 'padRight'
-  | 'balance'
-  | 'lowerCover'
-  | 'economyBottomY'
-  | 'topClusterBottom';
-
-/**
- * Where each panel of the layout stands this frame, or null while it is not drawn. Every word on
- * the playfield keeps clear of all of them, so a panel added to the layout does not compile until
- * the HUD says here where it is.
- */
-export type HudPanels = Record<Exclude<keyof HudLayout, NotAPanel>, HudRect | null>;
-
 const ZERO_SAFE: SafeAreaInsets = { top: 0, right: 0, bottom: 0, left: 0 };
 
 /** The desktop HUD is drawn at 1:1 up to this screen and grows with larger ones. */

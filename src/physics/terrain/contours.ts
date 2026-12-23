@@ -15,9 +15,56 @@ interface ContourSegment {
 }
 
 export interface ContourLevel {
-  index: number;
-  height: number;
-  segments: ContourSegment[];
+  readonly index: number;
+  readonly height: number;
+  readonly segments: readonly ContourSegment[];
+}
+
+interface MarchedLevel extends ContourLevel {
+  readonly segments: ContourSegment[];
+}
+
+/** Numbers per segment of a smoothed level: ax, ay, bx, by, rail. */
+const ROW = 5;
+
+/**
+ * A smoothed level keeps its thousands of segments as one number array, so a patch adds a
+ * few dozen objects to the heap instead of half a million, and makes a segment object only
+ * for a line somebody reads.
+ */
+export class SmoothedLevel implements ContourLevel {
+  readonly index: number;
+  readonly height: number;
+  private readonly rows: Float64Array;
+  private made: readonly ContourSegment[] | null = null;
+
+  constructor(index: number, height: number, rows: Float64Array) {
+    this.index = index;
+    this.height = height;
+    this.rows = rows;
+  }
+
+  get count(): number {
+    return this.rows.length / ROW;
+  }
+
+  segment(ordinal: number): ContourSegment {
+    const at = ordinal * ROW;
+    const rows = this.rows;
+    return {
+      ax: rows[at] as number,
+      ay: rows[at + 1] as number,
+      bx: rows[at + 2] as number,
+      by: rows[at + 3] as number,
+      rail: rows[at + 4] as number,
+    };
+  }
+
+  /** Every segment of the level at once, for the rare reader without a viewport. */
+  get segments(): readonly ContourSegment[] {
+    this.made ??= Array.from({ length: this.count }, (_, ordinal) => this.segment(ordinal));
+    return this.made;
+  }
 }
 
 export interface ContourBounds {
@@ -85,7 +132,7 @@ export function marchHeightGrid(
   interval: number,
   bounds: ContourBounds,
   phase = 0
-): ContourLevel[] {
+): MarchedLevel[] {
   const n = gridSize;
   const cell = (2 * bounds.radius) / n;
   const originX = bounds.cx - bounds.radius;
@@ -100,7 +147,7 @@ export function marchHeightGrid(
 
   const first = Math.ceil(minH / interval - phase);
   const last = Math.floor(maxH / interval - phase);
-  const levels: ContourLevel[] = [];
+  const levels: MarchedLevel[] = [];
   for (let li = first; li <= last; li++) {
     levels.push({ index: li + phase, height: (li + phase) * interval, segments: [] });
   }
@@ -127,7 +174,7 @@ export function marchHeightGrid(
       const x1 = x0 + cell;
       const y1 = y0 + cell;
       for (let li = from; li <= to; li++) {
-        const level = levels[li - first] as ContourLevel;
+        const level = levels[li - first] as MarchedLevel;
         const height = level.height;
         let code = 0;
         if (h00 >= height) {
@@ -359,65 +406,76 @@ function turnBetween(chain: readonly number[], a: number, b: number, c: number, 
 
 const curvePoint = [0, 0];
 
+/** Where a level's rows are written before they are cut to length; grows to the largest level. */
+let scratch = new Float64Array(4096 * ROW);
+
 /**
- * Smooth every level's lines in place: chain the cell segments into polylines and
+ * Smooth one level's lines: chain the cell segments into polylines and
  * run a centripetal Catmull-Rom spline through their points. The spline passes
  * through every marched point (each lies on the true iso-line), so the drawn rail
  * stays on the level the ship rides while the cell-sized kinks between them vanish.
  */
-export function smoothContourLevels(levels: readonly ContourLevel[]): void {
-  for (const level of levels) {
-    const smoothed: ContourSegment[] = [];
-    const chains = chainSegments(level.segments);
-    for (let rail = 0; rail < chains.length; rail++) {
-      const chain = chains[rail] as number[];
-      const points = chain.length / 2;
-      const closed =
-        points > 3 &&
-        pointKey(chain[0] as number, chain[1] as number) ===
-          pointKey(chain[chain.length - 2] as number, chain[chain.length - 1] as number);
-      // A closed loop repeats its first point last; its neighbours wrap around.
-      const last = closed ? points - 2 : points - 1;
-      const wrap = last + 1;
-      const at = (k: number) =>
-        (closed ? ((k % wrap) + wrap) % wrap : Math.min(last, Math.max(0, k))) * 2;
-      const spans = closed ? wrap : last;
-      for (let k = 0; k < spans; k++) {
-        const i0 = at(k - 1);
-        const i1 = at(k);
-        const i2 = at(k + 1);
-        const i3 = at(k + 2);
-        const ax = chain[i1] as number;
-        const ay = chain[i1 + 1] as number;
-        const bx = chain[i2] as number;
-        const by = chain[i2 + 1] as number;
-        // The line turns across this span by about the bend between its neighbours' chords.
-        const turn = turnBetween(chain, i0, i1, i2, i3);
-        const cuts = Math.min(
-          SMOOTH_MAX_CUTS,
-          Math.max(
-            Math.ceil(Math.hypot(bx - ax, by - ay) / SMOOTH_STEP),
-            Math.ceil(turn / SMOOTH_TURN),
-            1
-          )
-        );
-        let px = ax;
-        let py = ay;
-        for (let c = 1; c <= cuts; c++) {
-          if (c === cuts) {
-            curvePoint[0] = bx;
-            curvePoint[1] = by;
-          } else {
-            catmullRom(chain, i0, i1, i2, i3, c / cuts, curvePoint);
-          }
-          const qx = curvePoint[0] as number;
-          const qy = curvePoint[1] as number;
-          smoothed.push({ ax: px, ay: py, bx: qx, by: qy, rail });
-          px = qx;
-          py = qy;
+export function smoothContourLevel(level: ContourLevel): SmoothedLevel {
+  let rows = 0;
+  const chains = chainSegments(level.segments);
+  for (let rail = 0; rail < chains.length; rail++) {
+    const chain = chains[rail] as number[];
+    const points = chain.length / 2;
+    const closed =
+      points > 3 &&
+      pointKey(chain[0] as number, chain[1] as number) ===
+        pointKey(chain[chain.length - 2] as number, chain[chain.length - 1] as number);
+    // A closed loop repeats its first point last; its neighbours wrap around.
+    const last = closed ? points - 2 : points - 1;
+    const wrap = last + 1;
+    const at = (k: number) =>
+      (closed ? ((k % wrap) + wrap) % wrap : Math.min(last, Math.max(0, k))) * 2;
+    const spans = closed ? wrap : last;
+    for (let k = 0; k < spans; k++) {
+      const i0 = at(k - 1);
+      const i1 = at(k);
+      const i2 = at(k + 1);
+      const i3 = at(k + 2);
+      const ax = chain[i1] as number;
+      const ay = chain[i1 + 1] as number;
+      const bx = chain[i2] as number;
+      const by = chain[i2 + 1] as number;
+      // The line turns across this span by about the bend between its neighbours' chords.
+      const turn = turnBetween(chain, i0, i1, i2, i3);
+      const cuts = Math.min(
+        SMOOTH_MAX_CUTS,
+        Math.max(
+          Math.ceil(Math.hypot(bx - ax, by - ay) / SMOOTH_STEP),
+          Math.ceil(turn / SMOOTH_TURN),
+          1
+        )
+      );
+      let px = ax;
+      let py = ay;
+      for (let c = 1; c <= cuts; c++) {
+        if (c === cuts) {
+          curvePoint[0] = bx;
+          curvePoint[1] = by;
+        } else {
+          catmullRom(chain, i0, i1, i2, i3, c / cuts, curvePoint);
         }
+        const qx = curvePoint[0] as number;
+        const qy = curvePoint[1] as number;
+        if (rows + ROW > scratch.length) {
+          const larger = new Float64Array(scratch.length * 2);
+          larger.set(scratch);
+          scratch = larger;
+        }
+        scratch[rows] = px;
+        scratch[rows + 1] = py;
+        scratch[rows + 2] = qx;
+        scratch[rows + 3] = qy;
+        scratch[rows + 4] = rail;
+        rows += ROW;
+        px = qx;
+        py = qy;
       }
     }
-    level.segments = smoothed;
   }
+  return new SmoothedLevel(level.index, level.height, scratch.slice(0, rows));
 }

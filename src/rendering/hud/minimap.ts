@@ -275,14 +275,6 @@ function drawMineralKey(ctx: CanvasRenderingContext2D, { mineralKey, compact }: 
   ctx.restore();
 }
 
-/** The scanners whose pulses this pilot's radar reads now, their own and the crew's. */
-export function radarScanners(ship: Ship, others: readonly Player[]) {
-  return activeScanners(
-    ship,
-    others.map((player) => player.ship)
-  );
-}
-
 export function drawMiniMap(
   ctx: CanvasRenderingContext2D,
   layout: HudLayout,
@@ -311,7 +303,10 @@ export function drawMiniMap(
   const worldRadius = WORLD.minimapRadius;
   const scale = radius / worldRadius;
   const own = MARK[compact ? 'phone' : 'desktop'].own;
-  const scanners = radarScanners(ship, otherPlayers);
+  const scanners = activeScanners(
+    ship,
+    otherPlayers.map((player) => player.ship)
+  );
   if (scanners.length > 0) {
     drawMineralKey(ctx, layout);
   }

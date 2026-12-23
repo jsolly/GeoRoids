@@ -2,68 +2,32 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-desktop-quick",
-      "case": "desktop-quick",
+      "id": "command-phone-smash-crew",
+      "case": "phone-smash-crew",
       "runner": "ubuntu-24.04-arm",
-      "minutes": 55
+      "minutes": 40
     },
     {
-      "id": "command-desktop-field",
-      "case": "desktop-field",
+      "id": "command-phone-tow-crew",
+      "case": "phone-tow-crew",
       "runner": "ubuntu-24.04-arm",
-      "minutes": 55
+      "minutes": 40
     },
     {
-      "id": "command-desktop-smash",
-      "case": "desktop-smash",
+      "id": "command-phone-deliver-crew",
+      "case": "phone-deliver-crew",
       "runner": "ubuntu-24.04-arm",
-      "minutes": 55
+      "minutes": 40
     },
     {
-      "id": "command-desktop-busy",
-      "case": "desktop-busy",
+      "id": "command-desktop-smash-crew",
+      "case": "desktop-smash-crew",
       "runner": "ubuntu-24.04-arm",
-      "minutes": 55
-    },
-    {
-      "id": "command-desktop-hazard",
-      "case": "desktop-hazard",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 55
-    },
-    {
-      "id": "command-phone-quick",
-      "case": "phone-quick",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 55
-    },
-    {
-      "id": "command-phone-field",
-      "case": "phone-field",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 55
-    },
-    {
-      "id": "command-phone-smash",
-      "case": "phone-smash",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 55
-    },
-    {
-      "id": "command-phone-busy",
-      "case": "phone-busy",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 55
-    },
-    {
-      "id": "command-phone-hazard",
-      "case": "phone-hazard",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 55
+      "minutes": 40
     }
   ],
   "collect": "sout",
-  "command": "case ${REMOTE_CASE#*-} in quick) s=mine,mine-damage,tow-crew,take-damage-crew;; field) s=rock-field;; smash) s=smash-crew,deliver-crew;; busy) s=hud-busy;; hazard) s=hud-rescue,hud-downed;; esac; node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios $s",
-  "askedAt": 1798064435206,
-  "target": "da829922a8b4970a00fce63ad317eafbee49ae50"
+  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-}",
+  "askedAt": 1798064475197,
+  "target": "da829922a8b4970a00fce63ad317eafbee49ae50 with uncommitted edits"
 }

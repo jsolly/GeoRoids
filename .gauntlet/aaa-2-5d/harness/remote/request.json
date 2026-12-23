@@ -1,23 +1,28 @@
 {
-  "kind": "capture",
+  "kind": "run",
   "jobs": [
     {
-      "id": "desktop-satellite",
-      "profile": "desktop",
-      "scenario": "satellite",
+      "id": "command-quiet",
+      "case": "quiet",
       "runner": "ubuntu-24.04-arm",
-      "minutes": 30
+      "minutes": 90
     },
     {
-      "id": "phone-satellite",
-      "profile": "phone",
-      "scenario": "satellite",
+      "id": "command-score",
+      "case": "score",
       "runner": "ubuntu-24.04-arm",
-      "minutes": 30
+      "minutes": 90
+    },
+    {
+      "id": "command-satphone",
+      "case": "satphone",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 90
     }
   ],
+  "stack": false,
   "stackArgs": [],
-  "captureArgs": [],
-  "drawCrew": false,
+  "collect": "shots",
+  "command": "case $REMOTE_CASE in quiet) node \"$HARNESS_DIR/stepped.mjs\" --out shots --profiles desktop --scenarios take-damage --no-sound;; score) node \"$HARNESS_DIR/stepped.mjs\" --out shots --profiles desktop --scenarios take-damage --no-sound --music on;; satphone) node \"$HARNESS_DIR/stepped.mjs\" --out shots --profiles phone --scenarios satellite --music off;; esac",
   "target": "ff14c79e3d61599e8d64e1bc06256c4523b6a5a6"
 }

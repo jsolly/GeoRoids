@@ -10,7 +10,7 @@
   "port": 4460,
   "stackArgs": [],
   "command": "'bash' 'pass2.sh'",
-  "askedAt": 1798053511901,
+  "askedAt": 1798053511839,
   "scratch": {
     "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p2r5c",
     "folders": [
@@ -27,7 +27,7 @@
         "."
       ],
       [
-        "/home/user/wt-remote-play-2/.gauntlet/aaa-2-5d/harness",
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
         ".gauntlet/aaa-2-5d/harness"
       ],
       [

@@ -62,6 +62,7 @@ const DEFAULT_RUNNER = 'mac';
 const NAME = /^[a-z0-9][a-z0-9-]*$/u;
 const EXAMPLE_MATRIX = /^( +job: ).*$/mu;
 const SCRIPT_FILE = /\.(?:mjs|sh|py)$/u;
+const TIMED_OUT = /exceeded the maximum execution time/u;
 const LOG_STAMP = /^\d{4}-\d\d-\d\dT[\d:.]+Z /gmu;
 const POLL_MS = 10_000;
 /**
@@ -441,13 +442,27 @@ async function collect(runId, out) {
   process.stdout.write(`${results.map(({ line }) => line).join('\n')}\n\nfiles: ${out}\n`);
   const failed = results.filter(({ ok }) => !ok);
   for (const { job, outcome } of failed) {
+    process.stderr.write(`\n--- ${job.name}: ${outcome} (${job.html_url})\n`);
+    process.stderr.write(await githubSays(job));
     const text = (await gh(`repos/${REPO}/actions/jobs/${job.id}/logs`)).replaceAll(LOG_STAMP, '');
-    process.stderr.write(`\n--- ${job.name}: ${outcome}; end of its log (${job.html_url})\n`);
-    process.stderr.write(`${tailOf(text)}\n`);
+    process.stderr.write(`end of its log:\n${tailOf(text)}\n`);
   }
   if (failed.length > 0 || results.length === 0) {
     process.exitCode = 1;
   }
+}
+
+/** GitHub's notes on a failed job: a job it stopped itself is otherwise only "cancelled". */
+async function githubSays(job) {
+  const notes = (await ghJson(`check-runs/${job.id}/annotations`)).map(({ message }) => message);
+  const lines = notes.map((message) => `GitHub says: ${message}\n`);
+  if (notes.some((message) => TIMED_OUT.test(message))) {
+    const step = job.steps.find(({ conclusion }) => conclusion === 'cancelled');
+    lines.push(
+      `GitHub's own time limit, not --minutes, stopped it in the step "${step?.name}". Run it again.\n`
+    );
+  }
+  return lines.join('');
 }
 
 /**

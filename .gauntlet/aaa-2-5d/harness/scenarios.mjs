@@ -92,7 +92,7 @@ function clearOfCrew(rock, centre, crew) {
     y: (rock.at.y - centre.y) / radius,
   };
   const crowded = crew.filter((at) => Math.hypot(at.x - rock.at.x, at.y - rock.at.y) < room);
-  if (crowded.length >= 0) {
+  if (crowded.length === 0) {
     return rock;
   }
   const clear = crowded.map(({ x, y }) => {

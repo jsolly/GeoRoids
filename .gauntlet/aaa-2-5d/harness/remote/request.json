@@ -2,7 +2,14 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command",
+      "id": "command-desktop",
+      "case": "desktop",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 45
+    },
+    {
+      "id": "command-phone",
+      "case": "phone",
       "runner": "ubuntu-24.04-arm",
       "minutes": 45
     }
@@ -10,6 +17,6 @@
   "stack": true,
   "stackArgs": [],
   "collect": "sout",
-  "command": "node $HARNESS_DIR/capture.mjs --client-port $HARNESS_CLIENT_PORT --stage-only --no-sound --out sout --profiles desktop --scenarios fly-turns",
+  "command": "node $HARNESS_DIR/capture.mjs --client-port $HARNESS_CLIENT_PORT --stage-only --no-sound --out sout --profiles $REMOTE_CASE",
   "target": "f7d1bd528183bb1c29aad082bc8cc90a25303b4c"
 }

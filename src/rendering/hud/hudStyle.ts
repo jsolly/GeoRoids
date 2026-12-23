@@ -48,7 +48,7 @@ export function valueFont(px: number, weight = 600): string {
 type Spaced = CanvasRenderingContext2D & { letterSpacing?: string };
 
 /** Track text out where the browser supports it; other contexts draw it untracked. */
-export function setTracking(ctx: CanvasRenderingContext2D, em: number): void {
+function setTracking(ctx: CanvasRenderingContext2D, em: number): void {
   const spaced = ctx as Spaced;
   if ('letterSpacing' in spaced) {
     spaced.letterSpacing = em === 0 ? '0px' : `${em}em`;
@@ -60,6 +60,11 @@ export interface HudRect {
   y: number;
   width: number;
   height: number;
+}
+
+/** Glass a ship can fly behind: a slab, or the disc that fills the rect when it is round. */
+export interface HudCover extends HudRect {
+  round?: boolean;
 }
 
 /** An octagonal slab with the top-left and bottom-right corners cut, like a faceted plate. */
@@ -133,7 +138,7 @@ const GLINT_MS = 7200;
 const GLINT_SHARE = 0.32;
 
 /** Share of a slab's body that clears away when a threat passes under it. */
-const CLEARED_BODY = 0.78;
+const CLEARED_BODY = 0.6;
 
 /**
  * Paints one lit HUD slab: drop shadow, a glass body lit from the upper left, a bright bevel on
@@ -449,8 +454,9 @@ export function formatRange(distance: number): string {
   if (!Number.isFinite(distance) || distance < 0) {
     return '';
   }
-  if (distance < 1000) {
-    return `${Math.round(distance / 10) * 10} m`;
+  const metres = Math.round(distance / 10) * 10;
+  if (metres < 1000) {
+    return `${metres} m`;
   }
   return `${(distance / 1000).toFixed(distance < 10_000 ? 1 : 0)} km`;
 }

@@ -475,7 +475,7 @@ void main() {
   float haze = exp(-across * ${glslFloat(RIBBON_LOOK.hazeFalloff)});
   float core = exp(-across * ${glslFloat(RIBBON_LOOK.coreFalloff)}) * v_heat;
   vec3 c = (v_color.rgb * haze * ${glslFloat(RIBBON_LOOK.hazeGain)}
-    + mix(${glslVec3(RIBBON_LOOK.coolCore)}, ${glslVec3(RIBBON_LOOK.core)}, clamp(v_heat, 0.0, 1.0)) * core * ${glslFloat(RIBBON_LOOK.coreGain)}) * v_color.a;
+    + ${glslVec3(RIBBON_LOOK.core)} * core * ${glslFloat(RIBBON_LOOK.coreGain)}) * v_color.a;
   outColor = vec4(c, 0.0);
 }`;
 
@@ -625,7 +625,7 @@ void main() {
 /**
  * One composite: the contour floor (the relief shaded per pixel, deep star dust,
  * floor-light pools raking across the relief and contact shadows) under the scene,
- * bloom, tonemap shoulder, vignette, damage pulse, dither. The scene target starts
+ * bloom, tonemap shoulder, vignette, dither. The scene target starts
  * transparent and every pass blends premultiplied, so its alpha is how much of the
  * floor is covered.
  */
@@ -636,7 +636,6 @@ uniform sampler2D u_bloom;
 uniform sampler2D u_floor;
 uniform float u_bloomGain;
 uniform float u_aspect;
-uniform float u_damage;
 uniform vec4 u_sceneRect;
 uniform vec4 u_world;    // view center x, y, visible world width, height
 uniform vec4 u_floorMap; // relief origin x, y, samples per world unit, 1 / samples per side (0: no floor)
@@ -674,7 +673,7 @@ void main() {
   }
   vec3 c = scene.rgb + floorColor * (1.0 - scene.a) + texture(u_bloom, v_uv).rgb * u_bloomGain;
   c = vec3(tonemapShoulder(c.r), tonemapShoulder(c.g), tonemapShoulder(c.b));
-  c = screenFinish(c, v_uv, u_aspect, u_damage);
+  c = screenFinish(c, v_uv, u_aspect);
   c += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;
   outColor = vec4(c, 1.0);
 }`;

@@ -1,38 +1,21 @@
 {
-  "kind": "play",
+  "kind": "run",
   "jobs": [
     {
-      "id": "play",
-      "runner": "ubuntu-24.04",
-      "minutes": 15
+      "id": "command",
+      "runner": "macos-15",
+      "minutes": 25
     }
   ],
-  "port": 4460,
-  "stackArgs": [],
-  "command": "'node' 'o.mjs'",
-  "askedAt": 1798056399684,
-  "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/remote-play-2-check/r4/omni",
-    "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/remote-play-2-check/r4/omni",
-      "/tmp/claude-0/s/855914813762/scratchpad/remote-play-2-check/r4/omni/empty",
-      "/tmp/claude-0/s/855914813762/scratchpad/remote-play-2-check/r4/omni/empty/deep"
-    ],
-    "links": [
-      [
-        "/home/user/wt-p2-ships",
-        "."
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ]
-    ],
-    "build": "/tmp/claude-0/s/855914813762/scratchpad/remote-play-2-check/r4/omni/dist"
-  },
-  "target": "b5b20b3d2a1e7d1f36399c7d1481e9d6588eb23e"
+  "stack": true,
+  "stackArgs": [
+    "--netem",
+    "--delay",
+    "150",
+    "--loss",
+    "0.02"
+  ],
+  "collect": "sout",
+  "command": "node \"$HARNESS_DIR/sync.mjs\" --client-port \"$HARNESS_CLIENT_PORT\" --out sout",
+  "target": "da525889cd8714cd1a975a441291ab53e0088091"
 }

@@ -20,20 +20,21 @@ import {
   HAULER_MOUNT,
   HAULER_SCALE,
   haulerCore,
+  haulerGear,
   haulerSponson,
   haulerTool,
 } from './hero/haulerHero';
 import { ITEM_BUILDERS, type ItemHeroId } from './hero/items';
 import { engine, laser, nacelle, scanner, towRig } from './hero/modules';
 import { type OcclusionGrid, occlusionGrid } from './hero/occlusion';
-import { SCOUT_MOUNT, scoutCore, scoutWing } from './hero/scoutHero';
+import { SCOUT_MOUNT, scoutCore, scoutGear, scoutWing } from './hero/scoutHero';
 import { HERO, HERO_FLOATS, Solid, unit, type Vec3 } from './hero/solid';
 
 /** The deck the landing gear stands on. */
 export const STAGE_FLOOR_Z = -0.3;
 
-/** `core` is the fixed hull and `tool` the Hauler's bay hardware; the rest are loadout mounts. */
-type StageSlot = LoadoutSlot | 'core' | 'tool';
+/** `core` is the fixed hull, `gear` its legs and `tool` the Hauler's bay hardware; the rest are loadout mounts. */
+type StageSlot = LoadoutSlot | 'core' | 'gear' | 'tool';
 /** 1 port, -1 starboard, 0 on the centreline. */
 type StageSide = -1 | 0 | 1;
 
@@ -176,7 +177,10 @@ const FIXED: Mount = { at: [0, 0, 0], axis: [0, 0, 1], travel: 0 };
 const PAIR = [1, -1] as const;
 
 function scoutParts(loadout: ShipLoadout): StagePart[] {
-  const parts = [part('scout', 'core', 0, null, FIXED, 3, (s) => scoutCore(s, STAGE_FLOOR_Z))];
+  const parts = [
+    part('scout', 'core', 0, null, FIXED, 3, scoutCore),
+    part('scout:gear', 'gear', 0, null, FIXED, 3, (s) => scoutGear(s, STAGE_FLOOR_Z)),
+  ];
   const { wing, mainEngine, nacelle: pod, laser: gun, scanner: nose } = SCOUT_MOUNT;
   for (const side of PAIR) {
     parts.push(
@@ -247,8 +251,9 @@ function haulerParts(loadout: ShipLoadout, utility: HaulerUtilityId | null): Sta
   const seat = (v: Vec3): Vec3 => [v[0] * scale, v[1] * scale, v[2] * scale];
   const { sponson, engine: stern, laser: gun, towRig: rig } = HAULER_MOUNT;
   const parts = [
-    part('hauler', 'core', 0, null, FIXED, 5, (s) =>
-      s.within({ scale }, () => haulerCore(s, STAGE_FLOOR_Z / scale))
+    part('hauler', 'core', 0, null, FIXED, 5, (s) => s.within({ scale }, () => haulerCore(s))),
+    part('hauler:gear', 'gear', 0, null, FIXED, 5, (s) =>
+      s.within({ scale }, () => haulerGear(s, STAGE_FLOOR_Z / scale))
     ),
   ];
   if (utility) {

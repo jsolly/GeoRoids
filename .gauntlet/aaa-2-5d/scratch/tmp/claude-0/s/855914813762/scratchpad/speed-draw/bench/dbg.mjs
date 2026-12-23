@@ -1,0 +1,11 @@
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+const { chromium } = createRequire('/home/user/GeoRoids/package.json')('playwright');
+const b = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium' }); const p = await b.newPage();
+await p.route('https://bench.localhost/**', (r) => r.fulfill({ contentType: 'text/html', body: '<!doctype html>' })); await p.goto('https://bench.localhost/');
+await p.evaluate((s) => { globalThis.SCENE = s; }, JSON.parse(readFileSync('scene.json', 'utf8')));
+await p.addScriptTag({ type: 'module', content: readFileSync('bundle-new.js', 'utf8') });
+await p.addScriptTag({ content: readFileSync('page.js', 'utf8') });
+await p.waitForFunction(() => globalThis.builds?.new);
+console.log(await p.evaluate(() => { const f = makeFrame('new', 'desktop', { wrecks: true, w: 1440, h: 900 }); return [f.headlightCount, [...f.headlights.slice(0, 24)], f.view]; }));
+await b.close();

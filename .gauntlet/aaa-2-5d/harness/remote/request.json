@@ -3,22 +3,25 @@
   "jobs": [
     {
       "id": "play",
-      "runner": "ubuntu-24.04",
-      "minutes": 8
+      "runner": "macos-15",
+      "minutes": 15
     }
   ],
   "port": null,
   "stackArgs": [],
-  "command": "'node' 'ring.mjs'",
-  "askedAt": 1798067043320,
+  "command": "'node' 'run.mjs' 'cmp2'",
+  "askedAt": 1798067220426,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/speed-terrain/ring",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/speed-draw/bench",
     "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/speed-terrain/ring"
+      "/tmp/claude-0/s/855914813762/scratchpad/speed-draw/bench",
+      "/tmp/claude-0/s/855914813762/scratchpad/speed-draw/bench/jobs-old",
+      "/tmp/claude-0/s/855914813762/scratchpad/speed-draw/bench/out",
+      "/tmp/claude-0/s/855914813762/scratchpad/speed-draw/bench/out/shots1"
     ],
     "links": [
       [
-        "/home/user/wt-speed-terrain",
+        "/home/user/GeoRoids",
         "."
       ],
       [
@@ -31,5 +34,5 @@
       ]
     ]
   },
-  "target": "6c1806bb9830ba4247fbcbed14c2e5b11f71fb5a with uncommitted edits"
+  "target": "67179ce80ca1d37cd69bdcd2fb2f134bf36f8e58"
 }

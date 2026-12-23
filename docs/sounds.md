@@ -490,7 +490,9 @@ move them within it:
 
 As the build climbs, the breath closes on the score's lows and the drums and lead
 fade almost out. The cue that resolves it (a smash, a swallow, a hull hit) opens
-everything on its own frame. An ordinary haul with nothing ahead keeps its kick
+everything on its own frame. Each approach holds the breath once: after its hit, or
+2.6 s without one, the band plays on until the way ahead has been clear, so a hull
+rubbing along a rock never keeps the low end out. An ordinary haul with nothing ahead keeps its kick
 and bass, and an ordinary break is heard through its duck alone.
 
 The `delivery` stinger is a fanfare rather than a ping: a brass section

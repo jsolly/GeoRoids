@@ -87,6 +87,16 @@ let approach = 0;
 /** The cargo is gone from the drawn world up to this long (ms) before the smash or delivery it caused arrives. */
 const APPROACH_HOLD_MS = 600;
 let approachHeldUntil = 0;
+/**
+ * A breath is held once per approach: the hit it was held for, or this long (ms) with none,
+ * lets it go until the way ahead has been clear for `APPROACH_CLEAR_MS`. A hull pressed along a rock is on
+ * course for it on every frame, and would keep the band's low end out for as long as it rubs.
+ */
+const APPROACH_LIMIT_MS = 2600;
+const APPROACH_CLEAR_MS = 1000;
+let approachStartedAt = 0;
+let approachSeenAt = Number.NEGATIVE_INFINITY;
+let approachSpent = false;
 let onChange: ((heardIn: number) => void) | undefined;
 
 /**
@@ -126,7 +136,6 @@ function holdSection(
 
 /** Cues that a build leads to: the breath is let go on their frame. */
 const PAYOFFS: ReadonlySet<CueId> = new Set<CueId>([
-  'rock-break',
   'tow-smash',
   'furnace-swallow',
   'hull-damage',
@@ -155,6 +164,7 @@ export function noteCueActivity(
     wear = { level: 0, heldUntil: Number.NEGATIVE_INFINITY };
     if (approach > 0) {
       approach = 0;
+      approachSpent = true;
       onChange?.(heardIn);
     }
   }
@@ -166,6 +176,7 @@ export function noteCueActivity(
 
 /** The pilot broke a rock of `size`, heard `heardIn` seconds from now; enough of them in a row bring the whole band in. */
 export function noteRockBroken(size: number, heardIn = 0, now = performance.now()): void {
+  wear = { level: 0, heldUntil: Number.NEGATIVE_INFINITY };
   chain = chain.filter(({ at }) => now - at < CHAIN_MS);
   chain.push({ at: now, worth: size >= BOULDER_SIZE ? 2 : 1 });
   if (chain.reduce((sum, { worth }) => sum + worth, 0) >= CHAIN_PEAK) {
@@ -231,7 +242,17 @@ export function setFlight(speed: number, turn: number, now = performance.now()):
  */
 export function setApproach(closeness: number, now = performance.now()): void {
   const next = Math.min(1, Math.max(0, closeness));
-  if (next < approach && now < approachHeldUntil) {
+  if (next > 0) {
+    if (now - approachSeenAt > APPROACH_CLEAR_MS) {
+      approachSpent = false;
+      approachStartedAt = now;
+    } else if (now - approachStartedAt > APPROACH_LIMIT_MS) {
+      approachSpent = true;
+      approach = 0;
+    }
+    approachSeenAt = now;
+  }
+  if (approachSpent || (next < approach && now < approachHeldUntil)) {
     return;
   }
   approach = next;
@@ -267,4 +288,5 @@ export function resetScoreState(): void {
   wear = { level: 0, heldUntil: Number.NEGATIVE_INFINITY };
   flow = 0;
   approach = 0;
+  approachSpent = false;
 }

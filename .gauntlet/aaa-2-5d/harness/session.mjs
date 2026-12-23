@@ -416,7 +416,7 @@ export class Session {
     const id = name ? this.placed?.rocks[name]?.id : undefined;
     const target = id ? state.rocks.find((rock) => rock.id === id) : undefined;
     if (!target) {
-      if (pilot.mining === name) {
+      if (name && pilot.mining === name) {
         // It had the rock in view and lost it, so this wingman sits idle from here on.
         pilot.mining = undefined;
         pilot.errors.push(`${name}, the rock ${pilot.name} was mining, is gone`);

@@ -68,6 +68,7 @@
       toolCycle: { count: 0, changed: false },
       tools: [],
       fitted: '',
+      fit: '',
       ability: {
         name: 'Ability',
         ready: false,

@@ -285,6 +285,8 @@ export class SceneBuilder {
   /** Rock hits, knocks, wear, breaks and shards. */
   private readonly bolts: Laser[] = [];
   private readonly rockEffects = new RockEffects(() => this.random());
+  /** The loot blast already drawn bursting. */
+  private burstBlast: ReturnType<LootField['getBlast']> = null;
   /** Breaks queued since the last build: the frame that draws them shakes the camera. */
   private queuedBreaks = 0;
   private flameCarry = 0;
@@ -681,6 +683,10 @@ export class SceneBuilder {
     const blast = LootField.getInstance().getBlast();
     if (blast && Number.isFinite(blast.radius) && blast.radius > 0) {
       emitDangerRing(frame, blast.position.x, blast.position.y, blast.radius);
+      if (blast !== this.burstBlast) {
+        this.burstBlast = blast;
+        this.rockEffects.burstPickup(frame, blast.position, blast.radius, blast.mineral ?? 'metal');
+      }
     }
     // Only rare pickups float; ordinary drops never read the motion preferences.
     let still: boolean | undefined;

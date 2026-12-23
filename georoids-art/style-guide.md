@@ -199,15 +199,16 @@ big ones, crumbling to grit; no piece ever turns see-through. A cloud of its
 mineral's dust or frost wells up between them: it burns in that color for about
 a third of a second, cools into billows lit from the key side, and frays into
 gaps over one to two seconds while embers drift. Dust hangs just over the floor,
-under every rock, shard, pickup and hull, so it never hides a danger. Every part of the burst starts already in flight, so
-even the first frame that draws it, at any frame rate, shows scattered shards
+under every rock, shard, pickup and hull, so it never hides a danger. Every part
+of the burst starts already in flight, so even the first frame that draws it, at any frame rate, shows scattered shards
 rather than a white blob. A rock under 32 units bursts as if it were that large,
 so a small one-shot rock still throws pieces you can see. Rocks the server
 splits off are born hot and cool to their mineral. What the break leaves behind,
-its shard and its points, is a glowing splinter cut and lit like the rock. Its
-sound carries a bright glass or metal shatter well above any chip, then up to a
-second of that mineral's pieces settling: ice tinkles, metal rings, rubble
-scatters.
+its shard and its points, is a glowing splinter cut and lit like the rock. A
+pickup shot open throws sparks and dust of its mineral, all inside the circle
+it shoves. A rock's break carries a bright glass or metal shatter well above any
+chip, then up to a second of that mineral's pieces settling: ice tinkles, metal
+rings, rubble scatters.
 `src/rendering/scene/rockForms.ts` owns the cuts and
 `src/rendering/scene/rockMinerals.ts` the materials.
 

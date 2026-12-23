@@ -72,7 +72,7 @@ export const DUST_LOOK = {
   height: 0.5,
   /** Share of its life over which its glow dies. */
   coolBy: 0.34,
-  glow: 1.9,
+  glow: 1.3,
   /** Brightness of its far and key sides. */
   far: 0.22,
   key: 1.25,

@@ -872,8 +872,8 @@ export class RockEffects {
       0.24,
       r * 1.5,
       r * 2.2,
-      scaled(glow, 1.2),
-      0.42,
+      scaled(glow, 1.1),
+      0.28,
       0,
       0
     );
@@ -898,7 +898,7 @@ export class RockEffects {
         size * 1.4,
         size * 2.6,
         fire,
-        0.34,
+        0.24,
         3.4,
         this.spread()
       );
@@ -921,7 +921,7 @@ export class RockEffects {
         i < sparks / 4 ? 2.4 : 1.4,
         0.5,
         i % 6 === 0 ? SPARK : bright,
-        0.5,
+        0.42,
         3.6,
         // Half of them follow over the next few frames.
         i % 2 === 0 ? this.spread() : -0.07 * this.random()
@@ -969,6 +969,54 @@ export class RockEffects {
         this.lead * 0.5
       );
     }
+  }
+
+  /** A shot pickup goes off: sparks and dust of its mineral fill the circle it shoves, and no more. */
+  burstPickup(
+    frame: SceneFrame,
+    at: Position,
+    radius: number,
+    material: AsteroidMaterial | undefined
+  ): void {
+    if (!frame.isVisible(at.x, at.y, radius)) {
+      return;
+    }
+    const mineral = rockMineralId(material);
+    const surface = rockSurface(mineral);
+    const { x, y } = at;
+    this.throwLight(x, y, radius * 0.4, mineral, BLOW_LIGHT.knock, 1.2);
+    this.dust(
+      frame,
+      { x, y, vx: 0, vy: 0, spin: 0, angle: 0, size: radius, mineral, seed: 0 },
+      radius * 0.5,
+      8,
+      0.9
+    );
+    const drag = 5;
+    const bright = lifted(surface.veinColor, 0.3);
+    for (let i = 0; i < 44; i++) {
+      const angle = this.random() * Math.PI * 2;
+      // Damped to rest at the edge of the blast: a spark covers speed / drag.
+      const speed = radius * drag * (0.5 + 0.5 * this.random());
+      this.particle(
+        frame,
+        PARTICLE_KIND.spark,
+        x,
+        y,
+        Math.cos(angle) * speed,
+        Math.sin(angle) * speed,
+        0.25 + 0.3 * this.random(),
+        2,
+        0.5,
+        i % 4 === 0 ? SPARK : bright,
+        0.85,
+        drag,
+        this.spread()
+      );
+    }
+    const core = [frame, PARTICLE_KIND.flash, x, y, 0, 0] as const;
+    this.particle(...core, 0.09, radius * 0.3, radius * 0.12, WHITE_HOT, 0.8, 0, 0);
+    this.particle(...core, 0.22, radius * 0.6, radius * 0.9, scaled(bright, 1.1), 0.45, 0, 0);
   }
 
   /** The rocks near enough for this break's shards to hit. */

@@ -2,27 +2,33 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-desktop-fly-turns",
-      "case": "desktop-fly-turns",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
+      "id": "command-trace1",
+      "case": "trace1",
+      "runner": "macos-15",
+      "minutes": 30
     },
     {
-      "id": "command-phone-fly-turns",
-      "case": "phone-fly-turns",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
+      "id": "command-trace2",
+      "case": "trace2",
+      "runner": "macos-15",
+      "minutes": 30
     },
     {
-      "id": "command-desktop-fly-hauler",
-      "case": "desktop-fly-hauler",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
+      "id": "command-bare1",
+      "case": "bare1",
+      "runner": "macos-15",
+      "minutes": 30
+    },
+    {
+      "id": "command-bare2",
+      "case": "bare2",
+      "runner": "macos-15",
+      "minutes": 30
     }
   ],
   "stack": false,
   "stackArgs": [],
   "collect": "sout",
-  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --clip-seconds 8",
-  "target": "f7d1bd528183bb1c29aad082bc8cc90a25303b4c"
+  "command": "case $REMOTE_CASE in trace*) export PROBE_TRACE=1;; esac; export PROBE_OUT=$PWD/sout/probe; mkdir -p $PROBE_OUT; i=0; while [ $SECONDS -lt 1250 ]; do i=$((i+1)); node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout/$i --profiles wide --scenarios hangar --settle 4; done; true",
+  "target": "0f8171519543233edd0fecdef795ddca1ecffaac"
 }

@@ -54,7 +54,7 @@ function rgba(color: Readonly<Rgb>, alpha: number): string {
 /** A vein's glow, then its core: how wide and how bright each stroke is. */
 const VEIN_STROKES = [
   [4.5, 0.1],
-  [1, 0.6],
+  [1, 0.42],
 ] as const;
 
 /** Floor strokes are batched by quantized color and alpha, per line weight. */

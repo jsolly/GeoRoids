@@ -17,7 +17,7 @@ export const STAGE_FLOATS_PER_VERTEX = 8;
 type Point = readonly [number, number, number];
 
 /** One flat face, as the Canvas 2D twin paints it. */
-export interface StageFace {
+interface StageFace {
   readonly normal: Point;
   readonly jitter: number;
   readonly corners: readonly Point[];

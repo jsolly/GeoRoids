@@ -102,7 +102,7 @@ interface GameRuntimeHosts {
 let activeRuntime: (() => void) | undefined;
 
 /** How long the HUD takes to arrive with the launch's landing (`index.css`, `body[data-launch]`). */
-const HUD_ARRIVAL_MS = 600;
+const HUD_ARRIVAL_MS = 1500;
 
 /** Where play draws the local pilot, for the title launch to land on; null before it exists. */
 function readLaunchArrival(): StageArrival | null {

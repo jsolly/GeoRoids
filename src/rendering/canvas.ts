@@ -35,7 +35,7 @@ import { drawContourLayers } from './contourRenderer';
 import { drawContourTrack } from './contourTrackRenderer';
 import { crewCallsigns } from './crewCallsigns';
 import { drawHeadingCue } from './headingCueRenderer';
-import { drawHud, resetHud } from './hud/hud';
+import { drawHud, holdHud, resetHud } from './hud/hud';
 import { hudLayoutForCanvas } from './hud/hudLayout';
 import { scanViewZoom } from './playfieldCamera';
 import { drawWorldRemains } from './remainsRenderer';
@@ -312,6 +312,7 @@ export function drawGame(currPlayer: Player, currRoidBelt: RoidBelt, allPlayers:
     if (canvasManager.isLaunchViewOn()) {
       // Under the title launch's dive only the lit world shows; the HUD and the world's
       // overlays arrive with the landing, on play's own camera.
+      holdHud();
       return;
     }
     hudStarted = clientPerformance.enabled ? performance.now() : 0;

@@ -27,6 +27,7 @@ import { stageFloorLines, stageGrids } from './stageFloor';
 import { type StageModels, type StageShips, stageModels, stageShips } from './stageModels';
 import {
   LAUNCH_DONE,
+  LAUNCH_HANDOFF,
   REVEAL_AT,
   type StageArrival,
   type StageBox,
@@ -70,11 +71,6 @@ interface LaunchHooks {
   landed(flown: boolean): void;
 }
 
-/**
- * Seconds the stage's ship takes to hand over to play's own hull once it has landed on it:
- * the two sit on the same pixels, so this is a breath, not a dissolve.
- */
-const HANDOFF_SECONDS = 0.45;
 /**
  * The most stage time one painted frame may advance. A longer stall (play's first frames, a tab
  * left behind) holds the launch where it was rather than jumping past a beat of it, the
@@ -242,7 +238,7 @@ export function mountTitleStage(
     }
     if (handoffAt !== null) {
       // Landed: play draws its own hull now, and the stage's fades off it.
-      const fade = Math.min(1, Math.max(0, (time - handoffAt) / HANDOFF_SECONDS));
+      const fade = Math.min(1, Math.max(0, (time - handoffAt) / LAUNCH_HANDOFF));
       canvas.style.opacity = String(1 - fade);
       if (fade >= 1) {
         hide();

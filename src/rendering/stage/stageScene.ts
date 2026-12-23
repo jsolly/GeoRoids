@@ -124,6 +124,54 @@ interface StageMoon {
   readonly radius: number;
 }
 
+/** A freighter on its run, far out behind the pads: three drives, their wake and its strobes. */
+function freighter(
+  rest: StagePose,
+  compact: boolean,
+  seconds: number,
+  share: number,
+  streaks: StageStreak[]
+): void {
+  const { every, lasts, from } = IDLE.freighter;
+  const run = ((seconds - from) % every) / lasts;
+  if (seconds < from || run > 1) {
+    return;
+  }
+  const bearing = TOWARD_CAMERA + Math.PI;
+  const away = 17 * HERO;
+  const across = (compact ? 9 : 15) * (run * 2 - 1) * HERO;
+  const [bx, by] = [Math.cos(bearing), Math.sin(bearing)];
+  const at = (along: number, up: number): Vec3 => [
+    rest.targetX + bx * away - by * (across + along * HERO),
+    rest.targetY + by * away + bx * (across + along * HERO),
+    (2.1 + up + 0.4 * run) * HERO,
+  ];
+  const gain = share * smooth(run / 0.08) * (1 - smooth((run - 0.92) / 0.08));
+  for (const up of [-0.09, 0, 0.09]) {
+    streaks.push({
+      a: at(0, up),
+      b: at(-1.1, up),
+      radius: 0.05 * HERO,
+      color: LOOKS.engine,
+      intensity: 0.42 * gain,
+    });
+  }
+  const blink = strobe(seconds, 1.3, 0.2);
+  for (const [along, up, color, light] of [
+    [0.9, 0.12, LOOKS.white, 0.35],
+    [0.45, 0.2, LOOKS.gold, 0.45],
+    [1.25, 0, LOOKS.fire, 1.1 * blink],
+  ] as const) {
+    streaks.push({
+      a: at(along, up),
+      b: at(along, up),
+      radius: 0.055 * HERO,
+      color,
+      intensity: light * gain,
+    });
+  }
+}
+
 /** Light cast flat on a horizontal surface: a disc (`ring` 0) or a ring of radius `ring`. */
 export interface StageDecal {
   readonly x: number;
@@ -530,6 +578,7 @@ const LOOKS = {
   star: hexToRgb('#C7D2FE'),
   white: [1, 1, 1] as Rgb,
   firelight: [1, 0.5, 0.17] as Rgb,
+  weld: hexToRgb('#BFDBFE'),
 } as const;
 
 /** Where the foundry's light comes from in a pad's hero space: behind the tail, on the right. */
@@ -663,7 +712,58 @@ const LAUNCH = {
   chaseElevation: 0.42,
   chaseDistance: 3.4,
 } as const;
+/**
+ * What goes on round the pads while the pilot chooses: each comes round every so many seconds,
+ * for so many, starting `from` seconds in.
+ */
+const IDLE = {
+  steam: { every: 6.3, lasts: 1.5, from: 1.4 },
+  weld: { every: 9.7, lasts: 2.6, from: 4.2 },
+  partner: { every: 13.1, lasts: 3.4, from: 6.8 },
+  freighter: { every: 21, lasts: 13, from: 0.5 },
+} as const;
+type Spell = (typeof IDLE)[keyof typeof IDLE];
+
+/** 0..1: how far a recurring spell has come up, easing in and out. */
+function spell(seconds: number, { every, lasts, from }: Spell): number {
+  const into = seconds < from ? -1 : (seconds - from) % every;
+  return into < 0 ? 0 : smooth(into / 0.3) * (1 - smooth((into - lasts + 0.4) / 0.4));
+}
+
+/** Where the ground crew is still welding on each hull, and where each vents: model space. */
+const WELD: Record<ShipKitId, Vec3> = {
+  scout: [-0.52, 0.52, 0.1],
+  hauler: [-0.3, 0.62, 0.32],
+};
+const VENTS: Record<ShipKitId, readonly { at: Vec3; out: Vec3 }[]> = {
+  scout: [
+    { at: [-0.1, 0.2, 0], out: [0.25, 1, -0.3] },
+    { at: [0.24, -0.12, 0.02], out: [0.4, -1, -0.2] },
+  ],
+  hauler: [
+    { at: [-0.1, 0.4, 0], out: [0.4, 1, -0.3] },
+    { at: [0.3, -0.5, 0.05], out: [0.6, -0.8, -0.2] },
+  ],
+};
+
+/** An arc stutters: mostly full, with quick gaps. */
+function weldFlicker(seconds: number): number {
+  return 0.68 + 0.32 * Math.sign(Math.sin(seconds * 47) + Math.sin(seconds * 31) + 0.6);
+}
+
+/** The welding arc as a light on the hull it works on. */
+function weldLight(at: Vec3, seconds: number, share: number): HeroFire {
+  const gain = 3.4 * share * weldFlicker(seconds);
+  return {
+    at: [at[0], at[1], at[2] + 0.09],
+    color: [LOOKS.weld[0] * gain, LOOKS.weld[1] * gain, LOOKS.weld[2] * gain],
+    reach: 0.2,
+  };
+}
+
 export const LAUNCH_DONE = LAUNCH.hit + LAUNCH.hold + LAUNCH.dive;
+/** After it, how long play's own hull takes to come up through the stage's, in the retro burst. */
+export const LAUNCH_HANDOFF = 0.45;
 /**
  * The world reveal, as shares of the dive: the stage's sky and rocks thin away while the ship is
  * still close and fast, and play's live world, on the same camera (`landing`), is there under
@@ -1182,7 +1282,10 @@ export class TitleStageScene {
       since < 0 ? 0 : smooth(since / LAUNCH.hold) * (1 - smooth(Math.max(0, loose) / 0.4));
     const diveEase = easeInOutCubic(dive);
     const dissolve = smooth((dive - REVEAL.from) / (REVEAL.to - REVEAL.from));
-    const braking = clamp01((dive - LAUNCH.brake) / (1 - LAUNCH.brake));
+    const braking = clamp01(
+      (since - LAUNCH.hold - LAUNCH.dive * LAUNCH.brake) /
+        (LAUNCH.dive * (1 - LAUNCH.brake) + LAUNCH_HANDOFF)
+    );
     const burst = since < 0 ? 0 : Math.exp(-since / 0.09);
     const blaze = fireStrength(since);
     // The stage goes black for the ignition and comes back as the ship clears the pad.
@@ -1238,6 +1341,12 @@ export class TitleStageScene {
         : 0;
       let glow = (0.35 + 0.5 * Math.max(lit, awake)) * (1 + flicker) + (chosen ? flare * 1.4 : 0);
       let burn = 0;
+      if (motion && launch === null) {
+        // At rest the pilot's engines breathe, and the partner runs theirs up now and then.
+        const test = chosen ? 0 : spell(seconds, IDLE.partner);
+        glow *= 1 + 0.16 * Math.sin(seconds * 1.7) + 1.6 * test;
+        burn = 0.34 * test;
+      }
       if (chosen && flight !== null) {
         glow = lerp(glow, 2.4, spool ** 2) + 0.2 * spool * Math.sin(flight * 61);
         if (since >= 0) {
@@ -1275,7 +1384,14 @@ export class TitleStageScene {
         chosen ? dark * (1 - smooth((loose - 0.04) / 0.36)) : dark * (1 - away)
       );
       const glint = 1 + (chosen ? flare * 1.6 : 0);
-      const fire: HeroFire = blaze > 0.01 ? this.fireLight(place, blaze, since) : NO_FIRE;
+      const weld =
+        chosen && motion && arrived === null ? spell(seconds, IDLE.weld) * (1 - dark) : 0;
+      const fire: HeroFire =
+        blaze > 0.01
+          ? this.fireLight(place, blaze, since)
+          : weld > 0
+            ? weldLight(WELD[kit], seconds, weld)
+            : NO_FIRE;
       const mood: HeroMood = {
         ...lights,
         mirror: lights.mirror * glint,
@@ -1391,6 +1507,9 @@ export class TitleStageScene {
       if (chosen && blaze > 0.02) {
         this.fireHalo(place, ship, blaze, burst, backdrop, streaks);
         floorLight(pose.x, pose.y, 3.4 * HERO, 0.7 * Math.min(1.2, blaze), LOOKS.firelight);
+      }
+      if (chosen && motion && dark < 1) {
+        this.idle(hero, seconds, 1 - dark, weld, { fires, streaks });
       }
       if (chosen && braking > 0) {
         this.brake(place, ship, pose.scale, braking, seconds, { wakeFires, wake });
@@ -1511,6 +1630,9 @@ export class TitleStageScene {
       { backdrop, streaks, decals, floorLight }
     );
     const rocks = this.driftingRocks(viewport, rest, drift);
+    if (motion && dark < 1) {
+      freighter(rest, viewport.compact, seconds, 1 - dark, streaks);
+    }
     if (loose >= 0 && dissolve < 1) {
       this.rushPast(dive, streaks, backdrop);
       rocks.push(...this.cruiseRocks(dive, viewport.compact ? CRUISE_COMPACT : 1));
@@ -1810,6 +1932,70 @@ export class TitleStageScene {
         ]
       );
     });
+  }
+
+  /** The pad's own life while the ship waits: steam off the hull, and a welder's sparks. */
+  private idle(
+    { place, ship, kit }: StageHero,
+    seconds: number,
+    share: number,
+    weld: number,
+    { fires, streaks }: { fires: StageFire[]; streaks: StageStreak[] }
+  ): void {
+    for (const [index, vent] of VENTS[kit].entries()) {
+      const steam = { ...IDLE.steam, from: IDLE.steam.from + index * 2.9 };
+      for (let i = 0; i < 9; i++) {
+        const age = ((seconds - steam.from) % steam.every) - i * 0.11;
+        if (age <= 0 || age > 1.5) {
+          continue;
+        }
+        const far = 0.5 * (1 - Math.exp(-age * 2.6));
+        const at = toStage(place, ship, [
+          vent.at[0] + vent.out[0] * far,
+          vent.at[1] + vent.out[1] * far + 0.03 * Math.sin(i * 2.3),
+          vent.at[2] + vent.out[2] * far + 0.1 * age * age,
+        ]);
+        fires.push({
+          kind: 'puff',
+          a: at,
+          radius: (0.035 + 0.13 * (1 - Math.exp(-age * 2))) * HERO,
+          heat: 0,
+          seed: i * 1.31 + index * 7,
+          time: age * 2,
+          cover: 0.3 * share * smooth(age / 0.12) * (1 - smooth((age - 0.3) / 1.2)),
+          lit: [0.42, 0.56, 0.62],
+          ground: DECK,
+        });
+      }
+    }
+    if (weld <= 0) {
+      return;
+    }
+    const at = toStage(place, ship, WELD[kit]);
+    const arc = weld * weldFlicker(seconds);
+    streaks.push(
+      { a: at, b: at, radius: 0.24 * HERO, color: LOOKS.weld, intensity: 0.55 * arc },
+      { a: at, b: at, radius: 0.045 * HERO, color: LOOKS.white, intensity: 1.6 * arc }
+    );
+    const high = (at[2] - DECK) / HERO;
+    for (let i = 0; i < 26; i++) {
+      const life = 0.45 + 0.5 * ((i * 0.618) % 1);
+      const age = (seconds + i * 0.137) % life;
+      const angle = i * 2.4 + Math.floor((seconds + i * 0.137) / life) * 1.7;
+      const speed = 0.35 + 0.75 * ((i * 0.377) % 1);
+      const where = (t: number): [number, number, number] => [
+        at[0] + Math.cos(angle) * speed * t * HERO,
+        at[1] + Math.sin(angle) * speed * t * HERO,
+        DECK + bounced(high, 0.7 + 0.8 * ((i * 0.271) % 1), 0.4, t) * HERO,
+      ];
+      streaks.push({
+        a: where(age),
+        b: where(Math.max(0, age - 0.03)),
+        radius: 0.0032 * HERO,
+        color: fireColor(1.05 * (1 - age / life) + 0.12),
+        intensity: 1.3 * weld,
+      });
+    }
   }
 
   /** Retro jets off the nose, and the dust they blow out from under the ship as it stops. */

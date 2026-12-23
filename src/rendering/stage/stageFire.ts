@@ -31,7 +31,7 @@ export interface StagePlume extends FireBase {
 }
 
 /** A ball of burning gas, then smoke. */
-export interface StagePuff extends FireBase {
+interface StagePuff extends FireBase {
   readonly kind: 'puff';
   /** The share of what is behind it that its smoke hides. */
   readonly cover: number;
@@ -55,7 +55,7 @@ const BURN: readonly {
   { from: 0.8, to: 1.06, color: [0.4, 0.62, 1.1] },
 ];
 /** The clean jet: its sheath, the core it runs into, and the fringe where it dies. */
-export const JET = {
+const JET = {
   sheath: [0.05, 0.6, 0.62] as Rgb,
   core: [0.5, 0.95, 1] as Rgb,
   fringe: [0.1, 0.16, 0.6] as Rgb,

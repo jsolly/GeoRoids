@@ -10,6 +10,7 @@ import { DAMAGE, GAME, LASER, SHIP } from '../../shared/constants/gameplay';
 import { isEquipmentId } from '../../shared/equipment';
 import { GLOWTOY } from '../../shared/glowtoy';
 import { findLaserSurfaceImpact } from '../../shared/laserSurface';
+import { loadoutShotCooldown } from '../../shared/loadoutStats';
 import {
   blastPush,
   inBlastRadius,
@@ -18,7 +19,7 @@ import {
   LOOT_BLAST,
 } from '../../shared/lootBlast';
 import { breakDebris } from '../../shared/physics/fragments';
-import { getShipKit, hullRadiusForKit } from '../../shared/shipKits';
+import { hullRadiusForKit } from '../../shared/shipKits';
 import { SURVEY_PROBE } from '../../shared/surveyProbe';
 import { WORLD } from '../../shared/world';
 import type {
@@ -102,7 +103,7 @@ export class LaserCombat {
       id: laser.id,
       ownerId: laser.ownerId,
       position,
-      ...(laser.charged ? { charged: true } : {}),
+      ...(laser.charged === true ? { charged: true } : {}),
     }));
   }
 
@@ -140,12 +141,11 @@ export class LaserCombat {
     ) {
       return null;
     }
-    const kit = getShipKit(shooter.kitId);
     // Pose velocity is sampled before the client's final movement step. Use
     // that same current sample so a fast shot is not rejected after leaving a contour.
     const maxShipSpeed = Math.max(
-      this.inputs.motion.legalSpeed(shooter, now),
-      this.inputs.motion.legalSpeed(shooter, now, shooter.contourLock !== null, {
+      this.inputs.motion.legalSpeed(shooter),
+      this.inputs.motion.legalSpeed(shooter, shooter.contourLock !== null, {
         x: shooter.position.x - shooter.velocity.x,
         y: shooter.position.y - shooter.velocity.y,
       })
@@ -164,9 +164,9 @@ export class LaserCombat {
     ) {
       return null;
     }
-    // Sustained fire follows the kit cooldown.
+    // Sustained fire follows the kit cooldown and the mounted laser.
     const previous = this.shootBudgets.get(shooter);
-    const rate = 1 / kit.shotCooldown;
+    const rate = 1 / loadoutShotCooldown(shooter);
     const available = previous
       ? Math.min(SHIP.MAX_LASERS, previous.tokens + Math.max(0, now - previous.at) * rate)
       : SHIP.MAX_LASERS;

@@ -105,7 +105,7 @@ be able to tell owner, teammate and mineral from color alone.
 | Role | Hex | Use |
 | --- | --- | --- |
 | Void | `#000011` | Playfield background |
-| Stars | `#8BA3C7` | Faint world-fixed star dust under the contours, a few warm |
+| Stars | `#8BA3C7` | Faint star dust deep under the floor (slight parallax), a few warm |
 | Contour ink | `#29458A` to `#6BA8CC` | Floor lines, steel blue in valleys to pale teal on ridges, dim until a ship, rock or hearth lights them; every fifth (index) line half again as heavy; faint hairlines between levels |
 | Local pilot | `#5EEAD4` | Your hull, engine, trail, shots and contour lock (teal) |
 | Teammates | `#7DD3FC` | Every other pilot's hull (sky blue); wing or tower panels, engine light, trail and shots take their callsign color |
@@ -128,55 +128,73 @@ be able to tell owner, teammate and mineral from color alone.
 | Health | `#4ADE80` | Health bar |
 | Title accent | `#A78BFA` | Title and menus, never in play |
 
-A rock's `material` sets its color. Ore stays a scan reveal on the radar and in
-the survey marks; it never recolors a rock the pilot has not surveyed.
+A rock's `material` sets its color. Beyond the screen, ore stays a scan reveal
+on the radar and in the survey marks; the radar colors an unsurveyed rock's dot
+only while that rock is on screen, where the pilot already sees its mineral.
 
-Each mineral also has its own surface and relief, so it reads at a glance in a
-busy frame without a fresh rock leaving the 0.85–1.0 outline band. No rock
-carries an outline stroke on its faces; what changes across a face is drawn per
-pixel:
+Each mineral also has its own surface, relief and silhouette, so it reads at a
+glance in a busy frame without a fresh rock leaving the 0.85–1.0 outline band.
+Outline corners sit at seeded, uneven angles, and each rock carries seeded
+lumps and a stretch along a seeded axis before it is fitted back into the band,
+so no two rocks share a die-like or gem-token outline. No rock carries an
+outline stroke on its faces; what changes across a face is drawn per pixel,
+from smooth noise rather than pixel-sized speckle, and the silhouette's outer
+edge is anti-aliased:
 
 - **Ice** is glassy and translucent: a deep blue-cyan body that leans blue
   (never the local pilot's teal), lit from its heart, lifting toward white at
-  the silhouette, a sharp pinpoint glint and faint frosted fractures inside.
-- **Metal** is a gold nugget: broad polished plates with a hard, brushed streak
-  of light across them in its own color and bright seams between some plates.
-- **Rubble** is rough and matte: a grainy speckle, coarse tone jitter, a lumpy,
-  chunky crown and deep creases between some of the chunks.
-- **Crystal** is a cut violet gem: a tall ridged point, violet veins glowing
-  through it, a breathing emissive heart and a violet glow round it.
+  the silhouette, a sharp pinpoint glint and fine frosted fractures in pale
+  cyan inside. Its outline is smooth and gently stretched.
+- **Metal** is a gold nugget: broad polished plates with a soft brushed sheen
+  and one hard glint, gold seams between some plates and a fine amber
+  crackle. Its outline is round and solid.
+- **Rubble** is rough and matte: a coarse grain, a lumpy, chunky outline with
+  many corners and a dense network of orange cracks between the chunks.
+- **Crystal** is a cut violet gem: few, long sides, a tall ridged point, bright
+  violet veins and crackle glowing through a dark body, a breathing emissive
+  heart and a violet glow round it.
 - **Plain rock** is slate, matte, with dark creases.
 
 Creases fall on a seeded share of inner facet edges, never all of them, so a
-rock reads as chunks and plates rather than a mesh. Every silhouette carries a
+rock reads as chunks and plates rather than a mesh; the fine crackle shows only
+once a rock is big enough on screen to carry it. Every silhouette carries a
 crisp rim in its mineral's color that fades inward over a few pixels, full on
-the side away from the key light and faint on the lit side. Rocks are domed, so
-the key light rakes across them from upper left to lower right, and each sits
-on a soft contact shadow under its foot as well as its cast shadow. Bigger
-rocks rise higher off the floor and big plain rocks cut twice as many facets,
-so size reads as mass.
+the side away from the key light and never fainter than about a third on the
+lit side. Rocks are domed, so the key light rakes across them from upper left
+to lower right, and each sits on a soft contact shadow under its foot as well
+as its cast shadow. Bigger rocks rise higher off the floor and big plain rocks
+cut twice as many facets, so size reads as mass.
 
 A laser chip reports the point on the rim it struck, so a white-hot spot with a
-soft bloom burns there within a frame, holds about a third of its life and
-fades within 90 ms; the facets facing the blow glow with it, a burst of light
-blooms on the floor round the rock, sparks fly from that point, and the rock is
-punched a few percent smaller, pressed flatter along the blow and rocked about
-its spin, settling within about 150 ms. A knock from another rock does the
-same, lighter, with sparks at the contact. Damage spreads glowing fissures in
-the mineral's color from a fault on the rim across the rock's seeded fracture
-network, dims the surface, chips outline corners inward so the silhouette
-breaks up, and sheds flakes; a failing rock trails vapour. The silhouette only
-ever pulls inward, and glows are light on the floor that never reach solid, so
-the drawn extent stays inside the hit size.
+soft bloom burns there on the first frame that draws it, holds about a third of
+its life and fades within 90 ms; the facets facing the blow glow with it, a
+burst of light blooms on the floor round the rock, sparks and two small chips of
+the rock's mineral fly from that point, and the rock is punched about 5%
+smaller, knocked a few pixels along the blow, pressed flatter along it and
+rocked about its spin, settling within about 150 ms. A knock from another rock
+does the same, lighter, with sparks, a flash and a puff of dust in the mineral's
+color at the contact. Damage spreads glowing fissures in the mineral's color
+outward from where the rock was first struck, across its seeded vein and crackle
+networks (cells scattered on a jittered spiral, so the cracks never radiate as
+spokes from the centre), dims the surface toward its burning cracks, chips
+outline corners inward so the silhouette breaks up, sheds flakes and embers; a
+failing rock trails vapour. The silhouette only ever pulls inward, and glows are
+light on the floor that never reach solid, so the drawn extent stays inside the
+hit size.
 
-A shot-apart rock holds white-hot for 50 ms (the hit-stop), then shatters: a
-one-frame white core flash, 10–20 faceted shards in its own mineral thrown with
-its velocity and spin plus a radial kick, tumbling, cooling from white and
-fading over 0.4–1.2 s, a spark burst in its color, a tinted dust puff and a
-shockwave ring. Rocks the server splits off are born hot and cool to their
-mineral. What the break leaves behind, its shard and its points, keeps the
-rock's mineral color. Its sound carries a bright glass or metal shatter well
-above any chip.
+A shot-apart rock holds at most 50 ms (the hit-stop), still shaded, with its
+fissures blazing and white heat added as a tint; when frames run slower than
+about 30 ms there is no hold. Then it shatters: a brief additive spark no wider
+than the rock, a glow in its mineral, 15–30 faceted shards of mixed sizes (a
+few chunks, many splinters) in its own mineral, thrown from points across the
+body with its velocity and spin plus a kick that is faster for smaller pieces,
+tumbling and fading over 0.4–1.2 s, a dense spark burst, embers and a tinted
+dust cloud that linger 0.6–1.3 s, and a faint shockwave ring. Every part of the burst
+starts already in flight, so even the first frame that draws it, at any frame
+rate, shows scattered shards rather than a white blob. Rocks the server splits
+off are born hot and cool to their mineral. What the break leaves behind, its
+shard and its points, keeps and glows in the rock's mineral color. Its sound
+carries a bright glass or metal shatter well above any chip.
 `src/rendering/scene/rockMinerals.ts` owns the tables.
 
 ## Kept forms
@@ -186,21 +204,33 @@ above any chip.
   glowless hairline halfway between each pair of levels (drawn, never caught)
   and every fifth (index) line half again as heavy. The lines sit about two
   value steps under the actors: away from any light they show about 30% of
-  their lit ink. The void beneath carries an elevation gradient (deep navy in
-  valleys, a lifted teal grey on ridges), a hillshade lit by the same key
-  light that casts the objects' drop shadows, nebula haze and a vignette.
-  Every ship, rock and hearth is a floor light: it lifts the lines within its
-  reach (about 300 px round the local ship on desktop, half that on a
-  phone) toward full in its own color
-  (teal, sky blue, the mineral colors, gold), pools a soft ground glow, and
-  sits in a contact shadow. Line widths are screen sized, so they stay crisp
-  at every zoom. Lines brighten under a ship within one frame on contour lock:
-  the ridden line turns the pilot's color at full brightness, a pulse runs out
-  along it both ways, the camera eases out a little, and it fades over a
-  quarter second on release; the hot spot under the hull stays low so the
-  hull's silhouette and rim read on top of the rail. Streamlines are three
-  tapered ribbons a side along the path flown that fade in a little over half
-  a second and briefly light the contours they pass.
+  their lit ink. Beneath them the floor is lit terrain, shaded per pixel from
+  the same heights: terraces cut at the contour levels, like a layered
+  topographic model, tinted by height (indigo basins, navy flanks, a lifted
+  teal grey on ridges) and lit by the key light that casts the objects' drop
+  shadows. A step facing away from the light shadows the terrace below it, a
+  step facing the light catches a thin lip of light, broad slopes facing the
+  key warm a little while their far sides take a cool fill, hollows sit in
+  soft occlusion, and violet-blue haze pools in the basins under a vignette.
+  Line ink on a slope facing the key reads brighter than on its shadowed
+  side. Every ship, rock and hearth is a floor light: it lifts the lines
+  within its reach (about 300 px round the local ship on desktop, half that
+  on a phone) toward full in its own color (teal, sky blue, the mineral
+  colors, gold), pools a ground glow that rakes across the relief (slopes
+  facing the light catch it, their backs stay dark), and sits in a contact
+  shadow. Line widths are screen sized, so they stay crisp at every zoom.
+  Lines brighten under a ship within one frame on contour lock: the ridden
+  line turns the pilot's color at full brightness, a flash, a ring and
+  sparks thrown both ways along the rail mark the landing under the hull, a
+  pulse runs out along the rail both ways, the camera eases out a little,
+  and it fades over a quarter second on release behind a softer ring; the
+  hot spot under the hull stays low so the hull's silhouette and rim read on
+  top of the rail. Streamlines are three light ribbons a side, bent along
+  the path flown: hot and narrow at the hull, fullest a moment later, then
+  tapering and fading in a little over half a second; faster flight lays
+  longer, brighter ribbons, and they briefly light the contours they pass.
+  Star dust lies deep under the floor and drifts at about 0.86 of the
+  camera's motion, so fast and slow flight read differently.
 - **Vector structures.** Town Square spokes and docking arms, orange conduits,
   the furnace intake ring, tow cables, scan rings, surge rings and the fiery
   boundary wall stay line-drawn with glow. They may gain an emissive core and
@@ -265,6 +295,10 @@ light: panels may be filled, shaded and rim-lit. The in-play HUD stays
 corner-anchored and quieter than the ships; there is no giant centered score.
 Radar marks keep their meaning: a scanned mineral is one rock mark in its
 mineral color, and a furnace is a three-tongue campfire in fire colors.
+Marks around world objects keep their own shapes: crew marks are round (hull
+arcs, rescue beacons), a mining target wears four square corners in its
+mineral's color. The one plate that may take the top centre is the hull
+call-out, and only while the pilot is being hurt or the hull is critical.
 
 ## Menu stage
 
@@ -279,16 +313,44 @@ play uses it.
   that elevation range; the title drifts slowly on its own. The title's
   transition into the fly-in may sweep the camera from the stage view down to
   the play camera, and it ends exactly on the play camera before the pilot has
-  control.
-- **Models.** The same faceted ships, modules and items as play, from the same
-  mesh source, so the hero model is visibly the ship you fly. A stage model may
+  control. Play's live world fades in beneath the stage during the sweep, drawn
+  on the stage camera's floor projection, so no frame of the launch is empty.
+- **Models.** The same hulls, mounts and modules as play, so the hero model is
+  visibly the ship you fly, with the pilot's own refit on it. A stage model may
   have full height and extra facets; in play the same ship keeps the 30% relief
-  cap. The exploded view moves modules along their mount axes in 3D.
-- **Stage.** The model sits on a measured grid with fore and port axis labels,
-  in GeoRoids' colors, over the contour floor or the dark backdrop.
-- **Light.** The same light rig and shading functions as play: upper-left key,
-  fill, rim light, emissive trims in the identity colors. Still no
-  depth-of-field blur, photoreal textures or physically based material sets.
+  cap. Each module has its own silhouette and must read as itself in a card, on
+  the exploded ship and in flight.
+- **Title hulls.** The title and its ship cards raise play's own mesh to full
+  height. Up close a bare facet reads as cut paper, so its large facets are cut
+  into beveled plates with dark seams, bare-metal plates, louvred vents and two
+  gold livery bands (`stagePlating.ts`), over a belly drawn in to a keel; the
+  outline and the facets' own planes never move. The live Canvas 2D stage draws
+  the same forms uncut and without livery, since it shades every facet on the
+  main thread each frame.
+- **Hangar models.** The hangar's ships, modules and items come from a denser
+  faceted source (`src/rendering/hangar/hero/`) with three scales of detail: the
+  silhouette, then panels and hardware, then rivets, seams and stencils.
+- **Exploded view.** Modules leave along their mount axes in 3D. A swap flies the
+  old module off and the new one in while the rest stay out; only seating the
+  modules closes the ship.
+- **Title stage.** The model sits on a measured grid with fore and port axis
+  labels, in GeoRoids' colors, over the contour floor or the dark backdrop; the
+  labels are lines on the deck that turn with the model.
+- **Hangar stage.** The model stands on a lit pedestal whose deck is the same
+  kind of measured grid, with distances, inside a furnished repair bay: blast
+  door, gantries, crates, amber work lamps. The bay falls into haze behind the
+  model, so the model stays the brightest and sharpest thing in the frame.
+  Callouts sit clear of the model and point to their module with a leader.
+- **Light.** The same key direction, fill and rim as play, with emissive trims in
+  the identity colors. The title's close camera adds two terms of its own
+  (`stageSurface.ts`), the bay's strip lamps mirrored in glossy hulls and an
+  underside shade, and its pads' polished decks mirror the ship above them; all
+  three fade out as the launch reaches play's light. The hangar's models add
+  named finishes (paint, bare metal, copper, glass, foil and so on), a cast
+  shadow, a contact shadow and a fixed strip-light reflection, all worked out
+  from their geometry. Engine glow stays low enough to see into the nozzle, and a
+  seat flash stays at its own mount. Still no depth-of-field blur, photoreal
+  textures or physically based material sets.
 
 ## Renderers
 
@@ -311,8 +373,10 @@ play uses it.
   `webglcontextlost` without starting a second animation loop.
 - **Menu stage in both backends.** WebGL2 draws the stage with a perspective
   matrix and a depth buffer. The Canvas 2D twin projects the same facets with
-  the same matrix and paints them back to front with the same shading
-  functions, so the stage matches with or without WebGL2.
+  the same matrix into its own software depth buffer (`HeroRaster`) and shades
+  each pixel with the same functions, at a resolution it lowers to keep moving.
+  It leaves out only the deck's mirror image of the model. The inventory and
+  module cards are always drawn by the twin, one per frame.
 - **HUD layer.** HUD and text live on a separate transparent 2D canvas or in
   Svelte DOM above the GL canvas. Never call `readPixels`, and never
   `drawImage` the GL canvas into a 2D canvas.
@@ -334,6 +398,15 @@ play uses it.
   bells and canopies are shaded smoothly so their highlight slides as the hull
   turns; plates stay flat. The Canvas 2D twin draws the same models and
   materials per facet, without the surface maps.
+- **Refits in flight.** A ship is always one mesh. The first time a refit flies,
+  its frame, drive, gun and scanner or tow rig are composed into one model with
+  the hull (`shipFits.ts`) and baked like any other, so it costs a frame no more
+  than a stock hull. Sixteen refits are kept, the longest unflown given up first.
+  Modules are cut from the hull's own plates, tubes, collars and enamel, read by
+  their plan shape at flight zoom, and stay inside the stock ship's reach at
+  every bank, so one scale draws every fit. The exhaust, the muzzle fire and
+  their light and soot on the plating follow the fitted bells and guns
+  (`shipMounts.ts`).
 - **Particles.** About 3000 live particles on desktop and 1800 on phones.
 - **Frame budget.** A busy co-op scene holds 60 fps at a 390×844 phone viewport
   under 4× CPU throttle and at 1440×900 unthrottled. Main-thread JavaScript per

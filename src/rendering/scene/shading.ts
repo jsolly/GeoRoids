@@ -17,7 +17,7 @@ function normalize3(x: number, y: number, z: number): Rgb {
 }
 
 /** Direction toward the one world-fixed key light, upper left, about 35° above the plane. */
-const KEY_LIGHT: Readonly<Rgb> = normalize3(-0.55, -0.62, 0.58);
+export const KEY_LIGHT: Readonly<Rgb> = normalize3(-0.55, -0.62, 0.58);
 const HEX_COLOR = /^#[0-9a-fA-F]{6}$/u;
 /** Rim lights silhouette faces turned toward the lower right, away from the key. */
 export const RIM_DIRECTION = (() => {
@@ -256,6 +256,10 @@ const MATERIAL_LOOK = {
   /** Paint deepens the identity color by this power, so pastel crew colors read saturated. */
   paintPower: 1.7,
   paintGloss: 1.35,
+  /** A plate gap: a deep shade of the hull's own color, with no shine to give its depth away. */
+  seamShade: 0.2,
+  /** Livery gold, deep enough to stay gold under the key light. */
+  liveryBase: [0.86, 0.5, 0.07] as Rgb,
   trimGain: 1.9,
   /** Trims reach full strength at this glow, so idling engines leave the running lights on. */
   trimGlowScale: 2.5,
@@ -349,6 +353,12 @@ export function resolveSurface(
     } else if (material === 11) {
       out.base[c] = MATERIAL_LOOK.emberColor[c] * 0.12;
       out.emissive[c] = MATERIAL_LOOK.emberColor[c] * MATERIAL_LOOK.emberGain * glow;
+    } else if (material === 12) {
+      out.base[c] = id * albedo * MATERIAL_LOOK.seamShade;
+      out.emissive[c] = 0;
+    } else if (material === 13) {
+      out.base[c] = MATERIAL_LOOK.liveryBase[c] * tone;
+      out.emissive[c] = 0;
     } else {
       out.base[c] = id * albedo * tone;
       out.emissive[c] = 0;
@@ -361,7 +371,7 @@ export function resolveSurface(
         ? MATERIAL_LOOK.glassGloss
         : material === 4
           ? MATERIAL_LOOK.metalGloss
-          : material === 6
+          : material === 6 || material === 13
             ? MATERIAL_LOOK.paintGloss
             : material === 8
               ? MATERIAL_LOOK.cargoGloss
@@ -369,7 +379,9 @@ export function resolveSurface(
                 ? MATERIAL_LOOK.accentGloss
                 : material === 10 || material === 11
                   ? MATERIAL_LOOK.ceramicGloss
-                  : gloss;
+                  : material === 12
+                    ? 0
+                    : gloss;
   return out;
 }
 
@@ -448,6 +460,12 @@ void resolveSurface(float material, float jitter, vec3 identity, float albedo, f
     base = ${glslVec3(MATERIAL_LOOK.emberColor)} * 0.12;
     surfaceGloss = ${glslFloat(MATERIAL_LOOK.ceramicGloss)};
     emissive = ${glslVec3(MATERIAL_LOOK.emberColor)} * ${glslFloat(MATERIAL_LOOK.emberGain)} * glow;
+  } else if (material == 12.0) {
+    base = identity * albedo * ${glslFloat(MATERIAL_LOOK.seamShade)};
+    surfaceGloss = 0.0;
+  } else if (material == 13.0) {
+    base = ${glslVec3(MATERIAL_LOOK.liveryBase)} * tone;
+    surfaceGloss = ${glslFloat(MATERIAL_LOOK.paintGloss)};
   } else {
     base = identity * albedo * tone;
   }

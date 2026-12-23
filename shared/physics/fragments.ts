@@ -126,6 +126,13 @@ export function settleFragment(body: { velocity: Velocity; angularVelocity: numb
   body.angularVelocity *= 1 - FRAGMENT.ANGULAR_DRAG;
 }
 
+/** Undo one tick of `settleFragment`. */
+export function unsettleFragment(body: { velocity: Velocity; angularVelocity: number }): void {
+  body.velocity.x /= 1 - FRAGMENT.LINEAR_DRAG;
+  body.velocity.y /= 1 - FRAGMENT.LINEAR_DRAG;
+  body.angularVelocity /= 1 - FRAGMENT.ANGULAR_DRAG;
+}
+
 /** The radius a fragment has on server tick `frame`: whole until its last frames, then shrinking. */
 export function fragmentSizeAt(fragment: RockFragment, frame: number): number {
   const remaining = fragment.expiresAt - frame;

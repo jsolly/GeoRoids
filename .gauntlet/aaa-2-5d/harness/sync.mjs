@@ -43,13 +43,14 @@
 // ROCK_AGREEMENT_PX, the same tolerance
 // `tests/server/rams-under-latency-keep-every-pilot-in-step.test.ts` holds
 // the client model to; the run exits 2 if any rock exceeds it. Judged ticks are split, both
-// held to the tolerance: **settled**, and **stalled**, drawn while some pilot drew the rock
-// on what it had not heard yet (a predicted rock from a newest snapshot more than STALL_TICKS
-// staler than its usual age, or a rock drawn from snapshots coasting past its newest one),
-// plus RECOVER_MS of easing back; under 2% loss a lost TCP segment holds every snapshot behind
-// it for a retransmit, and a coasting rock carries on with the server's own belt step, so a
-// stalled tick is held to the same tolerance. Ticks drawn while a contact is still in flight, which no pilot can see
-// before it reaches them, are reported beside the verdict with their own worst spread.
+// held to the tolerance: **settled**, and **stalled**, drawn while some pilot's newest
+// snapshot was more than STALL_TICKS staler than usual for the way it draws the rock, plus
+// RECOVER_MS of easing back. Under 2% loss a lost TCP segment holds every snapshot behind it
+// for a retransmit, and a coasting rock carries on with the server's own belt step, so a
+// stalled tick is held to the same tolerance. At 150 ms one way a rock drawn from snapshots
+// always coasts a few ticks past its newest one; that is its usual age, not a stall. Ticks
+// drawn while a contact is still in flight, which no pilot can see before it reaches them, are
+// reported beside the verdict with their own worst spread.
 import { existsSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import process from 'node:process';
@@ -286,30 +287,38 @@ function poseAt(samples, tick) {
   return null;
 }
 
-/** How far behind its own prediction tick a pilot's newest snapshot usually is. */
-function usualSnapshotAge(history) {
-  const ages = Object.values(history)
-    .flat()
-    .filter((sample) => sample.predicted)
-    .map((sample) => sample.lead - sample.newest)
-    .sort((a, b) => a - b);
-  return ages.length === 0 ? 0 : ages[Math.floor(ages.length / 2)];
+/**
+ * How far a drawn rock's tick runs past the newest snapshot: a predicted rock's prediction
+ * tick, or the tick a rock drawn from snapshots is shown at (negative while it is heard).
+ */
+function snapshotAge(sample) {
+  return (sample.predicted ? sample.lead : sample.tick) - sample.newest;
+}
+
+/** A pilot's median snapshot age for each way it draws a rock. */
+function usualSnapshotAges(history) {
+  const usual = (predicted) => {
+    const ages = Object.values(history)
+      .flat()
+      .filter((sample) => sample.predicted === predicted)
+      .map(snapshotAge)
+      .sort((a, b) => a - b);
+    return ages.length === 0 ? 0 : ages[Math.floor(ages.length / 2)];
+  };
+  return { predicted: usual(true), interpolated: usual(false) };
 }
 
 /**
- * The wall-time windows in which a pilot drew a rock on what it had not heard yet: a predicted
- * rock from a snapshot more than `STALL_TICKS` older than its usual age, or a rock drawn from
- * snapshots at a tick past its newest snapshot, which it coasts to (a lost TCP segment holds
+ * The wall-time windows in which a pilot's snapshots had stalled: it drew the rock from one more
+ * than `STALL_TICKS` older than its usual age for the way it draws it (a lost TCP segment holds
  * every snapshot behind it, so the rock carries on from what the pilot last heard). Each is
  * carried `RECOVER_MS` past its last such frame while the rock eases back onto what it missed.
  */
-function stallWindows(track, usualAge) {
+function stallWindows(track, usualAges) {
   const windows = [];
   for (const sample of track) {
-    const stale = sample.predicted
-      ? sample.lead - sample.newest > usualAge + STALL_TICKS
-      : sample.tick > sample.newest;
-    if (!stale) {
+    const usual = sample.predicted ? usualAges.predicted : usualAges.interpolated;
+    if (snapshotAge(sample) <= usual + STALL_TICKS) {
       continue;
     }
     const last = windows.at(-1);
@@ -412,12 +421,18 @@ async function compareRock(session, ram, settleMs) {
   const histories = await Promise.all(
     pilots.map((pilot) => pilot.page.evaluate(takeRockHistory, ids).catch(() => ({})))
   );
-  const usualAges = histories.map(usualSnapshotAge);
+  const usualAges = histories.map(usualSnapshotAges);
   return {
     id,
     rocks: ids.length,
     usualSnapshotAgeTicks: Object.fromEntries(
-      names.map((name, index) => [name, Number(usualAges[index].toFixed(1))])
+      names.map((name, index) => [
+        name,
+        {
+          predicted: Number(usualAges[index].predicted.toFixed(1)),
+          interpolated: Number(usualAges[index].interpolated.toFixed(1)),
+        },
+      ])
     ),
     perRock: ids.map((rockId) =>
       judgeRock(

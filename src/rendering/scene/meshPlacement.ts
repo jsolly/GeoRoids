@@ -117,7 +117,7 @@ vec2 placeVertex(vec2 at, vec2 p, float scale) {
 })();
 
 /** Every mesh's vertices that can be its farthest point at some bank, as x, y, z triples. */
-const extremes = new Map<number, Float64Array>();
+const extremes = new WeakMap<MeshEntry, Float64Array>();
 
 /**
  * A vertex can only be the farthest point at some bank if its distance from the
@@ -126,7 +126,7 @@ const extremes = new Map<number, Float64Array>();
  * sampled; between samples it moves by at most the step times the mesh's radius.
  */
 function meshExtremes(mesh: MeshEntry): Float64Array {
-  let found = extremes.get(mesh.base);
+  let found = extremes.get(mesh);
   if (!found) {
     const vertices = meshAtlas().vertices;
     const points = new Map<string, readonly [number, number, number]>();
@@ -149,7 +149,7 @@ function meshExtremes(mesh: MeshEntry): Float64Array {
     }
     const floor = shortest - (Math.PI / samples) * radius;
     found = Float64Array.from([...points.values()].filter((p) => Math.hypot(...p) >= floor).flat());
-    extremes.set(mesh.base, found);
+    extremes.set(mesh, found);
   }
   return found;
 }
@@ -177,8 +177,11 @@ function reachAt(points: Float64Array, bank: number): number {
 /**
  * Farthest planar reach of a mesh banked by `bank`, in model units. Banking
  * tilts the hull, so its footprint narrows; `pushMesh` divides by this to keep
- * the drawn extent on the hit radius at every bank.
+ * the drawn extent on the hit radius at every bank. A refitted hull takes its
+ * stock hull's reach, so every fit of a kit is drawn at one scale; should a
+ * module ever stand out past it in a bank, the refit shrinks to stay inside.
  */
 export function bankedReach(mesh: MeshEntry, bank: number): number {
-  return bank === 0 ? mesh.extent : reachAt(meshExtremes(mesh), bank);
+  const own = bank === 0 ? mesh.extent : reachAt(meshExtremes(mesh), bank);
+  return mesh.stock ? Math.max(own, bankedReach(mesh.stock, bank)) : own;
 }

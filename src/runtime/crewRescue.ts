@@ -2,6 +2,7 @@ import { COOPERATIVE } from '../../shared/cooperativeRules';
 import { isTowCableUtility } from '../../shared/shipUtilities';
 import type { CrewAction } from '../../shared-types';
 import { PlayerManager } from '../entities/player/PlayerManager';
+import { takeControls } from '../input/movementLock';
 import { ConnectionManager } from '../network/services/ConnectionManager';
 import { cooperativeActive, getWorldCampaign } from '../network/worldCampaign';
 import { worldFurnaces } from '../network/worldExploration';
@@ -43,7 +44,7 @@ export function readCrewRescue(): CrewRescueView {
           .getNonLocalPlayers()
           .filter(
             (other) =>
-              other.ship.downedUntil &&
+              (other.ship.downedUntil ?? 0) > 0 &&
               Math.hypot(
                 other.ship.position.x - pilot.ship.position.x,
                 other.ship.position.y - pilot.ship.position.y
@@ -71,6 +72,7 @@ export function sendCrewAction(action: CrewAction): void {
     return;
   }
   if (action.kind === 'revive') {
+    takeControls();
     pilot.ship.rescue = {
       targetId: action.targetId,
       completesAt: Date.now() + pilot.ship.furnaceClockOffsetMs + COOPERATIVE.reviveMs,

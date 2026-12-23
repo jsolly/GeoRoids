@@ -156,7 +156,7 @@ function createWorldFrame(): SceneFrame {
     rocks: 256,
     floorLines: 4096,
     lines: 4096,
-    ribbonSegments: 1024,
+    ribbonSegments: 2048,
     particles: 2000,
   });
 }
@@ -608,6 +608,7 @@ function makeAbilityHost(kitId: ShipKitId, position: Position, angle = 0): Abili
     exploding: false,
     health: getShipKit(kitId).maxHealth,
     abilityCooldownFrames: 0,
+    abilityRechargeFrames: 0,
     abilityActiveFrames: 0,
 
     harpoonTargetId: null,
@@ -693,7 +694,8 @@ function makeScoutDemo(): Demo {
       drawShip(ctx, 'scout', host.position, Math.PI / 2, PALETTE.LOCAL);
       drawShip(ctx, 'hauler', teammate.position, Math.PI, WIRE_PALETTE.REMOTE);
       for (const rock of rocks) {
-        const material = rock.surveyedBy?.length ? rock.material : scannedMaterial(host, rock);
+        const material =
+          (rock.surveyedBy?.length ?? 0) > 0 ? rock.material : scannedMaterial(host, rock);
         classified ||= material !== undefined;
         if (material !== undefined) {
           rock.surveyedBy ??= [];
@@ -741,7 +743,6 @@ function makeCargoDemo(): Demo {
   const shipScreen = { x: 350 + pilot.position.x * (55 / TOWN_HEARTH.radius), y: 210 };
   let completedAt = Infinity;
   let acceptedAt = -Infinity;
-  let acceptedPoints = 0;
   return {
     id: 'cargo',
     posterFrame: 12,
@@ -762,7 +763,6 @@ function makeCargoDemo(): Demo {
       const accepted = (pilot.bankedCargo ?? 0) - before;
       if (accepted > 0) {
         acceptedAt = now;
-        acceptedPoints = accepted;
         if (pilot.cargo === 0) {
           completedAt = now;
         }
@@ -802,9 +802,7 @@ function makeCargoDemo(): Demo {
           fraction: pilot.cargo / 400,
           now,
           pulse: Math.max(0, 1 - (now - acceptedAt) / 300),
-          acceptedPoints,
           completionAge: now - completedAt,
-          local: true,
           capacity: cargoCapacity(pilot.kitId),
         });
       }
@@ -1515,8 +1513,8 @@ function makeSurgeDemo(): Demo {
   const placements: Array<{ id: string; kitId: ShipKitId; start: Position; angle: number }> = [
     { id: 'shooter', kitId: 'scout', start: { x: -125, y: 15 }, angle: 0 },
     { id: 'hauler', kitId: 'hauler', start: { x: 115, y: -45 }, angle: Math.PI },
-    // Up and left of the rock, so its push never carries it under the caption.
-    { id: 'wing', kitId: 'scout', start: { x: -50, y: -58 }, angle: -Math.PI / 2 },
+    // Up and further left of the rock, so its push never carries it under the caption.
+    { id: 'wing', kitId: 'scout', start: { x: -62, y: -45 }, angle: -Math.PI / 2 },
     {
       id: 'outside',
       kitId: 'scout',
@@ -1796,7 +1794,7 @@ function makeReflectionDemo(): Demo {
           2,
           3.5
         );
-        if (fraction >= 1 && segment.asteroidId) {
+        if (fraction >= 1 && segment.asteroidId != null && segment.asteroidId !== '') {
           const impact = preview.impacts[impactIndex];
           impactIndex += 1;
           if (impact) {
@@ -2091,7 +2089,7 @@ function makePickupsDemo(): Demo {
       });
       const pickups = manager.getAllPickups();
       const firstPickup = pickups.find((pickup) => pickup.id === first.id);
-      if (firstPickup) {
+      if (firstPickup !== undefined) {
         if (firstPickup.state === 'orbiting') {
           drawRing(
             ctx,
@@ -2121,7 +2119,7 @@ function makePickupsDemo(): Demo {
         drawPickup(ctx, firstPickup, pickupScale);
       }
       const loose = pickups.find((pickup) => pickup.id !== first.id);
-      if (loose) {
+      if (loose !== undefined) {
         drawPickup(ctx, loose, 0.35);
       }
       drawShip(ctx, 'scout', { x: 0, y: 0 }, 0, PALETTE.LOCAL, getShipKit('scout').size / 2);
@@ -2167,7 +2165,7 @@ function verifyCoverage(): void {
   const metadataIds = Object.keys(media).sort((left, right) =>
     left < right ? -1 : left > right ? 1 : 0
   );
-  const expectedIds = [...MEDIA_IDS].sort();
+  const expectedIds = [...MEDIA_IDS].sort((a, b) => a.localeCompare(b));
   invariant(
     JSON.stringify(metadataIds) === JSON.stringify(expectedIds),
     'media metadata IDs do not match generator IDs'

@@ -179,8 +179,8 @@ interface ReportThread {
 }
 
 /**
- * No SQLite, credential-bearing HTTP, parsing, or diagnostic redaction runs on
- * the game thread.
+ * No SQLite, report parsing, or diagnostic redaction runs on the game thread.
+ * The report thread writes delivery to stdout.
  *
  * Two different failures, deliberately: a thread-level failure -- an uncaught
  * error, an unexpected exit, or a request past its deadline -- retires that
@@ -251,8 +251,8 @@ export class DebugReportWorker {
   /** Settled by the first measured queue depth a thread reports. */
   private readonly measured = Promise.withResolvers<void>();
   private readonly deadlines: Required<DebugReportDeadlines>;
-  // Retained, although it carries the Todoist credential, because a
-  // replacement thread needs it. It stays on the server and is never logged.
+  // Retained because a replacement thread needs the same store path and limits.
+  // It stays on the server and is never logged.
   // A server on the manual loop passes infinite deadlines: a scenario waits for
   // the worker however slow the machine is, and its test runner bounds a hang.
   constructor(

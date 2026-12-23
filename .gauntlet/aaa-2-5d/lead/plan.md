@@ -4,7 +4,7 @@ Lead-only. Never hand this file, its folder or its names to a blind critic.
 
 ## Machine limits
 
-- 4 cores, 15 GB RAM, no GPU: WebGL runs on SwiftShader. Every capture or perf run goes through `flock /tmp/claude-0/s/855914813762/scratchpad/harness.lock`, so only one browser session measures at a time.
+- 4 cores, 15 GB RAM, no GPU: WebGL runs on SwiftShader. **Record on GitHub's machines, not here** (`harness/README.md`, "Stepped recordings" and "Remote captures"): frame by frame for blind sets, live on the Macs for real-time clips. What must run here (live play, `perf.mjs`) goes through `/tmp/claude-0/s/855914813762/scratchpad/live-slot.sh <command>`, which takes `harness.lock`, stops after 5 minutes (`LIVE_SLOT_MINUTES` up to 10) and caps memory at 4 GiB. Tests, checks and builds go through `gate-slot.sh` in the same folder.
 - At most two repository gates at once.
 - Critics cannot hear. Audio is judged from spectrograms, loudness, onset timing and event sync against the reference clips.
 
@@ -149,6 +149,43 @@ Builders and critics act on these; the lead adopts the tools in `docs/asset-pipe
 
 - **The "pixel sprite" hulls are our own composite, not low-resolution models.** The r3 ships critic (wow 4) called both ships low-resolution pixel art. They are lit meshes; the staircase comes from `heroes()` in `src/rendering/gl/glShaders.ts` on the ships branch. The dark keyline takes the maximum coverage at whole-pixel offsets, and the rim rounds each tap to a whole texel, so both borders step, and a desktop Scout is only about 70 px long at DPR 1. Supersample the hero tiles, sample them filtered, and build the rim and keyline from smooth sub-pixel coverage (or drop them). Judge the hull cropped alone at DPR 1 desktop and DPR 3 phone.
 - **Round-3 phone frames understate every piece.** The quality governor steps a phone down to one world pixel per CSS pixel, with no MSAA, when frames run long, and this software-rendered machine always runs long. Rock and hull edges then step in blocks of three screen pixels beside sharp HUD text. Since 92ad3f1 `?performance=1&renderDpr=2` holds full resolution; judge edge quality in phone stills only from captures that use it. Merge the lead first, because older builds still step down with that option.
+
+- **After you merge the lead (ece261c or later), run `npm ci` in your worktree.** `main` came in with newer packages, and Biome 2.6.10 now rejects `.sort()` without a compare function, a truthiness test on a `find()` result (`if (rock)`; write `if (rock !== undefined)`) and a return type wider than what the function returns. Run `npm run check:lint` before you commit.
+
+- **`harness.lock` is only for recordings and live play.** On 2026-12-22 it had 13 jobs waiting, some for an hour. Run Vitest, `e2e` tests included, through `gate-slot.sh`: those scenarios step the world by hand, so a busy machine cannot change their result. Start a stack (`stack.mjs start`) with no lock, before you queue. Hold the lock for one capture command at a time, and queue only the scenarios you will look at.
+
+## Restarted after the usage limit (2026-12-23 04:00)
+
+Running agents were cut off at about 03:33 and start again with the same prompt. **Pick up the half-finished work; do not start over or discard it.** In your worktree read `git status`, `git diff` and the last commits first, keep what is sound, then finish the step. For a capture, check what is already in `captures/<piece>/<round>` and `blind/<piece>/<round>` and add only what is missing. End commit messages with `Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>` and the session line.
+
+- **Uncommitted work to pick up:** p1-floor r5 in `wt-p1-floor` and p15-title r4 in `wt-p15-title`.
+- **Built, waiting for a recording:** p3-rocks r4 (7be8561), p14-hud r4 (7e845d7), audio r8 (3de3dff). p2-ships r4 is recorded and waits for its critic. p16-hangar r4 (398a22f) needs its last checks.
+- **The joined game is GitHub's `gauntlet/aaa-2-5d` at 937f940**, newer than this checkout. Tool commands must carry `toolSequence` and player rows must carry `toolAck`: protocol v4 rejects messages without them. Handle this when you merge.
+- **Save unfinished work often**: commit what is sound, so the next cut-off loses little.
+
+## Game faults the frame-by-frame recorder exposed (2026-12-23)
+
+- **Every impact sounds about 23 ms late** (owner: audio). The decoded MP3s start with that much near-silence, so a hit is heard about 1.6 frames after its flash. Trim it where `src/audio/sampleBank.ts` decodes the files, and measure with a stepped clip.
+- **A dead pilot's bolts judder** (owner: physics). `Ship.update()` in `src/entities/ship/Ship.ts` returns for a wreck before it moves that ship's bolts, so they stand still one frame and jump the next, only when a snapshot arrives. Seen in the desktop `hud-busy` clip from about 7.5 s.
+
+## Open faults seen in the joined round-3 game (2026-12-22)
+
+Each piece's next build fixes its own rows, then deletes them here.
+
+- **HUD:** an off-screen beacon draws over a crewmate who is still on screen; the "Enter" prompt covers the STORE sign and name tags; the "Town Square" label prints over ships; "1.0 km" sits outside the radar bezel and "670 m" runs into its rim on phones; the Town Square panel and Hangar button still use the plain dark style.
+- **Hangar:** with a slot selected, the tabs and the "Docked at" line are unreadable over the bright ship and floor lettering; on phones the Close button takes its own row and leaves an empty band.
+- **Title and launch:** ENTER UNIVERSE is cut off at 1280x720, 360x640 and 844x390.
+- **Rocks:** the Canvas 2D twin draws thicker white rims than WebGL2; facet boundaries inside rocks step by one pixel on phones.
+- **Floor and HUD:** p1-floor 45fc1b2 stops 'Scene frame full' during scans (nest guards' contours: off-screen lines skipped, room for 16,384). A Deep Array scan still used 15,397 at the one spot measured, because overlapping guards draw the same contour several times. Draw each segment once; do not raise the room again.
+- **HUD (desktop, floor critic r4):** the action bar has no Contour Lock chip, though phones have a large button. Add one that lights when a contour is catchable and changes while locked. The small angle brackets scattered on the floor have no clear meaning: explain or delete them. Crew arcs and name tags still draw over panels.
+- **HUD (phone):** Contour Lock is greyed out while a new ship is parked, with nothing saying why.
+- **Physics:** merge fda1708 and later (no conflicts in a trial merge); 3 of 3,904 sweep runs still cause one extra correction when a tab returns during a large latency jump and a very fast boulder lands.
+
+## Disk space (John, 2026-12-22: "clean up as you go")
+
+- **Agents:** when your step ends, delete the scratch only you made and nobody will read again: code copies and mutation trees, `git worktree` checkouts (`git worktree remove`), rendered sounds, frame dumps and failed or superseded takes. Keep the takes the next capture agent or critic reads, and commit anything worth keeping first.
+- **Lead:** after every critic round, run `df -h /` and size the scratchpad. Delete earlier rounds' takes and blind sets once their verdict is read, keeping the latest round of each piece. Below 10 GB free, clean up before starting another workflow.
+- **Before deleting:** look inside, check that no running process or recent agent transcript names it, and that no link or uncommitted work depends on it. Use full literal paths. Never clear the authoring tools (`tools`, `bpyvenv`), the reference downloads (`dl-*`), `keys`, or a folder another agent is using.
 
 ## Production world wipe
 

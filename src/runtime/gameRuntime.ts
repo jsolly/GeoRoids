@@ -1,9 +1,11 @@
 import { sanitizeDebugDiagnostics } from '../../shared/debugReports';
+import { sameLoadout } from '../../shared/loadout';
 import { sanitizePlayerName } from '../../shared/player';
 import { boundedDiagnosticError } from '../../shared/stateDiagnostics';
 import { activateAudio, disposeAudioRuntime, setSound } from '../audio/audioRuntime';
 import { mountMenuSounds } from '../audio/menuSounds';
 import { cancelLaunchMusic, disposeMusic, mountMusic, playStinger, setMusic } from '../audio/music';
+import { noteLanding, noteLaunch } from '../audio/musicIntensity';
 import { stopShipLoops } from '../audio/shipLoops';
 import { playCue } from '../audio/soundEngine';
 import {
@@ -15,7 +17,6 @@ import {
 } from '../constants/user-preferences';
 import { EventLoop } from '../core/eventLoop';
 import { GameController } from '../core/gameController';
-import { InputManager } from '../core/services/InputManager';
 import { clientPerformance, mountPerformanceMetrics } from '../diagnostics/performanceMetrics';
 import { createPhoneCollector } from '../diagnostics/phoneCollector';
 import { PlayerManager } from '../entities/player/PlayerManager';
@@ -41,7 +42,7 @@ import {
 } from '../ui/fieldHint';
 import type { FurnaceSite, FurnaceTravelView } from '../ui/furnaceTravelMap';
 import { mountNetworkStatus, readNetworkStatus, subscribeNetworkStatus } from '../ui/networkStatus';
-import { isPlayViewOn, resetPlayView, setLaunchHold } from '../ui/uiUtils';
+import { isPlayViewOn, resetPlayView, setLaunchArrival } from '../ui/uiUtils';
 import { mountUniverseMap, type UniverseMapController } from '../ui/universeMap';
 import { shouldUseTouchControls } from '../ui/viewportChrome';
 import { installGlobalErrorLogging } from '../utils/globalErrorLogging';
@@ -49,6 +50,15 @@ import { logger } from '../utils/Logger';
 import { generatePilotNickname } from '../utils/pilotNickname';
 import { readCrewRescue, sendCrewAction } from './crewRescue';
 import { createDebugPresentation } from './debugPresentation';
+import {
+  closeHangar,
+  fitModule,
+  mountHangar,
+  openHangar,
+  readHangarView,
+  selectHangarTab,
+  subscribeHangar,
+} from './hangar';
 import { readHudReadout } from './hudReadout';
 import {
   closeGameOverlay,
@@ -58,6 +68,7 @@ import {
   subscribeGameOverlay,
 } from './overlayState';
 import { createPresentation, type PresentationSubscription } from './presentation';
+import { preferredOrStockLoadout } from './shipLoadout';
 import { getSelectedShipKitId, setSelectedShipKitId } from './shipSelection';
 import { equipShipTool, openShipTools, readShipToolsView } from './shipTools';
 import {
@@ -86,6 +97,9 @@ interface GameRuntimeHosts {
 }
 
 let activeRuntime: (() => void) | undefined;
+
+/** How long the HUD takes to arrive with the launch's landing (`index.css`, `body[data-launch]`). */
+const HUD_ARRIVAL_MS = 600;
 
 /** Where play draws the local pilot, for the title launch to land on; null before it exists. */
 function readLaunchArrival(): StageArrival | null {
@@ -174,11 +188,22 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
     const titleStage = mountTitleStage(
       hosts.titleCanvas,
       getSelectedShipKitId(),
+      preferredOrStockLoadout(),
       cameraMotionAllowed()
     );
     cleanup.push(() => titleStage.dispose());
-    // The ship cards show each hull lit by the stage's own meshes and shading.
-    const portraits = Object.freeze(titleStage.portraits());
+    // The ship cards show each hull as it is fitted, lit by the stage's own meshes and shading.
+    let portraits = Object.freeze(titleStage.portraits());
+    let portrayed = preferredOrStockLoadout();
+    /** Put a refit made since on the title's ships and cards, before the title shows again. */
+    const refitTitle = () => {
+      const loadout = preferredOrStockLoadout();
+      if (!sameLoadout(portrayed, loadout)) {
+        portrayed = loadout;
+        titleStage.refit(loadout);
+        portraits = Object.freeze(titleStage.portraits());
+      }
+    };
     cleanup.push(() => canvasManager.destroy());
     canvasManager.initialize(hosts.canvas, hosts.placeChrome, hosts.worldCanvas ?? null);
     const controller = GameController.getInstance();
@@ -240,6 +265,7 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
           initialName,
           fallbackName,
           selectedKit: getSelectedShipKitId(),
+          loadout: preferredOrStockLoadout(),
           preferences: Object.freeze({
             sound: soundIsOn(),
             music: musicIsOn(),
@@ -258,6 +284,7 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
         failureNotice,
         overlay: getOpenGameOverlay(),
         shipTools: isGameOverlayOpen('ship-tools') ? readShipToolsView() : null,
+        hangar: isGameOverlayOpen('hangar') ? readHangarView() : null,
         townStore,
         townTravel: townStore?.mode === 'travel' ? projectTravel() : null,
         debug: debug.read(isPlayViewOn()),
@@ -290,6 +317,9 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
     cleanup.push(
       subscribeGameOverlay((next, previous) => {
         playCue('ui-tick');
+        if (previous === 'hangar' && !isPlayViewOn()) {
+          refitTitle();
+        }
         if (previous === 'universe-map' && next !== 'universe-map') {
           for (const map of mapControllers) {
             map.dispose();
@@ -301,6 +331,8 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
     );
     cleanup.push(subscribeTownStore(() => presentation.transition()));
     cleanup.push(mountTownStore());
+    cleanup.push(subscribeHangar(() => presentation.transition()));
+    cleanup.push(mountHangar());
     const events = new AbortController();
     cleanup.push(() => events.abort());
     window.addEventListener(
@@ -310,18 +342,23 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
       },
       { signal: events.signal }
     );
-    // Play has the pilot: the title's launch lands where play draws the ship, and play holds
-    // the hull until it is down.
     window.addEventListener(
       'gameStart',
       () => {
-        // Applied at once, so not even the first pose play sends lets the hull fly off.
-        const holdHull = (held: boolean) => {
-          setLaunchHold(held);
-          InputManager.getInstance().updateMovementLock();
-        };
-        holdHull(true);
-        titleStage.arrive(readLaunchArrival, () => holdHull(false));
+        setLaunchArrival('flying');
+        titleStage.arrive(readLaunchArrival, {
+          steer: (view) => canvasManager.setLaunchView(view),
+          landed: () => {
+            setLaunchArrival('landed');
+            // The HUD's arrival transition runs once; later chrome changes take their own.
+            window.setTimeout(() => {
+              if (document.body.dataset['launch'] === 'landed') {
+                setLaunchArrival(null);
+              }
+            }, HUD_ARRIVAL_MS);
+            noteLanding();
+          },
+        });
       },
       { signal: events.signal }
     );
@@ -332,6 +369,8 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
         if (overlay !== null) {
           closeGameOverlay(overlay);
         }
+        setLaunchArrival(null);
+        refitTitle();
         titleStage.resume(getSelectedShipKitId());
         presentation.transition();
       },
@@ -529,10 +568,36 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
           closeGameOverlay('ship-tools');
         }
       },
+      openHangar() {
+        if (disposed || joining) {
+          return;
+        }
+        // From the title or the dock: the click is the gesture that unlocks audio.
+        activateAudio();
+        if (isGameOverlayOpen('town-store')) {
+          closeTownStore();
+        }
+        openHangar();
+      },
+      closeHangar() {
+        if (!disposed) {
+          closeHangar();
+        }
+      },
+      selectHangarTab(tab) {
+        if (!disposed) {
+          selectHangarTab(tab);
+        }
+      },
+      fitModule(id) {
+        if (!disposed) {
+          fitModule(id);
+        }
+      },
       equipShipTool(id) {
-        // From the tool picker, or from the phone Tool chip while flying.
+        // From the tool picker, the hangar, or the phone Tool chip while flying.
         const overlay = getOpenGameOverlay();
-        if (disposed || (overlay !== null && overlay !== 'ship-tools')) {
+        if (disposed || (overlay !== null && overlay !== 'ship-tools' && overlay !== 'hangar')) {
           return;
         }
         equipShipTool(id);
@@ -548,6 +613,7 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
         activateAudio();
         playCue('launch-ignition');
         playStinger('launch');
+        noteLaunch();
         joining = true;
         joinError = null;
         failureNotice = null;

@@ -10,7 +10,9 @@
  * Vertex layout (8 floats): x, y, z, nx, ny, nz, material + jitter, edge.
  */
 
-import { type MeshId, meshAtlas } from '../scene/meshes';
+import type { ShipLoadout } from '../../../shared/loadout';
+import type { ShipKitId } from '../../../shared-types';
+import { type MeshEntry, meshAtlas } from '../scene/meshes';
 import { MESH_FLOATS_PER_VERTEX, MESH_MATERIAL } from '../scene/meshGeometry';
 import {
   ROCK_FACETS_PER_VERTEX,
@@ -19,6 +21,14 @@ import {
   rockFacetIsEmpty,
 } from '../scene/rockGeometry';
 import { facetJitter } from '../scene/shading';
+import { shipMesh } from '../scene/shipFits';
+import {
+  type HullFacet,
+  plateHull,
+  pushPlate,
+  type StageTriangle,
+  type Vec3,
+} from './stagePlating';
 
 export const STAGE_FLOATS_PER_VERTEX = 8;
 
@@ -29,16 +39,24 @@ export interface StageMesh {
 
 /** The stage gives a ship this much more height than play's shallow relief allows. */
 const STAGE_RELIEF = 1.5;
-/** Depth of the hull wall below a stage ship's outline, in model radii. */
-const HULL_WALL = 0.2;
-
-type Vec3 = readonly [number, number, number];
+/**
+ * The hull below a stage ship's outline, in model radii: a running-light band, a short
+ * armour belt, then a belly drawn in to a keel this share of the outline.
+ */
+const TRIM_BAND = 0.02;
+const HULL_BELT = 0.075;
+const HULL_DEPTH = 0.21;
+const KEEL_SHARE = 0.7;
 
 class StageMeshBuilder {
-  private readonly data: number[] = [];
+  private readonly triangles: StageTriangle[] = [];
   private facets = 0;
 
-  constructor(private readonly seed: number) {}
+  /** `plated` false leaves plates and hulls uncut: a seventh of the facets. */
+  constructor(
+    private readonly seed: number,
+    private readonly plated = true
+  ) {}
 
   /**
    * One flat facet. `up` orients it: +1 faces it toward +z (the default for
@@ -63,24 +81,46 @@ class StageMeshBuilder {
       ny = -ny;
       nz = -nz;
     }
-    const tone = material + Math.min(0.999, facetJitter(this.seed, this.facets));
+    this.triangles.push({
+      a,
+      b,
+      c,
+      normal: [nx / length, ny / length, nz / length],
+      tone: material + Math.min(0.999, facetJitter(this.seed, this.facets)),
+      edges,
+    });
     this.facets += 1;
-    const corners = [a, b, c] as const;
-    for (const [index, corner] of corners.entries()) {
-      this.data.push(
-        corner[0],
-        corner[1],
-        corner[2],
-        nx / length,
-        ny / length,
-        nz / length,
-        tone,
-        edges[index] as number
-      );
-    }
   }
 
-  /** A wall quad between two floor points, its normal turned away from `inside`. */
+  /** A flat machined plate facing up: a dark seam and a lit bevel run round its edge. */
+  plate(points: readonly Vec3[], material: number, jitter: number, scale: number): void {
+    const corners = points.map((p) => ({ p, edge: 0, seam: this.plated }));
+    pushPlate(this.triangles, corners, [0, 0, 1], material, jitter, scale);
+  }
+
+  /** Cut every facet so far into hull plates (`stagePlating.ts`). */
+  plateHull(): void {
+    if (!this.plated) {
+      return;
+    }
+    const facets = this.triangles.map((triangle): HullFacet => {
+      const material = Math.floor(triangle.tone + 0.001);
+      return {
+        corners: [triangle.a, triangle.b, triangle.c],
+        normal: triangle.normal,
+        material,
+        tone: triangle.tone - material,
+        edges: triangle.edges,
+      };
+    });
+    this.triangles.length = 0;
+    this.triangles.push(...plateHull(facets, this.seed));
+  }
+
+  /**
+   * A wall quad between two floor points, its normal turned away from `inside`; `foot` draws
+   * its lower edge in toward `inside`.
+   */
   wall(
     p: readonly [number, number],
     q: readonly [number, number],
@@ -88,7 +128,8 @@ class StageMeshBuilder {
     bottom: number,
     inside: readonly [number, number],
     material: number,
-    edge: number
+    edge: number,
+    foot = 1
   ): void {
     const mx = (p[0] + q[0]) / 2 - inside[0];
     const my = (p[1] + q[1]) / 2 - inside[1];
@@ -97,40 +138,37 @@ class StageMeshBuilder {
     const dy = q[1] - p[1];
     const outward = dy * mx - dx * my > 0;
     const [a, b] = outward ? [p, q] : [q, p];
-    this.facet(
-      [a[0], a[1], top],
-      [a[0], a[1], bottom],
-      [b[0], b[1], top],
-      material,
-      [edge, 0, edge],
-      0
-    );
-    this.facet(
-      [b[0], b[1], top],
-      [a[0], a[1], bottom],
-      [b[0], b[1], bottom],
-      material,
-      [edge, 0, 0],
-      0
-    );
+    const low = (point: readonly [number, number]): Vec3 => [
+      inside[0] + (point[0] - inside[0]) * foot,
+      inside[1] + (point[1] - inside[1]) * foot,
+      bottom,
+    ];
+    this.facet([a[0], a[1], top], low(a), [b[0], b[1], top], material, [edge, 0, edge], 0);
+    this.facet([b[0], b[1], top], low(a), low(b), material, [edge, 0, 0], 0);
   }
 
   build(): StageMesh {
-    return {
-      vertices: Float32Array.from(this.data),
-      count: this.data.length / STAGE_FLOATS_PER_VERTEX,
-    };
+    const vertices = new Float32Array(this.triangles.length * 3 * STAGE_FLOATS_PER_VERTEX);
+    let at = 0;
+    for (const { a, b, c, normal, tone, edges } of this.triangles) {
+      for (const [index, corner] of [a, b, c].entries()) {
+        vertices.set([...corner, ...normal, tone, edges[index] as number], at);
+        at += STAGE_FLOATS_PER_VERTEX;
+      }
+    }
+    return { vertices, count: this.triangles.length * 3 };
   }
 }
 
 /**
- * A play ship as a stage model: the atlas facets at full height, plus a hull
- * wall under the outline. Radius stays 1, so instance scale is the hull radius.
+ * A play ship, as it is fitted, as a stage model: the atlas facets at full height, plus a
+ * hull wall under the outline, all cut into machined plates when `plated`. Radius stays 1,
+ * so instance scale is the hull radius.
  */
-export function stageShipMesh(id: MeshId): StageMesh {
+export function stageShipMesh(kit: ShipKitId, loadout: ShipLoadout, plated: boolean): StageMesh {
   const atlas = meshAtlas();
-  const entry = atlas.entries[id];
-  const builder = new StageMeshBuilder(entry.base + 7);
+  const entry = shipMesh(kit, null, loadout);
+  const builder = new StageMeshBuilder(atlas.entries[kit].base + 7, plated);
   const source = atlas.vertices;
   const stride = MESH_FLOATS_PER_VERTEX;
   const corner = (index: number): Vec3 => {
@@ -168,16 +206,13 @@ export function stageShipMesh(id: MeshId): StageMesh {
   const centre = [cx / points, cy / points] as const;
   for (let i = 0; i < points; i++) {
     const j = (i + 1) % points;
-    builder.wall(
-      [outline[i * 2] as number, outline[i * 2 + 1] as number],
-      [outline[j * 2] as number, outline[j * 2 + 1] as number],
-      0,
-      -HULL_WALL,
-      centre,
-      MESH_MATERIAL.panel,
-      0.9
-    );
+    const p = [outline[i * 2] as number, outline[i * 2 + 1] as number] as const;
+    const q = [outline[j * 2] as number, outline[j * 2 + 1] as number] as const;
+    builder.wall(p, q, 0, -TRIM_BAND, centre, MESH_MATERIAL.trim, 0.9);
+    builder.wall(p, q, -TRIM_BAND, -HULL_BELT, centre, MESH_MATERIAL.metal, 0.9);
+    builder.wall(p, q, -HULL_BELT, -HULL_DEPTH, centre, MESH_MATERIAL.panel, 0.5, KEEL_SHARE);
   }
+  builder.plateHull();
   return builder.build();
 }
 
@@ -185,9 +220,12 @@ export function stageShipMesh(id: MeshId): StageMesh {
  * Where a stage ship's engines are: the centres of its emissive rear bells, in
  * model units. The flames and the launch burn start here.
  */
-export function stageEngineMounts(id: MeshId): readonly (readonly [number, number, number])[] {
+export function stageEngineMounts(
+  kit: ShipKitId,
+  loadout: ShipLoadout
+): readonly (readonly [number, number, number])[] {
   const atlas = meshAtlas();
-  const entry = atlas.entries[id];
+  const entry: MeshEntry = shipMesh(kit, null, loadout);
   const stride = MESH_FLOATS_PER_VERTEX;
   const clusters: { x: number; y: number; z: number; n: number }[] = [];
   for (let i = 0; i < entry.count; i += 3) {
@@ -212,7 +250,7 @@ export function stageEngineMounts(id: MeshId): readonly (readonly [number, numbe
     const near = clusters.find(
       (cluster) => Math.hypot(cluster.x / cluster.n - x, cluster.y / cluster.n - y) < 0.16
     );
-    if (near) {
+    if (near !== undefined) {
       near.x += x;
       near.y += y;
       near.z += z;
@@ -235,97 +273,133 @@ function ring(count: number, radius: number, phase = 0): [number, number][] {
   return points;
 }
 
-const PEDESTAL_SIDES = 20;
+const PEDESTAL_SIDES = 24;
 /** Pedestal top height, in pedestal radii. */
 export const PEDESTAL_HEIGHT = 0.16;
+/** The polished deck inside the light ring, in pedestal radii: it mirrors the hull above it. */
+export const PEDESTAL_DECK = 0.8;
+/** The deck's plate rings: inner and outer radius, plates round it, and its material. */
+const DECK_RINGS = [
+  { inner: 0.2, outer: 0.44, plates: 8, material: MESH_MATERIAL.panel },
+  { inner: 0.44, outer: 0.66, plates: 12, material: MESH_MATERIAL.metal },
+  { inner: 0.66, outer: PEDESTAL_DECK, plates: 24, material: MESH_MATERIAL.panel },
+] as const;
+/** The landing marks: a chevron at each quarter of the deck pointing at its middle. */
+const DECK_MARKS = 4;
 
-/** A faceted pedestal of radius 1: lit bevel, dark deck, sloped skirt. Its light ring is separate. */
-export function stagePedestalMesh(): StageMesh {
-  const builder = new StageMeshBuilder(401);
+/**
+ * A landing pad of radius 1: a deck of machined plates with landing marks, a lit bevel, and a
+ * skirt with a lamp recessed between its buttresses. Its light ring is separate.
+ */
+export function stagePedestalMesh(plated: boolean): StageMesh {
+  const builder = new StageMeshBuilder(401, plated);
   const h = PEDESTAL_HEIGHT;
-  const deck = ring(PEDESTAL_SIDES, 0.8, Math.PI / PEDESTAL_SIDES);
-  const lip = ring(PEDESTAL_SIDES, 0.92, Math.PI / PEDESTAL_SIDES);
-  const rim = ring(PEDESTAL_SIDES, 1, Math.PI / PEDESTAL_SIDES);
-  const foot = ring(PEDESTAL_SIDES, 1.06, Math.PI / PEDESTAL_SIDES);
+  const at = (radius: number, angle: number, z: number): Vec3 => [
+    Math.cos(angle) * radius,
+    Math.sin(angle) * radius,
+    z,
+  ];
+  // Plates are dark on the pad: their tone varies little, so the bevels carry the pattern.
+  const plateTone = (row: number, plate: number) => facetJitter(601 + row, plate);
+  const hub: Vec3[] = [];
+  for (let i = 0; i < DECK_RINGS[0].plates; i++) {
+    hub.push(at(DECK_RINGS[0].inner, (i / DECK_RINGS[0].plates) * Math.PI * 2, h));
+  }
+  builder.plate(hub, MESH_MATERIAL.panel, 0.05, 1.4);
+  for (const [row, deck] of DECK_RINGS.entries()) {
+    const step = (Math.PI * 2) / deck.plates;
+    for (let i = 0; i < deck.plates; i++) {
+      const a0 = i * step;
+      // The outer arc is cut in two so wide plates still follow the round deck.
+      builder.plate(
+        [
+          at(deck.inner, a0, h),
+          at(deck.outer, a0, h),
+          at(deck.outer, a0 + step / 2, h),
+          at(deck.outer, a0 + step, h),
+          at(deck.inner, a0 + step, h),
+          at(deck.inner, a0 + step / 2, h),
+        ],
+        // Every third middle plate is a pale metal one, the rest are dark.
+        deck.material === MESH_MATERIAL.metal && i % 3 !== 0 ? MESH_MATERIAL.panel : deck.material,
+        plateTone(row, i),
+        1.4
+      );
+    }
+  }
+  for (let i = 0; i < DECK_MARKS; i++) {
+    const a = ((i + 0.5) / DECK_MARKS) * Math.PI * 2;
+    const z = h + 0.004;
+    const [tip, back, thick, spread] = [0.5, 0.58, 0.035, 0.13] as const;
+    for (const side of [-1, 1]) {
+      const wing = a + side * spread;
+      builder.facet(
+        at(tip, a, z),
+        at(back, wing, z),
+        at(back + thick, wing, z),
+        MESH_MATERIAL.trim,
+        [0, 0, 0]
+      );
+      builder.facet(
+        at(tip, a, z),
+        at(back + thick, wing, z),
+        at(tip + thick, a, z),
+        MESH_MATERIAL.trim,
+        [0, 0, 0]
+      );
+    }
+  }
+  const quad = (
+    r0: number,
+    z0: number,
+    r1: number,
+    z1: number,
+    a0: number,
+    a1: number,
+    material: number,
+    edge0: number,
+    edge1: number,
+    up: 1 | 0
+  ) => {
+    const p0 = at(r0, a0, z0);
+    const p1 = at(r1, a0, z1);
+    const p2 = at(r1, a1, z1);
+    const p3 = at(r0, a1, z0);
+    builder.facet(p0, p1, p2, material, [edge0, edge1, edge1], up);
+    builder.facet(p0, p2, p3, material, [edge0, edge1, edge0], up);
+  };
+  const step = (Math.PI * 2) / PEDESTAL_SIDES;
   for (let i = 0; i < PEDESTAL_SIDES; i++) {
-    const j = (i + 1) % PEDESTAL_SIDES;
-    const d0 = deck[i] as [number, number];
-    const d1 = deck[j] as [number, number];
-    const l0 = lip[i] as [number, number];
-    const l1 = lip[j] as [number, number];
-    const r0 = rim[i] as [number, number];
-    const r1 = rim[j] as [number, number];
-    const f0 = foot[i] as [number, number];
-    const f1 = foot[j] as [number, number];
-    builder.facet(
-      [0, 0, h - 0.01],
-      [d0[0], d0[1], h],
-      [d1[0], d1[1], h],
-      MESH_MATERIAL.panel,
-      [0, 0.2, 0.2]
-    );
-    builder.facet(
-      [d0[0], d0[1], h],
-      [l0[0], l0[1], h],
-      [l1[0], l1[1], h],
-      MESH_MATERIAL.panel,
-      [0.3, 0.5, 0.5]
-    );
-    builder.facet(
-      [d0[0], d0[1], h],
-      [l1[0], l1[1], h],
-      [d1[0], d1[1], h],
-      MESH_MATERIAL.panel,
-      [0.3, 0.5, 0.3]
-    );
-    // The bevel catches the key light.
-    builder.facet(
-      [l0[0], l0[1], h],
-      [r0[0], r0[1], h * 0.78],
-      [r1[0], r1[1], h * 0.78],
-      MESH_MATERIAL.body,
-      [0.6, 1, 1]
-    );
-    builder.facet(
-      [l0[0], l0[1], h],
-      [r1[0], r1[1], h * 0.78],
-      [l1[0], l1[1], h],
-      MESH_MATERIAL.body,
-      [0.6, 1, 0.6]
-    );
-    builder.facet(
-      [r0[0], r0[1], h * 0.78],
-      [f0[0], f0[1], 0],
-      [f1[0], f1[1], 0],
-      MESH_MATERIAL.panel,
-      [1, 0.6, 0.6],
-      0
-    );
-    builder.facet(
-      [r0[0], r0[1], h * 0.78],
-      [f1[0], f1[1], 0],
-      [r1[0], r1[1], h * 0.78],
-      MESH_MATERIAL.panel,
-      [1, 0.6, 1],
-      0
-    );
+    const a0 = i * step;
+    const a1 = a0 + step;
+    // The channel the light ring sits in, the collar round it, and the bevel under the key.
+    quad(PEDESTAL_DECK, h, 0.9, h, a0, a1, MESH_MATERIAL.seam, 0, 0, 1);
+    quad(0.9, h, 0.94, h, a0, a1, MESH_MATERIAL.metal, 0.4, 0.6, 1);
+    quad(0.94, h, 1, h * 0.8, a0, a1, MESH_MATERIAL.metal, 0.6, 1, 1);
+    // The skirt: a buttress at each corner with a lamp set back between them.
+    const lip = step * 0.16;
+    quad(1, h * 0.8, 1.05, 0, a0, a0 + lip, MESH_MATERIAL.metal, 1, 0.5, 0);
+    quad(1, h * 0.8, 1.05, 0, a1 - lip, a1, MESH_MATERIAL.metal, 1, 0.5, 0);
+    quad(1, h * 0.8, 1.012, h * 0.58, a0 + lip, a1 - lip, MESH_MATERIAL.panel, 1, 0.6, 0);
+    quad(1.004, h * 0.58, 1.01, h * 0.44, a0 + lip, a1 - lip, MESH_MATERIAL.trim, 0, 0, 0);
+    quad(1.018, h * 0.44, 1.045, 0, a0 + lip, a1 - lip, MESH_MATERIAL.panel, 0.6, 0.4, 0);
   }
   return builder.build();
 }
 
-/** The pedestal's light ring: emissive segments on the deck edge, lit in the ship's crew color. */
+/** The pedestal's light ring: emissive segments in the deck's channel, lit in the ship's crew color. */
 export function stagePedestalRingMesh(): StageMesh {
   const builder = new StageMeshBuilder(409);
-  const h = PEDESTAL_HEIGHT + 0.012;
-  const segments = 40;
+  const h = PEDESTAL_HEIGHT + 0.006;
+  const segments = 72;
   for (let i = 0; i < segments; i++) {
-    if (i % 5 === 4) {
+    if (i % 12 === 11) {
       continue;
     }
-    const a0 = (i / segments) * Math.PI * 2 + 0.02;
-    const a1 = ((i + 1) / segments) * Math.PI * 2 - 0.02;
-    const inner = 0.83;
-    const outer = 0.875;
+    const a0 = (i / segments) * Math.PI * 2;
+    const a1 = ((i + 1) / segments) * Math.PI * 2 - (i % 12 === 10 ? 0 : 0.012);
+    const inner = 0.835;
+    const outer = 0.868;
     const p0: Vec3 = [Math.cos(a0) * inner, Math.sin(a0) * inner, h];
     const p1: Vec3 = [Math.cos(a0) * outer, Math.sin(a0) * outer, h];
     const p2: Vec3 = [Math.cos(a1) * outer, Math.sin(a1) * outer, h];

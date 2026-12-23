@@ -11,11 +11,12 @@ player-scenario suites in [tests/AGENTS.md](../tests/AGENTS.md).
 | --- | --- |
 | `pre-commit` | staged Markdown and the Bash floor; then Biome and, for Astro/Svelte components, Prettier fix each fully staged file and restage it, and Biome lint (`check:lint`) and `check:format` fail on what remains. Merge, rebase and cherry-pick commits run it too |
 | `pre-merge-commit` | the pre-commit checks, without fixing, on a clean `git merge` result (Git has already written the merge's tree); when it refuses the merge, `git commit` completes it with pre-commit's fixes |
-| `npm run check:changed` | `check:format`, `check:ts`, `check:frontend`, `check:knip`, `check:ts-prune` and `check:determinism`, every stage even after one fails; no tests and no shader check |
+| `npm run check:changed` | `check:format`, `check:yaml` (CI's strict yamllint), `check:ts`, `check:frontend`, `check:knip`, `check:ts-prune` and `check:determinism`, every stage even after one fails; no tests and no shader check |
 | CI, required on every pull request and run on every push to `main` and manual dispatch | the four validation lanes below |
 | `npm run gate` | the Bash floor and Checkov on `config/aws/static-assets/template.json` (`scripts/check-checkov.sh`), then the steps of CI's `static-checks`, `actions-contracts` and `scenario-tests` lanes in CI's order; every stage runs and the run ends with one list of the failures |
 | `Browser sanity`, optional | the default WebGL2 world renderer (failing unless it draws) in hosted Chromium, on dispatch and daily when `main` moved ([hosted browser sanity](../tests/AGENTS.md#hosted-browser-sanity)) |
 | `Production sanity`, after a production deployment | the release check below |
+| `dependabot-auto-merge`, on Dependabot pull requests | reads the PR with `dependabot/fetch-metadata` and arms native squash auto-merge; required `ci` still decides whether it merges |
 
 No hook, gate or CI lane runs a security scanner. GitHub secret scanning with
 push protection blocks pushed secrets, and Dependabot alerts and security
@@ -38,18 +39,21 @@ then checks the plan: the build context excludes `.mise.toml` and `mise.lock`,
 no step copies either, Railpack's mise step copies only `.nvmrc`, installs
 only Node at its exact version and installs it into the directory
 `scripts/railway-start.sh`'s `installs=` line names, and the deploy runs
-`.railway/railway.ts`'s start command. A digest-pinned BuildKit then runs that
-plan through the release's digest-pinned frontend, from `mise install` through
-`npm run build`, as Railway's production build does while Railway's current
-release matches that pin; Railway itself cannot be pinned
-([Railpack version](../.railway/README.md#railpack-version)). It uses no Railway credential and exports
-no image. It does not reproduce Railway's BuildKit daemon, service variables or
+`.railway/railway.ts`'s start command. Docker's built-in BuildKit (buildx's
+`default` builder, on the containerd image store, which the lane turns on
+because Railpack's plans merge layers) then runs that plan through the release's digest-pinned
+frontend, from `mise install` through `npm run build`, as Railway's production
+build does while Railway's current release matches that pin; Railway itself
+cannot be pinned ([Railpack version](../.railway/README.md#railpack-version)).
+It uses no Railway credential and pushes no image; the result loads into the
+runner's image store untagged. It does not reproduce Railway's BuildKit daemon, service variables or
 build secrets, and the plan's builder and runtime images come by tag, as on
 Railway. No automated test now checks that the script's release and start
 command match `.railway/railway.ts` or that each plan check fails on a plan
-that breaks it; keep them in step by hand. The lane downloads Railpack, pulls
-BuildKit (from mirror.gcr.io, Google's public Docker Hub mirror, by the same
-digest, because hosted runners' Docker Hub pulls fail) and Railpack's images, and installs tools and packages, so a network or
+that breaks it; keep them in step by hand. The lane pulls no BuildKit image:
+anonymous pulls from Docker Hub and from Google's mirror of it both hit shared
+rate limits on hosted runners. It downloads Railpack, pulls Railpack's images
+from ghcr.io, and installs tools and packages, so a network or
 registry failure there is handled by re-running the failed jobs. A failure caused
 by a new third-party image or tool release, such as a re-pushed builder tag, needs
 an owner decision rather than a re-run. The other lanes run on arm64.
@@ -61,6 +65,9 @@ need Node or uv install them with `jdx/mise-action` from `.mise.toml` and
 `railway-preview.yml` keeps `setup-node` from `.nvmrc`.
 Every push to `main` and every manual run validates all four lanes again.
 Dependabot PRs run the same lanes and `ci`; labels start no runs.
+`dependabot-auto-merge.yml` arms native squash auto-merge on each one, so they
+merge once `ci` passes. Agents still don't rebase or re-run them by hand: that
+saves CI minutes.
 
 Review owns a hand-edited action pin's commit and release comment. CI checkouts
 use the existing canonical v7.0.1 pin. Branch protection requires only `ci`.

@@ -1,4 +1,5 @@
-import { GAME, SHIP } from '../../shared/constants/gameplay';
+import { GAME } from '../../shared/constants/gameplay';
+import { loadoutTurnSpeed } from '../../shared/loadoutStats';
 import { playCue } from '../audio/soundEngine';
 import type { Player } from '../entities/player/Player';
 import { worldFurnaces } from '../network/worldExploration';
@@ -6,6 +7,7 @@ import { canvasManager } from '../rendering/canvasSurface';
 import { getOpenGameOverlay } from '../runtime/overlayState';
 import { controlSources } from './controlSources';
 import { FirePress } from './firePress';
+import { takeControls } from './movementLock';
 import { pointerHeadingFromCenter, steeringTurn } from './pointerSteering';
 
 // Track pressed keys per-player to avoid cross-player/global interference (e.g., parallel tests)
@@ -25,6 +27,15 @@ export function getPressedKeysForPlayer(player: Player): Set<string> {
 
 const TURN_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'KeyA', 'KeyD']);
 const BRAKE_KEYS = new Set(['ArrowDown', 'KeyS']);
+/** Every key the ship reads here: steering, brake, fire, Contour Lock and the equipped tool. */
+const SHIP_KEYS = new Set([
+  ...TURN_KEYS,
+  ...BRAKE_KEYS,
+  'Space',
+  'ShiftLeft',
+  'ShiftRight',
+  'KeyE',
+]);
 
 function isBraking(player: Player): boolean {
   if (controlSources.brakeHeld) {
@@ -168,7 +179,7 @@ function updateTurnFromKeys(player: Player): void {
   const pressed = getPressedKeysForPlayer(player);
   const turningLeft = pressed.has('ArrowLeft') || pressed.has('KeyA');
   const turningRight = pressed.has('ArrowRight') || pressed.has('KeyD');
-  const turnSpeed = (SHIP.TURN_SPEED * Math.PI) / (180 * GAME.FPS);
+  const turnSpeed = (loadoutTurnSpeed(player.ship) * Math.PI) / (180 * GAME.FPS);
 
   if (turningLeft && !turningRight) {
     player.ship.angularVelocity = turnSpeed;
@@ -201,6 +212,12 @@ export function keyDown(ev: KeyboardEvent, player: Player): void {
 
   if (player.ship.health <= 0 || player.ship.exploding) {
     return;
+  }
+
+  // A key held down since before play, or one that belongs to a browser or system shortcut, is no
+  // move of the pilot's.
+  if (SHIP_KEYS.has(ev.code) && !ev.repeat && !ev.altKey && !ev.ctrlKey && !ev.metaKey) {
+    takeControls();
   }
 
   if (player.ship.contourLocked) {

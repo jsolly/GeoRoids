@@ -43,6 +43,10 @@ export const MESH_MATERIAL = {
   ceramic: 10,
   /** The heat-soaked lining of an engine bell. */
   ember: 11,
+  /** The dark gap between two hull plates on the menu stage. */
+  seam: 12,
+  /** The gold livery bands painted round a menu-stage hull. */
+  livery: 13,
 } as const;
 type MeshMaterial = (typeof MESH_MATERIAL)[keyof typeof MESH_MATERIAL];
 

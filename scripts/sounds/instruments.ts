@@ -287,6 +287,33 @@ export function pump(bus: Stereo, beatSeconds: number, depth: number, loopSecond
   return bus;
 }
 
+/**
+ * Duck the bus at each of `times` (s, within the loop) and let it swell back
+ * with time constant `release`, so it breathes round a written kick pattern
+ * rather than a metronome.
+ */
+export function pumpAt(
+  bus: Stereo,
+  times: readonly number[],
+  depth: number,
+  release: number,
+  loopSeconds: number
+): Stereo {
+  const sorted = [...times].sort((a, b) => a - b);
+  const last = sorted.at(-1);
+  if (last === undefined) {
+    return bus;
+  }
+  for (let index = 0; index < bus.left.length; index++) {
+    const t = (index / SAMPLE_RATE) % loopSeconds;
+    const hit = sorted.findLast((time) => time <= t) ?? last - loopSeconds;
+    const gain = 1 - depth * Math.exp(-(t - hit) / release);
+    bus.left[index] = (bus.left[index] ?? 0) * gain;
+    bus.right[index] = (bus.right[index] ?? 0) * gain;
+  }
+  return bus;
+}
+
 /** Wrap everything past the loop end back onto its start, then trim. */
 export function foldLoop(bus: Stereo, loopSeconds: number): Stereo {
   const length = samples(loopSeconds);

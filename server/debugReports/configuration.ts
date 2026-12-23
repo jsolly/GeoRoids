@@ -1,14 +1,18 @@
 import { lstatSync, realpathSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
-import destination from '../../config/server/debug-reports.json' with { type: 'json' };
 
 export interface DebugReportConfiguration {
   path: string;
-  token: string;
-  projectId: string;
-  sectionId: string;
-  /** Test-only dependency: accepted only for loopback HTTP origins. Never populated from env. */
-  testApiOrigin?: string;
+  /**
+   * Test-only. The worker stores the report and does not write it. Production
+   * configuration never sets this, and it is never read from the environment.
+   */
+  holdDelivery?: boolean;
+  /**
+   * Test-only copy of each stdout log line. Production configuration never sets
+   * this, and it is never read from the environment.
+   */
+  testLogPath?: string;
   limits?: {
     databaseBytes?: number;
     pendingBytes?: number;
@@ -82,14 +86,5 @@ export function readDebugReportConfiguration(
       return undefined;
     }
   }
-  return {
-    path,
-    // Empty is a valid configuration: `DebugReportStore` records a report as
-    // `blocked` rather than `pending` without a credential, which is the
-    // recovery docs/agent-operations.md documents. `GEOROIDS_DEBUG_REPORTS_ENABLED=0`
-    // is the way to turn reporting off.
-    token: env['TODOIST_API_TOKEN'] ?? '',
-    projectId: destination.projectId,
-    sectionId: env['GEOROIDS_DEBUG_REPORTS_SECTION_ID'] ?? destination.sectionId,
-  };
+  return { path };
 }

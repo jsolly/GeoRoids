@@ -84,28 +84,78 @@ whole (`Incomplete or invalid public snapshot DTO`). No automated test guards
 that refusal now: a malformed frame is fault injection, which the scenario
 suites do not write.
 
+Ship rows carry `abilityCooldownFrames`, the frames left of the one recharge all
+of a ship's tools share, beside `abilityRechargeFrames`, its whole length. The
+tool that started the recharge sets both (`startAbilityRecharge` in
+`shared/shipAbilities.ts`), and a tool switch, a refit or a resume leaves both
+alone, so a meter divides one by the other and never asks which tool is equipped
+now.
+
 A pilot's own row carries `playerMotion: {epoch, mode, ack, anchor?, kick?}`.
 `kick` is the running total `{count, x, y}` of the velocity kicks the server
 gave that hull in the current epoch (a hull bump or a surge ring); the browser
 adds whatever part it has not applied yet to its predicted velocity and keeps
 its position, so a kick never opens an epoch and a lost or repeated snapshot
-cannot apply it twice. A new epoch starts the total over and is reserved for
-true teleports (respawn, rescue, furnace travel, a contour bridge) and refused
-poses. Each `update` pose may carry `motionTick`, the server tick the browser
+cannot apply it twice. Each pose says how many of those kicks its hull has felt
+(`kicked`, absent for none, refused above the row's own `count`). From the first
+pose that felt a kick the hull may fly as fast as that kick makes the velocity
+the server held before it, decaying once for every pose after it, as the hull
+does for every step it flies; steps a hung page drops unflown decay nothing. The
+server never guesses from a pose's speed that a kick has landed, however long the
+page hung before it felt one. Until then a further blow meets the hull at the
+velocity its waiting kicks will give it, so blows on a hung page do not each
+throw it from the same standstill. A new epoch starts the total over and is
+reserved for true teleports (respawn, rescue, furnace travel, a contour bridge), a blow that
+ends a rail ride, and refused poses.
+
+`mode` says who moves the hull. In `free` its browser does. `handoff` is the
+start of a new epoch: the browser places its hull once, on the row that opens
+the epoch, and flies on from there at once; the first pose the server accepts
+makes the mode `free`, and the browser copies nothing when it hears so. In
+`carried` the server moves the hull along a contour bridge or a furnace pipe,
+the browser copies every row, and no pose is sent or read. Poses that left the
+browser before it heard of a new epoch are dropped without counting as a
+rejection. The server waits for the answer as long as it takes: the row stands in
+every snapshot, so a page that hung needs no second epoch.
+
+Travel is credited in simulation steps, each worth what the pose that spends it
+may fly in one, so steps held back in free flight carry a hull along the faster
+rail it has locked since.
+
+Each `update` pose may carry `motionTick`, the server tick the browser
 flew it for by its snapshot clock (`src/network/prediction/netClock.ts`); the
-server checks a late pose against rocks rewound to that tick, at most
-`SHIP_CONTACT.MAX_REWIND_TICKS`, and refuses a negative or fractional value.
+server checks a late pose against rocks run back to that tick, at most
+`SHIP_CONTACT.MAX_REWIND_TICKS` (the 60 steps a page that paints late may owe),
+one read before its frame is next, as when the trip has just got shorter,
+against rocks carried on to it, at most the 150 ms jitter window,
+and refuses a negative or fractional value. A knocked rock sheds speed every
+tick, so it is run back with that drag undone (`driftRock` in
+`shared/physics/rockStep.ts`): the blow is the one the browser felt, never one
+from the slower rock it has become. A rock that has since settled at its drift
+ceiling no longer says how fast it came, and is run back at the ceiling. A
+browser measuring its clock afresh, as a tab shown again does, stamps the ticks
+of its old measure until a snapshot replaces it, then keeps the trip it knew
+until a pose is acknowledged. The browser runs a rock whose
+snapshot is newer than the step it is flying back to that step the same way.
 Ship-on-rock contact for a hull its browser flies is read from these poses
 (`ContactCombat.poseContact`): the browser resolves the contact with the shared
-core and keeps flying, the server repeats it against its own rock with the
+core, names each rock it bounced off since its last pose in `bounced` (ids, at
+most `SHIP_CONTACT.MAX_BOUNCES`) and keeps flying, the server repeats it against its own rock with the
 shared `resolvePoseContact` (`shared/physics/shipContact.ts`), and only the
 speed the server itself computes for that bounce widens the pose envelope.
 Every contact is resolved from the velocity the server accepted before the
 pose, never from the velocity the pose reports, which is the pilot's own
-claim. A pose that already shows the bounce is the contact its browser
-resolved; a pose inside a rock still closing on it met a rock its browser
+claim. A pose that names a rock is the contact its browser resolved, and counts
+within `SHIP_CONTACT.POSE_SKIN` of that rock, since the browser predicted it a
+few px off. The server never infers a bounce from a changed velocity: brakes, a
+turn and a tow cable all slow a hull beside a rock it never touches. A pose
+inside a rock it does not name, still closing on it, met a rock its browser
 missed, and the change the rock made to that earlier velocity reaches the hull
-as a `kick`. So a pose that overlaps a rock while claiming a speed its earlier
+as a `kick`, or, on a contour rail, which the blow ends, as the velocity the new
+epoch starts with. A rock drifting or shoved into a hull carries it along: the
+bounces leave nothing more to resolve, so a named rock moving toward the hull
+allows it the rock's own speed, read from the server's row
+(`tests/server/the-server-never-fights-an-honest-pilot.test.ts`). So a pose that overlaps a rock while claiming a speed its earlier
 velocity could not have reached is refused like any over-speed pose. The
 browser pushes only its own hull out of an overlap, as the server never pushes
 the rock for it, and when it carries a snapshot forward it repeats the same
@@ -114,10 +164,12 @@ the rammer draws the rock where the server is about to put it. A
 pose claiming a bounce off a rock the server does not have, or faster than the
 server's bounce, fails the velocity check like any over-speed pose
 (`tests/server/rams-under-latency-keep-every-pilot-in-step.test.ts`).
-A lost segment holds every pose behind it, so the server reads the knockback a
-pose flies under at its `motionTick`, never before the previous accepted pose
-and never more than `SHIP_CONTACT.MAX_REWIND_TICKS` back; displacement credit
-still runs on server time. Travel credited across a hold that its released poses
+The server ages the knockback a pose flies under by the poses the browser has
+numbered since it began, one for each step it flew and decayed, never by
+`motionTick`: a browser that has just measured its latency stamps its next step
+many ticks on. A lost segment holds every pose behind it, so that count may
+trail server time, by at most `SHIP_CONTACT.MAX_REWIND_TICKS`; displacement
+credit still runs on server time. Travel credited across a hold that its released poses
 have not yet spent stays in a reserve, bounded by one gap's catch-up, for 150 ms
 after it was last earned or drawn on, and a later hold's release keeps it: under
 loss one hold often follows another, and the second releases poses flown during
@@ -561,7 +613,10 @@ in `joined.resumeToken`.
 Every current join carries the browser's guest key (`resumeToken`, 64 lowercase
 hex), the page's session id (`pageSession`, 32 lowercase hex, also the join's
 `id`) and, for a join the player started, `takeover: true`; a malformed key,
-page session or takeover is refused with an error. A join with no
+page session or takeover is refused with an error. A page that holds its hull (a
+pilot who has used neither the ship nor a tool since Enter Universe, or an open menu) adds
+`overlayHold: true`, and the server holds the hull, parked and out of harm, from
+the moment it arrives until a pose arrives without the hold. A join with no
 `pageSession` (a cached older client) whose `resumeToken` is not a guest key,
 such as a stored token from before guest keys or one in uppercase hex, names
 no pilot and is answered `sessionExpired`, as its own server did. The server names the pilot:
@@ -623,10 +678,9 @@ upgrades carry bounded charges and expiry.
 
 Player poses use server motion epochs and monotonically increasing input
 sequences. During reconnect handoff, ordinary movement packets cannot overwrite
-position, velocity, or other authoritative movement state. The client rebases
-each authoritative frame and replays only its bounded unacknowledged input queue.
-A new handoff epoch and reachable-pose acknowledgment are required before free
-prediction resumes. Server time and kit speed bound all subsequent free poses.
+position, velocity, or other authoritative movement state. The browser takes the
+resumed row's position and velocity once and flies on from there in the new
+epoch; the first reachable pose the server accepts frees it. Server time and kit speed bound all subsequent free poses.
 
 ## Contour Lock
 

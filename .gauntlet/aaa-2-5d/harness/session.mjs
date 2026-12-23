@@ -11,6 +11,7 @@ export class Session {
   /**
    * @param {object} options
    * @param {string} options.baseUrl client URL from stack.mjs
+   * @param {string} [options.observerUrl] the observer's own URL, when it needs other options
    * @param {'desktop'|'phone'} options.observerProfile
    * @param {string} options.observerKit scout | hauler
    * @param {number} options.pilots total pilots including the observer (default 3)
@@ -43,7 +44,7 @@ export class Session {
       profile: PROFILES[this.options.observerProfile],
       name: this.options.observerName,
       kit: this.options.observerKit,
-      baseUrl: this.options.baseUrl,
+      baseUrl: this.options.observerUrl ?? this.options.baseUrl,
       videoDir: this.videoDir,
       log,
     });
@@ -125,17 +126,33 @@ export class Session {
       await pilot.brake(true);
       pilots[pilot.name] = spots[index];
     }
-    const response = await fetch(`${serverOrigin}/harness/stage`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        pilots,
-        rocks: scene.rocks ?? [],
-        ...(scene.joinProtection === false ? { joinProtection: false } : {}),
-        ...(scene.holdField === true ? { holdField: true } : {}),
-      }),
+    const body = JSON.stringify({
+      pilots,
+      rocks: scene.rocks ?? [],
+      ...(scene.joinProtection === false ? { joinProtection: false } : {}),
+      ...(scene.holdField === true ? { holdField: true } : {}),
     });
-    const placed = await response.json();
+    const post = () =>
+      fetch(`${serverOrigin}/harness/stage`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body,
+      });
+    // A page that stalls past the connection timeout while it loads the unstaged field drops and
+    // resumes its place. Wait here until the server has every pilot connected at once; a refused
+    // request leaves the sky as it was, and placing a pilot twice changes nothing.
+    let response = await post();
+    let placed = await response.json();
+    const connectedBy = Date.now() + 90_000;
+    while (
+      !response.ok &&
+      (placed.error ?? '').startsWith('Expected one connected pilot') &&
+      Date.now() < connectedBy
+    ) {
+      await sleep(100);
+      response = await post();
+      placed = await response.json();
+    }
     if (!response.ok) {
       throw new Error(`Staging failed: ${placed.error ?? response.status}`);
     }

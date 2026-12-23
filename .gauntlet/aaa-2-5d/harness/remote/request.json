@@ -1,16 +1,22 @@
 {
-  "kind": "capture",
+  "kind": "run",
   "jobs": [
     {
-      "id": "phone-mine",
-      "profile": "phone",
-      "scenario": "mine",
+      "id": "command-empty",
+      "case": "empty",
       "runner": "ubuntu-24.04",
-      "minutes": 15
+      "minutes": 1
+    },
+    {
+      "id": "command-slow",
+      "case": "slow",
+      "runner": "ubuntu-24.04",
+      "minutes": 1
     }
   ],
+  "stack": false,
   "stackArgs": [],
-  "captureArgs": [],
-  "drawCrew": false,
-  "target": "c7e61f264ab38d4f79645d7c10a7c916516646d3 with uncommitted edits"
+  "collect": "shots",
+  "command": "if [ \"$REMOTE_CASE\" = empty ]; then rm -rf \"$RUNNER_TEMP/remote-out\"; else mkdir shots; date > shots/early.txt; echo working; sleep 900; fi",
+  "target": "c7e61f264ab38d4f79645d7c10a7c916516646d3"
 }

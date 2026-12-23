@@ -156,14 +156,14 @@ Builders and critics act on these; the lead adopts the tools in `docs/asset-pipe
 - **Run the full test suite on GitHub:** `harness/remote/test-suite.sh CHECKOUT OUT`, in the background. Nine machines, 129 tests, under 3 minutes (2026-12-23), against timeouts and a queue here. Exit 0 means every part passed. Run only the one or two test files you are working on locally, through `gate-slot.sh`. Uncommitted edits are sent and become public.
 - **Install once per worktree.** `.cursor/install-app.sh` deletes and reinstalls every package each time, so nothing in that checkout can run meanwhile. Run it only in a new worktree or after the lockfile changes, and never in the lead checkout while others record from it. Node and the repo's tools are already on `PATH`; every other command and commit needs no setup line.
 
-## Restarted after the usage limit (2026-12-23 04:00)
+## Restarted after the usage limit (2026-12-23 14:00)
 
-Running agents were cut off at about 03:33 and start again with the same prompt. **Pick up the half-finished work; do not start over or discard it.** In your worktree read `git status`, `git diff` and the last commits first, keep what is sound, then finish the step. For a capture, check what is already in `captures/<piece>/<round>` and `blind/<piece>/<round>` and add only what is missing. End commit messages with `Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>` and the session line.
+Running agents were cut off between 11:42 and 11:58 and start again with the same prompt. The machine also restarted: **every stack, server and background job is gone; start your own again.** Files are all still there. **Pick up the half-finished work; do not start over or discard it.** In your worktree read `git status`, `git log` and `git diff` first, and your own scratch folder, keep what is sound, then finish the step. For a capture, check what is already in `captures/<piece>/<round>` and `blind/<piece>/<round>` and add only what is missing. End commit messages with `Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>` and the session line.
 
-- **Uncommitted work to pick up:** p1-floor r5 in `wt-p1-floor` and p15-title r4 in `wt-p15-title`.
-- **Built, waiting for a recording:** p3-rocks r4 (7be8561), p14-hud r4 (7e845d7), audio r8 (3de3dff). p2-ships r4 is recorded and waits for its critic. p16-hangar r4 (398a22f) needs its last checks.
+- **Recordings no longer run on this machine.** `live-slot.sh` refuses `capture.mjs` and `stepped.mjs`: its queue had grown to an hour. Record on GitHub (`RECORDER.md` section 1; `--clip-seconds 4` for a quick look). The local slot is for playing by hand and short scripted probes.
+- **Uncommitted work in this checkout's harness** (`actions.mjs`, `probe.mjs`, `scenarios.mjs`: the `dodge` action and crash-warning reader) belongs to the p14-hud builder. Only that builder finishes and commits it.
 - **The joined game is GitHub's `gauntlet/aaa-2-5d` at 937f940**, newer than this checkout. Tool commands must carry `toolSequence` and player rows must carry `toolAck`: protocol v4 rejects messages without them. Handle this when you merge.
-- **Save unfinished work often**: commit what is sound, so the next cut-off loses little.
+- **Save unfinished work often**: commit what is sound, so the next cut-off (19:00) loses little.
 
 ## One owner for work two critics asked for (round 5, 2026-12-23)
 

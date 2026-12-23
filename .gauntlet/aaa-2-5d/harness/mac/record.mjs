@@ -4,7 +4,7 @@
 //     [--profile desktop|phone] [--recorder memory|tab|canvas|playwright|jpeg|none] [--clip-s 8]
 //     [--render-dpr 2] [--mbps 40] [--scale 2] [--pilots N] [--crew blind|small|usual]
 //     [--flags 'chromium-flag another=1'] [--crew-flags '...'] [--one-browser] [--same-rank]
-//     [--crew-hz 30] [--headless] [--stamp] [--trace]
+//     [--crew-hz 30] [--pace 60] [--headless] [--stamp] [--trace]
 //
 // Needs a running stack (stack.mjs). Writes clip.mp4 (the last --clip-s seconds, up to 1.5 s
 // after the scene's end), a still per named moment and report.json: frame times while filming,
@@ -116,15 +116,77 @@ async function rankBrowsers(session) {
   }
 }
 
-function busiest() {
-  const { stdout } = run('ps', ['-Ao', 'pcpu,comm'], { allowFailure: true });
-  return stdout
-    .split('\n')
-    .slice(1)
-    .map((line) => line.trim())
-    .sort((a, b) => Number.parseFloat(b) - Number.parseFloat(a))
-    .slice(0, 8)
-    .map((line) => line.replace(/^(\S+) .*\//u, '$1 '));
+/** CPU seconds every process has used so far, named by whose it is. */
+async function cpuSeconds(session) {
+  const owner = new Map();
+  for (const [name, browser] of [
+    ['crew', session.crewBrowser],
+    ['film', session.browser],
+  ]) {
+    const cdp = await browser.newBrowserCDPSession();
+    const { processInfo } = await cdp.send('SystemInfo.getProcessInfo');
+    await cdp.detach();
+    for (const { id, type } of processInfo) {
+      owner.set(id, `${name} ${type}`);
+    }
+  }
+  const { stdout } = run('ps', ['-Axo', 'pid=,time=,comm='], { allowFailure: true });
+  const used = new Map();
+  for (const [, pid, time, command] of stdout.matchAll(/^\s*(\d+)\s+([\d:.]+)\s+(.*)$/gmu)) {
+    const seconds = time.split(':').reduce((sum, part) => sum * 60 + Number(part), 0);
+    const name = owner.get(Number(pid)) ?? command.slice(command.lastIndexOf('/') + 1);
+    used.set(pid, { name, seconds });
+  }
+  return { at: Date.now(), used };
+}
+
+/** Each kind of process's share of one core between two readings, largest first. */
+function coreShares(before, after) {
+  const shares = new Map();
+  const seconds = (after.at - before.at) / 1000;
+  for (const [pid, { name, seconds: total }] of after.used) {
+    const share = (total - (before.used.get(pid)?.seconds ?? 0)) / seconds;
+    shares.set(name, (shares.get(name) ?? 0) + share);
+  }
+  const sorted = [...shares].sort((a, b) => b[1] - a[1]);
+  const total = sorted.reduce((sum, [, share]) => sum + share, 0);
+  const round = (share) => Number(share.toFixed(2));
+  return Object.fromEntries([
+    ['all', round(total)],
+    ...sorted.slice(0, 12).map(([name, share]) => [name, round(share)]),
+  ]);
+}
+
+/**
+ * Runs in the filmed page before the game when `--pace` is given, with Chromium's own frame limit
+ * off: frames start on a steady clock of `hz` instead of the display's.
+ */
+function paceFrames(hz) {
+  const period = 1000 / hz;
+  let next = performance.now();
+  let queue = new Map();
+  let handles = 0;
+  let timer = null;
+  const tick = () => {
+    timer = null;
+    const due = queue;
+    queue = new Map();
+    const now = next;
+    for (const callback of due.values()) {
+      callback(now);
+    }
+  };
+  window.requestAnimationFrame = (callback) => {
+    handles++;
+    queue.set(handles, callback);
+    if (timer === null) {
+      const now = performance.now();
+      next = Math.max(next + period, now - ((now - next) % period));
+      timer = setTimeout(tick, Math.max(0, next - now));
+    }
+    return handles;
+  };
+  window.cancelAnimationFrame = (handle) => queue.delete(handle);
 }
 
 async function stageWorld(clientPort, scenario) {
@@ -196,7 +258,9 @@ async function main() {
   const session = new FilmSession({
     baseUrl: base,
     observerUrl: `${base}?performance=1&renderDpr=${options['render-dpr'] ?? 2}`,
-    observerProfile: profile,
+    observerProfile: options.pace
+      ? { ...PROFILES[profile], initScript: `(${paceFrames})(${options.pace});` }
+      : profile,
     observerKit: scenario.observerKit ?? 'scout',
     wingmanKits: scenario.wingmanKits ?? ['hauler', 'scout'],
     wingmanProfile:
@@ -252,6 +316,7 @@ async function main() {
       });
       await sleep(400);
     }
+    const cpuBefore = await cpuSeconds(session);
     await page.evaluate(() => {
       window.georoidsPerformance?.read(true);
       window.__harnessPerf.start();
@@ -266,20 +331,17 @@ async function main() {
       capture: (moment) => session.capture(moment),
       mark: (moment) => session.mark(moment),
     };
-    const sampling = sleep(3000).then(() => {
-      report.load = { average: loadavg()[0], busiest: busiest() };
-    });
     report.steps = [];
     for (const step of scenario.steps) {
       const result = (await actions[step.action](ctx, step)) ?? {};
       report.steps.push({ action: step.action, ...result });
     }
     session.mark('end');
-    await sampling;
     const measured = await page.evaluate(() => ({
       frames: window.__harnessPerf.stop(),
       game: window.georoidsPerformance?.read(false) ?? null,
     }));
+    report.load = { average: loadavg()[0], cores: coreShares(cpuBefore, await cpuSeconds(session)) };
     report.frameTimes = summarizeFrames(measured.frames);
     if (measured.game) {
       report.gameTimes = gameTimes(measured.game);
@@ -333,7 +395,7 @@ async function main() {
   writeFileSync(join(out, 'report.json'), `${JSON.stringify(report, null, 2)}\n`);
   const { frameMs, fps, percentOver } = report.frameTimes ?? { frameMs: {}, percentOver: {} };
   process.stdout.write(
-    `RESULT ${name}/${profile}/${recorderName} ${out.split('/').at(-1)}: load ${report.load?.average.toFixed(0)}; ${report.error ?? `${fps} fps, p50 ${frameMs.p50} p95 ${frameMs.p95} p99 ${frameMs.p99} max ${frameMs.max} ms, >16.7 ${percentOver['16.7ms']}%, >20 ${percentOver['20ms']}%; clip ${JSON.stringify(report.clip ?? null)}; stamps ${JSON.stringify(report.stamps ?? null)}; film ${JSON.stringify({ ...report.film, settings: undefined })}`}\n`
+    `RESULT ${name}/${profile}/${recorderName} ${out.split('/').at(-1)}: load ${report.load?.average.toFixed(0)} cores ${JSON.stringify(report.load?.cores)}; ${report.error ?? `${fps} fps, p50 ${frameMs.p50} p95 ${frameMs.p95} p99 ${frameMs.p99} max ${frameMs.max} ms, >16.7 ${percentOver['16.7ms']}%, >20 ${percentOver['20ms']}%; clip ${JSON.stringify(report.clip ?? null)}; stamps ${JSON.stringify(report.stamps ?? null)}; film ${JSON.stringify({ ...report.film, settings: undefined })}`}\n`
   );
 }
 

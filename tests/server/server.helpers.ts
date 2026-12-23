@@ -2278,7 +2278,7 @@ export function westboundRail(near: Position): {
       // Step down the slope onto the contour line itself.
       const at = { x: near.x + dx, y: near.y + dy };
       for (let step = 0; step < 8; step++) {
-        const slope = sampleGradient(field, at.x, at.y);
+        const slope = sampleGradient(field, at.x, at.y, 0.25);
         const steepness = slope.x * slope.x + slope.y * slope.y;
         if (steepness < 1e-16) {
           break;

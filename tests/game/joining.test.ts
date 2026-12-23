@@ -76,7 +76,7 @@ test.for([
     const frames = new Frames([page], game);
     const touchControls = page.locator('#touch-controls');
     const pad = page.locator('#touch-contour-lock');
-    /** What the Lock pad, or the desktop bar's Contour Lock button, says it would do. */
+    /** What the Lock pad says it would do. A desktop draws no pad but keeps the same words. */
     const says = () => pad.getAttribute('title');
     const press = async () => {
       if (control === 'Shift') {

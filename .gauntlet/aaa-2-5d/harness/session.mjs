@@ -147,7 +147,6 @@ export class Session {
       rocks: scene.rocks ?? [],
       ...(scene.joinProtection === false ? { joinProtection: false } : {}),
       ...(scene.holdField === true ? { holdField: true } : {}),
-      ...(scene.satellite === true ? { satelliteFor: this.observer.name } : {}),
     });
     const post = () =>
       fetch(`${serverOrigin}/harness/stage`, {

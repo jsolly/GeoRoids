@@ -33,7 +33,9 @@ export const HUD_INK = {
 /** A downed pilot, wherever the HUD marks them: beacon, roster row and edge marker. */
 export const RESCUE_INK = '#FFBD69';
 
-const HUD_FONT = 'Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+/** The game's own face (`--font-display`), in the two weights it ships; the canvas repaints every
+ * frame, so it swaps in by itself once it has loaded. */
+const HUD_FONT = '"Chakra Petch", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
 
 /** A small-caps label: tracked out, muted, upper case. */
 export function labelFont(px: number): string {
@@ -116,10 +118,8 @@ interface PanelOptions {
   rim: string;
   /** 0..1 danger flash that warms the rim and body toward red. */
   alert?: number;
-  /** Body opacity; busy phone layouts use a lighter slab. */
+  /** Body opacity: nearly solid, so rock and flame never print through the words. */
   opacity?: number;
-  /** Whether an alert also warms the body, not only the rim. */
-  alertBody?: boolean;
   cut?: number;
   /** 0..1 how far the glass has cleared over a threat beneath it (see `PanelClearance`). */
   clear?: number;
@@ -138,7 +138,7 @@ const GLINT_MS = 7200;
 const GLINT_SHARE = 0.32;
 
 /** Share of a slab's body that clears away when a threat passes under it. */
-const CLEARED_BODY = 0.6;
+const CLEARED_BODY = 0.55;
 
 /**
  * Paints one lit HUD slab: drop shadow, a glass body lit from the upper left, a bright bevel on
@@ -149,17 +149,19 @@ export function paintPanel(ctx: CanvasRenderingContext2D, rect: HudRect, options
   const cut = options.cut ?? Math.min(12, h * 0.28);
   const alert = Math.max(0, Math.min(1, options.alert ?? 0));
   const solid = 1 - CLEARED_BODY * Math.max(0, Math.min(1, options.clear ?? 0));
-  const opacity = (options.opacity ?? 0.84) * solid;
+  const opacity = (options.opacity ?? 0.94) * solid;
 
   ctx.save();
+  // A slab sliding in or out fades as one piece.
+  const presence = ctx.globalAlpha;
   // Short shadow down and right, away from the key light.
   chamferPath(ctx, x + 3, y + 4, w, h, cut);
-  ctx.globalAlpha = solid;
+  ctx.globalAlpha = presence * solid;
   ctx.fillStyle = 'rgba(0, 0, 6, 0.42)';
   ctx.fill();
 
   chamferPath(ctx, x, y, w, h, cut);
-  ctx.globalAlpha = opacity;
+  ctx.globalAlpha = presence * opacity;
   ctx.fillStyle = cachedGradient(ctx, `body:${x}:${y}:${w}:${h}`, () => {
     const gradient = ctx.createLinearGradient(x, y, x + w * 0.35, y + h);
     gradient.addColorStop(0, HUD_INK.bodyTop);
@@ -167,12 +169,12 @@ export function paintPanel(ctx: CanvasRenderingContext2D, rect: HudRect, options
     return gradient;
   });
   ctx.fill();
-  if (alert > 0 && options.alertBody !== false) {
-    ctx.globalAlpha = alert * 0.28;
+  if (alert > 0) {
+    ctx.globalAlpha = presence * alert * 0.28;
     ctx.fillStyle = HUD_INK.danger;
     ctx.fill();
   }
-  ctx.globalAlpha = 1;
+  ctx.globalAlpha = presence;
 
   // A soft sheen across the upper third, the glass catching the key light.
   ctx.save();
@@ -296,6 +298,7 @@ export function segmentedBar(
   const pulse = options.pulse ?? 0;
   const flash = options.flash ?? 0;
   ctx.save();
+  const presence = ctx.globalAlpha;
   for (let index = 0; index < segments; index++) {
     const cx = x + index * (cell + gap);
     const amount = Math.max(0, Math.min(1, fill - index));
@@ -311,7 +314,7 @@ export function segmentedBar(
     if (amount <= 0) {
       continue;
     }
-    ctx.globalAlpha = 1 - pulse * 0.45;
+    ctx.globalAlpha = presence * (1 - pulse * 0.45);
     ctx.fillStyle = ink;
     ctx.fillRect(cx, y, cell * amount, h);
     // Lit top edge and shaded foot.
@@ -320,11 +323,11 @@ export function segmentedBar(
     ctx.fillStyle = 'rgba(0, 0, 10, 0.32)';
     ctx.fillRect(cx, y + h - Math.max(1, h * 0.25), cell * amount, Math.max(1, h * 0.25));
     if (flash > 0) {
-      ctx.globalAlpha = flash;
+      ctx.globalAlpha = presence * flash;
       ctx.fillStyle = '#FFFFFF';
       ctx.fillRect(cx, y, cell * amount, h);
     }
-    ctx.globalAlpha = 1;
+    ctx.globalAlpha = presence;
   }
   ctx.restore();
 }
@@ -432,6 +435,27 @@ export function drawFloatingValue(
   ctx.fillText(text, x + 1, y + 1, maxWidth);
   ctx.fillStyle = ink;
   ctx.fillText(text, x, y, maxWidth);
+}
+
+/** Words over the playfield with a dark keyline, centered on a point: legible over rock and flame. */
+export function drawKeylined(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  x: number,
+  y: number,
+  px: number,
+  ink: string,
+  weight = 900
+): void {
+  ctx.font = valueFont(px, weight);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = Math.max(3.5, px * 0.24);
+  ctx.strokeStyle = 'rgba(6, 4, 14, 0.9)';
+  ctx.strokeText(text, x, y);
+  ctx.fillStyle = ink;
+  ctx.fillText(text, x, y);
 }
 
 /** A short count: 18,000 reads 18k and 2,500 reads 2.5k so a chip stays one width. */

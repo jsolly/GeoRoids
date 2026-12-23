@@ -1,14 +1,12 @@
 import { access, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import { WebSocket } from 'ws';
 import { createServerInstance } from '../../server/createServer';
-import { legacyWorldDigest, migrateCooperativeWorld } from '../../server/world/cooperativeSchema';
-import { WorldStore } from '../../server/world/WorldStore';
 import { type ShipModuleId, withModule } from '../../shared/loadout';
 import type { EquipmentId, Position } from '../../shared-types';
+import { saveCrewWorld } from './crew-world';
 import { HANG_GUARD_MS } from './hang-guard';
 import { clearTheSky, rock } from './rocks';
 import { worldHash } from './world-state';
@@ -61,6 +59,10 @@ export interface GameServer {
    * to stand where they are now.
    */
   driftRockThrough(pilotId: string): number;
+  /** Puts ore in a pilot's hold, as collecting it does, and lets their spawn shield run out. */
+  load(pilotId: string, ore: number): void;
+  /** The ore in a pilot's hold. */
+  hold(pilotId: string): number;
   /** Stands a pilot's ship at `position`, still parked if it was. */
   place(pilotId: string, position: Position): void;
   /** Gives a pilot these tools, as taking their equipment drops does. */
@@ -77,23 +79,15 @@ export interface GameServer {
 }
 
 /**
- * The same game on a saved world whose crew campaign an operator has turned on
- * (`scripts/migrate-cooperative-world.ts`), as production's is: a wrecked pilot is downed and can
- * be rescued, where a world without it kills them outright.
+ * The same game on a saved world whose crew campaign is on (`saveCrewWorld`): a wrecked pilot is
+ * downed and can be rescued, where a world without it kills them outright.
  */
 export async function serveCrewGame(): Promise<GameServer> {
   const directory = await mkdtemp(path.join(tmpdir(), 'georoids-crew-'));
   const discard = () => rm(directory, { recursive: true, force: true });
   try {
     const worldPath = path.join(directory, 'world.sqlite');
-    new WorldStore(worldPath).close();
-    const db = new DatabaseSync(worldPath);
-    try {
-      migrateCooperativeWorld(db, legacyWorldDigest(db));
-      db.exec('UPDATE cooperative_schema SET activated=1 WHERE version=1');
-    } finally {
-      db.close();
-    }
+    saveCrewWorld(worldPath);
     const game = await serveGame(worldPath);
     return {
       ...game,
@@ -206,6 +200,16 @@ export async function serveGame(worldPath = ':memory:'): Promise<GameServer> {
         )
       );
       return Math.ceil(away / speed);
+    },
+    load(pilotId, ore) {
+      server.gameEngine.updatePlayer(pilotId, { cargo: ore, spawnProtectionTimer: 0 });
+    },
+    hold(pilotId) {
+      const pilot = server.gameEngine.getPlayer(pilotId);
+      if (!pilot) {
+        throw new Error(`No pilot ${pilotId} to look into`);
+      }
+      return pilot.cargo;
     },
     place(pilotId, position) {
       const { playerMotion } = server.gameEngine;

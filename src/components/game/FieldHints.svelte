@@ -64,7 +64,7 @@
     gap: 8px;
     width: min(460px, calc(100vw - 24px));
     transform: translateX(-50%);
-    font-family: var(--font-sans);
+    font-family: var(--font-display);
     pointer-events: none;
   }
   .field-hints.is-touch {
@@ -84,10 +84,20 @@
     font-weight: 600;
     line-height: 1.35;
     text-align: center;
+    white-space: nowrap;
   }
   @media (orientation: landscape) and (max-height: 500px) {
     .field-hints.is-touch {
-      bottom: calc(max(20px, env(safe-area-inset-bottom, 0px) + 8px) + 104px);
+      /* A phone on its side has no sky to spare: the prompt joins the control row, between the
+         pads and the radar, so it never lies over the ship. */
+      bottom: max(12px, env(safe-area-inset-bottom, 0px));
+      left: 276px;
+      right: calc(var(--radar-size, 104px) + 44px + env(safe-area-inset-right, 0px));
+      width: auto;
+      transform: none;
+    }
+    .field-hints.is-touch :global(.field-action) {
+      height: 52px;
     }
   }
 </style>

@@ -129,24 +129,31 @@
       id="touch-contour-lock"
       variant="outline"
       class={[
-        'hud-slab touch-contour-lock',
+        'touch-contour-lock',
+        view.touchMode ? 'hud-slab' : 'hud-key',
         {
           'is-pressed': view.contourLock.pressed,
           'is-active': view.contourLock.active,
-          'is-idle': view.contourLock.disabled,
+          'is-catchable': !view.contourLock.disabled && !view.contourLock.active,
+          'is-idle': view.touchMode && view.contourLock.disabled,
+          'is-unavailable': !view.touchMode && view.contourLock.disabled,
         },
       ]}
       aria-label={view.contourLock.label}
       aria-pressed={view.contourLock.active}
       aria-disabled={view.contourLock.disabled}
+      aria-keyshortcuts={view.touchMode ? undefined : 'Shift'}
       disabled={view.contourLock.disabled}
-      hidden={!view.touchMode}
       title={view.contourLock.name}
     >
-      {#if view.contourLock.active}
-        <LockIcon aria-hidden="true" /><span class="pad-label">Release</span>
+      {#if view.touchMode}
+        {#if view.contourLock.active}
+          <LockIcon aria-hidden="true" />
+        {:else}
+          <LockOpenIcon aria-hidden="true" />
+        {/if}<span class="pad-label">{view.contourLock.pad}</span>
       {:else}
-        <LockOpenIcon aria-hidden="true" /><span class="pad-label">Lock</span>
+        {view.contourLock.label}<kbd class="dock-kbd">SHIFT</kbd>
       {/if}
     </Button>
     {#if view.touchMode && equipped}
@@ -199,10 +206,7 @@
         disabled={view.ability.unavailable}
         onclick={onhangar}
       >
-        <span class="hangar-dock-text">
-          <span>HANGAR<kbd class="dock-kbd">H</kbd></span>
-          <span class="hangar-fit">{view.fitted}</span>
-        </span>
+        HANGAR<kbd class="dock-kbd">H</kbd>
       </Button>
     {/if}
   </div>
@@ -246,7 +250,7 @@
     margin-left: 6px;
     padding: 1px 5px;
     border-radius: 4px;
-    font-family: var(--font-mono, ui-monospace, monospace);
+    font-family: var(--font-display);
     font-size: 0.65rem;
     font-weight: 600;
     letter-spacing: 0;
@@ -285,7 +289,7 @@
     -webkit-touch-callout: none;
     -webkit-tap-highlight-color: transparent;
     color: #5eead4;
-    font-family: var(--font-sans, system-ui, sans-serif);
+    font-family: var(--font-display);
   }
   /* Refits happen between flights, so the hangar's cell is a slimmer one above the flight row. */
   .is-touch .action-dock > :global(button.hangar-chip) {
@@ -362,6 +366,7 @@
     transform: translateY(1px);
   }
   .is-desktop :global(.touch-ability),
+  .is-desktop :global(.touch-contour-lock),
   .is-desktop :global(.hangar-dock),
   .is-desktop :global(.touch-brake) {
     position: static;
@@ -371,7 +376,7 @@
     height: 40px;
     min-width: 0;
     padding: 0 12px;
-    font-family: var(--font-sans, system-ui, sans-serif);
+    font-family: var(--font-display);
     font-size: 0.72rem;
     font-weight: 700;
     letter-spacing: 0.1em;
@@ -383,12 +388,35 @@
     min-width: 10.5rem;
     justify-content: center;
   }
+  /* Contour Lock keeps one width through its labels; it lights when a line is in reach, and fills while held. */
+  .is-desktop :global(.touch-contour-lock) {
+    min-width: 13.5rem;
+    justify-content: center;
+    transition:
+      color 120ms ease-out,
+      border-color 120ms ease-out,
+      box-shadow 120ms ease-out;
+  }
+  .is-desktop :global(.touch-contour-lock.is-catchable) {
+    color: #99f6e4;
+    border-color: rgb(94 234 212 / 75%);
+    box-shadow:
+      inset 0 1px 0 rgb(204 251 241 / 30%),
+      inset 0 0 14px rgb(94 234 212 / 24%);
+  }
+  .is-desktop :global(.touch-contour-lock.is-active) {
+    color: #04211f;
+    border-color: #ccfbf1;
+    background: linear-gradient(180deg, #99f6e4, #2dd4bf);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 60%);
+  }
   @media (min-width: 1360px) and (min-height: 860px) {
     .is-desktop .action-dock {
       padding: 8px 14px;
       gap: 10px;
     }
     .is-desktop :global(.touch-ability),
+    .is-desktop :global(.touch-contour-lock),
     .is-desktop :global(.hangar-dock),
     .is-desktop :global(.touch-brake) {
       height: 46px;
@@ -398,19 +426,6 @@
   .is-desktop :global(.touch-ability.is-cooling),
   .is-desktop :global(.touch-ability[aria-disabled='true']) {
     color: color-mix(in srgb, var(--foreground) 50%, transparent);
-  }
-  /* The way into the hangar names the drive and laser the ship flies with. */
-  .hangar-dock-text {
-    display: grid;
-    gap: 2px;
-    justify-items: start;
-    line-height: 1.1;
-  }
-  .hangar-fit {
-    color: #5eead4;
-    font-size: 0.62rem;
-    font-weight: 600;
-    letter-spacing: 0.04em;
   }
   /* Each scroll answers on the button: the new tool slides in, or the only one shakes. */
   .tool-name {

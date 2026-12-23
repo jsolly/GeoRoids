@@ -2,7 +2,7 @@ import type { Position } from '../../../shared-types';
 import { hexToRgba } from '../../utils/colorUtils';
 import { type HudLabels, LABEL_RANK, plateLabel } from './hudLabels';
 import type { HudMarker } from './hudModel';
-import { chevron, formatRange, HUD_INK, type HudCover, type HudRect, RESCUE_INK } from './hudStyle';
+import { chevron, type HudCover, type HudRect, RESCUE_INK } from './hudStyle';
 
 const EDGE = 30;
 // Room for the halo and the two-line label beside it, so neither touches a panel.
@@ -16,7 +16,7 @@ const placed: EdgePoint[] = [];
 
 type WorldToScreen = (out: { x: number; y: number }, world: Position) => void;
 
-interface EdgePoint {
+export interface EdgePoint {
   x: number;
   y: number;
   edge: 'top' | 'bottom' | 'left' | 'right';
@@ -240,10 +240,40 @@ function clearOfMarkers(point: EdgePoint, width: number, height: number): void {
   }
 }
 
+/** Start a frame's edge: whoever asks for a place first keeps it. */
+export function beginEdgeMarkers(): void {
+  placed.length = 0;
+}
+
+/**
+ * Where on the screen's edge a threat out of view is marked, or null while its body shows. It
+ * asks before the crew's markers do, so theirs move along for it.
+ */
+export function threatEdgePoint(
+  ship: { x: number; y: number },
+  body: { x: number; y: number },
+  reach: number,
+  viewport: { width: number; height: number },
+  panels: readonly HudRect[]
+): EdgePoint | null {
+  const { width, height } = viewport;
+  const inside = reach * 0.3;
+  if (body.x > -inside && body.y > -inside && body.x < width + inside && body.y < height + inside) {
+    return null;
+  }
+  const point = edgePoint(ship.x, ship.y, body.x, body.y, width, height);
+  clearOfPanels(point, panels, width, height);
+  clearOfMarkers(point, width, height);
+  placed.push(point);
+  return point;
+}
+
 /**
  * Off-screen markers: a lit chevron at the screen edge pointing at each partner (and at the
- * furnace a tow is headed for), with a name and range, so the pair always knows where the other
- * one is. A partner hidden under a HUD panel gets one at that panel's edge. Markers slide along
+ * furnace a tow is headed for), so the pair always knows where the other one is. A desktop adds the
+ * name; how far is said once, in the roster (and the tow's in the pilot panel). A phone's chevron
+ * stands alone in its owner's color, for its sky is small, until a partner needs a rescue. A
+ * partner hidden under a HUD panel gets one at that panel's edge. Markers slide along
  * the edge to stay clear of the HUD panels.
  */
 export function drawEdgeMarkers(
@@ -267,7 +297,6 @@ export function drawEdgeMarkers(
   const originX = screen.x;
   const originY = screen.y;
   const px = compact ? 12 : 13;
-  placed.length = 0;
   ctx.save();
   for (const marker of markers) {
     project(screen, marker.position);
@@ -324,23 +353,14 @@ export function drawEdgeMarkers(
       chevron(ctx, point.x, point.y, size, bearing, ink);
     }
 
-    // Name and range on one plate: inward from the edge, or along it when something is there.
-    const plate = plateLabel(
-      ctx,
-      [
-        { text: marker.label, px, ink },
-        {
-          text:
-            marker.kind === 'downed-partner'
-              ? `RESCUE, ${formatRange(marker.distance)}`
-              : formatRange(marker.distance),
-          px: px - 1,
-          ink: HUD_INK.text,
-        },
-      ],
-      ink
-    );
     labels.reserve(point.x, point.y, (size + 5) * 2, (size + 5) * 2);
+    const downed = marker.kind === 'downed-partner';
+    if (compact && !downed) {
+      continue;
+    }
+    // The name on a plate: inward from the edge, or along it when something is there.
+    const text = downed ? `RESCUE ${marker.label.toUpperCase()}` : marker.label;
+    const plate = plateLabel(ctx, [{ text, px, ink }], ink);
     labels.request({
       id: `beacon:${marker.id}`,
       rank: LABEL_RANK.beacon,

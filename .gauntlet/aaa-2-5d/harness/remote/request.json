@@ -7,15 +7,15 @@
       "minutes": 15
     }
   ],
-  "port": 4480,
+  "port": 4340,
   "stackArgs": [],
-  "command": "'node' 'play.mjs'",
-  "askedAt": 1798040070474,
+  "command": "mkdir -p P && bash probe.sh",
+  "askedAt": 1798040070423,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/remote-play-check/hudnf",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/audio-r8b",
     "links": [
       [
-        "/home/user/GeoRoids",
+        "/home/user/wt-audio",
         "."
       ],
       [
@@ -28,5 +28,5 @@
       ]
     ]
   },
-  "target": "3de2bd62b53b439348b94c42852cce3786e6aaa9"
+  "target": "831ab562c620a1ad01d39b1b7a23e5fe1bb469db"
 }

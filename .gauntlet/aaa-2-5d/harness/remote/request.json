@@ -1,16 +1,15 @@
 {
-  "kind": "capture",
+  "kind": "run",
   "jobs": [
     {
-      "id": "phone-mine",
-      "profile": "phone",
-      "scenario": "mine",
+      "id": "command",
       "runner": "ubuntu-24.04",
       "minutes": 15
     }
   ],
+  "stack": true,
   "stackArgs": [],
-  "captureArgs": [],
-  "drawCrew": false,
-  "target": "d8840df0e76df543fd94c8b2f1015e79bc325c55"
+  "collect": "shots",
+  "command": "echo never reached; mkdir -p shots; echo x > shots/x",
+  "target": "7af0f4e0082e0b598cb47629c5c6a4ba07fea62b"
 }

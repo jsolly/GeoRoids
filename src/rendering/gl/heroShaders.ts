@@ -23,7 +23,14 @@ import {
   SHADING_GLSL,
 } from '../scene/shading';
 import { SHIP_DETAIL_REACH } from '../scene/shipDetail';
-import { KICKER_LIGHT, PAINT_GLSL, SHIP_LIGHT, VIVID_GLSL } from '../scene/shipLight';
+import {
+  KICKER_LIGHT,
+  PAINT_GLSL,
+  SCORCH_DEPTH,
+  SCORCH_GLSL,
+  SHIP_LIGHT,
+  VIVID_GLSL,
+} from '../scene/shipLight';
 import { ATLAS_WIDTH, HEADER, POST_GLSL } from './glCommon';
 
 /** Side of a model's baked surface maps, in texels. */
@@ -139,7 +146,7 @@ layout(location = 1) in vec4 i_b; // base, count, bank, lift
 layout(location = 2) in vec4 i_c; // identity rgb, gloss
 layout(location = 3) in vec4 i_d; // albedo, flash, glow, alpha
 layout(location = 4) in vec4 i_e; // depth bias, assembly spread, rim strength, hero
-layout(location = 5) in vec4 i_f; // cargo fill, cargo lamp, muzzle light, unused
+layout(location = 5) in vec4 i_f; // cargo fill, cargo lamp, muzzle light, lost health
 layout(location = 6) in vec4 i_g; // callsign rgb, engine level
 uniform vec4 u_view; // center x, center y, clip units per world unit x, y
 uniform float u_time;
@@ -230,6 +237,7 @@ ${ACCENT_GLSL}
 ${CARGO_GLSL}
 ${PAINT_GLSL}
 ${VIVID_GLSL}
+${SCORCH_GLSL}
 ${BURST_LIGHT_GLSL}
 /** The shade other parts cast here: walk the height map toward the key light. */
 float keyShadow(vec3 p) {
@@ -294,6 +302,11 @@ void main() {
     base = mix(base, base * 0.6 + vec3(0.36, 0.4, 0.44), clamp(wear * 0.8, 0.0, 0.34) * ${glslFloat(SHIP_LIGHT.panel)});
     base *= 1.0 - 0.2 * clamp(-wear, 0.0, 1.0);
   }
+  // Lost hull is burnt into the plating, with the last of the heat round the edge of each burn.
+  float burn = lamp ? 0.0 : hullScorch(v_local.xy, v_cargo.w);
+  base *= 1.0 - ${glslFloat(SCORCH_DEPTH)} * burn;
+  gloss *= 1.0 - burn;
+  emissive += vec3(1.0, 0.36, 0.08) * burn * (1.0 - burn) * 2.2 * v_cargo.w;
   float open = surface.r;
   vec3 n = normalize(v_normal);
   n = normalize(n + vec3((lamps.rg * 2.0 - 1.0) * 1.6 * ${glslFloat(SHIP_LIGHT.panel)} * (1.0 - glass) + formSlope(v_local.xy) * ${glslFloat(SHIP_LIGHT.form)}

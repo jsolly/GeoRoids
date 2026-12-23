@@ -26,11 +26,11 @@ const screen = { x: 0, y: 0 };
 const ship = { x: 0, y: 0 };
 
 /**
- * The warning before a blow. For every crash on course a red arc closes on the ship from the side
- * the blow will come. A called one (`CollisionThreat.called`) also wears the danger triangle the
+ * The warning before a blow. Every body on course for the hull wears the danger triangle the
  * radar shows, with the seconds left: beside it while it is in view, at the screen's edge, with an
- * arrow, while it is not; the screen's own edge warms on that side, by the same clock, and a tone
- * climbs and quickens until it lands or the course clears.
+ * arrow, while it is not. A red arc closes on the ship from the side the blow will come and the
+ * screen's own edge warms on that side, both by the same clock, and a tone climbs and quickens
+ * until it lands or the course clears.
  */
 export class ThreatWarning {
   private tonedAt = Number.NEGATIVE_INFINITY;
@@ -123,9 +123,6 @@ export class ThreatWarning {
   ): void {
     project(ship, origin);
     const beat = this.beat(now);
-    // The call-out plate counts the soonest call down; its mark never repeats the seconds,
-    // and a course that has cleared counts nothing.
-    const spoken = threats.find((threat) => threat.live && threat.called);
     let shown = 0;
     for (const threat of threats) {
       if (threat.cost < HEAVY_THREAT || shown >= (compact ? MARKS.phone : MARKS.desktop)) {
@@ -136,21 +133,8 @@ export class ThreatWarning {
       project(screen, threat.position);
       const reach = threat.r * worldScale;
       this.closingArc(ctx, threat, shipRing, compact, lead ? beat : 0);
-      if (!threat.called) {
-        // An ordinary rock: the arc says when and from where, the glow on the rock says which.
-        continue;
-      }
       const edge = threatEdgePoint(ship, screen, reach, viewport, panels);
-      this.mark(
-        ctx,
-        labels,
-        threat,
-        edge,
-        reach,
-        compact,
-        lead ? beat : 0,
-        threat === spoken || !threat.live
-      );
+      this.mark(ctx, labels, threat, edge, reach, compact, lead ? beat : 0);
     }
     this.dodge(ctx, labels, compact, shipRing, now);
   }
@@ -169,14 +153,13 @@ export class ThreatWarning {
     ctx.save();
     ctx.lineCap = 'round';
     ctx.globalAlpha = threat.level;
-    const width = (threat.called ? 3 : 2) + 2.5 * threat.urgency;
     ctx.beginPath();
     ctx.arc(ship.x, ship.y, r, bearing - half, bearing + half);
     ctx.strokeStyle = 'rgba(20, 0, 6, 0.65)';
-    ctx.lineWidth = width + 4;
+    ctx.lineWidth = 7 + 2 * threat.urgency;
     ctx.stroke();
-    ctx.strokeStyle = beat > 0.6 && threat.called ? '#FFD9DF' : HUD_INK.danger;
-    ctx.lineWidth = width;
+    ctx.strokeStyle = beat > 0.6 ? '#FFD9DF' : HUD_INK.danger;
+    ctx.lineWidth = 3 + 2.5 * threat.urgency;
     ctx.stroke();
     ctx.restore();
   }
@@ -188,13 +171,8 @@ export class ThreatWarning {
     edge: EdgePoint | null,
     reach: number,
     compact: boolean,
-    beat: number,
-    spoken: boolean
+    beat: number
   ): void {
-    if (spoken && edge === null) {
-      // In view the body itself, its glow and the red line to it are the mark.
-      return;
-    }
     const size = (compact ? 10 : 12) * (1 + 0.22 * beat);
     const px = compact ? 16 : 19;
     const text = threat.seconds.toFixed(1);
@@ -224,9 +202,6 @@ export class ThreatWarning {
       );
       ctx.restore();
       labels.reserve(edge.x, edge.y, ground * 2, ground * 2);
-      if (spoken) {
-        return;
-      }
       const side = ground + 6 + count / 2;
       this.count(labels, threat, text, px, count, [
         { x: edge.x + (edge.edge === 'right' ? -side : side), y: edge.y },

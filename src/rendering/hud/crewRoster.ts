@@ -1,6 +1,6 @@
 import { kitGlyph } from './hudIcons';
 import type { HudLayout } from './hudLayout';
-import { crewHullInk, type HudCrewMember, type HudRescue } from './hudModel';
+import { type HudCrewMember, type HudRescue, hullInk } from './hudModel';
 import {
   chevron,
   drawLabel,
@@ -49,41 +49,9 @@ function fitCrewName(ctx: TextMeasurer, name: string, maxWidth: number): string 
   return `${characters.slice(0, low).join('').trimEnd()}${ELLIPSIS}`;
 }
 
-/** A partner who drops off the server keeps their row this long: most are back within seconds. */
-const GONE_MS = 20_000;
-
-/**
- * The roster's rows: your partners, whoever needs a rescue first and then nearest first. The pilot
- * panel already says who you are and how you fare. A partner never just disappears from it: one
- * who is down, respawning or cut off keeps their row, and the row says which.
- */
-export class CrewRows {
-  private readonly known = new Map<string, { member: HudCrewMember; seenAt: number }>();
-
-  read(crew: readonly HudCrewMember[], now: number): readonly HudCrewMember[] {
-    const rows = crew.filter((member) => !member.you);
-    for (const member of rows) {
-      this.known.set(member.name, { member, seenAt: now });
-    }
-    for (const [name, { member, seenAt }] of this.known) {
-      if (seenAt === now) {
-        continue;
-      }
-      if (now - seenAt > GONE_MS) {
-        this.known.delete(name);
-      } else {
-        rows.push({ ...member, gone: true, rescue: null });
-      }
-    }
-    return rows.sort(
-      (a, b) =>
-        Number(a.gone) - Number(b.gone) || Number(b.rescue !== null) - Number(a.rescue !== null)
-    );
-  }
-
-  reset(): void {
-    this.known.clear();
-  }
+/** The roster lists your partners: the pilot panel already says who you are and how you fare. */
+export function crewRosterRows(crew: readonly HudCrewMember[]): readonly HudCrewMember[] {
+  return crew.filter((member) => !member.you);
 }
 
 /** The roster's painted height for this many rows. */
@@ -103,11 +71,12 @@ export function crewRosterHeight(layout: HudLayout['roster'], rows: number): num
 export function drawCrewRoster(
   ctx: CanvasRenderingContext2D,
   layout: HudLayout,
-  rows: readonly HudCrewMember[],
+  crew: readonly HudCrewMember[],
   now: number,
   clear = 0
 ): void {
   const { roster, compact } = layout;
+  const rows = crewRosterRows(crew);
   if (rows.length === 0) {
     return;
   }
@@ -115,29 +84,30 @@ export function drawCrewRoster(
   const height = crewRosterHeight(roster, visible.length);
   const rect = { x: roster.x, y: roster.y, width: roster.width, height };
   const pad = compact ? 8 : 12;
-  const labelPx = compact ? 11 : 12;
-  const namePx = compact ? 13 : 14.5;
+  const labelPx = compact ? 11 : 10.5;
+  const namePx = compact ? 12.5 : 13.5;
   const right = rect.x + rect.width - pad;
 
   ctx.save();
   const anyDowned = visible.some((member) => member.downed);
   paintPanel(ctx, rect, {
-    rim: anyDowned ? RESCUE_INK : HUD_INK.teammate,
+    rim: HUD_INK.teammate,
     now,
     cut: compact ? 8 : 11,
+    alert: anyDowned ? 0.5 + 0.4 * Math.sin(now / 160) : 0,
+    alertBody: false,
     clear,
   });
   if (roster.headerHeight > 0) {
     const headerY = rect.y + roster.headerHeight / 2 + 1;
     drawLabel(ctx, 'Crew', rect.x + pad, headerY, labelPx, HUD_INK.teammate);
-    const flying = 1 + rows.filter((member) => !member.gone).length;
     drawLabel(
       ctx,
-      `${flying} ${flying === 1 ? 'pilot' : 'pilots'}`,
+      `${crew.length} ${crew.length === 1 ? 'pilot' : 'pilots'}`,
       right,
       headerY,
       labelPx,
-      HUD_INK.text,
+      HUD_INK.label,
       'right'
     );
   }
@@ -157,24 +127,14 @@ export function drawCrewRoster(
     ctx.fillStyle = ink;
     ctx.globalAlpha = 0.8;
     ctx.fillRect(rect.x + 2, rowY + 3, 2, roster.rowHeight - 6);
-    const away = member.dead || member.gone;
+    ctx.globalAlpha = member.dead ? 0.4 : 1;
     kitGlyph(ctx, member.kitId, glyphX, lineY, compact ? 5.5 : 6.5, ink);
 
     // Right column: the partner's range and a chevron pointing at them.
-    const arrowRoom = away ? 0 : compact ? 17 : 19;
-    const rangeWidth = away
-      ? 0
-      : drawValue(
-          ctx,
-          formatRange(member.distance),
-          right - arrowRoom,
-          lineY,
-          namePx,
-          ink,
-          'right',
-          700
-        );
-    if (!away) {
+    const status = member.dead ? 'lost' : formatRange(member.distance);
+    const arrowRoom = compact ? 17 : 19;
+    const rangeWidth = drawValue(ctx, status, right - arrowRoom, lineY, namePx, ink, 'right', 700);
+    if (!member.dead) {
       // The bearing chevron sits on a dark disc with a callsign rim, so it reads at a glance.
       const cx = right - (compact ? 7 : 8);
       ctx.beginPath();
@@ -192,31 +152,18 @@ export function drawCrewRoster(
     const nameRoom = right - arrowRoom - rangeWidth - 8 - nameX;
     drawValue(ctx, fitCrewName(ctx, member.name, nameRoom), nameX, lineY, namePx, ink, 'left', 600);
 
-    if (away) {
-      // No hull to gauge: the row says why, on a slow beat, until they are back.
-      ctx.globalAlpha = 0.72 + 0.28 * Math.sin(now / 420);
-      drawLabel(
-        ctx,
-        member.gone ? 'Reconnecting' : 'Respawning',
-        nameX,
-        subY - (compact ? 0 : 1),
-        compact ? 10 : 11,
-        HUD_INK.warning
-      );
-      ctx.globalAlpha = 1;
-      return;
-    }
     const barWidth = compact ? Math.min(64, right - nameX) : 92;
     segmentedBar(
       ctx,
       nameX,
       subY - (compact ? 1.5 : 2),
       barWidth,
-      compact ? 4 : 5,
+      compact ? 3 : 4,
       member.health,
-      crewHullInk(member.health),
+      hullInk(member.health),
       { segments: compact ? 8 : 10, gap: 1.5 }
     );
+    ctx.globalAlpha = 1;
   });
   ctx.restore();
 }

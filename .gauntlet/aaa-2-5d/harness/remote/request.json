@@ -2,26 +2,26 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-wide-hud-spill-crew",
-      "case": "wide-hud-spill-crew",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 50
+      "id": "command-static",
+      "case": "static",
+      "runner": "ubuntu-24.04",
+      "minutes": 40
     },
     {
-      "id": "command-phone-hud-spill",
-      "case": "phone-hud-spill",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 50
+      "id": "command-shaders",
+      "case": "shaders",
+      "runner": "ubuntu-24.04",
+      "minutes": 40
     },
     {
-      "id": "command-wide-hud-spawn-field",
-      "case": "wide-hud-spawn-field",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 50
+      "id": "command-realign",
+      "case": "realign",
+      "runner": "ubuntu-24.04",
+      "minutes": 40
     }
   ],
-  "collect": "sout",
-  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4",
-  "askedAt": 1798066321749,
-  "target": "8a1fa3eaaa4c1eb26e1cbdf228e8319e0a42f6da"
+  "collect": "results",
+  "command": "mkdir -p results; if [ $REMOTE_CASE = static ]; then npm run check:changed 2>&1 | tee results/static.txt; exit ${PIPESTATUS[0]}; fi; if [ $REMOTE_CASE = shaders ]; then { npm run build && npm run check:shaders && npm run lint; } 2>&1 | tee results/shaders.txt; exit ${PIPESTATUS[0]}; fi; echo Y29uc3QgTD0nc3JjL25ldHdvcmsvcHJlZGljdGlvbi9sb2NhbFNoaXBDb250YWN0cy50cycsUz0nc2hhcmVkL3BoeXNpY3Mvc2hpcENvbnRhY3QudHMnLEM9J3NlcnZlci9jb3JlL0NvbnRhY3RDb21iYXQudHMnLFA9J3NyYy9lbnRpdGllcy9zaGlwL1NoaXAudHMnOwpjb25zdCBNPXtiYXNlOltdLApyYWlscHVzaDpbTCwnc2hpcC5jb250b3VyTG9jayA/IElNUFVMU0VfT05MWSA6IEZMT1dOX0hVTExfU0VQQVJBVElPTicsJ0ZMT1dOX0hVTExfU0VQQVJBVElPTiddLAp0b3VjaGVuZHM6W1MsJ3JldHVybiBjb250YWN0LmltcHVsc2UgPiAwOycsJ3JldHVybiBjb250YWN0LmltcHVsc2UgPj0gMDsnXSwKYWhlYWR0aGVyZTpbTCwnIXJvY2tzLmlzVGhlcmUocm9pZCwgZnJhbWVzKSB8fCAnLCcnXSwKaGVyZXRoZXJlOltMLCchcm9ja3MuaXNUaGVyZShyb2lkKSB8fCAnLCcnXSwKc2VydmVydGhlcmU6W0MsJ3JvY2tUaGVyZUF0KHJvY2ssIGZsb3duRm9yKSAmJiAnLCcnXSwKcmVsZWFzZWNhcDpbUCwnICAgIHRoaXMuY29udG91ckxvY2tJbnB1dFZlcnNpb24rKztcbiAgfVxuJywnICAgIHRoaXMuY29udG91ckxvY2tJbnB1dFZlcnNpb24rKztcbiAgICBpZiAodGhpcy5rbm9ja2JhY2tWZWxvY2l0eUxpbWl0IDw9IFNISVAuTUFYX1ZFTE9DSVRZKSB7XG4gICAgICB0aGlzLmNhcFZlbG9jaXR5KHRlcnJhaW5TcGVlZExpbWl0KHRoaXMucG9zaXRpb24sIFNISVAuTUFYX1ZFTE9DSVRZKSk7XG4gICAgfVxuICB9XG4nXSwKcmVhbGlnbjpbUCwiICAgIHRoaXMuY29udG91ckxvY2sgPSBjYXB0dXJlO1xuICAgIHRoaXMuY29udG91ckxvY2tJbnB1dFZlcnNpb24rKzsiLCIgICAgeyBjb25zdCBzcD1NYXRoLm1pbihNYXRoLmh5cG90KHRoaXMudmVsb2NpdHkueCx0aGlzLnZlbG9jaXR5LnkpLE1hdGguaHlwb3QodGFyZ2V0LngsdGFyZ2V0LnkpKSwgdHM9TWF0aC5oeXBvdCh0YXJnZXQueCx0YXJnZXQueSk7IHRoaXMudmVsb2NpdHk9e3g6KHRhcmdldC54KnNwKS90cyx5Oih0YXJnZXQueSpzcCkvdHN9OyB9XG4gICAgdGhpcy5jb250b3VyTG9jayA9IGNhcHR1cmU7XG4gICAgdGhpcy5jb250b3VyTG9ja0lucHV0VmVyc2lvbisrOyJdLApub3JpZGVhaGVhZDpbUCwicmV0dXJuIHRoaXMucm9ja0VuZHNSaWRlKGNhcHR1cmUpID8gJ3JvY2snIDogbnVsbDsiLCdyZXR1cm4gbnVsbDsnXX07CmltcG9ydCB7cmVhZEZpbGVTeW5jIGFzIHIsd3JpdGVGaWxlU3luYyBhcyB3fSBmcm9tICdub2RlOmZzJzsKY29uc3QgW2YsYSxiXT1NW3Byb2Nlc3MuYXJndlsyXV07IGlmKGYpe2NvbnN0IHM9cihmLCd1dGY4Jyk7IGlmKCFzLmluY2x1ZGVzKGEpKSB0aHJvdyBuZXcgRXJyb3IoJ25vIG1hdGNoICcrcHJvY2Vzcy5hcmd2WzJdKTsgdyhmLHMucmVwbGFjZShhLGIpKTt9CmNvbnNvbGUubG9nKCdtdXRhdGVkJyxwcm9jZXNzLmFyZ3ZbMl0pOwo= | base64 -d > /tmp/mut.mjs; node /tmp/mut.mjs $REMOTE_CASE; export TEST_SUITE=server; npx vitest run --config config/testing/vitest.ts --reporter=default --reporter=json --outputFile.json=results/results.json",
+  "askedAt": 1798066545290,
+  "target": "28202d244b203fb1d69cd614804f37f46a8e9ec3"
 }

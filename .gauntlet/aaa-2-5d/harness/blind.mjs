@@ -1,35 +1,41 @@
 // Blind comparison sets for critics. Placement is randomized; the output carries only the
 // labels A/B(/C/D) and an opaque id. The answer key goes to a separate lead-only file.
 //
+// Every input of a set is brought to one common format first (common-format.mjs).
+//
 // Images (2-4 inputs: ours + 1-3 references):
 //   node blind.mjs images --ours ours.jpg --ref ref1.webp [--ref ref2.png] --out DIR
-//     [--key-dir DIR] [--height 720] [--layout auto|row|grid|stack]
+//     [--key-dir DIR] [--height 720] [--layout auto|row|grid|stack] [--shape W:H]
 // Clips (filmstrip + spectrogram/waveform + loudness/onset/sync summary per label):
 //   node blind.mjs clips --ours ours.mp4 --ref ref.mp4[@start-end] [--ref ...] --out DIR
-//     [--key-dir DIR] [--frames 12] [--max-s 20]
+//     [--key-dir DIR] [--frames 12] [--max-s 20] [--shape W:H] [--fps N] [--video-kbps N]
+//     [--match-loudness]
+//
+// Inputs of different shapes need --shape, which crops the middle; `file.mp4@2-8@x300` puts the
+// left edge of that file's kept window at x 300 instead.
 //
 // The key defaults to <out>/../blind-keys/<id>.json: never hand that folder to a critic.
-import { copyFileSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import process from 'node:process';
+import { clipSounds, encodeClips, planClips, planStills, stillFilter } from './common-format.mjs';
 import {
   analyzeAudio,
   cleanup,
   filmstrip,
   fontFile,
-  probeStreams,
   readCueLog,
   soundStarts,
   spectrogram,
   syncScore,
   visualFlashes,
 } from './media.mjs';
-import { ensureDir, intArg, numArg, opaqueId, run, shuffled } from './util.mjs';
+import { ensureDir, intArg, log, numArg, opaqueId, run, shuffled } from './util.mjs';
 
 const LABELS = ['A', 'B', 'C', 'D'];
-/** `clip.mp4@12.5-22` selects seconds 12.5 to 22. */
-const RANGE = /^(.*)@([\d.]+)-([\d.]+)$/u;
+/** `clip.mp4@12.5-22` selects seconds 12.5 to 22; a last `@x300` moves the crop window. */
+const INPUT = /^(.*?)(?:@([\d.]+)-([\d.]+))?(?:@x(\d+))?$/u;
 
 /** argv may repeat --ref; collect every value. */
 function collect(argv, flag) {
@@ -58,14 +64,17 @@ function entries(argv) {
     { role: 'ours', input: ours },
     ...refs.map((input, index) => ({ role: `reference-${index + 1}`, input })),
   ].map((entry) => {
-    const match = RANGE.exec(entry.input);
-    return match
-      ? { ...entry, path: resolve(match[1]), start: Number(match[2]), end: Number(match[3]) }
-      : { ...entry, path: resolve(entry.input) };
+    const [, file, start, end, x] = INPUT.exec(entry.input);
+    return {
+      role: entry.role,
+      path: resolve(file),
+      ...(start === undefined ? {} : { start: Number(start), end: Number(end) }),
+      ...(x === undefined ? {} : { cropX: Number(x) }),
+    };
   });
 }
 
-function writeKey(keyDir, id, kind, assigned) {
+function writeKey(keyDir, id, kind, assigned, format) {
   ensureDir(keyDir);
   const key = join(keyDir, `${id}.json`);
   writeFileSync(
@@ -75,13 +84,15 @@ function writeKey(keyDir, id, kind, assigned) {
         id,
         kind,
         created: new Date().toISOString(),
+        format,
         labels: Object.fromEntries(
           assigned.map((entry) => [
             entry.label,
             {
               role: entry.role,
               source: entry.path,
-              ...(entry.start ? { start: entry.start, end: entry.end } : {}),
+              ...(entry.start === undefined ? {} : { start: entry.start, end: entry.end }),
+              changes: entry.changes,
               ...(entry.cueSync ? { cueSync: entry.cueSync } : {}),
             },
           ])
@@ -94,55 +105,101 @@ function writeKey(keyDir, id, kind, assigned) {
   return key;
 }
 
-function imageSize(path) {
-  const stream = probeStreams(path).find((candidate) => candidate.codec_type === 'video');
-  return { width: stream.width, height: stream.height };
+const CROP_MOMENTS = 6;
+
+/**
+ * Lead-only pictures of what --shape cut, one per cropped input: the kept window boxed in magenta,
+ * the cut strips brightened so that a dim HUD in them shows. A clip gets several moments across
+ * its used seconds, because a HUD can flicker. No measurement stands in for this look.
+ */
+function showCrops(inputs, keyDir, id, seconds) {
+  const cropped = inputs.filter(({ crop }) => crop.lost > 0);
+  if (cropped.length === 0) {
+    return;
+  }
+  ensureDir(keyDir);
+  const font = fontFile();
+  const files = cropped.map(({ path, start = 0, width, height, crop }, index) => {
+    const columns = width > height ? 2 : 3;
+    const window = `${crop.width}:${crop.height}:${crop.x}:${crop.y}`;
+    const box = `${crop.x}:${crop.y}:${crop.width}:${crop.height}`;
+    const stamp = font
+      ? `,drawtext=fontfile=${font}:text='%{pts\\:hms\\:${start}}':x=(w-tw)/2:y=h-th-8:fontsize=18:fontcolor=white:box=1:boxcolor=black@0.6:boxborderw=4`
+      : '';
+    const file = join(keyDir, `${id}-crop-${index + 1}.jpg`);
+    run('ffmpeg', [
+      '-y',
+      '-hide_banner',
+      '-loglevel',
+      'error',
+      ...(seconds ? ['-ss', String(start), '-t', String(seconds)] : []),
+      '-i',
+      path,
+      '-an',
+      '-filter_complex',
+      [
+        `[0:v]${seconds ? `fps=${CROP_MOMENTS}/${seconds},` : ''}format=yuv444p,split[all][middle]`,
+        '[all]eq=gamma=1.5[lit]',
+        `[middle]crop=${window}[kept]`,
+        `[lit][kept]overlay=${crop.x}:${crop.y}:format=yuv444,drawbox=${box}:magenta:3${seconds ? `,scale=${1920 / columns}:-2${stamp},tile=${columns}x${CROP_MOMENTS / columns}:padding=4` : ''}`,
+      ].join(';'),
+      '-frames:v',
+      '1',
+      '-q:v',
+      '3',
+      file,
+    ]);
+    return file;
+  });
+  log(
+    `Look at what --shape cut (bright, outside the magenta box) before a critic gets this set, lead only: ${files.join(' ')}`
+  );
 }
+
+const LAYOUTS = {
+  row: ['0_0', 'w0_0', 'w0+w0_0', 'w0+w0+w0_0'],
+  stack: ['0_0', '0_h0', '0_h0+h0', '0_h0+h0+h0'],
+  grid: ['0_0', 'w0_0', '0_h0', 'w0_h0'],
+};
 
 function blindImages(argv) {
   const out = ensureDir(resolve(single(argv, '--out', 'blind')));
   const keyDir = resolve(single(argv, '--key-dir', join(dirname(out), 'blind-keys')));
-  const height = intArg(single(argv, '--height'), 720);
-  const assigned = shuffled(entries(argv)).map((entry, index) => ({
-    ...entry,
-    label: LABELS[index],
-  }));
-  const count = assigned.length;
   const layout = single(argv, '--layout', 'auto');
-  const mode = layout === 'auto' ? (count === 4 ? 'grid' : 'row') : layout;
+  const id = opaqueId();
+  const inputs = entries(argv);
+  if (inputs.some(({ start }) => start !== undefined)) {
+    throw new Error('images takes stills; it cannot pick seconds from a video (file@start-end)');
+  }
+  const { format, stills } = planStills(inputs, {
+    maxHeight: intArg(single(argv, '--height'), 720),
+    shape: single(argv, '--shape'),
+  });
+  showCrops(stills, keyDir, id);
+  const assigned = shuffled(
+    stills.map(({ role, path, width, height, crop }) => ({
+      role,
+      path,
+      changes: { was: { width, height }, crop },
+    }))
+  ).map((entry, index) => ({ ...entry, label: LABELS[index] }));
+  const count = assigned.length;
+  const places = LAYOUTS[layout === 'auto' ? (count === 4 ? 'grid' : 'row') : layout];
+  if (!places) {
+    throw new Error(`--layout wants auto, row, grid or stack, got ${layout}`);
+  }
   const font = fontFile();
   const bar = 72;
-  // Equal display height for every panel; narrower panels are centred on a common width.
-  const widths = assigned.map((entry) => {
-    const size = imageSize(entry.path);
-    return Math.round((size.width / size.height) * height);
-  });
-  const panelWidth = Math.max(...widths) + (Math.max(...widths) % 2);
-  const stackWidth = Math.max(...widths);
   const filters = assigned.map((entry, index) => {
     const label = font
       ? `,drawtext=fontfile=${font}:text='${entry.label}':x=(w-tw)/2:y=14:fontsize=48:fontcolor=white`
       : '';
-    if (mode === 'stack') {
-      return `[${index}:v]scale=${stackWidth}:-2,setsar=1,pad=iw:ih+${bar}:0:${bar}:color=0x111111${label},pad=iw+16:ih+16:8:8:color=0x111111[p${index}]`;
-    }
-    return `[${index}:v]scale=-2:${height},setsar=1,pad=${panelWidth}:${height + bar}:(ow-iw)/2:${bar}:color=0x111111${label},pad=iw+16:ih+16:8:8:color=0x111111[p${index}]`;
+    return `[${index}:v]${stillFilter(entry.changes.crop, format)},pad=iw:ih+${bar}:0:${bar}:color=0x111111${label},pad=iw+16:ih+16:8:8:color=0x111111[p${index}]`;
   });
   const panels = assigned.map((_, index) => `[p${index}]`).join('');
-  if (mode === 'grid') {
-    const empty = count === 3 ? 1 : 0;
-    if (empty) {
-      filters.push(`[p0]drawbox=c=0x111111:t=fill[blank]`);
-    }
-    filters.push(
-      `${panels}${empty ? '[blank]' : ''}xstack=inputs=4:layout=0_0|w0_0|0_h0|w0_h0:fill=0x111111[out]`
-    );
-  } else if (mode === 'stack') {
-    filters.push(`${panels}vstack=inputs=${count}[out]`);
-  } else {
-    filters.push(`${panels}hstack=inputs=${count}[out]`);
-  }
-  const id = opaqueId();
+  filters.push(
+    `${panels}xstack=inputs=${count}:layout=${places.slice(0, count).join('|')}:fill=0x111111[out]`
+  );
   const file = join(out, `${id}.png`);
   run('ffmpeg', [
     '-y',
@@ -162,48 +219,8 @@ function blindImages(argv) {
     '+bitexact',
     file,
   ]);
-  const key = writeKey(keyDir, id, 'images', assigned);
-  return { id, file, key, labels: assigned.map((entry) => entry.label) };
-}
-
-function trimmed(entry, maxS, workDir) {
-  const start = entry.start ?? 0;
-  const end = entry.end ?? start + maxS;
-  const file = join(workDir, `${entry.label}.mp4`);
-  const hasAudio = probeStreams(entry.path).some((stream) => stream.codec_type === 'audio');
-  run('ffmpeg', [
-    '-y',
-    '-hide_banner',
-    '-loglevel',
-    'error',
-    '-ss',
-    String(start),
-    '-t',
-    String(Math.min(maxS, end - start)),
-    '-i',
-    entry.path,
-    '-map',
-    '0:v:0',
-    ...(hasAudio ? ['-map', '0:a:0', '-c:a', 'aac', '-b:a', '160k', '-ac', '2'] : []),
-    '-c:v',
-    'libx264',
-    '-preset',
-    'veryfast',
-    '-crf',
-    '26',
-    '-pix_fmt',
-    'yuv420p',
-    '-vf',
-    'scale=-2:min(ih\\,1080)',
-    '-map_metadata',
-    '-1',
-    '-map_chapters',
-    '-1',
-    '-movflags',
-    '+faststart',
-    file,
-  ]);
-  return { file, hasAudio };
+  const key = writeKey(keyDir, id, 'images', assigned, format);
+  return { id, file, key, format, labels: assigned.map((entry) => entry.label) };
 }
 
 function blindClips(argv) {
@@ -211,37 +228,67 @@ function blindClips(argv) {
   const keyDir = resolve(single(argv, '--key-dir', join(dirname(out), 'blind-keys')));
   const frames = intArg(single(argv, '--frames'), 12);
   const maxS = numArg(single(argv, '--max-s'), 20);
-  const assigned = shuffled(entries(argv)).map((entry, index) => ({
-    ...entry,
-    label: LABELS[index],
-  }));
-  const id = opaqueId();
   const work = mkdtempSync(join(tmpdir(), 'blind-'));
+  try {
+    return clipSet(argv, { out, keyDir, frames, maxS, work });
+  } finally {
+    cleanup(work);
+  }
+}
+
+function clipSet(argv, { out, keyDir, frames, maxS, work }) {
+  const videoKbps = intArg(single(argv, '--video-kbps'));
+  const plan = planClips(entries(argv), {
+    maxS,
+    fps: numArg(single(argv, '--fps')),
+    shape: single(argv, '--shape'),
+    videoKbps,
+  });
+  const { format } = plan;
+  const id = opaqueId();
+  showCrops(
+    plan.clips.map(({ clip, crop }) => ({ ...clip, crop })),
+    keyDir,
+    id,
+    format.seconds
+  );
+  const sounds = clipSounds(plan, work, argv.includes('--match-loudness'));
+  const assigned = shuffled(plan.clips.map((clip, index) => ({ clip, sound: sounds[index] }))).map(
+    ({ clip, sound }, index) => {
+      const { role, path, start, end } = clip.clip;
+      const label = LABELS[index];
+      const file = join(out, `${id}-${label}.mp4`);
+      return { role, path, start, end, clip, sound, label, file };
+    }
+  );
+  for (const [index, changes] of encodeClips(assigned, format, work, videoKbps).entries()) {
+    assigned[index].changes = changes;
+  }
   const rows = [];
   const strips = [];
   for (const entry of assigned) {
-    const clip = trimmed(entry, maxS, work);
     const base = join(out, `${id}-${entry.label}`);
-    copyFileSync(clip.file, `${base}.mp4`);
-    const strip = filmstrip(clip.file, `${base}-filmstrip.jpg`, {
+    const { file } = entry;
+    const strip = filmstrip(file, `${base}-filmstrip.jpg`, {
       count: frames,
       columns: frames > 8 ? 6 : 4,
       width: 320,
       label: entry.label,
     });
     strips.push(strip);
-    const audio = clip.hasAudio ? analyzeAudio(clip.file) : { hasAudio: false };
-    if (clip.hasAudio) {
-      spectrogram(clip.file, `${base}-audio.png`, { label: entry.label });
+    const audio = format.audio ? analyzeAudio(file) : { hasAudio: false };
+    if (format.audio) {
+      spectrogram(file, `${base}-audio.png`, { label: entry.label });
     }
-    const visual = visualFlashes(clip.file);
+    const visual = visualFlashes(file);
     const sync = audio.hasAudio ? syncScore(audio.onsets, visual.flashes) : null;
     // A capture clip carries the page's cue log; a reference never does. Sync read from it would
     // tell a critic which label is ours, so it goes to the lead-only key, not the summary.
     const cueLog = readCueLog(entry.path);
     if (cueLog !== null) {
-      const starts = soundStarts(audio, cueLog, entry.start ?? 0);
-      entry.cueSync = syncScore(starts.times, visual.flashes, 0.12, starts.source);
+      const starts = soundStarts(audio, cueLog, (entry.start ?? 0) + entry.clip.leadS);
+      const heard = starts.times.filter((time) => time <= format.seconds);
+      entry.cueSync = syncScore(heard, visual.flashes, 0.12, starts.source);
     }
     delete audio.envelope50ms;
     rows.push({ label: entry.label, audio, visual, sync });
@@ -263,7 +310,6 @@ function blindClips(argv) {
     '-1',
     join(out, `${id}-filmstrips.jpg`),
   ]);
-  cleanup(work);
   const table = [
     '| Label | Length s | Audio | LUFS | LRA LU | True peak dBFS | Silent share | Active share | Onsets/s | Visual flashes | Onsets within 120 ms of a flash |',
     '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |',
@@ -287,8 +333,11 @@ function blindClips(argv) {
     join(out, `${id}-summary.json`),
     `${JSON.stringify({ id, labels: rows }, null, 2)}\n`
   );
-  const key = writeKey(keyDir, id, 'clips', assigned);
-  return { id, out, key, labels: assigned.map((entry) => entry.label) };
+  const key = writeKey(keyDir, id, 'clips', assigned, format);
+  for (const note of plan.notes) {
+    log(note);
+  }
+  return { id, out, key, format, labels: assigned.map((entry) => entry.label) };
 }
 
 function main() {

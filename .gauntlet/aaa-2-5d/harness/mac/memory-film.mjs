@@ -255,7 +255,7 @@ export function memoryRecorder() {
       writeFileSync(picture, await pull(page, 'picture', pictureBytes));
       const file = join(dir, 'raw.mov');
       const sound = join(dir, 'sound.f32');
-      const input = ['-y', '-v', 'error', '-framerate', '60', '-f', 'h264', '-i', picture];
+      const input = ['-y', '-v', 'error', '-r', '60', '-f', 'h264', '-i', picture];
       if (soundBytes > 0) {
         writeFileSync(sound, await pull(page, 'sound', soundBytes));
         input.push(
@@ -263,7 +263,11 @@ export function memoryRecorder() {
           ...['-f', 'f32le', '-ar', String(about.sampleRate), '-ac', '2', '-i', sound]
         );
       }
-      run('ffmpeg', [...input, '-c:v', 'copy', '-c:a', 'pcm_s16le', '-shortest', file]);
+      run('ffmpeg', [
+        ...[...input, '-c:v', 'copy', '-c:a', 'pcm_s16le', '-shortest'],
+        // The raw stream carries no times of its own: one picture every 1/60 s.
+        ...['-bsf:v', 'setts=ts=N/(60*TB):duration=1/(60*TB)', file],
+      ]);
       return { ...about, file };
     },
   };

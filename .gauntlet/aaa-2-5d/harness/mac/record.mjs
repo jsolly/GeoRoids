@@ -289,7 +289,7 @@ async function main() {
   writeFileSync(join(out, 'report.json'), `${JSON.stringify(report, null, 2)}\n`);
   const { frameMs, fps, percentOver } = report.frameTimes ?? { frameMs: {}, percentOver: {} };
   process.stdout.write(
-    `RESULT ${name}/${profile}/${recorderName} ${out.split('/').at(-1)}: load ${report.load?.average.toFixed(0)}; ${report.error ?? `${fps} fps, p50 ${frameMs.p50} p95 ${frameMs.p95} p99 ${frameMs.p99} max ${frameMs.max} ms, >16.7 ${percentOver['16.7ms']}%, >20 ${percentOver['20ms']}%; clip ${JSON.stringify(report.clip ?? null)}; stamps ${JSON.stringify(report.stamps ?? null)}`}\n`
+    `RESULT ${name}/${profile}/${recorderName} ${out.split('/').at(-1)}: load ${report.load?.average.toFixed(0)}; ${report.error ?? `${fps} fps, p50 ${frameMs.p50} p95 ${frameMs.p95} p99 ${frameMs.p99} max ${frameMs.max} ms, >16.7 ${percentOver['16.7ms']}%, >20 ${percentOver['20ms']}%; clip ${JSON.stringify(report.clip ?? null)}; stamps ${JSON.stringify(report.stamps ?? null)}; film ${JSON.stringify({ ...report.film, settings: undefined })}`}\n`
   );
 }
 

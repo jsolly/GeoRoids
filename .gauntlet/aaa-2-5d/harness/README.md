@@ -169,6 +169,7 @@ No scenario lets the AI Worker or spiders in. Current scenarios:
 | `fly-cruise` | Scout | 3 | ring of rocks at 640 round the cruise | `cruise-a`, `cruise-b` |
 | `fly-turns` | Scout | 3 | ring of 10 at 400 | `turn-a`, `turn-b`, `turn-c` |
 | `fly-hauler` | Hauler | 3 | ring at 480 | `cruise-a`, `turn-a`, `cruise-b` |
+| `satellite` | Scout | 1 | ring at 640; the pilot's own satellite in orbit | `orbit` |
 | `contour-lock` | Scout | 3 | crew only, on a band of long rails at (2380, 1000), flying east | `approach`, `locked`, `lock-pulse`, `ride-a`, `ride-b`, `release` |
 | `mine` | Scout | 3 | metal r30 ahead; each wingman its own durable rock | `approach`, `hit`, `break`, `debris` |
 | `mine-damage` | Scout | 3 | metal r40, health 300, likewise | `approach`, `hit`, `damaged`, `cracked`, `failing`, `break`, `debris` |
@@ -319,9 +320,9 @@ timers, `performance.now`, `Date`, CSS animations, random draws and Web Audio,
 the pilots' own waits, and the game server (`createServerInstance({ loop:
 'manual' })`). One turn moves everything one 60th of a second, then takes the
 picture. A slow machine takes longer; the clip does not change. Nothing in
-`src/`, `server/` or `shared/` knows about it: `stepped-page.mjs` goes into the
-page before the game's scripts, and `stage-server.mjs --client DIR` steps the
-server and serves the client.
+`src/`, `server/` or `shared/` knows about it: `stepped-page.mjs` (the clock)
+and `stepped-audio.mjs` (the sound) go into the page before the game's scripts,
+and `stage-server.mjs --client DIR` steps the server and serves the client.
 
 It needs no stack: it builds the client (or takes `--dist DIR`, built with an
 empty `VITE_WEBSOCKET_URL`) and starts its own server on `--port` (4330).
@@ -337,7 +338,7 @@ empty `VITE_WEBSOCKET_URL`) and starts its own server on `--port` (4330).
 
 Output is laid out as a capture's: `<profile>/clips/<scenario>.mp4` (BT.709 as
 well), its cue log, `<profile>/frames/`, and beside them `<scenario>.wav` (the sound before
-AAC) and `<scenario>.frames.jsonl` (each frame's world step, ships, rocks,
+AAC, 32-bit float) and `<scenario>.frames.jsonl` (each frame's world step, ships, rocks,
 bolts and picture hash). `stepped.json` has one report per run; its
 `clip.motion` says whether time ran evenly: `worldSteps` (the server) and
 `clientSteps` (the page's simulation) must be `[1]`,
@@ -346,14 +347,24 @@ lists each bolt move more than 10 % off that bolt's last one. With both steps
 even, such a move is the game's own: a bounce, or a dead pilot's bolt, which
 the page moves only when a snapshot arrives.
 
-Two takes of one command decode to the same pictures (compare `clip.decoded`).
-Their sound does not match bit for bit: samples differ by a few parts in
-32,768, below hearing, so `clip.samples` and the AAC hash differ every time.
+Two takes of one command have the same frames, world and cue times. Compare takes
+from one kind of machine only: there the pictures decode alike, except that phone
+takes from two Macs can differ by a rounding step no eye sees. The sound is alike
+too, but not always bit for bit, so compare it by difference and not by hash. An
+RMS level under -80 dB passes (`mine-damage` gave -118 dB or `-inf` on Macs, `-inf`
+on Linux arm, and -52 dB between a Mac and Linux arm):
 
-A clip's sound is taken one frame later than its picture, because the game
-holds each impact's sound for the frame a real screen needs to show it, and a
-recorded frame is seen at once. What is left after that is the game's own: see
-the leading silence of its decoded MP3s before calling a hit late.
+```bash
+ffmpeg -hide_banner -i A/desktop/clips/mine.wav -i B/desktop/clips/mine.wav -filter_complex \
+  "[1]aeval=-val(0)|-val(1)[b];[0][b]amix=normalize=0,astats=measure_perchannel=none" -f null -
+```
+
+The page's own Web Audio graph renders exactly as far as the clock has moved, so
+a sound starts on the frame that asks for it, up to 2.7 ms after it (one audio
+block). The page is told that the sound card is one frame late: a real screen is
+too, and the game then holds no sound back for it. What is left after that is the
+game's own: its limiter and clipper take about 11 ms, and its decoded MP3s have
+leading silence, so look there before calling a hit late.
 
 **What it cannot show.** Real frame times, stalls, the quality governor and
 input lag (every frame takes exactly 1/60 s by construction), and play over a

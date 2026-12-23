@@ -7,7 +7,7 @@
 //                  60th of a second for each POST /harness/frame (stepped.mjs)
 //
 //   POST /harness/scene  { worker, spiders }   before anyone joins: the world's standing rules
-//   POST /harness/stage  { pilots, rocks, holdField }
+//   POST /harness/stage  { pilots, rocks, holdField, satelliteFor }
 //                                              after the crew joined: place everything, now
 //
 // A stage runs between two frames (the HTTP handler and the game loop share one thread), so
@@ -218,6 +218,14 @@ function holdFieldStep() {
   field.advanceRegions = () => undefined;
 }
 
+/** Store a parked satellite with `actor`; the server's next frame puts it into orbit. */
+function giveSatellite(actor) {
+  const pickups = engine.satellitePickupManager;
+  if (!pickups.getAllPickups().some(({ id }) => pickups.collect(id, actor) !== null)) {
+    throw new Error(`No loose satellite for ${actor.name}`);
+  }
+}
+
 /** Place the crew, clear the sky, insert the scene's rocks; all between two frames. */
 function applyStage(stage) {
   const now = engine.getServerTime();
@@ -254,6 +262,9 @@ function applyStage(stage) {
   }
   engine.lootManager.clear();
   parkSatellitePickups(engine.satellitePickupManager, PICKUP_PARKING);
+  if (stage.satelliteFor !== undefined) {
+    giveSatellite(humanByName(stage.satelliteFor));
+  }
   return {
     seed,
     gameTime: engine.getDiagnostics().gameTime,

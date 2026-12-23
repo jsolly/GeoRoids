@@ -15,7 +15,7 @@ import { PLAYER_ID_MAX_BYTES, sanitizePlayerName } from '../../../shared/player'
 import { readReleaseId, releaseField } from '../../../shared/releaseId';
 import { setScoutUtilityOnHost } from '../../../shared/shipAbilities';
 import { applyShipKitToShip, DEFAULT_SHIP_KIT_ID, isShipKitId } from '../../../shared/shipKits';
-import { isTowCableUtility, scoutUtilityOf } from '../../../shared/shipUtilities';
+import { isTowCableUtility } from '../../../shared/shipUtilities';
 import { isAsteroidDto, isLootKind } from '../../../shared/snapshotDto';
 import {
   ASTEROID_INTERACTIONS_CAPABILITY,
@@ -35,6 +35,7 @@ import type {
   AsteroidHitEvent,
   BreakDebris,
   ClientGameplayMessage,
+  ClientToolMessage,
   ClientWireMessage,
   FurnaceDelivery,
   LootCollected,
@@ -132,6 +133,7 @@ import {
   storeFirstSavedRelease,
   storeResumeIdentity,
 } from './resumeCredential';
+import { ToolReconciliation } from './ToolReconciliation';
 
 interface ConnectionState {
   isConnected: boolean;
@@ -407,6 +409,7 @@ export class ConnectionManager {
   readonly localCorrection = new LocalCorrection();
   /** Every rock's drawn pose: predicted near the local hull, interpolated elsewhere. */
   readonly rockMotion = new RockMotion(this.motionDiagnostics);
+  private readonly tools = new ToolReconciliation();
   private readonly motionReconciliation = new PlayerMotionReconciliation(
     this.netClock,
     this.localCorrection,
@@ -474,7 +477,11 @@ export class ConnectionManager {
         this.sendMessage({ type: 'chargeWeapon', id: this.getLocalPlayerId(), data: { action } }),
       sendShoot: (laser) => this.sendShootEvent(laser),
       sendAbility: () =>
-        this.sendMessage({ type: 'useAbility', id: this.getLocalPlayerId(), data: {} }),
+        this.sendTool((toolSequence) => ({
+          type: 'useAbility',
+          id: this.getLocalPlayerId(),
+          data: { toolSequence },
+        })),
     };
     this.state = {
       isConnected: false,
@@ -1320,6 +1327,16 @@ export class ConnectionManager {
     return true;
   }
 
+  /** Send a command that uses or changes the ship's tool, numbered so the server's rows can name it. */
+  sendTool(build: (toolSequence: number) => ClientToolMessage): boolean {
+    const toolSequence = this.tools.nextSequence();
+    const sent = this.sendMessage(build(toolSequence));
+    if (sent) {
+      this.tools.noteSent(toolSequence);
+    }
+    return sent;
+  }
+
   private handleServerMessage(message: ServerMessageEnvelope): void {
     const data = 'data' in message ? message.data : undefined;
     switch (message.type) {
@@ -1804,7 +1821,8 @@ export class ConnectionManager {
     }
     const latch = {
       ...(data.utilityFlight !== undefined ? { utilityFlight: data.utilityFlight } : {}),
-      ...(data.abilityActiveFrames !== undefined
+      // The local ship's own timers come only from rows that know its latest tool command.
+      ...(data.abilityActiveFrames !== undefined && !isLocalAbility
         ? { abilityActiveFrames: data.abilityActiveFrames }
         : {}),
       ...(data.harpoonTargetId !== undefined ? { harpoonTargetId: data.harpoonTargetId } : {}),
@@ -1933,33 +1951,12 @@ export class ConnectionManager {
         if (entity.type !== 'local') {
           entityData.kitId ??= DEFAULT_SHIP_KIT_ID;
         }
-        const snapshotUtility =
-          entity.type === 'local'
-            ? scoutUtilityOf(entity.ship)
-            : (entityData.scoutUtility ?? scoutUtilityOf(entity.ship));
-        const scoutToolSelected =
-          entity.ship.kitId === 'scout' && snapshotUtility !== 'mineral_scan';
-        const serverCooldown = entityData.abilityCooldownFrames ?? 0;
-        // Mineral Scan predicts its timers on send. A snapshot that still
-        // reads 0 must not reverse its camera before the server echo. Death
-        // and the first live echo after death always accept authority. Failed
-        // probe launches and furnace builds stay at 0 and remain usable.
-        if (
-          entity.type !== 'local' ||
-          entity.ship.kitId !== 'scout' ||
-          scoutToolSelected ||
-          entityData.health <= 0 ||
-          entityData.exploding ||
-          entity.ship.health <= 0 ||
-          entity.ship.exploding ||
-          serverCooldown > 0 ||
-          entity.ship.abilityCooldownFrames <= 0
-        ) {
-          entity.ship.abilityCooldownFrames = serverCooldown;
-          entity.ship.abilityRechargeFrames = entityData.abilityRechargeFrames ?? 0;
-          entity.ship.abilityActiveFrames = scoutToolSelected
-            ? 0
-            : (entityData.abilityActiveFrames ?? 0);
+        if (entity.type === 'local') {
+          this.tools.reconcile(
+            entityData,
+            entity.ship,
+            Math.max(0, Math.round(this.netClock.predictionTick() - data.gameTime))
+          );
         }
 
         entity.ship.furnaceClockOffsetMs = data.serverTime - Date.now();
@@ -2155,6 +2152,7 @@ export class ConnectionManager {
     // acknowledgment is the boundary after which old movement counters expire.
     this.motionReconciliation.reset();
     this.motionReconciliation.awaitAuthoritativePose();
+    this.tools.reset();
     this.netClock.resync();
     this.joinAcknowledged = true;
     this.reconnectRefusal = null;
@@ -2230,21 +2228,23 @@ export class ConnectionManager {
       if (localPlayer.ship.kitId === 'hauler') {
         const utility = 'tow_cable';
         localPlayer.ship.haulerUtility = utility;
-        this.sendMessage({
+        this.sendTool((toolSequence) => ({
           type: 'setHaulerUtility',
           id: localPlayer.id,
-          data: { utilityId: utility },
-        });
+          data: { utilityId: utility, toolSequence },
+        }));
       }
       if (localPlayer.ship.kitId === 'scout') {
         const utility = 'mineral_scan';
         setScoutUtilityOnHost(localPlayer.ship, utility);
-        this.sendMessage({
+        this.sendTool((toolSequence) => ({
           type: 'setScoutUtility',
           id: localPlayer.id,
-          data: { utilityId: utility },
-        });
+          data: { utilityId: utility, toolSequence },
+        }));
       }
+      // A pilot who comes back with a recharge running reads it from the first world they hear.
+      this.tools.adoptNextRow();
       // The title hangar's refit flies with the pilot inside the launch window.
       const refit = getPreferredLoadout();
       if (refit) {

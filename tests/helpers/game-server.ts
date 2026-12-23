@@ -60,6 +60,8 @@ export interface GameServer {
   driftRockThrough(pilotId: string): number;
   /** Gives a pilot a tool, as taking its equipment drop does. */
   salvage(pilotId: string, tool: EquipmentId): void;
+  /** Runs a pilot's recharge out, as waiting for it does. */
+  recharge(pilotId: string): void;
   /** Mounts a module on a docked or just launched pilot's ship, as the hangar does. */
   refit(pilotId: string, module: ShipModuleId): void;
   /** Waits until the server has seen every page's sockets close. */
@@ -200,6 +202,9 @@ export async function serveGame(worldPath = ':memory:'): Promise<GameServer> {
     },
     salvage(pilotId, tool) {
       server.gameEngine.updatePlayer(pilotId, { equipment: [tool] });
+    },
+    recharge(pilotId) {
+      server.gameEngine.updatePlayer(pilotId, { abilityCooldownFrames: 0 });
     },
     refit(pilotId, module) {
       const pilot = server.gameEngine.getPlayer(pilotId);

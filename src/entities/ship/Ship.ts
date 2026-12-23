@@ -421,8 +421,7 @@ class Ship {
     if (this.isLocalPlayer) {
       const network = this.combatNetwork;
       if (network?.isConnected === true) {
-        // The server owns the ability result and cooldown. An optimistic toggle
-        // can be undone by an older snapshot or disagree about eligible cargo.
+        // The server owns the ability result and the recharge it starts.
         const sent = network.sendAbility();
         if (!sent) {
           return false;

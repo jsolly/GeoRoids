@@ -1,16 +1,35 @@
 {
-  "kind": "run",
+  "kind": "play",
   "jobs": [
     {
-      "id": "command-try",
-      "case": "try",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 20
+      "id": "play",
+      "runner": "ubuntu-24.04",
+      "minutes": 15
     }
   ],
-  "stack": false,
+  "port": null,
   "stackArgs": [],
-  "collect": "pout",
-  "command": "BASE_SHA=937f940b1930905bd9ec30ec35d0f3e433732356 bash .gauntlet/aaa-2-5d/harness/abbench.sh",
+  "command": "'bash' 'go.sh'",
+  "askedAt": 1798057428475,
+  "scratch": {
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/rp-smoke",
+    "folders": [
+      "/tmp/claude-0/s/855914813762/scratchpad/rp-smoke"
+    ],
+    "links": [
+      [
+        "/home/user/wt-join-r5",
+        "."
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ]
+    ]
+  },
   "target": "217718a88ef695a04765b701ebf12cb0e1a188ae"
 }

@@ -4,17 +4,19 @@
     {
       "id": "play",
       "runner": "ubuntu-24.04",
-      "minutes": 1
+      "minutes": 15
     }
   ],
-  "port": null,
+  "port": 4460,
   "stackArgs": [],
-  "command": "'node' 'l.mjs'",
-  "askedAt": 1798056399791,
+  "command": "'node' 'o.mjs'",
+  "askedAt": 1798056399684,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/remote-play-2-check/r4/late",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/remote-play-2-check/r4/omni",
     "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/remote-play-2-check/r4/late"
+      "/tmp/claude-0/s/855914813762/scratchpad/remote-play-2-check/r4/omni",
+      "/tmp/claude-0/s/855914813762/scratchpad/remote-play-2-check/r4/omni/empty",
+      "/tmp/claude-0/s/855914813762/scratchpad/remote-play-2-check/r4/omni/empty/deep"
     ],
     "links": [
       [
@@ -29,7 +31,8 @@
         "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
         ".gauntlet/aaa-2-5d/harness"
       ]
-    ]
+    ],
+    "build": "/tmp/claude-0/s/855914813762/scratchpad/remote-play-2-check/r4/omni/dist"
   },
   "target": "b5b20b3d2a1e7d1f36399c7d1481e9d6588eb23e"
 }

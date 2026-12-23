@@ -43,6 +43,7 @@ interface Ground extends HudRect {
 
 interface LabelMemory {
   spot: number;
+  movedAt: number;
   shownAt: number;
   seen: boolean;
 }
@@ -50,6 +51,10 @@ interface LabelMemory {
 /** Breathing room between two labels, and between a label and a panel. */
 const GAP = 3;
 const FADE_MS = 130;
+/** The first spots of `aroundSpots` sit square to the owner; the ones after are its corners. */
+const SQUARE_SPOTS = 4;
+/** A label waits this long on a corner before it goes back to a side. */
+const CORNER_MS = 400;
 
 /**
  * One layout for every word painted over the playfield. Painters ask for a place each frame and
@@ -101,14 +106,17 @@ export class HudLabels {
     this.requests.sort((a, b) => b.rank - a.rank || a.id.localeCompare(b.id));
     for (const label of this.requests) {
       const known = this.memory.get(label.id);
-      const spot = label.fixed === true ? 0 : this.findSpot(label, known?.spot ?? 0, viewport);
+      const spot = label.fixed === true ? 0 : this.findSpot(label, known, viewport, now);
       const at = label.spots[spot];
       if (at === undefined) {
         continue;
       }
       this.reserve(at.x, at.y, label.width, label.height);
-      const entry = known ?? { spot, shownAt: now, seen: true };
-      entry.spot = spot;
+      const entry = known ?? { spot, movedAt: now, shownAt: now, seen: true };
+      if (entry.spot !== spot) {
+        entry.spot = spot;
+        entry.movedAt = now;
+      }
       entry.seen = true;
       this.memory.set(label.id, entry);
       const fade = label.fixed === true ? 1 : Math.min(1, (now - entry.shownAt) / FADE_MS);
@@ -124,16 +132,22 @@ export class HudLabels {
     }
   }
 
-  /** The first free spot, trying the one the label already holds before any other; -1 if none. */
+  /**
+   * The first free spot, trying the one the label already holds before any other; -1 if none. A
+   * corner reads as a neighbor's name in a tight formation, so a label only stops there.
+   */
   private findSpot(
     label: LabelRequest,
-    held: number,
-    viewport: { width: number; height: number }
+    known: LabelMemory | undefined,
+    viewport: { width: number; height: number },
+    now: number
   ): number {
-    if (this.free(label, held, viewport)) {
+    const held = known?.spot ?? 0;
+    const cornered = held >= SQUARE_SPOTS && now - (known?.movedAt ?? now) > CORNER_MS;
+    if (!cornered && this.free(label, held, viewport)) {
       return held;
     }
-    return label.spots.findIndex((_, index) => index !== held && this.free(label, index, viewport));
+    return label.spots.findIndex((_, index) => this.free(label, index, viewport));
   }
 
   private free(

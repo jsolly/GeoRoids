@@ -84,7 +84,7 @@ async function runScenario({ name, scenario, profile, options, outDir }) {
     observerUrl:
       options.renderDpr === 'governed'
         ? options.baseUrl
-        : `${options.baseUrl}?performance=1&renderDpr=${options.renderDpr}`,
+        : `${options.baseUrl}?performance=1&renderDpr=${options.renderDpr}${process.env.PLAY_QUERY ?? ''}`,
     observerProfile: profile,
     observerKit: scenario.observerKit ?? 'scout',
     wingmanKits: scenario.wingmanKits ?? ['hauler', 'scout'],

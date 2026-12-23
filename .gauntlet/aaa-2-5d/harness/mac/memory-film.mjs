@@ -76,7 +76,7 @@ function filmWorker() {
           samples[index * 2 + channel] = plane[index];
         }
       }
-      sound.push({ timestamp, sampleRate, samples });
+      sound.push({ timestamp, sampleRate, samples, arrived: wall() });
       data.close();
     }
     reader.cancel().catch(() => undefined);
@@ -185,12 +185,21 @@ function filmWorker() {
     running = false;
     try {
       const film = await encode(data.clipS, data.bitrate);
-      const track = sound.length > 0 ? layOutSound() : null;
+      const soundTimes = sound.map(({ timestamp, samples, arrived }) => [
+        timestamp,
+        samples.length / 2,
+        Math.round(arrived - sound[0].arrived),
+      ]);
+      const track =
+        sound.length > 0
+          ? { samples: new Blob(sound.map(({ samples }) => samples)), missingMs: null }
+          : null;
       self.postMessage({
         ...film,
         sound: new Blob(track ? [track.samples] : []),
         soundEpoch: sound.length > 0 ? (sound[0].timestamp + lag.sound) / 1000 : null,
         sampleRate: sound[0]?.sampleRate ?? null,
+        soundTimes,
         about: { soundMissingMs: track?.missingMs, format: layout.format, taken, copyMs: copyMs / taken, lagMs: { picture: lag.picture / 1000, sound: lag.sound / 1000 } },
       });
     } catch (error) {
@@ -276,7 +285,11 @@ export function memoryRecorder() {
       });
     },
     async stop(page, dir) {
-      const { pictureBytes, soundBytes, ...about } = await page.evaluate(stop, { clipS, bitrate });
+      const { pictureBytes, soundBytes, soundTimes, ...about } = await page.evaluate(stop, {
+        clipS,
+        bitrate,
+      });
+      writeFileSync(join(dir, '..', 'sound-times.json'), JSON.stringify(soundTimes));
       const picture = join(dir, 'picture.h264');
       writeFileSync(picture, await pull(page, 'picture', pictureBytes));
       const file = join(dir, 'raw.mov');

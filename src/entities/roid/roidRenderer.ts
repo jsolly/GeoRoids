@@ -225,6 +225,14 @@ export function drawRoidsRelative(ship: Ship, roids: readonly Roid[]): void {
       ctx.restore();
     }
     // The faceted, mineral-lit body is a scene rock; this pass paints only its cues.
+    if (roid.supply) {
+      ctx.save();
+      ctx.fillStyle = '#78dddc';
+      ctx.font = '12px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(`Supply · ${roid.supply.value} ore`, screenPos.x, screenPos.y - r - 16);
+      ctx.restore();
+    }
     if (roid.contourRider) {
       ctx.save();
       ctx.strokeStyle = '#a4eeff';

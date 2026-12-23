@@ -75,23 +75,20 @@
   }}
 />
 <svelte:document onvisibilitychange={release} />
-{#if shown}<div class="crew-controls hud-slab">
+{#if shown}<div class="crew-controls">
     {#if view.canWithdraw}<Button
         variant="outline"
-        class="hud-key"
         onclick={() => act({ kind: 'withdraw-supply' })}
       >
         Tow supply · {view.shipmentValue} ore
       </Button>{/if}
     {#if view.downedSeconds !== null}
       <p role="status">Downed · {view.downedSeconds}s left for a crew rescue</p>
-      <Button variant="outline" class="hud-key" onclick={() => act({ kind: 'give-up' })}>
-        Give up
-      </Button>
+      <Button variant="outline" onclick={() => act({ kind: 'give-up' })}>Give up</Button>
     {:else if view.target}
       <Button
         variant="outline"
-        class="hud-key h-auto min-h-11 max-w-full whitespace-normal [overflow-wrap:anywhere]"
+        class="h-auto min-h-11 max-w-full whitespace-normal [overflow-wrap:anywhere]"
         data-revive
         aria-pressed={active}
         onpointerdown={begin}
@@ -108,11 +105,11 @@
 <style>
   /*
    * Rescue calls sit bottom centre, clear of the HUD's corner panels, event line and radar: above
-   * the desktop action dock, and on a phone above the touch controls, left of the radar. A
-   * rescue's slab wears the rescue amber.
+   * the desktop action dock, and on a phone above the touch controls, left of the radar. They wear
+   * the HUD's lit slab (src/rendering/hud/hudStyle.ts) so the words read over the playfield.
    */
   .crew-controls {
-    --hud-rim: rgb(251 191 36 / 70%);
+    --hud-cut: 10px;
     position: absolute;
     bottom: calc(max(16px, env(safe-area-inset-bottom, 0px)) + 70px);
     left: 50%;
@@ -125,6 +122,20 @@
     z-index: 25;
     max-width: min(520px, calc(100% - 24px));
     padding: 8px 14px;
+    clip-path: polygon(
+      var(--hud-cut) 0,
+      100% 0,
+      100% calc(100% - var(--hud-cut)),
+      calc(100% - var(--hud-cut)) 100%,
+      0 100%,
+      0 var(--hud-cut)
+    );
+    background:
+      linear-gradient(180deg, rgb(203 213 225 / 10%), rgb(203 213 225 / 0%) 55%),
+      linear-gradient(160deg, rgb(23 36 58 / 86%), rgb(6 10 22 / 86%));
+    box-shadow:
+      inset 1px 1px 0 rgb(226 232 240 / 22%),
+      inset -1.5px -1.5px 0 rgb(251 191 36 / 60%);
     touch-action: none;
   }
   @media (max-width: 600px) {

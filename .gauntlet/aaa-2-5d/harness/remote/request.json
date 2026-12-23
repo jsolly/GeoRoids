@@ -2,69 +2,15 @@
   "kind": "capture",
   "jobs": [
     {
-      "id": "desktop-fly-cruise",
+      "id": "desktop-mine-damage",
       "profile": "desktop",
-      "scenario": "fly-cruise",
-      "runner": "macos-15",
-      "minutes": 15
-    },
-    {
-      "id": "desktop-hud-busy",
-      "profile": "desktop",
-      "scenario": "hud-busy",
-      "runner": "macos-15",
-      "minutes": 15
-    },
-    {
-      "id": "desktop-tow-crew",
-      "profile": "desktop",
-      "scenario": "tow-crew",
-      "runner": "macos-15",
-      "minutes": 15
-    },
-    {
-      "id": "desktop-take-damage-crew",
-      "profile": "desktop",
-      "scenario": "take-damage-crew",
-      "runner": "macos-15",
-      "minutes": 15
-    },
-    {
-      "id": "phone-fly-cruise",
-      "profile": "phone",
-      "scenario": "fly-cruise",
-      "runner": "macos-15",
-      "minutes": 15
-    },
-    {
-      "id": "phone-hud-busy",
-      "profile": "phone",
-      "scenario": "hud-busy",
-      "runner": "macos-15",
-      "minutes": 15
-    },
-    {
-      "id": "phone-tow-crew",
-      "profile": "phone",
-      "scenario": "tow-crew",
-      "runner": "macos-15",
-      "minutes": 15
-    },
-    {
-      "id": "phone-take-damage-crew",
-      "profile": "phone",
-      "scenario": "take-damage-crew",
+      "scenario": "mine-damage",
       "runner": "macos-15",
       "minutes": 15
     }
   ],
   "stackArgs": [],
-  "captureArgs": [
-    "--pilots",
-    "3",
-    "--image-format",
-    "png"
-  ],
+  "captureArgs": [],
   "drawCrew": false,
-  "target": "7e845d7974c5878e02b5b20de4b48538d58db225"
+  "target": "c7e61f264ab38d4f79645d7c10a7c916516646d3"
 }

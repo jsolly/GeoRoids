@@ -226,7 +226,11 @@ class SteppedSession extends Session {
   async open() {
     const { recorder, observerProfile, pilots, wingmanKits } = this.options;
     const { browser, executablePath } = await recorder.clock.track(
-      launchBrowser({ args: ['--disable-frame-rate-limit', '--disable-gpu-vsync'] })
+      // Never --disable-frame-rate-limit: with it Chromium (159) can stop drawing a page for good.
+      // Its next frame then waits for an answer to the last one, and a GPU that comes free at the
+      // wrong moment sends a frame with no time, which the browser drops unanswered. Every later
+      // picture of that page waits for ever, asked again or not.
+      launchBrowser({ args: ['--disable-gpu-vsync'] })
     );
     this.browser = browser;
     this.executablePath = executablePath;

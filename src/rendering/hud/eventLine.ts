@@ -10,57 +10,24 @@ const TONE_INK: Record<HudTone, string> = {
   danger: HUD_INK.danger,
 };
 
-/** The width `text` takes at `px`, up to `most`. */
-function lineWidth(
-  ctx: CanvasRenderingContext2D,
-  text: string,
-  px: number,
-  weight: number,
-  most: number
-): number {
-  ctx.save();
-  ctx.font = valueFont(px, weight);
-  const { width } = ctx.measureText(text);
-  ctx.restore();
-  return Math.min(width, most);
-}
+const line: HudRect = { x: 0, y: 0, width: 0, height: 0 };
 
-/** The event line's plate, once it has slid in; null while there is no event. */
-export function eventLineRect(
+/** The event line's plate this frame, `drop` lower while the call-out holds the top centre. */
+export function placeEventLine(
   ctx: CanvasRenderingContext2D,
   layout: HudLayout,
-  event: HudEvent | undefined,
+  event: HudEvent,
   drop: number
-): HudRect | null {
-  if (!event) {
-    return null;
-  }
+): HudRect {
   const { centerX, y, maxWidth } = layout.event;
   const height = layout.compact ? 24 : 30;
-  const text = lineWidth(ctx, event.text, layout.compact ? 11 : 13, 600, maxWidth - height - 16);
-  const width = Math.min(maxWidth, text + height + 18);
-  return { x: Math.round(centerX - width / 2), y: y + drop - height / 2, width, height };
-}
-
-/** A notice's plate, once it has slid in; null while there is no notice. */
-export function toastRect(
-  ctx: CanvasRenderingContext2D,
-  layout: HudLayout,
-  text: string | null,
-  drop: number,
-  viewportWidth: number
-): HudRect | null {
-  if (text === null || text === '') {
-    return null;
-  }
-  const height = layout.compact ? 24 : 28;
-  const width = lineWidth(ctx, text, layout.compact ? 11 : 13, 700, viewportWidth - 48) + 28;
-  return {
-    x: Math.round(viewportWidth / 2 - width / 2),
-    y: layout.notificationY + drop - height / 2,
-    width,
-    height,
-  };
+  ctx.font = valueFont(layout.compact ? 11 : 13, 600);
+  const width = Math.min(maxWidth, ctx.measureText(event.text).width + height + 18);
+  line.x = Math.round(centerX - width / 2);
+  line.y = y + drop - height / 2;
+  line.width = width;
+  line.height = height;
+  return line;
 }
 
 /**
@@ -70,23 +37,21 @@ export function toastRect(
 export function drawEventLine(
   ctx: CanvasRenderingContext2D,
   layout: HudLayout,
-  event: HudEvent | undefined,
-  /** Its plate (`eventLineRect`). */
-  rect: HudRect | null,
+  event: HudEvent,
   slideIn: number,
+  /** Where `placeEventLine` put it. */
+  { x, y, width, height }: HudRect,
+  /** 0..1 how much of it shows. */
+  shown: number,
   now: number
 ): void {
-  if (!event || !rect) {
-    return;
-  }
   const px = layout.compact ? 11 : 13;
-  const { x, width, height } = rect;
-  const textWidth = width - height - 18;
   const ink = TONE_INK[event.tone];
+  const textWidth = width - height - 16;
   ctx.save();
   const eased = 1 - (1 - slideIn) ** 3;
-  const top = rect.y - (1 - eased) * 10;
-  ctx.globalAlpha = eased;
+  const top = y - (1 - eased) * 10;
+  ctx.globalAlpha = eased * shown;
   const urgent = event.tone === 'danger' ? 0.5 + 0.5 * Math.sin(now / 180) : 0;
   paintPanel(
     ctx,
@@ -109,21 +74,26 @@ export function drawToast(
   ctx: CanvasRenderingContext2D,
   layout: HudLayout,
   text: string | null,
-  /** Its plate (`toastRect`). */
-  rect: HudRect | null,
-  fadeIn: number
+  fadeIn: number,
+  drop: number,
+  viewportWidth: number
 ): void {
-  if (text === null || !rect) {
+  if (text === null || text === '') {
     return;
   }
   const px = layout.compact ? 11 : 13;
-  const { x, width, height } = rect;
+  const height = layout.compact ? 24 : 28;
   const ink = WIRE_PALETTE.SATELLITE;
   ctx.save();
+  ctx.font = valueFont(px, 700);
+  const maxWidth = viewportWidth - 24;
+  const textWidth = Math.min(ctx.measureText(text).width, maxWidth - 24);
+  const width = textWidth + 28;
+  const x = Math.round(viewportWidth / 2 - width / 2);
   const eased = 1 - (1 - fadeIn) ** 3;
-  const top = rect.y + (1 - eased) * 6;
+  const top = layout.notificationY + drop - height / 2 + (1 - eased) * 6;
   ctx.globalAlpha = eased;
   paintPanel(ctx, { x, y: top, width, height }, { rim: ink, cut: height * 0.3, opacity: 0.74 });
-  drawValue(ctx, text, x + width / 2, top + height / 2, px, ink, 'center', 700, width - 28);
+  drawValue(ctx, text, viewportWidth / 2, top + height / 2, px, ink, 'center', 700, textWidth);
   ctx.restore();
 }

@@ -1,35 +1,16 @@
 {
-  "kind": "play",
+  "kind": "run",
   "jobs": [
     {
-      "id": "play",
-      "runner": "ubuntu-24.04",
-      "minutes": 7
+      "id": "command-wide-hud-spawn-field",
+      "case": "wide-hud-spawn-field",
+      "runner": "macos-15",
+      "minutes": 40
     }
   ],
-  "port": 4488,
+  "stack": false,
   "stackArgs": [],
-  "command": "'node' 'bench.mjs' 'lvp'",
-  "askedAt": 1798041495560,
-  "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/remote-play-2/bench",
-    "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/remote-play-2/bench"
-    ],
-    "links": [
-      [
-        "/home/user/GeoRoids",
-        "."
-      ],
-      [
-        "/home/user/wt-remote-play-2/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ]
-    ]
-  },
-  "target": "74449a08b327c3efdc0f4a19f485d8255cb43bad"
+  "collect": "sout",
+  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4 --dpr 2",
+  "target": "e77bddf8b9df462cbcfd870addfa2de152ade37a"
 }

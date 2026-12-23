@@ -46,6 +46,7 @@ const { createServerInstance } = await fromCheckout('server/createServer.ts');
 const { sectorDeposits } = await fromCheckout('server/world/depositLayout.ts');
 const { hullRadiusForKit } = await fromCheckout('shared/shipKits.ts');
 const { parkSatellitePickups } = await fromCheckout('scripts/harness/satellitePickups.ts');
+const { takesManyLaserHits } = await fromCheckout('shared/asteroidScale.ts');
 const { legacyWorldDigest, migrateCooperativeWorld } = await fromCheckout(
   'server/world/cooperativeSchema.ts'
 );
@@ -114,6 +115,12 @@ function stagedRock(entry) {
     throw new Error(`No natural ${entry.material} outline in seed ${seed}`);
   }
   const look = choices[(entry.look ?? 0) % choices.length];
+  // A checkout without this rule by name is not checked.
+  if (entry.health !== undefined && takesManyLaserHits?.(entry) === false) {
+    throw new Error(
+      `${entry.name}: ${entry.material} of size ${entry.size} breaks on its first bolt whatever its health; stage metal or size 90 and up`
+    );
+  }
   const maxHealth = entry.health ?? look.health;
   // Optional `damage` (0 to 1): the share of its health the rock has already lost.
   const health = Math.max(1, Math.round(maxHealth * (1 - (entry.damage ?? 0))));
@@ -295,6 +302,19 @@ function readCrew({ pilots }) {
   );
 }
 
+/** The staged rocks' ids by the scene's names for them. */
+let stagedIds = {};
+
+/** Each staged rock's health by name; a rock that broke is missing. */
+function stagedHealth() {
+  return Object.fromEntries(
+    Object.entries(stagedIds).flatMap(([name, id]) => {
+      const rock = engine.asteroidManager.getAsteroid(id);
+      return rock ? [[name, rock.health]] : [];
+    })
+  );
+}
+
 /** Place the crew, clear the sky, insert the scene's rocks; all between two frames. */
 function applyStage(stage) {
   const now = engine.getServerTime();
@@ -340,6 +360,7 @@ function applyStage(stage) {
       health: row.health,
     };
   }
+  stagedIds = Object.fromEntries(Object.entries(rocks).map(([name, { id }]) => [name, id]));
   engine.lootManager.clear();
   parkSatellitePickups(engine.satellitePickupManager, PICKUP_PARKING);
   if (stage.satelliteFor !== undefined) {
@@ -436,6 +457,7 @@ async function playFrame({ sent }) {
   await written();
   return {
     gameTime: engine.getSimulationClock().gameTime,
+    staged: stagedHealth(),
     owed: Object.fromEntries(Object.keys(sent).map((tag) => [tag, wireOf(tag).sent])),
   };
 }

@@ -191,7 +191,7 @@ No scenario lets the AI Worker or spiders in. Current scenarios:
 | `fly-hauler` | Hauler | 3 | ring at 480 | `cruise-a`, `turn-a`, `cruise-b` |
 | `satellite` | Scout | 1 | ring at 640; the pilot's own satellite in orbit | `orbit` |
 | `contour-lock` | Scout | 3 | crew only, on a band of long rails at (2380, 1000), flying east | `approach`, `locked`, `lock-pulse`, `ride-a`, `ride-b`, `release` |
-| `mine` | Scout | 3 | metal r30 ahead; each wingman its own durable rock | `approach`, `hit`, `break`, `debris` |
+| `mine` | Scout | 3 | metal r30 ahead; each wingman its own metal rock | `approach`, `hit`, `break`, `debris` |
 | `mine-damage` | Scout | 3 | metal r40, health 300, likewise | `approach`, `hit`, `damaged`, `cracked`, `failing`, `break`, `debris` |
 | `rock-field` | Scout | 3 | about 20 rocks of every mineral and size, spinning, the metal ones damaged, one pair drifting into a knock; colossal ice r90 ahead, health 400 | `field`, `field-knock`, `field-late`, `hit`, `damaged`, `cracked`, `failing`, `break`, `debris` |
 | `tow` | Hauler | 1 | ice r34 behind, 110 from the hull | `aim`, `attach`, `drag-a`, `drag-b` |
@@ -200,6 +200,14 @@ No scenario lets the AI Worker or spiders in. Current scenarios:
 | `take-damage` | Scout | 1 | rubble r40 420 ahead | `impact`, `after` |
 | `hud-crew` | Scout | 3 | ring at 640 | `together`, `split-a`, `split-b` |
 | `town-square` | Scout | 3 | crew 900 short of the hearth | `arrive`, `lap-a`, `lap-b`, `menu` |
+
+A rock a wingman mines has to outlast the clip, or the crew sits idle in the
+rest of it. Only metal, and any rock of size 90 and up, spends health hit by hit;
+every other rock breaks on its first bolt whatever its `health`
+(`takesManyLaserHits` in `shared/asteroidScale.ts`), so the stage server refuses a
+`health` on one. A wingman that loses its rock is reported in `pageErrors`.
+`tow-crew`, `deliver-crew`, `smash-crew` and `take-damage-crew` add two mining
+wingmen beside the observer's start; they run only by name.
 
 To change a mechanic's choreography, edit its action in `actions.mjs`; to add
 a moment, add a step or a scenario. `probe.mjs` is the **only** file that
@@ -360,13 +368,17 @@ empty `VITE_WEBSOCKET_URL`) and starts its own server on `--port` (4330).
 Output is laid out as a capture's: `<profile>/clips/<scenario>.mp4` (BT.709 as
 well), its cue log, `<profile>/frames/`, and beside them `<scenario>.wav` (the sound before
 AAC, 32-bit float) and `<scenario>.frames.jsonl` (each frame's world step, ships, rocks,
-bolts and picture hash). `stepped.json` has one report per run; its
-`clip.motion` says whether time ran evenly: `worldSteps` (the server) and
+staged rocks' health, bolts and picture hash). `stepped.json` has one report per
+run. Its `clip.crewMining` counts the hits each wingman's rock took, with the
+clip frames of the first and last and the longest wait between two; `broke` must
+be `null`. Its `clip.motion` says whether time ran evenly: `worldSteps` (the server) and
 `clientSteps` (the page's simulation) must be `[1]`,
 `samePicture` counts frames equal to the one before, and `unevenBoltSteps`
 lists each bolt move more than 10 % off that bolt's last one. With both steps
-even, such a move is the game's own: a bounce, or a dead pilot's bolt, which
-the page moves only when a snapshot arrives.
+even, such a move is the game's own: a bounce; a dead pilot's bolt, which the
+page moves only when a snapshot arrives; or a tool or purchase by any pilot, for
+which the server sends a snapshot between two ticks and the page puts every bolt
+back where that older snapshot has it.
 
 Two takes of one command usually have the same frames, world and cue times. Not
 always: `take-damage` on a phone flies a little differently every time, and a take

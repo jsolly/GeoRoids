@@ -111,6 +111,7 @@ function command() {
     env: {
       ...process.env,
       REMOTE_COLLECT: collect,
+      REMOTE_CASE: job.case ?? '',
       HARNESS_DIR: HARNESS,
       HARNESS_CLIENT_PORT: PORT,
       HARNESS_BASE_URL: `http://127.0.0.1:${PORT}/`,
@@ -119,9 +120,11 @@ function command() {
   if (request.stack) {
     stopStack();
   }
+  const into = job.case === undefined ? out : join(out, job.case);
   if (existsSync(collect)) {
+    mkdirSync(into, { recursive: true });
     for (const name of readdirSync(collect)) {
-      cpSync(join(collect, name), join(out, name), { recursive: true, dereference: true });
+      cpSync(join(collect, name), join(into, name), { recursive: true, dereference: true });
     }
   } else {
     process.stderr.write(`The command wrote no ${request.collect}\n`);

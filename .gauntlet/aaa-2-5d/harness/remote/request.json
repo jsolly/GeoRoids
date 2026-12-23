@@ -1,15 +1,35 @@
 {
-  "kind": "run",
+  "kind": "play",
   "jobs": [
     {
-      "id": "command",
+      "id": "play",
       "runner": "macos-15",
-      "minutes": 60
+      "minutes": 10
     }
   ],
-  "collect": "times",
-  "command": "node \"$HARNESS_DIR/frame-times.mjs\" --new . --old \"$BESIDE_DIR\" --out times",
-  "askedAt": 1798061343222,
-  "target": "8bb918d2ebbdf90d02171ed1d71d1340aa201bec with uncommitted edits",
-  "beside": "8bb918d2ebbdf90d02171ed1d71d1340aa201bec"
+  "port": null,
+  "stackArgs": [],
+  "command": "'node' 'preview.cjs'",
+  "askedAt": 1798061397038,
+  "scratch": {
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/pv-r5/run",
+    "folders": [
+      "/tmp/claude-0/s/855914813762/scratchpad/pv-r5/run"
+    ],
+    "links": [
+      [
+        "/home/user/GeoRoids",
+        "."
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ]
+    ]
+  },
+  "target": "3c29af98d9ac8d45e2ec17740e289788c2c5f43a"
 }

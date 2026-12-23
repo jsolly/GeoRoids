@@ -1,32 +1,15 @@
 {
-  "kind": "play",
+  "kind": "run",
   "jobs": [
     {
-      "id": "play",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 15
+      "id": "command",
+      "runner": "macos-15",
+      "minutes": 60
     }
   ],
-  "port": 4460,
+  "stack": false,
   "stackArgs": [],
-  "command": "'bash' 'pass1.sh'",
-  "askedAt": 1798037539683,
-  "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p2r5c",
-    "links": [
-      [
-        "/home/user/wt-p2-ships",
-        "."
-      ],
-      [
-        "/home/user/wt-remote-play/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ]
-    ]
-  },
-  "target": "bb9ac06feb86e9365409e00e6388c3fbd9775de4 with uncommitted edits"
+  "collect": "shots",
+  "command": "set -e; D=$PWD/distx; VITE_WEBSOCKET_URL= ASTRO_TELEMETRY_DISABLED=1 node_modules/.bin/astro build --config config/app/astro.ts --outDir $D >/dev/null; for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14; do node \"$HARNESS_DIR/stepped.mjs\" --dist $D --out shots/$i --profiles desktop --scenarios smash --clip-seconds 1; done",
+  "target": "ff14c79e3d61599e8d64e1bc06256c4523b6a5a6"
 }

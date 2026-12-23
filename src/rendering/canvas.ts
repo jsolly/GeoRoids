@@ -40,7 +40,7 @@ import { drawFurnaceLabels } from './furnaceRenderer';
 import { drawHeadingCue } from './headingCueRenderer';
 import { drawHud, resetHud } from './hud/hud';
 import { hudLayoutForCanvas } from './hud/hudLayout';
-import { flightZoom, scanViewZoom } from './playfieldCamera';
+import { scanViewZoom } from './playfieldCamera';
 import { drawWorldRemains } from './remainsRenderer';
 import { drawRicochetCourtLabels } from './ricochetCourtRenderer';
 import { drawRolyPolys } from './rolyPolyRenderer';
@@ -51,15 +51,13 @@ import { simpleScanNavigation } from './simpleScanNavigation';
 import { drawSpiderDanger, drawTerrainSpiders } from './spiderRenderer';
 import { drawSurgeRings } from './surgeRingRenderer';
 
-/** The zoom this frame's view heads for: flight's, pulled out while the local Scout's scan pulse runs. */
-function viewZoom(
+/** The zoom this frame's view heads for: pulled out while the local Scout's scan pulse runs. */
+function scanCameraZoom(
   ship: Parameters<typeof isActiveScanner>[0] & LoadoutHost,
   width: number,
   height: number
 ) {
-  return isActiveScanner(ship)
-    ? scanViewZoom(loadoutScanReach(ship), width, height)
-    : flightZoom(width, height);
+  return isActiveScanner(ship) ? scanViewZoom(loadoutScanReach(ship), width, height) : 1;
 }
 
 const laserHosts: LiveLaserSource[] = [{ lasers: [] }];
@@ -279,7 +277,7 @@ export function drawGame(currPlayer: Player, currRoidBelt: RoidBelt, allPlayers:
   const now = performance.now();
   const viewport = canvasManager.getViewportSize();
   crewCallsigns.update(currPlayer.id, allPlayers);
-  canvasManager.easeZoomToward(viewZoom(currShip, viewport.width, viewport.height), now);
+  canvasManager.easeZoomToward(scanCameraZoom(currShip, viewport.width, viewport.height), now);
   const roids = currRoidBelt.getRoids();
   const loot = LootField.getInstance().getAll();
   const satellitePickups = SatellitePickupManager.getInstance().getAll();

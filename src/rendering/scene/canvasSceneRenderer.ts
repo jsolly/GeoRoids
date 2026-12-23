@@ -69,7 +69,6 @@ import {
   LINE_ROW,
   MESH_ACCENT,
   MESH_CARGO,
-  MESH_MUZZLE,
   MESH_RIM,
   MESH_ROW,
   RIBBON_LOOK,
@@ -95,9 +94,7 @@ import {
   shadeFacet,
   tonemapShoulder,
 } from './shading';
-import { type ShipLamps, shipLamps } from './shipDetail';
 import { meshAt } from './shipFits';
-import { lampLight, rollExposure, SHIP_LIGHT, shadeHullFacet } from './shipLight';
 
 export type SceneCanvasContext = Pick<
   CanvasRenderingContext2D,
@@ -650,11 +647,11 @@ export class CanvasSceneRenderer {
       this.ribbonQuad(ctx, d, ar, al, bl, br, 1);
       const core = alpha * RIBBON_LOOK.hazeGain * 0.55;
       const hot = alpha * heat * RIBBON_LOOK.coreGain;
-      const { core: white, coolCore: cool } = RIBBON_LOOK;
+      const c = RIBBON_LOOK.core;
       ctx.fillStyle = colorStyle(
-        r * core + (cool[0] + (white[0] - cool[0]) * heat) * hot,
-        g * core + (cool[1] + (white[1] - cool[1]) * heat) * hot,
-        b * core + (cool[2] + (white[2] - cool[2]) * heat) * hot
+        r * core + c[0] * hot,
+        g * core + c[1] * hot,
+        b * core + c[2] * hot
       );
       this.ribbonQuad(ctx, d, ar, al, bl, br, 0.4);
     }
@@ -1193,15 +1190,6 @@ export class CanvasSceneRenderer {
       const sin = Math.sin(angle);
       const cb = Math.cos(bank);
       const sb = Math.sin(bank);
-      const entry = meshAt(base);
-      // A crew hull takes the hero rig: its lights roll further than it does, and its own fire lights it.
-      const lamps = entry.ship ? shipLamps(entry) : null;
-      const litBank = lamps ? bank * SHIP_LIGHT.rollTurn : bank;
-      const litCb = Math.cos(litBank);
-      const litSb = Math.sin(litBank);
-      accent[0] = d[o + MESH_ACCENT] as number;
-      accent[1] = d[o + MESH_ACCENT + 1] as number;
-      accent[2] = d[o + MESH_ACCENT + 2] as number;
       for (let v = 0; v < count; v += 3) {
         const at = (base + v) * MESH_FLOATS_PER_VERTEX;
         readFacet(vertices, at, spread);
@@ -1227,7 +1215,7 @@ export class CanvasSceneRenderer {
         normal[0] /= length;
         normal[1] /= length;
         normal[2] /= length;
-        orientVertex(normal, litCb, litSb, cos, sin);
+        orientVertex(normal, cb, sb, cos, sin);
         const tone = vertices[at + 7] as number;
         const material = Math.floor(tone + 0.001);
         resolveSurface(material, tone - material, identity, albedo, gloss, glow, surface);
@@ -1239,56 +1227,17 @@ export class CanvasSceneRenderer {
         } else if (material === MESH_MATERIAL.cargo) {
           fillCargoCell(tone - material, cargo, cargoLamp, surface);
         } else if (material === MESH_MATERIAL.accent) {
+          accent[0] = d[o + MESH_ACCENT] as number;
+          accent[1] = d[o + MESH_ACCENT + 1] as number;
+          accent[2] = d[o + MESH_ACCENT + 2] as number;
           accentPaint(accent, tone - material, surface);
         }
-        if (lamps) {
-          this.lightHullFacet(lamps, vertices, at, d, o, sb, surface, flash, rim);
-          this.fillShaded(ctx, x, y, scale, alpha);
-        } else {
-          this.fillFacet(ctx, x, y, scale, surface, flash, alpha, rim);
-        }
+        this.fillFacet(ctx, x, y, scale, surface, flash, alpha, rim);
       }
     }
   }
 
   /** Shade and fill one triangle held in corner0..2 (oriented model units) facing `normal`. */
-  /** Light the facet in `corner0..2` as crew plating, into `shaded`. */
-  private lightHullFacet(
-    lamps: ShipLamps,
-    vertices: Float32Array,
-    at: number,
-    row: Float32Array,
-    o: number,
-    sinBank: number,
-    look: ResolvedSurface,
-    flash: number,
-    rim: number
-  ): void {
-    const step = MESH_FLOATS_PER_VERTEX;
-    const middle = (axis: number): number =>
-      ((vertices[at + axis] as number) +
-        (vertices[at + step + axis] as number) +
-        (vertices[at + 2 * step + axis] as number)) /
-      3;
-    const mx = middle(0);
-    const my = middle(1);
-    shadeHullFacet(
-      {
-        normal: [normal[0], normal[1], normal[2]],
-        base: look.base,
-        emissive: look.emissive,
-        gloss: look.gloss,
-        edge: rim > 0 ? (corner0[3] + corner1[3] + corner2[3]) / 3 : 0,
-        exposure: rollExposure(my, sinBank),
-        bells: lampLight(lamps.bells, mx, my) * Math.sqrt(row[o + MESH_ACCENT + 3] as number),
-        guns: lampLight(lamps.guns, mx, my) * (row[o + MESH_MUZZLE] as number),
-        flame: accent,
-        flash,
-      },
-      shaded
-    );
-  }
-
   private fillFacet(
     ctx: SceneCanvasContext,
     x: number,
@@ -1316,17 +1265,6 @@ export class CanvasSceneRenderer {
       },
       shaded
     );
-    this.fillShaded(ctx, x, y, scale, alpha);
-  }
-
-  /** Fill the facet in `corner0..2` with the light in `shaded`. */
-  private fillShaded(
-    ctx: SceneCanvasContext,
-    x: number,
-    y: number,
-    scale: number,
-    alpha: number
-  ): void {
     const style = colorStyle(shaded[0] * alpha, shaded[1] * alpha, shaded[2] * alpha, alpha);
     ctx.fillStyle = style;
     ctx.strokeStyle = style;

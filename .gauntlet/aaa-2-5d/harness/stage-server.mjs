@@ -7,10 +7,8 @@
 //                  60th of a second for each POST /harness/frame (stepped.mjs)
 //
 //   POST /harness/scene  { worker, spiders }   before anyone joins: the world's standing rules
-//   POST /harness/stage  { pilots, rocks, holdField, satelliteFor }
+//   POST /harness/stage  { pilots, rocks, holdField }
 //                                              after the crew joined: place everything, now
-//   POST /harness/crew   { pilots }            where the server has each named pilot, and the
-//                                              bodies its hull touches
 //
 // A stage runs between two frames (the HTTP handler and the game loop share one thread), so
 // every pilot, rock and pickup moves at once. It uses the engine's test hooks only:
@@ -20,12 +18,9 @@
 // REGROWTH_HIDDEN_DISTANCE (2,800) of every pilot; a scene that must hold only its own rocks
 // for its whole run (`holdField`) also holds the field's once-a-second step, so no sector wakes,
 // regrows or recovers a belt slot after the stage and nothing the harness did not place enters
-// the action however far the crew flies or however long it plays. Loot is cleared and satellite
-// pickups are parked far away, as the server scenarios' test world does. A scene whose rocks
-// overlap a hull or each other is refused, by name, before anything moves: the game eases the hull
-// off the rock, at once or when its spawn protection ends, so the pilot would not stay on its spot.
-// The serve.mjs client proxy does not forward /harness/, so only the harness (on loopback)
-// reaches these routes.
+// the action however far the crew flies or however long it plays. Loot is cleared and satellite pickups are parked far away, as the server
+// scenarios' test world does. The serve.mjs client proxy does not forward /harness/, so only
+// the harness (on loopback) reaches these routes.
 
 import { join } from 'node:path';
 import process from 'node:process';
@@ -44,7 +39,6 @@ const fromCheckout = (path) => import(pathToFileURL(join(checkout, path)).href);
 const { readServerConfiguration } = await fromCheckout('server/configuration.ts');
 const { createServerInstance } = await fromCheckout('server/createServer.ts');
 const { sectorDeposits } = await fromCheckout('server/world/depositLayout.ts');
-const { hullRadiusForKit } = await fromCheckout('shared/shipKits.ts');
 const { parkSatellitePickups } = await fromCheckout('scripts/harness/satellitePickups.ts');
 const { legacyWorldDigest, migrateCooperativeWorld } = await fromCheckout(
   'server/world/cooperativeSchema.ts'
@@ -224,94 +218,12 @@ function holdFieldStep() {
   field.advanceRegions = () => undefined;
 }
 
-/** Store a parked satellite with `actor`; the server's next frame puts it into orbit. */
-function giveSatellite(actor) {
-  const pickups = engine.satellitePickupManager;
-  if (!pickups.getAllPickups().some(({ id }) => pickups.collect(id, actor) !== null)) {
-    throw new Error(`No loose satellite for ${actor.name}`);
-  }
-}
-
-const spot = ({ x, y }) => `(${x.toFixed(2)}, ${y.toFixed(2)})`;
-
-/** How far apart two round bodies' edges are; below zero they overlap. */
-function gapBetween(a, b) {
-  return Math.hypot(a.at.x - b.at.x, a.at.y - b.at.y) - a.radius - b.radius;
-}
-
-/** Refuse a scene whose rocks overlap a pilot's hull or each other. Ships pass through ships. */
-function requireClearOfRocks(hulls, rocks) {
-  const overlaps = rocks.flatMap((rock, index) =>
-    [...hulls, ...rocks.slice(0, index)]
-      .map((body) => ({ body, gap: gapBetween(body, rock) }))
-      .filter(({ gap }) => gap < 0)
-      .map(
-        ({ body, gap }) =>
-          `${body.name} cannot rest at ${spot(body.at)}: rock ${rock.name} (radius ${rock.radius}) at ${spot(rock.at)} overlaps it by ${(-gap).toFixed(1)}`
-      )
-  );
-  if (overlaps.length > 0) {
-    throw new Error(overlaps.join('; '));
-  }
-}
-
-/** A hull this close to a rock is held off by it (the game leaves a resting overlap of 0.25). */
-const TOUCHING = 1;
-
-/** Where the server has each named pilot; null for one whose page is not connected. */
-function readCrew({ pilots }) {
-  const rocks = engine.asteroidManager.getAllAsteroids().map((rock) => ({
-    name: rock.id,
-    at: rock.position,
-    radius: rock.size,
-  }));
-  return Object.fromEntries(
-    pilots.map((name) => {
-      const actor = engine.getAllPlayers().find((player) => player.name === name && player.ws);
-      if (actor === undefined) {
-        return [name, null];
-      }
-      const hull = {
-        at: actor.position,
-        radius: hullRadiusForKit(actor.kitId),
-      };
-      const touching = rocks
-        .filter((rock) => gapBetween(hull, rock) < TOUCHING)
-        .map((rock) => `rock ${rock.name} (radius ${rock.radius}) at ${spot(rock.at)}`);
-      const { x, y } = actor.position;
-      const protectedFrames = actor.spawnProtectionTimer ?? 0;
-      return [
-        name,
-        {
-          x,
-          y,
-          kit: actor.kitId,
-          protectedFrames,
-          onRail: actor.contourLock !== null,
-          touching,
-        },
-      ];
-    })
-  );
-}
-
 /** Place the crew, clear the sky, insert the scene's rocks; all between two frames. */
 function applyStage(stage) {
   const now = engine.getServerTime();
-  const crew = Object.entries(stage.pilots ?? {}).map(([name, at]) => {
-    const actor = humanByName(name);
-    return { name, at, radius: hullRadiusForKit(actor.kitId), actor };
-  });
-  requireClearOfRocks(
-    crew,
-    (stage.rocks ?? []).map(({ name, at, size }) => ({
-      name,
-      at,
-      radius: size,
-    }))
-  );
   const pilots = {};
-  for (const { name, at, actor } of crew) {
+  for (const [name, at] of Object.entries(stage.pilots ?? {})) {
+    const actor = humanByName(name);
     if (!engine.playerMotion.placeActorForTesting(actor.id, at, now)) {
       throw new Error(`${name} could not be placed`);
     }
@@ -342,9 +254,6 @@ function applyStage(stage) {
   }
   engine.lootManager.clear();
   parkSatellitePickups(engine.satellitePickupManager, PICKUP_PARKING);
-  if (stage.satelliteFor !== undefined) {
-    giveSatellite(humanByName(stage.satelliteFor));
-  }
   return {
     seed,
     gameTime: engine.getDiagnostics().gameTime,
@@ -419,7 +328,6 @@ async function playFrame({ sent }) {
 const ROUTES = {
   '/harness/scene': applyScene,
   '/harness/stage': applyStage,
-  '/harness/crew': readCrew,
   ...(stepped ? { '/harness/frame': playFrame } : {}),
 };
 if (stepped) {

@@ -1,36 +1,16 @@
 {
-  "kind": "play",
+  "kind": "run",
   "jobs": [
     {
-      "id": "play",
-      "runner": "ubuntu-24.04",
-      "minutes": 1
+      "id": "command-desktop-mine",
+      "case": "desktop-mine",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 20
     }
   ],
-  "port": null,
+  "stack": false,
   "stackArgs": [],
-  "command": "'bash' 'w.sh'",
-  "askedAt": 1798044022983,
-  "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/remote-play-2-check/own",
-    "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/remote-play-2-check/own",
-      "/tmp/claude-0/s/855914813762/scratchpad/remote-play-2-check/own/shots"
-    ],
-    "links": [
-      [
-        "/home/user/GeoRoids",
-        "."
-      ],
-      [
-        "/home/user/wt-remote-play-2/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ]
-    ]
-  },
-  "target": "da525889cd8714cd1a975a441291ab53e0088091"
+  "collect": "sout",
+  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4 --clip-seconds 5",
+  "target": "0f8171519543233edd0fecdef795ddca1ecffaac"
 }

@@ -14,7 +14,6 @@ import type {
 } from '../../shared-types';
 import { updateRouteMusic } from '../audio/routeMusic';
 import { updateShipLoops } from '../audio/shipLoops';
-import { playCue } from '../audio/soundEngine';
 import { bindGameAudio, resetGameAudio } from '../audio/spatialAudio';
 import { mountSpiderScore } from '../audio/spiderScore';
 import { playDeliveryAccepted, playRockDestroyed, resetWorldSounds } from '../audio/worldSounds';
@@ -54,13 +53,13 @@ import {
 } from '../rendering/canvas';
 import { canvasManager } from '../rendering/canvasSurface';
 import { noteLocalDelivery } from '../rendering/hud/hudFx';
-import { noteCrewChip, noteLocalChip } from '../rendering/hud/rockTarget';
+import { noteLocalChip } from '../rendering/hud/rockTarget';
 import { getPreferredLoadout, launchNotice } from '../runtime/shipLoadout';
 import { getSelectedShipKitId } from '../runtime/shipSelection';
 import { syncCargoFullHint } from '../ui/cargoFullHint';
 import { mountFurnaceTravelPrompt, syncFurnaceTravelPrompt } from '../ui/furnaceTravelPrompt';
 import { isPlayCovered, setLaunchHold, setPlayView } from '../ui/uiUtils';
-import { bindUniverseMapField } from '../ui/universeMap';
+import { bindUniverseMapField, clearMapArtwork } from '../ui/universeMap';
 import { logger } from '../utils/Logger';
 import { GameStateManager } from './services/GameStateManager';
 import { InputManager } from './services/InputManager';
@@ -177,6 +176,7 @@ export class GameController {
   detachRuntime(): void {
     resetWorldScene();
     resetWorldSounds();
+    clearMapArtwork();
     this.joinGeneration++;
     this.gameStateManager.setIsGameRunning(false);
     this.runtimeListeners?.abort();
@@ -372,8 +372,6 @@ export class GameController {
       presentRockHit(roid, event.position);
       if (event.shooterId === this.networkManager.getLocalPlayerId()) {
         noteLocalChip(roid.id, event.material ?? roid.material, event.wear ?? 0);
-      } else {
-        noteCrewChip(roid.id, event.shooterId);
       }
     }
   };
@@ -401,12 +399,6 @@ export class GameController {
       (item) => item.playerId === this.networkManager.getLocalPlayerId()
     );
     if (!reward) {
-      // A crewmate fed the shared build order: say who, and sound it, so their haul is the crew's.
-      const carrier = delivery.rewards[0]?.playerName;
-      if (carrier !== undefined) {
-        this.gameStateManager.setPickupMessage(`${carrier} delivered ${delivery.material}`);
-        playCue('hud-crew-credit');
-      }
       return;
     }
     // The band stops on the furnace's swallow; the HUD stages the payout as one beat and sounds

@@ -17,7 +17,7 @@ import { HERO_LIGHT, HERO_LIGHT_GLSL } from './hero/heroLight';
 import { SHADOW_BIAS } from './hero/heroRaster';
 import { OCCLUSION, type OcclusionGrid, occlusionGrid } from './hero/occlusion';
 import { HERO_FLOATS } from './hero/solid';
-import { PEDESTAL } from './hero/stageSet';
+import { PEDESTAL, type Turntable } from './hero/stageSet';
 
 const HEADER = `#version 300 es
 precision highp float;
@@ -318,8 +318,7 @@ interface BayImage {
 }
 
 /** What stands round the model: the turntable for its grid, and the bay behind. */
-export interface StageSet {
-  readonly pedestal: Float32Array;
+export interface StageSet extends Turntable {
   readonly bay: Float32Array;
 }
 
@@ -526,6 +525,7 @@ export class GlHangarRenderer {
     grids.add(this.pedestalGrid);
     if (this.set) {
       vertices.add(this.set.pedestal);
+      vertices.add(this.set.names);
       vertices.add(this.set.bay);
     }
     for (const [key, mesh] of this.meshes) {
@@ -585,6 +585,9 @@ export class GlHangarRenderer {
       gl.uniformMatrix4fv(this.hero.at.u_model, false, this.turnModel);
       this.bindGrids(null, this.grid(this.pedestalGrid));
       this.drawMesh(this.set.pedestal);
+      if (frame.named) {
+        this.drawMesh(this.set.names);
+      }
       // The model mirrored in the deck, clipped to it.
       gl.clear(gl.DEPTH_BUFFER_BIT);
       gl.enable(gl.BLEND);
@@ -676,7 +679,7 @@ export class GlHangarRenderer {
     gl.uniform3f(at.u_identity, ...this.look.identity);
     gl.uniform3f(at.u_deck, spacing, ring.radius, ring.strength);
     gl.uniform1f(at.u_perPixel, perPixel);
-    gl.uniform1f(at.u_glow, this.look.glow);
+    gl.uniform1f(at.u_glow, frame.heat);
     gl.uniform1f(at.u_reflect, 0);
     gl.uniform1f(at.u_fog, 0);
     gl.uniform1f(at.u_out, 0);

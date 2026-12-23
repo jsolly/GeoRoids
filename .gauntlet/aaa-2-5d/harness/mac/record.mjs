@@ -258,9 +258,8 @@ async function main() {
   const session = new FilmSession({
     baseUrl: base,
     observerUrl: `${base}?performance=1&renderDpr=${options['render-dpr'] ?? 2}`,
-    observerProfile: options.pace
-      ? { ...PROFILES[profile], initScript: `(${paceFrames})(${options.pace});` }
-      : profile,
+    observerProfile: profile,
+    ...(options.pace ? { observerInitScript: `(${paceFrames})(${options.pace});` } : {}),
     observerKit: scenario.observerKit ?? 'scout',
     wingmanKits: scenario.wingmanKits ?? ['hauler', 'scout'],
     wingmanProfile:

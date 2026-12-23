@@ -11,7 +11,10 @@ export const TERRAIN = {
    * than the finest noise, so every contour bends as a smooth curve a ship can fly.
    */
   SURFACE_CELL: 64,
-  /** Fixed levels keep each visible rail stable across camera patches. */
+  /**
+   * Fixed levels keep each visible rail stable across camera patches. Saved rocks store the
+   * level they ride, so a new spacing needs a new `WORLD.generation`.
+   */
   CONTOUR_INTERVAL: 0.064,
   /** World units per noise cell — varied hills within the close gameplay view. */
   FEATURE_SCALE: 650,
@@ -36,6 +39,4 @@ export const TERRAIN = {
   CONTOUR_SPEED_BONUS: 1.15,
   /** Maximum time to shed the full contour bonus after turning across the grain. */
   CONTOUR_RELEASE_SECONDS: 0.35,
-  /** Below this, contour-laser ticks stay off (flat spawn saddle stays quiet). */
-  CONTOUR_LASER_MIN_GRAD: 0.00035,
 } as const;

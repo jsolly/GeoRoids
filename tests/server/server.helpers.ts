@@ -61,7 +61,7 @@ import { PlayerMotionReconciliation } from '../../src/network/services/PlayerMot
 import { PresentationCamera } from '../../src/rendering/camera';
 import { scanViewZoom } from '../../src/rendering/playfieldCamera';
 import { HANG_GUARD_MS } from '../helpers/hang-guard';
-import { clearTheSky, rock } from '../helpers/rocks';
+import { rock } from '../helpers/rocks';
 import { WireClient } from '../helpers/wire-client';
 import { worldHash, worldState } from '../helpers/world-state';
 
@@ -101,6 +101,9 @@ interface WorldSpec {
   readonly seed: number;
   readonly path?: string;
 }
+
+/** `startsAt` is the UTC time the world's stepped clock opens at, for what the calendar decides. */
+type FirstWorldSpec = WorldSpec & { readonly startsAt?: number };
 
 type Kit = 'scout' | 'hauler';
 
@@ -184,9 +187,6 @@ function failure(error: unknown): Error {
   return error instanceof Error ? error : new Error(String(error));
 }
 
-/** The commands a page numbers, so the pilot's row can say which the server has read (`toolAck`). */
-const TOOL_COMMANDS = new Set(['useAbility', 'setHaulerUtility', 'setScoutUtility']);
-
 /** A pilot's client: it decodes and acknowledges every frame, as the game page does. */
 class Pilot {
   readonly wire: WireClient;
@@ -197,7 +197,6 @@ class Pilot {
   /** Every furnace delivery the server announced, in order. */
   readonly deliveries: FurnaceDelivery[] = [];
   private readonly decoder = new SnapshotDecoder('live');
-  private toolSequence = 0;
   id = '';
   resumeToken = '';
 
@@ -264,14 +263,8 @@ class Pilot {
     }
   }
 
-  /** Sends a message as the game page does, which numbers each command that uses or changes a tool. */
   send(type: string, data: Record<string, unknown> = {}): void {
-    const numbered = TOOL_COMMANDS.has(type) ? { toolSequence: ++this.toolSequence } : {};
-    this.wire.send({
-      type,
-      ...(this.id === '' ? {} : { id: this.id }),
-      data: { ...data, ...numbered },
-    });
+    this.wire.send({ type, ...(this.id === '' ? {} : { id: this.id }), data });
   }
 
   /**
@@ -300,6 +293,7 @@ class Pilot {
         snapshotVersion: SNAPSHOT_VERSION,
         asteroidInteractions: 1,
         explorationVersion: 1,
+        cooperativeVersion: 1,
         ...(resumeToken === undefined ? {} : { resumeToken }),
         ...(pageSession === undefined ? {} : { pageSession, takeover: true, overlayHold: true }),
       },
@@ -452,15 +446,18 @@ async function serverDid<T>(read: () => T | undefined, label: string): Promise<T
  */
 class TestWorld {
   private current: GameServer | undefined;
-  private readonly clock = new SteppedServerClock();
+  private readonly clock: SteppedServerClock;
   private readonly roster: Pilot[] = [];
   private stopping: Promise<void> | undefined;
 
   /** `observe` sees the world after every frame this world plays, scene setup included. */
   constructor(
     private readonly settings: ServerSettings,
-    private readonly observe?: (engine: GameEngine) => void
-  ) {}
+    private readonly observe?: (engine: GameEngine) => void,
+    startsAt?: number
+  ) {
+    this.clock = new SteppedServerClock(startsAt);
+  }
 
   async start(world: WorldSpec): Promise<void> {
     this.current = await manualServer(this.clock, world, this.settings);
@@ -718,7 +715,7 @@ class TestWorld {
   }
 }
 
-type WorldOptions = WorldSpec & {
+type WorldOptions = FirstWorldSpec & {
   readonly scene?: Scene;
   readonly server?: ServerSettings;
   /** Sees the world once its scene is placed, then after every frame it plays. */
@@ -727,7 +724,7 @@ type WorldOptions = WorldSpec & {
 
 /** Starts a test world and sets its scene; the caller shuts it down. */
 async function openWorld(spec: WorldOptions, closeWhenTestEnds: boolean): Promise<TestWorld> {
-  const world = new TestWorld(spec.server ?? {}, spec.observe);
+  const world = new TestWorld(spec.server ?? {}, spec.observe, spec.startsAt);
   if (closeWhenTestEnds) {
     onTestFinished(() => world.close());
   }
@@ -823,6 +820,17 @@ function placePilots(engine: GameEngine, spots: ReadonlyArray<[Pilot, Position]>
     if (!engine.playerMotion.placeActorForTesting(pilot.id, spot, engine.getServerTime())) {
       throw new Error(`${pilot.id} could not be placed`);
     }
+  }
+}
+
+/**
+ * Wakes the sectors around the placed pilots now, then clears every rock, so the scene holds only
+ * the rocks a scenario puts there: a rock regrows only out of every pilot's sight.
+ */
+function clearTheSky(engine: GameEngine): void {
+  engine.asteroidField.ensure();
+  for (const existing of engine.asteroidManager.getAllAsteroids()) {
+    engine.asteroidLifecycle.remove(existing.id);
   }
 }
 

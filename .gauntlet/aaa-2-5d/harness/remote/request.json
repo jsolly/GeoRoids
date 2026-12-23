@@ -3,29 +3,23 @@
   "jobs": [
     {
       "id": "play",
-      "runner": "ubuntu-24.04",
+      "runner": "macos-15",
       "minutes": 15
     }
   ],
   "port": 4480,
   "stackArgs": [],
-  "command": "'node' 'play.mjs' 'desktop' 'free'",
-  "askedAt": 1798055798635,
+  "command": "'node' 'play.mjs'",
+  "askedAt": 1798055798638,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/critic-hud-r4b",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/crit-hud5",
     "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/critic-hud-r4b",
-      "/tmp/claude-0/s/855914813762/scratchpad/critic-hud-r4b/live",
-      "/tmp/claude-0/s/855914813762/scratchpad/critic-hud-r4b/live/desktop",
-      "/tmp/claude-0/s/855914813762/scratchpad/critic-hud-r4b/live/phone",
-      "/tmp/claude-0/s/855914813762/scratchpad/critic-hud-r4b/live-d",
-      "/tmp/claude-0/s/855914813762/scratchpad/critic-hud-r4b/live-d/desktop",
-      "/tmp/claude-0/s/855914813762/scratchpad/critic-hud-r4b/live-d/desktop/clips",
-      "/tmp/claude-0/s/855914813762/scratchpad/critic-hud-r4b/live-d/desktop/frames"
+      "/tmp/claude-0/s/855914813762/scratchpad/crit-hud5",
+      "/tmp/claude-0/s/855914813762/scratchpad/crit-hud5/play"
     ],
     "links": [
       [
-        "/home/user/GeoRoids",
+        "/home/user/wt-p14-hud",
         "."
       ],
       [
@@ -38,5 +32,5 @@
       ]
     ]
   },
-  "target": "c66b2d7c84710eac5c41488c13e2775c714b11da"
+  "target": "e77bddf8b9df462cbcfd870addfa2de152ade37a"
 }

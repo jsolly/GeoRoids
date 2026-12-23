@@ -14,25 +14,27 @@ media: []
 
 ## Read the HUD
 
-Gold crates fill the cargo bay inside local and crew hulls as they collect points; a full hold wears a **Cargo full** plate, and [offloading](/wiki/#loot-growth) shows a stream and the points still aboard.
+Gold crates fill the cargo bay inside local and crew hulls as they collect points; a small crossed gold crate by the hull, the same mark as ORE on your panel, pulses when the hold is full and drains as you [offload](/wiki/#loot-growth).
 
-Every pilot has one color for the whole session: you are teal, and partners take sky blue, pink, lime and periwinkle. It tints a partner's hull, engine trail and shots, and marks their hull arc (with a percentage once they are hurt), nameplate, roster row, radar arrow and screen-edge marker; a partner who drops and returns keeps it.
+Every pilot has one color for the whole session: you are teal, and partners take sky blue, pink, lime and periwinkle. It tints a partner's hull, engine trail and shots, and marks their hull arc, nameplate, roster row, radar arrow and screen-edge marker; a partner who drops and returns keeps it. Their hull arc shows only while they are hurt.
 
-A hit rings your ship red, points a red crescent at what hit you and throws the damage out as a figure, all as large as the blow was heavy. A blow that costs a real share of the hull also blinks the screen edge it came from and drops a **Heavy hit** plate in at the top centre; below 30% the plate reads **Hull critical** and stays up.
+Red always means about to hit you. A meteor, or a rock heavy enough to wreck a good part of your hull, wears a red triangle with the seconds left, draws a red line to where you will meet, reddens the screen edge it comes from and opens an **Incoming** plate at the top while a tone climbs. Turn off the line and all of it clears.
+
+A hit rings your ship red, points a red crescent at what hit you and throws the damage out as a figure, all as large as the blow was heavy; the heaviest jolt the whole screen. Below 30% a **Hull critical** plate stays up at the top.
 
 The pilot panel, top left, shows your kit, banked points, stored silk once you have any, hull, ore in the hold and the charge of the tool you have equipped; while towing it names the furnace to deliver to and how far it is. While you mine, the ore row wears the rock's mineral and a line under it burns down with the rock. Every hull gauge turns amber below 55% and red below 30%, when an alarm repeats; a fresh spawn shield brightens the hull bar and wraps your ship in a bubble.
 
-Each delivery or cargo offload pays out as one gold +N at the furnace that flies into your points. The points and the build order land together, with a fanfare for a delivered rock; cargo you bank while towing a rock in waits for that rock. Hints stay hidden around a payout, and collected ore pops a +N by your ship.
+Each delivery or cargo offload pays out as one gold +N at the furnace that flies into your points, larger for a richer load and named for a big haul or a mother lode. A partner's delivery calls out who brought it and what it paid. The points and the build order land together, with a fanfare for a delivered rock; cargo you bank while towing a rock in waits for that rock. Hints stay hidden around a payout, and collected ore pops a +N by your ship.
 
 Chip a tough rock and four square corners close on it in its mineral's color, with its name and a gauge of what is left. Break another rock within a few seconds and a chain counts up beside your points; a rock a partner is chipping too names them, and breaking it together calls a **Crew break**.
 
-Names and figures in the world never print over each other: the most important keeps its place and the rest move aside or wait. Panel glass clears while a spider, meteor or rock heading for you passes beneath.
+Names and figures in the world never print over each other: the most important keeps its place and the rest move aside or wait. Panel glass clears while a partner, a spider, or a meteor or rock heading for you passes beneath; the build order all but leaves.
 
-The build order is one line: the settlement's level ring, the next ore to bring and how much is in. It opens to the full list (points, ice, metal, rubble, crystal; a check marks each one met) for a few seconds after any crew delivery, and while you bring a load in to a furnace.
+The build order is one line: the settlement's level ring, the next ore to bring and how much is in. It opens to the full list (points, ice, metal, rubble, crystal; a check marks each one met) for a few seconds, its gauges filling by what was won, after any crew delivery, and while you bring a load in to a furnace.
 
-The crew roster, top right, lists your partners nearest first with distance, an arrow toward them and hull, and stays away while you fly alone. A downed pilot's row lights amber with the seconds left to rescue them, and an alert sounds. It shows six partners on desktop and your two nearest on a phone. Screen readers hear each crewmate's distance and compass direction. A crew pilot beyond the screen, or hidden under a HUD panel, gets a marker at that edge with name and distance, and a tow adds one for its furnace.
+The crew roster, top right, lists your partners nearest first with distance, an arrow toward them and hull, and stays away while you fly alone. A downed pilot's row turns amber and becomes a rescue cross, their name and a large countdown, and an alert sounds. It shows six partners on desktop and your two nearest on a phone. Screen readers hear an incoming crash with its compass direction, and each crewmate's distance and direction. A crew pilot beyond the screen, or hidden under a HUD panel, gets a marker at that edge with name and distance, and a tow adds one for its furnace.
 
-The event line near the top counts down timed world events, such as Meteor shower ends in 29s; below it one line briefly shows crew deliveries, satellite pickups and Scout build results. On desktop the bottom action bar names your tool (E) beside Brake (S) and the [Hangar](/wiki/#hangar) (H), and a ring closes around the tool as it recharges. A phone has three pads beside the radar, Brake, Lock and your tool: grey while there is nothing to do, teal when ready, lit while working, with a line that refills on recharge; the Hangar pad sits above them.
+The event line near the top counts down timed world events, such as Meteor shower ends in 29s; below it one line briefly shows satellite pickups and Scout build results. On desktop the bottom action bar names your tool (E) beside Brake (S) and the [Hangar](/wiki/#hangar) (H), and a ring closes around the tool as it recharges. A phone has three pads beside the radar, Brake, Lock and your tool: grey while there is nothing to do, teal when ready, lit while working, with a line that refills on recharge; the Hangar pad sits above them.
 
 ## Travel prompt
 
@@ -40,7 +42,7 @@ At a lit furnace's visible footprint, a prompt just above the bottom controls of
 
 ## Radar and universe map
 
-The round radar, bottom right, shows the kilometre around you with north at the top, and answers three questions in order. Biggest are your crew (arrows in their colors), your nearest lit furnace (a gold campfire, with a dashed course while you tow) and red danger triangles; crew and furnace beyond its range sit on the rim. Next come a few gems, the nearest surveyed or scanned deposits, merged where they cluster. Everything else is a faint haze: thicker haze, thicker field.
+The round radar, bottom right, shows the kilometre around you with north at the top, and answers three questions in order. Biggest are your crew (arrows in their colors), your nearest lit furnace (a gold campfire, with a dashed course while you tow) and red danger triangles; crew and furnace beyond its range sit on the rim. Next come a few gems, the nearest surveyed or scanned deposits, merged where they cluster. Every other rock is a faint disc as large as the rock, and one on course to hit you turns red.
 
 Press M, click the radar on desktop, or press and hold it on a phone to open the full shared map, which fills the screen with the same marks. Smooth blue ground is charted and shows the contour rails you have flown over; uncharted rocks and loot stay hidden. It adds cargo crates (a number counts a pile), satellites, wrecks, Ricochet Court, orange conduits from lit furnaces to Town Square and rings for unlit furnaces; names appear as you zoom in, and crew off the edge are pinned to it with their distance. Drag to pan, pinch or use the mouse wheel and +/− to zoom, and Center on you to return.
 

@@ -371,7 +371,7 @@ export function buildModuleModel(
   };
   const turn = {
     hull: kitId === 'scout' ? 155 : 170,
-    engine: -100,
+    engine: 58,
     laser: 0,
     towRig: -110,
     scanner: 0,

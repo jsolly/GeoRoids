@@ -24,7 +24,12 @@ const GRACE_FRAMES = Math.round(PLAYER_MOTION.reconnectGraceMs / GAME_TICK_MS);
 /** Joins with Motion off, so no launch plays: the pilot is in play at once and touches nothing. */
 async function joinParked(page: Page, frames: Frames, name: string): Promise<void> {
   const start = startScreen(page);
-  await page.locator('#preference-motion').click();
+  const motion = page.locator('#preference-motion');
+  if (!(await motion.isVisible())) {
+    // A phone keeps the title's settings behind one key.
+    await page.locator('#open-settings').click();
+  }
+  await motion.click();
   await start.pilotName.fill(name);
   await frames.act(() => start.join.click());
   await playfield(page).waitFor({ state: 'visible' });
@@ -83,7 +88,7 @@ test.for([
     const frames = new Frames([page], game);
     const touchControls = page.locator('#touch-controls');
     const pad = page.locator('#touch-contour-lock');
-    /** What the Lock pad says it would do. A desktop draws no pad but keeps the same words. */
+    /** What the Lock pad, or the desktop bar's Contour Lock button, says it would do. */
     const says = () => pad.getAttribute('title');
     const press = async () => {
       if (control === 'Shift') {

@@ -155,7 +155,7 @@ const FINISH: Readonly<Record<HeroMaterial, Finish>> = {
 
 export const HERO_LIGHT = {
   /** Crew paint deepens the identity color by this power. */
-  paintPower: 1.55,
+  paintPower: 1.85,
   chipColor: [0.62, 0.65, 0.68] as Rgb,
   /** Chips reach this far in from an edge at most, in hull radii. */
   chipReach: 0.0095,
@@ -216,8 +216,8 @@ export const HERO_LIGHT = {
   /** Cool rim from behind the model, world axes. */
   rimDirection: unitRgb(0.5, 0.76, 0.42),
   rimColor: hexToRgb('#7DD3FC'),
-  rimDiffuse: 0.55,
-  rimEdge: 1.5,
+  rimDiffuse: 0.8,
+  rimEdge: 2.1,
   /** Warm fill from the bay's lamps, low on the near right. */
   warmDirection: unitRgb(0.78, -0.6, 0.12),
   warmColor: [1, 0.52, 0.2] as Rgb,
@@ -240,14 +240,10 @@ export const HERO_LIGHT = {
   /** Seat flash: a hot collar at the mount, not the whole part. */
   flashColor: [2.4, 1.9, 1.2] as Rgb,
   flashReach: 0.13,
-  /** Firelight: how far it wraps past the edge of the light, and its glint on gloss and metal. */
-  fireWrap: 0.12,
-  fireGlint: 3.2,
-  fireSheen: 0.16,
   /** How dark the key's shadow falls. */
   shadow: 0.86,
   /** The bay is lit under the turntable's key, and fades into the dark with distance from it. */
-  bayLevel: 0.5,
+  bayLevel: 0.4,
   fogColor: hexToRgb('#0A1424'),
   fogNear: 1.2,
   fogFar: 6.4,
@@ -332,8 +328,6 @@ export interface HeroSurface {
   pixel: number;
   /** 1 lit by the key, 0 in its shadow. */
   key: number;
-  /** The share of the mood's fire that reaches here past the model's own parts. */
-  fire: number;
   /** 1 open, 0 closed in by other parts. */
   open: number;
   identity: Readonly<Rgb>;
@@ -492,18 +486,7 @@ export interface HeroMood {
   /** The air between the model and the viewer, and the share of it that hides the model. */
   readonly haze: Readonly<Rgb>;
   readonly hazeShare: number;
-  readonly fire: HeroFire;
 }
-
-/** A fire burning beside the model, in hero space: its light falls off with distance. */
-export interface HeroFire {
-  readonly at: Vec3;
-  readonly color: Readonly<Rgb>;
-  /** The distance its light halves over, in hull radii. */
-  readonly reach: number;
-}
-
-export const NO_FIRE: HeroFire = { at: [0, 0, 0], color: [0, 0, 0], reach: 1 };
 
 /** The hangar: every light at full, nothing from below. */
 export const OPEN_MOOD: HeroMood = {
@@ -518,7 +501,6 @@ export const OPEN_MOOD: HeroMood = {
   under: [0, 0, 0],
   haze: [0, 0, 0],
   hazeShare: 0,
-  fire: NO_FIRE,
 };
 
 /** The lit, tone-mapped color of one point on a hero model. */
@@ -705,24 +687,6 @@ export function shadeHero(s: HeroSurface, deck: DeckState, mood: HeroMood, out: 
   const rz = 2 * facing * s.world[2] - s.view[2];
   const mirrored = open * (0.35 + 0.65 * keyLight);
   const seen = s.material === HERO.glass ? cabin(p, s.sight, inner) : NONE;
-  const { fire } = mood;
-  const [lx, ly, lz] = [fire.at[0] - s.at[0], fire.at[1] - s.at[1], fire.at[2] - s.at[2]];
-  const far = Math.max(1e-3, Math.hypot(lx, ly, lz));
-  const burning =
-    fire.color[0] > 0
-      ? (s.fire * (0.35 + 0.65 * s.open)) / (1 + (far / fire.reach) ** 2)
-      : 0;
-  const toFire = (s.world[0] * lx + s.world[1] * ly + s.world[2] * lz) / far;
-  const [hx, hy, hz] = [lx / far + s.view[0], ly / far + s.view[1], lz / far + s.view[2]];
-  const half =
-    Math.max(0, s.world[0] * hx + s.world[1] * hy + s.world[2] * hz) /
-    Math.max(1e-3, Math.hypot(hx, hy, hz));
-  const fireDiffuse = Math.max(0, toFire * (1 - L.fireWrap) + L.fireWrap);
-  const fireGlint =
-    half ** (L.fireGlint / (0.06 + rough)) *
-    (L.fireSheen + metal) *
-    (1 - 0.6 * rough) *
-    smooth(-0.1, 0.25, toFire);
   for (const c of C) {
     const ambient =
       base[c] *
@@ -746,7 +710,6 @@ export function shadeHero(s: HeroSurface, deck: DeckState, mood: HeroMood, out: 
         s.highlight *
         (L.highlightFill + L.highlightEdge * ((1 - facing) ** 2 + line * 0.5)) +
       L.flashColor[c] * s.flash +
-      fire.color[c] * burning * ((base[c] + 0.02) * (fireDiffuse + line * 0.5) + fireGlint) +
       seen[c] * (1 - fresnel);
     if (s.material === HERO.deck) {
       // A hull standing over the lines hides their light, as it does the key's.
@@ -904,13 +867,11 @@ vec3 deckLines(vec2 at, float pixel, vec3 deck) {
 /**
  * p, n: model space. shade: the normal in shading axes. world, view: world axes.
  * mood: key, fill, rim, mirror; under: its color, then the warm lamps' gain; warm: the way to
- * them and how hard they catch edges. fire: where it burns, then its reach; fireLight: its color,
- * then the share that reaches here. The caller applies the mood's haze.
+ * them and how hard they catch edges. The caller applies the mood's haze.
  */
 vec3 shadeHero(int material, float toneIn, float edge, vec3 p, vec3 n, vec3 shade, vec3 world, vec3 at, vec3 sight,
                vec3 view, float pixel, float key, float open, vec3 identity, float glow,
-               float highlight, float flash, vec3 deck, vec4 mood, vec4 under, vec4 warm, float contact,
-               vec4 fire, vec4 fireLight) {
+               float highlight, float flash, vec3 deck, vec4 mood, vec4 under, vec4 warm, float contact) {
   if (FINISH_GLOW[material] > 0.0) {
     vec3 color = material == ${HERO.hot} ? ${glslVec3(L.hotColor)} * glow
       : material == ${HERO.lamp} ? ${glslVec3(L.lampColor)} : identity * ${g(L.lightGain)};
@@ -998,14 +959,6 @@ vec3 shadeHero(int material, float toneIn, float edge, vec3 p, vec3 n, vec3 shad
   float line = 1.0 - smoothstep(${g(L.edgeWidth * 0.4)}, ${g(L.edgeWidth)} + pixel, edge);
   vec3 lit = shadeFacet(shade, base, gloss, 0.0, identity, 0.0, 0.0, vec3(0.0), 0.0);
   float keyLight = 1.0 - (1.0 - key) * ${g(L.shadow)};
-  vec3 toFire = fire.xyz - at;
-  float far = max(1e-3, length(toFire));
-  toFire /= far;
-  float burning = fireLight.a * (0.35 + 0.65 * open) / (1.0 + far * far / (fire.w * fire.w));
-  float flame = dot(world, toFire);
-  float fireDiffuse = max(0.0, flame * ${g(1 - L.fireWrap)} + ${g(L.fireWrap)});
-  float fireGlint = pow(max(1e-4, dot(world, normalize(toFire + view))), ${g(L.fireGlint)} / (0.06 + rough))
-    * (${g(L.fireSheen)} + metal) * (1.0 - 0.6 * rough) * smoothstep(-0.1, 0.25, flame);
   open = pow(open, contact);
   float up = world.z * 0.5 + 0.5;
   float rimward = max(dot(world, ${glslVec3(L.rimDirection)}), 0.0);
@@ -1035,6 +988,5 @@ vec3 shadeHero(int material, float toneIn, float edge, vec3 p, vec3 n, vec3 shad
     + (base * 0.6 + 0.08) * line * ${g(L.edgeGain)} * open * (0.4 + 0.6 * keyLight) * mood.x
     + identity * highlight * (${g(L.highlightFill)} + ${g(L.highlightEdge)} * (away * away + line * 0.5))
     + ${glslVec3(L.flashColor)} * flash
-    + fireLight.rgb * burning * ((base + 0.02) * (fireDiffuse + line * 0.5) + fireGlint)
     + (material == ${HERO.glass} ? cabin(p, sight) * (1.0 - fresnel) : vec3(0.0));
 }`;

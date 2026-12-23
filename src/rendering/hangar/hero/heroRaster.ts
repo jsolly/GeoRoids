@@ -71,8 +71,6 @@ interface RasterScene {
   };
   readonly view: RasterView;
   readonly key: KeyView;
-  /** Which light `key` is: the key unless the mood's fire outshines it. */
-  readonly shadow?: 'key' | 'fire';
   readonly identity: Readonly<Rgb>;
   readonly glow: number;
   readonly deck: DeckState;
@@ -278,7 +276,6 @@ export class HeroRaster {
       view: [0, 0, 1],
       pixel: perPixel,
       key: 1,
-      fire: 1,
       open: 1,
       identity: scene.identity,
       glow: 0,
@@ -368,9 +365,7 @@ export class HeroRaster {
         spot,
         0
       );
-      const shaded = scene.fog ? 1 : this.lit(at(spot, 0) - 0.5, at(spot, 1) - 0.5, at(spot, 2));
-      surface.key = scene.shadow === 'fire' ? 1 : shaded;
-      surface.fire = scene.shadow === 'fire' ? shaded : 1;
+      surface.key = scene.fog ? 1 : this.lit(at(spot, 0) - 0.5, at(spot, 1) - 0.5, at(spot, 2));
       const seated = scene.whole ? 1 - Math.min(1, Math.max(0, pose.out)) : 0;
       let open = 0;
       if (scene.whole && seated > 0) {

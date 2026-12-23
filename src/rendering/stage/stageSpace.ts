@@ -106,17 +106,6 @@ export function heroKey(toShade: Float32Array, centre: Vec3, reach: number): Key
       at(toShade, c * 3 + 1) * KEY_LIGHT[1] +
       at(toShade, c * 3 + 2) * KEY_LIGHT[2]
   ) as unknown as Vec3;
-  return lightBox(toward, centre, reach);
-}
-
-/** The box a fire at `from` casts the shadow of a model round `centre` through, in hero space. */
-export function fireKey(from: Vec3, centre: Vec3, reach: number): KeyView {
-  const away: Vec3 = [from[0] - centre[0], from[1] - centre[1], from[2] - centre[2]];
-  const far = Math.max(1e-6, Math.hypot(...away));
-  return lightBox([away[0] / far, away[1] / far, away[2] / far], centre, reach);
-}
-
-function lightBox(toward: Vec3, centre: Vec3, reach: number): KeyView {
   const flat = Math.max(1e-6, Math.hypot(toward[0], toward[1]));
   const right: Vec3 = [-toward[1] / flat, toward[0] / flat, 0];
   const up: Vec3 = [-toward[2] * right[1], toward[2] * right[0], flat];

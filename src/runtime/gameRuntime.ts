@@ -5,8 +5,15 @@ import { boundedDiagnosticError } from '../../shared/stateDiagnostics';
 import type { ShipKitId } from '../../shared-types';
 import { activateAudio, disposeAudioRuntime, setSound } from '../audio/audioRuntime';
 import { mountMenuSounds } from '../audio/menuSounds';
-import { cancelLaunchMusic, disposeMusic, mountMusic, playStinger, setMusic } from '../audio/music';
-import { noteLanding, noteLaunch } from '../audio/musicIntensity';
+import {
+  cancelLaunchMusic,
+  disposeMusic,
+  landScore,
+  mountMusic,
+  playStinger,
+  setMusic,
+} from '../audio/music';
+import { noteLaunch } from '../audio/musicIntensity';
 import { stopShipLoops } from '../audio/shipLoops';
 import { playCue } from '../audio/soundEngine';
 import {
@@ -384,7 +391,7 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
                 setLaunchArrival(null);
               }
             }, HUD_ARRIVAL_MS);
-            noteLanding();
+            landScore();
             if (flown) {
               playCue('launch-landing');
             }

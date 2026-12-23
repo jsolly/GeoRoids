@@ -2,20 +2,14 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-desk",
-      "case": "desk",
+      "id": "command",
       "runner": "macos-15",
-      "minutes": 75
-    },
-    {
-      "id": "command-rest",
-      "case": "rest",
-      "runner": "macos-15",
-      "minutes": 75
+      "minutes": 60
     }
   ],
   "collect": "times",
-  "command": "bash \"$HARNESS_DIR/verify-job.sh\" \"$REMOTE_CASE\"",
-  "askedAt": 1798064484928,
-  "target": "1d82fe7caf3632046db421050f1ec0704e0cb09b"
+  "command": "node \"$HARNESS_DIR/frame-times.mjs\" --new . --old \"$BESIDE_DIR\" --out times --cases phone-perf,phone-smash-crew",
+  "askedAt": 1798064496982,
+  "target": "81cd06dc6b0716776de7e5f6033eddafe37c6983",
+  "beside": "81cd06dc6b0716776de7e5f6033eddafe37c6983"
 }

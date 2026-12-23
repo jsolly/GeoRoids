@@ -216,6 +216,8 @@ async function play() {
     const print = openSync(join(out, output), 'w');
     const script = spawn('bash', ['-c', request.command], {
       cwd: scratch.cwd,
+      // The session's machine finds packages such as playwright from any folder this way.
+      env: { ...process.env, NODE_PATH: join(ROOT, 'node_modules') },
       detached: true,
       stdio: ['ignore', print, print],
     });

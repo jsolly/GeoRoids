@@ -45,6 +45,16 @@ export function isRockFragment(rock: { fragment?: RockFragment | undefined }): b
   return rock.fragment !== undefined;
 }
 
+/**
+ * Whether `rock` is there to be met on server tick `tick`: a fragment only once
+ * the break that throws it is over. Late poses and pages that fly behind the
+ * server meet rocks as they stood ticks ago, and a fragment run back past its
+ * break would sit inside its parent, on top of its siblings.
+ */
+export function rockThereAt(rock: { fragment?: RockFragment | undefined }, tick: number): boolean {
+  return !rock.fragment || tick > rock.fragment.expiresAt - FRAGMENT.LIFETIME_FRAMES;
+}
+
 /** How many fragments a break of a rock of radius `size` throws, before the caps. */
 export function fragmentCount(size: number): number {
   if (size < FRAGMENT.MIN_PARENT_SIZE) {

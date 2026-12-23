@@ -44,7 +44,6 @@ import type {
   ServerGameSnapshot,
   TowEvent,
 } from '../../shared-types';
-import { Laser } from '../../src/entities/laser/Laser';
 import { Player } from '../../src/entities/player/Player';
 import { Roid } from '../../src/entities/roid/Roid';
 import type { Ship } from '../../src/entities/ship/Ship';
@@ -61,8 +60,6 @@ import { applyAsteroidRow } from '../../src/network/services/asteroidFieldSync';
 import { PlayerMotionReconciliation } from '../../src/network/services/PlayerMotionReconciliation';
 import { PresentationCamera } from '../../src/rendering/camera';
 import { scanViewZoom } from '../../src/rendering/playfieldCamera';
-import { RockEffects } from '../../src/rendering/scene/rockEffects';
-import { SceneFrame } from '../../src/rendering/scene/sceneFrame';
 import { HANG_GUARD_MS } from '../helpers/hang-guard';
 import { clearTheSky, rock } from '../helpers/rocks';
 import { WireClient } from '../helpers/wire-client';
@@ -125,7 +122,7 @@ interface Scene {
     /** A current game page's session, so an unknown key makes a new pilot under it. */
     readonly page?: string;
   }>;
-  /** When given, the sky around the placed pilots is cleared and holds only these rocks. */
+  /** When given, the sky around the placed pilots is cleared and holds only these round rocks. */
   readonly rocks?: ReadonlyArray<{
     readonly id: string;
     readonly material: AsteroidMaterial;
@@ -134,8 +131,6 @@ interface Scene {
     readonly velocity?: Position;
     /** Spin in radians per tick; a scene rock otherwise starts still. */
     readonly spin?: number;
-    /** The spiky outline a grown rock carries, as shares of its size; absent for a round rock. */
-    readonly outline?: readonly number[];
   }>;
   /** Point loot lying where a scenario wants it. */
   readonly loot?: ReadonlyArray<{
@@ -527,15 +522,7 @@ class TestWorld {
       clearTheSky(this.engine);
       for (const entry of scene.rocks) {
         this.engine.asteroidLifecycle.insert(
-          rock(
-            entry.id,
-            entry.material,
-            entry.size,
-            entry.at,
-            entry.velocity,
-            entry.spin,
-            entry.outline
-          )
+          rock(entry.id, entry.material, entry.size, entry.at, entry.velocity, entry.spin)
         );
       }
     }
@@ -1140,54 +1127,6 @@ export function chipsSince(
     .slice(mark)
     .filter((message) => message.type === 'asteroidHit')
     .map((message) => message.data as { asteroidId: string; position: Position });
-}
-
-/**
- * `pilot` fires at `rockId` on a device that repaints only every `ticksPerRepaint` ticks and is yet
- * to hear the shot landed: the rock, and how far along the shot each repaint draws the bolt, null
- * where it draws none, for as long as the bolt flies.
- */
-export async function drawnShot(
-  world: TestWorld,
-  pilot: Pilot,
-  rockId: string,
-  ticksPerRepaint: number
-): Promise<{ toRock: number; size: number; drawn: Array<number | null> }> {
-  const row = rockIn(await pilot.frame(), rockId);
-  const rock = new Roid(row);
-  await world.fire(pilot, rockId);
-  const shot = world.engine.laserCombat.shots()[0];
-  if (!shot) {
-    throw new Error(`${pilot.name}'s shot never left the ship`);
-  }
-  const from = { ...shot.position };
-  const bolt = new Laser({ ...shot.position }, { ...shot.velocity }, 0, 0);
-  const toRock = Math.hypot(rock.position.x - from.x, rock.position.y - from.y);
-  const frame = new SceneFrame({
-    meshes: 256,
-    rocks: 256,
-    floorLines: 256,
-    lines: 256,
-    ribbonSegments: 256,
-    particles: 256,
-    surges: 256,
-  });
-  const effects = new RockEffects(() => 0.5);
-  const drawn: Array<number | null> = [];
-  for (let along = 0, tick = 0; along < 2 * toRock; tick++) {
-    if (tick % ticksPerRepaint === 0) {
-      const nowMs = (tick * 1000) / GAME.FPS;
-      frame.begin(
-        { centerX: rock.position.x, centerY: rock.position.y, zoom: 1, width: 1440, height: 900 },
-        nowMs / 1000
-      );
-      effects.draw(frame, [rock], [bolt], nowMs, (ticksPerRepaint * 1000) / GAME.FPS);
-      drawn.push(effects.hides(bolt) ? null : along);
-    }
-    bolt.move();
-    along = Math.hypot(bolt.position.x - from.x, bolt.position.y - from.y);
-  }
-  return { toRock, size: rock.r, drawn };
 }
 
 /** The first message of `type` that `client` receives from now on. */
@@ -2346,7 +2285,7 @@ export function westboundRail(near: Position): {
       // Step down the slope onto the contour line itself.
       const at = { x: near.x + dx, y: near.y + dy };
       for (let step = 0; step < 8; step++) {
-        const slope = sampleGradient(field, at.x, at.y);
+        const slope = sampleGradient(field, at.x, at.y, 0.25);
         const steepness = slope.x * slope.x + slope.y * slope.y;
         if (steepness < 1e-16) {
           break;

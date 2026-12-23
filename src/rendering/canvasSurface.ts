@@ -526,19 +526,16 @@ class CanvasManager {
     ctx.translate(-center.x + this.cameraOffset.x, -center.y + this.cameraOffset.y);
   }
 
-  /**
-   * Ease the camera toward `target` in log space. Flight is 1 or closer (`flightZoom`); below 1
-   * the view is scanning. The first frame starts there.
-   */
+  /** Ease the camera toward `target` (1 = flight view, below 1 = zoomed out) in log space. */
   easeZoomToward(target: number, now: number): void {
     const dtSeconds =
       this.zoomUpdatedAt === null ? 0 : Math.max(0, (now - this.zoomUpdatedAt) / 1000);
-    const seconds = target < this.zoom ? CAMERA_ZOOM_OUT_SECONDS : CAMERA_ZOOM_IN_SECONDS;
-    const blend = this.zoomUpdatedAt === null ? 1 : 1 - Math.exp(-Math.min(dtSeconds, 1) / seconds);
     this.zoomUpdatedAt = now;
+    const seconds = target < this.zoom ? CAMERA_ZOOM_OUT_SECONDS : CAMERA_ZOOM_IN_SECONDS;
+    const blend = 1 - Math.exp(-Math.min(dtSeconds, 1) / seconds);
     const next = Math.exp(Math.log(this.zoom) + (Math.log(target) - Math.log(this.zoom)) * blend);
     // Retire simplified art once the returning view is visually back at flight scale.
-    const snapTolerance = this.scanDetail.mode === 'simple' && target >= 1 ? 0.02 : 0.002;
+    const snapTolerance = this.scanDetail.mode === 'simple' && target === 1 ? 0.02 : 0.002;
     this.zoom = Math.abs(next - target) < snapTolerance ? target : next;
     clientPerformance.setScanScene(
       target < 1 ? (this.zoom === target ? 'wide' : 'enter') : this.zoom < 1 ? 'return' : 'flight'

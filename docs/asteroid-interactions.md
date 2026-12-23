@@ -16,12 +16,9 @@ attribution does not change personal payouts.
 Every contact between a ship, a rock and towed cargo is a physical one, solved
 by the shared core in `shared/physics/`: circle bodies whose hit radius is the
 drawn size, mass from material density × size² (`MATERIAL_BODIES`) or the ship
-kit and hull frame (`ShipKit.mass`; a Hauler outweighs a Scout, a Bastion frame a
-stock one), restitution and friction per
+kit (`ShipKit.mass`, a Hauler outweighs a Scout), restitution and friction per
 material, and an impulse with Coulomb friction, so a glancing knock spins both
-bodies (`resolveContact`). A pilot's own browser resolves the hull's contacts at
-once and the server repeats each one from its poses
-([ship-on-rock contact](protocol/snapshot-v4.md#wire-contract)). Speed and spin above the belt's natural ceilings bleed
+bodies (`resolveContact`). Speed and spin above the belt's natural ceilings bleed
 off each tick on both sides (`shedExcessMotion`).
 
 What a blow does is read from the speed change each body felt
@@ -91,10 +88,6 @@ rock. Both sides bleed `FRAGMENT.LINEAR_DRAG` of their speed and
 (`stepRockMotion`), so a fragment settles; over its last `FRAGMENT.FADE_FRAMES`
 it shrinks to `FRAGMENT.FADE_FLOOR`, and the server removes it on the
 `expiresAt` frame its marker names, `FRAGMENT.LIFETIME_FRAMES` after the break.
-A late pose, or a page that flies behind the server, meets rocks as they stood
-ticks ago; a fragment is there to be met only after its break (`rockThereAt`),
-since run back further it would cross its siblings and whoever sat on the far
-side of the rock.
 
 `server/core/RockFragments.ts` owns the live set: at most
 `FRAGMENT.SECTOR_CAP` in the broken rock's sector and `FRAGMENT.WORLD_CAP` in

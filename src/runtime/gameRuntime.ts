@@ -12,7 +12,7 @@ import {
   playStinger,
   setMusic,
 } from '../audio/music';
-import { noteLaunch } from '../audio/musicIntensity';
+import { noteLaunch } from '../audio/scoreState';
 import { stopShipLoops } from '../audio/shipLoops';
 import { playCue } from '../audio/soundEngine';
 import {

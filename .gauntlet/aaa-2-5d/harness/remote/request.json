@@ -2,39 +2,22 @@
   "kind": "capture",
   "jobs": [
     {
-      "id": "desktop-hangar",
+      "id": "desktop-mine-damage",
       "profile": "desktop",
-      "scenario": "hangar",
+      "scenario": "mine-damage",
       "runner": "macos-15",
       "minutes": 15
     },
     {
-      "id": "desktop-hangar-inventory",
-      "profile": "desktop",
-      "scenario": "hangar-inventory",
-      "runner": "macos-15",
-      "minutes": 15
-    },
-    {
-      "id": "phone-hangar",
+      "id": "phone-mine-damage",
       "profile": "phone",
-      "scenario": "hangar",
-      "runner": "macos-15",
-      "minutes": 15
-    },
-    {
-      "id": "phone-hangar-inventory",
-      "profile": "phone",
-      "scenario": "hangar-inventory",
+      "scenario": "mine-damage",
       "runner": "macos-15",
       "minutes": 15
     }
   ],
   "stackArgs": [],
-  "captureArgs": [
-    "--image-format",
-    "png"
-  ],
+  "captureArgs": [],
   "drawCrew": false,
-  "target": "0f8171519543233edd0fecdef795ddca1ecffaac"
+  "target": "cca5d664957bf756606b1cc0f40966c29150a887"
 }

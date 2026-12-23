@@ -173,8 +173,9 @@ The sets differ by event:
 A future physics event (a cable reaching tension, a derelict hull struck) is a
 new `layers` row in `cues.ts` over the same assets.
 
-Cues already reserved for coming features: the `discovery` and `build-complete`
-stingers. They are rendered and budgeted; wire them by calling `playCue` or `playStinger` from the owning event.
+Cues already reserved for coming features: `trap-warning` (a telegraphed hazard
+arming) and the `discovery` and `build-complete` stingers. They are rendered and
+budgeted; wire them by calling `playCue` or `playStinger` from the owning event.
 
 ## Cue inventory
 
@@ -184,7 +185,6 @@ stingers. They are rendered and budgeted; wire them by calling `playCue` or `pla
 | Mining hit on a deposit | `mining-hit`, `wing-hit` | Per mineral: ice glassy tick, crystal bell, metal clank, rubble thud; 4 takes, each with its own 150-400 Hz knock (rubble 165 Hz, metal 235, ice 310, crystal 350); rises up to 5 semitones as the deposit wears. The pilot's own chip is layered: an `impact-crack` joins once the deposit has worn a quarter of the way and grows 10 dB louder by its last chip, and the mineral's `debris` trickles in 130 ms after the hit, and past half worn the mineral's `body` joins, 13 dB louder by the last chip, while the score holds its breath, so a failing rock is heard giving way before it breaks; a wingman's chip is the tick alone |
 | Rock break | `rock-break` | Crack, mineral body, sub and mineral debris, lower and longer for a bigger rock; rocks of 80 units or more add the blast; voiced from the frame that draws the shatter; the score answers with a `break` accent on the same frame, the musical tail of the hit; a rock someone else broke plays 5 dB down with no accent |
 | Body contact | `impact`, `rock-knock` | Hull or cargo knock on the struck mineral's body, scaled by the blow; quiet clatter between loose rocks, at most one every 2.5 s |
-| Crash on course (HUD warning) | `threat-tone`, `threat-clear`, `meteor-burst` | One short two-tone pip, repeated by `ThreatWarning.listen` while a meteor or a hull-wrecking rock is on course: every 620 ms when it is first called, closing to 95 ms, and climbing fourteen semitones by the hit. A meteor that goes by plays `threat-clear`, a light flick and chime, as the held breath let go; one that lands plays `meteor-burst`, a blast and crack over rubble |
 | Towed rock smashed into another | `tow-smash` | Every break layer heavier and lower, plus a metal crumple or glass burst, the blast and two seconds of boulders rolling away. The server marks both rocks of a cargo smash (`cause: 'smash'` on `asteroidDestroy`), and the cue's 150 ms flam guard voices the pair as one blow |
 | Towed rock breaks on the line | `tow-snap` | Cable whip and recoil over the rock's own break |
 | Ship destruction | `ship-death` | Hull plate, metal shatter and the blast over the sub; the local pilot also hears the `death` stinger |
@@ -213,8 +213,9 @@ stingers. They are rendered and budgeted; wire them by calling `playCue` or `pla
 | Wingmen | loop | The two loudest other pilots on screen play their hull's engine loop, well under the pilot's own, panned and dulled by distance |
 | Interface | `ui-hover`, `ui-tick`, `ui-confirm` | Title-screen hover glints (once per control), overlay toggles, and the HUD's credits counter (`src/rendering/hud/hudFx.ts`) taking a payout on its land frame: `hud-credit` (click, thump, rising whoosh and bell dyad) for a delivery or banked ore, then `hud-count` ticks climbing seven semitones while the counter rolls; points earned in the field land as one light `hud-ore` tick |
 | Ship pick | `select-scout`, `select-hauler` | Each hull answers in its own voice: the Scout a light latch and a bright two-note chirp, the Hauler heavy servos, a clamp and one deep engine rev |
-| Hangar | `hangar-explode`, `hangar-unlatch`, `hangar-seat`, `hangar-swap`, `hangar-select`, loop `hangar-hum` | Opening the hull: a rush of air and a clank per module unlatching, each a step lower; reassembly: a rising servo whine ending in a seat thunk as the last module lands (earlier ones tick); fitting a module: a swap stinger; choosing a slot: `ui-confirm`; a low hangar bed loops while the screen is open. The score sits 10 dB lower for as long as the hangar is open, and ducks further for a moment under the unlatch, the swap and the seat |
-| Enter Universe | `launch-ignition` | Engine spool-up under a rising whoosh, then the ignition: crack, crunch, sub thump, shockwave and a roaring burn, landing at `LAUNCH_SWELL_SECONDS` with the title launch's white flash and the `launch` stinger's downbeat |
+| Hangar | `hangar-door`, `hangar-explode`, `hangar-unlatch`, `hangar-seat`, `hangar-lock`, `hangar-swap`, `hangar-select`, loop `hangar-hum` | The bay doors parting; opening the hull: a rush of air and a clank per module unlatching, each a step lower; reassembly: a rising servo whine that hushes the score, then `hangar-lock` as the last module lands (earlier ones tick): one heavy blow of metal with a long tail, layered from the impact takes and the loudest beat in the hangar, then `hangar-ignite` as the engines light (the `thrust-burst` takes); fitting a module: a swap stinger; choosing a slot: `ui-confirm`; a low hangar bed loops while the screen is open. The hum stays far under the refit's own sounds, and the score sits 7 dB lower for as long as the hangar is open, and ducks further for a moment under the unlatch, the swap and the lock |
+| Enter Universe | `launch-ignition` | Engine spool-up, `LAUNCH_HUSH_SECONDS` of near silence, then the ignition: crack, sub thump and a roaring burn, landing at `LAUNCH_SWELL_SECONDS` with the flash behind the hull and the `launch` stinger's downbeat; the hull then sweeps past the camera |
+| The launch sets the ship down | `launch-landing` | One low, clear hit as the HUD arrives and the band comes back. A launch cut short, or a join with no launch, plays none |
 | Permanent disconnect | `connection-lost` | Quiet two-note warning, once |
 
 Automatic thrust and ordinary steering are heard only through the engine and
@@ -410,11 +411,13 @@ swell, fades the title over 1.2 seconds and schedules the flight score on the
 swell's downbeat, the instant the launch ignites (`LAUNCH_SWELL_SECONDS` after
 the click), whether or not the server has answered the join yet; the score's
 stems swell in over about a second, so the hand-over has no gap, and a failed
-join brings the title theme back. The launch holds the score's intensity at the
-pulse (`noteLaunch`) until the ship is down, and the landing, one bar after the
+join brings the title theme back. The launch holds the score back with the same
+build-up that precedes a rock break (`LAUNCH_BUILD`, from `noteLaunch`), so the
+flight is heard over a thin band, and the landing, a bar and a half after the
 ignition (`LAUNCH_DONE`), lifts it to the drums and lead (`noteLanding`) on the
-downbeat the HUD arrives on, so the score builds into play instead of dipping
-to the bed at the reveal.
+beat the HUD arrives on. The `launch-ignition` effect carries the ship itself:
+the hit, a roar that climbs for `LAUNCH_HOLD_SECONDS` while the pad holds the
+ship, and its pass as it tears free.
 
 The flight score is one 16-bar arrangement at 120 BPM (Am F C G Am F Dm G, two
 bars per chord) rendered as four stems that start on the same sample and loop

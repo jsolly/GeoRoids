@@ -199,7 +199,10 @@
         disabled={view.ability.unavailable}
         onclick={onhangar}
       >
-        HANGAR<kbd class="dock-kbd">H</kbd>
+        <span class="hangar-dock-text">
+          <span>HANGAR<kbd class="dock-kbd">H</kbd></span>
+          <span class="hangar-fit">{view.fit}</span>
+        </span>
       </Button>
     {/if}
   </div>
@@ -395,6 +398,19 @@
   .is-desktop :global(.touch-ability.is-cooling),
   .is-desktop :global(.touch-ability[aria-disabled='true']) {
     color: color-mix(in srgb, var(--foreground) 50%, transparent);
+  }
+  /* The way into the hangar names the drive and laser the ship flies with. */
+  .hangar-dock-text {
+    display: grid;
+    gap: 2px;
+    justify-items: start;
+    line-height: 1.1;
+  }
+  .hangar-fit {
+    color: #5eead4;
+    font-size: 0.69rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
   }
   /* Each scroll answers on the button: the new tool slides in, or the only one shakes. */
   .tool-name {

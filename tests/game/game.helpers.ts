@@ -6,6 +6,7 @@ import {
   startScreen,
   universeMapControls,
 } from '../../scripts/ci-browser-sanity-controls';
+import type { LoadoutSlot, ShipLoadout, ShipModuleId } from '../../shared/loadout';
 import { SNAPSHOT_VERSION, SnapshotDecoder } from '../../shared/snapshotProtocol';
 import {
   collectErrors,
@@ -108,10 +109,13 @@ export async function crewmateOverWire(
  * the launch once play has started under it; S, the brake, also hands the pilot their parked ship,
  * and neither fires (Space fires on its release) nor steers it. The playfield shows only once the server
  * has answered the join, and play hands the launch its landing in the same task, so the skip
- * always finds it.
+ * always finds it. A pilot flies the Scout the screen starts on unless they pick a `ship`.
  */
-export async function joinAs(page: Page, pilot: string): Promise<void> {
+export async function joinAs(page: Page, pilot: string, ship?: 'hauler'): Promise<void> {
   const start = startScreen(page);
+  if (ship !== undefined) {
+    await start.ship(ship).click();
+  }
   await start.pilotName.fill(pilot);
   await start.join.click();
   await playfield(page).waitFor({ state: 'visible' });
@@ -166,6 +170,35 @@ export async function closeMap(page: Page, frames: Frames, touch: boolean): Prom
   await frames.until(async () => !(await map.isVisible()), 'the map closes', MAP_CLOSE_FRAMES);
 }
 
+/** Frames the hangar needs to show or hide: its dialog mounts and unmounts on its next frames. */
+const HANGAR_FRAMES = 10;
+
+/** Opens the hangar from the title and its refit at `slot`, so that slot's module cards stand. */
+export async function openRefit(page: Page, frames: Frames, slot: LoadoutSlot): Promise<void> {
+  await frames.act(() => page.locator('#open-hangar').click());
+  const hangar = page.locator('#hangar-dialog');
+  await frames.until(() => hangar.isVisible(), 'the hangar opens', HANGAR_FRAMES);
+  await frames.act(() => hangar.locator(`[data-hangar-slot="${slot}"]`).click());
+}
+
+/** The card of one module in the open refit: fitting it is a click, and it is pressed once fitted. */
+export function moduleCard(page: Page, module: ShipModuleId): Locator {
+  return page.locator(`#hangar-dialog [data-hangar-module="${module}"]`);
+}
+
+/** What the hangar's Systems panel says the ship does now, as a number. */
+export async function shipSystem(page: Page, stat: 'thrust' | 'turn'): Promise<number> {
+  const value = page.locator(`#hangar-dialog .systems [data-stat="${stat}"] strong`);
+  return Number((await value.textContent())?.replaceAll(',', ''));
+}
+
+/** Leaves the hangar with its close button. */
+export async function closeHangar(page: Page, frames: Frames): Promise<void> {
+  await frames.act(() => page.locator('#hangar-close').click());
+  const hangar = page.locator('#hangar-dialog');
+  await frames.until(async () => !(await hangar.isVisible()), 'the hangar closes', HANGAR_FRAMES);
+}
+
 /** A ship's latest pose in the frames a page received. */
 interface Pose {
   readonly sequence: number;
@@ -175,6 +208,8 @@ interface Pose {
   readonly position: { readonly x: number; readonly y: number };
   /** The share of its hull the frame shows the ship holding, 0 to 1. */
   readonly hull: number;
+  /** The modules the frame shows mounted on the ship. */
+  readonly loadout: ShipLoadout | undefined;
   /** Counts the times the server took the ship from its pilot's browser and moved it itself. */
   readonly takeovers: number;
 }
@@ -245,7 +280,7 @@ function record(value: unknown): value is Record<string, unknown> {
  * (`refresh`), after `Frames` has confirmed the page received everything the server sent, so a
  * read stops on the same frame on every run.
  */
-class Seen {
+export class Seen {
   readonly poses = new Map<string, Pose>();
   /** The server tick of the latest frame read. */
   tick = 0;
@@ -328,6 +363,7 @@ class Seen {
         angle: entity.angle,
         position: { x: entity.position.x, y: entity.position.y },
         hull: entity.health / Math.max(1, entity.maxHealth),
+        loadout: entity.loadout,
         takeovers: entity.playerMotion?.epoch ?? 0,
       });
     }

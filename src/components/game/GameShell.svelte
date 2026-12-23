@@ -1,6 +1,6 @@
 <script lang="ts">
   import { injectSpeedInsights } from '@vercel/speed-insights';
-  import { onMount, untrack } from 'svelte';
+  import { onDestroy, onMount, untrack } from 'svelte';
   import { STOCK_LOADOUT } from '../../../shared/loadout';
   import type { DebugDiagnosticSnapshot, ShipKitId } from '../../../shared-types';
   import { debugIsOn } from '../../constants/user-preferences';
@@ -42,8 +42,10 @@
         haptics: false,
         motion: true,
         hapticsAvailable: false,
+        motionAvailable: true,
       },
       portraits: {},
+      pilotsOnline: null,
     },
     inPlay: false,
     hud: null,
@@ -66,6 +68,7 @@
       toolCycle: { count: 0, changed: false },
       tools: [],
       fitted: '',
+      fit: '',
       ability: {
         name: 'Ability',
         ready: false,
@@ -191,32 +194,25 @@
   // only when play starts or ends, so ordinary view updates leave a hold alone.
   const radarInPlay = $derived(view.inPlay);
   /**
-   * Enter Universe's panels fade over `MENU_FADE_MS` (`StartScreen.svelte`); a join answered
-   * sooner keeps the menu up, inert, until they are gone, so it never vanishes on one frame.
+   * Enter Universe's panels leave over `MENU_LEAVE_MS` (`StartScreen.svelte`), counted from the
+   * press; a join answered sooner keeps the menu up, inert, until they are gone. Without motion
+   * nothing leaves, so play simply replaces the menu.
    */
-  const MENU_FADE_MS = 220;
-  let menuFading = $state(false);
-  let joinedFromMenu = false;
+  const MENU_LEAVE_MS = 220;
+  let menuLeaving = $state(false);
+  let menuLeaveTimer: ReturnType<typeof setTimeout> | undefined;
+  const joining = $derived(view.joining);
   $effect(() => {
-    // In play, only play's start or end re-runs this, so the fade's timer survives view updates.
-    if (!radarInPlay) {
-      if (view.joining) {
-        joinedFromMenu = true;
-      }
-      return;
+    if (joining && untrack(() => view.menu.preferences.motion)) {
+      menuLeaving = true;
+      clearTimeout(menuLeaveTimer);
+      menuLeaveTimer = setTimeout(() => {
+        menuLeaving = false;
+      }, MENU_LEAVE_MS);
     }
-    if (!joinedFromMenu) {
-      return;
-    }
-    joinedFromMenu = false;
-    menuFading = true;
-    const timer = setTimeout(() => {
-      menuFading = false;
-    }, MENU_FADE_MS);
-    return () => {
-      clearTimeout(timer);
-      menuFading = false;
-    };
+  });
+  onDestroy(() => {
+    clearTimeout(menuLeaveTimer);
   });
   $effect(() => {
     if (!radarInPlay) {
@@ -367,9 +363,6 @@
               gameArea.style.width = `${geometry.width}px`;
               gameArea.style.height = `${geometry.height}px`;
               wrapper.style.setProperty('--mobile-controls-top', `${geometry.mobileControlsTop}px`);
-              wrapper.style.setProperty('--notice-x', `${geometry.noticeX}px`);
-              wrapper.style.setProperty('--notice-y', `${geometry.noticeY}px`);
-              wrapper.style.setProperty('--radar-tip-y', `${geometry.tipY}px`);
               wrapper.style.setProperty('--map-toggle-x', `${geometry.mapX}px`);
               wrapper.style.setProperty('--radar-y', `${geometry.radarY}px`);
               wrapper.style.setProperty('--radar-size', `${geometry.radarSize}px`);
@@ -423,7 +416,7 @@
 <div id="safe-area-probe" aria-hidden="true"></div>
 <canvas id="title-stage" bind:this={titleCanvas} aria-hidden="true"></canvas>
 <main id="gameWrapper" bind:this={wrapper}>
-  <div id="start-screen" hidden={view.inPlay && !menuFading} inert={view.inPlay}>
+  <div id="start-screen" hidden={view.inPlay && !menuLeaving} inert={view.inPlay}>
     <StartScreen
       view={view.menu}
       bind:playerName={
@@ -434,7 +427,8 @@
         }
       }
       ready={startup.kind === 'ready'}
-      joining={view.joining}
+      {joining}
+      leaving={joining || menuLeaving}
       initializationError={startup.kind === 'error' ? startup.message : null}
       joinError={view.joinError ?? view.failureNotice}
       onjoin={join}
@@ -609,7 +603,7 @@
   {#if view.network}<div
       id="network-status-banner"
       role="alert"
-      class={['network-banner hud-slab', { 'is-in-play': view.inPlay }]}
+      class="network-banner flex flex-wrap items-center gap-3 rounded-lg border border-border bg-card px-4 py-3 text-foreground"
     >
       <span>{view.network.message}</span>
       {#if view.network.action === 'play-here'}<Button
@@ -692,7 +686,7 @@
        run under to its left. */
     z-index: 10001;
     left: calc(var(--map-toggle-x) + var(--radar-size));
-    top: var(--radar-tip-y);
+    top: calc(var(--radar-y) - 60px);
     transform: translate(-100%, 6px);
     margin: 0;
     padding: 6px 12px;
@@ -725,23 +719,6 @@
     top: max(12px, env(safe-area-inset-top));
     left: 50%;
     transform: translateX(-50%);
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: center;
-    gap: 4px 12px;
     max-width: min(32rem, 90vw);
-    padding: 10px 20px;
-    --hud-rim: rgb(251 191 36 / 90%);
-    color: #fde68a;
-    font-family: var(--font-sans);
-    font-size: 14px;
-    font-weight: 700;
-  }
-  /* In flight the HUD's call-outs own the top centre, so the notice stands clear under them. */
-  .network-banner.is-in-play {
-    left: var(--notice-x, 50%);
-    top: var(--notice-y, 132px);
-    width: max-content;
   }
 </style>

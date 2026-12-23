@@ -15,6 +15,7 @@ import {
   modulesForSlot,
   type ShipLoadout,
   type ShipModuleId,
+  STOCK_LOADOUT,
   sameLoadout,
   shipModule,
   withModule,
@@ -34,9 +35,11 @@ import { PlayerManager } from '../entities/player/PlayerManager';
 import { SatellitePickupManager } from '../entities/satellitePickup/SatellitePickupManager';
 import { HAULER_UTILITY } from '../entities/ship/haulerUtility';
 import { SCOUT_UTILITY } from '../entities/ship/scoutUtility';
+import { isShortcut } from '../input/shortcut';
 import { ConnectionManager } from '../network/services/ConnectionManager';
 import { SLOT_LABEL } from '../rendering/hangar/hangarController';
 import type { HangarItemModel } from '../rendering/hangar/hangarModel';
+import { podModel } from '../rendering/hangar/hero/items';
 import {
   type HangarStatRow,
   hangarStatRows,
@@ -74,6 +77,8 @@ interface HangarSlotView {
   readonly slot: LoadoutSlot;
   readonly label: string;
   readonly equippedName: string;
+  /** Whether the mount still carries what the hull shipped with. */
+  readonly stock: boolean;
   readonly modules: readonly HangarModuleView[];
 }
 
@@ -282,7 +287,7 @@ function readCargo(kitId: ShipKitId, player: Player | null): HangarItemView[] {
           ? 'Mined ore rides here until a furnace takes it. A hit spills some of it.'
           : `What the hold becomes if you fly the ${getShipKit(id).name}.`,
       state: id === kitId ? `${cargo} / ${cargoCapacity(id)}` : `Holds ${cargoCapacity(id)}`,
-      model: 'ore-pod' as const,
+      model: podModel(id === kitId ? cargo : 0, cargoCapacity(id)),
       tone: 'cargo' as const,
       equipped: id === kitId,
       held: id === kitId,
@@ -318,6 +323,7 @@ export function readHangarView(): HangarView {
       slot,
       label: SLOT_LABEL[slot],
       equippedName: equipped.name,
+      stock: loadout[slot] === STOCK_LOADOUT[slot],
       modules: Object.freeze(
         modulesForSlot(slot).map((module) =>
           Object.freeze({
@@ -458,6 +464,7 @@ function handleKeydown(event: KeyboardEvent): void {
   const open = isGameOverlayOpen('hangar');
   if (
     event.code !== 'KeyH' ||
+    isShortcut(event) ||
     !isPlayViewOn() ||
     editable(event.target) ||
     (!open && getOpenGameOverlay() !== null)

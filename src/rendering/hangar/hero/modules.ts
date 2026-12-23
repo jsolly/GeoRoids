@@ -7,64 +7,117 @@
  */
 
 import type { ShipModuleId } from '../../../../shared/loadout';
-import { HERO, type Solid, section, type Vec3 } from './solid';
+import { HERO, type HeroMaterial, type Solid, section, type Vec3 } from './solid';
 
-const { paint, ceramic, steel, mech, glass, hot, light, rubber, copper, amber, slate, foil } = HERO;
+const {
+  paint,
+  ceramic,
+  steel,
+  mech,
+  glass,
+  hot,
+  light,
+  rubber,
+  copper,
+  amber,
+  slate,
+  foil,
+  heat,
+  bore,
+} = HERO;
 
 const AFT: Vec3 = [-1, 0, 0];
 const FORE: Vec3 = [1, 0, 0];
 const UP: Vec3 = [0, 0, 1];
 
-/** A bored-out bell: outer skin, rolled lip, dark inner wall and a glowing throat. */
+/**
+ * A thrust bell: a contoured skin stained by heat from its neck to its lip, hoops round it, a
+ * rolled lip, and a scorched bore down to an injector plate with its ring of burning ports.
+ */
 function bell(
   s: Solid,
   x: number,
   throat: number,
   mouth: number,
   length: number,
-  options: { sides?: number; wall?: number; ribs?: number } = {}
+  options: { sides?: number; wall?: number; ribs?: number; neck?: HeroMaterial } = {}
 ): void {
-  const sides = options.sides ?? 20;
-  const wall = options.wall ?? 0.007;
-  const outer = Array.from({ length: 6 }, (_, k) => {
-    const t = k / 5;
-    return [t * length, throat + (mouth - throat) * t ** 0.62] as const;
+  const sides = options.sides ?? 48;
+  const wall = options.wall ?? 0.006;
+  const steps = 14;
+  const flare = (t: number) => throat + (mouth - throat) * t ** 0.62;
+  const outer = Array.from({ length: steps + 1 }, (_, k): readonly [number, number] => {
+    const t = k / steps;
+    return [t * length, flare(t)];
   });
+  s.turned([x, 0, 0], AFT, outer, heat, {
+    sides,
+    caps: [mech, null],
+    tone: (ring) => ring / steps,
+  });
+  // The lip is rolled over a bead of bright steel.
+  s.ring([x - length, 0, 0], AFT, mouth - wall * 0.5, wall * 0.75, steel, { segments: sides });
   const inner = [...outer].reverse().map(([a, r]) => [a, Math.max(0.004, r - wall)] as const);
+  s.turned([x, 0, 0], AFT, inner, bore, {
+    sides,
+    caps: [null, null],
+    tone: (ring) => ring / steps,
+  });
+  const plate = Math.max(0.004, throat - wall);
+  const face: Vec3 = [x - length * 0.05, 0, 0];
   s.turned(
-    [x, 0, 0],
-    AFT,
-    [...outer, [length + 0.005, mouth - wall * 0.5], ...inner],
-    (band) => (band < 3 ? copper : band < 5 ? steel : band < 7 ? steel : mech),
-    { sides, caps: [mech, hot] }
-  );
-  // A short hot core down in the throat; the mouth stays dark enough to read the bore.
-  s.turned(
-    [x - length * 0.08, 0, 0],
+    face,
     AFT,
     [
-      [0, throat * 0.8],
-      [length * 0.2, throat * 0.55],
-      [length * 0.3, 0.003],
+      [0, plate],
+      [0.002, plate * 0.94],
     ],
-    hot,
-    {
-      sides: 12,
-    }
+    mech,
+    { caps: [null, mech] }
   );
+  // A pintle in the middle, and the ports round it, each a small fire of its own.
+  s.turned(
+    face,
+    AFT,
+    [
+      [0, plate * 0.34],
+      [plate * 0.35, plate * 0.3],
+      [plate * 0.62, plate * 0.12],
+      [plate * 0.68, 0.0015],
+    ],
+    steel
+  );
+  const ports = 10;
+  for (let k = 0; k < ports; k++) {
+    const angle = (k / ports) * Math.PI * 2;
+    s.turned(
+      [face[0] - 0.0015, Math.cos(angle) * plate * 0.66, Math.sin(angle) * plate * 0.66],
+      AFT,
+      [
+        [0, plate * 0.14],
+        [plate * 0.05, plate * 0.14],
+      ],
+      hot
+    );
+  }
   const ribs = options.ribs ?? 0;
   for (let k = 0; k < ribs; k++) {
-    const t = 0.24 + (k / Math.max(1, ribs)) * 0.7;
-    s.ring(
-      [x - t * length, 0, 0],
-      AFT,
-      throat + (mouth - throat) * t ** 0.62 + 0.002,
-      0.0042,
-      steel,
-      {
-        segments: sides,
-      }
-    );
+    const t = 0.2 + (k / Math.max(1, ribs)) * 0.72;
+    s.ring([x - t * length, 0, 0], AFT, flare(t) + 0.0012, 0.0034, steel, {
+      segments: sides,
+      sides: 8,
+    });
+  }
+  // Cooling tubes run down the skin between the hoops.
+  const tubes = 12;
+  for (let k = 0; k < tubes; k++) {
+    const angle = ((k + 0.5) / tubes) * Math.PI * 2;
+    const at = (t: number): Vec3 => [
+      x - t * length,
+      Math.cos(angle) * (flare(t) + 0.0006),
+      Math.sin(angle) * (flare(t) + 0.0006),
+    ];
+    s.pipe([at(0.02), at(0.12), at(0.3), at(0.52)], 0.0022, options.neck ?? copper, 6, 2);
   }
 }
 
@@ -77,8 +130,7 @@ function mountRing(s: Solid, radius: number): void {
       [0.014, radius],
       [0.02, radius * 0.92],
     ],
-    steel,
-    { sides: 20 }
+    steel
   );
   s.boltRing([-0.014, 0, 0], AFT, radius * 0.84, 10, radius * 0.07, mech);
   // Guide pins on the mounting face: they slide into the hull's umbilical ports.
@@ -88,7 +140,7 @@ function mountRing(s: Solid, radius: number): void {
     [0.72, -0.58],
     [-0.72, -0.58],
   ] as const) {
-    s.rod([0.05, y * radius, z * radius], [0, y * radius, z * radius], radius * 0.08, copper, 8);
+    s.rod([0.05, y * radius, z * radius], [0, y * radius, z * radius], radius * 0.08, copper);
   }
 }
 
@@ -104,11 +156,10 @@ function kestrel(s: Solid): void {
       [0.062, 0.082],
       [0.08, 0.05],
     ],
-    slate,
-    { sides: 14 }
+    slate
   );
-  s.ring([-0.056, 0, 0], AFT, 0.086, 0.009, amber, { segments: 20 });
-  bell(s, -0.095, 0.045, 0.116, 0.17, { ribs: 4 });
+  s.ring([-0.056, 0, 0], AFT, 0.086, 0.009, amber);
+  bell(s, -0.095, 0.045, 0.116, 0.17, { ribs: 4, neck: ceramic });
   s.pair(() => {
     s.turned(
       [-0.03, 0.093, 0.028],
@@ -119,10 +170,9 @@ function kestrel(s: Solid): void {
         [0.062, 0.027],
         [0.075, 0.016],
       ],
-      steel,
-      { sides: 12 }
+      steel
     );
-    s.ring([-0.062, 0.093, 0.028], AFT, 0.0275, 0.0035, mech, { segments: 12 });
+    s.ring([-0.062, 0.093, 0.028], AFT, 0.0275, 0.0035, mech);
     s.pipe(
       [
         [-0.1, 0.093, 0.028],
@@ -157,25 +207,24 @@ function torch(s: Solid): void {
       [0.24, 0.06],
       [0.26, 0.052],
     ],
-    mech,
-    { sides: 14 }
+    mech
   );
   for (const [k, x] of [-0.06, -0.125, -0.19].entries()) {
     const r = 0.092 + k * 0.012;
-    s.ring([x, 0, 0], AFT, r, 0.014, copper, { segments: 22, sides: 8, depth: 0.017 });
-    s.ring([x, 0, 0], AFT, r - 0.012, 0.007, light, { segments: 18, depth: 0.021 });
+    s.ring([x, 0, 0], AFT, r, 0.014, copper, { sides: 8, depth: 0.017 });
+    s.ring([x, 0, 0], AFT, r - 0.012, 0.007, light, { depth: 0.021 });
     for (let j = 0; j < 4; j++) {
       const angle = ((j + 0.5) / 4) * Math.PI * 2;
       const [c, d] = [Math.cos(angle), Math.sin(angle)];
-      s.rod([x, c * 0.05, d * 0.05], [x, c * r, d * r], 0.008, steel, 6);
+      s.rod([x, c * 0.05, d * 0.05], [x, c * r, d * r], 0.008, steel);
     }
   }
   for (let j = 0; j < 4; j++) {
     const angle = (j / 4) * Math.PI * 2;
     const [c, d] = [Math.cos(angle), Math.sin(angle)];
-    s.rod([-0.02, c * 0.095, d * 0.095], [-0.285, c * 0.132, d * 0.132], 0.0075, steel, 8);
+    s.rod([-0.02, c * 0.095, d * 0.095], [-0.285, c * 0.132, d * 0.132], 0.0075, steel);
   }
-  bell(s, -0.265, 0.056, 0.17, 0.15, { sides: 24, wall: 0.01, ribs: 2 });
+  bell(s, -0.265, 0.056, 0.17, 0.15, { wall: 0.01, ribs: 2 });
   s.pair(() => {
     // Propellant tanks, strapped on outboard.
     s.turned(
@@ -187,12 +236,11 @@ function torch(s: Solid): void {
         [0.16, 0.04],
         [0.18, 0.02],
       ],
-      foil,
-      { sides: 14 }
+      foil
     );
     for (const x of [-0.07, -0.16]) {
-      s.ring([x, 0.142, -0.012], AFT, 0.0415, 0.0045, mech, { segments: 14 });
-      s.rod([x, 0.1, -0.008], [x, 0.06, 0], 0.009, steel, 6);
+      s.ring([x, 0.142, -0.012], AFT, 0.0415, 0.0045, mech);
+      s.rod([x, 0.1, -0.008], [x, 0.06, 0], 0.009, steel);
     }
     s.pipe(
       [
@@ -227,12 +275,12 @@ function vane(s: Solid): void {
       s.vent([0, 0, 0.0965], FORE, UP, [0.052, 0.05], 4);
     });
   }
-  bell(s, -0.115, 0.05, 0.082, 0.07, { sides: 16 });
+  bell(s, -0.115, 0.05, 0.082, 0.07);
   for (let k = 0; k < 4; k++) {
     s.within({ turn: [0, 0, 45 + k * 90] }, () => {
       // Arm, hinge, the paddle itself and the ram that swings it.
       s.box([-0.07, 0, 0.12], [0.05, 0.03, 0.04], mech, { bevel: 0.006 });
-      s.rod([-0.092, -0.026, 0.138], [-0.092, 0.026, 0.138], 0.014, steel, 10);
+      s.rod([-0.092, -0.026, 0.138], [-0.092, 0.026, 0.138], 0.014, steel);
       s.plate(
         [
           [-0.085, 0.126],
@@ -261,8 +309,8 @@ function vane(s: Solid): void {
         paint,
         { bevel: 0.002 }
       );
-      s.rod([-0.316, 0, 0.128], [-0.338, 0, 0.196], 0.0105, light, 6);
-      s.rod([-0.03, 0.02, 0.105], [-0.15, 0.018, 0.134], 0.008, steel, 8);
+      s.rod([-0.316, 0, 0.128], [-0.338, 0, 0.196], 0.0105, light);
+      s.rod([-0.03, 0.02, 0.105], [-0.15, 0.018, 0.134], 0.008, steel);
     });
   }
 }
@@ -293,16 +341,15 @@ export function nacelle(s: Solid, id: ShipModuleId): void {
         [0.25, 0.048],
         [0.29, 0.034],
       ],
-      foil,
-      { sides: 14 }
+      foil
     );
     for (const x of [0.15, 0.06, -0.03]) {
-      s.ring([x, 0, 0], AFT, 0.056, 0.0065, mech, { segments: 14 });
+      s.ring([x, 0, 0], AFT, 0.056, 0.0065, mech);
     }
     for (let k = 0; k < 4; k++) {
       const angle = ((k + 0.5) / 4) * Math.PI * 2;
       const [c, d] = [Math.cos(angle) * 0.058, Math.sin(angle) * 0.058];
-      s.rod([0.17, c * 0.8, d * 0.8], [-0.1, c, d], 0.0055, steel, 6);
+      s.rod([0.17, c * 0.8, d * 0.8], [-0.1, c, d], 0.0055, steel);
     }
   } else if (id === 'engine-vane') {
     // A flat wedge cowl with a slot intake.
@@ -331,7 +378,7 @@ export function nacelle(s: Solid, id: ShipModuleId): void {
         [0.28, 0.046],
       ],
       (band) => (band < 1 ? mech : band < 3 ? steel : band === 4 ? ceramic : paint),
-      { sides: 16, caps: [rubber, mech] }
+      { caps: [rubber, mech] }
     );
     s.turned(
       [0.158, 0, 0],
@@ -341,10 +388,9 @@ export function nacelle(s: Solid, id: ShipModuleId): void {
         [0.02, 0.012],
         [0.032, 0.003],
       ],
-      steel,
-      { sides: 10 }
+      steel
     );
-    s.ring([0.06, 0, 0], AFT, 0.0585, 0.004, amber, { segments: 16 });
+    s.ring([0.06, 0, 0], AFT, 0.0585, 0.004, amber);
     s.hatch([0.03, 0, 0.0565], FORE, UP, [0.07, 0.03], slate);
   }
   s.within({ at: [-0.1, 0, 0], scale: 0.52 }, () => engine(s, id));
@@ -361,8 +407,7 @@ function gunSaddle(s: Solid): void {
       [0, 0.022],
       [0.014, 0.022],
     ],
-    mech,
-    { sides: 10 }
+    mech
   );
 }
 
@@ -386,10 +431,10 @@ function cutter(s: Solid): void {
       [0.12, 0.012],
     ],
     (band) => (band < 3 ? steel : band < 5 ? mech : band < 7 ? steel : rubber),
-    { sides: 14, caps: [mech, light] }
+    { caps: [mech, light] }
   );
   for (const x of [0.092, 0.108, 0.124, 0.14]) {
-    s.ring([x, 0, 0.053], FORE, 0.0215, 0.003, steel, { segments: 14 });
+    s.ring([x, 0, 0.053], FORE, 0.0215, 0.003, steel);
   }
   s.pipe(
     [
@@ -415,18 +460,17 @@ function lance(s: Solid): void {
       [0.13, 0.038],
       [0.145, 0.026],
     ],
-    slate,
-    { sides: 14 }
+    slate
   );
   for (const x of [-0.05, -0.085, -0.12, -0.15]) {
-    s.ring([x, 0, 0.056], AFT, 0.039, 0.0042, copper, { segments: 16 });
+    s.ring([x, 0, 0.056], AFT, 0.039, 0.0042, copper);
   }
   s.box([0.03, 0, 0.056], [0.1, 0.05, 0.054], ceramic, { bevel: 0.01 });
   // Twin rails with the beam channel lit between them.
   for (const z of [0.074, 0.038]) {
     s.box([0.265, 0, z], [0.39, 0.017, 0.012], steel, { bevel: 0.003 });
   }
-  s.rod([0.08, 0, 0.056], [0.44, 0, 0.056], 0.0055, light, 8);
+  s.rod([0.08, 0, 0.056], [0.44, 0, 0.056], 0.0055, light);
   for (const [k, x] of [0.13, 0.23, 0.33, 0.43].entries()) {
     s.turned(
       [x, 0, 0.056],
@@ -454,9 +498,9 @@ function lance(s: Solid): void {
       [0.012, 0.008],
     ],
     steel,
-    { sides: 12, caps: [mech, light] }
+    { caps: [mech, light] }
   );
-  s.rod([0.02, 0, 0.018], [0.2, 0, 0.036], 0.0055, steel, 6);
+  s.rod([0.02, 0, 0.018], [0.2, 0, 0.036], 0.0055, steel);
 }
 
 /** Stitcher: six barrels in a rotary cage, fed from a fat side drum. */
@@ -472,13 +516,12 @@ function stitcher(s: Solid): void {
       [0.036, 0.037],
       [0.04, 0.03],
     ],
-    mech,
-    { sides: 12 }
+    mech
   );
   for (let k = 0; k < 6; k++) {
     const angle = (k / 6) * Math.PI * 2;
     const [y, z] = [Math.cos(angle) * 0.0235, 0.056 + Math.sin(angle) * 0.0235];
-    s.rod([0.055, y, z], [0.19, y, z], 0.0078, steel, 8);
+    s.rod([0.055, y, z], [0.19, y, z], 0.0078, steel);
     s.turned(
       [0.188, y, z],
       FORE,
@@ -500,8 +543,7 @@ function stitcher(s: Solid): void {
         [0.012, 0.0355],
         [0.016, 0.03],
       ],
-      amber,
-      { sides: 12 }
+      amber
     );
   }
   // The ammunition drum, its hub and the feed chute.
@@ -514,8 +556,7 @@ function stitcher(s: Solid): void {
       [0.05, 0.049],
       [0.058, 0.04],
     ],
-    paint,
-    { sides: 16 }
+    paint
   );
   s.turned(
     [-0.03, 0.088, 0.072],
@@ -524,8 +565,7 @@ function stitcher(s: Solid): void {
       [0, 0.022],
       [0.007, 0.018],
     ],
-    steel,
-    { sides: 10 }
+    steel
   );
   s.boltRing([-0.03, 0.0875, 0.072], [0, 1, 0], 0.032, 6, 0.0042, mech);
   s.pipe(
@@ -552,13 +592,7 @@ export function laser(s: Solid, id: ShipModuleId): void {
 }
 
 /** A dish facing +x with its back structure. `depth` is how far the rim stands ahead of the hub. */
-function dish(
-  s: Solid,
-  radius: number,
-  depth: number,
-  sides: number,
-  front: typeof ceramic | typeof foil
-): void {
+function dish(s: Solid, radius: number, depth: number, sides: number, front: HeroMaterial): void {
   const curve = [0.12, 0.36, 0.6, 0.82, 1].map((r) => [r * r * depth, r * radius] as const);
   s.turned(
     [0, 0, 0],
@@ -601,7 +635,7 @@ function scannerCollar(s: Solid): void {
       [0.02, 0.04],
     ],
     steel,
-    { sides: 14, squash: 0.84 }
+    { squash: 0.84 }
   );
   s.boltRing([0.014, 0, 0], FORE, 0.038, 6, 0.0045, mech);
 }
@@ -618,8 +652,7 @@ function surveyArray(s: Solid): void {
       [0.016, 0.028],
       [0.022, 0.02],
     ],
-    mech,
-    { sides: 12 }
+    mech
   );
   s.pair(() =>
     s.plate(
@@ -637,17 +670,16 @@ function surveyArray(s: Solid): void {
       { bevel: 0.003 }
     )
   );
-  s.rod([0.074, -0.04, 0.1], [0.074, 0.04, 0.1], 0.01, steel, 10);
+  s.rod([0.074, -0.04, 0.1], [0.074, 0.04, 0.1], 0.01, steel);
   s.within({ at: [0.092, 0, 0.102], turn: [0, -26, 0] }, () => {
-    dish(s, 0.108, 0.045, 20, ceramic);
+    dish(s, 0.108, 0.045, 28, HERO.bone);
     for (let k = 0; k < 3; k++) {
       const angle = (k / 3) * Math.PI * 2 + Math.PI / 2;
       s.rod(
         [0.028, Math.cos(angle) * 0.076, Math.sin(angle) * 0.076],
         [0.112, 0, 0],
         0.0034,
-        steel,
-        5
+        steel
       );
     }
     s.turned(
@@ -658,8 +690,7 @@ function surveyArray(s: Solid): void {
         [0.02, 0.014],
         [0.03, 0.006],
       ],
-      light,
-      { sides: 10 }
+      light
     );
   });
 }
@@ -701,13 +732,12 @@ function deepArray(s: Solid): void {
         [-0.03, 0, 0],
         [0.012, Math.cos(angle) * step * 1.7, Math.sin(angle) * step * 1.7],
         0.0055,
-        steel,
-        6
+        steel
       );
     }
     for (let k = 0; k < 3; k++) {
       const angle = (k / 3) * Math.PI * 2 + Math.PI / 2;
-      s.rod([0.02, Math.cos(angle) * 0.13, Math.sin(angle) * 0.13], [0.17, 0, 0], 0.0036, steel, 5);
+      s.rod([0.02, Math.cos(angle) * 0.13, Math.sin(angle) * 0.13], [0.17, 0, 0], 0.0036, steel);
     }
     s.turned(
       [0.155, 0, 0],
@@ -717,8 +747,7 @@ function deepArray(s: Solid): void {
         [0.02, 0.018],
         [0.036, 0.008],
       ],
-      light,
-      { sides: 10 }
+      light
     );
     s.turned(
       [-0.04, 0, 0],
@@ -728,8 +757,7 @@ function deepArray(s: Solid): void {
         [0.034, 0.03],
         [0.05, 0.022],
       ],
-      mech,
-      { sides: 12 }
+      mech
     );
   });
 }
@@ -752,8 +780,7 @@ function quickArray(s: Solid): void {
       [0.066, 0.034],
       [0.069, 0.008],
     ],
-    (band) => (band < 3 ? steel : band === 3 ? glass : band < 6 ? steel : paint),
-    { sides: 18 }
+    (band) => (band < 3 ? steel : band === 3 ? glass : band < 6 ? steel : paint)
   );
   for (let k = 0; k < 9; k++) {
     const angle = ((k + 0.5) / 9) * Math.PI * 2;
@@ -761,12 +788,11 @@ function quickArray(s: Solid): void {
       [0.085 + Math.cos(angle) * 0.0655, Math.sin(angle) * 0.0655, 0.038],
       [0.085 + Math.cos(angle) * 0.0655, Math.sin(angle) * 0.0655, 0.053],
       0.007,
-      k % 3 === 0 ? amber : light,
-      6
+      k % 3 === 0 ? amber : light
     );
   }
   s.pair(() => {
-    s.rod([0.12, 0.035, 0.0], [0.235, 0.12, 0.018], 0.0042, steel, 6);
+    s.rod([0.12, 0.035, 0.0], [0.235, 0.12, 0.018], 0.0042, steel);
     s.turned(
       [0.23, 0.1165, 0.017],
       [0.8, 0.6, 0.1],
@@ -774,10 +800,9 @@ function quickArray(s: Solid): void {
         [0, 0.008],
         [0.016, 0.004],
       ],
-      light,
-      { sides: 8 }
+      light
     );
-    s.rod([0.06, 0.045, 0.02], [0.03, 0.115, 0.15], 0.0036, steel, 6);
+    s.rod([0.06, 0.045, 0.02], [0.03, 0.115, 0.15], 0.0036, steel);
     s.turned(
       [0.03, 0.115, 0.148],
       [-0.2, 0.4, 0.8],
@@ -785,8 +810,7 @@ function quickArray(s: Solid): void {
         [0, 0.007],
         [0.012, 0.004],
       ],
-      amber,
-      { sides: 8 }
+      amber
     );
   });
 }
@@ -823,7 +847,7 @@ function drum(
     );
   }
   wound.push([half * 2, core]);
-  s.turned([x, y - half, z], [0, 1, 0], wound, line, { sides: 18 });
+  s.turned([x, y - half, z], [0, 1, 0], wound, line);
   for (const side of [-1, 1] as const) {
     s.turned(
       [x, y + side * half, z],
@@ -833,8 +857,7 @@ function drum(
         [0.012, flange],
         [0.016, flange * 0.94],
       ],
-      steel,
-      { sides: 20 }
+      steel
     );
     s.turned(
       [x, y + side * (half + 0.014), z],
@@ -843,8 +866,7 @@ function drum(
         [0, flange * 0.4],
         [0.014, flange * 0.34],
       ],
-      mech,
-      { sides: 12 }
+      mech
     );
     s.boltRing(
       [x, y + side * (half + 0.015), z],
@@ -884,7 +906,7 @@ function standardWinch(s: Solid): void {
       { bevel: 0.005 }
     );
     s.bolts([-0.108, 0.134, 0.078], [-0.108, 0.134, 0.078], [0, 1, 0], 1, 0.013);
-    s.rod([-0.12, 0.112, 0.09], [-0.29, 0.03, 0.12], 0.011, steel, 8);
+    s.rod([-0.12, 0.112, 0.09], [-0.29, 0.03, 0.12], 0.011, steel);
   });
   s.box([-0.295, 0, 0.12], [0.04, 0.08, 0.036], amber, { bevel: 0.006 });
   s.turned(
@@ -896,11 +918,10 @@ function standardWinch(s: Solid): void {
       [0.032, 0.024],
       [0.044, 0.03],
     ],
-    steel,
-    { sides: 14 }
+    steel
   );
-  s.rod([-0.14, 0, 0.115], [-0.295, 0, 0.132], 0.0055, copper, 6);
-  s.rod([-0.328, 0, 0.1], [-0.328, 0, 0.022], 0.0055, copper, 6);
+  s.rod([-0.14, 0, 0.115], [-0.295, 0, 0.132], 0.0055, copper);
+  s.rod([-0.328, 0, 0.1], [-0.328, 0, 0.022], 0.0055, copper);
   hook(s, [-0.328, 0, 0.02], 1);
 }
 
@@ -916,8 +937,7 @@ function hook(s: Solid, top: Vec3, scale: number): void {
         [0.03, 0.016],
         [0.036, 0.01],
       ],
-      amber,
-      { sides: 10 }
+      amber
     );
     s.pipe(
       [
@@ -967,15 +987,14 @@ function heavyWinch(s: Solid): void {
           [0.014, 0.05],
           [0.02, 0.03],
         ],
-        mech,
-        { sides: 18 }
+        mech
       );
       s.boltRing([x, 0.25, z], [0, 1, 0], 0.037, 7, 0.0055);
     }
     s.hazard([-0.25, 0.2345, 0.135], FORE, [0, 1, 0], [0.09, 0.024], 5);
     // Hydraulic ram down to the grab.
-    s.rod([-0.28, 0.15, 0.17], [-0.4, 0.075, 0.12], 0.018, mech, 10);
-    s.rod([-0.37, 0.094, 0.132], [-0.45, 0.044, 0.098], 0.011, steel, 10);
+    s.rod([-0.28, 0.15, 0.17], [-0.4, 0.075, 0.12], 0.018, mech);
+    s.rod([-0.37, 0.094, 0.132], [-0.45, 0.044, 0.098], 0.011, steel);
   });
   s.box([-0.17, 0, 0.176], [0.18, 0.4, 0.026], paint, { bevel: 0.008 });
   s.vent([-0.17, 0, 0.1895], [0, 1, 0], UP, [0.2, 0.09], 9);
@@ -988,8 +1007,7 @@ function heavyWinch(s: Solid): void {
       [0.045, 0.06],
       [0.06, 0.036],
     ],
-    amber,
-    { sides: 12 }
+    amber
   );
   for (let k = 0; k < 3; k++) {
     s.within({ at: [-0.44, 0, 0.07], turn: [k * 120 + 60, 0, 0] }, () => {
@@ -1011,8 +1029,7 @@ function heavyWinch(s: Solid): void {
           [0, 0.016],
           [0.034, 0.003],
         ],
-        mech,
-        { sides: 8 }
+        mech
       );
     });
   }
@@ -1038,8 +1055,8 @@ function longlineReel(s: Solid): void {
     )
   );
   const hub: Vec3 = [-0.118, 0, 0.17];
-  s.ring(hub, [0, 1, 0], 0.158, 0.012, steel, { segments: 30, sides: 6, depth: 0.03 });
-  s.ring(hub, [0, 1, 0], 0.14, 0.02, copper, { segments: 30, sides: 8, depth: 0.022 });
+  s.ring(hub, [0, 1, 0], 0.158, 0.012, steel, { sides: 6, depth: 0.03 });
+  s.ring(hub, [0, 1, 0], 0.14, 0.02, copper, { sides: 8, depth: 0.022 });
   for (let k = 0; k < 9; k++) {
     const angle = (k / 9) * Math.PI * 2;
     s.rod(
@@ -1059,8 +1076,7 @@ function longlineReel(s: Solid): void {
       [0.122, 0.03],
       [0.132, 0.02],
     ],
-    mech,
-    { sides: 12 }
+    mech
   );
   s.truss([-0.1, 0, 0.02], [-0.56, 0, 0.21], 0.023, 8, 0.0056, steel);
   s.turned(
@@ -1072,11 +1088,10 @@ function longlineReel(s: Solid): void {
       [0.018, 0.022],
       [0.028, 0.03],
     ],
-    amber,
-    { sides: 14 }
+    amber
   );
-  s.rod([hub[0] - 0.04, 0, hub[2] + 0.155], [-0.57, 0, 0.243], 0.0036, copper, 6);
-  s.rod([-0.594, 0, 0.214], [-0.594, 0, 0.115], 0.0036, copper, 6);
+  s.rod([hub[0] - 0.04, 0, hub[2] + 0.155], [-0.57, 0, 0.243], 0.0036, copper);
+  s.rod([-0.594, 0, 0.214], [-0.594, 0, 0.115], 0.0036, copper);
   // The dart, hanging nose down.
   s.turned(
     [-0.594, 0, 0.12],
@@ -1088,8 +1103,7 @@ function longlineReel(s: Solid): void {
       [0.086, 0.021],
       [0.13, 0.002],
     ],
-    (band) => (band < 2 ? paint : steel),
-    { sides: 10 }
+    (band) => (band < 2 ? paint : steel)
   );
   for (let k = 0; k < 3; k++) {
     s.within({ at: [-0.594, 0, 0.1], turn: [k * 120, 0, 0] }, () => {

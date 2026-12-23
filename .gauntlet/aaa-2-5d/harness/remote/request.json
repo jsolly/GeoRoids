@@ -1,14 +1,17 @@
 {
-  "kind": "run",
+  "kind": "capture",
   "jobs": [
     {
-      "id": "command",
-      "runner": "ubuntu-24.04",
+      "id": "desktop-mine-damage",
+      "profile": "desktop",
+      "scenario": "mine-damage",
+      "runner": "macos-15",
       "minutes": 15
     }
   ],
-  "collect": "results",
-  "command": "mkdir -p results; find -L \"$PLAYWRIGHT_BROWSERS_PATH\" -name \"chrome-headless-shell*\" -type f | xargs file | cut -c1-200 > results/shells.txt; echo $HARNESS_DIR > results/dir.txt",
-  "askedAt": 1798042161080,
+  "stackArgs": [],
+  "captureArgs": [],
+  "drawCrew": false,
+  "askedAt": 1798042166105,
   "target": "da525889cd8714cd1a975a441291ab53e0088091"
 }

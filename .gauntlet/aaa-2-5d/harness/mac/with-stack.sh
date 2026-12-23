@@ -25,7 +25,7 @@ if [[ "$(uname -s)" == Darwin ]]; then
   # The Dock keeps windows from reaching the bottom of the screen.
   defaults write com.apple.dock autohide -bool true && killall Dock
   pgrep -x 'WindowServer|replayd' | xargs sudo renice -n -20 -p >/dev/null 2>&1
-  # After 30 s of quiet takes held 46 to 58 pictures a second, after 90 s 54 to 60.
+  # After 30 s of quiet takes held 46 to 58 pictures a second, after 90 s 47 to 60.
   sleep "${SETTLE_S:-90}"
 fi
 failed=0

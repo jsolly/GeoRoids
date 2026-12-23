@@ -151,9 +151,11 @@ test('A pilot who plays with Motion off and touches nothing after joining stays 
     expect(holds.length).toBeGreaterThan(0);
     expect(holds.every((held) => held)).toBe(true);
 
-    // They switch to another window and back, then look at the map. Neither flies the ship, so it
-    // stays parked and out of harm.
+    // They switch to another window and back, walk the page's own buttons, then look at the map.
+    // None of it flies the ship, so it stays parked and out of harm, though Shift by itself is
+    // Contour Lock.
     await frames.act(() => pilot.page.keyboard.press('Alt+Tab'));
+    await frames.act(() => pilot.page.keyboard.press('Shift+Tab'));
     const map = universeMapControls(pilot.page).map;
     await frames.act(() => pilot.page.keyboard.press('KeyM'));
     await frames.play(MAP_FRAMES);

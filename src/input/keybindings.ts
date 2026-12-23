@@ -5,6 +5,7 @@ import type { Player } from '../entities/player/Player';
 import { worldFurnaces } from '../network/worldExploration';
 import { canvasManager } from '../rendering/canvasSurface';
 import { getOpenGameOverlay } from '../runtime/overlayState';
+import { isLaunchHoldOn } from '../ui/uiUtils';
 import { controlSources } from './controlSources';
 import { FirePress } from './firePress';
 import { takeControls } from './movementLock';
@@ -27,15 +28,22 @@ export function getPressedKeysForPlayer(player: Player): Set<string> {
 
 const TURN_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'KeyA', 'KeyD']);
 const BRAKE_KEYS = new Set(['ArrowDown', 'KeyS']);
-/** Every key the ship reads here: steering, brake, fire, Contour Lock and the equipped tool. */
-const SHIP_KEYS = new Set([
-  ...TURN_KEYS,
-  ...BRAKE_KEYS,
-  'Space',
-  'ShiftLeft',
-  'ShiftRight',
-  'KeyE',
-]);
+const CONTOUR_LOCK_KEYS = new Set(['ShiftLeft', 'ShiftRight']);
+/** Every key the ship reads the moment it goes down: steering, brake, fire and the equipped tool. */
+const SHIP_KEYS = new Set([...TURN_KEYS, ...BRAKE_KEYS, 'Space', 'KeyE']);
+/**
+ * A pilot whose ship is still parked holds Shift, and has pressed nothing with it. Shift is also
+ * half of Shift+Tab and other shortcuts, so there it is Contour Lock only once it comes back up on
+ * its own; in flight it locks the moment it goes down.
+ */
+let loneShift = false;
+
+/** Every key pressed anywhere on the page comes here first: another key makes Shift its shortcut. */
+export function noteKeyPressed(ev: KeyboardEvent): void {
+  if (!CONTOUR_LOCK_KEYS.has(ev.code)) {
+    loneShift = false;
+  }
+}
 
 function isBraking(player: Player): boolean {
   if (controlSources.brakeHeld) {
@@ -268,7 +276,12 @@ export function keyDown(ev: KeyboardEvent, player: Player): void {
     }
     case 'ShiftLeft':
     case 'ShiftRight':
-      if (!ev.repeat) {
+      if (ev.repeat) {
+        break;
+      }
+      if (isLaunchHoldOn()) {
+        loneShift = !ev.altKey && !ev.ctrlKey && !ev.metaKey;
+      } else {
         togglePlayerContourLock(player);
       }
       break;
@@ -297,6 +310,16 @@ export function keyDown(ev: KeyboardEvent, player: Player): void {
 export function keyUp(ev: KeyboardEvent, player: Player): void {
   // Update per-player pressed keys set
   getPressedKeysForPlayer(player).delete(ev.code);
+
+  if (CONTOUR_LOCK_KEYS.has(ev.code)) {
+    const alone = loneShift;
+    loneShift = false;
+    if (alone && isLaunchHoldOn() && player.ship.health > 0 && !player.ship.exploding) {
+      takeControls();
+      togglePlayerContourLock(player);
+    }
+    return;
+  }
 
   // Unified Space mining laser: quick tap fires one pulse; hold (>=220ms) releases charged beam.
   if (ev.code === 'Space') {

@@ -4,6 +4,7 @@ import {
   getPressedKeysForPlayer,
   keyDown,
   keyUp,
+  noteKeyPressed,
   reconcilePlayerInput,
   resetKeyboardCharge,
 } from '../../input/keybindings';
@@ -73,6 +74,7 @@ export class InputManager {
     document.addEventListener(
       'keydown',
       (ev) => {
+        noteKeyPressed(ev);
         if (
           ev.target instanceof Element &&
           ev.target.closest(

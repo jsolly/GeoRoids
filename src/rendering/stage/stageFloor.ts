@@ -143,21 +143,25 @@ float floorInk(vec2 p, inout vec3 color, float alpha) {
   return (alpha * near + ring * ${glslFloat(FLOOR_INK.ringGain)}) * u_ink[0].w;
 }`;
 
+/** How much of play's rim a stage rock's edge-on facet takes. */
+const FACET_RIM = 0.22;
+
 /**
  * The rim term's silhouette weight on a stage rock. Seen from the side (`fresnel` 1) the
  * silhouette is whatever turns edge-on to the camera (`facing` is the light-frame normal's z);
- * straight overhead (`fresnel` 0) it is the mesh's own outline, as in play. `STAGE_RIM_GLSL` is
- * the same expression.
+ * straight overhead (`fresnel` 0) it is the mesh's own outline, as in play. A whole flat facet
+ * takes the turned share where play's rim is a hairline, so `FACET_RIM` keeps it to a tint.
+ * `STAGE_RIM_GLSL` is the same expression.
  */
 export function stageRimEdge(meshEdge: number, facing: number, fresnel: number): number {
   const turned = 1 - Math.max(facing, 0);
-  return meshEdge + (turned ** 3 - meshEdge) * fresnel;
+  return meshEdge + (FACET_RIM * turned ** 3 - meshEdge) * fresnel;
 }
 
 export const STAGE_RIM_GLSL = `
 float stageRimEdge(float meshEdge, float facing, float fresnel) {
   float turned = 1.0 - max(facing, 0.0);
-  return mix(meshEdge, turned * turned * turned, fresnel);
+  return mix(meshEdge, ${glslFloat(FACET_RIM)} * turned * turned * turned, fresnel);
 }`;
 
 /** `u_ink` uniform values for `FLOOR_INK_GLSL`. */

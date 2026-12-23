@@ -74,14 +74,15 @@
     gap: 3px;
     width: 62px;
     height: 48px;
-    color: #64748b;
+    color: #94a3b8;
     transition: color 140ms ease;
   }
   .key.on {
     color: #99f6e4;
   }
+  /* A held key stays readable: it goes dim and flat, never see-through. */
   .key.disabled {
-    opacity: 0.55;
+    color: #7c8ba1;
   }
   /* The switch is the key's whole face; the icon and name draw over it. */
   .key :global(.key-switch) {
@@ -91,11 +92,15 @@
     height: 100%;
     border: 1px solid rgb(148 163 184 / 18%);
     border-radius: 3px;
-    background: rgb(4 10 20 / 70%);
+    background: rgb(4 10 20 / 82%);
     cursor: pointer;
     transition:
       background 140ms ease,
       border-color 140ms ease;
+  }
+  .key :global(.key-switch:disabled) {
+    cursor: not-allowed;
+    opacity: 1;
   }
   .key :global(.key-switch:hover:not(:disabled)) {
     border-color: rgb(252 211 77 / 65%);

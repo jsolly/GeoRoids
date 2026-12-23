@@ -2,27 +2,15 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-phone-rock-field",
-      "case": "phone-rock-field",
+      "id": "command-try",
+      "case": "try",
       "runner": "ubuntu-24.04-arm",
-      "minutes": 40
-    },
-    {
-      "id": "command-wide-mine",
-      "case": "wide-mine",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
-    },
-    {
-      "id": "command-phone-mine",
-      "case": "phone-mine",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
+      "minutes": 20
     }
   ],
   "stack": false,
   "stackArgs": [],
-  "collect": "sout",
-  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4",
-  "target": "aa73017b853e02309d42ae4f8a168f33c9ff18e6"
+  "collect": "pout",
+  "command": "BASE_SHA=937f940b1930905bd9ec30ec35d0f3e433732356 bash .gauntlet/aaa-2-5d/harness/abbench.sh",
+  "target": "217718a88ef695a04765b701ebf12cb0e1a188ae"
 }

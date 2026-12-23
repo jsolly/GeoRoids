@@ -184,6 +184,9 @@ function failure(error: unknown): Error {
   return error instanceof Error ? error : new Error(String(error));
 }
 
+/** The commands a page numbers, so the pilot's row can say which the server has read (`toolAck`). */
+const TOOL_COMMANDS = new Set(['useAbility', 'setHaulerUtility', 'setScoutUtility']);
+
 /** A pilot's client: it decodes and acknowledges every frame, as the game page does. */
 class Pilot {
   readonly wire: WireClient;
@@ -194,6 +197,7 @@ class Pilot {
   /** Every furnace delivery the server announced, in order. */
   readonly deliveries: FurnaceDelivery[] = [];
   private readonly decoder = new SnapshotDecoder('live');
+  private toolSequence = 0;
   id = '';
   resumeToken = '';
 
@@ -260,8 +264,14 @@ class Pilot {
     }
   }
 
+  /** Sends a message as the game page does, which numbers each command that uses or changes a tool. */
   send(type: string, data: Record<string, unknown> = {}): void {
-    this.wire.send({ type, ...(this.id === '' ? {} : { id: this.id }), data });
+    const numbered = TOOL_COMMANDS.has(type) ? { toolSequence: ++this.toolSequence } : {};
+    this.wire.send({
+      type,
+      ...(this.id === '' ? {} : { id: this.id }),
+      data: { ...data, ...numbered },
+    });
   }
 
   /**

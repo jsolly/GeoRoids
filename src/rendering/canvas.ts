@@ -40,7 +40,6 @@ import { hudLayoutForCanvas } from './hud/hudLayout';
 import { scanViewZoom } from './playfieldCamera';
 import { drawWorldRemains } from './remainsRenderer';
 import { drawRolyPolys } from './rolyPolyRenderer';
-import { drawRouteWaypoints } from './routeWaypoints';
 import { SceneBuilder } from './scene/sceneBuilder';
 import { drawShipHeadlights } from './shipLighting';
 import { simpleScanNavigation } from './simpleScanNavigation';
@@ -80,7 +79,7 @@ export function presentRockHit(
   roid: Parameters<SceneBuilder['queueRockHit']>[0],
   at: Position
 ): void {
-  sceneBuilder.queueRockHit(roid, at, performance.now());
+  sceneBuilder.queueRockHit(roid, at);
 }
 
 /** Physical contacts near this pilot: the rocks they touched flash and wobble. */
@@ -151,11 +150,8 @@ function presentWorldScene(
     camera.shake(Math.min(14, 1.5 + events.localDamage * 0.5), 260);
   }
   if (events.rockBreaks > 0) {
+    camera.shake(3, 160);
     camera.hitStop(40);
-  }
-  if (events.burstKick.amplitude > 0) {
-    const { amplitude, x, y } = events.burstKick;
-    camera.shake(amplitude, 340, x, y);
   }
   if (events.localExploded) {
     camera.shake(18, 520);
@@ -188,7 +184,6 @@ function drawWorldLayers(
     allPlayers.map((player) => player.ship),
     currShip
   );
-  drawRouteWaypoints(currShip.position);
   drawContourBridges(currShip.position);
   drawWorldRemains(currShip.position);
   drawRolyPolys(currShip.position);

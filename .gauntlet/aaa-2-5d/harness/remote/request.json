@@ -5,36 +5,12 @@
       "id": "command-wide-rock-field",
       "case": "wide-rock-field",
       "runner": "ubuntu-24.04-arm",
-      "minutes": 40
-    },
-    {
-      "id": "command-wide-mine-damage",
-      "case": "wide-mine-damage",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
-    },
-    {
-      "id": "command-phone-mine-damage",
-      "case": "phone-mine-damage",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
-    },
-    {
-      "id": "command-phone-rock-field",
-      "case": "phone-rock-field",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
-    },
-    {
-      "id": "command-wide-smash",
-      "case": "wide-smash",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
+      "minutes": 60
     }
   ],
   "stack": false,
   "stackArgs": [],
   "collect": "sout",
-  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4",
-  "target": "75b145c00dd0017306a208738a7dfdc2bf4a9c5c"
+  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4 --dpr 2 --clip-seconds 5",
+  "target": "323fadbffcd1e21cb5ca7b0e963cfe0bb2eea62d"
 }

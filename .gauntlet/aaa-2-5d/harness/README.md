@@ -190,7 +190,7 @@ node capture.mjs --client-port 4310 --out ../harness-out/tow-only \
 | `--max-clip-s N` | 20 | Longer clips keep their last N seconds |
 | `--no-sound` | off | Leave the observer's sound off |
 | `--music on\|off` | follows sound | Force the observer's Music checkbox: `--music off` isolates effects, `--no-sound --music on` the score |
-| `--keep-raw` | off | Keep Playwright's raw WebM |
+| `--keep-raw` | off | Keep Playwright's raw WebM as `clips/<scenario>.raw.webm` |
 | `--headed` | off | Show the browsers |
 
 Output per profile: `<out>/<profile>/frames/<scenario>--<moment>.jpg` (page

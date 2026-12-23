@@ -152,7 +152,9 @@ export function installPageClock({ epoch, fps, seed, tag, audioSeconds, draws })
         continue;
       }
       try {
+        drew.clear();
         callback(now);
+        markCanvases();
       } catch (error) {
         report(error);
       }
@@ -453,6 +455,68 @@ export function installPageClock({ epoch, fps, seed, tag, audioSeconds, draws })
     }
   }
 
+  // --- THROWAWAY: the frame's number, painted in the WebGL canvas and in the DOM ---
+  const bound = new WeakMap();
+  const drew = new Set();
+  let glMark = 0;
+  let glMarks = 0;
+  const bitsOf = (n) => [1, 0].concat(Array.from({ length: 10 }, (_, b) => (n >> b) & 1));
+  if (draws) {
+    const bind = gl.bindFramebuffer;
+    gl.bindFramebuffer = function (target, fb) {
+      if (target !== this.READ_FRAMEBUFFER) bound.set(this, fb);
+      return bind.call(this, target, fb);
+    };
+    for (const name of [...drawCalls, 'blitFramebuffer']) {
+      const original = gl[name];
+      gl[name] = function (...args) {
+        if ((bound.get(this) ?? null) === null) drew.add(this);
+        return original.apply(this, args);
+      };
+    }
+  }
+  const markCanvases = () => {
+    for (const g of drew) {
+      if (!g.canvas.isConnected || g.canvas.width < 800) continue;
+      const on = g.isEnabled(g.SCISSOR_TEST);
+      const box = g.getParameter(g.SCISSOR_BOX);
+      const color = g.getParameter(g.COLOR_CLEAR_VALUE);
+      const mask = g.getParameter(g.COLOR_WRITEMASK);
+      g.enable(g.SCISSOR_TEST);
+      g.colorMask(true, true, true, true);
+      const scale = g.canvas.width / g.canvas.clientWidth;
+      const cell = Math.round(12 * scale);
+      for (const [i, bit] of bitsOf(frame).entries()) {
+        g.scissor(Math.round(20 * scale) + i * cell, Math.round(20 * scale), cell, cell);
+        g.clearColor(bit, bit, bit, 1);
+        g.clear(g.COLOR_BUFFER_BIT);
+      }
+      g.scissor(...box);
+      g.clearColor(...color);
+      g.colorMask(...mask);
+      if (!on) g.disable(g.SCISSOR_TEST);
+      glMark = frame;
+      glMarks++;
+    }
+    drew.clear();
+  };
+  let cells = null;
+  const markPage = () => {
+    if (!draws || document.body === null) return;
+    if (cells === null || !cells[0].isConnected) {
+      const bar = document.createElement('div');
+      bar.style.cssText = 'position:fixed;left:20px;bottom:60px;display:flex;z-index:2147483647;pointer-events:none';
+      cells = Array.from({ length: 12 }, () => {
+        const cell = document.createElement('div');
+        cell.style.cssText = 'width:12px;height:12px';
+        bar.append(cell);
+        return cell;
+      });
+      document.documentElement.append(bar);
+    }
+    for (const [i, bit] of bitsOf(frame).entries()) cells[i].style.background = bit ? '#fff' : '#000';
+  };
+
   // --- one frame ----------------------------------------------------------------------------------------
   const realFrame = () => new Promise((resolve) => real.raf(() => resolve()));
   const play = async ({ frame: target, owed }) => {
@@ -479,8 +543,11 @@ export function installPageClock({ epoch, fps, seed, tag, audioSeconds, draws })
     }
     window.__steppedAt = 'off-clock work';
     await offClockWork();
+    markPage();
     window.__steppedAt = 'done';
     return {
+      glMark,
+      glMarks,
       sent: wire.sent,
       errors: errors.splice(0),
       soundMs: sounded - started,

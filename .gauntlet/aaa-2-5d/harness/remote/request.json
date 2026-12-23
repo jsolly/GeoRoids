@@ -2,8 +2,20 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-desktop-hangar-inventory",
-      "case": "desktop-hangar-inventory",
+      "id": "command-desktop-hangar",
+      "case": "desktop-hangar",
+      "runner": "macos-15",
+      "minutes": 20
+    },
+    {
+      "id": "command-wide-hangar",
+      "case": "wide-hangar",
+      "runner": "macos-15",
+      "minutes": 20
+    },
+    {
+      "id": "command-wide-hangar-inventory",
+      "case": "wide-hangar-inventory",
       "runner": "macos-15",
       "minutes": 20
     }

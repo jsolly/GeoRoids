@@ -152,7 +152,7 @@ class SteppedPilot extends Pilot {
     this.cdp = steppedSession(session, clock);
     this.shoot = async (format = 'png', quality = undefined) => {
       const { data } = await answered(
-        clock.frame >= 100 ? new Promise(() => undefined) : session.send('Page.captureScreenshot', {
+        session.send('Page.captureScreenshot', {
           format,
           ...(quality === undefined ? {} : { quality }),
           optimizeForSpeed: true,
@@ -449,7 +449,7 @@ class Recorder {
       return false;
     }
     this.firstFrame ??= frame;
-    this.frames.push({ frame, gameTime: world.gameTime, ...state });
+    this.frames.push({ frame, glMark: turns[0].glMark, glMarks: turns[0].glMarks, gameTime: world.gameTime, ...state });
     this.costs.push({
       inClip,
       total: performance.now() - started,

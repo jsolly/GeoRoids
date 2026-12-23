@@ -103,9 +103,14 @@ const ENGINE_TRAIL = {
   tintPower: 2.1,
   /** Each new sample's width varies by up to this share, smoothed, so the plume flickers and churns. */
   flicker: 0.7,
-  /** How fast (radians per second along the tail) and how far the cooling tail snakes, per half width. */
+  /**
+   * How fast (radians per second along the tail) and how far the cooling tail snakes, per half
+   * width, and the quicker beat over it that frays a fast ship's long tail out of a straight beam.
+   */
   wobbleRate: 23,
-  wobble: 1.05,
+  wobble: 1.15,
+  frayBeat: 2.7,
+  fray: 0.22,
   /** Passes that round off the path between samples, so a snapped heading bends the tail, never kinks it. */
   smoothing: 9,
   /** A hard turn shortens the tail by up to this share, so a pivot leaves a thin hook, not a ring. */
@@ -173,7 +178,7 @@ const CONTOUR_BOOST_LIGHT: Readonly<Rgb> = hexToRgb('#B37BFF');
 const CHANNELS = [0, 1, 2] as const;
 
 /** Share of the contour-speed violet an engine at full bonus speed takes on. */
-const BOOST_TINT_MAX = 0.55;
+const BOOST_TINT_MAX = 0.2;
 
 /**
  * The fitted drive's plume, so a refit reads in flight: the Torch burns a
@@ -243,11 +248,8 @@ interface CrewHullInput {
   id: string;
   ship: Ship;
   crew: CrewRole;
-  /**
-   * The pilot's callsign color for the engine glow and exhaust trail; the hull keeps its crew
-   * look. Omitted for hulls that are not crew, which burn in their look's identity color.
-   */
-  callsign?: Readonly<Rgb> | null;
+  /** The pilot's own color: the whole hull's paint, its engine light, trail and shots. */
+  color: Readonly<Rgb>;
   /** How full the pilot's cargo hold is, 0..1; lights the bay's crates aft to fore. */
   cargo?: number;
 }
@@ -295,11 +297,11 @@ function createTrail(): NozzleTrail {
 
 /**
  * Width of a sample along its life: a flame as wide as the bell that necks down
- * over the hot core, then a narrow tail that thins to nothing.
+ * over the hot core, then a tail that spreads as it cools and closes to nothing.
  */
 function plumeShape(progress: number): number {
   const flame = Math.max(0, 1 - progress / ENGINE_TRAIL.coolShare);
-  return 0.54 * (1 - progress) ** 0.8 + 0.72 * flame ** 1.4;
+  return 0.44 * (1 + 0.95 * progress) * (1 - progress) ** 0.45 + 0.72 * flame ** 1.4;
 }
 
 /** Heat of the core along its life: white at the bell, with standing shock diamonds as it cools. */
@@ -369,7 +371,7 @@ export class ShipScene {
     nowMs: number,
     still: () => boolean
   ): void {
-    const { ship, crew } = input;
+    const { ship, crew, color } = input;
     const isLocal = crew === 'local';
     const pose = this.pose(input.id, ship);
     const dt = Math.max(0, Math.min(dtMs, 100));
@@ -417,7 +419,7 @@ export class ShipScene {
     } else if (!pose.assembled) {
       pose.assembled = true;
       if (Number.isFinite(ship.hullAssemblyStartedAt) && assembly < 2) {
-        this.assemblyFlare(frame, ship, input.callsign ?? look.identity);
+        this.assemblyFlare(frame, ship, color);
       }
     }
 
@@ -433,9 +435,9 @@ export class ShipScene {
 
     // The crew-coloured pool of light on the floor under the hull.
     const pool = this.pool;
-    pool.color[0] = look.identity[0];
-    pool.color[1] = look.identity[1];
-    pool.color[2] = look.identity[2];
+    pool.color[0] = color[0];
+    pool.color[1] = color[1];
+    pool.color[2] = color[2];
     pool.glow = ship.r * UNDERGLOW_PER_RADIUS;
     pool.alpha = light.underglow * (0.75 + 0.25 * pose.engine) * ignition;
     if (pool.alpha > 0) {
@@ -451,7 +453,7 @@ export class ShipScene {
     }
 
     pushMesh(frame, mesh, drawX, drawY, ship.r, -ship.angle, {
-      identity: look.identity,
+      identity: color,
       gloss: look.gloss,
       albedo: look.albedo,
       flash,
@@ -462,7 +464,7 @@ export class ShipScene {
       spread,
       rim: light.rim * Math.max(0.25, ignition),
       hero: true,
-      accent: input.callsign ?? look.identity,
+      accent: color,
       engine: (0.06 + 0.94 * pose.engine) * ignition,
       muzzle: pose.muzzle * ignition,
       cargo: input.cargo ?? 0,
@@ -471,24 +473,12 @@ export class ShipScene {
 
     const scale = ship.r / bankedReach(mesh, pose.bank);
     if (ignition > 0) {
-      const shotColor = input.callsign ?? look.identity;
-      this.muzzleTongues(frame, ship, mesh, pose, drawX, drawY, scale, shotColor);
+      this.muzzleTongues(frame, ship, mesh, pose, drawX, drawY, scale, color);
       if (fired) {
         this.muzzleFlare(frame, ship, mesh, pose.bank, drawX, drawY, scale);
       }
     }
-    this.exhaust(
-      frame,
-      ship,
-      pose,
-      mesh,
-      input.callsign ?? look.identity,
-      dt,
-      ignition,
-      drawX,
-      drawY,
-      scale
-    );
+    this.exhaust(frame, ship, pose, mesh, color, dt, ignition, drawX, drawY, scale);
   }
 
   private pose(id: string, ship: Ship): ShipPose {
@@ -904,8 +894,8 @@ export class ShipScene {
       if (speed > 1e-3) {
         const progress = age / life;
         const weave =
-          Math.sin(s[o + 9] as number) *
-          ENGINE_TRAIL.wobble *
+          (ENGINE_TRAIL.wobble * Math.sin(s[o + 9] as number) +
+            ENGINE_TRAIL.fray * Math.sin(ENGINE_TRAIL.frayBeat * (s[o + 9] as number))) *
           (s[o + 6] as number) *
           progress *
           progress;

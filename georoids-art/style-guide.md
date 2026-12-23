@@ -113,7 +113,7 @@ be able to tell owner, teammate and mineral from color alone.
 | Stars | `#8BA3C7` | Faint star dust deep under the floor (slight parallax), a few warm |
 | Contour ink | `#29458A` to `#6BA8CC` | Floor lines, steel blue in valleys to pale teal on ridges, dim until a ship, rock or hearth lights them; every fifth (index) line half again as heavy; faint hairlines between levels |
 | Local pilot | `#5EEAD4` | Your hull, engine, trail, shots and contour lock (teal) |
-| Teammates | `#7DD3FC` | Every other pilot's hull (sky blue); wings and nacelles or towers, engine light, trail and shots take their callsign color |
+| Teammates | `#7DD3FC` | The first partner and shared crew marks (sky blue); every partner's hull, engine light, trail and shots take their own callsign color |
 | Ice | `#A5F3FC` | Ice rocks, shards and ore marks (cyan) |
 | Metal | `#FDE68A` | Metal rocks, shards and ore marks (gold) |
 | Rubble | `#FDBA74` | Rubble rocks, shards and ore marks (orange) |
@@ -269,7 +269,9 @@ color (green-teal for you, the callsign palette for the crew, deepened so a
 wingman's exhaust alone tells the crews apart). It starts as a flame as wide as
 the bell round a white-hot core with standing shock diamonds, in an orange
 sheath that cools to the pilot's color within a third of the tail, necks down,
-and thins into a snaking tail. It widens and lengthens with thrust, flickers,
+then spreads into a soft tail that weaves on two beats, so even a fast straight
+run never leaves a ruled line. Contour speed tints it a fifth of the way to
+violet, never enough to hide whose it is. It widens and lengthens with thrust, flickers,
 throws a few embers wide (more in a hard turn), and fades over 200 to 500 ms.
 Nothing glows at a bend: the bells' halos live for one frame. Samples are laid from the bells' drawn
 positions along a curve through the hull's velocity at both frames and the path
@@ -310,9 +312,10 @@ the eye must land on it before any ring, name or trail. Its numbers live in
   Hauler's tall fins lean across her pods, so a bank reads on her flat yoke too.
 - **Paint.** Lit enamel levels off with its three channels scaled together, so the
   hard key never bleaches a pilot's color to white; only highlights go white.
-- **Pilot.** Wings and nacelles (Scout), towers and shoulders (Hauler) are
-  enamel in the pilot's callsign color; the rest of the paint is teal for you and
-  sky blue for the crew. A crew reads with every label hidden.
+- **Pilot.** The whole hull is painted in the pilot's callsign color, never two
+  pilots' colors at once: bright enamel on wings and nacelles (Scout) or towers
+  and shoulders (Hauler), a deeper clear coat on the rest, broken by steel and
+  ceramic. A crew reads with every label hidden.
 - **Labels.** A sound ship wears no ring. A partner's name sits under their hull
   and moves above it, or fades, rather than cover yours. The heading chevron
   stays at half strength.

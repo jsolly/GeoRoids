@@ -386,8 +386,8 @@ export function resolveSurface(
 }
 
 /**
- * Paint an enamel panel (`MESH_MATERIAL.accent`) in the pilot's callsign color, so two
- * teammates in the same sky-blue crew paint read apart by their hulls alone.
+ * Paint an enamel panel (`MESH_MATERIAL.accent`) in the pilot's callsign color: flatter and
+ * brighter than the clear-coated `paint` beside it, so the two tones break up a one-color hull.
  * `GLSL accentPaint` is the same rule.
  */
 export function accentPaint(accent: Readonly<Rgb>, jitter: number, out: ResolvedSurface): void {

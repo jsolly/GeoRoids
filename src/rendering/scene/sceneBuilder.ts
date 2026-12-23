@@ -582,7 +582,7 @@ export class SceneBuilder {
         ship.position.y,
         ship.angle,
         ship.r,
-        (isLocal ? CREW_LOOK.local : CREW_LOOK.teammate).identity
+        crewCallsigns.rgbOf(player.id) ?? CREW_LOOK.teammate.identity
       );
     }
     this.streamlines.emit(frame);
@@ -734,6 +734,7 @@ export class SceneBuilder {
         : player.botRole === 'worker'
           ? 'worker'
           : 'teammate';
+      const color = crewCallsigns.rgbOf(player.id) ?? CREW_LOOK[crew].identity;
       const previous = this.lastHealth.get(player.id);
       this.lastHealth.set(player.id, ship.health);
       if (isLocal && previous !== undefined && ship.health < previous) {
@@ -745,7 +746,7 @@ export class SceneBuilder {
           this.exploding.add(player.id);
           this.events.explosions += 1;
           this.events.localExploded ||= isLocal;
-          this.explode(frame, ship, crew);
+          this.explode(frame, ship, color);
         }
         continue;
       }
@@ -755,10 +756,10 @@ export class SceneBuilder {
       if (!frame.isVisible(ship.position.x, ship.position.y, ship.r * 3)) {
         continue;
       }
-      // Every hull lights the floor around it in its crew color and sits in a contact shadow.
+      // Every hull lights the floor around it in its pilot's color and sits in a contact shadow.
       const pool = isLocal ? FLOOR_LIGHT.localShip : FLOOR_LIGHT.crewShip;
       pushFloorLight(frame, ship.position.x, ship.position.y, {
-        color: CREW_LOOK[crew].identity,
+        color,
         reach: pool.reach * shipPoolShare(frame),
         intensity: pool.intensity,
         shadow: ship.r * pool.shadow,
@@ -772,7 +773,7 @@ export class SceneBuilder {
           id: player.id,
           ship,
           crew,
-          callsign: crewCallsigns.rgbOf(player.id),
+          color,
           cargo: player.cargo / cargoCapacity(ship.kitId),
         },
         inputs.dtMs,
@@ -933,9 +934,8 @@ export class SceneBuilder {
     this.pendingBreaks.length = 0;
   }
 
-  private explode(frame: SceneFrame, ship: Ship, crew: CrewRole): void {
+  private explode(frame: SceneFrame, ship: Ship, identity: Readonly<Rgb>): void {
     const { x, y } = ship.position;
-    const identity = CREW_LOOK[crew].identity;
     for (let i = 0; i < 46; i++) {
       const angle = this.random() * Math.PI * 2;
       const speed = 60 + this.random() * 220;

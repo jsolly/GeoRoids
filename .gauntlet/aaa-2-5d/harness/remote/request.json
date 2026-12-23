@@ -3,16 +3,16 @@
   "jobs": [
     {
       "id": "play",
-      "runner": "ubuntu-24.04",
+      "runner": "ubuntu-24.04-arm",
       "minutes": 15
     }
   ],
-  "port": 4480,
+  "port": null,
   "stackArgs": [],
-  "command": "'node' 'play.mjs'",
-  "askedAt": 1798039780149,
+  "command": "'node' 'look.mjs'",
+  "askedAt": 1798039788498,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/critic-hud-r4b",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/remote-play-check/leak2",
     "links": [
       [
         "/home/user/GeoRoids",

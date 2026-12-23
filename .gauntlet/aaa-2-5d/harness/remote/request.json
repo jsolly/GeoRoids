@@ -2,15 +2,9 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-play-desktop",
-      "case": "play-desktop",
-      "runner": "macos-15",
-      "minutes": 80
-    },
-    {
-      "id": "command-play-phone",
-      "case": "play-phone",
-      "runner": "macos-15",
+      "id": "command-steprock",
+      "case": "steprock",
+      "runner": "ubuntu-24.04-arm",
       "minutes": 80
     }
   ],

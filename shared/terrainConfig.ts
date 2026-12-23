@@ -11,10 +11,7 @@ export const TERRAIN = {
    * than the finest noise, so every contour bends as a smooth curve a ship can fly.
    */
   SURFACE_CELL: 64,
-  /**
-   * Fixed levels keep each visible rail stable across camera patches. Saved rocks store the
-   * level they ride, so a new spacing needs a new `WORLD.generation`.
-   */
+  /** Fixed levels keep each visible rail stable across camera patches. */
   CONTOUR_INTERVAL: 0.064,
   /** World units per noise cell — varied hills within the close gameplay view. */
   FEATURE_SCALE: 650,

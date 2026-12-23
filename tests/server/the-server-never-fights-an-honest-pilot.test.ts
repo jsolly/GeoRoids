@@ -4,6 +4,7 @@ import { expect, it as test } from 'vitest';
 import { GAME, SHIP } from '../../shared/constants/gameplay';
 import { CONTOUR_LOCK, contourLockDistance, contourRailVelocity } from '../../shared/contourLock';
 import { fragmentCount } from '../../shared/physics/fragments';
+import { driftRock } from '../../shared/physics/rockStep';
 import { SHIP_CONTACT } from '../../shared/physics/shipContact';
 import { TOW_SPRING } from '../../shared/physics/towSpring';
 import { hullRadiusForKit } from '../../shared/shipKits';
@@ -930,13 +931,23 @@ test('A pilot who taps the rail control on and off as they shatter a rubble boul
   const scout = world.pilot('Scout');
   const client = new PredictingClient(scout, await scout.frame(), ONE_WAY_FRAMES);
   await flyTogether(world, [client], 20, () => face(heading));
+  let [taken, dropped] = [0, 0];
   await flyTogether(world, [client], 130, (_, frame) => {
     if (frame > 30 && frame % 2 === 0) {
+      // The engines and the rail change how a ship goes, a step at a time as the server flies them;
+      // the control itself never does.
+      const going = { ...client.ship.velocity };
+      const rode = client.ship.contourLocked;
       client.ship.toggleContourLock();
+      expect(client.ship.velocity).toEqual(going);
+      taken += client.ship.contourLocked ? 1 : 0;
+      dropped += rode ? 1 : 0;
     }
     return cruise(heading);
   });
 
+  expect(taken).toBeGreaterThan(0);
+  expect(dropped).toBeGreaterThan(0);
   expect(fragmentsIn(latestFrame(scout)).length).toBeGreaterThan(0);
   expect(client.diagnostics.report().localContacts).toBeGreaterThan(1);
   expect(actor(latestFrame(scout), scout.id).health).toBeGreaterThan(0);
@@ -1102,7 +1113,7 @@ test('A pilot parked beside a rock a crewmate shatters is never hit by a piece f
       scene: {
         pilots: [
           { name: 'Parked', kit: 'scout', at: FIELD },
-          { name: 'Shooter', kit: 'scout', at: { x: rock.x - 40, y: rock.y + 140 } },
+          { name: 'Shooter', kit: 'scout', at: { x: rock.x - 40, y: rock.y + 148 } },
         ],
         rocks: [{ id: 'rock', material: 'ice', size, at: rock }],
         joinProtection: false,
@@ -1113,6 +1124,8 @@ test('A pilot parked beside a rock a crewmate shatters is never hit by a piece f
     const drawn = new PredictedAgainstServer(parked, client, pieces);
     await flyTogether(world, [client], 20, () => hold);
     const { health } = actor(latestFrame(parked), parked.id);
+    // The first step the trouble holds up is flown for the tick after this one.
+    const heldAfter = Math.round(client.clock.predictionTick());
     if (trouble === 'page hangs') {
       client.labour(55);
     } else {
@@ -1131,6 +1144,14 @@ test('A pilot parked beside a rock a crewmate shatters is never hit by a piece f
       fragmentsIn(latestFrame(parked)).map((piece) => piece.id),
       trouble
     ).toEqual(pieces);
+    // The rock broke at the right moment for the trouble to matter: on the tick that first held-up
+    // step was flown for, the third piece, run back past the break, is still flying into the ship.
+    const { tick } = latestFrame(parked);
+    const away = structuredClone(rockIn(latestFrame(parked), 'fragment-2'));
+    driftRock(away, heldAfter + 1 - tick);
+    expect(gap(away.position, FIELD), trouble).toBeLessThan(hullRadiusForKit('scout') + away.size);
+    expect(away.position.x, trouble).toBeGreaterThan(FIELD.x);
+    expect(away.velocity.x, trouble).toBeLessThan(0);
     const { localContacts, kicks } = client.diagnostics.report();
     expect({ localContacts, kicks }, trouble).toEqual({ localContacts: 0, kicks: 0 });
     expect(actor(latestFrame(parked), parked.id).health, trouble).toBe(health);

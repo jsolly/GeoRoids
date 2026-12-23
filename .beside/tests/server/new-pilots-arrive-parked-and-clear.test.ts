@@ -1,0 +1,96 @@
+/* @vitest-environment node */
+import { expect, test } from 'vitest';
+import { TOWN_SPAWN_RADIUS } from '../../shared/furnaces';
+import { GAME_TICK_MS } from '../../shared/gameClock';
+import { createGuestKey, createPageSessionId } from '../../shared/pilotResume';
+import { PLAYER_MOTION } from '../../shared/playerMotion';
+import { hullRadiusForKit } from '../../shared/shipKits';
+import { testWorld } from './server.helpers';
+
+/** Far from Town Square's rocks, on open floor. */
+const AT = { x: 3000, y: -3000 };
+/** A boulder drifting straight at the pilot, which stands on them after 30 frames. */
+const BOULDER = {
+  id: 'boulder',
+  material: 'metal',
+  size: 40,
+  at: { x: AT.x - 180, y: AT.y },
+  velocity: { x: 6, y: 0 },
+} as const;
+const BOULDER_FRAMES = 30;
+/** Frames until the world frees a dropped pilot's place, so they come back as a new arrival. */
+const GRACE_FRAMES = Math.ceil(PLAYER_MOTION.reconnectGraceMs / GAME_TICK_MS) + 1;
+
+test('A pilot whose page has sent nothing since it joined or rejoined is parked and unhurt as boulders drift into them', async () => {
+  const key = createGuestKey();
+  const world = await testWorld({
+    seed: 71,
+    scene: {
+      pilots: [{ name: 'Vera', kit: 'scout', key, page: createPageSessionId(), at: AT }],
+      rocks: [BOULDER],
+      joinProtection: false,
+    },
+  });
+  const vera = world.pilot('Vera');
+  const ship = async (pilot: typeof vera) =>
+    (await pilot.frame()).state.entities.find((entity) => entity.id === pilot.id);
+
+  await world.step(BOULDER_FRAMES);
+  expect(await ship(vera)).toMatchObject({ health: 100, position: AT });
+
+  await vera.drop();
+  await world.left(vera);
+  await world.step(GRACE_FRAMES);
+  const back = await world.join('Vera', 'scout', key, createPageSessionId());
+  expect(back.id).toBe(vera.id);
+  world.engine.updatePlayer(back.id, { spawnProtectionTimer: 0 });
+  const returned = await ship(back);
+  expect(returned?.health).toBe(100);
+  const { x, y } = returned?.position ?? AT;
+  world.addRock({ ...BOULDER, id: 'second-boulder', at: { x: x - 180, y } });
+  await world.step(BOULDER_FRAMES);
+  expect(await ship(back)).toMatchObject({ health: 100, position: { x, y } });
+});
+
+test('Four pilots whose pages ask for the same spot, where a boulder lies, all arrive clear of it and of each other', async () => {
+  const spot = { x: TOWN_SPAWN_RADIUS, y: 0 };
+  const world = await testWorld({
+    seed: 71,
+    scene: {
+      pilots: [{ name: 'Vera', kit: 'scout', at: AT }],
+      rocks: [{ id: 'boulder', material: 'metal', size: 40, at: spot }],
+    },
+  });
+  const arrived: Array<Awaited<ReturnType<typeof world.join>>> = [];
+  for (const [name, kit] of [
+    ['Ada', 'scout'],
+    ['Bo', 'hauler'],
+    ['Cy', 'scout'],
+    ['Di', 'hauler'],
+  ] as const) {
+    arrived.push(await world.join(name, kit, createGuestKey(), createPageSessionId(), spot));
+  }
+
+  const { state } = await (arrived[0] ?? world.pilot('Vera')).frame();
+  const crew = new Set(arrived.map((pilot) => pilot.id));
+  const bodies = [
+    ...state.entities
+      .filter((entity) => crew.has(entity.id))
+      .map(({ id, position, kitId }) => ({ id, position, radius: hullRadiusForKit(kitId) })),
+    ...state.asteroids.map(({ id, position, size }) => ({ id, position, radius: size })),
+  ];
+  expect(bodies.map((body) => body.id)).toEqual(expect.arrayContaining([...crew, 'boulder']));
+  const touching = bodies.flatMap((ship, index) =>
+    crew.has(ship.id)
+      ? bodies
+          .slice(index + 1)
+          .filter(
+            (other) =>
+              Math.hypot(ship.position.x - other.position.x, ship.position.y - other.position.y) <=
+              ship.radius + other.radius
+          )
+          .map((other) => `${ship.id} touches ${other.id}`)
+      : []
+  );
+  expect(touching).toEqual([]);
+});

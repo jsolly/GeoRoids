@@ -1,35 +1,15 @@
 {
-  "kind": "play",
+  "kind": "run",
   "jobs": [
     {
-      "id": "play",
+      "id": "command",
       "runner": "macos-15",
-      "minutes": 30
+      "minutes": 60
     }
   ],
-  "port": 4470,
-  "stackArgs": [],
-  "command": "'bash' 'ab.sh' 'desktop' '6' 'alone'",
-  "askedAt": 1798069579028,
-  "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/speed-draw/live",
-    "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/speed-draw/live"
-    ],
-    "links": [
-      [
-        "/home/user/wt-speed-draw",
-        "."
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ]
-    ]
-  },
-  "target": "7128248abb85f70039063936dd1a6e7be6d924c2"
+  "collect": "times",
+  "command": "node \"$HARNESS_DIR/frame-times.mjs\" --new . --old \"$BESIDE_DIR\" --out times",
+  "askedAt": 1798069728066,
+  "target": "f41b031025c80a01fc0875931da956d1b6c055b2",
+  "beside": "f41b031025c80a01fc0875931da956d1b6c055b2"
 }

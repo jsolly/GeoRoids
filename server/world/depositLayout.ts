@@ -94,6 +94,21 @@ function outline(material: AsteroidMaterial, random: RNGService): number[] {
   );
 }
 
+/**
+ * A drift that never crosses the clear ground round the launch point: a rock near it whose
+ * straight path would enter that ground heads the other way instead.
+ */
+function driftClearOfLaunch(position: Position, velocity: Position, clear: number): Position {
+  const inward = position.x * velocity.x + position.y * velocity.y;
+  const speed = Math.hypot(velocity.x, velocity.y);
+  const passes = Math.abs(position.x * velocity.y - position.y * velocity.x) / speed;
+  return inward < 0 &&
+    passes < clear &&
+    Math.hypot(position.x, position.y) < DEPOSIT_FIELD.LAUNCH_CALM_OUTER
+    ? { x: -velocity.x, y: -velocity.y }
+    : velocity;
+}
+
 /** Keep intact pinball pockets off sector edges. */
 function placeReflectiveClusters(rocks: AsteroidData[], x: number, y: number): void {
   const groups = new Map<string, AsteroidData[]>();
@@ -270,7 +285,11 @@ export function sectorDeposits(seed: number, x: number, y: number): AsteroidData
       position,
       velocity: stationary
         ? { x: 0, y: 0 }
-        : { x: Math.cos(direction) * speed, y: Math.sin(direction) * speed },
+        : driftClearOfLaunch(
+            position,
+            { x: Math.cos(direction) * speed, y: Math.sin(direction) * speed },
+            clear
+          ),
       size,
       material,
       health,

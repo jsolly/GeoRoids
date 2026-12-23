@@ -8,7 +8,11 @@ let arguments = CommandLine.arguments.dropFirst().compactMap { Int($0) }
 if arguments.count == 2 {
   guard let mode = modes.first(where: { $0.width == arguments[0] && $0.height == arguments[1] })
   else { fatalError("no such size") }
-  print("set:", CGDisplaySetDisplayMode(display, mode, nil) == .success)
+  // For the whole session: the simpler CGDisplaySetDisplayMode is undone when this program ends.
+  var change: CGDisplayConfigRef?
+  CGBeginDisplayConfiguration(&change)
+  CGConfigureDisplayWithDisplayMode(change, display, mode, nil)
+  print("set:", CGCompleteDisplayConfiguration(change, .forSession) == .success)
 }
 let now = CGDisplayCopyDisplayMode(display)
 print("now: \(now?.width ?? 0)x\(now?.height ?? 0) at \(now?.refreshRate ?? 0)")

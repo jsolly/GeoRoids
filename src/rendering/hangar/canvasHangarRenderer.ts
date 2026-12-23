@@ -10,8 +10,8 @@ import type { Rgb } from '../scene/shading';
 import type { StageSet } from './glHangarRenderer';
 import type { HangarLook } from './hangarFloor';
 import type { StagePart } from './hangarModel';
-import { type HangarFrame, projectWorldPoint, type StageGlow } from './hangarStage';
-import { HERO_LIGHT, OPEN_MOOD } from './hero/heroLight';
+import { type HangarFrame, projectWorldPoint, type StageGlow, stillShade } from './hangarStage';
+import { HERO_LIGHT } from './hero/heroLight';
 import { HeroRaster, type RasterPose } from './hero/heroRaster';
 import { type OcclusionGrid, occlusionGrid } from './hero/occlusion';
 import type { Vec3 } from './hero/solid';
@@ -129,13 +129,7 @@ export class CanvasHangarRenderer {
     const ctx = this.ctx;
     const [cy, sy] = [Math.cos(view.yaw), Math.sin(view.yaw)];
     const deck = { spacing, ringRadius: frame.ring.radius, ringStrength: frame.ring.strength };
-    const shared = {
-      key: frame.key,
-      identity: this.look.identity,
-      glow: this.look.glow,
-      deck,
-      mood: OPEN_MOOD,
-    };
+    const shared = { key: frame.key, identity: this.look.identity, glow: this.look.glow, deck };
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
     ctx.imageSmoothingQuality = 'high';
@@ -165,7 +159,7 @@ export class CanvasHangarRenderer {
             poses: [STILL],
             casters: 0,
             whole: null,
-            view,
+            view: { ...view, yaw: 0, normalToShade: stillShade(view) },
             fog: true,
           },
           pixels,

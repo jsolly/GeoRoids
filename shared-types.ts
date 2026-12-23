@@ -488,6 +488,8 @@ export interface ImpactEvent {
   kinds: [ImpactBodyKind, ImpactBodyKind];
   /** Towed cargo struck hard enough to shatter itself and what it hit: the big one. */
   smash?: true;
+  /** A meteor burst on a hull: the second body is the meteor, which is gone. */
+  meteor?: true;
 }
 
 /** A surge rock broke; nearby pilots draw its ring from these shared values. */
@@ -826,13 +828,19 @@ export interface HazardPhase {
   startsAt: number;
   endsAt: number;
 }
+export interface MeteorState {
+  id: string;
+  position: Position;
+  velocity: Velocity;
+}
 export interface CampaignSnapshot {
   supplies: { id: string; value: number }[];
   hives: (Extract<CooperativeRecord, { kind: 'hive' }> & { shieldOpen: boolean })[];
   commissioned: string[];
   cleared: string[];
   hazard: HazardPhase;
-  meteors: { id: string; position: Position }[];
+  /** Falling rocks near this pilot; `velocity` is world units per 60 Hz tick and never changes. */
+  meteors: MeteorState[];
 }
 /** Explicit JSON values crossing the debug-report boundary. */
 export type DebugJsonValue =

@@ -13,8 +13,8 @@ import type { AsteroidMaterial } from '../../../shared-types';
 import { glslFloat, glslVec3, hexToRgb, type Rgb } from './shading';
 
 /** Row value of a rock's mineral; `plain` is a rock with no material. */
-export const ROCK_MINERAL = { plain: 0, ice: 1, metal: 2, rubble: 3, crystal: 4 } as const;
-export type RockMineralId = (typeof ROCK_MINERAL)[keyof typeof ROCK_MINERAL];
+const ROCK_MINERAL = { plain: 0, ice: 1, metal: 2, rubble: 3, crystal: 4 } as const;
+type RockMineralId = (typeof ROCK_MINERAL)[keyof typeof ROCK_MINERAL];
 
 /**
  * The raised form, in rock-local units (outline peak = 1). Facets rise in three

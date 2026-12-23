@@ -127,7 +127,8 @@ function cockpit(s: Solid): void {
   s.pipe(
     line.map(([x, , , z1]) => [x, 0, z1 + 0.003] as Vec3),
     0.006,
-    steel
+    steel,
+    6
   );
   for (const y of [-1, 1]) {
     s.pipe(
@@ -135,7 +136,8 @@ function cockpit(s: Solid): void {
         .slice(0, 5)
         .map(([x, half, z0, z1]) => [x, y * half * 0.72, z0 + (z1 - z0) * 0.7] as Vec3),
       0.004,
-      steel
+      steel,
+      5
     );
   }
   // The instrument glow at the front of the tub.
@@ -196,7 +198,7 @@ export function landingLeg(s: Solid, root: Vec3, foot: Vec2, floor: number, scal
   );
 }
 
-export function scoutCore(s: Solid): void {
+export function scoutCore(s: Solid, floor: number): void {
   // The chassis everything bolts to, and the keel tray under it.
   s.skin(
     [
@@ -416,10 +418,6 @@ export function scoutCore(s: Solid): void {
     (band) => (band < 3 ? steel : rubber),
     { sides: 14, caps: [mech, rubber], squash: 0.84 }
   );
-}
-
-/** The Scout's three legs, down on the deck at `floor`. */
-export function scoutGear(s: Solid, floor: number): void {
   landingLeg(s, [0.42, 0, -0.045], [0.46, 0], floor, 0.9);
   s.pair(() => landingLeg(s, [-0.34, 0.1, -0.07], [-0.38, 0.2], floor));
 }

@@ -2,7 +2,6 @@ import { sanitizeDebugDiagnostics } from '../../shared/debugReports';
 import { sameLoadout } from '../../shared/loadout';
 import { sanitizePlayerName } from '../../shared/player';
 import { boundedDiagnosticError } from '../../shared/stateDiagnostics';
-import type { ShipKitId } from '../../shared-types';
 import { activateAudio, disposeAudioRuntime, setSound } from '../audio/audioRuntime';
 import { mountMenuSounds } from '../audio/menuSounds';
 import { cancelLaunchMusic, disposeMusic, mountMusic, playStinger, setMusic } from '../audio/music';
@@ -11,10 +10,10 @@ import { stopShipLoops } from '../audio/shipLoops';
 import { playCue } from '../audio/soundEngine';
 import {
   cameraMotionAllowed,
+  motionIsOn,
   musicIsOn,
   setMotionPreference,
   soundIsOn,
-  systemReducesMotion,
 } from '../constants/user-preferences';
 import { EventLoop } from '../core/eventLoop';
 import { GameController } from '../core/gameController';
@@ -44,7 +43,7 @@ import {
 } from '../ui/fieldHint';
 import type { FurnaceSite, FurnaceTravelView } from '../ui/furnaceTravelMap';
 import { mountNetworkStatus, readNetworkStatus, subscribeNetworkStatus } from '../ui/networkStatus';
-import { isPlayViewOn, launchFlying, resetPlayView, setLaunchArrival } from '../ui/uiUtils';
+import { isPlayViewOn, resetPlayView, setLaunchArrival } from '../ui/uiUtils';
 import { mountUniverseMap, type UniverseMapController } from '../ui/universeMap';
 import { shouldUseTouchControls } from '../ui/viewportChrome';
 import { installGlobalErrorLogging } from '../utils/globalErrorLogging';
@@ -69,7 +68,6 @@ import {
   openGameOverlay,
   subscribeGameOverlay,
 } from './overlayState';
-import { watchPilotsOnline } from './pilotsOnline';
 import { createPresentation, type PresentationSubscription } from './presentation';
 import { preferredOrStockLoadout } from './shipLoadout';
 import { getSelectedShipKitId, setSelectedShipKitId } from './shipSelection';
@@ -102,7 +100,7 @@ interface GameRuntimeHosts {
 let activeRuntime: (() => void) | undefined;
 
 /** How long the HUD takes to arrive with the launch's landing (`index.css`, `body[data-launch]`). */
-const HUD_ARRIVAL_MS = 1500;
+const HUD_ARRIVAL_MS = 600;
 
 /** Where play draws the local pilot, for the title launch to land on; null before it exists. */
 function readLaunchArrival(): StageArrival | null {
@@ -195,14 +193,8 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
       cameraMotionAllowed()
     );
     cleanup.push(() => titleStage.dispose());
-    // The ship cards show each hull as it is fitted, lit as the stage lights it.
-    let portraits: Readonly<Partial<Record<ShipKitId, string>>> = Object.freeze({});
-    const paintPortraits = () =>
-      titleStage.portraits((kit, url) => {
-        portraits = Object.freeze({ ...portraits, [kit]: url });
-        notifyPresentation();
-      });
-    paintPortraits();
+    // The ship cards show each hull as it is fitted, lit by the stage's own meshes and shading.
+    let portraits = Object.freeze(titleStage.portraits());
     let portrayed = preferredOrStockLoadout();
     /** Put a refit made since on the title's ships and cards, before the title shows again. */
     const refitTitle = () => {
@@ -210,7 +202,7 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
       if (!sameLoadout(portrayed, loadout)) {
         portrayed = loadout;
         titleStage.refit(loadout);
-        paintPortraits();
+        portraits = Object.freeze(titleStage.portraits());
       }
     };
     cleanup.push(() => canvasManager.destroy());
@@ -224,7 +216,6 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
     let joining = false;
     let joinError: string | null = null;
     let failureNotice: string | null = null;
-    let pilotsOnline: number | null = null;
 
     const debug = createDebugPresentation(() => notifyPresentation());
     cleanup.push(() => debug.dispose());
@@ -284,12 +275,10 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
             sound: soundIsOn(),
             music: musicIsOn(),
             haptics: hapticsPreferenceOn(),
-            motion: cameraMotionAllowed(),
-            motionAvailable: !systemReducesMotion(),
+            motion: motionIsOn(),
             hapticsAvailable: hapticsApiAvailable(),
           }),
           portraits,
-          pilotsOnline,
         }),
         inPlay: isPlayViewOn(),
         crew: readCrewRescue(),
@@ -304,8 +293,7 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
         townStore,
         townTravel: townStore?.mode === 'travel' ? projectTravel() : null,
         debug: debug.read(isPlayViewOn()),
-        // A message waits for the launch to land: nothing covers the flight in.
-        network: joining || launchFlying() ? null : readNetworkStatus(),
+        network: readNetworkStatus(),
         hints: isPlayViewOn() ? readFieldHints() : Object.freeze([]),
         controls: Object.freeze({
           ...controls,
@@ -327,16 +315,6 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
       }
     };
     cleanup.push(() => presentation.dispose());
-    cleanup.push(
-      watchPilotsOnline(
-        () => !(isPlayViewOn() || joining),
-        (pilots) => {
-          pilotsOnline = pilots;
-          titleStage.setCrew(pilots !== null && pilots > 0);
-          notifyPresentation();
-        }
-      )
-    );
     cleanup.push(
       subscribeNetworkStatus(notifyPresentation),
       subscribeFieldHints(notifyPresentation)
@@ -375,9 +353,8 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
         setLaunchArrival('flying');
         titleStage.arrive(readLaunchArrival, {
           steer: (view) => canvasManager.setLaunchView(view),
-          landed: (flown) => {
+          landed: () => {
             setLaunchArrival('landed');
-            presentation.transition();
             // The HUD's arrival transition runs once; later chrome changes take their own.
             window.setTimeout(() => {
               if (document.body.dataset['launch'] === 'landed') {
@@ -385,9 +362,6 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
               }
             }, HUD_ARRIVAL_MS);
             noteLanding();
-            if (flown) {
-              playCue('launch-landing');
-            }
           },
         });
       },

@@ -8,6 +8,7 @@ import {
   ROCK_SEPARATION,
 } from '../../../shared/physics/body';
 import { emptyContactResult, resolveContact } from '../../../shared/physics/contact';
+import { rockThereAt } from '../../../shared/physics/fragments';
 import { driftRock, stepRockMotion } from '../../../shared/physics/rockStep';
 import {
   resolvePoseContact,
@@ -176,10 +177,18 @@ function noteCoasted(track: RockTrack): void {
   track.coasted.push(position.x, position.y, velocity.x, velocity.y, angle, angularVelocity);
 }
 
-/** Whether a predicted rock takes part in rock-on-rock contact (`AsteroidManager.collideAwake`). */
-function collides(track: RockTrack, which: 'body' | 'forward', cargo: string | null): boolean {
+/** Whether a predicted rock takes part in rock-on-rock contact on `tick` (`AsteroidManager.collideAwake`). */
+function collides(
+  track: RockTrack,
+  which: 'body' | 'forward',
+  cargo: string | null,
+  tick: number
+): boolean {
   return (
-    track.roid.health > 0 && track.roid.id !== cargo && track[which].boost?.phase !== 'burning'
+    track.roid.health > 0 &&
+    track.roid.id !== cargo &&
+    track[which].boost?.phase !== 'burning' &&
+    rockThereAt(track.roid, tick)
   );
 }
 
@@ -587,6 +596,11 @@ export class RockMotion {
     return this.predictedRocks;
   }
 
+  /** Whether `roid` is there to be met on the tick the local hull flies `frames` from now. */
+  isThere(roid: Roid, frames = 0): boolean {
+    return rockThereAt(roid, this.predictionTick + frames);
+  }
+
   /**
    * The server tick rock `id` is drawn at this frame: the prediction tick for a predicted
    * rock and the interpolation tick for the rest, each off by the rock's shift while it runs
@@ -650,7 +664,7 @@ export class RockMotion {
       stepRockMotion(body, track.roid.r, worldFurnaces);
       body.angle = wrapAngle(body.angle + body.angularVelocity);
     }
-    this.collide(predicted, predicted.length, 'body', hull);
+    this.collide(predicted, 'body', hull, predictionTick);
     for (const track of predicted) {
       this.writeDrawn(track);
     }
@@ -860,7 +874,7 @@ export class RockMotion {
         track.forwardTick = tick;
         moving.push(track);
       }
-      this.collide(moving, moving.length, 'forward', hull);
+      this.collide(moving, 'forward', hull, tick);
       for (const track of moving) {
         this.meetPoses(track, hull, tick);
       }
@@ -944,7 +958,13 @@ export class RockMotion {
     rewind: number
   ): void {
     const roid = track.roid;
-    if (!hull || !this.poses.rammed(sequence) || roid.health <= 0 || !rockTakesRam(hull, roid)) {
+    if (
+      !hull ||
+      !this.poses.rammed(sequence) ||
+      roid.health <= 0 ||
+      !rockThereAt(roid, this.poses.tick(sequence)) ||
+      !rockTakesRam(hull, roid)
+    ) {
       return;
     }
     this.poses.read(sequence, this.replayPose, this.replayIncoming);
@@ -956,7 +976,7 @@ export class RockMotion {
         this.contactA,
         this.replayPose,
         this.replayIncoming,
-        hull.kitId,
+        hull,
         rock,
         this.poses.bounced(sequence, roid.id),
         this.contact
@@ -970,28 +990,29 @@ export class RockMotion {
   }
 
   /**
-   * Rock-on-rock contact between the first `count` predicted rocks, with the
-   * shared core and separation the server's belt pass uses
+   * Rock-on-rock contact between predicted rocks on `tick`, with the shared
+   * core and separation the server's belt pass uses
    * (`AsteroidManager.collideAwake`): a burning rock and the local hull's
    * towed cargo sit it out there too. `which` picks the simulated bodies or
    * the ones being carried forward.
    */
   private collide(
     tracks: readonly RockTrack[],
-    count: number,
     which: 'body' | 'forward',
-    hull: PredictingHull | undefined
+    hull: PredictingHull | undefined,
+    tick: number
   ): void {
+    const count = tracks.length;
     const cargo = hull && isTowCableUtility(hull) ? hull.harpoonTargetId : null;
     for (let i = 0; i < count; i++) {
       const first = tracks[i];
-      if (!first || !collides(first, which, cargo)) {
+      if (!first || !collides(first, which, cargo, tick)) {
         continue;
       }
       const a = first[which];
       for (let j = i + 1; j < count; j++) {
         const second = tracks[j];
-        if (!second || !collides(second, which, cargo)) {
+        if (!second || !collides(second, which, cargo, tick)) {
           continue;
         }
         const b = second[which];

@@ -1,39 +1,16 @@
 {
-  "kind": "play",
+  "kind": "run",
   "jobs": [
     {
-      "id": "play",
+      "id": "command-desktop",
+      "case": "desktop",
       "runner": "macos-15",
-      "minutes": 25
+      "minutes": 55
     }
   ],
-  "port": 4570,
-  "stackArgs": [
-    "--netem",
-    "--delay",
-    "150",
-    "--loss",
-    "0.02"
-  ],
-  "command": "'bash' 'run.sh'",
-  "askedAt": 1798066122696,
-  "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/join-r5-rules2/play2",
-    "folders": [],
-    "links": [
-      [
-        "/home/user/wt-join-r5",
-        "."
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ]
-    ]
-  },
+  "stack": false,
+  "stackArgs": [],
+  "collect": "pout",
+  "command": "BASE_SHA=937f940b1930905bd9ec30ec35d0f3e433732356 bash .gauntlet/aaa-2-5d/harness/abbench.sh",
   "target": "28202d244b203fb1d69cd614804f37f46a8e9ec3"
 }

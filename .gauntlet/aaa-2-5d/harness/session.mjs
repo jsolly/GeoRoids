@@ -170,7 +170,6 @@ export class Session {
       rocks: scene.rocks ?? [],
       ...(scene.joinProtection === false ? { joinProtection: false } : {}),
       ...(scene.holdField === true ? { holdField: true } : {}),
-      ...(scene.cargo ? { cargo: { [this.observer.name]: scene.cargo } } : {}),
       ...(scene.satellite === true ? { satelliteFor: this.observer.name } : {}),
     });
     const post = () =>
@@ -330,11 +329,6 @@ export class Session {
         if (state && mode === 'hold') {
           lastShot = await this.holdAndFire(pilot, state, index, lastShot);
           await sleep(110);
-          continue;
-        }
-        if (state && mode === 'carve') {
-          lastShot = await pilot.carve(this.wingmanMode.carve, lastShot);
-          await sleep(16);
           continue;
         }
         const leader = state?.players.find((player) => player.name === this.options.observerName);

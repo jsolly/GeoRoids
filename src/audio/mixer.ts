@@ -6,7 +6,7 @@
  *   score stems ─ layers ─ music ─ breath ─ lows ─ side-chain ─ carve ┤
  *   stingers ─────────────────────── accents ──────────────────┴─ muffle ─┐
  *   the pilot's own hull hits ─ focus ─ bite ─────────────────────────────┤
- *   interface clicks ───────── ui ────────────────────────────────────────┴─ master ─ weight ─ limiter ─ trim ─ true-peak clip ─ speakers
+ *   interface clicks ───────── ui ────────────────────────────────────────┴─ master ─ weight ─ width ─ limiter ─ trim ─ true-peak clip ─ speakers
  *
  * On phones and tablets `weight` also feeds `limiter` through a bass
  * harmonics path (see `SPEAKER_SPLIT_HZ`) and the effects' `bite` lifts
@@ -113,6 +113,14 @@ const SIDECHAIN_SMOOTH_HZ = 3;
 /** The sub-bass shelf on the whole mix. */
 const WEIGHT_HZ = 90;
 const WEIGHT_DB = 4;
+/**
+ * Stereo width: everything over `WIDTH_HZ` that differs between the two
+ * channels (panned events, pads, debris, whooshes) is raised by this share, so
+ * the mix spreads round the pilot while the kick, the subs and whatever plays
+ * in the middle stay exactly as they were.
+ */
+const WIDTH_HZ = 220;
+const WIDTH = 0.35;
 /**
  * Phone and tablet speakers roll off under about 150 Hz, so an impact's sub
  * drop and the score's kick would vanish on them. On a coarse-pointer device
@@ -355,6 +363,35 @@ function speakerHarmonics(context: AudioContext, from: AudioNode, to: AudioNode)
   return chain;
 }
 
+/** The width stage (see `WIDTH`): `from` arrives at `to` with its side signal lifted above `WIDTH_HZ`. */
+function widen(context: AudioContext, from: AudioNode, to: AudioNode): AudioNode[] {
+  const split = context.createChannelSplitter(2);
+  const right = context.createGain();
+  right.gain.value = -1;
+  const side = context.createBiquadFilter();
+  side.type = 'highpass';
+  side.frequency.value = WIDTH_HZ;
+  // Mono (left minus right), so its one channel feeds both sides of the merger.
+  side.channelCount = 1;
+  side.channelCountMode = 'explicit';
+  const left = context.createGain();
+  left.gain.value = WIDTH / 2;
+  const opposite = context.createGain();
+  opposite.gain.value = -WIDTH / 2;
+  const merge = context.createChannelMerger(2);
+  from.connect(to);
+  from.connect(split);
+  split.connect(side, 0);
+  split.connect(right, 1);
+  right.connect(side);
+  side.connect(left);
+  side.connect(opposite);
+  left.connect(merge, 0, 0);
+  opposite.connect(merge, 0, 1);
+  merge.connect(to);
+  return [split, right, side, left, opposite, merge];
+}
+
 function carve(context: AudioContext, depthDb: number): BiquadFilterNode {
   const filter = context.createBiquadFilter();
   filter.type = 'peaking';
@@ -383,7 +420,7 @@ export function createMixer(context: AudioContext): Mixer {
   weight.frequency.value = WEIGHT_HZ;
   weight.gain.value = WEIGHT_DB;
   master.connect(weight);
-  weight.connect(limiter);
+  const width = widen(context, weight, limiter);
   const speaker = hasSmallSpeakers() ? speakerHarmonics(context, weight, limiter) : [];
   limiter.connect(trim);
   trim.connect(clip);
@@ -493,6 +530,7 @@ export function createMixer(context: AudioContext): Mixer {
     focusBite,
     ...breath,
     ...keyed,
+    ...width,
     ...speaker,
   ];
   return {

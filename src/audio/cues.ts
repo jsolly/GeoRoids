@@ -105,7 +105,7 @@ export type CueSpec = (
 const LOUDNESS_LADDER = {
   smash: { gainDb: -13, duck: [14, 0.5], reach: 3, priority: 9 },
   delivery: { gainDb: -16, duck: [10, 0.4], reach: 3, priority: 8 },
-  break: { gainDb: -14.5, duck: [10, 0.2], reach: 1.8, priority: 7 },
+  break: { gainDb: -15, duck: [10, 0.2], reach: 1.8, priority: 7 },
   damage: { gainDb: -16, duck: [9, 0.25], reach: 1, priority: 6 },
   attach: { gainDb: -16, reach: 1.2, priority: 4 },
   chip: { gainDb: -19.5, reach: 1, priority: 3 },
@@ -419,7 +419,7 @@ export const CUES = {
   'contour-lock': {
     ...base,
     asset: 'contour-lock',
-    gainDb: -15,
+    gainDb: -18,
     voices: 2,
     pitchJitter: 0,
     priority: 4,
@@ -427,7 +427,7 @@ export const CUES = {
   'contour-release': {
     ...base,
     asset: 'contour-release',
-    gainDb: -18,
+    gainDb: -20,
     voices: 2,
     pitchJitter: 0,
     priority: 3,

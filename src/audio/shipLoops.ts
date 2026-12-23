@@ -335,7 +335,8 @@ function updateFlightAir(speed: number | null, turn: number): void {
 
 /** A bank this hard (share of a full-rate turn), at this share of top speed, throws a whoosh. */
 const BANK_TURN = 0.7;
-const BANK_REARM = 0.25;
+/** Under the turn a hull holds flying a steady curve, so a circling pilot's next hard bank is heard. */
+const BANK_REARM = 0.45;
 const BANK_MIN_SPEED = 0.3;
 /** World units beside the hull, toward the turn, that the whoosh is placed at. */
 const BANK_SIDE = 160;
@@ -704,13 +705,13 @@ function updateEngineSound(state: EngineState): void {
   const labour = state.load * (0.5 + 0.5 * push);
   const grip = state.gripping ? 1 : 0;
   const level =
-    (0.024 + 0.04 * speed + 0.04 * push + 0.09 * state.turn + 0.018 * grip + 0.09 * surge) *
+    (0.016 + 0.036 * speed + 0.048 * push + 0.13 * state.turn + 0.018 * grip + 0.15 * surge) *
     (1 - 0.35 * labour);
   const rate =
-    (0.72 + 0.3 * speed + 0.1 * push + 0.18 * state.turn + 0.05 * grip + 0.1 * surge) *
+    (0.66 + 0.3 * speed + 0.16 * push + 0.24 * state.turn + 0.05 * grip + 0.15 * surge) *
     (1 - 0.16 * labour);
   const cutoff =
-    650 + 2400 * speed + 1800 * push + 2200 * state.turn + 2600 * surge + 1400 * labour;
+    450 + 2400 * speed + 2000 * push + 3200 * state.turn + 4500 * surge + 1400 * labour;
   if (
     differs(level, engineTargets.level) ||
     differs(rate, engineTargets.rate) ||

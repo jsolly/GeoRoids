@@ -89,7 +89,7 @@ duck, reach and priority from one rung of `LOUDNESS_LADDER`, loudest first:
 | --- | --- | --- | --- | --- |
 | `smash` | `tow-smash` | -13 dB, over hotter layers and with no level jitter | 14 dB for 0.5 s | 3x, so it is barely quieter at the edge of the screen |
 | `delivery` | `furnace-swallow` (`furnace-reward` -20 dB, as the payout lands) | -16 dB | 10 dB for 0.4 s | 3x |
-| `break` | `rock-break` (a rock someone else broke 3.5 dB down) | -14.5 dB | 10 dB for 0.2 s | 1.8x |
+| `break` | `rock-break` (a rock someone else broke 3.5 dB down) | -15 dB | 10 dB for 0.2 s | 1.8x |
 | `damage` | `hull-damage`, `ship-death` | -16 dB | 9 dB for 0.25 s (death 9 dB for 0.8 s) | local |
 | `attach` | `tow-latch` (`tow-twang` -18, `tow-snap` -17, `tow-launch` -20, `tow-release` -22) | -16 dB | none | 1.2x |
 | `chip` | `mining-hit` | -19.5 dB | none | 1x |
@@ -215,9 +215,9 @@ budgeted; wire them by calling `playCue` or `playStinger` from the owning event.
 | Riding a contour rail | loop | `contour-hum`, a magnetic hum on the rail's chord shimmering eight times a second with sparse electric ticks, for as long as the lock holds, rising in pitch and brightness with speed |
 | Boost Coupling ignition | `boost` | Rocket ignition with a rising tail |
 | Scout scan | `scan` | Sweeping sonar ping |
-| Engine | loop | One loop per hull class: a pitched turbine on whole harmonics of the hull's note (Scout 110 Hz, Hauler 55 Hz), a plasma thrum pulsing six (Scout) or four (Hauler) times a second, over a trace of air and roar; level, pitch and brightness follow thrust and speed, lean up through a turn and dig in on a contour lock, and every new demand (throttle, turn, lock) makes it surge about 6 dB before it settles within a second, so the hands are always heard. It is a tonal line under the score's groove, never a bed of noise; a taut tow line drags it down (up to 16% lower and 4 dB quieter), so the cable's strain is the voice of a haul |
+| Engine | loop | One loop per hull class: a pitched turbine on whole harmonics of the hull's note (Scout 110 Hz, Hauler 55 Hz), a plasma thrum pulsing six (Scout) or four (Hauler) times a second, over a trace of air and roar; level, pitch and brightness follow thrust and speed, lean up through a turn and dig in on a contour lock, and every new demand (throttle, turn, lock) makes it surge about 8 dB before it settles within a second, and a brake drops it to a low, dull idle, so the hands are always heard. It is a tonal line under the score's groove, never a bed of noise; a taut tow line drags it down (up to 16% lower and 4 dB quieter), so the cable's strain is the voice of a haul |
 | Flight air | loop | `flight-air`, a wide two-band rush of air and a thin hiss: silent at rest, then a thread of it under the engine that rises with the square of the hull's speed and leans in through a turn |
-| Hard bank | `bank-whoosh` | Air folding over the hull: a band of noise sweeping up and back down, with a low push; 4 takes of different shapes (a flick, a long lean, a low heave, a bright slice). A turn past 70% of a full-rate turn (the nose's or the flight path's) at more than 30% of top speed throws one, placed 160 units off the side the hull turns toward, so it pans with the bank; it re-arms once the turn eases under 25%, at most one every 2.5 s, louder for a harder and faster turn, so a steady orbit is one whoosh and not a train |
+| Hard bank | `bank-whoosh` | Air folding over the hull: a band of noise sweeping up and back down, with a low push; 4 takes of different shapes (a flick, a long lean, a low heave, a bright slice). A turn past 70% of a full-rate turn (the nose's or the flight path's) at more than 30% of top speed throws one, placed 160 units off the side the hull turns toward, so it pans with the bank; it re-arms once the turn eases under 45% (a steady curve holds about 30%), at most one every 2.5 s, louder for a harder and faster turn, so a steady orbit is one whoosh and not a train |
 | Engine relight | `thrust-burst` | A chuff of burning gas, a low-mid thump and a hiss tailing into the running engine, when thrust returns after a brake held at least 0.22 s; 3 takes |
 | Rock skimming past | `pass-by` | Air torn by the pass, its band rising as the rock closes and falling as it recedes, a faint whistle gliding with it and a low push of air; 4 takes, each swelling for 0.3 s to its loudest; from the rock's motion relative to the hull the game predicts the nearest point of each pass and, when it lies within 420 units (rim to rim) at more than 25% of top speed, starts the take 0.3 s ahead of it at the rock, up to 14 dB quieter for a slow or distant pass, once per pass |
 | Wingmen | loop | The two loudest other pilots on screen play their hull's engine loop, well under the pilot's own, panned and dulled by distance |
@@ -276,7 +276,7 @@ world loops ───────── beds ─ carve ────────�
 world effects ─────── sfx ─ bite ─────────────────────────┤
 score stems ─ layers ─ music ─ breath ─ lows ─ side-chain ─ carve ┤
 stingers ──────────── accents ────────────────────────────┴─ muffle ─┐
-own hull hit ─────── focus ─ bite ───────────────────────────────────┼─ master ─ weight ─ limiter ─ trim ─ soft clip ─ speakers
+own hull hit ─────── focus ─ bite ───────────────────────────────────┼─ master ─ weight ─ width ─ limiter ─ trim ─ soft clip ─ speakers
 interface ─────────── ui ────────────────────────────────────────────┘
 ```
 
@@ -370,7 +370,11 @@ Two fixed tone stages set the mix's balance against the reference games'
 clips. `carve`, a broad dip at 320 Hz (Q 0.7; 8 dB on the world's loops, 4 dB
 on the score), keeps their low-mid hum out of the band where an impact's body
 speaks; `weight`, a 4 dB shelf under 90 Hz on the
-master, gives the whole mix its sub-bass floor ahead of the limiter.
+master, gives the whole mix its sub-bass floor ahead of the limiter. After it,
+`width` raises whatever differs between the two channels above 220 Hz by 35%:
+the side sits about 7 dB under the middle, inside the reference games' 3-10 dB,
+and nothing in the middle (the kick, the subs, a centred crack) changes, so the
+mix still folds down to one speaker cleanly.
 
 `src/audio/soundEngine.ts` plays each voice through its own gain, optional
 low-pass and stereo panner:

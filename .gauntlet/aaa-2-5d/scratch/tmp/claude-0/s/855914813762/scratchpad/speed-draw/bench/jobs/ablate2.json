@@ -1,4 +1,0 @@
-{"builds":["lead","base"],"cases":[
-{"label":"dense","frame":{"extra":60},"rounds":16,"count":3,"takes":[["lead","all"],["base","all"],["lead","noRocks"],["base","noRocks"],["lead","rock1look"],["lead","rockFlat"]]},
-{"label":"retina","dpr":2,"samples":0,"rounds":16,"count":2,"takes":[["lead","all"],["base","all"],["lead","noRocks"],["base","noRocks"],["lead","rock1look"],["lead","noFloor"]]}
-]}

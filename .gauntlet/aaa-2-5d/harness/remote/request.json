@@ -9,15 +9,13 @@
   ],
   "port": null,
   "stackArgs": [],
-  "command": "'node' 'run.mjs' 'ablate2'",
-  "askedAt": 1798065544942,
+  "command": "'node' 'run.mjs' 'ablate1'",
+  "askedAt": 1798065544921,
   "scratch": {
     "cwd": "/tmp/claude-0/s/855914813762/scratchpad/speed-draw/bench",
     "folders": [
       "/tmp/claude-0/s/855914813762/scratchpad/speed-draw/bench",
-      "/tmp/claude-0/s/855914813762/scratchpad/speed-draw/bench/jobs",
-      "/tmp/claude-0/s/855914813762/scratchpad/speed-draw/bench/out",
-      "/tmp/claude-0/s/855914813762/scratchpad/speed-draw/bench/out/s2"
+      "/tmp/claude-0/s/855914813762/scratchpad/speed-draw/bench/jobs"
     ],
     "links": [
       [

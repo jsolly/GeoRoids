@@ -1,0 +1,4 @@
+{"builds":["lead","base","rocks"],"cases":[
+{"label":"desk1","rounds":24,"count":4,"takes":[["lead","all"],["base","all"],["rocks","all"],["lead","noRocks"],["base","noRocks"],["lead","noRockShadow"],["lead","noLines"],["lead","noFloor"],["lead","noFloorLights"],["lead","noMesh"]]},
+{"label":"desk1rock","rounds":24,"count":4,"takes":[["lead","all"],["lead","noRocks"],["lead","rock1look"],["lead","rockFlat"],["lead","rockShapeOnly"],["lead","rockNoEdges"],["lead","rockNoChip"],["lead","rockNoNoise"]]}
+]}

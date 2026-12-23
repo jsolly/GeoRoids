@@ -144,20 +144,20 @@ float floorInk(vec2 p, inout vec3 color, float alpha) {
 }`;
 
 /**
- * The rim term's silhouette weight on the stage: the mesh's own outline weight, or a face
- * turned edge-on to the camera (`facing` is the light-frame normal's z), so a hero seen from
- * the side keeps its rim light along the silhouette the camera actually sees. `STAGE_RIM_GLSL`
- * is the same expression.
+ * The rim term's silhouette weight on a stage rock. Seen from the side (`fresnel` 1) the
+ * silhouette is whatever turns edge-on to the camera (`facing` is the light-frame normal's z);
+ * straight overhead (`fresnel` 0) it is the mesh's own outline, as in play. `STAGE_RIM_GLSL` is
+ * the same expression.
  */
 export function stageRimEdge(meshEdge: number, facing: number, fresnel: number): number {
   const turned = 1 - Math.max(facing, 0);
-  return Math.max(meshEdge, fresnel * turned * turned);
+  return meshEdge + (turned ** 3 - meshEdge) * fresnel;
 }
 
 export const STAGE_RIM_GLSL = `
 float stageRimEdge(float meshEdge, float facing, float fresnel) {
   float turned = 1.0 - max(facing, 0.0);
-  return max(meshEdge, fresnel * turned * turned);
+  return mix(meshEdge, turned * turned * turned, fresnel);
 }`;
 
 /** `u_ink` uniform values for `FLOOR_INK_GLSL`. */

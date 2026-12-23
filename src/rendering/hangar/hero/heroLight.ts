@@ -158,7 +158,7 @@ export const HERO_LIGHT = {
   paintPower: 1.55,
   chipColor: [0.62, 0.65, 0.68] as Rgb,
   /** Chips reach this far in from an edge at most, in hull radii. */
-  chipReach: 0.0075,
+  chipReach: 0.0095,
   /** Edges that meet the oncoming dust wear this many times further back. */
   leadingWear: 2.4,
   /** The flanks wear a deeper coat than the decks: its share of the paint, and its tint. */
@@ -174,8 +174,20 @@ export const HERO_LIGHT = {
   seamDirt: 0.4,
   seamDirtReach: 0.011,
   bow: 0.22,
+  /**
+   * Access hatches: each plate splits into this many cells along and across, this share of them
+   * holds a hatch `hatchInset` in from its cell, and some hatches are vents with slats.
+   */
+  hatchCells: [3, 2] as const,
+  hatchShare: 0.36,
+  hatchInset: 0.0075,
+  hatchDepth: 0.5,
+  hatchTone: 0.34,
+  ventShare: 0.1,
+  ventPitch: 0.0072,
+  ventDepth: 0.62,
   /** Fine scratches along the hull, down to primer. */
-  scratch: 0.2,
+  scratch: 0.3,
   /** Soot: where it starts, forward of the bells, where it is thickest, and how dark. */
   sootFrom: -0.22,
   sootFull: -0.72,
@@ -208,7 +220,7 @@ export const HERO_LIGHT = {
   rimEdge: 1.5,
   /** Warm fill from the bay's lamps, low on the near right. */
   warmDirection: unitRgb(0.78, -0.6, 0.12),
-  warmColor: [1, 0.62, 0.3] as Rgb,
+  warmColor: [1, 0.52, 0.2] as Rgb,
   warmGain: 0.42,
   /** The share of the low-key fire's edge light that washes over whole faces. */
   warmWash: 0.3,
@@ -545,6 +557,25 @@ export function shadeHero(s: HeroSurface, deck: DeckState, mood: HeroMood, out: 
     shadeDown *= 1 + lip * L.seamLip * finish.plates * visible * (1 - seam);
     shadeDown *= 1 - L.seamDirt * finish.plates * Math.exp(-Math.min(du, dv) / L.seamDirtReach);
     shadeDown *= 1 + L.bow * finish.plates * (v / L.plateHeight - row) * (level ? 0.6 : 1);
+    // Hatches and vents let into the plates, clear of every hard edge.
+    const [cu, cv] = L.hatchCells;
+    const hu = (along - column) * cu;
+    const hv = (v / L.plateHeight - row + 0.5) * cv;
+    const [iu, iv] = [Math.floor(hu), Math.floor(hv)];
+    const pick = hash3(row * cv + iv, column * cu + iu, 53);
+    const inset = Math.min(
+      (0.5 - Math.abs(hu - iu - 0.5)) * (L.plateLength / cu),
+      (0.5 - Math.abs(hv - iv - 0.5)) * (L.plateHeight / cv)
+    );
+    const rim = inset - L.hatchInset;
+    const cut =
+      pick < L.hatchShare ? finish.plates * visible * smooth(L.hatchInset, 0.018, s.edge) : 0;
+    const within = smooth(-s.pixel, s.pixel, rim);
+    const groove = 1 - smooth(L.seam * 0.8, L.seam * 0.8 + s.pixel * 1.2, Math.abs(rim));
+    const slat = Math.abs(v / L.ventPitch - Math.floor(v / L.ventPitch) - 0.5) * 2;
+    const vent = pick < L.ventShare ? within * smooth(0.3, 0.7, slat) * L.ventDepth : 0;
+    shadeDown *= 1 + (pick / L.hatchShare - 0.6) * L.hatchTone * within * cut;
+    shadeDown *= 1 - Math.max(groove * L.hatchDepth, vent) * cut;
     if (s.material === HERO.paint) {
       const bleached = smooth(0.35, 0.75, valueNoise(p[0] * 3.1 + 17, p[1] * 5.3, p[2] * 5.3));
       const own = base[0] * 0.3 + base[1] * 0.5 + base[2] * 0.2;
@@ -873,6 +904,19 @@ vec3 shadeHero(int material, float toneIn, float edge, vec3 p, vec3 n, vec3 shad
     down *= 1.0 + lip * ${g(L.seamLip)} * plates * visible * (1.0 - seam);
     down *= 1.0 - ${g(L.seamDirt)} * plates * exp(-min(du, dv) / ${g(L.seamDirtReach)});
     down *= 1.0 + ${g(L.bow)} * plates * (uv.y / ${g(L.plateHeight)} - row) * (flatTop ? 0.6 : 1.0);
+    vec2 cells = vec2(${L.hatchCells.map(g).join(', ')});
+    vec2 h = vec2(along - column, uv.y / ${g(L.plateHeight)} - row + 0.5) * cells;
+    vec2 cellAt = floor(h);
+    float pick = hash3(ivec3(ivec2(row * cells.y + cellAt.y, column * cells.x + cellAt.x), 53));
+    vec2 toCell = (0.5 - abs(h - cellAt - 0.5)) * vec2(${g(L.plateLength)}, ${g(L.plateHeight)}) / cells;
+    float rim = min(toCell.x, toCell.y) - ${g(L.hatchInset)};
+    float cut = pick < ${g(L.hatchShare)} ? plates * visible * smoothstep(${g(L.hatchInset)}, 0.018, edge) : 0.0;
+    float within = smoothstep(-pixel, pixel, rim);
+    float groove = 1.0 - smoothstep(${g(L.seam * 0.8)}, ${g(L.seam * 0.8)} + pixel * 1.2, abs(rim));
+    float slat = abs(fract(uv.y / ${g(L.ventPitch)}) - 0.5) * 2.0;
+    float vent = pick < ${g(L.ventShare)} ? within * smoothstep(0.3, 0.7, slat) * ${g(L.ventDepth)} : 0.0;
+    down *= 1.0 + (pick / ${g(L.hatchShare)} - 0.6) * ${g(L.hatchTone)} * within * cut;
+    down *= 1.0 - max(groove * ${g(L.hatchDepth)}, vent) * cut;
     if (material == ${HERO.paint}) {
       float bleached = smoothstep(0.35, 0.75, valueNoise(p * vec3(3.1, 5.3, 5.3) + vec3(17.0, 0.0, 0.0)));
       base = mix(base, vec3(dot(base, vec3(0.3, 0.5, 0.2))), bleached * ${g(L.weather)});

@@ -74,7 +74,7 @@ function pedestal(deck: number, spacing: number, metres: number): Float32Array {
     s.within({ turn: [turn, 0, 0] }, () => {
       const height = 0.075;
       const length = (text.length * 4 - 1) * (height / 5);
-      stencilText(s, text, [r - 0.05, -length / 2, deck + mark], [0, 1, 0], UP, height, material);
+      stencilText(s, text, [r - 0.1, -length / 2, deck + mark], [0, 1, 0], UP, height, material);
     });
   word('FORE', 0, light);
   word('PORT', 90, light);

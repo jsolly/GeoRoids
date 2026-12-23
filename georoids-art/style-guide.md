@@ -321,16 +321,14 @@ play uses it.
   have full height and extra facets; in play the same ship keeps the 30% relief
   cap. Each module has its own silhouette and must read as itself in a card, on
   the exploded ship and in flight.
-- **Title hulls.** The title and its ship cards raise play's own mesh to full
-  height. Up close a bare facet reads as cut paper, so its large facets are cut
-  into beveled plates with dark seams, bare-metal plates, louvred vents and two
-  gold livery bands (`stagePlating.ts`), over a belly drawn in to a keel; the
-  outline and the facets' own planes never move. The live Canvas 2D stage draws
-  the same forms uncut and without livery, since it shades every facet on the
-  main thread each frame.
+- **Title hulls.** The title and its ship cards draw the hangar's own hero models
+  with the pilot's refit on them, so the ship on the pad, in the hangar and in
+  the card is one ship. Both renderers shade every pixel of it.
 - **Hangar models.** The hangar's ships, modules and items come from a denser
   faceted source (`src/rendering/hangar/hero/`) with three scales of detail: the
-  silhouette, then panels and hardware, then rivets, seams and stencils.
+  silhouette, then panels and hardware, then rivets, seams and stencils. Large
+  plates also carry access hatches and louvred vents let into the paint
+  (`heroLight.ts`), clear of every hard edge, so no panel reads as bare plastic.
 - **Exploded view.** Modules leave along their mount axes in 3D. A swap flies the
   old module off and the new one in while the rest stay out; only seating the
   modules closes the ship.
@@ -356,15 +354,19 @@ play uses it.
   behind the hull and never over it, and the pad holds the ship for half a
   second while the engines swell, lighting the pad, the hull and the partner's
   ship through smoke and sparks. The ship then passes the camera once, and the
-  camera falls in behind it through rocks, dust and lit cloud onto play's own
-  view. The partner's ship peels away and the speed lines are gone before
-  play's world appears. The HUD waits for the landing. Callouts sit clear of
+  camera falls in close behind it, the ship filling the middle of the shot,
+  through rocks, dust and nebula in cool colors onto play's own view. The
+  partner's ship flies on the pilot's wing, on phones too, and never crosses
+  the hero; it peels away and the speed lines are gone before play's world
+  appears. The HUD waits for the landing. Callouts sit clear of
   the model and point to their module with a leader.
 - **Light.** The same key direction, fill and rim as play, with emissive trims
   in the identity colors. The title lights its ship with the hangar's own pass
   (`heroPass.ts`) in a darker mood: one key from the upper left, the shadow
   side near a quarter of its brightness, the foundry's orange along the tail,
-  engines and wing edges, and the pad ring's teal under the belly. In greyscale
+  engines and wing edges, and the pad ring's teal under the belly. The fire's
+  light runs level with the floor: it rakes edges and flanks and never bleaches
+  the tops, which belong to the key. In greyscale
   the hull reads as clear light, middle and dark masses. That mood fades to
   play's light as the launch lands. Hulls are used machines: paint in two or
   three values with rough patches, dirt and shadow in every seam, bare metal at

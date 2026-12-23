@@ -434,12 +434,12 @@ interface Cloud {
 /** Banks of lit dust under and beside the launch's path. */
 const CLOUDS: readonly Cloud[] = (() => {
   const next = scatter(0xc10d);
-  const colors = ['#14B8A6', '#7C3AED', '#2563EB', '#F97316', '#0EA5E9'].map(hexToRgb);
+  const colors = ['#0D9488', '#7C3AED', '#1D4ED8', '#A21CAF', '#0369A1'].map(hexToRgb);
   return Array.from({ length: 34 }, (_, i) => ({
     along: 0.06 + next() * 0.86,
     side: (i % 2 === 0 ? 1 : -1) * next() * 7,
     z: -1.6 + next() * 2,
-    radius: 1.4 + next() * 2.6,
+    radius: 1 + next() * 2.2,
     color: colors[i % colors.length] as Rgb,
   }));
 })();
@@ -451,9 +451,8 @@ const SMOKE = (() => {
     born: -0.3 + (i / 44) * 0.95,
     angle: next() * Math.PI * 2,
     speed: 1.1 + next() * 1.9,
-    rise: 0.15 + next() * 0.7,
+    rise: 0.02 + next() * 0.3,
     radius: 0.16 + next() * 0.2,
-    warm: next() < 0.3,
   }));
 })();
 
@@ -487,11 +486,11 @@ const LOOKS = {
   haze: hexToRgb('#1D4ED8'),
   violet: hexToRgb('#7C3AED'),
   star: hexToRgb('#C7D2FE'),
-  smoke: hexToRgb('#8FB8C4'),
+  smoke: hexToRgb('#3F9FB0'),
 } as const;
 
 /** Where the foundry's light comes from in a pad's hero space: behind the tail, on the right. */
-const WARM: Vec3 = [0.88, 0.2, 0.43];
+const WARM: Vec3 = [0.955, 0.24, 0.17];
 
 /**
  * The shot's light. The chosen ship takes a hard key with little fill, so its form runs from
@@ -499,12 +498,12 @@ const WARM: Vec3 = [0.88, 0.2, 0.43];
  * the far flank. The partner's is a silhouette: running lights, one thin rim, and air in front.
  */
 const CHOSEN: HeroMood = {
-  key: 2,
+  key: 1.62,
   fill: 0.13,
   rim: 0.3,
-  warm: 10,
+  warm: 9,
   warmFrom: WARM,
-  warmRim: 5.5,
+  warmRim: 7,
   contact: 1.7,
   mirror: 0.62,
   under: [0.35, 2.3, 2.05],
@@ -614,8 +613,10 @@ const LAUNCH = {
   whip: [0.07, 0.3],
   /** Shares of the dive between which it climbs over the ship and turns north-up. */
   rise: [0.24, 0.6],
+  /** Share of the dive the camera stays close behind before it draws back to play's height. */
+  pullOut: 0.33,
   chaseElevation: 0.42,
-  chaseDistance: 4.6,
+  chaseDistance: 3.4,
 } as const;
 export const LAUNCH_DONE = LAUNCH.hit + LAUNCH.hold + LAUNCH.dive;
 /**
@@ -631,10 +632,21 @@ export const REVEAL_AT = LAUNCH.hit + LAUNCH.hold + LAUNCH.dive * REVEAL.from;
 const DIVE_OUT = 900 * STAGE_SCALE;
 const DIVE_TURN = 520 * STAGE_SCALE;
 /**
- * The partner's ship follows this share of the dive behind and this many hull radii out, then
- * peels off from `peel`, and is out of the shot by `gone`.
+ * The partner's ship leaves its pad `delay` of the dive later, is on the pilot's wing by `join`,
+ * `side` hull radii out and `lead` ahead, peels off from `peel`, and is out of the shot by
+ * `gone`. A phone sees little to the sides, so there it flies closer in and further ahead.
  */
-const WINGMAN = { delay: 0.035, side: 2.7, peel: 0.28, gone: 0.52 } as const;
+const WINGMAN = {
+  delay: 0.012,
+  join: 0.17,
+  /** `swing`: how much wider it passes on the way there, so the two hulls never cross. */
+  wide: { side: 2.35, lead: 0, swing: 1.5 },
+  compact: { side: 1.35, lead: 2.6, swing: 2.8 },
+  peel: 0.3,
+  gone: 0.52,
+} as const;
+/** The rocks beside the flight path stand this much closer in on a phone. */
+const CRUISE_COMPACT = 0.7;
 
 const SPIN_SECONDS = 0.8;
 /** Bearing from the stage toward the resting camera. */
@@ -1143,7 +1155,7 @@ export class TitleStageScene {
       } else if (!chosen && loose >= 0) {
         const late = clamp01(dive - WINGMAN.delay);
         if (late > 0 && this.path) {
-          pose = this.wingmanPose(pose, late);
+          pose = this.wingmanPose(pose, late, viewport.compact);
           burn = 1.1;
           glow = 2.4;
         }
@@ -1180,7 +1192,7 @@ export class TitleStageScene {
         ...lights,
         mirror: lights.mirror * glint,
         // The burst and the swell rake every edge from behind; the dive settles on play's light.
-        rim: lights.rim * (1 + (chosen ? burst * 3 : 0)) + swell * (chosen ? 5 : 1.6),
+        rim: lights.rim * (1 + (chosen ? burst * 3 : 0)) + swell * (chosen ? 2.2 : 1.6),
         under: chosen
           ? (lights.under.map((v) => v * (1 + flare) * (1 - 0.9 * diveEase)) as unknown as Rgb)
           : lights.under,
@@ -1440,7 +1452,7 @@ export class TitleStageScene {
     const rocks = this.driftingRocks(viewport, rest, drift);
     if (loose >= 0 && veil > 0) {
       this.rushPast(dive, streaks, backdrop);
-      rocks.push(...this.cruiseRocks(dive));
+      rocks.push(...this.cruiseRocks(dive, viewport.compact ? CRUISE_COMPACT : 1));
     }
 
     const pose = this.cameraPose(viewport, rest, shipAt, flight, dive);
@@ -1672,8 +1684,7 @@ export class TitleStageScene {
         b: p,
         radius: cloud.radius * HERO,
         color: cloud.color,
-        intensity: 0.3 * near * smooth(dive / 0.1),
-        cover: 0.08 * near,
+        intensity: 0.13 * near * smooth(dive / 0.1),
       });
     }
     for (const rush of RUSH) {
@@ -1695,7 +1706,7 @@ export class TitleStageScene {
   }
 
   /** The rocks beside the flight path, tumbling. */
-  private cruiseRocks(dive: number): StageRock[] {
+  private cruiseRocks(dive: number, near: number): StageRock[] {
     const path = this.path;
     if (!path) {
       return [];
@@ -1709,8 +1720,8 @@ export class TitleStageScene {
         axisRotation([0.3 + (i % 3) * 0.3, 0.7, 0.4], i + dive * item.spin * 3),
         item.size * STAGE_SCALE,
         [
-          at.x - (at.ty / reach) * item.side * HERO,
-          at.y + (at.tx / reach) * item.side * HERO,
+          at.x - (at.ty / reach) * item.side * near * HERO,
+          at.y + (at.tx / reach) * item.side * near * HERO,
           item.z * HERO,
         ]
       );
@@ -1753,9 +1764,9 @@ export class TitleStageScene {
         a: at,
         b: at,
         radius: (puff.radius + 0.42 * age) * HERO,
-        color: puff.warm ? LOOKS.ember : LOOKS.smoke,
-        intensity: (puff.warm ? 0.12 : 0.2) * lit * life,
-        cover: 0.34 * life,
+        color: LOOKS.smoke,
+        intensity: 0.17 * lit * life,
+        cover: 0.2 * life,
       });
     }
     for (const spark of SPARKS) {
@@ -1835,16 +1846,18 @@ export class TitleStageScene {
   }
 
   /** The partner's ship: off its own pad a beat later, then out on the pilot's wing. */
-  private wingmanPose(pad: HullPose, dive: number): HullPose {
+  private wingmanPose(pad: HullPose, dive: number, compact: boolean): HullPose {
+    const wing = compact ? WINGMAN.compact : WINGMAN.wide;
     const at = pathAt(this.path as DivePath, flown(dive));
     const size = Math.hypot(at.tx, at.ty) || 1;
-    const join = smooth(dive / 0.3);
+    const join = smooth(dive / WINGMAN.join);
     const peel = Math.max(0, (dive - WINGMAN.peel) / (WINGMAN.gone - WINGMAN.peel));
-    const side = (WINGMAN.side + 11 * peel ** 2) * HERO;
+    const side = (wing.side + wing.swing * Math.sin(Math.PI * join) + 11 * peel ** 2) * HERO;
+    const lead = wing.lead * HERO;
     const heading = Math.atan2(at.ty, at.tx);
     return {
-      x: lerp(pad.x, at.x + (at.ty / size) * side, join),
-      y: lerp(pad.y, at.y - (at.tx / size) * side, join),
+      x: lerp(pad.x, at.x + (at.ty * side + at.tx * lead) / size, join),
+      y: lerp(pad.y, at.y + (at.ty * lead - at.tx * side) / size, join),
       z:
         pad.z +
         HERO * 0.5 * smooth(dive / 0.1) * (1 - join) +
@@ -1937,7 +1950,7 @@ export class TitleStageScene {
       Math.max(1, Math.min(1.5, (0.95 * viewport.height) / viewport.width)) *
       (this.selected === 'hauler' ? 1.18 : 1);
     const chase = LAUNCH.chaseDistance * HERO * room;
-    const pull = smooth((dive - 0.24) / 0.76);
+    const pull = smooth((dive - LAUNCH.pullOut) / (1 - LAUNCH.pullOut));
     const { arrival } = this;
     return {
       targetX: shipAt[0],

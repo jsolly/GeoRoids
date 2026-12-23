@@ -399,8 +399,9 @@ riser; the hook then returns doubled with stabs for ten bars, and the last two
 bars fall back to the opening. It has no hat grid:
 its time is kept by the bass, the kick and claps and the bells, so the
 in-game drums' hats are new when play heats up. It plays at about
--14 LUFS. Enter Universe's `launch` hit stands about 6 dB over it and falls
-away within a second, so the score's first bar is heard arriving under it. It also opens with the
+-19 LUFS, quieter than flight, so that Enter Universe's `launch` hit stands
+about 9 dB over it without leaning on the limiter; the hit falls away within a
+second, so the score's first bar is heard arriving under it. It also opens with the
 page wherever the browser allows: a browser that reports its policy
 (`navigator.getAutoplayPolicy`) is taken at its word, Chromium (which cannot
 say) gets its audio context at once and starts it the moment its policy
@@ -415,7 +416,7 @@ join brings the title theme back. The launch holds the score back with the same
 build-up that precedes a rock break (`LAUNCH_BUILD`, from `noteLaunch`), so the
 flight is heard over a thin band, and the landing, a bar and a half after the
 ignition (`LAUNCH_DONE`), lifts it to the drums and lead (`noteLanding`) on the
-beat the HUD arrives on. The `launch-ignition` effect carries the ship itself:
+beat the ship lands on, just before the HUD slides in. The `launch-ignition` effect carries the ship itself:
 the hit, a roar that climbs for `LAUNCH_HOLD_SECONDS` while the pad holds the
 ship, and its pass as it tears free.
 

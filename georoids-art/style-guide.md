@@ -342,9 +342,10 @@ play uses it.
   that elevation range; the title drifts slowly on its own. The title's
   transition into the fly-in may sweep the camera from the stage view down to
   the play camera, and it ends exactly on the play camera before the pilot has
-  control. A ring of light then opens from the ship onto
-  play's live world, drawn on the stage camera's floor projection, so the two
-  worlds never overlap and no frame of the launch is empty.
+  control. While the ship is still close and fast, the stage's sky and rocks
+  thin away over play's live world, which play draws on the stage camera's floor
+  projection, so the contours of the two worlds are one and no frame of the
+  launch is empty.
 - **Models.** The same hulls, mounts and modules as play, so the hero model is
   visibly the ship you fly, with the pilot's own refit on it. A stage model may
   have full height and extra facets; in play the same ship keeps the 30% relief
@@ -355,9 +356,13 @@ play uses it.
   the card is one ship. Both renderers shade every pixel of it.
 - **Hangar models.** The hangar's ships, modules and items come from a denser
   faceted source (`src/rendering/hangar/hero/`) with three scales of detail: the
-  silhouette, then panels and hardware, then rivets, seams and stencils. Large
-  plates also carry access hatches and louvred vents let into the paint
-  (`heroLight.ts`), clear of every hard edge, so no panel reads as bare plastic.
+  silhouette, then panels and hardware, then rivets, seams and stencils. Detail
+  gathers round joints and machinery; the large plates stay calm, told apart by
+  their finish (`plateRough`) with the odd hatch or vent let into the paint
+  (`heroLight.ts`), and an edge catches light without outlining the panel. Turned
+  parts share their light across faces, so a tube reads round. The crew sit lit in
+  the cockpit, helmet, face and suit, over banks of screens: they are the human
+  scale and the first thing to find on the hull.
 - **Exploded view.** Modules leave along their mount axes in 3D. A swap flies the
   old module off and the new one in while the rest stay out; only seating the
   modules closes the ship.
@@ -372,23 +377,38 @@ play uses it.
   the partner's ship waits behind it, under half its size and in shadow until
   pilots are flying; then its pad lights and it wakes. The foundry on the
   horizon, behind the hero's tail, is the landmark and the only warm light.
-  Rocks hang well behind the pads, never between them and the eye. Idle exhaust
-  is a glow inside the bells. The menu floats over the stage with no panel
-  behind it, and **Enter Universe** is in view, unscrolled, at every size.
+  Rocks hang well behind the pads, never between them and the eye, cut and veined
+  as play's rocks are. Idle exhaust is a glow inside the bells. The menu floats
+  over the stage with no panel behind it, and **Enter Universe** is in view,
+  unscrolled, at every size. Nothing lies over the hero or the furnace; on an
+  upright phone only the partner's tag and a small turn sign sit in the shot.
+- **Title at rest.** The pads are at work while the pilot chooses (`IDLE` in
+  `stageScene.ts`): steam vents, a welder's arc lights the hull and drops sparks
+  on the deck, the partner's engines are run up, and a freighter passes far off.
+  One of these is usually happening, never all of them, and none asks to be watched.
 - **Title sky.** The stage paints its own sky in both renderers
   (`stageSky.ts`): nebula in the identity colors with dark dust lanes, thickest
   over the horizon, and one great moon, lit from the upper left, whose night
   side burns with contour lines. It stays darker than the hero's lit planes.
-- **Launch.** One shot: the bay dims while the engines charge, ignition flashes
-  behind the hull and never over it, and the pad holds the ship for half a
-  second while the engines swell, lighting the pad, the hull and the partner's
-  ship through smoke and sparks. The ship then passes the camera once, and the
+- **Launch.** One shot: the stage goes nearly black while the engines charge, and
+  stays black through the hit, so the fire is the only light. The ignition burns
+  in layers: a small core past white in each bell, a gold and orange fireball,
+  and teal only once the thrust clears. Its light moves round the ship, raking the
+  hull, belly and legs, and throws the hull's hard shadow across the pad.
+  Exhausts are tapered, flickering plumes with shock diamonds; sparks of several
+  sizes and speeds bounce off the deck and cool from white to red; smoke rolls out
+  along the pad, lit by the fire. No full-screen flash or tint ever stands in for
+  that light, and every gradient is dithered. The ship then passes the camera
+  once, and the
   camera falls in close behind it, the ship filling the middle of the shot,
   through rocks, dust and nebula in cool colors onto play's own view. The
   partner's ship flies on the pilot's wing, on phones too, and never crosses
-  the hero; it peels away and the speed lines are gone before play's world
-  appears. The HUD waits for the landing. Callouts sit clear of
-  the model and point to their module with a leader.
+  the hero; it peels away as play's world comes up. Town Square's fire rises
+  ahead of the ship as it nears, and the ship stops over its spot on a retro
+  burst, under which play's own hull takes over. The landing is the pilot's
+  alone for a beat; then the HUD slides in from the edges one panel at a time,
+  the marks over the field last (`hudArrival.ts`). Callouts sit clear of the
+  model and point to their module with a leader.
 - **Light.** The same key direction, fill and rim as play, with emissive trims
   in the identity colors. The title lights its ship with the hangar's own pass
   (`heroPass.ts`) in a darker mood: one key from the upper left, the shadow

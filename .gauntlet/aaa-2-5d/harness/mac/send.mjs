@@ -27,7 +27,7 @@ const WORKFLOW = '.github/workflows/mac-capture.yml';
 /** The free standard labels only: a -large or -xlarge Mac costs money even on a public repository. */
 const FREE_RUNNERS = ['macos-latest', 'macos-15', 'macos-26', 'macos-15-intel', 'macos-26-intel'];
 const EXAMPLE_MATRIX = /^( +job: ).*$/mu;
-const SCRIPT_FILE = /\.(?:mjs|sh|py)$/u;
+const SCRIPT_FILE = /\.(?:mjs|sh|py|swift)$/u;
 const JOB = /^([a-z0-9][a-z0-9-]*)(?:@([a-z0-9-]+))?=(.+)$/su;
 const TRAILERS = `Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01VVAzJbfuzLaSGFuvYu6Wtm`;

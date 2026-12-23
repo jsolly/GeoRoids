@@ -2,7 +2,7 @@
 // and flying together) from the observer's rAF deltas and long tasks.
 //
 //   node perf.mjs --client-port 4310 [--case phone|desktop|both] [--seconds 25]
-//     [--warmup 6] [--pilots 3] [--throttle N] [--runs 1] [--quiet-load N] [--out FILE.json]
+//     [--warmup 6] [--pilots 3] [--throttle N] [--runs 1] [--quiet-load N] [--headed] [--out FILE.json]
 //
 // Standard cases (scorecard): phone = 390x844 DPR 3 touch emulation with CDP
 // Emulation.setCPUThrottlingRate 4; desktop = 1440x900 DPR 1 unthrottled.
@@ -18,6 +18,7 @@ import {
   DEFAULT_OUT_ROOT,
   ensureDir,
   exitOnSignals,
+  HARNESS_DIR,
   intArg,
   log,
   numArg,
@@ -158,6 +159,7 @@ async function measureCase(name, options) {
     // Game defaults: music on, sound effects off. --sound turns effects on too.
     sound: options.sound,
     music: true,
+    headed: options.headed,
   });
   const result = {
     case: name,
@@ -259,6 +261,7 @@ async function main() {
     warmupS: numArg(options.warmup, 6),
     throttle: options.throttle === undefined ? undefined : numArg(options.throttle, 1),
     sound: options.sound === true,
+    headed: options.headed === true,
     quietLoad: options['quiet-load'] === undefined ? undefined : numArg(options['quiet-load'], 2),
   };
   const which = options.case ?? 'both';
@@ -305,8 +308,10 @@ async function main() {
   process.stdout.write(`${lines.join('\n')}\n\nreport: ${out}\n`);
 }
 
-exitOnSignals();
-main().catch((error) => {
-  process.stderr.write(`${error.stack ?? error}\n`);
-  process.exitCode = 1;
-});
+if (process.argv[1] && resolve(process.argv[1]) === join(HARNESS_DIR, 'perf.mjs')) {
+  exitOnSignals();
+  main().catch((error) => {
+    process.stderr.write(`${error.stack ?? error}\n`);
+    process.exitCode = 1;
+  });
+}

@@ -126,6 +126,8 @@ export class SceneFrame {
     pulseRadius: 0,
     pulseStrength: 0,
   };
+  /** Post: screen-edge pulse when the local ship is hit (0..1). */
+  damagePulse = 0;
   droppedMeshes = 0;
   droppedRocks = 0;
   droppedLines = 0;
@@ -162,6 +164,7 @@ export class SceneFrame {
     this.time = time;
     this.contourFocus.strength = 0;
     this.contourFocus.pulseStrength = 0;
+    this.damagePulse = 0;
     this.particles.retire(time);
   }
 

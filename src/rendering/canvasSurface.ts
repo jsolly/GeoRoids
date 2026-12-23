@@ -31,11 +31,6 @@ export interface PlayfieldGeometry {
   readonly height: number;
   readonly touchControls: boolean;
   readonly mobileControlsTop: number;
-  /** The connection notice's centre and top edge. */
-  readonly noticeX: number;
-  readonly noticeY: number;
-  /** The radar tip's top edge. */
-  readonly tipY: number;
   readonly mapX: number;
   /** The radar's top and size, so desktop can make the radar itself the map control. */
   readonly radarY: number;
@@ -298,9 +293,6 @@ class CanvasManager {
       height,
       touchControls,
       mobileControlsTop: (hud.topClusterBottom + 10) * scale,
-      noticeX: hud.notice.centerX * scale,
-      noticeY: hud.notice.y * scale,
-      tipY: hud.tipY * scale,
       mapX: miniMap.x * scale,
       radarY: miniMap.y * scale,
       radarSize: miniMap.size * scale,

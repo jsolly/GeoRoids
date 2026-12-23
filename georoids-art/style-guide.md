@@ -317,10 +317,10 @@ the eye must land on it before any ring, name or trail. Its numbers live in
   pilots' colors at once: bright enamel on wings and nacelles (Scout) or towers
   and shoulders (Hauler), a deeper clear coat on the rest, broken by steel and
   ceramic. A crew reads with every label hidden.
-- **Labels.** A sound ship wears no ring, and a hit's ring is as loud as the
-  blow: a graze shows its figure and a faint thin ring, never a hull arc. A
-  partner's name sits under their hull and moves above it, or fades, rather than
-  cover yours. The heading chevron stays at half strength.
+- **Labels.** A sound ship (90% hull or more) wears no ring, and a hit's ring is
+  as loud as the blow: a graze shows its figure and a faint thin ring, never a
+  hull arc. A partner's name sits under their hull and moves above it, or fades,
+  rather than cover yours. The heading chevron stays at half strength.
 
 Banking, recoil, engine glow and trails read the ship's heading and motion but
 never change them. No automated test guards the bank, recoil or the trails:

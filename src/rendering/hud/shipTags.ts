@@ -26,7 +26,7 @@ const HIT_MERGE_MS = 420;
 /** A hull reading stays up this long after a hit, then hides while the hull is sound. */
 const READOUT_MS = 2600;
 /** A hull at or above this share is sound: no percentage and no ring. */
-const HULL_SOUND = 0.995;
+const HULL_SOUND = 0.9;
 /** The AI worker's hull green (`CREW_LOOK.worker`). */
 const WORKER_INK = '#65D6A4';
 const SPAWN_SHIELD_FRAMES = SHIP.INVINCIBILITY_DURATION_FRAMES;

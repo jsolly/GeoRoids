@@ -1,21 +1,5 @@
 ---
 import GameDocument from '../components/GameDocument.astro';
-
-const swatches = [
-  'rgb(255,0,0)',
-  'rgb(0,255,0)',
-  'rgb(0,0,255)',
-  'rgb(255,200,0)',
-  'rgb(120,40,200)',
-  'rgb(30,60,90)',
-  'rgb(200,200,200)',
-  'rgb(240,120,40)',
-];
 ---
 
 <GameDocument />
-<div
-  style="position:fixed;left:0;top:200px;z-index:2147483647;pointer-events:none;display:flex"
->
-  {swatches.map((color) => <span style={`width:40px;height:40px;background:${color}`} />)}
-</div>

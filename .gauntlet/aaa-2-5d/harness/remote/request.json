@@ -2,45 +2,15 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-nat-0020",
-      "case": "nat-0020",
-      "runner": "ubuntu-24.04",
-      "minutes": 30
-    },
-    {
-      "id": "command-nat-0040",
-      "case": "nat-0040",
-      "runner": "ubuntu-24.04",
-      "minutes": 30
-    },
-    {
-      "id": "command-nat-0070",
-      "case": "nat-0070",
-      "runner": "ubuntu-24.04",
-      "minutes": 30
-    },
-    {
-      "id": "command-nat-0140",
-      "case": "nat-0140",
-      "runner": "ubuntu-24.04",
-      "minutes": 30
-    },
-    {
-      "id": "command-nat-0170",
-      "case": "nat-0170",
-      "runner": "ubuntu-24.04",
-      "minutes": 30
-    },
-    {
-      "id": "command-nat-1040",
-      "case": "nat-1040",
-      "runner": "ubuntu-24.04",
-      "minutes": 30
+      "id": "command-phone-rock-field",
+      "case": "phone-rock-field",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 60
     }
   ],
   "stack": false,
   "stackArgs": [],
-  "collect": "results",
-  "command": "npm run build >/dev/null && TEST_SUITE=e2e npx vitest run --config config/testing/vitest.ts tests/game/probe2.test.ts --reporter=verbose",
-  "target": "1d82fe7caf3632046db421050f1ec0704e0cb09b with uncommitted edits"
+  "collect": "sout",
+  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4 --dpr 3 --pilots 1 --clip-seconds 7",
+  "target": "7be856109b963a6e939aed6f6c6f3ba8bca23c9a"
 }

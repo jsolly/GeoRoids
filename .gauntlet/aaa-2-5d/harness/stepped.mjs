@@ -49,7 +49,6 @@ import { readGameState } from './probe.mjs';
 import { layoutFor, STAGE_ORIGIN, scenarios } from './scenarios.mjs';
 import { Session } from './session.mjs';
 import { DEFAULT_CHECKOUT, DEFAULT_SEED } from './stack.mjs';
-import { installSteppedAudio, readSteppedAudio, sliceSound, writeWav } from './stepped-audio.mjs';
 import { note, SteppedClock, steppedPage, steppedSession } from './stepped-clock.mjs';
 import { installPageClock } from './stepped-page.mjs';
 import {
@@ -72,6 +71,12 @@ const FPS = 60;
 const EPOCH = Date.UTC(2026, 0, 1);
 /** Sound the page can hold: the join, the staging and the longest scenario fit well inside it. */
 const AUDIO_SECONDS = 240;
+/**
+ * A screen shows a frame about one frame after the game draws it, and the game holds a hit's
+ * sound for that (`framePresentationDelay` in src/audio/worldSounds.ts). A recorded frame is
+ * seen at once, so the clip's sound is taken this many frames later than its picture.
+ */
+const SCREEN_LAG_FRAMES = 1;
 /** Longest a page may take to load before its first frame, in real time. */
 const LOAD_MS = 120_000;
 const RAW_FPS = ['-framerate', String(FPS)];
@@ -122,9 +127,9 @@ class SteppedPilot extends Pilot {
       fps: FPS,
       seed: Number(this.tag) * 7919,
       tag: this.tag,
+      audioSeconds: AUDIO_SECONDS,
       draws: recorded,
     });
-    await this.context.addInitScript(installSteppedAudio, { maxSeconds: AUDIO_SECONDS });
     if (recorded) {
       await this.context.addInitScript(installCueLog);
       await this.context.addInitScript(`window.__readGameState = ${readGameState}`);
@@ -179,16 +184,12 @@ class SteppedPilot extends Pilot {
     });
   }
 
-  /**
-   * The page loads off the clock; its first frame comes once nothing is left to load or decode.
-   * A pilot who enters before the launch sound is decoded gets no launch sound and an early score.
-   */
+  /** The page loads off the clock; its first frame comes once nothing is left to load. */
   async title() {
     await this.recorder.clock.track(
       // biome-ignore lint/suspicious/noPlaywrightNetworkidle: not a test's wait; the page's clock stands still, so only its downloads can still change it.
       this.realPage
         .goto(this.baseUrl, { waitUntil: 'networkidle', timeout: LOAD_MS })
-        .then(() => this.realPage.evaluate(() => window.__stepped.offClockWork()))
         .then(() => this.recorder.join(this))
     );
     await this.page.locator('#start-game:not([disabled])').waitFor({ timeout: 90_000 });
@@ -481,24 +482,28 @@ class Recorder {
     if (code !== 0) {
       throw new Error(`ffmpeg exited ${code}`);
     }
-    const from = this.firstFrame / FPS;
+    const from = (this.firstFrame + SCREEN_LAG_FRAMES) / FPS;
     const seconds = this.frames.length / FPS;
     // The sound of the last frame's screen time is rendered by one more frame.
-    await this.observer.play(this.clock.frame + 1, 0);
-    const sound = sliceSound(await readSteppedAudio(this.observer.realPage), from, from + seconds);
-    // The samples as rendered, 32-bit float: AAC hides which ones two takes disagree on.
-    const wav = clip.replace(/\.mp4$/u, '.wav');
-    writeWav(wav, sound);
+    await this.observer.play(this.clock.frame + SCREEN_LAG_FRAMES + 1, 0);
+    const sound = await this.observer.realPage.evaluate(
+      ([start, end]) => window.__stepped.takeSound(start, end),
+      [from, from + seconds]
+    );
+    const samples = Buffer.from(sound.base64, 'base64');
+    const pcm = join(this.dir, 'sound.pcm');
+    writeFileSync(pcm, samples);
+    const input = ['-f', 's16le', '-ar', String(sound.rate), '-ac', '2', '-i', pcm];
     const quiet = ['-y', '-hide_banner', '-loglevel', 'error'];
-    const encoding = ['-c:v', 'copy', '-c:a', 'aac', '-b:a', '320k', '-map_metadata', '-1'];
+    // The samples as rendered: AAC hides which ones two takes disagree on.
+    run('ffmpeg', [...quiet, ...input, clip.replace(/\.mp4$/u, '.wav')]);
+    const encoding = ['-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-map_metadata', '-1'];
     run('ffmpeg', [
-      ...[...quiet, '-i', this.video, '-i', wav],
+      ...[...quiet, '-i', this.video, ...input],
       ...['-map', '0:v', '-map', '1:a', ...encoding, '-movflags', '+faststart', clip],
     ]);
-    const { samples } = sound;
-    const hash = sha(Buffer.from(samples.buffer, samples.byteOffset, samples.byteLength));
     const startEpoch = EPOCH + from * 1000;
-    return { seconds, frames: this.frames.length, startEpoch, samples: hash };
+    return { seconds, frames: this.frames.length, startEpoch, samples: sha(samples) };
   }
 }
 
@@ -644,12 +649,7 @@ async function finishReport({ name, clipsDir, session, recorder, report }) {
     const { cues, errors, dropped, latency } = window.__harnessCues;
     return { cues, errors, dropped, latency };
   });
-  const cues = cuesForClip(cueLog, {
-    startEpoch: made.startEpoch,
-    durationS: made.seconds,
-    heard:
-      'Heard sound starts within 2.7 ms of t; do not add the latency below, which is only what the page was told.',
-  });
+  const cues = cuesForClip(cueLog, { startEpoch: made.startEpoch, durationS: made.seconds });
   writeFileSync(cueLogPath(clip), `${JSON.stringify(cues, null, 2)}\n`);
   const { envelope50ms: _envelope, ...audio } = analyzeAudio(clip);
   const shot = recorder.costs.filter((cost) => cost.inClip);

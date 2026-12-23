@@ -1,15 +1,32 @@
 {
-  "kind": "run",
+  "kind": "play",
   "jobs": [
     {
-      "id": "command",
-      "runner": "macos-15",
-      "minutes": 12
+      "id": "play",
+      "runner": "ubuntu-24.04",
+      "minutes": 15
     }
   ],
-  "stack": false,
+  "port": 4480,
   "stackArgs": [],
-  "collect": "sout",
-  "command": "node .gauntlet/aaa-2-5d/harness/stack.mjs start --checkout . --client-port 4480 --mode built && node recon-hud.mjs",
-  "target": "f2122ddebebeb8e6a15371eb50a85aaee079d260 with uncommitted edits"
+  "command": "'node' 'play.mjs'",
+  "askedAt": 1798039780149,
+  "scratch": {
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/critic-hud-r4b",
+    "links": [
+      [
+        "/home/user/GeoRoids",
+        "."
+      ],
+      [
+        "/home/user/wt-remote-play/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ]
+    ]
+  },
+  "target": "0e8789409b89c7822b830278f1e403727decde4d"
 }

@@ -93,7 +93,7 @@
     showCloseButton={false}
     onOpenAutoFocus={openFocus}
     onCloseAutoFocus={closeFocus}
-    class="game-overlay hud-slab gap-5 p-6"
+    class="game-overlay gap-6 rounded-xl p-6 ring-1 ring-foreground/10"
   >
     <header class="grid gap-2 pr-14">
       <DialogTitle class="text-xl font-semibold">{title}</DialogTitle>
@@ -105,7 +105,7 @@
         <Button
           {...props}
           variant="ghost"
-          class="hud-key absolute top-4 right-4 min-h-11 min-w-11"
+          class="absolute top-3 right-3 min-h-11 min-w-11"
           aria-label={`Close ${title}`}
         >
           <span aria-hidden="true" class="text-xl">×</span>
@@ -141,8 +141,7 @@
       width: var(--overlay-viewport-width, 100vw);
       max-height: calc(var(--overlay-viewport-height, 100dvh) * 0.9);
       gap: 1.25rem;
-      /* Flush with the bottom of the screen, so only the upper corner is cut. */
-      clip-path: polygon(16px 0, 100% 0, 100% 100%, 0 100%, 0 16px);
+      border-radius: 1rem 1rem 0 0;
       padding: 1.25rem;
       padding-bottom: max(1.25rem, env(safe-area-inset-bottom));
       translate: 0 -100%;

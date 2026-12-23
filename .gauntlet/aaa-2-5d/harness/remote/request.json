@@ -1,16 +1,40 @@
 {
-  "kind": "capture",
+  "kind": "run",
   "jobs": [
     {
-      "id": "desktop-mine-damage",
-      "profile": "desktop",
-      "scenario": "mine-damage",
+      "id": "command-desktop-deliver-crew",
+      "case": "desktop-deliver-crew",
       "runner": "macos-15",
-      "minutes": 15
+      "minutes": 60
+    },
+    {
+      "id": "command-desktop-take-damage-crew",
+      "case": "desktop-take-damage-crew",
+      "runner": "macos-15",
+      "minutes": 60
+    },
+    {
+      "id": "command-phone-hud-busy",
+      "case": "phone-hud-busy",
+      "runner": "macos-15",
+      "minutes": 60
+    },
+    {
+      "id": "command-phone-deliver-crew",
+      "case": "phone-deliver-crew",
+      "runner": "macos-15",
+      "minutes": 60
+    },
+    {
+      "id": "command-desktop-hud-busy",
+      "case": "desktop-hud-busy",
+      "runner": "macos-15",
+      "minutes": 60
     }
   ],
+  "stack": false,
   "stackArgs": [],
-  "captureArgs": [],
-  "drawCrew": false,
-  "target": "c7e61f264ab38d4f79645d7c10a7c916516646d3"
+  "collect": "sout",
+  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4",
+  "target": "7e845d7974c5878e02b5b20de4b48538d58db225"
 }

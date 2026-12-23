@@ -87,7 +87,7 @@ import { getClientReleaseId } from '../../utils/buildInfo';
 import { setClientLogContext } from '../../utils/clientLogContext';
 import { logger } from '../../utils/Logger';
 import { LocalCorrection } from '../prediction/localCorrection';
-import { localHullRams } from '../prediction/localShipContacts';
+import { localHullRams, rockEndsRideAt } from '../prediction/localShipContacts';
 import { MotionDiagnostics } from '../prediction/motionDiagnostics';
 import { NetClock } from '../prediction/netClock';
 import { RockMotion } from '../prediction/rockMotion';
@@ -471,17 +471,24 @@ export class ConnectionManager {
       get isConnected() {
         return connection.isConnected;
       },
+      get pilotId() {
+        return connection.getLocalPlayerId();
+      },
+      rockEndsRideAt: (ship, pose, frames) => rockEndsRideAt(ship, pose, frames, this.rockMotion),
       sendCharge: (action) =>
         this.chargedWeapons &&
         this.joinAcknowledged &&
         this.sendMessage({ type: 'chargeWeapon', id: this.getLocalPlayerId(), data: { action } }),
       sendShoot: (laser) => this.sendShootEvent(laser),
-      sendAbility: () =>
-        this.sendTool((toolSequence) => ({
-          type: 'useAbility',
-          id: this.getLocalPlayerId(),
-          data: { toolSequence },
-        })),
+      sendAbility: (letsLineGo) =>
+        this.sendTool(
+          (toolSequence) => ({
+            type: 'useAbility',
+            id: this.getLocalPlayerId(),
+            data: { toolSequence },
+          }),
+          letsLineGo
+        ),
     };
     this.state = {
       isConnected: false,
@@ -1327,12 +1334,15 @@ export class ConnectionManager {
     return true;
   }
 
-  /** Send a command that uses or changes the ship's tool, numbered so the server's rows can name it. */
-  sendTool(build: (toolSequence: number) => ClientToolMessage): boolean {
+  /**
+   * Send a command that uses or changes the ship's tool, numbered so the server's rows can name it.
+   * One that changes it, or lets cargo go, `letsLineGo`: the ship has dropped them already.
+   */
+  sendTool(build: (toolSequence: number) => ClientToolMessage, letsLineGo = false): boolean {
     const toolSequence = this.tools.nextSequence();
     const sent = this.sendMessage(build(toolSequence));
     if (sent) {
-      this.tools.noteSent(toolSequence);
+      this.tools.noteSent(toolSequence, letsLineGo);
     }
     return sent;
   }
@@ -1806,6 +1816,8 @@ export class ConnectionManager {
     }
     if (
       isHarpoonRelease &&
+      // The pilot's own release sounded when they pressed.
+      !(isLocalAbility && this.tools.lineIsLetGo) &&
       !isTowCableUtility(entity.ship) &&
       (entity.ship.harpoonTargetId == null || entity.ship.harpoonTargetId === '')
     ) {
@@ -1819,18 +1831,17 @@ export class ConnectionManager {
       playCue('boost', { at: data.boostIgnitionPosition });
       playLocalHaptic(isLocalAbility, 'asteroidIgnition');
     }
-    const latch = {
-      ...(data.utilityFlight !== undefined ? { utilityFlight: data.utilityFlight } : {}),
-      // The local ship's own timers come only from rows that know its latest tool command.
-      ...(data.abilityActiveFrames !== undefined && !isLocalAbility
-        ? { abilityActiveFrames: data.abilityActiveFrames }
-        : {}),
-      ...(data.harpoonTargetId !== undefined ? { harpoonTargetId: data.harpoonTargetId } : {}),
-      ...(data.harpoonLatchPos !== undefined ? { harpoonLatchPos: data.harpoonLatchPos } : {}),
-    };
-    entity.updateFromServer(latch);
-    if (localPlayer && localPlayer !== entity && localPlayer.id === data.id) {
-      localPlayer.updateFromServer(latch);
+    // The local ship's timers and line come from its rows alone: a row names the command it
+    // answers, and this report does not.
+    if (!isLocalAbility) {
+      entity.updateFromServer({
+        ...(data.utilityFlight !== undefined ? { utilityFlight: data.utilityFlight } : {}),
+        ...(data.abilityActiveFrames !== undefined
+          ? { abilityActiveFrames: data.abilityActiveFrames }
+          : {}),
+        ...(data.harpoonTargetId !== undefined ? { harpoonTargetId: data.harpoonTargetId } : {}),
+        ...(data.harpoonLatchPos !== undefined ? { harpoonLatchPos: data.harpoonLatchPos } : {}),
+      });
     }
   }
 
@@ -1955,7 +1966,8 @@ export class ConnectionManager {
           this.tools.reconcile(
             entityData,
             entity.ship,
-            Math.max(0, Math.round(this.netClock.predictionTick() - data.gameTime))
+            data.gameTime,
+            Math.round(this.netClock.predictionTick())
           );
         }
 

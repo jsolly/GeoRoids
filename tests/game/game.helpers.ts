@@ -108,10 +108,13 @@ export async function crewmateOverWire(
  * the launch once play has started under it; S, the brake, also hands the pilot their parked ship,
  * and neither fires (Space fires on its release) nor steers it. The playfield shows only once the server
  * has answered the join, and play hands the launch its landing in the same task, so the skip
- * always finds it.
+ * always finds it. A pilot flies the Scout the screen starts on unless they pick a `ship`.
  */
-export async function joinAs(page: Page, pilot: string): Promise<void> {
+export async function joinAs(page: Page, pilot: string, ship?: 'hauler'): Promise<void> {
   const start = startScreen(page);
+  if (ship !== undefined) {
+    await start.ship(ship).click();
+  }
   await start.pilotName.fill(pilot);
   await start.join.click();
   await playfield(page).waitFor({ state: 'visible' });

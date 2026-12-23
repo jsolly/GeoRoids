@@ -96,7 +96,13 @@ export function drawHud(
   now: number
 ): void {
   const ship = local.ship;
+  (globalThis as any).__pilot = local;
   const model = readHudModel(local, players, roids, Date.now() + ship.furnaceClockOffsetMs);
+  const inject = (globalThis as any).__inject;
+  if (inject) {
+    model.toast = inject.toast ?? model.toast;
+    if (inject.event) model.events.unshift(inject.event);
+  }
   fxShip.position = ship.position;
   fxShip.intake = worldFurnaces.intakeAt(ship.position, ship.r)?.position ?? null;
   fx.observe(model, fxShip, now);
@@ -325,6 +331,13 @@ export function drawHud(
     payoffSafe.height = Math.max(40, layout.controls.y - 8 - payoffSafe.y);
     fx.draw(ctx, labels, project, anchors, payoffSafe, anchors.counterPx, layout.compact, now);
     labels.paint(ctx, hudViewport, now);
+    (globalThis as any).__hud = {
+      panels: { pilot: layout.pilot, objective: objectiveRect, roster: rosterRect, mineralKey: ship.abilityActiveFrames > 0 ? layout.mineralKey : null },
+      layout,
+      worldScale,
+      at: (() => { const o = { x: 0, y: 0 }; project(o, ship.position); return o; })(),
+      meter: {},
+    };
   } finally {
     ctx.restore();
   }

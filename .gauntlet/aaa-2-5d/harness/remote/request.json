@@ -2,15 +2,21 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command",
+      "id": "command-panels-390-844-scout",
+      "case": "panels-390-844-scout",
       "runner": "ubuntu-24.04",
-      "minutes": 15
+      "minutes": 40
+    },
+    {
+      "id": "command-panels-740-360-scout",
+      "case": "panels-740-360-scout",
+      "runner": "ubuntu-24.04",
+      "minutes": 40
     }
   ],
   "stack": false,
   "stackArgs": [],
-  "collect": "times",
-  "command": "xvfb-run -a node \"$HARNESS_DIR/frame-times.mjs\" --new . --old \"$BESIDE_DIR\" --out times",
-  "target": "c813dff9d87b05da17bd0a4b145409c82dbe983e",
-  "beside": "c813dff9d87b05da17bd0a4b145409c82dbe983e"
+  "collect": "results",
+  "command": "mkdir -p results; export TEST_SUITE=e2e; npx astro sync --config config/app/astro.ts && npx astro build --config config/app/astro.ts >/dev/null && npx vitest run --config config/testing/vitest.ts tests/game/probe-${REMOTE_CASE%%-*}.test.ts",
+  "target": "bb532c9451804614d808d505896ea87662ae0d08 with uncommitted edits"
 }

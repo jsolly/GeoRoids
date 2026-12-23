@@ -155,19 +155,12 @@ async function runScenario({ name, scenario, profile, options, outDir }) {
   };
   if (closed?.video && existsSync(closed.video)) {
     const clipsDir = ensureDir(join(outDir, 'clips'));
-    // A scenario that marks its own moment (`clip-start-join`) keeps the clip's head from there;
-    // any other long clip keeps its tail.
-    const ownMark = session.marks.find((mark) => mark.name.startsWith('clip-start-'));
-    const startMark = ownMark ?? session.marks.find((mark) => mark.name === 'clip-start');
+    const startMark = session.marks.find((mark) => mark.name === 'clip-start');
     const endMark = session.marks.findLast((mark) => mark.name === 'clip-end');
     let startEpoch = (startMark?.epoch ?? closed.videoStartEpoch) - 300;
-    let endEpoch = endMark.epoch + 300;
+    const endEpoch = endMark.epoch + 300;
     if ((endEpoch - startEpoch) / 1000 > options.maxClipS) {
-      if (ownMark) {
-        endEpoch = startEpoch + options.maxClipS * 1000;
-      } else {
-        startEpoch = endEpoch - options.maxClipS * 1000;
-      }
+      startEpoch = endEpoch - options.maxClipS * 1000;
     }
     const clip = join(clipsDir, `${name}.mp4`);
     try {

@@ -326,9 +326,6 @@ export const scenarios = {
         sound: true,
         slot: 'engine',
         module: 'engine-torch',
-        // Software rendering draws a few frames a second and the stage's clock steps with them.
-        settleMs: 1800,
-        swapSettleMs: 1800,
         captures: {
           hero: 'hero',
           exploded: 'exploded',
@@ -337,17 +334,6 @@ export const scenarios = {
           reassembled: 'reassembled',
         },
       },
-    ],
-  },
-
-  'hangar-inventory': {
-    description: 'Title hangar: the Equipment, Satellites and Cargo tabs, one after another.',
-    observerKit: 'scout',
-    pilots: 1,
-    join: 'manual',
-    steps: [
-      { action: 'wait', ms: 1200 },
-      { action: 'hangarTabs', tabs: ['equipment', 'satellites', 'cargo'] },
     ],
   },
 
@@ -614,32 +600,6 @@ export const scenarios = {
       },
       { action: 'wingmen', mode: 'follow', fire: false, spread: [9, 1] },
       { action: 'cruise', ms: 4000, radius: 320, captures: [{ atMs: 3500, name: 'busy-split' }] },
-    ],
-  },
-
-  'hud-spawn-field': {
-    description:
-      'HUD in the real, unstaged world: three pilots join and fly the dense field round Town ' +
-      'Square, mining as they pass, one wingman splits off, then the universe map opens.',
-    observerKit: 'scout',
-    wingmanKits: ['hauler', 'scout'],
-    steps: [
-      { action: 'waitVulnerable' },
-      { action: 'capture', name: 'spawn' },
-      { action: 'wingmen', mode: 'follow', fire: true },
-      {
-        action: 'cruise',
-        ms: 9000,
-        radius: 420,
-        fire: true,
-        captures: [
-          { atMs: 4000, name: 'field-a' },
-          { atMs: 8500, name: 'field-b' },
-        ],
-      },
-      { action: 'wingmen', mode: 'follow', fire: false, spread: [9, 1] },
-      { action: 'cruise', ms: 7000, radius: 420, captures: [{ atMs: 6500, name: 'split' }] },
-      { action: 'universeMap', capture: 'map' },
     ],
   },
 

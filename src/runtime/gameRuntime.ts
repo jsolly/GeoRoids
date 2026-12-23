@@ -28,9 +28,9 @@ import {
   readActionControls,
 } from '../input/touchControls';
 import { ConnectionManager } from '../network/services/ConnectionManager';
+
 import { readStoredResumeName } from '../network/services/resumeCredential';
 import { canvasManager, type PlayfieldGeometry } from '../rendering/canvasSurface';
-import { crewCallsigns } from '../rendering/crewCallsigns';
 import type { StageArrival } from '../rendering/stage/stageScene';
 import { mountTitleStage } from '../rendering/stage/titleStage';
 import { resetCargoFullHint } from '../ui/cargoFullHint';
@@ -242,20 +242,16 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
         pilots: Object.freeze(
           ConnectionManager.getInstance()
             .getAllPlayers()
-            // The docked pilot is the source marker, so the chart places only the crew.
             .filter(
               (pilot) =>
-                pilot.type !== 'local' &&
-                pilot.botRole === undefined &&
-                pilot.ship.health > 0 &&
-                !pilot.ship.exploding
+                pilot.botRole === undefined && pilot.ship.health > 0 && !pilot.ship.exploding
             )
             .map((pilot) =>
               Object.freeze({
                 id: pilot.id,
                 name: pilot.name,
                 position: Object.freeze({ ...pilot.ship.position }),
-                ink: crewCallsigns.colorOf(pilot.id, pilot.color),
+                local: pilot.type === 'local',
               })
             )
         ),

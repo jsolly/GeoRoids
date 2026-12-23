@@ -297,6 +297,12 @@ async function main() {
     }
   } catch (error) {
     report.error = error.stack ?? String(error);
+    report.where = await Promise.all(
+      [session.observer, ...(session.wingmen ?? [])].map(async (pilot) => {
+        const state = await pilot?.state(0).catch(() => null);
+        return { name: pilot?.name, ship: state?.ship, connected: state?.connected };
+      })
+    );
     process.exitCode = 1;
   } finally {
     closed = await session.close();

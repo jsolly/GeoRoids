@@ -392,7 +392,7 @@ Everything goes down to the poorest input; nothing gains pixels or frames.
 | Size | The smallest input after the crop | 0.9 of the smallest, unless all are equal: then no panel keeps untouched pixels beside resampled ones |
 | Frame rate | The lowest true rate; the others keep exactly every n-th frame | - |
 | Length | The shortest input, counted from each start | - |
-| Picture bits | The lowest input bitrate, but at least 1.3 kbit/s per 1000 pixels; two-pass H.264 (`--video-kbps N`) | PNG, colour at half resolution as in video |
+| Picture bits | One rate for all, raised until every clip keeps 0.98 of its picture (SSIM); two-pass H.264 (`--video-kbps N` fixes it) | PNG, colour at half resolution as in video |
 | Colour | BT.709, video range, tagged alike | - |
 | Sound | The lowest bitrate, sample rate and channel count; nothing above 15 kHz; none at all when one input has none | - |
 
@@ -405,7 +405,7 @@ Everything goes down to the poorest input; nothing gains pixels or frames.
   in the result that show nothing new.
 - **Shape.** Inputs of one shape (within 0.5%) are never cropped. Others are
   refused, each named with its shape: a program cannot tell a dim, flickering HUD
-  from the world. Record ours at the references' shape, `desktop-wide` for the 16:9
+  from the world. Record ours at the references' shape, `wide` for the 16:9
   games, which all current reference clips are.
 - **Cropping anyway.** `--shape W:H` crops the middle of each input that differs.
   `file.mp4@2-8@x300` puts the left edge of that file's kept window at x 300 in
@@ -422,8 +422,8 @@ Everything goes down to the poorest input; nothing gains pixels or frames.
      used seconds and touch no HUD, label or logo.
   3. If the middle does not work, move the window with `@x` or pick other seconds,
      and run again.
-- **Bits.** `ssim` in the key says how much each clip kept of its picture at the
-  common bitrate. If ours is well below the references, raise `--video-kbps`.
+- **Bits.** `ssim` in the key says how much each clip kept of its picture. The tool
+  raises the common bitrate until every clip keeps 0.98, and stops if one can't.
 - **Loudness** is left alone, because the audio reviews judge it. Use
   `--match-loudness` when they judge something else, such as the character of
   the sounds, and a louder clip would win by being louder: it turns every clip

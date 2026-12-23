@@ -28,11 +28,15 @@ const SHAPE_TOLERANCE = 0.005;
  */
 const SOUND_LIMIT_HZ = 15_000;
 /**
- * Picture bits every set gets at least, in kbit/s per 1000 pixels. One quiet reference has only 560
- * kbit/s; at that rate our clip beside it lost four times what the reference lost (SSIM 0.956
- * against 0.992), and from 1100 up at 1152x720 it keeps 0.977 or more.
+ * The share of its picture (SSIM) every clip of a set must keep, and the most picture bits a set
+ * may take to get there, in kbit/s per 1000 pixels. References were compressed before, so they
+ * survive a low bitrate; our detailed clips smear at it and a critic blames the art. At 1079 kbit/s
+ * our title clip kept 0.934 beside a reference's 0.996; at 4000 it kept 0.983.
  */
-const LEAST_KBPS_PER_KPIXEL = 1.3;
+const LEAST_SSIM = 0.98;
+const MOST_KBPS_PER_KPIXEL = 16;
+/** The first try. Each further one takes half as many bits again. */
+const FIRST_KBPS_PER_KPIXEL = 1.3;
 /** Scaling every still, the smallest too, leaves no panel with untouched pixels beside resampled ones. */
 const STILL_SCALE = 0.9;
 
@@ -271,7 +275,7 @@ function chooseShape(inputs, forced) {
         ...inputs.map(
           ({ path, width, height }) => `  ${path}: ${width}x${height}, ${shapeName(width / height)}`
         ),
-        "Record ours at the references' shape (profile desktop-wide for 16:9 games), or crop with --shape W:H and look at what that cuts.",
+        "Record ours at the references' shape (profile wide for 16:9 games), or crop with --shape W:H and look at what that cuts.",
       ].join('\n')
     );
   }
@@ -328,7 +332,8 @@ export function planClips(entries, { maxS, fps, shape: forcedShape, videoKbps })
     return known.length > 0 ? Math.min(...known) : null;
   };
   const size = sizeWithin(shape, crops);
-  const leastKbps = Math.ceil((LEAST_KBPS_PER_KPIXEL * size.width * size.height) / 1000);
+  const kpixels = (size.width * size.height) / 1000;
+  const firstKbps = Math.ceil(FIRST_KBPS_PER_KPIXEL * kpixels);
   const format = {
     ...size,
     shape: shapeName(shape),
@@ -336,7 +341,7 @@ export function planClips(entries, { maxS, fps, shape: forcedShape, videoKbps })
     rateText: timing.rateText,
     frames: timing.frames,
     seconds: Number(seconds.toFixed(3)),
-    videoKbps: videoKbps ?? Math.max(leastKbps, lowest(clips.map((clip) => clip.videoKbps)) ?? 0),
+    videoKbps: videoKbps ?? Math.max(firstKbps, lowest(clips.map((clip) => clip.videoKbps)) ?? 0),
     audio:
       silent.length > 0
         ? null
@@ -416,7 +421,7 @@ export function clipSounds(plan, workDir, matchLoudness) {
 }
 
 /** Writes one clip in the set's format; returns what that did to it, for the key. */
-export function encodeClip(plan, format, sound, file, workDir) {
+function encodeClip(plan, format, sound, file, workDir) {
   const { clip, crop, first } = plan;
   const passLog = join(workDir, 'pass');
   const pick = plan.uneven
@@ -500,6 +505,31 @@ export function encodeClip(plan, format, sound, file, workDir) {
     repeatedFrames: repeatedShare(frameChanges(['-i', file], format)),
     ssim: Number(SSIM.exec(report)?.[1] ?? Number.NaN),
   };
+}
+
+/**
+ * Encode every clip of a set at one common bitrate, raised until each keeps LEAST_SSIM of its
+ * picture. `videoKbps` fixes the rate instead; a clip that then falls short stops the run. Returns
+ * each entry's changes and writes the rate used into `format`.
+ */
+export function encodeClips(entries, format, workDir, videoKbps) {
+  const most = videoKbps ?? Math.ceil((MOST_KBPS_PER_KPIXEL * format.width * format.height) / 1000);
+  for (;;) {
+    const changes = entries.map(({ clip, sound, file }) =>
+      encodeClip(clip, format, sound, file, workDir)
+    );
+    const worst = Math.min(...changes.map(({ ssim }) => ssim));
+    if (worst >= LEAST_SSIM) {
+      return changes;
+    }
+    if (!(format.videoKbps < most)) {
+      const kept = entries.map(({ clip }, index) => `${clip.clip.path} ${changes[index].ssim}`);
+      throw new Error(
+        `At ${format.videoKbps} kbit/s a clip keeps less than ${LEAST_SSIM} of its picture, so the set would judge the compression: ${kept.join(', ')}`
+      );
+    }
+    format.videoKbps = Math.min(most, Math.ceil(format.videoKbps * 1.5));
+  }
 }
 
 /** The shared shape and size of a still set, and each still with its crop. */

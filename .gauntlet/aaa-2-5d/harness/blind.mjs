@@ -19,7 +19,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import process from 'node:process';
-import { clipSounds, encodeClip, planClips, planStills, stillFilter } from './common-format.mjs';
+import { clipSounds, encodeClips, planClips, planStills, stillFilter } from './common-format.mjs';
 import {
   analyzeAudio,
   cleanup,
@@ -167,7 +167,11 @@ function blindImages(argv) {
   const keyDir = resolve(single(argv, '--key-dir', join(dirname(out), 'blind-keys')));
   const layout = single(argv, '--layout', 'auto');
   const id = opaqueId();
-  const { format, stills } = planStills(entries(argv), {
+  const inputs = entries(argv);
+  if (inputs.some(({ start }) => start !== undefined)) {
+    throw new Error('images takes stills; it cannot pick seconds from a video (file@start-end)');
+  }
+  const { format, stills } = planStills(inputs, {
     maxHeight: intArg(single(argv, '--height'), 720),
     shape: single(argv, '--shape'),
   });
@@ -233,11 +237,12 @@ function blindClips(argv) {
 }
 
 function clipSet(argv, { out, keyDir, frames, maxS, work }) {
+  const videoKbps = intArg(single(argv, '--video-kbps'));
   const plan = planClips(entries(argv), {
     maxS,
     fps: numArg(single(argv, '--fps')),
     shape: single(argv, '--shape'),
-    videoKbps: intArg(single(argv, '--video-kbps')),
+    videoKbps,
   });
   const { format } = plan;
   const id = opaqueId();
@@ -251,15 +256,19 @@ function clipSet(argv, { out, keyDir, frames, maxS, work }) {
   const assigned = shuffled(plan.clips.map((clip, index) => ({ clip, sound: sounds[index] }))).map(
     ({ clip, sound }, index) => {
       const { role, path, start, end } = clip.clip;
-      return { role, path, start, end, clip, sound, label: LABELS[index] };
+      const label = LABELS[index];
+      const file = join(out, `${id}-${label}.mp4`);
+      return { role, path, start, end, clip, sound, label, file };
     }
   );
+  for (const [index, changes] of encodeClips(assigned, format, work, videoKbps).entries()) {
+    assigned[index].changes = changes;
+  }
   const rows = [];
   const strips = [];
   for (const entry of assigned) {
     const base = join(out, `${id}-${entry.label}`);
-    const file = `${base}.mp4`;
-    entry.changes = encodeClip(entry.clip, format, entry.sound, file, work);
+    const { file } = entry;
     const strip = filmstrip(file, `${base}-filmstrip.jpg`, {
       count: frames,
       columns: frames > 8 ? 6 : 4,

@@ -624,7 +624,10 @@ in `joined.resumeToken`.
 Every current join carries the browser's guest key (`resumeToken`, 64 lowercase
 hex), the page's session id (`pageSession`, 32 lowercase hex, also the join's
 `id`) and, for a join the player started, `takeover: true`; a malformed key,
-page session or takeover is refused with an error. A join with no
+page session or takeover is refused with an error. A page that holds its hull (a
+pilot who has touched no control since Enter Universe, or an open menu) adds
+`overlayHold: true`, and the server holds the hull, parked and out of harm, from
+the moment it arrives until a pose arrives without the hold. A join with no
 `pageSession` (a cached older client) whose `resumeToken` is not a guest key,
 such as a stored token from before guest keys or one in uppercase hex, names
 no pilot and is answered `sessionExpired`, as its own server did. The server names the pilot:

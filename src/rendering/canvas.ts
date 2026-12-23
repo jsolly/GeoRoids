@@ -40,6 +40,7 @@ import { drawFurnaceLabels } from './furnaceRenderer';
 import { drawHeadingCue } from './headingCueRenderer';
 import { drawHud, resetHud } from './hud/hud';
 import { hudLayoutForCanvas } from './hud/hudLayout';
+import { widestViewZoom } from './playfieldCamera';
 import { drawWorldRemains } from './remainsRenderer';
 import { drawRicochetCourtLabels } from './ricochetCourtRenderer';
 import { drawRolyPolys } from './rolyPolyRenderer';
@@ -50,10 +51,15 @@ import { simpleScanNavigation } from './simpleScanNavigation';
 import { drawSpiderDanger, drawTerrainSpiders } from './spiderRenderer';
 import { drawSurgeRings } from './surgeRingRenderer';
 
-/** Mineral Scan widens the view to the whole scanned disc plus this margin. */
+/** Mineral Scan widens the view to the whole scanned disc plus this margin, where it can. */
 const SCAN_VIEW_MARGIN = 1.15;
 
-/** Zoom out while the local Scout's scan pulse runs so the full scan area is visible. */
+/**
+ * Zoom out while the local Scout's scan pulse runs so the full scan area is visible. The long
+ * side of the screen stops at the rocks the server sends (`widestViewZoom`), so on a screen
+ * longer than `VIEW_REACH` over the scan's reach (1.6:1 for a Deep Array) the ends of the disc
+ * across the short side run off screen. They are scanned and charted all the same.
+ */
 function scanCameraZoom(
   ship: Parameters<typeof isActiveScanner>[0] & LoadoutHost,
   width: number,
@@ -64,9 +70,12 @@ function scanCameraZoom(
   }
   return Math.min(
     1,
-    Math.min(width, height) /
-      2 /
-      (loadoutScanReach(ship) * SCAN_VIEW_MARGIN * canvasManager.getPlayfieldScale())
+    Math.max(
+      widestViewZoom(width, height),
+      Math.min(width, height) /
+        2 /
+        (loadoutScanReach(ship) * SCAN_VIEW_MARGIN * canvasManager.getPlayfieldScale())
+    )
   );
 }
 

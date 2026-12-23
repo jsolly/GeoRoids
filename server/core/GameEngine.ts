@@ -4,7 +4,12 @@ import { GAME, ROID } from '../../shared/constants/gameplay';
 import { EQUIPMENT_IDS } from '../../shared/equipment';
 import { ExplorationMap } from '../../shared/exploration';
 import { FurnaceField } from '../../shared/furnaceField';
-import { CIVIC_LOTS, TOWN_HEARTH, townSquareSpawn } from '../../shared/furnaces';
+import {
+  CIVIC_LOTS,
+  isTownSquareArrival,
+  TOWN_HEARTH,
+  townSquareSpawn,
+} from '../../shared/furnaces';
 import { consumeTickAccumulator, GAME_TICK_MS, MAX_TICK_DEBT_MS } from '../../shared/gameClock';
 import { canRefitAt, LOADOUT_REFIT, type ShipLoadout } from '../../shared/loadout';
 import { refitShip } from '../../shared/loadoutStats';
@@ -68,6 +73,7 @@ import { SurgeRings } from './SurgeRings';
 import { SurveyProbeManager } from './SurveyProbeManager';
 import { TerrainSpiderManager } from './TerrainSpiderManager';
 import { ToolFlightManager } from './ToolFlightManager';
+import { TownArrivals } from './TownArrivals';
 import type {
   PilotArrival,
   PilotArrivalOutcome,
@@ -106,6 +112,7 @@ export class GameEngine {
   private readonly asteroidMining: AsteroidMining;
   public readonly contactCombat: ContactCombat;
   public readonly civicTransactions: CivicTransactions;
+  private readonly townArrivals: TownArrivals;
   private readonly entityManager: EntityManager;
   public readonly asteroidManager: AsteroidManager;
   public readonly asteroidLifecycle: AsteroidLifecycle;
@@ -314,7 +321,15 @@ export class GameEngine {
       this.furnaces.replaceLit(loaded.world.civicModules ?? []);
       this.exploration.restore(loaded.world.exploration);
     }
-    this.entityManager = new EntityManager(this.rngService, () => this.getServerTime());
+    this.townArrivals = new TownArrivals({
+      actors: () => this.entityManager.getAllEntities(),
+      rocks: () => this.asteroidManager.spatialIndex(),
+    });
+    this.entityManager = new EntityManager(
+      this.rngService,
+      () => this.getServerTime(),
+      (ship) => this.townArrivals.settle(ship)
+    );
     this.rolyPolys = new RolyPolyManager(this.entityManager);
     this.pilotLedger = new PilotLedger({
       saved: loaded?.pilots ?? [],
@@ -1084,6 +1099,10 @@ export class GameEngine {
           entity.score = 5_000;
         }
         this.pause.arrived();
+        // Only now are the rocks around the ring awake. A pilot back in the field stays where it left.
+        if (isTownSquareArrival(entity.position)) {
+          this.townArrivals.settle(entity);
+        }
         return entity;
       },
     };

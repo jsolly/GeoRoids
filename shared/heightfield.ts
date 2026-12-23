@@ -188,7 +188,7 @@ function shapingHeight(field: Heightfield, lx: number, ly: number): number {
  * cubic B-spline over these heights, everywhere: the ship's rail, the marched contours and
  * the shaded relief all evaluate it, so they can never disagree about where a level runs.
  */
-export function controlHeight(field: Heightfield, column: number, row: number): number {
+function controlHeight(field: Heightfield, column: number, row: number): number {
   const { keys, heights } = field.controls;
   const mask = CONTROL_CACHE_SIDE - 1;
   const slot = (row & mask) * CONTROL_CACHE_SIDE + (column & mask);

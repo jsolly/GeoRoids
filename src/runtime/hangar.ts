@@ -15,6 +15,7 @@ import {
   modulesForSlot,
   type ShipLoadout,
   type ShipModuleId,
+  STOCK_LOADOUT,
   sameLoadout,
   shipModule,
   withModule,
@@ -74,6 +75,8 @@ interface HangarSlotView {
   readonly slot: LoadoutSlot;
   readonly label: string;
   readonly equippedName: string;
+  /** Whether the mount still carries what the hull shipped with. */
+  readonly stock: boolean;
   readonly modules: readonly HangarModuleView[];
 }
 
@@ -318,6 +321,7 @@ export function readHangarView(): HangarView {
       slot,
       label: SLOT_LABEL[slot],
       equippedName: equipped.name,
+      stock: loadout[slot] === STOCK_LOADOUT[slot],
       modules: Object.freeze(
         modulesForSlot(slot).map((module) =>
           Object.freeze({

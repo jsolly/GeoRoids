@@ -85,7 +85,7 @@ export function presentRockHit(
   roid: Parameters<SceneBuilder['queueRockHit']>[0],
   at: Position
 ): void {
-  sceneBuilder.queueRockHit(roid, at);
+  sceneBuilder.queueRockHit(roid, at, performance.now());
 }
 
 /** Physical contacts near this pilot: the rocks they touched flash and wobble. */
@@ -170,8 +170,11 @@ function presentWorldScene(
     }
   }
   if (events.rockBreaks > 0) {
-    camera.shake(3, 160);
     camera.hitStop(40);
+  }
+  if (events.burstKick.amplitude > 0) {
+    const { amplitude, x, y } = events.burstKick;
+    camera.shake(amplitude, 340, x, y);
   }
   if (events.localExploded) {
     camera.shake(18, 520);

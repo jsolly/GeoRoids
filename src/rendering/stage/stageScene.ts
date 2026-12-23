@@ -83,7 +83,7 @@ export interface StageMeshInstance {
   readonly rim: number;
   /**
    * A rock's mineral id (`rockMineralId`): its facets are lit by play's
-   * `shadeRockFacet` instead of the mesh materials, and `glow` is its core light.
+   * `rockSolidLight` instead of the mesh materials, and `glow` is its core light.
    */
   readonly mineral?: number;
   /** Coverage, 0..1 (1 when absent): the hangar thins out as the launch reveals the world. */
@@ -1722,8 +1722,8 @@ export class TitleStageScene {
           model: modelMatrix(rotation, size, at[0], at[1], at[2] + bob),
           normal: rotation,
           identity: look.identity,
-          albedo: look.albedo,
-          gloss: look.gloss,
+          albedo: 0,
+          gloss: 0,
           // The mineral's steady core light: ice and crystal shine from inside.
           glow: look.core,
           rim: 1,

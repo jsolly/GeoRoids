@@ -96,8 +96,6 @@ export class EventLoop {
       return;
     }
     this.pendingFrame = undefined;
-    const wasteUntil = performance.now() + 6;
-    while (performance.now() < wasteUntil) {}
     if (!this.lifecycle.getIsGameRunning()) {
       clientPerformance.setPhase('menu');
       this.gameLoopScheduled = false;

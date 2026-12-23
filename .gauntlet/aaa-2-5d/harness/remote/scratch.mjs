@@ -277,8 +277,8 @@ export function keepWritten({ cwd, links: [[checkout]] }, root, since, into) {
     [process.env.TMPDIR, '/tmp', /^(?:georoids-harness|playwright.*|\.?(?:org|com)\..*)$/u],
     [root, checkout, /^(?:node_modules|dist|\.git|\.astro)$/u],
     ['/home/user', '/home/user'],
-    // GitHub keeps the checkout and its own files in work/.
-    [homedir(), homedir(), /^(?:\..*|work|Library)$/u],
+    // GitHub keeps the checkout and its own program and logs there too.
+    [homedir(), homedir(), /^(?:\..*|work|extracted|actions-runner|runners|Library)$/u],
   ]) {
     for (const from of changedBelow(folder, since, skip)) {
       const path = join(here, relative(folder, from));

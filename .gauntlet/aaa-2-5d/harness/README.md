@@ -593,6 +593,11 @@ off, the `fetch RUN_ID --out DIR` line it printed collects the files.
   same empty folders to write in; `live-slot.sh` and `gate-slot.sh` just run
   their command. `--client-port N` starts the stack there; `--build FOLDER`
   builds the client into a scratch folder for scripts that serve one.
+- `play` on Linux runs on `x64` and draws WebGL with Mesa's lavapipe, whatever
+  swiftshader flags the script passes, because Chromium's own software WebGL
+  cannot carry three pages (table below). Its pictures look the same but are not
+  the same pixels, so `capture` and `run`, and with them the stepped recordings,
+  keep Chromium's own.
 - `play` sends only scripts, and data files beside one that names them. It
   lists what goes and what stays. Python venvs, packages, other checkouts and
   files named like a verdict, a report or a key stay; a script or command that
@@ -637,6 +642,19 @@ in the finished clip (which holds at most 25):
 | `arm` (ubuntu-24.04-arm, 4 cores) | SwiftShader | 1.2 / - | 2.5 / - | rock never broke |
 | `x64` (ubuntu-24.04, 4 cores) | SwiftShader | 1.0 / - | 1.3 / - | rock never broke |
 | this container, same day | SwiftShader | 1.8 / - | 2.7 / - | rock never broke or broke early |
+
+What `play` gets on Linux: one browser with three pages of the live game (1440x900,
+390x844 at 3x, 844x390 at 2x), measured the same day. "Third page" is the time
+until its Enter button works; frames are per second and page once all three play.
+
+| WebGL drawn by | `x64`: third page / frames | `arm`: third page / frames |
+| --- | --- | --- |
+| Chromium's SwiftShader, scripts' flags obeyed | over 120 s / - | over 120 s / - |
+| the same, their swiftshader flags dropped | 40 s / 0.2-0.3 | 68 s / 0.2-0.4 |
+| Mesa's lavapipe, flags dropped (what `play` uses) | 14-18 s / 0.8-1.8 | 20-28 s / 0.7-0.8 |
+
+At one frame a second a script can click and take pictures, but it cannot judge
+motion or fly well: use `--runner mac` for that.
 
 Before judging a clip from a Mac:
 

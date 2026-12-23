@@ -18,7 +18,7 @@
 //   --files A,B      (play) scratch scripts to send; the command runs, unedited, in the first folder
 //   --client-port N  (play) start the checkout's client and server at the port the script expects
 //   --build FOLDER   (play) build the checkout's client into this scratch folder first
-//   --runner NAME    mac | mac26 | x64 | arm (default: mac; play: arm); only Macs have a graphics card
+//   --runner NAME    mac | mac26 | x64 | arm (default: mac; play: x64); only Macs have a graphics card
 //   --draw-crew      (capture) let the extra pilots' unseen pages draw too
 //   --minutes N      time limit of each job's own work (default 15); what it has by then comes back
 //   --no-wait        print the run and stop; `fetch` collects it later
@@ -618,7 +618,7 @@ function scratchRequest(options, checkout, harness, command) {
 }
 
 async function buildRequest(kind, options, words, harness) {
-  const runner = RUNNERS[options.runner ?? (kind === 'play' ? 'arm' : DEFAULT_RUNNER)];
+  const runner = RUNNERS[options.runner ?? (kind === 'play' ? 'x64' : DEFAULT_RUNNER)];
   if (runner === undefined) {
     throw new Error(`--runner must be one of ${Object.keys(RUNNERS).join(', ')}`);
   }

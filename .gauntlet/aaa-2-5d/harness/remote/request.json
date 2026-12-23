@@ -2,9 +2,16 @@
   "kind": "capture",
   "jobs": [
     {
-      "id": "desktop-mine-damage",
+      "id": "desktop-hud-rescue",
       "profile": "desktop",
-      "scenario": "mine-damage",
+      "scenario": "hud-rescue",
+      "runner": "macos-15",
+      "minutes": 15
+    },
+    {
+      "id": "phone-hud-rescue",
+      "profile": "phone",
+      "scenario": "hud-rescue",
       "runner": "macos-15",
       "minutes": 15
     }
@@ -12,6 +19,6 @@
   "stackArgs": [],
   "captureArgs": [],
   "drawCrew": false,
-  "askedAt": 1798069731083,
-  "target": "f41b031025c80a01fc0875931da956d1b6c055b2"
+  "askedAt": 1798069996440,
+  "target": "1f6a3fbb590e974b91ff34878fa73d23dd271b14"
 }

@@ -9,7 +9,7 @@
   ],
   "stack": false,
   "stackArgs": [],
-  "collect": "e2e-out",
-  "command": "mkdir e2e-out; npm run build && TEST_SUITE=e2e npx vitest run --config config/testing/vitest.ts tests/game/flight.test.ts 2>&1 | tee e2e-out/log.txt; exit ${PIPESTATUS[0]}",
-  "target": "d940aa15e1b9caced56c0a26309d5858ba2144ec"
+  "collect": "cal",
+  "command": "mkdir cal; for b in 0 4; do node $HARNESS_DIR/av-calibrate.mjs --busy $b --out cal/$b > cal/$b.json; done",
+  "target": "0687efc8fb53302c54ebfd82d639afdc00f59726"
 }

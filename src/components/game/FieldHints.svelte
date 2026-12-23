@@ -84,7 +84,6 @@
     font-weight: 600;
     line-height: 1.35;
     text-align: center;
-    white-space: nowrap;
   }
   @media (orientation: landscape) and (max-height: 500px) {
     .field-hints.is-touch {

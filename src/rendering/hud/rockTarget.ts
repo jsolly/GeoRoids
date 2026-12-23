@@ -18,10 +18,6 @@ const BURST_MS = 420;
 /** The share a chip knocked off glows this long before it drains. */
 const TRAIL_MS = 340;
 
-/** The figure a chip throws off the rock; chips closer together than the merge add into one. */
-const CHIP_MS = 700;
-const CHIP_MERGE_MS = 200;
-
 /** A rock broken this soon after the last keeps the chain going. */
 const CHAIN_MS = 7000;
 /** A crewmate's chip this recent counts as working the rock together. */
@@ -76,8 +72,6 @@ export class RockTarget {
   private rockId: string | null = null;
   private material: AsteroidMaterial | undefined;
   private left = 1;
-  /** The share of the rock the last chip knocked off. */
-  private chip = 0;
   private trail = 1;
   private lockedAt = Number.NEGATIVE_INFINITY;
   private chippedAt = Number.NEGATIVE_INFINITY;
@@ -110,8 +104,6 @@ export class RockTarget {
       this.burstAt = Number.NEGATIVE_INFINITY;
       this.trail = this.left;
       this.left = Math.max(0, Math.min(this.left, 1 - chip.wear));
-      const share = this.trail - this.left;
-      this.chip = now - this.chippedAt < CHIP_MERGE_MS ? this.chip + share : share;
       this.chippedAt = now;
     }
     const mate = this.rockId === null ? undefined : pendingCrewChips.get(this.rockId);
@@ -248,45 +240,8 @@ export class RockTarget {
         this.mateId !== null && now - this.mateAt < SHARED_MS
           ? (crew.find((member) => member.id === this.mateId) ?? null)
           : null;
-      this.chipFigure(ctx, labels, half, age, ink, compact);
       this.readout(ctx, labels, { half, top, alpha, kick, age, ink, mate, compact });
     }
-  }
-
-  /** What each chip was worth, thrown off the rock's side in its mineral's color. */
-  private chipFigure(
-    ctx: CanvasRenderingContext2D,
-    labels: HudLabels,
-    half: number,
-    age: number,
-    ink: string,
-    compact: boolean
-  ): void {
-    const percent = Math.round(this.chip * 100);
-    if (percent < 1 || age >= CHIP_MS) {
-      return;
-    }
-    const t = age / CHIP_MS;
-    const px = (compact ? 16 : 19) * (t < 0.15 ? 1.35 - 2.3 * t : 1);
-    const text = `−${percent}%`;
-    ctx.font = valueFont(px, 900);
-    const width = ctx.measureText(text).width + 4;
-    const out = half + 7 + width / 2 + 10 * t;
-    const { x, y } = screen;
-    labels.request({
-      id: 'rock-chip',
-      rank: LABEL_RANK.rockReadout - 1,
-      width,
-      height: px,
-      spots: [
-        { x: x + out, y: y - 12 * t },
-        { x: x - out, y: y - 12 * t },
-      ],
-      paint: (target, cx, cy) => {
-        target.globalAlpha *= t < 0.6 ? 1 : 1 - (t - 0.6) / 0.4;
-        drawFloatingValue(target, text, cx, cy, px, t < 0.12 ? '#FFFFFF' : ink, 'center', 900);
-      },
-    });
   }
 
   /** The mineral, what is left of it as a gauge, and who is digging it with you. */
@@ -306,8 +261,8 @@ export class RockTarget {
   ): void {
     const { half, alpha, kick, ink, mate, compact } = look;
     const { x, y } = screen;
-    const barH = compact ? 6 : 7;
-    const px = compact ? 13.5 : 14;
+    const barH = compact ? 5 : 6;
+    const px = compact ? 11.5 : 12.5;
     const name = (this.material ?? 'rock').toUpperCase();
     ctx.font = valueFont(px, 800);
     // Never narrower than its own words, however small the rock.

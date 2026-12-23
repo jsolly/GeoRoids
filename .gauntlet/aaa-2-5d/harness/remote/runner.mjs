@@ -6,7 +6,7 @@ import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync
 import { cpus, loadavg } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import process from 'node:process';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { pictureRate } from './picture.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -23,8 +23,8 @@ const out = resolve(process.env.REMOTE_OUT);
 const logs = join(out, 'remote-logs');
 mkdirSync(logs, { recursive: true });
 
-function tool(name, args) {
-  return spawnSync(process.execPath, [join(HARNESS, `${name}.mjs`), ...args], {
+function tool(name, args, nodeArgs = []) {
+  return spawnSync(process.execPath, [...nodeArgs, join(HARNESS, `${name}.mjs`), ...args], {
     cwd: ROOT,
     stdio: 'inherit',
   });
@@ -68,17 +68,21 @@ function machine() {
 
 function capture() {
   startStack();
-  const ran = tool('capture', [
-    '--client-port',
-    PORT,
-    '--out',
-    out,
-    '--profiles',
-    job.profile,
-    '--scenarios',
-    job.scenario,
-    ...request.captureArgs,
-  ]);
+  const ran = tool(
+    'capture',
+    [
+      '--client-port',
+      PORT,
+      '--out',
+      out,
+      '--profiles',
+      job.profile,
+      '--scenarios',
+      job.scenario,
+      ...request.captureArgs,
+    ],
+    request.drawCrew ? [] : ['--import', pathToFileURL(join(HERE, 'undrawn-crew.mjs')).href]
+  );
   stopStack();
   const file = join(out, 'summary.json');
   if (ran.status !== 0 || !existsSync(file)) {

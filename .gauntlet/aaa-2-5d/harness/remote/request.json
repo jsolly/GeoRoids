@@ -1,22 +1,23 @@
 {
-  "kind": "run",
+  "kind": "capture",
   "jobs": [
     {
-      "id": "command-desktop",
-      "case": "desktop",
+      "id": "desktop-mine-damage",
+      "profile": "desktop",
+      "scenario": "mine-damage",
       "runner": "macos-15",
-      "minutes": 25
+      "minutes": 15
     },
     {
-      "id": "command-phone",
-      "case": "phone",
+      "id": "phone-mine-damage",
+      "profile": "phone",
+      "scenario": "mine-damage",
       "runner": "macos-15",
-      "minutes": 25
+      "minutes": 15
     }
   ],
-  "stack": true,
   "stackArgs": [],
-  "collect": "bench-out",
-  "command": "PROFILE=$REMOTE_CASE node $HARNESS_DIR/bench.mjs shellblind shellall headed headedall",
-  "target": "d267f189a0f0539e9c5e824f625e55f48e96f260"
+  "captureArgs": [],
+  "drawCrew": false,
+  "target": "d940aa15e1b9caced56c0a26309d5858ba2144ec"
 }

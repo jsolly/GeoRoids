@@ -530,8 +530,11 @@ async function playScenario({ name, scenario, profile, session, recorder, report
   recorder.stagedAt = recorder.clock.frame + 1;
   for (const step of scenario.steps) {
     const from = recorder.clock.frame;
-    const { achieved: _steering, reason, ...measured } =
-      (await actions[step.action](ctx, step)) ?? {};
+    const {
+      achieved: _steering,
+      reason,
+      ...measured
+    } = (await actions[step.action](ctx, step)) ?? {};
     report.steps.push({
       action: step.action,
       frames: [from - recorder.stagedAt + 1, recorder.clock.frame - recorder.stagedAt + 1],

@@ -2,33 +2,14 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-desktop-a",
-      "case": "desktop-a",
+      "id": "command",
       "runner": "ubuntu-24.04-arm",
-      "minutes": 40
-    },
-    {
-      "id": "command-desktop-b",
-      "case": "desktop-b",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
-    },
-    {
-      "id": "command-phone-a",
-      "case": "phone-a",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
-    },
-    {
-      "id": "command-phone-b",
-      "case": "phone-b",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
+      "minutes": 15
     }
   ],
   "stack": false,
   "stackArgs": [],
   "collect": "sout",
-  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%-*} --scenarios mine --clip-seconds 5",
+  "command": "mkdir -p sout; echo aW1wb3J0IHsgbGF1bmNoQnJvd3NlciB9IGZyb20gJy4vLmdhdW50bGV0L2FhYS0yLTVkL2hhcm5lc3MvYnJvd3Nlci5tanMnOwpjb25zdCB7IGJyb3dzZXIgfSA9IGF3YWl0IGxhdW5jaEJyb3dzZXIoKTsKZm9yIChjb25zdCBtb2RlIG9mIFsncGxhaW4nLCdjbGlwJywnb3ZlcnJpZGUnLCdvdmVycmlkZStjbGlwJ10pIHsKICBjb25zdCBjID0gYXdhaXQgYnJvd3Nlci5uZXdDb250ZXh0KHt2aWV3cG9ydDp7d2lkdGg6MzkwLGhlaWdodDo4NDR9LGRldmljZVNjYWxlRmFjdG9yOjIsaXNNb2JpbGU6dHJ1ZSxoYXNUb3VjaDp0cnVlfSk7CiAgY29uc3QgcCA9IGF3YWl0IGMubmV3UGFnZSgpOyBhd2FpdCBwLnNldENvbnRlbnQoJzxoMT54PC9oMT4nKTsKICBjb25zdCBzID0gYXdhaXQgYy5uZXdDRFBTZXNzaW9uKHApOwogIGlmIChtb2RlLnN0YXJ0c1dpdGgoJ292ZXJyaWRlJykpIGF3YWl0IHMuc2VuZCgnRW11bGF0aW9uLnNldERldmljZU1ldHJpY3NPdmVycmlkZScse3dpZHRoOjM5MCxoZWlnaHQ6ODQ0LHNjcmVlbldpZHRoOjM5MCxzY3JlZW5IZWlnaHQ6ODQ0LGRldmljZVNjYWxlRmFjdG9yOjIsbW9iaWxlOnRydWUsc2NyZWVuT3JpZW50YXRpb246e2FuZ2xlOjAsdHlwZToncG9ydHJhaXRQcmltYXJ5J319KTsKICBjb25zdCBjbGlwID0gbW9kZS5lbmRzV2l0aCgnY2xpcCcpID8ge2NsaXA6e3g6MCx5OjAsd2lkdGg6MzkwLGhlaWdodDo4NDQsc2NhbGU6MX19IDoge307CiAgY29uc3QgYmVmb3JlID0gYXdhaXQgcC5ldmFsdWF0ZSgoKT0+ZGV2aWNlUGl4ZWxSYXRpbyk7CiAgY29uc3Qge2RhdGF9ID0gYXdhaXQgcy5zZW5kKCdQYWdlLmNhcHR1cmVTY3JlZW5zaG90Jyx7Zm9ybWF0OidwbmcnLG9wdGltaXplRm9yU3BlZWQ6dHJ1ZSwuLi5jbGlwfSk7CiAgY29uc3QgYj1CdWZmZXIuZnJvbShkYXRhLCdiYXNlNjQnKTsKICBjb25zb2xlLmxvZyhtb2RlLCdkcHInLGJlZm9yZSwnLT4nLGF3YWl0IHAuZXZhbHVhdGUoKCk9PltkZXZpY2VQaXhlbFJhdGlvLGlubmVyV2lkdGgsaW5uZXJIZWlnaHRdKSwncG5nJyxiLnJlYWRVSW50MzJCRSgxNiksYi5yZWFkVUludDMyQkUoMjApKTsKfQphd2FpdCBicm93c2VyLmNsb3NlKCk7Cg== | base64 -d > dpr.mjs; node dpr.mjs | tee sout/dpr.txt",
   "target": "b1a0433893fd6e2e6ae3157a39731f0527f708d0"
 }

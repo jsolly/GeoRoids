@@ -41,7 +41,7 @@ export class CollisionManager {
   checkBoundaryCollisions(ships: Ship[]): void {
     for (const ship of ships) {
       if (ship.contourLocked && checkBoundaryCollision(ship.position, ship.r)) {
-        ship.releaseContourLock(true);
+        ship.releaseContourLock();
       }
       // Same immunity as asteroid impacts: exploding, dead, or blinking.
       if (isShipCollisionImmune(ship)) {

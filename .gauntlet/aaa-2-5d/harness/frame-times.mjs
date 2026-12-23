@@ -7,8 +7,7 @@
 //
 //   --new, --old  two checkouts, each with a node_modules
 //   --cases       <desktop|phone>-perf is perf.mjs's flight through the seeded world, by one pilot
-//                 alone and at full processor speed; <profile>-<scenario> is any staged scene of
-//                 scenarios.mjs, with its crew
+//                 alone; <profile>-<scenario> is any staged scene of scenarios.mjs, with its crew
 //
 // Nothing is filmed. Writes takes.json (every take, failed ones too) and comparison.md, which it
 // also prints. A software renderer is refused. Exits 1 when any take failed, never because the
@@ -92,15 +91,12 @@ function parseCase(id) {
 
 /**
  * One pilot, not perf.mjs's three: three pages in the full world keep all three cores of GitHub's
- * Macs busy, and the measured one then ran anywhere from 14 to 35 frames a second. Nor its 4x
- * processor slowdown on a phone: that alone filled the page's thread, and 8 ms wasted on every
- * frame went unseen.
+ * Macs busy, and the measured one then ran anywhere from 14 to 35 frames a second.
  */
 async function takePerf(profile, urls) {
   const result = await measureCase(profile, {
     ...urls,
     pilots: 1,
-    throttle: 1,
     seconds: 20,
     warmupS: 6,
     headed: HEADED,
@@ -231,9 +227,8 @@ function crewLine(takes) {
   if (crews[0] === 0) {
     return 'Crew: none, one pilot alone.';
   }
-  const { low, high } = spreadOf(all.flatMap(({ crew }) => crew.shots));
-  const shots = low === high ? low : `${low} to ${high}`;
-  return `Crew: ${crews[0]} more pilots, each a real game page of the same build, joined and flown by the harness, that skips its drawing and runs at half the frame rate; shots fired by each in a take: ${shots}.`;
+  const shots = spreadOf(all.flatMap(({ crew }) => crew.shots));
+  return `Crew: ${crews[0]} more pilots, each a real game page of the same build, joined and flown by the harness, that skips its drawing and runs at half the frame rate; each clicked to fire ${shots.low} to ${shots.high} times a take.`;
 }
 
 /** Takes in which a page reported an error, by build; takes.json holds the errors themselves. */

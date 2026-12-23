@@ -8,8 +8,7 @@
     }
   ],
   "collect": "times",
-  "command": "node \"$HARNESS_DIR/frame-times.mjs\" --new . --old \"$BESIDE_DIR\" --out times --cases phone-perf",
-  "askedAt": 1798066035268,
-  "target": "81cd06dc6b0716776de7e5f6033eddafe37c6983 with uncommitted edits",
-  "beside": "81cd06dc6b0716776de7e5f6033eddafe37c6983"
+  "command": "bash \"$HARNESS_DIR/verify-builds.sh\" plain p3 && node \"$HARNESS_DIR/verify-look.mjs\"",
+  "askedAt": 1798066042076,
+  "target": "1d82fe7caf3632046db421050f1ec0704e0cb09b"
 }

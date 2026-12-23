@@ -152,16 +152,14 @@ export function paintPanel(ctx: CanvasRenderingContext2D, rect: HudRect, options
   const opacity = (options.opacity ?? 0.84) * solid;
 
   ctx.save();
-  // A slab sliding in or out fades as one piece.
-  const presence = ctx.globalAlpha;
   // Short shadow down and right, away from the key light.
   chamferPath(ctx, x + 3, y + 4, w, h, cut);
-  ctx.globalAlpha = presence * solid;
+  ctx.globalAlpha = solid;
   ctx.fillStyle = 'rgba(0, 0, 6, 0.42)';
   ctx.fill();
 
   chamferPath(ctx, x, y, w, h, cut);
-  ctx.globalAlpha = presence * opacity;
+  ctx.globalAlpha = opacity;
   ctx.fillStyle = cachedGradient(ctx, `body:${x}:${y}:${w}:${h}`, () => {
     const gradient = ctx.createLinearGradient(x, y, x + w * 0.35, y + h);
     gradient.addColorStop(0, HUD_INK.bodyTop);
@@ -170,11 +168,11 @@ export function paintPanel(ctx: CanvasRenderingContext2D, rect: HudRect, options
   });
   ctx.fill();
   if (alert > 0 && options.alertBody !== false) {
-    ctx.globalAlpha = presence * alert * 0.28;
+    ctx.globalAlpha = alert * 0.28;
     ctx.fillStyle = HUD_INK.danger;
     ctx.fill();
   }
-  ctx.globalAlpha = presence;
+  ctx.globalAlpha = 1;
 
   // A soft sheen across the upper third, the glass catching the key light.
   ctx.save();
@@ -298,7 +296,6 @@ export function segmentedBar(
   const pulse = options.pulse ?? 0;
   const flash = options.flash ?? 0;
   ctx.save();
-  const presence = ctx.globalAlpha;
   for (let index = 0; index < segments; index++) {
     const cx = x + index * (cell + gap);
     const amount = Math.max(0, Math.min(1, fill - index));
@@ -314,7 +311,7 @@ export function segmentedBar(
     if (amount <= 0) {
       continue;
     }
-    ctx.globalAlpha = presence * (1 - pulse * 0.45);
+    ctx.globalAlpha = 1 - pulse * 0.45;
     ctx.fillStyle = ink;
     ctx.fillRect(cx, y, cell * amount, h);
     // Lit top edge and shaded foot.
@@ -323,11 +320,11 @@ export function segmentedBar(
     ctx.fillStyle = 'rgba(0, 0, 10, 0.32)';
     ctx.fillRect(cx, y + h - Math.max(1, h * 0.25), cell * amount, Math.max(1, h * 0.25));
     if (flash > 0) {
-      ctx.globalAlpha = presence * flash;
+      ctx.globalAlpha = flash;
       ctx.fillStyle = '#FFFFFF';
       ctx.fillRect(cx, y, cell * amount, h);
     }
-    ctx.globalAlpha = presence;
+    ctx.globalAlpha = 1;
   }
   ctx.restore();
 }
@@ -435,27 +432,6 @@ export function drawFloatingValue(
   ctx.fillText(text, x + 1, y + 1, maxWidth);
   ctx.fillStyle = ink;
   ctx.fillText(text, x, y, maxWidth);
-}
-
-/** Words over the playfield with a dark keyline, centered on a point: legible over rock and flame. */
-export function drawKeylined(
-  ctx: CanvasRenderingContext2D,
-  text: string,
-  x: number,
-  y: number,
-  px: number,
-  ink: string,
-  weight = 900
-): void {
-  ctx.font = valueFont(px, weight);
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.lineJoin = 'round';
-  ctx.lineWidth = Math.max(3.5, px * 0.24);
-  ctx.strokeStyle = 'rgba(6, 4, 14, 0.9)';
-  ctx.strokeText(text, x, y);
-  ctx.fillStyle = ink;
-  ctx.fillText(text, x, y);
 }
 
 /** A short count: 18,000 reads 18k and 2,500 reads 2.5k so a chip stays one width. */

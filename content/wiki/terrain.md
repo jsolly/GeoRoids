@@ -18,7 +18,7 @@ media:
 
 Follow the glowing blue contours in either direction for extra speed, most where lines are packed tightly and little where they are widely spaced; every fifth line is heavier and a faint hairline runs between each pair to help you read the slope, though only the full lines can be caught. The ground is stepped like a layered map, one terrace per line, so ridges and basins read at a glance; the lines glow brightest near ships, rocks and furnaces, which light the ground around them. Diagonal travel earns less, while perpendicular crossings and empty space keep normal cruise. Glowing streamline ribbons trail behind your wings along your path as the terrain bonus builds, longer and brighter at speed, in sky blue behind teammates, lighting the lines they pass, and fade within about half a second once you turn across the grain. Ordinary terrain travel causes no damage, sideways pull, or shot deflection.
 
-Tap Lock near a visible line to catch it and follow its curves at stronger speed, including shallow bends where the ordinary terrain bonus fades. The caught line lights up in your crew color the moment the lock lands, with a flash and sparks under your hull, a pulse running out along it and the view easing out a little, and fades when you let go. Steering is ignored until you tap the control again, take damage, hit the wall or an asteroid (even while protected), are shoved hard, or open a menu; see [Controls](/wiki/#controls) for the full list. Lasers pass through invulnerable hulls. Locking has no charge or cooldown. [Flick, scroll, or press A/D/S to catch an adjacent line or reverse](/wiki/#controls) when it is within reach.
+Tap Contour Lock near a visible line to catch it and follow its curves at stronger speed, including shallow bends where the ordinary terrain bonus fades. The caught line lights up in your crew color the moment the lock lands, with a flash and sparks under your hull, a pulse running out along it and the view easing out a little, and fades when you let go. Steering is ignored until you tap the control again, take damage, hit the wall or an asteroid (even while protected), are shoved hard, or open a menu; see [Controls](/wiki/#controls) for the full list. Lasers pass through invulnerable hulls. Locking has no charge or cooldown. [Flick, scroll, or press A/D/S to catch an adjacent line or reverse](/wiki/#controls) when it is within reach.
 
 ## Cooperative hops
 
@@ -38,7 +38,7 @@ Northeast of Town Square, cyan court panels reflect lasers but let ships pass th
 
 ## Spider nests
 
-Each new nest has a fixed guard pack and mixed salvage, often including [rare equipment](/wiki/#loot-growth); guard and cache numbers are in the reference below. Caches are time-limited, subject to the shared pickup limit, and do not refill when you return. Red map triangles mark discovered guarded resources; the mark disappears when the last guard dies or the resource is collected or moved.
+Each new nest has a fixed guard pack and mixed salvage, often including [rare equipment](/wiki/#loot-growth); guard and cache numbers are in the reference below. Caches are time-limited, subject to the shared pickup limit, and do not refill when you return. Red map webs mark discovered guarded resources; the mark disappears when the last guard dies or the resource is collected or moved.
 
 ## Guard patrols
 
@@ -68,7 +68,7 @@ Destroy every sac around a hive before the countdown from the first pop expires.
 
 ## Scheduled hazards
 
-Meteor showers and spider swarms alternate on UTC half-hours, with a warning followed by a short active window. A meteor is a burning rock that flies one straight line at where a ship was: leave the line and it misses, stay and it costs about a third of a Scout's hull. Each pilot gets a few seconds between them. They threaten nearby ships and cargo; built furnaces, shared discoveries and campaign progress remain intact. See [network and HUD](/wiki/#hud-network) for the shared countdown.
+Meteor showers and spider swarms alternate on UTC half-hours, with a warning followed by a short active window. They threaten nearby ships and cargo; built furnaces, shared discoveries and campaign progress remain intact. See [network and HUD](/wiki/#hud-network) for the shared countdown.
 
 ## Roly-polys
 

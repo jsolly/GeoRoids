@@ -39,6 +39,10 @@ export type HudLayout = {
   event: { centerX: number; y: number; maxWidth: number };
   /** The one plate that calls out an incoming crash or a critical hull. */
   callout: { centerX: number; y: number; maxWidth: number };
+  /** Where the page's connection notice hangs, under the tallest call-out. */
+  notice: { centerX: number; y: number };
+  /** The page's tip about the radar: over it, and clear of the context prompt. */
+  tipY: number;
   /** Notices such as deliveries and pickups, centred below the event line. */
   notificationY: number;
   miniMap: { x: number; y: number; size: number };
@@ -118,6 +122,8 @@ const PHONE = {
 /** The page's context prompt ("Enter"): one touch target tall, over the bottom controls. */
 const PROMPT_HEIGHT = 44;
 const PROMPT_GAP = 10;
+/** The tip's top edge stands this far over the radar, or over the prompt between them. */
+const TIP_LIFT = 56;
 /** The phone's prompt clears the radar's bezel and its north tab. */
 const PHONE_PROMPT_GAP = 24;
 
@@ -245,6 +251,8 @@ export function computeHudLayout(
       roster,
       event,
       callout: { centerX: event.centerX, y: event.y - 18, maxWidth: event.maxWidth },
+      notice: { centerX: event.centerX, y: event.y + 88 },
+      tipY: miniMap.y - TIP_LIFT,
       notificationY: event.y + 34,
       miniMap,
       controls,
@@ -307,6 +315,30 @@ export function computeHudLayout(
   // On its side the ship flies just under the top band, so a call-out goes up between its panels.
   const skyBetween = roster.x - pilot.x - pilotWidth;
 
+  // On its side a phone's prompt joins the control row, between the pads and the radar
+  // (`FieldHints.svelte`), so it never lies over the ship.
+  const prompt = compactHeight
+    ? {
+        x: PHONE.shortPads.promptLeft,
+        y: flightRowTop,
+        width: miniMap.x - PHONE_PROMPT_GAP - PHONE.shortPads.promptLeft,
+        height: short.row,
+      }
+    : {
+        x: 12,
+        y: miniMap.y - PHONE_PROMPT_GAP - PROMPT_HEIGHT,
+        width: viewport.width - 24,
+        height: PROMPT_HEIGHT,
+      };
+  const callout =
+    compactHeight && skyBetween >= PHONE_CALLOUT_MIN
+      ? { centerX: pilot.x + pilotWidth + skyBetween / 2, y: padTop, maxWidth: skyBetween - 24 }
+      : {
+          centerX: viewport.width / 2,
+          y: topClusterBottom + 8,
+          maxWidth: viewport.width - padLeft - padRight,
+        };
+
   return {
     compact: true,
     scale: 1,
@@ -316,14 +348,10 @@ export function computeHudLayout(
     objective,
     roster,
     event: { centerX: pilot.x + pilot.width / 2, y: eventY, maxWidth: pilot.width },
-    callout:
-      compactHeight && skyBetween >= PHONE_CALLOUT_MIN
-        ? { centerX: pilot.x + pilotWidth + skyBetween / 2, y: padTop, maxWidth: skyBetween - 24 }
-        : {
-            centerX: viewport.width / 2,
-            y: topClusterBottom + 8,
-            maxWidth: viewport.width - padLeft - padRight,
-          },
+    callout,
+    notice: { centerX: callout.centerX, y: callout.y + 58 },
+    // Upright, the prompt lies between the radar and its tip; on its side it is down in the pads.
+    tipY: (compactHeight ? miniMap.y : prompt.y + PROMPT_GAP) - TIP_LIFT,
     notificationY: topClusterBottom + PHONE_NOTICE_GAP,
     miniMap,
     controls: {
@@ -347,21 +375,7 @@ export function computeHudLayout(
       },
       radarCover(miniMap),
     ],
-    // On its side a phone's prompt joins the control row, between the pads and the radar
-    // (`FieldHints.svelte`), so it never lies over the ship.
-    prompt: compactHeight
-      ? {
-          x: PHONE.shortPads.promptLeft,
-          y: flightRowTop,
-          width: miniMap.x - PHONE_PROMPT_GAP - PHONE.shortPads.promptLeft,
-          height: short.row,
-        }
-      : {
-          x: 12,
-          y: miniMap.y - PHONE_PROMPT_GAP - PROMPT_HEIGHT,
-          width: viewport.width - 24,
-          height: PROMPT_HEIGHT,
-        },
+    prompt,
     rescue: rescueRect(viewport, safe.bottom, 1),
     economyBottomY: leftColumnBottom,
     topClusterBottom,

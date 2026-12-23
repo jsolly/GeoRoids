@@ -367,6 +367,9 @@
               gameArea.style.width = `${geometry.width}px`;
               gameArea.style.height = `${geometry.height}px`;
               wrapper.style.setProperty('--mobile-controls-top', `${geometry.mobileControlsTop}px`);
+              wrapper.style.setProperty('--notice-x', `${geometry.noticeX}px`);
+              wrapper.style.setProperty('--notice-y', `${geometry.noticeY}px`);
+              wrapper.style.setProperty('--radar-tip-y', `${geometry.tipY}px`);
               wrapper.style.setProperty('--map-toggle-x', `${geometry.mapX}px`);
               wrapper.style.setProperty('--radar-y', `${geometry.radarY}px`);
               wrapper.style.setProperty('--radar-size', `${geometry.radarSize}px`);
@@ -689,7 +692,7 @@
        run under to its left. */
     z-index: 10001;
     left: calc(var(--map-toggle-x) + var(--radar-size));
-    top: calc(var(--radar-y) - 60px);
+    top: var(--radar-tip-y);
     transform: translate(-100%, 6px);
     margin: 0;
     padding: 6px 12px;
@@ -737,6 +740,8 @@
   }
   /* In flight the HUD's call-outs own the top centre, so the notice stands clear under them. */
   .network-banner.is-in-play {
-    top: max(132px, calc(var(--mobile-controls-top, 0px) + 72px));
+    left: var(--notice-x, 50%);
+    top: var(--notice-y, 132px);
+    width: max-content;
   }
 </style>

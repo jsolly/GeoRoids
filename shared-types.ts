@@ -258,13 +258,12 @@ export interface PlayerMotionState {
   epoch: number;
   /**
    * Who moves the hull. `free`: its browser flies it. `handoff`: a new epoch
-   * put it at `anchor` with this row's velocity, and its browser flies on from
+   * put it at this row's position and velocity, and its browser flies on from
    * there; the first pose it accepts makes it `free`. `carried`: the server
    * moves it along a contour bridge or a furnace pipe, and no pose is read.
    */
   mode: 'free' | 'handoff' | 'carried';
   ack: number;
-  anchor?: Position;
   /**
    * Every velocity kick the server gave this hull in the current epoch, summed:
    * a hull bump or a surge ring. The pilot's browser adds the part it has not

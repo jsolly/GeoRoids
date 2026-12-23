@@ -21,7 +21,7 @@ jobs:
       # Public repositories share a pool of concurrent runners; leave some for CI and other agents.
       max-parallel: 8
       matrix:
-        job: [{"id":"command-universe-map","runner":"ubuntu-24.04","minutes":70},{"id":"command-tools","runner":"ubuntu-24.04","minutes":70},{"id":"command-multiplayer","runner":"ubuntu-24.04","minutes":70},{"id":"command-joining","runner":"ubuntu-24.04","minutes":70},{"id":"command-flight","runner":"ubuntu-24.04","minutes":70},{"id":"command-wiki","runner":"ubuntu-24.04","minutes":70},{"id":"command-server-1","runner":"ubuntu-24.04","minutes":70},{"id":"command-server-2","runner":"ubuntu-24.04","minutes":70},{"id":"command-server-3","runner":"ubuntu-24.04","minutes":70}]
+        job: [{"id":"command-desktop","runner":"macos-15","minutes":50}]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -58,5 +58,5 @@ jobs:
           name: ${{ matrix.job.id }}
           path: ${{ runner.temp }}/remote-out
           if-no-files-found: ignore
-          include-hidden-files: true
+          include-hidden-files: false
           retention-days: 2

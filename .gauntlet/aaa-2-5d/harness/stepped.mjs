@@ -150,23 +150,7 @@ class SteppedPilot extends Pilot {
       ...(isMobile ? { screenOrientation: { angle: 0, type: 'portraitPrimary' } } : {}),
     });
     this.cdp = steppedSession(session, clock);
-    if (recorded && process.env.PROBE) {
-      const { startProbe } = await import('./stall-probe.mjs');
-      this.probe = await startProbe({ browser: this.browser, page: this.realPage, session });
-    }
     this.shoot = async (format = 'png', quality = undefined) => {
-      if (this.probe) {
-        const answer = await this.probe.shot(
-          () =>
-            session.send('Page.captureScreenshot', {
-              format,
-              ...(quality === undefined ? {} : { quality }),
-              optimizeForSpeed: true,
-            }),
-          clock.frame
-        );
-        return Buffer.from(answer.data, 'base64');
-      }
       const { data } = await answered(
         session.send('Page.captureScreenshot', {
           format,
@@ -242,7 +226,7 @@ class SteppedSession extends Session {
   async open() {
     const { recorder, observerProfile, pilots, wingmanKits } = this.options;
     const { browser, executablePath } = await recorder.clock.track(
-      launchBrowser({ args: (process.env.PROBE_ARGS ?? '--disable-frame-rate-limit --disable-gpu-vsync').split(' ').filter(Boolean) })
+      launchBrowser({ args: ['--disable-frame-rate-limit', '--disable-gpu-vsync'] })
     );
     this.browser = browser;
     this.executablePath = executablePath;

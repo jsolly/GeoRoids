@@ -4,21 +4,21 @@
     {
       "id": "play",
       "runner": "ubuntu-24.04",
-      "minutes": 15
+      "minutes": 14
     }
   ],
-  "port": 4460,
+  "port": null,
   "stackArgs": [],
-  "command": "'bash' 'run.sh'",
-  "askedAt": 1798062292913,
+  "command": "'node' 'preview.cjs'",
+  "askedAt": 1798062352401,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p2r6/bounds",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/pv-r5l/run",
     "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/p2r6/bounds"
+      "/tmp/claude-0/s/855914813762/scratchpad/pv-r5l/run"
     ],
     "links": [
       [
-        "/home/user/wt-p2-ships",
+        "/home/user/GeoRoids",
         "."
       ],
       [
@@ -31,5 +31,5 @@
       ]
     ]
   },
-  "target": "3e5a9abe08f3c7ec9b2066a57cd2444b9bd06dd9"
+  "target": "e8c44aaf67c3ddbeb2528d733efffbe3732d7a73"
 }

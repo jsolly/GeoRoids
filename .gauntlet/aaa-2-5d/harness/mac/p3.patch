@@ -1,47 +1,36 @@
 diff --git a/src/components/game/ActionControls.svelte b/src/components/game/ActionControls.svelte
-index d41c8d2..bb26123 100644
+index d41c8d2..912ca94 100644
 --- a/src/components/game/ActionControls.svelte
 +++ b/src/components/game/ActionControls.svelte
-@@ -44,6 +44,20 @@
-     }
-     return undefined;
-   });
-+  let ringWidth = $state(0);
-+  let ringHeight = $state(0);
-+  /**
-+   * The recharge ring's outline, clockwise from the middle of its top edge. A plain stroke: the
-+   * conic gradient and mask it replaces made the browser compile shaders for about 0.3 s, with
-+   * every picture held, the first time a tool recharged.
-+   */
-+  let ringPath = $derived.by(() => {
-+    const [right, bottom] = [ringWidth - 1, ringHeight - 1];
-+    const turn = (x: number, y: number) => `A 9 9 0 0 1 ${x} ${y}`;
-+    return ringWidth === 0
-+      ? ''
-+      : `M ${ringWidth / 2} 1 H ${right - 9} ${turn(right, 10)} V ${bottom - 9} ${turn(right - 9, bottom)} H 10 ${turn(1, bottom - 9)} V 10 ${turn(10, 1)} Z`;
-+  });
-   let equippedIndex = $derived(view.tools.findIndex((tool) => tool.selected));
-   let equipped = $derived(view.tools[equippedIndex] ?? view.tools[0]);
-   /** The next owned tool after the equipped one, wrapping; null when there is nothing to switch to. */
-@@ -105,7 +119,11 @@
-       </kbd>{#if view.ability.cooling && !view.ability.active}<span
+@@ -102,10 +102,12 @@
+           {view.ability.name.toUpperCase()}
+         </span>{/key}<kbd class="dock-kbd">
+         E
+-      </kbd>{#if view.ability.cooling && !view.ability.active}<span
++      </kbd>{#if view.ability.cooling && !view.ability.active}<svg
            class="recharge-ring"
            aria-hidden="true"
 -        ></span>{/if}
-+          bind:clientWidth={ringWidth}
-+          bind:clientHeight={ringHeight}
 +        >
-+          <svg><path d={ringPath} /><path class="recharged" d={ringPath} pathLength="1" /></svg>
-+        </span>{/if}
++          <rect pathLength="1" /><rect class="recharged" pathLength="1" />
++        </svg>{/if}
      </Button>
      <Button
        bind:ref={brake}
-@@ -454,21 +472,18 @@
+@@ -451,24 +453,31 @@
+     }
+   }
+   /* A ring around the desktop ability button closes clockwise as the tool recharges. */
++  /* Stroked rects: the conic gradient and mask they replace made the browser compile shaders for
++     about 0.3 s, holding every picture, the first time a tool recharged. */
    .recharge-ring {
      position: absolute;
      inset: -3px;
 -    padding: 2px;
 -    border-radius: 10px;
++    width: calc(100% + 6px);
++    height: calc(100% + 6px);
++    overflow: visible;
      pointer-events: none;
 -    background: conic-gradient(
 -      var(--primary) calc(var(--action-energy) * 360deg),
@@ -55,17 +44,22 @@ index d41c8d2..bb26123 100644
 -      linear-gradient(#000 0 0) content-box,
 -      linear-gradient(#000 0 0);
 -    mask-composite: exclude;
-+  }
-+  .recharge-ring svg {
-+    width: 100%;
-+    height: 100%;
 +    fill: none;
 +    stroke: color-mix(in srgb, var(--muted-foreground) 30%, transparent);
 +    stroke-width: 2px;
 +  }
++  .recharge-ring rect {
++    x: 1px;
++    y: 1px;
++    width: calc(100% - 2px);
++    height: calc(100% - 2px);
++    rx: 9px;
++  }
 +  .recharge-ring .recharged {
 +    stroke: var(--primary);
-+    stroke-dasharray: var(--action-energy) 1;
++    stroke-dasharray: var(--action-energy) calc(1 - var(--action-energy));
++    /* A rect's outline starts at its top left corner; the fill starts about halfway along the top. */
++    stroke-dashoffset: -0.18;
    }
  
    .is-desktop :global(.is-pressed),

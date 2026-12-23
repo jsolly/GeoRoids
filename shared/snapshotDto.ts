@@ -130,7 +130,6 @@ const motion = shape<PlayerMotionState>({
   epoch: counter,
   mode: choice('free', 'handoff', 'carried'),
   ack: counter,
-  anchor: optional(position),
   kick: optional(kick),
 });
 const reflective = shape<Extract<AsteroidPhenomenon, { kind: 'reflective' }>>({

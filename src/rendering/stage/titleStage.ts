@@ -46,7 +46,7 @@ interface TitleStage {
    * playfield lays itself out after this call). The launch steers play's camera under its dive
    * (`steer`, null once play's own camera has it) and lands the ship there; without motion, or
    * with no launch running, the stage is gone at once. `landed` runs once, when the ship is
-   * down, and says how it came down.
+   * down, saying whether it flew all the way: a launch cut short, or a join with none, did not.
    */
   arrive(read: () => StageArrival | null, hooks: LaunchHooks): void;
   /** Back on the title screen after play. */
@@ -62,15 +62,9 @@ interface TitleStage {
   dispose(): void;
 }
 
-/**
- * How a launch ended: `flown` all the way down; `still`, a join with no launch to watch, so the
- * pilot has yet to touch anything; or `cut` short by the pilot's own key or tap, or by play ending.
- */
-type Landing = 'flown' | 'still' | 'cut';
-
 interface LaunchHooks {
   steer(view: StageLanding | null): void;
-  landed(how: Landing): void;
+  landed(flown: boolean): void;
 }
 
 /**
@@ -251,7 +245,7 @@ export function mountTitleStage(
       const fade = Math.min(1, Math.max(0, (time - handoffAt) / HANDOFF_SECONDS));
       canvas.style.opacity = String(1 - fade);
       if (fade >= 1) {
-        hide('flown');
+        hide();
       }
       return;
     }
@@ -262,7 +256,7 @@ export function mountTitleStage(
     }
     if ((scene.launchElapsed(time) ?? 0) >= LAUNCH_DONE) {
       handoffAt = time;
-      land('flown');
+      land(true);
     }
   };
 
@@ -304,9 +298,10 @@ export function mountTitleStage(
     }
   };
 
-  const skip = () => {
-    if (readArrival !== null) {
-      hide('cut');
+  const skip = (event: Event) => {
+    // The key that pressed Enter Universe, still down, repeats: that is no new input.
+    if (readArrival !== null && !(event instanceof KeyboardEvent && event.repeat)) {
+      hide();
     }
   };
 
@@ -316,17 +311,17 @@ export function mountTitleStage(
   }
 
   /** Tell play the launch has set the pilot down, once per arrival. */
-  function land(how: Landing) {
+  function land(flown: boolean) {
     const launch = hooks;
     hooks = null;
     launch?.steer(null);
-    launch?.landed(how);
+    launch?.landed(flown);
   }
 
-  function endLaunch(how: Landing) {
+  function endLaunch() {
     stopListening();
     setPlayCovered(false);
-    land(how);
+    land(false);
     readArrival = null;
     handoffAt = null;
     setVeil(1);
@@ -334,8 +329,8 @@ export function mountTitleStage(
     canvas.style.opacity = '';
   }
 
-  function hide(how: Landing) {
-    endLaunch(how);
+  function hide() {
+    endLaunch();
     visible = false;
     if (frameRequest !== null) {
       window.cancelAnimationFrame(frameRequest);
@@ -405,7 +400,7 @@ export function mountTitleStage(
       wake();
     },
     resetLaunch() {
-      endLaunch('cut');
+      endLaunch();
       scene.resetLaunch();
       setScale(1);
       paint();
@@ -414,7 +409,7 @@ export function mountTitleStage(
     arrive(read, launchHooks) {
       hooks = launchHooks;
       if (!motion || !backend || scene.launchElapsed(seconds()) === null) {
-        hide('still');
+        hide();
         return;
       }
       readArrival = read;
@@ -424,7 +419,7 @@ export function mountTitleStage(
       wake();
     },
     resume(next) {
-      endLaunch('cut');
+      endLaunch();
       visible = true;
       canvas.hidden = false;
       scene.resetLaunch();
@@ -471,7 +466,7 @@ export function mountTitleStage(
         return;
       }
       disposed = true;
-      hide('cut');
+      hide();
       window.removeEventListener('resize', resize);
       windowWatch.disconnect();
       dragging.abort();

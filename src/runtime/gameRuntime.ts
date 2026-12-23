@@ -18,7 +18,6 @@ import {
 } from '../constants/user-preferences';
 import { EventLoop } from '../core/eventLoop';
 import { GameController } from '../core/gameController';
-import { InputManager } from '../core/services/InputManager';
 import { clientPerformance, mountPerformanceMetrics } from '../diagnostics/performanceMetrics';
 import { createPhoneCollector } from '../diagnostics/phoneCollector';
 import { PlayerManager } from '../entities/player/PlayerManager';
@@ -44,13 +43,7 @@ import {
 } from '../ui/fieldHint';
 import type { FurnaceSite, FurnaceTravelView } from '../ui/furnaceTravelMap';
 import { mountNetworkStatus, readNetworkStatus, subscribeNetworkStatus } from '../ui/networkStatus';
-import {
-  isPlayViewOn,
-  launchFlying,
-  resetPlayView,
-  setLaunchArrival,
-  setLaunchHold,
-} from '../ui/uiUtils';
+import { isPlayViewOn, launchFlying, resetPlayView, setLaunchArrival } from '../ui/uiUtils';
 import { mountUniverseMap, type UniverseMapController } from '../ui/universeMap';
 import { shouldUseTouchControls } from '../ui/viewportChrome';
 import { installGlobalErrorLogging } from '../utils/globalErrorLogging';
@@ -369,28 +362,13 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
       },
       { signal: events.signal }
     );
-    // Play has the pilot: the title's launch flies the ship in over play's live world and lands
-    // where play draws it. Play holds the hull still and out of harm until the pilot first
-    // touches a control after the landing, or after a join with no launch to watch, so the first
-    // moments in the world are never a collision nobody steered into; a key or tap that skips
-    // the launch hands over the controls at once.
-    let releaseOnInput: AbortController | null = null;
-    cleanup.push(() => releaseOnInput?.abort());
-    const holdHull = (held: boolean) => {
-      setLaunchHold(held);
-      InputManager.getInstance().updateMovementLock();
-    };
     window.addEventListener(
       'gameStart',
       () => {
-        releaseOnInput?.abort();
-        releaseOnInput = null;
-        // Applied at once, so not even the first pose play sends lets the hull fly off.
-        holdHull(true);
         setLaunchArrival('flying');
         titleStage.arrive(readLaunchArrival, {
           steer: (view) => canvasManager.setLaunchView(view),
-          landed: (how) => {
+          landed: (flown) => {
             setLaunchArrival('landed');
             presentation.transition();
             // The HUD's arrival transition runs once; later chrome changes take their own.
@@ -400,27 +378,8 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
               }
             }, HUD_ARRIVAL_MS);
             noteLanding();
-            if (how === 'flown') {
+            if (flown) {
               playCue('launch-landing');
-            }
-            if (how === 'cut') {
-              holdHull(false);
-              return;
-            }
-            const release = new AbortController();
-            releaseOnInput = release;
-            const letGo = () => {
-              release.abort();
-              if (releaseOnInput === release) {
-                releaseOnInput = null;
-              }
-              holdHull(false);
-            };
-            for (const type of ['keydown', 'pointerdown'] as const) {
-              window.addEventListener(type, letGo, {
-                capture: true,
-                signal: release.signal,
-              });
             }
           },
         });
@@ -434,8 +393,6 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
         if (overlay !== null) {
           closeGameOverlay(overlay);
         }
-        releaseOnInput?.abort();
-        releaseOnInput = null;
         setLaunchArrival(null);
         refitTitle();
         titleStage.resume(getSelectedShipKitId());

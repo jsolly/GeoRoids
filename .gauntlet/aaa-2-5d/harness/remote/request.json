@@ -2,21 +2,45 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-a",
-      "case": "a",
-      "runner": "macos-15",
-      "minutes": 40
+      "id": "command-deliver-desktop",
+      "case": "deliver-desktop",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 60
     },
     {
-      "id": "command-b",
-      "case": "b",
-      "runner": "macos-15",
-      "minutes": 40
+      "id": "command-deliver-phone",
+      "case": "deliver-phone",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 60
+    },
+    {
+      "id": "command-rock-field-desktop",
+      "case": "rock-field-desktop",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 60
+    },
+    {
+      "id": "command-rock-field-phone",
+      "case": "rock-field-phone",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 60
+    },
+    {
+      "id": "command-town-square-desktop",
+      "case": "town-square-desktop",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 60
+    },
+    {
+      "id": "command-satellite-phone",
+      "case": "satellite-phone",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 60
     }
   ],
   "stack": false,
   "stackArgs": [],
   "collect": "shots",
-  "command": "node \"$HARNESS_DIR/stepped.mjs\" --out shots --scenarios fly-turns,smash,take-damage --profiles desktop,phone",
+  "command": "node \"$HARNESS_DIR/stepped.mjs\" --out shots --scenarios \"${REMOTE_CASE%-*}\" --profiles \"${REMOTE_CASE##*-}\"",
   "target": "ff14c79e3d61599e8d64e1bc06256c4523b6a5a6"
 }

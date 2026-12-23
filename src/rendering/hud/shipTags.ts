@@ -16,6 +16,10 @@ const ARC_SPAN = Math.PI * 1.4;
 /** A hit rings the ship this long, its arc burns red for `HIT_ARC_MS`, and its red figure rises for longer. */
 const HIT_ARC_MS = 1500;
 const HIT_RING_MS = 650;
+/** Share of a full hull one blow must take for the loudest ring; a graze's is thin and faint. */
+const FULL_BLOW = 0.2;
+/** A blow under this share of the loudest shows its figure and a faint ring, but no hull arc. */
+const GRAZE = 0.25;
 const HIT_FIGURE_MS = 2000;
 /** Hits closer together than this add into one figure instead of overprinting. */
 const HIT_MERGE_MS = 420;
@@ -151,7 +155,8 @@ export class ShipTags {
       }
       const hitAge = now - memory.hitAt;
       const critical = ratio < HULL_CRITICAL;
-      const recent = hitAge >= 0 && hitAge < READOUT_MS;
+      const blow = Math.min(1, memory.hitAmount / (Math.max(1, ship.maxHealth) * FULL_BLOW));
+      const recent = hitAge >= 0 && hitAge < READOUT_MS && blow >= GRAZE;
       const showFigure = ratio < HULL_SOUND || recent;
       if (local) {
         damage.drawCrescent(ctx, screen, ringR, now);
@@ -175,7 +180,7 @@ export class ShipTags {
         );
       }
       if (hitAge >= 0 && hitAge < HIT_RING_MS) {
-        this.hitRing(ctx, screen.x, screen.y, ringR, hitAge / HIT_RING_MS);
+        this.hitRing(ctx, screen.x, screen.y, ringR, hitAge / HIT_RING_MS, blow);
       }
       if (hitAge >= 0 && hitAge < HIT_FIGURE_MS && memory.hitAmount >= 1) {
         // Your damage flies out on the side away from the blow, so it never sits on the rock.
@@ -338,20 +343,29 @@ export class ShipTags {
     ctx.fillText(text, tx, ty);
   }
 
-  private hitRing(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, t: number) {
+  private hitRing(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    r: number,
+    t: number,
+    blow: number
+  ): void {
     const fade = 1 - t;
+    ctx.save();
+    ctx.globalAlpha *= 0.25 + 0.75 * blow;
     ctx.lineCap = 'round';
     ctx.beginPath();
     ctx.arc(x, y, r + 2 + 10 * t, 0, Math.PI * 2);
     ctx.strokeStyle = hexToRgba(HUD_INK.danger, 0.9 * fade);
-    ctx.lineWidth = 1 + 4 * fade;
+    ctx.lineWidth = 1 + 4 * blow * fade;
     ctx.stroke();
     // A white-hot flash on the ring itself for the first instant of the hit.
     if (t < 0.35) {
       ctx.beginPath();
       ctx.arc(x, y, r, 0, Math.PI * 2);
       ctx.strokeStyle = `rgba(255, 244, 240, ${(0.9 * (1 - t / 0.35)).toFixed(3)})`;
-      ctx.lineWidth = 3;
+      ctx.lineWidth = 1 + 2 * blow;
       ctx.stroke();
     }
     // Eight short sparks thrown out from the ring.
@@ -366,6 +380,7 @@ export class ShipTags {
       ctx.lineTo(x + Math.cos(a) * outer, y + Math.sin(a) * outer);
     }
     ctx.stroke();
+    ctx.restore();
   }
 
   /** The damage taken, as a large outlined figure that pops and drifts out from the ship. */

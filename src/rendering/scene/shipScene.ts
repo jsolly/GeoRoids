@@ -86,12 +86,16 @@ const ENGINE_TRAIL = {
   alpha: 1,
   /** The colour of the flame's sheath at the bell, before it cools to the pilot's own. */
   sheath: [1, 0.42, 0.1] as Rgb,
-  /** Share of a sample's life over which the sheath cools to the pilot's colour. */
-  sheathShare: 0.3,
+  /** How far past the core the sheath takes to cool to the pilot's colour. */
+  sheathStretch: 1.25,
   /** How steeply a sample's light falls over its life: the plume is hot at the bell, a wisp at the tail. */
   fadePower: 1.55,
-  /** Share of a sample's life over which its white-hot core cools to the crew colour. */
+  /**
+   * The white-hot core cools to the crew colour over this share of a sample's life, or this many
+   * hull radii from the bell, whichever comes first: a fast ship's flame never outgrows its hull.
+   */
   coolShare: 0.3,
+  flameReach: 1.7,
   /** Standing shock diamonds in the hot core: how many fit in it, and how deep they cut. */
   shocks: 2.5,
   shockDepth: 0.4,
@@ -109,6 +113,8 @@ const ENGINE_TRAIL = {
    */
   wobbleRate: 23,
   wobble: 1.15,
+  /** How far the tail also sways per unit of its length, so a long one still curls. */
+  sway: 0.05,
   frayBeat: 2.7,
   fray: 0.22,
   /** Passes that round off the path between samples, so a snapped heading bends the tail, never kinks it. */
@@ -299,14 +305,13 @@ function createTrail(): NozzleTrail {
  * Width of a sample along its life: a flame as wide as the bell that necks down
  * over the hot core, then a tail that spreads as it cools and closes to nothing.
  */
-function plumeShape(progress: number): number {
-  const flame = Math.max(0, 1 - progress / ENGINE_TRAIL.coolShare);
+function plumeShape(progress: number, cooled: number): number {
+  const flame = Math.max(0, 1 - cooled);
   return 0.44 * (1 + 0.95 * progress) * (1 - progress) ** 0.45 + 0.72 * flame ** 1.4;
 }
 
 /** Heat of the core along its life: white at the bell, with standing shock diamonds as it cools. */
-function plumeHeat(progress: number): number {
-  const cooled = progress / ENGINE_TRAIL.coolShare;
+function plumeHeat(cooled: number): number {
   if (cooled >= 1) {
     return 0;
   }
@@ -329,6 +334,7 @@ export class ShipScene {
   private readonly knotY = new Float64Array(ENGINE_TRAIL.maxSamples);
   private readonly knotSample = new Int32Array(ENGINE_TRAIL.maxSamples);
   private readonly knotProgress = new Float64Array(ENGINE_TRAIL.maxSamples);
+  private readonly knotCooled = new Float64Array(ENGINE_TRAIL.maxSamples);
   private readonly knotA = emptyKnot();
   private readonly knotB = emptyKnot();
   private readonly pool = {
@@ -837,7 +843,7 @@ export class ShipScene {
         );
       }
       trail.idle = !running;
-      this.ribbon(frame, trail, tint);
+      this.ribbon(frame, trail, tint, ship.r);
     }
   }
 
@@ -871,7 +877,12 @@ export class ShipScene {
   }
 
   /** Join one nozzle's live samples, newest first, into ribbon segments. */
-  private ribbon(frame: SceneFrame, trail: NozzleTrail, tint: Readonly<Rgb>): void {
+  private ribbon(
+    frame: SceneFrame,
+    trail: NozzleTrail,
+    tint: Readonly<Rgb>,
+    hullRadius: number
+  ): void {
     const s = trail.samples;
     const cap = ENGINE_TRAIL.maxSamples;
     const time = frame.time;
@@ -891,13 +902,14 @@ export class ShipScene {
       const vx = s[o + 2] as number;
       const vy = s[o + 3] as number;
       const speed = Math.hypot(vx, vy);
+      const progress = age / life;
+      const reach =
+        knots > 0 ? Math.hypot(px - (this.knotX[0] as number), py - (this.knotY[0] as number)) : 0;
       if (speed > 1e-3) {
-        const progress = age / life;
         const weave =
           (ENGINE_TRAIL.wobble * Math.sin(s[o + 9] as number) +
             ENGINE_TRAIL.fray * Math.sin(ENGINE_TRAIL.frayBeat * (s[o + 9] as number))) *
-          (s[o + 6] as number) *
-          progress *
+          ((s[o + 6] as number) * progress + ENGINE_TRAIL.sway * reach) *
           progress;
         px += (-vy / speed) * weave;
         py += (vx / speed) * weave;
@@ -911,7 +923,11 @@ export class ShipScene {
         this.knotX[knots] = px;
         this.knotY[knots] = py;
         this.knotSample[knots] = o;
-        this.knotProgress[knots] = age / life;
+        this.knotProgress[knots] = progress;
+        this.knotCooled[knots] = Math.max(
+          progress / ENGINE_TRAIL.coolShare,
+          reach / (ENGINE_TRAIL.flameReach * hullRadius)
+        );
         knots += 1;
       }
       // A sample that started a ribbon ends this one: nothing older joins it.
@@ -953,6 +969,7 @@ export class ShipScene {
   ): void {
     const o = this.knotSample[k] as number;
     const progress = this.knotProgress[k] as number;
+    const cooled = this.knotCooled[k] as number;
     const before = Math.max(0, k - 1);
     const after = Math.min(knots - 1, k + 1);
     const tx = (this.knotX[before] as number) - (this.knotX[after] as number);
@@ -962,10 +979,10 @@ export class ShipScene {
     out.y = this.knotY[k] as number;
     out.nx = -ty / length;
     out.ny = tx / length;
-    out.halfWidth = (samples[o + 6] as number) * plumeShape(progress);
-    out.heat = plumeHeat(progress);
+    out.halfWidth = (samples[o + 6] as number) * plumeShape(progress, cooled);
+    out.heat = plumeHeat(cooled);
     // An orange sheath round the hot core cools to the pilot's own colour within a hull length.
-    const heat = Math.max(0, 1 - progress / ENGINE_TRAIL.sheathShare) ** 1.5;
+    const heat = Math.max(0, 1 - cooled / ENGINE_TRAIL.sheathStretch) ** 1.5;
     out.r = tint[0] + (ENGINE_TRAIL.sheath[0] - tint[0]) * heat;
     out.g = tint[1] + (ENGINE_TRAIL.sheath[1] - tint[1]) * heat;
     out.b = tint[2] + (ENGINE_TRAIL.sheath[2] - tint[2]) * heat;

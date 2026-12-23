@@ -268,10 +268,11 @@ Engines blow an additive exhaust ribbon out of each bell in the pilot's callsign
 color (green-teal for you, the callsign palette for the crew, deepened so a
 wingman's exhaust alone tells the crews apart). It starts as a flame as wide as
 the bell round a white-hot core with standing shock diamonds, in an orange
-sheath that cools to the pilot's color within a third of the tail, necks down,
-then spreads into a soft tail that weaves on two beats, so even a fast straight
-run never leaves a ruled line. Contour speed tints it a fifth of the way to
-violet, never enough to hide whose it is. It widens and lengthens with thrust, flickers,
+sheath that cools to the pilot's color within two hull radii at any speed, so
+the flame never outshines or outgrows its hull. It necks down, then spreads into
+a soft tail that weaves on two beats and sways wider the longer it runs, so even
+a fast straight run never leaves a ruled line. Contour speed tints it a fifth of
+the way to violet, never enough to hide whose it is. It widens and lengthens with thrust, flickers,
 throws a few embers wide (more in a hard turn), and fades over 200 to 500 ms.
 Nothing glows at a bend: the bells' halos live for one frame. Samples are laid from the bells' drawn
 positions along a curve through the hull's velocity at both frames and the path
@@ -316,9 +317,10 @@ the eye must land on it before any ring, name or trail. Its numbers live in
   pilots' colors at once: bright enamel on wings and nacelles (Scout) or towers
   and shoulders (Hauler), a deeper clear coat on the rest, broken by steel and
   ceramic. A crew reads with every label hidden.
-- **Labels.** A sound ship wears no ring. A partner's name sits under their hull
-  and moves above it, or fades, rather than cover yours. The heading chevron
-  stays at half strength.
+- **Labels.** A sound ship wears no ring, and a hit's ring is as loud as the
+  blow: a graze shows its figure and a faint thin ring, never a hull arc. A
+  partner's name sits under their hull and moves above it, or fades, rather than
+  cover yours. The heading chevron stays at half strength.
 
 Banking, recoil, engine glow and trails read the ship's heading and motion but
 never change them. No automated test guards the bank, recoil or the trails:

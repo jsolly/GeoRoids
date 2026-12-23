@@ -1,10 +1,17 @@
-import type { LootData, Position } from '../../../shared-types';
+import type { AsteroidMaterial, LootData, Position } from '../../../shared-types';
+
+interface LootBlast {
+  position: Position;
+  radius: number;
+  /** The mineral of the pickup that blew, when it had one. */
+  mineral: AsteroidMaterial | undefined;
+}
 
 /** Client snapshot of server-authoritative loot. */
 export class LootField {
   private static instance: LootField;
   private loot: LootData[] = [];
-  private blast: { position: Position; radius: number; until: number } | null = null;
+  private blast: (LootBlast & { until: number }) | null = null;
 
   static getInstance(): LootField {
     if (LootField.instance == null) {
@@ -34,15 +41,19 @@ export class LootField {
     this.loot = this.loot.filter((drop) => drop.id !== lootId);
   }
 
-  noteBlast(position: Position, radius: number, durationMs = 220): void {
+  /** A shot pickup blows: it leaves the field, and its blast keeps its mineral. */
+  explode(lootId: string, position: Position, radius: number, durationMs = 220): void {
+    const mineral = this.loot.find((drop) => drop.id === lootId)?.mineral;
+    this.remove(lootId);
     this.blast = {
       position: { x: position.x, y: position.y },
       radius,
+      mineral,
       until: performance.now() + durationMs,
     };
   }
 
-  getBlast(): { position: Position; radius: number } | null {
+  getBlast(): LootBlast | null {
     if (!this.blast) {
       return null;
     }

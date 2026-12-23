@@ -84,7 +84,9 @@ interface PageWire {
  * animation frames, which the held clock runs. Every game socket (`/ws`) the page opens counts the
  * messages it sends and receives, and names itself to the server with a `wire` query parameter,
  * so a scenario can wait until the server has read everything the page sent and the page has
- * received everything the server sent.
+ * received everything the server sent. A page given a latency (`delayGameSockets`) sends and hears
+ * each message that much later on its own held clock; one it still holds back is not yet sent, so
+ * nothing the counts promise is ever in flight.
  */
 function holdPageInputs({ seed, tag }: { seed: number; tag: string }): void {
   try {
@@ -108,6 +110,7 @@ function holdPageInputs({ seed, tag }: { seed: number; tag: string }): void {
     tag,
     sent: 0,
     received: 0,
+    delayMs: 0,
     sentLog: [] as string[],
     receivedLog: [] as ReceivedMessage[],
   };
@@ -132,7 +135,17 @@ function holdPageInputs({ seed, tag }: { seed: number; tag: string }): void {
       if (game) {
         const socket = sockets++;
         this.addEventListener('message', (event) => {
-          wire.received++;
+          if (event.isTrusted) {
+            wire.received++;
+            if (wire.delayMs > 0) {
+              event.stopImmediatePropagation();
+              setTimeout(
+                () => this.dispatchEvent(new MessageEvent('message', { data: event.data })),
+                wire.delayMs
+              );
+              return;
+            }
+          }
           wire.receivedLog.push({
             socket,
             data: typeof event.data === 'string' ? event.data : '',
@@ -142,6 +155,14 @@ function holdPageInputs({ seed, tag }: { seed: number; tag: string }): void {
     }
 
     override send(data: Parameters<WebSocket['send']>[0]): void {
+      if (this.game && wire.delayMs > 0) {
+        setTimeout(() => this.sendNow(data), wire.delayMs);
+      } else {
+        this.sendNow(data);
+      }
+    }
+
+    private sendNow(data: Parameters<WebSocket['send']>[0]): void {
       super.send(data);
       if (this.game) {
         wire.sent++;
@@ -180,6 +201,7 @@ interface ReceivedMessage {
 type WireCounts = PageWire & {
   readonly sentLog: readonly string[];
   readonly receivedLog: readonly ReceivedMessage[];
+  delayMs: number;
 };
 
 /** What `page`'s game sockets have carried so far. */
@@ -189,6 +211,16 @@ function pageWire(page: Page): Promise<PageWire> {
       .__georoidsWire;
     return { tag, sent, received };
   });
+}
+
+/**
+ * Puts `page` on a connection that takes `ms` each way from now on, counted on the page's own held
+ * clock, so a message lands on the same frame on every run.
+ */
+export function delayGameSockets(page: Page, ms: number): Promise<void> {
+  return page.evaluate((delay) => {
+    (globalThis as unknown as { __georoidsWire: WireCounts }).__georoidsWire.delayMs = delay;
+  }, ms);
 }
 
 /** Every message `page` has sent on its game sockets, in the order it sent them. */

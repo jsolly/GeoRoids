@@ -5,11 +5,11 @@
  */
 
 import type { ContourLevel } from '../../physics/terrain/contours';
+import { BURST_LIGHT_ROW, BURST_LIGHTS } from './burstLights';
 import { FLOOR_LIGHT, FLOOR_LIGHT_ROW, type FloorRelief } from './floorLook';
 import type { MeshEntry } from './meshes';
 import { bankedReach } from './meshPlacement';
 import { ParticleRing } from './particles';
-import { type RockForm, rockHash } from './rockGeometry';
 import type { Rgb } from './shading';
 
 type ContourSegment = ContourLevel['segments'][number];
@@ -38,13 +38,11 @@ export const MESH_ACCENT = 24;
  */
 export const HERO_SLOTS = 8;
 /**
- * x, y, size, angle | vertices, seed, flash, alpha | r, g, b, gloss | albedo, glow, lift, mineral |
- * damage, hit x, hit y, squash | heat, 0, 0, 0 | 16 normalized outline offsets.
+ * x, y, size, angle | form row (`rockForms`), seed, flash, alpha |
+ * damage, hit x, hit y, squash | mineral, core glow, lift, heat |
+ * struck x, struck y (first blow, rock-local), scorch, contact.
  */
-export const ROCK_ROW = 40;
-/** Where a rock row's normalized outline offsets start. */
-export const ROCK_OFFSETS = 24;
-export const ROCK_MAX_VERTICES = 16;
+export const ROCK_ROW = 20;
 /** ax, ay, bx, by | halfWidth, glow, r, g | b, alpha, occlusion, 0 */
 export const LINE_ROW = 12;
 /** One ribbon vertex: x, y, across (-1..1 over the width), heat | r, g, b, alpha. */
@@ -109,6 +107,11 @@ export class SceneFrame {
   /** Floor lights (`FLOOR_LIGHT_ROW` floats each): ships, rocks and hearths lighting the ground. */
   readonly floorLights = new Float32Array(FLOOR_LIGHT.capacity * FLOOR_LIGHT_ROW);
   floorLightCount = 0;
+  /** How many of those, the last rows, are flashes. */
+  floorFlashCount = 0;
+  /** Burst lights (`BURST_LIGHT_ROW` floats each): impacts lighting the bodies round them. */
+  readonly burstLights = new Float32Array(BURST_LIGHTS * BURST_LIGHT_ROW);
+  burstLightCount = 0;
   /**
    * Contour lock: the contour level `level` brightens around this point, in
    * `color`, which is how the catchable track reads. Strength 0 turns it off.
@@ -126,8 +129,6 @@ export class SceneFrame {
     pulseRadius: 0,
     pulseStrength: 0,
   };
-  /** Post: screen-edge pulse when the local ship is hit (0..1). */
-  damagePulse = 0;
   droppedMeshes = 0;
   droppedRocks = 0;
   droppedLines = 0;
@@ -151,6 +152,8 @@ export class SceneFrame {
     this.floorLineCount = 0;
     this.lineCount = 0;
     this.floorLightCount = 0;
+    this.floorFlashCount = 0;
+    this.burstLightCount = 0;
     this.ribbonSegmentCount = 0;
     this.droppedMeshes = 0;
     this.droppedRocks = 0;
@@ -164,7 +167,6 @@ export class SceneFrame {
     this.time = time;
     this.contourFocus.strength = 0;
     this.contourFocus.pulseStrength = 0;
-    this.damagePulse = 0;
     this.particles.retire(time);
   }
 
@@ -271,123 +273,41 @@ export function pushMesh(
 }
 
 interface RockLook {
-  /** `ROCK_MINERAL` id: picks the relief and surface both backends raise. */
+  /** Row of the rock's cut form in `rockForms`. */
+  form: number;
+  /** `ROCK_MINERAL` id: picks the surface both backends light it with. */
   mineral: number;
-  identity: Readonly<Rgb>;
-  gloss: number;
-  albedo: number;
-  /** Core light inside the crown, in identity color. */
+  seed: number;
+  /** Core light at the root, breathing. */
   glow?: number;
   alpha?: number;
   lift?: number;
-  /** 0..1 lost health: dims facets, opens glowing seams and fissures and chips corners. */
+  /** 0..1 lost health: dims faces, opens seams and cracks. */
   damage?: number;
-  /**
-   * 0..1 white-hot glow over the whole body: a rock held in the instant before
-   * it shatters, a shard just thrown, a fragment just born.
-   */
+  /** 0..1: every seam blazes, for a rock about to give, a shard just thrown, a fragment just born. */
   heat?: number;
-  /**
-   * Smallest outline offset once normalized (default 0.85, the canon's rock
-   * band). Shards are visual debris with no hit size, so they may be jagged
-   * down to a lower floor.
-   */
-  band?: number;
-  /** 0..1 hit flash on the facets facing (hitX, hitY), a rock-local unit direction. */
+  /** 0..1 hit flash on the face struck along (hitX, hitY), a rock-local unit direction. */
   flash?: number;
   hitX?: number;
   hitY?: number;
+  /** How far from the centre the outline lies where the blow landed (rock-local). */
+  contact?: number;
+  /** 0..1: the pit the last blow left, still glowing. */
+  scorch?: number;
   /** 0..1: the form is pressed flatter along the hit direction (a wobble). */
   squash?: number;
-  /** Rock-local unit direction of the first blow: damage fissures spread from there (0, 0: a seeded fault). */
+  /** Rock-local unit direction of the first blow: cracks spread from there (0, 0: a seeded fault). */
   struckX?: number;
   struckY?: number;
-  /** Facet density: the outline is resampled to this many vertices (0 keeps its own). */
-  vertices?: number;
-  /**
-   * Seeded irregularity of the outline before it is fitted to the band: each
-   * corner sinks by up to `lump` of its offset, and the rock is squeezed by up
-   * to `stretch` across a seeded axis, so it reads lumpy or long.
-   */
-  lump?: number;
-  stretch?: number;
 }
 
-/** The canon's rock band: the smallest normalized outline offset. */
-const ROCK_BAND = 0.85;
-
-const LUMP_SALT = 220;
-const STRETCH_SALT = 221;
-
-/**
- * Normalize a rock's outline offsets into `out` (16 slots): the largest offset
- * becomes 1 and the smallest at least `floor` (0.85 for rocks), so the rock
- * lies between 0.85×size and size. The outline is resampled around itself to `vertices` corners when
- * given, and always to at most 16; seeded lumps and a stretch shape it first.
- * Returns the vertex count used.
- */
-function normalizeRockOffsets(
-  offsets: readonly number[],
-  out: Float32Array,
-  at: number,
-  vertices: number,
-  floor: number,
-  seed: number,
-  lump: number,
-  stretch: number
-): number {
-  const source = offsets.length > 0 ? offsets : [1, 1, 1, 1, 1, 1];
-  const count = Math.min(Math.max(vertices > 0 ? vertices : source.length, 3), ROCK_MAX_VERTICES);
-  const axis = rockHash(seed, STRETCH_SALT) * Math.PI;
-  const squeeze = stretch * (0.35 + 0.65 * rockHash(seed, STRETCH_SALT + 1));
-  let max = 0;
-  let min = Infinity;
-  for (let i = 0; i < count; i++) {
-    const across = Math.sin((i / count) * Math.PI * 2 - axis);
-    const value =
-      sampleOffset(source, (i * source.length) / count) *
-      (1 - lump * rockHash(seed, LUMP_SALT + i * 3)) *
-      (1 - squeeze * across * across);
-    out[at + i] = value;
-    max = Math.max(max, value);
-    min = Math.min(min, value);
-  }
-  if (!(max > 0) || !Number.isFinite(max)) {
-    throw new Error('Rock outline offsets must be positive and finite');
-  }
-  const lowest = min / max;
-  const fit = lowest < floor ? (1 - floor) / (1 - lowest) : 1;
-  for (let i = 0; i < ROCK_MAX_VERTICES; i++) {
-    if (i < count) {
-      const value = (out[at + i] as number) / max;
-      out[at + i] = 1 - (1 - value) * fit;
-    } else {
-      out[at + i] = 0;
-    }
-  }
-  return count;
-}
-
-function sampleOffset(source: readonly number[], position: number): number {
-  const index = Math.floor(position);
-  const fraction = position - index;
-  const a = source[index % source.length] ?? 1;
-  if (fraction === 0) {
-    return a;
-  }
-  const b = source[(index + 1) % source.length] ?? 1;
-  return a + (b - a) * fraction;
-}
-
-/** Add one faceted rock (or rock fragment) whose outline peaks at radius `size`. */
+/** Add one rock (or splinter) whose farthest point lies `size` from its centre. */
 export function pushRock(
   frame: SceneFrame,
   x: number,
   y: number,
   size: number,
   angle: number,
-  offsets: readonly number[],
-  seed: number,
   look: RockLook
 ): void {
   if (frame.rockCount >= frame.capacity.rocks) {
@@ -400,48 +320,76 @@ export function pushRock(
   d[o + 1] = y;
   d[o + 2] = size;
   d[o + 3] = angle;
-  d[o + 4] = normalizeRockOffsets(
-    offsets,
-    d,
-    o + ROCK_OFFSETS,
-    look.vertices ?? 0,
-    look.band ?? ROCK_BAND,
-    seed,
-    look.lump ?? 0,
-    look.stretch ?? 0
-  );
-  d[o + 5] = seed;
+  d[o + 4] = look.form;
+  d[o + 5] = look.seed;
   d[o + 6] = look.flash ?? 0;
   d[o + 7] = look.alpha ?? 1;
-  d[o + 8] = look.identity[0];
-  d[o + 9] = look.identity[1];
-  d[o + 10] = look.identity[2];
-  d[o + 11] = look.gloss;
-  d[o + 12] = look.albedo;
+  d[o + 8] = look.damage ?? 0;
+  d[o + 9] = look.hitX ?? 1;
+  d[o + 10] = look.hitY ?? 0;
+  d[o + 11] = look.squash ?? 0;
+  d[o + 12] = look.mineral;
   d[o + 13] = look.glow ?? 0;
   d[o + 14] = look.lift ?? 0.25;
-  d[o + 15] = look.mineral;
-  d[o + 16] = look.damage ?? 0;
-  d[o + 17] = look.hitX ?? 1;
-  d[o + 18] = look.hitY ?? 0;
-  d[o + 19] = look.squash ?? 0;
-  d[o + 20] = look.heat ?? 0;
-  d[o + 21] = look.struckX ?? 0;
-  d[o + 22] = look.struckY ?? 0;
-  d[o + 23] = 0;
+  d[o + 15] = look.heat ?? 0;
+  d[o + 16] = look.struckX ?? 0;
+  d[o + 17] = look.struckY ?? 0;
+  d[o + 18] = look.scorch ?? 0;
+  d[o + 19] = look.contact ?? 1;
   frame.rockCount += 1;
 }
 
-/** Read the form of the rock row starting at `o` (both backends raise it the same way). */
-export function readRockForm(rows: Float32Array, o: number, out: RockForm): RockForm {
-  out.count = rows[o + 4] as number;
-  out.seed = rows[o + 5] as number;
-  out.mineral = rows[o + 15] as number;
-  out.dirX = rows[o + 17] as number;
-  out.dirY = rows[o + 18] as number;
-  out.squash = rows[o + 19] as number;
-  out.chip = rows[o + 16] as number;
-  return out;
+/** Light every body within `reach` of (x, y) this frame, on the faces turned toward it. */
+export function pushBurstLight(
+  frame: SceneFrame,
+  x: number,
+  y: number,
+  reach: number,
+  intensity: number,
+  color: Readonly<Rgb>
+): void {
+  if (!(intensity > 0) || !frame.isVisible(x, y, reach)) {
+    return;
+  }
+  const rows = frame.burstLights;
+  let slot = frame.burstLightCount;
+  if (slot >= BURST_LIGHTS) {
+    slot = weakestLight(rows, 0, BURST_LIGHTS, BURST_LIGHT_ROW, intensity * reach * reach);
+    if (slot < 0) {
+      return;
+    }
+  } else {
+    frame.burstLightCount += 1;
+  }
+  const o = slot * BURST_LIGHT_ROW;
+  rows[o] = x;
+  rows[o + 1] = y;
+  rows[o + 2] = reach;
+  rows[o + 3] = intensity;
+  rows[o + 4] = color[0];
+  rows[o + 5] = color[1];
+  rows[o + 6] = color[2];
+}
+
+/** Index of the weakest light row in `from`..`to` (reach at +2, intensity at +3) under `weight`, or -1. */
+function weakestLight(
+  rows: Float32Array,
+  from: number,
+  to: number,
+  stride: number,
+  weight: number
+): number {
+  let weakest = weight;
+  let slot = -1;
+  for (let i = from; i < to; i++) {
+    const reach = rows[i * stride + 2] as number;
+    const other = (rows[i * stride + 3] as number) * reach * reach;
+    if (other < weakest) {
+      weakest = other;
+      slot = i;
+    }
+  }
+  return slot;
 }
 
 export interface LineLook {
@@ -504,38 +452,34 @@ interface FloorLightLook {
 }
 
 /**
- * Add one floor light at (x, y). Lights out of view are skipped; when the frame
- * is full, the new light replaces the weakest (by intensity × reach²) if it is stronger.
+ * Add one floor light at (x, y). Lights out of view are skipped; when its slots
+ * are full, the new light replaces the weakest (by intensity × reach²) if it is stronger.
+ * A `flash` has slots of its own after every steady light, so push flashes last:
+ * a blow must never put out the light and shadow of a rock across the screen.
  */
 export function pushFloorLight(
   frame: SceneFrame,
   x: number,
   y: number,
-  look: FloorLightLook
+  look: FloorLightLook,
+  flash = false
 ): void {
   if (!(look.reach > 0) || !(look.intensity > 0) || !frame.isVisible(x, y, look.reach)) {
     return;
   }
   const rows = frame.floorLights;
   const weight = look.intensity * look.reach * look.reach;
-  let slot = frame.floorLightCount;
-  if (slot >= FLOOR_LIGHT.capacity) {
-    let weakest = weight;
-    slot = -1;
-    for (let i = 0; i < FLOOR_LIGHT.capacity; i++) {
-      const o = i * FLOOR_LIGHT_ROW;
-      const reach = rows[o + 2] as number;
-      const other = (rows[o + 3] as number) * reach * reach;
-      if (other < weakest) {
-        weakest = other;
-        slot = i;
-      }
-    }
+  const count = frame.floorLightCount;
+  let slot = count;
+  if (count >= (flash ? FLOOR_LIGHT.capacity : FLOOR_LIGHT.steady)) {
+    const from = flash ? count - frame.floorFlashCount : 0;
+    slot = weakestLight(rows, from, count, FLOOR_LIGHT_ROW, weight);
     if (slot < 0) {
       return;
     }
   } else {
     frame.floorLightCount += 1;
+    frame.floorFlashCount += flash ? 1 : 0;
   }
   const o = slot * FLOOR_LIGHT_ROW;
   rows[o] = x;

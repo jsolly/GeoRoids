@@ -1,22 +1,40 @@
 {
-  "kind": "run",
+  "kind": "capture",
   "jobs": [
     {
-      "id": "command-desktop-hangar",
-      "case": "desktop-hangar",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 60
+      "id": "desktop-hangar",
+      "profile": "desktop",
+      "scenario": "hangar",
+      "runner": "macos-15",
+      "minutes": 15
     },
     {
-      "id": "command-phone-hangar",
-      "case": "phone-hangar",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 60
+      "id": "desktop-hangar-inventory",
+      "profile": "desktop",
+      "scenario": "hangar-inventory",
+      "runner": "macos-15",
+      "minutes": 15
+    },
+    {
+      "id": "phone-hangar",
+      "profile": "phone",
+      "scenario": "hangar",
+      "runner": "macos-15",
+      "minutes": 15
+    },
+    {
+      "id": "phone-hangar-inventory",
+      "profile": "phone",
+      "scenario": "hangar-inventory",
+      "runner": "macos-15",
+      "minutes": 15
     }
   ],
-  "stack": false,
   "stackArgs": [],
-  "collect": "sout",
-  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4",
+  "captureArgs": [
+    "--image-format",
+    "png"
+  ],
+  "drawCrew": false,
   "target": "0f8171519543233edd0fecdef795ddca1ecffaac"
 }

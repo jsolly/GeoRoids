@@ -203,7 +203,10 @@ export class GlHangarRenderer {
   /** Free what nothing on the stage uses any more. */
   private release(): void {
     this.pass.keepOnly(
-      [...this.parts, ...(this.set ? [this.set.pedestal, this.set.names, this.set.bay].map(setPiece) : [])],
+      [
+        ...this.parts,
+        ...(this.set ? [this.set.pedestal, this.set.names, this.set.bay].map(setPiece) : []),
+      ],
       [this.whole, this.pedestalGrid]
     );
   }

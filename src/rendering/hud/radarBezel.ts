@@ -170,6 +170,11 @@ export function drawRadarLegend(
   ctx.restore();
 }
 
+/** Half the range tab's width as an angle at the bezel: pinned marks keep out of it. */
+export function radarTabReach(radius: number, compact: boolean): number {
+  return Math.asin(Math.min(1, (compact ? 27 : 25) / radius));
+}
+
 /** One tab: `side` is -1 over the dial and 1 under it. */
 function bezelTab(
   ctx: CanvasRenderingContext2D,

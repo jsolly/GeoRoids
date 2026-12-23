@@ -9,10 +9,10 @@
   ],
   "port": null,
   "stackArgs": [],
-  "command": "'node' 'b.mjs'",
-  "askedAt": 1798039966258,
+  "command": "'node' 'a.mjs'",
+  "askedAt": 1798039966271,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/remote-play-check/race2",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/remote-play-check/race1",
     "links": [
       [
         "/home/user/GeoRoids",

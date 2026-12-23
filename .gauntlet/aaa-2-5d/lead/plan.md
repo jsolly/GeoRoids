@@ -166,6 +166,8 @@ Running agents were cut off between 11:42 and 11:58 and start again with the sam
 - **Play and probe scripts run on GitHub** (`RECORDER.md` section 6): the local browser line refuses you when two jobs already wait.
 - **Disk is short (about 8 GB).** Delete your own finished takes and code copies now, by full path.
 - **The round 5 join is in the lead branch (e2e7259, 21:05).** Merge `gauntlet/aaa-2-5d` into your branch before your next capture, so every piece is judged in the same game.
+- **Play, look and probe on GitHub, not in the local browser queue** (`remote.mjs play`, RECORDER.md section 6). On 2026-12-23 at 21:29 the local queue had jobs waiting 10 to 21 minutes; the GitHub route usually starts in 1 to 2. Use `live-slot.sh` only for a single quick look when nothing is waiting.
+- **The title owns the whole-launch phone scenario** in `tests/game/joining.test.ts`. It takes 38 s alone and 51 to 57 s on this machine when busy, against a 60 s limit, so it times out for every other builder. Cut its cost at the source (the software stage's frame), or split it; keep what it asserts and leave the limit alone.
 - **"Do not push" in your task does not forbid GitHub recording.** John approved it: `remote.mjs run`, `play` and `capture` commit to throwaway `gauntlet/aaa-2-5d-capture-*` branches and nothing else. Record your own work there and look at it in motion before you hand it in. Only your piece branch and `gauntlet/aaa-2-5d` are off limits for pushes.
 - **The joined game is in `gauntlet/aaa-2-5d` since 15:45 (3de2bd6)**: round 4 of every piece, protocol v4 and the checked control fixes. Merge it into your branch when your work is sound, and resolve the clashes there: you know your own code best. Tool commands must carry `toolSequence` and player rows must carry `toolAck`: protocol v4 rejects messages without them. Handle this when you merge.
 - **Save unfinished work often**: commit what is sound, so the next cut-off (19:00) loses little.
@@ -224,6 +226,13 @@ Each piece's next build fixes its own rows, then deletes them here.
 - **Agents:** when your step ends, delete the scratch only you made and nobody will read again: code copies and mutation trees, `git worktree` checkouts (`git worktree remove`), rendered sounds, frame dumps and failed or superseded takes. Keep the takes the next capture agent or critic reads, and commit anything worth keeping first.
 - **Lead:** after every critic round, run `df -h /` and size the scratchpad. Delete earlier rounds' takes and blind sets once their verdict is read, keeping the latest round of each piece. Below 10 GB free, clean up before starting another workflow.
 - **Before deleting:** look inside, check that no running process or recent agent transcript names it, and that no link or uncommitted work depends on it. Use full literal paths. Never clear the authoring tools (`tools`, `bpyvenv`), the reference downloads (`dl-*`), `keys`, or a folder another agent is using.
+
+## Saved worlds and the preview
+
+The Railway preview keeps its world between deploys. On 2026-12-23 at 21:04 the round 5 join would not start there: the contour spacing had changed, and rocks saved on the old spacing failed validation. No test loads a world saved by the previous version, so nothing caught it. `WORLD.generation` is now 3.
+
+- **Before every preview push:** `.gauntlet/aaa-2-5d/harness/old-save-boot.sh <live preview commit> <checkout>` (about 20 s).
+- **Builders:** a change to a number that saved rows are checked against (contour spacing, limits, ids, material names) changes the save format. Say so in your report, and leave `WORLD.generation` to the lead.
 
 ## Production world wipe
 

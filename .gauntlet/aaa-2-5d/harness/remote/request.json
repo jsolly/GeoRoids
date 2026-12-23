@@ -2,69 +2,15 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-hauler-0",
-      "case": "hauler-0",
+      "id": "command-touch-76",
+      "case": "touch-76",
       "runner": "ubuntu-24.04",
-      "minutes": 45
-    },
-    {
-      "id": "command-hauler-80",
-      "case": "hauler-80",
-      "runner": "ubuntu-24.04",
-      "minutes": 45
-    },
-    {
-      "id": "command-hauler-200",
-      "case": "hauler-200",
-      "runner": "ubuntu-24.04",
-      "minutes": 45
-    },
-    {
-      "id": "command-hauler-j120",
-      "case": "hauler-j120",
-      "runner": "ubuntu-24.04",
-      "minutes": 45
-    },
-    {
-      "id": "command-hauler-j80",
-      "case": "hauler-j80",
-      "runner": "ubuntu-24.04",
-      "minutes": 45
-    },
-    {
-      "id": "command-scout-0",
-      "case": "scout-0",
-      "runner": "ubuntu-24.04",
-      "minutes": 45
-    },
-    {
-      "id": "command-scout-80",
-      "case": "scout-80",
-      "runner": "ubuntu-24.04",
-      "minutes": 45
-    },
-    {
-      "id": "command-scout-200",
-      "case": "scout-200",
-      "runner": "ubuntu-24.04",
-      "minutes": 45
-    },
-    {
-      "id": "command-scout-j120",
-      "case": "scout-j120",
-      "runner": "ubuntu-24.04",
-      "minutes": 45
-    },
-    {
-      "id": "command-scout-j80",
-      "case": "scout-j80",
-      "runner": "ubuntu-24.04",
-      "minutes": 45
+      "minutes": 30
     }
   ],
   "stack": false,
   "stackArgs": [],
   "collect": "results",
-  "command": "npm run build >/dev/null && TEST_SUITE=e2e npx vitest run --config config/testing/vitest.ts tests/game/probe.test.ts --reporter=verbose",
+  "command": "npm run build >/dev/null && TEST_SUITE=e2e npx vitest run --config config/testing/vitest.ts tests/game/probe2.test.ts --reporter=verbose",
   "target": "1d82fe7caf3632046db421050f1ec0704e0cb09b with uncommitted edits"
 }

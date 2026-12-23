@@ -10,7 +10,7 @@
   "port": 4470,
   "stackArgs": [],
   "command": "cd /home/user/GeoRoids/.gauntlet/aaa-2-5d/harness && node perf.mjs --client-port 4470 --case both --seconds 15 --out /tmp/claude-0/s/855914813762/scratchpad/fcheck/playfiles/perf.json",
-  "askedAt": 1798069238725,
+  "askedAt": 1798069240719,
   "scratch": {
     "cwd": "/tmp/claude-0/s/855914813762/scratchpad/fcheck/playfiles",
     "folders": [
@@ -22,7 +22,7 @@
         "."
       ],
       [
-        "/home/user/wt-mac-capture/.gauntlet/aaa-2-5d/harness",
+        "/tmp/claude-0/s/855914813762/scratchpad/fcheck/old/.gauntlet/aaa-2-5d/harness",
         ".gauntlet/aaa-2-5d/harness"
       ],
       [

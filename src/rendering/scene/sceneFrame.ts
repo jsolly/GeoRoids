@@ -5,7 +5,7 @@
  */
 
 import type { ContourLevel } from '../../physics/terrain/contours';
-import { type ContourFocus, FLOOR_LIGHT, FLOOR_LIGHT_ROW, type FloorRelief } from './floorLook';
+import { FLOOR_LIGHT, FLOOR_LIGHT_ROW, type FloorRelief } from './floorLook';
 import type { MeshEntry } from './meshes';
 import { bankedReach } from './meshPlacement';
 import { ParticleRing } from './particles';
@@ -13,12 +13,7 @@ import { type RockForm, rockHash } from './rockGeometry';
 import type { Rgb } from './shading';
 
 type ContourSegment = ContourLevel['segments'][number];
-export type ContourLayer = {
-  index: number;
-  segments: readonly ContourSegment[];
-  /** The level's connected lines, by the `rail` its segments name. */
-  rails: ContourLevel['rails'];
-};
+export type ContourLayer = { index: number; segments: readonly ContourSegment[] };
 
 /**
  * x, y, scale, angle | base, count, bank, lift | r, g, b, gloss | albedo, flash, glow, alpha |
@@ -50,18 +45,12 @@ export const ROCK_ROW = 40;
 /** Where a rock row's normalized outline offsets start. */
 export const ROCK_OFFSETS = 24;
 export const ROCK_MAX_VERTICES = 16;
-/**
- * ax, ay, bx, by | halfWidth, glow, r, g | b, alpha, occlusion, 0. The GL contour rows use the
- * last two for the distance along the rail and the level and rail (`contourRowKey`).
- */
+/** ax, ay, bx, by | halfWidth, glow, r, g | b, alpha, occlusion, 0 */
 export const LINE_ROW = 12;
 /** One ribbon vertex: x, y, across (-1..1 over the width), heat | r, g, b, alpha. */
 export const RIBBON_VERTEX = 8;
 /** A ribbon segment is two triangles. */
 export const RIBBON_SEGMENT_VERTICES = 6;
-
-/** One swell of the floor's surge: x, y, radius, height | light r, g, b, 0. */
-export const SURGE_ROW = 8;
 
 export interface SceneCapacity {
   meshes: number;
@@ -72,12 +61,10 @@ export interface SceneCapacity {
   lines: number;
   /** Additive light ribbons (engine exhaust) at effect height, in segments. */
   ribbonSegments: number;
-  /** Swells of the floor's surge (`floorSurge.ts`). */
-  surges: number;
   particles: number;
 }
 
-export interface SceneView {
+interface SceneView {
   /** World point at the screen center. */
   centerX: number;
   centerY: number;
@@ -93,7 +80,6 @@ export interface SceneDroppedRows {
   rocks: number;
   lines: number;
   ribbons: number;
-  surges: number;
 }
 
 export class SceneFrame {
@@ -102,7 +88,6 @@ export class SceneFrame {
   readonly floorLines: Float32Array;
   readonly lines: Float32Array;
   readonly ribbons: Float32Array;
-  readonly surges: Float32Array;
   meshCount = 0;
   /** Mesh rows marked as heroes, in priority order (the local hull first), and each one's world reach. */
   readonly heroRows = new Int32Array(HERO_SLOTS);
@@ -112,7 +97,6 @@ export class SceneFrame {
   floorLineCount = 0;
   lineCount = 0;
   ribbonSegmentCount = 0;
-  surgeCount = 0;
   readonly particles: ParticleRing;
   readonly view: SceneView = { centerX: 0, centerY: 0, zoom: 1, width: 1, height: 1 };
   /** Effects-clock seconds; particles are evaluated at this time. */
@@ -125,29 +109,27 @@ export class SceneFrame {
   /** Floor lights (`FLOOR_LIGHT_ROW` floats each): ships, rocks and hearths lighting the ground. */
   readonly floorLights = new Float32Array(FLOOR_LIGHT.capacity * FLOOR_LIGHT_ROW);
   floorLightCount = 0;
-  /** Contour lock: the rail that brightens, and how its light runs along it. */
-  readonly contourFocus: ContourFocus = {
+  /**
+   * Contour lock: the contour level `level` brightens around this point, in
+   * `color`, which is how the catchable track reads. Strength 0 turns it off.
+   * An engage pulse lights the same level in a ring `pulseRadius` from the
+   * point, at `pulseStrength` (0 when no pulse runs).
+   */
+  readonly contourFocus = {
+    x: 0,
+    y: 0,
     level: 0,
-    rail: 0,
-    along: 0,
-    loop: 0,
-    way: 1,
+    /** The connected line of `level` that lights; -1 lights every line of the level. */
+    rail: -1,
     strength: 0,
-    ahead: 1,
-    behind: 1,
-    color: [0, 0, 0],
-    pulseReach: 0,
+    color: [0, 0, 0] as Rgb,
+    pulseRadius: 0,
     pulseStrength: 0,
-    flowAt: 0,
-    flowStrength: 0,
   };
-  /** Post: screen-edge pulse when the local ship is hit (0..1). */
-  damagePulse = 0;
   droppedMeshes = 0;
   droppedRocks = 0;
   droppedLines = 0;
   droppedRibbons = 0;
-  droppedSurges = 0;
 
   constructor(readonly capacity: SceneCapacity) {
     this.meshes = new Float32Array(capacity.meshes * MESH_ROW);
@@ -157,7 +139,6 @@ export class SceneFrame {
     this.ribbons = new Float32Array(
       capacity.ribbonSegments * RIBBON_SEGMENT_VERTICES * RIBBON_VERTEX
     );
-    this.surges = new Float32Array(capacity.surges * SURGE_ROW);
     this.particles = new ParticleRing(capacity.particles);
   }
 
@@ -169,12 +150,10 @@ export class SceneFrame {
     this.lineCount = 0;
     this.floorLightCount = 0;
     this.ribbonSegmentCount = 0;
-    this.surgeCount = 0;
     this.droppedMeshes = 0;
     this.droppedRocks = 0;
     this.droppedLines = 0;
     this.droppedRibbons = 0;
-    this.droppedSurges = 0;
     this.view.centerX = view.centerX;
     this.view.centerY = view.centerY;
     this.view.zoom = view.zoom;
@@ -183,8 +162,6 @@ export class SceneFrame {
     this.time = time;
     this.contourFocus.strength = 0;
     this.contourFocus.pulseStrength = 0;
-    this.contourFocus.flowStrength = 0;
-    this.damagePulse = 0;
     this.particles.retire(time);
   }
 
@@ -568,39 +545,6 @@ export function pushFloorLight(
   rows[o + 7] = look.shadow ?? 0;
 }
 
-/**
- * Add one swell of the floor's surge: ground `height` world units up at its middle, falling off as
- * a gaussian of `radius`, lit `light` strong in `color`. Swells out of view are skipped.
- */
-export function pushSurge(
-  frame: SceneFrame,
-  x: number,
-  y: number,
-  radius: number,
-  height: number,
-  color: Readonly<Rgb>,
-  light: number
-): void {
-  if (!frame.isVisible(x, y, radius * 2)) {
-    return;
-  }
-  if (frame.surgeCount >= frame.capacity.surges) {
-    frame.droppedSurges += 1;
-    return;
-  }
-  const o = frame.surgeCount * SURGE_ROW;
-  const d = frame.surges;
-  d[o] = x;
-  d[o + 1] = y;
-  d[o + 2] = radius;
-  d[o + 3] = height;
-  d[o + 4] = color[0] * light;
-  d[o + 5] = color[1] * light;
-  d[o + 6] = color[2] * light;
-  d[o + 7] = 0;
-  frame.surgeCount += 1;
-}
-
 /** Glow strength relative to the core for every line but the contours. */
 export const LINE_GLOW_ALPHA = 0.22;
 
@@ -632,16 +576,9 @@ export interface RibbonKnot {
   alpha: number;
 }
 
-function writeRibbonVertex(
-  d: Float32Array,
-  o: number,
-  k: RibbonKnot,
-  side: number,
-  x: number,
-  y: number
-): void {
-  d[o] = x;
-  d[o + 1] = y;
+function writeRibbonVertex(d: Float32Array, o: number, k: RibbonKnot, side: number): void {
+  d[o] = k.x + k.nx * k.halfWidth * side;
+  d[o + 1] = k.y + k.ny * k.halfWidth * side;
   d[o + 2] = side;
   d[o + 3] = k.heat;
   d[o + 4] = k.r;
@@ -653,8 +590,6 @@ function writeRibbonVertex(
 /**
  * Add one additive ribbon segment between two knots. A ribbon is a run of
  * segments that share their knots, so it is continuous however hard its path bends.
- * On the inside of a bend tighter than the ribbon is wide an edge would run backwards and
- * fold the segment over itself; it pinches to a point there instead.
  */
 export function pushRibbonSegment(frame: SceneFrame, a: RibbonKnot, b: RibbonKnot): void {
   if (frame.ribbonSegmentCount >= frame.capacity.ribbonSegments) {
@@ -663,87 +598,11 @@ export function pushRibbonSegment(frame: SceneFrame, a: RibbonKnot, b: RibbonKno
   }
   const d = frame.ribbons;
   const o = frame.ribbonSegmentCount * RIBBON_SEGMENT_VERTICES * RIBBON_VERTEX;
-  for (let side = -1; side <= 1; side += 2) {
-    let ax = a.x + a.nx * a.halfWidth * side;
-    let ay = a.y + a.ny * a.halfWidth * side;
-    let bx = b.x + b.nx * b.halfWidth * side;
-    let by = b.y + b.ny * b.halfWidth * side;
-    if ((bx - ax) * (b.x - a.x) + (by - ay) * (b.y - a.y) < 0) {
-      ax = (ax + bx) / 2;
-      ay = (ay + by) / 2;
-      bx = ax;
-      by = ay;
-    }
-    // The corners in draw order: a right, a left, b left | a right, b left, b right.
-    if (side < 0) {
-      writeRibbonVertex(d, o, a, side, ax, ay);
-      writeRibbonVertex(d, o + RIBBON_VERTEX * 3, a, side, ax, ay);
-      writeRibbonVertex(d, o + RIBBON_VERTEX * 5, b, side, bx, by);
-    } else {
-      writeRibbonVertex(d, o + RIBBON_VERTEX, a, side, ax, ay);
-      writeRibbonVertex(d, o + RIBBON_VERTEX * 2, b, side, bx, by);
-      writeRibbonVertex(d, o + RIBBON_VERTEX * 4, b, side, bx, by);
-    }
-  }
+  writeRibbonVertex(d, o, a, -1);
+  writeRibbonVertex(d, o + RIBBON_VERTEX, a, 1);
+  writeRibbonVertex(d, o + RIBBON_VERTEX * 2, b, 1);
+  writeRibbonVertex(d, o + RIBBON_VERTEX * 3, a, -1);
+  writeRibbonVertex(d, o + RIBBON_VERTEX * 4, b, 1);
+  writeRibbonVertex(d, o + RIBBON_VERTEX * 5, b, -1);
   frame.ribbonSegmentCount += 1;
-}
-
-/** A ribbon curve is cut so that no joint turns more than this (radians), into at most `cuts`. */
-const RIBBON_CURVE = { jointTurn: 0.09, cuts: 8 } as const;
-
-const curveFrom: RibbonKnot = {
-  x: 0,
-  y: 0,
-  nx: 0,
-  ny: 1,
-  halfWidth: 0,
-  heat: 0,
-  r: 0,
-  g: 0,
-  b: 0,
-  alpha: 0,
-};
-const curveTo: RibbonKnot = { ...curveFrom };
-
-/**
- * Add the ribbon between two knots as a curve that leaves and arrives square to their normals.
- * Knots evenly spaced along a path lie far apart on a lane sweeping round the outside of its
- * bend, where straight segments would show their corners.
- */
-export function pushRibbonCurve(frame: SceneFrame, a: RibbonKnot, b: RibbonKnot): void {
-  const turn = Math.atan2(a.nx * b.ny - a.ny * b.nx, a.nx * b.nx + a.ny * b.ny);
-  const cuts = Math.min(RIBBON_CURVE.cuts, Math.ceil(Math.abs(turn) / RIBBON_CURVE.jointTurn));
-  if (cuts <= 1) {
-    pushRibbonSegment(frame, a, b);
-    return;
-  }
-  const dx = b.x - a.x;
-  const dy = b.y - a.y;
-  // The way along the ribbon is square to its normals, and the length of the end tangents is
-  // the one that turns the curve into a circular arc.
-  const way = a.ny * dx - a.nx * dy < 0 ? -1 : 1;
-  const pull = ((2 * Math.hypot(dx, dy)) / (1 + Math.cos(turn / 2))) * way;
-  Object.assign(curveFrom, a);
-  for (let cut = 1; cut <= cuts; cut++) {
-    const t = cut / cuts;
-    const t2 = t * t;
-    const t3 = t2 * t;
-    const along = 3 * t2 - 2 * t3;
-    const leave = (t3 - 2 * t2 + t) * pull;
-    const arrive = (t3 - t2) * pull;
-    const cos = Math.cos(turn * t);
-    const sin = Math.sin(turn * t);
-    curveTo.x = a.x + dx * along + a.ny * leave + b.ny * arrive;
-    curveTo.y = a.y + dy * along - a.nx * leave - b.nx * arrive;
-    curveTo.nx = a.nx * cos - a.ny * sin;
-    curveTo.ny = a.nx * sin + a.ny * cos;
-    curveTo.halfWidth = a.halfWidth + (b.halfWidth - a.halfWidth) * t;
-    curveTo.heat = a.heat + (b.heat - a.heat) * t;
-    curveTo.r = a.r + (b.r - a.r) * t;
-    curveTo.g = a.g + (b.g - a.g) * t;
-    curveTo.b = a.b + (b.b - a.b) * t;
-    curveTo.alpha = a.alpha + (b.alpha - a.alpha) * t;
-    pushRibbonSegment(frame, curveFrom, curveTo);
-    Object.assign(curveFrom, curveTo);
-  }
 }

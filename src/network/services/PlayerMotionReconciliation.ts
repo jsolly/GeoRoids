@@ -204,7 +204,7 @@ export class PlayerMotionReconciliation {
         ship.knockbackVelocityLimit,
         Math.hypot(ship.velocity.x, ship.velocity.y)
       );
-      ship.releaseContourLock(true);
+      ship.releaseContourLock();
       this.diagnostics.noteKick();
     }
     this.appliedKick = { ...kick };

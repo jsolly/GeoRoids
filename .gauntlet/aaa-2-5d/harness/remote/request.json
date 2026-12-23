@@ -1,33 +1,40 @@
 {
-  "kind": "play",
+  "kind": "run",
   "jobs": [
     {
-      "id": "play",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 15
+      "id": "command-wide-hud-rescue",
+      "case": "wide-hud-rescue",
+      "runner": "macos-15",
+      "minutes": 40
+    },
+    {
+      "id": "command-phone-hud-rescue",
+      "case": "phone-hud-rescue",
+      "runner": "macos-15",
+      "minutes": 40
+    },
+    {
+      "id": "command-landscape-hud-rescue",
+      "case": "landscape-hud-rescue",
+      "runner": "macos-15",
+      "minutes": 40
+    },
+    {
+      "id": "command-landscape-hud-downed",
+      "case": "landscape-hud-downed",
+      "runner": "macos-15",
+      "minutes": 40
+    },
+    {
+      "id": "command-phone-hud-busy",
+      "case": "phone-hud-busy",
+      "runner": "macos-15",
+      "minutes": 40
     }
   ],
-  "port": null,
+  "stack": false,
   "stackArgs": [],
-  "command": "./d1.sh",
-  "askedAt": 1798036938347,
-  "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p1r5",
-    "links": [
-      [
-        "/home/user/wt-p1-floor",
-        "."
-      ],
-      [
-        "/home/user/wt-remote-play/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ]
-    ],
-    "build": "/tmp/claude-0/s/855914813762/scratchpad/p1r5/distD"
-  },
-  "target": "fbc95dc00ca29d524bd8d19d6fcc6c9a3890efc7 with uncommitted edits"
+  "collect": "sout",
+  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4",
+  "target": "4c8444ae666ca02f1d6dbc08623ac267b82639ea with uncommitted edits"
 }

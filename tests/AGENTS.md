@@ -154,9 +154,7 @@ passes or fails the same way on every run and every machine:
   fails after `maxFrames`, a bound taken from what it waits on (the radar's 500 ms hold is 30
   frames); never bound it with wall time. Read what a page's client sent and received from the page
   itself (`sentOnGameSockets`, `reportedHeadings`, `receivedOnGameSockets`), not from Playwright's
-  socket events, which reach the test later. A scenario about latency puts its page on a slower
-  connection with `delayGameSockets(page, ms)` once it has joined: each message then waits on the
-  page's held clock, so it lands on the same frame on every run.
+  socket events, which reach the test later.
 - The game page loads as `/?worldRenderer=canvas2d`, so every machine draws the world with the
   Canvas 2D twin and no scenario depends on a GPU, driver or software rasterizer; the WebGL2
   renderer has no browser scenario. A console or page error still fails the scenario: there is no

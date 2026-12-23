@@ -8,6 +8,7 @@ import { dirname, join, resolve } from 'node:path';
 import process from 'node:process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { pictureRate } from './picture.mjs';
+import { soundLag } from './sound-lag.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const HARNESS = resolve(HERE, '..');
@@ -92,8 +93,10 @@ function capture() {
   for (const run of summary.runs) {
     run.remote = { ...machine(), target: request.target };
     if (run.clip) {
-      const { changes: _changes, ...picture } = pictureRate(join(out, job.profile, run.clip.file));
+      const clip = join(out, job.profile, run.clip.file);
+      const { changes: _changes, ...picture } = pictureRate(clip);
       run.clip.picture = picture;
+      run.clip.soundLagMs = soundLag(clip);
     }
   }
   writeFileSync(file, `${JSON.stringify(summary, null, 2)}\n`);

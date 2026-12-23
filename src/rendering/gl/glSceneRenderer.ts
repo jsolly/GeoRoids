@@ -30,6 +30,7 @@ import {
   packFloorControls,
 } from '../scene/floorLook';
 import { FLOOR_SURGE } from '../scene/floorSurge';
+import { HEADLIGHT, HEADLIGHT_ROW } from '../scene/headlights';
 import { ATLAS_PAGE_VERTICES, type MeshEntry, meshAtlas } from '../scene/meshes';
 import { MESH_FLOATS_PER_VERTEX } from '../scene/meshGeometry';
 import { PARTICLE_FLOATS } from '../scene/particles';
@@ -54,9 +55,13 @@ import {
   BLUR_FRAGMENT,
   BRIGHT_FRAGMENT,
   COMPOSITE_FRAGMENT,
+  COMPOSITE_TILES,
+  COMPOSITE_VERTEX,
   CONTOUR_COLUMNS,
   EFFECT_HEIGHT,
   FULLSCREEN_VERTEX,
+  HEADLIGHT_FRAGMENT,
+  HEADLIGHT_VERTEX,
   LINE_FRAGMENT,
   LINE_VERTEX,
   MESH_FRAGMENT,
@@ -191,6 +196,7 @@ export class GlSceneRenderer {
     | 'u_surgeStep'
   >;
   private readonly surge: Program<'u_view'>;
+  private readonly headlight: Program<'u_view'>;
   private readonly mesh: Program<
     | 'u_view'
     | 'u_atlas'
@@ -256,6 +262,8 @@ export class GlSceneRenderer {
   private readonly ribbonBuffer: WebGLBuffer;
   private readonly surgeArray: WebGLVertexArrayObject;
   private readonly surgeBuffer: WebGLBuffer;
+  private readonly headlightArray: WebGLVertexArrayObject;
+  private readonly headlightBuffer: WebGLBuffer;
   private readonly particleArray: WebGLVertexArrayObject;
   private readonly particleBuffer: WebGLBuffer;
   private readonly particleCapacity: number;
@@ -323,6 +331,7 @@ export class GlSceneRenderer {
       'u_surgeStep',
     ]);
     this.surge = this.link(SURGE_VERTEX, SURGE_FRAGMENT, ['u_view']);
+    this.headlight = this.link(HEADLIGHT_VERTEX, HEADLIGHT_FRAGMENT, ['u_view']);
     this.mesh = this.link(MESH_VERTEX, MESH_FRAGMENT, [
       'u_view',
       'u_atlas',
@@ -354,7 +363,7 @@ export class GlSceneRenderer {
       'u_sceneRect',
     ]);
     this.blur = this.link(FULLSCREEN_VERTEX, BLUR_FRAGMENT, ['u_source', 'u_direction']);
-    this.composite = this.link(FULLSCREEN_VERTEX, COMPOSITE_FRAGMENT, [
+    this.composite = this.link(COMPOSITE_VERTEX, COMPOSITE_FRAGMENT, [
       'u_scene',
       'u_bloom',
       'u_floor',
@@ -461,6 +470,17 @@ export class GlSceneRenderer {
     gl.bindBuffer(gl.ARRAY_BUFFER, this.surgeBuffer);
     gl.bufferData(gl.ARRAY_BUFFER, capacity.surges * SURGE_ROW * 4, gl.DYNAMIC_DRAW);
     this.surgeArray = this.instanceArray(this.surgeBuffer, SURGE_ROW, SURGE_ROW / 4, 0, null);
+
+    this.headlightBuffer = owner.buffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.headlightBuffer);
+    gl.bufferData(gl.ARRAY_BUFFER, HEADLIGHT.capacity * HEADLIGHT_ROW * 4, gl.DYNAMIC_DRAW);
+    this.headlightArray = this.instanceArray(
+      this.headlightBuffer,
+      HEADLIGHT_ROW,
+      HEADLIGHT_ROW / 4,
+      0,
+      null
+    );
 
     this.particleCapacity = capacity.particles;
     this.particleBuffer = owner.buffer();
@@ -685,6 +705,7 @@ export class GlSceneRenderer {
     this.upload(frame);
     const least = this.warming ? 1 : 0;
     const floorLineCount = Math.max(least, frame.floorLineCount);
+    const headlightCount = Math.max(least, frame.headlightCount);
     const rockCount = Math.max(least, frame.rockCount);
     const meshCount = Math.max(least, frame.meshCount);
     const lineCount = Math.max(least, frame.lineCount);
@@ -779,6 +800,15 @@ export class GlSceneRenderer {
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, CONTOUR_COLUMNS * 2, this.contourCount);
       gl.blendEquation(gl.FUNC_ADD);
       stats.drawCalls += 1;
+    }
+    if (headlightCount > 0) {
+      gl.useProgram(this.headlight.program);
+      const hu = this.headlight.uniforms;
+      gl.uniform4f(hu.u_view as WebGLUniformLocation, view.centerX, view.centerY, viewX, viewY);
+      gl.bindVertexArray(this.headlightArray);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, headlightCount);
+      stats.drawCalls += 1;
+      gl.useProgram(this.line.program);
     }
     gl.uniform3f(lu.u_focusLine as WebGLUniformLocation, 0, 0, 0);
     gl.uniform1f(lu.u_floorLit as WebGLUniformLocation, 0);
@@ -890,6 +920,9 @@ export class GlSceneRenderer {
     gl.disable(gl.DEPTH_TEST);
     gl.disable(gl.BLEND);
 
+    // Nothing reads the depth again, nor the samples once resolved: a tile-based GPU then need
+    // not write them out to memory.
+    gl.invalidateFramebuffer(gl.FRAMEBUFFER, [gl.DEPTH_ATTACHMENT]);
     if (targets.msaaFbo) {
       gl.bindFramebuffer(gl.READ_FRAMEBUFFER, targets.msaaFbo);
       gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, targets.sceneFbo);
@@ -905,6 +938,7 @@ export class GlSceneRenderer {
         gl.COLOR_BUFFER_BIT,
         gl.NEAREST
       );
+      gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER, [gl.COLOR_ATTACHMENT0]);
     }
 
     // Post: bright pass, one separable blur, one composite.
@@ -985,7 +1019,8 @@ export class GlSceneRenderer {
       cu.u_lightCount as WebGLUniformLocation,
       frame
     );
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    const tiles = COMPOSITE_TILES.across * COMPOSITE_TILES.down;
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, tiles);
     stats.drawCalls += 1;
     stats.drawCalls += this.heroes.drawQuads(frame, targets.bloomA, BLOOM_GAIN);
     gl.bindVertexArray(null);
@@ -1151,6 +1186,12 @@ export class GlSceneRenderer {
       gl.bindBuffer(gl.ARRAY_BUFFER, this.surgeBuffer);
       gl.bufferSubData(gl.ARRAY_BUFFER, 0, frame.surges, 0, frame.surgeCount * SURGE_ROW);
       stats.uploadedBytes += frame.surgeCount * SURGE_ROW * 4;
+    }
+    if (frame.headlightCount > 0) {
+      const floats = frame.headlightCount * HEADLIGHT_ROW;
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.headlightBuffer);
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, frame.headlights, 0, floats);
+      stats.uploadedBytes += floats * 4;
     }
     const dirty = frame.particles.takeDirty(this.dirty);
     if (dirty.to > dirty.from) {

@@ -1,24 +1,35 @@
 {
-  "kind": "capture",
+  "kind": "play",
   "jobs": [
     {
-      "id": "desktop-hud-busy",
-      "profile": "desktop",
-      "scenario": "hud-busy",
+      "id": "play",
       "runner": "macos-15",
-      "minutes": 15
-    },
-    {
-      "id": "phone-hud-busy",
-      "profile": "phone",
-      "scenario": "hud-busy",
-      "runner": "macos-15",
-      "minutes": 15
+      "minutes": 30
     }
   ],
+  "port": 4470,
   "stackArgs": [],
-  "captureArgs": [],
-  "drawCrew": false,
-  "askedAt": 1798067599246,
-  "target": "da829922a8b4970a00fce63ad317eafbee49ae50"
+  "command": "'bash' 'ab.sh' 'desktop' '5'",
+  "askedAt": 1798067695990,
+  "scratch": {
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/speed-draw/live",
+    "folders": [
+      "/tmp/claude-0/s/855914813762/scratchpad/speed-draw/live"
+    ],
+    "links": [
+      [
+        "/home/user/wt-speed-draw",
+        "."
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ]
+    ]
+  },
+  "target": "e8c44aaf67c3ddbeb2528d733efffbe3732d7a73 with uncommitted edits"
 }

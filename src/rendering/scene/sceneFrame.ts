@@ -96,6 +96,13 @@ export interface SceneDroppedRows {
   surges: number;
 }
 
+/**
+ * Rows held back for the crew: until their turn (`openCrewRoom`) nothing else may fill them, so a
+ * crowded field never costs a pilot their hull, exhaust, muzzle flash or shots.
+ */
+const CREW_ROOM = { meshes: 24, lines: 512, ribbonSegments: 3072 } as const;
+const NO_ROOM = { meshes: 0, lines: 0, ribbonSegments: 0 } as const;
+
 export class SceneFrame {
   readonly meshes: Float32Array;
   readonly rocks: Float32Array;
@@ -149,6 +156,8 @@ export class SceneFrame {
   droppedLines = 0;
   droppedRibbons = 0;
   droppedSurges = 0;
+  /** Rows not yet open to what is being drawn. */
+  held: Readonly<Record<keyof typeof CREW_ROOM, number>> = CREW_ROOM;
 
   constructor(readonly capacity: SceneCapacity) {
     this.meshes = new Float32Array(capacity.meshes * MESH_ROW);
@@ -163,6 +172,7 @@ export class SceneFrame {
   }
 
   begin(view: SceneView, time: number): void {
+    this.held = CREW_ROOM;
     this.meshCount = 0;
     this.heroCount = 0;
     this.rockCount = 0;
@@ -187,6 +197,11 @@ export class SceneFrame {
     this.contourFocus.pulseStrength = 0;
     this.contourFocus.flowStrength = 0;
     this.particles.retire(time);
+  }
+
+  /** From here on the crew is drawn: give them the rows held back for them. */
+  openCrewRoom(): void {
+    this.held = NO_ROOM;
   }
 
   /** Half extent of the visible world rectangle, padded by `pad` world units. */
@@ -247,7 +262,7 @@ export function pushMesh(
   angle: number,
   look: MeshLook
 ): void {
-  if (frame.meshCount >= frame.capacity.meshes) {
+  if (frame.meshCount >= frame.capacity.meshes - frame.held.meshes) {
     frame.droppedMeshes += 1;
     return;
   }
@@ -432,7 +447,7 @@ export function pushLine(
 ): void {
   const floor = layer === 'floor';
   const count = floor ? frame.floorLineCount : frame.lineCount;
-  if (count >= (floor ? frame.capacity.floorLines : frame.capacity.lines)) {
+  if (count >= (floor ? frame.capacity.floorLines : frame.capacity.lines - frame.held.lines)) {
     frame.droppedLines += 1;
     return;
   }
@@ -594,7 +609,7 @@ function writeRibbonVertex(
  * fold the segment over itself; it pinches to a point there instead.
  */
 export function pushRibbonSegment(frame: SceneFrame, a: RibbonKnot, b: RibbonKnot): void {
-  if (frame.ribbonSegmentCount >= frame.capacity.ribbonSegments) {
+  if (frame.ribbonSegmentCount >= frame.capacity.ribbonSegments - frame.held.ribbonSegments) {
     frame.droppedRibbons += 1;
     return;
   }

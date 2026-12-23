@@ -12,7 +12,6 @@ import {
   SHARED_GUEST_KEY_ERROR,
 } from '../../../shared/pilotResume';
 import { PLAYER_ID_MAX_BYTES, sanitizePlayerName } from '../../../shared/player';
-import { CONNECTION_STALE_TIMEOUT_MS } from '../../../shared/playerMotion';
 import { readReleaseId, releaseField } from '../../../shared/releaseId';
 import { setScoutUtilityOnHost } from '../../../shared/shipAbilities';
 import { applyShipKitToShip, DEFAULT_SHIP_KIT_ID, isShipKitId } from '../../../shared/shipKits';
@@ -87,9 +86,8 @@ import { getSelectedShipKitId } from '../../runtime/shipSelection';
 import { getClientReleaseId } from '../../utils/buildInfo';
 import { setClientLogContext } from '../../utils/clientLogContext';
 import { logger } from '../../utils/Logger';
-import { landMeteor } from '../meteorField';
 import { LocalCorrection } from '../prediction/localCorrection';
-import { localHullRams, rockEndsRideAt } from '../prediction/localShipContacts';
+import { localHullRams } from '../prediction/localShipContacts';
 import { MotionDiagnostics } from '../prediction/motionDiagnostics';
 import { NetClock } from '../prediction/netClock';
 import { RockMotion } from '../prediction/rockMotion';
@@ -113,6 +111,7 @@ import {
 } from './asteroidFieldSync';
 import {
   CONNECTION_HANDSHAKE_TIMEOUT_MS,
+  CONNECTION_STALE_TIMEOUT_MS,
   HEARTBEAT_INTERVAL_MS,
   isConnectionStale,
   JOIN_COMPLETION_TIMEOUT_MS,
@@ -475,21 +474,17 @@ export class ConnectionManager {
       get pilotId() {
         return connection.getLocalPlayerId();
       },
-      rockEndsRideAt: (ship, pose, frames) => rockEndsRideAt(ship, pose, frames, this.rockMotion),
       sendCharge: (action) =>
         this.chargedWeapons &&
         this.joinAcknowledged &&
         this.sendMessage({ type: 'chargeWeapon', id: this.getLocalPlayerId(), data: { action } }),
       sendShoot: (laser) => this.sendShootEvent(laser),
-      sendAbility: (letsLineGo) =>
-        this.sendTool(
-          (toolSequence) => ({
-            type: 'useAbility',
-            id: this.getLocalPlayerId(),
-            data: { toolSequence },
-          }),
-          letsLineGo
-        ),
+      sendAbility: () =>
+        this.sendTool((toolSequence) => ({
+          type: 'useAbility',
+          id: this.getLocalPlayerId(),
+          data: { toolSequence },
+        })),
     };
     this.state = {
       isConnected: false,
@@ -1337,7 +1332,7 @@ export class ConnectionManager {
 
   /**
    * Send a command that uses or changes the ship's tool, numbered so the server's rows can name it.
-   * One that changes it, or lets cargo go, `letsLineGo`: the ship has dropped them already.
+   * One that changes it `letsLineGo`: the ship has dropped its line and cargo already.
    */
   sendTool(build: (toolSequence: number) => ClientToolMessage, letsLineGo = false): boolean {
     const toolSequence = this.tools.nextSequence();
@@ -1817,8 +1812,6 @@ export class ConnectionManager {
     }
     if (
       isHarpoonRelease &&
-      // The pilot's own release sounded when they pressed.
-      !(isLocalAbility && this.tools.lineIsLetGo) &&
       !isTowCableUtility(entity.ship) &&
       (entity.ship.harpoonTargetId == null || entity.ship.harpoonTargetId === '')
     ) {
@@ -1847,7 +1840,7 @@ export class ConnectionManager {
   }
 
   private handleSnapshotState(data: ServerGameSnapshot): void {
-    setWorldCampaign(data.cooperativeActive, data.campaign, data.gameTime);
+    setWorldCampaign(data.cooperativeActive, data.campaign);
     setSpiderField(data.spiderField);
     setRolyPolys(data.rolyPolys);
     setContourBridges(data.contourBridges);
@@ -2347,14 +2340,8 @@ export class ConnectionManager {
       logger.warn('NETWORK', 'Ignored a malformed impacts message', { data });
       return;
     }
-    const now = performance.now();
-    for (const impact of impacts) {
-      if (impact.meteor) {
-        landMeteor(impact.position, now);
-      }
-    }
     notifyRockImpacts(impacts);
-    playImpacts(impacts, now);
+    playImpacts(impacts, performance.now());
   }
 
   /**

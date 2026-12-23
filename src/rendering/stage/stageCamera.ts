@@ -32,8 +32,6 @@ export interface StageView {
   readonly focalPx: number;
   readonly width: number;
   readonly height: number;
-  /** The CSS pixel the camera looks straight at. */
-  readonly centre: { readonly x: number; readonly y: number };
   /**
    * Column-major 3×3 taking a world normal into the light frame: x camera right, y screen
    * down, z toward the camera. The shading model's key, fill and rim are fixed in that frame,
@@ -119,7 +117,6 @@ export function stageView(pose: StagePose, width: number, height: number): Stage
     focalPx: (focal * height) / 2,
     width,
     height,
-    centre: { x: pose.anchorX * width, y: pose.anchorY * height },
   };
 }
 

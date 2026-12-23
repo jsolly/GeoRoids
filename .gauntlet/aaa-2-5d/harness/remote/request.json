@@ -2,20 +2,8 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-universe-map",
-      "case": "universe-map",
-      "runner": "ubuntu-24.04",
-      "minutes": 40
-    },
-    {
-      "id": "command-tools",
-      "case": "tools",
-      "runner": "ubuntu-24.04",
-      "minutes": 40
-    },
-    {
-      "id": "command-multiplayer",
-      "case": "multiplayer",
+      "id": "command-flight",
+      "case": "flight",
       "runner": "ubuntu-24.04",
       "minutes": 40
     },
@@ -26,14 +14,20 @@
       "minutes": 40
     },
     {
-      "id": "command-hangar",
-      "case": "hangar",
+      "id": "command-multiplayer",
+      "case": "multiplayer",
       "runner": "ubuntu-24.04",
       "minutes": 40
     },
     {
-      "id": "command-flight",
-      "case": "flight",
+      "id": "command-tools",
+      "case": "tools",
+      "runner": "ubuntu-24.04",
+      "minutes": 40
+    },
+    {
+      "id": "command-universe-map",
+      "case": "universe-map",
       "runner": "ubuntu-24.04",
       "minutes": 40
     },
@@ -63,7 +57,7 @@
     }
   ],
   "collect": "results",
-  "command": "mkdir -p results\nrun=\"npx vitest run --config config/testing/vitest.ts --reporter=default --reporter=json --outputFile.json=results/results.json\"\ncase $REMOTE_CASE in\n  server-*) export TEST_SUITE=server; $run --shard=${REMOTE_CASE#server-}/3 ;;\n  wiki) export TEST_SUITE=e2e; npm run build && $run tests/wiki ;;\n  *) export TEST_SUITE=e2e; npm run build && $run tests/game/$REMOTE_CASE.test.ts ;;\nesac",
-  "askedAt": 1798064845881,
-  "target": "532a3478d0031c72f38075eae57be0c7e0f4de91"
+  "command": "bash \"$HARNESS_DIR/verify-patch-here.sh\"; mkdir -p results\nrun=\"npx vitest run --config config/testing/vitest.ts --reporter=default --reporter=json --outputFile.json=results/results.json\"\ncase $REMOTE_CASE in\n  server-*) export TEST_SUITE=server; $run --shard=${REMOTE_CASE#server-}/3 ;;\n  wiki) export TEST_SUITE=e2e; npm run build && $run tests/wiki ;;\n  *) export TEST_SUITE=e2e; npm run build && $run tests/game/$REMOTE_CASE.test.ts ;;\nesac",
+  "askedAt": 1798064904036,
+  "target": "1d82fe7caf3632046db421050f1ec0704e0cb09b"
 }

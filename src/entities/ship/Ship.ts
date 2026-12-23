@@ -11,13 +11,13 @@ import { furnaceTravelPose } from '../../../shared/furnaceTravel';
 import { type ShipLoadout, STOCK_LOADOUT } from '../../../shared/loadout';
 import { loadoutThrust } from '../../../shared/loadoutStats';
 import { navigationCaptureRadius } from '../../../shared/navigationSalvage';
+import { rockTakesRam } from '../../../shared/physics/shipContact';
 import { PLAYER_MOTION } from '../../../shared/playerMotion';
 import {
   type AbilityHost,
   type AbilityWorld,
   activateAbilityOnHost,
   canActivateAbility,
-  clearHaulerLatch,
   predictAbilityOnHost,
   tickAbilityHost,
   tickTowLine,
@@ -28,9 +28,8 @@ import {
   DEFAULT_SHIP_KIT_ID,
   hullRadiusForKit,
 } from '../../../shared/shipKits';
-import { terrainSpeedLimit } from '../../../shared/terrainTravel';
+import { terrainCruiseVelocity, terrainSpeedLimit } from '../../../shared/terrainTravel';
 import type {
-  AsteroidBoost,
   ContourLockState,
   EquipmentId,
   FurnaceTransit,
@@ -41,7 +40,6 @@ import type {
   ScoutUtilityId,
   ShipKitId,
   TowCable,
-  UtilityFlight,
   Velocity,
 } from '../../../shared-types';
 import { playCue } from '../../audio/soundEngine';
@@ -67,13 +65,6 @@ import {
 
 /** A ride this short is over before the Lock pad, redrawn ten times a second, has shown it. */
 const RIDE_START_FRAMES = 6;
-
-/** What a press leaves the next one to work with: the line and latch, and the rocks it armed or lit. */
-interface UnansweredTools {
-  harpoonTargetId: string | null;
-  utilityFlight: UtilityFlight | null;
-  boosts: ReadonlyMap<string, AsteroidBoost>;
-}
 
 class Ship {
   id: string = crypto.randomUUID(); // Unique identifier for event handling
@@ -148,19 +139,10 @@ class Ship {
     this.contourLockState = state;
     // Predicted input and authoritative reconciliation share this transition.
     // Changing rails stays locked; repeated snapshots never replay the cue.
-    if (wasLocked && state === null) {
-      this.contourLockBroke = !this.lettingGo;
-    }
     if (this.isLocalPlayer && wasLocked !== (state !== null)) {
-      playCue(state ? 'contour-lock' : this.contourLockBroke ? 'contour-break' : 'contour-release');
+      playCue(state ? 'contour-lock' : 'contour-release');
     }
   }
-  /**
-   * Whether the last Contour Lock was lost (the rail ran out, or a blow or the server took the
-   * hull off it) rather than let go by the pilot.
-   */
-  contourLockBroke = false;
-  private lettingGo = false;
   /** Local input revision prevents lagging snapshots from undoing a new toggle. */
   contourLockInputVersion = 0;
 
@@ -191,13 +173,8 @@ class Ship {
   abilityRechargeFrames: number = 0;
   abilityActiveFrames: number = 0;
 
-  utilityFlight: UtilityFlight | null = null;
+  utilityFlight: import('../../../shared-types').UtilityFlight | null = null;
   harpoonTargetId: string | null = null;
-  /**
-   * The tools as the presses sent since the server's last answer leave them, which the next press
-   * is played on; null once every press is answered (`ToolReconciliation`) or the tool is changed.
-   */
-  unansweredTools: UnansweredTools | null = null;
   harpoonLatchPos?: Position;
   /** The tow cable on this hull's authoritative row, or a local offline latch. */
   towCable: TowCable | null = null;
@@ -323,23 +300,24 @@ class Ship {
     this.sendShootEvent(laser);
   }
 
-  /** Leave the rail: by the pilot's choice, or `lost` when it ran out or something threw the hull off. */
-  releaseContourLock(lost = false): void {
+  releaseContourLock(): void {
     if (this.contourLock === null) {
       return;
     }
-    this.lettingGo = !lost;
     this.contourLock = null;
-    this.lettingGo = false;
     this.contourLockInputVersion++;
+    const speed = SHIP.MAX_VELOCITY;
+    if (this.knockbackVelocityLimit <= speed) {
+      const target = terrainCruiseVelocity(this.position, this.angle, speed);
+      this.capVelocity(Math.hypot(target.x, target.y));
+    }
   }
 
   /**
    * What keeps this ship off a contour: it is destroyed, something else moves or holds it (a pipe
    * ride, a rescue, an unloading stop, a knock), no contour is in reach, or a rock would end the
-   * ride as it starts. Null when Contour Lock would catch one and hold it. Play holding the ship
-   * still is no reason: a parked pilot's Contour Lock lets the ship go first
-   * (`togglePlayerContourLock`).
+   * ride as it starts. Null when Contour Lock would catch one and hold it. Play holding the ship still is no reason: a parked pilot's Contour Lock lets
+   * the ship go first (`togglePlayerContourLock`).
    */
   contourLockObstacle(): 'destroyed' | 'not-free' | 'out-of-reach' | 'rock' | null {
     if (this.exploding || this.health <= 0) {
@@ -366,21 +344,35 @@ class Ship {
   }
 
   /**
-   * Whether a rock would end a ride on `rail` within its first `RIDE_START_FRAMES`: the ride is
-   * flown ahead with the same rail step and the same rock contact it will really meet.
+   * Whether a rock touches this hull within the first `RIDE_START_FRAMES` of a ride on `rail`. Any
+   * rock contact ends a ride, so a lock taken against a rock is gone before the pilot sees it.
    */
   private rockEndsRide(rail: ContourLockState): boolean {
-    const pose = { position: this.position, velocity: this.velocity };
-    for (let frame = 1; frame <= RIDE_START_FRAMES; frame++) {
-      const step = this.railStep(rail, pose);
+    const rocks = syncHarpoonFieldFromPlay().filter(
+      (body) => body.kind !== 'spider' && rockTakesRam(this, body)
+    );
+    let hull = this.position;
+    let speed = Math.hypot(this.velocity.x, this.velocity.y);
+    for (let frame = 0; frame <= RIDE_START_FRAMES; frame++) {
+      for (const { position, velocity, r = 0 } of rocks) {
+        const dx = position.x + velocity.x * frame - hull.x;
+        const dy = position.y + velocity.y * frame - hull.y;
+        if (Math.hypot(dx, dy) < this.r + r) {
+          return true;
+        }
+      }
+      const step = acceleratedContourVelocity(
+        hull,
+        rail,
+        SHIP.MAX_VELOCITY,
+        speed,
+        loadoutThrust(this) / GAME.FPS
+      );
       if (!step) {
         return false;
       }
-      pose.velocity = step;
-      pose.position = addPositionAndVelocity(pose.position, step);
-      if (this.combatNetwork?.rockEndsRideAt(this, pose, frame) === true) {
-        return true;
-      }
+      hull = addPositionAndVelocity(hull, step);
+      speed = Math.hypot(step.x, step.y);
     }
     return false;
   }
@@ -452,6 +444,14 @@ class Ship {
     if (!target) {
       return false;
     }
+    // Input can publish a pose before the next movement tick. Capture intent
+    // and its rail-aligned velocity must therefore become visible together.
+    const targetSpeed = Math.hypot(target.x, target.y);
+    const speed = Math.min(Math.hypot(this.velocity.x, this.velocity.y), targetSpeed);
+    this.velocity = {
+      x: (target.x * speed) / targetSpeed,
+      y: (target.y * speed) / targetSpeed,
+    };
     this.angle = Math.atan2(-target.y, target.x);
     this.contourLock = capture;
     this.contourLockInputVersion++;
@@ -460,50 +460,15 @@ class Ship {
   }
 
   /**
-   * Plays a press with the rule the server will apply, on copies of this ship and the rocks around
-   * it as the presses the server has yet to answer leave them: a press that recalls a line, lets
-   * cargo go or finds no rock in reach starts no recharge here either.
+   * Plays a press on a copy of this ship and the rocks around it with the rule the server will
+   * apply, so a press that recalls a line, lets cargo go or finds no rock in reach starts no
+   * recharge here either.
    */
-  private playPress(host: AbilityHost, pilotId: string): UnansweredTools {
-    const boosts = new Map(this.unansweredTools?.boosts);
-    const asteroids = syncHarpoonFieldFromPlay().map((body) => {
-      const boost = boosts.get(body.id) ?? body.boost;
-      return boost === undefined ? { ...body } : { ...body, boost };
-    });
-    const before = asteroids.map((body) => body.boost);
-    host.id = pilotId;
+  private playAbility(pilotId: string): AbilityHost {
+    const host: AbilityHost = { ...this, id: pilotId };
+    const asteroids = syncHarpoonFieldFromPlay().map((body) => ({ ...body }));
     activateAbilityOnHost(host, { asteroids, furnaces: worldFurnaces });
-    for (const [index, { id, boost }] of asteroids.entries()) {
-      if (boost && boost !== before[index]) {
-        boosts.set(id, boost);
-      }
-    }
-    return {
-      harpoonTargetId: host.harpoonTargetId,
-      utilityFlight: host.utilityFlight ?? null,
-      boosts,
-    };
-  }
-
-  /**
-   * Sends a press, and shows at once the recharge it starts and the cargo it lets go. What it takes
-   * hold of is the server's to say.
-   */
-  private sendPress(network: ShipCombatNetwork, host: AbilityHost): boolean {
-    const held = host.harpoonTargetId;
-    const tools = this.playPress(host, network.pilotId);
-    const letsGo = held !== null && tools.harpoonTargetId === null;
-    if (!network.sendAbility(letsGo)) {
-      return false;
-    }
-    this.unansweredTools = tools;
-    if (letsGo) {
-      clearHaulerLatch(this);
-    }
-    this.abilityCooldownFrames = host.abilityCooldownFrames;
-    this.abilityRechargeFrames = host.abilityRechargeFrames;
-    this.abilityActiveFrames = host.abilityActiveFrames;
-    return true;
+    return host;
   }
 
   /** Returns request submission when connected, or activation in offline play. */
@@ -511,20 +476,31 @@ class Ship {
     const building =
       this.kitId === 'scout' &&
       withinDarkFurnaceReach(this.position, (id) => worldFurnaces.isLit(id));
-    const network =
-      this.isLocalPlayer && this.combatNetwork?.isConnected === true ? this.combatNetwork : null;
-    const host: AbilityHost = network ? { ...this, ...this.unansweredTools } : this;
     if (
       this.furnaceTransit ||
       this.exploding ||
       this.health <= 0 ||
-      (!building && !canActivateAbility(host))
+      (!building && !canActivateAbility(this))
     ) {
       return false;
     }
-    if (network) {
-      // Near a dark furnace a Scout's press builds, and starts no recharge.
-      return building ? network.sendAbility(false) : this.sendPress(network, host);
+    if (this.isLocalPlayer) {
+      const network = this.combatNetwork;
+      if (network?.isConnected === true) {
+        // The server owns what the tool does, and answers with the recharge it started. Until it
+        // has, the ship shows the one this press should start. Near a dark furnace a Scout's press
+        // builds instead and starts none.
+        const played = building ? null : this.playAbility(network.pilotId);
+        if (!network.sendAbility()) {
+          return false;
+        }
+        if (played) {
+          this.abilityCooldownFrames = played.abilityCooldownFrames;
+          this.abilityRechargeFrames = played.abilityRechargeFrames;
+          this.abilityActiveFrames = played.abilityActiveFrames;
+        }
+        return true;
+      }
     }
     return (
       world
@@ -689,7 +665,7 @@ class Ship {
     this.angle += this.angularVelocity;
     const speed = SHIP.MAX_VELOCITY;
     if (this.knockbackVelocityLimit > speed) {
-      this.releaseContourLock(true);
+      this.releaseContourLock();
     }
     if (this.contourLock) {
       const target = this.railVelocity(this.contourLock, pullX, pullY);
@@ -701,7 +677,7 @@ class Ship {
         this.position = addPositionAndVelocity(this.position, this.velocity);
         return;
       }
-      this.releaseContourLock(true);
+      this.releaseContourLock();
     }
     const velocityLimit = Math.max(
       terrainSpeedLimit(this.position, speed),
@@ -744,27 +720,19 @@ class Ship {
    * the hull goes, the rail decides where, as the server checks it.
    */
   private railVelocity(rail: ContourLockState, pullX: number, pullY: number): Velocity | null {
-    const target = this.railStep(rail, this);
+    const target = acceleratedContourVelocity(
+      this.position,
+      rail,
+      SHIP.MAX_VELOCITY * contourDraftMultiplier(this.contourDraftFrames),
+      Math.hypot(this.velocity.x, this.velocity.y),
+      loadoutThrust(this) / GAME.FPS
+    );
     if (!target) {
       return null;
     }
     const along = Math.hypot(target.x, target.y);
     const held = along > 0 ? (pullX * target.x + pullY * target.y) / along : 0;
     return held < 0 ? contourRailVelocity(this.position, rail, Math.max(0, along + held)) : target;
-  }
-
-  /** One tick along `rail` from `pose`, at the speed this ship's engine brings it to. */
-  private railStep(
-    rail: ContourLockState,
-    pose: { position: Position; velocity: Velocity }
-  ): Velocity | null {
-    return acceleratedContourVelocity(
-      pose.position,
-      rail,
-      SHIP.MAX_VELOCITY * contourDraftMultiplier(this.contourDraftFrames),
-      Math.hypot(pose.velocity.x, pose.velocity.y),
-      loadoutThrust(this) / GAME.FPS
-    );
   }
 
   private capVelocity(maximum: number): void {

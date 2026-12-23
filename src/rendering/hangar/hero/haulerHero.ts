@@ -302,7 +302,7 @@ function cargoDeck(s: Solid): void {
   }
 }
 
-export function haulerCore(s: Solid): void {
+export function haulerCore(s: Solid, floor: number): void {
   // Centre hull: chassis, lower tray, armoured flanks round the deck.
   s.skin(
     [
@@ -399,10 +399,6 @@ export function haulerCore(s: Solid): void {
     );
     s.rod([-0.785, 0.25, 0.2], [-0.8, 0.25, 0.2], 0.012, copper);
   });
-}
-
-/** The Hauler's four legs, down on the deck at `floor`. */
-export function haulerGear(s: Solid, floor: number): void {
   s.pair(() => {
     landingLeg(s, [0.44, 0.69, -0.02], [0.48, 0.72], floor, 1.35);
     landingLeg(s, [-0.44, 0.6, 0.0], [-0.48, 0.66], floor, 1.35);

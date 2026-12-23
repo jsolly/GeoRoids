@@ -1,4 +1,4 @@
-import { controlHeight, createHeightGrid, type Heightfield } from '../../../shared/heightfield';
+import { createHeightGrid, type Heightfield } from '../../../shared/heightfield';
 import { TERRAIN } from '../../../shared/terrainConfig';
 import { getTerrainField } from '../../../shared/terrainField';
 import type { Position } from '../../../shared-types';
@@ -8,7 +8,7 @@ import {
   type ContourBounds,
   type ContourLevel,
   marchHeightGrid,
-  traceContourRails,
+  smoothContourLevels,
 } from './contours';
 
 // Contour drawings derived from the shared room heightfield. They belong to
@@ -22,8 +22,8 @@ interface ContourCache {
 }
 
 /**
- * The control heights of the terrain surface under a contour patch, one cell beyond it on
- * every side, so the floor can rebuild that very surface per pixel. Row j, column i sits at
+ * The height samples a contour patch was marched from, kept so the floor can be
+ * tinted by elevation without sampling the field again. Row j, column i sits at
  * (originX + i × cell, originY + j × cell).
  */
 export interface TerrainHeights {
@@ -35,8 +35,8 @@ export interface TerrainHeights {
 }
 
 /**
- * What the floor draws under the lockable contours of one patch: the surface they
- * trace and the hairlines halfway between
+ * What the floor draws under the lockable contours of one patch: the heights they
+ * were marched from (for the elevation tint) and the hairlines halfway between
  * them, which are drawn but never caught by Contour Lock.
  */
 export interface TerrainFloor {
@@ -64,8 +64,7 @@ let prefetchSuspended = false;
 // keeps the camera from seeing a gap when it crosses a patch boundary.
 const CONTOUR_REGION_STEP = 1024;
 const CONTOUR_REGION_RADIUS = 1536;
-/** Cells per side of a 4096-unit patch: three to each cell of the terrain surface. */
-const CONTOUR_REGION_GRID_SIZE = 192;
+const CONTOUR_REGION_GRID_SIZE = 96;
 const EAGER_CONTOUR_RADIUS = 8000;
 const MAX_CONTOUR_PATCHES = 9;
 
@@ -122,20 +121,6 @@ function touchContourPatch(patch: ContourPatch): ContourPatch {
   return patch;
 }
 
-function surfaceUnder(field: Heightfield, region: ContourRegion): TerrainHeights {
-  const cell = TERRAIN.SURFACE_CELL;
-  const column = Math.floor((region.cx - region.radius - field.cx) / cell) - 1;
-  const row = Math.floor((region.cy - region.radius - field.cy) / cell) - 1;
-  const dim = Math.ceil((2 * region.radius) / cell) + 4;
-  const heights = new Float32Array(dim * dim);
-  for (let j = 0; j < dim; j++) {
-    for (let i = 0; i < dim; i++) {
-      heights[j * dim + i] = controlHeight(field, column + i, row + j);
-    }
-  }
-  return { heights, dim, originX: field.cx + column * cell, originY: field.cy + row * cell, cell };
-}
-
 /** March one region's levels and hairlines from one height grid, and keep the heights. */
 function marchRegion(
   field: Heightfield,
@@ -145,16 +130,17 @@ function marchRegion(
   const interval = TERRAIN.CONTOUR_INTERVAL;
   const levels = marchHeightGrid(field, grid, region.gridSize, interval, region);
   const hairlines = marchHeightGrid(field, grid, region.gridSize, interval, region, 0.5);
-  const lattice = {
+  smoothContourLevels(levels);
+  smoothContourLevels(hairlines);
+  warmContourSpatialIndex(levels);
+  warmContourSpatialIndex(hairlines);
+  const heights: TerrainHeights = {
+    heights: Float32Array.from(grid.heights),
+    dim: region.gridSize + 1,
     originX: region.cx - region.radius,
     originY: region.cy - region.radius,
     cell: (2 * region.radius) / region.gridSize,
   };
-  traceContourRails(field, lattice, levels);
-  traceContourRails(field, lattice, hairlines);
-  warmContourSpatialIndex(levels);
-  warmContourSpatialIndex(hairlines);
-  const heights = surfaceUnder(field, region);
   // Bake the floor's relief with the patch (usually in a prefetch), off the crossing frame.
   floorReliefFor(heights);
   return { levels, floor: { heights, hairlines } };

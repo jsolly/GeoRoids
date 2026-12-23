@@ -4,6 +4,7 @@ import {
   getPressedKeysForPlayer,
   keyDown,
   keyUp,
+  noteKeyPressed,
   reconcilePlayerInput,
   resetKeyboardCharge,
 } from '../../input/keybindings';
@@ -22,6 +23,7 @@ import {
   disposePlayfieldSelection,
   initializePlayfieldSelection,
 } from '../../input/playfieldSelection';
+import { isShortcut } from '../../input/shortcut';
 import { selectOwnedToolSlot } from '../../input/toolSwitching';
 import {
   closeGameOverlay,
@@ -73,12 +75,16 @@ export class InputManager {
     document.addEventListener(
       'keydown',
       (ev) => {
+        noteKeyPressed(ev);
         if (
           ev.target instanceof Element &&
           ev.target.closest(
             'input, textarea, select, button, summary, a[href], [role=button], [contenteditable]'
           )
         ) {
+          return;
+        }
+        if (isShortcut(ev)) {
           return;
         }
         // Shared overlay state gates gameplay synchronously before Svelte mounts
@@ -94,9 +100,6 @@ export class InputManager {
         if (this.gameStateManager.getIsGameRunning()) {
           if (
             !ev.repeat &&
-            !ev.ctrlKey &&
-            !ev.metaKey &&
-            !ev.altKey &&
             (ev.code === 'Digit1' || ev.code === 'Digit2' || ev.code === 'Digit3')
           ) {
             selectOwnedToolSlot(localPlayer, Number(ev.code.slice('Digit'.length)) - 1);

@@ -7,23 +7,22 @@
       "minutes": 15
     }
   ],
-  "port": 4460,
+  "port": 4490,
   "stackArgs": [],
-  "command": "'bash' 'pass2.sh'",
-  "askedAt": 1798054324122,
+  "command": "'node' 'play.mjs'",
+  "askedAt": 1798054339129,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p2r5c",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/crit15r4",
     "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/p2r5c",
-      "/tmp/claude-0/s/855914813762/scratchpad/p2r5c/bounds-gl",
-      "/tmp/claude-0/s/855914813762/scratchpad/p2r5c/f1",
-      "/tmp/claude-0/s/855914813762/scratchpad/p2r5c/f2",
-      "/tmp/claude-0/s/855914813762/scratchpad/p2r5c/tool",
-      "/tmp/claude-0/s/855914813762/scratchpad/p2r5/tool"
+      "/tmp/claude-0/s/855914813762/scratchpad/crit15r4",
+      "/tmp/claude-0/s/855914813762/scratchpad/crit15r4/live",
+      "/tmp/claude-0/s/855914813762/scratchpad/crit15r4/live/desktop",
+      "/tmp/claude-0/s/855914813762/scratchpad/crit15r4/live/phone",
+      "/tmp/claude-0/s/855914813762/scratchpad/crit15r4/own"
     ],
     "links": [
       [
-        "/home/user/wt-p2-ships",
+        "/home/user/GeoRoids",
         "."
       ],
       [
@@ -36,5 +35,5 @@
       ]
     ]
   },
-  "target": "b5b20b3d2a1e7d1f36399c7d1481e9d6588eb23e"
+  "target": "f6662b4bc7eae323a2f192504b266cfca06eba7c"
 }

@@ -21,7 +21,7 @@ jobs:
       # Public repositories share a pool of concurrent runners; leave some for CI and other agents.
       max-parallel: 8
       matrix:
-        job: [{"id":"command-legacy1","runner":"macos-15","minutes":40},{"id":"command-legacy2","runner":"macos-15","minutes":40},{"id":"command-plain1","runner":"macos-15","minutes":40},{"id":"command-plain2","runner":"macos-15","minutes":40}]
+        job: [{"id":"command-lock-scout-0-rest-1","runner":"ubuntu-24.04","minutes":50},{"id":"command-lock-scout-0-bump-1","runner":"ubuntu-24.04","minutes":50},{"id":"command-lock-scout-80-rest-1","runner":"ubuntu-24.04","minutes":50},{"id":"command-lock-scout-80-bump-1","runner":"ubuntu-24.04","minutes":50},{"id":"command-lock-scout-200-rest-1","runner":"ubuntu-24.04","minutes":50},{"id":"command-lock-scout-200-bump-1","runner":"ubuntu-24.04","minutes":50},{"id":"command-lock-hauler-0-rest-1","runner":"ubuntu-24.04","minutes":50},{"id":"command-lock-hauler-0-bump-1","runner":"ubuntu-24.04","minutes":50},{"id":"command-lock-hauler-80-rest-1","runner":"ubuntu-24.04","minutes":50},{"id":"command-lock-hauler-80-bump-1","runner":"ubuntu-24.04","minutes":50},{"id":"command-lock-hauler-200-rest-1","runner":"ubuntu-24.04","minutes":50},{"id":"command-lock-hauler-200-bump-1","runner":"ubuntu-24.04","minutes":50}]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:

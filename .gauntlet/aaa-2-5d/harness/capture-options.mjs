@@ -20,6 +20,22 @@ export const CAPTURE_OPTIONS = {
   headed: FLAG,
 };
 
+const VALUES = {
+  music: ['on', 'off'],
+  'image-format': ['jpeg', 'png'],
+  // The crew has five names besides the observer's (session.mjs).
+  pilots: ['1', '2', '3', '4', '5', '6'],
+};
+
+/** Refuse a value the capture would otherwise read as something else (`--music true` as off). */
+export function checkCaptureValues(options) {
+  for (const [name, allowed] of Object.entries(VALUES)) {
+    if (options[name] !== undefined && !allowed.includes(options[name])) {
+      throw new Error(`--${name} must be one of ${allowed.join(', ')}, not "${options[name]}"`);
+    }
+  }
+}
+
 /** The profiles an observer records with; the crew's own is never filmed. */
 export const CAPTURE_PROFILES = Object.keys(PROFILES).filter((name) => PROFILES[name].video);
 

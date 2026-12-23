@@ -8,13 +8,21 @@
 //     [--no-sound] [--music on|off] [--keep-raw] [--headed]
 //   --music overrides the observer's Music checkbox (default: follows sound), so a
 //   run can isolate effects (--music off) or the score (--no-sound --music on).
-import { existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { join, resolve } from 'node:path';
 import process from 'node:process';
 import { parseArgs } from 'node:util';
 import { actions } from './actions.mjs';
 import { PROFILES } from './browser.mjs';
-import { CAPTURE_OPTIONS, DEFAULT_PROFILES } from './capture-options.mjs';
+import { CAPTURE_OPTIONS, checkCaptureValues, DEFAULT_PROFILES } from './capture-options.mjs';
 import {
   analyzeAudio,
   cueLogPath,
@@ -226,7 +234,10 @@ async function runScenario({ name, scenario, profile, options, outDir }) {
     } catch (error) {
       report.clipError = String(error);
     }
-    if (!options.keepRaw) {
+    if (options.keepRaw) {
+      // Out of `.video-raw`, which is deleted below and which a GitHub job does not send back.
+      renameSync(closed.video, join(clipsDir, `${name}.raw.webm`));
+    } else {
       rmSync(closed.video, { force: true });
     }
   }
@@ -237,6 +248,7 @@ async function runScenario({ name, scenario, profile, options, outDir }) {
 
 async function main() {
   const { values: options } = parseArgs({ options: CAPTURE_OPTIONS });
+  checkCaptureValues(options);
   const clientPort = intArg(options['client-port'], 4310);
   const settings = {
     clientPort,

@@ -1,16 +1,20 @@
 {
-  "kind": "run",
+  "kind": "capture",
   "jobs": [
     {
-      "id": "command-wide-mine",
-      "case": "wide-mine",
-      "runner": "macos-15",
-      "minutes": 30
+      "id": "desktop-title-screen",
+      "profile": "desktop",
+      "scenario": "title-screen",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 15
     }
   ],
-  "stack": false,
   "stackArgs": [],
-  "collect": "sout",
-  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4 --clip-seconds 3",
-  "target": "bd789981a9ac14dd0cd8af3aa9dbed7df3245b61 with uncommitted edits"
+  "captureArgs": [
+    "--no-sound",
+    "--music=off",
+    "--keep-raw"
+  ],
+  "drawCrew": false,
+  "target": "4ff8363769384fdc079fc057a94269c45f26ebe4"
 }

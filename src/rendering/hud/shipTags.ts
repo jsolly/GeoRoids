@@ -24,7 +24,7 @@ const HEAVY_HIT = 0.25;
 const HIT_MERGE_MS = 420;
 /** A hull reading stays up this long after a hit, then hides while the hull is sound. */
 const READOUT_MS = 2600;
-/** A hull at or above this share is sound: no percentage, and no ring on your own ship. */
+/** A hull at or above this share is sound: no ring and no percentage on any ship. */
 const HULL_SOUND = 0.995;
 /** The AI worker's hull green (`CREW_LOOK.worker`). */
 const WORKER_INK = '#65D6A4';
@@ -43,9 +43,9 @@ interface TagMemory {
 const screen = { x: 0, y: 0 };
 
 /**
- * Crew status at the point of action: every partner's ship wears a hull arc in their callsign
- * color, with a percentage once they are hurt, and a bright nameplate under the hull; your own
- * ship wears a slim arc only while it is hurt, so the ring never outweighs the hull. A spawn
+ * Crew status at the point of action: every partner's ship wears a nameplate under the hull, and
+ * once they are hurt a hull arc in their callsign color with a percentage; your own ship wears a
+ * slim arc only while it is hurt, so no ring ever outweighs a hull. A spawn
  * shield shows as a bubble, and a hit rings the ship red, points a crescent at what hit you and
  * throws the damage out as a large outlined figure on the side away from the blow. A partner
  * out of sight, past the edge or under a HUD panel, loses the tag; the edge markers put a beacon
@@ -191,7 +191,11 @@ export class ShipTags {
     if (local) {
       damage.drawCrescent(ctx, screen, ringR, now);
     }
-    if (local && !showFigure) {
+    if (!local) {
+      const reach = (showFigure ? ringR : shipR * 1.2) + 4;
+      this.nameplate(ctx, labels, player.id, player.name, null, reach, callsign, compact);
+    }
+    if (!showFigure) {
       return;
     }
     this.arc(
@@ -208,7 +212,7 @@ export class ShipTags {
       compact,
       now
     );
-    if (showFigure && !(local && calledOut)) {
+    if (!(local && calledOut)) {
       this.hullReading(ctx, labels, player.id, ringR, ratio, callsign, local, compact);
     }
     if (hitAge >= 0 && hitAge < HIT_RING_MS) {
@@ -231,9 +235,6 @@ export class ShipTags {
         local,
         compact
       );
-    }
-    if (!local) {
-      this.nameplate(ctx, labels, player.id, player.name, null, ringR + 4, callsign, compact);
     }
   }
 

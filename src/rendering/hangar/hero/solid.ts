@@ -73,8 +73,6 @@ interface Placement {
 
 /** Faces meeting flatter than this share a smooth surface: no edge between them. */
 const CREASE = Math.cos((30 * Math.PI) / 180);
-/** Turned metal and pipes are round however few sides they are cut with. */
-const ROUND_CREASE = Math.cos((46 * Math.PI) / 180);
 
 function sub(a: Vec3, b: Vec3): Vec3 {
   return [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -189,16 +187,14 @@ export class Solid {
   }
 
   /** Emit a primitive: shared points and the convex faces over them. */
-  mesh(points: readonly Vec3[], faces: readonly Face[], crease = CREASE): void {
+  mesh(points: readonly Vec3[], faces: readonly Face[]): void {
     const placed = points.map((point) => this.place(point));
     const normals: Vec3[] = [];
     const shared = new Map<number, number[]>();
-    const meeting: number[][] = points.map(() => []);
     const key = (a: number, b: number) => Math.min(a, b) * points.length + Math.max(a, b);
     for (const [index, face] of faces.entries()) {
       let n: [number, number, number] = [0, 0, 0];
       for (let i = 0; i < face.at.length; i++) {
-        (meeting[face.at[i] as number] as number[]).push(index);
         const a = placed[face.at[i] as number] as Vec3;
         const b = placed[face.at[(i + 1) % face.at.length] as number] as Vec3;
         n = [
@@ -223,18 +219,9 @@ export class Solid {
       }
       const tone = face.material + (facetHash(this.seed, this.facets++) / 4294967296) * 0.98;
       let centre: Vec3 = [0, 0, 0];
-      // Faces that meet without a crease share their light, so a tube reads round.
-      const bent = face.at.map((at) => {
+      for (const at of face.at) {
         centre = add(centre, placed[at] as Vec3, 1 / face.at.length);
-        let sum: Vec3 = [0, 0, 0];
-        for (const other of meeting[at] as number[]) {
-          const m = normals[other] as Vec3;
-          if (dot(n, m) > crease) {
-            sum = add(sum, m);
-          }
-        }
-        return unit(sum);
-      });
+      }
       for (let i = 0; i < face.at.length; i++) {
         const ia = face.at[i] as number;
         const ib = face.at[(i + 1) % face.at.length] as number;
@@ -247,15 +234,13 @@ export class Solid {
         }
         const hard = !(shared.get(key(ia, ib)) ?? []).some((other) => {
           const m = normals[other] as Vec3;
-          return other !== index && Math.abs(dot(n, m)) > crease;
+          return other !== index && Math.abs(n[0] * m[0] + n[1] * m[1] + n[2] * m[2]) > CREASE;
         });
         const away = cross(run, sub(centre, a));
         const inset = hard ? Math.hypot(away[0], away[1], away[2]) / length : NO_EDGE;
         const rim = hard ? 0 : NO_EDGE;
-        const na = bent[i] as Vec3;
-        const nb = bent[(i + 1) % face.at.length] as Vec3;
-        this.vertices.push(a[0], a[1], a[2], na[0], na[1], na[2], tone, rim);
-        this.vertices.push(b[0], b[1], b[2], nb[0], nb[1], nb[2], tone, rim);
+        this.vertices.push(a[0], a[1], a[2], n[0], n[1], n[2], tone, rim);
+        this.vertices.push(b[0], b[1], b[2], n[0], n[1], n[2], tone, rim);
         this.vertices.push(centre[0], centre[1], centre[2], n[0], n[1], n[2], tone, inset);
       }
     }
@@ -268,11 +253,7 @@ export class Solid {
   skin(
     rings: readonly (readonly Vec3[])[],
     material: MaterialPick,
-    options: {
-      caps?: readonly [HeroMaterial | null, HeroMaterial | null];
-      open?: boolean;
-      round?: boolean;
-    } = {}
+    options: { caps?: readonly [HeroMaterial | null, HeroMaterial | null]; open?: boolean } = {}
   ): void {
     const count = (rings[0] as readonly Vec3[]).length;
     const points = rings.flat();
@@ -298,7 +279,7 @@ export class Solid {
     if (caps[1] !== null) {
       faces.push({ at: ring.map((k) => (rings.length - 1) * count + k), material: caps[1] });
     }
-    this.mesh(points, faces, options.round === true ? ROUND_CREASE : CREASE);
+    this.mesh(points, faces);
   }
 
   /** A box with bevelled edges. `taper` scales its top face about the centre. */
@@ -391,8 +372,7 @@ export class Solid {
   ): void {
     const axis = unit(dir);
     const [up, side] = frameOf(axis);
-    const given = options.sides ?? 16;
-    const sides = given < 8 ? given : Math.round(given * 1.4);
+    const sides = options.sides ?? 16;
     const squash = options.squash ?? 1;
     const phase = options.phase ?? 0.5;
     const rings = profile.map(([along, radius]) =>
@@ -406,7 +386,7 @@ export class Solid {
         );
       })
     );
-    this.skin(rings, material, { ...(options.caps ? { caps: options.caps } : {}), round: true });
+    this.skin(rings, material, options.caps ? { caps: options.caps } : {});
   }
 
   /** A rod between two points, its ends chamfered. */
@@ -433,7 +413,7 @@ export class Solid {
     points: readonly Vec3[],
     radius: number,
     material: HeroMaterial,
-    sides = 8,
+    sides = 7,
     steps = 5
   ): void {
     const path: Vec3[] = [];
@@ -462,7 +442,7 @@ export class Solid {
         return add(add(point, u, Math.cos(angle) * radius), v, Math.sin(angle) * radius);
       });
     });
-    this.skin(rings, material, { round: true });
+    this.skin(rings, material);
   }
 
   /** A torus: coils, collars and hatch rims. */
@@ -476,8 +456,8 @@ export class Solid {
   ): void {
     const axis = unit(dir);
     const [up, side] = frameOf(axis);
-    const segments = options.segments ?? 24;
-    const sides = options.sides ?? 8;
+    const segments = options.segments ?? 18;
+    const sides = options.sides ?? 6;
     const depth = options.depth ?? thickness;
     const points: Vec3[] = [];
     const faces: Face[] = [];

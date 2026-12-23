@@ -16,7 +16,7 @@ media: []
 
 Gold crates fill the cargo bay inside local and crew hulls as they collect points; a full hold wears a **Cargo full** plate, and [offloading](/wiki/#loot-growth) shows a stream and the points still aboard.
 
-Every pilot has one color for the whole session: you are teal, and partners take sky blue, pink, lime and periwinkle. It tints a partner's hull, engine trail and shots, and marks their hull arc (with a percentage once they are hurt), nameplate, roster row, radar arrow and screen-edge marker; a partner who drops and returns keeps it.
+Every pilot has one color for the whole session: you are teal, and partners take sky blue, pink, lime and periwinkle. It paints a partner's ship under its white markings, their engine trail and shots, and marks their hull arc, nameplate, roster row, radar arrow and screen-edge marker; a partner who drops and returns keeps it. Their hull arc, with a percentage, shows only while they are hurt.
 
 A hit rings your ship red, points a red crescent at what hit you and throws the damage out as a figure, all as large as the blow was heavy. A blow that costs a real share of the hull also blinks the screen edge it came from and drops a **Heavy hit** plate in at the top centre; below 30% the plate reads **Hull critical** and stays up.
 
@@ -36,7 +36,7 @@ The event line near the top counts down timed world events, such as Meteor showe
 
 ## Travel prompt
 
-At a lit furnace's visible footprint, a prompt just above the bottom controls offers travel; at Town Square it says Enter (once a new pilot has first moved) and opens a choice of Store, Fast Travel or Hangar. Your living crew appear by name and color on the destination map; off-chart pilots get an edge arrow, and their markers do not select a destination. See [furnace travel and store](/wiki/#controls) for controls and boarding rules.
+At a lit furnace's visible footprint, a prompt just above the bottom controls offers travel; at Town Square it says Enter and opens a choice of Store, Fast Travel or Hangar. Your living crew appear by name and color on the destination map; off-chart pilots get an edge arrow, and their markers do not select a destination. See [furnace travel and store](/wiki/#controls) for controls and boarding rules.
 
 ## Radar and universe map
 
@@ -62,7 +62,7 @@ A pulsing cyan radar marker identifies a live Survey Probe. Follow its moving ho
 
 ## Sound and haptics
 
-The title screen has separate Sound, Music, Haptics, and Motion switches, saved in this browser; Sound, Music and Motion start on. They live only on the title screen, behind the settings button on a phone. Motion controls camera movement, and is off and locked while your device asks for reduced motion; see [keyboard access and motion](/wiki/#controls). Haptics appears only on touch devices whose browser can vibrate, so it is hidden on desktop and iPhone. If sound stops, tap the game to let automatic audio recovery retry, and check your device volume and output.
+The title screen has separate Sound, Music, Haptics, and Motion switches, saved in this browser; Sound, Music and Motion start on. They live only on the title screen. Motion controls camera movement; see [keyboard access and motion](/wiki/#controls). Haptics appears only on touch devices whose browser can vibrate, so it is hidden on desktop and iPhone. If sound stops, tap the game to let automatic audio recovery retry, and check your device volume and output.
 
 In flight the music follows what happens: an open kick-and-bass groove while you cruise, a driving pulse once you fire, and drums and the lead melody when a rock breaks, a towed rock smashes or your hull is hit; it drops away once things calm down. The bass and drums fall away just before a rock breaks or your cargo meets its target. Rock breaks land a musical accent on the hit itself; a smash stops the band under its accent, a delivery stops it from the furnace's gulp until the payout lands in your points with a fanfare, about a second later, and both bring it all back in, louder, on the next bar. The points counter ticks as it rolls up; loose ore you bank lands as a scoop in the tray without the fanfare, and points earned in the field as a light tick. Big moments pull the music and engine hum down for a beat: a smash is loudest, then a delivery, a rock you broke, a wingman's break and a hull hit. A hull hit crunches with the red flash and briefly dulls the world, and soft warning pulses sound as health falls past 40% and again past 20%. Effects sound from where they happen on screen, quieter and duller with distance, and the music dips under them: your engine's note and the rushing air rise with speed, hard banks whoosh, a contour lock hums while it holds, chips crack louder as a rock weakens, rocks you skim past at speed rush by, your own laser plays up front while wingmen's sit a layer back, and furnaces roar as you approach. Sound and Music are independent, so either can stay on alone.
 

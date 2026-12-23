@@ -100,7 +100,8 @@ function label(
     n[2] * run[0] - n[0] * run[2],
     n[0] * run[1] - n[1] * run[0],
   ];
-  const at = add(add(centre, run, -stencilLength(text, height) / 2), up, -height / 2);
+  // `stencilText` starts at the top corner.
+  const at = add(add(centre, run, -stencilLength(text, height) / 2), up, height / 2);
   stencilText(s, text, at, along, normal, height, material);
 }
 

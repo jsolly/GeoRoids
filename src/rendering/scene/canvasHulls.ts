@@ -6,7 +6,7 @@
  */
 
 import type { SceneCanvasContext } from './canvasStyle';
-import type { HullRow, SceneFrame } from './sceneFrame';
+import { type HullRow, overlaps, type SceneFrame } from './sceneFrame';
 import { type Rgb, SHADOW_DIRECTION, tonemapShoulder } from './shading';
 import type { ShipHull } from './shipHulls';
 import { HullLight } from './shipLight';
@@ -17,6 +17,8 @@ const LARGEST = 144;
 /** Pixels a side of a hull's soft shadow. */
 const SHADOW_SIDE = 64;
 const SHADOW = { offset: 0.14, alpha: 0.62 } as const;
+/** The closer, darker one it lays on another hull it flies over. */
+const CONTACT = { offset: 0.08, alpha: 0.75 } as const;
 /** Pieces a side a deploying hull's picture is cut into. */
 const PIECES = 8;
 
@@ -36,6 +38,7 @@ function stateOf(row: HullRow, frame: SceneFrame, side: number): string {
     row.hull.fit.kitId,
     Math.round(row.angle * 7),
     Math.round(row.bank * 12),
+    Math.round(row.sway * 40),
     Math.round(row.engine * 4),
     Math.round(row.muzzle * 3),
     Math.round(row.heat * 3),
@@ -60,17 +63,25 @@ export class CanvasHulls {
 
   paintShadows(ctx: SceneCanvasContext, frame: SceneFrame): void {
     for (const row of frame.hulls) {
-      const half = HULL_REACH * row.scale;
-      ctx.save();
-      ctx.globalAlpha = SHADOW.alpha * Math.max(0, 1 - row.spread);
-      ctx.translate(
-        row.x + SHADOW_DIRECTION[0] * SHADOW.offset * row.scale,
-        row.y + SHADOW_DIRECTION[1] * SHADOW.offset * row.scale
-      );
-      ctx.rotate(row.angle);
-      ctx.drawImage(this.shadowOf(row.hull), -half, -half, 2 * half, 2 * half);
-      ctx.restore();
+      this.paintShadow(ctx, row, SHADOW);
     }
+  }
+
+  private paintShadow(
+    ctx: SceneCanvasContext,
+    row: HullRow,
+    { offset, alpha }: { readonly offset: number; readonly alpha: number }
+  ): void {
+    const half = HULL_REACH * row.scale;
+    ctx.save();
+    ctx.globalAlpha = alpha * Math.max(0, 1 - row.spread);
+    ctx.translate(
+      row.x + SHADOW_DIRECTION[0] * offset * row.scale,
+      row.y + SHADOW_DIRECTION[1] * offset * row.scale
+    );
+    ctx.rotate(row.angle);
+    ctx.drawImage(this.shadowOf(row.hull), -half, -half, 2 * half, 2 * half);
+    ctx.restore();
   }
 
   paint(ctx: SceneCanvasContext, frame: SceneFrame, pixel: number): void {
@@ -94,6 +105,9 @@ export class CanvasHulls {
       const row = frame.hulls[i] as HullRow;
       const { picture, angle } = pictures[i] as LitHull;
       const half = HULL_REACH * row.scale;
+      if (frame.hulls.slice(i + 1).some((below) => overlaps(row, below))) {
+        this.paintShadow(ctx, row, CONTACT);
+      }
       ctx.save();
       ctx.translate(row.x, row.y);
       ctx.rotate(row.angle - angle);

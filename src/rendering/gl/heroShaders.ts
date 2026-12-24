@@ -127,18 +127,21 @@ out vec4 outColor;
 ${POST_GLSL}
 vec4 tile(vec2 uv) { return texture(u_hull, clamp(uv, vec2(0.0), vec2(u_span))); }
 void main() {
-  // Eight bilinear taps: four average the texels under this canvas pixel, and four a little
-  // farther out feather the outline, so a hull turned to any heading keeps a clean edge.
+  // A tent over the texels under this canvas pixel, reaching a little into its neighbours: a hull
+  // turned to any heading keeps a clean edge.
   vec2 dx = dFdx(v_uv);
   vec2 dy = dFdy(v_uv);
   vec4 h = vec4(0.0);
-  for (int i = 0; i < 4; i++) {
-    vec2 o = vec2(i < 2 ? -1.0 : 1.0, (i & 1) == 0 ? -1.0 : 1.0);
-    h += tile(v_uv + (dx * o.x + dy * o.y) * 0.22) * 0.18 + tile(v_uv + dx * o.y * 0.62 - dy * o.x * 0.4) * 0.07;
+  for (int i = 0; i < 9; i++) {
+    vec2 o = vec2(float(i % 3), float(i / 3)) - 1.0;
+    h += tile(v_uv + (dx * o.x + dy * o.y) * 0.4) * (2.0 - abs(o.x)) * (2.0 - abs(o.y)) / 16.0;
   }
   if (h.a <= 0.0) { discard; }
   vec3 c = h.rgb;
-  c += texture(u_bloom, v_screen).rgb * u_bloomGain * 0.35 * h.a;
+  // Glare over the hull brightens it mostly in its own hue: a furnace's amber turns no teal lime.
+  vec3 glare = texture(u_bloom, v_screen).rgb;
+  float strongest = max(glare.r, max(glare.g, glare.b));
+  c += mix(glare, strongest * h.rgb / max(max(h.r, max(h.g, h.b)), 0.02), 0.7) * u_bloomGain * 0.35 * h.a;
   c = screenFinish(c, v_screen, u_aspect);
   outColor = vec4(c, h.a);
 }`;

@@ -241,6 +241,7 @@ function renderHull(
     scale: radius / (reach[(reach.length - 1) / 2] as number),
     angle: -angle,
     bank: 0,
+    sway: 0,
     reach: radius,
     spread: 0,
     identity: hexToRgb(color),

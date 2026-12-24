@@ -716,7 +716,7 @@ export class CanvasSceneRenderer {
         g * core + (g * hue + (white[1] - g * hue) * bleach) * hot,
         b * core + (b * hue + (white[2] - b * hue) * bleach) * hot
       );
-      this.ribbonQuad(ctx, d, ar, al, bl, br, 0.3 + 0.2 * heat);
+      this.ribbonQuad(ctx, d, ar, al, bl, br, 0.22 + 0.24 * heat);
     }
     ctx.globalCompositeOperation = 'source-over';
   }

@@ -363,11 +363,11 @@ reduced motion, camera shake, zoom pulses, hit-stop and rock wobble are off;
 hit flashes stay.
 
 Engines blow an additive exhaust ribbon out of each bell: orange only at the lip, a dense
-white-hot core with an edge to it, cut by shock diamonds, then the pilot's callsign color at full strength (teal
+white-hot core that tapers to a blade, with faint shock diamonds and never a row of round puffs, then the pilot's callsign color at full strength (teal
 for you, the callsign palette for the crew) within a hull length. The gas keeps little of
 the ship's own speed, so it lies where it was blown: a cruising ship draws out a plume
 longer than its hull and a turn leaves its arc in the world. As it ages the gas widens,
-breaks into billows that ride along with it, and dissolves. Both free ends close to a point
+tears into long threads that ride along with it, and dissolves. Both free ends close to a point
 at every length, so a flame just lit is a short tongue and never a cut-off bar. The jet
 leaves along a heading averaged over a third of a second (never more than 13 degrees
 behind), so stick corrections leave it straight and only a real turn curls it, and older gas
@@ -392,7 +392,8 @@ so while it rolls its height counts for nearly twice as much: the spine slides t
 inside of the turn, the side that dips loses up to a third of its width and darkens, and the side that
 rises stays open and lights, whichever way the ship heads. The soft shadow on the floor slides toward the
 wing that dips. The bells' linings soak up heat with thrust, amber to white, and cool over
-about half a second after it ends. An engine never goes out: at rest a short flame in the
+about half a second after it ends. The Hauler's claw hangs on a loose boom that trails through a turn
+and swings once past as the ship settles (`BOOM_SWING`); no hit is ever judged on it. An engine never goes out: at rest a short flame in the
 pilot's color burns in every bell and lights the plating round it, the hull rocks a few
 degrees on its lift and a trim thruster puffs now and then, so a stopped ship is still a
 live one. In a hard, fast turn two white threads of vapour peel off the wingtips. The
@@ -413,29 +414,31 @@ the floor; the Hauler's is the longer and thicker one.
 
 ### Crew hulls
 
-A crew hull is the brightest, highest-contrast thing in the frame: in greyscale
-the eye must land on it before any ring, name or trail. Its numbers live in
-`src/rendering/scene/shipLight.ts`, which both renderers read.
+A crew hull is the highest-contrast thing in the frame: in greyscale the eye must land on it
+before any ring, name or trail. It should look built, never molded: a painted machine with
+plates, gaps and bare metal. Its numbers live in `src/rendering/scene/shipLight.ts`, which both
+renderers read.
 
 - **One ship on every screen.** The hull in play is the hangar's hero model
   (`src/rendering/hangar/hero/`) seen from straight above with the modules its pilot has
   fitted (`src/rendering/scene/shipBake.ts`). Never paint or model a second one: a better
-  hero is a better ship in play. Only what play's size asks for is done in the bake: fewer
-  lines, fewer coats and a Scout body a third broader (`BREADTH`).
-- **Livery.** Three or four large planes a ship, never a patchwork. The bake gives every surface
-  one of a few coats (`COATS`): the pilot's color over most of the top, one cream block out on
-  each wing or prong, near-black machinery in the gaps, bare steel, copper bells and an amber
-  tip. A patch too small to read takes the coat round it, a gap or spur in the outline too thin to
-  read is closed or dropped, and a seam is a shade darker than its plate, not a black
-  line. Author for a hull 90 pixels across: if a line does not help the shape at that size, it goes.
+  hero is a better ship in play. Only what play's size asks for is done in the bake: plate edges
+  wide enough to see, fewer coats and a Scout body a third broader (`BREADTH`).
+- **Livery.** Three materials (`COATS`): the pilot's paint over about half the hull, dark
+  machinery in the gaps, bare metal at the bells and the claw. One cream block out on each wing or
+  prong, one white band a ship (`BAND`) and two or three amber marks sit on top.
+- **Plates.** Each large plate has its own slight value, a light bevel on the side toward the key
+  and a dark gap on the other. The bevel is a share of the plate's width, 2 to 3 px at desktop size
+  and never under one on a phone. No scratches, no speckle: if a line does not help the shape at 90
+  pixels across, it goes.
 - **Highlights.** All of them slide as the hull turns and banks. Enamel carries one hot line
   drawn out along the lit shoulder of every pod, body and wing; steel is dark with a bright
   streak on the key's side. The canopy, nose and pod shoulders are the hottest points of the hull.
-- **Cockpit.** Glass: nearly black, with a hard-edged pane of mirrored sky on the key's side and
-  one hot glint. Never a warm smudge.
+- **Cockpit.** Glass: nearly black, with a hard-edged pane of mirrored sky on the key's side,
+  one hot glint and a faint warm cabin light where the sky is not in it.
 - **Value.** The hull is lit as one body with a ridge down its spine (`SHIP_LIGHT.ridge`), so at
   every heading one side is plainly lit and the other plainly dark, whatever the plating does.
-  The lit crew planes are brighter than any rock facet near them. The dark side is a deep, cool
+  The dark side is a deep, cool
   version of the pilot's color, never black. Test: at 40 px and blurred, in the violet, gold and
   ice fields, the ship is the first thing the eye finds, with one bright side and one dark side.
 - **Rim.** No outline. A soft band 2 to 4 px wide, cold sky light with a third of the pilot's
@@ -444,20 +447,24 @@ the eye must land on it before any ring, name or trail. Its numbers live in
 - **Fire.** The bells throw amber light over the rear third of the hull, which dies
   to almost nothing when the ship coasts.
 - **World light.** A furnace, a rock bursting or a blow lights the side of the hull that faces it,
-  strongly and in its own color; the far side keeps its shade.
+  strongly; the far side keeps its shade. Its own color shows on metal, bevels, glass and pale
+  paint. Crew paint brightens in its pilot's color instead (`burstCrew`), so a teal ship beside a
+  furnace is never lime.
 - **Damage.** A blow turns the struck side white-hot for a tenth of a second and throws sparks and
   light off it; the drawn hull rolls away from the blow and rings back level, and the engines
   cough (`JOLT`). Damage is local: a torn plate with fire along its edges, in a halo of char,
   on the first plating the last blow met, and up to three older ones that open at fixed places as the hull
   fails (`WOUND`). Everything between them keeps the pilot's color to the last. The wound smokes
   below four fifths of a hull, and spits sparks below half.
-- **Protection.** A hull under spawn protection is always drawn: it breathes slowly between full
-  and two thirds of its opacity inside the HUD's shield bubble, and never blinks off.
+- **Protection.** A hull under spawn protection stays solid: the shield lives in the HUD's bubble
+  round it.
+- **Crossing.** A hull over another drops a close, dark shadow on it, so two ships never merge.
 - **Roll.** The lights turn 1.7 times as far as the hull, the side that rises
   brightens by up to half and the side that drops falls to half, and taller parts slide
   across lower ones and show their sides, on the Scout as plainly as on the Hauler.
-- **Paint.** Bright, saturated enamel: the lit planes run up to full light, and the shaded side,
-  the black bays and the steel give them something to be bright against.
+- **Paint.** Middle value: lit crew planes sit near 0.6 to 0.8 of full brightness, whoever flies.
+  Only bevels, glass, lamps and fire go above 0.85, and they need the paint darker than
+  themselves to shine.
 - **Pilot.** Crew paint is the pilot's callsign color, never two pilots' colors at once. A crew
   reads with every label hidden. An AI Worker flies in bone (`#D2C6B0`), which no pilot wears.
 - **Marking.** Each pilot also wears a marking of their own, in their color across the cream

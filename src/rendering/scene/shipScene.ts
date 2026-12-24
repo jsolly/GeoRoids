@@ -191,9 +191,9 @@ const ENGINE_TRAIL = {
   coolShare: 0.42,
   flameReach: 2.3,
   /** How deep the standing shock diamonds cut into the hot core. */
-  shockDepth: 0.78,
+  shockDepth: 0.3,
   /** How far the flame pinches in and dims between two diamonds. */
-  shockPinch: 0.46,
+  shockPinch: 0.14,
   /**
    * The crew colour loses this much of the grey in it and is deepened by this power, so light
    * piled on light stays the pilot's hue: a wingman's exhaust alone tells the crews apart.
@@ -201,7 +201,7 @@ const ENGINE_TRAIL = {
   tintGrey: 0.72,
   tintPower: 1.5,
   /** Each new sample's width varies by up to this share, smoothed, so the plume flickers and churns. */
-  flicker: 0.36,
+  flicker: 0.2,
   /**
    * How fast (radians per second along the tail) and how far the last of the tail wavers, per half
    * width: a breath of turbulence. A ship flying straight leaves a straight jet; only turns curl it.
@@ -292,7 +292,7 @@ const KIT_WEIGHT: Readonly<Record<ShipKitId, KitWeight>> = {
     reach: [1.12, 0.62, 0.62],
     exhaust: 6.4,
     smoke: 0,
-    shocks: 4,
+    shocks: 6,
     wobble: 0.15,
     recoil: 0.24,
     recoilMs: 65,
@@ -305,7 +305,7 @@ const KIT_WEIGHT: Readonly<Record<ShipKitId, KitWeight>> = {
     reach: [1, 1],
     exhaust: 5.4,
     smoke: 13,
-    shocks: 4,
+    shocks: 6,
     wobble: 0.5,
     recoil: 0.2,
     recoilMs: 115,
@@ -367,6 +367,8 @@ const VAPOUR = {
   shocks: 0,
   wobble: 0,
 } as const;
+/** The Hauler's boom in a turn: how far its tip trails (model units), and the spring it hangs on. */
+const BOOM_SWING = { most: 0.12, rate: 9, damping: 0.38 } as const;
 /** A heading jump larger than this in one frame is a respawn or correction, not a turn. */
 const MAX_TURN_STEP = 1;
 /**
@@ -409,6 +411,9 @@ interface ShipPose {
   /** 0..1: how high the fire burns this instant, for the light it throws. */
   blaze: number;
   bank: number;
+  /** `HullRow.sway`, and how fast it is swinging. */
+  sway: number;
+  swaySpeed: number;
   /** Where the hull was drawn last frame, and its heading, bank and the effects clock then. */
   lastX: number;
   lastY: number;
@@ -649,6 +654,12 @@ export class ShipScene {
     pose.bank = snapped
       ? Math.sign(step) * SHIP_BANK.maxRadians
       : easeToward(pose.bank, bankGoal, dt, settling ? SHIP_BANK.settleMs : SHIP_BANK.responseMs);
+    // The boom hangs on a loose spring: it trails the turn, and swings once past as the hull settles.
+    const pull = BOOM_SWING.most * Math.tanh(pose.turnRate / SHIP_BANK.leanTurnRate) - pose.sway;
+    pose.swaySpeed +=
+      (pull * BOOM_SWING.rate ** 2 - 2 * BOOM_SWING.damping * BOOM_SWING.rate * pose.swaySpeed) *
+      (dt / 1000);
+    pose.sway += pose.swaySpeed * (dt / 1000);
     // Engines: the local pilot's thrust intent, a teammate's cruise speed.
     const speed = Math.hypot(ship.velocity.x, ship.velocity.y);
     const hover = (1 - pose.engine) * Math.max(0, 1 - speed / HOVER.stillBelow);
@@ -785,6 +796,7 @@ export class ShipScene {
       scale,
       angle: -ship.angle,
       bank: roll,
+      sway: pose.sway,
       reach: ship.r + spread * scale,
       spread,
       identity: color,
@@ -829,6 +841,8 @@ export class ShipScene {
         kitId: ship.kitId,
         angle: ship.angle,
         turnRate: 0,
+        sway: 0,
+        swaySpeed: 0,
         phase: this.random() * 2 * Math.PI,
         jetLag: 0,
         blaze: 0.5,

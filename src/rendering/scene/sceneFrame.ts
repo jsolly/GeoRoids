@@ -39,6 +39,8 @@ export interface HullRow {
   scale: number;
   angle: number;
   bank: number;
+  /** How far across, in model units, the tip of a Hauler's boom has swung out of line. */
+  sway: number;
   /** World radius that holds all of it, a deploying hull's far-flung pieces too. */
   reach: number;
   /** A deploying hull: its pieces are this many model units out and close as it falls to 0. */
@@ -65,6 +67,12 @@ export interface HullRow {
   /** Which wing marking the pilot flies (`PILOT_MARKS`); -1 is none. */
   mark: number;
 }
+
+/** Whether two hulls may touch on screen. */
+export function overlaps(a: HullRow, b: HullRow): boolean {
+  return Math.hypot(a.x - b.x, a.y - b.y) < a.reach + b.reach;
+}
+
 /**
  * x, y, size, lift | form row (`rockForms`), seed, flash, alpha |
  * hit x, y, z (view axes, on the surface), squash | mineral, core glow, damage, heat |
@@ -589,11 +597,11 @@ export const RIBBON_LOOK = {
   hotFalloff: 9,
   /** Share of the width, squared, over which a hot core's body ends, and the haze it gives up. */
   bodyFrom: 0.08,
-  bodyTo: 0.3,
+  bodyTo: 0.24,
   hotHazeLost: 0.45,
   coreGain: 1.9,
   core: [1, 0.96, 0.86] as Rgb,
-  whiteFrom: 0.5,
+  whiteFrom: 0.4,
   /** How bright a churning ribbon's thickest gas is, against the same light spread evenly. */
   billowGain: 1.45,
   /** What is left of it between two billows: thin gas, never a hole. */

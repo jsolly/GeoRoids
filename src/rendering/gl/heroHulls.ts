@@ -1,6 +1,6 @@
 /**
  * The crew's hulls, drawn as hero objects. They never take the governed scene scale: each hull
- * is lit into its own tile at up to twice the canvas's pixels, tone-mapped there, and laid over
+ * is lit into its own tile at up to three times the canvas's pixels, tone-mapped there, and laid over
  * the finished world as one filtered quad, so its edges and markings stay smooth at any pixel
  * ratio.
  *
@@ -11,7 +11,7 @@
  */
 
 import type { GpuResources } from '../gpuResources';
-import { HULL_SLOTS, type HullRow, type SceneFrame } from '../scene/sceneFrame';
+import { HULL_SLOTS, type HullRow, overlaps, type SceneFrame } from '../scene/sceneFrame';
 import { KEY_LIGHT, SHADOW_DIRECTION } from '../scene/shading';
 import type { ShipHull } from '../scene/shipHulls';
 import {
@@ -38,11 +38,13 @@ import {
 
 /** Side of a hull's tile, in texels, and the most a hull is supersampled into it. */
 const TILE = 512;
-const MAX_SUPERSAMPLE = 2;
+const MAX_SUPERSAMPLE = 3;
 /** Canvas pixels kept clear round a hull's reach, for its filtered edge. */
 const PAD = 3;
 /** How far a level hull's shadow falls from it, in model units, and how far a full bank slides it. */
 const SHADOW = { offset: 0.22, bankSlide: 0.42 } as const;
+/** The closer, darker shadow a hull lays on another it flies over: its fall, and its strength. */
+const CONTACT = { offset: 0.1, alpha: 1.15 } as const;
 /** Hulls whose textures are kept, the longest unflown dropped first: a full frame, and a few to spare. */
 const HULLS_KEPT = HULL_SLOTS + 4;
 
@@ -89,6 +91,7 @@ export class HeroHulls {
     | 'u_light'
     | 'u_lod'
     | 'u_pixel'
+    | 'u_sway'
     | 'u_place'
     | 'u_bank'
     | 'u_key'
@@ -134,6 +137,7 @@ export class HeroHulls {
       'u_light',
       'u_lod',
       'u_pixel',
+      'u_sway',
       'u_place',
       'u_bank',
       'u_key',
@@ -236,36 +240,46 @@ export class HeroHulls {
     }
   }
 
+  /** Draw one hull's soft shadow, falling `offset` model units from it, into the bound target. */
+  private castShadow(
+    { row, textures }: HeroTile,
+    frame: SceneFrame,
+    viewX: number,
+    viewY: number,
+    { offset, alpha }: { readonly offset: number; readonly alpha: number }
+  ): void {
+    const gl = this.gl;
+    const u = this.shadow.uniforms;
+    gl.useProgram(this.shadow.program);
+    gl.uniform4f(u.u_view, frame.view.centerX, frame.view.centerY, viewX, viewY);
+    // Unit 1: the scene's mesh passes keep the atlas on unit 0, and a tile is read from there.
+    gl.uniform1i(u.u_paint, 1);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, textures.paint);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.uniform4f(u.u_stand, row.x, row.y, row.scale, row.angle);
+    // The shadow slides toward the wing that drops as the hull banks.
+    const [cos, sin] = [Math.cos(row.angle), Math.sin(row.angle)];
+    const [x, y] = [SHADOW_DIRECTION[0] * offset, SHADOW_DIRECTION[1] * offset];
+    gl.uniform4f(
+      u.u_cast,
+      cos * x + sin * y,
+      cos * y - sin * x + Math.sin(row.bank) * SHADOW.bankSlide,
+      1 / Math.cos(row.bank),
+      Math.max(0, 1 - row.spread) * alpha
+    );
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  }
+
   /** Lay each hull's soft shadow on the floor of the bound scene target (premultiplied blending on). */
   drawShadows(frame: SceneFrame, viewX: number, viewY: number): number {
     if (this.count === 0) {
       return 0;
     }
-    const gl = this.gl;
-    const u = this.shadow.uniforms;
-    gl.useProgram(this.shadow.program);
-    gl.bindVertexArray(this.empty);
-    gl.uniform4f(u.u_view, frame.view.centerX, frame.view.centerY, viewX, viewY);
-    // Unit 1: the scene's mesh passes keep the atlas on unit 0.
-    gl.uniform1i(u.u_paint, 1);
-    gl.activeTexture(gl.TEXTURE1);
-    for (let i = 0; i < this.count; i++) {
-      const { row, textures } = this.tiles[i] as HeroTile;
-      gl.bindTexture(gl.TEXTURE_2D, textures.paint);
-      gl.uniform4f(u.u_stand, row.x, row.y, row.scale, row.angle);
-      // The shadow slides toward the wing that drops as the hull banks.
-      const [cos, sin] = [Math.cos(row.angle), Math.sin(row.angle)];
-      const [x, y] = [SHADOW_DIRECTION[0] * SHADOW.offset, SHADOW_DIRECTION[1] * SHADOW.offset];
-      gl.uniform4f(
-        u.u_cast,
-        cos * x + sin * y,
-        cos * y - sin * x + Math.sin(row.bank) * SHADOW.bankSlide,
-        1 / Math.cos(row.bank),
-        Math.max(0, 1 - row.spread)
-      );
-      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    this.gl.bindVertexArray(this.empty);
+    for (const tile of this.tiles.slice(0, this.count)) {
+      this.castShadow(tile, frame, viewX, viewY, { offset: SHADOW.offset, alpha: 1 });
     }
-    gl.activeTexture(gl.TEXTURE0);
     return this.count;
   }
 
@@ -325,6 +339,7 @@ export class HeroHulls {
       gl.uniform4fv(u.u_view, view);
       const pixel = 2 / (size * (view[2] as number) * row.scale);
       gl.uniform1f(u.u_pixel, pixel);
+      gl.uniform1f(u.u_sway, row.sway);
       gl.uniform1f(u.u_lod, Math.max(0, Math.log2((pixel * HULL_MAP) / (2 * HULL_REACH))));
       gl.uniform4f(u.u_place, row.x, row.y, row.scale, row.angle);
       const sin = Math.sin(row.bank);
@@ -351,8 +366,17 @@ export class HeroHulls {
     return this.count;
   }
 
-  /** Lay the tiles over the world on the bound canvas, lowest priority first. */
-  drawQuads(frame: SceneFrame, bloom: WebGLTexture, bloomGain: number): number {
+  /**
+   * Lay the tiles over the world on the bound canvas, lowest priority first. A hull that flies
+   * over another drops a close shadow on it, so two ships never run together into one.
+   */
+  drawQuads(
+    frame: SceneFrame,
+    viewX: number,
+    viewY: number,
+    bloom: WebGLTexture,
+    bloomGain: number
+  ): number {
     if (this.count === 0) {
       return 0;
     }
@@ -361,24 +385,31 @@ export class HeroHulls {
     gl.useProgram(this.quad.program);
     gl.bindVertexArray(this.empty);
     gl.uniform1i(u.u_hull, 0);
-    gl.activeTexture(gl.TEXTURE1);
+    gl.activeTexture(gl.TEXTURE2);
     gl.bindTexture(gl.TEXTURE_2D, bloom);
-    gl.uniform1i(u.u_bloom, 1);
+    gl.uniform1i(u.u_bloom, 2);
     gl.uniform1f(u.u_bloomGain, bloomGain);
     gl.uniform1f(u.u_aspect, frame.view.width / frame.view.height);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.activeTexture(gl.TEXTURE0);
+    let draws = 0;
     for (let i = this.count - 1; i >= 0; i--) {
-      const { texture, size, rect } = this.tiles[i] as HeroTile;
-      const span = size / TILE;
-      gl.bindTexture(gl.TEXTURE_2D, texture);
-      gl.uniform4fv(u.u_rect, rect);
-      gl.uniform1f(u.u_span, span);
+      const tile = this.tiles[i] as HeroTile;
+      const below = this.tiles.slice(i + 1, this.count);
+      if (below.some(({ row }) => overlaps(row, tile.row))) {
+        this.castShadow(tile, frame, viewX, viewY, CONTACT);
+        gl.useProgram(this.quad.program);
+        draws += 1;
+      }
+      gl.bindTexture(gl.TEXTURE_2D, tile.texture);
+      gl.uniform4fv(u.u_rect, tile.rect);
+      gl.uniform1f(u.u_span, tile.size / TILE);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      draws += 1;
     }
     gl.disable(gl.BLEND);
-    return this.count;
+    return draws;
   }
 
   /** Draw a hull's square with the bound program: whole, or in the pieces of a deploying hull. */

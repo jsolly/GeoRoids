@@ -501,18 +501,23 @@ void main() {
   // Both fall to nothing at the ribbon's edge, so its triangles never show an outline.
   float haze = exp(-across * ${glslFloat(RIBBON_LOOK.hazeFalloff)}) * (1.0 - across);
   float narrow = mix(${glslFloat(RIBBON_LOOK.coreFalloff)}, ${glslFloat(RIBBON_LOOK.hotFalloff)}, clamp(v_heat, 0.0, 1.0));
-  // A hot jet has a body with an edge to it, not a blur: the core is solid out to that edge.
-  float body = 1.0 - smoothstep(${glslFloat(RIBBON_LOOK.bodyFrom)}, ${glslFloat(RIBBON_LOOK.bodyTo)}, across);
+  // A hot jet has a body with an edge to it, not a blur: the core is solid out to that edge, which
+  // draws in as the heat falls, so the standing shocks in it are diamonds and never round puffs.
+  float body = 1.0 - smoothstep(${glslFloat(RIBBON_LOOK.bodyFrom)}, ${glslFloat(RIBBON_LOOK.bodyTo)}, across / max(v_heat * v_heat, 0.02));
   float core = mix(exp(-across * narrow) * (1.0 - across), body, clamp(v_heat * 1.4, 0.0, 1.0)) * v_heat;
   haze *= 1.0 - ${glslFloat(RIBBON_LOOK.hotHazeLost)} * clamp(v_heat, 0.0, 1.0);
   if (v_gas.y > 0.0) {
-    vec2 p = vec2(v_gas.x, v_across * 1.4 + 31.0);
-    float gas = billow(p) * 0.65 + billow(p * 2.3 + 7.0) * 0.35;
-    haze *= mix(1.0, mix(${glslFloat(RIBBON_LOOK.billowFloor)}, ${glslFloat(RIBBON_LOOK.billowGain)}, smoothstep(0.28, 0.68, gas)), v_gas.y);
+    // Torn along the stream, not across it: long curls, and finer threads folded into them.
+    float fold = billow(vec2(v_gas.x * 1.3, v_across * 2.2 + 31.0)) - 0.5;
+    float gas = billow(vec2(v_gas.x * 0.8 + fold, (v_across + fold * 0.9) * 3.4 + 17.0)) * 0.62
+              + billow(vec2(v_gas.x * 2.4 - fold, (v_across + fold * 0.5) * 8.0 + 5.0)) * 0.38;
+    haze *= mix(1.0, mix(${glslFloat(RIBBON_LOOK.billowFloor)}, ${glslFloat(RIBBON_LOOK.billowGain)}, smoothstep(0.32, 0.62, gas)), v_gas.y);
+    // The edge frays: thin gas falls away from the rim inward.
+    haze *= mix(1.0, smoothstep(0.0, 0.3, gas * 1.5 - across), v_gas.y);
     core *= mix(1.0, 0.45 + 1.1 * gas, v_gas.y);
   }
   vec3 hue = v_color.rgb / max(max(v_color.r, max(v_color.g, v_color.b)), 1e-3);
-  vec3 hot = mix(hue, ${glslVec3(RIBBON_LOOK.core)}, smoothstep(${glslFloat(RIBBON_LOOK.whiteFrom)}, 1.0, v_heat * (1.0 - across)));
+  vec3 hot = mix(hue, ${glslVec3(RIBBON_LOOK.core)}, smoothstep(${glslFloat(RIBBON_LOOK.whiteFrom)}, 1.0, v_heat * (1.0 - 3.0 * across)));
   vec3 c = (v_color.rgb * haze * ${glslFloat(RIBBON_LOOK.hazeGain)} + hot * core * ${glslFloat(RIBBON_LOOK.coreGain)}) * v_color.a;
   outColor = vec4(c, 0.0);
 }`;

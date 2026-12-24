@@ -1,35 +1,14 @@
 {
-  "kind": "play",
+  "kind": "run",
   "jobs": [
     {
-      "id": "play",
-      "runner": "macos-15",
-      "minutes": 28
+      "id": "command",
+      "runner": "ubuntu-24.04",
+      "minutes": 40
     }
   ],
-  "port": 4480,
-  "stackArgs": [],
-  "command": "'bash' 'go.sh'",
-  "askedAt": 1798144606260,
-  "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/freezes/hang2",
-    "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/freezes/hang2"
-    ],
-    "links": [
-      [
-        "/home/user/wt-speed-draw",
-        "."
-      ],
-      [
-        "/home/user/wt-speed-draw/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ]
-    ]
-  },
-  "target": "c6983db47c4f1b78a3c4f53f621aa236dab2086c"
+  "collect": "tout",
+  "command": "mkdir -p tout; (npm run build && npx vitest run --config config/testing/vitest.ts) > tout/tests.log 2>&1",
+  "askedAt": 1798144630585,
+  "target": "551c1963694313eecad8b032c96619c01aeabcc7"
 }

@@ -23,11 +23,11 @@ import {
 
 export const SHIP_LIGHT = {
   key: [1, 0.965, 0.95] as Rgb,
-  keyGain: 4.3,
+  keyGain: 5.4,
   /** The key falls away faster than a matte face's would: lit flanks blaze, decks sit in mid-tone. */
-  keyPower: 2.2,
+  keyPower: 1.7,
   /** The twin's share of the key: its flat facets carry none of the baked shade that holds the plating down. */
-  facetKeyShare: 0.8,
+  facetKeyShare: 0.62,
   /**
    * The hull is lit as one swelling body: each face leans outward by this much per unit of its
    * distance from the centre, along the hull and across it. That is what gives a ship a light side,
@@ -47,7 +47,7 @@ export const SHIP_LIGHT = {
   form: 1,
   /** Sky light on a face turned down and on one turned up. */
   ambientLow: [0.016, 0.022, 0.044] as Rgb,
-  ambientHigh: [0.13, 0.16, 0.24] as Rgb,
+  ambientHigh: [0.2, 0.24, 0.33] as Rgb,
   /**
    * Lit paint brightens freely up to the knee, then levels off at the ceiling: a level ship's
    * enamel stays its pilot's colour, and only edges, glints and pale parts come near white.

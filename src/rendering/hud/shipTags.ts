@@ -34,8 +34,10 @@ const RING_BLEED = 30;
 const RESCUE_R = { desktop: 25, phone: 21 } as const;
 /** Names keep off this much of a flying hull's exhaust: how long and how wide, in hull radii. */
 const PLUME = { length: 2.4, width: 1.5, fromSpeed: SHIP.MAX_VELOCITY * 0.08 } as const;
+/** The same for its line of fire, ahead of the nose. */
+const MUZZLE_LINE = { length: 1.6, width: 0.7 } as const;
 /** A partner's name fades to `faint` as they come this close to your ship, in rings of theirs. */
-const CLOSE = { near: 2, far: 4, faint: 0.4 } as const;
+const CLOSE = { near: 2, far: 4, faint: 0.5 } as const;
 const SPAWN_SHIELD_FRAMES = SHIP.INVINCIBILITY_DURATION_FRAMES;
 
 interface TagMemory {
@@ -54,7 +56,7 @@ const home = { x: 0, y: 0 };
  * Crew status at the point of action: every partner's ship wears a nameplate in their callsign
  * color, and once they are hurt a hull arc and the percentage under their name; your own ship
  * wears a slim arc only while it is hurt. A sound crew in formation is therefore names and hulls,
- * never a knot of rings. A name sits clear of its ship's exhaust and fades while they fly at your
+ * never a knot of rings. A name sits clear of its ship's exhaust and line of fire and fades while they fly at your
  * side. A spawn shield shows as a bubble. Your own hit rings the ship red, points
  * a crescent at what hit you and throws the damage out as one figure on the side away from the
  * blow; a partner's only blinks their ring, because the number is theirs to read. A partner
@@ -208,18 +210,20 @@ export class ShipTags {
     }
     if (!local) {
       if (Math.hypot(ship.velocity.x, ship.velocity.y) > PLUME.fromSpeed) {
-        // The plume's box on the screen: its long axis runs back from the bells.
-        const back = { x: -Math.cos(ship.angle), y: Math.sin(ship.angle) };
-        const middle = shipR * (1 + PLUME.length / 2);
-        const along = shipR * PLUME.length;
-        const across = shipR * PLUME.width;
-        labels.reserve(
-          screen.x + back.x * middle,
-          screen.y + back.y * middle,
-          Math.abs(back.x) * along + Math.abs(back.y) * across,
-          Math.abs(back.y) * along + Math.abs(back.x) * across,
-          LABEL_RANK.crewName
-        );
+        // Boxes on the screen: the plume runs back from the bells, the shots go out past the nose.
+        const ahead = { x: Math.cos(ship.angle), y: -Math.sin(ship.angle) };
+        for (const [middle, length, width] of [
+          [-1 - PLUME.length / 2, PLUME.length, PLUME.width],
+          [1 + MUZZLE_LINE.length / 2, MUZZLE_LINE.length, MUZZLE_LINE.width],
+        ] as const) {
+          labels.reserve(
+            screen.x + ahead.x * middle * shipR,
+            screen.y + ahead.y * middle * shipR,
+            (Math.abs(ahead.x) * length + Math.abs(ahead.y) * width) * shipR,
+            (Math.abs(ahead.y) * length + Math.abs(ahead.x) * width) * shipR,
+            LABEL_RANK.crewName
+          );
+        }
       }
       const apart = Math.hypot(screen.x - home.x, screen.y - home.y) / ringR;
       const clear = Math.max(0, Math.min(1, (apart - CLOSE.near) / (CLOSE.far - CLOSE.near)));

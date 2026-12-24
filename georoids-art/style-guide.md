@@ -388,7 +388,7 @@ the eye must land on it before any ring, name or trail. Its numbers live in
 - **Labels.** A sound ship (90% hull or more) wears no ring, and a hit's ring is
   as loud as the blow: a graze shows its figure and a faint thin ring, never a
   hull arc. A partner's name takes the first side of their hull that is
-  clear of their exhaust and of every other hull, and fades while they fly at your side. The heading chevron is a thin teal
+  clear of their exhaust, their line of fire and every other hull, and fades while they fly at your side. The heading chevron is a thin teal
   stroke at under half strength, with no dark outline.
 
 Banking, recoil, engine glow, damage and trails read the ship's heading and motion but

@@ -348,10 +348,10 @@ void main() {
   if (glass > 0.5) {
     float key = dot(reflect(-v_eye, n), v_key);
     float through = smoothstep(0.75, -0.25, dot(n, v_key));
-    float sky = smoothstep(0.5, 0.56, key) * (0.35 + 0.65 * smoothstep(0.5, 1.0, key));
-    float glint = smoothstep(0.955, 0.98, key);
+    float sky = smoothstep(0.2, 0.26, key) * (0.3 + 0.9 * smoothstep(0.2, 0.95, key));
+    float glint = smoothstep(0.9, 0.95, key);
     color = mix(${glslVec3(SHIP_LIGHT.glass)}, v_identity.rgb * v_identity.rgb, 0.3) * (0.1 + 0.3 * through) + mirror * (0.14 + 0.7 * fresnel)
-      + (vec3(0.42, 0.62, 0.8) * sky + vec3(1.0, 0.97, 0.92) * glint) * (0.4 + 0.6 * shadow) + emissive * 0.4;
+      + (vec3(0.42, 0.62, 0.8) * sky + vec3(1.0, 0.97, 0.92) * 1.6 * glint) * (0.4 + 0.6 * shadow) + emissive * 0.4;
   } else {
     color += emissive;
   }

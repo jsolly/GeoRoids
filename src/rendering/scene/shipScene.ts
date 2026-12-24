@@ -136,7 +136,14 @@ const ENGINE_TRAIL = {
    * turn still curls it.
    */
   steadyMs: 320,
-  steadyLag: 0.16,
+  steadyLag: 0.22,
+  /**
+   * Gas spreads into its neighbours as it ages, so the sway a weaving hull lays into its wake dies
+   * out down the tail: by `diffuseBy` of its life each knot is the mean of the knots this many
+   * either side of it. The root never leaves the bell.
+   */
+  diffuse: 12,
+  diffuseBy: 0.4,
   /**
    * The white-hot core cools to the crew colour over this share of a sample's life, or this many
    * hull radii from the bell, whichever comes first: a fast ship's flame never outgrows its hull.
@@ -278,9 +285,13 @@ const MUZZLE = {
   freshRadii: 3,
   /** The flash on the floor under the nose: its reach per hull radius and its strength. */
   floorReach: 3.8,
-  floorLight: 1.1,
+  floorLight: 0.85,
 } as const;
 const MUZZLE_FLASH: Readonly<Rgb> = [1, 0.95, 0.82];
+/** The burning powder round the white heart of a flash: the same amber as the bells' heat. */
+const MUZZLE_FIRE: Readonly<Rgb> = [1, 0.5, 0.14];
+/** What a flash throws on the floor. */
+const MUZZLE_GLOW: Readonly<Rgb> = [1, 0.7, 0.4];
 
 /** The engine light of a hull riding a contour at full bonus speed: the contour-speed violet. */
 const CONTOUR_BOOST_LIGHT: Readonly<Rgb> = hexToRgb('#B37BFF');
@@ -466,6 +477,7 @@ export class ShipScene {
   private readonly knotProgress = new Float64Array(ENGINE_TRAIL.maxSamples);
   private readonly knotCooled = new Float64Array(ENGINE_TRAIL.maxSamples);
   private readonly knotReach = new Float64Array(ENGINE_TRAIL.maxSamples);
+  private readonly knotSums = new Float64Array(ENGINE_TRAIL.maxSamples + 1);
   private readonly knotA = ribbonKnot();
   private readonly knotB = ribbonKnot();
   private readonly pool = {
@@ -611,7 +623,7 @@ export class ShipScene {
 
     if (pose.muzzle > 0.05 && ignition > 0) {
       pushFloorLight(frame, drawX + forwardX * ship.r, drawY + forwardY * ship.r, {
-        color: MUZZLE_FLASH,
+        color: MUZZLE_GLOW,
         reach: MUZZLE.floorReach * ship.r,
         intensity: MUZZLE.floorLight * pose.muzzle * pose.muzzle,
       });
@@ -877,8 +889,9 @@ export class ShipScene {
     const fx = this.corner[0];
     const fy = this.corner[1];
     for (const [tone, share, life, alpha] of [
-      [color, 1.5, MUZZLE.flareLife * 1.5, 0.75],
-      [MUZZLE_FLASH, 0.8, MUZZLE.flareLife, 1],
+      [color, 1.45, MUZZLE.flareLife * 1.5, 0.4],
+      [MUZZLE_FIRE, 0.85, MUZZLE.flareLife * 1.2, 0.75],
+      [MUZZLE_FLASH, 0.3, MUZZLE.flareLife, 1],
     ] as const) {
       frame.particles.spawn({
         x: fx,
@@ -1076,9 +1089,10 @@ export class ShipScene {
         ENGINE_TRAIL.alpha *
         (0.4 + 0.6 * level) *
         (ship.contourLock === null ? 1 : ENGINE_TRAIL.lockedShare);
-      // A fresh ribbon has no previous pose to fill in from: it starts at the bell.
+      // A fresh ribbon has no previous pose to fill in from: it starts at the bell. A cold engine
+      // has no steps, so it lays nothing.
       const fresh = jumped || trail.idle;
-      for (let i = fresh ? steps : 1; i <= steps; i++) {
+      for (let i = fresh ? Math.max(1, steps) : 1; i <= steps; i++) {
         const u = i / steps;
         const angle = fromAngle + turn * u;
         const u2 = u * u;
@@ -1231,15 +1245,39 @@ export class ShipScene {
     }
   }
 
-  /** Round the path off, holding both ends: the first stays on the bell. */
+  /** Round the path off and let its sway diffuse with age, holding both ends: the first stays on the bell. */
   private smoothKnots(knots: number): void {
-    for (let pass = 0; pass < ENGINE_TRAIL.smoothing; pass++) {
-      for (const axis of [this.knotX, this.knotY]) {
+    const sums = this.knotSums;
+    for (const axis of [this.knotX, this.knotY]) {
+      for (let pass = 0; pass < ENGINE_TRAIL.smoothing; pass++) {
         let before = axis[0] as number;
         for (let k = 1; k + 1 < knots; k++) {
           const here = axis[k] as number;
           axis[k] = (before + 2 * here + (axis[k + 1] as number)) / 4;
           before = here;
+        }
+      }
+      for (let pass = 0; pass < 2; pass++) {
+        sums[0] = 0;
+        for (let k = 0; k < knots; k++) {
+          sums[k + 1] = (sums[k] as number) + (axis[k] as number);
+        }
+        for (let k = 1; k + 1 < knots; k++) {
+          const age = Math.min(1, (this.knotProgress[k] as number) / ENGINE_TRAIL.diffuseBy);
+          const wide = Math.min(ENGINE_TRAIL.diffuse * age, k, knots - 1 - k);
+          const whole = Math.floor(wide);
+          // The two outermost knots count for the fraction of a step the window reaches into them.
+          const part = wide - whole;
+          const inner = (sums[k + whole + 1] as number) - (sums[k - whole] as number);
+          const outer =
+            part > 0
+              ? ((sums[k + whole + 2] as number) -
+                  (sums[k + whole + 1] as number) +
+                  (sums[k - whole] as number) -
+                  (sums[k - whole - 1] as number)) *
+                part
+              : 0;
+          axis[k] = (inner + outer) / (2 * wide + 1);
         }
       }
     }

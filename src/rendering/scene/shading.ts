@@ -216,7 +216,7 @@ const BEACON = {
   /** Beacons farther than this from the long axis (model units) are port or starboard lamps. */
   sideY: 0.05,
   flank: [1, 0.56, 0.13] as Rgb,
-  spine: [1, 0.96, 0.88] as Rgb,
+  spine: [0.42, 0.4, 0.37] as Rgb,
 } as const;
 
 /** Strobe phase (share of a period) of a beacon at model lateral position `y`. */

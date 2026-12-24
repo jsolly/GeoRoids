@@ -35,9 +35,13 @@ export function stageShips(loadout: ShipLoadout): StageShips {
 export function stageModels(loadout: ShipLoadout): StageModels {
   const pad = (kit: ShipKitId) => {
     const { pedestal, names } = stageTurntable(kit, STAGE_FLOOR_Z, gridMetres(kit));
-    const vertices = new Float32Array(pedestal.length + names.length);
-    vertices.set(pedestal);
-    vertices.set(names, pedestal.length);
+    const pieces = [pedestal, ...names];
+    const vertices = new Float32Array(pieces.reduce((sum, piece) => sum + piece.length, 0));
+    let end = 0;
+    for (const piece of pieces) {
+      vertices.set(piece, end);
+      end += piece.length;
+    }
     return setPiece(vertices);
   };
   return {

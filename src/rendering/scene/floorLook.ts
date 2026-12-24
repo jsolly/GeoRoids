@@ -136,6 +136,17 @@ const RELIEF = {
   fineStrength: 0.19,
   fineShare: 0.55,
   /**
+   * Sheen (GL only): soft cloud light sliding over the open ground, so a wide basin is never dead.
+   * World sizes of its two patterns, how fast they slide across each other (world units per
+   * second), how much brighter and darker they make the flats, and the slopes over which it is gone.
+   */
+  sheenTile: 1900,
+  sheenCrossTile: 1300,
+  sheenSpeed: 26,
+  sheenGain: 1.5,
+  sheenFrom: 0.0003,
+  sheenTo: 0.0014,
+  /**
    * Slopes are stored in the bake multiplied by this, so a half float keeps
    * their precision.
    */
@@ -185,16 +196,25 @@ export const CONTOUR_INK = {
  * backends evaluate the same falloff from the same rows.
  */
 export const FLOOR_LIGHT = {
-  /** Lights one frame carries; when full, a stronger light replaces the weakest. */
-  capacity: 16,
+  /** Lights one frame carries: the steady ones, then the flashes of blows. */
+  capacity: 30,
+  /** Slots for steady lights; when full, a stronger one replaces the weakest. */
+  steady: 24,
   /** Contour ink brightness with no light near it, as a share of its lit look. */
   ambient: 0.53,
   /** The most light can lift a line, as a share of its lit look. */
   maxGain: 1.4,
   /** How far a fully lit line turns toward the light's color. */
-  tint: 0.6,
+  tint: 0.5,
   /** Ground glow on the floor, per unit of light intensity, and how much tighter it falls off. */
   groundGlow: 0.22,
+  /**
+   * Lights that overlap never add up past this: the ground's glow rolls off above `glowKnee`,
+   * within `glowRoom` more, and the strongest light's color wins instead of all of them mixing
+   * to grey. So a crowded field keeps the colors of its terrain.
+   */
+  glowKnee: 0.15,
+  glowRoom: 0.09,
   /** Contact shadow: how dark the floor and its ink get right under a body. */
   shadow: 0.78,
   /**
@@ -210,7 +230,7 @@ export const FLOOR_LIGHT = {
    * Light sources. Reach is world units (a hull or rock reach also grows with
    * its radius); shadow is the contact shadow's radius in body radii.
    */
-  localShip: { reach: 300, intensity: 0.7, shadow: 2.6 },
+  localShip: { reach: 300, intensity: 0.7, shadow: 3 },
   /**
    * Ship pools are sized for a view whose short side spans this many world
    * units (a desktop window); a narrower view (a phone) shrinks them in
@@ -219,10 +239,13 @@ export const FLOOR_LIGHT = {
   poolView: 900,
   minPoolShare: 0.5,
   crewShip: { reach: 250, intensity: 1, shadow: 2.4 },
-  rock: { reach: 110, reachPerRadius: 3, intensity: 1.35, shadow: 2.1 },
+  rock: { reach: 62, reachPerRadius: 2.3, intensity: 0.85, shadow: 2.1 },
   hearth: { reach: 220, reachPerRadius: 1.6, intensity: 0.95 },
-  /** A streamline wake lights the contours it passes: reach and intensity at full ride. */
-  wake: { reach: 130, intensity: 0.55 },
+  /**
+   * The light a hull leaves behind it, low enough to rake the slopes it passed: reach, and
+   * intensity at `floorPace` 1.
+   */
+  wake: { reach: 175, intensity: 1.15 },
 } as const;
 
 /** x, y, reach, intensity | r, g, b, contact shadow radius (0: none). */
@@ -274,6 +297,8 @@ export function floorLightAt(
     out.tint[c] = 0;
     out.ground[c] = 0;
   }
+  let glow = 0;
+  let weight = 0;
   for (let i = 0; i < count; i++) {
     const o = i * FLOOR_LIGHT_ROW;
     const dx = x - (lights[o] as number);
@@ -287,15 +312,25 @@ export function floorLightAt(
     const f =
       t * t * (lights[o + 3] as number) * reliefCatch(normal, -dx, -dy, reach * FLOOR_LIGHT.height);
     out.gain += f;
+    glow += f * t * t * FLOOR_LIGHT.groundGlow;
+    weight += f * f;
     for (let c = 0; c < 3; c++) {
-      const color = lights[o + 4 + c] as number;
-      out.tint[c] = (out.tint[c] as number) + color * f;
-      out.ground[c] = (out.ground[c] as number) + color * f * t * t * FLOOR_LIGHT.groundGlow;
+      out.tint[c] = (out.tint[c] as number) + (lights[o + 4 + c] as number) * f * f;
     }
     const shadow = lights[o + 7] as number;
     if (shadow > 0) {
       const s = Math.max(0, 1 - d2 / (shadow * shadow));
       out.shade = Math.max(out.shade, s * s);
+    }
+  }
+  if (weight > 0) {
+    const { glowKnee, glowRoom } = FLOOR_LIGHT;
+    const over = Math.max(0, glow - glowKnee);
+    const kept = Math.min(glow, glowKnee) + glowRoom * (1 - Math.exp(-over / glowRoom));
+    for (let c = 0; c < 3; c++) {
+      const color = (out.tint[c] as number) / weight;
+      out.tint[c] = color * out.gain;
+      out.ground[c] = color * kept;
     }
   }
   return out;
@@ -338,9 +373,9 @@ export function litInk(
 
 /**
  * GLSL twin of `floorLightAt`, `inkKeyShade` and `litInk`; `u_lights` holds two
- * vec4 per light. `floorLight` and `litInk` keep a flat face; the `On` forms
- * take the relief normal under the point and the lights to add up, one bit each, so a
- * vertex stage that lists the few near its piece of floor (`FLOOR_LIGHT_NEAR_GLSL`)
+ * vec4 per light. `litInk` keeps a flat face; the `On` forms take
+ * the relief normal under the point and the lights to add up, one bit each, so a vertex
+ * stage that lists the few near its piece of floor (`FLOOR_LIGHT_NEAR_GLSL`)
  * spares every pixel there the rest.
  */
 export const FLOOR_LIGHT_GLSL = `
@@ -351,6 +386,8 @@ void floorLightOn(highp uint near, vec2 world, vec3 n, out float gain, out vec3 
   tint = vec3(0.0);
   ground = vec3(0.0);
   shade = 0.0;
+  float glow = 0.0;
+  float weight = 0.0;
   for (; near != 0u; near &= near - 1u) {
     int i = int(log2(float(near & (~near + 1u))) + 0.5);
     vec4 a = u_lights[i * 2];
@@ -364,16 +401,21 @@ void floorLightOn(highp uint near, vec2 world, vec3 n, out float gain, out vec3 
     float catchLight = 1.0 + (min(${glslFloat(FLOOR_LIGHT.reliefMax)}, facing) - 1.0) * ${glslFloat(FLOOR_LIGHT.relief)};
     float f = t * t * a.w * catchLight;
     gain += f;
-    tint += b.rgb * f;
-    ground += b.rgb * f * t * t * ${glslFloat(FLOOR_LIGHT.groundGlow)};
+    glow += f * t * t * ${glslFloat(FLOOR_LIGHT.groundGlow)};
+    weight += f * f;
+    tint += b.rgb * f * f;
     if (b.w > 0.0) {
       float s = max(0.0, 1.0 - d2 / (b.w * b.w));
       shade = max(shade, s * s);
     }
   }
-}
-void floorLight(vec2 world, out float gain, out vec3 tint, out vec3 ground, out float shade) {
-  floorLightOn((1u << uint(u_lightCount)) - 1u, world, vec3(0.0, 0.0, 1.0), gain, tint, ground, shade);
+  if (weight > 0.0) {
+    float over = max(0.0, glow - ${glslFloat(FLOOR_LIGHT.glowKnee)});
+    float kept = min(glow, ${glslFloat(FLOOR_LIGHT.glowKnee)}) + ${glslFloat(FLOOR_LIGHT.glowRoom)} * (1.0 - exp(-over / ${glslFloat(FLOOR_LIGHT.glowRoom)}));
+    vec3 color = tint / weight;
+    tint = color * gain;
+    ground = color * kept;
+  }
 }
 float inkKeyShade(vec3 n) {
   return ${glslFloat(CONTOUR_INK.keyShadow)} + ${glslFloat(1 - CONTOUR_INK.keyShadow)}
@@ -463,15 +505,19 @@ export const CONTOUR_LOCK_LOOK = {
   pulseFront: 26,
   pulseTail: 230,
   pulseGain: 1.5,
-  pulseLight: { reach: 230, intensity: 1.5 },
+  pulseLight: { reach: 190, intensity: 1 },
   /**
    * Riding: comets of white-hot light run ahead of the ship along the rail. World units between
    * them and a second they gain on the ship, the length of each one's tail and of the soft edge
    * at its head, and the light the brightest carries once the ride has charged.
    */
   flow: { spacing: 330, speed: 780, tail: 74, head: 9, gain: 0.85 },
-  /** A released lock fades over this long instead of snapping off. */
-  releaseSeconds: 0.24,
+  /**
+   * A released lock drains out along its rail over this long: it goes dark from the ship outward,
+   * the edge of the dark this soft (world units).
+   */
+  releaseSeconds: 0.55,
+  drainEdge: 220,
   /** One that breaks under the ship stutters out in amber over this long. */
   breakSeconds: 0.5,
   /**
@@ -502,6 +548,9 @@ export interface ContourFocus {
   /** How far the light reaches ahead of the ship and behind it. */
   ahead: number;
   behind: number;
+  /** A rail let go is dark this far from the ship (0: none is), down to this share of its light. */
+  dark: number;
+  darkShare: number;
   color: Rgb;
   /** How far from the ship the engage pulse has run, and its strength (0 when none runs). */
   pulseReach: number;
@@ -534,6 +583,10 @@ export function railLight(focus: Readonly<ContourFocus>, along: number): number 
       Math.exp(-((forward / focus.ahead) ** 2)) * (1 + look.leadGain * riding * lead),
       Math.exp(-((back / focus.behind) ** 2))
     ) * focus.strength;
+  if (focus.dark > 0) {
+    const gate = Math.min(1, Math.max(0, (Math.abs(s) - focus.dark) / look.drainEdge + 1));
+    light *= Math.max(focus.darkShare, gate);
+  }
   if (focus.pulseStrength > 0) {
     const past = Math.abs(s) - focus.pulseReach;
     const band = past / (past > 0 ? look.pulseFront : look.pulseTail);
@@ -1121,6 +1174,13 @@ float fineContours(vec4 relief, float pixel, float css) {
   }
   return ink;
 }
+// How bright the drifting sheen makes the ground: 1 on a slope.
+float floorSheen(vec4 relief, vec2 world, vec2 drift) {
+  float open = 1.0 - smoothstep(${glslFloat(RELIEF.sheenFrom)}, ${glslFloat(RELIEF.sheenTo)}, length(relief.yz));
+  float a = textureLod(u_grain, world / ${glslFloat(RELIEF.sheenTile)} + vec2(drift.x, 0.0), 5.0).r;
+  float b = textureLod(u_grain, world.yx / ${glslFloat(RELIEF.sheenCrossTile)} - vec2(0.0, drift.y), 5.0).r;
+  return max(0.6, 1.0 + open * (a + b - 1.0) * ${glslFloat(RELIEF.sheenGain)});
+}
 // n: the relief's normal in, the rock's normal out, for the floor lights to rake across.
 vec3 shadeRelief(vec4 relief, vec2 world, float footprint, float css, inout vec3 n) {
   vec4 step = terraceAt(relief, footprint);
@@ -1257,6 +1317,12 @@ export function dustStarAt(layer: DustLayer, cellX: number, cellY: number, out: 
   return true;
 }
 
+/** Where the sheen's two patterns have slid to at `time`, each in turns of its own tile. */
+export function sheenDrift(time: number, out: [number, number]): void {
+  out[0] = ((time * RELIEF.sheenSpeed) / RELIEF.sheenTile) % 1;
+  out[1] = ((time * RELIEF.sheenSpeed) / RELIEF.sheenCrossTile) % 1;
+}
+
 /**
  * The half-length vector of this frame's speed streak, written to `out`, for a
  * camera that moved by (`dx`, `dy`) world units in `seconds`.
@@ -1332,7 +1398,7 @@ vec3 starDust(vec2 world, vec2 center, vec2 streak, float worldPerPixel, float w
  * far the comets have run and their strength).
  */
 export const CONTOUR_LOCK_GLSL = `
-float railLight(float along, vec4 focus, vec2 reach, vec4 pulse) {
+float railLight(float along, vec4 focus, vec4 reach, vec4 pulse) {
   float s = (along - focus.x) * focus.z;
   if (focus.y > 0.0) { s -= floor(s / focus.y + 0.5) * focus.y; }
   float once = focus.y > 0.0 ? focus.y : 1e6;
@@ -1343,6 +1409,9 @@ float railLight(float along, vec4 focus, vec2 reach, vec4 pulse) {
   float f = forward / reach.x;
   float b = back / reach.y;
   float light = max(exp(-f * f) * (1.0 + ${glslFloat(CONTOUR_LOCK_LOOK.leadGain)} * riding * lead), exp(-b * b)) * focus.w;
+  if (reach.z > 0.0) {
+    light *= max(reach.w, clamp((abs(s) - reach.z) / ${glslFloat(CONTOUR_LOCK_LOOK.drainEdge)} + 1.0, 0.0, 1.0));
+  }
   if (pulse.y > 0.0) {
     float past = abs(s) - pulse.x;
     float band = past / (past > 0.0 ? ${glslFloat(CONTOUR_LOCK_LOOK.pulseFront)} : ${glslFloat(CONTOUR_LOCK_LOOK.pulseTail)});

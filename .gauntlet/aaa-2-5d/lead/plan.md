@@ -543,3 +543,179 @@ The Railway preview keeps its world between deploys. On 2026-12-23 at 21:04 the 
 ## Production world wipe
 
 John approved the production world wipe on 2026-12-15 at 11:43 UTC ("Wipe approved"). The wipe goes with the eventual merge of gauntlet/aaa-2-5d to main, because protocol v4 has no backward compatibility. Nothing has been wiped yet. At 11:46 UTC John added: "I am actually fine if you do this in a browser. This is just a game I play by myself or with a friend." So when the merge is ready, the lead does the wipe itself, in order: wipe, then merge, then verify the Railway release. It uses the Railway MCP connector, the route AGENTS.md names, and falls back to the Railway dashboard in a browser only if the connector cannot do the wipe. It reports what it wiped and when.
+
+## The title after its round 8 (2026-12-24)
+
+Round 8 scored 7.6 (round 7: 7.6), won 7 of 12 (round 7: 5 of 11). The still screen, the
+picker, the phone launch and the ignition light win. Four of the five losses are the hull
+seen close (two) and the second half of the launch (three sets). Round 9:
+
+- **Do not hide the hand-over; remove it.** The white flash at touchdown covers a swap to a
+  smaller, flatter ship. The ship in play is being drawn from the hangar's hero model on
+  `gauntlet/aaa-2-5d-ship-bake`. If a commit there is approved (its result is noted in the
+  ships section below or in the ships' next round), merge it and scale and re-light one
+  hull from the chase to its play size, with no flash. If it is not ready, ease the hero's
+  outline, colours and size toward play's hull over the descent and drop the flash.
+- **The cloud is the weakest picture in the shot.** Now a stretched, smeared noise texture
+  with hard black holes. Replace it with a few layered, soft-edged, lit cloud banks that
+  part round the ship with parallax, sharp at 1440x900 and at a phone's density. Keep the
+  ship readable and keep its speed through them, then brake hard into the contour shockwave.
+  A short simple reveal beat ours in the Sky Force pair: do less, better.
+- **Fire as one body.** The exhaust reads as separate puffs with gaps: join it into one
+  turbulent mass with a white-hot core, smoke rolling over the pad, fine sparks of varied
+  size and heat shimmer near the bells. Leave room in the sound for the hit (the clip sat
+  near -7 LUFS with a peak at 0 dB): that is the sound builder's balance, so report it.
+- **The real-time launch holds one picture for up to 1.2 s** on a phone page in its first
+  second or two. Find what blocks (shader links, texture or mesh uploads, the join's first
+  world build) and do it before the button is pressed or in slices. Measure with
+  `harness/remote/frame-times.mjs` or a trace, not by eye.
+- The pilot: a readable helmet and lit instruments, a head turn at rest. The hull's surface
+  stays the hangar's (its round 7 models the parts); do not repaint it here.
+- At rest: a slow camera drift with parallax and two or three hero beats (dish tracks, flaps
+  cycle, pilot looks up). Respect Motion off and reduced motion.
+- The hero pad: real metal, wear, a contact shadow and a crisp reflection. The partner ship
+  needs a brighter gap or rim behind it.
+- Layout: at 1280x640 the sound, music, motion and manual buttons slide under the bottom
+  bar; 820x1180 is an unadapted desktop layout; on phones the "pilots flying now" line sits
+  on the partner ship and needs a plate; the phone's settings sheet closes on an outside tap
+  and on Escape; keyboard focus uses the gold selection.
+- World sounds (collect, rock stress, bursts) wait until the landing hit.
+- Not the title's: rocks drifting under a newly landed, untouched ship. That is the arrival
+  rule, on the gameplay wave's list.
+- The hidden "Search" note in the page is the owner's own, for AI assistants. Leave it.
+
+## The floor after its round 7 (2026-12-24)
+
+Round 7 scored 8 (round 6: 7.8) and won 12 of 12, the first clean sweep of any piece.
+The bar is a sweep and a 9, so round 8 is polish, not a redesign. Keep what wins:
+
+- **Crew light must light the relief.** It lies over plateaus as flat green and mauve
+  patches with straight edges (wide contour-lock at about 5.0-6.7 s; phone lock after 1.9 s).
+  Fade it with distance and age, brighten lips and slopes that face the ship, let terrace
+  walls stop it, leave plateau tops nearly untinted.
+- **Lock turns the short way.** The hull snaps one way in a frame, then swings back. One
+  bank into the direction of travel, then the clamp.
+- **Big hits reach the floor.** A colossal break lights terraces a ship-length away and
+  sends a brightening wave along the contours.
+- Cruise answers speed below lock level. While locked, dim neighbouring lines so the rail
+  leads. Town Square: a contact shadow, smooth facet edges on phones, warm light on the
+  ground from a flame that is not a white blob.
+- Stay within 0.5 ms a frame against this round's build, measured on a Mac; round 7's own
+  cost on a Mac was never measured, so measure that too.
+- Not the floor's: short rides near Town Square and what a small rock does to a ride
+  (gameplay wave); the flat green striped critter (creatures wave).
+
+## Ships after their round 9 (2026-12-24)
+
+Round 9 scored 6.5 (round 8: 7, round 7: 7.5), won 6 of 12. More painted detail made it
+worse: small, equally loud panels, no lit side, no dark side. Trails, bank and crew colour
+keep winning. The one-ship trial (`gauntlet/aaa-2-5d-ship-bake` at c94f8060) is built: the
+hull in play is baked from the hangar's hero model, costs no more than before, and its
+plumbing is right. Seen beside the round 7 hulls, its paint is patchy and its Scout thin, so
+the method stays and the ship gets simpler. Round 10:
+
+- **Merge `gauntlet/aaa-2-5d-ship-bake`** and take its hulls; `shipLivery` and the other
+  hand-painted hull code go. Keep round 9's world light on hulls, sparks, smoke, scorch
+  placement, dimming of the ship underneath, idle flame and wake.
+- **Four planes, two sides, one light.** In the bake for play, merge panels into 3-4 large
+  planes a ship, one solid crew colour over most of the top (no cream patches scattered
+  through it), interior linework at half today's contrast. One clearly lit side and one
+  clearly dark side; a hot highlight on canopy, nose and pod shoulders that slides as it
+  turns; a soft coloured rim on the side away from the light only, never a white outline.
+  The lit planes are brighter than any rock facet near them. Test: squint at a phone frame
+  in the violet, gold and ice field; the ship is what you see first.
+- The livery change belongs in the hero model, so all three screens agree: agree it with the
+  hangar's branch (`gauntlet/aaa-2-5d-p16-hangar`, which has new modelled parts) and merge
+  that branch rather than editing its files here. What only play needs (fewer lines, bolder
+  values at 75-110 px) is done in the bake.
+- A fuller Scout body from above: it should read as large as the round 7 Scout did.
+- **The hull never blinks off.** Spawn protection is a shield shimmer or a pulse that stays
+  above 60%.
+- Damage is local: scorch, a missing plate, a glowing breach, smoke from the struck side.
+  No orange stripes over the whole hull. A ram flashes the struck side white and jolts roll.
+- Scout bank as strong as the Hauler's; its centre engine leads and the outer one flares in
+  a turn.
+- Do not enlarge the desktop view again: it is at 1.64x and shows less of the world.
+
+## The hangar's round 8 livery (2026-12-24)
+
+The hero model is now the ship on all three screens, seen from above at 75-110 px in play.
+Give it large calm planes: one crew colour over most of the top, one second colour in one or
+two big blocks, dark mechanical recesses, no camouflage of small cream patches. A fuller
+Scout body. Two critics of the title and two of the ships lost sets to the same "small panels
+with dark outlines" look, so this helps every screen.
+
+## Rocks after their round 7 (2026-12-24)
+
+Round 7 won 10 of 13 and scored 8, the best yet: whole tiles, clear minerals, instant
+hits. The lead looked at the pictures and agrees with the critic. Round 8, in order:
+
+- **Gold must read as metal, not varnished wood.** Take out the long parallel grain and
+  the plank steps. Broad slabs with a hammered, pitted face; shade stays deep saturated
+  bronze-gold, never brown or mauve; small hard glints that travel over the faces as the
+  rock turns; a cool rim on the dark side. The strongest rival nugget wins on belief with
+  soft dents and bright worn edges: take that, at our contrast.
+- **Gold damage you can name from a still:** dents and torn plates near 70%, open rents
+  with white-hot lips near 40%, slabs gone from the outline and a glowing core near 20%.
+  Whatever leaves the outline stays inside the hit circle: bounds do not change.
+- **Crystal damage by darkening:** calmer healthy highlights, then dark gaps and missing
+  spikes. Added white cracks only read as more glare.
+- **Colossal rocks need a second and third scale:** chipped edges, broken steps, frost and
+  crust variation. The large ice block is a smooth barrel with empty dark sides. Its
+  self-shadow edge is stair-stepped: smooth it.
+- **The hit flash is a hot spot, not a white cut-out facet:** brightest at the contact,
+  falling off across the face, cracks still visible, tinted by the mineral.
+- **Break fire is one rolling body for 0.8 to 1.2 s:** white core, orange, soot, with light
+  on near rocks and hulls. No heap of separate orange clumps turning brown at 0.4 s. It
+  scales with the rock, never whites out the scene, and never covers the local hull.
+- **Incoming rocks stay bright at the screen edge:** keep them out of most of the edge
+  darkening or give them a stronger rim there.
+- The CREW BREAK and CHAIN labels sit off the burst. The HUD owns the words; agree the
+  anchor by changing the point the break reports, not the panel.
+- **Cost:** the joined game (gauntlet/aaa-2-5d-join-r7) may have changed how a rock pixel
+  finds its faces. When it lands on the lead, merge it before timing. More detail must
+  come from the material, not from more passes; nothing extra at phone size.
+- Rocks that burst at the first bolt stay with the gameplay wave. Do not change health.
+
+## Sound after its round 10 (2026-12-24)
+
+Round 10 won 9 and tied 1 of 10 and scored 7.5 (round 9: 6). Balancing worked: every
+short clip now wins. What is left is the long session. Round 11, in order:
+
+1. **Write a score, not a loop.** Today one 32.6 s loop in five layers plays all session,
+   and a firefight measures 0.6 dB above calm cruise. Compose four sections in the
+   repository's own synthesis, 60 to 90 s each with an A and a B phrase, each with its own
+   chords, bass line, tune and drum pattern: explore, work and haul, danger, homecoming
+   near a lit furnace. They share a tempo family and related keys, so that a change on a
+   bar line always works, and one short GeoRoids motif that the title, the homecoming and
+   the rich delivery all quote.
+   - Danger is heard within one bar: new harmony, full drums, a lead line, and 3 to 4 dB
+     more low end and drums than cruise. It lets go as round 9 set (4 to 6 s).
+   - Stingers, breaks and pickups follow the chord of the section that plays. One table of
+     chords per section, read by both the score and the effects.
+   - No section repeats itself exactly for at least three minutes of steady play: alternate
+     phrases, drop layers, vary fills by bar count. No clock or hidden randomness in shared
+     rules; the client's own seeded choice is fine.
+2. **Size and memory are part of the design.** The music is about 6 MB of MP3 today and
+   five decoded stems already cost about 60 MB. Keep decoded music at or under 80 MB on a
+   phone: hold the section that plays and the likely next one, load the rest quietly after
+   the player is in, and free what is far from use. The start of play waits for no music.
+   A failed load is logged as an error and the section that plays keeps playing.
+3. **Mining weight:** the local pilot's own hits get a 60 to 100 Hz thump of 40 to 80 ms
+   that grows as the rock weakens, still 5 to 6 dB under the break.
+4. **Laser and impact get opposite shapes:** a tight, bright, rising or static shot; the
+   falling sweep belongs to impacts only.
+5. **Big events own the top:** collision beeps, thruster bursts and ordinary hits come down
+   3 to 5 dB. The smash clears the score's bass and tow rumble 200 to 400 ms ahead, as the
+   break does, every time.
+6. **Damage bites:** a crunch and shard layer at 1 to 5 kHz in the first 50 ms. A heavy tow
+   sounds heavy: strain follows mass and stretch, and the score steps back under tension.
+7. **Width** on tails, reverb and pads only; transients and sub stay in the centre.
+
+The title's silence before the first tap is the browser's rule. The title piece owns a
+small "tap for sound" cue; you own the composed hit that the first tap plays.
+
+Judge it with one long recording: 4 minutes, one pilot through cruise, mining, a tow, a
+threat and a delivery, with the harness's loudness script. Report level, low end and note
+content per section. Recordings go to --runner arm. The score stays in code (stingers must
+follow its chords); no new Suno or ElevenLabs credits are needed for it.

@@ -226,6 +226,14 @@ export function playHullDamage(remaining: number, now: number): void {
   }
 }
 
+/** A blow spilled `ore` from the hold; voiced like `playHullDamage`, with the figure it throws. */
+export function playCargoSpill(ore: number): void {
+  playCue('cargo-spill', {
+    intensity: Math.min(1, 0.4 + ore / 400),
+    delaySeconds: framePresentationDelay(),
+  });
+}
+
 /**
  * A furnace took a rock at `at` that pays the pilot: the band stops with the swallow's hit, on
  * the frame that draws it, and waits for the payout (`playPayoutLanded`).

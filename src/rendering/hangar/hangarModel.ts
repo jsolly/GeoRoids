@@ -16,6 +16,7 @@ import {
   type ShipModuleId,
 } from '../../../shared/loadout';
 import type { HaulerUtilityId, ShipKitId } from '../../../shared-types';
+import { serviceDrone } from './hero/drone';
 import {
   HAULER_MOUNT,
   HAULER_SCALE,
@@ -33,8 +34,11 @@ import { HERO, HERO_FLOATS, Solid, unit, type Vec3 } from './hero/solid';
 /** The deck the landing gear stands on. */
 export const STAGE_FLOOR_Z = -0.3;
 
-/** `core` is the fixed hull, `gear` its legs and `tool` the Hauler's bay hardware; the rest are loadout mounts. */
-type StageSlot = LoadoutSlot | 'core' | 'gear' | 'tool';
+/**
+ * `core` is the fixed hull, `gear` its legs and `tool` the Hauler's bay hardware; `drone` is the
+ * bay's service drone, which flies its own rounds. The rest are loadout mounts.
+ */
+type StageSlot = LoadoutSlot | 'core' | 'gear' | 'tool' | 'drone';
 /** 1 port, -1 starboard, 0 on the centreline. */
 type StageSide = -1 | 0 | 1;
 
@@ -61,7 +65,7 @@ export interface StagePart {
   readonly seam: Vec3;
   /** Farthest vertex from the anchor. */
   readonly radius: number;
-  /** The seated part's bounding box. */
+  /** The seated part's outermost points: what the camera and the key's shadow must hold. */
   readonly corners: readonly Vec3[];
   readonly glows: readonly PartGlow[];
 }
@@ -130,12 +134,32 @@ function measure(vertices: Float32Array) {
     }
     glows.push({ at, radius: spread });
   }
-  const corners = [min, max].flatMap((x) =>
-    [min, max].flatMap((y) =>
-      [min, max].map((z): Vec3 => [x[0] as number, y[1] as number, z[2] as number])
-    )
-  );
-  return { anchor, radius, corners, glows };
+  return { anchor, radius, corners: extremes(vertices), glows };
+}
+
+/** The farthest point each way, faces, edges and corners of a cube alike. */
+function extremes(vertices: Float32Array): Vec3[] {
+  const points: Vec3[] = [];
+  for (let k = 0; k < 27; k++) {
+    const way: Vec3 = [(k % 3) - 1, (Math.floor(k / 3) % 3) - 1, Math.floor(k / 9) - 1];
+    if (k === 13) {
+      continue;
+    }
+    let best = -Infinity;
+    let at = 0;
+    for (let i = 0; i < vertices.length; i += HERO_FLOATS) {
+      const reach =
+        (vertices[i] as number) * way[0] +
+        (vertices[i + 1] as number) * way[1] +
+        (vertices[i + 2] as number) * way[2];
+      if (reach > best) {
+        best = reach;
+        at = i;
+      }
+    }
+    points.push([vertices[at] as number, vertices[at + 1] as number, vertices[at + 2] as number]);
+  }
+  return points;
 }
 
 const finished = new Map<string, StagePart>();
@@ -173,6 +197,18 @@ function part(
   return made;
 }
 
+/** The loadout mount a part fills, or null for what a refit never moves. */
+export function mountOf(piece: StagePart | undefined): LoadoutSlot | null {
+  const slot = piece?.slot;
+  return slot === undefined ||
+    slot === 'core' ||
+    slot === 'gear' ||
+    slot === 'tool' ||
+    slot === 'drone'
+    ? null
+    : slot;
+}
+
 const FIXED: Mount = { at: [0, 0, 0], axis: [0, 0, 1], travel: 0 };
 const PAIR = [1, -1] as const;
 
@@ -201,7 +237,7 @@ function scoutParts(loadout: ShipLoadout): StagePart[] {
       'engine',
       0,
       loadout.engine,
-      { at: mainEngine, axis: [-1, 0, 0.12], travel: 0.4 },
+      { at: mainEngine, axis: [-1, 0, -0.06], travel: 0.42 },
       17,
       (s) => s.within({ at: mainEngine }, () => engine(s, loadout.engine))
     )
@@ -213,7 +249,7 @@ function scoutParts(loadout: ShipLoadout): StagePart[] {
         'engine',
         side,
         loadout.engine,
-        { at: [pod[0], pod[1] - 0.077, pod[2]], axis: [-0.5, 0.34, 0.85], travel: 0.46 },
+        { at: [pod[0], pod[1] - 0.077, pod[2]], axis: [0.02, 0.62, 0.9], travel: 0.5 },
         19,
         (s) => s.within({ at: pod }, () => nacelle(s, loadout.engine))
       )
@@ -226,7 +262,7 @@ function scoutParts(loadout: ShipLoadout): StagePart[] {
         'laser',
         side,
         loadout.laser,
-        { at: gun, axis: [0.5, 0.75, 0.75], travel: 0.4 },
+        { at: gun, axis: [0.62, 0.62, 0.62], travel: 0.4 },
         23,
         (s) => s.within({ at: gun }, () => laser(s, loadout.laser))
       )
@@ -356,6 +392,11 @@ function display(
   return { parts: [made], whole: made.alone };
 }
 
+/** The bay's drone, built round its own origin: the stage flies it. */
+export function buildDrone(): StagePart {
+  return part('drone', 'drone', 0, null, FIXED, 53, serviceDrone);
+}
+
 /** One module alone, turned to its telling side: the compare cards' renders. */
 export function buildModuleModel(
   kitId: ShipKitId,
@@ -390,7 +431,7 @@ function isHeroItem(model: HangarItemModel): model is ItemHeroId {
 export function buildItemModel(model: HangarItemModel): HangarModel {
   if (isHeroItem(model)) {
     const satellite = model.startsWith('eo-');
-    return display(model, 0.8, satellite ? 0.34 : 0, satellite ? 150 : 0, ITEM_BUILDERS[model]);
+    return display(model, 0.8, satellite ? 0.3 : 0, satellite ? 4 : 0, ITEM_BUILDERS[model]);
   }
   const utility = model.slice('tool-'.length) as HaulerUtilityId;
   return display(model, 0.8, 0.02, 0, (s) => haulerTool(s, utility));

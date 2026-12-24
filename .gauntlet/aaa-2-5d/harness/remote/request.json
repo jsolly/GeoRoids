@@ -1,57 +1,35 @@
 {
-  "kind": "run",
+  "kind": "play",
   "jobs": [
     {
-      "id": "command-1x60",
-      "case": "1x60",
-      "runner": "ubuntu-24.04",
-      "minutes": 25
-    },
-    {
-      "id": "command-61x60",
-      "case": "61x60",
-      "runner": "ubuntu-24.04",
-      "minutes": 25
-    },
-    {
-      "id": "command-121x60",
-      "case": "121x60",
-      "runner": "ubuntu-24.04",
-      "minutes": 25
-    },
-    {
-      "id": "command-181x60",
-      "case": "181x60",
-      "runner": "ubuntu-24.04",
-      "minutes": 25
-    },
-    {
-      "id": "command-241x60",
-      "case": "241x60",
-      "runner": "ubuntu-24.04",
-      "minutes": 25
-    },
-    {
-      "id": "command-301x60",
-      "case": "301x60",
-      "runner": "ubuntu-24.04",
-      "minutes": 25
-    },
-    {
-      "id": "command-361x60",
-      "case": "361x60",
-      "runner": "ubuntu-24.04",
-      "minutes": 25
-    },
-    {
-      "id": "command-421x60",
-      "case": "421x60",
-      "runner": "ubuntu-24.04",
-      "minutes": 25
+      "id": "play",
+      "runner": "macos-15",
+      "minutes": 15
     }
   ],
-  "collect": "results",
-  "command": "mkdir -p results; FUZZ=${REMOTE_CASE/x/:} TEST_SUITE=server npx vitest run --config config/testing/vitest.ts zz-fuzz > all.log 2>&1; grep -E \"^FUZZ|×|Error|Tests |envelope|contour_reject|[Rr]eject\" all.log > results/f.txt; true",
-  "askedAt": 1798123712674,
-  "target": "d888490b178735fd814f2098bd10c253cb5e27b8 with uncommitted edits"
+  "port": 4500,
+  "stackArgs": [],
+  "command": "'node' 'hangar.mjs' 'phone'",
+  "askedAt": 1798123856472,
+  "scratch": {
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/critic-p16r7/play",
+    "folders": [
+      "/tmp/claude-0/s/855914813762/scratchpad/critic-p16r7/play"
+    ],
+    "links": [
+      [
+        "/home/user/wt-p16-hangar",
+        "."
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ]
+    ]
+  },
+  "target": "d291f9a5171aa7f038907aad3f8f00b1659f53fb"
 }

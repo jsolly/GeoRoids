@@ -1,15 +1,35 @@
 {
-  "kind": "run",
+  "kind": "play",
   "jobs": [
     {
-      "id": "command",
+      "id": "play",
       "runner": "macos-15",
-      "minutes": 45
+      "minutes": 60
     }
   ],
-  "collect": "times",
-  "command": "node \"$HARNESS_DIR/prof.mjs\" times \"$PWD\" \"$BESIDE_DIR\" 4 gpu-desktop",
-  "askedAt": 1798128011763,
-  "target": "9a1a2ed164455afd5ab49f11c765234ca446ccf9",
-  "beside": "eda8dead725e024bc7f20f5044195b362bb36932"
+  "port": 4470,
+  "stackArgs": [],
+  "command": "'bash' 'all.sh' 'desktop:title-screen,fly-turns,mine-damage,contour-lock,hud-busy,hud-haul,hangar:canvas'",
+  "askedAt": 1798128040649,
+  "scratch": {
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/join-r7-play/play",
+    "folders": [
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r7-play/play"
+    ],
+    "links": [
+      [
+        "/home/user/wt-join-r5",
+        "."
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ]
+    ]
+  },
+  "target": "9a1a2ed164455afd5ab49f11c765234ca446ccf9"
 }

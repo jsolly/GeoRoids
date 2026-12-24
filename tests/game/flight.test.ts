@@ -5,6 +5,7 @@ import { it as test } from '../helpers/fixtures';
 import {
   drawnFlight,
   headingSteps,
+  hudCalls,
   joinAs,
   latestFlownTick,
   openGame,
@@ -14,8 +15,10 @@ import {
 
 /** Half a second of flight. */
 const HALF_SECOND = 30;
-/** Frames for the action bar to show what the ship did. */
-const SHOWN_FRAMES = 6;
+/** Frames in which a line pulls a hull it has just caught onto itself. */
+const DRAWN_IN_FRAMES = 20;
+/** The most the line turns between two reports, in radians. */
+const LINE_BEND = 0.05;
 /** Longer than a cruising pilot takes to come within reach of a contour line from this start. */
 const NEXT_LINE_FRAMES = 600;
 /** Two thirds of a second without a repaint: a busy machine, or a long screenshot. */
@@ -139,7 +142,7 @@ test('A pilot whose page hangs for three seconds flies on in step with the world
   }
 });
 
-test('A desktop pilot can see on the action bar when a contour is in reach, catch it with Shift and let it go again', async ({
+test('A desktop pilot sees on the action bar when a contour is in reach, catches it with Shift with their nose down the line at once, and lets it go again', async ({
   game,
   browser,
 }) => {
@@ -161,12 +164,22 @@ test('A desktop pilot can see on the action bar when a contour is in reach, catc
     }
     expect(await shown()).toEqual({ reads: 'CONTOUR LOCKSHIFT', ready: true, held: false });
 
+    // The button turns on the frame that catches the line.
     await frames.act(() => pilot.page.keyboard.press('Shift'));
-    await frames.play(SHOWN_FRAMES);
+    await frames.play(1);
     expect(await shown()).toEqual({ reads: 'RELEASE LOCKSHIFT', ready: true, held: true });
 
+    // The line draws the hull in from the side, but the nose already points along it: from the
+    // first frame on it turns only as the line does.
+    const caughtAt = (await reportedHeadings(pilot.page)).length - 1;
+    await frames.play(DRAWN_IN_FRAMES);
+    // The first step is the turn onto the line itself.
+    const [, ...steps] = headingSteps((await reportedHeadings(pilot.page)).slice(caughtAt));
+    expect(steps.length).toBeGreaterThan(0);
+    expect(Math.max(...steps.map(Math.abs))).toBeLessThan(LINE_BEND);
+
     await frames.act(() => pilot.page.keyboard.press('Shift'));
-    await frames.play(SHOWN_FRAMES);
+    await frames.play(1);
     expect((await shown()).held).toBe(false);
     expect(pilot.errors).toEqual([]);
   } finally {
@@ -234,6 +247,58 @@ test('A pilot on a phone nosing into a boulder reads that Contour Lock waits for
     await tapPad();
     await frames.play(RIDE_FRAMES);
     expect(await pad.getAttribute('aria-label')).toBe('RELEASE LOCK');
+    expect(pilot.errors).toEqual([]);
+  } finally {
+    await pilot.context.close();
+  }
+});
+
+/** A Scout's full hold: as much ore as the hardest blow knocks out. */
+const FULL_HOLD = 500;
+/**
+ * Level floor far from the Town Square and everything built there: a slope speeds a ship up and eases
+ * it off again before it lands, and would leave what the blow takes hanging on where it lands.
+ */
+const FAR_FLOOR = { x: -8_150, y: 8_950 };
+/** Room for a ship to come up to speed and for the HUD to call the boulder well before it lands. */
+const RUN_UP = 320;
+/** More than that run takes from a standstill. */
+const RUN_FRAMES = 200;
+
+test('A pilot with a full hold is warned how much ore the boulder ahead would cost them, and told what it took when they hit it', async ({
+  game,
+  browser,
+}) => {
+  const pilot = await openGame(browser, game, 'half-desktop', 43);
+  const frames = new Frames([pilot.page], game);
+  try {
+    await frames.act(() => joinAs(pilot.page, 'Hana'));
+    const id = await pilot.seen.pilotId();
+    game.place(id, FAR_FLOOR);
+    game.leaveBouldersAt({ x: FAR_FLOOR.x + RUN_UP, y: FAR_FLOOR.y });
+    game.load(id, FULL_HOLD);
+
+    // They have not turned since they joined, so they fly due east, straight at the boulder.
+    let warned = '';
+    let lost = '';
+    await frames.until(
+      async () => {
+        const { incoming, loss } = await hudCalls(pilot.page);
+        warned = incoming || warned;
+        lost = loss;
+        return loss !== '';
+      },
+      'the HUD says what the boulder took',
+      RUN_FRAMES
+    );
+    const spilled = FULL_HOLD - game.hold(id);
+    expect(spilled).toBeGreaterThan(0);
+    expect(warned).toBe(`Collision course from the east, ${spilled} ore at risk`);
+    expect(lost).toBe(`Lost ${spilled} ore`);
+
+    // The hold paid for the whole blow: the hull is as sound as it was.
+    await pilot.seen.refresh();
+    expect(pilot.seen.poses.get(id)?.hull).toBe(1);
     expect(pilot.errors).toEqual([]);
   } finally {
     await pilot.context.close();

@@ -2,44 +2,68 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-rubble-1",
-      "case": "rubble-1",
+      "id": "command-universe-map",
+      "case": "universe-map",
       "runner": "ubuntu-24.04",
-      "minutes": 25
+      "minutes": 40
     },
     {
-      "id": "command-rubble-2",
-      "case": "rubble-2",
+      "id": "command-tools",
+      "case": "tools",
       "runner": "ubuntu-24.04",
-      "minutes": 25
+      "minutes": 40
     },
     {
-      "id": "command-metal-3",
-      "case": "metal-3",
+      "id": "command-multiplayer",
+      "case": "multiplayer",
       "runner": "ubuntu-24.04",
-      "minutes": 25
+      "minutes": 40
     },
     {
-      "id": "command-metal-4",
-      "case": "metal-4",
+      "id": "command-joining",
+      "case": "joining",
       "runner": "ubuntu-24.04",
-      "minutes": 25
+      "minutes": 40
     },
     {
-      "id": "command-mix-5",
-      "case": "mix-5",
+      "id": "command-hangar",
+      "case": "hangar",
       "runner": "ubuntu-24.04",
-      "minutes": 25
+      "minutes": 40
     },
     {
-      "id": "command-mix-6",
-      "case": "mix-6",
+      "id": "command-flight",
+      "case": "flight",
       "runner": "ubuntu-24.04",
-      "minutes": 25
+      "minutes": 40
+    },
+    {
+      "id": "command-wiki",
+      "case": "wiki",
+      "runner": "ubuntu-24.04",
+      "minutes": 40
+    },
+    {
+      "id": "command-server-1",
+      "case": "server-1",
+      "runner": "ubuntu-24.04",
+      "minutes": 40
+    },
+    {
+      "id": "command-server-2",
+      "case": "server-2",
+      "runner": "ubuntu-24.04",
+      "minutes": 40
+    },
+    {
+      "id": "command-server-3",
+      "case": "server-3",
+      "runner": "ubuntu-24.04",
+      "minutes": 40
     }
   ],
   "collect": "results",
-  "command": "mkdir -p results; m=${REMOTE_CASE%-*}; b=$((${REMOTE_CASE#*-}*10000)); case $m in rubble) n=16;; mix) n=20;; *) n=18;; esac; for k in 0 1 2 3; do (OUT=$PWD/results/fz$k.txt TEST_SUITE=server MAT=$m N=$n FIRE=$((k%2)) TOW=$((k/2)) LONG=0.001 FRAMES=700 FROM=$((b+k*1000)) TO=$((b+k*1000+120)) npx vitest run --config config/testing/vitest.ts tests/server/f4f-probe.test.ts > results/log$k.txt 2>&1; grep motion_command results/log$k.txt | head -200 > results/rej$k.txt; tail -8 results/log$k.txt > results/tail$k.txt; rm results/log$k.txt) & done; wait; true",
-  "askedAt": 1798088812888,
-  "target": "5cbb1413594912542c47ea130734077104f4ae1c with uncommitted edits"
+  "command": "mkdir -p results\nrun=\"npx vitest run --config config/testing/vitest.ts --reporter=default --reporter=json --outputFile.json=results/results.json\"\ncase $REMOTE_CASE in\n  server-*) export TEST_SUITE=server; $run --shard=${REMOTE_CASE#server-}/3 ;;\n  wiki) export TEST_SUITE=e2e; npm run build && $run tests/wiki ;;\n  *) export TEST_SUITE=e2e; npm run build && $run tests/game/$REMOTE_CASE.test.ts ;;\nesac",
+  "askedAt": 1798088897381,
+  "target": "0031daab9c77ee9aada9659405d965d662ca92b4"
 }

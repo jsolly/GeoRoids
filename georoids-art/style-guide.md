@@ -163,7 +163,8 @@ a spiked cluster, and four crystals side by side have four different outlines.
 A rock rolls about an axis that leans far over from the viewer, as far as the
 server has turned it, so every pilot sees the same face: facets rise over one edge,
 cross the key light, flare and sink behind the other. It never turns in the plane
-like a coin.
+like a coin, and `ROID.SPIN_MIN` keeps even the heaviest from showing one face for
+long.
 
 A rock is one solid mass full of light, never an embossed plate. Its key side
 (upper left) carries a wide hot rim and bright planes; light falls across the body

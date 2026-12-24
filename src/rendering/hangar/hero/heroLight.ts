@@ -275,9 +275,13 @@ export const HERO_LIGHT = {
   /** Sheet metal is never quite flat: how far, and how often, a surface wanders. */
   warp: 0.016,
   warpScale: 9,
-  /** Foil is crumpled over its blanket: how far it leans, and how fine the creases are. */
-  crumple: 0.62,
-  crumpleScale: 19,
+  /** Foil is creased into small flats: how far each leans, how it bows, and how many to a unit. */
+  crumple: 0.6,
+  crumpleBow: 0.42,
+  crumpleScale: 17,
+  /** Finer creases break the big ones up: how far those lean, and how many to one big flat. */
+  crinkle: 0.4,
+  crinkleScale: 2.7,
   /** Width of one tow of carbon twill. */
   weave: 0.0065,
   /** Dirt settles where air and hands do not reach: how dark, in a corner shut in on all sides. */
@@ -432,6 +436,32 @@ export function valueNoise(x: number, y: number, z: number): number {
   const c = hash3(ix, iy, iz + 1) * (1 - ux) + hash3(ix + 1, iy, iz + 1) * ux;
   const d = hash3(ix, iy + 1, iz + 1) * (1 - ux) + hash3(ix + 1, iy + 1, iz + 1) * ux;
   return (a * (1 - uy) + b * uy) * (1 - uz) + (c * (1 - uy) + d * uy) * uz;
+}
+
+/** Which jittered cell of creased foil a point is in, and how far it sits from that cell's middle. */
+function foilFlat(q: Vec3): { cell: Rgb; off: Rgb } {
+  const cell: Rgb = [0, 0, 0];
+  const off: Rgb = [0, 0, 0];
+  let nearest = Infinity;
+  for (let corner = 0; corner < 8; corner++) {
+    const x = Math.floor(q[0] - 0.5) + (corner & 1);
+    const y = Math.floor(q[1] - 0.5) + ((corner >> 1) & 1);
+    const z = Math.floor(q[2] - 0.5) + (corner >> 2);
+    const dx = q[0] - x - 0.15 - 0.7 * hash3(x, y, z);
+    const dy = q[1] - y - 0.15 - 0.7 * hash3(x + 5, y, z);
+    const dz = q[2] - z - 0.15 - 0.7 * hash3(x, y + 5, z);
+    const reach = dx * dx + dy * dy + dz * dz;
+    if (reach < nearest) {
+      nearest = reach;
+      cell[0] = x;
+      cell[1] = y;
+      cell[2] = z;
+      off[0] = dx;
+      off[1] = dy;
+      off[2] = dz;
+    }
+  }
+  return { cell, off };
 }
 
 /** Ragged at two scales: what a flake, a scrape and a dirt line all follow. */
@@ -960,11 +990,21 @@ export function shadeHero(
     );
   }
   if (s.material === HERO.foil) {
-    // Creases are straight: the noise is folded, so each patch is a small flat turned its own way.
+    // The creases run aslant and stretch along their run, so no face of a box shows a tiling.
+    const q: Rgb = [
+      (p[0] * 0.62 + p[1] * 0.41 - p[2] * 0.3) * L.crumpleScale,
+      (p[1] * 1.12 - p[0] * 0.55 + p[2] * 0.37) * L.crumpleScale,
+      (p[2] * 1.05 + p[0] * 0.33 - p[1] * 0.48) * L.crumpleScale,
+    ];
+    const flat = foilFlat(q);
+    const fine = foilFlat([q[0] * L.crinkleScale, q[1] * L.crinkleScale, q[2] * L.crinkleScale]);
     for (const axis of C) {
-      const at = L.crumpleScale;
-      const fold = valueNoise(p[0] * at + axis * 31, p[1] * at, p[2] * at + axis * 17) - 0.5;
-      lean(axis, (Math.abs(fold) * 4 - 0.5) * L.crumple);
+      const turned = hash3(flat.cell[0] + axis * 31, flat.cell[1] + 7, flat.cell[2] + axis * 17);
+      const creased = hash3(fine.cell[0] + axis * 31, fine.cell[1] + 7, fine.cell[2] + axis * 17);
+      lean(
+        axis,
+        (turned - 0.5) * L.crumple + flat.off[axis] * L.crumpleBow + (creased - 0.5) * L.crinkle
+      );
     }
   }
   // Hard edges are rounded: the normal swings out over them, unless the model's own bevel does it.
@@ -978,8 +1018,10 @@ export function shadeHero(
     1,
     Math.max(0.02, rough + (dirt - 0.42) * L.roughen * (s.material === HERO.glass ? 0.1 : 1))
   );
-  const soot =
-    smooth(L.sootFrom, L.sootFull, p[0]) * smooth(0.2, 0.62, dirt + 0.12) * (painted ? 1 : 0.5);
+  // Only a ship's own parts are sooted, not the bay that stands past its tail.
+  const soot = sculpted
+    ? smooth(L.sootFrom, L.sootFull, p[0]) * smooth(0.2, 0.62, dirt + 0.12) * (painted ? 1 : 0.5)
+    : 0;
   shadeDown *= 1 - L.soot * soot;
   coat *= 1 - 0.85 * soot;
   rough += (0.8 - rough) * soot * 0.5;
@@ -1186,6 +1228,30 @@ float valueNoise(vec3 p) {
         mix(hash3(i + ivec3(0, 1, 0)), hash3(i + ivec3(1, 1, 0)), u.x), u.y),
     mix(mix(hash3(i + ivec3(0, 0, 1)), hash3(i + ivec3(1, 0, 1)), u.x),
         mix(hash3(i + ivec3(0, 1, 1)), hash3(i + ivec3(1, 1, 1)), u.x), u.y), u.z);
+}
+ivec3 foilFlat(vec3 q, out vec3 off) {
+  ivec3 first = ivec3(floor(q - 0.5));
+  ivec3 cell = first;
+  float nearest = 1e9;
+  off = vec3(0.0);
+  for (int corner = 0; corner < 8; corner++) {
+    ivec3 at = first + ivec3(corner & 1, (corner >> 1) & 1, corner >> 2);
+    vec3 d = q - vec3(at) - 0.15
+      - 0.7 * vec3(hash3(at), hash3(at + ivec3(5, 0, 0)), hash3(at + ivec3(0, 5, 0)));
+    float reach = dot(d, d);
+    if (reach < nearest) {
+      nearest = reach;
+      cell = at;
+      off = d;
+    }
+  }
+  return cell;
+}
+vec3 foilTurn(ivec3 cell) {
+  return vec3(
+    hash3(cell + ivec3(0, 7, 0)),
+    hash3(cell + ivec3(31, 7, 17)),
+    hash3(cell + ivec3(62, 7, 34))) - 0.5;
 }
 vec3 bay(vec3 r, float rough) {
   float h = r.z * (4.2 - 2.6 * rough);
@@ -1430,17 +1496,21 @@ vec3 shadeHero(int material, float toneIn, float edge, vec3 p, vec3 n, vec3 inwa
       + (valueNoise(p * ${g(L.warpScale)} + vec3(90.0, 0.0, 0.0)) - 0.5) * wander * along_(vec3(0.0, 0.0, 1.0), n);
   }
   if (material == ${HERO.foil}) {
-    vec3 fold = vec3(
-      valueNoise(p * ${g(L.crumpleScale)}),
-      valueNoise(p * ${g(L.crumpleScale)} + vec3(31.0, 0.0, 17.0)),
-      valueNoise(p * ${g(L.crumpleScale)} + vec3(62.0, 0.0, 34.0))) - 0.5;
-    vec3 crease = (abs(fold) * 4.0 - 0.5) * ${g(L.crumple)};
+    vec3 q = vec3(
+      dot(p, vec3(0.62, 0.41, -0.3)),
+      dot(p, vec3(-0.55, 1.12, 0.37)),
+      dot(p, vec3(0.33, -0.48, 1.05))) * ${g(L.crumpleScale)};
+    vec3 off;
+    vec3 fineOff;
+    vec3 turned = foilTurn(foilFlat(q, off));
+    vec3 creased = foilTurn(foilFlat(q * ${g(L.crinkleScale)}, fineOff));
+    vec3 crease = turned * ${g(L.crumple)} + off * ${g(L.crumpleBow)} + creased * ${g(L.crinkle)};
     relief += crease - n * dot(crease, n);
   }
   float roundOver = ${g(L.bevel)} + pixel * 0.7;
   float swing = !sculpted && edge < roundOver ? pow(1.0 - edge / roundOver, 1.5) * ${g(L.bevelLean)} : 0.0;
   relief = normalize(relief - inward * swing);
-  float soot = (1.0 - smoothstep(${g(L.sootFull)}, ${g(L.sootFrom)}, p.x)) * smoothstep(0.2, 0.62, dirt + 0.12)
+  float soot = !sculpted ? 0.0 : (1.0 - smoothstep(${g(L.sootFull)}, ${g(L.sootFrom)}, p.x)) * smoothstep(0.2, 0.62, dirt + 0.12)
     * (painted ? 1.0 : 0.5);
   down *= 1.0 - ${g(L.soot)} * soot;
   coat *= 1.0 - 0.85 * soot;

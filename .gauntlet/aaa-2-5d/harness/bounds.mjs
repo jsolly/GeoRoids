@@ -313,16 +313,43 @@ const NEEDED = new Map([
 async function flight(pilot, seconds, outDir) {
   const poses = [];
   const missing = () =>
-    [...NEEDED].filter(([kind, n]) => poses.filter((pose) => pose.kind === kind).length < n);
+    [...NEEDED]
+      .filter(([kind, n]) => poses.filter((pose) => pose.kind === kind).length < n)
+      .map(([kind]) => kind);
   const deadline = Date.now() + seconds * 1000;
-  const steer = async (heading) => {
-    const state = await pilot.state(0);
-    await pilot.steerToward(state, {
-      x: state.ship.x + Math.cos(heading) * 200,
-      y: state.ship.y + Math.sin(heading) * 200,
-    });
+  // Steered again and again, because the hull moves on the screen under a finger that rests.
+  const fly = async (headingFrom, ms) => {
+    const until = Date.now() + ms;
+    do {
+      const state = await pilot.state(0);
+      const heading = headingFrom(-state.ship.angle);
+      await pilot.steerToward(state, {
+        x: state.ship.x + Math.cos(heading) * 200,
+        y: state.ship.y + Math.sin(heading) * 200,
+      });
+      await sleep(50);
+    } while (Date.now() < until);
   };
-  const take = async () => {
+  for (let turn = 0; missing().length > 0; turn++) {
+    if (Date.now() > deadline) {
+      const seen = poses.map(
+        ({ heading, bank }) => `${Math.round(heading / DEGREE)}/${Math.round(bank / DEGREE)}`
+      );
+      throw new Error(
+        `After ${seconds} s these poses were never seen: ${missing().join(', ')}; ` +
+          `heading/bank in degrees of the ${poses.length} that were: ${seen.join(' ')}`
+      );
+    }
+    const kinds = missing();
+    const kind = kinds[turn % kinds.length];
+    if (kind.startsWith('level-')) {
+      const heading = Number(kind.slice('level-'.length)) * DEGREE;
+      await fly(() => heading, 900);
+    } else {
+      // Keep the pointer a third of a turn ahead of the nose, so the hull stays in its bank.
+      const side = kind === 'right' ? 1 : -1;
+      await fly((heading) => heading + side * 120 * DEGREE, 300);
+    }
     const pose = await pilot.page.evaluate(() => window.__bounds.take());
     if (pose.unread) {
       const path = join(outDir, 'unread.png');
@@ -330,26 +357,6 @@ async function flight(pilot, seconds, outDir) {
       throw new Error(`${pose.unread}; see ${path}`);
     }
     poses.push({ ...pose, kind: poseKind(pose) });
-    return pose;
-  };
-  while (missing().length > 0) {
-    if (Date.now() > deadline) {
-      const list = missing().map(([kind]) => kind);
-      throw new Error(`After ${seconds} s these poses were never seen: ${list.join(', ')}`);
-    }
-    const [kind] = missing()[0];
-    if (kind.startsWith('level-')) {
-      const heading = Number(kind.slice('level-'.length)) * DEGREE;
-      await steer(heading);
-      await sleep(700);
-      await take();
-    } else {
-      // Keep the pointer a third of a turn ahead of the nose, so the hull stays in its bank.
-      const side = kind === 'right' ? 1 : -1;
-      const { ship } = await pilot.state(0);
-      await steer(-ship.angle + side * 120 * DEGREE);
-      await take();
-    }
   }
   return poses;
 }

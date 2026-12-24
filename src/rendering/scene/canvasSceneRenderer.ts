@@ -10,6 +10,7 @@ import { burstLightOn } from './burstLights';
 import { CanvasRocks } from './canvasRocks';
 import { colorStyle, lineLight, type SceneCanvasContext } from './canvasStyle';
 import {
+  blockedLight,
   CONTOUR_INK,
   CONTOUR_LOCK_LOOK,
   type ContourInkStyle,
@@ -27,6 +28,7 @@ import {
   lockedInk,
   type ReliefNormal,
   type ReliefSample,
+  railDanger,
   railLight,
   reliefAt,
   reliefNormal,
@@ -124,6 +126,7 @@ const SURGE_GROUND = FLOOR_SURGE.ground + FLOOR_SURGE.relief * 0.1;
 const HEADLIGHT_POINTS = 96;
 const beamSample = { light: 0, shade: 0 };
 const surgeLight: Rgb = [0, 0, 0];
+const railColor: Rgb = [0, 0, 0];
 
 /** The surge's brightest light at a world point, from its wide swells. */
 function surgeLightAt(frame: SceneFrame, x: number, y: number, out: Rgb): number {
@@ -547,13 +550,19 @@ export class CanvasSceneRenderer {
     contourInk(target.index, ink);
     let run: (typeof target.segments)[number][] = [];
     let runLight = 0;
+    let runDanger = 0;
     const strokeRun = () => {
       const first = run[0];
       if (first === undefined) {
         return;
       }
       const lock = runLight / LOCK_STEPS;
-      lockedInk(ink, lock, focus.color, lit);
+      const danger = runDanger / LOCK_STEPS;
+      for (let c = 0; c < 3; c++) {
+        const own = focus.color[c] as number;
+        railColor[c] = own + ((CONTOUR_LOCK_LOOK.block.color[c] as number) - own) * danger;
+      }
+      lockedInk(ink, lock, railColor, lit);
       const [r, g, b] = lit.color;
       const glowGain = 1 + (CONTOUR_LOCK_LOOK.glowGain - 1) * Math.min(1, lock);
       ctx.beginPath();
@@ -570,22 +579,24 @@ export class CanvasSceneRenderer {
       run = [];
     };
     for (const segment of target.segments) {
-      const { along } = segment;
-      const light =
-        segment.rail === focus.rail
-          ? Math.round(
-              railLight(
-                focus,
-                along + Math.hypot(segment.bx - segment.ax, segment.by - segment.ay) / 2
-              ) * LOCK_STEPS
-            )
-          : 0;
+      const middle =
+        segment.along + Math.hypot(segment.bx - segment.ax, segment.by - segment.ay) / 2;
+      const ridden = segment.rail === focus.rail;
+      const warned = ridden ? railDanger(focus, middle) : 0;
+      const danger = Math.round(warned * LOCK_STEPS);
+      const light = ridden
+        ? Math.round(blockedLight(focus, middle, warned, railLight(focus, middle)) * LOCK_STEPS)
+        : 0;
       const last = run.at(-1);
-      if (last !== undefined && (light !== runLight || last.bx !== segment.ax)) {
+      if (
+        last !== undefined &&
+        (light !== runLight || danger !== runDanger || last.bx !== segment.ax)
+      ) {
         strokeRun();
       }
       if (light > 0) {
         runLight = light;
+        runDanger = danger;
         run.push(segment);
       }
     }

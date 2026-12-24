@@ -141,6 +141,7 @@ uniform vec4 u_focus;      // along, loop, way, strength
 uniform vec4 u_reach;      // ahead, behind, how far it is dark from the ship, light kept there
 uniform vec4 u_pulse;      // engage pulse reach, strength; the ride's comets: how far run, strength
 uniform vec3 u_focusColor;
+uniform float u_blocked;   // how far ahead along the rail a rock stands (0: clear)
 uniform float u_floorLit;  // 1: contour ink, lit by the floor lights
 uniform sampler2D u_floor;
 uniform vec4 u_floorMap;   // relief origin x, y, samples per world unit, 1 / samples per side (0: none)
@@ -176,10 +177,12 @@ void main() {
   float glowGain = 1.0;
   if (v_focused > 0.5) {
     // The lock look is sized in CSS pixels, like the contour ink it lights.
-    float lock = railLight(v_rail + clamp(v_local.x, 0.0, v_length), u_focus, u_reach, u_pulse);
+    float at = v_rail + clamp(v_local.x, 0.0, v_length);
+    vec3 focusColor = u_focusColor;
+    float lock = railBlocked(at, u_focus, u_blocked, railLight(at, u_focus, u_reach, u_pulse), focusColor);
     float cssHalf = halfWidth / u_widthScale;
     float cssGlow = glowRadius / u_widthScale;
-    glowGain = lockedInk(lock, u_focusColor, color, alpha, cssHalf, cssGlow);
+    glowGain = lockedInk(lock, focusColor, color, alpha, cssHalf, cssGlow);
     halfWidth = cssHalf * u_widthScale;
     glowRadius = cssGlow * u_widthScale;
   }

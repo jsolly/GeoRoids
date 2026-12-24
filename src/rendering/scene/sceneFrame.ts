@@ -149,6 +149,7 @@ export class SceneFrame {
     pulseStrength: 0,
     flowAt: 0,
     flowStrength: 0,
+    blocked: 0,
   };
   droppedMeshes = 0;
   droppedRocks = 0;
@@ -193,6 +194,7 @@ export class SceneFrame {
     this.contourFocus.strength = 0;
     this.contourFocus.pulseStrength = 0;
     this.contourFocus.flowStrength = 0;
+    this.contourFocus.blocked = 0;
     this.particles.retire(time);
   }
 

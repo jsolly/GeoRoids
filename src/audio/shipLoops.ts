@@ -418,10 +418,10 @@ function updateContourHum(speed: number | null, turn: number): void {
   }
   const bend = Math.min(1, turn);
   const charge = Math.min(1, (performance.now() - humSince) / HUM_CHARGE_MS);
-  const level = 0.09 + (0.08 + 0.06 * charge + 0.05 * bend) * speed ** 2;
+  const level = 0.14 + (0.18 + 0.1 * charge + 0.1 * bend) * speed ** 2;
   if (differs(level, humLevel)) {
-    const rate = 0.7 + 0.42 * speed + 0.08 * charge + 0.14 * bend;
-    hum.set(level, rate, 1400 + (4600 + 4000 * charge) * speed ** 2, 0.1);
+    const rate = 0.7 + 0.5 * speed + 0.1 * charge + 0.24 * bend;
+    hum.set(level, rate, 2200 + (6200 + 4600 * charge) * speed ** 2, 0.1);
     humLevel = level;
   }
 }

@@ -26,7 +26,7 @@ export type ScoreChord = (typeof SCORE_CHORD_SET)[number];
 export const SCORE_PROGRESSION: readonly ScoreChord[] = ['Am', 'F', 'C', 'G', 'Am', 'F', 'Dm', 'G'];
 export const SCORE_BARS_PER_CHORD = 2;
 /** Seconds of swell before the Enter Universe stinger lands on its downbeat. */
-export const LAUNCH_SWELL_SECONDS = 0.9;
+export const LAUNCH_SWELL_SECONDS = 1.2;
 /** Seconds the pad holds the ship after the ignition while its engines swell, before it tears away. */
 export const LAUNCH_HOLD_SECONDS = 0.45;
 /** The breath held before it lands: the spool and the riser cut out, so the ignition hits silence. */

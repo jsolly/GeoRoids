@@ -17,15 +17,15 @@ media:
 
 ## Field and materials
 
-Rocks gather in rich fields separated by quiet voids, and they come in every size, speed, and spin. Each material has its own look: glassy blue ice, shiny gold metal, rough matte orange rubble, and violet crystal that glows from inside. Near pilots they collide: rocks bounce off each other, heavy metal shoves light ice aside, and a glancing knock sets both spinning. Ice breaks easily, metal takes repeated hits, and larger rubble fragments into smaller pieces. Harvested deposits slowly regrow out of sight, so a mined field fills back in.
+Rocks gather in rich fields separated by quiet voids, and they come in every size, speed, and spin. Each material has its own shape and look: six-sided slabs of cracked blue ice, stepped gold metal blocks that catch the light as they turn, lumps of pitted orange rubble with embers in the joints, and spiky stars of violet crystal lit from inside. Near pilots they collide: rocks bounce off each other, heavy metal shoves light ice aside, and a glancing knock sets both spinning. Ice breaks easily, metal takes repeated hits, and larger rubble fragments into smaller pieces. Harvested deposits slowly regrow out of sight, so a mined field fills back in.
 
 ## Mining and score
 
-Ordinary ice and crystal rocks break on the first laser hit, whatever their size; metal takes repeated hits, larger rubble fragments, and colossal deposits need sustained mining. Each hit burns a white-hot spot where it landed, throws sparks and chips, and knocks the rock into a wobble; every hit a deposit survives spreads glowing cracks out from where you struck it, so you can watch it weaken. A broken rock bursts into tumbling shards, sparks and dust of its own mineral and leaves points and a glowing shard in its color to collect and haul home. Delivery contributors share banked furnace rewards.
+Ordinary ice and crystal rocks break on the first laser hit, whatever their size; metal takes repeated hits, larger rubble fragments, and colossal deposits need sustained mining. Each hit burns a white-hot spot where it landed, throws sparks and chips, and knocks the rock into a wobble; bigger rocks throw more. You can watch a deposit weaken from where you struck it: ice crazes white, metal dents and tears, crystal loses its points, rubble splits and glows hotter, and all of them lose whole chunks. Bolts and tools land at a rock's edge, the same circle your hull bumps. A broken rock blows apart in a flash and a shockwave, throws shards that bounce off the rocks around it, and leaves points and a glowing shard in its color to collect and haul home. Delivery contributors share banked furnace rewards.
 
 ## Break fragments
 
-A big rock breaks into a few tumbling fragments that keep its drift and spin, fly apart, and bounce off rocks and hulls before fading out after about three seconds. Every pilot nearby sees the same pieces. Fragments hold no ore, pay nothing, and no tool latches onto them; the dust and sparks around a break are only decoration.
+A big rock breaks into a few tumbling fragments that keep its drift and spin, fly apart, and bounce off rocks and hulls before fading out after about three seconds. Every pilot nearby sees the same pieces. Fragments hold no ore, pay nothing, and no tool latches onto them; the shards, dust and sparks around a break are only decoration.
 
 ## Mining sound
 

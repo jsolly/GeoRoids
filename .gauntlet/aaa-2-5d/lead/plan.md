@@ -165,6 +165,9 @@ Running agents were cut off between 11:42 and 11:58 and start again with the sam
 - **Restarted 19:05 after a usage limit and a machine restart.** Every local stack is gone: start your own again. Your work folder and scratch folder are as you left them: look there first and continue, do not start over. Next limit: about 22:00, reset at 00:00; commit finished steps as you go.
 - **Play and probe scripts run on GitHub** (`RECORDER.md` section 6): the local browser line refuses you when two jobs already wait.
 - **Disk is short (about 8 GB).** Delete your own finished takes and code copies now, by full path.
+- **The round 5 join is in the lead branch (e2e7259, 21:05).** Merge `gauntlet/aaa-2-5d` into your branch before your next capture, so every piece is judged in the same game.
+- **Play, look and probe on GitHub, not in the local browser queue** (`remote.mjs play`, RECORDER.md section 6). On 2026-12-23 at 21:29 the local queue had jobs waiting 10 to 21 minutes; the GitHub route usually starts in 1 to 2. Use `live-slot.sh` only for a single quick look when nothing is waiting.
+- **The title owns the whole-launch phone scenario** in `tests/game/joining.test.ts`. It takes 38 s alone and 51 to 57 s on this machine when busy, against a 60 s limit, so it times out for every other builder. Cut its cost at the source (the software stage's frame), or split it; keep what it asserts and leave the limit alone.
 - **"Do not push" in your task does not forbid GitHub recording.** John approved it: `remote.mjs run`, `play` and `capture` commit to throwaway `gauntlet/aaa-2-5d-capture-*` branches and nothing else. Record your own work there and look at it in motion before you hand it in. Only your piece branch and `gauntlet/aaa-2-5d` are off limits for pushes.
 - **The joined game is in `gauntlet/aaa-2-5d` since 15:45 (3de2bd6)**: round 4 of every piece, protocol v4 and the checked control fixes. Merge it into your branch when your work is sound, and resolve the clashes there: you know your own code best. Tool commands must carry `toolSequence` and player rows must carry `toolAck`: protocol v4 rejects messages without them. Handle this when you merge.
 - **Save unfinished work often**: commit what is sound, so the next cut-off (19:00) loses little.
@@ -173,6 +176,70 @@ Running agents were cut off between 11:42 and 11:58 and start again with the sam
 
 - **Meteors** (owner: HUD). The HUD critic saw them as thin hollow orange rings that look like pickups, while the radar shows red triangles, and all three pilots went down in both clips. The HUD branch draws the solid, lit, burning body and tail in the world, and the one warning language around it: same red and triangle in the world, on the radar and at the screen edge, at least a second before the hit. No other branch changes how a meteor looks.
 - **Hull paint in play** (owner: ships). **Hull paint on the title and hangar stages** (owner since 19:35: hangar; see "One ship from hangar to title to play"). Critics of both asked for the same thing: dark, middle and light masses, worn paint, warm furnace light. The title branch merges the hangar's version (64e3109) instead of writing a second one; each stage keeps its own lights.
+
+## Speed work after round 5 (2026-12-23)
+
+The joined game is slower on desktop than 937f940 (21.5 against 26.6 fps on
+GitHub's Macs, 10 runs each). Branch `gauntlet/aaa-2-5d-speed-terrain` owns the
+fix until it is in the lead: the cost of building contour patches, the recharge
+ring's first draw, the cost of the rocks' material and floor light, and soft
+headlight shadows in `src/rendering/shipLighting.ts`. Piece builders leave those
+costs to it, and merge the lead at the start of each round to pick it up. A
+piece that adds work per pixel or per frame says what it costs on a Mac.
+
+## Open faults after the round 5 join (2026-12-23)
+
+Each builder takes its own row in its next round.
+
+- HUD: warning banners show two texts while they cross-fade; a leftover digit
+  sits beside the phone countdown; crew ships slide under panels, and tags
+  crowd when ships overlap; the Contour Lock button goes blank for a moment on
+  Canvas 2D; no scenario checks that labels keep clear of the rescue and
+  callout panels.
+- Physics: the server puts an honest pilot back once at some start positions
+  while they tap the rail control through a break (2 of 16, for example
+  2380/925); `sync.mjs` at 150 ms and 2% loss is not reliably green.
+- Title: the Canvas 2D title ship is still coarse 1.3 s after leaving the hangar.
+- Hangar: one phone Hangar tap in flight did nothing (1 of 5 tries); find out
+  whether the game or the test tool lost it.
+- Lead: a meteor hit cancels the 3 s rescue hold, so a rescue in a storm rarely
+  finishes; decide it in the gameplay wave.
+
+## Hangar and title after the hangar's round 5 (2026-12-23)
+
+The hangar scored 7.4 twice. It lost every set that judged the ship's model by
+itself, and nearly every other set it won. So in round 6:
+
+- The hangar owns the hero ships' surface for both screens (the title builder
+  leaves it alone and merges it). Give it most of the round. Shading made from
+  gradients in code has now lost three rounds; bake it instead: a detailed
+  model in Blender, with its normals, occlusion, edge wear and roughness baked
+  into small textures shipped with the game (docs/asset-pipeline.md).
+- Bright edges thinner than a pixel break into white dashes. Widen them or fade
+  them with distance, on both renderers.
+- Bastion Plating is a blank slab: give it ribs, bolts, vents and structure on
+  its sides and rear, or it loses its close-up again.
+- Then the room: darker, softer floor, so the ship is the only crisp thing.
+
+## Sound after its round 9 (2026-12-23)
+
+Round 9 scored 6 (round 8: 6.3), won 5 and tied 1 of 9. The score has moved
+less than half a point in two rounds, so round 10 stops adding and fixes the
+balance of what is there, in this order:
+
+1. The break is the biggest thing in mining. Today the last laser hit is 2.5 dB
+   LOUDER than the break it leads to. Hits keep their sub back and stop growing;
+   the break measures 5 to 6 dB above the last hit over 200 ms, with a longer
+   tail, and 8 dB above the mix in a crowded field.
+2. The danger score lets go 4 to 6 s after the last threat, and steps back when
+   a menu is open.
+3. The pilot's own breaks beat a crewmate's; pickups share one capped voice.
+4. Cruise gets a tune and a bass line: it is where players spend their time.
+5. Weight below 120 Hz also lives at 150 to 400 Hz, for phone speakers.
+
+Measure each of these on a real recording of play (GitHub recording is
+allowed), before and after, with one script, and keep that script in the
+harness so that every later round and critic uses the same ruler.
 
 ## Cleaning up the shared scratchpad
 
@@ -212,9 +279,7 @@ Found by the check of the joined controls (2026-12-23 15:40). Owner in brackets;
 
 Each piece's next build fixes its own rows, then deletes them here.
 
-- **Hangar:** with a slot selected, the tabs and the "Docked at" line are unreadable over the bright ship and floor lettering; on phones the Close button takes its own row and leaves an empty band.
 - **Title and launch:** ENTER UNIVERSE is cut off at 1280x720, 360x640 and 844x390.
-- **Rocks:** the Canvas 2D twin draws thicker white rims than WebGL2; facet boundaries inside rocks step by one pixel on phones.
 - **Floor and HUD:** p1-floor 45fc1b2 stops 'Scene frame full' during scans (nest guards' contours: off-screen lines skipped, room for 16,384). A Deep Array scan still used 15,397 at the one spot measured, because overlapping guards draw the same contour several times. Draw each segment once; do not raise the room again.
 - **HUD (desktop, floor critic r4):** the action bar has no Contour Lock chip, though phones have a large button. Add one that lights when a contour is catchable and changes while locked. The small angle brackets scattered on the floor have no clear meaning: explain or delete them. Crew arcs and name tags still draw over panels.
 - **HUD (phone):** Contour Lock is greyed out while a new ship is parked, with nothing saying why.
@@ -225,6 +290,13 @@ Each piece's next build fixes its own rows, then deletes them here.
 - **Agents:** when your step ends, delete the scratch only you made and nobody will read again: code copies and mutation trees, `git worktree` checkouts (`git worktree remove`), rendered sounds, frame dumps and failed or superseded takes. Keep the takes the next capture agent or critic reads, and commit anything worth keeping first.
 - **Lead:** after every critic round, run `df -h /` and size the scratchpad. Delete earlier rounds' takes and blind sets once their verdict is read, keeping the latest round of each piece. Below 10 GB free, clean up before starting another workflow.
 - **Before deleting:** look inside, check that no running process or recent agent transcript names it, and that no link or uncommitted work depends on it. Use full literal paths. Never clear the authoring tools (`tools`, `bpyvenv`), the reference downloads (`dl-*`), `keys`, or a folder another agent is using.
+
+## Saved worlds and the preview
+
+The Railway preview keeps its world between deploys. On 2026-12-23 at 21:04 the round 5 join would not start there: the contour spacing had changed, and rocks saved on the old spacing failed validation. No test loads a world saved by the previous version, so nothing caught it. `WORLD.generation` is now 3.
+
+- **Before every preview push:** `.gauntlet/aaa-2-5d/harness/old-save-boot.sh <live preview commit> <checkout>` (about 20 s).
+- **Builders:** a change to a number that saved rows are checked against (contour spacing, limits, ids, material names) changes the save format. Say so in your report, and leave `WORLD.generation` to the lead.
 
 ## Production world wipe
 

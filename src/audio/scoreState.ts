@@ -27,7 +27,7 @@
  */
 import type { CueId } from './cues';
 import { isMusicThreatActive } from './musicThreat';
-import { SCORE_BAR_SECONDS } from './soundBank';
+import { LAUNCH_SWELL_SECONDS, SCORE_BAR_SECONDS } from './soundBank';
 
 export type ScoreSection = 'cruise' | 'work' | 'peak';
 
@@ -47,7 +47,7 @@ const CUE_SECTION: Partial<Record<CueId, readonly [Exclude<ScoreSection, 'cruise
   'tow-smash': ['peak', 6],
   'hull-damage': ['peak', 5],
   'hud-hull-critical': ['peak', 2],
-  'trap-warning': ['peak', 4],
+  'threat-tone': ['work', 1],
 };
 /** Bars the band works on after the pilot breaks a rock, and after a line lets its cargo go. */
 const BREAK_BARS = 4;
@@ -74,6 +74,15 @@ let peakUntil = Number.NEGATIVE_INFINITY;
 let chain: Array<{ at: number; worth: number }> = [];
 /** The launch is in flight: from Enter Universe until it sets the ship down in play. */
 let launchFlying = false;
+let launchedAt = 0;
+/**
+ * The score holds its breath from the click to the landing, so the spool-up, the ignition and
+ * the ship's pass stand in open space and the band has somewhere to land. A launch that a slow
+ * machine or a late server holds in the air past this long after the click (ms), half a bar past
+ * its landing, lets the breath go and the band carries the wait.
+ */
+const LAUNCH_BUILD = 0.85;
+const LAUNCH_LATE_MS = (LAUNCH_SWELL_SECONDS + 2 * SCORE_BAR_SECONDS) * 1000;
 /** How hard the rock on the tow line is pulling, 0..1, or null with nothing on it. */
 let towLoad: number | null = null;
 let towLoadSeenAt = 0;
@@ -260,8 +269,9 @@ export function setApproach(closeness: number, now = performance.now()): void {
 }
 
 /** Enter Universe: the band plays the dive, from the ignition until the ship is down. */
-export function noteLaunch(): void {
+export function noteLaunch(now = performance.now()): void {
   launchFlying = true;
+  launchedAt = now;
   onChange?.(0);
 }
 
@@ -277,7 +287,7 @@ export function readScoreState(now = performance.now()): ScoreReading {
     section: readSection(now),
     effort: Math.max(towLoad ?? 0, worn),
     flow,
-    build: approach,
+    build: launchFlying && now - launchedAt < LAUNCH_LATE_MS ? LAUNCH_BUILD : approach,
   };
 }
 

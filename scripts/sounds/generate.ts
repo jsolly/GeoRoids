@@ -90,11 +90,11 @@ function clearSubsonic(bus: Stereo, floorHz = IMPACT_FLOOR_HZ): Stereo {
  * Who may speak below 100 Hz. The sub is the weight a player feels, so it is
  * kept for the layers that should feel heavy: the impact sub drop under every
  * break, a smash's own drop, a big blast, the hull struck or lost, the furnace
- * swallowing cargo, and a tow line taking its load or parting. Mining chips and the
- * material bodies keep their punch above 70 Hz; everything else (crack, burst,
- * debris, shots, tow launch, pickups, contour, the interface) is cut at
- * 110 Hz, so nineteen chips never pile up a sub block that a smash then has to
- * climb over.
+ * swallowing cargo, a tow line taking its load or parting, and a contour rail
+ * catching the hull. Mining chips and the material bodies keep their punch above
+ * 70 Hz; everything else (crack, burst, debris, shots, tow launch, pickups, the
+ * interface) is cut at 110 Hz, so nineteen chips never pile up a sub block that
+ * a smash then has to climb over.
  */
 const IMPACT_FLOOR_HZ = 34;
 const CHIP_FLOOR_HZ = 70;
@@ -117,6 +117,7 @@ function lowEndFloor(
     'furnace-swallow',
     'tow-latch',
     'tow-snap',
+    'contour-lock',
   ];
   return impacts.includes(id) ? IMPACT_FLOOR_HZ : LIGHT_FLOOR_HZ;
 }

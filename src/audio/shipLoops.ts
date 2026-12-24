@@ -12,6 +12,7 @@
  * speed tears the air (`pass-by`).
  */
 import { SHIP } from '../../shared/constants/gameplay';
+import { contourLockSpeed } from '../../shared/contourLock';
 import type { ShipLoadout } from '../../shared/loadout';
 import { loadoutTowPull } from '../../shared/loadoutStats';
 import {
@@ -116,7 +117,9 @@ export function updateShipLoops(
   const cargoClosing = towing ? cargoApproach(cargo, ship.position, rocks) : 0;
   updateFlightAir(alive ? share : null, Math.abs(turn));
   updateManoeuvres(alive ? ship : null, share, turn);
-  updateContourHum(alive && ship.contourLocked ? share : null);
+  // The rail's own top speed is the hum's full pitch: a ride is far faster than free cruise.
+  const railShare = Math.min(1, speed / contourLockSpeed(SHIP.MAX_VELOCITY));
+  updateContourHum(alive && ship.contourLocked ? railShare : null, Math.abs(turn));
   updateTowStrain(
     towing
       ? {
@@ -332,11 +335,17 @@ function updateManoeuvres(ship: LocalShip | null, speed: number, turn: number): 
   wasThrusting = ship.thrusting;
 }
 
+/** A ride charges over this long (ms), as its glow does on the floor. */
+const HUM_CHARGE_MS = 1800;
 let hum: LoopVoice | null = null;
 let humLevel = -1;
+let humSince = 0;
 
-/** The rail's magnetic hum while a contour lock holds, rising in pitch with speed. */
-function updateContourHum(speed: number | null): void {
+/**
+ * The rail's magnetic hum while a contour lock holds: its pitch climbs with speed and strains
+ * upward through a bend, and it swells and opens as the ride charges.
+ */
+function updateContourHum(speed: number | null, turn: number): void {
   if (speed === null) {
     hum?.stop(0.25);
     hum = null;
@@ -349,13 +358,17 @@ function updateContourHum(speed: number | null): void {
   if (!hum) {
     hum = soundEngine.startLoop('contour-hum');
     humLevel = -1;
+    humSince = performance.now();
     if (!hum) {
       return;
     }
   }
-  const level = 0.09 + 0.07 * speed;
+  const bend = Math.min(1, turn);
+  const charge = Math.min(1, (performance.now() - humSince) / HUM_CHARGE_MS);
+  const level = 0.09 + (0.08 + 0.06 * charge + 0.05 * bend) * speed ** 2;
   if (differs(level, humLevel)) {
-    hum.set(level, 0.9 + 0.2 * speed, 2500 + 5000 * speed, 0.1);
+    const rate = 0.7 + 0.42 * speed + 0.08 * charge + 0.14 * bend;
+    hum.set(level, rate, 1400 + (4600 + 4000 * charge) * speed ** 2, 0.1);
     humLevel = level;
   }
 }
@@ -716,7 +729,7 @@ export function stopShipLoops(): void {
   updatePassBys(null, []);
   updateFlightAir(null, 0);
   updateManoeuvres(null, 0, 0);
-  updateContourHum(null);
+  updateContourHum(null, 0);
   lastHeading = null;
   lastAngle = null;
 }

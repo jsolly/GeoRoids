@@ -29,6 +29,7 @@ import { playLocalHaptic } from '../fx/haptics';
 import { resetDesktopMouse } from '../input/mouse';
 import { updateMovementLock } from '../input/movementLock';
 import { tickTouchControls } from '../input/touchControls';
+import { advanceMeteors } from '../network/meteorField';
 import { resolveLocalShipContacts } from '../network/prediction/localShipContacts';
 import type { MotionReport } from '../network/prediction/motionDiagnostics';
 import type { RockFrame } from '../network/prediction/rockMotion';
@@ -52,7 +53,10 @@ import {
   resetWorldScene,
 } from '../rendering/canvas';
 import { canvasManager } from '../rendering/canvasSurface';
+import { crewCallsigns } from '../rendering/crewCallsigns';
+import { noteCrewHaul } from '../rendering/hud/crewHaul';
 import { noteLocalDelivery } from '../rendering/hud/hudFx';
+import { HUD_INK } from '../rendering/hud/hudStyle';
 import { noteCrewChip, noteLocalChip } from '../rendering/hud/rockTarget';
 import { getPreferredLoadout, launchNotice } from '../runtime/shipLoadout';
 import { getSelectedShipKitId } from '../runtime/shipSelection';
@@ -401,9 +405,15 @@ export class GameController {
     );
     if (!reward) {
       // A crewmate fed the shared build order: say who, and sound it, so their haul is the crew's.
-      const carrier = delivery.rewards[0]?.playerName;
+      const carrier = delivery.rewards[0];
       if (carrier !== undefined) {
-        this.gameStateManager.setPickupMessage(`${carrier} delivered ${delivery.material}`);
+        noteCrewHaul({
+          name: carrier.playerName,
+          color: crewCallsigns.colorOf(carrier.playerId, HUD_INK.teammate),
+          material: delivery.material,
+          points: delivery.rewards.reduce((sum, item) => sum + item.points, 0),
+          position: delivery.position,
+        });
         playCue('hud-crew-credit');
       }
       return;
@@ -411,7 +421,7 @@ export class GameController {
     // The band stops on the furnace's swallow; the HUD stages the payout as one beat and sounds
     // the reward, which brings the band back, when its figure lands.
     playDeliveryAccepted(delivery.position, performance.now());
-    noteLocalDelivery(delivery.position, delivery.material);
+    noteLocalDelivery(delivery.position, delivery.material, delivery.rewards.length);
     playLocalHaptic(true, 'pickup');
   };
 
@@ -546,6 +556,7 @@ export class GameController {
     tickTouchControls(currPlayer);
     const network = this.networkManager;
     network.netClock.advanceFrame();
+    advanceMeteors(network.netClock.predictionTick());
     const ship = currPlayer.ship;
     ship.update();
     // Only free flight is measured: a wreck, a ride or a server-carried hull

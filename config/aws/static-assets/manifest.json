@@ -591,16 +591,16 @@
     },
     {
       "path": "/audio/sfx/contour-lock-1.mp3",
-      "sha256": "c72b157fd619b67c48926b4ab64a6a69cf5179f9a2627a456be8b5a730b3ca28",
-      "bytes": 20736,
-      "key": "sha256/c72b157fd619b67c48926b4ab64a6a69cf5179f9a2627a456be8b5a730b3ca28/audio/sfx/contour-lock-1.mp3",
+      "sha256": "6aec9434048753d350f0223f98f824ca23698c1657007aa63a8c09aa703cd0b3",
+      "bytes": 19872,
+      "key": "sha256/6aec9434048753d350f0223f98f824ca23698c1657007aa63a8c09aa703cd0b3/audio/sfx/contour-lock-1.mp3",
       "contentType": "audio/mpeg"
     },
     {
       "path": "/audio/sfx/contour-release-1.mp3",
-      "sha256": "508339ea0637703680cbce7754d820846c435890a7c62d64159d4ea7d004041a",
-      "bytes": 10896,
-      "key": "sha256/508339ea0637703680cbce7754d820846c435890a7c62d64159d4ea7d004041a/audio/sfx/contour-release-1.mp3",
+      "sha256": "89b874135d7bb3dcb59c893824a1742f04efd50c626d717a565c056a5f0ad03c",
+      "bytes": 17856,
+      "key": "sha256/89b874135d7bb3dcb59c893824a1742f04efd50c626d717a565c056a5f0ad03c/audio/sfx/contour-release-1.mp3",
       "contentType": "audio/mpeg"
     },
     {
@@ -1402,10 +1402,38 @@
       "contentType": "audio/mpeg"
     },
     {
+      "path": "/audio/sfx/smash-roll-1.mp3",
+      "sha256": "1b7bff71a94a02d8ac47945b860f66d36e617ec804915acf6a371b9a0860bb0e",
+      "bytes": 68064,
+      "key": "sha256/1b7bff71a94a02d8ac47945b860f66d36e617ec804915acf6a371b9a0860bb0e/audio/sfx/smash-roll-1.mp3",
+      "contentType": "audio/mpeg"
+    },
+    {
+      "path": "/audio/sfx/smash-roll-2.mp3",
+      "sha256": "abea57a8493eb14d9f689691fe776a6610c48773c729fe7c3a8aafcf9c8d5108",
+      "bytes": 66768,
+      "key": "sha256/abea57a8493eb14d9f689691fe776a6610c48773c729fe7c3a8aafcf9c8d5108/audio/sfx/smash-roll-2.mp3",
+      "contentType": "audio/mpeg"
+    },
+    {
+      "path": "/audio/sfx/smash-roll-3.mp3",
+      "sha256": "e56bcd9fed285345cd0864b3f178f9a724225d33639e123b18bbe223dfd850d5",
+      "bytes": 68448,
+      "key": "sha256/e56bcd9fed285345cd0864b3f178f9a724225d33639e123b18bbe223dfd850d5/audio/sfx/smash-roll-3.mp3",
+      "contentType": "audio/mpeg"
+    },
+    {
       "path": "/audio/sfx/tap-eject-1.mp3",
       "sha256": "05303c9b87759be16615cfbcb55d865bc9ed3912db57113d8d5ccd34ca0ab91f",
       "bytes": 11952,
       "key": "sha256/05303c9b87759be16615cfbcb55d865bc9ed3912db57113d8d5ccd34ca0ab91f/audio/sfx/tap-eject-1.mp3",
+      "contentType": "audio/mpeg"
+    },
+    {
+      "path": "/audio/sfx/threat-tone-1.mp3",
+      "sha256": "9e3890729c43f33f9f05d9b3614c2527a4a0c91f91a2c28f6404a4b16943454c",
+      "bytes": 6240,
+      "key": "sha256/9e3890729c43f33f9f05d9b3614c2527a4a0c91f91a2c28f6404a4b16943454c/audio/sfx/threat-tone-1.mp3",
       "contentType": "audio/mpeg"
     },
     {
@@ -1560,13 +1588,6 @@
       "sha256": "28d4d3f8493bfa8bbf088e5ad7c7ec416b1d014b4fce59886e35d711a7b023ad",
       "bytes": 18288,
       "key": "sha256/28d4d3f8493bfa8bbf088e5ad7c7ec416b1d014b4fce59886e35d711a7b023ad/audio/sfx/tow-twang-4.mp3",
-      "contentType": "audio/mpeg"
-    },
-    {
-      "path": "/audio/sfx/trap-warning-1.mp3",
-      "sha256": "847e080b366296a73ee250dde36f695b4afbc16f99fe26cf6648ec35f0212a15",
-      "bytes": 22392,
-      "key": "sha256/847e080b366296a73ee250dde36f695b4afbc16f99fe26cf6648ec35f0212a15/audio/sfx/trap-warning-1.mp3",
       "contentType": "audio/mpeg"
     },
     {

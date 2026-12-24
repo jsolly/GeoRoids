@@ -199,9 +199,20 @@ Each builder takes its own row in its next round.
   desktop; 'Give up and respawn' is dark on dark while the button changes; the
   meteor triangle and countdown overlap the 'METEOR INCOMING' banner; on a
   phone held sideways a crewmate's hull ring crosses the storm line.
-- Physics: the server puts an honest pilot back once at some start positions
-  while they tap the rail control through a break (2 of 16, for example
-  2380/925); `sync.mjs` at 150 ms and 2% loss is not reliably green.
+- Physics (approved and merged 2026-12-24, F4e 60b1f98). One follow-up round,
+  after the next preview, takes what its review left:
+  - A refused pose must log its bounce, contact allowance and steps flown
+    (`acceptFreePose`): one honest pilot was refused once in a live run at
+    150 ms and nobody can say why.
+  - Rocks that appear close by, such as fresh fragments: a rail rider is still
+    put back (4 of 30 rails when a rock appears 100 units ahead), and a free
+    pilot rarely (1 in about 100 rough runs).
+  - The shove scenario holds its 8 px bound on 8 of 48 seeds at 150 frames (the
+    lead: 3 of 48). Fix the spread itself, and the stale comment at
+    rams-under-latency-keep-every-pilot-in-step.test.ts:184.
+  - Two fixes have no scenario that notices their removal: `Ship.railVelocity`'s
+    second guidance pass and `validContourRoute`'s `pace`.
+  - Staging logs harmless 'Invalid or stale' warnings that hide real refusals.
 - Title: the Canvas 2D title and launch ship stays blocky for good on a slow
   machine (6 s and more on a GitHub Mac): it starts at the lowest resolution
   and only climbs if the machine keeps up. 937f940 drew it as plain facets.

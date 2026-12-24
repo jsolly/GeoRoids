@@ -1,35 +1,33 @@
 {
-  "kind": "play",
+  "kind": "run",
   "jobs": [
     {
-      "id": "play",
-      "runner": "ubuntu-24.04",
-      "minutes": 15
+      "id": "command-s-1",
+      "case": "s-1",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 30
+    },
+    {
+      "id": "command-s-2",
+      "case": "s-2",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 30
+    },
+    {
+      "id": "command-s-3",
+      "case": "s-3",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 30
+    },
+    {
+      "id": "command-s-4",
+      "case": "s-4",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 30
     }
   ],
-  "port": 4520,
-  "stackArgs": [],
-  "command": "'node' 'live.mjs'",
-  "askedAt": 1798117589640,
-  "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p15r9/live",
-    "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/p15r9/live"
-    ],
-    "links": [
-      [
-        "/tmp/claude-0/s/855914813762/scratchpad/p15r9/wt",
-        "."
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ]
-    ]
-  },
-  "target": "eed9c23e3be9d43e6cc21b8e2864149043fbcc76 with uncommitted edits"
+  "collect": "results",
+  "command": "mkdir -p results; export TEST_SUITE=e2e; npm run build && npx vitest run --config config/testing/vitest.ts --reporter=default --reporter=json --outputFile.json=results/results.json --shard=${REMOTE_CASE#s-}/4",
+  "askedAt": 1798117671617,
+  "target": "afaf9ed387e95f73226f22080956638292bf1697"
 }

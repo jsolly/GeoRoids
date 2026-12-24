@@ -18,6 +18,7 @@ import type { Position } from '../../../shared-types';
 import { PALETTE } from '../../constants';
 import { activeFurnacePipePulses, furnacePipeFrame } from '../../fx/furnacePipePulse';
 import { getSettlement, getWorldExploration, worldFurnaces } from '../../network/worldExploration';
+import { payoutMoment } from '../payoutMoment';
 import { FLOOR_LIGHT } from './floorLook';
 import { meshAtlas } from './meshes';
 import { PARTICLE_KIND } from './particles';
@@ -33,7 +34,13 @@ const DECK_RING = hexToRgb('#4D6C86');
 const FURNACE_LOOK = { identity: hexToRgb('#FB923C'), gloss: 0.5, albedo: 0.55 } as const;
 /** The golden light a hearth throws across the floor around it. */
 const HEARTH_LIGHT = hexToRgb('#FBBF24');
-const DECK_LOOK = { identity: hexToRgb('#91A7C0'), gloss: 0.7, albedo: 0.62 } as const;
+/** Hulls fly over the settlement: its deck and arms draw this far under every body (world units). */
+const DECK_LOOK = {
+  identity: hexToRgb('#91A7C0'),
+  gloss: 0.7,
+  albedo: 0.62,
+  depthBias: -60,
+} as const;
 
 /** The hearth model's drawn radius as a share of the furnace intake radius. */
 const HEARTH_SHARE = 0.42;
@@ -134,19 +141,19 @@ const ringLook: LineLook = {
 };
 const conduitGlow: LineLook = {
   color: CONDUIT_GLOW,
-  halfWidth: 2.4,
-  glow: 9,
-  alpha: 0.85,
-  occlusion: 1,
+  halfWidth: 2.2,
+  glow: 7,
+  alpha: 0.42,
+  occlusion: 0.4,
 };
 const conduitCore: LineLook = {
   color: CONDUIT_CORE,
-  halfWidth: 0.9,
+  halfWidth: 0.7,
   glow: 0,
-  alpha: 1,
-  occlusion: 1,
+  alpha: 0.5,
+  occlusion: 0.3,
 };
-const emberLook: LineLook = { color: EMBER_A, halfWidth: 2, glow: 6, alpha: 0.95, occlusion: 0 };
+const emberLook: LineLook = { color: EMBER_A, halfWidth: 1.8, glow: 6, alpha: 0.8, occlusion: 0 };
 const pulseLook: LineLook = {
   color: CONDUIT_CORE,
   halfWidth: 1.6,
@@ -192,6 +199,9 @@ export function emitFurnaces(
   }
 }
 
+/** How much further and brighter the richest payout makes the hearth that paid it. */
+const PAYOUT_FLARE = { reach: 0.6, intensity: 1.5 } as const;
+
 /** One lit hearth: delivery ring, pulsing intake, the stove model and its flames. */
 export function emitHearth(
   frame: SceneFrame,
@@ -203,10 +213,14 @@ export function emitHearth(
   random: FurnaceSceneRandom
 ): void {
   const flicker = 0.92 + 0.08 * Math.sin(frame.time * 9 + x * 0.01);
+  // A payout answered: the hearth that paid flares over the floor while the HUD counts it.
+  const flare = payoutMoment.glowAt({ x, y }, nowMs);
   pushFloorLight(frame, x, y, {
     color: HEARTH_LIGHT,
-    reach: FLOOR_LIGHT.hearth.reach + radius * FLOOR_LIGHT.hearth.reachPerRadius,
-    intensity: FLOOR_LIGHT.hearth.intensity * flicker,
+    reach:
+      (FLOOR_LIGHT.hearth.reach + radius * FLOOR_LIGHT.hearth.reachPerRadius) *
+      (1 + PAYOUT_FLARE.reach * flare),
+    intensity: FLOOR_LIGHT.hearth.intensity * flicker * (1 + PAYOUT_FLARE.intensity * flare),
   });
   emitRing(frame, x, y, radius, ringLook, 1, 0);
   // The dashed intake pulses slowly, like the old station mark.

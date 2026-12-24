@@ -167,7 +167,7 @@ test('A desktop pilot sees on the action bar when a contour is in reach, catches
     // The button turns on the frame that catches the line.
     await frames.act(() => pilot.page.keyboard.press('Shift'));
     await frames.play(1);
-    expect(await shown()).toEqual({ reads: 'RELEASE LOCKSHIFT', ready: true, held: true });
+    expect(await shown()).toEqual({ reads: 'CONTOUR LOCKSHIFT', ready: true, held: true });
 
     // The line draws the hull in from the side, but the nose already points along it: from the
     // first frame on it turns only as the line does.
@@ -232,7 +232,7 @@ test('A pilot on a phone nosing into a boulder reads that Contour Lock waits for
     );
     expect(await pad.isDisabled()).toBe(true);
     await tapPad();
-    expect(await pad.getAttribute('aria-label')).toBe('CONTOUR LOCK');
+    expect(await pad.getAttribute('aria-pressed')).toBe('false');
 
     // The brake holds the ship where it is put, so only the line can take it off the boulder.
     await frames.act(() => page.keyboard.down('KeyS'));
@@ -246,7 +246,7 @@ test('A pilot on a phone nosing into a boulder reads that Contour Lock waits for
     );
     await tapPad();
     await frames.play(RIDE_FRAMES);
-    expect(await pad.getAttribute('aria-label')).toBe('RELEASE LOCK');
+    expect(await pad.getAttribute('aria-pressed')).toBe('true');
     expect(pilot.errors).toEqual([]);
   } finally {
     await pilot.context.close();

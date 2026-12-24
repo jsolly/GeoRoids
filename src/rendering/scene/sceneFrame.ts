@@ -163,6 +163,7 @@ export class SceneFrame {
     pulseStrength: 0,
     flowAt: 0,
     flowStrength: 0,
+    hush: 0,
     blocked: 0,
   };
   droppedMeshes = 0;
@@ -212,6 +213,7 @@ export class SceneFrame {
     this.contourFocus.strength = 0;
     this.contourFocus.pulseStrength = 0;
     this.contourFocus.flowStrength = 0;
+    this.contourFocus.hush = 0;
     this.contourFocus.blocked = 0;
     this.particles.retire(time);
   }
@@ -545,10 +547,11 @@ export function pushFloorLight(
 export const SURGE_EDGE = 2.2;
 
 /**
- * Add one swell of the floor's surge, a ridge from (`fromX`, `fromY`) to (`toX`, `toY`), or a dome
- * where the two are one point: ground `height` world units up along its middle, falling off as a
+ * Add one swell of the floor's surge, a ridge from (`fromX`, `fromY`) to (`toX`, `toY`), two
+ * different points: ground `height` world units up along its middle, falling off as a
  * gaussian of `radius`, lit `light` strong in `color`. Height and light run evenly from their
- * values at the start to those at the end, so ridges laid end to end show no step where they join.
+ * values at the start to those at the end, so ridges laid end to end add up to one without a seam;
+ * one shorter than its radius alone is lower than `height`.
  * Swells out of view are skipped.
  */
 export function pushSurge(

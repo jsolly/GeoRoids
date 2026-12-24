@@ -9,6 +9,7 @@
   import { focusReturnTarget, isExternalFocusTarget } from '../../ui/focusReturn';
   import {
     paintMapLegend,
+    paintOrderIcon,
     UNIVERSE_MAP_ZOOM,
     type UniverseMapChrome,
     type UniverseMapController,
@@ -58,6 +59,7 @@
   let header: HTMLDivElement | null = null;
   let legend: HTMLDivElement | null = null;
   let tools: HTMLDivElement | null = null;
+  let order = $state<HTMLElement | null>(null);
   let showLocations = $state(false);
 
   function openFocus(event: Event) {
@@ -84,7 +86,7 @@
     }
     const origin = stage.getBoundingClientRect();
     controller.setOcclusions(
-      [header, legend, closeButton, tools].flatMap((element) => {
+      [header, legend, closeButton, tools, order].flatMap((element) => {
         if (!element) {
           return [];
         }
@@ -193,6 +195,35 @@
           <small>{(chrome?.atlasSyncing ?? true) ? 'Chart syncing' : chrome?.span}</small>
         </span>
       </div>
+      {#if chrome}
+        <section
+          class="hud-slab map-slab universe-map-order"
+          aria-label="Build order"
+          bind:this={order}
+        >
+          <p>
+            <span>Build order</span><strong>{chrome.order.title} → {chrome.order.next}</strong>
+          </p>
+          <ul>
+            {#each chrome.order.items as goal (goal.kind)}
+              <li class={{ 'is-done': goal.share >= 1 }} style:--goal={goal.ink}>
+                <canvas
+                  class="map-key"
+                  width="40"
+                  height="40"
+                  aria-hidden="true"
+                  {@attach (canvas) => paintOrderIcon(canvas, goal.kind)}
+                ></canvas>
+                <span class="goal-name">{goal.name}</span>
+                <span class="goal-count">{goal.count}</span>
+                <span class="goal-gauge" aria-hidden="true">
+                  <i style:width={`${goal.share * 100}%`}></i>
+                </span>
+              </li>
+            {/each}
+          </ul>
+        </section>
+      {/if}
       <div class="hud-slab map-slab universe-map-tools" bind:this={tools}>
         <Button
           variant="ghost"
@@ -365,6 +396,92 @@
   .map-title small {
     color: #b6c4d6;
     font-size: 12px;
+  }
+  .universe-map-order {
+    top: calc(max(16px, env(safe-area-inset-top, 0px)) + 58px);
+    left: var(--map-edge);
+    width: 232px;
+    padding: 12px 16px 14px;
+  }
+  .universe-map-order p {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    margin: 0 0 8px;
+    font-size: 13px;
+  }
+  .universe-map-order p span {
+    color: #5eead4;
+    font-weight: 700;
+  }
+  .universe-map-order ul {
+    display: grid;
+    gap: 9px;
+  }
+  .universe-map-order li {
+    display: grid;
+    grid-template-columns: 20px 1fr auto;
+    align-items: center;
+    column-gap: 8px;
+    row-gap: 3px;
+    font-size: 14px;
+    font-weight: 700;
+  }
+  .goal-name {
+    color: var(--goal);
+    text-transform: capitalize;
+  }
+  .goal-count {
+    color: #f1f5f9;
+    font-variant-numeric: tabular-nums;
+  }
+  .goal-gauge {
+    grid-column: 2 / -1;
+    height: 5px;
+    background: rgb(148 163 184 / 22%);
+  }
+  .goal-gauge i {
+    display: block;
+    height: 100%;
+    background: var(--goal);
+  }
+  .universe-map-order li.is-done :is(.goal-name, .goal-count) {
+    color: #5eead4;
+  }
+  /* A narrow or short window has no side to give up: the order is one strip under the title. */
+  @media (width < 640px), (height < 560px) {
+    .universe-map-order {
+      right: var(--map-edge);
+      width: auto;
+      max-width: 460px;
+      padding: 8px 10px 10px;
+    }
+    .universe-map-order p {
+      display: none;
+    }
+    .universe-map-order ul {
+      grid-template-columns: repeat(5, 1fr);
+      gap: 8px;
+    }
+    .universe-map-order li {
+      grid-template-columns: 16px 1fr;
+      column-gap: 4px;
+      font-size: 12.5px;
+    }
+    .universe-map-order .map-key {
+      width: 16px;
+      height: 16px;
+    }
+    .goal-name {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+    .goal-gauge {
+      grid-column: 1 / -1;
+    }
   }
   .universe-map-tools {
     right: var(--map-edge);

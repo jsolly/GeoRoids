@@ -31,13 +31,12 @@ const ROCK_WOBBLE = {
   punch: 0.075,
   /** Smaller rocks rock harder and faster: amplitude and pace follow reference / radius, clamped. */
   referenceRadius: 30,
-  minScale: 0.7,
+  minScale: 0.85,
   maxScale: 1.5,
   /** Knocks lighter than a full laser chip: speed change (px per tick) for full strength. */
-  impactFullSpeed: 0.9,
-  impactMinStrength: 0.25,
-  /** A knock lights the rock less than a laser chip. */
-  impactFlash: 0.9,
+  impactFullSpeed: 0.6,
+  impactMinStrength: 0.35,
+  impactFlash: 1,
   /** A contact this close to a rock's hit circle belongs to it. */
   contactSlack: 6,
 } as const;

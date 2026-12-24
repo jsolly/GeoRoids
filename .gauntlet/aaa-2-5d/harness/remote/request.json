@@ -2,38 +2,44 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-wide-title-screen",
-      "case": "wide-title-screen",
-      "runner": "macos-15",
-      "minutes": 40
+      "id": "command-phone-mine",
+      "case": "phone-mine",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 60
     },
     {
-      "id": "command-phone-title-screen",
-      "case": "phone-title-screen",
-      "runner": "macos-15",
-      "minutes": 40
+      "id": "command-phone-mine-damage",
+      "case": "phone-mine-damage",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 60
     },
     {
-      "id": "command-wide-title-rest",
-      "case": "wide-title-rest",
-      "runner": "macos-15",
-      "minutes": 40
+      "id": "command-phone-rock-field",
+      "case": "phone-rock-field",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 60
     },
     {
-      "id": "command-phone-title-rest",
-      "case": "phone-title-rest",
-      "runner": "macos-15",
-      "minutes": 40
+      "id": "command-phone-hud-busy",
+      "case": "phone-hud-busy",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 60
     },
     {
-      "id": "command-wide-title-launch-hauler",
-      "case": "wide-title-launch-hauler",
-      "runner": "macos-15",
-      "minutes": 40
+      "id": "command-phone-tow-crew",
+      "case": "phone-tow-crew",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 60
+    },
+    {
+      "id": "command-phone-deliver-crew",
+      "case": "phone-deliver-crew",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 60
     }
   ],
   "collect": "sout",
-  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4",
-  "askedAt": 1798084791534,
-  "target": "38049baeb3835f16e637e5ca06df25eb4ba06931"
+  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-}",
+  "askedAt": 1798084842606,
+  "target": "c8f615a078dd6adc82266f6a632218a76e9702de"
 }

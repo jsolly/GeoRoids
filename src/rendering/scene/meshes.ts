@@ -11,6 +11,7 @@ import { EO_OUTLINES, type EoOutlineId } from '../../entities/satellite/eoOutlin
 import {
   addDome,
   addPillow,
+  addSlab,
   createMeshBuilder,
   MESH_FLOATS_PER_VERTEX,
   MESH_MATERIAL,
@@ -250,51 +251,56 @@ function hearthMesh(builder: MeshBuilder): Point2[] {
   return regular(24, 1);
 }
 
-/** Town Square's octagonal deck: eight lit plates around an open well where the hearth sits. */
+/**
+ * Town Square's octagonal deck: eight steel plates that climb to an open well where the hearth
+ * sits, over a dark frame, with a hot lining round the well.
+ */
 function townDeckMesh(builder: MeshBuilder): Point2[] {
   const outer = regular(8, 1);
-  const inner = regular(8, 0.5);
+  const side = (i: number, near: number, far: number, trim: number): Point2[] => {
+    const a = outer[i] as Point2;
+    const b = outer[(i + 1) % 8] as Point2;
+    const at = (reach: number, t: number): Point2 => [
+      (a[0] + (b[0] - a[0]) * t) * reach,
+      (a[1] + (b[1] - a[1]) * t) * reach,
+    ];
+    return [
+      at(far, trim / far),
+      at(far, 1 - trim / far),
+      at(near, 1 - trim / near),
+      at(near, trim / near),
+    ];
+  };
+  const climb = (p: Point2) => 0.06 + (1 - Math.hypot(p[0], p[1])) * 0.16;
   for (let i = 0; i < 8; i++) {
-    const j = (i + 1) % 8;
-    addPillow(
+    addSlab(builder, side(i, 0.49, 1, 0), 0.012, 0, () => 0.03, MESH_MATERIAL.seam);
+    addSlab(builder, side(i, 0.6, 0.975, 0.012), 0.022, 0.03, climb, MESH_MATERIAL.body, 0.6);
+    addSlab(
       builder,
-      [outer[i] as Point2, outer[j] as Point2, inner[j] as Point2, inner[i] as Point2],
-      {
-        relief: 0.035,
-        rise: 0.12,
-        material: i % 2 === 0 ? MESH_MATERIAL.body : MESH_MATERIAL.panel,
-      }
+      side(i, 0.68, 0.86, 0.09),
+      0.012,
+      0.07,
+      (p) => climb(p) + 0.012,
+      MESH_MATERIAL.panel,
+      0.5
     );
+    addSlab(builder, side(i, 0.52, 0.57, 0.03), 0.012, 0.03, () => 0.05, MESH_MATERIAL.ember, 0.4);
   }
   return outer;
 }
 
 /** One docking-arm module, 2.5 widths long, with a lamp at its outer end. */
 function dockArmMesh(builder: MeshBuilder): Point2[] {
-  const body: Point2[] = [
-    [-1.25, -0.5],
-    [1.25, -0.5],
-    [1.25, 0.5],
-    [-1.25, 0.5],
+  const box = (x0: number, x1: number, half: number): Point2[] => [
+    [x0, -half],
+    [x1, -half],
+    [x1, half],
+    [x0, half],
   ];
-  addPillow(builder, body, { relief: 0.18, rise: 0.3, material: MESH_MATERIAL.body });
-  addMountedPart(
-    builder,
-    body,
-    [
-      [-0.9, -0.22],
-      [0.7, -0.22],
-      [0.7, 0.22],
-      [-0.9, 0.22],
-    ],
-    MESH_MATERIAL.panel
-  );
-  const lampBase = pillowHeightAt(body, [1.05, 0], {
-    relief: 0.18,
-    rise: 0.3,
-    material: MESH_MATERIAL.body,
-  });
-  addDome(builder, 1.05, 0, 0.12, 0.3, lampBase, 0.05, MESH_MATERIAL.emissive, 6);
+  const body = box(-1.25, 1.25, 0.5);
+  addSlab(builder, body, 0.09, 0, () => 0.16, MESH_MATERIAL.body);
+  addSlab(builder, box(-1.05, 0.72, 0.24), 0.05, 0.16, () => 0.12, MESH_MATERIAL.panel, 0.5);
+  addSlab(builder, box(0.94, 1.06, 0.28), 0.03, 0.16, () => 0.2, MESH_MATERIAL.ember, 0.5);
   return body;
 }
 

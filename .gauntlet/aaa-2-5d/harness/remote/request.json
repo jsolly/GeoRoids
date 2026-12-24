@@ -2,68 +2,68 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-universe-map",
-      "case": "universe-map",
+      "id": "command-a-1",
+      "case": "a-1",
       "runner": "ubuntu-24.04",
-      "minutes": 40
+      "minutes": 20
     },
     {
-      "id": "command-tools",
-      "case": "tools",
+      "id": "command-a-2",
+      "case": "a-2",
       "runner": "ubuntu-24.04",
-      "minutes": 40
+      "minutes": 20
     },
     {
-      "id": "command-multiplayer",
-      "case": "multiplayer",
+      "id": "command-a-3",
+      "case": "a-3",
       "runner": "ubuntu-24.04",
-      "minutes": 40
+      "minutes": 20
     },
     {
-      "id": "command-joining",
-      "case": "joining",
+      "id": "command-a-4",
+      "case": "a-4",
       "runner": "ubuntu-24.04",
-      "minutes": 40
+      "minutes": 20
     },
     {
-      "id": "command-hangar",
-      "case": "hangar",
+      "id": "command-b-1",
+      "case": "b-1",
       "runner": "ubuntu-24.04",
-      "minutes": 40
+      "minutes": 20
     },
     {
-      "id": "command-flight",
-      "case": "flight",
+      "id": "command-b-3",
+      "case": "b-3",
       "runner": "ubuntu-24.04",
-      "minutes": 40
+      "minutes": 20
     },
     {
-      "id": "command-wiki",
-      "case": "wiki",
+      "id": "command-b-4",
+      "case": "b-4",
       "runner": "ubuntu-24.04",
-      "minutes": 40
+      "minutes": 20
     },
     {
-      "id": "command-server-1",
-      "case": "server-1",
+      "id": "command-c-1",
+      "case": "c-1",
       "runner": "ubuntu-24.04",
-      "minutes": 40
+      "minutes": 20
     },
     {
-      "id": "command-server-2",
-      "case": "server-2",
+      "id": "command-c-3",
+      "case": "c-3",
       "runner": "ubuntu-24.04",
-      "minutes": 40
+      "minutes": 20
     },
     {
-      "id": "command-server-3",
-      "case": "server-3",
+      "id": "command-c-4",
+      "case": "c-4",
       "runner": "ubuntu-24.04",
-      "minutes": 40
+      "minutes": 20
     }
   ],
   "collect": "results",
-  "command": "mkdir -p results\nrun=\"npx vitest run --config config/testing/vitest.ts --reporter=default --reporter=json --outputFile.json=results/results.json\"\ncase $REMOTE_CASE in\n  server-*) export TEST_SUITE=server; $run --shard=${REMOTE_CASE#server-}/3 ;;\n  wiki) export TEST_SUITE=e2e; npm run build && $run tests/wiki ;;\n  *) export TEST_SUITE=e2e; npm run build && $run tests/game/$REMOTE_CASE.test.ts ;;\nesac",
-  "askedAt": 1798138406738,
-  "target": "4ca50cd744b741725a175a8a7e06e0f41f914dad"
+  "command": "mkdir -p results; lscpu | grep \"Model name\" > results/cpu.txt; npm run check:shaders && npm run build && TEST_SUITE=e2e npx vitest run --config config/testing/vitest.ts --reporter=default --reporter=json --outputFile.json=results/results.json --shard=${REMOTE_CASE#*-}/4",
+  "askedAt": 1798138444190,
+  "target": "07100daedd5f88981da1f8931a0bb88021dcbb92 with uncommitted edits"
 }

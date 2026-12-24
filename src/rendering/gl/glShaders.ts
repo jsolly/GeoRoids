@@ -22,7 +22,7 @@ import { FLOOR_SURGE, FLOOR_SURGE_GROUND_GLSL, FLOOR_SURGE_INK_GLSL } from '../s
 import { HEADLIGHT, HEADLIGHT_GLSL, HEADLIGHT_HALF_WIDTH } from '../scene/headlights';
 import { MESH_MATERIAL } from '../scene/meshGeometry';
 import { PLACEMENT_GLSL } from '../scene/meshPlacement';
-import { BLAZE_LOOK, DUST_LOOK, PARTICLE_KIND, PARTICLE_MOTION_GLSL } from '../scene/particles';
+import { DUST_LOOK, PARTICLE_KIND, PARTICLE_MOTION_GLSL } from '../scene/particles';
 import { ROCK_HASH_GLSL } from '../scene/rockBodies';
 import { ROCK_CRACK_GLSL } from '../scene/rockCracks';
 import { ROCK_FORM_GLSL, ROCK_OUTLINE_GLSL } from '../scene/rockForms';
@@ -406,6 +406,7 @@ flat out vec4 v_c;
 flat out vec4 v_d;
 flat out vec4 v_e;
 flat out vec4 v_turn;
+flat out int v_struckRow;
 out vec2 v_local;
 out vec2 v_world;
 ${ROCK_FORM_GLSL}
@@ -417,6 +418,7 @@ void main() {
   v_d = i_d;
   v_e = i_e;
   v_turn = i_f;
+  v_struckRow = i_b.z > 0.0 ? rockShape(int(i_b.x + 0.5), i_c.xy * 0.7).row : -1;
   v_local = rockCorner() * (1.0 + u_pixel / max(i_a.z, 1e-3));
   v_world = rockWorld(v_local);
   gl_Position = clipAt(v_world, (i_a.w + 0.3) * i_a.z);
@@ -430,6 +432,7 @@ flat in vec4 v_c;
 flat in vec4 v_d;
 flat in vec4 v_e;
 flat in vec4 v_turn;
+flat in int v_struckRow;
 in vec2 v_local;
 in vec2 v_world;
 uniform float u_pixel; // world units per device pixel
@@ -447,7 +450,7 @@ void main() {
   if (dot(v_local, v_local) > 1.0 + 4.0 * u_pixel / v_a.z) { discard; }
   rockTurn(v_turn);
   vec4 lit = rockPixel(int(v_b.x + 0.5), v_local, v_a.z / u_pixel, int(v_d.x + 0.5), uint(v_b.y),
-                       v_d.z, clamp(v_d.w, 0.0, 1.0), v_d.y, v_b.z, v_c.xyz, v_e.w,
+                       v_d.z, clamp(v_d.w, 0.0, 1.0), v_d.y, v_b.z, v_c.xyz, v_struckRow, v_e.w,
                        v_e.xyz, v_world, v_a.z);
   float cover = lit.a;
   if (cover <= 0.0) { discard; }
@@ -641,7 +644,7 @@ void main() {
   v_color = p_c;
   v_kind = p_d;
   v_progress = progress;
-  float height = p_d.x == ${PARTICLE_KIND.dust}.0 || p_d.x == ${PARTICLE_KIND.blaze}.0 ? ${glslFloat(DUST_LOOK.height)} : ${EFFECT_HEIGHT}.0;
+  float height = p_d.x == ${PARTICLE_KIND.dust}.0 ? ${glslFloat(DUST_LOOK.height)} : ${EFFECT_HEIGHT}.0;
   gl_Position = clipAt(position + axis * a_corner.x * extent.x + side * a_corner.y * extent.y, height);
 }`;
 
@@ -705,40 +708,6 @@ void main() {
       * (${glslFloat(DUST_LOOK.glow)} * glow * thick);
     float soot = mix(1.0, ${glslFloat(DUST_LOOK.soot)}, smoothstep(0.08, ${glslFloat(DUST_LOOK.sootBy)}, f));
     c = a * (v_color.rgb * soot * mix(${glslFloat(DUST_LOOK.far)}, ${glslFloat(DUST_LOOK.key)}, lit) + burning * v_color.a);
-  } else if (kind == ${PARTICLE_KIND.blaze}.0) {
-    // One body of fire. Its billows grow with it and roll outward over each other: the noise is
-    // bent by itself, and slides from the middle to the edge as it ages.
-    vec2 p = v_uv * (3.4 - 1.5 * f) + v_kind.w * vec2(83.0, 61.0);
-    vec2 bend = vec2(dustCell(p * 1.3 + f * 1.2), dustCell(p * 1.3 + 27.0 - f)) - 0.5;
-    p += bend * 0.7;
-    // Round lobes with sharp creases between them, three sizes of them, each drifting its own way.
-    float swell = sqrt(abs(dustCell(p * 0.9 + f * 0.7) * 2.0 - 1.0));
-    float puff = sqrt(abs(dustCell(p * 2.1 + 11.0 - f * 1.3) * 2.0 - 1.0));
-    float curl = sqrt(abs(dustCell(p * 4.6 + 5.0 + f * 1.9) * 2.0 - 1.0));
-    float billow = swell * 0.42 + puff * 0.36 + curl * 0.22;
-    float fray = smoothstep(${glslFloat(BLAZE_LOOK.frayFrom)}, 1.0, f);
-    float body = 0.86 - r + (billow - 0.45) * 0.65 - fray * (0.16 + 0.62 * (1.0 - billow));
-    a = smoothstep(0.0, 0.16 + 0.5 * fray, body) * (1.0 - fray * fray * fray) * v_color.a;
-    // Hottest deep inside and in the crowns of its billows; the creases go to soot first.
-    float burnt = f / ${glslFloat(BLAZE_LOOK.outBy)};
-    float heat = 1.28 - burnt * 0.92 + (billow - 0.55) * 1.35 - r * (0.68 + 0.5 * burnt);
-    vec2 key = normalize(${glslVec3(KEY_LIGHT)}.xy);
-    vec2 side = vec2(-v_axis.y, v_axis.x);
-    float across = dot(v_axis * v_uv.x + side * v_uv.y, key);
-    float lit = clamp(0.4 + 0.45 * across + 1.3 * (billow - 0.55), 0.0, 1.0);
-    // Burned rock leaves soot; ice and crystal leave a mist of themselves.
-    vec3 soot = mix(vec3(0.035, 0.03, 0.035), v_color.rgb * 0.17 + 0.15, lit);
-    soot = mix(soot, v_color.rgb * v_color.rgb * (0.12 + 0.5 * lit) + 0.02, step(v_color.r, v_color.b));
-    vec3 ember = v_color.rgb * v_color.rgb * (0.22 + 0.85 * lit);
-    vec3 flame = mix(v_color.rgb, vec3(1.0, 0.85, 0.55) * max(v_color.r, 0.7) + v_color.rgb * 0.2, 0.16) * ${glslFloat(BLAZE_LOOK.flame)};
-    vec3 white = mix(v_color.rgb, vec3(1.0, 0.96, 0.86), v_color.r > v_color.b ? 0.72 : 0.45) * ${glslFloat(BLAZE_LOOK.white)};
-    vec3 glowing = mix(soot, ember, smoothstep(0.12, 0.42, heat));
-    glowing = mix(glowing, flame * (0.42 + 0.8 * lit), smoothstep(0.34, 0.74, heat));
-    // What has gone out is smoke: the floor shows through it.
-    a *= 0.72 + 0.28 * smoothstep(0.02, 0.4, heat);
-    float heart = 1.0 - smoothstep(${glslFloat(BLAZE_LOOK.whiteBy * 0.3)}, ${glslFloat(BLAZE_LOOK.whiteBy)}, f);
-    glowing = mix(glowing, white, smoothstep(0.85, 1.3, heat + 0.15 * heart) * (0.3 + 0.6 * heart));
-    c = a * glowing;
   } else if (kind == ${PARTICLE_KIND.flash}.0) {
     float m = exp(-r * r * 3.5) * (1.0 - f) * (1.0 - f);
     c = v_color.rgb * m * v_color.a;
@@ -911,7 +880,7 @@ void main() {
   }
   vec3 c = scene.rgb + floorColor * (1.0 - scene.a) + texture(u_bloom, v_uv).rgb * u_bloomGain;
   c = vec3(tonemapShoulder(c.r), tonemapShoulder(c.g), tonemapShoulder(c.b));
-  c = screenFinish(c, v_uv, u_aspect, scene.a);
+  c = screenFinish(c, v_uv, u_aspect);
   c += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;
   outColor = vec4(c, 1.0);
 }`;

@@ -9,12 +9,16 @@ import {
   closeHangar,
   fitKey,
   HANGAR_FRAMES,
+  inventoryItem,
+  inventoryStrip,
   joinAs,
   moduleCard,
   openGame,
+  openHangar,
   openRefit,
   seatModules,
   shipSystem,
+  showTab,
   stageName,
   titleFigure,
 } from './game.helpers';
@@ -116,6 +120,30 @@ test('A pilot on a phone holds up the Torch Drive, fits the Vane Thrusters inste
     expect(await fitVane.getAttribute('aria-pressed')).toBe('true');
     expect(await stageName(page).textContent()).toContain('Vane Thrusters');
     expect(await stageName(page).textContent()).toContain('fitted');
+    expect(errors).toEqual([]);
+  } finally {
+    await context.close();
+  }
+});
+
+test('A pilot on a phone looks at the last satellite in the hangar, and the cargo tab still opens on its first pod', async ({
+  game,
+  browser,
+}) => {
+  const { context, page, errors } = await openGame(browser, game, 'phone', 55);
+  const frames = new Frames([page], game);
+  try {
+    await openHangar(page, frames);
+    await showTab(page, frames, 'satellites');
+    await frames.act(() => inventoryItem(page, 'field-worldview-3').tap());
+    expect(await stageName(page).textContent()).toContain('WorldView-3');
+
+    await showTab(page, frames, 'cargo');
+    expect(await stageName(page).textContent()).toContain('Scout ore pod');
+    const strip = await inventoryStrip(page).boundingBox();
+    const first = await inventoryItem(page, 'ore-scout').boundingBox();
+    assert(strip && first, 'The phone shows no cargo');
+    expect(first.x).toBeGreaterThanOrEqual(strip.x);
     expect(errors).toEqual([]);
   } finally {
     await context.close();

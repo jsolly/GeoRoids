@@ -3,18 +3,18 @@
   "jobs": [
     {
       "id": "play",
-      "runner": "macos-15",
-      "minutes": 45
+      "runner": "ubuntu-24.04",
+      "minutes": 30
     }
   ],
   "port": null,
   "stackArgs": [],
-  "command": "'bash' '-c' 'node run.mjs abl; bash rg.sh'",
-  "askedAt": 1798084448994,
+  "command": "'bash' 'lk.sh' 'desktop' 'gl'",
+  "askedAt": 1798084461978,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/speed-check/both",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/speed-check/lk3",
     "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/speed-check/both"
+      "/tmp/claude-0/s/855914813762/scratchpad/speed-check/lk3"
     ],
     "links": [
       [

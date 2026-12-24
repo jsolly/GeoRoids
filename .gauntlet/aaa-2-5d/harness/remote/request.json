@@ -4,54 +4,54 @@
     {
       "id": "command-wide-fly-cruise",
       "case": "wide-fly-cruise",
-      "runner": "macos-15",
+      "runner": "ubuntu-24.04-arm",
       "minutes": 40
     },
     {
-      "id": "command-wide-hud-haul",
-      "case": "wide-hud-haul",
-      "runner": "macos-15",
+      "id": "command-wide-fly-hauler",
+      "case": "wide-fly-hauler",
+      "runner": "ubuntu-24.04-arm",
       "minutes": 40
     },
     {
-      "id": "command-wide-hud-busy",
-      "case": "wide-hud-busy",
-      "runner": "macos-15",
+      "id": "command-wide-carve-scout",
+      "case": "wide-carve-scout",
+      "runner": "ubuntu-24.04-arm",
       "minutes": 40
     },
     {
-      "id": "command-wide-hud-downed",
-      "case": "wide-hud-downed",
-      "runner": "macos-15",
+      "id": "command-wide-carve-hauler",
+      "case": "wide-carve-hauler",
+      "runner": "ubuntu-24.04-arm",
       "minutes": 40
     },
     {
-      "id": "command-wide-hud-spill-crew",
-      "case": "wide-hud-spill-crew",
-      "runner": "macos-15",
+      "id": "command-wide-take-damage",
+      "case": "wide-take-damage",
+      "runner": "ubuntu-24.04-arm",
       "minutes": 40
     },
     {
-      "id": "command-phone-hud-haul",
-      "case": "phone-hud-haul",
-      "runner": "macos-15",
+      "id": "command-wide-tow",
+      "case": "wide-tow",
+      "runner": "ubuntu-24.04-arm",
       "minutes": 40
     },
     {
-      "id": "command-phone-hud-downed",
-      "case": "phone-hud-downed",
-      "runner": "macos-15",
+      "id": "command-phone-fly-cruise",
+      "case": "phone-fly-cruise",
+      "runner": "ubuntu-24.04-arm",
       "minutes": 40
     },
     {
-      "id": "command-phone-hud-busy",
-      "case": "phone-hud-busy",
-      "runner": "macos-15",
+      "id": "command-phone-carve-scout",
+      "case": "phone-carve-scout",
+      "runner": "ubuntu-24.04-arm",
       "minutes": 40
     }
   ],
   "collect": "sout",
   "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4",
-  "askedAt": 1798103579476,
-  "target": "4a9002de9ae4a9dc121617ca01ba6458d180089f"
+  "askedAt": 1798103601760,
+  "target": "bd84cbe8b6af8f725d619dc078987fbcd5ee3bc6"
 }

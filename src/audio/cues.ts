@@ -298,23 +298,6 @@ export const CUES = {
     muffle: [900, 0.35],
     minIntervalMs: 60,
   },
-  /**
-   * A blow spilled ore from the hold: as loud as a hull hit, since it can cost as much, and its
-   * own shape, a crate splitting and pieces tumbling away. `intensity` is the size of the spill.
-   */
-  'cargo-spill': {
-    ...base,
-    ...rung('damage'),
-    bus: 'focus',
-    layers: [
-      { asset: 'cargo-spill', gainDb: 0 },
-      { asset: 'impact-crack', gainDb: -7 },
-      { asset: 'impact-sub', gainDb: -4 },
-    ],
-    voices: 2,
-    pitchJitter: 0.8,
-    minIntervalMs: 60,
-  },
   /** The hull crossing a warning line: a few soft pulses, a step higher at the last line. */
   'hull-alarm': {
     ...base,

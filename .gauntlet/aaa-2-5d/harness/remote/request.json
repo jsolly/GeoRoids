@@ -1,15 +1,35 @@
 {
-  "kind": "run",
+  "kind": "play",
   "jobs": [
     {
-      "id": "command",
+      "id": "play",
       "runner": "macos-15",
-      "minutes": 60
+      "minutes": 15
     }
   ],
-  "collect": "times",
-  "command": "node \"$HARNESS_DIR/frame-times.mjs\" --new . --old \"$BESIDE_DIR\" --out times --cases desktop-perf,desktop-mine-chain",
-  "askedAt": 1798145865030,
-  "target": "430be2cffa30e082bd0c330902665a5e142deba6",
-  "beside": "ec1f7d6b92ae9f5ff0fb66861a4a16d631a7a77e"
+  "port": 4490,
+  "stackArgs": [],
+  "command": "'node' 'pace.mjs'",
+  "askedAt": 1798145910525,
+  "scratch": {
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p15r10/pace",
+    "folders": [
+      "/tmp/claude-0/s/855914813762/scratchpad/p15r10/pace"
+    ],
+    "links": [
+      [
+        "/home/user/wt-p15-title",
+        "."
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ]
+    ]
+  },
+  "target": "5ac1f791a2aab36400848813da7327e96378fcd0"
 }

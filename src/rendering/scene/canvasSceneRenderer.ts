@@ -55,6 +55,7 @@ import {
   MESH_MUZZLE,
   MESH_RIM,
   MESH_ROW,
+  MESH_STRUCK,
   RIBBON_LOOK,
   RIBBON_SEGMENT_VERTICES,
   RIBBON_VERTEX,
@@ -65,6 +66,7 @@ import {
   beaconColor,
   beaconPhase,
   beaconStrobe,
+  ENGINE_IDLE_GLOW,
   fillCargoCell,
   type ResolvedSurface,
   type Rgb,
@@ -76,9 +78,11 @@ import {
 import { type ShipLamps, shipLamps } from './shipDetail';
 import { meshAt } from './shipFits';
 import {
+  blowShare,
+  CABIN,
+  heatStain,
   hullPart,
   hullScorch,
-  isCrewPaint,
   lampLight,
   rollExposure,
   SCORCH_DEPTH,
@@ -793,11 +797,24 @@ export class CanvasSceneRenderer {
           fillCargoCell(tone - material, cargo, cargoLamp, surface);
         }
         if (lamps) {
-          this.lightHullFacet(lamps, material, vertices, at, d, o, sb, surface, flash, rim);
+          this.lightHullFacet(
+            lamps,
+            material,
+            vertices,
+            at,
+            d,
+            o,
+            sb,
+            surface,
+            flash,
+            rim,
+            cos,
+            sin
+          );
         } else {
           this.lightFacet(surface, flash, rim);
         }
-        this.fillShaded(ctx, frame, x, y, scale, surface, alpha);
+        this.fillShaded(ctx, frame, x, y, scale, surface, alpha, lamps !== null);
       }
     }
   }
@@ -813,7 +830,9 @@ export class CanvasSceneRenderer {
     sinBank: number,
     look: ResolvedSurface,
     flash: number,
-    rim: number
+    rim: number,
+    cos: number,
+    sin: number
   ): void {
     vividPaint(look.base);
     const mx = facetMiddle(vertices, at, 0);
@@ -822,16 +841,37 @@ export class CanvasSceneRenderer {
     for (const c of [0, 1, 2] as const) {
       look.base[c] *= intact;
     }
+    const near = lampLight(lamps.bells, mx, my);
+    if (material === MESH_MATERIAL.metal) {
+      heatStain(look.base, near);
+    }
+    if (material === MESH_MATERIAL.glass) {
+      const [seatX, seatY, reach] = lamps.seat;
+      const lamp = CABIN.gain * lampLight([[seatX, seatY, reach]], mx, my);
+      for (const c of [0, 1, 2] as const) {
+        look.emissive[c] += CABIN.lamp[c] * lamp;
+      }
+    }
+    const struck = row[o + MESH_STRUCK] as number;
     shadeHullFacet(
       {
         normal: [normal[0], normal[1], normal[2]],
         base: look.base,
         emissive: look.emissive,
-        gloss: look.gloss,
-        crewPaint: isCrewPaint(material),
+        material,
+        axis: [cos, sin],
+        blow: blowShare(
+          (corner0[0] + corner1[0] + corner2[0]) / 3,
+          (corner0[1] + corner1[1] + corner2[1]) / 3,
+          Math.cos(struck),
+          Math.sin(struck),
+          normal[0],
+          normal[1]
+        ),
         edge: rim > 0 ? (corner0[3] + corner1[3] + corner2[3]) / 3 : 0,
         exposure: rollExposure(my, sinBank),
-        bells: lampLight(lamps.bells, mx, my) * Math.sqrt(row[o + MESH_ENGINE] as number),
+        bells: near * Math.sqrt(row[o + MESH_ENGINE] as number),
+        heat: Math.max(0, ((row[o + 14] as number) - ENGINE_IDLE_GLOW) / (1 - ENGINE_IDLE_GLOW)),
         guns: lampLight(lamps.guns, mx, my) * (row[o + MESH_MUZZLE] as number),
         flame: identity,
         flash,
@@ -869,22 +909,29 @@ export class CanvasSceneRenderer {
     y: number,
     scale: number,
     look: ResolvedSurface,
-    alpha: number
+    alpha: number,
+    crewHull: boolean
   ): void {
     if (frame.burstLightCount > 0) {
+      const share = crewHull ? SHIP_LIGHT.burstBase : 1;
+      const wash = crewHull ? SHIP_LIGHT.burstWash : 0.12;
+      const lean = crewHull ? SHIP_LIGHT.burstLean / 3 : 0;
+      const towardX = normal[0] + (corner0[0] + corner1[0] + corner2[0]) * lean;
+      const towardY = normal[1] + (corner0[1] + corner1[1] + corner2[1]) * lean;
+      const length = Math.hypot(towardX, towardY, normal[2]) || 1;
       burstLightOn(
         frame.burstLights,
         frame.burstLightCount,
         x + (corner0[0] + corner1[0] + corner2[0]) * scale * (1 / 3),
         y + (corner0[1] + corner1[1] + corner2[1]) * scale * (1 / 3),
-        normal[0],
-        normal[1],
-        normal[2],
+        towardX / length,
+        towardY / length,
+        normal[2] / length,
         burst
       );
       for (let c = 0; c < 3; c++) {
         shaded[c] =
-          (shaded[c] as number) + (burst[c] as number) * ((look.base[c] as number) + 0.12);
+          (shaded[c] as number) + (burst[c] as number) * ((look.base[c] as number) * share + wash);
       }
     }
     const style = colorStyle(shaded[0] * alpha, shaded[1] * alpha, shaded[2] * alpha, alpha);

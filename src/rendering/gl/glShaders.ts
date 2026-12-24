@@ -487,7 +487,7 @@ void main() {
   if (v_gas.y > 0.0) {
     vec2 p = vec2(v_gas.x, v_across * 1.4 + 31.0);
     float gas = billow(p) * 0.65 + billow(p * 2.3 + 7.0) * 0.35;
-    haze *= mix(1.0, smoothstep(0.28, 0.68, gas) * ${glslFloat(RIBBON_LOOK.billowGain)}, v_gas.y);
+    haze *= mix(1.0, mix(${glslFloat(RIBBON_LOOK.billowFloor)}, ${glslFloat(RIBBON_LOOK.billowGain)}, smoothstep(0.28, 0.68, gas)), v_gas.y);
     core *= mix(1.0, 0.45 + 1.1 * gas, v_gas.y);
   }
   vec3 hue = v_color.rgb / max(max(v_color.r, max(v_color.g, v_color.b)), 1e-3);

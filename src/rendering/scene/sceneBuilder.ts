@@ -12,9 +12,11 @@ import { laserDamagesShips } from '../../../shared/combat';
 import { GAME, LASER, SHIP, WIRE_PALETTE } from '../../../shared/constants/gameplay';
 import { contourLockSpeed } from '../../../shared/contourLock';
 import { cargoCapacity } from '../../../shared/economy';
+import { METEOR } from '../../../shared/meteors';
 import { COURT_REFLECTORS, RICOCHET_COURT } from '../../../shared/ricochetCourt';
 import { isResourceTapUtility } from '../../../shared/shipUtilities';
 import { TERRAIN } from '../../../shared/terrainConfig';
+import { SPIDER } from '../../../shared/terrainSpider';
 import type { AsteroidMaterial, ImpactEvent, LootData, Position } from '../../../shared-types';
 import { PALETTE, VISUAL } from '../../constants';
 import { rockBreakHoldMs } from '../../constants/rock-break';
@@ -31,7 +33,9 @@ import type { Ship } from '../../entities/ship/Ship';
 import { harpoonTetherStyle } from '../../entities/ship/shipRenderer';
 import { shouldDrawShipHull } from '../../entities/ship/shipUtils';
 import type { FallingMeteor } from '../../network/meteorField';
+import { getSpiderField } from '../../physics/terrain/spiderSession';
 import { currentTerrainFloor } from '../../physics/terrain/terrainSession';
+import { blowBearing } from '../blowBearing';
 import type { CollisionThreat } from '../collisionCourse';
 import { visibleContourLayers } from '../contourRenderer';
 import { crewCallsigns } from '../crewCallsigns';
@@ -865,6 +869,18 @@ export class SceneBuilder {
       still ??= !cameraMotionAllowed();
       return still;
     };
+    // Only a hull that just lost health asks where the blow came from.
+    const blowFrom = (ship: Ship): number =>
+      blowBearing(
+        ship.position,
+        ship.r,
+        [
+          { bodies: inputs.meteors, radius: METEOR.radius },
+          { bodies: getSpiderField().spiders, radius: SPIDER.HIT_RADIUS },
+          { bodies: inputs.roids, radius: 0 },
+        ],
+        inputs.nowMs
+      );
     // The local hull goes first: the earliest hull takes the first hero slot and is drawn on top.
     const order = this.hullOrder;
     order.length = 0;
@@ -928,7 +944,8 @@ export class SceneBuilder {
         },
         inputs.dtMs,
         inputs.nowMs,
-        isStill
+        isStill,
+        blowFrom
       );
     }
     this.shipScene.endFrame();

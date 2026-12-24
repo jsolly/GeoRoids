@@ -5,7 +5,8 @@
  * pixel, so markings stay crisp where geometry that thin would shimmer.
  *
  * Channels: red is tone (128 leaves the paint alone), green pale livery and stencils and
- * blue the pilot's callsign enamel; amber where green and blue lie together.
+ * blue the pilot's callsign enamel; amber where green and blue lie together. Alpha is the grain
+ * itself, along which steel is brushed and paint chips.
  * Everything is a fixed drawing plus hashed grain, so a hull always looks the
  * same. The kit's own plating carries its marks whatever is fitted; the wings or
  * sponsons and the drive bring theirs, and soot gathers wherever the fitted
@@ -16,6 +17,7 @@ import type { ShipModuleId } from '../../../shared/loadout';
 import type { ShipKitId } from '../../../shared-types';
 import type { MeshEntry, ShipFit } from './meshes';
 import type { Point2 } from './meshGeometry';
+import { CABIN } from './shipLight';
 import { shipBells, shipGun } from './shipMounts';
 
 /** Half the side of the square a model's maps cover, in model units: its reach plus a margin. */
@@ -26,6 +28,8 @@ export interface ShipLamps {
   /** Engine bells and guns: place and the reach of their light on the hull, in model units. */
   readonly bells: readonly Lamp[];
   readonly guns: readonly Lamp[];
+  /** The lamp over the seat under the glass (`CABIN`). */
+  readonly seat: Lamp;
 }
 
 /** A closed plate and its tone, a line, or a rectangle; `y` parts are mirrored across the hull. */
@@ -350,6 +354,7 @@ export function shipLamps(entry: MeshEntry): ShipLamps {
       lamp(bell.f, bell.p, fire.bells[i] ?? fire.bells[0])
     ),
     guns: [1, -1].map((side) => lamp(f + ahead, (p - inboard) * side, reach)),
+    seat: lamp(...CABIN.seat[kitId]),
   };
 }
 
@@ -553,6 +558,7 @@ export function paintShipDetail(entry: MeshEntry, size: number): ImageData {
     const chip = wear < 0.24 ? 0.35 : 1;
     out[i + 1] = (white[i] as number) * chip;
     out[i + 2] = (enamel[i] as number) * chip;
+    out[i + 3] = 255 * wear;
   }
   return tone;
 }

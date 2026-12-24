@@ -15,7 +15,8 @@
  *   the ship; a rail that breaks under the ship flares amber and shudders, where a chosen
  *   release only fades.
  * - `FloorStrikes`: every blow rings the ground. A chip, a knock, a break and a lost hull each
- *   send one ring of swell and light out through the contours near it, sized by the blow.
+ *   send one ring of swell and light out through the contours near it, sized by the blow, and so
+ *   does the title launch setting its ship down.
  *
  * Reduced motion keeps the light that stays put and drops every swell that runs.
  */
@@ -508,7 +509,7 @@ export class FloorCrossings {
 }
 
 /**
- * What each kind of blow sends out: seconds, how far past the struck body's edge (world units),
+ * What each kind of blow, and a launch's landing, sends out: seconds, how far past the struck body's edge (world units),
  * the ring's width, height and light. Short, so the ground is calm again before the next one.
  */
 const STRIKE = {
@@ -516,6 +517,7 @@ const STRIKE = {
   knock: { seconds: 0.42, reach: 150, width: 17, height: 13, light: 0.5 },
   break: { seconds: 0.62, reach: 300, width: 27, height: 26, light: 1 },
   blast: { seconds: 0.8, reach: 460, width: 34, height: 34, light: 1.2 },
+  land: { seconds: 0.95, reach: 430, width: 30, height: 38, light: 1.5 },
 } as const;
 /** The most blows ringing at once; past it the oldest gives way. */
 const STRIKE_LIMIT = 24;

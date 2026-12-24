@@ -539,7 +539,7 @@ export function mountTouchActionControls(elements: TouchActionElements): () => v
         if (!flightActionActive() && element !== elements.contourLock) {
           return;
         }
-        if (element !== elements.contourLock && element.getAttribute('aria-disabled') === 'true') {
+        if (element.disabled || element.getAttribute('aria-disabled') === 'true') {
           return;
         }
         ev.preventDefault();
@@ -593,8 +593,7 @@ export function mountTouchActionControls(elements: TouchActionElements): () => v
     elements.contourLock,
     () => {
       const p = player();
-      // With no menu in the way, a press that cannot lock still says so at the ship.
-      if (p && getOpenGameOverlay() === null) {
+      if (p && contourLockIssue(p) === null) {
         togglePlayerContourLock(p);
       }
     },

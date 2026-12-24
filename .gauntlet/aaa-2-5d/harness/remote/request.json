@@ -2,44 +2,68 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-base",
-      "case": "base",
+      "id": "command-universe-map",
+      "case": "universe-map",
       "runner": "ubuntu-24.04",
-      "minutes": 12
+      "minutes": 40
     },
     {
-      "id": "command-late",
-      "case": "late",
+      "id": "command-tools",
+      "case": "tools",
       "runner": "ubuntu-24.04",
-      "minutes": 12
+      "minutes": 40
     },
     {
-      "id": "command-latenowait",
-      "case": "latenowait",
+      "id": "command-multiplayer",
+      "case": "multiplayer",
       "runner": "ubuntu-24.04",
-      "minutes": 12
+      "minutes": 40
     },
     {
-      "id": "command-never",
-      "case": "never",
+      "id": "command-joining",
+      "case": "joining",
       "runner": "ubuntu-24.04",
-      "minutes": 12
+      "minutes": 40
     },
     {
-      "id": "command-release",
-      "case": "release",
+      "id": "command-hangar",
+      "case": "hangar",
       "runner": "ubuntu-24.04",
-      "minutes": 12
+      "minutes": 40
     },
     {
-      "id": "command-nevertake",
-      "case": "nevertake",
+      "id": "command-flight",
+      "case": "flight",
       "runner": "ubuntu-24.04",
-      "minutes": 12
+      "minutes": 40
+    },
+    {
+      "id": "command-wiki",
+      "case": "wiki",
+      "runner": "ubuntu-24.04",
+      "minutes": 40
+    },
+    {
+      "id": "command-server-1",
+      "case": "server-1",
+      "runner": "ubuntu-24.04",
+      "minutes": 40
+    },
+    {
+      "id": "command-server-2",
+      "case": "server-2",
+      "runner": "ubuntu-24.04",
+      "minutes": 40
+    },
+    {
+      "id": "command-server-3",
+      "case": "server-3",
+      "runner": "ubuntu-24.04",
+      "minutes": 40
     }
   ],
   "collect": "results",
-  "command": "mkdir -p results; python3 mutate.py $REMOTE_CASE && git diff --stat | cat; npm run build >/dev/null 2>&1 || echo BUILD FAILED; TEST_SUITE=e2e npx vitest run --config config/testing/vitest.ts --reporter=default --reporter=json --outputFile.json=results/results.json tests/game/joining.test.ts -t \"whole launch\"",
-  "askedAt": 1798154267600,
-  "target": "26d52f1ad95dc61d49e03fafbadfd499932738e8 with uncommitted edits"
+  "command": "mkdir -p results\nrun=\"npx vitest run --config config/testing/vitest.ts --reporter=default --reporter=json --outputFile.json=results/results.json\"\ncase $REMOTE_CASE in\n  server-*) export TEST_SUITE=server; $run --shard=${REMOTE_CASE#server-}/3 ;;\n  wiki) export TEST_SUITE=e2e; npm run build && $run tests/wiki ;;\n  *) export TEST_SUITE=e2e; npm run build && $run tests/game/$REMOTE_CASE.test.ts ;;\nesac",
+  "askedAt": 1798154286020,
+  "target": "a6dbb2e349d4cf3f2eadb2cd401047d519e7ceaf with uncommitted edits"
 }

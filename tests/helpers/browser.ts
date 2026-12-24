@@ -293,7 +293,9 @@ export class Frames {
 
   constructor(
     private readonly pages: readonly Page[],
-    private readonly world?: SteppedWorld
+    private readonly world?: SteppedWorld,
+    /** World frames to each picture the pages draw: 2 is a device that draws 30 a second. */
+    private readonly perPicture = 1
   ) {}
 
   /**
@@ -310,24 +312,28 @@ export class Frames {
 
   /** Plays exactly `count` frames on every page and in the world. */
   async play(count: number): Promise<void> {
+    if (count % this.perPicture !== 0) {
+      throw new Error(`${count} frames are no whole number of pictures of ${this.perPicture}`);
+    }
     const world = this.world;
     if (world !== undefined) {
       // What the server sent between calls (a later pilot's join broadcast) lands first.
       await this.settle(world);
     }
-    for (let frame = 0; frame < count; frame++) {
+    for (let frame = 0; frame < count; frame += this.perPicture) {
       // Whole milliseconds that never drift from the world's 60 Hz ticks.
       const before = Math.round((this.played * 1000) / GAME.FPS);
-      this.played++;
+      this.played += this.perPicture;
       const ms = Math.round((this.played * 1000) / GAME.FPS) - before;
       for (const page of this.pages) {
-        await page.clock.runFor(ms);
+        // A jump wakes the page once however long it is, so it draws one picture.
+        await (this.perPicture === 1 ? page.clock.runFor(ms) : page.clock.fastForward(ms));
         if (world !== undefined) {
           await this.settle(world);
         }
       }
       if (world !== undefined) {
-        world.step(1);
+        world.step(this.perPicture);
         await this.settle(world);
       }
     }

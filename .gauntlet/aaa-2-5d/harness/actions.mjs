@@ -1096,6 +1096,14 @@ export const actions = {
     await sleep(settle);
     await hangarStill(page);
     await captureIf(ctx, captures.selected);
+    // Where a card holds its module up before its Fit key commits, show that first.
+    const card = `[data-hangar-card="${step.module ?? 'engine-torch'}"]`;
+    if ((await page.locator(card).count()) > 0) {
+      await observer.press(card);
+      await sleep(settle);
+      await hangarStill(page);
+      await captureIf(ctx, captures.preview);
+    }
     const before = await root.getAttribute('data-loadout');
     await observer.press(`[data-hangar-module="${step.module ?? 'engine-torch'}"]`);
     await page.waitForFunction(

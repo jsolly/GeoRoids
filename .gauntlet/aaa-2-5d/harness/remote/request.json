@@ -7,18 +7,18 @@
       "minutes": 15
     }
   ],
-  "port": 4460,
+  "port": null,
   "stackArgs": [],
-  "command": "'bash' 'b.sh'",
-  "askedAt": 1798101633862,
+  "command": "'bash' 'go.sh' 'out/s' 'e.json'",
+  "askedAt": 1798101635585,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p2r9/bounds",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p16still",
     "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/p2r9/bounds"
+      "/tmp/claude-0/s/855914813762/scratchpad/p16still"
     ],
     "links": [
       [
-        "/home/user/wt-p2-ships",
+        "/home/user/wt-p16-hangar",
         "."
       ],
       [
@@ -31,5 +31,5 @@
       ]
     ]
   },
-  "target": "124ace9ef4bdbf7c8ccc3bef7c197da0caf7fcde with uncommitted edits"
+  "target": "68aabd9ddc2f2c86ed4e26e08e2b32a81d168a1a with uncommitted edits"
 }

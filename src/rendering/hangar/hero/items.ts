@@ -2,682 +2,1401 @@
  * The inventory's hero models: the hold's ore pod and silk spool, the six
  * observation satellites, and the tools a pilot switches between. Each is
  * built round the origin at about unit size, +z up, by the same modeller and
- * in the same materials as the ships.
+ * in the same materials as the ships. They are small hardware seen close, so
+ * their shells are cut into real plates with grooves between them rather than
+ * carrying the hulls' printed plating.
  */
 
 import type { ScoutUtilityId } from '../../../../shared-types';
-import { scanner } from './modules';
-import { HERO, type HeroMaterial, pick, type Solid, type Vec3 } from './solid';
+import {
+  add,
+  HERO,
+  type HeroMaterial,
+  pick,
+  type Solid,
+  unit,
+  type Vec2,
+  type Vec3,
+} from './solid';
+import { stencilLength, stencilText } from './stencil';
 
-const { paint, ceramic, steel, mech, glass, light, rubber, copper, amber, slate, lamp, foil } =
-  HERO;
+const {
+  steel,
+  mech,
+  lens,
+  light,
+  rubber,
+  copper,
+  amber,
+  carbon,
+  lamp,
+  foil,
+  stencil,
+  enamel,
+  bone,
+  cell,
+  heat,
+} = HERO;
 const FORE: Vec3 = [1, 0, 0];
+const AFT: Vec3 = [-1, 0, 0];
 const PORT: Vec3 = [0, 1, 0];
+const STBD: Vec3 = [0, -1, 0];
 const UP: Vec3 = [0, 0, 1];
+const DOWN: Vec3 = [0, 0, -1];
 
-/** A lump of ore: a dark faceted stone with lit mineral faces. */
+/**
+ * A course of `count` curved plates round a body lying along x at height `z`, with a groove
+ * between neighbours and a bolt near each corner.
+ */
+function plating(
+  s: Solid,
+  z: number,
+  x: Vec2,
+  radius: Vec2,
+  count: number,
+  material: (k: number) => HeroMaterial,
+  options: { lift?: number; from?: number; gap?: number; bolt?: number } = {}
+): void {
+  const { lift = 0.012, from = 0, gap = 3.2, bolt = 0.0065 } = options;
+  const step = 360 / count;
+  for (let k = 0; k < count; k++) {
+    const sweep: Vec2 = [from + k * step + gap / 2, from + (k + 1) * step - gap / 2];
+    s.shell([0, 0, z], FORE, x, radius, sweep, lift, material(k));
+    for (const edge of [sweep[0] + 5, sweep[1] - 5]) {
+      const angle = (edge * Math.PI) / 180;
+      // The modeller measures round +x from +z toward -y.
+      const out: Vec3 = [0, -Math.sin(angle), Math.cos(angle)];
+      for (const [end, inset] of [
+        [0, 0.018],
+        [1, -0.018],
+      ] as const) {
+        const at: Vec3 = [
+          x[end] + inset,
+          out[1] * (radius[end] + lift - 0.001),
+          z + out[2] * (radius[end] + lift - 0.001),
+        ];
+        s.bolts(at, at, out, 1, bolt, mech);
+      }
+    }
+  }
+}
+
+/** Text on a surface, its middle at `centre`. */
+function label(
+  s: Solid,
+  text: string,
+  centre: Vec3,
+  along: Vec3,
+  normal: Vec3,
+  height: number,
+  material: HeroMaterial = stencil
+): void {
+  const run = unit(along);
+  const n = unit(normal);
+  // The text's up is square to its run, across the surface.
+  const up: Vec3 = [
+    n[1] * run[2] - n[2] * run[1],
+    n[2] * run[0] - n[0] * run[2],
+    n[0] * run[1] - n[1] * run[0],
+  ];
+  // `stencilText` starts at the top corner.
+  const at = add(add(centre, run, -stencilLength(text, height) / 2), up, height / 2);
+  stencilText(s, text, at, along, normal, height, material);
+}
+
+/** What a lump of ore is made of: the stone, and its cut and shining faces. */
+const ORES = [
+  { stone: mech, cut: foil },
+  { stone: rubber, cut: light },
+  { stone: mech, cut: copper },
+  { stone: carbon, cut: steel },
+] as const;
+
+/** A lump of ore: a broken stone of one mineral, its fresh faces shining. */
 function nugget(s: Solid, at: Vec3, size: number, seed: number): void {
+  const { stone, cut } = ORES[seed % ORES.length] as (typeof ORES)[number];
+  const sides = 7;
   const rings: Vec3[][] = [];
   for (const [r, z] of [
-    [0.35, -0.8],
-    [0.85, -0.3],
-    [0.9, 0.3],
-    [0.4, 0.85],
+    [0.3, -0.85],
+    [0.82, -0.5],
+    [1, -0.05],
+    [0.84, 0.42],
+    [0.36, 0.86],
   ] as const) {
     rings.push(
-      Array.from({ length: 6 }, (_, k): Vec3 => {
-        const angle = ((k + z * 0.4) / 6) * Math.PI * 2 + seed;
-        const jitter = 0.72 + 0.5 * pick(seed * 97, k * 7 + Math.round(z * 10) + 20);
+      Array.from({ length: sides }, (_, k): Vec3 => {
+        const angle = ((k + z * 0.5) / sides) * Math.PI * 2 + seed;
+        const jitter = 0.7 + 0.5 * pick(seed * 97, k * 7 + Math.round(z * 10) + 20);
         return [
           at[0] + Math.cos(angle) * r * size * jitter,
           at[1] + Math.sin(angle) * r * size * jitter,
-          at[2] + z * size * (0.85 + 0.3 * pick(seed * 31, k)),
+          at[2] + z * size * (0.78 + 0.34 * pick(seed * 31, k)),
         ];
       })
     );
   }
-  s.skin(rings, (band, side) => {
-    const roll = pick(seed * 13, band * 6 + side);
-    return roll > 0.84 ? light : roll > 0.62 ? foil : roll > 0.3 ? slate : mech;
-  });
+  s.skin(rings, (band, side) => (pick(seed * 13, band * sides + side) > 0.78 ? cut : stone));
+  if (cut === light) {
+    // Ice and crystal grow out of the stone in points.
+    for (let k = 0; k < 4; k++) {
+      const angle = pick(seed, k) * Math.PI * 2;
+      const dir: Vec3 = [Math.cos(angle) * 0.8, Math.sin(angle) * 0.8, 0.5 + pick(seed, k + 9)];
+      const width = size * (0.12 + 0.1 * pick(seed, k + 20));
+      s.turned(
+        add(at, unit(dir), size * 0.55),
+        dir,
+        [
+          [0, width],
+          [size * 0.45, width * 0.9],
+          [size * 0.75, 0.001],
+        ],
+        k % 2 === 0 ? lens : light,
+        { sides: 5, crease: 0.99 }
+      );
+    }
+  }
 }
 
-/** The ore hold: a caged canister, lid ajar, heaped with mined rock. */
-function orePod(s: Solid): void {
-  // Tub and its corner castings.
-  s.box([0, 0, 0.17], [1.36, 0.8, 0.3], paint, { bevel: 0.05 });
-  s.box([0, 0, 0.32], [1.2, 0.64, 0.03], mech, { bevel: 0.008 });
-  for (const x of [-0.45, 0, 0.45]) {
-    s.box([x, 0, 0.18], [0.06, 0.86, 0.36], steel, { bevel: 0.014 });
+/** Where the load lies, from the bottom of the pod up. */
+const LOAD: readonly (readonly [number, number, number, number])[] = [
+  [-0.4, -0.12, 0.2, 0.17],
+  [0.38, 0.1, 0.2, 0.17],
+  [0.02, -0.1, 0.19, 0.16],
+  [-0.2, 0.16, 0.21, 0.14],
+  [0.2, 0.2, 0.2, 0.12],
+  [0.44, -0.18, 0.21, 0.13],
+  [-0.48, 0.17, 0.25, 0.12],
+  [0.2, -0.2, 0.27, 0.13],
+  [-0.2, -0.2, 0.3, 0.13],
+  [-0.38, 0.03, 0.42, 0.17],
+  [0.02, 0.1, 0.4, 0.17],
+  [0.36, -0.03, 0.42, 0.16],
+  [-0.14, -0.14, 0.47, 0.15],
+  [0.2, 0.16, 0.45, 0.13],
+  [0.16, -0.1, 0.55, 0.13],
+  [-0.24, 0.1, 0.57, 0.12],
+  [0.02, 0.0, 0.64, 0.13],
+  [0.34, 0.1, 0.57, 0.1],
+];
+
+/** How full a pod is drawn: 0 is bare gratings, the last is heaped. */
+const POD_FILLS = [0, 1, 2, 3, 4, 5, 6] as const;
+type PodFill = (typeof POD_FILLS)[number];
+
+/** The pod for a hold with `cargo` of `capacity` aboard. Only a hold with nothing in it is bare. */
+export function podModel(cargo: number, capacity: number): `ore-pod-${PodFill}` {
+  const share = Math.min(1, cargo / capacity);
+  const filled = POD_FILLS[Math.ceil(share * (POD_FILLS.length - 1))];
+  if (filled === undefined) {
+    throw new Error(`No ore pod holds ${cargo} of ${capacity}`);
   }
-  for (const x of [-0.64, 0.64]) {
-    for (const y of [-0.37, 0.37]) {
-      s.box([x, y, 0.22], [0.13, 0.13, 0.46], amber, { bevel: 0.025 });
-      s.bolts([x, y, 0.45], [x, y, 0.45], UP, 1, 0.026, mech);
-      s.box([x, y, 0.0], [0.15, 0.15, 0.05], mech, { bevel: 0.01 });
-    }
+  return `ore-pod-${filled}`;
+}
+
+/** The ore hold: an open caged pod, `filled` of the way to heaped. */
+function orePod(s: Solid, filled: PodFill): void {
+  const [hx, hy] = [0.66, 0.39];
+  // Floor pan and grating: what an empty pod shows.
+  s.box([0, 0, 0.055], [hx * 2, hy * 2, 0.05], mech, { bevel: 0.014 });
+  for (let k = 0; k < 15; k++) {
+    s.box([-0.56 + k * 0.08, 0, 0.092], [0.018, 0.68, 0.022], steel, { bevel: 0.004 });
   }
+  for (const y of [-0.22, 0, 0.22]) {
+    s.box([0, y, 0.09], [1.2, 0.022, 0.03], carbon, { bevel: 0.004 });
+  }
+  // Skids.
   s.pair(() => {
-    s.box([0, 0.385, 0.42], [1.2, 0.04, 0.06], steel, { bevel: 0.01 });
-    for (const x of [-0.225, 0.225]) {
-      s.vent([x, 0.4005, 0.17], FORE, PORT, [0.28, 0.14], 9);
+    s.box([0, 0.26, 0.012], [1.3, 0.09, 0.05], carbon, { bevel: 0.014 });
+    for (const x of [-0.5, 0, 0.5]) {
+      s.box([x, 0.26, -0.022], [0.16, 0.12, 0.025], rubber, { bevel: 0.006 });
     }
-    s.box([0, 0.415, 0.33], [1.1, 0.014, 0.02], light, { bevel: 0.004 });
+  });
+  // Side walls: three pressed panels a side in a steel frame, their inner faces ribbed.
+  s.pair(() => {
+    for (const x of [-0.42, 0, 0.42]) {
+      s.box([x, hy, 0.24], [0.36, 0.035, 0.28], enamel, { bevel: 0.016 });
+      s.box([x, hy + 0.02, 0.24], [0.27, 0.018, 0.19], x === 0 ? bone : carbon, { bevel: 0.009 });
+      if (x !== 0) {
+        s.vent([x, hy + 0.0295, 0.24], FORE, PORT, [0.2, 0.12], 8);
+      }
+      s.bolts([x - 0.155, hy + 0.0175, 0.35], [x + 0.155, hy + 0.0175, 0.35], PORT, 4, 0.0085);
+      s.bolts([x - 0.155, hy + 0.0175, 0.13], [x + 0.155, hy + 0.0175, 0.13], PORT, 4, 0.0085);
+      s.box([x, hy - 0.022, 0.24], [0.3, 0.014, 0.2], mech, { bevel: 0.005 });
+    }
+    label(s, 'ORE', [0, hy + 0.0295, 0.25], AFT, PORT, 0.075);
+    for (const x of [-0.21, 0.21]) {
+      s.box([x, hy + 0.006, 0.24], [0.055, 0.075, 0.36], steel, { bevel: 0.013 });
+      s.bolts([x, hy + 0.044, 0.12], [x, hy + 0.044, 0.36], PORT, 3, 0.011, mech);
+    }
+    s.box([0, hy, 0.402], [1.24, 0.06, 0.04], steel, { bevel: 0.012 });
+    s.box([0, hy + 0.034, 0.402], [1.1, 0.012, 0.012], light, { bevel: 0.003 });
     s.pipe(
       [
-        [-0.6, 0.45, 0.06],
-        [-0.2, 0.46, 0.05],
-        [0.2, 0.46, 0.05],
-        [0.6, 0.45, 0.06],
+        [-0.6, hy + 0.06, 0.07],
+        [-0.2, hy + 0.07, 0.06],
+        [0.2, hy + 0.07, 0.06],
+        [0.6, hy + 0.06, 0.07],
       ],
-      0.018,
+      0.014,
       copper
     );
+    for (const x of [-0.5, -0.1, 0.3]) {
+      s.box([x, hy + 0.062, 0.065], [0.03, 0.045, 0.04], mech, { bevel: 0.006 });
+    }
   });
-  s.hazard([0.682, 0, 0.2], PORT, FORE, [0.5, 0.09], 8);
-  s.hatch([-0.682, 0, 0.2], PORT, [-1, 0, 0], [0.36, 0.18], ceramic);
-  // The haul, heaped above the rim.
-  let seed = 1;
-  for (const [x, y, z, r] of [
-    [-0.42, -0.12, 0.42, 0.17],
-    [-0.38, 0.17, 0.4, 0.14],
-    [-0.12, 0.05, 0.47, 0.19],
-    [-0.08, -0.22, 0.4, 0.13],
-    [0.16, -0.12, 0.44, 0.17],
-    [0.14, 0.19, 0.42, 0.15],
-    [0.4, 0.06, 0.43, 0.18],
-    [0.42, -0.2, 0.39, 0.12],
-    [0.02, 0.0, 0.6, 0.12],
-    [-0.26, 0.02, 0.58, 0.1],
-    [0.28, 0.0, 0.57, 0.11],
-  ] as const) {
-    nugget(s, [x, y, z], r, seed++);
+  // End walls: a hazard-striped tailgate forward, a coupling and gauge aft.
+  for (const end of [-1, 1] as const) {
+    const out: Vec3 = [end, 0, 0];
+    s.box([end * hx, 0, 0.24], [0.035, 0.6, 0.28], end === 1 ? bone : enamel, { bevel: 0.014 });
+    s.box([end * hx, 0, 0.402], [0.06, 0.66, 0.04], steel, { bevel: 0.012 });
+    s.bolts([end * (hx + 0.0175), -0.26, 0.35], [end * (hx + 0.0175), 0.26, 0.35], out, 6, 0.009);
+    s.bolts([end * (hx + 0.0175), -0.26, 0.13], [end * (hx + 0.0175), 0.26, 0.13], out, 6, 0.009);
   }
-  // Roll cage over the load.
-  for (const x of [-0.6, 0, 0.6]) {
+  s.hazard([hx + 0.018, 0, 0.29], PORT, FORE, [0.44, 0.06], 9);
+  s.box([hx + 0.03, 0, 0.19], [0.03, 0.2, 0.035], steel, { bevel: 0.008 });
+  s.pipe(
+    [
+      [hx + 0.02, -0.12, 0.2],
+      [hx + 0.075, -0.1, 0.185],
+      [hx + 0.075, 0.1, 0.185],
+      [hx + 0.02, 0.12, 0.2],
+    ],
+    0.012,
+    amber
+  );
+  s.turned(
+    [-hx - 0.017, 0.12, 0.24],
+    AFT,
+    [
+      [0, 0.09],
+      [0.02, 0.095],
+      [0.04, 0.08],
+      [0.055, 0.05],
+      [0.09, 0.05],
+      [0.095, 0.036],
+      [0.04, 0.03],
+    ],
+    (band) => (band < 2 ? steel : band < 5 ? copper : rubber),
+    { caps: [null, rubber] }
+  );
+  s.hatch([-hx - 0.0175, -0.13, 0.24], PORT, AFT, [0.2, 0.13], carbon);
+  // Corner castings with lifting eyes.
+  for (const x of [-hx, hx]) {
+    for (const y of [-hy, hy]) {
+      s.box([x, y, 0.23], [0.12, 0.12, 0.44], amber, { bevel: 0.022 });
+      s.box([x, y, 0.23], [0.128, 0.128, 0.05], mech, { bevel: 0.01 });
+      s.box([x, y, 0.455], [0.1, 0.1, 0.03], steel, { bevel: 0.01 });
+      s.ring([x, y, 0.5], PORT, 0.032, 0.009, steel);
+      s.bolts(
+        [x + Math.sign(x) * 0.06, y, 0.12],
+        [x + Math.sign(x) * 0.06, y, 0.36],
+        [Math.sign(x), 0, 0],
+        2,
+        0.013,
+        mech
+      );
+    }
+  }
+  // Roll cage over the load, with cross braces and a work lamp.
+  for (const x of [-0.56, 0, 0.56]) {
     s.pipe(
       [
-        [x, -0.4, 0.42],
-        [x, -0.36, 0.7],
-        [x, 0, 0.8],
-        [x, 0.36, 0.7],
-        [x, 0.4, 0.42],
+        [x, -hy, 0.4],
+        [x, -hy + 0.02, 0.62],
+        [x, -0.24, 0.76],
+        [x, 0, 0.79],
+        [x, 0.24, 0.76],
+        [x, hy - 0.02, 0.62],
+        [x, hy, 0.4],
       ],
-      0.02,
-      steel,
-      8
+      0.018,
+      x === 0 ? steel : carbon
     );
+    s.pair(() => {
+      s.turned(
+        [x, hy, 0.4],
+        UP,
+        [
+          [0.01, 0.036],
+          [0.04, 0.034],
+          [0.05, 0.022],
+        ],
+        steel
+      );
+    });
   }
-  s.rod([-0.62, 0, 0.8], [0.62, 0, 0.8], 0.02, steel);
-  s.box([0, 0, 0.83], [0.2, 0.08, 0.05], amber, { bevel: 0.012 });
+  s.rod([-0.58, 0, 0.79], [0.58, 0, 0.79], 0.017, steel);
+  s.pair(() => {
+    s.rod([-0.56, 0.3, 0.71], [0, 0.3, 0.71], 0.011, steel);
+    s.rod([0, 0.3, 0.71], [0.56, 0.3, 0.71], 0.011, steel);
+  });
+  s.box([0, 0, 0.82], [0.17, 0.09, 0.045], mech, { bevel: 0.012 });
+  s.box([0, 0, 0.794], [0.12, 0.05, 0.012], lamp, { bevel: 0.004 });
+  // The haul.
+  const lumps = Math.ceil((LOAD.length * filled) / (POD_FILLS.length - 1));
+  for (const [k, [x, y, z, r]] of LOAD.slice(0, lumps).entries()) {
+    nugget(s, [x, y, z], r, k + 1);
+  }
 }
 
 /** Spider silk: glowing thread wound on a cradle-mounted spool, a loose end trailing off. */
 function silkSpool(s: Solid): void {
   const wound: (readonly [number, number])[] = [[0, 0.2]];
-  for (let k = 0; k < 14; k++) {
-    const x = 0.02 + k * 0.054;
-    const swell = 0.3 + 0.05 * Math.sin((k / 13) * Math.PI);
-    wound.push([x, swell], [x + 0.027, swell + 0.022]);
+  const turns = 22;
+  const pitch = 0.79 / turns;
+  for (let k = 0; k < turns; k++) {
+    const swell = 0.31 + 0.045 * Math.sin(((k + 0.5) / turns) * Math.PI);
+    wound.push(
+      [k * pitch, swell],
+      [(k + 0.25) * pitch, swell + 0.013],
+      [(k + 0.75) * pitch, swell + 0.013]
+    );
   }
   wound.push([0.79, 0.2]);
-  s.turned([0, -0.395, 0.5], PORT, wound, (band) => (band % 4 === 1 ? light : ceramic), {
-    sides: 26,
-  });
+  s.turned([0, -0.395, 0.5], PORT, wound, (band) => (band % 12 === 2 ? light : bone));
   s.pair(() => {
+    // Flange: a steel tyre on a spoked enamel wheel, holes cut to lighten it.
     s.turned(
       [0, 0.4, 0.5],
       PORT,
       [
-        [0, 0.44],
-        [0.03, 0.46],
-        [0.06, 0.46],
-        [0.08, 0.42],
+        [0, 0.42],
+        [0.012, 0.455],
+        [0.05, 0.455],
+        [0.062, 0.42],
+        [0.05, 0.385],
       ],
-      steel,
-      { sides: 28 }
+      steel
     );
-    s.ring([0, 0.485, 0.5], PORT, 0.36, 0.02, amber, { segments: 26 });
+    s.turned(
+      [0, 0.4, 0.5],
+      PORT,
+      [
+        [0.0, 0.4],
+        [0.035, 0.4],
+        [0.04, 0.36],
+        [0.04, 0.17],
+      ],
+      carbon
+    );
+    s.boltRing([0, 0.461, 0.5], PORT, 0.42, 18, 0.0105, mech);
+    s.ring([0, 0.446, 0.5], PORT, 0.345, 0.012, amber);
     for (let k = 0; k < 6; k++) {
-      s.within({ at: [0, 0.48, 0.5], turn: [0, k * 60, 0] }, () => {
-        s.box([0, 0, 0.21], [0.08, 0.03, 0.24], paint, { bevel: 0.01 });
+      s.within({ at: [0, 0.448, 0.5], turn: [0, k * 60, 0] }, () => {
+        s.box([0, 0, 0.24], [0.07, 0.03, 0.2], enamel, { bevel: 0.011, taper: [0.72, 1] });
+        s.bolts([0, 0.015, 0.3], [0, 0.015, 0.18], PORT, 2, 0.009);
       });
     }
     s.turned(
-      [0, 0.47, 0.5],
+      [0, 0.43, 0.5],
       PORT,
       [
-        [0, 0.1],
-        [0.05, 0.1],
-        [0.08, 0.07],
-        [0.14, 0.06],
+        [0, 0.15],
+        [0.03, 0.15],
+        [0.045, 0.12],
+        [0.05, 0.085],
+        [0.1, 0.08],
+        [0.11, 0.055],
+        [0.2, 0.05],
       ],
-      mech,
-      { sides: 16 }
+      (band) => (band < 2 ? steel : band < 4 ? mech : copper)
     );
-    // Cradle.
-    s.plate(
+    s.boltRing([0, 0.475, 0.5], PORT, 0.125, 8, 0.012);
+    // Cradle: a braced trestle with a pillow block on top.
+    for (const x of [-1, 1]) {
+      s.within({ at: [x * 0.25, 0.6, 0.25], turn: [0, x * -27, 0] }, () => {
+        s.box([0, 0, 0], [0.075, 0.05, 0.58], enamel, { bevel: 0.013 });
+        s.box([0, 0.026, 0], [0.036, 0.014, 0.44], carbon, { bevel: 0.004 });
+      });
+      s.box([x * 0.4, 0.6, 0.0], [0.17, 0.15, 0.045], mech, { bevel: 0.012 });
+      s.bolts([x * 0.45, 0.6, 0.022], [x * 0.35, 0.6, 0.022], UP, 2, 0.014);
+    }
+    s.box([0, 0.6, 0.18], [0.36, 0.036, 0.05], steel, { bevel: 0.01 });
+    s.box([0, 0.6, 0.5], [0.2, 0.09, 0.18], mech, { bevel: 0.024 });
+    s.turned(
+      [0, 0.645, 0.5],
+      PORT,
       [
-        [-0.42, 0.0],
-        [-0.1, 0.52],
-        [0.1, 0.52],
-        [0.42, 0.0],
+        [0, 0.07],
+        [0.015, 0.066],
+        [0.02, 0.03],
       ],
-      'xz',
-      0.56,
-      0.62,
-      slate,
-      { bevel: 0.016, edge: steel }
+      amber
     );
-    s.bolts([0, 0.62, 0.48], [0, 0.62, 0.48], PORT, 1, 0.045);
-    s.vent([0, 0.6205, 0.18], FORE, PORT, [0.32, 0.14], 9);
-    s.box([0, 0.59, 0.0], [0.96, 0.14, 0.05], mech, { bevel: 0.014 });
+    s.bolts([-0.075, 0.645, 0.56], [0.075, 0.645, 0.56], PORT, 2, 0.013);
+    s.bolts([-0.075, 0.645, 0.44], [0.075, 0.645, 0.44], PORT, 2, 0.013);
   });
-  for (const x of [-0.34, 0.34]) {
-    s.rod([x, -0.58, 0.04], [x, 0.58, 0.04], 0.028, steel);
+  for (const x of [-0.36, 0.36]) {
+    s.rod([x, -0.58, 0.035], [x, 0.58, 0.035], 0.024, steel);
   }
-  // Tensioner arm with the running thread.
-  s.rod([0.4, 0.3, 0.04], [0.56, 0.1, 0.62], 0.02, steel);
+  // Drive motor and its belt housing under the drum.
   s.turned(
-    [0.56, 0.06, 0.62],
+    [-0.18, -0.2, 0.1],
     PORT,
     [
-      [0, 0.06],
-      [0.02, 0.04],
-      [0.06, 0.04],
-      [0.08, 0.06],
+      [0, 0.05],
+      [0.02, 0.075],
+      [0.3, 0.075],
+      [0.32, 0.05],
     ],
-    copper,
-    { sides: 14 }
+    (band) => (band === 1 ? copper : mech)
+  );
+  s.box([0.1, 0, 0.055], [0.26, 0.3, 0.07], carbon, { bevel: 0.014 });
+  s.vent([0.1, 0, 0.091], FORE, UP, [0.17, 0.2], 7);
+  // Tensioner arm with the running thread.
+  s.pipe(
+    [
+      [0.36, 0.3, 0.05],
+      [0.47, 0.26, 0.3],
+      [0.55, 0.14, 0.6],
+    ],
+    0.017,
+    steel
+  );
+  s.box([0.36, 0.3, 0.06], [0.08, 0.08, 0.08], amber, { bevel: 0.014 });
+  s.turned(
+    [0.55, 0.06, 0.62],
+    PORT,
+    [
+      [0, 0.062],
+      [0.012, 0.064],
+      [0.026, 0.04],
+      [0.054, 0.04],
+      [0.068, 0.064],
+      [0.08, 0.062],
+    ],
+    copper
   );
   s.pipe(
     [
-      [0.2, 0.08, 0.76],
-      [0.4, 0.09, 0.7],
+      [0.16, 0.08, 0.83],
+      [0.38, 0.09, 0.75],
       [0.58, 0.1, 0.665],
-      [0.7, 0.05, 0.4],
-      [0.62, -0.1, 0.12],
-      [0.75, -0.3, 0.05],
+      [0.68, 0.05, 0.4],
+      [0.62, -0.1, 0.1],
+      [0.76, -0.28, 0.02],
+      [0.62, -0.42, 0.012],
     ],
-    0.009,
+    0.0085,
     light,
-    6,
+    8,
     8
   );
 }
 
-/** The Survey Probe: a finned capsule on its launch cradle, sensor nose uncapped. */
+/** The Survey Probe: a long-range sensor round in its launch cradle, nose uncapped. */
 function surveyProbe(s: Solid): void {
-  const z = 0.42;
+  const z = 0.46;
+  // The inner body the plates stand on.
   s.turned(
-    [-0.55, 0, z],
+    [-0.62, 0, z],
     FORE,
     [
-      [0, 0.1],
-      [0.05, 0.16],
-      [0.3, 0.17],
-      [0.31, 0.155],
-      [0.33, 0.155],
-      [0.34, 0.175],
-      [0.78, 0.175],
-      [0.79, 0.16],
-      [0.81, 0.16],
-      [0.82, 0.175],
-      [0.96, 0.16],
+      [0, 0.12],
+      [0.04, 0.15],
+      [0.3, 0.158],
+      [0.98, 0.158],
+      [1.02, 0.15],
     ],
-    (band) =>
-      band < 3 ? ceramic : band < 5 ? mech : band === 5 ? paint : band < 8 ? steel : amber,
-    { sides: 20 }
+    mech,
+    { caps: [mech, mech] }
   );
-  // Glass band and the sensor turret behind it.
+  // Three courses of plates: drive section, electronics bay and sensor collar.
+  plating(s, z, [-0.585, -0.34], [0.148, 0.158], 6, (k) => (k % 3 === 0 ? carbon : bone), {
+    lift: 0.014,
+    from: 30,
+  });
   s.turned(
-    [0.41, 0, z],
+    [-0.33, 0, z],
     FORE,
     [
-      [0, 0.15],
-      [0.1, 0.15],
-      [0.2, 0.11],
-      [0.26, 0.05],
+      [0, 0.158],
+      [0.004, 0.172],
+      [0.034, 0.172],
+      [0.038, 0.158],
     ],
-    glass,
-    { sides: 18 }
+    steel
   );
-  for (const angle of [0, 60, 120, 180, 240, 300]) {
-    s.within({ at: [0.41, 0, z], turn: [0, 0, angle] }, () => {
+  plating(s, z, [-0.28, 0.13], [0.158, 0.158], 6, (k) => (k === 2 ? bone : enamel), {
+    lift: 0.017,
+    from: 0,
+  });
+  s.turned(
+    [0.142, 0, z],
+    FORE,
+    [
+      [0, 0.158],
+      [0.004, 0.18],
+      [0.05, 0.18],
+      [0.054, 0.158],
+    ],
+    amber
+  );
+  s.boltRing([0.196, 0, z], FORE, 0.169, 12, 0.0075, mech);
+  plating(s, z, [0.215, 0.36], [0.158, 0.156], 8, (k) => (k % 2 === 0 ? bone : carbon), {
+    lift: 0.013,
+    from: 22.5,
+  });
+  // Eight lens windows let into the collar.
+  for (let k = 0; k < 8; k++) {
+    if (k % 2 === 1) {
+      s.within({ at: [0, 0, z], turn: [0, 0, k * 45 + 45] }, () => {
+        s.turned(
+          [0.288, 0, 0.166],
+          UP,
+          [
+            [0, 0.034],
+            [0.012, 0.034],
+            [0.016, 0.026],
+            [0.008, 0.024],
+          ],
+          (band) => (band < 3 ? steel : lens),
+          { caps: [null, lens] }
+        );
+      });
+    }
+  }
+  // Sensor head: a gimballed turret behind a cage of guard hoops.
+  s.turned(
+    [0.36, 0, z],
+    FORE,
+    [
+      [0, 0.17],
+      [0.012, 0.176],
+      [0.036, 0.172],
+      [0.046, 0.14],
+      [0.05, 0.11],
+    ],
+    steel
+  );
+  s.turned(
+    [0.4, 0, z],
+    FORE,
+    [
+      [0, 0.105],
+      [0.03, 0.112],
+      [0.075, 0.108],
+      [0.12, 0.09],
+      [0.15, 0.066],
+      [0.158, 0.05],
+    ],
+    (band) => (band === 1 ? copper : carbon),
+    { caps: [null, mech] }
+  );
+  s.turned(
+    [0.545, 0, z],
+    FORE,
+    [
+      [0, 0.052],
+      [0.02, 0.056],
+      [0.045, 0.056],
+      [0.05, 0.047],
+      [0.036, 0.043],
+    ],
+    (band) => (band < 3 ? steel : rubber),
+    { caps: [null, lens] }
+  );
+  for (const [y, dz, r] of [
+    [0.062, 0.03, 0.021],
+    [-0.058, 0.036, 0.019],
+    [0.0, -0.066, 0.022],
+  ] as const) {
+    s.turned(
+      [0.5, y, z + dz],
+      FORE,
+      [
+        [0, r],
+        [0.035, r],
+        [0.038, r * 0.8],
+        [0.028, r * 0.74],
+      ],
+      (band) => (band < 2 ? amber : rubber),
+      { caps: [null, y === 0 ? light : lens] }
+    );
+  }
+  for (let k = 0; k < 6; k++) {
+    s.within({ at: [0.375, 0, z], turn: [0, 0, 30 + k * 60] }, () => {
       s.pipe(
         [
-          [0, 0, 0.153],
-          [0.1, 0, 0.153],
-          [0.2, 0, 0.113],
-          [0.265, 0, 0.05],
+          [0, 0, 0.162],
+          [0.1, 0, 0.165],
+          [0.2, 0, 0.13],
+          [0.275, 0, 0.062],
         ],
-        0.009,
-        steel,
-        6,
-        3
+        0.0078,
+        steel
       );
+      s.box([0.012, 0, 0.172], [0.05, 0.034, 0.022], mech, { bevel: 0.005 });
     });
   }
-  s.turned(
-    [0.66, 0, z],
-    FORE,
-    [
-      [0, 0.055],
-      [0.03, 0.055],
-      [0.05, 0.03],
-    ],
-    light,
-    { sides: 12 }
-  );
+  s.ring([0.645, 0, z], FORE, 0.066, 0.01, steel);
+  s.ring([0.56, 0, z], FORE, 0.137, 0.006, steel);
+  // Folding fins: a hinged root, a framed blade with lightening slots and a lit tip.
   for (let k = 0; k < 4; k++) {
-    s.within({ at: [-0.42, 0, z], turn: [0, 0, 45 + k * 90] }, () => {
+    s.within({ at: [-0.46, 0, z], turn: [0, 0, 45 + k * 90] }, () => {
+      s.box([-0.01, 0, 0.18], [0.21, 0.056, 0.03], steel, { bevel: 0.008 });
+      for (const x of [-0.08, 0, 0.08]) {
+        s.rod([x - 0.022, 0, 0.202], [x + 0.022, 0, 0.202], 0.015, copper);
+      }
       s.plate(
         [
-          [0.14, 0.15],
-          [-0.06, 0.4],
-          [-0.22, 0.4],
-          [-0.12, 0.15],
+          [0.1, 0.205],
+          [-0.02, 0.4],
+          [-0.19, 0.42],
+          [-0.12, 0.205],
         ],
         'xz',
-        -0.012,
-        0.012,
-        paint,
+        -0.0095,
+        0.0095,
+        enamel,
         { bevel: 0.005, edge: steel }
       );
-      s.rod([-0.06, 0, 0.405], [-0.22, 0, 0.405], 0.016, light, 6);
-      s.box([0, 0, 0.17], [0.24, 0.05, 0.03], steel, { bevel: 0.008 });
+      for (const side of [-1, 1] as const) {
+        s.plate(
+          [
+            [0.055, 0.225],
+            [-0.032, 0.372],
+            [-0.09, 0.378],
+            [-0.05, 0.225],
+          ],
+          'xz',
+          side * 0.0085,
+          side * 0.0135,
+          carbon,
+          { bevel: 0.0025 }
+        );
+        s.bolts(
+          [-0.085, side * 0.0095, 0.235],
+          [-0.145, side * 0.0095, 0.395],
+          [0, side, 0],
+          4,
+          0.0065
+        );
+      }
+      s.rod([0.1, 0, 0.21], [-0.02, 0, 0.402], 0.0105, steel);
+      s.rod([-0.03, 0, 0.408], [-0.19, 0, 0.427], 0.0115, k < 2 ? light : amber);
     });
   }
-  s.hatch([0.02, 0, z + 0.174], FORE, UP, [0.2, 0.1], slate);
-  s.vent([-0.1, -0.174, z], FORE, [0, -1, 0], [0.16, 0.08], 7);
-  s.turned(
-    [-0.55, 0, z],
-    [-1, 0, 0],
-    [
-      [0, 0.06],
-      [0.03, 0.05],
-      [0.12, 0.1],
-      [0.125, 0.09],
-      [0.04, 0.035],
-    ],
-    copper,
-    { sides: 16, caps: [mech, HERO.hot] }
-  );
-  // Cradle.
-  for (const x of [-0.12, 0.3]) {
-    s.plate(
-      [
-        [-0.26, 0],
-        [-0.2, 0.34],
-        [-0.13, 0.3],
-        [0, 0.24],
-        [0.13, 0.3],
-        [0.2, 0.34],
-        [0.26, 0],
-      ],
-      'yz',
-      x - 0.025,
-      x + 0.025,
-      mech,
-      { bevel: 0.006, edge: steel }
-    );
+  // Drive: a heat-stained bell in a gimbal ring, with four vernier jets.
+  s.ring([-0.635, 0, z], FORE, 0.118, 0.013, steel);
+  const bell: readonly Vec2[] = [
+    [0, 0.05],
+    [0.03, 0.042],
+    [0.07, 0.056],
+    [0.12, 0.078],
+    [0.17, 0.095],
+    [0.176, 0.088],
+    [0.12, 0.068],
+    [0.05, 0.034],
+  ];
+  s.turned([-0.62, 0, z], AFT, bell, (band) => (band < 5 ? heat : HERO.bore), {
+    caps: [mech, HERO.hot],
+    tone: (ring) => (ring < 5 ? ring / 4.4 : (ring - 5) / 2.2),
+  });
+  for (let k = 0; k < 4; k++) {
+    s.within({ at: [-0.6, 0, z], turn: [0, 0, k * 90] }, () => {
+      s.rod([0.02, 0, 0.1], [-0.085, 0, 0.07], 0.009, copper);
+      s.turned(
+        [-0.02, 0, 0.128],
+        AFT,
+        [
+          [0, 0.012],
+          [0.02, 0.014],
+          [0.045, 0.021],
+          [0.04, 0.012],
+        ],
+        steel
+      );
+    });
   }
-  s.pair(() => s.box([0.09, 0.24, 0.02], [0.8, 0.06, 0.04], steel, { bevel: 0.01 }));
+  // Along the back: an electronics hatch, a data conduit in clips, a whip mast.
+  s.hatch([-0.06, 0, z + 0.1745], FORE, UP, [0.2, 0.085], carbon);
+  s.within({ at: [0, 0, z], turn: [0, 0, 58] }, () => {
+    s.pipe(
+      [
+        [-0.5, 0, 0.18],
+        [-0.36, 0, 0.196],
+        [-0.1, 0, 0.19],
+        [0.12, 0, 0.196],
+        [0.24, 0, 0.186],
+        [0.34, 0, 0.17],
+      ],
+      0.0105,
+      copper
+    );
+    for (const x of [-0.24, -0.02]) {
+      s.box([x, 0, 0.187], [0.026, 0.042, 0.03], mech, { bevel: 0.005 });
+    }
+  });
+  s.within({ at: [0, 0, z], turn: [0, 0, -58] }, () => {
+    label(s, 'SP-01', [-0.06, 0, 0.1758], FORE, UP, 0.048);
+    s.mark([-0.24, 0, 0.1758], [0, 1, 0], UP, [0.09, 0.016], amber);
+  });
+  s.vent([-0.07, -0.1755, z], FORE, STBD, [0.2, 0.06], 10);
+  s.vent([-0.07, 0.1755, z], FORE, PORT, [0.2, 0.06], 10);
+  s.rod([-0.3, 0.05, z + 0.16], [-0.42, 0.09, z + 0.44], 0.0048, steel);
+  s.turned(
+    [-0.42, 0.09, z + 0.435],
+    [-0.35, 0.12, 0.9],
+    [
+      [0, 0.008],
+      [0.012, 0.012],
+      [0.026, 0.006],
+    ],
+    light
+  );
+  // Cradle: two clamp rings on splayed tube legs, tied by rails and a brace.
+  for (const x of [-0.2, 0.27]) {
+    s.ring([x, 0, z], FORE, 0.192, 0.0165, carbon, { depth: 0.03 });
+    s.ring([x, 0, z], FORE, 0.192, 0.0185, steel, { depth: 0.012 });
+    s.box([x, 0, z + 0.213], [0.07, 0.07, 0.034], amber, { bevel: 0.01 });
+    s.bolts([x - 0.02, 0, z + 0.23], [x + 0.02, 0, z + 0.23], UP, 2, 0.009);
+    s.pair(() => {
+      s.box([x, 0.165, z - 0.115], [0.08, 0.07, 0.06], mech, { bevel: 0.012 });
+      s.rod([x, 0.17, z - 0.12], [x, 0.27, 0.05], 0.019, steel);
+      s.rod([x, 0.06, z - 0.19], [x, 0.245, 0.09], 0.011, steel);
+      s.box([x, 0.272, 0.045], [0.12, 0.09, 0.045], mech, { bevel: 0.012 });
+      s.bolts([x - 0.038, 0.272, 0.067], [x + 0.038, 0.272, 0.067], UP, 2, 0.011);
+    });
+    s.rod([x, -0.235, 0.11], [x, 0.235, 0.11], 0.012, steel);
+  }
+  s.pair(() => {
+    s.box([0.035, 0.272, 0.012], [0.9, 0.055, 0.034], enamel, { bevel: 0.01 });
+    s.hazard([0.42, 0.272, 0.029], FORE, UP, [0.1, 0.045], 4);
+    s.hazard([-0.35, 0.272, 0.029], FORE, UP, [0.1, 0.045], 4);
+    s.rod([-0.2, 0.252, 0.09], [0.27, 0.178, z - 0.13], 0.0085, steel);
+  });
+  // The umbilical, coiled off to starboard.
+  s.box([-0.02, -0.15, z - 0.105], [0.09, 0.05, 0.05], amber, { bevel: 0.01 });
+  s.pipe(
+    [
+      [-0.02, -0.17, z - 0.12],
+      [-0.03, -0.3, z - 0.24],
+      [0.0, -0.4, 0.06],
+      [0.14, -0.46, 0.022],
+      [0.24, -0.38, 0.022],
+      [0.14, -0.33, 0.026],
+      [0.06, -0.41, 0.036],
+      [0.16, -0.5, 0.03],
+      [0.4, -0.5, 0.018],
+    ],
+    0.0145,
+    rubber
+  );
 }
 
-/** A solar wing along +y from `root`: hinged panels of dark cells in a steel frame. */
-function solarWing(
-  s: Solid,
-  root: number,
-  panels: number,
-  width: number,
-  length: number,
-  material: HeroMaterial = slate
-): void {
-  s.rod([0, root - 0.06, 0], [0, root + 0.02, 0], 0.016, steel);
+/**
+ * A solar wing along +y from `root`: hinged panels of blue cells in thin steel
+ * frames, on a yoke, with the harness run down the back of the hinge line.
+ */
+function solarWing(s: Solid, root: number, panels: number, width: number, length: number): void {
+  s.turned(
+    [0, root - 0.07, 0],
+    PORT,
+    [
+      [0, 0.034],
+      [0.02, 0.038],
+      [0.05, 0.038],
+      [0.056, 0.018],
+    ],
+    steel
+  );
+  for (const side of [-1, 1]) {
+    s.rod([0, root - 0.02, 0], [side * width * 0.34, root + 0.045, 0], 0.0085, steel);
+  }
   for (let k = 0; k < panels; k++) {
-    const y0 = root + 0.02 + k * (length + 0.02);
-    s.plate(
-      [
-        [-width / 2, y0],
-        [width / 2, y0],
-        [width / 2, y0 + length],
-        [-width / 2, y0 + length],
-      ],
-      'xy',
-      -0.008,
-      0.008,
-      steel,
-      { bevel: 0.003 }
-    );
-    const cells = 4;
-    const rows = 3;
-    for (let i = 0; i < cells; i++) {
+    const y0 = root + 0.045 + k * (length + 0.026);
+    const middle = y0 + length / 2;
+    s.box([0, middle, 0], [width, length, 0.016], carbon, { bevel: 0.004 });
+    // Frame rails.
+    for (const side of [-1, 1]) {
+      s.box([side * (width / 2 - 0.007), middle, 0.002], [0.014, length, 0.024], steel, {
+        bevel: 0.004,
+      });
+      s.box([0, middle + side * (length / 2 - 0.006), 0.002], [width, 0.012, 0.022], steel, {
+        bevel: 0.0035,
+      });
+    }
+    const columns = Math.max(3, Math.round((width - 0.03) / 0.075));
+    const rows = Math.max(2, Math.round((length - 0.026) / 0.055));
+    const [w, h] = [(width - 0.032) / columns, (length - 0.028) / rows];
+    for (let i = 0; i < columns; i++) {
       for (let j = 0; j < rows; j++) {
-        const x = -width / 2 + ((i + 0.5) / cells) * width;
-        const y = y0 + ((j + 0.5) / rows) * length;
-        s.box([x, y, 0.008], [(width / cells) * 0.9, (length / rows) * 0.9, 0.006], material, {
-          bevel: 0.002,
-        });
+        const x = -width / 2 + 0.016 + (i + 0.5) * w;
+        const y = y0 + 0.014 + (j + 0.5) * h;
+        s.mark([x, y, 0.0074], FORE, UP, [w - 0.006, h - 0.006], cell);
+      }
+      // The busbar down each string.
+      const x = -width / 2 + 0.016 + (i + 0.5) * w;
+      s.mark([x, middle, 0.0086], PORT, UP, [length - 0.03, 0.0022], steel);
+    }
+    // Hinges to the next panel.
+    if (k + 1 < panels) {
+      for (const x of [-0.32, 0.32]) {
+        s.rod(
+          [x * width - 0.022, y0 + length + 0.013, 0],
+          [x * width + 0.022, y0 + length + 0.013, 0],
+          0.0125,
+          copper
+        );
       }
     }
-    s.box([0, y0 + length + 0.01, 0], [width * 0.5, 0.02, 0.026], mech, { bevel: 0.004 });
   }
 }
 
-/** A cube of blanketed bus with frames, radiators and corner struts. */
-function bus(s: Solid, size: Vec3, blanket: HeroMaterial): void {
-  s.box([0, 0, 0], size, blanket, { bevel: 0.02 });
+/** A blanketed bus: crumpled gold foil in a steel frame, with equipment on its faces. */
+function bus(s: Solid, size: Vec3): void {
   const [hx, hy, hz] = [size[0] / 2, size[1] / 2, size[2] / 2];
+  s.box([0, 0, 0], [size[0] - 0.012, size[1] - 0.012, size[2] - 0.012], foil, { bevel: 0.03 });
   for (const y of [-hy, hy]) {
     for (const z of [-hz, hz]) {
-      s.rod([-hx, y, z], [hx, y, z], 0.016, steel, 6);
+      s.box([0, y, z], [size[0], 0.026, 0.026], bone, { bevel: 0.007 });
     }
     for (const x of [-hx, hx]) {
-      s.rod([x, y, -hz], [x, y, hz], 0.016, steel, 6);
+      s.box([x, y, 0], [0.026, 0.026, size[2]], bone, { bevel: 0.007 });
     }
   }
-  s.vent([0, 0, hz + 0.001], FORE, UP, [size[0] * 0.5, size[1] * 0.6], 8, ceramic);
+  for (const x of [-hx, hx]) {
+    for (const z of [-hz, hz]) {
+      s.box([x, 0, z], [0.026, size[1], 0.026], bone, { bevel: 0.007 });
+    }
+    for (const y of [-hy, hy]) {
+      for (const z of [-hz, hz]) {
+        s.box([x, y, z], [0.05, 0.05, 0.05], steel, { bevel: 0.01 });
+      }
+    }
+  }
+  // Equipment decks: a radiator and avionics boxes on top, a service panel on each flank.
+  s.box([hx * 0.38, 0, hz + 0.012], [size[0] * 0.42, size[1] * 0.66, 0.026], bone, {
+    bevel: 0.007,
+  });
+  s.vent([hx * 0.38, 0, hz + 0.025], FORE, UP, [size[0] * 0.34, size[1] * 0.5], 10);
+  s.greeble([-hx * 0.45, 0, hz - 0.004], FORE, UP, [size[0] * 0.4, size[1] * 0.68], 9, 5, 0.06);
+  s.pair(() => {
+    s.box([0, hy + 0.006, 0], [size[0] * 0.56, 0.018, size[2] * 0.56], carbon, { bevel: 0.006 });
+    s.hatch(
+      [-size[0] * 0.13, hy + 0.0152, 0],
+      FORE,
+      PORT,
+      [size[0] * 0.22, size[2] * 0.34],
+      enamel
+    );
+    s.vent([size[0] * 0.15, hy + 0.0152, 0], FORE, PORT, [size[0] * 0.18, size[2] * 0.34], 6);
+  });
+  // Attitude jets at two corners, a star tracker at a third.
+  for (const [x, y] of [
+    [-hx, -hy],
+    [-hx, hy],
+  ] as const) {
+    for (const dir of [DOWN, AFT] as const) {
+      s.turned(
+        [x + dir[0] * 0.02, y, -hz + 0.02 + dir[2] * 0.03],
+        dir,
+        [
+          [0, 0.011],
+          [0.015, 0.012],
+          [0.05, 0.027],
+          [0.044, 0.018],
+        ],
+        copper
+      );
+    }
+  }
+  s.turned(
+    [hx - 0.05, -hy + 0.06, hz + 0.02],
+    [0.3, -0.35, 1],
+    [
+      [0, 0.032],
+      [0.05, 0.032],
+      [0.055, 0.045],
+      [0.09, 0.05],
+      [0.084, 0.036],
+    ],
+    (band) => (band < 2 ? steel : carbon),
+    { caps: [null, lens] }
+  );
 }
 
+/** A telescope barrel of plates, its sunshade open on dark optics. */
 function telescope(s: Solid, x: number, radius: number, length: number, body: HeroMaterial): void {
   s.turned(
     [x, 0, 0],
     FORE,
     [
-      [0, radius * 0.8],
-      [0.02, radius],
-      [length * 0.72, radius],
-      [length * 0.74, radius * 1.1],
-      [length, radius * 1.1],
-      [length, radius * 0.92],
-      [length * 0.6, radius * 0.86],
+      [0, radius * 0.86],
+      [0.015, radius],
+      [length * 0.7, radius],
+      [length * 0.71, radius * 1.1],
+      [length, radius * 1.12],
+      [length + 0.004, radius * 1.06],
+      [length * 0.96, radius * 0.94],
+      [length * 0.5, radius * 0.86],
     ],
-    (band) => (band < 3 ? body : band < 5 ? steel : rubber),
-    { sides: 20, caps: [mech, glass] }
+    (band) => (band < 2 ? mech : band < 5 ? steel : rubber),
+    { caps: [mech, lens] }
   );
-  s.ring([x + length * 0.3, 0, 0], FORE, radius * 1.01, 0.01, amber, { segments: 20 });
+  const shells = Math.max(6, Math.round(radius * 40));
+  plating(
+    s,
+    0,
+    [x + length * 0.06, x + length * 0.66],
+    [radius, radius],
+    shells,
+    (k) => (k % 4 === 1 ? enamel : body),
+    { lift: 0.009, bolt: 0.005 }
+  );
+  s.ring([x + length * 0.69, 0, 0], FORE, radius * 1.05, 0.009, amber);
+  s.boltRing([x + length + 0.001, 0, 0], FORE, radius * 1.09, 16, 0.0055, mech);
 }
+
+/** A reflector on its feed legs, looking along `dir` from `at`. */
+function dish(s: Solid, at: Vec3, dir: Vec3, radius: number, legs = 3): void {
+  const n = unit(dir);
+  const deep = radius * 0.36;
+  s.turned(
+    at,
+    n,
+    [
+      [-0.03, radius * 0.16],
+      [0, radius * 0.2],
+      [deep * 0.24, radius * 0.55],
+      [deep * 0.62, radius * 0.84],
+      [deep, radius],
+      [deep + 0.008, radius],
+      [deep * 0.7, radius * 0.82],
+      [deep * 0.32, radius * 0.53],
+      [0.012, radius * 0.1],
+    ],
+    (band) => (band < 4 ? carbon : band === 4 ? steel : bone),
+    { caps: [mech, copper] }
+  );
+  s.ring(add(at, n, deep + 0.004), n, radius, 0.007, steel);
+  const side: Vec3 = Math.abs(n[2]) > 0.9 ? FORE : UP;
+  const u = unit([
+    n[1] * side[2] - n[2] * side[1],
+    n[2] * side[0] - n[0] * side[2],
+    n[0] * side[1] - n[1] * side[0],
+  ]);
+  const v: Vec3 = [n[1] * u[2] - n[2] * u[1], n[2] * u[0] - n[0] * u[2], n[0] * u[1] - n[1] * u[0]];
+  const focus = add(at, n, radius * 0.95);
+  for (let k = 0; k < legs; k++) {
+    const angle = ((k + 0.25) / legs) * Math.PI * 2;
+    const rim = add(
+      add(add(at, n, deep * 0.62), u, Math.cos(angle) * radius * 0.82),
+      v,
+      Math.sin(angle) * radius * 0.82
+    );
+    s.rod(rim, focus, 0.0058, steel);
+  }
+  s.turned(
+    add(focus, n, -0.03),
+    n,
+    [
+      [0, 0.016],
+      [0.012, 0.026],
+      [0.04, 0.026],
+      [0.05, 0.014],
+    ],
+    (band) => (band === 1 ? light : mech)
+  );
+}
+
+/** An instrument slung under the bus: a box with a baffled aperture looking down. */
+function instrument(
+  s: Solid,
+  at: Vec3,
+  size: Vec3,
+  material: HeroMaterial,
+  aperture: number
+): void {
+  const [x, y, z] = at;
+  s.box([x, y, z - size[2] / 2], size, material, { bevel: 0.014 });
+  s.box([x, y, z - 0.012], [size[0] + 0.02, size[1] + 0.02, 0.022], mech, { bevel: 0.005 });
+  s.vent(
+    [x, y - size[1] / 2 - 0.0005, z - size[2] * 0.5],
+    FORE,
+    STBD,
+    [size[0] * 0.6, size[2] * 0.42],
+    6
+  );
+  s.bolts(
+    [x - size[0] * 0.38, y + size[1] / 2, z - size[2] * 0.2],
+    [x + size[0] * 0.38, y + size[1] / 2, z - size[2] * 0.2],
+    PORT,
+    3,
+    0.008
+  );
+  s.turned(
+    [x, y, z - size[2]],
+    DOWN,
+    [
+      [0, aperture],
+      [0.02, aperture * 1.05],
+      [0.055, aperture * 1.18],
+      [0.05, aperture],
+      [0.015, aperture * 0.86],
+    ],
+    (band) => (band < 3 ? steel : rubber),
+    { caps: [null, lens] }
+  );
+}
+
+/** Wings hinge toward the viewer, so their cells show. */
+const WING_TILT = 34;
 
 const SATELLITES = {
   /** One long wing to port, a scanner drum and a calibration door. */
   'eo-landsat-7'(s: Solid) {
-    bus(s, [0.62, 0.36, 0.36], foil);
-    telescope(s, 0.31, 0.13, 0.22, ceramic);
-    s.box([0.1, -0.26, 0.02], [0.34, 0.16, 0.24], paint, { bevel: 0.02 });
-    s.vent([0.1, -0.341, 0.02], FORE, [0, -1, 0], [0.24, 0.14], 8);
-    s.within({ at: [-0.16, 0, 0], turn: [0, 16, 0] }, () => solarWing(s, 0.24, 3, 0.42, 0.24));
-    s.turned(
-      [-0.31, 0, 0],
-      [-1, 0, 0],
-      [
-        [0, 0.1],
-        [0.05, 0.1],
-        [0.07, 0.07],
-      ],
-      steel,
-      { sides: 16 }
+    bus(s, [0.66, 0.36, 0.36]);
+    telescope(s, 0.34, 0.135, 0.3, bone);
+    // The calibration door, swung open over the aperture.
+    s.within({ at: [0.63, 0, 0.17], turn: [0, -38, 0] }, () => {
+      s.box([0.08, 0, 0], [0.18, 0.26, 0.018], enamel, { bevel: 0.006 });
+      s.rod([0, -0.1, 0], [0, 0.1, 0], 0.012, copper);
+    });
+    s.box([0.06, -0.27, 0.0], [0.36, 0.17, 0.26], bone, { bevel: 0.022 });
+    s.vent([0.06, -0.3555, 0.02], FORE, STBD, [0.26, 0.14], 11);
+    label(s, 'L7', [0.06, -0.3555, -0.09], FORE, STBD, 0.045, carbon);
+    s.within({ at: [-0.14, 0, 0], turn: [0, WING_TILT, 0] }, () =>
+      solarWing(s, 0.26, 4, 0.4, 0.23)
     );
-    s.rod([-0.2, 0, -0.18], [-0.26, 0, -0.42], 0.012, steel);
-    s.turned(
-      [-0.26, 0, -0.4],
-      [0, 0, -1],
-      [
-        [0, 0.02],
-        [0.03, 0.08],
-        [0.045, 0.1],
-      ],
-      ceramic,
-      { sides: 16 }
-    );
+    dish(s, [-0.27, -0.05, -0.27], [-0.2, -0.4, -1], 0.12);
+    s.rod([-0.24, -0.04, -0.17], [-0.265, -0.045, -0.26], 0.012, steel);
   },
   /** A tall instrument stack with one wing on a boom. */
   'eo-terra'(s: Solid) {
-    bus(s, [0.8, 0.34, 0.3], ceramic);
-    for (const [x, h, m] of [
-      [-0.24, 0.16, foil],
-      [0.0, 0.22, paint],
-      [0.26, 0.13, foil],
-    ] as const) {
-      s.box([x, 0, -0.15 - h / 2], [0.2, 0.28, h], m, { bevel: 0.02 });
-      s.turned(
-        [x, 0, -0.15 - h],
-        [0, 0, -1],
-        [
-          [0, 0.07],
-          [0.04, 0.07],
-          [0.05, 0.05],
-        ],
-        glass,
-        { sides: 14 }
-      );
-    }
-    s.within({ at: [-0.3, 0, 0.04], turn: [0, -14, 0] }, () => solarWing(s, 0.3, 4, 0.36, 0.19));
-    s.rod([0.36, 0, 0.12], [0.62, 0, 0.3], 0.012, steel);
-    s.turned(
-      [0.62, 0, 0.3],
-      [0.8, 0, 0.6],
-      [
-        [0, 0.02],
-        [0.02, 0.07],
-        [0.04, 0.1],
-      ],
-      ceramic,
-      { sides: 16 }
+    bus(s, [0.92, 0.36, 0.3]);
+    instrument(s, [-0.27, 0, -0.15], [0.22, 0.28, 0.16], foil, 0.062);
+    instrument(s, [0.0, 0, -0.15], [0.24, 0.3, 0.22], enamel, 0.082);
+    instrument(s, [0.28, 0, -0.15], [0.22, 0.26, 0.14], bone, 0.056);
+    telescope(s, 0.47, 0.1, 0.16, bone);
+    s.within({ at: [-0.32, 0, 0.04], turn: [0, WING_TILT, 0] }, () =>
+      solarWing(s, 0.27, 5, 0.38, 0.19)
     );
+    s.truss([0.28, -0.05, 0.16], [0.38, -0.08, 0.4], 0.03, 3, 0.007, steel);
+    dish(s, [0.39, -0.085, 0.42], [0.8, -0.35, 0.5], 0.155);
   },
   /** A big tilted microwave dish spinning over a squat bus. */
   'eo-aqua'(s: Solid) {
-    bus(s, [0.6, 0.38, 0.28], foil);
-    s.truss([0.24, 0, 0.14], [0.36, 0, 0.42], 0.05, 3, 0.01, steel);
-    s.within({ at: [0.36, 0, 0.44], turn: [0, -38, 0] }, () => {
-      s.turned(
-        [0, 0, 0],
-        FORE,
-        [
-          [0, 0.04],
-          [0.02, 0.14],
-          [0.06, 0.23],
-          [0.1, 0.29],
-          [0.108, 0.29],
-          [0.07, 0.22],
-          [0.03, 0.13],
-          [0.012, 0.01],
-        ],
-        (band) => (band < 3 ? steel : ceramic),
-        { sides: 24, caps: [mech, light] }
-      );
-      for (let k = 0; k < 3; k++) {
-        const angle = (k / 3) * Math.PI * 2;
-        s.rod([0.06, Math.cos(angle) * 0.2, Math.sin(angle) * 0.2], [0.26, 0, 0], 0.007, steel, 5);
-      }
-      s.turned(
-        [0.23, 0, 0],
-        FORE,
-        [
-          [0, 0.03],
-          [0.05, 0.035],
-          [0.06, 0.02],
-        ],
-        light,
-        { sides: 10 }
-      );
-    });
-    s.box([-0.06, 0, -0.21], [0.36, 0.3, 0.14], paint, { bevel: 0.02 });
-    s.within({ at: [-0.18, 0, 0], turn: [0, 12, 0] }, () => solarWing(s, 0.25, 3, 0.34, 0.2));
+    bus(s, [0.66, 0.4, 0.28]);
+    s.turned(
+      [0.2, 0, 0.14],
+      UP,
+      [
+        [0, 0.1],
+        [0.03, 0.105],
+        [0.05, 0.08],
+        [0.1, 0.07],
+      ],
+      (band) => (band < 2 ? steel : copper)
+    );
+    s.truss([0.2, 0, 0.22], [0.3, 0, 0.46], 0.05, 3, 0.0095, steel);
+    dish(s, [0.31, 0, 0.5], [0.86, -0.12, 0.42], 0.31, 4);
+    instrument(s, [-0.1, 0, -0.14], [0.36, 0.3, 0.13], enamel, 0.075);
+    instrument(s, [0.22, 0, -0.14], [0.18, 0.24, 0.1], bone, 0.05);
+    s.within({ at: [-0.2, 0, 0], turn: [0, WING_TILT, 0] }, () =>
+      solarWing(s, 0.28, 4, 0.36, 0.21)
+    );
   },
   /** A box with one wing, a magnetometer boom and twin dishes: it never leaves its spot. */
   'eo-goes-16'(s: Solid) {
-    bus(s, [0.44, 0.44, 0.5], foil);
-    s.within({ at: [0, 0, 0.05], turn: [0, 10, 0] }, () => solarWing(s, 0.3, 4, 0.44, 0.2));
-    s.truss([-0.22, 0, 0.1], [-0.86, 0, 0.26], 0.03, 9, 0.006, steel);
+    bus(s, [0.46, 0.44, 0.52]);
+    s.within({ at: [-0.02, 0, 0.05], turn: [0, WING_TILT, 0] }, () =>
+      solarWing(s, 0.3, 4, 0.44, 0.22)
+    );
+    // The magnetometer rides a long boom, clear of the ship's own field.
+    s.truss([-0.23, 0, 0.12], [-0.84, -0.12, 0.34], 0.028, 11, 0.0052, steel);
     s.turned(
-      [-0.86, 0, 0.26],
-      [-1, 0, 0.2],
+      [-0.84, -0.12, 0.34],
+      [-1, -0.2, 0.36],
       [
-        [0, 0.03],
-        [0.05, 0.03],
+        [0, 0.026],
+        [0.01, 0.032],
+        [0.05, 0.032],
+        [0.058, 0.018],
       ],
-      light,
-      { sides: 8 }
+      (band) => (band === 1 ? enamel : steel),
+      { caps: [null, light] }
     );
     for (const [y, z, r] of [
-      [-0.12, 0.34, 0.15],
-      [0.14, 0.32, 0.1],
+      [-0.1, 0.44, 0.17],
+      [0.15, 0.4, 0.11],
     ] as const) {
-      s.rod([0.16, y, 0.2], [0.24, y, z], 0.012, steel);
-      s.turned(
-        [0.24, y, z],
-        [1, 0, 0.25],
-        [
-          [0, 0.02],
-          [0.03, r * 0.7],
-          [0.07, r],
-          [0.076, r],
-          [0.04, r * 0.66],
-          [0.012, 0.006],
-        ],
-        (band) => (band < 3 ? steel : ceramic),
-        { sides: 18, caps: [mech, light] }
-      );
+      s.rod([0.1, y, 0.26], [0.16, y, z], 0.014, steel);
+      dish(s, [0.17, y, z], [1, -0.12, 0.3], r);
     }
-    telescope(s, 0.22, 0.09, 0.18, paint);
-    s.box([0.1, -0.26, -0.08], [0.24, 0.1, 0.24], paint, { bevel: 0.016 });
+    telescope(s, 0.23, 0.115, 0.22, bone);
+    instrument(s, [0.08, -0.1, -0.26], [0.2, 0.18, 0.1], enamel, 0.05);
+    s.box([0.06, -0.265, -0.06], [0.28, 0.09, 0.26], bone, { bevel: 0.018 });
+    s.vent([0.06, -0.3105, -0.03], FORE, STBD, [0.2, 0.13], 9);
+    label(s, 'G16', [0.06, -0.3105, -0.14], FORE, STBD, 0.04, carbon);
   },
   /** The bus-sized one: a long slab antenna folded along its keel. */
   'eo-envisat'(s: Solid) {
-    bus(s, [1.05, 0.3, 0.32], foil);
-    for (const x of [-0.42, -0.14, 0.14, 0.42]) {
-      s.box([x, 0, -0.24], [0.26, 0.5, 0.045], ceramic, { bevel: 0.01 });
-      for (let j = 0; j < 4; j++) {
-        s.box([x, -0.18 + j * 0.12, -0.266], [0.2, 0.08, 0.012], copper, { bevel: 0.003 });
+    bus(s, [1.1, 0.32, 0.32]);
+    // The radar slab: five tiles of slotted waveguide on a truss under the keel.
+    s.within({ at: [0, 0, -0.25], turn: [0, 0, 18] }, () => {
+      for (let i = 0; i < 5; i++) {
+        const x = -0.46 + i * 0.23;
+        s.box([x, 0, 0], [0.216, 0.52, 0.036], bone, { bevel: 0.008 });
+        for (let j = 0; j < 9; j++) {
+          s.box([x, -0.22 + j * 0.055, -0.019], [0.18, 0.034, 0.01], copper, { bevel: 0.003 });
+        }
+        s.box([x, -0.262, 0], [0.18, 0.012, 0.02], enamel, { bevel: 0.004 });
       }
-    }
-    s.pair(() => s.truss([-0.4, 0.14, -0.14], [0.4, 0.2, -0.22], 0.02, 8, 0.006, steel));
-    s.within({ at: [-0.48, 0, 0.06], turn: [0, -8, 0] }, () => solarWing(s, 0.22, 4, 0.3, 0.2));
+      s.pair(() => s.truss([-0.5, 0.15, 0.045], [0.5, 0.15, 0.045], 0.024, 12, 0.0055, steel));
+    });
+    s.within({ at: [-0.46, 0, 0.05], turn: [0, WING_TILT, 0] }, () =>
+      solarWing(s, 0.24, 5, 0.34, 0.2)
+    );
     for (const [x, m] of [
-      [0.36, paint],
-      [0.08, slate],
+      [0.42, enamel],
+      [0.18, bone],
     ] as const) {
-      s.box([x, 0, 0.23], [0.2, 0.22, 0.14], m, { bevel: 0.02 });
+      s.box([x, -0.02, 0.25], [0.19, 0.22, 0.16], m, { bevel: 0.02 });
       s.turned(
-        [x + 0.1, 0, 0.23],
+        [x + 0.095, -0.02, 0.26],
         FORE,
         [
-          [0, 0.05],
-          [0.04, 0.05],
+          [0, 0.055],
+          [0.03, 0.06],
+          [0.055, 0.066],
+          [0.05, 0.052],
         ],
-        glass,
-        { sides: 14 }
+        (band) => (band < 2 ? steel : rubber),
+        { caps: [null, lens] }
       );
     }
+    dish(s, [-0.36, -0.06, 0.3], [-0.2, -0.75, 0.7], 0.13);
+    s.rod([-0.36, -0.02, 0.17], [-0.36, -0.05, 0.29], 0.013, steel);
+    label(s, 'ENV', [-0.36, -0.162, -0.02], FORE, STBD, 0.06, carbon);
   },
   /** All telescope: a fat barrel with a short collar of wings. */
   'eo-worldview-3'(s: Solid) {
-    telescope(s, -0.25, 0.24, 0.8, ceramic);
+    telescope(s, -0.22, 0.25, 0.82, bone);
     s.turned(
-      [-0.25, 0, 0],
-      [-1, 0, 0],
+      [-0.24, 0, 0],
+      AFT,
       [
-        [0, 0.2],
-        [0.02, 0.28],
-        [0.24, 0.28],
-        [0.27, 0.22],
+        [0, 0.24],
+        [0.02, 0.29],
+        [0.25, 0.29],
+        [0.28, 0.22],
+        [0.3, 0.12],
       ],
-      foil,
-      { sides: 8, phase: 0 }
+      (band) => (band === 1 ? foil : steel),
+      { sides: 8, phase: 0, caps: [null, mech], crease: 0.9 }
     );
-    for (let k = 0; k < 5; k++) {
-      s.within({ at: [-0.38, 0, 0], turn: [0, 0, k * 72 + 36] }, () => {
-        s.rod([0, 0, 0.26], [0, 0, 0.36], 0.014, steel);
+    for (let k = 0; k < 8; k++) {
+      const angle = ((k + 0.5) / 8) * Math.PI * 2;
+      const [y, z] = [Math.cos(angle) * 0.268, Math.sin(angle) * 0.268];
+      s.box([-0.37, y, z], [0.24, 0.02, 0.02], bone, { bevel: 0.005 });
+    }
+    // Six blades of cells stand out round the bus.
+    for (let k = 0; k < 6; k++) {
+      s.within({ at: [-0.36, 0, 0], turn: [0, 0, k * 60 + 30] }, () => {
+        s.rod([0, 0, 0.26], [0, 0, 0.37], 0.016, steel);
+        s.box([0, 0, 0.35], [0.09, 0.05, 0.04], copper, { bevel: 0.01 });
         s.plate(
           [
-            [-0.14, 0.36],
-            [0.14, 0.36],
-            [0.17, 0.72],
-            [-0.17, 0.72],
+            [-0.15, 0.38],
+            [0.15, 0.38],
+            [0.19, 0.78],
+            [-0.19, 0.78],
           ],
           'xz',
           -0.009,
           0.009,
-          slate,
+          carbon,
           { bevel: 0.004, edge: steel }
         );
-        for (const z of [0.42, 0.54, 0.66]) {
-          s.mark([0, 0.0095, z], FORE, PORT, [0.24, 0.008], steel);
-          s.mark([0, -0.0095, z], FORE, [0, -1, 0], [0.24, 0.008], steel);
+        for (let i = 0; i < 5; i++) {
+          for (let j = 0; j < 4; j++) {
+            const share = (i + 0.5) / 5;
+            const width = 0.29 + 0.075 * share;
+            const x = -width / 2 + ((j + 0.5) / 4) * width;
+            for (const side of [PORT, STBD] as const) {
+              s.mark(
+                [x, side[1] * 0.0088, 0.39 + share * 0.38],
+                FORE,
+                side,
+                [width / 4 - 0.007, 0.068],
+                cell
+              );
+            }
+          }
         }
       });
     }
-    s.hatch([0.05, 0, 0.2405], FORE, UP, [0.2, 0.1], paint);
-    s.rod([-0.3, -0.2, -0.2], [-0.24, -0.3, -0.42], 0.012, steel);
+    s.hatch([0.02, 0, 0.2595], FORE, UP, [0.18, 0.09], carbon);
+    dish(s, [-0.1, -0.28, -0.32], [0.15, -0.4, -1], 0.1);
+    s.rod([-0.1, -0.2, -0.2], [-0.1, -0.27, -0.31], 0.012, steel);
     s.turned(
-      [-0.24, -0.3, -0.42],
-      [0.2, -0.3, -1],
-      [
-        [0, 0.02],
-        [0.02, 0.07],
-        [0.035, 0.09],
-      ],
-      ceramic,
-      { sides: 14 }
-    );
-    s.turned(
-      [0.3, 0, 0.27],
+      [0.3, 0, 0.268],
       UP,
       [
-        [0, 0.03],
-        [0.03, 0.03],
+        [0, 0.026],
+        [0.016, 0.028],
+        [0.03, 0.02],
       ],
-      lamp,
-      { sides: 8 }
+      lamp
     );
   },
 } as const satisfies Readonly<Record<string, (s: Solid) => void>>;
 
-/** The Mineral Scan's emitter: the nose array on a test pedestal, its sweep fan lit. */
+/** The Mineral Scan's emitter: the nose array on a bench mount, cabled to its test set. */
 function mineralScan(s: Solid): void {
+  // Turntable base with a graduated ring.
   s.turned(
     [0, 0, 0],
     UP,
     [
-      [0, 0.42],
-      [0.03, 0.46],
-      [0.08, 0.46],
-      [0.11, 0.4],
-      [0.2, 0.17],
-      [0.42, 0.13],
-      [0.46, 0.17],
-      [0.5, 0.17],
+      [0, 0.4],
+      [0.02, 0.43],
+      [0.05, 0.43],
+      [0.065, 0.4],
+      [0.07, 0.34],
+      [0.105, 0.33],
+      [0.115, 0.3],
     ],
-    (band) => (band < 3 ? mech : band === 3 ? steel : paint),
-    { sides: 24 }
+    (band) => (band < 2 ? mech : band < 4 ? steel : carbon),
+    { caps: [null, carbon] }
   );
-  s.boltRing([0, 0, 0.08], UP, 0.425, 14, 0.018);
-  s.hazard([0.0, -0.435, 0.0865], FORE, UP, [0.3, 0.04], 7);
+  s.boltRing([0, 0, 0.066], UP, 0.37, 18, 0.0125, mech);
+  for (let k = 0; k < 36; k++) {
+    const angle = (k / 36) * Math.PI * 2;
+    const out: Vec3 = [Math.cos(angle), Math.sin(angle), 0];
+    s.mark(
+      [out[0] * 0.315, out[1] * 0.315, 0.1115],
+      out,
+      UP,
+      [k % 3 === 0 ? 0.03 : 0.016, 0.005],
+      stencil
+    );
+  }
+  // The yoke: two cast arms in crew enamel, a worm drive on one side.
+  s.turned(
+    [0, 0, 0.11],
+    UP,
+    [
+      [0, 0.17],
+      [0.03, 0.17],
+      [0.05, 0.13],
+      [0.11, 0.12],
+      [0.13, 0.15],
+      [0.15, 0.15],
+    ],
+    (band) => (band < 2 ? steel : band === 3 ? copper : mech)
+  );
+  s.box([0, 0, 0.29], [0.18, 0.48, 0.07], enamel, { bevel: 0.022 });
+  s.pair(() => {
+    s.plate(
+      [
+        [-0.09, 0.27],
+        [0.09, 0.27],
+        [0.075, 0.56],
+        [0.045, 0.66],
+        [-0.045, 0.66],
+        [-0.075, 0.56],
+      ],
+      'xz',
+      0.2,
+      0.245,
+      enamel,
+      { bevel: 0.011, edge: steel }
+    );
+    s.plate(
+      [
+        [-0.052, 0.32],
+        [0.052, 0.32],
+        [0.04, 0.52],
+        [-0.04, 0.52],
+      ],
+      'xz',
+      0.243,
+      0.252,
+      carbon,
+      { bevel: 0.003 }
+    );
+    s.turned(
+      [0, 0.2, 0.595],
+      PORT,
+      [
+        [-0.04, 0.05],
+        [0.044, 0.05],
+        [0.05, 0.062],
+        [0.07, 0.062],
+        [0.078, 0.042],
+      ],
+      (band) => (band < 1 ? copper : steel)
+    );
+    s.boltRing([0, 0.271, 0.595], PORT, 0.046, 6, 0.0085, mech);
+    s.bolts([-0.06, 0.245, 0.29], [0.06, 0.245, 0.29], PORT, 3, 0.012);
+  });
+  s.turned(
+    [0.12, 0.225, 0.43],
+    [0, 0, -1],
+    [
+      [0, 0.03],
+      [0.01, 0.042],
+      [0.14, 0.042],
+      [0.15, 0.03],
+    ],
+    (band) => (band === 1 ? amber : steel)
+  );
+  // The array itself, its back end carried between the arms.
+  s.turned(
+    [-0.2, 0, 0.595],
+    FORE,
+    [
+      [0, 0.06],
+      [0.015, 0.1],
+      [0.09, 0.115],
+      [0.22, 0.115],
+      [0.24, 0.09],
+    ],
+    (band) => (band === 2 ? bone : band === 1 ? carbon : steel),
+    { caps: [mech, mech] }
+  );
+  s.vent([-0.045, 0, 0.7105], PORT, UP, [0.1, 0.1], 6);
+  s.boltRing([-0.186, 0, 0.595], AFT, 0.078, 8, 0.009);
+  s.within({ at: [-0.02, 0, 0.595], scale: 3.2 }, () => s.cast('scan-standard'));
+  // The test set and its cable.
+  s.box([-0.36, -0.3, 0.09], [0.26, 0.2, 0.18], bone, { bevel: 0.02 });
+  s.box([-0.36, -0.402, 0.1], [0.2, 0.012, 0.12], carbon, { bevel: 0.004 });
+  s.mark([-0.395, -0.409, 0.115], FORE, STBD, [0.1, 0.06], light);
+  for (const x of [-0.31, -0.285]) {
+    s.bolts([x, -0.408, 0.13], [x, -0.408, 0.09], STBD, 2, 0.009, amber);
+  }
   s.pipe(
     [
-      [0.0, 0.12, 0.44],
-      [0.05, 0.24, 0.3],
-      [0.02, 0.36, 0.14],
+      [-0.36, -0.24, 0.17],
+      [-0.4, -0.12, 0.3],
+      [-0.42, -0.02, 0.5],
+      [-0.33, 0, 0.6],
+      [-0.2, 0, 0.6],
     ],
-    0.022,
-    rubber,
-    8
+    0.0165,
+    rubber
   );
-  s.within({ at: [-0.14, 0, 0.6], scale: 3.1 }, () => scanner(s, 'scan-standard'));
-  s.box([-0.14, 0, 0.56], [0.2, 0.2, 0.16], slate, { bevel: 0.03 });
 }
 
 /** The Hauler's tools come off the hull itself (`haulerHero.ts`). */
 export type ItemHeroId =
-  | 'ore-pod'
+  | `ore-pod-${PodFill}`
   | 'silk-spool'
   | `tool-${ScoutUtilityId}`
   | keyof typeof SATELLITES;
 
 export const ITEM_BUILDERS: Readonly<Record<ItemHeroId, (s: Solid) => void>> = {
-  'ore-pod': orePod,
+  'ore-pod-0': (s) => orePod(s, 0),
+  'ore-pod-1': (s) => orePod(s, 1),
+  'ore-pod-2': (s) => orePod(s, 2),
+  'ore-pod-3': (s) => orePod(s, 3),
+  'ore-pod-4': (s) => orePod(s, 4),
+  'ore-pod-5': (s) => orePod(s, 5),
+  'ore-pod-6': (s) => orePod(s, 6),
   'silk-spool': silkSpool,
   'tool-mineral_scan': mineralScan,
   'tool-survey_probe': surveyProbe,

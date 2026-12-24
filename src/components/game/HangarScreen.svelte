@@ -520,7 +520,9 @@
                               : `${module.name} against ${slotView.equippedName}`}
                           />
                         </span>
-                        <span class="module-tag">{module.equipped ? 'Fitted' : 'Fit'}</span>
+                        <span class="module-tag">
+                          {module.equipped ? 'Fitted' : view.canRefit ? 'Fit' : 'Dock to fit'}
+                        </span>
                       </button>
                     </li>
                   {/each}
@@ -1237,6 +1239,7 @@
    */
   @media (max-width: 760px), (max-height: 520px) {
     .hangar,
+    .hangar:has(.modules),
     .hangar[data-tab='equipment'],
     .hangar[data-tab='satellites'],
     .hangar[data-tab='cargo'] {
@@ -1508,26 +1511,72 @@
   /* A phone on its side: the stage keeps the left half and the sheet scrolls beside it. */
   @media (max-height: 520px) and (min-width: 600px) {
     .hangar,
+    .hangar:has(.modules),
     .hangar[data-tab='equipment'],
     .hangar[data-tab='satellites'],
     .hangar[data-tab='cargo'] {
       grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
       grid-template-rows: auto minmax(0, 1fr);
     }
+    /* Three cards side by side need more of the glass than one framed module does. */
+    .hangar:has(.modules) {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.55fr);
+    }
     .hangar-bar {
       grid-column: 1 / -1;
       grid-template-columns: auto minmax(0, 1fr) auto;
     }
+    /* The bar has one row to spare: the note, which says why a refit is refused, takes it whole. */
     .hangar-title {
       order: 0;
       grid-column: auto;
+      max-width: 14rem;
     }
-    .hangar-title :global(.hangar-note) {
-      display: none;
+    .hangar-title :global(.hangar-heading) {
+      position: absolute;
+      overflow: hidden;
+      width: 1px;
+      height: 1px;
+      clip-path: inset(50%);
     }
     .hangar-stage {
       height: auto;
       margin-inline: calc(-1 * max(1rem, env(safe-area-inset-left))) 0;
+    }
+    /* Short glass: smaller pictures and one-line names keep every card's key in reach. */
+    .hangar-sheet {
+      gap: 0.4rem;
+    }
+    .panel {
+      padding: 0.4rem 0.5rem 0.5rem;
+    }
+    .slot {
+      min-height: 2.75rem;
+      padding-block: 0.15rem;
+    }
+    .module-card,
+    .module-card.is-long {
+      gap: 0.2rem;
+      padding: 0.25rem 0.4rem 0.35rem;
+    }
+    .module-render,
+    .is-long .module-render {
+      height: 2.9rem;
+    }
+    .module-name {
+      min-height: 0;
+      font-size: 0.8rem;
+      white-space: nowrap;
+    }
+    .is-long .module-stats :global(.stat-bars) {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0.2rem 0.4rem;
+    }
+    .is-long .module-stats :global(dt) {
+      font-size: 0.66rem;
+    }
+    .is-long .module-stats :global(.value) {
+      font-size: 0.7rem;
     }
   }
 </style>

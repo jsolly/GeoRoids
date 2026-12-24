@@ -32,7 +32,7 @@ import {
 import { DRONE_LAMP, DRONE_LIGHTS } from './hero/drone';
 import { HERO_LIGHT, type HeroLamp, type HeroMood, LAMP_OUT, OPEN_MOOD } from './hero/heroLight';
 import type { KeyView } from './hero/heroRaster';
-import { BAY_LAMPS, PEDESTAL, STEAM_VENTS, WELD } from './hero/stageSet';
+import { AXIS_NAME_CORNERS, BAY_LAMPS, PEDESTAL, STEAM_VENTS, WELD } from './hero/stageSet';
 
 type Vec3 = [number, number, number];
 
@@ -84,6 +84,8 @@ const HANGAR_MOTION = {
   driftPerSecond: -0.13,
   /** With the modules out the turntable only sways about its view, this share of the drift. */
   sway: 0.4,
+  /** A name on the deck comes up or goes out over this long. */
+  nameMs: 260,
   swayMs: 2600,
   /** Loose modules ride their fields: how far they bob, and how fast. */
   bob: 0.006,
@@ -199,8 +201,11 @@ export interface HangarFrame {
   readonly mood: HeroMood;
   /** The burn's light, or a seat's flash, whichever is brighter. */
   readonly lamp: HeroLamp;
-  /** Whether the deck names its axes: only under a whole ship, never behind loose modules. */
-  readonly named: boolean;
+  /**
+   * 0..1 light of each axis's name on the deck: they burn only under a whole ship, never behind
+   * loose modules, and one that a panel would cut off goes out first.
+   */
+  readonly names: readonly number[];
   /** The snap's shockwave across the deck. */
   readonly ring: { readonly radius: number; readonly strength: number };
 }
@@ -264,6 +269,8 @@ interface PartState {
 
 type PosedPart = { -readonly [Key in keyof PartPose]: PartPose[Key] };
 
+/** Pixels a name on the deck keeps from a panel before it goes out. */
+const NAME_MARGIN = 10;
 const SPARKS_PER_SEAT = 15;
 /** Gravity on a spark, and what it keeps of its speed after the deck, model units and ms. */
 const SPARK_FALL = 0.0000032;
@@ -356,6 +363,7 @@ export class HangarStage {
   private lit = 1;
   /** Room the camera keeps aft of the engines while they burn, model units. */
   private burnRoom = 0;
+  private readonly names: number[] = AXIS_NAME_CORNERS.map(() => 0);
   /** The turntable's idle speed now, as a share of the full drift. */
   private spin = 0;
 
@@ -1189,7 +1197,7 @@ export class HangarStage {
       glows: this.glowPool,
       glowCount: this.glowCount,
       key: this.keyView(view),
-      named: !this.explodedState && now >= this.finalSeatAt,
+      names: this.lightNames(view, dt, !this.explodedState && now >= this.finalSeatAt),
       mood: this.workLamp(reduced ? 0 : now),
       lamp,
       heat: idle + this.glow * HANGAR_MOTION.ignitePeak * flare,
@@ -1373,6 +1381,26 @@ export class HangarStage {
       const light = toWorld(pose.model, [...DRONE_LIGHTS[side]], [0, 0, 0]);
       this.addGlow(light, light, 0.035, color, 0.35 + 0.9 * blink);
     }
+  }
+
+  private lightNames(view: StageView, dt: number, whole: boolean): readonly number[] {
+    const clear = this.focus ?? { x: 0, y: 0, width: view.width, height: view.height };
+    const [c, s] = [Math.cos(view.yaw), Math.sin(view.yaw)];
+    const at = { x: 0, y: 0, depth: 0 };
+    for (const [axis, corners] of AXIS_NAME_CORNERS.entries()) {
+      const shown =
+        whole &&
+        corners.every(
+          ([x, y]) =>
+            projectWorldPoint(view, c * x - s * y, s * x + c * y, STAGE_FLOOR_Z, at) &&
+            at.x > clear.x + NAME_MARGIN &&
+            at.x < clear.x + clear.width - NAME_MARGIN &&
+            at.y < clear.y + clear.height - NAME_MARGIN
+        );
+      const light = (this.names[axis] as number) + (dt / HANGAR_MOTION.nameMs) * (shown ? 1 : -1);
+      this.names[axis] = clamp01(light);
+    }
+    return this.names;
   }
 
   /** The key light's box: play's upper-left key, which hangs with the camera, over every part. */

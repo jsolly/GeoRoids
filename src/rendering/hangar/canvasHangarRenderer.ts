@@ -184,9 +184,8 @@ export class CanvasHangarRenderer {
       }
       blit(this.bayPlate.finish());
       const model = Float32Array.of(cy, sy, 0, 0, -sy, cy, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1);
-      for (const vertices of frame.named
-        ? [this.set.pedestal, this.set.names]
-        : [this.set.pedestal]) {
+      const names = this.set.names.filter((_, axis) => (frame.names[axis] as number) > 0.5);
+      for (const vertices of [this.set.pedestal, ...names]) {
         parts.push({ vertices, seam: ORIGIN, alone: this.pedestalGrid });
         poses.push({ ...STILL, model });
       }

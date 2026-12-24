@@ -511,8 +511,12 @@ play uses it.
   The bay floor is one dark sealed slab with a few joints and lanes, lit only by
   pools from its lamps; it carries no plates, relief or repeated grates.
   The deck names its axes only under a whole ship; opening the refit puts the
-  names out, so no lettering is left half hidden behind a module.
-  The pedestal is a dark plinth with one thin steel edge. Its axes are named
+  names out, so no lettering is left half hidden behind a module, and a name that
+  a panel would cut fades out as the turntable carries it there.
+- **Cockpits.** Behind the glass sits a pilot with a visor, harness and seat, at
+  consoles with rows of switches and lit screens (`cabin()` in `heroLight.ts`),
+  drawn from one table in both renderers. No loose lights stand in for a cabin.
+- **Pedestal and names.** The pedestal is a dark plinth with one thin steel edge. Its axes are named
   beside their lines in the HUD's lettering (`stencil.ts`), never across them.
   Each callout stands against its own part, on the side that covers least of the
   ship, with a leader too short to cross anything else. The module in hand is named

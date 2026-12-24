@@ -34,7 +34,18 @@ precision highp sampler2DShadow;
 const f = (value: number) => value.toFixed(5);
 
 /** Shadow map side, in texels. */
-const SHADOW_SIZE = 1024;
+const SHADOW_SIZE = 2048;
+/** Where the key's shadow is read round a point, in texels: wide enough that no edge shows its steps. */
+const SHADOW_TAPS = [
+  [-0.6, -1.9],
+  [1.4, -1.5],
+  [-2.1, -0.4],
+  [0.3, -0.3],
+  [2.2, 0.3],
+  [-1.2, 1.2],
+  [0.7, 1.6],
+  [-0.2, 2.4],
+] as const;
 
 const SHADOW_VERTEX = `${HEADER}
 layout(location = 0) in vec3 a_position;
@@ -136,9 +147,9 @@ float keyLight(vec3 p, vec3 n) {
   if (any(lessThan(uvz.xy, vec2(0.0))) || any(greaterThan(uvz.xy, vec2(1.0)))) {
     return 1.0;
   }
-  const float t = ${f(0.8 / SHADOW_SIZE)};
-  return 0.25 * (texture(u_shadow, uvz + vec3(-t, -t * 0.4, 0.0)) + texture(u_shadow, uvz + vec3(t * 0.4, -t, 0.0))
-    + texture(u_shadow, uvz + vec3(t, t * 0.4, 0.0)) + texture(u_shadow, uvz + vec3(-t * 0.4, t, 0.0)));
+  float lit = 0.0;
+${SHADOW_TAPS.map(([x, y]) => `  lit += texture(u_shadow, uvz + vec3(${f(x / SHADOW_SIZE)}, ${f(y / SHADOW_SIZE)}, 0.0));`).join('\n')}
+  return lit / ${f(SHADOW_TAPS.length)};
 }
 void main() {
   // A mirrored model shows only through the deck: where the sight line meets its plane.

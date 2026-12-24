@@ -32,11 +32,30 @@ export const BAY_LAMPS: readonly {
   { at: [1.86, 0.55, 0.62], warm: true, radius: 0.2 },
 ];
 
-/** The turntable and the axis names painted on it, drawn apart so the names can go out. */
+/** The turntable and each axis's name painted on it, in `AXIS_NAMES` order, drawn apart so a name can go out. */
 export interface Turntable {
   readonly pedestal: Float32Array;
-  readonly names: Float32Array;
+  readonly names: readonly Float32Array[];
 }
+
+/** The deck's axes, each named on one side of its line, a quarter turn apart. */
+const AXIS_NAMES = ['FORE', 'PORT', 'AFT', 'STBD'] as const;
+const NAME_HEIGHT = 0.068;
+/** A name's box in its own axis's frame: in from the deck's lip and beside the line. */
+function nameBox(text: string): { x: number; y: number; length: number } {
+  const length = stencilLength(text, NAME_HEIGHT);
+  return { x: PEDESTAL.radius - 0.43 - NAME_HEIGHT, y: -0.035 - length, length };
+}
+
+/** The corners of each axis's name on the deck, before the turntable turns. */
+export const AXIS_NAME_CORNERS: readonly (readonly (readonly [x: number, y: number])[])[] =
+  AXIS_NAMES.map((text, quarter) => {
+    const { x, y, length } = nameBox(text);
+    const [c, s] = [[1, 0, -1, 0][quarter] as number, [0, 1, 0, -1][quarter] as number];
+    return [x, x + NAME_HEIGHT].flatMap((u) =>
+      [y, y + length].map((v) => [c * u - s * v, s * u + c * v] as const)
+    );
+  });
 
 /** The turntable, its deck at `deck`; `spacing` model units on the grid are `metres` metres. */
 function turntable(deck: number, spacing: number, metres: number): Turntable {
@@ -74,20 +93,13 @@ function turntable(deck: number, spacing: number, metres: number): Turntable {
   // leave it readable, with an arrowhead closing the line; the fore line's distances run along
   // its other side.
   const mark = 0.0015;
-  const nameEnd = r - 0.43;
-  const names = new Solid(47);
-  const name = (text: string, turn: number, material: typeof light | typeof stencil) => {
-    names.within({ turn: [turn, 0, 0] }, () => {
-      const height = 0.068;
-      stencilText(
-        names,
-        text,
-        [nameEnd - height, -0.035 - stencilLength(text, height), deck + mark],
-        [0, 1, 0],
-        [0, 0, 1],
-        height,
-        material
-      );
+  const names = AXIS_NAMES.map((text, quarter) => {
+    const turn = quarter * 90;
+    const material = text === 'FORE' ? light : stencil;
+    const painted = new Solid(47);
+    painted.within({ turn: [turn, 0, 0] }, () => {
+      const { x, y } = nameBox(text);
+      stencilText(painted, text, [x, y, deck + mark], [0, 1, 0], UP, NAME_HEIGHT, material);
     });
     s.within({ turn: [turn, 0, 0] }, () => {
       s.mesh(
@@ -99,11 +111,8 @@ function turntable(deck: number, spacing: number, metres: number): Turntable {
         [{ at: [0, 1, 2], material }]
       );
     });
-  };
-  name('FORE', 0, light);
-  name('PORT', 90, stencil);
-  name('AFT', 180, stencil);
-  name('STBD', 270, stencil);
+    return Float32Array.from(painted.vertices);
+  });
   for (let k = 1; k * spacing < r - 0.2; k++) {
     // From just past the nose gear out.
     if (k * spacing > 0.45) {
@@ -118,7 +127,7 @@ function turntable(deck: number, spacing: number, metres: number): Turntable {
       );
     }
   }
-  return { pedestal: Float32Array.from(s.vertices), names: Float32Array.from(names.vertices) };
+  return { pedestal: Float32Array.from(s.vertices), names };
 }
 
 const turntables = new Map<ShipKitId | 'item', Turntable>();
@@ -156,9 +165,10 @@ function floor(s: Solid, z: number): void {
       s.mark([x, 0.4 + j, joint], [0, 1, 0], UP, [1, 0.014], rubber);
     }
   }
-  for (const [x, y] of STEAM_VENTS) {
-    s.vent([x, y, z + 0.002], FORE, UP, [0.36, 0.26], 9, mech);
-  }
+  // One slim trench drain and one flush service lid: both dark, neither alike.
+  const [drain, lid] = STEAM_VENTS;
+  s.vent([drain[0], drain[1], z + 0.002], [0, 1, 0], UP, [0.075, 0.8], 14, HERO.floor);
+  s.hatch([lid[0], lid[1], z + 0.002], [0.8, 0.6, 0], UP, [0.34, 0.26], HERO.floor);
   // Painted lanes: hazard arcs at the turntable's corners and a taxi line out to the door.
   for (let k = 0; k < 40; k++) {
     if (k % 10 > 3) {
@@ -359,7 +369,7 @@ function stores(s: Solid, z: number): void {
 }
 
 /** Floor vents that let off steam, and the bench where something is always being welded. */
-export const STEAM_VENTS: readonly Vec3[] = [
+export const STEAM_VENTS: readonly [Vec3, Vec3] = [
   [-1.42, 1.5, 0],
   [1.5, 1.72, 0],
 ];

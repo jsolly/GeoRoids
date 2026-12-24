@@ -185,6 +185,62 @@ function intake(s: Solid): void {
   });
 }
 
+/** What a crew opens, plugs into and reads on the bare flank from the cockpit to the nose. */
+function noseFlank(s: Solid): void {
+  const on = (x: number, up: number, lift: number): { at: Vec3; out: Vec3 } => {
+    const { at, out } = shoulderAt(x, up);
+    const long = Math.hypot(...out);
+    return { at: [at[0], at[1] + (out[1] / long) * lift, at[2] + (out[2] / long) * lift], out };
+  };
+  // Along the hull the shells taper, so everything here lies back with them.
+  const aft: Vec3 = [-1, 0.31, 0.3];
+  const bay = on(0.44, 0.36, 0.0012);
+  s.hatch(bay.at, aft, bay.out, [0.078, 0.036], ceramic);
+  const breather = on(0.52, 0.42, 0.0012);
+  s.vent(breather.at, aft, breather.out, [0.05, 0.03], 5);
+  // The reaction jets that push the nose round: four throats in a scorched block.
+  const jets = on(0.592, 0.42, 0.002);
+  s.hatch(jets.at, aft, jets.out, [0.034, 0.03], slate);
+  for (const [x, up] of [
+    [0.585, 0.3],
+    [0.6, 0.3],
+    [0.585, 0.56],
+    [0.6, 0.56],
+  ] as const) {
+    const { at, out } = on(x, up, 0.004);
+    s.turned(
+      at,
+      out,
+      [
+        [0, 0.0062],
+        [0.004, 0.0066],
+        [0.004, 0.0042],
+        [0.001, 0.0036],
+      ],
+      (band) => (band < 2 ? steel : rubber),
+      { caps: [steel, rubber], sides: 10 }
+    );
+  }
+  // Boarding steps let into the shell under the canopy, the fuel door, and their lettering.
+  for (const [x, up] of [
+    [0.2, 0.14],
+    [0.27, 0.3],
+  ] as const) {
+    const { at, out } = on(x, up, 0.0012);
+    s.vent(at, [-1, 0.2, 0.2], out, [0.034, 0.02], 2);
+  }
+  const door = on(0.325, 0.1, 0.0012);
+  s.hatch(door.at, [-1, 0.24, 0.24], door.out, [0.05, 0.03], amber);
+  for (const [text, x, up, height] of [
+    ['STEP', 0.232, 0.03, 0.0072],
+    ['FUEL', 0.352, 0.3, 0.0062],
+    ['NO TOUCH', 0.63, 0.1, 0.0058],
+  ] as const) {
+    const { at, out } = on(x, up, 0.0008);
+    stencilText(s, text, at, [-1, 0.26, 0.26], out, height, HERO.stencil);
+  }
+}
+
 /** One landing leg: a drag brace, an oleo and a pad on the deck at `floor`. */
 export function landingLeg(s: Solid, root: Vec3, foot: Vec2, floor: number, scale = 1): void {
   const pad: Vec3 = [foot[0], foot[1], floor + 0.012 * scale];
@@ -304,6 +360,7 @@ export function scoutCore(s: Solid): void {
       0.0052,
       light
     );
+    noseFlank(s);
     s.box([0.6, 0.074, 0.076], [0.05, 0.018, 0.02], mech, { bevel: 0.004 });
     s.turned(
       [0.622, 0.076, 0.076],
@@ -572,7 +629,7 @@ function surveyWing(s: Solid): void {
   }
   s.vent([-0.29, 0.335, 0.075], [0, 1, 0], [0, 0, 1], [0.1, 0.05], 7);
   s.hatch([-0.325, 0.565, 0.0755], [0.6, -0.8, 0], [0, 0, 1], [0.075, 0.04], slate);
-  stencilText(s, '07', [-0.055, 0.318, 0.0785], [-0.61, 0.79, 0], [0, 0, 1], 0.055);
+  stencilText(s, '07', [-0.118, 0.283, 0.0785], [-0.61, 0.79, 0], [0, 0, 1], 0.05);
   s.bolts([-0.03, 0.26, 0.078], [-0.14, 0.41, 0.078], [0, 0, 1], 6, 0.0042);
   s.bolts([-0.19, 0.47, 0.076], [-0.32, 0.67, 0.076], [0, 0, 1], 6, 0.0042);
   // Underside ribs and actuator fairings.

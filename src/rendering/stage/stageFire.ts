@@ -30,6 +30,17 @@ export interface StagePlume extends FireBase {
   readonly raw: number;
 }
 
+/**
+ * The body of fire a launch blows out: from the bell at `a` it opens to `radius` at `b`, one torn
+ * sheet of gas that burns white at the bell and red by its far end.
+ */
+export interface StageBlaze extends FireBase {
+  readonly kind: 'blaze';
+  readonly b: readonly [number, number, number];
+  /** The bell's radius, as a share of `radius`. */
+  readonly bell: number;
+}
+
 /** A ball of burning gas, then smoke. */
 interface StagePuff extends FireBase {
   readonly kind: 'puff';
@@ -41,7 +52,7 @@ interface StagePuff extends FireBase {
   readonly ground: number;
 }
 
-export type StageFire = StagePlume | StagePuff;
+export type StageFire = StagePlume | StageBlaze | StagePuff;
 
 /** Each step of a flame's cooling adds its color between two heats: red, orange, gold, white. */
 const BURN: readonly {
@@ -68,6 +79,8 @@ const JET = {
 
 /** The box a plume burns in, in bell radii: how far it starts before its bell, and to each side. */
 export const PLUME_BOX = { before: 0.4, across: 2.4 } as const;
+/** And a blaze's, in its far end's radii. */
+export const BLAZE_BOX = { before: 0.06, across: 1.7 } as const;
 
 function ramp(from: number, to: number, x: number): number {
   const t = Math.min(1, Math.max(0, (x - from) / (to - from)));
@@ -149,7 +162,7 @@ export function plumeAt(
 ): Rgb {
   const s = Math.min(1, Math.max(0, x / long));
   const run = time * 3.1 + seed;
-  const y = across + (fireNoiseAt(0, x * 0.035 - run * 0.7, seed) - 0.5) * s * 2.6;
+  const y = across + (fireNoiseAt(0, x * 0.035 - run * 0.7, seed) - 0.5) * s * 1.5;
   const width = (1 + (0.3 - 1) * s ** 0.7) * (1 + 0.16 * Math.exp(-s * 5) * Math.sin(x * 2.3));
   const q = y / width;
   const torn = fireNoiseAt(1, x * 0.045 - run * 2.3, y * 0.11 + seed * 1.7);
@@ -176,6 +189,37 @@ export function plumeAt(
       JET.core[c] * (core + diamond * 0.95);
     return (jet * (1 - raw) + burning[c] * shown * raw) * mouth;
   }) as Rgb;
+}
+
+/** A blaze's light `x` of its far radii down it and `y` off its middle, `long` radii in all; returns its cover. */
+export function blazeAt(
+  x: number,
+  y: number,
+  long: number,
+  { heat, bell, seed, time }: Pick<StageBlaze, 'heat' | 'bell' | 'seed' | 'time'>,
+  out: Rgb
+): number {
+  const s = Math.min(1, Math.max(0, x / long));
+  const run = time * 1.5;
+  const warp = fireNoiseAt(0, x * 0.13 - run * 0.8 + seed, y * 0.2 + seed * 0.7) - 0.5;
+  const across = y + warp * 1.1 * s;
+  const broad = fireNoiseAt(0, x * 0.16 - run * 1.1 - seed, across * 0.3 + seed);
+  const fine = fireNoiseAt(1, x * 0.3 - run * 1.9 + seed, across * 0.52 + warp * 0.25);
+  const body = broad * 0.56 + fine * 0.44 - 0.5;
+  const q = across / (bell + (1 - bell) * s ** 0.75);
+  const deep =
+    ramp(
+      0,
+      0.7,
+      1.05 - q * q - 1.15 * s ** 4 + body * (0.6 + 2.2 * s) - 1.3 * Math.max(0, 0.9 - heat)
+    ) * ramp(-BLAZE_BOX.before, 0.05, x);
+  const burning = fireColor(
+    heat * (1.2 - 0.74 * s - 0.42 * Math.min(1, q * q)) + body * (0.5 + 0.7 * s) * Math.min(1, heat)
+  );
+  out[0] = burning[0] * deep;
+  out[1] = burning[1] * deep;
+  out[2] = burning[2] * deep;
+  return deep * ramp(0.02, 0.4, heat) * 0.85;
 }
 
 /** A puff `x` right and `y` up of its middle, in radii: its fire, and how thick and lit it is. */
@@ -213,7 +257,7 @@ export function puffCover(cover: number, heat: number): number {
 }
 
 /**
- * GLSL twin of `plumeAt` and `puffAt`, over a tile of `fireNoise` in `u_noise`. `local` runs along the segment from the
+ * GLSL twin of `plumeAt`, `blazeAt` and `puffAt`, over a tile of `fireNoise` in `u_noise`. `local` runs along the segment from the
  * bell and across it, in pixels; colors come out premultiplied, with alpha hiding what is behind.
  */
 export const FIRE_GLSL = `
@@ -227,7 +271,7 @@ vec4 plume(vec2 local, float len, float radius, vec4 look) {
   float s = clamp(local.x / max(len, 1.0), 0.0, 1.0);
   float run = look.z * 3.1 + look.y;
   float sway = texture(u_noise, vec2(x * 0.035 - run * 0.7, look.y)).r - 0.5;
-  float y = local.y / radius + sway * s * 2.6;
+  float y = local.y / radius + sway * s * 1.5;
   float width = mix(1.0, 0.3, pow(s, 0.7)) * (1.0 + 0.16 * exp(-s * 5.0) * sin(x * 2.3));
   float q = y / width;
   float torn = texture(u_noise, vec2(x * 0.045 - run * 2.3, y * 0.11 + look.y * 1.7)).g;
@@ -242,6 +286,21 @@ vec4 plume(vec2 local, float len, float radius, vec4 look) {
     + ${glslVec3(JET.core)} * (core + diamond * 0.95);
   vec3 raw = fireColor(sheath * 0.72 + core * 0.7 + diamond * 0.35 + (torn - 0.5) * 0.34 * sheath) * smoothstep(0.02, 0.2, sheath);
   return vec4(mix(jet, raw, look.w) * look.x * mouth, 0.0);
+}
+/** look: heat, seed, seconds, the bell's share of the far radius. */
+vec4 blaze(vec2 at, float len, vec4 look) {
+  float s = clamp(at.x / len, 0.0, 1.0);
+  float run = look.z * 1.5;
+  float warp = texture(u_noise, vec2(at.x * 0.13 - run * 0.8 + look.y, at.y * 0.2 + look.y * 0.7)).r - 0.5;
+  float y = at.y + warp * 1.1 * s;
+  float broad = texture(u_noise, vec2(at.x * 0.16 - run * 1.1 - look.y, y * 0.3 + look.y)).r;
+  float fine = texture(u_noise, vec2(at.x * 0.3 - run * 1.9 + look.y, y * 0.52 + warp * 0.25)).g;
+  float body = broad * 0.56 + fine * 0.44 - 0.5;
+  float q = y / mix(look.w, 1.0, pow(s, 0.75));
+  float deep = smoothstep(0.0, 0.7, 1.05 - q * q - 1.15 * s * s * s * s + body * (0.6 + 2.2 * s) - 1.3 * max(0.0, 0.9 - look.x))
+    * smoothstep(${glslFloat(-BLAZE_BOX.before)}, 0.05, at.x);
+  vec3 fire = fireColor(look.x * (1.2 - 0.74 * s - 0.42 * min(1.0, q * q)) + body * (0.5 + 0.7 * s) * min(1.0, look.x));
+  return vec4(fire * deep, deep * smoothstep(0.02, 0.4, look.x) * 0.85);
 }
 /**
  * lit: light on the smoke, then how much it hides. rise: how far the puff's middle is over the

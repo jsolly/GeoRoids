@@ -343,7 +343,7 @@ function startTitleStage(
     }
     if ((scene.launchElapsed(time) ?? 0) >= LAUNCH_DONE) {
       handoffAt = time;
-      scene.handOver();
+      scene.handOver(time);
       land(true);
     }
   };

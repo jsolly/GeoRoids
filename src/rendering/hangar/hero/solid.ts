@@ -231,7 +231,9 @@ export class Solid {
       vertices: Float32Array.from(this.corners),
       index: Uint32Array.from(this.index),
     };
-    return joined([built, ...this.casts]);
+    // What is drawn here over a part from Blender is the lettering on it.
+    const marks = this.casts.length > 0 ? this.corners.length / HERO_FLOATS : 0;
+    return { ...joined([built, ...this.casts]), marks };
   }
 
   /** Place a part modelled in Blender (`heroMeshes.ts`). */

@@ -5,7 +5,8 @@
  * share a cell of `cell` model units become one point, so no seam can open,
  * and a triangle with nothing left between its corners is gone. A point keeps
  * one corner for each material and each way the surface faced there, so hard
- * edges stay hard and the baked shadow and lamp light carry over.
+ * edges stay hard and the baked shadow and lamp light carry over. Lettering
+ * stays as it was laid, or it would sink into the skin under it.
  */
 
 import { HERO_FLOATS, type HeroShape } from './heroShape';
@@ -35,7 +36,7 @@ function turnedOver(v: Float32Array, ga: number, gb: number, gc: number): boolea
   );
 }
 
-function folded({ vertices, index }: HeroShape, cell: number): HeroShape {
+function folded({ vertices, index, marks = 0 }: HeroShape, cell: number): HeroShape {
   const corners = vertices.length / HERO_FLOATS;
   const points = new Map<number, number>();
   const groups = new Map<number, number>();
@@ -51,10 +52,12 @@ function folded({ vertices, index }: HeroShape, cell: number): HeroShape {
     const y = vertices[o + 1] as number;
     const z = vertices[o + 2] as number;
     const place =
-      (Math.round(x / cell) + SPAN / 2) * SPAN * SPAN +
-      (Math.round(y / cell) + SPAN / 2) * SPAN +
-      Math.round(z / cell) +
-      SPAN / 2;
+      i < marks
+        ? -1 - i
+        : (Math.round(x / cell) + SPAN / 2) * SPAN * SPAN +
+          (Math.round(y / cell) + SPAN / 2) * SPAN +
+          Math.round(z / cell) +
+          SPAN / 2;
     let point = points.get(place);
     if (point === undefined) {
       point = points.size;
@@ -125,7 +128,7 @@ function folded({ vertices, index }: HeroShape, cell: number): HeroShape {
 }
 
 /** Cell sizes in model units: the title's chosen hull, and a hull across the stage or lying in a polished deck. */
-export const COARSER = { near: 0.005, far: 0.012 } as const;
+const COARSER = { near: 0.0025, far: 0.012 } as const;
 export type Coarser = keyof typeof COARSER;
 
 const known = {

@@ -11,6 +11,8 @@ export const HERO_FLOATS = 10;
 export interface HeroShape {
   readonly vertices: Float32Array;
   readonly index: Uint32Array;
+  /** How many corners, from the first, are lettering laid a hair off the skin; none if unsaid. */
+  readonly marks?: number;
 }
 
 /** Several shapes as one. */

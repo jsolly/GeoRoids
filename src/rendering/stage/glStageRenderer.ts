@@ -698,7 +698,7 @@ export class GlStageRenderer {
         chosen.shadow === 'lamp'
           ? lampKey(chosen.lamp.at, chosen.centre, SHADOW_REACH)
           : heroKey(toShade, chosen.centre, SHADOW_REACH);
-      this.pass.castShadow(light, this.ship(chosen, 'near'));
+      this.pass.castShadow(light, this.ship(chosen, 'far'));
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, width, height);

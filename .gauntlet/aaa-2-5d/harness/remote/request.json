@@ -1,15 +1,35 @@
 {
-  "kind": "run",
+  "kind": "play",
   "jobs": [
     {
-      "id": "command",
-      "runner": "macos-15",
-      "minutes": 60
+      "id": "play",
+      "runner": "ubuntu-24.04",
+      "minutes": 30
     }
   ],
-  "collect": "times",
-  "command": "CASES=''; mkdir ../links && ln -s \"$HARNESS_DIR\"/*.* ../links/ && ls -l ../links/frame-times.mjs && node ../links/frame-times.mjs --new . --old \"$BESIDE_DIR\" --out times $CASES",
-  "askedAt": 1798083440318,
-  "target": "6df444ca85f646f25ffd703a59bc81d8405d01b6 with uncommitted edits",
-  "beside": "6df444ca85f646f25ffd703a59bc81d8405d01b6"
+  "port": null,
+  "stackArgs": [],
+  "command": "'bash' 'lk.sh' 'desktop phone' 'gl'",
+  "askedAt": 1798083454500,
+  "scratch": {
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/speed-check/lk",
+    "folders": [
+      "/tmp/claude-0/s/855914813762/scratchpad/speed-check/lk"
+    ],
+    "links": [
+      [
+        "/home/user/wt-speed-terrain",
+        "."
+      ],
+      [
+        "/home/user/wt-speed-terrain/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ]
+    ]
+  },
+  "target": "5d2bc10a82124a882a57fd874becba8568412dd7"
 }

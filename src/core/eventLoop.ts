@@ -102,7 +102,6 @@ export class EventLoop {
       return;
     }
     try {
-      for (const until = performance.now() + 6; performance.now() < until; );
       const dtMs = this.presentationReset ? 0 : now - this.lastTime;
       this.presentationReset = false;
       this.lastTime = now;

@@ -224,8 +224,8 @@ export class RadarDeposits {
 
 /** A gem grows with the ore under it, by its cube root so a rich cluster stays a mark, not a blot. */
 function gemSize(worth: number, compact: boolean): number {
-  const size = 3.4 + Math.cbrt(Math.max(0, worth)) * 0.42;
-  return Math.min(compact ? 6 : 7, Math.max(compact ? 4.4 : 4.2, size));
+  const size = 4.2 + Math.cbrt(Math.max(0, worth)) * 0.46;
+  return Math.min(compact ? 7 : 8.4, Math.max(compact ? 5.2 : 5.4, size));
 }
 
 function drawRing(

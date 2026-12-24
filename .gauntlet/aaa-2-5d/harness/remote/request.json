@@ -1,35 +1,14 @@
 {
-  "kind": "play",
+  "kind": "run",
   "jobs": [
     {
-      "id": "play",
-      "runner": "macos-15",
-      "minutes": 15
+      "id": "command",
+      "runner": "ubuntu-24.04",
+      "minutes": 30
     }
   ],
-  "port": null,
-  "stackArgs": [],
-  "command": "'bash' 'both.sh' 'm8'",
-  "askedAt": 1798120902177,
-  "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/join-r7/gb",
-    "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/join-r7/gb"
-    ],
-    "links": [
-      [
-        "/home/user/wt-join-r5",
-        "."
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ]
-    ]
-  },
-  "target": "b7596f34e091a783e10212d3ff9bb81f169f69ed with uncommitted edits"
+  "collect": "sout",
+  "command": "mkdir -p sout; npm run build > sout/build.log 2>&1 && TEST_SUITE=e2e npx vitest run --config config/testing/vitest.ts tests/game/tools.test.ts -t \"way in\" > sout/e2e.log 2>&1; echo exit $? >> sout/e2e.log",
+  "askedAt": 1798121103095,
+  "target": "1fda8658001e2a4bce7e0b77fa5e8640e7fc6be7 with uncommitted edits"
 }

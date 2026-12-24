@@ -166,12 +166,13 @@
       aria-pressed={view.contourLock.active}
       aria-disabled={view.contourLock.disabled}
       aria-keyshortcuts={view.touchMode ? undefined : 'Shift'}
+      disabled={view.contourLock.disabled}
       title={view.contourLock.name}
     >
       {#if view.touchMode}
         <LockStateIcon aria-hidden="true" /><span class="pad-label">Lock</span>
       {:else}
-        <LockStateIcon aria-hidden="true" />CONTOUR LOCK<kbd class="dock-kbd">SHIFT</kbd>
+        <LockStateIcon aria-hidden="true" />LOCK<kbd class="dock-kbd">SHIFT</kbd>
       {/if}
     </Button>
     {#if view.touchMode && equipped}
@@ -233,9 +234,10 @@
 
 <style>
   /*
-   * The phone's pads: one row of equal cells on the radar's baseline, left of it, so the thumb
-   * finds each by place. Every state is a full slab: dim ink while a pad has nothing to do, crew
-   * teal when it is ready, a lit body while it works, and a charge line that refills on cooldown.
+   * The phone's pads: two rows of two equal cells in the corner opposite the radar, so the thumb
+   * finds each by place and the lane under the ship stays open for whatever flies in along it. Dim
+   * ink while a pad has nothing to do, crew teal when it is ready, a lit outline while it works,
+   * and a charge line that refills on cooldown.
    */
   .is-touch .action-dock {
     --pad-gap: 8px;
@@ -243,24 +245,21 @@
     left: 16px;
     bottom: max(20px, env(safe-area-inset-bottom, 0px));
     display: grid;
-    /* The radar and its margins keep the right-hand side (hudLayout.ts). */
-    grid-template-columns: repeat(3, minmax(48px, min(76px, calc((100vw - 170px) / 3))));
+    /* Half the open lane, the margin and the gap come off the left half (hudLayout.ts). */
+    grid-template-columns: repeat(2, minmax(48px, min(76px, calc((50vw - 59px) / 2))));
     gap: var(--pad-gap);
   }
   /*
-   * The desktop dock is a row of separate keys with nothing behind them, so space shows between
-   * them and the dock covers as little of the field as it can.
+   * The desktop dock is four separate keys, two by two in the corner opposite the radar, so nothing
+   * stands under the ship (`DESKTOP.dockWidth` in hudLayout.ts holds this size).
    */
   .is-desktop .action-dock {
     position: absolute;
-    left: 50%;
+    left: max(16px, env(safe-area-inset-left, 0px));
     bottom: max(16px, env(safe-area-inset-bottom, 0px));
-    transform: translateX(-50%);
-    display: flex;
-    align-items: center;
-    justify-content: center;
+    display: grid;
+    grid-template-columns: auto 104px;
     gap: 8px;
-    flex-wrap: nowrap;
   }
   .dock-kbd {
     display: inline-block;
@@ -291,7 +290,6 @@
     position: relative;
     display: flex;
     flex-direction: column;
-    grid-row: 2;
     align-items: center;
     justify-content: center;
     gap: 3px;
@@ -308,28 +306,12 @@
     color: #5eead4;
     font-family: var(--font-display);
   }
-  /* Refits happen between flights, so the hangar's cell is a slimmer one above the flight row. */
+  /* Refits happen between flights, so the hangar takes the far corner over the brake. */
   .is-touch .action-dock > :global(button.hangar-chip) {
-    flex-direction: row;
-    grid-row: 1;
-    grid-column: 1;
-    gap: 3px;
-    height: 44px;
-    padding: 0;
+    order: -1;
   }
-  .is-touch .action-dock > :global(button.hangar-chip > svg) {
-    width: 14px;
-    height: 14px;
-  }
-  .is-touch .action-dock > :global(button.hangar-chip .pad-label) {
-    font-size: 12px;
-    letter-spacing: 0;
-  }
-  /* The narrowest phones have room for the word alone. */
-  @media (max-width: 379px) {
-    .is-touch .action-dock > :global(button.hangar-chip > svg) {
-      display: none;
-    }
+  .is-touch .action-dock > :global(button.touch-contour-lock) {
+    order: -1;
   }
   .is-touch .action-dock > :global(button > svg) {
     width: 24px;
@@ -375,13 +357,11 @@
   }
   .is-touch .action-dock > :global(button.is-pressed),
   .is-touch .action-dock > :global(button.is-active) {
-    background:
-      linear-gradient(180deg, rgb(204 251 241 / 30%), rgb(204 251 241 / 0%) 60%),
-      linear-gradient(160deg, rgb(20 130 120 / 98%), rgb(8 58 62 / 98%));
+    --hud-rim: #5eead4;
     box-shadow:
-      inset 1px 1px 0 rgb(204 251 241 / 50%),
-      inset -1.5px -1.5px 0 rgb(94 234 212 / 95%);
-    color: #f0fdfa;
+      inset 0 0 0 2px #5eead4,
+      inset 0 0 14px rgb(45 212 191 / 45%);
+    color: #99f6e4;
   }
   .is-touch .action-dock > :global(button.is-pressed) {
     transform: translateY(1px);
@@ -410,9 +390,9 @@
     justify-content: center;
   }
   /*
-   * Contour Lock looks like every other key until it is held, and only then fills. Whether a line
-   * is in reach is told by its padlock alone: teal with one, dim without, barred when a rock or a
-   * cable keeps the ship off every line.
+   * Contour Lock looks like every other key until it is held, and then its outline lights. Whether a
+   * line is in reach is told by its padlock alone: teal with one, dim without, barred when a rock or
+   * a cable keeps the ship off every line.
    */
   .is-desktop :global(.touch-contour-lock) {
     justify-content: center;
@@ -425,12 +405,6 @@
   }
   .is-desktop :global(.touch-contour-lock.is-catchable svg) {
     color: #5eead4;
-  }
-  .is-desktop :global(.touch-contour-lock.is-active) {
-    color: #04211f;
-    border-color: #ccfbf1;
-    background: linear-gradient(180deg, #99f6e4, #2dd4bf);
-    box-shadow: inset 0 1px 0 rgb(255 255 255 / 60%);
   }
   @media (min-width: 1360px) and (min-height: 860px) {
     .is-desktop :global(.touch-ability),
@@ -513,9 +487,11 @@
 
   .is-desktop :global(.is-pressed),
   .is-desktop :global(.is-active) {
-    border-color: rgb(94 234 212 / 80%);
-    background: linear-gradient(180deg, rgb(20 118 110 / 95%), rgb(8 54 58 / 95%));
-    color: #f0fdfa;
+    border-color: #5eead4;
+    box-shadow:
+      0 0 0 1px #5eead4,
+      0 0 12px rgb(45 212 191 / 45%);
+    color: #99f6e4;
   }
   /* Nothing to do right now, but still readable: the key goes flat and its ink dims. */
   .is-desktop :global(.hud-key.is-unavailable) {

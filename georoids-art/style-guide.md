@@ -397,7 +397,7 @@ and swings once past as the ship settles (`BOOM_SWING`); no hit is ever judged o
 pilot's color burns in every bell and lights the plating round it, the hull rocks a few
 degrees on its lift and a trim thruster puffs now and then, so a stopped ship is still a
 live one. In a hard, fast turn two white threads of vapour peel off the wingtips. The
-crew-colored pool under a hull stays faint. Under your own it is faintest and deep blue, fire
+crew-colored pool under a hull stays faint. Under your own it is faintest and deep blue, fire and wake
 included (`FLOOR_LIGHT.localCast`): a dark floor, never a green one, is what a teal ship stands off. Where a partner crosses your ship, their flame and
 flash dim, so your hull is the one that reads. Running lights burn steadily low and strobe in turn: amber on the
 wingtips and shoulders, white on the center line, whoever flies the ship. The cargo hold is

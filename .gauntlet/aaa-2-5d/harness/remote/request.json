@@ -7,20 +7,28 @@
       "minutes": 15
     }
   ],
-  "port": 4470,
+  "port": null,
   "stackArgs": [],
-  "command": "'bash' 'bench.sh'",
-  "askedAt": 1798105407734,
+  "command": "'bash' 'both.sh' 'sweep:head,span,new:small,loot:all:1440:900:600:2'",
+  "askedAt": 1798105419095,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/shipbake/bench3",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb",
     "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/shipbake/bench3",
-      "/tmp/claude-0/s/855914813762/scratchpad/shipbake/bench3/out",
-      "/tmp/claude-0/s/855914813762/scratchpad/shipbake/joined-wt"
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb",
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out",
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/cutS",
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/diagS",
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/huntS",
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/ksS",
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/look",
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/smoke",
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/stopS",
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/sweep",
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/wvS"
     ],
     "links": [
       [
-        "/home/user/wt-ship-bake",
+        "/home/user/wt-join-r5",
         "."
       ],
       [
@@ -33,5 +41,5 @@
       ]
     ]
   },
-  "target": "84f3a4ca34f094f369a903809e697af487a8c240"
+  "target": "6d601d4e4a7409f675cf1363d46525b71861fb9e"
 }

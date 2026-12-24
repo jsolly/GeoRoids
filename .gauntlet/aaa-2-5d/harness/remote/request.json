@@ -1,45 +1,43 @@
 {
-  "kind": "run",
+  "kind": "play",
   "jobs": [
     {
-      "id": "command-phone-hud-downed",
-      "case": "phone-hud-downed",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 50
-    },
-    {
-      "id": "command-desktop-hud-downed",
-      "case": "desktop-hud-downed",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 50
-    },
-    {
-      "id": "command-phone-hud-haul",
-      "case": "phone-hud-haul",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 50
-    },
-    {
-      "id": "command-desktop-hud-spill-crew",
-      "case": "desktop-hud-spill-crew",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 50
-    },
-    {
-      "id": "command-phone-hud-spill-crew",
-      "case": "phone-hud-spill-crew",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 50
-    },
-    {
-      "id": "command-desktop-hud-spawn-field",
-      "case": "desktop-hud-spawn-field",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 50
+      "id": "play",
+      "runner": "macos-15",
+      "minutes": 20
     }
   ],
-  "collect": "sout",
-  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4",
-  "askedAt": 1798100899170,
-  "target": "bd2c94605918070a9647000887cc0dff441ad0e5"
+  "port": 4470,
+  "stackArgs": [
+    "--netem",
+    "--delay",
+    "150",
+    "--jitter",
+    "30",
+    "--loss",
+    "0.02"
+  ],
+  "command": "'bash' 'go.sh'",
+  "askedAt": 1798100903249,
+  "scratch": {
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/f4f/sync150",
+    "folders": [
+      "/tmp/claude-0/s/855914813762/scratchpad/f4f/sync150"
+    ],
+    "links": [
+      [
+        "/home/user/wt-physics",
+        "."
+      ],
+      [
+        "/home/user/wt-physics/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ]
+    ]
+  },
+  "target": "1522667c3f74600d9ed9559a0f1d7fc74960b3ec"
 }

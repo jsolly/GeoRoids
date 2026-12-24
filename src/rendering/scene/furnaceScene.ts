@@ -18,7 +18,6 @@ import type { Position } from '../../../shared-types';
 import { PALETTE } from '../../constants';
 import { activeFurnacePipePulses, furnacePipeFrame } from '../../fx/furnacePipePulse';
 import { getSettlement, getWorldExploration, worldFurnaces } from '../../network/worldExploration';
-import { payoutMoment } from '../payoutMoment';
 import { FLOOR_LIGHT } from './floorLook';
 import { meshAtlas } from './meshes';
 import { PARTICLE_KIND } from './particles';
@@ -193,9 +192,6 @@ export function emitFurnaces(
   }
 }
 
-/** How much further and brighter the richest payout makes the hearth that paid it. */
-const PAYOUT_FLARE = { reach: 0.6, intensity: 1.5 } as const;
-
 /** One lit hearth: delivery ring, pulsing intake, the stove model and its flames. */
 export function emitHearth(
   frame: SceneFrame,
@@ -207,14 +203,10 @@ export function emitHearth(
   random: FurnaceSceneRandom
 ): void {
   const flicker = 0.92 + 0.08 * Math.sin(frame.time * 9 + x * 0.01);
-  // A payout answered: the hearth that paid flares over the floor while the HUD counts it.
-  const flare = payoutMoment.glowAt({ x, y }, nowMs);
   pushFloorLight(frame, x, y, {
     color: HEARTH_LIGHT,
-    reach:
-      (FLOOR_LIGHT.hearth.reach + radius * FLOOR_LIGHT.hearth.reachPerRadius) *
-      (1 + PAYOUT_FLARE.reach * flare),
-    intensity: FLOOR_LIGHT.hearth.intensity * flicker * (1 + PAYOUT_FLARE.intensity * flare),
+    reach: FLOOR_LIGHT.hearth.reach + radius * FLOOR_LIGHT.hearth.reachPerRadius,
+    intensity: FLOOR_LIGHT.hearth.intensity * flicker,
   });
   emitRing(frame, x, y, radius, ringLook, 1, 0);
   // The dashed intake pulses slowly, like the old station mark.

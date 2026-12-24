@@ -16,8 +16,6 @@ export interface PriorityMark {
   size: number;
   ground: number;
   ink: string;
-  /** 0..1 the pool of color round a partner's arrow; ignored by the others. */
-  pool: number;
   /** Canvas bearing a partner's arrow points along; ignored by the others. */
   heading: number;
   /** A downed partner, a furnace a load is bound for, or a body on course for you: it breathes. */
@@ -43,8 +41,8 @@ interface Dial {
   worldRadius: number;
   /** Radius of the pilot's own arrow, which every mark keeps off. */
   own: number;
-  /** Half the angle of the tabs at the head and foot of the bezel, which no pinned mark covers. */
-  tabs: { north: number; range: number };
+  /** Half the angle of the range tab at the foot of the bezel, which no pinned mark covers. */
+  tab: number;
 }
 
 /** Clear space between two marks. */
@@ -85,14 +83,10 @@ export function placePriorityMarks(marks: readonly PriorityMark[], dial: Dial): 
   return placed;
 }
 
-/** Whether a mark on the bezel sits over the N at its head or the dial's range at its foot. */
-function onTab(mark: PlacedMark, dial: Dial): boolean {
+/** Whether a mark on the bezel sits over the dial's range, at its foot. */
+function onRangeTab(mark: PlacedMark, dial: Dial): boolean {
   const bearing = Math.atan2(mark.y - dial.cy, mark.x - dial.cx);
-  const own = Math.asin(Math.min(1, mark.r / dial.radius));
-  return (
-    Math.abs(bearing - Math.PI / 2) < dial.tabs.range + own ||
-    Math.abs(bearing + Math.PI / 2) < dial.tabs.north + own
-  );
+  return Math.abs(bearing - Math.PI / 2) < dial.tab + Math.asin(Math.min(1, mark.r / dial.radius));
 }
 
 /** Moves `mark` to the nearest place clear of every placed mark; false when there is none. */
@@ -105,7 +99,7 @@ function separate(
   const free = () =>
     !placed.some(
       (other) => Math.hypot(mark.x - other.x, mark.y - other.y) < mark.r + other.r + GAP
-    ) && !(mark.pinned && onTab(mark, dial));
+    ) && !(mark.pinned && onRangeTab(mark, dial));
   if (free()) {
     return true;
   }
@@ -153,7 +147,7 @@ export function drawPriorityMarks(
       if (mark.urgent) {
         drawBreath(ctx, mark, RESCUE_INK, breath);
       }
-      drawPilotMark(ctx, mark.x, mark.y, mark.size, mark.heading, mark.ink, mark.pool);
+      drawPilotMark(ctx, mark.x, mark.y, mark.size, mark.heading, mark.ink, true);
     } else if (mark.kind === 'objective') {
       drawObjective(ctx, mark, breath);
     } else {

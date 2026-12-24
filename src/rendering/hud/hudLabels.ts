@@ -29,15 +29,13 @@ interface LabelRequest {
   height: number;
   /** Candidate centers in HUD units, best first. */
   spots: ReadonlyArray<{ x: number; y: number }>;
-  /** Always drawn, for its whole life at the first spot free when it came; those below make way. */
+  /** Always drawn at its first spot; everything ranked below makes way. */
   fixed?: boolean;
   /**
    * The name of a place that never moves: it keeps its side while that is blocked, unseen, and
    * only changes sides once it has been blocked for `BLOCKED_MS`.
    */
   steady?: boolean;
-  /** Never hushed while the pilot is being hit: a partner who needs a rescue. */
-  urgent?: boolean;
   paint: (ctx: CanvasRenderingContext2D, x: number, y: number) => void;
 }
 
@@ -57,8 +55,6 @@ interface LabelMemory {
 /** Breathing room between two labels, and between a label and a panel. */
 const GAP = 3;
 const FADE_MS = 130;
-/** What a hushed name keeps of its strength. */
-const HUSHED = 0.3;
 /** The first spots of `aroundSpots` sit square to the owner; the ones after are its corners. */
 const SQUARE_SPOTS = 4;
 /** A label waits this long on a corner before it goes back to a side. */
@@ -76,14 +72,9 @@ export class HudLabels {
   private readonly requests: LabelRequest[] = [];
   private readonly taken: Ground[] = [];
   private readonly memory = new Map<string, LabelMemory>();
-  private hush = 0;
 
-  /**
-   * Start a frame: `blocked` is the glass and controls no label may cover. `hush` is 0..1 how far
-   * the names of the crew and of places step back, so a blow on the pilot is the only thing speaking.
-   */
-  begin(blocked: readonly HudRect[], hush = 0): void {
-    this.hush = hush;
+  /** Start a frame: `blocked` is the glass and controls no label may cover. */
+  begin(blocked: readonly HudRect[]): void {
     this.requests.length = 0;
     this.taken.length = 0;
     for (const { x, y, width, height } of blocked) {
@@ -121,10 +112,7 @@ export class HudLabels {
     this.requests.sort((a, b) => b.rank - a.rank || a.id.localeCompare(b.id));
     for (const label of this.requests) {
       const known = this.memory.get(label.id);
-      const spot =
-        label.fixed === true
-          ? (known?.spot ?? Math.max(0, this.freeSpot(label, viewport)))
-          : this.findSpot(label, known, viewport, now);
+      const spot = label.fixed === true ? 0 : this.findSpot(label, known, viewport, now);
       const at = label.spots[spot];
       if (at === undefined) {
         if (label.steady === true && known !== undefined) {
@@ -151,9 +139,7 @@ export class HudLabels {
       this.memory.set(label.id, entry);
       const fade = label.fixed === true ? 1 : Math.min(1, (now - entry.shownAt) / FADE_MS);
       ctx.save();
-      const named = label.rank === LABEL_RANK.crewName || label.rank <= LABEL_RANK.furnace;
-      const hushed = named && label.urgent !== true ? 1 - (1 - HUSHED) * this.hush : 1;
-      ctx.globalAlpha *= Math.max(0, fade) * hushed;
+      ctx.globalAlpha *= Math.max(0, fade);
       label.paint(ctx, at.x, at.y);
       ctx.restore();
     }
@@ -187,10 +173,6 @@ export class HudLabels {
     if (!cornered && this.free(label, held, viewport)) {
       return held;
     }
-    return this.freeSpot(label, viewport);
-  }
-
-  private freeSpot(label: LabelRequest, viewport: { width: number; height: number }): number {
     return label.spots.findIndex((_, index) => this.free(label, index, viewport));
   }
 

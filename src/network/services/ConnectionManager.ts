@@ -51,7 +51,6 @@ import type {
   ServerGameSnapshot,
 } from '../../../shared-types';
 import { playLootPickup, playTapEjection, resetResourceMusic } from '../../audio/resourceMusic';
-import { resetRouteMusic } from '../../audio/routeMusic';
 import { stopSatelliteOrbit, syncSatelliteOrbit } from '../../audio/satelliteOrbitSound';
 import { playCue } from '../../audio/soundEngine';
 import { withoutWorldAudio } from '../../audio/spatialAudio';
@@ -1435,7 +1434,6 @@ export class ConnectionManager {
         setWorldCampaign();
         setRolyPolys();
         setContourBridges();
-        resetRouteMusic();
         setBeltRecovery();
         const localPlayer = PlayerManager.getInstance().getLocalPlayer();
         if (localPlayer?.id != null && localPlayer.id !== '') {
@@ -1646,7 +1644,6 @@ export class ConnectionManager {
     setSpiderField(undefined);
     setRolyPolys();
     setContourBridges();
-    resetRouteMusic();
     this.settlementLevelHeard = null;
     setBeltRecovery();
     this.boltMotion.clear();
@@ -2052,9 +2049,8 @@ export class ConnectionManager {
       return;
     }
 
-    LootField.getInstance().remove(data.lootId);
+    LootField.getInstance().explode(data.lootId, data.position, data.radius);
     playCue('loot-break', { at: data.position });
-    LootField.getInstance().noteBlast(data.position, data.radius);
   }
 
   private handleTapEjected(data: unknown): void {

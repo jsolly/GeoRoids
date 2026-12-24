@@ -210,6 +210,8 @@ try {
   const page = await browser.newPage();
   await page.setContent('<!doctype html><title>shader check</title>');
   await page.addScriptTag({ type: 'module', content: code });
+  // An inline module runs after its tag is in the page, later still on a busy machine.
+  await page.waitForFunction('typeof globalThis.georoidsShaderCheck === "function"');
   result = (await page.evaluate('globalThis.georoidsShaderCheck()')) as CheckResult;
 } finally {
   await browser.close();

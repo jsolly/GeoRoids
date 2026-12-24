@@ -11,7 +11,7 @@ import type { Ship } from '../../entities/ship/Ship';
 import { fallingMeteors } from '../../network/meteorField';
 import { getWorldExploration, worldFurnaces } from '../../network/worldExploration';
 import { getSpiderField } from '../../physics/terrain/spiderSession';
-import { collisionCourse, HEAVY_THREAT } from '../collisionCourse';
+import { collisionCourse } from '../collisionCourse';
 import type { HudLayout } from './hudLayout';
 import type { HudMarker } from './hudModel';
 import { drawLabel, HUD_INK, paintPanel, RESCUE_INK } from './hudStyle';
@@ -38,7 +38,7 @@ import { asteroidMapInk } from './resourceMapMark';
  * The radar answers three questions in order: where is my crew, where do I go and what will hurt
  * me (first tier, `radarPriority.ts`); which deposits are worth flying to (second tier, a capped
  * few, `radarDeposits.ts`); and where the field is thick (third tier: faint discs the size of
- * the rocks, `radarRocks.ts`, over one soft haze, `radarHaze.ts`). A rock on course for the hull
+ * the rocks, `radarRocks.ts`, over one soft haze, `radarHaze.ts`). A rock the HUD is calling
  * leaves the third tier for the first: its disc burns red under a danger triangle. Wrecks, landmarks, loot and every other furnace live on the universe map.
  */
 const MARK = {
@@ -50,6 +50,9 @@ const THREAT_CAP = { desktop: 3, phone: 2 } as const;
 const THREAT_MERGE_PX = 18;
 /** A falling meteor just outside the dial already shows on the bezel. */
 const METEOR_WARNING_REACH = 1.5;
+
+/** Partners closer than this, in world units, fly beside you on the screen. */
+const FORMATION_RANGE = 320;
 
 const haze = new RadarHaze();
 const rocks = new RadarRocks();
@@ -106,7 +109,7 @@ function readThreats(center: Position, worldRadius: number, merge: number, cap: 
     );
   }
   for (const threat of collisionCourse.threats()) {
-    if (threat.kind === 'rock' && threat.cost >= HEAVY_THREAT) {
+    if (threat.kind === 'rock' && threat.called) {
       add(threat.position, worldRadius, true);
     }
   }
@@ -143,13 +146,15 @@ function priorityMarks(
       continue;
     }
     const downed = marker.kind === 'downed-partner';
+    // A wingman in formation is on the screen itself: a smaller badge leaves your arrow its room.
+    const near = !downed && marker.distance < FORMATION_RANGE ? 0.74 : 1;
     const partner = otherPlayers.find((player) => player.id === marker.id);
     const beyond = marker.distance >= WORLD.minimapRadius;
     marks.push({
       kind: 'partner',
       position: marker.position,
-      size: size.partner,
-      ground: size.partner * 1.75,
+      size: size.partner * near,
+      ground: size.partner * 1.75 * near,
       ink: downed ? RESCUE_INK : marker.color,
       // In range the arrow flies the way they fly; on the bezel it points at them.
       heading:
@@ -161,7 +166,9 @@ function priorityMarks(
     });
   }
   const goal = worldFurnaces.nearest(ship.position);
+  // A load's furnace stays marked right up to the intake; an empty ship over it needs no pointer.
   if (
+    laden ||
     Math.hypot(goal.position.x - ship.position.x, goal.position.y - ship.position.y) > goal.radius
   ) {
     marks.push({
@@ -381,7 +388,7 @@ export function drawMiniMap(
   ctx.restore();
 
   // The first tier paints last and unclipped, so a pinned mark sits whole on the bezel.
-  drawRadarLegend(ctx, cx, cy, radius, worldRadius, compact);
+  drawRadarLegend(ctx, cx, cy, radius, worldRadius);
   if (!ship.exploding) {
     drawPilotMark(ctx, cx, cy, own, -ship.angle, HUD_INK.local, false);
   }

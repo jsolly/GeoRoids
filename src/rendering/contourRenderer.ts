@@ -1,12 +1,11 @@
 import type { Position } from '../../shared-types';
 import { PALETTE, VISUAL } from '../constants';
+import type { ContourSegment } from '../physics/terrain/contourSegments';
 import type { ContourLevel } from '../physics/terrain/contours';
 import { currentTerrainFloor, getTerrainContours } from '../physics/terrain/terrainSession';
 import { hexToRgba } from '../utils/colorUtils';
 import { createContourQuery } from './contourSpatialIndex';
 import type { PlayfieldSize } from './playfieldCamera';
-
-type ContourSegment = ContourLevel['segments'][number];
 
 const contourPathCache = new WeakMap<readonly ContourSegment[], Path2D>();
 const playfieldCandidates = createContourQuery();

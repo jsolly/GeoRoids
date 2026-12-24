@@ -1,4 +1,5 @@
 import type { AsteroidMaterial } from '../../../shared-types';
+import { hexToRgba } from '../../utils/colorUtils';
 import { checkMark, oreIcon, pointsIcon } from './hudIcons';
 import type { HudObjective, HudRequirement } from './hudModel';
 import {
@@ -26,12 +27,27 @@ const JUMP_FILL_MS = 520;
 /** What was added stays up in place of its count this long. */
 const GAIN_MS = 2600;
 /** The closed card's height; its open height is the layout's. */
-const CLOSED_HEIGHT = 36;
+const CLOSED_HEIGHT = 40;
 /**
  * The order can wait, a ship under it cannot: the card all but leaves while anything that matters
  * passes beneath, so a crewmate there keeps their own hull, ring and name.
  */
 const ASIDE_FADE = 0.88;
+
+/** Where the desktop's open list starts inside the card, and its row of icons. */
+const LIST_X = 60;
+const LIST_Y = 38;
+
+/** The width of one item in the desktop's open list, and in the phone's strip. */
+function listStep(rect: HudRect, items: readonly HudRequirement[]): number {
+  return (rect.width - LIST_X - 12) / Math.max(1, items.length);
+}
+function stripStep(rect: HudRect, items: readonly HudRequirement[]): number {
+  return (rect.width - 12) / Math.max(1, items.length);
+}
+function stripIconY(rect: HudRect): number {
+  return rect.y + rect.height / 2 - 7;
+}
 
 function requirementInk(requirement: HudRequirement) {
   return requirement.kind === 'points' ? HUD_INK.points : asteroidMapInk(requirement.kind);
@@ -77,8 +93,8 @@ function nextRequirement(
  * The crew's shared build order. In flight it is one line, the next thing to bring and how much
  * is still missing, so it costs the sky almost nothing. A delivery, or coming in to a furnace
  * with a load, opens the full list. What was just fed jumps: its gauge fills from the old level to
- * the new, white-hot over the share that was won, under the amount as a figure. Only that item and
- * the next one to bring carry numbers; the rest have not changed and stay gauges.
+ * the new, white-hot over the share that was won, under the amount as a figure. Every item's number
+ * is how much is still missing, and the next one to bring wears it largest.
  */
 export class ObjectiveCard {
   private readonly have = new Map<HudRequirement['kind'], number>();
@@ -128,6 +144,24 @@ export class ObjectiveCard {
     return rect;
   }
 
+  /** Where an item's icon stands in the open list, for a reward to fly to. */
+  cell(
+    slot: HudRect,
+    objective: HudObjective,
+    kind: HudRequirement['kind'],
+    compact: boolean
+  ): { x: number; y: number } | null {
+    const { requirements } = objective;
+    const index = requirements.findIndex((requirement) => requirement.kind === kind);
+    if (index < 0) {
+      return null;
+    }
+    const rect = this.place(slot, compact);
+    return compact
+      ? { x: rect.x + 6 + stripStep(rect, requirements) * (index + 0.5), y: stripIconY(rect) }
+      : { x: rect.x + LIST_X + listStep(rect, requirements) * index + 6, y: rect.y + LIST_Y };
+  }
+
   draw(
     ctx: CanvasRenderingContext2D,
     slot: HudRect,
@@ -146,7 +180,6 @@ export class ObjectiveCard {
       rim: ACCENT,
       now,
       cut: compact ? 7 : 10,
-      opacity: compact ? 0.78 : 0.84,
     });
     ctx.save();
     ctx.beginPath();
@@ -176,7 +209,7 @@ export class ObjectiveCard {
     compact: boolean
   ): void {
     const cy = rect.y + rect.height / 2;
-    const px = compact ? 12 : 13;
+    const px = compact ? 14 : 16;
     const ringX = rect.x + (compact ? 15 : 21);
     ringGauge(ctx, ringX, cy, compact ? 9.5 : 12, compact ? 2.5 : 3, objective.progress, ACCENT);
     drawValue(ctx, objective.next, ringX, cy + 0.5, compact ? 11 : 12, ACCENT, 'center', 800);
@@ -189,12 +222,13 @@ export class ObjectiveCard {
     const ink = requirementInk(next);
     const iconX = ringX + (compact ? 21 : 28);
     requirementIcon(ctx, next, iconX, cy, compact ? 5.5 : 7);
-    const count = `${shortCount(next.have)}/${shortCount(next.need)}`;
-    const countWidth = drawValue(ctx, count, right, cy, px, HUD_INK.text, 'right', 700);
+    // The order as an instruction: what to bring and how many are still missing.
+    const count = `${shortCount(next.need - next.have)} ${compact ? 'MORE' : 'TO GO'}`;
+    const countWidth = drawValue(ctx, count, right, cy, px, HUD_INK.text, 'right', 800);
     let barX = iconX + (compact ? 11 : 14);
     if (!compact) {
       const name = next.kind === 'points' ? 'Score' : next.kind;
-      barX += drawLabel(ctx, `Bring ${name}`, barX, cy, 10.5, ink) + 10;
+      barX += drawLabel(ctx, `Bring ${name}`, barX, cy, 12.5, ink) + 10;
     }
     segmentedBar(
       ctx,
@@ -211,28 +245,45 @@ export class ObjectiveCard {
     );
   }
 
-  /** The phone's open list: every item as an icon over its gauge. */
+  /** The phone's open list: every item as an icon beside what is still missing, over its gauge. */
   private drawStrip(
     ctx: CanvasRenderingContext2D,
     rect: HudRect,
     objective: HudObjective,
     now: number
   ): void {
-    const step = (rect.width - 12) / Math.max(1, objective.requirements.length);
+    const step = stripStep(rect, objective.requirements);
     const cy = rect.y + rect.height / 2;
     objective.requirements.forEach((requirement, index) => {
       const cx = rect.x + 6 + step * (index + 0.5);
       const fed = this.fed(requirement.kind, now);
       const ink = share(requirement) >= 1 ? ACCENT : requirementInk(requirement);
-      requirementIcon(ctx, requirement, cx, cy - 3, 5.5 * (1 + 0.5 * swell(fed)));
-      const barW = step - 8;
-      ctx.fillStyle = HUD_INK.track;
-      ctx.fillRect(cx - barW / 2, cy + 6, barW, 3);
+      requirementIcon(ctx, requirement, cx, stripIconY(rect), 5.5 * (1 + 0.5 * swell(fed)));
+      const barW = step - 6;
       const jump = this.jump(requirement, now);
+      const won = jump.gain > 0 && requirement.kind !== 'points';
+      const left = requirement.need - requirement.have;
+      if (left > 0 || won) {
+        drawValue(
+          ctx,
+          won ? `+${shortCount(jump.gain)}` : shortCount(left),
+          cx,
+          cy + 5,
+          won ? 13 : 11,
+          won ? ink : HUD_INK.text,
+          'center',
+          800,
+          step - 2
+        );
+      } else {
+        checkMark(ctx, cx, cy + 5, 3, ACCENT);
+      }
+      ctx.fillStyle = HUD_INK.track;
+      ctx.fillRect(cx - barW / 2, cy + 12, barW, 2.5);
       ctx.fillStyle = '#FFFFFF';
-      ctx.fillRect(cx - barW / 2, cy + 6, barW * jump.goal, 3);
+      ctx.fillRect(cx - barW / 2, cy + 12, barW * jump.goal, 2.5);
       ctx.fillStyle = ink;
-      ctx.fillRect(cx - barW / 2, cy + 6, barW * jump.shown, 3);
+      ctx.fillRect(cx - barW / 2, cy + 12, barW * jump.shown, 2.5);
       sweepLight(ctx, cx - step / 2, rect.y, step, rect.height, ink, fed);
     });
   }
@@ -252,22 +303,22 @@ export class ObjectiveCard {
     const percent = `${Math.floor(objective.progress * 100)}%`;
     drawValue(ctx, percent, ringX, ringY + 0.5, 12, HUD_INK.text, 'center', 700);
 
-    const textX = x + 60;
-    drawLabel(ctx, objective.label, textX, y + 15, 10.5, ACCENT);
+    const textX = x + LIST_X;
+    drawLabel(ctx, 'Needed', textX, y + 16, 11.5, ACCENT);
     const titleRight = x + w - 14;
     drawValue(
       ctx,
       `${objective.title} → ${objective.next}`,
       titleRight,
-      y + 15,
-      12.5,
+      y + 16,
+      13.5,
       HUD_INK.text,
       'right',
       700
     );
 
-    const chipY = y + 36;
-    const step = (w - 60 - 12) / Math.max(1, objective.requirements.length);
+    const chipY = y + LIST_Y;
+    const step = listStep(rect, objective.requirements);
     objective.requirements.forEach((requirement, index) => {
       const chipX = textX + step * index;
       const done = share(requirement) >= 1;
@@ -285,12 +336,24 @@ export class ObjectiveCard {
       if (done) {
         checkMark(ctx, chipX + 15 + barWidth + 6, chipY, 3, ACCENT);
       }
-      if (jump.gain > 0) {
-        const px = 14 * (1 + 0.45 * swell(fed));
-        drawValue(ctx, `+${shortCount(jump.gain)}`, chipX + 2, chipY + 17, px, ink, 'left', 800);
-      } else if (requirement === next) {
-        const count = `${shortCount(requirement.have)}/${shortCount(requirement.need)}`;
-        drawValue(ctx, count, chipX + 2, chipY + 17, 13, HUD_INK.text, 'left', 700, step + 6);
+      // The haul's own mineral counts up here; its points land in the credits, not in both.
+      if (jump.gain > 0 && requirement.kind !== 'points') {
+        const px = 17 * (1 + 0.45 * swell(fed));
+        drawValue(ctx, `+${shortCount(jump.gain)}`, chipX + 2, chipY + 19, px, ink, 'left', 800);
+      } else {
+        const left = requirement.need - requirement.have;
+        const wanted = requirement === next;
+        drawValue(
+          ctx,
+          left > 0 ? shortCount(left) : 'DONE',
+          chipX + 2,
+          chipY + 19,
+          wanted ? 15 : 12.5,
+          wanted ? HUD_INK.text : HUD_INK.label,
+          'left',
+          wanted ? 800 : 700,
+          step - 4
+        );
       }
       sweepLight(ctx, chipX - 4, y + 24, step, rect.height - 26, ink, fed);
     });
@@ -335,7 +398,7 @@ function swell(fed: number): number {
   return fed < 0.2 ? fed / 0.2 : (1 - fed) / 0.8;
 }
 
-/** A slanted band of light in the item's color crossing its cell once, left to right. */
+/** A soft slanted light in the item's color crossing its cell once, left to right. */
 function sweepLight(
   ctx: CanvasRenderingContext2D,
   x: number,
@@ -348,21 +411,15 @@ function sweepLight(
   if (fed <= 0 || fed >= 1) {
     return;
   }
-  const band = w * 0.55;
+  const band = w * 0.8;
   const head = x - band + (w + band * 2) * Math.min(1, fed * 1.6);
+  const light = ctx.createLinearGradient(head - band / 2, y, head + band / 2, y + h * 0.35);
+  light.addColorStop(0, hexToRgba(ink, 0));
+  light.addColorStop(0.5, hexToRgba(ink, 0.5 * (1 - fed)));
+  light.addColorStop(1, hexToRgba(ink, 0));
   ctx.save();
-  ctx.beginPath();
-  ctx.rect(x, y, w, h);
-  ctx.clip();
   ctx.globalCompositeOperation = 'lighter';
-  ctx.globalAlpha *= 0.6 * (1 - fed);
-  ctx.beginPath();
-  ctx.moveTo(head, y);
-  ctx.lineTo(head + band * 0.5, y);
-  ctx.lineTo(head + band * 0.5 - h * 0.45, y + h);
-  ctx.lineTo(head - h * 0.45, y + h);
-  ctx.closePath();
-  ctx.fillStyle = ink;
-  ctx.fill();
+  ctx.fillStyle = light;
+  ctx.fillRect(x, y, w, h);
   ctx.restore();
 }

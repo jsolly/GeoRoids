@@ -725,10 +725,6 @@ class Part:
             index=np.concatenate([r.index + o for r, o in zip(rows, offsets, strict=False)]),
         )
         joined.open, joined.spill = _open_sky(joined, reach, rays)
-        # A lamp's pool of light ends within a hand's width: plates get more corners to hold its edge.
-        for _ in range(2):
-            joined = _split_lamplight(joined)
-            joined.open, joined.spill = _open_sky(joined, reach, rays)
         return joined
 
 
@@ -822,9 +818,7 @@ def _corners(piece: Piece) -> Baked:
     index = index.reshape(-1, 3)
     a, b, c = (unique[index[:, k], :3] for k in range(3))
     index = index[np.linalg.norm(np.cross(b - a, c - a), axis=1) > 1e-11]
-    unique, index = _split(
-        unique, index, lambda rows, a, b: np.linalg.norm(rows[a, :3] - rows[b, :3]) > piece.split
-    )
+    unique, index = _split_long(unique, index, piece.split)
     if callable(piece.tone):
         tone = np.array([piece.tone(Vector(r[:3]), MATERIALS[int(r[6])]) for r in unique])
     else:
@@ -841,33 +835,8 @@ def _corners(piece: Piece) -> Baked:
     )
 
 
-#: The most the lamplight may change along a side, and the shortest side worth halving for it.
-LAMP_STEP, LAMP_SIDE = 0.05, 0.009
-
-
-def _split_lamplight(part: Baked) -> Baked:
-    """Every side along which the lamplight changes sharply halved once."""
-    key = [tuple(p) for p in part.position.round(6).tolist()]
-    sides = np.concatenate([part.index[:, [0, 1]], part.index[:, [1, 2]], part.index[:, [2, 0]]])
-    long = np.linalg.norm(part.position[sides[:, 0]] - part.position[sides[:, 1]], axis=1) > LAMP_SIDE
-    sharp = np.abs(part.spill[sides[:, 0]] - part.spill[sides[:, 1]]) > LAMP_STEP
-    # Told by place, so two faces that only touch along a hard edge split it alike and leave no gap.
-    chosen = {frozenset((key[a], key[b])) for a, b in sides[long & sharp].tolist()}
-    names = ("position", "normal", "material", "tone", "open", "edge", "spill")
-    columns = [np.asarray(getattr(part, name), dtype=float).reshape(len(key), -1) for name in names]
-    rows, index = _split(
-        np.concatenate(columns, axis=1),
-        part.index,
-        lambda _rows, a, b: a < len(key) and b < len(key) and frozenset((key[a], key[b])) in chosen,
-    )
-    normal = rows[:, 3:6] / np.linalg.norm(rows[:, 3:6], axis=1, keepdims=True)
-    return Baked(rows[:, :3], normal, rows[:, 6].astype(np.int32), *rows[:, 7:].T, index)
-
-
-def _split(
-    rows: np.ndarray, index: np.ndarray, wanted: Callable[[np.ndarray, int, int], bool]
-) -> tuple[np.ndarray, np.ndarray]:
-    """Halve every side that is `wanted` until none is left, both faces on it alike."""
+def _split_long(rows: np.ndarray, index: np.ndarray, most: float) -> tuple[np.ndarray, np.ndarray]:
+    """Halve every side longer than `most` until none is left, both faces on it alike."""
     points = [tuple(r) for r in rows]
     faces = [tuple(int(i) for i in f) for f in index]
     place = np.array(points)
@@ -875,7 +844,7 @@ def _split(
         middles: dict[tuple[int, int], int] = {}
 
         def middle(a: int, b: int) -> int | None:
-            if not wanted(place, a, b):
+            if np.linalg.norm(place[a, :3] - place[b, :3]) <= most:
                 return None
             key = (min(a, b), max(a, b))
             if key not in middles:

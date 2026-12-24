@@ -265,7 +265,7 @@ export const gameReference: Record<string, { heading: string; paragraphs: string
     {
       heading: 'Lifecycle and health values',
       paragraphs: [
-        `Explosion duration is ${frameValue(SHIP.EXPLODE_DURATION_FRAMES)}; respawn delay is ${frameValue(SHIP.RESPAWN_DELAY_FRAMES)}. New pilots arrive, and every ship respawns, on a ring ${TOWN_SPAWN_RADIUS} units from the center of Town Square, at a place clear of other ships and rocks when there is one. Carried points are lost on death; banked points survive.`,
+        `Explosion duration is ${frameValue(SHIP.EXPLODE_DURATION_FRAMES)}; respawn delay is ${frameValue(SHIP.RESPAWN_DELAY_FRAMES)}. New pilots arrive, and every ship respawns, on a ring ${TOWN_SPAWN_RADIUS} units from the center of Town Square, at a place clear of other ships, and of rocks as they drift by, when there is one. Carried points are lost on death; banked points survive.`,
         `Health regeneration restores ${SHIP.HEALTH_REGEN_FRACTION_PER_SECOND * 100}% of current max health per second after a ${SHIP.HEALTH_REGEN_DELAY} second delay (${calculateHealthRegenDelayFrames()} frames).`,
       ],
     },

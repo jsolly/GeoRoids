@@ -7,18 +7,18 @@
       "minutes": 15
     }
   ],
-  "port": null,
+  "port": 4520,
   "stackArgs": [],
-  "command": "'bash' 'both.sh' 'why'",
-  "askedAt": 1798118066793,
+  "command": "'node' 'trace.mjs'",
+  "askedAt": 1798118152941,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/join-r7/gb",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p15r9/trace",
     "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/join-r7/gb"
+      "/tmp/claude-0/s/855914813762/scratchpad/p15r9/trace"
     ],
     "links": [
       [
-        "/home/user/wt-join-r5",
+        "/tmp/claude-0/s/855914813762/scratchpad/p15r9/wt",
         "."
       ],
       [
@@ -31,5 +31,5 @@
       ]
     ]
   },
-  "target": "36e2df7c71922b6fa4c2d509704d10af66cb8cc7"
+  "target": "eed9c23e3be9d43e6cc21b8e2864149043fbcc76 with uncommitted edits"
 }

@@ -9,8 +9,8 @@
   ],
   "port": 4480,
   "stackArgs": [],
-  "command": "'bash' 'go.sh' 'desktop' 'a'",
-  "askedAt": 1798136807824,
+  "command": "'bash' 'go.sh' 'phone' 'a'",
+  "askedAt": 1798136807819,
   "scratch": {
     "cwd": "/tmp/claude-0/s/855914813762/scratchpad/freezes/run",
     "folders": [

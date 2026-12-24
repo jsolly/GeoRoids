@@ -193,6 +193,8 @@ interface AppliedFrame {
   readonly kind: unknown;
   readonly tick: number;
   readonly sequence: number;
+  /** Its place among the messages the pilot's socket received. */
+  readonly message: number;
   readonly state: ServerGameSnapshot;
 }
 
@@ -259,6 +261,7 @@ class Pilot {
         kind: isRecord(data) ? data['kind'] : undefined,
         tick,
         sequence: result.metadata.sequence,
+        message: this.wire.mark() - 1,
         state: result.state,
       });
       if (this.wire.ws.readyState === WebSocket.OPEN) {
@@ -2006,12 +2009,18 @@ export class PredictingClient {
     this.paintFor = takes;
   }
 
-  /** After the world played a frame: whatever the socket received starts its trip. */
+  /** After the world played a frame: whatever the socket received starts its trip, in order. */
   hear(): void {
     const due = Math.max(this.played + this.latency, this.heldUntil);
-    // The server answers a shot before the first frame that shows it.
-    for (const { type, data } of this.pilot.wire.messages.slice(this.read)) {
-      if (type === 'shotAcknowledged') {
+    const frames = new Map(
+      this.pilot.frames.slice(this.heard).map((frame) => [frame.message, frame])
+    );
+    for (const [index, { type, data }] of this.pilot.wire.messages.slice(this.read).entries()) {
+      const frame = frames.get(this.read + index);
+      if (frame) {
+        const seen = structuredClone(frame.state);
+        this.inbox.push({ due, arrive: () => this.receive(frame.tick, seen) });
+      } else if (type === 'shotAcknowledged') {
         this.inbox.push({
           due,
           arrive: () => this.bolts.acknowledge(data as PlayerShotAcknowledgement),
@@ -2019,10 +2028,6 @@ export class PredictingClient {
       }
     }
     this.read = this.pilot.wire.mark();
-    for (const { tick, state } of this.pilot.frames.slice(this.heard)) {
-      const seen = structuredClone(state);
-      this.inbox.push({ due, arrive: () => this.receive(tick, seen) });
-    }
     this.heard = this.pilot.frames.length;
   }
 

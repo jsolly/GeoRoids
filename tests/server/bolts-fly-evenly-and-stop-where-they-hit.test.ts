@@ -3,6 +3,8 @@ import { join } from 'node:path';
 import { expect, it as test } from 'vitest';
 import { GAME, LASER, SHIP } from '../../shared/constants/gameplay';
 import { hullRadiusForKit } from '../../shared/shipKits';
+import { SPIDER } from '../../shared/terrainSpider';
+import type { Laser } from '../../src/entities/laser/Laser';
 import { saveCrewWorld } from '../helpers/crew-world';
 import {
   actor,
@@ -382,8 +384,9 @@ test('A bolt fired at a rock drifting at the pilot stops at its face on every sc
         client === shooter ? face(0) : hold
       );
       const health = rockIn(await alice.frame(), 'boulder').health;
-      const shot = shooter?.fire();
+      shooter?.fire();
       const nearest = clients.map(() => Number.POSITIVE_INFINITY);
+      const drawn = new Map<PredictingClient, Laser>();
       await flyTogether(
         world,
         clients,
@@ -393,6 +396,7 @@ test('A bolt fired at a rock drifting at the pilot stops at its face on every sc
           for (const [index, client] of clients.entries()) {
             const rock = client.roid('boulder');
             for (const bolt of client.boltsOf(alice.id)) {
+              drawn.set(client, bolt);
               const from = rock ? gap(bolt.position, rock.position) : 0;
               nearest[index] = Math.min(nearest[index] ?? 0, from);
             }
@@ -401,9 +405,13 @@ test('A bolt fired at a rock drifting at the pilot stops at its face on every sc
       );
       const scene = `lane ${lane}, ${along} px along`;
       expect(rockIn(await alice.frame(), 'boulder').health, scene).toBeLessThan(health);
-      // The hit shape is a circle of flat sides, which stray 1% inside it: the blow lands on it...
-      const blow = shot?.landing?.at ?? { x: 0, y: 0 };
-      expect(gap(blow, { x: 0, y: 0 }), scene).toBeGreaterThan(SIZE * 0.99);
+      // The hit shape is a circle of flat sides, which stray 1% inside it: each page shows the blow
+      // land on it...
+      for (const client of clients) {
+        const blow = drawn.get(client)?.landing;
+        expect(blow?.targetId, scene).toBe('boulder');
+        expect(gap(blow?.at ?? FIELD, { x: 0, y: 0 }), scene).toBeGreaterThan(SIZE * 0.99);
+      }
       for (const from of nearest) {
         // ...and no page draws the bolt past it.
         expect(from, scene).toBeGreaterThan(SIZE * 0.99 - 0.5);
@@ -462,9 +470,11 @@ test('A pilot’s bolt ends on their own screen at the spider, silk, beacon or h
         }
       }
     );
-    // The last frame it is drawn on is its last whole step short of what it strikes...
+    // The last frame it is drawn on is its last whole step short of what it strikes; the spider
+    // comes at it by two frames' run with each snapshot...
+    const run = kind === 'spider' ? 2 * SPIDER.HUNT_SPEED : 0;
     expect(nearest, kind).toBeGreaterThan(0);
-    expect(nearest, kind).toBeLessThan(BOLT_STRIDE + 0.5);
+    expect(nearest, kind).toBeLessThan(BOLT_STRIDE + run + 0.5);
     // ...and the page has it strike there before word that the server's did could be back.
     expect(landed, kind).toBeGreaterThan(0);
     expect(landed, kind).toBeLessThan(flownByServer + ONE_WAY_FRAMES);

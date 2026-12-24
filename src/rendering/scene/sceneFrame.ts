@@ -23,8 +23,7 @@ export type ContourLayer = {
 /**
  * x, y, scale, angle | base, count, bank, lift | r, g, b, gloss | albedo, flash, glow, alpha |
  * depth bias, assembly spread, rim strength, hero (1: drawn in a full-resolution hero tile) |
- * cargo fill, cargo lamp, muzzle light, lost health | pilot's wing marking,
- * bearing of the last blow, 0, engine level
+ * cargo fill, cargo lamp, muzzle light, unused | callsign r, g, b, engine level
  */
 export const MESH_ROW = 28;
 /** Where a mesh row keeps its rim strength. */
@@ -35,14 +34,8 @@ export const MESH_HERO = 19;
 export const MESH_CARGO = 20;
 /** Where a mesh row keeps the light its own guns throw on the hull (0..1). */
 export const MESH_MUZZLE = 22;
-/** Where a mesh row keeps a crew hull's lost health (0..1), burnt into its plating. */
-export const MESH_DAMAGE = 23;
-/** Where a mesh row keeps the number of its pilot's wing marking (-1: none). */
-const MESH_PILOT = 24;
-/** Where a mesh row keeps the side a blow landed on: a world angle from the hull's centre. */
-export const MESH_STRUCK = 25;
-/** Where a mesh row keeps the engine level (0..1) that lights its tail. */
-export const MESH_ENGINE = 27;
+/** Where a mesh row keeps its callsign color, then the engine level (0..1) that lights its tail. */
+export const MESH_ACCENT = 24;
 /**
  * Crew hulls a frame can mark as heroes. The WebGL2 backend draws each one into
  * its own supersampled tile (`heroHulls.ts`), whatever scale the quality
@@ -60,8 +53,8 @@ export const ROCK_ROW = 20;
  * last two for the distance along the rail and the level and rail (`contourRowKey`).
  */
 export const LINE_ROW = 12;
-/** One ribbon vertex: x, y, across (-1..1 over the width), heat | r, g, b, alpha | along, churn. */
-export const RIBBON_VERTEX = 10;
+/** One ribbon vertex: x, y, across (-1..1 over the width), heat | r, g, b, alpha. */
+export const RIBBON_VERTEX = 8;
 /** A ribbon segment is two triangles. */
 export const RIBBON_SEGMENT_VERTICES = 6;
 
@@ -100,13 +93,6 @@ export interface SceneDroppedRows {
   ribbons: number;
   surges: number;
 }
-
-/**
- * Rows held back for the crew: until their turn (`openCrewRoom`) nothing else may fill them, so a
- * crowded field never costs a pilot their hull, exhaust, muzzle flash or shots.
- */
-const CREW_ROOM = { meshes: 24, lines: 512, ribbonSegments: 3072 } as const;
-const NO_ROOM = { meshes: 0, lines: 0, ribbonSegments: 0 } as const;
 
 export class SceneFrame {
   readonly meshes: Float32Array;
@@ -161,8 +147,6 @@ export class SceneFrame {
   droppedLines = 0;
   droppedRibbons = 0;
   droppedSurges = 0;
-  /** Rows not yet open to what is being drawn. */
-  held: Readonly<Record<keyof typeof CREW_ROOM, number>> = CREW_ROOM;
 
   constructor(readonly capacity: SceneCapacity) {
     this.meshes = new Float32Array(capacity.meshes * MESH_ROW);
@@ -177,7 +161,6 @@ export class SceneFrame {
   }
 
   begin(view: SceneView, time: number): void {
-    this.held = CREW_ROOM;
     this.meshCount = 0;
     this.heroCount = 0;
     this.rockCount = 0;
@@ -204,11 +187,6 @@ export class SceneFrame {
     this.particles.retire(time);
   }
 
-  /** From here on the crew is drawn: give them the rows held back for them. */
-  openCrewRoom(): void {
-    this.held = NO_ROOM;
-  }
-
   /** Half extent of the visible world rectangle, padded by `pad` world units. */
   isVisible(x: number, y: number, radius: number): boolean {
     const halfWidth = this.view.width / (2 * this.view.zoom) + radius;
@@ -224,8 +202,6 @@ interface MeshLook {
   gloss: number;
   albedo: number;
   flash?: number;
-  /** World angle from a crew hull's centre toward the blow that lit `flash`: only that side flares. */
-  struck?: number;
   glow?: number;
   alpha?: number;
   bank?: number;
@@ -249,14 +225,12 @@ interface MeshLook {
   cargo?: number;
   /** The loaded crates' glow: 1, pulsing while the hold is full. */
   cargoLamp?: number;
-  /** Which wing marking the pilot flies (`PILOT_MARKS`); -1, or left out, is none. */
-  mark?: number;
+  /** The pilot's callsign color for the hull's enamel panels; the identity color when left out. */
+  accent?: Readonly<Rgb>;
   /** 0..1 thrust: how much the engine bells light the plating round them. */
   engine?: number;
   /** 0..1 light a shot just fired throws back on the nose. */
   muzzle?: number;
-  /** 0..1 lost health of a crew hull: it spreads scorch over the plating. */
-  damage?: number;
 }
 
 /** Add one lit model whose farthest solid point lands on radius `scale`, banked or level. */
@@ -269,7 +243,7 @@ export function pushMesh(
   angle: number,
   look: MeshLook
 ): void {
-  if (frame.meshCount >= frame.capacity.meshes - frame.held.meshes) {
+  if (frame.meshCount >= frame.capacity.meshes) {
     frame.droppedMeshes += 1;
     return;
   }
@@ -300,11 +274,12 @@ export function pushMesh(
   d[o + MESH_CARGO] = look.cargo ?? 0;
   d[o + MESH_CARGO + 1] = look.cargoLamp ?? 1;
   d[o + MESH_MUZZLE] = look.muzzle ?? 0;
-  d[o + MESH_DAMAGE] = look.damage ?? 0;
-  d[o + MESH_PILOT] = look.mark ?? -1;
-  d[o + MESH_STRUCK] = look.struck ?? 0;
-  d[o + MESH_PILOT + 2] = 0;
-  d[o + MESH_ENGINE] = look.engine ?? 0;
+  d[o + 23] = 0;
+  const accent = look.accent ?? look.identity;
+  d[o + MESH_ACCENT] = accent[0];
+  d[o + MESH_ACCENT + 1] = accent[1];
+  d[o + MESH_ACCENT + 2] = accent[2];
+  d[o + MESH_ACCENT + 3] = look.engine ?? 0;
   if (hero) {
     frame.heroRows[frame.heroCount] = frame.meshCount;
     // A deploying hull's facets start `spread` model units out, past its hit circle.
@@ -453,7 +428,7 @@ export function pushLine(
 ): void {
   const floor = layer === 'floor';
   const count = floor ? frame.floorLineCount : frame.lineCount;
-  if (count >= (floor ? frame.capacity.floorLines : frame.capacity.lines - frame.held.lines)) {
+  if (count >= (floor ? frame.capacity.floorLines : frame.capacity.lines)) {
     frame.droppedLines += 1;
     return;
   }
@@ -560,22 +535,16 @@ export const LINE_GLOW_ALPHA = 0.22;
 
 /**
  * How a ribbon's light falls across its width; the GL fragment and the Canvas 2D
- * twin both read it. The core is a hot streak down the middle in the ribbon's own hue at full
- * strength; only above `whiteFrom` does its heat turn it white.
+ * twin both read it. The core is a hot streak down the middle: near white at full
+ * heat, burning down through gold to orange as it cools.
  */
 export const RIBBON_LOOK = {
-  hazeFalloff: 1.9,
-  hazeGain: 1.3,
-  /** The core narrows from `hotFalloff` at full heat to `coreFalloff` as it cools. */
-  coreFalloff: 16,
-  hotFalloff: 6.5,
-  coreGain: 1.9,
-  core: [1, 0.96, 0.86] as Rgb,
-  whiteFrom: 0.45,
-  /** How bright a churning ribbon's thickest gas is, against the same light spread evenly. */
-  billowGain: 1.45,
-  /** What is left of it between two billows: thin gas, never a hole. */
-  billowFloor: 0.3,
+  hazeFalloff: 2.6,
+  hazeGain: 1.25,
+  coreFalloff: 12,
+  coreGain: 1.7,
+  core: [1, 0.84, 0.5] as Rgb,
+  coolCore: [1, 0.36, 0.06] as Rgb,
 } as const;
 
 /** One cross-section of a light ribbon. */
@@ -592,27 +561,6 @@ export interface RibbonKnot {
   g: number;
   b: number;
   alpha: number;
-  /** Where this gas is along its stream, in billows; it keeps the number as it drifts. */
-  along: number;
-  /** 0..1: how far the gas has broken up into billows. */
-  churn: number;
-}
-
-export function ribbonKnot(): RibbonKnot {
-  return {
-    x: 0,
-    y: 0,
-    nx: 0,
-    ny: 1,
-    halfWidth: 0,
-    heat: 0,
-    r: 0,
-    g: 0,
-    b: 0,
-    alpha: 0,
-    along: 0,
-    churn: 0,
-  };
 }
 
 function writeRibbonVertex(
@@ -631,8 +579,6 @@ function writeRibbonVertex(
   d[o + 5] = k.g;
   d[o + 6] = k.b;
   d[o + 7] = k.alpha;
-  d[o + 8] = k.along;
-  d[o + 9] = k.churn;
 }
 
 /**
@@ -642,7 +588,7 @@ function writeRibbonVertex(
  * fold the segment over itself; it pinches to a point there instead.
  */
 export function pushRibbonSegment(frame: SceneFrame, a: RibbonKnot, b: RibbonKnot): void {
-  if (frame.ribbonSegmentCount >= frame.capacity.ribbonSegments - frame.held.ribbonSegments) {
+  if (frame.ribbonSegmentCount >= frame.capacity.ribbonSegments) {
     frame.droppedRibbons += 1;
     return;
   }
@@ -676,8 +622,19 @@ export function pushRibbonSegment(frame: SceneFrame, a: RibbonKnot, b: RibbonKno
 /** A ribbon curve is cut so that no joint turns more than this (radians), into at most `cuts`. */
 const RIBBON_CURVE = { jointTurn: 0.09, cuts: 8 } as const;
 
-const curveFrom = ribbonKnot();
-const curveTo = ribbonKnot();
+const curveFrom: RibbonKnot = {
+  x: 0,
+  y: 0,
+  nx: 0,
+  ny: 1,
+  halfWidth: 0,
+  heat: 0,
+  r: 0,
+  g: 0,
+  b: 0,
+  alpha: 0,
+};
+const curveTo: RibbonKnot = { ...curveFrom };
 
 /**
  * Add the ribbon between two knots as a curve that leaves and arrives square to their normals.

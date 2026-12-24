@@ -58,8 +58,7 @@ rate limits on hosted runners. It downloads Railpack, pulls Railpack's images
 from ghcr.io, and installs tools and packages, so a network or
 registry failure there is handled by re-running the failed jobs. A failure caused
 by a new third-party image or tool release, such as a re-pushed builder tag, needs
-an owner decision rather than a re-run. The browser scenarios run on x64 too, where Chromium draws
-each frame in about 60% of the time arm64 takes; the other lanes run on arm64.
+an owner decision rather than a re-run. The other lanes run on arm64.
 
 The required `ci` aggregate succeeds only when all four lanes succeed.
 Failed, cancelled, skipped or absent required evidence cannot pass. Lanes that

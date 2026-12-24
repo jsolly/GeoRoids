@@ -28,12 +28,12 @@ import {
 
 export const SHIP_LIGHT = {
   key: [1.06, 0.99, 0.88] as Rgb,
-  keyGain: 2.9,
+  keyGain: 3.4,
   /** The key falls away faster than a matte face's would: lit flanks blaze, decks sit in mid-tone. */
   keyPower: 1.35,
   /** Sky light on a face turned down and on one turned up. */
   ambientLow: [0.05, 0.07, 0.13] as Rgb,
-  ambientHigh: [0.24, 0.29, 0.39] as Rgb,
+  ambientHigh: [0.28, 0.33, 0.43] as Rgb,
   /**
    * The hull is lit as one swelling body: each face leans outward by this much per unit of its
    * distance from the centre, along the hull and across it, so a ship has a light side, a middle
@@ -42,7 +42,7 @@ export const SHIP_LIGHT = {
   dome: [0.15, 0.4] as const,
   /** Enamel: the pilot's colour deepened by this power and laid on this thick. */
   paintPower: 1.7,
-  paintDepth: 0.62,
+  paintDepth: 0.74,
   /** Lit paint brightens freely up to the knee, then levels off at the ceiling, in its own hue. */
   paintKnee: 0.55,
   paintCeiling: 1,

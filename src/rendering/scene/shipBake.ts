@@ -102,7 +102,7 @@ interface PlayFinish {
 const DARK: PlayFinish = { color: [0.16, 0.178, 0.22], crew: 0, gloss: 0.6, metal: 0.2 };
 const SLATE: PlayFinish = { color: [0.24, 0.265, 0.32], crew: 0, gloss: 0.7, metal: 0.1 };
 const STEEL: PlayFinish = { color: [0.5, 0.52, 0.56], crew: 0, gloss: 1, metal: 1 };
-const CREAM: PlayFinish = { color: [0.86, 0.79, 0.64], crew: 0, gloss: 0.4, metal: 0 };
+const CREAM: PlayFinish = { color: [0.76, 0.695, 0.56], crew: 0, gloss: 0.4, metal: 0 };
 const CREW: PlayFinish = { color: [0, 0, 0], crew: 1, gloss: 0.6, metal: 0 };
 const AMBER: PlayFinish = { color: [0.9, 0.46, 0.06], crew: 0, gloss: 0.6, metal: 0 };
 const COPPER: PlayFinish = { color: [0.56, 0.27, 0.13], crew: 0, gloss: 1, metal: 1 };
@@ -140,7 +140,7 @@ const BAKE = {
    * A texel takes the surface most of the texels within this many of it have, so pipes, bolts and
    * stencils thinner than a pixel in play give way to the plate they lie on.
    */
-  quiet: 5,
+  quiet: 8,
   /** Painted plates: length and width in model units, and how far their tones step apart. */
   plate: [0.21, 0.105] as const,
   plateStep: 0.2,

@@ -72,7 +72,10 @@ export type ContactCombatInputs = {
     PlayerMotionService,
     'releaseContourLock' | 'kick' | 'kickedVelocity' | 'clientFlies'
   >;
-  readonly rocks: Pick<AsteroidManager, 'spatialIndex' | 'getAsteroid' | 'turn' | 'coursesAt'>;
+  readonly rocks: Pick<
+    AsteroidManager,
+    'spatialIndex' | 'getAsteroid' | 'pasts' | 'wake' | 'refileContact'
+  >;
   readonly mining: Pick<AsteroidMining, 'apply'>;
   readonly damage: Pick<ShipDamage, 'apply'>;
   readonly pickups: Pick<SatellitePickupManager, 'getAllPickups' | 'damage'>;
@@ -378,7 +381,7 @@ export type WorldDiscoveryInputs = {
 
 export type ToolFlightInputs = {
   readonly actors: Pick<EntityManager, 'getAllEntities'>;
-  readonly rocks: Pick<AsteroidManager, 'spatialIndex' | 'getAsteroid' | 'taken'>;
+  readonly rocks: Pick<AsteroidManager, 'spatialIndex' | 'getAsteroid'>;
   readonly spiders: Pick<TerrainSpiderManager, 'getBodies'>;
   readonly hives: Pick<HiveEncounters, 'bodiesNear'>;
   readonly probes: Pick<SurveyProbeManager, 'advanceFlight' | 'pulseNow'>;
@@ -436,15 +439,15 @@ export type LaserCombatInputs = {
   readonly actors: Pick<EntityManager, 'getEntity' | 'getAllEntities'>;
   readonly charged: Pick<ChargedWeaponManager<ServerLaser>, 'isCharging'>;
   readonly motion: Pick<PlayerMotionService, 'legalSpeed'>;
-  readonly rocks: Pick<
-    AsteroidManager,
-    'spatialIndex' | 'getAsteroid' | 'recordMiningHit' | 'turn'
-  >;
+  readonly rocks: Pick<AsteroidManager, 'spatialIndex' | 'getAsteroid' | 'recordMiningHit'>;
   readonly mining: Pick<AsteroidMining, 'damageFor' | 'hit' | 'apply'>;
-  readonly probes: Pick<SurveyProbeManager, 'damage'>;
-  readonly terrain: Pick<TerrainSpiderManager, 'getBodies' | 'strike'>;
-  readonly crawlers: Pick<BeltCrawlerManager, 'boltTargets' | 'strike'>;
-  readonly hives: Pick<HiveEncounters, 'boltBodiesNear' | 'hit'>;
+  readonly probes: Pick<SurveyProbeManager, 'targetsIn' | 'damage'>;
+  readonly terrain: Pick<
+    TerrainSpiderManager,
+    'getBodies' | 'findLaserHit' | 'getBody' | 'resolveLaserHit'
+  >;
+  readonly crawlers: Pick<BeltCrawlerManager, 'findLaserHit' | 'getBody' | 'resolveLaserHit'>;
+  readonly hives: Pick<HiveEncounters, 'targetsNear' | 'hit'>;
   readonly pickups: Pick<SatellitePickupManager, 'getAllPickups' | 'damage'>;
   readonly loot: Pick<LootManager, 'queryCircle' | 'get' | 'remove'>;
   readonly combat: Pick<ContactCombat, 'directedHit' | 'emit'>;

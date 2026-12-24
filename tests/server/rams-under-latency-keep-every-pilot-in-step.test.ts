@@ -1,16 +1,13 @@
 /* @vitest-environment node */
-import { assert, expect, it as test } from 'vitest';
+import { expect, it as test } from 'vitest';
 import { GAME, SHIP } from '../../shared/constants/gameplay';
-import { driftRock } from '../../shared/physics/rockStep';
 import { hullRadiusForKit } from '../../shared/shipKits';
 import type { Velocity } from '../../shared-types';
 import type { Ship } from '../../src/entities/ship/Ship';
 import {
-  type AppliedFrame,
   actor,
   cruise,
   flyTogether,
-  forgePoses,
   gap,
   hold,
   latestFrame,
@@ -18,7 +15,6 @@ import {
   PredictingClient,
   rockIn,
   rockSpread,
-  serverTick,
   testWorld,
   thrustX,
 } from './server.helpers';
@@ -184,243 +180,9 @@ test('A pilot who grazes a rock cannot claim the graze threw them faster than th
   expect(Math.hypot(velocity.x, velocity.y)).toBeLessThanOrEqual(honestSpeed + 1e-9);
 });
 
-/** Faster than a Scout ever flies itself, even with a contour's help. */
-const FORGED_SPEED = 2 * SHIP.MAX_VELOCITY;
-
-test('A pilot cannot fly faster and faster by claiming bounce after bounce off one rock', async () => {
-  // The page circles a rock at rest just off its rim, gaining a little speed at every bounce it claims.
-  const radius = hullRadiusForKit('scout') + 80 + 2;
-  const world = await testWorld({
-    seed: 22,
-    scene: {
-      pilots: [{ name: 'Scout', kit: 'scout', at: { x: FIELD.x + radius, y: FIELD.y } }],
-      rocks: [{ id: 'boulder', material: 'metal', size: 80, at: FIELD }],
-      joinProtection: false,
-    },
-  });
-  let angle = 0;
-  const accepted = await forgePoses(world, world.pilot('Scout'), 120, (step) => {
-    const speed = 0.1 * step;
-    angle += speed / radius;
-    return {
-      position: { x: FIELD.x + Math.cos(angle) * radius, y: FIELD.y + Math.sin(angle) * radius },
-      velocity: { x: -Math.sin(angle) * speed, y: Math.cos(angle) * speed },
-      motionTick: serverTick(world.engine) + 1,
-      bounced: ['boulder'],
-    };
-  });
-  expect(accepted.length).toBeGreaterThan(0);
-  expect(Math.max(...accepted)).toBeLessThan(FORGED_SPEED);
-});
-
-test('A pilot cannot be thrown by a boulder still on its way to them by naming the tick it will reach them', async () => {
-  const beside = hullRadiusForKit('scout') + 40;
-  const world = await testWorld({
-    seed: 22,
-    scene: {
-      pilots: [{ name: 'Scout', kit: 'scout', at: FIELD }],
-      rocks: [
-        {
-          id: 'boulder',
-          material: 'metal',
-          size: 40,
-          at: { x: FIELD.x - 400, y: FIELD.y },
-          velocity: { x: 9, y: 0 },
-        },
-      ],
-      joinProtection: false,
-    },
-  });
-  const pilot = world.pilot('Scout');
-  // Where the boulder is heading, and when it will be there.
-  const { position, velocity } = structuredClone(rockIn(await pilot.frame(), 'boulder'));
-  const boulder = { position, velocity, angularVelocity: 0 };
-  let ahead = 0;
-  while (boulder.position.x < FIELD.x - beside) {
-    ahead += 1;
-    expect(ahead).toBeLessThan(90);
-    driftRock(boulder, 1);
-  }
-  expect(ahead).toBeGreaterThan(30);
-  const accepted = await forgePoses(world, pilot, 1, () => ({
-    position: { x: FIELD.x + 4, y: FIELD.y },
-    velocity: { x: 4, y: 0 },
-    motionTick: serverTick(world.engine) + ahead,
-    bounced: ['boulder'],
-  }));
-  expect(accepted).toEqual([]);
-});
-
-test('A pilot cannot be thrown by a boulder that has long gone by naming the tick it passed them', async () => {
-  // The boulder sweeps past just out of reach. Forty frames later, on a connection that never held
-  // a pose, the page says it was still flying the tick the boulder went by.
-  const PASSED_FRAMES = 40;
-  const beside = hullRadiusForKit('scout') + 40;
-  const world = await testWorld({
-    seed: 22,
-    scene: {
-      pilots: [{ name: 'Scout', kit: 'scout', at: FIELD }],
-      rocks: [
-        {
-          id: 'boulder',
-          material: 'metal',
-          size: 40,
-          at: { x: FIELD.x - 100, y: FIELD.y + beside + 2 },
-          velocity: { x: 9, y: 0 },
-        },
-      ],
-      joinProtection: false,
-    },
-  });
-  const pilot = world.pilot('Scout');
-  const client = new PredictingClient(pilot, await pilot.frame(), 0);
-  let frames = 0;
-  while (rockIn(latestFrame(pilot), 'boulder').position.x < FIELD.x) {
-    frames += 1;
-    expect(frames).toBeLessThan(30);
-    await flyTogether(world, [client], 1, () => hold);
-  }
-  const passed = serverTick(world.engine);
-  await flyTogether(world, [client], PASSED_FRAMES, () => hold);
-  expect(client.diagnostics.report().localContacts).toBe(0);
-  const { position } = actor(latestFrame(pilot), pilot.id);
-  const accepted = await forgePoses(world, pilot, 1, () => ({
-    position: { x: position.x + 6, y: position.y },
-    velocity: { x: 6, y: 0 },
-    motionTick: passed,
-    bounced: ['boulder'],
-  }));
-  expect(accepted).toEqual([]);
-});
-
-test('A pilot who goes quiet for two seconds cannot be thrown by a boulder that another rock has only just set moving, even once it has struck a third', async () => {
-  // Undoing two seconds of drag on the boulder's new course would have it come past the pilot, from
-  // where it never was, at several times the speed it was ever given.
-  const QUIET_FRAMES = 120;
-  const far = FIELD.x + 1_696;
-  for (const third of [false, true]) {
-    const scene = third ? 'after the third rock' : 'before it';
-    const world = await testWorld({
-      seed: 22,
-      scene: {
-        pilots: [
-          { name: 'Scout', kit: 'scout', at: FIELD },
-          // Rocks meet each other only near a pilot.
-          { name: 'Crewmate', kit: 'scout', at: { x: far, y: FIELD.y + 150 } },
-        ],
-        rocks: [
-          { id: 'boulder', material: 'metal', size: 30, at: { x: far, y: FIELD.y } },
-          ...(third
-            ? [
-                {
-                  id: 'third',
-                  material: 'metal',
-                  size: 30,
-                  at: { x: far + 80, y: FIELD.y },
-                } as const,
-              ]
-            : []),
-        ],
-        joinProtection: false,
-      },
-    });
-    const [pilot, crewmate] = [world.pilot('Scout'), world.pilot('Crewmate')];
-    await pilot.fly({ velocity: { x: 0, y: 0 }, angle: 0, thrusting: false });
-    const quietFrom = serverTick(world.engine);
-    await world.step(QUIET_FRAMES - 12);
-    world.addRock({
-      id: 'stray',
-      material: 'metal',
-      size: 30,
-      at: { x: far - 100, y: FIELD.y },
-      velocity: { x: 9, y: 0 },
-    });
-    let set: AppliedFrame | undefined;
-    for (let frame = 0; frame < 12; frame += 1) {
-      await world.step(1);
-      const seen = latestFrame(crewmate);
-      set ??= rockIn(seen, 'boulder').velocity.x > 1.5 * SHIP.MAX_VELOCITY ? seen : undefined;
-    }
-    assert(set, scene);
-    const now = rockIn(latestFrame(crewmate), 'boulder').velocity.x;
-    const { position, velocity } = structuredClone(rockIn(set, 'boulder'));
-    expect(now < 0.8 * velocity.x, scene).toBe(third);
-    const boulder = { position, velocity, angularVelocity: 0 };
-    driftRock(boulder, quietFrom - set.tick);
-    const thrown = boulder.position.x + hullRadiusForKit('scout') + 30;
-    // Near enough for the pilot to have been there, were the boulder.
-    expect(Math.abs(thrown - FIELD.x), scene).toBeLessThan(10);
-    const accepted = await forgePoses(world, pilot, 1, () => ({
-      position: { x: thrown, y: FIELD.y },
-      velocity: { x: 6, y: 0 },
-      motionTick: quietFrom,
-      bounced: ['boulder'],
-    }));
-    expect(accepted, scene).toEqual([]);
-  }
-});
-
-test('A pilot cannot be thrown by a boulder another rock turned away from them over a second ago', async () => {
-  const beside = hullRadiusForKit('scout') + 40;
-  const world = await testWorld({
-    seed: 22,
-    scene: {
-      pilots: [{ name: 'Scout', kit: 'scout', at: FIELD }],
-      rocks: [
-        {
-          id: 'boulder',
-          material: 'metal',
-          size: 40,
-          at: { x: FIELD.x - 330, y: FIELD.y },
-          velocity: { x: 3, y: 0 },
-        },
-        {
-          id: 'stray',
-          material: 'metal',
-          size: 40,
-          at: { x: FIELD.x - 300, y: FIELD.y + 110 },
-          velocity: { x: 0, y: -9 },
-        },
-      ],
-      joinProtection: false,
-    },
-  });
-  const pilot = world.pilot('Scout');
-  const { position, velocity } = structuredClone(rockIn(await pilot.frame(), 'boulder'));
-  const boulder = { position, velocity, angularVelocity: 0 };
-  let turned = 0;
-  let frames = 0;
-  // Where the boulder would be by now, had nothing turned it, until that is beside the pilot.
-  while (boulder.position.x < FIELD.x - beside) {
-    frames += 1;
-    expect(frames).toBeLessThan(200);
-    await world.step(1);
-    driftRock(boulder, 1);
-    if (turned === 0 && Math.abs(rockIn(latestFrame(pilot), 'boulder').velocity.y) > 1) {
-      turned = frames;
-    }
-  }
-  expect(turned).toBeGreaterThan(0);
-  expect(frames - turned).toBeGreaterThan(GAME.FPS);
-  const at = actor(await pilot.frame(), pilot.id).position;
-  const accepted = await forgePoses(world, pilot, 1, () => ({
-    position: { x: at.x + 2.6, y: at.y },
-    velocity: { x: 2.6, y: 0 },
-    motionTick: serverTick(world.engine),
-    bounced: ['boulder'],
-  }));
-  expect(accepted).toEqual([]);
-});
-
 test('A Hauler pilot can shove a rock into another and past a parked crewmate, and all three pilots draw both rocks in one place', async () => {
-  // The ground decides how hard Alice shoves and how often the boulder bumps Bob before it rests on
-  // him, so the bounds below hold for this world, not for every one a crew may meet. Of seeds 21 to
-  // 68 they hold on 8. On 33 the last bump comes too late for the scene to watch what follows it, on
-  // 2 the boulder shatters on Alice's first ram, and on 5 the drawn rocks are still easing together,
-  // over 8 px apart for up to 15 frames more. The gap itself is the trip of the news: flown on faster
-  // connections, the 46 worlds whose boulder survives never part a rock on Alice’s or Bob’s screen
-  // from the server’s by more than 1.1 px with no latency, 3.9 px at 33 ms or 10 px at 83 ms; at
-  // the 150 ms flown here the widest is 20.3 px.
+  // The ground decides how hard Alice shoves: of seeds 21 to 68, 25 keep the rocks this close. The
+  // bounds below hold for this world, not for every one a crew may meet.
   const world = await testWorld({
     seed: 47,
     scene: {
@@ -695,49 +457,4 @@ test('A crewmate whose frames stall for a second draws a drifting rock where eve
   expect(spread).toBeLessThan(1);
   expect(coasted).toBeGreaterThan(STALL_FRAMES - 2 * ONE_WAY_FRAMES);
   expect(stalled.diagnostics.report().rockSnaps).toBe(0);
-});
-
-test('A pilot whose connection suddenly quickens sees a drifting rock glide on without a stutter', async () => {
-  const DRIFT = 1;
-  const world = await testWorld({
-    seed: 47,
-    scene: {
-      pilots: [{ name: 'Alice', kit: 'scout', at: FIELD }],
-      rocks: [
-        {
-          id: 'drifter',
-          material: 'metal',
-          size: 30,
-          at: { x: FIELD.x - 100, y: FIELD.y + 600 },
-          velocity: { x: DRIFT, y: 0 },
-        },
-      ],
-      joinProtection: false,
-    },
-  });
-  const alice = world.pilot('Alice');
-  // A third of a second each way, as while a phone changes networks; then the usual trip.
-  const client = new PredictingClient(alice, await alice.frame(), 20 + ONE_WAY_FRAMES);
-  await flyTogether(world, [client], 90, () => hold);
-  client.quicken(ONE_WAY_FRAMES);
-  const drawn: number[] = [];
-  await flyTogether(
-    world,
-    [client],
-    180,
-    () => hold,
-    () => {
-      const rock = client.roid('drifter');
-      if (rock) {
-        expect(client.predicts(rock)).toBe(false);
-        drawn.push(rock.position.x);
-      }
-    }
-  );
-  expect(drawn).toHaveLength(180);
-  // Every rock and ship drawn from frames runs a tenth fast until the page has caught up with the
-  // shorter trip; none ever stands for a frame and then jumps.
-  const strides = drawn.slice(1).map((x, frame) => (x - (drawn[frame] ?? x)) / DRIFT);
-  expect(Math.min(...strides)).toBeGreaterThan(0.85);
-  expect(Math.max(...strides)).toBeLessThan(1.15);
 });

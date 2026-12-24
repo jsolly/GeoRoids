@@ -9,8 +9,8 @@
   ],
   "port": 4450,
   "stackArgs": [],
-  "command": "'node' 'play.mjs' 'desktop'",
-  "askedAt": 1798088576115,
+  "command": "'node' 'play.mjs' 'phone'",
+  "askedAt": 1798088576059,
   "scratch": {
     "cwd": "/tmp/claude-0/s/855914813762/scratchpad/crit-p1f-r6/play",
     "folders": [

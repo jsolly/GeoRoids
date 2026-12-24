@@ -10,7 +10,6 @@ import { burstLightOn } from './burstLights';
 import { CanvasRocks } from './canvasRocks';
 import { colorStyle, lineLight, type SceneCanvasContext } from './canvasStyle';
 import {
-  blockedLight,
   CONTOUR_INK,
   CONTOUR_LOCK_LOOK,
   type ContourInkStyle,
@@ -28,7 +27,6 @@ import {
   lockedInk,
   type ReliefNormal,
   type ReliefSample,
-  railDanger,
   railLight,
   reliefAt,
   reliefNormal,
@@ -37,11 +35,10 @@ import {
   shadedReliefFor,
 } from './floorLook';
 import { FLOOR_SURGE } from './floorSurge';
-import { HEADLIGHT, HEADLIGHT_HALF_WIDTH, HEADLIGHT_ROW, headlightAt } from './headlights';
 import { LightStrokes } from './lightStrokes';
 import { meshAtlas } from './meshes';
 import { MESH_FLOATS_PER_VERTEX, MESH_MATERIAL } from './meshGeometry';
-import { assembleVertex, orientVertex, placeVertex } from './meshPlacement';
+import { assembleVertex, bankVertex, orientNormal, placeVertex } from './meshPlacement';
 import {
   PARTICLE_FLOATS,
   PARTICLE_KIND,
@@ -52,11 +49,13 @@ import {
 import {
   LINE_GLOW_ALPHA,
   LINE_ROW,
-  MESH_ACCENT,
   MESH_CARGO,
+  MESH_DAMAGE,
+  MESH_ENGINE,
   MESH_MUZZLE,
   MESH_RIM,
   MESH_ROW,
+  MESH_STRUCK,
   RIBBON_LOOK,
   RIBBON_SEGMENT_VERTICES,
   RIBBON_VERTEX,
@@ -64,9 +63,10 @@ import {
   SURGE_ROW,
 } from './sceneFrame';
 import {
-  accentPaint,
+  beaconColor,
   beaconPhase,
   beaconStrobe,
+  ENGINE_IDLE_GLOW,
   fillCargoCell,
   type ResolvedSurface,
   type Rgb,
@@ -77,7 +77,20 @@ import {
 } from './shading';
 import { type ShipLamps, shipLamps } from './shipDetail';
 import { meshAt } from './shipFits';
-import { lampLight, rollExposure, SHIP_LIGHT, shadeHullFacet } from './shipLight';
+import {
+  blowShare,
+  CABIN,
+  heatStain,
+  hullPart,
+  hullScorch,
+  lampLight,
+  rollExposure,
+  SCORCH_DEPTH,
+  SHIP_LIGHT,
+  shadeHullFacet,
+  swellNormal,
+  vividPaint,
+} from './shipLight';
 
 const VOID_STYLE = '#000011';
 const corner0: [number, number, number, number] = [0, 0, 0, 0];
@@ -92,7 +105,6 @@ const surface: ResolvedSurface = { base: [0, 0, 0], gloss: 0, emissive: [0, 0, 0
 const shaded: Rgb = [0, 0, 0];
 const burst: Rgb = [0, 0, 0];
 const identity: Rgb = [0, 0, 0];
-const accent: Rgb = [0, 0, 0];
 const normal: [number, number, number, number] = [0, 0, 0, 0];
 const point = { x: 0, y: 0 };
 const ink: ContourInkStyle = { color: [0, 0, 0], alpha: 0, halfWidth: 0, glow: 0 };
@@ -122,30 +134,19 @@ const SURGE_CSS = 4;
 const SURGE_INK_RADIUS = 60;
 /** How much of the surge's light lands on ordinary lit ground. */
 const SURGE_GROUND = FLOOR_SURGE.ground + FLOOR_SURGE.relief * 0.1;
-/** The twin works out each headlight beam at this many points along it, and half as many across. */
-const HEADLIGHT_POINTS = 96;
-const beamSample = { light: 0, shade: 0 };
 const surgeLight: Rgb = [0, 0, 0];
-const railColor: Rgb = [0, 0, 0];
 
 /** The surge's brightest light at a world point, from its wide swells. */
 function surgeLightAt(frame: SceneFrame, x: number, y: number, out: Rgb): number {
   const rows = frame.surges;
   let most = 0;
   for (let o = 0; o < frame.surgeCount * SURGE_ROW; o += SURGE_ROW) {
-    const radius = rows[o + 7] as number;
+    const radius = rows[o + 2] as number;
     if (radius < SURGE_INK_RADIUS) {
       continue;
     }
-    const fromX = rows[o] as number;
-    const fromY = rows[o + 1] as number;
-    const runX = (rows[o + 2] as number) - fromX;
-    const runY = (rows[o + 3] as number) - fromY;
-    const run = runX * runX + runY * runY;
-    const at = run > 0 ? ((x - fromX) * runX + (y - fromY) * runY) / run : 0;
-    const t = Math.min(1, Math.max(0, at));
-    const dx = (x - fromX - t * runX) / radius;
-    const dy = (y - fromY - t * runY) / radius;
+    const dx = (x - (rows[o] as number)) / radius;
+    const dy = (y - (rows[o + 1] as number)) / radius;
     const square = dx * dx + dy * dy;
     if (square > 4.8) {
       continue;
@@ -172,7 +173,6 @@ export class CanvasSceneRenderer {
 
   /** The surge's light, gathered at low resolution so overlapping swells never stack. */
   private surgePicture: HTMLCanvasElement | null = null;
-  private headlightPicture: HTMLCanvasElement | null = null;
 
   constructor(
     private readonly createCanvas: () => HTMLCanvasElement = () => document.createElement('canvas')
@@ -210,7 +210,6 @@ export class CanvasSceneRenderer {
       this.paintGroundGlow(ctx, frame);
       this.paintSurge(ctx, frame);
       this.paintContours(ctx, frame, pixel);
-      this.paintHeadlights(ctx, frame);
       this.paintContactShadows(ctx, frame);
       this.paintLines(ctx, frame.floorLines, frame.floorLineCount, pixel);
       this.paintShadows(ctx, frame);
@@ -379,10 +378,8 @@ export class CanvasSceneRenderer {
     for (let o = 0; o < frame.surgeCount * SURGE_ROW; o += SURGE_ROW) {
       const x = ((rows[o] as number) - view.centerX) * scale + width / 2;
       const y = ((rows[o + 1] as number) - view.centerY) * scale + height / 2;
-      const runX = ((rows[o + 2] as number) - (rows[o] as number)) * scale;
-      const runY = ((rows[o + 3] as number) - (rows[o + 1] as number)) * scale;
-      const reach = (rows[o + 7] as number) * scale * 1.6;
-      const glow = field.createRadialGradient(0, 0, 0, 0, 0, reach);
+      const reach = (rows[o + 2] as number) * scale * 1.6;
+      const glow = field.createRadialGradient(x, y, 0, x, y, reach);
       for (const [at, share] of GLOW_FALLOFF) {
         glow.addColorStop(
           at,
@@ -394,62 +391,13 @@ export class CanvasSceneRenderer {
         );
       }
       field.fillStyle = glow;
-      // A ridge is a row of domes, near enough together at this resolution to read as one.
-      const domes = Math.ceil(Math.hypot(runX, runY) / (reach * 0.4));
-      for (let n = 0; n <= domes; n++) {
-        const share = domes > 0 ? n / domes : 0;
-        field.setTransform(1, 0, 0, 1, x + runX * share, y + runY * share);
-        field.fillRect(-reach, -reach, reach * 2, reach * 2);
-      }
+      field.fillRect(x - reach, y - reach, reach * 2, reach * 2);
     }
-    field.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalCompositeOperation = 'lighter';
     const across = (width * SURGE_CSS) / view.zoom;
     const down = (height * SURGE_CSS) / view.zoom;
     ctx.drawImage(picture, view.centerX - across / 2, view.centerY - down / 2, across, down);
     ctx.globalCompositeOperation = 'source-over';
-  }
-
-  /** Each beam as one small stretched picture of `headlightAt`, which the GL shader works out per pixel. */
-  private paintHeadlights(ctx: SceneCanvasContext, frame: SceneFrame): void {
-    if (frame.headlightCount === 0) {
-      return;
-    }
-    const width = HEADLIGHT_POINTS;
-    const height = HEADLIGHT_POINTS / 2;
-    this.headlightPicture ??= this.createCanvas();
-    const picture = this.headlightPicture;
-    picture.width = width;
-    picture.height = height;
-    const beam = picture.getContext('2d');
-    if (!beam) {
-      return;
-    }
-    const image = beam.createImageData(width, height);
-    const [r, g, b] = HEADLIGHT.color;
-    const acrossStep = (HEADLIGHT_HALF_WIDTH * 2) / height;
-    for (let slot = 0; slot < frame.headlightCount; slot++) {
-      for (let k = 0; k < width * height; k++) {
-        const along = (((k % width) + 0.5) / width) * HEADLIGHT.range;
-        const across = (Math.floor(k / width) + 0.5) * acrossStep - HEADLIGHT_HALF_WIDTH;
-        headlightAt(frame.headlights, slot, along, across, beamSample);
-        const { light, shade } = beamSample;
-        const alpha = Math.max(light, shade, 1e-6);
-        image.data[k * 4] = (light * r * 255) / alpha;
-        image.data[k * 4 + 1] = (light * g * 255) / alpha;
-        image.data[k * 4 + 2] = (light * b * 255) / alpha;
-        image.data[k * 4 + 3] = Math.round(alpha * 255);
-      }
-      beam.putImageData(image, 0, 0);
-      const o = slot * HEADLIGHT_ROW;
-      const x = frame.headlights[o] as number;
-      const y = frame.headlights[o + 1] as number;
-      ctx.save();
-      ctx.translate(x, y);
-      ctx.rotate(Math.atan2(frame.headlights[o + 3] as number, frame.headlights[o + 2] as number));
-      ctx.drawImage(picture, 0, -HEADLIGHT_HALF_WIDTH, HEADLIGHT.range, HEADLIGHT_HALF_WIDTH * 2);
-      ctx.restore();
-    }
   }
 
   /** Bodies sit in a soft contact shadow that darkens the floor and its ink under them. */
@@ -550,19 +498,13 @@ export class CanvasSceneRenderer {
     contourInk(target.index, ink);
     let run: (typeof target.segments)[number][] = [];
     let runLight = 0;
-    let runDanger = 0;
     const strokeRun = () => {
       const first = run[0];
       if (first === undefined) {
         return;
       }
       const lock = runLight / LOCK_STEPS;
-      const danger = runDanger / LOCK_STEPS;
-      for (let c = 0; c < 3; c++) {
-        const own = focus.color[c] as number;
-        railColor[c] = own + ((CONTOUR_LOCK_LOOK.block.color[c] as number) - own) * danger;
-      }
-      lockedInk(ink, lock, railColor, lit);
+      lockedInk(ink, lock, focus.color, lit);
       const [r, g, b] = lit.color;
       const glowGain = 1 + (CONTOUR_LOCK_LOOK.glowGain - 1) * Math.min(1, lock);
       ctx.beginPath();
@@ -579,24 +521,22 @@ export class CanvasSceneRenderer {
       run = [];
     };
     for (const segment of target.segments) {
-      const middle =
-        segment.along + Math.hypot(segment.bx - segment.ax, segment.by - segment.ay) / 2;
-      const ridden = segment.rail === focus.rail;
-      const warned = ridden ? railDanger(focus, middle) : 0;
-      const danger = Math.round(warned * LOCK_STEPS);
-      const light = ridden
-        ? Math.round(blockedLight(focus, middle, warned, railLight(focus, middle)) * LOCK_STEPS)
-        : 0;
+      const along = segment.along ?? 0;
+      const light =
+        segment.rail === focus.rail
+          ? Math.round(
+              railLight(
+                focus,
+                along + Math.hypot(segment.bx - segment.ax, segment.by - segment.ay) / 2
+              ) * LOCK_STEPS
+            )
+          : 0;
       const last = run.at(-1);
-      if (
-        last !== undefined &&
-        (light !== runLight || danger !== runDanger || last.bx !== segment.ax)
-      ) {
+      if (last !== undefined && (light !== runLight || last.bx !== segment.ax)) {
         strokeRun();
       }
       if (light > 0) {
         runLight = light;
-        runDanger = danger;
         run.push(segment);
       }
     }
@@ -678,18 +618,24 @@ export class CanvasSceneRenderer {
       const r = ((d[ar + 4] as number) + (d[br + 4] as number)) / 2;
       const g = ((d[ar + 5] as number) + (d[br + 5] as number)) / 2;
       const b = ((d[ar + 6] as number) + (d[br + 6] as number)) / 2;
-      const haze = alpha * RIBBON_LOOK.hazeGain * 0.45;
+      // Billows in the churning gas come out as segments that are thicker and thinner.
+      const churn = ((d[ar + 9] as number) + (d[br + 9] as number)) / 2;
+      const gas = 0.5 + 0.5 * Math.sin((d[ar + 8] as number) * 2.6);
+      const haze = alpha * RIBBON_LOOK.hazeGain * 0.45 * (1 + churn * (gas * 0.9 - 0.45));
       ctx.fillStyle = colorStyle(r * haze, g * haze, b * haze);
-      this.ribbonQuad(ctx, d, ar, al, bl, br, 1);
+      this.ribbonQuad(ctx, d, ar, al, bl, br, 0.86);
       const core = alpha * RIBBON_LOOK.hazeGain * 0.55;
       const hot = alpha * heat * RIBBON_LOOK.coreGain;
-      const { core: white, coolCore: cool } = RIBBON_LOOK;
+      const { core: white, whiteFrom } = RIBBON_LOOK;
+      const t = Math.max(0, Math.min(1, (heat - whiteFrom) / (1 - whiteFrom)));
+      const bleach = t * t * (3 - 2 * t);
+      const hue = 1 / Math.max(r, g, b, 1e-3);
       ctx.fillStyle = colorStyle(
-        r * core + (cool[0] + (white[0] - cool[0]) * heat) * hot,
-        g * core + (cool[1] + (white[1] - cool[1]) * heat) * hot,
-        b * core + (cool[2] + (white[2] - cool[2]) * heat) * hot
+        r * core + (r * hue + (white[0] - r * hue) * bleach) * hot,
+        g * core + (g * hue + (white[1] - g * hue) * bleach) * hot,
+        b * core + (b * hue + (white[2] - b * hue) * bleach) * hot
       );
-      this.ribbonQuad(ctx, d, ar, al, bl, br, 0.4);
+      this.ribbonQuad(ctx, d, ar, al, bl, br, 0.3 + 0.2 * heat);
     }
     ctx.globalCompositeOperation = 'source-over';
   }
@@ -805,15 +751,12 @@ export class CanvasSceneRenderer {
       const litBank = lamps ? bank * SHIP_LIGHT.rollTurn : bank;
       const litCb = Math.cos(litBank);
       const litSb = Math.sin(litBank);
-      accent[0] = d[o + MESH_ACCENT] as number;
-      accent[1] = d[o + MESH_ACCENT + 1] as number;
-      accent[2] = d[o + MESH_ACCENT + 2] as number;
       for (let v = 0; v < count; v += 3) {
         const at = (base + v) * MESH_FLOATS_PER_VERTEX;
         readFacet(vertices, at, spread);
-        orientVertex(corner0, cb, sb, cos, sin);
-        orientVertex(corner1, cb, sb, cos, sin);
-        orientVertex(corner2, cb, sb, cos, sin);
+        bankVertex(corner0, cb, sb, cos, sin);
+        bankVertex(corner1, cb, sb, cos, sin);
+        bankVertex(corner2, cb, sb, cos, sin);
         // A facet is filled with one normal: the mean of its corners' (they agree on a flat
         // face; a smooth part's differ and the GL fragment interpolates them).
         const step = MESH_FLOATS_PER_VERTEX;
@@ -833,26 +776,45 @@ export class CanvasSceneRenderer {
         normal[0] /= length;
         normal[1] /= length;
         normal[2] /= length;
-        orientVertex(normal, litCb, litSb, cos, sin);
+        if (lamps) {
+          swellNormal(normal, facetMiddle(vertices, at, 0), facetMiddle(vertices, at, 1));
+        }
+        orientNormal(normal, litCb, litSb, cos, sin);
         const tone = vertices[at + 7] as number;
         const material = Math.floor(tone + 0.001);
         resolveSurface(material, tone - material, identity, albedo, gloss, glow, surface);
+        if (lamps) {
+          hullPart(material, tone - material, identity, surface);
+        }
         if (material === MESH_MATERIAL.beacon) {
-          const strobe = beaconStrobe(frame.time, beaconPhase(vertices[at + 1] as number));
-          surface.emissive[0] *= strobe;
-          surface.emissive[1] *= strobe;
-          surface.emissive[2] *= strobe;
+          const side = vertices[at + 1] as number;
+          const strobe = beaconStrobe(frame.time, beaconPhase(side));
+          const color = beaconColor(side);
+          surface.emissive[0] *= strobe * color[0];
+          surface.emissive[1] *= strobe * color[1];
+          surface.emissive[2] *= strobe * color[2];
         } else if (material === MESH_MATERIAL.cargo) {
           fillCargoCell(tone - material, cargo, cargoLamp, surface);
-        } else if (material === MESH_MATERIAL.accent) {
-          accentPaint(accent, tone - material, surface);
         }
         if (lamps) {
-          this.lightHullFacet(lamps, vertices, at, d, o, sb, surface, flash, rim);
+          this.lightHullFacet(
+            lamps,
+            material,
+            vertices,
+            at,
+            d,
+            o,
+            sb,
+            surface,
+            flash,
+            rim,
+            cos,
+            sin
+          );
         } else {
           this.lightFacet(surface, flash, rim);
         }
-        this.fillShaded(ctx, frame, x, y, scale, surface, alpha);
+        this.fillShaded(ctx, frame, x, y, scale, surface, alpha, lamps !== null);
       }
     }
   }
@@ -860,6 +822,7 @@ export class CanvasSceneRenderer {
   /** Light the facet in `corner0..2` as crew plating, into `shaded`. */
   private lightHullFacet(
     lamps: ShipLamps,
+    material: number,
     vertices: Float32Array,
     at: number,
     row: Float32Array,
@@ -867,27 +830,50 @@ export class CanvasSceneRenderer {
     sinBank: number,
     look: ResolvedSurface,
     flash: number,
-    rim: number
+    rim: number,
+    cos: number,
+    sin: number
   ): void {
-    const step = MESH_FLOATS_PER_VERTEX;
-    const middle = (axis: number): number =>
-      ((vertices[at + axis] as number) +
-        (vertices[at + step + axis] as number) +
-        (vertices[at + 2 * step + axis] as number)) /
-      3;
-    const mx = middle(0);
-    const my = middle(1);
+    vividPaint(look.base);
+    const mx = facetMiddle(vertices, at, 0);
+    const my = facetMiddle(vertices, at, 1);
+    const intact = 1 - SCORCH_DEPTH * hullScorch(mx, my, row[o + MESH_DAMAGE] as number);
+    for (const c of [0, 1, 2] as const) {
+      look.base[c] *= intact;
+    }
+    const near = lampLight(lamps.bells, mx, my);
+    if (material === MESH_MATERIAL.metal) {
+      heatStain(look.base, near);
+    }
+    if (material === MESH_MATERIAL.glass) {
+      const [seatX, seatY, reach] = lamps.seat;
+      const lamp = CABIN.gain * lampLight([[seatX, seatY, reach]], mx, my);
+      for (const c of [0, 1, 2] as const) {
+        look.emissive[c] += CABIN.lamp[c] * lamp;
+      }
+    }
+    const struck = row[o + MESH_STRUCK] as number;
     shadeHullFacet(
       {
         normal: [normal[0], normal[1], normal[2]],
         base: look.base,
         emissive: look.emissive,
-        gloss: look.gloss,
+        material,
+        axis: [cos, sin],
+        blow: blowShare(
+          (corner0[0] + corner1[0] + corner2[0]) / 3,
+          (corner0[1] + corner1[1] + corner2[1]) / 3,
+          Math.cos(struck),
+          Math.sin(struck),
+          normal[0],
+          normal[1]
+        ),
         edge: rim > 0 ? (corner0[3] + corner1[3] + corner2[3]) / 3 : 0,
         exposure: rollExposure(my, sinBank),
-        bells: lampLight(lamps.bells, mx, my) * Math.sqrt(row[o + MESH_ACCENT + 3] as number),
+        bells: near * Math.sqrt(row[o + MESH_ENGINE] as number),
+        heat: Math.max(0, ((row[o + 14] as number) - ENGINE_IDLE_GLOW) / (1 - ENGINE_IDLE_GLOW)),
         guns: lampLight(lamps.guns, mx, my) * (row[o + MESH_MUZZLE] as number),
-        flame: accent,
+        flame: identity,
         flash,
       },
       shaded
@@ -923,22 +909,29 @@ export class CanvasSceneRenderer {
     y: number,
     scale: number,
     look: ResolvedSurface,
-    alpha: number
+    alpha: number,
+    crewHull: boolean
   ): void {
     if (frame.burstLightCount > 0) {
+      const share = crewHull ? SHIP_LIGHT.burstBase : 1;
+      const wash = crewHull ? SHIP_LIGHT.burstWash : 0.12;
+      const lean = crewHull ? SHIP_LIGHT.burstLean / 3 : 0;
+      const towardX = normal[0] + (corner0[0] + corner1[0] + corner2[0]) * lean;
+      const towardY = normal[1] + (corner0[1] + corner1[1] + corner2[1]) * lean;
+      const length = Math.hypot(towardX, towardY, normal[2]) || 1;
       burstLightOn(
         frame.burstLights,
         frame.burstLightCount,
         x + (corner0[0] + corner1[0] + corner2[0]) * scale * (1 / 3),
         y + (corner0[1] + corner1[1] + corner2[1]) * scale * (1 / 3),
-        normal[0],
-        normal[1],
-        normal[2],
+        towardX / length,
+        towardY / length,
+        normal[2] / length,
         burst
       );
       for (let c = 0; c < 3; c++) {
         shaded[c] =
-          (shaded[c] as number) + (burst[c] as number) * ((look.base[c] as number) + 0.12);
+          (shaded[c] as number) + (burst[c] as number) * ((look.base[c] as number) * share + wash);
       }
     }
     const style = colorStyle(shaded[0] * alpha, shaded[1] * alpha, shaded[2] * alpha, alpha);
@@ -1094,4 +1087,15 @@ function readFacet(vertices: Float32Array, at: number, spread: number): void {
     );
     corner[3] = vertices[o + 3] as number;
   }
+}
+
+/** The middle of the atlas triangle starting at float `at`, along one model axis. */
+function facetMiddle(vertices: Float32Array, at: number, axis: 0 | 1): number {
+  const step = MESH_FLOATS_PER_VERTEX;
+  return (
+    ((vertices[at + axis] as number) +
+      (vertices[at + step + axis] as number) +
+      (vertices[at + 2 * step + axis] as number)) /
+    3
+  );
 }

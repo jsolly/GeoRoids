@@ -2,26 +2,32 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-joining",
-      "case": "joining",
-      "runner": "ubuntu-24.04",
-      "minutes": 25
+      "id": "command-wide-mine-damage",
+      "case": "wide-mine-damage",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
     },
     {
-      "id": "command-flight",
-      "case": "flight",
-      "runner": "ubuntu-24.04",
-      "minutes": 25
+      "id": "command-phone-mine-damage",
+      "case": "phone-mine-damage",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
     },
     {
-      "id": "command-radar",
-      "case": "radar",
-      "runner": "ubuntu-24.04",
-      "minutes": 25
+      "id": "command-wide-rock-field",
+      "case": "wide-rock-field",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
+    },
+    {
+      "id": "command-phone-smash",
+      "case": "phone-smash",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
     }
   ],
-  "collect": "results",
-  "command": "mkdir -p results; set -o pipefail; case $REMOTE_CASE in server-*) TEST_SUITE=server npx vitest run --config config/testing/vitest.ts --shard=${REMOTE_CASE#server-}/3 2>&1 | tee results/t.log;; wiki) npm run build > results/build.log 2>&1 && TEST_SUITE=e2e npx vitest run --config config/testing/vitest.ts tests/wiki 2>&1 | tee results/t.log;; *) npm run build > results/build.log 2>&1 && TEST_SUITE=e2e npx vitest run --config config/testing/vitest.ts tests/game/$REMOTE_CASE.test.ts 2>&1 | tee results/t.log;; esac",
-  "askedAt": 1798153275893,
-  "target": "7d4d281ff16ae4f09c680281fb18f5026b637cdb with uncommitted edits"
+  "collect": "sout",
+  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4",
+  "askedAt": 1798153356158,
+  "target": "0a2b4fe956a92178f4cd00706aafe8f4ec2b3a4d"
 }

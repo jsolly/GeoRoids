@@ -10,7 +10,7 @@
 import { WORLD_BOUNDARY } from '../../../shared/boundary';
 import { laserDamagesShips } from '../../../shared/combat';
 import { GAME, LASER, SHIP, WIRE_PALETTE } from '../../../shared/constants/gameplay';
-import { contourLockSpeed } from '../../../shared/contourLock';
+import { canHopContour, contourLockSpeed, contourRailVelocity } from '../../../shared/contourLock';
 import { cargoCapacity } from '../../../shared/economy';
 import { rockTakesRam } from '../../../shared/physics/shipContact';
 import { COURT_REFLECTORS, RICOCHET_COURT } from '../../../shared/ricochetCourt';
@@ -51,7 +51,14 @@ import {
   floorReliefFor,
   sheenDrift,
 } from './floorLook';
-import { emitBow, FloorCrossings, FloorStrikes, RAIL_BREAK_COLOR, RideSurge } from './floorSurge';
+import {
+  emitBow,
+  emitHopGuide,
+  FloorCrossings,
+  FloorStrikes,
+  RAIL_BREAK_COLOR,
+  RideSurge,
+} from './floorSurge';
 import { emitFurnaces } from './furnaceScene';
 import { HEADLIGHT, writeHeadlight } from './headlights';
 import { LockedRail, type RailPoint } from './lockedRail';
@@ -294,6 +301,13 @@ const RAIL_BLOCK = {
   beat: 9,
 } as const;
 
+/**
+ * With a rock closer than `from` (world units along the rail), the way off onto a neighbouring line
+ * lights up, brighter as the rock nears: the hop is flown ahead in `steps` of `stride`, and has to
+ * stay clear for `least` of them.
+ */
+const HOP_AHEAD = { from: 420, full: 160, stride: 14, steps: 24, least: 14 } as const;
+
 /** The jaws of a refused lock: how long they show, their radii in hull radii, and their arcs. */
 const REFUSAL = {
   ms: 420,
@@ -407,8 +421,7 @@ export class SceneBuilder {
     nowMs: number
   ): void {
     this.queuedBreaks += 1;
-    // The deep color of the mineral's own light: its pale identity would wash the ground white.
-    const color = furnace ? SWALLOW : mineralLook(roid.material).veinColor;
+    const color = furnace ? SWALLOW : mineralLook(roid.material).identity;
     const holdSeconds = furnace ? 0 : rockBreakHoldMs(0) / 1000;
     this.strikes.add('break', roid.position, roid.r, 1, color, holdSeconds);
     if (furnace) {
@@ -614,6 +627,7 @@ export class SceneBuilder {
     const course = ship.velocity.x * rail.tangent.tx + ship.velocity.y * rail.tangent.ty;
     const nose = Math.cos(ship.angle) * rail.tangent.tx - Math.sin(ship.angle) * rail.tangent.ty;
     out.way = (Math.abs(course) > 0.1 ? course : nose) < 0 ? -1 : 1;
+    out.hush = ride.hush(time);
     out.ahead = look.ahead + look.rideAhead * ride.charge(time);
     out.behind = look.behind;
     const crew = fading > 0 && ride.broke ? RAIL_BREAK_COLOR : CREW_LOOK.local.identity;
@@ -622,6 +636,9 @@ export class SceneBuilder {
     out.color[2] = crew[2];
     if (fading <= 0) {
       out.blocked = this.railBlock(frame, ship, roids, out.way, ride.locked);
+      if (ride.locked && out.blocked > 0 && out.blocked < HOP_AHEAD.from) {
+        this.hopGuide(frame, ship, out.blocked);
+      }
     }
     if (!this.still && (ride.locked || out.dark > 0)) {
       const { spacing, speed, gain } = look.flow;
@@ -694,24 +711,65 @@ export class SceneBuilder {
       if (!this.lockedRail.pointAt(way * s, point)) {
         return 0;
       }
-      const ticks = s / speed;
-      for (const roid of near) {
-        const dx = roid.position.x + roid.velocity.x * ticks - point.x;
-        const dy = roid.position.y + roid.velocity.y * ticks - point.y;
-        const reach = roid.r + ship.r * RAIL_BLOCK.hull;
-        if (dx * dx + dy * dy < reach * reach) {
-          const beat = this.still ? 0.8 : 0.7 + 0.3 * Math.sin(frame.time * RAIL_BLOCK.beat);
-          const { color } = CONTOUR_LOCK_LOOK.block;
-          pushFloorLight(frame, point.x, point.y, {
-            color,
-            reach: RAIL_BLOCK.reach,
-            intensity: (riding ? 1 : 0.5) * beat,
-          });
-          return s;
-        }
+      if (this.rockAt(point, s / speed, ship.r)) {
+        const beat = this.still ? 0.8 : 0.7 + 0.3 * Math.sin(frame.time * RAIL_BLOCK.beat);
+        const { color } = CONTOUR_LOCK_LOOK.block;
+        pushFloorLight(frame, point.x, point.y, {
+          color,
+          reach: RAIL_BLOCK.reach,
+          intensity: (riding ? 1 : 0.5) * beat,
+        });
+        return s;
       }
     }
     return 0;
+  }
+
+  /** Lights the clearer of the two hops off a blocked rail; call right after `railBlock` found it blocked. */
+  private hopGuide(frame: SceneFrame, ship: Ship, blocked: number): void {
+    const lock = ship.contourLock;
+    if (!lock) {
+      return;
+    }
+    const { stride, steps, least, from, full } = HOP_AHEAD;
+    const speed = contourLockSpeed(SHIP.MAX_VELOCITY);
+    let clearest: Position[] = [];
+    for (const side of [1, -1]) {
+      const next = { ...lock, height: lock.height + side * TERRAIN.CONTOUR_INTERVAL };
+      if (!canHopContour(ship.position, lock, next)) {
+        continue;
+      }
+      let at = { x: ship.position.x, y: ship.position.y };
+      const path = [at];
+      while (path.length <= steps) {
+        const step = contourRailVelocity(at, next, stride);
+        if (!step) {
+          break;
+        }
+        at = { x: at.x + step.x, y: at.y + step.y };
+        if (this.rockAt(at, (path.length * stride) / speed, ship.r)) {
+          break;
+        }
+        path.push(at);
+      }
+      if (path.length > clearest.length) {
+        clearest = path;
+      }
+    }
+    if (clearest.length > least) {
+      const near = Math.min(1, (from - blocked) / (from - full));
+      emitHopGuide(frame, clearest, stride, near, CREW_LOOK.local.identity, this.still);
+    }
+  }
+
+  /** Whether one of `nearRocks`, drifted on for `ticks`, is in the way of a hull at `point`. */
+  private rockAt(point: Readonly<Position>, ticks: number, hull: number): boolean {
+    return this.nearRocks.some(({ position, velocity, r }) => {
+      const dx = position.x + velocity.x * ticks - point.x;
+      const dy = position.y + velocity.y * ticks - point.y;
+      const reach = r + hull * RAIL_BLOCK.hull;
+      return dx * dx + dy * dy < reach * reach;
+    });
   }
 
   /**

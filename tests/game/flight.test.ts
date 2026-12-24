@@ -142,7 +142,7 @@ test('A pilot whose page hangs for three seconds flies on in step with the world
   }
 });
 
-test('A desktop pilot sees on the action bar when a contour is in reach, catches it with Shift with their nose down the line at once, and lets it go again', async ({
+test('A desktop pilot sees on the action bar when a contour is in reach, catches it with Shift, turns once onto the line without swinging back, and lets it go again', async ({
   game,
   browser,
 }) => {
@@ -167,16 +167,19 @@ test('A desktop pilot sees on the action bar when a contour is in reach, catches
     // The button turns on the frame that catches the line.
     await frames.act(() => pilot.page.keyboard.press('Shift'));
     await frames.play(1);
-    expect(await shown()).toEqual({ reads: 'CONTOUR LOCKSHIFT', ready: true, held: true });
+    expect(await shown()).toEqual({ reads: 'RELEASE LOCKSHIFT', ready: true, held: true });
 
-    // The line draws the hull in from the side, but the nose already points along it: from the
-    // first frame on it turns only as the line does.
+    // The line draws the hull in from the side while the nose banks onto the way the ride goes:
+    // one turn, which it never takes back faster than the line itself bends, and by the time the
+    // hull is on the line it turns only as the line does.
     const caughtAt = (await reportedHeadings(pilot.page)).length - 1;
     await frames.play(DRAWN_IN_FRAMES);
-    // The first step is the turn onto the line itself.
-    const [, ...steps] = headingSteps((await reportedHeadings(pilot.page)).slice(caughtAt));
-    expect(steps.length).toBeGreaterThan(0);
-    expect(Math.max(...steps.map(Math.abs))).toBeLessThan(LINE_BEND);
+    const steps = headingSteps((await reportedHeadings(pilot.page)).slice(caughtAt));
+    const settled = steps.slice(-steps.length / 4);
+    expect(settled.length).toBeGreaterThan(0);
+    const way = Math.sign(steps[0] ?? 0);
+    expect(Math.min(...steps.map((step) => step * way))).toBeGreaterThan(-LINE_BEND);
+    expect(Math.max(...settled.map(Math.abs))).toBeLessThan(LINE_BEND);
 
     await frames.act(() => pilot.page.keyboard.press('Shift'));
     await frames.play(1);
@@ -232,7 +235,7 @@ test('A pilot on a phone nosing into a boulder reads that Contour Lock waits for
     );
     expect(await pad.isDisabled()).toBe(true);
     await tapPad();
-    expect(await pad.getAttribute('aria-pressed')).toBe('false');
+    expect(await pad.getAttribute('aria-label')).toBe('CONTOUR LOCK');
 
     // The brake holds the ship where it is put, so only the line can take it off the boulder.
     await frames.act(() => page.keyboard.down('KeyS'));
@@ -246,7 +249,7 @@ test('A pilot on a phone nosing into a boulder reads that Contour Lock waits for
     );
     await tapPad();
     await frames.play(RIDE_FRAMES);
-    expect(await pad.getAttribute('aria-pressed')).toBe('true');
+    expect(await pad.getAttribute('aria-label')).toBe('RELEASE LOCK');
     expect(pilot.errors).toEqual([]);
   } finally {
     await pilot.context.close();

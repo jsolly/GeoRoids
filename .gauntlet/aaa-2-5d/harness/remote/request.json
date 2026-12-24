@@ -1,15 +1,35 @@
 {
-  "kind": "run",
+  "kind": "play",
   "jobs": [
     {
-      "id": "command-wide-sound-session",
-      "case": "wide-sound-session",
+      "id": "play",
       "runner": "macos-15",
-      "minutes": 80
+      "minutes": 15
     }
   ],
-  "collect": "sout",
-  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 6 --crf 24",
-  "askedAt": 1798124264371,
-  "target": "a1fdbfd5dae32c27e9d468d585b237e3e26596b2"
+  "port": 4450,
+  "stackArgs": [],
+  "command": "'node' 'play.mjs' 'desktop'",
+  "askedAt": 1798124296648,
+  "scratch": {
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/critic-r8/play",
+    "folders": [
+      "/tmp/claude-0/s/855914813762/scratchpad/critic-r8/play"
+    ],
+    "links": [
+      [
+        "/home/user/wt-p1-floor",
+        "."
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ]
+    ]
+  },
+  "target": "355e9da16cd0e62de52ad63d050427a70fd49590"
 }

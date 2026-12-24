@@ -57,10 +57,9 @@ it too.
   only inward. A mirror rock is the one exception: its flat faces throw bolts
   back, so bolts and tools meet the very polygon it is drawn as, and it turns
   flat instead of rolling.
-- **Ships.** Lit hulls are raised over `src/entities/ship/hullOutlines.ts` and
-  normalized (`src/rendering/scene/meshes.ts`) so the farthest hull point sits
-  at the hit radius. A bank only rolls a hull about its forward axis, which
-  narrows its sideways reach, so a level hull is the widest a ship is drawn.
+- **Ships.** Lit hulls are scaled by their baked reach (`reach` in
+  `src/rendering/scene/shipBake.ts`) at the bank they hold, so the farthest hull point
+  sits at the hit radius whether a ship is level or rolled right over.
 - **Shots.** The white head of a bolt is the hit radius; its tail and glow are light.
 - **No automated test guards this.** Every mesh class's drawn extent (the
   extent function the renderers use) must stay inside the band above around the
@@ -383,9 +382,9 @@ crew-colored pool under a hull stays faint, faintest under your own: a dark floo
 halo, is what a teal ship stands off. Where a partner crosses your ship, their flame and
 flash dim, so your hull is the one that reads. Running lights burn steadily low and strobe in turn: amber on the
 wingtips and shoulders, white on the center line, whoever flies the ship. The cargo hold is
-part of the lit hull, never a flat panel over it: a grid of crate cells on the deck (four on
-the Scout's spine, twelve on the Hauler's deck) that stays dark steel while empty and lights
-aft to fore as gold crates as the hold fills, pulsing while it is full. A shot is one line:
+part of the lit hull, never a flat panel over it: nine cells on the Hauler's deck that
+wear the pilot's paint while empty and light aft to fore as gold crates as the hold fills,
+pulsing while it is full. A shot is one line:
 fire runs from every barrel in to a point just ahead of the nose, the flash blooms there,
 amber round a small white heart, for about 90 ms with a blade of flame thrown on ahead, and
 the bolt leaves from it. It lights the nose plating and the floor, and kicks the drawn hull
@@ -400,26 +399,22 @@ A crew hull is the brightest, highest-contrast thing in the frame: in greyscale
 the eye must land on it before any ring, name or trail. Its numbers live in
 `src/rendering/scene/shipLight.ts`, which both renderers read.
 
-- **Materials.** Never one color all over. Near half of a hull is something other than
-  crew paint, and each big part keeps to one material, so canopy, wing and engine
-  part at a glance at phone size: enamel in the pilot's color, gunmetal engines,
-  struts and barrels, near-black machinery in the gaps, a broad near-black canopy
-  under a crisp patch of mirrored sky, and a pale ceramic nose or toe.
-- **Livery.** Three or four large planes a ship, never a patchwork (`shipLivery.ts`): each wing,
-  capsule or tower is one unbroken stretch of the pilot's color, parted by a black bay, one cream
-  band and one amber hazard bar. Seams and cuts inside a plane are a shade darker than the paint,
-  not black lines, and there are no rivets, louvres or hull numbers on it. Author for a hull 90
-  pixels across: if a line does not help the shape at that size, it goes.
-- **Highlights.** Each material throws the light back its own way (`GLEAM`), and all of it slides
-  as the hull turns and banks. Enamel carries one hot line drawn out along the lit shoulder of
-  every pod, barrel and wing; steel is dark, with streaks warm on the key's side and cool on the
-  other; dark machinery has a low satin sheen; ceramic, on the nose and the intake cones, only a
-  broad bloom. The canopy, nose and pod shoulders are the hottest points of the hull.
-- **Wear.** Restrained: enamel chips to bare steel along its edges where the grain runs thin, and
-  steel round the bells is heat-stained straw, violet and blue (`HEAT_STAIN`). Never on a flat plane.
-- **Cockpit.** Real glass: nearly black, with a hard-edged pane of mirrored sky on the key's side,
-  a dark bow across it and one hot glint. Under it a dim teal instrument light and the pilot's
-  helmet. Never a warm smudge.
+- **One ship on every screen.** The hull in play is the hangar's hero model
+  (`src/rendering/hangar/hero/`) seen from straight above with the modules its pilot has
+  fitted (`src/rendering/scene/shipBake.ts`). Never paint or model a second one: a better
+  hero is a better ship in play. Only what play's size asks for is done in the bake: fewer
+  lines, fewer coats and a Scout body a third broader (`BREADTH`).
+- **Livery.** Three or four large planes a ship, never a patchwork. The bake gives every surface
+  one of a few coats (`COATS`): the pilot's color over most of the top, one cream block out on
+  each wing or prong, near-black machinery in the gaps, bare steel, copper bells and an amber
+  tip. A patch too small to read takes the coat round it, a gap or spur in the outline too thin to
+  read is closed or dropped, and a seam is a shade darker than its plate, not a black
+  line. Author for a hull 90 pixels across: if a line does not help the shape at that size, it goes.
+- **Highlights.** All of them slide as the hull turns and banks. Enamel carries one hot line
+  drawn out along the lit shoulder of every pod, body and wing; steel is dark with a bright
+  streak on the key's side. The canopy, nose and pod shoulders are the hottest points of the hull.
+- **Cockpit.** Glass: nearly black, with a hard-edged pane of mirrored sky on the key's side and
+  one hot glint. Never a warm smudge.
 - **Value.** The hull is lit as one body with a ridge down its spine (`SHIP_LIGHT.ridge`), so at
   every heading one side is plainly lit and the other plainly dark, whatever the plating does.
   The lit crew planes are brighter than any rock facet near them. The dark side is a deep, cool
@@ -435,24 +430,21 @@ the eye must land on it before any ring, name or trail. Its numbers live in
 - **Damage.** A blow turns the struck side white-hot for a tenth of a second and throws sparks and
   light off it; the drawn hull rolls away from the blow and rings back level, and the engines
   cough (`JOLT`). Damage is local: a torn plate with fire along its edges, in a halo of char,
-  where the last blow landed, and up to three older ones that open at fixed places as the hull
+  on the first plating the last blow met, and up to three older ones that open at fixed places as the hull
   fails (`WOUND`). Everything between them keeps the pilot's color to the last. The wound smokes
   below four fifths of a hull, and spits sparks below half.
 - **Protection.** A hull under spawn protection is always drawn: it breathes slowly between full
   and two thirds of its opacity inside the HUD's shield bubble, and never blinks off.
 - **Roll.** The lights turn 1.7 times as far as the hull, the side that rises
-  brightens by up to half and the side that drops falls to two fifths, and the
-  Hauler's tall fins lean across her pods, so a bank reads on her flat yoke too.
+  brightens by up to half and the side that drops falls to half, and taller parts slide
+  across lower ones and show their sides, on the Scout as plainly as on the Hauler.
 - **Paint.** Bright, saturated enamel: the lit planes run up to full light, and the shaded side,
   the black bays and the steel give them something to be bright against.
-- **Pilot.** Crew paint is the pilot's callsign color, never two pilots' colors at once:
-  capsule and wings with a band round each nacelle (Scout); towers, cab and fins with
-  a collar round each engine (Hauler). A crew reads with every label hidden. An AI
-  Worker flies in bone (`#D2C6B0`), which no pilot wears.
-- **Marking.** Each pilot also wears a pale marking of their own on both wings or towers
-  (`PILOT_MARKS`) in the livery's cream: a stripe, two bars, a slash, a half panel or checks, so wingmen tell
-  apart without hue. It goes with the callsign color. The Canvas 2D twin draws the
-  livery but not this marking.
+- **Pilot.** Crew paint is the pilot's callsign color, never two pilots' colors at once. A crew
+  reads with every label hidden. An AI Worker flies in bone (`#D2C6B0`), which no pilot wears.
+- **Marking.** Each pilot also wears a marking of their own, in their color across the cream
+  block of both wings or prongs (`PILOT_MARKS`): plain cream, a bar, a half block, a slash or two
+  bars, so wingmen tell apart without hue. It goes with the callsign color.
 - **Labels.** A sound ship (90% hull or more) wears no ring, and a hit's ring is as loud as
   the blow: a graze shows its figure and a faint thin ring, never a hull arc. A hurt hull's arc is a 2 px line
 that drops to under half strength about a second and a half after the hit, until the hull is
@@ -737,31 +729,19 @@ play uses it.
 - **Resolution.** Phones render at DPR `min(dpr, 2)` with a frame-time governor
   that steps render scale 1.5, 1.25, 1.0, and no MSAA. Desktop uses MSAA only
   when the effective DPR is below 1.5.
-- **Hero hulls.** The crew's ships never take the governed scale. Each (up to
-  eight, your own first) is lit with 4x MSAA into its own tile at up to three
-  times the canvas's pixels, tone-mapped there so bright edges resolve smoothly,
-  and laid over the finished world as one filtered quad, your own hull last. The
-  first time a model flies, its surface maps are baked once on the GPU from
-  straight above: how much open sky each point sees, where edges wear, its
-  height, and how the bells and guns light it. Two painted maps add the livery: the tone,
-  height and coat of every plate, cut, vent, rivet and decal, and soot (`shipDetail.ts`). The hull is
-  then lit per pixel by the same key light and materials as everything else,
-  with the shade its own parts cast, reflections on steel and glass, and a soft
-  floor shadow read from its own silhouette. No outline is drawn round a hull;
-  its only edge treatment is its two thin rims ([Crew hulls](#crew-hulls)). Barrels,
-  bells and canopies are shaded smoothly so their highlight slides as the hull
-  turns; plates stay flat. The Canvas 2D twin draws the same models and
-  materials per facet and lays the painted livery over them as one picture a hull
-  (`hullDecal.ts`).
-- **Refits in flight.** A ship is always one mesh. The first time a refit flies,
-  its frame, drive, gun and scanner or tow rig are composed into one model with
-  the hull (`shipFits.ts`) and baked like any other, so it costs a frame no more
-  than a stock hull. Sixteen refits are kept, the longest unflown given up first.
-  Modules are cut from the hull's own plates, tubes, collars and enamel, read by
-  their plan shape at flight zoom, and stay inside the stock ship's reach at
-  every bank, so one scale draws every fit. The exhaust, the muzzle fire and
-  their light and soot on the plating follow the fitted bells and guns
-  (`shipMounts.ts`).
+- **Hero hulls.** The crew's ships never take the governed scale. A hull and its fitted
+  modules are baked in a worker (`shipBake.worker.ts`) into four 512-texel pictures: paint
+  and coverage; crew share, gloss, metal and glass; normal and height; fire light and open
+  sky. The stock hulls are asked for when the world attaches and a refit while its pilot
+  is still well off screen; until it is ready that pilot flies the stock hull. Each frame every
+  ship near the view, your own first, is lit from its pictures into its own tile at up to twice
+  the canvas's pixels (`shipLight.ts`), then laid over the finished world as one filtered quad,
+  your own hull last. A rolled hull is found by marching the height picture, so its parts
+  hide one another. The Canvas 2D twin lights the same pictures by the same rules on the
+  processor, a few poses a second.
+- **Refits in flight.** Sixteen refits are kept, the longest unflown given up first. One scale
+  draws every fit that stays inside its stock hull's reach. The exhaust, the muzzle fire and
+  their light on the plating follow the bells and barrels found on the fitted modules.
 - **Particles.** About 3000 live particles on desktop and 1800 on phones.
 - **Frame budget.** A busy co-op scene holds 60 fps at a 390×844 phone viewport
   under 4× CPU throttle and at 1440×900 unthrottled. Main-thread JavaScript per

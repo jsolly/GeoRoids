@@ -733,46 +733,6 @@ export const scenarios = {
     ],
   },
 
-  'sound-session': {
-    description:
-      'About four minutes for the ear: one Hauler flies, mines, is struck twice, flies on, hauls a ' +
-      'rock home past the furnace, circles the hearth and leaves. Judge the music with it.',
-    observerKit: 'hauler',
-    pilots: 1,
-    // West of Town Square, on the line its hearth takes a cargo from. Nothing but these rocks for the
-    // whole flight (`holdField`), and every circle and leg flies clear of them.
-    stage: () => ({
-      holdField: true,
-      observer: { x: -5400, y: 0 },
-      rocks: [
-        { name: 'ore-1', material: 'metal', size: 40, health: 300, at: { x: -4700, y: -300 } },
-        { name: 'ore-2', material: 'metal', size: 46, health: 300, at: { x: -4450, y: -80 } },
-        { name: 'ice-1', material: 'ice', size: 36, at: { x: -4300, y: -420 } },
-        { name: 'ice-2', material: 'crystal', size: 44, at: { x: -4050, y: -300 } },
-        { name: 'ore-3', material: 'metal', size: 42, health: 300, at: { x: -3850, y: -520 } },
-        { name: 'wall-1', material: 'metal', size: 58, at: { x: -3900, y: -1700 } },
-        { name: 'wall-2', material: 'metal', size: 58, at: { x: -3400, y: -2100 } },
-        { name: 'cargo', material: 'rubble', size: 60, look: 1, at: { x: -2500, y: 0 } },
-      ],
-    }),
-    steps: [
-      { action: 'cruise', ms: 40_000, radius: 320 },
-      ...['ore-1', 'ore-2', 'ice-1', 'ice-2', 'ore-3'].map((rock) => ({ action: 'mine', rock })),
-      { action: 'cruise', ms: 16_000, radius: 260, offsetY: -260 },
-      { action: 'ram', rock: 'wall-1' },
-      { action: 'wait', ms: 1500 },
-      { action: 'ram', rock: 'wall-2' },
-      { action: 'flyTo', target: { x: -2300, y: -1700 }, arrive: 200, brake: false },
-      { action: 'cruise', ms: 14_000, radius: 260 },
-      { action: 'flyTo', target: { x: -2290, y: 0 }, arrive: 60 },
-      { action: 'tow', rock: 'cargo' },
-      { action: 'deliver', furnace: TOWN, timeoutMs: 60_000 },
-      { action: 'cruise', center: 'town', radius: 260, ms: 24_000 },
-      { action: 'flyTo', target: { x: -1500, y: -900 }, brake: false },
-      { action: 'cruise', ms: 10_000, radius: 320 },
-    ],
-  },
-
   'hud-spill': {
     description:
       'A laden pilot rams a rock: the crash call says what is at stake, the hold pays for the ' +

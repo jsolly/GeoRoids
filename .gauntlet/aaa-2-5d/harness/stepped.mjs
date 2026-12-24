@@ -71,7 +71,7 @@ const FPS = 60;
 /** The stepped game server's own first instant (server/core/ServerClock.ts), so clocks agree. */
 const EPOCH = Date.UTC(2026, 0, 1);
 /** Sound the page can hold: the join, the staging and the longest scenario fit well inside it. */
-const AUDIO_SECONDS = 300;
+const AUDIO_SECONDS = 240;
 /** Longest a page may take to load before its first frame, in real time. */
 const LOAD_MS = 120_000;
 const RAW_FPS = ['-framerate', String(FPS)];
@@ -340,12 +340,7 @@ function installHudLog() {
       const px = (m.a * x + m.c * y + m.e) / k;
       const py = (m.b * x + m.d * y + m.f) / k;
       box ??= [px, py, px, py];
-      box = [
-        Math.min(box[0], px),
-        Math.min(box[1], py),
-        Math.max(box[2], px),
-        Math.max(box[3], py),
-      ];
+      box = [Math.min(box[0], px), Math.min(box[1], py), Math.max(box[2], px), Math.max(box[3], py)];
     }
   };
   const wrap = (name, before) => {
@@ -553,13 +548,7 @@ class Recorder {
       return false;
     }
     this.firstFrame ??= frame;
-    this.frames.push({
-      frame,
-      gameTime: world.gameTime,
-      staged: world.staged,
-      meteors: world.meteors,
-      ...state,
-    });
+    this.frames.push({ frame, gameTime: world.gameTime, staged: world.staged, meteors: world.meteors, ...state });
     this.costs.push({
       inClip,
       total: performance.now() - started,

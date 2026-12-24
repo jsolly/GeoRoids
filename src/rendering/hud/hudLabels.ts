@@ -2,15 +2,14 @@ import { hexToRgba } from '../../utils/colorUtils';
 import { type HudRect, valueFont } from './hudStyle';
 
 /**
- * Who keeps their place when two labels want the same spot, highest first. The seconds left
- * before a crash lead, then the pilot's own damage and payouts, then crew identity, then work in
- * hand, and the names of places last.
+ * Who keeps their place when two labels want the same spot, highest first. The pilot's own payouts
+ * and damage lead, then crew identity, then work in hand, and the names of places last. The mark of
+ * a blow that is coming (`ThreatMarks`) is no label: its ground, and its whole track, are reserved
+ * before any of these is placed.
  */
 export const LABEL_RANK = {
-  threat: 110,
   payout: 100,
   ownDamage: 95,
-  beacon: 90,
   crewName: 80,
   oreGain: 70,
   rockReadout: 60,
@@ -29,13 +28,19 @@ interface LabelRequest {
   height: number;
   /** Candidate centers in HUD units, best first. */
   spots: ReadonlyArray<{ x: number; y: number }>;
-  /** Always drawn at its first spot; everything ranked below makes way. */
+  /**
+   * Always drawn whole, at the first spot free when it came; those below make way, and a spot it
+   * has outgrown moves in from the screen's edge. It leaves that spot only for a blow on its way
+   * (`reserveThreat`).
+   */
   fixed?: boolean;
   /**
    * The name of a place that never moves: it keeps its side while that is blocked, unseen, and
    * only changes sides once it has been blocked for `BLOCKED_MS`.
    */
   steady?: boolean;
+  /** Never hushed while the pilot is being hit: a partner who needs a rescue. */
+  urgent?: boolean;
   paint: (ctx: CanvasRenderingContext2D, x: number, y: number) => void;
 }
 
@@ -55,6 +60,8 @@ interface LabelMemory {
 /** Breathing room between two labels, and between a label and a panel. */
 const GAP = 3;
 const FADE_MS = 130;
+/** What a hushed name keeps of its strength. */
+const HUSHED = 0.3;
 /** The first spots of `aroundSpots` sit square to the owner; the ones after are its corners. */
 const SQUARE_SPOTS = 4;
 /** A label waits this long on a corner before it goes back to a side. */
@@ -71,12 +78,20 @@ const BLOCKED_MS = 1200;
 export class HudLabels {
   private readonly requests: LabelRequest[] = [];
   private readonly taken: Ground[] = [];
+  /** The part of `taken` that a coming blow holds: its mark, its body and the way it still has to come. */
+  private readonly threatened: Ground[] = [];
   private readonly memory = new Map<string, LabelMemory>();
+  private hush = 0;
 
-  /** Start a frame: `blocked` is the glass and controls no label may cover. */
-  begin(blocked: readonly HudRect[]): void {
+  /**
+   * Start a frame: `blocked` is the glass and controls no label may cover. `hush` is 0..1 how far
+   * the names of the crew and of places step back, so a blow on the pilot is the only thing speaking.
+   */
+  begin(blocked: readonly HudRect[], hush = 0): void {
+    this.hush = hush;
     this.requests.length = 0;
     this.taken.length = 0;
+    this.threatened.length = 0;
     for (const { x, y, width, height } of blocked) {
       this.taken.push({ x, y, width, height, yieldsAbove: Number.POSITIVE_INFINITY });
     }
@@ -96,6 +111,19 @@ export class HudLabels {
     this.taken.push({ x: x - width / 2, y: y - height / 2, width, height, yieldsAbove });
   }
 
+  /** Ground a coming blow needs open: every label keeps off it, a fixed one included. */
+  reserveThreat(x: number, y: number, width: number, height: number): void {
+    const ground = {
+      x: x - width / 2,
+      y: y - height / 2,
+      width,
+      height,
+      yieldsAbove: Number.POSITIVE_INFINITY,
+    };
+    this.taken.push(ground);
+    this.threatened.push(ground);
+  }
+
   request(label: LabelRequest): void {
     this.requests.push(label);
   }
@@ -112,7 +140,10 @@ export class HudLabels {
     this.requests.sort((a, b) => b.rank - a.rank || a.id.localeCompare(b.id));
     for (const label of this.requests) {
       const known = this.memory.get(label.id);
-      const spot = label.fixed === true ? 0 : this.findSpot(label, known, viewport, now);
+      const spot =
+        label.fixed === true
+          ? this.fixedSpot(label, known, viewport)
+          : this.findSpot(label, known, viewport, now);
       const at = label.spots[spot];
       if (at === undefined) {
         if (label.steady === true && known !== undefined) {
@@ -122,7 +153,9 @@ export class HudLabels {
         }
         continue;
       }
-      this.reserve(at.x, at.y, label.width, label.height);
+      const x = label.fixed === true ? within(at.x, label.width, viewport.width) : at.x;
+      const y = label.fixed === true ? within(at.y, label.height, viewport.height) : at.y;
+      this.reserve(x, y, label.width, label.height);
       const entry = known ?? {
         spot,
         movedAt: now,
@@ -139,8 +172,10 @@ export class HudLabels {
       this.memory.set(label.id, entry);
       const fade = label.fixed === true ? 1 : Math.min(1, (now - entry.shownAt) / FADE_MS);
       ctx.save();
-      ctx.globalAlpha *= Math.max(0, fade);
-      label.paint(ctx, at.x, at.y);
+      const named = label.rank === LABEL_RANK.crewName || label.rank <= LABEL_RANK.furnace;
+      const hushed = named && label.urgent !== true ? 1 - (1 - HUSHED) * this.hush : 1;
+      ctx.globalAlpha *= Math.max(0, fade) * hushed;
+      label.paint(ctx, x, y);
       ctx.restore();
     }
     for (const [id, entry] of this.memory) {
@@ -148,6 +183,27 @@ export class HudLabels {
         this.memory.delete(id);
       }
     }
+  }
+
+  /** Where a fixed label stands: the spot it took, until a blow on its way needs that ground. */
+  private fixedSpot(
+    label: LabelRequest,
+    known: LabelMemory | undefined,
+    viewport: { width: number; height: number }
+  ): number {
+    const held = known?.spot ?? 0;
+    if (known !== undefined && this.clearOf(label, held, viewport, this.threatened)) {
+      return held;
+    }
+    const free = this.freeSpot(label, viewport);
+    if (free >= 0) {
+      return free;
+    }
+    // Nowhere is empty: over a hull, then, before it is over what is coming.
+    const open = label.spots.findIndex((_, index) =>
+      this.clearOf(label, index, viewport, this.threatened)
+    );
+    return open >= 0 ? open : held;
   }
 
   /**
@@ -173,6 +229,10 @@ export class HudLabels {
     if (!cornered && this.free(label, held, viewport)) {
       return held;
     }
+    return this.freeSpot(label, viewport);
+  }
+
+  private freeSpot(label: LabelRequest, viewport: { width: number; height: number }): number {
     return label.spots.findIndex((_, index) => this.free(label, index, viewport));
   }
 
@@ -187,13 +247,34 @@ export class HudLabels {
     }
     const x0 = spot.x - label.width / 2;
     const y0 = spot.y - label.height / 2;
-    const x1 = x0 + label.width;
-    const y1 = y0 + label.height;
     // Not half off the screen, where it could not be read anyway.
-    if (x0 < 0 || y0 < 0 || x1 > viewport.width || y1 > viewport.height) {
+    if (
+      x0 < 0 ||
+      y0 < 0 ||
+      x0 + label.width > viewport.width ||
+      y0 + label.height > viewport.height
+    ) {
       return false;
     }
-    return !this.taken.some(
+    return this.clearOf(label, index, viewport, this.taken);
+  }
+
+  /** Whether the label, moved in from the screen's edge as it is drawn, stands off all of `grounds`. */
+  private clearOf(
+    label: LabelRequest,
+    index: number,
+    viewport: { width: number; height: number },
+    grounds: readonly Ground[]
+  ): boolean {
+    const spot = label.spots[index];
+    if (spot === undefined) {
+      return false;
+    }
+    const x0 = within(spot.x, label.width, viewport.width) - label.width / 2;
+    const y0 = within(spot.y, label.height, viewport.height) - label.height / 2;
+    const x1 = x0 + label.width;
+    const y1 = y0 + label.height;
+    return !grounds.some(
       (rect) =>
         label.rank <= rect.yieldsAbove &&
         x0 < rect.x + rect.width + GAP &&
@@ -206,6 +287,12 @@ export class HudLabels {
   reset(): void {
     this.memory.clear();
   }
+}
+
+/** The nearest center to `at` that keeps something `size` across inside a screen `room` across. */
+function within(at: number, size: number, room: number): number {
+  const half = size / 2 + GAP;
+  return Math.max(half, Math.min(room - half, at));
 }
 
 interface PlateText {

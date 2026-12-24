@@ -1,7 +1,6 @@
 import { getTerrainField } from '../../shared/terrainField';
 import type { Position } from '../../shared-types';
 import { PALETTE, VISUAL } from '../constants';
-import type { Laser } from '../entities/laser/Laser';
 import { type ContourLaserTick, contourLaserTickInto } from '../physics/terrain/contourLaser';
 import { hexToRgba } from '../utils/colorUtils';
 import { canvasManager } from './canvasSurface';
@@ -107,12 +106,16 @@ export function drawContourLaserTicks(shipPosition: Position, shots: readonly Po
 }
 
 export type LiveLaserSource = {
-  lasers: readonly Pick<Laser, 'position' | 'landing'>[];
+  lasers: readonly {
+    position: Position;
+    explodeTime: number;
+    hasExploded?: boolean;
+  }[];
   /** Set false when this source's hull/bolts are skipped by the render pass. */
   visible?: boolean;
 };
 
-/** Where the bolts still in flight are, as the visible laser pass draws them. */
+/** Match the visible laser pass while retaining local-shot death semantics. */
 export function liveLaserPositions(
   ships: readonly LiveLaserSource[],
   out: Position[] = []
@@ -123,7 +126,7 @@ export function liveLaserPositions(
       continue;
     }
     for (const laser of ship.lasers) {
-      if (laser.landing === null && finitePosition(laser.position)) {
+      if (laser.explodeTime === 0 && !laser.hasExploded && finitePosition(laser.position)) {
         out.push(laser.position);
       }
     }

@@ -84,7 +84,7 @@ export class AsteroidManager {
     private readonly ids: Pick<WorldIds, 'next'>,
     /** The live break fragments, thrown by every break big enough and never saved. */
     private readonly fragments: RockFragments,
-    /** The courses rocks were on before something turned them, which a pilot may still fly by. */
+    /** The courses rocks were on before a blow or a break, which a pilot may still fly by. */
     public readonly pasts: RockPasts,
     private readonly furnaces = new FurnaceField(),
     private readonly onDestroyed?: (rock: AsteroidData) => void,
@@ -276,8 +276,6 @@ export class AsteroidManager {
           if (rock.boost?.phase === 'burning' || excluded.has(rock.id)) {
             return false;
           }
-          // It touches another rock, which may turn it.
-          this.pasts.note(rock);
           asteroidBodyInto(out, rock, rock.phenomenon?.kind === 'reflective');
           return true;
         },

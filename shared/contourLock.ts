@@ -6,7 +6,7 @@ import { getTerrainField } from './terrainField';
 
 const surface: SurfaceSample = { height: 0, slopeX: 0, slopeY: 0 };
 
-/** Where a hull stands to its rail, as the server judges a pose; unavailable distance is explicit null. */
+/** Geometry for server rail validation; unavailable distance is explicit null. */
 export function contourLockGeometry(position: Position, state: ContourLockState) {
   const { height, slopeX, slopeY } = sampleSurface(
     getTerrainField(),
@@ -96,7 +96,7 @@ function contourDirection(
 
 /**
  * One tick along the rail at `speed` px, wherever the speed came from: live
- * flight, a hull a tow cable holds back, and the step the server judges a pose by.
+ * flight, a hull a tow cable holds back, and the server's route validation.
  * Integrate the bend in bounded substeps; return the actual displacement as velocity.
  */
 export function contourRailVelocity(
@@ -129,7 +129,7 @@ export function contourRailVelocity(
   return length > 0 ? { x: (dx * speed) / length, y: (dy * speed) / length } : { x: 0, y: 0 };
 }
 
-/** One tick along the rail at the speed `cruise` earns there: flight, bridge glides and previews. */
+/** Shared curved movement for live flight, previews and authoritative route validation. */
 export function contourLockVelocity(
   position: Position,
   state: ContourLockState,

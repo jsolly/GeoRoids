@@ -464,7 +464,15 @@ export class UniverseMapPainter {
         Math.hypot(asset.position.x - nearest.position.x, asset.position.y - nearest.position.y) <
         1;
       if (!lit) {
-        this.nameLandmark(ctx, asset.id, asset.name, at, size, '#C9B88A');
+        this.nameLandmark(
+          ctx,
+          asset.id,
+          furnaceShortName(asset.id, asset.name),
+          at,
+          // Past the ground reserved for the mark itself, or the name never finds a place.
+          size * 1.2 + 4,
+          '#C9B88A'
+        );
       } else if (asset.name && (near || this.view.zoom >= PLACE_NAME_ZOOM)) {
         this.plate(ctx, {
           id: `place:${asset.id}`,
@@ -502,7 +510,7 @@ export class UniverseMapPainter {
         size,
         off ? Math.atan2(world.y - at.y, world.x - at.x) : -ship.angle,
         ink,
-        !you
+        you ? 0 : 1
       );
       const reach = you ? size : size * 1.75;
       this.labels.reserve(at.x, at.y, reach * 2, reach * 2);
@@ -632,8 +640,8 @@ export const MAP_LEGEND_KINDS = [
 type MapLegendKind = (typeof MAP_LEGEND_KINDS)[number];
 
 const LEGEND_MARKS: Record<MapLegendKind, (ctx: CanvasRenderingContext2D) => void> = {
-  You: (ctx) => drawPilotMark(ctx, 9.5, 10, 7, -Math.PI / 2, PALETTE.LOCAL, false),
-  Crew: (ctx) => drawPilotMark(ctx, 10, 10, 5, -Math.PI / 2, HUD_INK.teammate, true),
+  You: (ctx) => drawPilotMark(ctx, 9.5, 10, 7, -Math.PI / 2, PALETTE.LOCAL, 0),
+  Crew: (ctx) => drawPilotMark(ctx, 10, 10, 5, -Math.PI / 2, HUD_INK.teammate, 1),
   Furnace: (ctx) => drawFurnaceMapMark(ctx, 10, 10, 8),
   'Build site': (ctx) => drawFoundationGlyph(ctx, 10, 10, 6.5),
   Ore: (ctx) => {

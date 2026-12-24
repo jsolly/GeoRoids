@@ -70,6 +70,7 @@ export const SFX_ASSETS = {
   boom: { kind: 'oneShot', variants: 3 },
   'smash-roll': { kind: 'oneShot', variants: 3 },
   'hull-plate': { kind: 'oneShot', variants: 4 },
+  'cargo-spill': { kind: 'oneShot', variants: 3 },
   'hull-groan': { kind: 'oneShot', variants: 3 },
   'hull-alarm': { kind: 'oneShot', variants: 1 },
   'rock-stress': { kind: 'oneShot', variants: 6 },

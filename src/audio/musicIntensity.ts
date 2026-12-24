@@ -51,6 +51,7 @@ const CUE_ENERGY: Partial<Record<CueId, readonly [number, number]>> = {
   'tow-smash': [1, 3.5],
   'threat-tone': [0.85, 2],
   'hull-damage': [0.95, 4],
+  'cargo-spill': [0.9, 3],
   'ship-death': [1, 4],
 };
 
@@ -150,6 +151,7 @@ const PAYOFFS: ReadonlySet<CueId> = new Set<CueId>([
   'tow-smash',
   'furnace-swallow',
   'hull-damage',
+  'cargo-spill',
   'ship-death',
 ]);
 

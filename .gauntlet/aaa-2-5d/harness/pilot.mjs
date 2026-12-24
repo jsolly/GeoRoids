@@ -34,6 +34,7 @@ export class Pilot {
     this.lastState = null;
     this.errors = [];
     this.joinFailures = 0;
+    this.shots = 0;
   }
 
   get touch() {
@@ -355,6 +356,7 @@ export class Pilot {
    * finger rests on its own button, which the game's canvas gestures ignore, so it stays.
    */
   async fire(state, world) {
+    this.shots++;
     if (this.touch) {
       await this.releaseSteer();
       const toward = world ?? {
@@ -371,27 +373,6 @@ export class Pilot {
     await this.page.mouse.down();
     await sleep(35);
     await this.page.mouse.up();
-  }
-
-  /** One step of the `carve` action: hold its heading now, and shoot ahead when a shot is due. */
-  async carve({ headingAt, fireEveryMs }, lastShot) {
-    const state = await this.state();
-    if (!state?.ship) {
-      return lastShot;
-    }
-    const heading = headingAt();
-    const ahead = {
-      x: state.ship.x + Math.cos(heading) * 200,
-      y: state.ship.y + Math.sin(heading) * 200,
-    };
-    await this.brake(false);
-    await this.steerToward(state, ahead);
-    if (Date.now() - lastShot < fireEveryMs) {
-      return lastShot;
-    }
-    const shotAt = Date.now();
-    await this.fire(state, ahead);
-    return shotAt;
   }
 
   /** Use the equipped ship tool (E on desktop, the ability button or own-ship tap on phone). */

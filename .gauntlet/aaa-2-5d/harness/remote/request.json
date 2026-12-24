@@ -9,12 +9,12 @@
   ],
   "port": 4340,
   "stackArgs": [],
-  "command": "'node' 'play.mjs' 'phone'",
-  "askedAt": 1798117150680,
+  "command": "'node' 'play.mjs' 'desktop'",
+  "askedAt": 1798117150749,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/critic-audio-r10-b/phone",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/critic-audio-r10-b/desk",
     "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/critic-audio-r10-b/phone"
+      "/tmp/claude-0/s/855914813762/scratchpad/critic-audio-r10-b/desk"
     ],
     "links": [
       [

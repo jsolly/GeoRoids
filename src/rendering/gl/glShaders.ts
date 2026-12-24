@@ -331,14 +331,7 @@ void main() {
   v_turn = i_f;
   v_alpha = i_b.w;
   v_cast = u_shadowDir * (i_a.w + ${glslFloat(ROCK_SHADOW.reach)});
-  // As long as the two discs the shadow fills, one near the foot and one cast, and no wider.
-  float far = length(v_cast);
-  vec2 along = far > 1e-4 ? v_cast / far : vec2(1.0, 0.0);
-  float back = 0.3 * far - ${glslFloat(ROCK_SHADOW.spread)};
-  float front = max(0.3 * far + ${glslFloat(ROCK_SHADOW.spread)}, far + ${glslFloat(1 + ROCK_SHADOW.soft)});
-  vec2 corner = rockCorner();
-  v_local = along * mix(back, front, corner.x * 0.5 + 0.5)
-          + vec2(-along.y, along.x) * corner.y * ${glslFloat(Math.max(ROCK_SHADOW.spread, 1 + ROCK_SHADOW.soft))};
+  v_local = rockCorner() * (${glslFloat(ROCK_SHADOW.spread + ROCK_SHADOW.soft)} + length(v_cast));
   gl_Position = clipAt(rockWorld(v_local), 0.0);
 }`;
 
@@ -361,10 +354,7 @@ void main() {
   float from = length(at);
   float dark = from > ${glslFloat(1 + ROCK_SHADOW.soft)} ? 0.0 : 1.0;
   bool hidden = v_alpha >= 1.0 && rockDepth(v_form, v_local) > 0.0;
-  float depth = dark > 0.0 && !hidden ? rockDepth(v_form, at) : 1.0;
-  if (depth < ${glslFloat(-ROCK_SHADOW.soft)}) {
-    dark = 0.0;
-  } else if (depth < ${glslFloat(ROCK_SHADOW.soft)}) {
+  if (dark > 0.0 && !hidden && rockDepth(v_form, at) < ${glslFloat(ROCK_SHADOW.soft)}) {
     dark = smoothstep(${glslFloat(-ROCK_SHADOW.soft)}, ${glslFloat(ROCK_SHADOW.soft)}, rockOutline(v_form, at, ${glslFloat(ROCK_SHADOW.soft)}));
   }
   dark *= ${SHADING.shadowAlpha.toFixed(3)};

@@ -33,7 +33,8 @@ import { HEADLIGHT, HEADLIGHT_ROW } from '../scene/headlights';
 import { ATLAS_PAGE_VERTICES, type MeshEntry, meshAtlas } from '../scene/meshes';
 import { MESH_FLOATS_PER_VERTEX } from '../scene/meshGeometry';
 import { PARTICLE_FLOATS } from '../scene/particles';
-import { ROCK_FORM_TEXELS, rockForms } from '../scene/rockForms';
+import { ROCK_FORM_TEXELS } from '../scene/rockCells';
+import { rockForms } from '../scene/rockForms';
 import {
   type ContourLayer,
   LINE_GLOW_ALPHA,
@@ -226,6 +227,7 @@ export class GlSceneRenderer {
     | 'u_void'
     | 'u_dustScale'
     | 'u_dustStreak'
+    | 'u_smooth'
     | 'u_sheenDrift'
     | 'u_hush'
     | 'u_lights'
@@ -380,6 +382,7 @@ export class GlSceneRenderer {
       'u_void',
       'u_dustScale',
       'u_dustStreak',
+      'u_smooth',
       'u_sheenDrift',
       'u_hush',
       'u_lights',
@@ -1015,6 +1018,9 @@ export class GlSceneRenderer {
     );
     gl.uniform2f(cu.u_dustStreak as WebGLUniformLocation, frame.dustStreak[0], frame.dustStreak[1]);
     gl.uniform1f(cu.u_hush as WebGLUniformLocation, frame.contourFocus.hush);
+    // It smooths what multisampling cannot, and a machine that cannot keep up sheds the two together.
+    const smooth = targets.samples >= 2 && this.sceneScale >= 1;
+    gl.uniform1i(cu.u_smooth as WebGLUniformLocation, smooth ? 1 : 0);
     gl.uniform2f(cu.u_sheenDrift as WebGLUniformLocation, frame.sheenDrift[0], frame.sheenDrift[1]);
     this.bindFloor(cu.u_floor as WebGLUniformLocation, cu.u_floorMap as WebGLUniformLocation);
     gl.activeTexture(gl.TEXTURE4);

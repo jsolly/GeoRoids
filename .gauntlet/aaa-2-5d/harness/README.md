@@ -667,6 +667,9 @@ off, the `fetch RUN_ID --out DIR` line it printed collects the files.
   its own machine, as `$REMOTE_CASE`, into `DIR/<word>/`. Use `--runner x64` for
   what needs Linux, such as the `e2e` suite: `npm run build && TEST_SUITE=e2e npx
   vitest run --config config/testing/vitest.ts tests/game/flight.test.ts`.
+- `run --beside DIR|REV` sends a second build too, for comparing two on one
+  machine: the command finds it, ready to start, in `$BESIDE_DIR`. Both builds
+  use one `node_modules`, so their `package-lock.json` must be the same.
 - `--stack-args` needs the `=` form, because its value starts with a dash:
   `--stack-args='--netem --delay 150'`.
 - A job whose install failed, or that GitHub stopped at its own limit, returns
@@ -725,6 +728,66 @@ the recorded page more room: 19.7 pictures a second on average against 16.4 with
 `--draw-crew`, which turns that off. HUD
 text without a web font uses the Mac's system font, so compare stills of text
 only with stills from the same kind of machine.
+
+## 8. Frame times: one build against another
+
+```bash
+# --checkout is the new build and --beside the old one, each a folder or (--commit) a revision.
+node remote/remote.mjs run --checkout /home/user/wt-p3-rocks --beside gauntlet/aaa-2-5d \
+  --runner mac --minutes 60 --out DIR --collect times \
+  -- 'node "$HARNESS_DIR/frame-times.mjs" --new . --old "$BESIDE_DIR" --out times'
+```
+
+`frame-times.mjs` plays both builds on one GitHub Mac, taken turn about, six
+times each (`--takes`), and films nothing. For each case it prints the middle,
+lowest and highest take of each build: frames a second, frame time p50, p95 and
+p99, longest frame, long page tasks, and the page's own work a frame and a second.
+`DIR/comparison.md` holds the tables and `DIR/takes.json` every take.
+
+**What it proves:** that one build is slower than the other. It says so only
+where every take of one build lies beyond every take of the other. No difference
+does not prove the builds equal: the headline names how much more page work a
+frame these takes could have missed, and the last column says it for each row.
+
+**What it cannot tell you:** a player's frame rate. This is a virtual Mac with
+three cores that also runs the server and the crew. It is no phone and no
+player's computer.
+
+- The cases are `desktop-perf` and `desktop-smash-crew` unless `--cases` names
+  others. `desktop-perf` and `phone-perf` are section 5's flight by **one pilot
+  alone**, because three full pages do not fit on this Mac, and without its 4x
+  processor slowdown on a phone, which hid real changes. Any other case is a
+  capture profile and a staged scenario, with that scenario's crew.
+- The other pilots in a staged scene are real game pages of the same build, joined
+  and flown by the harness as in every capture. Nobody sees them, so they draw
+  nothing and run at half the frame rate. The report says how often each fired.
+- Read the two page-work rows first: they move even while every frame still fits
+  in 16.7 ms. **Page work a second** is the steadier one, because the work a frame
+  takes swings with the frame rate from take to take. It is frames a second times work
+  a frame, so it gets no verdict when the frame rates themselves differ: a build that
+  draws fewer frames would look better. Go by frames a second and frame times then.
+- **Page work a second cannot help once the page's thread is full** (`perf.mjs`'s
+  phone with its 4x slowdown did 913 ms of work a second). It can rise no further, and
+  page work a frame then only follows the frame rate; look at frames a second. The
+  headline says so when it happens.
+- **How small a change shows** is in the headline of each run. On 2026-12-24 a build
+  against itself could have hidden 2.4 to 4.1 ms of page work a frame in
+  `desktop-perf` and 1.1 to 1.2 ms in `desktop-smash-crew`. A copy that wasted 6 ms a frame
+  was called worse by page work a second in all four runs of the first and both of
+  the second; page work a frame alone missed one. `phone-perf` and
+  `phone-smash-crew` were only tried with 8 ms, which showed. Frames a second never
+  told the builds apart.
+- Slower work on the graphics card shows only once frames come late, and those rows
+  swing widely from take to take.
+- A take whose scene missed a step, such as a smash whose cargo broke on a stray
+  rock before it reached the target, showed other work than a whole one. It is
+  thrown out, listed with its step and length, and tried again at once: up to
+  five tries for each take asked for, over the whole case. The report also gives
+  the length of the takes it kept.
+- It refuses to run without a graphics card, and exits 1 if any take failed or a
+  case ran out of tries before it had every take. A difference is not a failure.
+- Now and then two equal builds will still seem to differ (at most 1 case in 57 by
+  chance alone). Run a surprising result again.
 
 ## Concurrency and worktrees
 

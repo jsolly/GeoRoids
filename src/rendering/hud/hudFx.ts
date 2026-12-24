@@ -3,6 +3,7 @@ import { playCue } from '../../audio/soundEngine';
 import { playPayoutLanded } from '../../audio/worldSounds';
 import { formatPoints } from '../../utils/formatPoints';
 import { localHit } from '../localHit';
+import { payoutMoment } from '../payoutMoment';
 import { pointsIcon } from './hudIcons';
 import { type HudLabels, LABEL_RANK } from './hudLabels';
 import { HULL_CRITICAL, type HudModel, type HudObjective, type HudRequirement } from './hudModel';
@@ -65,10 +66,10 @@ const ORE_TALLY_MS = 1300;
  * different moments.
  */
 const TIERS = [
-  { from: 3000, size: 1.6, hold: 1000, pieces: 2.4, word: 'MOTHER LODE' },
-  { from: 1000, size: 1.4, hold: 820, pieces: 1.9, word: 'BIG HAUL' },
-  { from: 100, size: 1.15, hold: 560, pieces: 1.3, word: null },
-  { from: 0, size: 0.9, hold: 260, pieces: 0.7, word: null },
+  { from: 3000, size: 1.6, hold: 1300, pieces: 2.4, glow: 1, word: 'MOTHER LODE' },
+  { from: 1000, size: 1.4, hold: 1050, pieces: 1.9, glow: 0.8, word: 'BIG HAUL' },
+  { from: 100, size: 1.15, hold: 620, pieces: 1.3, glow: 0.4, word: null },
+  { from: 0, size: 0.9, hold: 260, pieces: 0.7, glow: 0.15, word: null },
 ] as const;
 type Tier = (typeof TIERS)[number];
 
@@ -104,6 +105,10 @@ interface Payout {
   lastRise: number;
   /** When it left for the counter; NaN while it gathers at its source. */
   flyAt: number;
+  /** Which of `payoutSpots` it stands on; it keeps the place while no hull is under it. */
+  spot: number;
+  /** Where it stands from its source, easing to that place; NaN until it is first drawn. */
+  stand: { x: number; y: number };
   /** Screen point it left from, so the arc does not follow the camera after take-off. */
   from: { x: number; y: number };
 }
@@ -173,6 +178,20 @@ export function hudHintsQuiet(now = performance.now()): boolean {
   return now < engagedUntil || hudPayoffQuiet(now);
 }
 
+/** A hull on the screen, in HUD units, that no payout may cover. */
+export interface HudHull {
+  x: number;
+  y: number;
+  r: number;
+}
+
+/** Clear sky between a payout's words and a hull. */
+const HULL_GAP = 12;
+/** A payout's figure over or under its furnace stands this far from the fire. */
+const LIFT = { desktop: 78, phone: 56 } as const;
+/** A payout that has to step aside for a hull glides there. */
+const STEP_MS = 90;
+
 const p0 = { x: 0, y: 0 };
 const p2 = { x: 0, y: 0 };
 const along = { x: 0, y: 0 };
@@ -192,16 +211,45 @@ function bezier(
   out.y = u * u * ay + 2 * u * t * cy + t * t * by;
 }
 
-/** Keeps a block of words, `across` to each side of `point` and `down` above and below, in `safe`. */
+/** Keeps a block of words, `across` to each side of `point`, `up` over it and `down` under it, in `safe`. */
 function clampInto(
   point: { x: number; y: number },
   safe: HudRect,
   across: number,
+  up: number,
   down: number
 ): void {
   const side = Math.min(across, safe.width / 2);
   point.x = Math.min(safe.x + safe.width - side, Math.max(safe.x + side, point.x));
-  point.y = Math.min(safe.y + safe.height - down, Math.max(safe.y + down, point.y));
+  point.y = Math.min(safe.y + safe.height - down, Math.max(safe.y + up, point.y));
+}
+
+/**
+ * Where a payout from `source` may stand, best first: over the fire, or under it when your ship is
+ * on its upper side, then beside, over and under your own hull.
+ */
+function payoutSpots(
+  source: { x: number; y: number },
+  own: HudHull | undefined,
+  across: number,
+  up: number,
+  down: number,
+  lift: number
+): { x: number; y: number }[] {
+  const over = { x: source.x, y: source.y - lift };
+  const under = { x: source.x, y: source.y + lift };
+  if (own === undefined) {
+    return [over, under];
+  }
+  const away = own.x > source.x ? -1 : 1;
+  const beside = own.x + away * (own.r + across + HULL_GAP);
+  return [
+    ...(own.y < source.y - 12 ? [under, over] : [over, under]),
+    { x: beside, y: over.y },
+    { x: beside, y: source.y },
+    { x: source.x, y: own.y - own.r - HULL_GAP - down },
+    { x: source.x, y: own.y + own.r + HULL_GAP + up },
+  ];
 }
 
 /** The line under a furnace's figure: what paid it, and how many of the crew it paid. */
@@ -215,6 +263,11 @@ function payoutCaption(beat: Payout): string {
 
 function captionPx(tier: Tier, compact: boolean): number {
   return (compact ? 14 : 18) * Math.max(1, tier.size * 0.85);
+}
+
+/** The word slammed over a rich haul. */
+function stampPx(compact: boolean) {
+  return compact ? 21 : 30;
 }
 
 /** What the HUD knows about the local ship's place this frame. */
@@ -244,6 +297,8 @@ export class HudFx {
   private gathering: Payout | null = null;
   private readonly flying: Payout[] = [];
   private readonly motes: OreMote[] = [];
+  /** The last frame a payout was placed. */
+  private drawnAt = Number.NEGATIVE_INFINITY;
   private points = Number.NaN;
   private cargo = Number.NaN;
   private startedAt = Number.NaN;
@@ -353,6 +408,10 @@ export class HudFx {
       this.cargo = pilot.cargo;
     }
 
+    if (!pilot.alive) {
+      // What the last ship was scooping up is not the next one's.
+      this.oreTally.lastAt = Number.NEGATIVE_INFINITY;
+    }
     this.oreTally.ship.x = ship.position.x;
     this.oreTally.ship.y = ship.position.y;
 
@@ -407,6 +466,8 @@ export class HudFx {
       born: now,
       lastRise: now,
       flyAt: Number.NaN,
+      spot: -1,
+      stand: { x: Number.NaN, y: Number.NaN },
       from: { x: Number.NaN, y: Number.NaN },
     };
     this.share(this.gathering, now);
@@ -498,9 +559,9 @@ export class HudFx {
     return this.shownOrder;
   }
 
-  /** Whether a furnace payout is still on its way to the build order. */
-  orderHeld(): boolean {
-    return this.heldOrder !== null;
+  /** The ores the payout still on its way adds to the build order. */
+  orderKinds(): readonly AsteroidMaterial[] {
+    return this.orderGains.map(({ kind }) => kind);
   }
 
   /** Whether the build order is about to fill from a payout, or has just been filled by one. */
@@ -521,7 +582,8 @@ export class HudFx {
 
   /**
    * Paint the payout and the ore motes. `anchors` are the HUD-unit points on the pilot panel
-   * they fly to and `cell` the build order's; `crewAt` finds a paid crewmate's ship; `safe` is the playfield the panels and controls leave clear, which keeps a
+   * they fly to and `cell` the build order's; `crewAt` finds a paid crewmate's ship; `hulls` are the
+   * crew's ships in view, your own first, which no payout covers; `safe` is the playfield the panels and controls leave clear, which keeps a
    * payout at a furnace under the phone's control strip in view.
    */
   draw(
@@ -531,6 +593,7 @@ export class HudFx {
     anchors: PanelAnchors,
     cell: OrderCell,
     crewAt: (playerId: string) => Position | null,
+    hulls: readonly HudHull[],
     safe: HudRect,
     counterPx: number,
     compact: boolean,
@@ -541,49 +604,98 @@ export class HudFx {
     this.requestOreTally(ctx, labels, project, compact, now);
     const full = compact ? 40 : 58;
     if (this.gathering) {
-      const big = full * rewardTier(this.gathering.amount).size;
-      this.drawGathering(ctx, project, this.gathering, safe, big, compact, now);
+      const tier = rewardTier(this.gathering.amount);
+      const big = full * tier.size;
+      if (this.gathering.furnace) {
+        payoutMoment.tell(this.gathering.origin, tier.glow, this.gathering.born, now);
+      }
+      this.drawGathering(ctx, project, this.gathering, hulls, safe, big, compact, now);
       labels.reserve(p0.x, p0.y + big * 0.15, big * 3, big * 1.6);
     }
     for (const flyer of this.flying) {
       const big = full * rewardTier(flyer.amount).size;
-      this.drawFlight(ctx, project, flyer, anchors, cell, safe, big, counterPx, compact, now);
+      this.drawFlight(
+        ctx,
+        project,
+        flyer,
+        anchors,
+        cell,
+        hulls,
+        safe,
+        big,
+        counterPx,
+        compact,
+        now
+      );
     }
     this.requestShares(ctx, labels, project, crewAt, compact, now);
     ctx.restore();
   }
 
+  /**
+   * Where the payout stands, into `p0`: over the furnace that paid it, or on whichever side of it no
+   * hull is. The pilot's own ship is often still over the fire, and a reward never hides it.
+   */
   private sourcePoint(
     ctx: CanvasRenderingContext2D,
     project: WorldToScreen,
     beat: Payout,
+    hulls: readonly HudHull[],
     safe: HudRect,
     big: number,
-    compact: boolean
+    compact: boolean,
+    now: number
   ): void {
-    project(p0, beat.origin);
-    // Burst above the source so the figure never sits on the flame or the hull.
-    p0.y -= compact ? 54 : 76;
-    // The whole block stays on screen, its widest line included, when the furnace is at an edge.
+    const tier = rewardTier(beat.amount);
     ctx.font = valueFont(big, 800);
-    let width = ctx.measureText(`+${formatPoints(beat.amount)}`).width;
+    let across = ctx.measureText(`+${formatPoints(beat.amount)}`).width / 2 + 10;
     if (beat.furnace) {
-      ctx.font = valueFont(captionPx(rewardTier(beat.amount), compact), 900);
-      width = Math.max(width, ctx.measureText(payoutCaption(beat)).width);
+      ctx.font = valueFont(captionPx(tier, compact), 900);
+      across = Math.max(across, ctx.measureText(payoutCaption(beat)).width / 2 + 10);
     }
-    clampInto(p0, safe, width / 2 + 10, big * 0.9);
+    // The block runs from its slammed word, or the figure's own top, down to the caption.
+    const up = big * 0.5 + (beat.furnace && tier.word !== null ? big * 0.2 + stampPx(compact) : 0);
+    const down = big * 0.5 + (beat.furnace ? captionPx(tier, compact) * 1.35 : 0);
+    project(p0, beat.origin);
+    const spots = payoutSpots(p0, hulls[0], across, up, down, compact ? LIFT.phone : LIFT.desktop);
+    for (const spot of spots) {
+      clampInto(spot, safe, across, up, down);
+    }
+    const covers = (at: { x: number; y: number }, hull: HudHull): boolean =>
+      Math.abs(hull.x - at.x) < across + hull.r &&
+      hull.y + hull.r > at.y - up &&
+      hull.y - hull.r < at.y + down;
+    const own = hulls.slice(0, 1);
+    const holds = spots[beat.spot];
+    if (holds === undefined || own.some((hull) => covers(holds, hull))) {
+      const clear = (from: readonly HudHull[]) =>
+        spots.findIndex((at) => !from.some((hull) => covers(at, hull)));
+      const free = clear(hulls);
+      beat.spot = Math.max(0, free >= 0 ? free : clear(own));
+    }
+    const spot = spots[beat.spot] ?? p0;
+    const { stand } = beat;
+    const share = Number.isNaN(stand.x)
+      ? 1
+      : 1 - Math.exp(-Math.max(0, Math.min(100, now - this.drawnAt)) / STEP_MS);
+    stand.x = share === 1 ? spot.x - p0.x : stand.x + (spot.x - p0.x - stand.x) * share;
+    stand.y = share === 1 ? spot.y - p0.y : stand.y + (spot.y - p0.y - stand.y) * share;
+    this.drawnAt = now;
+    p0.x += stand.x;
+    p0.y += stand.y;
   }
 
   private drawGathering(
     ctx: CanvasRenderingContext2D,
     project: WorldToScreen,
     beat: Payout,
+    hulls: readonly HudHull[],
     safe: HudRect,
     big: number,
     compact: boolean,
     now: number
   ): void {
-    this.sourcePoint(ctx, project, beat, safe, big, compact);
+    this.sourcePoint(ctx, project, beat, hulls, safe, big, compact, now);
     const age = now - beat.born;
     const t = Math.min(1, age / POP_MS);
     // Overshoot on the way in, then a smaller punch on every installment that joins it.
@@ -618,7 +730,7 @@ export class HudFx {
       if (tier.word !== null && stamp > 0) {
         // Slammed down onto the figure from twice its size, and a flash where it lands.
         const landed = Math.min(1, stamp);
-        const wordPx = (compact ? 21 : 30) * (1 + (1 - landed) ** 2);
+        const wordPx = stampPx(compact) * (1 + (1 - landed) ** 2);
         ctx.globalAlpha = landed;
         drawKeylined(ctx, tier.word, p0.x, p0.y - big * 0.7, wordPx, '#FFF8E1');
         const glint = 1 - Math.min(1, Math.max(0, stamp - 1) / 1.6);
@@ -637,6 +749,7 @@ export class HudFx {
     flyer: Payout,
     { points: anchor }: PanelAnchors,
     cell: OrderCell,
+    hulls: readonly HudHull[],
     safe: HudRect,
     big: number,
     counterPx: number,
@@ -644,7 +757,7 @@ export class HudFx {
     now: number
   ): void {
     if (Number.isNaN(flyer.from.x)) {
-      this.sourcePoint(ctx, project, flyer, safe, big, compact);
+      this.sourcePoint(ctx, project, flyer, hulls, safe, big, compact, now);
       flyer.from.x = p0.x;
       flyer.from.y = p0.y;
     }
@@ -836,7 +949,7 @@ export class HudFx {
     const { amount, bornAt, lastAt, ship } = this.oreTally;
     const age = now - lastAt;
     // While the ship still says what it lost, scooping some of it back is no good news to pop.
-    const losing = now - localHit.oreAt < LOSS_FIGURE_MS;
+    const losing = now - localHit.at() < LOSS_FIGURE_MS;
     if (amount < 1 || age < 0 || age >= ORE_TALLY_MS || losing) {
       return;
     }
@@ -1000,6 +1113,7 @@ export class HudFx {
     this.oreTally.lastAt = Number.NEGATIVE_INFINITY;
     this.alarmAt = Number.NEGATIVE_INFINITY;
     this.downed.clear();
+    payoutMoment.reset();
     pendingDelivery = null;
     quietUntil = Number.NEGATIVE_INFINITY;
     engagedUntil = Number.NEGATIVE_INFINITY;

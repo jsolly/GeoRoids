@@ -452,6 +452,7 @@ export const scenarios = {
           hero: 'hero',
           exploded: 'exploded',
           selected: 'selected',
+          preview: 'preview',
           swapped: 'swapped',
           reassembled: 'reassembled',
         },

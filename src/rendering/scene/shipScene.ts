@@ -998,10 +998,7 @@ export class ShipScene {
     const fromLag = pose.jetLag;
     pose.jetLag = Math.max(
       -ENGINE_TRAIL.steadyLag,
-      Math.min(
-        ENGINE_TRAIL.steadyLag,
-        (pose.jetLag + turn) * Math.exp(-dtMs / ENGINE_TRAIL.steadyMs)
-      )
+      Math.min(ENGINE_TRAIL.steadyLag, (fromLag + turn) * Math.exp(-dtMs / ENGINE_TRAIL.steadyMs))
     );
     const t0 = tangentScale(pose.lastVx, pose.lastVy, span, chord);
     const t1 = tangentScale(velocityX, velocityY, span, chord);

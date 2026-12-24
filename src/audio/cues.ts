@@ -63,8 +63,11 @@ export type CueSpec = (
   | { layers: readonly CueLayer[]; asset?: never }
 ) & {
   gainDb: number;
-  /** `focus` skips the world muffle: the pilot's own hull hit stays crisp while the world dulls. */
-  bus: 'sfx' | 'ui' | 'focus';
+  /**
+   * `focus` skips the world muffle: the pilot's own hull hit stays crisp while the world dulls.
+   * `air` is heard like `sfx` but never pulls the score down.
+   */
+  bus: 'sfx' | 'air' | 'ui' | 'focus';
   /** Simultaneous voices of this cue; the oldest is faded out to make room. */
   voices: number;
   /** Random transposition, +- semitones, so repeats never sound identical. */
@@ -115,11 +118,11 @@ export type CueSpec = (
 const LOUDNESS_LADDER = {
   smash: { gainDb: -9.5, duck: [14, 0.6], reach: 3, priority: 9 },
   delivery: { gainDb: -15, duck: [10, 0.4], reach: 3, priority: 8 },
-  damage: { gainDb: -14, duck: [11, 0.4], reach: 1, priority: 7 },
+  damage: { gainDb: -15.5, duck: [11, 0.4], reach: 1, priority: 7 },
   break: { gainDb: -15, duck: [10, 0.2], reach: 1.8, priority: 7 },
   attach: { gainDb: -17, reach: 1.2, priority: 4 },
-  chip: { gainDb: -19, reach: 1, priority: 3 },
-  shot: { gainDb: -21.5, duck: [4, 0.05], reach: 1, priority: 2 },
+  chip: { gainDb: -17.5, reach: 1, priority: 3 },
+  shot: { gainDb: -20.5, duck: [4, 0.05], reach: 1, priority: 2 },
 } as const satisfies Record<string, Pick<CueSpec, 'gainDb' | 'duck' | 'reach' | 'priority'>>;
 type Rung = keyof typeof LOUDNESS_LADDER;
 const rung = (name: Rung) => LOUDNESS_LADDER[name];
@@ -402,7 +405,8 @@ export const CUES = {
   'tow-release': { ...base, ...rung('attach'), asset: 'tow-release', gainDb: -22, voices: 2 },
   /**
    * The tow line giving a little as pull builds or the cargo swings: a tighter line (`progress`)
-   * cries higher and tears more grit off its lay, a heavier cargo (`intensity`) drags it all down.
+   * cries higher and tears more grit off its lay, a heavier cargo (`intensity`) drags it all down
+   * and heaves: a push of air and a dull knock as its weight comes onto the line.
    */
   'tow-creak': {
     ...base,
@@ -410,8 +414,10 @@ export const CUES = {
     layers: [
       { asset: 'tow-creak', gainDb: 0, sizePitch: [5, -6] },
       { asset: 'debris-rubble', gainDb: -8, wearGainDb: [-14, 2], sizePitch: [4, -3] },
+      { asset: 'impact-sub', gainDb: 0, sizePitch: [4, -4], sizeGainDb: [-12, 2] },
+      { asset: 'body-rubble', gainDb: -4, sizePitch: [0, -7], sizeGainDb: [-8, 2] },
     ],
-    gainDb: -18.5,
+    gainDb: -17,
     rise: 9,
     voices: 3,
     pitchJitter: 2.5,
@@ -547,6 +553,7 @@ export const CUES = {
   /** The hull thrown into a new hard bank: air folding over it, panned toward the turn. */
   'bank-whoosh': {
     ...base,
+    bus: 'air',
     asset: 'bank-whoosh',
     gainDb: -14,
     voices: 1,
@@ -558,6 +565,7 @@ export const CUES = {
   /** The engine catching as the brake lets go. */
   'thrust-burst': {
     ...base,
+    bus: 'air',
     asset: 'thrust-burst',
     gainDb: -17,
     voices: 2,
@@ -569,6 +577,7 @@ export const CUES = {
   /** A rock skimming past the hull at speed: air, panned toward the rock, a little louder the faster the pass. */
   'pass-by': {
     ...base,
+    bus: 'air',
     layers: [{ asset: 'pass-by', gainDb: 0, sizePitch: [6, -7] }],
     gainDb: -9.5,
     voices: 3,
@@ -676,7 +685,7 @@ export const CUES = {
   },
   /**
    * Enter Universe: spool, a held breath, the ignition hit on the launch's flash, and the ship
-   * tearing past the camera.
+   * tearing away.
    */
   'launch-ignition': {
     ...base,
@@ -912,12 +921,15 @@ export const CUES = {
   /** Loose rocks clattering into each other near the pilot; it never moves the score. */
   'rock-knock': {
     ...base,
-    asset: mineral('body'),
-    gainDb: -24,
-    voices: 1,
+    layers: [
+      { asset: mineral('body'), gainDb: 0, sizePitch: [2, -4] },
+      { asset: 'impact-crack', gainDb: -7, minIntensity: 0.3 },
+    ],
+    gainDb: -21,
+    voices: 2,
     pitchJitter: 2,
     gainJitterDb: 2.5,
-    minIntervalMs: 2500,
+    minIntervalMs: 1200,
     priority: 1,
   },
 } as const satisfies Record<string, CueSpec>;

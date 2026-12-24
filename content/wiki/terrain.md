@@ -80,4 +80,4 @@ Your headlights illuminate the route ahead, while your engines glow and trail in
 
 ## Ride the music
 
-Narrow, winding passages cut between contour districts. With Music enabled, running plucks open up in the quiet cruising score the faster you fly and the harder you bank, then thin out as you ease off; mining, towing and danger bring in the drums.
+Narrow, winding passages cut between contour districts. With Music enabled, a quick run of notes and light hats open up in the cruising score the faster you fly and the harder you bank, then thin out as you ease off; mining, towing and danger bring in the drums.

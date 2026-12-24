@@ -676,13 +676,29 @@ const QUIET_LEVEL = 0.1;
 
 let engine: { voice: LoopVoice; kit: ShipKitId } | null = null;
 let engineTargets = { level: -1, rate: -1, cutoff: -1 };
-/** What the pilot last asked of the engine: the throttle, the turn and the contour lock, 0..1 in all. */
+/**
+ * What the pilot has lately asked of the engine: the throttle, the turn and the contour lock, 0..1 in
+ * all. It forgets over `DEMAND_MEMORY_MS`, so only a demand past the recent ones is a new one:
+ * a nose nudged round a curve in little corrections surges once, not on every nudge.
+ */
 let demanded = 0;
+const DEMAND_MEMORY_MS = 1600;
 /** 0..1 the engine answering a new demand; it jumps up with one and settles over about a second. */
 let surge = 0;
 let surgeSeenAt: number | null = null;
 /** Time constant of the surge settling, ms. */
 const SURGE_FALL_MS = 420;
+/**
+ * A turn is heard as it is made. One held on is a steady state like any other, so the engine
+ * gets used to it over about this long (ms) and keeps only this share of its lean: a
+ * long curve is not a siren over the score.
+ */
+const TURN_SETTLE_MS = 700;
+const TURN_KEPT = 0.25;
+let settledTurn = 0;
+/** The hands' corrections are evened out over this long (ms) before the engine answers a turn. */
+const TURN_SMOOTH_MS = 110;
+let smoothTurn = 0;
 let strain: LoopVoice | null = null;
 let strainLevel = -1;
 
@@ -710,12 +726,15 @@ function updateEngineSound(state: EngineState): void {
   const speed = Math.min(1, state.speed / Math.max(0.01, state.maxSpeed));
   const push = state.thrusting ? 1 : 0;
   const now = performance.now();
-  const settle =
-    surgeSeenAt === null ? 1 : Math.exp(-Math.min(200, now - surgeSeenAt) / SURGE_FALL_MS);
+  const sinceSeen = surgeSeenAt === null ? 0 : Math.min(200, now - surgeSeenAt);
+  const settle = Math.exp(-sinceSeen / SURGE_FALL_MS);
+  smoothTurn += (state.turn - smoothTurn) * (1 - Math.exp(-sinceSeen / TURN_SMOOTH_MS));
+  settledTurn += (smoothTurn - settledTurn) * (1 - Math.exp(-sinceSeen / TURN_SETTLE_MS));
+  const lean = Math.max(TURN_KEPT * smoothTurn, smoothTurn - settledTurn);
   surgeSeenAt = now;
-  const demand = 0.4 * push + 0.4 * state.turn + 0.2 * (state.gripping ? 1 : 0);
+  const demand = 0.4 * push + 0.4 * smoothTurn + 0.2 * (state.gripping ? 1 : 0);
   surge = Math.min(1, surge * settle + Math.max(0, demand - demanded) * 1.6);
-  demanded = demand;
+  demanded = Math.max(demand, demanded * Math.exp(-sinceSeen / DEMAND_MEMORY_MS));
   // The engine is the always-present voice of flight, and it answers the hands:
   // its note and brightness rise with speed and thrust, lean up through a turn
   // and dig in on a contour lock, and every new demand makes it surge before it
@@ -728,31 +747,19 @@ function updateEngineSound(state: EngineState): void {
   const hunt = speed * (0.6 * Math.sin(now / 1130) + 0.4 * Math.sin(now / 470));
   const level =
     (0.012 +
-      0.026 * speed +
-      0.036 * push +
-      0.2 * state.turn +
+      0.02 * speed +
+      0.028 * push +
+      0.2 * lean +
       0.018 * grip +
       0.19 * surge +
       0.012 * hunt) *
     (1 - 0.35 * labour);
   const rate =
-    (0.62 +
-      0.3 * speed +
-      0.14 * push +
-      0.42 * state.turn +
-      0.05 * grip +
-      0.24 * surge +
-      0.022 * hunt) *
+    (0.62 + 0.3 * speed + 0.14 * push + 0.42 * lean + 0.05 * grip + 0.24 * surge + 0.022 * hunt) *
     (1 - 0.18 * labour) *
     voice.rate;
   const cutoff =
-    (420 +
-      1900 * speed +
-      1500 * push +
-      4600 * state.turn +
-      5200 * surge +
-      1400 * labour +
-      500 * hunt) *
+    (420 + 1900 * speed + 1500 * push + 4600 * lean + 5200 * surge + 1400 * labour + 500 * hunt) *
     voice.cutoff;
   if (
     differs(level, engineTargets.level) ||
@@ -769,6 +776,8 @@ function stopEngineSound(): void {
   engine = null;
   demanded = 0;
   surge = 0;
+  smoothTurn = 0;
+  settledTurn = 0;
   surgeSeenAt = null;
 }
 
@@ -876,7 +885,7 @@ function updateTowStrain(line: TowLine | null): void {
     creakAfter = soonest + Math.random() * (latest - soonest);
     playCue('tow-creak', {
       at,
-      levelDb: -2 + 6 * Math.max(tight, 0.5 * speed),
+      levelDb: -1 + 2.5 * Math.max(tight, 0.5 * speed),
       progress: tight,
       intensity: heft,
     });

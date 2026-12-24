@@ -34,6 +34,11 @@ function tracePilotArrow(
   ctx.closePath();
 }
 
+/** The ground a pilot's mark covers: its arrow, and the pool round it. */
+export function pilotPoolRadius(size: number, pool: number): number {
+  return size * (1 + 0.75 * pool);
+}
+
 /**
  * A pilot: a solid arrow in their callsign color pointing where they fly (`bearing` in canvas
  * radians, 0 = east, y down). A crewmate's arrow sits in a pool of their color, so a partner is
@@ -46,12 +51,14 @@ export function drawPilotMark(
   size: number,
   bearing: number,
   ink: string,
-  pool: boolean
+  /** 0..1 how much of that pool there is. */
+  pool: number
 ): void {
   ctx.save();
-  if (pool) {
+  if (pool > 0) {
     ctx.beginPath();
-    ctx.arc(x, y, size * 1.75, 0, Math.PI * 2);
+    ctx.arc(x, y, pilotPoolRadius(size, pool), 0, Math.PI * 2);
+    ctx.globalAlpha = pool;
     ctx.fillStyle = KEYLINE;
     ctx.fill();
     ctx.fillStyle = hexToRgba(ink, 0.3);
@@ -59,6 +66,7 @@ export function drawPilotMark(
     ctx.strokeStyle = hexToRgba(ink, 0.75);
     ctx.lineWidth = 1;
     ctx.stroke();
+    ctx.globalAlpha = 1;
   }
   ctx.lineJoin = 'round';
   tracePilotArrow(ctx, x, y, size, bearing);

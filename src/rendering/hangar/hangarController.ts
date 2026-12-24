@@ -42,7 +42,7 @@ import {
 } from './hangarStage';
 import { programsLinked } from './hero/glProgram';
 import type { OcclusionGrid } from './hero/occlusion';
-import { stageBay, stageTurntable } from './hero/stageSet';
+import { raiseBay, stageBay, stageTurntable } from './hero/stageSet';
 
 export const SLOT_LABEL: Readonly<Record<LoadoutSlot, string>> = {
   hull: 'Hull plating',
@@ -445,13 +445,17 @@ export class HangarStageController {
    * puts it on the GPU: all of them in the first picture froze the page for more than a second.
    */
   private *fitOut(subject: HangarSubject): Generator<boolean, void> {
+    // The first frame has the page's own layout to do.
+    yield false;
     const model = modelOf(subject);
     yield true;
     // Both are kept once built, so `dress` finds them ready.
     turntableOf(subject);
     yield true;
-    stageBay(STAGE_FLOOR_Z);
-    yield true;
+    const raising = raiseBay(STAGE_FLOOR_Z);
+    while (!raising.next().done) {
+      yield true;
+    }
     while (this.gl && !programsLinked(this.gl.gl)) {
       yield false;
     }

@@ -2,20 +2,20 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-wide-carve-scout",
-      "case": "wide-carve-scout",
+      "id": "command-phone-carve-scout",
+      "case": "phone-carve-scout",
       "runner": "ubuntu-24.04-arm",
       "minutes": 40
     },
     {
-      "id": "command-wide-carve-hauler",
-      "case": "wide-carve-hauler",
+      "id": "command-phone-carve-hauler",
+      "case": "phone-carve-hauler",
       "runner": "ubuntu-24.04-arm",
       "minutes": 40
     }
   ],
   "collect": "sout",
   "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --pilots 1 --settle 4",
-  "askedAt": 1798104603591,
+  "askedAt": 1798104635185,
   "target": "bd84cbe8b6af8f725d619dc078987fbcd5ee3bc6"
 }

@@ -569,7 +569,6 @@ export async function openPage(browser, profile, { videoDir, storageKey } = {}) 
   const context = await browser.newContext(options);
   await context.addInitScript(installAudioTap);
   await context.addInitScript(installCueLog);
-  await context.addInitScript(installBoltLog);
   await context.addInitScript(installFrameRecorder);
   await context.addInitScript(installEventLog, WATCHED_EVENTS);
   const before = Date.now();
@@ -579,24 +578,4 @@ export async function openPage(browser, profile, { videoDir, storageKey } = {}) 
     await markVideo(page);
   }
   return { context, page, videoStartEpoch: (before + after) / 2, storageKey };
-}
-
-function installBoltLog() {
-  const log = [];
-  window.__boltLog = log;
-  const sample = () => {
-    requestAnimationFrame(sample);
-    const network = window.gameController?.getNetworkManager?.();
-    if (!network?.netClock || log.length > 20000) return;
-    const bolts = [];
-    for (const { ship, type } of network.getAllPlayers?.() ?? []) {
-      for (const b of ship.lasers ?? []) {
-        if (b.serverId && b.explodeTime === 0) {
-          bolts.push([b.serverId, type, b.position.x, b.position.y, b.velocity.x, b.velocity.y]);
-        }
-      }
-    }
-    log.push({ t: performance.now(), f: network.netClock.frame, n: network.netClock.newestTick, bolts });
-  };
-  requestAnimationFrame(sample);
 }

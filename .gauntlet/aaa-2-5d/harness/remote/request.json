@@ -1,21 +1,35 @@
 {
-  "kind": "run",
+  "kind": "play",
   "jobs": [
     {
-      "id": "command-wide-break-minerals",
-      "case": "wide-break-minerals",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
-    },
-    {
-      "id": "command-phone-heavy-damage",
-      "case": "phone-heavy-damage",
-      "runner": "ubuntu-24.04-arm",
+      "id": "play",
+      "runner": "macos-15",
       "minutes": 40
     }
   ],
-  "collect": "sout",
-  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4",
-  "askedAt": 1798154317816,
-  "target": "26d52f1ad95dc61d49e03fafbadfd499932738e8"
+  "port": 4340,
+  "stackArgs": [],
+  "command": "'node' 'play.mjs' 'desktop'",
+  "askedAt": 1798154398807,
+  "scratch": {
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/critic-audio-r11/play",
+    "folders": [
+      "/tmp/claude-0/s/855914813762/scratchpad/critic-audio-r11/play"
+    ],
+    "links": [
+      [
+        "/home/user/wt-audio",
+        "."
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ]
+    ]
+  },
+  "target": "ccb8572d8b2056ddf2b9ec387d8ddcce53f122a2"
 }

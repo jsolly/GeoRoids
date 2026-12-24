@@ -46,6 +46,7 @@ const { createServerInstance } = await fromCheckout('server/createServer.ts');
 const { sectorDeposits } = await fromCheckout('server/world/depositLayout.ts');
 const { hullRadiusForKit } = await fromCheckout('shared/shipKits.ts');
 const { parkSatellitePickups } = await fromCheckout('scripts/harness/satellitePickups.ts');
+const { takesManyLaserHits } = await fromCheckout('shared/asteroidScale.ts');
 const { legacyWorldDigest, migrateCooperativeWorld } = await fromCheckout(
   'server/world/cooperativeSchema.ts'
 );
@@ -114,6 +115,12 @@ function stagedRock(entry) {
     throw new Error(`No natural ${entry.material} outline in seed ${seed}`);
   }
   const look = choices[(entry.look ?? 0) % choices.length];
+  // A checkout without this rule by name is not checked.
+  if (entry.health !== undefined && takesManyLaserHits?.(entry) === false) {
+    throw new Error(
+      `${entry.name}: ${entry.material} of size ${entry.size} breaks on its first bolt whatever its health; stage metal or size 90 and up`
+    );
+  }
   const maxHealth = entry.health ?? look.health;
   // Optional `damage` (0 to 1): the share of its health the rock has already lost.
   const health = Math.max(1, Math.round(maxHealth * (1 - (entry.damage ?? 0))));
@@ -131,13 +138,6 @@ function stagedRock(entry) {
     jaggedness: look.jaggedness,
     vertices: look.vertices,
     offsets: [...look.offsets],
-    // Optional `ore`: what the rock is worth at a furnace. Without it the id decides, as in the
-    // field, and two rocks in three turn out barren. Optional `surveyedBy`: the names of the
-    // pilots whose scan found it, who are paid for it too.
-    ...(entry.ore === undefined ? {} : { ore: entry.ore }),
-    ...(entry.surveyedBy === undefined
-      ? {}
-      : { surveyedBy: entry.surveyedBy.map((name) => humanByName(name).id) }),
   };
 }
 
@@ -167,15 +167,33 @@ function holdFrameStep(owner, label) {
  */
 const HALF_HOUR_MS = 30 * 60_000;
 const HAZARD_ACTIVE_MS = 3 * 60_000;
+/** How long before its hazard moment a scene waits for its crew: far from any active window. */
+const HAZARD_WAIT_MS = 10 * 60_000;
+
+/** The server time a live scene with a hazard has to be at when it is staged; else null. */
+let hazardMoment = null;
+
+/**
+ * Move the server clock on to `at`. Forward only: the game refuses a clock that goes back. The
+ * loop then counts from there, or it would try to catch up on the time skipped.
+ */
+function moveClockTo(at) {
+  engine.serverClock.wallOriginMs += at - engine.getServerTime();
+  engine.clockPrimed = false;
+}
 
 /**
  * Optional `hazard {kind: 'meteors'|'swarm', endsInMs}`: turn the cooperative campaign on and
- * move the server clock (`ServerClock.wallOriginMs`, a private field) into that kind's next
- * active window, `endsInMs` before it ends, so the HUD's event line counts it down and meteors
- * fall. Windows alternate by UTC half hour (shared/worldHazards.ts); pages follow the server's
- * clock through the time every frame carries. Only before anyone joins.
+ * have the stage be `endsInMs` before that kind's next active window ends, so the HUD's event
+ * line counts it down and meteors fall. Windows alternate by UTC half hour
+ * (shared/worldHazards.ts); pages follow the server's clock through the time every frame carries.
+ * A live crew can take half a minute to join, and a countdown that ran meanwhile had meteors wreck
+ * the pilots before the clip began. So on the realtime loop the clock first moves to ten minutes
+ * short of that moment, and the stage moves it the rest of the way. A stepped crew joins in under a
+ * second, so its clock goes there at once: the hazard scenes are tuned to the storm this opens, and
+ * one that opened at the stage would aim each meteor at another pilot.
  */
-function startHazard(hazard) {
+async function startHazard(hazard) {
   if (hazard.kind !== 'meteors' && hazard.kind !== 'swarm') {
     throw new Error(`Unknown hazard ${hazard.kind}`);
   }
@@ -185,6 +203,9 @@ function startHazard(hazard) {
       'The engine has no server clock or campaign to stage a hazard; update stage-server.mjs'
     );
   }
+  // The game saves this world from a thread of its own, and the migration refuses a file that
+  // changes under it: let the save under way end. The next one starts in a later task.
+  await engine.checkpointer.whenIdle();
   const now = engine.getServerTime();
   let start = Math.ceil(now / HALF_HOUR_MS) * HALF_HOUR_MS;
   if ((Math.floor(start / HALF_HOUR_MS) % 2 === 0) !== (hazard.kind === 'swarm')) {
@@ -192,19 +213,29 @@ function startHazard(hazard) {
   }
   // The campaign saves into its own tables: migrate and activate the disposable world file the
   // way scripts/migrate-cooperative-world.ts does, before the engine checkpoints a campaign row.
-  const db = new DatabaseSync(process.env.GEOROIDS_WORLD_PATH);
+  // The timeout is for that thread's own start, when it opens the file.
+  const db = new DatabaseSync(process.env.GEOROIDS_WORLD_PATH, { timeout: 10_000 });
   try {
     migrateCooperativeWorld(db, legacyWorldDigest(db));
     db.exec('UPDATE cooperative_schema SET activated=1 WHERE version=1');
   } finally {
     db.close();
   }
-  clock.wallOriginMs += start + HAZARD_ACTIVE_MS - (hazard.endsInMs ?? 35_000) - now;
+  const moment = start + HAZARD_ACTIVE_MS - (hazard.endsInMs ?? 35_000);
+  if (stepped) {
+    moveClockTo(moment);
+  } else {
+    hazardMoment = moment;
+    while (hazardMoment - HAZARD_WAIT_MS < now) {
+      hazardMoment += 2 * HALF_HOUR_MS;
+    }
+    moveClockTo(hazardMoment - HAZARD_WAIT_MS);
+  }
   engine.cooperative.enabled = true;
   return { kind: hazard.kind, serverTime: engine.getServerTime() };
 }
 
-function applyScene(scene) {
+async function applyScene(scene) {
   if (scene.worker !== true) {
     holdFrameStep(engine.bots, 'AI fleet');
   }
@@ -212,7 +243,7 @@ function applyScene(scene) {
     holdFrameStep(engine.spiderField, 'spider field');
     engine.spiderField.clear();
   }
-  const hazard = scene.hazard ? startHazard(scene.hazard) : null;
+  const hazard = scene.hazard ? await startHazard(scene.hazard) : null;
   return { worker: scene.worker === true, spiders: scene.spiders === true, hazard };
 }
 
@@ -302,9 +333,21 @@ function readCrew({ pilots }) {
   );
 }
 
+/** The staged rocks' ids by the scene's names for them. */
+let stagedIds = {};
+
+/** Each staged rock's health by name; a rock that broke is missing. */
+function stagedHealth() {
+  return Object.fromEntries(
+    Object.entries(stagedIds).flatMap(([name, id]) => {
+      const rock = engine.asteroidManager.getAsteroid(id);
+      return rock ? [[name, rock.health]] : [];
+    })
+  );
+}
+
 /** Place the crew, clear the sky, insert the scene's rocks; all between two frames. */
 function applyStage(stage) {
-  const now = engine.getServerTime();
   const crew = Object.entries(stage.pilots ?? {}).map(([name, at]) => {
     const actor = humanByName(name);
     return { name, at, radius: hullRadiusForKit(actor.kitId), actor };
@@ -317,6 +360,14 @@ function applyStage(stage) {
       radius: size,
     }))
   );
+  if (hazardMoment !== null) {
+    if (engine.getServerTime() > hazardMoment) {
+      throw new Error('The crew took longer to join than the scene waits for its hazard');
+    }
+    moveClockTo(hazardMoment);
+    hazardMoment = null;
+  }
+  const now = engine.getServerTime();
   const pilots = {};
   for (const { name, at, actor } of crew) {
     if (!engine.playerMotion.placeActorForTesting(actor.id, at, now)) {
@@ -351,6 +402,7 @@ function applyStage(stage) {
       health: row.health,
     };
   }
+  stagedIds = Object.fromEntries(Object.entries(rocks).map(([name, { id }]) => [name, id]));
   engine.lootManager.clear();
   parkSatellitePickups(engine.satellitePickupManager, PICKUP_PARKING);
   if (stage.satelliteFor !== undefined) {
@@ -371,7 +423,7 @@ const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
 /** What each stepped page's game sockets carried, by the tag they name (stepped-page.mjs). */
 const wires = new Map();
 function wireOf(tag) {
-  const wire = wires.get(tag) ?? { inbox: [], arrived: 0, sent: 0, wake: null };
+  const wire = wires.get(tag) ?? { inbox: [], arrived: 0, sent: 0, sending: 0, wake: null };
   wires.set(tag, wire);
   return wire;
 }
@@ -402,27 +454,52 @@ function holdMessages() {
       if (ws.readyState === ws.OPEN) {
         wire.sent++;
       }
-      send(...rest);
+      const written = typeof rest.at(-1) === 'function' ? rest.pop() : undefined;
+      wire.sending++;
+      send(...rest, (error) => {
+        wire.sending--;
+        written?.(error);
+        wire.wake?.();
+      });
     };
   });
+}
+
+/** Until `ready` holds for this wire; everything that can change it wakes it. */
+async function wireUntil(wire, ready) {
+  while (!ready(wire)) {
+    await new Promise((resolve) => {
+      wire.wake = resolve;
+    });
+  }
+}
+
+/**
+ * Until every message sent is written out. The game offers a page no snapshot while its last one
+ * is still being written, and a live server always has time to write between two tasks: reading a
+ * message and playing a tick back to back would drop the tick's own snapshot.
+ */
+async function written() {
+  for (const wire of wires.values()) {
+    await wireUntil(wire, ({ sending }) => sending === 0);
+  }
 }
 
 /** One frame: read everything the pages sent (`sent`, by tag, in this order), then step once. */
 async function playFrame({ sent }) {
   for (const [tag, count] of Object.entries(sent)) {
     const wire = wireOf(tag);
-    while (wire.arrived < count) {
-      await new Promise((resolve) => {
-        wire.wake = resolve;
-      });
-    }
+    await wireUntil(wire, ({ arrived }) => arrived >= count);
     for (const read of wire.inbox.splice(0)) {
       read();
+      await written();
     }
   }
   server.step(1);
+  await written();
   return {
     gameTime: engine.getSimulationClock().gameTime,
+    staged: stagedHealth(),
     owed: Object.fromEntries(Object.keys(sent).map((tag) => [tag, wireOf(tag).sent])),
   };
 }

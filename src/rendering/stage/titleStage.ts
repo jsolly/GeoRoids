@@ -4,7 +4,7 @@
  * launches, and where play has put the pilot; it then lifts the ship off its
  * pad, ignites the engines with a flash, and follows the ship up and back onto
  * the play camera's overhead view. Partway through that climb it steers play's
- * own camera to match its own (`steer`) and crosses a bank of cloud, which opens on
+ * own camera to match its own (`steer`) and opens a ring round the ship onto
  * play's live world (rocks, Town Square, the crew), so the ship lands where play
  * draws the pilot with no cut. Any key or tap once play is ready skips straight
  * to play.
@@ -27,7 +27,6 @@ import { stageFloorLines, stageGrids } from './stageFloor';
 import { type StageModels, type StageShips, stageModels, stageShips } from './stageModels';
 import {
   LAUNCH_DONE,
-  LAUNCH_HANDOFF,
   REVEAL_AT,
   type StageArrival,
   type StageBox,
@@ -71,6 +70,11 @@ interface LaunchHooks {
   landed(flown: boolean): void;
 }
 
+/**
+ * Seconds the stage's ship takes to hand over to play's own hull once it has landed on it:
+ * the two sit on the same pixels, so this is a breath, not a dissolve.
+ */
+const HANDOFF_SECONDS = 0.16;
 /**
  * The most stage time one painted frame may advance. A longer stall (play's first frames, a tab
  * left behind) holds the launch where it was rather than jumping past a beat of it, the
@@ -238,15 +242,15 @@ export function mountTitleStage(
     }
     if (handoffAt !== null) {
       // Landed: play draws its own hull now, and the stage's fades off it.
-      const fade = Math.min(1, Math.max(0, (time - handoffAt) / LAUNCH_HANDOFF));
+      const fade = Math.min(1, Math.max(0, (time - handoffAt) / HANDOFF_SECONDS));
       canvas.style.opacity = String(1 - fade);
       if (fade >= 1) {
         hide();
       }
       return;
     }
-    if (frame.veil || frame.crossed) {
-      // Play paints again under the closing cloud, on the stage's camera, ready for it to open.
+    if (frame.reveal || frame.veil === 0) {
+      // Play shows through from here on the stage's camera, so it paints again.
       setPlayCovered(false);
       hooks?.steer(frame.landing);
     }

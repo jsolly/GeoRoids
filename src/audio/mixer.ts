@@ -161,9 +161,6 @@ const LIMITER_RATIO = 20;
  */
 const LIMITER_MAKEUP_DB = 0.6 * -LIMITER_THRESHOLD_DB * (1 - 1 / LIMITER_RATIO);
 
-/** The world's sounds come back once the landing's hit has been heard: seconds after it, and the swell. */
-const WORLD_RETURN = { after: 0.55, over: 0.35 } as const;
-
 export interface Mixer {
   readonly context: AudioContext;
   readonly sfx: GainNode;
@@ -189,12 +186,6 @@ export interface Mixer {
   holdBreath(amount: number, hitIn?: number): void;
   /** Close a low-pass over the world and score for `seconds` (at most 0.4 s, once a second), then open it. */
   muffle(cutoffHz: number, seconds: number): void;
-  /**
-   * Hold back everything the world makes (its effects and its beds, and what they would duck) while
-   * the title's launch flies in: only the launch, the interface and the score are heard. Let go, it
-   * swells in behind the landing's own hit.
-   */
-  holdWorld(held: boolean): void;
   /** Close the effect and interface buses at once when Sound Effects turn off. */
   setEffectsOpen(open: boolean): void;
   dispose(): void;
@@ -463,23 +454,19 @@ export function createMixer(context: AudioContext): Mixer {
   const bedsDuck = context.createGain();
   const bedsCarve = carve(context, BEDS_CARVE_DB);
   const bedsOpen = context.createGain();
-  const heldSfx = context.createGain();
-  const heldBeds = context.createGain();
   const musicCarve = carve(context, SCORE_CARVE_DB);
   const musicSide = context.createGain();
   beds.connect(bedsDuck);
   bedsDuck.connect(bedsCarve);
   bedsCarve.connect(bedsOpen);
-  bedsOpen.connect(heldBeds);
-  heldBeds.connect(muffleFilter);
+  bedsOpen.connect(muffleFilter);
   const small = hasSmallSpeakers();
   const bite = context.createBiquadFilter();
   bite.type = 'peaking';
   bite.frequency.value = SPEAKER_BITE_HZ;
   bite.Q.value = 0.8;
   bite.gain.value = small ? SPEAKER_BITE_DB : 0;
-  sfx.connect(heldSfx);
-  heldSfx.connect(bite);
+  sfx.connect(bite);
   bite.connect(muffleFilter);
   const focusBite = context.createBiquadFilter();
   focusBite.type = 'peaking';
@@ -509,7 +496,7 @@ export function createMixer(context: AudioContext): Mixer {
   settled.connect(musicSide);
   musicSide.connect(musicCarve);
   musicCarve.connect(muffleFilter);
-  const keyed = sidechain(context, [heldSfx, focus], musicSide, lows);
+  const keyed = sidechain(context, [sfx, focus], musicSide, lows);
 
   const musicState = { until: 0, depth: 0 };
   const bedsState = { until: 0, depth: 0 };
@@ -537,8 +524,6 @@ export function createMixer(context: AudioContext): Mixer {
     bedsDuck,
     bedsCarve,
     bedsOpen,
-    heldSfx,
-    heldBeds,
     musicCarve,
     musicSide,
     bite,
@@ -603,18 +588,6 @@ export function createMixer(context: AudioContext): Mixer {
       param.setTargetAtTime(cutoffHz, now, 0.012);
       // It opens over about half a second, so the world swells back rather than switching on.
       param.setTargetAtTime(MUFFLE_OPEN_HZ, now + closed, MUFFLE_RELEASE);
-    },
-    holdWorld: (held) => {
-      const now = context.currentTime;
-      for (const { gain } of [heldSfx, heldBeds]) {
-        gain.cancelScheduledValues(now);
-        gain.setValueAtTime(gain.value, now);
-        gain.setTargetAtTime(
-          held ? 0 : 1,
-          held ? now : now + WORLD_RETURN.after,
-          held ? 0.03 : WORLD_RETURN.over
-        );
-      }
     },
     setEffectsOpen: (open) => {
       sfx.gain.value = open ? SFX_GAIN : 0;

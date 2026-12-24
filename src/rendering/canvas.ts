@@ -37,13 +37,12 @@ import { drawContourLayers } from './contourRenderer';
 import { drawContourTrack } from './contourTrackRenderer';
 import { crewCallsigns } from './crewCallsigns';
 import { drawHeadingCue } from './headingCueRenderer';
-import { drawHud, holdHud, resetHud } from './hud/hud';
+import { drawHud, resetHud } from './hud/hud';
 import { hudLayoutForCanvas } from './hud/hudLayout';
 import { flightZoom, scanViewZoom } from './playfieldCamera';
 import { drawWorldRemains } from './remainsRenderer';
 import { drawRolyPolys } from './rolyPolyRenderer';
 import { SceneBuilder } from './scene/sceneBuilder';
-import { drawShipHeadlights } from './shipLighting';
 import { simpleScanNavigation } from './simpleScanNavigation';
 import { drawSpiderDanger, drawTerrainSpiders } from './spiderRenderer';
 import { drawSurgeRings } from './surgeRingRenderer';
@@ -176,10 +175,6 @@ function presentWorldScene(
     const { amplitude, x, y } = events.burstKick;
     camera.shake(amplitude, 340, x, y);
   }
-  if (events.landed) {
-    // The launch sets the ship down: the view gives under it once and settles.
-    camera.shake(9, 480, 0, 1);
-  }
   if (events.localExploded) {
     camera.shake(18, 520);
     camera.slowEffects(450);
@@ -206,11 +201,6 @@ function drawWorldLayers(
   const currShip = currPlayer.ship;
   const localId = currPlayer.id;
 
-  drawShipHeadlights(
-    currShip.position,
-    allPlayers.map((player) => player.ship),
-    currShip
-  );
   drawContourBridges(currShip.position);
   drawWorldRemains(currShip.position);
   drawRolyPolys(currShip.position);
@@ -338,7 +328,6 @@ export function drawGame(currPlayer: Player, currRoidBelt: RoidBelt, allPlayers:
     if (canvasManager.isLaunchViewOn()) {
       // Under the title launch's dive only the lit world shows; the HUD and the world's
       // overlays arrive with the landing, on play's own camera.
-      holdHud();
       return;
     }
     hudStarted = clientPerformance.enabled ? performance.now() : 0;

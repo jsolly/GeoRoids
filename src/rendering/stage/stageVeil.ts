@@ -53,7 +53,7 @@ const DECKS: readonly Deck[] = [
     full: 1.5,
     lag: 0,
     thick: 11,
-    high: [0.26, 0.38, 0.72],
+    high: [0.2, 0.3, 0.62],
     low: [0.012, 0.018, 0.062],
   },
   {
@@ -64,7 +64,7 @@ const DECKS: readonly Deck[] = [
     full: 0.56,
     lag: 0.07,
     thick: 9,
-    high: [0.56, 0.7, 1.05],
+    high: [0.36, 0.48, 0.86],
     low: [0.034, 0.046, 0.135],
   },
   {
@@ -75,7 +75,7 @@ const DECKS: readonly Deck[] = [
     full: 0.45,
     lag: 0.2,
     thick: 7,
-    high: [0.92, 1.0, 1.2],
+    high: [0.55, 0.66, 0.98],
     low: [0.062, 0.078, 0.2],
   },
 ];
@@ -101,14 +101,14 @@ const VEIL = {
   /** How far the wind bends one billow over the next, in tiles. */
   bend: 0.055,
   /** What the furnace under it lights: its color, and how far it carries, in stage units. */
-  warm: [0.98, 0.36, 0.08] as Rgb,
+  warm: [0.8, 0.27, 0.05] as Rgb,
   /** And what it makes of the light on their tops. */
-  tint: [1.5, 0.86, 0.5] as Rgb,
-  warmReach: 620,
+  tint: [1.5, 0.62, 0.3] as Rgb,
+  warmReach: 400,
   /** The light that shows through where a billow is thin. */
-  rim: [0.16, 0.3, 0.42] as Rgb,
+  rim: [0.07, 0.15, 0.24] as Rgb,
   /** The engines light the cloud they burn over: its color, how far behind the hull and how wide, in hull radii. */
-  wash: [0.24, 0.95, 1.3] as Rgb,
+  wash: [0.14, 0.62, 0.86] as Rgb,
   washAt: { back: 1.5, wide: 2.5 },
   /** How wide the parting edge is, in the frame's longer sides, and how far its banks tear it. */
   edge: 0.42,
@@ -278,7 +278,7 @@ export function veilAt(veil: StageVeil, x: number, y: number, out: Rgb): number 
     );
     const lit =
       Math.exp(-shaded * VEIL.bite) *
-      ramp(0.22, 0.82, high) *
+      ramp(0.34, 0.98, high) *
       (0.7 + 2.1 * curls + VEIL.wispLight * wisps);
     const { off: fallen, wide: spread, dark } = VEIL.shadow;
     const drop = 1 - deck.height;
@@ -347,7 +347,7 @@ void veilDeck(vec4 deck, vec4 lay, float lag, vec3 lightest, vec3 darkest, vec2 
   float clear = 1.0 - smoothstep(0.0, ${glslFloat(VEIL.edge)}, length(off) + wind.x * ${glslFloat(VEIL.torn)} + ${glslFloat(VEIL.edge + VEIL.torn / 2)} + lag - u_veil.y * ${glslFloat(PARTING)});
   float fill = deck.z * met - clear * (deck.z + 0.1);
   float shown = min(1.0, 1.02 * (1.0 - exp(-max(0.0, high - 1.0 + fill) * deck.w * (1.0 - ${glslFloat(VEIL.feather)} * clear))));
-  float lit = exp(-shaded * ${glslFloat(VEIL.bite)}) * smoothstep(0.22, 0.82, high)
+  float lit = exp(-shaded * ${glslFloat(VEIL.bite)}) * smoothstep(0.34, 0.98, high)
     * (0.7 + 2.1 * curls + ${glslFloat(VEIL.wispLight)} * wisps);
   vec2 thrown = (off + ${glslVec2(VEIL.toward)} * ${glslFloat(VEIL.shadow.off)} * (1.0 - deck.x) * u_ship.z) / (${glslFloat(VEIL.shadow.wide)} * u_ship.z);
   float shade = 1.0 - ${glslFloat(VEIL.shadow.dark)} * exp(-dot(thrown, thrown));

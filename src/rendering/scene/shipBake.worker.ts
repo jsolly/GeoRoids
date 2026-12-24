@@ -1,5 +1,5 @@
 // Bakes hulls off the main thread: a bake takes a good part of a second. `shipHulls.ts` asks.
-import { loadHeroMeshes } from '../hangar/hero/heroMeshes';
+import { loadHeroMeshes } from '../hangar/hero/loadHeroMeshes';
 import { bakeShip } from './shipBake';
 import type { ShipFit } from './shipPictures';
 

@@ -1,38 +1,33 @@
 {
-  "kind": "play",
+  "kind": "run",
   "jobs": [
     {
-      "id": "play",
-      "runner": "ubuntu-24.04",
-      "minutes": 14
+      "id": "command-1",
+      "case": "1",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
+    },
+    {
+      "id": "command-2",
+      "case": "2",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
+    },
+    {
+      "id": "command-3",
+      "case": "3",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
+    },
+    {
+      "id": "command-4",
+      "case": "4",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
     }
   ],
-  "port": 4470,
-  "stackArgs": [
-    "--mode",
-    "dev"
-  ],
-  "command": "'node' 'hull.mjs' '4470' '/tmp/claude-0/s/855914813762/scratchpad/checks-review/hull-53'",
-  "askedAt": 1798155055748,
-  "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/checks-review/h",
-    "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/checks-review/h"
-    ],
-    "links": [
-      [
-        "/tmp/claude-0/s/855914813762/scratchpad/checks-review/t4",
-        "."
-      ],
-      [
-        "/home/user/wt-speed-terrain/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ],
-      [
-        "/tmp/claude-0/s/855914813762/scratchpad/checks-review/t4/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ]
-    ]
-  },
-  "target": "53faff2f27e87ccd13d5c94591c3370e37593743 with uncommitted edits"
+  "collect": "results",
+  "command": "mkdir -p results; export TEST_SUITE=e2e; npm run build && npx vitest run --config config/testing/vitest.ts --reporter=default --reporter=json --outputFile.json=results/results.json --shard=$REMOTE_CASE/4",
+  "askedAt": 1798155084314,
+  "target": "f4ad47c53c8752b26d88e979250cb8f34507e7ac"
 }

@@ -567,11 +567,17 @@ function fitOf(ship: Ship): ShipFit {
 }
 
 /** The hull's farthest planar reach at a bank: dividing by it keeps the drawn hull on its hit radius. */
-export function reachAt({ bake }: ShipHull, bank: number): number {
+function reachAt({ bake }: ShipHull, bank: number): number {
   const at = (bank / HULL_ROLL / 2 + 0.5) * (bake.reach.length - 1);
   const step = Math.min(bake.reach.length - 2, Math.max(0, Math.floor(at)));
   const from = bake.reach[step] as number;
   return from + ((bake.reach[step + 1] as number) - from) * (at - step);
+}
+
+/** World units to one unit of the model that `ship`'s hull is baked from, flying level; null while none is ready. */
+export function hullScale(ship: Ship): number | null {
+  const hull = shipHull(fitOf(ship));
+  return hull && ship.r / reachAt(hull, 0);
 }
 
 /** Per-ship presentation memory and the emitters for hulls, engines and trails. */

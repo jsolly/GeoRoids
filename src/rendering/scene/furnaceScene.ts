@@ -31,17 +31,9 @@ const EMBER_A = hexToRgb(PALETTE.LASER_LOCAL);
 const EMBER_B = hexToRgb(PALETTE.LOOT);
 const DECK_RING = hexToRgb('#4D6C86');
 const FURNACE_LOOK = { identity: hexToRgb('#FB923C'), gloss: 0.5, albedo: 0.55 } as const;
-/** The light a hearth throws across the floor: deeper than its flames, to stay warm on blue ground. */
-const HEARTH_LIGHT = hexToRgb('#FF9A2E');
-/** The contact shadow under a hearth, and under Town Square's deck, in radii of each. */
-const FOOTING = { hearth: 1.8, deck: 1.65 } as const;
-/** Hulls fly over the settlement: its deck and arms draw this far under every body (world units). */
-const DECK_LOOK = {
-  identity: hexToRgb('#91A7C0'),
-  gloss: 0.7,
-  albedo: 0.62,
-  depthBias: -60,
-} as const;
+/** The golden light a hearth throws across the floor around it. */
+const HEARTH_LIGHT = hexToRgb('#FBBF24');
+const DECK_LOOK = { identity: hexToRgb('#91A7C0'), gloss: 0.7, albedo: 0.62 } as const;
 
 /** The hearth model's drawn radius as a share of the furnace intake radius. */
 const HEARTH_SHARE = 0.42;
@@ -70,7 +62,7 @@ const FLAME_TONGUES = [
     sway: 0.05,
     curl: 0,
     phase: 0.31,
-    color: HEARTH_LIGHT,
+    color: EMBER_B,
     size: 1.15,
   },
   {
@@ -110,7 +102,7 @@ const FLAME_TONGUES = [
     sway: 0.06,
     curl: 0,
     phase: 2.07,
-    color: HEARTH_LIGHT,
+    color: EMBER_A,
     size: 1.1,
   },
 ] as const;
@@ -142,19 +134,19 @@ const ringLook: LineLook = {
 };
 const conduitGlow: LineLook = {
   color: CONDUIT_GLOW,
-  halfWidth: 2.2,
-  glow: 7,
-  alpha: 0.42,
-  occlusion: 0.4,
+  halfWidth: 2.4,
+  glow: 9,
+  alpha: 0.85,
+  occlusion: 1,
 };
 const conduitCore: LineLook = {
   color: CONDUIT_CORE,
-  halfWidth: 0.7,
+  halfWidth: 0.9,
   glow: 0,
-  alpha: 0.5,
-  occlusion: 0.3,
+  alpha: 1,
+  occlusion: 1,
 };
-const emberLook: LineLook = { color: EMBER_A, halfWidth: 1.8, glow: 6, alpha: 0.8, occlusion: 0 };
+const emberLook: LineLook = { color: EMBER_A, halfWidth: 2, glow: 6, alpha: 0.95, occlusion: 0 };
 const pulseLook: LineLook = {
   color: CONDUIT_CORE,
   halfWidth: 1.6,
@@ -196,12 +188,11 @@ export function emitFurnaces(
     if (town) {
       emitTownSquare(frame, x, y, furnace.radius, getSettlement().level);
     }
-    const footing = town ? furnace.radius * DECK_SHARE * FOOTING.deck : undefined;
-    emitHearth(frame, x, y, furnace.radius, nowMs, emit, random, footing);
+    emitHearth(frame, x, y, furnace.radius, nowMs, emit, random);
   }
 }
 
-/** One lit hearth on a contact shadow of radius `footing`: delivery ring, pulsing intake, the stove model and its flames. */
+/** One lit hearth: delivery ring, pulsing intake, the stove model and its flames. */
 export function emitHearth(
   frame: SceneFrame,
   x: number,
@@ -209,12 +200,10 @@ export function emitHearth(
   radius: number,
   nowMs: number,
   emit: number,
-  random: FurnaceSceneRandom,
-  footing = radius * HEARTH_SHARE * FOOTING.hearth
+  random: FurnaceSceneRandom
 ): void {
   const flicker = 0.92 + 0.08 * Math.sin(frame.time * 9 + x * 0.01);
   pushFloorLight(frame, x, y, {
-    shadow: footing,
     color: HEARTH_LIGHT,
     reach: FLOOR_LIGHT.hearth.reach + radius * FLOOR_LIGHT.hearth.reachPerRadius,
     intensity: FLOOR_LIGHT.hearth.intensity * flicker,
@@ -297,8 +286,7 @@ function emitFlames(
         r: tongue.color[0],
         g: tongue.color[1],
         b: tongue.color[2],
-        // The tongues pile up at the grate: each alone is thin, so the pile stays gold, not white.
-        a: 0.5,
+        a: 0.9,
         kind: PARTICLE_KIND.fire,
         drag: 0,
         seed: random(),

@@ -935,8 +935,7 @@ test('A pilot who taps the rail control on and off as they shatter a rubble boul
   const [ux, uy] = [Math.cos(heading), -Math.sin(heading)];
   const size = 30;
   const drift = { x: 0.8, y: -2 };
-  // A little to one side, so the pilot scrapes along the pieces instead of parting them.
-  const abeam = -6;
+  const abeam = -0.1 * (hullRadiusForKit('scout') + size);
   const meeting = 171 / 2.4 + 20;
   const world = await testWorld({
     seed: TERRAIN.DEFAULT_SEED,

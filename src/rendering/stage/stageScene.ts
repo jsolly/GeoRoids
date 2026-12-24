@@ -859,6 +859,11 @@ const LAUNCH = {
   lead: 0.5,
   /** Seconds the fire takes to draw in, from the wall that threw the ship off its pad to its jets. */
   draw: 1.15,
+  /**
+   * What is left then burns on round the jets as a torn sheath this wide and this long, in hull
+   * radii, until it has gone at the second of these shares of the dive: they never thin to strings.
+   */
+  sheath: { radius: 0.13, long: 1.05, from: 0.36, gone: 0.64 },
   /** How hard the chase shakes at full thrust, in hull radii. */
   rumble: 0.017,
   chaseElevation: 0.42,
@@ -1614,6 +1619,9 @@ export class TitleStageScene {
         : 1 - 0.25 * smooth(since / LAUNCH.hold) - 0.75 * smooth((loose - 0.15) / LAUNCH.draw);
     /** What is left of the ignition's fire on the ship itself as it flies. */
     const fat = loose < 0 ? 1 : 1 - smooth(loose / LAUNCH.draw);
+    /** And of the sheath it leaves round the jets, to the far side of the cloud. */
+    const sheath =
+      1 - smooth((dive - LAUNCH.sheath.from) / (LAUNCH.sheath.gone - LAUNCH.sheath.from));
     const release = loose < 0 ? 0 : Math.exp(-loose / 0.1);
 
     const quiet = motion ? 1 - dark : 0;
@@ -1902,6 +1910,26 @@ export class TitleStageScene {
             : LOOKS.engine,
           intensity: 0.34 * glow * (chosen ? 1 + charge : 1),
         });
+        if (chosen && loose >= 0 && sheath > 0) {
+          // The ship takes its fire with it: the ignition's sheets, drawing in to a sheath round the jets,
+          // which burn through it.
+          const long =
+            pose.scale *
+            lerp(LAUNCH.sheath.long, 2.1, fat) *
+            (0.6 + 0.4 * sheath) *
+            (1 + 0.06 * Math.sin(seconds * 59 + index));
+          const wide = lerp(LAUNCH.sheath.radius, 0.4, fat ** 1.2);
+          wakeFires.push({
+            kind: 'blaze',
+            a: behind(lip * 0.4),
+            b: behind(lip + long),
+            radius: wide * pose.scale,
+            bell: Math.min(0.9, (width * 1.05) / (wide * pose.scale)),
+            heat: 0.95 * sheath,
+            seed: 1.7 + index * 0.83,
+            time: since,
+          });
+        }
         if (burn > 0) {
           (chosen ? wakeFires : fires).push({
             kind: 'plume',
@@ -1913,26 +1941,14 @@ export class TitleStageScene {
                   (1 - 0.3 * (chosen ? raw : 0)) *
                   (1 + 0.07 * Math.sin(seconds * 67 + index))
             ),
-            radius: width * (chosen ? 3.4 + 0.9 * fat : 2.1),
+            radius: width * (chosen ? 3.4 + 1.5 * sheath : 2.1),
             // Inside the ignition's own fire it only fills the bell, or the two add up to plain white.
-            heat: Math.min(1.35, 0.45 + 0.8 * burn) * (chosen ? 1 - 0.7 * fat : 1),
+            heat:
+              Math.min(1.35, 0.45 + 0.8 * burn) *
+              (chosen ? (1 - 0.7 * fat) * (1 - 0.3 * sheath) : 1),
             seed: PHASE[kit] + index * 0.37,
             time: seconds,
             raw: chosen ? raw : 0,
-          });
-        }
-        if (chosen && loose >= 0 && fat > 0.1) {
-          // The ship takes its fire with it: the ignition's sheets, drawing in to the jets.
-          const long = pose.scale * 2.1 * fat * (1 + 0.06 * Math.sin(seconds * 59 + index));
-          wakeFires.push({
-            kind: 'blaze',
-            a: behind(lip * 0.4),
-            b: behind(lip + long),
-            radius: (0.05 + 0.35 * fat ** 1.2) * pose.scale,
-            bell: Math.min(0.9, (width * 1.05) / ((0.05 + 0.35 * fat ** 1.2) * pose.scale)),
-            heat: 0.95,
-            seed: 1.7 + index * 0.83,
-            time: since,
           });
         }
         if (chosen && blaze > 0.02) {

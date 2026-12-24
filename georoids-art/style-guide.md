@@ -300,8 +300,9 @@ rings, rubble scatters.
   hull, crew included, bends and lights the lines just ahead of it, more the
   faster it flies, and pushes a bow wave through the ground in its callsign
   color that opens behind it, with a lit furrow between its arms, and lingers
-  just under a second: a soft pool at a crawl, an obvious lit wake at cruise,
-  one clear step brighter on a rail. Its engines' light trails it low over the
+  up to two seconds: a soft pool at a crawl, two lit ridges trailing the hull at cruise,
+  one clear step brighter on a rail. The ridges brighten the ground in its own colors;
+  only slopes and lines turn the callsign color. Its engines' light trails it low over the
   ground and rakes the slopes it passed, and a slipstream in its callsign color
   holds for about half a second. A hull flying free plucks
   every contour and hairline it crosses: the line flares in its callsign color

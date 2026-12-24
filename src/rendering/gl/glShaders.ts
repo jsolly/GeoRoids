@@ -348,12 +348,14 @@ ${ROCK_OUTLINE_GLSL}
 void main() {
   rockTurn(v_turn);
   float contact = ${glslFloat(ROCK_SHADOW.contact)} * (1.0 - smoothstep(${glslFloat(ROCK_SHADOW.core * ROCK_SHADOW.spread)}, ${glslFloat(ROCK_SHADOW.spread)}, length(v_local - v_cast * 0.3)));
-  // Only the ring its outline falls in needs the outline: inside it is dark, outside clear.
+  // Only the ring its outline falls in needs the outline: inside it is dark, outside clear, and
+  // under the rock itself nothing shows.
   vec2 at = v_local - v_cast;
   float from = length(at);
   float dark = from > ${glslFloat(1 + ROCK_SHADOW.soft)} ? 0.0 : 1.0;
-  if (dark > 0.0 && from > ${glslFloat(0.5 - ROCK_SHADOW.soft)}) {
-    dark = smoothstep(${glslFloat(-ROCK_SHADOW.soft)}, ${glslFloat(ROCK_SHADOW.soft)}, rockOutline(v_form, at));
+  bool hidden = v_alpha >= 1.0 && rockDepth(v_form, v_local) > 0.0;
+  if (dark > 0.0 && !hidden && rockDepth(v_form, at) < ${glslFloat(ROCK_SHADOW.soft)}) {
+    dark = smoothstep(${glslFloat(-ROCK_SHADOW.soft)}, ${glslFloat(ROCK_SHADOW.soft)}, rockOutline(v_form, at, ${glslFloat(ROCK_SHADOW.soft)}));
   }
   dark *= ${SHADING.shadowAlpha.toFixed(3)};
   outColor = vec4(0.0, 0.0, 0.0, (1.0 - (1.0 - contact) * (1.0 - dark)) * v_alpha);

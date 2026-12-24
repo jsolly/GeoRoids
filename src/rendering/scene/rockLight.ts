@@ -230,7 +230,7 @@ float g_wear;
 float g_heat;
 float g_along;
 float g_near;     // distance to the nearest edge
-vec4 g_beyond;    // and the plane past it
+vec4 g_beyond;    // and the side past it
 float g_joint;    // distance to the next nearest
 bool g_dim;       // the nearest edge does not burn
 float g_valley;   // distance to the nearest valley, ridge, burning seam and faint one
@@ -275,9 +275,10 @@ vec4 rockPixel(int form, vec2 p, float sizePx, int m, uint seed, float damage, f
   RockHit at = rockShape(form, p);
   float cover = clamp(at.rim * sizePx + 0.5, 0.0, 1.0);
   if (cover <= 0.0) { return vec4(0.0); }
-  bool bite = at.plane.w >= ${f(ROCK_BITE_TAG)};
-  bool matrix = !bite && at.plane.w >= ${f(ROCK_MATRIX_TAG)};
-  float tone = fract(at.plane.w);
+  float tag = rockTag(at.side);
+  bool bite = tag >= ${f(ROCK_BITE_TAG)};
+  bool matrix = !bite && tag >= ${f(ROCK_MATRIX_TAG)};
+  float tone = fract(tag);
   float r = min(length(p), 1.0);
   vec3 ident = ROCK_IDENTITY[m];
   vec3 hot = ROCK_VEIN_COLOR[m];
@@ -285,8 +286,8 @@ vec4 rockPixel(int form, vec2 p, float sizePx, int m, uint seed, float damage, f
   // This point of the rock, in body axes, and its face: the way out, along the grain and across it.
   vec3 eye = vec3(p, at.height);
   vec3 body = eye * g_turn;
-  vec3 out3 = normalize(vec3(-at.plane.xy, 1.0));
-  vec3 outward = out3 * g_turn;
+  vec3 outward = normalize(rockOut(at.side));
+  vec3 out3 = g_turn * outward;
   vec3 axis = rockRow(form, at.block).xyz;
   vec3 along3 = axis - outward * dot(axis, outward);
   if (dot(along3, along3) < 0.02) { along3 = cross(outward, vec3(outward.y, outward.z, outward.x) + 0.1); }
@@ -314,7 +315,7 @@ vec4 rockPixel(int form, vec2 p, float sizePx, int m, uint seed, float damage, f
   g_along = along;
   g_near = 1e6;
   g_joint = 1e6;
-  g_beyond = at.plane;
+  g_beyond = at.side;
   g_dim = false;
   g_valley = 1e6;
   g_ridge = 1e6;
@@ -334,7 +335,8 @@ vec4 rockPixel(int form, vec2 p, float sizePx, int m, uint seed, float damage, f
   // What lies past the nearest edge, of a face or of a chip on it: its normal and its tones.
   bool face = edgePx < chipPx;
   float nearest = min(edgePx, chipPx);
-  float pastTone = face ? fract(g_beyond.w) : tone;
+  float beyondTag = rockTag(g_beyond);
+  float pastTone = face ? fract(beyondTag) : tone;
   float pastChip = face ? chip.tone : chip.past.z;
   float fineEdge = 9.0;
   float fineTone = 0.5;
@@ -388,9 +390,9 @@ vec4 rockPixel(int form, vec2 p, float sizePx, int m, uint seed, float damage, f
   // Chips on a face seen nearly edge-on are squeezed under a pixel: their edges would only sparkle.
   float open = smoothstep(0.08, 0.3, out3.z);
   float beyondFace = face ? beyond : 0.0;
-  float torn = mix(float(bite), step(${f(ROCK_BITE_TAG)}, g_beyond.w), beyondFace);
-  float dark = mix(float(matrix), step(${f(ROCK_MATRIX_TAG)}, g_beyond.w) - step(${f(ROCK_BITE_TAG)}, g_beyond.w), beyondFace);
-  vec3 past = normalize(face ? normalize(vec3(-g_beyond.xy, 1.0)) + pits : out3 + pastLean + (nearest == fineEdge ? vec3(0.0) : fineLean) + pits);
+  float torn = mix(float(bite), step(${f(ROCK_BITE_TAG)}, beyondTag), beyondFace);
+  float dark = mix(float(matrix), step(${f(ROCK_MATRIX_TAG)}, beyondTag) - step(${f(ROCK_BITE_TAG)}, beyondTag), beyondFace);
+  vec3 past = normalize(face ? normalize(g_turn * rockOut(g_beyond)) + pits : out3 + pastLean + (nearest == fineEdge ? vec3(0.0) : fineLean) + pits);
   float shade = fract(tone + chip.tone * 0.62 + fineTone * 0.25);
   float pastShade = fract(pastTone + pastChip * 0.62 + pastFine * 0.25);
   vec3 c = mix(rockFace(n, shade, m), rockFace(past, pastShade, m), beyond);

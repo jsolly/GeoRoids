@@ -1,38 +1,63 @@
 {
-  "kind": "play",
+  "kind": "run",
   "jobs": [
     {
-      "id": "play",
-      "runner": "macos-15",
-      "minutes": 14
+      "id": "command-0of9",
+      "case": "0of9",
+      "runner": "ubuntu-24.04",
+      "minutes": 40
+    },
+    {
+      "id": "command-1of9",
+      "case": "1of9",
+      "runner": "ubuntu-24.04",
+      "minutes": 40
+    },
+    {
+      "id": "command-2of9",
+      "case": "2of9",
+      "runner": "ubuntu-24.04",
+      "minutes": 40
+    },
+    {
+      "id": "command-3of9",
+      "case": "3of9",
+      "runner": "ubuntu-24.04",
+      "minutes": 40
+    },
+    {
+      "id": "command-4of9",
+      "case": "4of9",
+      "runner": "ubuntu-24.04",
+      "minutes": 40
+    },
+    {
+      "id": "command-5of9",
+      "case": "5of9",
+      "runner": "ubuntu-24.04",
+      "minutes": 40
+    },
+    {
+      "id": "command-6of9",
+      "case": "6of9",
+      "runner": "ubuntu-24.04",
+      "minutes": 40
+    },
+    {
+      "id": "command-7of9",
+      "case": "7of9",
+      "runner": "ubuntu-24.04",
+      "minutes": 40
+    },
+    {
+      "id": "command-8of9",
+      "case": "8of9",
+      "runner": "ubuntu-24.04",
+      "minutes": 40
     }
   ],
-  "port": 4470,
-  "stackArgs": [
-    "--mode",
-    "dev"
-  ],
-  "command": "'node' '/home/user/wt-speed-terrain/.gauntlet/aaa-2-5d/harness/bounds.mjs' '--client-port' '4470' '--out' '/tmp/claude-0/s/855914813762/scratchpad/checks/b-ships' '--seconds' '120' '--profiles' 'phone,desktop'",
-  "askedAt": 1798141218468,
-  "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/checks/b",
-    "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/checks/b"
-    ],
-    "links": [
-      [
-        "/tmp/claude-0/s/855914813762/scratchpad/checks/ships",
-        "."
-      ],
-      [
-        "/home/user/wt-speed-terrain/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ]
-    ]
-  },
-  "target": "53faff2f27e87ccd13d5c94591c3370e37593743"
+  "collect": "results",
+  "command": "mkdir -p results; python3 zz-mut.py $REMOTE_CASE > results/m.txt 2>&1; tail -3 results/m.txt",
+  "askedAt": 1798141506332,
+  "target": "3275ea8db8c7ebaa0089813a98d4ae417b677bca with uncommitted edits"
 }

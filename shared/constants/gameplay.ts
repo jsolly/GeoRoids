@@ -33,7 +33,7 @@ export const SHIP = {
   MAX_VELOCITY: 2 * GAME.MOTION_SCALE * GAME.PLAYER_SPEED_SCALE,
   /**
    * Scout hull length in world units (hit radius 38). Ships are the hero objects: at flight zoom a
-   * Scout spans about 107 px of a 1440x900 screen (12% of its short side). The Hauler uses its kit size.
+   * Scout spans about 76 px of a 1440x900 screen (8% of its short side). The Hauler uses its kit size.
    */
   SIZE: 76,
 
@@ -70,8 +70,6 @@ export const LASER = {
   SPEED: 300 * GAME.MOTION_SCALE, // pixels per second
   /** World units a shot travels before it expires; the server enforces the same reach. */
   MAX_TRAVEL_DISTANCE: 800,
-  EXPLODE_DURATION: 0.1, // seconds
-  PREDICTION_TIMEOUT_MS: 2000, // Bound unacknowledged local shots during connection loss
   /** Projectile thickness for hits. Ship hull radii stay independent. */
   HIT_RADIUS: 4,
 } as const;

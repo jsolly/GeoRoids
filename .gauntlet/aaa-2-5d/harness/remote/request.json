@@ -2,32 +2,20 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-wide-mine-damage",
-      "case": "wide-mine-damage",
+      "id": "command-desktop-hud-haul",
+      "case": "desktop-hud-haul",
       "runner": "ubuntu-24.04-arm",
-      "minutes": 40
+      "minutes": 50
     },
     {
-      "id": "command-phone-mine",
-      "case": "phone-mine",
+      "id": "command-phone-hud-haul",
+      "case": "phone-hud-haul",
       "runner": "ubuntu-24.04-arm",
-      "minutes": 40
-    },
-    {
-      "id": "command-wide-smash",
-      "case": "wide-smash",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
-    },
-    {
-      "id": "command-phone-smash",
-      "case": "phone-smash",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
+      "minutes": 50
     }
   ],
   "collect": "sout",
   "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4",
-  "askedAt": 1798125415433,
-  "target": "28ff60289865d76d8479e0453832a985233b6a6a"
+  "askedAt": 1798125421449,
+  "target": "e8adc3f0fff35069e0dc13f73307034e9adb0f06"
 }

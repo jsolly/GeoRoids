@@ -31,11 +31,11 @@ import type { Ship } from '../../entities/ship/Ship';
 import { harpoonTetherStyle } from '../../entities/ship/shipRenderer';
 import { shouldDrawShipHull } from '../../entities/ship/shipUtils';
 import type { FallingMeteor } from '../../network/meteorField';
+import { worldFurnaces } from '../../network/worldExploration';
 import { currentTerrainFloor } from '../../physics/terrain/terrainSession';
 import type { CollisionThreat } from '../collisionCourse';
 import { visibleContourLayers } from '../contourRenderer';
 import { crewCallsigns } from '../crewCallsigns';
-import { BOLT_LENGTH, pushBolt } from './bolts';
 import { CONTOUR_LOCK_LOOK, dustStreak, FLOOR_LIGHT, floorReliefFor } from './floorLook';
 import { FloorCrossings, FloorStrikes, RAIL_BREAK_COLOR, RideSurge } from './floorSurge';
 import { emitFurnaces } from './furnaceScene';
@@ -87,7 +87,12 @@ interface SceneEvents {
   /** Ships that began exploding this frame, and whether one of them is the local ship. */
   explosions: number;
   localExploded: boolean;
+  /** The title launch set the pilot down this frame. */
+  landed: boolean;
 }
+
+/** The title launch's touchdown: dust off the floor, and how much harder every hearth burns, for how long. */
+const LANDING = { dust: 34, flare: 3, flareSeconds: 1.1, hearthReach: 900 } as const;
 
 const BOUNDARY_COLOR = hexToRgb('#FB923C');
 const CABLE_LOOK = {
@@ -122,6 +127,16 @@ const KNOCK_FULL_SPEED = 1.8;
 const KNOCK_LEAST = 0.2;
 /** Furnace flame particles per tongue per second. */
 const FLAME_RATE = 34;
+const LASER_TRAIL = 22;
+/** The white-hot leading part of a tracer: its share of the tail's length. */
+const TRACER_CORE = {
+  share: 0.6,
+  color: hexToRgb('#FFF7E6'),
+  halfWidth: LASER.HIT_RADIUS * 0.24,
+  glow: 2,
+  alpha: 1,
+  occlusion: 1,
+} as const;
 const BOUNDARY_SEGMENTS = 256;
 const COURT_COLOR = hexToRgb(WIRE_PALETTE.REMOTE);
 const COURT_FIELD = {
@@ -305,6 +320,9 @@ export class SceneBuilder {
   private readonly strikes = new FloorStrikes();
   /** Contours ringing where a hull flew across them. */
   private readonly crossings = new FloorCrossings();
+  /** The title launch was flying the pilot in last frame, and when (scene time) it set them down. */
+  private launching = false;
+  private landedAt = Number.NEGATIVE_INFINITY;
   /** Motion is off (the setting or the system's request): the floor glows but never moves. */
   private still = false;
   private readonly shipScene = new ShipScene();
@@ -316,6 +334,7 @@ export class SceneBuilder {
     burstKick: this.rockEffects.burstKick,
     explosions: 0,
     localExploded: false,
+    landed: false,
   };
 
   /**
@@ -407,6 +426,8 @@ export class SceneBuilder {
     this.ride = new RideSurge();
     this.partnerRides.clear();
     this.strikes.clear();
+    this.launching = false;
+    this.landedAt = Number.NEGATIVE_INFINITY;
     this.crossings.clear();
     this.shipScene.reset();
   }
@@ -423,6 +444,11 @@ export class SceneBuilder {
     this.floor(frame, local, inputs.contourFocus, inputs.dtMs);
     this.partnerLocks(frame, inputs);
     this.wakes(frame, inputs);
+    events.landed = this.launching && !inputs.launchingLocal && !this.still;
+    this.launching = inputs.launchingLocal;
+    if (events.landed) {
+      this.touchDown(frame, local);
+    }
     this.strikes.emit(frame, this.still);
     this.meteorScene.courses(frame, inputs.meteors, inputs.threats, local);
     this.bolts.length = 0;
@@ -431,14 +457,14 @@ export class SceneBuilder {
     }
     this.rockEffects.draw(frame, inputs.roids, this.bolts, inputs.nowMs, inputs.dtMs);
     this.court(frame);
-    this.flameCarry += (inputs.dtMs / 1000) * FLAME_RATE;
+    const greeting = Math.max(0, 1 - (frame.time - this.landedAt) / LANDING.flareSeconds);
+    this.flameCarry += (inputs.dtMs / 1000) * FLAME_RATE * (1 + LANDING.flare * greeting);
     const flames = Math.floor(this.flameCarry);
     this.flameCarry -= flames;
     emitFurnaces(frame, inputs.nowMs, flames, this.randomSource);
     emitTerrainSpiders(frame);
     this.loot(frame, inputs.loot, inputs.nowMs);
     this.pickups(frame, inputs.pickups);
-    frame.openCrewRoom();
     this.ships(frame, inputs);
     this.meteorScene.bodies(frame, inputs.meteors, inputs.dtMs);
     this.meteorScene.burst(frame);
@@ -923,7 +949,6 @@ export class SceneBuilder {
           ship,
           crew,
           color,
-          mark: crewCallsigns.markOf(player.id),
           cargo: player.cargo / cargoCapacity(ship.kitId),
         },
         inputs.dtMs,
@@ -983,8 +1008,8 @@ export class SceneBuilder {
   }
 
   private shots(frame: SceneFrame, players: readonly Player[]): void {
-    // A bolt wears the shooter's callsign color; one that can hurt ships after a bounce turns
-    // the danger color, whoever fired it. `look` is the flare it leaves where it lands.
+    // A tracer in the shooter's callsign color round a white-hot core; a bolt that can hurt
+    // ships after a bounce turns the danger color, whoever fired it.
     const look = {
       color: [0, 0, 0] as Rgb,
       halfWidth: LASER.HIT_RADIUS * 0.5,
@@ -996,7 +1021,7 @@ export class SceneBuilder {
       const own = crewCallsigns.rgbOf(player.id) ?? CREW_LOOK.teammate.identity;
       for (const laser of player.ship.lasers) {
         const { x, y } = laser.position;
-        if (!frame.isVisible(x, y, BOLT_LENGTH + 20) || this.rockEffects.hides(laser)) {
+        if (!frame.isVisible(x, y, LASER_TRAIL + 20) || this.rockEffects.hides(laser)) {
           continue;
         }
         const rgb = laserDamagesShips(laser.bounceCount) ? DANGER : own;
@@ -1015,15 +1040,25 @@ export class SceneBuilder {
           continue;
         }
         const speed = Math.hypot(laser.velocity.x, laser.velocity.y) || 1;
-        pushBolt(
+        const tail = LASER_TRAIL * (laser.energy ?? 1);
+        pushLine(
           frame,
-          player.ship.kitId,
+          'air',
+          x - (laser.velocity.x / speed) * tail,
+          y - (laser.velocity.y / speed) * tail,
           x,
           y,
-          laser.velocity.x / speed,
-          laser.velocity.y / speed,
-          laser.energy ?? 1,
-          rgb
+          look
+        );
+        const core = tail * TRACER_CORE.share;
+        pushLine(
+          frame,
+          'air',
+          x - (laser.velocity.x / speed) * core,
+          y - (laser.velocity.y / speed) * core,
+          x,
+          y,
+          TRACER_CORE
         );
       }
     }
@@ -1072,6 +1107,41 @@ export class SceneBuilder {
       }
     }
     this.pendingBreaks.length = 0;
+  }
+
+  /**
+   * The launch puts its ship down: a ring of light and swell runs out through the contours, dust
+   * rolls off the floor under the hull, and the hearths near it flare and ring back.
+   */
+  private touchDown(frame: SceneFrame, ship: Ship): void {
+    const { x, y } = ship.position;
+    this.landedAt = frame.time;
+    this.strikes.add('land', ship.position, ship.r, 1, CREW_LOOK.local.identity);
+    this.strikes.add('land', ship.position, ship.r, 0.45, CREW_LOOK.local.identity, 0.16);
+    for (const furnace of worldFurnaces.nearby(ship.position, LANDING.hearthReach)) {
+      if (worldFurnaces.isLit(furnace.id)) {
+        this.strikes.add('land', furnace.position, furnace.radius, 0.8, FIRE, 0.28);
+      }
+    }
+    for (let i = 0; i < LANDING.dust; i++) {
+      const angle = ((i + this.random() * 0.8) / LANDING.dust) * Math.PI * 2;
+      const speed = 110 + this.random() * 150;
+      const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
+      this.particle(
+        frame,
+        PARTICLE_KIND.smoke,
+        x + cos * ship.r * 0.9,
+        y + sin * ship.r * 0.9,
+        cos * speed,
+        sin * speed,
+        0.9 + this.random() * 0.7,
+        ship.r * 0.3,
+        ship.r * (1.1 + this.random() * 0.7),
+        RAIL_DUST,
+        0.34,
+        2.6
+      );
+    }
   }
 
   private explode(frame: SceneFrame, ship: Ship, identity: Readonly<Rgb>): void {

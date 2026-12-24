@@ -1,35 +1,69 @@
 {
-  "kind": "play",
+  "kind": "run",
   "jobs": [
     {
-      "id": "play",
-      "runner": "macos-15",
-      "minutes": 15
+      "id": "command-universe-map",
+      "case": "universe-map",
+      "runner": "ubuntu-24.04",
+      "minutes": 40
+    },
+    {
+      "id": "command-tools",
+      "case": "tools",
+      "runner": "ubuntu-24.04",
+      "minutes": 40
+    },
+    {
+      "id": "command-multiplayer",
+      "case": "multiplayer",
+      "runner": "ubuntu-24.04",
+      "minutes": 40
+    },
+    {
+      "id": "command-joining",
+      "case": "joining",
+      "runner": "ubuntu-24.04",
+      "minutes": 40
+    },
+    {
+      "id": "command-hangar",
+      "case": "hangar",
+      "runner": "ubuntu-24.04",
+      "minutes": 40
+    },
+    {
+      "id": "command-flight",
+      "case": "flight",
+      "runner": "ubuntu-24.04",
+      "minutes": 40
+    },
+    {
+      "id": "command-wiki",
+      "case": "wiki",
+      "runner": "ubuntu-24.04",
+      "minutes": 40
+    },
+    {
+      "id": "command-server-1",
+      "case": "server-1",
+      "runner": "ubuntu-24.04",
+      "minutes": 40
+    },
+    {
+      "id": "command-server-2",
+      "case": "server-2",
+      "runner": "ubuntu-24.04",
+      "minutes": 40
+    },
+    {
+      "id": "command-server-3",
+      "case": "server-3",
+      "runner": "ubuntu-24.04",
+      "minutes": 40
     }
   ],
-  "port": 4460,
-  "stackArgs": [],
-  "command": "'node' 'shipplay.mjs' 'desktop'",
-  "askedAt": 1798085468960,
-  "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/critic-p2r7/play",
-    "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/critic-p2r7/play"
-    ],
-    "links": [
-      [
-        "/home/user/wt-p2-ships",
-        "."
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ]
-    ]
-  },
-  "target": "e20738fe32d5a48665325d56a6723450e75c89cd"
+  "collect": "results",
+  "command": "mkdir -p results\nrun=\"npx vitest run --config config/testing/vitest.ts --reporter=default --reporter=json --outputFile.json=results/results.json\"\ncase $REMOTE_CASE in\n  server-*) export TEST_SUITE=server; $run --shard=${REMOTE_CASE#server-}/3 ;;\n  wiki) export TEST_SUITE=e2e; npm run build && $run tests/wiki ;;\n  *) export TEST_SUITE=e2e; npm run build && $run tests/game/$REMOTE_CASE.test.ts ;;\nesac",
+  "askedAt": 1798085489663,
+  "target": "937c78b8e06715c176df45b9a470a85c6f41198f"
 }

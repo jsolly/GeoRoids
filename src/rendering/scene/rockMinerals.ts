@@ -28,6 +28,8 @@ export const ROCK_MINERAL = {
   slag: 5,
 } as const;
 type RockMineralId = (typeof ROCK_MINERAL)[keyof typeof ROCK_MINERAL];
+/** A mineral a deposit can be made of. */
+export type DepositMineralId = Exclude<RockMineralId, typeof ROCK_MINERAL.slag>;
 
 interface RockSurface {
   identity: Rgb;
@@ -352,7 +354,7 @@ export const ROCK_SHADOW = {
   soft: 0.13,
 } as const;
 
-export function rockMineralId(material: AsteroidMaterial | undefined): RockMineralId {
+export function rockMineralId(material: AsteroidMaterial | undefined): DepositMineralId {
   return material ? ROCK_MINERAL[material] : ROCK_MINERAL.plain;
 }
 

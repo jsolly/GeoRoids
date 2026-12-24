@@ -292,7 +292,7 @@ function startTitleStage(
   const seconds = () => clock;
 
   /** The start screen's tag follows the partner's ship as the camera drifts. */
-  const placePartnerTag = ({ x, y, settled }: StageFrame['partner']) => {
+  const placePartnerTag = ({ x, y }: StageFrame['partner']) => {
     const screen = document.querySelector<HTMLElement>(`#${START_SCREEN_ID}`);
     // Inside the hero window, whatever the camera does: never over the logo or the ship bay.
     const inside = (at: number, from: number, size: number, before: number, after: number) =>
@@ -301,7 +301,6 @@ function startTitleStage(
     const top = inside(y, hero.y, hero.height, PARTNER_TAG.height, 0);
     screen?.style.setProperty('--partner-x', `${left.toFixed(1)}px`);
     screen?.style.setProperty('--partner-y', `${top.toFixed(1)}px`);
-    screen?.style.setProperty('--partner-shown', settled.toFixed(2));
   };
 
   const paint = () => {

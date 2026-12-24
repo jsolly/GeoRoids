@@ -167,7 +167,7 @@ const SURFACES: readonly RockSurface[] = [
     stretch: 0.8,
     burn: 0.05,
     bevel: 0.8,
-    fill: [0.46, 0.17, 0.03],
+    fill: [0.34, 0.14, 0.016],
     core: 0,
     pulse: 0,
     halo: 0.3,
@@ -175,11 +175,11 @@ const SURFACES: readonly RockSurface[] = [
   // rubble
   {
     identity: hexToRgb('#FDBA74'),
-    lit: [0.98, 0.38, 0.15],
+    lit: [0.98, 0.42, 0.16],
     deep: [0.07, 0.022, 0.01],
     litFrom: 0.28,
     litTo: 0.9,
-    veinColor: [1, 0.2, 0.025],
+    veinColor: [1, 0.36, 0.05],
     vein: 1.12,
     hairline: 0.1,
     veinShare: 0.3,
@@ -345,8 +345,6 @@ export const ROCK_LIGHT = {
  * `spread` times the outline, then gone at its edge; the rock's floor light
  * carries the wide soft shadow past it (`FLOOR_LIGHT.rock`). The cast shadow is
  * the outline set `reach` of the lift plus relief away from the key, feathered by `soft`.
- * A chip flies close over the floor and hides little light: under `smallTo` world units
- * a body's shadow thins, down to the share `small`, so debris never sits on a black disc.
  */
 export const ROCK_SHADOW = {
   spread: 1.16,
@@ -354,9 +352,6 @@ export const ROCK_SHADOW = {
   contact: 0.7,
   reach: 0.34,
   soft: 0.13,
-  small: 0.3,
-  smallFrom: 4,
-  smallTo: 26,
 } as const;
 
 export function rockMineralId(material: AsteroidMaterial | undefined): RockMineralId {
@@ -369,15 +364,6 @@ export function rockSurface(mineral: number): RockSurface {
     throw new Error(`No rock surface for mineral ${mineral}`);
   }
   return surface;
-}
-
-/** How dark the shadow of a body `size` world units in radius is; the shadow's vertex shader has the same rule. */
-export function rockShadowDepth(size: number): number {
-  const t = Math.min(
-    1,
-    Math.max(0, (size - ROCK_SHADOW.smallFrom) / (ROCK_SHADOW.smallTo - ROCK_SHADOW.smallFrom))
-  );
-  return ROCK_SHADOW.small + (1 - ROCK_SHADOW.small) * t * t * (3 - 2 * t);
 }
 
 /** Rim band width of a rock `sizePixels` device pixels in radius, in device pixels. */

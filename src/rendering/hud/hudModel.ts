@@ -150,9 +150,9 @@ export interface HudModel {
 }
 
 /** Below this share of the hull, the HUD calls the damage critical. */
-export const HULL_CRITICAL = 0.35;
+export const HULL_CRITICAL = 0.3;
 /** Below this share every hull gauge turns amber, and below `HULL_CRITICAL` red. */
-export const HULL_WORN = 0.55;
+const HULL_WORN = 0.55;
 
 /** A crewmate's hull: amber once it is worn. Red on the screen is always the pilot's own danger. */
 export function crewHullInk(ratio: number, sound: string = HUD_INK.health): string {
@@ -246,8 +246,7 @@ function readPilot(player: Player, roids: readonly Roid[]): HudPilot {
   };
 }
 
-/** The crew's build order: one goal of it on the HUD, all of it on the universe map. */
-export function readObjective(): HudObjective {
+function readObjective(): HudObjective {
   const settlement = getSettlement();
   const recipe = settlementRecipe(settlement.level);
   return {

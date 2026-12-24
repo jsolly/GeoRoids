@@ -2,32 +2,26 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-s-1",
-      "case": "s-1",
+      "id": "command-wide-fly-cruise",
+      "case": "wide-fly-cruise",
       "runner": "ubuntu-24.04-arm",
-      "minutes": 30
+      "minutes": 40
     },
     {
-      "id": "command-s-2",
-      "case": "s-2",
+      "id": "command-phone-fly-hauler",
+      "case": "phone-fly-hauler",
       "runner": "ubuntu-24.04-arm",
-      "minutes": 30
+      "minutes": 40
     },
     {
-      "id": "command-s-3",
-      "case": "s-3",
+      "id": "command-phone-carve-scout",
+      "case": "phone-carve-scout",
       "runner": "ubuntu-24.04-arm",
-      "minutes": 30
-    },
-    {
-      "id": "command-s-4",
-      "case": "s-4",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 30
+      "minutes": 40
     }
   ],
-  "collect": "results",
-  "command": "mkdir -p results; export TEST_SUITE=e2e; npm run build && npx vitest run --config config/testing/vitest.ts --reporter=default --reporter=json --outputFile.json=results/results.json --shard=${REMOTE_CASE#s-}/4",
-  "askedAt": 1798119659170,
-  "target": "b7596f34e091a783e10212d3ff9bb81f169f69ed"
+  "collect": "sout",
+  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4",
+  "askedAt": 1798119763761,
+  "target": "98c602e31e8d6ad31905613390cbc74e6a746b34"
 }

@@ -542,6 +542,7 @@
                         module.equipped && 'is-equipped',
                         ghost?.id === module.id && 'is-tried',
                         module.compare.length > 2 && 'is-long',
+                        module.compare.length > 3 && 'is-full',
                       ]}
                       data-hangar-card={module.id}
                       onpointerenter={(event) => pointAt(event, module)}
@@ -1192,7 +1193,7 @@
     min-height: 8rem;
     background: radial-gradient(70% 70% at 50% 55%, rgb(36 70 90 / 55%), transparent 75%);
   }
-  /* Four figures sit in two columns under the name, so three cards still fit the column. */
+  /* Three or four figures sit in two columns under the name, so three cards still fit the column. */
   .is-long .module-stats :global(.stat-bars) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0.4rem 0.8rem;
@@ -1537,6 +1538,10 @@
       grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 0.5rem 1rem;
     }
+    /* An odd count gives the hull the first row, so no row is left half empty. */
+    .systems :global(.stat:first-child:nth-last-child(odd)) {
+      grid-column: 1 / -1;
+    }
     .panel:not(.modules) :global(.stat) {
       grid-template-columns: minmax(0, 1fr) auto;
       align-items: baseline;
@@ -1571,17 +1576,19 @@
       gap: 0.35rem;
       padding: 0.4rem 0.45rem 0.5rem;
     }
-    .module-render,
-    .is-long .module-render {
+    .module-render {
       width: 100%;
       height: 5rem;
       min-height: 0;
     }
+    .is-long .module-render {
+      height: 3.4rem;
+    }
     /* Four figures stack in a third of a phone, so the picture and the bars give them the height. */
-    .is-long .module-stats :global(.track) {
+    .is-full .module-stats :global(.track) {
       display: none;
     }
-    .is-long .module-render {
+    .is-full .module-render {
       height: 2.6rem;
     }
     .module-card.is-long {

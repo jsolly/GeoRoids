@@ -41,7 +41,7 @@ import {
   type StageView,
 } from './hangarStage';
 import { programsLinked } from './hero/glProgram';
-import type { OcclusionGrid } from './hero/occlusion';
+import { type OcclusionGrid, workOutGrid } from './hero/occlusion';
 import { raiseBay, stageBay, stageTurntable } from './hero/stageSet';
 
 export const SLOT_LABEL: Readonly<Record<LoadoutSlot, string>> = {
@@ -107,7 +107,7 @@ function glStage(canvas: HTMLCanvasElement): GlStage | null {
 }
 
 /** How long one frame may go on fitting out the stage behind its closed doors. */
-const FIT_SLICE_MS = 6;
+const FIT_SLICE_MS = 8;
 /** Pieces a stage with nothing on the GPU yet puts there in one frame. */
 const FIRST_FIT_PIECES = 2;
 /** Side of the picture each piece is first drawn in: enough to put it on the GPU, and no more. */
@@ -449,6 +449,10 @@ export class HangarStageController {
     yield false;
     const model = modelOf(subject);
     yield true;
+    const shading = workOutGrid(model.parts);
+    while (!shading.next().done) {
+      yield true;
+    }
     // Both are kept once built, so `dress` finds them ready.
     turntableOf(subject);
     yield true;

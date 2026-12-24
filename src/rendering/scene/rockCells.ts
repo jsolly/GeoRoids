@@ -12,7 +12,8 @@
  * `SEAM_REACH` of its middle. A line that misses a convex block near a cell
  * leaves it through an outline edge in the same reach, so a block's listed
  * faces also tell every pixel past its outline that it is outside. Only a block
- * none of whose bare surface comes that near is left out whole.
+ * none of whose bare surface comes that near is left out whole. A bite is an
+ * open pit, not a closed block: a cell near any wall of one lists them all.
  */
 
 import {
@@ -397,18 +398,31 @@ function fill(body: RockBody, turn: Readonly<Turn>, holds: number): boolean {
   bitten.fill(0);
   depths.fill(Number.NEGATIVE_INFINITY);
   for (const part of all) {
-    needed.fill(part.bite ? 1 : 0);
     spans.fill(-1);
-    if (!part.bite) {
-      near.fill(0);
-      for (const { n, points } of part.bare) {
-        if (turned(turn, n[0], n[1], n[2])[2] > -swing) {
-          markNear(points, turn, reach, reach);
+    near.fill(0);
+    if (part.bite) {
+      // A pit has no far end to leave it by, so a cell lists all its walls or none: with one
+      // missing, a pixel beside the pit would read as inside it, a square hole in the rock.
+      for (const { points } of part.faces) {
+        markNear(points, turn, beside, beside);
+      }
+      for (let cell = 0; cell < CELLS; cell++) {
+        if (near[cell] === 1) {
+          bitten[cell] = 1;
+          if (!add(cell, part.header) || !part.faces.every(({ row }) => add(cell, row))) {
+            return false;
+          }
         }
       }
-      needed.set(near);
-      measureInside(part, turn);
+      continue;
     }
+    for (const { n, points } of part.bare) {
+      if (turned(turn, n[0], n[1], n[2])[2] > -swing) {
+        markNear(points, turn, reach, reach);
+      }
+    }
+    needed.set(near);
+    measureInside(part, turn);
     opened.fill(0);
     // The flattest face first: the walk bounds the outline by each pair of faces it passes, and
     // where a steep one came first it would hide the pair that cuts a corner off.
@@ -424,16 +438,8 @@ function fill(body: RockBody, turn: Readonly<Turn>, holds: number): boolean {
           continue;
         }
         // Deep inside its outline a block's far side bounds nothing, unless a bite cuts down to it.
-        if (
-          !part.bite &&
-          z < -swing &&
-          (spans[cell] as number) > reach &&
-          (bitten[cell] as number) === 0
-        ) {
+        if (z < -swing && (spans[cell] as number) > reach && bitten[cell] === 0) {
           continue;
-        }
-        if (part.bite) {
-          bitten[cell] = 1;
         }
         if (opened[cell] === 0) {
           opened[cell] = 1;
@@ -502,6 +508,22 @@ export function writeCells(body: RockBody, turn: Readonly<Turn>, out: Float32Arr
     texel += words / 4;
   }
   return holds;
+}
+
+/** The body rows a form texture row lists near view point (x, y), in order: the TypeScript twin of `ROCK_CELLS_GLSL`. */
+export function listedRows(texels: Readonly<Float32Array>, x: number, y: number): number[] {
+  const along = (at: number): number =>
+    Math.max(0, Math.min(GRID - 1, Math.floor((at + GRID_REACH) * (GRID / (2 * GRID_REACH)))));
+  const list = texels[MAX_PLANES * 4 + along(y) * GRID + along(x)] as number;
+  const rows: number[] = [];
+  for (let k = 0; k < LIST_ENTRIES; k++) {
+    const row = ((texels[list * 4 + Math.floor(k / 3)] as number) >>> (8 * (k % 3))) & 255;
+    if (row === END_MARK) {
+      break;
+    }
+    rows.push(row);
+  }
+  return rows;
 }
 
 /** How the shaders walk a list: entry by entry to the end mark. Expects `rockRow`. */

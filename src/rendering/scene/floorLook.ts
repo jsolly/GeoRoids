@@ -248,7 +248,7 @@ export const FLOOR_LIGHT = {
    * What the floor makes of the local pilot's teal, per channel: a deep blue. In its own color, or
    * warmed by the fire, that light turns the ground under a teal ship green and the ship sinks in.
    */
-  localCast: [0.5, 0.7, 1] as Rgb,
+  localCast: [0.32, 0.5, 1] as Rgb,
   /** The strength of the local ship's fire on the floor, as a share of a partner's. */
   localFire: 0.6,
   /**

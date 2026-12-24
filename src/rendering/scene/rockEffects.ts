@@ -301,7 +301,7 @@ export class RockEffects {
     vy: number;
     size: number;
     seed: number;
-    mineral: number;
+    mineral: RockMineralId;
     damage: number;
   }[] = [];
   private readonly contacts: {
@@ -547,7 +547,7 @@ export class RockEffects {
     x: number,
     y: number,
     radius: number,
-    mineral: number,
+    mineral: RockMineralId,
     look: { reach: number; reachPerRadius: number; intensity: number; lifeMs: number },
     strength: number
   ): void {
@@ -703,7 +703,7 @@ export class RockEffects {
     this.burstContacts(frame, roids);
   }
 
-  /** Damage opened a new bite in the rock: the chunk that sat there tumbles away in dust and sparks. */
+  /** Damage opened a new bite in the rock: the chunk that sat there tumbles away, in dust where the mineral has any. */
   private loseChunks(
     frame: SceneFrame,
     roid: Roid,
@@ -939,9 +939,9 @@ export class RockEffects {
     const bright = lifted(rockSurface(rock.mineral).veinColor, 0.25);
     const glow = lifted(saturated(identity), 0.2);
     const r = burstRadius(rock.size);
-    const look = BURST_LOOK[rock.mineral as RockMineralId];
+    const look = BURST_LOOK[rock.mineral];
     // First, so the sparks and embers burn over it.
-    this.dust(frame, rock, r * 1.1, Math.round(look.dust * Math.min(24, 13 + r / 8)), 1);
+    this.dust(frame, rock, r * 1.1, Math.min(24, 13 + r / 8), 1);
     this.gatherObstacles(rock, roids);
     const part = this.random() * Math.PI * 2;
     this.shards.shatter(rock, part, frame.time, this.lead, this.obstacles, frame.particles);
@@ -1253,7 +1253,10 @@ export class RockEffects {
     }
   }
 
-  /** Dust in the rock's own tint, spreading, curling and settling; it outlives the shards. */
+  /**
+   * Dust in the rock's own tint, spreading, curling and settling; it outlives the shards.
+   * The mineral decides how much of it there is: metal throws none.
+   */
   private dust(
     frame: SceneFrame,
     rock: ShatteredRock,
@@ -1263,7 +1266,8 @@ export class RockEffects {
   ): void {
     const tint = dustOf(rockSurface(rock.mineral), 0.85);
     const turn = this.random() * Math.PI * 2;
-    for (let i = 0; i < puffs; i++) {
+    const count = Math.round(puffs * BURST_LOOK[rock.mineral].dust);
+    for (let i = 0; i < count; i++) {
       // Spread round the rock in turn and out to its rim, so the cloud keeps gaps and billows.
       const angle = turn + (i + 0.7 * this.random()) * 2.4;
       const from = r * (0.3 + 0.7 * this.random());
@@ -1471,7 +1475,7 @@ export class RockEffects {
         );
       }
       for (const [i, side] of [1, -1, 1, -1].entries()) {
-        const mineral = pair[i >> 1] as number;
+        const mineral = pair[i >> 1] as RockMineralId;
         // Chips squeezed out of the joint both ways.
         this.shards.chip(
           {

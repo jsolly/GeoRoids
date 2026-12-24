@@ -51,7 +51,7 @@ it too.
   not.
 - **Rocks.** A rock is solid and rolls, and its farthest point is exactly `size`
   at some turn. At every turn a fresh rock's drawn outline aims for `0.7 × size`
-  or more in every direction, except in a cleft too narrow to shoot into and
+  or more in every direction (`0.62` for the long minerals, ice and crystal), except in a cleft too narrow to shoot into and
   between two points of a crystal, and never passes `size`. Bolts and tools stop
   at the `size` circle, the same circle a ram uses. Only damage cuts deeper, and
   only inward. A mirror rock is the one exception: its flat faces throw bolts

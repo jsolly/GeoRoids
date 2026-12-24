@@ -9,7 +9,7 @@
  *
  * Every body is cut once from its seed and fitted (`fitted`): its farthest
  * point is exactly 1, the hit size, and at every angle it can roll to its
- * outline stays above `ROCK_OUTLINE_FLOOR`, but for clefts too narrow to shoot
+ * outline stays above `OUTLINE_FLOOR`, but for clefts too narrow to shoot
  * through.
  */
 
@@ -33,8 +33,8 @@ export const BITE_HEADER = 2000;
 export const ROCK_MATRIX_TAG = 1;
 /** Broken faces, of a bite or a snapped crystal, add this. */
 export const ROCK_BITE_TAG = 2;
-/** The nearest an intact outline comes to its centre: the canon's band. */
-const ROCK_OUTLINE_FLOOR = 0.7;
+/** The nearest an intact outline comes to its centre, the canon's band: long rocks (ice, crystal) go slimmer. */
+const OUTLINE_FLOOR = { stout: 0.7, long: 0.62 };
 /** A cleft may cut deeper than the floor when it is narrower than this either way (radians). */
 const CLEFT_REACH = 0.3;
 const TAU = Math.PI * 2;
@@ -177,10 +177,14 @@ export function rockTurn(rock: TurningRock): Turn {
 
 class BodyCutter {
   readonly blocks: Block[] = [];
-  /** Its points reach the hit size: chopped only at the very tip. */
+  /** Its points reach the hit size, chopped only at the very tip, and it may be slimmer. */
   long = false;
 
   constructor(readonly random: Random) {}
+
+  get floor(): number {
+    return this.long ? OUTLINE_FLOOR.long : OUTLINE_FLOOR.stout;
+  }
 
   between(low: number, high: number): number {
     return low + (high - low) * this.random();
@@ -344,6 +348,9 @@ class BodyCutter {
   }
 }
 
+/** An ice slab's breadth and thickness, against its length. */
+const SLIM = 0.84;
+
 /** Ice: long slabs cleaved along one grain, stepped, slipped, sheared at the ends and split. */
 function cutIce(cut: BodyCutter): void {
   cut.long = true;
@@ -355,7 +362,7 @@ function cutIce(cut: BodyCutter): void {
     [1, -1].map((up) =>
       cut.face(
         mix3(broad, side * cut.between(0.7, 1.1), stack, up, long, 0),
-        cut.between(0.72, 0.79)
+        cut.between(0.62, 0.69)
       )
     )
   );
@@ -368,8 +375,16 @@ function cutIce(cut: BodyCutter): void {
     { end: -1, side: hand, tilt: cut.between(0.15, 0.45), d: cut.between(0.86, 0.94) },
   ];
   const slab = (from: number, to: number, slipLong: number, low: number, high: number): Block => {
-    const at = mix3(stack, (from + to) / 2, long, slipLong, broad, (low + high) / 2);
-    const block = cut.box(at, frame, [1.4, (high - low) / 2, (to - from) / 2], 0.03);
+    const at = mix3(
+      stack,
+      (SLIM * (from + to)) / 2,
+      long,
+      slipLong,
+      broad,
+      (SLIM * (low + high)) / 2
+    );
+    const half: Vec3 = [1.4, (SLIM * (high - low)) / 2, (SLIM * (to - from)) / 2];
+    const block = cut.box(at, frame, half, 0.03);
     // The long faces first and last run free: the shears close the ends.
     block.faces.splice(0, 2);
     for (const { end, side, tilt, d } of bevels) {
@@ -411,7 +426,7 @@ function cutIce(cut: BodyCutter): void {
     cut.box(
       mix3(lean, 0.42, long, 0.08, broad, 0),
       [unit(cross(across, lean)), across, lean],
-      [0.74, 0.4, 0.4],
+      [0.78, 0.36, 0.34],
       0.08
     );
   } else if (family === 3) {
@@ -429,7 +444,7 @@ function cutIce(cut: BodyCutter): void {
     const askew = cut.between(1.1, 1.4) * hand;
     const over = unit(mix3(stack, Math.cos(askew), broad, Math.sin(askew), long, 0.12));
     const flat = unit(cross(over, long));
-    cut.box([0, 0, 0], [unit(cross(flat, over)), flat, over], [0.66, 0.78, 0.34], 0.06);
+    cut.box([0, 0, 0], [unit(cross(flat, over)), flat, over], [0.54, 0.8, 0.3], 0.06);
   }
 }
 
@@ -586,13 +601,14 @@ function cutCrystal(cut: BodyCutter): void {
       grow(mix3(b, Math.cos(angle + 1), c, Math.sin(angle + 1), a, slip * 3), 0.8, 0.25);
     }
   } else if (family === 2) {
-    // One great spar, small ones splayed round one end of it.
-    cut.spar([0, 0, 0], a, 1, 0.62, 0.52);
+    // One great spar with a collar of points standing out of its waist, to one end of it.
+    cut.spar([0, 0, 0], a, 1, 0.46, 0.38);
     const turn = cut.random() * TAU;
-    for (let i = 0; i < 5; i++) {
-      const angle = turn + (i / 5) * TAU + cut.between(-0.25, 0.25);
-      const up = cut.between(0.3, 1.1);
-      grow(mix3(b, Math.cos(angle), c, Math.sin(angle), a, up), cut.between(0.86, 0.98), 0.24);
+    for (let i = 0; i < 6; i++) {
+      const angle = turn + (i / 6) * TAU + cut.between(-0.2, 0.2);
+      const up = i % 2 ? cut.between(-0.1, 0.25) : cut.between(0.5, 0.95);
+      const reach = i % 2 ? cut.between(0.84, 0.94) : cut.between(0.9, 0.98);
+      grow(mix3(b, Math.cos(angle), c, Math.sin(angle), a, up), reach, 0.27);
     }
   } else if (family === 3) {
     // A geode: a cracked half shell of dark stone, points bursting out of its open side.
@@ -738,8 +754,8 @@ const AZIMUTHS = 72;
 /** Poses the fit looks at: a full roll about the spin axis. */
 const ROLLS = 24;
 const FIT_PASSES = 7;
-/** Fitted a little above the floor, so a pose between two rolls stays inside the band too. */
-const FIT_FLOOR = ROCK_OUTLINE_FLOOR + 0.012;
+/** Fitted this much above the floor, so a pose between two rolls stays inside the band too. */
+const FIT_MARGIN = 0.012;
 /** No cleft goes deeper than this. */
 const CLEFT_FLOOR = 0.5;
 /** One view's outline: every part's, the farthest. */
@@ -824,6 +840,7 @@ function fitted(cut: BodyCutter, lean: Readonly<Turn>): { parts: BodyFace[][]; n
     turnBoth(lean, turnAbout([0, 0, 1], (roll / ROLLS) * TAU))
   );
   const outlines = parts.map((sides) => rollOutline(sides, poses));
+  const floor = cut.floor + FIT_MARGIN;
   let near = 0;
   for (let pass = 0; pass < FIT_PASSES; pass++) {
     near = 1;
@@ -836,7 +853,7 @@ function fitted(cut: BodyCutter, lean: Readonly<Turn>): { parts: BodyFace[][]; n
         }
         profile[k] = reach;
       }
-      let worst = FIT_FLOOR;
+      let worst = floor;
       let at = -1;
       for (let k = 0; k < AZIMUTHS; k++) {
         const reach = closedAt(k);
@@ -849,7 +866,7 @@ function fitted(cut: BodyCutter, lean: Readonly<Turn>): { parts: BodyFace[][]; n
       if (at >= 0) {
         // Push out whichever block has least to give there, until it reaches the floor.
         const angle = (at / AZIMUTHS) * TAU;
-        const goal = FIT_FLOOR + 0.004;
+        const goal = floor + 0.004;
         const v = unturned(q, Math.cos(angle) * goal, Math.sin(angle) * goal, 0);
         grown.add(raise(cut.blocks, v));
       }
@@ -908,10 +925,12 @@ export function cutRock(seed: number, mineral: number): RockCut {
   const lean = rockLean(seed);
   let best: RockCut | null = null;
   let bestNear = 0;
-  for (let attempt = 0; attempt < CUT_ATTEMPTS && bestNear < ROCK_OUTLINE_FLOOR; attempt++) {
+  let floor = 1;
+  for (let attempt = 0; attempt < CUT_ATTEMPTS && bestNear < floor; attempt++) {
     let salt = attempt * 1009;
     const cut = new BodyCutter(() => rockHash(seed, salt++));
     shape(cut);
+    floor = cut.floor;
     const { parts, near } = fitted(cut, lean);
     // One with no rows left for damage would not fit the texture once hurt.
     const count = parts.reduce((sum, sides) => sum + 1 + sides.length, 0);

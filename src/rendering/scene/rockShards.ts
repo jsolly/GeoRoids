@@ -12,7 +12,7 @@
 import { PARTICLE_KIND, type ParticleRing, particlePositionAt } from './particles';
 import { rollTurn } from './rockBodies';
 import { ROCK_SHARD_VARIANTS, rockForms } from './rockForms';
-import { ROCK_MINERAL, rockSurface } from './rockMinerals';
+import { ROCK_MINERAL, type RockMineralId, rockSurface } from './rockMinerals';
 import { pushRock, type SceneFrame } from './sceneFrame';
 
 /** How a break throws its shards and how they live. */
@@ -74,7 +74,7 @@ interface ShardThrow {
   stray: number;
 }
 const COARSE: ShardThrow = { chunks: 3, chunk: [0.36, 0.5], kick: 0.85, heat: 0.5, stray: 0.8 };
-const SHARD_THROW: Readonly<Record<number, ShardThrow>> = {
+const SHARD_THROW: Readonly<Record<RockMineralId, ShardThrow>> = {
   [ROCK_MINERAL.plain]: COARSE,
   // Two halves, straight off the plane it split along.
   [ROCK_MINERAL.ice]: { chunks: 2, chunk: [0.5, 0.58], kick: 1, heat: 0.45, stray: 0.2 },
@@ -122,7 +122,7 @@ export interface ShatteredRock {
   spin: number;
   angle: number;
   size: number;
-  mineral: number;
+  mineral: RockMineralId;
   seed: number;
 }
 
@@ -165,7 +165,7 @@ export class RockShards {
       ROCK_SHARD.max,
       ROCK_SHARD.min + Math.floor(rock.size / ROCK_SHARD.perCount)
     );
-    const way = SHARD_THROW[rock.mineral] ?? COARSE;
+    const way = SHARD_THROW[rock.mineral];
     const mediumUntil = way.chunks + Math.round((count - way.chunks) * ROCK_SHARD.mediumShare);
     for (let i = 0; i < count; i++) {
       const range =
@@ -309,7 +309,7 @@ export class RockShards {
   /** A big chunk's last moment: it falls to crumbs in a puff of its own dust. */
   private crumble(o: number, x: number, y: number, frame: SceneFrame): void {
     const d = this.rows;
-    const mineral = d[o + 9] as number;
+    const mineral = d[o + 9] as RockMineralId;
     const size = d[o + 8] as number;
     const tint = rockSurface(mineral).identity;
     const from: ShatteredRock = {
@@ -467,7 +467,7 @@ export class RockShards {
         ROCK_SHARD.drag,
         age
       );
-      const mineral = d[o + 9] as number;
+      const mineral = d[o + 9] as RockMineralId;
       const hot = d[o + 12] as number;
       const heat = hot > 0 ? Math.max(0, 1 - (age + flown) / ROCK_SHARD.hotSeconds) ** 2 * hot : 0;
       pushRock(frame, x, y, size, rollTurn(d[o + 10] as number, angle), {

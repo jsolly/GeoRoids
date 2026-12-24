@@ -1161,8 +1161,8 @@ export class RockEffects {
           0.13,
           thin,
           thin * 0.3,
-          WHITE_HOT,
-          0.6,
+          lifted(surface.veinColor, 0.5),
+          0.5,
           0,
           0
         );

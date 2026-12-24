@@ -16,8 +16,7 @@ const PICTURE = { width: 400, height: 236 } as const;
 
 /** `kit` with `loadout` mounted, in three-quarter view, as an image URL; null without a 2D canvas. */
 export function shipPortrait(kit: ShipKitId, loadout: ShipLoadout): string | null {
-  // Kept off the GPU: read back from there, the picture would wait behind every frame of the stage.
-  const context = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+  const context = document.createElement('canvas').getContext('2d');
   if (!context) {
     return null;
   }
@@ -27,7 +26,7 @@ export function shipPortrait(kit: ShipKitId, loadout: ShipLoadout): string | nul
   stage.setModel(model, 0);
   const renderer = new CanvasHangarRenderer(context, HANGAR_LOOK);
   renderer.setParts(model.parts, model.whole);
-  renderer.still(stage.frame(0, PICTURE.width, PICTURE.height), 2);
+  renderer.still(stage.frame(0, PICTURE.width, PICTURE.height), 1, 2);
   const url = context.canvas.toDataURL('image/png');
   context.canvas.width = 0;
   return url;

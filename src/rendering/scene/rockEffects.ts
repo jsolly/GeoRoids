@@ -326,26 +326,6 @@ function dustOf(surface: Readonly<{ identity: Rgb; veinColor: Rgb }>, share: num
   return mixed(SMOKE, own, share);
 }
 
-/** How long one covered frame may spend cutting the rocks the launch lands among. */
-const CUT_AHEAD_MS = 4;
-
-/** Cut the rocks within `reach` of `center`, a few a frame; true once each of them is ready to draw. */
-export function cutRocksAhead(
-  roids: readonly Roid[],
-  center: Readonly<Position>,
-  reach: number
-): boolean {
-  const near = roids.filter(
-    (roid) =>
-      !isMirrorRock(roid) &&
-      Math.hypot(roid.position.x - center.x, roid.position.y - center.y) < reach + roid.r
-  );
-  return rockForms.cutUntil(
-    near.map((roid) => ({ seed: hashId(roid.id), mineral: rockMineralId(roid.material) })),
-    performance.now() + CUT_AHEAD_MS
-  );
-}
-
 /** The color a broken rock's fire burns in. */
 function fireOf(mineral: RockMineralId): Rgb {
   if (mineral === ROCK_MINERAL.metal) {

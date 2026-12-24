@@ -1,33 +1,35 @@
 {
-  "kind": "run",
+  "kind": "play",
   "jobs": [
     {
-      "id": "command-1",
-      "case": "1",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
-    },
-    {
-      "id": "command-2",
-      "case": "2",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
-    },
-    {
-      "id": "command-3",
-      "case": "3",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
-    },
-    {
-      "id": "command-4",
-      "case": "4",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
+      "id": "play",
+      "runner": "macos-15",
+      "minutes": 15
     }
   ],
-  "collect": "results",
-  "command": "mkdir -p results; export TEST_SUITE=e2e; npm run build && npx vitest run --config config/testing/vitest.ts --reporter=default --reporter=json --outputFile.json=results/results.json --shard=$REMOTE_CASE/4",
-  "askedAt": 1798155747437,
-  "target": "a75c14c14d03cf0d41d22fcfcc32506e5e0dca3b"
+  "port": 4470,
+  "stackArgs": [],
+  "command": "'node' 'play.mjs' 'desktop'",
+  "askedAt": 1798155964563,
+  "scratch": {
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/critic-rocks-r9/play",
+    "folders": [
+      "/tmp/claude-0/s/855914813762/scratchpad/critic-rocks-r9/play"
+    ],
+    "links": [
+      [
+        "/home/user/wt-p3-rocks",
+        "."
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ]
+    ]
+  },
+  "target": "8be5b3cece60e7b68d21da3be94f370298435a4a"
 }

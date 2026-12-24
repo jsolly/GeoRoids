@@ -22,12 +22,7 @@ import { FLOOR_SURGE, FLOOR_SURGE_GROUND_GLSL, FLOOR_SURGE_INK_GLSL } from '../s
 import { HEADLIGHT, HEADLIGHT_GLSL, HEADLIGHT_HALF_WIDTH } from '../scene/headlights';
 import { MESH_MATERIAL } from '../scene/meshGeometry';
 import { PLACEMENT_GLSL } from '../scene/meshPlacement';
-import {
-  GLINT_WINK_GLSL,
-  PARTICLE_KIND,
-  PARTICLE_MOTION_GLSL,
-  SPARK_STRETCH,
-} from '../scene/particles';
+import { GLINT_WINK_GLSL, PARTICLE_KIND, PARTICLE_MOTION_GLSL } from '../scene/particles';
 import { PUFF_ACROSS, PUFF_DOWN, PUFF_GLSL, PUFF_SIZE } from '../scene/puffs';
 import { ROCK_HASH_GLSL } from '../scene/rockBodies';
 import { ROCK_CRACK_GLSL } from '../scene/rockCracks';
@@ -36,6 +31,8 @@ import { ROCK_FACE_GLSL, ROCK_PIXEL_GLSL } from '../scene/rockLight';
 import { ROCK_MINERAL_GLSL, ROCK_SHADOW } from '../scene/rockMinerals';
 import { RIBBON_LOOK, SURGE_EDGE } from '../scene/sceneFrame';
 import {
+  BEACON_GLSL,
+  CARGO_GLSL,
   FACET_HASH_GLSL,
   glslFloat,
   glslVec3,
@@ -249,43 +246,70 @@ void main() {
   outColor = headlight(v_local, v_b.x, v_b.yz, vec2(v_b.w, v_c.x), v_c.yz);
 }`;
 
-/** Vertex-pulled static meshes: every model in one instanced draw. */
-export const MESH_VERTEX = `${HEADER}${VIEW}
-uniform highp sampler2D u_atlas;
-layout(location = 0) in vec4 i_a; // x, y, scale, angle
-layout(location = 1) in vec4 i_b; // base, count, lift, draw height
-layout(location = 2) in vec4 i_c; // identity rgb, gloss
-layout(location = 3) in vec4 i_d; // albedo, flash, glow, alpha
+const MESH_VERTEX_BODY = `
 uniform float u_shadow;
 uniform vec2 u_shadowDir;
+uniform float u_time;     // effects-clock seconds, for the beacon strobe
 out vec3 v_normal;
+flat out float v_glowOnly;
+flat out vec3 v_strobe;
 flat out float v_material;
 flat out float v_jitter;
 out float v_edge;
 flat out vec4 v_identity; // rgb, gloss
 flat out vec4 v_look;     // albedo, flash, glow, alpha
+flat out float v_rim;
 out vec2 v_world;
 ${PLACEMENT_GLSL}
+${BEACON_GLSL}`;
+
+/** Vertex-pulled static meshes: every model in one instanced draw. */
+export const MESH_VERTEX = `${HEADER}${VIEW}
+uniform highp sampler2D u_atlas;
+layout(location = 0) in vec4 i_a; // x, y, scale, angle
+layout(location = 1) in vec4 i_b; // base, count, bank, lift
+layout(location = 2) in vec4 i_c; // identity rgb, gloss
+layout(location = 3) in vec4 i_d; // albedo, flash, glow, alpha
+layout(location = 4) in vec4 i_e; // depth bias, assembly spread, rim strength, hero
+layout(location = 5) in vec4 i_f; // cargo fill, cargo lamp, muzzle light, unused
+flat out vec2 v_cargo;
+uniform float u_heroes; // 1: drawing only hero hulls' light; 0: everything else
+${MESH_VERTEX_BODY}
 vec4 atlasTexel(int texel) {
   return texelFetch(u_atlas, ivec2(texel % ${ATLAS_WIDTH}, texel / ${ATLAS_WIDTH}), 0);
 }
 void main() {
-  if (float(gl_VertexID) >= i_b.y) { ${OFFSCREEN} }
-  int texel = (int(i_b.x) + gl_VertexID) * 2;
+  int vertexId = gl_VertexID;
+  if (float(vertexId) >= i_b.y || (i_e.w > 0.5) != (u_heroes > 0.5)) { ${OFFSCREEN} }
+  int texel = (int(i_b.x) + vertexId) * 2;
   vec4 t0 = atlasTexel(texel);
   vec4 t1 = atlasTexel(texel + 1);
-  v_normal = turnVertex(t1.xyz, i_a.w);
+  vec3 local = t0.xyz;
+  if (i_e.y > 0.0) {
+    // A deploying hull: the facet starts out along its centroid direction ('centroid' is a GLSL keyword).
+    int first = (int(i_b.x) + vertexId - vertexId % 3) * 2;
+    vec2 middle = atlasTexel(first).xy + atlasTexel(first + 2).xy + atlasTexel(first + 4).xy;
+    float reach = length(middle);
+    local = assembleVertex(local, reach > 1e-4 ? middle / reach : vec2(0.0), i_e.y);
+  }
+  vec3 p = bankVertex(local, i_b.z, i_a.w);
+  v_normal = orientNormal(t1.xyz, i_b.z, i_a.w);
   v_material = floor(t1.w + 0.001);
   v_jitter = t1.w - v_material;
   v_edge = t0.w;
   v_identity = i_c;
   v_look = i_d;
-  vec2 world = placeVertex(i_a.xy, turnVertex(t0.xyz, i_a.w).xy, i_a.z);
-  float height = (i_b.z + t0.z) * i_a.z + i_b.w;
+  v_cargo = i_f.xy;
+  v_rim = i_e.z;
+  // A hero hull is drawn whole in its own tile (heroHulls.ts); the scene keeps only its light for the bloom.
+  v_glowOnly = i_e.w > 0.5 ? 1.0 : 0.0;
+  v_strobe = beaconLight(u_time, local);
+  vec2 world = placeVertex(i_a.xy, p.xy, i_a.z);
+  float height = (i_b.w + p.z) * i_a.z + i_e.x;
   if (u_shadow > 0.5) {
     // Only bodies cast the shadow; mounted parts would darken it twice.
-    if (v_material != ${MESH_MATERIAL.body}.0) { ${OFFSCREEN} }
-    world += u_shadowDir * (i_b.z + t0.z) * i_a.z;
+    if (v_material != ${MESH_MATERIAL.body}.0 && v_material != ${MESH_MATERIAL.paint}.0) { ${OFFSCREEN} }
+    world += u_shadowDir * (i_b.w + t0.z) * i_a.z;
     height = 0.0;
   }
   v_world = world;
@@ -435,17 +459,22 @@ void main() {
 
 export const MESH_FRAGMENT = `${HEADER}
 in vec3 v_normal;
+flat in float v_glowOnly;
+flat in vec3 v_strobe;
 flat in float v_material;
 flat in float v_jitter;
 in float v_edge;
 flat in vec4 v_identity;
 flat in vec4 v_look;
+flat in float v_rim;
 in vec2 v_world;
+flat in vec2 v_cargo;
 uniform float u_shadow;
 out vec4 outColor;
 ${SHADING_GLSL}
 ${MATERIAL_GLSL}
 ${BURST_LIGHT_GLSL}
+${CARGO_GLSL}
 void main() {
   if (u_shadow > 0.5) {
     float soft = 1.0 - v_edge * v_edge;
@@ -457,7 +486,17 @@ void main() {
   vec3 emissive;
   resolveSurface(v_material, v_jitter, v_identity.rgb, v_look.x, v_identity.a, v_look.z,
                  base, gloss, emissive);
-  vec3 color = shadeFacet(normalize(v_normal), base, gloss, v_edge, v_look.y, emissive);
+  if (v_material == ${MESH_MATERIAL.beacon}.0) {
+    emissive *= v_strobe;
+  } else if (v_material == ${MESH_MATERIAL.cargo}.0) {
+    fillCargoCell(v_jitter, v_cargo.x, v_cargo.y, base, gloss, emissive);
+  }
+  if (v_glowOnly > 0.5) {
+    outColor = vec4(emissive * v_look.w, 0.0);
+    return;
+  }
+  vec3 color = shadeFacet(normalize(v_normal), base, gloss, v_edge, v_identity.rgb, v_rim,
+                          v_look.y, emissive, 0.0);
   color += burstLight(v_world, normalize(v_normal), 0.0) * (base + 0.12);
   outColor = vec4(color * v_look.w, v_look.w);
 }`;
@@ -503,23 +542,15 @@ void main() {
   // Both fall to nothing at the ribbon's edge, so its triangles never show an outline.
   float haze = exp(-across * ${glslFloat(RIBBON_LOOK.hazeFalloff)}) * (1.0 - across);
   float narrow = mix(${glslFloat(RIBBON_LOOK.coreFalloff)}, ${glslFloat(RIBBON_LOOK.hotFalloff)}, clamp(v_heat, 0.0, 1.0));
-  // A hot jet has a body with an edge to it, not a blur: the core is solid out to that edge, which
-  // draws in as the heat falls, so the standing shocks in it are diamonds and never round puffs.
-  float body = 1.0 - smoothstep(${glslFloat(RIBBON_LOOK.bodyFrom)}, ${glslFloat(RIBBON_LOOK.bodyTo)}, across / max(v_heat * v_heat, 0.02));
-  float core = mix(exp(-across * narrow) * (1.0 - across), body, clamp(v_heat * 1.4, 0.0, 1.0)) * v_heat;
-  haze *= 1.0 - ${glslFloat(RIBBON_LOOK.hotHazeLost)} * clamp(v_heat, 0.0, 1.0);
+  float core = exp(-across * narrow) * (1.0 - across) * v_heat;
   if (v_gas.y > 0.0) {
-    // Torn along the stream, not across it: long curls, and finer threads folded into them.
-    float fold = billow(vec2(v_gas.x * 1.3, v_across * 2.2 + 31.0)) - 0.5;
-    float gas = billow(vec2(v_gas.x * 0.8 + fold, (v_across + fold * 0.9) * 3.4 + 17.0)) * 0.62
-              + billow(vec2(v_gas.x * 2.4 - fold, (v_across + fold * 0.5) * 8.0 + 5.0)) * 0.38;
-    haze *= mix(1.0, mix(${glslFloat(RIBBON_LOOK.billowFloor)}, ${glslFloat(RIBBON_LOOK.billowGain)}, smoothstep(0.32, 0.62, gas)), v_gas.y);
-    // The edge frays: thin gas falls away from the rim inward.
-    haze *= mix(1.0, smoothstep(0.0, 0.3, gas * 1.5 - across), v_gas.y);
+    vec2 p = vec2(v_gas.x, v_across * 1.4 + 31.0);
+    float gas = billow(p) * 0.65 + billow(p * 2.3 + 7.0) * 0.35;
+    haze *= mix(1.0, smoothstep(0.28, 0.68, gas) * ${glslFloat(RIBBON_LOOK.billowGain)}, v_gas.y);
     core *= mix(1.0, 0.45 + 1.1 * gas, v_gas.y);
   }
   vec3 hue = v_color.rgb / max(max(v_color.r, max(v_color.g, v_color.b)), 1e-3);
-  vec3 hot = mix(hue, ${glslVec3(RIBBON_LOOK.core)}, smoothstep(${glslFloat(RIBBON_LOOK.whiteFrom)}, 1.0, v_heat * (1.0 - 3.0 * across)));
+  vec3 hot = mix(hue, ${glslVec3(RIBBON_LOOK.core)}, smoothstep(${glslFloat(RIBBON_LOOK.whiteFrom)}, 1.0, v_heat));
   vec3 c = (v_color.rgb * haze * ${glslFloat(RIBBON_LOOK.hazeGain)} + hot * core * ${glslFloat(RIBBON_LOOK.coreGain)}) * v_color.a;
   outColor = vec4(c, 0.0);
 }`;
@@ -594,7 +625,6 @@ void main() {
     float launch = length(p_a.zw);
     vec2 normal = launch > 1e-3 ? vec2(-p_a.w, p_a.z) / launch : vec2(0.0, 1.0);
     position += normal * particleCurl(p_d.z, p_d.w, age, progress);
-    velocity += normal * particleSwing(p_d.z, p_d.w, age, p_b.y);
   }
   float size = particleSize(p_b.z, p_b.w, progress);
   vec2 axis = vec2(1.0, 0.0);
@@ -603,7 +633,7 @@ void main() {
   if (p_d.x == ${PARTICLE_KIND.spark}.0) {
     float speed = length(velocity);
     axis = speed > 1e-3 ? velocity / speed : vec2(1.0, 0.0);
-    extent = vec2(size + speed * ${glslFloat(SPARK_STRETCH)}, size);
+    extent = vec2(size + speed * 0.035, size);
     v_stretch = extent.x / extent.y;
   } else {
     float spin = p_d.w * 6.2831853 + age * (fract(p_d.w * 7.0) - 0.5) * 1.5;
@@ -642,13 +672,10 @@ void main() {
   vec3 c = vec3(0.0);
   float a = 0.0;
   if (kind == ${PARTICLE_KIND.spark}.0) {
-    // A round head at the front, where t is 0; behind it the tail narrows and cools to the spark's colour.
-    float t = clamp((1.0 - v_uv.x) * 0.5 - 0.5 / v_stretch, 0.0, 1.0);
-    float ahead = max((v_uv.x - 1.0) * v_stretch + 1.0, 0.0);
-    float wide = max(1.0 - t, 0.05);
-    float m = max(0.0, 1.0 - length(vec2(ahead, v_uv.y / wide)));
-    m *= m * (1.0 - t) * (1.0 - t) * 1.7;
-    c = mix(vec3(1.0, 0.93, 0.8), v_color.rgb, clamp(t * 2.5 + smoothstep(0.0, 0.5, f), 0.0, 1.0)) * m * (1.0 - f) * v_color.a;
+    vec2 q = vec2(max(abs(v_uv.x) * v_stretch - (v_stretch - 1.0), 0.0), v_uv.y);
+    float m = max(0.0, 1.0 - length(q));
+    m *= m;
+    c = mix(vec3(1.0, 0.93, 0.75), v_color.rgb, smoothstep(0.0, 0.45, f)) * m * (1.0 - f) * v_color.a;
   } else if (kind == ${PARTICLE_KIND.fire}.0) {
     float m = smoothstep(1.0, 0.0, r);
     m *= m * (0.8 + 0.2 * sin(v_uv.x * 7.0 + v_kind.w * 40.0) * sin(v_uv.y * 6.0 + v_kind.w * 23.0));

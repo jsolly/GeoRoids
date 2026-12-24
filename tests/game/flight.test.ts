@@ -162,12 +162,12 @@ test('A desktop pilot sees on the action bar when a contour is in reach, catches
       await frames.play(1);
       flown += 1;
     }
-    expect(await shown()).toEqual({ reads: 'LOCKSHIFT', ready: true, held: false });
+    expect(await shown()).toEqual({ reads: 'CONTOUR LOCKSHIFT', ready: true, held: false });
 
     // The button turns on the frame that catches the line.
     await frames.act(() => pilot.page.keyboard.press('Shift'));
     await frames.play(1);
-    expect(await shown()).toEqual({ reads: 'LOCKSHIFT', ready: true, held: true });
+    expect(await shown()).toEqual({ reads: 'CONTOUR LOCKSHIFT', ready: true, held: true });
 
     // The line draws the hull in from the side, but the nose already points along it: from the
     // first frame on it turns only as the line does.

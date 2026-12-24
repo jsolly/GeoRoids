@@ -9,8 +9,8 @@
   ],
   "port": 4520,
   "stackArgs": [],
-  "command": "'node' 'pass.mts'",
-  "askedAt": 1798123620950,
+  "command": "'node' 'pass.mts' '/tmp/claude-0/s/855914813762/scratchpad/p15r9/oldtree'",
+  "askedAt": 1798123683044,
   "scratch": {
     "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p15r9/pass",
     "folders": [
@@ -18,7 +18,7 @@
     ],
     "links": [
       [
-        "/home/user/GeoRoids",
+        "/tmp/claude-0/s/855914813762/scratchpad/p15r9/oldtree",
         "."
       ],
       [

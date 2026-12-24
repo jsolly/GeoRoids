@@ -3,7 +3,7 @@ import { writeFileSync, mkdirSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
-const ROOT='/home/user/wt-p15-title';
+const ROOT=process.argv[2] as string;
 const req=createRequire(ROOT+'/package.json');
 const { build } = await import(pathToFileURL(req.resolve('vite')).href);
 const { chromium } = req('playwright');

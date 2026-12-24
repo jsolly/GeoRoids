@@ -7,7 +7,6 @@
  * and the later in the ride it lights, so the flow opens outward from the hull.
  */
 
-import { GAME, SHIP } from '../../../shared/constants/gameplay';
 import { sampleSurface } from '../../../shared/heightfield';
 import { TERRAIN } from '../../../shared/terrainConfig';
 import { getTerrainField } from '../../../shared/terrainField';
@@ -16,9 +15,6 @@ import { LockedRail, type RailPoint } from './lockedRail';
 import { pushRibbonCurve, type RibbonKnot, ribbonKnot, type SceneFrame } from './sceneFrame';
 import type { Rgb } from './shading';
 import { streamlineColor } from './streamlines';
-
-/** World units per second at full cruise. */
-const CRUISE = SHIP.MAX_VELOCITY * GAME.FPS;
 
 const STREAK = {
   /** The lines that carry one, in levels from the hull's own: hairlines lie at the halves. */
@@ -51,11 +47,6 @@ const STREAK = {
   gleamSeconds: 0.32,
   gleamLength: 26,
   gleam: 0.7,
-  /**
-   * A hull in plain flight combs the lines beside it too, this strongly at full cruise, in its own
-   * color: the violet comes with the current.
-   */
-  cruise: 0.85,
   /** A line must run this nearly along the flight (cosine) to carry one, and carries it fully at `fully`. */
   along: 0.82,
   fully: 0.97,
@@ -71,20 +62,18 @@ export class RailStreaks {
   private readonly cooled: Rgb = [0, 0, 0];
 
   /**
-   * Add the streaks round a hull at `velocity` (world units per second), `riding` 0..1 of a full
+   * Add the streaks round a hull at `velocity` (world units per second), `strength` 0..1 of a full
    * ride that has lasted `ridden` seconds, flown by the pilot of `color`.
    */
   emit(
     frame: SceneFrame,
     { x, y }: Position,
     velocity: Velocity,
-    riding: number,
+    strength: number,
     ridden: number,
     color: Readonly<Rgb>
   ): void {
     const speed = Math.hypot(velocity.x, velocity.y);
-    const flown = Math.min(1, speed / CRUISE) ** 2 * STREAK.cruise;
-    const strength = Math.max(riding, flown);
     if (strength < 0.05 || speed < 1 || !frame.isVisible(x, y, STREAK.most)) {
       return;
     }
@@ -92,11 +81,6 @@ export class RailStreaks {
     const own = Math.round((height / TERRAIN.CONTOUR_INTERVAL) * 2) / 2;
     streamlineColor(color, STREAK.coolFrom, this.fresh);
     streamlineColor(color, STREAK.coolTo, this.cooled);
-    const current = riding / strength;
-    for (const c of [0, 1, 2] as const) {
-      this.fresh[c] = color[c] + (this.fresh[c] - color[c]) * current;
-      this.cooled[c] = color[c] + (this.cooled[c] - color[c]) * current;
-    }
     for (const offset of STREAK.lines) {
       const level = own + offset;
       if (!this.rail.locate(frame.contours, level, x, y)) {
@@ -105,9 +89,7 @@ export class RailStreaks {
       const { tangent } = this.rail;
       const away = Math.hypot(tangent.x - x, tangent.y - y);
       const heading = (velocity.x * tangent.tx + velocity.y * tangent.ty) / speed;
-      // The flow opens outward as a ride goes on; what plain flight combs is there all along.
-      const opened = ridden - away / STREAK.openSpeed;
-      const lit = Math.max(opened, STREAK.seconds * (flown / strength));
+      const lit = ridden - away / STREAK.openSpeed;
       const combed = (Math.abs(heading) - STREAK.along) / (STREAK.fully - STREAK.along);
       if (away < STREAK.least || away > STREAK.most || combed <= 0 || lit <= 0) {
         continue;

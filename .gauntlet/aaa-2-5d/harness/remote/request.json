@@ -1,35 +1,57 @@
 {
-  "kind": "play",
+  "kind": "run",
   "jobs": [
     {
-      "id": "play",
-      "runner": "macos-15",
-      "minutes": 15
+      "id": "command-none-1001",
+      "case": "none-1001",
+      "runner": "ubuntu-24.04",
+      "minutes": 25
+    },
+    {
+      "id": "command-none-1101",
+      "case": "none-1101",
+      "runner": "ubuntu-24.04",
+      "minutes": 25
+    },
+    {
+      "id": "command-none-1201",
+      "case": "none-1201",
+      "runner": "ubuntu-24.04",
+      "minutes": 25
+    },
+    {
+      "id": "command-none-2001",
+      "case": "none-2001",
+      "runner": "ubuntu-24.04",
+      "minutes": 25
+    },
+    {
+      "id": "command-none-2051",
+      "case": "none-2051",
+      "runner": "ubuntu-24.04",
+      "minutes": 25
+    },
+    {
+      "id": "command-none-2101",
+      "case": "none-2101",
+      "runner": "ubuntu-24.04",
+      "minutes": 25
+    },
+    {
+      "id": "command-none-2151",
+      "case": "none-2151",
+      "runner": "ubuntu-24.04",
+      "minutes": 25
+    },
+    {
+      "id": "command-none-2201",
+      "case": "none-2201",
+      "runner": "ubuntu-24.04",
+      "minutes": 25
     }
   ],
-  "port": 4450,
-  "stackArgs": [],
-  "command": "'node' 'play.mjs' 'phone'",
-  "askedAt": 1798125555060,
-  "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/critic-r8/play",
-    "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/critic-r8/play"
-    ],
-    "links": [
-      [
-        "/home/user/wt-p1-floor",
-        "."
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ]
-    ]
-  },
-  "target": "355e9da16cd0e62de52ad63d050427a70fd49590"
+  "collect": "results",
+  "command": "mkdir -p results; FUZZ=${REMOTE_CASE#*-}:50 python3 zz-mut.py ${REMOTE_CASE%%-*} > results/m.txt 2>&1; tail -3 results/m.txt",
+  "askedAt": 1798125773182,
+  "target": "3c97e92d70914ef638f5b6aa7ac28cff5e02658e with uncommitted edits"
 }

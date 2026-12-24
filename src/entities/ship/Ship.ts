@@ -4,6 +4,7 @@ import {
   acceleratedContourVelocity,
   canReachContour,
   contourLockVelocity,
+  contourRailHeading,
   contourRailVelocity,
 } from '../../../shared/contourLock';
 import { withinDarkFurnaceReach } from '../../../shared/furnaceField';
@@ -52,7 +53,6 @@ import { worldFurnaces } from '../../network/worldExploration';
 import { findContourCapture, findContourHop } from '../../physics/terrain/contourCapture';
 import { logger } from '../../utils/Logger';
 import { addPositionAndVelocity } from '../../utils/mathUtils';
-import { AuthoritativeProjectileField } from '../laser/AuthoritativeProjectileField';
 import type { Laser } from '../laser/Laser';
 import { createLaser } from '../laser/laserUtils';
 import { advanceCruiseVelocity } from './cruiseMotion';
@@ -67,15 +67,6 @@ import {
 
 /** A ride this short is over before the Lock pad, redrawn ten times a second, has shown it. */
 const RIDE_START_FRAMES = 6;
-/**
- * The nose of a riding hull points to where the ride will have carried it `ahead` frames on, turning
- * the short way by `turn` of what is left each frame. A fresh catch aims at one point `join` frames
- * down the line until it is that near, so a hull drawn in round a bend turns once, straight to the
- * way it is about to go, and not first along the line it happens to touch.
- */
-const RIDE_HEADING = { ahead: 7, join: 30, turn: 0.24 } as const;
-
-const wrapAngle = (angle: number): number => Math.atan2(Math.sin(angle), Math.cos(angle));
 
 /** What a press leaves the next one to work with: the line and latch, and the rocks it armed or lit. */
 interface UnansweredTools {
@@ -88,8 +79,12 @@ class Ship {
   id: string = crypto.randomUUID(); // Unique identifier for event handling
   position: Position = { x: 0, y: 0 };
   velocity: Velocity = { x: 0, y: 0 };
-  /** Granted only by an authoritative motion rebase after an external impulse. */
-  knockbackVelocityLimit = 0;
+  /** The speed a blow left the hull with, fading: above cruise, the hull flies its throw. */
+  throwSpeed = 0;
+  /** How fast a blow lets the hull fly past the terrain's own limit, fading with the throw. */
+  private overspeed = 0;
+  /** The fastest its last step could have flown. */
+  private stepLimit = 0;
   r: number = hullRadiusForKit(DEFAULT_SHIP_KIT_ID);
   mass: number = GROWTH.BASE_MASS;
   angle: number = (90 / 180) * Math.PI;
@@ -99,7 +94,8 @@ class Ship {
 
   contourDraftFrames = 0;
   private contourHopCount = 0;
-  private contourHopAt = -Infinity;
+  /** Steps left to fly before the combo of hops is over. */
+  private contourComboFrames = 0;
 
   beginWeaponCharge(): void {
     if (
@@ -174,8 +170,6 @@ class Ship {
   lockRefusedAt: number = Number.NEGATIVE_INFINITY;
   /** Local input revision prevents lagging snapshots from undoing a new toggle. */
   contourLockInputVersion = 0;
-  /** Frames flown since the line held now was caught. */
-  private contourRideFrames = 0;
 
   get contourLocked(): boolean {
     return this.contourLock !== null;
@@ -363,25 +357,19 @@ class Ship {
       this.serverOwnsMotion ||
       this.rescue ||
       this.cargoHover ||
-      this.knockbackVelocityLimit > SHIP.MAX_VELOCITY
+      this.throwSpeed > SHIP.MAX_VELOCITY
     ) {
       return 'not-free';
     }
-    const capture = this.contourInReach();
+    const capture = findContourCapture(
+      this.position,
+      this.angle,
+      navigationCaptureRadius(this.navigationAssistFrames)
+    );
     if (capture === null) {
       return 'out-of-reach';
     }
     return this.rockEndsRide(capture) ? 'rock' : null;
-  }
-
-  /** The line Contour Lock would catch, and the way it would ride it. */
-  private contourInReach(): ContourLockState | null {
-    return findContourCapture(
-      this.position,
-      this.angle,
-      navigationCaptureRadius(this.navigationAssistFrames),
-      (rail) => this.rockEndsRide(rail)
-    );
   }
 
   /**
@@ -418,7 +406,11 @@ class Ship {
     if (this.movementLocked || this.contourLockObstacle() !== null) {
       return false;
     }
-    const capture = this.contourInReach();
+    const capture = findContourCapture(
+      this.position,
+      this.angle,
+      navigationCaptureRadius(this.navigationAssistFrames)
+    );
     return capture ? this.acquireContour(capture) : false;
   }
 
@@ -431,15 +423,14 @@ class Ship {
     if (obstacle !== null && obstacle !== 'rock') {
       return false;
     }
-    const now = performance.now();
     const capture = findContourHop(this.position, this.contourLock, flick);
     if (capture && preserveDirection) {
       capture.direction = this.contourLock.direction;
     }
     if (
       capture?.height !== this.contourLock.height &&
-      this.contourHopCount >= CONTOUR_BRIDGE.hopLimit &&
-      now - this.contourHopAt < CONTOUR_BRIDGE.comboWindowMs
+      this.contourComboFrames > 0 &&
+      this.contourHopCount >= CONTOUR_BRIDGE.hopLimit
     ) {
       return false;
     }
@@ -461,21 +452,20 @@ class Ship {
     const changedRail = capture.height !== this.contourLock.height;
     const accepted = this.acquireContour(capture);
     if (accepted && changedRail) {
-      this.contourHopCount =
-        now - this.contourHopAt < CONTOUR_BRIDGE.comboWindowMs ? this.contourHopCount + 1 : 1;
-      this.contourHopAt = now;
+      this.contourHopCount = this.contourComboFrames > 0 ? this.contourHopCount + 1 : 1;
+      this.contourComboFrames = CONTOUR_BRIDGE.comboFrames;
     }
     return accepted;
   }
 
   private acquireContour(capture: ContourLockState): boolean {
-    if (!contourLockVelocity(this.position, capture, SHIP.MAX_VELOCITY)) {
+    const heading = contourRailHeading(this.position, capture);
+    if (heading === null || !contourLockVelocity(this.position, capture, SHIP.MAX_VELOCITY)) {
       return false;
     }
+    this.angle = heading;
     this.contourLock = capture;
     this.contourLockInputVersion++;
-    this.contourRideFrames = 0;
-    this.turnAlongRail(capture);
     this.angularVelocity = 0;
     return this.contourLocked;
   }
@@ -554,31 +544,12 @@ class Ship {
     ).activated;
   }
 
-  moveLasers(): void {
-    for (let i = this.lasers.length - 1; i >= 0; i--) {
-      const laser = this.lasers[i];
-      if (laser === undefined) {
-        continue;
-      }
-
-      laser.move();
-
-      // Remove lasers that have traveled their maximum distance OR finished exploding
-      if (laser.shouldBeRemoved()) {
-        this.lasers.splice(i, 1);
-      }
-    }
-  }
-
   private generateLaser(): Laser {
     return createLaser(this);
   }
 
   private sendShootEvent(laser: Laser): void {
-    const network = this.combatNetwork;
-    if (network?.isConnected === true) {
-      network.sendShoot(laser);
-    }
+    this.combatNetwork?.sendShoot(laser);
   }
 
   takeDamage(amount: number): void {
@@ -669,11 +640,7 @@ class Ship {
       this.angularVelocity = 0;
       this.thrusting = false;
       this.updateShootCooldown();
-      this.moveLasers();
       return;
-    }
-    if (this.isLocalPlayer) {
-      AuthoritativeProjectileField.getInstance().expirePendingShots();
     }
     if (this.furnaceTransit || this.exploding || this.health <= 0 || this.movementLocked) {
       this.releaseContourLock();
@@ -687,11 +654,11 @@ class Ship {
       this.updateMovement(pullX, pullY);
     }
     this.updateShootCooldown();
-    this.moveLasers();
   }
 
   // Update ship movement (position, velocity, rotation)
   private updateMovement(pullX: number, pullY: number): void {
+    this.contourComboFrames = Math.max(0, this.contourComboFrames - 1);
     if (this.cargoHover && !this.movementLocked) {
       this.releaseContourLock();
       this.velocity = { x: 0, y: 0 };
@@ -702,14 +669,17 @@ class Ship {
       this.velocity = { x: 0, y: 0 };
       this.angularVelocity = 0;
       this.thrusting = false;
-      this.knockbackVelocityLimit = 0;
+      this.throwSpeed = 0;
+      this.overspeed = 0;
       return;
     }
     this.navigationAssistFrames = Math.max(0, this.navigationAssistFrames - 1);
     this.contourDraftFrames = Math.max(0, this.contourDraftFrames - 1);
     this.angle += this.angularVelocity;
     const speed = SHIP.MAX_VELOCITY;
-    if (this.knockbackVelocityLimit > speed) {
+    const terrainLimit = terrainSpeedLimit(this.position, speed);
+    this.stepLimit = Math.max(terrainLimit, this.overspeed);
+    if (this.throwSpeed > speed) {
       this.releaseContourLock(true);
     }
     if (this.contourLock) {
@@ -717,18 +687,15 @@ class Ship {
       if (target) {
         this.velocity = target;
         this.position = addPositionAndVelocity(this.position, this.velocity);
-        this.turnAlongRail(this.contourLock);
+        this.angle = contourRailHeading(this.position, this.contourLock) ?? this.angle;
         return;
       }
       this.releaseContourLock(true);
     }
-    const velocityLimit = Math.max(
-      terrainSpeedLimit(this.position, speed),
-      this.knockbackVelocityLimit
-    );
-    if (this.thrusting && this.knockbackVelocityLimit <= speed) {
+    const velocityLimit = this.stepLimit;
+    if (this.thrusting && this.throwSpeed <= speed) {
       // Contour alignment adds speed while cruise continues to follow the nose.
-      // A server-granted blast keeps its motion until the excess speed decays.
+      // A blow keeps its motion until the excess speed decays.
       advanceCruiseVelocity(this, speed);
     } else {
       this.velocity = applyThrustOrFriction(
@@ -739,7 +706,7 @@ class Ship {
         this.thrusting ? Math.min(velocityLimit, this.fastestUnderThrust(speed)) : velocityLimit
       );
     }
-    if (!this.thrusting && this.knockbackVelocityLimit <= speed) {
+    if (!this.thrusting && this.throwSpeed <= speed) {
       const current = Math.hypot(this.velocity.x, this.velocity.y);
       const next = Math.max(0, current - loadoutThrust(this) / GAME.FPS);
       this.velocity =
@@ -752,8 +719,31 @@ class Ship {
     this.velocity.x += pullX;
     this.velocity.y += pullY;
     this.capVelocity(velocityLimit);
-    this.knockbackVelocityLimit *= PLAYER_MOTION.knockbackRetention;
+    this.throwSpeed *= PLAYER_MOTION.knockbackRetention;
+    this.overspeed *= PLAYER_MOTION.knockbackRetention;
     this.position = addPositionAndVelocity(this.position, this.velocity);
+  }
+
+  /**
+   * A blow left the hull at its present velocity: it flies that until it fades,
+   * off any rail. It may outrun the terrain's limit only when the blow made it
+   * faster than its own flight could: the server grants that much and no more, so
+   * a hull that leaves a rock slower than it came flies under the limit of
+   * wherever it goes next, as it would have without the rock.
+   */
+  takeBlow(): void {
+    const speed = Math.hypot(this.velocity.x, this.velocity.y);
+    this.throwSpeed = Math.max(this.throwSpeed, speed);
+    if (speed > this.stepLimit) {
+      this.overspeed = Math.max(this.overspeed, speed);
+    }
+    this.releaseContourLock(true);
+  }
+
+  /** The server put the hull here at its present velocity, thrown unless it rides a rail. */
+  placeThrown(thrown: boolean): void {
+    this.throwSpeed = thrown ? Math.hypot(this.velocity.x, this.velocity.y) : 0;
+    this.overspeed = this.throwSpeed;
   }
 
   /**
@@ -782,26 +772,6 @@ class Ship {
     const along = Math.hypot(target.x, target.y);
     const held = along > 0 ? (pullX * target.x + pullY * target.y) / along : 0;
     return held < 0 ? contourRailVelocity(this.position, rail, Math.max(0, along + held)) : target;
-  }
-
-  /** Turns the nose one frame closer to the way the ride goes next (`RIDE_HEADING`). */
-  private turnAlongRail(rail: ContourLockState): void {
-    const pose = { position: this.position, velocity: this.velocity };
-    const frames = Math.max(RIDE_HEADING.ahead, RIDE_HEADING.join - this.contourRideFrames++);
-    for (let frame = 0; frame < frames; frame++) {
-      const step = this.railStep(rail, pose);
-      if (!step) {
-        break;
-      }
-      pose.velocity = step;
-      pose.position = addPositionAndVelocity(pose.position, step);
-    }
-    const dx = pose.position.x - this.position.x;
-    const dy = pose.position.y - this.position.y;
-    if (Math.hypot(dx, dy) > 1) {
-      const left = wrapAngle(Math.atan2(-dy, dx) - this.angle);
-      this.angle = wrapAngle(this.angle + left * RIDE_HEADING.turn);
-    }
   }
 
   /** One tick along `rail` from `pose`, at the speed this ship's engine brings it to. */

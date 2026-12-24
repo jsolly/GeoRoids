@@ -80,8 +80,6 @@ if (process.env.CACHE_HIT !== 'true') {
   playwright('install', 'chromium', 'ffmpeg');
 }
 if (process.platform === 'darwin') {
-  // Spotlight would index the new files for minutes, on up to a third of a core the job needs.
-  sh('sudo', ['mdutil', '-a', '-i', 'off']);
   if (spawnSync('ffmpeg', ['-version']).status !== 0) {
     sh('brew', ['install', '--quiet', 'ffmpeg']);
   }

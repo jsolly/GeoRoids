@@ -5,7 +5,7 @@
 //   node picture.mjs clip.mp4 [more.mp4 ...]
 import { spawnSync } from 'node:child_process';
 import process from 'node:process';
-import { isMain } from '../util.mjs';
+import { fileURLToPath } from 'node:url';
 
 const WIDTH = 360;
 const BLOCK = 8;
@@ -96,7 +96,7 @@ export function pictureRate(file) {
   };
 }
 
-if (isMain(import.meta.url)) {
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
   for (const file of process.argv.slice(2)) {
     const { changes, ...rate } = pictureRate(file);
     process.stdout.write(`${JSON.stringify({ file, ...rate })}\n`);

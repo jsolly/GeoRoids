@@ -422,7 +422,11 @@ export class GameController {
     // The band stops on the furnace's swallow; the HUD stages the payout as one beat and sounds
     // the reward, which brings the band back, when its figure lands.
     playDeliveryAccepted(delivery.position, performance.now());
-    noteLocalDelivery(delivery.position, delivery.material, delivery.rewards.length);
+    noteLocalDelivery(
+      delivery.position,
+      delivery.material,
+      delivery.rewards.filter((share) => share !== reward)
+    );
     playLocalHaptic(true, 'pickup');
   };
 

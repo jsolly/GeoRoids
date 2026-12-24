@@ -76,8 +76,8 @@ Look for pale green segmented wildlife near the contours. Roly-polys curl when a
 
 ## Light and wreck shadows
 
-Your headlights illuminate the route ahead, while your engines glow and trail in your callsign color, warming slightly toward violet at contour speed. Recent wrecks interrupt those beams with ghostly shadows; their broken hull marks fade with the temporary wreck record. The light is shared by nearby pilots and can charge [glowtoys](/wiki/#asteroids).
+Your headlights illuminate the route ahead, while your engines glow and trail in your callsign color, warming slightly toward violet at contour speed. Recent wrecks interrupt those beams with short, soft shadows on the ground; their broken hull marks fade with the temporary wreck record. The light is shared by nearby pilots and can charge [glowtoys](/wiki/#asteroids).
 
 ## Ride the music
 
-Narrow, winding passages cut between contour districts. With Music enabled, running plucks open up in the quiet cruising score the faster you fly and the harder you bank, then thin out as you ease off; mining, towing and danger bring in the drums.
+Narrow, winding passages cut between contour districts. With Music enabled, traveling along one brings in the score's bass pulse on the next beat. Leaving the route lets it fade back to the cruising groove; mining, towing and danger still push the music further.

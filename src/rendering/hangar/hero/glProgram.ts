@@ -9,14 +9,13 @@ function compile(gl: WebGL2RenderingContext, type: number, source: string): WebG
   const shader = made(gl.createShader(type));
   gl.shaderSource(shader, source);
   gl.compileShader(shader);
-  if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS) && !gl.isContextLost()) {
-    const log = gl.getShaderInfoLog(shader) ?? 'no log';
-    gl.deleteShader(shader);
-    throw new Error(`Hero stage shader failed to compile: ${log}`);
-  }
   return shader;
 }
 
+/**
+ * Hand a program to the browser, which links it beside the page. Asking how that went holds the page
+ * until it is done, so nothing asks before the program is first used; a broken one throws there.
+ */
 export function linkProgram<Name extends string>(
   gl: WebGL2RenderingContext,
   vertex: string,
@@ -24,23 +23,42 @@ export function linkProgram<Name extends string>(
   names: readonly Name[]
 ): GlProgram<Name> {
   const program = made(gl.createProgram());
-  const vs = compile(gl, gl.VERTEX_SHADER, vertex);
-  const fs = compile(gl, gl.FRAGMENT_SHADER, fragment);
-  gl.attachShader(program, vs);
-  gl.attachShader(program, fs);
+  const shaders = [
+    compile(gl, gl.VERTEX_SHADER, vertex),
+    compile(gl, gl.FRAGMENT_SHADER, fragment),
+  ];
+  for (const shader of shaders) {
+    gl.attachShader(program, shader);
+  }
   gl.linkProgram(program);
-  gl.deleteShader(vs);
-  gl.deleteShader(fs);
-  if (!gl.getProgramParameter(program, gl.LINK_STATUS) && !gl.isContextLost()) {
-    throw new Error(
-      `Hero stage program failed to link: ${gl.getProgramInfoLog(program) ?? 'no log'}`
-    );
-  }
-  const at = {} as Record<Name, WebGLUniformLocation | null>;
-  for (const name of names) {
-    at[name] = gl.getUniformLocation(program, name);
-  }
-  return { program, at };
+  let known: Record<Name, WebGLUniformLocation | null> | null = null;
+  const linked = (): Record<Name, WebGLUniformLocation | null> => {
+    if (known) {
+      return known;
+    }
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS) && !gl.isContextLost()) {
+      const logs = [gl.getProgramInfoLog(program), ...shaders.map((s) => gl.getShaderInfoLog(s))];
+      throw new Error(`Hero stage program failed to link: ${logs.filter(Boolean).join('\n')}`);
+    }
+    for (const shader of shaders) {
+      gl.deleteShader(shader);
+    }
+    const at = {} as Record<Name, WebGLUniformLocation | null>;
+    for (const name of names) {
+      at[name] = gl.getUniformLocation(program, name);
+    }
+    known = at;
+    return at;
+  };
+  return {
+    get program() {
+      linked();
+      return program;
+    },
+    get at() {
+      return linked();
+    },
+  };
 }
 
 /** A created GL object, or a loud failure. */

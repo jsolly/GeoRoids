@@ -251,7 +251,7 @@ export class EntityManager {
   public addBot(id: string, position: Position): GameEntity {
     const actor = this.addPlayer(id, 'AI Worker', undefined, position, 'hauler');
     actor.botRole = 'worker';
-    actor.color = '#d2c6b0';
+    actor.color = '#65d6a4';
     return actor;
   }
 

@@ -620,37 +620,6 @@ export const scenarios = {
     ],
   },
 
-  'mine-chain': {
-    description:
-      'Break two gold rocks in a row, one behind the other, so the second break earns the CHAIN ' +
-      'word: judge where it sits against the fire.',
-    observerKit: 'scout',
-    stage: (layout) => {
-      const scene = mineScene(layout, { material: 'metal', size: 40, look: 1, health: 60 });
-      const next = 40 + layout.profile.standoff + 20 + (layout.profile.touch ? 90 : 130);
-      const second = {
-        name: 'ore-2',
-        material: 'metal',
-        size: 40,
-        look: 3,
-        spin: 0.004,
-        health: 60,
-      };
-      return { ...scene, rocks: [...scene.rocks, { ...second, at: layout.at(next) }] };
-    },
-    steps: [
-      { action: 'wingmen', mode: 'hold', fire: true, targets: ['left-wing', 'right-wing'] },
-      { action: 'mine', rock: 'ore', breakDelayMs: 130, captures: { break: 'break' } },
-      {
-        action: 'mine',
-        rock: 'ore-2',
-        breakDelayMs: 300,
-        captures: { break: 'chain', after: 'debris' },
-      },
-      { action: 'wait', ms: 1200 },
-    ],
-  },
-
   'rock-field': {
     description:
       'A busy field of every mineral and size round the crew: spin, a rock-on-rock knock, ' +
@@ -764,48 +733,6 @@ export const scenarios = {
     ],
   },
 
-  'sound-session': {
-    description:
-      'About four minutes for the ear: one Hauler flies, mines, is struck twice, flies on, hauls a ' +
-      'rock home past the furnace, circles the hearth and leaves. Judge the music with it.',
-    observerKit: 'hauler',
-    pilots: 1,
-    // West of Town Square, on the line its hearth takes a cargo from. Nothing but these rocks for the
-    // whole flight (`holdField`), every circle and leg flies clear of them, and all of it lies within
-    // 2,800 of the start: the server puts a rock farther off than that to sleep, a towed one too.
-    stage: () => ({
-      holdField: true,
-      observer: { x: -2700, y: 0 },
-      rocks: [
-        { name: 'ore-1', material: 'metal', size: 40, health: 300, at: { x: -2550, y: -400 } },
-        { name: 'ore-2', material: 'metal', size: 46, health: 300, at: { x: -2780, y: -700 } },
-        { name: 'ice-1', material: 'ice', size: 36, at: { x: -2450, y: -880 } },
-        { name: 'ice-2', material: 'crystal', size: 44, at: { x: -2570, y: -1130 } },
-        { name: 'ore-3', material: 'metal', size: 42, health: 300, at: { x: -2350, y: -1330 } },
-        { name: 'wall-1', material: 'metal', size: 58, health: 300, at: { x: -2500, y: -2300 } },
-        { name: 'wall-2', material: 'metal', size: 58, health: 300, at: { x: -3000, y: -2200 } },
-        { name: 'cargo', material: 'rubble', size: 60, look: 1, at: { x: -2100, y: 0 } },
-      ],
-    }),
-    steps: [
-      { action: 'cruise', ms: 40_000, radius: 320 },
-      ...['ore-1', 'ore-2', 'ice-1', 'ice-2', 'ore-3'].map((rock) => ({ action: 'mine', rock })),
-      { action: 'cruise', ms: 16_000, radius: 260, offsetY: -260 },
-      { action: 'flyTo', target: { x: -2500, y: -1850 }, arrive: 80, brake: false },
-      { action: 'ram', rock: 'wall-1' },
-      { action: 'wait', ms: 1500 },
-      { action: 'ram', rock: 'wall-2' },
-      { action: 'flyTo', target: { x: -2300, y: -1300 }, arrive: 120, brake: false },
-      { action: 'cruise', ms: 12_000, radius: 260 },
-      { action: 'flyTo', target: { x: -1890, y: 0 }, arrive: 60, timeoutMs: 30_000 },
-      { action: 'tow', rock: 'cargo' },
-      { action: 'deliver', furnace: TOWN, timeoutMs: 60_000 },
-      { action: 'cruise', center: 'town', radius: 260, ms: 24_000 },
-      { action: 'flyTo', target: { x: -1500, y: -900 }, brake: false },
-      { action: 'cruise', ms: 10_000, radius: 320 },
-    ],
-  },
-
   'hud-spill': {
     description:
       'A laden pilot rams a rock: the crash call says what is at stake, the hold pays for the ' +
@@ -907,27 +834,6 @@ export const scenarios = {
     ],
   },
 
-  'hud-eight': {
-    description:
-      'Eight meteors, one at a time from every side, fall on a laden pilot who never turns: the ' +
-      'proof that no panel, plate or mark lies over the rock, its trail or its path.',
-    observerKit: 'scout',
-    wingmanKits: ['hauler', 'scout'],
-    hazard: {
-      kind: 'meteors',
-      endsInMs: 170_000,
-      target: 'Vega',
-      // The first falls while the clip settles.
-      bearings: [225, 270, 315, 0, 45, 90, 135, 180, 225],
-      gapMs: 3700,
-    },
-    stage: (layout) => ({ ...flightScene(layout, { ringRadius: 720 }), cargo: 60 }),
-    steps: [
-      { action: 'wingmen', mode: 'follow', fire: false },
-      { action: 'wait', ms: 31_500 },
-    ],
-  },
-
   'hud-rescue': {
     description:
       'A crewmate downed by a meteor shower, then revived: the wreck beacon, the roster row, the ' +
@@ -1006,26 +912,6 @@ export const scenarios = {
           { atMs: 8500, name: 'split-b' },
         ],
       },
-    ],
-  },
-
-  'hud-distress': {
-    description:
-      'A partner about to go down: Orion flies beside the observer with a fifth of its hull left, ' +
-      'then splits off to the screen edge and comes back, among rocks the radar must all show.',
-    observerKit: 'scout',
-    wingmanKits: ['hauler', 'scout'],
-    stage: (layout) => ({
-      ...flightScene(layout, { ringRadius: 640 }),
-      hulls: { Orion: 0.18 },
-    }),
-    steps: [
-      { action: 'wingmen', mode: 'follow', fire: false },
-      { action: 'cruise', ms: 3500, radius: 320, captures: [{ atMs: 3000, name: 'beside' }] },
-      { action: 'wingmen', mode: 'follow', fire: false, spread: [9, 1] },
-      { action: 'cruise', ms: 6000, radius: 320, captures: [{ atMs: 5500, name: 'away' }] },
-      { action: 'wingmen', mode: 'follow', fire: false },
-      { action: 'cruise', ms: 5000, radius: 320, captures: [{ atMs: 4500, name: 'back' }] },
     ],
   },
 

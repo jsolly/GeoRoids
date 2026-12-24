@@ -170,27 +170,13 @@
     .track {
       height: 5px;
     }
-    .track::before {
-      content: none;
-    }
   }
   .track {
     position: relative;
     display: block;
-    height: 9px;
-    background: rgb(148 163 184 / 20%);
-  }
-  /* Ten blocks to a bar, as on the title: the gaps are cut through track, fill and change alike. */
-  .track::before {
-    content: '';
-    position: absolute;
-    z-index: 1;
-    inset: 0;
-    background: repeating-linear-gradient(
-      90deg,
-      transparent 0 calc(10% - 2px),
-      #0b1424 calc(10% - 2px) 10%
-    );
+    height: 6px;
+    background: rgb(148 163 184 / 14%);
+    clip-path: polygon(3px 0, 100% 0, 100% calc(100% - 3px), calc(100% - 3px) 100%, 0 100%, 0 3px);
   }
   .fill {
     position: absolute;
@@ -200,7 +186,6 @@
   /* Where the ship stood as built: a notch the refits are read against. */
   .stock {
     position: absolute;
-    z-index: 2;
     inset-block: 0;
     left: calc(var(--stock) * 100% - 1px);
     width: 2px;

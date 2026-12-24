@@ -16,7 +16,7 @@ import {
   LAMP_OUT,
   shadeHero,
 } from './heroLight';
-import { HERO_FLOATS, type HeroShape, PLATE_FLOATS } from './heroShape';
+import { HERO_FLOATS, type HeroShape } from './heroShape';
 import { groundAt, type OcclusionGrid, occlusionAt } from './occlusion';
 import type { HeroMaterial, Vec3 } from './solid';
 
@@ -475,11 +475,6 @@ export class HeroRaster {
       open: 1,
       baked: 1,
       spill: 0,
-      along: 0,
-      across: 0,
-      length: 0,
-      width: 0,
-      worn: 0,
       identity: scene.identity,
       glow: 0,
       highlight: 0,
@@ -515,9 +510,6 @@ export class HeroRaster {
         oc = (corner[first + 2] as number) * HERO_FLOATS;
         inwardOf(vertices, [oa, ob, oc], surface.inward);
         curve = curveOf(vertices, [oa, ob, oc]);
-        surface.length = at(v, oa + PLATE_FLOATS + 2);
-        surface.width = at(v, oa + PLATE_FLOATS + 3);
-        surface.worn = at(v, oa + PLATE_FLOATS + 4);
         if (index !== before) {
           // Models are only ever turned, moved and scaled evenly.
           const { model } = scene.poses[index] as RasterPose;
@@ -539,8 +531,6 @@ export class HeroRaster {
       surface.edge = mix(7);
       surface.baked = mix(8);
       surface.spill = mix(9);
-      surface.along = mix(PLATE_FLOATS);
-      surface.across = mix(PLATE_FLOATS + 1);
       const code = mix(6);
       surface.material = Math.floor(code + 0.001) as HeroMaterial;
       surface.tone = code - surface.material;

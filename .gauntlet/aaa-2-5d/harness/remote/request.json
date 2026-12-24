@@ -4,25 +4,25 @@
     {
       "id": "play",
       "runner": "macos-15",
-      "minutes": 15
+      "minutes": 45
     }
   ],
-  "port": 4500,
+  "port": 4480,
   "stackArgs": [],
-  "command": "'node' 'look.mjs'",
-  "askedAt": 1798152985903,
+  "command": "'bash' 'go.sh'",
+  "askedAt": 1798153054393,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p16r8/look",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/freezes/final",
     "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/p16r8/look"
+      "/tmp/claude-0/s/855914813762/scratchpad/freezes/final"
     ],
     "links": [
       [
-        "/home/user/wt-p16-hangar",
+        "/home/user/wt-speed-draw",
         "."
       ],
       [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        "/home/user/wt-speed-draw/.gauntlet/aaa-2-5d/harness",
         ".gauntlet/aaa-2-5d/harness"
       ],
       [
@@ -31,5 +31,5 @@
       ]
     ]
   },
-  "target": "5a5fb79921a613bd328b7a3ed8bd012fe8cfe76a with uncommitted edits"
+  "target": "c6983db47c4f1b78a3c4f53f621aa236dab2086c with uncommitted edits"
 }

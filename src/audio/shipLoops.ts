@@ -479,8 +479,8 @@ const passed = new Set<string>();
  * `pass-by` at the rock, louder for a faster and closer pass and deeper for a
  * bigger rock, once per pass.
  * The towed rock never counts, and with cargo on the line every pass steps back: the hull
- * skims the rock its cargo is about to strike, and that air must not stand as tall as the blow. Reads only the rocks the client
- * already holds near the pilot.
+ * skims the rock its cargo is about to strike, and that air must not stand as tall as the blow.
+ * Reads only the rocks the client already holds near the pilot.
  */
 function updatePassBys(ship: LocalShip | null, rocks: readonly PassingRock[], cargo?: Cargo): void {
   if (ship === null) {

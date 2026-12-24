@@ -3,8 +3,8 @@
  * what burns in it. Every mineral is one solid mass: a wide hot rim and bright
  * chipped planes toward the key, falling across the body to a deep tint of its
  * own color with light left in it. They differ in what the faces are made of:
- * cyan ice is glacier, blue and clear in its chipped flanks under a broken crust
- * of old snow; gold metal is a hammered nugget, dented all over, that mirrors a
+ * cyan ice is glacier, blue and clear in its flanks, lit softly from its heart, with
+ * bubbles of air strung along its grain; gold metal is a hammered nugget, dented all over, that mirrors a
  * sky (`rockLight.ts`), so glints slip over it as it turns; orange
  * rubble is matte and pitted, its joints pooled with embers; violet crystal is
  * a cluster of prisms with light climbing them from the root. Damage has its
@@ -124,9 +124,9 @@ const SURFACES: readonly RockSurface[] = [
     litFrom: 0.38,
     litTo: 0.86,
     veinColor: [0.4, 0.92, 1],
-    vein: 0.7,
+    vein: 0.42,
     hairline: 0.16,
-    veinShare: 0.14,
+    veinShare: 0.1,
     hairShare: 0.75,
     veinWidth: 0.018,
     cleft: 0.35,
@@ -135,13 +135,13 @@ const SURFACES: readonly RockSurface[] = [
     glintExponent: 90,
     grit: 0,
     relief: 0.75,
-    chipTilt: 0.46,
+    chipTilt: 0.24,
     dome: 0.65,
     dent: 0,
-    chips: 2.8,
+    chips: 2.1,
     stretch: 0.6,
     burn: 0,
-    bevel: 0.9,
+    bevel: 0.75,
     crackWidth: 0.02,
     crackShare: 0.45,
     fill: [0.01, 0.17, 0.3],
@@ -292,8 +292,8 @@ export const ROCK_LIGHT = {
   flashMs: 100,
   flashHold: 0.55,
   /** The hot spot a blow leaves on the surface: its light at full flash, and how far it falls off over, in radii. */
-  flashGain: 0.85,
-  flashReach: 0.62,
+  flashGain: 0.6,
+  flashReach: 0.52,
   /** The blow's light spilling over the faces turned toward it, and how far it reaches. */
   spillGain: 1.5,
   spillReach: 0.75,

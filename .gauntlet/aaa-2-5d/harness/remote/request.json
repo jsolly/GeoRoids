@@ -1,35 +1,27 @@
 {
-  "kind": "play",
+  "kind": "run",
   "jobs": [
     {
-      "id": "play",
+      "id": "command-wide-title-screen",
+      "case": "wide-title-screen",
       "runner": "macos-15",
-      "minutes": 15
+      "minutes": 60
+    },
+    {
+      "id": "command-wide-title-launch-hauler",
+      "case": "wide-title-launch-hauler",
+      "runner": "macos-15",
+      "minutes": 60
+    },
+    {
+      "id": "command-phone-title-launch-hauler",
+      "case": "phone-title-launch-hauler",
+      "runner": "macos-15",
+      "minutes": 60
     }
   ],
-  "port": 4470,
-  "stackArgs": [],
-  "command": "'node' 'play.mjs' 'phone'",
-  "askedAt": 1798155964581,
-  "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/critic-rocks-r9/play",
-    "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/critic-rocks-r9/play"
-    ],
-    "links": [
-      [
-        "/home/user/wt-p3-rocks",
-        "."
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ]
-    ]
-  },
-  "target": "8be5b3cece60e7b68d21da3be94f370298435a4a"
+  "collect": "results",
+  "command": "node \"$HARNESS_DIR/stepped.mjs\" --out results --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-}",
+  "askedAt": 1798156521159,
+  "target": "7e7df366bfe4c679e8c7d6d0649f1fe4d85519de"
 }

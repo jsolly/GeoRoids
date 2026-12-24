@@ -183,6 +183,7 @@ export class GlSceneRenderer {
     | 'u_reach'
     | 'u_pulse'
     | 'u_focusColor'
+    | 'u_blocked'
     | 'u_floorLit'
     | 'u_floor'
     | 'u_floorMap'
@@ -319,6 +320,7 @@ export class GlSceneRenderer {
       'u_reach',
       'u_pulse',
       'u_focusColor',
+      'u_blocked',
       'u_floorLit',
       'u_floor',
       'u_floorMap',
@@ -773,6 +775,7 @@ export class GlSceneRenderer {
       focus.color[1],
       focus.color[2]
     );
+    gl.uniform1f(lu.u_blocked as WebGLUniformLocation, focus.blocked);
     // Contour ink is sized in CSS pixels so the floor stays crisp at every zoom.
     gl.uniform1f(lu.u_widthScale as WebGLUniformLocation, 1 / view.zoom);
     gl.uniform1f(lu.u_glowAlpha as WebGLUniformLocation, CONTOUR_INK.glowAlpha);
@@ -1056,10 +1059,9 @@ export class GlSceneRenderer {
     );
     gl.disable(gl.DEPTH_TEST);
     gl.enable(gl.BLEND);
-    gl.blendEquation(gl.MAX);
+    gl.blendFunc(gl.ONE, gl.ONE);
     gl.bindVertexArray(this.surgeArray);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
-    gl.blendEquation(gl.FUNC_ADD);
     this.frameStats.drawCalls += 1;
   }
 

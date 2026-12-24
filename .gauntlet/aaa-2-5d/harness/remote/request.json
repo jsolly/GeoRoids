@@ -3,26 +3,26 @@
   "jobs": [
     {
       "id": "play",
-      "runner": "ubuntu-24.04",
-      "minutes": 25
+      "runner": "macos-15",
+      "minutes": 28
     }
   ],
-  "port": 4490,
+  "port": 4480,
   "stackArgs": [],
-  "command": "'node' 'play.mjs' 'phone'",
-  "askedAt": 1798144512495,
+  "command": "'bash' 'go.sh'",
+  "askedAt": 1798144606260,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p15r10/play",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/freezes/hang2",
     "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/p15r10/play"
+      "/tmp/claude-0/s/855914813762/scratchpad/freezes/hang2"
     ],
     "links": [
       [
-        "/home/user/wt-p15-title",
+        "/home/user/wt-speed-draw",
         "."
       ],
       [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        "/home/user/wt-speed-draw/.gauntlet/aaa-2-5d/harness",
         ".gauntlet/aaa-2-5d/harness"
       ],
       [
@@ -31,5 +31,5 @@
       ]
     ]
   },
-  "target": "89fe35b8326ce71f8694746ab4c1440727903a08"
+  "target": "c6983db47c4f1b78a3c4f53f621aa236dab2086c"
 }

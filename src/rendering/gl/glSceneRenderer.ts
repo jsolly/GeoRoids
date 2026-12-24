@@ -183,7 +183,6 @@ export class GlSceneRenderer {
     | 'u_reach'
     | 'u_pulse'
     | 'u_focusColor'
-    | 'u_blocked'
     | 'u_floorLit'
     | 'u_floor'
     | 'u_floorMap'
@@ -320,7 +319,6 @@ export class GlSceneRenderer {
       'u_reach',
       'u_pulse',
       'u_focusColor',
-      'u_blocked',
       'u_floorLit',
       'u_floor',
       'u_floorMap',
@@ -461,9 +459,9 @@ export class GlSceneRenderer {
     );
     this.ribbonArray = owner.vertexArray();
     gl.bindVertexArray(this.ribbonArray);
-    for (let i = 0; i < 2; i++) {
+    for (const [i, size] of [4, 4, 2].entries()) {
       gl.enableVertexAttribArray(i);
-      gl.vertexAttribPointer(i, 4, gl.FLOAT, false, RIBBON_VERTEX * 4, i * 16);
+      gl.vertexAttribPointer(i, size, gl.FLOAT, false, RIBBON_VERTEX * 4, i * 16);
     }
     gl.bindVertexArray(null);
 
@@ -775,7 +773,6 @@ export class GlSceneRenderer {
       focus.color[1],
       focus.color[2]
     );
-    gl.uniform1f(lu.u_blocked as WebGLUniformLocation, focus.blocked);
     // Contour ink is sized in CSS pixels so the floor stays crisp at every zoom.
     gl.uniform1f(lu.u_widthScale as WebGLUniformLocation, 1 / view.zoom);
     gl.uniform1f(lu.u_glowAlpha as WebGLUniformLocation, CONTOUR_INK.glowAlpha);

@@ -1,33 +1,37 @@
 {
-  "kind": "run",
+  "kind": "play",
   "jobs": [
     {
-      "id": "command-wide-rock-field",
-      "case": "wide-rock-field",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
-    },
-    {
-      "id": "command-wide-mine",
-      "case": "wide-mine",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
-    },
-    {
-      "id": "command-phone-rock-field",
-      "case": "phone-rock-field",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
-    },
-    {
-      "id": "command-wide-smash",
-      "case": "wide-smash",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
+      "id": "play",
+      "runner": "macos-15",
+      "minutes": 15
     }
   ],
-  "collect": "sout",
-  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4 --clip-seconds 4",
-  "askedAt": 1798103532609,
-  "target": "5594ef31f43207b940f7c25103a452c75ce2ea95"
+  "port": 4470,
+  "stackArgs": [],
+  "command": "'bash' 'all.sh' 'new'",
+  "askedAt": 1798103556820,
+  "scratch": {
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/shipbake/bench2",
+    "folders": [
+      "/tmp/claude-0/s/855914813762/scratchpad/shipbake/bench2",
+      "/tmp/claude-0/s/855914813762/scratchpad/shipbake/bench2/out",
+      "/tmp/claude-0/s/855914813762/scratchpad/shipbake/joined-wt"
+    ],
+    "links": [
+      [
+        "/home/user/wt-ship-bake",
+        "."
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ]
+    ]
+  },
+  "target": "9990d8d0b3a94a6fdac6f490880cb279f0faedab"
 }

@@ -63,6 +63,22 @@
       onequip(nextTool.id);
     }
   }
+  /**
+   * A browser makes no click of a tap while another finger is down, and in flight one usually is:
+   * it steers. So the hangar pad opens as its own finger lifts, and swallows the click a lone tap
+   * would send after it, which would land on the hangar.
+   */
+  function tapHangar(event: TouchEvent & { currentTarget: HTMLElement }): void {
+    event.preventDefault();
+    const pad = event.currentTarget.getBoundingClientRect();
+    const over = Array.from(event.changedTouches).some(
+      ({ clientX: x, clientY: y }) =>
+        x >= pad.left && x <= pad.right && y >= pad.top && y <= pad.bottom
+    );
+    if (over && !view.ability.unavailable) {
+      onhangar();
+    }
+  }
 </script>
 
 <div
@@ -71,7 +87,7 @@
   hidden={!view.inPlay}
   aria-hidden={!view.inPlay}
 >
-  <div class={['action-dock', { 'hud-slab': !view.touchMode }]}>
+  <div class="action-dock">
     <Button
       bind:ref={ability}
       id="touch-ability"
@@ -148,12 +164,14 @@
       disabled={view.contourLock.disabled}
       title={view.contourLock.name}
     >
-      {#if !view.touchMode}
-        {view.contourLock.label}<kbd class="dock-kbd">SHIFT</kbd>
-      {:else if view.contourLock.active}
-        <LockIcon aria-hidden="true" /><span class="pad-label">Release</span>
+      {#if view.touchMode}
+        {#if view.contourLock.active}
+          <LockIcon aria-hidden="true" />
+        {:else}
+          <LockOpenIcon aria-hidden="true" />
+        {/if}<span class="pad-label">{view.contourLock.pad}</span>
       {:else}
-        <LockOpenIcon aria-hidden="true" /><span class="pad-label">Lock</span>
+        {view.contourLock.label}<kbd class="dock-kbd">SHIFT</kbd>
       {/if}
     </Button>
     {#if view.touchMode && equipped}
@@ -190,6 +208,7 @@
         variant="outline"
         class={['hud-slab hangar-chip', { 'is-idle': view.ability.unavailable }]}
         onclick={onhangar}
+        ontouchend={tapHangar}
         disabled={view.ability.unavailable}
         aria-label={`Hangar. Flying with ${view.fitted}.`}
       >
@@ -229,10 +248,10 @@
     gap: var(--pad-gap);
   }
   /*
-   * The desktop dock is one slab with a key for each action.
+   * The desktop dock is a row of separate keys with nothing behind them, so space shows between
+   * them and the dock covers as little of the field as it can.
    */
   .is-desktop .action-dock {
-    --hud-cut: 11px;
     position: absolute;
     left: 50%;
     bottom: max(16px, env(safe-area-inset-bottom, 0px));
@@ -241,8 +260,6 @@
     align-items: center;
     justify-content: center;
     gap: 8px;
-    padding: 7px 12px;
-    pointer-events: auto;
     flex-wrap: nowrap;
   }
   .dock-kbd {
@@ -250,7 +267,7 @@
     margin-left: 6px;
     padding: 1px 5px;
     border-radius: 4px;
-    font-family: var(--font-mono, ui-monospace, monospace);
+    font-family: var(--font-display);
     font-size: 0.65rem;
     font-weight: 600;
     letter-spacing: 0;
@@ -289,7 +306,7 @@
     -webkit-touch-callout: none;
     -webkit-tap-highlight-color: transparent;
     color: #5eead4;
-    font-family: var(--font-sans, system-ui, sans-serif);
+    font-family: var(--font-display);
   }
   /* Refits happen between flights, so the hangar's cell is a slimmer one above the flight row. */
   .is-touch .action-dock > :global(button.hangar-chip) {
@@ -373,24 +390,24 @@
     transform: none;
     pointer-events: auto;
     user-select: none;
-    height: 40px;
+    height: 36px;
     min-width: 0;
-    padding: 0 12px;
-    font-family: var(--font-sans, system-ui, sans-serif);
+    padding: 0 10px;
+    font-family: var(--font-display);
     font-size: 0.72rem;
     font-weight: 700;
-    letter-spacing: 0.1em;
+    letter-spacing: 0.06em;
     white-space: nowrap;
   }
   .is-desktop :global(.touch-ability) {
     --action-energy: 1;
     position: relative;
-    min-width: 10.5rem;
+    min-width: 9rem;
     justify-content: center;
   }
   /* Contour Lock keeps one width through its labels; it lights when a line is in reach, and fills while held. */
   .is-desktop :global(.touch-contour-lock) {
-    min-width: 13.5rem;
+    min-width: 12rem;
     justify-content: center;
     transition:
       color 120ms ease-out,
@@ -411,16 +428,12 @@
     box-shadow: inset 0 1px 0 rgb(255 255 255 / 60%);
   }
   @media (min-width: 1360px) and (min-height: 860px) {
-    .is-desktop .action-dock {
-      padding: 8px 14px;
-      gap: 10px;
-    }
     .is-desktop :global(.touch-ability),
     .is-desktop :global(.touch-contour-lock),
     .is-desktop :global(.hangar-dock),
     .is-desktop :global(.touch-brake) {
-      height: 46px;
-      font-size: 0.8rem;
+      height: 40px;
+      font-size: 0.78rem;
     }
   }
   .is-desktop :global(.touch-ability.is-cooling),
@@ -499,8 +512,13 @@
     background: linear-gradient(180deg, rgb(20 118 110 / 95%), rgb(8 54 58 / 95%));
     color: #f0fdfa;
   }
-  .is-desktop :global(.is-unavailable) {
-    opacity: 0.42;
+  /* Nothing to do right now, but still readable: the key goes flat and its ink dims. */
+  .is-desktop :global(.hud-key.is-unavailable) {
+    border-color: rgb(148 163 184 / 18%);
+    background: rgb(10 16 32 / 70%);
+    box-shadow: none;
+    color: #8ea0bb;
+    opacity: 1;
   }
   .is-desktop :global(button:focus-visible) {
     outline: 2px solid var(--ring);

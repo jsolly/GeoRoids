@@ -936,3 +936,39 @@ takes away: it ships with fewer things on screen than round 7, and adds none.**
 
 Proof for the critic: the same five busy moments before and after, with a count of HUD
 elements on screen in each, and a stepped clip of the eight meteors.
+
+## The HUD after its round 8 (2026-12-24)
+
+Round 8 won 12 of 12, the first piece to win every set, with wow 8.2. It passes at 9. Nothing in
+the layout, the panels, the threat mark or the payout needs changing: keep them. Round 9 makes
+the radar tell the truth, makes a teammate in trouble impossible to miss, and gives the desktop
+controls the phone's quality. In this order:
+
+1. **A radar that never lies.**
+   - Every rock on screen is on the radar, always. In a phone frame with three gold rocks in view
+     it showed none. Draw each rock in range as a crisp dot in its mineral's colour, sized by the
+     rock, and keep gems for the notable ones. Remove the faint smudges.
+   - Find out first whether the missing rocks are a drawing rule or were never sent. Snapshots
+     cover the radar circle (`WORLD.asteroidInterestRadius`), so expect a drawing rule.
+   - Partner marks 1.5 times larger, in full crew colour with a dark outline, and never touching
+     your own arrow.
+   - The range tightens when the crew is close and widens when someone leaves. It moves slowly,
+     prints its new figure, and never jumps back and forth at a limit.
+   - Prove it with a scenario: rocks in view and marks on the radar agree, desktop and phone.
+2. **A partner in trouble.** Below a quarter hull: a red pulsing row, a distress ring with hull
+   and distance on the edge arrow, and the same mark on the radar. Every edge arrow gets the
+   partner's initial and distance.
+3. **Desktop controls like the phone's.** The strip of plain text boxes is the weakest part.
+   Bring the phone's chamfered icon tiles over, each with a word and its key; the wrench needs
+   "Hangar". Hold a button's state for half a second before it changes: Lock flickers.
+4. **Hold the learned place.** The hull number stays in the panel at low hull as well as by the
+   ship. When two are down, yours is teal and says YOU. Label cargo and credits for a new pilot.
+5. **Nothing hides a threat or a goal.** A plate with a meteor or an active furnace behind it
+   fades: Mineral Scan and Brake on desktop, the crew panel on a phone, the radar from steep
+   lower right on a phone, and the top panels during a tow's approach.
+6. **The crowded hit.** For that beat drop the partners' rings, and place the loss figures where
+   no ship is.
+
+- **Not yours:** Town Square's look (the floor's) and the hangar's own skin.
+- Judge 9 also needs what round 8 did not test: reduced motion, a poor network, and a landscape
+  phone in the clips.

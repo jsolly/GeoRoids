@@ -5,6 +5,8 @@
   import SlidersIcon from '@lucide/svelte/icons/sliders-horizontal';
   import WrenchIcon from '@lucide/svelte/icons/wrench';
   import type { Snippet } from 'svelte';
+  import type { Attachment } from 'svelte/attachments';
+  import { on } from 'svelte/events';
   import { getShipKit } from '../../../shared/shipKits';
   import type { ShipKitId } from '../../../shared-types';
   import type { GameMenuView, GamePreference } from '../../runtime/uiTypes';
@@ -22,6 +24,7 @@
     ready,
     joining,
     leaving,
+    onleft,
     initializationError,
     joinError,
     onjoin,
@@ -37,6 +40,8 @@
     joining: boolean;
     /** The panels peel off the stage: from the press until they are gone. */
     leaving: boolean;
+    /** They have gone, or cannot be seen going. */
+    onleft: () => void;
     initializationError: string | null;
     joinError: string | null;
     onjoin: (name: string) => void;
@@ -46,6 +51,21 @@
     onhangar: () => void;
     children?: Snippet;
   } = $props();
+
+  /** The console is the last panel out, on every layout; a cut-short exit counts as one made. */
+  const watchExit: Attachment<HTMLElement> = (dock) => {
+    const moved = ({ animationName }: AnimationEvent) => {
+      if (leaving && animationName.endsWith('to-below')) {
+        onleft();
+      }
+    };
+    const offs = [on(dock, 'animationend', moved), on(dock, 'animationcancel', moved)];
+    return () => {
+      for (const off of offs) {
+        off();
+      }
+    };
+  };
 
   function submit(event: SubmitEvent) {
     event.preventDefault();
@@ -107,7 +127,7 @@
       <!-- The heading is the plain word; the drawn wordmark beside it is decoration. -->
       <h1 id="game-title" class="sr-only">GeoRoids</h1>
       <TitleWordmark />
-      <p class="tagline">A cooperative spaceship game</p>
+      <p class="tagline">Two pilots against the world</p>
     </header>
 
     <div class="tools">
@@ -158,7 +178,7 @@
       </Button>
     </div>
 
-    <div class="dock">
+    <div class="dock" {@attach watchExit}>
       {#if initializationError}
         <div role="alert" class="notice">
           <p>{initializationError}</p>
@@ -199,7 +219,7 @@
           <h2 id="crew-title" class="crew-count">
             <span class="live-dot" aria-hidden="true"></span>{flying}
           </h2>
-          <p class="crew-copy">Two pilots against the world</p>
+          <p class="crew-copy">Everyone shares one universe</p>
         </div>
         <CopyControl
           id="invite-link"
@@ -343,6 +363,7 @@
     font-weight: 600;
     letter-spacing: 0.02em;
     text-shadow: 0 1px 8px rgb(3 7 18 / 90%);
+    white-space: nowrap;
   }
 
   .tools {
@@ -765,15 +786,6 @@
       gap: 0 18px;
     }
   }
-  @media (max-width: 1500px) {
-    .manual-link span {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      overflow: hidden;
-      clip-path: inset(50%);
-    }
-  }
   /* Too narrow for it beside the launch: the tag over the partner's ship says who is out there. */
   @media (max-width: 1000px) {
     .crew-text {
@@ -831,12 +843,15 @@
     .turn-cue span {
       display: none;
     }
+    /* The ship below it is small here: whose it is matters, not which. */
     .partner-tag {
-      font-size: 0.88rem;
+      font-size: 0.82rem;
     }
-    /* The tag over the partner's ship says it; the line would sit on that ship. */
-    .tagline {
+    .partner-ship {
       display: none;
+    }
+    .tagline {
+      font-size: clamp(0.88rem, 4.1vw, 1rem);
     }
     .brand {
       width: auto;
@@ -993,7 +1008,6 @@
     }
     .hangar-note,
     .settings-title,
-    .tagline,
     .crew-text,
     .partner-tag,
     .turn-cue {

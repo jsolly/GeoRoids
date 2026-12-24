@@ -1,57 +1,38 @@
 {
-  "kind": "run",
+  "kind": "play",
   "jobs": [
     {
-      "id": "command-desktop-hud-distress",
-      "case": "desktop-hud-distress",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 50
-    },
-    {
-      "id": "command-phone-hud-distress",
-      "case": "phone-hud-distress",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 50
-    },
-    {
-      "id": "command-desktop-hud-spawn-field",
-      "case": "desktop-hud-spawn-field",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 50
-    },
-    {
-      "id": "command-phone-hud-spawn-field",
-      "case": "phone-hud-spawn-field",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 50
-    },
-    {
-      "id": "command-phone-hud-haul",
-      "case": "phone-hud-haul",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 50
-    },
-    {
-      "id": "command-desktop-hud-busy",
-      "case": "desktop-hud-busy",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 50
-    },
-    {
-      "id": "command-phone-hud-busy",
-      "case": "phone-hud-busy",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 50
-    },
-    {
-      "id": "command-landscape-hud-distress",
-      "case": "landscape-hud-distress",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 50
+      "id": "play",
+      "runner": "macos-15",
+      "minutes": 14
     }
   ],
-  "collect": "sout",
-  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4 ",
-  "askedAt": 1798144907949,
-  "target": "7d4d281ff16ae4f09c680281fb18f5026b637cdb with uncommitted edits"
+  "port": 4470,
+  "stackArgs": [
+    "--mode",
+    "dev"
+  ],
+  "command": "'node' '/home/user/wt-speed-terrain/.gauntlet/aaa-2-5d/harness/bounds.mjs' '--client-port' '4470' '--out' '/tmp/claude-0/s/855914813762/scratchpad/checks/b-scaled' '--seconds' '120' '--backends' 'webgl2'",
+  "askedAt": 1798144948395,
+  "scratch": {
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/checks/b",
+    "folders": [
+      "/tmp/claude-0/s/855914813762/scratchpad/checks/b"
+    ],
+    "links": [
+      [
+        "/tmp/claude-0/s/855914813762/scratchpad/checks/exp",
+        "."
+      ],
+      [
+        "/home/user/wt-speed-terrain/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ]
+    ]
+  },
+  "target": "745a9981d5ef755a523cd85cad6a7fef213e4d49 with uncommitted edits"
 }

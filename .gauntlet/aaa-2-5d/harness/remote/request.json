@@ -2,20 +2,68 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-desktop-title-screen",
-      "case": "desktop-title-screen",
-      "runner": "macos-15",
-      "minutes": 25
+      "id": "command-universe-map",
+      "case": "universe-map",
+      "runner": "ubuntu-24.04",
+      "minutes": 40
     },
     {
-      "id": "command-phone-title-launch-hauler",
-      "case": "phone-title-launch-hauler",
-      "runner": "macos-15",
-      "minutes": 25
+      "id": "command-tools",
+      "case": "tools",
+      "runner": "ubuntu-24.04",
+      "minutes": 40
+    },
+    {
+      "id": "command-multiplayer",
+      "case": "multiplayer",
+      "runner": "ubuntu-24.04",
+      "minutes": 40
+    },
+    {
+      "id": "command-joining",
+      "case": "joining",
+      "runner": "ubuntu-24.04",
+      "minutes": 40
+    },
+    {
+      "id": "command-hangar",
+      "case": "hangar",
+      "runner": "ubuntu-24.04",
+      "minutes": 40
+    },
+    {
+      "id": "command-flight",
+      "case": "flight",
+      "runner": "ubuntu-24.04",
+      "minutes": 40
+    },
+    {
+      "id": "command-wiki",
+      "case": "wiki",
+      "runner": "ubuntu-24.04",
+      "minutes": 40
+    },
+    {
+      "id": "command-server-1",
+      "case": "server-1",
+      "runner": "ubuntu-24.04",
+      "minutes": 40
+    },
+    {
+      "id": "command-server-2",
+      "case": "server-2",
+      "runner": "ubuntu-24.04",
+      "minutes": 40
+    },
+    {
+      "id": "command-server-3",
+      "case": "server-3",
+      "runner": "ubuntu-24.04",
+      "minutes": 40
     }
   ],
   "collect": "results",
-  "command": "node \"$HARNESS_DIR/stepped.mjs\" --checkout \"$PWD\" --out results --profiles \"${REMOTE_CASE%%-*}\" --scenarios \"${REMOTE_CASE#*-}\"",
-  "askedAt": 1798102391749,
+  "command": "mkdir -p results\nrun=\"npx vitest run --config config/testing/vitest.ts --reporter=default --reporter=json --outputFile.json=results/results.json\"\ncase $REMOTE_CASE in\n  server-*) export TEST_SUITE=server; $run --shard=${REMOTE_CASE#server-}/3 ;;\n  wiki) export TEST_SUITE=e2e; npm run build && $run tests/wiki ;;\n  *) export TEST_SUITE=e2e; npm run build && $run tests/game/$REMOTE_CASE.test.ts ;;\nesac",
+  "askedAt": 1798102391770,
   "target": "a21a84590bdea759b3cf43847794eadd9b0ffa2a"
 }

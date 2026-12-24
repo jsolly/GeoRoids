@@ -70,7 +70,11 @@ const BODY_REACH = 1.2;
 const EDGE_REACH = 0.17;
 /** A body of one block this small is listed whole in every cell: it may turn any way. */
 const WHOLE_ROWS = 24;
-/** Bites and blocks one pixel can lie over: a list that names more keeps the last place for the rest. */
+/**
+ * Bites and blocks a pixel keeps while it looks for the edges round it: one over more keeps the
+ * last place for the rest. A GPU holds them all in registers, and the more of those a pixel takes
+ * the fewer pixels run at once, so each is packed into two floats.
+ */
 const SPANS = 12;
 /** Texels per form: the body's rows, then the grid's lists, then the map. */
 /** The outline may lie this much nearer than the map says: between two middles, or turned since. */
@@ -733,8 +737,9 @@ struct RockSpan {
   int topRow;
   int lowRow;
 };
-// Bites first: where each begins and ends, and the row of its far wall. Then blocks: height, rim and top row.
-vec3 g_spans[${SPANS}];
+// Bites first: where each begins, then the row of its far wall and where it ends in one. Then blocks:
+// height, then top row and rim in one.
+vec2 g_spans[${SPANS}];
 int g_bites;
 int g_spanCount;
 mat3 g_turn; // body to view
@@ -810,6 +815,13 @@ float rockTag(vec4 side) {
 float rockRimOf(RockSpan span) {
   return (span.topH - span.lowH) / max(length(rockOut(span.top) - rockOut(span.low)), 0.05);
 }
+// A row and a short length in one float, and the length back out of it.
+float rockPack(int row, float far) {
+  return float(row) + 0.5 + clamp(far, -1.9, 1.9) * 0.25;
+}
+float rockFar(float pack) {
+  return (fract(pack) - 0.5) * 4.0;
+}
 RockHit rockShape(int form, vec2 p) {
   RockHit hit = RockHit(vec4(0.0, 0.0, 0.0, 1.0), -1e6, -1e6, -1e6, -1, -1, -1, 0);
   float best = -1e6;
@@ -827,18 +839,22 @@ RockHit rockShape(int form, vec2 p) {
     if (q.w < ${glslFloat(BLOCK_HEADER)}) { rockCut(span, q, i); continue; }
     if (header >= 0) {
       int at = min(g_spanCount, ${SPANS - 1});
-      g_spanCount = at + 1;
       if (bite) {
-        g_spans[at] = vec3(span.lowH, span.topH, float(span.lowRow));
+        g_spans[at] = vec2(span.lowH, rockPack(span.lowRow, span.topH));
+        g_spanCount = at + 1;
         g_bites = g_spanCount;
       } else {
         float rim = rockRimOf(span);
-        g_spans[at] = vec3(span.topH, rim, float(span.topRow));
+        // A block that ends farther off than this has no edge here.
+        if (rim > ${glslFloat(-EDGE_REACH)}) {
+          g_spans[at] = vec2(span.topH, rockPack(span.topRow, rim));
+          g_spanCount = at + 1;
+        }
         int torn = -1;
         for (int b = 0; b < g_bites; b++) {
-          if (span.topH < g_spans[b].y && span.topH > g_spans[b].x) {
+          if (span.topH < rockFar(g_spans[b].y) && span.topH > g_spans[b].x) {
             span.topH = g_spans[b].x;
-            torn = int(g_spans[b].z);
+            torn = int(floor(g_spans[b].y));
           }
         }
         if (torn >= 0) {
@@ -942,15 +958,16 @@ void rockEdges(int form, vec2 p, RockHit hit) {
       i = under;
       d = hit.own;
     } else {
-      vec3 span = g_spans[step];
-      int row = int(span.z);
+      vec2 span = g_spans[step];
+      int row = int(floor(span.y));
+      float far = rockFar(span.y);
       otherH = span.x;
       if (step < g_bites) {
         // The lip of a bite, from outside it.
-        if (!torn && span.y > hit.height) { i = row; }
+        if (!torn && far > hit.height) { i = row; }
       } else if (step == hit.span) {
         if (torn) { i = row; }
-      } else if (span.y > 0.0) {
+      } else if (far > 0.0) {
         // Another block under this one: they meet in a valley where it comes up through.
         i = row;
         valley = 1.0;
@@ -959,7 +976,7 @@ void rockEdges(int form, vec2 p, RockHit hit) {
         // One that stands over this face, past its foot.
         i = row;
         valley = 1.0;
-        d = -span.y;
+        d = -far;
       }
     }
     if (i < 0 || i == hit.row) { continue; }

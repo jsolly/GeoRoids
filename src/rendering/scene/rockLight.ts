@@ -279,30 +279,10 @@ vec4 rockPixel(int form, vec2 p, float sizePx, int m, uint seed, float damage, f
   RockHit at = rockShape(form, p);
   float cover = clamp(at.rim * sizePx + 0.5, 0.0, 1.0);
   if (cover <= 0.0) { return vec4(0.0); }
-  float tag = rockTag(at.side);
-  bool bite = tag >= ${f(ROCK_BITE_TAG)};
-  bool matrix = !bite && tag >= ${f(ROCK_MATRIX_TAG)};
-  float tone = fract(tag);
-  float r = min(length(p), 1.0);
-  vec3 ident = ROCK_IDENTITY[m];
-  vec3 hot = ROCK_VEIN_COLOR[m];
-  float detail = smoothstep(9.0, 26.0, sizePx);
-  // This point of the rock, in body axes, and its face: the way out, along the grain and across it.
+  // This point of the rock, in body axes. The edges round it are found before anything else is
+  // worked out: a walk over many planes that holds little else runs far faster on a GPU.
   vec3 eye = vec3(p, at.height);
   vec3 body = eye * g_turn;
-  vec3 outward = normalize(rockOut(at.side));
-  vec3 out3 = g_turn * outward;
-  vec3 axis = rockRow(form, at.block).xyz;
-  vec3 along3 = axis - outward * dot(axis, outward);
-  if (dot(along3, along3) < 0.02) { along3 = cross(outward, vec3(outward.y, outward.z, outward.x) + 0.1); }
-  along3 = normalize(along3);
-  vec3 across3 = cross(outward, along3);
-  vec2 q = vec2(dot(body, across3), dot(body, along3));
-  vec3 viewAlong = g_turn * along3;
-  vec3 viewAcross = g_turn * across3;
-  vec2 flat2 = rockFlat(body);
-  float mottle = rockNoise(flat2 * 2.7 + 31.0, seed);
-  float along = rockNoise(flat2 * 3.1 + 5.0, seed + 21u);
   float spread = rockFaultSpread(seed, body, damage, struck);
   float wear = damage * spread;
   // The blow runs through the rock: a front that lights the seams and rocks the facets it passes.
@@ -316,7 +296,6 @@ vec4 rockPixel(int form, vec2 p, float sizePx, int m, uint seed, float damage, f
   g_sizePx = sizePx;
   g_wear = wear;
   g_heat = wearHeat;
-  g_along = along;
   g_near = 1e6;
   g_joint = 1e6;
   g_beyond = at.side;
@@ -326,6 +305,29 @@ vec4 rockPixel(int form, vec2 p, float sizePx, int m, uint seed, float damage, f
   g_burning = 1e6;
   g_faint = 1e6;
   rockEdges(form, p, at);
+  float tag = rockTag(at.side);
+  bool bite = tag >= ${f(ROCK_BITE_TAG)};
+  bool matrix = !bite && tag >= ${f(ROCK_MATRIX_TAG)};
+  float tone = fract(tag);
+  float r = min(length(p), 1.0);
+  vec3 ident = ROCK_IDENTITY[m];
+  vec3 hot = ROCK_VEIN_COLOR[m];
+  float detail = smoothstep(9.0, 26.0, sizePx);
+  // Its face, in body axes: the way out, along the grain and across it.
+  vec3 outward = normalize(rockOut(at.side));
+  vec3 out3 = g_turn * outward;
+  vec3 axis = rockRow(form, at.block).xyz;
+  vec3 along3 = axis - outward * dot(axis, outward);
+  if (dot(along3, along3) < 0.02) { along3 = cross(outward, vec3(outward.y, outward.z, outward.x) + 0.1); }
+  along3 = normalize(along3);
+  vec3 across3 = cross(outward, along3);
+  vec2 q = vec2(dot(body, across3), dot(body, along3));
+  vec3 viewAlong = g_turn * along3;
+  vec3 viewAcross = g_turn * across3;
+  vec2 flat2 = rockFlat(body);
+  float mottle = rockNoise(flat2 * 2.7 + 31.0, seed);
+  float along = rockNoise(flat2 * 3.1 + 5.0, seed + 21u);
+  g_along = along;
   rockSeams();
   // The big face breaks into smaller ones: more of them on a bigger rock, so its size shows as
   // detail. They run long along the grain of the block they are part of.

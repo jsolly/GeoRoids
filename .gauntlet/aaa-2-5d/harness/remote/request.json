@@ -2,38 +2,32 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-late-1",
-      "case": "late-1",
-      "runner": "ubuntu-24.04-arm",
+      "id": "command-w-1",
+      "case": "w-1",
+      "runner": "ubuntu-24.04",
       "minutes": 30
     },
     {
-      "id": "command-s3-1",
-      "case": "s3-1",
-      "runner": "ubuntu-24.04-arm",
+      "id": "command-w-2",
+      "case": "w-2",
+      "runner": "ubuntu-24.04",
       "minutes": 30
     },
     {
-      "id": "command-s3-2",
-      "case": "s3-2",
-      "runner": "ubuntu-24.04-arm",
+      "id": "command-w-3",
+      "case": "w-3",
+      "runner": "ubuntu-24.04",
       "minutes": 30
     },
     {
-      "id": "command-s3-3",
-      "case": "s3-3",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 30
-    },
-    {
-      "id": "command-s3-4",
-      "case": "s3-4",
-      "runner": "ubuntu-24.04-arm",
+      "id": "command-w-4",
+      "case": "w-4",
+      "runner": "ubuntu-24.04",
       "minutes": 30
     }
   ],
   "collect": "results",
-  "command": "mkdir -p results; export TEST_SUITE=e2e; case $REMOTE_CASE in late-*) node mut.mjs late; npm run build && npx vitest run --config config/testing/vitest.ts --reporter=default --reporter=json --outputFile.json=results/results.json tests/game/joining.test.ts ;; *) npm run build && npx vitest run --config config/testing/vitest.ts --reporter=default --reporter=json --outputFile.json=results/results.json --shard=3/4 ;; esac",
-  "askedAt": 1798124300754,
-  "target": "9a1a2ed164455afd5ab49f11c765234ca446ccf9 with uncommitted edits"
+  "command": "mkdir -p results; export TEST_SUITE=e2e; npm run build && npx vitest run --config config/testing/vitest.ts --reporter=default --reporter=json --outputFile.json=results/results.json tests/game",
+  "askedAt": 1798124314800,
+  "target": "eda8dead725e024bc7f20f5044195b362bb36932"
 }

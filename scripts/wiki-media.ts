@@ -84,6 +84,7 @@ import { extractIsoContours } from '../src/physics/terrain/contours';
 import { drawCargoHoldArtwork } from '../src/rendering/cargoHoldRenderer';
 import { drawCargoOffloadArtwork } from '../src/rendering/cargoOffloadRenderer';
 import type { DrawingContext } from '../src/rendering/drawingContext';
+import { loadHeroMeshes } from '../src/rendering/hangar/hero/heroMeshes';
 import { asteroidMapInk, drawResourceMapMark } from '../src/rendering/hud/resourceMapMark';
 import { CanvasSceneRenderer } from '../src/rendering/scene/canvasSceneRenderer';
 import type { SceneCanvasContext } from '../src/rendering/scene/canvasStyle';
@@ -217,6 +218,7 @@ function stockHull(kitId: ShipKitId): ShipHull {
   };
   return { fit, bake: bakeShip(fit) };
 }
+await loadHeroMeshes();
 const hulls: Readonly<Record<ShipKitId, ShipHull>> = {
   scout: stockHull('scout'),
   hauler: stockHull('hauler'),

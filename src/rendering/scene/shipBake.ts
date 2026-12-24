@@ -21,7 +21,8 @@
 import { type ShipLoadout, STOCK_LOADOUT } from '../../../shared/loadout';
 import type { HaulerUtilityId, ShipKitId } from '../../../shared-types';
 import { buildHangarModel, type StagePart } from '../hangar/hangarModel';
-import { HERO, HERO_FLOATS, type HeroMaterial } from '../hangar/hero/solid';
+import { HERO_FLOATS } from '../hangar/hero/heroShape';
+import { HERO, type HeroMaterial } from '../hangar/hero/solid';
 import { facetHash, type Rgb } from './shading';
 
 /** Side of a hull's pictures, in texels, and the model units from their centre to an edge. */
@@ -129,6 +130,7 @@ const PLAY_FINISH: Readonly<Record<HeroMaterial, PlayFinish>> = {
   [HERO.cell]: { color: [0.04, 0.07, 0.2], crew: 0, gloss: 1, metal: 0 },
   [HERO.copper]: COPPER,
   [HERO.foil]: { color: [0.8, 0.52, 0.2], crew: 0, gloss: 1, metal: 1 },
+  [HERO.gold]: { color: [0.8, 0.52, 0.2], crew: 0, gloss: 1, metal: 1 },
   [HERO.amber]: AMBER,
   [HERO.light]: { color: [0, 0, 0], crew: 1, gloss: 0, metal: 0, glow: 1 },
   [HERO.lamp]: { color: [1, 0.68, 0.3], crew: 0, gloss: 0, metal: 0, glow: 1 },
@@ -178,15 +180,16 @@ const NONE = 255;
 interface PlayPart {
   readonly slot: StagePart['slot'];
   readonly vertices: Float32Array;
+  readonly index: Uint32Array;
 }
 
-function playPart({ slot, vertices }: StagePart): PlayPart {
+function playPart({ slot, vertices, index }: StagePart): PlayPart {
   const turned = Float32Array.from(vertices);
   for (let i = 0; i < turned.length; i += HERO_FLOATS) {
     turned[i + 1] = -(turned[i + 1] as number);
     turned[i + 4] = -(turned[i + 4] as number);
   }
-  return { slot, vertices: turned };
+  return { slot, vertices: turned, index };
 }
 
 function raster(parts: readonly PlayPart[]): Surface {
@@ -196,11 +199,12 @@ function raster(parts: readonly PlayPart[]): Surface {
   const kind = new Uint8Array(GRID * GRID).fill(NONE);
   const scale = TEXELS * SAMPLES;
   const middle = GRID / 2;
-  for (const { vertices: v } of parts) {
+  for (const { vertices: v, index } of parts) {
     const at = (i: number) => v[i] as number;
-    for (let a = 0; a < v.length; a += HERO_FLOATS * 3) {
-      const b = a + HERO_FLOATS;
-      const c = b + HERO_FLOATS;
+    for (let corner = 0; corner < index.length; corner += 3) {
+      const a = (index[corner] as number) * HERO_FLOATS;
+      const b = (index[corner + 1] as number) * HERO_FLOATS;
+      const c = (index[corner + 2] as number) * HERO_FLOATS;
       const ax = at(a) * scale + middle - 0.5;
       const ay = at(a + 1) * scale + middle - 0.5;
       const bx = at(b) * scale + middle - 0.5;

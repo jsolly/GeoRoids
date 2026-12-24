@@ -773,6 +773,11 @@ first, and time the hangar and the title beside it: the title's slowest frames g
 The ships' round 11 bakes play from your hulls, so commit the model early and leave its part
 names alone.
 
+- Added 19:05, from the check of the live preview: on a phone on its side (844x390) SEAT
+  MODULES runs over its button and the third engine card is cut off; round 6 fitted. Opening
+  the hangar does 300 ms of contact-shadow grids at once (`setParts` to `occlusionGrid`, since
+  b2de8c7e; 73 ms before): bake them with the parts, or spread them over frames.
+
 ## Rocks after their round 7 (2026-12-24)
 
 Round 7 won 10 of 13 and scored 8, the best yet: whole tiles, clear minerals, instant
@@ -804,6 +809,10 @@ hits. The lead looked at the pictures and agrees with the critic. Round 8, in or
   finds its faces. When it lands on the lead, merge it before timing. More detail must
   come from the material, not from more passes; nothing extra at phone size.
 - Rocks that burst at the first bolt stay with the gameplay wave. Do not change health.
+- Added 19:05: on a Mac `writeCells` in `rockCells.ts` costs 3.6 ms of page work a frame on
+  desktop and 2.6 on a phone (the list writer before it: 2.3 and 1.2). Bring it back to the old
+  cost without dropping a face: a rock that has not turned enough to change a pixel keeps its
+  cells, and only rocks on screen are written.
 
 ## Sound after its round 10 (2026-12-24)
 

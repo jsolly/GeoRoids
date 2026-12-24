@@ -2,62 +2,14 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-0of9",
-      "case": "0of9",
-      "runner": "ubuntu-24.04",
-      "minutes": 40
-    },
-    {
-      "id": "command-1of9",
-      "case": "1of9",
-      "runner": "ubuntu-24.04",
-      "minutes": 40
-    },
-    {
-      "id": "command-2of9",
-      "case": "2of9",
-      "runner": "ubuntu-24.04",
-      "minutes": 40
-    },
-    {
-      "id": "command-3of9",
-      "case": "3of9",
-      "runner": "ubuntu-24.04",
-      "minutes": 40
-    },
-    {
-      "id": "command-4of9",
-      "case": "4of9",
-      "runner": "ubuntu-24.04",
-      "minutes": 40
-    },
-    {
-      "id": "command-5of9",
-      "case": "5of9",
-      "runner": "ubuntu-24.04",
-      "minutes": 40
-    },
-    {
-      "id": "command-6of9",
-      "case": "6of9",
-      "runner": "ubuntu-24.04",
-      "minutes": 40
-    },
-    {
-      "id": "command-7of9",
-      "case": "7of9",
-      "runner": "ubuntu-24.04",
-      "minutes": 40
-    },
-    {
-      "id": "command-8of9",
-      "case": "8of9",
-      "runner": "ubuntu-24.04",
-      "minutes": 40
+      "id": "command",
+      "runner": "macos-15",
+      "minutes": 30
     }
   ],
-  "collect": "results",
-  "command": "mkdir -p results; python3 zz-mut.py $REMOTE_CASE > results/m.txt 2>&1; tail -3 results/m.txt",
-  "askedAt": 1798141506332,
-  "target": "3275ea8db8c7ebaa0089813a98d4ae417b677bca with uncommitted edits"
+  "collect": "sout",
+  "command": "'node' 'ab-pace.mjs'",
+  "askedAt": 1798141571476,
+  "target": "7751b0e259a287aecdae495bdd80c2ba50a84b20 with uncommitted edits",
+  "beside": "79f4f7410ea123b329fb593f5609d4183036bccd"
 }

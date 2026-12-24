@@ -78,7 +78,6 @@ const COATS = {
 } as const satisfies Readonly<Record<string, Coat>>;
 type CoatName = keyof typeof COATS;
 const COAT_NAMES = Object.keys(COATS) as CoatName[];
-const COAT_LIST: readonly Coat[] = COAT_NAMES.map((name) => COATS[name]);
 
 /** The coat each surface kind of the hero model wears in play. */
 const PLAY_COAT: Readonly<Record<HeroMaterial, CoatName>> = {
@@ -252,6 +251,7 @@ function raster(parts: readonly PlayPart[], kitId: ShipKitId): Surface {
       const x1 = Math.min(GRID - 1, Math.floor(Math.max(ax, bx, cx)));
       const y0 = Math.max(0, Math.ceil(Math.min(ay, by, cy)));
       const y1 = Math.min(GRID - 1, Math.floor(Math.max(ay, by, cy)));
+      const [za, zb, zc] = [at(a + 2), at(b + 2), at(c + 2)];
       for (let y = y0; y <= y1; y++) {
         for (let x = x0; x <= x1; x++) {
           const wa = ((bx - x) * (cy - y) - (cx - x) * (by - y)) / area;
@@ -261,10 +261,10 @@ function raster(parts: readonly PlayPart[], kitId: ShipKitId): Surface {
             continue;
           }
           const o = y * GRID + x;
-          const mix = (k: number) => wa * at(a + k) + wb * at(b + k) + wc * at(c + k);
-          const z = mix(2);
+          const z = wa * za + wb * zb + wc * zc;
           low[o] = Math.min(low[o] as number, z);
           if (z > (top[o] as number)) {
+            const mix = (k: number) => wa * at(a + k) + wb * at(b + k) + wc * at(c + k);
             top[o] = z;
             // A face seen from behind stands the other way.
             const facing = mix(5) < 0 ? -1 : 1;
@@ -280,9 +280,12 @@ function raster(parts: readonly PlayPart[], kitId: ShipKitId): Surface {
   }
   const [block, band] = [CREAM_BLOCK[kitId], BAND[kitId]];
   const { x0, x1, half } = HAULER_DECK;
-  const coat = kind.map((own, o) => {
+  const coat = new Uint8Array(size).fill(NONE);
+  const [crew, white] = [COAT_NAMES.indexOf('crew'), COAT_NAMES.indexOf('white')];
+  for (let o = 0; o < size; o++) {
+    const own = kind[o] as number;
     if (own === NONE) {
-      return NONE;
+      continue;
     }
     const name = PLAY_COAT[own as HeroMaterial];
     const x = ((o % GRID) + 0.5) / scale - HULL_REACH;
@@ -296,11 +299,11 @@ function raster(parts: readonly PlayPart[], kitId: ShipKitId): Surface {
       x < VENTS.x[1] &&
       y > VENTS.y[0] &&
       y < VENTS.y[1];
-    const worn = plain || lid || shut ? 'crew' : name;
+    const worn = plain || lid || shut ? crew : COAT_NAMES.indexOf(name);
     const banded =
-      worn === 'crew' && x > band.x[0] && x < band.x[1] && y > band.y[0] && y < band.y[1];
-    return COAT_NAMES.indexOf(banded ? 'white' : worn);
-  });
+      worn === crew && x > band.x[0] && x < band.x[1] && y > band.y[0] && y < band.y[1];
+    coat[o] = banded ? white : worn;
+  }
   return { top, low, nx, ny, sky, coat };
 }
 
@@ -318,6 +321,10 @@ interface Texels {
   readonly look: Float32Array;
 }
 const LOOK = 8;
+const COAT_LOOKS: readonly number[] = COAT_NAMES.flatMap((name) => {
+  const { color, crew, gloss, metal, glass = 0, glow = 0 }: Coat = COATS[name];
+  return [...color, crew, gloss, metal, glass, glow];
+});
 
 function gather(surface: Surface): Texels {
   const size = HULL_MAP * HULL_MAP;
@@ -349,10 +356,10 @@ function gather(surface: Surface): Texels {
       for (const name of fields) {
         out[name][o] = (out[name][o] as number) + (surface[name][s] as number);
       }
-      const { color, crew, gloss, metal, glass = 0, glow = 0 } = COAT_LIST[own] as Coat;
-      [...color, crew, gloss, metal, glass, glow].forEach((value, c) => {
-        out.look[o * LOOK + c] = (out.look[o * LOOK + c] as number) + value;
-      });
+      for (let c = 0; c < LOOK; c++) {
+        out.look[o * LOOK + c] =
+          (out.look[o * LOOK + c] as number) + (COAT_LOOKS[own * LOOK + c] as number);
+      }
       votes[own] = (votes[own] as number) + 1;
       if (leader === NONE || (votes[own] as number) > (votes[leader] as number)) {
         leader = own;
@@ -385,8 +392,14 @@ function spread(mask: Uint8Array, value: 0 | 1, times: number): Uint8Array {
     // Every other pass takes in the corners, so what grows stays round.
     const near = pass % 2 === 0 ? ROUND : AROUND;
     for (let o = HULL_MAP + 1; o < to.length - HULL_MAP - 1; o++) {
-      if (from[o] !== value && near.some((by) => from[o + by] === value)) {
-        to[o] = value;
+      if (from[o] === value) {
+        continue;
+      }
+      for (const by of near) {
+        if (from[o + by] === value) {
+          to[o] = value;
+          break;
+        }
       }
     }
   }
@@ -565,10 +578,10 @@ function extreme(height: Float32Array, reach: number, way: 1 | -1, counts?: Floa
           continue;
         }
         let most = -Infinity;
-        for (let k = -reach; k <= reach; k++) {
-          const near = o + k * step;
-          if (!counts || (counts[near] as number) > 0) {
-            most = Math.max(most, (from[near] as number) * way);
+        for (let near = o - reach * step; near <= o + reach * step; near += step) {
+          const there = (from[near] as number) * way;
+          if (there > most && (!counts || (counts[near] as number) > 0)) {
+            most = there;
           }
         }
         to[o] = most * way;
@@ -638,22 +651,30 @@ function evened(height: Float32Array, cover: Float32Array): Float32Array {
   ).map((sum, o) => HULL_LOW + ((share[o] as number) > 1e-3 ? sum / (share[o] as number) : 0));
 }
 
+/** The ways a texel looks out for the sky: each look by its reach, and its step in texels. */
+const SKY_LOOKS = Array.from({ length: 12 }, (_, i) => {
+  const angle = ((i + 0.5) * Math.PI) / 6;
+  return BAKE.skyReach.map((reach) => ({
+    reach,
+    by:
+      Math.round(Math.sin(angle) * reach * TEXELS) * HULL_MAP +
+      Math.round(Math.cos(angle) * reach * TEXELS),
+  }));
+});
+
 /** 0..1: how much sky each texel sees past everything that stands higher round it. */
 function openSky(height: Float32Array, o: number): number {
   const here = height[o] as number;
   let open = 0;
-  for (let i = 0; i < 12; i++) {
-    const angle = ((i + 0.5) * Math.PI) / 6;
+  for (const looks of SKY_LOOKS) {
     let horizon = 0;
-    for (const reach of BAKE.skyReach) {
-      const x = Math.round(Math.cos(angle) * reach * TEXELS);
-      const y = Math.round(Math.sin(angle) * reach * TEXELS);
-      const there = height[o + y * HULL_MAP + x] ?? HULL_LOW;
+    for (const { by, reach } of looks) {
+      const there = height[o + by] ?? HULL_LOW;
       horizon = Math.max(horizon, (there - here - 0.004) / reach);
     }
     open += 1 - horizon / Math.hypot(1, horizon);
   }
-  return (open / 12) ** BAKE.skyDepth;
+  return (open / SKY_LOOKS.length) ** BAKE.skyDepth;
 }
 
 /** Where the end of a part is, fore (1) or aft (-1), with its middle and half width there. */
@@ -776,10 +797,12 @@ export function bakeShip({ kitId, utility, loadout }: ShipFit): ShipBake {
       }
       const x = (column + 0.5) / TEXELS - HULL_REACH;
       const y = (row + 0.5) / TEXELS - HULL_REACH;
-      const [red, green, blue, crew, gloss, metal, glass, glow] = look.subarray(
-        o * LOOK,
-        o * LOOK + LOOK
-      ) as unknown as readonly [number, number, number, number, number, number, number, number];
+      const own = o * LOOK;
+      const crew = look[own + 3] as number;
+      const gloss = look[own + 4] as number;
+      const metal = look[own + 5] as number;
+      const glass = look[own + 6] as number;
+      const glow = look[own + 7] as number;
       const bevel = (plates.bevel[o] as number) * (1 - glass);
       const worn = bevel * BAKE.bevelWear * (1 - metal);
       const fire = lampAt(bells, BAKE.bellReach, x, y);
@@ -790,8 +813,8 @@ export function bakeShip({ kitId, utility, loadout }: ShipFit): ShipBake {
             (plates.seam[o] === 1 ? BAKE.seam : 1) *
             (1 - BAKE.soot * fire * (1 - metal));
       const at = o * 4;
-      for (const [c, own] of [red, green, blue].entries()) {
-        paint[at + c] = byte(own * tone + worn);
+      for (let c = 0; c < 3; c++) {
+        paint[at + c] = byte((look[own + c] as number) * tone + worn);
       }
       paint[at + 3] = byte(cover[o] as number);
       finish[at] = byte((crew * tone) / FINISH_RANGE);

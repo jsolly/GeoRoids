@@ -13,9 +13,9 @@ import {
   playStinger,
   setMusic,
 } from '../audio/music';
-import { noteLaunch } from '../audio/musicIntensity';
+import { noteLaunch } from '../audio/scoreState';
 import { stopShipLoops } from '../audio/shipLoops';
-import { playCue } from '../audio/soundEngine';
+import { playCue, soundEngine } from '../audio/soundEngine';
 import {
   cameraMotionAllowed,
   musicIsOn,
@@ -109,7 +109,7 @@ interface GameRuntimeHosts {
 let activeRuntime: (() => void) | undefined;
 
 /** How long the HUD takes to arrive with the launch's landing (`index.css`, `body[data-launch]`). */
-const HUD_ARRIVAL_MS = 600;
+const HUD_ARRIVAL_MS = 1500;
 
 /** Where play draws the local pilot, for the title launch to land on; null before it exists. */
 function readLaunchArrival(): StageArrival | null {
@@ -351,6 +351,7 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
     cleanup.push(
       subscribeGameOverlay((next, previous) => {
         playCue('ui-tick');
+        soundEngine.settleScore(next !== null);
         if (previous === 'hangar' && !isPlayViewOn()) {
           refitTitle();
         }
@@ -380,15 +381,18 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
       'gameStart',
       () => {
         setLaunchArrival('flying');
+        soundEngine.holdWorld(true);
         titleStage.arrive(readLaunchArrival, {
           steer: (view) => canvasManager.setLaunchView(view),
           landed: (flown) => {
             setLaunchArrival('landed');
+            soundEngine.holdWorld(false);
             presentation.transition();
             // The HUD's arrival transition runs once; later chrome changes take their own.
             window.setTimeout(() => {
               if (document.body.dataset['launch'] === 'landed') {
                 setLaunchArrival(null);
+                soundEngine.holdWorld(false);
               }
             }, HUD_ARRIVAL_MS);
             landScore();
@@ -408,6 +412,7 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
           closeGameOverlay(overlay);
         }
         setLaunchArrival(null);
+        soundEngine.holdWorld(false);
         refitTitle();
         titleStage.resume(getSelectedShipKitId());
         presentation.transition();
@@ -456,6 +461,7 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
       },
       { capture: true, signal: events.signal }
     );
+    let shownLock = false;
     const eventLoop = new EventLoop(controller, {
       window,
       document,
@@ -464,7 +470,15 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
       now: () => performance.now(),
       observeRenderer: () =>
         clientPerformance.recordRendererFrame(canvasManager.getRendererBackend()),
-      present: (now) => presentation.sample(now),
+      present: (now) => {
+        // The Contour Lock button turns with the frame that lights or drops the rail.
+        const locked = PlayerManager.getInstance().getLocalPlayer()?.ship.contourLocked === true;
+        if (locked !== shownLock) {
+          shownLock = locked;
+          presentation.transition();
+        }
+        presentation.sample(now);
+      },
       reportFailure(error) {
         logger.error(
           'STATE',

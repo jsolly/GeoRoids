@@ -1,4 +1,4 @@
-/* Chakra Petch (SIL Open Font License 1.1, licence in /fonts/chakra-petch-OFL.txt): title and menu display type. */
+/* Chakra Petch (SIL Open Font License 1.1, licence in /fonts/chakra-petch-OFL.txt): the title, the menus and the HUD. */
 @font-face {
   font-family: "Chakra Petch";
   font-style: normal;
@@ -120,6 +120,13 @@
     z-index: 1;
     background: transparent; /* Remove any background color */
     overflow: hidden;
+  }
+  /*
+   * The launch flies over play and under the menu that peels away in front of it, so for as long as
+   * it lasts the wrapper round both is no layer of its own.
+   */
+  #title-stage[data-launching] ~ #gameWrapper {
+    z-index: auto;
   }
 
   /* Game area styling */
@@ -362,7 +369,7 @@
     visibility: hidden;
   }
   body[data-launch="landed"] :is(#gameArea > :not(canvas), .field-hint) {
-    transition: opacity 450ms ease-out;
+    transition: opacity 450ms ease-out 1s;
   }
 
   body.in-play:not(.game-overlay-open) {

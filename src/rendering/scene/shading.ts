@@ -165,10 +165,15 @@ export function glslVec3(value: Readonly<Rgb>): string {
 
 /** GLSL twin of `facetHash` (GLSL ES 3.0 uint arithmetic wraps modulo 2^32). */
 export const FACET_HASH_GLSL = `
-uint facetHash(uint a, uint b) {
-  uint h = a * 374761393u + b * 668265263u;
+// A hash is a sum of its two seeds, stirred: neighbours on a lattice share the sum but for a step.
+const uint FACET_A = 374761393u;
+const uint FACET_B = 668265263u;
+uint facetStir(uint h) {
   h = (h ^ (h >> 13u)) * 1274126177u;
   return h ^ (h >> 16u);
+}
+uint facetHash(uint a, uint b) {
+  return facetStir(a * FACET_A + b * FACET_B);
 }
 float facetJitter(uint seed, uint facet) {
   return float(facetHash(seed, facet)) / 4294967296.0 * ${glslFloat(SHADING.facetJitterRange)};

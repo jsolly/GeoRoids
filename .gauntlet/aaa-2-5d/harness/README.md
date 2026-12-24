@@ -743,13 +743,13 @@ player's computer.
 - Read the two page-work rows first: they move even while every frame still fits
   in 16.7 ms. **Page work a second** is the steadier one, because the work a frame
   takes swings with the frame rate from take to take.
-- **Page work a second cannot help once the page's thread is full** (near 1000 ms a
-  second, as on `perf.mjs`'s phone with its 4x slowdown). It can rise no further, and
+- **Page work a second cannot help once the page's thread is full** (`perf.mjs`'s
+  phone with its 4x slowdown did 913 ms of work a second). It can rise no further, and
   page work a frame then only follows the frame rate; look at frames a second. The
   headline says so when it happens.
 - **How small a change shows** is in the headline of each run. On 2026-12-24 a build
-  against itself could have hidden 2.5 to 4.1 ms of page work a frame in
-  `desktop-perf` and 1.2 ms in `desktop-smash-crew`. A copy that wasted 6 ms a frame
+  against itself could have hidden 2.4 to 4.1 ms of page work a frame in
+  `desktop-perf` and 1.1 to 1.2 ms in `desktop-smash-crew`. A copy that wasted 6 ms a frame
   was called worse by page work a second in all four runs of the first and both of
   the second; page work a frame alone missed one. `phone-perf` and
   `phone-smash-crew` were only tried with 8 ms, which showed. Frames a second never

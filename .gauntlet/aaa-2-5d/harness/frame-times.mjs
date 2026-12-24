@@ -53,8 +53,8 @@ const PAGE_OPTIONS = '?performance=1&renderDpr=2';
 const FRAME_RATE = 'Frames a second';
 const WORK_A_FRAME = 'Page work a frame, ms';
 const WORK_A_SECOND = 'Page work a second, ms';
-/** Past this many ms of work a second the page's thread is as good as full. */
-const FULL_THREAD_MS = 900;
+/** Past this the page's thread is as good as full: perf.mjs's slowed phone did 913 ms a second. */
+const FULL_THREAD_MS = 850;
 
 /** What is compared; `worse` is the direction that means a slower build. */
 const MEASURES = [

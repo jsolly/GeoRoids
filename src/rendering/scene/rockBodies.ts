@@ -57,7 +57,8 @@ export interface RockBody {
 
 type Random = () => number;
 
-interface Face {
+/** The plane n · p = d; its block lies under it, or its bite. */
+export interface Face {
   n: Vec3;
   d: number;
   tag: number;
@@ -517,7 +518,7 @@ function cutRubble(cut: BodyCutter): void {
     const u = unit(toward);
     cut.boulder([u[0] * reach, u[1] * reach, u[2] * reach], radius, 10);
   };
-  cut.boulder([0, 0, 0], 0.6, 12, ROCK_MATRIX_TAG);
+  cut.boulder([0, 0, 0], 0.66, 12, ROCK_MATRIX_TAG);
   // A sheaf and a great prism roll about their own length, so they stay long.
   const [a, b, c] = family === 1 || family === 2 ? cut.axle(0.4) : cut.frame(0.4);
   const spread = (count: number, reach: () => number, radius: () => number): void => {
@@ -531,36 +532,36 @@ function cutRubble(cut: BodyCutter): void {
   };
   if (family === 0) {
     // One great boulder and a scatter of small ones.
-    lump(a, 0.2, 0.8);
-    lump(mix3(a, -1, b, 0.5, c, 0.2), 0.55, 0.44);
-    lump(mix3(a, -0.7, b, -0.8, c, -0.3), 0.58, 0.42);
-    lump(mix3(a, -0.5, b, 0.1, c, 1), 0.6, 0.4);
-    lump(mix3(a, -0.4, b, 0.3, c, -1), 0.58, 0.42);
+    lump(a, 0.26, 0.74);
+    lump(mix3(a, -1, b, 0.6, c, 0.2), 0.66, 0.36);
+    lump(mix3(a, -0.7, b, -0.9, c, -0.3), 0.68, 0.34);
+    lump(mix3(a, -0.4, b, 0.1, c, 1), 0.7, 0.32);
+    lump(mix3(a, -0.3, b, 0.3, c, -1), 0.68, 0.34);
   } else if (family === 1) {
     // Two halves leaning together, a wedge between them.
-    lump(a, 0.36, 0.66);
-    lump(mix3(a, -1, b, 0.15, c, 0), 0.4, 0.62);
-    lump(mix3(b, 1, c, 0.3, a, 0.1), 0.56, 0.44);
-    lump(mix3(b, -0.8, c, -0.7, a, -0.1), 0.56, 0.44);
+    lump(a, 0.46, 0.56);
+    lump(mix3(a, -1, b, 0.15, c, 0), 0.5, 0.52);
+    lump(mix3(b, 1, c, 0.3, a, 0.1), 0.66, 0.34);
+    lump(mix3(b, -0.8, c, -0.7, a, -0.1), 0.68, 0.32);
   } else if (family === 2) {
     spread(
       8,
-      () => cut.between(0.52, 0.6),
-      () => cut.between(0.4, 0.5)
+      () => cut.between(0.6, 0.7),
+      () => cut.between(0.3, 0.42)
     );
   } else if (family === 3) {
     spread(
       5,
-      () => cut.between(0.4, 0.5),
-      () => cut.between(0.5, 0.62)
+      () => cut.between(0.5, 0.58),
+      () => cut.between(0.42, 0.52)
     );
   } else {
     // A flat-topped slab of stone with boulders spilling off it.
     const slab = cut.boulder([0, 0, 0], 0.92, 13);
     slab.faces.push(cut.face(b, 0.5), cut.face(mix3(b, -1, a, 0.3, c, 0), 0.56));
-    lump(mix3(b, 1, a, 0.4, c, 0.3), 0.6, 0.4);
-    lump(mix3(b, -1, a, 0.6, c, -0.3), 0.6, 0.4);
-    lump(mix3(b, -0.9, a, -0.8, c, 0.2), 0.58, 0.42);
+    lump(mix3(b, 1, a, 0.4, c, 0.3), 0.68, 0.34);
+    lump(mix3(b, -1, a, 0.6, c, -0.3), 0.68, 0.34);
+    lump(mix3(b, -0.9, a, -0.8, c, 0.2), 0.66, 0.36);
   }
 }
 
@@ -661,7 +662,7 @@ interface BodyFace extends Readonly<Face> {
 }
 
 /** Keep the part of a 3D polygon where n · p <= d. */
-function clipped(points: readonly number[], n: Readonly<Vec3>, d: number): number[] {
+export function clipped(points: readonly number[], n: Readonly<Vec3>, d: number): number[] {
   const out: number[] = [];
   const count = points.length;
   for (let k = 0; k < count; k += 3) {
@@ -686,8 +687,10 @@ function clipped(points: readonly number[], n: Readonly<Vec3>, d: number): numbe
 }
 
 /** The sides of a convex block; a plane that shows nowhere has none. */
-function sidesOf(faces: readonly Face[]): BodyFace[] {
-  const sides: BodyFace[] = [];
+export function sidesOf<F extends Face>(
+  faces: readonly F[]
+): (F & { points: readonly number[] })[] {
+  const sides: (F & { points: readonly number[] })[] = [];
   for (const face of faces) {
     const { n, d } = face;
     const u = unit(cross(n, Math.abs(n[2]) < 0.8 ? [0, 0, 1] : [1, 0, 0]));

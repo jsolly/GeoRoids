@@ -51,8 +51,8 @@ const BURN: readonly {
 }[] = [
   { from: 0.06, to: 0.36, color: [0.42, 0.04, 0.02] },
   { from: 0.22, to: 0.56, color: [0.72, 0.27, 0.02] },
-  { from: 0.5, to: 0.84, color: [0.5, 0.66, 0.2] },
-  { from: 0.8, to: 1.06, color: [0.4, 0.62, 1.1] },
+  { from: 0.5, to: 0.84, color: [0.4, 0.44, 0.14] },
+  { from: 0.8, to: 1.06, color: [0.5, 0.75, 1.1] },
 ];
 /** As a fireball cools its billows crust over first, by this much, and the fire is left in the gaps. */
 const COOLING = 0.42;
@@ -65,6 +65,9 @@ const JET = {
   diamondGap: 2.7,
   diamondFade: 0.3,
 } as const;
+
+/** The box a plume burns in, in bell radii: how far it starts before its bell, and to each side. */
+export const PLUME_BOX = { before: 0.4, across: 2.4 } as const;
 
 function ramp(from: number, to: number, x: number): number {
   const t = Math.min(1, Math.max(0, (x - from) / (to - from)));
@@ -151,7 +154,7 @@ export function plumeAt(
   const q = y / width;
   const torn = fireNoiseAt(1, x * 0.045 - run * 2.3, y * 0.11 + seed * 1.7);
   const life = 1 - s;
-  const mouth = ramp(-1.1, 0.2, x);
+  const mouth = ramp(-PLUME_BOX.before, 0.3, x);
   const tear = 0.35 + 0.65 * s;
   const sheath =
     Math.exp(-q * q * 1.5) *
@@ -185,11 +188,11 @@ export function puffAt(
 ): { readonly fire: Rgb; readonly dense: number; readonly shade: number } {
   const r = Math.hypot(x, y);
   const [u, v] = [seed * 0.731, seed * 0.417];
-  const broad = fireNoiseAt(0, x * 0.13 + u, y * 0.13 + v + time * 0.05);
+  const broad = fireNoiseAt(0, x * 0.16 + u, y * 0.16 + v + time * 0.05);
   const warp = (broad - 0.5) * 0.22;
-  const fine = fireNoiseAt(1, x * 0.19 - u + warp - time * 0.04, y * 0.19 - v + warp);
+  const fine = fireNoiseAt(1, x * 0.27 - u + warp - time * 0.04, y * 0.27 - v + warp);
   const body = broad * 0.62 + fine * 0.38;
-  const dense = ramp(0, 0.62, 1 - r + (body - 0.5) * 1.7) * ramp(1.55, 0.95, r);
+  const dense = ramp(0, 0.62, 1 - r + (body - 0.5) * 2.3) * ramp(1.55, 0.95, r);
   const crust = COOLING * (1 - ramp(0.25, 0.85, heat)) * ramp(0.4, 0.58, body);
   const burning = fireColor(heat * (0.4 + 0.72 * dense) + (0.5 - body) * 1.5 * heat - crust);
   const gain = dense * ramp(0, 0.5, heat);
@@ -200,9 +203,13 @@ export function puffAt(
   };
 }
 
-/** The share of its smoke's cover left while it burns this hot. */
-export function smokeShare(heat: number): number {
-  return 1 - 0.75 * ramp(0.35, 0.8, heat);
+/**
+ * The share of what is behind a puff that it hides: its smoke, thinner while it still burns, and the
+ * burning gas itself, which stands in front of older fire instead of adding up with it to white.
+ */
+export function puffCover(cover: number, heat: number): number {
+  const burning = ramp(0.35, 0.8, heat);
+  return Math.max(cover * (1 - 0.75 * burning), 0.8 * ramp(0.1, 0.4, heat));
 }
 
 /**
@@ -225,7 +232,7 @@ vec4 plume(vec2 local, float len, float radius, vec4 look) {
   float q = y / width;
   float torn = texture(u_noise, vec2(x * 0.045 - run * 2.3, y * 0.11 + look.y * 1.7)).g;
   float life = 1.0 - s;
-  float mouth = smoothstep(-1.1, 0.2, x);
+  float mouth = smoothstep(${glslFloat(-PLUME_BOX.before)}, 0.3, x);
   float sheath = exp(-q * q * 1.5) * pow(life, 1.25) * mix(1.0, smoothstep(0.24, 0.66, torn + life * 0.34), 0.35 + 0.65 * s);
   float core = exp(-q * q * 9.0) * pow(life, 4.0);
   float beat = 0.5 + 0.5 * cos((x / ${glslFloat(JET.diamondGap)} - 0.62) * 6.2831853);
@@ -244,15 +251,15 @@ vec4 puff(vec2 local, float radius, vec4 look, vec4 lit, vec2 rise) {
   vec2 p = local / radius;
   float r = length(p);
   vec2 roll = vec2(look.y * 0.731, look.y * 0.417);
-  float broad = texture(u_noise, p * 0.13 + roll + vec2(0.0, look.z * 0.05)).r;
-  float fine = texture(u_noise, p * 0.19 - roll + (broad - 0.5) * 0.22 - vec2(look.z * 0.04, 0.0)).g;
+  float broad = texture(u_noise, p * 0.16 + roll + vec2(0.0, look.z * 0.05)).r;
+  float fine = texture(u_noise, p * 0.27 - roll + (broad - 0.5) * 0.22 - vec2(look.z * 0.04, 0.0)).g;
   float body = broad * 0.62 + fine * 0.38;
-  float dense = smoothstep(0.0, 0.62, 1.0 - r + (body - 0.5) * 1.7) * smoothstep(1.55, 0.95, r)
+  float dense = smoothstep(0.0, 0.62, 1.0 - r + (body - 0.5) * 2.3) * smoothstep(1.55, 0.95, r)
     * smoothstep(0.0, 0.4, rise.x + p.y * rise.y);
   // The hottest gas shows through the gaps between the billows.
   float heat = look.x * (0.4 + 0.72 * dense) + (0.5 - body) * 1.5 * look.x
     - ${glslFloat(COOLING)} * (1.0 - smoothstep(0.25, 0.85, look.x)) * smoothstep(0.4, 0.58, body);
   vec3 fire = fireColor(heat) * dense * smoothstep(0.0, 0.5, look.x);
   float shade = 0.3 + 1.25 * smoothstep(0.3, 0.72, body) * (0.75 - 0.35 * p.y);
-  return vec4(fire + lit.rgb * lit.a * dense * shade, lit.a * dense * (1.0 - 0.75 * smoothstep(0.35, 0.8, look.x)));
+  return vec4(fire + lit.rgb * lit.a * dense * shade, dense * max(lit.a * (1.0 - 0.75 * smoothstep(0.35, 0.8, look.x)), 0.8 * smoothstep(0.1, 0.4, look.x)));
 }`;

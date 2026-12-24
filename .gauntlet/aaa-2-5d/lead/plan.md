@@ -583,6 +583,13 @@ seen close (two) and the second half of the launch (three sets). Round 9:
 - Not the title's: rocks drifting under a newly landed, untouched ship. That is the arrival
   rule, on the gameplay wave's list.
 - The hidden "Search" note in the page is the owner's own, for AI assistants. Leave it.
+- Added 14:35: record title and hangar scenes on --runner mac; on arm they pass the
+  40-minute limit without a clip. Take the hangar's new livery (gauntlet/aaa-2-5d-p16-hangar,
+  d291f9a5): it is the hero surface you share. After it the title's slowest 5% of frames on
+  a Mac got worse in four of four samples (about 52 to 67 ms) while its mean did not. Find
+  out why before you finish.
+- Sound's critic asks for a small cue to tap for sound while the browser holds the music
+  back: quiet, gone after the first tap, never over the call to play.
 
 ## The floor after its round 7 (2026-12-24)
 

@@ -319,8 +319,9 @@ export function drawHud(
     drawEventChip(ctx, layout, event, shown.event, motion.eventIn(now), now);
     drawToast(ctx, layout, model.toast, shown.notificationY, motion.toastIn(now));
     drawCrewHaul(ctx, layout, hudViewport, objectiveRect, project, crash !== undefined, now);
-    // The marks of a coming blow stand over the panels they wait beside. Crew rings and flying rewards ride above the panels, so a reward visibly lands in the
-    // counter; every word on the playfield then takes its place in one layout.
+    // The marks of a coming blow stand over the panels they wait beside. Crew rings and flying
+    // rewards ride above the panels, so a reward visibly lands in the counter; every word on the
+    // playfield then takes its place in one layout.
     threatMarks.draw(ctx, labels, ownRing, layout.compact, now);
     if (fielded) {
       tags.draw(

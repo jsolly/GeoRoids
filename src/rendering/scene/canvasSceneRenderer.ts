@@ -894,11 +894,38 @@ export class CanvasSceneRenderer {
       if (lamps && spread === 0) {
         const decal = hullDecal(entry, vertices);
         const side = 2 * SHIP_DETAIL_REACH;
-        ctx.save();
-        ctx.transform(cos * scale, sin * scale, -sin * cb * scale, cos * cb * scale, x, y);
-        ctx.globalAlpha = alpha;
-        ctx.drawImage(decal, -side / 2, -side / 2, side, side);
-        ctx.restore();
+        const half = decal.height / 2;
+        for (const flank of [-1, 1] as const) {
+          // Each flank is squeezed as `bankVertex` squeezes it, taken half way out.
+          corner0[0] = 0;
+          corner0[1] = (flank * side) / 4;
+          corner0[2] = 0;
+          bankVertex(corner0, cb, sb, 1, 0);
+          const across = corner0[1] / ((flank * side) / 4);
+          ctx.save();
+          ctx.transform(
+            cos * scale,
+            sin * scale,
+            -sin * across * scale,
+            cos * across * scale,
+            x,
+            y
+          );
+          ctx.globalAlpha = alpha;
+          const top = flank < 0 ? 0 : half;
+          ctx.drawImage(
+            decal,
+            0,
+            top,
+            decal.width,
+            half,
+            -side / 2,
+            flank < 0 ? -side / 2 : 0,
+            side,
+            side / 2
+          );
+          ctx.restore();
+        }
       }
     }
   }
@@ -964,7 +991,12 @@ export class CanvasSceneRenderer {
           normal[1]
         ),
         edge: rim > 0 ? (corner0[3] + corner1[3] + corner2[3]) / 3 : 0,
-        exposure: rollExposure(my, sinBank),
+        exposure: rollExposure(
+          my,
+          sinBank,
+          (corner0[0] + corner1[0] + corner2[0]) / 3,
+          (corner0[1] + corner1[1] + corner2[1]) / 3
+        ),
         bells: near * Math.sqrt(row[o + MESH_ENGINE] as number),
         heat: Math.max(0, ((row[o + 14] as number) - ENGINE_IDLE_GLOW) / (1 - ENGINE_IDLE_GLOW)),
         guns: lampLight(lamps.guns, mx, my) * (row[o + MESH_MUZZLE] as number),

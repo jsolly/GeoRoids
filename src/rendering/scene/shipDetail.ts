@@ -1,5 +1,5 @@
 /**
- * Painted surface detail for the hero hulls: the plates, cuts, coats and lettering of
+ * Painted surface detail for the hero hulls: the plates, cuts and coats of
  * `shipLivery.ts` laid over the models of `shipModels.ts` straight down, in the same outline
  * units. The WebGL2 hero pass (`heroHulls.ts`) samples it per pixel, so markings stay crisp
  * where geometry that thin would shimmer.
@@ -84,9 +84,7 @@ function paintworkOf({ kitId, loadout }: ShipFit): Paintwork {
     cuts: sources.flatMap((marks) => marks.cuts ?? []),
     seams: sources.flatMap((marks) => marks.seams ?? []),
     vents: sources.flatMap((marks) => marks.vents ?? []),
-    rivets: sources.flatMap((marks) => marks.rivets ?? []),
     hazard: sources.flatMap((marks) => marks.hazard ?? []),
-    numbers: sources.flatMap((marks) => marks.numbers ?? []),
     soot: [
       ...sources.flatMap((marks) => marks.soot ?? []),
       ...shipBells(kitId, loadout)
@@ -108,7 +106,6 @@ const LINE = {
   plateCut: 0.01,
   seam: 0.008,
   seamTone: 72,
-  rivetPitch: 0.055,
 } as const;
 
 /** Paint one grey layer in outline units and return its pixels. */
@@ -133,11 +130,11 @@ function grey(tone: number, alpha = 1): string {
 }
 
 /** Run a drawing on the port side, then mirrored on the starboard. */
-function bothSides(c: Layer, paint: (side: 1 | -1) => void): void {
-  paint(1);
+function bothSides(c: Layer, paint: () => void): void {
+  paint();
   c.save();
   c.scale(1, -1);
-  paint(-1);
+  paint();
   c.restore();
 }
 
@@ -175,11 +172,8 @@ function paintPlates(
   fill: (plate: Plate) => string | undefined,
   ring?: string
 ): void {
-  bothSides(c, (side) => {
+  bothSides(c, () => {
     for (const plate of plates) {
-      if (plate.side !== undefined && plate.side !== side) {
-        continue;
-      }
       const style = fill(plate);
       if (style === undefined) {
         continue;
@@ -195,24 +189,6 @@ function paintPlates(
       }
     }
   });
-}
-
-/** Each rivet's place along a row. */
-function eachRivet(
-  [x0, y0, x1, y1]: readonly [number, number, number, number],
-  visit: (x: number, y: number) => void
-): void {
-  const count = Math.max(1, Math.round(Math.hypot(x1 - x0, y1 - y0) / LINE.rivetPitch));
-  for (let i = 0; i <= count; i++) {
-    visit(x0 + ((x1 - x0) * i) / count, y0 + ((y1 - y0) * i) / count);
-  }
-}
-
-function dot(c: Layer, x: number, y: number, radius: number, style: string): void {
-  c.fillStyle = style;
-  c.beginPath();
-  c.arc(x, y, radius, 0, Math.PI * 2);
-  c.fill();
 }
 
 /** The slats of a vent, each as a rectangle. */
@@ -255,24 +231,18 @@ function paintTone(c: Layer, work: Paintwork): void {
         c.fill();
       });
     }
-    for (const row of work.rivets) {
-      eachRivet(row, (x, y) => {
-        dot(c, x + 0.003, y + 0.003, 0.009, grey(48));
-        dot(c, x, y, 0.005, grey(210));
-      });
-    }
   });
 }
 
-/** Height, 128 level with the skin: proud plates, cuts, seams and louvres sunk between them. */
+/** Height, 128 level with the skin: cuts, seams and louvres sunk into it. */
 function paintHeight(c: Layer, work: Paintwork): void {
-  paintPlates(c, work.plates, ({ lift = 0 }) => grey(128 + 90 * lift), grey(20));
+  paintPlates(c, work.plates, () => grey(128), grey(56));
   bothSides(c, () => {
     for (const seam of work.seams) {
       stroke(c, seam, LINE.seam, grey(70));
     }
     for (const cut of work.cuts) {
-      stroke(c, cut, LINE.cut, grey(20));
+      stroke(c, cut, LINE.cut, grey(56));
     }
     for (const vent of work.vents) {
       eachSlat(vent, (slat) => {
@@ -280,9 +250,6 @@ function paintHeight(c: Layer, work: Paintwork): void {
         c.fillStyle = grey(10);
         c.fill();
       });
-    }
-    for (const row of work.rivets) {
-      eachRivet(row, (x, y) => dot(c, x, y, 0.007, grey(230)));
     }
   });
 }
@@ -300,40 +267,6 @@ function paintCoat(c: Layer, work: Paintwork, coat: Coat): void {
       paintHazardGaps(c, bar, grey(coat === 'black' ? 255 : 0));
     }
   });
-  c.fillStyle = grey(coat === 'cream' ? 255 : 0);
-  paintNumbers(c, work.numbers);
-}
-
-/** The digits of the hull number, 07, as block bars in a cell 0.55 wide and 1 high. */
-const DIGIT_BARS: readonly (readonly (readonly [number, number, number, number])[])[] = [
-  [
-    [0, 0, 0.17, 1],
-    [0.38, 0, 0.55, 1],
-    [0, 0, 0.55, 0.17],
-    [0, 0.83, 0.55, 1],
-  ],
-  [
-    [0, 0, 0.55, 0.17],
-    [0.38, 0, 0.55, 1],
-  ],
-];
-
-/** Hull numbers, read along the hull toward its nose: the same way up on both sides, never mirrored. */
-function paintNumbers(c: Layer, numbers: Paintwork['numbers']): void {
-  for (const [x, y, height] of numbers) {
-    for (const side of [y, -y]) {
-      DIGIT_BARS.forEach((bars, digit) => {
-        for (const [x0, y0, x1, y1] of bars) {
-          c.fillRect(
-            x + (digit * 0.75 + x0) * height,
-            side + (y0 - 0.5) * height,
-            (x1 - x0) * height,
-            (y1 - y0) * height
-          );
-        }
-      });
-    }
-  }
 }
 
 /** Slanted gaps across a hazard bar, clipped to it. */
@@ -401,7 +334,7 @@ export function paintShipDetail(entry: MeshEntry, size: number): ShipPaint {
     const y = Math.floor(texel / size);
     // Streaks run along the hull, with a finer mottle over them.
     const wear = grain(x / 34, y / 5) * 0.6 + grain(x / 7 + 90, y / 7) * 0.4;
-    tone[i] = (tone[i] as number) * (0.86 + 0.28 * wear);
+    tone[i] = (tone[i] as number) * (0.94 + 0.12 * wear);
     tone[i + 1] = height[i] as number;
     tone[i + 2] = 255 * wear;
     tone[i + 3] = coat.crew[i] as number;

@@ -84,17 +84,22 @@ export const SHIP_LIGHT = {
   /** The soft band of it just inside the outline where the hull turns away from the key, and the share of the pilot's colour in it. */
   kickerRim: 0.85,
   kickerCrew: 0.35,
+  /**
+   * How much the light falls away across the ship, from the side the key strikes to the far one,
+   * per hull radius: what keeps one tower or wing the bright one whichever way the ship heads.
+   */
+  crossFade: 0.5,
   /** How much further than the hull the lights turn as it rolls. */
   rollTurn: 1.7,
   /** Light the raised side gains and the dropped side loses, per unit of height the roll gives it. */
   rollLift: 4,
   rollFloor: 0.4,
-  rollCeiling: 2.1,
+  rollCeiling: 1.55,
   /**
    * Light the raised side catches from open sky, whichever way the ship heads: without it a hull
    * that rolls away from the key goes dark on both sides and stops reading as leaning.
    */
-  rollSheen: 0.75,
+  rollSheen: 0.4,
   /** The hull's own fire on its plating: hot at the bell, the pilot's colour further out. */
   bellHot: [1, 0.6, 0.26] as Rgb,
   bellGain: 0.95,
@@ -511,10 +516,17 @@ export function swellNormal(normal: [number, number, number, number], x: number,
   normal[2] /= length;
 }
 
-/** Light on a point `y` model units across a hull banked with sine `sinBank`: 1 when level. */
-export function rollExposure(y: number, sinBank: number): number {
+/**
+ * Light on a point `y` model units across a hull banked with sine `sinBank`, that lies at
+ * (`outX`, `outY`) hull radii from its middle on the screen: 1 in the middle of a level one.
+ */
+export function rollExposure(y: number, sinBank: number, outX: number, outY: number): number {
   const lit = 1 + SHIP_LIGHT.rollLift * sinBank * y;
-  return Math.max(SHIP_LIGHT.rollFloor, Math.min(SHIP_LIGHT.rollCeiling, lit));
+  const across = outX * RIM_DIRECTION[0] + outY * RIM_DIRECTION[1];
+  return (
+    Math.max(SHIP_LIGHT.rollFloor, Math.min(SHIP_LIGHT.rollCeiling, lit)) *
+    (1 - SHIP_LIGHT.crossFade * across)
+  );
 }
 
 /** One of the hull's own lights: model x, y and reach. */

@@ -364,13 +364,16 @@ engine relights the flame leaps to twice its size, spits sparks and lights the f
 settles. Samples are laid from the bells' drawn positions along a curve through the hull's
 velocity and the path is smoothed until it bends no tighter than the flame is wide, so it
 curls round a turn or a reversal without an elbow, a knot or a star, even when frames come
-slowly. A hard turn shortens it, so a pivot leaves a hook rather than a ring.
+slowly. A hard turn shortens it, so a pivot leaves a hook rather than a ring. The Scout's centre
+engine is the big one, with a short, narrow jet on each side of it; in a turn the engine on the
+outside flares and the one on the inside eases. A burning tail throws its color on the rocks and
+hulls it passes.
 
 A hull banks up to 25 degrees into a turn: about 10 in a wide cruising turn, right over in a
 hard one, and back to level over about 300 ms. Seen straight down a hull hides its height,
 so while it rolls its height counts for nearly twice as much: the spine slides toward the
-inside of the turn, the side that dips closes up and darkens, and the side that rises opens
-and lights, whichever way the ship heads. The soft shadow on the floor slides toward the
+inside of the turn, the side that dips loses up to a third of its width and darkens, and the side that
+rises stays open and lights, whichever way the ship heads. The soft shadow on the floor slides toward the
 wing that dips. The bells' linings soak up heat with thrust, amber to white, and cool over
 about half a second after it ends. An engine never goes out: at rest a short flame in the
 pilot's color burns in every bell and lights the plating round it, the hull rocks a few
@@ -402,44 +405,46 @@ the eye must land on it before any ring, name or trail. Its numbers live in
   part at a glance at phone size: enamel in the pilot's color, gunmetal engines,
   struts and barrels, near-black machinery in the gaps, a broad near-black canopy
   under a crisp patch of mirrored sky, and a pale ceramic nose or toe.
-- **Livery.** Every stretch of crew paint is broken into three or four plates of different
-  value between near-black cuts (`shipLivery.ts`), each a little proud of the skin so one edge
-  catches light and the other drops shade. Beside it go a second coat (cream or gunmetal), black
-  recesses, louvres and engine bays, and a few bold decals: amber hazard bars and a hull number.
-  Plates come before detail: author for a hull 90 pixels across, and leave rivets and lettering
-  as a bonus for a phone.
+- **Livery.** Three or four large planes a ship, never a patchwork (`shipLivery.ts`): each wing,
+  capsule or tower is one unbroken stretch of the pilot's color, parted by a black bay, one cream
+  band and one amber hazard bar. Seams and cuts inside a plane are a shade darker than the paint,
+  not black lines, and there are no rivets, louvres or hull numbers on it. Author for a hull 90
+  pixels across: if a line does not help the shape at that size, it goes.
 - **Highlights.** Each material throws the light back its own way (`GLEAM`), and all of it slides
-  as the hull turns and banks. Enamel mirrors the key as a crisp-edged patch round one tight
-  glint; steel is dark, with streaks drawn out along the hull, warm on the key's side and cool on
-  the other; dark machinery has a low satin sheen; ceramic only a broad bloom.
+  as the hull turns and banks. Enamel carries one hot line drawn out along the lit shoulder of
+  every pod, barrel and wing; steel is dark, with streaks warm on the key's side and cool on the
+  other; dark machinery has a low satin sheen; ceramic, on the nose and the intake cones, only a
+  broad bloom. The canopy, nose and pod shoulders are the hottest points of the hull.
 - **Wear.** Restrained: enamel chips to bare steel along its edges where the grain runs thin, and
   steel round the bells is heat-stained straw, violet and blue (`HEAT_STAIN`). Never on a flat plane.
 - **Cockpit.** Real glass: nearly black, with a hard-edged pane of mirrored sky on the key's side,
   a dark bow across it and one hot glint. Under it a dim teal instrument light and the pilot's
   helmet. Never a warm smudge.
-- **Value.** Hull normals lean
-  outward with their place on the hull, so the whole ship swells like one solid: a
-  light side, a middle and a deep far side. The far side is never black: a cool fill, half of it
-  the pilot's color, reaches it whatever the roll. A hull drawn small softens its rivets and
-  lettering before they can shimmer. Test: at 40 px and slightly blurred, one bright side,
-  one dark side and one crew color still read beside a gold or ice rock.
-- **Rim.** No outline. A thin, bright line of cold sky light (`0.56, 0.82, 1`) runs just inside
-  every edge that turns away from the key, and cuts a teal hull off a teal floor; a fainter one
-  in the crew color runs along the side the key strikes.
+- **Value.** The hull is lit as one body with a ridge down its spine (`SHIP_LIGHT.ridge`), so at
+  every heading one side is plainly lit and the other plainly dark, whatever the plating does.
+  The lit crew planes are brighter than any rock facet near them. The dark side is a deep, cool
+  version of the pilot's color, never black. Test: at 40 px and blurred, in the violet, gold and
+  ice fields, the ship is the first thing the eye finds, with one bright side and one dark side.
+- **Rim.** No outline. A soft band 2 to 4 px wide, cold sky light with a third of the pilot's
+  color in it, glows inward from the side away from the key alone, and dies out along the edge
+  toward the light.
 - **Fire.** The bells throw amber light over the rear third of the hull, which dies
   to almost nothing when the ship coasts.
 - **World light.** A furnace, a rock bursting or a blow lights the side of the hull that faces it,
   strongly and in its own color; the far side keeps its shade.
-- **Damage.** A blow shows on the hull: the struck side alone flares, in the hull's own
-  color, with sparks thrown off it and light on what is near. A charred scar with glowing
-  edges stays where the last blow landed and grows with the hull lost, more scorch spreads as the
-  ship fails, the scar smokes below four fifths of a hull, and spits sparks below half.
+- **Damage.** A blow turns the struck side white-hot for a tenth of a second and throws sparks and
+  light off it; the drawn hull rolls away from the blow and rings back level, and the engines
+  cough (`JOLT`). Damage is local: a torn plate with fire along its edges, in a halo of char,
+  where the last blow landed, and up to three older ones that open at fixed places as the hull
+  fails (`WOUND`). Everything between them keeps the pilot's color to the last. The wound smokes
+  below four fifths of a hull, and spits sparks below half.
+- **Protection.** A hull under spawn protection is always drawn: it breathes slowly between full
+  and two thirds of its opacity inside the HUD's shield bubble, and never blinks off.
 - **Roll.** The lights turn 1.7 times as far as the hull, the side that rises
   brightens by up to half and the side that drops falls to two fifths, and the
   Hauler's tall fins lean across her pods, so a bank reads on her flat yoke too.
-- **Paint.** Deep enamel in mid-tone: it levels off at about two thirds of full light with its three
-  channels scaled together, so a level ship under the hard key stays its pilot's color;
-  only worn edges, glints, cream and bare parts come near white.
+- **Paint.** Bright, saturated enamel: the lit planes run up to full light, and the shaded side,
+  the black bays and the steel give them something to be bright against.
 - **Pilot.** Crew paint is the pilot's callsign color, never two pilots' colors at once:
   capsule and wings with a band round each nacelle (Scout); towers, cab and fins with
   a collar round each engine (Hauler). A crew reads with every label hidden. An AI
@@ -449,10 +454,12 @@ the eye must land on it before any ring, name or trail. Its numbers live in
   apart without hue. It goes with the callsign color. The Canvas 2D twin draws the
   livery but not this marking.
 - **Labels.** A sound ship (90% hull or more) wears no ring, and a hit's ring is as loud as
-  the blow: a graze shows its figure and a faint thin ring, never a hull arc. A partner's
+  the blow: a graze shows its figure and a faint thin ring, never a hull arc. A hurt hull's arc is a 2 px line
+that drops to under half strength about a second and a half after the hit, until the hull is
+critical. A partner's
   name takes the first side of their hull that is clear of their exhaust, their line of fire
   and every other hull, and fades while they fly at your side. The heading chevron is a thin
-  teal stroke at under half strength, with no dark outline.
+  teal stroke at under a third of full strength, with no dark outline.
 
 Banking, recoil, engine glow, damage and trails read the ship's heading and motion but
 never change them. No automated test guards the bank, recoil, scorch or trails:

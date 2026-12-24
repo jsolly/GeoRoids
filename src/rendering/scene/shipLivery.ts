@@ -1,14 +1,13 @@
 /**
- * What is painted on each crew hull, as data: plates with their tone, their coat and how
- * proud they stand, cut lines, vents, rivets, hazard bars and hull numbers, in the outline units
+ * What is painted on each crew hull, as data: plates with their tone and coat, cut lines,
+ * vents and hazard bars, in the outline units
  * of `shipModels.ts` (x forward, y out from the spine). `shipDetail.ts` paints it into the maps
  * the hero pass samples.
  *
  * It is drawn for the size a hull flies at, about 90 pixels on a desktop and 250 on a
- * phone. So the big moves come first: each stretch of the pilot's colour is broken into three
- * or four plates of different value between near-black cuts, with a second coat (cream or gunmetal)
- * and black machinery beside it. Rivets and lettering are a bonus for a
- * phone or a crop.
+ * phone, and at that size the light must read before the livery. So a ship is three or four
+ * large planes of the pilot's colour, each unbroken, parted by a black bay, a cream band and a
+ * hazard bar. A line that does not help the shape at that size is left out.
  */
 
 import type { ShipLoadout, ShipModuleId } from '../../../shared/loadout';
@@ -28,12 +27,8 @@ export interface Plate {
   /** Its value against the paint under it: 1 leaves it alone. */
   readonly tone?: number;
   readonly coat?: Coat;
-  /** How proud it stands, -1 (sunken) to 1; a raised plate catches light along one edge and drops shade on the other. */
-  readonly lift?: number;
   /** Width of the dark cut round it; 0 for none. */
   readonly cut?: number;
-  /** Paint it on one side only, port (1) or starboard (-1): a working ship is never quite symmetrical. */
-  readonly side?: 1 | -1;
 }
 
 export interface Marks {
@@ -43,12 +38,8 @@ export interface Marks {
   readonly seams?: readonly Line[];
   /** Louvres: black slats across a rectangle, `n` of them, stacked along the hull. */
   readonly vents?: readonly (readonly [...Rect, n: number])[];
-  /** Rows of rivets, at a fixed pitch. */
-  readonly rivets?: readonly Line[];
   /** Amber bars with slanted black gaps. */
   readonly hazard?: readonly Rect[];
-  /** Hull numbers: where the first digit starts, the middle of the line, and its height. */
-  readonly numbers?: readonly (readonly [x: number, y: number, height: number])[];
   /** Soot: centre, radius and depth. */
   readonly soot?: readonly (readonly [x: number, y: number, radius: number, depth: number])[];
 }

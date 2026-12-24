@@ -56,7 +56,7 @@ const PAD = 3;
  */
 const RIM = { width: 0.05, leastPixels: 3 } as const;
 /**
- * A hull this many canvas pixels across starts to show its lettering, rivets and panel lines, and
+ * A hull this many canvas pixels across starts to show its seams and panel lines, and
  * from `full` shows them all; a smaller one keeps its big blocks of colour clean.
  */
 const FINE_DETAIL = { from: 110, full: 250 } as const;

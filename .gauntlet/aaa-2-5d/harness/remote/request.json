@@ -1,21 +1,35 @@
 {
-  "kind": "run",
+  "kind": "play",
   "jobs": [
     {
-      "id": "command-wide-smash",
-      "case": "wide-smash",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 110
-    },
-    {
-      "id": "command-phone-smash",
-      "case": "phone-smash",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 110
+      "id": "play",
+      "runner": "macos-15",
+      "minutes": 25
     }
   ],
-  "collect": "sout",
-  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 6 --crf 24",
-  "askedAt": 1798139579309,
-  "target": "579d1d0f915bfc719313d821568a1bae0ed33811"
+  "port": null,
+  "stackArgs": [],
+  "command": "'node' 'ab.mjs'",
+  "askedAt": 1798139587484,
+  "scratch": {
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p16r8/ab/files",
+    "folders": [
+      "/tmp/claude-0/s/855914813762/scratchpad/p16r8/ab/files"
+    ],
+    "links": [
+      [
+        "/home/user/wt-p16-hangar",
+        "."
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ]
+    ]
+  },
+  "target": "7751b0e259a287aecdae495bdd80c2ba50a84b20"
 }

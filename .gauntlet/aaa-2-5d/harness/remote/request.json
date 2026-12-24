@@ -2,20 +2,20 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-desktop-smash-crew",
-      "case": "desktop-smash-crew",
+      "id": "command-phone-take-damage-crew",
+      "case": "phone-take-damage-crew",
       "runner": "ubuntu-24.04-arm",
       "minutes": 60
     },
     {
-      "id": "command-desktop-tow-crew",
-      "case": "desktop-tow-crew",
+      "id": "command-phone-hud-spill-crew",
+      "case": "phone-hud-spill-crew",
       "runner": "ubuntu-24.04-arm",
       "minutes": 60
     }
   ],
   "collect": "sout",
-  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 3.0167 --clip-seconds 5",
-  "askedAt": 1798085651910,
+  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-}",
+  "askedAt": 1798085666849,
   "target": "c8f615a078dd6adc82266f6a632218a76e9702de"
 }

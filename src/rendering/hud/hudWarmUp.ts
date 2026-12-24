@@ -20,7 +20,7 @@ export function warmHud(ctx: CanvasRenderingContext2D): void {
   const { canvas } = ctx;
   const slab = { x: 16, y: 16, width: 220, height: 96 };
   ctx.save();
-  paintPanel(ctx, slab, { rim: HUD_INK.health, alert: 0.5, sweep: 0.5, now: 900 });
+  paintPanel(ctx, slab, { rim: HUD_INK.health, sweep: 0.5, now: 900 });
   segmentedBar(ctx, 28, 60, 180, 8, 0.6, HUD_INK.health, { segments: 10, trail: 0.8, flash: 0.5 });
   drawLabel(ctx, 'Hull', 28, 40, 11);
   drawValue(ctx, '100', 180, 40, 18);

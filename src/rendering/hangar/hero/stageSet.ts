@@ -7,7 +7,6 @@
  */
 
 import type { ShipKitId } from '../../../../shared-types';
-import type { HeroShape } from './heroShape';
 import { HERO, Solid, type Vec3 } from './solid';
 import { stencilLength, stencilText } from './stencil';
 
@@ -27,16 +26,16 @@ export const BAY_LAMPS: readonly {
 }[] = [
   { at: [-2.55, 2.5, 1.02], warm: true, radius: 0.42 },
   { at: [2.55, 2.5, 1.02], warm: true, radius: 0.42 },
-  { at: [-1.05, 4.05, 0.98], warm: false, radius: 0.6 },
-  { at: [1.05, 4.05, 0.98], warm: false, radius: 0.6 },
+  { at: [-1.05, 4.05, 0.98], warm: false, radius: 0.5 },
+  { at: [1.05, 4.05, 0.98], warm: false, radius: 0.5 },
   { at: [-1.86, 0.55, 0.62], warm: true, radius: 0.2 },
   { at: [1.86, 0.55, 0.62], warm: true, radius: 0.2 },
 ];
 
 /** The turntable and each axis's name painted on it, in `AXIS_NAMES` order, drawn apart so a name can go out. */
 export interface Turntable {
-  readonly pedestal: HeroShape;
-  readonly names: readonly HeroShape[];
+  readonly pedestal: Float32Array;
+  readonly names: readonly Float32Array[];
 }
 
 /** The deck's axes, each named on one side of its line, a quarter turn apart. */
@@ -112,7 +111,7 @@ function turntable(deck: number, spacing: number, metres: number): Turntable {
         [{ at: [0, 1, 2], material }]
       );
     });
-    return painted.finish();
+    return Float32Array.from(painted.vertices);
   });
   for (let k = 1; k * spacing < r - 0.2; k++) {
     // From just past the nose gear out.
@@ -128,7 +127,7 @@ function turntable(deck: number, spacing: number, metres: number): Turntable {
       );
     }
   }
-  return { pedestal: s.finish(), names };
+  return { pedestal: Float32Array.from(s.vertices), names };
 }
 
 const turntables = new Map<ShipKitId | 'item', Turntable>();
@@ -376,19 +375,10 @@ export const STEAM_VENTS: readonly [Vec3, Vec3] = [
 ];
 export const WELD: Vec3 = [2.02, 2.3, 0.02];
 
-/** The ground crew at work: where each stands, which way they face, degrees, and what they are at. */
-const CREW: readonly { part: string; at: readonly [x: number, y: number]; turn: number }[] = [
-  { part: 'bay-welder', at: [WELD[0] - 0.05, WELD[1] - 0.03], turn: 28 },
-  { part: 'bay-crew', at: [-1.62, 1.42], turn: -42 },
-  { part: 'bay-crew', at: [-1.5, 3.55], turn: -100 },
-  { part: 'bay-crew', at: [0.42, 3.75], turn: 172 },
-];
-const CREW_SIZE = 1.25;
-
-let bay: HeroShape | null = null;
+let bay: Float32Array | null = null;
 
 /** The bay with its floor under a pedestal whose deck is at `deck`. */
-export function stageBay(deck: number): HeroShape {
+export function stageBay(deck: number): Float32Array {
   if (!bay) {
     const s = new Solid(43);
     const z = deck - PEDESTAL.height;
@@ -397,10 +387,7 @@ export function stageBay(deck: number): HeroShape {
     serviceArm(s, z);
     s.within({ scale: [-1, 1, 1] }, () => serviceArm(s, z));
     stores(s, z);
-    for (const { part, at, turn } of CREW) {
-      s.within({ at: [at[0], at[1], z], turn: [turn, 0, 0], scale: CREW_SIZE }, () => s.cast(part));
-    }
-    bay = s.finish();
+    bay = Float32Array.from(s.vertices);
   }
   return bay;
 }

@@ -63,30 +63,18 @@ const BURN: readonly {
   { from: 0.06, to: 0.36, color: [0.42, 0.04, 0.02] },
   { from: 0.22, to: 0.56, color: [0.72, 0.27, 0.02] },
   { from: 0.5, to: 0.84, color: [0.4, 0.44, 0.14] },
-  { from: 0.86, to: 1.14, color: [0.1, 0.2, 0.42] },
+  { from: 0.8, to: 1.06, color: [0.5, 0.75, 1.1] },
 ];
 /** As a fireball cools its billows crust over first, by this much, and the fire is left in the gaps. */
 const COOLING = 0.42;
 /** The clean jet: its sheath, the core it runs into, and the fringe where it dies. */
 const JET = {
-  sheath: [0.05, 0.56, 0.74] as Rgb,
+  sheath: [0.05, 0.6, 0.62] as Rgb,
   core: [0.5, 0.95, 1] as Rgb,
   fringe: [0.1, 0.16, 0.6] as Rgb,
   /** Bell radii between shock diamonds, and how fast they fade down the plume. */
   diamondGap: 2.7,
-  diamondFade: 0.17,
-  /** What is left of its width at the tip. */
-  taper: 0.46,
-} as const;
-/**
- * The unburnt gas a blaze leaves its bell as: a blue cone this many bell radii long, standing shocks
- * in it, and yellow flame round it.
- */
-const CONE = {
-  long: 4.6,
-  color: [0.2, 0.46, 1] as Rgb,
-  shock: [0.75, 0.5, 0.1] as Rgb,
-  gap: 1.25,
+  diamondFade: 0.3,
 } as const;
 
 /** The box a plume burns in, in bell radii: how far it starts before its bell, and to each side. */
@@ -181,8 +169,7 @@ export function plumeAt(
   const s = Math.min(1, Math.max(0, x / long));
   const run = time * 3.1 + seed;
   const y = across + (fireNoiseAt(0, x * 0.035 - run * 0.7, seed) - 0.5) * s * 1.5;
-  const width =
-    (1 + (JET.taper - 1) * s ** 0.8) * (1 + 0.16 * Math.exp(-s * 5) * Math.sin(x * 2.3));
+  const width = (1 + (0.3 - 1) * s ** 0.7) * (1 + 0.16 * Math.exp(-s * 5) * Math.sin(x * 2.3));
   const q = y / width;
   const torn = fireNoiseAt(1, x * 0.045 - run * 2.3, y * 0.11 + seed * 1.7);
   const life = 1 - s;
@@ -190,9 +177,9 @@ export function plumeAt(
   const tear = 0.35 + 0.65 * s;
   const sheath =
     Math.exp(-q * q * 1.5) *
-    life ** 1.05 *
+    life ** 1.25 *
     (1 - tear + tear * ramp(0.24, 0.66, torn + life * 0.34));
-  const core = Math.exp(-q * q * 7) * life ** 2.4;
+  const core = Math.exp(-q * q * 9) * life ** 4;
   const beat = 0.5 + 0.5 * Math.cos((x / JET.diamondGap - 0.62) * Math.PI * 2);
   const waist = Math.exp(-q * q * (10 + (3.2 - 10) * beat));
   const diamond = beat ** 4 * waist * Math.exp(-x * JET.diamondFade) * ramp(0.5, 1.4, x);
@@ -244,17 +231,6 @@ export function blazeAt(
     heat * (1.2 - 0.74 * s - 0.42 * Math.min(1, q * q)) +
       body * (0.5 + 0.7 * s + 3 * wide) * Math.min(1, heat)
   );
-  const down = x / (bell * CONE.long);
-  const cone =
-    (1 - ramp(0.15, 1.05, Math.abs(across) / (bell * (1 - 0.8 * Math.min(1, Math.max(0, down)))))) *
-    (1 - ramp(0.5, 1, down + (fine - 0.5) * 0.4)) *
-    (1 - 2 * wide);
-  // The shocks bow back at their edges, so they read as beads and not bars.
-  const bow = (across / bell) ** 2 * 0.45;
-  const shock = (0.5 + 0.5 * Math.cos((x / (bell * CONE.gap) + bow) * Math.PI * 2)) ** 2;
-  for (const k of [0, 1, 2] as const) {
-    burning[k] += (CONE.color[k] + CONE.shock[k] * shock - burning[k]) * 0.85 * Math.max(0, cone);
-  }
   const caught = ramp(BLAZE_CATCH.from, BLAZE_CATCH.to, heat);
   const hides = deep * ramp(0.02, 0.4, heat) * 0.85;
   for (const k of [0, 1, 2] as const) {
@@ -314,13 +290,13 @@ vec4 plume(vec2 local, float len, float radius, vec4 look) {
   float run = look.z * 3.1 + look.y;
   float sway = texture(u_noise, vec2(x * 0.035 - run * 0.7, look.y)).r - 0.5;
   float y = local.y / radius + sway * s * 1.5;
-  float width = mix(1.0, ${glslFloat(JET.taper)}, pow(s, 0.8)) * (1.0 + 0.16 * exp(-s * 5.0) * sin(x * 2.3));
+  float width = mix(1.0, 0.3, pow(s, 0.7)) * (1.0 + 0.16 * exp(-s * 5.0) * sin(x * 2.3));
   float q = y / width;
   float torn = texture(u_noise, vec2(x * 0.045 - run * 2.3, y * 0.11 + look.y * 1.7)).g;
   float life = 1.0 - s;
   float mouth = smoothstep(${glslFloat(-PLUME_BOX.before)}, 0.3, x);
-  float sheath = exp(-q * q * 1.5) * pow(life, 1.05) * mix(1.0, smoothstep(0.24, 0.66, torn + life * 0.34), 0.35 + 0.65 * s);
-  float core = exp(-q * q * 7.0) * pow(life, 2.4);
+  float sheath = exp(-q * q * 1.5) * pow(life, 1.25) * mix(1.0, smoothstep(0.24, 0.66, torn + life * 0.34), 0.35 + 0.65 * s);
+  float core = exp(-q * q * 9.0) * pow(life, 4.0);
   float beat = 0.5 + 0.5 * cos((x / ${glslFloat(JET.diamondGap)} - 0.62) * 6.2831853);
   float waist = exp(-q * q * mix(10.0, 3.2, beat));
   float diamond = beat * beat * beat * beat * waist * exp(-x * ${glslFloat(JET.diamondFade)}) * smoothstep(0.5, 1.4, x);
@@ -344,11 +320,6 @@ vec4 blaze(vec2 at, float len, vec4 look) {
   float deep = smoothstep(0.0, 0.7, 1.05 - q * q - 1.15 * s * s * s * s + body * (0.6 + 2.2 * s) - 1.3 * max(0.0, 0.9 - look.x))
     * smoothstep(${glslFloat(-BLAZE_BOX.before)}, 0.05 + 1.5 * wide, at.x + (min(0.0, body * 6.0 - 0.7) - q * q * 0.8) * wide);
   vec3 fire = fireColor(look.x * (1.2 - 0.74 * s - 0.42 * min(1.0, q * q)) + body * (0.5 + 0.7 * s + 3.0 * wide) * min(1.0, look.x));
-  float down = at.x / (look.w * ${glslFloat(CONE.long)});
-  float cone = (1.0 - smoothstep(0.15, 1.05, abs(y) / (look.w * (1.0 - 0.8 * clamp(down, 0.0, 1.0)))))
-    * (1.0 - smoothstep(0.5, 1.0, down + (fine - 0.5) * 0.4)) * (1.0 - 2.0 * wide);
-  float shock = 0.5 + 0.5 * cos((at.x / (look.w * ${glslFloat(CONE.gap)}) + 0.45 * y * y / (look.w * look.w)) * 6.2831853);
-  fire = mix(fire, ${glslVec3(CONE.color)} + ${glslVec3(CONE.shock)} * shock * shock, 0.85 * max(0.0, cone));
   float caught = smoothstep(${glslFloat(BLAZE_CATCH.from)}, ${glslFloat(BLAZE_CATCH.to)}, look.x);
   float hides = deep * smoothstep(0.02, 0.4, look.x) * 0.85;
   return vec4(fire * deep * caught + ${glslVec3(BLAZE_SMOKE)} * hides * (1.0 - caught), hides);

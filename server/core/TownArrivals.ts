@@ -9,8 +9,6 @@ import type { GameEntity } from './EntityManager';
  * to fly off, and to the nearest ship enough that both pilots' names and rings read apart.
  */
 const ARRIVAL_GAP = { rock: 48, ship: 110 } as const;
-/** How long a flying crewmate's course is followed, in frames: the launch's flight in. */
-const COURSE_AHEAD = 252;
 /**
  * How long a rock's drift is followed, in frames: the four seconds of the launch's flight in, and
  * the pilot's first look round before they touch the controls.
@@ -27,8 +25,8 @@ interface TownArrivalInputs {
 }
 
 /**
- * Finds a ship arriving on the town ring a place clear of every other ship and of the rocks there,
- * at that moment and wherever they fly or drift while the pilot flies in and looks round. The search is fixed for a given world: the wanted place, then outward along the
+ * Finds a ship arriving on the town ring a place clear of every other ship, and of the rocks there
+ * at that moment and wherever they drift while the pilot flies in and looks round. The search is fixed for a given world: the wanted place, then outward along the
  * ring to both sides in turn, so an arrival that is already clear stays put, and no arrival draws
  * from the world's random stream. With no clear place on the ring it takes the roomiest one. It
  * reads only the rocks around the ring, never the whole belt.
@@ -65,7 +63,7 @@ export class TownArrivals {
       if (other.id !== ship.id) {
         obstacles.push({
           at: other.position,
-          drift: { x: other.velocity.x * COURSE_AHEAD, y: other.velocity.y * COURSE_AHEAD },
+          drift: STILL,
           radius: hullRadiusForKit(other.kitId),
           gap: ARRIVAL_GAP.ship,
         });
@@ -87,6 +85,8 @@ export class TownArrivals {
     return obstacles;
   }
 }
+
+const STILL: Position = { x: 0, y: 0 };
 
 interface Obstacle {
   readonly at: Position;

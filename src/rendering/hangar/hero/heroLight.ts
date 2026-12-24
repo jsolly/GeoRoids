@@ -25,8 +25,6 @@ import {
   tonemapShoulder,
 } from '../../scene/shading';
 import { STAGE_FLOOR_Z } from '../hangarModel';
-import { CABIN_GLSL, CREW_AT_THE_CONTROLS, type CrewRig, cabin } from './heroCabin';
-import { C, hash3, normalize, smooth } from './heroMath';
 import { HERO, type HeroMaterial, UNBAKED, type Vec3 } from './solid';
 
 interface Finish {
@@ -372,6 +370,15 @@ export const HERO_LIGHT = {
   fogNear: 1.6,
   fogFar: 8.5,
   fogMost: 0.6,
+  /** Behind the glass: the unlit cabin, its instruments' two lights, and what the glow of the panel reaches. */
+  cabin: [0.006, 0.013, 0.018] as Rgb,
+  consoleCool: [0.35, 1.5, 1.45] as Rgb,
+  consoleWarm: [1.7, 0.85, 0.25] as Rgb,
+  cabinLight: [1.35, 1.36, 1.34] as Rgb,
+  panelReach: 0.05,
+  /** Switches stand this far apart on a console, and this share of them is lit. */
+  switchPitch: 0.0085,
+  switchLit: 0.42,
   /** The pad's ring of lamps: how far from the middle, and the distance its light halves over. */
   ringRadius: 1.12,
   ringReach: 0.34,
@@ -401,6 +408,20 @@ function unitRgb(x: number, y: number, z: number): Rgb {
  * scan line stands along the model's x.
  */
 export const HELD = 10;
+
+const C = [0, 1, 2] as const;
+
+function smooth(a: number, b: number, x: number): number {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+}
+
+function hash3(x: number, y: number, z: number): number {
+  let h =
+    (Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263) + Math.imul(z | 0, 2147483647)) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
 
 export function valueNoise(x: number, y: number, z: number): number {
   const ix = Math.floor(x);
@@ -522,6 +543,13 @@ function rotate(m: Float32Array, v: Vec3, out: [number, number, number]): void {
   }
 }
 
+function normalize(v: [number, number, number]): void {
+  const length = Math.hypot(v[0], v[1], v[2]) || 1;
+  for (const i of C) {
+    v[i] /= length;
+  }
+}
+
 /** The highlight of a light toward `l` on a surface turned to `n`, seen from `v`, spread by `rough`. */
 function gleam(n: Vec3, v: Vec3, l: Vec3, rough: number): number {
   const lightward = Math.max(n[0] * l[0] + n[1] * l[1] + n[2] * l[2], 0);
@@ -593,6 +621,198 @@ export function bayFog(color: Rgb, x: number, y: number): Rgb {
   return color;
 }
 
+/** What a cabin's shapes are made of. */
+const CABIN = { shell: 0, suit: 1, seat: 2, panel: 3, console: 4 } as const;
+type CabinFinish = (typeof CABIN)[keyof typeof CABIN];
+const CABIN_COLOR: readonly Rgb[] = [
+  [0.92, 0.87, 0.78],
+  [0.7, 0.25, 0.045],
+  [0.05, 0.048, 0.046],
+  [0.05, 0.06, 0.068],
+  [0.075, 0.085, 0.095],
+];
+
+interface CabinShape {
+  readonly round: boolean;
+  readonly at: Vec3;
+  /** Half extents of a box, radii of an ellipsoid. */
+  readonly half: Vec3;
+  readonly finish: CabinFinish;
+}
+
+/** One strapped-in pilot: a seat with a headrest, legs and arms forward, a chest and a helmet of `radius` at `head`. */
+function pilot(head: Vec3, radius: number): readonly CabinShape[] {
+  const by = (x: number, y: number, z: number): Vec3 => [head[0] + x, head[1] + y, head[2] + z];
+  const pair = (y: number, x: number, z: number, half: Vec3, finish: CabinFinish): CabinShape[] =>
+    [-y, y].map((side) => ({ round: true, at: by(x, side, z), half, finish }));
+  return [
+    { round: false, at: by(-0.047, 0, -0.056), half: [0.01, 0.036, 0.06], finish: CABIN.seat },
+    { round: false, at: by(-0.044, 0, 0.004), half: [0.009, 0.02, 0.02], finish: CABIN.seat },
+    { round: true, at: by(-0.012, 0, -0.07), half: [0.028, 0.039, 0.044], finish: CABIN.suit },
+    ...pair(0.035, 0.012, -0.066, [0.034, 0.012, 0.014], CABIN.suit),
+    ...pair(0.027, 0.047, -0.078, [0.03, 0.01, 0.01], CABIN.suit),
+    ...pair(0.017, 0.045, -0.102, [0.055, 0.015, 0.014], CABIN.seat),
+    { round: true, at: head, half: [radius, radius * 0.94, radius], finish: CABIN.shell },
+  ];
+}
+
+/** The Scout's single tub and the Hauler's side-by-side cab, in model space. The Scout's glass starts forward of the Hauler's. */
+const SCOUT_GLASS_FROM = 0.08;
+const CABS: readonly [readonly CabinShape[], readonly CabinShape[]] = [
+  [
+    ...pilot([0.226, 0, 0.246], 0.034),
+    { round: false, at: [0.352, 0, 0.176], half: [0.028, 0.056, 0.026], finish: CABIN.panel },
+    { round: false, at: [0.25, -0.071, 0.166], half: [0.085, 0.015, 0.012], finish: CABIN.console },
+    { round: false, at: [0.25, 0.071, 0.166], half: [0.085, 0.015, 0.012], finish: CABIN.console },
+  ],
+  [
+    ...pilot([-0.03, 0.068, 0.236], 0.032),
+    ...pilot([-0.03, -0.068, 0.236], 0.032),
+    { round: false, at: [0.056, 0, 0.156], half: [0.016, 0.12, 0.022], finish: CABIN.panel },
+    { round: false, at: [0.01, 0, 0.16], half: [0.045, 0.016, 0.014], finish: CABIN.console },
+  ],
+];
+
+/**
+ * What shows through a pane at `p`, looking along -`sight`, both in model space: the pilot
+ * strapped in behind a lit instrument panel, all but its lamps and the light it throws dark.
+ */
+function cabin(p: Vec3, sight: Vec3, [aside, down]: Gaze, out: Rgb): Rgb {
+  const L = HERO_LIGHT;
+  const shapes = CABS[p[0] > SCOUT_GLASS_FROM ? 0 : 1];
+  let nearest = Infinity;
+  let hit: CabinShape | null = null;
+  const local: [number, number, number] = [0, 0, 0];
+  const facing: [number, number, number] = [0, 0, 1];
+  for (const shape of shapes) {
+    const { at, half } = shape;
+    if (shape.round) {
+      let [a, b, c] = [0, 0, -1];
+      for (const i of C) {
+        const from = (p[i] - at[i]) / half[i];
+        const step = -sight[i] / half[i];
+        a += step * step;
+        b += from * step;
+        c += from * from;
+      }
+      const inside = b * b - a * c;
+      const reach = (-b - Math.sqrt(Math.max(0, inside))) / a;
+      if (inside > 0 && reach > 0 && reach < nearest) {
+        nearest = reach;
+        hit = shape;
+        for (const i of C) {
+          local[i] = (p[i] - sight[i] * reach - at[i]) / half[i];
+          facing[i] = local[i] / half[i];
+        }
+        normalize(facing);
+      }
+    } else {
+      let [enter, leave, axis] = [-Infinity, Infinity, 0];
+      for (const i of C) {
+        const step = Math.abs(sight[i]) < 1e-4 ? 1e-4 : -sight[i];
+        const one = (at[i] - half[i] - p[i]) / step;
+        const two = (at[i] + half[i] - p[i]) / step;
+        if (Math.min(one, two) > enter) {
+          enter = Math.min(one, two);
+          axis = i;
+        }
+        leave = Math.min(leave, Math.max(one, two));
+      }
+      if (enter > 0 && enter < leave && enter < nearest) {
+        nearest = enter;
+        hit = shape;
+        for (const i of C) {
+          local[i] = (p[i] - sight[i] * enter - at[i]) / half[i];
+          facing[i] = i === axis ? Math.sign(local[i]) : 0;
+        }
+      }
+    }
+  }
+  if (!hit) {
+    for (const c of C) {
+      out[c] = L.cabin[c];
+    }
+    return out;
+  }
+  const panel = shapes.find((shape) => shape.finish === CABIN.panel) as CabinShape;
+  const over = facing[2] * 0.78 + facing[0] * 0.3 + facing[1] * 0.42;
+  let near = 0;
+  let toward = 0;
+  for (const i of C) {
+    // The panel's light spreads from its near edge, the height of the pilot's hands.
+    const way =
+      panel.at[i] +
+      (i === 0
+        ? -panel.half[0]
+        : i === 1
+          ? Math.min(panel.half[1], Math.max(-panel.half[1], local[1] * hit.half[1] + hit.at[1]))
+          : panel.half[2]) -
+      (local[i] * hit.half[i] + hit.at[i]);
+    near += way * way;
+    toward += way * facing[i];
+  }
+  const glow =
+    (Math.max(0, toward / Math.sqrt(near + 1e-9)) + 0.15) / (1 + near / L.panelReach ** 2);
+  const lift = 0.1 + 0.9 * Math.max(0, over);
+  const color = CABIN_COLOR[hit.finish] as Rgb;
+  let trim = 0;
+  let lamp = 0;
+  let warm = 0;
+  if (hit.finish === CABIN.shell) {
+    // A dark visor across the face, one bright streak of the bay in it, and a stripe over the crown,
+    // all turned with the head.
+    const [ca, sa, cd, sd] = [Math.cos(aside), Math.sin(aside), Math.cos(down), Math.sin(down)];
+    const ahead = local[0] * ca + local[1] * sa;
+    local[1] = local[1] * ca - local[0] * sa;
+    local[0] = ahead * cd - local[2] * sd;
+    local[2] = local[2] * cd + ahead * sd;
+
+    const visor = smooth(0.3, 0.38, local[0]) * (1 - smooth(0.46, 0.54, Math.abs(local[2] - 0.02)));
+    const streak =
+      visor * (1 - smooth(0.02, 0.1, Math.abs(local[2] - 0.3 + local[1] * 0.12))) * 0.5;
+    trim = (1 - smooth(0.14, 0.2, Math.abs(local[1]))) * (1 - visor);
+    for (const c of C) {
+      const shell = color[c] + (L.consoleWarm[c] * 0.36 - color[c]) * trim;
+      const lit = shell * (L.cabinLight[c] * lift + L.consoleCool[c] * glow * 0.8);
+      const face = 0.01 + L.consoleCool[c] * glow * 0.22 + L.cabinLight[c] * streak;
+      out[c] = L.cabin[c] + lit + (face - lit) * visor;
+    }
+    return out;
+  }
+  if (hit.finish === CABIN.suit) {
+    // Harness webbing down the chest.
+    trim = 1 - smooth(0.09, 0.14, Math.abs(Math.abs(local[1]) - 0.42));
+  } else if (hit.finish === CABIN.panel && local[0] < 0.55 && facing[0] <= 0) {
+    // Three screens on the face the pilot sees, sloped back over the top.
+    const u = (local[1] * 0.5 + 0.5) * 3;
+    const v = facing[2] > 0 ? (local[0] + 1) / 1.55 : local[2] * 0.5 + 0.5;
+    const cell = Math.floor(u);
+    const [du, dv] = [Math.abs(u - cell - 0.5), Math.abs(v - 0.5)];
+    const written = hash3(cell, Math.floor(v * 9), 5) > du * 2.2 ? 0.5 : 0;
+    lamp = (1 - smooth(0.36, 0.4, du)) * (1 - smooth(0.34, 0.4, dv)) * (0.16 + written);
+    warm = cell === 1 ? 0 : hash3(cell, 3, 9) > 0.5 ? 1 : 0;
+  } else if (hit.finish === CABIN.console && facing[2] > 0) {
+    const u = (local[0] * hit.half[0]) / L.switchPitch;
+    const v = (local[1] * hit.half[1]) / L.switchPitch;
+    const [i, j] = [Math.floor(u), Math.floor(v)];
+    const pick = hash3(i, j, 41);
+    lamp =
+      pick < L.switchLit
+        ? 0.8 *
+          (1 - smooth(0.18, 0.28, Math.abs(u - i - 0.5))) *
+          (1 - smooth(0.12, 0.22, Math.abs(v - j - 0.5)))
+        : 0;
+    warm = pick < L.switchLit * 0.4 ? 1 : 0;
+  }
+  for (const c of C) {
+    const matter = color[c] + (0.42 - color[c]) * trim;
+    const light = L.consoleCool[c] + (L.consoleWarm[c] - L.consoleCool[c]) * warm;
+    out[c] =
+      L.cabin[c] + matter * (L.cabinLight[c] * lift + L.consoleCool[c] * glow) + light * lamp;
+  }
+  return out;
+}
+
 /** A deck landed on for years: bare metal plates, in model units and shares. */
 const DECK_WEAR = {
   plate: [0.062, 0.078, 0.096] as Rgb,
@@ -661,9 +881,12 @@ export interface HeroMood {
   /** The air between the model and the viewer, and the share of it that hides the model. */
   readonly haze: Readonly<Rgb>;
   readonly hazeShare: number;
-  /** The crew behind the glass, posed; at the controls when left out. */
-  readonly crew?: CrewRig;
+  /** Where the pilots look: radians to port of ahead, and down from level. Ahead when left out. */
+  readonly gaze?: Gaze;
 }
+
+type Gaze = readonly [aside: number, down: number];
+const AHEAD: Gaze = [0, 0];
 
 /** One small light standing by the model for a moment: a seat's flash, a burning engine, a launch. */
 export interface HeroLamp {
@@ -929,8 +1152,7 @@ export function shadeHero(
   const lampNear = (s.lamp * open) / (1 + (lampFar / light.reach) ** 2) ** 2;
   const lampFace = Math.max(dot(world, lampward), 0) * lampNear;
   const lampGleam = gleam(world, s.view, lampward, rough) * L.warmSpecular * lampNear;
-  const seen =
-    s.material === HERO.glass ? cabin(p, s.sight, mood.crew ?? CREW_AT_THE_CONTROLS, inner) : NONE;
+  const seen = s.material === HERO.glass ? cabin(p, s.sight, mood.gaze ?? AHEAD, inner) : NONE;
   const matte = 1 - metal;
   const inspected = (held ? 1 : s.highlight) * facing;
   let scanned = 0;
@@ -1021,6 +1243,19 @@ const table = (key: keyof Finish) =>
     .join(', ');
 const count = Object.keys(HERO).length;
 const L = HERO_LIGHT;
+
+/** The intersections of one cab, unrolled; its panel is what lights it. */
+function cabGlsl(shapes: readonly CabinShape[]): string {
+  return shapes
+    .map(({ round, at, half, finish }) => {
+      const [middle, size] = [glslVec3([...at]), glslVec3([...half])];
+      const hit = `    ${round ? 'cabinRound' : 'cabinBox'}(hit, p, way, ${middle}, ${size}, ${finish});`;
+      return finish === CABIN.panel
+        ? `${hit}\n    panelAt = ${middle};\n    panelSize = ${size};`
+        : hit;
+    })
+    .join('\n');
+}
 
 /** GLSL twin of `shadeHero`; needs `SHADING_GLSL` before it. */
 export const HERO_LIGHT_GLSL = `
@@ -1133,7 +1368,94 @@ float padRing(vec3 at, vec3 n) {
   return max(facing + 0.15, 0.0) / (1.0 + q * q)
     + below * 0.55 * (1.0 - smoothstep(${g(L.ringRadius)}, ${g(L.ringRadius * 1.6)}, out_));
 }
-${CABIN_GLSL}
+struct CabinHit { float reach; vec3 local; vec3 facing; vec3 at; vec3 size; int finish; };
+void cabinRound(inout CabinHit hit, vec3 p, vec3 way, vec3 at, vec3 size, int finish) {
+  vec3 from = (p - at) / size;
+  vec3 step_ = way / size;
+  float a = dot(step_, step_);
+  float b = dot(from, step_);
+  float inside = b * b - a * (dot(from, from) - 1.0);
+  float reach = (-b - sqrt(max(0.0, inside))) / a;
+  if (inside > 0.0 && reach > 0.0 && reach < hit.reach) {
+    vec3 local = from + step_ * reach;
+    hit = CabinHit(reach, local, normalize(local / size), at, size, finish);
+  }
+}
+void cabinBox(inout CabinHit hit, vec3 p, vec3 way, vec3 at, vec3 size, int finish) {
+  vec3 one = (at - size - p) / way;
+  vec3 two = (at + size - p) / way;
+  vec3 near = min(one, two);
+  vec3 far = max(one, two);
+  float enter = max(near.x, max(near.y, near.z));
+  if (enter > 0.0 && enter < min(far.x, min(far.y, far.z)) && enter < hit.reach) {
+    vec3 local = (p + way * enter - at) / size;
+    vec3 facing = near.x >= max(near.y, near.z) ? vec3(sign(local.x), 0.0, 0.0)
+      : near.y >= near.z ? vec3(0.0, sign(local.y), 0.0) : vec3(0.0, 0.0, sign(local.z));
+    hit = CabinHit(enter, local, facing, at, size, finish);
+  }
+}
+uniform vec2 u_gaze;
+const vec3 CABIN_COLOR[${CABIN_COLOR.length}] = vec3[${CABIN_COLOR.length}](${CABIN_COLOR.map((color) => glslVec3(color)).join(', ')});
+vec3 cabin(vec3 p, vec3 sight) {
+  vec3 way = -sight;
+  way = vec3(abs(way.x) < 1e-4 ? 1e-4 : way.x, abs(way.y) < 1e-4 ? 1e-4 : way.y, abs(way.z) < 1e-4 ? 1e-4 : way.z);
+  CabinHit hit = CabinHit(1e9, vec3(0.0), vec3(0.0, 0.0, 1.0), vec3(0.0), vec3(1.0), 0);
+  vec3 panelAt;
+  vec3 panelSize;
+  if (p.x > ${g(SCOUT_GLASS_FROM)}) {
+${cabGlsl(CABS[0])}
+  } else {
+${cabGlsl(CABS[1])}
+  }
+  if (hit.reach > 1e8) {
+    return ${glslVec3(L.cabin)};
+  }
+  vec3 place = hit.local * hit.size + hit.at;
+  vec3 toPanel = panelAt - vec3(panelSize.x, 0.0, -panelSize.z) - place;
+  toPanel.y = panelAt.y + clamp(place.y, -panelSize.y, panelSize.y) - place.y;
+  float near = dot(toPanel, toPanel);
+  float glow = (max(0.0, dot(toPanel, hit.facing) / sqrt(near + 1e-9)) + 0.15) / (1.0 + near / ${g(L.panelReach ** 2)});
+  float lift = 0.1 + 0.9 * max(0.0, dot(hit.facing, vec3(0.3, 0.42, 0.78)));
+  vec3 color = CABIN_COLOR[hit.finish];
+  vec3 light = ${glslVec3(L.cabinLight)} * lift;
+  vec3 cool = ${glslVec3(L.consoleCool)};
+  vec3 local = hit.local;
+    if (hit.finish == ${CABIN.shell}) {
+    vec2 aside = vec2(cos(u_gaze.x), sin(u_gaze.x));
+    vec2 down = vec2(cos(u_gaze.y), sin(u_gaze.y));
+    float ahead = dot(local.xy, aside);
+    local = vec3(ahead * down.x - local.z * down.y, local.y * aside.x - local.x * aside.y,
+      local.z * down.x + ahead * down.y);
+
+    float visor = smoothstep(0.3, 0.38, local.x) * (1.0 - smoothstep(0.46, 0.54, abs(local.z - 0.02)));
+    float streak = visor * (1.0 - smoothstep(0.02, 0.1, abs(local.z - 0.3 + local.y * 0.12))) * 0.5;
+    float stripe = (1.0 - smoothstep(0.14, 0.2, abs(local.y))) * (1.0 - visor);
+    vec3 lit = mix(color, ${glslVec3(L.consoleWarm)} * 0.36, stripe) * (light + cool * glow * 0.8);
+    return ${glslVec3(L.cabin)} + mix(lit, vec3(0.01) + cool * glow * 0.22 + ${glslVec3(L.cabinLight)} * streak, visor);
+  }
+  float trim = 0.0;
+  float lamp = 0.0;
+  float warm = 0.0;
+  if (hit.finish == ${CABIN.suit}) {
+    trim = 1.0 - smoothstep(0.09, 0.14, abs(abs(local.y) - 0.42));
+  } else if (hit.finish == ${CABIN.panel} && local.x < 0.55 && hit.facing.x <= 0.0) {
+    float u = (local.y * 0.5 + 0.5) * 3.0;
+    float v = hit.facing.z > 0.0 ? (local.x + 1.0) / 1.55 : local.z * 0.5 + 0.5;
+    float cell = floor(u);
+    float off = abs(u - cell - 0.5);
+    lamp = (1.0 - smoothstep(0.36, 0.4, off)) * (1.0 - smoothstep(0.34, 0.4, abs(v - 0.5)))
+      * (0.16 + (hash3(ivec3(int(cell), int(floor(v * 9.0)), 5)) > off * 2.2 ? 0.5 : 0.0));
+    warm = cell != 1.0 && hash3(ivec3(int(cell), 3, 9)) > 0.5 ? 1.0 : 0.0;
+  } else if (hit.finish == ${CABIN.console} && hit.facing.z > 0.0) {
+    vec2 uv = local.xy * hit.size.xy / ${g(L.switchPitch)};
+    vec2 off = abs(fract(uv) - 0.5);
+    float pick = hash3(ivec3(ivec2(floor(uv)), 41));
+    lamp = pick < ${g(L.switchLit)} ? 0.8 * (1.0 - smoothstep(0.18, 0.28, off.x)) * (1.0 - smoothstep(0.12, 0.22, off.y)) : 0.0;
+    warm = pick < ${g(L.switchLit * 0.4)} ? 1.0 : 0.0;
+  }
+  return ${glslVec3(L.cabin)} + mix(color, vec3(0.42), trim) * (light + cool * glow)
+    + mix(cool, ${glslVec3(L.consoleWarm)}, warm) * lamp;
+}
 vec3 bayFog(vec3 color, vec2 at) {
   float fog = smoothstep(${g(L.fogNear)}, ${g(L.fogFar)}, length(at)) * ${g(L.fogMost)};
   vec3 level = vec3(${g(L.bayLevel)});

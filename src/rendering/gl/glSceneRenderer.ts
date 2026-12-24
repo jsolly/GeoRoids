@@ -998,7 +998,7 @@ export class GlSceneRenderer {
     const tiles = COMPOSITE_TILES.across * COMPOSITE_TILES.down;
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, tiles);
     stats.drawCalls += 1;
-    stats.drawCalls += this.heroes.drawQuads(frame, viewX, viewY, targets.bloomA, BLOOM_GAIN);
+    stats.drawCalls += this.heroes.drawQuads(frame, targets.bloomA, BLOOM_GAIN);
     gl.bindVertexArray(null);
   }
 

@@ -152,11 +152,16 @@
       <span class="partner-note">{crewFlying ? flying : "Your partner's seat"}</span>
     </p>
 
-    <header id="title-brand" class="brand">
+    <header class="brand" class:crewed={crewFlying}>
       <!-- The heading is the plain word; the drawn wordmark beside it is decoration. -->
       <h1 id="game-title" class="sr-only">GeoRoids</h1>
       <TitleWordmark />
       <p class="tagline">Two pilots against the world</p>
+      {#if crewFlying}
+        <!-- A phone has no room for the tag beside the partner's ship: the crew is named here, in the
+             tagline's place, clear of that ship. -->
+        <p class="brand-crew" aria-hidden="true"><span class="live-dot"></span>{flying}</p>
+      {/if}
     </header>
 
     <div class="tools" {@attach watchSheet}>
@@ -244,7 +249,7 @@
           <svg viewBox="0 0 24 16"><path d="M2 2l6 6-6 6M9 2l6 6-6 6M16 2l6 6-6 6" /></svg>
         </span>
       </button>
-      <section class="crew" class:crewed={crewFlying} aria-labelledby="crew-title">
+      <section class="crew" aria-labelledby="crew-title">
         <div class="crew-text">
           <h2 id="crew-title" class="crew-count">
             <span class="live-dot" aria-hidden="true"></span>{flying}
@@ -290,14 +295,13 @@
     position: relative;
     display: grid;
     min-height: 100dvh;
-    grid-template-columns: clamp(320px, 30vw, calc(500px * var(--grow))) minmax(0, 1fr);
+    grid-template-columns: clamp(320px, 30vw, 500px) minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr) auto auto;
     grid-template-areas:
       'brand stage'
       'bay stage'
       'tools stage'
       'dock dock';
-    --grow: 1;
     column-gap: 24px;
     padding: max(22px, env(safe-area-inset-top)) max(32px, env(safe-area-inset-right)) 0
       max(32px, env(safe-area-inset-left));
@@ -416,6 +420,9 @@
     letter-spacing: 0.02em;
     text-shadow: 0 1px 8px rgb(3 7 18 / 90%);
     white-space: nowrap;
+  }
+  .brand-crew {
+    display: none;
   }
 
   .tools {
@@ -851,40 +858,10 @@
       clip-path: inset(50%);
     }
   }
-  /* A tall screen: the whole menu grows with the glass. */
-  @media (min-height: 960px) and (min-width: 1600px) {
-    .layout {
-      --grow: 1.2;
-    }
-    .bay,
-    .tools,
-    .tagline,
-    .dock > :global(*) {
-      zoom: var(--grow);
-    }
-    .brand {
-      width: clamp(320px, 36vw, calc(660px * var(--grow)));
-    }
-    .dock {
-      grid-template-columns:
-        minmax(0, 1fr) minmax(300px, calc(26rem * var(--grow)))
-        minmax(0, 1fr);
-    }
-  }
-  @media (min-height: 1200px) and (min-width: 2000px) {
-    .layout {
-      --grow: 1.45;
-    }
-  }
-  @media (min-height: 1400px) and (min-width: 2400px) {
-    .layout {
-      --grow: 1.7;
-    }
-  }
-  /* A very wide screen: the menu stands nearer the ship. */
+  /* A very wide screen: the menu stands nearer the ship and grows with the glass. */
   @media (min-aspect-ratio: 2 / 1) and (min-width: 1700px) {
     .layout {
-      grid-template-columns: clamp(500px, 25vw, calc(640px * var(--grow))) minmax(0, 1fr);
+      grid-template-columns: clamp(500px, 25vw, 760px) minmax(0, 1fr);
       padding-left: max(32px, 7vw);
       background: linear-gradient(
         90deg,
@@ -892,6 +869,10 @@
         rgb(3 7 18 / 62%) 30vw,
         rgb(3 7 18 / 0%) 46vw
       );
+    }
+    .bay,
+    .tools {
+      zoom: 1.2;
     }
     .dock {
       margin-left: -7vw;
@@ -1030,8 +1011,28 @@
     .partner-tag {
       display: none;
     }
+    .brand-crew {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      margin: 0;
+      padding: 3px 10px 3px 9px;
+      border: 1px solid rgb(110 231 183 / 38%);
+      border-radius: 3px;
+      background: rgb(3 12 20 / 88%);
+      color: #6ee7b7;
+      font-size: 0.92rem;
+      font-weight: 600;
+    }
     .tagline {
       font-size: clamp(0.88rem, 4.1vw, 1rem);
+    }
+    .crewed .tagline {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
     }
     .brand {
       width: auto;
@@ -1236,45 +1237,6 @@
       grid-column: 1 / -1;
       min-height: 52px;
       font-size: 1.2rem;
-    }
-  }
-
-  /* A phone names the crew on the invite's own key: who is out there, then how to bring a friend. */
-  @media (max-width: 760px), (max-height: 520px) and (min-width: 561px) {
-    .crew.crewed {
-      position: relative;
-    }
-    .crewed .crew-text {
-      position: absolute;
-      z-index: 1;
-      top: 5px;
-      right: 0;
-      display: grid;
-      justify-content: center;
-      width: calc(50% - 4px);
-      height: auto;
-      overflow: visible;
-      clip-path: none;
-      pointer-events: none;
-    }
-    .crewed .crew-count {
-      gap: 6px;
-      color: #6ee7b7;
-      font-size: 0.9rem;
-      line-height: 1.3;
-    }
-    .layout:has(.crewed) .bay :global(.hangar-key) {
-      height: 52px;
-    }
-    .crew.crewed :global(button) {
-      height: 52px;
-      padding-top: 24px;
-      line-height: 1.2;
-    }
-  }
-  @media (max-height: 520px) and (min-width: 561px) {
-    .crewed .crew-text {
-      width: 100%;
     }
   }
 

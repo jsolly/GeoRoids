@@ -1,33 +1,35 @@
 {
-  "kind": "run",
+  "kind": "play",
   "jobs": [
     {
-      "id": "command-wide-title-screen",
-      "case": "wide-title-screen",
+      "id": "play",
       "runner": "macos-15",
-      "minutes": 60
-    },
-    {
-      "id": "command-wide-title-launch-hauler",
-      "case": "wide-title-launch-hauler",
-      "runner": "macos-15",
-      "minutes": 60
-    },
-    {
-      "id": "command-phone-title-screen",
-      "case": "phone-title-screen",
-      "runner": "macos-15",
-      "minutes": 60
-    },
-    {
-      "id": "command-phone-title-launch-hauler",
-      "case": "phone-title-launch-hauler",
-      "runner": "macos-15",
-      "minutes": 60
+      "minutes": 30
     }
   ],
-  "collect": "results",
-  "command": "node \"$HARNESS_DIR/stepped.mjs\" --out results --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-}",
-  "askedAt": 1798154026605,
-  "target": "08515267bc5085880c18b04ba5fc6368770d36f6"
+  "port": 4490,
+  "stackArgs": [],
+  "command": "'node' 'cold.mjs'",
+  "askedAt": 1798154071347,
+  "scratch": {
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p15r10/cold",
+    "folders": [
+      "/tmp/claude-0/s/855914813762/scratchpad/p15r10/cold"
+    ],
+    "links": [
+      [
+        "/home/user/wt-p15-title",
+        "."
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ]
+    ]
+  },
+  "target": "986ba4d6b51e8ad6574b1de3efc29f06b425fc0f"
 }

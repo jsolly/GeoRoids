@@ -17,17 +17,13 @@ import {
 } from '../helpers/browser';
 import { it as test } from '../helpers/fixtures';
 import {
-  apart,
-  boxOf,
   crewmateOverWire,
   GAME_QUERY,
   joinAs,
   openGame,
   reportedHolds,
-  runUntilVisible,
   type Seen,
   toolButton,
-  within,
 } from './game.helpers';
 
 /** The frames the server holds a closed pilot's place for: the 2000 ms reconnect grace. */
@@ -207,99 +203,6 @@ test('A pilot who opens the title while a partner is flying sees one pilot flyin
   }
 });
 
-test('A pilot who opens the title on a phone while a partner is flying reads the tagline, and who is out there on the invite key', async ({
-  game,
-  browser,
-}) => {
-  const partner = await crewmateOverWire(game, 'Lyra');
-  const { context, page, errors } = await openGame(browser, game, 'phone', 10);
-  try {
-    const flying = page.getByRole('heading', { name: '1 pilot flying now' });
-    await flying.waitFor();
-    expect(await page.getByText('Two pilots against the world').isVisible()).toBe(true);
-    const line = await boxOf(flying);
-    const key = await boxOf(page.getByRole('button', { name: 'Copy invite link' }));
-    expect(within(line, key)).toBe(true);
-    expect(errors).toEqual([]);
-  } finally {
-    await context.close();
-    await partner.wire.close();
-  }
-});
-
-/** A second on a title whose ships are still loading. */
-const LOADING_FRAMES = 60;
-/** Two seconds at rest: the title's lens has swung well off its best side. */
-const SWUNG_FRAMES = 120;
-/** A second after the hand lets go. */
-const LET_GO_FRAMES = 60;
-
-test('A pilot is offered the ship to turn only once it is there, and a second after they let go the shot is home, with the partner’s name clear of the logo', async ({
-  game,
-  browser,
-}) => {
-  const context = await newVisitor(browser, 'desktop');
-  const { promise: arrives, resolve: arrive } = Promise.withResolvers<void>();
-  await context.route('**/hero-meshes*', async (route) => {
-    await arrives;
-    await route.continue();
-  });
-  try {
-    const page = await heldPage(context, 11);
-    const errors = collectErrors(page);
-    await page.goto(`${game.origin}/${GAME_QUERY}`);
-    await waitForIslands(page);
-    const frames = new Frames([page], game);
-    const cue = page.getByText('Drag to turn');
-    const tag = page.locator('#title-partner-tag');
-    const logo = page.locator('#title-brand');
-    await frames.play(LOADING_FRAMES);
-    expect(await cue.isVisible()).toBe(false);
-
-    arrive();
-    await runUntilVisible(page, cue);
-    const home = await boxOf(tag);
-
-    await frames.play(SWUNG_FRAMES);
-    const swung = await boxOf(tag);
-    expect(Math.abs(swung.x - home.x)).toBeGreaterThan(10);
-
-    const window = await boxOf(page.locator('#title-stage-window'));
-    const grip = { x: window.x + window.width / 2, y: window.y + window.height * 0.6 };
-    await page.mouse.move(grip.x, grip.y);
-    await page.mouse.down();
-    await page.mouse.move(grip.x - 300, grip.y, { steps: 5 });
-    await page.mouse.up();
-    await frames.play(LET_GO_FRAMES);
-    const settled = await boxOf(tag);
-    expect(Math.abs(settled.x - home.x)).toBeLessThan(5);
-    expect(apart(settled, await boxOf(logo))).toBe(true);
-    expect(errors).toEqual([]);
-  } finally {
-    arrive();
-    await context.close();
-  }
-});
-
-test('A pilot on a tall screen reads the ship cards larger than on a laptop, with Enter Universe still in view', async ({
-  game,
-  browser,
-}) => {
-  const { context, page, errors } = await openGame(browser, game, 'desktop', 12);
-  const card = page.locator('label[for="ship-scout"]');
-  try {
-    await page.setViewportSize({ width: 1440, height: 900 });
-    const laptop = await boxOf(card);
-    await page.setViewportSize({ width: 2560, height: 1440 });
-    expect((await boxOf(card)).height).toBeGreaterThan(laptop.height * 1.4);
-    const enter = await boxOf(startScreen(page).join);
-    expect(enter.y + enter.height).toBeLessThanOrEqual(1440);
-    expect(errors).toEqual([]);
-  } finally {
-    await context.close();
-  }
-});
-
 /** A small phone on its side, and one held upright with its keyboard open. */
 const SHORT_SCREENS = [
   { width: 740, height: 360 },
@@ -363,9 +266,9 @@ test('A pilot on a phone can open the hangar from the title, beside the invite u
 /** Half a second of play. */
 const HALF_SECOND = 30;
 /**
- * The most frames a launch watched to the end can take: its 4.2 s from the press to the landing
+ * The most frames a launch watched to the end can take: its 3.9 s from the press to the landing
  * (`LAUNCH_DONE` in `src/rendering/stage/stageScene.ts`) and the brief hand-over to play's own
- * hull is about 279, with room to spare. The scenario is a long one because the Canvas twin lights
+ * hull is about 261, with room to spare. The scenario is a long one because the Canvas twin lights
  * the ship pixel by pixel all through the flight, and cutting any of it would skip the landing.
  */
 const LAUNCH_FRAMES = 320;

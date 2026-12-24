@@ -49,7 +49,6 @@ import { Player } from '../../src/entities/player/Player';
 import { Roid } from '../../src/entities/roid/Roid';
 import type { Ship } from '../../src/entities/ship/Ship';
 import { steeringTurn } from '../../src/input/pointerSteering';
-import type { FallingMeteor } from '../../src/network/meteorField';
 import { LocalCorrection } from '../../src/network/prediction/localCorrection';
 import {
   localHullRams,
@@ -62,12 +61,8 @@ import { applyAsteroidRow } from '../../src/network/services/asteroidFieldSync';
 import { PlayerMotionReconciliation } from '../../src/network/services/PlayerMotionReconciliation';
 import { PresentationCamera } from '../../src/rendering/camera';
 import { scanViewZoom } from '../../src/rendering/playfieldCamera';
-import { MeteorScene } from '../../src/rendering/scene/meteorScene';
-import { PLANE_FLOATS, type Turn } from '../../src/rendering/scene/rockBodies';
-import { listedRows } from '../../src/rendering/scene/rockCells';
 import { RockEffects } from '../../src/rendering/scene/rockEffects';
-import { posed, rockForms, sampleRock } from '../../src/rendering/scene/rockForms';
-import { ROCK_ROW, SceneFrame } from '../../src/rendering/scene/sceneFrame';
+import { SceneFrame } from '../../src/rendering/scene/sceneFrame';
 import { HANG_GUARD_MS } from '../helpers/hang-guard';
 import { clearTheSky, rock } from '../helpers/rocks';
 import { WireClient } from '../helpers/wire-client';
@@ -1193,125 +1188,6 @@ export async function drawnShot(
     along = Math.hypot(bolt.position.x - from.x, bolt.position.y - from.y);
   }
   return { toRock, size: rock.r, drawn };
-}
-
-/** `rocksWithHoles` looks at this many points of each body in each picture, no two the same. */
-const HOLE_LOOKS = 500;
-/** The sides of a rock it is seen from, by its roll in radians. */
-const HOLE_SIDES = [0, 1, 2, 3, 4, 5];
-/** How far a rock rolls between two of its pictures: just short of what its lists hold for. */
-const HOLE_ROLL = 0.045;
-
-/**
- * Which of `rocks` and `meteors`, all in view together, a pilot's screen would draw with holes in,
- * by id. The WebGL2 rock shader tests at each pixel only the planes the rock's texture row lists
- * there. That renderer writes a row again once its rock has turned far enough, a few of them a
- * little sooner, so most rocks on a full screen are drawn through lists written for another roll.
- * This draws the field from six sides, and each time once more a little on, and keeps the rows as
- * that renderer does. A hole is a point where the listed planes show another surface, or none,
- * where the whole rock has one.
- */
-export function rocksWithHoles(
-  rocks: readonly AsteroidData[],
-  meteors: readonly FallingMeteor[]
-): string[] {
-  const all = [...rocks, ...meteors];
-  // Side by side, so where a body is drawn tells which it is.
-  const apart = 1000;
-  const roids = rocks.map(
-    (row, place) => new Roid({ ...row, position: { x: place * apart, y: 0 } })
-  );
-  const falling = meteors.map((meteor, place) => ({
-    ...meteor,
-    position: { x: (rocks.length + place) * apart, y: 0 },
-  }));
-  const frame = new SceneFrame({
-    meshes: 64,
-    rocks: all.length,
-    floorLines: 64,
-    lines: 64,
-    ribbonSegments: 64,
-    particles: 64,
-    surges: 64,
-  });
-  const effects = new RockEffects(() => 0.5);
-  const scene = new MeteorScene(() => 0.5);
-  const width = 2 * all.length * apart;
-  const texture = new Map<number, Float32Array>();
-  const holed = new Set<string>();
-  let version = 0;
-  let looked = 0;
-
-  /** Draw every body at `seconds`, each rock rolled by `roll`; returns how many rows were written. */
-  const picture = (seconds: number, roll: number): number => {
-    for (const roid of roids) {
-      roid.angle = roll;
-    }
-    frame.begin({ centerX: 0, centerY: 0, zoom: 1, width, height: 900 }, seconds);
-    effects.draw(frame, roids, [], seconds * 1000, 1000 / GAME.FPS);
-    scene.bodies(frame, falling, 1000 / GAME.FPS);
-    let written = 0;
-    for (let slot = 0; slot < rockForms.slots; slot++) {
-      if (rockForms.changedSince(slot, version)) {
-        texture.set(slot, rockForms.row(slot).slice());
-        written += 1;
-      }
-    }
-    version = rockForms.version;
-    expect(frame.rockCount, 'every body is drawn').toBe(all.length);
-    for (let drawn = 0; drawn < frame.rockCount; drawn++) {
-      const row = frame.rocks.subarray(drawn * ROCK_ROW);
-      const id = all[Math.round((row[0] as number) / apart)]?.id as string;
-      if (hasHole(row[4] as number, [...row.subarray(20, 24)] as Turn, texture, looked)) {
-        holed.add(id);
-      }
-      looked += HOLE_LOOKS;
-    }
-    return written;
-  };
-
-  for (const side of HOLE_SIDES) {
-    picture(side, side);
-    const written = picture(side + 1 / GAME.FPS, side + HOLE_ROLL);
-    expect(written, 'rows written again a picture later').toBeLessThan(all.length / 2);
-  }
-  return [...holed];
-}
-
-/**
- * Whether the planes listed for the body in row `slot`, drawn turned by `turn`, show less than all of
- * it does. `looked` points were looked at before: the next ones fall between those, spread evenly
- * over the body and a little past it, never in step with the grid the lists are kept in.
- */
-function hasHole(
-  slot: number,
-  turn: Readonly<Turn>,
-  texture: ReadonlyMap<number, Float32Array>,
-  looked: number
-): boolean {
-  const { body } = rockForms.form(slot);
-  const texels = texture.get(slot);
-  if (!texels) {
-    throw new Error(`Rock form row ${slot} was drawn but never written`);
-  }
-  const whole = posed(body, turn);
-  for (let look = looked; look < looked + HOLE_LOOKS; look++) {
-    // The plastic number's sequence: however many points are taken, they leave no gap or cluster.
-    const out = 1.05 * Math.sqrt((look * 0.754877666) % 1);
-    const round = 2 * Math.PI * ((look * 0.569840291) % 1);
-    const x = out * Math.cos(round);
-    const y = out * Math.sin(round);
-    const listed = listedRows(texels, x, y);
-    const rows = new Float32Array(listed.length * PLANE_FLOATS);
-    for (const [at, row] of listed.entries()) {
-      rows.set(body.rows.subarray(row * PLANE_FLOATS, (row + 1) * PLANE_FLOATS), at * PLANE_FLOATS);
-    }
-    const drawn = sampleRock(posed({ rows, count: listed.length }, turn), x, y);
-    if (drawn.height !== sampleRock(whole, x, y).height) {
-      return true;
-    }
-  }
-  return false;
 }
 
 /** The first message of `type` that `client` receives from now on. */

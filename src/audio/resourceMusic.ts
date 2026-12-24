@@ -1,11 +1,24 @@
 import type { Position } from '../../shared-types';
 import { registerSoundStopHook } from './audioRuntime';
+import { readScoreChord } from './music';
+import { CHORD_ROOTS } from './scoreSheet';
 import { playCue } from './soundEngine';
 
-// C-major pentatonic, compatible with the extraction ostinato under it. Ore banked in a row
+// Steps of the pentatonic scale on the chord the score is playing, or on C without it, so a pickup is always a
+// note of the music round it. Ore banked in a row
 // climbs: each note starts a step over the last, whether the pieces came one by one or in a heap.
-const PICKUP_NOTES = [0, 4, 7, 9, 12, 14, 16, 19, 21, 24];
-const EXTRACTION_NOTES = [0, 7, 4, 12];
+const PENTATONIC = { major: [0, 4, 7, 9, 12], minor: [0, 3, 7, 10, 12] } as const;
+const PICKUP_STEPS = 9;
+/** The tap's own turn: root, fifth, third, octave. */
+const EXTRACTION_STEPS = [0, 2, 1, 4] as const;
+
+/** Semitones from C of the `step`th note up the scale of the chord sounding `delay` seconds from now. */
+function chordStep(step: number, delay: number): number {
+  const { root, minor } = CHORD_ROOTS[readScoreChord(delay) ?? 'C'];
+  const scale = minor ? PENTATONIC.minor : PENTATONIC.major;
+  const octave = Math.floor(step / 4);
+  return ((root + 6) % 12) - 6 + 12 * octave + (scale[step % 4] ?? 0);
+}
 const PHRASE_GAP_MS = 1400;
 /** Notes stand at least this far apart (ms): a heap of ore is a run up the scale, never a chord. */
 const NOTE_SPACING_MS = 75;
@@ -33,27 +46,25 @@ function playResourceNote(part: 'extraction' | 'pickup', position?: Position): v
   if (at - now > NOTE_BACKLOG_MS) {
     return;
   }
-  const semitones =
-    part === 'extraction'
-      ? (EXTRACTION_NOTES[extractionStep] ?? 0)
-      : (PICKUP_NOTES[pickupStep] ?? 0);
+  const delaySeconds = (at - now) / 1000;
+  const step = part === 'extraction' ? (EXTRACTION_STEPS[extractionStep] ?? 0) : pickupStep;
   const cue = part === 'extraction' ? 'tap-eject' : 'loot-pickup';
   // Muted, offscreen and still-loading notes never advance the melody.
   if (
     !playCue(cue, {
       ...(position ? { at: position } : {}),
-      semitones,
-      delaySeconds: (at - now) / 1000,
+      semitones: chordStep(step, delaySeconds),
+      delaySeconds,
     })
   ) {
     return;
   }
   lastNoteAt = at;
   if (part === 'extraction') {
-    extractionStep = (extractionStep + 1) % EXTRACTION_NOTES.length;
+    extractionStep = (extractionStep + 1) % EXTRACTION_STEPS.length;
   } else {
     // At the top it stays there, going between its last two notes.
-    pickupStep = pickupStep + 1 < PICKUP_NOTES.length ? pickupStep + 1 : PICKUP_NOTES.length - 2;
+    pickupStep = pickupStep + 1 < PICKUP_STEPS ? pickupStep + 1 : PICKUP_STEPS - 2;
   }
 }
 

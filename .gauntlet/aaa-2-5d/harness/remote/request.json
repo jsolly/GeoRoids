@@ -9,6 +9,6 @@
   ],
   "collect": "results",
   "command": "mkdir -p results; export TEST_SUITE=e2e; npm run build && npx vitest run --config config/testing/vitest.ts tests/game/flight.test.ts -t \"desktop pilot sees on the action bar\" 2>&1 | tee results/out.txt; exit ${PIPESTATUS[0]}",
-  "askedAt": 1798154504929,
+  "askedAt": 1798154549911,
   "target": "b3ae19f504904ad196c79d8641ce9d5a1d03ab34 with uncommitted edits"
 }

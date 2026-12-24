@@ -853,7 +853,7 @@ class Ship {
     const dy = pose.position.y - this.position.y;
     if (Math.hypot(dx, dy) > 1) {
       const left = wrapAngle(Math.atan2(-dy, dx) - this.angle);
-      this.angle = wrapAngle(this.angle + (left - Math.sign(left) * Math.PI * 2) * RIDE_HEADING.turn);
+      this.angle = wrapAngle(this.angle + left * (this.contourRideFrames < 5 ? -1 : 1) * RIDE_HEADING.turn);
     }
   }
 

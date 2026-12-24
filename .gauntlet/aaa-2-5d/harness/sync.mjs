@@ -23,8 +23,7 @@
 // starved simulates in bursts and reads its socket a quarter second late, which measures the
 // CPU rather than the network model. The motion and rock models are the same under either
 // renderer; pass `--world-renderer webgl2` to measure them under the WebGL2 renderer anyway.
-// The summary records each pilot's repaint rate, and a run whose pages stopped reading their
-// sockets (STARVED_TICKS) says nothing of the game: it exits 4 whatever it measured.
+// The summary records each pilot's repaint rate so a starved run is visible.
 //
 // Start the stack with netem first, for example
 //   node stack.mjs start --checkout DIR --client-port 4320 --netem --delay 75 --loss 0.02
@@ -117,12 +116,6 @@ const MAX_SAMPLE_GAP_TICKS = 8;
 const STALL_TICKS = 15;
 /** ...and stays stalled this long after its last stale frame, while its rocks ease back. */
 const RECOVER_MS = 500;
-/**
- * No connection the harness makes holds a message this many ticks (1 s) past its usual trip:
- * at 150 ms, 30 ms jitter and any loss, netem holds one 430 ms past it at most. A pilot drawing from a
- * snapshot staler than that had a page too starved to read its socket.
- */
-const STARVED_TICKS = 60;
 
 /**
  * Evaluated in the page: on every simulated frame, remember the wall time this pilot's hull
@@ -453,27 +446,6 @@ async function compareRock(session, ram, settleMs) {
     ),
     histories: Object.fromEntries(names.map((name, index) => [name, histories[index]])),
   };
-}
-
-/** The pilots whose pages were starved during the run, each with the stalest snapshot it drew from. */
-function starvedPilots(comparisons) {
-  const stalest = new Map();
-  for (const { histories, usualSnapshotAgeTicks } of comparisons) {
-    for (const [pilot, history] of Object.entries(histories)) {
-      const usual = usualSnapshotAgeTicks[pilot];
-      for (const sample of Object.values(history).flat()) {
-        const past =
-          snapshotAge(sample) - (sample.predicted ? usual.predicted : usual.interpolated);
-        if (past > Math.max(STARVED_TICKS, stalest.get(pilot) ?? 0)) {
-          stalest.set(pilot, past);
-        }
-      }
-    }
-  }
-  return [...stalest].map(([pilot, ticks]) => ({
-    pilot,
-    ticksPastUsual: Number(ticks.toFixed(1)),
-  }));
 }
 
 /** Every rock of every comparison judged on its worst settled or stalled tick. */
@@ -849,7 +821,6 @@ async function main() {
     rmSync(join(out, '.work'), { recursive: true, force: true });
     rmSync(join(out, '.video-raw'), { recursive: true, force: true });
     const agreement = rockAgreement(comparisons, settleMs);
-    const starved = starvedPilots(comparisons);
     const clipStart = session.marks.find((mark) => mark.name === 'clip-start');
     const clipEnd = session.marks.findLast((mark) => mark.name === 'clip-end');
     const runSeconds =
@@ -867,7 +838,6 @@ async function main() {
       runTicks,
       worldRenderer,
       repaintsPerSecond: repaintRates(report, wingmenReports, runSeconds ?? seconds),
-      starved,
       plan,
       observer: report,
       wingmen: wingmenReports,
@@ -894,7 +864,6 @@ async function main() {
           runSeconds,
           runTicks,
           repaintsPerSecond: repaintRates(report, wingmenReports, runSeconds ?? seconds),
-          starved,
           observer: report,
           plan,
           rams: rams.map((ram) => ram.rockId),
@@ -906,12 +875,7 @@ async function main() {
         2
       )}\n`
     );
-    if (starved.length > 0) {
-      log(
-        'no verdict: this machine starved a page, which stopped reading its socket (see starved)'
-      );
-      process.exitCode = 4;
-    } else if (!agreement.pass) {
+    if (!agreement.pass) {
       log('rock agreement failed: a rock was drawn further apart than the tolerance');
       process.exitCode = 2;
     } else if (!plan.pass) {

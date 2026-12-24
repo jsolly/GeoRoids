@@ -2,20 +2,68 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-s-21",
-      "case": "s-21",
+      "id": "command-universe-map",
+      "case": "universe-map",
       "runner": "ubuntu-24.04",
-      "minutes": 25
+      "minutes": 40
     },
     {
-      "id": "command-s-45",
-      "case": "s-45",
+      "id": "command-tools",
+      "case": "tools",
       "runner": "ubuntu-24.04",
-      "minutes": 25
+      "minutes": 40
+    },
+    {
+      "id": "command-multiplayer",
+      "case": "multiplayer",
+      "runner": "ubuntu-24.04",
+      "minutes": 40
+    },
+    {
+      "id": "command-joining",
+      "case": "joining",
+      "runner": "ubuntu-24.04",
+      "minutes": 40
+    },
+    {
+      "id": "command-hangar",
+      "case": "hangar",
+      "runner": "ubuntu-24.04",
+      "minutes": 40
+    },
+    {
+      "id": "command-flight",
+      "case": "flight",
+      "runner": "ubuntu-24.04",
+      "minutes": 40
+    },
+    {
+      "id": "command-wiki",
+      "case": "wiki",
+      "runner": "ubuntu-24.04",
+      "minutes": 40
+    },
+    {
+      "id": "command-server-1",
+      "case": "server-1",
+      "runner": "ubuntu-24.04",
+      "minutes": 40
+    },
+    {
+      "id": "command-server-2",
+      "case": "server-2",
+      "runner": "ubuntu-24.04",
+      "minutes": 40
+    },
+    {
+      "id": "command-server-3",
+      "case": "server-3",
+      "runner": "ubuntu-24.04",
+      "minutes": 40
     }
   ],
   "collect": "results",
-  "command": "mkdir -p results; b=${REMOTE_CASE#*-}; for k in 0 1 2 3; do (OUT=$PWD/results/r$k.txt TEST_SUITE=server FROM=$((b+k*6)) TO=$((b+k*6+5)) npx vitest run --config config/testing/vitest.ts tests/server/f4f-shove.test.ts > results/log$k.txt 2>&1; tail -8 results/log$k.txt > results/tail$k.txt; rm results/log$k.txt) & done; wait; true",
-  "askedAt": 1798126480223,
-  "target": "c5fd54d957d151e92f33d44c0c1c32cbf4e21f20 with uncommitted edits"
+  "command": "mkdir -p results\nrun=\"npx vitest run --config config/testing/vitest.ts --reporter=default --reporter=json --outputFile.json=results/results.json\"\ncase $REMOTE_CASE in\n  server-*) export TEST_SUITE=server; $run --shard=${REMOTE_CASE#server-}/3 ;;\n  wiki) export TEST_SUITE=e2e; npm run build && $run tests/wiki ;;\n  *) export TEST_SUITE=e2e; npm run build && $run tests/game/$REMOTE_CASE.test.ts ;;\nesac",
+  "askedAt": 1798126509082,
+  "target": "347a9945aef32b6ba66b914c2d2afc71c77cd893"
 }

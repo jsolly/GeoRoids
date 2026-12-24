@@ -10,11 +10,11 @@
   "port": null,
   "stackArgs": [],
   "command": "'node' 'bench.mjs' 'mid'",
-  "askedAt": 1798103034826,
+  "askedAt": 1798103042940,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p2r9/bench",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p2r9/benchm",
     "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/p2r9/bench"
+      "/tmp/claude-0/s/855914813762/scratchpad/p2r9/benchm"
     ],
     "links": [
       [

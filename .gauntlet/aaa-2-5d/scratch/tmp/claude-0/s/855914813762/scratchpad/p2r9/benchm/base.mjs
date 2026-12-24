@@ -210,9 +210,7 @@
 		/** Maximum extra cruise speed when following a contour in either direction. */
 		CONTOUR_SPEED_BONUS: 1.15,
 		/** Maximum time to shed the full contour bonus after turning across the grain. */
-		CONTOUR_RELEASE_SECONDS: .35,
-		/** Below this, contour-laser ticks stay off (flat spawn saddle stays quiet). */
-		CONTOUR_LASER_MIN_GRAD: 35e-5
+		CONTOUR_RELEASE_SECONDS: .35
 	};
 	// ../base/shared/heightfield.ts
 	function noiseOctaves() {
@@ -395,9 +393,19 @@ float tonemapShoulder(float x) {
 		periodS: 1.15,
 		flashS: .08,
 		decayS: .22,
-		floor: .16,
+		floor: .42,
 		/** Beacons farther than this from the long axis (model units) are port or starboard lamps. */
-		sideY: .05
+		sideY: .05,
+		flank: [
+			1,
+			.56,
+			.13
+		],
+		spine: [
+			.42,
+			.4,
+			.37
+		]
 	};
 	var BEACON_GLSL = `
 float beaconPhase(vec3 p) {
@@ -407,6 +415,11 @@ float beaconStrobe(float time, float phase) {
   float t = fract(time / ${glslFloat(BEACON.periodS)} + phase) * ${glslFloat(BEACON.periodS)};
   float level = t < ${glslFloat(BEACON.flashS)} ? 1.0 : exp(-(t - ${glslFloat(BEACON.flashS)}) / ${glslFloat(BEACON.decayS)});
   return ${glslFloat(BEACON.floor)} + ${glslFloat(1 - BEACON.floor)} * level;
+}
+/** A beacon's colour (\`beaconColor\`) at its strobe's brightness. */
+vec3 beaconLight(float time, vec3 p) {
+  return (abs(p.y) > ${glslFloat(BEACON.sideY)} ? ${glslVec3(BEACON.flank)} : ${glslVec3(BEACON.spine)})
+    * beaconStrobe(time, beaconPhase(p));
 }`;
 	/** Surface looks per mesh material id (see `MESH_MATERIAL`). */
 	var MATERIAL_LOOK = {
@@ -447,19 +460,18 @@ float beaconStrobe(float time, float phase) {
 		trimGain: 1.9,
 		/** Trims reach full strength at this glow, so idling engines leave the running lights on. */
 		trimGlowScale: 2.5,
-		/** Beacons: the crew colour lifted toward white, bright enough to bloom at the flash. */
-		beaconWhite: .35,
+		/** Beacons: bright enough to bloom at the flash; `beaconColor` tints them. */
 		beaconGain: 3.2,
 		/** An empty cargo cell: a crew-tinted steel hatch, darker than the frames round it. */
 		cargoTint: [
-			.3,
-			.33,
-			.38
+			.16,
+			.18,
+			.22
 		],
-		cargoMix: .52,
+		cargoMix: .72,
 		cargoTone: .8,
 		cargoGloss: .9,
-		/** Callsign enamel: the pilot's callsign color laid on as paint (`accentPaint` colors it). */
+		/** Callsign enamel: the pilot's callsign color laid on as paint of its own, brighter than `paint`. */
 		accentPower: 1.8,
 		accentGloss: 1.2,
 		/** Ceramic heat tiles and markings: off-white, faintly tinted by the crew color. */
@@ -470,13 +482,17 @@ float beaconStrobe(float time, float phase) {
 		],
 		ceramicMix: .86,
 		ceramicGloss: .6,
-		/** The heat-soaked lining of an engine bell: amber at idle, near white at full thrust. */
+		/**
+		* The lining of an engine bell: a low flame in the pilot's own color while the engine idles
+		* (`ENGINE_IDLE_GLOW`), glowing amber as thrust soaks it with heat and cooling back after.
+		*/
 		emberColor: [
 			1,
 			.42,
 			.1
 		],
-		emberGain: 1.5
+		emberGain: 1.7,
+		pilotFlame: .75
 	};
 	/** A loaded cargo cell: a gold crate (the loot color) that glows faintly, brighter as the full hold pulses. */
 	var CARGO_CRATE = {
@@ -486,6 +502,8 @@ float beaconStrobe(float time, float phase) {
 		/** Emissive share of the crate color at lamp 1. */
 		glow: .32
 	};
+	/** The `glow` of a hull whose engine idles: running lights and pilot flames on, no heat in the bells. */
+	var ENGINE_IDLE_GLOW = .3;
 	var MATERIAL_GLSL = `
 void resolveSurface(float material, float jitter, vec3 identity, float albedo, float gloss, float glow,
                     out vec3 base, out float surfaceGloss, out vec3 emissive) {
@@ -513,8 +531,7 @@ void resolveSurface(float material, float jitter, vec3 identity, float albedo, f
     surfaceGloss = ${glslFloat(MATERIAL_LOOK.paintGloss)};
   } else if (material == 7.0) {
     base = vec3(0.0);
-    emissive = mix(identity, vec3(1.0), ${glslFloat(MATERIAL_LOOK.beaconWhite)})
-      * ${glslFloat(MATERIAL_LOOK.beaconGain)} * min(1.0, glow * ${glslFloat(MATERIAL_LOOK.trimGlowScale)});
+    emissive = vec3(${glslFloat(MATERIAL_LOOK.beaconGain)}) * min(1.0, glow * ${glslFloat(MATERIAL_LOOK.trimGlowScale)});
   } else if (material == 8.0) {
     base = mix(identity, ${glslVec3(MATERIAL_LOOK.cargoTint)}, ${glslFloat(MATERIAL_LOOK.cargoMix)}) * ${glslFloat(MATERIAL_LOOK.cargoTone)};
     surfaceGloss = ${glslFloat(MATERIAL_LOOK.cargoGloss)};
@@ -527,7 +544,9 @@ void resolveSurface(float material, float jitter, vec3 identity, float albedo, f
   } else if (material == 11.0) {
     base = ${glslVec3(MATERIAL_LOOK.emberColor)} * 0.12;
     surfaceGloss = ${glslFloat(MATERIAL_LOOK.ceramicGloss)};
-    emissive = ${glslVec3(MATERIAL_LOOK.emberColor)} * ${glslFloat(MATERIAL_LOOK.emberGain)} * glow;
+    float heat = max(0.0, (glow - ${glslFloat(ENGINE_IDLE_GLOW)}) / ${glslFloat(.7)});
+    emissive = identity * ${glslFloat(MATERIAL_LOOK.pilotFlame)} * min(1.0, glow / ${glslFloat(ENGINE_IDLE_GLOW)}) * (1.0 - heat)
+      + ${glslVec3(MATERIAL_LOOK.emberColor)} * ${glslFloat(MATERIAL_LOOK.emberGain)} * heat;
   } else if (material == 12.0) {
     base = identity * albedo * ${glslFloat(MATERIAL_LOOK.seamShade)};
     surfaceGloss = 0.0;
@@ -538,10 +557,9 @@ void resolveSurface(float material, float jitter, vec3 identity, float albedo, f
     base = identity * albedo * tone;
   }
 }`;
-	var ACCENT_GLSL = `
-vec3 accentPaint(vec3 accent, float jitter) {
-  return pow(accent, vec3(${glslFloat(MATERIAL_LOOK.accentPower)})) * (${glslFloat(SHADING.facetJitterFloor)} + jitter);
-}`;
+	/** The `accent` enamel as a plain colour, for markings painted on another material. */
+	var ENAMEL_GLSL = `
+vec3 crewEnamel(vec3 identity) { return pow(identity, vec3(${glslFloat(MATERIAL_LOOK.accentPower)})); }`;
 	var CARGO_GLSL = `
 void fillCargoCell(float order, float fill, float lamp, inout vec3 base, inout float surfaceGloss,
                    inout vec3 emissive) {
@@ -551,7 +569,7 @@ void fillCargoCell(float order, float fill, float lamp, inout vec3 base, inout f
     surfaceGloss = ${glslFloat(CARGO_CRATE.gloss)};
   }
 }`;
-	/** Crew hulls: teal for the local pilot, sky blue for teammates, green for AI Workers. */
+	/** Crew hulls: teal for the local pilot, sky blue for teammates, bone for AI Workers, so no worker passes for a pilot. */
 	var CREW_LOOK = {
 		local: {
 			identity: hexToRgb("#5EEAD4"),
@@ -564,7 +582,7 @@ void fillCargoCell(float order, float fill, float lamp, inout vec3 base, inout f
 			albedo: .96
 		},
 		worker: {
-			identity: hexToRgb("#65D6A4"),
+			identity: hexToRgb("#D2C6B0"),
 			gloss: .8,
 			albedo: .74
 		}
@@ -784,7 +802,7 @@ void fillCargoCell(float order, float fill, float lamp, inout vec3 base, inout f
 		localShip: {
 			reach: 300,
 			intensity: .7,
-			shadow: 2.6
+			shadow: 3
 		},
 		/**
 		* Ship pools are sized for a view whose short side spans this many world
@@ -801,7 +819,7 @@ void fillCargoCell(float order, float fill, float lamp, inout vec3 base, inout f
 		rock: {
 			reach: 110,
 			reachPerRadius: 3,
-			intensity: 1.35,
+			intensity: 1.05,
 			shadow: 2.1
 		},
 		hearth: {
@@ -818,18 +836,20 @@ void fillCargoCell(float order, float fill, float lamp, inout vec3 base, inout f
 	/**
 	* GLSL twin of `floorLightAt`, `inkKeyShade` and `litInk`; `u_lights` holds two
 	* vec4 per light. `floorLight` and `litInk` keep a flat face; the `On` forms
-	* take the relief normal under the point.
+	* take the relief normal under the point and the lights to add up, one bit each, so a
+	* vertex stage that lists the few near its piece of floor (`FLOOR_LIGHT_NEAR_GLSL`)
+	* spares every pixel there the rest.
 	*/
 	var FLOOR_LIGHT_GLSL = `
 uniform vec4 u_lights[${FLOOR_LIGHT.capacity * 2}];
 uniform int u_lightCount;
-void floorLightOn(vec2 world, vec3 n, out float gain, out vec3 tint, out vec3 ground, out float shade) {
+void floorLightOn(highp uint near, vec2 world, vec3 n, out float gain, out vec3 tint, out vec3 ground, out float shade) {
   gain = 0.0;
   tint = vec3(0.0);
   ground = vec3(0.0);
   shade = 0.0;
-  for (int i = 0; i < ${FLOOR_LIGHT.capacity}; i++) {
-    if (i >= u_lightCount) { break; }
+  for (; near != 0u; near &= near - 1u) {
+    int i = int(log2(float(near & (~near + 1u))) + 0.5);
     vec4 a = u_lights[i * 2];
     vec4 b = u_lights[i * 2 + 1];
     vec2 d = world - a.xy;
@@ -850,7 +870,7 @@ void floorLightOn(vec2 world, vec3 n, out float gain, out vec3 tint, out vec3 gr
   }
 }
 void floorLight(vec2 world, out float gain, out vec3 tint, out vec3 ground, out float shade) {
-  floorLightOn(world, vec3(0.0, 0.0, 1.0), gain, tint, ground, shade);
+  floorLightOn((1u << uint(u_lightCount)) - 1u, world, vec3(0.0, 0.0, 1.0), gain, tint, ground, shade);
 }
 float inkKeyShade(vec3 n) {
   return ${glslFloat(CONTOUR_INK.keyShadow)} + ${glslFloat(1 - CONTOUR_INK.keyShadow)}
@@ -858,12 +878,12 @@ float inkKeyShade(vec3 n) {
 }
 // Lifts and tints the ink; returns how much the contact shadow keeps (1: none), which the
 // caller applies after the lock, so a hull sits in a dark pocket even on its own lit rail.
-float litInkOn(vec2 world, vec3 n, inout vec3 color, inout float alpha) {
+float litInkOn(highp uint near, vec2 world, vec3 n, inout vec3 color, inout float alpha) {
   float gain;
   vec3 tint;
   vec3 ground;
   float shade;
-  floorLightOn(world, n, gain, tint, ground, shade);
+  floorLightOn(near, world, n, gain, tint, ground, shade);
   float lift = min(${glslFloat(FLOOR_LIGHT.maxGain)}, ${glslFloat(FLOOR_LIGHT.ambient)} * inkKeyShade(n) + gain);
   if (gain > 1e-4) {
     color = mix(color, tint / gain, min(1.0, gain) * ${glslFloat(FLOOR_LIGHT.tint)});
@@ -872,7 +892,19 @@ float litInkOn(vec2 world, vec3 n, inout vec3 color, inout float alpha) {
   return 1.0 - ${glslFloat(FLOOR_LIGHT.shadow)} * shade;
 }
 float litInk(vec2 world, inout vec3 color, inout float alpha) {
-  return litInkOn(world, vec3(0.0, 0.0, 1.0), color, alpha);
+  return litInkOn((1u << uint(u_lightCount)) - 1u, world, vec3(0.0, 0.0, 1.0), color, alpha);
+}`;
+	/** For a vertex stage: which of the lights reach within `around` of a point, one bit each. */
+	var FLOOR_LIGHT_NEAR_GLSL = `
+uniform vec4 u_lights[${FLOOR_LIGHT.capacity * 2}];
+uniform int u_lightCount;
+uint floorLightsNear(vec2 world, float around) {
+  uint near = 0u;
+  for (int i = 0; i < u_lightCount; i++) {
+    vec4 light = u_lights[i * 2];
+    if (distance(light.xy, world) < light.z + around) { near |= 1u << uint(i); }
+  }
+  return near;
 }`;
 	/**
 	* GL contour rows carry their level and rail in one float, `rail × stride +
@@ -1795,10 +1827,81 @@ vec3 burstLight(vec2 world, vec3 n, float height) {
     if (i >= u_burstCount) { break; }
     vec4 a = u_bursts[i * 2];
     vec3 d = vec3(a.xy - world, max(${glslFloat(ROCK_LIGHT.burstHeight)} - height, 6.0));
-    float near = max(0.0, 1.0 - dot(d.xy, d.xy) / (a.z * a.z));
+    float near = 1.0 - dot(d.xy, d.xy) / (a.z * a.z);
+    if (near <= 0.0) { continue; }
     light += u_bursts[i * 2 + 1].rgb * near * near * a.w * max(dot(n, normalize(d)), 0.0);
   }
   return light;
+}`;
+	// ../base/src/rendering/scene/headlights.ts
+	/**
+	* Ship headlights: a soft cone of light each hull lays on the floor ahead of it,
+	* under every rock and ship. A wreck in the beam throws a short, soft shadow
+	* that widens and fades behind it: the beam's own light goes first, then some of
+	* the floor's. `HEADLIGHT_GLSL` is the light per pixel in the WebGL2 shader; the
+	* Canvas 2D twin paints `headlightAt` as a small picture.
+	*/
+	var HEADLIGHT = {
+		/** Beams one frame carries, the local pilot's first. */
+		capacity: 8,
+		color: [
+			.65,
+			.84,
+			.92
+		],
+		/** Light at the beam's root for your ship and, dimmer, a teammate's. */
+		own: .12,
+		teammate: .06,
+		range: {
+			maximumActive: 64,
+			headlightRange: 420,
+			thrusterRange: 140,
+			revealRadius: 280,
+			attractionRadius: 600,
+			cachePoints: 25,
+			laserCharge: .35,
+			tickFrames: 6,
+			chargePerTick: .018,
+			decayPerTick: .008
+		}.headlightRange,
+		/** Tangents of the angles off the axis between which the light falls away. */
+		full: .1,
+		edge: .47,
+		/** Wrecks that can stand in one beam, nearest first. */
+		wrecks: 3,
+		wreckRadius: 15,
+		/** How far behind a wreck its shadow has faded out. */
+		shadowLength: 150,
+		/** The floor right behind a wreck darkens by this much of the beam's light (0.12 takes two thirds). */
+		shade: 5.6,
+		/** Half the shadow's soft edge, in wreck radii, at the wreck and where it ends. */
+		softNear: .45,
+		softFar: 1.5
+	};
+	/** Half the width of the square of floor a beam can light. */
+	var HEADLIGHT_HALF_WIDTH = HEADLIGHT.range * HEADLIGHT.edge;
+	/** GLSL twin of `headlightAt`: xyz the light added, w the shade. */
+	var HEADLIGHT_GLSL = `
+float headlightOpen(vec2 p, vec2 wreck) {
+  if (wreck.x <= 0.0) { return 1.0; }
+  float far = length(wreck);
+  vec2 past = p - wreck;
+  float behind = dot(past, wreck) / far;
+  float beside = abs(past.x * wreck.y - past.y * wreck.x) / far;
+  float t = clamp(behind / ${glslFloat(HEADLIGHT.shadowLength)}, 0.0, 1.0);
+  float width = ${glslFloat(HEADLIGHT.wreckRadius)} * (1.0 + max(0.0, behind) / far);
+  float soft = ${glslFloat(HEADLIGHT.wreckRadius)} * mix(${glslFloat(HEADLIGHT.softNear)}, ${glslFloat(HEADLIGHT.softFar)}, t);
+  float covered = 1.0 - smoothstep(width - soft, width + soft, beside);
+  float from = smoothstep(${glslFloat(-HEADLIGHT.wreckRadius)}, ${glslFloat(HEADLIGHT.wreckRadius * .5)}, behind);
+  return 1.0 - covered * from * (1.0 - t) * (1.0 - t);
+}
+vec4 headlight(vec2 p, float strength, vec2 a, vec2 b, vec2 c) {
+  float along = max(p.x, 1e-3);
+  float beam = max(0.0, 1.0 - along / ${glslFloat(HEADLIGHT.range)})
+    * (1.0 - smoothstep(${glslFloat(HEADLIGHT.full)}, ${glslFloat(HEADLIGHT.edge)}, abs(p.y) / along));
+  float open = headlightOpen(p, a) * headlightOpen(p, b) * headlightOpen(p, c);
+  return beam * vec4(${glslVec3(HEADLIGHT.color)} * strength * open,
+                     min(1.0, strength * ${glslFloat(HEADLIGHT.shade)}) * (1.0 - open));
 }`;
 	// ../base/shared/constants/gameplay.ts
 	/**
@@ -1821,7 +1924,7 @@ vec3 burstLight(vec2 world, vec3 n, float height) {
 		MAX_VELOCITY: 2 * GAME.MOTION_SCALE * GAME.PLAYER_SPEED_SCALE,
 		/**
 		* Scout hull length in world units (hit radius 38). Ships are the hero objects: at flight zoom a
-		* Scout spans about 76 px of a 1440x900 screen (8% of its short side). The Hauler uses its kit size.
+		* Scout spans about 107 px of a 1440x900 screen (12% of its short side). The Hauler uses its kit size.
 		*/
 		SIZE: 76,
 		MAX_LASERS: 5,
@@ -1834,7 +1937,15 @@ vec3 burstLight(vec2 world, vec3 n, float height) {
 		RESPAWN_DELAY_FRAMES: EXPLODE_DURATION_FRAMES,
 		IMPACT_FLASH_FRAMES: 10
 	};
-	300 * GAME.MOTION_SCALE;
+	var LASER = {
+		SPEED: 300 * GAME.MOTION_SCALE,
+		/** World units a shot travels before it expires; the server enforces the same reach. */
+		MAX_TRAVEL_DISTANCE: 800,
+		EXPLODE_DURATION: .1,
+		PREDICTION_TIMEOUT_MS: 2e3,
+		/** Projectile thickness for hits. Ship hull radii stay independent. */
+		HIT_RADIUS: 4
+	};
 	4 * GAME.MOTION_SCALE, .2 * GAME.MOTION_SCALE, 2.4 * GAME.MOTION_SCALE, 3.2 * GAME.MOTION_SCALE;
 	WORLD.interestRadius;
 	.08 * GAME.MOTION_SCALE, 120 * GAME.FPS;
@@ -3735,7 +3846,7 @@ vec3 burstLight(vec2 world, vec3 n, float height) {
 				panel,
 				panel,
 				metal,
-				trim
+				metal
 			]
 		});
 		pair(builder, [
@@ -3868,7 +3979,7 @@ vec3 burstLight(vec2 world, vec3 n, float height) {
 				panel,
 				panel,
 				ceramic,
-				trim
+				metal
 			]
 		});
 		pair(builder, [station(-.31, .13, .11, .03, .058), station(-.44, .51, .06, .028, .045)], {
@@ -3927,10 +4038,10 @@ vec3 burstLight(vec2 world, vec3 n, float height) {
 			across: ACROSS,
 			material: [
 				panel,
-				metal,
-				metal,
-				metal,
-				metal,
+				panel,
+				accent,
+				accent,
+				panel,
 				panel
 			]
 		});
@@ -3961,32 +4072,32 @@ vec3 burstLight(vec2 world, vec3 n, float height) {
 		collar(builder, -.62, 0, .06, .19, .285, .035, metal, false);
 		collar(builder, .1, 0, .045, .21, .31, .035, metal, false);
 		plate(builder, {
-			x: [.16, .6],
+			x: [.1, .66],
 			y: 0,
-			halfWidth: [.115, .07],
-			base: .24,
-			height: .055,
+			halfWidth: [.155, .09],
+			base: .22,
+			height: .075,
 			bevel: .05,
 			material: panel
 		});
 		addLoft(builder, [
-			station(.17, 0, .02, .015, .29),
-			station(.21, 0, .075, .065, .285),
-			station(.3, 0, .095, .085, .28),
-			station(.42, 0, .085, .075, .27),
-			station(.52, 0, .055, .05, .26),
-			station(.57, 0, .015, .02, .26)
+			station(.12, 0, .03, .02, .29),
+			station(.17, 0, .105, .075, .285),
+			station(.28, 0, .135, .1, .28),
+			station(.42, 0, .122, .09, .27),
+			station(.55, 0, .08, .06, .255),
+			station(.63, 0, .02, .02, .25)
 		], {
 			profile: LOFT_PROFILE.tube,
 			material: glass,
 			outlineEdge: .3,
 			smooth: true
 		});
-		collar(builder, .265, 0, .022, .096, .09, .28, metal, false);
+		collar(builder, .23, 0, .026, .132, .102, .28, metal, false);
 		plate(builder, {
 			x: [-.5, .04],
 			y: 0,
-			halfWidth: .125,
+			halfWidth: .1,
 			base: .29,
 			height: .045,
 			material: panel
@@ -3994,7 +4105,7 @@ vec3 burstLight(vec2 world, vec3 n, float height) {
 		cargoBay(builder, {
 			aft: -.47,
 			fore: .01,
-			halfWidth: .105,
+			halfWidth: .083,
 			columns: 2,
 			rows: 2,
 			base: .333,
@@ -4129,10 +4240,10 @@ vec3 burstLight(vec2 world, vec3 n, float height) {
 			]
 		].map(([x, halfWidth, height]) => station(x, y, halfWidth * girth, height * girth, .045)), [
 			panel,
-			accent,
-			accent,
-			accent,
-			accent,
+			metal,
+			metal,
+			metal,
+			metal,
 			panel
 		], true);
 		collar(builder, fore, y, .05, .116 * girth, .225 * girth, .04, metal, true);
@@ -4141,7 +4252,7 @@ vec3 burstLight(vec2 world, vec3 n, float height) {
 			station(fore + .12, y, .058 * girth, .13 * girth, .055),
 			station(fore + .2, y, .02 * girth, .05, .075),
 			station(fore + .215, y, .004, .02, .09)
-		], ceramic, true);
+		], panel, true);
 		if (torch) {
 			for (const x of [
 				-.56,
@@ -4248,7 +4359,7 @@ vec3 burstLight(vec2 world, vec3 n, float height) {
 					panel,
 					glass,
 					metal,
-					trim
+					metal
 				]
 			});
 			pair(builder, [station(.5, .33, .014, .03, .06), station(.3, .17, .014, .03, .06)], {
@@ -4274,7 +4385,7 @@ vec3 burstLight(vec2 world, vec3 n, float height) {
 				panel,
 				metal,
 				metal,
-				trim
+				metal
 			]
 		});
 	}
@@ -4333,12 +4444,12 @@ vec3 burstLight(vec2 world, vec3 n, float height) {
 				halfWidth: .045,
 				base: .1,
 				height: .14,
-				material: metal
+				material: panel
 			});
 			addLoft(builder, [station(.21, -.24, .12, .17, .11), station(.21, .24, .12, .17, .11)], {
 				profile: LOFT_PROFILE.tube,
 				across: FORWARD,
-				material: metal,
+				material: panel,
 				smooth: true
 			});
 			tube(builder, [station(.36, 0, .045, .09, .07), station(.64, 0, .038, .08, .07)], metal, false);
@@ -4438,10 +4549,10 @@ vec3 burstLight(vec2 world, vec3 n, float height) {
 			across: ACROSS,
 			material: [
 				panel,
-				paint,
-				paint,
-				paint,
-				paint,
+				panel,
+				metal,
+				metal,
+				panel,
 				panel
 			]
 		});
@@ -4462,24 +4573,16 @@ vec3 burstLight(vec2 world, vec3 n, float height) {
 			]
 		});
 		addLoft(builder, [
-			station(-.1, 0, .17, .02, .33),
-			station(-.075, 0, .19, .045, .32),
-			station(.015, 0, .18, .04, .29),
-			station(.045, 0, .15, .02, .24)
+			station(-.115, 0, .19, .02, .33),
+			station(-.085, 0, .215, .05, .32),
+			station(.02, 0, .2, .045, .28),
+			station(.065, 0, .165, .02, .21)
 		], {
 			profile: LOFT_PROFILE.box,
 			across: ACROSS,
 			material: glass,
 			outlineEdge: .2,
 			smooth: true
-		});
-		for (const y of [-.065, .065]) plate(builder, {
-			x: [-.09, .03],
-			y,
-			halfWidth: .008,
-			base: .31,
-			height: .055,
-			material: metal
 		});
 		plate(builder, {
 			x: [-.66, -.18],
@@ -4546,7 +4649,7 @@ vec3 burstLight(vec2 world, vec3 n, float height) {
 			halfWidth: .13,
 			base: .235,
 			height: .035,
-			material: paint
+			material: accent
 		}, true);
 		plate(builder, {
 			x: [-.34, .04],
@@ -4562,27 +4665,13 @@ vec3 burstLight(vec2 world, vec3 n, float height) {
 			station(-.02, .63, .052, .07, .235),
 			station(.01, .63, .012, .02, .24)
 		], metal, true);
-		for (const x of [
-			-.27,
-			-.2,
-			-.13,
-			-.06
-		]) plate(builder, {
-			x: [x, x + .036],
-			y: .755,
-			halfWidth: .05,
-			base: .24,
-			height: .045,
-			bevel: .01,
-			material: metal
-		}, true);
 		plate(builder, {
 			x: [.16, .7],
 			y: .52,
-			halfWidth: .012,
+			halfWidth: .016,
 			base: .2,
 			height: .02,
-			material: trim
+			material: metal
 		}, true);
 		for (const side of [1, -1]) addDome(builder, .85, .62 * side, .028, .04, .09, .03, beacon, 8, true);
 	}
@@ -4601,13 +4690,7 @@ vec3 burstLight(vec2 world, vec3 n, float height) {
 		], {
 			profile: LOFT_PROFILE.box,
 			across: ACROSS,
-			material: [
-				ceramic,
-				ceramic,
-				trim,
-				ceramic,
-				ceramic
-			]
+			material: paint
 		});
 	}
 	/** Sponsons: the yoke's shoulders outboard of each tower, the Hauler's hull mount. */
@@ -4695,22 +4778,22 @@ vec3 burstLight(vec2 world, vec3 n, float height) {
 			material: [
 				panel,
 				metal,
-				accent,
+				metal,
 				metal,
 				panel
 			]
 		});
 		plate(builder, {
-			x: [-.49, -.29],
+			x: [-.5, -.28],
 			y: .99,
-			halfWidth: .06,
+			halfWidth: .07,
 			base: .175,
 			height: .018,
-			material: ceramic
+			material: paint
 		}, true);
 		for (const side of [1, -1]) addDome(builder, -.2, .99 * side, .032, .032, .165, .035, beacon, 8, true);
 	}
-	/** Outboard engines: a painted drum and a big recessed bell under each sponson. */
+	/** Outboard engines: a gunmetal drum in a collar of crew paint and a big recessed bell under each sponson. */
 	function haulerEngine(builder, loadout) {
 		const torch = loadout.engine === "engine-torch";
 		const vane = loadout.engine === "engine-vane";
@@ -4745,8 +4828,8 @@ vec3 burstLight(vec2 world, vec3 n, float height) {
 		], [
 			panel,
 			metal,
-			paint,
-			paint,
+			metal,
+			metal,
 			metal,
 			panel
 		], true);
@@ -5374,10 +5457,19 @@ vec3 burstLight(vec2 world, vec3 n, float height) {
 	* Steps, in order:
 	* 1. Assemble: a deploying hull's facets start pushed out along their centroid
 	*    direction by `spread` model units and converge as it falls to 0.
-	* 2. Bank: roll about the model's long (x) axis.
+	* 2. Bank: roll about the model's long (x) axis, its heights counted `ROLL_DEPTH`
+	*    times, so a turn shows a hull's flank.
 	* 3. Turn: rotate in the floor plane to the heading.
 	* 4. Place: scale to world units and move to the instance position.
 	*/
+	/**
+	* How many times its own height a model counts while it rolls. A model seen straight down
+	* hides its height, and a flat hull rolled 25 degrees only narrows by a tenth on both sides
+	* alike. Counting its height for more slides the spine and pods across the wings, so the side
+	* that dips closes up, the side that rises opens and the ship plainly leans. A level model is
+	* drawn the same whatever this is.
+	*/
+	var ROLL_DEPTH = 1.9;
 	function assemble(A, x, y, z, towardX, towardY, spread) {
 		return [
 			A.add(x, A.mul(towardX, spread)),
@@ -5395,6 +5487,10 @@ vec3 burstLight(vec2 world, vec3 n, float height) {
 			bz
 		];
 	}
+	/** Bank and turn a point of the model: `orient` with its height counted `ROLL_DEPTH` times. */
+	function bank(A, depth, x, y, z, cb, sb, ca, sa) {
+		return orient(A, x, y, A.mul(z, depth), cb, sb, ca, sa);
+	}
 	function place(A, atX, atY, x, y, scale) {
 		return [A.add(atX, A.mul(x, scale)), A.add(atY, A.mul(y, scale))];
 	}
@@ -5408,9 +5504,9 @@ vec3 burstLight(vec2 world, vec3 n, float height) {
 		sub: (a, b) => `(${a} - ${b})`,
 		mul: (a, b) => `${a} * ${b}`
 	};
-	/** Steps 2 and 3 on numbers, in place on `out` (x, y, z; the fourth lane is left alone). */
-	function orientVertex(out, cb, sb, ca, sa) {
-		const [x, y, z] = orient(numbers, out[0], out[1], out[2], cb, sb, ca, sa);
+	/** Steps 2 and 3 on a point, in place on `out` (x, y, z; the fourth lane is left alone). */
+	function bankVertex(out, cb, sb, ca, sa) {
+		const [x, y, z] = bank(numbers, ROLL_DEPTH, out[0], out[1], out[2], cb, sb, ca, sa);
 		out[0] = x;
 		out[1] = y;
 		out[2] = z;
@@ -5419,21 +5515,28 @@ vec3 burstLight(vec2 world, vec3 n, float height) {
 	var PLACEMENT_GLSL = (() => {
 		const [ax, ay, az] = assemble(glsl, "p.x", "p.y", "p.z", "toward.x", "toward.y", "spread");
 		const [ox, oy, oz] = orient(glsl, "p.x", "p.y", "p.z", "cb", "sb", "ca", "sa");
+		const [bx, by, bz] = bank(glsl, ROLL_DEPTH.toFixed(3), "p.x", "p.y", "p.z", "cb", "sb", "ca", "sa");
 		const [px, py] = place(glsl, "at.x", "at.y", "p.x", "p.y", "scale");
 		return `
 vec3 assembleVertex(vec3 p, vec2 toward, float spread) {
   return vec3(${ax}, ${ay}, ${az});
 }
-vec3 orientVertex(vec3 p, float cb, float sb, float ca, float sa) {
-  return vec3(${ox}, ${oy}, ${oz});
+vec3 bankVertex(vec3 p, float bank, float angle) {
+  float cb = cos(bank), sb = sin(bank), ca = cos(angle), sa = sin(angle);
+  return vec3(${bx}, ${by}, ${bz});
 }
-vec3 bankAndTurn(vec3 p, float bank, float angle) {
-  return orientVertex(p, cos(bank), sin(bank), cos(angle), sin(angle));
+vec3 orientNormal(vec3 p, float bank, float angle) {
+  float cb = cos(bank), sb = sin(bank), ca = cos(angle), sa = sin(angle);
+  return vec3(${ox}, ${oy}, ${oz});
 }
 vec2 placeVertex(vec2 at, vec2 p, float scale) {
   return vec2(${px}, ${py});
 }`;
 	})();
+	/** The farthest a model point ever lands from the centre, whatever the bank. */
+	function farthest([x, y, z]) {
+		return Math.hypot(x, y, z * ROLL_DEPTH);
+	}
 	/** Every mesh's vertices that can be its farthest point at some bank, as x, y, z triples. */
 	var extremes = /* @__PURE__ */ new WeakMap();
 	/**
@@ -5456,38 +5559,38 @@ vec2 placeVertex(vec2 at, vec2 p, float scale) {
 					vertices[o + 2]
 				];
 				points.set(point.join(), point);
-				radius = Math.max(radius, Math.hypot(...point));
+				radius = Math.max(radius, farthest(point));
 			}
 			const all = Float64Array.from([...points.values()].flat());
 			const samples = 180;
 			let shortest = 1e400;
 			for (let i = 0; i < samples; i++) shortest = Math.min(shortest, reachAt(all, i / samples * Math.PI));
 			const floor = shortest - Math.PI / samples * radius;
-			found = Float64Array.from([...points.values()].filter((p) => Math.hypot(...p) >= floor).flat());
+			found = Float64Array.from([...points.values()].filter((p) => farthest(p) >= floor).flat());
 			extremes.set(mesh, found);
 		}
 		return found;
 	}
-	function reachAt(points, bank) {
-		const cb = Math.cos(bank);
-		const sb = Math.sin(bank);
+	function reachAt(points, roll) {
+		const cb = Math.cos(roll);
+		const sb = Math.sin(roll);
 		let squared = 0;
 		for (let i = 0; i < points.length; i += 3) {
-			const [x, y] = orient(numbers, points[i], points[i + 1], points[i + 2], cb, sb, 1, 0);
+			const [x, y] = bank(numbers, ROLL_DEPTH, points[i], points[i + 1], points[i + 2], cb, sb, 1, 0);
 			squared = Math.max(squared, x * x + y * y);
 		}
 		return Math.sqrt(squared);
 	}
 	/**
-	* Farthest planar reach of a mesh banked by `bank`, in model units. Banking
+	* Farthest planar reach of a mesh banked by `roll`, in model units. Banking
 	* tilts the hull, so its footprint narrows; `pushMesh` divides by this to keep
 	* the drawn extent on the hit radius at every bank. A refitted hull takes its
 	* stock hull's reach, so every fit of a kit is drawn at one scale; should a
 	* module ever stand out past it in a bank, the refit shrinks to stay inside.
 	*/
-	function bankedReach(mesh, bank) {
-		const own = bank === 0 ? mesh.extent : reachAt(meshExtremes(mesh), bank);
-		return mesh.stock ? Math.max(own, bankedReach(mesh.stock, bank)) : own;
+	function bankedReach(mesh, roll) {
+		const own = roll === 0 ? mesh.extent : reachAt(meshExtremes(mesh), roll);
+		return mesh.stock ? Math.max(own, bankedReach(mesh.stock, roll)) : own;
 	}
 	/** How a particle is drawn. Additive kinds add light; smoke darkens and occludes. */
 	var PARTICLE_KIND = {
@@ -5607,6 +5710,22 @@ float particleSize(float s0, float s1, float progress) {
 			this.dirtyHigh = -1;
 		}
 	};
+	/** Where a mesh row keeps the number of its pilot's wing marking (-1: none). */
+	var MESH_PILOT = 24;
+	/**
+	* Rows held back for the crew: until their turn (`openCrewRoom`) nothing else may fill them, so a
+	* crowded field never costs a pilot their hull, exhaust, muzzle flash or shots.
+	*/
+	var CREW_ROOM = {
+		meshes: 24,
+		lines: 512,
+		ribbonSegments: 3072
+	};
+	var NO_ROOM = {
+		meshes: 0,
+		lines: 0,
+		ribbonSegments: 0
+	};
 	var SceneFrame = class {
 		capacity;
 		meshes;
@@ -5646,6 +5765,9 @@ float particleSize(float s0, float s1, float progress) {
 		/** Burst lights (`BURST_LIGHT_ROW` floats each): impacts lighting the bodies round them. */
 		burstLights = /* @__PURE__ */ new Float32Array(64);
 		burstLightCount = 0;
+		/** Headlight beams (`HEADLIGHT_ROW` floats each) on the floor, under every body. */
+		headlights = new Float32Array(HEADLIGHT.capacity * 12);
+		headlightCount = 0;
 		/** Contour lock: the rail that brightens, and how its light runs along it. */
 		contourFocus = {
 			level: 0,
@@ -5671,17 +5793,20 @@ float particleSize(float s0, float s1, float progress) {
 		droppedLines = 0;
 		droppedRibbons = 0;
 		droppedSurges = 0;
+		/** Rows not yet open to what is being drawn. */
+		held = CREW_ROOM;
 		constructor(capacity) {
 			this.capacity = capacity;
 			this.meshes = new Float32Array(capacity.meshes * 28);
 			this.rocks = new Float32Array(capacity.rocks * 20);
 			this.floorLines = new Float32Array(capacity.floorLines * 12);
 			this.lines = new Float32Array(capacity.lines * 12);
-			this.ribbons = new Float32Array(capacity.ribbonSegments * 6 * 8);
+			this.ribbons = new Float32Array(capacity.ribbonSegments * 6 * 10);
 			this.surges = new Float32Array(capacity.surges * 8);
 			this.particles = new ParticleRing(capacity.particles);
 		}
 		begin(view, time) {
+			this.held = CREW_ROOM;
 			this.meshCount = 0;
 			this.heroCount = 0;
 			this.rockCount = 0;
@@ -5689,6 +5814,7 @@ float particleSize(float s0, float s1, float progress) {
 			this.lineCount = 0;
 			this.floorLightCount = 0;
 			this.burstLightCount = 0;
+			this.headlightCount = 0;
 			this.ribbonSegmentCount = 0;
 			this.surgeCount = 0;
 			this.droppedMeshes = 0;
@@ -5707,6 +5833,10 @@ float particleSize(float s0, float s1, float progress) {
 			this.contourFocus.flowStrength = 0;
 			this.particles.retire(time);
 		}
+		/** From here on the crew is drawn: give them the rows held back for them. */
+		openCrewRoom() {
+			this.held = NO_ROOM;
+		}
 		/** Half extent of the visible world rectangle, padded by `pad` world units. */
 		isVisible(x, y, radius) {
 			const halfWidth = this.view.width / (2 * this.view.zoom) + radius;
@@ -5716,7 +5846,7 @@ float particleSize(float s0, float s1, float progress) {
 	};
 	/** Add one lit model whose farthest solid point lands on radius `scale`, banked or level. */
 	function pushMesh(frame, mesh, x, y, scale, angle, look) {
-		if (frame.meshCount >= frame.capacity.meshes) {
+		if (frame.meshCount >= frame.capacity.meshes - frame.held.meshes) {
 			frame.droppedMeshes += 1;
 			return;
 		}
@@ -5747,18 +5877,35 @@ float particleSize(float s0, float s1, float progress) {
 		d[o + 20] = look.cargo ?? 0;
 		d[o + 20 + 1] = look.cargoLamp ?? 1;
 		d[o + 22] = look.muzzle ?? 0;
-		d[o + 23] = 0;
-		const accent = look.accent ?? look.identity;
-		d[o + 24] = accent[0];
-		d[o + 24 + 1] = accent[1];
-		d[o + 24 + 2] = accent[2];
-		d[o + 24 + 3] = look.engine ?? 0;
+		d[o + 23] = look.damage ?? 0;
+		d[o + MESH_PILOT] = look.mark ?? -1;
+		d[o + 25] = look.struck ?? 0;
+		d[o + MESH_PILOT + 2] = 0;
+		d[o + 27] = look.engine ?? 0;
 		if (hero) {
 			frame.heroRows[frame.heroCount] = frame.meshCount;
 			frame.heroReach[frame.heroCount] = scale * (1 + (look.spread ?? 0));
 			frame.heroCount += 1;
 		}
 		frame.meshCount += 1;
+	}
+	/** Light every body within `reach` of (x, y) this frame, on the faces turned toward it. */
+	function pushBurstLight(frame, x, y, reach, intensity, color) {
+		if (!(intensity > 0) || !frame.isVisible(x, y, reach)) return;
+		const rows = frame.burstLights;
+		let slot = frame.burstLightCount;
+		if (slot >= 8) {
+			slot = weakestLight(rows, 8, 8, intensity * reach * reach);
+			if (slot < 0) return;
+		} else frame.burstLightCount += 1;
+		const o = slot * 8;
+		rows[o] = x;
+		rows[o + 1] = y;
+		rows[o + 2] = reach;
+		rows[o + 3] = intensity;
+		rows[o + 4] = color[0];
+		rows[o + 5] = color[1];
+		rows[o + 6] = color[2];
 	}
 	/** Index of the weakest light row (reach at +2, intensity at +3) under `weight`, or -1. */
 	function weakestLight(rows, count, stride, weight) {
@@ -5778,7 +5925,7 @@ float particleSize(float s0, float s1, float progress) {
 	function pushLine(frame, layer, ax, ay, bx, by, look) {
 		const floor = layer === "floor";
 		const count = floor ? frame.floorLineCount : frame.lineCount;
-		if (count >= (floor ? frame.capacity.floorLines : frame.capacity.lines)) {
+		if (count >= (floor ? frame.capacity.floorLines : frame.capacity.lines - frame.held.lines)) {
 			frame.droppedLines += 1;
 			return;
 		}
@@ -5826,25 +5973,43 @@ float particleSize(float s0, float s1, float progress) {
 	var LINE_GLOW_ALPHA = .22;
 	/**
 	* How a ribbon's light falls across its width; the GL fragment and the Canvas 2D
-	* twin both read it. The core is a hot streak down the middle: near white at full
-	* heat, burning down through gold to orange as it cools.
+	* twin both read it. The core is a hot streak down the middle in the ribbon's own hue at full
+	* strength; only above `whiteFrom` does its heat turn it white.
 	*/
 	var RIBBON_LOOK = {
-		hazeFalloff: 2.6,
-		hazeGain: 1.25,
-		coreFalloff: 12,
-		coreGain: 1.7,
+		hazeFalloff: 1.9,
+		hazeGain: 1.3,
+		/** The core narrows from `hotFalloff` at full heat to `coreFalloff` as it cools. */
+		coreFalloff: 16,
+		hotFalloff: 6.5,
+		coreGain: 1.9,
 		core: [
 			1,
-			.84,
-			.5
+			.96,
+			.86
 		],
-		coolCore: [
-			1,
-			.36,
-			.06
-		]
+		whiteFrom: .45,
+		/** How bright a churning ribbon's thickest gas is, against the same light spread evenly. */
+		billowGain: 1.45,
+		/** What is left of it between two billows: thin gas, never a hole. */
+		billowFloor: .3
 	};
+	function ribbonKnot() {
+		return {
+			x: 0,
+			y: 0,
+			nx: 0,
+			ny: 1,
+			halfWidth: 0,
+			heat: 0,
+			r: 0,
+			g: 0,
+			b: 0,
+			alpha: 0,
+			along: 0,
+			churn: 0
+		};
+	}
 	function writeRibbonVertex(d, o, k, side, x, y) {
 		d[o] = x;
 		d[o + 1] = y;
@@ -5854,6 +6019,8 @@ float particleSize(float s0, float s1, float progress) {
 		d[o + 5] = k.g;
 		d[o + 6] = k.b;
 		d[o + 7] = k.alpha;
+		d[o + 8] = k.along;
+		d[o + 9] = k.churn;
 	}
 	/**
 	* Add one additive ribbon segment between two knots. A ribbon is a run of
@@ -5862,12 +6029,12 @@ float particleSize(float s0, float s1, float progress) {
 	* fold the segment over itself; it pinches to a point there instead.
 	*/
 	function pushRibbonSegment(frame, a, b) {
-		if (frame.ribbonSegmentCount >= frame.capacity.ribbonSegments) {
+		if (frame.ribbonSegmentCount >= frame.capacity.ribbonSegments - frame.held.ribbonSegments) {
 			frame.droppedRibbons += 1;
 			return;
 		}
 		const d = frame.ribbons;
-		const o = frame.ribbonSegmentCount * 6 * 8;
+		const o = frame.ribbonSegmentCount * 6 * 10;
 		for (let side = -1; side <= 1; side += 2) {
 			let ax = a.x + a.nx * a.halfWidth * side;
 			let ay = a.y + a.ny * a.halfWidth * side;
@@ -5881,12 +6048,12 @@ float particleSize(float s0, float s1, float progress) {
 			}
 			if (side < 0) {
 				writeRibbonVertex(d, o, a, side, ax, ay);
-				writeRibbonVertex(d, o + 24, a, side, ax, ay);
-				writeRibbonVertex(d, o + 40, b, side, bx, by);
+				writeRibbonVertex(d, o + 30, a, side, ax, ay);
+				writeRibbonVertex(d, o + 50, b, side, bx, by);
 			} else {
-				writeRibbonVertex(d, o + 8, a, side, ax, ay);
-				writeRibbonVertex(d, o + 16, b, side, bx, by);
-				writeRibbonVertex(d, o + 32, b, side, bx, by);
+				writeRibbonVertex(d, o + 10, a, side, ax, ay);
+				writeRibbonVertex(d, o + 20, b, side, bx, by);
+				writeRibbonVertex(d, o + 40, b, side, bx, by);
 			}
 		}
 		frame.ribbonSegmentCount += 1;
@@ -6854,7 +7021,7 @@ RockHit rockShape(int row, vec2 p) {
 float rockOutline(int row, vec2 p) {
   return rockShape(row, p).rim;
 }`;
-	/** Expects `ROCK_FORM_GLSL` and a `void rockEdge(float, float, float, vec2)` before inclusion. */
+	/** Expects `ROCK_FORM_GLSL` and a `void rockEdge(float, float, float, vec4)` before inclusion. */
 	var ROCK_EDGE_GLSL = `
 // One edge at most per entry, met in one place: a software renderer runs every copy of rockEdge.
 void rockEdges(int row, vec2 p, RockHit hit) {
@@ -6909,7 +7076,7 @@ void rockEdges(int row, vec2 p, RockHit hit) {
     }
     if (valley >= 0.0) {
       rockEdge(abs(h - hit.height) / max(length(other.xy - hit.plane.xy), 0.02),
-               fract((hit.plane.w + other.w) * 7.31 + hit.plane.w * other.w * 53.7), valley, other.xy);
+               fract((hit.plane.w + other.w) * 7.31 + hit.plane.w * other.w * 53.7), valley, other);
     }
   }
 }`;
@@ -7122,7 +7289,7 @@ vec3 rockSolid(vec3 n, float tone, float edge, float glow, int m) {
 }`;
 	/**
 	* Expects `ROCK_FACE_GLSL`, `ROCK_FORM_GLSL`, `ROCK_CRACK_GLSL` and
-	* `BURST_LIGHT_GLSL`. `turn` is (cos, sin) of the rock's angle, `sizePx` its
+	* `BURST_LIGHT_GLSL`. `turns` is (cos, sin) of the rock's angle, then of its grain, `sizePx` its
 	* radius in device pixels, `hit` where a blow landed and `struckPlane` the plane it landed on.
 	*/
 	var ROCK_PIXEL_GLSL = `
@@ -7144,8 +7311,17 @@ struct RockChip {
   float edge;  // distance to the nearest neighbour, in cells
   float joint; // distance to where three of them meet
   float tone;
+  vec3 past;   // tilt and tone of that neighbour
   float pair;  // a 0..1 id of that edge
 };
+vec3 rockFacet(uint seed, int id) {
+  uint bits = facetHash(seed + 77u, uint(id));
+  return vec3(vec2(float(bits & 1023u), float((bits >> 10) & 1023u)) / 511.5 - 1.0, float((bits >> 20) & 1023u) / 1023.0);
+}
+// A pixel an edge crosses shows both its sides: how much of the far one, 'px' pixels from the edge.
+float rockAcross(float px) {
+  return clamp(0.5 - px, 0.0, 0.5);
+}
 RockChip rockChip(vec2 q, uint seed) {
   vec2 cell = floor(q);
   vec3 near = vec3(1e9);
@@ -7164,13 +7340,14 @@ RockChip rockChip(vec2 q, uint seed) {
     else if (far < near.y) { near = vec3(near.x, far, near.y); b = id; pb = s; }
     else if (far < near.z) { near.z = far; }
   }
-  uint own = facetHash(seed + 77u, uint(a));
   RockChip chip;
-  chip.tilt = vec2(float(own & 1023u), float((own >> 10) & 1023u)) / 511.5 - 1.0;
-  chip.tone = float((own >> 20) & 1023u) / 1023.0;
   vec2 axis = pb - pa;
   chip.edge = abs(dot(q - (pa + pb) * 0.5, axis / max(length(axis), 1e-5)));
   chip.joint = max(chip.edge, sqrt(near.z) - sqrt(near.y));
+  vec3 own = rockFacet(seed, a);
+  chip.tilt = own.xy;
+  chip.tone = own.z;
+  chip.past = rockFacet(seed, b);
   chip.pair = float(facetHash(seed + 99u, uint(min(a, b) * 977 + max(a, b))) & 65535u) / 65535.0;
   return chip;
 }
@@ -7178,35 +7355,41 @@ vec3 rockNormal(vec2 slope, vec2 turn) {
   vec2 n = vec2(-turn.x * slope.x + turn.y * slope.y, -turn.y * slope.x - turn.x * slope.y);
   return normalize(vec3(n, 1.0));
 }
-// What the seams round this pixel add up to, gathered edge by edge in rockEdge.
+// The edges round this pixel, gathered one by one in rockEdge. Only the nearest of each sort
+// shows, so the walk keeps distances and rockSeams lights them once.
 int g_mineral;
 float g_sizePx;
 float g_wear;
 float g_heat;
 float g_along;
-float g_near = 0.0; // distance to the nearest edge
-vec2 g_across;    // and the slope beyond it
+float g_near;     // distance to the nearest edge
+vec4 g_beyond;    // and the plane past it
+float g_joint;    // distance to the next nearest
+bool g_dim;       // the nearest edge does not burn
+float g_valley;   // distance to the nearest valley, ridge, burning seam and faint one
+float g_ridge;
+float g_burning;
+float g_faint;
 float g_cleft;    // darkness of the valleys
 vec3 g_seam;      // light of the burning seams
 float g_hair;     // light of the faint ones
-float g_joint;    // distance to the next nearest
-bool g_dim;       // the nearest edge does not burn
-float g_edge;     // pixels to the nearest edge of any kind, for the caller's second look
-void rockEdge(float d, float pair, float valley, vec2 across) {
-  int m = g_mineral;
-  float width = valley > 0.5 ? 0.075 : 0.02;
-  g_cleft = max(g_cleft, (valley > 0.5 ? 0.85 : 0.25) * exp(-d * d / (width * width)));
-  float share = ROCK_VEIN_SHARE[m] * (valley > 0.5 ? 2.4 : 1.0) + ${f(L.veinDamage)} * g_wear + g_heat;
-  if (d < g_near) { g_joint = g_near; g_near = d; g_across = across; g_dim = pair >= share; }
+void rockEdge(float d, float pair, float valley, vec4 beyond) {
+  float share = ROCK_VEIN_SHARE[g_mineral] * (valley > 0.5 ? 2.4 : 1.0) + ${f(L.veinDamage)} * g_wear + g_heat;
+  bool dim = pair >= share;
+  if (valley > 0.5) { g_valley = min(g_valley, d); } else { g_ridge = min(g_ridge, d); }
+  if (d < g_near) { g_joint = g_near; g_near = d; g_beyond = beyond; g_dim = dim; }
   else if (d < g_joint) { g_joint = d; }
-  float px = d * g_sizePx;
-  if (pair >= share) {
-    if (pair < ROCK_HAIR_SHARE[m]) {
-      g_hair = max(g_hair, (1.0 - smoothstep(0.2, 1.1, px)) * ROCK_HAIRLINE[m] * smoothstep(0.3, 0.8, g_along));
-    }
-  }
+  if (!dim) { g_burning = min(g_burning, d); }
+  else if (pair < ROCK_HAIR_SHARE[g_mineral]) { g_faint = min(g_faint, d); }
+}
+void rockSeams() {
+  int m = g_mineral;
+  g_cleft = max(0.85 * exp(-g_valley * g_valley / (0.075 * 0.075)), 0.25 * exp(-g_ridge * g_ridge / (0.02 * 0.02)));
+  g_hair = (1.0 - smoothstep(0.2, 1.1, g_faint * g_sizePx)) * ROCK_HAIRLINE[m] * smoothstep(0.3, 0.8, g_along);
+  g_seam = vec3(0.0);
   // A loop run once at most: few edges burn, and a software renderer skips only loops.
-  for (bool burning = pair < share && d < 0.35; burning; burning = false) {
+  for (bool burning = g_burning < 0.35; burning; burning = false) {
+    float px = g_burning * g_sizePx;
     float taper = smoothstep(0.26, 0.74, g_along + 0.35 * g_wear + 0.4 * g_heat);
     float widthPx = ROCK_VEIN_WIDTH[m] * (0.25 + 1.0 * taper) * (1.0 + 0.4 * g_wear) * g_sizePx;
     float drawn = max(widthPx, ${f(L.veinMinPixels)});
@@ -7215,13 +7398,14 @@ void rockEdge(float d, float pair, float valley, vec2 across) {
     float reach = drawn * ${f(L.veinGlow)};
     float bloom = exp(-px / (reach * 0.5)) * 0.4;
     vec3 hot = ROCK_VEIN_COLOR[m];
-    g_seam = max(g_seam, (mix(hot, vec3(1.0), 0.1 * core) * 1.25 * core + hot * bloom) * strength);
+    g_seam = (mix(hot, vec3(1.0), 0.1 * core) * 1.25 * core + hot * bloom) * strength;
   }
 }
 ${ROCK_EDGE_GLSL}
-vec4 rockPixel(int row, vec2 p, vec2 turn, float sizePx, int m, uint seed, float damage, float wearHeat,
+vec4 rockPixel(int row, vec2 p, vec4 turns, float sizePx, int m, uint seed, float damage, float wearHeat,
                float glow, float flash, vec2 hit, int struckPlane, float scorch, vec2 struck, vec2 world,
                float size) {
+  vec2 turn = turns.xy;
   RockHit at = rockShape(row, p);
   float cover = clamp(at.rim * sizePx + 0.5, 0.0, 1.0);
   if (cover <= 0.0) { return vec4(0.0); }
@@ -7250,18 +7434,17 @@ vec4 rockPixel(int row, vec2 p, vec2 turn, float sizePx, int m, uint seed, float
   g_along = along;
   g_near = 1e6;
   g_joint = 1e6;
-  g_across = vec2(0.0);
-  g_cleft = 0.0;
-  g_seam = vec3(0.0);
-  g_hair = 0.0;
+  g_beyond = at.plane;
   g_dim = false;
-  g_edge = 1e6;
+  g_valley = 1e6;
+  g_ridge = 1e6;
+  g_burning = 1e6;
+  g_faint = 1e6;
   rockEdges(row, p, at);
-
+  rockSeams();
   // The big face breaks into smaller ones: more of them on a bigger rock, so its size shows as
   // detail. Slabs of ice split along one grain, crystal along each prism, gold in square steps.
-  float grainTurn = rockHash(seed, 151u) * 3.14159265;
-  vec2 grain = vec2(cos(grainTurn), sin(grainTurn));
+  vec2 grain = turns.zw;
   if (m == ${ROCK_MINERAL.crystal} && !matrix) { grain = normalize(at.plane.xy + vec2(1e-4, 0.0)); grain = vec2(-grain.y, grain.x); }
   float cells = ROCK_CHIPS[m] * clamp(0.62 + size / 75.0, 0.7, 2.0);
   vec2 cut = vec2(dot(p, vec2(-grain.y, grain.x)) * ROCK_STRETCH[m], dot(p, grain)) * cells;
@@ -7271,9 +7454,19 @@ vec4 rockPixel(int row, vec2 p, vec2 turn, float sizePx, int m, uint seed, float
   slope -= normalize(p - hit + 1e-4) * ripple * 0.7;
   // The whole mass turns away toward its outline.
   slope -= p * (0.12 + ROCK_DOME[m] * r * r * r);
+  float edgePx = g_near * sizePx;
   float chipPx = chip.edge / cells * sizePx;
+  // What lies past the nearest edge, of a face or of a chip on it: its lean and its tones.
+  bool face = edgePx < chipPx;
+  float nearest = min(edgePx, chipPx);
+  vec2 apart = chip.past.xy - chip.tilt;
+  apart = face ? (g_beyond.xy - at.plane.xy) * ROCK_RELIEF[m]
+    : (apart.x * vec2(-grain.y, grain.x) + apart.y * grain) * ROCK_CHIP_TILT[m];
+  float pastTone = face ? fract(g_beyond.w) : tone;
+  float pastChip = face ? chip.tone : chip.past.z;
   float fineEdge = 9.0;
   float fineTone = 0.5;
+  float pastFine = 0.5;
   for (bool close = sizePx > 24.0; close; close = false) {
     RockChip chipped = rockChip(cut * 2.7 + chip.tone * 61.0, seed + 5u);
     float shown = smoothstep(24.0, 48.0, sizePx);
@@ -7282,6 +7475,15 @@ vec4 rockPixel(int row, vec2 p, vec2 turn, float sizePx, int m, uint seed, float
     slope += chipped.tilt * ROCK_CHIP_TILT[m] * 0.42 * worn;
     fineEdge = mix(9.0, chipped.edge / (cells * 2.7) * sizePx, step(0.35, worn));
     fineTone = mix(0.5, chipped.tone, worn);
+    pastFine = fineTone;
+    if (fineEdge < nearest) {
+      nearest = fineEdge;
+      face = false;
+      apart = (chipped.past.xy - chipped.tilt) * ROCK_CHIP_TILT[m] * 0.42 * worn;
+      pastTone = tone;
+      pastChip = chip.tone;
+      pastFine = mix(0.5, chipped.past.z, worn);
+    }
   }
   float pitShade = 1.0;
   for (bool pitted = ROCK_GRIT[m] > 0.4 && detail > 0.0 && !bite; pitted; pitted = false) {
@@ -7301,15 +7503,28 @@ vec4 rockPixel(int row, vec2 p, vec2 turn, float sizePx, int m, uint seed, float
     slope += vec2(rockNoise(p * 9.0 + vec2(0.4, 0.0), seed + 3u) - h0, rockNoise(p * 9.0 + vec2(0.0, 0.4), seed + 3u) - h0) * 0.9 * detail;
   }
   vec3 n = rockNormal(slope, turn);
+  // A pixel an edge crosses shows both sides of it: each is lit by itself, then the two mix. A
+  // normal between them would catch light that neither does.
+  float beyond = rockAcross(nearest);
+  float beyondFace = face ? beyond : 0.0;
+  float torn = mix(float(bite), step(${f(2)}, g_beyond.w), beyondFace);
+  float dark = mix(float(matrix), step(${f(1)}, g_beyond.w) - step(${f(2)}, g_beyond.w), beyondFace);
+  vec3 past = rockNormal(slope + apart, turn);
   float shade = fract(tone + chip.tone * 0.62 + fineTone * 0.25);
-  vec3 c = rockFace(n, shade, m);
-  float edgePx = g_near * sizePx;
-  float facing = dot(n, KEY_LIGHT);
-  float lit = smoothstep(ROCK_LIT_FROM[m], ROCK_LIT_TO[m], facing);
-  if (matrix) { c = ROCK_DEEP[m] * (0.4 + 0.5 * chip.tone) + c * 0.3; lit *= 0.3; }
+  float pastShade = fract(pastTone + pastChip * 0.62 + pastFine * 0.25);
+  vec3 c = mix(rockFace(n, shade, m), rockFace(past, pastShade, m), beyond);
+  shade = mix(shade, pastShade, beyond);
+  float chipTone = mix(chip.tone, pastChip, beyond);
+  vec3 between = normalize(mix(n, past, beyond));
+  vec2 facings = vec2(dot(n, KEY_LIGHT), dot(past, KEY_LIGHT));
+  vec2 lits = smoothstep(vec2(ROCK_LIT_FROM[m]), vec2(ROCK_LIT_TO[m]), facings);
+  float facing = mix(facings.x, facings.y, beyond);
+  float lit = mix(lits.x, lits.y, beyond);
+  c = mix(c, ROCK_DEEP[m] * (0.4 + 0.5 * chipTone) + c * 0.3, dark);
+  lit *= 1.0 - 0.7 * dark;
   // The far side is lit too, softly, by the light the floor throws back: it keeps its color.
-  float back = max(dot(n.xy, RIM_DIRECTION), 0.0);
-  c += ROCK_FILL[m] * (matrix ? 0.3 : 1.0) * (0.25 + 1.1 * back) * (0.6 + 0.8 * chip.tone) * (1.0 - lit);
+  float back = mix(max(dot(n.xy, RIM_DIRECTION), 0.0), max(dot(past.xy, RIM_DIRECTION), 0.0), beyond);
+  c += ROCK_FILL[m] * (1.0 - 0.7 * dark) * (0.25 + 1.1 * back) * (0.6 + 0.8 * chipTone) * (1.0 - lit);
   c *= pitShade * (1.0 - ${f(FOOT_SHADE)} + ${f(FOOT_SHADE)} * smoothstep(0.0, 0.45, at.height));
 
   // One mass, not a plate: bright toward the key, falling away across it to the far side.
@@ -7323,10 +7538,11 @@ vec4 rockPixel(int row, vec2 p, vec2 turn, float sizePx, int m, uint seed, float
     vec2 deep = p * 0.86 + slope * 0.13;
     RockChip web = rockChip(vec2(dot(deep, vec2(-grain.y, grain.x)) * 0.6, dot(deep, grain)) * cells * 1.5 + 23.0, seed + 31u);
     float webPx = web.edge / (cells * 1.5) * sizePx;
+    float webTone = mix(web.tone, web.past.z, rockAcross(webPx));
     float thread = (1.0 - smoothstep(0.3, 1.5, webPx)) * step(web.pair, 0.55) * smoothstep(0.35, 0.65, mottle);
     float node = exp(-web.joint * web.joint / 0.02);
     float heart = exp(-dot(deep, deep) / 0.34);
-    c += hot * (heart * (0.1 + 0.3 * web.tone) + thread * 0.45 + node * 0.4 * heart) * (1.0 - 0.75 * lit) * detail;
+    c += hot * (heart * (0.1 + 0.3 * webTone) + thread * 0.45 + node * 0.4 * heart) * (1.0 - 0.75 * lit) * detail;
     // Frost: a cloudy cap where the light falls, crazed at its edge.
     float frost = smoothstep(0.42, 0.75, mottle * 0.7 + 0.45 * fineTone * along + 0.35 * dot(n.xy, KEY_LIGHT.xy));
     c = mix(c, vec3(0.42, 0.9, 1.06) * (0.35 + 0.65 * lit), frost * 0.4 * detail);
@@ -7335,7 +7551,7 @@ vec4 rockPixel(int row, vec2 p, vec2 turn, float sizePx, int m, uint seed, float
     // Light climbs each prism from its root and catches on flaws inside it.
     vec2 deep = p * 0.9 + slope * 0.1;
     float climb = exp(-r * r / 0.3);
-    c += hot * climb * (0.18 + 0.4 * chip.tone) * (1.0 - 0.6 * lit);
+    c += hot * climb * (0.18 + 0.4 * chipTone) * (1.0 - 0.6 * lit);
     vec2 dq = deep * 7.0;
     vec2 dc = floor(dq);
     uint did = uint(int(dc.x) + 64) * 181u + uint(int(dc.y) + 64);
@@ -7345,16 +7561,18 @@ vec4 rockPixel(int row, vec2 p, vec2 turn, float sizePx, int m, uint seed, float
   }
   for (bool gold = m == ${ROCK_MINERAL.metal} && !bite; gold; gold = false) {
     // Polished faces mirror a banded sky: hard strips of light that slide across as the block turns.
-    vec3 sky = reflect(vec3(0.0, 0.0, -1.0), n);
-    float bandAt = dot(sky.xy, normalize(KEY_LIGHT.xy)) * 1.5 + dot(seen, vec2(0.55, -0.35)) + 0.35 * chip.tone;
-    float strip = smoothstep(0.3, 0.38, bandAt) * (1.0 - smoothstep(0.72, 0.9, bandAt))
+    vec2 bandAt = vec2(dot(reflect(vec3(0.0, 0.0, -1.0), n).xy, normalize(KEY_LIGHT.xy)),
+                       dot(reflect(vec3(0.0, 0.0, -1.0), past).xy, normalize(KEY_LIGHT.xy))) * 1.5
+      + dot(seen, vec2(0.55, -0.35)) + 0.35 * vec2(chip.tone, pastChip);
+    vec2 strips = smoothstep(0.3, 0.38, bandAt) * (1.0 - smoothstep(0.72, 0.9, bandAt))
       + 0.55 * smoothstep(-0.62, -0.57, bandAt) * (1.0 - smoothstep(-0.46, -0.41, bandAt));
+    float strip = mix(strips.x, strips.y, beyond);
     c = c * (0.62 + 0.3 * lit) + (ROCK_LIT[m] * 0.75 + vec3(0.16, 0.08, 0.05)) * strip * (0.35 + 0.75 * smoothstep(-0.7, 0.5, across));
     // Brushed and scored along the grain.
     vec2 brush = vec2(dot(p, grain) * 2.0, dot(p, vec2(-grain.y, grain.x)) * clamp(sizePx * 0.6, 8.0, 60.0));
     float score = rockNoise(brush, seed + 61u);
     c *= 1.0 + (score - 0.5) * 0.4 * detail;
-    c += ROCK_LIT[m] * step(0.86, score) * 0.22 * detail * (0.25 + lit);
+    c += ROCK_LIT[m] * smoothstep(0.78, 0.94, score) * 0.22 * detail * (0.25 + lit);
   }
   for (bool gritty = ROCK_GRIT[m] > 0.0; gritty; gritty = false) {
     float dust = clamp(sizePx / ${f(L.gritPixels)}, 4.0, 72.0);
@@ -7397,7 +7615,7 @@ vec4 rockPixel(int row, vec2 p, vec2 turn, float sizePx, int m, uint seed, float
   // A seam's light stops at the next face: it fades over the last pixel, so that edge stays smooth.
   if (g_dim) { bead *= smoothstep(0.0, 1.6, edgePx); }
   float fine = smoothstep(${f(L.hairFromPixels)}, ${f(L.hairFullPixels)}, sizePx);
-  c += (g_seam * bead + hot * g_hair * fine * (0.55 + 0.6 * lit)) * inside * (matrix ? 0.35 : 1.0);
+  c += (g_seam * bead + hot * g_hair * fine * (0.55 + 0.6 * lit)) * inside * (1.0 - 0.65 * dark);
 
   for (bool worn = wear > 0.0 || wearHeat > 0.0; worn; worn = false) {
     // Cracks tear across the faces from the struck side, ragged, widest near it. What shows in
@@ -7439,14 +7657,13 @@ vec4 rockPixel(int row, vec2 p, vec2 turn, float sizePx, int m, uint seed, float
       } else {
         c += hot * ${f(L.crackGain)} * (1.0 + 0.7 * wearHeat) * open * (core + 0.3 * lip) * inside;
       }
-      g_edge = min(g_edge, abs(d - drawn * 0.5));
     }
   }
-  if (bite) {
+  if (torn > 0.0) {
     // A torn face: dark stone at the lip, burning toward the bottom of the cut.
     float depth = 1.0 - smoothstep(0.0, ${f(L.biteDepth)}, at.height);
     float ember = rockNoise(p * 6.0, seed + 51u);
-    c = ROCK_DEEP[m] * 0.8 + c * 0.3 + hot * ${f(L.biteGlow)} * depth * depth * (0.25 + 0.9 * ember);
+    c = mix(c, ROCK_DEEP[m] * 0.8 + c * 0.3 + hot * ${f(L.biteGlow)} * depth * depth * (0.25 + 0.9 * ember), torn);
   }
   // The crystal's root: light at the heart of the cluster.
   c += hot * glow * exp(-r * r / 0.07) * (0.35 + 0.5 * mottle);
@@ -7456,15 +7673,13 @@ vec4 rockPixel(int row, vec2 p, vec2 turn, float sizePx, int m, uint seed, float
   float toKey = smoothstep(0.05, 0.95, dot(o, normalize(KEY_LIGHT.xy)));
   float fromRim = max(at.rim, 0.0);
   float wide = (0.035 + 0.13 * toKey) * (0.55 + 0.9 * along);
-  float line = exp(-fromRim / wide) * (0.35 + 0.65 * smoothstep(0.1, 0.9, facing + 0.35 * chip.tone));
+  float line = exp(-fromRim / wide) * (0.35 + 0.65 * smoothstep(0.1, 0.9, facing + 0.35 * chipTone));
   float lip = (1.0 - smoothstep(0.6, 1.7, fromRim * sizePx)) * 0.8;
-  vec3 blazing = mix(ident, hot, 0.35) * ROCK_RIM[m] * toKey * (line + lip) * (matrix ? 0.3 : 1.0);
+  vec3 blazing = mix(ident, hot, 0.35) * ROCK_RIM[m] * toKey * (line + lip) * (1.0 - 0.7 * dark);
   c += blazing * 0.8;
   // Opposite it, a breath of the light the floor throws back.
   float toFloor = smoothstep(0.3, 1.0, dot(o, RIM_DIRECTION));
-  c += hot * toFloor * exp(-fromRim / 0.05) * 0.22 * (matrix ? 0.4 : 1.0);
-
-  g_edge = min(g_edge, min(min(edgePx, chipPx), fineEdge));
+  c += hot * toFloor * exp(-fromRim / 0.05) * 0.22 * (1.0 - 0.6 * dark);
 
   // Everything so far stays under white and keeps its hue; only blows, bursts and heat go past it.
   float peak = max(c.r, max(c.g, c.b));
@@ -7478,7 +7693,7 @@ vec4 rockPixel(int row, vec2 p, vec2 turn, float sizePx, int m, uint seed, float
     c *= 1.0 - 0.6 * min(1.0, scorch * 1.4) * exp(-q / ${f(L.scorchSize * 2.6)});
     c += mix(${glslVec3(SHADING.flashColor)}, hot, 0.85) * scorch * scorch * ${f(L.scorchGain)} * exp(-q / ${f(L.scorchSize)});
   }
-  vec3 thrown = burstLight(world, n, at.height * size) * mix(ROCK_LIT[m], vec3(1.0), 0.12) * (0.3 + 0.9 * shade) * ${f(L.burstGain)};
+  vec3 thrown = burstLight(world, between, at.height * size) * mix(ROCK_LIT[m], vec3(1.0), 0.12) * (0.3 + 0.9 * shade) * ${f(L.burstGain)};
   vec3 contact = vec3(0.0);
   if (flash > 0.0) {
     // The struck face jumps, the blow's light rakes the faces turned toward it, the contact burns.
@@ -7526,7 +7741,9 @@ flat out vec4 v_style;
 flat out vec4 v_tail;
 flat out float v_focused;
 flat out float v_rail;
+flat out uint v_near; // the floor lights that reach this segment
 ${CONTOUR_RAIL_GLSL}
+${FLOOR_LIGHT_NEAR_GLSL}
 ${FLOOR_SURGE_INK_GLSL}
 void main() {
   vec2 a = i_segment.xy;
@@ -7549,7 +7766,9 @@ void main() {
   float along = mix(-past, len + past, a_corner.x);
   v_local = vec2(along, a_corner.y * reach);
   vec2 world = a + t * along + n * a_corner.y * reach;
+  v_near = 0u;
   if (u_floorLit > 0.5) {
+    v_near = floorLightsNear((a + b) * 0.5, len * 0.5 + past + reach + ${glslFloat(FLOOR_SURGE.bowMost)});
     // The ink bows with the ground under it, column by column along the strip.
     world += surgeBow(surgeUv(a + t * clamp(along, 0.0, len)));
   }
@@ -7570,6 +7789,7 @@ flat in vec4 v_style;
 flat in vec4 v_tail;
 flat in float v_focused;
 flat in float v_rail;
+flat in uint v_near;
 uniform float u_pixel;
 uniform float u_widthScale;
 uniform float u_glowAlpha;
@@ -7596,7 +7816,7 @@ void main() {
     vec3 n = u_floorMap.w > 0.0
       ? reliefSampleNormal(sampleReliefFast(u_floor, v_world, u_floorMap))
       : vec3(0.0, 0.0, 1.0);
-    pocket = litInkOn(v_world, n, color, alpha);
+    pocket = litInkOn(v_near, v_world, n, color, alpha);
     swell = texture(u_surge, surgeUv(v_world)).rgb;
   }
   float halfWidth = v_style.x;
@@ -7628,6 +7848,31 @@ void main() {
   float light = (core + glow) * alpha;
   outColor = vec4(color * light, u_floorLit > 0.5 ? 0.0 : min(1.0, core * alpha) * v_tail.z);
 }`;
+	/** Headlight beams (`headlights.ts`): one quad of floor per beam, added under every body. */
+	var HEADLIGHT_VERTEX = `${HEADER}${VIEW}
+layout(location = 0) in vec4 i_a; // x, y, axis x, y
+layout(location = 1) in vec4 i_b; // light, first wreck along and across, second along
+layout(location = 2) in vec4 i_c; // second across, third along and across, unused
+flat out vec4 v_b;
+flat out vec4 v_c;
+out vec2 v_local;
+void main() {
+  v_b = i_b;
+  v_c = i_c;
+  v_local = vec2(float(gl_VertexID & 1) * ${glslFloat(HEADLIGHT.range)},
+                 float((gl_VertexID & 2) - 1) * ${glslFloat(HEADLIGHT_HALF_WIDTH)});
+  vec2 across = vec2(-i_a.w, i_a.z);
+  gl_Position = clipAt(i_a.xy + i_a.zw * v_local.x + across * v_local.y, 0.0);
+}`;
+	var HEADLIGHT_FRAGMENT = `${HEADER}
+flat in vec4 v_b;
+flat in vec4 v_c;
+in vec2 v_local;
+out vec4 outColor;
+${HEADLIGHT_GLSL}
+void main() {
+  outColor = headlight(v_local, v_b.x, v_b.yz, vec2(v_b.w, v_c.x), v_c.yz);
+}`;
 	/** Vertex-pulled static meshes: every model in one instanced draw. */
 	var MESH_VERTEX = `${HEADER}${VIEW}
 uniform highp sampler2D u_atlas;
@@ -7637,9 +7882,7 @@ layout(location = 2) in vec4 i_c; // identity rgb, gloss
 layout(location = 3) in vec4 i_d; // albedo, flash, glow, alpha
 layout(location = 4) in vec4 i_e; // depth bias, assembly spread, rim strength, hero
 layout(location = 5) in vec4 i_f; // cargo fill, cargo lamp, muzzle light, unused
-layout(location = 6) in vec4 i_g; // callsign rgb, engine level
 flat out vec2 v_cargo;
-flat out vec3 v_accent;
 uniform float u_heroes; // 1: drawing only hero hulls' light; 0: everything else
 ${`
 uniform float u_shadow;
@@ -7647,7 +7890,7 @@ uniform vec2 u_shadowDir;
 uniform float u_time;     // effects-clock seconds, for the beacon strobe
 out vec3 v_normal;
 flat out float v_glowOnly;
-flat out float v_strobe;
+flat out vec3 v_strobe;
 flat out float v_material;
 flat out float v_jitter;
 out float v_edge;
@@ -7674,19 +7917,18 @@ void main() {
     float reach = length(middle);
     local = assembleVertex(local, reach > 1e-4 ? middle / reach : vec2(0.0), i_e.y);
   }
-  vec3 p = bankAndTurn(local, i_b.z, i_a.w);
-  v_normal = bankAndTurn(t1.xyz, i_b.z, i_a.w);
+  vec3 p = bankVertex(local, i_b.z, i_a.w);
+  v_normal = orientNormal(t1.xyz, i_b.z, i_a.w);
   v_material = floor(t1.w + 0.001);
   v_jitter = t1.w - v_material;
   v_edge = t0.w;
   v_identity = i_c;
   v_look = i_d;
   v_cargo = i_f.xy;
-  v_accent = i_g.rgb;
   v_rim = i_e.z;
   // A hero hull is drawn whole in its own tile (heroHulls.ts); the scene keeps only its light for the bloom.
   v_glowOnly = i_e.w > 0.5 ? 1.0 : 0.0;
-  v_strobe = beaconStrobe(u_time, beaconPhase(local));
+  v_strobe = beaconLight(u_time, local);
   vec2 world = placeVertex(i_a.xy, p.xy, i_a.z);
   float height = (i_b.w + p.z) * i_a.z + i_e.x;
   if (u_shadow > 0.5) {
@@ -7772,10 +8014,15 @@ flat out vec4 v_c;
 flat out vec4 v_d;
 flat out vec4 v_e;
 flat out int v_struckPlane;
+flat out vec4 v_turn; // cos, sin of the rock's angle, then of its grain
 out vec2 v_local;
 out vec2 v_world;
+${FACET_HASH_GLSL}
+${ROCK_HASH_GLSL}
 ${ROCK_FORM_GLSL}
 void main() {
+  float grain = rockHash(uint(i_b.y), 151u) * 3.14159265;
+  v_turn = vec4(cos(i_a.w), sin(i_a.w), cos(grain), sin(grain));
   v_a = i_a;
   v_b = i_b;
   v_c = i_c;
@@ -7794,6 +8041,7 @@ flat in vec4 v_c;
 flat in vec4 v_d;
 flat in vec4 v_e;
 flat in int v_struckPlane;
+flat in vec4 v_turn;
 in vec2 v_local;
 in vec2 v_world;
 uniform float u_pixel; // world units per device pixel
@@ -7810,28 +8058,12 @@ ${ROCK_PIXEL_GLSL}
 void main() {
   if (dot(v_local, v_local) > 1.0 + 4.0 * u_pixel / v_a.z) { discard; }
   float sizePx = v_a.z / u_pixel;
-  // Facets, seams and chips meet at hard edges: near one, three more looks smooth it. A loop, not
-  // a branch: a software renderer skips only what a loop leaves out. Each look counts for less the
-  // brighter it is, so a white-hot seam does not step.
-  vec3 light = vec3(0.0);
-  float weight = 0.0;
-  float cover = 0.0;
-  float looks = 0.0;
-  for (int i = 0; i < 4; i++) {
-    vec2 apart = (i == 0 ? vec2(-0.12, -0.37) : i == 1 ? vec2(0.12, 0.37) : i == 2 ? vec2(0.37, -0.12) : vec2(-0.37, 0.12)) / sizePx;
-    vec4 lit = rockPixel(int(v_b.x + 0.5), v_local + apart, vec2(cos(v_a.w), sin(v_a.w)),
-                         sizePx, int(v_d.x + 0.5), uint(v_b.y), v_c.x, clamp(v_d.w, 0.0, 1.0), v_d.y,
-                         v_b.z, v_c.yz * (v_e.w - 0.05), v_struckPlane, v_e.z, v_e.xy, v_world, v_a.z);
-    float counts = lit.a / (1.0 + max(lit.r, max(lit.g, lit.b)));
-    light += lit.rgb * counts;
-    weight += counts;
-    cover += lit.a;
-    looks += 1.0;
-    if (lit.a >= 1.0 && g_edge > 1.4) { break; }
-  }
+  vec4 lit = rockPixel(int(v_b.x + 0.5), v_local, v_turn, sizePx, int(v_d.x + 0.5), uint(v_b.y),
+                       v_c.x, clamp(v_d.w, 0.0, 1.0), v_d.y, v_b.z, v_c.yz * (v_e.w - 0.05),
+                       v_struckPlane, v_e.z, v_e.xy, v_world, v_a.z);
+  float cover = lit.a;
   if (cover <= 0.0) { discard; }
-  cover /= looks;
-  light /= weight;
+  vec3 light = lit.rgb;
   // A half-covered pixel of a rim brighter than white must still read as half.
   light *= mix(1.0 / max(1.0, max(light.r, max(light.g, light.b))), 1.0, cover);
   outColor = vec4(light * cover, cover) * v_b.w;
@@ -7839,7 +8071,7 @@ void main() {
 	var MESH_FRAGMENT = `${HEADER}
 in vec3 v_normal;
 flat in float v_glowOnly;
-flat in float v_strobe;
+flat in vec3 v_strobe;
 flat in float v_material;
 flat in float v_jitter;
 in float v_edge;
@@ -7848,13 +8080,11 @@ flat in vec4 v_look;
 flat in float v_rim;
 in vec2 v_world;
 flat in vec2 v_cargo;
-flat in vec3 v_accent;
 uniform float u_shadow;
 out vec4 outColor;
 ${SHADING_GLSL}
 ${MATERIAL_GLSL}
 ${BURST_LIGHT_GLSL}
-${ACCENT_GLSL}
 ${CARGO_GLSL}
 void main() {
   if (u_shadow > 0.5) {
@@ -7871,8 +8101,6 @@ void main() {
     emissive *= v_strobe;
   } else if (v_material == ${MESH_MATERIAL.cargo}.0) {
     fillCargoCell(v_jitter, v_cargo.x, v_cargo.y, base, gloss, emissive);
-  } else if (v_material == ${MESH_MATERIAL.accent}.0) {
-    base = accentPaint(v_accent, v_jitter);
   }
   if (v_glowOnly > 0.5) {
     outColor = vec4(emissive * v_look.w, 0.0);
@@ -7886,15 +8114,19 @@ void main() {
 	/**
 	* Additive light ribbons (engine exhaust): plain triangles the scene builder
 	* lays along a path, at effect height. Light falls off across the width, with a
-	* white-hot core where the ribbon is still hot.
+	* core where the ribbon is still hot: the ribbon's own hue at full strength, white only at
+	* its hottest. A churning ribbon breaks into billows that ride along with its gas.
 	*/
 	var RIBBON_VERTEX_SHADER = `${HEADER}${VIEW}
 layout(location = 0) in vec4 a_point; // x, y, across, heat
 layout(location = 1) in vec4 a_color;
+layout(location = 2) in vec2 a_gas; // place along the gas, churn
 out float v_across;
 out float v_heat;
 out vec4 v_color;
+out vec2 v_gas;
 void main() {
+  v_gas = a_gas;
   v_across = a_point.z;
   v_heat = a_point.w;
   v_color = a_color;
@@ -7904,13 +8136,31 @@ void main() {
 in float v_across;
 in float v_heat;
 in vec4 v_color;
+in vec2 v_gas;
 out vec4 outColor;
+float lattice(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+float billow(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(lattice(i), lattice(i + vec2(1.0, 0.0)), f.x),
+             mix(lattice(i + vec2(0.0, 1.0)), lattice(i + vec2(1.0, 1.0)), f.x), f.y);
+}
 void main() {
   float across = v_across * v_across;
-  float haze = exp(-across * ${glslFloat(RIBBON_LOOK.hazeFalloff)});
-  float core = exp(-across * ${glslFloat(RIBBON_LOOK.coreFalloff)}) * v_heat;
-  vec3 c = (v_color.rgb * haze * ${glslFloat(RIBBON_LOOK.hazeGain)}
-    + mix(${glslVec3(RIBBON_LOOK.coolCore)}, ${glslVec3(RIBBON_LOOK.core)}, clamp(v_heat, 0.0, 1.0)) * core * ${glslFloat(RIBBON_LOOK.coreGain)}) * v_color.a;
+  // Both fall to nothing at the ribbon's edge, so its triangles never show an outline.
+  float haze = exp(-across * ${glslFloat(RIBBON_LOOK.hazeFalloff)}) * (1.0 - across);
+  float narrow = mix(${glslFloat(RIBBON_LOOK.coreFalloff)}, ${glslFloat(RIBBON_LOOK.hotFalloff)}, clamp(v_heat, 0.0, 1.0));
+  float core = exp(-across * narrow) * (1.0 - across) * v_heat;
+  if (v_gas.y > 0.0) {
+    vec2 p = vec2(v_gas.x, v_across * 1.4 + 31.0);
+    float gas = billow(p) * 0.65 + billow(p * 2.3 + 7.0) * 0.35;
+    haze *= mix(1.0, mix(${glslFloat(RIBBON_LOOK.billowFloor)}, ${glslFloat(RIBBON_LOOK.billowGain)}, smoothstep(0.28, 0.68, gas)), v_gas.y);
+    core *= mix(1.0, 0.45 + 1.1 * gas, v_gas.y);
+  }
+  vec3 hue = v_color.rgb / max(max(v_color.r, max(v_color.g, v_color.b)), 1e-3);
+  vec3 hot = mix(hue, ${glslVec3(RIBBON_LOOK.core)}, smoothstep(${glslFloat(RIBBON_LOOK.whiteFrom)}, 1.0, v_heat));
+  vec3 c = (v_color.rgb * haze * ${glslFloat(RIBBON_LOOK.hazeGain)} + hot * core * ${glslFloat(RIBBON_LOOK.coreGain)}) * v_color.a;
   outColor = vec4(c, 0.0);
 }`;
 	/**
@@ -8073,6 +8323,24 @@ void main() {
       + texture(u_source, v_uv - u_direction * 3.2307692).rgb) * 0.0702703;
   outColor = vec4(c, 1.0);
 }`;
+	/** The composite covers the screen in this many tiles, each lit only by the floor lights that reach it. */
+	var COMPOSITE_TILES = {
+		across: 20,
+		down: 12
+	};
+	var COMPOSITE_VERTEX = `${HEADER}
+uniform vec4 u_world;    // view center x, y, visible world width, height
+out vec2 v_uv;
+flat out uint v_near;
+${FLOOR_LIGHT_NEAR_GLSL}
+void main() {
+  const vec2 tiles = vec2(${glslFloat(COMPOSITE_TILES.across)}, ${glslFloat(COMPOSITE_TILES.down)});
+  vec2 tile = vec2(float(gl_InstanceID % ${COMPOSITE_TILES.across}), float(gl_InstanceID / ${COMPOSITE_TILES.across}));
+  v_uv = (tile + vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1))) / tiles;
+  vec2 middle = u_world.xy + ((tile + 0.5) / tiles - 0.5) * vec2(u_world.z, -u_world.w);
+  v_near = floorLightsNear(middle, length(u_world.zw / tiles) * 0.5);
+  gl_Position = vec4(v_uv * 2.0 - 1.0, 0.0, 1.0);
+}`;
 	/**
 	* One composite: the contour floor (the relief shaded per pixel, deep star dust,
 	* floor-light pools raking across the relief and contact shadows) under the scene,
@@ -8082,6 +8350,7 @@ void main() {
 	*/
 	var COMPOSITE_FRAGMENT = `${HEADER}
 in vec2 v_uv;
+flat in uint v_near;
 uniform sampler2D u_scene;
 uniform sampler2D u_bloom;
 uniform sampler2D u_floor;
@@ -8118,13 +8387,13 @@ void main() {
       floorColor += surgeGround(swell, floorColor, relief.w);
     }
     floorColor += starDust(world, u_world.xy, u_dustStreak, u_dustScale.x, u_dustScale.y);
-    if (u_lightCount > 0) {
+    if (v_near != 0u) {
       // Floor lights pool their color on the relief; bodies sit in a soft contact shadow.
       float gain;
       vec3 tint;
       vec3 ground;
       float shade;
-      floorLightOn(world, n, gain, tint, ground, shade);
+      floorLightOn(v_near, world, n, gain, tint, ground, shade);
       floorColor = floorColor * (1.0 - ${glslFloat(FLOOR_LIGHT.shadow)} * shade) + ground;
     }
   }
@@ -8133,6 +8402,450 @@ void main() {
   c = screenFinish(c, v_uv, u_aspect);
   c += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;
   outColor = vec4(c, 1.0);
+}`;
+	// ../base/src/rendering/scene/shipLight.ts
+	/**
+	* How a crew hull takes light, beyond the shared rig in `shading.ts`. The hull is
+	* the richest, highest-contrast thing on screen, so it gets a wide value range of
+	* its own: a strong key, a cool fill in the pilot's color that keeps the shaded side
+	* readable, and a warm kicker low on the side away from the key that cuts the outline
+	* out of the teal floor. Enamel, steel, ceramic and glass each throw the lights back in
+	* their own way (`GLEAM`), so the materials part by their highlights and not only by tone.
+	*
+	* Roll is made plain in light as well as in shape: the lights turn further than
+	* the hull does, the side that rises brightens and the side that drops falls into
+	* shade. The WebGL2 hero shader is built from these numbers and the Canvas 2D twin
+	* reads the same ones.
+	*/
+	var SHIP_LIGHT = {
+		key: [
+			1,
+			.965,
+			.95
+		],
+		keyGain: 5.4,
+		/** The key falls away faster than a matte face's would: lit flanks blaze, decks sit in mid-tone. */
+		keyPower: 1.7,
+		/** The twin's share of the key: its flat facets carry none of the baked shade that holds the plating down. */
+		facetKeyShare: .62,
+		/**
+		* The hull is lit as one swelling body: each face leans outward by this much per unit of its
+		* distance from the centre, along the hull and across it. That is what gives a ship a light side,
+		* a middle and a near-black side that survive at any size, whatever its plating is doing.
+		*/
+		dome: [.38, 1],
+		/** How much of the painted plating shows: panel lines, vents and wear are texture, not tone. */
+		panel: .44,
+		/** How white the one livery stripe, the hull numbers and the pilot's own marking are painted. */
+		livery: .74,
+		liveryPaint: [
+			.82,
+			.83,
+			.82
+		],
+		/** The pilot's colour in that pale paint, so a marking belongs to its hull and never reads as a blank block. */
+		liveryCrew: .34,
+		/** How far worn edges chip through to bare steel. */
+		wear: .62,
+		/** Canopy glass: near black, with a little of the pilot's colour deep in it. */
+		glass: [
+			.1,
+			.24,
+			.42
+		],
+		/** How far a hull's paint is pushed from grey: enamel, not pastel. */
+		vivid: 1.42,
+		/** How far the hull's broad form (its blurred height) turns each face, so pods read as volumes. */
+		form: 1,
+		/** Sky light on a face turned down and on one turned up. */
+		ambientLow: [
+			.03,
+			.044,
+			.08
+		],
+		ambientHigh: [
+			.21,
+			.26,
+			.37
+		],
+		/**
+		* The fill: cool light from the side away from the key, part of it the pilot's own color, that
+		* no roll takes away. The shaded half of a hull goes deep and cool, never black. `fillBase` is
+		* what it finds to light on even the darkest part, `fillWrap` how much reaches a face turned
+		* straight up.
+		*/
+		fill: [
+			.3,
+			.5,
+			1
+		],
+		fillCrew: .55,
+		fillGain: .68,
+		fillWrap: .26,
+		fillBase: .055,
+		/**
+		* Lit paint brightens freely up to the knee, then levels off at the ceiling: a level ship's
+		* enamel stays its pilot's colour, and only edges, glints and pale parts come near white.
+		*/
+		paintKnee: .4,
+		paintCeiling: .85,
+		/** The same ceiling for everything that is not crew paint: steel, ceramic, stripes. */
+		bareCeiling: .98,
+		/** The kicker: furnace amber, low over the floor. */
+		kicker: [
+			1,
+			.55,
+			.22
+		],
+		kickerHeight: .3,
+		kickerGain: .35,
+		/** The amber glint just inside the outline where the hull turns furthest from the key; it dies out along the flanks. */
+		kickerRim: .5,
+		/** How much further than the hull the lights turn as it rolls. */
+		rollTurn: 1.7,
+		/** Light the raised side gains and the dropped side loses, per unit of height the roll gives it. */
+		rollLift: 4,
+		rollFloor: .4,
+		rollCeiling: 2.1,
+		/**
+		* Light the raised side catches from open sky, whichever way the ship heads: without it a hull
+		* that rolls away from the key goes dark on both sides and stops reading as leaning.
+		*/
+		rollSheen: .75,
+		/** The hull's own fire on its plating: hot at the bell, the pilot's colour further out. */
+		bellHot: [
+			1,
+			.6,
+			.26
+		],
+		bellGain: 1.7,
+		bellWash: .24,
+		muzzle: [
+			1,
+			.86,
+			.6
+		],
+		muzzleGain: 3,
+		muzzleWash: .2,
+		/** Light the world's own fires (a furnace, a rock bursting) find on a hull: its paint's share, and any part's. */
+		burstBase: 1.9,
+		/** How far each face leans out from the hull's middle for that light, so only the near side takes it. */
+		burstLean: 1.2,
+		burstWash: .14,
+		/** A blow flares the struck side in the paint's own color, with a hot spot where it landed. */
+		blow: [
+			1,
+			.78,
+			.5
+		],
+		blowGain: 1.9,
+		blowWash: .06,
+		blowSpot: [
+			1,
+			.5,
+			.16
+		],
+		blowSpotGain: .7
+	};
+	/**
+	* How each material throws the key back, over its diffuse tone.
+	* Enamel: a soft sheen under a clear coat that mirrors the key as a crisp patch round one tight
+	* glint. Steel: brushed along the hull, so its light draws out into streaks fore and aft, warm on
+	* the key's side and cool on the fill's, in the metal's own tint. Satin black: a wide low sheen that shows the shape of dark machinery.
+	* Matte ceramic: a broad bloom of light and no glint. Glass has its own branch in the shader.
+	*/
+	var GLEAM = {
+		/** Share of its diffuse light polished steel gives up to those streaks. */
+		steelDark: .62,
+		coatSheen: [22, .17],
+		coatGlint: [260, 1.1],
+		/** The clear coat mirrors the key's own panel: a patch with a crisp edge, this far round its middle. */
+		coatPanel: [
+			.86,
+			.91,
+			.24
+		],
+		steelAlong: .62,
+		steelAcross: .16,
+		steelGain: 1.35,
+		steelCool: [
+			.34,
+			.5,
+			.78
+		],
+		satin: [12, .13],
+		matte: [7, .1]
+	};
+	/**
+	* What a hull is made of besides crew paint. A ship painted one colour all over reads as a
+	* tinted copy, so near half of it is something else: black machinery in the gaps, bare steel
+	* engines, struts and barrels, and warm off-white heat tiles. `crew` is the share of the
+	* pilot's colour each picks up.
+	*/
+	var HULL_PARTS = [
+		{
+			material: MESH_MATERIAL.panel,
+			tint: [
+				.088,
+				.098,
+				.128
+			],
+			crew: .09,
+			gloss: .55
+		},
+		{
+			material: MESH_MATERIAL.metal,
+			tint: [
+				.46,
+				.48,
+				.53
+			],
+			crew: .05,
+			gloss: 1.15
+		},
+		{
+			material: MESH_MATERIAL.cargo,
+			tint: [
+				.19,
+				.205,
+				.245
+			],
+			crew: .08,
+			gloss: .8
+		},
+		{
+			material: MESH_MATERIAL.ceramic,
+			tint: [
+				.84,
+				.8,
+				.72
+			],
+			crew: .03,
+			gloss: .6
+		}
+	];
+	var HULL_PART_GLSL = `
+void hullPart(float m, float jitter, vec3 identity, inout vec3 base, inout float gloss) {
+  float tone = m == ${MESH_MATERIAL.cargo}.0 ? 1.0 : ${glslFloat(SHADING.facetJitterFloor)} + jitter;
+${HULL_PARTS.map(({ material, tint, crew, gloss }) => `  if (m == ${material}.0) {
+    base = mix(${glslVec3(tint)}, identity, ${glslFloat(crew)}) * tone;
+    gloss = ${glslFloat(gloss)};
+  }`).join("\n")}
+}`;
+	/**
+	* Each pilot's own marking, painted pale over their colour on both wings or towers, so two
+	* wingmen are two ships and not one ship twice. Boxes are in outline units: x along the hull,
+	* y out from the spine.
+	*/
+	var PILOT_MARKS = {
+		/** A stripe fore and aft, two bars, a slash, a half panel, a checkerboard. */
+		count: 5,
+		/** Model units, before the mesh is normalized. */
+		box: {
+			scout: [
+				-.6,
+				.53,
+				-.16,
+				.7
+			],
+			hauler: [
+				-.34,
+				.5,
+				.58,
+				.88
+			]
+		}
+	};
+	var CREW_PAINT_GLSL = `
+bool isCrewPaint(float m) {
+  return m == ${MESH_MATERIAL.body}.0 || m == ${MESH_MATERIAL.paint}.0 || m == ${MESH_MATERIAL.accent}.0;
+}`;
+	/** 0..1 coverage of a pilot's marking at (u, v) in its box; `m` is the pilot's mark, -1 for none. */
+	var PILOT_MARK_GLSL = `
+float band(float x, float from, float to) {
+  float w = max(fwidth(x), 1e-4);
+  return smoothstep(from - w, from + w, x) * (1.0 - smoothstep(to - w, to + w, x));
+}
+float pilotMark(vec2 p, float mark) {
+  if (mark < -0.5) { return 0.0; }
+  float inside = band(p.x, 0.0, 1.0) * band(p.y, 0.0, 1.0);
+  float shape = band(p.y, 0.36, 0.72);
+  if (mark > 3.5) {
+    shape = abs(band(fract(p.x * 1.5), 0.5, 1.0) - band(p.y, 0.5, 1.1));
+  } else if (mark > 2.5) {
+    shape = band(p.x, -0.1, 0.42);
+  } else if (mark > 1.5) {
+    shape = band(p.x - 0.45 * p.y, 0.12, 0.42);
+  } else if (mark > 0.5) {
+    shape = max(band(p.x, 0.16, 0.36), band(p.x, 0.56, 0.76));
+  }
+  return shape * inside;
+}`;
+	/** Unit direction toward the kicker, in screen axes. */
+	var KICKER_LIGHT = (() => {
+		const length = Math.hypot(1, SHIP_LIGHT.kickerHeight);
+		return [
+			RIM_DIRECTION[0] / length,
+			RIM_DIRECTION[1] / length,
+			SHIP_LIGHT.kickerHeight / length
+		];
+	})();
+	/** Unit direction toward the fill, in screen axes: low, straight across from the key. */
+	var FILL_LIGHT = (() => {
+		const planar = Math.hypot(KEY_LIGHT[0], KEY_LIGHT[1]);
+		const length = Math.hypot(1, .55);
+		return [
+			-KEY_LIGHT[0] / planar / length,
+			-KEY_LIGHT[1] / planar / length,
+			.55 / length
+		];
+	})();
+	(() => {
+		const length = Math.hypot(FILL_LIGHT[0], FILL_LIGHT[1], FILL_LIGHT[2] + 1);
+		return [
+			FILL_LIGHT[0] / length,
+			FILL_LIGHT[1] / length,
+			(FILL_LIGHT[2] + 1) / length
+		];
+	})();
+	/** The shader's half of `GLEAM`: `streak` 0..1 is the grain of the brush at this pixel. */
+	var GLEAM_GLSL = `
+const float STEEL_DARK = ${glslFloat(GLEAM.steelDark)};
+float brushed(vec3 n, vec3 h) {
+  float up = dot(n, h);
+  if (up <= 0.0) { return 0.0; }
+  float along = h.x - up * n.x;
+  float across2 = max(0.0, 1.0 - up * up - along * along);
+  return exp(-(along * along / ${glslFloat(GLEAM.steelAlong ** 2)} + across2 / ${glslFloat(GLEAM.steelAcross ** 2)}) / (up * up));
+}
+vec3 hullGleam(vec3 n, vec3 key, vec3 keyHalf, vec3 fillHalf, vec3 eye, float m, float bare, vec3 base, float streak, float shadow) {
+  vec3 white = vec3(1.0, 0.95, 0.87);
+  float shine = max(dot(n, keyHalf), 0.0);
+  vec3 steel = vec3(0.0);
+  if (m == ${MESH_MATERIAL.metal}.0 || bare > 0.0) {
+    float grain = 0.45 + 1.1 * streak;
+    vec3 tint = 0.35 + base * 1.3;
+    steel = (white * brushed(n, keyHalf) * shadow + ${glslVec3(GLEAM.steelCool)} * brushed(n, fillHalf))
+      * tint * grain * ${glslFloat(GLEAM.steelGain)};
+  }
+  if (m == ${MESH_MATERIAL.metal}.0) { return steel; }
+  vec3 own = white * shadow;
+  if (isCrewPaint(m)) {
+    own *= pow(shine, ${glslFloat(GLEAM.coatSheen[0])}) * ${glslFloat(GLEAM.coatSheen[1])} + pow(shine, ${glslFloat(GLEAM.coatGlint[0])}) * ${glslFloat(GLEAM.coatGlint[1])}
+      + smoothstep(${glslFloat(GLEAM.coatPanel[0])}, ${glslFloat(GLEAM.coatPanel[1])}, dot(reflect(-eye, n), key)) * ${glslFloat(GLEAM.coatPanel[2])};
+  } else if (m == ${MESH_MATERIAL.ceramic}.0) {
+    own *= pow(shine, ${glslFloat(GLEAM.matte[0])}) * ${glslFloat(GLEAM.matte[1])};
+  } else {
+    own *= pow(shine, ${glslFloat(GLEAM.satin[0])}) * ${glslFloat(GLEAM.satin[1])};
+  }
+  return mix(own, steel, bare);
+}`;
+	/**
+	* Heat stain on bare metal round a bell, by how much of the bell's light reaches it (0..1):
+	* straw, then bronze, violet and steel blue, and sooted at the lip. `HEAT_STAIN_GLSL` is the
+	* same ramp.
+	*/
+	var HEAT_STAIN = {
+		from: .34,
+		full: .6,
+		depth: .66,
+		/** Bell light over which the stain turns from straw to violet, blue and last soot. */
+		toViolet: [.52, .68],
+		toBlue: [.68, .82],
+		toSoot: [.84, .98],
+		straw: [
+			.7,
+			.54,
+			.3
+		],
+		violet: [
+			.42,
+			.29,
+			.46
+		],
+		blue: [
+			.25,
+			.36,
+			.6
+		],
+		soot: [
+			.17,
+			.16,
+			.17
+		]
+	};
+	var HEAT_STAIN_GLSL = `
+vec3 heatStain(vec3 base, float near) {
+  vec3 stain = mix(${glslVec3(HEAT_STAIN.straw)}, ${glslVec3(HEAT_STAIN.violet)}, smoothstep(${HEAT_STAIN.toViolet.map(glslFloat).join(", ")}, near));
+  stain = mix(stain, ${glslVec3(HEAT_STAIN.blue)}, smoothstep(${HEAT_STAIN.toBlue.map(glslFloat).join(", ")}, near));
+  stain = mix(stain, ${glslVec3(HEAT_STAIN.soot)}, smoothstep(${HEAT_STAIN.toSoot.map(glslFloat).join(", ")}, near));
+  return mix(base, stain, ${glslFloat(HEAT_STAIN.depth)} * smoothstep(${glslFloat(HEAT_STAIN.from)}, ${glslFloat(HEAT_STAIN.full)}, near));
+}`;
+	/**
+	* The lit cockpit under the glass: a warm lamp over the seat on the center line, in the kit's
+	* outline units, with the pilot's pale helmet in the middle of it.
+	*/
+	var CABIN = {
+		/** x, y, and reach of the lamp. */
+		seat: {
+			scout: [
+				.33,
+				0,
+				.17
+			],
+			hauler: [
+				-.03,
+				0,
+				.17
+			]
+		},
+		lamp: [
+			1,
+			.52,
+			.18
+		],
+		gain: .85,
+		helmet: [
+			.66,
+			.7,
+			.74
+		],
+		/** The helmet's radius as a share of the lamp's reach. */
+		helmetSize: .21
+	};
+	var BLOW_SIDE = {
+		from: -.1,
+		full: .7,
+		flat: .45
+	};
+	var BLOW_GLSL = `
+float blowShare(vec2 at, vec2 toward, vec2 lean) {
+  return smoothstep(${glslFloat(BLOW_SIDE.from)}, ${glslFloat(BLOW_SIDE.full)}, dot(at, toward))
+    * mix(${glslFloat(BLOW_SIDE.flat)}, 1.0, max(dot(lean, toward), 0.0));
+}`;
+	var VIVID_GLSL = `
+vec3 vividPaint(vec3 paint) {
+  return max(mix(vec3(dot(paint, vec3(0.3, 0.5, 0.2))), paint, ${glslFloat(SHIP_LIGHT.vivid)}), 0.0);
+}`;
+	var SCORCH = {
+		spread: .62,
+		soft: .2
+	};
+	/** Share of a charred face's light that is lost. */
+	var SCORCH_DEPTH = .78;
+	var SCORCH_GLSL = `
+float hullScorch(vec2 p, float damage) {
+  float blotch = 0.5 + 0.3 * sin(p.x * 8.0 + 1.3) * sin(p.y * 9.0 + 0.7) + 0.2 * sin(p.x * 19.0 - p.y * 15.0 + 2.0);
+  float from = 1.0 - ${glslFloat(SCORCH.spread)} * damage;
+  return damage > 0.0 ? smoothstep(from, from + ${glslFloat(SCORCH.soft)}, blotch) : 0.0;
+}`;
+	var PAINT_KNEE = glslFloat(SHIP_LIGHT.paintKnee);
+	var PAINT_GLSL = `
+vec3 paintShoulder(vec3 paint, float ceiling) {
+  float peak = max(paint.r, max(paint.g, paint.b));
+  if (peak <= ${PAINT_KNEE}) { return paint; }
+  float room = ceiling - ${PAINT_KNEE};
+  return paint * (${PAINT_KNEE} + room * (1.0 - exp(-(peak - ${PAINT_KNEE}) / room))) / peak;
 }`;
 	// ../base/src/rendering/scene/shipDetail.ts
 	/** Half the side of the square a model's maps cover, in model units: its reach plus a margin. */
@@ -8248,14 +8961,9 @@ void main() {
 			]],
 			livery: [[
 				[-.4, .135],
-				[.36, .125],
-				[.4, .2],
+				[.04, .13],
+				[.04, .2],
 				[-.4, .2]
-			], [
-				[.56, -.18],
-				[.63, -.18],
-				[.63, .18],
-				[.56, .18]
 			]],
 			stencils: [[
 				.68,
@@ -8418,15 +9126,10 @@ void main() {
 				]
 			],
 			livery: [[
-				[.1, .44],
-				[.36, .44],
-				[.3, .94],
-				[.04, .94]
-			], [
-				[-.75, .29],
-				[-.12, .29],
-				[-.12, .33],
-				[-.75, .33]
+				[-.36, .475],
+				[.66, .475],
+				[.66, .505],
+				[-.36, .505]
 			]],
 			stencils: [[
 				-.115,
@@ -8450,11 +9153,6 @@ void main() {
 				.5,
 				.67,
 				.86
-			]],
-			numbers: [[
-				.1,
-				.69,
-				.13
 			]],
 			soot: [[
 				-.78,
@@ -8534,12 +9232,6 @@ void main() {
 					-.59,
 					.64
 				]],
-				livery: [[
-					[-.6, .5],
-					[-.14, .5],
-					[-.27, .62],
-					[-.6, .62]
-				]],
 				hazard: [[
 					-.62,
 					.635,
@@ -8547,8 +9239,8 @@ void main() {
 					.69
 				]],
 				numbers: [[
-					-.5,
-					.56,
+					-.44,
+					.44,
 					.07
 				]]
 			},
@@ -8698,12 +9390,6 @@ void main() {
 					.45,
 					-.22,
 					.45
-				]],
-				livery: [[
-					[-.22, .25],
-					[-.13, .25],
-					[-.13, .52],
-					[-.22, .52]
 				]]
 			},
 			"engine-torch": {
@@ -8938,9 +9624,9 @@ void main() {
 		scout: {
 			/** Reach of each bell's light, spine first, and its soot: how far ahead, how wide, how deep. */
 			bells: [
-				.3,
-				.24,
-				.24
+				.46,
+				.38,
+				.38
 			],
 			bellSoot: {
 				ahead: .08,
@@ -8959,7 +9645,7 @@ void main() {
 			}
 		},
 		hauler: {
-			bells: [.34, .34],
+			bells: [.52, .52],
 			bellSoot: {
 				ahead: .12,
 				radius: [.3],
@@ -9033,7 +9719,8 @@ void main() {
 		const { ahead, inboard, reach } = fire.gun;
 		return {
 			bells: shipBells(kitId, loadout).map((bell, i) => lamp(bell.f, bell.p, fire.bells[i] ?? fire.bells[0])),
-			guns: [1, -1].map((side) => lamp(f + ahead, (p - inboard) * side, reach))
+			guns: [1, -1].map((side) => lamp(f + ahead, (p - inboard) * side, reach)),
+			seat: lamp(...CABIN.seat[kitId])
 		};
 	}
 	/** Paint one grey layer in outline units and return its pixels. */
@@ -9253,97 +9940,10 @@ void main() {
 			const chip = wear < .24 ? .35 : 1;
 			out[i + 1] = white[i] * chip;
 			out[i + 2] = enamel[i] * chip;
+			out[i + 3] = 255 * wear;
 		}
 		return tone;
 	}
-	// ../base/src/rendering/scene/shipLight.ts
-	/**
-	* How a crew hull takes light, beyond the shared rig in `shading.ts`. The hull is
-	* the richest, highest-contrast thing on screen, so it gets a wide value range of
-	* its own: a strong key, very little ambient, and a warm kicker low on the side
-	* away from the key that cuts the outline out of the teal floor.
-	*
-	* Roll is made plain in light as well as in shape: the lights turn further than
-	* the hull does, the side that rises brightens and the side that drops falls into
-	* shade. The WebGL2 hero shader is built from these numbers and the Canvas 2D twin
-	* reads the same ones.
-	*/
-	var SHIP_LIGHT = {
-		key: [
-			1,
-			.965,
-			.95
-		],
-		keyGain: 4.8,
-		/** The key falls away faster than a matte face's would: lit flanks blaze, decks sit in mid-tone. */
-		keyPower: 1.6,
-		/** The twin's share of the key: its flat facets carry none of the baked shade that holds the plating down. */
-		facetKeyShare: .52,
-		/** How far the hull's broad form (its blurred height) turns each face, so pods read as volumes. */
-		form: 1,
-		/** Sky light on a face turned down and on one turned up. */
-		ambientLow: [
-			.01,
-			.015,
-			.032
-		],
-		ambientHigh: [
-			.05,
-			.068,
-			.12
-		],
-		/** Lit paint brightens freely up to the knee, then levels off at the ceiling. */
-		paintKnee: .58,
-		paintCeiling: .96,
-		/** The kicker: furnace amber, low over the floor. */
-		kicker: [
-			1,
-			.55,
-			.22
-		],
-		kickerHeight: .3,
-		kickerGain: .7,
-		/** The amber line just inside the outline on the kicker's side. */
-		kickerRim: 1.05,
-		/** How much further than the hull the lights turn as it rolls. */
-		rollTurn: 1.7,
-		/** Light the raised side gains and the dropped side loses, per unit of height the roll gives it. */
-		rollLift: 3,
-		rollFloor: .24,
-		rollCeiling: 1.55,
-		/** The hull's own fire on its plating: hot at the bell, the pilot's colour further out. */
-		bellHot: [
-			1,
-			.6,
-			.26
-		],
-		bellGain: 2.4,
-		bellWash: .16,
-		muzzle: [
-			1,
-			.86,
-			.6
-		],
-		muzzleGain: 3,
-		muzzleWash: .2
-	};
-	/** Unit direction toward the kicker, in screen axes. */
-	var KICKER_LIGHT = (() => {
-		const length = Math.hypot(1, SHIP_LIGHT.kickerHeight);
-		return [
-			RIM_DIRECTION[0] / length,
-			RIM_DIRECTION[1] / length,
-			SHIP_LIGHT.kickerHeight / length
-		];
-	})();
-	var PAINT_KNEE = glslFloat(SHIP_LIGHT.paintKnee);
-	var PAINT_ROOM = glslFloat(SHIP_LIGHT.paintCeiling - SHIP_LIGHT.paintKnee);
-	var PAINT_GLSL = `
-vec3 paintShoulder(vec3 paint) {
-  float peak = max(paint.r, max(paint.g, paint.b));
-  if (peak <= ${PAINT_KNEE}) { return paint; }
-  return paint * (${PAINT_KNEE} + ${PAINT_ROOM} * (1.0 - exp(-(peak - ${PAINT_KNEE}) / ${PAINT_ROOM}))) / peak;
-}`;
 	/** Model height the height map's full range covers. */
 	var HEIGHT_RANGE = .5;
 	/** Samples along each of the outline's two rims. */
@@ -9446,8 +10046,8 @@ layout(location = 1) in vec4 i_b; // base, count, bank, lift
 layout(location = 2) in vec4 i_c; // identity rgb, gloss
 layout(location = 3) in vec4 i_d; // albedo, flash, glow, alpha
 layout(location = 4) in vec4 i_e; // depth bias, assembly spread, rim strength, hero
-layout(location = 5) in vec4 i_f; // cargo fill, cargo lamp, muzzle light, unused
-layout(location = 6) in vec4 i_g; // callsign rgb, engine level
+layout(location = 5) in vec4 i_f; // cargo fill, cargo lamp, muzzle light, lost health
+layout(location = 6) in vec4 i_g; // wing marking, bearing of the last blow, 0, engine level
 uniform vec4 u_view; // center x, center y, clip units per world unit x, y
 uniform float u_time;
 out vec3 v_local;
@@ -9456,13 +10056,16 @@ out vec2 v_world;
 out vec3 v_worldNormal;
 flat out float v_material;
 flat out float v_jitter;
-flat out float v_strobe;
+flat out vec3 v_strobe;
 flat out vec4 v_identity;
 flat out vec4 v_look;
 flat out vec4 v_cargo;
-flat out vec4 v_accent;
+flat out vec4 v_pilot;
 flat out vec3 v_key;
 flat out vec3 v_kicker;
+flat out vec3 v_fill;
+flat out vec2 v_struck;
+out vec2 v_out;
 flat out vec3 v_eye;
 flat out float v_rim;
 flat out float v_roll;
@@ -9488,25 +10091,28 @@ void main() {
     float reach = length(middle);
     local = assembleVertex(local, reach > 1e-4 ? middle / reach : vec2(0.0), i_e.y);
   }
-  vec3 p = bankAndTurn(local, i_b.z, i_a.w);
+  vec3 p = bankVertex(local, i_b.z, i_a.w);
   v_normal = t1.xyz;
   v_material = floor(t1.w + 0.001);
   v_jitter = t1.w - v_material;
-  v_strobe = beaconStrobe(u_time, beaconPhase(v_local));
+  v_strobe = beaconLight(u_time, v_local);
   v_identity = i_c;
   v_look = i_d;
   v_cargo = i_f;
-  v_accent = i_g;
+  v_pilot = i_g;
   v_rim = i_e.z;
   // The lights turn further than the hull, so a roll sweeps them across its plating.
   float litBank = i_b.z * ${glslFloat(SHIP_LIGHT.rollTurn)};
   v_key = toModel(KEY_LIGHT, litBank, i_a.w);
   v_kicker = toModel(${glslVec3(KICKER_LIGHT)}, litBank, i_a.w);
+  v_fill = toModel(${glslVec3(FILL_LIGHT)}, litBank, i_a.w);
+  v_struck = vec2(cos(i_g.y), sin(i_g.y));
+  v_out = p.xy;
   v_roll = sin(i_b.z) * ${glslFloat(SHIP_LIGHT.rollLift)};
   v_eye = toModel(vec3(0.0, 0.0, 1.0), i_b.z, i_a.w);
   vec2 world = placeVertex(i_a.xy, p.xy, i_a.z);
   v_world = world;
-  v_worldNormal = bankAndTurn(t1.xyz, i_b.z, i_a.w);
+  v_worldNormal = orientNormal(t1.xyz, i_b.z, i_a.w);
   gl_Position = vec4((world - u_view.xy) * u_view.zw, 0.3 - p.z * 0.5, 1.0);
 }`;
 	var HERO_FRAGMENT = `${HEADER}${MAP_GLSL}
@@ -9516,37 +10122,51 @@ in vec2 v_world;
 in vec3 v_worldNormal;
 flat in float v_material;
 flat in float v_jitter;
-flat in float v_strobe;
+flat in vec3 v_strobe;
 flat in vec4 v_identity;
 flat in vec4 v_look;
 flat in vec4 v_cargo;
-flat in vec4 v_accent;
+flat in vec4 v_pilot;
 flat in vec3 v_key;
 flat in vec3 v_kicker;
+flat in vec3 v_fill;
+flat in vec2 v_struck; // unit world direction from the hull's centre to the last blow
+in vec2 v_out;         // place on the banked hull, world axes, model units
 flat in vec3 v_eye;
 flat in float v_rim;
 flat in float v_roll;
 uniform sampler2D u_surface; // open sky, edge wear, height, coverage
 uniform sampler2D u_lamps;   // groove slope x, y, bell light, gun light
-uniform sampler2D u_detail;  // tone, white marking, callsign marking
+uniform sampler2D u_detail;  // tone, pale marking, callsign marking, grain
+uniform vec4 u_markBox;      // where the pilot's marking goes on each side, model x0, y0, x1, y1
+uniform vec3 u_cabin;        // the seat under the glass: model x, y and its lamp's reach
+uniform float u_fine;        // 0..1: how much of the fine marking this hull is drawn large enough to show
 out vec4 outColor;
 ${SHADING_GLSL}
 ${MATERIAL_GLSL}
-${ACCENT_GLSL}
+${ENAMEL_GLSL}
+${HULL_PART_GLSL}
+${CREW_PAINT_GLSL}
+${GLEAM_GLSL}
+${HEAT_STAIN_GLSL}
+${PILOT_MARK_GLSL}
 ${CARGO_GLSL}
 ${PAINT_GLSL}
+${VIVID_GLSL}
+${SCORCH_GLSL}
 ${BURST_LIGHT_GLSL}
+${BLOW_GLSL}
 /** The shade other parts cast here: walk the height map toward the key light. */
 float keyShadow(vec3 p) {
   float shade = 0.0;
-  float step = 0.018;
-  float t = 0.02;
-  for (int i = 0; i < 9; i++) {
+  float step = 0.016;
+  float t = 0.016;
+  for (int i = 0; i < 13; i++) {
     vec3 q = p + v_key * t;
-    vec4 s = textureLod(u_surface, mapUv(q.xy), 0.0);
-    shade = max(shade, smoothstep(0.004, 0.022 + t * 0.12, s.b * HEIGHT_RANGE * s.a - q.z));
+    vec4 s = textureLod(u_surface, mapUv(q.xy), 2.0);
+    shade = max(shade, smoothstep(0.004, 0.03 + t * 0.2, s.b * HEIGHT_RANGE * s.a - q.z));
     t += step;
-    step *= 1.22;
+    step *= 1.13;
   }
   return 1.0 - shade;
 }
@@ -9571,36 +10191,54 @@ void main() {
   vec2 uv = mapUv(v_local.xy);
   vec4 surface = texture(u_surface, uv);
   vec4 lamps = texture(u_lamps, uv);
-  vec3 detail = texture(u_detail, uv).rgb;
+  // A hull drawn small shows its big colour blocks and lets the fine print go, before it can shimmer.
+  vec4 detail = texture(u_detail, uv, (1.0 - u_fine) * 1.6);
+  float fine = 0.4 + 0.6 * u_fine;
   vec3 base;
   float gloss;
   vec3 emissive;
   float m = v_material;
   resolveSurface(m, v_jitter, v_identity.rgb, v_look.x, v_identity.a, v_look.z, base, gloss, emissive);
+  hullPart(m, v_jitter, v_identity.rgb, base, gloss);
   bool lamp = m == ${MESH_MATERIAL.emissive}.0 || m == ${MESH_MATERIAL.trim}.0 || m == ${MESH_MATERIAL.beacon}.0;
   if (m == ${MESH_MATERIAL.beacon}.0) {
     emissive *= v_strobe;
   } else if (m == ${MESH_MATERIAL.cargo}.0) {
     fillCargoCell(v_jitter, v_cargo.x, v_cargo.y, base, gloss, emissive);
-  } else if (m == ${MESH_MATERIAL.accent}.0) {
-    base = accentPaint(v_accent.rgb, v_jitter);
   }
   float metal = m == ${MESH_MATERIAL.metal}.0 ? 1.0 : 0.0;
   float glass = m == ${MESH_MATERIAL.glass}.0 ? 1.0 : 0.0;
+  float ceiling = isCrewPaint(m) ? ${glslFloat(SHIP_LIGHT.paintCeiling)} : ${glslFloat(SHIP_LIGHT.bareCeiling)};
   if (!lamp && glass < 0.5) {
-    // Markings: enamel in the callsign color, white stencils, amber where both lie.
-    vec3 white = vec3(0.8, 0.84, 0.87);
-    base = mix(base, accentPaint(v_accent.rgb, 0.08), detail.b);
-    base = mix(base, mix(white, vec3(0.95, 0.6, 0.12), detail.b), detail.g);
-    base *= detail.r * 2.0;
-    // Paint rubs through to bright steel along edges and collects soot in the corners.
-    float wear = surface.g * 2.0 - 1.0;
-    base = mix(base, base * 0.6 + vec3(0.36, 0.4, 0.44), clamp(wear * 0.8, 0.0, 0.34));
-    base *= 1.0 - 0.45 * clamp(-wear, 0.0, 1.0);
+    base = vividPaint(base);
+    // Markings: enamel in the callsign color, pale livery and the pilot's own wing marking, amber
+    // where enamel and livery both lie.
+    base = mix(base, crewEnamel(v_identity.rgb), detail.b);
+    vec2 span = (vec2(v_local.x, abs(v_local.y)) - u_markBox.xy) / (u_markBox.zw - u_markBox.xy);
+    float pale = max(detail.g, isCrewPaint(m) ? pilotMark(span, v_pilot.x) : 0.0);
+    pale *= mix(${glslFloat(SHIP_LIGHT.livery)}, 0.75, detail.b);
+    base = mix(base, mix(mix(${glslVec3(SHIP_LIGHT.liveryPaint)}, v_identity.rgb, ${glslFloat(SHIP_LIGHT.liveryCrew)}), vec3(0.95, 0.6, 0.12), detail.b), pale);
+    ceiling = mix(ceiling, ${glslFloat(SHIP_LIGHT.bareCeiling)}, pale);
+    base *= 1.0 + (detail.r * 2.0 - 1.0) * ${glslFloat(SHIP_LIGHT.panel)} * fine;
+    base *= 1.0 - 0.26 * clamp(1.0 - surface.g * 2.0, 0.0, 1.0);
   }
+  base = m == ${MESH_MATERIAL.metal}.0 ? heatStain(base, lamps.b) : base;
+  // Paint and ceramic chip to bare steel along worn edges, where the grain runs thin, and scorch by the bells.
+  float bare = 0.0;
+  if (metal < 0.5 && glass < 0.5 && !lamp) {
+    bare = ${glslFloat(SHIP_LIGHT.wear)} * smoothstep(0.3, 0.75, surface.g * 2.0 - 1.0 + (detail.a - 0.5) * 1.5);
+    base = mix(base, heatStain(vec3(0.44, 0.46, 0.5), lamps.b), bare);
+    base *= 1.0 - 0.42 * smoothstep(0.5, 0.95, lamps.b);
+  }
+  // Lost hull is burnt into the plating, with the last of the heat round the edge of each burn.
+  float burn = lamp ? 0.0 : hullScorch(v_local.xy, v_cargo.w);
+  base *= 1.0 - ${glslFloat(SCORCH_DEPTH)} * burn;
+  gloss *= 1.0 - burn;
+  emissive += vec3(1.0, 0.36, 0.08) * burn * (1.0 - burn) * 2.2 * v_cargo.w;
   float open = surface.r;
   vec3 n = normalize(v_normal);
-  n = normalize(n + vec3((lamps.rg * 2.0 - 1.0) * 1.6 * (1.0 - glass) + formSlope(v_local.xy) * ${glslFloat(SHIP_LIGHT.form)}, 0.0));
+  n = normalize(n + vec3((lamps.rg * 2.0 - 1.0) * 1.6 * fine * ${glslFloat(SHIP_LIGHT.panel)} * (1.0 - glass) + formSlope(v_local.xy) * ${glslFloat(SHIP_LIGHT.form)}
+    + v_local.xy * vec2(${SHIP_LIGHT.dome.map(glslFloat).join(", ")}), 0.0));
   float shadow = keyShadow(v_local);
   float lambert = max(dot(n, v_key), 0.0) * shadow;
   float facing = clamp(dot(n, v_eye), 0.0, 1.0);
@@ -9608,36 +10246,64 @@ void main() {
   float exposure = clamp(1.0 + v_roll * v_local.y, ${glslFloat(SHIP_LIGHT.rollFloor)}, ${glslFloat(SHIP_LIGHT.rollCeiling)});
   vec3 ambient = mix(${glslVec3(SHIP_LIGHT.ambientLow)}, ${glslVec3(SHIP_LIGHT.ambientHigh)}, facing) * open * open;
   vec3 light = (ambient + ${glslVec3(SHIP_LIGHT.key)} * ${glslFloat(SHIP_LIGHT.keyGain)} * pow(lambert, ${glslFloat(SHIP_LIGHT.keyPower)})) * exposure;
+  light += ${glslVec3(SHIP_LIGHT.key)} * ${glslFloat(SHIP_LIGHT.rollSheen)} * clamp(exposure - 1.0, 0.0, 1.0) * facing * open;
   // The warm kicker rakes the flanks the key cannot reach; flat decks never take it.
   float kick = max(dot(n, v_kicker), 0.0);
   light += ${glslVec3(SHIP_LIGHT.kicker)} * ${glslFloat(SHIP_LIGHT.kickerGain)} * kick * kick * kick * (1.0 - lambert) * open;
-  vec3 color = paintShoulder(base * light * (1.0 - 0.45 * metal));
-  float highlight = pow(max(dot(n, h), 0.0), 14.0 + 46.0 * gloss) * (0.1 + 0.5 * gloss) * shadow;
-  vec3 mirror = surroundings(reflect(-v_eye, n)) * open * mix(0.25, 1.0, shadow) * exposure;
+  vec3 color = paintShoulder(base * light * (1.0 - STEEL_DARK * metal), ceiling);
+  // The fill reaches where the key cannot, in cool light tinted by the pilot's colour.
+  float fill = ${glslFloat(SHIP_LIGHT.fillGain)} * mix(${glslFloat(SHIP_LIGHT.fillWrap)}, 1.0, max(dot(n, v_fill), 0.0)) * (0.4 + 0.6 * exposure) * (0.3 + 0.7 * open);
+  color += (base + ${glslFloat(SHIP_LIGHT.fillBase)}) * mix(${glslVec3(SHIP_LIGHT.fill)}, v_identity.rgb, ${glslFloat(SHIP_LIGHT.fillCrew)}) * fill;
+  // Each material's own highlight slides over the plating as the ship turns and banks.
+  color += hullGleam(n, v_key, h, normalize(v_fill + v_eye), v_eye, m, bare, base, mix(0.5, detail.a, fine), shadow) * exposure * (1.0 - glass) * (1.0 - burn);
+  vec3 mirror = surroundings(reflect(-v_eye, n)) * open * mix(0.2, 1.0, smoothstep(0.0, 0.5, lambert)) * exposure;
   float fresnel = pow(1.0 - facing, 4.0);
-  color += vec3(1.0, 0.95, 0.87) * highlight;
-  color += mirror * mix(vec3(0.05 + 0.3 * fresnel), base * 1.25, metal);
-  // Canopy: deep crew-tinted glass that glows where the key light passes through it to the far
-  // side, under two crisp window reflections that slide over it as the hull turns and banks.
+  color += mirror * mix(vec3(0.05 + 0.3 * fresnel) * gloss, base * 0.7, metal);
+  // Canopy: near-black glass that glows where the key light passes through it to the far side,
+  // under a crisp-edged patch of mirrored sky and one hot glint in it. The patch covers the side
+  // toward the key, so it slides across the glass as the hull turns and banks.
   if (glass > 0.5) {
     float key = dot(reflect(-v_eye, n), v_key);
     float through = smoothstep(0.75, -0.25, dot(n, v_key));
-    float windows = smoothstep(0.86, 0.9, key) + 0.35 * smoothstep(0.62, 0.66, key) * smoothstep(0.76, 0.72, key);
-    color = v_identity.rgb * v_identity.rgb * (0.08 + 0.85 * through) + mirror * (0.12 + 0.7 * fresnel)
-      + vec3(1.0, 0.97, 0.92) * windows * (0.4 + 0.6 * shadow) + emissive;
+    float sky = smoothstep(0.2, 0.26, key) * (0.3 + 0.9 * smoothstep(0.2, 0.95, key));
+    float glint = smoothstep(0.9, 0.95, key);
+    // The cockpit is lit: a warm lamp over the seat, and the pilot's helmet in it.
+    vec2 seat = (v_local.xy - u_cabin.xy) / u_cabin.z;
+    float lampLight = exp(-dot(seat, seat) * 1.6) * clamp(v_look.z / ${glslFloat(ENGINE_IDLE_GLOW)}, 0.0, 1.0);
+    float r = length(seat) / ${glslFloat(CABIN.helmetSize)};
+    float edge = max(fwidth(r), 0.08);
+    float helmet = 1.0 - smoothstep(1.0 - edge, 1.0 + edge, r);
+    float visor = helmet * smoothstep(0.2, 0.55, seat.x / ${glslFloat(CABIN.helmetSize)});
+    vec3 inside = mix(${glslVec3(CABIN.lamp)}, ${glslVec3(CABIN.helmet)} * (1.1 - 0.6 * r * r), helmet);
+    inside = mix(inside, v_identity.rgb * 0.35, visor);
+    color = mix(${glslVec3(SHIP_LIGHT.glass)}, v_identity.rgb * v_identity.rgb, 0.3) * (0.16 + 0.34 * through)
+      + inside * lampLight * ${glslFloat(CABIN.gain)} * (1.0 - 0.6 * sky)
+      + mirror * (0.14 + 0.7 * fresnel)
+      + (vec3(0.42, 0.62, 0.8) * sky + vec3(1.0, 0.97, 0.92) * 1.6 * glint) * (0.4 + 0.6 * shadow) * 0.85 + emissive * 0.4;
   } else {
     color += emissive;
   }
   // The hull's own fire: hot spill round the bells that dies with the throttle, and the guns' flash.
-  float bells = lamps.b * lamps.b * v_accent.a;
-  vec3 flame = mix(v_accent.rgb, ${glslVec3(SHIP_LIGHT.bellHot)}, clamp(lamps.b * 1.3, 0.0, 1.0));
-  color += flame * bells * (${glslFloat(SHIP_LIGHT.bellWash)} + ${glslFloat(SHIP_LIGHT.bellGain)} * base) * (0.3 + 0.7 * open);
+  float bells = pow(lamps.b, 1.4) * v_pilot.w;
+  // An idling engine lights its plating in the pilot's colour; a hot bell, in its own.
+  float bellHeat = max(0.0, (v_look.z - ${glslFloat(ENGINE_IDLE_GLOW)}) / ${glslFloat(1 - ENGINE_IDLE_GLOW)});
+  vec3 flame = mix(v_identity.rgb, ${glslVec3(SHIP_LIGHT.bellHot)}, clamp(lamps.b * 1.3, 0.0, 1.0) * bellHeat);
+  // Firelight is strong enough to show its own colour on any paint: teal glows amber, not green.
+  vec3 warmed = mix(base, vec3(dot(base, vec3(0.3, 0.5, 0.2))), 0.75);
+  color += flame * bells * (${glslFloat(SHIP_LIGHT.bellWash)} + ${glslFloat(SHIP_LIGHT.bellGain)} * warmed) * (0.3 + 0.7 * open);
   color += ${glslVec3(SHIP_LIGHT.muzzle)} * lamps.a * v_cargo.z * (${glslFloat(SHIP_LIGHT.muzzleWash)} + ${glslFloat(SHIP_LIGHT.muzzleGain)} * base);
-  // A blow or a rock bursting nearby lights the plating turned toward it.
-  color += burstLight(v_world, normalize(v_worldNormal), 0.0) * (base + 0.12);
+  // The world's fires, a furnace or a rock bursting, light the plating turned toward them.
+  color += burstLight(v_world, normalize(v_worldNormal + vec3(v_out * ${glslFloat(SHIP_LIGHT.burstLean)}, 0.0)), 0.0) * (base * ${glslFloat(SHIP_LIGHT.burstBase)} + ${glslFloat(SHIP_LIGHT.burstWash)});
   // A thin crew-colored rim on faces that turn away from the eye.
   color += v_identity.rgb * fresnel * 0.12 * v_rim * open;
-  color += v_look.y * v_look.y * vec3(1.0, 0.42, 0.1) * (1.4 + lambert);
+  // A blow flares the struck side alone, so the hull keeps its shading and its pilot's colour.
+  float blow = v_look.y * v_look.y;
+  if (blow > 0.0) {
+    float side = blowShare(v_out, v_struck, normalize(v_worldNormal).xy);
+    vec2 at = v_out - v_struck * 0.8;
+    color += blow * (${glslVec3(SHIP_LIGHT.blow)} * side * (${glslFloat(SHIP_LIGHT.blowWash)} + ${glslFloat(SHIP_LIGHT.blowGain)} * base)
+      + ${glslVec3(SHIP_LIGHT.blowSpot)} * ${glslFloat(SHIP_LIGHT.blowSpotGain)} * exp(-dot(at, at) * 9.0));
+  }
   // Tone-mapped before the samples resolve, so bright edges blend instead of stepping.
   color = vec3(tonemapShoulder(color.r), tonemapShoulder(color.g), tonemapShoulder(color.b));
   outColor = vec4(color * v_look.w, v_look.w);
@@ -9725,10 +10391,12 @@ void main() {
   for (int i = 1; i <= ${RIM_TAPS}; i++) {
     float reach = float(i) * ${glslFloat(1 / RIM_TAPS)};
     open += 1.0 - tile(v_uv + toward * reach).a;
-    far += 1.0 - tile(v_uv - toward * reach).a;
+    far += 1.0 - tile(v_uv - toward * reach * 0.6).a;
   }
   open *= ${glslFloat(1 / RIM_TAPS)};
-  far *= ${glslFloat(1 / RIM_TAPS)};
+  // The warm glint lives where the outline is furthest from the key and dies out along the flanks.
+  vec2 out2 = (v_uv / u_span - 0.5) * 2.0;
+  far *= ${glslFloat(1 / RIM_TAPS)} * smoothstep(0.1, 0.75, dot(out2, -normalize(toward)));
   vec3 c = h.rgb + (u_rim.rgb * open + ${glslVec3(SHIP_LIGHT.kicker)} * u_kicker * far) * h.a;
   c += texture(u_bloom, v_screen).rgb * u_bloomGain * 0.35 * h.a;
   c = screenFinish(c, v_screen, u_aspect);
@@ -9756,6 +10424,14 @@ void main() {
 		width: .055,
 		leastPixels: 2.5,
 		gain: .2
+	};
+	/**
+	* A hull this many canvas pixels across starts to show its lettering, rivets and panel lines, and
+	* from `full` shows them all; a smaller one keeps its big blocks of colour clean.
+	*/
+	var FINE_DETAIL = {
+		from: 110,
+		full: 250
 	};
 	/** How far a level hull's shadow falls from it, in hull radii, and how far a full bank slides it. */
 	var SHADOW = {
@@ -9804,6 +10480,9 @@ void main() {
 				"u_surface",
 				"u_lamps",
 				"u_detail",
+				"u_markBox",
+				"u_cabin",
+				"u_fine",
 				"u_bursts",
 				"u_burstCount"
 			]);
@@ -10011,6 +10690,14 @@ void main() {
 				gl.activeTexture(gl.TEXTURE3);
 				gl.bindTexture(gl.TEXTURE_2D, maps.detail);
 				gl.uniform4f(u.u_view, this.views[t], this.views[t + 1], this.views[t + 2], this.views[t + 3]);
+				const model = meshAt(frame.meshes[row * 28 + 4]);
+				const { kitId } = model.ship;
+				const [x0, y0, x1, y1] = PILOT_MARKS.box[kitId];
+				const [seatX, seatY, seatReach] = CABIN.seat[kitId];
+				const unit = model.sourceScale;
+				gl.uniform3f(u.u_cabin, seatX * unit, seatY * unit, seatReach * unit);
+				gl.uniform1f(u.u_fine, fineShare(this.sides[i]));
+				gl.uniform4f(u.u_markBox, x0 * unit, y0 * unit, x1 * unit, y1 * unit);
 				this.drawHull(frame, row);
 				gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.samplesFbo);
 				gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, this.tiles[i].fbo);
@@ -10154,6 +10841,10 @@ void main() {
 			};
 		}
 	};
+	/** 0..1 how much of the fine marking a hull `side` canvas pixels across has room to show. */
+	function fineShare(side) {
+		return Math.max(0, Math.min(1, (side - FINE_DETAIL.from) / (FINE_DETAIL.full - FINE_DETAIL.from)));
+	}
 	/** x, y, reach of up to `HERO_LAMPS` lights, zero where unused. */
 	function lampRows(lamps) {
 		if (lamps.length > 3) throw new Error(`A hull's maps hold 3 lights a kind, got ${lamps.length}`);
@@ -10164,6 +10855,23 @@ void main() {
 		return rows;
 	}
 	// ../base/src/rendering/gl/glSceneRenderer.ts
+	/**
+	* The WebGL2 world backend. It draws one `SceneFrame` per animation frame in at
+	* most 14 draw calls plus four per hero hull: the floor's surge field,
+	* contours, floor lines, two
+	* shadow passes, rocks, models, air lines, exhaust ribbons, particles, then bright
+	* pass, two blur passes and one composite; each hero adds its shadow, its light
+	* for the bloom, its tile and the quad that lays the tile over the finished world.
+	*
+	* Hero hulls (the crew's ships) are the objects the eye rests on, so they never
+	* inherit the governed scene scale: `HeroHulls` shades each one, supersampled and
+	* multisampled, in a tile of its own. In the scene pass a hero leaves only its
+	* soft floor shadow and its emissive light.
+	* The scene target starts transparent; the composite lays the baked contour
+	* floor (elevation tint, haze and star dust) under whatever the scene left uncovered, so
+	* the floor costs no draw call of its own. It never reads pixels back and never
+	* copies itself into another canvas.
+	*/
 	var VOID = hexToRgb("#000011");
 	/** Mip levels of the grain tile, down to one texel. */
 	var GRAIN_LEVELS = Math.log2(256) + 1;
@@ -10196,6 +10904,7 @@ void main() {
 		maxSamples;
 		line;
 		surge;
+		headlight;
 		mesh;
 		rock;
 		rockShadow;
@@ -10243,6 +10952,8 @@ void main() {
 		ribbonBuffer;
 		surgeArray;
 		surgeBuffer;
+		headlightArray;
+		headlightBuffer;
 		particleArray;
 		particleBuffer;
 		particleCapacity;
@@ -10305,6 +11016,7 @@ void main() {
 				"u_surgeStep"
 			]);
 			this.surge = this.link(SURGE_VERTEX, SURGE_FRAGMENT, ["u_view"]);
+			this.headlight = this.link(HEADLIGHT_VERTEX, HEADLIGHT_FRAGMENT, ["u_view"]);
 			this.mesh = this.link(MESH_VERTEX, MESH_FRAGMENT, [
 				"u_view",
 				"u_atlas",
@@ -10336,7 +11048,7 @@ void main() {
 				"u_sceneRect"
 			]);
 			this.blur = this.link(FULLSCREEN_VERTEX, BLUR_FRAGMENT, ["u_source", "u_direction"]);
-			this.composite = this.link(FULLSCREEN_VERTEX, COMPOSITE_FRAGMENT, [
+			this.composite = this.link(COMPOSITE_VERTEX, COMPOSITE_FRAGMENT, [
 				"u_scene",
 				"u_bloom",
 				"u_floor",
@@ -10419,18 +11131,26 @@ void main() {
 			this.nearest();
 			this.ribbonBuffer = owner.buffer();
 			gl.bindBuffer(gl.ARRAY_BUFFER, this.ribbonBuffer);
-			gl.bufferData(gl.ARRAY_BUFFER, capacity.ribbonSegments * 6 * 8 * 4, gl.DYNAMIC_DRAW);
+			gl.bufferData(gl.ARRAY_BUFFER, capacity.ribbonSegments * 6 * 10 * 4, gl.DYNAMIC_DRAW);
 			this.ribbonArray = owner.vertexArray();
 			gl.bindVertexArray(this.ribbonArray);
-			for (let i = 0; i < 2; i++) {
+			for (const [i, size] of [
+				4,
+				4,
+				2
+			].entries()) {
 				gl.enableVertexAttribArray(i);
-				gl.vertexAttribPointer(i, 4, gl.FLOAT, false, 32, i * 16);
+				gl.vertexAttribPointer(i, size, gl.FLOAT, false, 40, i * 16);
 			}
 			gl.bindVertexArray(null);
 			this.surgeBuffer = owner.buffer();
 			gl.bindBuffer(gl.ARRAY_BUFFER, this.surgeBuffer);
 			gl.bufferData(gl.ARRAY_BUFFER, capacity.surges * 8 * 4, gl.DYNAMIC_DRAW);
 			this.surgeArray = this.instanceArray(this.surgeBuffer, 8, 2, 0, null);
+			this.headlightBuffer = owner.buffer();
+			gl.bindBuffer(gl.ARRAY_BUFFER, this.headlightBuffer);
+			gl.bufferData(gl.ARRAY_BUFFER, HEADLIGHT.capacity * 12 * 4, gl.DYNAMIC_DRAW);
+			this.headlightArray = this.instanceArray(this.headlightBuffer, 12, 3, 0, null);
 			this.particleCapacity = capacity.particles;
 			this.particleBuffer = owner.buffer();
 			gl.bindBuffer(gl.ARRAY_BUFFER, this.particleBuffer);
@@ -10620,6 +11340,7 @@ void main() {
 			this.upload(frame);
 			const least = this.warming ? 1 : 0;
 			const floorLineCount = Math.max(least, frame.floorLineCount);
+			const headlightCount = Math.max(least, frame.headlightCount);
 			const rockCount = Math.max(least, frame.rockCount);
 			const meshCount = Math.max(least, frame.meshCount);
 			const lineCount = Math.max(least, frame.lineCount);
@@ -10666,6 +11387,15 @@ void main() {
 				gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 10, this.contourCount);
 				gl.blendEquation(gl.FUNC_ADD);
 				stats.drawCalls += 1;
+			}
+			if (headlightCount > 0) {
+				gl.useProgram(this.headlight.program);
+				const hu = this.headlight.uniforms;
+				gl.uniform4f(hu.u_view, view.centerX, view.centerY, viewX, viewY);
+				gl.bindVertexArray(this.headlightArray);
+				gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, headlightCount);
+				stats.drawCalls += 1;
+				gl.useProgram(this.line.program);
 			}
 			gl.uniform3f(lu.u_focusLine, 0, 0, 0);
 			gl.uniform1f(lu.u_floorLit, 0);
@@ -10756,10 +11486,12 @@ void main() {
 			gl.depthMask(true);
 			gl.disable(gl.DEPTH_TEST);
 			gl.disable(gl.BLEND);
+			gl.invalidateFramebuffer(gl.FRAMEBUFFER, [gl.DEPTH_ATTACHMENT]);
 			if (targets.msaaFbo) {
 				gl.bindFramebuffer(gl.READ_FRAMEBUFFER, targets.msaaFbo);
 				gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, targets.sceneFbo);
 				gl.blitFramebuffer(0, 0, sceneWidth, sceneHeight, 0, 0, sceneWidth, sceneHeight, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+				gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER, [gl.COLOR_ATTACHMENT0]);
 			}
 			gl.bindVertexArray(this.emptyArray);
 			gl.activeTexture(gl.TEXTURE0);
@@ -10816,7 +11548,8 @@ void main() {
 			gl.uniform1i(cu.u_grain, 3);
 			this.bindSurge(targets, view, cu.u_surge, cu.u_surgeStep);
 			this.setLights(cu.u_lights, cu.u_lightCount, frame);
-			gl.drawArrays(gl.TRIANGLES, 0, 3);
+			const tiles = COMPOSITE_TILES.across * COMPOSITE_TILES.down;
+			gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, tiles);
 			stats.drawCalls += 1;
 			stats.drawCalls += this.heroes.drawQuads(frame, targets.bloomA, BLOOM_GAIN);
 			gl.bindVertexArray(null);
@@ -10913,7 +11646,7 @@ void main() {
 				stats.uploadedBytes += (frame.floorLineCount + frame.lineCount) * 12 * 4;
 			}
 			if (frame.ribbonSegmentCount > 0) {
-				const floats = frame.ribbonSegmentCount * 6 * 8;
+				const floats = frame.ribbonSegmentCount * 6 * 10;
 				gl.bindBuffer(gl.ARRAY_BUFFER, this.ribbonBuffer);
 				gl.bufferSubData(gl.ARRAY_BUFFER, 0, frame.ribbons, 0, floats);
 				stats.uploadedBytes += floats * 4;
@@ -10922,6 +11655,12 @@ void main() {
 				gl.bindBuffer(gl.ARRAY_BUFFER, this.surgeBuffer);
 				gl.bufferSubData(gl.ARRAY_BUFFER, 0, frame.surges, 0, frame.surgeCount * 8);
 				stats.uploadedBytes += frame.surgeCount * 8 * 4;
+			}
+			if (frame.headlightCount > 0) {
+				const floats = frame.headlightCount * 12;
+				gl.bindBuffer(gl.ARRAY_BUFFER, this.headlightBuffer);
+				gl.bufferSubData(gl.ARRAY_BUFFER, 0, frame.headlights, 0, floats);
+				stats.uploadedBytes += floats * 4;
 			}
 			const dirty = frame.particles.takeDirty(this.dirty);
 			if (dirty.to > dirty.from) {
@@ -10961,7 +11700,7 @@ void main() {
 					data[o + 7] = ink.color[1];
 					data[o + 8] = ink.color[2];
 					data[o + 9] = ink.alpha;
-					data[o + 10] = segment.along ?? 0;
+					data[o + 10] = segment.along;
 					data[o + 11] = contourRowKey(layer.index, segment.rail);
 					o += 12;
 				}
@@ -11092,20 +11831,53 @@ void main() {
 		if (ship.knockbackVelocityLimit > baseline) return 0;
 		return Math.max(0, Math.min(1, (Math.hypot(ship.velocity.x, ship.velocity.y) / baseline - 1) / TERRAIN.CONTOUR_SPEED_BONUS));
 	}
+	LASER.HIT_RADIUS * 1.6, LASER.HIT_RADIUS * 2.3;
+	/** A lance's color deepens by this power, so its additive light stays the pilot's hue. */
+	var LANCE_TINT = 1.8;
+	/** Segments a lance is built of, and the share of its length that rounds off its head. */
+	var LANCE = {
+		segments: 9,
+		nose: .16
+	};
+	hexToRgb("#FFFBEF"), LASER.HIT_RADIUS * .34;
+	var fore = ribbonKnot();
+	var aft = ribbonKnot();
+	/**
+	* A blade of light with its rounded head at (x, y) and its tail trailing `length` behind it,
+	* against the unit direction (dx, dy): `heat` (0..1) sets how much of its middle burns white.
+	*/
+	function pushLance(frame, x, y, dx, dy, length, halfWidth, heat, alpha, color) {
+		for (let i = 0; i <= LANCE.segments; i++) {
+			const t = (i / LANCE.segments) ** 1.7;
+			const left = 1 - t;
+			[fore, aft] = [aft, fore];
+			aft.x = x - dx * length * t;
+			aft.y = y - dy * length * t;
+			aft.nx = -dy;
+			aft.ny = dx;
+			aft.halfWidth = halfWidth * Math.sqrt(Math.min(1, t / LANCE.nose)) * left ** .9;
+			aft.heat = heat * left ** 1.4;
+			aft.r = color[0] ** LANCE_TINT;
+			aft.g = color[1] ** LANCE_TINT;
+			aft.b = color[2] ** LANCE_TINT;
+			aft.alpha = alpha * left ** .7;
+			if (i > 0) pushRibbonSegment(frame, fore, aft);
+		}
+	}
 	// ../base/src/rendering/scene/shipScene.ts
 	/**
 	* Crew hulls in the lit scene: each Scout and Hauler as its hero model, banked
 	* into the turn with its lighting following the roll, a crew-colored rim and
 	* underglow, engine bells that flare with thrust, a muzzle flare and recoil
-	* nudge when it fires, exhaust ribbons in the pilot's callsign colour, and the lit deploy
-	* assembly.
+	* kick when it fires, exhaust ribbons in the pilot's callsign colour, and the lit deploy
+	* assembly. The Hauler does all of it heavier and slower than the Scout (`KIT_WEIGHT`).
 	*
 	* Exhaust is a continuous ribbon per nozzle. Every frame the nozzle's drawn
 	* world position is sampled and given the exhaust velocity it leaves the bell
 	* with (straight back from the heading at that moment, plus a share of the
 	* ship's own drift); each sample then coasts and slows in closed form. The
 	* ribbon joins the samples, newest first, so it starts on the bell, bends
-	* where the hull turned and tapers as it fades over 200-500 ms.
+	* where the hull turned, and billows out and thins as it fades over 200-500 ms.
 	*
 	* Banking, engine level, recoil and the flare are presentation only: they read
 	* the ship's heading, motion and shots but never change them, so steering stays
@@ -11125,20 +11897,28 @@ void main() {
 	var SHIP_BANK = {
 		/** Deepest roll: 25 degrees, the art canon's limit. */
 		maxRadians: 25 * Math.PI / 180,
-		/** Turn rate (radians per second) that reaches the deepest roll: 45% of a full-rate turn. */
-		fullTurnRate: SHIP.TURN_SPEED * Math.PI / 180 * .45,
+		/**
+		* Turn rate (radians per second) that reaches three quarters of the deepest roll. The roll
+		* climbs fast and levels off (tanh), so a wide cruising turn leans about ten degrees and only
+		* a hard one lies right over: a full-rate turn is 540 degrees a second, most turns a tenth of it.
+		*/
+		leanTurnRate: 95 * Math.PI / 180,
+		/** Steering comes in steps (a pointer event, a snapshot): the turn rate is averaged over this. */
+		steadyMs: 45,
 		/** Time constant of the roll easing toward its target. */
-		responseMs: 70
+		responseMs: 55,
+		/** Slower time constant of the roll easing back to level once the turn lets go. */
+		settleMs: 130
 	};
 	/**
-	* Crew identity in light: a thin rim in the crew colour on the lit side of the
+	* Crew identity in light: a soft rim in the crew colour on the lit side of the
 	* outline, and a faint pool on the floor. The local hull carries the brightest
-	* of both. Neither may outshine the plating: the hull is read by its model.
+	* of both, so it wins where the crew overlaps. Neither may outshine the plating: the hull is read by its model.
 	*/
 	var CREW_LIGHT = {
 		local: {
-			rim: 2.4,
-			underglow: .5
+			rim: 3,
+			underglow: .62
 		},
 		teammate: {
 			rim: 1.9,
@@ -11151,74 +11931,148 @@ void main() {
 	};
 	/** Radius of the crew-coloured pool of light on the floor under a hull, per hull radius. */
 	var UNDERGLOW_PER_RADIUS = 1.05;
+	/** What a blow does to the hull itself, and what a failing hull gives off. */
+	var HULL_HIT = {
+		/** Time constant of the flash over the plating. */
+		flashMs: 90,
+		/** The lost share of the hull that throws the most sparks and the brightest light. */
+		heavy: .3,
+		sparks: 22,
+		sparkSpeed: 5.5,
+		/** The burst's light on everything near it, from this far out on the struck side: reach and place per hull radius, strength. */
+		lightReach: 4,
+		lightOut: 1.25,
+		light: .8,
+		/** Below this share of its hull a ship trails smoke and spits sparks, more the worse it is. */
+		smokeBelow: .5,
+		smokePerSecond: 16
+	};
+	var HIT_SPARK = [
+		1,
+		.66,
+		.3
+	];
+	var HULL_SMOKE = [
+		.1,
+		.1,
+		.13
+	];
 	/** Exhaust ribbons. */
 	var ENGINE_TRAIL = {
-		/** Sample life at idle-low and at full thrust, seconds. */
-		minLife: .22,
-		maxLife: .4,
-		/** Sample life at full thrust while riding a contour at full bonus speed. */
-		boostLife: .5,
-		/** Exhaust speed off the bell at full thrust, world units per second per hull radius. */
-		exhaustPerRadius: 4,
-		/** Share of the ship's own drift the exhaust keeps, so the plume trails off behind it. */
-		carry: .6,
+		/** Sample life at idle and at full thrust, seconds. */
+		minLife: .2,
+		maxLife: .5,
+		/** How much faster the gas leaves the bell while riding a contour at full bonus speed. */
+		boostSpeed: .3,
+		/**
+		* Share of the ship's own drift the exhaust keeps. Little: the gas lies where it was blown, so
+		* the plume draws out behind a cruising ship and a turn leaves its arc in the world.
+		*/
+		carry: .15,
 		/** Air drag on a sample, per second: the plume slows and spreads into a tail. */
 		drag: 2.6,
 		/** Brightness of the ribbon at the bell at full thrust. */
 		alpha: 1,
 		/** Share of that left while the hull rides a rail: the streamlines own the ride, not the plume. */
-		lockedShare: .45,
-		/** The colour of the flame's sheath at the bell, before it cools to the pilot's own. */
+		lockedShare: .75,
+		/** The heat at the lip of the bell; within `lip` of the core's length it is the pilot's colour. */
 		sheath: [
 			1,
 			.42,
 			.1
 		],
-		/** How far past the core the sheath takes to cool to the pilot's colour. */
-		sheathStretch: 1.4,
+		lip: .34,
 		/** How steeply a sample's light falls over its life: the plume is hot at the bell, a wisp at the tail. */
-		fadePower: 1.55,
+		fadePower: 1.5,
+		/** How much wider than the bell the gas has spread by the end of its life. */
+		spread: .95,
+		/**
+		* Both free ends of a ribbon close to a point over this many hull radii, or this share of a
+		* ribbon still shorter than that: a flame just lit is a short tongue, never a cut-off bar.
+		*/
+		taper: 1.5,
+		taperShare: .7,
+		/** Billows in the gas along one hull radius of exhaust, and how early in its life it breaks up. */
+		billows: 3.4,
+		churnFrom: .06,
+		churnBy: .5,
+		/**
+		* The jet leaves along the heading averaged over this, but never further than `steadyLag`
+		* radians from the true one: small corrections at the stick leave a straight wake and a real
+		* turn still curls it.
+		*/
+		steadyMs: 320,
+		steadyLag: .22,
+		/**
+		* Gas spreads into its neighbours as it ages, so the sway a weaving hull lays into its wake dies
+		* out down the tail: by `diffuseBy` of its life each knot is the mean of the knots this many
+		* either side of it. The root never leaves the bell.
+		*/
+		diffuse: 12,
+		diffuseBy: .4,
 		/**
 		* The white-hot core cools to the crew colour over this share of a sample's life, or this many
 		* hull radii from the bell, whichever comes first: a fast ship's flame never outgrows its hull.
 		*/
-		coolShare: .3,
-		flameReach: 1.7,
-		/** Standing shock diamonds in the hot core: how many fit in it, and how deep they cut. */
-		shocks: 2.5,
-		shockDepth: .4,
+		coolShare: .42,
+		flameReach: 2.3,
+		/** How deep the standing shock diamonds cut into the hot core. */
+		shockDepth: .78,
+		/** How far the flame pinches in and dims between two diamonds. */
+		shockPinch: .34,
 		/**
-		* The crew colour is deepened by this power so the additive plume stays
-		* saturated: teal stays green-teal and sky blue stays blue, so a wingman's
-		* exhaust alone tells the crews apart.
+		* The crew colour loses this much of the grey in it and is deepened by this power, so light
+		* piled on light stays the pilot's hue: a wingman's exhaust alone tells the crews apart.
 		*/
-		tintPower: 2.1,
+		tintGrey: .72,
+		tintPower: 1.5,
 		/** Each new sample's width varies by up to this share, smoothed, so the plume flickers and churns. */
-		flicker: .7,
+		flicker: .36,
 		/**
-		* How fast (radians per second along the tail) and how far the cooling tail snakes, per half
-		* width, and the quicker beat over it that frays a fast ship's long tail out of a straight beam.
+		* How fast (radians per second along the tail) and how far the last of the tail wavers, per half
+		* width: a breath of turbulence. A ship flying straight leaves a straight jet; only turns curl it.
 		*/
-		wobbleRate: 23,
-		wobble: 1.15,
-		/** How far the tail also sways per unit of its length, so a long one still curls. */
-		sway: .05,
-		frayBeat: 2.7,
-		fray: .22,
+		wobbleRate: 17,
 		/** Passes that round off the path between samples, so a snapped heading bends the tail, never kinks it. */
-		smoothing: 9,
+		smoothing: 44,
+		/**
+		* The ribbon is no wider than this share of the radius it bends at, measured over `bendReach`
+		* knots each way (but never thinner than `bendFloor` of itself), so a whipped-round tail draws
+		* in through the bend instead of folding over itself.
+		*/
+		bendShare: .9,
+		bendFloor: .55,
+		bendReach: 3,
 		/** A hard turn shortens the tail by up to this share, so a pivot leaves a thin hook, not a ring. */
-		turnShorten: .45,
+		turnShorten: .25,
 		/** Embers thrown out of each bell per second at full thrust, and how many times that in a full bank. */
-		embersPerSecond: 11,
-		emberTurnBoost: 1.6,
+		embersPerSecond: 8,
+		emberTurnBoost: .8,
 		/** Engine level a spool-up must cross to throw an ignition puff from the bells. */
 		ignitePuffAt: .35,
+		/** That relight also kicks the flame: how much wider and longer it burns at first, and how fast it settles. */
+		kick: 1.1,
+		kickMs: 170,
+		/** An idling engine still burns this low, in the pilot's own colour: a ship at rest is never dead. */
+		idle: .14,
+		/** The bells soak up heat as fast as this and give it back slower: orange for about half a second. */
+		soakMs: 90,
+		coolMs: 230,
 		/** Radius of the glow round each bell at full thrust, per hull radius. */
-		haloPerRadius: .24,
+		haloPerRadius: .3,
+		/** How far the light the fire throws on the plating and the floor jumps about, up and down. */
+		lightFlicker: .4,
+		/**
+		* The fire's own pool on the floor behind the bells: its place, reach per hull radius, strength
+		* at full thrust, and how far the pilot's colour in it is warmed toward the bell's heat.
+		*/
+		floorBehind: 1.45,
+		floorReach: 2.7,
+		floorLight: .7,
+		floorWarmth: .3,
 		/** Engine level easing: spooling up is quick, winding down lingers. */
 		riseMs: 70,
-		fallMs: 120,
+		fallMs: 110,
 		/** Samples kept per nozzle. */
 		maxSamples: 128,
 		/**
@@ -11232,45 +12086,72 @@ void main() {
 		/** Knots closer than this many world units to the previous one are merged. */
 		minKnotSpacing: .6
 	};
-	/** Plume half width at each bell, per hull radius, in the order of `shipBells`. */
-	var NOZZLE_BORE = {
-		scout: [
-			.165,
-			.12,
-			.12
-		],
-		hauler: [.14, .14]
+	var KIT_WEIGHT = {
+		scout: {
+			bore: [
+				.165,
+				.12,
+				.12
+			],
+			exhaust: 6.4,
+			shocks: 4,
+			wobble: .15,
+			recoil: .24,
+			recoilMs: 65,
+			focus: 1.16,
+			flash: .72,
+			tongue: .13
+		},
+		hauler: {
+			bore: [.25, .25],
+			exhaust: 4.7,
+			shocks: 3,
+			wobble: .5,
+			recoil: .2,
+			recoilMs: 115,
+			focus: 1.12,
+			flash: .62,
+			tongue: .12
+		}
 	};
 	/** Height of the bells above the floor, in outline units, so a banked hull's plume stays on them. */
 	var BELL_HEIGHT = .12;
 	/**
-	* A shot's flare blooms this far ahead of the muzzle, in outline units, so the flash sits
-	* in open air over the nose (hero hulls draw over every effect) while its light still
-	* washes the hull.
+	* Firing. Every barrel's fire runs in to one point just ahead of the nose, where the shot is
+	* born: the flash blooms there and the bolt leaves from it, so barrels, flash and bolt are one
+	* line. Hero hulls draw over every effect, so the fire shows in the open air ahead of the hull.
 	*/
-	var FLARE_AHEAD = .07;
-	/** Firing: a 40-80 ms muzzle flare that lights the nose, and a short recoil nudge. */
 	var MUZZLE = {
-		flareLife: .07,
-		flarePerRadius: .34,
-		/** The tongue of flame off each barrel at the shot, per hull radius: its length and half width. */
-		tongueLength: .95,
-		tongueWidth: .12,
-		/** Rearward nudge of the drawn hull at the shot, per hull radius. */
-		recoilPerRadius: .12,
-		recoilMs: 60,
+		flareLife: .09,
+		tongueHeat: .85,
+		/** The blade of fire thrown on ahead of the flash, and the two across it, per hull radius. */
+		blade: 1.9,
+		cross: .85,
+		bladeWidth: .2,
 		/** Time constant of the nose light and rim boost after a shot. */
-		lightMs: 70,
+		lightMs: 80,
 		/** A shot further than this many hull radii from its ship is not a fresh one. */
 		freshRadii: 3,
 		/** The flash on the floor under the nose: its reach per hull radius and its strength. */
-		floorReach: 3.4,
-		floorLight: .9
+		floorReach: 3.8,
+		floorLight: .85
 	};
 	var MUZZLE_FLASH = [
 		1,
 		.95,
 		.82
+	];
+	/** The burning powder round the white heart of a flash: the same amber as the bells' heat. */
+	var MUZZLE_FIRE = [
+		1,
+		.5,
+		.14
+	];
+	/** What a flash throws on the floor. */
+	var MUZZLE_GLOW = [
+		1,
+		.7,
+		.4
 	];
 	/** The engine light of a hull riding a contour at full bonus speed: the contour-speed violet. */
 	var CONTOUR_BOOST_LIGHT = hexToRgb("#B37BFF");
@@ -11319,9 +12200,7 @@ void main() {
 	var MAX_TURN_STEP = 1;
 	/** Speed (world units per frame) that counts as full cruise for a teammate's engines. */
 	var CRUISE_SPEED = SHIP.MAX_VELOCITY * .45;
-	/** Engine level below which no exhaust leaves the bell. */
-	var IDLE_LEVEL = .03;
-	/** Floats per exhaust sample: x0, y0, vx, vy, t0, life, half width, alpha, starts-a-ribbon, weave phase. */
+	/** Floats per exhaust sample: x0, y0, vx, vy, t0, life, half width, alpha, starts-a-ribbon, billow place. */
 	var SAMPLE = 10;
 	/**
 	* How much of `velocity * span` a Hermite tangent may take: all of it, unless that would reach
@@ -11348,7 +12227,8 @@ void main() {
 	function wrapAngle(angle) {
 		return Math.atan2(Math.sin(angle), Math.cos(angle));
 	}
-	function createTrail() {
+	/** `nozzle` starts each bell's gas at its own billow, so parallel plumes never break up in step. */
+	function createTrail(nozzle) {
 		return {
 			samples: new Float64Array(ENGINE_TRAIL.maxSamples * SAMPLE),
 			head: 0,
@@ -11356,36 +12236,34 @@ void main() {
 			lastX: NaN,
 			lastY: NaN,
 			idle: true,
-			flicker: 1
+			flicker: 1,
+			billow: nozzle * 7.3
 		};
 	}
 	/**
-	* Width of a sample along its life: a flame as wide as the bell that necks down
-	* over the hot core, then a tail that spreads as it cools and closes to nothing.
+	* Width of a sample along its life: a flame as wide as the bell that necks down over the hot
+	* core, then gas that spreads as it cools. The ribbon's ends are closed by `endTaper`.
 	*/
-	function plumeShape(progress, cooled) {
+	function plumeShape(progress, cooled, shocks) {
 		const flame = Math.max(0, 1 - cooled);
-		return .44 * (1 + .95 * progress) * (1 - progress) ** .45 + .72 * flame ** 1.4;
+		const tongue = Math.min(1, .5 + .5 * Math.sqrt(cooled / .16));
+		const pinch = 1 - ENGINE_TRAIL.shockPinch * shockAt(cooled, shocks) * flame;
+		return (.6 + .7 * flame ** 1.3 + ENGINE_TRAIL.spread * progress ** 1.2) * tongue * pinch;
+	}
+	/** 0..1 how far a ribbon has opened `reach` world units from one of its free ends. */
+	function endTaper(reach, length, hullRadius) {
+		const over = Math.min(ENGINE_TRAIL.taper * hullRadius, ENGINE_TRAIL.taperShare * length);
+		const t = over > 0 ? Math.min(1, reach / over) : 1;
+		return t * (2 - t);
+	}
+	/** 0..1 how deep between two shock diamonds the flame is, `cooled` of the way down its core. */
+	function shockAt(cooled, shocks) {
+		return .5 - .5 * Math.cos(cooled * shocks * 2 * Math.PI);
 	}
 	/** Heat of the core along its life: white at the bell, with standing shock diamonds as it cools. */
-	function plumeHeat(cooled) {
+	function plumeHeat(cooled, shocks) {
 		if (cooled >= 1) return 0;
-		const shock = .5 - .5 * Math.cos(cooled * ENGINE_TRAIL.shocks * 2 * Math.PI);
-		return (1 - cooled) * (1 - ENGINE_TRAIL.shockDepth * shock);
-	}
-	function emptyKnot() {
-		return {
-			x: 0,
-			y: 0,
-			nx: 0,
-			ny: 0,
-			halfWidth: 0,
-			heat: 0,
-			r: 0,
-			g: 0,
-			b: 0,
-			alpha: 0
-		};
+		return (1 - cooled) ** .9 * (1 - ENGINE_TRAIL.shockDepth * shockAt(cooled, shocks));
 	}
 	/** Per-ship presentation memory and the emitters for hulls, engines and trails. */
 	var ShipScene = class {
@@ -11407,13 +12285,20 @@ void main() {
 			0,
 			0
 		];
+		glow = [
+			0,
+			0,
+			0
+		];
 		knotX = new Float64Array(ENGINE_TRAIL.maxSamples);
 		knotY = new Float64Array(ENGINE_TRAIL.maxSamples);
 		knotSample = new Int32Array(ENGINE_TRAIL.maxSamples);
 		knotProgress = new Float64Array(ENGINE_TRAIL.maxSamples);
 		knotCooled = new Float64Array(ENGINE_TRAIL.maxSamples);
-		knotA = emptyKnot();
-		knotB = emptyKnot();
+		knotReach = new Float64Array(ENGINE_TRAIL.maxSamples);
+		knotSums = new Float64Array(ENGINE_TRAIL.maxSamples + 1);
+		knotA = ribbonKnot();
+		knotB = ribbonKnot();
 		pool = {
 			color: [
 				0,
@@ -11439,9 +12324,10 @@ void main() {
 		/**
 		* Emit one live hull: its banked model, underglow, engine glow, exhaust and
 		* muzzle flare. `still` is asked only while the hull is deploying (it reads the
-		* motion preferences).
+		* motion preferences), `blowFrom` only when it lost health: the canvas bearing toward what
+		* hit it, NaN when nothing is there.
 		*/
-		emitHull(frame, input, dtMs, nowMs, still) {
+		emitHull(frame, input, dtMs, nowMs, still, blowFrom) {
 			const { ship, crew, color } = input;
 			const isLocal = crew === "local";
 			const pose = this.pose(input.id, ship);
@@ -11449,16 +12335,21 @@ void main() {
 			const step = wrapAngle(ship.angle - pose.angle);
 			pose.angle = ship.angle;
 			const turnRate = dt > 0 && Math.abs(step) < MAX_TURN_STEP ? step / (dt / 1e3) : 0;
-			const bankGoal = Math.max(-1, Math.min(1, turnRate / SHIP_BANK.fullTurnRate)) * SHIP_BANK.maxRadians;
-			pose.bank = easeToward(pose.bank, bankGoal, dt, SHIP_BANK.responseMs);
+			pose.turnRate = easeToward(pose.turnRate, turnRate, dt, SHIP_BANK.steadyMs);
+			const bankGoal = Math.tanh(pose.turnRate / SHIP_BANK.leanTurnRate) * SHIP_BANK.maxRadians;
+			const settling = Math.abs(bankGoal) < Math.abs(pose.bank) && bankGoal * pose.bank >= 0;
+			pose.bank = easeToward(pose.bank, bankGoal, dt, settling ? SHIP_BANK.settleMs : SHIP_BANK.responseMs);
 			const speed = Math.hypot(ship.velocity.x, ship.velocity.y);
 			const engineGoal = isLocal ? ship.thrusting ? 1 : 0 : Math.max(0, Math.min(1, (speed - SHIP.MAX_VELOCITY * .08) / CRUISE_SPEED));
 			pose.engine = easeToward(pose.engine, engineGoal, dt, engineGoal > pose.engine ? ENGINE_TRAIL.riseMs : ENGINE_TRAIL.fallMs);
+			pose.heat = easeToward(pose.heat, pose.engine, dt, pose.engine > pose.heat ? ENGINE_TRAIL.soakMs : ENGINE_TRAIL.coolMs);
 			const look = CREW_LOOK[crew];
 			const light = CREW_LIGHT[crew];
 			const utility = ship.kitId === "hauler" ? haulerUtilityOf(ship) : null;
 			const mesh = shipMesh(ship.kitId, utility, ship.loadout);
-			const flash = ship.impactFlashFrames > 0 ? ship.impactFlashFrames / SHIP.IMPACT_FLASH_FRAMES : 0;
+			const lost = ship.maxHealth > 0 ? 1 - Math.max(0, ship.health) / ship.maxHealth : 0;
+			this.takeHit(frame, pose, ship, dt, blowFrom);
+			const flash = Math.max(ship.impactFlashFrames > 0 ? ship.impactFlashFrames / SHIP.IMPACT_FLASH_FRAMES : 0, pose.hurt);
 			const assembly = (nowMs - ship.hullAssemblyStartedAt) / HULL_ASSEMBLY.durationMs;
 			let spread = 0;
 			let ignition = 1;
@@ -11476,10 +12367,11 @@ void main() {
 			}
 			const forwardX = Math.cos(ship.angle);
 			const forwardY = -Math.sin(ship.angle);
+			const weight = KIT_WEIGHT[ship.kitId];
 			const fired = this.noteShots(pose, ship);
-			pose.recoil = fired ? 1 : pose.recoil * Math.exp(-dt / MUZZLE.recoilMs);
+			pose.recoil = fired ? 1 : pose.recoil * Math.exp(-dt / weight.recoilMs);
 			pose.muzzle = fired ? 1 : pose.muzzle * Math.exp(-dt / MUZZLE.lightMs);
-			const nudge = pose.recoil * MUZZLE.recoilPerRadius * ship.r;
+			const nudge = pose.recoil * weight.recoil * ship.r;
 			const drawX = ship.position.x - forwardX * nudge;
 			const drawY = ship.position.y - forwardY * nudge;
 			const pool = this.pool;
@@ -11489,8 +12381,21 @@ void main() {
 			pool.glow = ship.r * UNDERGLOW_PER_RADIUS;
 			pool.alpha = light.underglow * (.75 + .25 * pose.engine) * ignition;
 			if (pool.alpha > 0) pushLine(frame, "floor", drawX, drawY, drawX, drawY, pool);
+			pose.blaze += (this.random() - pose.blaze) * (1 - Math.exp(-dt / 28));
+			const blaze = 1 + ENGINE_TRAIL.lightFlicker * (pose.blaze - .5);
+			const fire = Math.max(ENGINE_TRAIL.idle, pose.engine) * ignition;
+			if (fire > 0) {
+				const behind = ENGINE_TRAIL.floorBehind * ship.r;
+				const glow = this.glow;
+				for (const c of CHANNELS) glow[c] = color[c] + (ENGINE_TRAIL.sheath[c] - color[c]) * ENGINE_TRAIL.floorWarmth * pose.heat;
+				pushFloorLight(frame, drawX - forwardX * behind, drawY - forwardY * behind, {
+					color: glow,
+					reach: ENGINE_TRAIL.floorReach * ship.r,
+					intensity: ENGINE_TRAIL.floorLight * fire * blaze * (1 + pose.kick)
+				});
+			}
 			if (pose.muzzle > .05 && ignition > 0) pushFloorLight(frame, drawX + forwardX * ship.r, drawY + forwardY * ship.r, {
-				color: MUZZLE_FLASH,
+				color: MUZZLE_GLOW,
 				reach: MUZZLE.floorReach * ship.r,
 				intensity: MUZZLE.floorLight * pose.muzzle * pose.muzzle
 			});
@@ -11499,23 +12404,25 @@ void main() {
 				gloss: look.gloss,
 				albedo: look.albedo,
 				flash,
-				glow: (.3 + .7 * pose.engine) * ignition,
+				struck: pose.struck,
+				glow: (ENGINE_IDLE_GLOW + (1 - ENGINE_IDLE_GLOW) * pose.heat) * ignition,
 				bank: pose.bank,
 				lift: .5,
 				depthBias: isLocal ? 30 : 0,
 				spread,
 				rim: light.rim * Math.max(.25, ignition),
 				hero: true,
-				accent: color,
-				engine: (.06 + .94 * pose.engine) * ignition,
+				mark: input.mark,
+				engine: Math.max(fire, .4 * pose.heat * ignition) * blaze,
 				muzzle: pose.muzzle * ignition,
+				damage: lost,
 				cargo: input.cargo ?? 0,
 				cargoLamp: cargoLamp(input.cargo ?? 0, nowMs) * ignition
 			});
 			const scale = ship.r / bankedReach(mesh, pose.bank);
 			if (ignition > 0) {
 				this.muzzleTongues(frame, ship, mesh, pose, drawX, drawY, scale, color);
-				if (fired) this.muzzleFlare(frame, ship, mesh, pose.bank, drawX, drawY, scale);
+				if (fired) this.muzzleFlare(frame, ship, mesh, pose.bank, drawX, drawY, scale, color);
 			}
 			this.exhaust(frame, ship, pose, mesh, color, dt, ignition, drawX, drawY, scale);
 		}
@@ -11527,6 +12434,9 @@ void main() {
 				pose = {
 					kitId: ship.kitId,
 					angle: ship.angle,
+					turnRate: 0,
+					jetLag: 0,
+					blaze: .5,
 					bank: 0,
 					lastX: NaN,
 					lastY: NaN,
@@ -11537,9 +12447,14 @@ void main() {
 					lastVy: 0,
 					engine: 0,
 					lastLevel: 0,
+					kick: 0,
+					heat: 0,
+					health: ship.health,
+					hurt: 0,
+					struck: 0,
 					recoil: 0,
 					muzzle: 0,
-					trails: NOZZLE_BORE[ship.kitId].map(createTrail),
+					trails: KIT_WEIGHT[ship.kitId].bore.map((_, nozzle) => createTrail(nozzle)),
 					shots,
 					seen: true,
 					assembled: false
@@ -11548,6 +12463,67 @@ void main() {
 			}
 			pose.seen = true;
 			return pose;
+		}
+		/** A blow shows on the hull: sparks and light thrown off it; a failing hull trails smoke. */
+		takeHit(frame, pose, ship, dtMs, blowFrom) {
+			const blow = ship.maxHealth > 0 ? (pose.health - ship.health) / ship.maxHealth : 0;
+			pose.health = ship.health;
+			pose.hurt *= Math.exp(-dtMs / HULL_HIT.flashMs);
+			const { x, y } = ship.position;
+			const carryX = ship.velocity.x * GAME.FPS;
+			const carryY = ship.velocity.y * GAME.FPS;
+			if (blow > 0) {
+				const force = Math.min(1, blow / HULL_HIT.heavy);
+				pose.hurt = Math.max(pose.hurt, .55 + .45 * force);
+				const bearing = blowFrom(ship);
+				pose.struck = Number.isNaN(bearing) ? -ship.angle : bearing;
+				const sparks = Math.round(HULL_HIT.sparks * (.35 + .65 * force));
+				for (let i = 0; i < sparks; i++) {
+					const out = pose.struck + (this.random() - .5) * 2.4;
+					const speed = ship.r * HULL_HIT.sparkSpeed * (.4 + this.random());
+					const from = ship.r * .75;
+					frame.particles.spawn({
+						x: x + Math.cos(out) * from,
+						y: y + Math.sin(out) * from,
+						vx: carryX * .5 + Math.cos(out) * speed,
+						vy: carryY * .5 + Math.sin(out) * speed,
+						t0: frame.time,
+						life: .18 + .3 * this.random(),
+						size0: 2.1,
+						size1: .4,
+						r: HIT_SPARK[0],
+						g: HIT_SPARK[1],
+						b: HIT_SPARK[2],
+						a: 1,
+						kind: PARTICLE_KIND.spark,
+						drag: 3.5,
+						seed: this.random()
+					});
+				}
+			}
+			pushBurstLight(frame, x + Math.cos(pose.struck) * ship.r * HULL_HIT.lightOut, y + Math.sin(pose.struck) * ship.r * HULL_HIT.lightOut, ship.r * HULL_HIT.lightReach, HULL_HIT.light * pose.hurt * pose.hurt, HIT_SPARK);
+			const left = ship.maxHealth > 0 ? ship.health / ship.maxHealth : 1;
+			const failing = Math.max(0, 1 - left / HULL_HIT.smokeBelow);
+			if (failing > 0 && this.random() < HULL_HIT.smokePerSecond * failing * (dtMs / 1e3)) {
+				const side = (this.random() - .5) * ship.r;
+				frame.particles.spawn({
+					x: x + Math.sin(ship.angle) * side,
+					y: y + Math.cos(ship.angle) * side,
+					vx: carryX * .25,
+					vy: carryY * .25,
+					t0: frame.time,
+					life: .55 + .35 * this.random(),
+					size0: ship.r * .16,
+					size1: ship.r * .5,
+					r: HULL_SMOKE[0],
+					g: HULL_SMOKE[1],
+					b: HULL_SMOKE[2],
+					a: .3 + .3 * failing,
+					kind: PARTICLE_KIND.smoke,
+					drag: 1.2,
+					seed: this.random()
+				});
+			}
 		}
 		/** True when the ship has a shot this scene has not seen that is still at its guns. */
 		noteShots(pose, ship) {
@@ -11572,94 +12548,116 @@ void main() {
 			corner[0] = f * unit;
 			corner[1] = p * unit;
 			corner[2] = height * unit;
-			orientVertex(corner, Math.cos(bank), Math.sin(bank), Math.cos(-angle), Math.sin(-angle));
+			bankVertex(corner, Math.cos(bank), Math.sin(bank), Math.cos(-angle), Math.sin(-angle));
 			corner[0] = x + corner[0] * scale;
 			corner[1] = y + corner[1] * scale;
 		}
-		/** The tongue of flame off every barrel: the pilot's color round a white-hot core, shrinking back into the gun. */
+		/** Where a shot is born: ahead of the nose, in line with the hull. Leaves it in `corner`. */
+		placeFocus(ship, mesh, bank, x, y, scale) {
+			const { focus } = KIT_WEIGHT[ship.kitId];
+			this.placeOnHull(mesh, ship.angle, bank, x, y, scale, focus, 0, BELL_HEIGHT);
+		}
+		/**
+		* The fire of a shot while it lasts: a tongue off every barrel in to the point the bolt left
+		* from, and a blade thrown on ahead of it with two short ones across.
+		*/
 		muzzleTongues(frame, ship, mesh, pose, x, y, scale, color) {
 			const level = pose.muzzle * pose.muzzle;
 			if (level < .03) return;
+			const weight = KIT_WEIGHT[ship.kitId];
 			const forwardX = Math.cos(ship.angle);
 			const forwardY = -Math.sin(ship.angle);
-			const length = MUZZLE.tongueLength * ship.r * (.35 + .65 * level);
-			const width = MUZZLE.tongueWidth * ship.r * (.4 + .6 * level);
-			const place = (out, along, halfWidth, heat) => {
-				out.x = this.corner[0] + forwardX * along;
-				out.y = this.corner[1] + forwardY * along;
-				out.nx = -forwardY;
-				out.ny = forwardX;
-				out.halfWidth = halfWidth;
-				out.heat = heat;
-				out.r = color[0];
-				out.g = color[1];
-				out.b = color[2];
-				out.alpha = Math.min(1, .3 + level);
-			};
+			const alpha = Math.min(1, .25 + level);
+			const heat = MUZZLE.tongueHeat;
 			const gun = shipGun(ship.kitId, ship.loadout);
-			const f = gun.f + FLARE_AHEAD;
+			this.placeFocus(ship, mesh, pose.bank, x, y, scale);
+			const [fx, fy] = this.corner;
 			for (const p of [gun.p, -gun.p]) {
-				this.placeOnHull(mesh, ship.angle, pose.bank, x, y, scale, f, p, BELL_HEIGHT);
-				place(this.knotA, 0, width * .5, 1);
-				place(this.knotB, length * .28, width, .9);
-				pushRibbonSegment(frame, this.knotA, this.knotB);
-				place(this.knotA, length, 0, 0);
-				pushRibbonSegment(frame, this.knotB, this.knotA);
+				this.placeOnHull(mesh, ship.angle, pose.bank, x, y, scale, gun.f, p, BELL_HEIGHT);
+				const dx = fx - this.corner[0];
+				const dy = fy - this.corner[1];
+				const length = Math.hypot(dx, dy) || 1;
+				const width = weight.tongue * ship.r * (.4 + .6 * level);
+				pushLance(frame, fx, fy, dx / length, dy / length, length, width, heat, alpha, color);
+			}
+			const blade = MUZZLE.blade * weight.flash * ship.r * (.3 + .7 * level);
+			const across = MUZZLE.cross * weight.flash * ship.r * level;
+			const width = MUZZLE.bladeWidth * weight.flash * ship.r * (.4 + .6 * level);
+			pushLance(frame, fx, fy, -forwardX, -forwardY, blade, width * 1.4, heat, alpha, color);
+			for (const side of [1, -1]) {
+				const dx = (forwardX * .35 - forwardY * side) / 1.06;
+				const dy = (forwardY * .35 + forwardX * side) / 1.06;
+				pushLance(frame, fx, fy, -dx, -dy, across, width * .7, heat, alpha, color);
 			}
 		}
-		/** The instant of a shot: a flash at every gun and a forward spit of sparks. */
-		muzzleFlare(frame, ship, mesh, bank, x, y, scale) {
+		/** The instant of a shot: one flash where the barrels meet, and sparks spat on ahead and aside. */
+		muzzleFlare(frame, ship, mesh, bank, x, y, scale, color) {
 			const forwardX = Math.cos(ship.angle);
 			const forwardY = -Math.sin(ship.angle);
 			const carryX = ship.velocity.x * GAME.FPS;
 			const carryY = ship.velocity.y * GAME.FPS;
-			const size = ship.r * MUZZLE.flarePerRadius;
-			const gun = shipGun(ship.kitId, ship.loadout);
-			const f = gun.f + FLARE_AHEAD;
-			for (const p of [gun.p, -gun.p]) {
-				this.placeOnHull(mesh, ship.angle, bank, x, y, scale, f, p, BELL_HEIGHT);
-				const gx = this.corner[0];
-				const gy = this.corner[1];
+			const size = ship.r * KIT_WEIGHT[ship.kitId].flash;
+			this.placeFocus(ship, mesh, bank, x, y, scale);
+			const fx = this.corner[0];
+			const fy = this.corner[1];
+			for (const [tone, share, life, alpha] of [
+				[
+					color,
+					1.45,
+					MUZZLE.flareLife * 1.5,
+					.4
+				],
+				[
+					MUZZLE_FIRE,
+					.85,
+					MUZZLE.flareLife * 1.2,
+					.75
+				],
+				[
+					MUZZLE_FLASH,
+					.3,
+					MUZZLE.flareLife,
+					1
+				]
+			]) frame.particles.spawn({
+				x: fx,
+				y: fy,
+				vx: carryX,
+				vy: carryY,
+				t0: frame.time,
+				life,
+				size0: size * share,
+				size1: size * share * .5,
+				r: tone[0],
+				g: tone[1],
+				b: tone[2],
+				a: alpha,
+				kind: PARTICLE_KIND.flash,
+				drag: 0,
+				seed: this.random()
+			});
+			for (let i = 0; i < 7; i++) {
+				const turn = (this.random() - .5) * 1.5;
+				const speed = ship.r * (6 + this.random() * 7);
+				const cos = Math.cos(turn);
+				const sin = Math.sin(turn);
 				frame.particles.spawn({
-					x: gx,
-					y: gy,
-					vx: carryX,
-					vy: carryY,
+					x: fx,
+					y: fy,
+					vx: carryX + (forwardX * cos - forwardY * sin) * speed,
+					vy: carryY + (forwardX * sin + forwardY * cos) * speed,
 					t0: frame.time,
-					life: MUZZLE.flareLife,
-					size0: size,
-					size1: size * .45,
+					life: .1 + this.random() * .12,
+					size0: 1.9,
+					size1: .5,
 					r: MUZZLE_FLASH[0],
 					g: MUZZLE_FLASH[1],
 					b: MUZZLE_FLASH[2],
-					a: .7,
-					kind: PARTICLE_KIND.flash,
-					drag: 0,
+					a: 1,
+					kind: PARTICLE_KIND.spark,
+					drag: 5,
 					seed: this.random()
 				});
-				for (let i = 0; i < 2; i++) {
-					const turn = (this.random() - .5) * .5;
-					const speed = 240 + this.random() * 120;
-					const cos = Math.cos(turn);
-					const sin = Math.sin(turn);
-					frame.particles.spawn({
-						x: gx,
-						y: gy,
-						vx: carryX + (forwardX * cos - forwardY * sin) * speed,
-						vy: carryY + (forwardX * sin + forwardY * cos) * speed,
-						t0: frame.time,
-						life: .06 + this.random() * .03,
-						size0: 1.8,
-						size1: .6,
-						r: MUZZLE_FLASH[0],
-						g: MUZZLE_FLASH[1],
-						b: MUZZLE_FLASH[2],
-						a: 1,
-						kind: PARTICLE_KIND.spark,
-						drag: 6,
-						seed: this.random()
-					});
-				}
 			}
 		}
 		/**
@@ -11669,24 +12667,29 @@ void main() {
 		*/
 		exhaust(frame, ship, pose, mesh, identity, dtMs, ignition, x, y, scale) {
 			const bells = shipBells(ship.kitId, ship.loadout);
-			const bores = NOZZLE_BORE[ship.kitId];
-			const level = pose.engine * ignition;
+			const weight = KIT_WEIGHT[ship.kitId];
+			const level = Math.max(ENGINE_TRAIL.idle, pose.engine) * ignition;
 			const dt = dtMs / 1e3;
 			const boost = contourSpeedStrength(ship) * level;
 			const turning = Math.min(1, Math.abs(pose.bank) / SHIP_BANK.maxRadians);
 			const plume = ENGINE_PLUME[ship.loadout.engine] ?? STOCK_PLUME;
-			const life = (ENGINE_TRAIL.minLife + (ENGINE_TRAIL.maxLife - ENGINE_TRAIL.minLife) * level + (ENGINE_TRAIL.boostLife - ENGINE_TRAIL.maxLife) * boost) * plume.life * (1 - ENGINE_TRAIL.turnShorten * turning * turning);
+			const life = (ENGINE_TRAIL.minLife + (ENGINE_TRAIL.maxLife - ENGINE_TRAIL.minLife) * level) * plume.life * (1 - ENGINE_TRAIL.turnShorten * turning * turning);
 			const ignite = level >= ENGINE_TRAIL.ignitePuffAt && pose.lastLevel < ENGINE_TRAIL.ignitePuffAt;
 			pose.lastLevel = level;
+			pose.kick = ignite ? 1 : pose.kick * Math.exp(-dtMs / ENGINE_TRAIL.kickMs);
+			const kick = 1 + ENGINE_TRAIL.kick * pose.kick;
 			const flame = this.flame;
 			for (const c of CHANNELS) {
 				const hue = identity[c] + (CONTOUR_BOOST_LIGHT[c] - identity[c]) * boost * BOOST_TINT_MAX;
 				flame[c] = hue + (PLUME_WHITE[c] - hue) * plume.heat * level;
 			}
 			const tint = this.tint;
-			for (const c of CHANNELS) tint[c] = flame[c] ** ENGINE_TRAIL.tintPower;
-			const exhaust = ENGINE_TRAIL.exhaustPerRadius * ship.r * (.35 + .65 * level) * plume.speed;
-			const running = level >= IDLE_LEVEL && dt > 0 && ignition > 0;
+			for (const c of CHANNELS) tint[c] = flame[c];
+			const grey = ENGINE_TRAIL.tintGrey * Math.min(...tint);
+			const full = Math.max(...tint) - grey;
+			for (const c of CHANNELS) tint[c] = ((tint[c] - grey) / full) ** ENGINE_TRAIL.tintPower;
+			const exhaust = weight.exhaust * ship.r * (.12 + .88 * level) * (1 + ENGINE_TRAIL.boostSpeed * boost) * plume.speed * kick;
+			const running = dt > 0 && ignition > 0;
 			const resumed = Number.isFinite(pose.lastX) && Number.isFinite(pose.lastTime);
 			const fromX = resumed ? pose.lastX : x;
 			const fromY = resumed ? pose.lastY : y;
@@ -11700,6 +12703,8 @@ void main() {
 			const carry = ENGINE_TRAIL.carry;
 			const fromCarryX = (resumed ? pose.lastVx : velocityX) * carry;
 			const fromCarryY = (resumed ? pose.lastVy : velocityY) * carry;
+			const fromLag = pose.jetLag;
+			pose.jetLag = Math.max(-ENGINE_TRAIL.steadyLag, Math.min(ENGINE_TRAIL.steadyLag, (pose.jetLag + turn) * Math.exp(-dtMs / ENGINE_TRAIL.steadyMs)));
 			const t0 = tangentScale(pose.lastVx, pose.lastVy, span, chord);
 			const t1 = tangentScale(velocityX, velocityY, span, chord);
 			const fromTx = pose.lastVx * t0;
@@ -11723,7 +12728,7 @@ void main() {
 				trail.lastX = bellX;
 				trail.lastY = bellY;
 				if (ignition > 0) {
-					const halo = ship.r * ENGINE_TRAIL.haloPerRadius * (.45 + .55 * level) * plume.halo;
+					const halo = ship.r * ENGINE_TRAIL.haloPerRadius * (.45 + .55 * level) * plume.halo * kick;
 					frame.particles.spawn({
 						x: bellX,
 						y: bellY,
@@ -11733,10 +12738,10 @@ void main() {
 						life: .004,
 						size0: halo,
 						size1: halo,
-						r: flame[0],
-						g: flame[1],
-						b: flame[2],
-						a: (.25 + .35 * level) * ignition,
+						r: flame[0] + (ENGINE_TRAIL.sheath[0] - flame[0]) * pose.heat,
+						g: flame[1] + (ENGINE_TRAIL.sheath[1] - flame[1]) * pose.heat,
+						b: flame[2] + (ENGINE_TRAIL.sheath[2] - flame[2]) * pose.heat,
+						a: (.34 + .3 * level) * ignition,
 						kind: PARTICLE_KIND.glow,
 						drag: 0,
 						seed: this.random()
@@ -11744,13 +12749,13 @@ void main() {
 				}
 				if (running) {
 					const rate = ENGINE_TRAIL.embersPerSecond * (1 + ENGINE_TRAIL.emberTurnBoost * turning);
-					if (this.random() < rate * level * dt) this.ember(frame, ship, bellX, bellY, exhaust);
+					if (this.random() < rate * pose.engine * ignition * dt) this.ember(frame, ship, bellX, bellY, exhaust);
 				}
 				if (ignite) this.ignitionPuff(frame, ship, bellX, bellY, flame);
-				const halfWidth = (bores[n] ?? .12) * ship.r * plume.width * (.4 + .75 * level) * (1 + .25 * boost);
+				const halfWidth = weight.bore[n] * ship.r * plume.width * (.4 + .75 * level) * (1 + .25 * boost) * kick;
 				const alpha = ENGINE_TRAIL.alpha * (.4 + .6 * level) * (ship.contourLock === null ? 1 : ENGINE_TRAIL.lockedShare);
 				const fresh = jumped || trail.idle;
-				for (let i = fresh ? steps : 1; i <= steps; i++) {
+				for (let i = fresh ? Math.max(1, steps) : 1; i <= steps; i++) {
 					const u = i / steps;
 					const angle = fromAngle + turn * u;
 					const u2 = u * u;
@@ -11760,14 +12765,16 @@ void main() {
 					const startTangent = u3 - 2 * u2 + u;
 					const endTangent = u3 - u2;
 					this.placeOnHull(mesh, angle, fromBank + (pose.bank - fromBank) * u, fromX * startWeight + x * endWeight + fromTx * startTangent + toTx * endTangent, fromY * startWeight + y * endWeight + fromTy * startTangent + toTy * endTangent, scale, nozzle.f, nozzle.p, BELL_HEIGHT);
-					trail.flicker += (1 - ENGINE_TRAIL.flicker / 2 + ENGINE_TRAIL.flicker * this.random() - trail.flicker) * .45;
-					this.pushSample(trail, this.corner[0], this.corner[1], fromCarryX + (velocityX * carry - fromCarryX) * u - Math.cos(angle) * exhaust, fromCarryY + (velocityY * carry - fromCarryY) * u + Math.sin(angle) * exhaust, frame.time - (1 - u) * span, life, halfWidth * trail.flicker, alpha * (.85 + .15 * trail.flicker), fresh && i === steps);
+					trail.flicker += (1 - ENGINE_TRAIL.flicker / 2 + ENGINE_TRAIL.flicker * this.random() - trail.flicker) * .22;
+					const jet = angle - (fromLag + (pose.jetLag - fromLag) * u);
+					trail.billow += ENGINE_TRAIL.billows * exhaust * (span / steps) / ship.r;
+					this.pushSample(trail, this.corner[0], this.corner[1], fromCarryX + (velocityX * carry - fromCarryX) * u - Math.cos(jet) * exhaust, fromCarryY + (velocityY * carry - fromCarryY) * u + Math.sin(jet) * exhaust, frame.time - (1 - u) * span, life, halfWidth * trail.flicker, alpha * (.85 + .15 * trail.flicker), fresh && i === steps, trail.billow);
 				}
 				trail.idle = !running;
-				this.ribbon(frame, trail, tint, ship.r);
+				this.ribbon(frame, trail, tint, ship.r, running, weight, pose.heat);
 			}
 		}
-		pushSample(trail, x, y, vx, vy, t0, life, halfWidth, alpha, starts) {
+		pushSample(trail, x, y, vx, vy, t0, life, halfWidth, alpha, starts, billow) {
 			const o = trail.head * SAMPLE;
 			const s = trail.samples;
 			s[o] = x;
@@ -11779,12 +12786,12 @@ void main() {
 			s[o + 6] = halfWidth;
 			s[o + 7] = alpha;
 			s[o + 8] = starts ? 1 : 0;
-			s[o + 9] = t0 * ENGINE_TRAIL.wobbleRate;
+			s[o + 9] = billow;
 			trail.head = (trail.head + 1) % ENGINE_TRAIL.maxSamples;
 			trail.count = Math.min(trail.count + 1, ENGINE_TRAIL.maxSamples);
 		}
-		/** Join one nozzle's live samples, newest first, into ribbon segments. */
-		ribbon(frame, trail, tint, hullRadius) {
+		/** Join one nozzle's live samples, newest first, into ribbon segments; `lit` while its bell feeds them. */
+		ribbon(frame, trail, tint, hullRadius, lit, weight, hot) {
 			const s = trail.samples;
 			const cap = ENGINE_TRAIL.maxSamples;
 			const time = frame.time;
@@ -11804,7 +12811,7 @@ void main() {
 				const progress = age / life;
 				const reach = knots > 0 ? Math.hypot(px - this.knotX[0], py - this.knotY[0]) : 0;
 				if (speed > .001) {
-					const weave = (ENGINE_TRAIL.wobble * Math.sin(s[o + 9]) + ENGINE_TRAIL.fray * Math.sin(ENGINE_TRAIL.frayBeat * s[o + 9])) * (s[o + 6] * progress + ENGINE_TRAIL.sway * reach) * progress;
+					const weave = weight.wobble * Math.sin(s[o + 4] * ENGINE_TRAIL.wobbleRate) * s[o + 6] * progress * progress;
 					px += -vy / speed * weave;
 					py += vx / speed * weave;
 				}
@@ -11821,25 +12828,57 @@ void main() {
 			}
 			trail.count = live;
 			this.smoothKnots(knots);
+			this.knotReach[0] = 0;
+			for (let k = 1; k < knots; k++) this.knotReach[k] = this.knotReach[k - 1] + Math.hypot(this.knotX[k] - this.knotX[k - 1], this.knotY[k] - this.knotY[k - 1]);
 			for (let k = 0; k + 1 < knots; k++) {
-				this.knot(this.knotA, s, k, knots, tint);
-				this.knot(this.knotB, s, k + 1, knots, tint);
+				this.knot(this.knotA, s, k, knots, tint, hullRadius, lit, weight.shocks, hot);
+				this.knot(this.knotB, s, k + 1, knots, tint, hullRadius, lit, weight.shocks, hot);
 				pushRibbonSegment(frame, this.knotA, this.knotB);
 			}
 		}
-		/** Round the path off, holding both ends: the first stays on the bell. */
+		/** Round the path off and let its sway diffuse with age, holding both ends: the first stays on the bell. */
 		smoothKnots(knots) {
-			for (let pass = 0; pass < ENGINE_TRAIL.smoothing; pass++) for (const axis of [this.knotX, this.knotY]) {
-				let before = axis[0];
-				for (let k = 1; k + 1 < knots; k++) {
-					const here = axis[k];
-					axis[k] = (before + 2 * here + axis[k + 1]) / 4;
-					before = here;
+			const sums = this.knotSums;
+			for (const axis of [this.knotX, this.knotY]) {
+				for (let pass = 0; pass < ENGINE_TRAIL.smoothing; pass++) {
+					let before = axis[0];
+					for (let k = 1; k + 1 < knots; k++) {
+						const here = axis[k];
+						axis[k] = (before + 2 * here + axis[k + 1]) / 4;
+						before = here;
+					}
+				}
+				for (let pass = 0; pass < 2; pass++) {
+					sums[0] = 0;
+					for (let k = 0; k < knots; k++) sums[k + 1] = sums[k] + axis[k];
+					for (let k = 1; k + 1 < knots; k++) {
+						const age = Math.min(1, this.knotProgress[k] / ENGINE_TRAIL.diffuseBy);
+						const wide = Math.min(ENGINE_TRAIL.diffuse * age, k, knots - 1 - k);
+						const whole = Math.floor(wide);
+						const part = wide - whole;
+						const inner = sums[k + whole + 1] - sums[k - whole];
+						const outer = part > 0 ? (sums[k + whole + 2] - sums[k + whole + 1] + sums[k - whole] - sums[k - whole - 1]) * part : 0;
+						axis[k] = (inner + outer) / (2 * wide + 1);
+					}
 				}
 			}
 		}
+		/** Radius of the circle through knot `k` and the path a few knots either side of it. */
+		bendRadius(k, knots) {
+			const reach = Math.min(ENGINE_TRAIL.bendReach, k, knots - 1 - k);
+			if (reach < 1) return 1e400;
+			const x = this.knotX[k];
+			const y = this.knotY[k];
+			const ax = this.knotX[k - reach] - x;
+			const ay = this.knotY[k - reach] - y;
+			const bx = this.knotX[k + reach] - x;
+			const by = this.knotY[k + reach] - y;
+			const area = Math.abs(ax * by - ay * bx);
+			if (area < 1e-6) return ax * bx + ay * by > 0 ? 0 : 1e400;
+			return Math.hypot(ax, ay) * Math.hypot(bx, by) * Math.hypot(bx - ax, by - ay) / (2 * area);
+		}
 		/** Fill `out` with knot `k`: its place, the path's left normal there, width, heat and colour. */
-		knot(out, samples, k, knots, tint) {
+		knot(out, samples, k, knots, tint, hullRadius, lit, shocks, hot) {
 			const o = this.knotSample[k];
 			const progress = this.knotProgress[k];
 			const cooled = this.knotCooled[k];
@@ -11847,18 +12886,26 @@ void main() {
 			const after = Math.min(knots - 1, k + 1);
 			const tx = this.knotX[before] - this.knotX[after];
 			const ty = this.knotY[before] - this.knotY[after];
-			const length = Math.hypot(tx, ty) || 1;
+			const step = Math.hypot(tx, ty) || 1;
 			out.x = this.knotX[k];
 			out.y = this.knotY[k];
-			out.nx = -ty / length;
-			out.ny = tx / length;
-			out.halfWidth = samples[o + 6] * plumeShape(progress, cooled);
-			out.heat = plumeHeat(cooled);
-			const heat = Math.max(0, 1 - cooled / ENGINE_TRAIL.sheathStretch) ** 1.15;
-			out.r = tint[0] + (ENGINE_TRAIL.sheath[0] - tint[0]) * heat;
-			out.g = tint[1] + (ENGINE_TRAIL.sheath[1] - tint[1]) * heat;
-			out.b = tint[2] + (ENGINE_TRAIL.sheath[2] - tint[2]) * heat;
-			out.alpha = samples[o + 7] * (1 - progress) ** ENGINE_TRAIL.fadePower;
+			out.nx = -ty / step;
+			out.ny = tx / step;
+			const length = this.knotReach[knots - 1];
+			const reach = this.knotReach[k];
+			const open = endTaper(length - reach, length, hullRadius) * (lit ? 1 : endTaper(reach, length, hullRadius));
+			const width = samples[o + 6] * plumeShape(progress, cooled, shocks) * open;
+			const bend = ENGINE_TRAIL.bendShare * this.bendRadius(k, knots);
+			out.halfWidth = Math.min(width, Math.max(bend, ENGINE_TRAIL.bendFloor * width));
+			out.heat = plumeHeat(cooled, shocks) * (.35 + .65 * hot);
+			const heat = hot * Math.max(0, 1 - cooled / ENGINE_TRAIL.lip);
+			const own = 1 - heat * heat;
+			out.r = Math.min(1, tint[0] * own + ENGINE_TRAIL.sheath[0] * heat);
+			out.g = Math.min(1, tint[1] * own + ENGINE_TRAIL.sheath[1] * heat);
+			out.b = Math.min(1, tint[2] * own + ENGINE_TRAIL.sheath[2] * heat);
+			out.alpha = samples[o + 7] * (1 - progress) ** ENGINE_TRAIL.fadePower * open;
+			out.along = samples[o + 9];
+			out.churn = Math.max(0, Math.min(1, (progress - ENGINE_TRAIL.churnFrom) / (ENGINE_TRAIL.churnBy - ENGINE_TRAIL.churnFrom)));
 		}
 		/** One ember spat out with the exhaust, drifting wide of the ribbon as it burns out. */
 		ember(frame, ship, x, y, exhaust) {
@@ -11888,27 +12935,27 @@ void main() {
 			const backY = Math.sin(ship.angle);
 			const carryX = ship.velocity.x * GAME.FPS;
 			const carryY = ship.velocity.y * GAME.FPS;
-			const size = ship.r * .22;
+			const size = ship.r * .34;
 			frame.particles.spawn({
 				x,
 				y,
 				vx: carryX + backX * ship.r * 2,
 				vy: carryY + backY * ship.r * 2,
 				t0: frame.time,
-				life: .14,
+				life: .2,
 				size0: size,
-				size1: size * 1.7,
+				size1: size * 1.9,
 				r: flame[0],
 				g: flame[1],
 				b: flame[2],
-				a: .6,
+				a: .85,
 				kind: PARTICLE_KIND.glow,
 				drag: 5,
 				seed: this.random()
 			});
-			for (let i = 0; i < 4; i++) {
-				const turn = (this.random() - .5) * 1.1;
-				const speed = ship.r * (5 + this.random() * 4);
+			for (let i = 0; i < 9; i++) {
+				const turn = (this.random() - .5) * 1.3;
+				const speed = ship.r * (5 + this.random() * 7);
 				const cos = Math.cos(turn);
 				const sin = Math.sin(turn);
 				frame.particles.spawn({
@@ -12122,6 +13169,7 @@ void main() {
 					crew,
 					color: hexToRgb(COLORS[o.s.color]),
 					cargo: o.s.cargo ?? 0,
+					yields: 0,
 					mark: [
 						"teal",
 						"blue",

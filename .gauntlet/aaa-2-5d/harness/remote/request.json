@@ -9,8 +9,8 @@
   ],
   "port": 4470,
   "stackArgs": [],
-  "command": "'bash' 'ab.sh' 'desktop' '1' '14' '25' 'cmp'",
-  "askedAt": 1798108079448,
+  "command": "'bash' 'ab.sh' 'phone' '4' '14' '25'",
+  "askedAt": 1798108091444,
   "scratch": {
     "cwd": "/tmp/claude-0/s/855914813762/scratchpad/join-r6-play/ab",
     "folders": [

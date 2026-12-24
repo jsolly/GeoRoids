@@ -49,6 +49,7 @@ import { Player } from '../../src/entities/player/Player';
 import { Roid } from '../../src/entities/roid/Roid';
 import type { Ship } from '../../src/entities/ship/Ship';
 import { steeringTurn } from '../../src/input/pointerSteering';
+import type { FallingMeteor } from '../../src/network/meteorField';
 import { LocalCorrection } from '../../src/network/prediction/localCorrection';
 import {
   localHullRams,
@@ -61,8 +62,12 @@ import { applyAsteroidRow } from '../../src/network/services/asteroidFieldSync';
 import { PlayerMotionReconciliation } from '../../src/network/services/PlayerMotionReconciliation';
 import { PresentationCamera } from '../../src/rendering/camera';
 import { scanViewZoom } from '../../src/rendering/playfieldCamera';
+import { MeteorScene } from '../../src/rendering/scene/meteorScene';
+import { PLANE_FLOATS, type Turn } from '../../src/rendering/scene/rockBodies';
+import { listedRows } from '../../src/rendering/scene/rockCells';
 import { RockEffects } from '../../src/rendering/scene/rockEffects';
-import { SceneFrame } from '../../src/rendering/scene/sceneFrame';
+import { posed, rockForms, sampleRock } from '../../src/rendering/scene/rockForms';
+import { ROCK_ROW, SceneFrame } from '../../src/rendering/scene/sceneFrame';
 import { HANG_GUARD_MS } from '../helpers/hang-guard';
 import { clearTheSky, rock } from '../helpers/rocks';
 import { WireClient } from '../helpers/wire-client';
@@ -1188,6 +1193,97 @@ export async function drawnShot(
     along = Math.hypot(bolt.position.x - from.x, bolt.position.y - from.y);
   }
   return { toRock, size: rock.r, drawn };
+}
+
+/** `rocksWithHoles` looks over a rock at this many points each way. */
+const HOLE_LOOKS = 24;
+/** The rolls it is seen through, in radians: six sides, and each again a little on, near where its lists stop holding. */
+const HOLE_ROLLS = [0, 1, 2, 3, 4, 5].flatMap((side) => [side, side + 0.045]);
+
+/**
+ * Which of `rocks` and `meteors` a pilot's screen would draw with holes in, by id, over a few short
+ * rolls of each. The WebGL2 rock shader tests at each pixel only the planes the rock's texture row
+ * lists there, and a row is written again only once its rock has turned far enough; this draws the
+ * frames and keeps the rows as that renderer does. A hole is a point where the listed planes show
+ * another surface, or none, where the whole rock has one.
+ */
+export function rocksWithHoles(
+  rocks: readonly AsteroidData[],
+  meteors: readonly FallingMeteor[]
+): string[] {
+  const frame = new SceneFrame({
+    meshes: 64,
+    rocks: 64,
+    floorLines: 64,
+    lines: 64,
+    ribbonSegments: 64,
+    particles: 64,
+    surges: 64,
+  });
+  const texture = new Map<number, Float32Array>();
+  let version = 0;
+  /** Whether any body in the frame drawn has a hole. */
+  const holed = () => {
+    for (let slot = 0; slot < rockForms.slots; slot++) {
+      if (rockForms.changedSince(slot, version)) {
+        texture.set(slot, rockForms.row(slot).slice());
+      }
+    }
+    version = rockForms.version;
+    expect(frame.rockCount).toBeGreaterThan(0);
+    return Array.from({ length: frame.rockCount }, (_, drawn) =>
+      frame.rocks.subarray(drawn * ROCK_ROW)
+    ).some((row) => hasHole(row[4] as number, [...row.subarray(20, 24)] as Turn, texture));
+  };
+  const rolls = (draw: (roll: number) => void) =>
+    HOLE_ROLLS.some((roll) => {
+      frame.begin({ centerX: 0, centerY: 0, zoom: 1, width: 1440, height: 900 }, roll);
+      draw(roll);
+      return holed();
+    });
+  const holedRocks = rocks.filter((row) => {
+    const effects = new RockEffects(() => 0.5);
+    const roid = new Roid(row);
+    return rolls((roll) => {
+      roid.angle = roll;
+      effects.draw(frame, [roid], [], roll * 1000, 1000 / GAME.FPS);
+    });
+  });
+  const holedMeteors = meteors.filter((meteor) => {
+    const scene = new MeteorScene(() => 0.5);
+    return rolls(() => scene.bodies(frame, [meteor], 1000 / GAME.FPS));
+  });
+  return [...holedRocks, ...holedMeteors].map(({ id }) => id);
+}
+
+/** Whether the planes listed for the body in row `slot`, drawn turned by `turn`, show less than all of it does. */
+function hasHole(
+  slot: number,
+  turn: Readonly<Turn>,
+  texture: ReadonlyMap<number, Float32Array>
+): boolean {
+  const { body } = rockForms.form(slot);
+  const texels = texture.get(slot);
+  if (!texels) {
+    throw new Error(`Rock form row ${slot} was drawn but never written`);
+  }
+  const whole = posed(body, turn);
+  // Clear of the even edges of the grid, and reaching past the outline, where nothing may show.
+  const view = (look: number) => ((look + 0.37) / HOLE_LOOKS) * 2.2 - 1.1;
+  for (let look = 0; look < HOLE_LOOKS ** 2; look++) {
+    const x = view(look % HOLE_LOOKS);
+    const y = view(Math.floor(look / HOLE_LOOKS));
+    const listed = listedRows(texels, x, y);
+    const rows = new Float32Array(listed.length * PLANE_FLOATS);
+    for (const [at, row] of listed.entries()) {
+      rows.set(body.rows.subarray(row * PLANE_FLOATS, (row + 1) * PLANE_FLOATS), at * PLANE_FLOATS);
+    }
+    const drawn = sampleRock(posed({ rows, count: listed.length }, turn), x, y);
+    if (drawn.height !== sampleRock(whole, x, y).height) {
+      return true;
+    }
+  }
+  return false;
 }
 
 /** The first message of `type` that `client` receives from now on. */

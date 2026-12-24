@@ -2,20 +2,56 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-desktop-town-still",
-      "case": "desktop-town-still",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
+      "id": "command-a-1",
+      "case": "a-1",
+      "runner": "ubuntu-24.04",
+      "minutes": 20
     },
     {
-      "id": "command-phone-town-still",
-      "case": "phone-town-still",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
+      "id": "command-a-2",
+      "case": "a-2",
+      "runner": "ubuntu-24.04",
+      "minutes": 20
+    },
+    {
+      "id": "command-a-3",
+      "case": "a-3",
+      "runner": "ubuntu-24.04",
+      "minutes": 20
+    },
+    {
+      "id": "command-a-4",
+      "case": "a-4",
+      "runner": "ubuntu-24.04",
+      "minutes": 20
+    },
+    {
+      "id": "command-b-1",
+      "case": "b-1",
+      "runner": "ubuntu-24.04",
+      "minutes": 20
+    },
+    {
+      "id": "command-b-2",
+      "case": "b-2",
+      "runner": "ubuntu-24.04",
+      "minutes": 20
+    },
+    {
+      "id": "command-b-3",
+      "case": "b-3",
+      "runner": "ubuntu-24.04",
+      "minutes": 20
+    },
+    {
+      "id": "command-b-4",
+      "case": "b-4",
+      "runner": "ubuntu-24.04",
+      "minutes": 20
     }
   ],
-  "collect": "sout",
-  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4 --clip-seconds 1 --pilots 1",
-  "askedAt": 1798153592704,
-  "target": "a6dbb2e349d4cf3f2eadb2cd401047d519e7ceaf with uncommitted edits"
+  "collect": "results",
+  "command": "mkdir -p results; lscpu | grep \"Model name\" > results/cpu.txt; npm run check:shaders && npm run build && TEST_SUITE=e2e npx vitest run --config config/testing/vitest.ts --reporter=default --reporter=json --outputFile.json=results/results.json --shard=${REMOTE_CASE#*-}/4",
+  "askedAt": 1798153613649,
+  "target": "26d52f1ad95dc61d49e03fafbadfd499932738e8"
 }

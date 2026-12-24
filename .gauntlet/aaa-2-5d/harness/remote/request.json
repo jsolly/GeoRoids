@@ -9,6 +9,6 @@
   ],
   "collect": "sout",
   "command": "node .gauntlet/aaa-2-5d/harness/stack.mjs start --checkout . --client-port 4330 --netem --delay 150 --jitter 30 --loss 0.02 && node .gauntlet/aaa-2-5d/harness/sync.mjs --client-port 4330 --out sout --seconds 60; c=$?; node .gauntlet/aaa-2-5d/harness/stack.mjs stop --client-port 4330; exit $c",
-  "askedAt": 1798121576499,
-  "target": "36edfa11ba7989fb384c15e8eec57c1a4cd2aced"
+  "askedAt": 1798121576546,
+  "target": "eda8dead725e024bc7f20f5044195b362bb36932"
 }

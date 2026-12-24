@@ -452,6 +452,7 @@ export const scenarios = {
           hero: 'hero',
           exploded: 'exploded',
           selected: 'selected',
+          preview: 'preview',
           swapped: 'swapped',
           reassembled: 'reassembled',
         },
@@ -562,6 +563,7 @@ export const scenarios = {
         toward: { dx: 4000, dy: 600 },
         approachMs: 2500,
         rideMs: 4200,
+        flyOn: true,
         captures: {
           approach: 'approach',
           locked: 'locked',

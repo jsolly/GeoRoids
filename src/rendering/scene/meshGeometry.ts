@@ -5,8 +5,8 @@
  * flat-shaded, so every triangle carries one normal.
  *
  * Vertex layout (8 floats): x, y, z, edge, nx, ny, nz, material + jitter.
- * `edge` is 1 on the outline and 0 at the deepest interior point; the rim term
- * and the soft drop shadow read it. `material` is an integer id; the fraction
+ * `edge` is 1 on the outline and 0 at the deepest interior point; the edge
+ * shade and the soft drop shadow read it. `material` is an integer id; the fraction
  * is the facet's tone jitter.
  */
 
@@ -19,34 +19,10 @@ export const MESH_MATERIAL = {
   body: 0,
   /** Darker inset hardware: panels, bays, solar cells. */
   panel: 1,
-  /** Glossy dark glass: canopies and lenses. */
+  /** Glossy dark glass: lenses. */
   glass: 2,
-  /** Unlit identity-colored emissive: engine bells, lamps. */
+  /** Unlit identity-colored emissive: lamps and eyes. */
   emissive: 3,
-  /** Pale machined steel tinted toward the identity color: frames, nacelles, mounts. */
-  metal: 4,
-  /** Saturated identity-colored running lights that stay lit while the engines idle. */
-  trim: 5,
-  /** Deep, glossy crew paint: the identity color saturated under a clear coat. */
-  paint: 6,
-  /** Navigation beacons: crew-colored lamps that strobe (`beaconStrobe`) while the hull flies. */
-  beacon: 7,
-  /**
-   * One cargo-bay cell: a steel hatch while empty, a lit gold crate once the hold
-   * fills past it (`fillCargoCell`). Its tone fraction is the cell's place in the
-   * fill order, aft to fore, rather than a jitter.
-   */
-  cargo: 8,
-  /** Enamel panels in the pilot's callsign color (`accentPaint`). */
-  accent: 9,
-  /** Off-white ceramic: heat tiles, hazard bars and stripes. */
-  ceramic: 10,
-  /** The heat-soaked lining of an engine bell. */
-  ember: 11,
-  /** The dark gap between two hull plates on the menu stage. */
-  seam: 12,
-  /** The gold livery bands painted round a menu-stage hull. */
-  livery: 13,
 } as const;
 type MeshMaterial = (typeof MESH_MATERIAL)[keyof typeof MESH_MATERIAL];
 
@@ -354,10 +330,8 @@ export function addDome(
   base: number,
   relief: number,
   material: MeshMaterial,
-  steps = 8,
-  smooth = false
+  steps = 8
 ): void {
-  const from = builder.vertices.length;
   const ring: Point2[] = [];
   for (let i = 0; i < steps; i++) {
     const angle = (i / steps) * Math.PI * 2;
@@ -368,9 +342,6 @@ export function addDome(
     const p = ring[i] as Point2;
     const q = ring[(i + 1) % steps] as Point2;
     addFacet(builder, [p[0], p[1], base, 0.6], [q[0], q[1], base, 0.6], apex, material);
-  }
-  if (smooth) {
-    smoothNormals(builder, from);
   }
 }
 
@@ -393,183 +364,5 @@ export function normalizeMeshExtent(vertices: number[]): void {
     vertices[i] = (vertices[i] as number) / extent;
     vertices[i + 1] = (vertices[i + 1] as number) / extent;
     vertices[i + 2] = (vertices[i + 2] as number) / extent;
-  }
-}
-
-/** One cross-section of a loft, in the floor plane. */
-export interface LoftStation {
-  x: number;
-  y: number;
-  /** Half the section's width along the loft's across direction. */
-  halfWidth: number;
-  /** Height of the section's crown above its base. */
-  height: number;
-  /** Floor height of the section; 0 unless the part sits on another. */
-  base?: number;
-}
-
-interface LoftOptions {
-  /**
-   * The section, from one side to the other, as [across fraction -1..1, height
-   * fraction 0..1]. Each pair of neighbouring points is one band of flat faces.
-   */
-  profile: readonly Point2[];
-  /** One material for every band, or one per band (profile length - 1). */
-  material: MeshMaterial | readonly MeshMaterial[];
-  /**
-   * Unit direction the profile spans in the floor plane. Defaults to the left
-   * normal of the path, so a profile runs from the path's right to its left.
-   */
-  across?: Point2;
-  /** Edge weight of the floor points (1 for silhouettes, lower for parts on top). */
-  outlineEdge?: number;
-  /** Build the part's mirror image across the long axis (y → −y), section and all. */
-  mirror?: boolean;
-  /**
-   * Round the part's shading: each corner takes the mean normal of the faces
-   * meeting there, so a canopy or a tube carries a highlight that slides across
-   * it as the hull turns and banks, instead of one facet flashing at a time.
-   */
-  smooth?: boolean;
-  /** The tone fraction every face carries instead of a jitter: a cargo cell's fill order. */
-  fraction?: number;
-}
-
-/**
- * Give every vertex appended since `from` the mean normal of the faces that
- * share its position, turning flat faces into one smoothly shaded surface.
- */
-function smoothNormals(builder: MeshBuilder, from: number): void {
-  const v = builder.vertices;
-  const sums = new Map<string, [number, number, number]>();
-  const key = (i: number) =>
-    `${Math.round((v[i] as number) * 1e5)},${Math.round((v[i + 1] as number) * 1e5)},${Math.round((v[i + 2] as number) * 1e5)}`;
-  for (let i = from; i < v.length; i += MESH_FLOATS_PER_VERTEX) {
-    const k = key(i);
-    const sum = sums.get(k) ?? [0, 0, 0];
-    sum[0] += v[i + 4] as number;
-    sum[1] += v[i + 5] as number;
-    sum[2] += v[i + 6] as number;
-    sums.set(k, sum);
-  }
-  for (let i = from; i < v.length; i += MESH_FLOATS_PER_VERTEX) {
-    const sum = sums.get(key(i)) as [number, number, number];
-    const length = Math.hypot(sum[0], sum[1], sum[2]);
-    if (length > 1e-9) {
-      v[i + 4] = sum[0] / length;
-      v[i + 5] = sum[1] / length;
-      v[i + 6] = sum[2] / length;
-    }
-  }
-}
-
-/** Chamfered box: steep sides, bevels and a broad flat top that catches one highlight. */
-export const LOFT_PROFILE = {
-  box: [
-    [-1, 0],
-    [-0.86, 0.62],
-    [-0.5, 1],
-    [0.5, 1],
-    [0.86, 0.62],
-    [1, 0],
-  ],
-  /**
-   * Armoured box: steep sides and bevels under a shallow centre crease, so a
-   * broad top reads as two planes, one catching the key light and one turned away.
-   */
-  armor: [
-    [-1, 0],
-    [-0.88, 0.58],
-    [-0.56, 0.9],
-    [0, 1],
-    [0.56, 0.9],
-    [0.88, 0.58],
-    [1, 0],
-  ],
-  /** Armour plate: a broad flat top between narrow bevels. */
-  plate: [
-    [-1, 0],
-    [-0.88, 1],
-    [0.88, 1],
-    [1, 0],
-  ],
-  /** Gabled: a centre crease splits the part into a lit half and a shaded half. */
-  ridge: [
-    [-1, 0],
-    [-0.62, 0.72],
-    [0, 1],
-    [0.62, 0.72],
-    [1, 0],
-  ],
-  /** Round tube: nacelles, pods and drums. */
-  tube: [
-    [-1, 0],
-    [-0.87, 0.5],
-    [-0.5, 0.87],
-    [0, 1],
-    [0.5, 0.87],
-    [0.87, 0.5],
-    [1, 0],
-  ],
-} as const satisfies Record<string, readonly Point2[]>;
-
-function stationAcross(stations: readonly LoftStation[], index: number): Point2 {
-  const before = stations[Math.max(0, index - 1)] as LoftStation;
-  const after = stations[Math.min(stations.length - 1, index + 1)] as LoftStation;
-  const dx = after.x - before.x;
-  const dy = after.y - before.y;
-  const length = Math.hypot(dx, dy);
-  if (length < 1e-9) {
-    throw new Error('A loft path needs distinct stations');
-  }
-  return [-dy / length, dx / length];
-}
-
-/**
- * Sweep a section profile through stations: the machined, flat-faceted parts
- * hulls are assembled from. A station of zero width closes the loft to a point.
- */
-export function addLoft(
-  builder: MeshBuilder,
-  stations: readonly LoftStation[],
-  options: LoftOptions
-): void {
-  if (stations.length < 2) {
-    throw new Error('A loft needs at least two stations');
-  }
-  const profile = options.profile;
-  const bands = profile.length - 1;
-  const materials =
-    typeof options.material === 'number' ? null : (options.material as readonly MeshMaterial[]);
-  if (materials && materials.length !== bands) {
-    throw new Error(`A loft with ${bands} bands needs ${bands} materials`);
-  }
-  const outlineEdge = options.outlineEdge ?? 1;
-  const flip = options.mirror === true ? -1 : 1;
-  const from = builder.vertices.length;
-  const rings: Vertex3[][] = stations.map((station, index) => {
-    const [ax, ay] = options.across ?? stationAcross(stations, index);
-    const base = station.base ?? 0;
-    return profile.map(([u, v]) => [
-      station.x + ax * station.halfWidth * u,
-      (station.y + ay * station.halfWidth * u) * flip,
-      base + station.height * v,
-      outlineEdge * (1 - v),
-    ]);
-  });
-  for (let i = 0; i + 1 < rings.length; i++) {
-    const near = rings[i] as Vertex3[];
-    const far = rings[i + 1] as Vertex3[];
-    for (let k = 0; k < bands; k++) {
-      addFace(
-        builder,
-        [near[k] as Vertex3, near[k + 1] as Vertex3, far[k + 1] as Vertex3, far[k] as Vertex3],
-        materials ? (materials[k] as MeshMaterial) : (options.material as MeshMaterial),
-        options.fraction
-      );
-    }
-  }
-  if (options.smooth === true) {
-    smoothNormals(builder, from);
   }
 }

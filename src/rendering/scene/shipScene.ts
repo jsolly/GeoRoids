@@ -873,7 +873,7 @@ export class ShipScene {
         r: HULL_SMOKE[0],
         g: HULL_SMOKE[1],
         b: HULL_SMOKE[2],
-        a: 0.45 + 0.3 * failing,
+        a: 0.65 + 0.3 * failing,
         kind: PARTICLE_KIND.smoke,
         drag: 1.2,
         curl: (this.random() - 0.5) * ship.r * 0.5,

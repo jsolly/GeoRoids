@@ -19,7 +19,7 @@ import { HERO_SLOTS, MESH_RIM, MESH_ROW, type SceneFrame } from '../scene/sceneF
 import { SHADOW_DIRECTION } from '../scene/shading';
 import { paintShipDetail, type ShipLamps, shipLamps } from '../scene/shipDetail';
 import { meshAt } from '../scene/shipFits';
-import { CABIN, PILOT_MARKS, SHIP_LIGHT } from '../scene/shipLight';
+import { PILOT_MARKS, SHIP_LIGHT } from '../scene/shipLight';
 import { setBurstLights } from './glCommon';
 import { FULLSCREEN_VERTEX } from './glShaders';
 import {
@@ -55,11 +55,6 @@ const PAD = 3;
  * pixels, so a small hull's rim is a line rather than broken dots; and strength per unit of rim.
  */
 const RIM = { width: 0.055, leastPixels: 2.5, gain: 0.2 } as const;
-/**
- * A hull this many canvas pixels across starts to show its lettering, rivets and panel lines, and
- * from `full` shows them all; a smaller one keeps its big blocks of colour clean.
- */
-const FINE_DETAIL = { from: 110, full: 250 } as const;
 /** How far a level hull's shadow falls from it, in hull radii, and how far a full bank slides it. */
 const SHADOW = { offset: 0.22, bankSlide: 0.42 } as const;
 
@@ -97,8 +92,6 @@ export class HeroHulls {
     | 'u_lamps'
     | 'u_detail'
     | 'u_markBox'
-    | 'u_cabin'
-    | 'u_fine'
     | 'u_bursts'
     | 'u_burstCount'
   >;
@@ -141,8 +134,6 @@ export class HeroHulls {
       'u_lamps',
       'u_detail',
       'u_markBox',
-      'u_cabin',
-      'u_fine',
       'u_bursts',
       'u_burstCount',
     ]);
@@ -394,12 +385,8 @@ export class HeroHulls {
         this.views[t + 3] as number
       );
       const model = meshAt(frame.meshes[row * MESH_ROW + 4] as number);
-      const { kitId } = model.ship as ShipFit;
-      const [x0, y0, x1, y1] = PILOT_MARKS.box[kitId];
-      const [seatX, seatY, seatReach] = CABIN.seat[kitId];
+      const [x0, y0, x1, y1] = PILOT_MARKS.box[(model.ship as ShipFit).kitId];
       const unit = model.sourceScale;
-      gl.uniform3f(u.u_cabin, seatX * unit, seatY * unit, seatReach * unit);
-      gl.uniform1f(u.u_fine, fineShare(this.sides[i] as number));
       gl.uniform4f(u.u_markBox, x0 * unit, y0 * unit, x1 * unit, y1 * unit);
       this.drawHull(frame, row);
       gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.samplesFbo);
@@ -579,14 +566,6 @@ export class HeroHulls {
     }
     return { program, uniforms };
   }
-}
-
-/** 0..1 how much of the fine marking a hull `side` canvas pixels across has room to show. */
-function fineShare(side: number): number {
-  return Math.max(
-    0,
-    Math.min(1, (side - FINE_DETAIL.from) / (FINE_DETAIL.full - FINE_DETAIL.from))
-  );
 }
 
 /** x, y, reach of up to `HERO_LAMPS` lights, zero where unused. */

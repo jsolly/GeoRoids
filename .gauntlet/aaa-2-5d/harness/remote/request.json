@@ -7,18 +7,24 @@
       "minutes": 15
     }
   ],
-  "port": 4460,
+  "port": null,
   "stackArgs": [],
-  "command": "'node' 'shipplay.mjs' 'phone'",
-  "askedAt": 1798099287632,
+  "command": "'bash' 'both.sh' 'cut'",
+  "askedAt": 1798099386803,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/critic-p2r8/play",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb",
     "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/critic-p2r8/play"
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb",
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out",
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/cutS",
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/diagS",
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/huntS",
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/look",
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/smoke"
     ],
     "links": [
       [
-        "/home/user/wt-p2-ships",
+        "/home/user/wt-join-r5",
         "."
       ],
       [
@@ -31,5 +37,5 @@
       ]
     ]
   },
-  "target": "15dfd8b1e220eb16f5352fddeb3da06986a5e90c"
+  "target": "ee937e44b306e41c63d7821ab2dfc5871cbb573f with uncommitted edits"
 }

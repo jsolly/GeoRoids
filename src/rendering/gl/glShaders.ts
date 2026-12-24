@@ -25,7 +25,7 @@ import { ROCK_CRACK_GLSL } from '../scene/rockCracks';
 import { ROCK_FIRST_BITE, ROCK_FORM_GLSL, ROCK_HASH_GLSL } from '../scene/rockForms';
 import { ROCK_FACE_GLSL, ROCK_PIXEL_GLSL } from '../scene/rockLight';
 import { ROCK_MINERAL_GLSL, ROCK_SHADOW } from '../scene/rockMinerals';
-import { RIBBON_LOOK } from '../scene/sceneFrame';
+import { RIBBON_LOOK, SURGE_EDGE } from '../scene/sceneFrame';
 import {
   ACCENT_GLSL,
   BEACON_GLSL,
@@ -138,9 +138,10 @@ uniform float u_pixel;
 uniform float u_widthScale;
 uniform float u_glowAlpha;
 uniform vec4 u_focus;      // along, loop, way, strength
-uniform vec2 u_reach;      // ahead, behind
+uniform vec4 u_reach;      // ahead, behind, how far it is dark from the ship, light kept there
 uniform vec4 u_pulse;      // engage pulse reach, strength; the ride's comets: how far run, strength
 uniform vec3 u_focusColor;
+uniform float u_blocked;   // how far ahead along the rail a rock stands (0: clear)
 uniform float u_floorLit;  // 1: contour ink, lit by the floor lights
 uniform sampler2D u_floor;
 uniform vec4 u_floorMap;   // relief origin x, y, samples per world unit, 1 / samples per side (0: none)
@@ -176,10 +177,12 @@ void main() {
   float glowGain = 1.0;
   if (v_focused > 0.5) {
     // The lock look is sized in CSS pixels, like the contour ink it lights.
-    float lock = railLight(v_rail + clamp(v_local.x, 0.0, v_length), u_focus, u_reach, u_pulse);
+    float at = v_rail + clamp(v_local.x, 0.0, v_length);
+    vec3 focusColor = u_focusColor;
+    float lock = railBlocked(at, u_focus, u_blocked, railLight(at, u_focus, u_reach, u_pulse), focusColor);
     float cssHalf = halfWidth / u_widthScale;
     float cssGlow = glowRadius / u_widthScale;
-    glowGain = lockedInk(lock, u_focusColor, color, alpha, cssHalf, cssGlow);
+    glowGain = lockedInk(lock, focusColor, color, alpha, cssHalf, cssGlow);
     halfWidth = cssHalf * u_widthScale;
     glowRadius = cssGlow * u_widthScale;
   }
@@ -507,28 +510,43 @@ void main() {
 }`;
 
 /**
- * The floor's surge field: one soft swell per instance, gathered with a MAX blend into a target
+ * The floor's surge field: one soft ridge per instance (a dome when it has no length), gathered with a MAX blend into a target
  * `FLOOR_SURGE.divisor` times smaller than the canvas. Light in rgb, height in alpha.
  */
 export const SURGE_VERTEX = `${HEADER}
 uniform vec4 u_view; // centre x, y, 2 * zoom / width, -2 * zoom / height
-layout(location = 0) in vec4 i_place; // x, y, radius, height
-layout(location = 1) in vec4 i_light;
-out vec2 v_at;
-flat out vec4 v_swell;
+layout(location = 0) in vec4 i_run; // start x, y, end x, y
+layout(location = 1) in vec4 i_light; // r, g, b, radius
+layout(location = 2) in vec4 i_ends; // height at start and end, light at start and end
+out vec2 v_at; // radii along the ridge from its start, and off it
+flat out float v_length;
+flat out vec3 v_light;
+flat out vec4 v_ends;
 void main() {
-  v_at = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1)) * 4.4 - 2.2;
-  v_swell = vec4(i_light.rgb, i_place.w / ${glslFloat(FLOOR_SURGE.heightUnit)});
-  gl_Position = vec4((i_place.xy + v_at * i_place.z - u_view.xy) * u_view.zw, 0.0, 1.0);
+  float radius = i_light.w;
+  vec2 run = i_run.zw - i_run.xy;
+  float len = length(run);
+  vec2 along = len > 1e-3 ? run / len : vec2(1.0, 0.0);
+  v_length = len / radius;
+  v_at = mix(vec2(-${glslFloat(SURGE_EDGE)}), vec2(v_length + ${glslFloat(SURGE_EDGE)}, ${glslFloat(SURGE_EDGE)}), vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1)));
+  v_light = i_light.rgb;
+  v_ends = vec4(i_ends.xy / ${glslFloat(FLOOR_SURGE.heightUnit)}, i_ends.zw);
+  vec2 world = i_run.xy + (along * v_at.x + vec2(-along.y, along.x) * v_at.y) * radius;
+  gl_Position = vec4((world - u_view.xy) * u_view.zw, 0.0, 1.0);
 }`;
 
 export const SURGE_FRAGMENT = `${HEADER}
 in vec2 v_at;
-flat in vec4 v_swell;
+flat in float v_length;
+flat in vec3 v_light;
+flat in vec4 v_ends;
 out vec4 outColor;
 void main() {
   // A gaussian that reaches exactly zero at the quad's edge.
-  outColor = v_swell * max(0.0, (exp(-dot(v_at, v_at)) - 0.0079) / 0.9921);
+  float along = clamp(v_at.x, 0.0, v_length);
+  vec2 off = vec2(v_at.x - along, v_at.y);
+  vec2 swell = mix(v_ends.xz, v_ends.yw, v_length > 0.0 ? along / v_length : 1.0);
+  outColor = vec4(v_light * swell.y, swell.x) * max(0.0, (exp(-dot(off, off)) - 0.0079) / 0.9921);
 }`;
 
 /** Particles: closed-form motion from their spawn rows. */
@@ -712,6 +730,7 @@ uniform sampler2D u_floorControls;
 uniform vec4 u_floorMap; // relief origin x, y, samples per world unit, 1 / samples per side (0: no floor)
 uniform vec3 u_void;
 uniform vec2 u_dustScale; // world units per device pixel, world units per CSS pixel
+uniform vec2 u_sheenDrift; // where the light over the flats has slid to, in turns of its tiles
 uniform vec2 u_dustStreak; // the dust's speed streak, half-length vector in world units
 out vec4 outColor;
 ${SHADING_GLSL}
@@ -733,7 +752,7 @@ void main() {
       vec2 ground = world - surgeBow(v_uv);
       vec4 relief = sampleRelief(u_floor, u_floorControls, ground, u_floorMap);
       n = surgeNormal(v_uv, reliefSampleNormal(relief));
-      floorColor = shadeRelief(relief, ground, u_dustScale.x, u_dustScale.y, n);
+      floorColor = shadeRelief(relief, ground, u_dustScale.x, u_dustScale.y, n) * floorSheen(relief, ground, u_sheenDrift);
       floorColor += surgeGround(swell, floorColor, relief.w);
     }
     floorColor += starDust(world, u_world.xy, u_dustStreak, u_dustScale.x, u_dustScale.y);

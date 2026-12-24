@@ -145,7 +145,6 @@
       aria-pressed={view.contourLock.active}
       aria-disabled={view.contourLock.disabled}
       aria-keyshortcuts={view.touchMode ? undefined : 'Shift'}
-      disabled={view.contourLock.disabled}
       title={view.contourLock.name}
     >
       {#if !view.touchMode}

@@ -4,6 +4,7 @@ import {
   acceleratedContourVelocity,
   canReachContour,
   contourLockVelocity,
+  contourRailHeading,
   contourRailVelocity,
 } from '../../../shared/contourLock';
 import { withinDarkFurnaceReach } from '../../../shared/furnaceField';
@@ -161,6 +162,8 @@ class Ship {
    */
   contourLockBroke = false;
   private lettingGo = false;
+  /** When Contour Lock last had nothing to catch (`performance.now()`): the scene shows it. */
+  lockRefusedAt: number = Number.NEGATIVE_INFINITY;
   /** Local input revision prevents lagging snapshots from undoing a new toggle. */
   contourLockInputVersion = 0;
 
@@ -385,6 +388,12 @@ class Ship {
     return false;
   }
 
+  /** Contour Lock was pressed and could not hold: said at the ship, in sight and sound. */
+  refuseContourLock(): void {
+    this.lockRefusedAt = performance.now();
+    playCue('contour-blocked');
+  }
+
   toggleContourLock(): boolean {
     if (this.contourLocked) {
       this.releaseContourLock();
@@ -448,11 +457,11 @@ class Ship {
   }
 
   private acquireContour(capture: ContourLockState): boolean {
-    const target = contourLockVelocity(this.position, capture, SHIP.MAX_VELOCITY);
-    if (!target) {
+    const heading = contourRailHeading(this.position, capture);
+    if (heading === null || !contourLockVelocity(this.position, capture, SHIP.MAX_VELOCITY)) {
       return false;
     }
-    this.angle = Math.atan2(-target.y, target.x);
+    this.angle = heading;
     this.contourLock = capture;
     this.contourLockInputVersion++;
     this.angularVelocity = 0;
@@ -695,10 +704,8 @@ class Ship {
       const target = this.railVelocity(this.contourLock, pullX, pullY);
       if (target) {
         this.velocity = target;
-        if (target.x !== 0 || target.y !== 0) {
-          this.angle = Math.atan2(-target.y, target.x);
-        }
         this.position = addPositionAndVelocity(this.position, this.velocity);
+        this.angle = contourRailHeading(this.position, this.contourLock) ?? this.angle;
         return;
       }
       this.releaseContourLock(true);

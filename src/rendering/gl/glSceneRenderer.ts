@@ -183,6 +183,7 @@ export class GlSceneRenderer {
     | 'u_reach'
     | 'u_pulse'
     | 'u_focusColor'
+    | 'u_blocked'
     | 'u_floorLit'
     | 'u_floor'
     | 'u_floorMap'
@@ -224,6 +225,7 @@ export class GlSceneRenderer {
     | 'u_void'
     | 'u_dustScale'
     | 'u_dustStreak'
+    | 'u_sheenDrift'
     | 'u_lights'
     | 'u_lightCount'
     | 'u_surge'
@@ -318,6 +320,7 @@ export class GlSceneRenderer {
       'u_reach',
       'u_pulse',
       'u_focusColor',
+      'u_blocked',
       'u_floorLit',
       'u_floor',
       'u_floorMap',
@@ -374,6 +377,7 @@ export class GlSceneRenderer {
       'u_void',
       'u_dustScale',
       'u_dustStreak',
+      'u_sheenDrift',
       'u_lights',
       'u_lightCount',
       'u_surge',
@@ -751,7 +755,13 @@ export class GlSceneRenderer {
       focus.way,
       focus.strength
     );
-    gl.uniform2f(lu.u_reach as WebGLUniformLocation, focus.ahead, focus.behind);
+    gl.uniform4f(
+      lu.u_reach as WebGLUniformLocation,
+      focus.ahead,
+      focus.behind,
+      focus.dark,
+      focus.darkShare
+    );
     gl.uniform4f(
       lu.u_pulse as WebGLUniformLocation,
       focus.pulseReach,
@@ -765,6 +775,7 @@ export class GlSceneRenderer {
       focus.color[1],
       focus.color[2]
     );
+    gl.uniform1f(lu.u_blocked as WebGLUniformLocation, focus.blocked);
     // Contour ink is sized in CSS pixels so the floor stays crisp at every zoom.
     gl.uniform1f(lu.u_widthScale as WebGLUniformLocation, 1 / view.zoom);
     gl.uniform1f(lu.u_glowAlpha as WebGLUniformLocation, CONTOUR_INK.glowAlpha);
@@ -998,6 +1009,7 @@ export class GlSceneRenderer {
       1 / view.zoom
     );
     gl.uniform2f(cu.u_dustStreak as WebGLUniformLocation, frame.dustStreak[0], frame.dustStreak[1]);
+    gl.uniform2f(cu.u_sheenDrift as WebGLUniformLocation, frame.sheenDrift[0], frame.sheenDrift[1]);
     this.bindFloor(cu.u_floor as WebGLUniformLocation, cu.u_floorMap as WebGLUniformLocation);
     gl.activeTexture(gl.TEXTURE4);
     gl.bindTexture(gl.TEXTURE_2D, this.floorSource ? this.floorControls : null);

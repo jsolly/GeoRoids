@@ -193,7 +193,7 @@ function moveClockTo(at) {
  * second, so its clock goes there at once: the hazard scenes are tuned to the storm this opens, and
  * one that opened at the stage would aim each meteor at another pilot.
  */
-function startHazard(hazard) {
+async function startHazard(hazard) {
   if (hazard.kind !== 'meteors' && hazard.kind !== 'swarm') {
     throw new Error(`Unknown hazard ${hazard.kind}`);
   }
@@ -203,6 +203,9 @@ function startHazard(hazard) {
       'The engine has no server clock or campaign to stage a hazard; update stage-server.mjs'
     );
   }
+  // The game saves this world from a thread of its own, and the migration refuses a file that
+  // changes under it: let the save under way end. The next one starts in a later task.
+  await engine.checkpointer.whenIdle();
   const now = engine.getServerTime();
   let start = Math.ceil(now / HALF_HOUR_MS) * HALF_HOUR_MS;
   if ((Math.floor(start / HALF_HOUR_MS) % 2 === 0) !== (hazard.kind === 'swarm')) {
@@ -210,7 +213,7 @@ function startHazard(hazard) {
   }
   // The campaign saves into its own tables: migrate and activate the disposable world file the
   // way scripts/migrate-cooperative-world.ts does, before the engine checkpoints a campaign row.
-  // The game's save thread writes this file too: wait for its turn to end.
+  // The timeout is for that thread's own start, when it opens the file.
   const db = new DatabaseSync(process.env.GEOROIDS_WORLD_PATH, { timeout: 10_000 });
   try {
     migrateCooperativeWorld(db, legacyWorldDigest(db));
@@ -232,7 +235,7 @@ function startHazard(hazard) {
   return { kind: hazard.kind, serverTime: engine.getServerTime() };
 }
 
-function applyScene(scene) {
+async function applyScene(scene) {
   if (scene.worker !== true) {
     holdFrameStep(engine.bots, 'AI fleet');
   }
@@ -240,7 +243,7 @@ function applyScene(scene) {
     holdFrameStep(engine.spiderField, 'spider field');
     engine.spiderField.clear();
   }
-  const hazard = scene.hazard ? startHazard(scene.hazard) : null;
+  const hazard = scene.hazard ? await startHazard(scene.hazard) : null;
   return { worker: scene.worker === true, spiders: scene.spiders === true, hazard };
 }
 

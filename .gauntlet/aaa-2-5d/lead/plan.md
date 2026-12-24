@@ -590,6 +590,9 @@ seen close (two) and the second half of the launch (three sets). Round 9:
   out why before you finish.
 - Sound's critic asks for a small cue to tap for sound while the browser holds the music
   back: quiet, gone after the first tap, never over the call to play.
+- Added 15:05, from the live preview: about 5 s after the page opens on a desktop Mac, the
+  Hauler's card still shows the line drawing while the Scout's shows its model. Draw both
+  before the title counts as ready.
 
 ## The floor after its round 7 (2026-12-24)
 

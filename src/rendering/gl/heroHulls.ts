@@ -14,12 +14,12 @@
  */
 
 import type { GpuResources } from '../gpuResources';
-import type { MeshEntry } from '../scene/meshes';
+import type { MeshEntry, ShipFit } from '../scene/meshes';
 import { HERO_SLOTS, MESH_RIM, MESH_ROW, type SceneFrame } from '../scene/sceneFrame';
 import { SHADOW_DIRECTION } from '../scene/shading';
 import { paintShipDetail, type ShipLamps, shipLamps } from '../scene/shipDetail';
 import { meshAt } from '../scene/shipFits';
-import { SHIP_LIGHT } from '../scene/shipLight';
+import { PILOT_MARKS, SHIP_LIGHT } from '../scene/shipLight';
 import { setBurstLights } from './glCommon';
 import { FULLSCREEN_VERTEX } from './glShaders';
 import {
@@ -91,6 +91,7 @@ export class HeroHulls {
     | 'u_surface'
     | 'u_lamps'
     | 'u_detail'
+    | 'u_markBox'
     | 'u_bursts'
     | 'u_burstCount'
   >;
@@ -132,6 +133,7 @@ export class HeroHulls {
       'u_surface',
       'u_lamps',
       'u_detail',
+      'u_markBox',
       'u_bursts',
       'u_burstCount',
     ]);
@@ -382,6 +384,10 @@ export class HeroHulls {
         this.views[t + 2] as number,
         this.views[t + 3] as number
       );
+      const model = meshAt(frame.meshes[row * MESH_ROW + 4] as number);
+      const [x0, y0, x1, y1] = PILOT_MARKS.box[(model.ship as ShipFit).kitId];
+      const unit = model.sourceScale;
+      gl.uniform4f(u.u_markBox, x0 * unit, y0 * unit, x1 * unit, y1 * unit);
       this.drawHull(frame, row);
       gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.samplesFbo);
       gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, (this.tiles[i] as HeroTile).fbo);

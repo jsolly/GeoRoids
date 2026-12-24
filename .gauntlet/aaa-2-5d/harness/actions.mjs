@@ -485,7 +485,8 @@ export const actions = {
    * while orbiting until a contour is within capture reach (and, with `clearOfRocks`, no rock
    * rim is that close to the ship). With `toward: { dx, dy }` the ship flies straight at that
    * offset from where it starts instead of orbiting, so a scene staged beside a long rail
-   * approaches, locks and rides along it.
+   * approaches, locks and rides along it. With `flyOn` it leaves the rail the way it was going
+   * instead of turning straight back to that heading.
    */
   async contourRide(ctx, step) {
     const observer = ctx.observer;
@@ -572,12 +573,20 @@ export const actions = {
       await sleep(TICK_MS);
     }
     await due();
+    const leaving = (await observer.state())?.ship;
     await observer.toggleContourLock();
     await sleep(step.releaseCaptureMs ?? 120);
     await captureIf(ctx, captures.release);
     const coastUntil = Date.now() + (step.coastMs ?? 1200);
     while (Date.now() < coastUntil) {
-      await orbit();
+      if (step.flyOn && leaving) {
+        await observer.steerToward(await observer.state(), {
+          x: leaving.x + leaving.vx * 1000,
+          y: leaving.y + leaving.vy * 1000,
+        });
+      } else {
+        await orbit();
+      }
       await sleep(TICK_MS);
     }
     return { achieved: true, attempts, heldWholeRide: held, relocks };

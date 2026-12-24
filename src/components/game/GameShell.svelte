@@ -1,6 +1,6 @@
 <script lang="ts">
   import { injectSpeedInsights } from '@vercel/speed-insights';
-  import { onDestroy, onMount, untrack } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import { STOCK_LOADOUT } from '../../../shared/loadout';
   import type { DebugDiagnosticSnapshot, ShipKitId } from '../../../shared-types';
   import { debugIsOn } from '../../constants/user-preferences';
@@ -193,25 +193,17 @@
   // only when play starts or ends, so ordinary view updates leave a hold alone.
   const radarInPlay = $derived(view.inPlay);
   /**
-   * Enter Universe's panels leave over `MENU_LEAVE_MS` (`StartScreen.svelte`), counted from the
-   * press; a join answered sooner keeps the menu up, inert, until they are gone. Without motion
-   * nothing leaves, so play simply replaces the menu.
+   * Enter Universe's panels peel away (`StartScreen.svelte`), and say so when they are gone: a join
+   * answered sooner keeps the menu up, inert, until then, however long the page stalls on the way
+   * into play. Without motion nothing leaves, so play simply replaces the menu.
    */
-  const MENU_LEAVE_MS = 220;
   let menuLeaving = $state(false);
-  let menuLeaveTimer: ReturnType<typeof setTimeout> | undefined;
   const joining = $derived(view.joining);
   $effect(() => {
-    if (joining && untrack(() => view.menu.preferences.motion)) {
+    const { motion, motionAvailable } = untrack(() => view.menu.preferences);
+    if (joining && motion && motionAvailable) {
       menuLeaving = true;
-      clearTimeout(menuLeaveTimer);
-      menuLeaveTimer = setTimeout(() => {
-        menuLeaving = false;
-      }, MENU_LEAVE_MS);
     }
-  });
-  onDestroy(() => {
-    clearTimeout(menuLeaveTimer);
   });
   $effect(() => {
     if (!radarInPlay) {
@@ -429,8 +421,10 @@
         }
       }
       ready={startup.kind === 'ready'}
-      {joining}
       leaving={joining || menuLeaving}
+      onleft={() => {
+        menuLeaving = false;
+      }}
       initializationError={startup.kind === 'error' ? startup.message : null}
       joinError={view.joinError ?? view.failureNotice}
       onjoin={join}

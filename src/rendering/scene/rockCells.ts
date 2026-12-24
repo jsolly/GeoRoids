@@ -46,14 +46,16 @@ const LIST_ENTRIES = 12 * 11;
 const ENTRIES_PER_TEXEL = 12;
 const END_MARK = 255;
 /**
- * One float a cell says where its list starts, and in `START_ROOM`s past that how deep
- * its middle lies inside the outline, in `DEPTH_STEP`s, clear of every bite. The lists
- * follow, each from a texel of its own.
+ * One float a cell says where its list starts, and in `START_ROOM`s past that how far
+ * its middle lies inside the outline or, under zero, outside it, at the least: a shadow
+ * asks the planes only near its edge. In `DEPTH_STEP`s from `DEPTH_ZERO`, which is what a
+ * cell says that cannot tell. The lists follow, each from a texel of its own.
  */
 const START_TEXELS = CELLS / 4;
 const LIST_TEXELS = 700;
 const START_ROOM = 1024;
 const DEPTH_STEP = 1 / 200;
+const DEPTH_ZERO = 300;
 /** Texels of a row of the form texture: the body's planes, then its cells. */
 export const ROCK_FORM_TEXELS = MAX_PLANES + START_TEXELS + LIST_TEXELS;
 /** A body of one block this small is listed whole in every cell: it may turn any way. */
@@ -351,7 +353,7 @@ function fill(body: RockBody, turn: Readonly<Turn>, holds: number): boolean {
   const swing = Math.sin(holds);
   lengths.fill(0);
   bitten.fill(0);
-  depths.fill(0);
+  depths.fill(Number.NEGATIVE_INFINITY);
   for (const part of all) {
     needed.fill(part.bite ? 1 : 0);
     spans.fill(-1);
@@ -365,9 +367,9 @@ function fill(body: RockBody, turn: Readonly<Turn>, holds: number): boolean {
       needed.set(near);
       measureInside(part, turn);
       for (let cell = 0; cell < CELLS; cell++) {
-        if (bitten[cell] === 0) {
-          depths[cell] = Math.max(depths[cell] as number, spans[cell] as number);
-        }
+        const inside = spans[cell] as number;
+        const depth = bitten[cell] === 0 ? inside : Math.min(0, inside);
+        depths[cell] = Math.max(depths[cell] as number, depth);
       }
     }
     opened.fill(0);
@@ -442,8 +444,10 @@ export function writeCells(body: RockBody, turn: Readonly<Turn>, out: Float32Arr
   }
   let texel = MAX_PLANES + START_TEXELS;
   for (let cell = 0; cell < CELLS; cell++) {
-    const depth = Math.floor(Math.max(0, (depths[cell] as number) - LISTS_HOLD) / DEPTH_STEP);
-    out[MAX_PLANES * 4 + cell] = texel + depth * START_ROOM;
+    const depth = depths[cell] as number;
+    const least = Math.sign(depth) * Math.max(0, Math.abs(depth) - LISTS_HOLD);
+    const steps = Math.max(-DEPTH_ZERO, Math.trunc(least / DEPTH_STEP)) + DEPTH_ZERO;
+    out[MAX_PLANES * 4 + cell] = texel + steps * START_ROOM;
     const length = lengths[cell] as number;
     const from = cell * LIST_ENTRIES;
     const entry = (k: number): number => (k < length ? (lists[from + k] as number) : END_MARK);
@@ -469,10 +473,12 @@ int rockStart(int form, ivec2 cell) {
 int rockList(int form, vec2 p) {
   return rockStart(form, rockCell(p)) & ${START_ROOM - 1};
 }
+// How far inside the outline p lies at least, under zero outside; 0 where its cell cannot tell.
 float rockDepth(int form, vec2 p) {
   ivec2 cell = rockCell(p);
   vec2 middle = (vec2(cell) + 0.5) * ${glslFloat((2 * GRID_REACH) / GRID)} - ${glslFloat(GRID_REACH)};
-  return max(0.0, float(rockStart(form, cell) / ${START_ROOM}) * ${glslFloat(DEPTH_STEP)} - distance(p, middle));
+  float depth = float(rockStart(form, cell) / ${START_ROOM} - ${DEPTH_ZERO}) * ${glslFloat(DEPTH_STEP)};
+  return sign(depth) * max(0.0, abs(depth) - distance(p, middle));
 }
 int rockEntry(uvec4 words, int k) {
   int at = k - (k / ${ENTRIES_PER_TEXEL}) * ${ENTRIES_PER_TEXEL};

@@ -41,6 +41,8 @@ import { glslFloat } from './shading';
 
 /** A plane nearer edge-on than this counts as this steep. */
 const STEEPEST = 0.004;
+/** No point of any body lies this far from its centre: a block no listed plane ends, ends here. */
+const BODY_REACH = 1.2;
 /** Past this share of the turn a row's cells hold for they may be written again, a few a frame. */
 const EARLY_TURN = 0.6;
 const EARLY_LISTS = 2;
@@ -365,6 +367,7 @@ struct RockSpan {
   float topH;
   float lowH;
   int topRow;
+  int lowRow;
 };
 mat3 g_turn; // body to view
 vec3 g_eye;  // the pixel's point of the view plane, in body axes
@@ -390,7 +393,10 @@ int rockLook(int form, vec2 p) {
   g_view = vec3(0.0, 0.0, 1.0) * g_turn;
   return rockList(form, p);
 }
-const RockSpan NO_SPAN = RockSpan(vec4(0.0, 0.0, 0.0, 1.0), vec4(0.0, 0.0, 0.0, 1.0), 1e6, -1e6, -1);
+// A span no plane has cut yet: as deep as any body reaches, square to the view.
+RockSpan rockSpan() {
+  return RockSpan(vec4(g_view, 1.0), vec4(g_view, 1.0), ${glslFloat(BODY_REACH)}, ${glslFloat(-BODY_REACH)}, -1, -1);
+}
 // A row as a side: with how far it faces the viewer, never quite edge-on.
 vec4 rockSide(vec4 q) {
   float z = dot(q.xyz, g_view);
@@ -411,7 +417,7 @@ float rockTag(vec4 side) {
 float rockApart(vec4 a, vec4 b) {
   return length(rockOut(a) - rockOut(b));
 }
-// Lower the span to one more side, h high here; true where it does.
+// Cut the span down by one more side, h high here; true where it does.
 bool rockCut(inout RockSpan span, vec4 side, float h, int row) {
   if (side.w > 0.0) {
     if (h >= span.topH) { return false; }
@@ -423,6 +429,7 @@ bool rockCut(inout RockSpan span, vec4 side, float h, int row) {
   if (h <= span.lowH) { return false; }
   span.low = side;
   span.lowH = h;
+  span.lowRow = row;
   return true;
 }
 float rockRimOf(RockSpan span) {
@@ -431,8 +438,8 @@ float rockRimOf(RockSpan span) {
 RockHit rockShape(int form, vec2 p) {
   RockHit hit = RockHit(vec4(0.0, 0.0, 0.0, 1.0), -1e6, -1e6, -1, -1);
   float best = -1e6;
-  RockSpan span = NO_SPAN;
-  RockSpan bites[3] = RockSpan[3](NO_SPAN, NO_SPAN, NO_SPAN);
+  RockSpan span;
+  vec3 bites[3]; // where each ends and begins, and the row of its far wall
   int bitten = 0;
   int header = -1;
   bool bite = false;
@@ -447,22 +454,24 @@ RockHit rockShape(int form, vec2 p) {
       vec4 side = rockSide(q);
       // Past a corner of the outline the last pair of planes alone would read too near: every
       // pair met on the way bounds it as well (the flattest come first), and the farthest stands.
-      if (rockCut(span, side, rockHeight(q, side), i) && span.topH < 1e5 && span.lowH > -1e5) {
+      if (rockCut(span, side, rockHeight(q, side), i)) {
         own = min(own, rockRimOf(span));
       }
       continue;
     }
     if (header >= 0) {
       if (bite) {
-        bites[min(bitten, 2)] = span;
+        bites[min(bitten, 2)] = vec3(span.topH, span.lowH, float(span.lowRow));
         bitten = min(bitten + 1, 3);
       } else {
         float rim = own;
         for (int b = 0; b < bitten; b++) {
-          if (span.topH < bites[b].topH && span.topH > bites[b].lowH) {
-            span.top = bites[b].low;
-            span.topH = bites[b].lowH;
+          if (span.topH < bites[b].x && span.topH > bites[b].y) {
+            int wall = int(bites[b].z);
+            span.topH = bites[b].y;
             span.topRow = -2;
+            if (wall < 0) { rim = -1.0; break; } // with no far wall it goes right through
+            span.top = rockSide(rockRow(form, wall));
             rim = min(rim, rockRimOf(span));
           }
         }
@@ -481,7 +490,7 @@ RockHit rockShape(int form, vec2 p) {
     if (i == ${ROCK_LIST.end}) { break; }
     header = i;
     bite = q.w >= ${glslFloat(BITE_HEADER)};
-    span = NO_SPAN;
+    span = rockSpan();
     own = 1e6;
   }
   return hit;
@@ -492,13 +501,13 @@ RockHit rockShape(int form, vec2 p) {
  * inside, as true far off as near, for a soft shadow edge: once a block's
  * nearest and farthest planes at `p` are known, each is paired with every other
  * plane across from it, and the farthest line stands; it stops once that is over
- * `enough`. `rockDepth` is a quick lower bound of it, 0 where the point may lie
- * outside. Expects `ROCK_FORM_GLSL`.
+ * `enough`. `rockDepth` (`rockCells.ts`) is a quick bound of it. Expects
+ * `ROCK_FORM_GLSL`.
  */
 export const ROCK_OUTLINE_GLSL = `
 float rockOutline(int form, vec2 p, float enough) {
   float outline = -1e6;
-  RockSpan span = NO_SPAN;
+  RockSpan span;
   int list = rockLook(form, p);
   uvec4 words = uvec4(0u);
   int held = -1;
@@ -529,7 +538,7 @@ float rockOutline(int form, vec2 p, float enough) {
     block = q.w < ${glslFloat(BITE_HEADER)};
     again = false;
     first = k;
-    span = NO_SPAN;
+    span = rockSpan();
     own = 1e6;
   }
   return outline;
@@ -546,7 +555,7 @@ float rockOutline(int form, vec2 p, float enough) {
 export const ROCK_EDGE_GLSL = `
 // One edge at most per entry, met in one place: a software renderer runs every copy of rockEdge.
 void rockEdges(int form, vec2 p, RockHit hit) {
-  RockSpan span = NO_SPAN;
+  RockSpan span;
   int header = -1;
   bool bite = false;
   float ownRim = 1e6;
@@ -613,7 +622,7 @@ void rockEdges(int form, vec2 p, RockHit hit) {
       }
       header = i;
       bite = q.w >= ${glslFloat(BITE_HEADER)};
-      span = NO_SPAN;
+      span = rockSpan();
       off = -1e6;
     }
     if (last && underH > -1e5) { other = under; d = ownRim; valley = 0.0; }

@@ -83,6 +83,10 @@ export const PLUME_BOX = { before: 0.4, across: 2.4 } as const;
 export const BLAZE_BOX = { before: 0.06, across: 1.7 } as const;
 /** The most a blaze opens for each length it runs, so one seen end-on still leaves its bell as a cone. */
 const BLAZE_OPENING = 0.7;
+/** What a blaze is left as when its engine lets go: firelit smoke, not a red flame. */
+const BLAZE_SMOKE: Rgb = [0.13, 0.062, 0.036];
+/** The heats between which a blaze is all smoke and all flame. */
+const BLAZE_CATCH = { from: 0.18, to: 0.82 } as const;
 
 function ramp(from: number, to: number, x: number): number {
   const t = Math.min(1, Math.max(0, (x - from) / (to - from)));
@@ -227,10 +231,12 @@ export function blazeAt(
     heat * (1.2 - 0.74 * s - 0.42 * Math.min(1, q * q)) +
       body * (0.5 + 0.7 * s + 3 * wide) * Math.min(1, heat)
   );
-  out[0] = burning[0] * deep;
-  out[1] = burning[1] * deep;
-  out[2] = burning[2] * deep;
-  return deep * ramp(0.02, 0.4, heat) * 0.85;
+  const caught = ramp(BLAZE_CATCH.from, BLAZE_CATCH.to, heat);
+  const hides = deep * ramp(0.02, 0.4, heat) * 0.85;
+  for (const k of [0, 1, 2] as const) {
+    out[k] = burning[k] * deep * caught + BLAZE_SMOKE[k] * hides * (1 - caught);
+  }
+  return hides;
 }
 
 /** A puff `x` right and `y` up of its middle, in radii: its fire, and how thick and lit it is. */
@@ -314,7 +320,9 @@ vec4 blaze(vec2 at, float len, vec4 look) {
   float deep = smoothstep(0.0, 0.7, 1.05 - q * q - 1.15 * s * s * s * s + body * (0.6 + 2.2 * s) - 1.3 * max(0.0, 0.9 - look.x))
     * smoothstep(${glslFloat(-BLAZE_BOX.before)}, 0.05 + 1.5 * wide, at.x + (min(0.0, body * 6.0 - 0.7) - q * q * 0.8) * wide);
   vec3 fire = fireColor(look.x * (1.2 - 0.74 * s - 0.42 * min(1.0, q * q)) + body * (0.5 + 0.7 * s + 3.0 * wide) * min(1.0, look.x));
-  return vec4(fire * deep, deep * smoothstep(0.02, 0.4, look.x) * 0.85);
+  float caught = smoothstep(${glslFloat(BLAZE_CATCH.from)}, ${glslFloat(BLAZE_CATCH.to)}, look.x);
+  float hides = deep * smoothstep(0.02, 0.4, look.x) * 0.85;
+  return vec4(fire * deep * caught + ${glslVec3(BLAZE_SMOKE)} * hides * (1.0 - caught), hides);
 }
 /**
  * lit: light on the smoke, then how much it hides. rise: how far the puff's middle is over the

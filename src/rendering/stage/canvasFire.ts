@@ -139,7 +139,7 @@ export class CanvasFire {
     const [from, to] = [fire.a, fire.b];
     const world = Math.hypot(to[0] - from[0], to[1] - from[1], to[2] - from[2]);
     const long = Math.max(1, Math.round((world / fire.radius) * 4) / 4);
-    const heat = Math.max(1, Math.round(fire.heat * 6)) / 6;
+    const heat = Math.max(1, Math.round(fire.heat * 12)) / 12;
     const moment = Math.floor(fire.time * 24 + fire.seed * 5) % PLUME.moments;
     const look = { heat, bell: fire.bell, seed: fire.seed, time: moment / 24 };
     const made = this.kept(`blaze ${long} ${heat} ${fire.seed} ${moment}`, () =>

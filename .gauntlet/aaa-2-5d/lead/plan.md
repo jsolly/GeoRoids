@@ -372,6 +372,29 @@ Round 6 scored 7.8, won 11 of 12 and tied one: the best verdict yet. Round 7:
 Ships round 8 draws desktop flight about 11% larger (`playfieldCamera.ts`, up to
 1.55x): every piece is judged with it once it is joined.
 
+## The HUD after its round 6 (2026-12-24)
+
+Round 6 scored 7.4 (round 5: 6.5), won 9 of 13 and tied 2. Round 7:
+
+- **Near death the HUD is hardest to read.** Below about 35% hull the pilot panel
+  stays at least 90% solid whatever passes behind it, the hull figure is near-white
+  on a red plate and half as big again, and the hull arc pulses between full and
+  60%, never to nothing.
+- Reward text clears the player's hull on desktop and phone. A new warning closes
+  the old one first (DODGED or HIT). The threat arc sits tight on the own hull. A
+  callout ends with the life it belongs to.
+- Quieter in a busy field: partner tags dim while the player is being hit, and
+  Contour Lock is not outlined while idle. One goal first, the rest on demand.
+- Black see-through wedges seen live on the desktop are most likely the old
+  headlight shadows that the lead replaced (f96af65): merge the lead, look again.
+- The furnace's answer to a rich haul (light on the ground and the hub) is the
+  floor's and the ships' light, driven by the HUD's payout moment: the HUD exposes
+  the moment, it does not draw the world.
+
+**Keep the judges blind.** The harness shows one to-do list to every agent of this
+session, critics included, and it named past work on this game. Nobody creates
+tasks in it (`TaskCreate`): keep your list in your own scratch folder.
+
 ## Cleaning up the shared scratchpad
 
 Every agent works in one scratchpad. Keep your files in one folder named after your job, and at the end delete that one folder by its full path. Never delete by pattern: on 2026-12-23 `rm -rf r4*` took the round-4 audio folder (451 MB) and other agents' logs with it, and nothing could bring them back. List a folder before you delete it, and leave what you did not make.

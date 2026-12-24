@@ -1,35 +1,57 @@
 {
-  "kind": "play",
+  "kind": "run",
   "jobs": [
     {
-      "id": "play",
-      "runner": "ubuntu-24.04",
-      "minutes": 15
+      "id": "command-wide-carve-scout",
+      "case": "wide-carve-scout",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 50
+    },
+    {
+      "id": "command-wide-carve-hauler",
+      "case": "wide-carve-hauler",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 50
+    },
+    {
+      "id": "command-wide-fly-cruise",
+      "case": "wide-fly-cruise",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 50
+    },
+    {
+      "id": "command-wide-mine",
+      "case": "wide-mine",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 50
+    },
+    {
+      "id": "command-phone-carve-scout",
+      "case": "phone-carve-scout",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 50
+    },
+    {
+      "id": "command-phone-carve-hauler",
+      "case": "phone-carve-hauler",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 50
+    },
+    {
+      "id": "command-phone-fly-hauler",
+      "case": "phone-fly-hauler",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 50
+    },
+    {
+      "id": "command-phone-mine",
+      "case": "phone-mine",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 50
     }
   ],
-  "port": 4460,
-  "stackArgs": [],
-  "command": "'bash' 'b.sh'",
-  "askedAt": 1798082979641,
-  "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p2r7/bounds",
-    "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/p2r7/bounds"
-    ],
-    "links": [
-      [
-        "/home/user/wt-p2-ships",
-        "."
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ]
-    ]
-  },
+  "collect": "sout",
+  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4",
+  "askedAt": 1798082979644,
   "target": "209f35990f2d8916c692dfd874ffaea521bae038"
 }

@@ -427,7 +427,7 @@ corner-anchored and quieter than the ships; there is no giant centered score.
   stays, in the place it first took, while they are down, respawning or cut off. A crew ship in sight wears its ring and name; one
   past the edge or under a panel wears an edge marker instead, never both, and
   the panel's glass clears over it. The build order can wait, so it stands aside
-  altogether and the ship under it keeps its ring and name. A partner's hull arc shows only while they are
+  altogether, except while a payout fills it, and the ship under it keeps its ring and name. A partner's hull arc shows only while they are
   hurt; the pilot's own is always there.
 - **Page controls are slabs.** Everything the page draws over the playfield wears
   `hud-slab` (navy glass, two cut corners, pale upper-left bevel, colored rim)
@@ -454,8 +454,9 @@ corner-anchored and quieter than the ships; there is no giant centered score.
   figure. Flat colored boxes never highlight anything.
 - **A payout shows where it goes.** Gold flies to the points; the ore itself, as
   nuggets of its mineral, flies into that mineral's place in the build order, and
-  a barren rock throws none. Everyone the haul paid gets their own gold figure
-  over their ship, so a shared haul looks shared.
+  a barren rock throws none. Everyone in view whom the haul paid gets a
+  smaller gold figure by their ship, so a shared haul looks shared. The whole
+  figure, caption included, stays on screen when the furnace is at its edge.
 - **Quiet at rest.** What has not changed is not written: a ready tool, a full
   count or a loadout belongs to its button, not to a second line of small text.
 

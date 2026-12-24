@@ -36,6 +36,8 @@ const FLY_MS = 440;
 const POUR_FROM = 0.86;
 /** The counter's punch after the figure lands; the roll itself is `HudMotion`'s. */
 const CREDIT_FLASH_MS = 760;
+/** The build order stays solid this long after a payout lands, so what it filled can be read. */
+const ORDER_READ_MS = 1800;
 /** While the counter rolls it ticks this often, climbing this many semitones to the balance. */
 const COUNT_TICK_MS = 62;
 const COUNT_CLIMB = 7;
@@ -190,9 +192,29 @@ function bezier(
   out.y = u * u * ay + 2 * u * t * cy + t * t * by;
 }
 
-function clampInto(point: { x: number; y: number }, safe: HudRect, margin: number): void {
-  point.x = Math.min(safe.x + safe.width - margin, Math.max(safe.x + margin, point.x));
-  point.y = Math.min(safe.y + safe.height - margin, Math.max(safe.y + margin, point.y));
+/** Keeps a block of words, `across` to each side of `point` and `down` above and below, in `safe`. */
+function clampInto(
+  point: { x: number; y: number },
+  safe: HudRect,
+  across: number,
+  down: number
+): void {
+  const side = Math.min(across, safe.width / 2);
+  point.x = Math.min(safe.x + safe.width - side, Math.max(safe.x + side, point.x));
+  point.y = Math.min(safe.y + safe.height - down, Math.max(safe.y + down, point.y));
+}
+
+/** The line under a furnace's figure: what paid it, and how many of the crew it paid. */
+function payoutCaption(beat: Payout): string {
+  const crew = beat.shares.length > 0 ? `, crew ×${beat.shares.length + 1}` : '';
+  const words = beat.material
+    ? `${beat.banked ? 'cargo + ' : ''}${beat.material} delivered${crew}`
+    : 'cargo banked';
+  return words.toUpperCase();
+}
+
+function captionPx(tier: Tier, compact: boolean): number {
+  return (compact ? 14 : 18) * Math.max(1, tier.size * 0.85);
 }
 
 /** What the HUD knows about the local ship's place this frame. */
@@ -212,7 +234,7 @@ export interface HudFxShip {
  * amount; the counter punches and ticks as it rolls, the build order (held back with the points)
  * fills on the same frame, fed by nuggets of the ore the rock carried, and the reward sounds with
  * them: the fanfare for a delivered rock, the counter's confirm alone for banked cargo, a light
- * tick for points earned in the field. A crewmate paid for the same rock wears their share.
+ * tick for points earned in the field. A crewmate in view, paid for the same rock, wears their share.
  * Ore tumbles from the ship into the hold bar as nuggets in its mineral's color, and the bar
  * pulses as each lands; a critical hull
  * keeps sounding its alarm and a partner going down calls out. Payouts not yet landed are held
@@ -229,6 +251,8 @@ export class HudFx {
   /** The build order as it stood before the payout still on its way, or null when none is. */
   private heldOrder: HudObjective | null = null;
   private shownOrder: HudObjective | null = null;
+  /** The last frame a payout was on its way to the build order. */
+  private orderFilledAt = Number.NEGATIVE_INFINITY;
   /** The ore the payout on its way adds to the build order, by item. */
   private readonly orderGains: { kind: AsteroidMaterial; amount: number }[] = [];
   private shares: readonly CrewShare[] = [];
@@ -459,6 +483,7 @@ export class HudFx {
       (pendingDelivery !== null && now - pendingDelivery.at < DELIVERY_CLAIM_MS);
     if (inFlight) {
       this.heldOrder ??= this.shownOrder;
+      this.orderFilledAt = now;
     } else {
       this.heldOrder = null;
     }
@@ -476,6 +501,11 @@ export class HudFx {
   /** Whether a furnace payout is still on its way to the build order. */
   orderHeld(): boolean {
     return this.heldOrder !== null;
+  }
+
+  /** Whether the build order is about to fill from a payout, or has just been filled by one. */
+  fillingOrder(now: number): boolean {
+    return this.heldOrder !== null || now - this.orderFilledAt < ORDER_READ_MS;
   }
 
   /** 0..1 flash on the ore bar as a mote lands. */
@@ -519,11 +549,12 @@ export class HudFx {
       const big = full * rewardTier(flyer.amount).size;
       this.drawFlight(ctx, project, flyer, anchors, cell, safe, big, counterPx, compact, now);
     }
-    this.drawShares(ctx, labels, project, crewAt, compact, now);
+    this.requestShares(ctx, labels, project, crewAt, compact, now);
     ctx.restore();
   }
 
   private sourcePoint(
+    ctx: CanvasRenderingContext2D,
     project: WorldToScreen,
     beat: Payout,
     safe: HudRect,
@@ -533,7 +564,14 @@ export class HudFx {
     project(p0, beat.origin);
     // Burst above the source so the figure never sits on the flame or the hull.
     p0.y -= compact ? 54 : 76;
-    clampInto(p0, safe, big * 0.9);
+    // The whole block stays on screen, its widest line included, when the furnace is at an edge.
+    ctx.font = valueFont(big, 800);
+    let width = ctx.measureText(`+${formatPoints(beat.amount)}`).width;
+    if (beat.furnace) {
+      ctx.font = valueFont(captionPx(rewardTier(beat.amount), compact), 900);
+      width = Math.max(width, ctx.measureText(payoutCaption(beat)).width);
+    }
+    clampInto(p0, safe, width / 2 + 10, big * 0.9);
   }
 
   private drawGathering(
@@ -545,7 +583,7 @@ export class HudFx {
     compact: boolean,
     now: number
   ): void {
-    this.sourcePoint(project, beat, safe, big, compact);
+    this.sourcePoint(ctx, project, beat, safe, big, compact);
     const age = now - beat.born;
     const t = Math.min(1, age / POP_MS);
     // Overshoot on the way in, then a smaller punch on every installment that joins it.
@@ -570,15 +608,11 @@ export class HudFx {
     const shown = Math.max(1, Math.round(beat.amount * counted));
     this.figure(ctx, `+${formatPoints(shown)}`, p0.x, p0.y, big * (pop + bump), 1);
     if (beat.furnace) {
-      const crew = beat.shares.length > 0 ? `, crew ×${beat.shares.length + 1}` : '';
-      const caption = beat.material
-        ? `${beat.banked ? 'cargo + ' : ''}${beat.material} delivered${crew}`
-        : 'cargo banked';
       // Cream like the ship's own figures: a mineral's ink sinks into the furnace's glow behind it.
       ctx.globalAlpha = Math.min(1, (2 * age) / POP_MS);
-      const capPx = (compact ? 14 : 18) * Math.max(1, tier.size * 0.85);
+      const capPx = captionPx(tier, compact);
       const capY = p0.y + big * 0.5 + capPx * 0.75;
-      drawKeylined(ctx, caption.toUpperCase(), p0.x, capY, capPx, '#FFF8E1');
+      drawKeylined(ctx, payoutCaption(beat), p0.x, capY, capPx, '#FFF8E1');
       ctx.globalAlpha = 1;
       const stamp = (age - STAMP_AT_MS) / STAMP_MS;
       if (tier.word !== null && stamp > 0) {
@@ -610,7 +644,7 @@ export class HudFx {
     now: number
   ): void {
     if (Number.isNaN(flyer.from.x)) {
-      this.sourcePoint(project, flyer, safe, big, compact);
+      this.sourcePoint(ctx, project, flyer, safe, big, compact);
       flyer.from.x = p0.x;
       flyer.from.y = p0.y;
     }
@@ -682,8 +716,11 @@ export class HudFx {
     }
   }
 
-  /** What each crewmate the rock paid earned, rising over their ship while you count yours. */
-  private drawShares(
+  /**
+   * What each crewmate the rock paid earned, by their ship while you count yours. It takes its
+   * place with the other words on the playfield, so it never prints on a panel.
+   */
+  private requestShares(
     ctx: CanvasRenderingContext2D,
     labels: HudLabels,
     project: WorldToScreen,
@@ -703,13 +740,29 @@ export class HudFx {
         continue;
       }
       project(p0, at);
-      const px = (compact ? 21 : 28) * (0.5 + 0.5 * pop + 0.25 * Math.sin(pop * Math.PI));
-      const y = p0.y - (compact ? 46 : 62) - 16 * t;
-      ctx.globalAlpha = t < 0.7 ? 1 : 1 - (t - 0.7) / 0.3;
-      drawKeylined(ctx, `+${formatPoints(points)}`, p0.x, y, px, HUD_INK.points);
-      labels.reserve(p0.x, y, px * 3, px * 1.3);
+      const px = (compact ? 18 : 24) * (0.5 + 0.5 * pop + 0.25 * Math.sin(pop * Math.PI));
+      const text = `+${formatPoints(points)}`;
+      ctx.font = valueFont(px, 800);
+      const width = ctx.measureText(text).width + 6;
+      const up = (compact ? 46 : 58) + 12 * t;
+      const out = (compact ? 30 : 42) + width / 2;
+      labels.request({
+        id: `share-${playerId}`,
+        rank: LABEL_RANK.oreGain,
+        width,
+        height: px + 2,
+        spots: [
+          { x: p0.x, y: p0.y - up },
+          { x: p0.x + out, y: p0.y },
+          { x: p0.x - out, y: p0.y },
+          { x: p0.x, y: p0.y + up },
+        ],
+        paint: (target, x, y) => {
+          target.globalAlpha *= t < 0.7 ? 1 : 1 - (t - 0.7) / 0.3;
+          drawKeylined(target, text, x, y, px, HUD_INK.points);
+        },
+      });
     }
-    ctx.globalAlpha = 1;
   }
 
   /**
@@ -767,7 +820,7 @@ export class HudFx {
       if (ore === null) {
         pointsIcon(ctx, px, py, size);
       } else {
-        nugget(ctx, px, py, size * 0.8, now / 110 + i, ore);
+        nugget(ctx, px, py, size * 1.1, now / 110 + i, ore);
       }
     }
   }

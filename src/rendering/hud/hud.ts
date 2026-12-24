@@ -72,7 +72,7 @@ const meteorThreats: HudThreatSet = { bodies: [], radius: METEOR.radius };
 const rockThreats: HudThreatSet = { bodies: [], radius: 0 };
 const threats: readonly HudThreatSet[] = [spiderThreats, meteorThreats, rockThreats];
 /** A crewmate under a panel clears it too: the glass never hides the crew. */
-const crewShips: HudThreatSet = { bodies: [], radius: 0 };
+const crewShips: HudThreatSet = { bodies: [], radius: 0, crew: true };
 const seenThrough: readonly HudThreatSet[] = [...threats, crewShips];
 const hudViewport = { width: 0, height: 0 };
 const radarView = { halfWidth: 0, halfHeight: 0 };
@@ -210,6 +210,7 @@ export function drawHud(
     ship.position,
     ship.velocity,
     seenThrough,
+    fx.fillingOrder(now) ? OBJECTIVE_GLASS : -1,
     now
   );
 

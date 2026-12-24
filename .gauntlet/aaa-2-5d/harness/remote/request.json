@@ -9,6 +9,6 @@
   ],
   "collect": "sout",
   "command": "H=$PWD/.gauntlet/aaa-2-5d/harness; mkdir -p sout; for net in clean slow clean2 slow2; do extra=; [ \"${net%2}\" = slow ] && extra=\"--netem --delay 60 --jitter 25 --loss 0.01\"; node $H/stack.mjs start --checkout \"$PWD\" --client-port 4310 $extra && node --import $H/remote/undrawn-crew.mjs $H/capture.mjs --client-port 4310 --profiles desktop --scenarios mine-damage,smash-crew --out sout/$net; node $H/stack.mjs stop --client-port 4310; done",
-  "askedAt": 1798086188375,
-  "target": "c8f615a078dd6adc82266f6a632218a76e9702de"
+  "askedAt": 1798086200451,
+  "target": "c8f615a078dd6adc82266f6a632218a76e9702de with uncommitted edits"
 }

@@ -622,8 +622,8 @@ const GAS: readonly Gas[] = (() => {
       angle: side * (0.62 + ((i * 0.618) % 1) * 2.1),
       throw: 0.9 + next() * 1.9,
       rise: 0,
-      radius: 0.07,
-      grow: 0.2 + next() * 0.32,
+      radius: 0.12,
+      grow: 0.27 + next() * 0.36,
       burns: 0.09 + next() * 0.14,
       seed: next() * 6,
     };
@@ -766,12 +766,12 @@ const WAITING: HeroMood = {
   under: [0.05, 0.24, 0.24],
   hazeShare: 0.14,
 };
-/** Just before the ignition: only the pad ring and the foundry still find the hull. */
+/** Just before the ignition: only the moon's edge, the pad ring and the foundry still find the hull. */
 const DARK: HeroMood = {
   ...CHOSEN,
   key: 0.05,
-  fill: 0.035,
-  rim: 0.4,
+  fill: 0.05,
+  rim: 1.7,
   warm: 0.7,
   warmRim: 2,
   mirror: 0.12,
@@ -2809,7 +2809,7 @@ export class TitleStageScene {
     const chase = LAUNCH.chaseDistance * HERO * room;
     // The ship's wake drags the lens along: it never drops far enough back to lose the hull.
     const slack = Math.max(0, reach - Math.max(held.distance, chase));
-    const gap = reach - slack + 0.3 * slack;
+    const gap = reach - 0.85 * slack;
     const pull = smooth((dive - LAUNCH.pullOut) / (1 - LAUNCH.pullOut));
     const { arrival } = this;
     return {

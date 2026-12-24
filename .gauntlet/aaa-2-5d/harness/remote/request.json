@@ -2,50 +2,26 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-heading-game",
-      "case": "heading-game",
-      "runner": "ubuntu-24.04",
-      "minutes": 25
+      "id": "command-wide-title-screen",
+      "case": "wide-title-screen",
+      "runner": "macos-15",
+      "minutes": 40
     },
     {
-      "id": "command-heading-server",
-      "case": "heading-server",
-      "runner": "ubuntu-24.04",
-      "minutes": 25
+      "id": "command-phone-title-screen",
+      "case": "phone-title-screen",
+      "runner": "macos-15",
+      "minutes": 40
     },
     {
-      "id": "command-loot-game",
-      "case": "loot-game",
-      "runner": "ubuntu-24.04",
-      "minutes": 25
-    },
-    {
-      "id": "command-stage-game",
-      "case": "stage-game",
-      "runner": "ubuntu-24.04",
-      "minutes": 25
-    },
-    {
-      "id": "command-ribbon-game",
-      "case": "ribbon-game",
-      "runner": "ubuntu-24.04",
-      "minutes": 25
-    },
-    {
-      "id": "command-releasecap-server",
-      "case": "releasecap-server",
-      "runner": "ubuntu-24.04",
-      "minutes": 25
-    },
-    {
-      "id": "command-oldabeam-server",
-      "case": "oldabeam-server",
-      "runner": "ubuntu-24.04",
-      "minutes": 25
+      "id": "command-wide-title-launch-hauler",
+      "case": "wide-title-launch-hauler",
+      "runner": "macos-15",
+      "minutes": 40
     }
   ],
-  "collect": "results",
-  "command": "mkdir -p results\nnode mut.mjs ${REMOTE_CASE%%-*} || exit 9\nrun=\"npx vitest run --config config/testing/vitest.ts --reporter=default --reporter=json --outputFile.json=results/results.json\"\ncase $REMOTE_CASE in\n  *-server) TEST_SUITE=server $run ;;\n  *) npm run build && TEST_SUITE=e2e $run tests/game ;;\nesac",
-  "askedAt": 1798106668770,
-  "target": "6d601d4e4a7409f675cf1363d46525b71861fb9e with uncommitted edits"
+  "collect": "sout",
+  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4 ",
+  "askedAt": 1798106694818,
+  "target": "884b0844203bee77ab788a6df4f2aa29a4b2854c"
 }

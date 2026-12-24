@@ -65,6 +65,7 @@
       inPlay: false,
       touchMode: false,
       braking: false,
+      seenThrough: false,
       toolCycle: { count: 0, changed: false },
       tools: [],
       fitted: '',
@@ -721,7 +722,7 @@
     font-size: 14px;
     font-weight: 700;
   }
-  /* In flight the HUD's call-outs own the top centre, so the notice stands clear under them. */
+  /* In flight it stands under the place of the HUD's own passing notices. */
   .network-banner.is-in-play {
     left: var(--notice-x, 50%);
     top: var(--notice-y, 132px);

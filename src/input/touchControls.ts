@@ -4,6 +4,7 @@ import { STEERING } from '../constants';
 import type { Player } from '../entities/player/Player';
 import { PlayerManager } from '../entities/player/PlayerManager';
 import { canvasManager } from '../rendering/canvasSurface';
+import { keysSeenThrough } from '../rendering/hud/hud';
 import { getOpenGameOverlay, subscribeGameOverlay } from '../runtime/overlayState';
 import { readShipToolsView } from '../runtime/shipTools';
 import type { ShipToolsView } from '../runtime/uiTypes';
@@ -47,6 +48,8 @@ export type ActionControlsView = {
     pressed: boolean;
   };
   braking: boolean;
+  /** A danger or a goal is behind the keys, so their glass clears for it. */
+  seenThrough: boolean;
   /** The latest scroll attempt to switch tools; the desktop dock replays its reaction per attempt. */
   toolCycle: { count: number; changed: boolean };
   /** The kit's tools for the phone Tool chip. */
@@ -204,6 +207,24 @@ function contourLockIssue(p: Player | null): { why: string; blocked: boolean } |
     ? { why: ' until the ship flies freely', blocked: true }
     : { why: ': approach a contour', blocked: false };
 }
+/** How long the Lock key stays lit after the line it was lit for has gone. */
+const LOCK_LIT_MS = 500;
+let lockLitAt = Number.NEGATIVE_INFINITY;
+/**
+ * What the Lock key shows. Lines come and go under a ship in flight several times a second, so a line
+ * in reach lights the key at once and it stays lit until every line has been out of reach for half a
+ * second. The press itself always asks the ship (`togglePlayerContourLock`).
+ */
+function shownLockIssue(p: Player | null, now: number): ReturnType<typeof contourLockIssue> {
+  const issue = contourLockIssue(p);
+  if (issue === null) {
+    lockLitAt = now;
+  } else if (!flightActionActive()) {
+    lockLitAt = Number.NEGATIVE_INFINITY;
+  }
+  const since = now - lockLitAt;
+  return since >= 0 && since < LOCK_LIT_MS ? null : issue;
+}
 export function readActionControls(p: Player | null): ActionControlsView {
   const ability = p
     ? readAbilityChrome(p.ship)
@@ -217,7 +238,7 @@ export function readActionControls(p: Player | null): ActionControlsView {
         energy: 0,
       };
   const locked = Boolean(p?.ship.contourLocked);
-  const lockIssue = contourLockIssue(p);
+  const lockIssue = shownLockIssue(p, performance.now());
   const actionsLive = flightActionActive();
   const toolCycle = readToolCycleNotice();
   return {
@@ -241,6 +262,7 @@ export function readActionControls(p: Player | null): ActionControlsView {
       pressed: contourPressed,
     },
     braking: controlSources.brakeHeld,
+    seenThrough: keysSeenThrough(),
     toolCycle: { count: toolCycle.count, changed: toolCycle.changed },
     tools: p ? readShipToolsView().tools : [],
     fitted: p

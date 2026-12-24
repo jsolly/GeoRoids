@@ -1,57 +1,43 @@
 {
-  "kind": "run",
+  "kind": "play",
   "jobs": [
     {
-      "id": "command-none-1001",
-      "case": "none-1001",
-      "runner": "ubuntu-24.04",
-      "minutes": 25
-    },
-    {
-      "id": "command-none-1101",
-      "case": "none-1101",
-      "runner": "ubuntu-24.04",
-      "minutes": 25
-    },
-    {
-      "id": "command-none-1201",
-      "case": "none-1201",
-      "runner": "ubuntu-24.04",
-      "minutes": 25
-    },
-    {
-      "id": "command-none-2001",
-      "case": "none-2001",
-      "runner": "ubuntu-24.04",
-      "minutes": 25
-    },
-    {
-      "id": "command-none-2051",
-      "case": "none-2051",
-      "runner": "ubuntu-24.04",
-      "minutes": 25
-    },
-    {
-      "id": "command-none-2101",
-      "case": "none-2101",
-      "runner": "ubuntu-24.04",
-      "minutes": 25
-    },
-    {
-      "id": "command-none-2151",
-      "case": "none-2151",
-      "runner": "ubuntu-24.04",
-      "minutes": 25
-    },
-    {
-      "id": "command-none-2201",
-      "case": "none-2201",
-      "runner": "ubuntu-24.04",
-      "minutes": 25
+      "id": "play",
+      "runner": "macos-15",
+      "minutes": 20
     }
   ],
-  "collect": "results",
-  "command": "mkdir -p results; FUZZ=${REMOTE_CASE#*-}:50 python3 zz-mut.py ${REMOTE_CASE%%-*} > results/m.txt 2>&1; tail -3 results/m.txt",
-  "askedAt": 1798140033450,
-  "target": "3275ea8db8c7ebaa0089813a98d4ae417b677bca with uncommitted edits"
+  "port": 4470,
+  "stackArgs": [
+    "--netem",
+    "--delay",
+    "150",
+    "--jitter",
+    "30",
+    "--loss",
+    "0.02"
+  ],
+  "command": "'bash' 'go.sh'",
+  "askedAt": 1798140084125,
+  "scratch": {
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/f4f3/sync150",
+    "folders": [
+      "/tmp/claude-0/s/855914813762/scratchpad/f4f3/sync150"
+    ],
+    "links": [
+      [
+        "/home/user/wt-physics",
+        "."
+      ],
+      [
+        "/home/user/wt-physics/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ]
+    ]
+  },
+  "target": "3275ea8db8c7ebaa0089813a98d4ae417b677bca"
 }

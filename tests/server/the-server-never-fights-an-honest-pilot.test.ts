@@ -1473,6 +1473,39 @@ test('A pilot leaning on a boulder flies on when a stray rock slams into its far
   }
 });
 
+test('A parked pilot two boulders hit at once, from two sides, is thrown by both and flies on', async () => {
+  // Each boulder's throw is more than the other alone could give the ship.
+  const away = hullRadiusForKit('scout') + 30 + 60;
+  const boulder = { material: 'metal', size: 30 } as const;
+  const world = await testWorld({
+    seed: 61,
+    scene: {
+      pilots: [{ name: 'Parked', kit: 'scout', at: FIELD }],
+      rocks: [
+        {
+          ...boulder,
+          id: 'from the west',
+          at: { x: FIELD.x - away, y: FIELD.y },
+          velocity: { x: 2, y: 0 },
+        },
+        {
+          ...boulder,
+          id: 'from the north',
+          at: { x: FIELD.x, y: FIELD.y - away },
+          velocity: { x: 0, y: 2 },
+        },
+      ],
+      joinProtection: false,
+    },
+  });
+  const parked = world.pilot('Parked');
+  const client = new PredictingClient(parked, await parked.frame(), ONE_WAY_FRAMES);
+  await flyTogether(world, [client], 80, () => hold);
+  expect(client.ship.position.x).toBeGreaterThan(FIELD.x + 20);
+  expect(client.ship.position.y).toBeGreaterThan(FIELD.y + 20);
+  expect(client.epochs.size).toBe(1);
+});
+
 test('A pilot thrown by a boulder who fires, or switches tabs, before the throw has faded flies on from it', async () => {
   // Neither flies a step, so neither may use up any of the throw the server still allows the hull.
   for (const meanwhile of ['fires', 'switches tabs'] as const) {

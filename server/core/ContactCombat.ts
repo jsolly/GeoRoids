@@ -72,19 +72,25 @@ interface PendingRam {
   breaks: boolean;
 }
 
+/** How much of the speed they close at a blow against `rock` turns round into `hull`'s, at most 2. */
+function bounceShare(hull: ContactBody, rock: ContactBody): number {
+  return (
+    ((1 + Math.max(hull.restitution, rock.restitution)) * hull.invMass) /
+    (hull.invMass + rock.invMass)
+  );
+}
+
 /**
  * The fastest a hull going `velocity` can leave a bounce off `rock`, wherever
  * around the rock it met it. The browser bounced off a rock it had a few px
  * off, so it can have struck a different side of it, and a graze costs a hull
  * far less speed than a blow square on. Over every side, the bounce
- * `v - c (w . n) n`, for `w` the hull's velocity against the rock, sweeps a
- * circle: `v - c w / 2` out by `c |w| / 2`. Every figure is the server's own,
+ * `v - c (w . n) n`, for `c` its `bounceShare` and `w` the hull's velocity
+ * against the rock, sweeps a circle: `v - c w / 2` out by `c |w| / 2`. Every figure is the server's own,
  * never the speed the pose reports.
  */
 function fastestBounce(hull: ContactBody, velocity: Velocity, rock: ContactBody): number {
-  const share =
-    ((1 + Math.max(hull.restitution, rock.restitution)) * hull.invMass) /
-    (hull.invMass + rock.invMass);
+  const share = bounceShare(hull, rock);
   const wx = velocity.x - rock.velocity.x;
   const wy = velocity.y - rock.velocity.y;
   return (
@@ -228,19 +234,8 @@ export class ContactCombat {
     if (!ramsRocks(actor)) {
       return undefined;
     }
-    let fastest: number | undefined;
     // Before any blow of this pose turns the rocks.
-    for (const id of new Set(pose.bounced)) {
-      const rock = this.inputs.rocks.getAsteroid(id);
-      const row = rock && rockTakesRam(actor, rock) ? rock : undefined;
-      for (const course of this.inputs.rocks.coursesAt(tick, id, row)) {
-        if (rockThereAt(course.rock, tick)) {
-          const body = this.rockAt(course, tick);
-          const left = this.bounceSpeed(actor, pose, incoming, id, body, commit);
-          fastest = left === undefined ? fastest : Math.max(fastest ?? 0, left);
-        }
-      }
-    }
+    let fastest = this.fastestBounces(actor, pose, incoming, tick, commit);
     const radius = hullRadiusForKit(actor.kitId);
     const now = this.inputs.frame();
     const rewind = Math.min(SHIP_CONTACT.MAX_REWIND_TICKS, now - tick);
@@ -271,19 +266,8 @@ export class ContactCombat {
       const contact = this.contact;
       const share = { x: velocity.x, y: velocity.y };
       const bounced = pose.bounced?.includes(rock.id) === true;
-      // Before the blow slows the rock.
-      const left = bounced
-        ? this.bounceSpeed(actor, pose, velocity, rock.id, body, commit)
-        : undefined;
-      if (left !== undefined) {
-        fastest = Math.max(fastest ?? 0, left);
-      }
       const met = resolvePoseContact(hull, pose, velocity, actor, body, bounced, contact);
       if (met === 'none') {
-        if (left !== undefined && commit) {
-          // Still the same meeting, however long the rock pushes.
-          this.meet(actor, rock.id, share, true).rammed = true;
-        }
         continue;
       }
       fastest ??= 0;
@@ -354,37 +338,57 @@ export class ContactCombat {
   }
 
   /**
-   * The fastest `actor`'s hull, going `velocity` before `pose`, can have left a bounce off rock
-   * `id`, met as `body` (`fastestBounce`), or undefined when the pose is not beside it. Nor can one
-   * meeting ever give the hull more than twice the rock's speed: in the rock's own frame no bounce
-   * leaves a hull faster than it came. Without that a page could claim bounce after bounce off one
-   * rock, each a little faster than the last. With `commit` the meeting is remembered.
+   * The fastest `actor`'s hull, going `velocity` before `pose`, can have left the bounces the pose
+   * names, or undefined when it is beside none of them. Off one rock that is `fastestBounce`, though
+   * a whole meeting never gives the hull more than twice the rock's speed: in the rock's own frame no
+   * bounce leaves a hull faster than it came. Without that a page could claim bounce after bounce off
+   * one rock, each a little faster than the last. A pose names several in the order its hull met
+   * them. The first can have thrown it any way at all, so each after that may add what a hull running
+   * straight at it takes of its speed. With `commit` the meetings are remembered.
    */
-  private bounceSpeed(
+  private fastestBounces(
     actor: GameEntity,
     pose: PoseKinematics,
     velocity: Velocity,
-    id: string,
-    body: ContactBody,
+    tick: number,
     commit: boolean
   ): number | undefined {
-    const radius = hullRadiusForKit(actor.kitId);
     const { position } = pose;
-    const distance = Math.hypot(position.x - body.position.x, position.y - body.position.y);
-    if (distance >= radius + body.radius + SHIP_CONTACT.POSE_SKIN) {
-      return undefined;
-    }
+    const radius = hullRadiusForKit(actor.kitId);
     const hull = shipBodyInto(
       this.poseHull,
       { position, velocity, loadout: actor.loadout },
       actor.kitId,
       radius
     );
-    const { from } = this.meet(actor, id, velocity, commit);
-    return Math.min(
-      fastestBounce(hull, velocity, body),
-      from + 2 * Math.hypot(body.velocity.x, body.velocity.y)
-    );
+    let fastest: number | undefined;
+    for (const id of new Set(pose.bounced)) {
+      const rock = this.inputs.rocks.getAsteroid(id);
+      const row = rock && rockTakesRam(actor, rock) ? rock : undefined;
+      let first: number | undefined;
+      let adds = 0;
+      for (const course of this.inputs.rocks.coursesAt(tick, id, row)) {
+        if (!rockThereAt(course.rock, tick)) {
+          continue;
+        }
+        const body = this.rockAt(course, tick);
+        const distance = Math.hypot(position.x - body.position.x, position.y - body.position.y);
+        if (distance >= radius + body.radius + SHIP_CONTACT.POSE_SKIN) {
+          continue;
+        }
+        const rockSpeed = Math.hypot(body.velocity.x, body.velocity.y);
+        const { from } = this.meet(actor, id, velocity, commit);
+        first = Math.max(
+          first ?? 0,
+          Math.min(fastestBounce(hull, velocity, body), from + 2 * rockSpeed)
+        );
+        adds = Math.max(adds, bounceShare(hull, body) * rockSpeed);
+      }
+      if (first !== undefined) {
+        fastest = fastest === undefined ? first : fastest + adds;
+      }
+    }
+    return fastest;
   }
 
   /**

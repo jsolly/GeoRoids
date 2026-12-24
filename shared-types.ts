@@ -144,8 +144,9 @@ export interface PlayerUpdate {
   motionTick?: number;
   /**
    * The rocks this browser bounced the hull off since its previous pose, by
-   * id. The server repeats each bounce against its own rock; a rock it does
-   * not have beside the pose is ignored. Absent when there were none.
+   * id, in the order it met them. The server repeats each bounce against its
+   * own rock; a rock it does not have beside the pose is ignored. Absent when
+   * there were none.
    */
   bounced?: string[];
   /**

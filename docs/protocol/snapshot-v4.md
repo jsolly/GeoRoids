@@ -192,7 +192,7 @@ browser runs a rock whose snapshot is newer than the step it is flying back to
 that step the same way. Ship-on-rock contact for a hull its browser flies is
 read from these poses (`ContactCombat.poseContact`): the browser resolves the
 contact with the shared core, names each rock it bounced off since its last pose
-in `bounced` (ids, at most `SHIP_CONTACT.MAX_BOUNCES`) and keeps flying, the
+in `bounced` (ids in the order it met them, at most `SHIP_CONTACT.MAX_BOUNCES`) and keeps flying, the
 server repeats it against its own rock with the shared `resolvePoseContact`
 (`shared/physics/shipContact.ts`), at the hull's fitted mass, and only the speed
 the server itself computes for that bounce widens the pose envelope. Every
@@ -209,7 +209,9 @@ and its poses are honestly on the rail until then. A browser that has the rock a
 few px off strikes another side of it than the server does, so a named bounce allows the fastest speed any side of the
 server's rock could give that hull (`fastestBounce` in
 `server/core/ContactCombat.ts`), which also covers a rock that carries the hull
-along and leaves the server's own contact nothing to resolve. A browser also
+along and leaves the server's own contact nothing to resolve. Two rocks met in one
+step each throw the hull, so every rock named after the first may add what a hull
+running straight at it takes of that rock's speed. A browser also
 meets a rock on the course it knew until word of what turned it, a hull, another
 rock, a break, a loot blast, a cable or a boost, arrives, so a named bounce is
 judged against every course the page may have the rock on (`RockPasts.coursesAt` in

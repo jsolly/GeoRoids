@@ -1,33 +1,35 @@
 {
-  "kind": "run",
+  "kind": "play",
   "jobs": [
     {
-      "id": "command-s-1",
-      "case": "s-1",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 30
-    },
-    {
-      "id": "command-s-2",
-      "case": "s-2",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 30
-    },
-    {
-      "id": "command-s-3",
-      "case": "s-3",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 30
-    },
-    {
-      "id": "command-s-4",
-      "case": "s-4",
-      "runner": "ubuntu-24.04-arm",
+      "id": "play",
+      "runner": "macos-15",
       "minutes": 30
     }
   ],
-  "collect": "results",
-  "command": "mkdir -p results; export TEST_SUITE=e2e; npm run build && npx vitest run --config config/testing/vitest.ts --reporter=default --reporter=json --outputFile.json=results/results.json --shard=${REMOTE_CASE#s-}/4",
-  "askedAt": 1798117671617,
-  "target": "afaf9ed387e95f73226f22080956638292bf1697"
+  "port": 4470,
+  "stackArgs": [],
+  "command": "'bash' 'go.sh' 'desktop' 'title-screen,fly-turns,contour-lock,mine,hud-busy,hud-haul,hangar'",
+  "askedAt": 1798117794112,
+  "scratch": {
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/join-r7/play",
+    "folders": [
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r7/play"
+    ],
+    "links": [
+      [
+        "/home/user/wt-join-r5",
+        "."
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ]
+    ]
+  },
+  "target": "36e2df7c71922b6fa4c2d509704d10af66cb8cc7"
 }

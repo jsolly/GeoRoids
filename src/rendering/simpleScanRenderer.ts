@@ -496,8 +496,8 @@ class ScanFrame {
     if (scene.lootBlast !== null) {
       this.circle(
         this.at(scene.lootBlast.position),
-        scene.lootBlast.radius * view.worldScale,
-        PALETTE.DANGER,
+        scene.lootBlast.radius * view.worldScale * (0.4 + 0.6 * scene.lootBlast.age),
+        PALETTE.LOOT,
         2
       );
     }
@@ -700,7 +700,7 @@ class ScanFrame {
       }
       if (player.id === scene.localPlayer.id || alive) {
         for (const shot of ship.lasers) {
-          if (shot.landing !== null) {
+          if (shot.explodeTime !== 0 || shot.hasExploded) {
             continue;
           }
           const tip = this.at(shot.position);

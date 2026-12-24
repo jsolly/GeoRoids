@@ -1740,14 +1740,14 @@
     }
   }
 
-  /* A phone on its side: the ship keeps the wider half and the sheet scrolls beside it. */
+  /* A phone on its side: the ship keeps one half and the sheet scrolls beside it. */
   @media (max-height: 520px) and (min-width: 600px) {
     .hangar,
     .hangar:has(.modules),
     .hangar[data-tab='equipment'],
     .hangar[data-tab='satellites'],
     .hangar[data-tab='cargo'] {
-      grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
       grid-template-rows: auto auto minmax(0, 1fr);
     }
     .hangar-bar {
@@ -1774,40 +1774,92 @@
       position: sticky;
       z-index: 3;
       top: 0;
-      grid-template-columns: minmax(0, 1fr) 4.8rem;
+      grid-template-columns: minmax(0, 1fr) 5.4rem;
       gap: 0.3rem;
+      background: linear-gradient(180deg, #17243a, #0a1020);
     }
     .refit-head .action {
-      width: 4.8rem;
+      width: 5.4rem;
       font-size: 0.72rem;
     }
     .slot {
       min-height: 2.75rem;
       padding-block: 0.15rem;
     }
-    /* Each module is one row: its picture, its figures and its key. */
+    /* Each module is one row, its picture, its figures and its key, so all three stand at once. */
+    .modules {
+      padding: 0.3rem 0.4rem 0.4rem;
+    }
     .module-cards {
       grid-template-columns: minmax(0, 1fr);
+      gap: 0.25rem;
     }
     .module-card,
     .module-card.is-long {
-      grid-template-columns: 4.2rem minmax(0, 1fr) 4rem;
+      grid-template-columns: 3.5rem minmax(0, 1fr) 3.7rem;
       grid-template-rows: auto auto;
       grid-template-areas: 'render text tag' 'render stats tag';
-      gap: 0.15rem 0.5rem;
-      padding: 0.3rem;
+      align-content: center;
+      gap: 0.1rem 0.5rem;
+      min-height: 4.2rem;
+      padding: 0.2rem 0.3rem;
     }
     .module-render,
     .is-long .module-render {
-      height: 3.6rem;
+      align-self: center;
+      height: 3.3rem;
+      min-height: 0;
     }
     .module-name {
       min-height: 0;
+      font-size: 0.86rem;
     }
     .module-stats :global(.stat-bars),
     .is-long .module-stats :global(.stat-bars) {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 0.2rem 0.5rem;
+      grid-template-columns: none;
+      grid-auto-columns: minmax(0, 1fr);
+      grid-auto-flow: column;
+      gap: 0.4rem;
+    }
+    /* Plating moves four figures, and the third has the longest name. */
+    .is-full .module-stats :global(.stat-bars) {
+      grid-template-columns: 1fr 1fr 1.25fr 1fr;
+    }
+    .module-stats :global(.stat),
+    .module-stats :global(dd) {
+      gap: 0.1rem;
+    }
+    .is-long .module-stats :global(.stat:last-child:nth-child(odd)) {
+      grid-column: auto;
+    }
+    .module-stats :global(dt) {
+      font-size: 0.69rem;
+      letter-spacing: 0;
+      line-height: 1.15;
+      text-transform: none;
+      white-space: nowrap;
+    }
+    .module-stats :global(:is(.unit, .was, .was + span)) {
+      display: none;
+    }
+    .module-stats :global(.value),
+    .is-long .module-stats :global(.value) {
+      gap: 0.25rem;
+      line-height: 1.05;
+    }
+    .module-stats :global(.value strong),
+    .is-long .module-stats :global(.value strong) {
+      font-size: 0.95rem;
+    }
+    .module-stats :global(.delta),
+    .is-long .module-stats :global(.delta) {
+      margin-left: 0;
+      font-size: 0.72rem;
+    }
+    .module-stats :global(.track),
+    .is-full .module-stats :global(.track) {
+      display: block;
+      height: 5px;
     }
     .module-tag {
       letter-spacing: 0.04em;

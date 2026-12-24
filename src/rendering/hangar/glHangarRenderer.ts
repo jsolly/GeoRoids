@@ -203,7 +203,7 @@ export class GlHangarRenderer {
     this.mirrored = parts.map((part) => ({
       ...coarser(part, 'far'),
       seam: part.seam,
-      alone: part.alone,
+      alone: null,
     }));
     this.whole = whole;
     this.release();

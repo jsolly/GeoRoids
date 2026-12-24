@@ -45,8 +45,8 @@ export interface StagePart extends HeroShape {
   readonly slot: StageSlot;
   readonly side: StageSide;
   readonly moduleId: ShipModuleId | null;
-  /** Contact shadow of the part by itself, while it floats clear of the hull. */
-  readonly alone: OcclusionGrid;
+  /** Nothing shades a part afloat but the sky baked into it. */
+  readonly alone: null;
   /** Unit direction the part flies out along when the ship explodes. */
   readonly axis: Vec3;
   /** Distance travelled at full explode, in model units. */
@@ -174,17 +174,12 @@ function part(
   solid.within(side === -1 ? { scale: [1, -1, 1] } : {}, () => build(solid));
   const shape = solid.finish();
   const mirror = (v: Vec3): Vec3 => (side === -1 ? [v[0], -v[1], v[2]] : v);
-  let alone: OcclusionGrid | null = null;
   const made: StagePart = {
     slot,
     side,
     moduleId,
     ...shape,
-    /** Worked out when first asked for: a ship never opened up has no use for it. */
-    get alone() {
-      alone ??= occlusionGrid([shape]);
-      return alone;
-    },
+    alone: null,
     axis: unit(mirror(mount.axis)),
     travel: mount.travel,
     seam: mirror(mount.at),
@@ -404,7 +399,7 @@ function display(
       () => s.within({ turn: [turn, 0, 0] }, () => build(s))
     )
   );
-  return { parts: [made], whole: made.alone };
+  return { parts: [made], whole: occlusionGrid([made]) };
 }
 
 /** The bay's drone, built round its own origin: the stage flies it. */

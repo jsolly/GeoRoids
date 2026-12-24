@@ -249,7 +249,7 @@ interface GridTexture {
 
 const NO_GRID = [0, 0, 0, 0] as const;
 
-/** One piece of a hero body; `alone` is its contact shadow by itself, or null for a set piece. */
+/** One piece of a hero body; `alone` is a set piece's own contact shadow, or null without one. */
 export interface HeroPart extends HeroShape {
   readonly seam: Vec3;
   readonly alone: OcclusionGrid | null;

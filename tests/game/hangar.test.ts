@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import type { Locator } from 'playwright';
 import { expect } from 'vitest';
 import { STOCK_LOADOUT, withModule } from '../../shared/loadout';
 import { Frames } from '../helpers/browser';
@@ -20,6 +19,7 @@ import {
   shipSystem,
   showTab,
   stageName,
+  tapInPlace,
   titleFigure,
 } from './game.helpers';
 
@@ -81,19 +81,13 @@ test('A pilot on a phone taps the engine mount, sees its cards under the ship, h
   try {
     await openRefit(page, frames, 'engine');
     const fitTorch = fitKey(page, 'engine-torch');
-    // A finger lands where the card and its key stand on the glass: no scrolling brings them there.
-    const tap = async (target: Locator, what: string) => {
-      const box = await target.boundingBox();
-      assert(box, `The phone shows no ${what}`);
-      await frames.act(() => page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2));
-    };
 
-    await tap(moduleCard(page, 'engine-torch'), 'Torch Drive card');
+    await tapInPlace(page, frames, moduleCard(page, 'engine-torch'));
     expect(await stageName(page).textContent()).toContain('Torch Drive');
     expect(await stageName(page).textContent()).toContain('preview');
     expect(await fitTorch.getAttribute('aria-pressed')).toBe('false');
 
-    await tap(fitTorch, 'key to fit the Torch Drive');
+    await tapInPlace(page, frames, fitTorch);
     expect(await fitTorch.getAttribute('aria-pressed')).toBe('true');
     expect(await stageName(page).textContent()).toContain('Torch Drive');
     expect(await stageName(page).textContent()).toContain('fitted');
@@ -120,6 +114,25 @@ test('A pilot on a phone holds up the Torch Drive, fits the Vane Thrusters inste
     expect(await fitVane.getAttribute('aria-pressed')).toBe('true');
     expect(await stageName(page).textContent()).toContain('Vane Thrusters');
     expect(await stageName(page).textContent()).toContain('fitted');
+    expect(errors).toEqual([]);
+  } finally {
+    await context.close();
+  }
+});
+
+test('A pilot turns the phone on its side with the engines open, and still reaches the last one without scrolling', async ({
+  game,
+  browser,
+}) => {
+  const { context, page, errors } = await openGame(browser, game, 'phone', 56);
+  const frames = new Frames([page], game);
+  try {
+    await openRefit(page, frames, 'engine');
+    await frames.act(() => page.setViewportSize({ width: 844, height: 390 }));
+    const fitVane = fitKey(page, 'engine-vane');
+    await tapInPlace(page, frames, fitVane);
+    expect(await fitVane.getAttribute('aria-pressed')).toBe('true');
+    expect(await stageName(page).textContent()).toContain('Vane Thrusters');
     expect(errors).toEqual([]);
   } finally {
     await context.close();

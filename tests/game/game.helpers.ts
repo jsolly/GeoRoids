@@ -234,6 +234,13 @@ export function fitKey(page: Page, module: ShipModuleId): Locator {
   return page.locator(`#hangar-dialog [data-hangar-module="${module}"]`);
 }
 
+/** A finger on the middle of `target` where it stands on the glass: no scrolling brings it there. */
+export async function tapInPlace(page: Page, frames: Frames, target: Locator): Promise<void> {
+  const box = await target.boundingBox();
+  assert(box, 'The phone does not show what the finger reaches for');
+  await frames.act(() => page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2));
+}
+
 /** One figure on a module's card: what the ship would do with it fitted. */
 export async function cardStat(card: Locator, stat: 'thrust' | 'turn'): Promise<number> {
   const value = card.locator(`[data-stat="${stat}"] strong`);

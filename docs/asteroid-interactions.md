@@ -23,6 +23,9 @@ bodies (`resolveContact`). A pilot's own browser resolves the hull's contacts at
 once and the server repeats each one from its poses
 ([ship-on-rock contact](protocol/snapshot-v4.md#wire-contract)). Speed and spin above the belt's natural ceilings bleed
 off each tick on both sides (`shedExcessMotion`).
+A blow may throw a hull faster than its engines fly it, but they never push it
+past their own top speed on its heading (`Ship.fastestUnderThrust`), so a Hauler
+leaning on a rock drives it at the Hauler's pace, not ever faster.
 
 What a blow does is read from the speed change each body felt
 (`shared/physics/impact.ts`): a hull takes `DAMAGE.ASTEROID_COLLISION` past

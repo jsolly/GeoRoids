@@ -153,7 +153,8 @@ builds, so no two match:
 - **Metal** is a hammered gold nugget: a few heavy squared blocks grown together,
   their corners worn, every face beaten into dents with bright worn ridges between
   them. It has no grain and no planks. It mirrors a sky, so hard glints slip from
-  dent to dent as it rolls, and its shade is deep saturated bronze. The whole nugget has a
+  dent to dent as it rolls, and its shade is deep saturated bronze. The dark bands in that sky are
+  soft: a narrow one draws a line in every dent, and gold covered in fine lines is wood. The whole nugget has a
   dark side, deepest on a small one: bright all over, it is crumpled foil.
 - **Rubble** is boulders fused into a lobed lump: a matte, pitted skin whose joints
   run and pool with embers.
@@ -237,7 +238,8 @@ from it, thrown out with the chunks; it slows, swells and is eaten away from its
 so the last of it is a wisp. Burning ones go from white through the mineral's color to dark smoke, the
 clefts last; warm fire whitens through yellow, never pink, and its white heart lights itself. After the first tenth of a second the cloud is darker than the chunks. It is drawn
 under every rock, chunk, pickup and ship, so it hides no danger and no pilot. Two rocks that break against each other
-make one blast of both minerals, bigger than either's. Each
+make one blast of both minerals, bigger than either's: the one that burns most is its heart, the
+other a shell round it, never puff by puff. Each
 mineral goes its own way (`BURST_LOOK`, `SHARD_THROW`):
 
 - **Ice** splits along one plane: a line of light, two great halves thrown straight

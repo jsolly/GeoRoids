@@ -34,7 +34,8 @@ const TONE_RANGE = 0.3;
 /**
  * Gold is all mirror: its color climbs a ramp from bronze to pale gold by how near the sky it
  * reflects lies to the key. Two things in that sky are dark, the horizon and something beside the
- * light, so a dent has depth whichever way it faces.
+ * light, so a dent has depth whichever way it faces. Both are soft: a narrow one draws a line in
+ * every dent, and gold covered in fine lines is wood.
  */
 const GOLD = {
   /** The reflected sky's dot with the key at the foot and the top of the ramp. */
@@ -48,8 +49,8 @@ const GOLD = {
   goldTo: 0.78,
   paleFrom: 0.8,
   paleTo: 1.02,
-  horizon: { at: 0.1, wide: 0.2, dark: 0.4 },
-  beside: { at: 0.7, wide: 0.1, tint: [0.62, 0.5, 0.4] as Rgb },
+  horizon: { at: 0.1, wide: 0.36, dark: 0.34 },
+  beside: { at: 0.7, wide: 0.17, tint: [0.76, 0.64, 0.5] as Rgb },
   /** The hard glint that slips from dent to dent as the rock turns, and the sheen round it. */
   glintColor: [1, 0.86, 0.55] as Rgb,
   glint: 1.3,
@@ -383,10 +384,13 @@ vec4 rockPixel(int form, vec2 p, float sizePx, int m, uint seed, float damage, f
   float fineTone = 0.5;
   float pastFine = 0.5;
   vec3 fineLean = vec3(0.0);
+  // Chips on a face seen nearly edge-on are squeezed under a pixel: they would only sparkle.
+  float open = smoothstep(0.08, 0.3, out3.z);
   for (bool close = sizePx > 24.0; close; close = false) {
     RockChip chipped = rockChip(cut * 2.7 + chip.tone * 61.0, seed + 5u);
     // Chips crowd round the edges and joints; the middle of a face stays calmer.
     float worn = smoothstep(24.0, 48.0, sizePx) * mix(0.35, 1.0, smoothstep(0.42, 0.62, along));
+    worn *= open;
     float tilt = ROCK_CHIP_TILT[m] * 0.42 * worn;
     vec4 nick = vec4(chipped.tilt, chipped.past.xy) * tilt - chipped.away * ROCK_DENT[m] * 0.6 * worn;
     fineLean = nick.x * viewAcross + nick.y * viewAlong;
@@ -441,8 +445,6 @@ vec4 rockPixel(int form, vec2 p, float sizePx, int m, uint seed, float damage, f
   // A face seen nearly edge-on is thinner than a pixel: most of the pixel is what lies past it.
   float sliver = 1.0 - clamp((near.near + near.joint) * sizePx, 0.0, 1.0);
   float beyond = max(rockAcross(nearest), sliver);
-  // Chips on a face seen nearly edge-on are squeezed under a pixel: their edges would only sparkle.
-  float open = smoothstep(0.08, 0.3, out3.z);
   float beyondFace = face ? beyond : 0.0;
   float torn = mix(float(bite), step(${f(ROCK_BITE_TAG)}, beyondTag), beyondFace);
   float dark = mix(float(matrix), step(${f(ROCK_MATRIX_TAG)}, beyondTag) - step(${f(ROCK_BITE_TAG)}, beyondTag), beyondFace);

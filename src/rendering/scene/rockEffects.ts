@@ -1210,8 +1210,10 @@ export class RockEffects {
     const puffs = Math.round(Math.min(CLOUD.most, CLOUD.puffs + r * CLOUD.puffsPerRadius));
     const span = r * close * Math.sqrt(CLOUD.puffs / puffs);
     const turn = this.random() * Math.PI * 2;
+    // Two minerals still make one body: the one that burns most is its heart, the other its shell.
+    const inward = minerals.toSorted((a, b) => BURST_LOOK[a].fire - BURST_LOOK[b].fire);
     for (let i = 0; i < puffs; i++) {
-      const mineral = minerals[i % minerals.length] as RockMineralId;
+      const mineral = inward[Math.floor((i / puffs) * inward.length)] as RockMineralId;
       const look = BURST_LOOK[mineral];
       const angle = turn + (i + 0.5 * this.random()) * 2.4;
       // How far out this puff ends up, from the rim in.

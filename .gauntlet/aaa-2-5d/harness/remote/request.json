@@ -2,62 +2,68 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-desktop-rail-rock",
-      "case": "desktop-rail-rock",
-      "runner": "ubuntu-24.04-arm",
+      "id": "command-universe-map",
+      "case": "universe-map",
+      "runner": "ubuntu-24.04",
       "minutes": 40
     },
     {
-      "id": "command-desktop-rail-loop",
-      "case": "desktop-rail-loop",
-      "runner": "ubuntu-24.04-arm",
+      "id": "command-tools",
+      "case": "tools",
+      "runner": "ubuntu-24.04",
       "minutes": 40
     },
     {
-      "id": "command-desktop-contour-lock",
-      "case": "desktop-contour-lock",
-      "runner": "ubuntu-24.04-arm",
+      "id": "command-multiplayer",
+      "case": "multiplayer",
+      "runner": "ubuntu-24.04",
       "minutes": 40
     },
     {
-      "id": "command-phone-contour-lock",
-      "case": "phone-contour-lock",
-      "runner": "ubuntu-24.04-arm",
+      "id": "command-joining",
+      "case": "joining",
+      "runner": "ubuntu-24.04",
       "minutes": 40
     },
     {
-      "id": "command-desktop-town-square",
-      "case": "desktop-town-square",
-      "runner": "ubuntu-24.04-arm",
+      "id": "command-hangar",
+      "case": "hangar",
+      "runner": "ubuntu-24.04",
       "minutes": 40
     },
     {
-      "id": "command-phone-town-square",
-      "case": "phone-town-square",
-      "runner": "ubuntu-24.04-arm",
+      "id": "command-flight",
+      "case": "flight",
+      "runner": "ubuntu-24.04",
       "minutes": 40
     },
     {
-      "id": "command-desktop-rock-field",
-      "case": "desktop-rock-field",
-      "runner": "ubuntu-24.04-arm",
+      "id": "command-wiki",
+      "case": "wiki",
+      "runner": "ubuntu-24.04",
       "minutes": 40
     },
     {
-      "id": "command-phone-fly-cruise",
-      "case": "phone-fly-cruise",
-      "runner": "ubuntu-24.04-arm",
+      "id": "command-server-1",
+      "case": "server-1",
+      "runner": "ubuntu-24.04",
       "minutes": 40
     },
     {
-      "id": "command-desktop-fly-cruise",
-      "case": "desktop-fly-cruise",
-      "runner": "ubuntu-24.04-arm",
+      "id": "command-server-2",
+      "case": "server-2",
+      "runner": "ubuntu-24.04",
+      "minutes": 40
+    },
+    {
+      "id": "command-server-3",
+      "case": "server-3",
+      "runner": "ubuntu-24.04",
       "minutes": 40
     }
   ],
-  "collect": "sout",
-  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4 ",
-  "askedAt": 1798135659875,
-  "target": "b2ee9263a0f0f6f6b733fbf69b8b7833b9f19406 with uncommitted edits"
+  "collect": "results",
+  "command": "mkdir -p results\nrun=\"npx vitest run --config config/testing/vitest.ts --reporter=default --reporter=json --outputFile.json=results/results.json\"\ncase $REMOTE_CASE in\n  server-*) export TEST_SUITE=server; $run --shard=${REMOTE_CASE#server-}/3 ;;\n  wiki) export TEST_SUITE=e2e; npm run build && $run tests/wiki ;;\n  *) export TEST_SUITE=e2e; npm run build && $run tests/game/$REMOTE_CASE.test.ts ;;\nesac",
+  "askedAt": 1798135991388,
+  "target": "af84165c49c0593c78eb63a26ffb513625f62536"
 }

@@ -1,7 +1,7 @@
 /**
  * Furnaces, Town Square and their orange conduits as scene rows: lit hearth
- * models, the docking deck and arms, intake rings on the floor, a golden
- * fire roaring off each grate, and the pipelines (with their running
+ * models, the docking deck and arms, intake rings on the floor, golden flame
+ * particles roaring off each grate, and the pipelines (with their running
  * embers and delivery pulses) back to Town Square. Work stays local: only
  * furnaces, foundations and pipe segments near the view are emitted.
  */
@@ -22,17 +22,7 @@ import { payoutMoment } from '../payoutMoment';
 import { FLOOR_LIGHT } from './floorLook';
 import { meshAtlas } from './meshes';
 import { PARTICLE_KIND } from './particles';
-import {
-  type LineLook,
-  pushBurstLight,
-  pushFloorLight,
-  pushLine,
-  pushMesh,
-  pushRibbonSegment,
-  type RibbonKnot,
-  ribbonKnot,
-  type SceneFrame,
-} from './sceneFrame';
+import { type LineLook, pushFloorLight, pushLine, pushMesh, type SceneFrame } from './sceneFrame';
 import { hexToRgb } from './shading';
 
 const RING_COLOR = hexToRgb(WIRE_PALETTE.SATELLITE);
@@ -42,19 +32,13 @@ const EMBER_A = hexToRgb(PALETTE.LASER_LOCAL);
 const EMBER_B = hexToRgb(PALETTE.LOOT);
 const DECK_RING = hexToRgb('#4D6C86');
 const FURNACE_LOOK = { identity: hexToRgb('#FB923C'), gloss: 0.5, albedo: 0.55 } as const;
-/** The light a hearth throws across the floor: deeper than its flames, to stay warm on blue ground. */
-const HEARTH_LIGHT = hexToRgb('#FF9A2E');
-/** The contact shadow under a hearth, and under Town Square's deck, in radii of each. */
-const FOOTING = { hearth: 1.8, deck: 1.9 } as const;
-/** The fire's light on hulls and rocks that come near: its near side in amber, from this far. */
-const HEARTH_KEY = { color: hexToRgb('#FF8A2A'), reach: 240, reachPerRadius: 1.5, intensity: 1.15 };
+/** The golden light a hearth throws across the floor around it. */
+const HEARTH_LIGHT = hexToRgb('#FBBF24');
 /** Hulls fly over the settlement: its deck and arms draw this far under every body (world units). */
 const DECK_LOOK = {
   identity: hexToRgb('#91A7C0'),
   gloss: 0.7,
   albedo: 0.62,
-  // Its lamps burn lower than the fire they stand round.
-  glow: 0.62,
   depthBias: -60,
 } as const;
 
@@ -73,92 +57,65 @@ const EMBER_SPACING = 28;
 const EMBER_SPEED = 0.85;
 
 /**
- * A blast-furnace draft: a column of gold roaring up the intake inside an orange edge, two licks
- * curling off its base, and a small white heart on the grate. Each tongue is one light ribbon whose
- * reach breathes on three detuned clocks, so the fire never repeats a pose. No blue in the edge and
- * the body, so they stay orange and gold where they lie over each other; only `heat` turns white.
+ * A blast-furnace draft: one narrow column roaring straight up the intake, two
+ * vortices curling off its base, and a bright pool on the grate. Each tongue's
+ * reach breathes on three detuned clocks, so the fire never repeats a pose.
  */
-const FLAME_EDGE = [1, 0.3, 0.03] as const;
-const FLAME_BODY = [1, 0.56, 0.06] as const;
 const FLAME_TONGUES = [
   {
-    color: FLAME_EDGE,
-    height: 1.2,
-    halfWidth: 0.34,
+    heightScale: 1.16,
+    halfWidth: 0.31,
     lean: 0,
-    curl: 0.05,
+    sway: 0.05,
+    curl: 0,
     phase: 0.31,
-    alpha: 0.62,
-    heat: 0,
+    color: EMBER_B,
+    size: 1.15,
   },
   {
-    color: FLAME_EDGE,
-    height: 0.74,
-    halfWidth: 0.16,
-    lean: -0.24,
+    heightScale: 1.14,
+    halfWidth: 0.19,
+    lean: 0,
+    sway: 0.08,
+    curl: 0.03,
+    phase: 1.43,
+    color: EMBER_A,
+    size: 1,
+  },
+  {
+    heightScale: 0.78,
+    halfWidth: 0.14,
+    lean: -0.21,
+    sway: 0.3,
     curl: -0.16,
     phase: 3.27,
-    alpha: 0.6,
-    heat: 0,
+    color: EMBER_A,
+    size: 0.85,
   },
   {
-    color: FLAME_EDGE,
-    height: 0.68,
-    halfWidth: 0.15,
-    lean: 0.25,
+    heightScale: 0.72,
+    halfWidth: 0.13,
+    lean: 0.22,
+    sway: 0.32,
     curl: 0.17,
     phase: 5.02,
-    alpha: 0.6,
-    heat: 0,
+    color: EMBER_A,
+    size: 0.85,
   },
   {
-    color: FLAME_BODY,
-    height: 0.92,
-    halfWidth: 0.2,
+    heightScale: 0.42,
+    halfWidth: 0.28,
     lean: 0,
-    curl: -0.03,
-    phase: 1.43,
-    alpha: 0.6,
-    heat: 0.3,
-  },
-  {
-    color: FLAME_BODY,
-    height: 0.48,
-    halfWidth: 0.09,
-    lean: -0.2,
-    curl: -0.1,
-    phase: 3.27,
-    alpha: 0.5,
-    heat: 0.2,
-  },
-  {
-    color: FLAME_BODY,
-    height: 0.44,
-    halfWidth: 0.09,
-    lean: 0.21,
-    curl: 0.1,
-    phase: 5.02,
-    alpha: 0.5,
-    heat: 0.2,
-  },
-  {
-    color: FLAME_BODY,
-    height: 0.36,
-    halfWidth: 0.12,
-    lean: 0,
+    sway: 0.06,
     curl: 0,
     phase: 2.07,
-    alpha: 0.5,
-    heat: 1,
+    color: EMBER_A,
+    size: 1.1,
   },
 ] as const;
-type FlameTongue = (typeof FLAME_TONGUES)[number];
 
-/** Pieces to a tongue, how far its tip sways (shares of its reach), and how its gas breaks up. */
-const FLAME = { cuts: 9, sway: 0.13, churn: 0.55, billows: 2.6, rise: 2.4 } as const;
-
-/** Of the embers `emit` allows, the share that leaves the fire, and how long one flies. */
-const FLAME_EMBER = { share: 0.35, seconds: 0.7, size: 1.5, alpha: 0.8 } as const;
+/** How long each flame particle lives, in effects seconds. */
+const FLAME_LIFE = 0.5;
 
 /** Breath of one tongue at effects time `seconds`: 0.38..1.3 of its full reach. */
 function flameRoar(phase: number, seconds: number): number {
@@ -211,7 +168,7 @@ const frontierSegments = new Set<string>();
 
 type FurnaceSceneRandom = () => number;
 
-/** Emit every nearby furnace, foundation and conduit. `emit`: embers each fire may throw this frame. */
+/** Emit every nearby furnace, foundation and conduit. `emit` flame particles per tongue. */
 export function emitFurnaces(
   frame: SceneFrame,
   nowMs: number,
@@ -238,15 +195,14 @@ export function emitFurnaces(
     if (town) {
       emitTownSquare(frame, x, y, furnace.radius, getSettlement().level);
     }
-    const footing = town ? furnace.radius * DECK_SHARE * FOOTING.deck : undefined;
-    emitHearth(frame, x, y, furnace.radius, nowMs, emit, random, footing);
+    emitHearth(frame, x, y, furnace.radius, nowMs, emit, random);
   }
 }
 
 /** How much further and brighter the richest payout makes the hearth that paid it. */
 const PAYOUT_FLARE = { reach: 0.6, intensity: 1.5 } as const;
 
-/** One lit hearth on a contact shadow of radius `footing`: delivery ring, pulsing intake, the stove model and its flames. */
+/** One lit hearth: delivery ring, pulsing intake, the stove model and its flames. */
 export function emitHearth(
   frame: SceneFrame,
   x: number,
@@ -254,28 +210,18 @@ export function emitHearth(
   radius: number,
   nowMs: number,
   emit: number,
-  random: FurnaceSceneRandom,
-  footing = radius * HEARTH_SHARE * FOOTING.hearth
+  random: FurnaceSceneRandom
 ): void {
   const flicker = 0.92 + 0.08 * Math.sin(frame.time * 9 + x * 0.01);
   // A payout answered: the hearth that paid flares over the floor while the HUD counts it.
   const flare = payoutMoment.glowAt({ x, y }, nowMs);
   pushFloorLight(frame, x, y, {
-    shadow: footing,
     color: HEARTH_LIGHT,
     reach:
       (FLOOR_LIGHT.hearth.reach + radius * FLOOR_LIGHT.hearth.reachPerRadius) *
       (1 + PAYOUT_FLARE.reach * flare),
     intensity: FLOOR_LIGHT.hearth.intensity * flicker * (1 + PAYOUT_FLARE.intensity * flare),
   });
-  pushBurstLight(
-    frame,
-    x,
-    y,
-    HEARTH_KEY.reach + radius * HEARTH_KEY.reachPerRadius,
-    HEARTH_KEY.intensity * flicker,
-    HEARTH_KEY.color
-  );
   emitRing(frame, x, y, radius, ringLook, 1, 0);
   // The dashed intake pulses slowly, like the old station mark.
   ringLook.alpha = 0.75 * (0.78 + Math.sin(nowMs / 850) * 0.12);
@@ -294,7 +240,9 @@ export function emitHearth(
       lift: 0.12,
     }
   );
-  emitFlames(frame, x, y, radius, emit, random);
+  if (emit > 0) {
+    emitFlames(frame, x, y, radius, emit, random);
+  }
 }
 
 /** One closed ring of floor segments; `dashEvery` 2 leaves every other segment out. */
@@ -324,55 +272,6 @@ function emitRing(
   }
 }
 
-const flameKnots = [ribbonKnot(), ribbonKnot()] as [RibbonKnot, RibbonKnot];
-
-/** One tongue of the fire: a ribbon that swells off the grate and thins to a swaying tip. */
-function emitTongue(
-  frame: SceneFrame,
-  x: number,
-  mouthY: number,
-  radius: number,
-  tongue: FlameTongue
-): void {
-  const { time } = frame;
-  const reach = flameReach(radius, tongue.height, flameRoar(tongue.phase, time));
-  const sideAt = (t: number) =>
-    tongue.lean * radius +
-    (tongue.curl * t * t +
-      FLAME.sway *
-        t *
-        (Math.sin(time * 5.3 + tongue.phase - t * 3.4) * 0.7 +
-          Math.sin(time * 9.1 + tongue.phase * 2.1 - t * 6.2) * 0.3)) *
-      reach;
-  let [from, to] = flameKnots;
-  for (let n = 0; n <= FLAME.cuts; n++) {
-    const t = n / FLAME.cuts;
-    const side = sideAt(t);
-    const slope = (sideAt(t + 0.02) - sideAt(t - 0.02)) / (0.04 * reach);
-    const square = Math.hypot(1, slope);
-    to.x = x + side;
-    to.y = mouthY - t * reach;
-    to.nx = 1 / square;
-    to.ny = slope / square;
-    // Round at the grate, fullest a quarter of the way up, a point at the tip.
-    to.halfWidth =
-      tongue.halfWidth * radius * Math.sqrt(Math.min(1, 0.25 + t * 3)) * (1 - t) ** 0.8;
-    to.heat = tongue.heat * Math.max(0, 1 - t * 1.5);
-    const [r, g, b] = tongue.color;
-    to.r = r;
-    to.g = g * (1 - 0.45 * t);
-    to.b = b;
-    to.alpha = tongue.alpha * Math.min(1, 0.35 + t * 4) * (1 - 0.35 * t);
-    to.along = t * FLAME.billows - time * FLAME.rise + tongue.phase * 7;
-    to.churn = FLAME.churn * (1 - tongue.heat);
-    if (n > 0) {
-      pushRibbonSegment(frame, from, to);
-    }
-    [from, to] = [to, from];
-  }
-}
-
-/** The fire of one hearth, with an ember flying off it now and then. */
 function emitFlames(
   frame: SceneFrame,
   x: number,
@@ -383,32 +282,30 @@ function emitFlames(
 ): void {
   const mouthY = y + radius * MOUTH_DROP;
   for (const tongue of FLAME_TONGUES) {
-    emitTongue(frame, x, mouthY, radius, tongue);
-  }
-  for (let n = 0; n < emit; n++) {
-    if (random() > FLAME_EMBER.share) {
-      continue;
+    const roar = flameRoar(tongue.phase, frame.time);
+    const reach = flameReach(radius, tongue.heightScale, roar);
+    for (let n = 0; n < emit; n++) {
+      const life = FLAME_LIFE * (0.8 + random() * 0.4);
+      const spread = (random() - 0.5) * 2 * tongue.halfWidth * radius * 0.6;
+      const lateral = (tongue.sway * (random() - 0.5) * 2 + tongue.curl) * reach;
+      frame.particles.spawn({
+        x: x + radius * tongue.lean + spread,
+        y: mouthY,
+        vx: (lateral - spread * 0.6) / life,
+        vy: -reach / life,
+        t0: frame.time,
+        life,
+        size0: tongue.halfWidth * radius * tongue.size,
+        size1: tongue.halfWidth * radius * 0.18,
+        r: tongue.color[0],
+        g: tongue.color[1],
+        b: tongue.color[2],
+        a: 0.9,
+        kind: PARTICLE_KIND.fire,
+        drag: 0,
+        seed: random(),
+      });
     }
-    const life = FLAME_EMBER.seconds * (0.7 + random() * 0.6);
-    const reach = radius * (MOUTH_DROP + FLAME_APEX) * (0.6 + random() * 0.4);
-    frame.particles.spawn({
-      x: x + (random() - 0.5) * radius * 0.5,
-      y: mouthY,
-      vx: ((random() - 0.5) * radius * 0.4) / life,
-      vy: -reach / life,
-      t0: frame.time,
-      life,
-      size0: FLAME_EMBER.size,
-      size1: FLAME_EMBER.size * 0.4,
-      r: EMBER_A[0],
-      g: EMBER_A[1],
-      b: EMBER_A[2],
-      a: FLAME_EMBER.alpha,
-      kind: PARTICLE_KIND.glow,
-      drag: 0,
-      seed: random(),
-      curl: radius * 0.08,
-    });
   }
 }
 
@@ -422,7 +319,7 @@ function emitTownSquare(
 ): void {
   const atlas = meshAtlas().entries;
   const deck = radius * DECK_SHARE;
-  pushMesh(frame, atlas['town-deck'], x, y, deck, Math.PI / 8, { ...DECK_LOOK, lift: 0.07 });
+  pushMesh(frame, atlas['town-deck'], x, y, deck, Math.PI / 8, { ...DECK_LOOK, lift: 0.02 });
   const arms = Math.min(12, 2 + level * 2);
   const modules = 1 + Math.min(2, Math.floor(Math.max(0, level) / 3));
   // An arm module is 2.5 widths long; its model reaches its corner at scale.
@@ -438,7 +335,7 @@ function emitTownSquare(
       const along = deck - 4 + length * (m + 0.5);
       pushMesh(frame, atlas['dock-arm'], x + cos * along, y + sin * along, moduleScale, angle, {
         ...DECK_LOOK,
-        lift: 0.12,
+        lift: 0.05,
       });
     }
   }

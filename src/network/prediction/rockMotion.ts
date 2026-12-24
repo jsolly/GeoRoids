@@ -1,3 +1,4 @@
+import { type DriftingAsteroid, isMirrorRock } from '../../../shared/asteroidReflection';
 import { asteroidCrewNeeded } from '../../../shared/asteroidScale';
 import type { ShipLoadout } from '../../../shared/loadout';
 import { loadoutTowPull } from '../../../shared/loadoutStats';
@@ -8,7 +9,7 @@ import {
   ROCK_SEPARATION,
 } from '../../../shared/physics/body';
 import { emptyContactResult, resolveContact } from '../../../shared/physics/contact';
-import { rockThereAt } from '../../../shared/physics/fragments';
+import { fragmentSizeAt, rockThereAt } from '../../../shared/physics/fragments';
 import { driftRock, stepRockMotion } from '../../../shared/physics/rockStep';
 import {
   resolvePoseContact,
@@ -79,6 +80,14 @@ const MAX_SHIFT_TICKS = 60;
 const SHIFT_MIN_STEP = 0.25;
 /** ...and one ahead of it runs at least half speed: it closes at most this much a frame. */
 const SHIFT_AHEAD_STEP = 0.5;
+/** The furthest a rock drawn on one timeline stands from where a bolt on another meets it. */
+const PATH_DRIFT_PX = 160;
+/** A bolt leans onto the drawn rocks (`leanInto`) over its last this many px to one... */
+const LEAN_PX = 160;
+/** ...or over this many times the lean, when that is longer: it gains or loses a third of its pace at most. */
+const LEAN_RUN = 3;
+/** As near a rock as weighs in short of touching it, so touching two leans between them. */
+const LEAN_WHOLE = 1 - 1e-6;
 /** Local hull poses remembered for replaying a tow: two seconds, past the longest carry. */
 const HULL_HISTORY = 128;
 /** Sent poses remembered for replaying their contacts: two seconds of 60 Hz poses. */
@@ -97,6 +106,12 @@ interface PredictingHull {
   exploding: boolean;
   health: number;
 }
+
+/** A rock as a bolt meets it (`flyBolt`), where it stands at the bolt's tick. */
+export type PathRock = DriftingAsteroid & Pick<AsteroidData, 'probe'>;
+
+/** The clock a bolt flies on: the local pilot's own, or the newest tick heard for a crewmate's. */
+export type BoltClock = 'predicted' | 'heard';
 
 /** What one frame of rock motion needs to know. */
 export interface RockFrame {
@@ -238,6 +253,8 @@ class RockTrack implements PredictedRock {
   shiftVx = 0;
   shiftVy = 0;
   shiftSpin = 0;
+  /** The rock where a bolt last looked for it (`rocksAlong`); its outline is prepared once a pose. */
+  readonly onPath: PathRock;
   private readonly shape: RockShape;
 
   constructor(readonly roid: Roid) {
@@ -247,6 +264,16 @@ class RockTrack implements PredictedRock {
       angularVelocity: 0,
       size: roid.r,
       ...(roid.material !== undefined ? { material: roid.material } : {}),
+    };
+    this.onPath = {
+      id: roid.id,
+      position: { x: 0, y: 0 },
+      velocity: { x: 0, y: 0 },
+      size: roid.r,
+      rotation: 0,
+      angularVelocity: 0,
+      vertices: roid.vertices,
+      offsets: roid.offsets,
     };
   }
 
@@ -617,11 +644,131 @@ export class RockMotion {
       : this.interpolatedTick(track, clock.interpolationTick());
   }
 
+  /**
+   * Fill `out` with every rock a bolt on `clock` flying `reach` px from `from` during server `tick`
+   * may strike, where it stands at that tick. A towed or burning rock lets bolts by, as on the
+   * server (`LaserCombat`).
+   */
+  rocksAlong(
+    from: Position,
+    reach: number,
+    tick: number,
+    clock: BoltClock,
+    out: PathRock[]
+  ): PathRock[] {
+    out.length = 0;
+    for (const track of this.tracks.values()) {
+      const rock = this.stopsBolts(track.roid, from, reach)
+        ? this.pathAt(track, tick, clock)
+        : undefined;
+      if (rock) {
+        out.push(rock);
+      }
+    }
+    return out;
+  }
+
+  /**
+   * How far a bolt on `clock` at `position` on server `tick` is drawn from there, to meet each rock
+   * where this page draws it. A rock is drawn at the pilot's own tick or some way behind the
+   * server's, rarely at the bolt's, and may have drifted tens of px between the two. A bolt far
+   * from any rock is drawn where it flies, and leans by the whole of that drift by the time it
+   * touches one.
+   */
+  leanInto(position: Position, tick: number, clock: BoltClock, out: Position): Position {
+    out.x = 0;
+    out.y = 0;
+    let total = 1;
+    for (const track of this.tracks.values()) {
+      const { roid } = track;
+      const rock = this.stopsBolts(roid, position, LEAN_PX)
+        ? this.pathAt(track, tick, clock)
+        : undefined;
+      if (!rock) {
+        continue;
+      }
+      const x = roid.position.x - rock.position.x;
+      const y = roid.position.y - rock.position.y;
+      const girth = isMirrorRock(rock) ? rock.size * Math.max(1, ...rock.offsets) : rock.size;
+      const gap = Math.hypot(position.x - rock.position.x, position.y - rock.position.y) - girth;
+      const run = Math.max(LEAN_PX, LEAN_RUN * Math.hypot(x, y));
+      const near = Math.min(1 - Math.max(0, gap) / run, LEAN_WHOLE);
+      if (near > 0) {
+        const weight = near / (1 - near);
+        out.x += x * weight;
+        out.y += y * weight;
+        total += weight;
+      }
+    }
+    out.x /= total;
+    out.y /= total;
+    return out;
+  }
+
+  /** Whether `roid` may stop a bolt within `reach` px of `from`, wherever it is drawn. */
+  private stopsBolts(roid: Roid, from: Position, reach: number): boolean {
+    const near = reach + 2 * roid.r + PATH_DRIFT_PX;
+    const dx = roid.position.x - from.x;
+    const dy = roid.position.y - from.y;
+    return (
+      dx * dx + dy * dy <= near * near &&
+      roid.health > 0 &&
+      roid.boost?.phase !== 'burning' &&
+      this.frame?.hull?.harpoonTargetId !== roid.id &&
+      this.frame?.remoteCargo.has(roid.id) !== true
+    );
+  }
+
+  /**
+   * A rock as a bolt on `clock` meets it at server `tick`. A bolt of the local pilot's meets a
+   * predicted rock run along its drift from the tick it is simulated at; any other rock, and every
+   * rock for a crewmate's bolt, stands on its snapshot timeline: the server's word covers that
+   * tick, and a rock slowing from a break or a blow is not where its speed now would have had it.
+   */
+  private pathAt(track: RockTrack, tick: number, clock: BoltClock): PathRock | undefined {
+    const { roid, onPath: rock } = track;
+    if (!rockThereAt(roid, tick)) {
+      return undefined;
+    }
+    if (track.predicted && clock === 'predicted') {
+      const { position, velocity, angle, angularVelocity } = track.body;
+      const since = tick - this.predictionTick;
+      rock.position.x = position.x + velocity.x * since;
+      rock.position.y = position.y + velocity.y * since;
+      rock.velocity.x = velocity.x;
+      rock.velocity.y = velocity.y;
+      rock.rotation = angle + angularVelocity * since;
+      rock.angularVelocity = angularVelocity;
+    } else if (this.sampleAt(track, tick, this.drawn)) {
+      rock.position.x = this.drawn.x;
+      rock.position.y = this.drawn.y;
+      rock.velocity.x = this.drawn.vx;
+      rock.velocity.y = this.drawn.vy;
+      rock.rotation = this.drawn.angle;
+      rock.angularVelocity = this.drawn.spin;
+    } else {
+      return undefined;
+    }
+    rock.size = roid.fragment ? fragmentSizeAt(roid.fragment, tick) : roid.r;
+    rock.vertices = roid.vertices;
+    rock.offsets = roid.offsets;
+    rock.probe = roid.probe ?? null;
+    if (roid.phenomenon) {
+      rock.phenomenon = roid.phenomenon;
+    } else {
+      delete rock.phenomenon;
+    }
+    return rock;
+  }
+
   /** Advance every rock one frame. Run after the local hull moved and before its contacts. */
   step(frame: RockFrame): void {
     this.frame = frame;
     const hull = frame.hull;
     const predictionTick = Math.round(frame.clock.predictionTick());
+    // A trip measured afresh moves the clock by more or less than this frame's own tick. Rocks that
+    // took just the one step would stand a tick away from where the pose says it met them.
+    const remeasured = predictionTick !== this.predictionTick + 1;
     this.predictionTick = predictionTick;
     if (hull) {
       this.hullHistory.record(predictionTick, hull);
@@ -629,11 +776,19 @@ export class RockMotion {
     const predicted = this.predictedRocks;
     predicted.length = 0;
     const renderTick = frame.clock.interpolationTick();
-    let stale = false;
+    let stale = remeasured;
     for (const track of this.tracks.values()) {
       const wanted = this.wantsPrediction(track, frame);
       if (wanted !== track.predicted) {
         this.switchMode(track, wanted, renderTick, predictionTick);
+      }
+      const { fragment } = track.roid;
+      if (fragment) {
+        // It crumbles by the tick, so the page need not wait to hear how small it has got.
+        track.roid.r = fragmentSizeAt(
+          fragment,
+          track.predicted ? predictionTick : (renderTick ?? track.serverTick)
+        );
       }
       if (track.predicted) {
         predicted.push(track);

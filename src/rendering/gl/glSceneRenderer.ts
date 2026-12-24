@@ -181,11 +181,10 @@ export class GlSceneRenderer {
     | 'u_glowAlpha'
     | 'u_focusLine'
     | 'u_focus'
-    | 'u_hush'
     | 'u_reach'
     | 'u_pulse'
     | 'u_focusColor'
-    | 'u_ends'
+    | 'u_blocked'
     | 'u_floorLit'
     | 'u_floor'
     | 'u_floorMap'
@@ -229,7 +228,6 @@ export class GlSceneRenderer {
     | 'u_dustStreak'
     | 'u_smooth'
     | 'u_sheenDrift'
-    | 'u_hush'
     | 'u_lights'
     | 'u_lightCount'
     | 'u_surge'
@@ -321,11 +319,10 @@ export class GlSceneRenderer {
       'u_glowAlpha',
       'u_focusLine',
       'u_focus',
-      'u_hush',
       'u_reach',
       'u_pulse',
       'u_focusColor',
-      'u_ends',
+      'u_blocked',
       'u_floorLit',
       'u_floor',
       'u_floorMap',
@@ -384,7 +381,6 @@ export class GlSceneRenderer {
       'u_dustStreak',
       'u_smooth',
       'u_sheenDrift',
-      'u_hush',
       'u_lights',
       'u_lightCount',
       'u_surge',
@@ -751,7 +747,6 @@ export class GlSceneRenderer {
     const lockLight =
       focus.strength > 0 || focus.pulseStrength > 0
         ? focus.strength * (1 + CONTOUR_LOCK_LOOK.leadGain) +
-          focus.contact +
           focus.pulseStrength +
           focus.flowStrength
         : 0;
@@ -763,7 +758,6 @@ export class GlSceneRenderer {
       focus.way,
       focus.strength
     );
-    gl.uniform1f(lu.u_hush as WebGLUniformLocation, focus.hush);
     gl.uniform4f(
       lu.u_reach as WebGLUniformLocation,
       focus.ahead,
@@ -784,13 +778,7 @@ export class GlSceneRenderer {
       focus.color[1],
       focus.color[2]
     );
-    gl.uniform4f(
-      lu.u_ends as WebGLUniformLocation,
-      focus.blocked,
-      focus.length,
-      focus.contact,
-      focus.pulseBack
-    );
+    gl.uniform1f(lu.u_blocked as WebGLUniformLocation, focus.blocked);
     // Contour ink is sized in CSS pixels so the floor stays crisp at every zoom.
     gl.uniform1f(lu.u_widthScale as WebGLUniformLocation, 1 / view.zoom);
     gl.uniform1f(lu.u_glowAlpha as WebGLUniformLocation, CONTOUR_INK.glowAlpha);
@@ -1024,7 +1012,6 @@ export class GlSceneRenderer {
       1 / view.zoom
     );
     gl.uniform2f(cu.u_dustStreak as WebGLUniformLocation, frame.dustStreak[0], frame.dustStreak[1]);
-    gl.uniform1f(cu.u_hush as WebGLUniformLocation, frame.contourFocus.hush);
     // It smooths what multisampling cannot, and a machine that cannot keep up sheds the two together.
     const smooth = targets.samples >= 2 && this.sceneScale >= 1;
     gl.uniform1i(cu.u_smooth as WebGLUniformLocation, smooth ? 1 : 0);
@@ -1078,9 +1065,10 @@ export class GlSceneRenderer {
     );
     gl.disable(gl.DEPTH_TEST);
     gl.enable(gl.BLEND);
-    gl.blendFunc(gl.ONE, gl.ONE);
+    gl.blendEquation(gl.MAX);
     gl.bindVertexArray(this.surgeArray);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
+    gl.blendEquation(gl.FUNC_ADD);
     this.frameStats.drawCalls += 1;
   }
 

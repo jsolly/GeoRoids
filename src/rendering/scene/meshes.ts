@@ -11,7 +11,6 @@ import { EO_OUTLINES, type EoOutlineId } from '../../entities/satellite/eoOutlin
 import {
   addDome,
   addPillow,
-  addSlab,
   createMeshBuilder,
   MESH_FLOATS_PER_VERTEX,
   MESH_MATERIAL,
@@ -251,90 +250,51 @@ function hearthMesh(builder: MeshBuilder): Point2[] {
   return regular(24, 1);
 }
 
-/** The courses of Town Square's paving, from the rim in: blocks to a side, and where they lie. */
-const DECK_COURSES = [
-  { blocks: 3, near: 0.8, far: 0.985 },
-  { blocks: 2, near: 0.605, far: 0.785 },
-] as const;
-
-/**
- * Town Square's octagonal deck: two courses of worn stone round an open well where the hearth sits.
- * Each block is a pale, worn edge round a darker face, with a dark joint to its neighbours; the
- * lip of the well glows from the fire inside it.
- */
+/** Town Square's octagonal deck: eight lit plates around an open well where the hearth sits. */
 function townDeckMesh(builder: MeshBuilder): Point2[] {
   const outer = regular(8, 1);
-  const joint = 0.011;
-  /** The part of a side between two shares of its length, and two reaches from the middle. */
-  const block = (i: number, near: number, far: number, t0: number, t1: number, gap: number) => {
-    const a = outer[i] as Point2;
-    const b = outer[(i + 1) % 8] as Point2;
-    const at = (reach: number, t: number, way: number): Point2 => {
-      const s = t + (way * gap) / (reach * Math.hypot(b[0] - a[0], b[1] - a[1]));
-      return [(a[0] + (b[0] - a[0]) * s) * reach, (a[1] + (b[1] - a[1]) * s) * reach];
-    };
-    return [
-      at(far - gap, t0, 1),
-      at(far - gap, t1, -1),
-      at(near + gap, t1, -1),
-      at(near + gap, t0, 1),
-    ];
-  };
-  const climb = (p: Point2) => 0.06 + (1 - Math.hypot(p[0], p[1])) * 0.16;
+  const inner = regular(8, 0.5);
   for (let i = 0; i < 8; i++) {
-    addSlab(builder, block(i, 0.49, 1, 0, 1, 0), 0.012, 0, () => 0.03, MESH_MATERIAL.seam);
-    for (const { blocks, near, far } of DECK_COURSES) {
-      for (let k = 0; k < blocks; k++) {
-        const t0 = k / blocks;
-        const t1 = (k + 1) / blocks;
-        const worn = (((i * 7 + k * 3 + blocks) % 5) - 2) * 0.004;
-        const edge = (p: Point2) => climb(p) + worn;
-        addSlab(
-          builder,
-          block(i, near, far, t0, t1, joint),
-          0.01,
-          0.02,
-          edge,
-          MESH_MATERIAL.metal,
-          0
-        );
-        addSlab(
-          builder,
-          block(i, near, far, t0, t1, joint + 0.016),
-          0.009,
-          0.05,
-          (p) => climb(p) + worn + 0.006,
-          MESH_MATERIAL.panel,
-          0
-        );
-      }
-    }
-    addSlab(
+    const j = (i + 1) % 8;
+    addPillow(
       builder,
-      block(i, 0.51, 0.595, 0, 1, joint),
-      0.012,
-      0.02,
-      climb,
-      MESH_MATERIAL.metal,
-      0
+      [outer[i] as Point2, outer[j] as Point2, inner[j] as Point2, inner[i] as Point2],
+      {
+        relief: 0.035,
+        rise: 0.12,
+        material: i % 2 === 0 ? MESH_MATERIAL.body : MESH_MATERIAL.panel,
+      }
     );
-    addSlab(builder, block(i, 0.5, 0.55, 0, 1, 0), 0.014, 0.05, () => 0.15, MESH_MATERIAL.ember, 0);
   }
   return outer;
 }
 
 /** One docking-arm module, 2.5 widths long, with a lamp at its outer end. */
 function dockArmMesh(builder: MeshBuilder): Point2[] {
-  const box = (x0: number, x1: number, half: number): Point2[] => [
-    [x0, -half],
-    [x1, -half],
-    [x1, half],
-    [x0, half],
+  const body: Point2[] = [
+    [-1.25, -0.5],
+    [1.25, -0.5],
+    [1.25, 0.5],
+    [-1.25, 0.5],
   ];
-  const body = box(-1.25, 1.25, 0.5);
-  addSlab(builder, body, 0.09, 0, () => 0.16, MESH_MATERIAL.body);
-  addSlab(builder, box(-1.05, 0.72, 0.24), 0.05, 0.16, () => 0.12, MESH_MATERIAL.panel, 0.5);
-  addSlab(builder, box(0.94, 1.06, 0.28), 0.03, 0.16, () => 0.2, MESH_MATERIAL.ember, 0.5);
+  addPillow(builder, body, { relief: 0.18, rise: 0.3, material: MESH_MATERIAL.body });
+  addMountedPart(
+    builder,
+    body,
+    [
+      [-0.9, -0.22],
+      [0.7, -0.22],
+      [0.7, 0.22],
+      [-0.9, 0.22],
+    ],
+    MESH_MATERIAL.panel
+  );
+  const lampBase = pillowHeightAt(body, [1.05, 0], {
+    relief: 0.18,
+    rise: 0.3,
+    material: MESH_MATERIAL.body,
+  });
+  addDome(builder, 1.05, 0, 0.12, 0.3, lampBase, 0.05, MESH_MATERIAL.emissive, 6);
   return body;
 }
 

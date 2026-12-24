@@ -929,14 +929,53 @@ test('A pilot who takes a rail in the instant a Hauler’s ram reaches their pag
   }
 });
 
+test('A pilot who catches a rail right where it bends away turns once, the short way, onto the way they ride', async () => {
+  // They cross a sharp bend heading east, and the line they catch carries them off south.
+  const heading = -0.15;
+  const bend = { x: 2744, y: 1054.6 };
+  const world = await testWorld({
+    seed: TERRAIN.DEFAULT_SEED,
+    scene: {
+      pilots: [
+        { name: 'Scout', kit: 'scout', at: { x: bend.x - 220, y: bend.y - 220 * Math.tan(0.15) } },
+      ],
+      rocks: [],
+      joinProtection: false,
+    },
+  });
+  const scout = world.pilot('Scout');
+  const client = new PredictingClient(scout, await scout.frame(), ONE_WAY_FRAMES);
+  await flyTogether(world, [client], 20, () => face(heading));
+  for (let frame = 0; client.ship.position.x < bend.x; frame++) {
+    assert(frame < 200, 'the pilot never reached the bend');
+    await flyTogether(world, [client], 1, () => cruise(heading));
+  }
+  const nose = [client.ship.angle];
+  client.ship.toggleContourLock();
+  expect(client.ship.contourLocked).toBe(true);
+  await flyTogether(world, [client], 45, () => {
+    nose.push(client.ship.angle);
+    return cruise(heading);
+  });
+
+  const { velocity } = client.ship;
+  const riding = Math.atan2(-velocity.y, velocity.x);
+  expect(riding).toBeLessThan(heading - Math.PI / 4);
+  expect(Math.abs(client.ship.angle - riding)).toBeLessThan(0.2);
+  // Not one frame swings back east.
+  for (const [frame, angle] of nose.slice(1).entries()) {
+    expect(angle).toBeLessThanOrEqual((nose[frame] as number) + 0.01);
+  }
+  expect(client.epochs.size).toBe(1);
+});
+
 test('A pilot who taps the rail control on and off as they shatter a rubble boulder flies on through the pieces', async () => {
   const start = { x: 2380, y: 940 };
   const heading = 5.7;
-  const [ux, uy] = [Math.cos(heading), -Math.sin(heading)];
-  const size = 30;
-  const drift = { x: 0.8, y: -2 };
-  const abeam = -0.1 * (hullRadiusForKit('scout') + size);
-  const meeting = 171 / 2.4 + 20;
+  // The boulder comes head on to where the taps have carried the pilot when they meet, a little to
+  // one side, so the pilot scrapes along the pieces instead of parting them.
+  const drift = { x: -2.5, y: 0 };
+  const meeting = { frame: 85, x: 2515, y: 978 };
   const world = await testWorld({
     seed: TERRAIN.DEFAULT_SEED,
     scene: {
@@ -945,11 +984,8 @@ test('A pilot who taps the rail control on and off as they shatter a rubble boul
         {
           id: 'boulder',
           material: 'rubble',
-          size,
-          at: {
-            x: start.x + ux * 171 - uy * abeam - drift.x * meeting,
-            y: start.y + uy * 171 + ux * abeam - drift.y * meeting,
-          },
+          size: 30,
+          at: { x: meeting.x - drift.x * meeting.frame, y: meeting.y },
           velocity: drift,
         },
       ],

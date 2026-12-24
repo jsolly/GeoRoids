@@ -4,11 +4,11 @@
     {
       "id": "command",
       "runner": "ubuntu-24.04",
-      "minutes": 30
+      "minutes": 25
     }
   ],
   "collect": "sout",
-  "command": "mkdir -p sout; npm run build > sout/build.log 2>&1 && TEST_SUITE=e2e npx vitest run --config config/testing/vitest.ts tests/game > sout/e2e.log 2>&1; echo exit $? >> sout/e2e.log; tail -40 sout/e2e.log",
-  "askedAt": 1798120849505,
-  "target": "1fda8658001e2a4bce7e0b77fa5e8640e7fc6be7 with uncommitted edits"
+  "command": "mkdir -p sout; npm run build > sout/build.log 2>&1 && TEST_SUITE=e2e npx vitest run --config config/testing/vitest.ts tests/game/flight.test.ts tests/game/tools.test.ts > sout/e2e.log 2>&1; echo exit $? >> sout/e2e.log",
+  "askedAt": 1798120881602,
+  "target": "2a1a66c6d272700da397b9a31bc6b9b5215d1d4c with uncommitted edits"
 }

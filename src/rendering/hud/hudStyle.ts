@@ -64,7 +64,7 @@ export interface HudRect {
   height: number;
 }
 
-/** Glass a ship can fly behind: a slab, or the disc that fills the rect when it is round. */
+/** What a ship can fly behind: a slab, or the disc that fills the rect when it is round. */
 export interface HudCover extends HudRect {
   round?: boolean;
 }
@@ -118,11 +118,7 @@ interface PanelOptions {
   rim: string;
   /** 0..1 danger flash that warms the rim and body toward red. */
   alert?: number;
-  /** Body opacity: nearly solid, so rock and flame never print through the words. */
-  opacity?: number;
   cut?: number;
-  /** 0..1 how far the glass has cleared over a threat beneath it (see `PanelClearance`). */
-  clear?: number;
   /**
    * 0..1 progress of a light sweep crossing the glass, run when a value on the panel changes
    * (a payout lands, the hull takes a hit), in `sweepInk`; outside 0..1 nothing sweeps.
@@ -137,31 +133,25 @@ interface PanelOptions {
 const GLINT_MS = 7200;
 const GLINT_SHARE = 0.32;
 
-/** Share of a slab's body that clears away when a threat passes under it. */
-const CLEARED_BODY = 0.55;
-
 /**
- * Paints one lit HUD slab: drop shadow, a glass body lit from the upper left, a bright bevel on
- * the lit edges, and a rim on the shaded edges.
+ * Paints one lit HUD slab: drop shadow, a body lit from the upper left, a bright bevel on the lit
+ * edges, and a rim on the shaded edges. It is always solid: whatever flies behind it is out of
+ * sight, and `edgeMarkers.ts` or `threatMarks.ts` marks it at the slab's edge.
  */
 export function paintPanel(ctx: CanvasRenderingContext2D, rect: HudRect, options: PanelOptions) {
   const { x, y, width: w, height: h } = rect;
   const cut = options.cut ?? Math.min(12, h * 0.28);
   const alert = Math.max(0, Math.min(1, options.alert ?? 0));
-  const solid = 1 - CLEARED_BODY * Math.max(0, Math.min(1, options.clear ?? 0));
-  const opacity = (options.opacity ?? 0.94) * solid;
 
   ctx.save();
   // A slab sliding in or out fades as one piece.
   const presence = ctx.globalAlpha;
   // Short shadow down and right, away from the key light.
   chamferPath(ctx, x + 3, y + 4, w, h, cut);
-  ctx.globalAlpha = presence * solid;
   ctx.fillStyle = 'rgba(0, 0, 6, 0.42)';
   ctx.fill();
 
   chamferPath(ctx, x, y, w, h, cut);
-  ctx.globalAlpha = presence * opacity;
   ctx.fillStyle = cachedGradient(ctx, `body:${x}:${y}:${w}:${h}`, () => {
     const gradient = ctx.createLinearGradient(x, y, x + w * 0.35, y + h);
     gradient.addColorStop(0, HUD_INK.bodyTop);
@@ -263,12 +253,58 @@ export function paintPanel(ctx: CanvasRenderingContext2D, rect: HudRect, options
   ctx.restore();
 }
 
+/**
+ * What is left of a critical hull: a near-white figure on a solid red plate, the same at the ship
+ * and in the pilot panel. Nothing shows through it and it never pulses, so the number that decides
+ * the next second is the easiest one on the screen to read.
+ */
+export function drawHullPlate(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  width: number,
+  height: number,
+  text: string,
+  px: number
+): void {
+  const x = cx - width / 2;
+  const y = cy - height / 2;
+  const cut = Math.min(7, height * 0.26);
+  ctx.save();
+  chamferPath(ctx, x - 1.5, y - 1.5, width + 3, height + 3, cut + 0.6);
+  ctx.fillStyle = 'rgba(20, 0, 6, 0.92)';
+  ctx.fill();
+  chamferPath(ctx, x, y, width, height, cut);
+  ctx.fillStyle = '#C8102E';
+  ctx.fill();
+  // Lit along its upper edge like every slab.
+  ctx.beginPath();
+  ctx.moveTo(x + cut, y + 0.75);
+  ctx.lineTo(x + width - 0.5, y + 0.75);
+  ctx.strokeStyle = '#FFB4C0';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  // Centered on its ink: the font's own middle sits high, and a plate this tight shows it.
+  ctx.font = valueFont(px, 800);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'alphabetic';
+  const { actualBoundingBoxAscent: rise } = ctx.measureText(text);
+  ctx.fillStyle = '#FFF7F8';
+  ctx.fillText(text, cx, cy + 0.75 + rise / 2, width - 6);
+  ctx.restore();
+}
+
 interface BarOptions {
   segments: number;
-  /** Damage just taken, shown as a hot trail between the fill and this ratio. */
+  /** Where the fill stood a moment ago, as pale slivers beyond it. */
   trail?: number;
-  /** The trail's color: danger red unless what was lost is not yours to mourn. */
+  /** For a share just won rather than lost: whole cells in this color. */
   trailInk?: string;
+  /**
+   * The share a blow on its way would take off the end of the fill, blinking between dark and red
+   * by `phase` (0..1).
+   */
+  bite?: { share: number; phase: number } | null;
   /** 0..1 white flash over the filled cells. */
   flash?: number;
   /** 0..1 pulse that breathes the filled cells, for critical states. */
@@ -305,10 +341,11 @@ export function segmentedBar(
     ctx.fillStyle = HUD_INK.track;
     ctx.fillRect(cx, y, cell, h);
     if (amount <= 0 && trail > index) {
-      // The hot damage trail: what was just lost, still glowing.
+      // Low and pale, so a share that is gone never reads as one that is left.
       const lost = Math.max(0, Math.min(1, trail - index));
-      ctx.fillStyle = hexToRgba(options.trailInk ?? HUD_INK.danger, 0.85);
-      ctx.fillRect(cx, y, cell * lost, h);
+      ctx.fillStyle = options.trailInk ?? 'rgba(255, 255, 255, 0.5)';
+      const tall = options.trailInk === undefined ? 0.28 : 1;
+      ctx.fillRect(cx, y + (h * (1 - tall)) / 2, cell * lost, h * tall);
       continue;
     }
     if (amount <= 0) {
@@ -328,6 +365,19 @@ export function segmentedBar(
       ctx.fillRect(cx, y, cell * amount, h);
     }
     ctx.globalAlpha = presence;
+    const { bite } = options;
+    if (bite) {
+      const left = Math.max(0, fill - bite.share * segments);
+      const from = Math.max(0, Math.min(amount, left - index));
+      if (from < amount) {
+        const x0 = cx + cell * from;
+        const w0 = cell * (amount - from);
+        ctx.fillStyle = '#12030A';
+        ctx.fillRect(x0, y, w0, h);
+        ctx.fillStyle = hexToRgba(HUD_INK.danger, 0.25 + 0.75 * bite.phase);
+        ctx.fillRect(x0, y, w0, h);
+      }
+    }
   }
   ctx.restore();
 }
@@ -390,19 +440,14 @@ export function drawValue(
   px: number,
   ink: string = HUD_INK.text,
   align: CanvasTextAlign = 'left',
-  weight = 600,
-  maxWidth?: number
+  weight = 600
 ): number {
   ctx.font = valueFont(px, weight);
   ctx.textAlign = align;
   ctx.textBaseline = 'middle';
   ctx.fillStyle = ink;
-  if (maxWidth === undefined) {
-    ctx.fillText(text, x, y);
-    return ctx.measureText(text).width;
-  }
-  ctx.fillText(text, x, y, maxWidth);
-  return Math.min(ctx.measureText(text).width, maxWidth);
+  ctx.fillText(text, x, y);
+  return ctx.measureText(text).width;
 }
 
 /**
@@ -456,6 +501,41 @@ export function drawKeylined(
   ctx.strokeText(text, x, y);
   ctx.fillStyle = ink;
   ctx.fillText(text, x, y);
+}
+
+const ELLIPSIS = '\u2026';
+
+/**
+ * As much of `text` as fits in `maxWidth` at the context's font, cut with an ellipsis rather than
+ * squeezed. Array.from keeps surrogate pairs intact.
+ */
+export function fitText(
+  ctx: Pick<CanvasRenderingContext2D, 'measureText'>,
+  text: string,
+  maxWidth: number
+): string {
+  if (!Number.isFinite(maxWidth) || maxWidth <= 0) {
+    return '';
+  }
+  if (ctx.measureText(text).width <= maxWidth) {
+    return text;
+  }
+  if (ctx.measureText(ELLIPSIS).width > maxWidth) {
+    return '';
+  }
+  const characters = Array.from(text);
+  let low = 0;
+  let high = characters.length;
+  while (low < high) {
+    const count = Math.ceil((low + high) / 2);
+    const candidate = `${characters.slice(0, count).join('').trimEnd()}${ELLIPSIS}`;
+    if (ctx.measureText(candidate).width <= maxWidth) {
+      low = count;
+    } else {
+      high = count - 1;
+    }
+  }
+  return `${characters.slice(0, low).join('').trimEnd()}${ELLIPSIS}`;
 }
 
 /** A short count: 18,000 reads 18k and 2,500 reads 2.5k so a chip stays one width. */

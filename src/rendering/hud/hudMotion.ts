@@ -15,8 +15,8 @@ const FULL_ALARM = 0.2;
 export const ROLL_MS = 650;
 const EVENT_IN_MS = 260;
 const TOAST_IN_MS = 220;
-/** The pilot panel's status row unfolds and folds over this long. */
-const STATUS_MS = 180;
+/** The pilot panel's tow row unfolds and folds over this long. */
+const TOW_MS = 180;
 
 /** A gauge's just-lost share: it glows where it was for a moment, then drains away. */
 class LossTrail {
@@ -66,7 +66,7 @@ export class HudMotion {
   private rollFrom = 0;
   private rollTo = 0;
   private rollAt = Number.NEGATIVE_INFINITY;
-  private status = 0;
+  private tow = 0;
   private eventId: string | null = null;
   private eventAt = Number.NEGATIVE_INFINITY;
   private toast: string | null = null;
@@ -103,9 +103,8 @@ export class HudMotion {
     const eased = 1 - (1 - t) ** 3;
     this.shownPoints = this.rollFrom + (this.rollTo - this.rollFrom) * eased;
 
-    const working = pilot.tow !== null || pilot.abilityActive || pilot.abilityCooldown > 0;
-    const turn = elapsed / STATUS_MS;
-    this.status += Math.max(-turn, Math.min(turn, Number(working) - this.status));
+    const turn = elapsed / TOW_MS;
+    this.tow += Math.max(-turn, Math.min(turn, Number(pilot.tow !== null) - this.tow));
 
     const event = model.events[0];
     const eventId = event ? event.id : null;
@@ -158,9 +157,9 @@ export class HudMotion {
     return Math.round(this.shownPoints);
   }
 
-  /** 0..1 how far the pilot panel's status row (the tow, or a tool at work) is open. */
-  statusRow(): number {
-    return this.status;
+  /** 0..1 how far the pilot panel's tow row is open. */
+  towRow(): number {
+    return this.tow;
   }
 
   /** 0..1 slide-in of the current top event. */
@@ -178,7 +177,7 @@ export class HudMotion {
     this.hold.reset();
     this.lastNow = Number.NaN;
     this.shownPoints = Number.NaN;
-    this.status = 0;
+    this.tow = 0;
     this.eventId = null;
     this.toast = null;
   }

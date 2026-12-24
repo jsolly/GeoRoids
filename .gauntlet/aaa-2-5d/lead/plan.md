@@ -583,6 +583,16 @@ seen close (two) and the second half of the launch (three sets). Round 9:
 - Not the title's: rocks drifting under a newly landed, untouched ship. That is the arrival
   rule, on the gameplay wave's list.
 - The hidden "Search" note in the page is the owner's own, for AI assistants. Leave it.
+- Added 14:35: record title and hangar scenes on --runner mac; on arm they pass the
+  40-minute limit without a clip. Take the hangar's new livery (gauntlet/aaa-2-5d-p16-hangar,
+  d291f9a5): it is the hero surface you share. After it the title's slowest 5% of frames on
+  a Mac got worse in four of four samples (about 52 to 67 ms) while its mean did not. Find
+  out why before you finish.
+- Sound's critic asks for a small cue to tap for sound while the browser holds the music
+  back: quiet, gone after the first tap, never over the call to play.
+- Added 15:05, from the live preview: about 5 s after the page opens on a desktop Mac, the
+  Hauler's card still shows the line drawing while the Scout's shows its model. Draw both
+  before the title counts as ready.
 
 ## The floor after its round 7 (2026-12-24)
 
@@ -604,6 +614,9 @@ The bar is a sweep and a 9, so round 8 is polish, not a redesign. Keep what wins
   cost on a Mac was never measured, so measure that too.
 - Not the floor's: short rides near Town Square and what a small rock does to a ride
   (gameplay wave); the flat green striped critter (creatures wave).
+- Added 13:55 from the HUD's critic: when the pilot is hit on a phone, white contours and a
+  pale grey wash cover the whole floor and drown the ships. A hit lights the floor locally
+  and briefly; dark floor and coloured lines stay everywhere else.
 
 ## Ships after their round 9 (2026-12-24)
 
@@ -637,10 +650,196 @@ the method stays and the ship gets simpler. Round 10:
   a turn.
 - Do not enlarge the desktop view again: it is at 1.64x and shows less of the world.
 
-## The hangar's round 8 livery (2026-12-24)
+## Ships after their round 10 (2026-12-24)
 
-The hero model is now the ship on all three screens, seen from above at 75-110 px in play.
-Give it large calm planes: one crew colour over most of the top, one second colour in one or
-two big blocks, dark mechanical recesses, no camouflage of small cream patches. A fuller
-Scout body. Two critics of the title and two of the ships lost sets to the same "small panels
-with dark outlines" look, so this helps every screen.
+Round 10 scored 7 (round 9: 6.5), won 6 of 12. Motion, plumes, bank and crew colour won
+every set they were judged on. Every loss was the hull up close: "smooth, single-colour
+plastic toys with serrated edges". Round 9 lost for being busy, round 10 for being bare, so
+round 11 aims at a measured middle, not at the opposite of the last verdict.
+
+I put our hull beside the approved mockup that beat it (`mockups/haulers-towing-to-furnace.webp`).
+The differences, in order of size:
+
+1. **Paint value.** The mockup's paint sits at value 0.60-0.66 (10th to 90th percentile
+   0.27-0.76). Ours is a bright mint near 0.9 with little between. Bring crew paint down to a
+   mid value and keep 0.85 and up for the lit bevels, glass and lamps. Then the bevels show.
+2. **Plates with edges.** Its hull is 5-7 large flat plates. Each has a thin light bevel on the
+   side toward the light and a dark gap on the other. That is what reads as built; small
+   scratches and speckle do not, and round 9 proved it.
+3. **Three materials, not one.** Crew paint on about half the hull, dark structure in the gaps
+   (vents, spine, pod joints), bare metal at nozzles and claw. One white stripe or number and
+   two or three amber marks a ship.
+4. **A clean outline.** Ours has a pale, stair-stepped fringe round the pods, claw and wings.
+   Find the cause before painting over it (check the bake's size against its drawn size at
+   desktop scale, premultiplied alpha, and the edge test in the shader), then fix that cause.
+
+- **The model already exists.** Merge `gauntlet/aaa-2-5d-p16-hangar` (d291f9a5 or later). Its
+  round 7 hulls have these plates, gaps, stripes and metal. Bake play from them, and drop the
+  bake settings that smooth paint and linework away. What play needs beyond that is bolder
+  plates, not fewer: 2-3 px bevels at drawn size on desktop, never under 1 px on a phone.
+- **Crew colour survives the furnace.** Warm light turns teal lime and sky blue cream-green
+  near Town Square. Let it brighten the metal, bevels and glass, and limit how far it turns
+  the hue of crew paint. Proof: teal, blue and pink ships beside the furnace.
+- **Spawn shield:** the hull stays opaque; the effect lives in the ring around it.
+- **Low side of a bank:** a thin cool rim keeps the outline off the dark floor. No white edge.
+- **Overlapping ships** need a soft contact shadow from the upper onto the lower.
+- **Camera:** in a hard turn the ship's centre reaches 33-34% of screen height. Clamp the lead
+  so it stays inside the middle 30%.
+- **Hauler plume:** a sharper hot core and finer break-up, not round puffs. Engine-bay light
+  falls on the stern in straight flight, and the claw trails in a turn.
+- Sound belongs to the sound piece. Merge the lead (76bba241) first; time with
+  `frame-times.mjs` beside it. Keep the 1.64x desktop view.
+- **Before you finish**, crop your Scout and Hauler to the same size as the mockup's hauler,
+  put them side by side, and state the paint value percentiles of each. If a stranger would
+  call ours the toy, it is not done.
+
+## The hangar after its round 7 (2026-12-24)
+
+Round 7 won 8 of 11, tied 1 and scored 8, its best. Swaps, comparison cards, the exploded
+view, the phone layout and the finish all won. The lead looked at the two losses and the tie:
+all three are model against model, and the rival is Starfield's own ship and tool. Ours is
+clean and well lit, but each plane is one flat colour from edge to edge. Round 8:
+
+1. **Fix first, phone:** preview module A, then press Fit on module B. The card says FITTED,
+   but the stage stays on A, titled "preview", with sparks over the wrong part. Fitting always
+   shows the fitted module, flies it in and locks it. Add a scenario that fails today.
+2. **Wear inside the calm planes.** Keep the large planes, two colours and silhouette: they
+   won, and play is baked from them. Add what only shows up close: three or four panels per
+   plane that differ slightly in tone and gloss; chipped paint to bare metal on leading edges,
+   hatch rims and wing roots; soot fading forward from each nozzle; grime in the seams; small
+   service text. Contrast inside a plane stays under about 12% of its value, so it melts into
+   one colour at 75-110 px. Prove both: the hero pose at 1600x900, and the same hull at play size
+   still reading as 3 or 4 planes.
+3. **Two or three open recesses** per ship showing pipes and frame: behind the cockpit, at the
+   wing root, round the engine mount. Depth is what the rival has that paint cannot fake.
+4. **Satellites and cargo get the same care.** Terra is a box with rows of equal black blocks
+   and a dish hiding the panel. Vary the instruments, wrinkle the foil and turn the dish.
+5. **The hero file is 3.05 MB and now holds up the title.** Until it arrives, Enter Universe
+   skips the launch. It does not grow this round. Put the detail in the shader or a small
+   texture, and split it so the title's own ship loads first and the modules follow.
+   Tell the title builder's branch how to load it.
+6. **Release and finish.** Each joint pops as it opens: clamp, puff of vapour, spark, brief
+   light. At the final seat the bay dims, the flame lights deck and hull, mist rolls off the
+   turntable.
+7. **Framing.** Ease to a good angle for each module on selection (the Longline Reel shows
+   edge-on, the Quick Array as a disc) and fit the camera to it inside the free space on every
+   screen. Give the desktop subtitle a backing.
+8. **Small things:** thumbnails ready before the panel opens; the phone inventory sheet neither
+   cuts a line nor hides that it scrolls, and each tab starts at its first item; landscape
+   phones keep the slot row whole; crew and cart stand on the floor or go; the satellite table
+   leads with what changes in play and drops rows that are equal for all six.
+
+The new engine top speeds stay. Record on `--runner mac`. Merge the lead (76bba241 or later)
+first, and time the hangar and the title beside it: the title's slowest frames got worse.
+The ships' round 11 bakes play from your hulls, so commit the model early and leave its part
+names alone.
+
+## Rocks after their round 7 (2026-12-24)
+
+Round 7 won 10 of 13 and scored 8, the best yet: whole tiles, clear minerals, instant
+hits. The lead looked at the pictures and agrees with the critic. Round 8, in order:
+
+- **Gold must read as metal, not varnished wood.** Take out the long parallel grain and
+  the plank steps. Broad slabs with a hammered, pitted face; shade stays deep saturated
+  bronze-gold, never brown or mauve; small hard glints that travel over the faces as the
+  rock turns; a cool rim on the dark side. The strongest rival nugget wins on belief with
+  soft dents and bright worn edges: take that, at our contrast.
+- **Gold damage you can name from a still:** dents and torn plates near 70%, open rents
+  with white-hot lips near 40%, slabs gone from the outline and a glowing core near 20%.
+  Whatever leaves the outline stays inside the hit circle: bounds do not change.
+- **Crystal damage by darkening:** calmer healthy highlights, then dark gaps and missing
+  spikes. Added white cracks only read as more glare.
+- **Colossal rocks need a second and third scale:** chipped edges, broken steps, frost and
+  crust variation. The large ice block is a smooth barrel with empty dark sides. Its
+  self-shadow edge is stair-stepped: smooth it.
+- **The hit flash is a hot spot, not a white cut-out facet:** brightest at the contact,
+  falling off across the face, cracks still visible, tinted by the mineral.
+- **Break fire is one rolling body for 0.8 to 1.2 s:** white core, orange, soot, with light
+  on near rocks and hulls. No heap of separate orange clumps turning brown at 0.4 s. It
+  scales with the rock, never whites out the scene, and never covers the local hull.
+- **Incoming rocks stay bright at the screen edge:** keep them out of most of the edge
+  darkening or give them a stronger rim there.
+- The CREW BREAK and CHAIN labels sit off the burst. The HUD owns the words; agree the
+  anchor by changing the point the break reports, not the panel.
+- **Cost:** the joined game (gauntlet/aaa-2-5d-join-r7) may have changed how a rock pixel
+  finds its faces. When it lands on the lead, merge it before timing. More detail must
+  come from the material, not from more passes; nothing extra at phone size.
+- Rocks that burst at the first bolt stay with the gameplay wave. Do not change health.
+
+## Sound after its round 10 (2026-12-24)
+
+Round 10 won 9 and tied 1 of 10 and scored 7.5 (round 9: 6). Balancing worked: every
+short clip now wins. What is left is the long session. Round 11, in order:
+
+1. **Write a score, not a loop.** Today one 32.6 s loop in five layers plays all session,
+   and a firefight measures 0.6 dB above calm cruise. Compose four sections in the
+   repository's own synthesis, 60 to 90 s each with an A and a B phrase, each with its own
+   chords, bass line, tune and drum pattern: explore, work and haul, danger, homecoming
+   near a lit furnace. They share a tempo family and related keys, so that a change on a
+   bar line always works, and one short GeoRoids motif that the title, the homecoming and
+   the rich delivery all quote.
+   - Danger is heard within one bar: new harmony, full drums, a lead line, and 3 to 4 dB
+     more low end and drums than cruise. It lets go as round 9 set (4 to 6 s).
+   - Stingers, breaks and pickups follow the chord of the section that plays. One table of
+     chords per section, read by both the score and the effects.
+   - No section repeats itself exactly for at least three minutes of steady play: alternate
+     phrases, drop layers, vary fills by bar count. No clock or hidden randomness in shared
+     rules; the client's own seeded choice is fine.
+2. **Size and memory are part of the design.** The music is about 6 MB of MP3 today and
+   five decoded stems already cost about 60 MB. Keep decoded music at or under 80 MB on a
+   phone: hold the section that plays and the likely next one, load the rest quietly after
+   the player is in, and free what is far from use. The start of play waits for no music.
+   A failed load is logged as an error and the section that plays keeps playing.
+3. **Mining weight:** the local pilot's own hits get a 60 to 100 Hz thump of 40 to 80 ms
+   that grows as the rock weakens, still 5 to 6 dB under the break.
+4. **Laser and impact get opposite shapes:** a tight, bright, rising or static shot; the
+   falling sweep belongs to impacts only.
+5. **Big events own the top:** collision beeps, thruster bursts and ordinary hits come down
+   3 to 5 dB. The smash clears the score's bass and tow rumble 200 to 400 ms ahead, as the
+   break does, every time.
+6. **Damage bites:** a crunch and shard layer at 1 to 5 kHz in the first 50 ms. A heavy tow
+   sounds heavy: strain follows mass and stretch, and the score steps back under tension.
+7. **Width** on tails, reverb and pads only; transients and sub stay in the centre.
+
+The title's silence before the first tap is the browser's rule. The title piece owns a
+small "tap for sound" cue; you own the composed hit that the first tap plays.
+
+Judge it with one long recording: 4 minutes, one pilot through cruise, mining, a tow, a
+threat and a delivery, with the harness's loudness script. Report level, low end and note
+content per section. Recordings go to --runner arm. The score stays in code (stingers must
+follow its chords); no new Suno or ElevenLabs credits are needed for it.
+
+## The HUD after its round 7 (2026-12-24)
+
+Round 7 scored 7 (round 6: 7.4), won 8 and tied 1 of 12. It informs better than every
+reference and loses whenever play gets busy. Six rounds each added something. **Round 8
+takes away: it ships with fewer things on screen than round 7, and adds none.**
+
+- **One fact, one place.** Today low hull is a red panel, a red number, a banner, a ring,
+  a number under the ship and a frame that tinted the phone's world pink for 14 seconds.
+  Keep the ring and one number at the ship, and the panel's bar. The screen edge pulses
+  once on the hit and is gone within half a second. No HULL CRITICAL banner. Apply the same
+  test to all else: Scan's recharge shows on its button only, tow on the cable and one row.
+- **Nothing covers a threat.** The top-centre warning plate goes. The threat's own edge
+  marker carries an arrow, the seconds and a ring that fills cyan, yellow, orange, red, and
+  the marker follows the rock in. Predicted loss is a blinking bite on the hull or ore bar,
+  not a sentence. DODGED and HIT are the small word at the ship. The storm timer leaves the
+  centre column. Prove it: meteors from eight directions, desktop and phone, and in the
+  last 1.5 s the rock, its trail and its path never pass under a plate.
+- **Panels stay solid, always.** No fading to ghost text when a ship is behind one. A panel's
+  area counts as off screen, so a partner behind it gets an edge arrow.
+- **World markers and HUD chips share one layout pass** and dodge each other: rescue marker,
+  storm chip, threat marker, reward text, the screen edge. Enter never appears on towed cargo.
+- **Rank by size.** Hull first and clearly the largest, then the goal, then the rest. Desktop
+  secondary text grows to be readable at arm's length at 1440x900; make room by removing
+  rows. Contour Lock on is a lit outline, not a teal slab.
+- **Phone:** the top band takes at most an eighth of the screen in play. Status and crew stay;
+  the goal shrinks to icon and number and opens on change. A partner in trouble keeps a
+  dark plate with a bright name, and shows both hull and range.
+- Hull number and bar always agree, zero included: one value drives both.
+- Radar: give the grey blobs a meaning or remove them; slightly larger diamonds.
+- Not yours: the pale grey floor under a hit on the phone is the floor's light, and the
+  grey hub with the white fire is the floor's Town Square.
+
+Proof for the critic: the same five busy moments before and after, with a count of HUD
+elements on screen in each, and a stepped clip of the eight meteors.

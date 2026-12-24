@@ -2,14 +2,44 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-snap-flight",
-      "case": "snap-flight",
+      "id": "command-wide-tow",
+      "case": "wide-tow",
       "runner": "ubuntu-24.04-arm",
-      "minutes": 25
+      "minutes": 60
+    },
+    {
+      "id": "command-phone-tow",
+      "case": "phone-tow",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 60
+    },
+    {
+      "id": "command-wide-smash",
+      "case": "wide-smash",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 60
+    },
+    {
+      "id": "command-phone-smash",
+      "case": "phone-smash",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 60
+    },
+    {
+      "id": "command-wide-rock-field",
+      "case": "wide-rock-field",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 60
+    },
+    {
+      "id": "command-phone-deliver",
+      "case": "phone-deliver",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 60
     }
   ],
-  "collect": "results",
-  "command": "mkdir -p results; node mut.mjs snap && npm run build && TEST_SUITE=e2e npx vitest run --config config/testing/vitest.ts --reporter=default --reporter=json --outputFile.json=results/results.json tests/game/flight.test.ts tests/game/joining.test.ts",
-  "askedAt": 1798123943251,
-  "target": "9a1a2ed164455afd5ab49f11c765234ca446ccf9 with uncommitted edits"
+  "collect": "sout",
+  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4",
+  "askedAt": 1798124041722,
+  "target": "a1fdbfd5dae32c27e9d468d585b237e3e26596b2"
 }

@@ -81,6 +81,8 @@ const JET = {
 export const PLUME_BOX = { before: 0.4, across: 2.4 } as const;
 /** And a blaze's, in its far end's radii. */
 export const BLAZE_BOX = { before: 0.06, across: 1.7 } as const;
+/** The most a blaze opens for each length it runs, so one seen end-on still leaves its bell as a cone. */
+const BLAZE_OPENING = 0.7;
 
 function ramp(from: number, to: number, x: number): number {
   const t = Math.min(1, Math.max(0, (x - from) / (to - from)));
@@ -205,16 +207,25 @@ export function blazeAt(
   const across = y + warp * 1.1 * s;
   const broad = fireNoiseAt(0, x * 0.16 - run * 1.1 - seed, across * 0.3 + seed);
   const fine = fireNoiseAt(1, x * 0.3 - run * 1.9 + seed, across * 0.52 + warp * 0.25);
-  const body = broad * 0.56 + fine * 0.44 - 0.5;
-  const q = across / (bell + (1 - bell) * s ** 0.75);
+  const grain = fireNoiseAt(1, x * 0.95 - run * 2.7 - seed, across * 1.35 + seed);
+  const body = broad * 0.52 + fine * 0.32 + grain * 0.26 - 0.55;
+  const q = across / Math.min(bell + (1 - bell) * s ** 0.75, bell + BLAZE_OPENING * Math.max(0, x));
+  // Gas with no bell round it starts as a torn, rounded front, never a cut edge.
+  const wide = Math.max(0, bell - 0.3);
   const deep =
     ramp(
       0,
       0.7,
       1.05 - q * q - 1.15 * s ** 4 + body * (0.6 + 2.2 * s) - 1.3 * Math.max(0, 0.9 - heat)
-    ) * ramp(-BLAZE_BOX.before, 0.05, x);
+    ) *
+    ramp(
+      -BLAZE_BOX.before,
+      0.05 + 1.5 * wide,
+      x + (Math.min(0, body * 6 - 0.7) - q * q * 0.8) * wide
+    );
   const burning = fireColor(
-    heat * (1.2 - 0.74 * s - 0.42 * Math.min(1, q * q)) + body * (0.5 + 0.7 * s) * Math.min(1, heat)
+    heat * (1.2 - 0.74 * s - 0.42 * Math.min(1, q * q)) +
+      body * (0.5 + 0.7 * s + 3 * wide) * Math.min(1, heat)
   );
   out[0] = burning[0] * deep;
   out[1] = burning[1] * deep;
@@ -235,7 +246,8 @@ export function puffAt(
   const broad = fireNoiseAt(0, x * 0.16 + u, y * 0.16 + v + time * 0.05);
   const warp = (broad - 0.5) * 0.22;
   const fine = fireNoiseAt(1, x * 0.27 - u + warp - time * 0.04, y * 0.27 - v + warp);
-  const body = broad * 0.62 + fine * 0.38;
+  const grain = fireNoiseAt(1, x * 0.83 + v, y * 0.83 - u - time * 0.07);
+  const body = broad * 0.58 + fine * 0.3 + grain * 0.2 - 0.04;
   const dense = ramp(0, 0.62, 1 - r + (body - 0.5) * 2.3) * ramp(1.55, 0.95, r);
   const crust = COOLING * (1 - ramp(0.25, 0.85, heat)) * ramp(0.4, 0.58, body);
   const burning = fireColor(heat * (0.4 + 0.72 * dense) + (0.5 - body) * 1.5 * heat - crust);
@@ -295,11 +307,13 @@ vec4 blaze(vec2 at, float len, vec4 look) {
   float y = at.y + warp * 1.1 * s;
   float broad = texture(u_noise, vec2(at.x * 0.16 - run * 1.1 - look.y, y * 0.3 + look.y)).r;
   float fine = texture(u_noise, vec2(at.x * 0.3 - run * 1.9 + look.y, y * 0.52 + warp * 0.25)).g;
-  float body = broad * 0.56 + fine * 0.44 - 0.5;
-  float q = y / mix(look.w, 1.0, pow(s, 0.75));
+  float grain = texture(u_noise, vec2(at.x * 0.95 - run * 2.7 - look.y, y * 1.35 + look.y)).g;
+  float body = broad * 0.52 + fine * 0.32 + grain * 0.26 - 0.55;
+  float q = y / min(mix(look.w, 1.0, pow(s, 0.75)), look.w + ${glslFloat(BLAZE_OPENING)} * max(0.0, at.x));
+  float wide = max(0.0, look.w - 0.3);
   float deep = smoothstep(0.0, 0.7, 1.05 - q * q - 1.15 * s * s * s * s + body * (0.6 + 2.2 * s) - 1.3 * max(0.0, 0.9 - look.x))
-    * smoothstep(${glslFloat(-BLAZE_BOX.before)}, 0.05, at.x);
-  vec3 fire = fireColor(look.x * (1.2 - 0.74 * s - 0.42 * min(1.0, q * q)) + body * (0.5 + 0.7 * s) * min(1.0, look.x));
+    * smoothstep(${glslFloat(-BLAZE_BOX.before)}, 0.05 + 1.5 * wide, at.x + (min(0.0, body * 6.0 - 0.7) - q * q * 0.8) * wide);
+  vec3 fire = fireColor(look.x * (1.2 - 0.74 * s - 0.42 * min(1.0, q * q)) + body * (0.5 + 0.7 * s + 3.0 * wide) * min(1.0, look.x));
   return vec4(fire * deep, deep * smoothstep(0.02, 0.4, look.x) * 0.85);
 }
 /**
@@ -312,7 +326,8 @@ vec4 puff(vec2 local, float radius, vec4 look, vec4 lit, vec2 rise) {
   vec2 roll = vec2(look.y * 0.731, look.y * 0.417);
   float broad = texture(u_noise, p * 0.16 + roll + vec2(0.0, look.z * 0.05)).r;
   float fine = texture(u_noise, p * 0.27 - roll + (broad - 0.5) * 0.22 - vec2(look.z * 0.04, 0.0)).g;
-  float body = broad * 0.62 + fine * 0.38;
+  float grain = texture(u_noise, p * 0.83 + vec2(roll.y, -roll.x - look.z * 0.07)).g;
+  float body = broad * 0.58 + fine * 0.3 + grain * 0.2 - 0.04;
   float dense = smoothstep(0.0, 0.62, 1.0 - r + (body - 0.5) * 2.3) * smoothstep(1.55, 0.95, r)
     * smoothstep(0.0, 0.4, rise.x + p.y * rise.y);
   // The hottest gas shows through the gaps between the billows.

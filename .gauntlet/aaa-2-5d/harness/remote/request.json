@@ -1,35 +1,39 @@
 {
-  "kind": "play",
+  "kind": "run",
   "jobs": [
     {
-      "id": "play",
-      "runner": "macos-15",
-      "minutes": 15
+      "id": "command-late-1",
+      "case": "late-1",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 30
+    },
+    {
+      "id": "command-s3-1",
+      "case": "s3-1",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 30
+    },
+    {
+      "id": "command-s3-2",
+      "case": "s3-2",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 30
+    },
+    {
+      "id": "command-s3-3",
+      "case": "s3-3",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 30
+    },
+    {
+      "id": "command-s3-4",
+      "case": "s3-4",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 30
     }
   ],
-  "port": 4450,
-  "stackArgs": [],
-  "command": "'node' 'play.mjs' 'desktop'",
-  "askedAt": 1798124296648,
-  "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/critic-r8/play",
-    "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/critic-r8/play"
-    ],
-    "links": [
-      [
-        "/home/user/wt-p1-floor",
-        "."
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ]
-    ]
-  },
-  "target": "355e9da16cd0e62de52ad63d050427a70fd49590"
+  "collect": "results",
+  "command": "mkdir -p results; export TEST_SUITE=e2e; case $REMOTE_CASE in late-*) node mut.mjs late; npm run build && npx vitest run --config config/testing/vitest.ts --reporter=default --reporter=json --outputFile.json=results/results.json tests/game/joining.test.ts ;; *) npm run build && npx vitest run --config config/testing/vitest.ts --reporter=default --reporter=json --outputFile.json=results/results.json --shard=3/4 ;; esac",
+  "askedAt": 1798124300754,
+  "target": "9a1a2ed164455afd5ab49f11c765234ca446ccf9 with uncommitted edits"
 }

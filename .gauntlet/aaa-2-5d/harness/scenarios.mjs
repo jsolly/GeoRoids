@@ -250,6 +250,15 @@ function haulScene(layout, cargo, extra = []) {
 }
 
 /**
+ * A rock a wingman mines for the whole clip without breaking it. It has to be metal: any other
+ * mineral below the colossal size (90) breaks on its first bolt, whatever its health
+ * (`takesManyLaserHits` in shared/asteroidScale.ts).
+ */
+function wingRock(name, at, look = 0) {
+  return { name, material: name === 'left-wing' ? 'ice' : 'rubble', size: 26, look, health: 100_000, at };
+}
+
+/**
  * A miner at rest with its rock ahead, inside shooting range, and each wingman abreast of it
  * with a rock of its own straight ahead: their bolts fly parallel to the miner's, and their
  * rocks are too tough to break, so no debris reaches the miner's rock.
@@ -262,15 +271,8 @@ function mineScene(layout, ore) {
     wingmen: [layout.at(0, lane), layout.at(0, -lane)],
     rocks: [
       { name: 'ore', ...ore, at: layout.at(ahead) },
-      { name: 'left-wing', material: 'ice', size: 26, health: 100_000, at: layout.at(ahead, lane) },
-      {
-        name: 'right-wing',
-        material: 'rubble',
-        size: 26,
-        look: 2,
-        health: 100_000,
-        at: layout.at(ahead, -lane),
-      },
+      wingRock('left-wing', layout.at(ahead, lane)),
+      wingRock('right-wing', layout.at(ahead, -lane), 2),
     ],
   };
 }
@@ -709,7 +711,7 @@ export const scenarios = {
       cargo: 320,
       rocks: [
         { name: 'wall', material: 'metal', size: 40, health: 100_000, at: layout.at(460) },
-        { name: 'far', material: 'ice', size: 34, health: 100_000, at: layout.at(-420, 60) },
+        { name: 'far', material: 'ice', size: 34, at: layout.at(-420, 60) },
       ],
     }),
     steps: [
@@ -889,29 +891,18 @@ function withCrew(name) {
     crewVariant: true,
     stage: (layout) => {
       const scene = solo.stage(layout);
+      // From where the observer starts: `deliver` lays itself out from Town Square.
+      const beside = layoutFor(layout.profile, scene.observer);
       const lane = layout.profile.touch ? 150 : 260;
       const back = -180;
       const ahead = back + 26 + layout.profile.standoff + 20;
       return {
         ...scene,
-        wingmen: [layout.at(back, lane), layout.at(back, -lane)],
+        wingmen: [beside.at(back, lane), beside.at(back, -lane)],
         rocks: [
           ...scene.rocks,
-          {
-            name: 'left-wing',
-            material: 'ice',
-            size: 26,
-            health: 100_000,
-            at: layout.at(ahead, lane),
-          },
-          {
-            name: 'right-wing',
-            material: 'rubble',
-            size: 26,
-            look: 2,
-            health: 100_000,
-            at: layout.at(ahead, -lane),
-          },
+          wingRock('left-wing', beside.at(ahead, lane)),
+          wingRock('right-wing', beside.at(ahead, -lane), 2),
         ],
       };
     },

@@ -7,13 +7,7 @@ import {
   satelliteBoltBody,
   spiderBoltBody,
 } from '../../shared/boltBodies';
-import {
-  type BoltBody,
-  boltLifeTicks,
-  flyBolt,
-  MUZZLE_REACH,
-  rockBeforeMuzzle,
-} from '../../shared/boltFlight';
+import { type BoltBody, boltLifeTicks, flyBolt } from '../../shared/boltFlight';
 import { isCombatantImmune } from '../../shared/combat';
 import { DAMAGE, GAME, LASER, SHIP } from '../../shared/constants/gameplay';
 import { GLOWTOY } from '../../shared/glowtoy';
@@ -147,7 +141,7 @@ export class LaserCombat {
       })
     );
     const maxLaserSpeed = maxShipSpeed + LASER.SPEED / GAME.FPS;
-    const muzzleRadius = MUZZLE_REACH * hullRadiusForKit(shooter.kitId);
+    const muzzleRadius = (4 / 3) * hullRadiusForKit(shooter.kitId);
     const maxOriginDistance =
       muzzleRadius +
       PLAYER_SHOOT_MUZZLE_SLOP +
@@ -246,36 +240,27 @@ export class LaserCombat {
     return hits;
   }
 
-  /**
-   * Resolve what a shot just fired meets between its ship and the muzzle, or already overlaps there;
-   * it flies from the next tick.
-   */
+  /** Resolve what a shot just fired already overlaps at the muzzle; it flies from the next tick. */
   public resolveSpawned(laserId: string): AppliedAsteroidHit[] {
     const index = this.lasers.findIndex((candidateLaser) => candidateLaser.id === laserId);
     const laser = this.lasers[index];
     if (!laser || laser.hasExploded || laser.age !== 0) {
       return [];
     }
-    const shooter = this.inputs.actors.getEntity(laser.ownerId);
-    const hit = this.fly(laser, 0, () => true, shooter);
+    const hit = this.fly(laser, 0, () => true);
     if (laser.hasExploded) {
       this.lasers.splice(index, 1);
     }
     return hit ? [hit] : [];
   }
 
-  /** Fly a shot for `ticks`, out of the guns of `shooter` if just fired, and settle whatever ends it. */
+  /** Fly a shot for `ticks`, and settle whatever ends it. */
   private fly(
     laser: ServerLaser,
     ticks: number,
-    include: (rock: AsteroidData) => boolean,
-    shooter?: GameEntity
+    include: (rock: AsteroidData) => boolean
   ): AppliedAsteroidHit | null {
-    const { position, velocity } = laser;
-    const reach =
-      Math.hypot(velocity.x, velocity.y) * ticks +
-      (shooter ? MUZZLE_REACH * hullRadiusForKit(shooter.kitId) : 0) +
-      SURVEY_PROBE.RADIUS * 2;
+    const reach = Math.hypot(laser.velocity.x, laser.velocity.y) * ticks + SURVEY_PROBE.RADIUS * 2;
     const nearby = this.inputs.rocks
       .spatialIndex()
       .query(spatialQueryBounds(laser.position, reach))
@@ -283,16 +268,18 @@ export class LaserCombat {
     const cargo = new Set(
       this.inputs.actors.getAllEntities().map((actor) => actor.harpoonTargetId)
     );
-    const rocks = nearby.filter((rock) => !cargo.has(rock.id));
-    const stop =
-      (shooter &&
-        rockBeforeMuzzle(shooter.position, hullRadiusForKit(shooter.kitId), position, rocks)) ??
-      flyBolt(laser, ticks, rocks, this.targetsNear(laser, reach, nearby), (rock, energy) => {
+    const stop = flyBolt(
+      laser,
+      ticks,
+      nearby.filter((rock) => !cargo.has(rock.id)),
+      this.targetsNear(laser, reach, nearby),
+      (rock, energy) => {
         this.inputs.rocks.recordMiningHit(rock.id, laser.ownerId);
         if (rock.phenomenon) {
           rock.phenomenon.energy = energy;
         }
-      });
+      }
+    );
     if (!stop) {
       return null;
     }

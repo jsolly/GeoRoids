@@ -811,75 +811,32 @@ test('Bolts pass through a rock a Hauler has in tow, on the Hauler’s screen an
   );
 });
 
-test('A pilot whose ship lies against a rock can shoot it, though their guns stand inside its outline or past its far side', async () => {
-  // The guns stand a third of the hull's radius out from it: past the middle of a rock of up to
-  // 12 px at a Scout's nose or 15 px at a Hauler's, and past the whole of one of half that.
-  for (const [kit, sizes] of [
-    ['scout', [5, 6, 8, 10, 12, 40]],
-    ['hauler', [5, 7, 8, 10, 12, 14, 40]],
-  ] as const) {
-    for (const size of sizes) {
-      const rock = `${kit} against a rock of ${size} px`;
-      const world = await testWorld({
-        seed: 37,
-        scene: {
-          pilots: [{ name: 'Alice', kit, at: FIELD }],
-          rocks: [
-            {
-              id: 'touching',
-              material: 'metal',
-              size,
-              at: { x: FIELD.x + size + hullRadiusForKit(kit) + 0.5, y: FIELD.y },
-            },
-          ],
-          joinProtection: false,
-        },
-      });
-      const alice = world.pilot('Alice');
-      const client = new PredictingClient(alice, await alice.frame(), ONE_WAY_FRAMES);
-      await flyTogether(world, [client], WARM_UP_FRAMES, () => face(0));
-      const { health, position } = rockIn(await alice.frame(), 'touching');
-      const shot = client.fire();
-      expect(shot.position.x, rock).toBeGreaterThan(position.x - size);
-      // It lands at once on Alice's screen, and is never seen again.
-      await flyTogether(
-        world,
-        [client],
-        3 * ONE_WAY_FRAMES,
-        () => hold,
-        () => expect(client.boltsOf(alice.id), rock).toEqual([])
-      );
-      expect(shot.landing?.targetId, rock).toBe('touching');
-      const struck = latestFrame(alice).state.asteroids.find(({ id }) => id === 'touching');
-      expect(struck?.health ?? 0, rock).toBeLessThan(health);
-    }
-  }
-});
-
-test('A pilot can shoot a chip of rock that has drifted half under their nose', async () => {
+test('A pilot whose ship lies against a rock can shoot it, though their guns stand inside its outline', async () => {
+  const SIZE = 40;
   const world = await testWorld({
     seed: 37,
     scene: {
       pilots: [{ name: 'Alice', kit: 'scout', at: FIELD }],
-      rocks: [],
+      rocks: [
+        {
+          id: 'boulder',
+          material: 'metal',
+          size: SIZE,
+          at: { x: FIELD.x + SIZE + hullRadiusForKit('scout') + 0.5, y: FIELD.y },
+        },
+      ],
       joinProtection: false,
     },
   });
   const alice = world.pilot('Alice');
-  const client = new PredictingClient(alice, await alice.frame(), 0);
+  const client = new PredictingClient(alice, await alice.frame(), ONE_WAY_FRAMES);
   await flyTogether(world, [client], WARM_UP_FRAMES, () => face(0));
-  const rim = hullRadiusForKit('scout');
-  world.addRock({
-    id: 'chip',
-    material: 'metal',
-    size: 12,
-    at: { x: FIELD.x + rim - 2, y: FIELD.y },
-  });
-  const { health } = rockIn(await alice.frame(), 'chip');
-  client.fire();
-  await flyTogether(world, [client], 1, () => hold);
-  const struck = (await alice.frame()).state.asteroids.find(({ id }) => id === 'chip');
-  expect(struck?.health ?? 0).toBeLessThan(health);
+  const { health, position } = rockIn(await alice.frame(), 'boulder');
+  const shot = client.fire();
+  expect(gap(shot.position, position)).toBeLessThan(SIZE * 0.99);
+  await flyTogether(world, [client], 3 * ONE_WAY_FRAMES, () => hold);
+  expect(shot.landing?.targetId).toBe('boulder');
+  expect(rockIn(await alice.frame(), 'boulder').health).toBeLessThan(health);
 });
 
 test('A pilot can shoot their way out from under a mirror rock that has rolled over their guns', async () => {

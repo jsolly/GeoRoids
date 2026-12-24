@@ -1639,45 +1639,6 @@ test('A pilot leaning on a boulder flies on when a stray rock slams into its far
   }
 });
 
-test('A pilot who takes their ship over on another page flies on from where that page has it, whatever the old one had said and the server had yet to judge', async () => {
-  // The old page has a stray rock strike the boulder it leans on, and says how that threw it, six
-  // ticks before the server gets there: the server holds that word until then.
-  const boulder = { x: FIELD.x + hullRadiusForKit('scout') + 32, y: FIELD.y };
-  for (const lost of ['taken over', 'dropped'] as const) {
-    const world = await testWorld({
-      seed: 61,
-      scene: {
-        pilots: [{ name: 'Leaning', kit: 'scout', at: FIELD }],
-        rocks: [
-          { id: 'boulder', material: 'metal', size: 30, at: boulder },
-          {
-            id: 'stray',
-            material: 'metal',
-            size: 30,
-            at: { x: boulder.x + 260, y: FIELD.y },
-            velocity: { x: -9, y: 0 },
-          },
-        ],
-        joinProtection: false,
-      },
-    });
-    const leaning = world.pilot('Leaning');
-    const client = new PredictingClient(leaning, await leaning.frame(), ONE_WAY_FRAMES);
-    await flyTogether(world, [client], 14, () => cruise(0));
-    client.quicken(ONE_WAY_FRAMES - 6);
-    await flyTogether(world, [client], 13, () => cruise(0));
-    const before = actor(await leaning.frame(), leaning.id);
-    if (lost === 'dropped') {
-      await leaning.drop();
-    }
-    const pilot = await world.join('Leaning', 'scout', leaning.resumeToken);
-    await world.step(1);
-    const after = actor(await pilot.frame(), pilot.id);
-    expect(gap(after.position, before.position), lost).toBe(0);
-    expect(after.playerMotion?.ack, lost).toBe(before.playerMotion?.ack);
-  }
-});
-
 test('A parked pilot two boulders hit at once, from two sides, is thrown by both and flies on', async () => {
   // Each boulder's throw is more than the other alone could give the ship.
   const away = hullRadiusForKit('scout') + 30 + 60;

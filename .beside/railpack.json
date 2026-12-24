@@ -1,0 +1,4 @@
+{
+  "$schema": "https://schema.railpack.com",
+  "exclude": [".mise.toml", "mise.lock", ".mise", "node_modules"]
+}

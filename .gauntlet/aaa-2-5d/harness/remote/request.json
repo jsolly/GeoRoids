@@ -2,32 +2,14 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-wide-carve-scout",
-      "case": "wide-carve-scout",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
-    },
-    {
-      "id": "command-wide-carve-hauler",
-      "case": "wide-carve-hauler",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
-    },
-    {
-      "id": "command-phone-carve-scout",
-      "case": "phone-carve-scout",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
-    },
-    {
-      "id": "command-phone-carve-hauler",
-      "case": "phone-carve-hauler",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
+      "id": "command",
+      "runner": "macos-15",
+      "minutes": 60
     }
   ],
-  "collect": "sout",
-  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4 --pilots 1",
-  "askedAt": 1798090767529,
-  "target": "15dfd8b1e220eb16f5352fddeb3da06986a5e90c"
+  "collect": "times",
+  "command": "R=$PWD; mkdir -p times; cd \"$HARNESS_DIR\"; mkdir /tmp/fl; for f in *.mjs; do ln -s \"$PWD/$f\" /tmp/fl/; done\nnode /tmp/fl/frame-times.mjs --cases desktop-smash-crew --new \"$R\" --old \"$BESIDE_DIR\" --out \"$R/times\"; code=$?; echo \"frame-times exit $code\" | tee -a \"$R/times/exits.txt\"; exit $code",
+  "askedAt": 1798090803968,
+  "target": "d16f189c6f9829189cec7e2aa8f8d2b6488ac691",
+  "beside": "d16f189c6f9829189cec7e2aa8f8d2b6488ac691 with uncommitted edits"
 }

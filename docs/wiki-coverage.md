@@ -133,7 +133,8 @@ while the surviving deterministic cases define the automated proof.
   Scout passive exploration reaches 650 world units and Hauler passive
   exploration reaches 260; the chart persists and is shared by every pilot.
   The local radar shows crew, the nearest furnace and threats first, then a
-  few gems, then faint size-scaled rocks, while M or the radar itself opens a full-screen universe overview. Pilots stay readable;
+  few gems, then every other rock in range as a dot in its mineral's color, sized by the
+  rock; its range follows the crew between 500 and 1,000 units, while M or the radar itself opens a full-screen universe overview. Pilots stay readable;
   Furnaces and dark foundations stay marked on the overview before that
   ground is explored. An orange conduit appears only after that furnace is lit.
   Uncharted asteroid and loot positions remain hidden.
@@ -166,9 +167,9 @@ while the surviving deterministic cases define the automated proof.
   Death, explicit leave, or expired reconnect grace drops hardware with its
   health intact. Broken or exhausted hardware respawns loose and full.
 - Damaged ships show a round hull arc, a partner's only while they are hurt. A meteor or heavy rock on course is called before it lands. The top-left HUD carries
-  hull, cargo, bank, tool and kit over a one-line build order that opens on a crew
-  delivery or a furnace approach; the roster lists partners only. Phones add three
-  equal pads (Brake, Lock, tool with its charge) on the radar's baseline.
+  hull, cargo, bank and the tow over a one-line build order that opens on a crew
+  delivery; the roster lists partners only. Four equal tiles (Hangar, Lock,
+  Brake, tool with its charge) stand in the corner opposite the radar on every device.
 - A laser detonation of a shard, Tap canister, or silk drop removes the drop and leaves every nearby
   crew hull unharmed. It pushes only rocks of size 24 or smaller. Satellite
   pickups take damage from asteroid impacts and ricochets while deployed;

@@ -105,19 +105,6 @@ export async function crewmateOverWire(
 }
 
 /**
- * Waits as a pilot does until the title has drawn the ship it launches. That picture loads in its
- * own time and the title draws on its page's frames, so the page plays until it is up; the world
- * waits, and only the test's own limit bounds a ship that never comes.
- */
-export async function titleShipDrawn(page: Page): Promise<void> {
-  const title = new Frames([page]);
-  const drawn = page.locator('#title-stage[data-painted]');
-  while ((await drawn.count()) === 0) {
-    await title.play(1);
-  }
-}
-
-/**
  * Types a pilot name on the start screen and flies in, skipping the title's launch. Any key skips
  * the launch once play has started under it; S, the brake, also hands the pilot their parked ship,
  * and neither fires (Space fires on its release) nor steers it. The playfield shows only once the server
@@ -560,6 +547,11 @@ export function headingSteps(headings: readonly number[]): number[] {
  */
 export function crewReadout(page: Page): Promise<string[]> {
   return page.locator('#crew-readout li').allTextContents();
+}
+
+/** What the radar has marked, such as `Radar 1.0 km: 5 rocks, 3 on screen`. */
+export async function radarReadout(page: Page): Promise<string> {
+  return (await page.locator('#radar-readout').textContent()) ?? '';
 }
 
 /** What the HUD calls out right now: a blow on its way and what it would take, and what the last one took. */

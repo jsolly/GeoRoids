@@ -369,6 +369,39 @@ function fieldScene(layout) {
 }
 
 export const scenarios = {
+  'title-rest': {
+    description: 'Title at rest for eleven seconds on the Scout, then the Hauler chosen.',
+    observerKit: 'scout',
+    pilots: 1,
+    join: 'manual',
+    steps: [
+      { action: 'wait', ms: 2500 },
+      { action: 'capture', name: 'early' },
+      { action: 'wait', ms: 2500 },
+      { action: 'capture', name: 'middle' },
+      { action: 'wait', ms: 6000 },
+      { action: 'capture', name: 'late' },
+      { action: 'selectShip', kit: 'hauler', settleMs: 2500 },
+      { action: 'capture', name: 'hauler' },
+    ],
+  },
+
+  'title-launch-hauler': {
+    description: 'Hauler chosen on the title, Enter Universe, the launch, and first movement.',
+    observerKit: 'hauler',
+    join: 'manual',
+    steps: [
+      { action: 'selectShip', kit: 'hauler', settleMs: 1500 },
+      { action: 'capture', name: 'picker-hauler' },
+      { action: 'mark', name: 'clip-start-join' },
+      { action: 'joinCrew', skipFlyIn: false },
+      { action: 'wait', ms: 1500 },
+      { action: 'capture', name: 'spawned' },
+      { action: 'cruise', ms: 2500, radius: 260 },
+      { action: 'capture', name: 'moving' },
+    ],
+  },
+
   'title-screen': {
     description: 'Title, ship picker (both hulls), Enter Universe and the spawn fly-in.',
     observerKit: 'scout',
@@ -644,10 +677,12 @@ export const scenarios = {
     // haul is one straight run with the cargo trailing through the intake.
     stage: (layout) => {
       const town = layoutFor(layout.profile, TOWN);
-      return haulScene(
-        { ...town, at: (along, across) => town.at(along - 620, across) },
-        { material: 'rubble', size: 34, look: 1 }
-      );
+      const road = { ...town, at: (along, across) => town.at(along - 620, across) };
+      return {
+        ...haulScene(road, { material: 'rubble', ore: 'rubble', size: 34, look: 1 }),
+        // The crew variant stands its wingmen beside this scene, not out in the open field.
+        beside: road,
+      };
     },
     steps: [
       { action: 'tow', rock: 'cargo', dragMs: 0, captures: { attach: 'attach' } },
@@ -718,6 +753,37 @@ export const scenarios = {
       { action: 'ram', rock: 'wall', captures: { impact: 'spill', after: 'spill-after' } },
       { action: 'wait', ms: 1600 },
       { action: 'ram', rock: 'far', captures: { impact: 'second', after: 'second-after' } },
+      { action: 'wait', ms: 1600 },
+    ],
+  },
+
+  'hud-haul': {
+    description:
+      'A big haul comes home: the crew flies a crystal one of them scanned into Town Square, and ' +
+      'the payout counts up at the hearth, pours into the credits and the build order, and pays ' +
+      'the scanner beside you.',
+    observerKit: 'hauler',
+    wingmanKits: ['scout', 'hauler'],
+    stage: (layout) => {
+      const town = layoutFor(layout.profile, TOWN);
+      const lane = layout.profile.followDistance;
+      return {
+        ...haulScene(
+          { ...town, at: (along, across) => town.at(along - 620, across) },
+          { material: 'crystal', ore: 'crystal', size: 34, surveyedBy: ['Orion', 'Lyra'] }
+        ),
+        wingmen: [town.at(-600, lane), town.at(-600, -lane)],
+      };
+    },
+    steps: [
+      { action: 'wingmen', mode: 'follow', fire: false },
+      { action: 'tow', rock: 'cargo', dragMs: 0, captures: { attach: 'attach' } },
+      {
+        action: 'deliver',
+        furnace: TOWN,
+        captures: { approach: 'approach-furnace', delivered: 'burst', after: 'pour' },
+      },
+      { action: 'capture', name: 'landed', delayMs: 700 },
       { action: 'wait', ms: 1600 },
     ],
   },
@@ -888,13 +954,13 @@ function withCrew(name) {
     pilots: 3,
     crewVariant: true,
     stage: (layout) => {
-      const scene = solo.stage(layout);
+      const { beside = layout, ...scene } = solo.stage(layout);
       const lane = layout.profile.touch ? 150 : 260;
       const back = -180;
       const ahead = back + 26 + layout.profile.standoff + 20;
       return {
         ...scene,
-        wingmen: [layout.at(back, lane), layout.at(back, -lane)],
+        wingmen: [beside.at(back, lane), beside.at(back, -lane)],
         rocks: [
           ...scene.rocks,
           {
@@ -902,7 +968,7 @@ function withCrew(name) {
             material: 'ice',
             size: 26,
             health: 100_000,
-            at: layout.at(ahead, lane),
+            at: beside.at(ahead, lane),
           },
           {
             name: 'right-wing',
@@ -910,7 +976,7 @@ function withCrew(name) {
             size: 26,
             look: 2,
             health: 100_000,
-            at: layout.at(ahead, -lane),
+            at: beside.at(ahead, -lane),
           },
         ],
       };

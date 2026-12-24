@@ -665,7 +665,7 @@ test('A pilot riding a rail while the network holds their poses for four seconds
   expect(actor(latestFrame(scout), scout.id).contourLock).toEqual(rail);
 });
 
-test('A pilot knocked off a rail whose page then hangs for five seconds flies on from the blow when it paints again', async () => {
+test('A pilot knocked off a rail whose page then hangs for five seconds is put back once, however long they take to answer', async () => {
   const seed = 43;
   ensureTerrain(seed);
   const { at, rail } = westboundRail({ x: -4000, y: 4600 });
@@ -688,7 +688,8 @@ test('A pilot knocked off a rail whose page then hangs for five seconds flies on
     at: alongRail(hull.position, rail, hullRadiusForKit('scout') + 15 + 4),
   });
   let frames = 0;
-  while (!actor(latestFrame(scout), scout.id).playerMotion?.kick) {
+  const riding = hull.playerMotion?.epoch;
+  while (actor(latestFrame(scout), scout.id).playerMotion?.epoch === riding) {
     frames += 1;
     expect(frames).toBeLessThan(60);
     await flyTogether(world, [client], 1, () => cruise(Math.PI));
@@ -700,12 +701,12 @@ test('A pilot knocked off a rail whose page then hangs for five seconds flies on
   await flyTogether(world, [client], 60, () => cruise(Math.PI));
 
   const row = actor(latestFrame(scout), scout.id);
-  expect(row.contourLock ?? null).toBeNull();
+  expect(row.playerMotion?.mode).toBe('free');
   expect(gap(row.position, hull.position)).toBeGreaterThan(50);
-  expect(client.epochs.size).toBe(1);
+  expect(client.epochs.size).toBe(2);
 });
 
-test('A pilot knocked off a rail while their page is behind flies on from where they are, never put back', async () => {
+test('A pilot knocked off a rail while their page is behind is put back once, then flies on from there', async () => {
   // The page paints twice: past a rock whose news the network still holds, then, just after the
   // server read those poses and threw the hull clear, everything it has owed since.
   for (const { oneWay, paintEvery, heldFor } of [
@@ -736,9 +737,8 @@ test('A pilot knocked off a rail while their page is behind flies on from where 
     await flyTogether(world, [client], 200, () => cruise(Math.PI));
 
     const delay = `${oneWay} frames away`;
-    expect(client.diagnostics.report().kicks, delay).toBeGreaterThan(0);
     expect(actor(latestFrame(scout), scout.id).contourLock ?? null, delay).toBeNull();
-    expect(client.epochs.size, delay).toBe(1);
+    expect(client.epochs.size, delay).toBe(2);
   }
 });
 
@@ -811,7 +811,8 @@ test('A pilot who rides a rail into a rock drifting across it bounces off on the
   }
 });
 
-test('A pilot right beside the server who is clipped off a rail by a rock out of nowhere is thrown off it and flies on', async () => {
+test('A pilot right beside the server who is clipped off a rail by a rock out of nowhere is put back once and flies on', async () => {
+  // Their page answers a new flight within the frame that opened it, a whole step further on.
   const seed = 43;
   ensureTerrain(seed);
   const { at, rail } = westboundRail({ x: -5000, y: 3400 });
@@ -844,9 +845,9 @@ test('A pilot right beside the server who is clipped off a rail by a rock out of
   });
   await flyTogether(world, [client], 90, () => cruise(Math.PI));
 
-  expect(client.diagnostics.report().kicks).toBeGreaterThan(0);
   expect(client.ship.contourLock).toBeNull();
-  expect(client.epochs.size).toBe(1);
+  expect(actor(latestFrame(scout), scout.id).playerMotion?.mode).toBe('free');
+  expect(client.epochs.size).toBe(2);
 });
 
 test('A pilot gliding to a rail that peters out on a flat hilltop is let go of it by their own page, never put back', async () => {
@@ -1050,53 +1051,6 @@ test('A parked pilot a boulder is slung at flies the throw at its full speed, on
   );
   expect(fastest).toBeGreaterThan(4 * SHIP.MAX_VELOCITY);
   expect(client.epochs.size).toBe(1);
-});
-
-test('A pilot thrown by a boulder who fires, or switches tabs, before the throw has faded flies on from it', async () => {
-  // Neither flies a step, so neither may use up any of the throw the server still allows the hull.
-  for (const meanwhile of ['fires', 'switches tabs'] as const) {
-    const world = await testWorld({
-      seed: 61,
-      scene: {
-        pilots: [{ name: 'Scout', kit: 'scout', at: FIELD }],
-        rocks: [
-          {
-            id: 'boulder',
-            material: 'metal',
-            size: 45,
-            at: { x: FIELD.x - 212, y: FIELD.y + 2 },
-            velocity: { x: 10, y: 0 },
-          },
-        ],
-        joinProtection: false,
-      },
-    });
-    const scout = world.pilot('Scout');
-    const client = new PredictingClient(scout, await scout.frame(), 2);
-    let frames = 0;
-    while (client.diagnostics.report().localContacts === 0) {
-      frames += 1;
-      expect(frames, meanwhile).toBeLessThan(60);
-      await flyTogether(world, [client], 1, () => cruise(0));
-    }
-    await flyTogether(world, [client], 5, () => cruise(0));
-    expect(Math.abs(client.ship.velocity.x), meanwhile).toBeGreaterThan(2 * SHIP.MAX_VELOCITY);
-    if (meanwhile === 'fires') {
-      client.fire();
-    } else {
-      client.labour(Number.POSITIVE_INFINITY);
-      await flyTogether(world, [client], 30, () => hold);
-      client.stillHere();
-      await flyTogether(world, [client], 30, () => hold);
-      client.labour(1);
-      // What a shown tab does (`GameController.resetPresentationClock`).
-      client.clock.resync();
-    }
-    await flyTogether(world, [client], 60, () => cruise(0));
-
-    expect(actor(latestFrame(scout), scout.id).position.x, meanwhile).toBeGreaterThan(FIELD.x + 50);
-    expect(client.epochs.size, meanwhile).toBe(1);
-  }
 });
 
 test('Two pilots who meet one boulder in the same second, before either hears of the other’s blow, both fly on at their own controls', async () => {

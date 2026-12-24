@@ -22,16 +22,14 @@ type WorldToScreen = (out: { x: number; y: number }, world: Position) => void;
 const ARC_START = Math.PI * 0.8;
 const ARC_SPAN = Math.PI * 1.4;
 /** A hit rings the ship this long, and its arc burns red for `HIT_ARC_MS`. */
-const HIT_ARC_MS = 800;
-const HIT_RING_MS = 380;
+const HIT_ARC_MS = 1500;
+const HIT_RING_MS = 650;
 /** A blow that takes this share of the hull is a heavy one: the full figure, ring and sparks. */
 const HEAVY_HIT = 0.25;
 /** Hits closer together than this add into one figure instead of overprinting. */
 const HIT_MERGE_MS = 420;
 /** A hull reading stays up this long after a hit, then hides while the hull is sound. */
-const READOUT_MS = 1600;
-/** After that a hurt hull keeps this much of its arc, thin and quiet, so the ship inside it stays the brighter mark. */
-const ARC_REST = 0.45;
+const READOUT_MS = 2600;
 /** A hull at or above this share is sound: no ring and no percentage on any ship. */
 const HULL_SOUND = 0.995;
 /** The AI worker's bone hull (`CREW_LOOK.worker`). */
@@ -279,7 +277,6 @@ export class ShipTags {
       local,
       critical,
       compact,
-      critical || recent,
       now
     );
   }
@@ -371,20 +368,17 @@ export class ShipTags {
     local: boolean,
     critical: boolean,
     compact: boolean,
-    loud: boolean,
     now: number
   ): void {
-    ctx.save();
-    ctx.globalAlpha *= loud ? 1 : ARC_REST;
     const ink = (local ? hullInk : crewHullInk)(ratio, callsign);
     const pulse = critical ? 0.55 + 0.45 * Math.sin(now / 120) : 1;
-    const width = compact ? 1.75 : 2;
+    const width = local ? (compact ? 2 : 2.5) : compact ? 3 : 3.5;
     ctx.lineCap = 'round';
     // A dark under-stroke keeps the arc legible over bright rocks, flames and bloom.
     ctx.beginPath();
     ctx.arc(x, y, r, ARC_START, ARC_START + ARC_SPAN);
     ctx.strokeStyle = 'rgba(0, 0, 10, 0.55)';
-    ctx.lineWidth = width + 2;
+    ctx.lineWidth = width + 3;
     ctx.stroke();
     ctx.strokeStyle = hexToRgba(callsign, local ? 0.18 : 0.24);
     ctx.lineWidth = width;
@@ -395,7 +389,6 @@ export class ShipTags {
       ctx.strokeStyle = hexToRgba(ink, 0.95 * pulse);
       ctx.stroke();
     }
-    ctx.restore();
   }
 
   /** `force` is 0..1 how heavy the blow was: a scratch blinks the ring, a crash throws sparks. */
@@ -412,8 +405,8 @@ export class ShipTags {
     ctx.lineCap = 'round';
     ctx.beginPath();
     ctx.arc(x, y, r + 2 + 12 * t * force, 0, Math.PI * 2);
-    ctx.strokeStyle = hexToRgba(ink, 0.75 * fade);
-    ctx.lineWidth = 1 + 2 * fade * force;
+    ctx.strokeStyle = hexToRgba(ink, 0.9 * fade);
+    ctx.lineWidth = 1 + 4 * fade * force;
     ctx.stroke();
     if (force < 0.4) {
       return;
@@ -423,7 +416,7 @@ export class ShipTags {
       ctx.beginPath();
       ctx.arc(x, y, r, 0, Math.PI * 2);
       ctx.strokeStyle = `rgba(255, 244, 240, ${(0.9 * (1 - t / 0.35)).toFixed(3)})`;
-      ctx.lineWidth = 2;
+      ctx.lineWidth = 3;
       ctx.stroke();
     }
     // Eight short sparks thrown out from the ring.

@@ -36,7 +36,6 @@ import {
 } from './floorLook';
 import { FLOOR_SURGE } from './floorSurge';
 import { HEADLIGHT, HEADLIGHT_HALF_WIDTH, HEADLIGHT_ROW, headlightAt } from './headlights';
-import { hullDecal } from './hullDecal';
 import { LightStrokes } from './lightStrokes';
 import { meshAtlas } from './meshes';
 import { MESH_FLOATS_PER_VERTEX, MESH_MATERIAL } from './meshGeometry';
@@ -48,8 +47,6 @@ import {
   particleCurlAt,
   particlePositionAt,
   particleSizeAt,
-  particleSwingAt,
-  SPARK_STRETCH,
 } from './particles';
 import {
   LINE_GLOW_ALPHA,
@@ -60,8 +57,6 @@ import {
   MESH_MUZZLE,
   MESH_RIM,
   MESH_ROW,
-  MESH_STRUCK,
-  MESH_WOUND,
   RIBBON_LOOK,
   RIBBON_SEGMENT_VERTICES,
   RIBBON_VERTEX,
@@ -72,7 +67,6 @@ import {
   beaconColor,
   beaconPhase,
   beaconStrobe,
-  ENGINE_IDLE_GLOW,
   fillCargoCell,
   KEY_LIGHT,
   type ResolvedSurface,
@@ -82,12 +76,9 @@ import {
   SHADOW_DIRECTION,
   shadeFacet,
 } from './shading';
-import { SHIP_DETAIL_REACH, type ShipLamps, shipLamps } from './shipDetail';
+import { type ShipLamps, shipLamps } from './shipDetail';
 import { meshAt } from './shipFits';
 import {
-  blowShare,
-  CABIN,
-  heatStain,
   hullPart,
   hullScorch,
   isCrewPaint,
@@ -101,8 +92,6 @@ import {
 } from './shipLight';
 
 const VOID_STYLE = '#000011';
-/** How bright the sky mirrored in a canopy is, against the sky itself. */
-const SKY_SHARE = 0.55;
 const corner0: [number, number, number, number] = [0, 0, 0, 0];
 /** Gaussian falloff exp(-(d/glow)^2) sampled at stops out to 1.6 glow radii. */
 const GLOW_FALLOFF = [0, 0.25, 0.5, 0.75, 1].map(
@@ -871,34 +860,11 @@ export class CanvasSceneRenderer {
           fillCargoCell(tone - material, cargo, cargoLamp, surface);
         }
         if (lamps) {
-          this.lightHullFacet(
-            lamps,
-            material,
-            vertices,
-            at,
-            d,
-            o,
-            sb,
-            surface,
-            flash,
-            rim,
-            cos,
-            sin
-          );
+          this.lightHullFacet(lamps, material, vertices, at, d, o, sb, surface, flash, rim);
         } else {
           this.lightFacet(surface, flash, rim);
         }
-        this.fillShaded(ctx, frame, x, y, scale, surface, alpha, lamps !== null);
-      }
-      // The painted plating rolls and turns with the hull; a deploying one has no plating to paint yet.
-      if (lamps && spread === 0) {
-        const decal = hullDecal(entry, vertices);
-        const side = 2 * SHIP_DETAIL_REACH;
-        ctx.save();
-        ctx.transform(cos * scale, sin * scale, -sin * cb * scale, cos * cb * scale, x, y);
-        ctx.globalAlpha = alpha;
-        ctx.drawImage(decal, -side / 2, -side / 2, side, side);
-        ctx.restore();
+        this.fillShaded(ctx, frame, x, y, scale, surface, alpha);
       }
     }
   }
@@ -914,59 +880,25 @@ export class CanvasSceneRenderer {
     sinBank: number,
     look: ResolvedSurface,
     flash: number,
-    rim: number,
-    cos: number,
-    sin: number
+    rim: number
   ): void {
     vividPaint(look.base);
-    if (isCrewPaint(material)) {
-      for (const c of [0, 1, 2] as const) {
-        look.base[c] *= SHIP_LIGHT.enamelDepth;
-      }
-    }
     const mx = facetMiddle(vertices, at, 0);
     const my = facetMiddle(vertices, at, 1);
-    const intact =
-      1 -
-      SCORCH_DEPTH *
-        hullScorch(mx, my, row[o + MESH_DAMAGE] as number, row[o + MESH_WOUND] as number);
+    const intact = 1 - SCORCH_DEPTH * hullScorch(mx, my, row[o + MESH_DAMAGE] as number);
     for (const c of [0, 1, 2] as const) {
       look.base[c] *= intact;
     }
-    const near = lampLight(lamps.bells, mx, my);
-    if (material === MESH_MATERIAL.metal) {
-      heatStain(look.base, near);
-    }
-    if (material === MESH_MATERIAL.glass) {
-      const [seatX, seatY, reach] = lamps.seat;
-      // The pane of sky lies on the faces turned toward the key, with a hard edge.
-      const sky = normal[0] * KEY_LIGHT[0] + normal[1] * KEY_LIGHT[1] > 0.12 ? 1 : 0;
-      const lamp = CABIN.gain * lampLight([[seatX, seatY, reach]], mx, my);
-      for (const c of [0, 1, 2] as const) {
-        look.base[c] = SHIP_LIGHT.glass[c];
-        look.emissive[c] += CABIN.lamp[c] * lamp + SHIP_LIGHT.sky[c] * SKY_SHARE * sky;
-      }
-    }
-    const struck = row[o + MESH_STRUCK] as number;
     shadeHullFacet(
       {
         normal: [normal[0], normal[1], normal[2]],
         base: look.base,
         emissive: look.emissive,
-        material,
-        axis: [cos, sin],
-        blow: blowShare(
-          (corner0[0] + corner1[0] + corner2[0]) / 3,
-          (corner0[1] + corner1[1] + corner2[1]) / 3,
-          Math.cos(struck),
-          Math.sin(struck),
-          normal[0],
-          normal[1]
-        ),
+        gloss: look.gloss,
+        crewPaint: isCrewPaint(material),
         edge: rim > 0 ? (corner0[3] + corner1[3] + corner2[3]) / 3 : 0,
         exposure: rollExposure(my, sinBank),
-        bells: near * Math.sqrt(row[o + MESH_ENGINE] as number),
-        heat: Math.max(0, ((row[o + 14] as number) - ENGINE_IDLE_GLOW) / (1 - ENGINE_IDLE_GLOW)),
+        bells: lampLight(lamps.bells, mx, my) * Math.sqrt(row[o + MESH_ENGINE] as number),
         guns: lampLight(lamps.guns, mx, my) * (row[o + MESH_MUZZLE] as number),
         flame: identity,
         flash,
@@ -1004,29 +936,22 @@ export class CanvasSceneRenderer {
     y: number,
     scale: number,
     look: ResolvedSurface,
-    alpha: number,
-    crewHull: boolean
+    alpha: number
   ): void {
     if (frame.burstLightCount > 0) {
-      const share = crewHull ? SHIP_LIGHT.burstBase : 1;
-      const wash = crewHull ? SHIP_LIGHT.burstWash : 0.12;
-      const lean = crewHull ? SHIP_LIGHT.burstLean / 3 : 0;
-      const towardX = normal[0] + (corner0[0] + corner1[0] + corner2[0]) * lean;
-      const towardY = normal[1] + (corner0[1] + corner1[1] + corner2[1]) * lean;
-      const length = Math.hypot(towardX, towardY, normal[2]) || 1;
       burstLightOn(
         frame.burstLights,
         frame.burstLightCount,
         x + (corner0[0] + corner1[0] + corner2[0]) * scale * (1 / 3),
         y + (corner0[1] + corner1[1] + corner2[1]) * scale * (1 / 3),
-        towardX / length,
-        towardY / length,
-        normal[2] / length,
+        normal[0],
+        normal[1],
+        normal[2],
         burst
       );
       for (let c = 0; c < 3; c++) {
         shaded[c] =
-          (shaded[c] as number) + (burst[c] as number) * ((look.base[c] as number) * share + wash);
+          (shaded[c] as number) + (burst[c] as number) * ((look.base[c] as number) + 0.12);
       }
     }
     const style = colorStyle(shaded[0] * alpha, shaded[1] * alpha, shaded[2] * alpha, alpha);
@@ -1113,26 +1038,14 @@ export class CanvasSceneRenderer {
       ctx.globalCompositeOperation = 'lighter';
       if (kind === PARTICLE_KIND.spark) {
         const decay = Math.exp(-drag * age);
-        let dx = vx * decay;
-        let dy = vy * decay;
-        const launch = Math.hypot(vx, vy);
-        if (curl !== 0 && launch > 1e-3) {
-          const swing = particleSwingAt(curl, d[o + 15] as number, age, d[o + 5] as number);
-          dx += (-vy / launch) * swing;
-          dy += (vx / launch) * swing;
-        }
-        // A comet: broad at the head, a point at the end of its tail.
-        const sx = dx * SPARK_STRETCH;
-        const sy = dy * SPARK_STRETCH;
-        const reach = Math.hypot(sx, sy) || 1;
-        const px = (-sy / reach) * size * 0.5;
-        const py = (sx / reach) * size * 0.5;
-        ctx.fillStyle = colorStyle(r, g, b, a * fade);
+        const sx = vx * decay * 0.035;
+        const sy = vy * decay * 0.035;
+        ctx.lineWidth = size;
+        ctx.strokeStyle = colorStyle(r, g, b, a * fade);
         ctx.beginPath();
-        ctx.moveTo(x + sx + px, y + sy + py);
-        ctx.lineTo(x - sx, y - sy);
-        ctx.lineTo(x + sx - px, y + sy - py);
-        ctx.fill();
+        ctx.moveTo(x - sx, y - sy);
+        ctx.lineTo(x + sx, y + sy);
+        ctx.stroke();
       } else if (kind === PARTICLE_KIND.ring) {
         ctx.lineWidth = Math.max(pixel, size * 0.12);
         ctx.strokeStyle = colorStyle(r, g, b, a * fade * fade);

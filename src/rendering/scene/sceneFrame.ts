@@ -25,8 +25,7 @@ export type ContourLayer = {
 /**
  * x, y, scale, angle | base, count, bank, lift | r, g, b, gloss | albedo, flash, glow, alpha |
  * depth bias, assembly spread, rim strength, hero (1: drawn in a full-resolution hero tile) |
- * cargo fill, cargo lamp, muzzle light, lost health | pilot's wing marking,
- * bearing of the last blow, where on the hull it landed, engine level
+ * cargo fill, cargo lamp, muzzle light, lost health | pilot's wing marking, 0, 0, engine level
  */
 export const MESH_ROW = 28;
 /** Where a mesh row keeps its rim strength. */
@@ -41,10 +40,6 @@ export const MESH_MUZZLE = 22;
 export const MESH_DAMAGE = 23;
 /** Where a mesh row keeps the number of its pilot's wing marking (-1: none). */
 const MESH_PILOT = 24;
-/** Where a mesh row keeps the side a blow landed on: a world angle from the hull's centre. */
-export const MESH_STRUCK = 25;
-/** Where a mesh row keeps the scar of that blow: its bearing from the hull's middle, in the hull's own axes. */
-export const MESH_WOUND = 26;
 /** Where a mesh row keeps the engine level (0..1) that lights its tail. */
 export const MESH_ENGINE = 27;
 /**
@@ -239,8 +234,6 @@ interface MeshLook {
   gloss: number;
   albedo: number;
   flash?: number;
-  /** World angle from a crew hull's centre toward the blow that lit `flash`: only that side flares. */
-  struck?: number;
   glow?: number;
   alpha?: number;
   bank?: number;
@@ -272,8 +265,6 @@ interface MeshLook {
   muzzle?: number;
   /** 0..1 lost health of a crew hull: it spreads scorch over the plating. */
   damage?: number;
-  /** Bearing, in the hull's own axes, of the last blow: the burn is deepest there. */
-  wound?: number;
 }
 
 /** Add one lit model whose farthest solid point lands on radius `scale`, banked or level. */
@@ -319,8 +310,8 @@ export function pushMesh(
   d[o + MESH_MUZZLE] = look.muzzle ?? 0;
   d[o + MESH_DAMAGE] = look.damage ?? 0;
   d[o + MESH_PILOT] = look.mark ?? -1;
-  d[o + MESH_STRUCK] = look.struck ?? 0;
-  d[o + MESH_WOUND] = look.wound ?? 0;
+  d[o + MESH_PILOT + 1] = 0;
+  d[o + MESH_PILOT + 2] = 0;
   d[o + MESH_ENGINE] = look.engine ?? 0;
   if (hero) {
     frame.heroRows[frame.heroCount] = frame.meshCount;
@@ -602,18 +593,12 @@ export const RIBBON_LOOK = {
   hazeGain: 1.3,
   /** The core narrows from `hotFalloff` at full heat to `coreFalloff` as it cools. */
   coreFalloff: 16,
-  hotFalloff: 9,
-  /** Share of the width, squared, over which a hot core's body ends, and the haze it gives up. */
-  bodyFrom: 0.08,
-  bodyTo: 0.3,
-  hotHazeLost: 0.45,
+  hotFalloff: 6.5,
   coreGain: 1.9,
   core: [1, 0.96, 0.86] as Rgb,
-  whiteFrom: 0.5,
+  whiteFrom: 0.45,
   /** How bright a churning ribbon's thickest gas is, against the same light spread evenly. */
-  billowGain: 1.45,
-  /** What is left of it between two billows: thin gas, never a hole. */
-  billowFloor: 0.3,
+  billowGain: 1.7,
 } as const;
 
 /** One cross-section of a light ribbon. */

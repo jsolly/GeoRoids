@@ -20,7 +20,7 @@ import { FLOOR_SURGE, FLOOR_SURGE_GROUND_GLSL, FLOOR_SURGE_INK_GLSL } from '../s
 import { HEADLIGHT, HEADLIGHT_GLSL, HEADLIGHT_HALF_WIDTH } from '../scene/headlights';
 import { MESH_MATERIAL } from '../scene/meshGeometry';
 import { PLACEMENT_GLSL } from '../scene/meshPlacement';
-import { DUST_LOOK, PARTICLE_KIND, PARTICLE_MOTION_GLSL, SPARK_STRETCH } from '../scene/particles';
+import { DUST_LOOK, PARTICLE_KIND, PARTICLE_MOTION_GLSL } from '../scene/particles';
 import { ROCK_HASH_GLSL } from '../scene/rockBodies';
 import { ROCK_CRACK_GLSL } from '../scene/rockCracks';
 import { ROCK_FORM_GLSL, ROCK_OUTLINE_GLSL } from '../scene/rockForms';
@@ -331,14 +331,7 @@ void main() {
   v_turn = i_f;
   v_alpha = i_b.w;
   v_cast = u_shadowDir * (i_a.w + ${glslFloat(ROCK_SHADOW.reach)});
-  // As long as the two discs the shadow fills, one near the foot and one cast, and no wider.
-  float far = length(v_cast);
-  vec2 along = far > 1e-4 ? v_cast / far : vec2(1.0, 0.0);
-  float back = 0.3 * far - ${glslFloat(ROCK_SHADOW.spread)};
-  float front = max(0.3 * far + ${glslFloat(ROCK_SHADOW.spread)}, far + ${glslFloat(1 + ROCK_SHADOW.soft)});
-  vec2 corner = rockCorner();
-  v_local = along * mix(back, front, corner.x * 0.5 + 0.5)
-          + vec2(-along.y, along.x) * corner.y * ${glslFloat(Math.max(ROCK_SHADOW.spread, 1 + ROCK_SHADOW.soft))};
+  v_local = rockCorner() * (${glslFloat(ROCK_SHADOW.spread + ROCK_SHADOW.soft)} + length(v_cast));
   gl_Position = clipAt(rockWorld(v_local), 0.0);
 }`;
 
@@ -361,10 +354,7 @@ void main() {
   float from = length(at);
   float dark = from > ${glslFloat(1 + ROCK_SHADOW.soft)} ? 0.0 : 1.0;
   bool hidden = v_alpha >= 1.0 && rockDepth(v_form, v_local) > 0.0;
-  float depth = dark > 0.0 && !hidden ? rockDepth(v_form, at) : 1.0;
-  if (depth < ${glslFloat(-ROCK_SHADOW.soft)}) {
-    dark = 0.0;
-  } else if (depth < ${glslFloat(ROCK_SHADOW.soft)}) {
+  if (dark > 0.0 && !hidden && rockDepth(v_form, at) < ${glslFloat(ROCK_SHADOW.soft)}) {
     dark = smoothstep(${glslFloat(-ROCK_SHADOW.soft)}, ${glslFloat(ROCK_SHADOW.soft)}, rockOutline(v_form, at, ${glslFloat(ROCK_SHADOW.soft)}));
   }
   dark *= ${SHADING.shadowAlpha.toFixed(3)};
@@ -520,18 +510,15 @@ void main() {
   // Both fall to nothing at the ribbon's edge, so its triangles never show an outline.
   float haze = exp(-across * ${glslFloat(RIBBON_LOOK.hazeFalloff)}) * (1.0 - across);
   float narrow = mix(${glslFloat(RIBBON_LOOK.coreFalloff)}, ${glslFloat(RIBBON_LOOK.hotFalloff)}, clamp(v_heat, 0.0, 1.0));
-  // A hot jet has a body with an edge to it, not a blur: the core is solid out to that edge.
-  float body = 1.0 - smoothstep(${glslFloat(RIBBON_LOOK.bodyFrom)}, ${glslFloat(RIBBON_LOOK.bodyTo)}, across);
-  float core = mix(exp(-across * narrow) * (1.0 - across), body, clamp(v_heat * 1.4, 0.0, 1.0)) * v_heat;
-  haze *= 1.0 - ${glslFloat(RIBBON_LOOK.hotHazeLost)} * clamp(v_heat, 0.0, 1.0);
+  float core = exp(-across * narrow) * (1.0 - across) * v_heat;
   if (v_gas.y > 0.0) {
     vec2 p = vec2(v_gas.x, v_across * 1.4 + 31.0);
     float gas = billow(p) * 0.65 + billow(p * 2.3 + 7.0) * 0.35;
-    haze *= mix(1.0, mix(${glslFloat(RIBBON_LOOK.billowFloor)}, ${glslFloat(RIBBON_LOOK.billowGain)}, smoothstep(0.28, 0.68, gas)), v_gas.y);
+    haze *= mix(1.0, smoothstep(0.28, 0.68, gas) * ${glslFloat(RIBBON_LOOK.billowGain)}, v_gas.y);
     core *= mix(1.0, 0.45 + 1.1 * gas, v_gas.y);
   }
   vec3 hue = v_color.rgb / max(max(v_color.r, max(v_color.g, v_color.b)), 1e-3);
-  vec3 hot = mix(hue, ${glslVec3(RIBBON_LOOK.core)}, smoothstep(${glslFloat(RIBBON_LOOK.whiteFrom)}, 1.0, v_heat * (1.0 - across)));
+  vec3 hot = mix(hue, ${glslVec3(RIBBON_LOOK.core)}, smoothstep(${glslFloat(RIBBON_LOOK.whiteFrom)}, 1.0, v_heat));
   vec3 c = (v_color.rgb * haze * ${glslFloat(RIBBON_LOOK.hazeGain)} + hot * core * ${glslFloat(RIBBON_LOOK.coreGain)}) * v_color.a;
   outColor = vec4(c, 0.0);
 }`;
@@ -597,7 +584,6 @@ void main() {
     float launch = length(p_a.zw);
     vec2 normal = launch > 1e-3 ? vec2(-p_a.w, p_a.z) / launch : vec2(0.0, 1.0);
     position += normal * particleCurl(p_d.z, p_d.w, age, progress);
-    velocity += normal * particleSwing(p_d.z, p_d.w, age, p_b.y);
   }
   float size = particleSize(p_b.z, p_b.w, progress);
   vec2 axis = vec2(1.0, 0.0);
@@ -606,7 +592,7 @@ void main() {
   if (p_d.x == ${PARTICLE_KIND.spark}.0) {
     float speed = length(velocity);
     axis = speed > 1e-3 ? velocity / speed : vec2(1.0, 0.0);
-    extent = vec2(size + speed * ${glslFloat(SPARK_STRETCH)}, size);
+    extent = vec2(size + speed * 0.035, size);
     v_stretch = extent.x / extent.y;
   } else {
     float spin = p_d.w * 6.2831853 + age * (fract(p_d.w * 7.0) - 0.5) * 1.5;
@@ -647,13 +633,10 @@ void main() {
   vec3 c = vec3(0.0);
   float a = 0.0;
   if (kind == ${PARTICLE_KIND.spark}.0) {
-    // A round head at the front, where t is 0; behind it the tail narrows and cools to the spark's colour.
-    float t = clamp((1.0 - v_uv.x) * 0.5 - 0.5 / v_stretch, 0.0, 1.0);
-    float ahead = max((v_uv.x - 1.0) * v_stretch + 1.0, 0.0);
-    float wide = max(1.0 - t, 0.05);
-    float m = max(0.0, 1.0 - length(vec2(ahead, v_uv.y / wide)));
-    m *= m * (1.0 - t) * (1.0 - t) * 1.7;
-    c = mix(vec3(1.0, 0.93, 0.8), v_color.rgb, clamp(t * 2.5 + smoothstep(0.0, 0.5, f), 0.0, 1.0)) * m * (1.0 - f) * v_color.a;
+    vec2 q = vec2(max(abs(v_uv.x) * v_stretch - (v_stretch - 1.0), 0.0), v_uv.y);
+    float m = max(0.0, 1.0 - length(q));
+    m *= m;
+    c = mix(vec3(1.0, 0.93, 0.75), v_color.rgb, smoothstep(0.0, 0.45, f)) * m * (1.0 - f) * v_color.a;
   } else if (kind == ${PARTICLE_KIND.fire}.0) {
     float m = smoothstep(1.0, 0.0, r);
     m *= m * (0.8 + 0.2 * sin(v_uv.x * 7.0 + v_kind.w * 40.0) * sin(v_uv.y * 6.0 + v_kind.w * 23.0));

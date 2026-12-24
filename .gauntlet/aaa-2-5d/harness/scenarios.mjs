@@ -460,6 +460,45 @@ export const scenarios = {
     ],
   },
 
+  'hangar-out': {
+    description: 'Swap the engine in the hangar, leave it, join the crew and fly the swapped ship.',
+    observerKit: 'scout',
+    pilots: 3,
+    join: 'manual',
+    steps: [
+      { action: 'wait', ms: 1200 },
+      { action: 'hangar', sound: true, slot: 'engine', module: 'engine-torch', settleMs: 900, swapSettleMs: 250,
+        captures: { hero: 'hero', exploded: 'exploded', selected: 'selected', preview: 'preview', swapped: 'swapped', reassembled: 'reassembled' } },
+      { action: 'leaveHangar' },
+      { action: 'joinCrew', skipFlyIn: false, flyInCaptures: [
+        { name: 'launch-a', delayMs: 250 }, { name: 'launch-b', delayMs: 700 }, { name: 'launch-c', delayMs: 900 }] },
+      { action: 'wait', ms: 1200 },
+      { action: 'capture', name: 'in-play' },
+      { action: 'cruise', ms: 4000, radius: 300, fire: true, captures: [{ atMs: 3000, name: 'flying-swapped' }] },
+    ],
+  },
+
+  'spin-small': {
+    description: 'Small rocks turning in front of a resting pilot.',
+    observerKit: 'scout',
+    stage: (layout) => ({
+      observer: layout.at(0),
+      wingmen: [layout.at(-120, 170), layout.at(-120, -170)],
+      rocks: [
+        { name: 's1', material: 'metal', size: 14, spin: 0.012, at: layout.at(110, 0) },
+        { name: 's2', material: 'ice', size: 14, spin: 0.012, at: layout.at(110, 70) },
+        { name: 's3', material: 'rubble', size: 14, spin: 0.012, at: layout.at(110, -70) },
+        { name: 's4', material: 'crystal', size: 14, spin: 0.012, at: layout.at(180, 35) },
+        { name: 's5', material: 'metal', size: 22, spin: 0.004, at: layout.at(180, -45) },
+      ],
+    }),
+    steps: [
+      { action: 'capture', name: 'a' },
+      { action: 'wait', ms: 5000 },
+      { action: 'capture', name: 'b' },
+    ],
+  },
+
   'hangar-inventory': {
     description: 'Title hangar: the Equipment, Satellites and Cargo tabs, one after another.',
     observerKit: 'scout',

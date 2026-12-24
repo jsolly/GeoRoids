@@ -4,21 +4,21 @@
     {
       "id": "play",
       "runner": "macos-15",
-      "minutes": 30
+      "minutes": 15
     }
   ],
-  "port": 4340,
+  "port": 4520,
   "stackArgs": [],
-  "command": "'node' 'play.mjs' 'desktop'",
-  "askedAt": 1798117150749,
+  "command": "'node' 'hitch.mjs'",
+  "askedAt": 1798117205137,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/critic-audio-r10-b/desk",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p15r9/hitch",
     "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/critic-audio-r10-b/desk"
+      "/tmp/claude-0/s/855914813762/scratchpad/p15r9/hitch"
     ],
     "links": [
       [
-        "/home/user/wt-audio",
+        "/tmp/claude-0/s/855914813762/scratchpad/p15r9/wt",
         "."
       ],
       [
@@ -31,5 +31,5 @@
       ]
     ]
   },
-  "target": "3f044d6fe470f11bf84fdac21749122bd7b47f5d"
+  "target": "0e7f63644de25071ea7f6056d05065377ad5f78b with uncommitted edits"
 }

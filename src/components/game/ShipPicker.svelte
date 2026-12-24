@@ -83,9 +83,9 @@
   }
   .picker-legend {
     margin-bottom: 8px;
-    color: #a3b1c6;
+    color: #c3cede;
     font-family: 'Chakra Petch', var(--font-sans);
-    font-size: 0.88rem;
+    font-size: 1rem;
     font-weight: 600;
     letter-spacing: 0.06em;
     text-transform: uppercase;
@@ -192,8 +192,8 @@
     opacity: 0.55;
   }
   .ship-card:focus-within:has(:focus-visible) {
-    outline: 2px solid #5eead4;
-    outline-offset: -4px;
+    outline: 3px solid #fcd34d;
+    outline-offset: -3px;
   }
   .portrait {
     position: relative;
@@ -249,7 +249,7 @@
   .ship-name {
     color: #f8fafc;
     font-family: 'Chakra Petch', var(--font-sans);
-    font-size: 1.15rem;
+    font-size: 1.3rem;
     font-weight: 700;
     letter-spacing: 0.08em;
     line-height: 1.15;
@@ -260,8 +260,8 @@
     text-shadow: 0 0 14px rgb(252 211 77 / 45%);
   }
   .ship-role {
-    color: #b6c2d4;
-    font-size: 0.88rem;
+    color: #c3cede;
+    font-size: 1rem;
     font-weight: 600;
   }
   .ship-card :global(.ship-radio) {
@@ -289,6 +289,34 @@
       clip-path: inset(50%);
     }
   }
+  /* A short window: smaller pictures, and the cards speak for themselves. */
+  @media (max-height: 700px) and (min-width: 761px) {
+    .picker-legend {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+    .portrait {
+      height: 66px;
+    }
+    .ship-card {
+      padding-bottom: 5px;
+    }
+  }
+  /* An upright tablet has the height for the pictures. */
+  @media (min-width: 761px) and (max-aspect-ratio: 1 / 1) {
+    .portrait {
+      height: 128px;
+    }
+  }
+  @media (max-width: 1100px) {
+    .ship-role {
+      font-size: 0.88rem;
+      white-space: nowrap;
+    }
+  }
   @media (max-width: 760px) {
     .ship-picker :global(.ship-grid) {
       gap: 8px;
@@ -296,12 +324,9 @@
     .portrait {
       height: clamp(52px, 11vh, 96px);
     }
-    .ship-role {
-      font-size: 0.75rem;
-    }
   }
-  /* A phone on its side, or with its keyboard up: the picture sits beside the name. */
-  @media (max-height: 520px) {
+  /* A small phone, one on its side or with its keyboard up: the picture sits beside the name. */
+  @media (max-height: 520px), (max-width: 760px) and (max-height: 700px) {
     .ship-card {
       --cut: 9px;
       flex-direction: row;
@@ -316,6 +341,10 @@
     .card-foot {
       flex: 1;
       min-width: 0;
+    }
+    .ship-name {
+      font-size: 1.05rem;
+      letter-spacing: 0.02em;
     }
     .ship-role {
       display: none;

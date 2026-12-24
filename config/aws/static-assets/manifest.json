@@ -576,6 +576,27 @@
       "contentType": "audio/mpeg"
     },
     {
+      "path": "/audio/sfx/cargo-spill-1.mp3",
+      "sha256": "e04393f0924476c60dcb27e0fabdd4696d1f97bfbd53ef986a946e4df0b66557",
+      "bytes": 27072,
+      "key": "sha256/e04393f0924476c60dcb27e0fabdd4696d1f97bfbd53ef986a946e4df0b66557/audio/sfx/cargo-spill-1.mp3",
+      "contentType": "audio/mpeg"
+    },
+    {
+      "path": "/audio/sfx/cargo-spill-2.mp3",
+      "sha256": "90c13456fa256aff3aee27e47d6fee77f21fd58dfee460514ea09ec8ee911de5",
+      "bytes": 26376,
+      "key": "sha256/90c13456fa256aff3aee27e47d6fee77f21fd58dfee460514ea09ec8ee911de5/audio/sfx/cargo-spill-2.mp3",
+      "contentType": "audio/mpeg"
+    },
+    {
+      "path": "/audio/sfx/cargo-spill-3.mp3",
+      "sha256": "796c9ced4e838d9b72d39e71190c265fbadfc5453d36a48f28fd55f566c0e042",
+      "bytes": 26664,
+      "key": "sha256/796c9ced4e838d9b72d39e71190c265fbadfc5453d36a48f28fd55f566c0e042/audio/sfx/cargo-spill-3.mp3",
+      "contentType": "audio/mpeg"
+    },
+    {
       "path": "/audio/sfx/chip-knock-1.mp3",
       "sha256": "fd08ab848c8613d1cc134132ff4aa6f5a5249c5c62b34277e0fb7f784850d999",
       "bytes": 7272,
@@ -1788,86 +1809,86 @@
     },
     {
       "path": "/wiki/media/cargo.gif",
-      "sha256": "95f614153f537d52e6c2eda759bc1988694f867eac73fb3bff58f3ea50bbd7d7",
-      "bytes": 853194,
-      "key": "sha256/95f614153f537d52e6c2eda759bc1988694f867eac73fb3bff58f3ea50bbd7d7/wiki/media/cargo.gif",
+      "sha256": "2c99fdcdeae7a9bac25647daaf9107c631507bb24a3c3e8e8db9c16f592fbbd4",
+      "bytes": 842820,
+      "key": "sha256/2c99fdcdeae7a9bac25647daaf9107c631507bb24a3c3e8e8db9c16f592fbbd4/wiki/media/cargo.gif",
       "contentType": "image/gif"
     },
     {
       "path": "/wiki/media/cargo.png",
-      "sha256": "8d01b6f6b599639388e6c9b434b18281dcb59cd6353b27a0b381c73e1e88ff52",
-      "bytes": 87210,
-      "key": "sha256/8d01b6f6b599639388e6c9b434b18281dcb59cd6353b27a0b381c73e1e88ff52/wiki/media/cargo.png",
+      "sha256": "8a93e6f59a2225b00aacd01f85ba5bdbffe7b52ad5c861070795d9a0089ab93d",
+      "bytes": 87007,
+      "key": "sha256/8a93e6f59a2225b00aacd01f85ba5bdbffe7b52ad5c861070795d9a0089ab93d/wiki/media/cargo.png",
       "contentType": "image/png"
     },
     {
       "path": "/wiki/media/hauler.gif",
-      "sha256": "c67e96c3b72cb599662ffca641ac439d0390240b0af15dbb0d2d207ca918f39f",
-      "bytes": 954098,
-      "key": "sha256/c67e96c3b72cb599662ffca641ac439d0390240b0af15dbb0d2d207ca918f39f/wiki/media/hauler.gif",
+      "sha256": "65bf3d554fcfc698b87a7b09d02fcba10e7cee8d506568de845667db70d617bc",
+      "bytes": 942924,
+      "key": "sha256/65bf3d554fcfc698b87a7b09d02fcba10e7cee8d506568de845667db70d617bc/wiki/media/hauler.gif",
       "contentType": "image/gif"
     },
     {
       "path": "/wiki/media/hauler.png",
-      "sha256": "a329496bdee9ff8fb6fb4ac2e5f04c4331e05ecb7c25beee22001b44da468463",
-      "bytes": 92984,
-      "key": "sha256/a329496bdee9ff8fb6fb4ac2e5f04c4331e05ecb7c25beee22001b44da468463/wiki/media/hauler.png",
+      "sha256": "5f2a5c942d39bfa7ab312983c9fd051b79e8b1db45a65184d01ec08b955cb948",
+      "bytes": 92000,
+      "key": "sha256/5f2a5c942d39bfa7ab312983c9fd051b79e8b1db45a65184d01ec08b955cb948/wiki/media/hauler.png",
       "contentType": "image/png"
     },
     {
       "path": "/wiki/media/loot.gif",
-      "sha256": "dfa82916913234e5cdc6fa4496598f0e04cc784fca81d0237eb7d94e01b7ccc5",
-      "bytes": 593971,
-      "key": "sha256/dfa82916913234e5cdc6fa4496598f0e04cc784fca81d0237eb7d94e01b7ccc5/wiki/media/loot.gif",
+      "sha256": "bad8038e381d8d0eb435c78ba729b038cf46dfd882610ea25c9ae1040317c949",
+      "bytes": 579250,
+      "key": "sha256/bad8038e381d8d0eb435c78ba729b038cf46dfd882610ea25c9ae1040317c949/wiki/media/loot.gif",
       "contentType": "image/gif"
     },
     {
       "path": "/wiki/media/loot.png",
-      "sha256": "b547d8f7750fda9e15612b3ad94a6b7fb24427dc9b503f6e1f03d67af27e605d",
-      "bytes": 44440,
-      "key": "sha256/b547d8f7750fda9e15612b3ad94a6b7fb24427dc9b503f6e1f03d67af27e605d/wiki/media/loot.png",
+      "sha256": "44e241eb7e0b1f7ec66673d55423010f0f5a8dfaccd9fc806e9387a0bb0d6ce6",
+      "bytes": 44214,
+      "key": "sha256/44e241eb7e0b1f7ec66673d55423010f0f5a8dfaccd9fc806e9387a0bb0d6ce6/wiki/media/loot.png",
       "contentType": "image/png"
     },
     {
       "path": "/wiki/media/movement.gif",
-      "sha256": "9e1373977742282c1eca403e37303300a29c9c3ded20a441fad824ca35aa2d11",
-      "bytes": 566482,
-      "key": "sha256/9e1373977742282c1eca403e37303300a29c9c3ded20a441fad824ca35aa2d11/wiki/media/movement.gif",
+      "sha256": "1f2e195a9234d6af29857c4f94b176ec930d782dbd78a1fd99bb513d2489add7",
+      "bytes": 551992,
+      "key": "sha256/1f2e195a9234d6af29857c4f94b176ec930d782dbd78a1fd99bb513d2489add7/wiki/media/movement.gif",
       "contentType": "image/gif"
     },
     {
       "path": "/wiki/media/movement.png",
-      "sha256": "dbb4fd41cfd18cc12d418fdb526f6efcee250d44851d6dbdb9c91d97aed2462b",
-      "bytes": 45687,
-      "key": "sha256/dbb4fd41cfd18cc12d418fdb526f6efcee250d44851d6dbdb9c91d97aed2462b/wiki/media/movement.png",
+      "sha256": "648417c8db73e5b7c4ebce539514ed4685ad51df1d7bc48d0dd93fdad35e38e3",
+      "bytes": 45579,
+      "key": "sha256/648417c8db73e5b7c4ebce539514ed4685ad51df1d7bc48d0dd93fdad35e38e3/wiki/media/movement.png",
       "contentType": "image/png"
     },
     {
       "path": "/wiki/media/pickups.gif",
-      "sha256": "b6350e2fefc4d8e30e68997fbb8653866959328caadc54072de9c30fbb519856",
-      "bytes": 784930,
-      "key": "sha256/b6350e2fefc4d8e30e68997fbb8653866959328caadc54072de9c30fbb519856/wiki/media/pickups.gif",
+      "sha256": "c1ecffc688079f7c7320bd4c8387d143df846a3e8d81acb2f77c263ccac0d51d",
+      "bytes": 763725,
+      "key": "sha256/c1ecffc688079f7c7320bd4c8387d143df846a3e8d81acb2f77c263ccac0d51d/wiki/media/pickups.gif",
       "contentType": "image/gif"
     },
     {
       "path": "/wiki/media/pickups.png",
-      "sha256": "6c0b18c143fd0322ca102feca7133e40d3a0cb60fe2c47db310681b73a5f0a35",
-      "bytes": 68217,
-      "key": "sha256/6c0b18c143fd0322ca102feca7133e40d3a0cb60fe2c47db310681b73a5f0a35/wiki/media/pickups.png",
+      "sha256": "9271e165adfbb903bfb056de403bd822bda71ae95c8eac93c473fe5890dc4cef",
+      "bytes": 67935,
+      "key": "sha256/9271e165adfbb903bfb056de403bd822bda71ae95c8eac93c473fe5890dc4cef/wiki/media/pickups.png",
       "contentType": "image/png"
     },
     {
       "path": "/wiki/media/reflection.gif",
-      "sha256": "a97d0f5db98bf510abd86b70faa087d64fc05801c388e009e6a7af39cbe7934b",
-      "bytes": 611210,
-      "key": "sha256/a97d0f5db98bf510abd86b70faa087d64fc05801c388e009e6a7af39cbe7934b/wiki/media/reflection.gif",
+      "sha256": "5948828525e90fd48eaf48bdf7b53a51b0375a8da975ea7347e1c9990b48263a",
+      "bytes": 608857,
+      "key": "sha256/5948828525e90fd48eaf48bdf7b53a51b0375a8da975ea7347e1c9990b48263a/wiki/media/reflection.gif",
       "contentType": "image/gif"
     },
     {
       "path": "/wiki/media/reflection.png",
-      "sha256": "ebaed18e2bda9d3148630a34834b36248f1674f2c8baaf4c46a398aa794583bf",
-      "bytes": 54284,
-      "key": "sha256/ebaed18e2bda9d3148630a34834b36248f1674f2c8baaf4c46a398aa794583bf/wiki/media/reflection.png",
+      "sha256": "918ef5820f584700009c3cadaef2966b64013bfff02559da87632b3880f60fc0",
+      "bytes": 53911,
+      "key": "sha256/918ef5820f584700009c3cadaef2966b64013bfff02559da87632b3880f60fc0/wiki/media/reflection.png",
       "contentType": "image/png"
     },
     {
@@ -1886,58 +1907,58 @@
     },
     {
       "path": "/wiki/media/scout.gif",
-      "sha256": "41b14edd4f1606901eff860ddbbbe6045356a6d6787ec6f0ce5dc137d3009f96",
-      "bytes": 849486,
-      "key": "sha256/41b14edd4f1606901eff860ddbbbe6045356a6d6787ec6f0ce5dc137d3009f96/wiki/media/scout.gif",
+      "sha256": "d97a27bff5a31f07e2123d42097bfe7baf3a51207ed55987a3d3bd48cd6ef9f0",
+      "bytes": 822262,
+      "key": "sha256/d97a27bff5a31f07e2123d42097bfe7baf3a51207ed55987a3d3bd48cd6ef9f0/wiki/media/scout.gif",
       "contentType": "image/gif"
     },
     {
       "path": "/wiki/media/scout.png",
-      "sha256": "89884c622deea00031843bd17d66e8aef5cfadb33a99aa3d71f2521a1021ded3",
-      "bytes": 67859,
-      "key": "sha256/89884c622deea00031843bd17d66e8aef5cfadb33a99aa3d71f2521a1021ded3/wiki/media/scout.png",
+      "sha256": "7997fb8bf7003bc8f8cd9a4c7c5c05bd7673de9a0b4103d0a8249740e4566617",
+      "bytes": 67228,
+      "key": "sha256/7997fb8bf7003bc8f8cd9a4c7c5c05bd7673de9a0b4103d0a8249740e4566617/wiki/media/scout.png",
       "contentType": "image/png"
     },
     {
       "path": "/wiki/media/surge.gif",
-      "sha256": "39fa0802372a65a34bfa2b4bf83df95d7856be1b75780e5f2896e7732297770e",
-      "bytes": 862859,
-      "key": "sha256/39fa0802372a65a34bfa2b4bf83df95d7856be1b75780e5f2896e7732297770e/wiki/media/surge.gif",
+      "sha256": "8ada7efefaa3607720240f8d028e429dce6e66c3e720d091012e1ddcf69c7d4e",
+      "bytes": 800353,
+      "key": "sha256/8ada7efefaa3607720240f8d028e429dce6e66c3e720d091012e1ddcf69c7d4e/wiki/media/surge.gif",
       "contentType": "image/gif"
     },
     {
       "path": "/wiki/media/surge.png",
-      "sha256": "6746c61295f943ba3edbaefed006255a73ac6c8eeb26917283fcdcee3907cc57",
-      "bytes": 79692,
-      "key": "sha256/6746c61295f943ba3edbaefed006255a73ac6c8eeb26917283fcdcee3907cc57/wiki/media/surge.png",
+      "sha256": "5139459d93e7704d583fe5bc46a71b5254bded9c9c8b960881aa1427184cf3ff",
+      "bytes": 78620,
+      "key": "sha256/5139459d93e7704d583fe5bc46a71b5254bded9c9c8b960881aa1427184cf3ff/wiki/media/surge.png",
       "contentType": "image/png"
     },
     {
       "path": "/wiki/media/survival.gif",
-      "sha256": "a563d8959852daf0dd7b6568b1890f298124474cc6d018e8bd962e5efc2f4637",
-      "bytes": 666617,
-      "key": "sha256/a563d8959852daf0dd7b6568b1890f298124474cc6d018e8bd962e5efc2f4637/wiki/media/survival.gif",
+      "sha256": "a0661f727160d8acd492f5e9aececaee49a6bcf28dcb57079764d58eeec26491",
+      "bytes": 649839,
+      "key": "sha256/a0661f727160d8acd492f5e9aececaee49a6bcf28dcb57079764d58eeec26491/wiki/media/survival.gif",
       "contentType": "image/gif"
     },
     {
       "path": "/wiki/media/survival.png",
-      "sha256": "2d32385bf0483c2f1ea9e7eb549b9810401e18e5bae2d6ed1b62c30c578e878c",
-      "bytes": 50093,
-      "key": "sha256/2d32385bf0483c2f1ea9e7eb549b9810401e18e5bae2d6ed1b62c30c578e878c/wiki/media/survival.png",
+      "sha256": "b2c3a73b97820d52f989ca1b91bb091876c2558921d15d037bc8e04d3b13246e",
+      "bytes": 49825,
+      "key": "sha256/b2c3a73b97820d52f989ca1b91bb091876c2558921d15d037bc8e04d3b13246e/wiki/media/survival.png",
       "contentType": "image/png"
     },
     {
       "path": "/wiki/media/terrain.gif",
-      "sha256": "c07f8e0467157728714cac5fde34ebf16882f1c1943fb18a769a7dc2fd8ddbad",
-      "bytes": 1452913,
-      "key": "sha256/c07f8e0467157728714cac5fde34ebf16882f1c1943fb18a769a7dc2fd8ddbad/wiki/media/terrain.gif",
+      "sha256": "edf60078536b61b0178bc8f02499922931cef914b4c3709e271209397d7b590d",
+      "bytes": 1539424,
+      "key": "sha256/edf60078536b61b0178bc8f02499922931cef914b4c3709e271209397d7b590d/wiki/media/terrain.gif",
       "contentType": "image/gif"
     },
     {
       "path": "/wiki/media/terrain.png",
-      "sha256": "817f85d53d43358e2c866c49f0b25932378c13cec30634901af4099412e99153",
-      "bytes": 171390,
-      "key": "sha256/817f85d53d43358e2c866c49f0b25932378c13cec30634901af4099412e99153/wiki/media/terrain.png",
+      "sha256": "4867a2a40c615b7200eef193ab7d15277c07d6d9e5055334d233efff5da40eca",
+      "bytes": 189808,
+      "key": "sha256/4867a2a40c615b7200eef193ab7d15277c07d6d9e5055334d233efff5da40eca/wiki/media/terrain.png",
       "contentType": "image/png"
     },
     {

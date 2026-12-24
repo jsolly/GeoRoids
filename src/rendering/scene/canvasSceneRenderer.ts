@@ -10,7 +10,6 @@ import { burstLightOn } from './burstLights';
 import { CanvasRocks } from './canvasRocks';
 import { colorStyle, lineLight, type SceneCanvasContext } from './canvasStyle';
 import {
-  blockedLight,
   CONTOUR_INK,
   CONTOUR_LOCK_LOOK,
   type ContourInkStyle,
@@ -28,7 +27,6 @@ import {
   lockedInk,
   type ReliefNormal,
   type ReliefSample,
-  railDanger,
   railLight,
   reliefAt,
   reliefNormal,
@@ -43,10 +41,12 @@ import { meshAtlas } from './meshes';
 import { MESH_FLOATS_PER_VERTEX, MESH_MATERIAL } from './meshGeometry';
 import { assembleVertex, bankVertex, orientNormal, placeVertex } from './meshPlacement';
 import {
+  BLAZE_LOOK,
   DUST_LOOK,
   PARTICLE_FLOATS,
   PARTICLE_KIND,
   particleCurlAt,
+  particleLiesLow,
   particlePositionAt,
   particleSizeAt,
 } from './particles';
@@ -77,6 +77,7 @@ import {
   SHADING,
   SHADOW_DIRECTION,
   shadeFacet,
+  VIGNETTE_BODY_SHARE,
 } from './shading';
 import { type ShipLamps, shipLamps } from './shipDetail';
 import { meshAt } from './shipFits';
@@ -129,8 +130,6 @@ const lightStrokes = new LightStrokes();
 const GROUND_FALLOFF = [0, 0.2, 0.4, 0.6, 0.8, 1].map((at) => [at, (1 - at * at) ** 4] as const);
 /** Steps of lock strength the twin re-strokes the locked rail in, per unit of light. */
 const LOCK_STEPS = 12;
-/** The locked rail's glow, as this many strokes one inside the next, so it falls off without an edge. */
-const LOCK_GLOW_RINGS = 6;
 /** The twin gathers the surge's light into a picture this many CSS pixels to a pixel. */
 const SURGE_CSS = 4;
 /** Only swells at least this wide (world units) light the ink: a wake's many narrow ones light the ground alone. */
@@ -141,7 +140,6 @@ const SURGE_GROUND = FLOOR_SURGE.ground + FLOOR_SURGE.relief * 0.1;
 const HEADLIGHT_POINTS = 96;
 const beamSample = { light: 0, shade: 0 };
 const surgeLight: Rgb = [0, 0, 0];
-const railColor: Rgb = [0, 0, 0];
 
 /** The surge's brightest light at a world point, from its wide swells. */
 function surgeLightAt(frame: SceneFrame, x: number, y: number, out: Rgb): number {
@@ -165,15 +163,14 @@ function surgeLightAt(frame: SceneFrame, x: number, y: number, out: Rgb): number
     if (square > 4.8) {
       continue;
     }
-    const fromLight = rows[o + 10] as number;
-    const strength = fromLight + ((rows[o + 11] as number) - fromLight) * t;
-    const hue = Math.max(rows[o + 4] as number, rows[o + 5] as number, rows[o + 6] as number);
-    const light = Math.exp(-square) * strength * hue;
+    const share = Math.exp(-square);
+    const light =
+      share * Math.max(rows[o + 4] as number, rows[o + 5] as number, rows[o + 6] as number);
     if (light > most) {
       most = light;
-      out[0] = (rows[o + 4] as number) / hue;
-      out[1] = (rows[o + 5] as number) / hue;
-      out[2] = (rows[o + 6] as number) / hue;
+      out[0] = ((rows[o + 4] as number) * share) / light;
+      out[1] = ((rows[o + 5] as number) * share) / light;
+      out[2] = ((rows[o + 6] as number) * share) / light;
     }
   }
   return most;
@@ -231,16 +228,14 @@ export class CanvasSceneRenderer {
       this.paintLines(ctx, frame.floorLines, frame.floorLineCount, pixel);
       this.paintShadows(ctx, frame);
       this.paintParticles(ctx, frame, pixel, 'dust');
+      this.paintVignette(ctx, frame, VIGNETTE_BODY_SHARE);
       // Ribbons sit at effect height, under every body as the GL depth test puts them.
       this.paintRibbons(ctx, frame);
       this.rocks.paint(ctx, frame, pixel);
       this.paintMeshes(ctx, frame, pixel);
       this.paintLines(ctx, frame.lines, frame.lineCount, pixel);
       this.paintParticles(ctx, frame, pixel, 'effects');
-      ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
-      ctx.globalCompositeOperation = 'source-over';
-      ctx.globalAlpha = 1;
-      this.paintVignette(ctx, frame);
+      this.paintVignette(ctx, frame, 1 - VIGNETTE_BODY_SHARE);
     } finally {
       ctx.restore();
     }
@@ -399,20 +394,14 @@ export class CanvasSceneRenderer {
       const runX = ((rows[o + 2] as number) - (rows[o] as number)) * scale;
       const runY = ((rows[o + 3] as number) - (rows[o + 1] as number)) * scale;
       const reach = (rows[o + 7] as number) * scale * 1.6;
-      const fromLight = rows[o + 10] as number;
-      const toLight = rows[o + 11] as number;
-      const most = Math.max(fromLight, toLight);
-      if (most <= 0) {
-        continue;
-      }
       const glow = field.createRadialGradient(0, 0, 0, 0, 0, reach);
       for (const [at, share] of GLOW_FALLOFF) {
         glow.addColorStop(
           at,
           colorStyle(
-            (rows[o + 4] as number) * most * share * SURGE_GROUND,
-            (rows[o + 5] as number) * most * share * SURGE_GROUND,
-            (rows[o + 6] as number) * most * share * SURGE_GROUND
+            (rows[o + 4] as number) * share * SURGE_GROUND,
+            (rows[o + 5] as number) * share * SURGE_GROUND,
+            (rows[o + 6] as number) * share * SURGE_GROUND
           )
         );
       }
@@ -420,13 +409,11 @@ export class CanvasSceneRenderer {
       // A ridge is a row of domes, near enough together at this resolution to read as one.
       const domes = Math.ceil(Math.hypot(runX, runY) / (reach * 0.4));
       for (let n = 0; n <= domes; n++) {
-        const share = domes > 0 ? n / domes : 1;
-        field.globalAlpha = (fromLight + (toLight - fromLight) * share) / most;
+        const share = domes > 0 ? n / domes : 0;
         field.setTransform(1, 0, 0, 1, x + runX * share, y + runY * share);
         field.fillRect(-reach, -reach, reach * 2, reach * 2);
       }
     }
-    field.globalAlpha = 1;
     field.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalCompositeOperation = 'lighter';
     const across = (width * SURGE_CSS) / view.zoom;
@@ -575,19 +562,13 @@ export class CanvasSceneRenderer {
     contourInk(target.index, ink);
     let run: (typeof target.segments)[number][] = [];
     let runLight = 0;
-    let runDanger = 0;
     const strokeRun = () => {
       const first = run[0];
       if (first === undefined) {
         return;
       }
       const lock = runLight / LOCK_STEPS;
-      const danger = runDanger / LOCK_STEPS;
-      for (let c = 0; c < 3; c++) {
-        const own = focus.color[c] as number;
-        railColor[c] = own + ((CONTOUR_LOCK_LOOK.block.color[c] as number) - own) * danger;
-      }
-      lockedInk(ink, lock, railColor, lit);
+      lockedInk(ink, lock, focus.color, lit);
       const [r, g, b] = lit.color;
       const glowGain = 1 + (CONTOUR_LOCK_LOOK.glowGain - 1) * Math.min(1, lock);
       ctx.beginPath();
@@ -595,44 +576,31 @@ export class CanvasSceneRenderer {
       for (const segment of run) {
         ctx.lineTo(segment.bx, segment.by);
       }
-      const glow = (lit.alpha * CONTOUR_INK.glowAlpha * glowGain * 0.9) / LOCK_GLOW_RINGS;
-      // As in the GL shader, the halo keeps the rail's color however white its core burns.
-      const held = Math.min(1, lock);
-      ctx.strokeStyle = colorStyle(
-        r + ((railColor[0] as number) - r) * held,
-        g + ((railColor[1] as number) - g) * held,
-        b + ((railColor[2] as number) - b) * held,
-        glow
-      );
-      for (let ring = 1; ring <= LOCK_GLOW_RINGS; ring++) {
-        const across = lit.halfWidth + (lit.glow * 0.8 * ring) / LOCK_GLOW_RINGS;
-        ctx.lineWidth = Math.max(across * 2 * widthScale, pixel);
-        ctx.stroke();
-      }
+      ctx.lineWidth = Math.max((lit.halfWidth + lit.glow) * 2 * widthScale, pixel);
+      ctx.strokeStyle = colorStyle(r, g, b, lit.alpha * CONTOUR_INK.glowAlpha * glowGain * 0.6);
+      ctx.stroke();
       ctx.lineWidth = Math.max(lit.halfWidth * 2 * widthScale, pixel);
       ctx.strokeStyle = colorStyle(r, g, b, lit.alpha);
       ctx.stroke();
       run = [];
     };
     for (const segment of target.segments) {
-      const middle =
-        segment.along + Math.hypot(segment.bx - segment.ax, segment.by - segment.ay) / 2;
-      const ridden = segment.rail === focus.rail;
-      const warned = ridden ? railDanger(focus, middle) : 0;
-      const danger = Math.round(warned * LOCK_STEPS);
-      const light = ridden
-        ? Math.round(blockedLight(focus, middle, warned, railLight(focus, middle)) * LOCK_STEPS)
-        : 0;
+      const { along } = segment;
+      const light =
+        segment.rail === focus.rail
+          ? Math.round(
+              railLight(
+                focus,
+                along + Math.hypot(segment.bx - segment.ax, segment.by - segment.ay) / 2
+              ) * LOCK_STEPS
+            )
+          : 0;
       const last = run.at(-1);
-      if (
-        last !== undefined &&
-        (light !== runLight || danger !== runDanger || last.bx !== segment.ax)
-      ) {
+      if (last !== undefined && (light !== runLight || last.bx !== segment.ax)) {
         strokeRun();
       }
       if (light > 0) {
         runLight = light;
-        runDanger = danger;
         run.push(segment);
       }
     }
@@ -1011,7 +979,7 @@ export class CanvasSceneRenderer {
       const t0 = d[o + 4] as number;
       const life = d[o + 5] as number;
       const age = time - t0;
-      if ((d[o + 12] === PARTICLE_KIND.dust) !== (layer === 'dust')) {
+      if (particleLiesLow(d[o + 12] as number) !== (layer === 'dust')) {
         continue;
       }
       if (age < 0 || age > life || life <= 0) {
@@ -1069,6 +1037,10 @@ export class CanvasSceneRenderer {
         );
         continue;
       }
+      if (kind === PARTICLE_KIND.blaze) {
+        this.paintBlaze(ctx, x, y, size, pixel, [r, g, b, a], d[o + 15] as number, progress);
+        continue;
+      }
       ctx.globalCompositeOperation = 'lighter';
       if (kind === PARTICLE_KIND.spark) {
         const decay = Math.exp(-drag * age);
@@ -1094,23 +1066,64 @@ export class CanvasSceneRenderer {
     ctx.globalCompositeOperation = 'source-over';
   }
 
-  private paintVignette(ctx: SceneCanvasContext, frame: SceneFrame): void {
-    const { width, height } = frame.view;
+  /** A break's body of fire: billows round a heart, each cooling from white to soot, the outer ones first. */
+  private paintBlaze(
+    ctx: SceneCanvasContext,
+    x: number,
+    y: number,
+    size: number,
+    pixel: number,
+    color: readonly [number, number, number, number],
+    seed: number,
+    progress: number
+  ): void {
+    const fray = Math.max(0, progress - BLAZE_LOOK.frayFrom) / (1 - BLAZE_LOOK.frayFrom);
+    const alpha = color[3] * (1 - fray ** 2) * 0.9;
+    for (let i = BLAZE_BILLOWS - 1; i >= 0; i--) {
+      const out = Math.sqrt(i / BLAZE_BILLOWS) * 0.68;
+      const angle = seed * 6.28 + i * 2.4 + progress * 0.8;
+      const heat = 1.25 - (progress / BLAZE_LOOK.outBy) * 1.2 - out * 0.8;
+      const white = Math.min(1, Math.max(0, (heat - 0.75) / 0.4));
+      const flame = Math.min(1, Math.max(0, (heat - 0.1) / 0.5));
+      const channel = (c: 0 | 1 | 2): number => {
+        const fire = color[c] * BLAZE_LOOK.flame * (0.55 + 0.45 * flame);
+        const hot = (color[c] * 0.3 + 0.7) * BLAZE_LOOK.white;
+        return (0.06 + color[c] * 0.08) * (1 - flame) + (fire + (hot - fire) * white) * flame;
+      };
+      const span = size * (0.5 - 0.22 * out) * (1 - 0.3 * fray);
+      const at = [x + Math.cos(angle) * out * size, y + Math.sin(angle) * out * size] as const;
+      ctx.globalCompositeOperation = 'source-over';
+      paintPuff(ctx, ...at, span, pixel, [channel(0), channel(1), channel(2), alpha]);
+    }
+  }
+
+  /**
+   * `share` of the edge darkening over everything painted so far. The bodies are painted between
+   * two of these, so they keep most of their light at the screen's edge.
+   */
+  private paintVignette(ctx: SceneCanvasContext, frame: SceneFrame, share: number): void {
+    const { centerX, centerY, zoom } = frame.view;
+    const width = frame.view.width / zoom;
+    const height = frame.view.height / zoom;
     const radius = Math.hypot(width, height) / 2;
     const gradient = ctx.createRadialGradient(
-      width / 2,
-      height / 2,
+      centerX,
+      centerY,
       radius * 0.45,
-      width / 2,
-      height / 2,
+      centerX,
+      centerY,
       radius
     );
-    gradient.addColorStop(0, 'rgba(0,0,0,0)');
-    gradient.addColorStop(1, 'rgba(0,0,0,0.45)');
+    gradient.addColorStop(0, colorStyle(0, 0, 0, 0));
+    gradient.addColorStop(1, colorStyle(0, 0, 0, 0.45 * share));
+    ctx.globalCompositeOperation = 'source-over';
     ctx.fillStyle = gradient;
-    ctx.fillRect(0, 0, width, height);
+    ctx.fillRect(centerX - width / 2, centerY - height / 2, width, height);
   }
 }
+
+/** Billows a break's fire is painted from. */
+const BLAZE_BILLOWS = 14;
 
 /** Puffs under this radius in device pixels are plain dots: too small to show a soft edge. */
 const SOFT_PUFF_PIXELS = 4;

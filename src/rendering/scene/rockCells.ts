@@ -2,7 +2,7 @@
  * Which planes of a rock body each part of the view can meet. A grid lies over
  * the view of a turned rock; each cell holds the list of rows (`rockBodies.ts`)
  * that can show, or bound what shows, within `SEAM_REACH` of any point in it,
- * so a pixel of the WebGL2 rock shader tests some fifteen planes, not a hundred.
+ * so a pixel of the WebGL2 rock shader tests some twenty planes, not a hundred.
  *
  * A list never misses a plane, or whole square cells of a rock would drop out
  * and blink as it rolls. It is built from the body's own faces as polygons in
@@ -31,36 +31,33 @@ import {
 import { glslFloat } from './shading';
 
 /** Cells each way, and how far out from the centre they cover; beyond it the border cells serve. */
-const GRID = 24;
+const GRID = 12;
 const GRID_REACH = 1.1;
 const CELLS = GRID * GRID;
 /** No point of a cell lies farther than this from its middle. */
 const CELL_REACH = (GRID_REACH / GRID) * Math.SQRT2;
 /** Lists hold while a rock turns up to this far (radians) from where they were written. */
-export const LISTS_HOLD = 0.05;
+export const LISTS_HOLD = 0.06;
 /** Every seam, valley, rim and soft shadow edge ends this near the edge it runs along (unit radius). */
-export const SEAM_REACH = 0.14;
+export const SEAM_REACH = 0.17;
 
 /** Entries of one list at most, end mark and all: rows are three to a float. */
 const LIST_ENTRIES = 12 * 11;
 const ENTRIES_PER_TEXEL = 12;
 const END_MARK = 255;
-/** One float a cell says where its list starts. The lists come last, each from a texel of its own. */
-const START_TEXELS = CELLS / 4;
-/** With the rest of its row this stays within the 2048 texels every WebGL2 device can hold. */
-const LIST_TEXELS = 1640;
 /**
- * A map says how far the middle of each cell lies inside the outline or, under zero, outside it, at
- * the least: only a pixel near the outline need ask the planes where it runs. Three to a float, in
- * `DEPTH_STEP`s from `DEPTH_ZERO`, which is what a cell says that cannot tell.
+ * One float a cell says where its list starts, and in `START_ROOM`s past that how far
+ * its middle lies inside the outline or, under zero, outside it, at the least: a shadow
+ * asks the planes only near its edge. In `DEPTH_STEP`s from `DEPTH_ZERO`, which is what a
+ * cell says that cannot tell. The lists follow, each from a texel of its own.
  */
-const MAP_TEXELS = CELLS / ENTRIES_PER_TEXEL;
-const MAP_AT = MAX_PLANES + START_TEXELS;
-const DEPTH_STEP = 1 / 100;
-const DEPTH_ZERO = 160;
-const LISTS_AT = MAP_AT + MAP_TEXELS;
+const START_TEXELS = CELLS / 4;
+const LIST_TEXELS = 700;
+const START_ROOM = 1024;
+const DEPTH_STEP = 1 / 200;
+const DEPTH_ZERO = 300;
 /** Texels of a row of the form texture: the body's planes, then its cells. */
-export const ROCK_FORM_TEXELS = LISTS_AT + LIST_TEXELS;
+export const ROCK_FORM_TEXELS = MAX_PLANES + START_TEXELS + LIST_TEXELS;
 /** A body of one block this small is listed whole in every cell: it may turn any way. */
 const WHOLE_ROWS = 24;
 
@@ -199,11 +196,9 @@ const depths = new Float64Array(CELLS);
 const bitten = new Uint8Array(CELLS);
 let corners = new Float64Array(96);
 
-/** Where the middle of each column, or row, of cells lies. */
-const middles = Float64Array.from(
-  { length: GRID },
-  (_, k) => ((k + 0.5) * 2 * GRID_REACH) / GRID - GRID_REACH
-);
+function middle(k: number): number {
+  return ((k + 0.5) * 2 * GRID_REACH) / GRID - GRID_REACH;
+}
 
 /** The column or row of cells whose middles lie at or past `at`. */
 function cellFrom(at: number): number {
@@ -224,6 +219,8 @@ function markNear(
   if (corners.length < count * 2) {
     corners = new Float64Array(count * 2);
   }
+  let left = Number.POSITIVE_INFINITY;
+  let right = Number.NEGATIVE_INFINITY;
   let top = Number.POSITIVE_INFINITY;
   let bottom = Number.NEGATIVE_INFINITY;
   for (let k = 0; k < count; k++) {
@@ -235,84 +232,57 @@ function markNear(
     );
     corners[k * 2] = x;
     corners[k * 2 + 1] = y;
+    left = Math.min(left, x);
+    right = Math.max(right, x);
     top = Math.min(top, y);
     bottom = Math.max(bottom, y);
   }
-  const ends = grow(count, outside, wide);
-  if (reach < outside) {
-    grow(count, reach, tight);
-  }
-  const first = Math.max(0, cellFrom(top - outside));
-  const end = Math.min(GRID, cellFrom(bottom + outside));
-  for (let row = first; row < end; row++) {
-    const from = Math.max(0, cellFrom(ends[row * 2] as number));
-    const to = Math.min(GRID, cellFrom(ends[row * 2 + 1] as number));
-    const left = tight[row * 2] as number;
-    const right = tight[row * 2 + 1] as number;
-    for (let column = from; column < to; column++) {
+  // The middle of a border cell serves the whole view past it.
+  const x0 = Math.max(0, cellFrom(left - outside));
+  const x1 = Math.min(GRID, cellFrom(right + outside));
+  const y0 = Math.max(0, cellFrom(top - outside));
+  const y1 = Math.min(GRID, cellFrom(bottom + outside));
+  for (let row = y0; row < y1; row++) {
+    const y = middle(row);
+    for (let column = x0; column < x1; column++) {
       const cell = row * GRID + column;
-      const x = middles[column] as number;
-      if (reach >= outside || (spans[cell] as number) < 0 || (x >= left && x <= right)) {
+      const from = (spans[cell] as number) < 0 ? outside : reach;
+      if (polygonNear(count, middle(column), y, from * from)) {
         near[cell] = 1;
       }
     }
   }
 }
 
-/** Where a grown polygon begins and ends on the line through the middles of each row of cells. */
-const wide = new Float64Array(GRID * 2);
-const tight = new Float64Array(GRID * 2);
-
-/**
- * The convex polygon in `corners` grown by `reach`, as `wide` and `tight` hold it. Grown it is
- * convex too, bounded by arcs round its corners and by its edges moved outward.
- */
-function grow(count: number, reach: number, ends: Float64Array): Float64Array {
-  for (let row = 0; row < GRID; row++) {
-    ends[row * 2] = Number.POSITIVE_INFINITY;
-    ends[row * 2 + 1] = Number.NEGATIVE_INFINITY;
-  }
-  const meet = (row: number, left: number, right: number): void => {
-    if (left < (ends[row * 2] as number)) {
-      ends[row * 2] = left;
-    }
-    if (right > (ends[row * 2 + 1] as number)) {
-      ends[row * 2 + 1] = right;
-    }
-  };
+/** Whether (x, y) lies in the convex polygon in `corners` or within the root of `square` of it. */
+function polygonNear(count: number, x: number, y: number, square: number): boolean {
+  let left = false;
+  let right = false;
   let ax = corners[count * 2 - 2] as number;
   let ay = corners[count * 2 - 1] as number;
   for (let k = 0; k < count; k++) {
     const bx = corners[k * 2] as number;
     const by = corners[k * 2 + 1] as number;
-    const last = Math.min(GRID, cellFrom(by + reach));
-    for (let row = Math.max(0, cellFrom(by - reach)); row < last; row++) {
-      const off = (middles[row] as number) - by;
-      const half = Math.sqrt(Math.max(0, reach * reach - off * off));
-      meet(row, bx - half, bx + half);
-    }
     const ex = bx - ax;
     const ey = by - ay;
-    const shift = reach / Math.sqrt(Math.max(ex * ex + ey * ey, 1e-18));
-    // Moved the other way it lies in the grown polygon, and adds nothing.
-    for (let way = -shift; way <= shift; way += 2 * shift) {
-      const y = ay + ex * way;
-      const to = Math.min(GRID, cellFrom(Math.max(y, y + ey)));
-      for (let row = Math.max(0, cellFrom(Math.min(y, y + ey))); row < to; row++) {
-        const x = ax - ey * way + (ex * ((middles[row] as number) - y)) / ey;
-        meet(row, x, x);
-      }
+    const px = x - ax;
+    const py = y - ay;
+    const side = ex * py - ey * px;
+    left ||= side > 0;
+    right ||= side < 0;
+    const t = Math.min(1, Math.max(0, (px * ex + py * ey) / Math.max(ex * ex + ey * ey, 1e-12)));
+    const dx = px - ex * t;
+    const dy = py - ey * t;
+    if (dx * dx + dy * dy <= square) {
+      return true;
     }
     ax = bx;
     ay = by;
   }
-  return ends;
+  return !(left && right);
 }
 
-/**
- * Into `spans`: how far each cell's middle lies inside the outline of a turned block, under zero
- * outside it. And into `depths` the most any block says.
- */
+/** Into `spans`: how far each cell's middle lies inside the outline of a turned block, under zero outside it. */
 function measureInside(part: Part, turn: Readonly<Turn>): void {
   spans.fill(Number.POSITIVE_INFINITY);
   const flat: [number, number][] = [];
@@ -345,29 +315,17 @@ function measureInside(part: Part, turn: Readonly<Turn>): void {
     }
     hull.pop();
   }
-  for (const [corner, [ax, ay]] of hull.entries()) {
-    const [bx, by] = hull[(corner + 1) % hull.length] as [number, number];
+  for (const [k, [ax, ay]] of hull.entries()) {
+    const [bx, by] = hull[(k + 1) % hull.length] as [number, number];
     const length = Math.hypot(bx - ax, by - ay);
     if (length < 1e-9) {
       continue;
     }
-    const dx = (bx - ax) / length;
-    const dy = (by - ay) / length;
-    for (let row = 0, cell = 0; row < GRID; row++) {
-      const up = dx * ((middles[row] as number) - ay);
-      for (let column = 0; column < GRID; column++, cell++) {
-        const off = up - dy * ((middles[column] as number) - ax);
-        if (off < (spans[cell] as number)) {
-          spans[cell] = off;
-        }
-      }
+    for (let cell = 0; cell < CELLS; cell++) {
+      const x = middle(cell % GRID) - ax;
+      const y = middle(Math.floor(cell / GRID)) - ay;
+      spans[cell] = Math.min(spans[cell] as number, ((bx - ax) * y - (by - ay) * x) / length);
     }
-  }
-  for (let cell = 0; cell < CELLS; cell++) {
-    // Where a bite may reach, being inside the block says nothing.
-    const depth = spans[cell] as number;
-    const told = bitten[cell] === 0 ? depth : Math.min(0, depth);
-    depths[cell] = Math.max(depths[cell] as number, told);
   }
 }
 
@@ -408,6 +366,11 @@ function fill(body: RockBody, turn: Readonly<Turn>, holds: number): boolean {
       }
       needed.set(near);
       measureInside(part, turn);
+      for (let cell = 0; cell < CELLS; cell++) {
+        const inside = spans[cell] as number;
+        const depth = bitten[cell] === 0 ? inside : Math.min(0, inside);
+        depths[cell] = Math.max(depths[cell] as number, depth);
+      }
     }
     opened.fill(0);
     // The flattest face first: the walk bounds the outline by each pair of faces it passes, and
@@ -454,13 +417,6 @@ function fill(body: RockBody, turn: Readonly<Turn>, holds: number): boolean {
   return texels <= LIST_TEXELS;
 }
 
-/** What the map holds for a cell, whichever way the rock turns until it is written again. */
-function depthByte(cell: number): number {
-  const depth = depths[cell] as number;
-  const least = Math.sign(depth) * Math.max(0, Math.abs(depth) - LISTS_HOLD);
-  return Math.max(-DEPTH_ZERO, Math.trunc(least / DEPTH_STEP)) + DEPTH_ZERO;
-}
-
 /**
  * Write the cells of a body seen turned one way into `out`, a whole row of the
  * form texture. Returns how far (radians) it may turn before they must be
@@ -486,12 +442,12 @@ export function writeCells(body: RockBody, turn: Readonly<Turn>, out: Float32Arr
       }
     }
   }
-  for (let k = 0; k < depths.length; k += 3) {
-    out[MAP_AT * 4 + k / 3] = depthByte(k) + depthByte(k + 1) * 256 + depthByte(k + 2) * 65_536;
-  }
-  let texel = LISTS_AT;
+  let texel = MAX_PLANES + START_TEXELS;
   for (let cell = 0; cell < CELLS; cell++) {
-    out[MAX_PLANES * 4 + cell] = texel;
+    const depth = depths[cell] as number;
+    const least = Math.sign(depth) * Math.max(0, Math.abs(depth) - LISTS_HOLD);
+    const steps = Math.max(-DEPTH_ZERO, Math.trunc(least / DEPTH_STEP)) + DEPTH_ZERO;
+    out[MAX_PLANES * 4 + cell] = texel + steps * START_ROOM;
     const length = lengths[cell] as number;
     const from = cell * LIST_ENTRIES;
     const entry = (k: number): number => (k < length ? (lists[from + k] as number) : END_MARK);
@@ -509,31 +465,24 @@ export const ROCK_CELLS_GLSL = `
 ivec2 rockCell(vec2 p) {
   return clamp(ivec2((p + ${glslFloat(GRID_REACH)}) * ${glslFloat(GRID / (2 * GRID_REACH))}), 0, ${GRID - 1});
 }
-// The first texel of the list of rows near p.
-int rockList(int form, vec2 p) {
-  ivec2 cell = rockCell(p);
+int rockStart(int form, ivec2 cell) {
   int at = cell.y * ${GRID} + cell.x;
   return int(rockRow(form, ${MAX_PLANES} + at / 4)[at - (at / 4) * 4]);
 }
-// How far inside the outline p lies at least, under zero outside; 0 where the map cannot tell.
+// The first texel of the list of rows near p.
+int rockList(int form, vec2 p) {
+  return rockStart(form, rockCell(p)) & ${START_ROOM - 1};
+}
+// How far inside the outline p lies at least, under zero outside; 0 where its cell cannot tell.
 float rockDepth(int form, vec2 p) {
   ivec2 cell = rockCell(p);
-  int k = cell.y * ${GRID} + cell.x;
-  int three = k / 3;
-  uint bytes = uint(rockRow(form, ${MAP_AT} + three / 4)[three - (three / 4) * 4]);
-  float depth = (float((bytes >> uint(8 * (k - three * 3))) & 255u) - ${glslFloat(DEPTH_ZERO)}) * ${glslFloat(DEPTH_STEP)};
   vec2 middle = (vec2(cell) + 0.5) * ${glslFloat((2 * GRID_REACH) / GRID)} - ${glslFloat(GRID_REACH)};
+  float depth = float(rockStart(form, cell) / ${START_ROOM} - ${DEPTH_ZERO}) * ${glslFloat(DEPTH_STEP)};
   return sign(depth) * max(0.0, abs(depth) - distance(p, middle));
 }
-// Entry k of a list, asked for in order: 'words' holds what is left of its texel.
-int rockEntry(int form, int list, int k, inout uvec4 words) {
-  int third = k / 3;
-  if (k == third * 3) {
-    words = third == (third / 4) * 4 ? uvec4(rockRow(form, list + third / 4)) : words.yzww;
-  }
-  int i = int(words.x & 255u);
-  words.x >>= 8u;
-  return i;
+int rockEntry(uvec4 words, int k) {
+  int at = k - (k / ${ENTRIES_PER_TEXEL}) * ${ENTRIES_PER_TEXEL};
+  return int((words[at / 3] >> uint(8 * (at - (at / 3) * 3))) & 255u);
 }`;
 
-export const ROCK_LIST = { entries: LIST_ENTRIES, end: END_MARK };
+export const ROCK_LIST = { entries: LIST_ENTRIES, perTexel: ENTRIES_PER_TEXEL, end: END_MARK };

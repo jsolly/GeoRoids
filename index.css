@@ -73,15 +73,9 @@
     background: none;
   }
 
-  /*
-   * The launch flies over play and under the menu that peels away in front of it, so for as long as
-   * it lasts the wrapper round both is no layer of its own.
-   */
+  /* After play starts, the stage stays up only to finish the launch and open onto play. */
   #title-stage[data-launching] {
     z-index: 2;
-  }
-  #title-stage[data-launching] ~ #gameWrapper {
-    z-index: auto;
   }
 
   #title-stage[hidden] {
@@ -368,7 +362,7 @@
     visibility: hidden;
   }
   body[data-launch="landed"] :is(#gameArea > :not(canvas), .field-hint) {
-    transition: opacity 450ms ease-out 1s;
+    transition: opacity 450ms ease-out;
   }
 
   body.in-play:not(.game-overlay-open) {

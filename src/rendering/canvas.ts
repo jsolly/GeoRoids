@@ -28,11 +28,16 @@ import { canvasManager } from './canvasSurface';
 import { drawCargoOffloads } from './cargoOffloadRenderer';
 import { collisionCourse } from './collisionCourse';
 import { drawContourBridges } from './contourBridgeRenderer';
+import {
+  drawContourLaserTicks,
+  type LiveLaserSource,
+  liveLaserPositions,
+} from './contourLaserRenderer';
 import { drawContourLayers } from './contourRenderer';
 import { drawContourTrack } from './contourTrackRenderer';
 import { crewCallsigns } from './crewCallsigns';
 import { drawHeadingCue } from './headingCueRenderer';
-import { drawHud, resetHud } from './hud/hud';
+import { drawHud, holdHud, resetHud } from './hud/hud';
 import { hudLayoutForCanvas } from './hud/hudLayout';
 import { flightZoom, scanViewZoom } from './playfieldCamera';
 import { drawWorldRemains } from './remainsRenderer';
@@ -54,6 +59,8 @@ function viewZoom(
     : flightZoom(width, height);
 }
 
+const laserHosts: LiveLaserSource[] = [{ lasers: [] }];
+const liveLaserScratch: Position[] = [];
 const sceneBuilder = new SceneBuilder();
 let lastSceneAt: number | null = null;
 /** A hit that costs this much hull stops the frame and throws the camera. */
@@ -169,6 +176,10 @@ function presentWorldScene(
     const { amplitude, x, y } = events.burstKick;
     camera.shake(amplitude, 340, x, y);
   }
+  if (events.landed) {
+    // The launch sets the ship down: the view gives under it once and settles.
+    camera.shake(9, 480, 0, 1);
+  }
   if (events.localExploded) {
     camera.shake(18, 520);
     camera.slowEffects(450);
@@ -204,6 +215,25 @@ function drawWorldLayers(
   drawWorldRemains(currShip.position);
   drawRolyPolys(currShip.position);
   drawTerrainSpiders(currShip.position, currPlayer.id, currShip.health > 0 && !currShip.exploding);
+
+  let laserHostCount = 1;
+  const localLaserHost = laserHosts[0];
+  if (localLaserHost) {
+    localLaserHost.lasers = currShip.lasers;
+  }
+  for (const player of allPlayers) {
+    if (player.id !== localId && shouldDrawShipHull(player.ship)) {
+      const host = laserHosts[laserHostCount];
+      if (host) {
+        host.lasers = player.ship.lasers;
+      } else {
+        laserHosts.push({ lasers: player.ship.lasers });
+      }
+      laserHostCount++;
+    }
+  }
+  laserHosts.length = laserHostCount;
+  drawContourLaserTicks(currShip.position, liveLaserPositions(laserHosts, liveLaserScratch));
 
   drawRoidsRelative(currShip, roids);
   drawBeltEncounters(currShip.position, roids);
@@ -308,6 +338,7 @@ export function drawGame(currPlayer: Player, currRoidBelt: RoidBelt, allPlayers:
     if (canvasManager.isLaunchViewOn()) {
       // Under the title launch's dive only the lit world shows; the HUD and the world's
       // overlays arrive with the landing, on play's own camera.
+      holdHud();
       return;
     }
     hudStarted = clientPerformance.enabled ? performance.now() : 0;

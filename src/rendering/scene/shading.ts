@@ -215,18 +215,11 @@ const BEACON = {
   floor: 0.16,
   /** Beacons farther than this from the long axis (model units) are port or starboard lamps. */
   sideY: 0.05,
-  flank: [1, 0.56, 0.13] as Rgb,
-  spine: [1, 0.96, 0.88] as Rgb,
 } as const;
 
 /** Strobe phase (share of a period) of a beacon at model lateral position `y`. */
 export function beaconPhase(y: number): 0 | 0.25 | 0.5 {
   return y > BEACON.sideY ? 0 : y < -BEACON.sideY ? 0.5 : 0.25;
-}
-
-/** A running light's colour: amber on the flanks, white on the centre line, whoever flies the ship. */
-export function beaconColor(y: number): Readonly<Rgb> {
-  return Math.abs(y) > BEACON.sideY ? BEACON.flank : BEACON.spine;
 }
 
 /** Beacon brightness 0..1 at `time` seconds; `BEACON_GLSL` is the same expression. */
@@ -245,11 +238,6 @@ float beaconStrobe(float time, float phase) {
   float t = fract(time / ${glslFloat(BEACON.periodS)} + phase) * ${glslFloat(BEACON.periodS)};
   float level = t < ${glslFloat(BEACON.flashS)} ? 1.0 : exp(-(t - ${glslFloat(BEACON.flashS)}) / ${glslFloat(BEACON.decayS)});
   return ${glslFloat(BEACON.floor)} + ${glslFloat(1 - BEACON.floor)} * level;
-}
-/** A beacon's colour (\`beaconColor\`) at its strobe's brightness. */
-vec3 beaconLight(float time, vec3 p) {
-  return (abs(p.y) > ${glslFloat(BEACON.sideY)} ? ${glslVec3(BEACON.flank)} : ${glslVec3(BEACON.spine)})
-    * beaconStrobe(time, beaconPhase(p));
 }`;
 
 /** Surface looks per mesh material id (see `MESH_MATERIAL`). */
@@ -275,14 +263,15 @@ const MATERIAL_LOOK = {
   trimGain: 1.9,
   /** Trims reach full strength at this glow, so idling engines leave the running lights on. */
   trimGlowScale: 2.5,
-  /** Beacons: bright enough to bloom at the flash; `beaconColor` tints them. */
+  /** Beacons: the crew colour lifted toward white, bright enough to bloom at the flash. */
+  beaconWhite: 0.35,
   beaconGain: 3.2,
   /** An empty cargo cell: a crew-tinted steel hatch, darker than the frames round it. */
-  cargoTint: [0.16, 0.18, 0.22] as Rgb,
-  cargoMix: 0.72,
+  cargoTint: [0.3, 0.33, 0.38] as Rgb,
+  cargoMix: 0.52,
   cargoTone: 0.8,
   cargoGloss: 0.9,
-  /** Callsign enamel: the pilot's callsign color laid on as paint of its own, brighter than `paint`. */
+  /** Callsign enamel: the pilot's callsign color laid on as paint (`accentPaint` colors it). */
   accentPower: 1.8,
   accentGloss: 1.2,
   /** Ceramic heat tiles and markings: off-white, faintly tinted by the crew color. */
@@ -347,7 +336,10 @@ export function resolveSurface(
       out.emissive[c] = 0;
     } else if (material === 7) {
       out.base[c] = 0;
-      out.emissive[c] = MATERIAL_LOOK.beaconGain * Math.min(1, glow * MATERIAL_LOOK.trimGlowScale);
+      out.emissive[c] =
+        (id + (1 - id) * MATERIAL_LOOK.beaconWhite) *
+        MATERIAL_LOOK.beaconGain *
+        Math.min(1, glow * MATERIAL_LOOK.trimGlowScale);
     } else if (material === 8) {
       out.base[c] =
         (id + (MATERIAL_LOOK.cargoTint[c] - id) * MATERIAL_LOOK.cargoMix) * MATERIAL_LOOK.cargoTone;
@@ -391,6 +383,17 @@ export function resolveSurface(
                     ? 0
                     : gloss;
   return out;
+}
+
+/**
+ * Paint an enamel panel (`MESH_MATERIAL.accent`) in the pilot's callsign color: flatter and
+ * brighter than the clear-coated `paint` beside it, so the two tones break up a one-color hull.
+ * `GLSL accentPaint` is the same rule.
+ */
+export function accentPaint(accent: Readonly<Rgb>, jitter: number, out: ResolvedSurface): void {
+  for (const c of CHANNELS) {
+    out.base[c] = accent[c] ** MATERIAL_LOOK.accentPower * (SHADING.facetJitterFloor + jitter);
+  }
 }
 
 /**
@@ -442,7 +445,8 @@ void resolveSurface(float material, float jitter, vec3 identity, float albedo, f
     surfaceGloss = ${glslFloat(MATERIAL_LOOK.paintGloss)};
   } else if (material == 7.0) {
     base = vec3(0.0);
-    emissive = vec3(${glslFloat(MATERIAL_LOOK.beaconGain)}) * min(1.0, glow * ${glslFloat(MATERIAL_LOOK.trimGlowScale)});
+    emissive = mix(identity, vec3(1.0), ${glslFloat(MATERIAL_LOOK.beaconWhite)})
+      * ${glslFloat(MATERIAL_LOOK.beaconGain)} * min(1.0, glow * ${glslFloat(MATERIAL_LOOK.trimGlowScale)});
   } else if (material == 8.0) {
     base = mix(identity, ${glslVec3(MATERIAL_LOOK.cargoTint)}, ${glslFloat(MATERIAL_LOOK.cargoMix)}) * ${glslFloat(MATERIAL_LOOK.cargoTone)};
     surfaceGloss = ${glslFloat(MATERIAL_LOOK.cargoGloss)};
@@ -467,9 +471,10 @@ void resolveSurface(float material, float jitter, vec3 identity, float albedo, f
   }
 }`;
 
-/** The `accent` enamel as a plain colour, for markings painted on another material. */
-export const ENAMEL_GLSL = `
-vec3 crewEnamel(vec3 identity) { return pow(identity, vec3(${glslFloat(MATERIAL_LOOK.accentPower)})); }`;
+export const ACCENT_GLSL = `
+vec3 accentPaint(vec3 accent, float jitter) {
+  return pow(accent, vec3(${glslFloat(MATERIAL_LOOK.accentPower)})) * (${glslFloat(SHADING.facetJitterFloor)} + jitter);
+}`;
 
 export const CARGO_GLSL = `
 void fillCargoCell(float order, float fill, float lamp, inout vec3 base, inout float surfaceGloss,
@@ -481,11 +486,11 @@ void fillCargoCell(float order, float fill, float lamp, inout vec3 base, inout f
   }
 }`;
 
-/** Crew hulls: teal for the local pilot, sky blue for teammates, bone for AI Workers, so no worker passes for a pilot. */
+/** Crew hulls: teal for the local pilot, sky blue for teammates, green for AI Workers. */
 export const CREW_LOOK = {
   local: { identity: hexToRgb('#5EEAD4'), gloss: 0.95, albedo: 0.82 },
   teammate: { identity: hexToRgb('#7DD3FC'), gloss: 0.95, albedo: 0.96 },
-  worker: { identity: hexToRgb('#D2C6B0'), gloss: 0.8, albedo: 0.74 },
+  worker: { identity: hexToRgb('#65D6A4'), gloss: 0.8, albedo: 0.74 },
 } as const;
 
 export type CrewRole = keyof typeof CREW_LOOK;

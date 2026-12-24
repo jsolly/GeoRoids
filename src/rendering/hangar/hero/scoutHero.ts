@@ -18,7 +18,8 @@ export const SCOUT_MOUNT = {
   scanner: [0.66, 0, 0.055] as Vec3,
 } as const;
 
-const { paint, ceramic, steel, mech, glass, light, rubber, copper, amber, slate, lamp } = HERO;
+const { paint, ceramic, steel, mech, glass, light, rubber, copper, amber, slate, lamp, carbon } =
+  HERO;
 
 /** The fuselage's half width and crown height at `x`, nose to tail. */
 const FUSELAGE: readonly (readonly [x: number, half: number, top: number])[] = [
@@ -75,8 +76,36 @@ function shell(
     (_, side) => (side === 3 || side === 4 ? crownBand : side === 8 ? mech : material),
     {
       caps: [mech, mech],
+      round: 0.2,
     }
   );
+}
+
+/** A point on the shoulder plane of the port shells, `up` it from the waist (0) to the crown (1), and the way it faces. */
+function shoulderAt(x: number, up: number): { at: Vec3; out: Vec3 } {
+  const { half, top } = hullAt(x);
+  const h = top - 0.05;
+  const [y0, z0] = [half, 0.05 + h * 0.594];
+  const [y1, z1] = [half * 0.42, top];
+  return { at: [x, y0 + (y1 - y0) * up, z0 + (z1 - z0) * up], out: [0, z1 - z0, y0 - y1] };
+}
+
+/** Paint shop marks on the shells: what a ground crew reads, down to the smallest line. */
+function decals(s: Solid): void {
+  const line = (text: string, x: number, up: number, height: number, material?: HeroMaterial) => {
+    const { at, out } = shoulderAt(x, up);
+    stencilText(s, text, at, [-1, 0, 0], out, height, material);
+  };
+  line('GR-07', -0.262, 0.5, 0.036);
+  line('SURVEY CORPS', -0.014, 0.24, 0.0085);
+  line('RESCUE', 0.075, 0.9, 0.0085, amber);
+  line('PULL TO OPEN', -0.3, 0.9, 0.0062);
+  line('LIFT HERE', -0.43, 0.14, 0.0075, amber);
+  // Warning wedges along the gun line, and a crew stripe over the shoulder.
+  for (const x of [-0.236, -0.225, -0.214]) {
+    const { at, out } = shoulderAt(x, 0.52);
+    s.mark(at, [0, out[2], -out[1]], out, [0.05, 0.0052], HERO.stencil);
+  }
 }
 
 function cockpit(s: Solid): void {
@@ -101,7 +130,7 @@ function cockpit(s: Solid): void {
     line.map(([x, half, z0]) =>
       section(x, half + 0.018, z0 - 0.02, z0 + 0.012, { crown: 0.9, keel: 1 })
     ),
-    mech
+    carbon
   );
   s.skin(
     line.map(([x, half, z0, z1]) => canopy(x, half, z0, z1)),
@@ -127,8 +156,7 @@ function cockpit(s: Solid): void {
   s.pipe(
     line.map(([x, , , z1]) => [x, 0, z1 + 0.003] as Vec3),
     0.006,
-    steel,
-    6
+    steel
   );
   for (const y of [-1, 1]) {
     s.pipe(
@@ -136,8 +164,7 @@ function cockpit(s: Solid): void {
         .slice(0, 5)
         .map(([x, half, z0, z1]) => [x, y * half * 0.72, z0 + (z1 - z0) * 0.7] as Vec3),
       0.004,
-      steel,
-      5
+      steel
     );
   }
   // The instrument glow at the front of the tub.
@@ -167,22 +194,20 @@ export function landingLeg(s: Solid, root: Vec3, foot: Vec2, floor: number, scal
     root[2] + (pad[2] - root[2]) * 0.5,
   ];
   s.box(root, [0.06 * scale, 0.05 * scale, 0.04 * scale], mech);
-  s.rod(root, knee, 0.015 * scale, mech, 10);
-  s.rod(knee, pad, 0.009 * scale, steel, 10);
+  s.rod(root, knee, 0.015 * scale, mech);
+  s.rod(knee, pad, 0.009 * scale, steel);
   s.ring(
     knee,
     [pad[0] - knee[0], pad[1] - knee[1], pad[2] - knee[2]],
     0.014 * scale,
     0.004 * scale,
-    amber,
-    { segments: 10 }
+    amber
   );
   s.rod(
     [root[0] + 0.07 * scale, root[1], root[2]],
     [knee[0], knee[1], knee[2] - 0.02 * scale],
     0.006 * scale,
-    steel,
-    6
+    steel
   );
   s.turned(
     [foot[0], foot[1], floor + 0.001],
@@ -193,8 +218,7 @@ export function landingLeg(s: Solid, root: Vec3, foot: Vec2, floor: number, scal
       [0.013 * scale, 0.032 * scale],
       [0.024 * scale, 0.014 * scale],
     ],
-    mech,
-    { sides: 10 }
+    mech
   );
 }
 
@@ -218,7 +242,8 @@ export function scoutCore(s: Solid): void {
       section(0.5, 0.062, -0.045, 0.02, { crown: 1, keel: 0.7 }),
       section(0.62, 0.03, -0.012, 0.03, { crown: 1, keel: 0.7 }),
     ],
-    slate
+    carbon,
+    { round: 0.2 }
   );
   // Armour shells with a dark gap at every break.
   shell(s, -0.655, -0.505, slate, slate);
@@ -241,8 +266,7 @@ export function scoutCore(s: Solid): void {
         [0.56, 0.08, 0.044],
       ],
       0.0085,
-      copper,
-      7
+      copper
     );
     s.pipe(
       [
@@ -252,8 +276,7 @@ export function scoutCore(s: Solid): void {
         [0.46, 0.096, 0.02],
       ],
       0.006,
-      rubber,
-      6
+      rubber
     );
     for (const x of [-0.46, -0.3, -0.14, 0.02, 0.18, 0.34]) {
       s.box([x, 0.158 - Math.max(0, x) * 0.12, 0.026], [0.014, 0.03, 0.036], steel, {
@@ -279,8 +302,7 @@ export function scoutCore(s: Solid): void {
         [-0.21, 0.126, 0.226],
       ],
       0.0052,
-      light,
-      6
+      light
     );
     s.box([0.6, 0.074, 0.076], [0.05, 0.018, 0.02], mech, { bevel: 0.004 });
     s.turned(
@@ -290,8 +312,7 @@ export function scoutCore(s: Solid): void {
         [0, 0.009],
         [0.008, 0.009],
       ],
-      lamp,
-      { sides: 8 }
+      lamp
     );
     // Wing root: a bolted shoe, spar stubs and the dark sockets around them.
     s.box([-0.24, 0.178, 0.045], [0.4, 0.05, 0.06], mech, { bevel: 0.01 });
@@ -306,7 +327,7 @@ export function scoutCore(s: Solid): void {
           [0.002, 0.018],
         ],
         (band) => (band < 2 ? steel : rubber),
-        { sides: 12, caps: [steel, rubber] }
+        { caps: [steel, rubber] }
       );
     }
     s.bolts([-0.42, 0.203, 0.064], [-0.06, 0.203, 0.064], [0, 1, 0], 9, 0.006);
@@ -322,7 +343,7 @@ export function scoutCore(s: Solid): void {
     // Shell furniture.
     s.hatch([-0.345, 0.082, 0.2355], [1, 0, 0], [0, 0.17, 1], [0.12, 0.05], ceramic);
     s.vent([-0.58, 0.075, 0.2135], [1, 0, 0], [-0.17, 0.17, 1], [0.09, 0.055], 6);
-    stencilText(s, 'GR-07', [-0.02, 0.1645, 0.124], [-1, 0, 0], [0, 1, 0.5], 0.026);
+    decals(s);
   });
   // Dorsal spine: a raised conduit with louvres, a sensor dome and the whip antenna.
   s.skin(
@@ -345,12 +366,9 @@ export function scoutCore(s: Solid): void {
       [0.024, 0.02],
       [0.032, 0.008],
     ],
-    steel,
-    {
-      sides: 12,
-    }
+    steel
   );
-  s.rod([-0.53, 0.0, 0.24], [-0.6, 0, 0.375], 0.0042, steel, 6);
+  s.rod([-0.53, 0.0, 0.24], [-0.6, 0, 0.375], 0.0042, steel);
   s.turned(
     [-0.6, 0, 0.37],
     [-0.45, 0, 1],
@@ -368,8 +386,7 @@ export function scoutCore(s: Solid): void {
       [0, 0.016],
       [0.018, 0.013],
     ],
-    mech,
-    { sides: 8 }
+    mech
   );
   s.mark([0.6, 0, 0.1165], [0, 1, 0], [0.25, 0, 1], [0.07, 0.024], amber);
   // Engine bulkhead: thrust ring, bolt circle and the four umbilical ports.
@@ -384,7 +401,7 @@ export function scoutCore(s: Solid): void {
       [0.002, 0.07],
     ],
     (band) => (band < 3 ? steel : rubber),
-    { sides: 20, caps: [mech, rubber], squash: 0.86 }
+    { caps: [mech, rubber], squash: 0.86 }
   );
   s.boltRing([-0.672, 0, 0.09], [-1, 0, 0], 0.093, 12, 0.007, mech);
   for (const [y, z] of [
@@ -400,8 +417,7 @@ export function scoutCore(s: Solid): void {
         [0, 0.013],
         [0.02, 0.011],
       ],
-      copper,
-      { sides: 8 }
+      copper
     );
   }
   // Scanner socket at the end of the nose.
@@ -416,7 +432,7 @@ export function scoutCore(s: Solid): void {
       [0.002, 0.026],
     ],
     (band) => (band < 3 ? steel : rubber),
-    { sides: 14, caps: [mech, rubber], squash: 0.84 }
+    { caps: [mech, rubber], squash: 0.84 }
   );
 }
 
@@ -440,8 +456,8 @@ function guideRods(
       point[1] - axis[1] * length,
       point[2] - axis[2] * length,
     ];
-    s.rod(inner, point, radius, steel, 8);
-    s.ring(inner, axis, radius * 1.25, radius * 0.4, copper, { segments: 10 });
+    s.rod(inner, point, radius, steel);
+    s.ring(inner, axis, radius * 1.25, radius * 0.4, copper);
   }
 }
 
@@ -480,8 +496,8 @@ function surveyWing(s: Solid): void {
     { bevel: 0.01 }
   );
   // Leading edge: steel lip with the running light under it.
-  s.rod([0.045, 0.225, 0.042], [-0.325, 0.71, 0.042], 0.014, steel, 8);
-  s.rod([0.058, 0.232, 0.042], [-0.318, 0.722, 0.042], 0.0062, light, 6);
+  s.rod([0.045, 0.225, 0.042], [-0.325, 0.71, 0.042], 0.014, steel);
+  s.rod([0.058, 0.232, 0.042], [-0.318, 0.722, 0.042], 0.0062, light);
   // Skin panels, each a separate plate.
   s.plate(
     [
@@ -536,7 +552,7 @@ function surveyWing(s: Solid): void {
     { bevel: 0.005 }
   );
   // The flap, on its own hinge line.
-  s.rod([-0.412, 0.24, 0.045], [-0.482, 0.68, 0.045], 0.011, mech, 8);
+  s.rod([-0.412, 0.24, 0.045], [-0.482, 0.68, 0.045], 0.011, mech);
   s.plate(
     [
       [-0.43, 0.25],
@@ -580,7 +596,7 @@ function surveyWing(s: Solid): void {
     paint,
     { bevel: 0.005 }
   );
-  s.rod([-0.398, 0.715, 0.075], [-0.618, 0.715, 0.236], 0.006, steel, 6);
+  s.rod([-0.398, 0.715, 0.075], [-0.618, 0.715, 0.236], 0.006, steel);
   s.mark([-0.6, 0.7242, 0.19], [1, 0, 0.0], [0, 1, 0], [0.07, 0.016], amber);
 }
 
@@ -604,141 +620,272 @@ function tipPod(s: Solid, material: HeroMaterial): void {
     ],
     (band) =>
       band === 2 || band === 3 || band === 7 || band === 8 ? steel : band > 9 ? light : material,
-    { sides: 14, caps: [mech, light] }
+    { caps: [mech, light] }
   );
 }
 
-/** Stacked slabs on a thick box, with a ram bar along the front and a skirt at the tip. */
+/** The Bastion wing's edges, root (0) to tip (1). */
+const bastionLead = (t: number): Vec2 => [0.02 - 0.32 * t, 0.225 + 0.435 * t];
+const bastionTail = (t: number): Vec2 => [-0.56 - 0.04 * t, 0.225 + 0.435 * t];
+
+/**
+ * An armoured box wing: two skins over ribs, open at the back so its rams, louvres and pipework
+ * show, stacked slabs on top, wedge bricks and a ram bar along the front, a split skirt at the tip.
+ */
 function bastionWing(s: Solid): void {
   wingShoe(s);
-  s.plate(
-    [
-      [0.02, 0.225],
-      [-0.3, 0.66],
-      [-0.6, 0.66],
-      [-0.56, 0.225],
-    ],
-    'xy',
-    -0.012,
-    0.075,
-    mech,
-    { bevel: 0.014 }
-  );
-  // The ram bar on its stand-offs.
-  s.rod([0.075, 0.225, 0.034], [-0.275, 0.695, 0.034], 0.03, steel, 10);
-  for (const t of [0.12, 0.4, 0.68, 0.92]) {
-    const x = 0.075 - 0.35 * t;
-    const y = 0.225 + 0.47 * t;
-    s.ring([x, y, 0.034], [-0.35, 0.47, 0], 0.031, 0.006, amber, { segments: 12 });
-  }
-  const slabs: readonly (readonly [readonly Vec2[], HeroMaterial, number])[] = [
-    [
+  bastionFrame(s);
+  bastionBays(s);
+  bastionFront(s);
+  bastionArmour(s);
+  bastionSkirt(s);
+}
+
+function bastionFrame(s: Solid): void {
+  const inset = (at: Vec2, x: number): Vec2 => [at[0] + x, at[1]];
+  const skin = (from: number, to: number, x: number) =>
+    s.plate(
       [
-        [-0.02, 0.24],
-        [-0.135, 0.395],
-        [-0.29, 0.395],
-        [-0.265, 0.24],
+        inset(bastionLead(0), -0.03),
+        inset(bastionLead(1), -0.03),
+        inset(bastionTail(1), x),
+        inset(bastionTail(0), x),
       ],
-      ceramic,
-      0.135,
-    ],
-    [
-      [
-        [-0.15, 0.41],
-        [-0.255, 0.55],
-        [-0.4, 0.55],
-        [-0.32, 0.41],
-      ],
-      paint,
-      0.126,
-    ],
-    [
-      [
-        [-0.268, 0.565],
-        [-0.325, 0.645],
-        [-0.47, 0.645],
-        [-0.42, 0.565],
-      ],
-      ceramic,
-      0.118,
-    ],
-    [
-      [
-        [-0.285, 0.24],
-        [-0.31, 0.395],
-        [-0.42, 0.395],
-        [-0.42, 0.24],
-      ],
-      paint,
-      0.122,
-    ],
-    [
-      [
-        [-0.335, 0.41],
-        [-0.415, 0.55],
-        [-0.54, 0.55],
-        [-0.5, 0.41],
-      ],
-      ceramic,
-      0.114,
-    ],
-    [
-      [
-        [-0.44, 0.24],
-        [-0.44, 0.395],
-        [-0.555, 0.395],
-        [-0.545, 0.24],
-      ],
+      'xy',
+      from,
+      to,
       slate,
-      0.112,
+      { bevel: 0.005 }
+    );
+  skin(-0.02, -0.004, 0.012);
+  skin(0.055, 0.072, -0.012);
+  for (const t of [0.03, 0.265, 0.5, 0.735, 0.97]) {
+    const [front, y] = bastionLead(t);
+    const [back] = bastionTail(t);
+    s.box([(front + back) / 2, y, 0.026], [front - back - 0.05, 0.012, 0.066], mech, {
+      bevel: 0.002,
+    });
+    // Each rib ends in a bolted flange across the trailing edge, and a stiffener under the wing.
+    s.box([back + 0.008, y, 0.026], [0.014, 0.034, 0.058], steel, { bevel: 0.004 });
+    s.bolts([back, y, 0.044], [back, y, 0.008], [-1, 0, 0], 2, 0.0062, mech);
+    s.box([(front + back) / 2 - 0.04, y, -0.027], [0.36 - t * 0.1, 0.02, 0.016], steel, {
+      bevel: 0.004,
+    });
+  }
+  for (const z of [0.0635, -0.012]) {
+    const [root, tip] = [bastionTail(0), bastionTail(1)];
+    s.rod([root[0] - 0.006, root[1], z], [tip[0] - 0.006, tip[1], z], 0.0075, steel);
+  }
+}
+
+/** What stands between the ribs, seen from behind: a different trade in every bay. */
+function bastionBays(s: Solid): void {
+  const aft: Vec3 = [-1, 0, 0];
+  const span: Vec3 = [0, 1, 0];
+  const bays = [0.1475, 0.3825, 0.6175, 0.8525].map((t) => bastionTail(t));
+  for (const [x, y] of bays) {
+    s.box([x + 0.075, y, 0.026], [0.02, 0.1, 0.06], rubber, { bevel: 0.002 });
+  }
+  const [ram, louvre, relays, pipes] = bays as [Vec2, Vec2, Vec2, Vec2];
+  // Twin jacks that take a ram's shock.
+  for (const z of [0.042, 0.012]) {
+    s.rod([ram[0] + 0.06, ram[1] - 0.034, z], [ram[0] + 0.012, ram[1] - 0.034, z], 0.011, amber);
+    s.rod([ram[0] + 0.012, ram[1] - 0.03, z], [ram[0] + 0.012, ram[1] + 0.034, z], 0.0085, steel);
+    s.rod([ram[0] + 0.02, ram[1] - 0.012, z], [ram[0] + 0.02, ram[1] + 0.034, z], 0.0115, mech);
+  }
+  s.vent([louvre[0] + 0.03, louvre[1], 0.026], span, aft, [0.076, 0.044], 7);
+  s.greeble([relays[0] + 0.056, relays[1], 0.026], span, aft, [0.08, 0.052], 10, 91, 0.04);
+  for (const [k, z] of [0.044, 0.028, 0.012].entries()) {
+    s.pipe(
+      [
+        [pipes[0] + 0.06, pipes[1] - 0.03 + k * 0.006, z],
+        [pipes[0] + 0.022, pipes[1] - 0.022 + k * 0.006, z],
+        [pipes[0] + 0.022, pipes[1] + 0.02 - k * 0.006, z],
+        [pipes[0] + 0.06, pipes[1] + 0.03 - k * 0.006, z],
+      ],
+      0.006,
+      k === 1 ? rubber : copper,
+      8
+    );
+  }
+}
+
+function bastionFront(s: Solid): void {
+  // Wedge bricks shoulder to shoulder behind the bar, each bolted through its face.
+  const angle = (Math.atan2(0.435, -0.32) * 180) / Math.PI;
+  for (let k = 0; k < 5; k++) {
+    const [x, y] = bastionLead(0.1 + k * 0.2);
+    s.within({ at: [x - 0.012, y, 0.026], turn: [angle, 0, 0] }, () => {
+      s.box([0, -0.012, 0], [0.1, 0.05, 0.094], k % 2 === 0 ? ceramic : paint, {
+        bevel: 0.009,
+        taper: [0.96, 0.6],
+        shift: [0, 0.012],
+      });
+      s.box([0, -0.012, 0.047], [0.05, 0.02, 0.006], steel, { bevel: 0.002 });
+      s.bolts([-0.034, -0.03, 0.006], [0.034, -0.03, 0.006], [0, -1, 0.3], 2, 0.0068, mech);
+    });
+  }
+  // The ram bar on its stand-offs.
+  s.rod([0.085, 0.225, 0.026], [-0.265, 0.7, 0.026], 0.026, steel);
+  for (const t of [0.1, 0.36, 0.62, 0.88]) {
+    const x = 0.085 - 0.35 * t;
+    const y = 0.225 + 0.475 * t;
+    s.ring([x, y, 0.026], [-0.35, 0.475, 0], 0.0275, 0.0062, amber);
+    s.box([x - 0.028, y - 0.02, 0.026], [0.05, 0.03, 0.03], mech, { bevel: 0.006 });
+  }
+}
+
+const BASTION_SLABS: readonly (readonly [readonly Vec2[], HeroMaterial, number])[] = [
+  [
+    [
+      [-0.045, 0.24],
+      [-0.15, 0.395],
+      [-0.29, 0.395],
+      [-0.265, 0.24],
+    ],
+    ceramic,
+    0.132,
+  ],
+  [
+    [
+      [-0.165, 0.41],
+      [-0.265, 0.55],
+      [-0.4, 0.55],
+      [-0.32, 0.41],
+    ],
+    paint,
+    0.124,
+  ],
+  [
+    [
+      [-0.278, 0.565],
+      [-0.33, 0.645],
+      [-0.47, 0.645],
+      [-0.42, 0.565],
+    ],
+    ceramic,
+    0.116,
+  ],
+  [
+    [
+      [-0.285, 0.24],
+      [-0.31, 0.395],
+      [-0.42, 0.395],
+      [-0.42, 0.24],
+    ],
+    paint,
+    0.12,
+  ],
+  [
+    [
+      [-0.335, 0.41],
+      [-0.415, 0.55],
+      [-0.55, 0.55],
+      [-0.51, 0.41],
+    ],
+    ceramic,
+    0.112,
+  ],
+  [
+    [
+      [-0.44, 0.24],
+      [-0.44, 0.395],
+      [-0.56, 0.395],
+      [-0.55, 0.24],
+    ],
+    slate,
+    0.108,
+  ],
+];
+
+/** Slabs in two courses, a dark backing plate and the armour proper, with a raised face and lifting lugs. */
+function bastionArmour(s: Solid): void {
+  for (const [index, [outline, material, top]] of BASTION_SLABS.entries()) {
+    const cx = outline.reduce((sum, p) => sum + p[0], 0) / 4;
+    const cy = outline.reduce((sum, p) => sum + p[1], 0) / 4;
+    const drawn = (share: number) =>
+      outline.map(([x, y]): Vec2 => [x + (cx - x) * share, y + (cy - y) * share]);
+    s.plate(outline, 'xy', 0.068, 0.088, mech, { bevel: 0.004 });
+    s.plate(drawn(0.05), 'xy', 0.086, top, material, { bevel: 0.011 });
+    s.plate(drawn(0.42), 'xy', top - 0.001, top + 0.0065, material, { bevel: 0.003 });
+    for (const [x, y] of drawn(0.24)) {
+      s.bolts([x, y, top], [x, y, top], [0, 0, 1], 1, 0.0072, mech);
+    }
+    if (index % 2 === 0) {
+      s.within({ at: [cx, cy, top + 0.006], turn: [index * 40, 0, 0] }, () => {
+        s.pipe(
+          [
+            [-0.018, 0, 0],
+            [-0.015, 0, 0.011],
+            [0.015, 0, 0.011],
+            [0.018, 0, 0],
+          ],
+          0.0035,
+          steel,
+          7
+        );
+      });
+    }
+  }
+  s.hazard([-0.5, 0.318, 0.1155], [0, 1, 0], [0, 0, 1], [0.075, 0.034], 4);
+  stencilText(s, '07', [-0.13, 0.285, 0.1392], [-0.3, 0.95, 0], [0, 0, 1], 0.045, rubber);
+}
+
+/** The skirt: three slabs hung edge-on from a frame past the tip, braced back to the wing. */
+function bastionSkirt(s: Solid): void {
+  const leaves: readonly (readonly [readonly Vec2[], HeroMaterial])[] = [
+    [
+      [
+        [-0.262, 0],
+        [-0.322, 0.142],
+        [-0.386, 0.147],
+        [-0.386, -0.062],
+        [-0.336, -0.062],
+      ],
+      ceramic,
+    ],
+    [
+      [
+        [-0.397, 0.148],
+        [-0.527, 0.158],
+        [-0.527, -0.07],
+        [-0.397, -0.07],
+      ],
+      paint,
+    ],
+    [
+      [
+        [-0.538, 0.159],
+        [-0.606, 0.164],
+        [-0.668, 0],
+        [-0.606, -0.062],
+        [-0.538, -0.062],
+      ],
+      ceramic,
     ],
   ];
-  for (const [outline, material, top] of slabs) {
-    s.plate(outline, 'xy', 0.07, top, material, { bevel: 0.014 });
-    for (const [x, y] of outline) {
-      const cx = outline.reduce((sum, p) => sum + p[0], 0) / 4;
-      const cy = outline.reduce((sum, p) => sum + p[1], 0) / 4;
-      const at: Vec3 = [x + (cx - x) * 0.3, y + (cy - y) * 0.3, top];
-      s.bolts(at, at, [0, 0, 1], 1, 0.0095, mech);
+  for (const z of [-0.03, 0.11]) {
+    s.box([-0.47, 0.686, z], [0.34, 0.016, 0.022], steel, { bevel: 0.004 });
+  }
+  for (const x of [-0.34, -0.46, -0.58]) {
+    s.box([x, 0.668, 0.03], [0.026, 0.04, 0.05], mech, { bevel: 0.005 });
+    s.rod([x, 0.64, 0.066], [x, 0.688, 0.112], 0.007, steel);
+    s.rod([x, 0.64, -0.012], [x, 0.688, -0.03], 0.007, steel);
+  }
+  for (const [outline, material] of leaves) {
+    s.plate(outline, 'xz', 0.692, 0.73, material, { bevel: 0.01 });
+    const cx = outline.reduce((sum, p) => sum + p[0], 0) / outline.length;
+    const cz = outline.reduce((sum, p) => sum + p[1], 0) / outline.length;
+    const near = (share: number) =>
+      outline.map(([x, z]): Vec2 => [x + (cx - x) * share, z + (cz - z) * share]);
+    s.plate(near(0.34), 'xz', 0.729, 0.739, material, { bevel: 0.004 });
+    for (const [x, z] of near(0.2)) {
+      s.bolts([x, 0.73, z], [x, 0.73, z], [0, 1, 0], 1, 0.0062, mech);
     }
   }
-  s.hazard([-0.5, 0.318, 0.1125], [0, 1, 0], [0, 0, 1], [0.13, 0.05], 5);
-  stencilText(s, '07', [-0.1, 0.27, 0.1355], [-0.3, 0.95, 0], [0, 0, 1], 0.07, rubber);
-  // The skirt: a slab on edge, standing over the tip.
-  s.plate(
-    [
-      [-0.27, 0.0],
-      [-0.33, 0.15],
-      [-0.6, 0.17],
-      [-0.66, 0.0],
-      [-0.6, -0.06],
-      [-0.34, -0.06],
-    ],
-    'xz',
-    0.685,
-    0.735,
-    ceramic,
-    {
-      bevel: 0.014,
-      edge: steel,
-    }
-  );
-  s.plate(
-    [
-      [-0.36, 0.02],
-      [-0.385, 0.115],
-      [-0.55, 0.13],
-      [-0.59, 0.02],
-    ],
-    'xz',
-    0.735,
-    0.748,
-    paint,
-    { bevel: 0.005 }
-  );
-  s.bolts([-0.34, 0.735, 0.07], [-0.34, 0.735, -0.02], [0, 1, 0], 3, 0.008, mech);
-  s.bolts([-0.62, 0.735, 0.05], [-0.62, 0.735, -0.02], [0, 1, 0], 3, 0.008, mech);
-  s.mark([-0.47, 0.7485, 0.045], [1, 0, 0], [0, 1, 0], [0.16, 0.014], light);
+  s.vent([-0.462, 0.7395, 0.002], [1, 0, 0], [0, 1, 0], [0.062, 0.05], 6);
+  s.mark([-0.462, 0.7396, 0.082], [1, 0, 0], [0, 1, 0], [0.076, 0.012], light);
+  s.hazard([-0.462, 0.7315, -0.052], [1, 0, 0], [0, 1, 0], [0.1, 0.016], 6);
 }
 
 /** An open lattice: spars and ribs with gold film stretched between them. */
@@ -748,13 +895,13 @@ function gossamerWing(s: Solid): void {
   const mid = (t: number): Vec3 => [-0.24 - 0.21 * t, 0.23 + 0.47 * t, 0.05];
   const tail = (t: number): Vec3 => [-0.42 - 0.17 * t, 0.23 + 0.47 * t, 0.045];
   s.truss(lead(0), lead(1), 0.016, 9, 0.0052, steel);
-  s.rod(tail(0), tail(1), 0.008, ceramic, 8);
-  s.rod(mid(0), mid(1), 0.0095, ceramic, 8);
-  s.rod([0.052, 0.236, 0.047], [-0.342, 0.71, 0.047], 0.0055, light, 6);
+  s.rod(tail(0), tail(1), 0.008, ceramic);
+  s.rod(mid(0), mid(1), 0.0095, ceramic);
+  s.rod([0.052, 0.236, 0.047], [-0.342, 0.71, 0.047], 0.0055, light);
   const stations = [0.06, 0.3, 0.54, 0.78, 1];
   for (const [index, t] of stations.entries()) {
-    s.rod(lead(t), tail(t), 0.0065, index % 2 === 0 ? steel : ceramic, 7);
-    s.ring(mid(t), [0, 1, 0], 0.011, 0.004, amber, { segments: 10 });
+    s.rod(lead(t), tail(t), 0.0065, index % 2 === 0 ? steel : ceramic);
+    s.ring(mid(t), [0, 1, 0], 0.011, 0.004, amber);
     const next = stations[index + 1];
     if (next !== undefined) {
       const film = (a: Vec3, b: Vec3, c: Vec3, d: Vec3, material: HeroMaterial) => {
@@ -771,13 +918,13 @@ function gossamerWing(s: Solid): void {
       };
       film(lead(t), lead(next), mid(next), mid(t), index % 2 === 0 ? HERO.foil : paint);
       film(mid(t), mid(next), tail(next), tail(t), index % 2 === 0 ? paint : HERO.foil);
-      s.rod(mid(t), lead(next), 0.0032, steel, 5);
-      s.rod(mid(next), tail(t), 0.0032, steel, 5);
+      s.rod(mid(t), lead(next), 0.0032, steel);
+      s.rod(mid(next), tail(t), 0.0032, steel);
     }
   }
   // A tall whisker fin and a needle tip.
-  s.rod([-0.36, 0.71, 0.045], [-0.66, 0.725, 0.33], 0.0062, steel, 7);
-  s.rod([-0.58, 0.71, 0.045], [-0.66, 0.725, 0.33], 0.005, steel, 7);
+  s.rod([-0.36, 0.71, 0.045], [-0.66, 0.725, 0.33], 0.0062, steel);
+  s.rod([-0.58, 0.71, 0.045], [-0.66, 0.725, 0.33], 0.005, steel);
   s.plate(
     [
       [-0.42, 0.075],
@@ -802,7 +949,6 @@ function gossamerWing(s: Solid): void {
     ],
     ceramic,
     {
-      sides: 10,
       caps: [light, light],
     }
   );

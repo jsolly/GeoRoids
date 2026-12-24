@@ -106,6 +106,14 @@
   .key :global(.key-switch:hover:not(:disabled)) {
     border-color: rgb(252 211 77 / 65%);
   }
+  .key:has(:focus-visible) {
+    color: #fef3c7;
+  }
+  .key :global(.key-switch:focus-visible) {
+    outline: 2px solid #fcd34d;
+    outline-offset: -2px;
+    box-shadow: 0 0 16px rgb(252 211 77 / 45%);
+  }
   .key :global(.key-switch[data-state='checked']) {
     border-color: rgb(94 234 212 / 45%);
     background:
@@ -144,6 +152,11 @@
     letter-spacing: 0.04em;
     line-height: 1;
     text-transform: uppercase;
+  }
+  @media (max-height: 700px) and (min-width: 761px) {
+    .key {
+      height: 44px;
+    }
   }
   /* A phone's settings sheet: the keys share its whole width. */
   @media (max-width: 760px) {

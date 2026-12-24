@@ -38,6 +38,8 @@ export interface GameMenuView {
   readonly portraits: Readonly<Partial<Record<ShipKitId, string>>>;
   /** Pilots flying right now; null until the server answers. */
   readonly pilotsOnline: number | null;
+  /** The browser holds the title's music back until the player first touches the page. */
+  readonly soundWaits: boolean;
 }
 
 export interface GamePresentation {

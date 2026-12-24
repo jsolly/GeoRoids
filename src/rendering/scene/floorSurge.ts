@@ -5,11 +5,12 @@
  * field's slope and lights the ground and the contour ink with its color, so a swell bends the
  * light of every terrace it passes.
  *
- * - `emitWakeSurge`: every moving hull pushes a bow wave that opens behind it and lingers for
- *   the wake's life. Its height and light grow with the square of the speed, so slow and fast
- *   flight differ in one frame.
- * - `FloorCrossings`: a hull flying free plucks every contour it crosses, and a packet of light runs
- *   off along that line both ways, so plain cruising plays the terrain like strings.
+ * - `emitWakeSurge`: every moving hull pushes a bow wave that opens behind it, with a lit furrow
+ *   between its arms, and lingers for `WAKE_SECONDS`. `floorPace` scales it: slow flight leaves
+ *   the ground almost still, cruise leaves a plain wake, and a rail the strongest one.
+ * - `FloorCrossings`: a hull flying free plucks every contour and hairline it crosses. The line
+ *   flares in the pilot's color where it was crossed and the light runs off along it both ways,
+ *   so plain cruising plays the terrain like strings.
  * - `RideSurge`: a contour lock sends a front down the whole rail both ways, wide enough to
  *   lift the lines beside it; the ride then charges the rail with a glow that flows ahead of
  *   the ship; a rail that breaks under the ship flares amber and shudders, where a chosen
@@ -20,6 +21,8 @@
  * Reduced motion keeps the light that stays put and drops every swell that runs.
  */
 
+import { GAME, SHIP } from '../../../shared/constants/gameplay';
+import { contourLockSpeed } from '../../../shared/contourLock';
 import { sampleSurface } from '../../../shared/heightfield';
 import { TERRAIN } from '../../../shared/terrainConfig';
 import { getTerrainField } from '../../../shared/terrainField';
@@ -40,39 +43,61 @@ export const FLOOR_SURGE = {
    * The ground and its contours bow away from a crest: world units moved per unit of the field's
    * slope, and the most any point moves, so a line bends round a swell and springs back.
    */
-  bow: 15,
-  bowMost: 8,
+  bow: 18,
+  bowMost: 11,
   /** Light on the ground: a share that falls anywhere, and one that follows how lit the relief is. */
   ground: 0.07,
   relief: 2.1,
   /** Extra light a crest catches as a swell passes under it. */
   crest: 1.5,
   /** Ground light past `glare` rolls off within `glareRoom` more, so a flash keeps its color. */
-  glare: 0.32,
-  glareRoom: 0.26,
+  glare: 0.19,
+  glareRoom: 0.12,
   /** How far the ink turns to the swell's color, and how much brighter it burns. */
   inkTint: 0.85,
-  inkGain: 2.4,
+  inkGain: 3.4,
   inkWiden: 0.55,
 } as const;
 
+/**
+ * How hard a hull drives the floor. Free cruise across the contours is a plain, lit wake already;
+ * only the current along them, and a rail above all, takes it the rest of the way.
+ */
+const PACE = {
+  /** World units per second flown at cruise and at a rail's top speed. */
+  cruise: SHIP.MAX_VELOCITY * GAME.FPS,
+  ride: contourLockSpeed(SHIP.MAX_VELOCITY) * GAME.FPS,
+  /** The share of full strength a hull at cruise has. */
+  atCruise: 0.6,
+} as const;
+
+/** 0..1: how hard a hull at `speed` world units per second drives the floor under it. */
+export function floorPace(speed: number): number {
+  const cruise = Math.min(1, speed / PACE.cruise);
+  const beyond = Math.min(1, Math.max(0, speed - PACE.cruise) / (PACE.ride - PACE.cruise));
+  return PACE.atCruise * cruise ** 2 + (1 - PACE.atCruise) * beyond;
+}
+
+/** Seconds a wake stands in the ground behind its hull. */
+export const WAKE_SECONDS = 1.3;
+
 /** Bow wave behind a hull; lengths are hull radii unless noted. */
 const WAKE = {
-  /** Speed (world units per second) at which the wake is at full strength. */
-  fullSpeed: 250,
-  /** The most a wake of any speed carries. */
-  most: 1.15,
   /** Arms: where they leave the hull, how fast they open (world units per second), their width. */
-  armOffset: 0.9,
-  armSpread: 78,
-  armRadius: 0.75,
-  armGrowth: 40,
-  armHeight: 13,
-  armLight: 0.5,
+  armOffset: 0.62,
+  armSpread: 58,
+  armRadius: 0.36,
+  armGrowth: 13,
+  armHeight: 15,
+  armLight: 0.95,
+  /** The lit furrow between them, straight behind the engines: its width, how fast that grows, its light. */
+  washRadius: 0.55,
+  washGrowth: 20,
+  washLight: 0.6,
   /** Cross waves: one stands in the ground every this many world units flown. */
-  crossEvery: 52,
-  crossHeight: 6,
-  crossLight: 0.2,
+  crossEvery: 40,
+  crossHeight: 8,
+  crossLight: 0.26,
   /** A swell rises over this many seconds. */
   rise: 0.05,
 } as const;
@@ -86,37 +111,51 @@ export interface WakePoint {
   y: number;
   nx: number;
   ny: number;
-  /** Seconds since the hull passed, and the wake's whole life. */
+  /** Seconds since the hull passed. */
   age: number;
-  life: number;
   speed: number;
   radius: number;
 }
 
-/** Add the swell a hull left at one point of its path; `cross` when a cross wave stands there. */
+/**
+ * Add the swell a hull left at one point of its path; `cross` when a cross wave stands there.
+ * `still` (reduced motion) leaves only the lit furrow, with the ground flat under it.
+ */
 export function emitWakeSurge(
   frame: SceneFrame,
   point: Readonly<WakePoint>,
   color: Readonly<Rgb>,
-  cross: boolean
+  cross: boolean,
+  still: boolean
 ): void {
   const { x, y, nx, ny, age, radius } = point;
-  const left = 1 - age / point.life;
+  const left = 1 - age / WAKE_SECONDS;
   if (left <= 0) {
     return;
   }
-  const pace = Math.min(WAKE.most, (point.speed / WAKE.fullSpeed) ** 2);
   const rise = Math.min(1, age / WAKE.rise);
-  const strength = pace * rise * left;
+  const strength = floorPace(point.speed) * rise * left;
   if (strength < 0.01) {
+    return;
+  }
+  const washed = WAKE.washRadius * radius + WAKE.washGrowth * age;
+  pushSurge(frame, x, y, washed, 0, color, WAKE.washLight * strength * left);
+  if (still) {
     return;
   }
   const open = WAKE.armOffset * radius + WAKE.armSpread * age;
   const wide = WAKE.armRadius * radius + WAKE.armGrowth * age;
-  const light = WAKE.armLight * strength * left;
   for (let side = -1; side <= 1; side += 2) {
     const reach = side * open;
-    pushSurge(frame, x + nx * reach, y + ny * reach, wide, WAKE.armHeight * strength, color, light);
+    pushSurge(
+      frame,
+      x + nx * reach,
+      y + ny * reach,
+      wide,
+      WAKE.armHeight * strength,
+      color,
+      WAKE.armLight * strength
+    );
   }
   if (!cross) {
     return;
@@ -124,7 +163,6 @@ export function emitWakeSurge(
   const step = wide * 0.7;
   const count = Math.floor(open / step);
   for (let i = -count; i <= count; i++) {
-    // The wave bows back toward its ends, as water does behind a hull.
     const across = i * step;
     pushSurge(
       frame,
@@ -146,12 +184,12 @@ const RIDE = {
   frontStep: 24,
   frontRadius: 62,
   frontHeight: 30,
-  frontLight: 1.25,
+  frontLight: 0.72,
   /** The light it drags behind it along the rail. */
   tail: 520,
   tailStep: 60,
-  tailRadius: 190,
-  tailLight: 0.62,
+  tailRadius: 130,
+  tailLight: 0.26,
   /** Riding: seconds to full charge, how far the glow runs ahead and behind, and its width. */
   chargeSeconds: 1.8,
   glowAhead: 1100,
@@ -163,6 +201,13 @@ const RIDE = {
   /** The swell of light under each comet the rail sends ahead (`CONTOUR_LOCK_LOOK.flow`). */
   flowLight: 0.34,
   flowHeight: 9,
+  /**
+   * Letting go: the glow drains out along the rail, dark from the ship outward, over this many
+   * seconds; how far the dark has run by then, and how soft its edge is (world units).
+   */
+  drainSeconds: CONTOUR_LOCK_LOOK.releaseSeconds,
+  drainReach: 900,
+  drainEdge: CONTOUR_LOCK_LOOK.drainEdge,
   /** Break: seconds, how far the shudder runs, its light and swell. */
   breakSeconds: 0.55,
   breakReach: 420,
@@ -190,6 +235,9 @@ export class RideSurge {
   broke = false;
   engagedAt = Number.NEGATIVE_INFINITY;
   endedAt = Number.NEGATIVE_INFINITY;
+  /** How far the ride had charged, and at what pace, as it ended. */
+  private lastCharge = 0;
+  private lastPace = 0;
   /** When this ride began: hopping between lines keeps it going. */
   private ridingSince = Number.NEGATIVE_INFINITY;
   private readonly step: RideStep = { landed: false, released: false, broke: false };
@@ -211,6 +259,7 @@ export class RideSurge {
       this.locked = true;
       this.level = level;
     } else if (this.locked) {
+      this.lastCharge = this.charge(time);
       this.locked = false;
       this.broke = broken;
       this.endedAt = time;
@@ -218,10 +267,10 @@ export class RideSurge {
     return step;
   }
 
-  /** 0..1: how far the ride has charged. */
+  /** 0..1: how far the ride has charged; one let go keeps its charge while it drains. */
   charge(time: number): number {
     if (!this.locked) {
-      return 0;
+      return this.drained(time) < 1 ? this.lastCharge : 0;
     }
     const ridden = Math.min(1, Math.max(0, (time - this.ridingSince) / RIDE.chargeSeconds));
     return ridden * (2 - ridden);
@@ -232,8 +281,20 @@ export class RideSurge {
     return (
       this.locked ||
       time - this.engagedAt < RIDE.frontSeconds ||
-      (this.broke && time - this.endedAt < RIDE.breakSeconds)
+      time - this.endedAt < (this.broke ? RIDE.breakSeconds : RIDE.drainSeconds)
     );
+  }
+
+  /** 0..1: how far a rail let go has drained (1 when none is draining). */
+  drained(time: number): number {
+    const age = (time - this.endedAt) / RIDE.drainSeconds;
+    return this.locked || this.broke || age < 0 ? 1 : Math.min(1, age);
+  }
+
+  /** How far from the ship (world units) the dark behind a draining light has run (0: none). */
+  dark(time: number): number {
+    const drained = this.drained(time);
+    return drained < 1 ? RIDE.drainReach * drained ** 1.3 : 0;
   }
 
   /**
@@ -254,8 +315,13 @@ export class RideSurge {
       const reach = RIDE.frontReach * (1 - (1 - front) ** 2);
       this.front(frame, rail, reach, 1 - front, color);
     }
-    if (this.locked) {
-      this.glow(frame, rail, way, pace, color, still);
+    const drained = this.drained(time);
+    if (this.locked || drained < 1) {
+      // A rail let go keeps the pace it was ridden at; reduced motion fades it where it lies.
+      this.lastPace = this.locked ? pace : this.lastPace;
+      const charge = this.charge(time) * (0.35 + 0.65 * this.lastPace);
+      const dark = still ? 0 : this.dark(time);
+      this.glow(frame, rail, way, charge, color, still, dark, this.locked ? 1 : 1 - drained);
     } else if (this.broke && !still) {
       const age = (time - this.endedAt) / RIDE.breakSeconds;
       if (age >= 0 && age < 1) {
@@ -301,18 +367,22 @@ export class RideSurge {
     }
   }
 
-  /** The charged rail: a band of light round it, with pulses flowing ahead of the ship. */
+  /**
+   * The charged rail: a band of light round it, with pulses flowing ahead of the ship. Within
+   * `dark` of the ship it has gone out, and `left` of it remains beyond.
+   */
   private glow(
     frame: SceneFrame,
     rail: LockedRail,
     way: number,
-    pace: number,
+    charge: number,
     color: Readonly<Rgb>,
-    still: boolean
+    still: boolean,
+    dark: number,
+    left: number
   ): void {
     const { point } = this;
     const { speed, spacing } = CONTOUR_LOCK_LOOK.flow;
-    const charge = this.charge(frame.time) * (0.35 + 0.65 * pace);
     const ahead = 260 + (RIDE.glowAhead - 260) * charge;
     const radius = RIDE.glowRadius + RIDE.glowGrowth * charge;
     // Distances run from a fixed point of the rail, so the pulses pass the ship evenly.
@@ -323,7 +393,9 @@ export class RideSurge {
       }
       const phase = (s - frame.time * speed) / spacing;
       const flow = still ? 0 : (0.5 + 0.5 * Math.cos(phase * Math.PI * 2)) ** 3;
-      const soft = Math.sqrt(fall);
+      const gate =
+        dark > 0 ? Math.min(1, Math.max(0, (Math.abs(s) - dark) / RIDE.drainEdge + 1)) : 1;
+      const soft = Math.sqrt(fall) * left * gate;
       const light = (RIDE.glowLight * (0.4 + 0.6 * charge) + RIDE.flowLight * flow * charge) * soft;
       pushSurge(
         frame,
@@ -362,26 +434,32 @@ export class RideSurge {
 
 const PLUCK = {
   /** Seconds the light runs, how far (world units), and the length of the tail it drags. */
-  seconds: 0.8,
-  reach: 700,
-  tail: 230,
+  seconds: 0.6,
+  reach: 460,
+  tail: 170,
   step: 11,
   /** A narrow swell, so it is the line that lights rather than the ground round it. */
-  radius: 24,
-  height: 9,
-  light: 1.5,
+  radius: 17,
+  height: 8,
+  light: 0.95,
   /** The head runs this far toward white. */
-  hot: 0.6,
-  /** Speed (world units per second) of a full pluck. */
-  fullSpeed: 180,
+  hot: 0.3,
+  /** The whole stretch the light has run stays lit behind it at this share, dying from its ends in. */
+  flare: 0.62,
+  /** The hairlines halfway between two contours ring at this share. */
+  half: 0.55,
   /** Lines crossed closer together than this many seconds each ring softer, down to `softest`. */
   apart: 0.3,
-  softest: 0.4,
+  softest: 0.55,
+  /** A crossing at cruise rings at this share of a full one, a slow drift at less. */
+  atCruise: 0.85,
   /** The same line is not plucked again this soon: a hull may weave along it. */
   again: 0.5,
+  /** Reduced motion lights this much of the line about the crossing, and nothing runs. */
+  stillReach: 110,
 } as const;
 /** The most lines ringing at once; past it the oldest gives way. */
-const PLUCK_LIMIT = 16;
+const PLUCK_LIMIT = 20;
 
 interface Pluck {
   level: number;
@@ -393,7 +471,7 @@ interface Pluck {
 }
 
 interface Crosser {
-  /** The terrace the hull was over: the whole contour levels at or under it. */
+  /** The terrace the hull was over: the contours and hairlines at or under it, in half levels. */
   terrace: number;
   lastLevel: number;
   lastAt: number;
@@ -416,7 +494,7 @@ export class FloorCrossings {
    */
   note(id: string, time: number, { x, y }: Position, speed: number, color: Readonly<Rgb>): void {
     const { height } = sampleSurface(getTerrainField(), x, y, this.surface);
-    const terrace = Math.floor(height / TERRAIN.CONTOUR_INTERVAL);
+    const terrace = Math.floor((height / TERRAIN.CONTOUR_INTERVAL) * 2);
     let crosser = this.crossers.get(id);
     if (!crosser || crosser.seen < this.generation - 1) {
       crosser = { terrace, lastLevel: Number.NaN, lastAt: Number.NEGATIVE_INFINITY, seen: 0 };
@@ -426,8 +504,11 @@ export class FloorCrossings {
     if (terrace === crosser.terrace) {
       return;
     }
-    const level = Math.max(terrace, crosser.terrace);
-    const near = Math.abs(terrace - crosser.terrace) <= 2;
+    const near = Math.abs(terrace - crosser.terrace) <= 4;
+    // A step over both kinds of line at once rings the contour.
+    const crossed = Math.max(terrace, crosser.terrace);
+    const whole = crossed % 2 === 0 || Math.abs(terrace - crosser.terrace) > 1;
+    const level = whole ? Math.floor(crossed / 2) : crossed / 2;
     crosser.terrace = terrace;
     const since = time - crosser.lastAt;
     if (!near || (level === crosser.lastLevel && since < PLUCK.again)) {
@@ -435,8 +516,10 @@ export class FloorCrossings {
     }
     crosser.lastLevel = level;
     crosser.lastAt = time;
+    const pace = floorPace(speed);
     const strength =
-      Math.min(1, speed / PLUCK.fullSpeed) *
+      Math.min(1, (pace / PACE.atCruise) * PLUCK.atCruise + Math.max(0, pace - PACE.atCruise)) *
+      (whole ? 1 : PLUCK.half) *
       Math.min(1, Math.max(PLUCK.softest, since / PLUCK.apart));
     if (this.live.length >= PLUCK_LIMIT) {
       this.live.shift();
@@ -451,10 +534,6 @@ export class FloorCrossings {
         this.crossers.delete(id);
       }
     }
-    if (still) {
-      this.live.length = 0;
-      return;
-    }
     let kept = 0;
     for (const pluck of this.live) {
       const age = (frame.time - pluck.from) / PLUCK.seconds;
@@ -463,38 +542,42 @@ export class FloorCrossings {
       }
       this.live[kept++] = pluck;
       if (this.rail.locate(frame.contours, pluck.level, pluck.x, pluck.y)) {
-        this.run(frame, pluck, age);
+        this.run(frame, pluck, age, still);
       }
     }
     this.live.length = kept;
   }
 
-  /** Two packets of light, one each way along the line, each a hot head dragging a tail. */
-  private run(frame: SceneFrame, pluck: Pluck, age: number): void {
+  /**
+   * Two packets of light, one each way along the line, each a hot head dragging a tail, and the
+   * stretch between them glowing in the pilot's color until it dies.
+   */
+  private run(frame: SceneFrame, pluck: Pluck, age: number, still: boolean): void {
     const { point, hot } = this;
-    const reach = PLUCK.reach * (1 - (1 - age) ** 1.5);
-    const left = (1 - age) ** 1.3 * pluck.strength;
+    const reach = still ? PLUCK.stillReach : PLUCK.reach * (1 - (1 - age) ** 1.5);
+    const left = (1 - age) ** 1.2 * pluck.strength;
     for (let c = 0; c < 3; c++) {
       const own = pluck.color[c] as number;
       hot[c] = own + (1 - own) * PLUCK.hot;
     }
     for (let way = -1; way <= 1; way += 2) {
-      // From the end of the tail out to the head, the way a rail is quickest to walk.
-      const steps = Math.floor(Math.min(reach, PLUCK.tail - PLUCK.step) / PLUCK.step);
-      for (let n = steps; n >= 0; n--) {
+      // Out from the crossing to the head, the way a rail is quickest to walk.
+      for (let n = Math.floor(reach / PLUCK.step); n >= 0; n--) {
         const back = n * PLUCK.step;
-        if (!this.rail.pointAt(way * (reach - back), point)) {
+        const tail = Math.max(0, 1 - back / PLUCK.tail);
+        const head = still ? 0 : tail ** 1.6;
+        const flare = PLUCK.flare * (still ? back / reach : 1 - (reach - back) / (reach + 260));
+        const fall = Math.max(head, flare) * left;
+        if (fall < 0.02 || !this.rail.pointAt(way * (reach - back), point)) {
           continue;
         }
-        const fall = (1 - back / PLUCK.tail) ** 1.6 * left;
-        const color = back < PLUCK.step * 2 ? hot : pluck.color;
         pushSurge(
           frame,
           point.x,
           point.y,
           PLUCK.radius,
-          PLUCK.height * fall,
-          color,
+          still ? 0 : PLUCK.height * fall,
+          !still && back < PLUCK.step * 2 ? hot : pluck.color,
           PLUCK.light * fall
         );
       }

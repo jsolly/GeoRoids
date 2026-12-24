@@ -131,7 +131,7 @@ uniform float u_pixel;
 uniform float u_widthScale;
 uniform float u_glowAlpha;
 uniform vec4 u_focus;      // along, loop, way, strength
-uniform vec2 u_reach;      // ahead, behind
+uniform vec4 u_reach;      // ahead, behind, how far it is dark from the ship, light kept there
 uniform vec4 u_pulse;      // engage pulse reach, strength; the ride's comets: how far run, strength
 uniform vec3 u_focusColor;
 uniform float u_floorLit;  // 1: contour ink, lit by the floor lights
@@ -670,6 +670,7 @@ uniform sampler2D u_floorControls;
 uniform vec4 u_floorMap; // relief origin x, y, samples per world unit, 1 / samples per side (0: no floor)
 uniform vec3 u_void;
 uniform vec2 u_dustScale; // world units per device pixel, world units per CSS pixel
+uniform vec2 u_sheenDrift; // where the light over the flats has slid to, in turns of its tiles
 uniform vec2 u_dustStreak; // the dust's speed streak, half-length vector in world units
 out vec4 outColor;
 ${SHADING_GLSL}
@@ -691,7 +692,7 @@ void main() {
       vec2 ground = world - surgeBow(v_uv);
       vec4 relief = sampleRelief(u_floor, u_floorControls, ground, u_floorMap);
       n = surgeNormal(v_uv, reliefSampleNormal(relief));
-      floorColor = shadeRelief(relief, ground, u_dustScale.x, u_dustScale.y, n);
+      floorColor = shadeRelief(relief, ground, u_dustScale.x, u_dustScale.y, n) * floorSheen(relief, ground, u_sheenDrift);
       floorColor += surgeGround(swell, floorColor, relief.w);
     }
     floorColor += starDust(world, u_world.xy, u_dustStreak, u_dustScale.x, u_dustScale.y);

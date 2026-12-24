@@ -120,6 +120,8 @@ export class SceneFrame {
   floor: FloorRelief | null = null;
   /** Half-length vector (world units) of the star dust's speed streak (`dustStreak`). */
   readonly dustStreak: [number, number] = [0, 0];
+  /** How far the light over the flats has drifted (`sheenDrift`), in turns of its two tiles. */
+  readonly sheenDrift: [number, number] = [0, 0];
   /** Floor lights (`FLOOR_LIGHT_ROW` floats each): ships, rocks and hearths lighting the ground. */
   readonly floorLights = new Float32Array(FLOOR_LIGHT.capacity * FLOOR_LIGHT_ROW);
   floorLightCount = 0;
@@ -136,6 +138,8 @@ export class SceneFrame {
     strength: 0,
     ahead: 1,
     behind: 1,
+    dark: 0,
+    darkShare: 0,
     color: [0, 0, 0],
     pulseReach: 0,
     pulseStrength: 0,

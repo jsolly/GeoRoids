@@ -12,8 +12,8 @@
     "--mode",
     "dev"
   ],
-  "command": "'node' 'hull.mjs' '4470' '/tmp/claude-0/s/855914813762/scratchpad/checks-review/hull-lead'",
-  "askedAt": 1798154842273,
+  "command": "'node' 'hull.mjs' '4470' '/tmp/claude-0/s/855914813762/scratchpad/checks-review/hull-53'",
+  "askedAt": 1798154842317,
   "scratch": {
     "cwd": "/tmp/claude-0/s/855914813762/scratchpad/checks-review/h",
     "folders": [
@@ -21,7 +21,7 @@
     ],
     "links": [
       [
-        "/home/user/wt-speed-terrain",
+        "/tmp/claude-0/s/855914813762/scratchpad/checks-review/t4",
         "."
       ],
       [
@@ -29,10 +29,10 @@
         ".gauntlet/aaa-2-5d/harness"
       ],
       [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        "/tmp/claude-0/s/855914813762/scratchpad/checks-review/t4/.gauntlet/aaa-2-5d/harness",
         ".gauntlet/aaa-2-5d/harness"
       ]
     ]
   },
-  "target": "26d52f1ad95dc61d49e03fafbadfd499932738e8"
+  "target": "53faff2f27e87ccd13d5c94591c3370e37593743"
 }

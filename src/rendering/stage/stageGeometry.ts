@@ -1,108 +1,113 @@
 /**
- * The menu stage's drifting rocks: the very solids play cuts, so they tumble
- * under the stage's perspective camera and still read as the rocks you mine,
- * with play's seams burning along the borders where their faces meet. The ships,
- * their pads and the foundry are hero models (`../hangar/hero/`).
+ * The menu stage's drifting rocks: play's cut forms raised as solids, so
+ * they can tumble under the stage's perspective camera and still read as the
+ * rocks you mine. The ships, their pads and the foundry are hero models
+ * (`../hangar/hero/`).
  *
- * Vertex layout (11 floats): x, y, z, nx, ny, nz, facet tone, how far the
- * border it runs along is (0 on it), how strongly that border burns, how
- * faintly it shows otherwise, and the rock's own reach at this corner.
+ * Vertex layout (8 floats): x, y, z, nx, ny, nz, material + jitter, edge.
  */
 
-import { cutRock, ROCK_MATRIX_TAG } from '../scene/rockBodies';
-import { rockSeam } from '../scene/rockLight';
+import { MESH_MATERIAL } from '../scene/meshGeometry';
+import { rockFaces, rockForms } from '../scene/rockForms';
+import { facetJitter } from '../scene/shading';
 
-export const STAGE_FLOATS_PER_VERTEX = 11;
+export const STAGE_FLOATS_PER_VERTEX = 8;
 
-type Point = readonly [number, number, number];
+type Vec3 = readonly [number, number, number];
 
-/** One flat face, as the Canvas 2D twin paints it. */
-interface StageFace {
-  readonly normal: Point;
+interface StageTriangle {
+  readonly a: Vec3;
+  readonly b: Vec3;
+  readonly c: Vec3;
+  readonly normal: Vec3;
   readonly tone: number;
-  readonly corners: readonly Point[];
-  readonly middle: Point;
-  /** The borders on it that burn: both ends, and how bright. */
-  readonly seams: readonly { readonly a: Point; readonly b: Point; readonly burn: number }[];
+  readonly edges: Vec3;
 }
 
 export interface StageMesh {
   readonly vertices: Float32Array;
   readonly count: number;
-  readonly faces: readonly StageFace[];
 }
 
-/** The dark core a rock's blocks stand in takes the darkest tone, and none of its borders burn. */
-const CORE_TONE = 0;
-/** A border lies on the face across it to within this, in rock radii. */
-const ON_FACE = 1e-6;
+class StageMeshBuilder {
+  private readonly triangles: StageTriangle[] = [];
+  private facets = 0;
 
-const dot = (a: Point, b: Point): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  constructor(private readonly seed: number) {}
 
-function cornersOf(points: readonly number[]): Point[] {
-  return Array.from(
-    { length: points.length / 3 },
-    (_, k): Point => [
-      points[k * 3] as number,
-      points[k * 3 + 1] as number,
-      points[k * 3 + 2] as number,
-    ]
-  );
-}
+  /**
+   * One flat facet. `up` orients it: +1 faces it toward +z (the default for
+   * tops), -1 toward -z (undersides), 0 keeps the winding's own normal.
+   */
+  facet(a: Vec3, b: Vec3, c: Vec3, material: number, edges: Vec3, up: 1 | 0 | -1 = 1): void {
+    const ux = b[0] - a[0];
+    const uy = b[1] - a[1];
+    const uz = b[2] - a[2];
+    const vx = c[0] - a[0];
+    const vy = c[1] - a[1];
+    const vz = c[2] - a[2];
+    let nx = uy * vz - uz * vy;
+    let ny = uz * vx - ux * vz;
+    let nz = ux * vy - uy * vx;
+    const length = Math.hypot(nx, ny, nz);
+    if (length < 1e-12) {
+      return;
+    }
+    if ((up === 1 && nz < 0) || (up === -1 && nz > 0)) {
+      nx = -nx;
+      ny = -ny;
+      nz = -nz;
+    }
+    this.triangles.push({
+      a,
+      b,
+      c,
+      normal: [nx / length, ny / length, nz / length],
+      tone: material + Math.min(0.999, facetJitter(this.seed, this.facets)),
+      edges,
+    });
+    this.facets += 1;
+  }
 
-/** How far `from` lies from the line through `p` and `q`. */
-function wayTo(from: Point, p: Point, q: Point): number {
-  const [ux, uy, uz] = [q[0] - p[0], q[1] - p[1], q[2] - p[2]];
-  const [vx, vy, vz] = [from[0] - p[0], from[1] - p[1], from[2] - p[2]];
-  const area = Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx);
-  return area / (Math.hypot(ux, uy, uz) || 1);
-}
-
-/** A drifting stage rock: the solid play cuts for `mineral` (`cutRock`), radius 1. */
-export function stageRockMesh(seed: number, mineral: number): StageMesh {
-  const faces: StageFace[] = [];
-  const data: number[] = [];
-  const seam = { burn: 0, hair: 0 };
-  for (const part of cutRock(seed, mineral).parts) {
-    for (const face of part) {
-      const { n, tag } = face;
-      const core = tag >= ROCK_MATRIX_TAG;
-      const tone = core ? CORE_TONE : Math.min(0.999, tag);
-      const corners = cornersOf(face.points);
-      const middle = [0, 1, 2].map(
-        (c) => corners.reduce((sum, at) => sum + (at[c] as number), 0) / corners.length
-      ) as unknown as Point;
-      const seams: { a: Point; b: Point; burn: number }[] = [];
-      for (const [k, a] of corners.entries()) {
-        const b = corners[(k + 1) % corners.length] as Point;
-        const across = part.find(
-          (other) =>
-            other !== face &&
-            Math.abs(dot(other.n, a) - other.d) < ON_FACE &&
-            Math.abs(dot(other.n, b) - other.d) < ON_FACE
-        );
-        seam.burn = 0;
-        seam.hair = 0;
-        if (across && !core) {
-          rockSeam(mineral, tag, across.tag, false, 0, seam);
-        }
-        if (seam.burn > 0) {
-          seams.push({ a, b, burn: seam.burn });
-        }
-        for (const [at, away] of [
-          [middle, wayTo(middle, a, b)],
-          [a, 0],
-          [b, 0],
-        ] as const) {
-          data.push(...at, ...n, tone, away, seam.burn, seam.hair, Math.hypot(...at));
-        }
+  build(): StageMesh {
+    const vertices = new Float32Array(this.triangles.length * 3 * STAGE_FLOATS_PER_VERTEX);
+    let at = 0;
+    for (const { a, b, c, normal, tone, edges } of this.triangles) {
+      for (const [index, corner] of [a, b, c].entries()) {
+        vertices.set([...corner, ...normal, tone, edges[index] as number], at);
+        at += STAGE_FLOATS_PER_VERTEX;
       }
-      faces.push({ normal: n, tone, corners, middle, seams });
+    }
+    return { vertices, count: this.triangles.length * 3 };
+  }
+}
+
+/** A corner this close to the floor lies on the outline, where the rim light sits. */
+const ROCK_RIM_HEIGHT = 0.02;
+
+/**
+ * A drifting stage rock: the very rock play cuts for `mineral` (`rockForms`),
+ * its faces on top and their mirror below, so it can tumble in 3D and still
+ * read as the rocks you mine. Radius 1.
+ */
+export function stageRockMesh(seed: number, mineral: number): StageMesh {
+  const builder = new StageMeshBuilder(seed);
+  for (const face of rockFaces(rockForms.form(rockForms.rock(seed, mineral, 0, 0)))) {
+    const corners: Vec3[] = [];
+    for (let k = 0; k < face.points.length; k += 2) {
+      const x = face.points[k] as number;
+      const y = face.points[k + 1] as number;
+      corners.push([x, y, Math.max(0, face.gx * x + face.gy * y + face.c)]);
+    }
+    const first = corners[0] as Vec3;
+    for (let k = 1; k + 1 < corners.length; k++) {
+      const triangle = [first, corners[k] as Vec3, corners[k + 1] as Vec3] as const;
+      const edges = triangle.map((at) => (at[2] < ROCK_RIM_HEIGHT ? 1 : 0)) as unknown as Vec3;
+      for (const side of [1, -1] as const) {
+        const [a, b, c] = triangle.map((at): Vec3 => [at[0], at[1], at[2] * side]);
+        builder.facet(a as Vec3, b as Vec3, c as Vec3, MESH_MATERIAL.body, edges, side);
+      }
     }
   }
-  return {
-    vertices: Float32Array.from(data),
-    count: data.length / STAGE_FLOATS_PER_VERTEX,
-    faces,
-  };
+  return builder.build();
 }

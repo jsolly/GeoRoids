@@ -34,14 +34,13 @@
   {#each options as option (option.kind)}
     {#if option.kind !== 'haptics' || preferences.hapticsAvailable}
       {@const held = option.kind === 'motion' && !preferences.motionAvailable}
-      {@const on = preferences[option.kind] && !held}
-      <div class="key" class:on class:disabled={disabled || held}>
+      <div class="key" class:on={preferences[option.kind]} class:disabled={disabled || held}>
         <Switch
           id={`preference-${option.kind}`}
           aria-label={option.label}
           aria-describedby={held ? 'motion-held' : undefined}
           title={held ? HELD_NOTE : undefined}
-          checked={on}
+          checked={preferences[option.kind]}
           disabled={disabled || held}
           class="key-switch"
           onCheckedChange={(enabled) => {
@@ -61,7 +60,7 @@
 <style>
   .preferences {
     display: flex;
-    gap: 6px;
+    gap: 4px;
     min-width: 0;
     margin: 0;
     padding: 0;
@@ -73,8 +72,8 @@
     justify-items: center;
     align-content: center;
     gap: 3px;
-    width: 70px;
-    height: 52px;
+    width: 62px;
+    height: 48px;
     color: #94a3b8;
     transition: color 140ms ease;
   }
@@ -91,7 +90,7 @@
     inset: 0;
     width: 100%;
     height: 100%;
-    border: 1px solid rgb(148 163 184 / 30%);
+    border: 1px solid rgb(148 163 184 / 18%);
     border-radius: 3px;
     background: rgb(4 10 20 / 82%);
     cursor: pointer;
@@ -139,25 +138,11 @@
   }
   .key-label {
     font-family: 'Chakra Petch', var(--font-sans);
-    font-size: 0.8rem;
+    font-size: 0.72rem;
     font-weight: 600;
     letter-spacing: 0.04em;
     line-height: 1;
     text-transform: uppercase;
-  }
-  /* A phone's settings sheet: the keys share its whole width. */
-  @media (max-width: 760px) {
-    .preferences {
-      display: grid;
-      grid-auto-columns: minmax(0, 1fr);
-      grid-auto-flow: column;
-      gap: 8px;
-    }
-    .key {
-      width: auto;
-      height: 62px;
-      gap: 6px;
-    }
   }
   @media (prefers-reduced-motion: reduce) {
     .key,

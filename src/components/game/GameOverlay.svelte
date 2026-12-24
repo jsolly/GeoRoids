@@ -121,7 +121,7 @@
   }
   :global(.game-overlay) {
     z-index: 1600;
-    font-family: var(--font-display);
+    font-family: var(--font-sans);
     display: grid;
     right: auto;
     bottom: auto;

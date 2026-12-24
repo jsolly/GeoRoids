@@ -63,7 +63,6 @@ invariant gl_Position;
 layout(location = 0) in vec3 a_position;
 layout(location = 1) in vec3 a_normal;
 layout(location = 2) in vec2 a_info; // material and tone, distance to the nearest hard edge
-layout(location = 3) in vec2 a_bake; // open sky over the point, light its own lamps spill there
 uniform mat4 u_viewProjection;
 uniform mat4 u_model;
 uniform vec2 u_shake;
@@ -71,7 +70,6 @@ uniform float u_reflect;
 centroid out vec3 v_normal;
 centroid out float v_tone;
 centroid out float v_edge;
-centroid out vec2 v_bake;
 centroid out vec3 v_position;
 centroid out vec3 v_world;
 void main() {
@@ -84,7 +82,6 @@ void main() {
   v_normal = a_normal;
   v_tone = a_info.x;
   v_edge = a_info.y;
-  v_bake = a_bake;
   v_position = a_position;
   v_world = world.xyz;
 }`;
@@ -107,9 +104,12 @@ uniform vec3 u_deck;
 uniform vec4 u_mood; // key, fill, rim, mirrored surroundings
 uniform vec4 u_under; // rgb, warm lamps
 uniform vec4 u_warm; // unit direction to the warm light, how hard it catches edges
+uniform vec3 u_keyColor;
+uniform vec3 u_rimFrom; // unit direction to the rim light
 uniform vec4 u_lampAt; // hero space, reach
 uniform vec3 u_lampColor;
 uniform float u_contact;
+uniform float u_lampShadow; // 1 when the shadow map was cast from the lamp, not the key
 uniform vec4 u_haze; // rgb, share
 uniform vec4 u_groundGrid; // what stands on this deck: its grid, in u_whole
 uniform mat4 u_ground; // hero space to that model's own
@@ -125,7 +125,6 @@ uniform float u_shadowed;
 centroid in vec3 v_normal;
 centroid in float v_tone;
 centroid in float v_edge;
-centroid in vec2 v_bake;
 centroid in vec3 v_position;
 centroid in vec3 v_world;
 out vec4 outColor;
@@ -185,9 +184,10 @@ void main() {
   vec3 ny = dFdy(n);
   float curve = min(1.5, 0.7 * sqrt(dot(nx, nx) + dot(ny, ny)));
   vec3 turned = turn * n;
-  float side = dot(turned, view) < 0.0 ? -1.0 : 1.0;
-  n *= side;
-  turned *= side;
+  turned *= gl_FrontFacing == (u_reflect < 0.5) ? 1.0 : -1.0;
+  // A rounded face still shows its own light where its shared normal leans past the horizon.
+  turned = normalize(turned - view * min(0.0, dot(turned, view)));
+  n = transpose(turn) * turned;
   int material = int(v_tone + 0.001);
   float open = 1.0;
   if (u_aloneGrid.w > 0.0) {
@@ -208,11 +208,12 @@ void main() {
     float d = length(v_position - u_seam) / ${f(HERO_LIGHT.flashReach)};
     flash = u_flash * exp(-d * d);
   }
+  float shaded = u_shadowed > 0.5 ? keyLight(v_position, n) : 1.0;
   vec3 lit = shadeHero(material, v_tone - float(material), v_edge, v_position, n,
       inward, turn, u_toShade, world, normalize(transpose(mat3(u_model)) * view), view, u_perPixel / gl_FragCoord.w, curve,
-      u_shadowed > 0.5 ? keyLight(v_position, n) : 1.0, open, u_identity,
-      u_glow * (1.0 + 0.4 * min(u_highlight, 1.0)), u_highlight, flash, u_deck, u_mood, u_under, u_warm, u_contact,
-      u_lampAt, u_lampColor, v_bake);
+      mix(shaded, 1.0, u_lampShadow), open, u_identity,
+      u_glow * (1.0 + 0.4 * u_highlight), u_highlight, flash, u_deck, u_mood, u_under, u_warm, u_keyColor, u_rimFrom, u_contact,
+      u_lampAt, vec4(u_lampColor, mix(1.0, shaded, u_lampShadow)));
   vec3 color = vec3(tonemapShoulder(lit.r), tonemapShoulder(lit.g), tonemapShoulder(lit.b));
   if (u_fog > 0.5) {
     color = bayFog(color, v_world.xy);
@@ -282,6 +283,8 @@ export interface HeroShow {
   readonly alpha: number;
   /** What stands on this body: it lays its contact shadow on every face turned up to it. */
   readonly standing?: StandingModel;
+  /** Whose shadow `castShadow` last drew: the key's unless the lamp outshines it. */
+  readonly shadow?: 'key' | 'lamp';
   /** Lit as if nothing stood in the key's way: bodies too far off to show a shadow. */
   readonly unshadowed?: boolean;
   /** The set round a turntable: no cast shadow, fading into the dark. */
@@ -321,9 +324,12 @@ export class HeroPass {
       'u_mood',
       'u_under',
       'u_warm',
+      'u_keyColor',
+      'u_rimFrom',
       'u_contact',
       'u_lampAt',
       'u_lampColor',
+      'u_lampShadow',
       'u_haze',
       'u_groundGrid',
       'u_ground',
@@ -385,7 +391,6 @@ export class HeroPass {
       [0, 3, 0],
       [1, 3, 3],
       [2, 2, 6],
-      [3, 2, 8],
     ] as const) {
       gl.enableVertexAttribArray(location);
       gl.vertexAttribPointer(location, size, gl.FLOAT, false, HERO_FLOATS * 4, offset * 4);
@@ -449,7 +454,7 @@ export class HeroPass {
     this.gl.drawArrays(this.gl.TRIANGLES, 0, mesh.count);
   }
 
-  /** The key light's depth over `body`. Leaves the shadow map's framebuffer and viewport bound. */
+  /** The depth of `body` seen from the light in `key`. Leaves the shadow map's framebuffer and viewport bound. */
   castShadow(key: KeyView, body: HeroBody): void {
     const gl = this.gl;
     const { toward, right, up, centre, reach } = key;
@@ -522,10 +527,13 @@ export class HeroPass {
     gl.uniform4f(at.u_mood, mood.key, mood.fill, mood.rim, mood.mirror);
     gl.uniform4f(at.u_under, ...mood.under, mood.warm);
     gl.uniform4f(at.u_warm, ...mood.warmFrom, mood.warmRim);
+    gl.uniform3f(at.u_keyColor, ...mood.keyColor);
+    gl.uniform3f(at.u_rimFrom, ...mood.rimFrom);
     gl.uniform1f(at.u_contact, mood.contact);
     const lamp = show.lamp ?? LAMP_OUT;
     gl.uniform4f(at.u_lampAt, ...lamp.at, lamp.reach);
     gl.uniform3f(at.u_lampColor, ...lamp.color);
+    gl.uniform1f(at.u_lampShadow, show.shadow === 'lamp' ? 1 : 0);
     gl.uniform4f(at.u_haze, ...mood.haze, mood.hazeShare);
     gl.uniform1f(at.u_alpha, show.alpha);
     gl.uniform1f(at.u_glow, show.glow);

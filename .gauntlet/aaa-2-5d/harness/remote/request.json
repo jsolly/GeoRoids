@@ -1,21 +1,17 @@
 {
-  "kind": "run",
+  "kind": "capture",
   "jobs": [
     {
-      "id": "command-hangar",
-      "case": "hangar",
-      "runner": "ubuntu-24.04",
-      "minutes": 40
-    },
-    {
-      "id": "command-joining",
-      "case": "joining",
-      "runner": "ubuntu-24.04",
-      "minutes": 40
+      "id": "phone-title-screen",
+      "profile": "phone",
+      "scenario": "title-screen",
+      "runner": "macos-15",
+      "minutes": 15
     }
   ],
-  "collect": "results",
-  "command": "mkdir -p results; export TEST_SUITE=e2e; npm run build && npx vitest run --config config/testing/vitest.ts --reporter=default tests/game/$REMOTE_CASE.test.ts",
-  "askedAt": 1798102745920,
-  "target": "6cdf12633e8c05a9f8e7c6ad29dbfffe854509e0 with uncommitted edits"
+  "stackArgs": [],
+  "captureArgs": [],
+  "drawCrew": false,
+  "askedAt": 1798102811336,
+  "target": "7dc1c0eb9e159c450d0265dd69ef85f1a6f4cdb2"
 }

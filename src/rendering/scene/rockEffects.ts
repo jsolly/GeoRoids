@@ -47,6 +47,8 @@ import { hexToRgb, type Rgb } from './shading';
 export const SPARK = hexToRgb('#FDE68A');
 export const SMOKE = hexToRgb('#3B3F4F');
 const WHITE_HOT: Rgb = [1.7, 1.65, 1.55];
+/** Torn metal burns deep orange, so its pale gold shards stand out of the fire. */
+const METAL_FIRE: Rgb = [1, 0.42, 0.08];
 const VAPOUR: Rgb = [0.62, 0.72, 0.8];
 
 /**
@@ -265,6 +267,11 @@ function dustOf(
   const channel = (c: 0 | 1 | 2): number =>
     SMOKE[c] * (1 - share) + (identity[c] * 0.6 + veinColor[c] * 0.4) * share;
   return [channel(0), channel(1), channel(2)];
+}
+
+/** The color a broken rock's fire burns in. */
+function fireOf(mineral: RockMineralId): Rgb {
+  return mineral === ROCK_MINERAL.metal ? METAL_FIRE : lifted(rockSurface(mineral).veinColor, 0.12);
 }
 
 export class RockEffects {
@@ -990,7 +997,7 @@ export class RockEffects {
     // Billows of the mineral's own fire well up between the shards and are gone
     // while they still fly; there are gaps between them, never one disk.
     const billows = Math.round(look.billows * Math.min(20, 9 + r / 9));
-    const fire = scaled(rockSurface(rock.mineral).veinColor, 1.35);
+    const fire = scaled(fireOf(rock.mineral), 1.35);
     const swirl = this.random() * Math.PI * 2;
     for (let i = 0; i < billows; i++) {
       const angle = swirl + (i + 0.6 * this.random()) * 2.4;
@@ -1088,9 +1095,8 @@ export class RockEffects {
    * down through the mineral's color and roll away as dark smoke, thickest over the middle.
    */
   private fire(frame: SceneFrame, rock: ShatteredRock, r: number): void {
-    const surface = rockSurface(rock.mineral);
     const cold = rock.mineral === ROCK_MINERAL.ice || rock.mineral === ROCK_MINERAL.crystal;
-    const burning = lifted(surface.veinColor, 0.12);
+    const burning = fireOf(rock.mineral);
     const turn = this.random() * Math.PI * 2;
     const count = Math.round(Math.min(16, 8 + r / 10) * (cold ? 0.7 : 1));
     for (let i = 0; i < count; i++) {

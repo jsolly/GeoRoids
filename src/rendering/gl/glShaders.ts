@@ -647,7 +647,7 @@ void main() {
     // It burns in the billow's own color, deepened, white-hot only where it is thickest, and
     // leaves its hollows dark: a structured fire, which goes out from the hollows inward.
     float thick = smoothstep(0.3 + 0.35 * (1.0 - glow), 0.9, billow + 0.18 * (1.0 - r));
-    vec3 burning = mix(v_color.rgb * v_color.rgb, vec3(1.0, 0.9, 0.74), thick * thick * glow * glow * 0.8)
+    vec3 burning = mix(v_color.rgb * v_color.rgb, mix(vec3(1.0, 0.95, 0.88), v_color.rgb, 0.45), thick * thick * glow * glow * 0.8)
       * (${glslFloat(DUST_LOOK.glow)} * glow * thick);
     float soot = mix(1.0, ${glslFloat(DUST_LOOK.soot)}, smoothstep(0.08, ${glslFloat(DUST_LOOK.sootBy)}, f));
     c = a * (v_color.rgb * soot * mix(${glslFloat(DUST_LOOK.far)}, ${glslFloat(DUST_LOOK.key)}, lit) + burning * v_color.a);

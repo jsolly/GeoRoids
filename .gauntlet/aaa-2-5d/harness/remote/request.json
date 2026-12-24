@@ -2,32 +2,44 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-wide-contour-lock",
-      "case": "wide-contour-lock",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
-    },
-    {
-      "id": "command-phone-contour-lock",
-      "case": "phone-contour-lock",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
-    },
-    {
       "id": "command-wide-fly-cruise",
       "case": "wide-fly-cruise",
-      "runner": "ubuntu-24.04-arm",
+      "runner": "macos-15",
       "minutes": 40
     },
     {
       "id": "command-phone-fly-cruise",
       "case": "phone-fly-cruise",
-      "runner": "ubuntu-24.04-arm",
+      "runner": "macos-15",
+      "minutes": 40
+    },
+    {
+      "id": "command-wide-tow-crew",
+      "case": "wide-tow-crew",
+      "runner": "macos-15",
+      "minutes": 40
+    },
+    {
+      "id": "command-phone-tow-crew",
+      "case": "phone-tow-crew",
+      "runner": "macos-15",
+      "minutes": 40
+    },
+    {
+      "id": "command-wide-deliver-crew",
+      "case": "wide-deliver-crew",
+      "runner": "macos-15",
+      "minutes": 40
+    },
+    {
+      "id": "command-phone-deliver-crew",
+      "case": "phone-deliver-crew",
+      "runner": "macos-15",
       "minutes": 40
     }
   ],
   "collect": "sout",
-  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --pilots 1 --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4",
-  "askedAt": 1798087298493,
-  "target": "03a316872f46bdaef6649989aa48b7627489cace"
+  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4",
+  "askedAt": 1798087303802,
+  "target": "e98fad3f64d8289fcaaf620e14da4ed99448814f"
 }

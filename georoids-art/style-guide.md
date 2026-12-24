@@ -234,7 +234,7 @@ scatters.
   Rock grain catches the key and every floor light, rough on the steep faces,
   worn smooth on ridges and dusted over on flat ground; strata band the steep
   faces, and long worn swells, whole terraces wide, give the flattest basin a
-  form of its own while soft cloud light slides slowly over it. No line is ever drawn that is not a contour. No large area
+  form of its own. No line is ever drawn that is not a contour. No large area
   falls to flat black: basins stay a readable indigo.
   Line ink on a slope facing the key reads brighter than on its shadowed
   side. Every ship, rock and hearth is a floor light: it lifts the lines
@@ -249,9 +249,8 @@ scatters.
   they pass, and the camera eases out a little. Never a disc or a color of
   its own: the rail itself is the effect. As the ride goes on the rail ahead
   burns brighter and further, hard bends grind sparks and dust off the
-  terrace lip, and on release it drains away along the rail in half a second,
-  dark from the ship outward, behind a soft ring. The nose points down the lit
-  rail from the first locked frame; the
+  terrace lip, and it fades over a quarter second on release behind a soft
+  ring; the
   hot spot under the hull stays low so the hull's silhouette and rim read on
   top of the rail. Streamlines are two to seven light ribbons a side, more with speed and as the ride charges, bent along
   the path flown: hot and narrow at the hull, fullest a moment later, then
@@ -263,30 +262,23 @@ scatters.
   never blur into one.
   **The terrain answers ships at screen scale** (`floorSurge.ts`). Every moving
   hull, crew included, pushes a bow wave through the ground in its callsign
-  color that opens behind it, with a lit furrow between its arms, and lingers
-  just under a second: a soft pool at a crawl, an obvious lit wake at cruise,
-  one clear step brighter on a rail. Its engines' light trails it low over the
-  ground and rakes the slopes it passed, and a slipstream in its callsign color
-  holds for about half a second. A hull flying free plucks
-  every contour and hairline it crosses: the line flares in its callsign color
-  where it was crossed, the light runs off along that one line both ways, white
-  at the head, and all of it dies in 0.6 seconds.
+  color that opens behind it and lingers about half a second: hardly there at a
+  crawl, plain at cruise, broad and bright on a rail. A hull flying free plucks
+  every contour it crosses: a packet of light in its callsign color runs off
+  along that one line both ways, white at the head, and dies in under a second.
   Lines crossed close together ring softer, so tight terrain shimmers and never
   strobes. A lock sends a swell down
   the whole rail both ways, wide enough to bend the relief and light the three
   to five lines beside it. The ride then charges for almost two seconds: the
   glow round the rail widens and runs further ahead in pulses that flow away
   from the ship, a white-hot comet at the head of each, and extra streamlines
-  fan out, while streaks of the same violet run along the lines beside the
-  rail. Contours bow away from a swell and spring back as it passes. Every
+  fan out. Contours bow away from a swell and spring back as it passes. Every
   blow rings the ground once: a chip a small ripple in the rock's mineral
   color, a break a broad one, a lost hull the widest. The swell is light and
   slope on the ground, never a disc over it, brief and local, and stays under
-  every body; reduced motion keeps only light that stays put: the ridden rail's
-  glow, the lit furrow and a short glow on each crossed line. A rail lost
+  every body; reduced motion keeps only the ridden rail's steady glow. A rail lost
   (it ran out, or a blow threw the hull off) flares amber, stutters and
-  sparks; one let go drains away quietly. Overlapping floor lights never add up
-  to white or grey: the strongest keeps its color and the height tint stays on top.
+  sparks; one let go only fades.
   Star dust lies deep under the floor and drifts at about 0.86 of the
   camera's motion, and sparse motes adrift over it stream by at 1.2; both
   stretch along the motion with speed, so fast and slow flight read differently.
@@ -394,6 +386,10 @@ The HUD, title, hangar and menus share the in-world language and its upper-left
 light: panels may be filled, shaded and rim-lit. The in-play HUD stays
 corner-anchored and quieter than the ships; there is no giant centered score.
 
+- **One face.** Title, menus, hangar, HUD, map and nameplates are all set in Chakra
+  Petch (`--font-display` for the page, `hudStyle.ts` for the canvas), in its two
+  shipped weights, never in the visitor's system font. Its digits differ in width,
+  so a figure that changes many times a second is set from its left edge.
 - **One set of marks.** The radar and the universe map draw the same solid
   marks, cut out by a dark keyline and lit from the upper left: a pilot is an
   arrow in their color, ore is a cut gem in its mineral's color, danger is a red
@@ -402,29 +398,36 @@ corner-anchored and quieter than the ships; there is no giant centered score.
   on either.
 - **One danger mark.** What is about to hit the pilot is the danger red
   (`#F43F5E`) and a triangle standing on its base, in the world, at the screen
-  edge and on the radar alike; nothing else pairs the two. A crash is called
-  before it lands: at least a second of red line from the body to where the hull
-  meets it, the seconds left, the screen edge warming on that side, one plate at
-  the top and a tone that climbs. The warning is the loudest thing the HUD
-  says, so it is louder than the hit's own report, and it goes the moment the
-  course clears. Only a blow that costs a real share of the hull is called in
-  full; a lighter knock gets the line and triangle alone.
+  edge and on the radar alike; nothing else pairs the two. It is always the
+  reader's own danger: a partner's trouble is their own color or amber, and so
+  is a storm's countdown. A shove that hurts nobody (a shot drop's shock front)
+  burns ember, and a furnace takes a rock in gold: a reward never flashes red. A
+  blow that matters (any meteor, or a rock that would down the pilot or knock
+  150 ore out of the hold) is called before it lands: a red line to where they
+  meet, the seconds left, the screen edge warming on that side, one solid plate
+  at the top that says what it could cost, and a tone that climbs. Rocks that
+  would only down the pilot together count as one blow. Calls keep seconds apart
+  and never open with too little time left to steer, and the hull-critical plate
+  speaks once until the hull is repaired, so a thick field never cries wolf.
+  Every other rock on course gets an arc on the ship and a glow on its struck
+  side, and nothing more.
 - **Meteors are bodies.** A meteor is a solid, lit, burning rock drawn at its hit
   size with a tapering tail behind its flight, never a ring or an outline.
 - **Radar tiers.** Crew, the nearest furnace and threats come first: largest,
   outlined, never overlapped, pinned to the rim beyond range. Then at most six
   gems (three on a phone), the nearest or most valuable deposits, merged where
   they cluster. Every other rock is a faint disc scaled to its size over a soft haze, so a
-  busy field looks busy; one on course for the hull turns red. North and the range sit on
+  busy field looks busy; one the HUD calls turns red. North and the range sit on
   tabs cast into the bezel, never on the plot or loose beside it.
 - **World words.** Every name and figure on the playfield goes through one
   layout that hands out places by rank, so text never prints over text or over a
   ship. A word with no free place waits. A place's name keeps to one side of it
   and moves only when that side stays blocked.
-- **A partner has one mark.** A crew ship in sight wears its ring and name; one
+- **A partner has one mark.** Their range is said once, in the roster, whose row
+  stays, in the place it first took, while they are down, respawning or cut off. A crew ship in sight wears its ring and name; one
   past the edge or under a panel wears an edge marker instead, never both, and
   the panel's glass clears over it. The build order can wait, so it stands aside
-  altogether and the ship under it keeps its ring and name. A partner's hull arc shows only while they are
+  altogether, except while a payout fills it, and the ship under it keeps its ring and name. A partner's hull arc shows only while they are
   hurt; the pilot's own is always there.
 - **Page controls are slabs.** Everything the page draws over the playfield wears
   `hud-slab` (navy glass, two cut corners, pale upper-left bevel, colored rim)
@@ -436,15 +439,24 @@ corner-anchored and quieter than the ships; there is no giant centered score.
 - **Shapes round objects.** Crew marks are round (hull arcs, rescue beacons); a
   mining target wears four square corners in its mineral's color.
 - **Damage in proportion.** The ring, figure, crescent and panel flash grow with
-  the share of the hull lost. The heaviest blows freeze the frame and jolt the camera away from
+  what was lost. The hold pays for a blow before the hull does, so lost ore is
+  told exactly as loudly as lost hull: a large red figure at the ship naming its
+  gauge, ore bursting out, the gauge's lost cells burning down and a sound of its
+  own. Nothing is ever lost without a number. The heaviest blows freeze the frame and jolt the camera away from
   the hit. A blow is
   reported once: at the ship, and in the pilot panel. The one hull plate that may
-  take the top centre is for a critical hull. Nothing green sits inside a red alarm.
+  take the top centre says a critical hull once, for about a second after the
+  blow. Nothing green sits inside a red alarm.
 - **One beat per payout.** Points, build order and fanfare change on the frame
   the figure lands. A changed item is swept by a slanted band of light and its
   icon swells; its gauge fills from the old level to the new, white over the share
   just won. Richer loads pay out larger, with more stars and a name over the
   figure. Flat colored boxes never highlight anything.
+- **A payout shows where it goes.** Gold flies to the points; the ore itself, as
+  nuggets of its mineral, flies into that mineral's place in the build order, and
+  a barren rock throws none. Everyone in view whom the haul paid gets a
+  smaller gold figure by their ship, so a shared haul looks shared. The whole
+  figure, caption included, stays on screen when the furnace is at its edge.
 - **Quiet at rest.** What has not changed is not written: a ready tool, a full
   count or a loadout belongs to its button, not to a second line of small text.
 

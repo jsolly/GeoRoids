@@ -456,7 +456,6 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
       },
       { capture: true, signal: events.signal }
     );
-    let shownLock = false;
     const eventLoop = new EventLoop(controller, {
       window,
       document,
@@ -465,15 +464,7 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
       now: () => performance.now(),
       observeRenderer: () =>
         clientPerformance.recordRendererFrame(canvasManager.getRendererBackend()),
-      present: (now) => {
-        // The Contour Lock button turns with the frame that lights or drops the rail.
-        const locked = PlayerManager.getInstance().getLocalPlayer()?.ship.contourLocked === true;
-        if (locked !== shownLock) {
-          shownLock = locked;
-          presentation.transition();
-        }
-        presentation.sample(now);
-      },
+      present: (now) => presentation.sample(now),
       reportFailure(error) {
         logger.error(
           'STATE',

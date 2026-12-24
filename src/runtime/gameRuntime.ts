@@ -15,7 +15,7 @@ import {
 } from '../audio/music';
 import { noteLaunch } from '../audio/musicIntensity';
 import { stopShipLoops } from '../audio/shipLoops';
-import { playCue } from '../audio/soundEngine';
+import { playCue, soundEngine } from '../audio/soundEngine';
 import {
   cameraMotionAllowed,
   musicIsOn,
@@ -380,15 +380,18 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
       'gameStart',
       () => {
         setLaunchArrival('flying');
+        soundEngine.holdWorld(true);
         titleStage.arrive(readLaunchArrival, {
           steer: (view) => canvasManager.setLaunchView(view),
           landed: (flown) => {
             setLaunchArrival('landed');
+            soundEngine.holdWorld(false);
             presentation.transition();
             // The HUD's arrival transition runs once; later chrome changes take their own.
             window.setTimeout(() => {
               if (document.body.dataset['launch'] === 'landed') {
                 setLaunchArrival(null);
+                soundEngine.holdWorld(false);
               }
             }, HUD_ARRIVAL_MS);
             landScore();
@@ -408,6 +411,7 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
           closeGameOverlay(overlay);
         }
         setLaunchArrival(null);
+        soundEngine.holdWorld(false);
         refitTitle();
         titleStage.resume(getSelectedShipKitId());
         presentation.transition();

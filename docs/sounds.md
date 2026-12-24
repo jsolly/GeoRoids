@@ -434,7 +434,9 @@ join brings the title theme back. The launch holds the score back with the same
 build-up that precedes a rock break (`LAUNCH_BUILD`, from `noteLaunch`), so the
 flight is heard over a thin band; if a slow machine or a late server keeps it in
 the air more than half a bar past its landing, the breath lets go and the drums
-and lead carry the wait. The landing, a bar and a half after the ignition
+and lead carry the wait. The world's own effects and loops, other pilots' breaks
+above all, are shut out of the mix for the whole flight (`holdWorld` in
+`mixer.ts`) and swell in about half a second after the landing's hit. The landing, a bar and a half after the ignition
 (`LAUNCH_DONE`), brings the whole band in just before the HUD slides in (`landScore`): on the next
 half bar, a little hot, led in by the fill where there is a beat for it, held by
 the drums and lead for 8 s and eased back to a cruise over the bars after. The

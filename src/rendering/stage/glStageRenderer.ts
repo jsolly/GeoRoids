@@ -50,7 +50,7 @@ float grain() {
 const ROCK_VERTEX = `${HEADER}
 layout(location = 0) in vec3 a_position;
 layout(location = 1) in vec3 a_normal;
-layout(location = 2) in vec4 a_info; // facet tone, way to the border, its burn, its hairline
+layout(location = 2) in vec4 a_info; // facet jitter, way to the border, its burn, its hairline
 layout(location = 3) in float a_reach;
 uniform mat4 u_viewProjection;
 uniform mat4 u_model;
@@ -60,7 +60,7 @@ uniform mat3 u_viewFrame;
 flat out vec3 v_normal;
 flat out vec3 v_facing; // the same normal seen from the camera
 flat out vec2 v_seam;
-flat out float v_tone;
+flat out float v_jitter;
 out vec2 v_border; // way to the border, reach from the rock's middle
 out vec3 v_point;
 void main() {
@@ -68,7 +68,7 @@ void main() {
   v_normal = normalize(u_lightFrame * (u_rotation * a_normal));
   v_facing = normalize(u_viewFrame * (u_rotation * a_normal));
   v_seam = a_info.zw;
-  v_tone = a_info.x;
+  v_jitter = a_info.x;
   v_border = vec2(a_info.y, a_reach);
   v_point = a_position;
 }`;
@@ -89,7 +89,7 @@ uniform mat3 u_lightFrame;
 flat in vec3 v_normal;
 flat in vec3 v_facing;
 flat in vec2 v_seam;
-flat in float v_tone;
+flat in float v_jitter;
 in vec2 v_border;
 in vec3 v_point;
 out vec4 outColor;
@@ -98,7 +98,7 @@ void main() {
   float px = v_border.x * u_look.z;
   vec3 out3 = normalize(u_lightFrame * (u_rotation * v_point));
   vec3 n = normalize(v_normal + out3 * ${glslFloat(ROCK_ROUND)});
-  vec3 lit = rockSolid(n, v_tone, stageRimEdge(v_facing.z), u_look.x, m);
+  vec3 lit = rockSolid(n, v_jitter, stageRimEdge(v_facing.z), u_look.x, m);
   // Hollows near the middle of the lump sit in its own shade.
   lit *= mix(${glslFloat(ROCK_HOLLOW)}, 1.0, smoothstep(0.55, 0.95, v_border.y));
   // A thin catch of light where two cut faces meet, and the seams that burn there.

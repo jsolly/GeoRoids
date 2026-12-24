@@ -32,6 +32,7 @@ import {
   towCargoInvMass,
   towHullInvMass,
 } from '../../../shared/physics/towSpring';
+import { LINK_HOLD_TICKS } from '../../../shared/playerMotion';
 import { isTowCableUtility } from '../../../shared/shipUtilities';
 import type {
   AsteroidBoost,
@@ -66,6 +67,9 @@ const MAX_FORWARD_TICKS = 60;
  * rock holds rather than drift on forever.
  */
 const ROCK_COAST_TICKS = 300;
+/** A snapshot row off its last one's course by more than its four decimals could make it: a turn. */
+const TURNED_PX = 0.05;
+const TURNED_SPEED = 0.001;
 /** Numbers kept for each coasted tick: position, velocity, angle and spin. */
 const COAST_FIELDS = 6;
 /** A drawn rock further than this from its corrected pose jumps there instead of easing. */
@@ -231,12 +235,25 @@ interface RockShape {
   material?: AsteroidMaterial;
 }
 
+/** A course the snapshots showed a rock on until something turned it (`RockPasts` on the server). */
+interface PastCourse {
+  /** Where it had the rock on tick `at`. */
+  readonly body: DriftingRock;
+  readonly at: number;
+  /** The first tick the rock was no longer on it. */
+  readonly left: number;
+}
+
+const NO_PASTS: readonly PastCourse[] = [];
+
 class RockTrack implements PredictedRock {
   /** Snapshot poses; past the newest the rock coasts with the belt step (`RockMotion.sampleAt`). */
   readonly samples = new MotionSamples(0);
   /** The newest server row's pose, at `serverTick`. */
   readonly server = emptyBody();
   serverTick = -1;
+  /** The courses poses the server has yet to read may have met the rock on, oldest first. */
+  readonly pasts: PastCourse[] = [];
   /** True while the newest server row has not been folded into the predicted body. */
   unreconciled = false;
   predicted = false;
@@ -575,6 +592,9 @@ export class RockMotion {
     if (!track.samples.push(tick, pose)) {
       return;
     }
+    if (!fresh) {
+      this.noteCourse(track, row, tick);
+    }
     const server = track.server;
     server.position.x = row.position.x;
     server.position.y = row.position.y;
@@ -591,6 +611,34 @@ export class RockMotion {
     if (fresh) {
       // Until the first frame places it, a new rock stands where the server put it.
       this.place(track, row.position.x, row.position.y, row.rotation);
+    }
+  }
+
+  /** Keep the course `track` was on when `row`, at `tick`, is no longer on it. */
+  private noteCourse(track: RockTrack, row: AsteroidData, tick: number): void {
+    const clock = this.frame?.clock;
+    if (!clock) {
+      return;
+    }
+    const { pasts, serverTick } = track;
+    const oldest = this.poses.firstUnread(clock);
+    // A pose held longer than the connection may be quiet is never read.
+    const from =
+      oldest === undefined ? tick : Math.max(this.poses.tick(oldest), tick - LINK_HOLD_TICKS);
+    while (pasts[0] && pasts[0].left <= from) {
+      pasts.shift();
+    }
+    const foreseen = this.unstruck;
+    copyDrift(foreseen, track.server);
+    driftRock(foreseen, tick - serverTick);
+    const { position, velocity } = foreseen;
+    if (
+      Math.hypot(position.x - row.position.x, position.y - row.position.y) > TURNED_PX ||
+      Math.hypot(velocity.x - row.velocity.x, velocity.y - row.velocity.y) > TURNED_SPEED
+    ) {
+      const body = restingRock();
+      copyDrift(body, track.server);
+      pasts.push({ body, at: serverTick, left: tick });
     }
   }
 
@@ -1097,8 +1145,14 @@ export class RockMotion {
     track.forwardTick = Math.min(targetTick, Math.max(serverTick, targetTick - MAX_FORWARD_TICKS));
     const hull = frame.hull;
     let pose = hull ? this.poses.firstUnread(frame.clock) : undefined;
+    let pasts: readonly PastCourse[] = track.pasts;
     while (pose !== undefined && this.poses.tick(pose) <= serverTick) {
-      this.repeatPoseContact(track, hull, pose, serverTick - this.poses.tick(pose));
+      const flown = this.poses.tick(pose);
+      const past = pasts.find((course) => flown < course.left);
+      if (this.repeatPoseContact(track, hull, pose, serverTick - flown, past)) {
+        // Later poses met the rock as this blow left it.
+        pasts = NO_PASTS;
+      }
       pose = this.poses.after(pose);
     }
     track.nextPose = pose;
@@ -1120,15 +1174,17 @@ export class RockMotion {
   /**
    * Repeat one sent pose's contact with the rock being carried forward, as
    * `ContactCombat.poseContact` will on the server: the rock stood `ago`
-   * ticks back along its path when the pose was flown, and the blow has been
-   * carrying it off since.
+   * ticks back along its path when the pose was flown, or where `past` had it
+   * if it has been turned since, and the blow has been carrying it off from
+   * then on. Says whether there was one.
    */
   private repeatPoseContact(
     track: RockTrack,
     hull: PredictingHull | undefined,
     sequence: number,
-    ago: number
-  ): void {
+    ago: number,
+    past?: PastCourse
+  ): boolean {
     const roid = track.roid;
     if (
       !hull ||
@@ -1137,32 +1193,32 @@ export class RockMotion {
       !rockThereAt(roid, this.poses.tick(sequence)) ||
       !rockTakesRam(hull, roid)
     ) {
-      return;
+      return false;
     }
     this.poses.read(sequence, this.replayPose, this.replayIncoming);
     const forward = track.forward;
     const { struck, unstruck } = this;
     for (const rock of [struck, unstruck]) {
-      copyDrift(rock, forward);
-      driftRock(rock, -ago);
+      copyDrift(rock, past?.body ?? forward);
+      driftRock(rock, past ? this.poses.tick(sequence) - past.at : -ago);
     }
     const rock = track.contactBodyAt(this.contactB, struck);
-    if (
-      resolvePoseContact(
-        this.contactA,
-        this.replayPose,
-        this.replayIncoming,
-        hull,
-        rock,
-        this.poses.bounced(sequence, roid.id),
-        this.contact
-      ) !== 'none' &&
-      !rockIsAnchored(roid)
-    ) {
-      struck.angularVelocity = rock.spin;
-      carryBlow(forward, unstruck, struck, Math.min(SHIP_CONTACT.MAX_REWIND_TICKS, ago));
-      forward.contourRider = null;
+    const met = resolvePoseContact(
+      this.contactA,
+      this.replayPose,
+      this.replayIncoming,
+      hull,
+      rock,
+      this.poses.bounced(sequence, roid.id),
+      this.contact
+    );
+    if (met === 'none' || rockIsAnchored(roid)) {
+      return false;
     }
+    struck.angularVelocity = rock.spin;
+    carryBlow(forward, unstruck, struck, Math.min(SHIP_CONTACT.MAX_REWIND_TICKS, ago));
+    forward.contourRider = null;
+    return true;
   }
 
   /**

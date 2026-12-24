@@ -193,7 +193,8 @@ course it settled from does. A browser measuring its clock afresh,
 as a tab shown again does, stamps the ticks of its old measure until a snapshot
 replaces it, then keeps the trip it knew until a pose is acknowledged. The
 browser runs a rock whose snapshot is newer than the step it is flying back to
-that step the same way, along the one course the snapshot tells it of. Ship-on-rock contact for a hull its browser flies is
+that step the same way, and keeps the courses its snapshots showed the rock on
+for the poses the server has yet to read (`RockMotion.noteCourse`). Ship-on-rock contact for a hull its browser flies is
 read from these poses (`ContactCombat.poseContact`): the browser resolves the
 contact with the shared core, names each rock it bounced off since its last pose
 in `bounced` (ids in the order it met them, at most `SHIP_CONTACT.MAX_BOUNCES`) and keeps flying, the

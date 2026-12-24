@@ -1,9 +1,4 @@
-import {
-  CONTOUR_LOCK,
-  canHopContour,
-  contourLockDistance,
-  contourRailVelocity,
-} from '../../../shared/contourLock';
+import { CONTOUR_LOCK, canHopContour, contourLockDistance } from '../../../shared/contourLock';
 import { sampleGradient } from '../../../shared/heightfield';
 import { getTerrainField } from '../../../shared/terrainField';
 import type { ContourLockState, Position } from '../../../shared-types';
@@ -14,15 +9,11 @@ import { getTerrainContours } from './terrainSession';
 
 const captureCandidates = createContourQuery();
 
-/**
- * Capture only a visible nearby line, never an arbitrary implicit level in empty space. Where the
- * nose does not say which way to ride it, a way that `ends` at once gives way to one that does not.
- */
+/** Capture only a visible nearby line, never an arbitrary implicit level in empty space. */
 export function findContourCapture(
   position: Position,
   angle: number,
-  captureRadius: number = CONTOUR_LOCK.captureRadius,
-  ends: (rail: ContourLockState) => boolean = () => false
+  captureRadius: number = CONTOUR_LOCK.captureRadius
 ): ContourLockState | null {
   const viewport = canvasManager.getViewportSize();
   const scale = Math.max(canvasManager.getPlayfieldScale(), Number.EPSILON);
@@ -70,45 +61,10 @@ export function findContourCapture(
   if (height === undefined) {
     return null;
   }
-  const state = railAhead(position, angle, height, ends);
-  return contourLockDistance(position, state) <= captureRadius ? state : null;
-}
-
-/** A nose within this cosine of square to the line does not say which way along it to ride. */
-const SQUARE_ON = 0.6;
-/** Steps, and world units each, a ride is flown ahead to see which way it leads. */
-const LOOK_AHEAD = { steps: 10, stride: 12 } as const;
-
-/** The way along the contour that keeps the pilot's heading: by the line here, or by where it leads. */
-function railAhead(
-  position: Position,
-  angle: number,
-  height: number,
-  ends: (rail: ContourLockState) => boolean
-): ContourLockState {
   const gradient = sampleGradient(getTerrainField(), position.x, position.y);
-  const noseX = Math.cos(angle);
-  const noseY = -Math.sin(angle);
-  const along =
-    (-gradient.y * noseX + gradient.x * noseY) / (Math.hypot(gradient.x, gradient.y) || 1);
-  if (Math.abs(along) > SQUARE_ON) {
-    return { height, direction: along >= 0 ? 1 : -1 };
-  }
-  const carried = (direction: 1 | -1): number => {
-    let at = position;
-    for (let step = 0; step < LOOK_AHEAD.steps; step++) {
-      const flown = contourRailVelocity(at, { height, direction }, LOOK_AHEAD.stride);
-      if (!flown) {
-        break;
-      }
-      at = { x: at.x + flown.x, y: at.y + flown.y };
-    }
-    return (at.x - position.x) * noseX + (at.y - position.y) * noseY;
-  };
-  const onward = carried(1) >= carried(-1) ? 1 : -1;
-  const ahead: ContourLockState = { height, direction: onward };
-  const back: ContourLockState = { height, direction: onward === 1 ? -1 : 1 };
-  return ends(ahead) && !ends(back) ? back : ahead;
+  const direction = -gradient.y * Math.cos(angle) - gradient.x * Math.sin(angle) >= 0 ? 1 : -1;
+  const state: ContourLockState = { height, direction };
+  return contourLockDistance(position, state) <= captureRadius ? state : null;
 }
 
 /** Reverse with a backward tangent flick; otherwise catch the first adjacent contour in reach. */

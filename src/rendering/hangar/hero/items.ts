@@ -8,7 +8,6 @@
  */
 
 import type { ScoutUtilityId } from '../../../../shared-types';
-import { scanner } from './modules';
 import {
   add,
   HERO,
@@ -1362,7 +1361,7 @@ function mineralScan(s: Solid): void {
   );
   s.vent([-0.045, 0, 0.7105], PORT, UP, [0.1, 0.1], 6);
   s.boltRing([-0.186, 0, 0.595], AFT, 0.078, 8, 0.009);
-  s.within({ at: [-0.02, 0, 0.595], scale: 3.2 }, () => scanner(s, 'scan-standard'));
+  s.within({ at: [-0.02, 0, 0.595], scale: 3.2 }, () => s.cast('scan-standard'));
   // The test set and its cable.
   s.box([-0.36, -0.3, 0.09], [0.26, 0.2, 0.18], bone, { bevel: 0.02 });
   s.box([-0.36, -0.402, 0.1], [0.2, 0.012, 0.12], carbon, { bevel: 0.004 });

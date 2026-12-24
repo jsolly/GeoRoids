@@ -176,6 +176,10 @@ function presentWorldScene(
     const { amplitude, x, y } = events.burstKick;
     camera.shake(amplitude, 340, x, y);
   }
+  if (events.landed) {
+    // The launch sets the ship down: the view gives under it once and settles.
+    camera.shake(9, 480, 0, 1);
+  }
   if (events.localExploded) {
     camera.shake(18, 520);
     camera.slowEffects(450);

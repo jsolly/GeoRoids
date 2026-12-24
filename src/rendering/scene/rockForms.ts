@@ -986,7 +986,7 @@ class RockForms {
 export const rockForms = new RockForms();
 
 /** A convex piece of one face, flat, with what the twin and the stage light it by. */
-export interface RockFace {
+interface RockFace {
   /** Rock-local x, y per corner. */
   readonly points: readonly number[];
   /** The plane across each edge (corner k to k + 1), -1 where the edge lies on the silhouette. */
@@ -1010,7 +1010,7 @@ const SMALLEST_FACE = 2e-4;
  * block and hull; where another block stands higher, or a notch cuts lower, that
  * convex patch is taken away, which leaves convex pieces.
  */
-export function rockFaces(form: RockForm): readonly RockFace[] {
+function rockFaces(form: RockForm): readonly RockFace[] {
   const cached = faceCache.get(form);
   if (cached) {
     return cached;

@@ -1,0 +1,26 @@
+/**
+ * The Hauler as a hero model: the two-pronged hull play flies (`hullOutlines.ts`).
+ * Its hull, legs, sponsons and bay tools are modelled in
+ * `scripts/models/hero/hauler.py`; the lettering is laid on here, because it must
+ * read the same way on both sides.
+ */
+
+import { HERO, type Solid, type Vec3 } from './solid';
+import { stencilText } from './stencil';
+
+export const HAULER_SCALE = 0.84;
+
+/** Where each module meets the chassis, in outline units. */
+export const HAULER_MOUNT = {
+  engine: [-0.63, 0.85, 0.13] as Vec3,
+  sponson: [-0.3, 0.88, 0.12] as Vec3,
+  laser: [0.16, 0.69, 0.285] as Vec3,
+  towRig: [-0.79, 0, 0.17] as Vec3,
+} as const;
+
+export function haulerCore(s: Solid): void {
+  s.cast('hauler-core');
+  s.pair(() =>
+    stencilText(s, 'GR-24', [0.22, 0.8468, 0.165], [-1, 0, 0], [0, 1, 0], 0.05, HERO.stencil)
+  );
+}

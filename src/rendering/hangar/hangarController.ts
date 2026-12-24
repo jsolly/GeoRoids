@@ -76,8 +76,6 @@ const DISPLAY_FONT = '"Chakra Petch", system-ui, sans-serif';
 const CLICK_SLOP = 6;
 /** The bay's room tone under the hangar, as a loop level. */
 const HUM_LEVEL = 0.1;
-/** How far the score steps back while the hangar is open, dB, so the refit's own sounds lead. */
-const SCORE_DEPTH_DB = 7;
 const HUM_RETRY_MS = 500;
 /** Callout plates: their size, the gap between them and their inset from the clear rect. */
 const CALLOUT = { width: 156, height: 38, gap: 10, inset: 10 } as const;
@@ -205,7 +203,6 @@ export class HangarStageController {
       { signal }
     );
     host.style.cursor = 'grab';
-    soundEngine.settleScore(SCORE_DEPTH_DB);
     this.frameHandle = requestAnimationFrame((now) => this.frame(now));
   }
 
@@ -601,7 +598,6 @@ export class HangarStageController {
   dispose(): void {
     cancelAnimationFrame(this.frameHandle);
     this.scope.abort();
-    soundEngine.settleScore(0);
     this.hum?.stop(0.6);
     this.hum = null;
     this.renderer.dispose?.();

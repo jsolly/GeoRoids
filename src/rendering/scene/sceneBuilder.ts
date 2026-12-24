@@ -35,7 +35,6 @@ import { currentTerrainFloor } from '../../physics/terrain/terrainSession';
 import type { CollisionThreat } from '../collisionCourse';
 import { visibleContourLayers } from '../contourRenderer';
 import { crewCallsigns } from '../crewCallsigns';
-import { BOLT_LENGTH, pushBolt } from './bolts';
 import { CONTOUR_LOCK_LOOK, dustStreak, FLOOR_LIGHT, floorReliefFor } from './floorLook';
 import { FloorCrossings, FloorStrikes, RAIL_BREAK_COLOR, RideSurge } from './floorSurge';
 import { emitFurnaces } from './furnaceScene';
@@ -122,6 +121,16 @@ const KNOCK_FULL_SPEED = 1.8;
 const KNOCK_LEAST = 0.2;
 /** Furnace flame particles per tongue per second. */
 const FLAME_RATE = 34;
+const LASER_TRAIL = 22;
+/** The white-hot leading part of a tracer: its share of the tail's length. */
+const TRACER_CORE = {
+  share: 0.6,
+  color: hexToRgb('#FFF7E6'),
+  halfWidth: LASER.HIT_RADIUS * 0.24,
+  glow: 2,
+  alpha: 1,
+  occlusion: 1,
+} as const;
 const BOUNDARY_SEGMENTS = 256;
 const COURT_COLOR = hexToRgb(WIRE_PALETTE.REMOTE);
 const COURT_FIELD = {
@@ -438,7 +447,6 @@ export class SceneBuilder {
     emitTerrainSpiders(frame);
     this.loot(frame, inputs.loot, inputs.nowMs);
     this.pickups(frame, inputs.pickups);
-    frame.openCrewRoom();
     this.ships(frame, inputs);
     this.meteorScene.bodies(frame, inputs.meteors, inputs.dtMs);
     this.meteorScene.burst(frame);
@@ -923,7 +931,6 @@ export class SceneBuilder {
           ship,
           crew,
           color,
-          mark: crewCallsigns.markOf(player.id),
           cargo: player.cargo / cargoCapacity(ship.kitId),
         },
         inputs.dtMs,
@@ -983,8 +990,8 @@ export class SceneBuilder {
   }
 
   private shots(frame: SceneFrame, players: readonly Player[]): void {
-    // A bolt wears the shooter's callsign color; one that can hurt ships after a bounce turns
-    // the danger color, whoever fired it. `look` is the flare it leaves where it lands.
+    // A tracer in the shooter's callsign color round a white-hot core; a bolt that can hurt
+    // ships after a bounce turns the danger color, whoever fired it.
     const look = {
       color: [0, 0, 0] as Rgb,
       halfWidth: LASER.HIT_RADIUS * 0.5,
@@ -996,7 +1003,7 @@ export class SceneBuilder {
       const own = crewCallsigns.rgbOf(player.id) ?? CREW_LOOK.teammate.identity;
       for (const laser of player.ship.lasers) {
         const { x, y } = laser.position;
-        if (!frame.isVisible(x, y, BOLT_LENGTH + 20) || this.rockEffects.hides(laser)) {
+        if (!frame.isVisible(x, y, LASER_TRAIL + 20) || this.rockEffects.hides(laser)) {
           continue;
         }
         const rgb = laserDamagesShips(laser.bounceCount) ? DANGER : own;
@@ -1015,15 +1022,25 @@ export class SceneBuilder {
           continue;
         }
         const speed = Math.hypot(laser.velocity.x, laser.velocity.y) || 1;
-        pushBolt(
+        const tail = LASER_TRAIL * (laser.energy ?? 1);
+        pushLine(
           frame,
-          player.ship.kitId,
+          'air',
+          x - (laser.velocity.x / speed) * tail,
+          y - (laser.velocity.y / speed) * tail,
           x,
           y,
-          laser.velocity.x / speed,
-          laser.velocity.y / speed,
-          laser.energy ?? 1,
-          rgb
+          look
+        );
+        const core = tail * TRACER_CORE.share;
+        pushLine(
+          frame,
+          'air',
+          x - (laser.velocity.x / speed) * core,
+          y - (laser.velocity.y / speed) * core,
+          x,
+          y,
+          TRACER_CORE
         );
       }
     }

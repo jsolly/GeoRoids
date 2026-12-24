@@ -2,26 +2,20 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-wide-title-screen",
-      "case": "wide-title-screen",
-      "runner": "macos-15",
+      "id": "command-canvas",
+      "case": "canvas",
+      "runner": "ubuntu-24.04-arm",
       "minutes": 40
     },
     {
-      "id": "command-phone-title-screen",
-      "case": "phone-title-screen",
-      "runner": "macos-15",
-      "minutes": 40
-    },
-    {
-      "id": "command-wide-title-launch-hauler",
-      "case": "wide-title-launch-hauler",
-      "runner": "macos-15",
+      "id": "command-land",
+      "case": "land",
+      "runner": "ubuntu-24.04-arm",
       "minutes": 40
     }
   ],
   "collect": "sout",
-  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4 ",
-  "askedAt": 1798135061317,
-  "target": "3b21514f0fdd0d01bce14974d6557561e8abecb9"
+  "command": "H=.gauntlet/aaa-2-5d/harness; node $H/stack.mjs start --checkout . --client-port 4470 > /dev/null; if [ $REMOTE_CASE = canvas ]; then node $H/capcanvas.mjs --client-port 4470 --profiles desktop --scenarios title-screen,mine-damage,hud-haul --max-clip-s 6 --out $PWD/sout; else node $H/capture.mjs --client-port 4470 --profiles landscape --scenarios hangar --max-clip-s 6 --out $PWD/sout; fi",
+  "askedAt": 1798135099213,
+  "target": "9a1a2ed164455afd5ab49f11c765234ca446ccf9"
 }

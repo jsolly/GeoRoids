@@ -1462,7 +1462,8 @@ function makeLootDemo(): Demo {
           ctx,
           { x: 0, y: 0 },
           Math.min(LOOT_BLAST.RADIUS * displayScale, (blastAge + 1) * 12),
-          PALETTE.DANGER,
+          // Ember, as in play: the shove hurts nobody, and red is the pilot's own danger.
+          '#FDBA74',
           Math.max(0, 0.8 - blastAge * 0.06)
         );
       }

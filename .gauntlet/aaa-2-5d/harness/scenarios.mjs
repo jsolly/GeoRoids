@@ -578,6 +578,49 @@ export const scenarios = {
     ],
   },
 
+  'rail-rock': {
+    description:
+      'Ride a long contour into a rock that lies on it: how the rail warns, where its light ends.',
+    observerKit: 'scout',
+    // On the rail the ride catches (level 4), some 600 units round its bend.
+    stage: (layout) => ({
+      ...railScene(layout),
+      rocks: [{ name: 'block', material: 'metal', size: 40, look: 2, at: { x: 2767, y: 1303 } }],
+    }),
+    steps: [
+      { action: 'wingmen', mode: 'follow', fire: false },
+      {
+        action: 'contourRide',
+        toward: { dx: 4000, dy: 600 },
+        approachMs: 2500,
+        rideMs: 2200,
+        flyOn: true,
+        captures: { locked: 'locked', ride: [{ atMs: 1000, name: 'ride' }], release: 'release' },
+      },
+    ],
+  },
+
+  'rail-loop': {
+    description:
+      'Ride a small closed contour with a rock across its far side: its light runs both ways round.',
+    observerKit: 'scout',
+    pilots: 1,
+    stage: () => ({
+      observer: { x: 2440, y: 1285 },
+      rocks: [{ name: 'block', material: 'ice', size: 26, at: { x: 2684, y: 1322 } }],
+    }),
+    steps: [
+      {
+        action: 'contourRide',
+        toward: { dx: 100, dy: 4000 },
+        approachMs: 350,
+        rideMs: 1300,
+        flyOn: true,
+        captures: { locked: 'locked', ride: [{ atMs: 700, name: 'ride' }], release: 'release' },
+      },
+    ],
+  },
+
   mine: {
     description: 'Shoot a rock until it breaks; wingmen mine their own rocks alongside.',
     observerKit: 'scout',

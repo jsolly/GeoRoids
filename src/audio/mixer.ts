@@ -3,6 +3,7 @@
  *
  *   world beds (loops) ─ beds ─ carve ────────────────────────┐
  *   world effects ──────── sfx ────────────────────────────────┤
+ *   air past the hull ──── air ────────────────────────────────┤
  *   score stems ─ layers ─ music ─ breath ─ lows ─ settled ─ side-chain ─ carve ┤
  *   stingers ─────────────────────── accents ──────────────────┴─ muffle ─┐
  *   the pilot's own hull hits ─ focus ────────────────────────────────────┤
@@ -20,9 +21,11 @@
  *
  * The score also rides under the one-shot effects all the time: an
  * audio-rate side-chain keyed by `sfx` and `focus` cuts it by up to 8 dB
- * while shots, chips and whooshes sound, so the moment-to-moment layer is
+ * while shots and chips sound, so the moment-to-moment layer is
  * always heard over the arrangement (see `SIDECHAIN_MAX_DB`), and its lows
- * by more, so the kick never beats the pilot's own hits.
+ * by more, so the kick never beats the pilot's own hits. The whooshes of flying
+ * go out on `air`, which plays like `sfx` but keys nothing: a pilot passes a
+ * rock every second or two, and the groove has to run through that.
  *
  * Big events side-chain every bed: `duckBeds` pulls the whole score and the
  * continuous world loops (engines, tow strain, furnace roar) down 9-14 dB
@@ -104,8 +107,8 @@ const SCORE_CARVE_DB = -4;
  * The score rides under the world's effects the way a mixer's side-chain
  * compressor does: the one-shots on `sfx` and `focus` (not the looping beds)
  * are rectified, smoothed over about a tenth of a second and turned into a
- * gain cut on the score of up to `SIDECHAIN_MAX_DB`, so every shot, chip and
- * whoosh is heard over the arrangement and the score swells back between
+ * gain cut on the score of up to `SIDECHAIN_MAX_DB`, so every shot and
+ * chip is heard over the arrangement and the score swells back between
  * them. The same key also pulls the lows shelf down (`SIDECHAIN_LOWS_DB`), so
  * a kick that lands on a mining hit steps out of its way. `SIDECHAIN_SENSE` sets how loud the effects must be to take the full
  * cut: a lone laser takes about 2 dB, a mining burst 5-6 dB, a break all of it.
@@ -172,6 +175,8 @@ const LIMITER_MAKEUP_DB = 0.6 * -LIMITER_THRESHOLD_DB * (1 - 1 / LIMITER_RATIO);
 export interface Mixer {
   readonly context: AudioContext;
   readonly sfx: GainNode;
+  /** World effects that never key the score's side-chain: the air of flying. */
+  readonly air: GainNode;
   readonly focus: GainNode;
   readonly ui: GainNode;
   readonly music: GainNode;
@@ -464,6 +469,8 @@ export function createMixer(context: AudioContext): Mixer {
 
   const sfx = context.createGain();
   sfx.gain.value = SFX_GAIN;
+  const air = context.createGain();
+  air.gain.value = SFX_GAIN;
   const focus = context.createGain();
   focus.gain.value = SFX_GAIN;
   const ui = context.createGain();
@@ -495,10 +502,15 @@ export function createMixer(context: AudioContext): Mixer {
   bedsOpen.connect(muffleFilter);
   const small = hasSmallSpeakers();
   const voiced = small
-    ? [...handsetVoice(context, sfx, muffleFilter), ...handsetVoice(context, focus, master)]
+    ? [
+        ...handsetVoice(context, sfx, muffleFilter),
+        ...handsetVoice(context, air, muffleFilter),
+        ...handsetVoice(context, focus, master),
+      ]
     : [];
   if (!small) {
     sfx.connect(muffleFilter);
+    air.connect(muffleFilter);
     focus.connect(master);
   }
   ui.connect(master);
@@ -539,6 +551,7 @@ export function createMixer(context: AudioContext): Mixer {
     clip,
     muffleFilter,
     sfx,
+    air,
     focus,
     ui,
     music,
@@ -563,6 +576,7 @@ export function createMixer(context: AudioContext): Mixer {
   return {
     context,
     sfx,
+    air,
     focus,
     ui,
     music,
@@ -623,6 +637,7 @@ export function createMixer(context: AudioContext): Mixer {
     },
     setEffectsOpen: (open) => {
       sfx.gain.value = open ? SFX_GAIN : 0;
+      air.gain.value = open ? SFX_GAIN : 0;
       bedsOpen.gain.value = open ? 1 : 0;
       focus.gain.value = open ? SFX_GAIN : 0;
       ui.gain.value = open ? UI_GAIN : 0;

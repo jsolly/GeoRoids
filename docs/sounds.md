@@ -298,6 +298,7 @@ bass never returns ahead of the hit.
 ```text
 world loops ───────── beds ─ carve ──────────────────────┐
 world effects ─────── sfx ────────────────────────────────┤
+air past the hull ─── air ────────────────────────────────┤
 score stems ─ layers ─ music ─ breath ─ lows ─ settled ─ side-chain ─ carve ┤
 stingers ──────────── accents ────────────────────────────┴─ muffle ─┐
 own hull hit ─────── focus ──────────────────────────────────────────┼─ master ─ weight ─ width ─ limiter ─ trim ─ soft clip ─ speakers
@@ -390,8 +391,11 @@ duck. The same key pulls the score's `lows` shelf down by up to 9 dB more, so a
 kick that lands on the pilot's own mining hit steps out of its way. Because it runs at audio rate in the graph, it follows every shot and
 chip without any script on the frame loop, and the score swells back between
 them, so the effects are the rhythm and the score breathes under them.
+The whooshes of flying (`pass-by`, `bank-whoosh`, `thrust-burst`) play on `air` instead, which is
+heard the same and keys nothing: a pilot passes a rock every second or two, and
+while they keyed it a cruise lost its kick and bass for seconds at a time.
 
-On phones and tablets the effects (`sfx` and `focus`) also pass `handsetVoice`: a 3 dB
+On phones and tablets the effects (`sfx`, `air` and `focus`) also pass `handsetVoice`: a 3 dB
 presence lift at 2.5 kHz, where a handset speaker is loudest, so a
 crack, a chip and a shot bite there, and a 3.5 dB lift at 260 Hz, the lowest it can
 still move, so a hit, a dented hull and a smash keep a body.

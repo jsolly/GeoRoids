@@ -63,8 +63,11 @@ export type CueSpec = (
   | { layers: readonly CueLayer[]; asset?: never }
 ) & {
   gainDb: number;
-  /** `focus` skips the world muffle: the pilot's own hull hit stays crisp while the world dulls. */
-  bus: 'sfx' | 'ui' | 'focus';
+  /**
+   * `focus` skips the world muffle: the pilot's own hull hit stays crisp while the world dulls.
+   * `air` is heard like `sfx` but never pulls the score down.
+   */
+  bus: 'sfx' | 'air' | 'ui' | 'focus';
   /** Simultaneous voices of this cue; the oldest is faded out to make room. */
   voices: number;
   /** Random transposition, +- semitones, so repeats never sound identical. */
@@ -523,6 +526,7 @@ export const CUES = {
   /** The hull thrown into a new hard bank: air folding over it, panned toward the turn. */
   'bank-whoosh': {
     ...base,
+    bus: 'air',
     asset: 'bank-whoosh',
     gainDb: -14,
     voices: 1,
@@ -534,6 +538,7 @@ export const CUES = {
   /** The engine catching as the brake lets go. */
   'thrust-burst': {
     ...base,
+    bus: 'air',
     asset: 'thrust-burst',
     gainDb: -17,
     voices: 2,
@@ -545,6 +550,7 @@ export const CUES = {
   /** A rock skimming past the hull at speed: air, panned toward the rock, a little louder the faster the pass. */
   'pass-by': {
     ...base,
+    bus: 'air',
     layers: [{ asset: 'pass-by', gainDb: 0, sizePitch: [6, -7] }],
     gainDb: -9.5,
     voices: 3,

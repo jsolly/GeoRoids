@@ -1,35 +1,15 @@
 {
-  "kind": "play",
+  "kind": "run",
   "jobs": [
     {
-      "id": "play",
+      "id": "command",
       "runner": "macos-15",
-      "minutes": 15
+      "minutes": 60
     }
   ],
-  "port": 4490,
-  "stackArgs": [],
-  "command": "'node' 'page.mjs' 'shots' 'w1440' 'w1600::hauler' 'p390' 'p360' 'l844'",
-  "askedAt": 1798083358947,
-  "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p15r7/pg",
-    "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/p15r7/pg"
-    ],
-    "links": [
-      [
-        "/home/user/wt-p15-title",
-        "."
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ]
-    ]
-  },
-  "target": "2cab82dd1c2bfa00fbdeeb56ad68f549d42f1818"
+  "collect": "times",
+  "command": "CASES='--cases desktop-smash-crew'; mkdir ../links && ln -s \"$HARNESS_DIR\"/*.* ../links/ && ls -l ../links/frame-times.mjs && node ../links/frame-times.mjs --new . --old \"$BESIDE_DIR\" --out times $CASES",
+  "askedAt": 1798083425300,
+  "target": "6df444ca85f646f25ffd703a59bc81d8405d01b6 with uncommitted edits",
+  "beside": "6df444ca85f646f25ffd703a59bc81d8405d01b6"
 }

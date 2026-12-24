@@ -7,7 +7,7 @@
 //                  60th of a second for each POST /harness/frame (stepped.mjs)
 //
 //   POST /harness/scene  { worker, spiders }   before anyone joins: the world's standing rules
-//   POST /harness/stage  { pilots, rocks, holdField, satelliteFor, cargo }
+//   POST /harness/stage  { pilots, rocks, holdField, satelliteFor }
 //                                              after the crew joined: place everything, now
 //   POST /harness/crew   { pilots }            where the server has each named pilot, and the
 //                                              bodies its hull touches
@@ -131,13 +131,6 @@ function stagedRock(entry) {
     jaggedness: look.jaggedness,
     vertices: look.vertices,
     offsets: [...look.offsets],
-    // Optional `ore`: what the rock is worth at a furnace. Without it the id decides, as in the
-    // field, and two rocks in three turn out barren. Optional `surveyedBy`: the names of the
-    // pilots whose scan found it, who are paid for it too.
-    ...(entry.ore === undefined ? {} : { ore: entry.ore }),
-    ...(entry.surveyedBy === undefined
-      ? {}
-      : { surveyedBy: entry.surveyedBy.map((name) => humanByName(name).id) }),
   };
 }
 
@@ -324,10 +317,6 @@ function applyStage(stage) {
     }
     if (stage.joinProtection === false) {
       engine.updatePlayer(actor.id, { spawnProtectionTimer: 0 });
-    }
-    // Optional `cargo {name: ore}`: ore already in that pilot's hold, so a hit has a load to spill.
-    if (stage.cargo?.[name] !== undefined) {
-      engine.updatePlayer(actor.id, { cargo: stage.cargo[name] });
     }
     pilots[name] = { id: actor.id, x: at.x, y: at.y };
   }

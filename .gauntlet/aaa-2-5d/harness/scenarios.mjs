@@ -128,50 +128,6 @@ function flightScene(layout, { ringRadius, count = 12, wingmen }) {
 }
 
 /**
- * Hard turns by the whole crew, abreast and in step: wide U-turns each way, a snap reversal and a
- * straight, firing ahead, inside a ring of rocks their shots reach. The judge of roll, hull light
- * and exhaust in a turn.
- */
-function carveScenario(observerKit, wingmanKits) {
-  return {
-    description: `The crew carves hard turns abreast and fires ahead, seen from a ${observerKit}.`,
-    observerKit,
-    wingmanKits,
-    stage: (layout) => {
-      const spread = layout.profile.followDistance;
-      const crew = {
-        observer: layout.at(0),
-        wingmen: [layout.at(-40, spread), layout.at(-40, -spread)],
-      };
-      return { ...crew, rocks: ring(crew.observer, 430, 9) };
-    },
-    steps: [
-      {
-        action: 'carve',
-        turns: [
-          [500, 0],
-          [1600, 112],
-          [500, 0],
-          [1600, -112],
-          [600, 0],
-          [650, 270],
-          [500, 0],
-          [1500, -120],
-          [800, 0],
-        ],
-        captures: [
-          { atMs: 1500, name: 'turn-a' },
-          { atMs: 3600, name: 'turn-b' },
-          { atMs: 5450, name: 'snap' },
-          { atMs: 7300, name: 'turn-c' },
-          { atMs: 8100, name: 'straight' },
-        ],
-      },
-    ],
-  };
-}
-
-/**
  * The sync run's scene (`sync.mjs`): the flight ring to ram and fly past, its centre 260 south
  * of the hauler, with the hauler's cargo at rest one throw north of it, so the tow hauls the
  * cargo south into the open middle of the ring, clear of the ring's rocks, on every profile.
@@ -369,39 +325,6 @@ function fieldScene(layout) {
 }
 
 export const scenarios = {
-  'title-rest': {
-    description: 'Title at rest for eleven seconds on the Scout, then the Hauler chosen.',
-    observerKit: 'scout',
-    pilots: 1,
-    join: 'manual',
-    steps: [
-      { action: 'wait', ms: 2500 },
-      { action: 'capture', name: 'early' },
-      { action: 'wait', ms: 2500 },
-      { action: 'capture', name: 'middle' },
-      { action: 'wait', ms: 6000 },
-      { action: 'capture', name: 'late' },
-      { action: 'selectShip', kit: 'hauler', settleMs: 2500 },
-      { action: 'capture', name: 'hauler' },
-    ],
-  },
-
-  'title-launch-hauler': {
-    description: 'Hauler chosen on the title, Enter Universe, the launch, and first movement.',
-    observerKit: 'hauler',
-    join: 'manual',
-    steps: [
-      { action: 'selectShip', kit: 'hauler', settleMs: 1500 },
-      { action: 'capture', name: 'picker-hauler' },
-      { action: 'mark', name: 'clip-start-join' },
-      { action: 'joinCrew', skipFlyIn: false },
-      { action: 'wait', ms: 1500 },
-      { action: 'capture', name: 'spawned' },
-      { action: 'cruise', ms: 2500, radius: 260 },
-      { action: 'capture', name: 'moving' },
-    ],
-  },
-
   'title-screen': {
     description: 'Title, ship picker (both hulls), Enter Universe and the spawn fly-in.',
     observerKit: 'scout',
@@ -545,9 +468,6 @@ export const scenarios = {
     ],
   },
 
-  'carve-scout': carveScenario('scout', ['hauler', 'scout']),
-  'carve-hauler': carveScenario('hauler', ['scout', 'hauler']),
-
   'contour-lock': {
     description:
       'Cruise over the contour floor, lock onto a contour, ride it with streamlines, release.',
@@ -677,12 +597,10 @@ export const scenarios = {
     // haul is one straight run with the cargo trailing through the intake.
     stage: (layout) => {
       const town = layoutFor(layout.profile, TOWN);
-      const road = { ...town, at: (along, across) => town.at(along - 620, across) };
-      return {
-        ...haulScene(road, { material: 'rubble', ore: 'rubble', size: 34, look: 1 }),
-        // The crew variant stands its wingmen beside this scene, not out in the open field.
-        beside: road,
-      };
+      return haulScene(
+        { ...town, at: (along, across) => town.at(along - 620, across) },
+        { material: 'rubble', size: 34, look: 1 }
+      );
     },
     steps: [
       { action: 'tow', rock: 'cargo', dragMs: 0, captures: { attach: 'attach' } },
@@ -730,61 +648,6 @@ export const scenarios = {
       { action: 'waitVulnerable' },
       { action: 'ram', rock: 'wall', captures: { impact: 'impact', after: 'after' } },
       { action: 'wait', ms: 1200 },
-    ],
-  },
-
-  'hud-spill': {
-    description:
-      'A laden pilot rams a rock: the crash call says what is at stake, the hold pays for the ' +
-      'blow and the hull does not, then a second rock takes the rest and starts on the hull.',
-    observerKit: 'scout',
-    pilots: 1,
-    stage: (layout) => ({
-      observer: layout.at(0),
-      cargo: 320,
-      rocks: [
-        { name: 'wall', material: 'metal', size: 40, health: 100_000, at: layout.at(460) },
-        { name: 'far', material: 'ice', size: 34, health: 100_000, at: layout.at(-420, 60) },
-      ],
-    }),
-    steps: [
-      { action: 'waitVulnerable' },
-      { action: 'capture', name: 'laden' },
-      { action: 'ram', rock: 'wall', captures: { impact: 'spill', after: 'spill-after' } },
-      { action: 'wait', ms: 1600 },
-      { action: 'ram', rock: 'far', captures: { impact: 'second', after: 'second-after' } },
-      { action: 'wait', ms: 1600 },
-    ],
-  },
-
-  'hud-haul': {
-    description:
-      'A big haul comes home: the crew flies a crystal one of them scanned into Town Square, and ' +
-      'the payout counts up at the hearth, pours into the credits and the build order, and pays ' +
-      'the scanner beside you.',
-    observerKit: 'hauler',
-    wingmanKits: ['scout', 'hauler'],
-    stage: (layout) => {
-      const town = layoutFor(layout.profile, TOWN);
-      const lane = layout.profile.followDistance;
-      return {
-        ...haulScene(
-          { ...town, at: (along, across) => town.at(along - 620, across) },
-          { material: 'crystal', ore: 'crystal', size: 34, surveyedBy: ['Orion', 'Lyra'] }
-        ),
-        wingmen: [town.at(-600, lane), town.at(-600, -lane)],
-      };
-    },
-    steps: [
-      { action: 'wingmen', mode: 'follow', fire: false },
-      { action: 'tow', rock: 'cargo', dragMs: 0, captures: { attach: 'attach' } },
-      {
-        action: 'deliver',
-        furnace: TOWN,
-        captures: { approach: 'approach-furnace', delivered: 'burst', after: 'pour' },
-      },
-      { action: 'capture', name: 'landed', delayMs: 700 },
-      { action: 'wait', ms: 1600 },
     ],
   },
 
@@ -954,13 +817,13 @@ function withCrew(name) {
     pilots: 3,
     crewVariant: true,
     stage: (layout) => {
-      const { beside = layout, ...scene } = solo.stage(layout);
+      const scene = solo.stage(layout);
       const lane = layout.profile.touch ? 150 : 260;
       const back = -180;
       const ahead = back + 26 + layout.profile.standoff + 20;
       return {
         ...scene,
-        wingmen: [beside.at(back, lane), beside.at(back, -lane)],
+        wingmen: [layout.at(back, lane), layout.at(back, -lane)],
         rocks: [
           ...scene.rocks,
           {
@@ -968,7 +831,7 @@ function withCrew(name) {
             material: 'ice',
             size: 26,
             health: 100_000,
-            at: beside.at(ahead, lane),
+            at: layout.at(ahead, lane),
           },
           {
             name: 'right-wing',
@@ -976,7 +839,7 @@ function withCrew(name) {
             size: 26,
             look: 2,
             health: 100_000,
-            at: beside.at(ahead, -lane),
+            at: layout.at(ahead, -lane),
           },
         ],
       };
@@ -987,7 +850,7 @@ function withCrew(name) {
     ],
   };
 }
-for (const name of ['tow', 'deliver', 'smash', 'take-damage', 'hud-spill']) {
+for (const name of ['tow', 'deliver', 'smash', 'take-damage']) {
   scenarios[`${name}-crew`] = withCrew(name);
 }
 

@@ -34,6 +34,21 @@ const CLOSED_HEIGHT = 40;
  */
 const ASIDE_FADE = 0.88;
 
+/** Where the desktop's open list starts inside the card, and its row of icons. */
+const LIST_X = 60;
+const LIST_Y = 38;
+
+/** The width of one item in the desktop's open list, and in the phone's strip. */
+function listStep(rect: HudRect, items: readonly HudRequirement[]): number {
+  return (rect.width - LIST_X - 12) / Math.max(1, items.length);
+}
+function stripStep(rect: HudRect, items: readonly HudRequirement[]): number {
+  return (rect.width - 12) / Math.max(1, items.length);
+}
+function stripIconY(rect: HudRect): number {
+  return rect.y + rect.height / 2 - 7;
+}
+
 function requirementInk(requirement: HudRequirement) {
   return requirement.kind === 'points' ? HUD_INK.points : asteroidMapInk(requirement.kind);
 }
@@ -129,6 +144,24 @@ export class ObjectiveCard {
     return rect;
   }
 
+  /** Where an item's icon stands in the open list, for a reward to fly to. */
+  cell(
+    slot: HudRect,
+    objective: HudObjective,
+    kind: HudRequirement['kind'],
+    compact: boolean
+  ): { x: number; y: number } | null {
+    const { requirements } = objective;
+    const index = requirements.findIndex((requirement) => requirement.kind === kind);
+    if (index < 0) {
+      return null;
+    }
+    const rect = this.place(slot, compact);
+    return compact
+      ? { x: rect.x + 6 + stripStep(rect, requirements) * (index + 0.5), y: stripIconY(rect) }
+      : { x: rect.x + LIST_X + listStep(rect, requirements) * index + 6, y: rect.y + LIST_Y };
+  }
+
   draw(
     ctx: CanvasRenderingContext2D,
     slot: HudRect,
@@ -219,13 +252,13 @@ export class ObjectiveCard {
     objective: HudObjective,
     now: number
   ): void {
-    const step = (rect.width - 12) / Math.max(1, objective.requirements.length);
+    const step = stripStep(rect, objective.requirements);
     const cy = rect.y + rect.height / 2;
     objective.requirements.forEach((requirement, index) => {
       const cx = rect.x + 6 + step * (index + 0.5);
       const fed = this.fed(requirement.kind, now);
       const ink = share(requirement) >= 1 ? ACCENT : requirementInk(requirement);
-      requirementIcon(ctx, requirement, cx, cy - 7, 5.5 * (1 + 0.5 * swell(fed)));
+      requirementIcon(ctx, requirement, cx, stripIconY(rect), 5.5 * (1 + 0.5 * swell(fed)));
       const barW = step - 6;
       const jump = this.jump(requirement, now);
       const won = jump.gain > 0 && requirement.kind !== 'points';
@@ -270,7 +303,7 @@ export class ObjectiveCard {
     const percent = `${Math.floor(objective.progress * 100)}%`;
     drawValue(ctx, percent, ringX, ringY + 0.5, 12, HUD_INK.text, 'center', 700);
 
-    const textX = x + 60;
+    const textX = x + LIST_X;
     drawLabel(ctx, 'Needed', textX, y + 16, 11.5, ACCENT);
     const titleRight = x + w - 14;
     drawValue(
@@ -284,8 +317,8 @@ export class ObjectiveCard {
       700
     );
 
-    const chipY = y + 38;
-    const step = (w - 60 - 12) / Math.max(1, objective.requirements.length);
+    const chipY = y + LIST_Y;
+    const step = listStep(rect, objective.requirements);
     objective.requirements.forEach((requirement, index) => {
       const chipX = textX + step * index;
       const done = share(requirement) >= 1;

@@ -164,7 +164,7 @@ export function drawHud(
     out.y /= scale;
   };
 
-  const crew = crewRows.read(model.crew, now);
+  const crew = crewRows.read(model.crew, layout.roster.maxRows, now);
   const rosterRect = {
     x: layout.roster.x,
     y: layout.roster.y,
@@ -413,7 +413,18 @@ export function drawHud(
     payoffSafe.y = layout.topClusterBottom + 8;
     payoffSafe.width = hudViewport.width;
     payoffSafe.height = Math.max(40, layout.controls.y - 8 - payoffSafe.y);
-    fx.draw(ctx, labels, project, anchors, payoffSafe, anchors.counterPx, layout.compact, now);
+    fx.draw(
+      ctx,
+      labels,
+      project,
+      anchors,
+      (kind) => buildOrder.cell(orderSlot, objective, kind, layout.compact),
+      (playerId) => others.find((player) => player.id === playerId)?.ship.position ?? null,
+      payoffSafe,
+      anchors.counterPx,
+      layout.compact,
+      now
+    );
     labels.paint(ctx, hudViewport, now);
   } finally {
     ctx.restore();

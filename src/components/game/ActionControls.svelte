@@ -71,7 +71,7 @@
   hidden={!view.inPlay}
   aria-hidden={!view.inPlay}
 >
-  <div class={['action-dock', { 'hud-slab': !view.touchMode }]}>
+  <div class="action-dock">
     <Button
       bind:ref={ability}
       id="touch-ability"
@@ -229,10 +229,10 @@
     gap: var(--pad-gap);
   }
   /*
-   * The desktop dock is one slab with a key for each action.
+   * The desktop dock is a row of separate keys with nothing behind them, so space shows between
+   * them and the dock covers as little of the field as it can.
    */
   .is-desktop .action-dock {
-    --hud-cut: 11px;
     position: absolute;
     left: 50%;
     bottom: max(16px, env(safe-area-inset-bottom, 0px));
@@ -241,8 +241,6 @@
     align-items: center;
     justify-content: center;
     gap: 8px;
-    padding: 7px 12px;
-    pointer-events: auto;
     flex-wrap: nowrap;
   }
   .dock-kbd {
@@ -373,24 +371,24 @@
     transform: none;
     pointer-events: auto;
     user-select: none;
-    height: 40px;
+    height: 36px;
     min-width: 0;
-    padding: 0 12px;
+    padding: 0 10px;
     font-family: var(--font-display);
     font-size: 0.72rem;
     font-weight: 700;
-    letter-spacing: 0.1em;
+    letter-spacing: 0.06em;
     white-space: nowrap;
   }
   .is-desktop :global(.touch-ability) {
     --action-energy: 1;
     position: relative;
-    min-width: 10.5rem;
+    min-width: 9rem;
     justify-content: center;
   }
   /* Contour Lock keeps one width through its labels; it lights when a line is in reach, and fills while held. */
   .is-desktop :global(.touch-contour-lock) {
-    min-width: 13.5rem;
+    min-width: 12rem;
     justify-content: center;
     transition:
       color 120ms ease-out,
@@ -411,16 +409,12 @@
     box-shadow: inset 0 1px 0 rgb(255 255 255 / 60%);
   }
   @media (min-width: 1360px) and (min-height: 860px) {
-    .is-desktop .action-dock {
-      padding: 8px 14px;
-      gap: 10px;
-    }
     .is-desktop :global(.touch-ability),
     .is-desktop :global(.touch-contour-lock),
     .is-desktop :global(.hangar-dock),
     .is-desktop :global(.touch-brake) {
-      height: 46px;
-      font-size: 0.8rem;
+      height: 40px;
+      font-size: 0.78rem;
     }
   }
   .is-desktop :global(.touch-ability.is-cooling),

@@ -53,36 +53,59 @@ function fitCrewName(ctx: TextMeasurer, name: string, maxWidth: number): string 
 const GONE_MS = 20_000;
 
 /**
- * The roster's rows: your partners, whoever needs a rescue first and then nearest first. The pilot
- * panel already says who you are and how you fare. A partner never just disappears from it: one
- * who is down, respawning or cut off keeps their row, and the row says which.
+ * The roster's rows: your partners. A partner never just disappears from it: one who is down,
+ * respawning or cut off keeps their row, and the row says which. Nor do rows trade places as the
+ * crew moves: the ones with room are whoever needs a rescue and then the nearest, but each stands
+ * where it joined, so a glance always finds the same partner in the same place.
  */
 export class CrewRows {
-  private readonly known = new Map<string, { member: HudCrewMember; seenAt: number }>();
+  /** In the order they first flew with you. */
+  private readonly known: { member: HudCrewMember; seenAt: number }[] = [];
 
-  read(crew: readonly HudCrewMember[], now: number): readonly HudCrewMember[] {
-    const rows = crew.filter((member) => !member.you);
-    for (const member of rows) {
-      this.known.set(member.name, { member, seenAt: now });
-    }
-    for (const [name, { member, seenAt }] of this.known) {
-      if (seenAt === now) {
+  /** The `room` rows to show first, then everyone there is no room for. */
+  read(crew: readonly HudCrewMember[], room: number, now: number): readonly HudCrewMember[] {
+    const { known } = this;
+    for (const member of crew) {
+      if (member.you) {
         continue;
       }
-      if (now - seenAt > GONE_MS) {
-        this.known.delete(name);
+      // One who drops off and rejoins has a new id but the same name, and takes their row back.
+      const row =
+        known.find((entry) => entry.member.id === member.id) ??
+        known.find(
+          (entry) =>
+            entry.member.name === member.name && !crew.some(({ id }) => id === entry.member.id)
+        );
+      if (row) {
+        row.member = member;
+        row.seenAt = now;
       } else {
-        rows.push({ ...member, gone: true, rescue: null });
+        known.push({ member, seenAt: now });
       }
     }
-    return rows.sort(
-      (a, b) =>
-        Number(a.gone) - Number(b.gone) || Number(b.rescue !== null) - Number(a.rescue !== null)
+    for (let index = known.length - 1; index >= 0; index--) {
+      if (now - (known[index]?.seenAt ?? now) > GONE_MS) {
+        known.splice(index, 1);
+      }
+    }
+    const rows = known.map(({ member, seenAt }) =>
+      seenAt === now ? member : { ...member, gone: true, rescue: null }
     );
+    if (rows.length <= room) {
+      return rows;
+    }
+    const urgent = [...rows].sort(
+      (a, b) =>
+        Number(a.gone) - Number(b.gone) ||
+        Number(b.rescue !== null) - Number(a.rescue !== null) ||
+        a.distance - b.distance
+    );
+    const shown = new Set(urgent.slice(0, room));
+    return [...rows.filter((row) => shown.has(row)), ...urgent.slice(room)];
   }
 
   reset(): void {
-    this.known.clear();
+    this.known.length = 0;
   }
 }
 
@@ -94,7 +117,7 @@ export function crewRosterHeight(layout: HudLayout['roster'], rows: number): num
 }
 
 /**
- * The crew roster: your partners, nearest first, and nothing at all while you fly alone. Every
+ * The crew roster: your partners, and nothing at all while you fly alone. Every
  * row says how far away they are and which way, in their callsign color with a bold bearing
  * chevron, so the crew can always find each other, plus their hull; a downed partner's row turns
  * to a rescue call with a layout of its own. A phone drops the header, so the top band stays

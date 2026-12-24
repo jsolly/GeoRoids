@@ -424,7 +424,7 @@ corner-anchored and quieter than the ships; there is no giant centered score.
   ship. A word with no free place waits. A place's name keeps to one side of it
   and moves only when that side stays blocked.
 - **A partner has one mark.** Their range is said once, in the roster, whose row
-  stays while they are down, respawning or cut off. A crew ship in sight wears its ring and name; one
+  stays, in the place it first took, while they are down, respawning or cut off. A crew ship in sight wears its ring and name; one
   past the edge or under a panel wears an edge marker instead, never both, and
   the panel's glass clears over it. The build order can wait, so it stands aside
   altogether and the ship under it keeps its ring and name. A partner's hull arc shows only while they are
@@ -452,6 +452,10 @@ corner-anchored and quieter than the ships; there is no giant centered score.
   icon swells; its gauge fills from the old level to the new, white over the share
   just won. Richer loads pay out larger, with more stars and a name over the
   figure. Flat colored boxes never highlight anything.
+- **A payout shows where it goes.** Gold flies to the points; the ore itself, as
+  nuggets of its mineral, flies into that mineral's place in the build order, and
+  a barren rock throws none. Everyone the haul paid gets their own gold figure
+  over their ship, so a shared haul looks shared.
 - **Quiet at rest.** What has not changed is not written: a ready tool, a full
   count or a loadout belongs to its button, not to a second line of small text.
 

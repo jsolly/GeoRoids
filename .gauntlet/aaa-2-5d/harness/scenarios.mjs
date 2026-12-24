@@ -620,47 +620,6 @@ export const scenarios = {
     ],
   },
 
-  'break-minerals': {
-    description:
-      'Break one rock of each mineral in turn, ice, crystal, rubble and metal, from one spot: ' +
-      'judge how each comes apart.',
-    observerKit: 'scout',
-    pilots: 1,
-    // One rock on each side of the ship, all in range, so it only turns to the next.
-    stage: (layout) => {
-      const size = 40;
-      const reach = size + layout.profile.standoff + 20;
-      const sides = [
-        ['ice', layout.at(reach)],
-        ['crystal', layout.at(0, reach)],
-        ['rubble', layout.at(-reach)],
-        ['metal', layout.at(0, -reach)],
-      ];
-      return {
-        observer: layout.at(0),
-        rocks: sides.map(([material, at], look) => ({
-          name: material,
-          material,
-          size,
-          look,
-          spin: 0.004,
-          // Metal alone spends health hit by hit; the others break on their first bolt.
-          ...(material === 'metal' ? { health: 60 } : {}),
-          at,
-        })),
-      };
-    },
-    steps: ['ice', 'crystal', 'rubble', 'metal'].flatMap((rock) => [
-      {
-        action: 'mine',
-        rock,
-        breakDelayMs: 130,
-        captures: { approach: rock, break: `${rock}-break`, after: `${rock}-debris` },
-      },
-      { action: 'wait', ms: 1000 },
-    ]),
-  },
-
   'rock-field': {
     description:
       'A busy field of every mineral and size round the crew: spin, a rock-on-rock knock, ' +
@@ -771,38 +730,6 @@ export const scenarios = {
       { action: 'waitVulnerable' },
       { action: 'ram', rock: 'wall', captures: { impact: 'impact', after: 'after' } },
       { action: 'wait', ms: 1200 },
-    ],
-  },
-
-  'heavy-damage': {
-    description:
-      'A half-broken hull rams a rock, which leaves it a quarter, and flies on: judge the ' +
-      'scorched plating, the smoke and the sparks at a half and at a quarter.',
-    observerKit: 'scout',
-    pilots: 1,
-    // Just under half left, and no spawn protection to wait out. The hull mends about 5 points
-    // before the ram, the one `take-damage` makes, which costs 25; the flight on is over before
-    // it mends again, 5 s after a blow.
-    stage: (layout) => ({
-      observer: layout.at(0),
-      health: 45,
-      joinProtection: false,
-      rocks: [{ name: 'wall', material: 'rubble', size: 40, at: layout.at(420) }],
-    }),
-    steps: [
-      { action: 'capture', name: 'half', delayMs: 300 },
-      { action: 'ram', rock: 'wall', captures: { impact: 'impact', after: 'quarter' } },
-      // Back to open ground, away from the rock.
-      {
-        action: 'cruise',
-        ms: 4000,
-        radius: 120,
-        offsetY: 260,
-        captures: [
-          { atMs: 1200, name: 'limping-a' },
-          { atMs: 3000, name: 'limping-b' },
-        ],
-      },
     ],
   },
 

@@ -31,7 +31,7 @@ import { WireClient } from '../helpers/wire-client';
  * The game page's query: its Canvas 2D world renderer, the supported fallback that paints the same
  * scene on every machine, so no scenario depends on the GPU, its driver or WebGL2 support.
  */
-const GAME_QUERY = '?worldRenderer=canvas2d';
+export const GAME_QUERY = '?worldRenderer=canvas2d';
 
 /**
  * Opens the game as a new visitor on `device`, or with `route: '/debug'` the same game with its
@@ -101,19 +101,6 @@ export async function crewmateOverWire(
   } catch (error) {
     await wire.close();
     throw error;
-  }
-}
-
-/**
- * Waits as a pilot does until the title has drawn the ship it launches. That picture loads in its
- * own time and the title draws on its page's frames, so the page plays until it is up; the world
- * waits, and only the test's own limit bounds a ship that never comes.
- */
-export async function titleShipDrawn(page: Page): Promise<void> {
-  const title = new Frames([page]);
-  const drawn = page.locator('#title-stage[data-painted]');
-  while ((await drawn.count()) === 0) {
-    await title.play(1);
   }
 }
 

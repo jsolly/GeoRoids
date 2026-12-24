@@ -618,6 +618,45 @@ The bar is a sweep and a 9, so round 8 is polish, not a redesign. Keep what wins
   pale grey wash cover the whole floor and drown the ships. A hit lights the floor locally
   and briefly; dark floor and coloured lines stay everywhere else.
 
+## The floor after its round 8 (2026-12-24)
+
+Round 8 won 10 of 12, tied 1 and scored 8.6, the best any piece has done: "the best thing on
+screen". It passes at every set won and 9. Do not restyle anything that won. Round 9 finishes:
+
+1. **The rail's ends.** The lit band stops on a straight, square edge, in cyan and in pink, for
+   over a second at a time. Over the last 80-120 px narrow the core to the plain contour's
+   width and fade the glow along the line, rounded. Where a rock blocks it, the pink runs up to
+   the rock and pools on the floor there. Check short rails, closed loops, sharp corners, both
+   colours, desktop and phone.
+2. **The snap happens at the ship.** A 60-100 ms hot flash where hull meets line, then the light
+   runs outward along the rail from there. Today the rail is thinnest beside the hull. Release
+   gets a short whip of light running off along the line.
+3. **A ceiling on floor light.** Three wakes on tight terraces, or a break close by, turn the
+   middle of a phone pale lavender and erase the steps. Limit the sum of all floor lights: the
+   dark side of each step always survives, and the extra goes into lips and saturation.
+4. **The wake follows the ground.** On flat plateaus it leaves a pale, straight-edged column.
+   Bend it with the slope and break it along the contours as it fades.
+5. **Big breaks mark the floor for 0.8-1.2 s:** a cooling glow in the mineral's colour in nearby
+   terraces, the relief still readable. Agree the length with the rocks' break fire
+   (`gauntlet/aaa-2-5d-p3-rocks`). This lost the only set.
+6. **Town Square is yours this round, stone and fire.** It tied a set against a station of worn
+   metal and molten channels. The stone gets worn bright edges, dark joints, an inner lip lit by
+   the fire, and a firm contact shadow. The fire clips to a flat white blob from above: a small
+   white core, gold body, orange edge, moving, with its light spilling over the near terraces.
+   Look at `mockups/town-square-in-game.webp`. Hit shapes and conduits do not move.
+7. **Catching a line on a phone** took 2 to 6 taps, each starting on "Too far". Draw which line
+   a press would catch before the press, and let one press wait up to about 300 ms for a line
+   to come in reach. The rule is shared, so client and server agree; the button's words stay the
+   HUD's.
+8. **Speed you can see:** slow and medium look alike. Streamline length, count and lip
+   brightness climb clearly in three steps.
+
+Not yours: damage numbers over teammates (HUD), snap, release and ducking sounds (sound).
+Merge the lead (76bba241 or later) first: the join moved haze to tile corners and draws contours
+in narrower strips. No added cost over it on the clear rail, desktop or phone; remove the dead
+`floorLight()` in `floorLook.ts` while there. Your rewritten desktop lock scenario must fail
+when the bank goes the wrong way: show that in your report.
+
 ## Ships after their round 9 (2026-12-24)
 
 Round 9 scored 6.5 (round 8: 7, round 7: 7.5), won 6 of 12. More painted detail made it
@@ -693,13 +732,46 @@ The differences, in order of size:
   put them side by side, and state the paint value percentiles of each. If a stranger would
   call ours the toy, it is not done.
 
-## The hangar's round 8 livery (2026-12-24)
+## The hangar after its round 7 (2026-12-24)
 
-The hero model is now the ship on all three screens, seen from above at 75-110 px in play.
-Give it large calm planes: one crew colour over most of the top, one second colour in one or
-two big blocks, dark mechanical recesses, no camouflage of small cream patches. A fuller
-Scout body. Two critics of the title and two of the ships lost sets to the same "small panels
-with dark outlines" look, so this helps every screen.
+Round 7 won 8 of 11, tied 1 and scored 8, its best. Swaps, comparison cards, the exploded
+view, the phone layout and the finish all won. The lead looked at the two losses and the tie:
+all three are model against model, and the rival is Starfield's own ship and tool. Ours is
+clean and well lit, but each plane is one flat colour from edge to edge. Round 8:
+
+1. **Fix first, phone:** preview module A, then press Fit on module B. The card says FITTED,
+   but the stage stays on A, titled "preview", with sparks over the wrong part. Fitting always
+   shows the fitted module, flies it in and locks it. Add a scenario that fails today.
+2. **Wear inside the calm planes.** Keep the large planes, two colours and silhouette: they
+   won, and play is baked from them. Add what only shows up close: three or four panels per
+   plane that differ slightly in tone and gloss; chipped paint to bare metal on leading edges,
+   hatch rims and wing roots; soot fading forward from each nozzle; grime in the seams; small
+   service text. Contrast inside a plane stays under about 12% of its value, so it melts into
+   one colour at 75-110 px. Prove both: the hero pose at 1600x900, and the same hull at play size
+   still reading as 3 or 4 planes.
+3. **Two or three open recesses** per ship showing pipes and frame: behind the cockpit, at the
+   wing root, round the engine mount. Depth is what the rival has that paint cannot fake.
+4. **Satellites and cargo get the same care.** Terra is a box with rows of equal black blocks
+   and a dish hiding the panel. Vary the instruments, wrinkle the foil and turn the dish.
+5. **The hero file is 3.05 MB and now holds up the title.** Until it arrives, Enter Universe
+   skips the launch. It does not grow this round. Put the detail in the shader or a small
+   texture, and split it so the title's own ship loads first and the modules follow.
+   Tell the title builder's branch how to load it.
+6. **Release and finish.** Each joint pops as it opens: clamp, puff of vapour, spark, brief
+   light. At the final seat the bay dims, the flame lights deck and hull, mist rolls off the
+   turntable.
+7. **Framing.** Ease to a good angle for each module on selection (the Longline Reel shows
+   edge-on, the Quick Array as a disc) and fit the camera to it inside the free space on every
+   screen. Give the desktop subtitle a backing.
+8. **Small things:** thumbnails ready before the panel opens; the phone inventory sheet neither
+   cuts a line nor hides that it scrolls, and each tab starts at its first item; landscape
+   phones keep the slot row whole; crew and cart stand on the floor or go; the satellite table
+   leads with what changes in play and drops rows that are equal for all six.
+
+The new engine top speeds stay. Record on `--runner mac`. Merge the lead (76bba241 or later)
+first, and time the hangar and the title beside it: the title's slowest frames got worse.
+The ships' round 11 bakes play from your hulls, so commit the model early and leave its part
+names alone.
 
 ## Rocks after their round 7 (2026-12-24)
 

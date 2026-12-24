@@ -4,7 +4,7 @@ import type { LootData, Position } from '../../../shared-types';
 export class LootField {
   private static instance: LootField;
   private loot: LootData[] = [];
-  private blast: { position: Position; radius: number; until: number; lasts: number } | null = null;
+  private blast: { position: Position; radius: number; until: number } | null = null;
 
   static getInstance(): LootField {
     if (LootField.instance == null) {
@@ -34,27 +34,23 @@ export class LootField {
     this.loot = this.loot.filter((drop) => drop.id !== lootId);
   }
 
-  noteBlast(position: Position, radius: number, durationMs = 280): void {
+  noteBlast(position: Position, radius: number, durationMs = 220): void {
     this.blast = {
       position: { x: position.x, y: position.y },
       radius,
       until: performance.now() + durationMs,
-      lasts: durationMs,
     };
   }
 
-  /** The shot drop's blast while its shock front runs, `age` going 0 to 1. */
-  getBlast(): { position: Position; radius: number; age: number } | null {
+  getBlast(): { position: Position; radius: number } | null {
     if (!this.blast) {
       return null;
     }
-    const { position, radius, until, lasts } = this.blast;
-    const left = until - performance.now();
-    if (left < 0) {
+    if (performance.now() > this.blast.until) {
       this.blast = null;
       return null;
     }
-    return { position, radius, age: 1 - left / lasts };
+    return this.blast;
   }
 
   clear(): void {

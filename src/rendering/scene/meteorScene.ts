@@ -20,6 +20,7 @@ import {
   pushRibbonSegment,
   pushRock,
   type RibbonKnot,
+  ribbonKnot,
   type SceneFrame,
 } from './sceneFrame';
 import { hexToRgb, type Rgb } from './shading';
@@ -59,16 +60,7 @@ const COURSE = {
   runPerSecond: 150,
 } as const;
 /** How far round a rock's rim its struck side is marked, either way from the point that will hit. */
-const RIM_MARK = {
-  spread: 0.62,
-  segments: 8,
-  clear: 5,
-  /** Half-width in world units and share of the mark's strength. */
-  bands: [
-    [5.5, 0.32],
-    [1.7, 1.1],
-  ],
-} as const;
+const RIM_MARK = { spread: 0.62, segments: 8, clear: 5 } as const;
 
 function hashId(id: string): number {
   let hash = 2166136261;
@@ -78,14 +70,10 @@ function hashId(id: string): number {
   return (hash >>> 0) % 65521;
 }
 
-function emptyKnot(): RibbonKnot {
-  return { x: 0, y: 0, nx: 0, ny: 0, halfWidth: 0, heat: 0, r: 0, g: 0, b: 0, alpha: 0 };
-}
-
 export class MeteorScene {
   private readonly bursts: { x: number; y: number; nx: number; ny: number }[] = [];
-  private readonly knotA = emptyKnot();
-  private readonly knotB = emptyKnot();
+  private readonly knotA = ribbonKnot();
+  private readonly knotB = ribbonKnot();
   private readonly dash = {
     color: DANGER,
     halfWidth: 1.8,
@@ -168,11 +156,7 @@ export class MeteorScene {
     );
   }
 
-  /**
-   * A rock drifts too slowly for its own line to say much. A called one lays the hull's course to
-   * where they meet; every rock on course burns red along the side the hull will meet, and that
-   * glow is all an ordinary one gets, so a thick field stays readable.
-   */
+  /** A rock drifts too slowly for its own line to say much: the line is the hull's, to where it hits. */
   private rockCourse(
     frame: SceneFrame,
     threat: CollisionThreat,
@@ -183,7 +167,7 @@ export class MeteorScene {
     const length = Math.hypot(dx, dy);
     const heavy = threat.cost >= HEAVY_THREAT ? 1 : 0.6;
     const alpha = threat.level * heavy * (0.7 + 0.3 * threat.urgency);
-    if (threat.called && length > ship.r * 1.2) {
+    if (length > ship.r * 1.2) {
       const ux = dx / length;
       const uy = dy / length;
       this.dash.halfWidth = 1.3 + threat.urgency;
@@ -201,23 +185,20 @@ export class MeteorScene {
     const { x, y } = threat.position;
     const facing = Math.atan2(ship.position.y - y, ship.position.x - x);
     const r = threat.r + RIM_MARK.clear;
+    this.dash.halfWidth = 1.6 + 1.6 * threat.urgency;
+    this.dash.alpha = Math.min(1, alpha * 1.15);
     const step = (RIM_MARK.spread * 2) / RIM_MARK.segments;
-    // A soft wide band under a thin hot one reads as heat on the rock, not as a drawn arc.
-    for (const [halfWidth, share] of RIM_MARK.bands) {
-      this.dash.halfWidth = halfWidth * (1 + threat.urgency);
-      this.dash.alpha = Math.min(1, alpha * share);
-      for (let i = 0; i < RIM_MARK.segments; i++) {
-        const a = facing - RIM_MARK.spread + step * i;
-        pushLine(
-          frame,
-          'air',
-          x + Math.cos(a) * r,
-          y + Math.sin(a) * r,
-          x + Math.cos(a + step) * r,
-          y + Math.sin(a + step) * r,
-          this.dash
-        );
-      }
+    for (let i = 0; i < RIM_MARK.segments; i++) {
+      const a = facing - RIM_MARK.spread + step * i;
+      pushLine(
+        frame,
+        'air',
+        x + Math.cos(a) * r,
+        y + Math.sin(a) * r,
+        x + Math.cos(a + step) * r,
+        y + Math.sin(a + step) * r,
+        this.dash
+      );
     }
   }
 

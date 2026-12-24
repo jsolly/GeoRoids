@@ -40,7 +40,6 @@ import { ConnectionManager } from '../network/services/ConnectionManager';
 import { readStoredResumeName } from '../network/services/resumeCredential';
 import { canvasManager, type PlayfieldGeometry } from '../rendering/canvasSurface';
 import { crewCallsigns } from '../rendering/crewCallsigns';
-import { hullScale } from '../rendering/scene/shipScene';
 import type { StageArrival } from '../rendering/stage/stageScene';
 import { mountTitleStage } from '../rendering/stage/titleStage';
 import { resetCargoFullHint } from '../ui/cargoFullHint';
@@ -126,7 +125,6 @@ function readLaunchArrival(): StageArrival | null {
     scale: view.scale,
     anchorX: view.x / window.innerWidth,
     anchorY: view.y / window.innerHeight,
-    hull: hullScale(ship),
   };
 }
 

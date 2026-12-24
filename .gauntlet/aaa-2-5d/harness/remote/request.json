@@ -7,18 +7,18 @@
       "minutes": 15
     }
   ],
-  "port": 4520,
+  "port": 4470,
   "stackArgs": [],
-  "command": "'node' 'hitch.mjs'",
-  "askedAt": 1798117205137,
+  "command": "'node' 'preview.cjs'",
+  "askedAt": 1798117281138,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p15r9/hitch",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/pv-r6/run",
     "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/p15r9/hitch"
+      "/tmp/claude-0/s/855914813762/scratchpad/pv-r6/run"
     ],
     "links": [
       [
-        "/tmp/claude-0/s/855914813762/scratchpad/p15r9/wt",
+        "/home/user/GeoRoids",
         "."
       ],
       [
@@ -31,5 +31,5 @@
       ]
     ]
   },
-  "target": "0e7f63644de25071ea7f6056d05065377ad5f78b with uncommitted edits"
+  "target": "f3a446dd74838759fc63373c6cb1ee25f39967bc"
 }

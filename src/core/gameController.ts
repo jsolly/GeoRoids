@@ -12,7 +12,6 @@ import type {
   SatellitePickupCollected,
   ShipKitId,
 } from '../../shared-types';
-import { updateRouteMusic } from '../audio/routeMusic';
 import { updateShipLoops } from '../audio/shipLoops';
 import { playCue } from '../audio/soundEngine';
 import { bindGameAudio, resetGameAudio } from '../audio/spatialAudio';
@@ -22,7 +21,7 @@ import { clientPerformance } from '../diagnostics/performanceMetrics';
 import { LootField } from '../entities/loot/LootField';
 import type { Player } from '../entities/player/Player';
 import { PlayerManager } from '../entities/player/PlayerManager';
-import { advanceRemotePlayerShips } from '../entities/player/remoteShips';
+import { advanceRemotePlayerShips } from '../entities/player/remoteLasers';
 import { Roid, RoidBelt } from '../entities/roid/Roid';
 import { bindHarpoonFieldSource, publishHarpoonField } from '../entities/ship/harpoonField';
 import { noteFurnacePipePulse, resetFurnacePipePulses } from '../fx/furnacePipePulse';
@@ -594,14 +593,6 @@ export class GameController {
       network.motionDiagnostics
     );
     network.rockMotion.present();
-    // Bolts fly on once the rocks they may strike stand where this step has them.
-    network.boltMotion.step();
-    ship.lasers = network.boltMotion.drawnFor(undefined);
-    for (const player of allPlayers) {
-      if (player !== currPlayer) {
-        player.ship.lasers = network.boltMotion.drawnFor(player.id);
-      }
-    }
     network.localCorrection.decay();
     this.publishLiveHarpoonField();
 
@@ -661,7 +652,6 @@ export class GameController {
       ? allPlayers
       : this.playersWithLocal(currPlayer, allPlayers);
 
-    updateRouteMusic(currPlayer.ship);
     const cargoId = currPlayer.ship.towCable?.targetId;
     updateShipLoops(
       currPlayer.ship,

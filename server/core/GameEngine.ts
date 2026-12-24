@@ -186,7 +186,7 @@ export class GameEngine {
     () => this.resolveToolFlights(),
     () => this.furnaceDeliveries.advance(),
     (frame) => this.asteroidField.advanceFixtureSeeding(frame),
-    () => this.asteroidHitFeedback.emit(this.laserCombat.advance()),
+    (_frame, now) => this.asteroidHitFeedback.emit(this.laserCombat.advance(now)),
     () => this.contactCombat.advance(),
     (_frame, now) => this.surgeRings.advance(now),
     () => this.cargoOffload.advance(),
@@ -277,8 +277,8 @@ export class GameEngine {
     (id, from, source, target, count) =>
       this.contourBridges.noteHop(id, from, source, target, count, this.gameTime),
     {
-      probe: (actor, pose, incoming, tick, behind) =>
-        this.contactCombat.probePose(actor, pose, incoming, tick, behind),
+      probe: (actor, pose, incoming, tick) =>
+        this.contactCombat.poseContact(actor, pose, incoming, tick, false),
       commit: (actor, pose, incoming, tick) => {
         this.contactCombat.poseContact(actor, pose, incoming, tick, true);
       },

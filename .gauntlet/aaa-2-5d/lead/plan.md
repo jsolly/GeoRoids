@@ -350,6 +350,28 @@ right call; keep going that way. In round 8:
 - A blow flashes the struck side, not the whole hull in flat gold.
 - The HUD builder owns panels and badges over crew ships; audio owns engines.
 
+## The floor after its round 6 (2026-12-24)
+
+Round 6 scored 7.8, won 11 of 12 and tied one: the best verdict yet. Round 7:
+
+- **Ordinary cruise on gentle ground** is the last weak picture (brightness 24 of
+  255 against 44 on a lock ride). Give gentle terrain the relief light that steep
+  terrain has, and make major contours heavier than minor ones. Add no new layer.
+- **A dark hard-edged polygon after a ship's death** covered the floor for over a
+  second. The lead's frame-rate work (f96af65) replaced the wreck's hard shadow
+  slabs with a short soft one, so merge the lead first, then look for it again on
+  desktop and phone before changing anything.
+- Lock: cut or re-anchor the plume and wake on the lock frame, so that the 45
+  degree snap leaves no scorch or twigs; streamlines follow the contours they run
+  beside. A rail that ends in a rock shows it ahead. A refused lock says so at the
+  ship, once a press.
+- Stay within 0.5 ms a frame of what the round 6 join measures on a Mac.
+- The rail's own sound belongs to audio, conduits' brightness near Town Square to
+  the floor, tags and banners there to the HUD.
+
+Ships round 8 draws desktop flight about 11% larger (`playfieldCamera.ts`, up to
+1.55x): every piece is judged with it once it is joined.
+
 ## Cleaning up the shared scratchpad
 
 Every agent works in one scratchpad. Keep your files in one folder named after your job, and at the end delete that one folder by its full path. Never delete by pattern: on 2026-12-23 `rm -rf r4*` took the round-4 audio folder (451 MB) and other agents' logs with it, and nothing could bring them back. List a folder before you delete it, and leave what you did not make.

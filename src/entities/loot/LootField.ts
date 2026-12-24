@@ -1,19 +1,10 @@
-import type { AsteroidMaterial, LootData, Position } from '../../../shared-types';
-
-interface LootBlast {
-  position: Position;
-  radius: number;
-  /** The mineral of the pickup that blew, when it had one. */
-  mineral: AsteroidMaterial | undefined;
-  /** 0 to 1 as its shock front runs out. */
-  age: number;
-}
+import type { LootData, Position } from '../../../shared-types';
 
 /** Client snapshot of server-authoritative loot. */
 export class LootField {
   private static instance: LootField;
   private loot: LootData[] = [];
-  private blast: (LootBlast & { until: number; lasts: number }) | null = null;
+  private blast: { position: Position; radius: number; until: number } | null = null;
 
   static getInstance(): LootField {
     if (LootField.instance == null) {
@@ -43,31 +34,22 @@ export class LootField {
     this.loot = this.loot.filter((drop) => drop.id !== lootId);
   }
 
-  /** A shot pickup blows: it leaves the field, and its blast keeps its mineral. */
-  explode(lootId: string, position: Position, radius: number, durationMs = 280): void {
-    const mineral = this.loot.find((drop) => drop.id === lootId)?.mineral;
-    this.remove(lootId);
+  noteBlast(position: Position, radius: number, durationMs = 220): void {
     this.blast = {
       position: { x: position.x, y: position.y },
       radius,
-      mineral,
-      age: 0,
       until: performance.now() + durationMs,
-      lasts: durationMs,
     };
   }
 
-  /** The shot drop's blast while its shock front runs: one object from its first frame to its last. */
-  getBlast(): LootBlast | null {
+  getBlast(): { position: Position; radius: number } | null {
     if (!this.blast) {
       return null;
     }
-    const left = this.blast.until - performance.now();
-    if (left < 0) {
+    if (performance.now() > this.blast.until) {
       this.blast = null;
       return null;
     }
-    this.blast.age = 1 - left / this.blast.lasts;
     return this.blast;
   }
 

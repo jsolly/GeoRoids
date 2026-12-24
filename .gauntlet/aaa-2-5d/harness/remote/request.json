@@ -2,80 +2,14 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-a-1",
-      "case": "a-1",
-      "runner": "ubuntu-24.04",
-      "minutes": 20
-    },
-    {
-      "id": "command-a-2",
-      "case": "a-2",
-      "runner": "ubuntu-24.04",
-      "minutes": 20
-    },
-    {
-      "id": "command-a-3",
-      "case": "a-3",
-      "runner": "ubuntu-24.04",
-      "minutes": 20
-    },
-    {
-      "id": "command-a-4",
-      "case": "a-4",
-      "runner": "ubuntu-24.04",
-      "minutes": 20
-    },
-    {
-      "id": "command-b-1",
-      "case": "b-1",
-      "runner": "ubuntu-24.04",
-      "minutes": 20
-    },
-    {
-      "id": "command-b-2",
-      "case": "b-2",
-      "runner": "ubuntu-24.04",
-      "minutes": 20
-    },
-    {
-      "id": "command-b-3",
-      "case": "b-3",
-      "runner": "ubuntu-24.04",
-      "minutes": 20
-    },
-    {
-      "id": "command-b-4",
-      "case": "b-4",
-      "runner": "ubuntu-24.04",
-      "minutes": 20
-    },
-    {
-      "id": "command-c-1",
-      "case": "c-1",
-      "runner": "ubuntu-24.04",
-      "minutes": 20
-    },
-    {
-      "id": "command-c-2",
-      "case": "c-2",
-      "runner": "ubuntu-24.04",
-      "minutes": 20
-    },
-    {
-      "id": "command-d-2",
-      "case": "d-2",
-      "runner": "ubuntu-24.04",
-      "minutes": 20
-    },
-    {
-      "id": "command-e-2",
-      "case": "e-2",
-      "runner": "ubuntu-24.04",
-      "minutes": 20
+      "id": "command",
+      "runner": "macos-15",
+      "minutes": 60
     }
   ],
-  "collect": "results",
-  "command": "mkdir -p results; lscpu | grep \"Model name\" > results/cpu.txt; npm run check:shaders && npm run build && TEST_SUITE=e2e npx vitest run --config config/testing/vitest.ts --reporter=default --reporter=json --outputFile.json=results/results.json --shard=${REMOTE_CASE#*-}/4",
-  "askedAt": 1798138884554,
-  "target": "11a6056c33a24e852ea30a387aedb97ec7477e75 with uncommitted edits"
+  "collect": "times",
+  "command": "node \"$HARNESS_DIR/frame-times.mjs\" --new . --old \"$BESIDE_DIR\" --out times --cases desktop-fly-turns",
+  "askedAt": 1798138931136,
+  "target": "df3d6d9039017e0d55925f011a14c64523e751f8",
+  "beside": "79f4f7410ea123b329fb593f5609d4183036bccd"
 }

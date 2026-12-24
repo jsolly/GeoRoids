@@ -378,16 +378,17 @@ export function addSheet(
 }
 
 /**
- * One paving stone over a convex outline: a dark face at the height `top` gives, with a worn bright
- * edge `wear` wide falling away from it all round. `tone` is where it lies in its material's range,
- * 0..1. Ten triangles for four corners: paving takes many.
+ * One deck plate over a convex outline: a dark face at the height `top` gives, with an edge of
+ * `edge` `wear` wide falling away from it all round. `tone` is where it lies in its material's
+ * range, 0..1. Ten triangles for four corners: a deck takes many.
  */
-export function addStone(
+export function addPlate(
   builder: MeshBuilder,
   outline: readonly Point2[],
   wear: number,
   top: (p: Point2) => number,
-  tone: number
+  tone: number,
+  edge: MeshMaterial
 ): void {
   const points = cleanOutline(outline);
   const turn = Math.sign(signedArea(points));
@@ -396,13 +397,19 @@ export function addStone(
       const q = insetCorner(points, turn, i, depth);
       return [q[0], q[1], top(q) - fall, 0];
     });
-  const [foot, brow] = [ring(0, wear * 0.45), ring(wear, 0)];
+  const [foot, brow] = [ring(0, wear * 0.9), ring(wear, 0)];
   for (let i = 0; i < points.length; i++) {
     const j = (i + 1) % points.length;
     const side = [foot[i], foot[j], brow[j], brow[i]] as Vertex3[];
-    addFace(builder, side, MESH_MATERIAL.metal, tone);
+    addFace(builder, side, edge, tone);
   }
   addFace(builder, brow, MESH_MATERIAL.panel, tone);
+}
+
+/** The low edge of a body: a flat quad whose first two corners lie on the outline, so its shadow is soft there. */
+export function addSkirt(builder: MeshBuilder, [a, b, c, d]: readonly Point2[]): void {
+  const at = (p: Point2 | undefined, edge: number): Vertex3 => [...(p as Point2), 0.01, edge];
+  addFace(builder, [at(a, 1), at(b, 1), at(c, 0), at(d, 0)], MESH_MATERIAL.body);
 }
 
 /** A faceted dome over an ellipse, sitting at `base`. */

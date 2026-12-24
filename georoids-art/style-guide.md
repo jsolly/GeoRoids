@@ -125,7 +125,7 @@ be able to tell owner, teammate and mineral from color alone.
 | Furnace flame | `#FDE68A` over `#E8D5A3` | Golden flame tongues, emissive |
 | Furnace ring | `#C4B5FD` | Intake ring around the hearth |
 | Conduits | `#F43F5E` under `#FDE68A`, core `#E8D5A3` | Orange fire conduits from a lit furnace to Town Square |
-| Town Square | `#91A7C0` on `#111C2B`, lamps `#FF6B1A` | Docking station: eight bevelled plates round the hearth, spokes and docking arms |
+| Town Square | `#55647A` on `#111C2B`, lamps and channels `#FF6B1A` | Docking station: a bowl of dark plates round the hearth, molten channels and docking arms |
 | EO satellites | `#C4B5FD` | The six lilac Earth-observation pickups |
 | Tow cable | `#E8D5A3`, tip `#FDE68A` | Hauler tow cable and latch |
 | Loot | `#E8D5A3` | Shard and salvage pickups |
@@ -346,13 +346,14 @@ rings, rubble scatters.
   Star dust lies deep under the floor and drifts at about 0.86 of the
   camera's motion, and sparse motes adrift over it stream by at 1.2; both
   stretch along the motion with speed, so fast and slow flight read differently.
-- **Town Square.** A solid, lit octagon of worn stone, three courses round
-  an open well, low over the ground on a firm contact shadow, with docking arms of the same
-  paving. Each stone is slate with a hair of bright, worn edge, a tone and a tilt of its own, and a
-  dark joint to its neighbours; the edges turn amber toward the fire. An orange strip lines the
-  well and one lamp marks each arm, always dimmer than the fire. The flame stands on black ash in
-  its ring of blocks: orange-edged tongues that sway and never repeat, a gold body and a small white
-  heart, never a white blob. Its light turns the near terraces amber and warms hulls that pass.
+- **Town Square.** A solid, lit forge: an octagon of dark plates stepping down like a shallow bowl
+  to an open well, low over the ground on a cast shadow. Every plate is slate with a hair of worn
+  edge, a tone and a tilt of its own and a dark joint to its neighbours, and leans toward the fire,
+  so it wears amber on that side. Molten channels run in through the docking arms and the middle of
+  each side to the glowing lip; steel bands and a clamp with two lamps finish each arm. Inside the
+  lip lie black coals with fire between them. All of it burns lower than the flame: orange-edged
+  tongues that sway and never repeat, a gold body and a small white heart, never a white blob. Its
+  light turns the near terraces and their lips amber and warms hulls that pass.
 - **Vector structures.** Town Square spokes, orange conduits,
   the furnace intake ring, tow cables, scan rings, surge rings and the fiery
   boundary wall stay line-drawn with glow. They may gain an emissive core and

@@ -49,25 +49,27 @@ const FURNACE_LOOK = {
   depthBias: -30,
 } as const;
 /** The light a hearth throws across the floor: far redder than its flames, to be amber on teal ground. */
-const HEARTH_LIGHT = hexToRgb('#FF6414');
+const HEARTH_LIGHT = hexToRgb('#FF520E');
 /** What a hearth stands in: its contact shadow (world units), and how much further and brighter it lights the floor. */
 interface HearthPlace {
   shadow: number;
   reach: number;
   spill: number;
+  /** How hard it lights what stands by it. */
+  key: number;
 }
 /**
  * The contact shadow under a hearth, and under Town Square's deck, in radii of each. The town's fire
  * lights the terraces out past its deck: it reaches `reach` and burns `spill` times as far and bright.
  */
-const FOOTING = { hearth: 1.8, deck: 1.5, reach: 1.2, spill: 1.8 } as const;
+const FOOTING = { hearth: 1.8, deck: 1.5, reach: 1.2, spill: 2.4, key: 1.05 } as const;
 /** The fire's light on hulls and rocks that come near: its near side in amber, from this far. */
 const HEARTH_KEY = { color: hexToRgb('#FF8A2A'), reach: 240, reachPerRadius: 1.5, intensity: 1.15 };
 /** Hulls fly over the settlement: its deck and arms draw this far under every body (world units). */
 const DECK_LOOK = {
-  identity: hexToRgb('#91A7C0'),
+  identity: hexToRgb('#55647A'),
   gloss: 0.7,
-  albedo: 0.62,
+  albedo: 0.46,
   // Its lamps burn lower than the fire they stand round.
   glow: 0.62,
   depthBias: -60,
@@ -258,6 +260,7 @@ export function emitFurnaces(
           shadow: furnace.radius * DECK_SHARE * FOOTING.deck,
           reach: FOOTING.reach,
           spill: FOOTING.spill,
+          key: FOOTING.key,
         }
       : undefined;
     emitHearth(frame, x, y, furnace.radius, nowMs, emit, random, place);
@@ -276,7 +279,12 @@ export function emitHearth(
   nowMs: number,
   emit: number,
   random: FurnaceSceneRandom,
-  place: HearthPlace = { shadow: radius * HEARTH_SHARE * FOOTING.hearth, reach: 1, spill: 1 }
+  place: HearthPlace = {
+    shadow: radius * HEARTH_SHARE * FOOTING.hearth,
+    reach: 1,
+    spill: 1,
+    key: 1,
+  }
 ): void {
   const flicker = 0.92 + 0.08 * Math.sin(frame.time * 9 + x * 0.01);
   // A payout answered: the hearth that paid flares over the floor while the HUD counts it.
@@ -296,7 +304,7 @@ export function emitHearth(
     x,
     y,
     HEARTH_KEY.reach + radius * HEARTH_KEY.reachPerRadius,
-    HEARTH_KEY.intensity * place.spill * flicker,
+    HEARTH_KEY.intensity * place.key * flicker,
     HEARTH_KEY.color
   );
   emitRing(frame, x, y, radius, ringLook, 1, 0);

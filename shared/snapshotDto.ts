@@ -355,6 +355,7 @@ const playerProjectile = shape<PlayerProjectileState>({
   id: string,
   ownerId: string,
   position,
+  prevPosition: position,
   velocity: position,
   energy,
   bounces: counter,

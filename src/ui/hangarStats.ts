@@ -1,5 +1,6 @@
 import { GAME, SATELLITE_PICKUP } from '../../shared/constants/gameplay';
 import { cargoCapacity } from '../../shared/economy';
+import type { SatelliteTypeId } from '../../shared/eoSatellites';
 import { kitSlots, type LoadoutSlot, type ShipLoadout, STOCK_LOADOUT } from '../../shared/loadout';
 import {
   loadoutMass,
@@ -31,6 +32,8 @@ interface StatDefinition {
   readonly slots: readonly LoadoutSlot[];
   /** Full-bar value. */
   readonly scale: number;
+  /** What an empty bar stands for on a scale of tenfolds; left out, the bar runs evenly from zero. */
+  readonly least?: number;
   readonly digits: number;
   value(host: { kitId: ShipKitId; loadout: ShipLoadout }): number;
 }
@@ -168,7 +171,7 @@ function format(value: number, digits: number): string {
 }
 
 function compareRow(
-  stat: Pick<StatDefinition, 'id' | 'label' | 'unit' | 'note' | 'sense' | 'scale' | 'digits'>,
+  stat: Omit<StatDefinition, 'slots' | 'value'>,
   current: number,
   next: number,
   stock: number | null = null
@@ -177,6 +180,12 @@ function compareRow(
   const nextText = format(next, stat.digits);
   const same = currentText === nextText;
   const up = next > current;
+  const { least, scale } = stat;
+  const fill = (value: number) =>
+    Math.min(
+      1,
+      least === undefined ? value / scale : Math.log(value / least) / Math.log(scale / least)
+    );
   const verdict = same
     ? 'same'
     : stat.sense === 'neutral'
@@ -194,10 +203,10 @@ function compareRow(
     nextText,
     percent: same || current === 0 ? 0 : Math.round(((next - current) / current) * 100),
     verdict,
-    currentFill: Math.min(1, current / stat.scale),
-    nextFill: Math.min(1, next / stat.scale),
+    currentFill: fill(current),
+    nextFill: fill(next),
     note: stat.note ?? '',
-    stockFill: stock === null ? null : Math.min(1, stock / stat.scale),
+    stockFill: stock === null ? null : fill(stock),
   };
 }
 
@@ -280,14 +289,67 @@ export function toolStatRows(
   return rows;
 }
 
+/** What each satellite really is up there: its sharpest pixel in metres, orbit height in km and mass in t. */
+const SATELLITE_MISSION: Readonly<
+  Record<
+    SatelliteTypeId,
+    { readonly pixel: number; readonly height: number; readonly mass: number }
+  >
+> = {
+  'landsat-7': { pixel: 15, height: 705, mass: 2.2 },
+  terra: { pixel: 15, height: 705, mass: 5.2 },
+  aqua: { pixel: 250, height: 705, mass: 3.1 },
+  'goes-16': { pixel: 500, height: 35_786, mass: 5.2 },
+  envisat: { pixel: 30, height: 790, mass: 8.2 },
+  'worldview-3': { pixel: 0.31, height: 617, mass: 2.8 },
+};
+
+/** One satellite to weigh up: its type, and its health as a share of a new one's. */
+export interface SatelliteShape {
+  readonly typeId: SatelliteTypeId;
+  readonly health: number;
+}
+
 /**
- * A satellite against the one in orbit: the hull it brings and the time it
- * would last, since health drains to nothing over a full orbit. `health` is a
- * share of a new one; `orbiting` is 0 with nothing in orbit.
+ * A satellite against another: the hull it brings and the time it would last,
+ * since health drains to nothing over a full orbit, then what sets the real
+ * missions apart. Every satellite scans equally far, so reach is not a row.
  */
-export function satelliteStatRows(orbiting: number, health: number): HangarStatRow[] {
+export function satelliteStatRows(from: SatelliteShape, to: SatelliteShape): HangarStatRow[] {
   const full = SATELLITE_PICKUP.LIFETIME_FRAMES / GAME.FPS;
+  const [was, next] = [SATELLITE_MISSION[from.typeId], SATELLITE_MISSION[to.typeId]];
   return [
+    compareRow(
+      {
+        id: 'orbitPixel',
+        label: 'Sharpest pixel',
+        unit: 'm',
+        sense: 'lower',
+        scale: 1000,
+        least: 0.1,
+        digits: was.pixel < 1 || next.pixel < 1 ? 2 : 0,
+      },
+      was.pixel,
+      next.pixel
+    ),
+    compareRow(
+      {
+        id: 'orbitHeight',
+        label: 'Orbit height',
+        unit: 'km',
+        sense: 'neutral',
+        scale: 40_000,
+        least: 200,
+        digits: 0,
+      },
+      was.height,
+      next.height
+    ),
+    compareRow(
+      { id: 'orbitMass', label: 'Mass', unit: 't', sense: 'neutral', scale: 9, digits: 1 },
+      was.mass,
+      next.mass
+    ),
     compareRow(
       {
         id: 'orbitHull',
@@ -297,8 +359,8 @@ export function satelliteStatRows(orbiting: number, health: number): HangarStatR
         scale: SATELLITE_PICKUP.HEALTH,
         digits: 0,
       },
-      orbiting * SATELLITE_PICKUP.HEALTH,
-      health * SATELLITE_PICKUP.HEALTH
+      from.health * SATELLITE_PICKUP.HEALTH,
+      to.health * SATELLITE_PICKUP.HEALTH
     ),
     compareRow(
       {
@@ -309,20 +371,8 @@ export function satelliteStatRows(orbiting: number, health: number): HangarStatR
         scale: full,
         digits: 0,
       },
-      orbiting * full,
-      health * full
-    ),
-    compareRow(
-      {
-        id: 'orbitScan',
-        label: 'Scan reach',
-        unit: 'm',
-        sense: 'higher',
-        scale: SATELLITE_PICKUP.SCAN_RANGE,
-        digits: 0,
-      },
-      orbiting > 0 ? SATELLITE_PICKUP.SCAN_RANGE : 0,
-      SATELLITE_PICKUP.SCAN_RANGE
+      from.health * full,
+      to.health * full
     ),
   ];
 }

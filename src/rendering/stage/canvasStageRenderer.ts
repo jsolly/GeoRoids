@@ -356,6 +356,12 @@ export class CanvasStageRenderer {
     if (veil) {
       this.drawVeil(view, veil);
     }
+    for (const fire of frame.bedFires) {
+      this.fire.paint(view, fire);
+    }
+    for (const glow of frame.bed) {
+      this.streak(view, glow);
+    }
     const chosen = frame.heroes.find((hero) => hero.chosen);
     if (chosen?.shown && (veil || frame.crossed)) {
       // The pilot's ship flies in front of the cloud, and of the play behind it.
@@ -363,7 +369,9 @@ export class CanvasStageRenderer {
         pad: false,
         ship: true,
       })) {
+        ctx.globalAlpha = chosen.opacity;
         paint();
+        ctx.globalAlpha = 1;
       }
     }
     for (const fire of frame.wakeFires) {
@@ -545,7 +553,7 @@ export class CanvasStageRenderer {
     const { view } = frame;
     const model = this.models.ships[hero.kit];
     const { parts, whole } = model;
-    const ship = shipBody(model, hero.ship, hero.stowed);
+    const ship = shipBody(model, hero.ship, hero, 'far');
     const pad = setBody(this.models.pads[hero.kit], hero.pad);
     const onDeck = {
       grid: whole,

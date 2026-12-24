@@ -451,9 +451,9 @@ export class GlSceneRenderer {
     );
     this.ribbonArray = owner.vertexArray();
     gl.bindVertexArray(this.ribbonArray);
-    for (const [i, size] of [4, 4, 2].entries()) {
+    for (let i = 0; i < 2; i++) {
       gl.enableVertexAttribArray(i);
-      gl.vertexAttribPointer(i, size, gl.FLOAT, false, RIBBON_VERTEX * 4, i * 16);
+      gl.vertexAttribPointer(i, 4, gl.FLOAT, false, RIBBON_VERTEX * 4, i * 16);
     }
     gl.bindVertexArray(null);
 

@@ -4,33 +4,25 @@
     {
       "id": "play",
       "runner": "macos-15",
-      "minutes": 20
+      "minutes": 25
     }
   ],
-  "port": 4470,
-  "stackArgs": [
-    "--netem",
-    "--delay",
-    "150",
-    "--jitter",
-    "30",
-    "--loss",
-    "0.02"
-  ],
-  "command": "'bash' 'go.sh'",
-  "askedAt": 1798138711204,
+  "port": 4480,
+  "stackArgs": [],
+  "command": "'bash' 'go.sh' 'title'",
+  "askedAt": 1798138703799,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/f4f3/sync150",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/freezes/cold",
     "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/f4f3/sync150"
+      "/tmp/claude-0/s/855914813762/scratchpad/freezes/cold"
     ],
     "links": [
       [
-        "/home/user/wt-physics",
+        "/tmp/claude-0/s/855914813762/scratchpad/freezes/title-tree",
         "."
       ],
       [
-        "/home/user/wt-physics/.gauntlet/aaa-2-5d/harness",
+        "/home/user/wt-speed-draw/.gauntlet/aaa-2-5d/harness",
         ".gauntlet/aaa-2-5d/harness"
       ],
       [
@@ -39,5 +31,5 @@
       ]
     ]
   },
-  "target": "4c0bf5a486e33f6982f4ba7c446a06e461e0bfa9"
+  "target": "9281b75efa25e29547ad453043020dd5b828a9f3"
 }

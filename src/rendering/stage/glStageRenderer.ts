@@ -153,8 +153,14 @@ float segmentDistance(vec2 local, float len) {
   return length(vec2(dx, local.y));
 }`;
 
+/**
+ * Floor ink is lit at a segment's ends: its lines are cut far finer than any light on the floor,
+ * and their quads lie over each other many deep toward the horizon.
+ */
 const LINE_VERTEX = `${HEADER}
 ${SEGMENT_QUAD}
+${FLOOR_LIGHT_GLSL}
+${FLOOR_INK_GLSL}
 layout(location = 0) in vec2 a_corner;
 layout(location = 1) in vec4 i_segment;
 layout(location = 2) in float i_index;      // grid: line weight (GRID_WEIGHTS)
@@ -162,12 +168,11 @@ layout(location = 3) in vec4 i_ink;        // floor: contour ink rgb, alpha
 layout(location = 4) in vec2 i_inkWidth;   // floor: core half width, glow radius (CSS px)
 uniform vec4 u_plane; // cos, sin, scale, height
 uniform vec2 u_offset;
-uniform float u_reach;
+uniform float u_grid;      // 0 floor contours, 1 grid lines
 out vec2 v_local;
-out vec2 v_world;
 flat out float v_length;
 flat out float v_index;
-flat out vec4 v_ink;
+out vec4 v_ink;
 flat out vec2 v_inkWidth;
 void main() {
   mat2 turn = mat2(u_plane.x, u_plane.y, -u_plane.y, u_plane.x);
@@ -175,12 +180,16 @@ void main() {
   vec2 b = u_offset + turn * (i_segment.zw * u_plane.z);
   float len;
   float t;
-  if (segmentQuad(vec3(a, u_plane.w), vec3(b, u_plane.w), u_reach, a_corner, v_local, len, t)) {
-    v_world = mix(a, b, t);
+  // No farther out than its own light shows.
+  float reach = u_grid > 0.5 ? 2.0 : i_inkWidth.x + 1.0 + i_inkWidth.y * ${glslFloat(FLOOR_INK.glowReach)};
+  if (segmentQuad(vec3(a, u_plane.w), vec3(b, u_plane.w), reach, a_corner, v_local, len, t)) {
     v_length = len;
     v_index = i_index;
     v_ink = i_ink;
     v_inkWidth = i_inkWidth;
+    if (u_grid < 0.5 && all(lessThan(abs(gl_Position.xy), vec2(1.5 * gl_Position.w)))) {
+      v_ink.a = floorInk(mix(a, b, t), v_ink.rgb, i_ink.a);
+    }
   }
 }`;
 
@@ -190,14 +199,11 @@ const gridTable = (values: readonly number[]) =>
 const LINE_FRAGMENT = `${HEADER}
 const float gridAlpha[${GRID_WEIGHTS.length}] = ${gridTable(GRID_WEIGHTS.map((weight) => weight.alpha))};
 const float gridHalfWidth[${GRID_WEIGHTS.length}] = ${gridTable(GRID_WEIGHTS.map((weight) => weight.halfWidth))};
-${FLOOR_LIGHT_GLSL}
-${FLOOR_INK_GLSL}
 ${SEGMENT_DISTANCE}
 in vec2 v_local;
-in vec2 v_world;
 flat in float v_length;
 flat in float v_index;
-flat in vec4 v_ink;
+in vec4 v_ink;
 flat in vec2 v_inkWidth;
 uniform float u_grid;      // 0 floor contours, 1 grid lines
 uniform vec4 u_gridColor;  // rgb, alpha
@@ -216,7 +222,7 @@ void main() {
     halfWidth = gridHalfWidth[weight];
   } else {
     color = v_ink.rgb;
-    alpha = floorInk(v_world, color, v_ink.a);
+    alpha = v_ink.a;
     halfWidth = v_inkWidth.x;
     if (v_inkWidth.y > 0.0) {
       glowRadius = v_inkWidth.y;
@@ -502,7 +508,6 @@ export class GlStageRenderer {
       'u_viewport',
       'u_plane',
       'u_offset',
-      'u_reach',
       'u_ink',
       'u_lights',
       'u_lightCount',
@@ -940,6 +945,11 @@ export class GlStageRenderer {
       unshadowed: !hero.chosen,
       standing: { grid: whole, toModel: toModel(hero.ship) },
     };
+    if (hero.shown && !(hero.chosen && frame.veil)) {
+      // The deck under the ship is never seen: lay the ship's depth first, and light only the rest.
+      this.pass.layDepth(camera, this.ship(hero, hero.chosen ? 'near' : 'far'));
+    }
+    this.pass.layDepth(camera, pad);
     this.pass.draw(camera, show, pad);
     if (mirrored) {
       // The image lies below the deck: it needs a depth of its own, then the pad's comes back.
@@ -964,8 +974,11 @@ export class GlStageRenderer {
       pitch: 0,
       scale: place.scale,
     });
+    const camera = heroCamera(frame.view, frame.light, place, dpr);
+    const body = setBody(this.models.foundry, model);
+    this.pass.layDepth(camera, body);
     this.pass.draw(
-      heroCamera(frame.view, frame.light, place, dpr),
+      camera,
       {
         identity: GRID_COLOR,
         glow,
@@ -974,7 +987,7 @@ export class GlStageRenderer {
         alpha: 1,
         unshadowed: true,
       },
-      setBody(this.models.foundry, model)
+      body
     );
   }
 
@@ -1014,11 +1027,9 @@ export class GlStageRenderer {
     gl.uniform1f(at.u_grid, 0);
     gl.uniform4f(at.u_plane, 1, 0, 1, 0);
     gl.uniform2f(at.u_offset, frame.floor.x, frame.floor.y);
-    gl.uniform1f(at.u_reach, FLOOR_INK.reach);
     gl.bindVertexArray(this.floor.vao);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.floor.count);
     gl.uniform1f(at.u_grid, 1);
-    gl.uniform1f(at.u_reach, 2);
     for (const grid of frame.grids) {
       const lines = this.grids.get(grid.lines);
       if (lines && grid.alpha > 0.01) {

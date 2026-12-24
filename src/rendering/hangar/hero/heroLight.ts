@@ -282,6 +282,8 @@ export const HERO_LIGHT = {
   /** Finer creases break the big ones up: how far those lean, and how many to one big flat. */
   crinkle: 0.4,
   crinkleScale: 2.7,
+  /** Creases go flat once they are this many to a pixel, from the first to the last, or far foil sparkles. */
+  creaseFine: [0.25, 0.8] as const,
   /** Width of one tow of carbon twill. */
   weave: 0.0065,
   /** Dirt settles where air and hands do not reach: how dark, in a corner shut in on all sides. */
@@ -1035,7 +1037,9 @@ export function shadeHero(
         2
     );
   }
-  if (s.material === HERO.foil) {
+  const bigSeen = 1 - smooth(...L.creaseFine, s.pixel * L.crumpleScale);
+  if (s.material === HERO.foil && bigSeen > 0) {
+    const fineSeen = 1 - smooth(...L.creaseFine, s.pixel * L.crumpleScale * L.crinkleScale);
     // The creases run aslant and stretch along their run, so no face of a box shows a tiling.
     const q: Rgb = [
       (p[0] * 0.62 + p[1] * 0.41 - p[2] * 0.3) * L.crumpleScale,
@@ -1049,7 +1053,8 @@ export function shadeHero(
       const creased = hash3(fine.cell[0] + axis * 31, fine.cell[1] + 7, fine.cell[2] + axis * 17);
       lean(
         axis,
-        (turned - 0.5) * L.crumple + flat.off[axis] * L.crumpleBow + (creased - 0.5) * L.crinkle
+        ((turned - 0.5) * L.crumple + flat.off[axis] * L.crumpleBow) * bigSeen +
+          (creased - 0.5) * L.crinkle * fineSeen
       );
     }
   }
@@ -1562,7 +1567,8 @@ vec3 shadeHero(int material, float toneIn, float edge, vec3 p, vec3 n, vec3 inwa
     relief += (valueNoise(p * ${g(L.warpScale)} + vec3(0.0, 50.0, 0.0)) - 0.5) * wander * along_(vec3(0.0, 1.0, 0.0), n)
       + (valueNoise(p * ${g(L.warpScale)} + vec3(90.0, 0.0, 0.0)) - 0.5) * wander * along_(vec3(0.0, 0.0, 1.0), n);
   }
-  if (material == ${HERO.foil}) {
+  float bigSeen = 1.0 - smoothstep(${g(L.creaseFine[0])}, ${g(L.creaseFine[1])}, pixel * ${g(L.crumpleScale)});
+  if (material == ${HERO.foil} && bigSeen > 0.0) {
     vec3 q = vec3(
       dot(p, vec3(0.62, 0.41, -0.3)),
       dot(p, vec3(-0.55, 1.12, 0.37)),
@@ -1570,8 +1576,9 @@ vec3 shadeHero(int material, float toneIn, float edge, vec3 p, vec3 n, vec3 inwa
     vec3 off;
     vec3 fineOff;
     vec3 turned = foilTurn(foilFlat(q, off));
-    vec3 creased = foilTurn(foilFlat(q * ${g(L.crinkleScale)}, fineOff));
-    vec3 crease = turned * ${g(L.crumple)} + off * ${g(L.crumpleBow)} + creased * ${g(L.crinkle)};
+    float fineSeen = 1.0 - smoothstep(${g(L.creaseFine[0])}, ${g(L.creaseFine[1])}, pixel * ${g(L.crumpleScale * L.crinkleScale)});
+    vec3 creased = fineSeen > 0.0 ? foilTurn(foilFlat(q * ${g(L.crinkleScale)}, fineOff)) : vec3(0.0);
+    vec3 crease = (turned * ${g(L.crumple)} + off * ${g(L.crumpleBow)}) * bigSeen + creased * ${g(L.crinkle)} * fineSeen;
     relief += crease - n * dot(crease, n);
   }
   float roundOver = ${g(L.bevel)} + pixel * 0.7;

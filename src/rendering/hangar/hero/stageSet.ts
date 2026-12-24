@@ -11,8 +11,7 @@ import type { HeroShape } from './heroShape';
 import { HERO, Solid, type Vec3 } from './solid';
 import { stencilLength, stencilText } from './stencil';
 
-const { paint, ceramic, steel, mech, light, rubber, copper, amber, slate, lamp, foil, stencil } =
-  HERO;
+const { paint, ceramic, steel, mech, light, rubber, copper, amber, slate, lamp, stencil } = HERO;
 const FORE: Vec3 = [1, 0, 0];
 const UP: Vec3 = [0, 0, 1];
 
@@ -238,7 +237,7 @@ function backWall(s: Solid, z: number): void {
       ],
       0.05,
       copper,
-      8,
+      16,
       3
     );
     s.pipe(
@@ -248,8 +247,8 @@ function backWall(s: Solid, z: number): void {
         [side * 6, y - 0.18, z + 1.38],
       ],
       0.035,
-      foil,
-      8,
+      steel,
+      14,
       3
     );
   }
@@ -263,13 +262,16 @@ function serviceArm(s: Solid, z: number): void {
     [2.35, 0.72, z + 0.12],
     UP,
     [
-      [0, 0.13],
-      [0.05, 0.15],
-      [0.22, 0.15],
+      [0, 0.142],
+      [0.012, 0.152],
+      [0.2, 0.152],
+      [0.212, 0.146],
+      [0.226, 0.146],
       [0.28, 0.1],
+      [0.29, 0.088],
     ],
-    amber,
-    { sides: 14 }
+    (band) => (band === 0 || band === 3 ? amber : band > 4 ? steel : slate),
+    { sides: 48 }
   );
   const shoulder: Vec3 = [2.35, 0.72, z + 0.42];
   const elbow: Vec3 = [2.5, 0.68, z + 1.12];
@@ -279,13 +281,19 @@ function serviceArm(s: Solid, z: number): void {
       [joint[0], joint[1] - 0.09, joint[2]],
       [0, 1, 0],
       [
-        [0, 0.07],
+        [0, 0.058],
+        [0.006, 0.078],
         [0.02, 0.09],
+        [0.082, 0.09],
+        [0.084, 0.084],
+        [0.096, 0.084],
+        [0.098, 0.09],
         [0.16, 0.09],
-        [0.18, 0.07],
+        [0.174, 0.078],
+        [0.18, 0.058],
       ],
-      steel,
-      { sides: 14 }
+      (band) => (band > 2 && band < 6 ? rubber : steel),
+      { sides: 40 }
     );
   }
   s.truss(shoulder, elbow, 0.05, 5, 0.014, paint);
@@ -299,7 +307,7 @@ function serviceArm(s: Solid, z: number): void {
     ],
     0.018,
     rubber,
-    7
+    14
   );
   s.turned(
     wrist,
@@ -307,14 +315,27 @@ function serviceArm(s: Solid, z: number): void {
     [
       [0.02, 0.05],
       [0.08, 0.05],
-      [0.12, 0.08],
+      [0.095, 0.058],
+      [0.115, 0.074],
+      [0.14, 0.085],
       [0.17, 0.09],
-      [0.17, 0.075],
+      [0.176, 0.086],
+      [0.166, 0.076],
     ],
-    (band) => (band < 3 ? steel : mech),
-    { sides: 12, caps: [mech, lamp] }
+    (band) => (band < 6 ? steel : mech),
+    { sides: 40, caps: [mech, lamp] }
   );
 }
+
+/** A pressure tank's domed end, from its tip to where the barrel starts. */
+const TANK_END: readonly (readonly [along: number, radius: number])[] = [
+  [0, 0.03],
+  [0.004, 0.066],
+  [0.017, 0.104],
+  [0.036, 0.134],
+  [0.06, 0.156],
+  [0.09, 0.17],
+];
 
 function stores(s: Solid, z: number): void {
   // Port side: a fuel rack; starboard: crates and a tool cart.
@@ -323,16 +344,17 @@ function stores(s: Solid, z: number): void {
       [-2.95, y, z + 0.3],
       FORE,
       [
-        [0, 0.1],
-        [0.05, 0.17],
-        [0.65, 0.17],
-        [0.7, 0.1],
+        ...TANK_END,
+        [0.3, 0.17],
+        [0.4, 0.17],
+        ...TANK_END.map(([along, radius]) => [0.7 - along, radius] as const).reverse(),
       ],
-      k === 0 ? HERO.enamel : HERO.bone,
-      { sides: 18 }
+      // Dark, so the ship outshines them, with one amber band.
+      (band) => (band === TANK_END.length - 1 && k === 0 ? amber : slate),
+      { sides: 48 }
     );
     for (const x of [-2.8, -2.4]) {
-      s.ring([x, y, z + 0.3], FORE, 0.175, 0.012, mech, { segments: 18 });
+      s.ring([x, y, z + 0.3], FORE, 0.175, 0.012, mech);
       s.box([x, y, z + 0.07], [0.06, 0.34, 0.14], steel, { bevel: 0.012 });
     }
   }
@@ -345,7 +367,7 @@ function stores(s: Solid, z: number): void {
     ],
     0.03,
     rubber,
-    8
+    18
   );
   for (const [x, y, size, material, level] of [
     [2.6, 1.95, 0.44, paint, 0],

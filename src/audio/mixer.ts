@@ -2,15 +2,15 @@
  * The mix graph every GeoRoids sound passes through.
  *
  *   world beds (loops) ─ beds ─ carve ────────────────────────┐
- *   world effects ──────── sfx ────────────────────────────────┤
- *   score stems ─ layers ─ music ─ breath ─ lows ─ settled ─ side-chain ─ carve ┤
+ *   world effects ──────── sfx ─ bite ─────────────────────────┤
+ *   score stems ─ layers ─ music ─ breath ─ lows ─ side-chain ─ carve ┤
  *   stingers ─────────────────────── accents ──────────────────┴─ muffle ─┐
- *   the pilot's own hull hits ─ focus ────────────────────────────────────┤
+ *   the pilot's own hull hits ─ focus ─ bite ─────────────────────────────┤
  *   interface clicks ───────── ui ────────────────────────────────────────┴─ master ─ weight ─ width ─ limiter ─ trim ─ true-peak clip ─ speakers
  *
  * On phones and tablets `weight` also feeds `limiter` through a bass
- * harmonics path (see `SPEAKER_SPLIT_HZ`) and `handsetVoice` lifts the
- * effects' presence and chest.
+ * harmonics path (see `SPEAKER_SPLIT_HZ`) and the effects' `bite` lifts
+ * their presence.
  *
  * The score owns a kick and a sub bass, so the low end has to be handed over
  * on purpose: `holdBreath` closes a steep high-pass on the score as a payoff
@@ -41,10 +41,10 @@
  * closes the `muffle` low-pass over the world and the score for a moment while
  * the hit itself, on `focus`, stays crisp; it closes at most once a second
  * and never for longer than a breath, so a run of hits never buries the mix. The last stage is a soft clipper
- * whose curve never exceeds -1.8 dBFS, oversampled so inter-sample peaks stay
+ * whose curve never exceeds -3 dBFS, oversampled so inter-sample peaks stay
  * under it too: the limiter catches what it can, the clipper guarantees the
- * ceiling, so the biggest smash can never clip the output. The
- * margin under the usual -1 dBTP is for a sharp crack's overshoot, in the
+ * ceiling, so the biggest smash can never clip the output. The two
+ * decibels under the usual -1 dBTP are for a sharp crack's overshoot, in the
  * oversampler's own filter and again in the lossy recording of a stream,
  * so effects keep their clicks at a millisecond or more of attack.
  *
@@ -68,12 +68,7 @@ const UI_GAIN = 0.8;
  * it. The title theme, which plays alone, sets its own level on this bus.
  */
 const MUSIC_GAIN = 0.42;
-/**
- * While a sheet covers the game (the hangar, ship tools, the map) the score plays from the next
- * room: this much quieter, dB, and closed to this, Hz, over this time constant, s.
- */
-const SETTLE_DB = 9;
-const SETTLE_HZ = 900;
+/** How gently the score steps back for a quiet room (time constant, s). */
 const SETTLE_SECONDS = 0.35;
 /** How fast a duck closes (time constant, s): the bed is down within 10 ms of the hit. */
 const DUCK_ATTACK = 0.004;
@@ -125,7 +120,7 @@ const WEIGHT_DB = 4;
  * in the middle stay exactly as they were.
  */
 const WIDTH_HZ = 220;
-const WIDTH = 0.6;
+const WIDTH = 0.35;
 /**
  * Phone and tablet speakers roll off under about 150 Hz, so an impact's sub
  * drop and the score's kick would vanish on them. On a coarse-pointer device
@@ -140,18 +135,15 @@ const SPEAKER_HARMONICS_GAIN = 0.4;
 /** A handset speaker is loudest here, so the effects get a lift where a crack, a chip and a shot bite. */
 const SPEAKER_BITE_HZ = 2500;
 const SPEAKER_BITE_DB = 3;
-/** And one in the low mids it can still move, so a hit, a dented hull and a smash keep a body there. */
-const SPEAKER_CHEST_HZ = 260;
-const SPEAKER_CHEST_DB = 3.5;
 /** The longest the world stays muffled after a hit, s, and the shortest gap between muffles. */
 const MUFFLE_MAX_SECONDS = 0.4;
 const MUFFLE_COOLDOWN_SECONDS = 1;
 /** Time constant of the muffle opening again, s: about 95% open within half a second. */
 const MUFFLE_RELEASE = 0.16;
-/** Output ceiling of the final clipper, linear (-1.8 dBFS). */
-const TRUE_PEAK_CEILING = 10 ** (-1.8 / 20);
-/** Below this the clipper is a straight wire (-4.5 dBFS). */
-const CLIP_KNEE = 10 ** (-4.5 / 20);
+/** Output ceiling of the final clipper, linear (-3 dBFS). */
+const TRUE_PEAK_CEILING = 10 ** (-3 / 20);
+/** Below this the clipper is a straight wire (-5.5 dBFS). */
+const CLIP_KNEE = 10 ** (-5.5 / 20);
 const MUFFLE_OPEN_HZ = 20000;
 /**
  * The limiter sits above the clipper's knee and lets go fast. A crack's first
@@ -169,9 +161,6 @@ const LIMITER_RATIO = 20;
  */
 const LIMITER_MAKEUP_DB = 0.6 * -LIMITER_THRESHOLD_DB * (1 - 1 / LIMITER_RATIO);
 
-/** The world's sounds come back once the landing's hit has been heard: seconds after it, and the swell. */
-const WORLD_RETURN = { after: 0.55, over: 0.35 } as const;
-
 export interface Mixer {
   readonly context: AudioContext;
   readonly sfx: GainNode;
@@ -183,8 +172,8 @@ export interface Mixer {
   readonly accents: GainNode;
   /** The world's continuous loops (engines, tow strain, furnace roar), ducked with the score. */
   readonly beds: GainNode;
-  /** Stand the score back, quieter and behind a low-pass, for as long as a sheet covers the game. */
-  settleScore(settled: boolean): void;
+  /** Hold the score `depthDb` down for as long as a quiet room (the hangar) is open; 0 lets it back up. */
+  settleScore(depthDb: number): void;
   /** Pull the whole score and the world's loops down under a big moment, then let them breathe back. */
   duckBeds(depthDb: number, holdSeconds: number, at?: number): void;
   /** Pull only the looping layers down while a stinger speaks, from `at` (context time). */
@@ -197,12 +186,6 @@ export interface Mixer {
   holdBreath(amount: number, hitIn?: number): void;
   /** Close a low-pass over the world and score for `seconds` (at most 0.4 s, once a second), then open it. */
   muffle(cutoffHz: number, seconds: number): void;
-  /**
-   * Hold back everything the world makes (its effects and its beds, and what they would duck) while
-   * the title's launch flies in: only the launch, the interface and the score are heard. Let go, it
-   * swells in behind the landing's own hit.
-   */
-  holdWorld(held: boolean): void;
   /** Close the effect and interface buses at once when Sound Effects turn off. */
   setEffectsOpen(open: boolean): void;
   dispose(): void;
@@ -380,28 +363,6 @@ function speakerHarmonics(context: AudioContext, from: AudioNode, to: AudioNode)
   return chain;
 }
 
-/** What a handset adds to the effects: `from` arrives at `to` with its bite and its chest lifted. */
-function handsetVoice(context: AudioContext, from: AudioNode, to: AudioNode): AudioNode[] {
-  const lifts = [
-    [SPEAKER_BITE_HZ, SPEAKER_BITE_DB],
-    [SPEAKER_CHEST_HZ, SPEAKER_CHEST_DB],
-  ].map(([frequency = 0, gain = 0]) => {
-    const node = context.createBiquadFilter();
-    node.type = 'peaking';
-    node.frequency.value = frequency;
-    node.Q.value = 0.8;
-    node.gain.value = gain;
-    return node;
-  });
-  let previous = from;
-  for (const node of lifts) {
-    previous.connect(node);
-    previous = node;
-  }
-  previous.connect(to);
-  return lifts;
-}
-
 /** The width stage (see `WIDTH`): `from` arrives at `to` with its side signal lifted above `WIDTH_HZ`. */
 function widen(context: AudioContext, from: AudioNode, to: AudioNode): AudioNode[] {
   const split = context.createChannelSplitter(2);
@@ -481,9 +442,6 @@ export function createMixer(context: AudioContext): Mixer {
   music.gain.value = MUSIC_GAIN;
   const musicDuck = context.createGain();
   const settled = context.createGain();
-  const settledTone = context.createBiquadFilter();
-  settledTone.type = 'lowpass';
-  settledTone.frequency.value = MUFFLE_OPEN_HZ;
   const lows = context.createBiquadFilter();
   lows.type = 'lowshelf';
   lows.frequency.value = LOWS_SHELF_HZ;
@@ -496,24 +454,27 @@ export function createMixer(context: AudioContext): Mixer {
   const bedsDuck = context.createGain();
   const bedsCarve = carve(context, BEDS_CARVE_DB);
   const bedsOpen = context.createGain();
-  const heldSfx = context.createGain();
-  const heldBeds = context.createGain();
   const musicCarve = carve(context, SCORE_CARVE_DB);
   const musicSide = context.createGain();
   beds.connect(bedsDuck);
   bedsDuck.connect(bedsCarve);
   bedsCarve.connect(bedsOpen);
-  bedsOpen.connect(heldBeds);
-  heldBeds.connect(muffleFilter);
+  bedsOpen.connect(muffleFilter);
   const small = hasSmallSpeakers();
-  const voiced = small
-    ? [...handsetVoice(context, heldSfx, muffleFilter), ...handsetVoice(context, focus, master)]
-    : [];
-  sfx.connect(heldSfx);
-  if (!small) {
-    heldSfx.connect(muffleFilter);
-    focus.connect(master);
-  }
+  const bite = context.createBiquadFilter();
+  bite.type = 'peaking';
+  bite.frequency.value = SPEAKER_BITE_HZ;
+  bite.Q.value = 0.8;
+  bite.gain.value = small ? SPEAKER_BITE_DB : 0;
+  sfx.connect(bite);
+  bite.connect(muffleFilter);
+  const focusBite = context.createBiquadFilter();
+  focusBite.type = 'peaking';
+  focusBite.frequency.value = SPEAKER_BITE_HZ;
+  focusBite.Q.value = 0.8;
+  focusBite.gain.value = small ? SPEAKER_BITE_DB : 0;
+  focus.connect(focusBite);
+  focusBite.connect(master);
   ui.connect(master);
   layers.connect(music);
   const breath = [0.54, 1.31].map((q) => {
@@ -532,11 +493,10 @@ export function createMixer(context: AudioContext): Mixer {
   scoreTail.connect(lows);
   lows.connect(musicDuck);
   musicDuck.connect(settled);
-  settled.connect(settledTone);
-  settledTone.connect(musicSide);
+  settled.connect(musicSide);
   musicSide.connect(musicCarve);
   musicCarve.connect(muffleFilter);
-  const keyed = sidechain(context, [heldSfx, focus], musicSide, lows);
+  const keyed = sidechain(context, [sfx, focus], musicSide, lows);
 
   const musicState = { until: 0, depth: 0 };
   const bedsState = { until: 0, depth: 0 };
@@ -557,7 +517,6 @@ export function createMixer(context: AudioContext): Mixer {
     music,
     musicDuck,
     settled,
-    settledTone,
     lows,
     layers,
     accents,
@@ -565,11 +524,10 @@ export function createMixer(context: AudioContext): Mixer {
     bedsDuck,
     bedsCarve,
     bedsOpen,
-    heldSfx,
-    heldBeds,
     musicCarve,
     musicSide,
-    ...voiced,
+    bite,
+    focusBite,
     ...breath,
     ...keyed,
     ...width,
@@ -584,15 +542,10 @@ export function createMixer(context: AudioContext): Mixer {
     layers,
     accents,
     beds,
-    settleScore: (standsBack) => {
+    settleScore: (depthDb) => {
       const now = context.currentTime;
-      for (const [param, target] of [
-        [settled.gain, standsBack ? 10 ** (-SETTLE_DB / 20) : 1],
-        [settledTone.frequency, standsBack ? SETTLE_HZ : MUFFLE_OPEN_HZ],
-      ] as const) {
-        param.cancelScheduledValues(now);
-        param.setTargetAtTime(target, now, SETTLE_SECONDS);
-      }
+      settled.gain.cancelScheduledValues(now);
+      settled.gain.setTargetAtTime(10 ** (-depthDb / 20), now, SETTLE_SECONDS);
     },
     duckBeds: (depthDb, holdSeconds, at) => {
       duck(musicDuck.gain, context, depthDb, holdSeconds, musicState, at);
@@ -635,18 +588,6 @@ export function createMixer(context: AudioContext): Mixer {
       param.setTargetAtTime(cutoffHz, now, 0.012);
       // It opens over about half a second, so the world swells back rather than switching on.
       param.setTargetAtTime(MUFFLE_OPEN_HZ, now + closed, MUFFLE_RELEASE);
-    },
-    holdWorld: (held) => {
-      const now = context.currentTime;
-      for (const { gain } of [heldSfx, heldBeds]) {
-        gain.cancelScheduledValues(now);
-        gain.setValueAtTime(gain.value, now);
-        gain.setTargetAtTime(
-          held ? 0 : 1,
-          held ? now : now + WORLD_RETURN.after,
-          held ? 0.03 : WORLD_RETURN.over
-        );
-      }
     },
     setEffectsOpen: (open) => {
       sfx.gain.value = open ? SFX_GAIN : 0;

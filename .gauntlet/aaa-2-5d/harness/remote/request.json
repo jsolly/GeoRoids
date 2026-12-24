@@ -12,28 +12,10 @@
       "case": "phone-spin-small",
       "runner": "ubuntu-24.04-arm",
       "minutes": 45
-    },
-    {
-      "id": "command-desktop-rock-field",
-      "case": "desktop-rock-field",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 45
-    },
-    {
-      "id": "command-landscape-hud-busy",
-      "case": "landscape-hud-busy",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 45
-    },
-    {
-      "id": "command-landscape-contour-lock",
-      "case": "landscape-contour-lock",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 45
     }
   ],
   "collect": "sout",
   "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4",
-  "askedAt": 1798106585585,
-  "target": "6d601d4e4a7409f675cf1363d46525b71861fb9e"
+  "askedAt": 1798106600590,
+  "target": "f96af65c121b9257394e0cddf098f9f70cda27ba"
 }

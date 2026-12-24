@@ -89,8 +89,8 @@ describe('Pilot motion over real game sockets', () => {
       scene: { pilots: [{ name: 'Rider', kit: 'scout', at: FIELD }], rocks: [] },
     });
     const rider = world.pilot('Rider');
-    // Two holds 170 ms apart, the second releasing poses flown during the first gap after its
-    // credit's window, then four lost within a quarter second, each releasing only a few poses.
+    // Two holds 170 ms apart, the second releasing poses flown during the first gap, then four lost
+    // within a quarter second, each releasing only a few poses.
     const epochs = await flyThroughLostPoses(world, rider, {
       frames: 300,
       step: 0.975 * TRAVEL,

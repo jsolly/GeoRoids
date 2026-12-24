@@ -2,20 +2,14 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-wide-mine-chain",
-      "case": "wide-mine-chain",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
-    },
-    {
-      "id": "command-phone-mine-chain",
-      "case": "phone-mine-chain",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
+      "id": "command",
+      "runner": "macos-15",
+      "minutes": 45
     }
   ],
-  "collect": "sout",
-  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4",
-  "askedAt": 1798126585194,
-  "target": "aa43a8ebbe6f52096edbec4d7794697500b05dda"
+  "collect": "times",
+  "command": "node \"$HARNESS_DIR/prof.mjs\" times \"$PWD\" \"$BESIDE_DIR\" 4 gpu-desktop",
+  "askedAt": 1798128011763,
+  "target": "9a1a2ed164455afd5ab49f11c765234ca446ccf9",
+  "beside": "eda8dead725e024bc7f20f5044195b362bb36932"
 }

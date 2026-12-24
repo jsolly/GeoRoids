@@ -2,15 +2,14 @@ import { hexToRgba } from '../../utils/colorUtils';
 import { type HudRect, valueFont } from './hudStyle';
 
 /**
- * Who keeps their place when two labels want the same spot, highest first. The seconds left
- * before a crash lead, then the pilot's own damage and payouts, then crew identity, then work in
- * hand, and the names of places last.
+ * Who keeps their place when two labels want the same spot, highest first. The pilot's own payouts
+ * and damage lead, then crew identity, then work in hand, and the names of places last. The mark of
+ * a blow that is coming (`ThreatMarks`) is no label: its ground, and its whole track, are reserved
+ * before any of these is placed.
  */
 export const LABEL_RANK = {
-  threat: 110,
   payout: 100,
   ownDamage: 95,
-  beacon: 90,
   crewName: 80,
   oreGain: 70,
   rockReadout: 60,
@@ -29,13 +28,18 @@ interface LabelRequest {
   height: number;
   /** Candidate centers in HUD units, best first. */
   spots: ReadonlyArray<{ x: number; y: number }>;
-  /** Always drawn at its first spot; everything ranked below makes way. */
+  /**
+   * Always drawn whole, for its whole life at the first spot free when it came; those below make
+   * way, and a spot it has outgrown moves in from the screen's edge.
+   */
   fixed?: boolean;
   /**
    * The name of a place that never moves: it keeps its side while that is blocked, unseen, and
    * only changes sides once it has been blocked for `BLOCKED_MS`.
    */
   steady?: boolean;
+  /** Never hushed while the pilot is being hit: a partner who needs a rescue. */
+  urgent?: boolean;
   paint: (ctx: CanvasRenderingContext2D, x: number, y: number) => void;
 }
 
@@ -55,6 +59,8 @@ interface LabelMemory {
 /** Breathing room between two labels, and between a label and a panel. */
 const GAP = 3;
 const FADE_MS = 130;
+/** What a hushed name keeps of its strength. */
+const HUSHED = 0.3;
 /** The first spots of `aroundSpots` sit square to the owner; the ones after are its corners. */
 const SQUARE_SPOTS = 4;
 /** A label waits this long on a corner before it goes back to a side. */
@@ -72,9 +78,14 @@ export class HudLabels {
   private readonly requests: LabelRequest[] = [];
   private readonly taken: Ground[] = [];
   private readonly memory = new Map<string, LabelMemory>();
+  private hush = 0;
 
-  /** Start a frame: `blocked` is the glass and controls no label may cover. */
-  begin(blocked: readonly HudRect[]): void {
+  /**
+   * Start a frame: `blocked` is the glass and controls no label may cover. `hush` is 0..1 how far
+   * the names of the crew and of places step back, so a blow on the pilot is the only thing speaking.
+   */
+  begin(blocked: readonly HudRect[], hush = 0): void {
+    this.hush = hush;
     this.requests.length = 0;
     this.taken.length = 0;
     for (const { x, y, width, height } of blocked) {
@@ -112,7 +123,10 @@ export class HudLabels {
     this.requests.sort((a, b) => b.rank - a.rank || a.id.localeCompare(b.id));
     for (const label of this.requests) {
       const known = this.memory.get(label.id);
-      const spot = label.fixed === true ? 0 : this.findSpot(label, known, viewport, now);
+      const spot =
+        label.fixed === true
+          ? (known?.spot ?? Math.max(0, this.freeSpot(label, viewport)))
+          : this.findSpot(label, known, viewport, now);
       const at = label.spots[spot];
       if (at === undefined) {
         if (label.steady === true && known !== undefined) {
@@ -122,7 +136,9 @@ export class HudLabels {
         }
         continue;
       }
-      this.reserve(at.x, at.y, label.width, label.height);
+      const x = label.fixed === true ? within(at.x, label.width, viewport.width) : at.x;
+      const y = label.fixed === true ? within(at.y, label.height, viewport.height) : at.y;
+      this.reserve(x, y, label.width, label.height);
       const entry = known ?? {
         spot,
         movedAt: now,
@@ -139,8 +155,10 @@ export class HudLabels {
       this.memory.set(label.id, entry);
       const fade = label.fixed === true ? 1 : Math.min(1, (now - entry.shownAt) / FADE_MS);
       ctx.save();
-      ctx.globalAlpha *= Math.max(0, fade);
-      label.paint(ctx, at.x, at.y);
+      const named = label.rank === LABEL_RANK.crewName || label.rank <= LABEL_RANK.furnace;
+      const hushed = named && label.urgent !== true ? 1 - (1 - HUSHED) * this.hush : 1;
+      ctx.globalAlpha *= Math.max(0, fade) * hushed;
+      label.paint(ctx, x, y);
       ctx.restore();
     }
     for (const [id, entry] of this.memory) {
@@ -173,6 +191,10 @@ export class HudLabels {
     if (!cornered && this.free(label, held, viewport)) {
       return held;
     }
+    return this.freeSpot(label, viewport);
+  }
+
+  private freeSpot(label: LabelRequest, viewport: { width: number; height: number }): number {
     return label.spots.findIndex((_, index) => this.free(label, index, viewport));
   }
 
@@ -206,6 +228,12 @@ export class HudLabels {
   reset(): void {
     this.memory.clear();
   }
+}
+
+/** The nearest center to `at` that keeps something `size` across inside a screen `room` across. */
+function within(at: number, size: number, room: number): number {
+  const half = size / 2 + GAP;
+  return Math.max(half, Math.min(room - half, at));
 }
 
 interface PlateText {

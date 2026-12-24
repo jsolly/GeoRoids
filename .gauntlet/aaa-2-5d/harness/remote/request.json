@@ -3,26 +3,27 @@
   "jobs": [
     {
       "id": "play",
-      "runner": "macos-15",
-      "minutes": 20
+      "runner": "ubuntu-24.04",
+      "minutes": 25
     }
   ],
-  "port": 4480,
+  "port": 4470,
   "stackArgs": [],
-  "command": "'node' 'loop.mjs' 'phone'",
-  "askedAt": 1798106497690,
+  "command": "'bash' 'ab.sh' 'desktop' '1' '1' '5'",
+  "askedAt": 1798106520844,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/hudplay7p",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/join-r6-play/ab",
     "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/hudplay7p"
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r6-play/ab",
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r6-play/ab/gb"
     ],
     "links": [
       [
-        "/home/user/wt-p14-hud",
+        "/home/user/wt-join-r5",
         "."
       ],
       [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        "/tmp/claude-0/s/855914813762/scratchpad/join-r6-play/hx/.gauntlet/aaa-2-5d/harness",
         ".gauntlet/aaa-2-5d/harness"
       ],
       [
@@ -31,5 +32,5 @@
       ]
     ]
   },
-  "target": "4a9002de9ae4a9dc121617ca01ba6458d180089f"
+  "target": "6d601d4e4a7409f675cf1363d46525b71861fb9e"
 }

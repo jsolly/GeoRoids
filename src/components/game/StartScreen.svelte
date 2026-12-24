@@ -851,14 +851,24 @@
       clip-path: inset(50%);
     }
   }
-  /* A tall screen: the ship's bay and the settings grow with the glass. */
+  /* A tall screen: the whole menu grows with the glass. */
   @media (min-height: 960px) and (min-width: 1600px) {
     .layout {
       --grow: 1.2;
     }
     .bay,
-    .tools {
+    .tools,
+    .tagline,
+    .dock > :global(*) {
       zoom: var(--grow);
+    }
+    .brand {
+      width: clamp(320px, 36vw, calc(660px * var(--grow)));
+    }
+    .dock {
+      grid-template-columns:
+        minmax(0, 1fr) minmax(300px, calc(26rem * var(--grow)))
+        minmax(0, 1fr);
     }
   }
   @media (min-height: 1200px) and (min-width: 2000px) {

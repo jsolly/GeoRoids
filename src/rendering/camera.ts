@@ -48,8 +48,9 @@ const CAMERA_TUNING = {
   zoomEaseMs: 550,
   /** The ship's framing offset never exceeds this share of the viewport per axis. */
   centralBox: 0.125,
-  /** Room kept round the ship and the place it arrives beside, in world units. */
+  /** Room kept round the ship, and past the far edge of the place it arrives beside, in world units. */
   besideRoom: 64,
+  besideEdge: 30,
   /** Farther than this from the place, in world units, an arrival has nothing to be shown beside. */
   besideReach: 300,
   /** Speed that ends the arrival's view, as a share of cruise, and how gently it ends. */
@@ -87,7 +88,8 @@ interface Landmark {
  */
 function besideOffset(away: number, radius: number, span: number): number {
   const room = CAMERA_TUNING.besideRoom;
-  const [low, high] = [Math.min(-room, away - radius), Math.max(room, away + radius)];
+  const reach = radius + CAMERA_TUNING.besideEdge;
+  const [low, high] = [Math.min(-room, away - reach), Math.max(room, away + reach)];
   const half = span / 2;
   if (high - low > span) {
     // Too long for the screen: the ship stays whole.

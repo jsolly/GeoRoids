@@ -9,8 +9,8 @@
   ],
   "port": 4500,
   "stackArgs": [],
-  "command": "'bash' 'all.sh' 'desktop'",
-  "askedAt": 1798089768638,
+  "command": "'bash' 'all.sh' 'phone'",
+  "askedAt": 1798089768641,
   "scratch": {
     "cwd": "/tmp/claude-0/s/855914813762/scratchpad/critic-p16r6-main/scripts",
     "folders": [

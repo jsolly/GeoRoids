@@ -35,11 +35,13 @@ import {
   shadedReliefFor,
 } from './floorLook';
 import { FLOOR_SURGE } from './floorSurge';
+import { HEADLIGHT, HEADLIGHT_HALF_WIDTH, HEADLIGHT_ROW, headlightAt } from './headlights';
 import { LightStrokes } from './lightStrokes';
 import { meshAtlas } from './meshes';
 import { MESH_FLOATS_PER_VERTEX, MESH_MATERIAL } from './meshGeometry';
 import { assembleVertex, orientVertex, placeVertex } from './meshPlacement';
 import {
+  DUST_LOOK,
   PARTICLE_FLOATS,
   PARTICLE_KIND,
   particleCurlAt,
@@ -65,6 +67,7 @@ import {
   beaconPhase,
   beaconStrobe,
   fillCargoCell,
+  KEY_LIGHT,
   type ResolvedSurface,
   type Rgb,
   resolveSurface,
@@ -119,6 +122,9 @@ const SURGE_CSS = 4;
 const SURGE_INK_RADIUS = 60;
 /** How much of the surge's light lands on ordinary lit ground. */
 const SURGE_GROUND = FLOOR_SURGE.ground + FLOOR_SURGE.relief * 0.1;
+/** The twin works out each headlight beam at this many points along it, and half as many across. */
+const HEADLIGHT_POINTS = 96;
+const beamSample = { light: 0, shade: 0 };
 const surgeLight: Rgb = [0, 0, 0];
 
 /** The surge's brightest light at a world point, from its wide swells. */
@@ -158,6 +164,7 @@ export class CanvasSceneRenderer {
 
   /** The surge's light, gathered at low resolution so overlapping swells never stack. */
   private surgePicture: HTMLCanvasElement | null = null;
+  private headlightPicture: HTMLCanvasElement | null = null;
 
   constructor(
     private readonly createCanvas: () => HTMLCanvasElement = () => document.createElement('canvas')
@@ -195,15 +202,17 @@ export class CanvasSceneRenderer {
       this.paintGroundGlow(ctx, frame);
       this.paintSurge(ctx, frame);
       this.paintContours(ctx, frame, pixel);
+      this.paintHeadlights(ctx, frame);
       this.paintContactShadows(ctx, frame);
       this.paintLines(ctx, frame.floorLines, frame.floorLineCount, pixel);
       this.paintShadows(ctx, frame);
+      this.paintParticles(ctx, frame, pixel, 'dust');
       // Ribbons sit at effect height, under every body as the GL depth test puts them.
       this.paintRibbons(ctx, frame);
       this.rocks.paint(ctx, frame, pixel);
       this.paintMeshes(ctx, frame, pixel);
       this.paintLines(ctx, frame.lines, frame.lineCount, pixel);
-      this.paintParticles(ctx, frame, pixel);
+      this.paintParticles(ctx, frame, pixel, 'effects');
       ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
       ctx.globalCompositeOperation = 'source-over';
       ctx.globalAlpha = 1;
@@ -383,6 +392,48 @@ export class CanvasSceneRenderer {
     const down = (height * SURGE_CSS) / view.zoom;
     ctx.drawImage(picture, view.centerX - across / 2, view.centerY - down / 2, across, down);
     ctx.globalCompositeOperation = 'source-over';
+  }
+
+  /** Each beam as one small stretched picture of `headlightAt`, which the GL shader works out per pixel. */
+  private paintHeadlights(ctx: SceneCanvasContext, frame: SceneFrame): void {
+    if (frame.headlightCount === 0) {
+      return;
+    }
+    const width = HEADLIGHT_POINTS;
+    const height = HEADLIGHT_POINTS / 2;
+    this.headlightPicture ??= this.createCanvas();
+    const picture = this.headlightPicture;
+    picture.width = width;
+    picture.height = height;
+    const beam = picture.getContext('2d');
+    if (!beam) {
+      return;
+    }
+    const image = beam.createImageData(width, height);
+    const [r, g, b] = HEADLIGHT.color;
+    const acrossStep = (HEADLIGHT_HALF_WIDTH * 2) / height;
+    for (let slot = 0; slot < frame.headlightCount; slot++) {
+      for (let k = 0; k < width * height; k++) {
+        const along = (((k % width) + 0.5) / width) * HEADLIGHT.range;
+        const across = (Math.floor(k / width) + 0.5) * acrossStep - HEADLIGHT_HALF_WIDTH;
+        headlightAt(frame.headlights, slot, along, across, beamSample);
+        const { light, shade } = beamSample;
+        const alpha = Math.max(light, shade, 1e-6);
+        image.data[k * 4] = (light * r * 255) / alpha;
+        image.data[k * 4 + 1] = (light * g * 255) / alpha;
+        image.data[k * 4 + 2] = (light * b * 255) / alpha;
+        image.data[k * 4 + 3] = Math.round(alpha * 255);
+      }
+      beam.putImageData(image, 0, 0);
+      const o = slot * HEADLIGHT_ROW;
+      const x = frame.headlights[o] as number;
+      const y = frame.headlights[o + 1] as number;
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(Math.atan2(frame.headlights[o + 3] as number, frame.headlights[o + 2] as number));
+      ctx.drawImage(picture, 0, -HEADLIGHT_HALF_WIDTH, HEADLIGHT.range, HEADLIGHT_HALF_WIDTH * 2);
+      ctx.restore();
+    }
   }
 
   /** Bodies sit in a soft contact shadow that darkens the floor and its ink under them. */
@@ -875,7 +926,13 @@ export class CanvasSceneRenderer {
     ctx.stroke();
   }
 
-  private paintParticles(ctx: SceneCanvasContext, frame: SceneFrame, pixel: number): void {
+  /** Dust hangs low, under every body; everything else a burst throws flies over them. */
+  private paintParticles(
+    ctx: SceneCanvasContext,
+    frame: SceneFrame,
+    pixel: number,
+    layer: 'dust' | 'effects'
+  ): void {
     const ring = frame.particles;
     const d = ring.data;
     const time = frame.time;
@@ -884,6 +941,9 @@ export class CanvasSceneRenderer {
       const t0 = d[o + 4] as number;
       const life = d[o + 5] as number;
       const age = time - t0;
+      if ((d[o + 12] === PARTICLE_KIND.dust) !== (layer === 'dust')) {
+        continue;
+      }
       if (age < 0 || age > life || life <= 0) {
         continue;
       }
@@ -917,6 +977,25 @@ export class CanvasSceneRenderer {
       if (kind === PARTICLE_KIND.smoke) {
         ctx.globalCompositeOperation = 'source-over';
         paintPuff(ctx, x, y, size, pixel, [r, g, b, a * fade * Math.min(1, progress / 0.12) * 0.8]);
+        continue;
+      }
+      if (kind === PARTICLE_KIND.dust) {
+        ctx.globalCompositeOperation = 'source-over';
+        const fray = Math.max(0, progress - DUST_LOOK.frayFrom) / (1 - DUST_LOOK.frayFrom);
+        const alpha = a * Math.min(1, progress / 0.04) * (1 - fray) * 0.8;
+        const cooling = Math.max(0, 1 - progress / DUST_LOOK.coolBy) ** 2 * DUST_LOOK.glow * 0.85;
+        const far = DUST_LOOK.far + cooling;
+        const near = DUST_LOOK.key * 0.8 + cooling;
+        const span = size * (1 - 0.35 * fray);
+        paintPuff(ctx, x, y, span, pixel, [r * far, g * far, b * far, alpha]);
+        paintPuff(
+          ctx,
+          x + KEY_LIGHT[0] * span * 0.3,
+          y + KEY_LIGHT[1] * span * 0.3,
+          span * 0.7,
+          pixel,
+          [r * near, g * near, b * near, alpha * 0.8]
+        );
         continue;
       }
       ctx.globalCompositeOperation = 'lighter';

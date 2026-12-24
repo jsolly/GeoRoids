@@ -2,20 +2,13 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-phone-town-square",
-      "case": "phone-town-square",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
-    },
-    {
-      "id": "command-desktop-town-square",
-      "case": "desktop-town-square",
-      "runner": "ubuntu-24.04-arm",
+      "id": "command",
+      "runner": "ubuntu-24.04",
       "minutes": 40
     }
   ],
-  "collect": "sout",
-  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4 ",
-  "askedAt": 1798143948631,
+  "collect": "tout",
+  "command": "mkdir -p tout; (npm run build && npx vitest run --config config/testing/vitest.ts) > tout/tests.log 2>&1",
+  "askedAt": 1798143951644,
   "target": "b2ee9263a0f0f6f6b733fbf69b8b7833b9f19406 with uncommitted edits"
 }

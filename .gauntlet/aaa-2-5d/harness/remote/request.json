@@ -1,21 +1,41 @@
 {
-  "kind": "run",
+  "kind": "play",
   "jobs": [
     {
-      "id": "command-s-21",
-      "case": "s-21",
-      "runner": "ubuntu-24.04",
-      "minutes": 25
-    },
-    {
-      "id": "command-s-45",
-      "case": "s-45",
-      "runner": "ubuntu-24.04",
-      "minutes": 25
+      "id": "play",
+      "runner": "macos-15",
+      "minutes": 15
     }
   ],
-  "collect": "results",
-  "command": "mkdir -p results; b=${REMOTE_CASE#*-}; for k in 0 1 2 3; do (OUT=$PWD/results/r$k.txt TEST_SUITE=server FROM=$((b+k*6)) TO=$((b+k*6+5)) npx vitest run --config config/testing/vitest.ts tests/server/f4f-shove.test.ts > results/log$k.txt 2>&1; tail -8 results/log$k.txt > results/tail$k.txt; rm results/log$k.txt) & done; wait; true",
-  "askedAt": 1798098977174,
-  "target": "bda9fbc432722d46653ab20173dff6b6ecad4ede with uncommitted edits"
+  "port": null,
+  "stackArgs": [],
+  "command": "'bash' 'both.sh' 'diag'",
+  "askedAt": 1798098990425,
+  "scratch": {
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb",
+    "folders": [
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb",
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out",
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/cutS",
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/diagS",
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/huntS",
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/look",
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/smoke"
+    ],
+    "links": [
+      [
+        "/home/user/wt-join-r5",
+        "."
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ]
+    ]
+  },
+  "target": "ee937e44b306e41c63d7821ab2dfc5871cbb573f with uncommitted edits"
 }

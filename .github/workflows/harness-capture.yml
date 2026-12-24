@@ -19,9 +19,9 @@ jobs:
     strategy:
       fail-fast: false
       # Public repositories share a pool of concurrent runners; leave some for CI and other agents.
-      max-parallel: 8
+      max-parallel: 3
       matrix:
-        job: [{"id":"command-s-21","runner":"ubuntu-24.04","minutes":55},{"id":"command-s-45","runner":"ubuntu-24.04","minutes":55}]
+        job: [{"id":"play","runner":"macos-15","minutes":45}]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:

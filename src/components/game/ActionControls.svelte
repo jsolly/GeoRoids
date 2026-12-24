@@ -1,4 +1,5 @@
 <script lang="ts">
+  import BanIcon from '@lucide/svelte/icons/ban';
   import CableIcon from '@lucide/svelte/icons/cable';
   import ChevronsRightIcon from '@lucide/svelte/icons/chevrons-right';
   import LockIcon from '@lucide/svelte/icons/lock';
@@ -44,6 +45,10 @@
     }
     return undefined;
   });
+  /** Contour Lock's word never changes, so its picture says the state: held, free, or kept off by something. */
+  let LockStateIcon = $derived(
+    view.contourLock.active ? LockIcon : view.contourLock.blocked ? BanIcon : LockOpenIcon
+  );
   let equippedIndex = $derived(view.tools.findIndex((tool) => tool.selected));
   let equipped = $derived(view.tools[equippedIndex] ?? view.tools[0]);
   /** The next owned tool after the equipped one, wrapping; null when there is nothing to switch to. */
@@ -71,7 +76,7 @@
   hidden={!view.inPlay}
   aria-hidden={!view.inPlay}
 >
-  <div class={['action-dock', { 'hud-slab': !view.touchMode }]}>
+  <div class="action-dock">
     <Button
       bind:ref={ability}
       id="touch-ability"
@@ -102,10 +107,12 @@
           {view.ability.name.toUpperCase()}
         </span>{/key}<kbd class="dock-kbd">
         E
-      </kbd>{#if view.ability.cooling && !view.ability.active}<span
+      </kbd>{#if view.ability.cooling && !view.ability.active}<svg
           class="recharge-ring"
           aria-hidden="true"
-        ></span>{/if}
+        >
+          <rect pathLength="1" /><rect class="recharged" pathLength="1" />
+        </svg>{/if}
     </Button>
     <Button
       bind:ref={brake}
@@ -139,19 +146,17 @@
           'is-unavailable': !view.touchMode && view.contourLock.disabled,
         },
       ]}
-      aria-label={view.contourLock.label}
+      aria-label="Contour Lock"
       aria-pressed={view.contourLock.active}
       aria-disabled={view.contourLock.disabled}
       aria-keyshortcuts={view.touchMode ? undefined : 'Shift'}
       disabled={view.contourLock.disabled}
       title={view.contourLock.name}
     >
-      {#if !view.touchMode}
-        {view.contourLock.label}<kbd class="dock-kbd">SHIFT</kbd>
-      {:else if view.contourLock.active}
-        <LockIcon aria-hidden="true" /><span class="pad-label">Release</span>
+      {#if view.touchMode}
+        <LockStateIcon aria-hidden="true" /><span class="pad-label">Lock</span>
       {:else}
-        <LockOpenIcon aria-hidden="true" /><span class="pad-label">Lock</span>
+        <LockStateIcon aria-hidden="true" />CONTOUR LOCK<kbd class="dock-kbd">SHIFT</kbd>
       {/if}
     </Button>
     {#if view.touchMode && equipped}
@@ -227,10 +232,10 @@
     gap: var(--pad-gap);
   }
   /*
-   * The desktop dock is one slab with a key for each action.
+   * The desktop dock is a row of separate keys with nothing behind them, so space shows between
+   * them and the dock covers as little of the field as it can.
    */
   .is-desktop .action-dock {
-    --hud-cut: 11px;
     position: absolute;
     left: 50%;
     bottom: max(16px, env(safe-area-inset-bottom, 0px));
@@ -239,8 +244,6 @@
     align-items: center;
     justify-content: center;
     gap: 8px;
-    padding: 7px 12px;
-    pointer-events: auto;
     flex-wrap: nowrap;
   }
   .dock-kbd {
@@ -248,8 +251,8 @@
     margin-left: 6px;
     padding: 1px 5px;
     border-radius: 4px;
-    font-family: var(--font-mono, ui-monospace, monospace);
-    font-size: 0.65rem;
+    font-family: var(--font-display);
+    font-size: 0.7rem;
     font-weight: 600;
     letter-spacing: 0;
     line-height: 1.3;
@@ -287,20 +290,24 @@
     -webkit-touch-callout: none;
     -webkit-tap-highlight-color: transparent;
     color: #5eead4;
-    font-family: var(--font-sans, system-ui, sans-serif);
+    font-family: var(--font-display);
   }
   /* Refits happen between flights, so the hangar's cell is a slimmer one above the flight row. */
   .is-touch .action-dock > :global(button.hangar-chip) {
     flex-direction: row;
     grid-row: 1;
     grid-column: 1;
-    gap: 4px;
+    gap: 3px;
     height: 44px;
-    padding: 0 2px;
+    padding: 0;
   }
   .is-touch .action-dock > :global(button.hangar-chip > svg) {
-    width: 16px;
-    height: 16px;
+    width: 14px;
+    height: 14px;
+  }
+  .is-touch .action-dock > :global(button.hangar-chip .pad-label) {
+    font-size: 12px;
+    letter-spacing: 0;
   }
   /* The narrowest phones have room for the word alone. */
   @media (max-width: 379px) {
@@ -317,7 +324,7 @@
     display: inline-flex;
     align-items: center;
     color: #f1f5f9;
-    font-size: 12px;
+    font-size: 13px;
     font-weight: 700;
     letter-spacing: 0.02em;
     line-height: 1;
@@ -371,36 +378,37 @@
     transform: none;
     pointer-events: auto;
     user-select: none;
-    height: 40px;
+    height: 36px;
     min-width: 0;
-    padding: 0 12px;
-    font-family: var(--font-sans, system-ui, sans-serif);
-    font-size: 0.72rem;
+    padding: 0 10px;
+    font-family: var(--font-display);
+    font-size: 0.8rem;
     font-weight: 700;
-    letter-spacing: 0.1em;
+    letter-spacing: 0.06em;
     white-space: nowrap;
   }
   .is-desktop :global(.touch-ability) {
     --action-energy: 1;
     position: relative;
-    min-width: 10.5rem;
+    min-width: 9rem;
     justify-content: center;
   }
-  /* Contour Lock keeps one width through its labels; it lights when a line is in reach, and fills while held. */
+  /*
+   * Contour Lock looks like every other key until it is held, and only then fills. Whether a line
+   * is in reach is told by its padlock alone: teal with one, dim without, barred when a rock or a
+   * cable keeps the ship off every line.
+   */
   .is-desktop :global(.touch-contour-lock) {
-    min-width: 13.5rem;
     justify-content: center;
-    transition:
-      color 120ms ease-out,
-      border-color 120ms ease-out,
-      box-shadow 120ms ease-out;
+    gap: 5px;
   }
-  .is-desktop :global(.touch-contour-lock.is-catchable) {
-    color: #99f6e4;
-    border-color: rgb(94 234 212 / 75%);
-    box-shadow:
-      inset 0 1px 0 rgb(204 251 241 / 30%),
-      inset 0 0 14px rgb(94 234 212 / 24%);
+  .is-desktop :global(.touch-contour-lock svg) {
+    width: 14px;
+    height: 14px;
+    stroke-width: 2.4;
+  }
+  .is-desktop :global(.touch-contour-lock.is-catchable svg) {
+    color: #5eead4;
   }
   .is-desktop :global(.touch-contour-lock.is-active) {
     color: #04211f;
@@ -409,16 +417,12 @@
     box-shadow: inset 0 1px 0 rgb(255 255 255 / 60%);
   }
   @media (min-width: 1360px) and (min-height: 860px) {
-    .is-desktop .action-dock {
-      padding: 8px 14px;
-      gap: 10px;
-    }
     .is-desktop :global(.touch-ability),
     .is-desktop :global(.touch-contour-lock),
     .is-desktop :global(.hangar-dock),
     .is-desktop :global(.touch-brake) {
-      height: 46px;
-      font-size: 0.8rem;
+      height: 40px;
+      font-size: 0.86rem;
     }
   }
   .is-desktop :global(.touch-ability.is-cooling),
@@ -464,24 +468,31 @@
     }
   }
   /* A ring around the desktop ability button closes clockwise as the tool recharges. */
+  /* Stroked rects: the conic gradient and mask they replace made the browser compile shaders for
+     about 0.3 s, holding every picture, the first time a tool recharged. */
   .recharge-ring {
     position: absolute;
     inset: -3px;
-    padding: 2px;
-    border-radius: 10px;
+    width: calc(100% + 6px);
+    height: calc(100% + 6px);
+    overflow: visible;
     pointer-events: none;
-    background: conic-gradient(
-      var(--primary) calc(var(--action-energy) * 360deg),
-      color-mix(in srgb, var(--muted-foreground) 30%, transparent) 0
-    );
-    -webkit-mask:
-      linear-gradient(#000 0 0) content-box,
-      linear-gradient(#000 0 0);
-    -webkit-mask-composite: xor;
-    mask:
-      linear-gradient(#000 0 0) content-box,
-      linear-gradient(#000 0 0);
-    mask-composite: exclude;
+    fill: none;
+    stroke: color-mix(in srgb, var(--muted-foreground) 30%, transparent);
+    stroke-width: 2px;
+  }
+  .recharge-ring rect {
+    x: 1px;
+    y: 1px;
+    width: calc(100% - 2px);
+    height: calc(100% - 2px);
+    rx: 9px;
+  }
+  .recharge-ring .recharged {
+    stroke: var(--primary);
+    stroke-dasharray: var(--action-energy) calc(1 - var(--action-energy));
+    /* A rect's outline starts at its top left corner; the fill starts about halfway along the top. */
+    stroke-dashoffset: -0.18;
   }
 
   .is-desktop :global(.is-pressed),
@@ -490,8 +501,13 @@
     background: linear-gradient(180deg, rgb(20 118 110 / 95%), rgb(8 54 58 / 95%));
     color: #f0fdfa;
   }
-  .is-desktop :global(.is-unavailable) {
-    opacity: 0.42;
+  /* Nothing to do right now, but still readable: the key goes flat and its ink dims. */
+  .is-desktop :global(.hud-key.is-unavailable) {
+    border-color: rgb(148 163 184 / 18%);
+    background: rgb(10 16 32 / 70%);
+    box-shadow: none;
+    color: #8ea0bb;
+    opacity: 1;
   }
   .is-desktop :global(button:focus-visible) {
     outline: 2px solid var(--ring);

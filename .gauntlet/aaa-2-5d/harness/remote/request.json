@@ -2,32 +2,20 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-wide-mine-damage",
-      "case": "wide-mine-damage",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
+      "id": "command-a",
+      "case": "a",
+      "runner": "ubuntu-24.04",
+      "minutes": 20
     },
     {
-      "id": "command-phone-mine-damage",
-      "case": "phone-mine-damage",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
-    },
-    {
-      "id": "command-wide-smash",
-      "case": "wide-smash",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
-    },
-    {
-      "id": "command-phone-rock-field",
-      "case": "phone-rock-field",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
+      "id": "command-b",
+      "case": "b",
+      "runner": "ubuntu-24.04",
+      "minutes": 20
     }
   ],
-  "collect": "sout",
-  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4 --clip-seconds 4",
-  "askedAt": 1798104222872,
-  "target": "f8aeba7b23c74f337ec105ca77eb1acab8c22c8f"
+  "collect": "results",
+  "command": "mkdir -p results; export TEST_SUITE=e2e; npm run build >/dev/null 2>&1; npx vitest run --config config/testing/vitest.ts --reporter=json --outputFile=results/r.json --testTimeout=200000 tests/game/joining.test.ts; true",
+  "askedAt": 1798104240047,
+  "target": "72143d1ddb0403eaed68d71a0b4b6b64fe054e77"
 }

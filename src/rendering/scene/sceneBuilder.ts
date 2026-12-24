@@ -374,8 +374,7 @@ export class SceneBuilder {
     nowMs: number
   ): void {
     this.queuedBreaks += 1;
-    // The deep color of the mineral's own light: its pale identity would wash the ground white.
-    const color = furnace ? SWALLOW : mineralLook(roid.material).veinColor;
+    const color = furnace ? SWALLOW : mineralLook(roid.material).identity;
     const holdSeconds = furnace ? 0 : rockBreakHoldMs(0) / 1000;
     this.strikes.add('break', roid.position, roid.r, 1, color, holdSeconds);
     if (furnace) {

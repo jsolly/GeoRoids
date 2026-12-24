@@ -1,38 +1,45 @@
 {
-  "kind": "play",
+  "kind": "run",
   "jobs": [
     {
-      "id": "play",
-      "runner": "macos-15",
-      "minutes": 14
+      "id": "command-base",
+      "case": "base",
+      "runner": "ubuntu-24.04",
+      "minutes": 12
+    },
+    {
+      "id": "command-late",
+      "case": "late",
+      "runner": "ubuntu-24.04",
+      "minutes": 12
+    },
+    {
+      "id": "command-latenowait",
+      "case": "latenowait",
+      "runner": "ubuntu-24.04",
+      "minutes": 12
+    },
+    {
+      "id": "command-never",
+      "case": "never",
+      "runner": "ubuntu-24.04",
+      "minutes": 12
+    },
+    {
+      "id": "command-release",
+      "case": "release",
+      "runner": "ubuntu-24.04",
+      "minutes": 12
+    },
+    {
+      "id": "command-nevertake",
+      "case": "nevertake",
+      "runner": "ubuntu-24.04",
+      "minutes": 12
     }
   ],
-  "port": 4470,
-  "stackArgs": [
-    "--mode",
-    "dev"
-  ],
-  "command": "'node' 'hull.mjs' '4470' '/tmp/claude-0/s/855914813762/scratchpad/checks-review/hull-ships'",
-  "askedAt": 1798154173917,
-  "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/checks-review/h",
-    "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/checks-review/h"
-    ],
-    "links": [
-      [
-        "/home/user/wt-p2-ships",
-        "."
-      ],
-      [
-        "/home/user/wt-speed-terrain/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ]
-    ]
-  },
-  "target": "53faff2f27e87ccd13d5c94591c3370e37593743"
+  "collect": "results",
+  "command": "mkdir -p results; python3 mutate.py $REMOTE_CASE && git diff --stat | cat; npm run build >/dev/null 2>&1 || echo BUILD FAILED; TEST_SUITE=e2e npx vitest run --config config/testing/vitest.ts --reporter=default --reporter=json --outputFile.json=results/results.json tests/game/joining.test.ts -t \"whole launch\"",
+  "askedAt": 1798154267600,
+  "target": "26d52f1ad95dc61d49e03fafbadfd499932738e8 with uncommitted edits"
 }

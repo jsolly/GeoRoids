@@ -100,8 +100,8 @@ let towLoadSeenAt = 0;
  */
 let haulSince = 0;
 const HAUL_BUILD_MS = 12_000;
-const HAUL_START = 0.35;
-const HAUL_BUILD = 0.45;
+const HAUL_START = 0.6;
+const HAUL_BUILD = 0.3;
 /** How worn the last chip left the rock being mined, or full for the one just broken, and until when that counts. */
 let wear = { level: 0, heldUntil: Number.NEGATIVE_INFINITY };
 /**

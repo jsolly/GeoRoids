@@ -2314,11 +2314,11 @@ function threatTone(): Stereo {
 // ---------------------------------------------------------------------------
 
 /**
- * A hull's engine: a pitched turbine (whole harmonics of the hull's note) and
- * a plasma thrum that pulses a few times a second, over a trace of air and
- * roar. The game glides its rate, level and low-pass with thrust, speed and
- * turning, so the turbine's note is what a player hears change, a line over
- * the score rather than a wash of noise under it.
+ * A hull's engine: a plasma thrum on the hull's note, pulsing a few times a second
+ * under a faint turbine on its harmonics, over a trace of air and roar. The
+ * game glides its rate, level and low-pass with thrust, speed and turning. It
+ * plays for as long as a ship flies, so it is a purr that moves and not a
+ * note held through the score's tune.
  */
 function engineLoop(heavy: boolean): Stereo {
   const seconds = 2;
@@ -2331,16 +2331,16 @@ function engineLoop(heavy: boolean): Stereo {
   const wobble = (t: number) => 1 + 0.003 * Math.sin(2 * Math.PI * 3 * t);
   const partials = heavy
     ? [
-        [2, 0.5],
-        [3, 0.32],
-        [4, 0.2],
-        [6, 0.08],
+        [2, 0.26],
+        [3, 0.16],
+        [4, 0.08],
+        [6, 0.03],
       ]
     : [
-        [2, 0.5],
-        [4, 0.3],
-        [6, 0.12],
-        [9, 0.05],
+        [2, 0.2],
+        [4, 0.09],
+        [6, 0.04],
+        [9, 0.02],
       ];
   partials.forEach(([multiple, gain], index) => {
     const partial = oscillator(
@@ -2359,7 +2359,7 @@ function engineLoop(heavy: boolean): Stereo {
   const air = noise(render, rng, 'pink');
   filter(air, 'bandpass', heavy ? 1100 : 1800, 1.3);
   shape(air, (t) => 0.85 + 0.15 * Math.sin(2 * Math.PI * 1.5 * t));
-  mixStereo(bus, widen(air, 1, seed + 1), 0, 0.03);
+  mixStereo(bus, widen(air, 1, seed + 1), 0, 0.06);
   const roar = noise(render, rng, 'brown');
   filter(roar, 'lowpass', heavy ? 320 : 220, 0.8, 0, 2);
   filter(roar, 'highpass', 70, 0.7, 0, 2);

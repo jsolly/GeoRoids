@@ -675,6 +675,14 @@ let surge = 0;
 let surgeSeenAt: number | null = null;
 /** Time constant of the surge settling, ms. */
 const SURGE_FALL_MS = 420;
+/**
+ * A turn is heard as it is made. One held on is a steady state like any other, so the engine
+ * gets used to it over about this long (ms) and keeps only this share of its lean: a
+ * long curve is not a siren over the score.
+ */
+const TURN_SETTLE_MS = 700;
+const TURN_KEPT = 0.25;
+let settledTurn = 0;
 let strain: LoopVoice | null = null;
 let strainLevel = -1;
 
@@ -702,8 +710,10 @@ function updateEngineSound(state: EngineState): void {
   const speed = Math.min(1, state.speed / Math.max(0.01, state.maxSpeed));
   const push = state.thrusting ? 1 : 0;
   const now = performance.now();
-  const settle =
-    surgeSeenAt === null ? 1 : Math.exp(-Math.min(200, now - surgeSeenAt) / SURGE_FALL_MS);
+  const sinceSeen = surgeSeenAt === null ? 0 : Math.min(200, now - surgeSeenAt);
+  const settle = Math.exp(-sinceSeen / SURGE_FALL_MS);
+  settledTurn += (state.turn - settledTurn) * (1 - Math.exp(-sinceSeen / TURN_SETTLE_MS));
+  const lean = Math.max(TURN_KEPT * state.turn, state.turn - settledTurn);
   surgeSeenAt = now;
   const demand = 0.4 * push + 0.4 * state.turn + 0.2 * (state.gripping ? 1 : 0);
   surge = Math.min(1, surge * settle + Math.max(0, demand - demanded) * 1.6);
@@ -721,28 +731,16 @@ function updateEngineSound(state: EngineState): void {
     (0.012 +
       0.026 * speed +
       0.036 * push +
-      0.2 * state.turn +
+      0.2 * lean +
       0.018 * grip +
       0.19 * surge +
       0.012 * hunt) *
     (1 - 0.35 * labour);
   const rate =
-    (0.62 +
-      0.3 * speed +
-      0.14 * push +
-      0.42 * state.turn +
-      0.05 * grip +
-      0.24 * surge +
-      0.022 * hunt) *
+    (0.62 + 0.3 * speed + 0.14 * push + 0.42 * lean + 0.05 * grip + 0.24 * surge + 0.022 * hunt) *
     (1 - 0.18 * labour);
   const cutoff =
-    420 +
-    1900 * speed +
-    1500 * push +
-    4600 * state.turn +
-    5200 * surge +
-    1400 * labour +
-    500 * hunt;
+    420 + 1900 * speed + 1500 * push + 4600 * lean + 5200 * surge + 1400 * labour + 500 * hunt;
   if (
     differs(level, engineTargets.level) ||
     differs(rate, engineTargets.rate) ||
@@ -865,7 +863,7 @@ function updateTowStrain(line: TowLine | null): void {
     creakAfter = soonest + Math.random() * (latest - soonest);
     playCue('tow-creak', {
       at,
-      levelDb: -2 + 6 * Math.max(tight, 0.5 * speed),
+      levelDb: -1 + 2.5 * Math.max(tight, 0.5 * speed),
       progress: tight,
       intensity: heft,
     });

@@ -89,8 +89,11 @@ export function placePriorityMarks(marks: readonly PriorityMark[], dial: Dial): 
   return placed;
 }
 
-/** Whether a mark on the bezel sits over the N at its head or the dial's range at its foot. */
+/** Whether a mark at the rim sits over the N at its head or the dial's range at its foot. */
 function onTab(mark: PlacedMark, dial: Dial): boolean {
+  if (Math.hypot(mark.x - dial.cx, mark.y - dial.cy) + mark.r + GAP < dial.radius) {
+    return false;
+  }
   const bearing = Math.atan2(mark.y - dial.cy, mark.x - dial.cx);
   const own = Math.asin(Math.min(1, mark.r / dial.radius));
   return (
@@ -109,7 +112,7 @@ function separate(
   const free = () =>
     !placed.some(
       (other) => Math.hypot(mark.x - other.x, mark.y - other.y) < mark.r + other.r + GAP
-    ) && !(mark.pinned && onTab(mark, dial));
+    ) && !onTab(mark, dial);
   if (free()) {
     return true;
   }

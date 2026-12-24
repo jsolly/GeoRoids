@@ -22,7 +22,7 @@ const GROW_MS = 220;
 const SUMMONS_SCORE = 1e6;
 
 /** A dot grows with its rock, between a fragment's and a colossal rock's. */
-const DOT = { least: 1.6, perUnit: 0.031, most: 5 } as const;
+const DOT = { least: 2, perUnit: 0.034, most: 5.6 } as const;
 /** The minerals' inks a shade deeper: a few pixels of the pale ones all read as white. */
 const DOT_INK: Record<AsteroidMaterial, string> = {
   ice: '#67E8F9',

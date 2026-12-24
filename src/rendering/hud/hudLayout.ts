@@ -150,7 +150,7 @@ const PHONE = {
 /** The mineral key: one row a mineral, standing left of the radar, or over an upright phone's. */
 const MINERAL_KEY = { width: 92, height: 74, gap: 18 } as const;
 /** What the radar's north tab and its bezel take above its rim. */
-const RADAR_CROWN = 20;
+export const RADAR_CROWN = 20;
 
 /** The page's context prompt ("Enter"): one touch target tall, over the bottom controls. */
 const PROMPT_HEIGHT = 44;

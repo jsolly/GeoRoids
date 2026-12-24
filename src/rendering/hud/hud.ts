@@ -20,7 +20,7 @@ import { HUD_ARRIVAL, HudArrival } from './hudArrival';
 import { HudDamage, type HudThreatSet } from './hudDamage';
 import { HudFx, type HudFxShip, type HudHull, hudPayoffQuiet, noteHudEngaged } from './hudFx';
 import { HudLabels } from './hudLabels';
-import type { HudLayout, HudPanels } from './hudLayout';
+import { type HudLayout, type HudPanels, RADAR_CROWN } from './hudLayout';
 import { HULL_CRITICAL, readHudModel } from './hudModel';
 import { HudMotion } from './hudMotion';
 import type { HudCover, HudRect } from './hudStyle';
@@ -432,14 +432,23 @@ export function drawHud(
         if (!player.ship.exploding) {
           const at = { x: 0, y: 0 };
           project(at, player.ship.position);
-          hulls.push({ ...at, r: player === local ? ownRing : player.ship.r * worldScale });
+          if (
+            player === local ||
+            (at.x > 0 && at.x < hudViewport.width && at.y > 0 && at.y < hudViewport.height)
+          ) {
+            hulls.push({ ...at, r: player === local ? ownRing : player.ship.r * worldScale });
+          }
         }
       }
     }
     payoffSafe.x = 0;
     payoffSafe.y = layout.topClusterBottom + 8;
     payoffSafe.width = hudViewport.width;
-    payoffSafe.height = Math.max(40, layout.controls.y - 8 - payoffSafe.y);
+    // Side by side at the foot of a phone, the keys and the radar's north tab both bound it.
+    const foot = layout.compact
+      ? Math.min(layout.controls.y, layout.miniMap.y - RADAR_CROWN)
+      : layout.controls.y;
+    payoffSafe.height = Math.max(40, foot - 8 - payoffSafe.y);
     fx.draw(
       ctx,
       labels,

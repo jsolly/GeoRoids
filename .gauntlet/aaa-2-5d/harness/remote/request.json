@@ -2,50 +2,20 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-0of7",
-      "case": "0of7",
+      "id": "command-slide-game",
+      "case": "slide-game",
       "runner": "ubuntu-24.04",
       "minutes": 25
     },
     {
-      "id": "command-1of7",
-      "case": "1of7",
-      "runner": "ubuntu-24.04",
-      "minutes": 25
-    },
-    {
-      "id": "command-2of7",
-      "case": "2of7",
-      "runner": "ubuntu-24.04",
-      "minutes": 25
-    },
-    {
-      "id": "command-3of7",
-      "case": "3of7",
-      "runner": "ubuntu-24.04",
-      "minutes": 25
-    },
-    {
-      "id": "command-4of7",
-      "case": "4of7",
-      "runner": "ubuntu-24.04",
-      "minutes": 25
-    },
-    {
-      "id": "command-5of7",
-      "case": "5of7",
-      "runner": "ubuntu-24.04",
-      "minutes": 25
-    },
-    {
-      "id": "command-6of7",
-      "case": "6of7",
+      "id": "command-lists-game",
+      "case": "lists-game",
       "runner": "ubuntu-24.04",
       "minutes": 25
     }
   ],
   "collect": "results",
-  "command": "mkdir -p results; python3 zz-mut.py $REMOTE_CASE > results/m.txt 2>&1; cat results/m.txt",
-  "askedAt": 1798123712681,
-  "target": "d888490b178735fd814f2098bd10c253cb5e27b8 with uncommitted edits"
+  "command": "mkdir -p results\nnode mut.mjs ${REMOTE_CASE%%-*} || exit 9\nrun=\"npx vitest run --config config/testing/vitest.ts --reporter=default --reporter=json --outputFile.json=results/results.json\"\ncase $REMOTE_CASE in\n  *-server) TEST_SUITE=server $run tests/server/the-server-never-fights-an-honest-pilot.test.ts ;;\n  *) npm run build && TEST_SUITE=e2e $run tests/game ;;\nesac",
+  "askedAt": 1798123712575,
+  "target": "9a1a2ed164455afd5ab49f11c765234ca446ccf9 with uncommitted edits"
 }

@@ -4,17 +4,18 @@
     {
       "id": "play",
       "runner": "macos-15",
-      "minutes": 25
+      "minutes": 20
     }
   ],
-  "port": 4470,
+  "port": null,
   "stackArgs": [],
-  "command": "'node' 'play.mjs' 'desktop' 'phone'",
-  "askedAt": 1798106820024,
+  "command": "'node' 'bench.mjs'",
+  "askedAt": 1798106821053,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/shipbake-judge/play",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/shipbake-judge/bench",
     "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/shipbake-judge/play"
+      "/tmp/claude-0/s/855914813762/scratchpad/shipbake-judge/bench",
+      "/tmp/claude-0/s/855914813762/scratchpad/shipbake-judge/basewt"
     ],
     "links": [
       [

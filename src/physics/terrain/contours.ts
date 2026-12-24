@@ -317,7 +317,7 @@ const TRACE = {
   /**
    * A closed loop shorter than this rings a knoll narrower than a hull: a speck, left out.
    */
-  shortestLoop: 110,
+  shortestLoop: 40,
 } as const;
 
 /** A closed loop shorter than this, about two seconds round, would only spin a locked ship. */

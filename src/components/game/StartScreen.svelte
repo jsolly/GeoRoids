@@ -126,6 +126,10 @@
       <h1 id="game-title" class="sr-only">GeoRoids</h1>
       <TitleWordmark />
       <p class="tagline">Two pilots against the world</p>
+      {#if crewFlying}
+        <!-- A phone has no room for the tag beside the partner's ship: the crew is named here. -->
+        <p class="brand-crew" aria-hidden="true"><span class="live-dot"></span>{flying}</p>
+      {/if}
     </header>
 
     <div class="tools">
@@ -330,6 +334,7 @@
       0 1px 2px #030712;
     white-space: nowrap;
     transform: translate(var(--partner-x, -100vw), var(--partner-y, 0)) translate(-50%, -100%);
+    opacity: var(--partner-shown, 1);
     pointer-events: none;
   }
   .partner-tag.live .partner-note {
@@ -362,6 +367,9 @@
     letter-spacing: 0.02em;
     text-shadow: 0 1px 8px rgb(3 7 18 / 90%);
     white-space: nowrap;
+  }
+  .brand-crew {
+    display: none;
   }
 
   .tools {
@@ -783,15 +791,35 @@
     .dock {
       gap: 0 18px;
     }
-  }
-  /* Too narrow for it beside the launch: the tag over the partner's ship says who is out there. */
-  @media (max-width: 1000px) {
+    /* Too narrow for it beside the launch: the tag over the partner's ship says who is out there. */
     .crew-text {
       position: absolute;
       width: 1px;
       height: 1px;
       overflow: hidden;
       clip-path: inset(50%);
+    }
+  }
+  /* A very wide screen: the menu stands nearer the ship and grows with the glass. */
+  @media (min-aspect-ratio: 2 / 1) and (min-width: 1700px) {
+    .layout {
+      grid-template-columns: clamp(500px, 25vw, 760px) minmax(0, 1fr);
+      padding-left: max(32px, 7vw);
+      background: linear-gradient(
+        90deg,
+        rgb(3 7 18 / 84%) 0,
+        rgb(3 7 18 / 62%) 30vw,
+        rgb(3 7 18 / 0%) 46vw
+      );
+    }
+    .bay,
+    .tools {
+      zoom: 1.2;
+    }
+    .dock {
+      margin-left: -7vw;
+      padding-right: 7vw;
+      padding-left: 7vw;
     }
   }
   /* A short window: the ship's bay gives up its air before anything else does. */
@@ -841,12 +869,18 @@
     .turn-cue span {
       display: none;
     }
-    /* The ship below it is small here: whose it is matters, not which. */
     .partner-tag {
-      font-size: 0.82rem;
-    }
-    .partner-ship {
       display: none;
+    }
+    .brand-crew {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      margin: 0;
+      color: #6ee7b7;
+      font-size: 0.92rem;
+      font-weight: 600;
+      text-shadow: 0 1px 6px #030712;
     }
     .tagline {
       font-size: clamp(0.88rem, 4.1vw, 1rem);
@@ -895,9 +929,6 @@
       font-weight: 700;
       letter-spacing: 0.06em;
       text-transform: uppercase;
-    }
-    .layout:has(.settings.open) .partner-tag {
-      visibility: hidden;
     }
     .manual-link {
       justify-content: center;
@@ -1046,7 +1077,6 @@
 
   /* A small phone upright: the shot is short, so it goes to the ships alone. */
   @media (max-width: 760px) and (max-height: 700px) {
-    .partner-note,
     .turn-cue {
       display: none;
     }

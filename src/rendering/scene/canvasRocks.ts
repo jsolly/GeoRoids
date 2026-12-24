@@ -21,7 +21,13 @@ import { rockCrackPoint, rockCrackSegments, rockFault, rockFaultSpread } from '.
 import { ROCK_EDGE, type RockFacet, rockFacets } from './rockFacets';
 import { posed, type RockForm, rockForms } from './rockForms';
 import { rockFaceLight, rockFootShade, rockRim, rockSeam, rockTowardKey } from './rockLight';
-import { ROCK_LIGHT, ROCK_SHADOW, rockRimWidth, rockSurface } from './rockMinerals';
+import {
+  ROCK_LIGHT,
+  ROCK_SHADOW,
+  rockRimWidth,
+  rockShadowDepth,
+  rockSurface,
+} from './rockMinerals';
 import { ROCK_ROW, type SceneFrame } from './sceneFrame';
 import { KEY_LIGHT, type Rgb, SHADING } from './shading';
 
@@ -199,19 +205,20 @@ export class CanvasRocks {
     for (let i = 0; i < frame.rockCount; i++) {
       const o = i * ROCK_ROW;
       read(d, o);
+      const depth = rock.alpha * rockShadowDepth(rock.size);
       const reach = (rock.lift + ROCK_SHADOW.reach) * rock.size;
       const cx = rock.x + sx * reach * 0.3;
       const cy = rock.y + sy * reach * 0.3;
       const spread = ROCK_SHADOW.spread * rock.size;
       const contact = ctx.createRadialGradient(cx, cy, 0, cx, cy, spread);
-      contact.addColorStop(0, colorStyle(0, 0, 0, ROCK_SHADOW.contact * rock.alpha));
-      contact.addColorStop(ROCK_SHADOW.core, colorStyle(0, 0, 0, ROCK_SHADOW.contact * rock.alpha));
+      contact.addColorStop(0, colorStyle(0, 0, 0, ROCK_SHADOW.contact * depth));
+      contact.addColorStop(ROCK_SHADOW.core, colorStyle(0, 0, 0, ROCK_SHADOW.contact * depth));
       contact.addColorStop(1, colorStyle(0, 0, 0, 0));
       ctx.fillStyle = contact;
       ctx.beginPath();
       ctx.arc(cx, cy, spread, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = colorStyle(0, 0, 0, SHADING.shadowAlpha * rock.alpha);
+      ctx.fillStyle = colorStyle(0, 0, 0, SHADING.shadowAlpha * depth);
       ctx.beginPath();
       for (const { points } of facetsOf(d[o + 4] as number)) {
         trace(ctx, points, sx * reach, sy * reach);

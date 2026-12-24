@@ -20,25 +20,25 @@ export interface StageVeil {
 
 const VEIL = {
   /** How soft the cloud's torn edge is, as a share of its field. */
-  soft: 0.24,
+  soft: 0.3,
   /** The share of the field that comes from the way ahead; the rest is billows. */
   ahead: 0.42,
   deep: [0.012, 0.02, 0.058] as Rgb,
-  high: [0.16, 0.2, 0.42] as Rgb,
+  high: [0.24, 0.3, 0.58] as Rgb,
   /** What the furnace ahead lights. */
-  warm: [0.46, 0.22, 0.13] as Rgb,
+  warm: [0.72, 0.36, 0.2] as Rgb,
   /** How far the billows curl the field over itself, as a share of the frame's longer side. */
-  curl: 0.3,
+  curl: 0.16,
   /** Turns of the noise tile, as [cos, sin], so no billow lies along the frame or its neighbour. */
   turns: [
     [0.83, 0.558],
     [0.469, -0.883],
   ] as const,
   /** Up toward the light, and how strongly a billow shades itself against it. */
-  toward: [-0.022, -0.03] as const,
-  relief: 2.1,
-  /** The light that shows through where the cloud is thin. */
-  edge: [0.2, 0.3, 0.42] as Rgb,
+  toward: [-0.013, -0.02] as const,
+  relief: 3.4,
+  /** The light that shows through where the cloud is thin, and burns along its torn rim. */
+  edge: [0.34, 0.46, 0.62] as Rgb,
 } as const;
 
 function ramp(from: number, to: number, x: number): number {
@@ -59,8 +59,12 @@ export function veilAt({ closed, torn, along, run }: StageVeil, x: number, y: nu
   const cy = py + (fireNoiseAt(0, wv + 0.5, wu) - 0.5) * VEIL.curl;
   const heap = (ox: number, oy: number) => {
     const [bu, bv] = turned(0, (cx + ox) * 0.5, (cy + oy) * 0.5);
-    const [fu, fv] = turned(1, (cx + ox) * 0.55, (cy + oy) * 0.55);
-    return fireNoiseAt(0, bu, bv) * 0.55 + fireNoiseAt(1, fu, fv) * 0.45;
+    const [fu, fv] = turned(1, (cx + ox) * 0.8, (cy + oy) * 0.8);
+    return (
+      fireNoiseAt(0, bu, bv) * 0.46 +
+      fireNoiseAt(1, fu, fv) * 0.34 +
+      fireNoiseAt(1, bv * 4.6, bu * 4.6) * 0.2
+    );
   };
   const here = heap(0, 0);
   const slope = here - heap(...VEIL.toward);
@@ -71,10 +75,13 @@ export function veilAt({ closed, torn, along, run }: StageVeil, x: number, y: nu
     ramp(0, VEIL.soft, field - 1 + closed * reach) *
     (1 - ramp(0, VEIL.soft, field - 1 + torn * reach));
   const lit = Math.min(1, Math.max(0, ramp(0.28, 0.78, here) + slope * VEIL.relief));
-  const thin = cover * (1 - cover) * 4;
+  // A torn rim burns where it faces the light, and is only thin where it faces away.
+  const thin = cover * (1 - cover) * 4 * ramp(-0.02, 0.05, slope);
   for (const c of [0, 1, 2] as const) {
     const high = VEIL.high[c] + (VEIL.warm[c] - VEIL.high[c]) * ahead * ahead;
-    out[c] = (VEIL.deep[c] + (high - VEIL.deep[c]) * lit + VEIL.edge[c] * thin * lit) * cover;
+    out[c] =
+      (VEIL.deep[c] + (high - VEIL.deep[c]) * lit + VEIL.edge[c] * thin * (0.25 + 0.75 * lit)) *
+      cover;
   }
   return cover;
 }
@@ -90,8 +97,9 @@ vec2 veilTurn(vec2 turn, vec2 p) {
   return vec2(turn.x * p.x - turn.y * p.y, turn.y * p.x + turn.x * p.y);
 }
 float veilHeap(vec2 p) {
-  return texture(u_noise, veilTurn(${glslVec2(VEIL.turns[0])}, p * 0.5)).r * 0.55
-    + texture(u_noise, veilTurn(${glslVec2(VEIL.turns[1])}, p * 0.55)).g * 0.45;
+  vec2 b = veilTurn(${glslVec2(VEIL.turns[0])}, p * 0.5);
+  return texture(u_noise, b).r * 0.46 + texture(u_noise, b.yx * 4.6).g * 0.2
+    + texture(u_noise, veilTurn(${glslVec2(VEIL.turns[1])}, p * 0.8)).g * 0.34;
 }
 vec4 veilAt(vec2 at, vec3 veil, vec2 along) {
   vec2 p = at + along * veil.z;
@@ -104,7 +112,7 @@ vec4 veilAt(vec2 at, vec3 veil, vec2 along) {
   float cover = smoothstep(0.0, ${glslFloat(VEIL.soft)}, field - 1.0 + veil.x * ${glslFloat(1 + VEIL.soft)})
     * (1.0 - smoothstep(0.0, ${glslFloat(VEIL.soft)}, field - 1.0 + veil.y * ${glslFloat(1 + VEIL.soft)}));
   float lit = clamp(smoothstep(0.28, 0.78, here) + slope * ${glslFloat(VEIL.relief)}, 0.0, 1.0);
-  float thin = cover * (1.0 - cover) * 4.0;
+  float thin = cover * (1.0 - cover) * 4.0 * smoothstep(-0.02, 0.05, slope);
   vec3 high = mix(${glslVec3(VEIL.high)}, ${glslVec3(VEIL.warm)}, ahead * ahead);
-  return vec4(mix(${glslVec3(VEIL.deep)}, high, lit) + ${glslVec3(VEIL.edge)} * thin * lit, 1.0) * cover;
+  return vec4(mix(${glslVec3(VEIL.deep)}, high, lit) + ${glslVec3(VEIL.edge)} * thin * (0.25 + 0.75 * lit), 1.0) * cover;
 }`;

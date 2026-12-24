@@ -4,17 +4,25 @@
     {
       "id": "play",
       "runner": "macos-15",
-      "minutes": 45
+      "minutes": 15
     }
   ],
-  "port": 4470,
-  "stackArgs": [],
-  "command": "'bash' 'go.sh' 'desktop' 'title-screen,hangar-out,fly-turns,contour-lock,mine,mine-damage,rock-field,hud-busy,hud-dodge,hud-rescue,hud-haul,hud-downed,hangar-inventory,hud-spawn-field' 'out-desktop'",
-  "askedAt": 1798106388299,
+  "port": 4570,
+  "stackArgs": [
+    "--netem",
+    "--netem-port",
+    "4572",
+    "--delay",
+    "150",
+    "--loss",
+    "0.02"
+  ],
+  "command": "./run.sh",
+  "askedAt": 1798106389675,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/join-r6-play/live",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/join-r6-rules/play1",
     "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/join-r6-play/live"
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r6-rules/play1"
     ],
     "links": [
       [
@@ -22,7 +30,7 @@
         "."
       ],
       [
-        "/tmp/claude-0/s/855914813762/scratchpad/join-r6-play/hx/.gauntlet/aaa-2-5d/harness",
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
         ".gauntlet/aaa-2-5d/harness"
       ],
       [

@@ -1,44 +1,21 @@
 {
-  "kind": "play",
+  "kind": "run",
   "jobs": [
     {
-      "id": "play",
-      "runner": "macos-15",
-      "minutes": 15
+      "id": "command-desktop-carve-scout",
+      "case": "desktop-carve-scout",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
+    },
+    {
+      "id": "command-phone-fly-hauler",
+      "case": "phone-fly-hauler",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
     }
   ],
-  "port": null,
-  "stackArgs": [],
-  "command": "'bash' 'both.sh' 'sweep:new:shards:all,nan,nz1,nz3,nz4,nz6,nz8,nz9,nzA:1440:900:500:1' 'sweep:head,new:rocks:all,nan:1440:900:400:1'",
-  "askedAt": 1798102459482,
-  "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb",
-    "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb",
-      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out",
-      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/cutS",
-      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/diagS",
-      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/huntS",
-      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/look",
-      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/smoke",
-      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/stopS",
-      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/sweep",
-      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/wvS"
-    ],
-    "links": [
-      [
-        "/home/user/wt-join-r5",
-        "."
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ]
-    ]
-  },
-  "target": "045a6c3ffad16eb8f80d3db9f7acafac25d2793f with uncommitted edits"
+  "collect": "sout",
+  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4",
+  "askedAt": 1798102495769,
+  "target": "fd8223fb20fee26a5c73b541af1fbfad9afe44f7"
 }

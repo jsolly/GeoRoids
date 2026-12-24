@@ -53,12 +53,6 @@ const LIST_TURN = 0.075;
 /** Past this share of it they may be written again, a few a frame. */
 const EARLY_TURN = 0.6;
 const EARLY_LISTS = 2;
-/**
- * No point of any body lies this far from its centre. A list may leave out a
- * plane that a turn brings face on, or whose place another takes: a block that
- * no listed plane ends, ends here, not in the endless.
- */
-const BODY_REACH = 1.2;
 /** An edge farther than this from a pixel adds nothing to it: past every seam, cleft and soft shadow edge. */
 const EDGE_REACH = 0.17;
 /** A body of one block this small is listed whole in every cell: it may turn any way. */
@@ -119,7 +113,6 @@ interface Span {
   rim: number;
   rimNear: number;
   rimFar: number;
-  measured: boolean;
 }
 
 const spans: Span[] = Array.from({ length: 40 }, () => ({
@@ -132,10 +125,7 @@ const spans: Span[] = Array.from({ length: 40 }, () => ({
   rim: 0,
   rimNear: 0,
   rimFar: 0,
-  measured: false,
 }));
-/** Height of every row of the form `spanAt` was last asked about, at its point. */
-const heights = new Float64Array(MAX_PLANES);
 
 /** Squared difference of two rows' slopes. */
 function apart(slopes: Float32Array, a: number, b: number): number {
@@ -165,14 +155,12 @@ function spanAt(form: RockForm, x: number, y: number) {
       span.low = -1e6;
       span.topRow = i + 1;
       span.lowRow = i + 1;
-      span.measured = false;
       continue;
     }
     const h =
       (slopes[i * 3] as number) * x +
       (slopes[i * 3 + 1] as number) * y +
       (slopes[i * 3 + 2] as number);
-    heights[i] = h;
     if (side === 1) {
       if (h < span.top) {
         span.top = h;
@@ -268,14 +256,10 @@ function bittenTop(form: RockForm, count: number, span: Span): Shown {
 
 /**
  * Find the near and far plane of a block or bite whose shared line lies
- * farthest out from the point of `spanAt`, or least far in: `rim` is then the true
+ * farthest out from view point (x, y), or least far in: `rim` is then the true
  * distance to its outline from inside, and no more than it from outside.
  */
-function measure(form: RockForm, span: Span): void {
-  if (span.measured) {
-    return;
-  }
-  span.measured = true;
+function measure(form: RockForm, span: Span, x: number, y: number): void {
   const { slopes, facing } = form;
   // Compared as signed squares, so only the winner needs a root.
   let least = Number.POSITIVE_INFINITY;
@@ -285,14 +269,14 @@ function measure(form: RockForm, span: Span): void {
     }
     const sx = slopes[i * 3] as number;
     const sy = slopes[i * 3 + 1] as number;
-    const h = heights[i] as number;
+    const h = sx * x + sy * y + (slopes[i * 3 + 2] as number);
     for (let j = span.header + 1; j < span.end; j++) {
       if (facing[j] !== 0) {
         continue;
       }
       const fx = slopes[j * 3] as number;
       const fy = slopes[j * 3 + 1] as number;
-      const gap = h - (heights[j] as number);
+      const gap = h - (fx * x + fy * y + (slopes[j * 3 + 2] as number));
       const dx = sx - fx;
       const dy = sy - fy;
       const square = (gap * Math.abs(gap)) / Math.max(dx * dx + dy * dy, 0.0025);
@@ -321,7 +305,10 @@ function listNear(form: RockForm, x: number, y: number, near: number, margin: nu
     if (i === span.topRow || i === span.lowRow) {
       return true;
     }
-    const h = heights[i] as number;
+    const h =
+      (slopes[i * 3] as number) * x +
+      (slopes[i * 3 + 1] as number) * y +
+      (slopes[i * 3 + 2] as number);
     return facing[i] === 1
       ? meets(i, span.topRow, h - span.top, ridges)
       : meets(i, span.lowRow, h - span.low, near);
@@ -337,7 +324,7 @@ function listNear(form: RockForm, x: number, y: number, near: number, margin: nu
   for (let k = 0; k < count; k++) {
     const span = spans[k] as Span;
     if (isBite(form, span)) {
-      measure(form, span);
+      measure(form, span, x, y);
       clear = Math.min(clear, -span.rim);
       bitten ||= span.rim > -margin;
       deep ||= span.rim > margin;
@@ -357,10 +344,10 @@ function listNear(form: RockForm, x: number, y: number, near: number, margin: nu
     }
   }
   if (whole) {
-    measure(form, whole.span);
+    measure(form, whole.span, x, y);
   }
   if (torn && torn.span !== whole?.span) {
-    measure(form, torn.span);
+    measure(form, torn.span, x, y);
   }
   listDepth = Math.max(0, Math.min(clear, Math.max(whole?.span.rim ?? 0, torn?.span.rim ?? 0)));
   const under = (own: Shown, top: Shown | null, reach: number): boolean =>
@@ -380,7 +367,7 @@ function listNear(form: RockForm, x: number, y: number, near: number, margin: nu
     if (hidden(span, margin)) {
       continue;
     }
-    measure(form, span);
+    measure(form, span, x, y);
     if (span.rim < -margin) {
       continue;
     }
@@ -684,10 +671,7 @@ int rockEntry(int form, int list, int k, inout uvec4 words) {
   words.x >>= 8u;
   return i;
 }
-// A span no plane has cut yet: as deep as any body reaches, square to the view.
-RockSpan rockSpan() {
-  return RockSpan(vec4(g_view, 1.0), vec4(g_view, 1.0), ${glslFloat(BODY_REACH)}, ${glslFloat(-BODY_REACH)}, -1, -1);
-}
+const RockSpan NO_SPAN = RockSpan(vec4(0.0, 0.0, 0.0, 1.0), vec4(0.0, 0.0, 0.0, 1.0), 1e6, -1e6, -1, -1);
 // How far a plane in body axes faces the viewer, never quite edge-on.
 float rockFacing(vec4 q) {
   float z = dot(q.xyz, g_view);
@@ -723,7 +707,7 @@ float rockRimOf(RockSpan span) {
 RockHit rockShape(int form, vec2 p) {
   RockHit hit = RockHit(vec4(0.0, 0.0, 0.0, 1.0), -1e6, -1e6, -1e6, -1, -1, -1, 0);
   float best = -1e6;
-  RockSpan span;
+  RockSpan span = NO_SPAN;
   int header = -1;
   int entry = 0;
   bool bite = false;
@@ -775,7 +759,7 @@ RockHit rockShape(int form, vec2 p) {
     header = i;
     entry = k;
     bite = q.w >= ${glslFloat(BITE_HEADER)};
-    span = rockSpan();
+    span = NO_SPAN;
   }
   return hit;
 }`;
@@ -797,7 +781,7 @@ float rockDepth(int form, vec2 p) {
 float rockOutline(int form, vec2 p, float enough) {
   float outline = -1e6;
   float own = 1e6;
-  RockSpan span;
+  RockSpan span = NO_SPAN;
   int list = rockLook(p);
   uvec4 words = uvec4(0u);
   bool block = false;
@@ -805,13 +789,13 @@ float rockOutline(int form, vec2 p, float enough) {
     int i = rockEntry(form, list, k, words);
     vec4 q = i == ${END_MARK} ? vec4(${glslFloat(BLOCK_HEADER)}) : rockRow(form, i);
     if (q.w < ${glslFloat(BLOCK_HEADER)}) {
-      if (rockCut(span, q, i)) { own = min(own, rockRimOf(span)); }
+      if (rockCut(span, q, i) && span.topH < 1e5 && span.lowH > -1e5) { own = min(own, rockRimOf(span)); }
       continue;
     }
     if (block) { outline = max(outline, own); }
     if (i == ${END_MARK} || outline > enough) { break; }
     block = q.w < ${glslFloat(BITE_HEADER)};
-    span = rockSpan();
+    span = NO_SPAN;
     own = 1e6;
   }
   return outline;

@@ -1,0 +1,11 @@
+// Bakes hulls off the main thread: a bake takes a good part of a second. `shipHulls.ts` asks.
+import { bakeShip, type ShipFit } from './shipBake';
+
+self.onmessage = ({ data }: MessageEvent<ShipFit>) => {
+  const bake = bakeShip(data);
+  const pictures = [bake.paint, bake.finish, bake.relief, bake.light];
+  self.postMessage(
+    { fit: data, bake },
+    { transfer: pictures.map((picture) => picture.buffer as ArrayBuffer) }
+  );
+};

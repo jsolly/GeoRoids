@@ -110,6 +110,8 @@ interface SceneEvents {
 /** The title launch's touchdown: dust off the floor, and how much harder every hearth burns, for how long. */
 const LANDING = { dust: 34, flare: 3, flareSeconds: 1.1, hearthReach: 900 } as const;
 
+/** World units beyond the screen's edge at which a pilot's hull is asked for: seconds of flight. */
+const HULL_AHEAD = 1500;
 const BOUNDARY_COLOR = hexToRgb('#FB923C');
 const CABLE_LOOK = {
   color: hexToRgb(PALETTE.LOOT),
@@ -976,6 +978,9 @@ export class SceneBuilder {
     }
     for (const player of order) {
       const ship = player.ship;
+      if (frame.isVisible(ship.position.x, ship.position.y, HULL_AHEAD)) {
+        this.shipScene.expect(ship);
+      }
       const isLocal = player.id === localId;
       const crew: CrewRole = isLocal
         ? 'local'

@@ -28,8 +28,6 @@ import { ROCK_FACE_GLSL, ROCK_PIXEL_GLSL } from '../scene/rockLight';
 import { ROCK_MINERAL_GLSL, ROCK_SHADOW } from '../scene/rockMinerals';
 import { RIBBON_LOOK, SURGE_EDGE } from '../scene/sceneFrame';
 import {
-  BEACON_GLSL,
-  CARGO_GLSL,
   FACET_HASH_GLSL,
   glslFloat,
   glslVec3,
@@ -221,70 +219,43 @@ void main() {
   outColor = headlight(v_local, v_b.x, v_b.yz, vec2(v_b.w, v_c.x), v_c.yz);
 }`;
 
-const MESH_VERTEX_BODY = `
+/** Vertex-pulled static meshes: every model in one instanced draw. */
+export const MESH_VERTEX = `${HEADER}${VIEW}
+uniform highp sampler2D u_atlas;
+layout(location = 0) in vec4 i_a; // x, y, scale, angle
+layout(location = 1) in vec4 i_b; // base, count, lift, draw height
+layout(location = 2) in vec4 i_c; // identity rgb, gloss
+layout(location = 3) in vec4 i_d; // albedo, flash, glow, alpha
 uniform float u_shadow;
 uniform vec2 u_shadowDir;
-uniform float u_time;     // effects-clock seconds, for the beacon strobe
 out vec3 v_normal;
-flat out float v_glowOnly;
-flat out vec3 v_strobe;
 flat out float v_material;
 flat out float v_jitter;
 out float v_edge;
 flat out vec4 v_identity; // rgb, gloss
 flat out vec4 v_look;     // albedo, flash, glow, alpha
-flat out float v_rim;
 out vec2 v_world;
 ${PLACEMENT_GLSL}
-${BEACON_GLSL}`;
-
-/** Vertex-pulled static meshes: every model in one instanced draw. */
-export const MESH_VERTEX = `${HEADER}${VIEW}
-uniform highp sampler2D u_atlas;
-layout(location = 0) in vec4 i_a; // x, y, scale, angle
-layout(location = 1) in vec4 i_b; // base, count, bank, lift
-layout(location = 2) in vec4 i_c; // identity rgb, gloss
-layout(location = 3) in vec4 i_d; // albedo, flash, glow, alpha
-layout(location = 4) in vec4 i_e; // depth bias, assembly spread, rim strength, hero
-layout(location = 5) in vec4 i_f; // cargo fill, cargo lamp, muzzle light, unused
-flat out vec2 v_cargo;
-uniform float u_heroes; // 1: drawing only hero hulls' light; 0: everything else
-${MESH_VERTEX_BODY}
 vec4 atlasTexel(int texel) {
   return texelFetch(u_atlas, ivec2(texel % ${ATLAS_WIDTH}, texel / ${ATLAS_WIDTH}), 0);
 }
 void main() {
-  int vertexId = gl_VertexID;
-  if (float(vertexId) >= i_b.y || (i_e.w > 0.5) != (u_heroes > 0.5)) { ${OFFSCREEN} }
-  int texel = (int(i_b.x) + vertexId) * 2;
+  if (float(gl_VertexID) >= i_b.y) { ${OFFSCREEN} }
+  int texel = (int(i_b.x) + gl_VertexID) * 2;
   vec4 t0 = atlasTexel(texel);
   vec4 t1 = atlasTexel(texel + 1);
-  vec3 local = t0.xyz;
-  if (i_e.y > 0.0) {
-    // A deploying hull: the facet starts out along its centroid direction ('centroid' is a GLSL keyword).
-    int first = (int(i_b.x) + vertexId - vertexId % 3) * 2;
-    vec2 middle = atlasTexel(first).xy + atlasTexel(first + 2).xy + atlasTexel(first + 4).xy;
-    float reach = length(middle);
-    local = assembleVertex(local, reach > 1e-4 ? middle / reach : vec2(0.0), i_e.y);
-  }
-  vec3 p = bankVertex(local, i_b.z, i_a.w);
-  v_normal = orientNormal(t1.xyz, i_b.z, i_a.w);
+  v_normal = turnVertex(t1.xyz, i_a.w);
   v_material = floor(t1.w + 0.001);
   v_jitter = t1.w - v_material;
   v_edge = t0.w;
   v_identity = i_c;
   v_look = i_d;
-  v_cargo = i_f.xy;
-  v_rim = i_e.z;
-  // A hero hull is drawn whole in its own tile (heroHulls.ts); the scene keeps only its light for the bloom.
-  v_glowOnly = i_e.w > 0.5 ? 1.0 : 0.0;
-  v_strobe = beaconLight(u_time, local);
-  vec2 world = placeVertex(i_a.xy, p.xy, i_a.z);
-  float height = (i_b.w + p.z) * i_a.z + i_e.x;
+  vec2 world = placeVertex(i_a.xy, turnVertex(t0.xyz, i_a.w).xy, i_a.z);
+  float height = (i_b.z + t0.z) * i_a.z + i_b.w;
   if (u_shadow > 0.5) {
     // Only bodies cast the shadow; mounted parts would darken it twice.
-    if (v_material != ${MESH_MATERIAL.body}.0 && v_material != ${MESH_MATERIAL.paint}.0) { ${OFFSCREEN} }
-    world += u_shadowDir * (i_b.w + t0.z) * i_a.z;
+    if (v_material != ${MESH_MATERIAL.body}.0) { ${OFFSCREEN} }
+    world += u_shadowDir * (i_b.z + t0.z) * i_a.z;
     height = 0.0;
   }
   v_world = world;
@@ -427,22 +398,17 @@ void main() {
 
 export const MESH_FRAGMENT = `${HEADER}
 in vec3 v_normal;
-flat in float v_glowOnly;
-flat in vec3 v_strobe;
 flat in float v_material;
 flat in float v_jitter;
 in float v_edge;
 flat in vec4 v_identity;
 flat in vec4 v_look;
-flat in float v_rim;
 in vec2 v_world;
-flat in vec2 v_cargo;
 uniform float u_shadow;
 out vec4 outColor;
 ${SHADING_GLSL}
 ${MATERIAL_GLSL}
 ${BURST_LIGHT_GLSL}
-${CARGO_GLSL}
 void main() {
   if (u_shadow > 0.5) {
     float soft = 1.0 - v_edge * v_edge;
@@ -454,17 +420,7 @@ void main() {
   vec3 emissive;
   resolveSurface(v_material, v_jitter, v_identity.rgb, v_look.x, v_identity.a, v_look.z,
                  base, gloss, emissive);
-  if (v_material == ${MESH_MATERIAL.beacon}.0) {
-    emissive *= v_strobe;
-  } else if (v_material == ${MESH_MATERIAL.cargo}.0) {
-    fillCargoCell(v_jitter, v_cargo.x, v_cargo.y, base, gloss, emissive);
-  }
-  if (v_glowOnly > 0.5) {
-    outColor = vec4(emissive * v_look.w, 0.0);
-    return;
-  }
-  vec3 color = shadeFacet(normalize(v_normal), base, gloss, v_edge, v_identity.rgb, v_rim,
-                          v_look.y, emissive, 0.0);
+  vec3 color = shadeFacet(normalize(v_normal), base, gloss, v_edge, v_look.y, emissive);
   color += burstLight(v_world, normalize(v_normal), 0.0) * (base + 0.12);
   outColor = vec4(color * v_look.w, v_look.w);
 }`;

@@ -1,44 +1,21 @@
 {
-  "kind": "play",
+  "kind": "run",
   "jobs": [
     {
-      "id": "play",
-      "runner": "macos-15",
-      "minutes": 15
+      "id": "command-phone-hud-haul",
+      "case": "phone-hud-haul",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 50
+    },
+    {
+      "id": "command-desktop-hud-spill-crew",
+      "case": "desktop-hud-spill-crew",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 50
     }
   ],
-  "port": null,
-  "stackArgs": [],
-  "command": "'bash' 'both.sh' 'sweep' 'wv'",
-  "askedAt": 1798102212929,
-  "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb",
-    "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb",
-      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out",
-      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/cutS",
-      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/diagS",
-      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/huntS",
-      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/look",
-      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/smoke",
-      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/stopS",
-      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/sweep",
-      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/wvS"
-    ],
-    "links": [
-      [
-        "/home/user/wt-join-r5",
-        "."
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ]
-    ]
-  },
-  "target": "045a6c3ffad16eb8f80d3db9f7acafac25d2793f with uncommitted edits"
+  "collect": "sout",
+  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4",
+  "askedAt": 1798102295531,
+  "target": "4a9002de9ae4a9dc121617ca01ba6458d180089f"
 }

@@ -7,9 +7,11 @@
 import type { ContourLevel } from '../../physics/terrain/contours';
 import { BURST_LIGHT_ROW, BURST_LIGHTS } from './burstLights';
 import { type ContourFocus, FLOOR_LIGHT, FLOOR_LIGHT_ROW, type FloorRelief } from './floorLook';
+import { HEADLIGHT, HEADLIGHT_ROW } from './headlights';
 import type { MeshEntry } from './meshes';
 import { bankedReach } from './meshPlacement';
 import { ParticleRing } from './particles';
+import type { Turn, Vec3 } from './rockBodies';
 import type { Rgb } from './shading';
 
 type ContourSegment = ContourLevel['segments'][number];
@@ -43,11 +45,11 @@ export const MESH_ACCENT = 24;
  */
 export const HERO_SLOTS = 8;
 /**
- * x, y, size, angle | form row (`rockForms`), seed, flash, alpha |
- * damage, hit x, hit y, squash | mineral, core glow, lift, heat |
- * struck x, struck y (first blow, rock-local), scorch, contact.
+ * x, y, size, lift | form row (`rockForms`), seed, flash, alpha |
+ * hit x, y, z (view axes, on the surface), squash | mineral, core glow, damage, heat |
+ * struck x, y, z (first blow, body axes), scorch | turn x, y, z, w (body to view).
  */
-export const ROCK_ROW = 20;
+export const ROCK_ROW = 24;
 /**
  * ax, ay, bx, by | halfWidth, glow, r, g | b, alpha, occlusion, 0. The GL contour rows use the
  * last two for the distance along the rail and the level and rail (`contourRowKey`).
@@ -123,9 +125,14 @@ export class SceneFrame {
   /** Floor lights (`FLOOR_LIGHT_ROW` floats each): ships, rocks and hearths lighting the ground. */
   readonly floorLights = new Float32Array(FLOOR_LIGHT.capacity * FLOOR_LIGHT_ROW);
   floorLightCount = 0;
+  /** How many of those, the last rows, are flashes. */
+  floorFlashCount = 0;
   /** Burst lights (`BURST_LIGHT_ROW` floats each): impacts lighting the bodies round them. */
   readonly burstLights = new Float32Array(BURST_LIGHTS * BURST_LIGHT_ROW);
   burstLightCount = 0;
+  /** Headlight beams (`HEADLIGHT_ROW` floats each) on the floor, under every body. */
+  readonly headlights = new Float32Array(HEADLIGHT.capacity * HEADLIGHT_ROW);
+  headlightCount = 0;
   /** Contour lock: the rail that brightens, and how its light runs along it. */
   readonly contourFocus: ContourFocus = {
     level: 0,
@@ -167,7 +174,9 @@ export class SceneFrame {
     this.floorLineCount = 0;
     this.lineCount = 0;
     this.floorLightCount = 0;
+    this.floorFlashCount = 0;
     this.burstLightCount = 0;
+    this.headlightCount = 0;
     this.ribbonSegmentCount = 0;
     this.surgeCount = 0;
     this.droppedMeshes = 0;
@@ -303,19 +312,15 @@ interface RockLook {
   damage?: number;
   /** 0..1: every seam blazes, for a rock about to give, a shard just thrown, a fragment just born. */
   heat?: number;
-  /** 0..1 hit flash on the face struck along (hitX, hitY), a rock-local unit direction. */
+  /** 0..1 hit flash on the face struck at `hit`, a point of the surface in view axes (unit radius). */
   flash?: number;
-  hitX?: number;
-  hitY?: number;
-  /** How far from the centre the outline lies where the blow landed (rock-local). */
-  contact?: number;
+  hit?: Readonly<Vec3>;
   /** 0..1: the pit the last blow left, still glowing. */
   scorch?: number;
   /** 0..1: the form is pressed flatter along the hit direction (a wobble). */
   squash?: number;
-  /** Rock-local unit direction of the first blow: cracks spread from there (0, 0: a seeded fault). */
-  struckX?: number;
-  struckY?: number;
+  /** Body direction of the first blow: cracks spread from there (omitted: a seeded fault). */
+  struck?: Readonly<Vec3>;
 }
 
 /** Add one rock (or splinter) whose farthest point lies `size` from its centre. */
@@ -324,7 +329,7 @@ export function pushRock(
   x: number,
   y: number,
   size: number,
-  angle: number,
+  turn: Readonly<Turn>,
   look: RockLook
 ): void {
   if (frame.rockCount >= frame.capacity.rocks) {
@@ -336,23 +341,24 @@ export function pushRock(
   d[o] = x;
   d[o + 1] = y;
   d[o + 2] = size;
-  d[o + 3] = angle;
+  d[o + 3] = look.lift ?? 0.25;
   d[o + 4] = look.form;
   d[o + 5] = look.seed;
   d[o + 6] = look.flash ?? 0;
   d[o + 7] = look.alpha ?? 1;
-  d[o + 8] = look.damage ?? 0;
-  d[o + 9] = look.hitX ?? 1;
-  d[o + 10] = look.hitY ?? 0;
+  d[o + 8] = look.hit?.[0] ?? 0.9;
+  d[o + 9] = look.hit?.[1] ?? 0;
+  d[o + 10] = look.hit?.[2] ?? 0;
   d[o + 11] = look.squash ?? 0;
   d[o + 12] = look.mineral;
   d[o + 13] = look.glow ?? 0;
-  d[o + 14] = look.lift ?? 0.25;
+  d[o + 14] = look.damage ?? 0;
   d[o + 15] = look.heat ?? 0;
-  d[o + 16] = look.struckX ?? 0;
-  d[o + 17] = look.struckY ?? 0;
-  d[o + 18] = look.scorch ?? 0;
-  d[o + 19] = look.contact ?? 1;
+  d[o + 16] = look.struck?.[0] ?? 0;
+  d[o + 17] = look.struck?.[1] ?? 0;
+  d[o + 18] = look.struck?.[2] ?? 0;
+  d[o + 19] = look.scorch ?? 0;
+  d.set(turn, o + 20);
   frame.rockCount += 1;
 }
 
@@ -371,7 +377,7 @@ export function pushBurstLight(
   const rows = frame.burstLights;
   let slot = frame.burstLightCount;
   if (slot >= BURST_LIGHTS) {
-    slot = weakestLight(rows, BURST_LIGHTS, BURST_LIGHT_ROW, intensity * reach * reach);
+    slot = weakestLight(rows, 0, BURST_LIGHTS, BURST_LIGHT_ROW, intensity * reach * reach);
     if (slot < 0) {
       return;
     }
@@ -388,11 +394,17 @@ export function pushBurstLight(
   rows[o + 6] = color[2];
 }
 
-/** Index of the weakest light row (reach at +2, intensity at +3) under `weight`, or -1. */
-function weakestLight(rows: Float32Array, count: number, stride: number, weight: number): number {
+/** Index of the weakest light row in `from`..`to` (reach at +2, intensity at +3) under `weight`, or -1. */
+function weakestLight(
+  rows: Float32Array,
+  from: number,
+  to: number,
+  stride: number,
+  weight: number
+): number {
   let weakest = weight;
   let slot = -1;
-  for (let i = 0; i < count; i++) {
+  for (let i = from; i < to; i++) {
     const reach = rows[i * stride + 2] as number;
     const other = (rows[i * stride + 3] as number) * reach * reach;
     if (other < weakest) {
@@ -463,28 +475,34 @@ interface FloorLightLook {
 }
 
 /**
- * Add one floor light at (x, y). Lights out of view are skipped; when the frame
- * is full, the new light replaces the weakest (by intensity × reach²) if it is stronger.
+ * Add one floor light at (x, y). Lights out of view are skipped; when its slots
+ * are full, the new light replaces the weakest (by intensity × reach²) if it is stronger.
+ * A `flash` has slots of its own after every steady light, so push flashes last:
+ * a blow must never put out the light and shadow of a rock across the screen.
  */
 export function pushFloorLight(
   frame: SceneFrame,
   x: number,
   y: number,
-  look: FloorLightLook
+  look: FloorLightLook,
+  flash = false
 ): void {
   if (!(look.reach > 0) || !(look.intensity > 0) || !frame.isVisible(x, y, look.reach)) {
     return;
   }
   const rows = frame.floorLights;
   const weight = look.intensity * look.reach * look.reach;
-  let slot = frame.floorLightCount;
-  if (slot >= FLOOR_LIGHT.capacity) {
-    slot = weakestLight(rows, FLOOR_LIGHT.capacity, FLOOR_LIGHT_ROW, weight);
+  const count = frame.floorLightCount;
+  let slot = count;
+  if (count >= (flash ? FLOOR_LIGHT.capacity : FLOOR_LIGHT.steady)) {
+    const from = flash ? count - frame.floorFlashCount : 0;
+    slot = weakestLight(rows, from, count, FLOOR_LIGHT_ROW, weight);
     if (slot < 0) {
       return;
     }
   } else {
     frame.floorLightCount += 1;
+    frame.floorFlashCount += flash ? 1 : 0;
   }
   const o = slot * FLOOR_LIGHT_ROW;
   rows[o] = x;

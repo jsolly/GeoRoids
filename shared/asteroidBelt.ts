@@ -1,5 +1,6 @@
 import type { AsteroidData, Position } from '../shared-types';
 import { MATERIAL_OUTLINES } from './asteroidMaterials';
+import { ROID } from './constants/gameplay';
 
 /** A fixed destination east of launch, with clear lanes through three rich rows. */
 export const ASTEROID_BELT = {
@@ -73,7 +74,8 @@ export function beltAsteroid(seed: number, slot: number, generation: number): As
     health: 150,
     maxHealth: 150,
     rotation: variation * Math.PI * 2,
-    angularVelocity: 0,
+    // Neighbours roll opposite ways, each slowly enough to read as a heavy rock at rest.
+    angularVelocity: (slot % 2 === 0 ? 1 : -1) * ROID.LARGE_ROCK_SPIN * ROID.SPIN_MIN,
     jaggedness: 0.25,
     vertices: MATERIAL_OUTLINES.metal.length,
     offsets: [...MATERIAL_OUTLINES.metal],

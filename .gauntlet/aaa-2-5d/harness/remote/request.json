@@ -7,18 +7,18 @@
       "minutes": 15
     }
   ],
-  "port": 4500,
+  "port": 4470,
   "stackArgs": [],
-  "command": "'node' 'settle.mjs'",
-  "askedAt": 1798091162324,
+  "command": "'node' 'play.mjs' 'desktop'",
+  "askedAt": 1798091275651,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/critic-p16r6-main/scripts2",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/critic-r6/script",
     "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/critic-p16r6-main/scripts2"
+      "/tmp/claude-0/s/855914813762/scratchpad/critic-r6/script"
     ],
     "links": [
       [
-        "/home/user/wt-p16-hangar",
+        "/home/user/wt-p3-rocks",
         "."
       ],
       [
@@ -31,5 +31,5 @@
       ]
     ]
   },
-  "target": "a4d9fddc2da166a23cfb52953791f0f9dc49e910"
+  "target": "ece76f232c717d0661430041ee7d854d0714c90d"
 }

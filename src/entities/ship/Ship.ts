@@ -4,6 +4,7 @@ import {
   acceleratedContourVelocity,
   canReachContour,
   contourLockVelocity,
+  contourRailHeading,
   contourRailVelocity,
 } from '../../../shared/contourLock';
 import { withinDarkFurnaceReach } from '../../../shared/furnaceField';
@@ -52,6 +53,7 @@ import { worldFurnaces } from '../../network/worldExploration';
 import { findContourCapture, findContourHop } from '../../physics/terrain/contourCapture';
 import { logger } from '../../utils/Logger';
 import { addPositionAndVelocity } from '../../utils/mathUtils';
+import { AuthoritativeProjectileField } from '../laser/AuthoritativeProjectileField';
 import type { Laser } from '../laser/Laser';
 import { createLaser } from '../laser/laserUtils';
 import { advanceCruiseVelocity } from './cruiseMotion';
@@ -78,12 +80,8 @@ class Ship {
   id: string = crypto.randomUUID(); // Unique identifier for event handling
   position: Position = { x: 0, y: 0 };
   velocity: Velocity = { x: 0, y: 0 };
-  /** The speed a blow left the hull with, fading: above cruise, the hull flies its throw. */
-  throwSpeed = 0;
-  /** How fast a blow lets the hull fly past the terrain's own limit, fading with the throw. */
-  private overspeed = 0;
-  /** The fastest its last step could have flown. */
-  private stepLimit = 0;
+  /** Granted only by an authoritative motion rebase after an external impulse. */
+  knockbackVelocityLimit = 0;
   r: number = hullRadiusForKit(DEFAULT_SHIP_KIT_ID);
   mass: number = GROWTH.BASE_MASS;
   angle: number = (90 / 180) * Math.PI;
@@ -93,8 +91,7 @@ class Ship {
 
   contourDraftFrames = 0;
   private contourHopCount = 0;
-  /** Steps left to fly before the combo of hops is over. */
-  private contourComboFrames = 0;
+  private contourHopAt = -Infinity;
 
   beginWeaponCharge(): void {
     if (
@@ -354,7 +351,7 @@ class Ship {
       this.serverOwnsMotion ||
       this.rescue ||
       this.cargoHover ||
-      this.throwSpeed > SHIP.MAX_VELOCITY
+      this.knockbackVelocityLimit > SHIP.MAX_VELOCITY
     ) {
       return 'not-free';
     }
@@ -414,14 +411,15 @@ class Ship {
     if (obstacle !== null && obstacle !== 'rock') {
       return false;
     }
+    const now = performance.now();
     const capture = findContourHop(this.position, this.contourLock, flick);
     if (capture && preserveDirection) {
       capture.direction = this.contourLock.direction;
     }
     if (
       capture?.height !== this.contourLock.height &&
-      this.contourComboFrames > 0 &&
-      this.contourHopCount >= CONTOUR_BRIDGE.hopLimit
+      this.contourHopCount >= CONTOUR_BRIDGE.hopLimit &&
+      now - this.contourHopAt < CONTOUR_BRIDGE.comboWindowMs
     ) {
       return false;
     }
@@ -443,18 +441,19 @@ class Ship {
     const changedRail = capture.height !== this.contourLock.height;
     const accepted = this.acquireContour(capture);
     if (accepted && changedRail) {
-      this.contourHopCount = this.contourComboFrames > 0 ? this.contourHopCount + 1 : 1;
-      this.contourComboFrames = CONTOUR_BRIDGE.comboFrames;
+      this.contourHopCount =
+        now - this.contourHopAt < CONTOUR_BRIDGE.comboWindowMs ? this.contourHopCount + 1 : 1;
+      this.contourHopAt = now;
     }
     return accepted;
   }
 
   private acquireContour(capture: ContourLockState): boolean {
-    const target = contourLockVelocity(this.position, capture, SHIP.MAX_VELOCITY);
-    if (!target) {
+    const heading = contourRailHeading(this.position, capture);
+    if (heading === null || !contourLockVelocity(this.position, capture, SHIP.MAX_VELOCITY)) {
       return false;
     }
-    this.angle = Math.atan2(-target.y, target.x);
+    this.angle = heading;
     this.contourLock = capture;
     this.contourLockInputVersion++;
     this.angularVelocity = 0;
@@ -535,12 +534,31 @@ class Ship {
     ).activated;
   }
 
+  moveLasers(): void {
+    for (let i = this.lasers.length - 1; i >= 0; i--) {
+      const laser = this.lasers[i];
+      if (laser === undefined) {
+        continue;
+      }
+
+      laser.move();
+
+      // Remove lasers that have traveled their maximum distance OR finished exploding
+      if (laser.shouldBeRemoved()) {
+        this.lasers.splice(i, 1);
+      }
+    }
+  }
+
   private generateLaser(): Laser {
     return createLaser(this);
   }
 
   private sendShootEvent(laser: Laser): void {
-    this.combatNetwork?.sendShoot(laser);
+    const network = this.combatNetwork;
+    if (network?.isConnected === true) {
+      network.sendShoot(laser);
+    }
   }
 
   takeDamage(amount: number): void {
@@ -631,7 +649,11 @@ class Ship {
       this.angularVelocity = 0;
       this.thrusting = false;
       this.updateShootCooldown();
+      this.moveLasers();
       return;
+    }
+    if (this.isLocalPlayer) {
+      AuthoritativeProjectileField.getInstance().expirePendingShots();
     }
     if (this.furnaceTransit || this.exploding || this.health <= 0 || this.movementLocked) {
       this.releaseContourLock();
@@ -645,11 +667,11 @@ class Ship {
       this.updateMovement(pullX, pullY);
     }
     this.updateShootCooldown();
+    this.moveLasers();
   }
 
   // Update ship movement (position, velocity, rotation)
   private updateMovement(pullX: number, pullY: number): void {
-    this.contourComboFrames = Math.max(0, this.contourComboFrames - 1);
     if (this.cargoHover && !this.movementLocked) {
       this.releaseContourLock();
       this.velocity = { x: 0, y: 0 };
@@ -660,35 +682,33 @@ class Ship {
       this.velocity = { x: 0, y: 0 };
       this.angularVelocity = 0;
       this.thrusting = false;
-      this.throwSpeed = 0;
-      this.overspeed = 0;
+      this.knockbackVelocityLimit = 0;
       return;
     }
     this.navigationAssistFrames = Math.max(0, this.navigationAssistFrames - 1);
     this.contourDraftFrames = Math.max(0, this.contourDraftFrames - 1);
     this.angle += this.angularVelocity;
     const speed = SHIP.MAX_VELOCITY;
-    const terrainLimit = terrainSpeedLimit(this.position, speed);
-    this.stepLimit = Math.max(terrainLimit, this.overspeed);
-    if (this.throwSpeed > speed) {
+    if (this.knockbackVelocityLimit > speed) {
       this.releaseContourLock(true);
     }
     if (this.contourLock) {
       const target = this.railVelocity(this.contourLock, pullX, pullY);
       if (target) {
         this.velocity = target;
-        if (target.x !== 0 || target.y !== 0) {
-          this.angle = Math.atan2(-target.y, target.x);
-        }
         this.position = addPositionAndVelocity(this.position, this.velocity);
+        this.angle = contourRailHeading(this.position, this.contourLock) ?? this.angle;
         return;
       }
       this.releaseContourLock(true);
     }
-    const velocityLimit = this.stepLimit;
-    if (this.thrusting && this.throwSpeed <= speed) {
+    const velocityLimit = Math.max(
+      terrainSpeedLimit(this.position, speed),
+      this.knockbackVelocityLimit
+    );
+    if (this.thrusting && this.knockbackVelocityLimit <= speed) {
       // Contour alignment adds speed while cruise continues to follow the nose.
-      // A blow keeps its motion until the excess speed decays.
+      // A server-granted blast keeps its motion until the excess speed decays.
       advanceCruiseVelocity(this, speed);
     } else {
       this.velocity = applyThrustOrFriction(
@@ -699,7 +719,7 @@ class Ship {
         this.thrusting ? Math.min(velocityLimit, this.fastestUnderThrust(speed)) : velocityLimit
       );
     }
-    if (!this.thrusting && this.throwSpeed <= speed) {
+    if (!this.thrusting && this.knockbackVelocityLimit <= speed) {
       const current = Math.hypot(this.velocity.x, this.velocity.y);
       const next = Math.max(0, current - loadoutThrust(this) / GAME.FPS);
       this.velocity =
@@ -712,31 +732,8 @@ class Ship {
     this.velocity.x += pullX;
     this.velocity.y += pullY;
     this.capVelocity(velocityLimit);
-    this.throwSpeed *= PLAYER_MOTION.knockbackRetention;
-    this.overspeed *= PLAYER_MOTION.knockbackRetention;
+    this.knockbackVelocityLimit *= PLAYER_MOTION.knockbackRetention;
     this.position = addPositionAndVelocity(this.position, this.velocity);
-  }
-
-  /**
-   * A blow left the hull at its present velocity: it flies that until it fades,
-   * off any rail. It may outrun the terrain's limit only when the blow made it
-   * faster than its own flight could: the server grants that much and no more, so
-   * a hull that leaves a rock slower than it came flies under the limit of
-   * wherever it goes next, as it would have without the rock.
-   */
-  takeBlow(): void {
-    const speed = Math.hypot(this.velocity.x, this.velocity.y);
-    this.throwSpeed = Math.max(this.throwSpeed, speed);
-    if (speed > this.stepLimit) {
-      this.overspeed = Math.max(this.overspeed, speed);
-    }
-    this.releaseContourLock(true);
-  }
-
-  /** The server put the hull here at its present velocity, thrown unless it rides a rail. */
-  placeThrown(thrown: boolean): void {
-    this.throwSpeed = thrown ? Math.hypot(this.velocity.x, this.velocity.y) : 0;
-    this.overspeed = this.throwSpeed;
   }
 
   /**

@@ -284,10 +284,10 @@ export interface PlayerProjectileState {
   id: string;
   ownerId: string;
   position: Position;
+  prevPosition: Position;
   velocity: Velocity;
   energy: number;
   bounces: number;
-  /** Ticks flown since it left the guns. With the snapshot's tick it dates the whole flight. */
   age: number;
 }
 

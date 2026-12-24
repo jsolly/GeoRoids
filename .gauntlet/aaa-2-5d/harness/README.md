@@ -856,6 +856,9 @@ flies into its staged wall.
   can draw a crewmate's ram before the news of it arrives. The bound on that
   spread is in the 3-pilot scenario of
   `tests/server/rams-under-latency-keep-every-pilot-in-step.test.ts`.
+- A sync run whose page drew from a snapshot over a second staler than usual exits
+  4 with no verdict, whatever it measured: netem never holds a message that long,
+  so the machine starved the page. Run it again on a faster one.
 - The sync run holds the asteroid field (`holdField`), so it says nothing about
   rocks waking or regrowing. What once showed there as a 34.8 px spread on a
   drifting deposit was the coast past the newest snapshot giving up after half

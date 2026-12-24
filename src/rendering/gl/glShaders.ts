@@ -23,7 +23,7 @@ import { ROCK_CRACK_GLSL } from '../scene/rockCracks';
 import { ROCK_FIRST_BITE, ROCK_FORM_GLSL, ROCK_HASH_GLSL } from '../scene/rockForms';
 import { ROCK_FACE_GLSL, ROCK_PIXEL_GLSL } from '../scene/rockLight';
 import { ROCK_MINERAL_GLSL, ROCK_SHADOW } from '../scene/rockMinerals';
-import { RIBBON_LOOK } from '../scene/sceneFrame';
+import { RIBBON_LOOK, SURGE_EDGE } from '../scene/sceneFrame';
 import {
   ACCENT_GLSL,
   BEACON_GLSL,
@@ -483,28 +483,38 @@ void main() {
 }`;
 
 /**
- * The floor's surge field: one soft swell per instance, gathered with a MAX blend into a target
+ * The floor's surge field: one soft ridge per instance (a dome when it has no length), gathered with a MAX blend into a target
  * `FLOOR_SURGE.divisor` times smaller than the canvas. Light in rgb, height in alpha.
  */
 export const SURGE_VERTEX = `${HEADER}
 uniform vec4 u_view; // centre x, y, 2 * zoom / width, -2 * zoom / height
-layout(location = 0) in vec4 i_place; // x, y, radius, height
-layout(location = 1) in vec4 i_light;
-out vec2 v_at;
+layout(location = 0) in vec4 i_run; // start x, y, end x, y
+layout(location = 1) in vec4 i_light; // r, g, b, radius
+layout(location = 2) in vec4 i_height;
+out vec2 v_at; // radii along the ridge from its start, and off it
+flat out float v_length;
 flat out vec4 v_swell;
 void main() {
-  v_at = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1)) * 4.4 - 2.2;
-  v_swell = vec4(i_light.rgb, i_place.w / ${glslFloat(FLOOR_SURGE.heightUnit)});
-  gl_Position = vec4((i_place.xy + v_at * i_place.z - u_view.xy) * u_view.zw, 0.0, 1.0);
+  float radius = i_light.w;
+  vec2 run = i_run.zw - i_run.xy;
+  float len = length(run);
+  vec2 along = len > 1e-3 ? run / len : vec2(1.0, 0.0);
+  v_length = len / radius;
+  v_at = mix(vec2(-${glslFloat(SURGE_EDGE)}), vec2(v_length + ${glslFloat(SURGE_EDGE)}, ${glslFloat(SURGE_EDGE)}), vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1)));
+  v_swell = vec4(i_light.rgb, i_height.x / ${glslFloat(FLOOR_SURGE.heightUnit)});
+  vec2 world = i_run.xy + (along * v_at.x + vec2(-along.y, along.x) * v_at.y) * radius;
+  gl_Position = vec4((world - u_view.xy) * u_view.zw, 0.0, 1.0);
 }`;
 
 export const SURGE_FRAGMENT = `${HEADER}
 in vec2 v_at;
+flat in float v_length;
 flat in vec4 v_swell;
 out vec4 outColor;
 void main() {
   // A gaussian that reaches exactly zero at the quad's edge.
-  outColor = v_swell * max(0.0, (exp(-dot(v_at, v_at)) - 0.0079) / 0.9921);
+  vec2 off = vec2(v_at.x - clamp(v_at.x, 0.0, v_length), v_at.y);
+  outColor = v_swell * max(0.0, (exp(-dot(off, off)) - 0.0079) / 0.9921);
 }`;
 
 /** Particles: closed-form motion from their spawn rows. */

@@ -1,6 +1,6 @@
 /**
  * Wakes. Every moving pilot pushes a pressure wave through the floor behind it
- * (`emitWakeSurge`). While it rides the contour current (a speed bonus from
+ * (`WakeSurge`). While it rides the contour current (a speed bonus from
  * flying along the grain, or a Contour Lock), streamlines, light ribbons, also
  * peel off both wings and trail along the path flown: narrow where they leave the
  * hull, fullest a moment later, then tapering to nothing as they ease apart
@@ -22,13 +22,7 @@
 import { type SurfaceSample, sampleSurface } from '../../../shared/heightfield';
 import { getTerrainField } from '../../../shared/terrainField';
 import { FLOOR_LIGHT } from './floorLook';
-import {
-  emitWakeSurge,
-  floorPace,
-  WAKE_CROSS_EVERY,
-  WAKE_SECONDS,
-  type WakePoint,
-} from './floorSurge';
+import { floorPace, WAKE_CROSS_EVERY, WAKE_SECONDS, type WakePoint, WakeSurge } from './floorSurge';
 import { pushFloorLight, pushRibbonCurve, type RibbonKnot, type SceneFrame } from './sceneFrame';
 import { hexToRgb, type Rgb } from './shading';
 
@@ -51,7 +45,7 @@ const STREAMLINE = {
       halfWidth: 0.2,
       from: 0,
       charge: 0,
-      cruise: 1.25,
+      cruise: 2,
     },
     {
       offset: 0.5,
@@ -61,7 +55,7 @@ const STREAMLINE = {
       halfWidth: 0.2,
       from: 0,
       charge: 0,
-      cruise: 0.45,
+      cruise: 0.9,
     },
     {
       offset: 1.02,
@@ -71,7 +65,7 @@ const STREAMLINE = {
       halfWidth: 0.15,
       from: 0,
       charge: 0,
-      cruise: 0.45,
+      cruise: 0.9,
     },
     {
       offset: 1.55,
@@ -688,6 +682,7 @@ export class StreamlineTrails {
   }
 
   private still = false;
+  private readonly surge = new WakeSurge();
   /** Distance flown at the newest point of the wake being followed. */
   private newest = 0;
 
@@ -700,6 +695,7 @@ export class StreamlineTrails {
     const time = frame.time;
     path.settle();
     const charge = trail.charge(time);
+    this.surge.begin();
     for (let k = 1; k < path.count; k++) {
       const x = (path.x[k] as number) + shiftX;
       const y = (path.y[k] as number) + shiftY;
@@ -717,11 +713,8 @@ export class StreamlineTrails {
           });
         }
       }
-      if (!frame.isVisible(x, y, trail.radius * 4)) {
-        continue;
-      }
       this.pressure(frame, trail, k, age, x, y);
-      if (newerAge > STREAMLINE.lifeSeconds) {
+      if (newerAge > STREAMLINE.lifeSeconds || !frame.isVisible(x, y, trail.radius * 4)) {
         continue;
       }
       for (const lane of STREAMLINE.lanes) {
@@ -763,7 +756,7 @@ export class StreamlineTrails {
     wakePoint.age = age;
     wakePoint.speed = path.speed[k] as number;
     wakePoint.radius = trail.radius;
-    emitWakeSurge(frame, wakePoint, trail.hue, cross, this.still);
+    this.surge.add(frame, wakePoint, trail.hue, cross, this.still);
   }
 
   clear(): void {

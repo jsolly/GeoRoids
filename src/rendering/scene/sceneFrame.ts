@@ -58,8 +58,8 @@ export const RIBBON_VERTEX = 8;
 /** A ribbon segment is two triangles. */
 export const RIBBON_SEGMENT_VERTICES = 6;
 
-/** One swell of the floor's surge: x, y, radius, height | light r, g, b, 0. */
-export const SURGE_ROW = 8;
+/** One swell of the floor's surge: its start x, y and end x, y | light r, g, b, radius | height, 0, 0, 0. */
+export const SURGE_ROW = 12;
 
 export interface SceneCapacity {
   meshes: number;
@@ -501,20 +501,27 @@ export function pushFloorLight(
   rows[o + 7] = look.shadow ?? 0;
 }
 
+/** Where a swell's gaussian ends, in radii from its middle line. */
+export const SURGE_EDGE = 2.2;
+
 /**
- * Add one swell of the floor's surge: ground `height` world units up at its middle, falling off as
- * a gaussian of `radius`, lit `light` strong in `color`. Swells out of view are skipped.
+ * Add one swell of the floor's surge, a ridge from (`fromX`, `fromY`) to (`toX`, `toY`), or a dome
+ * where the two are one point: ground `height` world units up along its middle, falling off as a
+ * gaussian of `radius`, lit `light` strong in `color`. Swells out of view are skipped.
  */
 export function pushSurge(
   frame: SceneFrame,
-  x: number,
-  y: number,
+  fromX: number,
+  fromY: number,
+  toX: number,
+  toY: number,
   radius: number,
   height: number,
   color: Readonly<Rgb>,
   light: number
 ): void {
-  if (!frame.isVisible(x, y, radius * 2)) {
+  const reach = radius * SURGE_EDGE + Math.hypot(toX - fromX, toY - fromY) / 2;
+  if (!frame.isVisible((fromX + toX) / 2, (fromY + toY) / 2, reach)) {
     return;
   }
   if (frame.surgeCount >= frame.capacity.surges) {
@@ -523,14 +530,15 @@ export function pushSurge(
   }
   const o = frame.surgeCount * SURGE_ROW;
   const d = frame.surges;
-  d[o] = x;
-  d[o + 1] = y;
-  d[o + 2] = radius;
-  d[o + 3] = height;
+  d[o] = fromX;
+  d[o + 1] = fromY;
+  d[o + 2] = toX;
+  d[o + 3] = toY;
   d[o + 4] = color[0] * light;
   d[o + 5] = color[1] * light;
   d[o + 6] = color[2] * light;
-  d[o + 7] = 0;
+  d[o + 7] = radius;
+  d[o + 8] = height;
   frame.surgeCount += 1;
 }
 

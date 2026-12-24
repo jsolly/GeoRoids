@@ -42,7 +42,7 @@ const DESKTOP = {
   /** Each further line of a payout stands this far under the one above. */
   row: 32,
   icon: 9,
-  labelPx: 15,
+  labelPx: 14,
   countPx: 20,
   /** The words after the count. */
   wordPx: 14,

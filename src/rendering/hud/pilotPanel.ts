@@ -1,6 +1,7 @@
 import { hexToRgba } from '../../utils/colorUtils';
 import { formatPoints } from '../../utils/formatPoints';
 import type { CollisionThreat } from '../collisionCourse';
+import { drawFurnaceMapMark } from './furnaceMapMark';
 import type { HudFx } from './hudFx';
 import { crateIcon, kitGlyph, oreIcon, pointsIcon, towIcon } from './hudIcons';
 import type { HudPilot, HudTow } from './hudModel';
@@ -9,7 +10,6 @@ import type { HudMotion } from './hudMotion';
 import {
   chevron,
   drawValue,
-  fitText,
   formatRange,
   HUD_INK,
   type HudRect,
@@ -70,8 +70,6 @@ const PHONE: PanelMetrics = {
   segments: 8,
 };
 
-/** A panel this wide has room for the name of the furnace a tow is bound for. */
-const NAMED_TOW_WIDTH = 180;
 /** What a blow on its way would take blinks this often: three times a second at the very most. */
 const BITE_MS = 340;
 
@@ -300,17 +298,20 @@ export function drawPilotPanel(
 
   ctx.globalAlpha = Math.max(0, motion.towRow() * 2 - 1);
   if (pilot.tow) {
-    drawTow(ctx, pilot.tow, m, { x, right, y: y + rowYs.tow, named: w >= NAMED_TOW_WIDTH });
+    drawTow(ctx, pilot.tow, m, { x, right, y: y + rowYs.tow });
   }
   ctx.restore();
 }
 
-/** What is on the cable, where to take it, how far the rock still has to go and which way. */
+/**
+ * What is on the cable, and how far the rock still has to go to the fire and which way. The place's
+ * name stands on the place itself.
+ */
 function drawTow(
   ctx: CanvasRenderingContext2D,
   tow: HudTow,
   m: PanelMetrics,
-  row: { x: number; right: number; y: number; named: boolean }
+  row: { x: number; right: number; y: number }
 ): void {
   const { y } = row;
   towIcon(ctx, row.x + m.iconX, y, m.icon * 0.72, HUD_INK.cargo);
@@ -319,36 +320,23 @@ function drawTow(
     oreIcon(ctx, tow.material, left + m.icon * 0.7, y, m.icon * 0.72);
     left += m.icon * 1.4 + 6;
   }
-  if (tow.inZone && !row.named) {
+  if (tow.inZone) {
     // Over the intake the ship has arrived and the rock has not: it is still to come.
     drawValue(ctx, 'IN ZONE', left, y + 0.5, m.towPx, HUD_INK.furnace, 'left', 800);
     return;
   }
   const arrow = m.icon * 0.72;
   chevron(ctx, row.right - arrow, y, arrow, tow.bearing, HUD_INK.furnace);
+  const rangeRight = row.right - arrow * 2 - 5;
   const range = drawValue(
     ctx,
     formatRange(tow.distance),
-    row.right - arrow * 2 - 5,
+    rangeRight,
     y + 0.5,
     m.towPx,
     HUD_INK.furnace,
     'right',
     700
   );
-  if (row.named) {
-    const weight = tow.inZone ? 800 : 600;
-    ctx.font = valueFont(m.towPx - 1.5, weight);
-    const room = row.right - arrow * 2 - 5 - range - 8 - left;
-    drawValue(
-      ctx,
-      tow.inZone ? 'IN ZONE' : fitText(ctx, tow.destination, room),
-      left,
-      y + 0.5,
-      m.towPx - 1.5,
-      tow.inZone ? HUD_INK.furnace : HUD_INK.text,
-      'left',
-      weight
-    );
-  }
+  drawFurnaceMapMark(ctx, rangeRight - range - 6 - m.icon * 0.7, y - 0.5, m.icon * 0.82);
 }

@@ -123,7 +123,6 @@ export interface HudPilot {
 export interface HudTow {
   /** The towed rock's surveyed mineral, when the crew knows it. */
   material: AsteroidMaterial | null;
-  destination: string;
   /** World units the rock itself still has to cover to reach the intake. */
   distance: number;
   /** Canvas bearing from the ship to the furnace. */
@@ -203,7 +202,6 @@ function readPilot(player: Player, roids: readonly Roid[]): HudPilot {
     const { x, y } = rock?.position ?? ship.position;
     tow = {
       material: rock?.surveyedBy?.length ? (rock.material ?? null) : null,
-      destination: furnaceShortName(destination.id, destination.name),
       distance: Math.max(
         0,
         Math.hypot(destination.position.x - x, destination.position.y - y) - destination.radius

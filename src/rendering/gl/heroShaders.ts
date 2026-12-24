@@ -466,6 +466,6 @@ void main() {
   far *= ${glslFloat(1 / RIM_TAPS)} * smoothstep(0.1, 0.75, dot(out2, -normalize(toward)));
   vec3 c = h.rgb + (u_rim.rgb * open + ${glslVec3(SHIP_LIGHT.kicker)} * u_kicker * far) * h.a;
   c += texture(u_bloom, v_screen).rgb * u_bloomGain * 0.35 * h.a;
-  c = screenFinish(c, v_screen, u_aspect, 1.0);
+  c = screenFinish(c, v_screen, u_aspect);
   outColor = vec4(c, h.a);
 }`;

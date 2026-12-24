@@ -204,7 +204,7 @@ export class GlHangarRenderer {
     this.pass.keepOnly(
       [
         ...this.parts,
-        ...(this.set ? [this.set.pedestal, this.set.names, this.set.bay].map(setPiece) : []),
+        ...(this.set ? [this.set.pedestal, ...this.set.names, this.set.bay].map(setPiece) : []),
       ],
       [this.whole, this.pedestalGrid]
     );
@@ -268,16 +268,21 @@ export class GlHangarRenderer {
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       gl.enable(gl.DEPTH_TEST);
       const deck = { ...STILL, model: this.turnModel };
-      const pieces = frame.named ? [this.set.pedestal, this.set.names] : [this.set.pedestal];
-      this.pass.draw(camera, show, {
-        parts: pieces.map((vertices) => ({ ...setPiece(vertices), alone: this.pedestalGrid })),
-        poses: pieces.map(() => deck),
+      const piece = (vertices: Float32Array) => ({
+        parts: [{ ...setPiece(vertices), alone: this.pedestalGrid }],
+        poses: [deck],
         whole: null,
       });
-      // The model mirrored in the deck, clipped to it.
-      gl.clear(gl.DEPTH_BUFFER_BIT);
+      this.pass.draw(camera, show, piece(this.set.pedestal));
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      for (const [axis, alpha] of frame.names.entries()) {
+        if (alpha > 0) {
+          this.pass.draw(camera, { ...show, alpha }, piece(this.set.names[axis] as Float32Array));
+        }
+      }
+      // The model mirrored in the deck, clipped to it.
+      gl.clear(gl.DEPTH_BUFFER_BIT);
       this.pass.draw(camera, { ...show, mirror: true }, body);
       gl.disable(gl.BLEND);
       gl.clear(gl.DEPTH_BUFFER_BIT);

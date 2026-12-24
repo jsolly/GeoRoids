@@ -82,7 +82,7 @@ interface RasterScene {
   readonly fog: boolean;
 }
 
-const SHADOW_SIZE = 384;
+const SHADOW_SIZE = 768;
 export const SHADOW_BIAS = 0.012;
 
 function at(m: Float32Array, i: number): number {
@@ -490,21 +490,25 @@ export class HeroRaster {
     return this.depth[Math.floor(y) * width + Math.floor(x)] ?? Infinity;
   }
 
-  /** Share of the key reaching a point: a two by two tent over the shadow map. */
+  /** Share of the key reaching a point: three by three cells of the shadow map, slid under it. */
   private lit(x: number, y: number, z: number): number {
     const ix = Math.floor(x);
     const iy = Math.floor(y);
-    if (ix < 0 || iy < 0 || ix >= SHADOW_SIZE - 1 || iy >= SHADOW_SIZE - 1) {
+    if (ix < 1 || iy < 1 || ix >= SHADOW_SIZE - 2 || iy >= SHADOW_SIZE - 2) {
       return 1;
     }
     const fx = x - ix;
     const fy = y - iy;
-    const open = (dx: number, dy: number) =>
-      (this.shadow[(iy + dy) * SHADOW_SIZE + ix + dx] as number) > z + 0.004 ? 0 : 1;
-    return (
-      (open(0, 0) * (1 - fx) + open(1, 0) * fx) * (1 - fy) +
-      (open(0, 1) * (1 - fx) + open(1, 1) * fx) * fy
-    );
+    const across = [1 - fx, 1, 1, fx];
+    const down = [1 - fy, 1, 1, fy];
+    let lit = 0;
+    for (const [j, share] of down.entries()) {
+      const row = (iy + j - 1) * SHADOW_SIZE + ix - 1;
+      for (const [i, part] of across.entries()) {
+        lit += (this.shadow[row + i] as number) > z + 0.004 ? 0 : part * share;
+      }
+    }
+    return lit / 9;
   }
 }
 

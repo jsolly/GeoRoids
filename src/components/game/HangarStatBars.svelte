@@ -87,7 +87,7 @@
     text-transform: none;
   }
   /* Two columns of systems on a phone leave no room for the notes. */
-  @media (max-width: 760px) {
+  @media (max-width: 760px), (max-height: 520px) {
     dt small {
       display: none;
     }
@@ -142,7 +142,7 @@
     }
     dt {
       overflow: hidden;
-      font-size: 0.69rem;
+      font-size: 0.75rem;
       letter-spacing: 0;
       text-transform: none;
       white-space: nowrap;

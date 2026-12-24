@@ -62,6 +62,29 @@ test('A pilot weighs up a Torch Drive in the title hangar, fits it, sees it trad
   }
 });
 
+test('A pilot on a phone taps the engine mount, sees its cards under the ship, and taps one to fit it', async ({
+  game,
+  browser,
+}) => {
+  const { context, page, errors } = await openGame(browser, game, 'phone', 53);
+  const frames = new Frames([page], game);
+  try {
+    await openRefit(page, frames, 'engine');
+    const torch = moduleCard(page, 'engine-torch');
+    expect(await torch.getAttribute('aria-pressed')).toBe('false');
+    // A finger lands where the card stands on the glass: no scrolling brings it there.
+    const box = await torch.boundingBox();
+    assert(box, 'The phone shows no Torch Drive card');
+    await frames.act(() => page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2));
+    expect(await torch.getAttribute('aria-pressed')).toBe('true');
+    expect(await stageName(page).textContent()).toContain('Torch Drive');
+    expect(await stageName(page).textContent()).toContain('fitted');
+    expect(errors).toEqual([]);
+  } finally {
+    await context.close();
+  }
+});
+
 test('A pilot on a phone steering with one finger opens the hangar with a tap of another', async ({
   game,
   browser,

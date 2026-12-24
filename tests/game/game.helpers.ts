@@ -54,6 +54,19 @@ export async function openGame(
     throw new Error(`The game page answered ${response?.status()}`);
   }
   await waitForIslands(page);
+  if (process.env['PROFILE']) {
+    const cdp = await context.newCDPSession(page);
+    await cdp.send('Profiler.enable');
+    await cdp.send('Profiler.setSamplingInterval', { interval: 500 });
+    await cdp.send('Profiler.start');
+    const close = context.close.bind(context);
+    context.close = async () => {
+      const { profile } = await cdp.send('Profiler.stop');
+      const { writeFileSync } = await import('node:fs');
+      writeFileSync(`results/profile-${device}-${seed}.json`, JSON.stringify(profile));
+      await close();
+    };
+  }
   return { context, page, errors, seen };
 }
 

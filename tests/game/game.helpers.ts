@@ -191,8 +191,13 @@ export function stageName(page: Page): Locator {
   return page.locator('#hangar-dialog [data-hangar-plate]');
 }
 
-/** The card of one module in the open refit: fitting it is a click, and it is pressed once fitted. */
+/** The card of one module in the open refit: holding it up to compare is a hover or a tap on it. */
 export function moduleCard(page: Page, module: ShipModuleId): Locator {
+  return page.locator(`#hangar-dialog [data-hangar-card="${module}"]`);
+}
+
+/** The key across a module's card that fits it; it is pressed once that module is fitted. */
+export function fitKey(page: Page, module: ShipModuleId): Locator {
   return page.locator(`#hangar-dialog [data-hangar-module="${module}"]`);
 }
 

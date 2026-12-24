@@ -98,58 +98,6 @@ export function heroCamera(
   };
 }
 
-/** `v`, a direction in `place`'s hero space, as a stage direction. */
-export function stageward(place: Pick<StagePlace, 'azimuth'>, v: Vec3): Vec3 {
-  const c = Math.cos(place.azimuth);
-  const s = -Math.sin(place.azimuth);
-  return [c * v[0] + s * v[1], s * v[0] - c * v[1], v[2]];
-}
-
-function unit(v: Vec3): Vec3 {
-  const length = Math.max(1e-6, Math.hypot(...v));
-  return [v[0] / length, v[1] / length, v[2] / length];
-}
-
-function cross(a: Vec3, b: Vec3): Vec3 {
-  return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-}
-
-/** `z` square to `toward`, and their cross product: the three rows of a frame. */
-function square(toward: Vec3, z: Vec3): readonly [Vec3, Vec3, Vec3] {
-  const along = toward[0] * z[0] + toward[1] * z[1] + toward[2] * z[2];
-  const up = unit([z[0] - toward[0] * along, z[1] - toward[1] * along, z[2] - toward[2] * along]);
-  return [toward, up, cross(toward, up)];
-}
-
-/**
- * Stage normals into shading axes with the key coming from `from`, a stage direction, for `share`
- * of the way there from play's own light (`view.lightFrame`, where it follows the camera).
- */
-export function keyFrame(view: StageView, from: Vec3, share: number): Float32Array {
-  const f = view.lightFrame;
-  const [kx, ky, kz] = KEY_LIGHT;
-  const own = [0, 1, 2].map(
-    (axis) => at(f, axis * 3) * kx + at(f, axis * 3 + 1) * ky + at(f, axis * 3 + 2) * kz
-  ) as unknown as Vec3;
-  const toward = unit([
-    own[0] + (from[0] - own[0]) * share,
-    own[1] + (from[1] - own[1]) * share,
-    own[2] + (from[2] - own[2]) * share,
-  ]);
-  const stage = square(toward, [at(f, 2), at(f, 5), at(f, 8)]);
-  const shade = square([kx, ky, kz], [0, 0, 1]);
-  const out = new Float32Array(9);
-  for (const axis of [0, 1, 2] as const) {
-    for (const row of [0, 1, 2] as const) {
-      out[axis * 3 + row] =
-        stage[0][axis] * shade[0][row] +
-        stage[1][axis] * shade[1][row] +
-        stage[2][axis] * shade[2][row];
-    }
-  }
-  return out;
-}
-
 /** The key light's box over a model of `reach` hull radii centred on `centre`, in hero space. */
 export function heroKey(toShade: Float32Array, centre: Vec3, reach: number): KeyView {
   const toward = [0, 1, 2].map(
@@ -158,20 +106,6 @@ export function heroKey(toShade: Float32Array, centre: Vec3, reach: number): Key
       at(toShade, c * 3 + 1) * KEY_LIGHT[1] +
       at(toShade, c * 3 + 2) * KEY_LIGHT[2]
   ) as unknown as Vec3;
-  return lightBox(toward, centre, reach);
-}
-
-/** The height, in hero space, a lamp's shadows are aimed at: low enough that they fall on the deck. */
-const LAMP_AIM = -0.05;
-
-/** The box a lamp at `from` casts the shadow of a model round `centre` through, in hero space. */
-export function lampKey(from: Vec3, centre: Vec3, reach: number): KeyView {
-  const away: Vec3 = [from[0] - centre[0], from[1] - centre[1], from[2] - LAMP_AIM];
-  const far = Math.max(1e-6, Math.hypot(...away));
-  return lightBox([away[0] / far, away[1] / far, away[2] / far], centre, reach);
-}
-
-function lightBox(toward: Vec3, centre: Vec3, reach: number): KeyView {
   const flat = Math.max(1e-6, Math.hypot(toward[0], toward[1]));
   const right: Vec3 = [-toward[1] / flat, toward[0] / flat, 0];
   const up: Vec3 = [-toward[2] * right[1], toward[2] * right[0], flat];

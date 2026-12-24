@@ -70,6 +70,8 @@ interface TitleStage {
   /** Other pilots are flying: the partner's pad lights up and its ship wakes. */
   setCrew(flying: boolean): void;
   setMotion(allowed: boolean): void;
+  /** The hangar stands over the whole title: the stage rests, and goes on from there after it. */
+  setCovered(covered: boolean): void;
   dispose(): void;
 }
 
@@ -158,7 +160,14 @@ export function mountTitleStage(
   fitted: ShipLoadout,
   motionAllowed: boolean
 ): TitleStage {
-  const menu = { kit, loadout: fitted, motion: motionAllowed, crew: false, up: true };
+  const menu = {
+    kit,
+    loadout: fitted,
+    motion: motionAllowed,
+    crew: false,
+    covered: false,
+    up: true,
+  };
   let picture: ((kit: ShipKitId, url: string) => void) | null = null;
   /** The latest refit asked for: a slower one before it must not land on top. */
   let wanted = fitted;
@@ -172,6 +181,7 @@ export function mountTitleStage(
     }
     stage = startTitleStage(canvas, menu.kit, menu.loadout, menu.motion);
     stage.setCrew(menu.crew);
+    stage.setCovered(menu.covered);
     if (picture) {
       stage.portraits(picture);
     }
@@ -242,6 +252,10 @@ export function mountTitleStage(
       menu.motion = allowed;
       stage?.setMotion(allowed);
     },
+    setCovered(covered) {
+      menu.covered = covered;
+      stage?.setCovered(covered);
+    },
     dispose() {
       disposed = true;
       stage?.dispose();
@@ -288,6 +302,7 @@ function startTitleStage(
   /** Stage time the ship landed on play's hull, handing it over. */
   let handoffAt: number | null = null;
   let visible = true;
+  let covered = false;
   let disposed = false;
 
   /**
@@ -322,7 +337,7 @@ function startTitleStage(
   };
 
   const paint = () => {
-    if (!backend || !visible) {
+    if (!backend || !visible || covered) {
       return;
     }
     const time = advance();
@@ -368,13 +383,13 @@ function startTitleStage(
   const loop = () => {
     frameRequest = null;
     paint();
-    if (visible && !disposed && (motion || scene.launchElapsed(seconds()) !== null)) {
+    if (visible && !covered && !disposed && (motion || scene.launchElapsed(seconds()) !== null)) {
       frameRequest = window.requestAnimationFrame(loop);
     }
   };
 
   const wake = () => {
-    if (frameRequest === null && visible && !disposed && backend) {
+    if (frameRequest === null && visible && !covered && !disposed && backend) {
       frameRequest = window.requestAnimationFrame(loop);
     }
   };
@@ -397,7 +412,7 @@ function startTitleStage(
     if (scene.launchElapsed(seconds()) === null) {
       hero = heroWindow(width, height);
     }
-    if (visible && backend) {
+    if (visible && !covered && backend) {
       fitCanvas();
       paint();
     }
@@ -571,6 +586,14 @@ function startTitleStage(
       scene.setMotion(allowed);
       wake();
       paint();
+    },
+    setCovered(over) {
+      if (covered !== over) {
+        covered = over;
+        // The window may have changed size under the cover.
+        resize();
+        wake();
+      }
     },
     dispose() {
       if (disposed) {

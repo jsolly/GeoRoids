@@ -133,6 +133,8 @@ const ENGINE_TRAIL = {
   /** How much harder an outboard engine burns on the outside of a hard turn, and how far the inside one eases. */
   outsideFlare: 0.75,
   insideEase: 0.45,
+  /** How much of that shows in the flame's width: the rest is length, or a hard-working jet is a ball. */
+  flareWidth: 0.25,
   /** What a burning tail throws on the rocks and hulls it passes: how far behind, reach per hull radius, strength. */
   wakeBehind: 2.6,
   wakeReach: 3,
@@ -528,10 +530,11 @@ function createTrail(nozzle: number): NozzleTrail {
  */
 function plumeShape(progress: number, cooled: number, shocks: number): number {
   const flame = Math.max(0, 1 - cooled);
-  // The flame leaves the bell as a rounded tongue, never as a flat-cut end.
-  const tongue = Math.min(1, 0.5 + 0.5 * Math.sqrt(cooled / 0.16));
+  // The flame fills the bell and leaves it in a round shoulder, so its glow shows no
+  // straight cut there, and never swells past it.
+  const tongue = Math.min(1, 0.42 + 0.58 * Math.sqrt(cooled / 0.1));
   const pinch = 1 - ENGINE_TRAIL.shockPinch * shockAt(cooled, shocks) * flame;
-  return (0.6 + 0.7 * flame ** 1.3 + ENGINE_TRAIL.spread * progress ** 1.2) * tongue * pinch;
+  return (0.58 + 0.42 * flame ** 1.2 + ENGINE_TRAIL.spread * progress ** 1.2) * tongue * pinch;
 }
 
 /** 0..1 how far a ribbon has opened `reach` world units from one of its free ends. */
@@ -1114,10 +1117,10 @@ export class ShipScene {
       });
     }
     // Burning grains in the pilot's colour: fast off the flash, stopped short by the air, bending as they die.
-    for (let i = 0; i < 9; i++) {
+    for (let i = 0; i < 12; i++) {
       const turn = (this.random() - 0.5) * 1.9;
-      const speed = ship.r * (5 + this.random() * 9);
-      const hot = this.random() * 0.5;
+      const speed = ship.r * (4 + this.random() * 9);
+      const hot = this.random() * 0.3;
       const cos = Math.cos(turn);
       const sin = Math.sin(turn);
       frame.particles.spawn({
@@ -1127,8 +1130,8 @@ export class ShipScene {
         vy: carryY + (forwardX * sin + forwardY * cos) * speed,
         t0: frame.time,
         life: 0.14 + this.random() * 0.18,
-        size0: 2.2,
-        size1: 0.3,
+        size0: 0.8 + this.random() * 0.7,
+        size1: 0.2,
         r: color[0] + (MUZZLE_FLASH[0] - color[0]) * hot,
         g: color[1] + (MUZZLE_FLASH[1] - color[1]) * hot,
         b: color[2] + (MUZZLE_FLASH[2] - color[2]) * hot,
@@ -1296,7 +1299,8 @@ export class ShipScene {
       const outside = Math.sign(nozzle.y) * Math.sign(pose.bank) * turning;
       const work =
         1 + (outside > 0 ? ENGINE_TRAIL.outsideFlare : ENGINE_TRAIL.insideEase) * outside;
-      const halfWidth = bore * (0.4 + 0.75 * level) * (1 + 0.25 * boost) * kick * work;
+      const wide = 1 + ENGINE_TRAIL.flareWidth * (work - 1);
+      const halfWidth = bore * (0.4 + 0.75 * level) * (1 + 0.25 * boost) * kick * wide;
       const alpha =
         ENGINE_TRAIL.alpha *
         dim *
@@ -1758,8 +1762,8 @@ export class ShipScene {
         vy: carryY + (backX * sin + backY * cos) * speed,
         t0: frame.time,
         life: 0.14 + this.random() * 0.14,
-        size0: 2.2,
-        size1: 0.4,
+        size0: 0.8 + this.random() * 0.7,
+        size1: 0.3,
         r: flame[0],
         g: flame[1],
         b: flame[2],

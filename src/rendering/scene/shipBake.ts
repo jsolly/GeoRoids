@@ -625,6 +625,19 @@ function blurred(values: Float32Array, radius: number): Float32Array {
   return from;
 }
 
+/**
+ * Heights as a rolled hull is read from them: evened over a few texels of the hull alone, and
+ * carried as far out past it. Left as they are, they jump from texel to texel along a round flank,
+ * and the outline of a hull in a bank is cut into steps.
+ */
+function evened(height: Float32Array, cover: Float32Array): Float32Array {
+  const share = blurred(cover, 1);
+  return blurred(
+    height.map((z, o) => (z - HULL_LOW) * (cover[o] as number)),
+    1
+  ).map((sum, o) => HULL_LOW + ((share[o] as number) > 1e-3 ? sum / (share[o] as number) : 0));
+}
+
 /** 0..1: how much sky each texel sees past everything that stands higher round it. */
 function openSky(height: Float32Array, o: number): number {
   const here = height[o] as number;
@@ -748,9 +761,16 @@ export function bakeShip({ kitId, utility, loadout }: ShipFit): ShipBake {
   const finish = new Uint8Array(size * 4);
   const relief = new Uint8Array(size * 4);
   const light = new Uint8Array(size * 4);
+  const crest = evened(calm, cover);
+  const foot = evened(
+    height.map((z, o) => ((cover[o] as number) > 0 ? footOf(texels, o) : z)),
+    cover
+  );
   for (let row = 1; row < HULL_MAP - 1; row++) {
     for (let column = 1; column < HULL_MAP - 1; column++) {
       const o = row * HULL_MAP + column;
+      relief[o * 4 + 2] = byte(levelOf(crest[o] as number));
+      relief[o * 4 + 3] = byte(levelOf(foot[o] as number));
       if ((cover[o] as number) <= 0) {
         continue;
       }
@@ -784,8 +804,6 @@ export function bakeShip({ kitId, utility, loadout }: ShipFit): ShipBake {
       const long = Math.max(1, Math.hypot(nx, ny) / 0.96);
       relief[at] = byte((nx / long) * 0.5 + 0.5);
       relief[at + 1] = byte((ny / long) * 0.5 + 0.5);
-      relief[at + 2] = byte(levelOf(calm[o] as number));
-      relief[at + 3] = byte(levelOf(footOf(texels, o)));
       light[at] = byte(fire);
       light[at + 1] = byte(lampAt(guns, BAKE.gunReach, x, y));
       light[at + 2] = byte(glow);
@@ -832,8 +850,8 @@ function bleed(pictures: readonly Uint8Array[], cover: Float32Array): void {
         next[o] = 1;
         for (const picture of pictures) {
           for (let c = 0; c < 4; c++) {
-            // Coverage and the top's height stay as they are: there the hull ends.
-            if (picture === relief ? c !== 2 : picture !== paint || c < 3) {
+            // Coverage stays as it is: there the hull ends. `evened` has carried the heights out.
+            if (picture === relief ? c < 2 : picture !== paint || c < 3) {
               picture[o * 4 + c] = picture[from * 4 + c] as number;
             }
           }

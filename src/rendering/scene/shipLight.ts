@@ -194,6 +194,16 @@ const HULL_SIDE = { from: 0.015, to: 0.05, dark: 0.3, up: 0.45, inside: 0.03 } a
  */
 const BOOM = { pivot: 0.34, tip: 0.79, clear: 0.3, fixed: 0.42 } as const;
 
+/**
+ * The coverage at which a rolled hull ends. The pictures carry every height a little past the
+ * outline, so their smooth coverage alone draws it. A sight line within `slack` model units of a
+ * part's top or foot has met it.
+ */
+const HULL_EDGE = { cover: 0.45, slack: 0.004 } as const;
+
+/** The level of the coverage whose filtered texels reach past the farthest a roll moves any part. */
+const NEAR_LOD = 6;
+
 /** A roll this small is drawn as level: its parallax is under a tenth of a texel. */
 const LEVEL_ROLL = 0.004;
 
@@ -478,36 +488,54 @@ export class HullLight {
     }
     // The finest relief: a thin boom averages away in a coarser one.
     const fine = this.levels[0] as Level;
-    // Down the line of sight from above the hull: the first height at which it meets the solid
-    // between the hull's underside and its top, then halved in on between the last two steps.
     const [cos, sin] = [Math.cos(bank), Math.sin(bank) * HULL_DEPTH];
+    const under = (z: number) => (across + sin * z) / cos;
+    const reliefAt = (z: number) => this.read('relief', x, under(z), fine);
+    // The smooth outline of the pictures says where the hull ends, never their stepping heights.
+    const insideAt = (z: number) =>
+      (this.read('paint', x, under(z), fine)[3] as number) > HULL_EDGE.cover;
+    const metAt = (z: number) => {
+      const [, , top, low] = reliefAt(z) as [number, number, number, number];
+      return (
+        this.height(top) >= z - HULL_EDGE.slack &&
+        this.height(low) <= z + HULL_EDGE.slack &&
+        insideAt(z)
+      );
+    };
+    // Down the line of sight from above the hull: the first height at which it meets the solid
+    // between the hull's underside and its top. Between two steps it may brush past a part's top
+    // or foot, and is tried there; else the last step before the solid is halved in on.
     const step = (HULL_HIGH - HULL_LOW) / VIEW_STEPS;
     let wasOver = false;
     for (let i = 0; i <= VIEW_STEPS; i++) {
       const z = HULL_HIGH - i * step;
-      const relief = this.read('relief', x, (across + sin * z) / cos, fine);
+      const relief = reliefAt(z);
       const top = this.height(relief[2] as number);
       const low = this.height(relief[3] as number);
       const solid = top > low;
-      if (solid && top >= z && (wasOver || low <= z)) {
+      const brushed = top < z ? top : low;
+      let met: number | null = null;
+      if (solid && top >= z && (wasOver || low <= z) && insideAt(z)) {
         let [above, below] = [z + step, z];
         for (let k = 0; k < VIEW_HALVINGS; k++) {
           const middle = (above + below) / 2;
-          const met = this.height(
-            this.read('relief', x, (across + sin * middle) / cos, fine)[2] as number
-          );
-          if (met >= middle) {
+          if (this.height(reliefAt(middle)[2] as number) >= middle && insideAt(middle)) {
             below = middle;
           } else {
             above = middle;
           }
         }
-        out[1] = (across + sin * below) / cos;
-        out[2] = below;
+        met = below;
+      } else if (solid && Math.abs(brushed - z) < step && metAt(brushed)) {
+        met = brushed;
+      }
+      if (met !== null) {
+        out[1] = under(met);
+        out[2] = met;
         // The edge itself is a ramp a texel wide; what stands behind it says whether it is a side.
         const inside = out[1] - Math.sign(sin) * HULL_SIDE.inside;
         const crown = this.height(this.read('relief', x, inside, fine)[2] as number);
-        const side = smooth(HULL_SIDE.from, HULL_SIDE.to, crown - below);
+        const side = smooth(HULL_SIDE.from, HULL_SIDE.to, crown - met);
         out[1] += (inside - out[1]) * side;
         return side;
       }
@@ -556,8 +584,8 @@ export class HullLight {
       return 0;
     }
     const paint = this.read('paint', p[0], p[1]);
-    // A sight line that met the rolled hull's side met all of it.
-    const cover = side > 0 ? 1 : (paint[3] as number);
+    // A sight line that met the rolled hull met all of it.
+    const cover = Math.abs(row.bank) < LEVEL_ROLL ? (paint[3] as number) : 1;
     if (cover < 0.004) {
       return 0;
     }
@@ -759,33 +787,52 @@ uniform float u_sway;    // how far the tip of the boom has swung
 vec2 mapUv(vec2 p) { return p * ${g(0.5 / HULL_REACH)} + 0.5; }
 float heightOf(float share) { return ${g(HULL_LOW)} + share * ${g(HULL_HIGH - HULL_LOW)}; }
 vec4 reliefAt(vec2 p) { return textureLod(u_relief, mapUv(p), u_lod); }
+vec2 under(vec2 q, float z) { return vec2(q.x, (q.y + u_bank.z * z) / u_bank.x); }
+bool insideAt(vec2 p) { return textureLod(u_paint, mapUv(p), u_lod).a > ${g(HULL_EDGE.cover)}; }
+bool metAt(vec2 q, float z) {
+  vec2 p = under(q, z);
+  vec4 relief = reliefAt(p);
+  return heightOf(relief.z) >= z - ${g(HULL_EDGE.slack)} && heightOf(relief.w) <= z + ${g(HULL_EDGE.slack)} && insideAt(p);
+}
 /** The model point seen at q of the turned, still rolled hull, and how far it lies on a side; w -1 misses. */
 vec4 seenAt(vec2 q) {
   q.y -= u_sway * clamp((q.x - ${g(BOOM.pivot)}) * ${g(1 / (BOOM.tip - BOOM.pivot))}, 0.0, 1.0) * (1.0 - smoothstep(${g(BOOM.clear)}, ${g(BOOM.fixed)}, abs(q.y)));
+  const vec4 missed = vec4(0.0, 0.0, 0.0, -1.0);
+  // Most of the square over a hull has no part of it near: those sight lines are not walked.
+  if (textureLod(u_paint, mapUv(under(q, ${g((HULL_HIGH + HULL_LOW) / 2)})), ${g(NEAR_LOD)}).a <= 0.0) { return missed; }
   if (abs(u_bank.y) < ${g(LEVEL_ROLL)}) { return vec4(q, heightOf(reliefAt(q).z), 0.0); }
   const float step = ${g((HULL_HIGH - HULL_LOW) / VIEW_STEPS)};
   bool wasOver = false;
   for (int i = 0; i <= ${VIEW_STEPS}; i++) {
     float z = ${g(HULL_HIGH)} - float(i) * step;
-    vec4 relief = reliefAt(vec2(q.x, (q.y + u_bank.z * z) / u_bank.x));
+    vec2 at = under(q, z);
+    vec4 relief = reliefAt(at);
     float top = heightOf(relief.z);
     float low = heightOf(relief.w);
     bool solid = top > low;
-    if (solid && top >= z && (wasOver || low <= z)) {
+    float brushed = top < z ? top : low;
+    bool found = false;
+    if (solid && top >= z && (wasOver || low <= z) && insideAt(at)) {
       float above = z + step;
-      float below = z;
       for (int k = 0; k < ${VIEW_HALVINGS}; k++) {
-        float middle = (above + below) * 0.5;
-        if (heightOf(reliefAt(vec2(q.x, (q.y + u_bank.z * middle) / u_bank.x)).z) >= middle) { below = middle; } else { above = middle; }
+        float middle = (above + z) * 0.5;
+        at = under(q, middle);
+        if (heightOf(reliefAt(at).z) >= middle && insideAt(at)) { z = middle; } else { above = middle; }
       }
-      vec2 p = vec2(q.x, (q.y + u_bank.z * below) / u_bank.x);
+      found = true;
+    } else if (solid && abs(brushed - z) < step && metAt(q, brushed)) {
+      z = brushed;
+      found = true;
+    }
+    if (found) {
+      vec2 p = under(q, z);
       vec2 inside = p - vec2(0.0, sign(u_bank.z) * ${g(HULL_SIDE.inside)});
-      float side = smoothstep(${g(HULL_SIDE.from)}, ${g(HULL_SIDE.to)}, heightOf(reliefAt(inside).z) - below);
-      return vec4(mix(p, inside, side), below, side);
+      float side = smoothstep(${g(HULL_SIDE.from)}, ${g(HULL_SIDE.to)}, heightOf(reliefAt(inside).z) - z);
+      return vec4(mix(p, inside, side), z, side);
     }
     wasOver = solid && top < z;
   }
-  return vec4(0.0, 0.0, 0.0, -1.0);
+  return missed;
 }
 float shadeAt(vec3 p) {
   float shade = 0.0;
@@ -874,7 +921,7 @@ vec4 hullLight(vec2 q) {
   float side = seen.w;
   vec2 uv = mapUv(p.xy);
   vec4 paint = textureLod(u_paint, uv, u_lod);
-  float cover = side > 0.0 ? 1.0 : paint.a;
+  float cover = abs(u_bank.y) < ${g(LEVEL_ROLL)} ? paint.a : 1.0;
   if (cover < 0.004) { return vec4(0.0); }
   vec4 finish = textureLod(u_finish, uv, u_lod);
   vec4 light = textureLod(u_light, uv, u_lod);

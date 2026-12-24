@@ -350,6 +350,73 @@ right call; keep going that way. In round 8:
 - A blow flashes the struck side, not the whole hull in flat gold.
 - The HUD builder owns panels and badges over crew ships; audio owns engines.
 
+## The floor after its round 6 (2026-12-24)
+
+Round 6 scored 7.8, won 11 of 12 and tied one: the best verdict yet. Round 7:
+
+- **Ordinary cruise on gentle ground** is the last weak picture (brightness 24 of
+  255 against 44 on a lock ride). Give gentle terrain the relief light that steep
+  terrain has, and make major contours heavier than minor ones. Add no new layer.
+- **A dark hard-edged polygon after a ship's death** covered the floor for over a
+  second. The lead's frame-rate work (f96af65) replaced the wreck's hard shadow
+  slabs with a short soft one, so merge the lead first, then look for it again on
+  desktop and phone before changing anything.
+- Lock: cut or re-anchor the plume and wake on the lock frame, so that the 45
+  degree snap leaves no scorch or twigs; streamlines follow the contours they run
+  beside. A rail that ends in a rock shows it ahead. A refused lock says so at the
+  ship, once a press.
+- Stay within 0.5 ms a frame of what the round 6 join measures on a Mac.
+- The rail's own sound belongs to audio, conduits' brightness near Town Square to
+  the floor, tags and banners there to the HUD.
+
+Ships round 8 draws desktop flight about 11% larger (`playfieldCamera.ts`, up to
+1.55x): every piece is judged with it once it is joined.
+
+## The HUD after its round 6 (2026-12-24)
+
+Round 6 scored 7.4 (round 5: 6.5), won 9 of 13 and tied 2. Round 7:
+
+- **Near death the HUD is hardest to read.** Below about 35% hull the pilot panel
+  stays at least 90% solid whatever passes behind it, the hull figure is near-white
+  on a red plate and half as big again, and the hull arc pulses between full and
+  60%, never to nothing.
+- Reward text clears the player's hull on desktop and phone. A new warning closes
+  the old one first (DODGED or HIT). The threat arc sits tight on the own hull. A
+  callout ends with the life it belongs to.
+- Quieter in a busy field: partner tags dim while the player is being hit, and
+  Contour Lock is not outlined while idle. One goal first, the rest on demand.
+- Black see-through wedges seen live on the desktop are most likely the old
+  headlight shadows that the lead replaced (f96af65): merge the lead, look again.
+- The furnace's answer to a rich haul (light on the ground and the hub) is the
+  floor's and the ships' light, driven by the HUD's payout moment: the HUD exposes
+  the moment, it does not draw the world.
+
+## The hangar after its round 6 (2026-12-24)
+
+Round 6 scored 7.5 (round 5: 7.4), won 8 of 11 and tied one. Everything about the
+screen wins; every loss is the model seen close. Two rounds of finer paint on
+simple shapes moved the score by 0.1, so change the method, not the paint:
+
+- **Model the parts that fill the frame** (engine bells, winch, dish, laser barrels,
+  wing edges, then the fuselage) as real meshes in headless Blender
+  (docs/asset-pipeline.md): round silhouettes, bevelled edges, closed ends, layered
+  structure under the skins, and soft occlusion baked in. Ship compact meshes the
+  existing hero pass draws. Prove one part beside the reference crop before the rest.
+- Then calm the surface: large quiet painted areas, medium panel breaks, small
+  clusters of machinery; no dark outline round every plate; the underside never
+  falls to black.
+- Swap: the old part leaves before the new one docks with a clunk. The chosen part
+  stays in view for the whole camera move, in about 550 ms. The preview shows the
+  real part, not a teal wash; on a phone a tap on the card previews, FIT commits.
+- The title's agility figure follows the fitted engine. Satellites compare with the
+  one in orbit or each other. Phone part titles get their own strip.
+- That a refit is hard to feel in flight belongs to the gameplay wave.
+- The title uses the same hull: keep one set of models for both.
+
+**Keep the judges blind.** The harness shows one to-do list to every agent of this
+session, critics included, and it named past work on this game. Nobody creates
+tasks in it (`TaskCreate`): keep your list in your own scratch folder.
+
 ## Cleaning up the shared scratchpad
 
 Every agent works in one scratchpad. Keep your files in one folder named after your job, and at the end delete that one folder by its full path. Never delete by pattern: on 2026-12-23 `rm -rf r4*` took the round-4 audio folder (451 MB) and other agents' logs with it, and nothing could bring them back. List a folder before you delete it, and leave what you did not make.

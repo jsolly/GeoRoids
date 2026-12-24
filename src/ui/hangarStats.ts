@@ -3,6 +3,7 @@ import { cargoCapacity } from '../../shared/economy';
 import type { SatelliteTypeId } from '../../shared/eoSatellites';
 import { kitSlots, type LoadoutSlot, type ShipLoadout, STOCK_LOADOUT } from '../../shared/loadout';
 import {
+  loadoutCruise,
   loadoutMass,
   loadoutMaxHealth,
   loadoutRockDamage,
@@ -70,6 +71,16 @@ const STATS: readonly StatDefinition[] = [
     scale: 340,
     digits: 0,
     value: (host) => loadoutThrust(host) * GAME.FPS,
+  },
+  {
+    id: 'speed',
+    label: 'Top speed',
+    unit: 'm/s',
+    sense: 'higher',
+    slots: ['engine'],
+    scale: 120,
+    digits: 0,
+    value: (host) => loadoutCruise(host) * GAME.FPS,
   },
   {
     id: 'turn',
@@ -311,14 +322,44 @@ export interface SatelliteShape {
 }
 
 /**
- * A satellite against another: the hull it brings and the time it would last,
- * since health drains to nothing over a full orbit, then what sets the real
- * missions apart. Every satellite scans equally far, so reach is not a row.
+ * A satellite against another: first what is left of a worn one, the time it will last and the hull
+ * that sets it, then what sets the real missions apart. Every new satellite flies, lasts and
+ * scans alike, so between two of those there is nothing to read in the first two rows, and they
+ * are left out.
  */
 export function satelliteStatRows(from: SatelliteShape, to: SatelliteShape): HangarStatRow[] {
   const full = SATELLITE_PICKUP.LIFETIME_FRAMES / GAME.FPS;
+  const worn = from.health < 1 || to.health < 1;
   const [was, next] = [SATELLITE_MISSION[from.typeId], SATELLITE_MISSION[to.typeId]];
   return [
+    ...(worn
+      ? [
+          compareRow(
+            {
+              id: 'orbitTime',
+              label: 'Time left in orbit',
+              unit: 's',
+              sense: 'higher',
+              scale: full,
+              digits: 0,
+            },
+            from.health * full,
+            to.health * full
+          ),
+          compareRow(
+            {
+              id: 'orbitHull',
+              label: 'Hull',
+              unit: 'HP',
+              sense: 'higher',
+              scale: SATELLITE_PICKUP.HEALTH,
+              digits: 0,
+            },
+            from.health * SATELLITE_PICKUP.HEALTH,
+            to.health * SATELLITE_PICKUP.HEALTH
+          ),
+        ]
+      : []),
     compareRow(
       {
         id: 'orbitPixel',
@@ -349,30 +390,6 @@ export function satelliteStatRows(from: SatelliteShape, to: SatelliteShape): Han
       { id: 'orbitMass', label: 'Mass', unit: 't', sense: 'neutral', scale: 9, digits: 1 },
       was.mass,
       next.mass
-    ),
-    compareRow(
-      {
-        id: 'orbitHull',
-        label: 'Hull',
-        unit: 'HP',
-        sense: 'higher',
-        scale: SATELLITE_PICKUP.HEALTH,
-        digits: 0,
-      },
-      from.health * SATELLITE_PICKUP.HEALTH,
-      to.health * SATELLITE_PICKUP.HEALTH
-    ),
-    compareRow(
-      {
-        id: 'orbitTime',
-        label: 'Time in orbit',
-        unit: 's',
-        sense: 'higher',
-        scale: full,
-        digits: 0,
-      },
-      from.health * full,
-      to.health * full
     ),
   ];
 }

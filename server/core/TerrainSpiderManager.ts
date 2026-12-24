@@ -1,3 +1,4 @@
+import { segmentCircleContact } from '../../shared/asteroidPhenomena';
 import { FurnaceField } from '../../shared/furnaceField';
 import { GLOWTOY } from '../../shared/glowtoy';
 import { sampleGradient } from '../../shared/heightfield';
@@ -42,6 +43,13 @@ export interface SpiderAttack {
 interface SpiderTow {
   owner: SpiderActor;
   friend: RuntimeSpider;
+}
+
+interface SpiderBodyHit {
+  kind: 'spider';
+  spiderId: string;
+  distance: number;
+  point: Position;
 }
 
 type Territory =
@@ -418,20 +426,54 @@ export class TerrainSpiderManager {
     return attacks;
   }
 
-  /** A bolt struck this spider. */
-  public strike(id: string, damage: number): void {
-    const spider = this.spiders.get(id);
-    if (!spider) {
-      return;
+  /** Find the first spider body crossed by a swept laser segment. */
+  public findLaserHit(start: Position, end: Position): SpiderBodyHit | null {
+    const candidates: SpiderBodyHit[] = [];
+    for (const spider of this.spiders.values()) {
+      const fraction = segmentCircleContact(
+        start,
+        end,
+        spider.position,
+        spiderHitRadius(spider.id)
+      );
+      if (fraction === undefined) {
+        continue;
+      }
+      candidates.push({
+        kind: 'spider',
+        spiderId: spider.id,
+        distance: fraction * Math.hypot(end.x - start.x, end.y - start.y),
+        point: {
+          x: start.x + (end.x - start.x) * fraction,
+          y: start.y + (end.y - start.y) * fraction,
+        },
+      });
     }
-    this.nextSpawnFrame = Math.max(
-      this.nextSpawnFrame ?? 0,
-      this.nowFrame + SPIDER.SPAWN_INTERVAL_FRAMES
+    return (
+      candidates.sort(
+        (a, b) => a.distance - b.distance || a.spiderId.localeCompare(b.spiderId)
+      )[0] ?? null
     );
-    spider.health = Math.max(0, spider.health - damage);
-    if (spider.health === 0) {
-      this.removeSpider(id);
+  }
+
+  /** Apply damage only after this body wins the ordinary swept hit ordering. */
+  public resolveLaserHit(start: Position, end: Position, damage: number): SpiderBodyHit | null {
+    const hit = this.findLaserHit(start, end);
+    if (!hit) {
+      return null;
     }
+    const spider = this.spiders.get(hit.spiderId);
+    if (spider) {
+      this.nextSpawnFrame = Math.max(
+        this.nextSpawnFrame ?? 0,
+        this.nowFrame + SPIDER.SPAWN_INTERVAL_FRAMES
+      );
+      spider.health = Math.max(0, spider.health - damage);
+      if (spider.health === 0) {
+        this.removeSpider(spider.id);
+      }
+    }
+    return hit;
   }
 
   /** Keep untowed spiders outside ordinary protected areas. */

@@ -27,8 +27,8 @@ import { restartServer, startStack, stopStack } from './stack.mjs';
 import {
   ensureDir,
   exitOnSignals,
-  HARNESS_DIR,
   intArg,
+  isMain,
   listArg,
   log,
   parseArgs,
@@ -339,7 +339,7 @@ async function main() {
   }
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === join(HARNESS_DIR, 'frame-times.mjs')) {
+if (isMain(import.meta.url)) {
   exitOnSignals();
   main().catch((error) => {
     process.stderr.write(`${error.stack ?? error}\n`);

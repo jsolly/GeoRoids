@@ -19,8 +19,8 @@ import {
   DEFAULT_OUT_ROOT,
   ensureDir,
   exitOnSignals,
-  HARNESS_DIR,
   intArg,
+  isMain,
   log,
   numArg,
   parseArgs,
@@ -338,7 +338,7 @@ async function main() {
   process.stdout.write(`${lines.join('\n')}\n\nreport: ${out}\n`);
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === join(HARNESS_DIR, 'perf.mjs')) {
+if (isMain(import.meta.url)) {
   exitOnSignals();
   main().catch((error) => {
     process.stderr.write(`${error.stack ?? error}\n`);

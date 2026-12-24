@@ -766,6 +766,9 @@ export class RockMotion {
     this.frame = frame;
     const hull = frame.hull;
     const predictionTick = Math.round(frame.clock.predictionTick());
+    // A trip measured afresh moves the clock by more or less than this frame's own tick. Rocks that
+    // took just the one step would stand a tick away from where the pose says it met them.
+    const remeasured = predictionTick !== this.predictionTick + 1;
     this.predictionTick = predictionTick;
     if (hull) {
       this.hullHistory.record(predictionTick, hull);
@@ -773,7 +776,7 @@ export class RockMotion {
     const predicted = this.predictedRocks;
     predicted.length = 0;
     const renderTick = frame.clock.interpolationTick();
-    let stale = false;
+    let stale = remeasured;
     for (const track of this.tracks.values()) {
       const wanted = this.wantsPrediction(track, frame);
       if (wanted !== track.predicted) {

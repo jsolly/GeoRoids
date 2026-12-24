@@ -82,8 +82,11 @@ interface BlockedSpan {
 }
 
 export type MotionOutcome =
-  /** `blockedMs` is the server-blocked time this pose was credited beyond client silence. */
-  | { ok: true; blockedMs: number }
+  /**
+   * `blockedMs` is the server-blocked time this pose was credited beyond client silence, and
+   * `tookOver` whether it is the first its pilot flew since the server handed the hull back.
+   */
+  | { ok: true; blockedMs: number; tookOver: boolean }
   | {
       ok: false;
       error: string;
@@ -135,6 +138,8 @@ interface PoseContactPort {
    * most `behind` steps behind.
    */
   flownFor(tick: number | undefined, behind: number): number;
+  /** Whether the rocks have been moved onto `tick` yet, and met each other there. */
+  ran(tick: number): boolean;
   /**
    * The fastest `actor` can be moving after the contacts this pose shows, or
    * undefined when it touches nothing. `incoming` is the hull's velocity
@@ -149,6 +154,13 @@ interface PoseContactPort {
   ): number | undefined;
   /** Apply the same contacts to the rocks, once the pose is accepted. */
   commit(actor: GameEntity, pose: PoseKinematics, incoming: Velocity, tick: number): void;
+}
+
+/** A pose read before the server ran the tick it was flown for, or behind one that was. */
+interface EarlyPose {
+  readonly pose: FreePose;
+  /** Hears what became of the pose. */
+  readonly settled: (outcome: MotionOutcome, now: number) => void;
 }
 
 /**
@@ -290,6 +302,8 @@ interface Session {
   unfelt: UnfeltKick[];
   /** This epoch's accepted poses by tick, for the tow cable (`flownHullInto`). */
   flown: FlownPoses;
+  /** Poses waiting for the first of them's tick to run (`settleEarlyPoses`), oldest first. */
+  early: EarlyPose[];
 }
 
 /** Kicks kept apart for a pilot whose poses have yet to feel them; past this the oldest join. */
@@ -548,6 +562,7 @@ export class PlayerMotionService {
       wasAlive: true,
       unfelt: [],
       flown: new FlownPoses(),
+      early: [],
     };
     actor.velocity = capMotionVelocity(actor.velocity, this.legalSpeed(actor));
     this.sessions.set(actor.id, session);
@@ -681,6 +696,8 @@ export class PlayerMotionService {
     session.epoch += 1;
     session.mode = mode;
     session.flown.clear();
+    // Flown in the epoch just closed.
+    session.early = [];
     session.ack = 0;
     this.flyFromRow(session);
     session.epochAt = now;
@@ -779,9 +796,56 @@ export class PlayerMotionService {
     return undefined;
   }
 
-  public acceptFreePose(socket: WebSocket, pose: FreePose, now: number): MotionOutcome {
+  /**
+   * Read one pose from `socket`; `settled` hears what became of it. A page flies a little ahead, so
+   * a pose can come before the server runs its tick, and a rock its hull bounced off may be struck
+   * by another rock on that very tick. Such a bounce looks too fast until the tick has run, so the
+   * pose waits for that, and those behind it wait their turn.
+   */
+  public acceptFreePose(
+    socket: WebSocket,
+    pose: FreePose,
+    now: number,
+    settled: EarlyPose['settled']
+  ): void {
     this.assertTime(now);
     const session = this.owner(socket);
+    if (session && session.early.length > 0) {
+      session.early.push({ pose, settled });
+      return;
+    }
+    const read = this.readPose(session, pose, now);
+    if ('early' in read) {
+      read.session.early.push({ pose: read.early, settled });
+    } else {
+      settled(read, now);
+    }
+  }
+
+  /** Read the poses that waited for a tick the rocks have now been moved onto. */
+  public settleEarlyPoses(now: number): void {
+    for (const session of this.sessions.values()) {
+      let next = session.early[0];
+      while (next && this.contacts.ran(next.pose.tick ?? 0)) {
+        const read = this.readPose(session, next.pose, now);
+        if ('early' in read) {
+          session.early[0] = { ...next, pose: read.early };
+          break;
+        }
+        // A refusal opened a new epoch and dropped them all.
+        session.early.shift();
+        next.settled(read, now);
+        next = session.early[0];
+      }
+    }
+  }
+
+  /** What becomes of `pose`, or the pose to read again once its tick has run. */
+  private readPose(
+    session: Session | undefined,
+    pose: FreePose,
+    now: number
+  ): MotionOutcome | { early: FreePose; session: Session } {
     // Until the browser hears of the epoch and flies it, its poses are for the last one. News of it
     // and those poses may each wait as long as a live link can hold them, and the page may hang.
     if (
@@ -919,6 +983,9 @@ export class PlayerMotionService {
       credit,
       hullRadius,
     });
+    if (failed === 'velocity' && contactSpeed !== undefined && !this.contacts.ran(tick)) {
+      return { early: { ...pose, tick }, session };
+    }
     if (failed) {
       session.actor.velocity = capMotionVelocity(session.actor.velocity, speed);
       // A fresh epoch makes the client adopt the last accepted pose. It keeps
@@ -959,6 +1026,7 @@ export class PlayerMotionService {
       // The browser flew on through the news of a new epoch by steps no pose tells of.
       session.combo.flown += session.mode === 'handoff' ? elapsedFrames : flownSteps;
     }
+    const tookOver = session.mode === 'handoff';
     session.mode = 'free';
     session.ack = pose.sequence;
     if (changingRail && candidate && previousLock && candidate.height !== previousLock.height) {
@@ -988,7 +1056,7 @@ export class PlayerMotionService {
     if (contactSpeed !== undefined) {
       this.contacts.commit(session.actor, pose, incoming, tick);
     }
-    return { ok: true, blockedMs };
+    return { ok: true, blockedMs, tookOver };
   }
 
   /**

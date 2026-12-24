@@ -45,7 +45,9 @@ drawing share ([one shape per body](../georoids-art/style-guide.md#one-shape-per
   rock goes through `AsteroidManager.turn`, and anything that takes hold of one
   calls `taken`, or a pilot who bounced off the course it left is put back. The
   tick, like the bounce, is the pilot's word: meet rocks only on the tick
-  `ContactCombat.flownFor` allows, never on the pose's own. A bounce that leaves the hull no faster than its own
+  `ContactCombat.flownFor` allows, never on the pose's own. A rock may be
+  struck on the tick a pose was flown for before the server has run it, so a pose too
+  fast for its bounce waits for its tick before it is refused. A bounce that leaves the hull no faster than its own
   flight could be lets it outrun nothing (`Ship.takeBlow`), because the server
   allows it nothing for one either; a held
   contact never opens an epoch, so a pilot pressed against a rock steers away
@@ -57,7 +59,7 @@ drawing share ([one shape per body](../georoids-art/style-guide.md#one-shape-per
   150 ms (`LocalCorrection`); heading and input are never smoothed
   (`tests/game/flight.test.ts`). Rocks near
   the hull are predicted at its tick and eased onto each snapshot carried
-  forward to that tick, all together, through rock-on-rock contact and the
+  forward to that tick (and again whenever the measured trip moves the tick), all together, through rock-on-rock contact and the
   contacts of every pose the snapshot has not read (`RockMotion`,
   `resolvePoseContact`), so a shoved rock, and the rocks it knocks, never wait
   on a hold and every pilot draws them in one place once the shove has reached

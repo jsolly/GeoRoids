@@ -559,9 +559,9 @@ export class MessageHandler {
       // Ignore it without changing authoritative state or reporting a false failure.
       return;
     }
-    const beforeMode = socketPlayer.playerMotion?.mode;
     const motionNow = this.gameEngine.getServerTime();
-    const outcome = this.gameEngine.playerMotion.acceptFreePose(
+    const { motionEpoch, motionSequence } = command;
+    this.gameEngine.playerMotion.acceptFreePose(
       ws,
       {
         epoch: command.motionEpoch,
@@ -575,8 +575,21 @@ export class MessageHandler {
         ...(command.bounced !== undefined ? { bounced: command.bounced } : {}),
         ...(command.kicked !== undefined ? { kicked: command.kicked } : {}),
       },
-      motionNow
+      motionNow,
+      (outcome, settledAt) =>
+        this.noteMotionOutcome(ws, id, motionEpoch, motionSequence, outcome, settledAt)
     );
+  }
+
+  /** Log what became of a pose, and end the life of a hull it shows at the wall. */
+  private noteMotionOutcome(
+    ws: WebSocket,
+    playerId: string,
+    epoch: number,
+    sequence: number,
+    outcome: MotionOutcome,
+    now: number
+  ): void {
     // A contact that ends a life is ordinary gameplay, already recorded by
     // `ShipDamage` as `player_died`, or as `player_downed` when
     // the cooperative campaign routes the hull into a rescue window instead.
@@ -584,24 +597,11 @@ export class MessageHandler {
     // loses nothing: that throttle window belongs to real envelope violations.
     // A contact the hull survives still logs, being the only record of a pilot
     // pinned against the wall.
-    if (!this.applyBoundaryContact(socketPlayer.id, outcome)) {
-      this.logMotionRejection(
-        ws,
-        'update',
-        outcome,
-        motionNow,
-        command.motionEpoch,
-        command.motionSequence,
-        motionNow
-      );
+    if (!this.applyBoundaryContact(playerId, outcome)) {
+      this.logMotionRejection(ws, 'update', outcome, now, epoch, sequence, now);
     }
-    if (outcome.ok && beforeMode === 'handoff') {
-      this.logMotionTransition(
-        ws,
-        'motion_handoff_acknowledged',
-        motionNow,
-        command.motionSequence
-      );
+    if (outcome.ok && outcome.tookOver) {
+      this.logMotionTransition(ws, 'motion_handoff_acknowledged', now, sequence);
     }
     // Only the first pose after a block carries its credit, so this fires once per
     // stall: the loop was blocked for longer than it can catch up on
@@ -609,10 +609,10 @@ export class MessageHandler {
     if (outcome.ok && outcome.blockedMs >= MAX_TICK_DEBT_MS) {
       logger.warn('STATE', 'motion_blocked_time_credited', {
         releaseId: SERVER_RELEASE_ID,
-        playerId: socketPlayer.id,
-        receivedAt: motionNow,
+        playerId,
+        receivedAt: now,
         gameTime: this.gameEngine.getDiagnostics().gameTime,
-        receivedSequence: command.motionSequence,
+        receivedSequence: sequence,
         blockedMs: outcome.blockedMs,
       });
     }

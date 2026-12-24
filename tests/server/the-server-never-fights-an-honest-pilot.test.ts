@@ -1402,6 +1402,73 @@ test('A parked pilot a fast boulder hits while the network holds their poses for
   expect(client.epochs.size).toBe(1);
 });
 
+test('A parked pilot a fast boulder hits in the very moment a crewmate fires up their tool is thrown and flies on', async () => {
+  // The server answers the tool at once with a snapshot of the tick it last sent, and that sets the
+  // pilot's clock back a tick: a boulder's whole step at this speed. The tool is used a frame later
+  // each time, so once it is as the boulder meets the ship.
+  for (let used = 10; used < 14; used++) {
+    const world = await testWorld({
+      seed: 61,
+      scene: {
+        pilots: [
+          { name: 'Parked', kit: 'scout', at: FIELD },
+          { name: 'Crewmate', kit: 'scout', at: { x: FIELD.x, y: FIELD.y + 400 } },
+        ],
+        rocks: [],
+        joinProtection: false,
+      },
+    });
+    const [parked, crewmate] = [world.pilot('Parked'), world.pilot('Crewmate')];
+    const client = new PredictingClient(parked, await parked.frame(), 5);
+    const mate = new PredictingClient(crewmate, await crewmate.frame(), 0);
+    await flyTogether(world, [client, mate], 20, () => hold);
+    world.addRock({
+      id: 'boulder',
+      material: 'metal',
+      size: 30,
+      at: { x: FIELD.x - 230, y: FIELD.y },
+      velocity: { x: 9, y: 0 },
+    });
+    await flyTogether(world, [client, mate], 40, (pilot, frame) => {
+      if (pilot === mate && frame === used) {
+        crewmate.send('useAbility');
+      }
+      return hold;
+    });
+    expect(client.diagnostics.report().localContacts, `used on ${used}`).toBeGreaterThan(0);
+    expect(client.epochs.size, `used on ${used}`).toBe(1);
+  }
+});
+
+test('A pilot leaning on a boulder flies on when a stray rock slams into its far side', async () => {
+  // The page has the boulder struck on the same tick the server will, and says so a moment before
+  // the server gets there.
+  const boulder = { x: FIELD.x + hullRadiusForKit('scout') + 32, y: FIELD.y };
+  const world = await testWorld({
+    seed: 61,
+    scene: {
+      pilots: [{ name: 'Leaning', kit: 'scout', at: FIELD }],
+      rocks: [
+        { id: 'boulder', material: 'metal', size: 30, at: boulder },
+        {
+          id: 'stray',
+          material: 'metal',
+          size: 30,
+          at: { x: boulder.x + 260, y: FIELD.y },
+          velocity: { x: -9, y: 0 },
+        },
+      ],
+      joinProtection: false,
+    },
+  });
+  const leaning = world.pilot('Leaning');
+  const client = new PredictingClient(leaning, await leaning.frame(), 5);
+  await flyTogether(world, [client], 80, () => cruise(0));
+  // Thrown back the way they came, faster than they could ever have flown it.
+  expect(client.ship.position.x).toBeLessThan(FIELD.x);
+  expect(client.epochs.size).toBe(1);
+});
+
 test('A pilot thrown by a boulder who fires, or switches tabs, before the throw has faded flies on from it', async () => {
   // Neither flies a step, so neither may use up any of the throw the server still allows the hull.
   for (const meanwhile of ['fires', 'switches tabs'] as const) {

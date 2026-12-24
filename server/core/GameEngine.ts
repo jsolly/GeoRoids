@@ -179,6 +179,7 @@ export class GameEngine {
     () => this.asteroidManager.updateMotion(this.toolFlights.hasOutboundFlight()),
     () => this.beltPhysics.advance(),
     () => this.asteroidManager.advanceFragments((rock) => this.asteroidLifecycle.remove(rock.id)),
+    (_frame, now) => this.playerMotion.settleEarlyPoses(now),
     (frame, now) => this.hives.advance(frame, now),
     (frame) => this.rolyPolys.advance(frame),
     (frame) => this.glowtoys.advance(frame),
@@ -273,6 +274,7 @@ export class GameEngine {
       this.contourBridges.noteHop(id, from, source, target, count, this.gameTime),
     {
       flownFor: (tick, behind) => this.contactCombat.flownFor(tick, behind),
+      ran: (tick) => tick <= this.gameTime,
       probe: (actor, pose, incoming, tick) =>
         this.contactCombat.poseContact(actor, pose, incoming, tick, false),
       commit: (actor, pose, incoming, tick) => {

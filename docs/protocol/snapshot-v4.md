@@ -223,7 +223,10 @@ own, and no further back than the steps its pilot is behind
 neither reaches a rock that is not there nor costs the server time. Nor do
 bounces add up: from their first touch until they have been apart for a while,
 one rock can give a hull no more than twice the rock's own speed on top of the
-speed it came with. A bounce
+speed it came with. A pose can also come before the server has run its tick, when
+another rock may yet strike the one it bounced off on that very tick. If its
+bounce looks too fast, it waits, with the poses behind it, until the tick has run
+and is judged then (`PlayerMotionService.settleEarlyPoses`). A bounce
 that leaves the hull no faster than its own flight could needs no allowance and
 earns none: the browser flies it on under the terrain's limit. So a
 pose that overlaps a rock while claiming a speed its earlier velocity could not

@@ -1,35 +1,14 @@
 {
-  "kind": "play",
+  "kind": "run",
   "jobs": [
     {
-      "id": "play",
+      "id": "command",
       "runner": "macos-15",
-      "minutes": 15
+      "minutes": 25
     }
   ],
-  "port": null,
-  "stackArgs": [],
-  "command": "'bash' 'both.sh' 'm2'",
-  "askedAt": 1798118611002,
-  "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/join-r7/gb",
-    "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/join-r7/gb"
-    ],
-    "links": [
-      [
-        "/home/user/wt-join-r5",
-        "."
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ]
-    ]
-  },
-  "target": "36e2df7c71922b6fa4c2d509704d10af66cb8cc7 with uncommitted edits"
+  "collect": "results",
+  "command": "mkdir -p results; H=.gauntlet/aaa-2-5d/harness; node $H/stack.mjs start --checkout . --client-port 4320 --netem --delay 150 --jitter 30 --loss 0.02 && node $H/sync.mjs --client-port 4320 --out results --seconds 60; e=$?; node $H/stack.mjs stop --client-port 4320; exit $e",
+  "askedAt": 1798118688060,
+  "target": "36edfa11ba7989fb384c15e8eec57c1a4cd2aced"
 }

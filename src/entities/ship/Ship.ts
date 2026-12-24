@@ -10,7 +10,7 @@ import {
 import { withinDarkFurnaceReach } from '../../../shared/furnaceField';
 import { furnaceTravelPose } from '../../../shared/furnaceTravel';
 import { type ShipLoadout, STOCK_LOADOUT } from '../../../shared/loadout';
-import { loadoutThrust } from '../../../shared/loadoutStats';
+import { loadoutCruise, loadoutThrust } from '../../../shared/loadoutStats';
 import { navigationCaptureRadius } from '../../../shared/navigationSalvage';
 import { PLAYER_MOTION } from '../../../shared/playerMotion';
 import {
@@ -162,6 +162,8 @@ class Ship {
    */
   contourLockBroke = false;
   private lettingGo = false;
+  /** When Contour Lock last had nothing to catch (`performance.now()`): the scene shows it. */
+  lockRefusedAt: number = Number.NEGATIVE_INFINITY;
   /** Local input revision prevents lagging snapshots from undoing a new toggle. */
   contourLockInputVersion = 0;
 
@@ -351,7 +353,7 @@ class Ship {
       this.serverOwnsMotion ||
       this.rescue ||
       this.cargoHover ||
-      this.knockbackVelocityLimit > SHIP.MAX_VELOCITY
+      this.knockbackVelocityLimit > loadoutCruise(this)
     ) {
       return 'not-free';
     }
@@ -384,6 +386,12 @@ class Ship {
       }
     }
     return false;
+  }
+
+  /** Contour Lock was pressed and could not hold: said at the ship, in sight and sound. */
+  refuseContourLock(): void {
+    this.lockRefusedAt = performance.now();
+    playCue('contour-blocked');
   }
 
   toggleContourLock(): boolean {
@@ -423,8 +431,7 @@ class Ship {
     ) {
       return false;
     }
-    const cruise = SHIP.MAX_VELOCITY;
-
+    const cruise = loadoutCruise(this);
     const acceleration = loadoutThrust(this) / GAME.FPS;
     if (
       !capture ||
@@ -450,7 +457,7 @@ class Ship {
 
   private acquireContour(capture: ContourLockState): boolean {
     const heading = contourRailHeading(this.position, capture);
-    if (heading === null || !contourLockVelocity(this.position, capture, SHIP.MAX_VELOCITY)) {
+    if (heading === null || !contourLockVelocity(this.position, capture, loadoutCruise(this))) {
       return false;
     }
     this.angle = heading;
@@ -688,7 +695,7 @@ class Ship {
     this.navigationAssistFrames = Math.max(0, this.navigationAssistFrames - 1);
     this.contourDraftFrames = Math.max(0, this.contourDraftFrames - 1);
     this.angle += this.angularVelocity;
-    const speed = SHIP.MAX_VELOCITY;
+    const speed = loadoutCruise(this);
     if (this.knockbackVelocityLimit > speed) {
       this.releaseContourLock(true);
     }
@@ -772,7 +779,7 @@ class Ship {
     return acceleratedContourVelocity(
       pose.position,
       rail,
-      SHIP.MAX_VELOCITY * contourDraftMultiplier(this.contourDraftFrames),
+      loadoutCruise(this) * contourDraftMultiplier(this.contourDraftFrames),
       Math.hypot(pose.velocity.x, pose.velocity.y),
       loadoutThrust(this) / GAME.FPS
     );

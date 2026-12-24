@@ -113,7 +113,7 @@ export const gameReference: Record<string, { heading: string; paragraphs: string
     {
       heading: 'Movement values',
       paragraphs: [
-        `With stock parts, both kits share thrust ${SHIP.THRUST}, maximum velocity ${SHIP.MAX_VELOCITY}, and turn rate ${SHIP.TURN_SPEED} degrees per second, regardless of cargo or saved hull mass; an engine or hull fitted in the Hangar can change thrust and turn rate. Terrain still affects flight. The simulation runs at ${GAME.FPS} frames per second.`,
+        `With stock parts, both kits share thrust ${SHIP.THRUST}, maximum velocity ${SHIP.MAX_VELOCITY}, and turn rate ${SHIP.TURN_SPEED} degrees per second, regardless of cargo or saved hull mass; an engine or hull fitted in the Hangar can change thrust, maximum velocity and turn rate. Terrain still affects flight. The simulation runs at ${GAME.FPS} frames per second.`,
         `Shift, a desktop right-click, or the Contour Lock button catches the nearest visible contour within ${CONTOUR_LOCK.captureRadius} world units. Desktop A/D/S keys, the scroll wheel, and mobile flicks can catch an adjacent line within ${CONTOUR_LOCK.hopRadius} world units or reverse along the current line. Locked travel follows its curves at ${CONTOUR_LOCK.speedMultiplier} times maximum contour cruise. Tap the same control again to release. Ordinary steering is ignored while locked; damage, the wall, asteroid contact even while protected, a shove above cruise speed, opening a menu or map, death, and furnace travel also release it, while lasers pass through invulnerable hulls without releasing it. There is no charge or cooldown.`,
       ],
     },

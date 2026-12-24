@@ -9,8 +9,8 @@
   ],
   "port": 4520,
   "stackArgs": [],
-  "command": "'node' 'pass.mts' '/tmp/claude-0/s/855914813762/scratchpad/p15r9/oldtree'",
-  "askedAt": 1798123683044,
+  "command": "'node' 'pass.mts' '/home/user/wt-p15-title'",
+  "askedAt": 1798123683055,
   "scratch": {
     "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p15r9/pass",
     "folders": [
@@ -18,7 +18,7 @@
     ],
     "links": [
       [
-        "/tmp/claude-0/s/855914813762/scratchpad/p15r9/oldtree",
+        "/home/user/wt-p15-title",
         "."
       ],
       [
@@ -31,5 +31,5 @@
       ]
     ]
   },
-  "target": "f739d6e409c542d0475558e172aa92ee504e0f4c"
+  "target": "bb913302cfa5def175281001bc8b4128da4acb83"
 }

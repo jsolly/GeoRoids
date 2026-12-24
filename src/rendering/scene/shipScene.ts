@@ -629,7 +629,7 @@ export class ShipScene {
 
     // Under spawn protection the hull shimmers bright on every other beat; it is never hidden.
     const shimmer = ship.blinkCount > 0 && !ship.blinkOn ? BLINK_GAIN : 1;
-    pushMesh(frame, mesh, drawX, drawY, ship.r * 1.1, -ship.angle, {
+    pushMesh(frame, mesh, drawX, drawY, ship.r, -ship.angle, {
       identity: color,
       gloss: look.gloss,
       albedo: look.albedo * shimmer,

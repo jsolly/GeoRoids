@@ -330,17 +330,7 @@ export function drawGame(currPlayer: Player, currRoidBelt: RoidBelt, allPlayers:
     }
   }
 
-  drawHud(
-    ctx,
-    hudLayoutForCanvas(viewport),
-    viewport,
-    currPlayer,
-    allPlayers,
-    roids,
-    loot,
-    satellitePickups,
-    now
-  );
+  drawHud(ctx, hudLayoutForCanvas(viewport), viewport, currPlayer, allPlayers, roids, loot, now);
   if (hudStarted > 0) {
     clientPerformance.record('hudPaintMs', performance.now() - hudStarted);
   }

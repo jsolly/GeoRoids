@@ -2,14 +2,38 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command",
-      "runner": "macos-15",
-      "minutes": 45
+      "id": "command-wide-mine-damage",
+      "case": "wide-mine-damage",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
+    },
+    {
+      "id": "command-phone-mine-damage",
+      "case": "phone-mine-damage",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
+    },
+    {
+      "id": "command-wide-mine-chain",
+      "case": "wide-mine-chain",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
+    },
+    {
+      "id": "command-wide-rock-field",
+      "case": "wide-rock-field",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
+    },
+    {
+      "id": "command-phone-rock-field",
+      "case": "phone-rock-field",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
     }
   ],
-  "collect": "times",
-  "command": "for d in \"$PWD\" \"$BESIDE_DIR\"; do sed -i.bak \"s/vite: { \\.\\.\\.vite,/vite: { ...vite, build: { ...vite.build, minify: false },/\" \"$d/config/app/astro.ts\"; grep -n \"minify\" \"$d/config/app/astro.ts\"; done; node \"$HARNESS_DIR/prof2.mjs\" times \"$PWD\" \"$BESIDE_DIR\" 4 gpu-desktop gpu-phone launch-desktop",
-  "askedAt": 1798135155190,
-  "target": "9a1a2ed164455afd5ab49f11c765234ca446ccf9",
-  "beside": "eda8dead725e024bc7f20f5044195b362bb36932"
+  "collect": "sout",
+  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4",
+  "askedAt": 1798135160113,
+  "target": "7191ea79bd3e5ed98fd0729de26958151a33886f"
 }

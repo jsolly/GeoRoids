@@ -583,3 +583,64 @@ seen close (two) and the second half of the launch (three sets). Round 9:
 - Not the title's: rocks drifting under a newly landed, untouched ship. That is the arrival
   rule, on the gameplay wave's list.
 - The hidden "Search" note in the page is the owner's own, for AI assistants. Leave it.
+
+## The floor after its round 7 (2026-12-24)
+
+Round 7 scored 8 (round 6: 7.8) and won 12 of 12, the first clean sweep of any piece.
+The bar is a sweep and a 9, so round 8 is polish, not a redesign. Keep what wins:
+
+- **Crew light must light the relief.** It lies over plateaus as flat green and mauve
+  patches with straight edges (wide contour-lock at about 5.0-6.7 s; phone lock after 1.9 s).
+  Fade it with distance and age, brighten lips and slopes that face the ship, let terrace
+  walls stop it, leave plateau tops nearly untinted.
+- **Lock turns the short way.** The hull snaps one way in a frame, then swings back. One
+  bank into the direction of travel, then the clamp.
+- **Big hits reach the floor.** A colossal break lights terraces a ship-length away and
+  sends a brightening wave along the contours.
+- Cruise answers speed below lock level. While locked, dim neighbouring lines so the rail
+  leads. Town Square: a contact shadow, smooth facet edges on phones, warm light on the
+  ground from a flame that is not a white blob.
+- Stay within 0.5 ms a frame against this round's build, measured on a Mac; round 7's own
+  cost on a Mac was never measured, so measure that too.
+- Not the floor's: short rides near Town Square and what a small rock does to a ride
+  (gameplay wave); the flat green striped critter (creatures wave).
+
+## Ships after their round 9 (2026-12-24)
+
+Round 9 scored 6.5 (round 8: 7, round 7: 7.5), won 6 of 12. More painted detail made it
+worse: small, equally loud panels, no lit side, no dark side. Trails, bank and crew colour
+keep winning. The one-ship trial (`gauntlet/aaa-2-5d-ship-bake` at c94f8060) is built: the
+hull in play is baked from the hangar's hero model, costs no more than before, and its
+plumbing is right. Seen beside the round 7 hulls, its paint is patchy and its Scout thin, so
+the method stays and the ship gets simpler. Round 10:
+
+- **Merge `gauntlet/aaa-2-5d-ship-bake`** and take its hulls; `shipLivery` and the other
+  hand-painted hull code go. Keep round 9's world light on hulls, sparks, smoke, scorch
+  placement, dimming of the ship underneath, idle flame and wake.
+- **Four planes, two sides, one light.** In the bake for play, merge panels into 3-4 large
+  planes a ship, one solid crew colour over most of the top (no cream patches scattered
+  through it), interior linework at half today's contrast. One clearly lit side and one
+  clearly dark side; a hot highlight on canopy, nose and pod shoulders that slides as it
+  turns; a soft coloured rim on the side away from the light only, never a white outline.
+  The lit planes are brighter than any rock facet near them. Test: squint at a phone frame
+  in the violet, gold and ice field; the ship is what you see first.
+- The livery change belongs in the hero model, so all three screens agree: agree it with the
+  hangar's branch (`gauntlet/aaa-2-5d-p16-hangar`, which has new modelled parts) and merge
+  that branch rather than editing its files here. What only play needs (fewer lines, bolder
+  values at 75-110 px) is done in the bake.
+- A fuller Scout body from above: it should read as large as the round 7 Scout did.
+- **The hull never blinks off.** Spawn protection is a shield shimmer or a pulse that stays
+  above 60%.
+- Damage is local: scorch, a missing plate, a glowing breach, smoke from the struck side.
+  No orange stripes over the whole hull. A ram flashes the struck side white and jolts roll.
+- Scout bank as strong as the Hauler's; its centre engine leads and the outer one flares in
+  a turn.
+- Do not enlarge the desktop view again: it is at 1.64x and shows less of the world.
+
+## The hangar's round 8 livery (2026-12-24)
+
+The hero model is now the ship on all three screens, seen from above at 75-110 px in play.
+Give it large calm planes: one crew colour over most of the top, one second colour in one or
+two big blocks, dark mechanical recesses, no camouflage of small cream patches. A fuller
+Scout body. Two critics of the title and two of the ships lost sets to the same "small panels
+with dark outlines" look, so this helps every screen.

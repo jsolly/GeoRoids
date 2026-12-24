@@ -113,6 +113,7 @@ interface Span {
   rim: number;
   rimNear: number;
   rimFar: number;
+  measured: boolean;
 }
 
 const spans: Span[] = Array.from({ length: 40 }, () => ({
@@ -125,7 +126,10 @@ const spans: Span[] = Array.from({ length: 40 }, () => ({
   rim: 0,
   rimNear: 0,
   rimFar: 0,
+  measured: false,
 }));
+/** Height of every row of the form `spanAt` was last asked about, at its point. */
+const heights = new Float64Array(MAX_PLANES);
 
 /** Squared difference of two rows' slopes. */
 function apart(slopes: Float32Array, a: number, b: number): number {
@@ -155,12 +159,14 @@ function spanAt(form: RockForm, x: number, y: number) {
       span.low = -1e6;
       span.topRow = i + 1;
       span.lowRow = i + 1;
+      span.measured = false;
       continue;
     }
     const h =
       (slopes[i * 3] as number) * x +
       (slopes[i * 3 + 1] as number) * y +
       (slopes[i * 3 + 2] as number);
+    heights[i] = h;
     if (side === 1) {
       if (h < span.top) {
         span.top = h;
@@ -256,10 +262,14 @@ function bittenTop(form: RockForm, count: number, span: Span): Shown {
 
 /**
  * Find the near and far plane of a block or bite whose shared line lies
- * farthest out from view point (x, y), or least far in: `rim` is then the true
+ * farthest out from the point of `spanAt`, or least far in: `rim` is then the true
  * distance to its outline from inside, and no more than it from outside.
  */
-function measure(form: RockForm, span: Span, x: number, y: number): void {
+function measure(form: RockForm, span: Span): void {
+  if (span.measured) {
+    return;
+  }
+  span.measured = true;
   const { slopes, facing } = form;
   // Compared as signed squares, so only the winner needs a root.
   let least = Number.POSITIVE_INFINITY;
@@ -269,14 +279,14 @@ function measure(form: RockForm, span: Span, x: number, y: number): void {
     }
     const sx = slopes[i * 3] as number;
     const sy = slopes[i * 3 + 1] as number;
-    const h = sx * x + sy * y + (slopes[i * 3 + 2] as number);
+    const h = heights[i] as number;
     for (let j = span.header + 1; j < span.end; j++) {
       if (facing[j] !== 0) {
         continue;
       }
       const fx = slopes[j * 3] as number;
       const fy = slopes[j * 3 + 1] as number;
-      const gap = h - (fx * x + fy * y + (slopes[j * 3 + 2] as number));
+      const gap = h - (heights[j] as number);
       const dx = sx - fx;
       const dy = sy - fy;
       const square = (gap * Math.abs(gap)) / Math.max(dx * dx + dy * dy, 0.0025);
@@ -305,10 +315,7 @@ function listNear(form: RockForm, x: number, y: number, near: number, margin: nu
     if (i === span.topRow || i === span.lowRow) {
       return true;
     }
-    const h =
-      (slopes[i * 3] as number) * x +
-      (slopes[i * 3 + 1] as number) * y +
-      (slopes[i * 3 + 2] as number);
+    const h = heights[i] as number;
     return facing[i] === 1
       ? meets(i, span.topRow, h - span.top, ridges)
       : meets(i, span.lowRow, h - span.low, near);
@@ -324,7 +331,7 @@ function listNear(form: RockForm, x: number, y: number, near: number, margin: nu
   for (let k = 0; k < count; k++) {
     const span = spans[k] as Span;
     if (isBite(form, span)) {
-      measure(form, span, x, y);
+      measure(form, span);
       clear = Math.min(clear, -span.rim);
       bitten ||= span.rim > -margin;
       deep ||= span.rim > margin;
@@ -344,10 +351,10 @@ function listNear(form: RockForm, x: number, y: number, near: number, margin: nu
     }
   }
   if (whole) {
-    measure(form, whole.span, x, y);
+    measure(form, whole.span);
   }
   if (torn && torn.span !== whole?.span) {
-    measure(form, torn.span, x, y);
+    measure(form, torn.span);
   }
   listDepth = Math.max(0, Math.min(clear, Math.max(whole?.span.rim ?? 0, torn?.span.rim ?? 0)));
   const under = (own: Shown, top: Shown | null, reach: number): boolean =>
@@ -367,7 +374,7 @@ function listNear(form: RockForm, x: number, y: number, near: number, margin: nu
     if (hidden(span, margin)) {
       continue;
     }
-    measure(form, span, x, y);
+    measure(form, span);
     if (span.rim < -margin) {
       continue;
     }

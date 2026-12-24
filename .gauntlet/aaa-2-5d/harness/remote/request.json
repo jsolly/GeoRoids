@@ -1,41 +1,15 @@
 {
-  "kind": "play",
+  "kind": "run",
   "jobs": [
     {
-      "id": "play",
-      "runner": "ubuntu-24.04",
-      "minutes": 30
+      "id": "command-wide-fly-cruise",
+      "case": "wide-fly-cruise",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
     }
   ],
-  "port": 4480,
-  "stackArgs": [
-    "--netem",
-    "--delay",
-    "75",
-    "--loss",
-    "0.02"
-  ],
-  "command": "'node' '/home/user/wt-speed-terrain/.gauntlet/aaa-2-5d/harness/sync.mjs' '--client-port' '4480' '--out' '/tmp/claude-0/s/855914813762/scratchpad/checks/s-slow2' '--seconds' '20'",
-  "askedAt": 1798139191416,
-  "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/checks/s",
-    "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/checks/s"
-    ],
-    "links": [
-      [
-        "/home/user/wt-speed-terrain",
-        "."
-      ],
-      [
-        "/home/user/wt-speed-terrain/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ]
-    ]
-  },
-  "target": "11a6056c33a24e852ea30a387aedb97ec7477e75 with uncommitted edits"
+  "collect": "sout",
+  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4 --dpr 2 --clip-seconds 3.4 --no-sound",
+  "askedAt": 1798139392001,
+  "target": "80eff77a490d46dda350625edf7842f95a834814"
 }

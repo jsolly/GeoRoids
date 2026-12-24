@@ -1,26 +1,20 @@
 /**
  * What the title shows about each hull: its role on the crew and a few
  * figures from the shared rules, with the loadout the next launch flies. Every
- * bar is scaled against the largest figure either ship has for that stat, as
- * built or refitted, so the hulls' differences read at a glance and a refit
- * moves the bars: each hull wins two stats, and the other ship's figure is
- * marked on the same bar.
+ * bar is scaled against the larger of the two ships' figures for that stat, so
+ * the hulls' differences read at a glance: each wins two stats, and the other
+ * ship's figure is marked on the same bar.
  */
 import { cargoCapacity } from '../../../shared/economy';
-import { type ShipLoadout, STOCK_LOADOUT } from '../../../shared/loadout';
-import {
-  loadoutMass,
-  loadoutMaxHealth,
-  loadoutShotCooldown,
-  loadoutTurnSpeed,
-} from '../../../shared/loadoutStats';
+import type { ShipLoadout } from '../../../shared/loadout';
+import { loadoutMass, loadoutMaxHealth, loadoutShotCooldown } from '../../../shared/loadoutStats';
 import { getShipKit, SHIP_KIT_IDS } from '../../../shared/shipKits';
 import type { ShipKitId } from '../../../shared-types';
 
 interface ShipStat {
   readonly label: string;
   readonly text: string;
-  /** This ship's figure as a share of the largest there is. */
+  /** This ship's figure as a share of the larger of the two. */
   readonly share: number;
   /** The other ship's figure on the same scale. */
   readonly rival: number;
@@ -43,16 +37,15 @@ const ROLES: Record<ShipKitId, string> = {
 const STATS: readonly {
   label: string;
   of: (ship: { kitId: ShipKitId; loadout: ShipLoadout }) => number;
-  /** `best` is the better hull's figure as built. */
-  show: (value: number, best: number) => string;
+  show: (value: number, most: number) => string;
 }[] = [
   { label: 'Hull', of: loadoutMaxHealth, show: (v) => `${v}` },
   { label: 'Cargo', of: (ship) => cargoCapacity(ship.kitId), show: (v) => `${v}` },
   {
-    // How fast the hull comes round for its weight, against the nimbler hull as built: 100.
+    // Lighter hulls turn and stop faster: agility is the inverse of mass, out of 100.
     label: 'Agility',
-    of: (ship) => loadoutTurnSpeed(ship) / loadoutMass(ship),
-    show: (v, best) => `${Math.round((100 * v) / best)}`,
+    of: (ship) => 1 / loadoutMass(ship),
+    show: (v, most) => `${Math.round((100 * v) / most)}`,
   },
   {
     label: 'Fire rate',
@@ -72,13 +65,11 @@ export function shipEntry(id: ShipKitId, loadout: ShipLoadout): ShipEntry {
     ability: kit.abilityName,
     role: ROLES[id],
     stats: STATS.map((stat) => {
-      const best = (fitted: ShipLoadout) =>
-        Math.max(...SHIP_KIT_IDS.map((kitId) => stat.of({ kitId, loadout: fitted })));
-      const most = Math.max(best(STOCK_LOADOUT), best(loadout));
+      const most = Math.max(...SHIP_KIT_IDS.map((kitId) => stat.of({ kitId, loadout })));
       const value = stat.of({ kitId: id, loadout });
       return {
         label: stat.label,
-        text: stat.show(value, best(STOCK_LOADOUT)),
+        text: stat.show(value, most),
         share: value / most,
         rival: stat.of({ kitId: rival, loadout }) / most,
       };

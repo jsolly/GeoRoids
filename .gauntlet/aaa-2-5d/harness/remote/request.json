@@ -1,35 +1,15 @@
 {
-  "kind": "play",
+  "kind": "run",
   "jobs": [
     {
-      "id": "play",
-      "runner": "ubuntu-24.04",
-      "minutes": 20
+      "id": "command-wide-tow-fire-crew",
+      "case": "wide-tow-fire-crew",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
     }
   ],
-  "port": 4500,
-  "stackArgs": [],
-  "command": "'node' 'draws.mjs'",
-  "askedAt": 1798107618153,
-  "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p16pace",
-    "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/p16pace"
-    ],
-    "links": [
-      [
-        "/home/user/wt-p16-hangar",
-        "."
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ]
-    ]
-  },
-  "target": "e07aabe53b60e5f68ef992eaa2a9f8a6cbc44d54 with uncommitted edits"
+  "collect": "sout",
+  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4",
+  "askedAt": 1798107631502,
+  "target": "1b2cdfcedb3cff159c85d5758c7ac030c1d3a120"
 }

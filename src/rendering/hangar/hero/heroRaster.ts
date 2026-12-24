@@ -10,15 +10,12 @@ import {
   bayFog,
   type DeckState,
   HERO_LIGHT,
-  type HeroLamp,
   type HeroMood,
   type HeroSurface,
-  LAMP_OUT,
   shadeHero,
 } from './heroLight';
-import { HERO_FLOATS, type HeroShape } from './heroShape';
 import { groundAt, type OcclusionGrid, occlusionAt } from './occlusion';
-import type { HeroMaterial, Vec3 } from './solid';
+import { HERO_FLOATS, type HeroMaterial, type Vec3 } from './solid';
 
 /** The key light's view of the stage: an orthographic box round `centre`. */
 export interface KeyView {
@@ -31,7 +28,8 @@ export interface KeyView {
   readonly reach: number;
 }
 
-interface RasterPart extends HeroShape {
+interface RasterPart {
+  readonly vertices: Float32Array;
   readonly seam: Vec3;
   /** Contact shadow of the part by itself, or null for a set that has none. */
   readonly alone: OcclusionGrid | null;
@@ -77,12 +75,11 @@ interface RasterScene {
   readonly glow: number;
   readonly deck: DeckState;
   readonly mood: HeroMood;
-  readonly lamp?: HeroLamp;
   /** The bay: no cast shadow, fading into the dark. */
   readonly fog: boolean;
 }
 
-const SHADOW_SIZE = 768;
+const SHADOW_SIZE = 384;
 export const SHADOW_BIAS = 0.012;
 
 function at(m: Float32Array, i: number): number {
@@ -123,67 +120,6 @@ function scan(
   }
 }
 
-/** Where a triangle's three corners start in its shape's vertices. */
-type Triangle = readonly [number, number, number];
-
-/** The unit way in from a facet triangle's hard edge: how the distance to it grows; zero for a smooth one. */
-function inwardOf(v: Float32Array, of: Triangle, out: [number, number, number]): void {
-  const [oa, ob, oc] = of;
-  const [ea, eb, ec] = [at(v, oa + 7), at(v, ob + 7), at(v, oc + 7)];
-  out.fill(0);
-  if (Math.abs(eb - ea) + Math.abs(ec - ea) < 1e-6) {
-    return;
-  }
-  const b: number[] = [];
-  const c: number[] = [];
-  let [bb, bc, cc] = [0, 0, 0];
-  for (let k = 0; k < 3; k++) {
-    const x = at(v, ob + k) - at(v, oa + k);
-    const y = at(v, oc + k) - at(v, oa + k);
-    b.push(x);
-    c.push(y);
-    bb += x * x;
-    bc += x * y;
-    cc += y * y;
-  }
-  const area = bb * cc - bc * bc;
-  if (area < 1e-16) {
-    return;
-  }
-  const alongB = ((eb - ea) * cc - (ec - ea) * bc) / area;
-  const alongC = ((ec - ea) * bb - (eb - ea) * bc) / area;
-  for (const k of [0, 1, 2] as const) {
-    out[k] = (b[k] as number) * alongB + (c[k] as number) * alongC;
-  }
-  const length = Math.hypot(out[0], out[1], out[2]) || 1;
-  for (const k of [0, 1, 2] as const) {
-    out[k] /= length;
-  }
-}
-
-/** The most a facet triangle's normal turns along one of its sides, radians per model unit. */
-function curveOf(v: Float32Array, [oa, ob, oc]: Triangle): number {
-  let most = 0;
-  for (const [a, b] of [
-    [oa, ob],
-    [ob, oc],
-    [oc, oa],
-  ] as const) {
-    const run = Math.hypot(
-      at(v, b) - at(v, a),
-      at(v, b + 1) - at(v, a + 1),
-      at(v, b + 2) - at(v, a + 2)
-    );
-    const turn = Math.hypot(
-      at(v, b + 3) - at(v, a + 3),
-      at(v, b + 4) - at(v, a + 4),
-      at(v, b + 5) - at(v, a + 5)
-    );
-    most = Math.max(most, turn / Math.max(1e-5, run));
-  }
-  return most;
-}
-
 export class HeroRaster {
   private depth = new Float32Array(0);
   private facet = new Int32Array(0);
@@ -208,7 +144,7 @@ export class HeroRaster {
     let triangles = 0;
     for (const [index, part] of scene.parts.entries()) {
       starts.push(triangles);
-      triangles += part.index.length / 3;
+      triangles += part.vertices.length / (HERO_FLOATS * 3);
       this.rasterizePart(
         part,
         (scene.poses[index] as RasterPose).model,
@@ -227,10 +163,10 @@ export class HeroRaster {
     const screen = new Float32Array(9);
     for (const [index, part] of scene.parts.slice(0, scene.casters).entries()) {
       const m = (scene.poses[index] as RasterPose).model;
-      const { vertices: v, index: corners } = part;
-      for (let i = 0; i < corners.length; i += 3) {
+      const v = part.vertices;
+      for (let i = 0; i < v.length; i += HERO_FLOATS * 3) {
         for (let k = 0; k < 3; k++) {
-          const o = (corners[i + k] as number) * HERO_FLOATS;
+          const o = i + k * HERO_FLOATS;
           toKey(key, m, at(v, o), at(v, o + 1), at(v, o + 2), screen, k * 3);
         }
         const [za, zb, zc] = [at(screen, 2), at(screen, 5), at(screen, 8)];
@@ -273,12 +209,12 @@ export class HeroRaster {
           at(vp, 12 + r) * at(model, c * 4 + 3);
       }
     }
-    const { vertices: v, index } = part;
+    const v = part.vertices;
     const p = new Float32Array(9);
-    for (let i = 0, triangle = first; i < index.length; i += 3, triangle++) {
+    for (let i = 0, triangle = first; i < v.length; i += HERO_FLOATS * 3, triangle++) {
       let behind = false;
       for (let k = 0; k < 3; k++) {
-        const o = (index[i + k] as number) * HERO_FLOATS;
+        const o = i + k * HERO_FLOATS;
         const [x, y, z] = [at(v, o), at(v, o + 1), at(v, o + 2)];
         const w = at(m, 3) * x + at(m, 7) * y + at(m, 11) * z + at(m, 15);
         behind ||= w <= 0.05;
@@ -323,7 +259,7 @@ export class HeroRaster {
     height: number
   ): void {
     const { view } = scene;
-    const world: [number, number, number] = [0, 0, 1];
+    const shade = view.toShade;
     const perPixel = view.height / height / view.focalPx;
     const out: Rgb = [0, 0, 0];
     const spot = new Float32Array(3);
@@ -333,18 +269,14 @@ export class HeroRaster {
       edge: 0,
       p: [0, 0, 0],
       n: [0, 0, 1],
-      inward: [0, 0, 0],
-      turn: new Float32Array(9),
-      toShade: view.toShade,
+      shade: [0, 0, 1],
+      world: [0, 0, 1],
       at: [0, 0, 0],
       sight: [0, 0, 1],
       view: [0, 0, 1],
       pixel: perPixel,
-      curve: 0,
       key: 1,
       open: 1,
-      baked: 1,
-      spill: 0,
       identity: scene.identity,
       glow: 0,
       highlight: 0,
@@ -363,23 +295,17 @@ export class HeroRaster {
       const part = scene.parts[index] as RasterPart;
       const pose = scene.poses[index] as RasterPose;
       const v = part.vertices;
-      const first = (triangle - (starts[index] as number)) * 3;
-      const oa = (part.index[first] as number) * HERO_FLOATS;
-      const ob = (part.index[first + 1] as number) * HERO_FLOATS;
-      const oc = (part.index[first + 2] as number) * HERO_FLOATS;
-      const corners = [oa, ob, oc] as const;
+      const o = (triangle - (starts[index] as number)) * HERO_FLOATS * 3;
       const wb = this.weights[cell * 2] as number;
       const wc = this.weights[cell * 2 + 1] as number;
       const wa = 1 - wb - wc;
-      const mix = (k: number) => at(v, oa + k) * wa + at(v, ob + k) * wb + at(v, oc + k) * wc;
+      const mix = (k: number) => at(v, o + k) * wa + at(v, o + 8 + k) * wb + at(v, o + 16 + k) * wc;
       const { p, n } = surface;
       p[0] = mix(0);
       p[1] = mix(1);
       p[2] = mix(2);
       surface.edge = mix(7);
-      surface.baked = mix(8);
-      surface.spill = mix(9);
-      const code = mix(6);
+      const code = at(v, o + 6);
       surface.material = Math.floor(code + 0.001) as HeroMaterial;
       surface.tone = code - surface.material;
       const m = pose.model;
@@ -396,19 +322,12 @@ export class HeroRaster {
       surface.view[0] = vx / reach;
       surface.view[1] = vy / reach;
       surface.view[2] = vz / reach;
-      let nx = mix(3);
-      let ny = mix(4);
-      let nz = mix(5);
-      const long = Math.hypot(nx, ny, nz) || 1;
-      nx /= long;
-      ny /= long;
-      nz /= long;
-      inwardOf(v, corners, surface.inward);
+      let nx = at(v, o + 3);
+      let ny = at(v, o + 4);
+      let nz = at(v, o + 5);
       // Models are only ever turned, moved and scaled evenly.
+      const { world } = surface;
       const size = Math.hypot(at(m, 0), at(m, 1), at(m, 2));
-      for (let i = 0; i < 9; i++) {
-        surface.turn[i] = at(m, Math.floor(i / 3) * 4 + (i % 3)) / size;
-      }
       for (const r of [0, 1, 2] as const) {
         world[r] = (at(m, r) * nx + at(m, 4 + r) * ny + at(m, 8 + r) * nz) / size;
       }
@@ -432,8 +351,11 @@ export class HeroRaster {
       n[0] = nx;
       n[1] = ny;
       n[2] = nz;
+      for (const r of [0, 1, 2] as const) {
+        surface.shade[r] =
+          at(shade, r) * world[0] + at(shade, 3 + r) * world[1] + at(shade, 6 + r) * world[2];
+      }
       surface.pixel = (this.depth[cell] as number) * perPixel;
-      surface.curve = Math.min(1.5, curveOf(v, corners) * surface.pixel * 0.7);
       toKey(
         scene.key,
         m,
@@ -467,7 +389,7 @@ export class HeroRaster {
         );
       }
       surface.open = open;
-      surface.glow = scene.glow * (1 + 0.4 * Math.min(1, pose.highlight));
+      surface.glow = scene.glow * (1 + 0.4 * pose.highlight);
       surface.highlight = pose.highlight;
       surface.flash =
         pose.flash > 0
@@ -480,15 +402,9 @@ export class HeroRaster {
               )
             )
           : 0;
-      shadeHero(
-        surface,
-        scene.deck,
-        onDeck ? standing.mood : scene.mood,
-        scene.lamp ?? LAMP_OUT,
-        out
-      );
+      shadeHero(surface, scene.deck, onDeck ? standing.mood : scene.mood, out);
       if (scene.fog) {
-        bayFog(out, wx, wy);
+        bayFog(out, Math.hypot(wx, wy));
       }
       pixels[cell * 4] = out[0] * 255;
       pixels[cell * 4 + 1] = out[1] * 255;
@@ -502,25 +418,21 @@ export class HeroRaster {
     return this.depth[Math.floor(y) * width + Math.floor(x)] ?? Infinity;
   }
 
-  /** Share of the key reaching a point: three by three cells of the shadow map, slid under it. */
+  /** Share of the key reaching a point: a two by two tent over the shadow map. */
   private lit(x: number, y: number, z: number): number {
     const ix = Math.floor(x);
     const iy = Math.floor(y);
-    if (ix < 1 || iy < 1 || ix >= SHADOW_SIZE - 2 || iy >= SHADOW_SIZE - 2) {
+    if (ix < 0 || iy < 0 || ix >= SHADOW_SIZE - 1 || iy >= SHADOW_SIZE - 1) {
       return 1;
     }
     const fx = x - ix;
     const fy = y - iy;
-    const across = [1 - fx, 1, 1, fx];
-    const down = [1 - fy, 1, 1, fy];
-    let lit = 0;
-    for (const [j, share] of down.entries()) {
-      const row = (iy + j - 1) * SHADOW_SIZE + ix - 1;
-      for (const [i, part] of across.entries()) {
-        lit += (this.shadow[row + i] as number) > z + 0.004 ? 0 : part * share;
-      }
-    }
-    return lit / 9;
+    const open = (dx: number, dy: number) =>
+      (this.shadow[(iy + dy) * SHADOW_SIZE + ix + dx] as number) > z + 0.004 ? 0 : 1;
+    return (
+      (open(0, 0) * (1 - fx) + open(1, 0) * fx) * (1 - fy) +
+      (open(0, 1) * (1 - fx) + open(1, 1) * fx) * fy
+    );
   }
 }
 

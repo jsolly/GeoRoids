@@ -185,8 +185,10 @@ export const CONTOUR_INK = {
  * backends evaluate the same falloff from the same rows.
  */
 export const FLOOR_LIGHT = {
-  /** Lights one frame carries; when full, a stronger light replaces the weakest. */
-  capacity: 16,
+  /** Lights one frame carries: the steady ones, then the flashes of blows. */
+  capacity: 30,
+  /** Slots for steady lights; when full, a stronger one replaces the weakest. */
+  steady: 24,
   /** Contour ink brightness with no light near it, as a share of its lit look. */
   ambient: 0.53,
   /** The most light can lift a line, as a share of its lit look. */

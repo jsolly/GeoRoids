@@ -25,7 +25,7 @@ import {
   type StageLines,
 } from './stageFloor';
 import { STAGE_FLOATS_PER_VERTEX, type StageMesh } from './stageGeometry';
-import { type StageModels, type StageShips, seatedPart, setBody, shipBody } from './stageModels';
+import { type StageModels, type StageShips, setBody, shipBody } from './stageModels';
 import type {
   StageDecal,
   StageFrame,
@@ -472,12 +472,7 @@ export class GlStageRenderer {
     this.models = { ...this.models, ships };
     const { pads, foundry } = this.models;
     this.pass.keepOnly(
-      [
-        ...[...ships.scout.parts, ...ships.hauler.parts].map(seatedPart),
-        pads.scout,
-        pads.hauler,
-        foundry,
-      ],
+      [...ships.scout.parts, ...ships.hauler.parts, pads.scout, pads.hauler, foundry],
       [ships.scout.whole, ships.hauler.whole]
     );
   }

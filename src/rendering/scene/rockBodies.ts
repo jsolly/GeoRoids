@@ -969,6 +969,29 @@ export function rockBite(seed: number, bite: number, struck: Readonly<Vec3>): Ve
   ]);
 }
 
+/** How far from the centre a rock's outermost block ends along `way`. */
+function surfaceAlong(parts: RockCut['parts'], way: Readonly<Vec3>): number {
+  let far = 0;
+  for (const sides of parts) {
+    let enter = 0;
+    let leave = Number.POSITIVE_INFINITY;
+    for (const { n, d } of sides) {
+      const rise = dot(n, way);
+      if (rise > 0) {
+        leave = Math.min(leave, d / rise);
+      } else if (rise < 0) {
+        enter = Math.max(enter, d / rise);
+      } else if (d < 0) {
+        leave = 0;
+      }
+    }
+    if (enter < leave) {
+      far = Math.max(far, leave);
+    }
+  }
+  return far;
+}
+
 /** A three-sided pit driven in along `way` to `depth` from the centre: the space it takes away. */
 function bitePlanes(
   way: Readonly<Vec3>,
@@ -1035,7 +1058,9 @@ export function rockBody(
   for (let i = 0; i < stage; i++) {
     const hash = (salt: number): number => rockHash(seed, BITE_SALT + i * 40 + salt);
     const way = rockBite(seed, i, struck);
-    bites.push(bitePlanes(way, 0.5 + 0.08 * hash(20) + i * 0.04, 0.62, hash));
+    // Driven in from the rock's own surface, so a slim slab loses as big a chunk as a stout block.
+    const depth = Math.max(0.2, surfaceAlong(cut.parts, way) - 0.34 - 0.08 * hash(20));
+    bites.push(bitePlanes(way, depth, 0.88, hash));
   }
   if (mineral === ROCK_MINERAL.crystal && stage > 0) {
     const points = blocks

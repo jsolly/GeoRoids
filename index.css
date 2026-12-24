@@ -121,6 +121,13 @@
     background: transparent; /* Remove any background color */
     overflow: hidden;
   }
+  /*
+   * The launch flies over play and under the menu that peels away in front of it, so for as long as
+   * it lasts the wrapper round both is no layer of its own.
+   */
+  #title-stage[data-launching] ~ #gameWrapper {
+    z-index: auto;
+  }
 
   /* Game area styling */
   #gameArea {
@@ -362,7 +369,7 @@
     visibility: hidden;
   }
   body[data-launch="landed"] :is(#gameArea > :not(canvas), .field-hint) {
-    transition: opacity 450ms ease-out;
+    transition: opacity 450ms ease-out 1s;
   }
 
   body.in-play:not(.game-overlay-open) {

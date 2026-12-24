@@ -518,6 +518,8 @@ export interface HeroSurface {
   curve: number;
   /** 1 lit by the key, 0 in its shadow. */
   key: number;
+  /** The share of the lamp's light that reaches here past the model's own parts. */
+  lamp: number;
   /** 1 open, 0 closed in by other parts. */
   open: number;
   identity: Readonly<Rgb>;
@@ -849,8 +851,11 @@ export interface DeckState {
 /** How strongly each light falls on a model: the hangar's even bay, or the title's low-key shot. */
 export interface HeroMood {
   readonly key: number;
+  readonly keyColor: Readonly<Rgb>;
   readonly fill: number;
   readonly rim: number;
+  /** Unit direction to the cold light behind the model, hero space. */
+  readonly rimFrom: Vec3;
   /** The warm lamps low on the near right. */
   readonly warm: number;
   /** Unit direction to the warm light, hero space, and how hard it catches edges turned to it. */
@@ -867,7 +872,7 @@ export interface HeroMood {
   readonly hazeShare: number;
 }
 
-/** One small light standing by the model for a moment: a seat's flash, a burning engine. */
+/** One small light standing by the model for a moment: a seat's flash, a burning engine, a launch. */
 export interface HeroLamp {
   /** Hero space. */
   readonly at: Vec3;
@@ -882,8 +887,10 @@ export const LAMP_OUT: HeroLamp = { at: [0, 0, 0], reach: 1, color: [0, 0, 0] };
 /** The hangar: one strong key over the turntable, nothing from below. */
 export const OPEN_MOOD: HeroMood = {
   key: 1.42,
+  keyColor: HERO_LIGHT.keyColor,
   fill: 1,
   rim: 1,
+  rimFrom: HERO_LIGHT.rimDirection,
   warm: 1,
   warmFrom: HERO_LIGHT.warmDirection,
   warmRim: 0,
@@ -1158,7 +1165,7 @@ export function shadeHero(
   const up = world[2] * 0.5 + 0.5;
   const facing = Math.max(dot(world, s.view), 0);
   const away = 1 - facing;
-  const rimward = Math.max(dot(world, L.rimDirection), 0);
+  const rimward = Math.max(dot(world, mood.rimFrom), 0);
   const warmDot = dot(world, mood.warmFrom);
   const warmward = Math.max(warmDot, 0);
   const warmEdge = smooth(-0.3, 0.4, warmDot) * (away ** 2.5 + line * 0.8) + warmward * L.warmWash;
@@ -1168,7 +1175,7 @@ export function shadeHero(
   const lambert = Math.max(dot(shade, KEY_LIGHT), 0);
   const keyed = keyLight * (0.5 + 0.5 * open) * mood.key;
   const keyGleam = gleam(shade, eye, KEY_LIGHT, rough) * L.keySpecular * keyed;
-  const rimGleam = gleam(world, s.view, L.rimDirection, rough) * L.rimSpecular * open * mood.rim;
+  const rimGleam = gleam(world, s.view, mood.rimFrom, rough) * L.rimSpecular * open * mood.rim;
   const warmGleam =
     gleam(world, s.view, mood.warmFrom, rough) *
     L.warmSpecular *
@@ -1199,7 +1206,7 @@ export function shadeHero(
   for (const c of C) {
     lampward[c] = (light.at[c] - s.at[c]) / Math.max(1e-3, lampFar);
   }
-  const lampNear = open / (1 + (lampFar / light.reach) ** 2) ** 2;
+  const lampNear = (s.lamp * open) / (1 + (lampFar / light.reach) ** 2) ** 2;
   const lampFace = Math.max(dot(world, lampward), 0) * lampNear;
   const lampGleam = gleam(world, s.view, lampward, rough) * L.warmSpecular * lampNear;
   const seen = s.material === HERO.glass ? cabin(p, s.sight, inner) : NONE;
@@ -1211,19 +1218,19 @@ export function shadeHero(
     const reflect = 0.04 + (base[c] - 0.04) * metal;
     const fresnel = reflect + (1 - reflect) * away ** 5 * (1 - rough) * 0.8;
     const body =
-      base[c] * lambert * L.keyColor[c] * keyed +
+      base[c] * lambert * mood.keyColor[c] * keyed +
       base[c] * (L.ground[c] + (L.sky[c] - L.ground[c]) * up + ambient) * open * mood.fill +
       base[c] * L.rimColor[c] * rimward * L.rimDiffuse * open * mood.rim +
       base[c] * L.warmColor[c] * warmward * L.warmGain * open * mood.warm +
       base[c] * light.color[c] * lampFace;
     out[c] =
       body * (0.16 + 0.84 * matte) * (1 - coatShare) +
-      (keyGleam * L.keyColor[c] +
+      (keyGleam * mood.keyColor[c] +
         rimGleam * L.rimColor[c] +
         warmGleam * L.warmColor[c] +
         lampGleam * light.color[c]) *
         fresnel +
-      coatGleam * L.keyColor[c] +
+      coatGleam * mood.keyColor[c] +
       mirror[c] * fresnel * mirrored +
       clear[c] * coatShare * mirrored +
       L.rimColor[c] * rimward * away ** 3 * L.rimEdge * open * mood.rim * (1 - 0.5 * rough) +
@@ -1502,13 +1509,14 @@ vec3 deckLines(vec2 at, float pixel, vec3 deck) {
  * p, n: model space; inward: the way in from the nearest hard edge along the surface.
  * turn: model axes into hero space; toShade: hero space into shading axes.
  * mood: key, fill, rim, mirror; under: its color, then the warm lamps' gain; warm: the way to
- * them and how hard they catch edges. A highlight past 1 is a module held up for comparison. The
+ * them and how hard they catch edges; rimFrom: the way to the rim light. lampAt: where the lamp stands, then its reach; lampLight:
+ * its color, then the share that reaches here. A highlight past 1 is a module held up for comparison. The
  * caller applies the mood's haze.
  */
 vec3 shadeHero(int material, float toneIn, float edge, vec3 p, vec3 n, vec3 inward, mat3 turn, mat3 toShade, vec3 at, vec3 sight,
                vec3 view, float pixel, float curveIn, float key, float open, vec3 identity, float glow,
-               float highlight, float flash, vec3 deck, vec4 mood, vec4 under, vec4 warm, float contact,
-               vec4 lampAt, vec3 lampColor) {
+               float highlight, float flash, vec3 deck, vec4 mood, vec4 under, vec4 warm, vec3 keyColor, vec3 rimFrom, float contact,
+               vec4 lampAt, vec4 lampLight) {
   if (FINISH_GLOW[material] > 0.0) {
     vec3 color = material == ${HERO.hot} ? ${glslVec3(L.hotColor)} * glow
       : material == ${HERO.lamp} ? ${glslVec3(L.lampColor)} : identity * ${g(L.lightGain)};
@@ -1659,7 +1667,7 @@ vec3 shadeHero(int material, float toneIn, float edge, vec3 p, vec3 n, vec3 inwa
   float up = world.z * 0.5 + 0.5;
   float facing = max(dot(world, view), 0.0);
   float away = 1.0 - facing;
-  float rimward = max(dot(world, ${glslVec3(L.rimDirection)}), 0.0);
+  float rimward = max(dot(world, rimFrom), 0.0);
   float warmDot = dot(world, warm.xyz);
   float warmward = max(warmDot, 0.0);
   float warmEdge = smoothstep(-0.3, 0.4, warmDot) * (pow(away, 2.5) + line * 0.8) + warmward * ${g(L.warmWash)};
@@ -1667,7 +1675,7 @@ vec3 shadeHero(int material, float toneIn, float edge, vec3 p, vec3 n, vec3 inwa
   float lambert = max(dot(shade, KEY_LIGHT), 0.0);
   float keyed = keyLight * (0.5 + 0.5 * open) * mood.x;
   float keyGleam = gleam(shade, eye, KEY_LIGHT, rough) * ${g(L.keySpecular)} * keyed;
-  float rimGleam = gleam(world, view, ${glslVec3(L.rimDirection)}, rough) * ${g(L.rimSpecular)} * open * mood.z;
+  float rimGleam = gleam(world, view, rimFrom, rough) * ${g(L.rimSpecular)} * open * mood.z;
   float warmGleam = gleam(world, view, warm.xyz, rough) * ${g(L.warmSpecular)} * open * (under.w + warm.w * warmNear);
   float coatShare = coat * (0.045 + 0.7 * pow(1.0 - max(dot(smooth_, view), 0.0), 5.0));
   float coatGleam = coat * 0.05 * gleam(shade, eye, KEY_LIGHT, 0.12 + coatRough) * ${g(L.keySpecular)} * keyed;
@@ -1675,7 +1683,7 @@ vec3 shadeHero(int material, float toneIn, float edge, vec3 p, vec3 n, vec3 inwa
   float lampFar = length(lampAt.xyz - at);
   vec3 lampward = (lampAt.xyz - at) / max(1e-3, lampFar);
   float lampNear = lampFar / lampAt.w;
-  lampNear = open / ((1.0 + lampNear * lampNear) * (1.0 + lampNear * lampNear));
+  lampNear = lampLight.a * open / ((1.0 + lampNear * lampNear) * (1.0 + lampNear * lampNear));
   float lampFace = max(dot(world, lampward), 0.0) * lampNear;
   float lampGleam = gleam(world, view, lampward, rough) * ${g(L.warmSpecular)} * lampNear;
   vec3 mirror = bay(2.0 * facing * world - view, rough);
@@ -1684,17 +1692,17 @@ vec3 shadeHero(int material, float toneIn, float edge, vec3 p, vec3 n, vec3 inwa
   vec3 ambient = mix(${glslVec3(SHADING.ambientLow)}, ${glslVec3(SHADING.ambientHigh)}, max(shade.z, 0.0));
   vec3 reflectance = mix(vec3(0.04), base, metal);
   vec3 fresnel = reflectance + (1.0 - reflectance) * pow(away, 5.0) * (1.0 - rough) * 0.8;
-  vec3 body = base * (lambert * ${glslVec3(L.keyColor)} * keyed
+  vec3 body = base * (lambert * keyColor * keyed
     + (mix(${glslVec3(L.ground)}, ${glslVec3(L.sky)}, up) + ambient) * open * mood.y
     + ${glslVec3(L.rimColor)} * rimward * ${g(L.rimDiffuse)} * open * mood.z
-    + ${glslVec3(L.warmColor)} * warmward * ${g(L.warmGain)} * open * under.w + lampColor * lampFace);
+    + ${glslVec3(L.warmColor)} * warmward * ${g(L.warmGain)} * open * under.w + lampLight.rgb * lampFace);
   vec3 marks = material == ${HERO.deck} ? deckLines(p.xy, pixel, deck) * open * (0.45 + 0.55 * key) : vec3(0.0);
   if (material == ${HERO.bore}) {
     marks = (${glslVec3(L.boreNear)} * pow(toneIn, 5.0) + ${glslVec3(L.boreFar)} * toneIn * toneIn) * glow;
   }
   vec3 lit = marks + body * (1.0 - 0.84 * metal) * (1.0 - coatShare)
-    + (keyGleam * ${glslVec3(L.keyColor)} + rimGleam * ${glslVec3(L.rimColor)} + warmGleam * ${glslVec3(L.warmColor)} + lampGleam * lampColor) * fresnel
-    + coatGleam * ${glslVec3(L.keyColor)}
+    + (keyGleam * keyColor + rimGleam * ${glslVec3(L.rimColor)} + warmGleam * ${glslVec3(L.warmColor)} + lampGleam * lampLight.rgb) * fresnel
+    + coatGleam * keyColor
     + mirror * fresnel * mirrored
     + clear * coatShare * mirrored
     + ${glslVec3(L.rimColor)} * rimward * away * away * away * ${g(L.rimEdge)} * open * mood.z * (1.0 - 0.5 * rough)

@@ -4,21 +4,23 @@
     {
       "id": "play",
       "runner": "macos-15",
-      "minutes": 25
+      "minutes": 15
     }
   ],
-  "port": 4460,
+  "port": 4470,
   "stackArgs": [],
-  "command": "'node' 'fly.mjs' 'phone'",
-  "askedAt": 1798105871807,
+  "command": "'bash' 'live.sh'",
+  "askedAt": 1798105892078,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/crit-p2-r9/play",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/shipbake/bench4",
     "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/crit-p2-r9/play"
+      "/tmp/claude-0/s/855914813762/scratchpad/shipbake/bench4",
+      "/tmp/claude-0/s/855914813762/scratchpad/shipbake/bench4/out",
+      "/tmp/claude-0/s/855914813762/scratchpad/shipbake/joined-wt"
     ],
     "links": [
       [
-        "/home/user/wt-p2-ships",
+        "/home/user/wt-ship-bake",
         "."
       ],
       [
@@ -31,5 +33,5 @@
       ]
     ]
   },
-  "target": "bd84cbe8b6af8f725d619dc078987fbcd5ee3bc6"
+  "target": "c94f80601d3475b51e7f33c557984fc0e51b54f9"
 }

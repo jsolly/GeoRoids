@@ -10,9 +10,10 @@ import { BURST_LIGHT_ROW, BURST_LIGHTS } from './burstLights';
 import { type ContourFocus, FLOOR_LIGHT, FLOOR_LIGHT_ROW, type FloorRelief } from './floorLook';
 import { HEADLIGHT, HEADLIGHT_ROW } from './headlights';
 import type { MeshEntry } from './meshes';
-import { bankedReach } from './meshPlacement';
 import { ParticleRing } from './particles';
+import type { Turn, Vec3 } from './rockBodies';
 import type { Rgb } from './shading';
+import type { ShipHull } from './shipHulls';
 
 export type ContourLayer = {
   index: number;
@@ -21,43 +22,51 @@ export type ContourLayer = {
   rails: ContourLevel['rails'];
 };
 
+/** x, y, scale, angle | base, count, lift, draw height | r, g, b, gloss | albedo, flash, glow, alpha */
+export const MESH_ROW = 16;
 /**
- * x, y, scale, angle | base, count, bank, lift | r, g, b, gloss | albedo, flash, glow, alpha |
- * depth bias, assembly spread, rim strength, hero (1: drawn in a full-resolution hero tile) |
- * cargo fill, cargo lamp, muzzle light, lost health | pilot's wing marking,
- * bearing of the last blow, where on the hull it landed, engine level
+ * Crew hulls a frame can hold. The WebGL2 backend draws each one into its own supersampled
+ * tile (`heroHulls.ts`), whatever scale the quality governor renders the rest of the scene at.
  */
-export const MESH_ROW = 28;
-/** Where a mesh row keeps its rim strength. */
-export const MESH_RIM = 18;
-/** Where a mesh row's hero flag sits. */
-export const MESH_HERO = 19;
-/** Where a mesh row keeps its cargo hold's fill (0..1) and the loaded crates' glow. */
-export const MESH_CARGO = 20;
-/** Where a mesh row keeps the light its own guns throw on the hull (0..1). */
-export const MESH_MUZZLE = 22;
-/** Where a mesh row keeps a crew hull's lost health (0..1), burnt into its plating. */
-export const MESH_DAMAGE = 23;
-/** Where a mesh row keeps the number of its pilot's wing marking (-1: none). */
-const MESH_PILOT = 24;
-/** Where a mesh row keeps the side a blow landed on: a world angle from the hull's centre. */
-export const MESH_STRUCK = 25;
-/** Where a mesh row keeps the scar of that blow: its bearing from the hull's middle, in the hull's own axes. */
-export const MESH_WOUND = 26;
-/** Where a mesh row keeps the engine level (0..1) that lights its tail. */
-export const MESH_ENGINE = 27;
+export const HULL_SLOTS = 16;
+
+/** One crew hull: how it stands and what is happening to it. */
+export interface HullRow {
+  hull: ShipHull;
+  x: number;
+  y: number;
+  /** World units per model unit. */
+  scale: number;
+  angle: number;
+  bank: number;
+  /** World radius that holds all of it, a deploying hull's far-flung pieces too. */
+  reach: number;
+  /** A deploying hull: its pieces are this many model units out and close as it falls to 0. */
+  spread: number;
+  /** The pilot's own colour: the hull's enamel, its engines' light, its trail and shots. */
+  identity: Readonly<Rgb>;
+  /** 0..1 thrust: how much the engine bells light the plating round them. */
+  engine: number;
+  /** 0..1 light a shot just fired throws back on the nose. */
+  muzzle: number;
+  /** 0..1 hit flash. */
+  flash: number;
+  /** 0..1 lost health: it spreads scorch over the plating. */
+  damage: number;
+  /** How full the cargo hold is, 0..1, and its crates' glow: 1, pulsing while the hold is full. */
+  cargo: number;
+  cargoLamp: number;
+  /** 0..1 running lights. */
+  glow: number;
+  /** Which wing marking the pilot flies (`PILOT_MARKS`); -1 is none. */
+  mark: number;
+}
 /**
- * Crew hulls a frame can mark as heroes. The WebGL2 backend draws each one into
- * its own supersampled tile (`heroHulls.ts`), whatever scale the quality
- * governor renders the rest of the scene at.
+ * x, y, size, lift | form row (`rockForms`), seed, flash, alpha |
+ * hit x, y, z (view axes, on the surface), squash | mineral, core glow, damage, heat |
+ * struck x, y, z (first blow, body axes), scorch | turn x, y, z, w (body to view).
  */
-export const HERO_SLOTS = 8;
-/**
- * x, y, size, angle | form row (`rockForms`), seed, flash, alpha |
- * damage, hit x, hit y, squash | mineral, core glow, lift, heat |
- * struck x, struck y (first blow, rock-local), scorch, contact.
- */
-export const ROCK_ROW = 20;
+export const ROCK_ROW = 24;
 /**
  * ax, ay, bx, by | halfWidth, glow, r, g | b, alpha, occlusion, 0. The GL contour rows use the
  * last two for the distance along the rail and the level and rail (`contourRowKey`).
@@ -68,8 +77,8 @@ export const RIBBON_VERTEX = 10;
 /** A ribbon segment is two triangles. */
 export const RIBBON_SEGMENT_VERTICES = 6;
 
-/** One swell of the floor's surge: x, y, radius, height | light r, g, b, 0. */
-export const SURGE_ROW = 8;
+/** One swell of the floor's surge: its start x, y and end x, y | light r, g, b, radius | height, 0, 0, 0. */
+export const SURGE_ROW = 12;
 
 export interface SceneCapacity {
   meshes: number;
@@ -98,6 +107,7 @@ export interface SceneView {
 /** Rows a frame had no room for, by kind. Any non-zero count is a capacity bug. */
 export interface SceneDroppedRows {
   meshes: number;
+  hulls: number;
   rocks: number;
   lines: number;
   ribbons: number;
@@ -119,10 +129,8 @@ export class SceneFrame {
   readonly ribbons: Float32Array;
   readonly surges: Float32Array;
   meshCount = 0;
-  /** Mesh rows marked as heroes, in priority order (the local hull first), and each one's world reach. */
-  readonly heroRows = new Int32Array(HERO_SLOTS);
-  readonly heroReach = new Float32Array(HERO_SLOTS);
-  heroCount = 0;
+  /** The crew's hulls, the first on top. */
+  readonly hulls: HullRow[] = [];
   rockCount = 0;
   floorLineCount = 0;
   lineCount = 0;
@@ -137,9 +145,13 @@ export class SceneFrame {
   floor: FloorRelief | null = null;
   /** Half-length vector (world units) of the star dust's speed streak (`dustStreak`). */
   readonly dustStreak: [number, number] = [0, 0];
+  /** How far the light over the flats has drifted (`sheenDrift`), in turns of its two tiles. */
+  readonly sheenDrift: [number, number] = [0, 0];
   /** Floor lights (`FLOOR_LIGHT_ROW` floats each): ships, rocks and hearths lighting the ground. */
   readonly floorLights = new Float32Array(FLOOR_LIGHT.capacity * FLOOR_LIGHT_ROW);
   floorLightCount = 0;
+  /** How many of those, the last rows, are flashes. */
+  floorFlashCount = 0;
   /** Burst lights (`BURST_LIGHT_ROW` floats each): impacts lighting the bodies round them. */
   readonly burstLights = new Float32Array(BURST_LIGHTS * BURST_LIGHT_ROW);
   burstLightCount = 0;
@@ -156,6 +168,8 @@ export class SceneFrame {
     strength: 0,
     ahead: 1,
     behind: 1,
+    dark: 0,
+    darkShare: 0,
     color: [0, 0, 0],
     pulseReach: 0,
     pulseStrength: 0,
@@ -163,6 +177,7 @@ export class SceneFrame {
     flowStrength: 0,
   };
   droppedMeshes = 0;
+  droppedHulls = 0;
   droppedRocks = 0;
   droppedLines = 0;
   droppedRibbons = 0;
@@ -185,11 +200,13 @@ export class SceneFrame {
   begin(view: SceneView, time: number): void {
     this.held = CREW_ROOM;
     this.meshCount = 0;
-    this.heroCount = 0;
+    this.hulls.length = 0;
+    this.droppedHulls = 0;
     this.rockCount = 0;
     this.floorLineCount = 0;
     this.lineCount = 0;
     this.floorLightCount = 0;
+    this.floorFlashCount = 0;
     this.burstLightCount = 0;
     this.headlightCount = 0;
     this.ribbonSegmentCount = 0;
@@ -231,44 +248,15 @@ interface MeshLook {
   gloss: number;
   albedo: number;
   flash?: number;
-  /** World angle from a crew hull's centre toward the blow that lit `flash`: only that side flares. */
-  struck?: number;
   glow?: number;
   alpha?: number;
-  bank?: number;
   /** Height above the floor, in units of the instance scale; offsets the drop shadow. */
   lift?: number;
   /** Extra draw height in world units; the local ship uses it to stay above every effect. */
   depthBias?: number;
-  /**
-   * A deploying hull: each facet starts this many model units out along its
-   * centroid direction and converges as the spread falls to 0.
-   */
-  spread?: number;
-  /** Rim light strength (1 for props; crew hulls carry a stronger crew-colored rim). */
-  rim?: number;
-  /**
-   * A crew hull: drawn at full backing resolution when a hero slot is free. A
-   * deploying hull (spread above 0) stays in the scene, whose bounds its facets leave.
-   */
-  hero?: boolean;
-  /** How full the hull's cargo hold is, 0..1: its bay cells light as gold crates aft to fore. */
-  cargo?: number;
-  /** The loaded crates' glow: 1, pulsing while the hold is full. */
-  cargoLamp?: number;
-  /** Which wing marking the pilot flies (`PILOT_MARKS`); -1, or left out, is none. */
-  mark?: number;
-  /** 0..1 thrust: how much the engine bells light the plating round them. */
-  engine?: number;
-  /** 0..1 light a shot just fired throws back on the nose. */
-  muzzle?: number;
-  /** 0..1 lost health of a crew hull: it spreads scorch over the plating. */
-  damage?: number;
-  /** Bearing, in the hull's own axes, of the last blow: the burn is deepest there. */
-  wound?: number;
 }
 
-/** Add one lit model whose farthest solid point lands on radius `scale`, banked or level. */
+/** Add one lit model whose farthest solid point lands on radius `scale`. */
 export function pushMesh(
   frame: SceneFrame,
   mesh: MeshEntry,
@@ -286,13 +274,12 @@ export function pushMesh(
   const d = frame.meshes;
   d[o] = x;
   d[o + 1] = y;
-  const bank = look.bank ?? 0;
-  d[o + 2] = scale / bankedReach(mesh, bank);
+  d[o + 2] = scale;
   d[o + 3] = angle;
   d[o + 4] = mesh.base;
   d[o + 5] = mesh.count;
-  d[o + 6] = bank;
-  d[o + 7] = look.lift ?? 0.3;
+  d[o + 6] = look.lift ?? 0.3;
+  d[o + 7] = look.depthBias ?? 0;
   d[o + 8] = look.identity[0];
   d[o + 9] = look.identity[1];
   d[o + 10] = look.identity[2];
@@ -301,26 +288,16 @@ export function pushMesh(
   d[o + 13] = look.flash ?? 0;
   d[o + 14] = look.glow ?? 1;
   d[o + 15] = look.alpha ?? 1;
-  d[o + 16] = look.depthBias ?? 0;
-  d[o + 17] = look.spread ?? 0;
-  d[o + MESH_RIM] = look.rim ?? 1;
-  const hero = look.hero === true && frame.heroCount < HERO_SLOTS;
-  d[o + MESH_HERO] = hero ? 1 : 0;
-  d[o + MESH_CARGO] = look.cargo ?? 0;
-  d[o + MESH_CARGO + 1] = look.cargoLamp ?? 1;
-  d[o + MESH_MUZZLE] = look.muzzle ?? 0;
-  d[o + MESH_DAMAGE] = look.damage ?? 0;
-  d[o + MESH_PILOT] = look.mark ?? -1;
-  d[o + MESH_STRUCK] = look.struck ?? 0;
-  d[o + MESH_WOUND] = look.wound ?? 0;
-  d[o + MESH_ENGINE] = look.engine ?? 0;
-  if (hero) {
-    frame.heroRows[frame.heroCount] = frame.meshCount;
-    // A deploying hull's facets start `spread` model units out, past its hit circle.
-    frame.heroReach[frame.heroCount] = scale * (1 + (look.spread ?? 0));
-    frame.heroCount += 1;
-  }
   frame.meshCount += 1;
+}
+
+/** Add one crew hull; the first added is drawn on top. */
+export function pushHull(frame: SceneFrame, row: HullRow): void {
+  if (frame.hulls.length >= HULL_SLOTS) {
+    frame.droppedHulls += 1;
+    return;
+  }
+  frame.hulls.push(row);
 }
 
 interface RockLook {
@@ -337,19 +314,15 @@ interface RockLook {
   damage?: number;
   /** 0..1: every seam blazes, for a rock about to give, a shard just thrown, a fragment just born. */
   heat?: number;
-  /** 0..1 hit flash on the face struck along (hitX, hitY), a rock-local unit direction. */
+  /** 0..1 hit flash on the face struck at `hit`, a point of the surface in view axes (unit radius). */
   flash?: number;
-  hitX?: number;
-  hitY?: number;
-  /** How far from the centre the outline lies where the blow landed (rock-local). */
-  contact?: number;
+  hit?: Readonly<Vec3>;
   /** 0..1: the pit the last blow left, still glowing. */
   scorch?: number;
   /** 0..1: the form is pressed flatter along the hit direction (a wobble). */
   squash?: number;
-  /** Rock-local unit direction of the first blow: cracks spread from there (0, 0: a seeded fault). */
-  struckX?: number;
-  struckY?: number;
+  /** Body direction of the first blow: cracks spread from there (omitted: a seeded fault). */
+  struck?: Readonly<Vec3>;
 }
 
 /** Add one rock (or splinter) whose farthest point lies `size` from its centre. */
@@ -358,7 +331,7 @@ export function pushRock(
   x: number,
   y: number,
   size: number,
-  angle: number,
+  turn: Readonly<Turn>,
   look: RockLook
 ): void {
   if (frame.rockCount >= frame.capacity.rocks) {
@@ -370,23 +343,24 @@ export function pushRock(
   d[o] = x;
   d[o + 1] = y;
   d[o + 2] = size;
-  d[o + 3] = angle;
+  d[o + 3] = look.lift ?? 0.25;
   d[o + 4] = look.form;
   d[o + 5] = look.seed;
   d[o + 6] = look.flash ?? 0;
   d[o + 7] = look.alpha ?? 1;
-  d[o + 8] = look.damage ?? 0;
-  d[o + 9] = look.hitX ?? 1;
-  d[o + 10] = look.hitY ?? 0;
+  d[o + 8] = look.hit?.[0] ?? 0.9;
+  d[o + 9] = look.hit?.[1] ?? 0;
+  d[o + 10] = look.hit?.[2] ?? 0;
   d[o + 11] = look.squash ?? 0;
   d[o + 12] = look.mineral;
   d[o + 13] = look.glow ?? 0;
-  d[o + 14] = look.lift ?? 0.25;
+  d[o + 14] = look.damage ?? 0;
   d[o + 15] = look.heat ?? 0;
-  d[o + 16] = look.struckX ?? 0;
-  d[o + 17] = look.struckY ?? 0;
-  d[o + 18] = look.scorch ?? 0;
-  d[o + 19] = look.contact ?? 1;
+  d[o + 16] = look.struck?.[0] ?? 0;
+  d[o + 17] = look.struck?.[1] ?? 0;
+  d[o + 18] = look.struck?.[2] ?? 0;
+  d[o + 19] = look.scorch ?? 0;
+  d.set(turn, o + 20);
   frame.rockCount += 1;
 }
 
@@ -405,7 +379,7 @@ export function pushBurstLight(
   const rows = frame.burstLights;
   let slot = frame.burstLightCount;
   if (slot >= BURST_LIGHTS) {
-    slot = weakestLight(rows, BURST_LIGHTS, BURST_LIGHT_ROW, intensity * reach * reach);
+    slot = weakestLight(rows, 0, BURST_LIGHTS, BURST_LIGHT_ROW, intensity * reach * reach);
     if (slot < 0) {
       return;
     }
@@ -422,11 +396,17 @@ export function pushBurstLight(
   rows[o + 6] = color[2];
 }
 
-/** Index of the weakest light row (reach at +2, intensity at +3) under `weight`, or -1. */
-function weakestLight(rows: Float32Array, count: number, stride: number, weight: number): number {
+/** Index of the weakest light row in `from`..`to` (reach at +2, intensity at +3) under `weight`, or -1. */
+function weakestLight(
+  rows: Float32Array,
+  from: number,
+  to: number,
+  stride: number,
+  weight: number
+): number {
   let weakest = weight;
   let slot = -1;
-  for (let i = 0; i < count; i++) {
+  for (let i = from; i < to; i++) {
     const reach = rows[i * stride + 2] as number;
     const other = (rows[i * stride + 3] as number) * reach * reach;
     if (other < weakest) {
@@ -497,28 +477,34 @@ interface FloorLightLook {
 }
 
 /**
- * Add one floor light at (x, y). Lights out of view are skipped; when the frame
- * is full, the new light replaces the weakest (by intensity × reach²) if it is stronger.
+ * Add one floor light at (x, y). Lights out of view are skipped; when its slots
+ * are full, the new light replaces the weakest (by intensity × reach²) if it is stronger.
+ * A `flash` has slots of its own after every steady light, so push flashes last:
+ * a blow must never put out the light and shadow of a rock across the screen.
  */
 export function pushFloorLight(
   frame: SceneFrame,
   x: number,
   y: number,
-  look: FloorLightLook
+  look: FloorLightLook,
+  flash = false
 ): void {
   if (!(look.reach > 0) || !(look.intensity > 0) || !frame.isVisible(x, y, look.reach)) {
     return;
   }
   const rows = frame.floorLights;
   const weight = look.intensity * look.reach * look.reach;
-  let slot = frame.floorLightCount;
-  if (slot >= FLOOR_LIGHT.capacity) {
-    slot = weakestLight(rows, FLOOR_LIGHT.capacity, FLOOR_LIGHT_ROW, weight);
+  const count = frame.floorLightCount;
+  let slot = count;
+  if (count >= (flash ? FLOOR_LIGHT.capacity : FLOOR_LIGHT.steady)) {
+    const from = flash ? count - frame.floorFlashCount : 0;
+    slot = weakestLight(rows, from, count, FLOOR_LIGHT_ROW, weight);
     if (slot < 0) {
       return;
     }
   } else {
     frame.floorLightCount += 1;
+    frame.floorFlashCount += flash ? 1 : 0;
   }
   const o = slot * FLOOR_LIGHT_ROW;
   rows[o] = x;
@@ -531,20 +517,27 @@ export function pushFloorLight(
   rows[o + 7] = look.shadow ?? 0;
 }
 
+/** Where a swell's gaussian ends, in radii from its middle line. */
+export const SURGE_EDGE = 2.2;
+
 /**
- * Add one swell of the floor's surge: ground `height` world units up at its middle, falling off as
- * a gaussian of `radius`, lit `light` strong in `color`. Swells out of view are skipped.
+ * Add one swell of the floor's surge, a ridge from (`fromX`, `fromY`) to (`toX`, `toY`), or a dome
+ * where the two are one point: ground `height` world units up along its middle, falling off as a
+ * gaussian of `radius`, lit `light` strong in `color`. Swells out of view are skipped.
  */
 export function pushSurge(
   frame: SceneFrame,
-  x: number,
-  y: number,
+  fromX: number,
+  fromY: number,
+  toX: number,
+  toY: number,
   radius: number,
   height: number,
   color: Readonly<Rgb>,
   light: number
 ): void {
-  if (!frame.isVisible(x, y, radius * 2)) {
+  const reach = radius * SURGE_EDGE + Math.hypot(toX - fromX, toY - fromY) / 2;
+  if (!frame.isVisible((fromX + toX) / 2, (fromY + toY) / 2, reach)) {
     return;
   }
   if (frame.surgeCount >= frame.capacity.surges) {
@@ -553,14 +546,15 @@ export function pushSurge(
   }
   const o = frame.surgeCount * SURGE_ROW;
   const d = frame.surges;
-  d[o] = x;
-  d[o + 1] = y;
-  d[o + 2] = radius;
-  d[o + 3] = height;
+  d[o] = fromX;
+  d[o + 1] = fromY;
+  d[o + 2] = toX;
+  d[o + 3] = toY;
   d[o + 4] = color[0] * light;
   d[o + 5] = color[1] * light;
   d[o + 6] = color[2] * light;
-  d[o + 7] = 0;
+  d[o + 7] = radius;
+  d[o + 8] = height;
   frame.surgeCount += 1;
 }
 
@@ -577,18 +571,12 @@ export const RIBBON_LOOK = {
   hazeGain: 1.3,
   /** The core narrows from `hotFalloff` at full heat to `coreFalloff` as it cools. */
   coreFalloff: 16,
-  hotFalloff: 9,
-  /** Share of the width, squared, over which a hot core's body ends, and the haze it gives up. */
-  bodyFrom: 0.08,
-  bodyTo: 0.3,
-  hotHazeLost: 0.45,
+  hotFalloff: 6.5,
   coreGain: 1.9,
   core: [1, 0.96, 0.86] as Rgb,
-  whiteFrom: 0.5,
+  whiteFrom: 0.45,
   /** How bright a churning ribbon's thickest gas is, against the same light spread evenly. */
-  billowGain: 1.45,
-  /** What is left of it between two billows: thin gas, never a hole. */
-  billowFloor: 0.3,
+  billowGain: 1.7,
 } as const;
 
 /** One cross-section of a light ribbon. */
@@ -730,6 +718,8 @@ export function pushRibbonCurve(frame: SceneFrame, a: RibbonKnot, b: RibbonKnot)
     curveTo.g = a.g + (b.g - a.g) * t;
     curveTo.b = a.b + (b.b - a.b) * t;
     curveTo.alpha = a.alpha + (b.alpha - a.alpha) * t;
+    curveTo.along = a.along + (b.along - a.along) * t;
+    curveTo.churn = a.churn + (b.churn - a.churn) * t;
     pushRibbonSegment(frame, curveFrom, curveTo);
     Object.assign(curveFrom, curveTo);
   }

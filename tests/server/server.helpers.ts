@@ -1857,7 +1857,7 @@ export class PredictingClient {
   constructor(
     readonly pilot: Pilot,
     seen: AppliedFrame,
-    private readonly latency: number
+    private latency: number
   ) {
     const own = actor(seen, pilot.id);
     const kitId = own.kitId;
@@ -1951,6 +1951,11 @@ export class PredictingClient {
    */
   stall(frames: number): void {
     this.heldUntil = this.played + this.latency + frames;
+  }
+
+  /** The connection finds a shorter way: from now on each message takes `latency` frames. */
+  quicken(latency: number): void {
+    this.latency = latency;
   }
 
   /**

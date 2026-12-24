@@ -464,3 +464,48 @@ test('A crewmate whose frames stall for a second draws a drifting rock where eve
   expect(coasted).toBeGreaterThan(STALL_FRAMES - 2 * ONE_WAY_FRAMES);
   expect(stalled.diagnostics.report().rockSnaps).toBe(0);
 });
+
+test('A pilot whose connection suddenly quickens sees a drifting rock glide on without a stutter', async () => {
+  const DRIFT = 1;
+  const world = await testWorld({
+    seed: 47,
+    scene: {
+      pilots: [{ name: 'Alice', kit: 'scout', at: FIELD }],
+      rocks: [
+        {
+          id: 'drifter',
+          material: 'metal',
+          size: 30,
+          at: { x: FIELD.x - 100, y: FIELD.y + 600 },
+          velocity: { x: DRIFT, y: 0 },
+        },
+      ],
+      joinProtection: false,
+    },
+  });
+  const alice = world.pilot('Alice');
+  // A third of a second each way, as while a phone changes networks; then the usual trip.
+  const client = new PredictingClient(alice, await alice.frame(), 20 + ONE_WAY_FRAMES);
+  await flyTogether(world, [client], 90, () => hold);
+  client.quicken(ONE_WAY_FRAMES);
+  const drawn: number[] = [];
+  await flyTogether(
+    world,
+    [client],
+    180,
+    () => hold,
+    () => {
+      const rock = client.roid('drifter');
+      if (rock) {
+        expect(client.predicts(rock)).toBe(false);
+        drawn.push(rock.position.x);
+      }
+    }
+  );
+  expect(drawn).toHaveLength(180);
+  // Every rock and ship drawn from frames runs a tenth fast until the page has caught up with the
+  // shorter trip; none ever stands for a frame and then jumps.
+  const strides = drawn.slice(1).map((x, frame) => (x - (drawn[frame] ?? x)) / DRIFT);
+  expect(Math.min(...strides)).toBeGreaterThan(0.85);
+  expect(Math.max(...strides)).toBeLessThan(1.15);
+});

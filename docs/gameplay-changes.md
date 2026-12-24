@@ -68,7 +68,9 @@ drawing share ([one shape per body](../georoids-art/style-guide.md#one-shape-per
   other rocks
   are drawn 100 ms behind the newest snapshot (`NetClock`,
   `RemoteShipTimeline`), and a page that hung passes its clock over the steps it
-  dropped unflown; when the snapshots stall, a rock drawn from them
+  dropped unflown. Each body keeps its snapshots as far back as it can be drawn
+  (`MotionSamples`), so it glides on while a page catches up or its drawn clock eases
+  onto a connection that just got quicker; when the snapshots stall, a rock drawn from them
   coasts on from the newest with the shared belt step, so a rock that meets
   nothing is drawn where the server has it however long the stall lasts (the
   same test's stalled crewmate), and only a contact the stalled pilot has not

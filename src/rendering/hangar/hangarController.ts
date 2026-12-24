@@ -75,7 +75,7 @@ interface Renderer {
 
 interface GlStage {
   readonly gl: WebGL2RenderingContext;
-  /** Nothing is on the GPU yet. */
+  /** Not everything is on the GPU yet. */
   readonly fresh: boolean;
   readonly renderer: GlHangarRenderer;
 }
@@ -94,7 +94,7 @@ function glStage(canvas: HTMLCanvasElement): GlStage | null {
     const { canvas: kept } = known.gl;
     (kept as HTMLCanvasElement).className = canvas.className;
     canvas.replaceWith(kept as HTMLCanvasElement);
-    return { ...known, fresh: false };
+    return known;
   }
   const gl = canvas.getContext('webgl2', {
     antialias: true,
@@ -997,9 +997,12 @@ export class HangarStageController {
     this.hum?.stop(0.6);
     this.hum = null;
     if (this.gl && !this.gl.gl.isContextLost()) {
-      // One pixel is all the picture it needs until the next visit: the full-size ones go.
-      this.gl.renderer.draw(this.stage.frame(this.stageTime, 1, 1), 1, this.grid.spacing);
-      resting = this.gl;
+      // One pixel is all the picture it needs until the next visit: the full-size ones go. Shut
+      // before its programs were linked it has drawn none, and drawing would hold the page for them.
+      if (programsLinked(this.gl.gl)) {
+        this.gl.renderer.draw(this.stage.frame(this.stageTime, 1, 1), 1, this.grid.spacing);
+      }
+      resting = { ...this.gl, fresh: this.gl.fresh && this.fitting !== null };
     }
   }
 }

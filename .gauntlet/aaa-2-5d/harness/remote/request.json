@@ -20,8 +20,8 @@
       "minutes": 45
     },
     {
-      "id": "command-wide-deliver",
-      "case": "wide-deliver",
+      "id": "command-wide-deliver-crew",
+      "case": "wide-deliver-crew",
       "runner": "ubuntu-24.04-arm",
       "minutes": 45
     },
@@ -52,6 +52,6 @@
   ],
   "collect": "sout",
   "command": "case \"$REMOTE_CASE\" in *smash*|*deliver*) n=\"--clip-seconds 14.5\";; *mine-damage|*tow*) n=\"--clip-seconds 11\";; *take-damage*) n=\"--clip-seconds 9\";; *title*) n=\"\";; *) n=\"--clip-seconds 9\";; esac; node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 12 $n",
-  "askedAt": 1798081551513,
-  "target": "4b7e8573a3fd1f6703408451fdc3c3584c11fb6d"
+  "askedAt": 1798082041612,
+  "target": "4b7e8573a3fd1f6703408451fdc3c3584c11fb6d with uncommitted edits"
 }

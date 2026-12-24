@@ -67,10 +67,10 @@ const SECTION_MIX: Record<ScoreSection, Record<ScoreStemId, number>> = {
     'score-peak': 0,
   },
   work: {
-    'score-cruise': 0.5,
+    'score-cruise': 0.3,
     'score-pulse': 0,
     'score-flow': 0.3,
-    'score-work': 0.34,
+    'score-work': 0.42,
     'score-peak': 0,
   },
   peak: {
@@ -228,6 +228,12 @@ const STINGERS = {
 } as const satisfies Record<string, StingerSpec>;
 type StingerId = keyof typeof STINGERS;
 
+/**
+ * The bar the score comes in on: the first of the two that build to the cruise's downbeat, so a
+ * launch arrives in the world on the way up and the open bars are still 12 s off.
+ */
+const SCORE_ENTRY_SECONDS = 6 * SCORE_BAR_SECONDS;
+
 /** Everything flight needs, fetched while the title plays so Enter Universe never waits. */
 const FLIGHT_MUSIC: readonly MusicAssetId[] = [
   ...SCORE_STEMS,
@@ -355,7 +361,9 @@ function startLoop(
   output: AudioNode,
   when: number,
   level: number,
-  fade: number
+  fade: number,
+  /** Seconds into the loop it comes in at. */
+  entry = 0
 ): Loop {
   const { context } = mixer;
   const buffer = asset.buffers[0];
@@ -372,7 +380,7 @@ function startLoop(
   gain.gain.setTargetAtTime(level, when, fade / 3);
   source.connect(gain);
   gain.connect(output);
-  source.start(when, asset.loop.start);
+  source.start(when, asset.loop.start + entry);
   return { source, gain };
 }
 
@@ -543,14 +551,22 @@ function startScore(mixer: Mixer): void {
   // One start time for every stem keeps them locked to the same grid forever. A launch in
   // flight holds the band for its downbeat, so the score enters on the ignition's hit.
   const when = Math.max(mixer.context.currentTime + 0.05, launchDownbeat);
-  scoreOrigin = when;
+  scoreOrigin = when - SCORE_ENTRY_SECONDS;
   const state = readScoreState();
   section = state.section;
   stemTargets = stemLevels(state);
   stems = new Map(
     SCORE_STEMS.map((id, index) => [
       id,
-      startLoop(mixer, assets[index] as DecodedAsset, mixer.layers, when, stemTargets[id], 0.3),
+      startLoop(
+        mixer,
+        assets[index] as DecodedAsset,
+        mixer.layers,
+        when,
+        stemTargets[id],
+        0.3,
+        SCORE_ENTRY_SECONDS
+      ),
     ])
   );
   tick = setInterval(() => followGame(), SCORE_TICK_MS);
@@ -681,7 +697,9 @@ function playDrums(
       fill = null;
     }
   };
-  source.start(at, asset.starts[0] ?? 0);
+  // From the file's own first sample, as the stems play: the decoder's delay is then the same
+  // for both, and the fill's last hit and the band's first land together.
+  source.start(at);
   return source;
 }
 

@@ -646,7 +646,7 @@ export const scenarios = {
       const town = layoutFor(layout.profile, TOWN);
       return haulScene(
         { ...town, at: (along, across) => town.at(along - 620, across) },
-        { material: 'rubble', size: 34, look: 1 }
+        { material: 'rubble', ore: 'rubble', size: 34, look: 1 }
       );
     },
     steps: [
@@ -718,6 +718,37 @@ export const scenarios = {
       { action: 'ram', rock: 'wall', captures: { impact: 'spill', after: 'spill-after' } },
       { action: 'wait', ms: 1600 },
       { action: 'ram', rock: 'far', captures: { impact: 'second', after: 'second-after' } },
+      { action: 'wait', ms: 1600 },
+    ],
+  },
+
+  'hud-haul': {
+    description:
+      'A big haul comes home: the crew flies a crystal one of them scanned into Town Square, and ' +
+      'the payout counts up at the hearth, pours into the credits and the build order, and pays ' +
+      'the scanner beside you.',
+    observerKit: 'hauler',
+    wingmanKits: ['scout', 'hauler'],
+    stage: (layout) => {
+      const town = layoutFor(layout.profile, TOWN);
+      const lane = layout.profile.followDistance;
+      return {
+        ...haulScene(
+          { ...town, at: (along, across) => town.at(along - 620, across) },
+          { material: 'crystal', ore: 'crystal', size: 34, surveyedBy: ['Orion', 'Lyra'] }
+        ),
+        wingmen: [town.at(-600, lane), town.at(-600, -lane)],
+      };
+    },
+    steps: [
+      { action: 'wingmen', mode: 'follow', fire: false },
+      { action: 'tow', rock: 'cargo', dragMs: 0, captures: { attach: 'attach' } },
+      {
+        action: 'deliver',
+        furnace: TOWN,
+        captures: { approach: 'approach-furnace', delivered: 'burst', after: 'pour' },
+      },
+      { action: 'capture', name: 'landed', delayMs: 700 },
       { action: 'wait', ms: 1600 },
     ],
   },

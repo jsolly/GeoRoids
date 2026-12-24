@@ -209,8 +209,10 @@ export const CONTOUR_INK = {
  * backends evaluate the same falloff from the same rows.
  */
 export const FLOOR_LIGHT = {
-  /** Lights one frame carries; when full, a stronger light replaces the weakest. */
-  capacity: 16,
+  /** Lights one frame carries: the steady ones, then the flashes of blows. */
+  capacity: 30,
+  /** Slots for steady lights; when full, a stronger one replaces the weakest. */
+  steady: 24,
   /** Contour ink brightness with no light near it, as a share of its lit look. */
   ambient: 0.62,
   /** The most light can lift a line, as a share of its lit look. */
@@ -384,9 +386,9 @@ export function litInk(
 
 /**
  * GLSL twin of `floorLightAt`, `inkKeyShade` and `litInk`; `u_lights` holds two
- * vec4 per light. `floorLight` and `litInk` keep a flat face; the `On` forms
- * take the relief normal under the point and the lights to add up, one bit each, so a
- * vertex stage that lists the few near its piece of floor (`FLOOR_LIGHT_NEAR_GLSL`)
+ * vec4 per light. `litInk` keeps a flat face; the `On` forms take
+ * the relief normal under the point and the lights to add up, one bit each, so a vertex
+ * stage that lists the few near its piece of floor (`FLOOR_LIGHT_NEAR_GLSL`)
  * spares every pixel there the rest.
  */
 export const FLOOR_LIGHT_GLSL = `
@@ -427,9 +429,6 @@ void floorLightOn(highp uint near, vec2 world, vec3 n, out float gain, out vec3 
     tint = color * gain;
     ground = color * kept;
   }
-}
-void floorLight(vec2 world, out float gain, out vec3 tint, out vec3 ground, out float shade) {
-  floorLightOn((1u << uint(u_lightCount)) - 1u, world, vec3(0.0, 0.0, 1.0), gain, tint, ground, shade);
 }
 float inkKeyShade(vec3 n) {
   return ${glslFloat(CONTOUR_INK.keyShadow)} + ${glslFloat(1 - CONTOUR_INK.keyShadow)}

@@ -1,9 +1,10 @@
 import type { Position } from '../../../shared-types';
 import { lastMeteorLanding } from '../../network/meteorField';
 import { hexToRgba } from '../../utils/colorUtils';
+import { localHit } from '../localHit';
 import type { HudThreatSet } from './hudClearance';
-import { HULL_CRITICAL } from './hudModel';
 import { HUD_INK } from './hudStyle';
+import { spillForce } from './lossFigure';
 
 const HIT_ARROW_MS = 1200;
 /** A blow taking this share of the hull draws at full strength. */
@@ -15,59 +16,42 @@ const LANDING_MS = 250;
 
 /**
  * Where the local pilot's last blow came from: a red crescent on the ship's own ring points at
- * what hit it, and the ship tags throw the damage figure out on the other side. A critical hull
- * keeps a hairline breathing round the screen. The screen's edge otherwise belongs to the warning
- * before a blow (`ThreatWarning`), never to the blow itself.
+ * what hit it, whether the hull or the hold paid, and the figures fly out on the other side. The
+ * screen's edge belongs to the warning before a blow (`ThreatWarning`), never to the blow itself.
  */
 export class HudDamage {
-  private health = Number.NaN;
-  private hitAt = Number.NEGATIVE_INFINITY;
   /** 0..1 how heavy the last blow was. */
   private force = 0;
   /** Canvas bearing (0 = east, y down) from the ship toward the hit's source; NaN if unknown. */
   private bearing = Number.NaN;
 
   observe(
-    ship: { position: Position; r: number; health: number; maxHealth: number; alive: boolean },
+    ship: { position: Position; r: number; maxHealth: number },
     threats: readonly HudThreatSet[],
     now: number
   ): void {
-    if (Number.isNaN(this.health) || !ship.alive) {
-      this.health = ship.health;
+    if (localHit.at() !== now) {
       return;
     }
-    if (ship.health < this.health) {
-      this.hitAt = now;
-      this.force = Math.min(1, (this.health - ship.health) / ship.maxHealth / FULL_FORCE);
-      const landing = lastMeteorLanding();
-      this.bearing =
-        now - landing.at < LANDING_MS
-          ? Math.atan2(landing.y - ship.position.y, landing.x - ship.position.x)
-          : sourceBearing(ship.position, ship.r, threats);
-    }
-    this.health = ship.health;
+    this.force = Math.max(
+      localHit.hullAt === now ? Math.min(1, localHit.hull / ship.maxHealth / FULL_FORCE) : 0,
+      localHit.oreAt === now ? spillForce(localHit.ore) : 0
+    );
+    const landing = lastMeteorLanding();
+    this.bearing =
+      now - landing.at < LANDING_MS
+        ? Math.atan2(landing.y - ship.position.y, landing.x - ship.position.x)
+        : sourceBearing(ship.position, ship.r, threats);
   }
 
-  /** Bearing toward the last hit's source while its crescent shows, else NaN. */
-  hitBearing(now: number): number {
-    return now - this.hitAt < HIT_ARROW_MS ? this.bearing : Number.NaN;
+  /** 0..1 how heavy the last blow was, on whichever of the hull and the hold it cost more. */
+  blow(): number {
+    return this.force;
   }
 
-  /** The critical hull's hairline, in HUD units; `ratio` is the hull share left. */
-  drawFrame(
-    ctx: CanvasRenderingContext2D,
-    viewport: { width: number; height: number },
-    ratio: number,
-    alive: boolean,
-    now: number
-  ): void {
-    const { width: w, height: h } = viewport;
-    if (alive && ratio < HULL_CRITICAL) {
-      const breath = 0.35 + 0.35 * Math.sin(now / 220) ** 2;
-      ctx.strokeStyle = hexToRgba(HUD_INK.danger, breath);
-      ctx.lineWidth = 3;
-      ctx.strokeRect(1.5, 1.5, w - 3, h - 3);
-    }
+  /** Bearing toward the last hit's source, or NaN when nothing could be blamed. */
+  hitBearing(): number {
+    return this.bearing;
   }
 
   /** The red crescent on the ship's ring, on the side the blow came from. */
@@ -77,7 +61,7 @@ export class HudDamage {
     ringR: number,
     now: number
   ): void {
-    const age = now - this.hitAt;
+    const age = now - localHit.at();
     if (Number.isNaN(this.bearing) || age < 0 || age >= HIT_ARROW_MS) {
       return;
     }
@@ -117,8 +101,6 @@ export class HudDamage {
   }
 
   reset(): void {
-    this.health = Number.NaN;
-    this.hitAt = Number.NEGATIVE_INFINITY;
     this.bearing = Number.NaN;
     this.force = 0;
   }

@@ -464,7 +464,14 @@ export class UniverseMapPainter {
         Math.hypot(asset.position.x - nearest.position.x, asset.position.y - nearest.position.y) <
         1;
       if (!lit) {
-        this.nameLandmark(ctx, asset.id, asset.name, at, size, '#C9B88A');
+        this.nameLandmark(
+          ctx,
+          asset.id,
+          furnaceShortName(asset.id, asset.name),
+          at,
+          size,
+          '#C9B88A'
+        );
       } else if (asset.name && (near || this.view.zoom >= PLACE_NAME_ZOOM)) {
         this.plate(ctx, {
           id: `place:${asset.id}`,

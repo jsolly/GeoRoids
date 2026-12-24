@@ -413,6 +413,72 @@ simple shapes moved the score by 0.1, so change the method, not the paint:
 - That a refit is hard to feel in flight belongs to the gameplay wave.
 - The title uses the same hull: keep one set of models for both.
 
+## The title after its round 7 (2026-12-24)
+
+Round 7 scored 7.6 (round 6: 7), won 5 of 11 and tied one. The still screen wins;
+the losses are the ignition (four sets) and the hull seen close (two). Round 8:
+
+- **Ignition as one continuous shot.** A low rear or nose-on camera, engine cores
+  filling about a third of the frame, the blast lighting the whole hull, the pad and
+  the partner ship. Legs fold, the ship lifts and lunges past the lens with a pad
+  shockwave and dust on the audio hit, and only then the chase shot. The dark hold
+  is about 0.25 s, never 0.7.
+- **The hull is the hangar's.** Its round 7 models the hero parts and quietens the
+  surface. Do not repaint hulls here; merge that branch when its round is built, and
+  spend this round on light, camera and effects.
+- Landing: the detailed hull and the play ship must agree in outline, paint and size
+  when one replaces the other. Merge the ships branch (round 8 changed the play
+  hulls) and match the hand-over to it.
+- Small: the partner ship lit in sky blue with a lit cockpit; the phone caption off
+  the tagline and the ship; the Scout whole at 390 px; no empty foreground during
+  the swap; the button clear of the crew status at 1024x768; ultrawide layout.
+
+## Ships after their round 8 (2026-12-24)
+
+Round 8 scored 7 (round 7: 7.5), won 6 of 12. All motion sets that show banking and
+trails win; every loss is the hull's finish. In play the ship is mint plastic, a
+different craft from the one on the title and in the hangar. Repainting the play
+hulls has moved the score both ways for three rounds, so stop repainting them:
+
+- **One ship, three screens.** The hull in play comes from the hangar's hero model
+  seen from straight above, with its fitted modules. Recommended: bake it once per
+  hull, loadout and crew colour into colour, normal and material maps (off the frame
+  loop, before the pilot is drawn), then light those maps in play as today, so bank,
+  crew colour, muzzle and furnace light still work. Drawing a light mesh is fine too
+  if it measures better.
+- Author the bake for 75-110 px: big plates with stepped values, one second paint
+  (cream or gunmetal), near-black recesses, glass with a hard sky reflection. Drop
+  what does not survive at that size.
+- The hangar branch owns the model (its round 7 is modelling real parts in Blender):
+  merge it, read it, change nothing in it. When its models improve, play improves.
+- Keep: silhouettes, hit size, bank, plumes, trails, crew colours, and the 1.5 ms
+  limit over 5cbb1413. The Canvas twin draws the same baked colour map.
+- Then: darker, less green ground under the local ship; the local ship on top where
+  crewmates cross it; the idle flame is far too faint to notice; muzzle sparks are
+  not straight needles; a scorch on the struck side that stays while hull is low.
+
+## Rocks after their round 6 (2026-12-24)
+
+Round 6 won 8 and tied 2 of 12 (round 5: 5 and 1), but the score fell from 7.4 to 7
+for one fault that covers everything else. Round 7:
+
+- **Square tiles drop out of turning rocks and their shadows**, on a real Mac card,
+  desktop and phone, all minerals. Body and shadow fail together at certain angles,
+  so look first at whatever both share: the per-tile or per-block lookup that says
+  which faces may cover a pixel, its bounds and its rounding, and half-float limits
+  on phones. The dotted crease lines nobody could explain may be the same fault.
+  Prove the fix by a sweep: every mineral, every build, small and colossal, whole
+  and damaged, a full turn in 2 degree steps, body and shadow, each compared with a
+  plain walk over every face. Zero differing tiles. No distance fade or blur hides it.
+- Creases smooth at 1x density, like the contour lines.
+- Breaks: a structured hot core, dark smoke the light rolls through, embers and a
+  light on near rocks and hulls that lasts; no flat tinted disc. Rubble's seams go
+  red-orange, yellow is metal's. Gold keeps a cool rim or a moving glint in shade.
+- Boulder knocks scale with mass: contact flash, jolt, chips, a second sound cue.
+- Most rocks die at the first bolt and never show their damage: that is a rule, so
+  it goes to the gameplay wave. Do not change health here.
+- Same budget as before: 1.5 ms a frame over speed-draw in a rock field, on a Mac.
+
 **Keep the judges blind.** The harness shows one to-do list to every agent of this
 session, critics included, and it named past work on this game. Nobody creates
 tasks in it (`TaskCreate`): keep your list in your own scratch folder.
@@ -477,3 +543,43 @@ The Railway preview keeps its world between deploys. On 2026-12-23 at 21:04 the 
 ## Production world wipe
 
 John approved the production world wipe on 2026-12-15 at 11:43 UTC ("Wipe approved"). The wipe goes with the eventual merge of gauntlet/aaa-2-5d to main, because protocol v4 has no backward compatibility. Nothing has been wiped yet. At 11:46 UTC John added: "I am actually fine if you do this in a browser. This is just a game I play by myself or with a friend." So when the merge is ready, the lead does the wipe itself, in order: wipe, then merge, then verify the Railway release. It uses the Railway MCP connector, the route AGENTS.md names, and falls back to the Railway dashboard in a browser only if the connector cannot do the wipe. It reports what it wiped and when.
+
+## The title after its round 8 (2026-12-24)
+
+Round 8 scored 7.6 (round 7: 7.6), won 7 of 12 (round 7: 5 of 11). The still screen, the
+picker, the phone launch and the ignition light win. Four of the five losses are the hull
+seen close (two) and the second half of the launch (three sets). Round 9:
+
+- **Do not hide the hand-over; remove it.** The white flash at touchdown covers a swap to a
+  smaller, flatter ship. The ship in play is being drawn from the hangar's hero model on
+  `gauntlet/aaa-2-5d-ship-bake`. If a commit there is approved (its result is noted in the
+  ships section below or in the ships' next round), merge it and scale and re-light one
+  hull from the chase to its play size, with no flash. If it is not ready, ease the hero's
+  outline, colours and size toward play's hull over the descent and drop the flash.
+- **The cloud is the weakest picture in the shot.** Now a stretched, smeared noise texture
+  with hard black holes. Replace it with a few layered, soft-edged, lit cloud banks that
+  part round the ship with parallax, sharp at 1440x900 and at a phone's density. Keep the
+  ship readable and keep its speed through them, then brake hard into the contour shockwave.
+  A short simple reveal beat ours in the Sky Force pair: do less, better.
+- **Fire as one body.** The exhaust reads as separate puffs with gaps: join it into one
+  turbulent mass with a white-hot core, smoke rolling over the pad, fine sparks of varied
+  size and heat shimmer near the bells. Leave room in the sound for the hit (the clip sat
+  near -7 LUFS with a peak at 0 dB): that is the sound builder's balance, so report it.
+- **The real-time launch holds one picture for up to 1.2 s** on a phone page in its first
+  second or two. Find what blocks (shader links, texture or mesh uploads, the join's first
+  world build) and do it before the button is pressed or in slices. Measure with
+  `harness/remote/frame-times.mjs` or a trace, not by eye.
+- The pilot: a readable helmet and lit instruments, a head turn at rest. The hull's surface
+  stays the hangar's (its round 7 models the parts); do not repaint it here.
+- At rest: a slow camera drift with parallax and two or three hero beats (dish tracks, flaps
+  cycle, pilot looks up). Respect Motion off and reduced motion.
+- The hero pad: real metal, wear, a contact shadow and a crisp reflection. The partner ship
+  needs a brighter gap or rim behind it.
+- Layout: at 1280x640 the sound, music, motion and manual buttons slide under the bottom
+  bar; 820x1180 is an unadapted desktop layout; on phones the "pilots flying now" line sits
+  on the partner ship and needs a plate; the phone's settings sheet closes on an outside tap
+  and on Escape; keyboard focus uses the gold selection.
+- World sounds (collect, rock stress, bursts) wait until the landing hit.
+- Not the title's: rocks drifting under a newly landed, untouched ship. That is the arrival
+  rule, on the gameplay wave's list.
+- The hidden "Search" note in the page is the owner's own, for AI assistants. Leave it.

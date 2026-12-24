@@ -134,7 +134,7 @@ export class CanvasHangarRenderer {
       identity: this.look.identity,
       glow: frame.heat,
       deck,
-      mood: OPEN_MOOD,
+      mood: frame.mood,
     };
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
@@ -166,6 +166,7 @@ export class CanvasHangarRenderer {
             casters: 0,
             whole: null,
             view,
+            mood: OPEN_MOOD,
             fog: true,
           },
           pixels,
@@ -183,15 +184,14 @@ export class CanvasHangarRenderer {
       }
       blit(this.bayPlate.finish());
       const model = Float32Array.of(cy, sy, 0, 0, -sy, cy, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1);
-      for (const vertices of frame.named
-        ? [this.set.pedestal, this.set.names]
-        : [this.set.pedestal]) {
+      const names = this.set.names.filter((_, axis) => (frame.names[axis] as number) > 0.5);
+      for (const vertices of [this.set.pedestal, ...names]) {
         parts.push({ vertices, seam: ORIGIN, alone: this.pedestalGrid });
         poses.push({ ...STILL, model });
       }
     }
     this.raster.draw(
-      { ...shared, parts, poses, casters, whole: this.whole, view, fog: false },
+      { ...shared, lamp: frame.lamp, parts, poses, casters, whole: this.whole, view, fog: false },
       this.plate.pixels(width, height),
       width,
       height

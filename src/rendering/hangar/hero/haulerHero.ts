@@ -483,69 +483,131 @@ function surveySponson(s: Solid): void {
   s.box([-0.3, 0.115, 0], [0.03, 0.06, 0.06], steel, { bevel: 0.01 });
 }
 
-/** Stacked slabs, a full-height side skirt and a wedge ram on the bow. */
+/**
+ * An armoured pod: a ribbed chassis with its rams and louvres showing under three stacked slabs,
+ * a split side skirt on stand-offs, and a ribbed ram wedge behind a bar on the bow.
+ */
 function bastionSponson(s: Solid): void {
-  s.box([-0.02, 0.1, -0.01], [0.54, 0.19, 0.2], mech, { bevel: 0.03 });
+  s.box([-0.03, 0.09, -0.012], [0.5, 0.12, 0.14], rubber, { bevel: 0.01 });
+  for (const z of [-0.105, 0.075]) {
+    s.box([-0.02, 0.1, z], [0.56, 0.2, 0.022], slate, { bevel: 0.006 });
+    s.rod([-0.3, 0.205, z], [0.25, 0.205, z], 0.009, steel);
+  }
+  for (const x of [-0.27, -0.15, -0.03, 0.09, 0.21]) {
+    s.box([x, 0.1, -0.014], [0.018, 0.208, 0.18], mech, { bevel: 0.004 });
+    s.bolts([x, 0.205, 0.045], [x, 0.205, -0.07], PORT, 2, 0.008, steel);
+  }
+  // Under the skirt's lower edge and at the stern: louvres, jacks and coolant.
+  s.vent([-0.09, 0.156, -0.014], FORE, PORT, [0.1, 0.1], 7);
+  s.vent([0.15, 0.156, -0.014], FORE, PORT, [0.1, 0.1], 7);
+  for (const z of [0.03, -0.05]) {
+    s.rod([-0.295, 0.05, z], [-0.35, 0.05, z], 0.017, amber);
+    s.rod([-0.345, 0.05, z], [-0.38, 0.05, z], 0.011, steel);
+    s.ring([-0.35, 0.05, z], FORE, 0.018, 0.004, mech);
+  }
+  s.greeble([-0.284, 0.14, -0.014], PORT, [-1, 0, 0], [0.09, 0.14], 9, 57, 0.034);
   for (const [k, x] of [-0.2, -0.02, 0.16].entries()) {
-    s.box(
-      [x, 0.095, 0.112 + (k % 2) * 0.014],
-      [0.166, 0.21, 0.052],
-      k % 2 === 0 ? ceramic : paint,
-      { bevel: 0.018 }
-    );
+    const top = 0.128 + (k % 2) * 0.012;
+    const material = k % 2 === 0 ? ceramic : paint;
+    s.box([x, 0.095, 0.096], [0.172, 0.214, 0.024], mech, { bevel: 0.005 });
+    s.box([x, 0.095, top - 0.012], [0.156, 0.198, 0.044], material, { bevel: 0.013 });
+    s.box([x, 0.095, top + 0.01], [0.09, 0.12, 0.01], material, { bevel: 0.004 });
     for (const [dx, dy] of [
-      [-0.056, -0.075],
-      [0.056, -0.075],
-      [0.056, 0.075],
-      [-0.056, 0.075],
+      [-0.058, -0.078],
+      [0.058, -0.078],
+      [0.058, 0.078],
+      [-0.058, 0.078],
     ] as const) {
-      const at: Vec3 = [x + dx, 0.095 + dy, 0.138 + (k % 2) * 0.014];
-      s.bolts(at, at, UP, 1, 0.012, mech);
+      const at: Vec3 = [x + dx, 0.095 + dy, top + 0.008];
+      s.bolts(at, at, UP, 1, 0.0085, mech);
+    }
+    s.pipe(
+      [
+        [x - 0.022, 0.095, top + 0.014],
+        [x - 0.018, 0.095, top + 0.03],
+        [x + 0.018, 0.095, top + 0.03],
+        [x + 0.022, 0.095, top + 0.014],
+      ],
+      0.0045,
+      steel,
+      7
+    );
+  }
+  bastionPodSkirt(s);
+  bastionPodRam(s);
+}
+
+/** Three slabs hung off the pod's flank, with daylight and brackets behind them. */
+function bastionPodSkirt(s: Solid): void {
+  const leaves: readonly (readonly [readonly Vec2[], HeroMaterial])[] = [
+    [
+      [
+        [-0.325, -0.01],
+        [-0.285, 0.125],
+        [-0.135, 0.132],
+        [-0.135, -0.12],
+        [-0.27, -0.12],
+      ],
+      ceramic,
+    ],
+    [
+      [
+        [-0.122, 0.133],
+        [0.058, 0.142],
+        [0.058, -0.12],
+        [-0.122, -0.12],
+      ],
+      paint,
+    ],
+    [
+      [
+        [0.071, 0.143],
+        [0.2, 0.148],
+        [0.295, 0.05],
+        [0.255, -0.112],
+        [0.071, -0.118],
+      ],
+      ceramic,
+    ],
+  ];
+  for (const x of [-0.22, -0.03, 0.15]) {
+    for (const z of [0.06, -0.075]) {
+      s.box([x, 0.22, z], [0.034, 0.04, 0.026], mech, { bevel: 0.005 });
     }
   }
-  s.plate(
-    [
-      [-0.32, -0.02],
-      [-0.28, 0.13],
-      [0.2, 0.15],
-      [0.3, 0.05],
-      [0.26, -0.11],
-      [-0.26, -0.12],
-    ],
-    'xz',
-    0.215,
-    0.26,
-    ceramic,
-    { bevel: 0.016, edge: steel }
-  );
-  s.plate(
-    [
-      [-0.22, 0.0],
-      [-0.2, 0.09],
-      [0.14, 0.1],
-      [0.2, 0.04],
-      [0.17, -0.06],
-      [-0.18, -0.07],
-    ],
-    'xz',
-    0.26,
-    0.276,
-    paint,
-    { bevel: 0.008 }
-  );
-  s.bolts([-0.25, 0.26, 0.09], [-0.25, 0.26, -0.08], PORT, 3, 0.012, mech);
-  s.bolts([0.235, 0.26, 0.08], [0.235, 0.26, -0.08], PORT, 3, 0.012, mech);
-  s.mark([-0.02, 0.2765, 0.02], FORE, PORT, [0.26, 0.022], light);
-  // Ram wedge with hazard cheeks.
-  s.skin(
-    [
-      section(0.25, 0.13, -0.11, 0.14, { y: 0.1, crown: 0.9, keel: 0.9 }),
-      section(0.36, 0.11, -0.08, 0.08, { y: 0.1, crown: 0.9, keel: 0.9 }),
-      section(0.43, 0.09, -0.05, -0.01, { y: 0.1, crown: 0.95, keel: 0.95 }),
-    ],
-    steel
-  );
-  s.hazard([0.32, 0.1, 0.1115], PORT, [0.55, 0, 1], [0.17, 0.07], 5);
+  for (const [outline, material] of leaves) {
+    s.plate(outline, 'xz', 0.236, 0.268, material, { bevel: 0.01 });
+    const cx = outline.reduce((sum, p) => sum + p[0], 0) / outline.length;
+    const cz = outline.reduce((sum, p) => sum + p[1], 0) / outline.length;
+    const near = (share: number) =>
+      outline.map(([x, z]): Vec2 => [x + (cx - x) * share, z + (cz - z) * share]);
+    s.plate(near(0.36), 'xz', 0.267, 0.276, material, { bevel: 0.004 });
+    for (const [x, z] of near(0.2)) {
+      s.bolts([x, 0.268, z], [x, 0.268, z], PORT, 1, 0.0075, mech);
+    }
+  }
+  s.mark([-0.032, 0.2768, 0.03], FORE, PORT, [0.1, 0.018], light);
+  s.vent([-0.032, 0.2765, -0.03], FORE, PORT, [0.09, 0.05], 7);
+  s.hazard([-0.032, 0.2695, -0.1], FORE, PORT, [0.15, 0.022], 7);
+}
+
+/** The bow: armour bricks stepping down to a ram bar on struts. */
+function bastionPodRam(s: Solid): void {
+  s.box([0.265, 0.1, -0.008], [0.03, 0.2, 0.19], steel, { bevel: 0.008 });
+  for (const [k, y] of [0.035, 0.1, 0.165].entries()) {
+    s.box([0.318, y, 0.0], [0.09, 0.058, 0.15], k === 1 ? paint : ceramic, {
+      bevel: 0.012,
+      taper: [0.62, 0.9],
+      shift: [-0.016, 0],
+    });
+    s.bolts([0.362, y - 0.014, -0.03], [0.362, y + 0.014, -0.03], FORE, 2, 0.008, mech);
+    s.box([0.392, y, -0.02], [0.07, 0.024, 0.03], mech, { bevel: 0.006 });
+  }
+  s.hazard([0.3, 0.1, 0.0765], PORT, UP, [0.17, 0.03], 6);
+  s.rod([0.43, -0.01, -0.02], [0.43, 0.21, -0.02], 0.026, steel);
+  for (const y of [0.022, 0.1, 0.178]) {
+    s.ring([0.43, y, -0.02], PORT, 0.027, 0.006, amber);
+  }
 }
 
 /** A bare space frame with foil blankets and a long fuel sphere cage. */

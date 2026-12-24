@@ -163,6 +163,15 @@ export async function openMap(page: Page, frames: Frames, touch: boolean): Promi
   return map;
 }
 
+/** Every goal of the crew's build order beside the open map, each as its name and count. */
+export async function buildOrderOnMap(page: Page): Promise<string[]> {
+  const goals = page.getByRole('region', { name: 'Build order' }).getByRole('listitem');
+  await goals.first().waitFor();
+  return (await goals.allTextContents()).map((goal) =>
+    goal.trim().replace(/\s+/gu, ' ').toLowerCase()
+  );
+}
+
 /** Closes the universe map with its close button; its closing animation plays out in frames. */
 export async function closeMap(page: Page, frames: Frames, touch: boolean): Promise<void> {
   const { close, map } = universeMapControls(page);

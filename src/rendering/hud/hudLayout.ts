@@ -104,16 +104,16 @@ const DESKTOP_EDGE = VISUAL.HUD_INSET;
 const DESKTOP = {
   pilotWidth: 304,
   pilotHeight: 122,
-  objectiveHeight: 74,
+  objectiveHeight: 50,
   rosterWidth: 244,
   rosterHeader: 24,
-  rosterRow: 32,
+  rosterRow: 36,
   rosterRows: 6,
   radar: 184,
   gap: 10,
   eventMinWidth: 300,
   /** The bottom action dock (Equipment and Brake), with room for longer tool names. */
-  dockHalfWidth: 246,
+  dockHalfWidth: 310,
   dockHeight: 60,
   promptHalfWidth: 150,
 } as const;

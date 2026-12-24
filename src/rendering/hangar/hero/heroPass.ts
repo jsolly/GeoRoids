@@ -504,15 +504,15 @@ export class HeroPass {
     }
   }
 
-  /** Lay `body`'s nearest depth, so `draw` lights each pixel once. */
-  layDepth(camera: HeroCamera, body: HeroBody): void {
+  /** Lay the nearest depth of `body`, or of its image in the deck, so `draw` lights each pixel once. */
+  layDepth(camera: HeroCamera, body: HeroBody, mirror = false): void {
     const gl = this.gl;
     const at = this.depth.at;
     gl.colorMask(false, false, false, false);
     gl.useProgram(this.depth.program);
     gl.uniformMatrix4fv(at.u_viewProjection, false, camera.viewProjection);
     gl.uniform2f(at.u_shake, ...camera.shake);
-    gl.uniform1f(at.u_reflect, 0);
+    gl.uniform1f(at.u_reflect, mirror ? 1 : 0);
     for (const [index, part] of body.parts.entries()) {
       const pose = body.poses[index];
       if (pose) {

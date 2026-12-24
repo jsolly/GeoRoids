@@ -9,8 +9,8 @@
   ],
   "port": null,
   "stackArgs": [],
-  "command": "'bash' 'fps.sh' 'desktop' '1' '7' '3'",
-  "askedAt": 1798083177140,
+  "command": "'bash' 'fps.sh' 'phone' '4' '5' '0'",
+  "askedAt": 1798083202129,
   "scratch": {
     "cwd": "/tmp/claude-0/s/855914813762/scratchpad/speed-check/fps",
     "folders": [

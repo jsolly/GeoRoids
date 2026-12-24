@@ -2,50 +2,20 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-candxleft-1001",
-      "case": "candxleft-1001",
+      "id": "command-s-21",
+      "case": "s-21",
       "runner": "ubuntu-24.04",
       "minutes": 25
     },
     {
-      "id": "command-candxleft-1101",
-      "case": "candxleft-1101",
-      "runner": "ubuntu-24.04",
-      "minutes": 25
-    },
-    {
-      "id": "command-candxleft-1201",
-      "case": "candxleft-1201",
-      "runner": "ubuntu-24.04",
-      "minutes": 25
-    },
-    {
-      "id": "command-candxleft-2001",
-      "case": "candxleft-2001",
-      "runner": "ubuntu-24.04",
-      "minutes": 25
-    },
-    {
-      "id": "command-candxleft-2051",
-      "case": "candxleft-2051",
-      "runner": "ubuntu-24.04",
-      "minutes": 25
-    },
-    {
-      "id": "command-candxleft-2151",
-      "case": "candxleft-2151",
-      "runner": "ubuntu-24.04",
-      "minutes": 25
-    },
-    {
-      "id": "command-candxleft-2201",
-      "case": "candxleft-2201",
+      "id": "command-s-45",
+      "case": "s-45",
       "runner": "ubuntu-24.04",
       "minutes": 25
     }
   ],
   "collect": "results",
-  "command": "mkdir -p results; FUZZ=${REMOTE_CASE#*-}:50 python3 zz-mut.py ${REMOTE_CASE%%-*} > results/m.txt 2>&1; tail -3 results/m.txt",
-  "askedAt": 1798126256981,
+  "command": "mkdir -p results; b=${REMOTE_CASE#*-}; for k in 0 1 2 3; do (OUT=$PWD/results/r$k.txt TEST_SUITE=server FROM=$((b+k*6)) TO=$((b+k*6+5)) npx vitest run --config config/testing/vitest.ts tests/server/f4f-shove.test.ts > results/log$k.txt 2>&1; tail -8 results/log$k.txt > results/tail$k.txt; rm results/log$k.txt) & done; wait; true",
+  "askedAt": 1798126480223,
   "target": "c5fd54d957d151e92f33d44c0c1c32cbf4e21f20 with uncommitted edits"
 }

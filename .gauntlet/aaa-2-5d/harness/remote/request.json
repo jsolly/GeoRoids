@@ -40,6 +40,6 @@
   ],
   "collect": "results",
   "command": "mkdir -p results; m=${REMOTE_CASE%-*}; b=$((${REMOTE_CASE#*-}*10000)); case $m in rubble) n=16;; mix) n=20;; *) n=18;; esac; for k in 0 1 2 3; do (OUT=$PWD/results/fz$k.txt TEST_SUITE=server MAT=$m N=$n FIRE=$((k%2)) TOW=$((k/2)) LONG=0.001 FRAMES=700 FROM=$((b+k*1000)) TO=$((b+k*1000+120)) npx vitest run --config config/testing/vitest.ts tests/server/f4f-probe.test.ts > results/log$k.txt 2>&1; grep motion_command results/log$k.txt | head -200 > results/rej$k.txt; tail -8 results/log$k.txt > results/tail$k.txt; rm results/log$k.txt) & done; wait; true",
-  "askedAt": 1798086971001,
+  "askedAt": 1798087092025,
   "target": "5cbb1413594912542c47ea130734077104f4ae1c with uncommitted edits"
 }

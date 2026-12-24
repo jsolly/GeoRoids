@@ -23,8 +23,8 @@ for (let seed = Number(env['FROM'] ?? 1); seed <= Number(env['TO'] ?? 10); seed+
     const pm = world.engine.playerMotion; const orig = pm.acceptFreePose.bind(pm);
     let poses = 0;
     const cp = (pm as any).contacts; const oprobe = cp.probe;
-    if (env['WHY']) cp.probe = (a: any, pose: any, inc: any, tick: any) => {
-      const got = oprobe(a, pose, inc, tick);
+    if (env['WHY']) cp.probe = (a: any, pose: any, inc: any, tick: any, behind: any) => {
+      const got = oprobe(a, pose, inc, tick, behind);
       if (pose.bounced?.length && !got) {
         const now = world.engine.getDiagnostics().gameTime; const am = world.engine.asteroidManager;
         const say = pose.bounced.map((id: string) => { const k = am.getAsteroid(id); const ps = (am.pasts as any).pasts.get(id) ?? [];

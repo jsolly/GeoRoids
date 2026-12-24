@@ -387,35 +387,20 @@ const CREW_SIZE = 1.25;
 
 let bay: HeroShape | null = null;
 
-/** Build the bay a piece at a step, for a page with a picture to keep moving meanwhile. */
-export function* raiseBay(deck: number): Generator<void, HeroShape> {
+/** The bay with its floor under a pedestal whose deck is at `deck`. */
+export function stageBay(deck: number): HeroShape {
   if (!bay) {
     const s = new Solid(43);
     const z = deck - PEDESTAL.height;
     floor(s, z);
-    yield;
     backWall(s, z);
-    yield;
     serviceArm(s, z);
-    yield;
     s.within({ scale: [-1, 1, 1] }, () => serviceArm(s, z));
-    yield;
     stores(s, z);
-    yield;
     for (const { part, at, turn } of CREW) {
       s.within({ at: [at[0], at[1], z], turn: [turn, 0, 0], scale: CREW_SIZE }, () => s.cast(part));
     }
     bay = s.finish();
   }
   return bay;
-}
-
-/** The bay with its floor under a pedestal whose deck is at `deck`. */
-export function stageBay(deck: number): HeroShape {
-  const raising = raiseBay(deck);
-  let step = raising.next();
-  while (!step.done) {
-    step = raising.next();
-  }
-  return step.value;
 }

@@ -1,35 +1,24 @@
 {
-  "kind": "play",
+  "kind": "capture",
   "jobs": [
     {
-      "id": "play",
+      "id": "phone-mine-damage",
+      "profile": "phone",
+      "scenario": "mine-damage",
+      "runner": "macos-15",
+      "minutes": 15
+    },
+    {
+      "id": "phone-title-screen",
+      "profile": "phone",
+      "scenario": "title-screen",
       "runner": "macos-15",
       "minutes": 15
     }
   ],
-  "port": 4520,
   "stackArgs": [],
-  "command": "'node' 'pass.mts' '/home/user/wt-p15-title'",
-  "askedAt": 1798124526278,
-  "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p15r9/pass",
-    "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/p15r9/pass"
-    ],
-    "links": [
-      [
-        "/home/user/wt-p15-title",
-        "."
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ]
-    ]
-  },
-  "target": "bb913302cfa5def175281001bc8b4128da4acb83 with uncommitted edits"
+  "captureArgs": [],
+  "drawCrew": false,
+  "askedAt": 1798124638091,
+  "target": "64e35576c653c3d9e3e5384d206f60b4da657963"
 }

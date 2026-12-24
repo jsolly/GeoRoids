@@ -139,7 +139,7 @@ def torch(p: Part) -> None:
             p.ring((x - 0.0105 * (j - 1.5), 0, 0), AFT, r, 0.0062, "copper", split=1)
         p.lathe((x, 0, 0), AFT, [(-0.026, r - 0.012), (-0.026, r + 0.0015), (-0.0205, r + 0.0015), (-0.0205, r - 0.007), (0.0205, r - 0.007), (0.0205, r + 0.0015), (0.026, r + 0.0015), (0.026, r - 0.012)],
                 "steel", fillet=0.0018, closed=True, arc_steps=2)
-        p.lathe((x, 0, 0), AFT, [(-0.006, 0.052), (-0.006, 0.0585), (0.006, 0.0585), (0.006, 0.052)], "lamp", fillet=0.002, closed=True,
+        p.lathe((x, 0, 0), AFT, [(-0.006, 0.052), (-0.006, 0.0585), (0.006, 0.0585), (0.006, 0.052)], "light", fillet=0.002, closed=True,
                 tone=lambda q, _m, x=x, inv=p.matrix.inverted(): max(0.0, 1 - (((inv @ q).x - x) / 0.007) ** 2))
         for j in range(4):
             with p.at(at=(x, 0, 0), turn=(0, 0, 45 + 90 * j)):

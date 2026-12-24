@@ -498,6 +498,7 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
           presentation.transition();
         }
         presentation.sample(now);
+        titleStage.playPainted();
       },
       reportFailure(error) {
         logger.error(

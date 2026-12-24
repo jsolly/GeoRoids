@@ -52,6 +52,12 @@ interface TitleStage {
    * down, saying whether it flew all the way: a launch cut short, or a join with none, did not.
    */
   arrive(read: () => StageArrival | null, hooks: LaunchHooks): void;
+  /**
+   * Play has painted a frame. Until the landing the stage leads play's camera, so it paints first;
+   * from there it follows, dissolving into play's hull on the camera play has just drawn with. A
+   * frame behind, the landing's shake would show the ship twice.
+   */
+  playPainted(): void;
   /** Back on the title screen after play. */
   resume(kit: ShipKitId): void;
   /** The pilot refitted: both hulls take the new modules. Call while the title is up. */
@@ -236,6 +242,9 @@ export function mountTitleStage(
       hooks.steer(null);
       hooks.landed(false);
     },
+    playPainted() {
+      stage?.playPainted();
+    },
     resume(next) {
       menu.up = true;
       launching = false;
@@ -312,6 +321,8 @@ function startTitleStage(
   let hooks: LaunchHooks | null = null;
   /** Stage time the ship landed on play's hull, handing it over. */
   let handoffAt: number | null = null;
+  /** This frame's picture already stands: the landing's own, painted before play's. */
+  let landedThisFrame = false;
   let visible = true;
   let disposed = false;
 
@@ -388,6 +399,7 @@ function startTitleStage(
     }
     if ((scene.launchElapsed(time) ?? 0) >= LAUNCH_DONE) {
       handoffAt = time;
+      landedThisFrame = true;
       scene.handOver(time);
       land(true);
     }
@@ -396,7 +408,12 @@ function startTitleStage(
   const loop = () => {
     frameRequest = null;
     paint();
-    if (visible && !disposed && (motion || scene.launchElapsed(seconds()) !== null)) {
+    if (
+      visible &&
+      !disposed &&
+      handoffAt === null &&
+      (motion || scene.launchElapsed(seconds()) !== null)
+    ) {
       frameRequest = window.requestAnimationFrame(loop);
     }
   };
@@ -558,6 +575,16 @@ function startTitleStage(
       window.addEventListener('keydown', skip, true);
       window.addEventListener('pointerdown', skip, true);
       wake();
+    },
+    playPainted() {
+      if (handoffAt === null) {
+        return;
+      }
+      if (landedThisFrame) {
+        landedThisFrame = false;
+        return;
+      }
+      paint();
     },
     resume(next) {
       endLaunch();

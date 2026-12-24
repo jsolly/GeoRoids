@@ -1,57 +1,42 @@
 {
-  "kind": "run",
+  "kind": "play",
   "jobs": [
     {
-      "id": "command-wide-fly-cruise",
-      "case": "wide-fly-cruise",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 45
-    },
-    {
-      "id": "command-phone-fly-cruise",
-      "case": "phone-fly-cruise",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 45
-    },
-    {
-      "id": "command-wide-tow-crew",
-      "case": "wide-tow-crew",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 45
-    },
-    {
-      "id": "command-wide-smash-crew",
-      "case": "wide-smash-crew",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 45
-    },
-    {
-      "id": "command-wide-mine-damage",
-      "case": "wide-mine-damage",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 45
-    },
-    {
-      "id": "command-phone-mine-damage",
-      "case": "phone-mine-damage",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 45
-    },
-    {
-      "id": "command-wide-deliver-crew",
-      "case": "wide-deliver-crew",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 45
-    },
-    {
-      "id": "command-wide-take-damage-crew",
-      "case": "wide-take-damage-crew",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 45
+      "id": "play",
+      "runner": "macos-15",
+      "minutes": 15
     }
   ],
-  "collect": "sout",
-  "command": "case \"$REMOTE_CASE\" in *smash*|*deliver*) n=\"--clip-seconds 14.5\";; *mine-damage|*tow*) n=\"--clip-seconds 11\";; *take-damage*) n=\"--clip-seconds 9\";; *title*) n=\"\";; *) n=\"--clip-seconds 9\";; esac; node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 12 $n",
-  "askedAt": 1798099650636,
-  "target": "183af83a8c9b5c78b1b056c212a0e0f594061593"
+  "port": null,
+  "stackArgs": [],
+  "command": "'bash' 'both.sh' 'stop'",
+  "askedAt": 1798099672959,
+  "scratch": {
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb",
+    "folders": [
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb",
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out",
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/cutS",
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/diagS",
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/huntS",
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/look",
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/smoke",
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/stopS"
+    ],
+    "links": [
+      [
+        "/home/user/wt-join-r5",
+        "."
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ]
+    ]
+  },
+  "target": "ee937e44b306e41c63d7821ab2dfc5871cbb573f with uncommitted edits"
 }

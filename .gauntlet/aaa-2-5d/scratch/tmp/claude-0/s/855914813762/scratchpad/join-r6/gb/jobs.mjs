@@ -1,0 +1,40 @@
+const names = ['base', 'floor', 'ships', 'rocks', 'head'];
+const all = names.map((n) => [n, 'all']);
+const shots = [['base', 'all'], ['head', 'all'], ['head', 'twin']];
+const cuts = [['base', 'all'], ['head', 'all'], ['new', 'all'], ['base', 'noRocks'], ['new', 'noRocks'], ['new', 'noRockShadow'], ...['xFlat', 'xShape', 'yOnlyEdges', 'xNoEdges'].map((x) => ['new', x])];
+const near = (t) => [{ label: 'near', w: 720, h: 450, frame: { zoom: 1.6 }, shots: true, takes: t }, { label: 'worn', w: 640, h: 400, frame: { zoom: 1, extra: 60, angle: 1.3 }, shots: true, takes: t }];
+const hunt = [...['base', 'floor', 'ships', 'rocks', 'head', 'new'].map((n) => [n, 'all']), ...['noLines', 'noMesh', 'noRocks', 'noParticles', 'noFloor', 'lineNoLights', 'lineNoFloor', 'lNoTint', 'lWeight', 'lNoWeight', 'allWeight', 'lNoSwell', 'lNoFocus', 'lFlat', 'lSolid', 'lNoCore', 'lClamp', 'noBow'].map((m) => ['new', m])];
+const diag = [['base', 'all'], ['new', 'all'], ...['yTab','yHoist','yBody','yWalk','yOwn','yOnlyEdges','yOnlyWalk','xNoEdges','xShape'].map((x) => ['new', x])];
+const stops = [['base', 'all'], ['new', 'all'], ...['yOnlyEdges','z1','z2','z3','z4','z5','z6','z7','z8','z9','zA'].map((x) => ['new', x])];
+export const jobs = {
+  stopS: { builds: ['base', 'new'], cases: [{ label: 'x', w: 320, h: 200, rounds: 1, count: 1, takes: stops }] },
+  stop: { builds: ['base', 'new'], cases: [
+    { label: 'desk', rounds: 30, count: 4, takes: stops },
+    { label: 'dense', frame: { extra: 60 }, rounds: 14, count: 3, takes: stops },
+    { label: 'phone', profile: 'phone', w: 390, h: 844, dpr: 2, samples: 0, rounds: 24, count: 4, takes: stops },
+  ] },
+  diagS: { builds: ['base', 'new'], cases: [{ label: 'x', w: 320, h: 200, rounds: 1, count: 1, takes: diag }] },
+  diag: { builds: ['base', 'new'], cases: [
+    { label: 'desk', rounds: 30, count: 4, takes: diag },
+    { label: 'dense', frame: { extra: 60 }, rounds: 14, count: 3, takes: diag },
+    { label: 'phone', profile: 'phone', w: 390, h: 844, dpr: 2, samples: 0, rounds: 24, count: 4, takes: diag },
+  ] },
+  huntS: { builds: [...names, 'new'], cases: [{ label: 'x', w: 320, h: 200, shots: true, takes: hunt }] },
+  hunt: { builds: [...names, 'new'], cases: [{ label: 'desk', shots: true, takes: hunt }, { label: 'phone', profile: 'phone', w: 390, h: 844, dpr: 2, samples: 0, shots: true, takes: hunt }] },
+  cutS: { builds: ['base', 'head', 'new'], cases: [{ label: 'x', w: 320, h: 200, rounds: 1, count: 1, takes: cuts }] },
+  cut: { builds: ['base', 'head', 'new'], cases: [
+    { label: 'desk', rounds: 36, count: 4, takes: cuts },
+    { label: 'dense', frame: { extra: 60 }, rounds: 16, count: 3, takes: cuts },
+    { label: 'phone', profile: 'phone', w: 390, h: 844, dpr: 2, samples: 0, rounds: 30, count: 4, takes: cuts },
+  ] },
+  look: { builds: ['head', 'new'], cases: near([['head', 'all'], ['new', 'all']]) },
+  smoke: { builds: names, cases: [{ label: 'x', w: 320, h: 200, rounds: 1, count: 1, takes: all }, { label: 'x', w: 640, h: 400, shots: true, takes: shots }] },
+  cost: { builds: names, cases: [
+    { label: 'desk', rounds: 40, count: 4, takes: all },
+    { label: 'dense', frame: { extra: 60 }, rounds: 25, count: 3, takes: all },
+    { label: 'retina', dpr: 2, samples: 0, rounds: 25, count: 2, takes: all },
+    { label: 'phone', profile: 'phone', w: 390, h: 844, dpr: 2, samples: 0, rounds: 30, count: 4, takes: all },
+    { label: 'desk', shots: true, takes: shots },
+    { label: 'phone', profile: 'phone', w: 390, h: 844, dpr: 2, samples: 0, shots: true, takes: shots },
+  ] },
+};

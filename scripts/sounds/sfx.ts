@@ -995,6 +995,45 @@ function hullPlate(variant: number): Stereo {
 }
 
 /**
+ * The hold split open: a hollow crate gives way with a wooden crack, and its ore
+ * tumbles out, each piece knocking lower and further apart than the last, so
+ * the ear hears something leaving. Nothing in it rings upward like a pickup.
+ */
+function cargoSpill(variant: number): Stereo {
+  const seed = 9900 + variant;
+  const tone = [1, 0.91, 1.1][variant - 1] ?? 1;
+  return oneShot(1.15, seed, SMALL_ROOM, (bus, rng) => {
+    const crate = modes(
+      0.4,
+      [1, 1.48, 2.2, 3.7].map((ratio, k) => ({
+        frequency: 210 * tone * ratio,
+        gain: 0.6 - k * 0.12,
+        decay: 0.085 - k * 0.015,
+      })),
+      rng
+    );
+    saturate(crate, 2.4);
+    place(bus, crate, 0, 0.9, 0);
+    place(bus, crunch(rng, 0.25, 0.028, 1700 * tone), 0, 0.75, 0);
+    let at = 0.07;
+    for (let piece = 0; piece < 9; piece++) {
+      const fall = piece / 8;
+      const knock = clampClank(rng, 1250 * tone * 2 ** (-1.5 * fall) * rng.range(0.94, 1.06));
+      place(
+        bus,
+        knock,
+        at,
+        0.62 * (1 - 0.65 * fall),
+        (piece % 2 === 0 ? -1 : 1) * (0.2 + 0.6 * fall)
+      );
+      at += 0.045 + 0.055 * fall;
+    }
+    const gravel = debris(rng, 0.8, 240, 900, 3600, 0.24);
+    mixStereo(bus, widen(gravel, 1, seed), 0.05, 0.5);
+  });
+}
+
+/**
  * The pilot's own hull struck, which must never be taken for a rock: a bell of
  * bent steel falling a fourth as it rings, a two-tone alarm smeared by the
  * blow and falling with it, and a low thump that stays under both for a third
@@ -2314,11 +2353,11 @@ function threatTone(): Stereo {
 // ---------------------------------------------------------------------------
 
 /**
- * A hull's engine: a plasma thrum on the hull's note, pulsing a few times a second
- * under a faint turbine on its harmonics, over a trace of air and roar. The
- * game glides its rate, level and low-pass with thrust, speed and turning. It
- * plays for as long as a ship flies, so it is a purr that moves and not a
- * note held through the score's tune.
+ * A hull's engine: a pitched turbine (whole harmonics of the hull's note) and
+ * a plasma thrum that pulses a few times a second, over a trace of air and
+ * roar. The game glides its rate, level and low-pass with thrust, speed and
+ * turning, so the turbine's note is what a player hears change, a line over
+ * the score rather than a wash of noise under it.
  */
 function engineLoop(heavy: boolean): Stereo {
   const seconds = 2;
@@ -2331,16 +2370,16 @@ function engineLoop(heavy: boolean): Stereo {
   const wobble = (t: number) => 1 + 0.003 * Math.sin(2 * Math.PI * 3 * t);
   const partials = heavy
     ? [
-        [2, 0.26],
-        [3, 0.16],
-        [4, 0.08],
-        [6, 0.03],
+        [2, 0.5],
+        [3, 0.32],
+        [4, 0.2],
+        [6, 0.08],
       ]
     : [
-        [2, 0.2],
-        [4, 0.09],
-        [6, 0.04],
-        [9, 0.02],
+        [2, 0.5],
+        [4, 0.3],
+        [6, 0.12],
+        [9, 0.05],
       ];
   partials.forEach(([multiple, gain], index) => {
     const partial = oscillator(
@@ -2359,7 +2398,7 @@ function engineLoop(heavy: boolean): Stereo {
   const air = noise(render, rng, 'pink');
   filter(air, 'bandpass', heavy ? 1100 : 1800, 1.3);
   shape(air, (t) => 0.85 + 0.15 * Math.sin(2 * Math.PI * 1.5 * t));
-  mixStereo(bus, widen(air, 1, seed + 1), 0, 0.06);
+  mixStereo(bus, widen(air, 1, seed + 1), 0, 0.03);
   const roar = noise(render, rng, 'brown');
   filter(roar, 'lowpass', heavy ? 320 : 220, 0.8, 0, 2);
   filter(roar, 'highpass', 70, 0.7, 0, 2);
@@ -2845,6 +2884,7 @@ export const SFX_RECIPES: Record<SfxAssetId, (variant: number) => Stereo> = {
   'ship-collapse': (v) => shipCollapse(v),
   'smash-roll': (v) => smashRoll(v),
   'hull-plate': (v) => hullPlate(v),
+  'cargo-spill': (v) => cargoSpill(v),
   'hull-groan': (v) => hullGroan(v),
   'hull-alarm': () => hullAlarm(),
   'rock-stress': (v) => rockStress(v),

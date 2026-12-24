@@ -633,12 +633,13 @@ function updateWingmen(wingmen: readonly WingmanShip[]): void {
       Math.hypot(pilot.ship.velocity.x, pilot.ship.velocity.y) / SHIP.MAX_VELOCITY
     );
     const push = pilot.ship.thrusting ? 1 : 0;
-    // A wingman's engine sits well under the pilot's own and loses its top with distance.
+    // A wingman's engine sits well under the pilot's own, on the same note at full speed, and
+    // loses its top with distance.
     const level = (0.01 + 0.015 * speed + 0.02 * push) * plan.volumeScale;
     if (differs(level, engine.level)) {
       engine.voice.set(
         level,
-        0.86 + 0.2 * speed + 0.08 * push,
+        0.74 + 0.2 * speed + 0.06 * push,
         (400 + 2200 * speed + 2000 * push) * (1 - 0.6 * plan.distance),
         0.15,
         plan.pan
@@ -722,10 +723,10 @@ const ENGINE_ASSET: Record<ShipKitId, SfxAssetId> = {
   scout: 'engine-scout',
   hauler: 'engine-hauler',
 };
-/** Each refit drive's own voice: its note and brightness against the stock one's. */
+/** Each refit drive's own voice: its note and brightness against the stock one's, a fourth down and a third up. */
 const DRIVE_VOICE: Readonly<Record<string, { rate: number; cutoff: number }>> = {
-  'engine-torch': { rate: 0.82, cutoff: 1.5 },
-  'engine-vane': { rate: 1.2, cutoff: 0.85 },
+  'engine-torch': { rate: 0.75, cutoff: 1.5 },
+  'engine-vane': { rate: 1.19, cutoff: 0.85 },
 };
 const STOCK_VOICE = { rate: 1, cutoff: 1 } as const;
 /** Only re-schedule when a target moves by more than this fraction of itself, or of a quiet loop's level. */
@@ -799,7 +800,8 @@ function updateEngineSound(state: EngineState): void {
   // settles into the cruise. A brake drops it to a low idle. A taut tow line
   // drags the note down and steps it back, so the cable is the voice of a haul.
   const voice = DRIVE_VOICE[state.drive ?? ''] ?? STOCK_VOICE;
-  // On a straight it still hunts a little, like a turbine holding its speed.
+  // On a straight it still hunts a little, like a turbine holding its speed. Full speed under full
+  // thrust is a rate of 1: the hull's own note, an A, which every section of the score has room for.
   const labour = state.load * (0.5 + 0.5 * push);
   const grip = state.gripping ? 1 : 0;
   const hunt = speed * (0.6 * Math.sin(now / 1130) + 0.4 * Math.sin(now / 470));
@@ -813,7 +815,7 @@ function updateEngineSound(state: EngineState): void {
       0.012 * hunt) *
     (1 - 0.35 * labour);
   const rate =
-    (0.62 + 0.3 * speed + 0.14 * push + 0.42 * lean + 0.05 * grip + 0.24 * surge + 0.022 * hunt) *
+    (0.58 + 0.3 * speed + 0.12 * push + 0.42 * lean + 0.05 * grip + 0.24 * surge + 0.022 * hunt) *
     (1 - 0.18 * labour) *
     voice.rate;
   const cutoff =

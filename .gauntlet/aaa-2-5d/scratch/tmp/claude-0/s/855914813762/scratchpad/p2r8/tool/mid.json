@@ -1,0 +1,8 @@
+{"mid":{"width":420,"height":260,"dpr":4,"zoom":1.17,"steps":60,"ships":[
+{"kit":"scout","crew":"local","color":"teal","x":-100,"y":-45,"angle":90,"thrust":1},
+{"kit":"scout","crew":"teammate","color":"blue","x":-30,"y":-45,"angle":0,"thrust":1},
+{"kit":"hauler","crew":"local","color":"teal","x":-90,"y":45,"angle":0,"thrust":1},
+{"kit":"hauler","crew":"teammate","color":"pink","x":40,"y":45,"angle":180,"thrust":1},
+{"kit":"scout","crew":"local","color":"teal","x":60,"y":-45,"angle":0,"thrust":1,"turn":-200},
+{"kit":"scout","crew":"local","color":"teal","x":130,"y":-45,"angle":135,"thrust":1,"turn":200},
+{"kit":"hauler","crew":"local","color":"teal","x":125,"y":45,"angle":90,"thrust":1,"turn":150}]}}

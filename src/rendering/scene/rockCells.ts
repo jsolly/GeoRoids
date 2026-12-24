@@ -37,9 +37,9 @@ const CELLS = GRID * GRID;
 /** No point of a cell lies farther than this from its middle. */
 const CELL_REACH = (GRID_REACH / GRID) * Math.SQRT2;
 /** Lists hold while a rock turns up to this far (radians) from where they were written. */
-export const LISTS_HOLD = 0.06;
+export const LISTS_HOLD = 0.05;
 /** Every seam, valley, rim and soft shadow edge ends this near the edge it runs along (unit radius). */
-export const SEAM_REACH = 0.17;
+export const SEAM_REACH = 0.14;
 
 /** Entries of one list at most, end mark and all: rows are three to a float. */
 const LIST_ENTRIES = 12 * 11;

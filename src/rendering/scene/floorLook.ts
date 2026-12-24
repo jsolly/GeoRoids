@@ -1126,12 +1126,10 @@ float cellHash(ivec2 c, uint seed) {
 }`;
 
 /**
- * GLSL twin of the relief: `sampleRelief` rebuilds the terrain surface at a
- * world point from a patch's control heights (a cubic B-spline); `reliefSampleNormal` and `shadeRelief` are
- * `reliefNormal` and `shadeRelief`. `map` is the patch's origin x and y,
- * lattice samples per world unit and 1 / samples per side.
+ * The haze's noise and its hue's at a world point, for `shadeRelief`. The haze is so wide that the
+ * composite works it out at the corners of its tiles alone.
  */
-export const RELIEF_GLSL = `${CELL_HASH_GLSL}
+export const HAZE_GLSL = `${CELL_HASH_GLSL}
 float valueNoise(vec2 p, uint seed) {
   ivec2 i = ivec2(floor(p));
   vec2 f = p - floor(p);
@@ -1142,14 +1140,21 @@ float valueNoise(vec2 p, uint seed) {
   float d = cellHash(i + ivec2(1, 1), seed);
   return a + (b - a) * f.x + (c - a) * f.y + (a - b - c + d) * f.x * f.y;
 }
-float hazeDensity(vec2 world) {
+vec2 hazeNoise(vec2 world) {
   vec2 p = world / ${glslFloat(RELIEF.hazeScale)};
-  float n = valueNoise(p, ${HAZE_SEEDS[0]}u) * 0.55
+  return vec2(valueNoise(p, ${HAZE_SEEDS[0]}u) * 0.55
     + valueNoise(p * 2.3 + vec2(17.1, -4.7), ${HAZE_SEEDS[1]}u) * 0.3
-    + valueNoise(p * 5.1 + vec2(-9.3, 3.9), ${HAZE_SEEDS[2]}u) * 0.15;
-  float t = clamp((n - ${glslFloat(RELIEF.hazeFrom)}) / ${glslFloat(RELIEF.hazeTo - RELIEF.hazeFrom)}, 0.0, 1.0);
-  return t * t * (3.0 - 2.0 * t);
-}
+    + valueNoise(p * 5.1 + vec2(-9.3, 3.9), ${HAZE_SEEDS[2]}u) * 0.15,
+    valueNoise(world / ${glslFloat(RELIEF.hazeHueScale)}, ${HAZE_SEEDS[3]}u));
+}`;
+
+/**
+ * GLSL twin of the relief: `sampleRelief` rebuilds the terrain surface at a
+ * world point from a patch's control heights (a cubic B-spline); `reliefSampleNormal` and `shadeRelief` are
+ * `reliefNormal` and `shadeRelief`. `map` is the patch's origin x and y,
+ * lattice samples per world unit and 1 / samples per side.
+ */
+export const RELIEF_GLSL = `${CELL_HASH_GLSL}
 // height, slope x, slope y (height per world unit), cavity: the exact surface, from the 4 x 4
 // control heights round the point, packed 2 x 2 to a texel of the controls (packFloorControls).
 // They are full floats, fetched and never filtered: half floats and filter weights are too
@@ -1266,8 +1271,8 @@ float floorSheen(vec4 relief, vec2 world, vec2 drift) {
   float b = textureLod(u_grain, world.yx / ${glslFloat(RELIEF.sheenCrossTile)} - vec2(0.0, drift.y), 5.0).r;
   return max(0.6, 1.0 + open * (a + b - 1.0) * ${glslFloat(RELIEF.sheenGain)});
 }
-// n: the relief's normal in, the rock's normal out, for the floor lights to rake across.
-vec3 shadeRelief(vec4 relief, vec2 world, float footprint, float css, inout vec3 n) {
+// n: the relief's normal in, the rock's normal out, for the floor lights to rake across; clouds: hazeNoise.
+vec3 shadeRelief(vec4 relief, vec2 world, vec2 clouds, float footprint, float css, inout vec3 n) {
   vec4 step = terraceAt(relief, footprint);
   float tone = 0.5 + 0.5 * tanh(mix(relief.x, step.x, ${glslFloat(RELIEF.terrace)}) / ${glslFloat(RELIEF.elevationScale)});
   vec3 fine = grainAt(world, mat2(0.921, 0.389, -0.389, 0.921), footprint, ${glslFloat(RELIEF.grainTile)});
@@ -1298,16 +1303,15 @@ vec3 shadeRelief(vec4 relief, vec2 world, float footprint, float css, inout vec3
   albedo *= 1.0 + (broad.x - 0.5) * 2.0 * ${glslFloat(RELIEF.grainMottle)}
     + (swell.x - 0.5) * 2.0 * ${glslFloat(RELIEF.grainSwellMottle)};
   float basin = 1.0 - tone;
-  float haze = hazeDensity(world) * ${glslFloat(RELIEF.hazeStrength)}
+  float haze = smoothstep(${glslFloat(RELIEF.hazeFrom)}, ${glslFloat(RELIEF.hazeTo)}, clouds.x) * ${glslFloat(RELIEF.hazeStrength)}
     * (${glslFloat(RELIEF.hazeRidge)} + ${glslFloat(1 - RELIEF.hazeRidge)} * basin * basin);
-  float hue = valueNoise(world / ${glslFloat(RELIEF.hazeHueScale)}, ${HAZE_SEEDS[3]}u);
   vec3 fineInk = mix(${glslVec3(CONTOUR_INK.low)}, ${glslVec3(CONTOUR_INK.high)}, tone)
     * (fineContours(relief, footprint, css) * ${glslFloat(RELIEF.fineStrength)} * occlusion);
   return albedo * light + fineInk
     + ${glslVec3(RELIEF.keyLift)} * max(0.0, key - 1.0) * occlusion * strata
     + ${glslVec3(RELIEF.skyFill)} * max(0.0, 1.0 - key) * occlusion
     + ${glslVec3(RELIEF.lip)} * step.z * strata
-    + haze * mix(${glslVec3(RELIEF.hazeCool)}, ${glslVec3(RELIEF.hazeWarm)}, hue);
+    + haze * mix(${glslVec3(RELIEF.hazeCool)}, ${glslVec3(RELIEF.hazeWarm)}, clouds.y);
 }`;
 
 /**

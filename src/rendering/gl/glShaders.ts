@@ -14,6 +14,7 @@ import {
   FLOOR_LIGHT_GLSL,
   FLOOR_LIGHT_NEAR_GLSL,
   FLOOR_MATERIAL_GLSL,
+  HAZE_GLSL,
   RELIEF_GLSL,
   STAR_DUST_GLSL,
 } from '../scene/floorLook';
@@ -780,14 +781,17 @@ export const COMPOSITE_TILES = { across: 20, down: 12 } as const;
 export const COMPOSITE_VERTEX = `${HEADER}
 uniform vec4 u_world;    // view center x, y, visible world width, height
 out vec2 v_uv;
+out vec2 v_clouds; // the floor's haze
 flat out uint v_near;
 ${FLOOR_LIGHT_NEAR_GLSL}
+${HAZE_GLSL}
 void main() {
   const vec2 tiles = vec2(${glslFloat(COMPOSITE_TILES.across)}, ${glslFloat(COMPOSITE_TILES.down)});
   vec2 tile = vec2(float(gl_InstanceID % ${COMPOSITE_TILES.across}), float(gl_InstanceID / ${COMPOSITE_TILES.across}));
   v_uv = (tile + vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1))) / tiles;
   vec2 middle = u_world.xy + ((tile + 0.5) / tiles - 0.5) * vec2(u_world.z, -u_world.w);
   v_near = floorLightsNear(middle, length(u_world.zw / tiles) * 0.5);
+  v_clouds = hazeNoise(u_world.xy + (v_uv - 0.5) * vec2(u_world.z, -u_world.w));
   gl_Position = vec4(v_uv * 2.0 - 1.0, 0.0, 1.0);
 }`;
 
@@ -800,6 +804,7 @@ void main() {
  */
 export const COMPOSITE_FRAGMENT = `${HEADER}
 in vec2 v_uv;
+in vec2 v_clouds;
 flat in uint v_near;
 uniform sampler2D u_scene;
 uniform sampler2D u_bloom;
@@ -859,7 +864,7 @@ void main() {
       vec2 ground = world - surgeBow(v_uv);
       vec4 relief = sampleRelief(u_floor, u_floorControls, ground, u_floorMap);
       n = surgeNormal(v_uv, reliefSampleNormal(relief));
-      floorColor = shadeRelief(relief, ground, u_dustScale.x, u_dustScale.y, n) * floorSheen(relief, ground, u_sheenDrift);
+      floorColor = shadeRelief(relief, ground, v_clouds, u_dustScale.x, u_dustScale.y, n) * floorSheen(relief, ground, u_sheenDrift);
       floorColor += surgeGround(swell, floorColor, relief.w);
     }
     floorColor += starDust(world, u_world.xy, u_dustStreak, u_dustScale.x, u_dustScale.y);

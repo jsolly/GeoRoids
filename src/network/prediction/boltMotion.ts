@@ -8,7 +8,7 @@ import type {
 import { type BoltLanding, Laser } from '../../entities/laser/Laser';
 import type { BoltTargets } from './boltTargets';
 import type { NetClock } from './netClock';
-import type { PathRock, RockMotion } from './rockMotion';
+import type { BoltClock, PathRock, RockMotion } from './rockMotion';
 
 /** The share of a bolt's distance from its clock it makes up a tick: about 150 ms to close. */
 const CLOSE_SHARE = 1 - Math.exp(-1 / 9);
@@ -54,6 +54,11 @@ interface Bolt {
   gone: number;
   /** How far from its flight it is drawn, to meet the rocks as drawn; unset until it is. */
   lean: Position | undefined;
+}
+
+/** The clock of whoever fired it. */
+function clockOf(bolt: Bolt): BoltClock {
+  return bolt.ownerId === undefined ? 'predicted' : 'heard';
 }
 
 function emptyFlight(): Flight {
@@ -112,8 +117,8 @@ function wentThrough(flight: Flight, row: PlayerProjectileState): boolean {
  * arrives with them. A bolt off its clock, because the server read the shot a little later than the
  * page guessed, runs up to half as fast or as slow until it is on it, and never backward. Between
  * the server's words it flies as the server flies it (`flyBolt`), past the rocks as they stand at
- * its own tick (`RockMotion.rocksAlong`) and everything else where this page draws it
- * (`BoltTargets`), and is spent at the end of its reach. What it nears is seldom drawn at the
+ * its own tick on its own clock (`RockMotion.rocksAlong`) and everything else where this page draws
+ * it (`BoltTargets`), and is spent at the end of its reach. What it nears is seldom drawn at the
  * bolt's own tick, so it leans that way (`RockMotion.leanInto`) and is drawn to meet each rock on
  * the face the pilot sees.
  */
@@ -203,8 +208,11 @@ export class BoltMotion {
     const heard = this.clock.heardTick();
     for (let index = this.bolts.length - 1; index >= 0; index--) {
       const bolt = this.bolts[index];
-      const tick = bolt?.ownerId === undefined ? predicted : heard;
-      if (!bolt || tick === undefined) {
+      if (!bolt) {
+        continue;
+      }
+      const tick = clockOf(bolt) === 'predicted' ? predicted : heard;
+      if (tick === undefined) {
         continue;
       }
       this.approach(bolt, tick - bolt.born);
@@ -300,7 +308,7 @@ export class BoltMotion {
 
   /** Turn the drawn bolt's lean toward the one its place among the rocks asks for. */
   private lean(bolt: Bolt, { position, velocity }: Flight): Position {
-    const wanted = this.rocks.leanInto(position, bolt.born + bolt.drawn, this.drift);
+    const wanted = this.rocks.leanInto(position, bolt.born + bolt.drawn, clockOf(bolt), this.drift);
     if (!bolt.lean) {
       bolt.lean = { ...wanted };
       return bolt.lean;
@@ -321,7 +329,13 @@ export class BoltMotion {
   private advance(bolt: Bolt, flight: Flight, part: number): void {
     const reach = Math.hypot(flight.velocity.x, flight.velocity.y) * part;
     const tick = bolt.born + flight.age + part;
-    const rocks = this.rocks.rocksAlong(flight.position, reach, tick, this.rocksNear);
+    const rocks = this.rocks.rocksAlong(
+      flight.position,
+      reach,
+      tick,
+      clockOf(bolt),
+      this.rocksNear
+    );
     const bodies = this.targets.near(flight.position, reach, bolt.ownerId);
     for (const rock of rocks) {
       if (rock.probe) {

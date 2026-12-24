@@ -9,7 +9,7 @@ import {
   ROCK_SEPARATION,
 } from '../../../shared/physics/body';
 import { emptyContactResult, resolveContact } from '../../../shared/physics/contact';
-import { rockThereAt } from '../../../shared/physics/fragments';
+import { fragmentSizeAt, rockThereAt } from '../../../shared/physics/fragments';
 import { driftRock, stepRockMotion } from '../../../shared/physics/rockStep';
 import {
   resolvePoseContact,
@@ -109,6 +109,9 @@ interface PredictingHull {
 
 /** A rock as a bolt meets it (`flyBolt`), where it stands at the bolt's tick. */
 export type PathRock = DriftingAsteroid & Pick<AsteroidData, 'probe'>;
+
+/** The clock a bolt flies on: the local pilot's own, or the newest tick heard for a crewmate's. */
+export type BoltClock = 'predicted' | 'heard';
 
 /** What one frame of rock motion needs to know. */
 export interface RockFrame {
@@ -642,14 +645,22 @@ export class RockMotion {
   }
 
   /**
-   * Fill `out` with every rock a bolt flying `reach` px from `from` during server `tick` may
-   * strike, where it stands at that tick. A towed or burning rock lets bolts by, as on the server
-   * (`LaserCombat`).
+   * Fill `out` with every rock a bolt on `clock` flying `reach` px from `from` during server `tick`
+   * may strike, where it stands at that tick. A towed or burning rock lets bolts by, as on the
+   * server (`LaserCombat`).
    */
-  rocksAlong(from: Position, reach: number, tick: number, out: PathRock[]): PathRock[] {
+  rocksAlong(
+    from: Position,
+    reach: number,
+    tick: number,
+    clock: BoltClock,
+    out: PathRock[]
+  ): PathRock[] {
     out.length = 0;
     for (const track of this.tracks.values()) {
-      const rock = this.stopsBolts(track.roid, from, reach) ? this.pathAt(track, tick) : undefined;
+      const rock = this.stopsBolts(track.roid, from, reach)
+        ? this.pathAt(track, tick, clock)
+        : undefined;
       if (rock) {
         out.push(rock);
       }
@@ -658,18 +669,21 @@ export class RockMotion {
   }
 
   /**
-   * How far a bolt at `position` on server `tick` is drawn from there, to meet each rock where this
-   * page draws it. A rock is drawn at the pilot's own tick or some way behind the server's, rarely
-   * at the bolt's, and may have drifted tens of px between the two. A bolt far from any rock is
-   * drawn where it flies, and leans by the whole of that drift by the time it touches one.
+   * How far a bolt on `clock` at `position` on server `tick` is drawn from there, to meet each rock
+   * where this page draws it. A rock is drawn at the pilot's own tick or some way behind the
+   * server's, rarely at the bolt's, and may have drifted tens of px between the two. A bolt far
+   * from any rock is drawn where it flies, and leans by the whole of that drift by the time it
+   * touches one.
    */
-  leanInto(position: Position, tick: number, out: Position): Position {
+  leanInto(position: Position, tick: number, clock: BoltClock, out: Position): Position {
     out.x = 0;
     out.y = 0;
     let total = 1;
     for (const track of this.tracks.values()) {
       const { roid } = track;
-      const rock = this.stopsBolts(roid, position, LEAN_PX) ? this.pathAt(track, tick) : undefined;
+      const rock = this.stopsBolts(roid, position, LEAN_PX)
+        ? this.pathAt(track, tick, clock)
+        : undefined;
       if (!rock) {
         continue;
       }
@@ -706,12 +720,17 @@ export class RockMotion {
   }
 
   /**
-   * A rock as a bolt meets it at server `tick`: a predicted one run along its drift from the tick
-   * it is simulated at, any other one on its snapshot timeline.
+   * A rock as a bolt on `clock` meets it at server `tick`. A bolt of the local pilot's meets a
+   * predicted rock run along its drift from the tick it is simulated at; any other rock, and every
+   * rock for a crewmate's bolt, stands on its snapshot timeline: the server's word covers that
+   * tick, and a rock slowing from a break or a blow is not where its speed now would have had it.
    */
-  private pathAt(track: RockTrack, tick: number): PathRock | undefined {
+  private pathAt(track: RockTrack, tick: number, clock: BoltClock): PathRock | undefined {
     const { roid, onPath: rock } = track;
-    if (track.predicted) {
+    if (!rockThereAt(roid, tick)) {
+      return undefined;
+    }
+    if (track.predicted && clock === 'predicted') {
       const { position, velocity, angle, angularVelocity } = track.body;
       const since = tick - this.predictionTick;
       rock.position.x = position.x + velocity.x * since;
@@ -730,7 +749,7 @@ export class RockMotion {
     } else {
       return undefined;
     }
-    rock.size = roid.r;
+    rock.size = roid.fragment ? fragmentSizeAt(roid.fragment, tick) : roid.r;
     rock.vertices = roid.vertices;
     rock.offsets = roid.offsets;
     rock.probe = roid.probe ?? null;
@@ -759,6 +778,14 @@ export class RockMotion {
       const wanted = this.wantsPrediction(track, frame);
       if (wanted !== track.predicted) {
         this.switchMode(track, wanted, renderTick, predictionTick);
+      }
+      const { fragment } = track.roid;
+      if (fragment) {
+        // It crumbles by the tick, so the page need not wait to hear how small it has got.
+        track.roid.r = fragmentSizeAt(
+          fragment,
+          track.predicted ? predictionTick : (renderTick ?? track.serverTick)
+        );
       }
       if (track.predicted) {
         predicted.push(track);

@@ -2,9 +2,12 @@
 import { join } from 'node:path';
 import { expect, it as test } from 'vitest';
 import { GAME, LASER, SHIP } from '../../shared/constants/gameplay';
+import { driftRock } from '../../shared/physics/rockStep';
 import { hullRadiusForKit } from '../../shared/shipKits';
 import { SPIDER } from '../../shared/terrainSpider';
+import type { Position } from '../../shared-types';
 import type { Laser } from '../../src/entities/laser/Laser';
+import type { Ship } from '../../src/entities/ship/Ship';
 import { saveCrewWorld } from '../helpers/crew-world';
 import {
   actor,
@@ -271,6 +274,45 @@ test('A pilot sees a bolt bounce off a mirror rock at once, and fly on where the
   expect(watch.worst(0, 60)).toBeLessThan(1);
 });
 
+test('A pilot’s bolt that bounces off a mirror rock their page had not heard of flies on where the crew sees it, not where it was headed', async () => {
+  const world = await testWorld({
+    seed: 31,
+    scene: {
+      pilots: [{ name: 'Alice', kit: 'scout', at: FIELD }],
+      rocks: [],
+      joinProtection: false,
+    },
+  });
+  const alice = world.pilot('Alice');
+  const client = new PredictingClient(alice, await alice.frame(), ONE_WAY_FRAMES);
+  await flyTogether(world, [client], WARM_UP_FRAMES, () => face(0));
+  const watch = new BoltWatch(client, alice);
+  client.fire();
+  let mirror = 0;
+  await flyTogether(
+    world,
+    [client],
+    150,
+    () => hold,
+    (frame) => {
+      if (frame === 3 * ONE_WAY_FRAMES) {
+        // The mirror turns up right in front of the server's bolt. Alice's page has its own a trip
+        // ahead, and hears of the mirror once that is through.
+        mirror = (world.engine.laserCombat.shots()[0]?.position.x ?? 0) + 28;
+        world.engine.asteroidLifecycle.insert(
+          reflectiveMetalRock('mirror', { x: mirror, y: FIELD.y + 6 })
+        );
+      }
+      watch.record();
+    }
+  );
+  expect(world.engine.laserCombat.shots()[0]?.bounces).toBe(1);
+  expect(Math.max(...(watch.shots[0]?.path ?? []).map(({ at }) => at.x))).toBeGreaterThan(
+    mirror + 15
+  );
+  expect(watch.worst(0, 100)).toBeLessThan(1);
+});
+
 test('A bolt that a mirror rock drifts into from the side is thrown clear of it once, and flies on', async () => {
   const mirror = reflectiveMetalRock('mirror', { x: FIELD.x + 160, y: FIELD.y + 100 });
   // A square of flat sides, one of them drifting broadside onto the line the bolt flies along.
@@ -419,6 +461,153 @@ test('A bolt fired at a rock drifting at the pilot stops at its face on every sc
         expect(from, scene).toBeLessThan(SIZE + BOLT_STRIDE + 1.5);
       }
     }
+  }
+});
+
+test('A crewmate’s bolt that a knocked rock slides across ends there or flies by on a pilot’s screen as it does for the crew, though the rock is slowing down', async () => {
+  // From a hair ahead of the rock, through its middle, to a hair behind it.
+  const fates = new Set<string>();
+  for (const start of [-228, -226, -224, -202, -180, -178]) {
+    const world = await testWorld({
+      seed: 37,
+      scene: {
+        pilots: [
+          { name: 'Alice', kit: 'scout', at: FIELD },
+          { name: 'Bob', kit: 'scout', at: { x: FIELD.x + 250, y: FIELD.y + 120 } },
+        ],
+        rocks: [],
+        joinProtection: false,
+      },
+    });
+    const [alice, bob] = [world.pilot('Alice'), world.pilot('Bob')];
+    const clients = [
+      new PredictingClient(alice, await alice.frame(), ONE_WAY_FRAMES),
+      new PredictingClient(bob, await bob.frame(), ONE_WAY_FRAMES),
+    ];
+    const [shooter, watcher] = clients;
+    await flyTogether(world, clients, WARM_UP_FRAMES, (client) =>
+      client === shooter ? face(0) : hold
+    );
+    shooter?.fire();
+    // Knocked hard, the rock comes down across the line of fire as the bolt gets there.
+    world.addRock({
+      id: 'knocked',
+      material: 'metal',
+      size: 16,
+      at: { x: FIELD.x + 160, y: FIELD.y + start },
+      velocity: { x: 0, y: 6 },
+    });
+    let last = FIELD.x;
+    let missing = 0;
+    await flyTogether(
+      world,
+      clients,
+      110,
+      () => hold,
+      () => {
+        const [bolt] = watcher?.boltsOf(alice.id) ?? [];
+        if (bolt) {
+          last = bolt.position.x;
+        } else if (last > FIELD.x) {
+          missing += 1;
+        }
+      }
+    );
+    const { health, maxHealth } = rockIn(await alice.frame(), 'knocked');
+    const struck = health < maxHealth;
+    fates.add(struck ? 'struck' : 'missed');
+    const scene = `rock from ${start}, ${struck ? 'struck' : 'missed'}`;
+    if (struck) {
+      // On the rock, never past it.
+      expect(last, scene).toBeLessThan(FIELD.x + 160 + 16);
+    } else {
+      // A bolt that flies by is there on every frame, never shown ending at the rock.
+      expect(missing, scene).toBe(0);
+      expect(last, scene).toBeGreaterThan(FIELD.x + 200);
+    }
+  }
+  expect(fates).toEqual(new Set(['missed', 'struck']));
+});
+
+test('A pilot can shoot past a crumbling piece of rock their page last heard was bigger, still hit it square on, and shoot through the place where it was', async () => {
+  // Wide of the piece's edge as it is, but not of the edge it had when the news left; dead on; and
+  // dead on once its time is up.
+  const shots = [
+    { aside: 5.5, early: 8, struck: false },
+    { aside: 0, early: 8, struck: true },
+    { aside: 0, early: -4, struck: false },
+  ];
+  for (const { aside, early, struck } of shots) {
+    const rock = { x: FIELD.x + 260, y: FIELD.y };
+    const world = await testWorld({
+      seed: 62,
+      scene: {
+        pilots: [
+          { name: 'Alice', kit: 'scout', at: FIELD },
+          { name: 'Breaker', kit: 'scout', at: { x: rock.x + 40, y: rock.y + 148 } },
+        ],
+        rocks: [{ id: 'rock', material: 'ice', size: 40, at: rock }],
+        joinProtection: false,
+      },
+    });
+    const alice = world.pilot('Alice');
+    const client = new PredictingClient(alice, await alice.frame(), ONE_WAY_FRAMES);
+    await flyTogether(world, [client], WARM_UP_FRAMES, () => hold);
+    await world.fire(world.pilot('Breaker'), 'rock');
+    /** Where the piece will be when a bolt fired now has flown to it, and how many ticks that takes. */
+    const lead = () => {
+      const piece = client.roid('fragment-1');
+      if (!piece?.fragment) {
+        return undefined;
+      }
+      const { position, velocity, angularVelocity, fragment } = structuredClone(piece);
+      const met = { position, velocity, angularVelocity, fragment: piece.fragment };
+      const nose = (4 / 3) * hullRadiusForKit('scout');
+      const flight = Math.round((gap(client.ship.position, position) - nose) / BOLT_STRIDE);
+      driftRock(met, flight);
+      return { at: met.position, ticks: flight, expiresAt: fragment?.expiresAt ?? 0 };
+    };
+    const aim = (hull: Ship) => {
+      const at = lead()?.at ?? rock;
+      const turn = Math.asin(aside / gap(hull.position, at));
+      return face(headingTo(hull.position, at) + turn)(hull);
+    };
+    // Fire as the bolt will reach the piece `early` ticks before its time is up.
+    let place: Position | undefined;
+    let furthest = 0;
+    let deepest = 0;
+    let gone = false;
+    await flyTogether(
+      world,
+      [client],
+      260,
+      () => aim,
+      () => {
+        const next = lead();
+        if (!place && next) {
+          if (client.clock.predictionTick() + next.ticks < next.expiresAt - early) {
+            return;
+          }
+          place = next.at;
+          client.fire();
+        }
+        const [bolt] = client.boltsOf(alice.id);
+        const piece = client.roid('fragment-1');
+        if (bolt && piece?.fragment && client.clock.predictionTick() < piece.fragment.expiresAt) {
+          deepest = Math.max(deepest, piece.r - gap(bolt.position, piece.position));
+        }
+        if (place && bolt) {
+          furthest = Math.max(furthest, gap(bolt.position, FIELD) - gap(place, FIELD));
+        } else if (place && furthest < 60) {
+          gone = true;
+        }
+      }
+    );
+    const scene = `${aside} px aside, ${early} ticks early`;
+    expect(gone, scene).toBe(struck);
+    expect(furthest > 60, scene).toBe(!struck);
+    // The piece is drawn as big as it is, so a bolt that flies by never crosses it.
+    expect(deepest, scene).toBeLessThan(0.5);
   }
 });
 

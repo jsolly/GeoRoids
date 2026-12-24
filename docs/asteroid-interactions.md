@@ -95,9 +95,11 @@ rock. Both sides bleed `FRAGMENT.LINEAR_DRAG` of their speed and
 it shrinks to `FRAGMENT.FADE_FLOOR`, and the server removes it on the
 `expiresAt` frame its marker names, `FRAGMENT.LIFETIME_FRAMES` after the break.
 A late pose, or a page that flies behind the server, meets rocks as they stood
-ticks ago; a fragment is there to be met only after its break (`rockThereAt`),
-since run back further it would cross its siblings and whoever sat on the far
-side of the rock.
+ticks ago; a fragment is there to be met only from its break until `expiresAt`
+(`rockThereAt`), since run back further it would cross its siblings and whoever
+sat on the far side of the rock. A page flies ahead of the server as well, so it
+works out a crumbling fragment's size for the tick it draws (`fragmentSizeAt`)
+rather than wait to hear it: at 150 ms the newest row is nearly 4 px too big.
 
 `server/core/RockFragments.ts` owns the live set: at most
 `FRAGMENT.SECTOR_CAP` in the broken rock's sector and `FRAGMENT.WORLD_CAP` in

@@ -1440,33 +1440,37 @@ test('A parked pilot a fast boulder hits in the very moment a crewmate fires up 
   }
 });
 
-test('A pilot leaning on a boulder flies on when a stray rock slams into its far side', async () => {
-  // The page has the boulder struck on the same tick the server will, and says so a moment before
-  // the server gets there.
+test('A pilot leaning on a boulder flies on when a stray rock slams into its far side, even as their connection finds a shorter way', async () => {
+  // The page has the boulder struck on the same tick the server will, and says so before the server
+  // gets there: a moment before, or several ticks when the network has just got quicker.
   const boulder = { x: FIELD.x + hullRadiusForKit('scout') + 32, y: FIELD.y };
-  const world = await testWorld({
-    seed: 61,
-    scene: {
-      pilots: [{ name: 'Leaning', kit: 'scout', at: FIELD }],
-      rocks: [
-        { id: 'boulder', material: 'metal', size: 30, at: boulder },
-        {
-          id: 'stray',
-          material: 'metal',
-          size: 30,
-          at: { x: boulder.x + 260, y: FIELD.y },
-          velocity: { x: -9, y: 0 },
-        },
-      ],
-      joinProtection: false,
-    },
-  });
-  const leaning = world.pilot('Leaning');
-  const client = new PredictingClient(leaning, await leaning.frame(), 5);
-  await flyTogether(world, [client], 80, () => cruise(0));
-  // Thrown back the way they came, faster than they could ever have flown it.
-  expect(client.ship.position.x).toBeLessThan(FIELD.x);
-  expect(client.epochs.size).toBe(1);
+  for (const quicker of [0, 6]) {
+    const world = await testWorld({
+      seed: 61,
+      scene: {
+        pilots: [{ name: 'Leaning', kit: 'scout', at: FIELD }],
+        rocks: [
+          { id: 'boulder', material: 'metal', size: 30, at: boulder },
+          {
+            id: 'stray',
+            material: 'metal',
+            size: 30,
+            at: { x: boulder.x + 260, y: FIELD.y },
+            velocity: { x: -9, y: 0 },
+          },
+        ],
+        joinProtection: false,
+      },
+    });
+    const leaning = world.pilot('Leaning');
+    const client = new PredictingClient(leaning, await leaning.frame(), ONE_WAY_FRAMES);
+    await flyTogether(world, [client], 14, () => cruise(0));
+    client.quicken(ONE_WAY_FRAMES - quicker);
+    await flyTogether(world, [client], 66, () => cruise(0));
+    // Thrown back the way they came, faster than they could ever have flown it.
+    expect(client.ship.position.x, `${quicker} quicker`).toBeLessThan(FIELD.x);
+    expect(client.epochs.size, `${quicker} quicker`).toBe(1);
+  }
 });
 
 test('A pilot thrown by a boulder who fires, or switches tabs, before the throw has faded flies on from it', async () => {

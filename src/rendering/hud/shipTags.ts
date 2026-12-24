@@ -14,7 +14,7 @@ import {
   type HudRescue,
   hullInk,
 } from './hudModel';
-import { drawHullPlate, HUD_INK, type HudCover, RESCUE_INK } from './hudStyle';
+import { drawHullPlate, formatClock, HUD_INK, type HudCover, RESCUE_INK } from './hudStyle';
 
 type WorldToScreen = (out: { x: number; y: number }, world: Position) => void;
 
@@ -28,9 +28,9 @@ const HIT_RING_MS = 650;
 const HEAVY_HIT = 0.25;
 /** Hits closer together than this add into one figure instead of overprinting. */
 const HIT_MERGE_MS = 420;
-/** A hull's arc stays up this long after a hit, then hides while the hull is sound. */
+/** A hull reading stays up this long after a hit, then hides while the hull is sound. */
 const READOUT_MS = 2600;
-/** A hull at or above this share is sound: no ring on any ship. */
+/** A hull at or above this share is sound: no ring and no percentage on any ship. */
 const HULL_SOUND = 0.995;
 /** The AI worker's bone hull (`CREW_LOOK.worker`). */
 const WORKER_INK = '#D2C6B0';
@@ -65,15 +65,15 @@ const home = { x: 0, y: 0 };
 
 /**
  * Crew status at the point of action: every partner's ship wears a nameplate in their callsign
- * color, and a hull arc once they are hurt (how much is left, as a number, is in the roster). A name
- * sits clear of its ship's exhaust and line of fire and fades while they fly at your side. Your own
- * ship wears a slim arc only while it is hurt; once your hull is critical the arc doubles in weight
- * and carries what is left on a red plate, the one place that number stands, so you can read it
- * without looking away from the ship. A spawn shield shows as a bubble. Your own hit, on the hull or
- * the hold, rings the ship red and points a crescent at what hit you (what it took is `drawLosses`);
- * a partner's only blinks their ring in their own color, because red is always your danger. A
- * partner out of sight, past the edge or under a HUD panel, loses the tag; the edge markers put a
- * beacon there instead.
+ * color, and once they are hurt a hull arc and the percentage under their name; your own ship
+ * wears a slim arc only while it is hurt. Once your hull is critical that arc doubles in weight
+ * and carries what is left on a red plate, so you can read it without looking away from the ship. A
+ * sound crew in formation is therefore names and hulls, never a knot of rings. A name sits clear of
+ * its ship's exhaust and line of fire and fades while they fly at your side. A spawn shield shows
+ * as a bubble. Your own hit, on the hull or the hold, rings the ship red and points a crescent at
+ * what hit you (what it took is `drawLosses`); a partner's only blinks their ring in their own
+ * color, because red is always your danger. A partner out of sight, past the edge or under a HUD
+ * panel, loses the tag; the edge markers put a beacon there instead.
  */
 export class ShipTags {
   private readonly memory = new Map<string, TagMemory>();
@@ -115,6 +115,7 @@ export class ShipTags {
               labels,
               player.id,
               player.name,
+              null,
               Math.max(hull * 1.4, 14) + 2,
               WORKER_INK,
               compact
@@ -123,7 +124,7 @@ export class ShipTags {
         }
         continue;
       }
-      const ratio = Math.min(1, Math.ceil(Math.max(0, ship.health)) / Math.max(1, ship.maxHealth));
+      const ratio = Math.max(0, Math.min(1, ship.health / Math.max(1, ship.maxHealth)));
       const memory = this.remember(player.id, ship.health, ship.maxHealth, now);
       if (ship.exploding || (ship.health <= 0 && ship.downedUntil === null)) {
         continue;
@@ -163,7 +164,7 @@ export class ShipTags {
     }
   }
 
-  /** One crew ship's ring, hit and name; the ship's screen point is in `screen`. */
+  /** One crew ship's ring, percentage, hit and name; the ship's screen point is in `screen`. */
   private crewTag(
     ctx: CanvasRenderingContext2D,
     player: Player,
@@ -186,7 +187,19 @@ export class ShipTags {
       labels.reserve(screen.x, screen.y, across, across);
       this.rescueBeacon(ctx, screen.x, screen.y, rescue, compact, now);
       if (!local) {
-        this.nameplate(ctx, labels, player.id, player.name, compact ? 34 : 40, RESCUE_INK, compact);
+        this.nameplate(
+          ctx,
+          labels,
+          player.id,
+          player.name,
+          {
+            text: rescue.revive === null ? `RESCUE ${formatClock(rescue.seconds)}` : 'REVIVING',
+            ink: RESCUE_INK,
+          },
+          compact ? 34 : 40,
+          RESCUE_INK,
+          compact
+        );
       }
       return;
     }
@@ -202,7 +215,7 @@ export class ShipTags {
     const force = Math.min(1, hitAmount / memory.maxHealth / HEAVY_HIT);
     const critical = ratio < HULL_CRITICAL;
     const recent = hitAge >= 0 && hitAge < READOUT_MS;
-    const showArc = ratio < HULL_SOUND || recent;
+    const showFigure = ratio < HULL_SOUND || recent;
     if (local) {
       damage.drawCrescent(ctx, screen, ringR, now);
       const blowAge = now - localHit.at();
@@ -244,14 +257,17 @@ export class ShipTags {
         labels,
         player.id,
         player.name,
-        (showArc ? ringR : shipR * 1.2) + 4,
+        showFigure
+          ? { text: `${Math.ceil(ratio * 100)}% HULL`, ink: crewHullInk(ratio, '#F3F6FF') }
+          : null,
+        (showFigure ? ringR : shipR * 1.2) + 4,
         callsign,
         compact,
-        // A hurt partner's name never fades.
-        showArc ? 1 : CLOSE.faint + (1 - CLOSE.faint) * clear
+        // A hurt partner's reading never fades.
+        showFigure ? 1 : CLOSE.faint + (1 - CLOSE.faint) * clear
       );
     }
-    if (!showArc) {
+    if (!showFigure) {
       return;
     }
     this.arc(
@@ -473,13 +489,21 @@ export class ShipTags {
     labels: HudLabels,
     id: string,
     name: string,
+    status: { text: string; ink: string } | null,
     reach: number,
     ink: string,
     compact: boolean,
     alpha = 1
   ): void {
     const px = compact ? 13 : 14;
-    const plate = plateLabel(ctx, [{ text: name, px, ink }], ink);
+    const plate = plateLabel(
+      ctx,
+      [
+        { text: name, px, ink },
+        ...(status === null ? [] : [{ text: status.text, px: px - 1.5, ink: status.ink }]),
+      ],
+      ink
+    );
     labels.request({
       id: `name:${id}`,
       rank: LABEL_RANK.crewName,

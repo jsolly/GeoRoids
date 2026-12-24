@@ -91,7 +91,7 @@ const HULL_HIT = {
   /** The burst's light on everything near it, from this far out on the struck side: reach and place per hull radius, strength. */
   lightReach: 4,
   lightOut: 1.25,
-  light: 1.5,
+  light: 0.8,
   /** Below this share of its hull a ship trails smoke and spits sparks, more the worse it is. */
   smokeBelow: 0.5,
   smokePerSecond: 16,

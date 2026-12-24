@@ -104,10 +104,10 @@ export const SHIP_LIGHT = {
   burstWash: 0.14,
   /** A blow flares the struck side in the paint's own color, with a hot spot where it landed. */
   blow: [1, 0.78, 0.5] as Rgb,
-  blowGain: 2.6,
-  blowWash: 0.12,
+  blowGain: 1.9,
+  blowWash: 0.06,
   blowSpot: [1, 0.5, 0.16] as Rgb,
-  blowSpotGain: 1.5,
+  blowSpotGain: 0.7,
 } as const;
 
 /**

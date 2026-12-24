@@ -326,9 +326,8 @@ rings, rubble scatters.
 - **Silhouettes.** The Scout is the delta wing with a forward dish; the Hauler
   is the U-shaped cargo yoke with twin towers and two engine bells
   (`src/entities/ship/hullOutlines.ts`). The six EO hulls follow
-  `src/entities/satellite/eoOutlines.ts`. Rock outlines follow the normalized
-  vertex offsets. Lit models are raised and faceted from these outlines, so a
-  silhouette stays recognizable at a glance.
+  `src/entities/satellite/eoOutlines.ts`. Lit models are raised and faceted from
+  these outlines, so a silhouette stays recognizable at a glance.
 - **Creatures.** Spiders, belt crawlers and roly-polys are lit, faceted bodies.
   Spider and roly-poly legs stay thin lines, crawler eyes are red emissive
   points, and a curled roly-poly is a lit, ridged shell.
@@ -477,11 +476,11 @@ corner-anchored and quieter than the ships; there is no giant centered score.
   ship. A word with no free place waits. A place's name keeps to one side of it
   and moves only when that side stays blocked.
 - **A partner has one mark.** Their range is said once, in the roster, whose row
-  stays, in the place it first took, while they are down, respawning or cut off. A crew ship in sight wears its ring and name; one
+  stays, in the place it first took, while they are down, respawning or cut off. A crew ship in sight wears its name, and a hull arc while
+  it is hurt ([Crew hulls](#crew-hulls)); one
   past the edge or under a panel wears an edge marker instead, never both, and
   the panel's glass clears over it. The build order can wait, so it stands aside
-  altogether, except while a payout fills it, and the ship under it keeps its ring and name. A partner's hull arc shows only while they are
-  hurt; the pilot's own is always there.
+  altogether, except while a payout fills it, and the ship under it keeps its name.
 - **Page controls are slabs.** Everything the page draws over the playfield wears
   `hud-slab` (navy glass, two cut corners, pale upper-left bevel, colored rim)
   and its buttons are `hud-key`, both in `src/styles/theme.css`. Prompts stack

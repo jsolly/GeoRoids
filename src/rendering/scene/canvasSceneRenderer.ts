@@ -35,6 +35,7 @@ import {
   shadedReliefFor,
 } from './floorLook';
 import { FLOOR_SURGE } from './floorSurge';
+import { HEADLIGHT, HEADLIGHT_HALF_WIDTH, HEADLIGHT_ROW, headlightAt } from './headlights';
 import { LightStrokes } from './lightStrokes';
 import { meshAtlas } from './meshes';
 import { MESH_FLOATS_PER_VERTEX, MESH_MATERIAL } from './meshGeometry';
@@ -119,6 +120,9 @@ const SURGE_CSS = 4;
 const SURGE_INK_RADIUS = 60;
 /** How much of the surge's light lands on ordinary lit ground. */
 const SURGE_GROUND = FLOOR_SURGE.ground + FLOOR_SURGE.relief * 0.1;
+/** The twin works out each headlight beam at this many points along it, and half as many across. */
+const HEADLIGHT_POINTS = 96;
+const beamSample = { light: 0, shade: 0 };
 const surgeLight: Rgb = [0, 0, 0];
 
 /** The surge's brightest light at a world point, from its wide swells. */
@@ -165,6 +169,7 @@ export class CanvasSceneRenderer {
 
   /** The surge's light, gathered at low resolution so overlapping swells never stack. */
   private surgePicture: HTMLCanvasElement | null = null;
+  private headlightPicture: HTMLCanvasElement | null = null;
 
   constructor(
     private readonly createCanvas: () => HTMLCanvasElement = () => document.createElement('canvas')
@@ -202,6 +207,7 @@ export class CanvasSceneRenderer {
       this.paintGroundGlow(ctx, frame);
       this.paintSurge(ctx, frame);
       this.paintContours(ctx, frame, pixel);
+      this.paintHeadlights(ctx, frame);
       this.paintContactShadows(ctx, frame);
       this.paintLines(ctx, frame.floorLines, frame.floorLineCount, pixel);
       this.paintShadows(ctx, frame);
@@ -401,6 +407,48 @@ export class CanvasSceneRenderer {
     ctx.globalCompositeOperation = 'source-over';
   }
 
+  /** Each beam as one small stretched picture of `headlightAt`, which the GL shader works out per pixel. */
+  private paintHeadlights(ctx: SceneCanvasContext, frame: SceneFrame): void {
+    if (frame.headlightCount === 0) {
+      return;
+    }
+    const width = HEADLIGHT_POINTS;
+    const height = HEADLIGHT_POINTS / 2;
+    this.headlightPicture ??= this.createCanvas();
+    const picture = this.headlightPicture;
+    picture.width = width;
+    picture.height = height;
+    const beam = picture.getContext('2d');
+    if (!beam) {
+      return;
+    }
+    const image = beam.createImageData(width, height);
+    const [r, g, b] = HEADLIGHT.color;
+    const acrossStep = (HEADLIGHT_HALF_WIDTH * 2) / height;
+    for (let slot = 0; slot < frame.headlightCount; slot++) {
+      for (let k = 0; k < width * height; k++) {
+        const along = (((k % width) + 0.5) / width) * HEADLIGHT.range;
+        const across = (Math.floor(k / width) + 0.5) * acrossStep - HEADLIGHT_HALF_WIDTH;
+        headlightAt(frame.headlights, slot, along, across, beamSample);
+        const { light, shade } = beamSample;
+        const alpha = Math.max(light, shade, 1e-6);
+        image.data[k * 4] = (light * r * 255) / alpha;
+        image.data[k * 4 + 1] = (light * g * 255) / alpha;
+        image.data[k * 4 + 2] = (light * b * 255) / alpha;
+        image.data[k * 4 + 3] = Math.round(alpha * 255);
+      }
+      beam.putImageData(image, 0, 0);
+      const o = slot * HEADLIGHT_ROW;
+      const x = frame.headlights[o] as number;
+      const y = frame.headlights[o + 1] as number;
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(Math.atan2(frame.headlights[o + 3] as number, frame.headlights[o + 2] as number));
+      ctx.drawImage(picture, 0, -HEADLIGHT_HALF_WIDTH, HEADLIGHT.range, HEADLIGHT_HALF_WIDTH * 2);
+      ctx.restore();
+    }
+  }
+
   /** Bodies sit in a soft contact shadow that darkens the floor and its ink under them. */
   private paintContactShadows(ctx: SceneCanvasContext, frame: SceneFrame): void {
     const rows = frame.floorLights;
@@ -522,7 +570,7 @@ export class CanvasSceneRenderer {
       run = [];
     };
     for (const segment of target.segments) {
-      const along = segment.along ?? 0;
+      const { along } = segment;
       const light =
         segment.rail === focus.rail
           ? Math.round(

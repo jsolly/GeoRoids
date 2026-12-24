@@ -4,17 +4,24 @@
     {
       "id": "play",
       "runner": "macos-15",
-      "minutes": 30
+      "minutes": 15
     }
   ],
-  "port": 4470,
+  "port": null,
   "stackArgs": [],
-  "command": "'bash' 'all.sh'",
-  "askedAt": 1798100167007,
+  "command": "'bash' 'both.sh' 'cut'",
+  "askedAt": 1798100532953,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/join-r6/play",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb",
     "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/play"
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb",
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out",
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/cutS",
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/diagS",
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/huntS",
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/look",
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/smoke",
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/stopS"
     ],
     "links": [
       [

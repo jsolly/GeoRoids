@@ -176,6 +176,20 @@ float rockNoise(vec2 q, uint seed) {
   float d = rockHash(seed + (x + 1u) * 131u, y + 1u);
   return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
 }
+// Which way rockNoise rises at q, each way over a unit.
+vec2 rockSlope(vec2 q, uint seed) {
+  vec2 i = floor(q);
+  vec2 t = q - i;
+  vec2 u = t * t * (3.0 - 2.0 * t);
+  vec2 rise = 6.0 * t * (1.0 - t);
+  uint x = uint(int(i.x) + 4096);
+  uint y = uint(int(i.y) + 4096);
+  float a = rockHash(seed + x * 131u, y);
+  float b = rockHash(seed + (x + 1u) * 131u, y);
+  float c = rockHash(seed + x * 131u, y + 1u);
+  float d = rockHash(seed + (x + 1u) * 131u, y + 1u);
+  return rise * vec2(mix(b - a, d - c, u.y), mix(c - a, d - b, u.x));
+}
 // Small facets broken into a big face: one cell of a jittered mosaic, its tilt, its edges and joints.
 struct RockChip {
   vec2 tilt;   // -1..1 each way
@@ -375,8 +389,8 @@ vec4 rockPixel(int form, vec2 p, float sizePx, int m, uint seed, float damage, f
       pits -= (away.x * viewAcross + away.y * viewAlong) / dish * inside * 0.8 * detail;
       pitShade = 1.0 - 0.35 * inside * detail;
     }
-    float h0 = rockNoise(q * 9.0, seed + 3u);
-    pits -= ((rockNoise(q * 9.0 + vec2(0.4, 0.0), seed + 3u) - h0) * viewAcross + (rockNoise(q * 9.0 + vec2(0.0, 0.4), seed + 3u) - h0) * viewAlong) * 0.7 * detail;
+    vec2 grain = rockSlope(q * 9.0, seed + 3u);
+    pits -= (grain.x * viewAcross + grain.y * viewAlong) * 0.28 * detail;
   }
   pits += normalize(eye - hit + 1e-4) * ripple * 0.5;
   // The whole mass turns away toward its outline.

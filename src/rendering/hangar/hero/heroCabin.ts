@@ -214,7 +214,7 @@ const LIMBS = 10;
 /** Vectors of four a pilot takes in the rig: the head's place and look, then two a rod. */
 const PILOT_ROWS = 2 + LIMBS * 2;
 /** One more row leads the rig: the light on the visor, the panel's level and its clock. */
-export const CREW_ROWS = 1 + SEATS.length * PILOT_ROWS;
+const CREW_ROWS = 1 + SEATS.length * PILOT_ROWS;
 const UPPER_ARM = 1.8;
 const FOREARM = 1.62;
 

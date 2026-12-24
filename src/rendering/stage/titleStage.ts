@@ -342,8 +342,9 @@ function startTitleStage(
   /**
    * One clock for every stage event, advanced by each painted frame's real time but never by
    * more than `MAX_FRAME_SECONDS`, so the launch is a continuous move however the frames come.
+   * It starts with the stage, so the title opens on the ship's best side however long it loaded.
    */
-  let clock = performance.now() / 1000;
+  let clock = 0;
   let clockAt = performance.now();
   const advance = () => {
     const now = performance.now();

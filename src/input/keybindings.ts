@@ -112,11 +112,7 @@ function hopContourRelative(player: Player, kind: 'left' | 'right' | 'reverse'):
 export function togglePlayerContourLock(player: Player): boolean {
   const wasLocked = player.ship.contourLocked;
   if (!wasLocked) {
-    const obstacle = player.ship.contourLockObstacle();
-    if (obstacle !== null) {
-      if (obstacle !== 'destroyed') {
-        player.ship.refuseContourLock();
-      }
+    if (player.ship.contourLockObstacle() !== null) {
       return false;
     }
     takeControls();

@@ -122,7 +122,6 @@ in vec2 v_uv;
 in vec2 v_screen;
 uniform float u_span;
 uniform vec2 u_rim; // width in tile uv, strength
-uniform float u_alpha;
 uniform sampler2D u_hull;
 uniform sampler2D u_bloom;
 uniform float u_bloomGain;
@@ -142,5 +141,5 @@ void main() {
   vec3 c = h.rgb + ${glslVec3(SHIP_LIGHT.rim)} * u_rim.y * open * h.a;
   c += texture(u_bloom, v_screen).rgb * u_bloomGain * 0.35 * h.a;
   c = screenFinish(c, v_screen, u_aspect);
-  outColor = vec4(c, h.a) * u_alpha;
+  outColor = vec4(c, h.a);
 }`;

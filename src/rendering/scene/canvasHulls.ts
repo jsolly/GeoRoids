@@ -60,7 +60,7 @@ export class CanvasHulls {
     for (const row of frame.hulls) {
       const half = HULL_REACH * row.scale;
       ctx.save();
-      ctx.globalAlpha = SHADOW.alpha * Math.max(0, 1 - row.spread) * row.alpha;
+      ctx.globalAlpha = SHADOW.alpha * Math.max(0, 1 - row.spread);
       ctx.translate(
         row.x + SHADOW_DIRECTION[0] * SHADOW.offset * row.scale,
         row.y + SHADOW_DIRECTION[1] * SHADOW.offset * row.scale
@@ -95,7 +95,6 @@ export class CanvasHulls {
       ctx.save();
       ctx.translate(row.x, row.y);
       ctx.rotate(row.angle - angle);
-      ctx.globalAlpha = row.alpha;
       if (row.spread > 0) {
         this.paintPieces(ctx, picture, half, row.spread * row.scale);
       } else {

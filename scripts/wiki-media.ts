@@ -252,7 +252,6 @@ function renderHull(
     cargoLamp: 0,
     glow: 1,
     mark: -1,
-    alpha: 1,
   };
   pushHull(world, row);
   return row;

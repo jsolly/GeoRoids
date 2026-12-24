@@ -2,44 +2,56 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-flight",
-      "case": "flight",
-      "runner": "ubuntu-24.04",
-      "minutes": 25
+      "id": "command-wide-smash",
+      "case": "wide-smash",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 110
     },
     {
-      "id": "command-joining",
-      "case": "joining",
-      "runner": "ubuntu-24.04",
-      "minutes": 25
+      "id": "command-phone-smash",
+      "case": "phone-smash",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 110
     },
     {
-      "id": "command-tools",
-      "case": "tools",
-      "runner": "ubuntu-24.04",
-      "minutes": 25
+      "id": "command-wide-tow",
+      "case": "wide-tow",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 110
     },
     {
-      "id": "command-hangar",
-      "case": "hangar",
-      "runner": "ubuntu-24.04",
-      "minutes": 25
+      "id": "command-phone-tow",
+      "case": "phone-tow",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 110
     },
     {
-      "id": "command-multiplayer",
-      "case": "multiplayer",
-      "runner": "ubuntu-24.04",
-      "minutes": 25
+      "id": "command-wide-take-damage",
+      "case": "wide-take-damage",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 110
     },
     {
-      "id": "command-universe-map",
-      "case": "universe-map",
-      "runner": "ubuntu-24.04",
-      "minutes": 25
+      "id": "command-phone-deliver",
+      "case": "phone-deliver",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 110
+    },
+    {
+      "id": "command-wide-mine-damage",
+      "case": "wide-mine-damage",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 110
+    },
+    {
+      "id": "command-phone-sound-session",
+      "case": "phone-sound-session",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 110
     }
   ],
-  "collect": "results",
-  "command": "mkdir -p results; npm run build > results/build.log 2>&1 && TEST_SUITE=e2e npx vitest run --config config/testing/vitest.ts tests/game/$REMOTE_CASE.test.ts --reporter=default --reporter=json --outputFile=results/results.json",
-  "askedAt": 1798135293544,
+  "collect": "sout",
+  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 6 --crf 24",
+  "askedAt": 1798135297584,
   "target": "fbae1735e12096e878848def7364b86a33460b50"
 }

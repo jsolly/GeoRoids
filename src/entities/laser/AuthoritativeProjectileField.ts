@@ -20,9 +20,7 @@ export class AuthoritativeProjectileField {
     }
     return AuthoritativeProjectileField.instance;
   }
-  private ticksLate = 0;
-  sync(projectiles: readonly PlayerProjectileState[], ticksLate = 0): void {
-    this.ticksLate = ticksLate;
+  sync(projectiles: readonly PlayerProjectileState[]): void {
     this.rows = projectiles.map((row) => ({
       ...row,
       position: { ...row.position },
@@ -97,9 +95,6 @@ export class AuthoritativeProjectileField {
         laser.distTraveled = 0;
         laser.hasExploded = false;
         laser.explodeTime = 0;
-        for (let tick = 0; tick < this.ticksLate; tick++) {
-          laser.move();
-        }
         return laser;
       });
     for (const pending of this.pending.values()) {

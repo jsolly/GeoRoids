@@ -43,7 +43,6 @@ import { flightZoom, scanViewZoom } from './playfieldCamera';
 import { drawWorldRemains } from './remainsRenderer';
 import { drawRolyPolys } from './rolyPolyRenderer';
 import { SceneBuilder } from './scene/sceneBuilder';
-import { drawShipHeadlights } from './shipLighting';
 import { simpleScanNavigation } from './simpleScanNavigation';
 import { drawSpiderDanger, drawTerrainSpiders } from './spiderRenderer';
 import { drawSurgeRings } from './surgeRingRenderer';
@@ -206,11 +205,6 @@ function drawWorldLayers(
   const currShip = currPlayer.ship;
   const localId = currPlayer.id;
 
-  drawShipHeadlights(
-    currShip.position,
-    allPlayers.map((player) => player.ship),
-    currShip
-  );
   drawContourBridges(currShip.position);
   drawWorldRemains(currShip.position);
   drawRolyPolys(currShip.position);

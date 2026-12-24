@@ -1,51 +1,35 @@
 {
-  "kind": "run",
+  "kind": "play",
   "jobs": [
     {
-      "id": "command-joining-base",
-      "case": "joining-base",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 12
-    },
-    {
-      "id": "command-joining-nogpu",
-      "case": "joining-nogpu",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 12
-    },
-    {
-      "id": "command-joining-profile",
-      "case": "joining-profile",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 12
-    },
-    {
-      "id": "command-tools-base",
-      "case": "tools-base",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 12
-    },
-    {
-      "id": "command-tools-profile",
-      "case": "tools-profile",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 12
-    },
-    {
-      "id": "command-flight-base",
-      "case": "flight-base",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 12
-    },
-    {
-      "id": "command-flight-profile",
-      "case": "flight-profile",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 12
+      "id": "play",
+      "runner": "macos-15",
+      "minutes": 22
     }
   ],
-  "collect": "results",
-  "command": "mkdir -p results; export TEST_SUITE=e2e; npm run build >/dev/null; f=\"tests/game/${REMOTE_CASE%%-*}.test.ts\"; case $REMOTE_CASE in *-nogpu) export CHROME_ARGS=--disable-gpu;; *-profile) export PROFILE=1;; *-pair) f=\"tests/game/flight.test.ts tests/game/tools.test.ts\";; esac; npx vitest run --config config/testing/vitest.ts --reporter=default --reporter=json --outputFile.json=results/results.json $f",
-  "askedAt": 1798137265634,
-  "target": "86dc85ee34dc2395d79036e998a98fc1c4385edf with uncommitted edits"
+  "port": 4500,
+  "stackArgs": [],
+  "command": "'node' 'look.mjs'",
+  "askedAt": 1798137371288,
+  "scratch": {
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p16r8/look",
+    "folders": [
+      "/tmp/claude-0/s/855914813762/scratchpad/p16r8/look"
+    ],
+    "links": [
+      [
+        "/home/user/wt-p16-hangar",
+        "."
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ]
+    ]
+  },
+  "target": "4a48ad6c87b26572878d05b4dc2a3f9853aa3c89 with uncommitted edits"
 }

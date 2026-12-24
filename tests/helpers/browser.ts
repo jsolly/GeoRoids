@@ -23,7 +23,6 @@ export function launchLoopbackBrowser(): Promise<Browser> {
     args: [
       '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost',
       '--disable-quic',
-      ...(process.env['CHROME_ARGS'] ?? '').split(' ').filter(Boolean),
     ],
   });
 }

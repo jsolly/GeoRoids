@@ -740,6 +740,8 @@ export function pushRibbonCurve(frame: SceneFrame, a: RibbonKnot, b: RibbonKnot)
     curveTo.g = a.g + (b.g - a.g) * t;
     curveTo.b = a.b + (b.b - a.b) * t;
     curveTo.alpha = a.alpha + (b.alpha - a.alpha) * t;
+    curveTo.along = a.along + (b.along - a.along) * t;
+    curveTo.churn = a.churn + (b.churn - a.churn) * t;
     pushRibbonSegment(frame, curveFrom, curveTo);
     Object.assign(curveFrom, curveTo);
   }

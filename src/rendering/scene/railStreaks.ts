@@ -10,7 +10,7 @@ import { TERRAIN } from '../../../shared/terrainConfig';
 import { getTerrainField } from '../../../shared/terrainField';
 import type { Position, Velocity } from '../../../shared-types';
 import { LockedRail, type RailPoint } from './lockedRail';
-import { pushRibbonCurve, type RibbonKnot, type SceneFrame } from './sceneFrame';
+import { pushRibbonCurve, type RibbonKnot, ribbonKnot, type SceneFrame } from './sceneFrame';
 import type { Rgb } from './shading';
 
 const STREAK = {
@@ -32,10 +32,7 @@ const STREAK = {
   fully: 0.95,
 } as const;
 
-const knots = [
-  { x: 0, y: 0, nx: 0, ny: 1, halfWidth: 0, heat: 0, r: 0, g: 0, b: 0, alpha: 0 },
-  { x: 0, y: 0, nx: 0, ny: 1, halfWidth: 0, heat: 0, r: 0, g: 0, b: 0, alpha: 0 },
-] as [RibbonKnot, RibbonKnot];
+const knots: [RibbonKnot, RibbonKnot] = [ribbonKnot(), ribbonKnot()];
 
 export class RailStreaks {
   private readonly rail = new LockedRail();

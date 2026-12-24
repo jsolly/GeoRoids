@@ -38,8 +38,10 @@ export type ActionControlsView = {
   touchMode: boolean;
   ability: ReturnType<typeof readAbilityChrome> & { pressed: boolean; disabled: boolean };
   contourLock: {
-    label: string;
+    /** What the button would do, or why it does nothing here; its own word never changes. */
     name: string;
+    /** Something holds the ship off any line, as opposed to there being no line in reach. */
+    blocked: boolean;
     active: boolean;
     disabled: boolean;
     pressed: boolean;
@@ -183,22 +185,24 @@ export function readTouchControlDiagnostics(): TouchControlDiagnostics {
     liveTouches: live.size,
   };
 }
-/** Why the Lock pad does nothing now, as its label ends; null when a tap locks on or releases. */
-function contourLockIssue(p: Player | null): string | null {
+/** Why the Lock pad does nothing now, as its name ends; null when a tap locks on or releases. */
+function contourLockIssue(p: Player | null): { why: string; blocked: boolean } | null {
   const obstacle = p?.ship.contourLockObstacle() ?? null;
   if (p === null || obstacle === 'destroyed') {
-    return ' while the ship is destroyed';
+    return { why: ' while the ship is destroyed', blocked: false };
   }
   if (getOpenGameOverlay() !== null) {
-    return ' while a menu is open';
+    return { why: ' while a menu is open', blocked: false };
   }
   if (p.ship.contourLocked || obstacle === null) {
     return null;
   }
   if (obstacle === 'rock') {
-    return ' until the ship is clear of a rock';
+    return { why: ' until the ship is clear of a rock', blocked: true };
   }
-  return obstacle === 'not-free' ? ' until the ship flies freely' : ': approach a contour';
+  return obstacle === 'not-free'
+    ? { why: ' until the ship flies freely', blocked: true }
+    : { why: ': approach a contour', blocked: false };
 }
 export function readActionControls(p: Player | null): ActionControlsView {
   const ability = p
@@ -225,13 +229,13 @@ export function readActionControls(p: Player | null): ActionControlsView {
       disabled: !actionsLive || !ability.ready,
     },
     contourLock: {
-      label: locked ? 'RELEASE LOCK' : 'CONTOUR LOCK',
       name:
         lockIssue !== null
-          ? `Contour Lock unavailable${lockIssue}`
+          ? `Contour Lock unavailable${lockIssue.why}`
           : locked
             ? 'Release lock'
             : 'Contour Lock: lock onto the nearest contour',
+      blocked: lockIssue?.blocked ?? false,
       active: locked,
       disabled: lockIssue !== null,
       pressed: contourPressed,

@@ -26,11 +26,8 @@ import { formatClock, formatRange, HUD_INK } from './hudStyle';
  * this model, so later pieces add a row here (a build order, a partner ping, a discovery marker
  * or a world event) and the HUD lays it out without new plumbing.
  */
-export type HudTone = 'info' | 'warning' | 'danger';
-
 /** The pair's shared goal. Today the settlement; crew outpost build orders take this slot. */
 export interface HudObjective {
-  label: string;
   title: string;
   next: string;
   progress: number;
@@ -43,12 +40,16 @@ export interface HudRequirement {
   need: number;
 }
 
-/** A timed world event or a standing warning, shown on the line at the top of the screen. */
+/**
+ * A timed world event, shown on the line at the top of the screen. It is news, in amber: red is
+ * kept for what is about to hurt the pilot reading it.
+ */
 export interface HudEvent {
   id: string;
   icon: 'meteors' | 'swarm';
   text: string;
-  tone: HudTone;
+  /** Under way, not only on its way. */
+  active: boolean;
   /** 0..1 of the event's window still left, for the draining countdown strip. */
   remaining: number | null;
 }
@@ -72,8 +73,10 @@ export interface HudCrewMember {
   health: number;
   /** Out of hull but waiting for a crew rescue; never also `dead`. */
   downed: boolean;
-  /** Lost, until they respawn: no hull, no rescue and nowhere to fly to. */
+  /** Out of the world until they respawn: no hull, no rescue and nowhere to fly to. */
   dead: boolean;
+  /** Dropped off the server a moment ago; the roster holds their row while they may be back. */
+  gone: boolean;
   /** The rescue window while they are down, else null. */
   rescue: HudRescue | null;
   /** World distance from the local ship; 0 for the local row. */
@@ -131,7 +134,10 @@ interface HudTow {
   /** The towed rock's surveyed mineral, when the crew knows it. */
   material: AsteroidMaterial | null;
   destination: string;
+  /** World units the rock itself still has to cover to reach the intake. */
   distance: number;
+  /** The ship is over the intake: only the rock behind it is still to come. */
+  inZone: boolean;
 }
 
 export interface HudModel {
@@ -144,11 +150,16 @@ export interface HudModel {
 }
 
 /** Below this share of the hull, the HUD calls the damage critical. */
-export const HULL_CRITICAL = 0.3;
+export const HULL_CRITICAL = 0.35;
 /** Below this share every hull gauge turns amber, and below `HULL_CRITICAL` red. */
-const HULL_WORN = 0.55;
+export const HULL_WORN = 0.55;
 
-/** The one hull color rule: red while critical, amber while worn, else `sound` (health green). */
+/** A crewmate's hull: amber once it is worn. Red on the screen is always the pilot's own danger. */
+export function crewHullInk(ratio: number, sound: string = HUD_INK.health): string {
+  return ratio < HULL_WORN ? HUD_INK.warning : sound;
+}
+
+/** The pilot's own hull: red while critical, amber while worn, else `sound` (health green). */
 export function hullInk(ratio: number, sound: string = HUD_INK.health): string {
   if (ratio < HULL_CRITICAL) {
     return HUD_INK.danger;
@@ -171,31 +182,18 @@ function hazardEvent(phase: HazardPhase | undefined, now: number): HudEvent | nu
     id: `hazard:${phase.kind}:${phase.startsAt}`,
     icon: phase.kind === 'swarm' ? 'swarm' : 'meteors',
     text: `${name} ${warning ? 'in' : 'ends in'} ${seconds < 100 ? `${seconds}s` : formatClock(seconds)}`,
-    tone: warning ? 'warning' : 'danger',
+    active: !warning,
     remaining: span > 0 ? Math.max(0, Math.min(1, (target - now) / span)) : null,
   };
 }
-
-const TONE_RANK: Record<HudTone, number> = { danger: 0, warning: 1, info: 2 };
 
 /**
  * A furnace as a pilot names it on the HUD, in the world and on the map: a foundation's own name
  * ("East Furnace I"). Who built it stays in the build notice and the travel panel.
  */
 export function furnaceShortName(id: string, name: string): string {
-  return CIVIC_LOTS.find((lot) => lot.id === id)?.name ?? name;
-}
-
-function towedMaterial(roids: readonly Roid[], id: string | null): AsteroidMaterial | null {
-  if (id === null || id === '') {
-    return null;
-  }
-  for (const roid of roids) {
-    if (roid.id === id) {
-      return roid.surveyedBy && roid.surveyedBy.length > 0 ? (roid.material ?? null) : null;
-    }
-  }
-  return null;
+  const lot = CIVIC_LOTS.find((site) => site.id === id || name.endsWith(` ${site.name}`));
+  return lot?.name ?? name;
 }
 
 function readPilot(player: Player, roids: readonly Roid[]): HudPilot {
@@ -209,16 +207,22 @@ function readPilot(player: Player, roids: readonly Roid[]): HudPilot {
   let tow: HudTow | null = null;
   if (towing) {
     const destination = worldFurnaces.nearest(ship.position);
+    const rock = roids.find((roid) => roid.id === ship.harpoonTargetId);
+    // The furnace takes the rock, not the ship that pulls it, so the range is the rock's.
+    const { x, y } = rock?.position ?? ship.position;
     tow = {
-      material: towedMaterial(roids, ship.harpoonTargetId),
+      material: rock?.surveyedBy?.length ? (rock.material ?? null) : null,
       destination: furnaceShortName(destination.id, destination.name),
       distance: Math.max(
         0,
+        Math.hypot(destination.position.x - x, destination.position.y - y) - destination.radius
+      ),
+      inZone:
         Math.hypot(
           destination.position.x - ship.position.x,
           destination.position.y - ship.position.y
-        ) - destination.radius
-      ),
+        ) <=
+        destination.radius + ship.r,
     };
   }
   return {
@@ -242,11 +246,11 @@ function readPilot(player: Player, roids: readonly Roid[]): HudPilot {
   };
 }
 
-function readObjective(): HudObjective {
+/** The crew's build order: one goal of it on the HUD, all of it on the universe map. */
+export function readObjective(): HudObjective {
   const settlement = getSettlement();
   const recipe = settlementRecipe(settlement.level);
   return {
-    label: 'Build order',
     title: `Settlement ${settlement.level}`,
     next: `${settlement.level + 1}`,
     progress: settlementProgress(settlement),
@@ -297,6 +301,7 @@ function readCrew(local: Player, players: readonly Player[], now: number): HudCr
       health: Math.max(0, Math.min(1, player.ship.health / Math.max(1, player.ship.maxHealth))),
       downed: rescue !== null,
       dead: rescue === null && (player.ship.exploding || player.ship.health <= 0),
+      gone: false,
       rescue,
       distance: you ? 0 : Math.hypot(dx, dy),
       bearing: you ? 0 : Math.atan2(dy, dx),
@@ -361,7 +366,7 @@ export function readHudModel(
   if (hazard) {
     events.push(hazard);
   }
-  events.sort((a, b) => TONE_RANK[a.tone] - TONE_RANK[b.tone]);
+  events.sort((a, b) => Number(b.active) - Number(a.active));
 
   const messages = GameStateManager.getInstance();
   return {
@@ -409,7 +414,7 @@ export function readCrewReadout(
     }
     const color = crewCallsigns.nameOf(member.id);
     const state = member.dead
-      ? 'lost'
+      ? 'respawning'
       : member.downed
         ? 'needs rescue'
         : `hull ${Math.ceil(member.health * 100)}%`;

@@ -49,14 +49,11 @@ it too.
   0.95 and 1.0 times its hit radius. Glow, bloom, shadows, trails, particles
   and thin line parts (legs, cables) may extend beyond it; solid geometry may
   not.
-- **Rocks.** A rock is solid and rolls, and its farthest point is exactly `size`
-  at some turn. At every turn a fresh rock's drawn outline aims for `0.7 × size`
-  or more in every direction (`0.62` for the long minerals, ice and crystal), except in a cleft too narrow to shoot into and
-  between two points of a crystal, and never passes `size`. Bolts and tools stop
-  at the `size` circle, the same circle a ram uses. Only damage cuts deeper, and
-  only inward. A mirror rock is the one exception: its flat faces throw bolts
-  back, so bolts and tools meet the very polygon it is drawn as, and it turns
-  flat instead of rolling.
+- **Rocks.** A fresh rock's drawn outline lies between `0.85 × size` and
+  `size`, notches included, and its farthest point is exactly `size`. Bolts and
+  tools stop at the `size` circle, the same circle a ram uses. Only damage cuts
+  deeper, and only inward. A mirror rock is the one exception: its flat faces
+  throw bolts back, so bolts and tools meet the very polygon it is drawn as.
 - **Ships.** Lit hulls are raised over `src/entities/ship/hullOutlines.ts` and
   normalized (`src/rendering/scene/meshes.ts`) so the farthest hull point sits
   at the hit radius. A bank only rolls a hull about its forward axis, which
@@ -140,31 +137,23 @@ A rock's `material` sets its color. Beyond the screen, ore stays a scan reveal
 on the radar and in the survey marks; the radar colors an unsurveyed rock's dot
 only while that rock is on screen, where the pilot already sees its mineral.
 
-Each mineral has its own outlines, relief and shading, so it reads in greyscale at
-60 px, before color. A rock is a solid: a few convex blocks run together, finished
-all the way round. Each is cut once from its seed in one of its mineral's five
-builds, so no two match:
+Each mineral has its own outline family, relief and shading, so it reads in
+greyscale at 60 px, before color. A rock is cut from planes: side planes give
+the outline, a few blocks standing on it give the relief, and V notches open
+real concavities. Each rock is cut once from its seed, so no two match:
 
-- **Ice** is long slabs cleaved along one grain, stepped, slipped past each other
-  or split at an end: clear glass webbed with cracks under the surface, dark deep
-  inside, frosted toward the light. Most roll about their own length.
-- **Metal** is squared blocks and plates run through each other, stepped at every
-  corner: brushed faces that carry bands of sky, which slide over them as it rolls.
-- **Rubble** is boulders fused into a lobed lump: a matte, pitted skin whose joints
-  run and pool with embers.
-- **Crystal** is a few bold spars: a burst, a sheaf, one great spar with small ones
-  round it, a geode's dark cracked shell with points bursting out of it, or blades
-  crossed in a star. Gaps show between the points, and light climbs each to its tip.
+- **Ice** is a cleaved hexagonal slab with one chipped corner: clear glass webbed
+  with cracks under the surface, dark deep inside, frosted toward the light.
+- **Metal** is a squared block with a step cut out of every corner: brushed plates
+  that carry bands of sky, which slide over them as the rock turns.
+- **Rubble** is four or five boulders fused into a lobed lump: a matte, pitted
+  skin whose joints run and pool with embers.
+- **Crystal** is a star of pointed prisms fanned out of an off-centre root in a
+  dark bed, light climbing each from the root to its tip.
 - **Plain rock** is an evenly broken slate stone.
 
-In solid black at 20 px the four are a long slab, a stepped cross, a lobed lump and
-a spiked cluster, and four crystals side by side have four different outlines.
-
-A rock rolls about an axis that leans far over from the viewer, as far as the
-server has turned it, so every pilot sees the same face: facets rise over one edge,
-cross the key light, flare and sink behind the other. It never turns in the plane
-like a coin, and `ROID.SPIN_MIN` keeps even the heaviest from showing one face for
-long.
+In solid black at 20 px the four are a hexagon, a stepped cross, a lobed lump and
+a spiked star.
 
 A rock is one solid mass full of light, never an embossed plate. Its key side
 (upper left) carries a wide hot rim and bright planes; light falls across the body
@@ -180,19 +169,17 @@ never swallows its outline.
 
 A bolt lands on the frame it is drawn reaching a rock and is gone on that frame;
 the server's report of the hit, a round trip later, adds nothing. The face it
-struck flares near white for about 60 ms, whitest at the blow and running out to
-its mineral's own light, and is itself again by 100 ms; the contact spot, no larger
-on a giant rock than on an ordinary one, burns white-hot. Sparks, chips, embers and a puff of dust
-(none off metal) spray along the bolt's reflected path with a small ring, more of them and
+struck flares in its mineral's own color for about 90 ms, never bleaching toward
+white; only a contact spot on the drawn surface, no larger on a giant rock than
+on an ordinary one, burns white-hot. Sparks, chips, embers and a puff of dust
+spray along the bolt's reflected path with a small ring, more of them and
 farther on a bigger or more broken rock. The rock is shoved along the blow,
-squashed up to 13%, tipped over from the struck side by up to 0.3 radians and
-rocked back two or three times, a big rock less than a small one, while a wave of
-heat runs through its facets from the pit, which glows, smokes and spits embers
-until it cools, so mining never goes still between two shots. Every hit, knock and break throws a short light in the mineral's
-color onto the rocks, hulls and floor around it, which lifts bright faces more than
-dark ones, so a lit rock keeps its dark side. A knock from another rock
-flashes at the joint in both minerals' colors, squeezes sparks, chips and dust of
-both out either side of it, and wobbles both rocks.
+squashed up to 13% and rocked about its spin, ringing out within about 900 ms,
+while a wave of heat runs through its facets from the pit, which glows until the
+next shot. Every hit, knock and break throws a short light in the mineral's
+color onto the rocks, hulls and floor around it. A knock from another rock
+flashes at the joint, squeezes sparks, chips and dust out both sides of it, and
+wobbles both rocks.
 
 Damage starts where the rock was first struck, shows from the first quarter of its
 health, and has its own form in each mineral: ice crazes white and frosts over,
@@ -205,39 +192,26 @@ inside the hit size, and no failing rock turns mostly white: a hit must still fl
 A shot-apart rock holds at most 50 ms (the hit-stop), still shaded, with its
 fissures blazing and white heat added as a tint; when frames run slower than
 about 30 ms there is no hold. Then it bursts: a white-hot heart smaller than the
-rock for about 90 ms and a body of fire in its mineral's color, whose light on the
-rocks around falls from white to that color and burns low for most of a second. Each
-mineral then goes its own way (`BURST_LOOK`, `SHARD_THROW`):
-
-- **Ice** splits along one plane: a line of light, two great halves thrown straight
-  off it and a curtain of glittering slivers between them.
-- **Metal** tears: white-hot sparks racing out, a few heavy pieces that stay hot
-  longest, and no dust at all.
-- **Rubble** slumps: slow boulders, a cloud of dust and a spill of embers, no ring.
-- **Crystal** goes off point by point: five small bursts chase each other round it,
-  each throwing its own spines of light.
-
-The camera is pushed 6–16 px along the blast by the rock's size, less
-when it is far off. Its 15–30 faceted shards are of its own mineral (two to
-five big chunks, many splinters), thrown from points across the body with its
+rock for about 90 ms, a body of fire in its mineral's color, a bright shockwave
+racing out to four radii with a slower one behind it, and one to three hundred
+sparks. The camera is pushed 6–16 px along the blast by the rock's size, less
+when it is far off. Its 15–30 faceted shards are of its own mineral (two or
+three big chunks, many splinters), thrown from points across the body with its
 velocity and spin plus a kick that is faster for smaller pieces. They trail hot
 motes, bounce off the rocks around them, cool, and end by shrinking away or, the
-big ones, crumbling to grit; no piece ever turns see-through. A cloud of its
-mineral's dust or frost wells up between them: it burns in that color for about
-a third of a second, cools into billows lit from the key side, and frays into
-gaps over one to two seconds while embers drift. Dust hangs just over the floor,
-under every rock, shard, pickup and hull, so it never hides a danger. Every part
-of the burst starts already in flight, so even the first frame that draws it, at any frame rate, shows scattered shards
+big ones, crumbling to grit; no piece ever turns see-through. Billows of fire
+well up between the shards and are gone within about half a second, then embers
+and a cloud of its mineral's dust or frost, lit and shaded in billows, linger
+for one to two seconds. Every part of the burst starts already in flight, so
+even the first frame that draws it, at any frame rate, shows scattered shards
 rather than a white blob. A rock under 32 units bursts as if it were that large,
 so a small one-shot rock still throws pieces you can see. Rocks the server
 splits off are born hot and cool to their mineral. What the break leaves behind,
-its shard and its points, is a glowing splinter cut and lit like the rock. A
-pickup shot open throws sparks and dust of its mineral, all inside the circle
-it shoves. A rock's break carries a bright glass or metal shatter well above any
-chip, then up to a second of that mineral's pieces settling: ice tinkles, metal
-rings, rubble scatters.
-`src/rendering/scene/rockBodies.ts` owns the cuts and the roll,
-`src/rendering/scene/rockForms.ts` how they are drawn and
+its shard and its points, is a glowing splinter cut and lit like the rock. Its
+sound carries a bright glass or metal shatter well above any chip, then up to a
+second of that mineral's pieces settling: ice tinkles, metal rings, rubble
+scatters.
+`src/rendering/scene/rockForms.ts` owns the cuts and
 `src/rendering/scene/rockMinerals.ts` the materials.
 
 ## Kept forms
@@ -268,8 +242,7 @@ rings, rubble scatters.
   on a phone) toward full in its own color (teal, sky blue, the mineral
   colors, gold), pools a ground glow that rakes across the relief (slopes
   facing the light catch it, their backs stay dark), and sits in a contact
-  shadow. Flashes from blows have light slots of their own, so a hit never puts
-  out a rock's light elsewhere. Line widths are screen sized, so they stay crisp at every zoom.
+  shadow. Line widths are screen sized, so they stay crisp at every zoom.
   Lines brighten under a ship within one frame on contour lock: the ridden
   line turns the pilot's color at full brightness, sparks fly both ways
   along the rail, two pulses of light race out along it and light the ledges
@@ -415,6 +388,10 @@ The HUD, title, hangar and menus share the in-world language and its upper-left
 light: panels may be filled, shaded and rim-lit. The in-play HUD stays
 corner-anchored and quieter than the ships; there is no giant centered score.
 
+- **One face.** Title, menus, hangar, HUD, map and nameplates are all set in Chakra
+  Petch (`--font-display` for the page, `hudStyle.ts` for the canvas), in its two
+  shipped weights, never in the visitor's system font. Its digits differ in width,
+  so a figure that changes many times a second is set from its left edge.
 - **One set of marks.** The radar and the universe map draw the same solid
   marks, cut out by a dark keyline and lit from the upper left: a pilot is an
   arrow in their color, ore is a cut gem in its mineral's color, danger is a red
@@ -423,29 +400,36 @@ corner-anchored and quieter than the ships; there is no giant centered score.
   on either.
 - **One danger mark.** What is about to hit the pilot is the danger red
   (`#F43F5E`) and a triangle standing on its base, in the world, at the screen
-  edge and on the radar alike; nothing else pairs the two. A crash is called
-  before it lands: at least a second of red line from the body to where the hull
-  meets it, the seconds left, the screen edge warming on that side, one plate at
-  the top and a tone that climbs. The warning is the loudest thing the HUD
-  says, so it is louder than the hit's own report, and it goes the moment the
-  course clears. Only a blow that costs a real share of the hull is called in
-  full; a lighter knock gets the line and triangle alone.
+  edge and on the radar alike; nothing else pairs the two. It is always the
+  reader's own danger: a partner's trouble is their own color or amber, and so
+  is a storm's countdown. A shove that hurts nobody (a shot drop's shock front)
+  burns ember, and a furnace takes a rock in gold: a reward never flashes red. A
+  blow that matters (any meteor, or a rock that would down the pilot or knock
+  150 ore out of the hold) is called before it lands: a red line to where they
+  meet, the seconds left, the screen edge warming on that side, one solid plate
+  at the top that says what it could cost, and a tone that climbs. Rocks that
+  would only down the pilot together count as one blow. Calls keep seconds apart
+  and never open with too little time left to steer, and the hull-critical plate
+  speaks once until the hull is repaired, so a thick field never cries wolf.
+  Every other rock on course gets an arc on the ship and a glow on its struck
+  side, and nothing more.
 - **Meteors are bodies.** A meteor is a solid, lit, burning rock drawn at its hit
   size with a tapering tail behind its flight, never a ring or an outline.
 - **Radar tiers.** Crew, the nearest furnace and threats come first: largest,
   outlined, never overlapped, pinned to the rim beyond range. Then at most six
   gems (three on a phone), the nearest or most valuable deposits, merged where
   they cluster. Every other rock is a faint disc scaled to its size over a soft haze, so a
-  busy field looks busy; one on course for the hull turns red. North and the range sit on
+  busy field looks busy; one the HUD calls turns red. North and the range sit on
   tabs cast into the bezel, never on the plot or loose beside it.
 - **World words.** Every name and figure on the playfield goes through one
   layout that hands out places by rank, so text never prints over text or over a
   ship. A word with no free place waits. A place's name keeps to one side of it
   and moves only when that side stays blocked.
-- **A partner has one mark.** A crew ship in sight wears its ring and name; one
+- **A partner has one mark.** Their range is said once, in the roster, whose row
+  stays, in the place it first took, while they are down, respawning or cut off. A crew ship in sight wears its ring and name; one
   past the edge or under a panel wears an edge marker instead, never both, and
   the panel's glass clears over it. The build order can wait, so it stands aside
-  altogether and the ship under it keeps its ring and name. A partner's hull arc shows only while they are
+  altogether, except while a payout fills it, and the ship under it keeps its ring and name. A partner's hull arc shows only while they are
   hurt; the pilot's own is always there.
 - **Page controls are slabs.** Everything the page draws over the playfield wears
   `hud-slab` (navy glass, two cut corners, pale upper-left bevel, colored rim)
@@ -457,15 +441,24 @@ corner-anchored and quieter than the ships; there is no giant centered score.
 - **Shapes round objects.** Crew marks are round (hull arcs, rescue beacons); a
   mining target wears four square corners in its mineral's color.
 - **Damage in proportion.** The ring, figure, crescent and panel flash grow with
-  the share of the hull lost. The heaviest blows freeze the frame and jolt the camera away from
+  what was lost. The hold pays for a blow before the hull does, so lost ore is
+  told exactly as loudly as lost hull: a large red figure at the ship naming its
+  gauge, ore bursting out, the gauge's lost cells burning down and a sound of its
+  own. Nothing is ever lost without a number. The heaviest blows freeze the frame and jolt the camera away from
   the hit. A blow is
   reported once: at the ship, and in the pilot panel. The one hull plate that may
-  take the top centre is for a critical hull. Nothing green sits inside a red alarm.
+  take the top centre says a critical hull once, for about a second after the
+  blow. Nothing green sits inside a red alarm.
 - **One beat per payout.** Points, build order and fanfare change on the frame
   the figure lands. A changed item is swept by a slanted band of light and its
   icon swells; its gauge fills from the old level to the new, white over the share
   just won. Richer loads pay out larger, with more stars and a name over the
   figure. Flat colored boxes never highlight anything.
+- **A payout shows where it goes.** Gold flies to the points; the ore itself, as
+  nuggets of its mineral, flies into that mineral's place in the build order, and
+  a barren rock throws none. Everyone in view whom the haul paid gets a
+  smaller gold figure by their ship, so a shared haul looks shared. The whole
+  figure, caption included, stays on screen when the furnace is at its edge.
 - **Quiet at rest.** What has not changed is not written: a ready tool, a full
   count or a loadout belongs to its button, not to a second line of small text.
 

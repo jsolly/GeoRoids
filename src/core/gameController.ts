@@ -12,7 +12,6 @@ import type {
   SatellitePickupCollected,
   ShipKitId,
 } from '../../shared-types';
-import { updateRouteMusic } from '../audio/routeMusic';
 import { updateShipLoops } from '../audio/shipLoops';
 import { playCue } from '../audio/soundEngine';
 import { bindGameAudio, resetGameAudio } from '../audio/spatialAudio';
@@ -657,7 +656,6 @@ export class GameController {
       ? allPlayers
       : this.playersWithLocal(currPlayer, allPlayers);
 
-    updateRouteMusic(currPlayer.ship);
     const cargoId = currPlayer.ship.towCable?.targetId;
     updateShipLoops(
       currPlayer.ship,

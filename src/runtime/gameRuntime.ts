@@ -13,7 +13,7 @@ import {
   playStinger,
   setMusic,
 } from '../audio/music';
-import { noteLaunch } from '../audio/musicIntensity';
+import { noteLaunch } from '../audio/scoreState';
 import { stopShipLoops } from '../audio/shipLoops';
 import { playCue, soundEngine } from '../audio/soundEngine';
 import {
@@ -351,6 +351,7 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
     cleanup.push(
       subscribeGameOverlay((next, previous) => {
         playCue('ui-tick');
+        soundEngine.settleScore(next !== null);
         if (previous === 'hangar' && !isPlayViewOn()) {
           refitTitle();
         }

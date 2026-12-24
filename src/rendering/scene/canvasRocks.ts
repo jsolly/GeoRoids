@@ -480,7 +480,7 @@ export class CanvasRocks {
     const surface = rockSurface(rock.mineral);
     const hot = surface.veinColor;
     const gold = rock.mineral === ROCK_MINERAL.metal;
-    // Gold and crystal part in dark gaps; gold's have white-hot lips and something molten in them.
+    // Gold and crystal part in dark gaps; gold's have white-hot lips.
     const gaps = gold || rock.mineral === ROCK_MINERAL.crystal;
     const segments = rockCrackSegments(rock.seed, surface.crackShare);
     for (let i = 0; i < segments.length; i += 4) {
@@ -512,9 +512,6 @@ export class CanvasRocks {
         ctx.lineWidth = width;
         ctx.stroke();
         ctx.globalCompositeOperation = 'lighter';
-        if (gold) {
-          this.strokeLight(ctx, [1.6, 0.9, 0.26], open * open, width * 0.3);
-        }
       }
     }
   }

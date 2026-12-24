@@ -588,8 +588,9 @@ vec4 rockPixel(int form, vec2 p, float sizePx, int m, uint seed, float damage, f
     }
     if (crack.y < ROCK_CRACK_SHARE[m]) {
       // On a face that runs along the fractures they would only draw stripes.
-      float gape = gash * smoothstep(0.3, 0.7, along + (m == ${ROCK_MINERAL.metal} ? 0.6 : 0.3) * wear + 0.4 * heat) * smoothstep(ROCK_DENT[m] > 0.0 ? 0.22 : 0.14, ROCK_DENT[m] > 0.0 ? 0.46 : 0.42, abs(dot(outward, ROCK_THROUGH)));
       bool rent = m == ${ROCK_MINERAL.metal};
+      float square = abs(dot(outward, ROCK_THROUGH));
+      float gape = gash * smoothstep(0.3, 0.7, along + (rent ? 0.6 : 0.3) * wear + 0.4 * heat) * (rent ? smoothstep(0.34, 0.56, square) : smoothstep(0.14, 0.42, square));
       bool gap = m == ${ROCK_MINERAL.crystal};
       float widthPx = ROCK_CRACK_WIDTH[m] * (0.15 + 0.85 * gape) * sizePx;
       float drawn = max(widthPx, 1.0);
@@ -599,14 +600,12 @@ vec4 rockPixel(int form, vec2 p, float sizePx, int m, uint seed, float damage, f
       // Just outside the crack: the edge it was torn along.
       float torn = smoothstep(drawn * 0.5, drawn * 0.5 + 0.8, d) * (1.0 - smoothstep(drawn * 0.5 + 0.8, drawn * 0.7 + 2.2, d));
       if (rent) {
-        // Metal tears: a black rent with white-hot patches along its lips, and in the end molten metal
-        // pooling along it from side to side. Never lines inside lines: they would read as wood grain.
-        float heat = smoothstep(0.38, 0.6, wear);
-        float molten = smoothstep(0.6, 0.82, wear);
-        float pooled = smoothstep(0.42, 0.62, rockNoise(flat2 * 4.4, seed + 43u)) * gape;
+        // Metal tears: a black rent, white-hot in patches along its lips. Nothing burns inside it:
+        // lines within lines read as wood grain. The heat of a dying nugget is in its wound.
+        float patches = smoothstep(0.38, 0.6, wear) * smoothstep(0.5, 0.62, rockNoise(flat2 * 4.4, seed + 43u)) * smoothstep(0.5, 0.7, square);
         c *= 1.0 - 0.6 * lip * gape;
-        c = mix(c, mix(vec3(0.035, 0.014, 0.002), mix(vec3(1.2, 0.36, 0.02), vec3(2.0, 1.35, 0.55), 1.0 - smoothstep(0.1, 0.42, d / drawn)), molten * pooled), core * min(1.0, gape * 1.8));
-        c += mix(ROCK_LIT[m] * 0.3 * lit, vec3(1.5, 0.95, 0.5) * pooled, heat) * torn * gape * (1.0 - molten * pooled);
+        c = mix(c, vec3(0.03, 0.012, 0.002), core * min(1.0, gape * 1.8));
+        c += (ROCK_LIT[m] * 0.3 * lit + vec3(1.7, 1.15, 0.5) * patches) * torn * gape;
       } else if (gap) {
         // Crystal goes dark where it parts: a black gap with one thin cold edge.
         c *= 1.0 - 0.6 * lip * gape;
@@ -625,8 +624,8 @@ vec4 rockPixel(int form, vec2 p, float sizePx, int m, uint seed, float damage, f
     vec3 wall = ROCK_DEEP[m] * 0.8 + c * 0.35 + hot * ${f(L.biteGlow)} * depth * (0.25 + 0.9 * ember);
     if (m == ${ROCK_MINERAL.metal}) {
       // Fresh-torn gold, then a wound with the heart of the rock molten in it.
-      float molten = smoothstep(0.35, 0.85, damage) * (1.0 - smoothstep(0.4, 0.74, length(body) - 0.3 * (ember - 0.5))) * (0.35 + 0.8 * exp(-chip.edge * 9.0) + 0.3 * step(0.6, ember));
-      wall = min(c, vec3(1.0)) * mix(0.5, 0.2, smoothstep(0.3, 0.8, damage)) + ROCK_DEEP[m] * 0.5 * ember + mix(vec3(0.8, 0.24, 0.0), vec3(1.7, 1.05, 0.34), molten * molten * smoothstep(0.3, 0.7, ember)) * molten * 1.1;
+      float molten = smoothstep(0.35, 0.72, damage) * (1.0 - smoothstep(0.44, 0.8, length(body) - 0.3 * (ember - 0.5))) * (0.35 + 0.8 * exp(-chip.edge * 9.0) + 0.3 * step(0.6, ember));
+      wall = min(c, vec3(1.0)) * mix(0.5, 0.2, smoothstep(0.3, 0.8, damage)) + ROCK_DEEP[m] * 0.5 * ember + mix(vec3(0.8, 0.24, 0.0), vec3(1.7, 1.05, 0.34), molten * molten * smoothstep(0.3, 0.7, ember)) * molten * 1.3;
     } else if (m == ${ROCK_MINERAL.ice}) {
       // Ice breaks like glass: ribs run out across the fresh face in arcs from one side of it.
       float ribs = 0.5 + 0.5 * sin(length(q - vec2(0.7, 0.5)) * 34.0 + 5.0 * rockNoise(q * 3.0, seed + 71u));

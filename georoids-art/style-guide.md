@@ -210,10 +210,10 @@ of it there is follows the lighter rock's mass as well as the speed they met at.
 Damage starts where the rock was first struck, shows from the first quarter of its
 health, and has its own form in each mineral: ice crazes white and frosts over;
 gold is beaten and bruised at first, then rent open in black gaps whose lips glow
-white-hot in places, then has whole slabs torn off its outline, molten gold pooling
-in its rents and its heart molten in the wound. That heat is yellow going to white,
-never orange, or a dying nugget passes for rubble; and never lines inside lines, which
-read as wood grain;
+white-hot in places, then has whole slabs torn off its outline and its heart
+molten in the wound. That heat is yellow going to white, never orange, or a dying
+nugget passes for rubble; its rents stay black, for lines inside lines read as wood
+grain;
 crystal goes dark, with black gaps and snapped points, and never gains white lines;
 rubble splits and burns hotter. A player should name the material and its rough
 health from a still. At about 26%, 56% and 80% a visible chunk leaves the

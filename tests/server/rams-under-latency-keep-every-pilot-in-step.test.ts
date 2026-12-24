@@ -227,18 +227,17 @@ test('A Hauler pilot can shove a rock into another and past a parked crewmate, a
       gap(hull.position, boulder.position) < hullRadiusForKit('hauler') + boulder.r + 10;
     return leaning ? thrustX(1)(hull) : easy(hull);
   };
-  // Alice thrusts at the boulder until it has knocked the cobble, and brakes before it reaches
-  // Bob, so no two hulls ever squeeze it. The whole scene plays under the 300 frames an inhabited
-  // world waits before the AI Worker arrives, so no worker flies through it.
-  const SHOVE_FRAMES = 110;
-  const SCENE_FRAMES = 290;
+  // Alice thrusts at the boulder for two and a half seconds, then brakes. The whole scene plays
+  // under the 300 frames an inhabited world waits before the AI Worker arrives, so no worker flies
+  // through it.
+  const SHOVE_FRAMES = 150;
   const spreads: { tick: number; widest: number }[] = [];
   // The tick of every contact each hull flown near the boulder made with it.
   const contacts = [rammer, parked].map((client) => ({ client, ticks: [] as number[], felt: 0 }));
   await flyTogether(
     world,
     clients,
-    SCENE_FRAMES,
+    SHOVE_FRAMES + 140,
     (client, frame) => (client === rammer && frame < SHOVE_FRAMES ? shove : hold),
     () => {
       for (const ledger of ledgers) {

@@ -53,6 +53,12 @@ const LIST_TURN = 0.075;
 /** Past this share of it they may be written again, a few a frame. */
 const EARLY_TURN = 0.6;
 const EARLY_LISTS = 2;
+/**
+ * No point of any body lies this far from its centre. A list may leave out a
+ * plane that a turn brings face on, or whose place another takes: a block that
+ * no listed plane ends, ends here, not in the endless.
+ */
+const BODY_REACH = 1.2;
 /** An edge farther than this from a pixel adds nothing to it: past every seam, cleft and soft shadow edge. */
 const EDGE_REACH = 0.17;
 /** A body of one block this small is listed whole in every cell: it may turn any way. */
@@ -678,7 +684,10 @@ int rockEntry(int form, int list, int k, inout uvec4 words) {
   words.x >>= 8u;
   return i;
 }
-const RockSpan NO_SPAN = RockSpan(vec4(0.0, 0.0, 0.0, 1.0), vec4(0.0, 0.0, 0.0, 1.0), 1e6, -1e6, -1, -1);
+// A span no plane has cut yet: as deep as any body reaches, square to the view.
+RockSpan rockSpan() {
+  return RockSpan(vec4(g_view, 1.0), vec4(g_view, 1.0), ${glslFloat(BODY_REACH)}, ${glslFloat(-BODY_REACH)}, -1, -1);
+}
 // How far a plane in body axes faces the viewer, never quite edge-on.
 float rockFacing(vec4 q) {
   float z = dot(q.xyz, g_view);
@@ -714,7 +723,7 @@ float rockRimOf(RockSpan span) {
 RockHit rockShape(int form, vec2 p) {
   RockHit hit = RockHit(vec4(0.0, 0.0, 0.0, 1.0), -1e6, -1e6, -1e6, -1, -1, -1, 0);
   float best = -1e6;
-  RockSpan span = NO_SPAN;
+  RockSpan span;
   int header = -1;
   int entry = 0;
   bool bite = false;
@@ -766,7 +775,7 @@ RockHit rockShape(int form, vec2 p) {
     header = i;
     entry = k;
     bite = q.w >= ${glslFloat(BITE_HEADER)};
-    span = NO_SPAN;
+    span = rockSpan();
   }
   return hit;
 }`;
@@ -788,7 +797,7 @@ float rockDepth(int form, vec2 p) {
 float rockOutline(int form, vec2 p, float enough) {
   float outline = -1e6;
   float own = 1e6;
-  RockSpan span = NO_SPAN;
+  RockSpan span;
   int list = rockLook(p);
   uvec4 words = uvec4(0u);
   bool block = false;
@@ -796,13 +805,13 @@ float rockOutline(int form, vec2 p, float enough) {
     int i = rockEntry(form, list, k, words);
     vec4 q = i == ${END_MARK} ? vec4(${glslFloat(BLOCK_HEADER)}) : rockRow(form, i);
     if (q.w < ${glslFloat(BLOCK_HEADER)}) {
-      if (rockCut(span, q, i) && span.topH < 1e5 && span.lowH > -1e5) { own = min(own, rockRimOf(span)); }
+      if (rockCut(span, q, i)) { own = min(own, rockRimOf(span)); }
       continue;
     }
     if (block) { outline = max(outline, own); }
     if (i == ${END_MARK} || outline > enough) { break; }
     block = q.w < ${glslFloat(BITE_HEADER)};
-    span = NO_SPAN;
+    span = rockSpan();
     own = 1e6;
   }
   return outline;

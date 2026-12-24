@@ -887,7 +887,8 @@ export const actions = {
    * scene stands the target beside the haul line, near enough that the cargo trailing straight
    * behind on its cable strikes it while the narrower hull passes clear, so this is one
    * straight run along the line at cruise. The cargo shatters on a hard blow
-   * (IMPACT.CARGO_SMASH_IMPULSE), which ends the tow.
+   * (IMPACT.CARGO_SMASH_IMPULSE), which breaks the target in the same step and ends the tow.
+   * A tow that ends with the target whole, as when a stray rock hit the cargo first, is a miss.
    */
   async smash(ctx, step) {
     const observer = ctx.observer;
@@ -926,11 +927,16 @@ export const actions = {
         await captureIf(ctx, captures.impact);
         await sleep(step.afterMs ?? 500);
         await captureIf(ctx, captures.after);
-        return {
-          achieved: true,
-          via: towed ? 'tow released' : 'towed rock destroyed',
-          targetBroken: !rockById(state, targetId),
-        };
+        const via = towed ? 'tow released' : 'towed rock destroyed';
+        const targetBroken = !rockById(await observer.state(1200), targetId);
+        return targetBroken
+          ? { achieved: true, via, targetBroken }
+          : {
+              achieved: false,
+              reason: `${via} before the cargo struck the target`,
+              via,
+              targetBroken,
+            };
       }
       const target = rockById(state, targetId);
       if (target) {

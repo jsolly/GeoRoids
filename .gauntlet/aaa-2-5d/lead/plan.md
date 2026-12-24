@@ -286,6 +286,28 @@ changes how the hull is made:
   are heavier than the Scout's.
 - Flash, barrel and bolt line up; bolts are longer and hotter.
 
+## Title after its round 6 (2026-12-24)
+
+Round 6 scored 7 (round 5: 7), won 4 and tied 1 of 11. Three critics in a row
+(title, hangar, ships) name the same cause: the ship's surface. Split it so that
+no two builders edit it:
+
+- **Hangar (building now) owns the hero hulls**: panels, wear, decals, glass and
+  a properly modelled seated pilot, all shared with the title. It pushes no half-done surface
+  to the title; the title takes it by merging `gauntlet/aaa-2-5d-p16-hangar`
+  once the hangar's round 6 is committed.
+- **Title round 7 owns the shot, not the hull**: one hard warm key from the
+  furnace side, a thin cold rim from the moon, a third of the hull in real
+  shadow with the cockpit, engines and running lights glowing in it, and a slow
+  sweep of the key at rest.
+- Then the launch, which lost 3 of its 4 motion sets: flames anchored in each
+  nozzle instead of loose blobs, no double exposure of two worlds at the
+  handoff, a landing with a braking burst and a ring of dust, and other pilots'
+  sounds held back until the landing hit has landed.
+- Then one larger event every 6 to 10 s at rest; the phone's partner ship
+  smaller and off the hero; rocks out of the stats column.
+- 'Two pilots against the world' becomes the tagline, on phones too.
+
 ## Cleaning up the shared scratchpad
 
 Every agent works in one scratchpad. Keep your files in one folder named after your job, and at the end delete that one folder by its full path. Never delete by pattern: on 2026-12-23 `rm -rf r4*` took the round-4 audio folder (451 MB) and other agents' logs with it, and nothing could bring them back. List a folder before you delete it, and leave what you did not make.

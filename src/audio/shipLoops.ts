@@ -14,7 +14,7 @@
 import { SHIP } from '../../shared/constants/gameplay';
 import { contourLockSpeed } from '../../shared/contourLock';
 import type { ShipLoadout } from '../../shared/loadout';
-import { loadoutRockDamage, loadoutTowPull } from '../../shared/loadoutStats';
+import { loadoutCruise, loadoutRockDamage, loadoutTowPull } from '../../shared/loadoutStats';
 import {
   TOW_SPRING,
   towCargoInvMass,
@@ -104,7 +104,8 @@ export function updateShipLoops(
   const alive = ship.health > 0 && !ship.exploding;
   const speed = Math.hypot(ship.velocity.x, ship.velocity.y);
   const turn = turnRate(ship, speed);
-  const share = Math.min(1, speed / SHIP.MAX_VELOCITY);
+  const cruise = loadoutCruise(ship);
+  const share = Math.min(1, speed / cruise);
   const cable = alive ? ship.towCable : null;
   const towing = cable !== null && cargo !== undefined;
   const cargoSpeed = towing
@@ -117,7 +118,7 @@ export function updateShipLoops(
     drive: ship.loadout?.engine,
     thrusting: ship.thrusting,
     speed,
-    maxSpeed: SHIP.MAX_VELOCITY,
+    maxSpeed: cruise,
     turn: Math.abs(turn),
     load: pull,
     gripping: ship.contourLocked,
@@ -127,7 +128,7 @@ export function updateShipLoops(
   updateFlightAir(alive ? share : null, Math.abs(turn));
   updateManoeuvres(alive ? ship : null, share, turn);
   // The rail's own top speed is the hum's full pitch: a ride is far faster than free cruise.
-  const railShare = Math.min(1, speed / contourLockSpeed(SHIP.MAX_VELOCITY));
+  const railShare = Math.min(1, speed / contourLockSpeed(cruise));
   updateContourHum(alive && ship.contourLocked ? railShare : null, Math.abs(turn));
   updateTowStrain(
     towing

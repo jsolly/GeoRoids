@@ -104,6 +104,15 @@ const HAUL_START = 0.35;
 const HAUL_BUILD = 0.45;
 /** How worn the last chip left the rock being mined, or full for the one just broken, and until when that counts. */
 let wear = { level: 0, heldUntil: Number.NEGATIVE_INFINITY };
+/**
+ * A rock this worn under the pilot's laser is about to go: from that chip the score holds its breath,
+ * so no kick lands under the last blow and the break arrives in open space. A pilot who stops
+ * shooting for this long (ms) lets it go.
+ */
+const BRINK_WEAR = 0.6;
+const BRINK_BUILD = 0.85;
+const BRINK_HOLD_MS = 800;
+let brinkUntil = Number.NEGATIVE_INFINITY;
 /** 0..1 how the ship is flown, eased so the plucks swell and settle instead of twitching. */
 let flow = 0;
 let flowSeenAt = 0;
@@ -188,6 +197,10 @@ export function noteCueActivity(
   }
   if (cue === 'mining-hit') {
     wear = { level: progress, heldUntil: now + WEAR_HOLD_MS };
+    brinkUntil = progress >= BRINK_WEAR ? now + BRINK_HOLD_MS : Number.NEGATIVE_INFINITY;
+    if (progress >= BRINK_WEAR) {
+      onChange?.(heardIn);
+    }
   } else if (PAYOFFS.has(cue)) {
     wear = { level: 0, heldUntil: Number.NEGATIVE_INFINITY };
     if (approach > 0) {
@@ -211,6 +224,10 @@ const BREAK_GLORY_BARS = 2;
 /** The pilot broke a rock of `size`, heard `heardIn` seconds from now; enough of them in a row bring the whole band in. */
 export function noteRockBroken(size: number, heardIn = 0, now = performance.now()): void {
   wear = { level: 1, heldUntil: now + barsToMs(BREAK_GLORY_BARS) };
+  if (now < brinkUntil) {
+    brinkUntil = Number.NEGATIVE_INFINITY;
+    onChange?.(heardIn);
+  }
   chain = chain.filter(({ at }) => now - at < CHAIN_MS);
   chain.push({ at: now, worth: size >= BOULDER_SIZE ? 2 : 1 });
   if (chain.reduce((sum, { worth }) => sum + worth, 0) >= CHAIN_PEAK) {
@@ -323,7 +340,10 @@ export function readScoreState(now = performance.now()): ScoreReading {
     section: readSection(now),
     effort: Math.max(hauled, worn),
     flow,
-    build: launchFlying && now - launchedAt < LAUNCH_LATE_MS ? LAUNCH_BUILD : approach,
+    build:
+      launchFlying && now - launchedAt < LAUNCH_LATE_MS
+        ? LAUNCH_BUILD
+        : Math.max(approach, now < brinkUntil ? BRINK_BUILD : 0),
   };
 }
 
@@ -332,6 +352,7 @@ export function resetScoreState(): void {
   dropToCruise();
   launchFlying = false;
   wear = { level: 0, heldUntil: Number.NEGATIVE_INFINITY };
+  brinkUntil = Number.NEGATIVE_INFINITY;
   flow = 0;
   approach = 0;
   approachSpent = false;

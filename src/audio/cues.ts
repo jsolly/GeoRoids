@@ -289,7 +289,7 @@ export const CUES = {
     chokes: ['shot', 'mining-hit', 'rock-stress'],
     voices: 4,
     pitchJitter: 1.6,
-    gainJitterDb: 1.5,
+    gainJitterDb: 0.5,
   },
   /**
    * A rock somebody else broke: its burst and its fall, dulled, thrown to the side it is on and

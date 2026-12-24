@@ -519,14 +519,16 @@ move them within it:
   so the band plays the win out;
 - **build**, how near a collision the game can see coming is: towed cargo on
   course to strike a rock or enter a furnace within 110 frames, or the hull on
-  course to ram a rock within 45.
+  course to ram a rock within 45. A rock 60% worn or more by the pilot's own chips counts too
+  (`BRINK_WEAR`), for 0.8 s after each one: no kick lands under the last blow, and the break
+  arrives in open space.
 
 As the build climbs, the breath closes on the score's lows and the drums and lead
-fade almost out. The cue that resolves it (a smash, a swallow, a hull hit) opens
+fade almost out. The cue that resolves it (a smash, a swallow, a hull hit, the rock breaking) opens
 everything on its own frame. Each approach holds the breath once: after its hit, or
 2.6 s without one, the band plays on until the way ahead has been clear, so a hull
 rubbing along a rock never keeps the low end out. An ordinary haul with nothing ahead keeps its kick
-and bass, and an ordinary break is heard through its duck alone.
+and bass, and a rock that goes in a blow or two is heard through its break's duck alone.
 
 The `delivery` stinger is a fanfare rather than a ping: a brass section
 chord (detuned saws whose filter blooms open over 80 ms, with a square an

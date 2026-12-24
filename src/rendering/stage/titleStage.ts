@@ -19,7 +19,6 @@ import { setPlayCovered } from '../../ui/uiUtils';
 import { logger } from '../../utils/Logger';
 import { releaseBitmap, resizeBitmap } from '../bitmapBudget';
 import { watchDevicePixelRatio } from '../devicePixelRatioWatcher';
-import { loadHeroMeshes } from '../hangar/hero/heroMeshes';
 import { forcedWorldBackend } from '../worldRenderer';
 import { CanvasStageRenderer } from './canvasStageRenderer';
 import { GlStageRenderer } from './glStageRenderer';
@@ -140,99 +139,7 @@ function createBackend(canvas: HTMLCanvasElement, models: StageModels): StageBac
   };
 }
 
-/**
- * The title's stage, which starts once its hero models are down: the menu never waits for them.
- * Until then it only keeps what the menu last asked of it, and a pilot who launches first goes
- * straight into play.
- */
 export function mountTitleStage(
-  canvas: HTMLCanvasElement,
-  kit: ShipKitId,
-  fitted: ShipLoadout,
-  motionAllowed: boolean
-): TitleStage {
-  const menu = { kit, loadout: fitted, motion: motionAllowed, crew: false, up: true };
-  let picture: ((kit: ShipKitId, url: string) => void) | null = null;
-  let loaded = false;
-  let disposed = false;
-  let stage: TitleStage | null = null;
-
-  const start = () => {
-    if (!loaded || disposed || stage !== null || !menu.up) {
-      return;
-    }
-    stage = startTitleStage(canvas, menu.kit, menu.loadout, menu.motion);
-    stage.setCrew(menu.crew);
-    if (picture) {
-      stage.portraits(picture);
-    }
-  };
-  loadHeroMeshes().then(
-    () => {
-      loaded = true;
-      start();
-    },
-    (error: unknown) => {
-      // The title still works without its hero shot: the menu sits on the dark backdrop.
-      logger.error(
-        'STATE',
-        'Title stage models failed to load',
-        boundedDiagnosticError(error, 'Unknown title stage load failure')
-      );
-    }
-  );
-
-  return {
-    select(next) {
-      menu.kit = next;
-      stage?.select(next);
-    },
-    launch: () => stage?.launch(),
-    resetLaunch: () => stage?.resetLaunch(),
-    arrive(read, hooks) {
-      menu.up = false;
-      if (stage) {
-        stage.arrive(read, hooks);
-        return;
-      }
-      canvas.hidden = true;
-      hooks.steer(null);
-      hooks.landed(false);
-    },
-    resume(next) {
-      menu.up = true;
-      menu.kit = next;
-      canvas.hidden = false;
-      if (stage) {
-        stage.resume(next);
-      } else {
-        start();
-      }
-    },
-    refit(loadout) {
-      menu.loadout = loadout;
-      stage?.refit(loadout);
-    },
-    portraits(ready) {
-      picture = ready;
-      stage?.portraits(ready);
-    },
-    setCrew(flying) {
-      menu.crew = flying;
-      stage?.setCrew(flying);
-    },
-    setMotion(allowed) {
-      menu.motion = allowed;
-      stage?.setMotion(allowed);
-    },
-    dispose() {
-      disposed = true;
-      stage?.dispose();
-    },
-  };
-}
-
-function startTitleStage(
   canvas: HTMLCanvasElement,
   kit: ShipKitId,
   fitted: ShipLoadout,
@@ -292,7 +199,7 @@ function startTitleStage(
   const seconds = () => clock;
 
   /** The start screen's tag follows the partner's ship as the camera drifts. */
-  const placePartnerTag = ({ x, y, settled }: StageFrame['partner']) => {
+  const placePartnerTag = ({ x, y }: StageFrame['partner']) => {
     const screen = document.querySelector<HTMLElement>(`#${START_SCREEN_ID}`);
     // Inside the hero window, whatever the camera does: never over the logo or the ship bay.
     const inside = (at: number, from: number, size: number, before: number, after: number) =>
@@ -301,7 +208,6 @@ function startTitleStage(
     const top = inside(y, hero.y, hero.height, PARTNER_TAG.height, 0);
     screen?.style.setProperty('--partner-x', `${left.toFixed(1)}px`);
     screen?.style.setProperty('--partner-y', `${top.toFixed(1)}px`);
-    screen?.style.setProperty('--partner-shown', settled.toFixed(2));
   };
 
   const paint = () => {
@@ -343,7 +249,7 @@ function startTitleStage(
     }
     if ((scene.launchElapsed(time) ?? 0) >= LAUNCH_DONE) {
       handoffAt = time;
-      scene.handOver(time);
+      scene.handOver();
       land(true);
     }
   };

@@ -582,24 +582,7 @@ play uses it.
   each corner and bounced light keeps the underside readable. Lamps sit in a
   recess with a white-hot core, and spill their color on the metal round them.
   Inventory items and the bay come from the TypeScript modeller (`solid.ts`).
-- **Hangar livery.** Teal covers most of a hull's top as one calm plane. Cream takes one or
-  two big blocks: the Scout's flanks and outer wings, the Hauler's noses and sponsons. Amber
-  marks only the tips. Machinery, intakes and seams stay dark; small patches of a second color
-  never break up a painted panel.
-- **Close-up wear.** Near the camera a calm plane shows it is several panels: each has a tone and a
-  gloss of its own within an eighth of the plane's value, thin seams with grime in them, a door or a
-  row of slots here and there. Paint chips through primer to bare metal where something rubs it:
-  leading edges, hatch rims, wing roots, the nose. Soot licks forward from the bells, and small
-  service text names what a crew handles. All of it is shaded, not modelled, and melts into the
-  plane as a pixel covers more of it, so at play size a hull is still its three or four planes.
-- **Open recesses.** Each hull leaves two or three plates off: behind the cockpit or bridge, at the
-  wing root or nose, and by the engine mount. A worn frame rims the opening; inside, a lamp shows
-  ribs, pipes, bottles and boxes. They sit inside a plane and never cut the silhouette.
-- **Inventory hardware.** Satellites, pods and tools take the same care as a hull: real instruments
-  of different shapes and finishes rather than rows of equal boxes, foil creased like sheet, and the
-  tell-tale part (a panel, a dish, a radar) turned so nothing hides it.
-- **Exploded view.** Modules leave along their mount axes in 3D. Each lets go on its own beat: the
-  clamp flashes and lights the metal round it, spits a few sparks and breathes out vapour. A swap flies the
+- **Exploded view.** Modules leave along their mount axes in 3D. A swap flies the
   old module off its mount first; the new one then flies in, hangs a moment and
   is pulled home with a clunk, a flash at the joint, sparks and a small kick, all
   while the rest stay out; only seating the modules closes the ship. The turntable opens on a view where no module covers
@@ -609,19 +592,15 @@ play uses it.
   thin teal rim and one bright line that scans over it as it arrives. Only the
   card's **Fit** key commits.
 - **The part in hand.** The camera reaches a chosen part in about half a second
-  and keeps it inside the free stage the whole way, lit from the pilot's side. Each
-  slot has a side and height that shows it best, and a part that reads better from
-  another has its own (`hangarStage.ts`); a pilot who has turned the ship by hand
-  keeps their own angle. A
+  and keeps it inside the free stage the whole way, lit from the pilot's side. A
   callout fades in only when its part has settled.
 - **Engines as the payoff.** With the modules off their mounts the engine throats
   go cold. As they seat, the turntable brings the tail quarter toward the player,
   and the drive fires a one-second test burn in its own color and shape: amber for
   the Kestrel, a long blue-white jet for the Torch, a short green wash for the Vane
-  (`enginePlume.ts`, shared with flight). The bay lights drop for it, so the flame is what
-  lights the hull and the deck, and mist rolls off the turntable; the camera stands back,
-  then pushes in as the lights come up. The ship turns home to its three-quarter view, holds
-  it for a moment, and the turntable gathers speed over about a second.
+  (`enginePlume.ts`, shared with flight). The burn lights the hull and the deck and
+  leaves smoke; the camera stands back for it, then pushes in. The ship holds that
+  pose for a moment, and the turntable gathers speed over about a second.
 - **Sparks.** No two alike: a few long bright streaks among many short dull ones,
   cooling from white to ember as they fall, bouncing once on the deck. A seat's
   flash is a real light on the hull round its mount.
@@ -632,8 +611,8 @@ play uses it.
 - **A bay at work.** Behind the ship a service drone makes its rounds, the
   bay's tug hauls crates past the blast door, the ground crew go about their work, a
   welder works in bursts, floor vents breathe steam, and one warm lamp swings so its
-  light travels over the hull. Whatever stands on the floor stands in its own pool of
-  shade. All of it stays dimmer than the ship, and none of it runs with reduced motion.
+  light travels over the hull. All of it stays dimmer than the ship, and none of
+  it runs with reduced motion.
 - **Title stage.** The model sits on a measured grid with fore and port axis
   labels, in GeoRoids' colors, over the contour floor or the dark backdrop; the
   labels are lines on the deck that turn with the model.

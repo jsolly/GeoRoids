@@ -21,8 +21,9 @@ import {
   LAMP_OUT,
 } from './heroLight';
 import { type KeyView, type RasterPose, SHADOW_BIAS } from './heroRaster';
+import { HERO_FLOATS, type HeroShape } from './heroShape';
 import { GROUND, OCCLUSION, type OcclusionGrid } from './occlusion';
-import { HERO_FLOATS, type Vec3 } from './solid';
+import type { Vec3 } from './solid';
 import { PEDESTAL } from './stageSet';
 
 const HEADER = `#version 300 es
@@ -190,7 +191,7 @@ void main() {
   turned *= side;
   int material = int(v_tone + 0.001);
   float open = 1.0;
-  if (u_aloneGrid.w > 0.0) {
+  if (u_aloneGrid.w > 0.0 || u_wholeGrid.w > 0.0) {
     float seated = u_wholeGrid.w > 0.0 ? 1.0 - clamp(u_out, 0.0, 1.0) : 0.0;
     open = 0.0;
     if (seated > 0.0) {
@@ -224,7 +225,7 @@ void main() {
 
 interface Mesh {
   readonly vao: WebGLVertexArrayObject;
-  readonly buffer: WebGLBuffer;
+  readonly buffers: readonly [WebGLBuffer, WebGLBuffer];
   readonly count: number;
 }
 
@@ -236,8 +237,7 @@ interface GridTexture {
 const NO_GRID = [0, 0, 0, 0] as const;
 
 /** One piece of a hero body; `alone` is its contact shadow by itself, or null for a set piece. */
-export interface HeroPart {
-  readonly vertices: Float32Array;
+export interface HeroPart extends HeroShape {
   readonly seam: Vec3;
   readonly alone: OcclusionGrid | null;
 }
@@ -370,17 +370,19 @@ export class HeroPass {
     });
   }
 
-  private mesh(vertices: Float32Array): Mesh {
+  private mesh({ vertices, index }: HeroShape): Mesh {
     const known = this.meshes.get(vertices);
     if (known) {
       return known;
     }
     const gl = this.gl;
     const vao = made(gl.createVertexArray());
-    const buffer = made(gl.createBuffer());
+    const buffers = [made(gl.createBuffer()), made(gl.createBuffer())] as const;
     gl.bindVertexArray(vao);
-    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffers[0]);
     gl.bufferData(gl.ARRAY_BUFFER, vertices, gl.STATIC_DRAW);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, buffers[1]);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, index, gl.STATIC_DRAW);
     for (const [location, size, offset] of [
       [0, 3, 0],
       [1, 3, 3],
@@ -390,7 +392,7 @@ export class HeroPass {
       gl.enableVertexAttribArray(location);
       gl.vertexAttribPointer(location, size, gl.FLOAT, false, HERO_FLOATS * 4, offset * 4);
     }
-    const mesh = { vao, buffer, count: vertices.length / HERO_FLOATS };
+    const mesh = { vao, buffers, count: index.length };
     this.meshes.set(vertices, mesh);
     return mesh;
   }
@@ -431,7 +433,9 @@ export class HeroPass {
     for (const [key, mesh] of this.meshes) {
       if (!vertices.has(key)) {
         gl.deleteVertexArray(mesh.vao);
-        gl.deleteBuffer(mesh.buffer);
+        for (const buffer of mesh.buffers) {
+          gl.deleteBuffer(buffer);
+        }
         this.meshes.delete(key);
       }
     }
@@ -443,10 +447,10 @@ export class HeroPass {
     }
   }
 
-  private drawMesh(vertices: Float32Array): void {
-    const mesh = this.mesh(vertices);
+  private drawMesh(shape: HeroShape): void {
+    const mesh = this.mesh(shape);
     this.gl.bindVertexArray(mesh.vao);
-    this.gl.drawArrays(this.gl.TRIANGLES, 0, mesh.count);
+    this.gl.drawElements(this.gl.TRIANGLES, mesh.count, this.gl.UNSIGNED_INT, 0);
   }
 
   /** The key light's depth over `body`. Leaves the shadow map's framebuffer and viewport bound. */
@@ -476,7 +480,7 @@ export class HeroPass {
       const pose = body.poses[index];
       if (pose) {
         gl.uniformMatrix4fv(this.shadow.at.u_model, false, pose.model);
-        this.drawMesh(part.vertices);
+        this.drawMesh(part);
       }
     }
   }
@@ -494,7 +498,7 @@ export class HeroPass {
       const pose = body.poses[index];
       if (pose) {
         gl.uniformMatrix4fv(at.u_model, false, pose.model);
-        this.drawMesh(part.vertices);
+        this.drawMesh(part);
       }
     }
     gl.colorMask(true, true, true, true);
@@ -553,7 +557,7 @@ export class HeroPass {
       gl.uniform1f(at.u_out, pose.out);
       gl.uniform1f(at.u_highlight, pose.highlight);
       gl.uniform1f(at.u_flash, pose.flash);
-      this.drawMesh(part.vertices);
+      this.drawMesh(part);
     }
   }
 

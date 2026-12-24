@@ -456,7 +456,7 @@ export class CanvasStageRenderer {
     const { view } = frame;
     const model = this.models.ships[hero.kit];
     const { parts, whole } = model;
-    const ship = shipBody(model, hero.ship, hero.stowed);
+    const ship = shipBody(model, hero.ship, hero.stowed, 'far');
     const pad = setBody(this.models.pads[hero.kit], hero.pad);
     const onDeck = { grid: whole, toModel: toModel(hero.ship), mood: hero.padMood };
     const away = Math.hypot(...hero.centre) > OFF_PAD;

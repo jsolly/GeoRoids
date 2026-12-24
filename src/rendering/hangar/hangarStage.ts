@@ -42,7 +42,7 @@ import {
   OPEN_MOOD,
 } from './hero/heroLight';
 import type { KeyView } from './hero/heroRaster';
-import { HERO_FLOATS } from './hero/solid';
+import { HERO_FLOATS } from './hero/heroShape';
 import { AXIS_NAME_CORNERS, BAY_LAMPS, PEDESTAL, STEAM_VENTS, WELD } from './hero/stageSet';
 
 type Vec3 = [number, number, number];
@@ -434,7 +434,11 @@ export class HangarStage {
   /** The turntable's idle speed now, as a share of the full drift. */
   private spin = 0;
 
-  constructor(private readonly reducedMotion: () => boolean) {
+  /** `inBay` is false for a still picture of a model alone: no traffic, lamps or steam behind it. */
+  constructor(
+    private readonly reducedMotion: () => boolean,
+    private readonly inBay = true
+  ) {
     for (let i = 0; i < MAX_GLOWS; i++) {
       this.glowPool.push({ a: [0, 0, 0], b: [0, 0, 0], radius: 0, color: [0, 0, 0], intensity: 0 });
     }
@@ -494,8 +498,10 @@ export class HangarStage {
     this.mount([
       ...model.parts.map((part, index) => ({ part, state: states[index] as PartState })),
       ...leaving,
-      { part: buildDrone(), state: resting(0) },
-      { part: buildTug(), state: resting(0) },
+      ...(this.inBay ? [buildDrone(), buildTug()] : []).map((part) => ({
+        part,
+        state: resting(0),
+      })),
     ]);
     return swappedAny;
   }
@@ -1332,7 +1338,7 @@ export class HangarStage {
       });
       this.addGlow(at, at, 0.8, burning, 0.13 * flare);
     }
-    for (const each of BAY_LAMPS) {
+    for (const each of this.inBay ? BAY_LAMPS : []) {
       scratch[0] = each.at[0];
       scratch[1] = each.at[1];
       scratch[2] = each.at[2];
@@ -1344,7 +1350,7 @@ export class HangarStage {
       scratchB[2] = STAGE_FLOOR_Z - PEDESTAL.height;
       this.addGlow(scratch, scratchB, each.radius * 0.55, color, 0.05);
     }
-    if (!reduced) {
+    if (this.inBay && !reduced) {
       this.workBay(now);
     }
     const sinceFinal = now - this.finalSeatAt;
@@ -1798,31 +1804,34 @@ export function pickPart(
     ) {
       continue;
     }
-    const v = part.vertices;
-    for (let i = 0; i < v.length; i += HERO_FLOATS * 3) {
+    const { vertices: v, index: corners } = part;
+    for (let i = 0; i < corners.length; i += 3) {
+      const ia = (corners[i] as number) * HERO_FLOATS;
+      const ib = (corners[i + 1] as number) * HERO_FLOATS;
+      const ic = (corners[i + 2] as number) * HERO_FLOATS;
       if (
         !projectModelPoint(
           view,
           model,
-          v[i] as number,
-          v[i + 1] as number,
-          v[i + 2] as number,
+          v[ia] as number,
+          v[ia + 1] as number,
+          v[ia + 2] as number,
           a
         ) ||
         !projectModelPoint(
           view,
           model,
-          v[i + HERO_FLOATS] as number,
-          v[i + HERO_FLOATS + 1] as number,
-          v[i + HERO_FLOATS + 2] as number,
+          v[ib] as number,
+          v[ib + 1] as number,
+          v[ib + 2] as number,
           b
         ) ||
         !projectModelPoint(
           view,
           model,
-          v[i + HERO_FLOATS * 2] as number,
-          v[i + HERO_FLOATS * 2 + 1] as number,
-          v[i + HERO_FLOATS * 2 + 2] as number,
+          v[ic] as number,
+          v[ic + 1] as number,
+          v[ic + 2] as number,
           c
         )
       ) {

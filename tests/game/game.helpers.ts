@@ -213,6 +213,12 @@ export async function shipSystem(page: Page, stat: 'thrust' | 'turn'): Promise<n
   return Number((await value.textContent())?.replaceAll(',', ''));
 }
 
+/** One of the chosen ship's figures on the title, as a number. */
+export async function titleFigure(page: Page, label: 'Agility'): Promise<number> {
+  const row = page.locator('.ship-spec .spec-stat').filter({ hasText: label });
+  return Number((await row.locator('.spec-value').textContent())?.replaceAll(',', ''));
+}
+
 /** Leaves the hangar with its close button. */
 export async function closeHangar(page: Page, frames: Frames): Promise<void> {
   await frames.act(() => page.locator('#hangar-close').click());

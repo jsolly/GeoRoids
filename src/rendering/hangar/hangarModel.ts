@@ -18,10 +18,11 @@ import {
 import type { HaulerUtilityId, ShipKitId } from '../../../shared-types';
 import { serviceDrone } from './hero/drone';
 import { HAULER_MOUNT, HAULER_SCALE, haulerCore } from './hero/haulerHero';
+import { HERO_FLOATS, type HeroShape } from './hero/heroShape';
 import { ITEM_BUILDERS, type ItemHeroId } from './hero/items';
 import { type OcclusionGrid, occlusionGrid } from './hero/occlusion';
 import { SCOUT_MOUNT, scoutCore, scoutWing } from './hero/scoutHero';
-import { HERO, HERO_FLOATS, Solid, unit, type Vec3 } from './hero/solid';
+import { HERO, Solid, unit, type Vec3 } from './hero/solid';
 
 /** The deck the landing gear stands on. */
 export const STAGE_FLOOR_Z = -0.3;
@@ -40,11 +41,10 @@ interface PartGlow {
   readonly radius: number;
 }
 
-export interface StagePart {
+export interface StagePart extends HeroShape {
   readonly slot: StageSlot;
   readonly side: StageSide;
   readonly moduleId: ShipModuleId | null;
-  readonly vertices: Float32Array;
   /** Contact shadow of the part by itself, while it floats clear of the hull. */
   readonly alone: OcclusionGrid;
   /** Unit direction the part flies out along when the ship explodes. */
@@ -131,27 +131,27 @@ function measure(vertices: Float32Array) {
 
 /** The farthest point each way, faces, edges and corners of a cube alike. */
 function extremes(vertices: Float32Array): Vec3[] {
-  const points: Vec3[] = [];
+  const ways: Vec3[] = [];
   for (let k = 0; k < 27; k++) {
-    const way: Vec3 = [(k % 3) - 1, (Math.floor(k / 3) % 3) - 1, Math.floor(k / 9) - 1];
-    if (k === 13) {
-      continue;
+    if (k !== 13) {
+      ways.push([(k % 3) - 1, (Math.floor(k / 3) % 3) - 1, Math.floor(k / 9) - 1]);
     }
+  }
+  return ways.map(([wx, wy, wz]) => {
     let best = -Infinity;
     let at = 0;
     for (let i = 0; i < vertices.length; i += HERO_FLOATS) {
       const reach =
-        (vertices[i] as number) * way[0] +
-        (vertices[i + 1] as number) * way[1] +
-        (vertices[i + 2] as number) * way[2];
+        (vertices[i] as number) * wx +
+        (vertices[i + 1] as number) * wy +
+        (vertices[i + 2] as number) * wz;
       if (reach > best) {
         best = reach;
         at = i;
       }
     }
-    points.push([vertices[at] as number, vertices[at + 1] as number, vertices[at + 2] as number]);
-  }
-  return points;
+    return [vertices[at] as number, vertices[at + 1] as number, vertices[at + 2] as number];
+  });
 }
 
 const finished = new Map<string, StagePart>();
@@ -172,18 +172,23 @@ function part(
   }
   const solid = new Solid(seed);
   solid.within(side === -1 ? { scale: [1, -1, 1] } : {}, () => build(solid));
-  const vertices = Float32Array.from(solid.vertices);
+  const shape = solid.finish();
   const mirror = (v: Vec3): Vec3 => (side === -1 ? [v[0], -v[1], v[2]] : v);
+  let alone: OcclusionGrid | null = null;
   const made: StagePart = {
     slot,
     side,
     moduleId,
-    vertices,
-    alone: occlusionGrid([vertices]),
+    ...shape,
+    /** Worked out when first asked for: a ship never opened up has no use for it. */
+    get alone() {
+      alone ??= occlusionGrid([shape]);
+      return alone;
+    },
     axis: unit(mirror(mount.axis)),
     travel: mount.travel,
     seam: mirror(mount.at),
-    ...measure(vertices),
+    ...measure(shape.vertices),
   };
   finished.set(key, made);
   return made;
@@ -353,7 +358,7 @@ export function buildHangarModel(
   const slots: readonly StageSlot[] = kitSlots(kitId);
   const parts = kitId === 'scout' ? scoutParts(loadout) : haulerParts(loadout, utility);
   parts.sort((a, b) => slots.indexOf(a.slot) - slots.indexOf(b.slot));
-  return { parts, whole: occlusionGrid(parts.map((each) => each.vertices)) };
+  return { parts, whole: occlusionGrid(parts) };
 }
 
 /**
@@ -369,7 +374,7 @@ function display(
 ): HangarModel {
   const draft = new Solid(7);
   draft.within({ turn: [turn, 0, 0] }, () => build(draft));
-  const { anchor, radius, corners } = measure(Float32Array.from(draft.vertices));
+  const { anchor, radius, corners } = measure(draft.finish().vertices);
   const low = Math.min(...corners.map((corner) => corner[2]));
   const scale = size / radius;
   const made = part(key, 'core', 0, null, FIXED, 7, (s) =>

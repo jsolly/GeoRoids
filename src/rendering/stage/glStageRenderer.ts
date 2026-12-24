@@ -6,6 +6,7 @@
  * under `FLOOR_INK_GLSL`, so this renderer and the Canvas 2D twin agree.
  */
 
+import type { Coarser } from '../hangar/hero/coarser';
 import { type GlProgram, linkProgram, made } from '../hangar/hero/glProgram';
 import { HeroPass } from '../hangar/hero/heroPass';
 import { CONTOUR_INK, FLOOR_LIGHT_GLSL } from '../scene/floorLook';
@@ -25,7 +26,7 @@ import {
   type StageLines,
 } from './stageFloor';
 import { STAGE_FLOATS_PER_VERTEX, type StageMesh } from './stageGeometry';
-import { type StageModels, type StageShips, setBody, shipBody } from './stageModels';
+import { type StageModels, type StageShips, setBody, shipBody, shipParts } from './stageModels';
 import type {
   StageDecal,
   StageFrame,
@@ -472,7 +473,15 @@ export class GlStageRenderer {
     this.models = { ...this.models, ships };
     const { pads, foundry } = this.models;
     this.pass.keepOnly(
-      [...ships.scout.parts, ...ships.hauler.parts, pads.scout, pads.hauler, foundry],
+      [
+        ...[ships.scout, ships.hauler].flatMap((ship) => [
+          ...shipParts(ship, 'near'),
+          ...shipParts(ship, 'far'),
+        ]),
+        pads.scout,
+        pads.hauler,
+        foundry,
+      ],
       [ships.scout.whole, ships.hauler.whole]
     );
   }
@@ -557,7 +566,10 @@ export class GlStageRenderer {
     const chosen = frame.heroes.find((hero) => hero.chosen);
     if (chosen) {
       const { toShade } = heroCamera(view, frame.light, chosen.place, dpr);
-      this.pass.castShadow(heroKey(toShade, chosen.centre, SHADOW_REACH), this.ship(chosen));
+      this.pass.castShadow(
+        heroKey(toShade, chosen.centre, SHADOW_REACH),
+        this.ship(chosen, 'near')
+      );
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, width, height);
@@ -627,7 +639,7 @@ export class GlStageRenderer {
 
   private drawShip(frame: StageFrame, hero: StageHero, dpr: number): void {
     const camera = heroCamera(frame.view, frame.light, hero.place, dpr);
-    const body = this.ship(hero);
+    const body = this.ship(hero, hero.chosen ? 'near' : 'far');
     this.pass.layDepth(camera, body);
     this.pass.draw(camera, { ...hero, alpha: 1, unshadowed: !hero.chosen }, body);
   }
@@ -671,8 +683,8 @@ export class GlStageRenderer {
     gl.enable(gl.DEPTH_TEST);
   }
 
-  private ship(hero: StageHero) {
-    return shipBody(this.models.ships[hero.kit], hero.ship, hero.stowed);
+  private ship(hero: StageHero, from: Coarser) {
+    return shipBody(this.models.ships[hero.kit], hero.ship, hero.stowed, from);
   }
 
   /** A pad, and under the chosen ship its mirror image in the polished deck. */
@@ -692,7 +704,7 @@ export class GlStageRenderer {
     if (mirrored) {
       // The image lies below the deck: it needs a depth of its own, then the pad's comes back.
       gl.clear(gl.DEPTH_BUFFER_BIT);
-      this.pass.draw(camera, { ...hero, alpha: 1, mirror: true }, this.ship(hero));
+      this.pass.draw(camera, { ...hero, alpha: 1, mirror: true }, this.ship(hero, 'far'));
       gl.clear(gl.DEPTH_BUFFER_BIT);
       this.pass.layDepth(camera, pad);
     }

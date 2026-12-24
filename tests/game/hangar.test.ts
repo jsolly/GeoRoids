@@ -16,15 +16,17 @@ import {
   seatModules,
   shipSystem,
   stageName,
+  titleFigure,
 } from './game.helpers';
 
-test('A pilot weighs up a Torch Drive in the title hangar, fits it, sees it trade turn for thrust, and launches flying it', async ({
+test('A pilot weighs up a Torch Drive in the title hangar, fits it, sees it trade turn for thrust there and on the title, and launches flying it', async ({
   game,
   browser,
 }) => {
   const { context, page, errors, seen } = await openGame(browser, game, 'half-desktop', 51);
   const frames = new Frames([page], game);
   try {
+    const agility = await titleFigure(page, 'Agility');
     await openRefit(page, frames, 'engine');
     const torch = moduleCard(page, 'engine-torch');
     const kestrel = moduleCard(page, 'engine-standard');
@@ -53,6 +55,7 @@ test('A pilot weighs up a Torch Drive in the title hangar, fits it, sees it trad
     expect(await shipSystem(page, 'thrust')).toBeGreaterThan(stock.thrust);
     expect(await shipSystem(page, 'turn')).toBeLessThan(stock.turn);
     await closeHangar(page, frames);
+    expect(await titleFigure(page, 'Agility')).toBeLessThan(agility);
 
     await frames.act(() => joinAs(page, 'Ada'));
     await frames.play(4);

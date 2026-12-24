@@ -347,6 +347,8 @@
       playCue('ui-tick');
     }
     triedId = module.id;
+    // The latest choice leads, over a mouse left resting on another card.
+    pointedId = null;
   }
 
   function openFocus(event: Event) {
@@ -1148,8 +1150,8 @@
     grid-template-areas:
       'render text'
       'render stats'
-      'render tag';
-    gap: 0.5rem 0.9rem;
+      'tag stats';
+    gap: 0.4rem 0.9rem;
     padding: 0.6rem 0.8rem 0.65rem 0.6rem;
     border: 1px solid rgb(148 163 184 / 25%);
     background: rgb(2 6 23 / 55%);
@@ -1172,6 +1174,7 @@
   /* The whole card holds its module up; only the key across its foot fits it. */
   .module-look {
     position: absolute;
+    z-index: 1;
     inset: 0;
     border: 0;
     background: none;
@@ -1186,7 +1189,7 @@
     display: block;
     width: 10.5rem;
     height: 100%;
-    min-height: 9.5rem;
+    min-height: 8rem;
     background: radial-gradient(70% 70% at 50% 55%, rgb(36 70 90 / 55%), transparent 75%);
   }
   /* Four figures sit in two columns under the name, so three cards still fit the column. */
@@ -1223,6 +1226,7 @@
   .module-tag {
     grid-area: tag;
     position: relative;
+    z-index: 2;
     display: grid;
     place-items: center;
     min-height: 2.25rem;

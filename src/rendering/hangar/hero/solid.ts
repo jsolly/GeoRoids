@@ -7,19 +7,17 @@
  *
  * Model space: x forward (fore), y to port, z up, in hull radii.
  *
- * Vertex layout (10 floats): x, y, z, nx, ny, nz, material id plus facet tone,
- * the distance to the face's nearest hard edge, the open sky baked over the
- * point (`UNBAKED` for a shape made here) and the light its own lamps spill
- * there. The renderers chip paint and
- * catch light along those edges, so a plate reads as machined; an edge between
- * nearly coplanar faces (a round tube's sides) counts as no edge. Faces are
- * lit on whichever side is seen, so winding does not matter.
+ * Corners are laid out as `heroShape.ts` says, with `UNBAKED` for the open sky
+ * of a shape made here. The renderers chip paint and catch light along the
+ * hard edges, so a plate reads as machined; an edge between nearly coplanar
+ * faces (a round tube's sides) counts as no edge. Faces are lit on whichever
+ * side is seen, so winding does not matter.
  */
 
 import { facetHash } from '../../scene/shading';
-import { heroMesh, MESH_FLOATS } from './heroMeshes';
+import { heroMesh } from './heroMeshes';
+import { HERO_FLOATS, type HeroShape, joined } from './heroShape';
 
-export const HERO_FLOATS = 10;
 /**
  * Baked open sky runs 0..1; this marks a shape without one, which gets its
  * bevels, panel seams and rivets from the shader instead of its own geometry.
@@ -139,7 +137,10 @@ export function pick(seed: number, index: number): number {
 }
 
 export class Solid {
-  readonly vertices: number[] = [];
+  /** What is built so far: primitives as they come, and whole parts from Blender. */
+  private readonly corners: number[] = [];
+  private readonly index: number[] = [];
+  private readonly casts: HeroShape[] = [];
   private matrix: readonly number[] = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0];
   private facets = 0;
 
@@ -223,35 +224,40 @@ export class Solid {
     ];
   }
 
+  /** Everything built, ready to draw. */
+  finish(): HeroShape {
+    const built = {
+      vertices: Float32Array.from(this.corners),
+      index: Uint32Array.from(this.index),
+    };
+    return joined([built, ...this.casts]);
+  }
+
   /** Place a part modelled in Blender (`heroMeshes.ts`). */
   cast(name: string): void {
-    const { corners, index } = heroMesh(name);
-    const at = (i: number) => corners[i] as number;
+    const { vertices: corners, index } = heroMesh(name);
     // Placements only ever turn, mirror and scale evenly, so normals follow the same matrix.
     const m = this.matrix as number[];
     const scale = Math.hypot(m[0] as number, m[4] as number, m[8] as number);
-    const turned = (o: number, move: 0 | 1): Vec3 => {
-      const row = (r: number) =>
-        (m[r] as number) * at(o) +
-        (m[r + 1] as number) * at(o + 1) +
-        (m[r + 2] as number) * at(o + 2) +
-        move * (m[r + 3] as number);
-      return [row(0), row(4), row(8)];
-    };
-    for (const corner of index) {
-      const o = corner * MESH_FLOATS;
-      const n = turned(o + 3, 0);
-      this.vertices.push(
-        ...turned(o, 1),
-        n[0] / scale,
-        n[1] / scale,
-        n[2] / scale,
-        at(o + 6),
-        at(o + 7) >= 1 ? 1 : at(o + 7) * scale,
-        at(o + 8),
-        at(o + 9)
-      );
+    const vertices = Float32Array.from(corners);
+    for (let o = 0; o < corners.length; o += HERO_FLOATS) {
+      const x = corners[o] as number;
+      const y = corners[o + 1] as number;
+      const z = corners[o + 2] as number;
+      const nx = corners[o + 3] as number;
+      const ny = corners[o + 4] as number;
+      const nz = corners[o + 5] as number;
+      for (let k = 0; k < 3; k++) {
+        const a = m[k * 4] as number;
+        const b = m[k * 4 + 1] as number;
+        const c = m[k * 4 + 2] as number;
+        vertices[o + k] = a * x + b * y + c * z + (m[k * 4 + 3] as number);
+        vertices[o + 3 + k] = (a * nx + b * ny + c * nz) / scale;
+      }
+      const edge = corners[o + 7] as number;
+      vertices[o + 7] = edge >= NO_EDGE ? NO_EDGE : edge * scale;
     }
+    this.casts.push({ vertices, index });
   }
 
   /** Emit a primitive: shared points and the convex faces over them. */
@@ -342,8 +348,8 @@ export class Solid {
         }
         return least;
       };
-      const push = (p: Vec3, normal: Vec3, tone: number) =>
-        this.vertices.push(...p, ...normal, tone, inset(p), UNBAKED, 0);
+      const lay = (p: Vec3, normal: Vec3, tone: number): number =>
+        this.corners.push(...p, ...normal, tone, inset(p), UNBAKED, 0) / HERO_FLOATS - 1;
       const spot = (i: number) => placed[face.at[i % face.at.length] as number] as Vec3;
       const facing = (i: number) => corners[i % face.at.length] as Vec3;
       const half = (i: number): [Vec3, Vec3, number] => [
@@ -352,10 +358,11 @@ export class Solid {
         (toneAt(i) + toneAt(i + 1)) / 2,
       ];
       const whole = (i: number): [Vec3, Vec3, number] => [spot(i), facing(i), toneAt(i)];
+      const triangle = (...t: [Vec3, Vec3, number][]) =>
+        this.index.push(...t.map((each) => lay(...each)));
       const quad = (...q: [Vec3, Vec3, number][]) => {
-        for (const k of [0, 1, 2, 0, 2, 3]) {
-          push(...(q[k] as [Vec3, Vec3, number]));
-        }
+        const [a, b, c, d] = q.map((each) => lay(...each)) as [number, number, number, number];
+        this.index.push(a, b, c, a, c, d);
       };
       if (sides.length === 4 && sides.every((side) => side.length > 1e-7)) {
         const hard = sides.map((side) => side.hard);
@@ -382,17 +389,11 @@ export class Solid {
         const middlePoint: [Vec3, Vec3, number] = [centre, middle, middleTone];
         if (!side.hard && inset(spot(i)) < 1e-6 && inset(spot(i + 1)) < 1e-6) {
           // A gentle side between two hard ones: split where the distance peaks.
-          push(...whole(i));
-          push(...half(i));
-          push(...middlePoint);
-          push(...half(i));
-          push(...whole(i + 1));
-          push(...middlePoint);
+          triangle(whole(i), half(i), middlePoint);
+          triangle(half(i), whole(i + 1), middlePoint);
           continue;
         }
-        push(...whole(i));
-        push(...whole(i + 1));
-        push(...middlePoint);
+        triangle(whole(i), whole(i + 1), middlePoint);
       }
     }
   }

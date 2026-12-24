@@ -177,7 +177,7 @@ function freezeRows(rows: readonly HangarStatRow[]): readonly HangarStatRow[] {
 }
 
 const NEST_STEPS: readonly string[] = [
-  'Follow the red screen edge or a red map triangle to a spider nest.',
+  'Find a spider nest: a red triangle marks each one you have seen on the map.',
   'Shoot its guards from outside their bite: one laser hit kills.',
   'Fly over the bright, labeled hardware in the salvage. Two nests in three hold a tool.',
 ];

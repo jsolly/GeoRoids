@@ -7,6 +7,7 @@
  */
 
 import type { ShipKitId } from '../../../../shared-types';
+import type { HeroShape } from './heroShape';
 import { HERO, Solid, type Vec3 } from './solid';
 import { stencilLength, stencilText } from './stencil';
 
@@ -34,8 +35,8 @@ export const BAY_LAMPS: readonly {
 
 /** The turntable and each axis's name painted on it, in `AXIS_NAMES` order, drawn apart so a name can go out. */
 export interface Turntable {
-  readonly pedestal: Float32Array;
-  readonly names: readonly Float32Array[];
+  readonly pedestal: HeroShape;
+  readonly names: readonly HeroShape[];
 }
 
 /** The deck's axes, each named on one side of its line, a quarter turn apart. */
@@ -111,7 +112,7 @@ function turntable(deck: number, spacing: number, metres: number): Turntable {
         [{ at: [0, 1, 2], material }]
       );
     });
-    return Float32Array.from(painted.vertices);
+    return painted.finish();
   });
   for (let k = 1; k * spacing < r - 0.2; k++) {
     // From just past the nose gear out.
@@ -127,7 +128,7 @@ function turntable(deck: number, spacing: number, metres: number): Turntable {
       );
     }
   }
-  return { pedestal: Float32Array.from(s.vertices), names };
+  return { pedestal: s.finish(), names };
 }
 
 const turntables = new Map<ShipKitId | 'item', Turntable>();
@@ -384,10 +385,10 @@ const CREW: readonly { part: string; at: readonly [x: number, y: number]; turn: 
 ];
 const CREW_SIZE = 1.25;
 
-let bay: Float32Array | null = null;
+let bay: HeroShape | null = null;
 
 /** The bay with its floor under a pedestal whose deck is at `deck`. */
-export function stageBay(deck: number): Float32Array {
+export function stageBay(deck: number): HeroShape {
   if (!bay) {
     const s = new Solid(43);
     const z = deck - PEDESTAL.height;
@@ -399,7 +400,7 @@ export function stageBay(deck: number): Float32Array {
     for (const { part, at, turn } of CREW) {
       s.within({ at: [at[0], at[1], z], turn: [turn, 0, 0], scale: CREW_SIZE }, () => s.cast(part));
     }
-    bay = Float32Array.from(s.vertices);
+    bay = s.finish();
   }
   return bay;
 }

@@ -16,8 +16,9 @@ import {
   LAMP_OUT,
   shadeHero,
 } from './heroLight';
+import { HERO_FLOATS, type HeroShape } from './heroShape';
 import { groundAt, type OcclusionGrid, occlusionAt } from './occlusion';
-import { HERO_FLOATS, type HeroMaterial, type Vec3 } from './solid';
+import type { HeroMaterial, Vec3 } from './solid';
 
 /** The key light's view of the stage: an orthographic box round `centre`. */
 export interface KeyView {
@@ -30,8 +31,7 @@ export interface KeyView {
   readonly reach: number;
 }
 
-interface RasterPart {
-  readonly vertices: Float32Array;
+interface RasterPart extends HeroShape {
   readonly seam: Vec3;
   /** Contact shadow of the part by itself, or null for a set that has none. */
   readonly alone: OcclusionGrid | null;
@@ -123,9 +123,13 @@ function scan(
   }
 }
 
+/** Where a triangle's three corners start in its shape's vertices. */
+type Triangle = readonly [number, number, number];
+
 /** The unit way in from a facet triangle's hard edge: how the distance to it grows; zero for a smooth one. */
-function inwardOf(v: Float32Array, o: number, out: [number, number, number]): void {
-  const [ea, eb, ec] = [at(v, o + 7), at(v, o + HERO_FLOATS + 7), at(v, o + HERO_FLOATS * 2 + 7)];
+function inwardOf(v: Float32Array, of: Triangle, out: [number, number, number]): void {
+  const [oa, ob, oc] = of;
+  const [ea, eb, ec] = [at(v, oa + 7), at(v, ob + 7), at(v, oc + 7)];
   out.fill(0);
   if (Math.abs(eb - ea) + Math.abs(ec - ea) < 1e-6) {
     return;
@@ -134,8 +138,8 @@ function inwardOf(v: Float32Array, o: number, out: [number, number, number]): vo
   const c: number[] = [];
   let [bb, bc, cc] = [0, 0, 0];
   for (let k = 0; k < 3; k++) {
-    const x = at(v, o + HERO_FLOATS + k) - at(v, o + k);
-    const y = at(v, o + HERO_FLOATS * 2 + k) - at(v, o + k);
+    const x = at(v, ob + k) - at(v, oa + k);
+    const y = at(v, oc + k) - at(v, oa + k);
     b.push(x);
     c.push(y);
     bb += x * x;
@@ -158,12 +162,12 @@ function inwardOf(v: Float32Array, o: number, out: [number, number, number]): vo
 }
 
 /** The most a facet triangle's normal turns along one of its sides, radians per model unit. */
-function curveOf(v: Float32Array, o: number): number {
+function curveOf(v: Float32Array, [oa, ob, oc]: Triangle): number {
   let most = 0;
   for (const [a, b] of [
-    [o, o + HERO_FLOATS],
-    [o + HERO_FLOATS, o + HERO_FLOATS * 2],
-    [o + HERO_FLOATS * 2, o],
+    [oa, ob],
+    [ob, oc],
+    [oc, oa],
   ] as const) {
     const run = Math.hypot(
       at(v, b) - at(v, a),
@@ -204,7 +208,7 @@ export class HeroRaster {
     let triangles = 0;
     for (const [index, part] of scene.parts.entries()) {
       starts.push(triangles);
-      triangles += part.vertices.length / (HERO_FLOATS * 3);
+      triangles += part.index.length / 3;
       this.rasterizePart(
         part,
         (scene.poses[index] as RasterPose).model,
@@ -223,10 +227,10 @@ export class HeroRaster {
     const screen = new Float32Array(9);
     for (const [index, part] of scene.parts.slice(0, scene.casters).entries()) {
       const m = (scene.poses[index] as RasterPose).model;
-      const v = part.vertices;
-      for (let i = 0; i < v.length; i += HERO_FLOATS * 3) {
+      const { vertices: v, index: corners } = part;
+      for (let i = 0; i < corners.length; i += 3) {
         for (let k = 0; k < 3; k++) {
-          const o = i + k * HERO_FLOATS;
+          const o = (corners[i + k] as number) * HERO_FLOATS;
           toKey(key, m, at(v, o), at(v, o + 1), at(v, o + 2), screen, k * 3);
         }
         const [za, zb, zc] = [at(screen, 2), at(screen, 5), at(screen, 8)];
@@ -269,12 +273,12 @@ export class HeroRaster {
           at(vp, 12 + r) * at(model, c * 4 + 3);
       }
     }
-    const v = part.vertices;
+    const { vertices: v, index } = part;
     const p = new Float32Array(9);
-    for (let i = 0, triangle = first; i < v.length; i += HERO_FLOATS * 3, triangle++) {
+    for (let i = 0, triangle = first; i < index.length; i += 3, triangle++) {
       let behind = false;
       for (let k = 0; k < 3; k++) {
-        const o = i + k * HERO_FLOATS;
+        const o = (index[i + k] as number) * HERO_FLOATS;
         const [x, y, z] = [at(v, o), at(v, o + 1), at(v, o + 2)];
         const w = at(m, 3) * x + at(m, 7) * y + at(m, 11) * z + at(m, 15);
         behind ||= w <= 0.05;
@@ -359,12 +363,15 @@ export class HeroRaster {
       const part = scene.parts[index] as RasterPart;
       const pose = scene.poses[index] as RasterPose;
       const v = part.vertices;
-      const o = (triangle - (starts[index] as number)) * HERO_FLOATS * 3;
+      const first = (triangle - (starts[index] as number)) * 3;
+      const oa = (part.index[first] as number) * HERO_FLOATS;
+      const ob = (part.index[first + 1] as number) * HERO_FLOATS;
+      const oc = (part.index[first + 2] as number) * HERO_FLOATS;
+      const corners = [oa, ob, oc] as const;
       const wb = this.weights[cell * 2] as number;
       const wc = this.weights[cell * 2 + 1] as number;
       const wa = 1 - wb - wc;
-      const mix = (k: number) =>
-        at(v, o + k) * wa + at(v, o + HERO_FLOATS + k) * wb + at(v, o + HERO_FLOATS * 2 + k) * wc;
+      const mix = (k: number) => at(v, oa + k) * wa + at(v, ob + k) * wb + at(v, oc + k) * wc;
       const { p, n } = surface;
       p[0] = mix(0);
       p[1] = mix(1);
@@ -396,7 +403,7 @@ export class HeroRaster {
       nx /= long;
       ny /= long;
       nz /= long;
-      inwardOf(v, o, surface.inward);
+      inwardOf(v, corners, surface.inward);
       // Models are only ever turned, moved and scaled evenly.
       const size = Math.hypot(at(m, 0), at(m, 1), at(m, 2));
       for (let i = 0; i < 9; i++) {
@@ -426,7 +433,7 @@ export class HeroRaster {
       n[1] = ny;
       n[2] = nz;
       surface.pixel = (this.depth[cell] as number) * perPixel;
-      surface.curve = Math.min(1.5, curveOf(v, o) * surface.pixel * 0.7);
+      surface.curve = Math.min(1.5, curveOf(v, corners) * surface.pixel * 0.7);
       toKey(
         scene.key,
         m,

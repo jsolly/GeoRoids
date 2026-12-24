@@ -298,8 +298,8 @@ const FOUNDRY_STAND = {
   compact: { bearing: 0.135, away: 10.5, scale: 0.55 },
 } as const;
 
-/** How high the partner's ship hangs at the top of its hop, in hull radii. */
-const HOP_HEIGHT = 0.62;
+/** How high the partner's ship hangs at the top of its hop, in hull radii: a phone's title is right over it. */
+const HOP_HEIGHT = { wide: 0.62, compact: 0.2 } as const;
 
 interface Rock {
   readonly mesh: StageRockKey;
@@ -1491,6 +1491,7 @@ export class TitleStageScene {
     const quiet = motion ? 1 - dark : 0;
     const surge = quiet * spell(seconds, IDLE.surge, 0.8) * (0.9 + 0.1 * Math.sin(seconds * 13));
     const hop = quiet * spell(seconds, IDLE.hop, 1.3);
+    const hopHeight = viewport.compact ? HOP_HEIGHT.compact : HOP_HEIGHT.wide;
 
     const heroes: StageHero[] = [];
     const streaks: StageStreak[] = [];
@@ -1555,7 +1556,7 @@ export class TitleStageScene {
         burn = 0.42 * Math.min(1, hop * 1.6);
         pose = {
           ...pose,
-          z: pose.z + HERO * hop * (HOP_HEIGHT + 0.05 * Math.sin(seconds * 2.3)),
+          z: pose.z + HERO * hop * (hopHeight + 0.05 * Math.sin(seconds * 2.3)),
           roll: 0.07 * hop * Math.sin(seconds * 1.9),
           pitch: 0.1 * hop,
           heading: pose.heading + 0.22 * hop,
@@ -1975,7 +1976,7 @@ export class TitleStageScene {
       view,
       far[0],
       far[1],
-      DECK + HERO * (0.7 + HOP_HEIGHT * hop),
+      DECK + HERO * (0.7 + hopHeight * hop),
       this.projected
     );
 

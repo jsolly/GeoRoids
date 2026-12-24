@@ -11,6 +11,9 @@ import { EO_OUTLINES, type EoOutlineId } from '../../entities/satellite/eoOutlin
 import {
   addDome,
   addPillow,
+  addPlate,
+  addSheet,
+  addSkirt,
   createMeshBuilder,
   MESH_FLOATS_PER_VERTEX,
   MESH_MATERIAL,
@@ -48,6 +51,9 @@ const MESH_IDS = [
   'spider-chevrons',
   'spider-spots',
 ] as const;
+/** A place along a side of an outline: a share of its length, and world units past that. */
+type Along = readonly [share: number, offset: number];
+
 export type MeshId = (typeof MESH_IDS)[number];
 
 /** What a crew hull's mesh was built from. */
@@ -226,7 +232,7 @@ function crateMesh(builder: MeshBuilder): Point2[] {
   return body;
 }
 
-/** Twelve lit stone blocks around a dark fire bed; flames are emissive particles. */
+/** Twelve lit stone blocks round a bed of black ash, so the flames over it keep their shape. */
 function hearthMesh(builder: MeshBuilder): Point2[] {
   const blocks = 12;
   const gap = 0.035;
@@ -244,57 +250,181 @@ function hearthMesh(builder: MeshBuilder): Point2[] {
   addPillow(builder, regular(12, 0.76), {
     relief: 0.02,
     rise: 0.4,
-    material: MESH_MATERIAL.panel,
+    material: MESH_MATERIAL.seam,
     outlineEdge: 0.2,
   });
   return regular(24, 1);
 }
 
-/** Town Square's octagonal deck: eight lit plates around an open well where the hearth sits. */
+/**
+ * The courses of Town Square's plating on half of one side, from the rim in: how many plates share
+ * it, and where they lie. The deck is a shallow bowl round its fire, so each course is a step down.
+ */
+const DECK_COURSES = [
+  { plates: 1, near: 0.885, far: 0.985, step: 0.1 },
+  { plates: 2, near: 0.675, far: 0.875, step: 0.05 },
+  { plates: 1, near: 0.565, far: 0.665, step: 0.02 },
+] as const;
+/** How steeply every plate faces the fire: enough to catch its light, and the key light, by side. */
+const DECK_PITCH = 0.17;
+/** How far the well's corners lie from the fire. */
+const WELL = 0.486;
+/** The coals the hearth stands in, ring by ring: slabs, and where they lie. */
+const DECK_COALS = [
+  { slabs: 13, near: 0.27, far: 0.355, gap: 0.008 },
+  { slabs: 17, near: 0.365, far: WELL, gap: 0.0045 },
+] as const;
+
+/** A fixed 0..1 for every `n`, stirred enough that neighbours differ. */
+function wearOf(n: number): number {
+  const s = Math.sin(n * 12.9898) * 43758.5453;
+  return s - Math.floor(s);
+}
+
+/**
+ * Town Square's octagonal deck: a bowl of dark plates stepping down to an open well where the hearth
+ * sits, so every plate faces the fire and wears its light. Molten channels run in from the middle of
+ * each side, where the docking arms meet it, to the glowing lip of the well. Inside the lip lie black
+ * coals with fire between them.
+ */
 function townDeckMesh(builder: MeshBuilder): Point2[] {
   const outer = regular(8, 1);
-  const inner = regular(8, 0.5);
+  const joint = 0.007;
+  /** The part of side `i` between two reaches and two places along it (each a share and an offset). */
+  const patch = (i: number, near: number, far: number, t0: Along, t1: Along): Point2[] => {
+    const a = outer[i] as Point2;
+    const b = outer[(i + 1) % 8] as Point2;
+    const span = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const at = (reach: number, [share, off]: Along): Point2 => {
+      const t = share + off / (reach * span);
+      return [(a[0] + (b[0] - a[0]) * t) * reach, (a[1] + (b[1] - a[1]) * t) * reach];
+    };
+    return [at(far, t0), at(far, t1), at(near, t1), at(near, t0)];
+  };
   for (let i = 0; i < 8; i++) {
-    const j = (i + 1) % 8;
-    addPillow(
+    // The body under the plates, thin at its edge, casts the deck's shadow.
+    const skirt = patch(i, 0.8, 1, [0, 0], [1, 0]);
+    addSkirt(builder, skirt);
+    const facing = (i + 0.5) * (Math.PI / 4);
+    const [outX, outY] = [Math.cos(facing), Math.sin(facing)];
+    addSheet(builder, patch(i, 0.49, 0.995, [0, 0], [1, 0]), () => 0.03, MESH_MATERIAL.seam);
+    // Fire runs in along the middle of the side: broad at the well, a thread at the rim.
+    const channel = (reach: number) => 0.022 - 0.013 * ((reach - 0.5) / 0.5);
+    const [mouth, tail] = [channel(0.5), channel(0.97)];
+    const [inLeft, outLeft] = [
+      patch(i, 0.5, 0.97, [0.5, -mouth], [0.5, mouth]),
+      patch(i, 0.5, 0.97, [0.5, -tail], [0.5, tail]),
+    ];
+    addSheet(
       builder,
-      [outer[i] as Point2, outer[j] as Point2, inner[j] as Point2, inner[i] as Point2],
-      {
-        relief: 0.035,
-        rise: 0.12,
-        material: i % 2 === 0 ? MESH_MATERIAL.body : MESH_MATERIAL.panel,
-      }
+      [outLeft[0], outLeft[1], inLeft[2], inLeft[3]] as Point2[],
+      () => 0.04,
+      MESH_MATERIAL.ember
     );
+    for (const half of [0, 1]) {
+      for (const [c, { plates, near, far, step }] of DECK_COURSES.entries()) {
+        const home = i * 31 + half * 7 + c * 3;
+        const cut = 0.5 + (wearOf(home) - 0.5) * 0.24;
+        const bank = 0.034;
+        for (let k = 0; k < plates; k++) {
+          const from = plates > 1 && k > 0 ? half * 0.5 + cut * 0.5 : half * 0.5;
+          const to = plates > 1 && k === 0 ? half * 0.5 + cut * 0.5 : half * 0.5 + 0.5;
+          const outline = patch(
+            i,
+            near,
+            far,
+            [from, from === 0.5 ? bank : joint],
+            [to, to === 0.5 ? -bank : -joint]
+          );
+          const settled = (wearOf(home + k * 5 + 1) - 0.5) * 0.12;
+          const top = ([x, y]: Point2) =>
+            0.05 +
+            step +
+            (x * outX + y * outY - near * 0.924) * DECK_PITCH +
+            settled * (x * outY - y * outX);
+          const edge = c === 1 ? MESH_MATERIAL.panel : MESH_MATERIAL.metal;
+          addPlate(builder, outline, c === 1 ? 0.014 : 0.01, top, wearOf(home + k * 5 + 2), edge);
+        }
+      }
+    }
+    addSheet(builder, patch(i, 0.533, 0.553, [0, 0], [1, 0]), () => 0.1, MESH_MATERIAL.ember);
+    addPlate(
+      builder,
+      patch(i, 0.49, 0.527, [0, 0], [1, 0]),
+      0.01,
+      () => 0.12,
+      0.4,
+      MESH_MATERIAL.metal
+    );
+  }
+  addSheet(builder, regular(8, 0.495), () => 0, MESH_MATERIAL.ember);
+  for (const [ring, { slabs, near, far, gap }] of DECK_COALS.entries()) {
+    for (let k = 0; k < slabs; k++) {
+      const n = 400 + ring * 50 + k;
+      const at = (share: number, edge: number, way: number): Point2 => {
+        const sway = (wearOf(400 + ring * 50 + ((k + edge) % slabs)) - 0.5) * 0.4;
+        const angle = ((k + edge + sway) / slabs) * Math.PI * 2 + (way * gap) / share;
+        // The outer slabs fill the well out to its eight sides.
+        const offSide = angle - (Math.round(angle / (Math.PI / 4) - 0.5) + 0.5) * (Math.PI / 4);
+        const reach = share === far ? (WELL * Math.cos(Math.PI / 8)) / Math.cos(offSide) : share;
+        return [Math.cos(angle) * reach, Math.sin(angle) * reach];
+      };
+      const inner = near + wearOf(n + 0.3) * 0.02;
+      const rim = ring === 0 ? far - wearOf(n + 0.6) * 0.02 : far;
+      const slab = [at(rim, 0, 1), at(rim, 1, -1), at(inner, 1, -1), at(inner, 0, 1)];
+      addSheet(builder, slab, () => 0.02, MESH_MATERIAL.seam, wearOf(n));
+    }
   }
   return outer;
 }
 
-/** One docking-arm module, 2.5 widths long, with a lamp at its outer end. */
+/**
+ * One docking-arm module, 2.5 widths long: dark plates in two leaning rows, a molten channel between
+ * them that carries the conduits' fire in, steel bands across it and a clamp at its outer end.
+ */
 function dockArmMesh(builder: MeshBuilder): Point2[] {
-  const body: Point2[] = [
-    [-1.25, -0.5],
-    [1.25, -0.5],
-    [1.25, 0.5],
-    [-1.25, 0.5],
+  const box = (x0: number, x1: number, y0: number, y1: number): Point2[] => [
+    [x0, y0],
+    [x1, y0],
+    [x1, y1],
+    [x0, y1],
   ];
-  addPillow(builder, body, { relief: 0.18, rise: 0.3, material: MESH_MATERIAL.body });
-  addMountedPart(
-    builder,
-    body,
-    [
-      [-0.9, -0.22],
-      [0.7, -0.22],
-      [0.7, 0.22],
-      [-0.9, 0.22],
-    ],
-    MESH_MATERIAL.panel
-  );
-  const lampBase = pillowHeightAt(body, [1.05, 0], {
-    relief: 0.18,
-    rise: 0.3,
-    material: MESH_MATERIAL.body,
-  });
-  addDome(builder, 1.05, 0, 0.12, 0.3, lampBase, 0.05, MESH_MATERIAL.emissive, 6);
+  const body = box(-1.25, 1.25, -0.5, 0.5);
+  addSheet(builder, body, () => 0.02, MESH_MATERIAL.body);
+  addSheet(builder, box(-1.24, 1.24, -0.48, 0.48), () => 0.06, MESH_MATERIAL.seam);
+  addSheet(builder, box(-1.25, 1.18, -0.045, 0.045), () => 0.08, MESH_MATERIAL.ember);
+  for (const side of [-1, 1]) {
+    const row = (x0: number, x1: number, from: number, to: number) =>
+      box(x0, x1, Math.min(side * from, side * to), Math.max(side * from, side * to));
+    const lean = ([, y]: Point2) => 0.12 + Math.abs(y) * 0.3;
+    const cut = side * 0.16;
+    for (const [k, [x0, x1]] of [
+      [-1.23, -0.34 + cut],
+      [-0.3 + cut, 0.78],
+    ].entries()) {
+      const tone = wearOf(700 + k * 3 + side);
+      addPlate(
+        builder,
+        row(x0 as number, x1 as number, 0.12, 0.47),
+        0.03,
+        lean,
+        tone,
+        MESH_MATERIAL.panel
+      );
+    }
+    addPlate(builder, row(0.83, 1.22, 0.1, 0.49), 0.05, () => 0.34, 0.8, MESH_MATERIAL.metal);
+    addSheet(builder, row(0.94, 1.1, 0.24, 0.36), () => 0.36, MESH_MATERIAL.ember);
+  }
+  for (const x of [-0.85, 0.3]) {
+    addPlate(
+      builder,
+      box(x - 0.05, x + 0.05, -0.3, 0.3),
+      0.025,
+      () => 0.3,
+      0.6,
+      MESH_MATERIAL.metal
+    );
+  }
   return body;
 }
 

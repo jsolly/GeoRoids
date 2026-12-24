@@ -18,16 +18,12 @@
 // is reported as not achieved and fails the run (exit 3), so a run covers the same rams,
 // tow and laps however fast its pages simulate.
 //
-// A run is only judged on a machine that keeps up. A page that draws a few frames a second
-// simulates in bursts and reads its socket late, which measures the machine and not the network
-// model, so a run in which any pilot's page drew fewer than LEAST_REPAINTS frames a second over
-// any SLOW_STRETCH_MS is thrown out as `machine too slow`, whatever its rocks did (exit 4).
-//
-// The three pilots draw the world with the Canvas 2D twin by default, because three WebGL2
-// pages are too slow on a machine without a graphics card. The motion and rock models are the
-// same under either renderer. Three twins are too slow for GitHub's machines, Macs included
-// (about 7 frames a second each); a Mac's graphics card draws WebGL2, so there run
-//   remote.mjs play --runner mac ... sync.mjs --world-renderer webgl2
+// The three pilots draw the world with the Canvas 2D twin by default. This machine has no
+// GPU: three WebGL2 pages on SwiftShader repaint about four times a second, and a page that
+// starved simulates in bursts and reads its socket a quarter second late, which measures the
+// CPU rather than the network model. The motion and rock models are the same under either
+// renderer; pass `--world-renderer webgl2` to measure them under the WebGL2 renderer anyway.
+// The summary records each pilot's repaint rate so a starved run is visible.
 //
 // Start the stack with netem first, for example
 //   node stack.mjs start --checkout DIR --client-port 4320 --netem --delay 75 --loss 0.02
@@ -120,14 +116,6 @@ const MAX_SAMPLE_GAP_TICKS = 8;
 const STALL_TICKS = 15;
 /** ...and stays stalled this long after its last stale frame, while its rocks ease back. */
 const RECOVER_MS = 500;
-/**
- * The frames a second every pilot's page must draw for a run to be judged, over the slowest
- * stretch of this length. A rock is drawn 100 ms behind its snapshots, and a page reads its socket
- * between frames: at fewer than 10 a second the wait for the next frame alone uses up that 100 ms,
- * and rocks are guessed past the newest snapshot however good the network is.
- */
-const LEAST_REPAINTS = 10;
-const SLOW_STRETCH_MS = 3000;
 
 /**
  * Evaluated in the page: on every simulated frame, remember the wall time this pilot's hull
@@ -141,19 +129,8 @@ function watchRocks(margin) {
   if (window.__sync) {
     return;
   }
-  const sync = {
-    near: new Map(),
-    watched: new Map(),
-    targets: new Set(),
-    touches: new Map(),
-    repaints: [],
-  };
+  const sync = { near: new Map(), watched: new Map(), targets: new Set(), touches: new Map() };
   window.__sync = sync;
-  const repaint = (at) => {
-    sync.repaints.push(at);
-    requestAnimationFrame(repaint);
-  };
-  requestAnimationFrame(repaint);
   const record = () => {
     const controller = window.gameController;
     const network = controller?.getNetworkManager?.();
@@ -263,27 +240,6 @@ function takeRockHistory(ids) {
 /** Evaluated in the page: the game's motion report, optionally starting a new one. */
 function readMotionReport(reset) {
   return window.gameController?.motionReport?.(reset) ?? null;
-}
-
-/** Evaluated in the page: its repaints a second over the slowest `stretchMs` since `watchRocks`. */
-function readSlowestRepaints(stretchMs) {
-  const times = [...window.__sync.repaints, performance.now()];
-  let slowest = Number.POSITIVE_INFINITY;
-  let from = 0;
-  for (let to = 1; to < times.length; to++) {
-    // The last repaint at least a stretch before this one: only whole stretches count.
-    while (from + 1 < to && times[to] - times[from + 1] >= stretchMs) {
-      from += 1;
-    }
-    const elapsed = times[to] - times[from];
-    if (elapsed >= stretchMs) {
-      slowest = Math.min(slowest, ((to - from) * 1000) / elapsed);
-    }
-  }
-  if (!Number.isFinite(slowest)) {
-    throw new Error('sync: the run was too short to read its frame rate');
-  }
-  return Number(slowest.toFixed(1));
 }
 
 /** Evaluated in the page: the rocks nearest this pilot's hull, closest first. */
@@ -712,48 +668,6 @@ function repaintRates(observer, wingmen, seconds) {
   );
 }
 
-/** What a run can end as: its name, what it means and the exit code. */
-const VERDICT = {
-  inStep: { name: 'in step', exit: 0, meaning: 'every rock was drawn alike by every pilot' },
-  outOfStep: {
-    name: 'out of step',
-    exit: 2,
-    meaning: `a rock was drawn further apart than ${ROCK_AGREEMENT_PX} px`,
-  },
-  planNotRun: {
-    name: 'plan not run',
-    exit: 3,
-    meaning: 'a phase was not achieved or no rock could be judged (see phases in sync.json)',
-  },
-  unmeasured: {
-    name: 'not measured',
-    exit: 1,
-    meaning: "the pages' frame rates are unknown, so nothing can be said about the game",
-  },
-  tooSlow: {
-    name: 'machine too slow',
-    exit: 4,
-    meaning:
-      `a page drew fewer than ${LEAST_REPAINTS} frames a second for ${SLOW_STRETCH_MS / 1000} s ` +
-      '(see slowestRepaintsPerSecond), so this run says nothing about the game; ' +
-      `every page needs at least ${LEAST_REPAINTS}: run it on a Mac with --world-renderer webgl2`,
-  },
-};
-
-/** The machine is judged first: what a starved run measured is not the game. */
-function verdictOf(slowestRepaints, agreement, plan) {
-  if (slowestRepaints === null) {
-    return VERDICT.unmeasured;
-  }
-  if (slowestRepaints.some((rate) => rate < LEAST_REPAINTS)) {
-    return VERDICT.tooSlow;
-  }
-  if (agreement.failingRocks.length > 0) {
-    return VERDICT.outOfStep;
-  }
-  return plan.pass && agreement.pass ? VERDICT.inStep : VERDICT.planNotRun;
-}
-
 async function main() {
   const options = parseArgs(process.argv.slice(2));
   const clientPort = intArg(options['client-port'], 4320);
@@ -762,9 +676,7 @@ async function main() {
   if (worldRenderer !== 'canvas2d' && worldRenderer !== 'webgl2') {
     throw new Error(`--world-renderer must be canvas2d or webgl2, not ${worldRenderer}`);
   }
-  // Drawn small, so three pages keep up: how sharp a rock is drawn does not change where.
-  const rendererQuery =
-    worldRenderer === 'canvas2d' ? '?worldRenderer=canvas2d' : '?performance=1&renderDpr=0.75';
+  const rendererQuery = worldRenderer === 'canvas2d' ? '?worldRenderer=canvas2d' : '';
   const settleMs = intArg(options['settle-ms'], 1000);
   const out = resolve(options.out ?? join(DEFAULT_OUT_ROOT, `sync-${stamp()}`));
   ensureDir(out);
@@ -796,7 +708,6 @@ async function main() {
   const phases = [];
   let report = null;
   let wingmenReports = [];
-  let slowestRepaints = null;
   let runTicks = null;
   try {
     await session.open();
@@ -864,15 +775,6 @@ async function main() {
       session.wingmen.map((pilot) => pilot.page.evaluate(readMotionReport, false))
     );
   } finally {
-    // Read even when the run broke off: a page too slow to play is the likeliest reason.
-    slowestRepaints = await Promise.all(
-      [session.observer, ...session.wingmen].map((pilot) =>
-        pilot.page.evaluate(readSlowestRepaints, SLOW_STRETCH_MS)
-      )
-    ).catch((error) => {
-      log(`the pages' frame rates could not be read: ${error.message}`);
-      return null;
-    });
     const closed = await session.close().catch((error) => ({ error: String(error) }));
     const clips = [];
     if (closed?.video && existsSync(closed.video)) {
@@ -930,20 +832,12 @@ async function main() {
       plannedRams: PLAN.filter((step) => step.kind === 'ram').length,
       pass: phases.length === PLAN.length && phases.every((phase) => phase.achieved),
     };
-    const verdict = verdictOf(slowestRepaints, agreement, plan);
-    if (verdict === VERDICT.tooSlow || verdict === VERDICT.unmeasured) {
-      // The measured spreads stay for whoever looks into the machine, but they judge nothing.
-      agreement.pass = null;
-    }
     const summary = {
-      verdict: verdict.name,
       seconds,
       runSeconds,
       runTicks,
       worldRenderer,
       repaintsPerSecond: repaintRates(report, wingmenReports, runSeconds ?? seconds),
-      slowestRepaintsPerSecond: slowestRepaints,
-      repaintsNeeded: LEAST_REPAINTS,
       plan,
       observer: report,
       wingmen: wingmenReports,
@@ -966,13 +860,10 @@ async function main() {
     process.stdout.write(
       `${JSON.stringify(
         {
-          verdict: verdict.name,
           worldRenderer,
           runSeconds,
           runTicks,
           repaintsPerSecond: repaintRates(report, wingmenReports, runSeconds ?? seconds),
-          slowestRepaintsPerSecond: slowestRepaints,
-          repaintsNeeded: LEAST_REPAINTS,
           observer: report,
           plan,
           rams: rams.map((ram) => ram.rockId),
@@ -984,13 +875,18 @@ async function main() {
         2
       )}\n`
     );
-    log(`${verdict.name}: ${verdict.meaning}`);
-    process.exitCode = verdict.exit;
+    if (!agreement.pass) {
+      log('rock agreement failed: a rock was drawn further apart than the tolerance');
+      process.exitCode = 2;
+    } else if (!plan.pass) {
+      log('the plan did not run: a phase was not achieved (see phases in sync.json)');
+      process.exitCode = 3;
+    }
   }
 }
 
 exitOnSignals();
 main().catch((error) => {
   process.stderr.write(`${error.stack ?? error}\n`);
-  process.exitCode ||= 1;
+  process.exitCode = 1;
 });

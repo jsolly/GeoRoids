@@ -3,21 +3,24 @@
   "jobs": [
     {
       "id": "play",
-      "runner": "macos-15",
-      "minutes": 14
+      "runner": "ubuntu-24.04",
+      "minutes": 30
     }
   ],
-  "port": 4470,
+  "port": 4480,
   "stackArgs": [
-    "--mode",
-    "dev"
+    "--netem",
+    "--delay",
+    "75",
+    "--loss",
+    "0.02"
   ],
-  "command": "'node' '/home/user/wt-speed-terrain/.gauntlet/aaa-2-5d/harness/bounds.mjs' '--client-port' '4470' '--out' '/tmp/claude-0/s/855914813762/scratchpad/checks/b3'",
-  "askedAt": 1798139156235,
+  "command": "'node' '/home/user/wt-speed-terrain/.gauntlet/aaa-2-5d/harness/sync.mjs' '--client-port' '4480' '--out' '/tmp/claude-0/s/855914813762/scratchpad/checks/s-slow2' '--seconds' '20'",
+  "askedAt": 1798139191416,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/checks/b",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/checks/s",
     "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/checks/b"
+      "/tmp/claude-0/s/855914813762/scratchpad/checks/s"
     ],
     "links": [
       [

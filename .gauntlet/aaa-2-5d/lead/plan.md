@@ -433,6 +433,52 @@ the losses are the ignition (four sets) and the hull seen close (two). Round 8:
   the tagline and the ship; the Scout whole at 390 px; no empty foreground during
   the swap; the button clear of the crew status at 1024x768; ultrawide layout.
 
+## Ships after their round 8 (2026-12-24)
+
+Round 8 scored 7 (round 7: 7.5), won 6 of 12. All motion sets that show banking and
+trails win; every loss is the hull's finish. In play the ship is mint plastic, a
+different craft from the one on the title and in the hangar. Repainting the play
+hulls has moved the score both ways for three rounds, so stop repainting them:
+
+- **One ship, three screens.** The hull in play comes from the hangar's hero model
+  seen from straight above, with its fitted modules. Recommended: bake it once per
+  hull, loadout and crew colour into colour, normal and material maps (off the frame
+  loop, before the pilot is drawn), then light those maps in play as today, so bank,
+  crew colour, muzzle and furnace light still work. Drawing a light mesh is fine too
+  if it measures better.
+- Author the bake for 75-110 px: big plates with stepped values, one second paint
+  (cream or gunmetal), near-black recesses, glass with a hard sky reflection. Drop
+  what does not survive at that size.
+- The hangar branch owns the model (its round 7 is modelling real parts in Blender):
+  merge it, read it, change nothing in it. When its models improve, play improves.
+- Keep: silhouettes, hit size, bank, plumes, trails, crew colours, and the 1.5 ms
+  limit over 5cbb1413. The Canvas twin draws the same baked colour map.
+- Then: darker, less green ground under the local ship; the local ship on top where
+  crewmates cross it; the idle flame is far too faint to notice; muzzle sparks are
+  not straight needles; a scorch on the struck side that stays while hull is low.
+
+## Rocks after their round 6 (2026-12-24)
+
+Round 6 won 8 and tied 2 of 12 (round 5: 5 and 1), but the score fell from 7.4 to 7
+for one fault that covers everything else. Round 7:
+
+- **Square tiles drop out of turning rocks and their shadows**, on a real Mac card,
+  desktop and phone, all minerals. Body and shadow fail together at certain angles,
+  so look first at whatever both share: the per-tile or per-block lookup that says
+  which faces may cover a pixel, its bounds and its rounding, and half-float limits
+  on phones. The dotted crease lines nobody could explain may be the same fault.
+  Prove the fix by a sweep: every mineral, every build, small and colossal, whole
+  and damaged, a full turn in 2 degree steps, body and shadow, each compared with a
+  plain walk over every face. Zero differing tiles. No distance fade or blur hides it.
+- Creases smooth at 1x density, like the contour lines.
+- Breaks: a structured hot core, dark smoke the light rolls through, embers and a
+  light on near rocks and hulls that lasts; no flat tinted disc. Rubble's seams go
+  red-orange, yellow is metal's. Gold keeps a cool rim or a moving glint in shade.
+- Boulder knocks scale with mass: contact flash, jolt, chips, a second sound cue.
+- Most rocks die at the first bolt and never show their damage: that is a rule, so
+  it goes to the gameplay wave. Do not change health here.
+- Same budget as before: 1.5 ms a frame over speed-draw in a rock field, on a Mac.
+
 **Keep the judges blind.** The harness shows one to-do list to every agent of this
 session, critics included, and it named past work on this game. Nobody creates
 tasks in it (`TaskCreate`): keep your list in your own scratch folder.

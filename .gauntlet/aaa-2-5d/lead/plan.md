@@ -693,13 +693,46 @@ The differences, in order of size:
   put them side by side, and state the paint value percentiles of each. If a stranger would
   call ours the toy, it is not done.
 
-## The hangar's round 8 livery (2026-12-24)
+## The hangar after its round 7 (2026-12-24)
 
-The hero model is now the ship on all three screens, seen from above at 75-110 px in play.
-Give it large calm planes: one crew colour over most of the top, one second colour in one or
-two big blocks, dark mechanical recesses, no camouflage of small cream patches. A fuller
-Scout body. Two critics of the title and two of the ships lost sets to the same "small panels
-with dark outlines" look, so this helps every screen.
+Round 7 won 8 of 11, tied 1 and scored 8, its best. Swaps, comparison cards, the exploded
+view, the phone layout and the finish all won. The lead looked at the two losses and the tie:
+all three are model against model, and the rival is Starfield's own ship and tool. Ours is
+clean and well lit, but each plane is one flat colour from edge to edge. Round 8:
+
+1. **Fix first, phone:** preview module A, then press Fit on module B. The card says FITTED,
+   but the stage stays on A, titled "preview", with sparks over the wrong part. Fitting always
+   shows the fitted module, flies it in and locks it. Add a scenario that fails today.
+2. **Wear inside the calm planes.** Keep the large planes, two colours and silhouette: they
+   won, and play is baked from them. Add what only shows up close: three or four panels per
+   plane that differ slightly in tone and gloss; chipped paint to bare metal on leading edges,
+   hatch rims and wing roots; soot fading forward from each nozzle; grime in the seams; small
+   service text. Contrast inside a plane stays under about 12% of its value, so it melts into
+   one colour at 75-110 px. Prove both: the hero pose at 1600x900, and the same hull at play size
+   still reading as 3 or 4 planes.
+3. **Two or three open recesses** per ship showing pipes and frame: behind the cockpit, at the
+   wing root, round the engine mount. Depth is what the rival has that paint cannot fake.
+4. **Satellites and cargo get the same care.** Terra is a box with rows of equal black blocks
+   and a dish hiding the panel. Vary the instruments, wrinkle the foil and turn the dish.
+5. **The hero file is 3.05 MB and now holds up the title.** Until it arrives, Enter Universe
+   skips the launch. It does not grow this round. Put the detail in the shader or a small
+   texture, and split it so the title's own ship loads first and the modules follow.
+   Tell the title builder's branch how to load it.
+6. **Release and finish.** Each joint pops as it opens: clamp, puff of vapour, spark, brief
+   light. At the final seat the bay dims, the flame lights deck and hull, mist rolls off the
+   turntable.
+7. **Framing.** Ease to a good angle for each module on selection (the Longline Reel shows
+   edge-on, the Quick Array as a disc) and fit the camera to it inside the free space on every
+   screen. Give the desktop subtitle a backing.
+8. **Small things:** thumbnails ready before the panel opens; the phone inventory sheet neither
+   cuts a line nor hides that it scrolls, and each tab starts at its first item; landscape
+   phones keep the slot row whole; crew and cart stand on the floor or go; the satellite table
+   leads with what changes in play and drops rows that are equal for all six.
+
+The new engine top speeds stay. Record on `--runner mac`. Merge the lead (76bba241 or later)
+first, and time the hangar and the title beside it: the title's slowest frames got worse.
+The ships' round 11 bakes play from your hulls, so commit the model early and leave its part
+names alone.
 
 ## Rocks after their round 7 (2026-12-24)
 

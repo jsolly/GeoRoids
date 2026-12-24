@@ -1,6 +1,7 @@
 import { logger } from '../../utils/Logger';
 import {
   chevron,
+  drawKeylined,
   drawLabel,
   drawValue,
   HUD_INK,
@@ -25,7 +26,7 @@ export function warmHud(ctx: CanvasRenderingContext2D): void {
   drawValue(ctx, '100', 180, 40, 18);
   chevron(ctx, 60, 90, 8, 0.4, HUD_INK.health);
   ringGauge(ctx, 100, 90, 10, 3, 0.7, HUD_INK.health);
-  drawKeylined(ctx, '+40', 150, 90, HUD_INK.points);
+  drawKeylined(ctx, '+40', 150, 90, 16, HUD_INK.points);
   // Icons stroke with a gradient, an ore body's edge is dashed, a tag has round corners.
   const metal = ctx.createLinearGradient(170, 80, 190, 100);
   metal.addColorStop(0, HUD_INK.cargo);
@@ -47,6 +48,7 @@ export function warmHud(ctx: CanvasRenderingContext2D): void {
   haze.width = 32;
   haze.height = 32;
   haze.getContext('2d')?.fillRect(0, 0, 16, 16);
+  ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(haze, 20, 140, 140, 140);
   drawRadarSweep(ctx, 90, 210, 70, HUD_INK.health, 900);
   ctx.globalCompositeOperation = 'lighter';

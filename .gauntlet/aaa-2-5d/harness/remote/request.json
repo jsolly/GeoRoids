@@ -16,6 +16,6 @@
   ],
   "collect": "results",
   "command": "mkdir -p results; export TEST_SUITE=e2e; npm run build >/dev/null 2>&1; npx vitest run --config config/testing/vitest.ts --reporter=verbose --testTimeout=200000 tests/game/joining.test.ts -t \"whole launch\" 2>&1 | grep -a \"whole launch\\|Error\" ; true",
-  "askedAt": 1798103955389,
-  "target": "72143d1ddb0403eaed68d71a0b4b6b64fe054e77"
+  "askedAt": 1798103955398,
+  "target": "6cdf12633e8c05a9f8e7c6ad29dbfffe854509e0 with uncommitted edits"
 }

@@ -15,6 +15,7 @@ import { type HangarFrame, MAX_GLOWS, type StageGlow } from './hangarStage';
 import { linkProgram, made } from './hero/glProgram';
 import { type DeckState, HERO_LIGHT, type HeroMood, OPEN_MOOD } from './hero/heroLight';
 import { type HeroCamera, HeroPass, type HeroShow } from './hero/heroPass';
+import type { HeroShape } from './hero/heroShape';
 import { type OcclusionGrid, occlusionGrid } from './hero/occlusion';
 import type { Vec3 } from './hero/solid';
 import type { Turntable } from './hero/stageSet';
@@ -109,7 +110,7 @@ interface BayImage {
 
 /** What stands round the model: the turntable for its grid, and the bay behind. */
 export interface StageSet extends Turntable {
-  readonly bay: Float32Array;
+  readonly bay: HeroShape;
 }
 
 const GLOW_FLOATS = 11;
@@ -122,8 +123,8 @@ const STILL = {
 };
 const ORIGIN: Vec3 = [0, 0, 0];
 
-function setPiece(vertices: Float32Array) {
-  return { vertices, seam: ORIGIN, alone: null };
+function setPiece(shape: HeroShape) {
+  return { ...shape, seam: ORIGIN, alone: null };
 }
 
 export class GlHangarRenderer {
@@ -268,8 +269,8 @@ export class GlHangarRenderer {
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       gl.enable(gl.DEPTH_TEST);
       const deck = { ...STILL, model: this.turnModel };
-      const piece = (vertices: Float32Array) => ({
-        parts: [{ ...setPiece(vertices), alone: this.pedestalGrid }],
+      const piece = (shape: HeroShape) => ({
+        parts: [{ ...setPiece(shape), alone: this.pedestalGrid }],
         poses: [deck],
         whole: null,
       });
@@ -278,7 +279,7 @@ export class GlHangarRenderer {
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
       for (const [axis, alpha] of frame.names.entries()) {
         if (alpha > 0) {
-          this.pass.draw(camera, { ...show, alpha }, piece(this.set.names[axis] as Float32Array));
+          this.pass.draw(camera, { ...show, alpha }, piece(this.set.names[axis] as HeroShape));
         }
       }
       // The model mirrored in the deck, clipped to it.

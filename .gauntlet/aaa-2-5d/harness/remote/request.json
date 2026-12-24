@@ -3,12 +3,12 @@
   "jobs": [
     {
       "id": "command",
-      "runner": "macos-15",
-      "minutes": 20
+      "runner": "ubuntu-24.04",
+      "minutes": 15
     }
   ],
   "collect": "sout",
-  "command": "node .gauntlet/aaa-2-5d/harness/stack.mjs start --checkout . --client-port 4330 --netem --delay 150 --jitter 30 --loss 0.02 && node .gauntlet/aaa-2-5d/harness/sync.mjs --client-port 4330 --out sout --seconds 60; c=$?; node .gauntlet/aaa-2-5d/harness/stack.mjs stop --client-port 4330; exit $c",
-  "askedAt": 1798120752505,
-  "target": "36edfa11ba7989fb384c15e8eec57c1a4cd2aced"
+  "command": "mkdir -p sout; npm run build > sout/build.log 2>&1 && TEST_SUITE=e2e npx vitest run --config config/testing/vitest.ts tests/game/flight.test.ts -t \"desktop pilot sees\" > sout/e2e.log 2>&1; echo done",
+  "askedAt": 1798120757958,
+  "target": "2a1a66c6d272700da397b9a31bc6b9b5215d1d4c with uncommitted edits"
 }

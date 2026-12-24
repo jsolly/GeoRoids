@@ -18,7 +18,7 @@ const codes = { base: existsSync(here + 'base.mjs') ? readFileSync(here + 'base.
 if (process.argv.includes('--build-only')) { writeFileSync(here + 'base.mjs', codes.base); console.log(codes.base.length, codes.now.length); process.exit(0); }
 const ship = (kit, crew, color, x, y, angle, turn) => ({ kit, crew, color, x, y, angle, turn, thrust: 1, fire: 2 });
 const crew = [ship('scout', 'local', 'teal', 0, 0, 20, 120), ship('hauler', 'teammate', 'blue', 130, 40, 60, -90), ship('scout', 'teammate', 'pink', -120, 30, 200, 0)];
-const NOW_ZOOM = 900 / 550, BASE_ZOOM = 1.25;
+const NOW_ZOOM = 900 / 550, BASE_ZOOM = 1.40625;
 const sizes = { desktop: [1440, 900, 1, true], retina: [1440, 900, 2, true], phone: [390, 844, 3, false] };
 const specs = {};
 for (const [name, [width, height, dpr, wide]] of Object.entries(sizes)) for (const empty of [false, true]) {

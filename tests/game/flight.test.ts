@@ -19,6 +19,8 @@ const HALF_SECOND = 30;
 const DRAWN_IN_FRAMES = 20;
 /** The most the line turns between two reports, in radians. */
 const LINE_BEND = 0.05;
+/** Less than anyone sees the nose turn the other way between two reports, in radians. */
+const SWING_BACK = 0.01;
 /** Longer than a cruising pilot takes to come within reach of a contour line from this start. */
 const NEXT_LINE_FRAMES = 600;
 /** Two thirds of a second without a repaint: a busy machine, or a long screenshot. */
@@ -142,7 +144,7 @@ test('A pilot whose page hangs for three seconds flies on in step with the world
   }
 });
 
-test('A desktop pilot sees on the action bar when a contour is in reach, catches it with Shift with their nose down the line at once, and lets it go again', async ({
+test('A desktop pilot sees on the action bar when a contour is in reach, catches it with Shift, turns once onto the line without swinging back, and lets it go again', async ({
   game,
   browser,
 }) => {
@@ -169,14 +171,17 @@ test('A desktop pilot sees on the action bar when a contour is in reach, catches
     await frames.play(1);
     expect(await shown()).toEqual({ reads: 'RELEASE LOCKSHIFT', ready: true, held: true });
 
-    // The line draws the hull in from the side, but the nose already points along it: from the
-    // first frame on it turns only as the line does.
+    // The line draws the hull in from the side while the nose banks onto the way the ride goes:
+    // every frame turns it the same way, and by the time the hull is on the line it turns only as
+    // the line does.
     const caughtAt = (await reportedHeadings(pilot.page)).length - 1;
     await frames.play(DRAWN_IN_FRAMES);
-    // The first step is the turn onto the line itself.
-    const [, ...steps] = headingSteps((await reportedHeadings(pilot.page)).slice(caughtAt));
-    expect(steps.length).toBeGreaterThan(0);
-    expect(Math.max(...steps.map(Math.abs))).toBeLessThan(LINE_BEND);
+    const steps = headingSteps((await reportedHeadings(pilot.page)).slice(caughtAt));
+    const settled = steps.slice(-steps.length / 4);
+    expect(settled.length).toBeGreaterThan(0);
+    const way = Math.sign(steps[0] ?? 0);
+    expect(Math.min(...steps.map((step) => step * way))).toBeGreaterThan(-SWING_BACK);
+    expect(Math.max(...settled.map(Math.abs))).toBeLessThan(LINE_BEND);
 
     await frames.act(() => pilot.page.keyboard.press('Shift'));
     await frames.play(1);

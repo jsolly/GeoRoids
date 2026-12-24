@@ -14,11 +14,15 @@ import { getTerrainContours } from './terrainSession';
 
 const captureCandidates = createContourQuery();
 
-/** Capture only a visible nearby line, never an arbitrary implicit level in empty space. */
+/**
+ * Capture only a visible nearby line, never an arbitrary implicit level in empty space. Where the
+ * nose does not say which way to ride it, a way that `ends` at once gives way to one that does not.
+ */
 export function findContourCapture(
   position: Position,
   angle: number,
-  captureRadius: number = CONTOUR_LOCK.captureRadius
+  captureRadius: number = CONTOUR_LOCK.captureRadius,
+  ends: (rail: ContourLockState) => boolean = () => false
 ): ContourLockState | null {
   const viewport = canvasManager.getViewportSize();
   const scale = Math.max(canvasManager.getPlayfieldScale(), Number.EPSILON);
@@ -66,10 +70,7 @@ export function findContourCapture(
   if (height === undefined) {
     return null;
   }
-  const state: ContourLockState = {
-    height,
-    direction: rideDirection(position, angle, height),
-  };
+  const state = railAhead(position, angle, height, ends);
   return contourLockDistance(position, state) <= captureRadius ? state : null;
 }
 
@@ -79,14 +80,19 @@ const SQUARE_ON = 0.6;
 const LOOK_AHEAD = { steps: 10, stride: 12 } as const;
 
 /** The way along the contour that keeps the pilot's heading: by the line here, or by where it leads. */
-function rideDirection(position: Position, angle: number, height: number): 1 | -1 {
+function railAhead(
+  position: Position,
+  angle: number,
+  height: number,
+  ends: (rail: ContourLockState) => boolean
+): ContourLockState {
   const gradient = sampleGradient(getTerrainField(), position.x, position.y);
   const noseX = Math.cos(angle);
   const noseY = -Math.sin(angle);
   const along =
     (-gradient.y * noseX + gradient.x * noseY) / (Math.hypot(gradient.x, gradient.y) || 1);
   if (Math.abs(along) > SQUARE_ON) {
-    return along >= 0 ? 1 : -1;
+    return { height, direction: along >= 0 ? 1 : -1 };
   }
   const carried = (direction: 1 | -1): number => {
     let at = position;
@@ -99,7 +105,10 @@ function rideDirection(position: Position, angle: number, height: number): 1 | -
     }
     return (at.x - position.x) * noseX + (at.y - position.y) * noseY;
   };
-  return carried(1) >= carried(-1) ? 1 : -1;
+  const direction = carried(1) >= carried(-1) ? 1 : -1;
+  const ahead: ContourLockState = { height, direction };
+  const back: ContourLockState = { height, direction: direction === 1 ? -1 : 1 };
+  return ends(ahead) && !ends(back) ? back : ahead;
 }
 
 /** Reverse with a backward tangent flick; otherwise catch the first adjacent contour in reach. */

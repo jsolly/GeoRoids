@@ -367,15 +367,21 @@ class Ship {
     ) {
       return 'not-free';
     }
-    const capture = findContourCapture(
-      this.position,
-      this.angle,
-      navigationCaptureRadius(this.navigationAssistFrames)
-    );
+    const capture = this.contourInReach();
     if (capture === null) {
       return 'out-of-reach';
     }
     return this.rockEndsRide(capture) ? 'rock' : null;
+  }
+
+  /** The line Contour Lock would catch, and the way it would ride it. */
+  private contourInReach(): ContourLockState | null {
+    return findContourCapture(
+      this.position,
+      this.angle,
+      navigationCaptureRadius(this.navigationAssistFrames),
+      (rail) => this.rockEndsRide(rail)
+    );
   }
 
   /**
@@ -412,11 +418,7 @@ class Ship {
     if (this.movementLocked || this.contourLockObstacle() !== null) {
       return false;
     }
-    const capture = findContourCapture(
-      this.position,
-      this.angle,
-      navigationCaptureRadius(this.navigationAssistFrames)
-    );
+    const capture = this.contourInReach();
     return capture ? this.acquireContour(capture) : false;
   }
 

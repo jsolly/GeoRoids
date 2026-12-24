@@ -150,7 +150,7 @@ export function updateShipLoops(
   if (alive) {
     updateHearth(ship.position);
   }
-  updatePassBys(alive ? ship : null, rocks, cargo, cargoClosing);
+  updatePassBys(alive ? ship : null, rocks, cargo, cargoClosing > 0);
   updateBreakHush(alive ? ship : null, rocks);
   updateSmashHush(towing ? cargo : null, rocks);
 }
@@ -468,7 +468,7 @@ const PASS_BIG_ROCK = 90;
  */
 const PASS_LEAD_FRAMES = 18;
 /** How far (dB) a pass steps back for a cargo about to strike. */
-const PASS_CLOSING_DB = 12;
+const PASS_ON_COURSE_DB = 10;
 /** Rocks already heard on this pass; a rock leaves the set when it drifts out of range. */
 const passed = new Set<string>();
 
@@ -478,15 +478,15 @@ const passed = new Set<string>();
  * when that point is under `PASS_GAP` and about to arrive, it plays
  * `pass-by` at the rock, louder for a faster and closer pass and deeper for a
  * bigger rock, once per pass.
- * The towed rock never counts, and a pass fades as the cargo closes on a target: the hull
- * skims that same rock a second before the cargo strikes it. Reads only the rocks the client
+ * The towed rock never counts, and a pass steps back while the cargo is on course for a target: the
+ * hull skims that same rock a second before the cargo strikes it. Reads only the rocks the client
  * already holds near the pilot.
  */
 function updatePassBys(
   ship: LocalShip | null,
   rocks: readonly PassingRock[],
   cargo?: Cargo,
-  cargoClosing = 0
+  cargoOnCourse = false
 ): void {
   if (ship === null) {
     passed.clear();
@@ -528,7 +528,7 @@ function updatePassBys(
     const nearDb = -6 * (Math.max(0, gap) / PASS_GAP);
     playCue('pass-by', {
       at: rock.position,
-      levelDb: speedDb + nearDb - PASS_CLOSING_DB * cargoClosing,
+      levelDb: speedDb + nearDb - (cargoOnCourse ? PASS_ON_COURSE_DB : 0),
       intensity: Math.min(1, rock.r / PASS_BIG_ROCK),
     });
   }

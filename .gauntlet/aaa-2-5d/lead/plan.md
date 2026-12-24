@@ -543,3 +543,43 @@ The Railway preview keeps its world between deploys. On 2026-12-23 at 21:04 the 
 ## Production world wipe
 
 John approved the production world wipe on 2026-12-15 at 11:43 UTC ("Wipe approved"). The wipe goes with the eventual merge of gauntlet/aaa-2-5d to main, because protocol v4 has no backward compatibility. Nothing has been wiped yet. At 11:46 UTC John added: "I am actually fine if you do this in a browser. This is just a game I play by myself or with a friend." So when the merge is ready, the lead does the wipe itself, in order: wipe, then merge, then verify the Railway release. It uses the Railway MCP connector, the route AGENTS.md names, and falls back to the Railway dashboard in a browser only if the connector cannot do the wipe. It reports what it wiped and when.
+
+## The title after its round 8 (2026-12-24)
+
+Round 8 scored 7.6 (round 7: 7.6), won 7 of 12 (round 7: 5 of 11). The still screen, the
+picker, the phone launch and the ignition light win. Four of the five losses are the hull
+seen close (two) and the second half of the launch (three sets). Round 9:
+
+- **Do not hide the hand-over; remove it.** The white flash at touchdown covers a swap to a
+  smaller, flatter ship. The ship in play is being drawn from the hangar's hero model on
+  `gauntlet/aaa-2-5d-ship-bake`. If a commit there is approved (its result is noted in the
+  ships section below or in the ships' next round), merge it and scale and re-light one
+  hull from the chase to its play size, with no flash. If it is not ready, ease the hero's
+  outline, colours and size toward play's hull over the descent and drop the flash.
+- **The cloud is the weakest picture in the shot.** Now a stretched, smeared noise texture
+  with hard black holes. Replace it with a few layered, soft-edged, lit cloud banks that
+  part round the ship with parallax, sharp at 1440x900 and at a phone's density. Keep the
+  ship readable and keep its speed through them, then brake hard into the contour shockwave.
+  A short simple reveal beat ours in the Sky Force pair: do less, better.
+- **Fire as one body.** The exhaust reads as separate puffs with gaps: join it into one
+  turbulent mass with a white-hot core, smoke rolling over the pad, fine sparks of varied
+  size and heat shimmer near the bells. Leave room in the sound for the hit (the clip sat
+  near -7 LUFS with a peak at 0 dB): that is the sound builder's balance, so report it.
+- **The real-time launch holds one picture for up to 1.2 s** on a phone page in its first
+  second or two. Find what blocks (shader links, texture or mesh uploads, the join's first
+  world build) and do it before the button is pressed or in slices. Measure with
+  `harness/remote/frame-times.mjs` or a trace, not by eye.
+- The pilot: a readable helmet and lit instruments, a head turn at rest. The hull's surface
+  stays the hangar's (its round 7 models the parts); do not repaint it here.
+- At rest: a slow camera drift with parallax and two or three hero beats (dish tracks, flaps
+  cycle, pilot looks up). Respect Motion off and reduced motion.
+- The hero pad: real metal, wear, a contact shadow and a crisp reflection. The partner ship
+  needs a brighter gap or rim behind it.
+- Layout: at 1280x640 the sound, music, motion and manual buttons slide under the bottom
+  bar; 820x1180 is an unadapted desktop layout; on phones the "pilots flying now" line sits
+  on the partner ship and needs a plate; the phone's settings sheet closes on an outside tap
+  and on Escape; keyboard focus uses the gold selection.
+- World sounds (collect, rock stress, bursts) wait until the landing hit.
+- Not the title's: rocks drifting under a newly landed, untouched ship. That is the arrival
+  rule, on the gameplay wave's list.
+- The hidden "Search" note in the page is the owner's own, for AI assistants. Leave it.

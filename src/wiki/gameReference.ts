@@ -232,7 +232,7 @@ export const gameReference: Record<string, { heading: string; paragraphs: string
     {
       heading: 'Crew bridge and navigation values',
       paragraphs: [
-        `A combo allows ${CONTOUR_BRIDGE.hopLimit} adjacent hops, resetting after ${CONTOUR_BRIDGE.comboWindowMs / 1000} seconds without a hop. The third bridge catches another locked pilot within ${CONTOUR_BRIDGE.catchRadius} units on the same source level and direction, transfers over ${seconds(CONTOUR_BRIDGE.transitFrames)}, and grants ${seconds(CONTOUR_BRIDGE.draftFrames)} at ${CONTOUR_BRIDGE.draftMultiplier} times contour speed. Each pilot crosses once. Crossings refresh the ${seconds(CONTOUR_BRIDGE.lifetimeFrames)} lifetime, capped at ${seconds(CONTOUR_BRIDGE.maximumLifetimeFrames)} from creation; at most ${CONTOUR_BRIDGE.maximum} trails exist. No cooldown or energy is replenished.`,
+        `A combo allows ${CONTOUR_BRIDGE.hopLimit} adjacent hops, resetting after ${seconds(CONTOUR_BRIDGE.comboFrames)} without a hop. The third bridge catches another locked pilot within ${CONTOUR_BRIDGE.catchRadius} units on the same source level and direction, transfers over ${seconds(CONTOUR_BRIDGE.transitFrames)}, and grants ${seconds(CONTOUR_BRIDGE.draftFrames)} at ${CONTOUR_BRIDGE.draftMultiplier} times contour speed. Each pilot crosses once. Crossings refresh the ${seconds(CONTOUR_BRIDGE.lifetimeFrames)} lifetime, capped at ${seconds(CONTOUR_BRIDGE.maximumLifetimeFrames)} from creation; at most ${CONTOUR_BRIDGE.maximum} trails exist. No cooldown or energy is replenished.`,
         `Contour-riding rocks travel at ${CONTOUR_ASTEROID_SPEED * GAME.FPS} units per second. Their laser break drops one navigation crystal; collision breaks do not. Navigation salvage refreshes ${seconds(NAVIGATION_SALVAGE.frames)} of ${NAVIGATION_SALVAGE.captureRadius}-unit acquisition reach, leaving ordinary cruise and ${CONTOUR_LOCK.hopRadius}-unit hop reach unchanged.`,
       ],
     },
@@ -265,7 +265,7 @@ export const gameReference: Record<string, { heading: string; paragraphs: string
     {
       heading: 'Lifecycle and health values',
       paragraphs: [
-        `Explosion duration is ${frameValue(SHIP.EXPLODE_DURATION_FRAMES)}; respawn delay is ${frameValue(SHIP.RESPAWN_DELAY_FRAMES)}. New pilots arrive, and every ship respawns, on a ring ${TOWN_SPAWN_RADIUS} units from the center of Town Square, at a place clear of other ships, and of rocks as they drift by, when there is one. Carried points are lost on death; banked points survive.`,
+        `Explosion duration is ${frameValue(SHIP.EXPLODE_DURATION_FRAMES)}; respawn delay is ${frameValue(SHIP.RESPAWN_DELAY_FRAMES)}. New pilots arrive, and every ship respawns, on a ring ${TOWN_SPAWN_RADIUS} units from the center of Town Square, at a place clear of other ships and rocks when there is one. Carried points are lost on death; banked points survive.`,
         `Health regeneration restores ${SHIP.HEALTH_REGEN_FRACTION_PER_SECOND * 100}% of current max health per second after a ${SHIP.HEALTH_REGEN_DELAY} second delay (${calculateHealthRegenDelayFrames()} frames).`,
       ],
     },

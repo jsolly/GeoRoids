@@ -19,7 +19,6 @@ import { setPlayCovered } from '../../ui/uiUtils';
 import { logger } from '../../utils/Logger';
 import { releaseBitmap, resizeBitmap } from '../bitmapBudget';
 import { watchDevicePixelRatio } from '../devicePixelRatioWatcher';
-import { loadHeroMeshes } from '../hangar/hero/heroMeshes';
 import { forcedWorldBackend } from '../worldRenderer';
 import { CanvasStageRenderer } from './canvasStageRenderer';
 import { GlStageRenderer } from './glStageRenderer';
@@ -80,14 +79,13 @@ interface LaunchHooks {
  */
 const MAX_FRAME_SECONDS = 0.2;
 /**
- * Two launch frames in a row slower than this drop the stage's resolution a step, down to the floor:
- * the dive is all motion, so it spends its pixels on frames. One slow frame alone is the join's
- * work, which fewer pixels would not speed up. The menu takes the full scale back.
+ * A launch frame slower than this drops the stage's resolution a step, down to the floor: the
+ * dive is all motion, so it spends its pixels on frames. The menu takes the full scale back.
  */
 const SLOW_LAUNCH_FRAME_SECONDS = 0.045;
 const LAUNCH_SCALE_STEP = 0.7;
 const LAUNCH_SCALE_FLOOR = 0.5;
-/** Phones, narrow windows and upright tablets stack the stage above the menu. */
+/** Phones and narrow windows stack the stage above the menu. */
 const COMPACT_MAX_WIDTH = 760;
 /** The start screen's empty window the hero shot frames itself in (`StartScreen.svelte`). */
 const HERO_WINDOW_ID = 'title-stage-window';
@@ -108,8 +106,6 @@ function heroWindow(width: number, height: number): StageBox {
 }
 
 interface StageBackend {
-  /** The bitmap's corner a picture smaller than the bitmap is drawn into. */
-  readonly corner: 'bottom left' | 'top left';
   draw(frame: StageFrame, dpr: number): void;
   setShips(ships: StageShips): void;
   dispose(): void;
@@ -137,106 +133,13 @@ function createBackend(canvas: HTMLCanvasElement, models: StageModels): StageBac
   }
   const renderer = new CanvasStageRenderer(context, models, floor, grids, stars);
   return {
-    corner: 'top left',
     draw: (frame, dpr) => renderer.draw(frame, dpr),
     setShips: (ships) => renderer.setShips(ships),
     dispose() {},
   };
 }
 
-/**
- * The title's stage, which starts once its hero models are down: the menu never waits for them.
- * Until then it only keeps what the menu last asked of it, and a pilot who launches first goes
- * straight into play.
- */
 export function mountTitleStage(
-  canvas: HTMLCanvasElement,
-  kit: ShipKitId,
-  fitted: ShipLoadout,
-  motionAllowed: boolean
-): TitleStage {
-  const menu = { kit, loadout: fitted, motion: motionAllowed, crew: false, up: true };
-  let picture: ((kit: ShipKitId, url: string) => void) | null = null;
-  let loaded = false;
-  let disposed = false;
-  let stage: TitleStage | null = null;
-
-  const start = () => {
-    if (!loaded || disposed || stage !== null || !menu.up) {
-      return;
-    }
-    stage = startTitleStage(canvas, menu.kit, menu.loadout, menu.motion);
-    stage.setCrew(menu.crew);
-    if (picture) {
-      stage.portraits(picture);
-    }
-  };
-  loadHeroMeshes().then(
-    () => {
-      loaded = true;
-      start();
-    },
-    (error: unknown) => {
-      // The title still works without its hero shot: the menu sits on the dark backdrop.
-      logger.error(
-        'STATE',
-        'Title stage models failed to load',
-        boundedDiagnosticError(error, 'Unknown title stage load failure')
-      );
-    }
-  );
-
-  return {
-    select(next) {
-      menu.kit = next;
-      stage?.select(next);
-    },
-    launch: () => stage?.launch(),
-    resetLaunch: () => stage?.resetLaunch(),
-    arrive(read, hooks) {
-      menu.up = false;
-      if (stage) {
-        stage.arrive(read, hooks);
-        return;
-      }
-      canvas.hidden = true;
-      hooks.steer(null);
-      hooks.landed(false);
-    },
-    resume(next) {
-      menu.up = true;
-      menu.kit = next;
-      canvas.hidden = false;
-      if (stage) {
-        stage.resume(next);
-      } else {
-        start();
-      }
-    },
-    refit(loadout) {
-      menu.loadout = loadout;
-      stage?.refit(loadout);
-    },
-    portraits(ready) {
-      picture = ready;
-      stage?.portraits(ready);
-    },
-    setCrew(flying) {
-      menu.crew = flying;
-      stage?.setCrew(flying);
-    },
-    setMotion(allowed) {
-      menu.motion = allowed;
-      stage?.setMotion(allowed);
-    },
-    dispose() {
-      disposed = true;
-      stage?.dispose();
-    },
-  };
-}
-
-function startTitleStage(
   canvas: HTMLCanvasElement,
   kit: ShipKitId,
   fitted: ShipLoadout,
@@ -266,7 +169,6 @@ function startTitleStage(
   let dpr = 1;
   /** The launch's share of the full resolution; 1 on the menu. */
   let launchScale = 1;
-  let lastFrameSlow = false;
   /** The menu's window for the hero shot; held still while a launch is in flight. */
   let hero: StageBox = { x: 0, y: 0, width: 1, height: 1 };
   /** Where play shows the pilot, once play has started under the launch. */
@@ -289,17 +191,15 @@ function startTitleStage(
     const passed = Math.max(0, (now - clockAt) / 1000);
     clock += Math.min(MAX_FRAME_SECONDS, passed);
     clockAt = now;
-    const slow = passed > SLOW_LAUNCH_FRAME_SECONDS && (scene.launchElapsed(clock) ?? 0) > passed;
-    if (slow && lastFrameSlow) {
+    if (passed > SLOW_LAUNCH_FRAME_SECONDS && (scene.launchElapsed(clock) ?? 0) > passed) {
       setScale(Math.max(LAUNCH_SCALE_FLOOR, launchScale * LAUNCH_SCALE_STEP));
     }
-    lastFrameSlow = slow && !lastFrameSlow;
     return clock;
   };
   const seconds = () => clock;
 
   /** The start screen's tag follows the partner's ship as the camera drifts. */
-  const placePartnerTag = ({ x, y, settled }: StageFrame['partner']) => {
+  const placePartnerTag = ({ x, y }: StageFrame['partner']) => {
     const screen = document.querySelector<HTMLElement>(`#${START_SCREEN_ID}`);
     // Inside the hero window, whatever the camera does: never over the logo or the ship bay.
     const inside = (at: number, from: number, size: number, before: number, after: number) =>
@@ -308,7 +208,6 @@ function startTitleStage(
     const top = inside(y, hero.y, hero.height, PARTNER_TAG.height, 0);
     screen?.style.setProperty('--partner-x', `${left.toFixed(1)}px`);
     screen?.style.setProperty('--partner-y', `${top.toFixed(1)}px`);
-    screen?.style.setProperty('--partner-shown', settled.toFixed(2));
   };
 
   const paint = () => {
@@ -327,10 +226,10 @@ function startTitleStage(
     const frame = scene.frame(time, {
       width,
       height,
-      compact: width <= COMPACT_MAX_WIDTH || width < height,
+      compact: width <= COMPACT_MAX_WIDTH,
       hero,
     });
-    backend.draw(frame, dpr * launchScale);
+    backend.draw(frame, dpr);
     // The start screen's lit pad stands in until the first picture is up (`index.css`).
     canvas.dataset['painted'] = 'true';
     placePartnerTag(frame.partner);
@@ -350,7 +249,7 @@ function startTitleStage(
     }
     if ((scene.launchElapsed(time) ?? 0) >= LAUNCH_DONE) {
       handoffAt = time;
-      scene.handOver(time);
+      scene.handOver();
       land(true);
     }
   };
@@ -370,21 +269,15 @@ function startTitleStage(
   };
 
   function fitCanvas() {
-    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    dpr = Math.min(window.devicePixelRatio || 1, 2) * launchScale;
     resizeBitmap(canvas, Math.round(width * dpr), Math.round(height * dpr), 'title');
   }
 
-  /**
-   * Draw the stage into this share of its bitmap and stretch that corner over the screen. The bitmap
-   * itself keeps its size: a new one makes the page wait hundreds of milliseconds for the GPU.
-   */
   function setScale(next: number) {
-    if (next === launchScale || !backend) {
-      return;
+    if (next !== launchScale) {
+      launchScale = next;
+      fitCanvas();
     }
-    launchScale = next;
-    canvas.style.transformOrigin = backend.corner;
-    canvas.style.transform = next === 1 ? '' : `scale(${1 / next})`;
   }
 
   const resize = () => {
@@ -526,7 +419,7 @@ function startTitleStage(
       visible = true;
       canvas.hidden = false;
       scene.resetLaunch();
-      setScale(1);
+      launchScale = 1;
       scene.place(next);
       watchWindow();
       resize();

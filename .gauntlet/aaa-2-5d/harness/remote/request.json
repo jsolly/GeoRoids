@@ -2,62 +2,20 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-0of9",
-      "case": "0of9",
-      "runner": "ubuntu-24.04",
+      "id": "command-desktop-heavy-damage",
+      "case": "desktop-heavy-damage",
+      "runner": "ubuntu-24.04-arm",
       "minutes": 40
     },
     {
-      "id": "command-1of9",
-      "case": "1of9",
-      "runner": "ubuntu-24.04",
-      "minutes": 40
-    },
-    {
-      "id": "command-2of9",
-      "case": "2of9",
-      "runner": "ubuntu-24.04",
-      "minutes": 40
-    },
-    {
-      "id": "command-3of9",
-      "case": "3of9",
-      "runner": "ubuntu-24.04",
-      "minutes": 40
-    },
-    {
-      "id": "command-4of9",
-      "case": "4of9",
-      "runner": "ubuntu-24.04",
-      "minutes": 40
-    },
-    {
-      "id": "command-5of9",
-      "case": "5of9",
-      "runner": "ubuntu-24.04",
-      "minutes": 40
-    },
-    {
-      "id": "command-6of9",
-      "case": "6of9",
-      "runner": "ubuntu-24.04",
-      "minutes": 40
-    },
-    {
-      "id": "command-7of9",
-      "case": "7of9",
-      "runner": "ubuntu-24.04",
-      "minutes": 40
-    },
-    {
-      "id": "command-8of9",
-      "case": "8of9",
-      "runner": "ubuntu-24.04",
+      "id": "command-phone-heavy-damage",
+      "case": "phone-heavy-damage",
+      "runner": "ubuntu-24.04-arm",
       "minutes": 40
     }
   ],
-  "collect": "results",
-  "command": "mkdir -p results; python3 zz-mut.py $REMOTE_CASE > results/m.txt 2>&1; tail -3 results/m.txt",
-  "askedAt": 1798141094802,
-  "target": "3275ea8db8c7ebaa0089813a98d4ae417b677bca with uncommitted edits"
+  "collect": "sout",
+  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4",
+  "askedAt": 1798141134157,
+  "target": "bd78bc0e59a6902992452872cc5811a116cbc4f4"
 }

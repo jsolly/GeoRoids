@@ -1127,15 +1127,6 @@ export const actions = {
     await sleep(step.tailMs ?? 1200);
     return { achieved: true };
   },
-
-  async leaveHangar(ctx, step) {
-    await ctx.observer.press('#hangar-close');
-    await sleep(step.settleMs ?? 250);
-    await ctx.capture('leaving');
-    await sleep(1500);
-    await ctx.capture('back-on-title');
-    return { achieved: (await ctx.observer.page.locator('[data-hangar]').count()) === 0 };
-  },
 };
 
 export { UI };

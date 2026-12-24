@@ -3,27 +3,26 @@
   "jobs": [
     {
       "id": "play",
-      "runner": "ubuntu-24.04",
-      "minutes": 25
+      "runner": "macos-15",
+      "minutes": 15
     }
   ],
   "port": 4470,
   "stackArgs": [],
-  "command": "'bash' 'ab.sh' 'desktop' '1' '1' '5'",
-  "askedAt": 1798106520844,
+  "command": "'node' 'preview.cjs'",
+  "askedAt": 1798106570612,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/join-r6-play/ab",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/pv-r6/run",
     "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/join-r6-play/ab",
-      "/tmp/claude-0/s/855914813762/scratchpad/join-r6-play/ab/gb"
+      "/tmp/claude-0/s/855914813762/scratchpad/pv-r6/run"
     ],
     "links": [
       [
-        "/home/user/wt-join-r5",
+        "/home/user/GeoRoids",
         "."
       ],
       [
-        "/tmp/claude-0/s/855914813762/scratchpad/join-r6-play/hx/.gauntlet/aaa-2-5d/harness",
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
         ".gauntlet/aaa-2-5d/harness"
       ],
       [
@@ -32,5 +31,5 @@
       ]
     ]
   },
-  "target": "6d601d4e4a7409f675cf1363d46525b71861fb9e"
+  "target": "eda8dead725e024bc7f20f5044195b362bb36932"
 }

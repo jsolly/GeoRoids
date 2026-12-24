@@ -21,9 +21,11 @@ export type SceneCanvasContext = Pick<
   | 'lineWidth'
   | 'moveTo'
   | 'restore'
+  | 'rotate'
   | 'save'
   | 'setTransform'
   | 'strokeStyle'
+  | 'translate'
 > & {
   fill(): void;
   stroke(): void;

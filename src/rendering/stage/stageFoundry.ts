@@ -7,6 +7,7 @@
  * Hero space: the viewer stands toward -y, and the floor is at `floor`.
  */
 
+import type { HeroShape } from '../hangar/hero/heroShape';
 import { HERO, Solid, type Vec3 } from '../hangar/hero/solid';
 
 const UP: Vec3 = [0, 0, 1];
@@ -151,9 +152,9 @@ function yard(s: Solid, z: number): void {
 }
 
 /** The foundry, standing on a floor at `floor`. */
-export function stageFoundry(floor: number): Float32Array {
+export function stageFoundry(floor: number): HeroShape {
   const s = new Solid(47);
   crucible(s, floor);
   yard(s, floor);
-  return Float32Array.from(s.vertices);
+  return s.finish();
 }

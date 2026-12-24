@@ -2,56 +2,14 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-a-1",
-      "case": "a-1",
+      "id": "command-snap-flight",
+      "case": "snap-flight",
       "runner": "ubuntu-24.04-arm",
-      "minutes": 30
-    },
-    {
-      "id": "command-a-2",
-      "case": "a-2",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 30
-    },
-    {
-      "id": "command-a-3",
-      "case": "a-3",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 30
-    },
-    {
-      "id": "command-a-4",
-      "case": "a-4",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 30
-    },
-    {
-      "id": "command-b-1",
-      "case": "b-1",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 30
-    },
-    {
-      "id": "command-b-2",
-      "case": "b-2",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 30
-    },
-    {
-      "id": "command-b-3",
-      "case": "b-3",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 30
-    },
-    {
-      "id": "command-b-4",
-      "case": "b-4",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 30
+      "minutes": 25
     }
   ],
   "collect": "results",
-  "command": "mkdir -p results; export TEST_SUITE=e2e; npm run build && npx vitest run --config config/testing/vitest.ts --reporter=default --reporter=json --outputFile.json=results/results.json --shard=${REMOTE_CASE#*-}/4",
-  "askedAt": 1798123931298,
-  "target": "eda8dead725e024bc7f20f5044195b362bb36932"
+  "command": "mkdir -p results; node mut.mjs snap && npm run build && TEST_SUITE=e2e npx vitest run --config config/testing/vitest.ts --reporter=default --reporter=json --outputFile.json=results/results.json tests/game/flight.test.ts tests/game/joining.test.ts",
+  "askedAt": 1798123943251,
+  "target": "9a1a2ed164455afd5ab49f11c765234ca446ccf9 with uncommitted edits"
 }

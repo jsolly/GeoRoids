@@ -2,56 +2,14 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-wide-mine-damage",
-      "case": "wide-mine-damage",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 45
-    },
-    {
-      "id": "command-wide-smash",
-      "case": "wide-smash",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 45
-    },
-    {
-      "id": "command-wide-take-damage",
-      "case": "wide-take-damage",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 45
-    },
-    {
-      "id": "command-wide-title-screen",
-      "case": "wide-title-screen",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 45
-    },
-    {
-      "id": "command-wide-deliver",
-      "case": "wide-deliver",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 45
-    },
-    {
-      "id": "command-phone-mine-damage",
-      "case": "phone-mine-damage",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 45
-    },
-    {
-      "id": "command-phone-smash",
-      "case": "phone-smash",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 45
-    },
-    {
-      "id": "command-phone-take-damage",
-      "case": "phone-take-damage",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 45
+      "id": "command-wide-sound-session",
+      "case": "wide-sound-session",
+      "runner": "macos-15",
+      "minutes": 75
     }
   ],
   "collect": "sout",
-  "command": "case \"$REMOTE_CASE\" in *smash*|*deliver*) n=\"--clip-seconds 14.5\";; *mine-damage|*tow*) n=\"--clip-seconds 11\";; *take-damage*) n=\"--clip-seconds 9\";; *title*) n=\"\";; *) n=\"--clip-seconds 9\";; esac; node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 12 $n",
-  "askedAt": 1798122001686,
+  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 6 --crf 24",
+  "askedAt": 1798122057863,
   "target": "f9130c296f79a2c8f3266659b24e41b684954e61"
 }

@@ -279,6 +279,9 @@ export function pushMesh(
   angle: number,
   look: MeshLook
 ): void {
+  if (look.hero === true) {
+    scale *= 1.1;
+  }
   if (frame.meshCount >= frame.capacity.meshes - frame.held.meshes) {
     frame.droppedMeshes += 1;
     return;

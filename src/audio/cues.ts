@@ -669,7 +669,7 @@ export const CUES = {
   },
   /**
    * Enter Universe: spool, a held breath, the ignition hit on the launch's flash, and the ship
-   * tearing away.
+   * tearing past the camera.
    */
   'launch-ignition': {
     ...base,
@@ -905,12 +905,15 @@ export const CUES = {
   /** Loose rocks clattering into each other near the pilot; it never moves the score. */
   'rock-knock': {
     ...base,
-    asset: mineral('body'),
-    gainDb: -24,
-    voices: 1,
+    layers: [
+      { asset: mineral('body'), gainDb: 0, sizePitch: [2, -4] },
+      { asset: 'impact-crack', gainDb: -7, minIntensity: 0.3 },
+    ],
+    gainDb: -21,
+    voices: 2,
     pitchJitter: 2,
     gainJitterDb: 2.5,
-    minIntervalMs: 2500,
+    minIntervalMs: 1200,
     priority: 1,
   },
 } as const satisfies Record<string, CueSpec>;

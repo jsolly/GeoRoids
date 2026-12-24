@@ -12,11 +12,9 @@
 import type { HangarLook } from './hangarFloor';
 import type { StagePart } from './hangarModel';
 import { type HangarFrame, MAX_GLOWS, type StageGlow } from './hangarStage';
-import { coarser } from './hero/coarser';
 import { linkProgram, made } from './hero/glProgram';
 import { type DeckState, HERO_LIGHT, type HeroMood, OPEN_MOOD } from './hero/heroLight';
-import { type HeroCamera, type HeroPart, HeroPass, type HeroShow } from './hero/heroPass';
-import type { HeroShape } from './hero/heroShape';
+import { type HeroCamera, HeroPass, type HeroShow } from './hero/heroPass';
 import { type OcclusionGrid, occlusionGrid } from './hero/occlusion';
 import type { Vec3 } from './hero/solid';
 import type { Turntable } from './hero/stageSet';
@@ -111,7 +109,7 @@ interface BayImage {
 
 /** What stands round the model: the turntable for its grid, and the bay behind. */
 export interface StageSet extends Turntable {
-  readonly bay: HeroShape;
+  readonly bay: Float32Array;
 }
 
 const GLOW_FLOATS = 11;
@@ -124,8 +122,8 @@ const STILL = {
 };
 const ORIGIN: Vec3 = [0, 0, 0];
 
-function setPiece(shape: HeroShape) {
-  return { ...shape, seam: ORIGIN, alone: null };
+function setPiece(vertices: Float32Array) {
+  return { vertices, seam: ORIGIN, alone: null };
 }
 
 export class GlHangarRenderer {
@@ -142,8 +140,6 @@ export class GlHangarRenderer {
   private pedestalGrid: OcclusionGrid | null = null;
   private whole: OcclusionGrid | null = null;
   private parts: readonly StagePart[] = [];
-  /** The same parts as faint in the polished deck. */
-  private mirrored: readonly HeroPart[] = [];
   private readonly turnModel = new Float32Array(16);
 
   constructor(
@@ -199,11 +195,6 @@ export class GlHangarRenderer {
   /** Show these parts; `whole` is their contact shadow with everything seated. */
   setParts(parts: readonly StagePart[], whole: OcclusionGrid): void {
     this.parts = parts;
-    this.mirrored = parts.map((part) => ({
-      ...coarser(part, 'far'),
-      seam: part.seam,
-      alone: part.alone,
-    }));
     this.whole = whole;
     this.release();
   }
@@ -213,7 +204,6 @@ export class GlHangarRenderer {
     this.pass.keepOnly(
       [
         ...this.parts,
-        ...this.mirrored,
         ...(this.set ? [this.set.pedestal, ...this.set.names, this.set.bay].map(setPiece) : []),
       ],
       [this.whole, this.pedestalGrid]
@@ -278,8 +268,8 @@ export class GlHangarRenderer {
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       gl.enable(gl.DEPTH_TEST);
       const deck = { ...STILL, model: this.turnModel };
-      const piece = (shape: HeroShape) => ({
-        parts: [{ ...setPiece(shape), alone: this.pedestalGrid }],
+      const piece = (vertices: Float32Array) => ({
+        parts: [{ ...setPiece(vertices), alone: this.pedestalGrid }],
         poses: [deck],
         whole: null,
       });
@@ -288,16 +278,12 @@ export class GlHangarRenderer {
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
       for (const [axis, alpha] of frame.names.entries()) {
         if (alpha > 0) {
-          this.pass.draw(camera, { ...show, alpha }, piece(this.set.names[axis] as HeroShape));
+          this.pass.draw(camera, { ...show, alpha }, piece(this.set.names[axis] as Float32Array));
         }
       }
       // The model mirrored in the deck, clipped to it.
       gl.clear(gl.DEPTH_BUFFER_BIT);
-      this.pass.draw(
-        camera,
-        { ...show, mirror: { share: 0.3, fade: 3.4 } },
-        { ...body, parts: this.mirrored }
-      );
+      this.pass.draw(camera, { ...show, mirror: true }, body);
       gl.disable(gl.BLEND);
       gl.clear(gl.DEPTH_BUFFER_BIT);
     }

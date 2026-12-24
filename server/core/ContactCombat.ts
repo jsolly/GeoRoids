@@ -43,14 +43,21 @@ const BUMP_COOLDOWN_FRAMES = 45;
 
 const anchored = rockIsAnchored;
 
+/** Whether `actor`'s hull meets rocks now (`hullRams`). */
+function ramsRocks(actor: GameEntity): boolean {
+  return hullRams({
+    immune: isCombatantImmune(actor),
+    contourLocked: actor.contourLock !== null,
+    contourTransit: Boolean(actor.contourTransit),
+  });
+}
+
 /** What a ram read from a pose leaves for the next frame: damage and a break. */
 interface PendingRam {
   shipId: string;
   asteroidId: string;
   damage: number;
   breaks: boolean;
-  /** The hull's share of a blow its browser missed while riding a rail, which the blow ends. */
-  railBlow?: Velocity;
 }
 
 /**
@@ -181,9 +188,7 @@ export class ContactCombat {
    * How fast the hull left a bounce its browser resolved is judged from the
    * server's own figures for every side of the rock (`fastestBounce`): a rock a
    * few px off is struck somewhere else, and one that carries the hull along
-   * may leave nothing for the server's own contact to resolve. The courses the
-   * rock was on before a crewmate's blow or its break count for that speed too
-   * (`RockPasts`): the browser meets it on them until it hears otherwise.
+   * may leave nothing for the server's own contact to resolve.
    */
   public poseContact(
     actor: GameEntity,
@@ -192,13 +197,7 @@ export class ContactCombat {
     tick: number | undefined,
     commit: boolean
   ): number | undefined {
-    if (
-      !hullRams({
-        immune: isCombatantImmune(actor),
-        contourLocked: actor.contourLock !== null,
-        contourTransit: Boolean(actor.contourTransit),
-      })
-    ) {
+    if (!ramsRocks(actor)) {
       return undefined;
     }
     const radius = hullRadiusForKit(actor.kitId);
@@ -257,19 +256,16 @@ export class ContactCombat {
       this.rammedAt.set(pair, this.inputs.frame());
       // A contact the browser missed left no bounce in the pose: the hull's
       // share, the change this rock made to the velocity the server held
-      // before the pose, reaches it as a kick instead. A blow also ends a rail
-      // ride, and the browser, which felt none, is still on its rail: the
-      // hull then takes its share as the ride is ended, next frame.
-      const blow =
-        fresh && met === 'missed'
-          ? { x: velocity.x - share.x, y: velocity.y - share.y }
-          : undefined;
-      const onRail = actor.contourLock !== null;
-      if (blow && !onRail) {
-        this.inputs.motion.kick(actor.id, this.inputs.serverNow(), blow);
+      // before the pose, reaches it as a kick instead, which ends a rail ride
+      // too (`PlayerMotionReconciliation`).
+      if (fresh && met === 'missed') {
+        this.inputs.motion.kick(actor.id, this.inputs.serverNow(), {
+          x: velocity.x - share.x,
+          y: velocity.y - share.y,
+        });
       }
       if (!anchored(rock)) {
-        this.inputs.rocks.pasts.note(rock, met === 'bounced' ? actor.id : undefined);
+        this.inputs.rocks.pasts.note(rock);
         // The blow landed `rewind` ticks ago: carry the rock to now as if it had.
         drift.angularVelocity = body.spin;
         driftRock(drift, rewind);
@@ -288,14 +284,42 @@ export class ContactCombat {
         asteroidId: rock.id,
         damage: hullImpactDamage(contact.deltaA),
         breaks: rockBreaksOnImpact(rock, contact.deltaB),
-        ...(onRail ? { railBlow: blow ?? { x: 0, y: 0 } } : {}),
       });
     }
-    // A browser meets a rock on the course it knew until it hears of a crewmate's
-    // blow to it, or of its break.
+    return fastest;
+  }
+
+  /**
+   * The fastest the hull can be moving after `pose`: the contacts the server repeats
+   * (`poseContact`), or a bounce off a rock the pose names on a course that rock has left since. A
+   * browser meets a rock where it was heading until it hears otherwise. `behind` is the most steps
+   * the page can be behind, so the furthest back a pose may say it was flown. Changes nothing.
+   */
+  public probePose(
+    actor: GameEntity,
+    pose: PoseKinematics,
+    incoming: Velocity,
+    tick: number | undefined,
+    behind: number
+  ): number | undefined {
+    if (!ramsRocks(actor)) {
+      return undefined;
+    }
+    let fastest = this.poseContact(actor, pose, incoming, tick, false);
+    const now = this.inputs.frame();
+    const flownFor = Math.max(now - Math.ceil(behind), tick ?? now);
     for (const id of pose.bounced ?? []) {
-      for (const past of this.inputs.rocks.pasts.unheardBy(actor.id, id)) {
-        const body = this.rockAt(past, flownFor - past.frame);
+      const courses = [...this.inputs.rocks.pasts.unheardAt(flownFor, id)];
+      const rock = this.inputs.rocks.getAsteroid(id);
+      if (rock && rockTakesRam(actor, rock)) {
+        // Its row tells the course it is on now.
+        courses.push({ ...rock, rock, frame: now });
+      }
+      for (const course of courses) {
+        if (!rockThereAt(course.rock, flownFor)) {
+          continue;
+        }
+        const body = this.rockAt(course, flownFor - course.frame);
         const left = this.bounceSpeed(actor, pose.position, incoming, body);
         if (left !== undefined) {
           fastest = Math.max(fastest ?? 0, left);
@@ -319,8 +343,7 @@ export class ContactCombat {
     drift.velocity.y = velocity.y;
     drift.angularVelocity = past.angularVelocity;
     drift.fragment = rock.fragment;
-    const reach = SHIP_CONTACT.MAX_REWIND_TICKS;
-    driftRock(drift, Math.max(-reach, Math.min(reach, ticks)));
+    driftRock(drift, ticks);
     const body = asteroidBodyInto(this.poseRock, rock, anchored(rock));
     body.position = drift.position;
     body.velocity = drift.velocity;
@@ -368,7 +391,7 @@ export class ContactCombat {
     );
   }
 
-  /** Damage, breaks and rail releases the poses since the last frame rammed into. */
+  /** Damage and breaks the poses since the last frame rammed into. */
   private settlePoseRams(
     results: CombatBroadcast[],
     breaks: AppliedAsteroidHit[],
@@ -379,11 +402,7 @@ export class ContactCombat {
     }
     const pending = this.pendingRams;
     this.pendingRams = [];
-    const now = this.inputs.serverNow();
     for (const ram of pending) {
-      if (ram.railBlow) {
-        this.inputs.motion.releaseContourLock(ram.shipId, now, ram.railBlow);
-      }
       if (ram.damage > 0) {
         const result = this.directedHit(ram.shipId, 'asteroid', ram.damage);
         if (result) {

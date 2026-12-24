@@ -22,7 +22,7 @@ import type {
   Position,
   Velocity,
 } from '../../../shared-types';
-import { PALETTE, VISUAL } from '../../constants';
+import { PALETTE } from '../../constants';
 import { rockBreakHoldMs } from '../../constants/rock-break';
 import { cameraMotionAllowed } from '../../constants/user-preferences';
 import type { Laser } from '../../entities/laser/Laser';
@@ -296,7 +296,6 @@ export class SceneBuilder {
   /** The crew in drawing priority, rebuilt each frame. */
   private readonly hullOrder: Player[] = [];
   /** Shots whose impact burst already spawned: each hit bursts once, on the frame it lands. */
-  private readonly burstShots = new WeakSet<object>();
   private readonly pendingBreaks: {
     x: number;
     y: number;
@@ -374,8 +373,7 @@ export class SceneBuilder {
     nowMs: number
   ): void {
     this.queuedBreaks += 1;
-    // The deep color of the mineral's own light: its pale identity would wash the ground white.
-    const color = furnace ? SWALLOW : mineralLook(roid.material).veinColor;
+    const color = furnace ? SWALLOW : mineralLook(roid.material).identity;
     const holdSeconds = furnace ? 0 : rockBreakHoldMs(0) / 1000;
     this.strikes.add('break', roid.position, roid.r, 1, color, holdSeconds);
     if (furnace) {
@@ -1096,24 +1094,13 @@ export class SceneBuilder {
       const own = crewCallsigns.rgbOf(player.id) ?? CREW_LOOK.teammate.identity;
       for (const laser of player.ship.lasers) {
         const { x, y } = laser.position;
-        if (!frame.isVisible(x, y, BOLT_LENGTH + 20) || this.rockEffects.hides(laser)) {
+        if (!frame.isVisible(x, y, BOLT_LENGTH + 20) || laser.landing !== null) {
           continue;
         }
         const rgb = laserDamagesShips(laser.bounceCount) ? DANGER : own;
         look.color[0] = rgb[0];
         look.color[1] = rgb[1];
         look.color[2] = rgb[2];
-        if (laser.explodeTime > 0) {
-          const t = 1 - laser.explodeTime / Math.ceil(LASER.EXPLODE_DURATION * GAME.FPS);
-          if (!this.burstShots.has(laser)) {
-            this.burstShots.add(laser);
-            this.impact(frame, x, y, rgb);
-          }
-          look.alpha = 1 - t;
-          pushLine(frame, 'air', x, y, x, y, look);
-          look.alpha = 1;
-          continue;
-        }
         const speed = Math.hypot(laser.velocity.x, laser.velocity.y) || 1;
         pushBolt(
           frame,
@@ -1274,41 +1261,6 @@ export class SceneBuilder {
       ship.r * 0.6,
       SPARK,
       1,
-      0
-    );
-  }
-
-  private impact(frame: SceneFrame, x: number, y: number, color: Readonly<Rgb>): void {
-    for (let i = 0; i < 6; i++) {
-      const angle = this.random() * Math.PI * 2;
-      const speed = 50 + this.random() * 90;
-      this.particle(
-        frame,
-        PARTICLE_KIND.spark,
-        x,
-        y,
-        Math.cos(angle) * speed,
-        Math.sin(angle) * speed,
-        0.22,
-        1.6,
-        0.4,
-        color,
-        1,
-        4
-      );
-    }
-    this.particle(
-      frame,
-      PARTICLE_KIND.ring,
-      x,
-      y,
-      0,
-      0,
-      0.25,
-      3,
-      VISUAL.LASER_EXPLODE_RADIUS * 1.6,
-      color,
-      0.9,
       0
     );
   }

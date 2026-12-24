@@ -11,6 +11,7 @@ import { EO_OUTLINES, type EoOutlineId } from '../../entities/satellite/eoOutlin
 import {
   addDome,
   addPillow,
+  addSlab,
   createMeshBuilder,
   MESH_FLOATS_PER_VERTEX,
   MESH_MATERIAL,
@@ -250,51 +251,83 @@ function hearthMesh(builder: MeshBuilder): Point2[] {
   return regular(24, 1);
 }
 
-/** Town Square's octagonal deck: eight lit plates around an open well where the hearth sits. */
+/** The courses of Town Square's paving, from the rim in: stones to a side, and where they lie. */
+const DECK_COURSES = [
+  { stones: 2, near: 0.79, far: 0.985 },
+  { stones: 1, near: 0.61, far: 0.78 },
+] as const;
+
+/**
+ * Town Square's octagonal deck: two courses of worn stone round an open well where the hearth sits.
+ * Each stone is a thin, worn edge round a darker face of its own tone, with a dark joint to its
+ * neighbours; the lip of the well glows from the fire inside it.
+ */
 function townDeckMesh(builder: MeshBuilder): Point2[] {
   const outer = regular(8, 1);
-  const inner = regular(8, 0.5);
+  const joint = 0.006;
+  /** The part of side `i` between two shares of its length and two reaches from the middle, `gap` in. */
+  const stone = (i: number, near: number, far: number, t0: number, t1: number, gap: number) => {
+    const a = outer[i] as Point2;
+    const b = outer[(i + 1) % 8] as Point2;
+    const at = (reach: number, t: number, way: number): Point2 => {
+      const s = t + (way * gap) / (reach * Math.hypot(b[0] - a[0], b[1] - a[1]));
+      return [(a[0] + (b[0] - a[0]) * s) * reach, (a[1] + (b[1] - a[1]) * s) * reach];
+    };
+    return [
+      at(far - gap, t0, 1),
+      at(far - gap, t1, -1),
+      at(near + gap, t1, -1),
+      at(near + gap, t0, 1),
+    ];
+  };
+  const climb = (p: Point2) => 0.06 + (1 - Math.hypot(p[0], p[1])) * 0.16;
   for (let i = 0; i < 8; i++) {
-    const j = (i + 1) % 8;
-    addPillow(
-      builder,
-      [outer[i] as Point2, outer[j] as Point2, inner[j] as Point2, inner[i] as Point2],
-      {
-        relief: 0.035,
-        rise: 0.12,
-        material: i % 2 === 0 ? MESH_MATERIAL.body : MESH_MATERIAL.panel,
+    addSlab(builder, stone(i, 0.49, 1, 0, 1, 0), 0.012, 0, () => 0.03, MESH_MATERIAL.seam);
+    for (const { stones, near, far } of DECK_COURSES) {
+      for (let k = 0; k < stones; k++) {
+        const t0 = k / stones;
+        const t1 = (k + 1) / stones;
+        const tone = ((i * 5 + k * 3 + stones) % 7) / 7;
+        const edge = stone(i, near, far, t0, t1, joint);
+        addSlab(builder, edge, 0.008, 0.02, climb, MESH_MATERIAL.metal, 0, tone);
+        const face = stone(i, near, far, t0, t1, joint + 0.009);
+        const top = (p: Point2) => climb(p) + 0.004;
+        addSlab(builder, face, 0.012, 0.05, top, MESH_MATERIAL.panel, 0, tone);
       }
+    }
+    addSlab(builder, stone(i, 0.51, 0.6, 0, 1, joint), 0.012, 0.02, climb, MESH_MATERIAL.panel, 0);
+    addSlab(
+      builder,
+      stone(i, 0.5, 0.545, 0, 1, 0),
+      0.014,
+      0.05,
+      () => 0.15,
+      MESH_MATERIAL.ember,
+      0
     );
   }
   return outer;
 }
 
-/** One docking-arm module, 2.5 widths long, with a lamp at its outer end. */
+/** One docking-arm module, 2.5 widths long: three worn paving stones, with a lamp at its outer end. */
 function dockArmMesh(builder: MeshBuilder): Point2[] {
-  const body: Point2[] = [
-    [-1.25, -0.5],
-    [1.25, -0.5],
-    [1.25, 0.5],
-    [-1.25, 0.5],
+  const box = (x0: number, x1: number, half: number): Point2[] => [
+    [x0, -half],
+    [x1, -half],
+    [x1, half],
+    [x0, half],
   ];
-  addPillow(builder, body, { relief: 0.18, rise: 0.3, material: MESH_MATERIAL.body });
-  addMountedPart(
-    builder,
-    body,
-    [
-      [-0.9, -0.22],
-      [0.7, -0.22],
-      [0.7, 0.22],
-      [-0.9, 0.22],
-    ],
-    MESH_MATERIAL.panel
-  );
-  const lampBase = pillowHeightAt(body, [1.05, 0], {
-    relief: 0.18,
-    rise: 0.3,
-    material: MESH_MATERIAL.body,
-  });
-  addDome(builder, 1.05, 0, 0.12, 0.3, lampBase, 0.05, MESH_MATERIAL.emissive, 6);
+  const body = box(-1.25, 1.25, 0.5);
+  addSlab(builder, body, 0.03, 0, () => 0.1, MESH_MATERIAL.seam);
+  for (const [i, from] of [-1.23, -0.52, 0.19].entries()) {
+    const to = from + 0.68;
+    const top = 0.17 - 0.012 * (i % 2);
+    addSlab(builder, box(from, to, 0.46), 0.03, 0.08, () => top, MESH_MATERIAL.metal, 0);
+    const face = box(from + 0.035, to - 0.035, 0.425);
+    addSlab(builder, face, 0.03, 0.12, () => top + 0.012, MESH_MATERIAL.panel, 0, (i * 0.37) % 1);
+  }
+  addSlab(builder, box(0.92, 1.2, 0.46), 0.04, 0.08, () => 0.2, MESH_MATERIAL.metal, 0);
+  addSlab(builder, box(1.0, 1.12, 0.32), 0.03, 0.2, () => 0.24, MESH_MATERIAL.ember, 0);
   return body;
 }
 

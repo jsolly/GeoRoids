@@ -582,6 +582,19 @@ play uses it.
   each corner and bounced light keeps the underside readable. Lamps sit in a
   recess with a white-hot core, and spill their color on the metal round them.
   Inventory items and the bay come from the TypeScript modeller (`solid.ts`).
+- **Hangar livery.** Teal covers most of a hull's top as one calm plane. Cream takes one or
+  two big blocks: the Scout's flanks and outer wings, the Hauler's noses and sponsons. Amber
+  marks only the tips. Machinery, intakes and seams stay dark; small patches of a second color
+  never break up a painted panel.
+- **Close-up wear.** Near the camera a calm plane shows it is several panels: each has a tone and a
+  gloss of its own within an eighth of the plane's value, thin seams with grime in them, a door or a
+  row of slots here and there. Paint chips through primer to bare metal where something rubs it:
+  leading edges, hatch rims, wing roots, the nose. Soot licks forward from the bells, and small
+  service text names what a crew handles. All of it is shaded, not modelled, and melts into the
+  plane as a pixel covers more of it, so at play size a hull is still its three or four planes.
+- **Open recesses.** Each hull leaves two or three plates off: behind the cockpit or bridge, at the
+  wing root or nose, and by the engine mount. A worn frame rims the opening; inside, a lamp shows
+  ribs, pipes, bottles and boxes. They sit inside a plane and never cut the silhouette.
 - **Exploded view.** Modules leave along their mount axes in 3D. A swap flies the
   old module off its mount first; the new one then flies in, hangs a moment and
   is pulled home with a clunk, a flash at the joint, sparks and a small kick, all

@@ -9,7 +9,7 @@
     type HangarSubject,
   } from '../../rendering/hangar/hangarController';
   import { paintItemThumbnail, paintModuleThumbnail } from '../../rendering/hangar/hangarThumbnail';
-  import { loadHeroMeshes } from '../../rendering/hangar/hero/heroMeshes';
+  import { loadHeroMeshes } from '../../rendering/hangar/hero/loadHeroMeshes';
   import { hexToRgb } from '../../rendering/scene/shading';
   import {
     HANGAR_TABS,
@@ -351,6 +351,13 @@
     pointedId = null;
   }
 
+  /** Fitting a module takes it in hand first, so the stage shows what was fitted and not what was last tried. */
+  function fit(module: HangarModuleView) {
+    triedId = module.id;
+    pointedId = null;
+    onfit(module.id);
+  }
+
   function openFocus(event: Event) {
     event.preventDefault();
     const active = document.activeElement;
@@ -542,6 +549,7 @@
                         module.equipped && 'is-equipped',
                         ghost?.id === module.id && 'is-tried',
                         module.compare.length > 2 && 'is-long',
+                        module.compare.length > 3 && 'is-full',
                       ]}
                       data-hangar-card={module.id}
                       onpointerenter={(event) => pointAt(event, module)}
@@ -586,7 +594,7 @@
                         aria-pressed={module.equipped}
                         data-hangar-module={module.id}
                         disabled={view.pending || (!module.equipped && !view.canRefit)}
-                        onclick={() => onfit(module.id)}
+                        onclick={() => fit(module)}
                       >
                         {module.equipped ? 'Fitted' : view.canRefit ? 'Fit' : 'Dock to fit'}
                       </button>
@@ -1192,10 +1200,13 @@
     min-height: 8rem;
     background: radial-gradient(70% 70% at 50% 55%, rgb(36 70 90 / 55%), transparent 75%);
   }
-  /* Four figures sit in two columns under the name, so three cards still fit the column. */
+  /* Three or four figures sit in two columns under the name, so three cards still fit the column. */
   .is-long .module-stats :global(.stat-bars) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0.4rem 0.8rem;
+  }
+  .is-long .module-stats :global(.stat:last-child:nth-child(odd)) {
+    grid-column: 1 / -1;
   }
   .is-long .module-stats :global(:is(.unit, .was, .was + span, dt small)) {
     display: none;
@@ -1366,7 +1377,7 @@
        * The name of what stands on the stage has a strip of its own over it. The panels take what
        * they need, to half the screen; the ship has every pixel left.
        */
-      grid-template-rows: auto auto minmax(38dvh, 1fr) fit-content(50dvh);
+      grid-template-rows: auto auto minmax(36dvh, 1fr) fit-content(50dvh);
       grid-template-areas: none;
       gap: 0.5rem;
       overflow: hidden;
@@ -1537,6 +1548,10 @@
       grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 0.5rem 1rem;
     }
+    /* An odd count gives the hull the first row, so no row is left half empty. */
+    .systems :global(.stat:first-child:nth-last-child(odd)) {
+      grid-column: 1 / -1;
+    }
     .panel:not(.modules) :global(.stat) {
       grid-template-columns: minmax(0, 1fr) auto;
       align-items: baseline;
@@ -1571,25 +1586,30 @@
       gap: 0.35rem;
       padding: 0.4rem 0.45rem 0.5rem;
     }
-    .module-render,
-    .is-long .module-render {
+    .module-render {
       width: 100%;
       height: 5rem;
       min-height: 0;
     }
+    .is-long .module-render {
+      height: 2.8rem;
+    }
     /* Four figures stack in a third of a phone, so the picture and the bars give them the height. */
-    .is-long .module-stats :global(.track) {
+    .is-full .module-stats :global(.track) {
       display: none;
     }
-    .is-long .module-render {
-      height: 2.6rem;
+    .is-full .module-render {
+      height: 2.2rem;
     }
     .module-card.is-long {
       gap: 0.2rem;
     }
     .is-long .module-stats :global(.stat-bars) {
       grid-template-columns: minmax(0, 1fr);
-      gap: 0.3rem;
+      gap: 0.2rem;
+    }
+    .is-long .module-stats :global(dt) {
+      line-height: 1.15;
     }
     /* Two lines for every name, so the stats under them line up from card to card. */
     .module-name {
@@ -1666,11 +1686,11 @@
       padding: 0.4rem 0.5rem 0.5rem;
     }
     .refit {
-      grid-template-columns: minmax(0, 1fr) 4rem;
+      grid-template-columns: minmax(0, 1fr) 4.8rem;
       gap: 0.3rem;
     }
     .refit-head .action {
-      width: 4rem;
+      width: 4.8rem;
       font-size: 0.72rem;
     }
     .slot {

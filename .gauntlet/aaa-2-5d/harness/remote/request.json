@@ -2,32 +2,26 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-wide-smash",
-      "case": "wide-smash",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 110
+      "id": "command-wide-hangar",
+      "case": "wide-hangar",
+      "runner": "macos-15",
+      "minutes": 40
     },
     {
-      "id": "command-phone-smash",
-      "case": "phone-smash",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 110
+      "id": "command-phone-hangar",
+      "case": "phone-hangar",
+      "runner": "macos-15",
+      "minutes": 40
     },
     {
-      "id": "command-wide-fly-cruise",
-      "case": "wide-fly-cruise",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 110
-    },
-    {
-      "id": "command-phone-take-damage",
-      "case": "phone-take-damage",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 110
+      "id": "command-phone-hangar-inventory",
+      "case": "phone-hangar-inventory",
+      "runner": "macos-15",
+      "minutes": 40
     }
   ],
   "collect": "sout",
-  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 6 --crf 24",
-  "askedAt": 1798136481736,
-  "target": "979dc7ee612c3950afce63e14a60ef307142bd13"
+  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4",
+  "askedAt": 1798136553023,
+  "target": "0f99a04b1c3fd3452fe3d4d89ab6d11726498e7a"
 }

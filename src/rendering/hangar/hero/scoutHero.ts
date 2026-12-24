@@ -57,6 +57,12 @@ function shoulderAt(x: number, up: number): { at: Vec3; out: Vec3 } {
   return { at: [x, y0 + (y1 - y0) * up, z0 + (z1 - z0) * up], out: [0, z1 - z0, y0 - y1] };
 }
 
+/** The marks on the pale lower flank: where they start, how high they stand, their size and paint. */
+const LOWER_MARKS: readonly (readonly [string, number, number, number, HeroMaterial])[] = [
+  ['LIFT HERE', 0.272, 0.082, 0.0075, slate],
+  ['GROUND POINT', 0.5, 0.075, 0.006, slate],
+];
+
 /** Paint shop marks: what a ground crew reads, from the hull number down to the smallest line. */
 function lettering(s: Solid): void {
   const line = (
@@ -79,9 +85,16 @@ function lettering(s: Solid): void {
       material
     );
   };
-  line('GR-07', -0.262, 0.36, 0.036);
+  line('GR-07', -0.252, 0.36, 0.042, stencil);
   line('SURVEY CORPS', 0.03, 0.3, 0.0085, stencil);
-  line('RESCUE', 0.05, 0.72, 0.0085, amber);
+  line('RESCUE', 0.224, 0.8, 0.0085, amber);
+  line('BAY 2', 0.045, 0.58, 0.0075, stencil);
+  line('CLOSE BEFORE FLIGHT', -0.022, 0.585, 0.0048, stencil);
+  line('FUEL', -0.336, 0.62, 0.0075, stencil);
+  line('NO STEP', 0.352, 0.5, 0.0075, stencil);
+  for (const [text, x, z, height, material] of LOWER_MARKS) {
+    stencilText(s, text, [x, hullAt(x).half + 0.0012, z], [-1, 0, 0], [0, 1, 0], height, material);
+  }
 }
 
 export function scoutCore(s: Solid): void {
@@ -94,7 +107,18 @@ export function scoutWing(s: Solid, id: ShipModuleId): void {
   s.cast(`scout-${id}`);
   if (id === 'frame-standard') {
     stencilText(s, '07', [-0.168, 0.315, 0.0752], [-0.61, 0.79, 0], [0, 0.022, 1], 0.044, stencil);
+    stencilText(
+      s,
+      'NO STEP',
+      [-0.36, 0.585, 0.0697],
+      [-0.61, 0.79, 0],
+      [0, 0.022, 1],
+      0.009,
+      slate
+    );
+    stencilText(s, 'BAY 3', [-0.135, 0.247, 0.0758], [-1, 0, 0], [0, 0.022, 1], 0.0075, stencil);
+    stencilText(s, 'LIFT HERE', [-0.33, 0.47, 0.0722], [-1, 0, 0], [0, 0.022, 1], 0.0085, slate);
   } else if (id === 'frame-bastion') {
-    stencilText(s, '07', [-0.13, 0.285, 0.1326], [-0.3, 0.95, 0], [0, 0, 1], 0.045, slate);
+    stencilText(s, '07', [-0.13, 0.285, 0.1326], [-0.3, 0.95, 0], [0, 0, 1], 0.045, stencil);
   }
 }

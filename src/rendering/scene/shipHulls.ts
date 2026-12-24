@@ -10,7 +10,7 @@
 
 import { kitSlots, STOCK_LOADOUT } from '../../../shared/loadout';
 import { HAULER_UTILITY_IDS } from '../../../shared/shipUtilities';
-import type { ShipBake, ShipFit } from './shipPictures';
+import type { ShipBake, ShipFit } from './shipBake';
 
 export interface ShipHull {
   readonly fit: ShipFit;

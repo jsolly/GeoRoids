@@ -84,11 +84,10 @@ import { extractIsoContours } from '../src/physics/terrain/contours';
 import { drawCargoHoldArtwork } from '../src/rendering/cargoHoldRenderer';
 import { drawCargoOffloadArtwork } from '../src/rendering/cargoOffloadRenderer';
 import type { DrawingContext } from '../src/rendering/drawingContext';
-import { loadHeroMeshes } from '../src/rendering/hangar/hero/heroMeshes';
+import { loadHeroMeshes } from '../src/rendering/hangar/hero/loadHeroMeshes';
 import { asteroidMapInk, drawResourceMapMark } from '../src/rendering/hud/resourceMapMark';
 import { CanvasSceneRenderer } from '../src/rendering/scene/canvasSceneRenderer';
 import type { SceneCanvasContext } from '../src/rendering/scene/canvasStyle';
-import { localFloorColor } from '../src/rendering/scene/floorLook';
 import { emitHearth } from '../src/rendering/scene/furnaceScene';
 import { eoMeshId, type MeshId, meshAtlas } from '../src/rendering/scene/meshes';
 import { emitMineralRock } from '../src/rendering/scene/rockScene';
@@ -242,21 +241,18 @@ function renderHull(
     scale: radius / (reach[(reach.length - 1) / 2] as number),
     angle: -angle,
     bank: 0,
-    sway: 0,
     reach: radius,
     spread: 0,
     identity: hexToRgb(color),
     engine: 0,
-    heat: 0,
     muzzle: 0,
     flash: 0,
-    struck: 0,
     damage: 0,
-    wound: 0,
     cargo: 0,
     cargoLamp: 0,
     glow: 1,
     mark: -1,
+    alpha: 1,
   };
   pushHull(world, row);
   return row;
@@ -1305,8 +1301,7 @@ function makeTerrainDemo(): Demo {
         wakeX,
         wakeY,
         getShipKit('scout').size / 2,
-        CREW_LOOK.local.identity,
-        localFloorColor(CREW_LOOK.local.identity)
+        CREW_LOOK.local.identity
       );
       terrainWakes.emit(world, false, screen.x - wakeX, screen.y - wakeY);
       drawTag(

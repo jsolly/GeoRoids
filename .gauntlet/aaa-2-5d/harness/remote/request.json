@@ -2,14 +2,26 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-wide-tow-fire-crew",
-      "case": "wide-tow-fire-crew",
+      "id": "command-wide-title-screen",
+      "case": "wide-title-screen",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
+    },
+    {
+      "id": "command-phone-title-screen",
+      "case": "phone-title-screen",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
+    },
+    {
+      "id": "command-wide-title-launch-hauler",
+      "case": "wide-title-launch-hauler",
       "runner": "ubuntu-24.04-arm",
       "minutes": 40
     }
   ],
   "collect": "sout",
-  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4",
-  "askedAt": 1798107631502,
-  "target": "1b2cdfcedb3cff159c85d5758c7ac030c1d3a120"
+  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4 ",
+  "askedAt": 1798107628652,
+  "target": "b186962cfa8bb7968b87cb0a91c70c3fd942e352"
 }

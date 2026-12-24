@@ -125,7 +125,7 @@ function scan(
 
 /** The unit way in from a facet triangle's hard edge: how the distance to it grows; zero for a smooth one. */
 function inwardOf(v: Float32Array, o: number, out: [number, number, number]): void {
-  const [ea, eb, ec] = [at(v, o + 7), at(v, o + 15), at(v, o + 23)];
+  const [ea, eb, ec] = [at(v, o + 7), at(v, o + HERO_FLOATS + 7), at(v, o + HERO_FLOATS * 2 + 7)];
   out.fill(0);
   if (Math.abs(eb - ea) + Math.abs(ec - ea) < 1e-6) {
     return;
@@ -134,8 +134,8 @@ function inwardOf(v: Float32Array, o: number, out: [number, number, number]): vo
   const c: number[] = [];
   let [bb, bc, cc] = [0, 0, 0];
   for (let k = 0; k < 3; k++) {
-    const x = at(v, o + 8 + k) - at(v, o + k);
-    const y = at(v, o + 16 + k) - at(v, o + k);
+    const x = at(v, o + HERO_FLOATS + k) - at(v, o + k);
+    const y = at(v, o + HERO_FLOATS * 2 + k) - at(v, o + k);
     b.push(x);
     c.push(y);
     bb += x * x;
@@ -161,9 +161,9 @@ function inwardOf(v: Float32Array, o: number, out: [number, number, number]): vo
 function curveOf(v: Float32Array, o: number): number {
   let most = 0;
   for (const [a, b] of [
-    [o, o + 8],
-    [o + 8, o + 16],
-    [o + 16, o],
+    [o, o + HERO_FLOATS],
+    [o + HERO_FLOATS, o + HERO_FLOATS * 2],
+    [o + HERO_FLOATS * 2, o],
   ] as const) {
     const run = Math.hypot(
       at(v, b) - at(v, a),
@@ -339,6 +339,8 @@ export class HeroRaster {
       curve: 0,
       key: 1,
       open: 1,
+      baked: 1,
+      spill: 0,
       identity: scene.identity,
       glow: 0,
       highlight: 0,
@@ -361,12 +363,15 @@ export class HeroRaster {
       const wb = this.weights[cell * 2] as number;
       const wc = this.weights[cell * 2 + 1] as number;
       const wa = 1 - wb - wc;
-      const mix = (k: number) => at(v, o + k) * wa + at(v, o + 8 + k) * wb + at(v, o + 16 + k) * wc;
+      const mix = (k: number) =>
+        at(v, o + k) * wa + at(v, o + HERO_FLOATS + k) * wb + at(v, o + HERO_FLOATS * 2 + k) * wc;
       const { p, n } = surface;
       p[0] = mix(0);
       p[1] = mix(1);
       p[2] = mix(2);
       surface.edge = mix(7);
+      surface.baked = mix(8);
+      surface.spill = mix(9);
       const code = mix(6);
       surface.material = Math.floor(code + 0.001) as HeroMaterial;
       surface.tone = code - surface.material;
@@ -455,7 +460,7 @@ export class HeroRaster {
         );
       }
       surface.open = open;
-      surface.glow = scene.glow * (1 + 0.4 * pose.highlight);
+      surface.glow = scene.glow * (1 + 0.4 * Math.min(1, pose.highlight));
       surface.highlight = pose.highlight;
       surface.flash =
         pose.flash > 0

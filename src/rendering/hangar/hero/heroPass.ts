@@ -63,6 +63,7 @@ invariant gl_Position;
 layout(location = 0) in vec3 a_position;
 layout(location = 1) in vec3 a_normal;
 layout(location = 2) in vec2 a_info; // material and tone, distance to the nearest hard edge
+layout(location = 3) in vec2 a_bake; // open sky over the point, light its own lamps spill there
 uniform mat4 u_viewProjection;
 uniform mat4 u_model;
 uniform vec2 u_shake;
@@ -70,6 +71,7 @@ uniform float u_reflect;
 centroid out vec3 v_normal;
 centroid out float v_tone;
 centroid out float v_edge;
+centroid out vec2 v_bake;
 centroid out vec3 v_position;
 centroid out vec3 v_world;
 void main() {
@@ -82,6 +84,7 @@ void main() {
   v_normal = a_normal;
   v_tone = a_info.x;
   v_edge = a_info.y;
+  v_bake = a_bake;
   v_position = a_position;
   v_world = world.xyz;
 }`;
@@ -122,6 +125,7 @@ uniform float u_shadowed;
 centroid in vec3 v_normal;
 centroid in float v_tone;
 centroid in float v_edge;
+centroid in vec2 v_bake;
 centroid in vec3 v_position;
 centroid in vec3 v_world;
 out vec4 outColor;
@@ -207,8 +211,8 @@ void main() {
   vec3 lit = shadeHero(material, v_tone - float(material), v_edge, v_position, n,
       inward, turn, u_toShade, world, normalize(transpose(mat3(u_model)) * view), view, u_perPixel / gl_FragCoord.w, curve,
       u_shadowed > 0.5 ? keyLight(v_position, n) : 1.0, open, u_identity,
-      u_glow * (1.0 + 0.4 * u_highlight), u_highlight, flash, u_deck, u_mood, u_under, u_warm, u_contact,
-      u_lampAt, u_lampColor);
+      u_glow * (1.0 + 0.4 * min(u_highlight, 1.0)), u_highlight, flash, u_deck, u_mood, u_under, u_warm, u_contact,
+      u_lampAt, u_lampColor, v_bake);
   vec3 color = vec3(tonemapShoulder(lit.r), tonemapShoulder(lit.g), tonemapShoulder(lit.b));
   if (u_fog > 0.5) {
     color = bayFog(color, v_world.xy);
@@ -381,6 +385,7 @@ export class HeroPass {
       [0, 3, 0],
       [1, 3, 3],
       [2, 2, 6],
+      [3, 2, 8],
     ] as const) {
       gl.enableVertexAttribArray(location);
       gl.vertexAttribPointer(location, size, gl.FLOAT, false, HERO_FLOATS * 4, offset * 4);

@@ -357,6 +357,17 @@
       opacity: 0;
     }
   }
+  /* A small phone on its side: half its width holds both cards. */
+  @media (max-height: 520px) and (min-width: 561px) and (max-width: 760px) {
+    .portrait {
+      flex-basis: 46px;
+      height: 38px;
+    }
+    .ship-name {
+      font-size: 0.98rem;
+      letter-spacing: 0;
+    }
+  }
   @media (prefers-reduced-motion: reduce) {
     .ship-card,
     .ship-card::after,

@@ -1165,7 +1165,9 @@
         'stage bay'
         'stage dock';
       column-gap: 16px;
-      padding-top: max(10px, env(safe-area-inset-top));
+      --side: clamp(14px, 3.8vw, 32px);
+      padding: max(10px, env(safe-area-inset-top)) max(var(--side), env(safe-area-inset-right)) 0
+        max(var(--side), env(safe-area-inset-left));
       background: linear-gradient(
         270deg,
         rgb(3 7 18 / 88%) 0,
@@ -1193,14 +1195,16 @@
     }
     /* Clear of the Hangar key in the other corner. */
     .cues {
-      justify-content: flex-end;
+      right: 8px;
+      bottom: 26px;
+      left: auto;
     }
     .bay :global(.hangar-key) {
       position: fixed;
       top: auto;
       right: auto;
       bottom: max(10px, env(safe-area-inset-bottom));
-      left: max(32px, env(safe-area-inset-left));
+      left: max(var(--side), env(safe-area-inset-left));
       width: auto;
       height: 44px;
     }
@@ -1220,6 +1224,14 @@
     .crew {
       padding-top: 0;
     }
+    .pilot {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 4px;
+    }
+    .crew :global(button) {
+      width: auto;
+      height: 44px;
+    }
     .enter {
       grid-row: 2;
       grid-column: 1 / -1;
@@ -1228,8 +1240,20 @@
     }
   }
 
+  /* The smallest phones on their side: the Hangar key fills the shot's foot. */
+  @media (max-height: 520px) and (min-width: 561px) and (max-width: 760px) {
+    .cues {
+      display: none;
+    }
+  }
+  @media (max-height: 350px) and (min-width: 561px) {
+    .bay :global(.ship-spec) {
+      display: none;
+    }
+  }
+
   /* A small phone upright: the shot is short, so it goes to the ships alone. */
-  @media (max-width: 760px) and (max-height: 700px) {
+  @media (max-width: 760px) and (max-height: 700px) and (max-aspect-ratio: 1 / 1) {
     .turn-cue {
       display: none;
     }

@@ -210,7 +210,7 @@ void main() {
       open += seated * openness(u_whole, u_wholeGrid, v_position, n);
     }
     if (seated < 1.0) {
-      open += (1.0 - seated) * openness(u_alone, u_aloneGrid, v_position, n);
+      open += (1.0 - seated) * (u_aloneGrid.w > 0.0 ? openness(u_alone, u_aloneGrid, v_position, n) : 1.0);
     }
   }
   if (u_groundGrid.w > 0.0 && turned.z > 0.5) {

@@ -12,8 +12,7 @@
  * `SEAM_REACH` of its middle. A line that misses a convex block near a cell
  * leaves it through an outline edge in the same reach, so a block's listed
  * faces also tell every pixel past its outline that it is outside. Only a block
- * none of whose bare surface comes that near is left out whole. A bite is an
- * open pit, not a closed block: a cell near any wall of one lists them all.
+ * none of whose bare surface comes that near is left out whole.
  */
 
 import {
@@ -67,19 +66,27 @@ const WHOLE_ROWS = 24;
 
 type Listed = Face & { row: number };
 
-/** A bit of bare surface: the way it faces and its corners, x, y, z in turn. */
-interface Bare {
+/** One flat polygon of a body: its row, the way it faces, and its corners `from`..`to` in the body's points. */
+interface Side {
+  readonly row: number;
   readonly n: Readonly<Vec3>;
-  readonly points: readonly number[];
+  readonly from: number;
+  readonly to: number;
 }
 
 /** One block or bite as polygons in body axes. */
 interface Part {
   readonly header: number;
   readonly bite: boolean;
-  readonly faces: readonly (Listed & { points: readonly number[] })[];
+  readonly faces: readonly Side[];
   /** What of a block lies in no other block and in no bite, and the walls bites leave in it. */
-  readonly bare: readonly Bare[];
+  readonly bare: readonly Side[];
+}
+
+/** A body's parts, and every corner of theirs, x, y, z in turn, so one pass turns them all. */
+interface Polygons {
+  readonly points: Float64Array;
+  readonly parts: readonly Part[];
 }
 
 const EPS = 1e-4;
@@ -139,7 +146,7 @@ function clearOf(pieces: readonly (readonly number[])[], block: readonly Face[])
   });
 }
 
-function partsOf({ rows, count }: RockBody): Part[] {
+function polygonsOf({ rows, count }: RockBody): Polygons {
   const groups: { header: number; bite: boolean; faces: Listed[] }[] = [];
   for (let row = 0; row < count; row++) {
     const o = row * PLANE_FLOATS;
@@ -160,11 +167,19 @@ function partsOf({ rows, count }: RockBody): Part[] {
     });
   }
   const bites = groups.filter(({ bite }) => bite);
-  return groups.map(({ header, bite, faces }) => {
+  const all: number[] = [];
+  const side = (row: number, n: Readonly<Vec3>, points: readonly number[]): Side => {
+    const from = all.length / 3;
+    for (const value of points) {
+      all.push(value);
+    }
+    return { row, n, from, to: all.length / 3 };
+  };
+  const parts = groups.map(({ header, bite, faces }): Part => {
     const sides = sidesOf(faces);
-    const bare: Bare[] = [];
+    const bare: Side[] = [];
     if (!bite) {
-      for (const { n, points } of sides) {
+      for (const { row, n, points } of sides) {
         let pieces: (readonly number[])[] = [points];
         for (const other of groups) {
           if (other.header !== header) {
@@ -172,33 +187,35 @@ function partsOf({ rows, count }: RockBody): Part[] {
           }
         }
         for (const piece of pieces) {
-          bare.push({ n, points: piece });
+          bare.push(side(row, n, piece));
         }
       }
       for (const gone of bites) {
-        for (const { n, points } of sidesOf(gone.faces)) {
+        for (const { row, n, points } of sidesOf(gone.faces)) {
           const wall = within(points, faces);
           if (wall) {
-            bare.push({ n: [-n[0], -n[1], -n[2]], points: wall });
+            bare.push(side(row, [-n[0], -n[1], -n[2]], wall));
           }
         }
       }
     }
-    return { header, bite, faces: sides, bare };
+    return { header, bite, faces: sides.map(({ row, n, points }) => side(row, n, points)), bare };
   });
+  return { points: Float64Array.from(all), parts };
 }
 
-const parts = new WeakMap<RockBody, readonly Part[]>();
+const polygons = new WeakMap<RockBody, Polygons>();
 
 const spans = new Float64Array(CELLS);
 const needed = new Uint8Array(CELLS);
-const near = new Uint8Array(CELLS);
 const lengths = new Uint16Array(CELLS);
 const lists = new Uint8Array(CELLS * LIST_ENTRIES);
 const opened = new Uint8Array(CELLS);
 const depths = new Float64Array(CELLS);
 const bitten = new Uint8Array(CELLS);
-let corners = new Float64Array(96);
+/** The corners of the body being listed, as the view sees them. */
+let seenX = new Float64Array(1024);
+let seenY = new Float64Array(1024);
 
 /** Where the middle of each column, or row, of cells lies. */
 const middles = Float64Array.from(
@@ -211,133 +228,154 @@ function cellFrom(at: number): number {
   return Math.ceil(((at + GRID_REACH) * GRID) / (2 * GRID_REACH) - 0.5);
 }
 
-/**
- * Set `near` for every cell whose middle a turned polygon comes within `reach`
- * of, or, where `spans` puts the middle outside the block, within `outside`.
- */
-function markNear(
-  points: readonly number[],
-  turn: Readonly<Turn>,
-  reach: number,
-  outside: number
-): void {
+/** Fill `seenX` and `seenY` with every corner of a body turned one way: `turned`, without a list per corner. */
+function look(points: Float64Array, [qx, qy, qz, qw]: Readonly<Turn>): void {
   const count = points.length / 3;
-  if (corners.length < count * 2) {
-    corners = new Float64Array(count * 2);
+  if (seenX.length < count) {
+    seenX = new Float64Array(count * 2);
+    seenY = new Float64Array(count * 2);
   }
+  for (let k = 0; k < count; k++) {
+    const x = points[k * 3] as number;
+    const y = points[k * 3 + 1] as number;
+    const z = points[k * 3 + 2] as number;
+    const tx = 2 * (qy * z - qz * y);
+    const ty = 2 * (qz * x - qx * z);
+    const tz = 2 * (qx * y - qy * x);
+    seenX[k] = x + qw * tx + qy * tz - qz * ty;
+    seenY[k] = y + qw * ty + qz * tx - qx * tz;
+  }
+}
+
+/** Where a side grown by its two reaches begins and ends on the line through the middles of each row. */
+const wideFrom = new Float64Array(GRID);
+const wideTo = new Float64Array(GRID);
+const tightFrom = new Float64Array(GRID);
+const tightTo = new Float64Array(GRID);
+/** The rows of cells the last side grown can touch: the first, and one past the last. */
+let firstRow = 0;
+let endRow = 0;
+
+/** Move the edge from a to b, seen, out by `shift` of its length and stretch each row it crosses to it. */
+function growEdge(a: number, b: number, shift: number, from: Float64Array, to: Float64Array): void {
+  const ax = seenX[a] as number;
+  const ay = seenY[a] as number;
+  const ex = (seenX[b] as number) - ax;
+  const ey = (seenY[b] as number) - ay;
+  const y = ay + ex * shift;
+  const end = Math.min(GRID, cellFrom(Math.max(y, y + ey)));
+  for (let row = Math.max(0, cellFrom(Math.min(y, y + ey))); row < end; row++) {
+    const x = ax - ey * shift + (ex * ((middles[row] as number) - y)) / ey;
+    if (x < (from[row] as number)) {
+      from[row] = x;
+    }
+    if (x > (to[row] as number)) {
+      to[row] = x;
+    }
+  }
+}
+
+/**
+ * The convex polygon of a side, seen, grown by `reach` into `tightFrom`..`tightTo` and by `beside`,
+ * no less, into `wideFrom`..`wideTo`. Grown it is convex too, bounded by arcs round its corners and
+ * by its edges moved outward.
+ */
+function grow({ from, to }: Side, reach: number, beside: number): void {
+  let twist = 0;
   let top = Number.POSITIVE_INFINITY;
   let bottom = Number.NEGATIVE_INFINITY;
-  for (let k = 0; k < count; k++) {
-    const [x, y] = turned(
-      turn,
-      points[k * 3] as number,
-      points[k * 3 + 1] as number,
-      points[k * 3 + 2] as number
-    );
-    corners[k * 2] = x;
-    corners[k * 2 + 1] = y;
+  for (let k = from, before = to - 1; k < to; before = k++) {
+    const y = seenY[k] as number;
+    twist += (seenX[before] as number) * y - (seenX[k] as number) * (seenY[before] as number);
     top = Math.min(top, y);
     bottom = Math.max(bottom, y);
   }
-  const ends = grow(count, outside, wide);
-  if (reach < outside) {
-    grow(count, reach, tight);
+  firstRow = Math.max(0, cellFrom(top - beside));
+  endRow = Math.min(GRID, cellFrom(bottom + beside));
+  for (let row = firstRow; row < endRow; row++) {
+    wideFrom[row] = tightFrom[row] = Number.POSITIVE_INFINITY;
+    wideTo[row] = tightTo[row] = Number.NEGATIVE_INFINITY;
   }
-  const first = Math.max(0, cellFrom(top - outside));
-  const end = Math.min(GRID, cellFrom(bottom + outside));
-  for (let row = first; row < end; row++) {
-    const from = Math.max(0, cellFrom(ends[row * 2] as number));
-    const to = Math.min(GRID, cellFrom(ends[row * 2 + 1] as number));
-    const left = tight[row * 2] as number;
-    const right = tight[row * 2 + 1] as number;
-    for (let column = from; column < to; column++) {
-      const cell = row * GRID + column;
-      const x = middles[column] as number;
-      if (reach >= outside || (spans[cell] as number) < 0 || (x >= left && x <= right)) {
-        near[cell] = 1;
+  const out = twist < 0 ? 1 : -1;
+  const both = reach < beside;
+  for (let k = from, before = to - 1; k < to; before = k++) {
+    const x = seenX[k] as number;
+    const y = seenY[k] as number;
+    const last = Math.min(endRow, cellFrom(y + beside));
+    for (let row = Math.max(firstRow, cellFrom(y - beside)); row < last; row++) {
+      const off = (middles[row] as number) - y;
+      const half = Math.sqrt(Math.max(0, beside * beside - off * off));
+      if (x - half < (wideFrom[row] as number)) {
+        wideFrom[row] = x - half;
       }
+      if (x + half > (wideTo[row] as number)) {
+        wideTo[row] = x + half;
+      }
+      const short = reach * reach - off * off;
+      if (both && short >= 0) {
+        const less = Math.sqrt(short);
+        if (x - less < (tightFrom[row] as number)) {
+          tightFrom[row] = x - less;
+        }
+        if (x + less > (tightTo[row] as number)) {
+          tightTo[row] = x + less;
+        }
+      }
+    }
+    const ex = x - (seenX[before] as number);
+    const ey = y - (seenY[before] as number);
+    const each = out / Math.sqrt(Math.max(ex * ex + ey * ey, 1e-18));
+    growEdge(before, k, each * beside, wideFrom, wideTo);
+    if (both) {
+      growEdge(before, k, each * reach, tightFrom, tightTo);
     }
   }
 }
 
-/** Where a grown polygon begins and ends on the line through the middles of each row of cells. */
-const wide = new Float64Array(GRID * 2);
-const tight = new Float64Array(GRID * 2);
-
-/**
- * The convex polygon in `corners` grown by `reach`, as `wide` and `tight` hold it. Grown it is
- * convex too, bounded by arcs round its corners and by its edges moved outward.
- */
-function grow(count: number, reach: number, ends: Float64Array): Float64Array {
-  for (let row = 0; row < GRID; row++) {
-    ends[row * 2] = Number.POSITIVE_INFINITY;
-    ends[row * 2 + 1] = Number.NEGATIVE_INFINITY;
+/** Set `needed` for every cell whose middle a turned side comes within `reach` of. */
+function need(side: Side, reach: number): void {
+  grow(side, reach, reach);
+  for (let row = firstRow; row < endRow; row++) {
+    const from = Math.max(0, cellFrom(wideFrom[row] as number));
+    const to = Math.min(GRID, cellFrom(wideTo[row] as number));
+    if (from < to) {
+      needed.fill(1, row * GRID + from, row * GRID + to);
+    }
   }
-  const meet = (row: number, left: number, right: number): void => {
-    if (left < (ends[row * 2] as number)) {
-      ends[row * 2] = left;
-    }
-    if (right > (ends[row * 2 + 1] as number)) {
-      ends[row * 2 + 1] = right;
-    }
-  };
-  let ax = corners[count * 2 - 2] as number;
-  let ay = corners[count * 2 - 1] as number;
-  for (let k = 0; k < count; k++) {
-    const bx = corners[k * 2] as number;
-    const by = corners[k * 2 + 1] as number;
-    const last = Math.min(GRID, cellFrom(by + reach));
-    for (let row = Math.max(0, cellFrom(by - reach)); row < last; row++) {
-      const off = (middles[row] as number) - by;
-      const half = Math.sqrt(Math.max(0, reach * reach - off * off));
-      meet(row, bx - half, bx + half);
-    }
-    const ex = bx - ax;
-    const ey = by - ay;
-    const shift = reach / Math.sqrt(Math.max(ex * ex + ey * ey, 1e-18));
-    // Moved the other way it lies in the grown polygon, and adds nothing.
-    for (let way = -shift; way <= shift; way += 2 * shift) {
-      const y = ay + ex * way;
-      const to = Math.min(GRID, cellFrom(Math.max(y, y + ey)));
-      for (let row = Math.max(0, cellFrom(Math.min(y, y + ey))); row < to; row++) {
-        const x = ax - ey * way + (ex * ((middles[row] as number) - y)) / ey;
-        meet(row, x, x);
-      }
-    }
-    ax = bx;
-    ay = by;
-  }
-  return ends;
 }
 
-/**
- * Into `spans`: how far each cell's middle lies inside the outline of a turned block, under zero
- * outside it. And into `depths` the most any block says.
- */
-function measureInside(part: Part, turn: Readonly<Turn>): void {
-  spans.fill(Number.POSITIVE_INFINITY);
-  const flat: [number, number][] = [];
-  for (const { points } of part.faces) {
-    for (let k = 0; k < points.length; k += 3) {
-      const [x, y] = turned(
-        turn,
-        points[k] as number,
-        points[k + 1] as number,
-        points[k + 2] as number
-      );
-      flat.push([x, y]);
+/** The corners of a part in the order its outline is walked, and the outline: indices into `seenX`. */
+const order: number[] = [];
+const hull: number[] = [];
+/** One edge's share of a cell's distance to it, by column. */
+const across = new Float64Array(GRID);
+
+/** The convex outline of a turned part, into `hull`. */
+function outline(part: Part): void {
+  order.length = 0;
+  hull.length = 0;
+  for (const { from, to } of part.faces) {
+    for (let k = from; k < to; k++) {
+      order.push(k);
     }
   }
-  flat.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-  const hull: [number, number][] = [];
+  order.sort(
+    (a, b) =>
+      (seenX[a] as number) - (seenX[b] as number) || (seenY[a] as number) - (seenY[b] as number)
+  );
   for (const way of [1, -1]) {
     const from = hull.length;
-    for (let i = 0; i < flat.length; i++) {
-      const at = flat[way > 0 ? i : flat.length - 1 - i] as [number, number];
+    for (let i = 0; i < order.length; i++) {
+      const at = order[way > 0 ? i : order.length - 1 - i] as number;
       while (hull.length >= from + 2) {
-        const a = hull[hull.length - 2] as [number, number];
-        const b = hull[hull.length - 1] as [number, number];
-        if ((b[0] - a[0]) * (at[1] - a[1]) - (b[1] - a[1]) * (at[0] - a[0]) > 1e-12) {
+        const a = hull[hull.length - 2] as number;
+        const b = hull[hull.length - 1] as number;
+        const ax = seenX[a] as number;
+        const ay = seenY[a] as number;
+        const turn =
+          ((seenX[b] as number) - ax) * ((seenY[at] as number) - ay) -
+          ((seenY[b] as number) - ay) * ((seenX[at] as number) - ax);
+        if (turn > 1e-12) {
           break;
         }
         hull.pop();
@@ -346,18 +384,35 @@ function measureInside(part: Part, turn: Readonly<Turn>): void {
     }
     hull.pop();
   }
-  for (const [corner, [ax, ay]] of hull.entries()) {
-    const [bx, by] = hull[(corner + 1) % hull.length] as [number, number];
-    const length = Math.hypot(bx - ax, by - ay);
+}
+
+/**
+ * Into `spans`: how far each cell's middle lies inside the outline of a turned block, under zero
+ * outside it. And into `depths` the most any block says.
+ */
+function measureInside(part: Part): void {
+  spans.fill(Number.POSITIVE_INFINITY);
+  outline(part);
+  for (let corner = 0; corner < hull.length; corner++) {
+    const a = hull[corner] as number;
+    const b = hull[(corner + 1) % hull.length] as number;
+    const ax = seenX[a] as number;
+    const ay = seenY[a] as number;
+    const ex = (seenX[b] as number) - ax;
+    const ey = (seenY[b] as number) - ay;
+    const length = Math.hypot(ex, ey);
     if (length < 1e-9) {
       continue;
     }
-    const dx = (bx - ax) / length;
-    const dy = (by - ay) / length;
+    const dx = ex / length;
+    const dy = ey / length;
+    for (let column = 0; column < GRID; column++) {
+      across[column] = dy * ((middles[column] as number) - ax);
+    }
     for (let row = 0, cell = 0; row < GRID; row++) {
       const up = dx * ((middles[row] as number) - ay);
       for (let column = 0; column < GRID; column++, cell++) {
-        const off = up - dy * ((middles[column] as number) - ax);
+        const off = up - (across[column] as number);
         if (off < (spans[cell] as number)) {
           spans[cell] = off;
         }
@@ -368,7 +423,9 @@ function measureInside(part: Part, turn: Readonly<Turn>): void {
     // Where a bite may reach, being inside the block says nothing.
     const depth = spans[cell] as number;
     const told = bitten[cell] === 0 ? depth : Math.min(0, depth);
-    depths[cell] = Math.max(depths[cell] as number, told);
+    if (told > (depths[cell] as number)) {
+      depths[cell] = told;
+    }
   }
 }
 
@@ -382,74 +439,82 @@ function add(cell: number, row: number): boolean {
   return true;
 }
 
+/**
+ * List one side of a part in every needed cell whose middle it comes within `reach` of, or, where
+ * the middle lies outside the block, within `beside`. False when a cell is full.
+ */
+function list(part: Part, side: Side, hidden: boolean, reach: number, beside: number): boolean {
+  grow(side, reach, beside);
+  for (let row = firstRow; row < endRow; row++) {
+    const from = Math.max(0, cellFrom(wideFrom[row] as number));
+    const to = Math.min(GRID, cellFrom(wideTo[row] as number));
+    const left = tightFrom[row] as number;
+    const right = tightTo[row] as number;
+    for (let column = from; column < to; column++) {
+      const cell = row * GRID + column;
+      const x = middles[column] as number;
+      const inside = spans[cell] as number;
+      if (needed[cell] === 0 || !(inside < 0 || (x >= left && x <= right))) {
+        continue;
+      }
+      // Deep inside its outline a block's far side bounds nothing, unless a bite cuts down to it.
+      if (hidden && inside > reach && bitten[cell] === 0) {
+        continue;
+      }
+      if (part.bite) {
+        bitten[cell] = 1;
+      }
+      if (opened[cell] === 0) {
+        opened[cell] = 1;
+        if (!add(cell, part.header)) {
+          return false;
+        }
+      }
+      if (!add(cell, side.row)) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
 /** Fill the lists of a body seen turned one way; false when they do not fit the texture. */
 function fill(body: RockBody, turn: Readonly<Turn>, holds: number): boolean {
-  let all = parts.get(body);
+  let all = polygons.get(body);
   if (!all) {
-    all = partsOf(body);
-    parts.set(body, all);
+    all = polygonsOf(body);
+    polygons.set(body, all);
   }
+  look(all.points, turn);
   const reach = CELL_REACH + holds + SEAM_REACH;
   /** Past the outline a block's nearest face must be there however the rock turns, once any is. */
   const beside = reach + 2 * holds;
   /** Faces nearer edge-on than this may turn to either side while the lists hold. */
   const swing = Math.sin(holds);
+  const rise = ({ n }: Side): number => turned(turn, n[0], n[1], n[2])[2];
   lengths.fill(0);
   bitten.fill(0);
   depths.fill(Number.NEGATIVE_INFINITY);
-  for (const part of all) {
+  for (const part of all.parts) {
+    needed.fill(part.bite ? 1 : 0);
     spans.fill(-1);
-    near.fill(0);
-    if (part.bite) {
-      // A pit has no far end to leave it by, so a cell lists all its walls or none: with one
-      // missing, a pixel beside the pit would read as inside it, a square hole in the rock.
-      for (const { points } of part.faces) {
-        markNear(points, turn, beside, beside);
-      }
-      for (let cell = 0; cell < CELLS; cell++) {
-        if (near[cell] === 1) {
-          bitten[cell] = 1;
-          if (!add(cell, part.header) || !part.faces.every(({ row }) => add(cell, row))) {
-            return false;
-          }
+    if (!part.bite) {
+      for (const side of part.bare) {
+        if (rise(side) > -swing) {
+          need(side, reach);
         }
       }
-      continue;
+      measureInside(part);
     }
-    for (const { n, points } of part.bare) {
-      if (turned(turn, n[0], n[1], n[2])[2] > -swing) {
-        markNear(points, turn, reach, reach);
-      }
-    }
-    needed.set(near);
-    measureInside(part, turn);
     opened.fill(0);
     // The flattest face first: the walk bounds the outline by each pair of faces it passes, and
     // where a steep one came first it would hide the pair that cuts a corner off.
     const seen = part.faces
-      .map((face) => ({ face, z: turned(turn, face.n[0], face.n[1], face.n[2])[2] }))
+      .map((side) => ({ side, z: rise(side) }))
       .sort((a, b) => Math.abs(b.z) - Math.abs(a.z));
-    for (const { face, z } of seen) {
-      const { points, row } = face;
-      near.fill(0);
-      markNear(points, turn, reach, beside);
-      for (let cell = 0; cell < CELLS; cell++) {
-        if (near[cell] === 0 || needed[cell] === 0) {
-          continue;
-        }
-        // Deep inside its outline a block's far side bounds nothing, unless a bite cuts down to it.
-        if (z < -swing && (spans[cell] as number) > reach && bitten[cell] === 0) {
-          continue;
-        }
-        if (opened[cell] === 0) {
-          opened[cell] = 1;
-          if (!add(cell, part.header)) {
-            return false;
-          }
-        }
-        if (!add(cell, row)) {
-          return false;
-        }
+    for (const { side, z } of seen) {
+      if (!list(part, side, !part.bite && z < -swing, reach, beside)) {
+        return false;
       }
     }
   }
@@ -498,32 +563,17 @@ export function writeCells(body: RockBody, turn: Readonly<Turn>, out: Float32Arr
   let texel = LISTS_AT;
   for (let cell = 0; cell < CELLS; cell++) {
     out[MAX_PLANES * 4 + cell] = texel;
-    const length = lengths[cell] as number;
     const from = cell * LIST_ENTRIES;
-    const entry = (k: number): number => (k < length ? (lists[from + k] as number) : END_MARK);
-    const words = (Math.floor(length / ENTRIES_PER_TEXEL) + 1) * 4;
-    for (let k = 0; k < words; k++) {
-      out[texel * 4 + k] = entry(k * 3) + entry(k * 3 + 1) * 256 + entry(k * 3 + 2) * 65_536;
+    const length = lengths[cell] as number;
+    const end = texel + Math.floor(length / ENTRIES_PER_TEXEL) + 1;
+    lists.fill(END_MARK, from + length, from + (end - texel) * ENTRIES_PER_TEXEL);
+    for (let word = texel * 4, k = from; word < end * 4; word++, k += 3) {
+      out[word] =
+        (lists[k] as number) + (lists[k + 1] as number) * 256 + (lists[k + 2] as number) * 65_536;
     }
-    texel += words / 4;
+    texel = end;
   }
   return holds;
-}
-
-/** The body rows a form texture row lists near view point (x, y), in order: the TypeScript twin of `ROCK_CELLS_GLSL`. */
-export function listedRows(texels: Readonly<Float32Array>, x: number, y: number): number[] {
-  const along = (at: number): number =>
-    Math.max(0, Math.min(GRID - 1, Math.floor((at + GRID_REACH) * (GRID / (2 * GRID_REACH)))));
-  const list = texels[MAX_PLANES * 4 + along(y) * GRID + along(x)] as number;
-  const rows: number[] = [];
-  for (let k = 0; k < LIST_ENTRIES; k++) {
-    const row = ((texels[list * 4 + Math.floor(k / 3)] as number) >>> (8 * (k % 3))) & 255;
-    if (row === END_MARK) {
-      break;
-    }
-    rows.push(row);
-  }
-  return rows;
 }
 
 /** How the shaders walk a list: entry by entry to the end mark. Expects `rockRow`. */

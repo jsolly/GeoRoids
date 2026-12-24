@@ -367,7 +367,7 @@ export function compassPoint(bearing: number) {
 }
 
 /**
- * The HUD's crew roster and event line as words, for the screen-reader readout beside the canvas:
+ * The HUD's crew roster and world event as words, for the screen-reader readout beside the canvas:
  * each partner nearest first with their callsign color, hull, range and compass point, and the
  * world event counting down.
  */

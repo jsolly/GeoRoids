@@ -111,8 +111,8 @@ const DESKTOP = {
   gap: 8,
   eventHeight: 32,
   /** The action keys, in two rows in the bottom left corner (`ActionControls.svelte`), in pixels. */
-  dockWidth: 268,
-  dockHeight: 88,
+  dockWidth: 270,
+  dockHeight: 96,
   promptHalfWidth: 150,
 } as const;
 

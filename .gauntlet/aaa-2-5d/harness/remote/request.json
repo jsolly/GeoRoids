@@ -1,15 +1,41 @@
 {
-  "kind": "run",
+  "kind": "play",
   "jobs": [
     {
-      "id": "command",
+      "id": "play",
       "runner": "macos-15",
-      "minutes": 120
+      "minutes": 20
     }
   ],
-  "collect": "times",
-  "command": "R=$PWD; mkdir -p times/forced; ln -s \"$HARNESS_DIR\" /tmp/hdir; cd /tmp/hdir\nnode ./frame-times.mjs --new \"$R\" --old \"$BESIDE_DIR\" --out \"$R/times\"; code=$?; echo \"frame-times exit $code\" | tee -a \"$R/times/exits.txt\"\ncd \"$R\"\ncp -R \"$HARNESS_DIR\" .gauntlet/aaa-2-5d/hm; HM=\"$R/.gauntlet/aaa-2-5d/hm\"\nsed -i '' \"s/at: layout.at(700, HAULER_R + 50 + 8)/at: layout.at(700, 500)/\" \"$HM/scenarios.mjs\"\nsed -i '' \"s/hullClearance: HAULER_R + 8,/timeoutMs: 9000,/\" \"$HM/scenarios.mjs\"\nsed -i '' \"s/^const TRIES_PER_TAKE = 5/const TRIES_PER_TAKE = 1/\" \"$HM/frame-times.mjs\"\ndiff -r \"$HARNESS_DIR\" \"$HM\" > times/forced/diff.txt\nnode \"$HM/frame-times.mjs\" --cases desktop-smash --takes 5 --new \"$R\" --old \"$BESIDE_DIR\" --out times/forced; echo \"forced misses exit $?\" | tee -a times/exits.txt\n{ brew install -q bash; export PATH=\"$(brew --prefix)/bin:$PATH\"; hash -r; bash --version | head -1\n/tmp/hdir/harness.sh stack start --checkout \"$R\" --client-port 4410 | tail -5; echo \"exit $?\"\n/tmp/hdir/harness.sh perf --client-port 4410 --case phone --seconds 6 --warmup 3 --headed --out times/perf-sh.json; echo \"harness.sh perf exit $?\"\n/tmp/hdir/harness.sh stack stop --client-port 4410; echo \"exit $?\"; } > times/links.txt 2>&1\nexit $code",
-  "askedAt": 1798090169828,
-  "target": "d16f189c6f9829189cec7e2aa8f8d2b6488ac691 with uncommitted edits",
-  "beside": "d16f189c6f9829189cec7e2aa8f8d2b6488ac691"
+  "port": 4470,
+  "stackArgs": [
+    "--netem",
+    "--delay",
+    "150",
+    "--loss",
+    "0.02"
+  ],
+  "command": "'bash' 'go.sh'",
+  "askedAt": 1798090241400,
+  "scratch": {
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/f4f/sync",
+    "folders": [
+      "/tmp/claude-0/s/855914813762/scratchpad/f4f/sync"
+    ],
+    "links": [
+      [
+        "/home/user/wt-physics",
+        "."
+      ],
+      [
+        "/home/user/wt-physics/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ]
+    ]
+  },
+  "target": "5cbb1413594912542c47ea130734077104f4ae1c with uncommitted edits"
 }

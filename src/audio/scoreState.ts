@@ -46,6 +46,7 @@ const CUE_SECTION: Partial<Record<CueId, readonly [Exclude<ScoreSection, 'cruise
   'mining-hit': ['work', 3],
   'tow-smash': ['peak', 3],
   'hull-damage': ['peak', 1.5],
+  'cargo-spill': ['peak', 1.5],
   'threat-tone': ['work', 1],
 };
 /** Bars the band works on after the pilot breaks a rock, and after a line lets its cargo go. */
@@ -176,6 +177,7 @@ const PAYOFFS: ReadonlySet<CueId> = new Set<CueId>([
   'tow-smash',
   'furnace-swallow',
   'hull-damage',
+  'cargo-spill',
   'ship-death',
 ]);
 /** How long (ms) a worn rock keeps the band's effort up after its last chip. */

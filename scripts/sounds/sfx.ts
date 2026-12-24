@@ -995,6 +995,45 @@ function hullPlate(variant: number): Stereo {
 }
 
 /**
+ * The hold split open: a hollow crate gives way with a wooden crack, and its ore
+ * tumbles out, each piece knocking lower and further apart than the last, so
+ * the ear hears something leaving. Nothing in it rings upward like a pickup.
+ */
+function cargoSpill(variant: number): Stereo {
+  const seed = 9900 + variant;
+  const tone = [1, 0.91, 1.1][variant - 1] ?? 1;
+  return oneShot(1.15, seed, SMALL_ROOM, (bus, rng) => {
+    const crate = modes(
+      0.4,
+      [1, 1.48, 2.2, 3.7].map((ratio, k) => ({
+        frequency: 210 * tone * ratio,
+        gain: 0.6 - k * 0.12,
+        decay: 0.085 - k * 0.015,
+      })),
+      rng
+    );
+    saturate(crate, 2.4);
+    place(bus, crate, 0, 0.9, 0);
+    place(bus, crunch(rng, 0.25, 0.028, 1700 * tone), 0, 0.75, 0);
+    let at = 0.07;
+    for (let piece = 0; piece < 9; piece++) {
+      const fall = piece / 8;
+      const knock = clampClank(rng, 1250 * tone * 2 ** (-1.5 * fall) * rng.range(0.94, 1.06));
+      place(
+        bus,
+        knock,
+        at,
+        0.62 * (1 - 0.65 * fall),
+        (piece % 2 === 0 ? -1 : 1) * (0.2 + 0.6 * fall)
+      );
+      at += 0.045 + 0.055 * fall;
+    }
+    const gravel = debris(rng, 0.8, 240, 900, 3600, 0.24);
+    mixStereo(bus, widen(gravel, 1, seed), 0.05, 0.5);
+  });
+}
+
+/**
  * The pilot's own hull struck, which must never be taken for a rock: a bell of
  * bent steel falling a fourth as it rings, a two-tone alarm smeared by the
  * blow and falling with it, and a low thump that stays under both for a third
@@ -2845,6 +2884,7 @@ export const SFX_RECIPES: Record<SfxAssetId, (variant: number) => Stereo> = {
   'ship-collapse': (v) => shipCollapse(v),
   'smash-roll': (v) => smashRoll(v),
   'hull-plate': (v) => hullPlate(v),
+  'cargo-spill': (v) => cargoSpill(v),
   'hull-groan': (v) => hullGroan(v),
   'hull-alarm': () => hullAlarm(),
   'rock-stress': (v) => rockStress(v),

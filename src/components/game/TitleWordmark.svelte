@@ -124,8 +124,26 @@
   .sheen {
     transform: skewX(-18deg);
   }
+  /* The word is cold metal until a light runs over it and it takes the furnace's heat. */
+  :global(.start-screen[data-motion='on']) .wordmark svg {
+    animation: struck 1300ms cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
+  }
+  @keyframes struck {
+    0% {
+      filter: brightness(0.12) saturate(0.4);
+    }
+    38% {
+      filter: brightness(0.35) saturate(0.6);
+    }
+    54% {
+      filter: brightness(2.3) saturate(1.2);
+    }
+    100% {
+      filter: brightness(1) saturate(1);
+    }
+  }
   :global(.start-screen[data-motion='on']) .sheen {
-    animation: sheen 7s ease-in-out 1.2s infinite;
+    animation: sheen 7s ease-in-out 0.25s infinite;
   }
   :global(.start-screen[data-motion='on']) .heat {
     animation: heat 2.6s ease-in-out infinite alternate;
@@ -146,10 +164,11 @@
   }
   @media (max-width: 760px) {
     .wordmark {
-      width: min(62vw, 20rem);
+      width: min(66vw, 22rem, 100%);
     }
   }
   @media (prefers-reduced-motion: reduce) {
+    .wordmark svg,
     .sheen,
     .heat {
       animation: none !important;

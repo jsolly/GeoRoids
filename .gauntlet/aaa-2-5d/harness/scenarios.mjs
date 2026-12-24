@@ -255,7 +255,7 @@ function haulScene(layout, cargo, extra = []) {
  * (`takesManyLaserHits` in shared/asteroidScale.ts).
  */
 function wingRock(name, at, look = 0) {
-  return { name, material: name === 'left-wing' ? 'ice' : 'rubble', size: 26, look, health: 100_000, at };
+  return { name, material: 'metal', size: 26, look, health: 100_000, at };
 }
 
 /**

@@ -116,7 +116,7 @@ function stagedRock(entry) {
   }
   const look = choices[(entry.look ?? 0) % choices.length];
   // A checkout without this rule by name is not checked.
-  if (entry.health !== undefined && false && takesManyLaserHits) {
+  if (entry.health !== undefined && takesManyLaserHits?.(entry) === false) {
     throw new Error(
       `${entry.name}: ${entry.material} of size ${entry.size} breaks on its first bolt whatever its health; stage metal or size 90 and up`
     );
@@ -492,11 +492,11 @@ async function playFrame({ sent }) {
     await wireUntil(wire, ({ arrived }) => arrived >= count);
     for (const read of wire.inbox.splice(0)) {
       read();
-      
+      await written();
     }
   }
   server.step(1);
-  
+  await written();
   return {
     gameTime: engine.getSimulationClock().gameTime,
     staged: stagedHealth(),

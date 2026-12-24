@@ -647,6 +647,49 @@ the method stays and the ship gets simpler. Round 10:
   a turn.
 - Do not enlarge the desktop view again: it is at 1.64x and shows less of the world.
 
+## Ships after their round 10 (2026-12-24)
+
+Round 10 scored 7 (round 9: 6.5), won 6 of 12. Motion, plumes, bank and crew colour won
+every set they were judged on. Every loss was the hull up close: "smooth, single-colour
+plastic toys with serrated edges". Round 9 lost for being busy, round 10 for being bare, so
+round 11 aims at a measured middle, not at the opposite of the last verdict.
+
+I put our hull beside the approved mockup that beat it (`mockups/haulers-towing-to-furnace.webp`).
+The differences, in order of size:
+
+1. **Paint value.** The mockup's paint sits at value 0.60-0.66 (10th to 90th percentile
+   0.27-0.76). Ours is a bright mint near 0.9 with little between. Bring crew paint down to a
+   mid value and keep 0.85 and up for the lit bevels, glass and lamps. Then the bevels show.
+2. **Plates with edges.** Its hull is 5-7 large flat plates. Each has a thin light bevel on the
+   side toward the light and a dark gap on the other. That is what reads as built; small
+   scratches and speckle do not, and round 9 proved it.
+3. **Three materials, not one.** Crew paint on about half the hull, dark structure in the gaps
+   (vents, spine, pod joints), bare metal at nozzles and claw. One white stripe or number and
+   two or three amber marks a ship.
+4. **A clean outline.** Ours has a pale, stair-stepped fringe round the pods, claw and wings.
+   Find the cause before painting over it (check the bake's size against its drawn size at
+   desktop scale, premultiplied alpha, and the edge test in the shader), then fix that cause.
+
+- **The model already exists.** Merge `gauntlet/aaa-2-5d-p16-hangar` (d291f9a5 or later). Its
+  round 7 hulls have these plates, gaps, stripes and metal. Bake play from them, and drop the
+  bake settings that smooth paint and linework away. What play needs beyond that is bolder
+  plates, not fewer: 2-3 px bevels at drawn size on desktop, never under 1 px on a phone.
+- **Crew colour survives the furnace.** Warm light turns teal lime and sky blue cream-green
+  near Town Square. Let it brighten the metal, bevels and glass, and limit how far it turns
+  the hue of crew paint. Proof: teal, blue and pink ships beside the furnace.
+- **Spawn shield:** the hull stays opaque; the effect lives in the ring around it.
+- **Low side of a bank:** a thin cool rim keeps the outline off the dark floor. No white edge.
+- **Overlapping ships** need a soft contact shadow from the upper onto the lower.
+- **Camera:** in a hard turn the ship's centre reaches 33-34% of screen height. Clamp the lead
+  so it stays inside the middle 30%.
+- **Hauler plume:** a sharper hot core and finer break-up, not round puffs. Engine-bay light
+  falls on the stern in straight flight, and the claw trails in a turn.
+- Sound belongs to the sound piece. Merge the lead (76bba241) first; time with
+  `frame-times.mjs` beside it. Keep the 1.64x desktop view.
+- **Before you finish**, crop your Scout and Hauler to the same size as the mockup's hauler,
+  put them side by side, and state the paint value percentiles of each. If a stranger would
+  call ours the toy, it is not done.
+
 ## The hangar's round 8 livery (2026-12-24)
 
 The hero model is now the ship on all three screens, seen from above at 75-110 px in play.

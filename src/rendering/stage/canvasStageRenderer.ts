@@ -20,7 +20,6 @@ import { CanvasFire } from './canvasFire';
 import { type Projected, projectPoint, type StageView } from './stageCamera';
 import {
   CHANNELS,
-  FLOOR_INK,
   FLOOR_INK_FLOATS,
   floorInk,
   GRID_COLOR,
@@ -359,12 +358,6 @@ export class CanvasStageRenderer {
     if (veil) {
       this.drawVeil(view, veil);
     }
-    for (const fire of frame.bedFires) {
-      this.fire.paint(view, fire);
-    }
-    for (const glow of frame.bed) {
-      this.streak(view, glow);
-    }
     const chosen = frame.heroes.find((hero) => hero.chosen);
     if (chosen?.shown && (veil || frame.crossed)) {
       // The pilot's ship flies in front of the cloud, and of the play behind it.
@@ -372,9 +365,7 @@ export class CanvasStageRenderer {
         pad: false,
         ship: true,
       })) {
-        ctx.globalAlpha = chosen.opacity;
         paint();
-        ctx.globalAlpha = 1;
       }
     }
     for (const fire of frame.wakeFires) {
@@ -557,7 +548,7 @@ export class CanvasStageRenderer {
     const { view } = frame;
     const model = this.models.ships[hero.kit];
     const { parts, whole } = model;
-    const ship = shipBody(model, hero.ship, hero, 'far');
+    const ship = shipBody(model, hero.ship, hero.stowed, 'far');
     const pad = setBody(this.models.pads[hero.kit], hero.pad);
     const onDeck = {
       grid: whole,
@@ -684,12 +675,8 @@ export class CanvasStageRenderer {
       line.color[1] = styles[o + 1] as number;
       line.color[2] = styles[o + 2] as number;
       line.alpha = styles[o + 3] as number;
-      // This twin draws a line at play's width, or past half of it lost to distance, bare.
-      const close = Math.min(1, FLOOR_INK.full / Math.max(p0.depth, p1.depth));
-      const far = close < 0.5;
-      line.alpha *= far ? close * 2 : 1;
-      line.halfWidth = far ? FLOOR_INK.finest : (styles[o + 4] as number);
-      line.glow = far ? 0 : (styles[o + 5] as number);
+      line.halfWidth = styles[o + 4] as number;
+      line.glow = styles[o + 5] as number;
       floorInk(ink, (ax + bx) / 2, (ay + by) / 2, line, lit);
       if (lit.alpha < 0.01) {
         continue;
@@ -698,7 +685,7 @@ export class CanvasStageRenderer {
       if (a === 0) {
         continue;
       }
-      let key = far ? 2 : lit.halfWidth >= CONTOUR_INK.indexHalfWidth ? 1 : 0;
+      let key = lit.halfWidth >= CONTOUR_INK.indexHalfWidth ? 1 : 0;
       for (const c of CHANNELS) {
         const step = Math.round(Math.min(1, Math.max(0, lit.color[c])) * (COLOR_STEPS - 1));
         key = key * COLOR_STEPS + step;

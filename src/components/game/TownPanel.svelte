@@ -134,7 +134,7 @@
 
 <style>
   .town-panel {
-    font-family: var(--font-display);
+    font-family: var(--font-sans);
   }
   /* Where you are, what the crew has banked and how far the settlement has come. */
   .town-ledger {

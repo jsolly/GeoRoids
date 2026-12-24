@@ -1,36 +1,21 @@
 {
-  "kind": "play",
+  "kind": "run",
   "jobs": [
     {
-      "id": "play",
-      "runner": "macos-15",
-      "minutes": 15
+      "id": "command-hangar",
+      "case": "hangar",
+      "runner": "ubuntu-24.04",
+      "minutes": 40
+    },
+    {
+      "id": "command-joining",
+      "case": "joining",
+      "runner": "ubuntu-24.04",
+      "minutes": 40
     }
   ],
-  "port": 4470,
-  "stackArgs": [],
-  "command": "'bash' 'all.sh' 'old'",
-  "askedAt": 1798102563295,
-  "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/shipbake/bench",
-    "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/shipbake/bench",
-      "/tmp/claude-0/s/855914813762/scratchpad/shipbake/bench/out"
-    ],
-    "links": [
-      [
-        "/tmp/claude-0/s/855914813762/scratchpad/shipbake/joined-wt",
-        "."
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ]
-    ]
-  },
-  "target": "ab9ddedc530f287d0d19ce73a6fa83c0f2aee1b4"
+  "collect": "results",
+  "command": "mkdir -p results; export TEST_SUITE=e2e; npm run build && npm run check:shaders && npx vitest run --config config/testing/vitest.ts --reporter=default tests/game/$REMOTE_CASE.test.ts",
+  "askedAt": 1798102595747,
+  "target": "6cdf12633e8c05a9f8e7c6ad29dbfffe854509e0 with uncommitted edits"
 }

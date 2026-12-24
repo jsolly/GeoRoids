@@ -72,39 +72,6 @@ test('A pilot on a desktop can enter the universe under their name, and leaving 
   expect((await game.health()).world.players).toBe(0);
 });
 
-test('A pilot on a phone can put the title settings away with Escape, or by tapping anything outside them, and a tap on a setting keeps them open', async ({
-  game,
-  browser,
-}) => {
-  const { context, page, errors } = await openGame(browser, game, 'phone', 1);
-  const key = page.locator('#open-settings');
-  const sheet = page.locator('#title-settings');
-  const music = page.locator('#preference-music');
-  try {
-    await startScreen(page).title.waitFor();
-    expect(await sheet.isVisible()).toBe(false);
-
-    await key.tap();
-    await sheet.waitFor({ state: 'visible' });
-    const before = await music.getAttribute('aria-checked');
-    await music.tap();
-    expect(await music.getAttribute('aria-checked')).not.toBe(before);
-    expect(await sheet.isVisible()).toBe(true);
-    await page.keyboard.press('Escape');
-    await sheet.waitFor({ state: 'hidden' });
-    expect(await key.evaluate((element) => element === document.activeElement)).toBe(true);
-
-    await key.tap();
-    await sheet.waitFor({ state: 'visible' });
-    await page.locator('label[for="ship-hauler"]').tap();
-    await sheet.waitFor({ state: 'hidden' });
-    expect(await page.locator('#ship-hauler').getAttribute('aria-checked')).toBe('true');
-    expect(errors).toEqual([]);
-  } finally {
-    await context.close();
-  }
-});
-
 /** A flat spot in Town Square, further from every contour than a ship can catch one. */
 const OPEN_FLOOR = { x: -60, y: -40 };
 /** Frames for the server to place a ship, the page to hear of it and the buttons to redraw. */

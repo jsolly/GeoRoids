@@ -75,8 +75,6 @@ const EAGER_CONTOUR_RADIUS = 8000;
 const MAX_CONTOUR_PATCHES = 9;
 /** A prefetch builds a patch in slices this long, one a frame, so no frame waits for all of it. */
 const PREFETCH_SLICE_MS = 3;
-/** Rest between two slices on the title, which paints its own frames meanwhile. */
-const PREPARE_GAP_MS = 24;
 
 function regionKey(region: ContourRegion): string {
   return `${region.cx}:${region.cy}:${region.radius}:${region.gridSize}`;
@@ -259,50 +257,18 @@ function scheduleNeighborPrefetch(
       }
       pendingPatch = { key: regionKey(missing), steps: patchSteps(field, missing) };
     }
-    // The next frame's getTerrainContours schedules the next slice.
-    buildSlice(pendingPatch);
-  }, 0);
-}
-
-/** Work on `pending` for one slice, and keep the patch once it is whole. */
-function buildSlice(pending: { key: string; steps: PatchSteps }): void {
-  const end = performance.now() + PREFETCH_SLICE_MS;
-  let step = pending.steps.next();
-  while (!step.done && performance.now() < end) {
-    step = pending.steps.next();
-  }
-  if (step.done) {
-    pendingPatch = null;
-    keepContourPatch(pending.key, step.value);
-  }
-}
-
-/**
- * Build the contours round `center` in slices while the title is up, so the launch that lands there
- * never waits for them. A pilot who joins sooner builds only what is missing.
- */
-export function prepareTerrain(center: Position): void {
-  const { field } = syncContourCache();
-  if (fieldRadiusIsSmallEnoughForFullContours(field)) {
-    return;
-  }
-  const region = contourRegionFor(center, undefined);
-  const key = regionKey(region);
-  if (contourPatches.has(key)) {
-    return;
-  }
-  const pending = { key, steps: patchSteps(field, region) };
-  pendingPatch = pending;
-  const slice = () => {
-    prefetchTimer = undefined;
-    // Play may have taken the patch over, or the server's own field replaced this one.
-    if (pendingPatch === pending) {
-      buildSlice(pending);
-      prefetchTimer = setTimeout(slice, PREPARE_GAP_MS);
+    // One slice; the next frame's getTerrainContours schedules the next.
+    const { key, steps } = pendingPatch;
+    const end = performance.now() + PREFETCH_SLICE_MS;
+    let step = steps.next();
+    while (!step.done && performance.now() < end) {
+      step = steps.next();
     }
-  };
-  stopTerrainPrefetch();
-  prefetchTimer = setTimeout(slice, PREPARE_GAP_MS);
+    if (step.done) {
+      pendingPatch = null;
+      keepContourPatch(key, step.value);
+    }
+  }, 0);
 }
 
 export function getTerrainContours(center?: Position, viewRadius?: number): ContourLevel[] {

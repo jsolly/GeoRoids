@@ -1260,7 +1260,7 @@
     .crewed .crew-count {
       gap: 6px;
       color: #6ee7b7;
-      font-size: 0.9rem;
+      font-size: min(0.9rem, 3.9vw);
       line-height: 1.3;
     }
     .layout:has(.crewed) .bay :global(.hangar-key) {
@@ -1275,6 +1275,10 @@
   @media (max-height: 520px) and (min-width: 561px) {
     .crewed .crew-text {
       width: 100%;
+    }
+    /* As wide as the count over it, with two figures in it. */
+    .crew.crewed :global(button) {
+      min-width: 11rem;
     }
   }
 

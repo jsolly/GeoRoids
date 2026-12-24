@@ -207,7 +207,7 @@ test('A pilot who opens the title while a partner is flying sees one pilot flyin
   }
 });
 
-test('A pilot who opens the title on a phone while a partner is flying reads the tagline, and who is out there on the invite key', async ({
+test('A pilot who opens the title on a phone while a partner is flying reads the tagline, and who is out there on the invite key, upright and sideways', async ({
   game,
   browser,
 }) => {
@@ -217,9 +217,11 @@ test('A pilot who opens the title on a phone while a partner is flying reads the
     const flying = page.getByRole('heading', { name: '1 pilot flying now' });
     await flying.waitFor();
     expect(await page.getByText('Two pilots against the world').isVisible()).toBe(true);
-    const line = await boxOf(flying);
-    const key = await boxOf(page.getByRole('button', { name: 'Copy invite link' }));
-    expect(within(line, key)).toBe(true);
+    const invite = page.getByRole('button', { name: 'Copy invite link' });
+    expect(within(await boxOf(flying), await boxOf(invite))).toBe(true);
+    // The same phone, turned on its side.
+    await page.setViewportSize({ width: 844, height: 390 });
+    expect(within(await boxOf(flying), await boxOf(invite))).toBe(true);
     expect(errors).toEqual([]);
   } finally {
     await context.close();

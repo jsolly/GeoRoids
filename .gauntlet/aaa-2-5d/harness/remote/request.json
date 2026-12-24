@@ -4,19 +4,17 @@
     {
       "id": "play",
       "runner": "macos-15",
-      "minutes": 25
+      "minutes": 40
     }
   ],
-  "port": null,
+  "port": 4470,
   "stackArgs": [],
-  "command": "'node' 'run.mjs' 'cost'",
-  "askedAt": 1798088340425,
+  "command": "'bash' '-c' 'bash go.sh desktop title-screen,fly-turns,contour-lock,mine,hud-busy,hud-haul,hangar; bash go.sh phone title-screen,fly-turns,contour-lock,mine,hud-busy,hud-haul,hangar'",
+  "askedAt": 1798088368480,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/join-r6/play",
     "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb",
-      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out",
-      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/smoke"
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/play"
     ],
     "links": [
       [

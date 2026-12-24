@@ -503,12 +503,7 @@ export class RockMotion {
   constructor(private readonly diagnostics: MotionDiagnostics) {}
 
   /** A snapshot stamped `tick` reported `row` for `roid`; its metadata is already applied. */
-  receive(roid: Roid, sent: AsteroidData, tick: number): void {
-    const page = window as unknown as {
-      gameController?: { getCurrPlayer(): { name: string } | null };
-    };
-    const wrongBy = page.gameController?.getCurrPlayer()?.name === 'Orion' ? 20 : 0;
-    const row = { ...sent, position: { x: sent.position.x + wrongBy, y: sent.position.y } };
+  receive(roid: Roid, row: AsteroidData, tick: number): void {
     let track = this.tracks.get(roid.id);
     const fresh = !track || track.roid !== roid;
     if (!track || fresh) {

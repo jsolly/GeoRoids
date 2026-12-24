@@ -4,17 +4,17 @@
     {
       "id": "play",
       "runner": "macos-15",
-      "minutes": 22
+      "minutes": 20
     }
   ],
   "port": 4500,
   "stackArgs": [],
-  "command": "'node' 'look.mjs'",
-  "askedAt": 1798138328753,
+  "command": "'node' 'pace.mjs'",
+  "askedAt": 1798138328802,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p16r8/look",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p16r8/pace",
     "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/p16r8/look"
+      "/tmp/claude-0/s/855914813762/scratchpad/p16r8/pace"
     ],
     "links": [
       [

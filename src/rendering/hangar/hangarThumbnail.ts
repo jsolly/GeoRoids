@@ -17,7 +17,6 @@ import {
   type HangarModel,
 } from './hangarModel';
 import { HangarStage, projectModelPoint } from './hangarStage';
-import { HERO_FLOATS } from './hero/solid';
 
 /** Lit pixels per canvas pixel each way, scaled down for clean edges. */
 const SUPERSAMPLE = 2;
@@ -44,7 +43,7 @@ function closeUp(stage: HangarStage, width: number, height: number): void {
   let [left, top, right, bottom] = [Infinity, Infinity, -Infinity, -Infinity];
   for (const [index, { vertices }] of stage.parts.entries()) {
     const model = (poses[index] as (typeof poses)[number]).model;
-    for (let i = 0; i < vertices.length; i += HERO_FLOATS) {
+    for (let i = 0; i < vertices.length; i += 8) {
       const [x, y, z] = vertices.subarray(i, i + 3) as unknown as [number, number, number];
       if (projectModelPoint(view, model, x, y, z, point)) {
         left = Math.min(left, point.x);

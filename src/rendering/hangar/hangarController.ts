@@ -86,8 +86,6 @@ const DISPLAY_FONT = '"Chakra Petch", system-ui, sans-serif';
 const CLICK_SLOP = 6;
 /** Each drive lights on its own note, semitones from the stock one. */
 const BURN_NOTE: Readonly<Record<string, number>> = { 'engine-torch': -5, 'engine-vane': 5 };
-/** One module's clunk is a smaller blow than the whole hull closing, so it sounds higher. */
-const DOCK_NOTE = 4;
 /** The bay's room tone under the hangar, as a loop level. */
 const HUM_LEVEL = 0.1;
 /** How far the score steps back while the hangar is open, dB, so the refit's own sounds lead. */
@@ -148,8 +146,6 @@ interface Tag {
   readonly name: string;
   readonly label: string;
   readonly look: (typeof TAG)['large' | 'short'];
-  /** 0..1, up from nothing once its part has settled. */
-  readonly shown: number;
   plate: Rect;
 }
 
@@ -491,7 +487,7 @@ export class HangarStageController {
     const cues: Readonly<Record<StageEvent['kind'], CueId | null>> = {
       open: 'hangar-explode',
       unlatch: 'hangar-unlatch',
-      dock: 'hangar-lock',
+      dock: 'hangar-unlatch',
       servo: 'hangar-seat',
       ignite: 'hangar-ignite',
       seat: event.kind === 'seat' && event.last ? 'hangar-lock' : 'ui-tick',
@@ -502,11 +498,9 @@ export class HangarStageController {
         cue,
         event.kind === 'unlatch'
           ? { semitones: -event.order * 0.7 }
-          : event.kind === 'dock'
-            ? { semitones: DOCK_NOTE }
-            : event.kind === 'ignite'
-              ? { semitones: BURN_NOTE[event.engine ?? ''] ?? 0 }
-              : undefined
+          : event.kind === 'ignite'
+            ? { semitones: BURN_NOTE[event.engine ?? ''] ?? 0 }
+            : undefined
       );
     }
     if (event.kind === 'seat' && event.last) {
@@ -640,10 +634,8 @@ export class HangarStageController {
     }
     this.placeTags(tags, bodies, clear, step);
     for (const tag of tags) {
-      ctx.globalAlpha = tag.shown;
       this.drawTag(tag);
     }
-    ctx.globalAlpha = 1;
   }
 
   /**
@@ -663,7 +655,7 @@ export class HangarStageController {
     const small = clear.width < 560;
     for (const [index, part] of parts.entries()) {
       const pose = poses[index];
-      if (!pose || part.slot === 'traffic') {
+      if (!pose || part.slot === 'drone') {
         continue;
       }
       const seen = onScreen(view, pose.model, part);
@@ -675,9 +667,7 @@ export class HangarStageController {
         continue;
       }
       const lit = hoveredSlot === slot || hoverSlot === slot;
-      const shown = this.stage.settled(index, this.stageTime);
       if (
-        shown === 0 ||
         ((!exploded || selectedSlot !== null) && !lit) ||
         !projectModelPoint(view, pose.model, ...part.anchor, p) ||
         !contains(clear, p.x, p.y) ||
@@ -695,7 +685,6 @@ export class HangarStageController {
         label: SLOT_LABEL[slot].toUpperCase(),
         box: seen.box,
         look: small ? TAG.short : TAG.large,
-        shown,
         plate: seen.box,
       });
     }

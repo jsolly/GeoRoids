@@ -114,14 +114,14 @@ export function occlusionGrid(parts: readonly Float32Array[]): OcclusionGrid {
     for (let i = 0; i < v.length; i += HERO_FLOATS * 3) {
       const [ax, ay, az] = [v[i] as number, v[i + 1] as number, v[i + 2] as number];
       const [ux, uy, uz] = [
-        (v[i + HERO_FLOATS] as number) - ax,
-        (v[i + HERO_FLOATS + 1] as number) - ay,
-        (v[i + HERO_FLOATS + 2] as number) - az,
+        (v[i + 8] as number) - ax,
+        (v[i + 9] as number) - ay,
+        (v[i + 10] as number) - az,
       ];
       const [wx, wy, wz] = [
-        (v[i + HERO_FLOATS * 2] as number) - ax,
-        (v[i + HERO_FLOATS * 2 + 1] as number) - ay,
-        (v[i + HERO_FLOATS * 2 + 2] as number) - az,
+        (v[i + 16] as number) - ax,
+        (v[i + 17] as number) - ay,
+        (v[i + 18] as number) - az,
       ];
       const rows = Math.max(1, Math.ceil(Math.hypot(ux, uy, uz) / step));
       const columns = Math.max(1, Math.ceil(Math.hypot(wx, wy, wz) / step));

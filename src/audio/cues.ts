@@ -585,7 +585,7 @@ export const CUES = {
   },
   /**
    * Enter Universe: spool, a held breath, the ignition hit on the launch's flash, and the ship
-   * tearing past the camera.
+   * tearing away.
    */
   'launch-ignition': {
     ...base,

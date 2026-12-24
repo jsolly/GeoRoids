@@ -26,8 +26,8 @@ export const BAY_LAMPS: readonly {
 }[] = [
   { at: [-2.55, 2.5, 1.02], warm: true, radius: 0.42 },
   { at: [2.55, 2.5, 1.02], warm: true, radius: 0.42 },
-  { at: [-1.05, 4.05, 0.98], warm: false, radius: 0.6 },
-  { at: [1.05, 4.05, 0.98], warm: false, radius: 0.6 },
+  { at: [-1.05, 4.05, 0.98], warm: false, radius: 0.5 },
+  { at: [1.05, 4.05, 0.98], warm: false, radius: 0.5 },
   { at: [-1.86, 0.55, 0.62], warm: true, radius: 0.2 },
   { at: [1.86, 0.55, 0.62], warm: true, radius: 0.2 },
 ];
@@ -375,15 +375,6 @@ export const STEAM_VENTS: readonly [Vec3, Vec3] = [
 ];
 export const WELD: Vec3 = [2.02, 2.3, 0.02];
 
-/** The ground crew at work: where each stands, which way they face, degrees, and what they are at. */
-const CREW: readonly { part: string; at: readonly [x: number, y: number]; turn: number }[] = [
-  { part: 'bay-welder', at: [WELD[0] - 0.05, WELD[1] - 0.03], turn: 28 },
-  { part: 'bay-crew', at: [-1.62, 1.42], turn: -42 },
-  { part: 'bay-crew', at: [-1.5, 3.55], turn: -100 },
-  { part: 'bay-crew', at: [0.42, 3.75], turn: 172 },
-];
-const CREW_SIZE = 1.25;
-
 let bay: Float32Array | null = null;
 
 /** The bay with its floor under a pedestal whose deck is at `deck`. */
@@ -396,9 +387,6 @@ export function stageBay(deck: number): Float32Array {
     serviceArm(s, z);
     s.within({ scale: [-1, 1, 1] }, () => serviceArm(s, z));
     stores(s, z);
-    for (const { part, at, turn } of CREW) {
-      s.within({ at: [at[0], at[1], z], turn: [turn, 0, 0], scale: CREW_SIZE }, () => s.cast(part));
-    }
     bay = Float32Array.from(s.vertices);
   }
   return bay;

@@ -19,9 +19,9 @@ jobs:
     strategy:
       fail-fast: false
       # Public repositories share a pool of concurrent runners; leave some for CI and other agents.
-      max-parallel: 3
+      max-parallel: 8
       matrix:
-        job: [{"id":"command-desktop-hangar","runner":"macos-15","minutes":70},{"id":"command-phone-hangar","runner":"macos-15","minutes":70},{"id":"command-desktop-hangar-inventory","runner":"macos-15","minutes":70},{"id":"command-phone-hangar-inventory","runner":"macos-15","minutes":70}]
+        job: [{"id":"command-universe-map","runner":"ubuntu-24.04","minutes":70},{"id":"command-tools","runner":"ubuntu-24.04","minutes":70},{"id":"command-multiplayer","runner":"ubuntu-24.04","minutes":70},{"id":"command-joining","runner":"ubuntu-24.04","minutes":70},{"id":"command-hangar","runner":"ubuntu-24.04","minutes":70},{"id":"command-flight","runner":"ubuntu-24.04","minutes":70},{"id":"command-wiki","runner":"ubuntu-24.04","minutes":70},{"id":"command-server-1","runner":"ubuntu-24.04","minutes":70},{"id":"command-server-2","runner":"ubuntu-24.04","minutes":70},{"id":"command-server-3","runner":"ubuntu-24.04","minutes":70}]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:

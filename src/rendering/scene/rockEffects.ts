@@ -120,7 +120,7 @@ const BURST_LOOK: Readonly<Record<RockMineralId, BurstLook>> = {
     dust: 1,
     sparks: 0.7,
     embers: 0.6,
-    blaze: 1.5,
+    blaze: 1.8,
     pace: 0.8,
     hot: 0.2,
     ring: 0.4,
@@ -131,7 +131,7 @@ const BURST_LOOK: Readonly<Record<RockMineralId, BurstLook>> = {
     dust: 0.5,
     sparks: 0.7,
     embers: 1.5,
-    blaze: 1.75,
+    blaze: 2.05,
     pace: 1,
     hot: 0.1,
     ring: 0.5,
@@ -142,7 +142,7 @@ const BURST_LOOK: Readonly<Record<RockMineralId, BurstLook>> = {
     dust: 0.75,
     sparks: 1.1,
     embers: 2,
-    blaze: 2,
+    blaze: 2.45,
     pace: 1.3,
     hot: 0.3,
     ring: 0.3,
@@ -153,7 +153,7 @@ const BURST_LOOK: Readonly<Record<RockMineralId, BurstLook>> = {
     dust: 1,
     sparks: 0.5,
     embers: 2.4,
-    blaze: 2.1,
+    blaze: 2.5,
     pace: 0.6,
     hot: 0.3,
     ring: 0,
@@ -164,7 +164,7 @@ const BURST_LOOK: Readonly<Record<RockMineralId, BurstLook>> = {
     dust: 0.3,
     sparks: 0.8,
     embers: 1,
-    blaze: 1.7,
+    blaze: 2.05,
     pace: 1,
     hot: 0.1,
     ring: 0.45,
@@ -175,7 +175,7 @@ const BURST_LOOK: Readonly<Record<RockMineralId, BurstLook>> = {
     dust: 1,
     sparks: 0.6,
     embers: 2,
-    blaze: 2.1,
+    blaze: 2.5,
     pace: 0.7,
     hot: 0.4,
     ring: 0,
@@ -183,8 +183,18 @@ const BURST_LOOK: Readonly<Record<RockMineralId, BurstLook>> = {
     pops: 0,
   },
 };
-/** Seconds a break's fire burns, longer for a bigger rock, and the loose puffs round it. */
-const FIRE = { life: 1.05, lifePerRadius: 0.006, longest: 1.7, puffs: 7 } as const;
+/**
+ * Seconds a break's fire burns, longer for a bigger rock, and the loose puffs round it. Past
+ * `heldFrom` world units of radius it reaches up to `heldIn` less far, so a giant's stays on its own ground.
+ */
+const FIRE = {
+  life: 1.35,
+  lifePerRadius: 0.006,
+  longest: 1.95,
+  puffs: 7,
+  heldFrom: 45,
+  heldIn: 0.35,
+} as const;
 /** Seconds between a crystal's pops. */
 const POP_GAP = 0.045;
 
@@ -1074,7 +1084,8 @@ export class RockEffects {
    */
   private fire(frame: SceneFrame, rock: ShatteredRock, r: number): void {
     const burning = fireOf(rock.mineral);
-    const reach = r * BURST_LOOK[rock.mineral].blaze;
+    const close = FIRE.heldIn * (1 - Math.min(1, FIRE.heldFrom / r));
+    const reach = r * BURST_LOOK[rock.mineral].blaze * (1 - close);
     const life = Math.min(FIRE.longest, FIRE.life + r * FIRE.lifePerRadius);
     this.particle(
       frame,

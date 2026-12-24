@@ -721,7 +721,7 @@ void main() {
     a = smoothstep(0.0, 0.16 + 0.5 * fray, body) * (1.0 - fray * fray * fray) * v_color.a;
     // Hottest deep inside and in the crowns of its billows; the creases go to soot first.
     float burnt = f / ${glslFloat(BLAZE_LOOK.outBy)};
-    float heat = 1.22 - burnt * 1.0 + (billow - 0.55) * 1.35 - r * (0.72 + 0.6 * burnt);
+    float heat = 1.28 - burnt * 0.92 + (billow - 0.55) * 1.35 - r * (0.68 + 0.5 * burnt);
     vec2 key = normalize(${glslVec3(KEY_LIGHT)}.xy);
     vec2 side = vec2(-v_axis.y, v_axis.x);
     float across = dot(v_axis * v_uv.x + side * v_uv.y, key);
@@ -733,7 +733,7 @@ void main() {
     vec3 flame = mix(v_color.rgb, vec3(1.0, 0.85, 0.55) * max(v_color.r, 0.7) + v_color.rgb * 0.2, 0.16) * ${glslFloat(BLAZE_LOOK.flame)};
     vec3 white = mix(v_color.rgb, vec3(1.0, 0.96, 0.86), v_color.r > v_color.b ? 0.72 : 0.45) * ${glslFloat(BLAZE_LOOK.white)};
     vec3 glowing = mix(soot, ember, smoothstep(0.12, 0.42, heat));
-    glowing = mix(glowing, flame, smoothstep(0.34, 0.68, heat));
+    glowing = mix(glowing, flame * (0.42 + 0.8 * lit), smoothstep(0.34, 0.74, heat));
     // What has gone out is smoke: the floor shows through it.
     a *= 0.72 + 0.28 * smoothstep(0.02, 0.4, heat);
     float heart = 1.0 - smoothstep(${glslFloat(BLAZE_LOOK.whiteBy * 0.3)}, ${glslFloat(BLAZE_LOOK.whiteBy)}, f);

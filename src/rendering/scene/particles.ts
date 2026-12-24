@@ -92,13 +92,13 @@ export const DUST_LOOK = {
 /** How a `blaze` burns over its life; both renderers read it. */
 export const BLAZE_LOOK = {
   /** Share of its life its white heart lasts, and at which the last of its fire is out. */
-  whiteBy: 0.3,
-  outBy: 0.8,
+  whiteBy: 0.24,
+  outBy: 0.86,
   /** Brightness of the heart and of the flame round it. */
   white: 2.1,
   flame: 1.75,
   /** Share of its life at which gaps open in it. */
-  frayFrom: 0.34,
+  frayFrom: 0.4,
 } as const;
 
 /** Whether particles of `kind` hang over the floor, under every body. */

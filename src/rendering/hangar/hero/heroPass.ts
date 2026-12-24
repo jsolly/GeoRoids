@@ -50,7 +50,7 @@ uniform mat4 u_model;
 uniform vec2 u_shake;
 uniform float u_reflect;
 out vec3 v_normal;
-flat out float v_tone;
+out float v_tone;
 out float v_edge;
 out vec3 v_position;
 out vec3 v_world;
@@ -103,7 +103,7 @@ uniform float u_reflect;
 uniform float u_fog;
 uniform float u_shadowed;
 in vec3 v_normal;
-flat in float v_tone;
+in float v_tone;
 in float v_edge;
 in vec3 v_position;
 in vec3 v_world;
@@ -151,11 +151,20 @@ void main() {
   }
   vec3 view = normalize((u_reflect > 0.5 ? vec3(u_eye.xy, ${f(2 * STAGE_FLOOR_Z)} - u_eye.z) : u_eye) - world);
   // Models are only ever turned, moved and scaled evenly.
-  float side = gl_FrontFacing == (u_reflect < 0.5) ? 1.0 : -1.0;
-  vec3 n = normalize(v_normal) * side;
-  vec3 turned = normalize(mat3(u_model) * n);
+  mat3 turn = mat3(u_model) / length(u_model[0].xyz);
+  // The way in from the facet's hard edge: how the distance to it grows across the picture.
+  vec3 px = dFdx(v_position);
+  vec3 py = dFdy(v_position);
+  vec3 face = cross(px, py);
+  vec3 inward = (cross(py, face) * dFdx(v_edge) + cross(face, px) * dFdy(v_edge)) / max(1e-20, dot(face, face));
+  float grows = length(inward);
+  inward = grows > 0.1 ? inward / grows : vec3(0.0);
+  vec3 n = normalize(v_normal);
+  vec3 turned = turn * n;
+  turned *= gl_FrontFacing == (u_reflect < 0.5) ? 1.0 : -1.0;
   // A rounded face still shows its own light where its shared normal leans past the horizon.
   turned = normalize(turned - view * min(0.0, dot(turned, view)));
+  n = transpose(turn) * turned;
   int material = int(v_tone + 0.001);
   float open = 1.0;
   if (u_aloneGrid.w > 0.0) {
@@ -178,7 +187,7 @@ void main() {
   }
   float shaded = u_shadowed > 0.5 ? keyLight(v_position, n) : 1.0;
   vec3 lit = shadeHero(material, v_tone - float(material), v_edge, v_position, n,
-      u_toShade * turned, turned, world, normalize(transpose(mat3(u_model)) * view), view, u_perPixel / gl_FragCoord.w,
+      inward, turn, u_toShade, world, normalize(transpose(mat3(u_model)) * view), view, u_perPixel / gl_FragCoord.w,
       mix(shaded, 1.0, u_fireShadow), open, u_identity,
       u_glow * (1.0 + 0.4 * u_highlight), u_highlight, flash, u_deck, u_mood, u_under, u_warm, u_contact,
       u_fire, vec4(u_fireColor, mix(1.0, shaded, u_fireShadow)));

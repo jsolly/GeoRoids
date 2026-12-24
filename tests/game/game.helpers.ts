@@ -171,7 +171,7 @@ export async function closeMap(page: Page, frames: Frames, touch: boolean): Prom
 }
 
 /** Frames the hangar needs to show or hide: its dialog mounts and unmounts on its next frames. */
-const HANGAR_FRAMES = 10;
+export const HANGAR_FRAMES = 10;
 
 /** Opens the hangar from the title and its refit at `slot`, so that slot's module cards stand. */
 export async function openRefit(page: Page, frames: Frames, slot: LoadoutSlot): Promise<void> {

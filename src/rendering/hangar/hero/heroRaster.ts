@@ -129,6 +129,40 @@ function scan(
   }
 }
 
+/** The unit way in from a facet triangle's hard edge: how the distance to it grows; zero for a smooth one. */
+function inwardOf(v: Float32Array, o: number, out: [number, number, number]): void {
+  const [ea, eb, ec] = [at(v, o + 7), at(v, o + 15), at(v, o + 23)];
+  out.fill(0);
+  if (Math.abs(eb - ea) + Math.abs(ec - ea) < 1e-6) {
+    return;
+  }
+  const b: number[] = [];
+  const c: number[] = [];
+  let [bb, bc, cc] = [0, 0, 0];
+  for (let k = 0; k < 3; k++) {
+    const x = at(v, o + 8 + k) - at(v, o + k);
+    const y = at(v, o + 16 + k) - at(v, o + k);
+    b.push(x);
+    c.push(y);
+    bb += x * x;
+    bc += x * y;
+    cc += y * y;
+  }
+  const area = bb * cc - bc * bc;
+  if (area < 1e-16) {
+    return;
+  }
+  const alongB = ((eb - ea) * cc - (ec - ea) * bc) / area;
+  const alongC = ((ec - ea) * bb - (eb - ea) * bc) / area;
+  for (const k of [0, 1, 2] as const) {
+    out[k] = (b[k] as number) * alongB + (c[k] as number) * alongC;
+  }
+  const length = Math.hypot(out[0], out[1], out[2]) || 1;
+  for (const k of [0, 1, 2] as const) {
+    out[k] /= length;
+  }
+}
+
 export class HeroRaster {
   private depth = new Float32Array(0);
   private facet = new Int32Array(0);
@@ -287,7 +321,7 @@ export class HeroRaster {
     height: number
   ): void {
     const { view } = scene;
-    const shade = view.toShade;
+    const world: [number, number, number] = [0, 0, 1];
     const perPixel = view.height / height / view.focalPx;
     const out: Rgb = [0, 0, 0];
     const spot = new Float32Array(3);
@@ -297,8 +331,9 @@ export class HeroRaster {
       edge: 0,
       p: [0, 0, 0],
       n: [0, 0, 1],
-      shade: [0, 0, 1],
-      world: [0, 0, 1],
+      inward: [0, 0, 0],
+      turn: new Float32Array(9),
+      toShade: view.toShade,
       at: [0, 0, 0],
       sight: [0, 0, 1],
       view: [0, 0, 1],
@@ -334,7 +369,7 @@ export class HeroRaster {
       p[1] = mix(1);
       p[2] = mix(2);
       surface.edge = mix(7);
-      const code = at(v, o + 6);
+      const code = mix(6);
       surface.material = Math.floor(code + 0.001) as HeroMaterial;
       surface.tone = code - surface.material;
       const m = pose.model;
@@ -354,13 +389,16 @@ export class HeroRaster {
       let nx = mix(3);
       let ny = mix(4);
       let nz = mix(5);
-      const bent = Math.hypot(nx, ny, nz);
-      nx /= bent;
-      ny /= bent;
-      nz /= bent;
+      const long = Math.hypot(nx, ny, nz) || 1;
+      nx /= long;
+      ny /= long;
+      nz /= long;
+      inwardOf(v, o, surface.inward);
       // Models are only ever turned, moved and scaled evenly.
-      const { world } = surface;
       const size = Math.hypot(at(m, 0), at(m, 1), at(m, 2));
+      for (let i = 0; i < 9; i++) {
+        surface.turn[i] = at(m, Math.floor(i / 3) * 4 + (i % 3)) / size;
+      }
       for (const r of [0, 1, 2] as const) {
         world[r] = (at(m, r) * nx + at(m, 4 + r) * ny + at(m, 8 + r) * nz) / size;
       }
@@ -372,9 +410,6 @@ export class HeroRaster {
           size;
       }
       if (!this.fronts[triangle]) {
-        nx = -nx;
-        ny = -ny;
-        nz = -nz;
         for (const r of [0, 1, 2] as const) {
           world[r] = -world[r];
         }
@@ -388,13 +423,12 @@ export class HeroRaster {
           world[r] = (world[r] - surface.view[r] * facing) / length;
         }
       }
+      nx = (at(m, 0) * world[0] + at(m, 1) * world[1] + at(m, 2) * world[2]) / size;
+      ny = (at(m, 4) * world[0] + at(m, 5) * world[1] + at(m, 6) * world[2]) / size;
+      nz = (at(m, 8) * world[0] + at(m, 9) * world[1] + at(m, 10) * world[2]) / size;
       n[0] = nx;
       n[1] = ny;
       n[2] = nz;
-      for (const r of [0, 1, 2] as const) {
-        surface.shade[r] =
-          at(shade, r) * world[0] + at(shade, 3 + r) * world[1] + at(shade, 6 + r) * world[2];
-      }
       surface.pixel = (this.depth[cell] as number) * perPixel;
       toKey(
         scene.key,

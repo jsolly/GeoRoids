@@ -276,12 +276,9 @@ export const HERO_LIGHT = {
   warp: 0.016,
   warpScale: 9,
   /** Foil is creased into small flats: how far each leans, how it bows, and how many to a unit. */
-  crumple: 0.6,
-  crumpleBow: 0.42,
-  crumpleScale: 17,
-  /** Finer creases break the big ones up: how far those lean, and how many to one big flat. */
-  crinkle: 0.4,
-  crinkleScale: 2.7,
+  crumple: 0.85,
+  crumpleBow: 0.5,
+  crumpleScale: 26,
   /** Width of one tow of carbon twill. */
   weave: 0.0065,
   /** Dirt settles where air and hands do not reach: how dark, in a corner shut in on all sides. */
@@ -990,21 +987,11 @@ export function shadeHero(
     );
   }
   if (s.material === HERO.foil) {
-    // The creases run aslant and stretch along their run, so no face of a box shows a tiling.
-    const q: Rgb = [
-      (p[0] * 0.62 + p[1] * 0.41 - p[2] * 0.3) * L.crumpleScale,
-      (p[1] * 1.12 - p[0] * 0.55 + p[2] * 0.37) * L.crumpleScale,
-      (p[2] * 1.05 + p[0] * 0.33 - p[1] * 0.48) * L.crumpleScale,
-    ];
+    const q: Rgb = [p[0] * L.crumpleScale, p[1] * L.crumpleScale, p[2] * L.crumpleScale];
     const flat = foilFlat(q);
-    const fine = foilFlat([q[0] * L.crinkleScale, q[1] * L.crinkleScale, q[2] * L.crinkleScale]);
     for (const axis of C) {
       const turned = hash3(flat.cell[0] + axis * 31, flat.cell[1] + 7, flat.cell[2] + axis * 17);
-      const creased = hash3(fine.cell[0] + axis * 31, fine.cell[1] + 7, fine.cell[2] + axis * 17);
-      lean(
-        axis,
-        (turned - 0.5) * L.crumple + flat.off[axis] * L.crumpleBow + (creased - 0.5) * L.crinkle
-      );
+      lean(axis, (turned - 0.5) * L.crumple + flat.off[axis] * L.crumpleBow);
     }
   }
   // Hard edges are rounded: the normal swings out over them, unless the model's own bevel does it.
@@ -1246,12 +1233,6 @@ ivec3 foilFlat(vec3 q, out vec3 off) {
     }
   }
   return cell;
-}
-vec3 foilTurn(ivec3 cell) {
-  return vec3(
-    hash3(cell + ivec3(0, 7, 0)),
-    hash3(cell + ivec3(31, 7, 17)),
-    hash3(cell + ivec3(62, 7, 34))) - 0.5;
 }
 vec3 bay(vec3 r, float rough) {
   float h = r.z * (4.2 - 2.6 * rough);
@@ -1496,15 +1477,14 @@ vec3 shadeHero(int material, float toneIn, float edge, vec3 p, vec3 n, vec3 inwa
       + (valueNoise(p * ${g(L.warpScale)} + vec3(90.0, 0.0, 0.0)) - 0.5) * wander * along_(vec3(0.0, 0.0, 1.0), n);
   }
   if (material == ${HERO.foil}) {
-    vec3 q = vec3(
-      dot(p, vec3(0.62, 0.41, -0.3)),
-      dot(p, vec3(-0.55, 1.12, 0.37)),
-      dot(p, vec3(0.33, -0.48, 1.05))) * ${g(L.crumpleScale)};
+    vec3 q = p * ${g(L.crumpleScale)};
     vec3 off;
-    vec3 fineOff;
-    vec3 turned = foilTurn(foilFlat(q, off));
-    vec3 creased = foilTurn(foilFlat(q * ${g(L.crinkleScale)}, fineOff));
-    vec3 crease = turned * ${g(L.crumple)} + off * ${g(L.crumpleBow)} + creased * ${g(L.crinkle)};
+    ivec3 flatAt = foilFlat(q, off);
+    vec3 turned = vec3(
+      hash3(flatAt + ivec3(0, 7, 0)),
+      hash3(flatAt + ivec3(31, 7, 17)),
+      hash3(flatAt + ivec3(62, 7, 34)));
+    vec3 crease = (turned - 0.5) * ${g(L.crumple)} + off * ${g(L.crumpleBow)};
     relief += crease - n * dot(crease, n);
   }
   float roundOver = ${g(L.bevel)} + pixel * 0.7;

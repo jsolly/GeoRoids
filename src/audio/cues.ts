@@ -222,7 +222,11 @@ export const CUES = {
   shot: {
     ...base,
     ...rung('shot'),
-    asset: kitLaser,
+    // The same take an octave down gives the crack a chest.
+    layers: [
+      { asset: kitLaser, gainDb: 0 },
+      { asset: kitLaser, gainDb: -3, sizePitch: [-12, -12] },
+    ],
     voices: 6,
     pitchJitter: 1,
     gainJitterDb: 1,
@@ -541,7 +545,8 @@ export const CUES = {
   'bank-whoosh': {
     ...base,
     asset: 'bank-whoosh',
-    gainDb: -14,
+    gainDb: -12.5,
+    duck: [5, 0.16],
     voices: 1,
     pitchJitter: 4,
     gainJitterDb: 3,
@@ -552,7 +557,8 @@ export const CUES = {
   'thrust-burst': {
     ...base,
     asset: 'thrust-burst',
-    gainDb: -17,
+    gainDb: -15,
+    duck: [5, 0.12],
     voices: 2,
     pitchJitter: 1,
     gainJitterDb: 1.5,

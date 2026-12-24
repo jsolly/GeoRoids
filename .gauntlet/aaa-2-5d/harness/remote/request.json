@@ -3,18 +3,18 @@
   "jobs": [
     {
       "id": "play",
-      "runner": "macos-15",
+      "runner": "ubuntu-24.04",
       "minutes": 15
     }
   ],
   "port": 4520,
   "stackArgs": [],
-  "command": "'node' 'hitch.mjs'",
-  "askedAt": 1798117589704,
+  "command": "'node' 'live.mjs'",
+  "askedAt": 1798117589640,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p15r9/hitch1",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p15r9/live",
     "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/p15r9/hitch1"
+      "/tmp/claude-0/s/855914813762/scratchpad/p15r9/live"
     ],
     "links": [
       [

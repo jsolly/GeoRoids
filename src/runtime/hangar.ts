@@ -44,6 +44,7 @@ import {
   type HangarStatRow,
   hangarStatRows,
   holdStatRows,
+  type SatelliteShape,
   satelliteStatRows,
   silkStatRows,
   toolStatRows,
@@ -95,6 +96,10 @@ export interface HangarItemView {
   /** A tool the ship can switch to right now. */
   readonly available: boolean;
   readonly compare: readonly HangarStatRow[];
+  /** What `compare` is against, or null when it is the item's own figures. */
+  readonly against: string | null;
+  /** How to come by one, for what the pilot does not have. */
+  readonly earn: { readonly title: string; readonly steps: readonly string[] } | null;
 }
 
 export interface HangarView {
@@ -171,6 +176,12 @@ function freezeRows(rows: readonly HangarStatRow[]): readonly HangarStatRow[] {
   return Object.freeze(rows.map((row) => Object.freeze({ ...row })));
 }
 
+const NEST_STEPS: readonly string[] = [
+  'Follow the red screen edge or a red map triangle to a spider nest.',
+  'Shoot its guards from outside their bite: one laser hit kills.',
+  'Fly over the bright, labeled hardware in the salvage. Two nests in three hold a tool.',
+];
+
 function readEquipment(
   kitId: ShipKitId,
   loadout: ShipLoadout,
@@ -207,6 +218,8 @@ function readEquipment(
         !ship.exploding &&
         !ship.furnaceTransit,
       compare: freezeRows(toolStatRows(kitId, loadout, equipped, id)),
+      against: id === equipped ? null : toolName(equipped).name,
+      earn: owned ? null : { title: `Win the ${tool.name}`, steps: NEST_STEPS },
     });
   });
 }
@@ -233,10 +246,19 @@ function readSatellites(player: Player | null): HangarItemView[] {
             (pickup.state === 'stored' || pickup.state === 'orbiting')
         )
     : [];
-  const share = (pickup: { health: number; maxHealth: number }) =>
-    pickup.maxHealth > 0 ? pickup.health / pickup.maxHealth : 0;
+  const shape = (pickup: (typeof mine)[number]): SatelliteShape => ({
+    typeId: pickup.typeId,
+    health: pickup.maxHealth > 0 ? pickup.health / pickup.maxHealth : 0,
+  });
   const inOrbit = mine.find((pickup) => pickup.state === 'orbiting');
-  const orbiting = inOrbit !== undefined ? share(inOrbit) : 0;
+  // With nothing in orbit the types are weighed against each other, from the first.
+  const yardstick: { name: string; shape: SatelliteShape } =
+    inOrbit !== undefined
+      ? { name: `${inOrbit.name} in orbit`, shape: shape(inOrbit) }
+      : {
+          name: SATELLITE_PROFILES[0].displayName,
+          shape: { typeId: SATELLITE_PROFILES[0].typeId, health: 1 },
+        };
   const aboard = mine
     .toSorted((a, b) => Number(b.state === 'orbiting') - Number(a.state === 'orbiting'))
     .map((pickup) =>
@@ -250,7 +272,9 @@ function readSatellites(player: Player | null): HangarItemView[] {
         equipped: pickup.state === 'orbiting',
         held: true,
         available: false,
-        compare: freezeRows(satelliteStatRows(orbiting, share(pickup))),
+        compare: freezeRows(satelliteStatRows(yardstick.shape, shape(pickup))),
+        against: pickup === inOrbit ? null : yardstick.name,
+        earn: null,
       })
     );
   const loose = SATELLITE_PROFILES.filter(
@@ -266,7 +290,19 @@ function readSatellites(player: Player | null): HangarItemView[] {
       equipped: false,
       held: false,
       available: false,
-      compare: freezeRows(satelliteStatRows(orbiting, 1)),
+      compare: freezeRows(
+        satelliteStatRows(yardstick.shape, { typeId: profile.typeId, health: 1 })
+      ),
+      against:
+        inOrbit === undefined && profile.typeId === yardstick.shape.typeId ? null : yardstick.name,
+      earn: {
+        title: 'Find one in the field',
+        steps: [
+          player ? 'Look for a lilac glow in the field.' : 'Launch, then look for a lilac glow.',
+          'Fly close: it joins your ship by itself.',
+          'It orbits you and marks ore for the crew.',
+        ],
+      },
     })
   );
   return [...aboard, ...loose];
@@ -291,6 +327,8 @@ function readCargo(kitId: ShipKitId, player: Player | null): HangarItemView[] {
       held: id === kitId,
       available: false,
       compare: freezeRows(holdStatRows(kitId, id, cargo)),
+      against: id === kitId ? null : `${getShipKit(kitId).name} ore pod`,
+      earn: null,
     });
   return [
     pod(kitId),
@@ -306,6 +344,17 @@ function readCargo(kitId: ShipKitId, player: Player | null): HangarItemView[] {
       held: silk > 0,
       available: false,
       compare: freezeRows(silkStatRows(silk)),
+      against: null,
+      earn:
+        silk > 0
+          ? null
+          : {
+              title: 'Tap a spider for it',
+              steps: [
+                'Fly a Hauler with a Resource Tap, won in spider nests.',
+                'Tap a spider: the silk goes straight to your ledger.',
+              ],
+            },
     }),
   ];
 }

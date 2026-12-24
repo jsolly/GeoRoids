@@ -7,16 +7,24 @@
  *
  * Model space: x forward (fore), y to port, z up, in hull radii.
  *
- * Vertex layout (8 floats): x, y, z, nx, ny, nz, material id plus facet tone,
- * and the distance to the face's nearest hard edge. The renderers chip paint
- * and catch light along those edges, so a plate reads as machined; an edge
- * between nearly coplanar faces (a round tube's sides) counts as no edge.
- * Faces are lit on whichever side is seen, so winding does not matter.
+ * Vertex layout (10 floats): x, y, z, nx, ny, nz, material id plus facet tone,
+ * the distance to the face's nearest hard edge, the open sky baked over the
+ * point (`UNBAKED` for a shape made here) and the light its own lamps spill
+ * there. The renderers chip paint and
+ * catch light along those edges, so a plate reads as machined; an edge between
+ * nearly coplanar faces (a round tube's sides) counts as no edge. Faces are
+ * lit on whichever side is seen, so winding does not matter.
  */
 
 import { facetHash } from '../../scene/shading';
+import { heroMesh, MESH_FLOATS } from './heroMeshes';
 
-export const HERO_FLOATS = 8;
+export const HERO_FLOATS = 10;
+/**
+ * Baked open sky runs 0..1; this marks a shape without one, which gets its
+ * bevels, panel seams and rivets from the shader instead of its own geometry.
+ */
+export const UNBAKED = 2;
 /** Stored for a face with no hard edge near: far beyond any wear width. */
 const NO_EDGE = 1;
 
@@ -68,6 +76,8 @@ export const HERO = {
   lens: 21,
   /** The bay's sealed floor: dark, level and a little wet, so lamps lie on it as pools. */
   floor: 22,
+  /** Gilded mirror: a still, deep gold. */
+  gold: 23,
 } as const;
 export type HeroMaterial = (typeof HERO)[keyof typeof HERO];
 
@@ -213,6 +223,37 @@ export class Solid {
     ];
   }
 
+  /** Place a part modelled in Blender (`heroMeshes.ts`). */
+  cast(name: string): void {
+    const { corners, index } = heroMesh(name);
+    const at = (i: number) => corners[i] as number;
+    // Placements only ever turn, mirror and scale evenly, so normals follow the same matrix.
+    const m = this.matrix as number[];
+    const scale = Math.hypot(m[0] as number, m[4] as number, m[8] as number);
+    const turned = (o: number, move: 0 | 1): Vec3 => {
+      const row = (r: number) =>
+        (m[r] as number) * at(o) +
+        (m[r + 1] as number) * at(o + 1) +
+        (m[r + 2] as number) * at(o + 2) +
+        move * (m[r + 3] as number);
+      return [row(0), row(4), row(8)];
+    };
+    for (const corner of index) {
+      const o = corner * MESH_FLOATS;
+      const n = turned(o + 3, 0);
+      this.vertices.push(
+        ...turned(o, 1),
+        n[0] / scale,
+        n[1] / scale,
+        n[2] / scale,
+        at(o + 6),
+        at(o + 7) >= 1 ? 1 : at(o + 7) * scale,
+        at(o + 8),
+        at(o + 9)
+      );
+    }
+  }
+
   /** Emit a primitive: shared points and the convex faces over them. */
   mesh(points: readonly Vec3[], faces: readonly Face[], crease = CREASE): void {
     const placed = points.map((point) => this.place(point));
@@ -302,7 +343,7 @@ export class Solid {
         return least;
       };
       const push = (p: Vec3, normal: Vec3, tone: number) =>
-        this.vertices.push(...p, ...normal, tone, inset(p));
+        this.vertices.push(...p, ...normal, tone, inset(p), UNBAKED, 0);
       const spot = (i: number) => placed[face.at[i % face.at.length] as number] as Vec3;
       const facing = (i: number) => corners[i % face.at.length] as Vec3;
       const half = (i: number): [Vec3, Vec3, number] => [
@@ -1022,37 +1063,4 @@ function insetOutline(outline: readonly Vec2[], amount: number): Vec2[] {
       point[1] + ((n0[1] + n1[1]) / share) * amount,
     ];
   });
-}
-
-/**
- * A hull cross-section at `x`: a chamfered box round (`y`, `z0`..`z1`), wide
- * `half` each side. `crown` narrows the top, `keel` the bottom, and the
- * shoulder sits at `waist` of the height.
- */
-export function section(
-  x: number,
-  half: number,
-  z0: number,
-  z1: number,
-  options: { y?: number; crown?: number; keel?: number; waist?: number; ridge?: number } = {}
-): Vec3[] {
-  const y = options.y ?? 0;
-  const crown = options.crown ?? 0.55;
-  const keel = options.keel ?? 0.6;
-  const waist = options.waist ?? 0.5;
-  const ridge = options.ridge ?? 0;
-  const h = z1 - z0;
-  const lower = z0 + h * waist * 0.5;
-  const upper = z0 + h * (waist + (1 - waist) * 0.42);
-  return [
-    [x, y - half * keel, z0],
-    [x, y - half, lower],
-    [x, y - half, upper],
-    [x, y - half * crown, z1],
-    [x, y, z1 + h * ridge],
-    [x, y + half * crown, z1],
-    [x, y + half, upper],
-    [x, y + half, lower],
-    [x, y + half * keel, z0],
-  ];
 }

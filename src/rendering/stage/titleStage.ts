@@ -4,7 +4,7 @@
  * launches, and where play has put the pilot; it then lifts the ship off its
  * pad, ignites the engines with a flash, and follows the ship up and back onto
  * the play camera's overhead view. Partway through that climb it steers play's
- * own camera to match its own (`steer`) and crosses a bank of cloud, which opens on
+ * own camera to match its own (`steer`) and opens a ring round the ship onto
  * play's live world (rocks, Town Square, the crew), so the ship lands where play
  * draws the pilot with no cut. Any key or tap once play is ready skips straight
  * to play.
@@ -19,6 +19,7 @@ import { setPlayCovered } from '../../ui/uiUtils';
 import { logger } from '../../utils/Logger';
 import { releaseBitmap, resizeBitmap } from '../bitmapBudget';
 import { watchDevicePixelRatio } from '../devicePixelRatioWatcher';
+import { loadHeroMeshes } from '../hangar/hero/heroMeshes';
 import { forcedWorldBackend } from '../worldRenderer';
 import { CanvasStageRenderer } from './canvasStageRenderer';
 import { GlStageRenderer } from './glStageRenderer';
@@ -27,7 +28,6 @@ import { stageFloorLines, stageGrids } from './stageFloor';
 import { type StageModels, type StageShips, stageModels, stageShips } from './stageModels';
 import {
   LAUNCH_DONE,
-  LAUNCH_HANDOFF,
   REVEAL_AT,
   type StageArrival,
   type StageBox,
@@ -71,6 +71,11 @@ interface LaunchHooks {
   landed(flown: boolean): void;
 }
 
+/**
+ * Seconds the stage's ship takes to hand over to play's own hull once it has landed on it:
+ * the two sit on the same pixels, so this is a breath, not a dissolve.
+ */
+const HANDOFF_SECONDS = 0.16;
 /**
  * The most stage time one painted frame may advance. A longer stall (play's first frames, a tab
  * left behind) holds the launch where it was rather than jumping past a beat of it, the
@@ -139,7 +144,99 @@ function createBackend(canvas: HTMLCanvasElement, models: StageModels): StageBac
   };
 }
 
+/**
+ * The title's stage, which starts once its hero models are down: the menu never waits for them.
+ * Until then it only keeps what the menu last asked of it, and a pilot who launches first goes
+ * straight into play.
+ */
 export function mountTitleStage(
+  canvas: HTMLCanvasElement,
+  kit: ShipKitId,
+  fitted: ShipLoadout,
+  motionAllowed: boolean
+): TitleStage {
+  const menu = { kit, loadout: fitted, motion: motionAllowed, crew: false, up: true };
+  let picture: ((kit: ShipKitId, url: string) => void) | null = null;
+  let loaded = false;
+  let disposed = false;
+  let stage: TitleStage | null = null;
+
+  const start = () => {
+    if (!loaded || disposed || stage !== null || !menu.up) {
+      return;
+    }
+    stage = startTitleStage(canvas, menu.kit, menu.loadout, menu.motion);
+    stage.setCrew(menu.crew);
+    if (picture) {
+      stage.portraits(picture);
+    }
+  };
+  loadHeroMeshes().then(
+    () => {
+      loaded = true;
+      start();
+    },
+    (error: unknown) => {
+      // The title still works without its hero shot: the menu sits on the dark backdrop.
+      logger.error(
+        'STATE',
+        'Title stage models failed to load',
+        boundedDiagnosticError(error, 'Unknown title stage load failure')
+      );
+    }
+  );
+
+  return {
+    select(next) {
+      menu.kit = next;
+      stage?.select(next);
+    },
+    launch: () => stage?.launch(),
+    resetLaunch: () => stage?.resetLaunch(),
+    arrive(read, hooks) {
+      menu.up = false;
+      if (stage) {
+        stage.arrive(read, hooks);
+        return;
+      }
+      canvas.hidden = true;
+      hooks.steer(null);
+      hooks.landed(false);
+    },
+    resume(next) {
+      menu.up = true;
+      menu.kit = next;
+      canvas.hidden = false;
+      if (stage) {
+        stage.resume(next);
+      } else {
+        start();
+      }
+    },
+    refit(loadout) {
+      menu.loadout = loadout;
+      stage?.refit(loadout);
+    },
+    portraits(ready) {
+      picture = ready;
+      stage?.portraits(ready);
+    },
+    setCrew(flying) {
+      menu.crew = flying;
+      stage?.setCrew(flying);
+    },
+    setMotion(allowed) {
+      menu.motion = allowed;
+      stage?.setMotion(allowed);
+    },
+    dispose() {
+      disposed = true;
+      stage?.dispose();
+    },
+  };
+}
+
+function startTitleStage(
   canvas: HTMLCanvasElement,
   kit: ShipKitId,
   fitted: ShipLoadout,
@@ -199,7 +296,7 @@ export function mountTitleStage(
   const seconds = () => clock;
 
   /** The start screen's tag follows the partner's ship as the camera drifts. */
-  const placePartnerTag = ({ x, y, settled }: StageFrame['partner']) => {
+  const placePartnerTag = ({ x, y }: StageFrame['partner']) => {
     const screen = document.querySelector<HTMLElement>(`#${START_SCREEN_ID}`);
     // Inside the hero window, whatever the camera does: never over the logo or the ship bay.
     const inside = (at: number, from: number, size: number, before: number, after: number) =>
@@ -208,7 +305,6 @@ export function mountTitleStage(
     const top = inside(y, hero.y, hero.height, PARTNER_TAG.height, 0);
     screen?.style.setProperty('--partner-x', `${left.toFixed(1)}px`);
     screen?.style.setProperty('--partner-y', `${top.toFixed(1)}px`);
-    screen?.style.setProperty('--partner-shown', settled.toFixed(2));
   };
 
   const paint = () => {
@@ -238,19 +334,21 @@ export function mountTitleStage(
       return;
     }
     if (handoffAt !== null) {
-      if (time - handoffAt >= LAUNCH_HANDOFF) {
+      // Landed: play draws its own hull now, and the stage's fades off it.
+      const fade = Math.min(1, Math.max(0, (time - handoffAt) / HANDOFF_SECONDS));
+      canvas.style.opacity = String(1 - fade);
+      if (fade >= 1) {
         hide();
       }
       return;
     }
-    if (frame.veil || frame.crossed) {
-      // Play paints again under the closing cloud, on the stage's camera, ready for it to open.
+    if (frame.reveal || frame.veil === 0) {
+      // Play shows through from here on the stage's camera, so it paints again.
       setPlayCovered(false);
       hooks?.steer(frame.landing);
     }
     if ((scene.launchElapsed(time) ?? 0) >= LAUNCH_DONE) {
       handoffAt = time;
-      scene.handOver();
       land(true);
     }
   };
@@ -324,6 +422,7 @@ export function mountTitleStage(
     readArrival = null;
     handoffAt = null;
     delete canvas.dataset['launching'];
+    canvas.style.opacity = '';
   }
 
   function hide() {

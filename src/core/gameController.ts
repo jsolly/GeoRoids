@@ -559,7 +559,6 @@ export class GameController {
     network.netClock.advanceFrame();
     advanceMeteors(network.netClock.predictionTick());
     const ship = currPlayer.ship;
-    ship.serverOwnsMotion = network.serverMovesHull();
     ship.update();
     // Only free flight is measured: a wreck, a ride or a server-carried hull
     // is placed by snapshots, not flown.

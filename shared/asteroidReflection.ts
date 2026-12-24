@@ -1,4 +1,4 @@
-import type { AsteroidData, Position } from '../shared-types';
+import type { AsteroidData, Position, ToolTargetPose } from '../shared-types';
 
 type ReflectionAsteroid = Pick<
   AsteroidData,
@@ -22,7 +22,6 @@ interface AsteroidImpact {
   point: Position;
   /** Unit outward normal; an exact vertex uses the adjacent-face bisector. */
   normal: Position;
-  edgeIndex: number;
   distance: number;
 }
 
@@ -41,6 +40,10 @@ interface ReflectionPreviewOptions {
   /** Include all physical obstacles; return false for an absorbing surface. */
   canReflect?: (asteroid: ReflectionAsteroid) => boolean;
 }
+
+/** A rock on its own drift, standing where the tick being flown leaves it. */
+export type DriftingAsteroid = ReflectionAsteroid &
+  Pick<AsteroidData, 'velocity' | 'angularVelocity'>;
 
 interface PreparedAsteroid {
   asteroid: ReflectionAsteroid;
@@ -248,16 +251,63 @@ function containment(point: Position, polygon: readonly Position[]): -1 | 0 | 1 
   return inside ? 1 : -1;
 }
 
+/** The outward normal of the face of `polygon` nearest `point`, which lies inside it. */
+function nearestFaceNormal(point: Position, polygon: readonly Position[]): Position {
+  let normal = { x: 1, y: 0 };
+  let nearest = Number.POSITIVE_INFINITY;
+  for (let index = 0; index < polygon.length; index += 1) {
+    const a = polygon[index];
+    const b = polygon[(index + 1) % polygon.length];
+    if (!a || !b) {
+      continue;
+    }
+    const edge = subtract(b, a);
+    const length = Math.hypot(edge.x, edge.y);
+    if (length <= EPSILON) {
+      continue;
+    }
+    const relative = subtract(point, a);
+    const along = Math.max(
+      0,
+      Math.min(1, (relative.x * edge.x + relative.y * edge.y) / (length * length))
+    );
+    const distance = Math.hypot(relative.x - edge.x * along, relative.y - edge.y * along);
+    if (distance < nearest) {
+      nearest = distance;
+      normal = { x: edge.y / length, y: -edge.x / length };
+    }
+  }
+  return normal;
+}
+
+/** What a flight that starts inside a rock's outline meets: the face it is nearest, if it heads in. */
+function impactFromInside(
+  start: Position,
+  direction: Position,
+  { asteroid, points }: PreparedAsteroid
+): AsteroidImpact | null {
+  const normal = nearestFaceNormal(start, points);
+  return direction.x * normal.x + direction.y * normal.y >= 0
+    ? null
+    : { asteroidId: asteroid.id, point: { ...start }, normal, distance: 0 };
+}
+
+/**
+ * The first face a flight enters `prepared` through. Leaving a face is never an impact, and a
+ * flight that starts inside and heads deeper has struck the rock already.
+ */
 function polygonImpact(
   start: Position,
   direction: Position,
   maxDistance: number,
-  prepared: PreparedAsteroid,
-  ignoreOriginAsteroidId?: string
+  prepared: PreparedAsteroid
 ): AsteroidImpact | null {
+  const { asteroid, points } = prepared;
+  if (containment(start, points) === 1) {
+    return impactFromInside(start, direction, prepared);
+  }
   let closest: AsteroidImpact | null = null;
   const normalSum = { x: 0, y: 0 };
-  const { asteroid, points } = prepared;
   for (let index = 0; index < points.length; index += 1) {
     const a = points[index];
     const b = points[(index + 1) % points.length];
@@ -267,8 +317,9 @@ function polygonImpact(
     const edge = subtract(b, a);
     const length = Math.hypot(edge.x, edge.y);
     const denominator = cross(direction, edge);
-    if (length <= EPSILON || Math.abs(denominator) <= Number.EPSILON * 16 * length) {
-      continue; // Parallel/collinear grazing does not enter the polygon.
+    // A flight enters across a face whose outward normal it flies against, never along one.
+    if (length <= EPSILON || denominator >= -Number.EPSILON * 16 * length) {
+      continue;
     }
     const relative = subtract(a, start);
     const distance = cross(relative, edge) / denominator;
@@ -277,8 +328,7 @@ function polygonImpact(
       distance < -EPSILON ||
       distance > maxDistance + EPSILON ||
       along < -EPSILON / length ||
-      along > 1 + EPSILON / length ||
-      (asteroid.id === ignoreOriginAsteroidId && distance <= EPSILON)
+      along > 1 + EPSILON / length
     ) {
       continue;
     }
@@ -292,17 +342,8 @@ function polygonImpact(
       }
     }
     const normal = { x: edge.y / length, y: -edge.x / length };
-    if (clampedDistance <= EPSILON && direction.x * normal.x + direction.y * normal.y >= 0) {
-      continue; // Departing from a surface is not a new impact.
-    }
     if (!closest || clampedDistance < closest.distance - EPSILON) {
-      closest = {
-        asteroidId: asteroid.id,
-        point,
-        normal,
-        edgeIndex: index,
-        distance: clampedDistance,
-      };
+      closest = { asteroidId: asteroid.id, point, normal, distance: clampedDistance };
       normalSum.x = normal.x;
       normalSum.y = normal.y;
     } else if (Math.abs(clampedDistance - closest.distance) <= EPSILON) {
@@ -323,8 +364,7 @@ function nearestImpact(
   start: Position,
   direction: Position,
   distance: number,
-  asteroids: readonly PreparedAsteroid[],
-  ignoreOriginAsteroidId?: string
+  asteroids: readonly PreparedAsteroid[]
 ): AsteroidImpact | null {
   let nearest: AsteroidImpact | null = null;
   const end = advance(start, direction, distance);
@@ -348,7 +388,7 @@ function nearestImpact(
     ) {
       continue;
     }
-    const hit = polygonImpact(start, direction, distance, asteroid, ignoreOriginAsteroidId);
+    const hit = polygonImpact(start, direction, distance, asteroid);
     if (
       hit &&
       (!nearest ||
@@ -362,12 +402,11 @@ function nearestImpact(
   return nearest;
 }
 
-/** Swept point-laser collision; starting inside returns the first exit surface. */
+/** The first rock a point flying from `start` to `end` meets, each standing still. */
 export function findNearestAsteroidImpact(
   start: Position,
   end: Position,
-  asteroids: readonly ReflectionAsteroid[],
-  ignoreOriginAsteroidId?: string
+  asteroids: readonly ReflectionAsteroid[]
 ): AsteroidImpact | null {
   assertPoint(start);
   assertPoint(end);
@@ -378,13 +417,88 @@ export function findNearestAsteroidImpact(
   if (distance <= EPSILON) {
     return null;
   }
-  return nearestImpact(
-    start,
-    { x: delta.x / distance, y: delta.y / distance },
-    distance,
-    prepared,
-    ignoreOriginAsteroidId
-  );
+  return nearestImpact(start, { x: delta.x / distance, y: delta.y / distance }, distance, prepared);
+}
+
+/**
+ * `start` in the frame of a rock that moved and turned from `previous` to where it stands while
+ * the point flew: from there to the flight's end, the point passes the rock as if it stood still.
+ * One flight ends in the frame the next starts in, so no drift ever carries a face past a point
+ * between two of them unseen.
+ */
+export function startBesideRock(
+  start: Position,
+  rock: Pick<AsteroidData, 'position' | 'rotation'>,
+  previous: ToolTargetPose
+): Position {
+  const turned = rock.rotation - (previous.rotation ?? rock.rotation);
+  const cos = Math.cos(turned);
+  const sin = Math.sin(turned);
+  const x = start.x - previous.x;
+  const y = start.y - previous.y;
+  return {
+    x: rock.position.x + x * cos - y * sin,
+    y: rock.position.y + x * sin + y * cos,
+  };
+}
+
+interface DriftingAsteroidImpact<Rock> {
+  rock: Rock;
+  /** Where on the rock it struck, on the rock as it stands at the flight's end. */
+  point: Position;
+  normal: Position;
+  /** How much of the flight was flown by then, 0 to 1. */
+  share: number;
+}
+
+/**
+ * The first of `rocks` a point meets on its way from `start` to `end`, `ticks` ticks of flight
+ * that end with every rock where it stands now: each drifted and spun there meanwhile, so one that
+ * drifts at the point is met as surely as one the point flies at.
+ */
+export function findDriftingAsteroidImpact<Rock extends DriftingAsteroid>(
+  start: Position,
+  end: Position,
+  rocks: readonly Rock[],
+  ticks: number
+): DriftingAsteroidImpact<Rock> | null {
+  let nearest: DriftingAsteroidImpact<Rock> | null = null;
+  for (const rock of rocks) {
+    const from = startBesideRock(start, rock, {
+      x: rock.position.x - rock.velocity.x * ticks,
+      y: rock.position.y - rock.velocity.y * ticks,
+      rotation: rock.rotation - rock.angularVelocity * ticks,
+    });
+    const impact = findNearestAsteroidImpact(from, end, [rock]);
+    if (!impact) {
+      continue;
+    }
+    const share = impact.distance / Math.hypot(end.x - from.x, end.y - from.y);
+    if (
+      !nearest ||
+      share < nearest.share ||
+      (share === nearest.share && rock.id < nearest.rock.id)
+    ) {
+      nearest = { rock, point: impact.point, normal: impact.normal, share };
+    }
+  }
+  return nearest;
+}
+
+/**
+ * `velocity` thrown back by a face moving at `face`: turned as the face itself sees it, at the
+ * speed it had. A mirror drifting at a grazing bolt so throws it clear instead of running it down.
+ */
+export function reflectOffMoving(
+  velocity: Position,
+  outwardNormal: Position,
+  face: Position
+): Position {
+  const seen = reflectVector(subtract(velocity, face), outwardNormal);
+  const out = { x: seen.x + face.x, y: seen.y + face.y };
+  const speed = Math.hypot(out.x, out.y);
+  const keep = speed > EPSILON ? Math.hypot(velocity.x, velocity.y) / speed : 1;
+  return { x: out.x * keep, y: out.y * keep };
 }
 
 /** Pure specular reflection retains vector magnitude; energy upgrades belong to gameplay. */
@@ -403,7 +517,7 @@ export function reflectVector(vector: Position, outwardNormal: Position): Positi
 
 /** Bounded frozen-world sight geometry, suitable for the same server collision step.
  * No energy/damage policy is inferred. Distances include every leg with no epsilon
- * teleport: only the immediately previous polygon's zero-distance recontact is ignored.
+ * teleport: a leg heads out of the face it starts on, so it never meets that face again.
  */
 export function previewAsteroidReflections(
   start: Position,
@@ -435,11 +549,10 @@ export function previewAsteroidReflections(
     return result;
   }
   let origin = { ...start };
-  let previousId: string | undefined;
   let bounces = 0;
   while (result.traveledDistance < options.maxDistance) {
     const remaining = options.maxDistance - result.traveledDistance;
-    const hit = nearestImpact(origin, result.finalDirection, remaining, prepared, previousId);
+    const hit = nearestImpact(origin, result.finalDirection, remaining, prepared);
     const end = hit?.point ?? advance(origin, result.finalDirection, remaining);
     assertPoint(end);
     result.segments.push({ start: origin, end, ...(hit ? { asteroidId: hit.asteroidId } : {}) });
@@ -463,7 +576,6 @@ export function previewAsteroidReflections(
     }
     result.finalDirection = reflectVector(result.finalDirection, hit.normal);
     origin = end;
-    previousId = hit.asteroidId;
     bounces += 1;
   }
   return result;

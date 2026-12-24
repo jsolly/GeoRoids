@@ -24,8 +24,7 @@ export class LockedRail {
   loop = 0;
   /** The rail's direction at that point. */
   readonly tangent: RailPoint = { x: 0, y: 0, tx: 1, ty: 0 };
-  /** The rail's own drawn segments, in the level's order, and which of them is nearest the ship. */
-  private readonly segments: Segment[] = [];
+  private segments: readonly Segment[] = [];
   private nearest = 0;
   /** Where the last search ended, back along the rail and forward: distance reached, segments out. */
   private readonly reachedBack = { distance: 0, step: 0 };
@@ -42,10 +41,13 @@ export class LockedRail {
     if (layer === undefined) {
       return false;
     }
-    let closest = 0;
+    this.segments = layer.segments;
     let nearest = Number.POSITIVE_INFINITY;
     for (let i = 0; i < layer.segments.length; i++) {
       const segment = layer.segments[i] as Segment;
+      if (segment.rail === undefined || segment.along === undefined) {
+        continue;
+      }
       const dx = segment.bx - segment.ax;
       const dy = segment.by - segment.ay;
       const square = dx * dx + dy * dy;
@@ -54,23 +56,13 @@ export class LockedRail {
       const distance = (x - segment.ax - t * dx) ** 2 + (y - segment.ay - t * dy) ** 2;
       if (distance < nearest) {
         nearest = distance;
-        closest = i;
+        this.nearest = i;
         this.rail = segment.rail;
         this.along = segment.along + t * Math.sqrt(square);
       }
     }
     if (this.rail < 0) {
       return false;
-    }
-    this.segments.length = 0;
-    for (let i = 0; i < layer.segments.length; i++) {
-      const segment = layer.segments[i] as Segment;
-      if (segment.rail === this.rail) {
-        if (i === closest) {
-          this.nearest = this.segments.length;
-        }
-        this.segments.push(segment);
-      }
     }
     const line = layer.rails[this.rail];
     this.loop = line?.closed ? line.length : 0;
@@ -113,15 +105,14 @@ export class LockedRail {
     const count = this.segments.length;
     for (let step = from; step < to; step++) {
       const segment = this.segments[(this.nearest + way * step + count) % count] as Segment;
-      const at = target - segment.along;
-      const dx = segment.bx - segment.ax;
-      const dy = segment.by - segment.ay;
-      // No segment is longer than its two sides together, which rules most out without a root.
-      if (at < -1e-3 || at > Math.abs(dx) + Math.abs(dy) + 2e-3) {
+      if (segment.rail !== this.rail || segment.along === undefined) {
         continue;
       }
+      const dx = segment.bx - segment.ax;
+      const dy = segment.by - segment.ay;
       const length = Math.hypot(dx, dy);
-      if (length < 1e-6 || at > length + 1e-3) {
+      const at = target - segment.along;
+      if (length < 1e-6 || at < -1e-3 || at > length + 1e-3) {
         continue;
       }
       out.tx = dx / length;

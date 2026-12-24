@@ -341,9 +341,14 @@ export class Frames {
    * repeats until a pass in which the server sent nothing more and no page sent anything new.
    */
   private async settle(world: SteppedWorld): Promise<void> {
+    let wires = await this.wires();
     for (;;) {
-      const before = (await this.wires()).map((wire) => ({ ...wire, owed: world.sent(wire.tag) }));
-      await Promise.all(before.map(({ page, tag, owed }) => this.received(page, tag, owed)));
+      const before = wires.map((wire) => ({ ...wire, owed: world.sent(wire.tag) }));
+      await Promise.all(
+        before.map(({ page, tag, owed, received }) =>
+          received >= owed ? undefined : this.received(page, tag, owed)
+        )
+      );
       const after = await this.wires();
       for (const { tag, sent } of after) {
         await world.read(tag, sent);
@@ -356,6 +361,7 @@ export class Frames {
       ) {
         return;
       }
+      wires = after;
     }
   }
 

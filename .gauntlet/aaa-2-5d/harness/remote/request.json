@@ -2,20 +2,44 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-canvas",
-      "case": "canvas",
+      "id": "command-desktop-contour-lock",
+      "case": "desktop-contour-lock",
       "runner": "ubuntu-24.04-arm",
       "minutes": 40
     },
     {
-      "id": "command-land",
-      "case": "land",
+      "id": "command-phone-contour-lock",
+      "case": "phone-contour-lock",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
+    },
+    {
+      "id": "command-desktop-town-square",
+      "case": "desktop-town-square",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
+    },
+    {
+      "id": "command-phone-town-square",
+      "case": "phone-town-square",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
+    },
+    {
+      "id": "command-desktop-rock-field",
+      "case": "desktop-rock-field",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
+    },
+    {
+      "id": "command-desktop-fly-cruise",
+      "case": "desktop-fly-cruise",
       "runner": "ubuntu-24.04-arm",
       "minutes": 40
     }
   ],
   "collect": "sout",
-  "command": "H=.gauntlet/aaa-2-5d/harness; node $H/stack.mjs start --checkout . --client-port 4470 > /dev/null; if [ $REMOTE_CASE = canvas ]; then node $H/capcanvas.mjs --client-port 4470 --profiles desktop --scenarios title-screen,mine-damage,hud-haul --max-clip-s 6 --out $PWD/sout; else node $H/capture.mjs --client-port 4470 --profiles landscape --scenarios hangar --max-clip-s 6 --out $PWD/sout; fi",
-  "askedAt": 1798135114089,
-  "target": "eda8dead725e024bc7f20f5044195b362bb36932"
+  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4 ",
+  "askedAt": 1798135125832,
+  "target": "b2ee9263a0f0f6f6b733fbf69b8b7833b9f19406"
 }

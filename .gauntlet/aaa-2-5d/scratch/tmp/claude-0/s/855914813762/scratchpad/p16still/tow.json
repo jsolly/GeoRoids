@@ -1,4 +1,0 @@
-{ "h-tow": {"kit":"hauler","select":"towRig","size":[1400,900]},
- "h-tow2": {"kit":"hauler","select":"towRig","size":[1000,700],"yaw":2.4},
- "scout-close": {"size":[1600,900],"zoom":[0.5,0.5,1.9]},
- "h-tow-c": {"card":["towRig","tow-standard"],"kit":"hauler","size":[1000,700],"canvas2d":true} }

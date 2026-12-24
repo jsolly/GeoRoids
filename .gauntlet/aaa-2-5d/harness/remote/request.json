@@ -3,22 +3,30 @@
   "jobs": [
     {
       "id": "play",
-      "runner": "ubuntu-24.04",
+      "runner": "macos-15",
       "minutes": 15
     }
   ],
   "port": null,
   "stackArgs": [],
-  "command": "'bash' 'go.sh' 'out/s' 'base.json' 'eng.json' 'gun.json' 'tow.json'",
-  "askedAt": 1798100971517,
+  "command": "'bash' 'both.sh' 'wv'",
+  "askedAt": 1798101014357,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p16still",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb",
     "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/p16still"
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb",
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out",
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/cutS",
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/diagS",
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/huntS",
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/look",
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/smoke",
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/stopS",
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/wvS"
     ],
     "links": [
       [
-        "/home/user/wt-p16-hangar",
+        "/home/user/wt-join-r5",
         "."
       ],
       [
@@ -31,5 +39,5 @@
       ]
     ]
   },
-  "target": "68aabd9ddc2f2c86ed4e26e08e2b32a81d168a1a with uncommitted edits"
+  "target": "045a6c3ffad16eb8f80d3db9f7acafac25d2793f"
 }

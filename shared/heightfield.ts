@@ -427,18 +427,7 @@ export function createHeightGrid(
   return { heights, minH, maxH };
 }
 
-export function sampleGradientInto(
-  out: { x: number; y: number },
-  field: Heightfield,
-  x: number,
-  y: number
-): { x: number; y: number } {
-  sampleSurface(field, x, y, scratch);
-  out.x = scratch.slopeX;
-  out.y = scratch.slopeY;
-  return out;
-}
-
 export function sampleGradient(field: Heightfield, x: number, y: number): { x: number; y: number } {
-  return sampleGradientInto({ x: 0, y: 0 }, field, x, y);
+  sampleSurface(field, x, y, scratch);
+  return { x: scratch.slopeX, y: scratch.slopeY };
 }

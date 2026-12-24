@@ -32,7 +32,6 @@ import {
 import { DRONE_LAMP, DRONE_LIGHTS } from './hero/drone';
 import { HERO_LIGHT, type HeroLamp, type HeroMood, LAMP_OUT, OPEN_MOOD } from './hero/heroLight';
 import type { KeyView } from './hero/heroRaster';
-import { HERO_FLOATS } from './hero/solid';
 import { AXIS_NAME_CORNERS, BAY_LAMPS, PEDESTAL, STEAM_VENTS, WELD } from './hero/stageSet';
 
 type Vec3 = [number, number, number];
@@ -1582,7 +1581,7 @@ export function pickPart(
       continue;
     }
     const v = part.vertices;
-    for (let i = 0; i < v.length; i += HERO_FLOATS * 3) {
+    for (let i = 0; i < v.length; i += 24) {
       if (
         !projectModelPoint(
           view,
@@ -1595,17 +1594,17 @@ export function pickPart(
         !projectModelPoint(
           view,
           model,
-          v[i + HERO_FLOATS] as number,
-          v[i + HERO_FLOATS + 1] as number,
-          v[i + HERO_FLOATS + 2] as number,
+          v[i + 8] as number,
+          v[i + 9] as number,
+          v[i + 10] as number,
           b
         ) ||
         !projectModelPoint(
           view,
           model,
-          v[i + HERO_FLOATS * 2] as number,
-          v[i + HERO_FLOATS * 2 + 1] as number,
-          v[i + HERO_FLOATS * 2 + 2] as number,
+          v[i + 16] as number,
+          v[i + 17] as number,
+          v[i + 18] as number,
           c
         )
       ) {

@@ -1,6 +1,0 @@
-{ "e1": {"select":"engine","size":[1000,700]},
- "e2": {"select":"engine","fit":["engine-torch"],"size":[1000,700]},
- "e3": {"select":"engine","fit":["engine-vane"],"size":[1000,700]},
- "n1": {"size":[1000,700],"zoom":[0.3,0.6,3]},
- "n2": {"size":[1000,700],"zoom":[0.3,0.6,3],"fit":["engine-torch"]},
- "n3": {"size":[1000,700],"zoom":[0.3,0.6,3],"fit":["engine-vane"]} }

@@ -199,12 +199,14 @@ No scenario lets the AI Worker or spiders in. Current scenarios:
 | `contour-lock` | Scout | 3 | crew only, on a band of long rails at (2380, 1000), flying east | `approach`, `locked`, `lock-pulse`, `ride-a`, `ride-b`, `release` |
 | `mine` | Scout | 3 | metal r30 ahead; each wingman its own metal rock | `approach`, `hit`, `break`, `debris` |
 | `mine-damage` | Scout | 3 | metal r40, health 300, likewise | `approach`, `hit`, `damaged`, `cracked`, `failing`, `break`, `debris` |
+| `break-minerals` | Scout | 1 | ice, crystal, rubble and metal r40 on four sides, each mined in turn | `<mineral>`, `<mineral>-break`, `<mineral>-debris` for each |
 | `rock-field` | Scout | 3 | about 20 rocks of every mineral and size, spinning, the metal ones damaged, one pair drifting into a knock; colossal ice r90 ahead, health 400 | `field`, `field-knock`, `field-late`, `hit`, `damaged`, `cracked`, `failing`, `break`, `debris` |
 | `tow` | Hauler | 1 | ice r34 behind, 110 from the hull | `aim`, `attach`, `drag-a`, `drag-b` |
 | `deliver` | Hauler | 1 | ore-bearing rubble r34 behind, hearth 620 ahead | `attach`, `approach-furnace`, `delivered`, `reward` |
 | `hud-haul` | Hauler | 3 | ore-bearing crystal r34 behind, scanned by both wingmen, who fly along; hearth 620 ahead | `attach`, `approach-furnace`, `burst`, `pour`, `landed` |
 | `smash` | Hauler | 1 | ice r56 behind; metal r50 700 ahead, just off the line | `attach`, `swing`, `impact`, `debris` |
 | `take-damage` | Scout | 1 | rubble r40 420 ahead | `impact`, `after` |
+| `heavy-damage` | Scout | 1 | a hull at 45; rubble r40 420 ahead | `half`, `impact`, `quarter`, `limping-a`, `limping-b` |
 | `hud-crew` | Scout | 3 | ring at 640 | `together`, `split-a`, `split-b` |
 | `town-square` | Scout | 3 | crew 900 short of the hearth | `arrive`, `lap-a`, `lap-b`, `menu` |
 

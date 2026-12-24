@@ -302,6 +302,8 @@ const BOOST_TINT_MAX = 0.2;
 
 /** A heading jump larger than this in one frame is a respawn or correction, not a turn. */
 const MAX_TURN_STEP = 1;
+/** How much brighter a protected hull shines on the bright beat of its blink. */
+const BLINK_GAIN = 2.2;
 /** Speed (world units per frame) that counts as full cruise for a teammate's engines. */
 const CRUISE_SPEED = SHIP.MAX_VELOCITY * 0.45;
 /** Engine level below which no exhaust leaves the bell. */
@@ -613,17 +615,19 @@ export class ShipScene {
       });
     }
 
+    // Under spawn protection the hull shimmers bright on every other beat; it is never hidden.
+    const shimmer = ship.blinkCount > 0 && !ship.blinkOn ? BLINK_GAIN : 1;
     pushMesh(frame, mesh, drawX, drawY, ship.r, -ship.angle, {
       identity: color,
       gloss: look.gloss,
-      albedo: look.albedo,
+      albedo: look.albedo * shimmer,
       flash,
       glow: (0.3 + 0.7 * pose.engine) * ignition,
       bank: pose.bank,
       lift: 0.5,
       depthBias: isLocal ? 30 : 0,
       spread,
-      rim: light.rim * Math.max(0.25, ignition),
+      rim: light.rim * Math.max(0.25, ignition) * shimmer,
       hero: true,
       mark: input.mark,
       engine: (0.06 + 0.94 * pose.engine) * ignition * blaze,

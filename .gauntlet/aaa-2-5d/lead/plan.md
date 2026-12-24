@@ -604,6 +604,9 @@ The bar is a sweep and a 9, so round 8 is polish, not a redesign. Keep what wins
   cost on a Mac was never measured, so measure that too.
 - Not the floor's: short rides near Town Square and what a small rock does to a ride
   (gameplay wave); the flat green striped critter (creatures wave).
+- Added 13:55 from the HUD's critic: when the pilot is hit on a phone, white contours and a
+  pale grey wash cover the whole floor and drown the ships. A hit lights the floor locally
+  and briefly; dark floor and coloured lines stay everywhere else.
 
 ## Ships after their round 9 (2026-12-24)
 
@@ -719,3 +722,38 @@ Judge it with one long recording: 4 minutes, one pilot through cruise, mining, a
 threat and a delivery, with the harness's loudness script. Report level, low end and note
 content per section. Recordings go to --runner arm. The score stays in code (stingers must
 follow its chords); no new Suno or ElevenLabs credits are needed for it.
+
+## The HUD after its round 7 (2026-12-24)
+
+Round 7 scored 7 (round 6: 7.4), won 8 and tied 1 of 12. It informs better than every
+reference and loses whenever play gets busy. Six rounds each added something. **Round 8
+takes away: it ships with fewer things on screen than round 7, and adds none.**
+
+- **One fact, one place.** Today low hull is a red panel, a red number, a banner, a ring,
+  a number under the ship and a frame that tinted the phone's world pink for 14 seconds.
+  Keep the ring and one number at the ship, and the panel's bar. The screen edge pulses
+  once on the hit and is gone within half a second. No HULL CRITICAL banner. Apply the same
+  test to all else: Scan's recharge shows on its button only, tow on the cable and one row.
+- **Nothing covers a threat.** The top-centre warning plate goes. The threat's own edge
+  marker carries an arrow, the seconds and a ring that fills cyan, yellow, orange, red, and
+  the marker follows the rock in. Predicted loss is a blinking bite on the hull or ore bar,
+  not a sentence. DODGED and HIT are the small word at the ship. The storm timer leaves the
+  centre column. Prove it: meteors from eight directions, desktop and phone, and in the
+  last 1.5 s the rock, its trail and its path never pass under a plate.
+- **Panels stay solid, always.** No fading to ghost text when a ship is behind one. A panel's
+  area counts as off screen, so a partner behind it gets an edge arrow.
+- **World markers and HUD chips share one layout pass** and dodge each other: rescue marker,
+  storm chip, threat marker, reward text, the screen edge. Enter never appears on towed cargo.
+- **Rank by size.** Hull first and clearly the largest, then the goal, then the rest. Desktop
+  secondary text grows to be readable at arm's length at 1440x900; make room by removing
+  rows. Contour Lock on is a lit outline, not a teal slab.
+- **Phone:** the top band takes at most an eighth of the screen in play. Status and crew stay;
+  the goal shrinks to icon and number and opens on change. A partner in trouble keeps a
+  dark plate with a bright name, and shows both hull and range.
+- Hull number and bar always agree, zero included: one value drives both.
+- Radar: give the grey blobs a meaning or remove them; slightly larger diamonds.
+- Not yours: the pale grey floor under a hit on the phone is the floor's light, and the
+  grey hub with the white fire is the floor's Town Square.
+
+Proof for the critic: the same five busy moments before and after, with a count of HUD
+elements on screen in each, and a stepped clip of the eight meteors.

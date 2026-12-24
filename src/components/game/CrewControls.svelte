@@ -267,7 +267,7 @@
    */
   .crew-controls {
     position: absolute;
-    bottom: calc(max(16px, env(safe-area-inset-bottom, 0px)) + 104px);
+    bottom: calc(max(16px, env(safe-area-inset-bottom, 0px)) + 148px);
     left: 16px;
     display: flex;
     flex-direction: column-reverse;

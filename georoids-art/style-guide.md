@@ -135,9 +135,9 @@ be able to tell owner, teammate and mineral from color alone.
 | Health | `#4ADE80` | Health bar |
 | Title accent | `#A78BFA` | Title and menus, never in play |
 
-A rock's `material` sets its color. Beyond the screen, ore stays a scan reveal
-on the radar and in the survey marks; the radar colors an unsurveyed rock's dot
-only while that rock is on screen, where the pilot already sees its mineral.
+A rock's `material` sets its color. The radar colors every rock's dot by the mineral
+it is made of; whether that rock carries ore stays a scan reveal, on the radar (a gem)
+and in the survey marks.
 
 Each mineral has its own outlines, relief and shading, so it reads in greyscale at
 60 px, before color. A rock is a solid: a few convex blocks run together, finished
@@ -467,14 +467,17 @@ corner-anchored and quieter than the ships; there is no giant centered score.
   triangle standing on its base, a lit furnace is a campfire in a gold ring, an
   unlit one an amber ring. No line-art glyphs, monospace text or hard-edged fog
   on either.
-- **One fact, one place.** Hull is the panel's bar and the ship's ring; its figure is
-  on the panel until the hull is critical and on the ship after that. A tool's charge
+- **One fact, one place.** Hull is the panel's bar and the ship's ring. Its figure never
+  leaves the panel, where the eye has learned it; critical, it stands on a red plate there
+  and by the ship as well, the one figure said twice. A tool's charge
   is on its own key, a tow on the cable and one row, a partner's range in the roster.
   Before adding a mark, find the one that already says it.
 - **Danger rides with the threat.** What is about to hit the pilot is the danger red
   (`#F43F5E`): on the struck side of the rock, and as a triangle standing on its base
-  on the radar and the map. It is always the reader's own danger: a partner's trouble
-  is their own color or amber, and so is a storm's countdown. A shove that hurts
+  on the radar and the map. Red is the reader's own danger, or a partner under a quarter of
+  their hull, whose marks all beat red at once: their row, their ring, the arrow at the edge
+  and the radar. Any lesser trouble of theirs is their own color or amber, and so is a
+  storm's countdown. A shove that hurts
   nobody (a shot drop's shock front) burns ember, and a furnace takes a rock in gold: a
   reward never flashes red. A blow that matters (any meteor, or a rock that would down
   the pilot or knock 150 ore out of the hold) is called before it lands, with one round
@@ -488,8 +491,10 @@ corner-anchored and quieter than the ships; there is no giant centered score.
 - **Nothing covers a threat.** Panels, pads and keys keep to the corners, outside the
   eight lanes to the ship, and no plate stands at the top centre while a blow is
   coming. Words and crew markers settle clear of the body, its trail and its path.
-- **Panels are solid, always.** Nothing fades for what flies behind it: a panel's area
-  counts as off the screen, so what is behind one is marked at its edge.
+- **Glass clears for a threat or a goal.** A panel is solid until a meteor, a called rock
+  or the furnace a tow is bound for passes behind it. Then its glass alone clears and closes
+  again; the words, the gauges and the rim stay. For anything else a panel's area counts as
+  off the screen, so a partner behind one is marked at its edge.
 - **The edge of the screen flashes once.** It lights on the side a blow came from, in
   proportion to it, and is dark again within half a second. It never stays lit.
 - **Rank by size.** Hull is the largest thing on the HUD by far, then the goal, then
@@ -497,12 +502,18 @@ corner-anchored and quieter than the ships; there is no giant centered score.
   shrinking a word.
 - **Meteors are bodies.** A meteor is a solid, lit, burning rock drawn at its hit
   size with a tapering tail behind its flight, never a ring or an outline.
+- **The radar never lies.** Every rock on screen is on it, always, and every rock in
+  range: one crisp dot in its mineral's color, sized by the rock. Nothing is merged,
+  smudged or left out for room; a dot in the way of a larger mark steps to its rim.
 - **Radar tiers.** Crew, the nearest furnace and threats come first: largest,
-  outlined, never overlapped, pinned to the rim beyond range. Then at most six
-  gems (three on a phone), the nearest or most valuable deposits, merged where
-  they cluster. Other rocks are one soft haze, thicker where they are, with no mark of
-  their own; one the HUD calls wears the red triangle. North and the range sit on
-  tabs cast into the bezel, never on the plot or loose beside it.
+  outlined, never overlapped, pinned to the rim beyond range, and never touching the
+  pilot's own arrow. Then at most six gems (three on a phone), the nearest or most
+  valuable known deposits, then the dots; a rock the HUD calls wears the red triangle.
+  North and the range sit on tabs cast into the bezel, never on the plot or loose beside it.
+- **The range follows the crew.** The dial tightens in fixed steps when the crew is close and
+  widens when one leaves, slowly, with the figure lit as it changes. A step is taken
+  back only well past the point that caused it, so it never hunts at a limit, and it never
+  shows less than the screen does.
 - **One goal at a time.** The build order on the HUD names the next thing to bring,
   how much is missing and its gauge, always in the same places, and on a phone is an
   icon and that number until either changes; the universe map lists all of it.
@@ -514,12 +525,19 @@ corner-anchored and quieter than the ships; there is no giant centered score.
 - **A partner has one mark.** Their range is said once, in the roster, whose row
   stays, in the place it first took, while they are down, respawning or cut off. A crew
   ship in sight wears its name, and a hull arc while it is hurt
-  ([Crew hulls](#crew-hulls)); one past the edge or under a panel wears an arrow in
-  their color instead, never both. A partner in trouble keeps the same dark row and
-  bright name, with an amber tab, and both their hull and their range.
+  ([Crew hulls](#crew-hulls)); one past the edge or under a panel wears a disc there in
+  their color instead, never both, with their initial, an arrow and their distance. A
+  downed one's carries the medic's cross. A partner under a quarter of their hull has the
+  whole row, the ring and the name beat red, with the hull they have left at each.
+- **Yours is teal and says YOU.** With several ships down at once, your own wreck keeps your
+  color and your name for it; the partners' are amber.
+- **A blow on you hushes the crew.** For that beat partners' rings go out, and what it took
+  is written where no ship or wreck is.
 - **Page controls are slabs.** Everything the page draws over the playfield wears
   `hud-slab` (navy glass, two cut corners, pale upper-left bevel, colored rim)
-  and its buttons are `hud-key`, both in `src/styles/theme.css`. Prompts stack
+  and its buttons are `hud-key`, both in `src/styles/theme.css`. The ship's own four
+  are equal tiles on every device: a picture, one word and, on a desktop, the key. A tile
+  that goes dark waits half a second first, so none ever flickers. Prompts stack
   at the foot of the screen, never over the place they are about. A key that is on
   has a lit outline, never a lit body.
 - **One lit key for a rescue.** The act of a moment (reviving a crewmate) is one key in its

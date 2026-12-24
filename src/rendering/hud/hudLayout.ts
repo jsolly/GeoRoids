@@ -110,9 +110,10 @@ const DESKTOP = {
   radarPlate: 10,
   gap: 8,
   eventHeight: 32,
-  /** The action keys, in two rows in the bottom left corner (`ActionControls.svelte`), in pixels. */
-  dockWidth: 270,
-  dockHeight: 96,
+  /** The action keys, two by two in the bottom left corner (`ActionControls.svelte`), in pixels. */
+  dock: { width: 196, height: 124 },
+  /** The same on a screen with room for larger ones. */
+  largeDock: { width: 224, height: 140, fromWidth: 1360, fromHeight: 860 },
   promptHalfWidth: 150,
 } as const;
 
@@ -261,7 +262,12 @@ export function computeHudLayout(
       y: miniMap.y - RADAR_CROWN - DESKTOP.gap - DESKTOP.eventHeight,
       width: size,
     };
-    const dock = { width: DESKTOP.dockWidth / scale, height: DESKTOP.dockHeight / scale };
+    const { largeDock } = DESKTOP;
+    const keys =
+      viewport.width >= largeDock.fromWidth && viewport.height >= largeDock.fromHeight
+        ? largeDock
+        : DESKTOP.dock;
+    const dock = { width: keys.width / scale, height: keys.height / scale };
     const controls = {
       x: 0,
       y: units.height - 16 / scale - dock.height,

@@ -27,9 +27,9 @@ import { HAULER_SCALE } from '../hangar/hero/haulerHero';
 import {
   type DeckState,
   HERO_LIGHT,
-  type HeroFire,
+  type HeroLamp,
   type HeroMood,
-  NO_FIRE,
+  LAMP_OUT,
 } from '../hangar/hero/heroLight';
 import type { Vec3 } from '../hangar/hero/solid';
 import { PEDESTAL } from '../hangar/hero/stageSet';
@@ -82,9 +82,11 @@ export interface StageHero {
   readonly glow: number;
   readonly mood: HeroMood;
   readonly padMood: HeroMood;
+  /** What burns beside it: the ground crew's arc, or its own launch. */
+  readonly lamp: HeroLamp;
   readonly deck: DeckState;
   /** Which light throws the hard shadows: the ignition, while it outshines the key. */
-  readonly shadow: 'key' | 'fire';
+  readonly shadow: 'key' | 'lamp';
   /** False once the partner's ship has flown out of the shot. */
   readonly shown: boolean;
   /** The chosen ship: it casts the key's shadow and shows in its deck. The other is a silhouette. */
@@ -592,7 +594,6 @@ const CHOSEN: HeroMood = {
   under: [0.35, 2.3, 2.05],
   haze: [0.02, 0.05, 0.11],
   hazeShare: 0,
-  fire: NO_FIRE,
 };
 const WAITING: HeroMood = {
   key: 0.62,
@@ -606,7 +607,6 @@ const WAITING: HeroMood = {
   under: [0.05, 0.24, 0.24],
   haze: [0.02, 0.05, 0.11],
   hazeShare: 0.14,
-  fire: NO_FIRE,
 };
 /** The pilot's own color laid over the hull as it nears play, where every hull wears its crew's. */
 const CREW_WASH = CREW_LOOK.local.identity.map((c) => 0.72 * c ** 1.7) as Rgb;
@@ -623,7 +623,6 @@ const DARK: HeroMood = {
   under: [0.12, 0.5, 0.46],
   haze: [0.004, 0.01, 0.022],
   hazeShare: 0,
-  fire: NO_FIRE,
 };
 const FOUNDRY: HeroMood = {
   key: 0.32,
@@ -637,7 +636,6 @@ const FOUNDRY: HeroMood = {
   under: [1.5, 0.62, 0.2],
   haze: [0.1, 0.06, 0.09],
   hazeShare: 0.26,
-  fire: NO_FIRE,
 };
 
 function blendMood(a: HeroMood, b: HeroMood, t: number): HeroMood {
@@ -653,7 +651,6 @@ function blendMood(a: HeroMood, b: HeroMood, t: number): HeroMood {
     under: mixColor(a.under, b.under, t),
     haze: mixColor(a.haze, b.haze, t),
     hazeShare: lerp(a.hazeShare, b.hazeShare, t),
-    fire: b.fire,
   };
 }
 
@@ -745,12 +742,12 @@ function weldFlicker(seconds: number): number {
 }
 
 /** The welding arc as a light on the hull it works on. */
-function weldLight(at: Vec3, seconds: number, share: number): HeroFire {
+function weldLight(at: Vec3, seconds: number, share: number): HeroLamp {
   const gain = 3.4 * share * weldFlicker(seconds);
   return {
     at: [at[0], at[1], at[2] + 0.09],
     color: [LOOKS.weld[0] * gain, LOOKS.weld[1] * gain, LOOKS.weld[2] * gain],
-    reach: 0.2,
+    reach: 0.3,
   };
 }
 
@@ -1379,12 +1376,12 @@ export class TitleStageScene {
       const glint = 1 + (chosen ? flare * 1.6 : 0);
       const weld =
         chosen && motion && arrived === null ? spell(seconds, IDLE.weld) * (1 - dark) : 0;
-      const fire: HeroFire =
+      const lamp: HeroLamp =
         blaze > 0.01
           ? this.fireLight(place, blaze, since)
           : weld > 0
             ? weldLight(WELD[kit], seconds, weld)
-            : NO_FIRE;
+            : LAMP_OUT;
       // Nearing play, the hull takes on the crew color play paints it, so the hand-over is one ship.
       const worn = chosen ? smooth((dive - 0.5) / 0.42) : 0;
       const mood: HeroMood = {
@@ -1398,7 +1395,6 @@ export class TitleStageScene {
                 (LOOKS.firelight[c] as number) * 1.5 * blaze
             ) as unknown as Rgb)
           : lights.under,
-        fire,
         fill: lerp(lights.fill, 0.9, diveEase),
         key: lerp(lights.key, 2.6, worn),
         haze: worn > 0 ? CREW_WASH : lights.haze,
@@ -1439,9 +1435,9 @@ export class TitleStageScene {
           warm: deckMood.warm * 0.25,
           warmRim: deckMood.warmRim * 0.3,
           under: [0, 0, 0],
-          fire,
         },
-        shadow: chosen && blaze > 0.3 ? 'fire' : 'key',
+        lamp,
+        shadow: chosen && blaze > 0.3 ? 'lamp' : 'key',
         deck: {
           spacing: gridMetres(kit).spacing,
           ringRadius: arrived === null ? 1.05 : 0.2 + 1.7 * easeOut(arrived / 0.7, 3),
@@ -2086,7 +2082,7 @@ export class TitleStageScene {
   }
 
   /** The ignition's light, in `place`'s hero space: it rolls from one side of the tail to the other. */
-  private fireLight(place: StagePlace, blaze: number, since: number): HeroFire {
+  private fireLight(place: StagePlace, blaze: number, since: number): HeroLamp {
     const from = this.ignition?.bells ?? [];
     const [x, y, z] = [0, 1, 2].map(
       (k) => from.reduce((sum, bell) => sum + (bell[k] as number), 0) / Math.max(1, from.length)
@@ -2108,7 +2104,7 @@ export class TitleStageScene {
     return {
       at,
       color: [r * strength, g * strength, b * strength],
-      reach: 0.62,
+      reach: 1,
     };
   }
 

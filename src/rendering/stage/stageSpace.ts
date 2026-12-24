@@ -109,12 +109,12 @@ export function heroKey(toShade: Float32Array, centre: Vec3, reach: number): Key
   return lightBox(toward, centre, reach);
 }
 
-/** The box a fire at `from` casts the shadow of a model round `centre` through, in hero space. */
-/** The height, in hero space, a fire's shadows are aimed at: low enough that they fall on the deck. */
-const FIRE_AIM = -0.05;
+/** The height, in hero space, a lamp's shadows are aimed at: low enough that they fall on the deck. */
+const LAMP_AIM = -0.05;
 
-export function fireKey(from: Vec3, centre: Vec3, reach: number): KeyView {
-  const away: Vec3 = [from[0] - centre[0], from[1] - centre[1], from[2] - FIRE_AIM];
+/** The box a lamp at `from` casts the shadow of a model round `centre` through, in hero space. */
+export function lampKey(from: Vec3, centre: Vec3, reach: number): KeyView {
+  const away: Vec3 = [from[0] - centre[0], from[1] - centre[1], from[2] - LAMP_AIM];
   const far = Math.max(1e-6, Math.hypot(...away));
   return lightBox([away[0] / far, away[1] / far, away[2] / far], centre, reach);
 }

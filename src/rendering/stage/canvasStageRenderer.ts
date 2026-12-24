@@ -8,7 +8,7 @@
  * and redrawn now and then, as the camera drifts round it.
  */
 
-import type { HeroMood } from '../hangar/hero/heroLight';
+import { type HeroLamp, type HeroMood, LAMP_OUT } from '../hangar/hero/heroLight';
 import type { HeroBody, StandingModel } from '../hangar/hero/heroPass';
 import { HeroRaster } from '../hangar/hero/heroRaster';
 import type { Vec3 } from '../hangar/hero/solid';
@@ -36,10 +36,10 @@ import { type StageModels, type StageShips, setBody, shipBody } from './stageMod
 import type { StageDecal, StageFrame, StageHero, StageRock, StageStreak } from './stageScene';
 import { domeAt, MOON, skyRays, stageSky } from './stageSky';
 import {
-  fireKey,
   heroCamera,
   heroKey,
   heroModel,
+  lampKey,
   type StagePlace,
   toModel,
   toStage,
@@ -96,6 +96,7 @@ interface PlateSubject {
   readonly glow: number;
   readonly mood: HeroMood;
   readonly shadow?: StageHero['shadow'];
+  readonly lamp: HeroLamp;
   readonly deck: StageHero['deck'];
   readonly standing?: StandingModel & {
     readonly from: number;
@@ -203,8 +204,8 @@ class Plate {
           focalPx: view.focalPx * place.scale,
         },
         key:
-          subject.shadow === 'fire'
-            ? fireKey(subject.mood.fire.at, centre, 1.3)
+          subject.shadow === 'lamp'
+            ? lampKey(subject.lamp.at, centre, 1.3)
             : heroKey(camera.toShade, centre, 1.3),
         fog: false,
       },
@@ -455,6 +456,7 @@ export class CanvasStageRenderer {
       centre: [0.3, 0.6, 1.1],
       half: [4.6, 2, 1.7],
       identity: GRID_COLOR,
+      lamp: LAMP_OUT,
       deck: { spacing: 1, ringRadius: 0, ringStrength: 0 },
     };
     if (this.horizon.take(frame, subject, FAR_PIXELS, FAR_KEPT)) {

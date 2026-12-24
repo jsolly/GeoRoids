@@ -97,7 +97,7 @@
   const comparesItem = $derived(item !== null && !item.equipped && view?.tab !== 'ship');
   const slotView = $derived(view?.slots.find((slot) => slot.slot === selected) ?? null);
   const focusSlot = $derived(hovered ?? selected);
-  /** Until it is fitted, that module's deltas ghost onto the systems bars. */
+  /** The card under the pointer, held up on its mount until it is fitted. */
   const ghost = $derived(
     slotView?.modules.find((module) => module.id === ghostId && !module.equipped) ?? null
   );
@@ -106,7 +106,20 @@
     const refits = view?.slots.filter((slot) => !slot.stock).length ?? 0;
     return refits === 0 ? 'Stock fit' : refits === 1 ? '1 refit fitted' : `${refits} refits fitted`;
   });
-  const systemsRows = $derived(ghost?.systems ?? view?.systems ?? []);
+
+  /** What stands on the stage: the module in hand while a slot is open, else the ship or item. */
+  const plate = $derived.by((): { name: string; note: string } => {
+    if (slotView) {
+      return {
+        name: ghost?.name ?? slotView.equippedName,
+        note: `${slotView.label} · ${ghost ? 'preview' : 'fitted'}`,
+      };
+    }
+    if (!view || view.tab === 'ship') {
+      return { name: view?.kitName ?? '', note: fitNote };
+    }
+    return { name: item?.name ?? TAB_LABEL[view.tab], note: item?.state ?? '' };
+  });
 
   const subject = $derived.by((): HangarSubject | null => {
     if (!view) {
@@ -208,11 +221,17 @@
       return;
     }
     const host = root.querySelector<HTMLElement>('.hangar-stage');
-    if (!host || getComputedStyle(host).position !== 'absolute') {
-      stage.setFocus(null);
+    if (!host) {
       return;
     }
     const frame = host.getBoundingClientRect();
+    if (getComputedStyle(host).position !== 'absolute') {
+      // The phone's own stage: the module in hand keeps clear of its name.
+      const name = root.querySelector('.turn')?.getBoundingClientRect();
+      const top = name && name.height > 0 ? Math.max(0, name.bottom - frame.top) : 0;
+      stage.setFocus({ x: 0, y: top, width: frame.width, height: Math.max(1, frame.height - top) });
+      return;
+    }
     let left = frame.left;
     let right = frame.right;
     let top = frame.top;
@@ -388,11 +407,9 @@
           <button type="button" aria-label="Turn left" onclick={() => controller?.turn(-0.4)}>
             ⟲
           </button>
-          <p class="nameplate" hidden={slotView !== undefined && slotView !== null}>
-            <strong>
-              {view.tab === 'ship' ? view.kitName : (item?.name ?? TAB_LABEL[view.tab])}
-            </strong>
-            <span>{view.tab === 'ship' ? fitNote : (item?.state ?? '')}</span>
+          <p class="nameplate" data-hangar-plate data-preview={ghost !== null}>
+            <strong>{plate.name}</strong>
+            <span>{plate.note}</span>
           </p>
           <button type="button" aria-label="Turn right" onclick={() => controller?.turn(0.4)}>
             ⟳
@@ -401,34 +418,25 @@
 
         <div class="hangar-sheet">
           {#if view.tab === 'ship'}
-            <section
-              class={['panel', 'systems', slotView && 'is-behind']}
-              aria-labelledby="hangar-systems"
-            >
-              <h2 id="hangar-systems" class="panel-label">
-                Systems{#if ghost}<span class="ghost-note">
-                    with {ghost.name}
-                  </span>{/if}
-              </h2>
-              {#if !view.inPlay}
-                <div class="kit-switch" role="group" aria-label="Ship">
-                  {#each ['scout', 'hauler'] as const as kit (kit)}
-                    <button
-                      type="button"
-                      aria-pressed={view.kitId === kit}
-                      onclick={() => onselectship(kit)}
-                    >
-                      {kit === 'scout' ? 'Scout' : 'Hauler'}
-                    </button>
-                  {/each}
-                </div>
-              {/if}
-              <HangarStatBars
-                rows={systemsRows}
-                compare={ghost !== null}
-                label={`${view.kitName} systems`}
-              />
-            </section>
+            {#if !slotView}
+              <section class="panel systems" aria-labelledby="hangar-systems">
+                <h2 id="hangar-systems" class="panel-label">Systems</h2>
+                {#if !view.inPlay}
+                  <div class="kit-switch" role="group" aria-label="Ship">
+                    {#each ['scout', 'hauler'] as const as kit (kit)}
+                      <button
+                        type="button"
+                        aria-pressed={view.kitId === kit}
+                        onclick={() => onselectship(kit)}
+                      >
+                        {kit === 'scout' ? 'Scout' : 'Hauler'}
+                      </button>
+                    {/each}
+                  </div>
+                {/if}
+                <HangarStatBars rows={view.systems} label={`${view.kitName} systems`} />
+              </section>
+            {/if}
 
             <section
               class={['panel', 'refit', exploded && 'is-open']}
@@ -500,7 +508,6 @@
                         <span class="module-text">
                           <span class="module-head">
                             <span class="module-name">{module.name}</span>
-                            <span class="module-tag">{module.equipped ? 'Fitted' : 'Fit'}</span>
                           </span>
                           <span class="module-role">{module.role}</span>
                         </span>
@@ -513,6 +520,7 @@
                               : `${module.name} against ${slotView.equippedName}`}
                           />
                         </span>
+                        <span class="module-tag">{module.equipped ? 'Fitted' : 'Fit'}</span>
                       </button>
                     </li>
                   {/each}
@@ -618,17 +626,20 @@
     display: grid;
     height: 100%;
     grid-template-columns: minmax(16rem, 19rem) minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr) auto auto;
-    /* The mounts run along the foot with their cards over them, so the ship has the rest. */
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    /* One column of figures and one strip of mounts; the ship has the rest. */
     grid-template-areas:
       'bar bar'
-      'systems stage'
-      'systems modules'
-      'systems refit';
+      'side stage'
+      'side refit';
     gap: 0.7rem;
     padding: max(0.9rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right))
       max(0.9rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
     overflow: hidden;
+  }
+  /* An open slot's cards take that column, wider: nothing stands under the module in hand. */
+  .hangar:has(.modules) {
+    grid-template-columns: 26rem minmax(0, 1fr);
   }
   .hangar[data-tab='equipment'],
   .hangar[data-tab='satellites'],
@@ -719,8 +730,8 @@
   }
   .hangar-bar :global(.hangar-close kbd) {
     font-family: inherit;
-    font-size: 0.68rem;
-    color: #8294ac;
+    font-size: 0.78rem;
+    color: #a9b8cc;
   }
 
   /* The cursor is the controller's: a hand over a module, grab off it, grabbing in a drag. */
@@ -819,6 +830,9 @@
     gap: 0.4rem;
     translate: -50% 0;
   }
+  .hangar:has(.modules) .turn {
+    left: calc(50% + 13rem);
+  }
   .hangar:not([data-tab='ship']) .turn {
     left: 50%;
   }
@@ -846,6 +860,10 @@
     font-size: 0.8rem;
     font-weight: 600;
     letter-spacing: 0.08em;
+  }
+  /* Violet is a part on offer; teal is what the ship carries. */
+  .nameplate[data-preview='true'] span {
+    color: #c4b5fd;
   }
   .turn button {
     width: 2.75rem;
@@ -890,21 +908,18 @@
   }
   .panel-label {
     margin: 0;
-    color: #8ea0b8;
-    font-size: 0.68rem;
+    color: #a9b8cc;
+    font-size: 0.78rem;
     font-weight: 650;
     letter-spacing: 0.2em;
     text-transform: uppercase;
   }
-  .systems {
-    grid-area: systems;
+  .systems,
+  .modules {
+    grid-area: side;
   }
   .refit {
     grid-area: refit;
-  }
-  .modules {
-    grid-area: modules;
-    align-self: end;
   }
   .items {
     grid-area: items;
@@ -1019,8 +1034,8 @@
   }
   .slot-label,
   .item-state {
-    color: #8ea0b8;
-    font-size: 0.68rem;
+    color: #a9b8cc;
+    font-size: 0.78rem;
     font-weight: 650;
     letter-spacing: 0.14em;
     text-transform: uppercase;
@@ -1040,20 +1055,20 @@
   }
   .module-cards {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
-    gap: 0.7rem;
+    gap: 0.6rem;
   }
   .module-card {
     display: grid;
     width: 100%;
     height: 100%;
-    grid-template-columns: 8.2rem minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-columns: 10.5rem minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto;
     grid-template-areas:
       'render text'
-      'render stats';
-    gap: 0.5rem 0.8rem;
-    padding: 0.6rem 0.8rem 0.7rem 0.6rem;
+      'render stats'
+      'render tag';
+    gap: 0.5rem 0.9rem;
+    padding: 0.6rem 0.8rem 0.65rem 0.6rem;
     border: 1px solid rgb(148 163 184 / 25%);
     background: rgb(2 6 23 / 55%);
     color: #e2e8f0;
@@ -1064,14 +1079,15 @@
       transform 120ms ease,
       background-color 120ms ease;
   }
-  .module-card:hover:not(:disabled) {
+  .module-card:is(:hover, :focus-visible):not(:disabled, .is-equipped) {
     border-color: #a78bfa;
-    background: rgb(167 139 250 / 10%);
+    background: rgb(167 139 250 / 12%);
     transform: translateY(-2px);
   }
   .module-card.is-equipped {
     border-color: #5eead4;
-    box-shadow: inset 0 0 0 1px rgb(94 234 212 / 30%);
+    background: rgb(94 234 212 / 9%);
+    box-shadow: inset 0 0 0 1px rgb(94 234 212 / 45%);
     cursor: default;
   }
   .module-card:disabled:not(.is-equipped) {
@@ -1081,28 +1097,17 @@
   .module-render {
     grid-area: render;
     display: block;
-    width: 8.2rem;
+    width: 10.5rem;
     height: 100%;
-    min-height: 8.6rem;
+    min-height: 9.5rem;
     background: radial-gradient(70% 70% at 50% 55%, rgb(36 70 90 / 55%), transparent 75%);
   }
-  /* Four figures sit in two columns across the card, so the ship keeps its height above them. */
-  .module-card.is-long {
-    grid-template-columns: 6rem minmax(0, 1fr);
-    grid-template-areas:
-      'render text'
-      'stats stats';
-    padding-inline: 0.8rem;
-  }
-  .is-long .module-render {
-    width: 6rem;
-    min-height: 5rem;
-  }
+  /* Four figures sit in two columns under the name, so three cards still fit the column. */
   .is-long .module-stats :global(.stat-bars) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    column-gap: 1rem;
+    gap: 0.4rem 0.8rem;
   }
-  .is-long .module-stats :global(:is(.unit, dt small)) {
+  .is-long .module-stats :global(:is(.unit, .was, .was + span, dt small)) {
     display: none;
   }
   .module-text {
@@ -1118,12 +1123,6 @@
     /* The stat rows fold to one narrow column when the card is narrow. */
     container-type: inline-size;
   }
-  .ghost-note {
-    margin-left: 0.5rem;
-    color: #a78bfa;
-    letter-spacing: 0.08em;
-    text-transform: none;
-  }
   .item-state-line {
     margin: 0;
   }
@@ -1138,14 +1137,22 @@
     font-weight: 700;
     line-height: 1.1;
   }
+  /* The key that fits the part, across the card's foot; the fitted one is a lamp, not a key. */
   .module-tag {
-    color: #a78bfa;
-    font-size: 0.66rem;
+    grid-area: tag;
+    display: grid;
+    place-items: center;
+    min-height: 2rem;
+    background: linear-gradient(180deg, #b9a3ff, #8b6cf0);
+    color: #0b0620;
+    font-size: 0.86rem;
     font-weight: 700;
-    letter-spacing: 0.16em;
+    letter-spacing: 0.18em;
     text-transform: uppercase;
+    clip-path: polygon(7px 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%, 0 7px);
   }
   .is-equipped .module-tag {
+    background: rgb(94 234 212 / 16%);
     color: #5eead4;
   }
   .item-row {
@@ -1186,8 +1193,8 @@
   }
   .versus {
     margin: 0;
-    color: #8ea0b8;
-    font-size: 0.68rem;
+    color: #a9b8cc;
+    font-size: 0.78rem;
     font-weight: 650;
     letter-spacing: 0.14em;
     text-transform: uppercase;
@@ -1219,7 +1226,7 @@
     .module-card {
       transition: none;
     }
-    .module-card:hover:not(:disabled) {
+    .module-card:is(:hover, :focus-visible):not(:disabled, .is-equipped) {
       transform: none;
     }
   }
@@ -1235,7 +1242,8 @@
     .hangar[data-tab='cargo'] {
       display: grid;
       grid-template-columns: minmax(0, 1fr);
-      grid-template-rows: auto auto minmax(0, 1fr);
+      /* The panels take what they need, to half the screen; the ship has every pixel left. */
+      grid-template-rows: auto minmax(40dvh, 1fr) fit-content(50dvh);
       grid-template-areas: none;
       gap: 0.5rem;
       overflow: hidden;
@@ -1280,13 +1288,36 @@
       font-size: 0.74rem;
       letter-spacing: 0.04em;
     }
-    .turn {
+    /* A finger turns the ship, and the bar names it; only the module in hand is named here. */
+    .turn,
+    .hangar:not([data-tab='ship']) .turn {
       display: none;
+    }
+    .hangar:has(.modules) .turn {
+      position: relative;
+      left: auto;
+      top: auto;
+      grid-area: 2 / 1;
+      align-self: start;
+      justify-self: center;
+      display: flex;
+      translate: none;
+      pointer-events: none;
+    }
+    .turn button {
+      display: none;
+    }
+    .nameplate strong {
+      font-size: 1.05rem;
+    }
+    .nameplate span {
+      font-size: 0.78rem;
     }
     .hangar-stage {
       position: relative;
       inset: auto;
-      height: min(45dvh, 25rem);
+      grid-area: 2 / 1;
+      min-height: 0;
       margin-inline: calc(-1 * max(1rem, env(safe-area-inset-left)));
     }
     .hangar-sheet {
@@ -1396,9 +1427,6 @@
     .panel:not(.modules) :global(.stat .track) {
       grid-column: 1 / -1;
     }
-    .systems.is-behind {
-      display: none;
-    }
     .module-cards {
       grid-template-columns: repeat(3, minmax(0, 1fr));
       gap: 0.35rem;
@@ -1410,16 +1438,15 @@
     .module-card.is-long {
       position: relative;
       grid-template-columns: minmax(0, 1fr);
-      grid-template-rows: none;
-      align-content: start;
-      grid-template-areas: 'render' 'text' 'stats';
+      grid-template-rows: auto auto minmax(0, 1fr) auto;
+      grid-template-areas: 'render' 'text' 'stats' 'tag';
       gap: 0.35rem;
       padding: 0.4rem 0.45rem 0.5rem;
     }
     .module-render,
     .is-long .module-render {
       width: 100%;
-      height: 4.6rem;
+      height: 5.8rem;
       min-height: 0;
     }
     /* Four figures stack in a third of a phone, so the picture and the bars give them the height. */
@@ -1427,7 +1454,7 @@
       display: none;
     }
     .is-long .module-render {
-      height: 2.4rem;
+      height: 4.4rem;
     }
     .is-long .module-stats :global(.stat-bars) {
       grid-template-columns: minmax(0, 1fr);
@@ -1439,23 +1466,10 @@
       font-size: 0.84rem;
       line-height: 1.1;
     }
-    /*
-     * A lit chip on the picture marks the fitted module, so the stats keep the height a line of
-     * its own took; the other cards are plainly the ones to tap.
-     */
     .module-tag {
-      display: none;
-    }
-    .is-equipped .module-tag {
-      position: absolute;
-      top: 0;
-      left: 0;
-      display: block;
-      padding: 0.1rem 0.4rem;
-      background: #5eead4;
-      color: #04121a;
-      font-size: 0.69rem;
-      letter-spacing: 0.04em;
+      min-height: 1.75rem;
+      font-size: 0.78rem;
+      letter-spacing: 0.1em;
     }
     /* Inventory: the chosen item reads first, right under its model; the rows become a rail. */
     .detail {

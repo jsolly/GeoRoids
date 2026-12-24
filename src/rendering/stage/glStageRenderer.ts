@@ -33,7 +33,7 @@ import { STAGE_FLOATS_PER_VERTEX, type StageMesh } from './stageGeometry';
 import { type StageModels, type StageShips, setBody, shipBody } from './stageModels';
 import type { StageDecal, StageFrame, StageHero, StageRockKey, StageStreak } from './stageScene';
 import { DOME, MOON, skyRays, stageSky } from './stageSky';
-import { fireKey, heroCamera, heroKey, heroModel, toModel } from './stageSpace';
+import { heroCamera, heroKey, heroModel, lampKey, toModel } from './stageSpace';
 
 const HEADER = `#version 300 es
 precision highp float;
@@ -674,8 +674,8 @@ export class GlStageRenderer {
     if (chosen) {
       const { toShade } = heroCamera(view, frame.light, chosen.place, dpr);
       const light =
-        chosen.shadow === 'fire'
-          ? fireKey(chosen.mood.fire.at, chosen.centre, SHADOW_REACH)
+        chosen.shadow === 'lamp'
+          ? lampKey(chosen.lamp.at, chosen.centre, SHADOW_REACH)
           : heroKey(toShade, chosen.centre, SHADOW_REACH);
       this.pass.castShadow(light, this.ship(chosen));
     }

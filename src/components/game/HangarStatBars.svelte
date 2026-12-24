@@ -72,16 +72,16 @@
   }
   dt {
     color: #a9b8cc;
-    font-size: 0.74rem;
+    font-size: 0.8rem;
     font-weight: 600;
     letter-spacing: 0.1em;
     text-transform: uppercase;
   }
   dt small {
     margin-left: 0.5rem;
-    color: #8294ac;
+    color: #a9b8cc;
     font-family: var(--font-sans);
-    font-size: 0.72rem;
+    font-size: 0.8rem;
     font-weight: 500;
     letter-spacing: 0;
     text-transform: none;
@@ -112,8 +112,8 @@
   }
   .unit,
   .was {
-    color: #8294ac;
-    font-size: 0.8rem;
+    color: #a9b8cc;
+    font-size: 0.86rem;
   }
   .delta {
     margin-left: auto;

@@ -13,6 +13,7 @@
  */
 
 import { ROCK_BITE_TAG, ROCK_MATRIX_TAG } from './rockBodies';
+import { SEAM_REACH } from './rockCells';
 import { ROCK_EDGE_GLSL } from './rockForms';
 import { ROCK_LIGHT, ROCK_MINERAL, rockSurface } from './rockMinerals';
 import {
@@ -170,25 +171,11 @@ float rockNoise(vec2 q, uint seed) {
   vec2 u = t * t * (3.0 - 2.0 * t);
   uint x = uint(int(i.x) + 4096);
   uint y = uint(int(i.y) + 4096);
-  float a = rockHash(seed + x * 131u, y);
-  float b = rockHash(seed + (x + 1u) * 131u, y);
-  float c = rockHash(seed + x * 131u, y + 1u);
-  float d = rockHash(seed + (x + 1u) * 131u, y + 1u);
-  return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
-}
-// Which way rockNoise rises at q, each way over a unit.
-vec2 rockSlope(vec2 q, uint seed) {
-  vec2 i = floor(q);
-  vec2 t = q - i;
-  vec2 u = t * t * (3.0 - 2.0 * t);
-  vec2 rise = 6.0 * t * (1.0 - t);
-  uint x = uint(int(i.x) + 4096);
-  uint y = uint(int(i.y) + 4096);
-  float a = rockHash(seed + x * 131u, y);
-  float b = rockHash(seed + (x + 1u) * 131u, y);
-  float c = rockHash(seed + x * 131u, y + 1u);
-  float d = rockHash(seed + (x + 1u) * 131u, y + 1u);
-  return rise * vec2(mix(b - a, d - c, u.y), mix(c - a, d - b, u.x));
+  uint h = (seed + x * 131u) * FACET_A + y * FACET_B;
+  const uint ACROSS = 131u * FACET_A;
+  vec4 four = vec4(uvec4(facetStir(h), facetStir(h + ACROSS), facetStir(h + FACET_B), facetStir(h + ACROSS + FACET_B))) / 4294967296.0;
+  vec2 row = mix(four.xz, four.yw, u.x);
+  return mix(row.x, row.y, u.y);
 }
 // Small facets broken into a big face: one cell of a jittered mosaic, its tilt, its edges and joints.
 struct RockChip {
@@ -214,10 +201,14 @@ RockChip rockChip(vec2 q, uint seed) {
   int b = 0;
   vec2 pa = vec2(0.0);
   vec2 pb = vec2(0.0);
+  int middle = (int(cell.x) + 512) * 1031 + (int(cell.y) + 512);
+  uint base = seed * FACET_A + uint(middle) * FACET_B;
   for (int j = 0; j < 9; j++) {
-    vec2 c = cell + vec2(float(j - (j / 3) * 3 - 1), float(j / 3 - 1));
-    int id = (int(c.x) + 512) * 1031 + (int(c.y) + 512);
-    uint bits = facetHash(seed, uint(id));
+    int dx = j - (j / 3) * 3 - 1;
+    int dy = j / 3 - 1;
+    vec2 c = cell + vec2(float(dx), float(dy));
+    int id = middle + dx * 1031 + dy;
+    uint bits = facetStir(base + uint(dx * 1031 + dy) * FACET_B);
     vec2 s = c + 0.08 + 0.84 * vec2(float(bits & 1023u), float((bits >> 10) & 1023u)) / 1023.0;
     vec2 d = q - s;
     float far = dot(d, d);
@@ -254,6 +245,7 @@ float g_faint;
 float g_cleft;    // darkness of the valleys
 vec3 g_seam;      // light of the burning seams
 float g_hair;     // light of the faint ones
+bool g_crossed;   // an edge of any kind crosses the pixel lit last
 void rockEdge(float d, float pair, float valley, vec4 beyond) {
   float share = ROCK_VEIN_SHARE[g_mineral] * (valley > 0.5 ? 2.4 : 1.0) + ${f(L.veinDamage)} * g_wear + g_heat;
   bool dim = pair >= share;
@@ -263,13 +255,17 @@ void rockEdge(float d, float pair, float valley, vec4 beyond) {
   if (!dim) { g_burning = min(g_burning, d); }
   else if (pair < ROCK_HAIR_SHARE[g_mineral]) { g_faint = min(g_faint, d); }
 }
+// Light along an edge is gone by the distance the cells list edges to (SEAM_REACH).
+float rockFades(float d) {
+  return 1.0 - smoothstep(${f(SEAM_REACH * 0.45)}, ${f(SEAM_REACH)}, d);
+}
 void rockSeams() {
   int m = g_mineral;
   g_cleft = max(0.85 * exp(-g_valley * g_valley / (0.075 * 0.075)), 0.25 * exp(-g_ridge * g_ridge / (0.02 * 0.02)));
   g_hair = (1.0 - smoothstep(0.2, 1.1, g_faint * g_sizePx)) * ROCK_HAIRLINE[m] * smoothstep(0.3, 0.8, g_along);
   g_seam = vec3(0.0);
   // A loop run once at most: few edges burn, and a software renderer skips only loops.
-  for (bool burning = g_burning < 0.35; burning; burning = false) {
+  for (bool burning = g_burning < ${f(SEAM_REACH)}; burning; burning = false) {
     float px = g_burning * g_sizePx;
     float taper = smoothstep(0.26, 0.74, g_along + 0.35 * g_wear + 0.4 * g_heat);
     float widthPx = ROCK_VEIN_WIDTH[m] * (0.25 + 1.0 * taper) * (1.0 + 0.4 * g_wear) * g_sizePx;
@@ -277,7 +273,7 @@ void rockSeams() {
     float strength = ROCK_VEIN[m] * (1.0 + 0.3 * g_wear + ${f(L.heatVein)} * g_heat) * taper * min(1.0, 0.35 + 0.65 * widthPx / drawn);
     float core = 1.0 - smoothstep(drawn * 0.5 - 0.5, drawn * 0.5 + 0.7, px);
     float reach = drawn * ${f(L.veinGlow)};
-    float bloom = exp(-px / (reach * 0.5)) * 0.4;
+    float bloom = exp(-px / (reach * 0.5)) * 0.4 * rockFades(g_burning);
     vec3 hot = ROCK_VEIN_COLOR[m];
     g_seam = (mix(hot, vec3(1.0), 0.1 * core) * 1.25 * core + hot * bloom) * strength;
   }
@@ -288,31 +284,12 @@ vec4 rockPixel(int form, vec2 p, float sizePx, int m, uint seed, float damage, f
                float size) {
   RockHit at = rockShape(form, p);
   float cover = clamp(at.rim * sizePx + 0.5, 0.0, 1.0);
+  g_crossed = abs(at.rim) * sizePx < 0.9;
   if (cover <= 0.0) { return vec4(0.0); }
-  float tag = rockTag(at.side);
-  bool bite = tag >= ${f(ROCK_BITE_TAG)};
-  bool matrix = !bite && tag >= ${f(ROCK_MATRIX_TAG)};
-  float tone = fract(tag);
-  float r = min(length(p), 1.0);
-  vec3 ident = ROCK_IDENTITY[m];
-  vec3 hot = ROCK_VEIN_COLOR[m];
-  float detail = smoothstep(9.0, 26.0, sizePx);
-  // This point of the rock, in body axes, and its face: the way out, along the grain and across it.
+  // This point of the rock, in body axes. The edges round it are found before anything else is
+  // worked out: a walk over many planes that holds little else runs far faster on a GPU.
   vec3 eye = vec3(p, at.height);
   vec3 body = eye * g_turn;
-  vec3 outward = normalize(rockOut(at.side));
-  vec3 out3 = g_turn * outward;
-  vec3 axis = rockRow(form, at.block).xyz;
-  vec3 along3 = axis - outward * dot(axis, outward);
-  if (dot(along3, along3) < 0.02) { along3 = cross(outward, vec3(outward.y, outward.z, outward.x) + 0.1); }
-  along3 = normalize(along3);
-  vec3 across3 = cross(outward, along3);
-  vec2 q = vec2(dot(body, across3), dot(body, along3));
-  vec3 viewAlong = g_turn * along3;
-  vec3 viewAcross = g_turn * across3;
-  vec2 flat2 = rockFlat(body);
-  float mottle = rockNoise(flat2 * 2.7 + 31.0, seed);
-  float along = rockNoise(flat2 * 3.1 + 5.0, seed + 21u);
   float spread = rockFaultSpread(seed, body, damage, struck);
   float wear = damage * spread;
   // The blow runs through the rock: a front that lights the seams and rocks the facets it passes.
@@ -326,7 +303,6 @@ vec4 rockPixel(int form, vec2 p, float sizePx, int m, uint seed, float damage, f
   g_sizePx = sizePx;
   g_wear = wear;
   g_heat = wearHeat;
-  g_along = along;
   g_near = 1e6;
   g_joint = 1e6;
   g_beyond = at.side;
@@ -336,6 +312,29 @@ vec4 rockPixel(int form, vec2 p, float sizePx, int m, uint seed, float damage, f
   g_burning = 1e6;
   g_faint = 1e6;
   rockEdges(form, p, at);
+  float tag = rockTag(at.side);
+  bool bite = tag >= ${f(ROCK_BITE_TAG)};
+  bool matrix = !bite && tag >= ${f(ROCK_MATRIX_TAG)};
+  float tone = fract(tag);
+  float r = min(length(p), 1.0);
+  vec3 ident = ROCK_IDENTITY[m];
+  vec3 hot = ROCK_VEIN_COLOR[m];
+  float detail = smoothstep(9.0, 26.0, sizePx);
+  // Its face, in body axes: the way out, along the grain and across it.
+  vec3 outward = normalize(rockOut(at.side));
+  vec3 out3 = g_turn * outward;
+  vec3 axis = rockRow(form, at.block).xyz;
+  vec3 along3 = axis - outward * dot(axis, outward);
+  if (dot(along3, along3) < 0.02) { along3 = cross(outward, vec3(outward.y, outward.z, outward.x) + 0.1); }
+  along3 = normalize(along3);
+  vec3 across3 = cross(outward, along3);
+  vec2 q = vec2(dot(body, across3), dot(body, along3));
+  vec3 viewAlong = g_turn * along3;
+  vec3 viewAcross = g_turn * across3;
+  vec2 flat2 = rockFlat(body);
+  float mottle = rockNoise(flat2 * 2.7 + 31.0, seed);
+  float along = rockNoise(flat2 * 3.1 + 5.0, seed + 21u);
+  g_along = along;
   rockSeams();
   // The big face breaks into smaller ones: more of them on a bigger rock, so its size shows as
   // detail. They run long along the grain of the block they are part of.
@@ -389,8 +388,8 @@ vec4 rockPixel(int form, vec2 p, float sizePx, int m, uint seed, float damage, f
       pits -= (away.x * viewAcross + away.y * viewAlong) / dish * inside * 0.8 * detail;
       pitShade = 1.0 - 0.35 * inside * detail;
     }
-    vec2 grain = rockSlope(q * 9.0, seed + 3u);
-    pits -= (grain.x * viewAcross + grain.y * viewAlong) * 0.28 * detail;
+    float h0 = rockNoise(q * 9.0, seed + 3u);
+    pits -= ((rockNoise(q * 9.0 + vec2(0.4, 0.0), seed + 3u) - h0) * viewAcross + (rockNoise(q * 9.0 + vec2(0.0, 0.4), seed + 3u) - h0) * viewAlong) * 0.7 * detail;
   }
   pits += normalize(eye - hit + 1e-4) * ripple * 0.5;
   // The whole mass turns away toward its outline.
@@ -401,21 +400,16 @@ vec4 rockPixel(int form, vec2 p, float sizePx, int m, uint seed, float damage, f
   // A face seen nearly edge-on is thinner than a pixel: most of the pixel is what lies past it.
   float sliver = 1.0 - clamp((g_near + g_joint) * sizePx, 0.0, 1.0);
   float beyond = max(rockAcross(nearest), sliver);
+  g_crossed = g_crossed || edgePx < 0.65 || nearest < 0.5 || sliver > 0.3;
   // Chips on a face seen nearly edge-on are squeezed under a pixel: their edges would only sparkle.
   float open = smoothstep(0.08, 0.3, out3.z);
   float beyondFace = face ? beyond : 0.0;
   float torn = mix(float(bite), step(${f(ROCK_BITE_TAG)}, beyondTag), beyondFace);
   float dark = mix(float(matrix), step(${f(ROCK_MATRIX_TAG)}, beyondTag) - step(${f(ROCK_BITE_TAG)}, beyondTag), beyondFace);
+  vec3 past = normalize(face ? normalize(g_turn * rockOut(g_beyond)) + pits : out3 + pastLean + (nearest == fineEdge ? vec3(0.0) : fineLean) + pits);
   float shade = fract(tone + chip.tone * 0.62 + fineTone * 0.25);
-  vec3 c = rockFace(n, shade, m);
-  vec3 past = n;
-  float pastShade = shade;
-  // Only a worn edge's width from it does the far side show at all.
-  for (bool near = nearest < 1.8 || beyond > 0.0; near; near = false) {
-    past = normalize(face ? normalize(g_turn * rockOut(g_beyond)) + pits : out3 + pastLean + (nearest == fineEdge ? vec3(0.0) : fineLean) + pits);
-    pastShade = fract(pastTone + pastChip * 0.62 + pastFine * 0.25);
-    c = mix(c, rockFace(past, pastShade, m), beyond);
-  }
+  float pastShade = fract(pastTone + pastChip * 0.62 + pastFine * 0.25);
+  vec3 c = mix(rockFace(n, shade, m), rockFace(past, pastShade, m), beyond);
   shade = mix(shade, pastShade, beyond);
   float chipTone = mix(chip.tone, pastChip, beyond);
   vec3 between = normalize(mix(n, past, beyond));
@@ -482,6 +476,11 @@ vec4 rockPixel(int form, vec2 p, float sizePx, int m, uint seed, float damage, f
     vec2 strips = smoothstep(0.3, 0.38, bandAt) * (1.0 - smoothstep(0.72, 0.9, bandAt))
       + 0.55 * smoothstep(-0.62, -0.57, bandAt) * (1.0 - smoothstep(-0.46, -0.41, bandAt));
     float strip = mix(strips.x, strips.y, beyond);
+    // Its far side mirrors the cold sky low on the horizon: one crisp steel-white strip, which
+    // sweeps over the turned-away faces as they roll and keeps them metal, never brown.
+    vec2 low = vec2(dot(n.xy, RIM_DIRECTION), dot(past.xy, RIM_DIRECTION)) + 0.22 * vec2(chip.tone, pastChip) - 0.4 * dot(p, vec2(0.45, 0.4));
+    vec2 skies = smoothstep(0.42, 0.5, low) * (1.0 - smoothstep(0.62, 0.78, low));
+    c += vec3(0.52, 0.56, 0.64) * mix(skies.x, skies.y, beyond) * (1.0 - lit) * (1.0 - 0.7 * dark) * 0.62;
     c = c * (0.8 + 0.2 * lit) + (ROCK_LIT[m] * 0.75 + vec3(0.16, 0.08, 0.05)) * strip * (0.35 + 0.75 * smoothstep(-0.7, 0.5, across));
     // Brushed and scored along the grain.
     vec2 brush = vec2(q.y * 2.0, q.x * clamp(sizePx * 0.6, 8.0, 60.0));
@@ -524,10 +523,10 @@ vec4 rockPixel(int form, vec2 p, float sizePx, int m, uint seed, float damage, f
     float core = (1.0 - smoothstep(drawn * 0.5 - 0.5, drawn * 0.5 + 0.7, chipPx)) * min(1.0, 0.3 + widePx / drawn);
     float spill = exp(-chipPx / (drawn * 1.6 + 0.045 * sizePx));
     float power = ROCK_VEIN[m] * smoothstep(0.0, 0.25, pool) * (0.25 + 0.95 * pool) * (0.45 + 0.55 * step(chip.pair, 0.55)) * (1.0 + 0.5 * wear + 0.6 * wearHeat);
-    g_seam = max(g_seam, (mix(hot, vec3(1.0, 0.78, 0.36) * max(hot, vec3(0.6)), core * core * (0.35 * pool + 0.5 * joint)) * 1.5 * core + hot * spill * 0.42 * pool) * power);
+    g_seam = max(g_seam, (mix(hot, vec3(1.0, 0.78, 0.36) * max(hot, vec3(0.6)), core * core * (0.35 * pool + 0.5 * joint) * (m == ${ROCK_MINERAL.rubble} ? 0.3 : 1.0)) * 1.5 * core + hot * spill * 0.42 * pool) * power);
   }
 
-  c *= 1.0 - ${f(L.damageDim)} * damage * (m == ${ROCK_MINERAL.rubble} ? 1.5 : 1.0);
+  c *= 1.0 - ${f(L.damageDim)} * damage * (m == ${ROCK_MINERAL.rubble} ? 1.5 : m == ${ROCK_MINERAL.metal} ? 0.35 : 1.0);
 
   // The valley between two blocks falls dark before anything burns in it; a seeded few of the
   // real edges burn, tapering out and pooling into a bright bead where two of them meet.
@@ -598,14 +597,16 @@ vec4 rockPixel(int form, vec2 p, float sizePx, int m, uint seed, float damage, f
   float toKey = smoothstep(0.05, 0.95, dot(o, normalize(KEY_LIGHT.xy)));
   float fromRim = max(at.rim, 0.0);
   float wide = (0.03 + 0.1 * toKey) * (0.55 + 0.9 * along);
-  float line = exp(-fromRim / wide) * (0.35 + 0.65 * smoothstep(0.1, 0.9, facing + 0.35 * chipTone));
+  float line = exp(-fromRim / wide) * rockFades(fromRim) * (0.35 + 0.65 * smoothstep(0.1, 0.9, facing + 0.35 * chipTone));
   float lip = (1.0 - smoothstep(0.6, 1.7, fromRim * sizePx)) * 0.8;
   vec3 blazing = mix(ident, hot, 0.35) * ROCK_RIM[m] * toKey * (line + lip) * (1.0 - 0.6 * dark);
   c += blazing * 0.8;
+  // A small piece of ice would sink into a blue floor: its whole outline catches the light.
+  if (m == ${ROCK_MINERAL.ice}) { c += vec3(0.62, 0.95, 1.0) * lip * (1.0 - 0.6 * toKey) * (1.0 - smoothstep(26.0, 60.0, sizePx)) * 0.8; }
   // Opposite it, a thin cool rim of sky and a breath of the light the floor throws back.
   float toFloor = smoothstep(0.1, 0.9, dot(o, RIM_DIRECTION));
   float edge = 1.0 - smoothstep(0.7, 2.1 + 0.012 * sizePx, fromRim * sizePx);
-  c += toFloor * (mix(${glslVec3(COOL_RIM)}, ident, 0.3) * edge * (0.5 + 0.4 * chipTone) + hot * exp(-fromRim / 0.06) * 0.2 * (1.0 - 0.6 * dark));
+  c += toFloor * (mix(${glslVec3(COOL_RIM)}, ident, 0.3) * edge * (0.5 + 0.4 * chipTone) + hot * exp(-fromRim / 0.06) * rockFades(fromRim) * 0.2 * (1.0 - 0.6 * dark));
 
   // Everything so far stays under white and keeps its hue; only blows, bursts and heat go past it.
   float peak = max(c.r, max(c.g, c.b));

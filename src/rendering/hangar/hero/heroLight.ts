@@ -593,8 +593,8 @@ export function bayFog(color: Rgb, x: number, y: number): Rgb {
 const CABIN = { shell: 0, suit: 1, seat: 2, panel: 3, console: 4 } as const;
 type CabinFinish = (typeof CABIN)[keyof typeof CABIN];
 const CABIN_COLOR: readonly Rgb[] = [
-  [0.62, 0.59, 0.53],
-  [0.46, 0.17, 0.035],
+  [0.92, 0.87, 0.78],
+  [0.7, 0.25, 0.045],
   [0.05, 0.048, 0.046],
   [0.05, 0.06, 0.068],
   [0.075, 0.085, 0.095],
@@ -628,8 +628,8 @@ function pilot(head: Vec3, radius: number): readonly CabinShape[] {
 const SCOUT_GLASS_FROM = 0.08;
 const CABS: readonly [readonly CabinShape[], readonly CabinShape[]] = [
   [
-    ...pilot([0.196, 0, 0.244], 0.0315),
-    { round: false, at: [0.335, 0, 0.176], half: [0.03, 0.06, 0.024], finish: CABIN.panel },
+    ...pilot([0.226, 0, 0.246], 0.034),
+    { round: false, at: [0.352, 0, 0.176], half: [0.028, 0.056, 0.026], finish: CABIN.panel },
     { round: false, at: [0.25, -0.071, 0.166], half: [0.085, 0.015, 0.012], finish: CABIN.console },
     { round: false, at: [0.25, 0.071, 0.166], half: [0.085, 0.015, 0.012], finish: CABIN.console },
   ],

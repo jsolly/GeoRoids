@@ -56,8 +56,7 @@ vec3 burstLight(vec2 world, vec3 n, float height) {
     if (i >= u_burstCount) { break; }
     vec4 a = u_bursts[i * 2];
     vec3 d = vec3(a.xy - world, max(${glslFloat(ROCK_LIGHT.burstHeight)} - height, 6.0));
-    float near = 1.0 - dot(d.xy, d.xy) / (a.z * a.z);
-    if (near <= 0.0) { continue; }
+    float near = max(0.0, 1.0 - dot(d.xy, d.xy) / (a.z * a.z));
     light += u_bursts[i * 2 + 1].rgb * near * near * a.w * max(dot(n, normalize(d)), 0.0);
   }
   return light;

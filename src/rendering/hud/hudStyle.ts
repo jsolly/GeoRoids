@@ -33,9 +33,7 @@ export const HUD_INK = {
 /** A downed pilot, wherever the HUD marks them: beacon, roster row and edge marker. */
 export const RESCUE_INK = '#FFBD69';
 
-/** The game's own face (`--font-display`), in the two weights it ships; the canvas repaints every
- * frame, so it swaps in by itself once it has loaded. */
-const HUD_FONT = '"Chakra Petch", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+const HUD_FONT = 'Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
 
 /** A small-caps label: tracked out, muted, upper case. */
 export function labelFont(px: number): string {
@@ -118,8 +116,10 @@ interface PanelOptions {
   rim: string;
   /** 0..1 danger flash that warms the rim and body toward red. */
   alert?: number;
-  /** Body opacity: nearly solid, so rock and flame never print through the words. */
+  /** Body opacity; busy phone layouts use a lighter slab. */
   opacity?: number;
+  /** Whether an alert also warms the body, not only the rim. */
+  alertBody?: boolean;
   cut?: number;
   /** 0..1 how far the glass has cleared over a threat beneath it (see `PanelClearance`). */
   clear?: number;
@@ -138,7 +138,7 @@ const GLINT_MS = 7200;
 const GLINT_SHARE = 0.32;
 
 /** Share of a slab's body that clears away when a threat passes under it. */
-const CLEARED_BODY = 0.55;
+const CLEARED_BODY = 0.6;
 
 /**
  * Paints one lit HUD slab: drop shadow, a glass body lit from the upper left, a bright bevel on
@@ -149,7 +149,7 @@ export function paintPanel(ctx: CanvasRenderingContext2D, rect: HudRect, options
   const cut = options.cut ?? Math.min(12, h * 0.28);
   const alert = Math.max(0, Math.min(1, options.alert ?? 0));
   const solid = 1 - CLEARED_BODY * Math.max(0, Math.min(1, options.clear ?? 0));
-  const opacity = (options.opacity ?? 0.94) * solid;
+  const opacity = (options.opacity ?? 0.84) * solid;
 
   ctx.save();
   // A slab sliding in or out fades as one piece.
@@ -169,7 +169,7 @@ export function paintPanel(ctx: CanvasRenderingContext2D, rect: HudRect, options
     return gradient;
   });
   ctx.fill();
-  if (alert > 0) {
+  if (alert > 0 && options.alertBody !== false) {
     ctx.globalAlpha = presence * alert * 0.28;
     ctx.fillStyle = HUD_INK.danger;
     ctx.fill();
@@ -260,47 +260,6 @@ export function paintPanel(ctx: CanvasRenderingContext2D, rect: HudRect, options
       ctx.stroke();
     }
   }
-  ctx.restore();
-}
-
-/**
- * What is left of a critical hull: a near-white figure on a solid red plate, the same at the ship
- * and in the pilot panel. Nothing shows through it and it never pulses, so the number that decides
- * the next second is the easiest one on the screen to read.
- */
-export function drawHullPlate(
-  ctx: CanvasRenderingContext2D,
-  cx: number,
-  cy: number,
-  width: number,
-  height: number,
-  text: string,
-  px: number
-): void {
-  const x = cx - width / 2;
-  const y = cy - height / 2;
-  const cut = Math.min(7, height * 0.26);
-  ctx.save();
-  chamferPath(ctx, x - 1.5, y - 1.5, width + 3, height + 3, cut + 0.6);
-  ctx.fillStyle = 'rgba(20, 0, 6, 0.92)';
-  ctx.fill();
-  chamferPath(ctx, x, y, width, height, cut);
-  ctx.fillStyle = '#C8102E';
-  ctx.fill();
-  // Lit along its upper edge like every slab.
-  ctx.beginPath();
-  ctx.moveTo(x + cut, y + 0.75);
-  ctx.lineTo(x + width - 0.5, y + 0.75);
-  ctx.strokeStyle = '#FFB4C0';
-  ctx.lineWidth = 1.5;
-  ctx.stroke();
-  // Centered on its ink: the font's own middle sits high, and a plate this tight shows it.
-  ctx.font = valueFont(px, 800);
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'alphabetic';
-  const { actualBoundingBoxAscent: rise } = ctx.measureText(text);
-  ctx.fillStyle = '#FFF7F8';
-  ctx.fillText(text, cx, cy + 0.75 + rise / 2, width - 6);
   ctx.restore();
 }
 

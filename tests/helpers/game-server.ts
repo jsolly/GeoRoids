@@ -59,10 +59,6 @@ export interface GameServer {
    * to stand where they are now.
    */
   driftRockThrough(pilotId: string): number;
-  /** Puts ore in a pilot's hold, as collecting it does, and lets their spawn shield run out. */
-  load(pilotId: string, ore: number): void;
-  /** The ore in a pilot's hold. */
-  hold(pilotId: string): number;
   /** Stands a pilot's ship at `position`, still parked if it was. */
   place(pilotId: string, position: Position): void;
   /** Gives a pilot these tools, as taking their equipment drops does. */
@@ -200,16 +196,6 @@ export async function serveGame(worldPath = ':memory:'): Promise<GameServer> {
         )
       );
       return Math.ceil(away / speed);
-    },
-    load(pilotId, ore) {
-      server.gameEngine.updatePlayer(pilotId, { cargo: ore, spawnProtectionTimer: 0 });
-    },
-    hold(pilotId) {
-      const pilot = server.gameEngine.getPlayer(pilotId);
-      if (!pilot) {
-        throw new Error(`No pilot ${pilotId} to look into`);
-      }
-      return pilot.cargo;
     },
     place(pilotId, position) {
       const { playerMotion } = server.gameEngine;

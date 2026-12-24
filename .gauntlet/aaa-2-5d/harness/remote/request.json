@@ -1,38 +1,14 @@
 {
-  "kind": "play",
+  "kind": "run",
   "jobs": [
     {
-      "id": "play",
+      "id": "command",
       "runner": "ubuntu-24.04",
-      "minutes": 14
+      "minutes": 20
     }
   ],
-  "port": 4470,
-  "stackArgs": [
-    "--mode",
-    "dev"
-  ],
-  "command": "'node' '/home/user/wt-speed-terrain/.gauntlet/aaa-2-5d/harness/bounds.mjs' '--client-port' '4470' '--profiles' 'desktop,phone' '--backends' 'canvas2d' '--seconds' '200' '--out' '/tmp/claude-0/s/855914813762/scratchpad/checks-review/bounds-110'",
-  "askedAt": 1798154493874,
-  "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/checks-review/b",
-    "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/checks-review/b"
-    ],
-    "links": [
-      [
-        "/tmp/claude-0/s/855914813762/scratchpad/checks-review/t2",
-        "."
-      ],
-      [
-        "/home/user/wt-speed-terrain/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ],
-      [
-        "/tmp/claude-0/s/855914813762/scratchpad/checks-review/t2/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ]
-    ]
-  },
-  "target": "26d52f1ad95dc61d49e03fafbadfd499932738e8 with uncommitted edits"
+  "collect": "results",
+  "command": "mkdir -p results; export TEST_SUITE=e2e; npm run build && npx vitest run --config config/testing/vitest.ts tests/game/flight.test.ts -t \"desktop pilot sees on the action bar\" 2>&1 | tee results/out.txt; exit ${PIPESTATUS[0]}",
+  "askedAt": 1798154504929,
+  "target": "b3ae19f504904ad196c79d8641ce9d5a1d03ab34 with uncommitted edits"
 }

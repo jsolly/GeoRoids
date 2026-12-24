@@ -180,6 +180,15 @@ export class NetClock {
   }
 
   /**
+   * The server tick the newest snapshot would show had none ever come late: the tick what the
+   * server reports is drawn at when it is not held back for interpolation. It passes at the drawn
+   * timeline's even pace however unevenly snapshots arrive. Undefined before any snapshot.
+   */
+  heardTick(): number | undefined {
+    return this.renderTick === undefined ? undefined : this.renderTick + INTERPOLATION_DELAY_TICKS;
+  }
+
+  /**
    * Measure afresh from the next snapshot: a new socket, a new world, or a tab
    * that dropped its frame debt. Until it arrives the hull flies on among the
    * rocks of the old timeline, so its poses keep the ticks of that timeline:

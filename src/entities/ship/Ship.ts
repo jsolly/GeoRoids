@@ -52,7 +52,6 @@ import { worldFurnaces } from '../../network/worldExploration';
 import { findContourCapture, findContourHop } from '../../physics/terrain/contourCapture';
 import { logger } from '../../utils/Logger';
 import { addPositionAndVelocity } from '../../utils/mathUtils';
-import { AuthoritativeProjectileField } from '../laser/AuthoritativeProjectileField';
 import type { Laser } from '../laser/Laser';
 import { createLaser } from '../laser/laserUtils';
 import { advanceCruiseVelocity } from './cruiseMotion';
@@ -533,31 +532,12 @@ class Ship {
     ).activated;
   }
 
-  moveLasers(): void {
-    for (let i = this.lasers.length - 1; i >= 0; i--) {
-      const laser = this.lasers[i];
-      if (laser === undefined) {
-        continue;
-      }
-
-      laser.move();
-
-      // Remove lasers that have traveled their maximum distance OR finished exploding
-      if (laser.shouldBeRemoved()) {
-        this.lasers.splice(i, 1);
-      }
-    }
-  }
-
   private generateLaser(): Laser {
     return createLaser(this);
   }
 
   private sendShootEvent(laser: Laser): void {
-    const network = this.combatNetwork;
-    if (network?.isConnected === true) {
-      network.sendShoot(laser);
-    }
+    this.combatNetwork?.sendShoot(laser);
   }
 
   takeDamage(amount: number): void {
@@ -648,11 +628,7 @@ class Ship {
       this.angularVelocity = 0;
       this.thrusting = false;
       this.updateShootCooldown();
-      this.moveLasers();
       return;
-    }
-    if (this.isLocalPlayer) {
-      AuthoritativeProjectileField.getInstance().expirePendingShots();
     }
     if (this.furnaceTransit || this.exploding || this.health <= 0 || this.movementLocked) {
       this.releaseContourLock();
@@ -666,7 +642,6 @@ class Ship {
       this.updateMovement(pullX, pullY);
     }
     this.updateShootCooldown();
-    this.moveLasers();
   }
 
   // Update ship movement (position, velocity, rotation)

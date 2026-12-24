@@ -78,6 +78,16 @@ drawing share ([one shape per body](../georoids-art/style-guide.md#one-shape-per
   (`RockMotion.towHeldCargo`), so every Hauler on a cable feels the load
   (`tests/server/tow-cables-swing-haul-and-snap-like-springs.test.ts`).
   Epochs are only for teleports and refused poses.
+- Keep bolts on the clock of the world they fly through (`BoltMotion`). A
+  pilot's own bolts fly on the prediction clock, among the rocks predicted for
+  that tick; a crewmate's fly at the newest tick heard from the server, not held
+  back the 100 ms their ship is, and meet the rocks of that tick. Each page flies
+  a bolt itself from the shot, with the reflections and reach the server uses
+  (`shared/boltFlight.ts`), and stops it at the first rock on its path. A snapshot
+  row says how far along that path the bolt is and never moves it off: a bolt
+  behind or ahead of its clock closes the gap within about 150 ms by flying
+  faster or slower, at least half speed and never backward
+  (`tests/server/bolts-fly-evenly-and-stop-where-they-hit.test.ts`).
   `GameController.motionReport()` counts drawn-hull jumps and corrections.
 - Keep the fixed server tick, bounded catch-up and render interpolation.
   Hide/resume and reconnect must not start a second loop or replay held input.

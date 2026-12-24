@@ -489,8 +489,7 @@ reported.
 Before encoding, the server rounds selected kinematics in its detached wire
 world to four decimal places: asteroid position, velocity and rotation; loot
 position; satellite pickup position, velocity and angle; spider position and
-angle; and projectile
-position, previous position where present, and velocity. Integers and values
+angle; and projectile position and velocity. Integers and values
 above the safe multiplication cutoff remain exact. Every player field
 remains exact, as do resources, timers,
 counters, asteroid geometry/spin rate and unknown fields. This changes neither
@@ -733,7 +732,7 @@ pilot. The browser stores its guest key locally; see
 Optional asteroid `phenomenon` metadata is preserved on first creation and
 complete/delta updates. `playerProjectiles` carries stable process-unique shot
 IDs, geometry, bounded fractional energy, bounce count, and age. The client
-reconciles keyed projectile rows for bolt creation. Reflection energy uses finite
+flies each keyed row's bolt itself (`src/network/prediction/boltMotion.ts`). Reflection energy uses finite
 numbers in [0,8]; sequences, epochs, and bounce counters remain integers. Core
 upgrades carry bounded charges and expiry.
 

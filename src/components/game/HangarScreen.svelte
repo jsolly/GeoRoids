@@ -351,6 +351,13 @@
     pointedId = null;
   }
 
+  /** Fitting a module takes it in hand first, so the stage shows what was fitted and not what was last tried. */
+  function fit(module: HangarModuleView) {
+    triedId = module.id;
+    pointedId = null;
+    onfit(module.id);
+  }
+
   function openFocus(event: Event) {
     event.preventDefault();
     const active = document.activeElement;
@@ -587,7 +594,7 @@
                         aria-pressed={module.equipped}
                         data-hangar-module={module.id}
                         disabled={view.pending || (!module.equipped && !view.canRefit)}
-                        onclick={() => onfit(module.id)}
+                        onclick={() => fit(module)}
                       >
                         {module.equipped ? 'Fitted' : view.canRefit ? 'Fit' : 'Dock to fit'}
                       </button>

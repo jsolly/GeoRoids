@@ -126,19 +126,12 @@ function surgeLightAt(frame: SceneFrame, x: number, y: number, out: Rgb): number
   const rows = frame.surges;
   let most = 0;
   for (let o = 0; o < frame.surgeCount * SURGE_ROW; o += SURGE_ROW) {
-    const radius = rows[o + 7] as number;
+    const radius = rows[o + 2] as number;
     if (radius < SURGE_INK_RADIUS) {
       continue;
     }
-    const fromX = rows[o] as number;
-    const fromY = rows[o + 1] as number;
-    const runX = (rows[o + 2] as number) - fromX;
-    const runY = (rows[o + 3] as number) - fromY;
-    const run = runX * runX + runY * runY;
-    const at = run > 0 ? ((x - fromX) * runX + (y - fromY) * runY) / run : 0;
-    const t = Math.min(1, Math.max(0, at));
-    const dx = (x - fromX - t * runX) / radius;
-    const dy = (y - fromY - t * runY) / radius;
+    const dx = (x - (rows[o] as number)) / radius;
+    const dy = (y - (rows[o + 1] as number)) / radius;
     const square = dx * dx + dy * dy;
     if (square > 4.8) {
       continue;
@@ -370,10 +363,8 @@ export class CanvasSceneRenderer {
     for (let o = 0; o < frame.surgeCount * SURGE_ROW; o += SURGE_ROW) {
       const x = ((rows[o] as number) - view.centerX) * scale + width / 2;
       const y = ((rows[o + 1] as number) - view.centerY) * scale + height / 2;
-      const runX = ((rows[o + 2] as number) - (rows[o] as number)) * scale;
-      const runY = ((rows[o + 3] as number) - (rows[o + 1] as number)) * scale;
-      const reach = (rows[o + 7] as number) * scale * 1.6;
-      const glow = field.createRadialGradient(0, 0, 0, 0, 0, reach);
+      const reach = (rows[o + 2] as number) * scale * 1.6;
+      const glow = field.createRadialGradient(x, y, 0, x, y, reach);
       for (const [at, share] of GLOW_FALLOFF) {
         glow.addColorStop(
           at,
@@ -385,15 +376,8 @@ export class CanvasSceneRenderer {
         );
       }
       field.fillStyle = glow;
-      // A ridge is a row of domes, near enough together at this resolution to read as one.
-      const domes = Math.ceil(Math.hypot(runX, runY) / (reach * 0.4));
-      for (let n = 0; n <= domes; n++) {
-        const share = domes > 0 ? n / domes : 0;
-        field.setTransform(1, 0, 0, 1, x + runX * share, y + runY * share);
-        field.fillRect(-reach, -reach, reach * 2, reach * 2);
-      }
+      field.fillRect(x - reach, y - reach, reach * 2, reach * 2);
     }
-    field.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalCompositeOperation = 'lighter';
     const across = (width * SURGE_CSS) / view.zoom;
     const down = (height * SURGE_CSS) / view.zoom;

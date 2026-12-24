@@ -234,7 +234,7 @@ scatters.
   Rock grain catches the key and every floor light, rough on the steep faces,
   worn smooth on ridges and dusted over on flat ground; strata band the steep
   faces, and long worn swells, whole terraces wide, give the flattest basin a
-  form of its own while soft cloud light slides slowly over it. No line is ever drawn that is not a contour. No large area
+  form of its own. No line is ever drawn that is not a contour. No large area
   falls to flat black: basins stay a readable indigo.
   Line ink on a slope facing the key reads brighter than on its shadowed
   side. Every ship, rock and hearth is a floor light: it lifts the lines
@@ -249,9 +249,8 @@ scatters.
   they pass, and the camera eases out a little. Never a disc or a color of
   its own: the rail itself is the effect. As the ride goes on the rail ahead
   burns brighter and further, hard bends grind sparks and dust off the
-  terrace lip, and on release it drains away along the rail in half a second,
-  dark from the ship outward, behind a soft ring. The nose points down the lit
-  rail from the first locked frame; the
+  terrace lip, and it fades over a quarter second on release behind a soft
+  ring; the
   hot spot under the hull stays low so the hull's silhouette and rim read on
   top of the rail. Streamlines are two to seven light ribbons a side, more with speed and as the ride charges, bent along
   the path flown: hot and narrow at the hull, fullest a moment later, then
@@ -263,30 +262,23 @@ scatters.
   never blur into one.
   **The terrain answers ships at screen scale** (`floorSurge.ts`). Every moving
   hull, crew included, pushes a bow wave through the ground in its callsign
-  color that opens behind it, with a lit furrow between its arms, and lingers
-  just under a second: a soft pool at a crawl, an obvious lit wake at cruise,
-  one clear step brighter on a rail. Its engines' light trails it low over the
-  ground and rakes the slopes it passed, and a slipstream in its callsign color
-  holds for about half a second. A hull flying free plucks
-  every contour and hairline it crosses: the line flares in its callsign color
-  where it was crossed, the light runs off along that one line both ways, white
-  at the head, and all of it dies in 0.6 seconds.
+  color that opens behind it and lingers about half a second: hardly there at a
+  crawl, plain at cruise, broad and bright on a rail. A hull flying free plucks
+  every contour it crosses: a packet of light in its callsign color runs off
+  along that one line both ways, white at the head, and dies in under a second.
   Lines crossed close together ring softer, so tight terrain shimmers and never
   strobes. A lock sends a swell down
   the whole rail both ways, wide enough to bend the relief and light the three
   to five lines beside it. The ride then charges for almost two seconds: the
   glow round the rail widens and runs further ahead in pulses that flow away
   from the ship, a white-hot comet at the head of each, and extra streamlines
-  fan out, while streaks of the same violet run along the lines beside the
-  rail. Contours bow away from a swell and spring back as it passes. Every
+  fan out. Contours bow away from a swell and spring back as it passes. Every
   blow rings the ground once: a chip a small ripple in the rock's mineral
   color, a break a broad one, a lost hull the widest. The swell is light and
   slope on the ground, never a disc over it, brief and local, and stays under
-  every body; reduced motion keeps only light that stays put: the ridden rail's
-  glow, the lit furrow and a short glow on each crossed line. A rail lost
+  every body; reduced motion keeps only the ridden rail's steady glow. A rail lost
   (it ran out, or a blow threw the hull off) flares amber, stutters and
-  sparks; one let go drains away quietly. Overlapping floor lights never add up
-  to white or grey: the strongest keeps its color and the height tint stays on top.
+  sparks; one let go only fades.
   Star dust lies deep under the floor and drifts at about 0.86 of the
   camera's motion, and sparse motes adrift over it stream by at 1.2; both
   stretch along the motion with speed, so fast and slow flight read differently.

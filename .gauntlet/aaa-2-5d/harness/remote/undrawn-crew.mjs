@@ -39,8 +39,9 @@ chromium.launch = async (options) => {
   const browser = await launch(options);
   const newContext = browser.newContext.bind(browser);
   browser.newContext = async (contextOptions = {}) => {
-    const context = await newContext(contextOptions);
-    if (contextOptions.recordVideo === undefined) {
+    const { observerPage, ...rest } = contextOptions;
+    const context = await newContext(rest);
+    if (!observerPage) {
       await context.addInitScript(skipDrawing);
     }
     return context;

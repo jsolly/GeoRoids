@@ -2,56 +2,13 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-wide-contour-lock",
-      "case": "wide-contour-lock",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
-    },
-    {
-      "id": "command-phone-contour-lock",
-      "case": "phone-contour-lock",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
-    },
-    {
-      "id": "command-wide-fly-cruise",
-      "case": "wide-fly-cruise",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
-    },
-    {
-      "id": "command-phone-fly-cruise",
-      "case": "phone-fly-cruise",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
-    },
-    {
-      "id": "command-wide-rock-field",
-      "case": "wide-rock-field",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
-    },
-    {
-      "id": "command-phone-rock-field",
-      "case": "phone-rock-field",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
-    },
-    {
-      "id": "command-wide-town-square",
-      "case": "wide-town-square",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
-    },
-    {
-      "id": "command-wide-carve-scout",
-      "case": "wide-carve-scout",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
+      "id": "command",
+      "runner": "macos-15",
+      "minutes": 30
     }
   ],
   "collect": "sout",
-  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4",
-  "askedAt": 1798086023470,
-  "target": "03a316872f46bdaef6649989aa48b7627489cace"
+  "command": "H=$PWD/.gauntlet/aaa-2-5d/harness; mkdir -p sout; for net in clean slow clean2 slow2; do extra=; [ \"${net%2}\" = slow ] && extra=\"--netem --delay 60 --jitter 25 --loss 0.01\"; node $H/stack.mjs start --checkout \"$PWD\" --client-port 4310 $extra && node --import $H/remote/undrawn-crew.mjs $H/capture.mjs --client-port 4310 --profiles desktop --scenarios mine-damage,smash-crew --out sout/$net; node $H/stack.mjs stop --client-port 4310; done",
+  "askedAt": 1798086188375,
+  "target": "c8f615a078dd6adc82266f6a632218a76e9702de"
 }

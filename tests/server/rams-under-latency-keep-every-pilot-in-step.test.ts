@@ -597,6 +597,42 @@ test('A Hauler pilot can shove a rock into another and past a parked crewmate, a
   }
 });
 
+test('A crewmate never sees a rock leap further than a second of its flight, though the network held word of its bounce off another ship for three', async () => {
+  const world = await testWorld({
+    seed: 61,
+    scene: {
+      pilots: [
+        { name: 'Parked', kit: 'scout', at: FIELD },
+        { name: 'Watching', kit: 'scout', at: { x: FIELD.x, y: FIELD.y - 400 } },
+      ],
+      rocks: [
+        {
+          id: 'pebble',
+          material: 'metal',
+          size: 20,
+          at: { x: FIELD.x - 90, y: FIELD.y },
+          velocity: { x: 1.5, y: 0 },
+        },
+      ],
+      joinProtection: false,
+    },
+  });
+  const parked = world.pilot('Parked');
+  const watching = world.pilot('Watching');
+  const client = new PredictingClient(parked, await parked.frame(), ONE_WAY_FRAMES);
+  await flyTogether(world, [client], 6, () => hold);
+  client.losePose(180);
+  const began = watching.frames.length;
+  await flyTogether(world, [client], 240, () => hold);
+  expect(client.diagnostics.report().localContacts).toBeGreaterThan(0);
+  const seen = watching.frames.slice(began).map((frame) => rockIn(frame, 'pebble'));
+  const leaps = seen
+    .slice(1)
+    .map((rock, i) => gap(rock.position, seen[i]?.position ?? rock.position));
+  const turned = seen.map(({ velocity }) => Math.hypot(velocity.x - 1.5, velocity.y));
+  expect(Math.max(...leaps)).toBeLessThan(GAME.FPS * Math.max(...turned));
+});
+
 test('A rock drifting past a pilot is drawn where a distant crewmate draws it, as it comes near and as it leaves', async () => {
   // The rock drifts across Alice's bow, close enough that her browser starts predicting it
   // and later lets it go, while Bob, far off, draws it from frames all along.

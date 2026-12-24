@@ -10,7 +10,13 @@ import {
 } from '../../../shared/physics/body';
 import { emptyContactResult, resolveContact } from '../../../shared/physics/contact';
 import { fragmentSizeAt, rockThereAt } from '../../../shared/physics/fragments';
-import { driftRock, stepRockMotion } from '../../../shared/physics/rockStep';
+import {
+  carryBlow,
+  type DriftingRock,
+  driftRock,
+  restingRock,
+  stepRockMotion,
+} from '../../../shared/physics/rockStep';
 import {
   resolvePoseContact,
   rockIsAnchored,
@@ -144,6 +150,15 @@ interface RockBody {
   contourRider?: AsteroidData['contourRider'];
   /** A break fragment settles as it flies (`shared/physics/fragments.ts`). */
   fragment?: AsteroidData['fragment'];
+}
+
+function copyDrift(out: DriftingRock, from: DriftingRock): void {
+  out.position.x = from.position.x;
+  out.position.y = from.position.y;
+  out.velocity.x = from.velocity.x;
+  out.velocity.y = from.velocity.y;
+  out.angularVelocity = from.angularVelocity;
+  out.fragment = from.fragment;
 }
 
 function emptyBody(): RockBody {
@@ -282,7 +297,7 @@ class RockTrack implements PredictedRock {
   }
 
   /** `contactBodyInto` for another pose of this rock, such as a snapshot being carried forward. */
-  contactBodyAt(out: ContactBody, body: RockBody): ContactBody {
+  contactBodyAt(out: ContactBody, body: DriftingRock): ContactBody {
     this.shape.size = this.roid.r;
     asteroidBodyInto(out, this.shape, rockIsAnchored(this.roid));
     out.position = body.position;
@@ -518,6 +533,9 @@ export class RockMotion {
     velocity: { x: 0, y: 0 },
   };
   private readonly replayIncoming = { x: 0, y: 0 };
+  /** The rock a repeated pose met, as the blow leaves it and as it came to it. */
+  private readonly struck = restingRock();
+  private readonly unstruck = restingRock();
   private readonly contactA = emptyContactBody();
   private readonly contactB = emptyContactBody();
   private readonly contact = emptyContactResult();
@@ -1080,8 +1098,7 @@ export class RockMotion {
     const hull = frame.hull;
     let pose = hull ? this.poses.firstUnread(frame.clock) : undefined;
     while (pose !== undefined && this.poses.tick(pose) <= serverTick) {
-      const rewind = Math.min(SHIP_CONTACT.MAX_REWIND_TICKS, serverTick - this.poses.tick(pose));
-      this.repeatPoseContact(track, hull, pose, rewind);
+      this.repeatPoseContact(track, hull, pose, serverTick - this.poses.tick(pose));
       pose = this.poses.after(pose);
     }
     track.nextPose = pose;
@@ -1102,15 +1119,15 @@ export class RockMotion {
 
   /**
    * Repeat one sent pose's contact with the rock being carried forward, as
-   * `ContactCombat.poseContact` will on the server: the rock stood `rewind`
-   * ticks back along its path when the pose was flown, and the blow carries
-   * it on from there.
+   * `ContactCombat.poseContact` will on the server: the rock stood `ago`
+   * ticks back along its path when the pose was flown, and the blow has been
+   * carrying it off since.
    */
   private repeatPoseContact(
     track: RockTrack,
     hull: PredictingHull | undefined,
     sequence: number,
-    rewind: number
+    ago: number
   ): void {
     const roid = track.roid;
     if (
@@ -1124,8 +1141,12 @@ export class RockMotion {
     }
     this.poses.read(sequence, this.replayPose, this.replayIncoming);
     const forward = track.forward;
-    driftRock(forward, -rewind);
-    const rock = track.contactBodyAt(this.contactB, forward);
+    const { struck, unstruck } = this;
+    for (const rock of [struck, unstruck]) {
+      copyDrift(rock, forward);
+      driftRock(rock, -ago);
+    }
+    const rock = track.contactBodyAt(this.contactB, struck);
     if (
       resolvePoseContact(
         this.contactA,
@@ -1138,10 +1159,10 @@ export class RockMotion {
       ) !== 'none' &&
       !rockIsAnchored(roid)
     ) {
-      forward.angularVelocity = rock.spin;
+      struck.angularVelocity = rock.spin;
+      carryBlow(forward, unstruck, struck, Math.min(SHIP_CONTACT.MAX_REWIND_TICKS, ago));
       forward.contourRider = null;
     }
-    driftRock(forward, rewind);
   }
 
   /**

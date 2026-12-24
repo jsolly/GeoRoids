@@ -13,7 +13,12 @@ import {
 import { emptyContactResult, resolveContact } from '../../shared/physics/contact';
 import { rockThereAt } from '../../shared/physics/fragments';
 import { hullImpactDamage, IMPACT, rockBreaksOnImpact } from '../../shared/physics/impact';
-import { type DriftingRock, driftRock } from '../../shared/physics/rockStep';
+import {
+  carryBlow,
+  type DriftingRock,
+  driftRock,
+  restingRock,
+} from '../../shared/physics/rockStep';
 import {
   contactEndsRide,
   hullRams,
@@ -99,6 +104,18 @@ function fastestBounce(hull: ContactBody, velocity: Velocity, rock: ContactBody)
   );
 }
 
+/** Puts `out` where free drift has a rock on `course` on `tick`. */
+function driftTo(out: DriftingRock, course: RockCourse, tick: number): void {
+  const { position, velocity } = course;
+  out.position.x = position.x;
+  out.position.y = position.y;
+  out.velocity.x = velocity.x;
+  out.velocity.y = velocity.y;
+  out.angularVelocity = course.angularVelocity;
+  out.fragment = course.rock.fragment;
+  driftRock(out, tick - course.frame);
+}
+
 /**
  * Owns authoritative hull contacts, towed-cargo contacts and combat result
  * delivery. Every contact is a physical one (`shared/physics/contact.ts`):
@@ -113,11 +130,9 @@ export class ContactCombat {
   /** Scratch for pose contacts: the hull and the rock as the pose met it. */
   private readonly poseHull = emptyContactBody();
   private readonly poseRock = emptyContactBody();
-  private readonly poseRockDrift: DriftingRock = {
-    position: { x: 0, y: 0 },
-    velocity: { x: 0, y: 0 },
-    angularVelocity: 0,
-  };
+  private readonly poseRockDrift = restingRock();
+  /** The same rock had the pose never touched it. */
+  private readonly unstruck = restingRock();
   private readonly poseCandidates: AsteroidData[] = [];
   private pendingRams: PendingRam[] = [];
   /** Frame each hull pair last bumped, keyed `a|b` in entity order. */
@@ -205,8 +220,8 @@ export class ContactCombat {
   /**
    * Ship against rock, read from a pose its pilot's browser flew for `tick` (`flownFor`). The browser
    * already bounced its hull off the rock it predicts and keeps flying; this
-   * repeats the contact against the server's rock, run back or on to that tick,
-   * with the hull's velocity from before the pose. Returns
+   * repeats the contact against the server's rock where it was on that tick, on the course it was
+   * on then (`AsteroidManager.courseOn`), with the hull's velocity from before the pose. Returns
    * the fastest the hull can be moving afterwards, or undefined when the pose
    * touches nothing. With `commit` false nothing changes; with it the rock takes its
    * share of the blow at once, so later poses meet the knocked rock, and the
@@ -238,11 +253,11 @@ export class ContactCombat {
     let fastest = this.fastestBounces(actor, pose, incoming, tick, commit);
     const radius = hullRadiusForKit(actor.kitId);
     const now = this.inputs.frame();
-    const rewind = Math.min(SHIP_CONTACT.MAX_REWIND_TICKS, now - tick);
+    const since = Math.min(SHIP_CONTACT.MAX_REWIND_TICKS, now - tick);
     const reach =
       radius +
       SHIP_CONTACT.POSE_SKIN +
-      fastestTravel(SHIP_CONTACT.REWIND_SEARCH_SPEED, Math.abs(rewind));
+      fastestTravel(SHIP_CONTACT.REWIND_SEARCH_SPEED, Math.abs(since));
     const candidates = this.poseCandidates;
     candidates.length = 0;
     this.inputs.rocks.spatialIndex().visitNear(
@@ -262,7 +277,8 @@ export class ContactCombat {
     const hull = this.poseHull;
     const velocity = { x: incoming.x, y: incoming.y };
     for (const rock of candidates) {
-      const body = this.rockAt({ ...rock, rock, frame: now }, now - rewind);
+      const course = this.inputs.rocks.courseOn(tick, rock);
+      const body = this.rockAt(course, tick);
       const contact = this.contact;
       const share = { x: velocity.x, y: velocity.y };
       const bounced = pose.bounced?.includes(rock.id) === true;
@@ -291,18 +307,12 @@ export class ContactCombat {
       }
       if (!rockIsAnchored(rock)) {
         const carried = (): boolean => {
-          // The blow landed `rewind` ticks ago: carry the rock to now as if it had.
-          const drift = this.poseRockDrift;
-          drift.angularVelocity = body.spin;
-          driftRock(drift, rewind);
-          rock.position.x = drift.position.x;
-          rock.position.y = drift.position.y;
-          rock.velocity.x = drift.velocity.x;
-          rock.velocity.y = drift.velocity.y;
-          rock.angularVelocity = drift.angularVelocity;
+          this.poseRockDrift.angularVelocity = body.spin;
+          driftTo(this.unstruck, course, tick);
+          carryBlow(rock, this.unstruck, this.poseRockDrift, since);
           return true;
         };
-        this.inputs.rocks.turn([rock], carried);
+        this.inputs.rocks.turn([rock], carried, Math.min(tick, now));
       }
       if (!fresh) {
         continue;
@@ -320,16 +330,10 @@ export class ContactCombat {
 
   /** The rock on `course` as a body where its free drift has it on `tick`. */
   private rockAt(course: RockCourse, tick: number): ContactBody {
+    const { rock } = course;
     // A copy: the row itself stays where it is.
-    const { rock, position, velocity } = course;
     const drift = this.poseRockDrift;
-    drift.position.x = position.x;
-    drift.position.y = position.y;
-    drift.velocity.x = velocity.x;
-    drift.velocity.y = velocity.y;
-    drift.angularVelocity = course.angularVelocity;
-    drift.fragment = rock.fragment;
-    driftRock(drift, tick - course.frame);
+    driftTo(drift, course, tick);
     const body = asteroidBodyInto(this.poseRock, rock, rockIsAnchored(rock));
     body.position = drift.position;
     body.velocity = drift.velocity;

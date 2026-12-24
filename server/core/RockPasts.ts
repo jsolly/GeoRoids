@@ -7,6 +7,8 @@ export interface RockCourse {
   readonly rock: AsteroidData;
   /** The frame the rest of this says where the rock stood. */
   readonly frame: number;
+  /** The first tick the rock was no longer on it. */
+  readonly left: number;
   readonly position: Position;
   readonly velocity: Velocity;
   readonly angularVelocity: number;
@@ -38,9 +40,12 @@ export class RockPasts {
   /** `frame` reads the world's current simulation tick. */
   constructor(private readonly frame: () => number) {}
 
-  /** `rock` leaves the course its row holds. */
-  note(rock: AsteroidData): void {
-    this.keep(this.current(rock));
+  /**
+   * `rock` leaves the course its row holds on tick `left`: now, or earlier when a pose flown for
+   * then has just told of a blow. Whatever it was on after that tick, it now was not.
+   */
+  note(rock: AsteroidData, left = this.frame()): void {
+    this.keep({ ...this.current(rock), left });
   }
 
   /**
@@ -54,6 +59,7 @@ export class RockPasts {
     this.keep({
       rock,
       frame: this.frame() - 1,
+      left: this.frame(),
       position: { x: rock.position.x - velocity.x, y: rock.position.y - velocity.y },
       velocity,
       angularVelocity: rock.angularVelocity,
@@ -64,6 +70,7 @@ export class RockPasts {
     return {
       rock,
       frame: this.frame(),
+      left: Number.POSITIVE_INFINITY,
       position: { ...rock.position },
       velocity: { ...rock.velocity },
       angularVelocity: rock.angularVelocity,
@@ -79,7 +86,9 @@ export class RockPasts {
       this.pasts.delete(id);
     }
     const { id } = past.rock;
-    const kept = this.pasts.get(id) ?? [];
+    const kept = (this.pasts.get(id) ?? []).map((earlier) =>
+      earlier.left > past.left ? { ...earlier, left: past.left } : earlier
+    );
     while ((kept[0]?.frame ?? past.frame) <= oldest) {
       kept.shift();
     }
@@ -90,6 +99,14 @@ export class RockPasts {
     kept.push(past);
     this.pasts.delete(id);
     this.pasts.set(id, kept);
+  }
+
+  /**
+   * The course the rock in `row` was on at `tick`. The one it is on now, run back past the turn that
+   * began it, would have it come through places it never was.
+   */
+  courseOn(tick: number, row: AsteroidData): RockCourse {
+    return this.pasts.get(row.id)?.find((past) => tick < past.left) ?? this.current(row);
   }
 
   /**

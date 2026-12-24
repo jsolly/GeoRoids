@@ -176,20 +176,24 @@ for by its snapshot clock (`src/network/prediction/netClock.ts`); the server
 checks the pose against its rocks as they stand on exactly that tick, and
 refuses a negative or fractional value. Most poses are read between two frames
 and flown for the next, so their rocks are carried one tick on; a late pose has
-them run back, at most `SHIP_CONTACT.MAX_REWIND_TICKS` (the 60 steps a page that
-paints late may owe), and one read earlier still, as when the trip has just got
-shorter, has them carried on, at most the 150 ms jitter window. One tick
+each run back along the course it was on at that tick (`RockPasts.courseOn`),
+since the one it is on now, followed back past the turn that began it, would put
+it where it never was; and a pose read earlier still, as when the trip has just
+got shorter, has them carried on, at most the 150 ms jitter window. What a late
+blow changed is added to wherever its rock is now, as if it had been carrying the
+rock off since that tick, though for at most `SHIP_CONTACT.MAX_REWIND_TICKS` (the
+60 steps a page that paints late may owe), so no rock leaps further than that
+(`carryBlow` in `shared/physics/rockStep.ts`). One tick
 matters: a rock drifting across a hull's path is a few px somewhere else by
 then. A knocked rock sheds speed every tick, so it is run back with that drag
 undone (`driftRock` in `shared/physics/rockStep.ts`): the blow is the one the
 browser felt, never one from the slower rock it has become. A rock that has
-since settled at its drift ceiling no longer says how fast it came and is run
-back at the ceiling, but the course it settled from still counts for how fast a
-bounce may leave the hull (`RockPasts`). A browser measuring its clock afresh,
+since settled at its drift ceiling no longer says how fast it came, but the
+course it settled from does. A browser measuring its clock afresh,
 as a tab shown again does, stamps the ticks of its old measure until a snapshot
 replaces it, then keeps the trip it knew until a pose is acknowledged. The
 browser runs a rock whose snapshot is newer than the step it is flying back to
-that step the same way. Ship-on-rock contact for a hull its browser flies is
+that step the same way, along the one course the snapshot tells it of. Ship-on-rock contact for a hull its browser flies is
 read from these poses (`ContactCombat.poseContact`): the browser resolves the
 contact with the shared core, names each rock it bounced off since its last pose
 in `bounced` (ids in the order it met them, at most `SHIP_CONTACT.MAX_BOUNCES`) and keeps flying, the

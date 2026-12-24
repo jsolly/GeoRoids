@@ -301,12 +301,13 @@ export class AsteroidManager {
    * through here (a hull's blow, a cargo's, a blast), so a pilot whose page has not heard of it may
    * still bounce off the course the rock left (`coursesAt`). Each rock turned leaves its rail, joins the pair tests and is
    * re-filed, keeping the swept pose the belt pass recorded so tool flights still see where it came
-   * from. A pinball bumper never turns.
+   * from. A pinball bumper never turns. `since` is the tick the new course counts from, when a pose
+   * flown for an earlier one tells of the blow.
    */
-  public turn(rocks: readonly AsteroidData[], change: () => boolean): boolean {
+  public turn(rocks: readonly AsteroidData[], change: () => boolean, since?: number): boolean {
     const loose = rocks.filter((rock) => !rockIsAnchored(rock));
     for (const rock of loose) {
-      this.pasts.note(rock);
+      this.pasts.note(rock, since);
     }
     if (!change()) {
       return false;
@@ -333,6 +334,11 @@ export class AsteroidManager {
    */
   public coursesAt(tick: number, id: string, row: AsteroidData | undefined): RockCourse[] {
     return this.pasts.coursesAt(tick, id, row);
+  }
+
+  /** The course the rock in `row` was on at `tick` (`RockPasts.courseOn`). */
+  public courseOn(tick: number, row: AsteroidData): RockCourse {
+    return this.pasts.courseOn(tick, row);
   }
 
   private settlePushed(): void {

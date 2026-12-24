@@ -72,7 +72,10 @@ export type ContactCombatInputs = {
     PlayerMotionService,
     'releaseContourLock' | 'kick' | 'kickedVelocity' | 'clientFlies'
   >;
-  readonly rocks: Pick<AsteroidManager, 'spatialIndex' | 'getAsteroid' | 'turn' | 'coursesAt'>;
+  readonly rocks: Pick<
+    AsteroidManager,
+    'spatialIndex' | 'getAsteroid' | 'turn' | 'courseOn' | 'coursesAt'
+  >;
   readonly mining: Pick<AsteroidMining, 'apply'>;
   readonly damage: Pick<ShipDamage, 'apply'>;
   readonly pickups: Pick<SatellitePickupManager, 'getAllPickups' | 'damage'>;

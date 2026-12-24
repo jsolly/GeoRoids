@@ -26,8 +26,6 @@ const PLUME = {
   raws: 5,
   moments: 6,
 } as const;
-/** Steps a blaze's bell is rounded to, for the same reason. */
-const BELL_STEPS = 24;
 /** Steps the light on smoke is rounded to, so its pictures can be kept. */
 const LIT_STEPS = 10;
 
@@ -143,9 +141,8 @@ export class CanvasFire {
     const long = Math.max(1, Math.round((world / fire.radius) * 4) / 4);
     const heat = Math.max(1, Math.round(fire.heat * 12)) / 12;
     const moment = Math.floor(fire.time * 24 + fire.seed * 5) % PLUME.moments;
-    const bell = Math.round(fire.bell * BELL_STEPS) / BELL_STEPS;
-    const look = { heat, bell, seed: fire.seed, time: moment / 24 };
-    const made = this.kept(`blaze ${long} ${heat} ${bell} ${fire.seed} ${moment}`, () =>
+    const look = { heat, bell: fire.bell, seed: fire.seed, time: moment / 24 };
+    const made = this.kept(`blaze ${long} ${heat} ${fire.seed} ${moment}`, () =>
       picture(PLUME.width, PLUME.height * 2, (u, v, out) => {
         const cover = blazeAt(
           u * (long + BLAZE_BOX.before) - BLAZE_BOX.before,

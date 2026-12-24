@@ -41,7 +41,6 @@ import {
 import { STAGE_FLOATS_PER_VERTEX, type StageMesh } from './stageGeometry';
 import { type StageModels, type StageShips, setBody, shipBody, shipParts } from './stageModels';
 import type { StageDecal, StageFrame, StageHero, StageRockKey, StageStreak } from './stageScene';
-import { SHIMMER_GLSL, type StageShimmer } from './stageShimmer';
 import { DOME, MOON, skyRays, stageSky } from './stageSky';
 import { heroCamera, heroKey, heroModel, lampKey, toModel } from './stageSpace';
 import { CLOUD_TILE, cloudTile, type StageVeil, VEIL_GLSL } from './stageVeil';
@@ -415,18 +414,6 @@ void main() {
   outColor = veilAt((v_pixel - u_viewport * 0.5) / max(u_viewport.x, u_viewport.y));
 }`;
 
-const SHIMMER_FRAGMENT = `${HEADER}
-${SHIMMER_GLSL}
-uniform sampler2D u_picture; // the box as it is drawn so far, bottom row first
-uniform vec4 u_box;
-uniform vec2 u_look; // strength, seconds
-in vec2 v_uv;
-out vec4 outColor;
-void main() {
-  float slide = shimmerAt(v_uv, u_look.y) * u_look.x * u_box.w / u_box.z;
-  outColor = texture(u_picture, vec2(v_uv.x + slide, 1.0 - v_uv.y));
-}`;
-
 interface MeshBuffers {
   readonly vao: WebGLVertexArrayObject;
   readonly buffer: WebGLBuffer;
@@ -455,7 +442,6 @@ const WARM_FIRE: StageFire = {
   time: 0,
   raw: 1,
 };
-const WARM_SHIMMER: StageShimmer = { x: 0, y: 0, width: 1, height: 1, strength: 0, time: 0 };
 const WARM_VEIL: StageVeil = {
   closed: 1,
   parted: 0,
@@ -485,14 +471,10 @@ export class GlStageRenderer {
   private readonly dome;
   private readonly moon;
   private readonly veil;
-  private readonly shimmer;
   private readonly domeMap: WebGLTexture;
   private readonly moonMap: WebGLTexture;
   private readonly noiseMap: WebGLTexture;
   private readonly cloudMap: WebGLTexture;
-  /** The part of the picture the hot air bends, and its size in pixels. */
-  private readonly airMap: WebGLTexture;
-  private airSize: readonly [number, number] = [1, 1];
   private readonly rocks: ReadonlyMap<StageRockKey, MeshBuffers>;
   private readonly floor: LineBuffers;
   private readonly grids: ReadonlyMap<keyof StageGrids, LineBuffers>;
@@ -578,12 +560,6 @@ export class GlStageRenderer {
       'u_fire',
       'u_cloud',
     ]);
-    this.shimmer = linkProgram(gl, SKY_VERTEX, SHIMMER_FRAGMENT, [
-      'u_box',
-      'u_viewport',
-      'u_picture',
-      'u_look',
-    ]);
     const sky = stageSky();
     this.domeMap = this.picture(DOME.width, DOME.height, gl.RGB8, gl.RGB, sky.dome, gl.REPEAT);
     this.moonMap = this.picture(
@@ -612,7 +588,6 @@ export class GlStageRenderer {
       gl.REPEAT,
       gl.REPEAT
     );
-    this.airMap = this.picture(1, 1, gl.RGBA8, gl.RGBA, new Uint8Array(4), gl.CLAMP_TO_EDGE);
     this.quad = this.buffer(QUAD);
     this.rocks = new Map(
       (Object.entries(models.rocks) as [StageRockKey, StageMesh][]).map(([key, mesh]) => [
@@ -847,7 +822,6 @@ export class GlStageRenderer {
     gl.scissor(0, 0, 1, 1);
     this.drawVeil(frame.view, WARM_VEIL);
     this.drawFires(frame, [WARM_FIRE]);
-    this.drawShimmer(frame.view, WARM_SHIMMER, 1);
     gl.disable(gl.SCISSOR_TEST);
   }
 
@@ -899,37 +873,7 @@ export class GlStageRenderer {
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     this.drawFires(frame, frame.fires);
     this.drawGlowList(frame, frame.streaks);
-    if (frame.shimmer) {
-      this.drawShimmer(view, frame.shimmer, dpr);
-    }
     gl.depthMask(true);
-  }
-
-  /** Hot air over what is drawn so far. */
-  private drawShimmer({ width, height }: StageView, air: StageShimmer, dpr: number): void {
-    const gl = this.gl;
-    const { program, at } = this.shimmer;
-    const [wide, high] = [Math.round(air.width * dpr), Math.round(air.height * dpr)];
-    const [left, low] = [Math.round(air.x * dpr), Math.round((height - air.y - air.height) * dpr)];
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, this.airMap);
-    if (this.airSize[0] === wide && this.airSize[1] === high) {
-      gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, left, low, wide, high);
-    } else {
-      gl.copyTexImage2D(gl.TEXTURE_2D, 0, gl.RGBA, left, low, wide, high, 0);
-      this.airSize = [wide, high];
-    }
-    gl.disable(gl.DEPTH_TEST);
-    gl.disable(gl.BLEND);
-    gl.useProgram(program);
-    gl.uniform2f(at.u_viewport, width, height);
-    gl.uniform4f(at.u_box, left / dpr, height - (low + high) / dpr, wide / dpr, high / dpr);
-    gl.uniform1i(at.u_picture, 0);
-    gl.uniform2f(at.u_look, air.strength, air.time);
-    gl.bindVertexArray(this.decalVao);
-    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-    gl.enable(gl.BLEND);
-    gl.enable(gl.DEPTH_TEST);
   }
 
   private drawShip(frame: StageFrame, hero: StageHero, dpr: number): void {

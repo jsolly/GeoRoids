@@ -12,7 +12,6 @@
 import { type Rgb, SHADING_GLSL } from '../../scene/shading';
 import { STAGE_FLOOR_Z } from '../hangarModel';
 import { linkProgram, made } from './glProgram';
-import { CREW_AT_THE_CONTROLS } from './heroCabin';
 import {
   type DeckState,
   HERO_LIGHT,
@@ -323,7 +322,7 @@ export class HeroPass {
       'u_shake',
       'u_reflect',
       'u_mirror',
-      'u_crew',
+      'u_gaze',
       'u_shadow',
       'u_whole',
       'u_alone',
@@ -543,7 +542,7 @@ export class HeroPass {
     gl.uniform1f(at.u_perPixel, camera.perPixel);
     gl.uniform3f(at.u_identity, ...show.identity);
     gl.uniform4f(at.u_deck, deck.spacing, deck.ringRadius, deck.ringStrength, deck.wear ?? 0);
-    gl.uniform4fv(at.u_crew, mood.crew ?? CREW_AT_THE_CONTROLS);
+    gl.uniform2f(at.u_gaze, ...(mood.gaze ?? ([0, 0] as const)));
     gl.uniform4f(at.u_mood, mood.key, mood.fill, mood.rim, mood.mirror);
     gl.uniform4f(at.u_under, ...mood.under, mood.warm);
     gl.uniform4f(at.u_warm, ...mood.warmFrom, mood.warmRim);

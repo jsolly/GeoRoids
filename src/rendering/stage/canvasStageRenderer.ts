@@ -35,7 +35,6 @@ import {
 } from './stageFloor';
 import { type StageModels, type StageShips, setBody, shipBody } from './stageModels';
 import type { StageDecal, StageFrame, StageHero, StageRock, StageStreak } from './stageScene';
-import { paintShimmer } from './stageShimmer';
 import { domeAt, MOON, skyRays, stageSky } from './stageSky';
 import {
   heroCamera,
@@ -182,7 +181,6 @@ class Plate {
     if (middle.depth < 8) {
       return false;
     }
-    let beside = false;
     const at = { x: middle.x, y: middle.y, depth: middle.depth };
     if (this.keeps(keep)) {
       this.age += 1;
@@ -203,15 +201,9 @@ class Plate {
             y0 = Math.min(y0, p.y);
             x1 = Math.max(x1, p.x);
             y1 = Math.max(y1, p.y);
-          } else {
-            beside = true;
           }
         }
       }
-    }
-    if (beside) {
-      // The lens is inside the box, as it is when it closes on the canopy: the body may be anywhere.
-      [x0, y0, x1, y1] = [0, 0, view.width, view.height];
     }
     x0 = Math.max(0, x0);
     y0 = Math.max(0, y0);
@@ -363,9 +355,6 @@ export class CanvasStageRenderer {
     const { veil } = frame;
     if (!frame.crossed) {
       this.drawStage(frame, veil !== null);
-      if (frame.shimmer) {
-        paintShimmer(ctx, frame.shimmer, dpr);
-      }
     }
     if (veil) {
       this.drawVeil(view, veil);

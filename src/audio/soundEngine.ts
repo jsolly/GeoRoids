@@ -19,6 +19,10 @@ import { planBoundPlayback } from './spatialAudio';
 /** Total simultaneous one-shot voices; past this the least important oldest yields. */
 const MAX_VOICES = 32;
 const STEAL_FADE_SECONDS = 0.03;
+/** The gap a break lands in: how far the beds step down and for how long, and the shots too young to cut, s. */
+const HUSH_DB = 9;
+const HUSH_HOLD_SECONDS = 0.16;
+const HUSH_SPARES_SECONDS = 0.12;
 
 /** One cue as heard: every layer's source behind one level, muffle and pan. */
 interface Voice {
@@ -141,11 +145,11 @@ class SoundEngine {
   private readonly lastPlay = new Map<CueId, number>();
   /** The take each asset played last, so no layer repeats its previous take. */
   private readonly lastVariant = new Map<SfxAssetId, number>();
-  private scoreDepthDb = 0;
+  private scoreSettled = false;
 
   /** Session start: begin decoding every effect so the first shot is ready. */
   preload(mixer: Mixer): void {
-    mixer.settleScore(this.scoreDepthDb);
+    mixer.settleScore(this.scoreSettled);
     for (const id of Object.keys(SFX_ASSETS) as SfxAssetId[]) {
       void requestAsset(mixer.context, id);
     }
@@ -189,6 +193,7 @@ class SoundEngine {
       return false;
     }
     this.lastPlay.set(cue, now);
+    this.choke(spec.chokes ?? []);
     const sway = (Math.random() * (spec.swayMs ?? 0)) / 1000;
     const startAt =
       now + Math.min(MAX_DELAY_SECONDS, Math.max(0, options.delaySeconds ?? 0) + sway);
@@ -214,7 +219,7 @@ class SoundEngine {
     }
     if (plan.pan !== 0) {
       const panner = context.createStereoPanner();
-      panner.pan.value = plan.pan;
+      panner.pan.value = Math.sign(plan.pan) * Math.max(Math.abs(plan.pan), spec.side ?? 0);
       tail.connect(panner);
       tail = panner;
       nodes.push(panner);
@@ -281,10 +286,28 @@ class SoundEngine {
     return true;
   }
 
-  /** Hold the score `depthDb` under its usual level while a quiet room is open; 0 lets it back up. */
-  settleScore(depthDb: number): void {
-    this.scoreDepthDb = depthDb;
-    getRunningMixer()?.settleScore(depthDb);
+  /** Stand the score back, quieter and darker, while a sheet covers the game; false lets it back up. */
+  settleScore(settled: boolean): void {
+    this.scoreSettled = settled;
+    getRunningMixer()?.settleScore(settled);
+  }
+
+  /**
+   * The pilot's bolt is about to break a rock: the tails of the shots and chips before it are cut
+   * and every bed steps down, so the break lands in a gap. Only voices older than
+   * `HUSH_SPARES_SECONDS` go; a point-blank shot is still heard.
+   */
+  hushForBreak(): void {
+    const mixer = getRunningMixer();
+    if (!mixer) {
+      return;
+    }
+    const { currentTime } = mixer.context;
+    this.choke(
+      CUES['rock-break'].chokes.filter((cue) => cue !== 'rock-stress'),
+      currentTime - HUSH_SPARES_SECONDS
+    );
+    mixer.duckBeds(HUSH_DB, HUSH_HOLD_SECONDS);
   }
 
   /** A looping voice on the world's bed bus (ducked under big events), or null while effects are off or loading. */
@@ -360,6 +383,14 @@ class SoundEngine {
     stopSources(voice, now + STEAL_FADE_SECONDS);
     // It still owns its nodes until it ends, but no longer counts against budgets.
     this.forget(voice);
+  }
+
+  /** Cut short every sounding voice of `cues` that started before `before` (context time). */
+  private choke(cues: readonly CueId[], before = Number.POSITIVE_INFINITY): void {
+    const cut = this.voices.filter((v) => cues.includes(v.cue) && v.startedAt < before);
+    for (const voice of cut) {
+      this.steal(voice);
+    }
   }
 
   private forget(voice: Voice): void {

@@ -1,5 +1,5 @@
 /**
- * The score: a title theme on the start screen and, in flight, four stems of
+ * The score: a title theme on the start screen and, in flight, five stems of
  * one arrangement that start on the same sample and are played as three
  * sections (`scoreState.ts`): a quiet cruise, the drums and bass of work, and
  * the whole band for danger and big outcomes. A louder section comes in on the
@@ -59,20 +59,39 @@ import { planBoundPlayback } from './spatialAudio';
  * and a slow tune, work adds the drums and the bass, and a peak is everything.
  */
 const SECTION_MIX: Record<ScoreSection, Record<ScoreStemId, number>> = {
-  cruise: { 'score-cruise': 0.6, 'score-flow': 0.12, 'score-work': 0, 'score-peak': 0 },
-  work: { 'score-cruise': 0.6, 'score-flow': 0.5, 'score-work': 0.54, 'score-peak': 0 },
-  peak: { 'score-cruise': 0.5, 'score-flow': 0.45, 'score-work': 0.8, 'score-peak': 1 },
+  cruise: {
+    'score-cruise': 0.5,
+    'score-pulse': 0.5,
+    'score-flow': 0.12,
+    'score-work': 0,
+    'score-peak': 0,
+  },
+  work: {
+    'score-cruise': 0.5,
+    'score-pulse': 0,
+    'score-flow': 0.3,
+    'score-work': 0.34,
+    'score-peak': 0,
+  },
+  peak: {
+    'score-cruise': 0.2,
+    'score-pulse': 0,
+    'score-flow': 0.45,
+    'score-work': 0.8,
+    'score-peak': 1,
+  },
 };
 const SECTION_ORDER: Record<ScoreSection, number> = { cruise: 0, work: 1, peak: 2 };
 /** Fast, turning flight opens the plucks by this much in a cruise. */
 const FLOW_RANGE = 1.2;
 /** A line under full load, or a rock about to break, lifts the working band by this share. */
-const EFFORT_RANGE = 0.2;
+const EFFORT_RANGE = 0.9;
 /** The effort moves the band in steps this big, so a trembling line never re-schedules it every look. */
 const EFFORT_STEP = 0.25;
 /** How much of each stem a complete build takes away, on top of its lows: the kit and the lead go. */
 const BUILD_CUT: Record<ScoreStemId, number> = {
   'score-cruise': 0.2,
+  'score-pulse': 0.8,
   'score-flow': 0.3,
   'score-work': 0.8,
   'score-peak': 0.9,
@@ -106,10 +125,11 @@ interface StingerSpec {
   /** Seconds the accent waits after the event it answers. */
   delaySeconds?: number;
   /**
-   * A big outcome: the band drops out under the accent and comes back whole on
-   * a later half bar, led in by a fill and still under the hit (`dropAndReturn`).
+   * A big outcome: the band drops out under the accent and comes back in this section on
+   * a later half bar (`dropAndReturn`): whole and led in by a fill, or swelling up from nothing
+   * as a cruise, so the accent's own chord is left to ring.
    */
-  drop?: boolean;
+  drop?: 'peak' | 'cruise';
   /** The band stops with the accent and stays out until the ship respawns. */
   silence?: boolean;
 }
@@ -141,7 +161,7 @@ const STINGERS = {
   /** A towed rock's smash: its own brass-and-toms family, a size above a break's. */
   smash: {
     asset: 'stinger-smash',
-    drop: true,
+    drop: 'peak',
     level: 0.26,
     delaySeconds: 0.12,
     grid: 'none',
@@ -151,7 +171,7 @@ const STINGERS = {
   },
   delivery: {
     asset: 'stinger-delivery',
-    drop: true,
+    drop: 'cruise',
     level: 0.42,
     grid: 'none',
     duck: [8, 1.6],
@@ -160,7 +180,7 @@ const STINGERS = {
   },
   milestone: {
     asset: 'stinger-milestone',
-    drop: true,
+    drop: 'peak',
     level: 1.35,
     grid: 'beat',
     duck: [10, 3],
@@ -189,7 +209,7 @@ const STINGERS = {
   },
   discovery: {
     asset: 'stinger-discovery',
-    drop: true,
+    drop: 'peak',
     level: 1.1,
     grid: 'bar',
     duck: [6, 2.2],
@@ -198,7 +218,7 @@ const STINGERS = {
   },
   'build-complete': {
     asset: 'stinger-build',
-    drop: true,
+    drop: 'peak',
     level: 1.35,
     grid: 'beat',
     duck: [9, 2.6],
@@ -241,7 +261,9 @@ const RETURN_FILL = 0.4;
 /** The slam a peak enters on by itself. */
 const SLAM_LEVEL = 0.5;
 /** Bars the whole band plays for after a big outcome brings it back. */
-const PAYOFF_BARS = 4;
+const PAYOFF_BARS = 2;
+/** How long a payout's chord rings before the cruise starts to come up under it, s. */
+const REST_SECONDS = 1.6;
 /**
  * After a death the band stays out until the ship is whole again, but at least long enough for
  * its run-down to be heard out, s; with no respawn it comes back by itself.
@@ -265,6 +287,7 @@ let stems: Map<ScoreStemId, Loop> | null = null;
 let scoreOrigin = 0;
 const SILENT_STEMS: Record<ScoreStemId, number> = {
   'score-cruise': 0,
+  'score-pulse': 0,
   'score-flow': 0,
   'score-work': 0,
   'score-peak': 0,
@@ -428,7 +451,10 @@ function stemLevels(state: ScoreState): Record<ScoreStemId, number> {
     mix['score-flow'] += FLOW_RANGE * state.flow;
   } else {
     const effort = Math.round(state.effort / EFFORT_STEP) * EFFORT_STEP;
-    mix['score-work'] *= 1 + EFFORT_RANGE * (state.section === 'work' ? effort : 0);
+    if (state.section === 'work') {
+      mix['score-work'] *= 1 + EFFORT_RANGE * effort;
+      mix['score-flow'] *= 1 + EFFORT_RANGE * effort;
+    }
   }
   for (const id of SCORE_STEMS) {
     mix[id] = Math.round(mix[id] * (1 - BUILD_CUT[id] * state.build) * 100) / 100;
@@ -607,7 +633,7 @@ function dropAndReturn(
     if (now >= heldUntil) {
       gain.setTargetAtTime(gain.value * DROP_FLOOR, Math.max(now, hit), 0.03);
     }
-    gain.setTargetAtTime(levels[id], landing - 0.01, next === 'cruise' ? 0.4 : 0.006);
+    gain.setTargetAtTime(levels[id], landing - 0.01, next === 'cruise' ? 0.6 : 0.006);
     stemTargets[id] = levels[id];
   }
   section = next;
@@ -756,10 +782,15 @@ export function playStinger(
     level.disconnect();
   };
   source.start(when, asset.starts[variant] ?? 0);
-  if (stems && spec.drop === true) {
+  if (stems && spec.drop === 'peak') {
     // A big outcome punctuates the score: the band stops under its accent and comes back whole.
     dropAndReturn(mixer, stems, when, when + DROP_MIN_SECONDS, 'peak', RETURN_FILL);
     holdPeak(PAYOFF_BARS);
+    heldUntil = 0;
+  } else if (stems && spec.drop === 'cruise') {
+    // The work is done and paid: its chord rings alone, and the cruise comes up under the last of it.
+    dropToCruise();
+    dropAndReturn(mixer, stems, when, when + REST_SECONDS, 'cruise', 0);
     heldUntil = 0;
   } else if (stems && spec.silence === true) {
     dropToCruise();

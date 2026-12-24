@@ -88,26 +88,27 @@ function clearSubsonic(bus: Stereo, floorHz = IMPACT_FLOOR_HZ): Stereo {
 
 /**
  * Who may speak below 100 Hz. The sub is the weight a player feels, so it is
- * kept for the layers that should feel heavy: the impact sub drop under every
- * break, a smash's own drop, a big blast, the hull struck or lost, the furnace
+ * kept for the layers that should feel heavy: the boom under every break, a
+ * smash's own drop, a big blast, the hull struck or lost, the furnace
  * swallowing cargo, a tow line taking its load or parting, and a contour rail
- * catching the hull. Mining chips and the material bodies keep their punch above
- * 70 Hz; everything else (crack, burst, debris, shots, tow launch, pickups, the
- * interface) is cut at 110 Hz, so nineteen chips never pile up a sub block that
- * a smash then has to climb over.
+ * catching the hull. The material bodies keep their punch above 70 Hz;
+ * everything else (mining chips, crack, burst, debris, shots, tow launch,
+ * pickups, the interface) is cut at 110 Hz, so nineteen chips never pile up a
+ * sub block that the break then has to climb over.
  */
 const IMPACT_FLOOR_HZ = 34;
-const CHIP_FLOOR_HZ = 70;
+const BODY_FLOOR_HZ = 70;
 const LIGHT_FLOOR_HZ = 110;
 
 function lowEndFloor(
   id: SfxAssetId
-): typeof IMPACT_FLOOR_HZ | typeof CHIP_FLOOR_HZ | typeof LIGHT_FLOOR_HZ {
-  if (id.startsWith('hit-') || id.startsWith('body-') || id === 'chip-knock') {
-    return CHIP_FLOOR_HZ;
+): typeof IMPACT_FLOOR_HZ | typeof BODY_FLOOR_HZ | typeof LIGHT_FLOOR_HZ {
+  if (id.startsWith('body-')) {
+    return BODY_FLOOR_HZ;
   }
   const impacts: readonly SfxAssetId[] = [
     'impact-sub',
+    'break-boom',
     'boom',
     'smash-drop',
     'smash-roll',

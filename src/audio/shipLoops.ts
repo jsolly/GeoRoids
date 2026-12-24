@@ -14,7 +14,7 @@
 import { SHIP } from '../../shared/constants/gameplay';
 import { contourLockSpeed } from '../../shared/contourLock';
 import type { ShipLoadout } from '../../shared/loadout';
-import { loadoutTowPull } from '../../shared/loadoutStats';
+import { loadoutRockDamage, loadoutTowPull } from '../../shared/loadoutStats';
 import {
   TOW_SPRING,
   towCargoInvMass,
@@ -46,6 +46,13 @@ interface LocalShip {
   position: Position;
   towCable: TowCable | null;
   loadout?: ShipLoadout | undefined;
+  /** The pilot's own bolts in flight. */
+  lasers: readonly Bolt[];
+}
+
+interface Bolt {
+  position: Position;
+  velocity: Position;
 }
 
 interface Cargo {
@@ -77,6 +84,7 @@ interface PassingRock {
   velocity: Position;
   /** Radius, world units. */
   r: number;
+  health: number;
 }
 
 /** Wingmen whose engines are voiced at once; farther pilots stay silent. */
@@ -139,6 +147,7 @@ export function updateShipLoops(
   updateWingmen(wingmen);
   updateFurnaceRoar(alive ? ship.position : null);
   updatePassBys(alive ? ship : null, rocks, cargo);
+  updateBreakHush(alive ? ship : null, rocks);
 }
 
 /** Frames ahead (at 60 a second) that a strike, a delivery or a ram on the present course starts to build. */
@@ -212,6 +221,42 @@ function hullApproach(ship: LocalShip, rocks: readonly PassingRock[], cargo?: Ca
     }
   }
   return 1 - soonest / RAM_FRAMES;
+}
+
+/** Frames before a bolt's strike that the mix makes room for the break it brings: about 90 ms. */
+const HUSH_FRAMES = 5.5;
+/** Bolts whose break has already been made room for. */
+let hushed = new WeakSet<Bolt>();
+
+/**
+ * A break lands hardest out of a gap. When one of the pilot's bolts is about to reach a rock it
+ * will finish, the tails of the hits before it and the beds step out of the way.
+ */
+function updateBreakHush(ship: LocalShip | null, rocks: readonly PassingRock[]): void {
+  if (ship === null || ship.lasers.length === 0) {
+    return;
+  }
+  const damage = loadoutRockDamage(ship);
+  for (const bolt of ship.lasers) {
+    if (hushed.has(bolt)) {
+      continue;
+    }
+    const breaks = rocks.some((rock) => {
+      if (rock.health > damage) {
+        return false;
+      }
+      const frames = framesToContact(
+        { x: rock.position.x - bolt.position.x, y: rock.position.y - bolt.position.y },
+        { x: bolt.velocity.x - rock.velocity.x, y: bolt.velocity.y - rock.velocity.y },
+        rock.r
+      );
+      return frames !== null && frames <= HUSH_FRAMES;
+    });
+    if (breaks) {
+      hushed.add(bolt);
+      soundEngine.hushForBreak();
+    }
+  }
 }
 
 /** Heading change per frame (radians) of the flight path, and of the nose, that counts as a full-rate turn. */
@@ -727,6 +772,7 @@ export function stopShipLoops(): void {
   updateWingmen([]);
   updateFurnaceRoar(null);
   updatePassBys(null, []);
+  hushed = new WeakSet();
   updateFlightAir(null, 0);
   updateManoeuvres(null, 0, 0);
   updateContourHum(null, 0);
@@ -746,7 +792,13 @@ const LOAD_MEMORY_MS = 260;
  * top speed, whichever is more. It counts presented time, so the rhythm holds
  * at any frame rate.
  */
-const CREAK_SECONDS = [0.5, 1.7] as const;
+const CREAK_SECONDS = [0.7, 2.6] as const;
+/**
+ * A line gives in runs: after a creak the next may follow almost at once (these seconds of full
+ * load), this often when it is slack and this often at its limit.
+ */
+const CREAK_RUN_SECONDS = [0.12, 0.34] as const;
+const CREAK_RUN_CHANCE = [0.1, 0.55] as const;
 /** Cargo slower than this share of top speed is resting on the line, not dragging. */
 const DRAG_FROM = 0.04;
 /** Longest frame gap counted toward the next creak (s): a stalled tab never fires a burst. */
@@ -806,11 +858,16 @@ function updateTowStrain(line: TowLine | null): void {
   strainSeconds += dt * Math.max(pull, swing, moving);
   if (strainSeconds >= creakAfter) {
     strainSeconds = 0;
-    creakAfter = CREAK_SECONDS[0] + Math.random() * (CREAK_SECONDS[1] - CREAK_SECONDS[0]);
+    const tight = Math.max(pull, swing);
+    const runs =
+      Math.random() < CREAK_RUN_CHANCE[0] + (CREAK_RUN_CHANCE[1] - CREAK_RUN_CHANCE[0]) * tight;
+    const [soonest, latest] = runs ? CREAK_RUN_SECONDS : CREAK_SECONDS;
+    creakAfter = soonest + Math.random() * (latest - soonest);
     playCue('tow-creak', {
       at,
-      levelDb: -5 + 11 * Math.max(pull, swing, 0.6 * speed),
-      progress: Math.max(pull, swing),
+      levelDb: -7 + 12 * Math.max(tight, 0.5 * speed),
+      progress: tight,
+      intensity: heft,
     });
   }
   const { pan } = planBoundPlayback(at);
@@ -844,7 +901,7 @@ function updateTowStrain(line: TowLine | null): void {
   // the line's pull, the cargo's speed and its swing lean on it. It lets go as the cargo closes
   // on its target, with the score's own lows, so the blow lands in an empty low end.
   const work = Math.min(1, 0.12 + 0.6 * speed + 0.5 * pull + 0.6 * swing);
-  const rumble = (0.03 + 0.095 * heft) * work * (1 - 0.85 * closing);
+  const rumble = (0.022 + 0.065 * heft) * work * (1 - 0.85 * closing);
   if (drag && differs(rumble, dragLevel)) {
     drag.set(
       rumble,

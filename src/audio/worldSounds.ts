@@ -28,12 +28,6 @@ interface RockDestruction {
   towed?: boolean;
 }
 
-/**
- * A break the pilot did not land plays this far under the pilot's own (dB),
- * a little over the attach rung, and earns no stinger: in a crew of three the
- * pilot's own breaks stay in front and a wingman's read as company.
- */
-const WING_BREAK_DB = -3.5;
 /** Rocks remembered by who chipped them last; past this the oldest is forgotten. */
 const SHOOTER_MEMORY = 256;
 /** Whether the local pilot landed the last chip on each rock still in the field. */
@@ -172,12 +166,11 @@ function voiceRockDestroyed(event: RockDestruction, own: boolean): void {
   // rocks of a smash arrive in one broadcast; the cue's flam guard voices the pair once.
   // A smash is everyone's moment; a mining break is loudest for whoever landed it.
   const front = event.smash === true || own;
-  playCue(event.smash === true ? 'tow-smash' : 'rock-break', {
+  playCue(event.smash === true ? 'tow-smash' : own ? 'rock-break' : 'wing-break', {
     at,
     ...(material ? { material } : {}),
     intensity,
     delaySeconds,
-    ...(front ? {} : { levelDb: WING_BREAK_DB }),
   });
   if (event.towed === true) {
     playCue('tow-snap', { at, delaySeconds });
@@ -200,11 +193,11 @@ const HULL_ALARM_LINES = [0.4, 0.2] as const;
 let alarmedBelow = 1;
 /**
  * A hull ground against a rock takes a hit on every contact; after the first
- * blow, the next ones within this long crunch a layer back, so the pilot hears
- * one heavy hit and then the scrape, not a wall of equal blows.
+ * blow, the next ones within this long are only a scuff of the plate, so the pilot
+ * hears one heavy hit and then the grinding, not a wall of equal blows, and
+ * the score is not told of danger again by each of them.
  */
 const HULL_REPEAT_MS = 900;
-const HULL_REPEAT_DB = -9;
 let lastHullHitAt = Number.NEGATIVE_INFINITY;
 
 /**
@@ -218,10 +211,9 @@ export function playHullDamage(remaining: number, now: number): void {
   }
   const repeat = now - lastHullHitAt < HULL_REPEAT_MS;
   lastHullHitAt = now;
-  playCue('hull-damage', {
+  playCue(repeat ? 'hull-scuff' : 'hull-damage', {
     intensity: 1 - left * 0.5,
     delaySeconds: framePresentationDelay(),
-    ...(repeat ? { levelDb: HULL_REPEAT_DB } : {}),
   });
   if (!repeat) {
     playStinger('hurt', { delaySeconds: framePresentationDelay() });

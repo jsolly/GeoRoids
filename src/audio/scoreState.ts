@@ -16,8 +16,8 @@
  * one. A peak that ends steps down through `work` before the cruise returns.
  *
  * Three finer readings move the levels inside a section:
- *   effort  how hard the work is: the line's pull, or how worn the rock under
- *           the laser is, so the band grows as a rock nears its break
+ *   effort  how hard the work is: the line's pull and how long it has hauled, or how
+ *           worn the rock under the laser is, so the band grows toward a payoff
  *   flow    how the ship is being flown: its speed and how hard it turns
  *   build   how near a collision the game can see coming is; the score lets its low
  *           end go as it climbs and gives it back on the hit
@@ -44,16 +44,22 @@ const barsToMs = (bars: number): number => bars * SCORE_BAR_SECONDS * 1000;
 const CUE_SECTION: Partial<Record<CueId, readonly [Exclude<ScoreSection, 'cruise'>, number]>> = {
   shot: ['work', 2],
   'mining-hit': ['work', 3],
-  'tow-smash': ['peak', 6],
-  'hull-damage': ['peak', 5],
-  'hud-hull-critical': ['peak', 2],
+  'tow-smash': ['peak', 3],
+  'hull-damage': ['peak', 2],
   'threat-tone': ['work', 1],
 };
 /** Bars the band works on after the pilot breaks a rock, and after a line lets its cargo go. */
-const BREAK_BARS = 4;
+const BREAK_BARS = 3;
 const RELEASE_BARS = 2;
 /** Bars the drums and bass play on after a peak, so it steps down rather than stopping. */
-const PEAK_TAIL_BARS = 3;
+const PEAK_TAIL_BARS = 1;
+/**
+ * A peak is news, and stops being news: moments in a row carry one for at most this many bars,
+ * and then none starts another until the band has rested this many. A big outcome (a smash, a
+ * milestone) always starts one.
+ */
+const PEAK_LIMIT_BARS = 6;
+const PEAK_REST_BARS = 3;
 /** Bars the band plays on after the launch sets the ship down. */
 const LANDING_BARS = 2;
 /** A smash farther off than this leaves the score alone. */
@@ -65,12 +71,13 @@ const NEARBY_VOLUME = 0.35;
  */
 const CHAIN_PEAK = 2;
 const CHAIN_MS = 8000;
-const CHAIN_BARS = 5;
+const CHAIN_BARS = 3;
 /** Rock size from which one break is worth a chain by itself. */
 const BOULDER_SIZE = 80;
 
 let workUntil = Number.NEGATIVE_INFINITY;
 let peakUntil = Number.NEGATIVE_INFINITY;
+let peakStartedAt = Number.NEGATIVE_INFINITY;
 let chain: Array<{ at: number; worth: number }> = [];
 /** The launch is in flight: from Enter Universe until it sets the ship down in play. */
 let launchFlying = false;
@@ -86,6 +93,13 @@ const LAUNCH_LATE_MS = (LAUNCH_SWELL_SECONDS + 2 * SCORE_BAR_SECONDS) * 1000;
 /** How hard the rock on the tow line is pulling, 0..1, or null with nothing on it. */
 let towLoad: number | null = null;
 let towLoadSeenAt = 0;
+/**
+ * When the line took the cargo it holds. The band builds over the length of the haul and the
+ * line's own pull is a smaller share of it, so a long tow goes somewhere instead of starting full.
+ */
+let haulSince = 0;
+const HAUL_BUILD_MS = 12_000;
+const HAUL_BUILD = 0.7;
 /** How worn the last chip left the rock being mined, and until when that counts. */
 let wear = { level: 0, heldUntil: Number.NEGATIVE_INFINITY };
 /** 0..1 how the ship is flown, eased so the plucks swell and settle instead of twitching. */
@@ -133,7 +147,10 @@ function holdSection(
   const before = readSection(now);
   const until = now + heardIn * 1000 + barsToMs(bars);
   if (section === 'peak') {
-    peakUntil = Math.max(peakUntil, until);
+    if (now > peakUntil + barsToMs(PEAK_REST_BARS)) {
+      peakStartedAt = now;
+    }
+    peakUntil = Math.max(peakUntil, Math.min(until, peakStartedAt + barsToMs(PEAK_LIMIT_BARS)));
     workUntil = Math.max(workUntil, peakUntil + barsToMs(PEAK_TAIL_BARS));
   } else {
     workUntil = Math.max(workUntil, until);
@@ -179,6 +196,9 @@ export function noteCueActivity(
   }
   const row = CUE_SECTION[cue];
   if (row) {
+    if (cue === 'tow-smash') {
+      peakStartedAt = now;
+    }
     holdSection(row[0], row[1], now, heardIn);
   }
 }
@@ -197,13 +217,15 @@ export function noteRockBroken(size: number, heardIn = 0, now = performance.now(
 
 /** A payoff brought the band back whole (`dropAndReturn` in `music.ts`): it plays on for `bars`. */
 export function holdPeak(bars: number, now = performance.now()): void {
+  peakStartedAt = now;
   holdSection('peak', bars, now, 0);
 }
 
-/** The pilot died: whatever the band was playing for is over. */
+/** Whatever the band was playing for is over: the pilot died, or a delivery has been paid. */
 export function dropToCruise(): void {
   workUntil = Number.NEGATIVE_INFINITY;
   peakUntil = Number.NEGATIVE_INFINITY;
+  peakStartedAt = Number.NEGATIVE_INFINITY;
   chain = [];
   towLoad = null;
 }
@@ -224,6 +246,9 @@ export function setTowLoad(load: number | null, now = performance.now()): void {
     return;
   }
   const before = readSection(now);
+  if (towLoad === null) {
+    haulSince = now;
+  }
   const eased = (towLoad ?? 0) * Math.exp(-Math.max(0, now - towLoadSeenAt) / TOW_LOAD_FALL_MS);
   towLoad = Math.max(Math.min(1, Math.max(0, load)), eased);
   towLoadSeenAt = now;
@@ -283,9 +308,13 @@ export function noteLanding(now = performance.now()): void {
 
 export function readScoreState(now = performance.now()): ScoreReading {
   const worn = now < wear.heldUntil ? wear.level : 0;
+  const hauled =
+    towLoad === null
+      ? 0
+      : HAUL_BUILD * Math.min(1, (now - haulSince) / HAUL_BUILD_MS) + (1 - HAUL_BUILD) * towLoad;
   return {
     section: readSection(now),
-    effort: Math.max(towLoad ?? 0, worn),
+    effort: Math.max(hauled, worn),
     flow,
     build: launchFlying && now - launchedAt < LAUNCH_LATE_MS ? LAUNCH_BUILD : approach,
   };

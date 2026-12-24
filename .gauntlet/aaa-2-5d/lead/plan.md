@@ -618,6 +618,45 @@ The bar is a sweep and a 9, so round 8 is polish, not a redesign. Keep what wins
   pale grey wash cover the whole floor and drown the ships. A hit lights the floor locally
   and briefly; dark floor and coloured lines stay everywhere else.
 
+## The floor after its round 8 (2026-12-24)
+
+Round 8 won 10 of 12, tied 1 and scored 8.6, the best any piece has done: "the best thing on
+screen". It passes at every set won and 9. Do not restyle anything that won. Round 9 finishes:
+
+1. **The rail's ends.** The lit band stops on a straight, square edge, in cyan and in pink, for
+   over a second at a time. Over the last 80-120 px narrow the core to the plain contour's
+   width and fade the glow along the line, rounded. Where a rock blocks it, the pink runs up to
+   the rock and pools on the floor there. Check short rails, closed loops, sharp corners, both
+   colours, desktop and phone.
+2. **The snap happens at the ship.** A 60-100 ms hot flash where hull meets line, then the light
+   runs outward along the rail from there. Today the rail is thinnest beside the hull. Release
+   gets a short whip of light running off along the line.
+3. **A ceiling on floor light.** Three wakes on tight terraces, or a break close by, turn the
+   middle of a phone pale lavender and erase the steps. Limit the sum of all floor lights: the
+   dark side of each step always survives, and the extra goes into lips and saturation.
+4. **The wake follows the ground.** On flat plateaus it leaves a pale, straight-edged column.
+   Bend it with the slope and break it along the contours as it fades.
+5. **Big breaks mark the floor for 0.8-1.2 s:** a cooling glow in the mineral's colour in nearby
+   terraces, the relief still readable. Agree the length with the rocks' break fire
+   (`gauntlet/aaa-2-5d-p3-rocks`). This lost the only set.
+6. **Town Square is yours this round, stone and fire.** It tied a set against a station of worn
+   metal and molten channels. The stone gets worn bright edges, dark joints, an inner lip lit by
+   the fire, and a firm contact shadow. The fire clips to a flat white blob from above: a small
+   white core, gold body, orange edge, moving, with its light spilling over the near terraces.
+   Look at `mockups/town-square-in-game.webp`. Hit shapes and conduits do not move.
+7. **Catching a line on a phone** took 2 to 6 taps, each starting on "Too far". Draw which line
+   a press would catch before the press, and let one press wait up to about 300 ms for a line
+   to come in reach. The rule is shared, so client and server agree; the button's words stay the
+   HUD's.
+8. **Speed you can see:** slow and medium look alike. Streamline length, count and lip
+   brightness climb clearly in three steps.
+
+Not yours: damage numbers over teammates (HUD), snap, release and ducking sounds (sound).
+Merge the lead (76bba241 or later) first: the join moved haze to tile corners and draws contours
+in narrower strips. No added cost over it on the clear rail, desktop or phone; remove the dead
+`floorLight()` in `floorLook.ts` while there. Your rewritten desktop lock scenario must fail
+when the bank goes the wrong way: show that in your report.
+
 ## Ships after their round 9 (2026-12-24)
 
 Round 9 scored 6.5 (round 8: 7, round 7: 7.5), won 6 of 12. More painted detail made it
@@ -734,6 +773,11 @@ first, and time the hangar and the title beside it: the title's slowest frames g
 The ships' round 11 bakes play from your hulls, so commit the model early and leave its part
 names alone.
 
+- Added 19:05, from the check of the live preview: on a phone on its side (844x390) SEAT
+  MODULES runs over its button and the third engine card is cut off; round 6 fitted. Opening
+  the hangar does 300 ms of contact-shadow grids at once (`setParts` to `occlusionGrid`, since
+  b2de8c7e; 73 ms before): bake them with the parts, or spread them over frames.
+
 ## Rocks after their round 7 (2026-12-24)
 
 Round 7 won 10 of 13 and scored 8, the best yet: whole tiles, clear minerals, instant
@@ -765,6 +809,10 @@ hits. The lead looked at the pictures and agrees with the critic. Round 8, in or
   finds its faces. When it lands on the lead, merge it before timing. More detail must
   come from the material, not from more passes; nothing extra at phone size.
 - Rocks that burst at the first bolt stay with the gameplay wave. Do not change health.
+- Added 19:05: on a Mac `writeCells` in `rockCells.ts` costs 3.6 ms of page work a frame on
+  desktop and 2.6 on a phone (the list writer before it: 2.3 and 1.2). Bring it back to the old
+  cost without dropping a face: a rock that has not turned enough to change a pixel keeps its
+  cells, and only rocks on screen are written.
 
 ## Sound after its round 10 (2026-12-24)
 

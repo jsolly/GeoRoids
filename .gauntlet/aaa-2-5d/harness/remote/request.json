@@ -2,56 +2,20 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-desktop-mine",
-      "case": "desktop-mine",
-      "runner": "ubuntu-24.04-arm",
+      "id": "command-desktop-hud-spill-crew",
+      "case": "desktop-hud-spill-crew",
+      "runner": "macos-15",
       "minutes": 60
     },
     {
-      "id": "command-desktop-mine-damage",
-      "case": "desktop-mine-damage",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 60
-    },
-    {
-      "id": "command-desktop-rock-field",
-      "case": "desktop-rock-field",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 60
-    },
-    {
-      "id": "command-desktop-hud-busy",
-      "case": "desktop-hud-busy",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 60
-    },
-    {
-      "id": "command-desktop-tow-crew",
-      "case": "desktop-tow-crew",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 60
-    },
-    {
-      "id": "command-desktop-deliver-crew",
-      "case": "desktop-deliver-crew",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 60
-    },
-    {
-      "id": "command-desktop-smash-crew",
-      "case": "desktop-smash-crew",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 60
-    },
-    {
-      "id": "command-desktop-take-damage-crew",
-      "case": "desktop-take-damage-crew",
-      "runner": "ubuntu-24.04-arm",
+      "id": "command-phone-smash-crew",
+      "case": "phone-smash-crew",
+      "runner": "macos-15",
       "minutes": 60
     }
   ],
   "collect": "sout",
   "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-}",
-  "askedAt": 1798083873138,
+  "askedAt": 1798083893228,
   "target": "c8f615a078dd6adc82266f6a632218a76e9702de"
 }

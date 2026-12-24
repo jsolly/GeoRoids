@@ -1,7 +1,7 @@
 /**
  * Nest guards in the scene: the lit body model at its hit radius, eight jointed
  * legs whose toes slide along the drawn isolines, and the infested contours
- * pulsing red inside each guard's influence disc. Every contour read goes
+ * pulsing red inside each guard's influence disc. The infested contours are read
  * through one retained query per guard, so a still guard repeats no index work.
  */
 import { SPIDER, spiderHash, spiderHitRadius, spiderScale } from '../../../shared/terrainSpider';
@@ -30,11 +30,10 @@ interface SpiderRenderState {
   health: number;
   flashUntil: number;
   infestationCandidates: ReturnType<typeof createContourQuery>;
-  footCandidates: ReturnType<typeof createContourQuery>;
 }
 
-// One pair of retained contour queries per live spider; departed IDs are pruned
-// every frame. Different guards must not replace each other's rectangle.
+// One retained contour query per live spider; departed IDs are pruned every frame.
+// Different guards must not replace each other's rectangle.
 const renderStates = new Map<string, SpiderRenderState>();
 
 const INFESTED = hexToRgb('#EC3A53');
@@ -66,7 +65,6 @@ function stateFor(spider: TerrainSpider): SpiderRenderState {
       health: spider.health,
       flashUntil: 0,
       infestationCandidates: createContourQuery(),
-      footCandidates: createContourQuery(),
     };
     renderStates.set(spider.id, state);
   }
@@ -180,13 +178,7 @@ function emitSpider(
   const unit = variant.scale;
   const hunting = spider.phase === 'hunting';
   const speed = hunting ? 24 : 12;
-  const feet = spiderFootContacts(
-    spider,
-    levels,
-    time,
-    unit * variant.legSpan,
-    state.footCandidates
-  );
+  const feet = spiderFootContacts(spider, levels, time, unit * variant.legSpan);
   legInk.color = hunting ? LEG_HUNTING : LEG_CALM;
   for (const side of [-1, 1]) {
     for (let leg = 0; leg < 4; leg++) {

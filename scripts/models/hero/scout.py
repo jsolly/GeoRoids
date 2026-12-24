@@ -83,25 +83,27 @@ def skins(p: Part) -> None:
     """Three scales: big quiet painted plates, a few doors let into them, bolts only at the joints."""
     # Aft collar.
     plate(p, [(-0.655, 0.0), (-0.508, 0.0), (-0.508, 1.0), (-0.655, 1.0)], "slate", grid=(5, 14))
-    # Crew colour over the whole top, on a pale lower flank that runs on into the belly.
-    plate(p, [(-0.505, 0.0), (-0.1985, 0.0), (-0.1985, 0.304), (-0.505, 0.304)], "ceramic", grid=(8, 4))
-    plate(p, [(-0.505, 0.306), (-0.422, 0.306), (-0.434, 1.0), (-0.505, 1.0)], "paint", grid=(3, 12), **SCRIBED)
-    plate(p, [(-0.4212, 0.306), (-0.2112, 0.306), (-0.299, 1.0), (-0.4332, 1.0)], "paint", grid=(5, 12), **SCRIBED)
+    # Rear body: a white shoulder over a painted flank, cut on a sweep.
+    plate(p, [(-0.505, 0.0), (-0.1985, 0.0), (-0.1985, 0.304), (-0.505, 0.304)], "paint", grid=(8, 4))
+    plate(p, [(-0.505, 0.306), (-0.422, 0.306), (-0.434, 1.0), (-0.505, 1.0)], "ceramic", grid=(3, 12), **SCRIBED)
+    plate(p, [(-0.4212, 0.306), (-0.2112, 0.306), (-0.299, 1.0), (-0.4332, 1.0)], "ceramic", grid=(5, 12), **SCRIBED)
+    # Middle body: one long crew-colour plate that wraps the crown behind the canopy.
     plate(p, [(-0.1962, 0.0), (0.0942, 0.0), (0.0942, 0.304), (-0.1962, 0.304)], "ceramic", grid=(8, 4))
     plate(p, [(-0.209, 0.306), (0.0942, 0.306), (0.0942, 0.7), (-0.2589, 0.7)], "paint", grid=(8, 8), **SCRIBED)
     plate(p, [(-0.259, 0.7012), (0.0942, 0.7012), (0.0942, 1.0), (-0.2968, 1.0)], "paint", grid=(8, 5), **SCRIBED)
-    plate(p, [(0.0964, 0.0), (0.3698, 0.0), (0.3698, 0.304), (0.0964, 0.304)], "ceramic", grid=(8, 4))
-    plate(p, [(0.0964, 0.306), (0.236, 0.306), (0.236, 1.0), (0.0964, 1.0)], "paint", grid=(4, 12), **SCRIBED)
-    plate(p, [(0.2368, 0.306), (0.3698, 0.306), (0.3698, 1.0), (0.2368, 1.0)], "paint", grid=(4, 12), **SCRIBED)
-    # Nose, with a dark cap at the scanner's collar.
-    plate(p, [(0.372, 0.0), (0.6146, 0.0), (0.5978, 0.304), (0.372, 0.304)], "ceramic", grid=(7, 4))
-    plate(p, [(0.372, 0.306), (0.488, 0.306), (0.478, 1.0), (0.372, 1.0)], "paint", grid=(4, 12), **SCRIBED)
-    plate(p, [(0.4888, 0.306), (0.5977, 0.306), (0.5593, 1.0), (0.4788, 1.0)], "paint", grid=(4, 12), **SCRIBED)
-    plate(p, [(0.617, 0.0), (0.66, 0.0), (0.66, 1.0), (0.5617, 1.0)], "slate", grid=(4, 14))
+    # Cockpit sides.
+    plate(p, [(0.0964, 0.0), (0.3698, 0.0), (0.3698, 0.304), (0.0964, 0.304)], "paint", grid=(8, 4))
+    plate(p, [(0.0964, 0.306), (0.236, 0.306), (0.236, 1.0), (0.0964, 1.0)], "ceramic", grid=(4, 12), **SCRIBED)
+    plate(p, [(0.2368, 0.306), (0.3698, 0.306), (0.3698, 1.0), (0.2368, 1.0)], "ceramic", grid=(4, 12), **SCRIBED)
+    # Nose: white deck, painted lower lip and a dark cap at the scanner's collar.
+    plate(p, [(0.372, 0.0), (0.6146, 0.0), (0.5978, 0.304), (0.372, 0.304)], "paint", grid=(7, 4))
+    plate(p, [(0.372, 0.306), (0.488, 0.306), (0.478, 1.0), (0.372, 1.0)], "ceramic", grid=(4, 12), **SCRIBED)
+    plate(p, [(0.4888, 0.306), (0.5977, 0.306), (0.5593, 1.0), (0.4788, 1.0)], "ceramic", grid=(4, 12), **SCRIBED)
+    plate(p, [(0.617, 0.0), (0.66, 0.0), (0.66, 1.0), (0.5617, 1.0)], "paint", grid=(4, 14))
     # Doors and access plates, set a hair proud, each with its own fasteners.
     doors: list[tuple[list[P2], str]] = [
         ([(-0.492, 0.42), (-0.444, 0.42), (-0.446, 0.6), (-0.492, 0.6)], "slate"),
-        ([(0.396, 0.42), (0.47, 0.42), (0.464, 0.62), (0.396, 0.62)], "paint"),
+        ([(0.396, 0.42), (0.47, 0.42), (0.464, 0.62), (0.396, 0.62)], "ceramic"),
         ([(0.285, 0.1), (0.345, 0.1), (0.345, 0.24), (0.285, 0.24)], "amber"),
     ]
     for corners, material in doors:
@@ -169,7 +171,7 @@ def chassis(p: Part) -> None:
     trays = (
         ("slate", ((-0.63, 0.07, -0.062, 0.002), (-0.52, 0.112, -0.088, 0.006))),
         ("ceramic", ((-0.512, 0.114, -0.09, 0.006), (-0.3, 0.12, -0.098, 0.006), (-0.13, 0.121, -0.097, 0.006))),
-        ("ceramic", ((-0.122, 0.121, -0.097, 0.006), (0.06, 0.117, -0.092, 0.006), (0.236, 0.106, -0.08, 0.008))),
+        ("paint", ((-0.122, 0.121, -0.097, 0.006), (0.06, 0.117, -0.092, 0.006), (0.236, 0.106, -0.08, 0.008))),
         ("ceramic", ((0.244, 0.105, -0.08, 0.008), (0.4, 0.084, -0.058, 0.012), (0.52, 0.062, -0.034, 0.018), (0.632, 0.032, -0.006, 0.026))),
     )
     for material, rows in trays:
@@ -190,16 +192,10 @@ def chassis(p: Part) -> None:
             p.box((x, 0.132, 0.024), (w, 0.03, 0.03), mat, 0.0036)
         for x in (0.09, 0.12, 0.158):
             p.bolt((x, 0.147, 0.03), PORT, 0.0024)
-        # The wing's root runs on along the hull as a broad painted strake, a fuller body from above,
-        # and thins to a dark chine at the nose.
-        strake = [
-            [(x, y0 + (y1 - y0) * a, 0.05 + b * h) for a, b in ((0, -1), (0.55, -0.9), (0.93, -0.34), (1, 0), (0.93, 0.34), (0.55, 0.9), (0, 1))]
-            for x, y0, y1, h in ((-0.034, 0.15, 0.2095, 0.0165), (0.06, 0.146, 0.208, 0.016), (0.17, 0.134, 0.194, 0.0145), (0.28, 0.12, 0.172, 0.0125), (0.38, 0.1, 0.146, 0.01), (0.47, 0.084, 0.115, 0.006))
-        ]
-        p.loft(strake, "paint", bevel=0.0018, angle=20, split=0.04)
+        # Chine strake: a slim white blade under the skins from the wing root to the nose.
         chine = [
             [(x, y + a * w, 0.05 + b * 0.024) for a, b in ((-1, -0.3), (0.55, -0.32), (1.0, 0.0), (0.55, 0.34), (-1, 0.4))]
-            for x, y, w in ((0.42, 0.11, 0.012), (0.48, 0.102, 0.014), (0.62, 0.074, 0.006))
+            for x, y, w in ((0.0, 0.166, 0.01), (0.12, 0.158, 0.018), (0.3, 0.134, 0.018), (0.48, 0.102, 0.014), (0.62, 0.074, 0.006))
         ]
         p.loft(chine, "slate", bevel=0.0022, angle=20)
 
@@ -223,10 +219,10 @@ def cockpit(p: Part) -> None:
         p.panel(frame_at, [(a, v0), (b, v0), (b, v1), (a, v1)], material, thickness=0.0068, grid=grid, bevel=0.0016)
 
     band(0.082, 0.112, 0.0, 1.0, "paint", (2, 20))
-    band(0.236, 0.25, 0.0, 1.0, "slate", (1, 20))
-    band(0.396, 0.408, 0.0, 1.0, "slate", (1, 18))
-    band(0.112, 0.236, 0.485, 0.515, "slate", (6, 2))
-    band(0.25, 0.396, 0.483, 0.517, "slate", (7, 2))
+    band(0.236, 0.25, 0.0, 1.0, "ceramic", (1, 20))
+    band(0.396, 0.408, 0.0, 1.0, "ceramic", (1, 18))
+    band(0.112, 0.236, 0.485, 0.515, "ceramic", (6, 2))
+    band(0.25, 0.396, 0.483, 0.517, "ceramic", (7, 2))
     band(0.504, 0.55, 0.0, 1.0, "paint", (3, 14))
     for _ in p.pair():
         # Sill: a rubber seal, then the frame's lower rail with its latches.
@@ -245,7 +241,7 @@ def intake(p: Part) -> None:
             return [(x, a, b) for a, b in rounded([(0.15, lo), (0.172 + out * 0.55, lo), (0.172 + out, lo + (hi - lo) * 0.4), (0.168 + out * 0.8, hi - 0.012), (0.14 + out * 0.4, hi)], [0.002, 0.012, 0.016, 0.014, 0.004], 4)]
 
         rows = [ring(-0.225, 0.001, 0.1, 0.17), ring(-0.17, 0.022, 0.095, 0.182), ring(-0.08, 0.038, 0.092, 0.189), ring(0.022, 0.042, 0.09, 0.189)]
-        p.loft(rows, "paint", bevel=0.003, angle=50, split=0.04)
+        p.loft(rows, "ceramic", bevel=0.003, angle=50, split=0.04)
         # The lip is hollow: a cut throat, its vanes, and a dark wall at the back.
         lip = [(a, b) for _, a, b in ring(0, 0.0435, 0.0885, 0.1905)]
         inner = [(a, b) for _, a, b in ring(0, 0.0335, 0.0965, 0.182)]
@@ -420,8 +416,8 @@ def survey(p: Part) -> None:
         p.panel(lifted(skin(side), lift) if lift else skin(side), corners, material, grid=grid, **settings)
 
     for side in (1, -1):
-        # Dark lips above and below the lamp channel.
-        panel(side, [(0.016, 0.0), (0.1375, 0.0), (0.1375, 1.0), (0.016, 1.0)], "slate", (7, 9))
+        # Steel lips above and below the lamp channel.
+        panel(side, [(0.016, 0.0), (0.1375, 0.0), (0.1375, 1.0), (0.016, 1.0)], "steel" if side > 0 else "slate", (7, 9))
         panel(side, [(0.1405, 0.0), (0.742, 0.0), (0.742, 0.4045), (0.1405, 0.5245)], "paint", (8, 5))
         panel(side, [(0.1405, 0.5285), (0.742, 0.4085), (0.742, 1.0), (0.1405, 1.0)], "ceramic", (8, 6))
     # The lamp: a glass rod deep between the lips.
@@ -442,8 +438,7 @@ def survey(p: Part) -> None:
             spots.append([(front, y, 0.045 + 0.0165 - 0.004 * v), (back + 0.006, y, 0.052), (back, y, 0.045), (back + 0.006, y, 0.038), (front, y, 0.045 - 0.0165 + 0.004 * v)])
         p.loft(spots, material, bevel=0.0028, angle=25)
 
-    flap(0.0, 0.405, "paint")
-    flap(0.41, 0.83, "ceramic")
+    flap(0.0, 0.83, "ceramic")
     flap(0.835, 1.0, "amber")
     for v in (0.16, 0.5, 0.8):
         y = ROOT + (TIP - ROOT) * v
@@ -460,7 +455,7 @@ def survey(p: Part) -> None:
     # A walkway from the root to the tip, a painted edge line and one filler.
     panel(1, [(0.6, 0.06), (0.7, 0.06), (0.7, 0.36), (0.6, 0.38)], "slate", (3, 6), 0.0012)
     panel(1, [(0.158, 0.56), (0.176, 0.56), (0.176, 0.985), (0.158, 0.985)], "slate", (2, 7), 0.001)
-    panel(1, [(0.36, 0.62), (0.52, 0.62), (0.52, 0.72), (0.36, 0.72)], "ceramic", (3, 3), 0.0018)
+    panel(1, [(0.36, 0.62), (0.52, 0.62), (0.52, 0.72), (0.36, 0.72)], "bone", (3, 3), 0.0018)
     for u, v in ((0.375, 0.632), (0.505, 0.632), (0.505, 0.708), (0.375, 0.708)):
         p.bolt(top(u, v), UP, 0.002)
     p.lathe(top(0.3, 0.8), UP, [(-0.002, 0.0125), (0.0022, 0.0125), (0.0022, 0.0098), (0.0006, 0.009), (0.0028, 0.0084), (0.0034, 0.003)], ["steel", "steel", "rubber", "rubber", "amber", "amber"], fillet=[0, 0.0008, 0, 0, 0.0008, 0], split=1)
@@ -472,8 +467,8 @@ def survey(p: Part) -> None:
     p.lathe((-0.312, 0.716, 0.045), FORE, [(0, 0.021), (0.012, 0.0195), (0.016, 0.0155), (0.004, 0.0125)], ["slate", "steel", "steel", "mech"], fillet=0.0016)
     p.lamp((-0.306, 0.716, 0.045), FORE, 0.0102, housing="mech")
     p.lathe((-0.678, 0.716, 0.045), AFT, [(0, 0.013), (0.012, 0.0095), (0.014, 0.0065), (0.006, 0.005)], ["mech", "steel", "bore", "bore"], fillet=0.001, tone=0.0)
-    # Winglet: a painted blade with an amber cap.
-    for lo, hi, material in ((0.0, 0.62, "paint"), (0.632, 1.0, "amber")):
+    # Winglet: a swept blade with a painted cap.
+    for lo, hi, material in ((0.0, 0.62, "ceramic"), (0.632, 1.0, "paint")):
         a = [(-0.43 - 0.2 * t, 0.075 + 0.165 * t) for t in (lo, hi)]
         b = [(-0.61 - 0.075 * t, 0.075 + 0.165 * t) for t in (lo, hi)]
         p.slab([a[0], a[1], b[1], b[0]], 0.709, 0.7225, material, 0.0032, plane="xz", corner=0.004)
@@ -523,7 +518,7 @@ def bastion(p: Part) -> None:
     for k in range(5):
         x, y = lead(0.1 + k * 0.2)
         with p.at(at=(x - 0.012, y, 0.026), turn=(angle, 0, 0)):
-            p.box((0, -0.012, 0), (0.099, 0.05, 0.094), "paint" if k < 2 else "ceramic", 0.009, taper=(0.96, 0.6), shift=(0, 0.012), segments=3)
+            p.box((0, -0.012, 0), (0.099, 0.05, 0.094), "ceramic" if k % 2 == 0 else "paint", 0.009, taper=(0.96, 0.6), shift=(0, 0.012), segments=3)
             for dx in (-0.034, 0.034):
                 p.bolt((dx, -0.0345, 0.0), (0, -1, 0.302), 0.0052, "mech")
     a, b = (0.085, 0.225, 0.026), (-0.265, 0.7, 0.026)
@@ -533,12 +528,12 @@ def bastion(p: Part) -> None:
         p.lathe((x, y, 0.026), (-0.35, 0.475, 0), [(-0.012, 0.0255), (-0.012, 0.032), (0.012, 0.032), (0.012, 0.0255)], "amber", fillet=0.0028, closed=True)
         p.box((x - 0.032, y - 0.022, 0.026), (0.05, 0.03, 0.03), "mech", 0.006)
     slabs: list[tuple[list[P2], str, float]] = [
-        ([(-0.045, 0.24), (-0.15, 0.395), (-0.29, 0.395), (-0.265, 0.24)], "paint", 0.132),
-        ([(-0.165, 0.41), (-0.265, 0.55), (-0.4, 0.55), (-0.32, 0.41)], "ceramic", 0.124),
+        ([(-0.045, 0.24), (-0.15, 0.395), (-0.29, 0.395), (-0.265, 0.24)], "ceramic", 0.132),
+        ([(-0.165, 0.41), (-0.265, 0.55), (-0.4, 0.55), (-0.32, 0.41)], "paint", 0.124),
         ([(-0.278, 0.565), (-0.33, 0.645), (-0.47, 0.645), (-0.42, 0.565)], "ceramic", 0.116),
         ([(-0.285, 0.24), (-0.31, 0.395), (-0.42, 0.395), (-0.42, 0.24)], "paint", 0.12),
         ([(-0.335, 0.41), (-0.415, 0.55), (-0.55, 0.55), (-0.51, 0.41)], "ceramic", 0.112),
-        ([(-0.44, 0.24), (-0.44, 0.395), (-0.56, 0.395), (-0.55, 0.24)], "paint", 0.108),
+        ([(-0.44, 0.24), (-0.44, 0.395), (-0.56, 0.395), (-0.55, 0.24)], "slate", 0.108),
     ]
     for outline, material, top in slabs:
         p.slab(outline, 0.066, 0.086, "mech", 0.003, corner=0.008)
@@ -554,11 +549,11 @@ def bastion(p: Part) -> None:
         p.rod((x, 0.64, -0.012), (x, 0.688, -0.03), 0.007, "steel")
     leaves: list[tuple[list[P2], str]] = [
         ([(-0.262, 0.0), (-0.322, 0.142), (-0.386, 0.147), (-0.386, -0.062), (-0.336, -0.062)], "ceramic"),
-        ([(-0.397, 0.148), (-0.527, 0.158), (-0.527, -0.07), (-0.397, -0.07)], "ceramic"),
+        ([(-0.397, 0.148), (-0.527, 0.158), (-0.527, -0.07), (-0.397, -0.07)], "paint"),
         ([(-0.538, 0.159), (-0.606, 0.164), (-0.668, 0.0), (-0.606, -0.062), (-0.538, -0.062)], "ceramic"),
     ]
-    for k, (outline, material) in enumerate(leaves):
-        p.slab(outline, 0.692, 0.73, material, 0.0085, plane="xz", corner=0.012, segments=3, holes=[slot((-0.49, 0.105), (-0.434, 0.105), 0.0085)] if k == 1 else [], inner="mech")
+    for outline, material in leaves:
+        p.slab(outline, 0.692, 0.73, material, 0.0085, plane="xz", corner=0.012, segments=3, holes=[slot((-0.49, 0.105), (-0.434, 0.105), 0.0085)] if material == "paint" else [], inner="mech")
         for x, z in drawn(outline, 0.24):
             p.bolt((x, 0.73, z), PORT, 0.0046, "mech")
     p.strip([(-0.49, 0.722, 0.105), (-0.434, 0.722, 0.105)], 0.0055)
@@ -596,7 +591,7 @@ def gossamer(p: Part) -> None:
                 q = a.lerp(b, u).lerp(d.lerp(c, u), v)
                 return (q.x, q.y, q.z + 0.001 - 0.0065 * math.sin(math.pi * u) * math.sin(math.pi * v))
 
-            p.panel(film, [(0, 0), (0, 1), (1, 1), (1, 0)], "foil" if i > 0 else "paint", thickness=0.0022, grid=(6, 6), bevel=0.0007, segments=1)
+            p.panel(film, [(0, 1), (0, 0), (1, 0), (1, 1)], "foil" if (i + k) % 2 == 0 else "paint", thickness=0.0022, grid=(6, 6), bevel=0.0007, segments=1)
             # Tension cords from the frame to the film's corners.
             for q, r in ((a, front(t)), (b, front(n)), (c, back(n)), (d, back(t))):
                 p.rod(tuple(q), r, 0.0018, "steel", sides=6)

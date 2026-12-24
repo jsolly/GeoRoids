@@ -12,7 +12,7 @@ export const PARTICLE_FLOATS = 16;
 export const PARTICLE_KIND = {
   /** Hot ball that cools from white through its color to ember red. */
   fire: 0,
-  /** A comet: a hot head on a tail that tapers to nothing back along its path. */
+  /** Velocity-stretched streak. */
   spark: 1,
   /** Soft occluding puff that curls and fades. */
   smoke: 2,
@@ -29,11 +29,6 @@ export const PARTICLE_KIND = {
    * Every body stands in front of it, so it never hides a danger.
    */
   dust: 6,
-  /**
-   * The fire of a broken rock: one body that swells, rolls over itself and burns down from a
-   * white heart through its color to soot. It lies under every body, as dust does.
-   */
-  blaze: 7,
 } as const;
 export type ParticleKind = (typeof PARTICLE_KIND)[keyof typeof PARTICLE_KIND];
 
@@ -89,23 +84,6 @@ export const DUST_LOOK = {
   frayFrom: 0.14,
 } as const;
 
-/** How a `blaze` burns over its life; both renderers read it. */
-export const BLAZE_LOOK = {
-  /** Share of its life its white heart lasts, and at which the last of its fire is out. */
-  whiteBy: 0.24,
-  outBy: 0.86,
-  /** Brightness of the heart and of the flame round it. */
-  white: 2.1,
-  flame: 1.75,
-  /** Share of its life at which gaps open in it. */
-  frayFrom: 0.4,
-} as const;
-
-/** Whether particles of `kind` hang over the floor, under every body. */
-export function particleLiesLow(kind: number): boolean {
-  return kind === PARTICLE_KIND.dust || kind === PARTICLE_KIND.blaze;
-}
-
 /** Radians per second of a curling particle's sway. */
 const CURL_RATE = 7.5;
 
@@ -117,15 +95,6 @@ const CURL_RATE = 7.5;
 export function particleCurlAt(curl: number, seed: number, age: number, progress: number): number {
   return curl * Math.sin(age * CURL_RATE + seed * 6.2831853) * progress;
 }
-
-/** How fast that sway carries it sideways, world units per second: the way a curling spark leans. */
-export function particleSwingAt(curl: number, seed: number, age: number, life: number): number {
-  const phase = age * CURL_RATE + seed * 6.2831853;
-  return (curl * (Math.sin(phase) + age * CURL_RATE * Math.cos(phase))) / life;
-}
-
-/** How far a spark reaches either side of its place, as seconds of its flight. */
-export const SPARK_STRETCH = 0.035;
 
 /** Size grows from size0 toward size1 on an ease-out curve. */
 export function particleSizeAt(size0: number, size1: number, progress: number): number {
@@ -139,10 +108,6 @@ float particleAxis(float x0, float v0, float drag, float age) {
 }
 float particleCurl(float curl, float seed, float age, float progress) {
   return curl * sin(age * ${CURL_RATE.toFixed(4)} + seed * 6.2831853) * progress;
-}
-float particleSwing(float curl, float seed, float age, float life) {
-  float phase = age * ${CURL_RATE.toFixed(4)} + seed * 6.2831853;
-  return curl * (sin(phase) + age * ${CURL_RATE.toFixed(4)} * cos(phase)) / life;
 }
 float particleSize(float s0, float s1, float progress) {
   return s0 + (s1 - s0) * (1.0 - (1.0 - progress) * (1.0 - progress));

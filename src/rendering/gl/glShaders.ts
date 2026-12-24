@@ -412,14 +412,14 @@ ${ROCK_FACE_GLSL}
 ${ROCK_CRACK_GLSL}
 ${BURST_LIGHT_GLSL}
 ${ROCK_PIXEL_GLSL}
-// Four points of a pixel, turned so no two share a row or column.
-const vec2 ROCK_TAPS[4] = vec2[4](vec2(-0.125, -0.375), vec2(0.375, -0.125), vec2(0.125, 0.375), vec2(-0.375, 0.125));
+// Two points of a pixel either side of its middle, on a slant that softens level and upright edges alike.
+const vec2 ROCK_TAPS[2] = vec2[2](vec2(-0.33, -0.17), vec2(0.33, 0.17));
 void main() {
   if (dot(v_local, v_local) > 1.0 + 4.0 * u_pixel / v_a.z) { discard; }
   rockTurn(v_turn);
   vec4 sum = vec4(0.0);
   int taps = 1;
-  // Where an edge of any kind crosses the pixel it is lit again at four points round its middle.
+  // Where an edge of any kind crosses the pixel it is lit again at two points round its middle.
   for (int tap = 0; tap < taps; tap++) {
     vec2 at = tap == 0 ? v_local : v_local + ROCK_TAPS[tap - 1] * (u_pixel / v_a.z);
     vec4 lit = rockPixel(int(v_b.x + 0.5), at, v_a.z / u_pixel, int(v_d.x + 0.5), uint(v_b.y),
@@ -428,7 +428,7 @@ void main() {
     // A half-covered pixel of a rim brighter than white must still read as half.
     lit.rgb *= mix(1.0 / max(1.0, max(lit.r, max(lit.g, lit.b))), 1.0, lit.a);
     sum += vec4(lit.rgb * lit.a, lit.a);
-    if (tap == 0 && u_smooth && g_crossed) { taps = 5; }
+    if (tap == 0 && u_smooth && g_crossed) { taps = 3; }
   }
   if (sum.a <= 0.0) { discard; }
   outColor = sum / float(taps) * v_b.w;

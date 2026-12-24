@@ -294,7 +294,7 @@ vec4 rockPixel(int form, vec2 p, float sizePx, int m, uint seed, float damage, f
                float size) {
   RockHit at = rockShape(form, p);
   float cover = clamp(at.rim * sizePx + 0.5, 0.0, 1.0);
-  g_crossed = abs(at.rim) * sizePx < 1.2;
+  g_crossed = abs(at.rim) * sizePx < 0.9;
   if (cover <= 0.0) { return vec4(0.0); }
   float tag = rockTag(at.side);
   bool bite = tag >= ${f(ROCK_BITE_TAG)};
@@ -408,7 +408,7 @@ vec4 rockPixel(int form, vec2 p, float sizePx, int m, uint seed, float damage, f
   // A face seen nearly edge-on is thinner than a pixel: most of the pixel is what lies past it.
   float sliver = 1.0 - clamp((g_near + g_joint) * sizePx, 0.0, 1.0);
   float beyond = max(rockAcross(nearest), sliver);
-  g_crossed = g_crossed || edgePx < 0.9 || nearest < 0.6 || sliver > 0.0;
+  g_crossed = g_crossed || edgePx < 0.65 || nearest < 0.5 || sliver > 0.3;
   // Chips on a face seen nearly edge-on are squeezed under a pixel: their edges would only sparkle.
   float open = smoothstep(0.08, 0.3, out3.z);
   float beyondFace = face ? beyond : 0.0;

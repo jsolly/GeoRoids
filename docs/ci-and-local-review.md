@@ -31,10 +31,8 @@ start concurrently.
 Static checks cover Python types, lint, formatting, unused code, the game rules'
 determinism, Markdown, YAML, TypeScript, Astro/Svelte diagnostics and benchmark types.
 Actions contracts run `npm run check:actions` (actionlint and ShellCheck).
-Scenario tests run on five machines: one runs the server suite, and four share the browser
-suite's files, so few browsers compete for one machine's CPUs and a slow runner still finishes each
-scenario inside its time limit. Each browser machine first installs Chromium and runs
-`npm run check:shaders` and `npm run build` (which compiles and validates the Wiki). Railpack build
+Scenario tests install Chromium, run `npm run check:shaders` and `npm run build`
+(which compiles and validates the Wiki), then run `npm test`, both suites. Railpack build
 runs `scripts/railpack-build.sh` on `ubuntu-24.04`: the Railpack release pinned
 as `railpackVersion` in `.railway/railway.ts` plans the checkout. The script
 then checks the plan: the build context excludes `.mise.toml` and `mise.lock`,

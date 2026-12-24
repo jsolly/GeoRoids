@@ -13,7 +13,6 @@ import type { StagePart } from './hangarModel';
 import { type HangarFrame, projectWorldPoint, type StageGlow } from './hangarStage';
 import { HERO_LIGHT, OPEN_MOOD } from './hero/heroLight';
 import { HeroRaster, type RasterPose } from './hero/heroRaster';
-import type { HeroShape } from './hero/heroShape';
 import { type OcclusionGrid, occlusionGrid } from './hero/occlusion';
 import type { Vec3 } from './hero/solid';
 
@@ -135,7 +134,7 @@ export class CanvasHangarRenderer {
       identity: this.look.identity,
       glow: frame.heat,
       deck,
-      mood: frame.mood,
+      mood: OPEN_MOOD,
     };
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
@@ -149,7 +148,9 @@ export class CanvasHangarRenderer {
         ctx.canvas.width,
         ctx.canvas.height
       );
-    const parts: (HeroShape & { seam: Vec3; alone: OcclusionGrid | null })[] = [...this.parts];
+    const parts: { vertices: Float32Array; seam: Vec3; alone: OcclusionGrid | null }[] = [
+      ...this.parts,
+    ];
     const poses: RasterPose[] = frame.poses.slice(0, parts.length);
     const casters = parts.length;
     if (this.set) {
@@ -160,12 +161,11 @@ export class CanvasHangarRenderer {
         this.raster.draw(
           {
             ...shared,
-            parts: [{ ...this.set.bay, seam: ORIGIN, alone: null }],
+            parts: [{ vertices: this.set.bay, seam: ORIGIN, alone: null }],
             poses: [STILL],
             casters: 0,
             whole: null,
             view,
-            mood: OPEN_MOOD,
             fog: true,
           },
           pixels,
@@ -183,14 +183,15 @@ export class CanvasHangarRenderer {
       }
       blit(this.bayPlate.finish());
       const model = Float32Array.of(cy, sy, 0, 0, -sy, cy, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1);
-      const names = this.set.names.filter((_, axis) => (frame.names[axis] as number) > 0.5);
-      for (const shape of [this.set.pedestal, ...names]) {
-        parts.push({ ...shape, seam: ORIGIN, alone: this.pedestalGrid });
+      for (const vertices of frame.named
+        ? [this.set.pedestal, this.set.names]
+        : [this.set.pedestal]) {
+        parts.push({ vertices, seam: ORIGIN, alone: this.pedestalGrid });
         poses.push({ ...STILL, model });
       }
     }
     this.raster.draw(
-      { ...shared, lamp: frame.lamp, parts, poses, casters, whole: this.whole, view, fog: false },
+      { ...shared, parts, poses, casters, whole: this.whole, view, fog: false },
       this.plate.pixels(width, height),
       width,
       height

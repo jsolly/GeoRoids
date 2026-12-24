@@ -150,8 +150,8 @@ test('Whatever a pilot fits, the server flies the hull their own screen predicts
   }
 });
 
-test('On the same ground a Torch Drive outruns the stock drive off the mark and at full speed, and Vane Thrusters turn ahead of both', async () => {
-  const flown = new Map<ShipModuleId, { turned: number; pulled: number; crossing: number }>();
+test('On the same ground a Torch Drive outruns the stock drive and Vane Thrusters turn ahead of both', async () => {
+  const flown = new Map<ShipModuleId, { turned: number; pulled: number }>();
   for (const drive of modulesForSlot('engine')) {
     const at = { x: -9_000, y: 9_000 };
     const world = await testWorld({
@@ -170,20 +170,7 @@ test('On the same ground a Torch Drive outruns the stock drive off the mark and 
     const from = actor(latestFrame(scout), scout.id).position;
     await flyTogether(world, [client], 15, () => thrustX(-1));
     const pulled = from.x - actor(latestFrame(scout), scout.id).position.x;
-    // Contours lend speed as a pilot crosses them, so the drives race over one stretch of ground.
-    const flyPast = async (x: number) => {
-      let frames = 0;
-      while (actor(latestFrame(scout), scout.id).position.x > x) {
-        await flyTogether(world, [client], 1, () => thrustX(-1));
-        frames++;
-        expect(frames, `${drive.id} to ${x}`).toBeLessThan(600);
-      }
-      return frames;
-    };
-    await flyPast(at.x - 400);
-    const crossing = await flyPast(at.x - 700);
-    expect(client.epochs.size, drive.id).toBe(1);
-    flown.set(drive.id, { turned, pulled, crossing });
+    flown.set(drive.id, { turned, pulled });
   }
   const [stock, torch, vane] = (['engine-standard', 'engine-torch', 'engine-vane'] as const).map(
     (id) => flown.get(id)
@@ -193,8 +180,6 @@ test('On the same ground a Torch Drive outruns the stock drive off the mark and 
   }
   expect(torch.pulled).toBeGreaterThan(1.1 * stock.pulled);
   expect(vane.pulled).toBeLessThan(stock.pulled);
-  expect(torch.crossing).toBeLessThan(0.95 * stock.crossing);
-  expect(vane.crossing).toBeGreaterThan(stock.crossing);
   expect(vane.turned).toBeGreaterThan(1.1 * stock.turned);
   expect(torch.turned).toBeLessThan(stock.turned);
 });

@@ -31,7 +31,11 @@ interface CivicLot {
   parentId: string;
 }
 
-const DIRECTION_NAMES = ['East', 'Northeast', 'North', 'West', 'South', 'Southeast'] as const;
+/**
+ * Where each sixth of a ring lies from Town Square, counted from the first lot at 15° in steps of
+ * 60°. World y grows downward, so the count runs clockwise under the chart's N: east, then south.
+ */
+const DIRECTION_NAMES = ['East', 'South', 'Southwest', 'West', 'North', 'Northeast'] as const;
 const ROMAN = ['', 'I', 'II', 'III'] as const;
 const RINGS = [
   { ring: 1 as const, count: 6, radius: 1_600, cost: 1_500, offsetDeg: 15 },

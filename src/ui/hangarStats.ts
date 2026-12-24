@@ -1,6 +1,6 @@
 import { GAME, SATELLITE_PICKUP } from '../../shared/constants/gameplay';
 import { cargoCapacity } from '../../shared/economy';
-import { kitSlots, type LoadoutSlot, type ShipLoadout, STOCK_LOADOUT } from '../../shared/loadout';
+import { kitSlots, type LoadoutSlot, type ShipLoadout } from '../../shared/loadout';
 import {
   loadoutMass,
   loadoutMaxHealth,
@@ -24,8 +24,6 @@ interface StatDefinition {
   readonly id: string;
   readonly label: string;
   readonly unit: string;
-  /** What the number does in play, where its name leaves that open. */
-  readonly note?: string;
   readonly sense: StatSense;
   /** The slots whose modules move this stat. */
   readonly slots: readonly LoadoutSlot[];
@@ -50,7 +48,6 @@ const STATS: readonly StatDefinition[] = [
     id: 'mass',
     label: 'Mass',
     unit: 't',
-    note: 'shoves rocks aside',
     sense: 'neutral',
     slots: ['hull'],
     scale: 1600,
@@ -61,10 +58,9 @@ const STATS: readonly StatDefinition[] = [
     id: 'thrust',
     label: 'Acceleration',
     unit: 'm/s²',
-    note: 'at any mass',
     sense: 'higher',
     slots: ['hull', 'engine'],
-    scale: 340,
+    scale: 280,
     digits: 0,
     value: (host) => loadoutThrust(host) * GAME.FPS,
   },
@@ -155,9 +151,6 @@ export interface HangarStatRow {
   /** Bar fills, 0..1. */
   readonly currentFill: number;
   readonly nextFill: number;
-  readonly note: string;
-  /** Where the bar stood as the ship was built, 0..1, or null for a stat no refit moves. */
-  readonly stockFill: number | null;
 }
 
 function format(value: number, digits: number): string {
@@ -168,10 +161,9 @@ function format(value: number, digits: number): string {
 }
 
 function compareRow(
-  stat: Pick<StatDefinition, 'id' | 'label' | 'unit' | 'note' | 'sense' | 'scale' | 'digits'>,
+  stat: Pick<StatDefinition, 'id' | 'label' | 'unit' | 'sense' | 'scale' | 'digits'>,
   current: number,
-  next: number,
-  stock: number | null = null
+  next: number
 ): HangarStatRow {
   const currentText = format(current, stat.digits);
   const nextText = format(next, stat.digits);
@@ -196,8 +188,6 @@ function compareRow(
     verdict,
     currentFill: Math.min(1, current / stat.scale),
     nextFill: Math.min(1, next / stat.scale),
-    note: stat.note ?? '',
-    stockFill: stock === null ? null : Math.min(1, stock / stat.scale),
   };
 }
 
@@ -220,8 +210,7 @@ export function hangarStatRows(
     compareRow(
       stat,
       stat.value({ kitId, loadout: equipped }),
-      stat.value({ kitId, loadout: candidate }),
-      stat.value({ kitId, loadout: STOCK_LOADOUT })
+      stat.value({ kitId, loadout: candidate })
     )
   );
 }
@@ -327,9 +316,10 @@ export function satelliteStatRows(orbiting: number, health: number): HangarStatR
   ];
 }
 
-/** An ore pod against another hull's: how much it carries, and how much of that is aboard. */
+/** An ore pod against another hull's: how much it carries, and what is aboard of it. */
 export function holdStatRows(kitId: ShipKitId, podKitId: ShipKitId, ore: number): HangarStatRow[] {
   const most = Math.max(cargoCapacity('scout'), cargoCapacity('hauler'));
+  const aboard = Math.min(ore, cargoCapacity(podKitId));
   return [
     compareRow(
       { id: 'holdSize', label: 'Hold', unit: 'ore', sense: 'higher', scale: most, digits: 0 },
@@ -337,9 +327,9 @@ export function holdStatRows(kitId: ShipKitId, podKitId: ShipKitId, ore: number)
       cargoCapacity(podKitId)
     ),
     compareRow(
-      { id: 'holdOre', label: 'Aboard', unit: 'ore', sense: 'higher', scale: most, digits: 0 },
-      Math.min(ore, cargoCapacity(kitId)),
-      Math.min(ore, cargoCapacity(podKitId))
+      { id: 'holdRoom', label: 'Room left', unit: 'ore', sense: 'higher', scale: most, digits: 0 },
+      Math.max(0, cargoCapacity(kitId) - ore),
+      cargoCapacity(podKitId) - aboard
     ),
   ];
 }

@@ -11,7 +11,6 @@ import { PALETTE } from '../../constants';
 import type { FallingMeteor } from '../../network/meteorField';
 import { type CollisionThreat, HEAVY_THREAT } from '../collisionCourse';
 import { PARTICLE_KIND, type ParticleKind } from './particles';
-import { hashId, rollTurn } from './rockBodies';
 import { rockForms } from './rockForms';
 import { ROCK_MINERAL, rockSurface } from './rockMinerals';
 import {
@@ -21,7 +20,6 @@ import {
   pushRibbonSegment,
   pushRock,
   type RibbonKnot,
-  ribbonKnot,
   type SceneFrame,
 } from './sceneFrame';
 import { hexToRgb, type Rgb } from './shading';
@@ -72,10 +70,22 @@ const RIM_MARK = {
   ],
 } as const;
 
+function hashId(id: string): number {
+  let hash = 2166136261;
+  for (let i = 0; i < id.length; i++) {
+    hash = Math.imul(hash ^ id.charCodeAt(i), 16777619);
+  }
+  return (hash >>> 0) % 65521;
+}
+
+function emptyKnot(): RibbonKnot {
+  return { x: 0, y: 0, nx: 0, ny: 0, halfWidth: 0, heat: 0, r: 0, g: 0, b: 0, alpha: 0 };
+}
+
 export class MeteorScene {
   private readonly bursts: { x: number; y: number; nx: number; ny: number }[] = [];
-  private readonly knotA = ribbonKnot();
-  private readonly knotB = ribbonKnot();
+  private readonly knotA = emptyKnot();
+  private readonly knotB = emptyKnot();
   private readonly dash = {
     color: DANGER,
     halfWidth: 1.8,
@@ -257,12 +267,9 @@ export class MeteorScene {
       this.tail(frame, x, y, ux, uy, seed);
       const flicker = Math.sin(frame.time * 31 + seed) * Math.sin(frame.time * 17 + seed * 2);
       const spin = (seed % 2 === 0 ? 1 : -1) * BODY.spinPerSecond;
-      const turn = rollTurn(seed, frame.time * spin + seed);
-      // Cracked but whole: the outline is the size that hits.
-      const form = rockForms.rock(seed, ROCK_MINERAL.slag, 0, [1, 0, 0]);
-      rockForms.face(form, turn);
-      pushRock(frame, x, y, METEOR.radius, turn, {
-        form,
+      pushRock(frame, x, y, METEOR.radius, frame.time * spin + seed, {
+        // Cracked but whole: the outline is the size that hits.
+        form: rockForms.rock(seed, ROCK_MINERAL.slag, 0, 0),
         mineral: ROCK_MINERAL.slag,
         seed,
         glow: rockSurface(ROCK_MINERAL.slag).core,

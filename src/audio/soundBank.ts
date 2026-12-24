@@ -67,18 +67,7 @@ export const SFX_ASSETS = {
   'burst-metal': { kind: 'oneShot', variants: 4 },
   'burst-rubble': { kind: 'oneShot', variants: 4 },
   'burst-crystal': { kind: 'oneShot', variants: 4 },
-  // Only a rock coming apart plays these: its drop, and its pieces coming down.
-  'break-boom': { kind: 'oneShot', variants: 4 },
-  'collapse-ice': { kind: 'oneShot', variants: 3 },
-  'collapse-metal': { kind: 'oneShot', variants: 3 },
-  'collapse-rubble': { kind: 'oneShot', variants: 3 },
-  'collapse-crystal': { kind: 'oneShot', variants: 3 },
   boom: { kind: 'oneShot', variants: 3 },
-  // Only a towed rock's smash plays the drop.
-  'smash-drop': { kind: 'oneShot', variants: 3 },
-  'chip-knock': { kind: 'oneShot', variants: 4 },
-  'hull-hit': { kind: 'oneShot', variants: 3 },
-  'ship-collapse': { kind: 'oneShot', variants: 2 },
   'smash-roll': { kind: 'oneShot', variants: 3 },
   'hull-plate': { kind: 'oneShot', variants: 4 },
   'cargo-spill': { kind: 'oneShot', variants: 3 },
@@ -89,7 +78,7 @@ export const SFX_ASSETS = {
   'tow-launch': { kind: 'oneShot', variants: 2 },
   'tow-latch': { kind: 'oneShot', variants: 2 },
   'tow-release': { kind: 'oneShot', variants: 1 },
-  'tow-creak': { kind: 'oneShot', variants: 8 },
+  'tow-creak': { kind: 'oneShot', variants: 4 },
   'tow-twang': { kind: 'oneShot', variants: 4 },
   'tow-snap': { kind: 'oneShot', variants: 3 },
   'furnace-swallow': { kind: 'oneShot', variants: 2 },
@@ -106,7 +95,7 @@ export const SFX_ASSETS = {
   'contour-break': { kind: 'oneShot', variants: 1 },
   'contour-flick': { kind: 'oneShot', variants: 1 },
   'contour-blocked': { kind: 'oneShot', variants: 1 },
-  'pass-by': { kind: 'oneShot', variants: 6 },
+  'pass-by': { kind: 'oneShot', variants: 4 },
   'bank-whoosh': { kind: 'oneShot', variants: 4 },
   'thrust-burst': { kind: 'oneShot', variants: 3 },
   boost: { kind: 'oneShot', variants: 2 },
@@ -140,36 +129,22 @@ export const SFX_ASSETS = {
 
 export const MUSIC_ASSETS = {
   title: { kind: 'loop', seconds: TITLE_LOOP_SECONDS },
-  // Five stems of one arrangement, played as the score's three sections (`scoreState.ts`).
+  // Four stems of one arrangement, layered in by game intensity.
   'score-cruise': { kind: 'loop', seconds: SCORE_LOOP_SECONDS },
   'score-pulse': { kind: 'loop', seconds: SCORE_LOOP_SECONDS },
-  'score-flow': { kind: 'loop', seconds: SCORE_LOOP_SECONDS },
-  'score-work': { kind: 'loop', seconds: SCORE_LOOP_SECONDS },
-  'score-peak': { kind: 'loop', seconds: SCORE_LOOP_SECONDS },
+  'score-drums': { kind: 'loop', seconds: SCORE_LOOP_SECONDS },
+  'score-lead': { kind: 'loop', seconds: SCORE_LOOP_SECONDS },
   // The beat of drums that leads the band back in after it drops out.
   'score-fill': { kind: 'stinger', variants: 1 },
-  // The crash and slam a peak comes in on when nothing led it.
-  'score-slam': { kind: 'stinger', variants: 1 },
   'stinger-launch': { kind: 'stinger', variants: 1 },
   'stinger-break': { kind: 'stinger', variants: SCORE_CHORD_SET.length },
   'stinger-delivery': { kind: 'stinger', variants: SCORE_CHORD_SET.length },
   'stinger-smash': { kind: 'stinger', variants: SCORE_CHORD_SET.length },
   'stinger-milestone': { kind: 'stinger', variants: 1 },
-  'stinger-hurt': { kind: 'stinger', variants: SCORE_CHORD_SET.length },
   'stinger-death': { kind: 'stinger', variants: 1 },
   'stinger-discovery': { kind: 'stinger', variants: SCORE_CHORD_SET.length },
   'stinger-build': { kind: 'stinger', variants: 1 },
 } as const satisfies Record<string, AssetSpec>;
-
-/** The score's stems, in the order they stack. */
-export const SCORE_STEMS = [
-  'score-cruise',
-  'score-pulse',
-  'score-flow',
-  'score-work',
-  'score-peak',
-] as const;
-export type ScoreStemId = (typeof SCORE_STEMS)[number];
 
 export type SfxAssetId = keyof typeof SFX_ASSETS;
 export type MusicAssetId = keyof typeof MUSIC_ASSETS;

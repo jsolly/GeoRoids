@@ -20,8 +20,10 @@ class LocalHit {
   /** What this frame alone took. */
   freshHull = 0;
   freshOre = 0;
-  /** When this ship was last struck; a new ship from the Town Square bears no marks. */
+  /** When this ship was last struck. */
   private struckAt = Number.NEGATIVE_INFINITY;
+  /** Whether their ship was destroyed or down when last read. */
+  private lost = false;
   private health = Number.NaN;
   private cargo = Number.NaN;
   private points = Number.NaN;
@@ -31,9 +33,14 @@ class LocalHit {
     const { ship } = local;
     this.freshHull = 0;
     this.freshOre = 0;
-    if (this.health <= 0 && ship.health > 0) {
-      this.struckAt = Number.NEGATIVE_INFINITY;
+    const lost = ship.exploding || ship.health <= 0;
+    if (this.lost && !lost) {
+      // A new ship bears no marks: what the last one lost, its cargo too, ends with it.
+      this.forget();
+      this.health = ship.health;
+      this.cargo = local.cargo;
     }
+    this.lost = lost;
     if (ship.health < this.health) {
       this.freshHull = this.health - ship.health;
       this.hullAt = now;
@@ -61,14 +68,19 @@ class LocalHit {
     return this.struckAt;
   }
 
-  reset(): void {
+  private forget(): void {
     this.struckAt = Number.NEGATIVE_INFINITY;
     this.hullAt = Number.NEGATIVE_INFINITY;
     this.oreAt = Number.NEGATIVE_INFINITY;
     this.hull = 0;
     this.ore = 0;
+  }
+
+  reset(): void {
+    this.forget();
     this.freshHull = 0;
     this.freshOre = 0;
+    this.lost = false;
     this.health = Number.NaN;
     this.cargo = Number.NaN;
     this.points = Number.NaN;

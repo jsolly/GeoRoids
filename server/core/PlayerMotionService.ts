@@ -49,14 +49,6 @@ interface MotionEnvelopeRejection {
   velocity: number;
   displacement: number;
   credit: number;
-  /** Steps the hull flew since the last pose read. */
-  flownSteps: number;
-  /** Rocks the pose says its browser bounced the hull off. */
-  bounced: string[];
-  /** The speed the server's own repeat of the pose's contacts allowed it; 0 when it met none. */
-  contactAllowance: number;
-  /** The speed the kicks this pose first felt allowed it; 0 when it felt none. */
-  kickAllowance: number;
 }
 
 interface ContourPoseRejection {
@@ -292,22 +284,6 @@ function fastestKicked(velocity: Velocity, kicks: readonly UnfeltKick[]): number
     fastest = Math.max(fastest, Math.hypot(x, y));
   }
   return fastest;
-}
-
-/**
- * Whether `pose` repeats the last one read: a moving hull stands exactly where it was, so its
- * browser flew no step for it. A page that is not simulating (a hidden tab) sends such a pose to say
- * its pilot is still there; the blow that threw the hull has not faded by it, and the hull has used
- * up none of the travel it is owed.
- */
-function standsStill(actor: GameEntity, pose: FreePose): boolean {
-  return (
-    pose.position.x === actor.position.x &&
-    pose.position.y === actor.position.y &&
-    pose.velocity.x === actor.velocity.x &&
-    pose.velocity.y === actor.velocity.y &&
-    (pose.velocity.x !== 0 || pose.velocity.y !== 0)
-  );
 }
 
 /** The knockback left `steps` after the last pose read, decayed as the browser decays its own. */
@@ -767,14 +743,11 @@ export class PlayerMotionService {
   public acceptFreePose(socket: WebSocket, pose: FreePose, now: number): MotionOutcome {
     this.assertTime(now);
     const session = this.owner(socket);
-    // Until the browser hears of the epoch and flies it, its poses are for the last one. News of it
-    // and those poses may each wait as long as a live link can hold them, and the page may hang.
     if (
       session &&
       pose != null &&
       pose.epoch < session.epoch &&
-      session.ack === 0 &&
-      now - session.epochAt <= CONNECTION_STALE_TIMEOUT_MS
+      now - session.epochAt <= PLAYER_MOTION.closedEpochMs
     ) {
       return { ok: false, error: 'Pose from a motion epoch just closed', superseded: true };
     }
@@ -852,7 +825,7 @@ export class PlayerMotionService {
       contactSpeed === undefined
         ? 0
         : contactSpeed + fastestKicked({ x: 0, y: 0 }, felt) + SHIP_CONTACT.SPEED_TOLERANCE;
-    const flownSteps = pose.sequence - session.ack - (standsStill(session.actor, pose) ? 1 : 0);
+    const flownSteps = pose.sequence - session.ack;
     // The client samples terrain before its final movement step. Include that
     // point and the last accepted position so current exits and turns do not
     // trigger a correction; displacement is still bounded by server-time credit.
@@ -942,10 +915,6 @@ export class PlayerMotionService {
           velocity,
           displacement,
           credit,
-          flownSteps,
-          bounced: [...(pose.bounced ?? [])],
-          contactAllowance,
-          kickAllowance,
         },
       };
     }
@@ -1131,17 +1100,26 @@ export class PlayerMotionService {
 
   /**
    * End a rail ride or a bridge glide at a physical contact, even when
-   * protection prevents health loss. A pilot riding a rail flies their own
-   * hull, so the end of the ride reaches them as any blow does, as a kick:
-   * their browser lets go of the rail when it feels one, and flies on from
-   * where it is. Until then it is honestly still on the rail.
+   * protection prevents health loss. `blow` is the velocity change of a
+   * contact the browser never felt: the new epoch starts with it.
    */
-  public releaseContourLock(actorId: string, now: number): void {
+  public releaseContourLock(actorId: string, now: number, blow?: Velocity): void {
     const session = this.sessions.get(actorId);
-    if (session?.actor.contourTransit) {
-      this.placeAfresh(session, now);
-    } else if (session?.actor.contourLock) {
-      this.kick(actorId, now, { x: 0, y: 0 });
+    if (!session) {
+      return;
+    }
+    const { actor } = session;
+    if (actor.contourLock || actor.contourTransit) {
+      if (blow) {
+        actor.velocity = { x: actor.velocity.x + blow.x, y: actor.velocity.y + blow.y };
+      }
+      if (actor.contourTransit) {
+        this.placeAfresh(session, now);
+      } else {
+        this.handoff(session, now);
+      }
+    } else if (blow) {
+      this.kick(actorId, now, blow);
     }
   }
 

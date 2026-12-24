@@ -49,6 +49,8 @@ interface PendingRam {
   asteroidId: string;
   damage: number;
   breaks: boolean;
+  /** The hull's share of a blow its browser missed while riding a rail, which the blow ends. */
+  railBlow?: Velocity;
 }
 
 /**
@@ -255,13 +257,16 @@ export class ContactCombat {
       this.rammedAt.set(pair, this.inputs.frame());
       // A contact the browser missed left no bounce in the pose: the hull's
       // share, the change this rock made to the velocity the server held
-      // before the pose, reaches it as a kick instead, which ends a rail ride
-      // too (`PlayerMotionReconciliation`).
-      if (fresh && met === 'missed') {
-        this.inputs.motion.kick(actor.id, this.inputs.serverNow(), {
-          x: velocity.x - share.x,
-          y: velocity.y - share.y,
-        });
+      // before the pose, reaches it as a kick instead. A blow also ends a rail
+      // ride, and the browser, which felt none, is still on its rail: the
+      // hull then takes its share as the ride is ended, next frame.
+      const blow =
+        fresh && met === 'missed'
+          ? { x: velocity.x - share.x, y: velocity.y - share.y }
+          : undefined;
+      const onRail = actor.contourLock !== null;
+      if (blow && !onRail) {
+        this.inputs.motion.kick(actor.id, this.inputs.serverNow(), blow);
       }
       if (!anchored(rock)) {
         this.inputs.rocks.pasts.note(rock, met === 'bounced' ? actor.id : undefined);
@@ -283,6 +288,7 @@ export class ContactCombat {
         asteroidId: rock.id,
         damage: hullImpactDamage(contact.deltaA),
         breaks: rockBreaksOnImpact(rock, contact.deltaB),
+        ...(onRail ? { railBlow: blow ?? { x: 0, y: 0 } } : {}),
       });
     }
     // A browser meets a rock on the course it knew until it hears of a crewmate's
@@ -362,7 +368,7 @@ export class ContactCombat {
     );
   }
 
-  /** Damage and breaks the poses since the last frame rammed into. */
+  /** Damage, breaks and rail releases the poses since the last frame rammed into. */
   private settlePoseRams(
     results: CombatBroadcast[],
     breaks: AppliedAsteroidHit[],
@@ -373,7 +379,11 @@ export class ContactCombat {
     }
     const pending = this.pendingRams;
     this.pendingRams = [];
+    const now = this.inputs.serverNow();
     for (const ram of pending) {
+      if (ram.railBlow) {
+        this.inputs.motion.releaseContourLock(ram.shipId, now, ram.railBlow);
+      }
       if (ram.damage > 0) {
         const result = this.directedHit(ram.shipId, 'asteroid', ram.damage);
         if (result) {

@@ -22,7 +22,7 @@ import { clientPerformance } from '../diagnostics/performanceMetrics';
 import { LootField } from '../entities/loot/LootField';
 import type { Player } from '../entities/player/Player';
 import { PlayerManager } from '../entities/player/PlayerManager';
-import { advanceRemotePlayerShips } from '../entities/player/remoteShips';
+import { advanceRemotePlayerShips } from '../entities/player/remoteLasers';
 import { Roid, RoidBelt } from '../entities/roid/Roid';
 import { bindHarpoonFieldSource, publishHarpoonField } from '../entities/ship/harpoonField';
 import { noteFurnacePipePulse, resetFurnacePipePulses } from '../fx/furnacePipePulse';
@@ -422,7 +422,11 @@ export class GameController {
     // The band stops on the furnace's swallow; the HUD stages the payout as one beat and sounds
     // the reward, which brings the band back, when its figure lands.
     playDeliveryAccepted(delivery.position, performance.now());
-    noteLocalDelivery(delivery.position, delivery.material, delivery.rewards.length);
+    noteLocalDelivery(
+      delivery.position,
+      delivery.material,
+      delivery.rewards.filter((share) => share !== reward)
+    );
     playLocalHaptic(true, 'pickup');
   };
 
@@ -594,14 +598,6 @@ export class GameController {
       network.motionDiagnostics
     );
     network.rockMotion.present();
-    // Bolts fly on once the rocks they may strike stand where this step has them.
-    network.boltMotion.step();
-    ship.lasers = network.boltMotion.drawnFor(undefined);
-    for (const player of allPlayers) {
-      if (player !== currPlayer) {
-        player.ship.lasers = network.boltMotion.drawnFor(player.id);
-      }
-    }
     network.localCorrection.decay();
     this.publishLiveHarpoonField();
 

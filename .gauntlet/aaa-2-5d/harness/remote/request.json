@@ -9,8 +9,8 @@
   ],
   "port": 4460,
   "stackArgs": [],
-  "command": "'node' 'play.mjs' 'desktop'",
-  "askedAt": 1798143430476,
+  "command": "'node' 'play.mjs' 'phone'",
+  "askedAt": 1798143430435,
   "scratch": {
     "cwd": "/tmp/claude-0/s/855914813762/scratchpad/critic-ships-r11/play",
     "folders": [

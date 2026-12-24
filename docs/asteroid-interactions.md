@@ -56,8 +56,8 @@ cargo moves there; the browser runs the same step for its own cable
 or drops it on a frame the server carries the hull, so a ride never banks pull
 that lands all at once when the pilot flies again. On a contour rail the pull is
 taken from the speed along the rail first and the guidance then turns the hull at
-the speed that is left, in both `Ship` and `PlayerMotionService.validContourRoute`,
-so a hull its cable holds nearly still keeps its rail. Cruise reads speed along the
+the speed that is left (`Ship.railVelocity`), the way the server judges the step,
+so a hull its cable holds nearly still crawls in to its rail and keeps it. Cruise reads speed along the
 nose, never the length of the velocity, so a cable that draws a hull backward is
 met with thrust forward and the moored hull settles.
 A fresh cable and a snap each reach nearby pilots as a
@@ -95,9 +95,11 @@ rock. Both sides bleed `FRAGMENT.LINEAR_DRAG` of their speed and
 it shrinks to `FRAGMENT.FADE_FLOOR`, and the server removes it on the
 `expiresAt` frame its marker names, `FRAGMENT.LIFETIME_FRAMES` after the break.
 A late pose, or a page that flies behind the server, meets rocks as they stood
-ticks ago; a fragment is there to be met only after its break (`rockThereAt`),
-since run back further it would cross its siblings and whoever sat on the far
-side of the rock.
+ticks ago; a fragment is there to be met only from its break until `expiresAt`
+(`rockThereAt`), since run back further it would cross its siblings and whoever
+sat on the far side of the rock. A page flies ahead of the server as well, so it
+works out a crumbling fragment's size for the tick it draws (`fragmentSizeAt`)
+rather than wait to hear it: at 150 ms the newest row is nearly 4 px too big.
 
 `server/core/RockFragments.ts` owns the live set: at most
 `FRAGMENT.SECTOR_CAP` in the broken rock's sector and `FRAGMENT.WORLD_CAP` in
@@ -150,9 +152,9 @@ square receive one `surgeRing` event (`SurgeRingEvent`) and draw the band with
 ## Ricochet Court
 
 One permanent court northeast of Town Square uses the fixed segments in
-`shared/ricochetCourt.ts`. Client prediction and authoritative lasers query the
-same swept geometry through `shared/laserSurface.ts`, selecting the nearest
-surface before resolving other hits. The panels reflect from either side
+`shared/ricochetCourt.ts`. Client prediction and authoritative lasers fly every
+bolt with one function (`flyBolt` in `shared/boltFlight.ts`), which queries that
+geometry through `shared/laserSurface.ts` and resolves the nearest thing hit. The panels reflect from either side
 without changing shot energy or speed. They never participate in ship or
 asteroid collision and require no persistent records or protocol additions.
 The court is a public landmark on both maps; ordinary protection, ricochet
@@ -162,7 +164,7 @@ friendly fire, bounce limits, and shot expiration still apply.
 
 Every pilot uses snapshot v4 with `asteroidInteractions:1`, acknowledged by the
 server with a private resume token. Unsupported clients cannot join. The server
-owns projectile collisions, and clients render keyed projectile snapshots.
+owns projectile collisions, and clients fly the keyed projectile rows themselves.
 Reflective phenomena are generated with each world sector and persist with its
 deposits across restarts. Private resume tokens recover a
 browser's bank, cargo and purchase receipts across disconnects and server restarts.

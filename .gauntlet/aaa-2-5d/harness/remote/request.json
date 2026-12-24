@@ -3,18 +3,18 @@
   "jobs": [
     {
       "id": "play",
-      "runner": "ubuntu-24.04",
-      "minutes": 25
+      "runner": "macos-15",
+      "minutes": 20
     }
   ],
   "port": 4470,
   "stackArgs": [],
-  "command": "'node' '/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness/bounds.mjs' '--client-port' '4470' '--out' '/tmp/claude-0/s/855914813762/scratchpad/shipbake-judge/play/b'",
-  "askedAt": 1798106964391,
+  "command": "'bash' 'p.sh'",
+  "askedAt": 1798106964361,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/shipbake-judge/play",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/shipbake-judge/perf",
     "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/shipbake-judge/play"
+      "/tmp/claude-0/s/855914813762/scratchpad/shipbake-judge/perf"
     ],
     "links": [
       [

@@ -9,7 +9,7 @@
   ],
   "collect": "times",
   "command": "mkdir ../links && ln -s \"$HARNESS_DIR\"/*.* ../links/ && ls -l ../links/frame-times.mjs && node ../links/frame-times.mjs --new . --old \"$BESIDE_DIR\" --out times",
-  "askedAt": 1798081392600,
-  "target": "6df444ca85f646f25ffd703a59bc81d8405d01b6 with uncommitted edits",
+  "askedAt": 1798081412559,
+  "target": "6df444ca85f646f25ffd703a59bc81d8405d01b6",
   "beside": "6df444ca85f646f25ffd703a59bc81d8405d01b6"
 }

@@ -1,45 +1,21 @@
 {
-  "kind": "play",
+  "kind": "run",
   "jobs": [
     {
-      "id": "play",
-      "runner": "macos-15",
-      "minutes": 15
+      "id": "command-hangar",
+      "case": "hangar",
+      "runner": "ubuntu-24.04",
+      "minutes": 40
+    },
+    {
+      "id": "command-joining",
+      "case": "joining",
+      "runner": "ubuntu-24.04",
+      "minutes": 40
     }
   ],
-  "port": null,
-  "stackArgs": [],
-  "command": "'bash' 'both.sh' 'ks'",
-  "askedAt": 1798103325962,
-  "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb",
-    "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb",
-      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out",
-      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/cutS",
-      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/diagS",
-      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/huntS",
-      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/ksS",
-      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/look",
-      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/smoke",
-      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/stopS",
-      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/sweep",
-      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/wvS"
-    ],
-    "links": [
-      [
-        "/home/user/wt-join-r5",
-        "."
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ]
-    ]
-  },
-  "target": "045a6c3ffad16eb8f80d3db9f7acafac25d2793f with uncommitted edits"
+  "collect": "results",
+  "command": "mkdir -p results; export TEST_SUITE=e2e; npm run build && npx vitest run --config config/testing/vitest.ts --reporter=default tests/game/$REMOTE_CASE.test.ts",
+  "askedAt": 1798103332293,
+  "target": "6cdf12633e8c05a9f8e7c6ad29dbfffe854509e0 with uncommitted edits"
 }

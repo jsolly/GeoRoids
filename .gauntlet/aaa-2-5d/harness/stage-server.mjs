@@ -131,6 +131,13 @@ function stagedRock(entry) {
     jaggedness: look.jaggedness,
     vertices: look.vertices,
     offsets: [...look.offsets],
+    // Optional `ore`: what the rock is worth at a furnace. Without it the id decides, as in the
+    // field, and two rocks in three turn out barren. Optional `surveyedBy`: the names of the
+    // pilots whose scan found it, who are paid for it too.
+    ...(entry.ore === undefined ? {} : { ore: entry.ore }),
+    ...(entry.surveyedBy === undefined
+      ? {}
+      : { surveyedBy: entry.surveyedBy.map((name) => humanByName(name).id) }),
   };
 }
 

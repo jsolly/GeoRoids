@@ -210,7 +210,7 @@ export const FLOOR_LIGHT = {
    * Light sources. Reach is world units (a hull or rock reach also grows with
    * its radius); shadow is the contact shadow's radius in body radii.
    */
-  localShip: { reach: 300, intensity: 0.7, shadow: 2.6 },
+  localShip: { reach: 300, intensity: 0.7, shadow: 3 },
   /**
    * Ship pools are sized for a view whose short side spans this many world
    * units (a desktop window); a narrower view (a phone) shrinks them in
@@ -219,7 +219,7 @@ export const FLOOR_LIGHT = {
   poolView: 900,
   minPoolShare: 0.5,
   crewShip: { reach: 250, intensity: 1, shadow: 2.4 },
-  rock: { reach: 110, reachPerRadius: 3, intensity: 1.35, shadow: 2.1 },
+  rock: { reach: 110, reachPerRadius: 3, intensity: 1.05, shadow: 2.1 },
   hearth: { reach: 220, reachPerRadius: 1.6, intensity: 0.95 },
   /** A streamline wake lights the contours it passes: reach and intensity at full ride. */
   wake: { reach: 130, intensity: 0.55 },
@@ -339,20 +339,18 @@ export function litInk(
 /**
  * GLSL twin of `floorLightAt`, `inkKeyShade` and `litInk`; `u_lights` holds two
  * vec4 per light. `floorLight` and `litInk` keep a flat face; the `On` forms
- * take the relief normal under the point and the lights to add up, one bit each, so a
- * vertex stage that lists the few near its piece of floor (`FLOOR_LIGHT_NEAR_GLSL`)
- * spares every pixel there the rest.
+ * take the relief normal under the point.
  */
 export const FLOOR_LIGHT_GLSL = `
 uniform vec4 u_lights[${FLOOR_LIGHT.capacity * 2}];
 uniform int u_lightCount;
-void floorLightOn(highp uint near, vec2 world, vec3 n, out float gain, out vec3 tint, out vec3 ground, out float shade) {
+void floorLightOn(vec2 world, vec3 n, out float gain, out vec3 tint, out vec3 ground, out float shade) {
   gain = 0.0;
   tint = vec3(0.0);
   ground = vec3(0.0);
   shade = 0.0;
-  for (; near != 0u; near &= near - 1u) {
-    int i = int(log2(float(near & (~near + 1u))) + 0.5);
+  for (int i = 0; i < ${FLOOR_LIGHT.capacity}; i++) {
+    if (i >= u_lightCount) { break; }
     vec4 a = u_lights[i * 2];
     vec4 b = u_lights[i * 2 + 1];
     vec2 d = world - a.xy;
@@ -373,7 +371,7 @@ void floorLightOn(highp uint near, vec2 world, vec3 n, out float gain, out vec3 
   }
 }
 void floorLight(vec2 world, out float gain, out vec3 tint, out vec3 ground, out float shade) {
-  floorLightOn((1u << uint(u_lightCount)) - 1u, world, vec3(0.0, 0.0, 1.0), gain, tint, ground, shade);
+  floorLightOn(world, vec3(0.0, 0.0, 1.0), gain, tint, ground, shade);
 }
 float inkKeyShade(vec3 n) {
   return ${glslFloat(CONTOUR_INK.keyShadow)} + ${glslFloat(1 - CONTOUR_INK.keyShadow)}
@@ -381,12 +379,12 @@ float inkKeyShade(vec3 n) {
 }
 // Lifts and tints the ink; returns how much the contact shadow keeps (1: none), which the
 // caller applies after the lock, so a hull sits in a dark pocket even on its own lit rail.
-float litInkOn(highp uint near, vec2 world, vec3 n, inout vec3 color, inout float alpha) {
+float litInkOn(vec2 world, vec3 n, inout vec3 color, inout float alpha) {
   float gain;
   vec3 tint;
   vec3 ground;
   float shade;
-  floorLightOn(near, world, n, gain, tint, ground, shade);
+  floorLightOn(world, n, gain, tint, ground, shade);
   float lift = min(${glslFloat(FLOOR_LIGHT.maxGain)}, ${glslFloat(FLOOR_LIGHT.ambient)} * inkKeyShade(n) + gain);
   if (gain > 1e-4) {
     color = mix(color, tint / gain, min(1.0, gain) * ${glslFloat(FLOOR_LIGHT.tint)});
@@ -395,20 +393,7 @@ float litInkOn(highp uint near, vec2 world, vec3 n, inout vec3 color, inout floa
   return 1.0 - ${glslFloat(FLOOR_LIGHT.shadow)} * shade;
 }
 float litInk(vec2 world, inout vec3 color, inout float alpha) {
-  return litInkOn((1u << uint(u_lightCount)) - 1u, world, vec3(0.0, 0.0, 1.0), color, alpha);
-}`;
-
-/** For a vertex stage: which of the lights reach within `around` of a point, one bit each. */
-export const FLOOR_LIGHT_NEAR_GLSL = `
-uniform vec4 u_lights[${FLOOR_LIGHT.capacity * 2}];
-uniform int u_lightCount;
-uint floorLightsNear(vec2 world, float around) {
-  uint near = 0u;
-  for (int i = 0; i < u_lightCount; i++) {
-    vec4 light = u_lights[i * 2];
-    if (distance(light.xy, world) < light.z + around) { near |= 1u << uint(i); }
-  }
-  return near;
+  return litInkOn(world, vec3(0.0, 0.0, 1.0), color, alpha);
 }`;
 
 /**

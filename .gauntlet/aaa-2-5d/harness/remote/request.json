@@ -4,25 +4,25 @@
     {
       "id": "play",
       "runner": "macos-15",
-      "minutes": 50
+      "minutes": 15
     }
   ],
-  "port": null,
+  "port": 4460,
   "stackArgs": [],
-  "command": "'bash' 'fps.sh' 'phone' '4' '7' '0' '3'",
-  "askedAt": 1798085432477,
+  "command": "'node' 'shipplay.mjs' 'phone'",
+  "askedAt": 1798085468965,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/speed-check/fps",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/critic-p2r7/play",
     "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/speed-check/fps"
+      "/tmp/claude-0/s/855914813762/scratchpad/critic-p2r7/play"
     ],
     "links": [
       [
-        "/home/user/wt-speed-terrain",
+        "/home/user/wt-p2-ships",
         "."
       ],
       [
-        "/home/user/wt-speed-terrain/.gauntlet/aaa-2-5d/harness",
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
         ".gauntlet/aaa-2-5d/harness"
       ],
       [
@@ -31,5 +31,5 @@
       ]
     ]
   },
-  "target": "5d2bc10a82124a882a57fd874becba8568412dd7"
+  "target": "e20738fe32d5a48665325d56a6723450e75c89cd"
 }

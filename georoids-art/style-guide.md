@@ -125,7 +125,7 @@ be able to tell owner, teammate and mineral from color alone.
 | Furnace flame | `#FDE68A` over `#E8D5A3` | Golden flame tongues, emissive |
 | Furnace ring | `#C4B5FD` | Intake ring around the hearth |
 | Conduits | `#F43F5E` under `#FDE68A`, core `#E8D5A3` | Orange fire conduits from a lit furnace to Town Square |
-| Town Square | `#91A7C0` on `#111C2B`, lamps `#FF6B1A` | Docking station: eight bevelled plates round the hearth, spokes and docking arms |
+| Town Square | `#91A7C0` on `#111C2B` | Docking station, spokes and docking arms |
 | EO satellites | `#C4B5FD` | The six lilac Earth-observation pickups |
 | Tow cable | `#E8D5A3`, tip `#FDE68A` | Hauler tow cable and latch |
 | Loot | `#E8D5A3` | Shard and salvage pickups |
@@ -293,10 +293,8 @@ rings, rubble scatters.
   terrace lip, and on release it drains away along the rail in half a second,
   dark from the ship outward, while one hot streak and its sparks sling on ahead.
   A rock in the way shows before it is met: the rail turns danger red toward it,
-  the ground there pulses red and the line breaks, while light runs off the hull and
-  down the clear line beside it, the way out. The nose swings once, the short way, down
-  the lit rail, banking, in under half a second. As the ride charges the other lines
-  and the brightest ground ease down a step, so nothing competes with it; the
+  the ground there pulses red and the line breaks. The nose points down the lit
+  rail from the first locked frame; the
   hot spot under the hull stays low so the hull's silhouette and rim read on
   top of the rail. Streamlines are three light ribbons a side at the wing, bent along the path
   flown, and beyond them light that streams back down the contours themselves, opening
@@ -311,9 +309,8 @@ rings, rubble scatters.
   hull, crew included, bends and lights the lines just ahead of it, more the
   faster it flies, and pushes a bow wave through the ground in its callsign
   color that opens behind it, with a lit furrow between its arms, and lingers
-  up to two seconds: a soft pool at a crawl, two lit ridges trailing the hull at cruise,
-  one clear step brighter on a rail. The ridges brighten the ground in its own colors;
-  only slopes and lines turn the callsign color. Its engines' light trails it low over the
+  just under a second: a soft pool at a crawl, an obvious lit wake at cruise,
+  one clear step brighter on a rail. Its engines' light trails it low over the
   ground and rakes the slopes it passed, and a slipstream in its callsign color
   holds for about half a second. A hull flying free plucks
   every contour and hairline it crosses: the line flares in its callsign color
@@ -326,14 +323,8 @@ rings, rubble scatters.
   glow round the rail widens and runs further ahead in pulses that flow away
   from the ship, a white-hot comet at the head of each. The ridden ground glows
   bluer than the hull, which stands off it in a dark pocket. Contours bow away from a swell and spring back as it passes. Every
-  blow rings the ground: a chip a small ripple in the rock's mineral
-  color, a break a broad one with a second behind it, wider and higher the bigger the
-  rock, a lost hull the widest. Colored light obeys the relief, whoever throws it: it comes
-  in low, burns on the slopes, brows and wall feet that face it, lifts level tops
-  only in the ground's own color, and stops at walls, which shadow the ground behind them.
-  A big break is the brightest light on the floor for a moment: it lights the terraces
-  a ship's length and more away before its wave runs out along the contours. It has no edge
-  of its own anywhere. The swell is light and
+  blow rings the ground once: a chip a small ripple in the rock's mineral
+  color, a break a broad one, a lost hull the widest. The swell is light and
   slope on the ground, never a disc over it, brief and local, and stays under
   every body; reduced motion keeps only light that stays put: the ridden rail's
   glow, the lit furrow and a short glow on each crossed line. A rail lost
@@ -343,13 +334,7 @@ rings, rubble scatters.
   Star dust lies deep under the floor and drifts at about 0.86 of the
   camera's motion, and sparse motes adrift over it stream by at 1.2; both
   stretch along the motion with speed, so fast and slow flight read differently.
-- **Town Square.** A solid, lit deck of eight bevelled plates with inset panels,
-  low over the ground in one soft contact shadow, with docking arms of the same
-  make. Its edges are smooth at every resolution. An orange lamp strip lines the
-  well and one lamp marks each arm, always dimmer than the fire. The flame in
-  the middle is golden with a hot heart, never a white blob, and its light warms the
-  plates, hulls and ground round it.
-- **Vector structures.** Town Square spokes, orange conduits,
+- **Vector structures.** Town Square spokes and docking arms, orange conduits,
   the furnace intake ring, tow cables, scan rings, surge rings and the fiery
   boundary wall stay line-drawn with glow. They may gain an emissive core and
   bloom.
@@ -597,7 +582,24 @@ play uses it.
   each corner and bounced light keeps the underside readable. Lamps sit in a
   recess with a white-hot core, and spill their color on the metal round them.
   Inventory items and the bay come from the TypeScript modeller (`solid.ts`).
-- **Exploded view.** Modules leave along their mount axes in 3D. A swap flies the
+- **Hangar livery.** Teal covers most of a hull's top as one calm plane. Cream takes one or
+  two big blocks: the Scout's flanks and outer wings, the Hauler's noses and sponsons. Amber
+  marks only the tips. Machinery, intakes and seams stay dark; small patches of a second color
+  never break up a painted panel.
+- **Close-up wear.** Near the camera a calm plane shows it is several panels: each has a tone and a
+  gloss of its own within an eighth of the plane's value, thin seams with grime in them, a door or a
+  row of slots here and there. Paint chips through primer to bare metal where something rubs it:
+  leading edges, hatch rims, wing roots, the nose. Soot licks forward from the bells, and small
+  service text names what a crew handles. All of it is shaded, not modelled, and melts into the
+  plane as a pixel covers more of it, so at play size a hull is still its three or four planes.
+- **Open recesses.** Each hull leaves two or three plates off: behind the cockpit or bridge, at the
+  wing root or nose, and by the engine mount. A worn frame rims the opening; inside, a lamp shows
+  ribs, pipes, bottles and boxes. They sit inside a plane and never cut the silhouette.
+- **Inventory hardware.** Satellites, pods and tools take the same care as a hull: real instruments
+  of different shapes and finishes rather than rows of equal boxes, foil creased like sheet, and the
+  tell-tale part (a panel, a dish, a radar) turned so nothing hides it.
+- **Exploded view.** Modules leave along their mount axes in 3D. Each lets go on its own beat: the
+  clamp flashes and lights the metal round it, spits a few sparks and breathes out vapour. A swap flies the
   old module off its mount first; the new one then flies in, hangs a moment and
   is pulled home with a clunk, a flash at the joint, sparks and a small kick, all
   while the rest stay out; only seating the modules closes the ship. The turntable opens on a view where no module covers
@@ -607,15 +609,19 @@ play uses it.
   thin teal rim and one bright line that scans over it as it arrives. Only the
   card's **Fit** key commits.
 - **The part in hand.** The camera reaches a chosen part in about half a second
-  and keeps it inside the free stage the whole way, lit from the pilot's side. A
+  and keeps it inside the free stage the whole way, lit from the pilot's side. Each
+  slot has a side and height that shows it best, and a part that reads better from
+  another has its own (`hangarStage.ts`); a pilot who has turned the ship by hand
+  keeps their own angle. A
   callout fades in only when its part has settled.
 - **Engines as the payoff.** With the modules off their mounts the engine throats
   go cold. As they seat, the turntable brings the tail quarter toward the player,
   and the drive fires a one-second test burn in its own color and shape: amber for
   the Kestrel, a long blue-white jet for the Torch, a short green wash for the Vane
-  (`enginePlume.ts`, shared with flight). The burn lights the hull and the deck and
-  leaves smoke; the camera stands back for it, then pushes in. The ship holds that
-  pose for a moment, and the turntable gathers speed over about a second.
+  (`enginePlume.ts`, shared with flight). The bay lights drop for it, so the flame is what
+  lights the hull and the deck, and mist rolls off the turntable; the camera stands back,
+  then pushes in as the lights come up. The ship turns home to its three-quarter view, holds
+  it for a moment, and the turntable gathers speed over about a second.
 - **Sparks.** No two alike: a few long bright streaks among many short dull ones,
   cooling from white to ember as they fall, bouncing once on the deck. A seat's
   flash is a real light on the hull round its mount.
@@ -626,8 +632,8 @@ play uses it.
 - **A bay at work.** Behind the ship a service drone makes its rounds, the
   bay's tug hauls crates past the blast door, the ground crew go about their work, a
   welder works in bursts, floor vents breathe steam, and one warm lamp swings so its
-  light travels over the hull. All of it stays dimmer than the ship, and none of
-  it runs with reduced motion.
+  light travels over the hull. Whatever stands on the floor stands in its own pool of
+  shade. All of it stays dimmer than the ship, and none of it runs with reduced motion.
 - **Title stage.** The model sits on a measured grid with fore and port axis
   labels, in GeoRoids' colors, over the contour floor or the dark backdrop; the
   labels are lines on the deck that turn with the model.

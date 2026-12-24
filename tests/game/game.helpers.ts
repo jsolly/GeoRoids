@@ -182,12 +182,36 @@ export async function closeMap(page: Page, frames: Frames, touch: boolean): Prom
 /** Frames the hangar needs to show or hide: its dialog mounts and unmounts on its next frames. */
 export const HANGAR_FRAMES = 10;
 
-/** Opens the hangar from the title and its refit at `slot`, so that slot's module cards stand. */
-export async function openRefit(page: Page, frames: Frames, slot: LoadoutSlot): Promise<void> {
+/** Opens the hangar from the title. */
+export async function openHangar(page: Page, frames: Frames): Promise<void> {
   await frames.act(() => page.locator('#open-hangar').click());
   const hangar = page.locator('#hangar-dialog');
   await frames.until(() => hangar.isVisible(), 'the hangar opens', HANGAR_FRAMES);
-  await frames.act(() => hangar.locator(`[data-hangar-slot="${slot}"]`).click());
+}
+
+/** Opens the hangar from the title and its refit at `slot`, so that slot's module cards stand. */
+export async function openRefit(page: Page, frames: Frames, slot: LoadoutSlot): Promise<void> {
+  await openHangar(page, frames);
+  await frames.act(() => page.locator(`#hangar-dialog [data-hangar-slot="${slot}"]`).click());
+}
+
+/** Turns the open hangar to one of its inventory tabs. */
+export async function showTab(
+  page: Page,
+  frames: Frames,
+  tab: 'equipment' | 'satellites' | 'cargo'
+): Promise<void> {
+  await frames.act(() => page.locator(`#hangar-dialog [data-hangar-tab="${tab}"]`).click());
+}
+
+/** The inventory's list of what the open tab holds: on a phone, a strip that scrolls sideways. */
+export function inventoryStrip(page: Page): Locator {
+  return page.locator('#hangar-dialog .item-list');
+}
+
+/** One thing in that list, by the inventory's name for it. */
+export function inventoryItem(page: Page, item: string): Locator {
+  return page.locator(`#hangar-dialog [data-hangar-item="${item}"]`);
 }
 
 /** Closes the refit: the modules fly home and the ship's own systems stand again. */

@@ -114,6 +114,7 @@ function lowEndFloor(
     'smash-roll',
     'hull-hit',
     'hull-plate',
+    'cargo-spill',
     'ship-collapse',
     'furnace-swallow',
     'tow-latch',

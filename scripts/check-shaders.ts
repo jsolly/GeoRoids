@@ -42,9 +42,11 @@ import { stageModels } from ${JSON.stringify(join(ROOT, 'src/rendering/stage/sta
 import { stageStars } from ${JSON.stringify(join(ROOT, 'src/rendering/stage/stageScene.ts'))};
 import { GlHangarRenderer } from ${JSON.stringify(join(ROOT, 'src/rendering/hangar/glHangarRenderer.ts'))};
 import { STOCK_LOADOUT } from ${JSON.stringify(join(ROOT, 'shared/loadout.ts'))};
+import { loadHeroMeshes } from ${JSON.stringify(join(ROOT, 'src/rendering/hangar/hero/heroMeshes.ts'))};
 import { HANGAR_LOOK } from ${JSON.stringify(join(ROOT, 'src/rendering/hangar/hangarFloor.ts'))};
 
-globalThis.georoidsShaderCheck = () => {
+globalThis.georoidsShaderCheck = async () => {
+  await loadHeroMeshes();
   const names = new Map();
   for (const [name, value] of Object.entries({ ...shaders, ...heroes })) {
     if (typeof value === 'string' && value.startsWith('#version')) names.set(value, name);
@@ -163,6 +165,8 @@ async function bundle(): Promise<string> {
     ],
     build: {
       write: false,
+      // The page has no server behind it, so the hero meshes travel inside the bundle.
+      assetsInlineLimit: Number.POSITIVE_INFINITY,
       minify: false,
       emptyOutDir: false,
       rolldownOptions: { input: ENTRY_ID, output: { format: 'es' } },
@@ -210,6 +214,8 @@ try {
   const page = await browser.newPage();
   await page.setContent('<!doctype html><title>shader check</title>');
   await page.addScriptTag({ type: 'module', content: code });
+  // An inline module runs after its tag is in the page, later still on a busy machine.
+  await page.waitForFunction('typeof globalThis.georoidsShaderCheck === "function"');
   result = (await page.evaluate('globalThis.georoidsShaderCheck()')) as CheckResult;
 } finally {
   await browser.close();

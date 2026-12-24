@@ -2,68 +2,13 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-desktop-hud-eight",
-      "case": "desktop-hud-eight",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 50
-    },
-    {
-      "id": "command-phone-hud-eight",
-      "case": "phone-hud-eight",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 50
-    },
-    {
-      "id": "command-desktop-hud-busy",
-      "case": "desktop-hud-busy",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 50
-    },
-    {
-      "id": "command-phone-hud-busy",
-      "case": "phone-hud-busy",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 50
-    },
-    {
-      "id": "command-desktop-hud-downed",
-      "case": "desktop-hud-downed",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 50
-    },
-    {
-      "id": "command-phone-hud-downed",
-      "case": "phone-hud-downed",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 50
-    },
-    {
-      "id": "command-desktop-hud-rescue",
-      "case": "desktop-hud-rescue",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 50
-    },
-    {
-      "id": "command-phone-hud-rescue",
-      "case": "phone-hud-rescue",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 50
-    },
-    {
-      "id": "command-desktop-hud-haul",
-      "case": "desktop-hud-haul",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 50
-    },
-    {
-      "id": "command-phone-hud-haul",
-      "case": "phone-hud-haul",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 50
+      "id": "command",
+      "runner": "ubuntu-24.04",
+      "minutes": 25
     }
   ],
   "collect": "sout",
-  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4",
-  "askedAt": 1798119921335,
-  "target": "4a9002de9ae4a9dc121617ca01ba6458d180089f"
+  "command": "mkdir -p sout; npm run build > sout/build.log 2>&1 && TEST_SUITE=e2e npx vitest run --config config/testing/vitest.ts tests/game/flight.test.ts tests/game/multiplayer.test.ts > sout/e2e.log 2>&1; echo exit $? >> sout/e2e.log; tail -40 sout/e2e.log",
+  "askedAt": 1798120185692,
+  "target": "2a1a66c6d272700da397b9a31bc6b9b5215d1d4c"
 }

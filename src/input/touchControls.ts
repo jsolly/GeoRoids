@@ -38,10 +38,10 @@ export type ActionControlsView = {
   touchMode: boolean;
   ability: ReturnType<typeof readAbilityChrome> & { pressed: boolean; disabled: boolean };
   contourLock: {
-    /** What the button would do, or why it does nothing here; its own word never changes. */
+    label: string;
+    /** The pad's own word: Lock, Release, or why it does nothing here. */
+    pad: string;
     name: string;
-    /** Something holds the ship off any line, as opposed to there being no line in reach. */
-    blocked: boolean;
     active: boolean;
     disabled: boolean;
     pressed: boolean;
@@ -185,24 +185,31 @@ export function readTouchControlDiagnostics(): TouchControlDiagnostics {
     liveTouches: live.size,
   };
 }
-/** Why the Lock pad does nothing now, as its name ends; null when a tap locks on or releases. */
-function contourLockIssue(p: Player | null): { why: string; blocked: boolean } | null {
+interface LockIssue {
+  /** How the pad's full label ends. */
+  why: string;
+  /** What the pad itself says in place of Lock, short enough for its cell. */
+  short: string;
+}
+
+/** Why the Lock pad does nothing now; null when a tap locks on or releases. */
+function contourLockIssue(p: Player | null): LockIssue | null {
   const obstacle = p?.ship.contourLockObstacle() ?? null;
   if (p === null || obstacle === 'destroyed') {
-    return { why: ' while the ship is destroyed', blocked: false };
+    return { why: ' while the ship is destroyed', short: 'Lock' };
   }
   if (getOpenGameOverlay() !== null) {
-    return { why: ' while a menu is open', blocked: false };
+    return { why: ' while a menu is open', short: 'Lock' };
   }
   if (p.ship.contourLocked || obstacle === null) {
     return null;
   }
   if (obstacle === 'rock') {
-    return { why: ' until the ship is clear of a rock', blocked: true };
+    return { why: ' until the ship is clear of a rock', short: 'Blocked' };
   }
   return obstacle === 'not-free'
-    ? { why: ' until the ship flies freely', blocked: true }
-    : { why: ': approach a contour', blocked: false };
+    ? { why: ' until the ship flies freely', short: 'Held' }
+    : { why: ': approach a contour', short: 'Too far' };
 }
 export function readActionControls(p: Player | null): ActionControlsView {
   const ability = p
@@ -229,13 +236,14 @@ export function readActionControls(p: Player | null): ActionControlsView {
       disabled: !actionsLive || !ability.ready,
     },
     contourLock: {
+      label: locked ? 'RELEASE LOCK' : 'CONTOUR LOCK',
+      pad: lockIssue?.short ?? (locked ? 'Release' : 'Lock'),
       name:
         lockIssue !== null
           ? `Contour Lock unavailable${lockIssue.why}`
           : locked
             ? 'Release lock'
             : 'Contour Lock: lock onto the nearest contour',
-      blocked: lockIssue?.blocked ?? false,
       active: locked,
       disabled: lockIssue !== null,
       pressed: contourPressed,
@@ -531,7 +539,7 @@ export function mountTouchActionControls(elements: TouchActionElements): () => v
         if (!flightActionActive() && element !== elements.contourLock) {
           return;
         }
-        if (element.disabled || element.getAttribute('aria-disabled') === 'true') {
+        if (element !== elements.contourLock && element.getAttribute('aria-disabled') === 'true') {
           return;
         }
         ev.preventDefault();
@@ -585,7 +593,8 @@ export function mountTouchActionControls(elements: TouchActionElements): () => v
     elements.contourLock,
     () => {
       const p = player();
-      if (p && contourLockIssue(p) === null) {
+      // With no menu in the way, a press that cannot lock still says so at the ship.
+      if (p && getOpenGameOverlay() === null) {
         togglePlayerContourLock(p);
       }
     },

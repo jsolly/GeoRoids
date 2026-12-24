@@ -88,6 +88,7 @@ import { loadHeroMeshes } from '../src/rendering/hangar/hero/heroMeshes';
 import { asteroidMapInk, drawResourceMapMark } from '../src/rendering/hud/resourceMapMark';
 import { CanvasSceneRenderer } from '../src/rendering/scene/canvasSceneRenderer';
 import type { SceneCanvasContext } from '../src/rendering/scene/canvasStyle';
+import { localFloorColor } from '../src/rendering/scene/floorLook';
 import { emitHearth } from '../src/rendering/scene/furnaceScene';
 import { eoMeshId, type MeshId, meshAtlas } from '../src/rendering/scene/meshes';
 import { emitMineralRock } from '../src/rendering/scene/rockScene';
@@ -1304,7 +1305,8 @@ function makeTerrainDemo(): Demo {
         wakeX,
         wakeY,
         getShipKit('scout').size / 2,
-        CREW_LOOK.local.identity
+        CREW_LOOK.local.identity,
+        localFloorColor(CREW_LOOK.local.identity)
       );
       terrainWakes.emit(world, false, screen.x - wakeX, screen.y - wakeY);
       drawTag(

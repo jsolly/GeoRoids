@@ -53,6 +53,7 @@ import {
   dustStreak,
   FLOOR_LIGHT,
   floorReliefFor,
+  localFloorColor,
   sheenDrift,
 } from './floorLook';
 import { emitBow, FloorCrossings, FloorStrikes, RAIL_BREAK_COLOR, RideSurge } from './floorSurge';
@@ -269,15 +270,6 @@ function shipPoolShare(frame: SceneFrame): number {
   const view = frame.view;
   const shortSide = Math.min(view.width, view.height) / Math.max(view.zoom, 1e-6);
   return Math.min(1, Math.max(FLOOR_LIGHT.minPoolShare, shortSide / FLOOR_LIGHT.poolView));
-}
-
-const localFloor: Rgb = [0, 0, 0];
-/** The colour the floor takes from the local pilot's own `color`. */
-function localFloorColor(color: Readonly<Rgb>): Rgb {
-  for (const c of [0, 1, 2] as const) {
-    localFloor[c] = color[c] * FLOOR_LIGHT.localCast[c];
-  }
-  return localFloor;
 }
 
 /** The share of its light a partner's ride throws, so the pilot's own rail always leads. */
@@ -988,7 +980,8 @@ export class SceneBuilder {
         ship.position.x,
         ship.position.y,
         ship.r,
-        color
+        color,
+        isLocal ? localFloorColor(color) : color
       );
       if (riding !== null) {
         this.streaks.emit(

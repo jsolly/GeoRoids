@@ -268,6 +268,15 @@ export const FLOOR_LIGHT = {
   wake: { reach: 175, intensity: 1.15 },
 } as const;
 
+const localFloor: Rgb = [0, 0, 0];
+/** The colour the floor takes from the local pilot's own `color`. */
+export function localFloorColor(color: Readonly<Rgb>): Rgb {
+  for (const c of [0, 1, 2] as const) {
+    localFloor[c] = color[c] * FLOOR_LIGHT.localCast[c];
+  }
+  return localFloor;
+}
+
 /** x, y, reach, intensity | r, g, b, contact shadow radius (0: none). */
 export const FLOOR_LIGHT_ROW = 8;
 

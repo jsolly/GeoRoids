@@ -25,7 +25,7 @@ import { contourSpeedStrength } from '../../entities/ship/cruiseMotion';
 import type { Ship } from '../../entities/ship/Ship';
 import { pushLance } from './bolts';
 import { enginePlume } from './enginePlume';
-import { FLOOR_LIGHT } from './floorLook';
+import { FLOOR_LIGHT, localFloorColor } from './floorLook';
 import { PARTICLE_KIND, particlePositionAt } from './particles';
 import {
   type HullRow,
@@ -740,8 +740,9 @@ export class ShipScene {
 
     // The pilot's pool of light on the floor under the hull.
     const pool = this.pool;
+    const floor = crew === 'local' ? localFloorColor(color) : color;
     for (const c of CHANNELS) {
-      pool.color[c] = crew === 'local' ? color[c] * FLOOR_LIGHT.localCast[c] : color[c];
+      pool.color[c] = floor[c];
     }
     pool.glow = ship.r * UNDERGLOW_PER_RADIUS;
     pool.alpha = UNDERGLOW[crew] * (0.75 + 0.25 * pose.engine) * ignition;

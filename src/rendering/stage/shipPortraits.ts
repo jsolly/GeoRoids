@@ -16,7 +16,8 @@ const PICTURE = { width: 400, height: 236 } as const;
 
 /** `kit` with `loadout` mounted, in three-quarter view, as an image URL; null without a 2D canvas. */
 export function shipPortrait(kit: ShipKitId, loadout: ShipLoadout): string | null {
-  const context = document.createElement('canvas').getContext('2d');
+  // Kept off the GPU: read back from there, the picture would wait behind every frame of the stage.
+  const context = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
   if (!context) {
     return null;
   }

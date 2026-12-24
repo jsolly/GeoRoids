@@ -146,6 +146,7 @@ function createBackend(canvas: HTMLCanvasElement, models: StageModels): StageBac
 
 /**
  * The title's stage, which starts once its hero models are down: the menu never waits for them.
+ * Both ship cards get their pictures first, so neither is left a drawing beside the other.
  * Until then it only keeps what the menu last asked of it, and a pilot who launches first goes
  * straight into play.
  */
@@ -159,17 +160,30 @@ export function mountTitleStage(
   let picture: ((kit: ShipKitId, url: string) => void) | null = null;
   let loaded = false;
   let disposed = false;
-  let stage: TitleStage | null = null;
+  let stage: RunningStage | null = null;
+  let cards: ShipKitId[] = [...SHIP_KIT_IDS];
+  let workTimer: number | null = null;
 
-  const start = () => {
-    if (!loaded || disposed || stage !== null || !menu.up) {
+  /** One card's picture at a time, then the stage: the page answers between them. */
+  const work = () => {
+    workTimer = null;
+    if (!loaded || disposed || !menu.up) {
       return;
     }
-    stage = startTitleStage(canvas, menu.kit, menu.loadout, menu.motion);
-    stage.setCrew(menu.crew);
-    if (picture) {
-      stage.portraits(picture);
+    const card = cards.shift();
+    if (card !== undefined) {
+      const url = shipPortrait(card, menu.loadout);
+      if (url !== null) {
+        picture?.(card, url);
+      }
+      start();
+    } else if (stage === null) {
+      stage = startTitleStage(canvas, menu.kit, menu.loadout, menu.motion);
+      stage.setCrew(menu.crew);
     }
+  };
+  const start = () => {
+    workTimer ??= window.setTimeout(work, stage ? PORTRAIT_GAP_MS : 0);
   };
   loadHeroMeshes().then(
     () => {
@@ -207,11 +221,8 @@ export function mountTitleStage(
       menu.up = true;
       menu.kit = next;
       canvas.hidden = false;
-      if (stage) {
-        stage.resume(next);
-      } else {
-        start();
-      }
+      stage?.resume(next);
+      start();
     },
     refit(loadout) {
       menu.loadout = loadout;
@@ -219,7 +230,8 @@ export function mountTitleStage(
     },
     portraits(ready) {
       picture = ready;
-      stage?.portraits(ready);
+      cards = [...SHIP_KIT_IDS];
+      start();
     },
     setCrew(flying) {
       menu.crew = flying;
@@ -231,24 +243,29 @@ export function mountTitleStage(
     },
     dispose() {
       disposed = true;
+      if (workTimer !== null) {
+        window.clearTimeout(workTimer);
+      }
       stage?.dispose();
     },
   };
 }
+
+/** The stage itself: `mountTitleStage` paints the cards. */
+type RunningStage = Omit<TitleStage, 'portraits'>;
 
 function startTitleStage(
   canvas: HTMLCanvasElement,
   kit: ShipKitId,
   fitted: ShipLoadout,
   motionAllowed: boolean
-): TitleStage {
+): RunningStage {
   releaseBitmap(canvas);
   let loadout = fitted;
   const models = stageModels(loadout);
   const scene = new TitleStageScene(kit, models.ships, motionAllowed);
   let motion = motionAllowed;
   let backend: StageBackend | null = null;
-  let portraitTimer: number | null = null;
   try {
     backend = createBackend(canvas, models);
   } catch (error) {
@@ -540,25 +557,6 @@ function startTitleStage(
       scene.refit(ships);
       paint();
     },
-    portraits(ready) {
-      if (portraitTimer !== null) {
-        window.clearTimeout(portraitTimer);
-      }
-      const waiting = [...SHIP_KIT_IDS];
-      const next = () => {
-        portraitTimer = null;
-        const id = waiting.shift();
-        if (id === undefined || disposed) {
-          return;
-        }
-        const url = shipPortrait(id, loadout);
-        if (url !== null) {
-          ready(id, url);
-        }
-        portraitTimer = window.setTimeout(next, PORTRAIT_GAP_MS);
-      };
-      portraitTimer = window.setTimeout(next, PORTRAIT_GAP_MS);
-    },
     setCrew(flying) {
       scene.setCrew(flying);
       paint();
@@ -578,9 +576,6 @@ function startTitleStage(
       window.removeEventListener('resize', resize);
       windowWatch.disconnect();
       dragging.abort();
-      if (portraitTimer !== null) {
-        window.clearTimeout(portraitTimer);
-      }
       stopDpr();
       backend?.dispose();
       backend = null;

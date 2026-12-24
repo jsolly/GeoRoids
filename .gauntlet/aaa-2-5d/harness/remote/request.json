@@ -1,35 +1,21 @@
 {
-  "kind": "play",
+  "kind": "run",
   "jobs": [
     {
-      "id": "play",
-      "runner": "macos-15",
-      "minutes": 15
+      "id": "command-phone-town-square",
+      "case": "phone-town-square",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
+    },
+    {
+      "id": "command-desktop-town-square",
+      "case": "desktop-town-square",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
     }
   ],
-  "port": 4460,
-  "stackArgs": [],
-  "command": "'node' 'play.mjs' 'phone'",
-  "askedAt": 1798143430435,
-  "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/critic-ships-r11/play",
-    "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/critic-ships-r11/play"
-    ],
-    "links": [
-      [
-        "/home/user/wt-p2-ships",
-        "."
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ]
-    ]
-  },
-  "target": "53faff2f27e87ccd13d5c94591c3370e37593743"
+  "collect": "sout",
+  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4 ",
+  "askedAt": 1798143948631,
+  "target": "b2ee9263a0f0f6f6b733fbf69b8b7833b9f19406 with uncommitted edits"
 }

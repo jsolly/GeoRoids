@@ -80,9 +80,8 @@ def prong(p: Part) -> None:
             steps = max(3, round((v1 - v0) * 30))
             p.panel(prong_skin, [(x0, v0), (x1, v0), (x1, v1), (x0, v1)], material, thickness=0.011, grid=(max(2, round((x1 - x0) / 0.09)), steps), gap=0.0012, bevel=0.0022)
 
-    # Crew colour from the engine to the pale nose, the amber bumper ahead of it.
-    plates(-0.46, -0.1415, ((0.0, 1.0, "paint"),))
-    plates(-0.1385, 0.2785, ((0.0, 0.3165, "paint"), (0.3185, 0.6815, "paint"), (0.6835, 1.0, "paint")))
+    plates(-0.46, -0.1415, ((0.0, 1.0, "slate"),))
+    plates(-0.1385, 0.2785, ((0.0, 0.3165, "paint"), (0.3185, 0.6815, "ceramic"), (0.6835, 1.0, "paint")))
     plates(0.2815, 0.5335, ((0.0, 0.3165, "paint"), (0.3185, 0.6815, "paint"), (0.6835, 1.0, "slate")))
     plates(0.5365, 0.7535, ((0.0, 1.0, "ceramic"),))
     plates(0.7565, 0.862, ((0.0, 1.0, "amber"),))
@@ -106,7 +105,7 @@ def prong(p: Part) -> None:
         p.box((x, 0.838 if x < 0.5 else 0.818, 0.037), (0.022, 0.034, 0.056), "steel", 0.005)
     grille(p, 0.335, 0.475, 0.108, 0.166, 0.8455, 8)
     top = lifted(prong_skin, 0.0025)
-    for (x0, x1, v0, v1), material in (((0.36, 0.46, 0.44, 0.56), "paint"), ((-0.38, -0.22, 0.42, 0.58), "slate"), ((0.585, 0.7, 0.43, 0.57), "slate")):
+    for (x0, x1, v0, v1), material in (((0.36, 0.46, 0.44, 0.56), "ceramic"), ((-0.38, -0.22, 0.42, 0.58), "slate"), ((0.585, 0.7, 0.43, 0.57), "slate")):
         p.panel(top, [(x0, v0), (x1, v0), (x1, v1), (x0, v1)], material, thickness=0.007, grid=(3, 4), bevel=0.0022)
         for x, v in ((x0 + 0.012, v0 + 0.016), (x1 - 0.012, v0 + 0.016), (x1 - 0.012, v1 - 0.016), (x0 + 0.012, v1 - 0.016)):
             p.bolt(lifted(prong_skin, 0.0018)(x, v), UP, 0.0036)
@@ -153,7 +152,7 @@ def outrigger(p: Part) -> None:
             for cz in (0.095, 0.175):
                 p.rod((x - 0.036, y0, cz), (x + 0.036, y1, cz), 0.0052, "steel")
     p.box((-0.3, 0.45, 0.1), (0.2, 0.26, 0.05), "slate", 0.012)
-    p.box((-0.3, 0.45, 0.128), (0.15, 0.2, 0.016), "mech", 0.005)
+    p.box((-0.3, 0.45, 0.128), (0.15, 0.2, 0.016), "ceramic", 0.005)
     for x, r, m in ((-0.27, 0.0165, "rubber"), (-0.325, 0.0125, "copper")):
         p.tube([(x, 0.37, 0.19), (x, 0.42, 0.232), (x, 0.52, 0.232), (x, 0.575, 0.2)], r, m, bend=0.045)
         p.lathe((x, 0.47, 0.232), PORT, [(-0.01, r + 0.004), (0.01, r + 0.004)], "steel", fillet=0.002)
@@ -162,7 +161,7 @@ def outrigger(p: Part) -> None:
         p.lathe((x, 0.866, 0.12), PORT, [(0, 0.024), (0, 0.035), (0.0105, 0.035), (0.0105, 0.024)], "mech", fillet=0.0024, closed=True)
     for z in (0.168, 0.072):
         p.bolts((-0.495, 0.87, z), (-0.105, 0.87, z), PORT, 7, 0.0055)
-    p.box((-0.53, 0.8, 0.13), (0.15, 0.2, 0.2), "slate", 0.026, segments=3)
+    p.box((-0.53, 0.8, 0.13), (0.15, 0.2, 0.2), "ceramic", 0.026, segments=3)
     p.lathe((-0.6, 0.85, 0.13), AFT, [(0, 0.124), (0.02, 0.126), (0.027, 0.117), (0.027, 0.086), (0.008, 0.08)], ["slate", "steel", "steel", "mech", "rubber"], fillet=0.0032)
     p.bolt_ring((-0.626, 0.85, 0.13), AFT, 0.1, 12, 0.0058, "mech")
     p.box((-0.52, 0.76, 0.236), (0.08, 0.06, 0.03), "slate", 0.006)
@@ -172,14 +171,14 @@ def outrigger(p: Part) -> None:
 def bridge(p: Part) -> None:
     """A raised cab: a painted shell, a wrap of framed glass and a brow of lamps."""
     shell = [section(x, w, 0.18, z, crown=0.72, keel=1, waist=0.5, corner=0.028) for x, w, z in ((-0.275, 0.2, 0.3), (-0.25, 0.218, 0.335), (-0.105, 0.214, 0.346))]
-    p.loft(shell, "paint", bevel=0.007, angle=50, segments=3, split=0.06)
+    p.loft(shell, "ceramic", bevel=0.007, angle=50, segments=3, split=0.06)
 
     def pane(x: float, grow: float) -> list[P3]:
         half, z0, z1, crown = fair(((-0.11, 0.2, 0.18, 0.336, 0.7), (-0.03, 0.182, 0.175, 0.308, 0.69), (0.04, 0.152, 0.165, 0.252, 0.67), (0.09, 0.112, 0.155, 0.19, 0.68)), x)
         return section(x, half + grow, z0 - grow, z1 + grow, crown=crown, keel=1, waist=0.4, corner=0.016)
 
     p.loft([pane(-0.11 + 0.02 * k, 0.0) for k in range(11)], "glass", smooth=60)
-    for x, w, m in ((-0.098, 0.02, "paint"), (0.018, 0.013, "slate"), (0.078, 0.016, "paint")):
+    for x, w, m in ((-0.098, 0.02, "paint"), (0.018, 0.013, "ceramic"), (0.078, 0.016, "paint")):
         rows = [pane(x - w / 2, 0.0), pane(x - w / 2, 0.0068), pane(x + w / 2, 0.0068), pane(x + w / 2, 0.0)]
         p.loft(rows, m, bevel=0.0018, angle=40)
     for y in (-0.72, -0.25, 0.25, 0.72):
@@ -187,7 +186,7 @@ def bridge(p: Part) -> None:
         for k in range(8):
             half, _, z1, crown = fair(((-0.11, 0.2, 0.18, 0.336, 0.7), (-0.03, 0.182, 0.175, 0.308, 0.69), (0.04, 0.152, 0.165, 0.252, 0.67), (0.09, 0.112, 0.155, 0.19, 0.68)), -0.1 + k * 0.0265)
             line.append((-0.1 + k * 0.0265, y * half * crown, z1 + 0.0015))
-        p.tube(line, 0.0056, "slate", bend=0)
+        p.tube(line, 0.0056, "ceramic", bend=0)
     # The brow, its lamps sunk in one housing.
     p.slab(rounded(rect(-0.135, 0.342, 0.135, 0.368), 0.01), -0.115, -0.084, "slate", 0.0045, plane="yz")
     for y in (-0.1, -0.0335, 0.0335, 0.1):
@@ -212,7 +211,7 @@ def cargo(p: Part) -> None:
     for _ in p.pair():
         p.slab(rounded([(-0.72, 0.17), (-0.72, 0.245), (-0.7, 0.268), (-0.3, 0.268), (-0.28, 0.245), (-0.28, 0.17)], 0.01), 0.272, 0.308, "paint", 0.006, plane="xz", holes=[slot((x - 0.022, 0.222), (x + 0.022, 0.222), 0.013) for x in (-0.62, -0.5, -0.38)], inner="mech")
     for k, y in enumerate((-0.182, 0.0, 0.182)):
-        body = "slate"
+        body = ("slate", "ceramic", "slate")[k]
         p.slab(rounded(rect(y - 0.079, 0.2, y + 0.079, 0.325), 0.014), -0.68, -0.32, body, 0.007, plane="yz")
         # Lid: a raised pressing with a colour tab, and corner castings.
         p.slab(rounded(rect(-0.665, y - 0.06, -0.335, y + 0.06), 0.014), 0.322, 0.3325, body, 0.004, holes=[rounded(rect(-0.485, y - 0.038, -0.405, y + 0.038), 0.01)], inner="mech")
@@ -232,7 +231,7 @@ def core(p: Part) -> None:
     p.loft([section(x, w, lo, hi, crown=0.94, keel=0.8, corner=0.02) for x, w, lo, hi in ((-0.77, 0.26, -0.02, 0.16), (-0.7, 0.32, -0.05, 0.19), (-0.16, 0.33, -0.05, 0.19), (0.0, 0.24, -0.03, 0.17), (0.08, 0.14, 0.0, 0.13))], "mech")
     for material, rows in (
         ("ceramic", ((-0.69, 0.2, -0.1), (-0.65, 0.255, -0.118), (-0.42, 0.27, -0.12))),
-        ("ceramic", ((-0.408, 0.27, -0.12), (-0.18, 0.262, -0.12))),
+        ("paint", ((-0.408, 0.27, -0.12), (-0.18, 0.262, -0.12))),
         ("ceramic", ((-0.168, 0.258, -0.12), (-0.06, 0.2, -0.1), (0.03, 0.14, -0.07))),
     ):
         p.loft([section(x, w, lo, -0.02, crown=1, keel=0.78, corner=0.02) for x, w, lo in rows], material, bevel=0.004, angle=50)
@@ -240,16 +239,16 @@ def core(p: Part) -> None:
         for x in (-0.55, -0.3):
             p.slab(rounded(rect(x - 0.07, 0.05, x + 0.07, 0.15), 0.014), -0.1265, -0.115, "slate", 0.003, holes=[slot((x + d, 0.075), (x + d, 0.125), 0.0062) for d in (-0.036, -0.012, 0.012, 0.036)], inner="rubber")
         # Armoured flanks.
-        for x0, x1, material in ((-0.735, -0.525, "paint"), (-0.515, -0.305, "paint"), (-0.295, -0.115, "paint")):
+        for x0, x1, material in ((-0.735, -0.525, "paint"), (-0.515, -0.305, "ceramic"), (-0.295, -0.115, "paint")):
             p.slab([(x0, 0.0), (x0 + 0.012, 0.176), (x1 - 0.012, 0.176), (x1, 0.0)], 0.325, 0.3622, material, 0.0075, plane="xz", corner=0.018, segments=3)
-        p.slab([(-0.1, 0.33), (0.05, 0.178), (0.08, 0.16), (-0.02, 0.15), (-0.1, 0.22)], 0.02, 0.168, "paint", 0.008, corner=0.01)
+        p.slab([(-0.1, 0.33), (0.05, 0.178), (0.08, 0.16), (-0.02, 0.15), (-0.1, 0.22)], 0.02, 0.168, "ceramic", 0.008, corner=0.01)
         grille(p, -0.69, -0.57, 0.045, 0.128, 0.3625, 7)
         for x, z in ((-0.5, 0.02), (-0.5, 0.156), (-0.32, 0.156), (-0.32, 0.02)):
             p.bolt((x, 0.3622, z), PORT, 0.0046)
         prong(p)
         outrigger(p)
         p.box((-0.04, 0.44, 0.1), (0.2, 0.22, 0.06), "slate", 0.014)
-        p.box((-0.07, 0.4, 0.145), (0.07, 0.08, 0.04), "mech", 0.007)
+        p.box((-0.07, 0.4, 0.145), (0.07, 0.08, 0.04), "ceramic", 0.007)
         p.box((0.0, 0.44, 0.14), (0.05, 0.1, 0.03), "steel", 0.006)
         p.tube([(-0.1, 0.36, 0.15), (-0.03, 0.36, 0.165), (0.02, 0.4, 0.155), (0.03, 0.5, 0.14)], 0.009, "copper", bend=0.03)
         # Stern plate: rig sockets, a stern lamp and an umbilical.
@@ -299,7 +298,7 @@ def survey(p: Part) -> None:
         p.loft([ring(x0 + (x1 - x0) * k / steps) for k in range(steps + 1)], pick, bevel=0.0032, angle=50, smooth=60)
 
     shell(-0.305, -0.0895, 4, "ceramic", "ceramic")
-    shell(-0.0865, 0.1505, 4, "ceramic", "ceramic")
+    shell(-0.0865, 0.1505, 4, "paint", "paint")
     shell(0.1535, 0.318, 5, "ceramic", "ceramic")
     p.lathe((0.312, 0.115, -0.006), FORE, [(0, 0.024), (0.014, 0.02), (0.018, 0.0155)], ["slate", "steel", "steel"], fillet=0.002)
     p.lamp((0.33, 0.115, -0.006), FORE, 0.0108, housing="mech")
@@ -334,7 +333,7 @@ def bastion(p: Part) -> None:
     for y, z, m in ((0.12, 0.03, "slate"), (0.165, 0.035, "steel"), (0.14, -0.035, "ceramic")):
         p.box((-0.295, y, z), (0.03, 0.036, 0.05), m, 0.005)
     for k, x in enumerate((-0.2, -0.02, 0.16)):
-        top, material = 0.136 + (k % 2) * 0.012, "ceramic"
+        top, material = 0.136 + (k % 2) * 0.012, "ceramic" if k % 2 == 0 else "paint"
         p.box((x, 0.095, 0.096), (0.172, 0.214, 0.024), "mech", 0.005)
         p.box((x, 0.095, top - 0.018), (0.158, 0.2, 0.05), material, 0.013, segments=3, taper=(0.95, 0.95))
         for dx in (-0.054, 0.054):
@@ -342,14 +341,14 @@ def bastion(p: Part) -> None:
                 p.bolt((x + dx, 0.095 + dy, top + 0.007), UP, 0.006, "mech")
     leaves: list[tuple[list[P2], str]] = [
         ([(-0.325, -0.01), (-0.285, 0.125), (-0.135, 0.132), (-0.135, -0.12), (-0.27, -0.12)], "ceramic"),
-        ([(-0.122, 0.133), (0.058, 0.142), (0.058, -0.12), (-0.122, -0.12)], "ceramic"),
+        ([(-0.122, 0.133), (0.058, 0.142), (0.058, -0.12), (-0.122, -0.12)], "paint"),
         ([(0.071, 0.143), (0.2, 0.148), (0.295, 0.05), (0.255, -0.112), (0.071, -0.118)], "ceramic"),
     ]
     for x in (-0.22, -0.03, 0.15):
         for z in (0.06, -0.075):
             p.box((x, 0.22, z), (0.034, 0.04, 0.026), "mech", 0.005)
-    for k, (outline, material) in enumerate(leaves):
-        holes = [slot((-0.075, 0.05), (0.011, 0.05), 0.0125)] if k == 1 else []
+    for outline, material in leaves:
+        holes = [slot((-0.075, 0.05), (0.011, 0.05), 0.0125)] if material == "paint" else []
         p.slab(outline, 0.236, 0.272, material, 0.0095, plane="xz", corner=0.016, segments=3, holes=holes, inner="mech")
         for x, z in drawn(outline, 0.24):
             p.bolt((x, 0.272, z), PORT, 0.0055, "mech")
@@ -358,7 +357,7 @@ def bastion(p: Part) -> None:
     p.box((0.265, 0.1, -0.008), (0.03, 0.2, 0.19), "steel", 0.008)
     for k, y in enumerate((0.035, 0.1, 0.165)):
         with p.at(at=(0.278, y, 0.0), turn=(0, 90, 0)):
-            p.box((0, 0, 0.042), (0.15, 0.058, 0.09), "ceramic", 0.011, taper=(0.62, 0.9), segments=3)
+            p.box((0, 0, 0.042), (0.15, 0.058, 0.09), "paint" if k == 1 else "ceramic", 0.011, taper=(0.62, 0.9), segments=3)
         p.box((0.385, y, -0.02), (0.08, 0.024, 0.03), "mech", 0.006)
     p.tube([(0.43, -0.012, -0.02), (0.43, 0.212, -0.02)], 0.026, "steel", dome=0.6)
     for y in (0.022, 0.1, 0.178):

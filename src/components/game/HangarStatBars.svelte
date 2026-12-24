@@ -19,9 +19,6 @@
     if (row.current === 0) {
       return 'New';
     }
-    if (row.next / row.current >= 10) {
-      return `×${Math.round(row.next / row.current)}`;
-    }
     const sign = row.next > row.current ? '+' : '−';
     return `${sign}${Math.abs(row.percent)}%`;
   }
@@ -31,9 +28,7 @@
   {#each rows as row (row.id)}
     {@const shown = compare ? row.next : row.current}
     <div class={['stat', compare && `is-${row.verdict}`]} data-stat={row.id}>
-      <dt>
-        {row.label}{#if row.note && !compare}<small>{row.note}</small>{/if}
-      </dt>
+      <dt>{row.label}</dt>
       <dd>
         <span class="value">
           {#if compare && row.verdict !== 'same'}
@@ -56,7 +51,6 @@
         >
           <span class="fill base"></span>
           {#if compare && row.verdict !== 'same'}<span class="fill change"></span>{/if}
-          {#if row.stockFill !== null}<span class="stock" style:--stock={row.stockFill}></span>{/if}
         </span>
       </dd>
     </div>
@@ -74,26 +68,11 @@
     gap: 0.25rem;
   }
   dt {
-    color: #b9c6d8;
-    font-size: 0.88rem;
+    color: #a9b8cc;
+    font-size: 0.74rem;
     font-weight: 600;
     letter-spacing: 0.1em;
     text-transform: uppercase;
-  }
-  dt small {
-    margin-left: 0.5rem;
-    color: #a9b8cc;
-    font-family: var(--font-sans);
-    font-size: 0.86rem;
-    font-weight: 500;
-    letter-spacing: 0;
-    text-transform: none;
-  }
-  /* Two columns of systems on a phone leave no room for the notes. */
-  @media (max-width: 760px), (max-height: 520px) {
-    dt small {
-      display: none;
-    }
   }
   dd {
     display: grid;
@@ -106,21 +85,21 @@
     gap: 0.35rem;
     color: #e2e8f0;
     font-variant-numeric: tabular-nums;
-    font-size: 1.05rem;
+    font-size: 0.95rem;
     line-height: 1.1;
   }
   .value strong {
-    font-size: 1.3rem;
+    font-size: 1.12rem;
     font-weight: 700;
   }
   .unit,
   .was {
-    color: #b9c6d8;
-    font-size: 0.98rem;
+    color: #8294ac;
+    font-size: 0.8rem;
   }
   .delta {
     margin-left: auto;
-    font-size: 1.12rem;
+    font-size: 0.95rem;
     font-weight: 700;
   }
   .is-better .delta,
@@ -145,9 +124,8 @@
     }
     dt {
       overflow: hidden;
-      font-size: 0.75rem;
-      letter-spacing: 0;
-      text-transform: none;
+      font-size: 0.64rem;
+      letter-spacing: 0.02em;
       white-space: nowrap;
     }
     dd {
@@ -182,15 +160,6 @@
     position: absolute;
     inset: 0 auto 0 0;
     display: block;
-  }
-  /* Where the ship stood as built: a notch the refits are read against. */
-  .stock {
-    position: absolute;
-    inset-block: 0;
-    left: calc(var(--stock) * 100% - 1px);
-    width: 2px;
-    background: #f8fafc;
-    box-shadow: 0 0 0 1px rgb(2 6 23 / 80%);
   }
   /* The equipped share is the ship's teal; a change paints only the gained or lost span. */
   .fill.base {

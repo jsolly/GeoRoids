@@ -2,7 +2,7 @@
  * The hangar's hero models (art canon, "Menu stage"), split at their mounts:
  * the hull a pilot flies with the loadout they chose, each module a part of
  * its own that can fly out along its mount axis, be lifted, and be swapped.
- * The hardware itself comes from `hero/`; this module places it, measures it
+ * The hardware itself is drawn in `hero/`; this module places it, measures it
  * and keeps every finished part, so swapping back to a module is free.
  *
  * Model space: x forward (fore), y to port, z up; a hull reaches about radius
@@ -16,21 +16,25 @@ import {
   type ShipModuleId,
 } from '../../../shared/loadout';
 import type { HaulerUtilityId, ShipKitId } from '../../../shared-types';
-import { serviceDrone } from './hero/drone';
-import { HAULER_MOUNT, HAULER_SCALE, haulerCore } from './hero/haulerHero';
+import {
+  HAULER_MOUNT,
+  HAULER_SCALE,
+  haulerCore,
+  haulerGear,
+  haulerSponson,
+  haulerTool,
+} from './hero/haulerHero';
 import { ITEM_BUILDERS, type ItemHeroId } from './hero/items';
+import { engine, laser, nacelle, scanner, towRig } from './hero/modules';
 import { type OcclusionGrid, occlusionGrid } from './hero/occlusion';
-import { SCOUT_MOUNT, scoutCore, scoutWing } from './hero/scoutHero';
+import { SCOUT_MOUNT, scoutCore, scoutGear, scoutWing } from './hero/scoutHero';
 import { HERO, HERO_FLOATS, Solid, unit, type Vec3 } from './hero/solid';
 
 /** The deck the landing gear stands on. */
 export const STAGE_FLOOR_Z = -0.3;
 
-/**
- * `core` is the fixed hull, `gear` its legs and `tool` the Hauler's bay hardware; `traffic` is
- * what goes about the bay behind the ship on its own rounds. The rest are loadout mounts.
- */
-type StageSlot = LoadoutSlot | 'core' | 'gear' | 'tool' | 'traffic';
+/** `core` is the fixed hull, `gear` its legs and `tool` the Hauler's bay hardware; the rest are loadout mounts. */
+type StageSlot = LoadoutSlot | 'core' | 'gear' | 'tool';
 /** 1 port, -1 starboard, 0 on the centreline. */
 type StageSide = -1 | 0 | 1;
 
@@ -57,7 +61,7 @@ export interface StagePart {
   readonly seam: Vec3;
   /** Farthest vertex from the anchor. */
   readonly radius: number;
-  /** The seated part's outermost points: what the camera and the key's shadow must hold. */
+  /** The seated part's bounding box. */
   readonly corners: readonly Vec3[];
   readonly glows: readonly PartGlow[];
 }
@@ -126,32 +130,12 @@ function measure(vertices: Float32Array) {
     }
     glows.push({ at, radius: spread });
   }
-  return { anchor, radius, corners: extremes(vertices), glows };
-}
-
-/** The farthest point each way, faces, edges and corners of a cube alike. */
-function extremes(vertices: Float32Array): Vec3[] {
-  const points: Vec3[] = [];
-  for (let k = 0; k < 27; k++) {
-    const way: Vec3 = [(k % 3) - 1, (Math.floor(k / 3) % 3) - 1, Math.floor(k / 9) - 1];
-    if (k === 13) {
-      continue;
-    }
-    let best = -Infinity;
-    let at = 0;
-    for (let i = 0; i < vertices.length; i += HERO_FLOATS) {
-      const reach =
-        (vertices[i] as number) * way[0] +
-        (vertices[i + 1] as number) * way[1] +
-        (vertices[i + 2] as number) * way[2];
-      if (reach > best) {
-        best = reach;
-        at = i;
-      }
-    }
-    points.push([vertices[at] as number, vertices[at + 1] as number, vertices[at + 2] as number]);
-  }
-  return points;
+  const corners = [min, max].flatMap((x) =>
+    [min, max].flatMap((y) =>
+      [min, max].map((z): Vec3 => [x[0] as number, y[1] as number, z[2] as number])
+    )
+  );
+  return { anchor, radius, corners, glows };
 }
 
 const finished = new Map<string, StagePart>();
@@ -189,25 +173,13 @@ function part(
   return made;
 }
 
-/** The loadout mount a part fills, or null for what a refit never moves. */
-export function mountOf(piece: StagePart | undefined): LoadoutSlot | null {
-  const slot = piece?.slot;
-  return slot === undefined ||
-    slot === 'core' ||
-    slot === 'gear' ||
-    slot === 'tool' ||
-    slot === 'traffic'
-    ? null
-    : slot;
-}
-
 const FIXED: Mount = { at: [0, 0, 0], axis: [0, 0, 1], travel: 0 };
 const PAIR = [1, -1] as const;
 
 function scoutParts(loadout: ShipLoadout): StagePart[] {
   const parts = [
     part('scout', 'core', 0, null, FIXED, 3, scoutCore),
-    part('scout:gear', 'gear', 0, null, FIXED, 3, (s) => s.cast('scout-gear')),
+    part('scout:gear', 'gear', 0, null, FIXED, 3, (s) => scoutGear(s, STAGE_FLOOR_Z)),
   ];
   const { wing, mainEngine, nacelle: pod, laser: gun, scanner: nose } = SCOUT_MOUNT;
   for (const side of PAIR) {
@@ -229,9 +201,9 @@ function scoutParts(loadout: ShipLoadout): StagePart[] {
       'engine',
       0,
       loadout.engine,
-      { at: mainEngine, axis: [-1, 0, -0.06], travel: 0.42 },
+      { at: mainEngine, axis: [-1, 0, 0.12], travel: 0.4 },
       17,
-      (s) => s.within({ at: mainEngine }, () => s.cast(loadout.engine))
+      (s) => s.within({ at: mainEngine }, () => engine(s, loadout.engine))
     )
   );
   for (const side of PAIR) {
@@ -241,9 +213,9 @@ function scoutParts(loadout: ShipLoadout): StagePart[] {
         'engine',
         side,
         loadout.engine,
-        { at: [pod[0], pod[1] - 0.077, pod[2]], axis: [0.02, 0.62, 0.9], travel: 0.5 },
+        { at: [pod[0], pod[1] - 0.077, pod[2]], axis: [-0.5, 0.34, 0.85], travel: 0.46 },
         19,
-        (s) => s.within({ at: pod }, () => s.cast(loadout.engine.replace('engine-', 'nacelle-')))
+        (s) => s.within({ at: pod }, () => nacelle(s, loadout.engine))
       )
     );
   }
@@ -254,9 +226,9 @@ function scoutParts(loadout: ShipLoadout): StagePart[] {
         'laser',
         side,
         loadout.laser,
-        { at: gun, axis: [0.62, 0.62, 0.62], travel: 0.4 },
+        { at: gun, axis: [0.5, 0.75, 0.75], travel: 0.4 },
         23,
-        (s) => s.within({ at: gun }, () => s.cast(loadout.laser))
+        (s) => s.within({ at: gun }, () => laser(s, loadout.laser))
       )
     );
   }
@@ -268,7 +240,7 @@ function scoutParts(loadout: ShipLoadout): StagePart[] {
       loadout.scanner,
       { at: nose, axis: [1, 0, 0.22], travel: 0.34 },
       29,
-      (s) => s.within({ at: nose, scale: 0.9 }, () => s.cast(loadout.scanner))
+      (s) => s.within({ at: nose, scale: 0.9 }, () => scanner(s, loadout.scanner))
     )
   );
   return parts;
@@ -281,13 +253,13 @@ function haulerParts(loadout: ShipLoadout, utility: HaulerUtilityId | null): Sta
   const parts = [
     part('hauler', 'core', 0, null, FIXED, 5, (s) => s.within({ scale }, () => haulerCore(s))),
     part('hauler:gear', 'gear', 0, null, FIXED, 5, (s) =>
-      s.within({ scale }, () => s.cast('hauler-gear'))
+      s.within({ scale }, () => haulerGear(s, STAGE_FLOOR_Z / scale))
     ),
   ];
   if (utility) {
     parts.push(
       part(`hauler:${utility}`, 'tool', 0, null, FIXED, 31, (s) =>
-        s.within({ scale }, () => s.cast(`tool-${utility}`))
+        s.within({ scale }, () => haulerTool(s, utility))
       )
     );
   }
@@ -300,7 +272,7 @@ function haulerParts(loadout: ShipLoadout, utility: HaulerUtilityId | null): Sta
         loadout.hull,
         { at: seat(sponson), axis: [0, 1, 0.22], travel: 0.34 },
         11,
-        (s) => s.within({ at: seat(sponson), scale }, () => s.cast(`hauler-${loadout.hull}`))
+        (s) => s.within({ at: seat(sponson), scale }, () => haulerSponson(s, loadout.hull))
       )
     );
   }
@@ -313,7 +285,7 @@ function haulerParts(loadout: ShipLoadout, utility: HaulerUtilityId | null): Sta
         loadout.engine,
         { at: seat(stern), axis: [-1, 0.12, 0.1], travel: 0.34 },
         17,
-        (s) => s.within({ at: seat(stern), scale: scale * 1.16 }, () => s.cast(loadout.engine))
+        (s) => s.within({ at: seat(stern), scale: scale * 1.16 }, () => engine(s, loadout.engine))
       )
     );
   }
@@ -326,7 +298,7 @@ function haulerParts(loadout: ShipLoadout, utility: HaulerUtilityId | null): Sta
         loadout.laser,
         { at: seat(gun), axis: [0.25, 0, 1], travel: 0.34 },
         23,
-        (s) => s.within({ at: seat(gun), scale: scale * 1.45 }, () => s.cast(loadout.laser))
+        (s) => s.within({ at: seat(gun), scale: scale * 1.45 }, () => laser(s, loadout.laser))
       )
     );
   }
@@ -338,7 +310,7 @@ function haulerParts(loadout: ShipLoadout, utility: HaulerUtilityId | null): Sta
       loadout.towRig,
       { at: seat(rig), axis: [-1, 0, 0.45], travel: 0.36 },
       37,
-      (s) => s.within({ at: seat(rig), scale: scale * 1.15 }, () => s.cast(loadout.towRig))
+      (s) => s.within({ at: seat(rig), scale: scale * 1.15 }, () => towRig(s, loadout.towRig))
     )
   );
   return parts;
@@ -384,16 +356,6 @@ function display(
   return { parts: [made], whole: made.alone };
 }
 
-/** The bay's drone, built round its own origin: the stage flies it. */
-export function buildDrone(): StagePart {
-  return part('drone', 'traffic', 0, null, FIXED, 53, serviceDrone);
-}
-
-/** The bay's tug with its driver, its wheels on z = 0: the stage drives it. */
-export function buildTug(): StagePart {
-  return part('tug', 'traffic', 0, null, FIXED, 59, (s) => s.cast('bay-tug'));
-}
-
 /** One module alone, turned to its telling side: the compare cards' renders. */
 export function buildModuleModel(
   kitId: ShipKitId,
@@ -401,11 +363,11 @@ export function buildModuleModel(
   slot: LoadoutSlot
 ): HangarModel {
   const build: Readonly<Record<LoadoutSlot, (s: Solid) => void>> = {
-    hull: (s) => (kitId === 'scout' ? scoutWing(s, id) : s.cast(`hauler-${id}`)),
-    engine: (s) => s.cast(id),
-    laser: (s) => s.cast(id),
-    towRig: (s) => s.cast(id),
-    scanner: (s) => s.cast(id),
+    hull: (s) => (kitId === 'scout' ? scoutWing(s, id) : haulerSponson(s, id)),
+    engine: (s) => engine(s, id),
+    laser: (s) => laser(s, id),
+    towRig: (s) => towRig(s, id),
+    scanner: (s) => scanner(s, id),
   };
   const turn = {
     hull: kitId === 'scout' ? 155 : 170,
@@ -428,7 +390,8 @@ function isHeroItem(model: HangarItemModel): model is ItemHeroId {
 export function buildItemModel(model: HangarItemModel): HangarModel {
   if (isHeroItem(model)) {
     const satellite = model.startsWith('eo-');
-    return display(model, 0.8, satellite ? 0.3 : 0, satellite ? 4 : 0, ITEM_BUILDERS[model]);
+    return display(model, 0.8, satellite ? 0.34 : 0, satellite ? 150 : 0, ITEM_BUILDERS[model]);
   }
-  return display(model, 0.8, 0.02, 0, (s) => s.cast(model));
+  const utility = model.slice('tool-'.length) as HaulerUtilityId;
+  return display(model, 0.8, 0.02, 0, (s) => haulerTool(s, utility));
 }

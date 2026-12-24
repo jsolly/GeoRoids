@@ -9,7 +9,6 @@ import { logger } from '../setup/serverLogger';
 // Vercel as the client host and never passes a client root.
 
 const CONTENT_TYPES: Readonly<Record<string, string>> = {
-  '.bin': 'application/octet-stream',
   '.css': 'text/css; charset=utf-8',
   '.gif': 'image/gif',
   '.html': 'text/html; charset=utf-8',

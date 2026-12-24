@@ -171,7 +171,7 @@ export async function closeMap(page: Page, frames: Frames, touch: boolean): Prom
 }
 
 /** Frames the hangar needs to show or hide: its dialog mounts and unmounts on its next frames. */
-export const HANGAR_FRAMES = 10;
+const HANGAR_FRAMES = 10;
 
 /** Opens the hangar from the title and its refit at `slot`, so that slot's module cards stand. */
 export async function openRefit(page: Page, frames: Frames, slot: LoadoutSlot): Promise<void> {
@@ -181,30 +181,9 @@ export async function openRefit(page: Page, frames: Frames, slot: LoadoutSlot): 
   await frames.act(() => hangar.locator(`[data-hangar-slot="${slot}"]`).click());
 }
 
-/** Closes the refit: the modules fly home and the ship's own systems stand again. */
-export async function seatModules(page: Page, frames: Frames): Promise<void> {
-  await frames.act(() => page.locator('[data-hangar-action="assemble"]').click());
-}
-
-/** What the hangar names over its stage: the module in hand, and whether it is fitted. */
-export function stageName(page: Page): Locator {
-  return page.locator('#hangar-dialog [data-hangar-plate]');
-}
-
-/** The card of one module in the open refit: holding it up to compare is a hover or a tap on it. */
+/** The card of one module in the open refit: fitting it is a click, and it is pressed once fitted. */
 export function moduleCard(page: Page, module: ShipModuleId): Locator {
-  return page.locator(`#hangar-dialog [data-hangar-card="${module}"]`);
-}
-
-/** The key across a module's card that fits it; it is pressed once that module is fitted. */
-export function fitKey(page: Page, module: ShipModuleId): Locator {
   return page.locator(`#hangar-dialog [data-hangar-module="${module}"]`);
-}
-
-/** One figure on a module's card: what the ship would do with it fitted. */
-export async function cardStat(card: Locator, stat: 'thrust' | 'turn'): Promise<number> {
-  const value = card.locator(`[data-stat="${stat}"] strong`);
-  return Number((await value.textContent())?.replaceAll(',', ''));
 }
 
 /** What the hangar's Systems panel says the ship does now, as a number. */

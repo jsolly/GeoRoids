@@ -128,7 +128,7 @@ async function verifyRetainedAssets(snapshot, fetchAsset = fetch) {
   for (const [path, digest] of emitted) {
     assert.match(
       path,
-      /^\/_vercel\/immutable\/(?:[a-f0-9]{24}|legacy)\/[a-zA-Z0-9_.-]+\.(?:js|css|bin)$/u
+      /^\/_vercel\/immutable\/(?:[a-f0-9]{24}|legacy)\/[a-zA-Z0-9_.-]+\.(?:js|css)$/u
     );
     assert(typeof digest === 'string');
     assert.match(digest, /^[a-f0-9]{64}$/u);

@@ -120,7 +120,7 @@ const FINISH: Readonly<Record<HeroMaterial, Finish>> = {
     metal: 0,
     rough: 0.46,
     coat: 0.5,
-    chip: 0.7,
+    chip: 0.25,
     glow: 0,
   },
   [HERO.slate]: {
@@ -302,13 +302,15 @@ export const HERO_LIGHT = {
   /** Sheet metal is never quite flat: how far, and how often, a surface wanders. */
   warp: 0.016,
   warpScale: 9,
-  /** Foil is creased into small flats: how far each leans, how it bows, and how many to a unit. */
-  crumple: 0.6,
-  crumpleBow: 0.42,
-  crumpleScale: 17,
-  /** Finer creases break the big ones up: how far those lean, and how many to one big flat. */
-  crinkle: 0.4,
-  crinkleScale: 2.7,
+  /**
+   * Foil is a thin sheet crushed and pulled flat again: it billows between sharp creases. Each
+   * scale of them: how many to a unit, and how far the sheet leans off them.
+   */
+  creases: [
+    [9, 0.34],
+    [21, 0.42],
+    [52, 0.2],
+  ] as const,
   /** Width of one tow of carbon twill. */
   weave: 0.0065,
   /** Dirt settles where air and hands do not reach: how dark, in a corner shut in on all sides. */
@@ -465,30 +467,34 @@ export function valueNoise(x: number, y: number, z: number): number {
   return (a * (1 - uy) + b * uy) * (1 - uz) + (c * (1 - uy) + d * uy) * uz;
 }
 
-/** Which jittered cell of creased foil a point is in, and how far it sits from that cell's middle. */
-function foilFlat(q: Vec3): { cell: Rgb; off: Rgb } {
-  const cell: Rgb = [0, 0, 0];
-  const off: Rgb = [0, 0, 0];
-  let nearest = Infinity;
-  for (let corner = 0; corner < 8; corner++) {
-    const x = Math.floor(q[0] - 0.5) + (corner & 1);
-    const y = Math.floor(q[1] - 0.5) + ((corner >> 1) & 1);
-    const z = Math.floor(q[2] - 0.5) + (corner >> 2);
-    const dx = q[0] - x - 0.15 - 0.7 * hash3(x, y, z);
-    const dy = q[1] - y - 0.15 - 0.7 * hash3(x + 5, y, z);
-    const dz = q[2] - z - 0.15 - 0.7 * hash3(x, y + 5, z);
-    const reach = dx * dx + dy * dy + dz * dz;
-    if (reach < nearest) {
-      nearest = reach;
-      cell[0] = x;
-      cell[1] = y;
-      cell[2] = z;
-      off[0] = dx;
-      off[1] = dy;
-      off[2] = dz;
-    }
+const slope: Rgb = [0, 0, 0];
+
+/** How `valueNoise` climbs at a point, falling instead where it stands under its middle: a crease runs between. */
+function creased(x: number, y: number, z: number): Rgb {
+  const [ix, iy, iz] = [Math.floor(x), Math.floor(y), Math.floor(z)];
+  const [fx, fy, fz] = [x - ix, y - iy, z - iz];
+  const [ux, uy, uz] = [fx * fx * (3 - 2 * fx), fy * fy * (3 - 2 * fy), fz * fz * (3 - 2 * fz)];
+  const a = hash3(ix, iy, iz);
+  const ab = hash3(ix + 1, iy, iz) - a;
+  const c = hash3(ix, iy + 1, iz);
+  const cd = hash3(ix + 1, iy + 1, iz) - c;
+  const e = hash3(ix, iy, iz + 1);
+  const ef = hash3(ix + 1, iy, iz + 1) - e;
+  const g = hash3(ix, iy + 1, iz + 1);
+  const gh = hash3(ix + 1, iy + 1, iz + 1) - g;
+  const [near, nearFar] = [a + ab * ux, c + cd * ux];
+  const [over, overFar] = [e + ef * ux, g + gh * ux];
+  const [low, high] = [near + (nearFar - near) * uy, over + (overFar - over) * uy];
+  const side = low + (high - low) * uz < 0.5 ? -6 : 6;
+  slope[0] = side * fx * (1 - fx) * ((ab + (cd - ab) * uy) * (1 - uz) + (ef + (gh - ef) * uy) * uz);
+  slope[1] = side * fy * (1 - fy) * ((nearFar - near) * (1 - uz) + (overFar - over) * uz);
+  slope[2] = side * fz * (1 - fz) * (high - low);
+  // The sheet lies nearly flat from one crease to the next, whichever way it leans.
+  const flat = 0.25 + Math.hypot(slope[0], slope[1], slope[2]);
+  for (const axis of C) {
+    slope[axis] /= flat;
   }
-  return { cell, off };
+  return slope;
 }
 
 /** Ragged at two scales: what a flake, a scrape and a dirt line all follow. */
@@ -1154,20 +1160,18 @@ export function shadeHero(
   }
   if (s.material === HERO.foil) {
     // The creases run aslant and stretch along their run, so no face of a box shows a tiling.
-    const q: Rgb = [
-      (p[0] * 0.62 + p[1] * 0.41 - p[2] * 0.3) * L.crumpleScale,
-      (p[1] * 1.12 - p[0] * 0.55 + p[2] * 0.37) * L.crumpleScale,
-      (p[2] * 1.05 + p[0] * 0.33 - p[1] * 0.48) * L.crumpleScale,
-    ];
-    const flat = foilFlat(q);
-    const fine = foilFlat([q[0] * L.crinkleScale, q[1] * L.crinkleScale, q[2] * L.crinkleScale]);
-    for (const axis of C) {
-      const turned = hash3(flat.cell[0] + axis * 31, flat.cell[1] + 7, flat.cell[2] + axis * 17);
-      const creased = hash3(fine.cell[0] + axis * 31, fine.cell[1] + 7, fine.cell[2] + axis * 17);
-      lean(
-        axis,
-        (turned - 0.5) * L.crumple + flat.off[axis] * L.crumpleBow + (creased - 0.5) * L.crinkle
-      );
+    const x = p[0] * 0.62 + p[1] * 0.41 - p[2] * 0.3;
+    const y = p[1] * 1.12 - p[0] * 0.55 + p[2] * 0.37;
+    const z = p[2] * 1.05 + p[0] * 0.33 - p[1] * 0.48;
+    const sheet: Rgb = [0, 0, 0];
+    for (const [per, depth] of L.creases) {
+      const climb = creased(x * per + depth * 50, y * per, z * per);
+      for (const c of C) {
+        sheet[c] += climb[c] * depth;
+      }
+    }
+    for (const c of C) {
+      lean(c, sheet[c]);
     }
   }
   // Hard edges are rounded: the normal swings out over them, unless the model's own bevel does it.
@@ -1407,29 +1411,20 @@ float valueNoise(vec3 p) {
     mix(mix(hash3(i + ivec3(0, 0, 1)), hash3(i + ivec3(1, 0, 1)), u.x),
         mix(hash3(i + ivec3(0, 1, 1)), hash3(i + ivec3(1, 1, 1)), u.x), u.y), u.z);
 }
-ivec3 foilFlat(vec3 q, out vec3 off) {
-  ivec3 first = ivec3(floor(q - 0.5));
-  ivec3 cell = first;
-  float nearest = 1e9;
-  off = vec3(0.0);
-  for (int corner = 0; corner < 8; corner++) {
-    ivec3 at = first + ivec3(corner & 1, (corner >> 1) & 1, corner >> 2);
-    vec3 d = q - vec3(at) - 0.15
-      - 0.7 * vec3(hash3(at), hash3(at + ivec3(5, 0, 0)), hash3(at + ivec3(0, 5, 0)));
-    float reach = dot(d, d);
-    if (reach < nearest) {
-      nearest = reach;
-      cell = at;
-      off = d;
-    }
-  }
-  return cell;
-}
-vec3 foilTurn(ivec3 cell) {
-  return vec3(
-    hash3(cell + ivec3(0, 7, 0)),
-    hash3(cell + ivec3(31, 7, 17)),
-    hash3(cell + ivec3(62, 7, 34))) - 0.5;
+vec3 creased(vec3 p) {
+  ivec3 i = ivec3(floor(p));
+  vec3 f = p - floor(p);
+  vec3 u = f * f * (3.0 - 2.0 * f);
+  vec4 left = vec4(hash3(i), hash3(i + ivec3(0, 1, 0)), hash3(i + ivec3(0, 0, 1)), hash3(i + ivec3(0, 1, 1)));
+  vec4 across = vec4(hash3(i + ivec3(1, 0, 0)), hash3(i + ivec3(1, 1, 0)),
+    hash3(i + ivec3(1, 0, 1)), hash3(i + ivec3(1, 1, 1))) - left;
+  vec4 mid = left + across * u.x;
+  vec2 row = mix(mid.xz, mid.yw, u.y);
+  vec2 run = mix(across.xz, across.yw, u.y);
+  float side = mix(row.x, row.y, u.z) < 0.5 ? -6.0 : 6.0;
+  vec3 climb = side * f * (1.0 - f)
+    * vec3(mix(run.x, run.y, u.z), mix(mid.y - mid.x, mid.w - mid.z, u.z), row.y - row.x);
+  return climb / (0.25 + length(climb));
 }
 vec3 bay(vec3 r, float rough) {
   float h = r.z * (4.2 - 2.6 * rough);
@@ -1753,12 +1748,12 @@ vec3 shadeHero(int material, float toneIn, float edge, vec3 p, vec3 n, vec3 inwa
     vec3 q = vec3(
       dot(p, vec3(0.62, 0.41, -0.3)),
       dot(p, vec3(-0.55, 1.12, 0.37)),
-      dot(p, vec3(0.33, -0.48, 1.05))) * ${g(L.crumpleScale)};
-    vec3 off;
-    vec3 fineOff;
-    vec3 turned = foilTurn(foilFlat(q, off));
-    vec3 creased = foilTurn(foilFlat(q * ${g(L.crinkleScale)}, fineOff));
-    vec3 crease = turned * ${g(L.crumple)} + off * ${g(L.crumpleBow)} + creased * ${g(L.crinkle)};
+      dot(p, vec3(0.33, -0.48, 1.05)));
+    vec3 crease = ${L.creases
+      .map(
+        ([per, depth]) => `creased(q * ${g(per)} + vec3(${g(depth * 50)}, 0.0, 0.0)) * ${g(depth)}`
+      )
+      .join('\n      + ')};
     relief += crease - n * dot(crease, n);
   }
   float roundOver = ${g(L.bevel)} + pixel * 0.7;

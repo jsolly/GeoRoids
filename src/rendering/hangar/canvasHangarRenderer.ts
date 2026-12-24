@@ -182,6 +182,8 @@ export class CanvasHangarRenderer {
         }
       }
       blit(this.bayPlate.finish());
+      ctx.fillStyle = `rgba(0, 0, 0, ${1 - frame.bay})`;
+      ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
       const model = Float32Array.of(cy, sy, 0, 0, -sy, cy, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1);
       const names = this.set.names.filter((_, axis) => (frame.names[axis] as number) > 0.5);
       for (const shape of [this.set.pedestal, ...names]) {

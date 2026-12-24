@@ -106,7 +106,7 @@ export function scoutCore(s: Solid): void {
 export function scoutWing(s: Solid, id: ShipModuleId): void {
   s.cast(`scout-${id}`);
   if (id === 'frame-standard') {
-    stencilText(s, '07', [-0.168, 0.315, 0.0752], [-0.61, 0.79, 0], [0, 0.022, 1], 0.044, stencil);
+    stencilText(s, '07', [-0.235, 0.395, 0.0734], [-0.61, 0.79, 0], [0, 0.022, 1], 0.044, stencil);
     stencilText(
       s,
       'NO STEP',

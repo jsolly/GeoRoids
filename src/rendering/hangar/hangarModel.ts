@@ -414,7 +414,11 @@ export function buildDrone(): StagePart {
 
 /** The bay's tug with its driver, its wheels on z = 0: the stage drives it. */
 export function buildTug(): StagePart {
-  return part('tug', 'traffic', 0, null, FIXED, 59, (s) => s.cast('bay-tug'));
+  return part('tug', 'traffic', 0, null, FIXED, 59, (s) => {
+    s.cast('bay-tug');
+    // The dark under it: it drives facing the viewer's left, away from the key.
+    s.shade([-0.012, 0.02, 0.004], [0.215, 0.12], HERO.rubber);
+  });
 }
 
 /** One module alone, turned to its telling side: the compare cards' renders. */

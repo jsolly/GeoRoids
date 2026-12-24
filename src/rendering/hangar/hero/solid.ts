@@ -138,7 +138,7 @@ function frameOf(dir: Vec3, up: Vec3 = [0, 0, 1]): [Vec3, Vec3] {
   return [unit(cross(dir, side)), side];
 }
 
-/** A deterministic 0..1 value for greebles and spacing. */
+/** A deterministic 0..1 value for spacing and tone. */
 export function pick(seed: number, index: number): number {
   return facetHash(seed, index) / 4294967296;
 }
@@ -852,6 +852,48 @@ export class Solid {
     );
   }
 
+  /** The dark something standing at `at` lays on a level floor: black under it, nothing at its rim. */
+  shade(at: Vec3, reach: Vec2, material: HeroMaterial): void {
+    const lay = (x: number, y: number, open: number): number =>
+      this.corners.push(
+        at[0] + x,
+        at[1] + y,
+        at[2],
+        0,
+        0,
+        1,
+        material + 0.5,
+        NO_EDGE,
+        open,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ) /
+        HERO_FLOATS -
+      1;
+    const middle = lay(0, 0, 0);
+    const sides = 20;
+    const ring = (share: number, open: number) =>
+      Array.from({ length: sides }, (_, k) => {
+        const angle = (k / sides) * Math.PI * 2;
+        return lay(Math.cos(angle) * reach[0] * share, Math.sin(angle) * reach[1] * share, open);
+      });
+    const [inner, outer] = [ring(0.5, 0.12), ring(1, 1)];
+    for (let k = 0; k < sides; k++) {
+      const next = (k + 1) % sides;
+      const [a, b, c, d] = [inner[k], inner[next], outer[next], outer[k]] as [
+        number,
+        number,
+        number,
+        number,
+      ];
+      this.index.push(middle, a, b, d, c, b, d, b, a);
+    }
+  }
+
   /** Amber and black hazard chevrons along a band. */
   hazard(centre: Vec3, along: Vec3, normal: Vec3, size: Vec2, count: number): void {
     const u = unit(along);
@@ -954,65 +996,6 @@ export class Solid {
       );
     }
     this.bar(top, u, v, n, [size[0] * 0.34, size[1] * 0.16, 0.005], HERO.amber);
-  }
-
-  /** Small machinery on a surface patch: boxes, canisters and conduit, seeded. */
-  greeble(
-    centre: Vec3,
-    along: Vec3,
-    normal: Vec3,
-    size: Vec2,
-    count: number,
-    seed: number,
-    height = 0.022
-  ): void {
-    const n = unit(normal);
-    const u = unit(sub(along, scaleOf(n, dot(along, n))));
-    const v = cross(n, u);
-    const columns = Math.max(1, Math.round(Math.sqrt((count * size[0]) / size[1])));
-    const rows = Math.max(1, Math.ceil(count / columns));
-    const [cw, ch] = [size[0] / columns, size[1] / rows];
-    for (let i = 0; i < columns; i++) {
-      for (let j = 0; j < rows; j++) {
-        const k = i * rows + j;
-        const roll = pick(seed, k * 5);
-        const at = add(
-          add(centre, u, -size[0] / 2 + (i + 0.5) * cw),
-          v,
-          -size[1] / 2 + (j + 0.5) * ch
-        );
-        const w = cw * (0.55 + 0.4 * pick(seed, k * 5 + 1));
-        const d = ch * (0.5 + 0.42 * pick(seed, k * 5 + 2));
-        const h = height * (0.35 + 0.65 * pick(seed, k * 5 + 3));
-        const material = ([HERO.mech, HERO.steel, HERO.mech, HERO.slate, HERO.copper] as const)[
-          Math.floor(pick(seed, k * 5 + 4) * 5)
-        ] as HeroMaterial;
-        if (roll < 0.56) {
-          this.bar(at, u, v, n, [w, d, h], material);
-          if (roll < 0.22) {
-            this.bar(add(at, n, h), u, v, n, [w * 0.5, d * 0.4, h * 0.4], HERO.steel);
-          }
-        } else if (roll < 0.8) {
-          const r = Math.min(d * 0.45, h * 0.8);
-          this.rod(add(add(at, u, -w / 2), n, r), add(add(at, u, w / 2), n, r), r, material, 8);
-        } else {
-          this.turned(
-            at,
-            n,
-            [
-              [0, d * 0.45],
-              [h * 0.8, d * 0.45],
-              [h, d * 0.3],
-            ],
-            material,
-            {
-              sides: 8,
-              caps: [null, HERO.steel],
-            }
-          );
-        }
-      }
-    }
   }
 }
 

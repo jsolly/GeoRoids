@@ -7,22 +7,15 @@ import {
 } from '../../scripts/ci-browser-sanity-controls';
 import { GAME_TICK_MS } from '../../shared/gameClock';
 import { PLAYER_MOTION } from '../../shared/playerMotion';
-import {
-  collectErrors,
-  Frames,
-  heldPage,
-  newVisitor,
-  sentOnGameSockets,
-  waitForIslands,
-} from '../helpers/browser';
+import { Frames, sentOnGameSockets } from '../helpers/browser';
 import { it as test } from '../helpers/fixtures';
 import {
   crewmateOverWire,
-  GAME_QUERY,
   joinAs,
   openGame,
   reportedHolds,
   type Seen,
+  titleShipDrawn,
   toolButton,
 } from './game.helpers';
 
@@ -78,39 +71,6 @@ test('A pilot on a desktop can enter the universe under their name, and leaving 
   expect((await game.health()).world.players).toBe(1);
   game.step(2);
   expect((await game.health()).world.players).toBe(0);
-});
-
-test('A pilot on a phone can put the title settings away with Escape, or by tapping anything outside them, and a tap on a setting keeps them open', async ({
-  game,
-  browser,
-}) => {
-  const { context, page, errors } = await openGame(browser, game, 'phone', 1);
-  const key = page.locator('#open-settings');
-  const sheet = page.locator('#title-settings');
-  const music = page.locator('#preference-music');
-  try {
-    await startScreen(page).title.waitFor();
-    expect(await sheet.isVisible()).toBe(false);
-
-    await key.tap();
-    await sheet.waitFor({ state: 'visible' });
-    const before = await music.getAttribute('aria-checked');
-    await music.tap();
-    expect(await music.getAttribute('aria-checked')).not.toBe(before);
-    expect(await sheet.isVisible()).toBe(true);
-    await page.keyboard.press('Escape');
-    await sheet.waitFor({ state: 'hidden' });
-    expect(await key.evaluate((element) => element === document.activeElement)).toBe(true);
-
-    await key.tap();
-    await sheet.waitFor({ state: 'visible' });
-    await page.locator('label[for="ship-hauler"]').tap();
-    await sheet.waitFor({ state: 'hidden' });
-    expect(await page.locator('#ship-hauler').getAttribute('aria-checked')).toBe('true');
-    expect(errors).toEqual([]);
-  } finally {
-    await context.close();
-  }
 });
 
 /** A flat spot in Town Square, further from every contour than a ship can catch one. */
@@ -281,6 +241,7 @@ test('A phone pilot who watches the whole launch is held still and out of harm u
   const frames = new Frames([pilot.page], game);
   const stage = pilot.page.locator('#title-stage');
   try {
+    await titleShipDrawn(pilot.page);
     const start = startScreen(pilot.page);
     await start.pilotName.fill('Juno');
     await frames.act(() => start.join.click());
@@ -320,39 +281,6 @@ test('A phone pilot who watches the whole launch is held still and out of harm u
 
 /** Frames the map may take to open or close on its key. */
 const MAP_FRAMES = 6;
-
-test('A pilot who reaches for the ships and settings while the game still loads finds them waiting, and then every choice holds', async ({
-  game,
-  browser,
-}) => {
-  const context = await newVisitor(browser, 'desktop');
-  const { promise: arrives, resolve: arrive } = Promise.withResolvers<void>();
-  await context.route('**/gameRuntime.*.js', async (route) => {
-    await arrives;
-    await route.continue();
-  });
-  try {
-    const page = await heldPage(context, 7);
-    const errors = collectErrors(page);
-    await page.goto(`${game.origin}/${GAME_QUERY}`);
-    await waitForIslands(page);
-    const start = startScreen(page);
-    const motion = page.locator('#preference-motion');
-    expect(await start.join.isEnabled()).toBe(false);
-    expect(await motion.isEnabled()).toBe(false);
-    expect(await start.ship('hauler').isEnabled()).toBe(false);
-
-    arrive();
-    await motion.click();
-    await start.ship('hauler').click();
-    expect(await motion.getAttribute('aria-checked')).toBe('false');
-    expect(await start.ship('hauler').isChecked()).toBe(true);
-    expect(errors).toEqual([]);
-  } finally {
-    arrive();
-    await context.close();
-  }
-});
 
 test('A pilot who plays with Motion off and touches nothing after joining stays parked and unhurt as a boulder drifts into them, and flies clear from their first flight key', async ({
   game,

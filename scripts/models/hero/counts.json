@@ -1,9 +1,9 @@
 {
-  "scout-core": [64423, 89000],
+  "scout-core": [63554, 87522],
   "scout-gear": [7404, 11068],
-  "scout-frame-standard": [14916, 20738],
+  "scout-frame-standard": [14946, 20868],
   "scout-frame-bastion": [29297, 42194],
-  "scout-frame-gossamer": [16098, 25486],
+  "scout-frame-gossamer": [16024, 25404],
   "engine-standard": [21794, 32680],
   "engine-torch": [39831, 61342],
   "engine-vane": [23850, 35732],

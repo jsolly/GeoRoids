@@ -44,6 +44,7 @@ import { LockedRail, type RailPoint } from './lockedRail';
 import { eoMeshId, type MeshId, meshAtlas } from './meshes';
 import { MeteorScene } from './meteorScene';
 import { PARTICLE_KIND, type ParticleKind } from './particles';
+import { rollTurn } from './rockBodies';
 import { RockEffects, SMOKE, SPARK } from './rockEffects';
 import { rockForms } from './rockForms';
 import { mineralLook, rockMineralId } from './rockMinerals';
@@ -187,7 +188,7 @@ function emitNugget(
     alpha: NUGGET.halo,
     occlusion: 0,
   });
-  pushRock(frame, x, y, drop.radius, spin, {
+  pushRock(frame, x, y, drop.radius, rollTurn(seed, spin), {
     form: rockForms.shard(id, seed),
     mineral: id,
     seed,

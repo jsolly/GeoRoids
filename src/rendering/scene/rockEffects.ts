@@ -28,8 +28,9 @@ import type { Roid } from '../../entities/roid/Roid';
 import { asteroidLatchKick, canDrawAsteroid } from '../../entities/roid/roidRenderer';
 import { FLOOR_LIGHT } from './floorLook';
 import { PARTICLE_KIND, type ParticleKind } from './particles';
-import { rockFaultAngle } from './rockCracks';
-import { rockBiteAngle, rockForms, rockWearStage } from './rockForms';
+import { hashId, rockBite, rockTurn, turned, type Vec3 } from './rockBodies';
+import { rockFault } from './rockCracks';
+import { rockForms, rockWearStage } from './rockForms';
 import { mineralLook, rockMineralId, rockSurface } from './rockMinerals';
 import { type RockPose, RockPulses } from './rockPulses';
 import { emitMineralRock, mineralRockForm } from './rockScene';
@@ -90,8 +91,7 @@ interface BreakingRock {
   material: AsteroidMaterial | undefined;
   mirror: readonly number[] | undefined;
   damage: number;
-  struckX: number;
-  struckY: number;
+  struck: Vec3 | undefined;
   /** Frame time (ms) of the first frame that drew the break; null until then. */
   heldFrom: number | null;
   record: RecentBreak;
@@ -137,14 +137,6 @@ function damageOf(roid: Pick<Roid, 'health' | 'maxHealth'>): number {
   return roid.maxHealth > 0 ? Math.min(1, Math.max(0, 1 - roid.health / roid.maxHealth)) : 0;
 }
 
-function hashId(id: string): number {
-  let hash = 2166136261;
-  for (let i = 0; i < id.length; i++) {
-    hash = Math.imul(hash ^ id.charCodeAt(i), 16777619);
-  }
-  return (hash >>> 0) % 65521;
-}
-
 /** A mineral's identity lifted `share` toward white. */
 function lifted(identity: Readonly<Rgb>, share: number): Rgb {
   return [
@@ -180,11 +172,12 @@ export class RockEffects {
   private readonly pose: RockPose = {
     flash: 0,
     scorch: 0,
-    turn: 0,
+    tip: 0,
     squash: 0,
     punch: 0,
-    hitX: 1,
-    hitY: 0,
+    hit: [1, 0, 0],
+    pushX: 0,
+    pushY: 0,
     knockX: 0,
     knockY: 0,
   };
@@ -193,8 +186,8 @@ export class RockEffects {
   private readonly recentBreaks: RecentBreak[] = [];
   /** Rocks created in the last moments, and when each arrived. */
   private readonly born = new Map<string, number>();
-  /** Where each rock was first struck (rock-local unit direction): its fissures open there. */
-  private readonly struck = new Map<string, { x: number; y: number }>();
+  /** Where each rock was first struck (body direction): its fissures open there. */
+  private readonly struck = new Map<string, Vec3>();
   private readonly chips: {
     x: number;
     y: number;
@@ -290,8 +283,7 @@ export class RockEffects {
       material: roid.material,
       mirror: mirrorOf(roid),
       damage: damageOf(roid),
-      struckX: struck?.x ?? 0,
-      struckY: struck?.y ?? 0,
+      struck,
       heldFrom: null,
       record,
     });
@@ -402,14 +394,14 @@ export class RockEffects {
       seed,
       material: roid.material,
       damage: damageOf(roid),
-      struckX: struck.x,
-      struckY: struck.y,
+      struck,
       ...(mirror ? { mirror } : {}),
     });
     // The spray leaves the drawn surface, not the hit circle just outside it.
-    const reach = roid.r * rockForms.reach(form, Math.atan2(local.y, local.x));
     const dx = at.x - roid.position.x;
     const dy = at.y - roid.position.y;
+    rockForms.face(form, rockTurn(roid));
+    const reach = roid.r * rockForms.reach(form, Math.atan2(dy, dx));
     const length = Math.hypot(dx, dy) || 1;
     const nx = dx / length;
     const ny = dy / length;
@@ -537,7 +529,7 @@ export class RockEffects {
     this.burstKick.amplitude = 0;
     this.lead = Math.min(FIRST_FRAME_LEAD, Math.max(0, dtMs / 1000));
     this.landBolts(roids, bolts, nowMs);
-    rockForms.warmShard();
+    rockForms.beginFrame();
     const latchNow = performance.now();
     this.pulses.beginFrame(roids, nowMs);
     this.forget(nowMs);
@@ -575,7 +567,7 @@ export class RockEffects {
         x: roid.position.x + kick + pose.knockX * roid.r,
         y: roid.position.y + kick * 0.35 + pose.knockY * roid.r,
         size: roid.r,
-        angle: roid.angle + pose.turn,
+        angle: roid.angle,
         seed,
         material: roid.material,
         damage,
@@ -583,7 +575,7 @@ export class RockEffects {
         nowMs,
         pose,
         heat,
-        ...(struck ? { struckX: struck.x, struckY: struck.y } : {}),
+        ...(struck ? { struck } : {}),
         ...(mirror ? { mirror } : {}),
       });
       if (!mirror) {
@@ -608,7 +600,7 @@ export class RockEffects {
     roid: Roid,
     seed: number,
     damage: number,
-    struck: { x: number; y: number } | undefined
+    struck: Vec3 | undefined
   ): void {
     const stage = rockWearStage(damage);
     const before = this.stages.get(roid.id);
@@ -622,9 +614,11 @@ export class RockEffects {
     if (before === undefined) {
       return;
     }
-    const fault = rockFaultAngle(seed, struck?.x ?? 0, struck?.y ?? 0);
+    const fault = rockFault(seed, struck);
+    const turn = rockTurn(roid);
     for (let bite = before; bite < stage; bite++) {
-      const angle = roid.angle + rockBiteAngle(seed, bite, fault);
+      const [bx, by] = turned(turn, ...rockBite(seed, bite, fault));
+      const angle = Math.atan2(by, bx);
       const nx = Math.cos(angle);
       const ny = Math.sin(angle);
       const x = roid.position.x + nx * roid.r * 0.78;
@@ -638,7 +632,8 @@ export class RockEffects {
 
   /** The pit a bolt burned goes on smoking and spitting embers off the rim until it cools. */
   private vent(frame: SceneFrame, roid: Roid, pose: Readonly<RockPose>, seconds: number): void {
-    const toward = roid.angle + Math.atan2(pose.hitY, pose.hitX);
+    const [hx, hy] = turned(rockTurn(roid), ...pose.hit);
+    const toward = Math.atan2(hy, hx);
     const surface = rockSurface(rockMineralId(roid.material));
     const power = Math.min(1.8, Math.max(0.8, Math.sqrt(roid.r / 28)));
     const puff = this.random() < PIT_VENT.dustRate * pose.scorch * seconds;
@@ -810,8 +805,7 @@ export class RockEffects {
             surge: false,
             nowMs,
             heat: 0.2 + 0.25 * (age / hold),
-            struckX: entry.struckX,
-            struckY: entry.struckY,
+            ...(entry.struck ? { struck: entry.struck } : {}),
             ...(entry.mirror ? { mirror: entry.mirror } : {}),
           });
         }

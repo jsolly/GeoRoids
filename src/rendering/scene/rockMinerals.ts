@@ -318,9 +318,8 @@ export const ROCK_LIGHT = {
   crackWidth: 0.014,
   crackGain: 0.95,
   crackShare: 0.45,
-  /** A bite's walls glow from the cut inward: hot at the bottom, over this height. */
+  /** A bite's walls glow, hottest at the bottom of the cut. */
   biteGlow: 1.1,
-  biteDepth: 0.42,
   /** Faces dim by up to this share as damage rises, so the burning cracks carry a failing rock. */
   damageDim: 0.35,
   /** Core pulse period, in seconds. */

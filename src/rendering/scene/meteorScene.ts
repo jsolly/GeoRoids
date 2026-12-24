@@ -11,6 +11,7 @@ import { PALETTE } from '../../constants';
 import type { FallingMeteor } from '../../network/meteorField';
 import { type CollisionThreat, HEAVY_THREAT } from '../collisionCourse';
 import { PARTICLE_KIND, type ParticleKind } from './particles';
+import { rollTurn } from './rockBodies';
 import { rockForms } from './rockForms';
 import { ROCK_MINERAL, rockSurface } from './rockMinerals';
 import {
@@ -251,9 +252,12 @@ export class MeteorScene {
       this.tail(frame, x, y, ux, uy, seed);
       const flicker = Math.sin(frame.time * 31 + seed) * Math.sin(frame.time * 17 + seed * 2);
       const spin = (seed % 2 === 0 ? 1 : -1) * BODY.spinPerSecond;
-      pushRock(frame, x, y, METEOR.radius, frame.time * spin + seed, {
-        // Cracked but whole: the outline is the size that hits.
-        form: rockForms.rock(seed, ROCK_MINERAL.slag, 0, 0),
+      const turn = rollTurn(seed, frame.time * spin + seed);
+      // Cracked but whole: the outline is the size that hits.
+      const form = rockForms.rock(seed, ROCK_MINERAL.slag, 0, [1, 0, 0]);
+      rockForms.face(form, turn);
+      pushRock(frame, x, y, METEOR.radius, turn, {
+        form,
         mineral: ROCK_MINERAL.slag,
         seed,
         glow: rockSurface(ROCK_MINERAL.slag).core,

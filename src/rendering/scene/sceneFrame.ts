@@ -11,6 +11,7 @@ import { HEADLIGHT, HEADLIGHT_ROW } from './headlights';
 import type { MeshEntry } from './meshes';
 import { bankedReach } from './meshPlacement';
 import { ParticleRing } from './particles';
+import type { Turn, Vec3 } from './rockBodies';
 import type { Rgb } from './shading';
 
 type ContourSegment = ContourLevel['segments'][number];
@@ -44,11 +45,11 @@ export const MESH_ACCENT = 24;
  */
 export const HERO_SLOTS = 8;
 /**
- * x, y, size, angle | form row (`rockForms`), seed, flash, alpha |
- * damage, hit x, hit y, squash | mineral, core glow, lift, heat |
- * struck x, struck y (first blow, rock-local), scorch, contact.
+ * x, y, size, lift | form row (`rockForms`), seed, flash, alpha |
+ * hit x, y, z (view axes, on the surface), squash | mineral, core glow, damage, heat |
+ * struck x, y, z (first blow, body axes), scorch | turn x, y, z, w (body to view).
  */
-export const ROCK_ROW = 20;
+export const ROCK_ROW = 24;
 /**
  * ax, ay, bx, by | halfWidth, glow, r, g | b, alpha, occlusion, 0. The GL contour rows use the
  * last two for the distance along the rail and the level and rail (`contourRowKey`).
@@ -311,19 +312,15 @@ interface RockLook {
   damage?: number;
   /** 0..1: every seam blazes, for a rock about to give, a shard just thrown, a fragment just born. */
   heat?: number;
-  /** 0..1 hit flash on the face struck along (hitX, hitY), a rock-local unit direction. */
+  /** 0..1 hit flash on the face struck at `hit`, a point of the surface in view axes (unit radius). */
   flash?: number;
-  hitX?: number;
-  hitY?: number;
-  /** How far from the centre the outline lies where the blow landed (rock-local). */
-  contact?: number;
+  hit?: Readonly<Vec3>;
   /** 0..1: the pit the last blow left, still glowing. */
   scorch?: number;
   /** 0..1: the form is pressed flatter along the hit direction (a wobble). */
   squash?: number;
-  /** Rock-local unit direction of the first blow: cracks spread from there (0, 0: a seeded fault). */
-  struckX?: number;
-  struckY?: number;
+  /** Body direction of the first blow: cracks spread from there (omitted: a seeded fault). */
+  struck?: Readonly<Vec3>;
 }
 
 /** Add one rock (or splinter) whose farthest point lies `size` from its centre. */
@@ -332,7 +329,7 @@ export function pushRock(
   x: number,
   y: number,
   size: number,
-  angle: number,
+  turn: Readonly<Turn>,
   look: RockLook
 ): void {
   if (frame.rockCount >= frame.capacity.rocks) {
@@ -344,23 +341,24 @@ export function pushRock(
   d[o] = x;
   d[o + 1] = y;
   d[o + 2] = size;
-  d[o + 3] = angle;
+  d[o + 3] = look.lift ?? 0.25;
   d[o + 4] = look.form;
   d[o + 5] = look.seed;
   d[o + 6] = look.flash ?? 0;
   d[o + 7] = look.alpha ?? 1;
-  d[o + 8] = look.damage ?? 0;
-  d[o + 9] = look.hitX ?? 1;
-  d[o + 10] = look.hitY ?? 0;
+  d[o + 8] = look.hit?.[0] ?? 0.9;
+  d[o + 9] = look.hit?.[1] ?? 0;
+  d[o + 10] = look.hit?.[2] ?? 0;
   d[o + 11] = look.squash ?? 0;
   d[o + 12] = look.mineral;
   d[o + 13] = look.glow ?? 0;
-  d[o + 14] = look.lift ?? 0.25;
+  d[o + 14] = look.damage ?? 0;
   d[o + 15] = look.heat ?? 0;
-  d[o + 16] = look.struckX ?? 0;
-  d[o + 17] = look.struckY ?? 0;
-  d[o + 18] = look.scorch ?? 0;
-  d[o + 19] = look.contact ?? 1;
+  d[o + 16] = look.struck?.[0] ?? 0;
+  d[o + 17] = look.struck?.[1] ?? 0;
+  d[o + 18] = look.struck?.[2] ?? 0;
+  d[o + 19] = look.scorch ?? 0;
+  d.set(turn, o + 20);
   frame.rockCount += 1;
 }
 

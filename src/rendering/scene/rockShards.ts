@@ -10,6 +10,7 @@
  */
 
 import { PARTICLE_KIND, type ParticleRing, particlePositionAt } from './particles';
+import { rollTurn } from './rockBodies';
 import { ROCK_SHARD_VARIANTS, rockForms } from './rockForms';
 import { rockSurface } from './rockMinerals';
 import { pushRock, type SceneFrame } from './sceneFrame';
@@ -454,7 +455,7 @@ export class RockShards {
       const mineral = d[o + 9] as number;
       const hot = d[o + 12] as number;
       const heat = hot > 0 ? Math.max(0, 1 - (age + flown) / ROCK_SHARD.hotSeconds) ** 2 * hot : 0;
-      pushRock(frame, x, y, size, angle, {
+      pushRock(frame, x, y, size, rollTurn(d[o + 10] as number, angle), {
         form: rockForms.shard(mineral, d[o + 11] as number),
         mineral,
         seed: d[o + 10] as number,

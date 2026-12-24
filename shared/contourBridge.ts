@@ -2,8 +2,7 @@ import { GAME } from './constants/gameplay';
 
 export const CONTOUR_BRIDGE = {
   maximum: 64,
-  /** Flown steps since the last hop that end a combo. */
-  comboFrames: GAME.FPS * 2,
+  comboWindowMs: 2000,
   hopLimit: 3,
   lifetimeFrames: GAME.FPS * 8,
   maximumLifetimeFrames: GAME.FPS * 20,

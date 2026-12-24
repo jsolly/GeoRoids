@@ -3,26 +3,34 @@
   "jobs": [
     {
       "id": "play",
-      "runner": "macos-15",
-      "minutes": 20
+      "runner": "ubuntu-24.04",
+      "minutes": 25
     }
   ],
-  "port": 4480,
-  "stackArgs": [],
-  "command": "'bash' 'go.sh'",
-  "askedAt": 1798155614293,
+  "port": 4470,
+  "stackArgs": [
+    "--netem",
+    "--delay",
+    "150",
+    "--jitter",
+    "30",
+    "--loss",
+    "0.02"
+  ],
+  "command": "'node' 'go.mjs'",
+  "askedAt": 1798155652109,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/freezes/warm4",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/rv-net1/play",
     "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/freezes/warm4"
+      "/tmp/claude-0/s/855914813762/scratchpad/rv-net1/play"
     ],
     "links": [
       [
-        "/tmp/claude-0/s/855914813762/scratchpad/freezes/title-tree",
+        "/home/user/wt-physics",
         "."
       ],
       [
-        "/home/user/wt-speed-draw/.gauntlet/aaa-2-5d/harness",
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
         ".gauntlet/aaa-2-5d/harness"
       ],
       [
@@ -31,5 +39,5 @@
       ]
     ]
   },
-  "target": "75223a539d5ca2bcd435368e7a6018531b6cc170 with uncommitted edits"
+  "target": "8a30902afe53f3c17e1f5b91a0715220561f6511"
 }

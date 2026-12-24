@@ -9,12 +9,12 @@
   ],
   "port": 4480,
   "stackArgs": [],
-  "command": "'node' 'loop.mjs' 'desktop'",
-  "askedAt": 1798106497660,
+  "command": "'node' 'loop.mjs' 'phone'",
+  "askedAt": 1798106497690,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/hudplay7",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/hudplay7p",
     "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/hudplay7"
+      "/tmp/claude-0/s/855914813762/scratchpad/hudplay7p"
     ],
     "links": [
       [

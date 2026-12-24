@@ -16,8 +16,6 @@ import { SceneBuilder } from ${j('src/rendering/scene/sceneBuilder.ts')};
 import { Player } from ${j('src/entities/player/Player.ts')};
 import { Roid } from ${j('src/entities/roid/Roid.ts')};
 import { meshAtlas } from ${j('src/rendering/scene/meshes.ts')};
-import * as we from ${j('src/network/worldExploration.ts')};
-import { ExplorationMap } from ${j('shared/exploration.ts')};
 import { setWorldMapAssets } from ${j('src/network/worldExploration.ts')};
 import * as rail from ${j('shared/contourLock.ts')};
 import { TERRAIN } from ${j('shared/terrainConfig.ts')};
@@ -25,7 +23,7 @@ import { SHIP } from ${j('shared/constants/gameplay.ts')};
 import { RockShards } from ${j('src/rendering/scene/rockShards.ts')};
 import { ParticleRing } from ${j('src/rendering/scene/particles.ts')};
 globalThis.builds ??= {};
-globalThis.builds[${JSON.stringify(NAME)}] = { we, ExplorationMap, rail, TERRAIN, SHIP, RockShards, ParticleRing, GlSceneRenderer, CanvasSceneRenderer, SceneFrame: sf.SceneFrame, SceneBuilder, Player, Roid, meshAtlas, setWorldMapAssets, pushBurstLight: sf.pushBurstLight };
+globalThis.builds[${JSON.stringify(NAME)}] = { rail, TERRAIN, SHIP, RockShards, ParticleRing, GlSceneRenderer, CanvasSceneRenderer, SceneFrame: sf.SceneFrame, SceneBuilder, Player, Roid, meshAtlas, setWorldMapAssets, pushBurstLight: sf.pushBurstLight };
 `;
 const r = await build({ configFile: false, logLevel: 'warn', root: ROOT,
   define: { 'process.env.NODE_ENV': '"production"' },

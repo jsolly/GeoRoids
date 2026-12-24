@@ -9,16 +9,16 @@
   ],
   "port": null,
   "stackArgs": [],
-  "command": "'bash' 'both.sh' 'perf'",
-  "askedAt": 1798118446363,
+  "command": "'bash' 'both.sh' 'm2'",
+  "askedAt": 1798118611002,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p1r8/gb",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/join-r7/gb",
     "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/p1r8/gb"
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r7/gb"
     ],
     "links": [
       [
-        "/home/user/wt-p1-floor",
+        "/home/user/wt-join-r5",
         "."
       ],
       [
@@ -31,5 +31,5 @@
       ]
     ]
   },
-  "target": "fb3f3a53cc1032c9dd394766e2c24c06aaeff5b9 with uncommitted edits"
+  "target": "36e2df7c71922b6fa4c2d509704d10af66cb8cc7 with uncommitted edits"
 }

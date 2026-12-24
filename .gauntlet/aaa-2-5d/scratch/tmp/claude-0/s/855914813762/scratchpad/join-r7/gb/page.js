@@ -1,10 +1,9 @@
 // In the page: build a real frame with the checkout's own scene builder, draw it with its own renderer.
 const CAP = { meshes: 512, rocks: 768, floorLines: 16384, lines: 2048, ribbonSegments: 8192, surges: 4096, particles: 3000 };
 const frames = new Map();
-globalThis.makeFrame = (name, profile, { angle = 0, extra = 0, hot = false, seconds = 1, wrecks = false, fly = null, w, h, zoom = 1, at = null, burst = null } = {}) => {
+globalThis.makeFrame = (name, profile, { angle = 0, extra = 0, hot = false, seconds = 1, wrecks = false, fly = null, w, h, zoom = 1 } = {}) => {
   const B = builds[name];
-  let stage = SCENE[profile];
-  if (at) { const { x: X, y: Y } = stage.observer; const mv = (p) => ({ ...p, x: p.x - X + at.x, y: p.y - Y + at.y }); stage = { observer: mv(stage.observer), wingmen: stage.wingmen.map(mv), rocks: [] }; }
+  const stage = SCENE[profile];
   const frame = new B.SceneFrame(CAP);
   const sb = new B.SceneBuilder();
   const crew = [stage.observer, ...stage.wingmen];
@@ -29,14 +28,12 @@ globalThis.makeFrame = (name, profile, { angle = 0, extra = 0, hot = false, seco
     B.setWorldMapAssets(WRECKS.map(([x, y], i) => ({ id: 'w' + i, kind: 'ship-remains', name: 'Pilot wreck', position: { x: o.x + 72 + x, y: o.y + y } })));
     players[0].ship.angle = Math.PI;
   }
-  if (at) { const m = new B.ExplorationMap(); m.reveal(at, 1500); B.we.setWorldExploration(m.snapshot().map((t) => ({ ...t }))); }
   const inputs = { localPlayer: players[0], players, roids, loot: [], pickups: [], meteors: [], threats: [], contourFocus: null, dtMs: 16.67, nowMs: now, launchingLocal: false };
   const view = { centerX: stage.observer.x, centerY: stage.observer.y, zoom, width: w, height: h };
   for (let i = 0; i < 60 * seconds; i++) {
     if (fly === null) { for (const p of players) { p.ship.position.x += 1.2; } view.centerX += 1.2; }
     else flyStep(B, players, view, inputs, fly, i);
     inputs.nowMs = now += 16.67;
-    if (burst !== null && i === 60 * seconds - burst) { const r = roids.shift(); sb.queueRockBreak(r, { velocity: { x: 0, y: 0 }, spin: 0 }, false, now); }
     frame.begin(view, now / 1000);
     sb.build(frame, inputs);
   }
@@ -302,7 +299,7 @@ globalThis.flyStep = (B, players, view, inputs, fly, i) => {
       const v = B.rail.contourLockVelocity(s.position, s.contourLock, cruise);
       if (!v) throw new Error('no rail');
       s.velocity = v; s.position.x += v.x; s.position.y += v.y;
-      s.angle = Math.atan2(-v.y, v.x);
+      s.angle = B.rail.contourRailHeading(s.position, s.contourLock) ?? s.angle;
       inputs.contourFocus = { height: s.contourLock.height, locked: true };
       return;
     }

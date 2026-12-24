@@ -1207,7 +1207,7 @@ var RELIEF = {
 	gentleSlope: 7e-4,
 	/** Light every face gets, and the key light's share on a flat face (flat total: their sum). */
 	ambient: .4,
-	direct: .82,
+	direct: .76,
 	/** Warm lift on a slope facing the key light beyond a flat face's light, per unit of extra light. */
 	keyLift: [
 		.046,
@@ -1245,8 +1245,8 @@ var RELIEF = {
 	* is lifted by `brow`, and its foot, under the step up, sinks by `foot`. So each screen holds
 	* whole bright-to-dark forms even where the terrain hardly climbs.
 	*/
-	brow: .74,
-	foot: .42,
+	brow: .62,
+	foot: .36,
 	/** Cavity: a sample this far (in height) under its neighbourhood's mean is fully occluded. */
 	cavityScale: .08,
 	/** Neighbourhood half width, in samples, the cavity is measured against. */
@@ -1397,7 +1397,7 @@ var FLOOR_LIGHT = {
 	* to grey. So a crowded field keeps the colors of its terrain.
 	*/
 	glowKnee: .15,
-	glowRoom: .3,
+	glowRoom: .09,
 	/** Contact shadow: how dark the floor and its ink get right under a body. */
 	shadow: .78,
 	/**
@@ -1410,32 +1410,12 @@ var FLOOR_LIGHT = {
 	relief: .85,
 	reliefMax: 2.6,
 	/**
-	* How a light that comes in low falls on the terraces (`terraceCatch`, GL only), so colored
-	* light carves the ground instead of lying over it: the share a level top keeps however low the
-	* light, what a slope facing it catches per unit of tilt, the glow along the brow of a terrace
-	* and up the foot of a wall that face it and how wide both are (world units), and how far and
-	* how dark a wall between the light and the ground throws its shadow. What a level top does
-	* throw back of a low light is brighter ground, not colored ground: `own` is how much of it
-	* takes the ground's own color, so no light lies on a plateau as a patch of paint.
-	* A light on a body burns from the top of it, `mast` of its contact shadow's radius higher.
-	*/
-	terrace: {
-		top: .2,
-		own: .9,
-		mast: .5,
-		slope: 2.1,
-		edge: 2.6,
-		edgeWidth: 8,
-		shadow: 46,
-		shade: .88
-	},
-	/**
 	* Light sources. Reach is world units (a hull or rock reach also grows with
 	* its radius); shadow is the contact shadow's radius in body radii.
 	*/
 	localShip: {
-		reach: 270,
-		intensity: .55,
+		reach: 260,
+		intensity: .42,
 		shadow: 3
 	},
 	/**
@@ -1457,17 +1437,17 @@ var FLOOR_LIGHT = {
 		shadow: 2.1
 	},
 	hearth: {
-		reach: 300,
-		reachPerRadius: 2,
-		intensity: 1.5
+		reach: 220,
+		reachPerRadius: 1.6,
+		intensity: .95
 	},
 	/**
 	* The light a hull leaves behind it, low enough to rake the slopes it passed: reach, and
 	* intensity at `floorPace` 1.
 	*/
 	wake: {
-		reach: 185,
-		intensity: 1.5
+		reach: 175,
+		intensity: 1.15
 	}
 };
 var FLAT = [
@@ -1485,14 +1465,19 @@ function reliefCatch(n, dx, dy, lift) {
 	return 1 + (Math.min(FLOOR_LIGHT.reliefMax, facing) - 1) * FLOOR_LIGHT.relief;
 }
 /**
-* The light on the ink at a world point from `count` rows of `lights`, on a face
-* with normal `normal` (flat when omitted). A light falls off as (1 - d²/R²)²,
-* scaled by how squarely the face turns toward it.
+* The floor light at a world point from `count` rows of `lights`, on a face
+* with normal `normal` (flat when omitted). A light falls off as (1 - d²/R²)²
+* on the ink and as its square on the ground glow, both scaled by how squarely
+* the face turns toward it.
 */
 function floorLightAt(lights, count, x, y, out, normal = FLAT) {
 	out.gain = 0;
 	out.shade = 0;
-	for (let c = 0; c < 3; c++) out.tint[c] = 0;
+	for (let c = 0; c < 3; c++) {
+		out.tint[c] = 0;
+		out.ground[c] = 0;
+	}
+	let glow = 0;
 	let weight = 0;
 	for (let i = 0; i < count; i++) {
 		const o = i * 8;
@@ -1504,6 +1489,7 @@ function floorLightAt(lights, count, x, y, out, normal = FLAT) {
 		if (t <= 0) continue;
 		const f = t * t * lights[o + 3] * reliefCatch(normal, -dx, -dy, reach * FLOOR_LIGHT.height);
 		out.gain += f;
+		glow += f * t * t * FLOOR_LIGHT.groundGlow;
 		weight += f * f;
 		for (let c = 0; c < 3; c++) out.tint[c] = out.tint[c] + lights[o + 4 + c] * f * f;
 		const shadow = lights[o + 7];
@@ -1512,7 +1498,16 @@ function floorLightAt(lights, count, x, y, out, normal = FLAT) {
 			out.shade = Math.max(out.shade, s * s);
 		}
 	}
-	if (weight > 0) for (let c = 0; c < 3; c++) out.tint[c] = out.tint[c] / weight * out.gain;
+	if (weight > 0) {
+		const { glowKnee, glowRoom } = FLOOR_LIGHT;
+		const over = Math.max(0, glow - glowKnee);
+		const kept = Math.min(glow, glowKnee) + glowRoom * (1 - Math.exp(-over / glowRoom));
+		for (let c = 0; c < 3; c++) {
+			const color = out.tint[c] / weight;
+			out.tint[c] = color * out.gain;
+			out.ground[c] = color * kept;
+		}
+	}
 	return out;
 }
 /** The share of its light contour ink keeps on a face with normal `n` under the key light. */
@@ -1542,67 +1537,24 @@ function litInk(ink, light, out, keyShade = 1) {
 	return out;
 }
 /**
-* How light that comes in low falls on the terraces: shared by the floor lights and the surge
-* (`floorSurge.ts`), so every colored light on the ground carves the relief. A level top hardly
-* takes it, slopes and brows turned to it burn, and a wall in its way keeps it off the ground behind.
-*/
-var TERRACE_LIGHT_GLSL = `
-// The steps round a point: the way uphill, how far off the steps up and down are, how plainly cut
-// the ground is (0: no steps), and the world size of a pixel.
-struct Terrace { vec2 uphill; float toUp; float toDown; float cut; float footprint; };
-Terrace terraceRound(float height, vec2 slope, float footprint) {
-  float steep = length(slope);
-  float level = height / ${glslFloat(TERRAIN.CONTOUR_INTERVAL)};
-  float above = level - floor(level);
-  float run = ${glslFloat(TERRAIN.CONTOUR_INTERVAL)} / max(steep, 1e-6);
-  float cut = smoothstep(${glslFloat(RELIEF.stepSlope)}, ${glslFloat(RELIEF.stepFull)}, steep);
-  return Terrace(slope / max(steep, 1e-6), (1.0 - above) * run, above * run, cut, footprint);
-}
-// 'low' points at the light along the ground, as long as the light is low: 0 overhead, 1 level.
-// Returns the light thrown back, and how much of it is a level top's (see 'terraceHue').
-vec2 terraceCatch(Terrace at, vec3 n, vec2 low) {
-  float upward = dot(at.uphill, low);
-  float level = 1.0 - ${glslFloat(1 - FLOOR_LIGHT.terrace.top)} * dot(low, low);
-  float caught = level + ${glslFloat(FLOOR_LIGHT.terrace.slope)} * max(0.0, dot(n.xy, low));
-  // A wall uphill stands between this ground and a light uphill of it.
-  float reach = ${glslFloat(FLOOR_LIGHT.terrace.shadow)} * max(upward, 0.0) + at.footprint;
-  float shade = max(0.0, 1.0 - at.toUp / reach);
-  shade *= shade * (3.0 - 2.0 * shade) * at.cut * smoothstep(0.0, 0.35, upward);
-  // A light downhill burns along the brow it looks up at, and on the foot of the wall behind.
-  float width = ${glslFloat(FLOOR_LIGHT.terrace.edgeWidth)} + at.footprint;
-  float brow = max(0.0, 1.0 - at.toDown / width);
-  float foot = max(0.0, 1.0 - at.toUp / width);
-  float edge = (brow * brow + 0.6 * foot * foot) * max(-upward, 0.0) * at.cut
-    * ${glslFloat(FLOOR_LIGHT.terrace.edgeWidth)} / width;
-  float open = 1.0 - ${glslFloat(FLOOR_LIGHT.terrace.shade)} * shade;
-  return vec2(caught * open + ${glslFloat(FLOOR_LIGHT.terrace.edge)} * edge, level * open * dot(low, low));
-}
-// Colored light on ground, of which level tops throw back this share in the ground's own color.
-vec3 terraceHue(vec3 light, vec3 ground, float share) {
-  const vec3 weigh = vec3(0.3, 0.5, 0.2);
-  vec3 own = ground * dot(light, weigh) / max(dot(ground, weigh), 0.05);
-  return mix(light, own, ${glslFloat(FLOOR_LIGHT.terrace.own)} * clamp(share, 0.0, 1.0));
-}`;
-/**
-* GLSL twin of `floorLightAt`, `inkKeyShade` and `litInk`, and the same lights on the ground
-* (`groundLight`); `u_lights` holds two vec4 per light. `litInk` keeps a flat face; the `On` forms
-* take the relief normal under the point and the lights to add up, one bit each, so a vertex
+* GLSL twin of `floorLightAt`, `inkKeyShade` and `litInk`; `u_lights` holds two
+* vec4 per light. `litInk` keeps a flat face; the `On` forms take
+* the relief normal under the point and the lights to add up, one bit each, so a vertex
 * stage that lists the few near its piece of floor (`FLOOR_LIGHT_NEAR_GLSL`)
 * spares every pixel there the rest.
 */
 var FLOOR_LIGHT_GLSL = `
 uniform vec4 u_lights[${FLOOR_LIGHT.capacity * 2}];
 uniform int u_lightCount;
-${TERRACE_LIGHT_GLSL}
-// The place in the list of the light the lowest bit of 'near' names.
-int nextLight(highp uint near) { return int(log2(float(near & (~near + 1u))) + 0.5); }
-void inkLightOn(highp uint near, vec2 world, vec3 n, out float gain, out vec3 tint, out float shade) {
+void floorLightOn(highp uint near, vec2 world, vec3 n, out float gain, out vec3 tint, out vec3 ground, out float shade) {
   gain = 0.0;
   tint = vec3(0.0);
+  ground = vec3(0.0);
   shade = 0.0;
+  float glow = 0.0;
   float weight = 0.0;
   for (; near != 0u; near &= near - 1u) {
-    int i = nextLight(near);
+    int i = int(log2(float(near & (~near + 1u))) + 0.5);
     vec4 a = u_lights[i * 2];
     vec4 b = u_lights[i * 2 + 1];
     vec2 d = world - a.xy;
@@ -1614,6 +1566,7 @@ void inkLightOn(highp uint near, vec2 world, vec3 n, out float gain, out vec3 ti
     float catchLight = 1.0 + (min(${glslFloat(FLOOR_LIGHT.reliefMax)}, facing) - 1.0) * ${glslFloat(FLOOR_LIGHT.relief)};
     float f = t * t * a.w * catchLight;
     gain += f;
+    glow += f * t * t * ${glslFloat(FLOOR_LIGHT.groundGlow)};
     weight += f * f;
     tint += b.rgb * f * f;
     if (b.w > 0.0) {
@@ -1621,36 +1574,13 @@ void inkLightOn(highp uint near, vec2 world, vec3 n, out float gain, out vec3 ti
       shade = max(shade, s * s);
     }
   }
-  if (weight > 0.0) { tint *= gain / weight; }
-}
-// The lights' glow on 'ground'; 'shade' is the bodies' contact shadow there.
-vec3 groundLight(highp uint near, vec2 world, vec3 n, Terrace at, vec3 ground, out float shade) {
-  vec3 tint = vec3(0.0);
-  shade = 0.0;
-  vec2 glow = vec2(0.0); // all of it, and what level tops throw back
-  float weight = 0.0;
-  for (; near != 0u; near &= near - 1u) {
-    int i = nextLight(near);
-    vec4 a = u_lights[i * 2];
-    vec4 b = u_lights[i * 2 + 1];
-    vec2 d = world - a.xy;
-    float d2 = dot(d, d);
-    float t = max(0.0, 1.0 - d2 / (a.z * a.z));
-    if (t <= 0.0) { continue; }
-    float lift = a.z * ${glslFloat(FLOOR_LIGHT.height)} + b.w * ${glslFloat(FLOOR_LIGHT.terrace.mast)};
-    vec2 f = t * t * t * t * a.w * terraceCatch(at, n, -d / sqrt(d2 + lift * lift));
-    glow += f * ${glslFloat(FLOOR_LIGHT.groundGlow)};
-    weight += f.x * f.x;
-    tint += b.rgb * f.x * f.x;
-    if (b.w > 0.0) {
-      float s = max(0.0, 1.0 - d2 / (b.w * b.w));
-      shade = max(shade, s * s);
-    }
+  if (weight > 0.0) {
+    float over = max(0.0, glow - ${glslFloat(FLOOR_LIGHT.glowKnee)});
+    float kept = min(glow, ${glslFloat(FLOOR_LIGHT.glowKnee)}) + ${glslFloat(FLOOR_LIGHT.glowRoom)} * (1.0 - exp(-over / ${glslFloat(FLOOR_LIGHT.glowRoom)}));
+    vec3 color = tint / weight;
+    tint = color * gain;
+    ground = color * kept;
   }
-  if (weight <= 0.0) { return vec3(0.0); }
-  float over = max(0.0, glow.x - ${glslFloat(FLOOR_LIGHT.glowKnee)});
-  float kept = min(glow.x, ${glslFloat(FLOOR_LIGHT.glowKnee)}) + ${glslFloat(FLOOR_LIGHT.glowRoom)} * (1.0 - exp(-over / ${glslFloat(FLOOR_LIGHT.glowRoom)}));
-  return terraceHue(tint / weight * kept, ground, glow.y / glow.x);
 }
 float inkKeyShade(vec3 n) {
   return ${glslFloat(CONTOUR_INK.keyShadow)} + ${glslFloat(1 - CONTOUR_INK.keyShadow)}
@@ -1661,8 +1591,9 @@ float inkKeyShade(vec3 n) {
 float litInkOn(highp uint near, vec2 world, vec3 n, inout vec3 color, inout float alpha) {
   float gain;
   vec3 tint;
+  vec3 ground;
   float shade;
-  inkLightOn(near, world, n, gain, tint, shade);
+  floorLightOn(near, world, n, gain, tint, ground, shade);
   float lift = min(${glslFloat(FLOOR_LIGHT.maxGain)}, ${glslFloat(FLOOR_LIGHT.ambient)} * inkKeyShade(n) + gain);
   if (gain > 1e-4) {
     color = mix(color, tint / gain, min(1.0, gain) * ${glslFloat(FLOOR_LIGHT.tint)});
@@ -1723,16 +1654,6 @@ var CONTOUR_LOCK_LOOK = {
 	glowGain: 2.5,
 	/** Above full lock (the pulse riding over the lit rail) the core runs toward white. */
 	hotWhite: .75,
-	/**
-	* As a ride charges the rest of the floor steps back for its rail: every other line loses this
-	* share of its light, and ground brighter than `from` (terrace lips on bright highlands) is
-	* pressed down toward it, `press` times as hard as it is brighter.
-	*/
-	hush: {
-		ink: .36,
-		from: .2,
-		press: 1.1
-	},
 	/** A capture in reach breathes at this strength and rate. */
 	candidate: .4,
 	candidateSwing: .1,
@@ -1773,7 +1694,7 @@ var CONTOUR_LOCK_LOOK = {
 		spacing: 330,
 		speed: 780,
 		tail: 74,
-		head: 24,
+		head: 9,
 		gain: .85
 	},
 	/**
@@ -2425,9 +2346,9 @@ var STAR_DUST = {
 	* top-speed flight reads in the floor. A jump faster than `streakJump` (a
 	* respawn or a snap) streaks nothing.
 	*/
-	streakFrom: 45,
-	streakPerSpeed: .1,
-	maxStreak: 13,
+	streakFrom: 120,
+	streakPerSpeed: .085,
+	maxStreak: 9.5,
 	streakJump: 6e3,
 	/** Star centres keep this share of their cell clear of its edges. */
 	margin: .18,
@@ -2787,6 +2708,7 @@ var contourLock_exports = /* @__PURE__ */ __exportAll({
 	contourLockGeometry: () => contourLockGeometry,
 	contourLockSpeed: () => contourLockSpeed,
 	contourLockVelocity: () => contourLockVelocity,
+	contourRailHeading: () => contourRailHeading,
 	contourRailVelocity: () => contourRailVelocity,
 	isContourLockState: () => isContourLockState
 });
@@ -2838,6 +2760,14 @@ function contourDirection(position, state, speed) {
 		x: (-slopeY * tangent + slopeX * normal) / magnitude,
 		y: (slopeX * tangent + slopeY * normal) / magnitude
 	};
+}
+/**
+* The way a ridden rail runs at `position`, as an angle (radians, y up); null on flat ground. A
+* hull drawn onto its rail slides in sideways while its nose already points down the line.
+*/
+function contourRailHeading(position, state) {
+	const { slopeX, slopeY } = sampleSurface(getTerrainField(), position.x, position.y, surface$2);
+	return Math.hypot(slopeX, slopeY) <= CONTOUR_LOCK.minimumGradient ? null : Math.atan2(-slopeX * state.direction, -slopeY * state.direction);
 }
 /**
 * One tick along the rail at `speed` px, wherever the speed came from: live
@@ -3147,9 +3077,9 @@ var SURFACES = [
 		burn: .05,
 		bevel: .8,
 		fill: [
-			.34,
-			.14,
-			.016
+			.46,
+			.17,
+			.03
 		],
 		core: 0,
 		pulse: 0,
@@ -3159,8 +3089,8 @@ var SURFACES = [
 		identity: hexToRgb("#FDBA74"),
 		lit: [
 			.98,
-			.42,
-			.16
+			.38,
+			.15
 		],
 		deep: [
 			.07,
@@ -3171,8 +3101,8 @@ var SURFACES = [
 		litTo: .9,
 		veinColor: [
 			1,
-			.36,
-			.05
+			.2,
+			.025
 		],
 		vein: 1.12,
 		hairline: .1,
@@ -3371,13 +3301,18 @@ var ROCK_LIGHT = {
 * `spread` times the outline, then gone at its edge; the rock's floor light
 * carries the wide soft shadow past it (`FLOOR_LIGHT.rock`). The cast shadow is
 * the outline set `reach` of the lift plus relief away from the key, feathered by `soft`.
+* A chip flies close over the floor and hides little light: under `smallTo` world units
+* a body's shadow thins, down to the share `small`, so debris never sits on a black disc.
 */
 var ROCK_SHADOW = {
 	spread: 1.16,
 	core: .7,
 	contact: .7,
 	reach: .34,
-	soft: .13
+	soft: .13,
+	small: .3,
+	smallFrom: 4,
+	smallTo: 26
 };
 function rockMineralId(material) {
 	return material ? ROCK_MINERAL[material] : ROCK_MINERAL.plain;
@@ -3386,6 +3321,11 @@ function rockSurface(mineral) {
 	const surface = SURFACES[mineral];
 	if (!surface) throw new Error(`No rock surface for mineral ${mineral}`);
 	return surface;
+}
+/** How dark the shadow of a body `size` world units in radius is; the shadow's vertex shader has the same rule. */
+function rockShadowDepth(size) {
+	const t = Math.min(1, Math.max(0, (size - ROCK_SHADOW.smallFrom) / (ROCK_SHADOW.smallTo - ROCK_SHADOW.smallFrom)));
+	return ROCK_SHADOW.small + (1 - ROCK_SHADOW.small) * t * t * (3 - 2 * t);
 }
 /** Rim band width of a rock `sizePixels` device pixels in radius, in device pixels. */
 function rockRimWidth(sizePixels) {
@@ -4615,52 +4555,6 @@ function addPillow(builder, outline, options) {
 		}
 		for (let i = 0; i < corners.length; i++) addFacet(builder, corners[i], corners[(i + 1) % corners.length], centroid, options.material);
 	}
-}
-/**
-* A machined plate over a convex outline (turning counter-clockwise or clockwise): a bevel `bevel`
-* wide climbs from `base` to a flat top at the height `top` gives. The bevel's corners are shaded
-* smoothly into the top, so it shows no hard facet edges however coarse the screen.
-*/
-function addSlab(builder, outline, bevel, base, top, material, outlineEdge = 1) {
-	const from = builder.vertices.length;
-	const points = cleanOutline(outline);
-	const count = points.length;
-	const turn = Math.sign(signedArea(points));
-	const inset = (index, depth, edge) => {
-		const p = points[index];
-		const before = points[(index + count - 1) % count];
-		const after = points[(index + 1) % count];
-		const inLength = Math.hypot(p[0] - before[0], p[1] - before[1]);
-		const outLength = Math.hypot(after[0] - p[0], after[1] - p[1]);
-		const ax = -(p[1] - before[1]) / inLength * turn;
-		const ay = (p[0] - before[0]) / inLength * turn;
-		const bx = -(after[1] - p[1]) / outLength * turn;
-		const by = (after[0] - p[0]) / outLength * turn;
-		const share = depth / (1 + ax * bx + ay * by);
-		const q = [p[0] + (ax + bx) * share, p[1] + (ay + by) * share];
-		return [
-			q[0],
-			q[1],
-			depth > 0 ? top(q) : base,
-			edge
-		];
-	};
-	const rings = [
-		points.map((_, i) => inset(i, 0, outlineEdge)),
-		points.map((_, i) => inset(i, bevel, outlineEdge * .3)),
-		points.map((_, i) => inset(i, bevel * 2, 0))
-	];
-	for (const [outer, inner] of [[rings[0], rings[1]], [rings[1], rings[2]]]) for (let i = 0; i < count; i++) {
-		const j = (i + 1) % count;
-		addFace(builder, [
-			outer[i],
-			outer[j],
-			inner[j],
-			inner[i]
-		], material, .5);
-	}
-	addFace(builder, rings[2], material, .5);
-	smoothNormals(builder, from);
 }
 /** A faceted dome over an ellipse, sitting at `base`. */
 function addDome(builder, cx, cy, rx, ry, base, relief, material, steps = 8, smooth = false) {
@@ -7067,44 +6961,49 @@ function hearthMesh(builder) {
 	});
 	return regular(24, 1);
 }
-/**
-* Town Square's octagonal deck: eight steel plates that climb to an open well where the hearth
-* sits, over a dark frame, with a hot lining round the well.
-*/
+/** Town Square's octagonal deck: eight lit plates around an open well where the hearth sits. */
 function townDeckMesh(builder) {
 	const outer = regular(8, 1);
-	const side = (i, near, far, trim) => {
-		const a = outer[i];
-		const b = outer[(i + 1) % 8];
-		const at = (reach, t) => [(a[0] + (b[0] - a[0]) * t) * reach, (a[1] + (b[1] - a[1]) * t) * reach];
-		return [
-			at(far, trim / far),
-			at(far, 1 - trim / far),
-			at(near, 1 - trim / near),
-			at(near, trim / near)
-		];
-	};
-	const climb = (p) => .06 + (1 - Math.hypot(p[0], p[1])) * .16;
+	const inner = regular(8, .5);
 	for (let i = 0; i < 8; i++) {
-		addSlab(builder, side(i, .49, 1, 0), .012, 0, () => .03, MESH_MATERIAL.seam);
-		addSlab(builder, side(i, .6, .975, .012), .022, .03, climb, MESH_MATERIAL.body, .6);
-		addSlab(builder, side(i, .68, .86, .09), .012, .07, (p) => climb(p) + .012, MESH_MATERIAL.panel, .5);
-		addSlab(builder, side(i, .52, .57, .03), .012, .03, () => .05, MESH_MATERIAL.ember, .4);
+		const j = (i + 1) % 8;
+		addPillow(builder, [
+			outer[i],
+			outer[j],
+			inner[j],
+			inner[i]
+		], {
+			relief: .035,
+			rise: .12,
+			material: i % 2 === 0 ? MESH_MATERIAL.body : MESH_MATERIAL.panel
+		});
 	}
 	return outer;
 }
 /** One docking-arm module, 2.5 widths long, with a lamp at its outer end. */
 function dockArmMesh(builder) {
-	const box = (x0, x1, half) => [
-		[x0, -half],
-		[x1, -half],
-		[x1, half],
-		[x0, half]
+	const body = [
+		[-1.25, -.5],
+		[1.25, -.5],
+		[1.25, .5],
+		[-1.25, .5]
 	];
-	const body = box(-1.25, 1.25, .5);
-	addSlab(builder, body, .09, 0, () => .16, MESH_MATERIAL.body);
-	addSlab(builder, box(-1.05, .72, .24), .05, .16, () => .12, MESH_MATERIAL.panel, .5);
-	addSlab(builder, box(.94, 1.06, .28), .03, .16, () => .2, MESH_MATERIAL.ember, .5);
+	addPillow(builder, body, {
+		relief: .18,
+		rise: .3,
+		material: MESH_MATERIAL.body
+	});
+	addMountedPart(builder, body, [
+		[-.9, -.22],
+		[.7, -.22],
+		[.7, .22],
+		[-.9, .22]
+	], MESH_MATERIAL.panel);
+	addDome(builder, 1.05, 0, .12, .3, pillowHeightAt(body, [1.05, 0], {
+		relief: .18,
+		rise: .3,
+		material: MESH_MATERIAL.body
+	}), .05, MESH_MATERIAL.emissive, 6);
 	return body;
 }
 /** Abdomen markings vary the guards' silhouettes; the red always matches the infested isolines. */
@@ -7439,8 +7338,9 @@ var PARTICLE_KIND = {
 	/** Soft glow dot (engine wash, embers, muzzle glints). */
 	glow: 5,
 	/**
-	* A billow of a broken rock's dust: it wells up glowing in its color, cools
-	* under the key light, and frays into gaps instead of turning see-through.
+	* A billow of a broken rock's fire and dust: it wells up white-hot in its thick
+	* parts, burns down through its color to dark smoke under the key light, and frays
+	* into gaps instead of turning see-through.
 	* Every body stands in front of it, so it never hides a danger.
 	*/
 	dust: 6
@@ -7457,11 +7357,14 @@ var DUST_LOOK = {
 	/** World height it hangs at: just over the floor, so every rock, shard, pickup and hull stands clear of it. */
 	height: .5,
 	/** Share of its life over which its glow dies. */
-	coolBy: .34,
-	glow: 1.3,
+	coolBy: .4,
+	glow: 2.6,
+	/** Share of its color left in it once it has burned down to smoke, and when it has. */
+	soot: .28,
+	sootBy: .55,
 	/** Brightness of its far and key sides. */
 	far: .22,
-	key: 1.25,
+	key: 1.1,
 	/** Share of its life at which it starts to fray. */
 	frayFrom: .14
 };
@@ -7659,7 +7562,6 @@ var SceneFrame = class {
 		pulseStrength: 0,
 		flowAt: 0,
 		flowStrength: 0,
-		hush: 0,
 		blocked: 0
 	};
 	droppedMeshes = 0;
@@ -7706,7 +7608,6 @@ var SceneFrame = class {
 		this.contourFocus.strength = 0;
 		this.contourFocus.pulseStrength = 0;
 		this.contourFocus.flowStrength = 0;
-		this.contourFocus.hush = 0;
 		this.contourFocus.blocked = 0;
 		this.particles.retire(time);
 	}
@@ -7886,11 +7787,10 @@ function pushFloorLight(frame, x, y, look, flash = false) {
 /** Where a swell's gaussian ends, in radii from its middle line. */
 var SURGE_EDGE = 2.2;
 /**
-* Add one swell of the floor's surge, a ridge from (`fromX`, `fromY`) to (`toX`, `toY`), two
-* different points: ground `height` world units up along its middle, falling off as a
+* Add one swell of the floor's surge, a ridge from (`fromX`, `fromY`) to (`toX`, `toY`), or a dome
+* where the two are one point: ground `height` world units up along its middle, falling off as a
 * gaussian of `radius`, lit `light` strong in `color`. Height and light run evenly from their
-* values at the start to those at the end, so ridges laid end to end add up to one without a seam;
-* one shorter than its radius alone is lower than `height`.
+* values at the start to those at the end, so ridges laid end to end show no step where they join.
 * Swells out of view are skipped.
 */
 function pushSurge(frame, fromX, fromY, toX, toY, radius, height, color, light, fromHeight = height, fromLight = light) {
@@ -8055,10 +7955,10 @@ function pushRibbonCurve(frame, a, b) {
 
 /**
 * The floor's surge: how the terrain itself answers a ship. Soft swells of ground, each with a
-* height and a crew-colored light, are gathered into one low-resolution field, where they add up
-* without a seam. The floor shader tilts the relief by the
-* field's slope, and its light rakes the terraces from where it is brightest: slopes and brows turned
-* to it burn, level tops hardly take it and walls throw it back, and the contour ink burns in its color.
+* height and a crew-colored light, are gathered into one low-resolution field (brightest and
+* highest win, so overlapping swells never stack). The floor shader tilts the relief by the
+* field's slope and lights the ground and the contour ink with its color, so a swell bends the
+* light of every terrace it passes.
 *
 * - `WakeSurge`: every moving hull pushes a bow wave that opens behind it, with a lit furrow
 *   between its arms, and lingers for `WAKE_SECONDS`. `floorPace` scales it: slow flight leaves
@@ -8095,19 +7995,9 @@ var FLOOR_SURGE = {
 	bow: 18,
 	bowMost: 7,
 	bowSpan: 24,
-	/**
-	* Light on the ground that faces it: a share that falls anywhere, and one that follows how lit
-	* the relief is, so cracks and beds show through it.
-	*/
-	ground: .24,
-	relief: 1.2,
-	/**
-	* The light comes in low from a source about this far off or farther (world units), and ridges
-	* this near and this far toward it are looked for, which would stand in its way.
-	*/
-	lowRadius: 60,
-	ridgeNear: 50,
-	ridgeFar: 125,
+	/** Light on the ground: a share that falls anywhere, and one that follows how lit the relief is. */
+	ground: .08,
+	relief: 2.5,
 	/** Extra light a crest catches as a swell passes under it. */
 	crest: 1.5,
 	/**
@@ -8144,7 +8034,6 @@ var WAKE_SECONDS = 1.3;
 * height and light too, so the ground rises as one smooth ridge and the contours beside it bend
 * without a ripple.
 */
-var SHORTEST_PIECE = .05;
 var SwellRun = class {
 	x = 0;
 	y = 0;
@@ -8156,10 +8045,7 @@ var SwellRun = class {
 		this.joined = false;
 	}
 	to(frame, x, y, radius, height, color, light) {
-		if (this.joined) {
-			if (Math.hypot(x - this.x, y - this.y) < radius * SHORTEST_PIECE) return;
-			pushSurge(frame, this.x, this.y, x, y, radius, height, color, light, this.height, this.light);
-		}
+		pushSurge(frame, this.joined ? this.x : x, this.joined ? this.y : y, x, y, radius, height, color, light, this.joined ? this.height : height, this.joined ? this.light : light);
 		this.x = x;
 		this.y = y;
 		this.height = height;
@@ -8388,12 +8274,6 @@ var RideSurge = class {
 		if (!this.locked) return this.drained(time) < 1 ? this.lastCharge : 0;
 		const ridden = Math.min(1, Math.max(0, (time - this.ridingSince) / RIDE.chargeSeconds));
 		return ridden * (2 - ridden);
-	}
-	/** 0..1: how far the floor steps back for this ride's rail; it comes forward again as that dies. */
-	hush(time) {
-		if (this.locked) return this.charge(time);
-		const seconds = this.broke ? RIDE.breakSeconds : RIDE.drainSeconds;
-		return this.lastCharge * Math.max(0, 1 - (time - this.endedAt) / seconds);
 	}
 	/** Whether the rail needs finding: something of this ride still shows on the floor. */
 	live(time) {
@@ -8648,36 +8528,6 @@ var FloorCrossings = class {
 	}
 };
 /**
-* The way out of a blocked ride: light runs off the hull and down the next line that is clear.
-* Its width and height, the light that stays on it, the light of the packets running along it and
-* how fast, how far apart and how long they are (world units), and how softly it starts and ends.
-*/
-var HOP_GUIDE = {
-	radius: 13,
-	height: 7,
-	light: .3,
-	packet: 1.1,
-	speed: 520,
-	apart: 170,
-	tail: 60,
-	fade: 70
-};
-/** Lights `path`, points a hull would fly `stride` apart, `strength` strong. */
-function emitHopGuide(frame, path, stride, strength, color, still) {
-	const look = HOP_GUIDE;
-	const length = (path.length - 1) * stride;
-	run.lift();
-	for (const [i, { x, y }] of path.entries()) {
-		const at = i * stride;
-		const ends = Math.min(1, at / look.fade) * Math.min(1, (length - at) / look.fade);
-		const behind = ((frame.time * look.speed - at) % look.apart + look.apart) % look.apart;
-		const packet = still ? .4 : Math.exp(-behind / look.tail);
-		const lit = strength * ends * (look.light + look.packet * packet);
-		const up = still ? 0 : look.height * strength * ends * packet;
-		run.to(frame, x, y, look.radius, up, color, lit);
-	}
-}
-/**
 * What each kind of blow, and a launch's landing, sends out: seconds, how far past the struck body's edge (world units),
 * the ring's width, height and light. Short, so the ground is calm again before the next one.
 */
@@ -8697,18 +8547,18 @@ var STRIKE = {
 		light: .5
 	},
 	break: {
-		seconds: .85,
-		reach: 340,
-		width: 32,
-		height: 40,
-		light: 2.3
+		seconds: .62,
+		reach: 300,
+		width: 27,
+		height: 26,
+		light: .62
 	},
 	blast: {
-		seconds: .95,
-		reach: 500,
-		width: 36,
-		height: 44,
-		light: 2.4
+		seconds: .8,
+		reach: 460,
+		width: 34,
+		height: 34,
+		light: 1.2
 	},
 	land: {
 		seconds: .95,
@@ -8717,17 +8567,6 @@ var STRIKE = {
 		height: 38,
 		light: 1.5
 	}
-};
-/**
-* A big body's end shakes more ground: its ring is `least` as wide, high and far-reaching as
-* `STRIKE` says for a body of no size, and one time more per `radius` world units. A second, lower
-* ring follows it `echoAfter` seconds behind.
-*/
-var BREAKUP = {
-	least: .7,
-	radius: 110,
-	echoAfter: .16,
-	echo: .5
 };
 /** The most blows ringing at once; past it the oldest gives way. */
 var STRIKE_LIMIT = 24;
@@ -8738,33 +8577,17 @@ var FloorStrikes = class {
 	live = [];
 	/** A blow of 0..1 `strength` on a body of radius `size`, felt `wait` seconds from the next frame. */
 	add(kind, { x, y }, size, strength, color, wait = 0) {
-		const scale = kind === "break" || kind === "blast" ? BREAKUP.least + size / BREAKUP.radius : 1;
-		this.send({
+		if (this.live.length >= STRIKE_LIMIT) this.live.shift();
+		this.live.push({
 			kind,
 			x,
 			y,
 			size,
-			scale,
 			strength,
 			color,
 			wait,
 			from: null
 		});
-		if (kind === "break" || kind === "blast") this.send({
-			kind,
-			x,
-			y,
-			size,
-			scale: scale * .8,
-			strength: strength * BREAKUP.echo,
-			color,
-			wait: wait + BREAKUP.echoAfter,
-			from: null
-		});
-	}
-	send(strike) {
-		if (this.live.length >= STRIKE_LIMIT) this.live.shift();
-		this.live.push(strike);
 	}
 	emit(frame, still) {
 		if (still) {
@@ -8784,15 +8607,15 @@ var FloorStrikes = class {
 	}
 	ring(frame, strike, age) {
 		const look = STRIKE[strike.kind];
-		const out = strike.size + look.reach * strike.scale * (.06 + .94 * (1 - (1 - age) ** 2));
-		const wide = look.width * Math.sqrt(strike.scale) * (1 + age);
+		const out = strike.size + look.reach * (.06 + .94 * (1 - (1 - age) ** 2));
+		const wide = look.width * (1 + age);
 		if (!frame.isVisible(strike.x, strike.y, out + wide * 2)) return;
 		const left = (1 - age) ** 1.4 * strike.strength;
 		const count = Math.max(12, Math.ceil(Math.PI * 2 * out / (wide * RING_STEP)));
 		run.lift();
 		for (let i = 0; i <= count; i++) {
 			const angle = i / count * Math.PI * 2;
-			run.to(frame, strike.x + Math.cos(angle) * out, strike.y + Math.sin(angle) * out, wide, look.height * strike.scale * left, strike.color, look.light * left);
+			run.to(frame, strike.x + Math.cos(angle) * out, strike.y + Math.sin(angle) * out, wide, look.height * left, strike.color, look.light * left);
 		}
 	}
 	clear() {
@@ -8802,17 +8625,18 @@ var FloorStrikes = class {
 /**
 * GLSL shared by the composite and the contour ink: `u_surge` holds light in rgb and height in
 * alpha (in `heightUnit`s) over the view, and `u_surgeStep` is one texel in uv and twice its
-* world size. `bowOf` is how far a swell of the given slope pushes the ground: the ink
+* world size. `surgeBow` is how far the swell under a point pushes the ground there: the ink
 * moves its ends by it and the composite shades the ground it came from, so a line and its
 * terrace edge bow as one.
 */
 var FLOOR_SURGE_GLSL = `
 uniform highp sampler2D u_surge;
 uniform highp vec4 u_surgeStep;
-// The uv that spans 'bowSpan' world units along each axis.
-vec2 surgeSpan() { return u_surgeStep.xy / u_surgeStep.zw * ${glslFloat(FLOOR_SURGE.bowSpan * 2)}; }
-vec2 bowOf(vec2 slope) {
-  vec2 bow = slope * ${glslFloat(FLOOR_SURGE.bow)};
+vec2 surgeBow(vec2 uv) {
+  vec2 reach = u_surgeStep.xy / u_surgeStep.zw * ${glslFloat(FLOOR_SURGE.bowSpan * 2)};
+  float dx = textureLod(u_surge, uv + vec2(reach.x, 0.0), 0.0).a - textureLod(u_surge, uv - vec2(reach.x, 0.0), 0.0).a;
+  float dy = textureLod(u_surge, uv - vec2(0.0, reach.y), 0.0).a - textureLod(u_surge, uv + vec2(0.0, reach.y), 0.0).a;
+  vec2 bow = vec2(dx, dy) * ${glslFloat(FLOOR_SURGE.heightUnit * FLOOR_SURGE.bow / (FLOOR_SURGE.bowSpan * 2))};
   return -bow / (1.0 + length(bow) / ${glslFloat(FLOOR_SURGE.bowMost)});
 }`;
 /** For the ink alone: `u_surgeView` is the view's centre and 1 / its world size (y down). */
@@ -8821,51 +8645,18 @@ uniform highp vec4 u_surgeView;
 vec2 surgeUv(vec2 world) {
   vec2 at = (world - u_surgeView.xy) * u_surgeView.zw;
   return vec2(0.5 + at.x, 0.5 - at.y);
-}
-vec2 surgeBow(vec2 uv) {
-  vec2 span = surgeSpan();
-  float dx = textureLod(u_surge, uv + vec2(span.x, 0.0), 0.0).a - textureLod(u_surge, uv - vec2(span.x, 0.0), 0.0).a;
-  float dy = textureLod(u_surge, uv - vec2(0.0, span.y), 0.0).a - textureLod(u_surge, uv + vec2(0.0, span.y), 0.0).a;
-  return bowOf(vec2(dx, dy) * ${glslFloat(FLOOR_SURGE.heightUnit / (FLOOR_SURGE.bowSpan * 2))});
 }`;
-/** For the ground. Expects `RELIEF_GLSL` and `FLOOR_LIGHT_GLSL` before inclusion. */
 var FLOOR_SURGE_GROUND_GLSL = `${FLOOR_SURGE_GLSL}
-// The swell at a point: its light, its slope, and which way along the ground that light comes
-// from, as long as it is low (the light is brightest toward its source).
-struct Swell { vec3 light; vec2 slope; vec2 low; };
-Swell swellAt(vec2 uv) {
-  vec2 span = surgeSpan();
-  vec4 here = texture(u_surge, uv);
-  vec4 across = texture(u_surge, uv + vec2(span.x, 0.0)) - texture(u_surge, uv - vec2(span.x, 0.0));
-  vec4 down = texture(u_surge, uv - vec2(0.0, span.y)) - texture(u_surge, uv + vec2(0.0, span.y));
-  const vec3 weigh = vec3(0.3, 0.4, 0.3);
-  vec2 toward = vec2(dot(across.rgb, weigh), dot(down.rgb, weigh)) * ${glslFloat(FLOOR_SURGE.lowRadius / (FLOOR_SURGE.bowSpan * 2))};
-  float bright = dot(here.rgb, weigh);
-  return Swell(here.rgb,
-    vec2(across.a, down.a) * ${glslFloat(FLOOR_SURGE.heightUnit / (FLOOR_SURGE.bowSpan * 2))},
-    toward / sqrt(dot(toward, toward) + bright * bright + 1e-7));
-}
 // Tilts the ground's normal by the swell under it.
-vec3 swellNormal(Swell swell, vec3 n) {
-  return normalize(n - vec3(swell.slope * ${glslFloat(FLOOR_SURGE.tilt)}, 0.0));
+vec3 surgeNormal(vec2 uv, vec3 n) {
+  float dx = texture(u_surge, uv + vec2(u_surgeStep.x, 0.0)).a - texture(u_surge, uv - vec2(u_surgeStep.x, 0.0)).a;
+  float dy = texture(u_surge, uv - vec2(0.0, u_surgeStep.y)).a - texture(u_surge, uv + vec2(0.0, u_surgeStep.y)).a;
+  return normalize(n - vec3(dx / u_surgeStep.z, dy / u_surgeStep.w, 0.0) * ${glslFloat(FLOOR_SURGE.tilt * FLOOR_SURGE.heightUnit)});
 }
-// The swell's light on the ground: it comes in along the floor, so it catches slopes and brows
-// turned to it, leaves level tops almost alone and stops at ridges between.
-vec3 surgeGround(Swell swell, sampler2D bake, vec4 map, vec4 relief, vec2 world, vec3 n, Terrace at, vec3 ground) {
-  float bright = max(swell.light.r, max(swell.light.g, swell.light.b));
-  if (bright < 0.004) { return vec3(0.0); }
-  const float interval = ${glslFloat(TERRAIN.CONTOUR_INTERVAL)};
-  float near = sampleReliefFast(bake, world + swell.low * ${glslFloat(FLOOR_SURGE.ridgeNear)}, map).x;
-  float far = sampleReliefFast(bake, world + swell.low * ${glslFloat(FLOOR_SURGE.ridgeFar)}, map).x;
-  float ridge = smoothstep(0.3, 1.4, (near - max(relief.x, far)) / interval);
-  // Ground well above the light shows it only its edges.
-  float above = smoothstep(0.5, 2.5, (relief.x - far) / interval);
-  vec2 caught = terraceCatch(at, n, swell.low);
-  float share = caught.y / max(caught.x, 1e-3);
-  caught.x = max(0.0, caught.x - above * ${glslFloat(FLOOR_LIGHT.terrace.top)}) * (1.0 - ${glslFloat(FLOOR_LIGHT.terrace.shade)} * ridge);
+vec3 surgeGround(vec3 light, vec3 ground, float cavity) {
   float lit = dot(ground, vec3(0.3, 0.5, 0.2));
-  vec3 glow = terraceHue(swell.light, ground, share) * caught.x * (${glslFloat(FLOOR_SURGE.ground)} + ${glslFloat(FLOOR_SURGE.relief)} * lit)
-    * (1.0 + ${glslFloat(FLOOR_SURGE.crest)} * max(0.0, -relief.w));
+  vec3 glow = light * (${glslFloat(FLOOR_SURGE.ground)} + ${glslFloat(FLOOR_SURGE.relief)} * lit)
+    * (1.0 + ${glslFloat(FLOOR_SURGE.crest)} * max(0.0, -cavity));
   return glow / (1.0 + max(glow.r, max(glow.g, glow.b)) * ${glslFloat(1 / FLOOR_SURGE.glare)});
 }`;
 
@@ -9653,7 +9444,7 @@ function cutRubble(cut) {
 		0,
 		0,
 		0
-	], .6, 12, 1);
+	], .66, 12, 1);
 	const [a, b, c] = family === 1 || family === 2 ? cut.axle(.4) : cut.frame(.4);
 	const spread = (count, reach, radius) => {
 		const turn = cut.random() * TAU;
@@ -9665,27 +9456,27 @@ function cutRubble(cut) {
 		}
 	};
 	if (family === 0) {
-		lump(a, .2, .8);
-		lump(mix3(a, -1, b, .5, c, .2), .55, .44);
-		lump(mix3(a, -.7, b, -.8, c, -.3), .58, .42);
-		lump(mix3(a, -.5, b, .1, c, 1), .6, .4);
-		lump(mix3(a, -.4, b, .3, c, -1), .58, .42);
+		lump(a, .26, .74);
+		lump(mix3(a, -1, b, .6, c, .2), .66, .36);
+		lump(mix3(a, -.7, b, -.9, c, -.3), .68, .34);
+		lump(mix3(a, -.4, b, .1, c, 1), .7, .32);
+		lump(mix3(a, -.3, b, .3, c, -1), .68, .34);
 	} else if (family === 1) {
-		lump(a, .36, .66);
-		lump(mix3(a, -1, b, .15, c, 0), .4, .62);
-		lump(mix3(b, 1, c, .3, a, .1), .56, .44);
-		lump(mix3(b, -.8, c, -.7, a, -.1), .56, .44);
-	} else if (family === 2) spread(8, () => cut.between(.52, .6), () => cut.between(.4, .5));
-	else if (family === 3) spread(5, () => cut.between(.4, .5), () => cut.between(.5, .62));
+		lump(a, .46, .56);
+		lump(mix3(a, -1, b, .15, c, 0), .5, .52);
+		lump(mix3(b, 1, c, .3, a, .1), .66, .34);
+		lump(mix3(b, -.8, c, -.7, a, -.1), .68, .32);
+	} else if (family === 2) spread(8, () => cut.between(.6, .7), () => cut.between(.3, .42));
+	else if (family === 3) spread(5, () => cut.between(.5, .58), () => cut.between(.42, .52));
 	else {
 		cut.boulder([
 			0,
 			0,
 			0
 		], .92, 13).faces.push(cut.face(b, .5), cut.face(mix3(b, -1, a, .3, c, 0), .56));
-		lump(mix3(b, 1, a, .4, c, .3), .6, .4);
-		lump(mix3(b, -1, a, .6, c, -.3), .6, .4);
-		lump(mix3(b, -.9, a, -.8, c, .2), .58, .42);
+		lump(mix3(b, 1, a, .4, c, .3), .68, .34);
+		lump(mix3(b, -1, a, .6, c, -.3), .68, .34);
+		lump(mix3(b, -.9, a, -.8, c, .2), .66, .36);
 	}
 }
 /** Crystal: a few bold spars grown through and out of each other, gaps between their points. */
@@ -10359,6 +10150,398 @@ function mirrorBody(seed, offsets) {
 }
 
 /**
+* Which planes of a rock body each part of the view can meet. A grid lies over
+* the view of a turned rock; each cell holds the list of rows (`rockBodies.ts`)
+* that can show, or bound what shows, within `SEAM_REACH` of any point in it,
+* so a pixel of the WebGL2 rock shader tests some twenty planes, not a hundred.
+*
+* A list never misses a plane, or whole square cells of a rock would drop out
+* and blink as it rolls. It is built from the body's own faces as polygons in
+* space: no point of a body lies farther than 1 from its centre, so while the
+* rock turns `HOLDS` either way no point of a face moves farther than that, and
+* a cell lists every face that comes within its own reach, that turn and
+* `SEAM_REACH` of its middle. A line that misses a convex block near a cell
+* leaves it through an outline edge in the same reach, so a block's listed
+* faces also tell every pixel past its outline that it is outside. Only a block
+* none of whose bare surface comes that near is left out whole.
+*/
+/** Cells each way, and how far out from the centre they cover; beyond it the border cells serve. */
+var GRID = 12;
+var GRID_REACH = 1.1;
+var CELLS = 144;
+/** No point of a cell lies farther than this from its middle. */
+var CELL_REACH = GRID_REACH / GRID * Math.SQRT2;
+/** Lists hold while a rock turns up to this far (radians) from where they were written. */
+var LISTS_HOLD = .06;
+/** Every seam, valley, rim and soft shadow edge ends this near the edge it runs along (unit radius). */
+var SEAM_REACH = .17;
+/** Entries of one list at most, end mark and all: rows are three to a float. */
+var LIST_ENTRIES = 132;
+var ENTRIES_PER_TEXEL = 12;
+var END_MARK = 255;
+/**
+* One float a cell says where its list starts, and in `START_ROOM`s past that how far
+* its middle lies inside the outline or, under zero, outside it, at the least: a shadow
+* asks the planes only near its edge. In `DEPTH_STEP`s from `DEPTH_ZERO`, which is what a
+* cell says that cannot tell. The lists follow, each from a texel of its own.
+*/
+var START_TEXELS = CELLS / 4;
+var LIST_TEXELS = 700;
+var START_ROOM = 1024;
+var DEPTH_STEP = .005;
+var DEPTH_ZERO = 300;
+/** Texels of a row of the form texture: the body's planes, then its cells. */
+var ROCK_FORM_TEXELS = 208 + START_TEXELS + LIST_TEXELS;
+/** A body of one block this small is listed whole in every cell: it may turn any way. */
+var WHOLE_ROWS = 24;
+var EPS = 1e-4;
+/** Bits of surface smaller than this are thinner than any drawn line. */
+var CRUMB = 1e-5;
+function area(points) {
+	const [ax, ay, az] = points;
+	let x = 0;
+	let y = 0;
+	let z = 0;
+	for (let k = 3; k + 5 < points.length; k += 3) {
+		const ux = points[k] - ax;
+		const uy = points[k + 1] - ay;
+		const uz = points[k + 2] - az;
+		const vx = points[k + 3] - ax;
+		const vy = points[k + 4] - ay;
+		const vz = points[k + 5] - az;
+		x += uy * vz - uz * vy;
+		y += uz * vx - ux * vz;
+		z += ux * vy - uy * vx;
+	}
+	return Math.hypot(x, y, z) / 2;
+}
+/** What of a polygon lies in a convex block, or nothing. */
+function within(points, block) {
+	let kept = points;
+	for (const { n, d } of block) {
+		kept = clipped$1(kept, n, d - EPS);
+		if (kept.length < 9) return null;
+	}
+	return area(kept) > CRUMB ? kept : null;
+}
+/** Take a convex block out of polygons; one the block does not touch stays whole. */
+function clearOf(pieces, block) {
+	return pieces.flatMap((piece) => {
+		if (!within(piece, block)) return [piece];
+		const kept = [];
+		let rest = piece;
+		for (const { n, d } of block) {
+			const past = clipped$1(rest, [
+				-n[0],
+				-n[1],
+				-n[2]
+			], EPS - d);
+			if (past.length >= 9 && area(past) > CRUMB) kept.push(past);
+			rest = clipped$1(rest, n, d - EPS);
+			if (rest.length < 9) break;
+		}
+		return kept;
+	});
+}
+function partsOf({ rows, count }) {
+	const groups = [];
+	for (let row = 0; row < count; row++) {
+		const o = row * 4;
+		const d = rows[o + 3];
+		if (d >= 1e3) {
+			groups.push({
+				header: row,
+				bite: d >= BITE_HEADER,
+				faces: []
+			});
+			continue;
+		}
+		const x = rows[o];
+		const y = rows[o + 1];
+		const z = rows[o + 2];
+		const scale = Math.hypot(x, y, z);
+		groups.at(-1).faces.push({
+			n: [
+				x / scale,
+				y / scale,
+				z / scale
+			],
+			d: d / scale,
+			tag: scale - 1,
+			row
+		});
+	}
+	const bites = groups.filter(({ bite }) => bite);
+	return groups.map(({ header, bite, faces }) => {
+		const sides = sidesOf(faces);
+		const bare = [];
+		if (!bite) {
+			for (const { n, points } of sides) {
+				let pieces = [points];
+				for (const other of groups) if (other.header !== header) pieces = clearOf(pieces, other.faces);
+				for (const piece of pieces) bare.push({
+					n,
+					points: piece
+				});
+			}
+			for (const gone of bites) for (const { n, points } of sidesOf(gone.faces)) {
+				const wall = within(points, faces);
+				if (wall) bare.push({
+					n: [
+						-n[0],
+						-n[1],
+						-n[2]
+					],
+					points: wall
+				});
+			}
+		}
+		return {
+			header,
+			bite,
+			faces: sides,
+			bare
+		};
+	});
+}
+var parts = /* @__PURE__ */ new WeakMap();
+var spans$1 = new Float64Array(CELLS);
+var needed = new Uint8Array(CELLS);
+var near = new Uint8Array(CELLS);
+var lengths = new Uint16Array(CELLS);
+var lists = /* @__PURE__ */ new Uint8Array(19008);
+var opened = new Uint8Array(CELLS);
+var depths = new Float64Array(CELLS);
+var bitten = new Uint8Array(CELLS);
+var corners = /* @__PURE__ */ new Float64Array(96);
+function middle(k) {
+	return (k + .5) * 2 * GRID_REACH / GRID - GRID_REACH;
+}
+/** The column or row of cells whose middles lie at or past `at`. */
+function cellFrom(at) {
+	return Math.ceil((at + GRID_REACH) * GRID / (2 * GRID_REACH) - .5);
+}
+/**
+* Set `near` for every cell whose middle a turned polygon comes within `reach`
+* of, or, where `spans` puts the middle outside the block, within `outside`.
+*/
+function markNear(points, turn, reach, outside) {
+	const count = points.length / 3;
+	if (corners.length < count * 2) corners = new Float64Array(count * 2);
+	let left = Number.POSITIVE_INFINITY;
+	let right = Number.NEGATIVE_INFINITY;
+	let top = Number.POSITIVE_INFINITY;
+	let bottom = Number.NEGATIVE_INFINITY;
+	for (let k = 0; k < count; k++) {
+		const [x, y] = turned(turn, points[k * 3], points[k * 3 + 1], points[k * 3 + 2]);
+		corners[k * 2] = x;
+		corners[k * 2 + 1] = y;
+		left = Math.min(left, x);
+		right = Math.max(right, x);
+		top = Math.min(top, y);
+		bottom = Math.max(bottom, y);
+	}
+	const x0 = Math.max(0, cellFrom(left - outside));
+	const x1 = Math.min(GRID, cellFrom(right + outside));
+	const y0 = Math.max(0, cellFrom(top - outside));
+	const y1 = Math.min(GRID, cellFrom(bottom + outside));
+	for (let row = y0; row < y1; row++) {
+		const y = middle(row);
+		for (let column = x0; column < x1; column++) {
+			const cell = row * GRID + column;
+			const from = spans$1[cell] < 0 ? outside : reach;
+			if (polygonNear(count, middle(column), y, from * from)) near[cell] = 1;
+		}
+	}
+}
+/** Whether (x, y) lies in the convex polygon in `corners` or within the root of `square` of it. */
+function polygonNear(count, x, y, square) {
+	let left = false;
+	let right = false;
+	let ax = corners[count * 2 - 2];
+	let ay = corners[count * 2 - 1];
+	for (let k = 0; k < count; k++) {
+		const bx = corners[k * 2];
+		const by = corners[k * 2 + 1];
+		const ex = bx - ax;
+		const ey = by - ay;
+		const px = x - ax;
+		const py = y - ay;
+		const side = ex * py - ey * px;
+		left ||= side > 0;
+		right ||= side < 0;
+		const t = Math.min(1, Math.max(0, (px * ex + py * ey) / Math.max(ex * ex + ey * ey, 1e-12)));
+		const dx = px - ex * t;
+		const dy = py - ey * t;
+		if (dx * dx + dy * dy <= square) return true;
+		ax = bx;
+		ay = by;
+	}
+	return !(left && right);
+}
+/** Into `spans`: how far each cell's middle lies inside the outline of a turned block, under zero outside it. */
+function measureInside(part, turn) {
+	spans$1.fill(Number.POSITIVE_INFINITY);
+	const flat = [];
+	for (const { points } of part.faces) for (let k = 0; k < points.length; k += 3) {
+		const [x, y] = turned(turn, points[k], points[k + 1], points[k + 2]);
+		flat.push([x, y]);
+	}
+	flat.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+	const hull = [];
+	for (const way of [1, -1]) {
+		const from = hull.length;
+		for (let i = 0; i < flat.length; i++) {
+			const at = flat[way > 0 ? i : flat.length - 1 - i];
+			while (hull.length >= from + 2) {
+				const a = hull[hull.length - 2];
+				const b = hull[hull.length - 1];
+				if ((b[0] - a[0]) * (at[1] - a[1]) - (b[1] - a[1]) * (at[0] - a[0]) > 1e-12) break;
+				hull.pop();
+			}
+			hull.push(at);
+		}
+		hull.pop();
+	}
+	for (const [k, [ax, ay]] of hull.entries()) {
+		const [bx, by] = hull[(k + 1) % hull.length];
+		const length = Math.hypot(bx - ax, by - ay);
+		if (length < 1e-9) continue;
+		for (let cell = 0; cell < CELLS; cell++) {
+			const x = middle(cell % GRID) - ax;
+			const y = middle(Math.floor(cell / GRID)) - ay;
+			spans$1[cell] = Math.min(spans$1[cell], ((bx - ax) * y - (by - ay) * x) / length);
+		}
+	}
+}
+function add$1(cell, row) {
+	const length = lengths[cell];
+	if (length >= 131) return false;
+	lists[cell * LIST_ENTRIES + length] = row;
+	lengths[cell] = length + 1;
+	return true;
+}
+/** Fill the lists of a body seen turned one way; false when they do not fit the texture. */
+function fill$1(body, turn, holds) {
+	let all = parts.get(body);
+	if (!all) {
+		all = partsOf(body);
+		parts.set(body, all);
+	}
+	const reach = CELL_REACH + holds + SEAM_REACH;
+	/** Past the outline a block's nearest face must be there however the rock turns, once any is. */
+	const beside = reach + 2 * holds;
+	/** Faces nearer edge-on than this may turn to either side while the lists hold. */
+	const swing = Math.sin(holds);
+	lengths.fill(0);
+	bitten.fill(0);
+	depths.fill(Number.NEGATIVE_INFINITY);
+	for (const part of all) {
+		needed.fill(part.bite ? 1 : 0);
+		spans$1.fill(-1);
+		if (!part.bite) {
+			near.fill(0);
+			for (const { n, points } of part.bare) if (turned(turn, n[0], n[1], n[2])[2] > -swing) markNear(points, turn, reach, reach);
+			needed.set(near);
+			measureInside(part, turn);
+			for (let cell = 0; cell < CELLS; cell++) {
+				const inside = spans$1[cell];
+				const depth = bitten[cell] === 0 ? inside : Math.min(0, inside);
+				depths[cell] = Math.max(depths[cell], depth);
+			}
+		}
+		opened.fill(0);
+		const seen = part.faces.map((face) => ({
+			face,
+			z: turned(turn, face.n[0], face.n[1], face.n[2])[2]
+		})).sort((a, b) => Math.abs(b.z) - Math.abs(a.z));
+		for (const { face, z } of seen) {
+			const { points, row } = face;
+			near.fill(0);
+			markNear(points, turn, reach, beside);
+			for (let cell = 0; cell < CELLS; cell++) {
+				if (near[cell] === 0 || needed[cell] === 0) continue;
+				if (!part.bite && z < -swing && spans$1[cell] > reach && bitten[cell] === 0) continue;
+				if (part.bite) bitten[cell] = 1;
+				if (opened[cell] === 0) {
+					opened[cell] = 1;
+					if (!add$1(cell, part.header)) return false;
+				}
+				if (!add$1(cell, row)) return false;
+			}
+		}
+	}
+	let texels = 0;
+	for (let cell = 0; cell < CELLS; cell++) texels += Math.floor(lengths[cell] / ENTRIES_PER_TEXEL) + 1;
+	return texels <= LIST_TEXELS;
+}
+/**
+* Write the cells of a body seen turned one way into `out`, a whole row of the
+* form texture. Returns how far (radians) it may turn before they must be
+* written again: `LISTS_HOLD`, or less where a body is too crowded to list for so
+* long.
+*/
+function writeCells(body, turn, out) {
+	let holds = Number.POSITIVE_INFINITY;
+	if (body.count <= WHOLE_ROWS) {
+		depths.fill(0);
+		for (let cell = 0; cell < CELLS; cell++) {
+			lengths[cell] = body.count;
+			for (let row = 0; row < body.count; row++) lists[cell * LIST_ENTRIES + row] = row;
+		}
+	} else {
+		holds = LISTS_HOLD;
+		while (!fill$1(body, turn, holds)) {
+			holds /= 2;
+			if (holds < .00375) throw new Error("A rock body has more faces in one place than its cells can list");
+		}
+	}
+	let texel = 208 + START_TEXELS;
+	for (let cell = 0; cell < CELLS; cell++) {
+		const depth = depths[cell];
+		const least = Math.sign(depth) * Math.max(0, Math.abs(depth) - LISTS_HOLD);
+		const steps = Math.max(-300, Math.trunc(least / DEPTH_STEP)) + DEPTH_ZERO;
+		out[832 + cell] = texel + steps * START_ROOM;
+		const length = lengths[cell];
+		const from = cell * LIST_ENTRIES;
+		const entry = (k) => k < length ? lists[from + k] : END_MARK;
+		const words = (Math.floor(length / ENTRIES_PER_TEXEL) + 1) * 4;
+		for (let k = 0; k < words; k++) out[texel * 4 + k] = entry(k * 3) + entry(k * 3 + 1) * 256 + entry(k * 3 + 2) * 65536;
+		texel += words / 4;
+	}
+	return holds;
+}
+/** How the shaders walk a list: entry by entry to the end mark. Expects `rockRow`. */
+var ROCK_CELLS_GLSL = `
+ivec2 rockCell(vec2 p) {
+  return clamp(ivec2((p + ${glslFloat(GRID_REACH)}) * ${glslFloat(GRID / (2 * GRID_REACH))}), 0, 11);
+}
+int rockStart(int form, ivec2 cell) {
+  int at = cell.y * ${GRID} + cell.x;
+  return int(rockRow(form, 208 + at / 4)[at - (at / 4) * 4]);
+}
+// The first texel of the list of rows near p.
+int rockList(int form, vec2 p) {
+  return rockStart(form, rockCell(p)) & 1023;
+}
+// How far inside the outline p lies at least, under zero outside; 0 where its cell cannot tell.
+float rockDepth(int form, vec2 p) {
+  ivec2 cell = rockCell(p);
+  vec2 middle = (vec2(cell) + 0.5) * ${glslFloat(2 * GRID_REACH / GRID)} - ${glslFloat(GRID_REACH)};
+  float depth = float(rockStart(form, cell) / ${START_ROOM} - ${DEPTH_ZERO}) * ${glslFloat(DEPTH_STEP)};
+  return sign(depth) * max(0.0, abs(depth) - distance(p, middle));
+}
+int rockEntry(uvec4 words, int k) {
+  int at = k - (k / ${ENTRIES_PER_TEXEL}) * ${ENTRIES_PER_TEXEL};
+  return int((words[at / 3] >> uint(8 * (at - (at / 3) * 3))) & 255u);
+}`;
+var ROCK_LIST = {
+	entries: LIST_ENTRIES,
+	perTexel: ENTRIES_PER_TEXEL,
+	end: END_MARK
+};
+
+/**
 * Every rock body in use, turned to the way it faces this frame. A body is a
 * few convex blocks and the bites out of them (`rockBodies.ts`); seen from
 * above, each plane of it is a slope over the view's (x, y), so at every pixel
@@ -10368,60 +10551,18 @@ function mirrorBody(seed, offsets) {
 *
 * The WebGL2 rock shader keeps each body as one texture row, turns its planes
 * itself and finds the height, the face and the distance to its edges at every
-* pixel (`ROCK_FORM_GLSL`). It walks only the planes its grid cell lists: those
-* lists hold for a small turn either way (`LIST_TURN`), then are written again.
+* pixel (`ROCK_FORM_GLSL`). It walks only the planes its grid cell lists
+* (`rockCells.ts`).
 * The Canvas 2D twin and the title stage draw the same planes as polygons
 * (`rockFacets.ts`).
 */
-/**
-* For each cell of a grid laid over the view of the rock, a list of the rows
-* that can show or meet another within it: a pixel tests about ten planes, not
-* a hundred. A list holds row numbers, three to a float, up to `END_MARK`; each
-* bite's and block's header comes before its own planes.
-*/
-var GRID = 12;
-/** The grid covers this far out from the centre; beyond it the border cells serve. */
-var GRID_REACH = 1.1;
-var LIST_TEXELS = 6;
-var LIST_ENTRIES = 71;
-var END_MARK = 255;
-/**
-* Beside the lists lies a map, `MAP` cells a side over the same view, of how far
-* inside the outline (or, under zero, outside) each cell's middle lies: a
-* shadow asks the planes only near its edge. Three cells to a float, in
-* `DEPTH_STEP`s from `DEPTH_ZERO`.
-*/
-var MAP = 24;
-var DEPTH_STEP = .005;
-var DEPTH_ZERO = 100;
 /** A plane nearer edge-on than this counts as this steep. */
 var STEEPEST = .004;
-/** Lists hold while a rock turns up to this far (radians) from where they were written. */
-var LIST_TURN = .075;
-/** Past this share of it they may be written again, a few a frame. */
+/** No point of any body lies this far from its centre: a block no listed plane ends, ends here. */
+var BODY_REACH = 1.2;
+/** Past this share of the turn a row's cells hold for they may be written again, a few a frame. */
 var EARLY_TURN = .6;
 var EARLY_LISTS = 2;
-/**
-* No point of any body lies this far from its centre. A list may leave out a
-* plane that a turn brings face on, or whose place another takes: a block that
-* no listed plane ends, ends here, not in the endless.
-*/
-var BODY_REACH = 1.2;
-/** An edge farther than this from a pixel adds nothing to it: past every seam, cleft and soft shadow edge. */
-var EDGE_REACH = .17;
-/** A body of one block this small is listed whole in every cell: it may turn any way. */
-var WHOLE_ROWS = 24;
-/**
-* Bites and blocks a pixel keeps while it looks for the edges round it: one over more keeps the
-* last place for the rest. A GPU holds them all in registers, and the more of those a pixel takes
-* the fewer pixels run at once, so each is packed into two floats.
-*/
-var SPANS = 12;
-/** Texels per form: the body's rows, then the grid's lists, then the map. */
-/** The outline may lie this much nearer than the map says: between two middles, or turned since. */
-var MAP_SLACK = GRID_REACH / MAP * Math.SQRT2 + LIST_TURN / 2;
-var MAP_AT = 1072;
-var ROCK_FORM_TEXELS = MAP_AT + 48;
 /** Damage stages: chunks lost. */
 var ROCK_WEAR_STAGES = [
 	.26,
@@ -10460,24 +10601,9 @@ function posed(body, turn) {
 }
 var spans = Array.from({ length: 40 }, () => ({
 	header: 0,
-	end: 0,
 	top: 0,
-	topRow: 0,
-	low: 0,
-	lowRow: 0,
-	rim: 0,
-	rimNear: 0,
-	rimFar: 0,
-	measured: false
+	low: 0
 }));
-/** Height of every row of the form `spanAt` was last asked about, at its point. */
-var heights = /* @__PURE__ */ new Float64Array(208);
-/** Squared difference of two rows' slopes. */
-function apart(slopes, a, b) {
-	const dx = slopes[a * 3] - slopes[b * 3];
-	const dy = slopes[a * 3 + 1] - slopes[b * 3 + 1];
-	return dx * dx + dy * dy;
-}
 /** Fill `spans` with every bite and block at view point (x, y); returns how many. */
 function spanAt(form, x, y) {
 	const { slopes, facing, body } = form;
@@ -10486,31 +10612,16 @@ function spanAt(form, x, y) {
 	for (let i = 0; i <= body.count; i++) {
 		const side = i === body.count ? 2 : facing[i];
 		if (side === 2) {
-			if (i > 0) {
-				span.end = i;
-				span.rim = (span.top - span.low) / Math.max(Math.sqrt(apart(slopes, span.topRow, span.lowRow)), .05);
-				count += 1;
-			}
+			if (i > 0) count += 1;
 			span = spans[count];
 			span.header = i;
 			span.top = 1e6;
 			span.low = -1e6;
-			span.topRow = i + 1;
-			span.lowRow = i + 1;
-			span.measured = false;
 			continue;
 		}
 		const h = slopes[i * 3] * x + slopes[i * 3 + 1] * y + slopes[i * 3 + 2];
-		heights[i] = h;
-		if (side === 1) {
-			if (h < span.top) {
-				span.top = h;
-				span.topRow = i;
-			}
-		} else if (h > span.low) {
-			span.low = h;
-			span.lowRow = i;
-		}
+		if (side === 1) span.top = Math.min(span.top, h);
+		else span.low = Math.max(span.low, h);
 	}
 	return count;
 }
@@ -10543,204 +10654,6 @@ function outlineRadius(form, cos, sin) {
 	while (reach > .3 && !sampleRock(form, cos * reach, sin * reach).inside) reach -= .02;
 	return reach;
 }
-/** No point of a cell lies farther than this from its middle. */
-var CELL_REACH = GRID_REACH / GRID * Math.SQRT2;
-/** Neither the rock nor its soft shadow edge needs a list this far out. */
-var LIST_REACH = 1.2;
-/** A crowded cell tries again with this share of the margin, this often; then its last rows go. */
-var TIGHTER = .7;
-var TIGHTER_TRIES = 10;
-var list = [];
-/** The map of the form being written: how many cells its outline lies away, over zero inside; 0 all over where unknown. */
-var map = /* @__PURE__ */ new Float64Array(576);
-function bittenTop(form, count, span) {
-	const shown = {
-		span,
-		height: span.top,
-		row: span.topRow
-	};
-	for (let b = 0; b < count; b++) {
-		const bite = spans[b];
-		if (!isBite(form, bite)) break;
-		if (shown.height < bite.top && shown.height > bite.low) {
-			shown.height = bite.low;
-			shown.row = bite.lowRow;
-		}
-	}
-	return shown;
-}
-/**
-* Find the near and far plane of a block or bite whose shared line lies
-* farthest out from the point of `spanAt`, or least far in: `rim` is then the true
-* distance to its outline from inside, and no more than it from outside.
-*/
-function measure(form, span) {
-	if (span.measured) return;
-	span.measured = true;
-	const { slopes, facing } = form;
-	let least = Number.POSITIVE_INFINITY;
-	for (let i = span.header + 1; i < span.end; i++) {
-		if (facing[i] !== 1) continue;
-		const sx = slopes[i * 3];
-		const sy = slopes[i * 3 + 1];
-		const h = heights[i];
-		for (let j = span.header + 1; j < span.end; j++) {
-			if (facing[j] !== 0) continue;
-			const fx = slopes[j * 3];
-			const fy = slopes[j * 3 + 1];
-			const gap = h - heights[j];
-			const dx = sx - fx;
-			const dy = sy - fy;
-			const square = gap * Math.abs(gap) / Math.max(dx * dx + dy * dy, .0025);
-			if (square < least) {
-				least = square;
-				span.rimNear = i;
-				span.rimFar = j;
-			}
-		}
-	}
-	span.rim = Math.sign(least) * Math.sqrt(Math.abs(least));
-}
-/**
-* List, into `list`, every row that bounds its block within `near` of view
-* point (x, y), of the blocks that show or meet what shows within `margin`. Of
-* a block that shows, the faces that meet its own within `margin` count too:
-* only those have ridges to draw.
-*/
-function listNear(form, x, y, near, margin) {
-	const { slopes, facing } = form;
-	const count = spanAt(form, x, y);
-	const meets = (a, b, rise, reach) => rise * rise < reach * reach * Math.max(apart(slopes, a, b), 4e-4);
-	const bounds = (span, i, ridges) => {
-		if (i === span.topRow || i === span.lowRow) return true;
-		const h = heights[i];
-		return facing[i] === 1 ? meets(i, span.topRow, h - span.top, ridges) : meets(i, span.lowRow, h - span.low, near);
-	};
-	list.length = 0;
-	let whole = null;
-	let torn = null;
-	let bitten = false;
-	let deep = false;
-	for (let k = 0; k < count; k++) {
-		const span = spans[k];
-		if (isBite(form, span)) {
-			measure(form, span);
-			bitten ||= span.rim > -margin;
-			deep ||= span.rim > margin;
-			if (span.rim > -margin) {
-				list.push(span.header);
-				for (let i = span.header + 1; i < span.end; i++) if (bounds(span, i, near)) list.push(i);
-			}
-		} else if (span.rim > 0) {
-			const own = {
-				span,
-				height: span.top,
-				row: span.topRow
-			};
-			const cut = bittenTop(form, count, span);
-			whole = !whole || own.height > whole.height ? own : whole;
-			torn = !torn || cut.height > torn.height ? cut : torn;
-		}
-	}
-	if (whole) measure(form, whole.span);
-	if (torn && torn.span !== whole?.span) measure(form, torn.span);
-	const under = (own, top, reach) => top !== null && own.span !== top.span && top.span.rim > reach && (own.row === top.row || own.height < top.height && !meets(own.row, top.row, top.height - own.height, reach));
-	const hidden = (span, reach) => (deep || under({
-		span,
-		height: span.top,
-		row: span.topRow
-	}, whole, reach)) && (!bitten || under(bittenTop(form, count, span), torn, reach));
-	for (let k = 0; k < count; k++) {
-		const span = spans[k];
-		if (isBite(form, span) || span.rim < -margin) continue;
-		if (hidden(span, margin)) continue;
-		measure(form, span);
-		if (span.rim < -margin) continue;
-		list.push(span.header, span.rimNear, span.rimFar);
-		const ridges = hidden(span, near) ? near : margin;
-		for (let i = span.header + 1; i < span.end; i++) if (i !== span.rimNear && i !== span.rimFar && (facing[i] === 1 || span.rim < margin) && bounds(span, i, ridges)) list.push(i);
-	}
-}
-/** Write the lists of every grid cell of `form` into `out` from float `offset`. */
-function writeLists(form, out, offset) {
-	for (let cell = 0; cell < 144; cell++) {
-		const x = (cell % GRID + .5) * 2 * GRID_REACH / GRID - GRID_REACH;
-		const y = (Math.floor(cell / GRID) + .5) * 2 * GRID_REACH / GRID - GRID_REACH;
-		list.length = 0;
-		if (Math.hypot(x, y) < LIST_REACH + CELL_REACH) {
-			let share = 1;
-			for (let k = 0; k <= TIGHTER_TRIES && (k === 0 || list.length >= LIST_ENTRIES); k++) {
-				const near = LIST_TURN * share + CELL_REACH;
-				listNear(form, x, y, near, near + EDGE_REACH * share);
-				share *= TIGHTER;
-			}
-			list.length = Math.min(list.length, 70);
-		}
-		writeList(out, offset + cell * LIST_TEXELS * 4);
-		for (let quarter = 0; quarter < 4; quarter++) {
-			const right = quarter % 2;
-			const down = quarter >> 1;
-			const half = GRID_REACH / GRID / 2;
-			map[(Math.floor(cell / GRID) * 2 + down) * MAP + cell % GRID * 2 + right] = listedAt(form, x + (right * 2 - 1) * half, y + (down * 2 - 1) * half) ? 1 : -1;
-		}
-	}
-	spreadMap();
-}
-/** Whether the rock covers view point (x, y), by the planes in `list`. */
-function listedAt(form, x, y) {
-	const { slopes, facing } = form;
-	let top = Number.POSITIVE_INFINITY;
-	let low = Number.POSITIVE_INFINITY;
-	let bite = false;
-	for (const i of list) {
-		if (facing[i] === 2) {
-			if (!bite && top > low) return true;
-			bite = form.body.rows[i * 4 + 3] >= BITE_HEADER;
-			top = Number.POSITIVE_INFINITY;
-			low = Number.NEGATIVE_INFINITY;
-			continue;
-		}
-		const h = slopes[i * 3] * x + slopes[i * 3 + 1] * y + slopes[i * 3 + 2];
-		if (facing[i] === 1) top = Math.min(top, h);
-		else low = Math.max(low, h);
-	}
-	return !bite && top > low;
-}
-/** Turn a `map` of 1 inside and -1 outside into how many cells away the nearest cell of the other kind lies. */
-function spreadMap() {
-	const far = MAP;
-	for (let k = 0; k < map.length; k++) map[k] = map[k] * far;
-	const reach = (k, from, step) => {
-		const own = map[k];
-		const other = map[from];
-		const away = own > 0 === other > 0 ? Math.abs(other) + step : step;
-		if (away < Math.abs(own)) map[k] = own > 0 ? away : -away;
-	};
-	for (const way of [1, -1]) for (let n = 0; n < map.length; n++) {
-		const k = way > 0 ? n : map.length - 1 - n;
-		const column = k % MAP;
-		const row = Math.floor(k / MAP);
-		const before = way > 0 ? column > 0 : column < 23;
-		const after = way > 0 ? column < 23 : column > 0;
-		if (before) reach(k, k - way, 1);
-		if (way > 0 ? row > 0 : row < 23) {
-			reach(k, k - way * MAP, 1);
-			if (before) reach(k, k - way * 25, Math.SQRT2);
-			if (after) reach(k, k - way * 23, Math.SQRT2);
-		}
-	}
-}
-function writeMap(out) {
-	const cell = 2 * GRID_REACH / MAP;
-	const byte = (k) => Math.min(254, Math.max(0, Math.round(map[k] * cell / DEPTH_STEP) + DEPTH_ZERO));
-	for (let k = 0; k < map.length; k += 3) out[MAP_AT * 4 + k / 3] = byte(k) + byte(k + 1) * 256 + byte(k + 2) * 65536;
-}
-function writeList(out, offset) {
-	for (let k = 0; k < 24; k++) {
-		const at = k * 3;
-		out[offset + k] = (list[at] ?? END_MARK) + (list[at + 1] ?? END_MARK) * 256 + (list[at + 2] ?? END_MARK) * 65536;
-	}
-}
 var FORM_SLOTS = 512;
 /** Struck directions are kept to this many steps each way, so a fight never recuts a rock per hit. */
 var STRUCK_STEPS = 6;
@@ -10763,6 +10676,8 @@ var RockForms = class {
 	used = new Float64Array(FORM_SLOTS);
 	slotOf = /* @__PURE__ */ new Map();
 	changes = new Float64Array(FORM_SLOTS);
+	/** How far each row may turn before its cells must be written again. */
+	holds = new Float64Array(FORM_SLOTS);
 	/** Intact cuts of the rocks in play, so damage works on the rock that was there. */
 	cuts = /* @__PURE__ */ new Map();
 	clock = 0;
@@ -10811,14 +10726,15 @@ var RockForms = class {
 		const key = -2 - (mineral * 8 + variant % 8);
 		return this.slot(key, () => shardBody(9001 - key, mineral));
 	}
-	/** The body in row `slot` is drawn turned this way: write its lists again once it has turned past them. */
+	/** The body in row `slot` is drawn turned this way: write its cells again once it has turned past them. */
 	face(slot, turn) {
 		const form = this.form(slot);
 		const q = form.turn;
 		const cos = Math.abs(q[0] * turn[0] + q[1] * turn[1] + q[2] * turn[2] + q[3] * turn[3]);
 		const off = 2 * Math.acos(Math.min(1, cos));
-		if (off < LIST_TURN) {
-			if (off < LIST_TURN * EARLY_TURN || this.early <= 0) return;
+		const holds = this.holds[slot];
+		if (off < holds) {
+			if (off < holds * EARLY_TURN || this.early <= 0) return;
 			this.early -= 1;
 		}
 		this.write(slot, posed(form.body, turn));
@@ -10847,16 +10763,8 @@ var RockForms = class {
 	/** The texture row the shader reads form `slot` from, good until the next call. */
 	row(slot) {
 		const form = this.form(slot);
-		const { rows, count } = form.body;
-		this.texels.fill(0);
-		this.texels.set(rows);
-		if (count <= WHOLE_ROWS) {
-			list.length = 0;
-			map.fill(0);
-			for (let i = 0; i < count; i++) list.push(i);
-			for (let cell = 0; cell < 144; cell++) writeList(this.texels, (208 + cell * LIST_TEXELS) * 4);
-		} else writeLists(form, this.texels, 832);
-		writeMap(this.texels);
+		this.texels.set(form.body.rows);
+		this.holds[slot] = writeCells(form.body, form.turn, this.texels);
 		return this.texels;
 	}
 	/** Whether row `slot` changed after `version`. */
@@ -10884,6 +10792,7 @@ var RockForms = class {
 	}
 	write(slot, form) {
 		this.forms[slot] = form;
+		this.holds[slot] = LISTS_HOLD;
 		this.version += 1;
 		this.changes[slot] = this.version;
 	}
@@ -10895,25 +10804,20 @@ var rockForms = new RockForms();
 * pixel is turned into body axes once, so no plane is turned.
 *
 * `rockShape` fills `RockHit` at view point `p` (unit radius): the side that
-* shows, the height, the row it came from and its block's, that block's own rim
-* and `rim`, the signed distance to the rock's outline, positive inside. It
-* keeps what every bite and block spans there in `g_spans`, so `rockEdges` need
-* walk only the planes of the block that shows. That calls
-* `rockEdge(distance, pair, valley, across)` for each side the surface meets: the distance to the line
-* they share, a symmetric 0..1 id of that seam, whether it is a valley, and the
-* side across it. Expects `uniform highp sampler2D u_forms`; call `rockTurn`
-* first.
+* shows, the height, the row it came from and its block's, and `rim`, the signed
+* distance to the rock's outline, positive inside. `rockEdges` then walks every
+* plane the winner can meet and calls `rockEdge(distance, pair, valley, across)` for
+* each: the distance to the line they share, a symmetric 0..1 id of that seam,
+* whether it is a valley, and the side across it. Expects
+* `uniform highp sampler2D u_forms`; call `rockTurn` first.
 */
 var ROCK_FORM_GLSL = `
 struct RockHit {
   vec4 side;
   float height;
   float rim;
-  float own;  // rim of its block alone
   int row;    // under zero in the wall of a bite
   int block;  // row of its block's header
-  int span;   // its block's place in g_spans
-  int entry;  // and its header's in the list
 };
 struct RockSpan {
   vec4 top;
@@ -10923,11 +10827,6 @@ struct RockSpan {
   int topRow;
   int lowRow;
 };
-// Bites first: where each begins, then the row of its far wall and where it ends in one. Then blocks:
-// height, then top row and rim in one.
-vec2 g_spans[${SPANS}];
-int g_bites;
-int g_spanCount;
 mat3 g_turn; // body to view
 vec3 g_eye;  // the pixel's point of the view plane, in body axes
 vec3 g_view; // the way to the viewer, in body axes
@@ -10945,51 +10844,25 @@ void rockTurn(vec4 q) {
 vec4 rockRow(int form, int i) {
   return texelFetch(u_forms, ivec2(i, form), 0);
 }
-ivec2 rockCell(vec2 p) {
-  return clamp(ivec2((p + ${glslFloat(GRID_REACH)}) * ${glslFloat(GRID / (2 * GRID_REACH))}), 0, 11);
-}
+${ROCK_CELLS_GLSL}
 // Look at point p of the view: the first texel of the list of rows near it.
-int rockLook(vec2 p) {
+int rockLook(int form, vec2 p) {
   g_eye = vec3(p, 0.0) * g_turn;
   g_view = vec3(0.0, 0.0, 1.0) * g_turn;
-  ivec2 cell = rockCell(p);
-  return 208 + (cell.y * ${GRID} + cell.x) * ${LIST_TEXELS};
-}
-// Entry k of a list, asked for in order: 'words' holds what is left of its texel.
-int rockEntry(int form, int list, int k, inout uvec4 words) {
-  int third = k / 3;
-  if (k == third * 3) {
-    words = third == (third / 4) * 4 ? uvec4(rockRow(form, list + third / 4)) : words.yzww;
-  }
-  int i = int(words.x & 255u);
-  words.x >>= 8u;
-  return i;
+  return rockList(form, p);
 }
 // A span no plane has cut yet: as deep as any body reaches, square to the view.
 RockSpan rockSpan() {
   return RockSpan(vec4(g_view, 1.0), vec4(g_view, 1.0), ${glslFloat(BODY_REACH)}, ${glslFloat(-1.2)}, -1, -1);
 }
-// How far a plane in body axes faces the viewer, never quite edge-on.
-float rockFacing(vec4 q) {
+// A row as a side: with how far it faces the viewer, never quite edge-on.
+vec4 rockSide(vec4 q) {
   float z = dot(q.xyz, g_view);
-  return z > 0.0 ? max(z, ${glslFloat(STEEPEST)}) : min(z, ${glslFloat(-.004)});
+  return vec4(q.xyz, z > 0.0 ? max(z, ${glslFloat(STEEPEST)}) : min(z, ${glslFloat(-.004)}));
 }
-// Lower the span to one more plane; q is the plane in body axes, scaled by 1 + tag. True where it does.
-bool rockCut(inout RockSpan span, vec4 q, int row) {
-  float z = rockFacing(q);
-  float h = (q.w - dot(q.xyz, g_eye)) / z;
-  if (z > 0.0) {
-    if (h >= span.topH) { return false; }
-    span.top = vec4(q.xyz, z);
-    span.topH = h;
-    span.topRow = row;
-    return true;
-  }
-  if (h <= span.lowH) { return false; }
-  span.low = vec4(q.xyz, z);
-  span.lowH = h;
-  span.lowRow = row;
-  return true;
+// How high it stands at the pixel.
+float rockHeight(vec4 q, vec4 side) {
+  return (q.w - dot(q.xyz, g_eye)) / side.w;
 }
 // The way out of a side, as long as makes it one unit toward the viewer.
 vec3 rockOut(vec4 side) {
@@ -10998,55 +10871,67 @@ vec3 rockOut(vec4 side) {
 float rockTag(vec4 side) {
   return length(side.xyz) - 1.0;
 }
+// How steeply two sides part, across the view.
+float rockApart(vec4 a, vec4 b) {
+  return length(rockOut(a) - rockOut(b));
+}
+// Cut the span down by one more side, h high here; true where it does.
+bool rockCut(inout RockSpan span, vec4 side, float h, int row) {
+  if (side.w > 0.0) {
+    if (h >= span.topH) { return false; }
+    span.top = side;
+    span.topH = h;
+    span.topRow = row;
+    return true;
+  }
+  if (h <= span.lowH) { return false; }
+  span.low = side;
+  span.lowH = h;
+  span.lowRow = row;
+  return true;
+}
 float rockRimOf(RockSpan span) {
-  return (span.topH - span.lowH) / max(length(rockOut(span.top) - rockOut(span.low)), 0.05);
-}
-// A row and a short length in one float, and the length back out of it.
-float rockPack(int row, float far) {
-  return float(row) + 0.5 + clamp(far, -1.9, 1.9) * 0.25;
-}
-float rockFar(float pack) {
-  return (fract(pack) - 0.5) * 4.0;
+  return (span.topH - span.lowH) / max(rockApart(span.top, span.low), 0.05);
 }
 RockHit rockShape(int form, vec2 p) {
-  RockHit hit = RockHit(vec4(0.0, 0.0, 0.0, 1.0), -1e6, -1e6, -1e6, -1, -1, -1, 0);
+  RockHit hit = RockHit(vec4(0.0, 0.0, 0.0, 1.0), -1e6, -1e6, -1, -1);
   float best = -1e6;
   RockSpan span;
+  vec3 bites[3]; // where each ends and begins, and the row of its far wall
+  int bitten = 0;
   int header = -1;
-  int entry = 0;
   bool bite = false;
-  g_bites = 0;
-  g_spanCount = 0;
-  int list = rockLook(p);
+  float own = 1e6;
+  int list = rockLook(form, p);
   uvec4 words = uvec4(0u);
-  for (int k = 0; k < ${LIST_ENTRIES}; k++) {
-    int i = rockEntry(form, list, k, words);
-    vec4 q = i == ${END_MARK} ? vec4(${glslFloat(BLOCK_HEADER)}) : rockRow(form, i);
-    if (q.w < ${glslFloat(BLOCK_HEADER)}) { rockCut(span, q, i); continue; }
+  for (int k = 0; k < ${ROCK_LIST.entries}; k++) {
+    if (k == (k / ${ROCK_LIST.perTexel}) * ${ROCK_LIST.perTexel}) { words = uvec4(rockRow(form, list + k / ${ROCK_LIST.perTexel})); }
+    int i = rockEntry(words, k);
+    vec4 q = i == ${ROCK_LIST.end} ? vec4(${glslFloat(BLOCK_HEADER)}) : rockRow(form, i);
+    if (q.w < ${glslFloat(BLOCK_HEADER)}) {
+      vec4 side = rockSide(q);
+      // Past a corner of the outline the last pair of planes alone would read too near: every
+      // pair met on the way bounds it as well (the flattest come first), and the farthest stands.
+      if (rockCut(span, side, rockHeight(q, side), i)) {
+        own = min(own, rockRimOf(span));
+      }
+      continue;
+    }
     if (header >= 0) {
-      int at = min(g_spanCount, 11);
       if (bite) {
-        g_spans[at] = vec2(span.lowH, rockPack(span.lowRow, span.topH));
-        g_spanCount = at + 1;
-        g_bites = g_spanCount;
+        bites[min(bitten, 2)] = vec3(span.topH, span.lowH, float(span.lowRow));
+        bitten = min(bitten + 1, 3);
       } else {
-        float rim = rockRimOf(span);
-        // A block that ends farther off than this has no edge here.
-        if (rim > ${glslFloat(-.17)}) {
-          g_spans[at] = vec2(span.topH, rockPack(span.topRow, rim));
-          g_spanCount = at + 1;
-        }
-        int torn = -1;
-        for (int b = 0; b < g_bites; b++) {
-          if (span.topH < rockFar(g_spans[b].y) && span.topH > g_spans[b].x) {
-            span.topH = g_spans[b].x;
-            torn = int(floor(g_spans[b].y));
+        float rim = own;
+        for (int b = 0; b < bitten; b++) {
+          if (span.topH < bites[b].x && span.topH > bites[b].y) {
+            int wall = int(bites[b].z);
+            span.topH = bites[b].y;
+            span.topRow = -2;
+            if (wall < 0) { rim = -1.0; break; } // with no far wall it goes right through
+            span.top = rockSide(rockRow(form, wall));
+            rim = min(rim, rockRimOf(span));
           }
-        }
-        if (torn >= 0) {
-          vec4 far = rockRow(form, torn);
-          span.top = vec4(far.xyz, rockFacing(far));
-          rim = rockRimOf(span);
         }
         // A pixel just outside every block still takes the look of the nearest.
         float score = rim > 0.0 ? span.topH : rim - 100.0;
@@ -11054,131 +10939,156 @@ RockHit rockShape(int form, vec2 p) {
           best = score;
           hit.side = span.top;
           hit.height = span.topH;
-          hit.own = rim;
-          hit.row = torn >= 0 ? -2 : span.topRow;
+          hit.row = span.topRow;
           hit.block = header;
-          hit.span = at;
-          hit.entry = entry;
         }
         hit.rim = max(hit.rim, rim);
       }
     }
-    if (i == ${END_MARK}) { break; }
+    if (i == ${ROCK_LIST.end}) { break; }
     header = i;
-    entry = k;
     bite = q.w >= ${glslFloat(BITE_HEADER)};
     span = rockSpan();
+    own = 1e6;
   }
   return hit;
 }`;
 /**
 * `rockOutline`, the signed distance to the rock's outline alone, positive
-* inside. Far outside, `rim` of `rockShape` reads too near past a corner: here
-* every pair of planes on the way to the span is asked, and the farthest
-* stands; it stops once that is over `enough`. `rockDepth` reads the map: how far
-* inside the outline the point lies at least, under zero outside, and 0 where
-* the map cannot tell. Expects `ROCK_FORM_GLSL`.
+* inside, as true far off as near, for a soft shadow edge: once a block's
+* nearest and farthest planes at `p` are known, each is paired with every other
+* plane across from it, and the farthest line stands; it stops once that is over
+* `enough`. `rockDepth` (`rockCells.ts`) is a quick bound of it. Expects
+* `ROCK_FORM_GLSL`.
 */
 var ROCK_OUTLINE_GLSL = `
-float rockDepth(int form, vec2 p) {
-  ivec2 cell = clamp(ivec2((p + ${glslFloat(GRID_REACH)}) * ${glslFloat(MAP / (2 * GRID_REACH))}), 0, 23);
-  int k = cell.y * ${MAP} + cell.x;
-  uint three = uint(rockRow(form, ${MAP_AT} + k / 12)[(k / 3) % 4]);
-  float depth = (float((three >> uint(8 * (k % 3))) & 255u) - ${glslFloat(DEPTH_ZERO)}) * ${glslFloat(DEPTH_STEP)};
-  vec2 middle = (vec2(cell) + 0.5) * ${glslFloat(2 * GRID_REACH / MAP)} - ${glslFloat(GRID_REACH)};
-  return sign(depth) * max(0.0, abs(depth) - ${glslFloat(MAP_SLACK)} - distance(p, middle));
-}
 float rockOutline(int form, vec2 p, float enough) {
   float outline = -1e6;
-  float own = 1e6;
   RockSpan span;
-  int list = rockLook(p);
+  int list = rockLook(form, p);
   uvec4 words = uvec4(0u);
+  int held = -1;
   bool block = false;
-  for (int k = 0; k < ${LIST_ENTRIES}; k++) {
-    int i = rockEntry(form, list, k, words);
-    vec4 q = i == ${END_MARK} ? vec4(${glslFloat(BLOCK_HEADER)}) : rockRow(form, i);
+  bool again = false;
+  int first = 0;
+  float own = 1e6;
+  for (int k = 0; k < ${ROCK_LIST.entries}; k++) {
+    int texel = k / ${ROCK_LIST.perTexel};
+    if (texel != held) { held = texel; words = uvec4(rockRow(form, list + texel)); }
+    int i = rockEntry(words, k);
+    vec4 q = i == ${ROCK_LIST.end} ? vec4(${glslFloat(BLOCK_HEADER)}) : rockRow(form, i);
     if (q.w < ${glslFloat(BLOCK_HEADER)}) {
-      if (rockCut(span, q, i)) { own = min(own, rockRimOf(span)); }
+      vec4 side = rockSide(q);
+      float h = rockHeight(q, side);
+      if (again) {
+        bool front = side.w > 0.0;
+        float gap = front ? h - span.lowH : span.topH - h;
+        own = min(own, gap / max(rockApart(side, front ? span.low : span.top), 0.05));
+      } else {
+        rockCut(span, side, h, i);
+      }
       continue;
     }
+    if (block && !again) { again = true; k = first; continue; }
     if (block) { outline = max(outline, own); }
-    if (i == ${END_MARK} || outline > enough) { break; }
+    if (i == ${ROCK_LIST.end} || outline > enough) { break; }
     block = q.w < ${glslFloat(BITE_HEADER)};
+    again = false;
+    first = k;
     span = rockSpan();
     own = 1e6;
   }
   return outline;
 }`;
-/** Expects `ROCK_FORM_GLSL` and a `void rockEdge(float, float, float, vec4)` before inclusion. */
+/**
+* Another block, or a bite, takes the view over from the face at `p` inside a
+* convex patch: where all its near planes lie above that face, within its own
+* outline. The farthest of those planes is how far off the patch is, so a seam
+* is drawn only where two blocks do meet, never where their planes would cross
+* somewhere under a third. Expects `ROCK_FORM_GLSL` and a
+* `void rockEdge(float, float, float, vec4)` before inclusion.
+*/
 var ROCK_EDGE_GLSL = `
-// One edge at most per step, met in one place: a software renderer runs every copy of rockEdge.
-// Right after rockShape, whose 'hit' and spans it reads: first the other bites and blocks there,
-// then the step down to the block under this one, then the ridges with this block's other faces.
+// One edge at most per entry, met in one place: a software renderer runs every copy of rockEdge.
 void rockEdges(int form, vec2 p, RockHit hit) {
+  RockSpan span;
+  int header = -1;
+  bool bite = false;
+  float ownRim = 1e6;
   float tag = rockTag(hit.side);
   vec3 way = rockOut(hit.side);
-  bool torn = hit.row < 0;
+  vec4 under = hit.side;
   float underH = -1e6;
-  int under = -1;
-  int list = rockLook(p);
-  int k = hit.entry;
-  uvec4 words = uvec4(rockRow(form, list + k / 12));
-  int skip = (k / 3) - (k / 12) * 4;
-  words = skip == 0 ? words : skip == 1 ? words.yzww : skip == 2 ? words.zwww : words.wwww;
-  words.x >>= uint(8 * (k - (k / 3) * 3 + 1));
-  for (int step = 0; step < 83; step++) {
-    int i = -1;
-    float otherH = 0.0;
-    float d = -1.0; // under zero: where this one and the other meet
-    float valley = 0.0;
-    bool own = step > g_spanCount;
-    if (own) {
-      k++;
-      i = torn ? ${END_MARK} : rockEntry(form, list, k, words);
-      if (i == ${END_MARK}) { break; }
-    } else if (step == g_spanCount) {
-      if (torn) { break; }
-      i = under;
-      d = hit.own;
-    } else {
-      vec2 span = g_spans[step];
-      int row = int(floor(span.y));
-      float far = rockFar(span.y);
-      otherH = span.x;
-      if (step < g_bites) {
-        // The lip of a bite, from outside it.
-        if (!torn && far > hit.height) { i = row; }
-      } else if (step == hit.span) {
-        if (torn) { i = row; }
-      } else if (far > 0.0) {
-        // Another block under this one: they meet in a valley where it comes up through.
-        i = row;
-        valley = 1.0;
-        if (otherH > underH) { underH = otherH; under = row; }
-      } else if (otherH > hit.height) {
-        // One that stands over this face, past its foot.
-        i = row;
-        valley = 1.0;
-        d = -far;
+  float off = -1e6;     // how far off the patch of this block or bite is
+  vec4 foot = hit.side; // and its side there
+  int list = rockLook(form, p);
+  uvec4 words = uvec4(0u);
+  bool torn = hit.row < 0;
+  bool last = false;
+  for (int k = 0; k < ${ROCK_LIST.entries}; k++) {
+    if (k == (k / ${ROCK_LIST.perTexel}) * ${ROCK_LIST.perTexel}) { words = uvec4(rockRow(form, list + k / ${ROCK_LIST.perTexel})); }
+    int i = rockEntry(words, k);
+    bool end = i == ${ROCK_LIST.end};
+    vec4 q = end ? vec4(${glslFloat(BLOCK_HEADER)}) : rockRow(form, i);
+    vec4 other = vec4(0.0);
+    float d = 0.0;
+    float valley = -1.0; // under zero: nothing meets here
+    if (q.w < ${glslFloat(BLOCK_HEADER)}) {
+      vec4 side = rockSide(q);
+      bool front = side.w > 0.0;
+      bool mine = header == hit.block;
+      float h = rockHeight(q, side);
+      rockCut(span, side, h, i);
+      vec3 apart = rockOut(side) - way;
+      float gap = (hit.height - h) * inversesqrt(max(dot(apart, apart), 0.0004));
+      if (!mine) {
+        if (front && gap > off) { off = gap; if (!bite) { foot = side; } }
+        if (bite && !front) { off = max(off, -gap); }
+      } else if (front && i != hit.row && !torn) {
+        // A ridge with the next face of its own block.
+        other = side;
+        d = abs(gap);
+        valley = 0.0;
       }
+    } else {
+      if (header >= 0) {
+        if (bite) {
+          // The lip of a bite, from outside it.
+          if (!torn && off > 0.0) {
+            other = span.low;
+            d = off;
+            valley = 0.0;
+          }
+        } else if (header == hit.block) {
+          ownRim = torn ? 1e6 : rockRimOf(span);
+          if (torn) {
+            other = span.top;
+            d = abs(span.topH - hit.height) / max(rockApart(other, hit.side), 0.02);
+            valley = 0.0;
+          }
+        } else {
+          float rim = rockRimOf(span);
+          // Another block: they meet in a valley where it comes up through this one, or it stands
+          // over this face, past its foot.
+          other = -rim > off ? span.top : foot;
+          d = max(off, -rim);
+          valley = d > 0.0 ? 1.0 : -1.0;
+          if (rim > 0.0 && span.topH > underH) { underH = span.topH; under = span.top; }
+        }
+      }
+      header = i;
+      bite = q.w >= ${glslFloat(BITE_HEADER)};
+      span = rockSpan();
+      off = -1e6;
     }
-    if (i < 0 || i == hit.row) { continue; }
-    vec4 q = rockRow(form, i);
-    if (q.w >= ${glslFloat(BLOCK_HEADER)}) { break; }
-    vec4 other = vec4(q.xyz, rockFacing(q));
-    if (own) {
-      if (other.w < 0.0) { continue; }
-      otherH = (q.w - dot(q.xyz, g_eye)) / other.w;
-    }
-    if (d < 0.0) {
-      vec3 apart = rockOut(other) - way;
-      d = abs(otherH - hit.height) * inversesqrt(max(dot(apart, apart), 0.0004));
-    }
-    if (d < ${glslFloat(EDGE_REACH)}) {
+    if (last && underH > -1e5) { other = under; d = ownRim; valley = 0.0; }
+    if (valley >= 0.0 && d < ${glslFloat(SEAM_REACH)}) {
       float past = rockTag(other);
       rockEdge(d, fract((tag + past) * 7.31 + tag * past * 53.7), valley, other);
     }
+    if (last) { break; }
+    // Once more past the end, for the step down to the block under this one.
+    if (end) { last = true; header = -1; k--; }
   }
 }`;
 
@@ -11666,6 +11576,7 @@ float g_faint;
 float g_cleft;    // darkness of the valleys
 vec3 g_seam;      // light of the burning seams
 float g_hair;     // light of the faint ones
+bool g_crossed;   // an edge of any kind crosses the pixel lit last
 void rockEdge(float d, float pair, float valley, vec4 beyond) {
   float share = ROCK_VEIN_SHARE[g_mineral] * (valley > 0.5 ? 2.4 : 1.0) + ${f(L$1.veinDamage)} * g_wear + g_heat;
   bool dim = pair >= share;
@@ -11675,13 +11586,17 @@ void rockEdge(float d, float pair, float valley, vec4 beyond) {
   if (!dim) { g_burning = min(g_burning, d); }
   else if (pair < ROCK_HAIR_SHARE[g_mineral]) { g_faint = min(g_faint, d); }
 }
+// Light along an edge is gone by the distance the cells list edges to (SEAM_REACH).
+float rockFades(float d) {
+  return 1.0 - smoothstep(${f(SEAM_REACH * .45)}, ${f(SEAM_REACH)}, d);
+}
 void rockSeams() {
   int m = g_mineral;
   g_cleft = max(0.85 * exp(-g_valley * g_valley / (0.075 * 0.075)), 0.25 * exp(-g_ridge * g_ridge / (0.02 * 0.02)));
   g_hair = (1.0 - smoothstep(0.2, 1.1, g_faint * g_sizePx)) * ROCK_HAIRLINE[m] * smoothstep(0.3, 0.8, g_along);
   g_seam = vec3(0.0);
   // A loop run once at most: few edges burn, and a software renderer skips only loops.
-  for (bool burning = g_burning < 0.35; burning; burning = false) {
+  for (bool burning = g_burning < ${f(SEAM_REACH)}; burning; burning = false) {
     float px = g_burning * g_sizePx;
     float taper = smoothstep(0.26, 0.74, g_along + 0.35 * g_wear + 0.4 * g_heat);
     float widthPx = ROCK_VEIN_WIDTH[m] * (0.25 + 1.0 * taper) * (1.0 + 0.4 * g_wear) * g_sizePx;
@@ -11689,7 +11604,7 @@ void rockSeams() {
     float strength = ROCK_VEIN[m] * (1.0 + 0.3 * g_wear + ${f(L$1.heatVein)} * g_heat) * taper * min(1.0, 0.35 + 0.65 * widthPx / drawn);
     float core = 1.0 - smoothstep(drawn * 0.5 - 0.5, drawn * 0.5 + 0.7, px);
     float reach = drawn * ${f(L$1.veinGlow)};
-    float bloom = exp(-px / (reach * 0.5)) * 0.4;
+    float bloom = exp(-px / (reach * 0.5)) * 0.4 * rockFades(g_burning);
     vec3 hot = ROCK_VEIN_COLOR[m];
     g_seam = (mix(hot, vec3(1.0), 0.1 * core) * 1.25 * core + hot * bloom) * strength;
   }
@@ -11700,6 +11615,7 @@ vec4 rockPixel(int form, vec2 p, float sizePx, int m, uint seed, float damage, f
                float size) {
   RockHit at = rockShape(form, p);
   float cover = clamp(at.rim * sizePx + 0.5, 0.0, 1.0);
+  g_crossed = abs(at.rim) * sizePx < 0.9;
   if (cover <= 0.0) { return vec4(0.0); }
   // This point of the rock, in body axes. The edges round it are found before anything else is
   // worked out: a walk over many planes that holds little else runs far faster on a GPU.
@@ -11815,6 +11731,7 @@ vec4 rockPixel(int form, vec2 p, float sizePx, int m, uint seed, float damage, f
   // A face seen nearly edge-on is thinner than a pixel: most of the pixel is what lies past it.
   float sliver = 1.0 - clamp((g_near + g_joint) * sizePx, 0.0, 1.0);
   float beyond = max(rockAcross(nearest), sliver);
+  g_crossed = g_crossed || edgePx < 0.65 || nearest < 0.5 || sliver > 0.3;
   // Chips on a face seen nearly edge-on are squeezed under a pixel: their edges would only sparkle.
   float open = smoothstep(0.08, 0.3, out3.z);
   float beyondFace = face ? beyond : 0.0;
@@ -11890,6 +11807,11 @@ vec4 rockPixel(int form, vec2 p, float sizePx, int m, uint seed, float damage, f
     vec2 strips = smoothstep(0.3, 0.38, bandAt) * (1.0 - smoothstep(0.72, 0.9, bandAt))
       + 0.55 * smoothstep(-0.62, -0.57, bandAt) * (1.0 - smoothstep(-0.46, -0.41, bandAt));
     float strip = mix(strips.x, strips.y, beyond);
+    // Its far side mirrors the cold sky low on the horizon: one crisp steel-white strip, which
+    // sweeps over the turned-away faces as they roll and keeps them metal, never brown.
+    vec2 low = vec2(dot(n.xy, RIM_DIRECTION), dot(past.xy, RIM_DIRECTION)) + 0.22 * vec2(chip.tone, pastChip) - 0.4 * dot(p, vec2(0.45, 0.4));
+    vec2 skies = smoothstep(0.42, 0.5, low) * (1.0 - smoothstep(0.62, 0.78, low));
+    c += vec3(0.52, 0.56, 0.64) * mix(skies.x, skies.y, beyond) * (1.0 - lit) * (1.0 - 0.7 * dark) * 0.62;
     c = c * (0.8 + 0.2 * lit) + (ROCK_LIT[m] * 0.75 + vec3(0.16, 0.08, 0.05)) * strip * (0.35 + 0.75 * smoothstep(-0.7, 0.5, across));
     // Brushed and scored along the grain.
     vec2 brush = vec2(q.y * 2.0, q.x * clamp(sizePx * 0.6, 8.0, 60.0));
@@ -11932,10 +11854,10 @@ vec4 rockPixel(int form, vec2 p, float sizePx, int m, uint seed, float damage, f
     float core = (1.0 - smoothstep(drawn * 0.5 - 0.5, drawn * 0.5 + 0.7, chipPx)) * min(1.0, 0.3 + widePx / drawn);
     float spill = exp(-chipPx / (drawn * 1.6 + 0.045 * sizePx));
     float power = ROCK_VEIN[m] * smoothstep(0.0, 0.25, pool) * (0.25 + 0.95 * pool) * (0.45 + 0.55 * step(chip.pair, 0.55)) * (1.0 + 0.5 * wear + 0.6 * wearHeat);
-    g_seam = max(g_seam, (mix(hot, vec3(1.0, 0.78, 0.36) * max(hot, vec3(0.6)), core * core * (0.35 * pool + 0.5 * joint)) * 1.5 * core + hot * spill * 0.42 * pool) * power);
+    g_seam = max(g_seam, (mix(hot, vec3(1.0, 0.78, 0.36) * max(hot, vec3(0.6)), core * core * (0.35 * pool + 0.5 * joint) * (m == ${ROCK_MINERAL.rubble} ? 0.3 : 1.0)) * 1.5 * core + hot * spill * 0.42 * pool) * power);
   }
 
-  c *= 1.0 - ${f(L$1.damageDim)} * damage * (m == ${ROCK_MINERAL.rubble} ? 1.5 : 1.0);
+  c *= 1.0 - ${f(L$1.damageDim)} * damage * (m == ${ROCK_MINERAL.rubble} ? 1.5 : m == ${ROCK_MINERAL.metal} ? 0.35 : 1.0);
 
   // The valley between two blocks falls dark before anything burns in it; a seeded few of the
   // real edges burn, tapering out and pooling into a bright bead where two of them meet.
@@ -12006,14 +11928,16 @@ vec4 rockPixel(int form, vec2 p, float sizePx, int m, uint seed, float damage, f
   float toKey = smoothstep(0.05, 0.95, dot(o, normalize(KEY_LIGHT.xy)));
   float fromRim = max(at.rim, 0.0);
   float wide = (0.03 + 0.1 * toKey) * (0.55 + 0.9 * along);
-  float line = exp(-fromRim / wide) * (0.35 + 0.65 * smoothstep(0.1, 0.9, facing + 0.35 * chipTone));
+  float line = exp(-fromRim / wide) * rockFades(fromRim) * (0.35 + 0.65 * smoothstep(0.1, 0.9, facing + 0.35 * chipTone));
   float lip = (1.0 - smoothstep(0.6, 1.7, fromRim * sizePx)) * 0.8;
   vec3 blazing = mix(ident, hot, 0.35) * ROCK_RIM[m] * toKey * (line + lip) * (1.0 - 0.6 * dark);
   c += blazing * 0.8;
+  // A small piece of ice would sink into a blue floor: its whole outline catches the light.
+  if (m == ${ROCK_MINERAL.ice}) { c += vec3(0.62, 0.95, 1.0) * lip * (1.0 - 0.6 * toKey) * (1.0 - smoothstep(26.0, 60.0, sizePx)) * 0.8; }
   // Opposite it, a thin cool rim of sky and a breath of the light the floor throws back.
   float toFloor = smoothstep(0.1, 0.9, dot(o, RIM_DIRECTION));
   float edge = 1.0 - smoothstep(0.7, 2.1 + 0.012 * sizePx, fromRim * sizePx);
-  c += toFloor * (mix(${glslVec3(COOL_RIM)}, ident, 0.3) * edge * (0.5 + 0.4 * chipTone) + hot * exp(-fromRim / 0.06) * 0.2 * (1.0 - 0.6 * dark));
+  c += toFloor * (mix(${glslVec3(COOL_RIM)}, ident, 0.3) * edge * (0.5 + 0.4 * chipTone) + hot * exp(-fromRim / 0.06) * rockFades(fromRim) * 0.2 * (1.0 - 0.6 * dark));
 
   // Everything so far stays under white and keeps its hue; only blows, bursts and heat go past it.
   float peak = max(c.r, max(c.g, c.b));
@@ -12143,7 +12067,6 @@ uniform vec4 u_pulse;      // engage pulse reach, strength; the ride's comets: h
 uniform vec3 u_focusColor;
 uniform float u_blocked;   // how far ahead along the rail a rock stands (0: clear)
 uniform float u_floorLit;  // 1: contour ink, lit by the floor lights
-uniform float u_hush;      // how far the other lines step back for a ridden rail (ContourFocus.hush)
 uniform sampler2D u_floor;
 uniform vec4 u_floorMap;   // relief origin x, y, samples per world unit, 1 / samples per side (0: none)
 out vec4 outColor;
@@ -12175,7 +12098,6 @@ void main() {
     alpha = min(1.0, alpha * (1.0 + ${glslFloat(FLOOR_SURGE.inkGain)} * swollen));
     halfWidth += ${glslFloat(FLOOR_SURGE.inkWiden)} * lit * u_widthScale;
   }
-  alpha *= 1.0 - ${glslFloat(CONTOUR_LOCK_LOOK.hush.ink)} * u_hush * u_floorLit * (1.0 - v_focused);
   float glowGain = 1.0;
   vec3 halo = color;
   if (v_focused > 0.5) {
@@ -12328,7 +12250,7 @@ out vec2 v_local;
 void main() {
   v_form = int(i_b.x + 0.5);
   v_turn = i_f;
-  v_alpha = i_b.w;
+  v_alpha = i_b.w * mix(${glslFloat(ROCK_SHADOW.small)}, 1.0, smoothstep(${glslFloat(ROCK_SHADOW.smallFrom)}, ${glslFloat(ROCK_SHADOW.smallTo)}, i_a.z));
   v_cast = u_shadowDir * (i_a.w + ${glslFloat(ROCK_SHADOW.reach)});
   // As long as the two discs the shadow fills, one near the foot and one cast, and no wider.
   float far = length(v_cast);
@@ -12407,6 +12329,7 @@ flat in int v_struckRow;
 in vec2 v_local;
 in vec2 v_world;
 uniform float u_pixel; // world units per device pixel
+uniform bool u_smooth; // the scene is multisampled, which smooths only its triangles
 out vec4 outColor;
 ${FACET_HASH_GLSL}
 ${SHADING_GLSL}
@@ -12417,18 +12340,26 @@ ${ROCK_FACE_GLSL}
 ${ROCK_CRACK_GLSL}
 ${BURST_LIGHT_GLSL}
 ${ROCK_PIXEL_GLSL}
+// Two points of a pixel either side of its middle, on a slant that softens level and upright edges alike.
+const vec2 ROCK_TAPS[2] = vec2[2](vec2(-0.33, -0.17), vec2(0.33, 0.17));
 void main() {
   if (dot(v_local, v_local) > 1.0 + 4.0 * u_pixel / v_a.z) { discard; }
   rockTurn(v_turn);
-  vec4 lit = rockPixel(int(v_b.x + 0.5), v_local, v_a.z / u_pixel, int(v_d.x + 0.5), uint(v_b.y),
-                       v_d.z, clamp(v_d.w, 0.0, 1.0), v_d.y, v_b.z, v_c.xyz, v_struckRow, v_e.w,
-                       v_e.xyz, v_world, v_a.z);
-  float cover = lit.a;
-  if (cover <= 0.0) { discard; }
-  vec3 light = lit.rgb;
-  // A half-covered pixel of a rim brighter than white must still read as half.
-  light *= mix(1.0 / max(1.0, max(light.r, max(light.g, light.b))), 1.0, cover);
-  outColor = vec4(light * cover, cover) * v_b.w;
+  vec4 sum = vec4(0.0);
+  int taps = 1;
+  // Where an edge of any kind crosses the pixel it is lit again at two points round its middle.
+  for (int tap = 0; tap < taps; tap++) {
+    vec2 at = tap == 0 ? v_local : v_local + ROCK_TAPS[tap - 1] * (u_pixel / v_a.z);
+    vec4 lit = rockPixel(int(v_b.x + 0.5), at, v_a.z / u_pixel, int(v_d.x + 0.5), uint(v_b.y),
+                         v_d.z, clamp(v_d.w, 0.0, 1.0), v_d.y, v_b.z, v_c.xyz, v_struckRow, v_e.w,
+                         v_e.xyz, v_world, v_a.z);
+    // A half-covered pixel of a rim brighter than white must still read as half.
+    lit.rgb *= mix(1.0 / max(1.0, max(lit.r, max(lit.g, lit.b))), 1.0, lit.a);
+    sum += vec4(lit.rgb * lit.a, lit.a);
+    if (tap == 0 && u_smooth && g_crossed) { taps = 3; }
+  }
+  if (sum.a <= 0.0) { discard; }
+  outColor = sum / float(taps) * v_b.w;
 }`;
 var MESH_FRAGMENT = `${HEADER}
 in vec3 v_normal;
@@ -12471,10 +12402,7 @@ void main() {
   vec3 color = shadeFacet(normalize(v_normal), base, gloss, v_edge, v_identity.rgb, v_rim,
                           v_look.y, emissive, 0.0);
   color += burstLight(v_world, normalize(v_normal), 0.0) * (base + 0.12);
-  // The outline fades out over its last pixel: phones draw without multisampling.
-  float pixel = fwidth(v_edge);
-  float cover = v_look.w * (pixel > 1e-4 ? min(1.0, (1.0 - v_edge) / pixel) : 1.0);
-  outColor = vec4(color * cover, cover);
+  outColor = vec4(color * v_look.w, v_look.w);
 }`;
 /**
 * Additive light ribbons (engine exhaust): plain triangles the scene builder
@@ -12529,7 +12457,7 @@ void main() {
   outColor = vec4(c, 0.0);
 }`;
 /**
-* The floor's surge field: one soft ridge per instance, added up into a target
+* The floor's surge field: one soft ridge per instance (a dome when it has no length), gathered with a MAX blend into a target
 * `FLOOR_SURGE.divisor` times smaller than the canvas. Light in rgb, height in alpha.
 */
 var SURGE_VERTEX = `${HEADER}
@@ -12559,22 +12487,12 @@ flat in float v_length;
 flat in vec3 v_light;
 flat in vec4 v_ends;
 out vec4 outColor;
-float erfOf(float x) {
-  float a = abs(x);
-  float p = 1.0 + a * (0.278393 + a * (0.230389 + a * (0.000972 + a * 0.078108)));
-  p *= p;
-  return sign(x) * (1.0 - 1.0 / (p * p));
-}
 void main() {
-  // The ridge is a line of gaussian domes laid without a gap: what they add up to here, and the
-  // share of that which comes from its far end. Pieces that meet add up to one ridge with no seam.
-  float past = v_at.x - v_length;
-  float domes = 0.5 * (erfOf(v_at.x) - erfOf(past));
-  float ending = (v_at.x * domes + (exp(-v_at.x * v_at.x) - exp(-past * past)) * 0.2820948) / v_length;
-  vec2 swell = v_ends.xz * (domes - ending) + v_ends.yw * ending;
-  // Across it, a gaussian that reaches exactly zero at the quad's edge.
-  float across = max(0.0, (exp(-v_at.y * v_at.y) - 0.0079) / 0.9921);
-  outColor = vec4(v_light * swell.y, swell.x) * across;
+  // A gaussian that reaches exactly zero at the quad's edge.
+  float along = clamp(v_at.x, 0.0, v_length);
+  vec2 off = vec2(v_at.x - along, v_at.y);
+  vec2 swell = mix(v_ends.xz, v_ends.yw, v_length > 0.0 ? along / v_length : 1.0);
+  outColor = vec4(v_light * swell.y, swell.x) * max(0.0, (exp(-dot(off, off)) - 0.0079) / 0.9921);
 }`;
 /** Particles: closed-form motion from their spawn rows. */
 var PARTICLE_VERTEX = `${HEADER}${VIEW}
@@ -12678,9 +12596,13 @@ void main() {
     float across = dot(v_axis * v_uv.x + side * v_uv.y, key);
     float lit = clamp(0.5 + 0.42 * across + 1.5 * toward, 0.0, 1.0);
     float glow = 1.0 - smoothstep(0.0, ${glslFloat(DUST_LOOK.coolBy)}, f);
-    // The glow burns in the billow's own color, deepened, and leaves its hollows dark.
-    vec3 burning = v_color.rgb * v_color.rgb * (${glslFloat(DUST_LOOK.glow)} * glow * glow * smoothstep(0.3, 0.85, billow));
-    c = a * (v_color.rgb * mix(${glslFloat(DUST_LOOK.far)}, ${glslFloat(DUST_LOOK.key)}, lit) + burning);
+    // It burns in the billow's own color, deepened, white-hot only where it is thickest, and
+    // leaves its hollows dark: a structured fire, which goes out from the hollows inward.
+    float thick = smoothstep(0.3 + 0.35 * (1.0 - glow), 0.9, billow + 0.18 * (1.0 - r));
+    vec3 burning = mix(v_color.rgb * v_color.rgb, mix(vec3(1.0, 0.95, 0.88), v_color.rgb, 0.45), thick * thick * glow * glow * 0.8)
+      * (${glslFloat(DUST_LOOK.glow)} * glow * thick);
+    float soot = mix(1.0, ${glslFloat(DUST_LOOK.soot)}, smoothstep(0.08, ${glslFloat(DUST_LOOK.sootBy)}, f));
+    c = a * (v_color.rgb * soot * mix(${glslFloat(DUST_LOOK.far)}, ${glslFloat(DUST_LOOK.key)}, lit) + burning * v_color.a);
   } else if (kind == ${PARTICLE_KIND.flash}.0) {
     float m = exp(-r * r * 3.5) * (1.0 - f) * (1.0 - f);
     c = v_color.rgb * m * v_color.a;
@@ -12783,7 +12705,6 @@ uniform vec4 u_floorMap; // relief origin x, y, samples per world unit, 1 / samp
 uniform vec3 u_void;
 uniform vec2 u_dustScale; // world units per device pixel, world units per CSS pixel
 uniform vec2 u_sheenDrift; // where the light over the flats has slid to, in turns of its tiles
-uniform float u_hush;      // how far the ground steps back for a ridden rail (ContourFocus.hush)
 uniform vec2 u_dustStreak; // the dust's speed streak, half-length vector in world units
 out vec4 outColor;
 ${SHADING_GLSL}
@@ -12800,24 +12721,23 @@ void main() {
   vec3 floorColor = u_void;
   vec3 n = vec3(0.0, 0.0, 1.0);
   if (scene.a < 0.999) {
-    Terrace at = Terrace(vec2(0.0), 1e6, 1e6, 0.0, u_dustScale.x);
+    vec3 swell = texture(u_surge, v_uv).rgb;
     if (u_floorMap.w > 0.0) {
-      Swell swell = swellAt(v_uv);
-      vec2 ground = world - bowOf(swell.slope);
+      vec2 ground = world - surgeBow(v_uv);
       vec4 relief = sampleRelief(u_floor, u_floorControls, ground, u_floorMap);
-      n = swellNormal(swell, reliefSampleNormal(relief));
+      n = surgeNormal(v_uv, reliefSampleNormal(relief));
       floorColor = shadeRelief(relief, ground, u_dustScale.x, u_dustScale.y, n) * floorSheen(relief, ground, u_sheenDrift);
-      float glare = max(0.0, max(floorColor.r, max(floorColor.g, floorColor.b)) - ${glslFloat(CONTOUR_LOCK_LOOK.hush.from)});
-      floorColor /= 1.0 + glare * u_hush * ${glslFloat(CONTOUR_LOCK_LOOK.hush.press)};
-      at = terraceRound(relief.x, relief.yz, u_dustScale.x);
-      floorColor += surgeGround(swell, u_floor, u_floorMap, relief, ground, n, at, floorColor);
+      floorColor += surgeGround(swell, floorColor, relief.w);
     }
     floorColor += starDust(world, u_world.xy, u_dustStreak, u_dustScale.x, u_dustScale.y);
     if (v_near != 0u) {
       // Floor lights pool their color on the relief; bodies sit in a soft contact shadow.
+      float gain;
+      vec3 tint;
+      vec3 ground;
       float shade;
-      vec3 pool = groundLight(v_near, world, n, at, floorColor, shade);
-      floorColor = floorColor * (1.0 - ${glslFloat(FLOOR_LIGHT.shadow)} * shade) + pool;
+      floorLightOn(v_near, world, n, gain, tint, ground, shade);
+      floorColor = floorColor * (1.0 - ${glslFloat(FLOOR_LIGHT.shadow)} * shade) + ground;
     }
   }
   vec3 c = scene.rgb + floorColor * (1.0 - scene.a) + texture(u_bloom, v_uv).rgb * u_bloomGain;
@@ -15257,7 +15177,6 @@ var GlSceneRenderer = class GlSceneRenderer {
 			"u_glowAlpha",
 			"u_focusLine",
 			"u_focus",
-			"u_hush",
 			"u_reach",
 			"u_pulse",
 			"u_focusColor",
@@ -15287,6 +15206,7 @@ var GlSceneRenderer = class GlSceneRenderer {
 			"u_view",
 			"u_forms",
 			"u_pixel",
+			"u_smooth",
 			"u_bursts",
 			"u_burstCount"
 		]);
@@ -15319,7 +15239,6 @@ var GlSceneRenderer = class GlSceneRenderer {
 			"u_dustScale",
 			"u_dustStreak",
 			"u_sheenDrift",
-			"u_hush",
 			"u_lights",
 			"u_lightCount",
 			"u_surge",
@@ -15629,7 +15548,6 @@ var GlSceneRenderer = class GlSceneRenderer {
 		const lockLight = focus.strength > 0 || focus.pulseStrength > 0 ? focus.strength * (1 + CONTOUR_LOCK_LOOK.leadGain) + focus.pulseStrength + focus.flowStrength : 0;
 		gl.uniform3f(lu.u_focusLine, focus.level, focus.rail, lockLight);
 		gl.uniform4f(lu.u_focus, focus.along, focus.loop, focus.way, focus.strength);
-		gl.uniform1f(lu.u_hush, focus.hush);
 		gl.uniform4f(lu.u_reach, focus.ahead, focus.behind, focus.dark, focus.darkShare);
 		gl.uniform4f(lu.u_pulse, focus.pulseReach, focus.pulseStrength, focus.flowAt, focus.flowStrength);
 		gl.uniform3f(lu.u_focusColor, focus.color[0], focus.color[1], focus.color[2]);
@@ -15704,6 +15622,8 @@ var GlSceneRenderer = class GlSceneRenderer {
 			const ru = this.rock.uniforms;
 			gl.uniform4f(ru.u_view, view.centerX, view.centerY, viewX, viewY);
 			gl.uniform1f(ru.u_pixel, pixel);
+			const smooth = targets.samples >= 2 && this.sceneScale >= 1;
+			gl.uniform1i(ru.u_smooth, smooth ? 1 : 0);
 			this.bindForms(ru.u_forms);
 			setBurstLights(gl, ru.u_bursts, ru.u_burstCount, frame);
 			gl.bindVertexArray(this.rockArray);
@@ -15799,7 +15719,6 @@ var GlSceneRenderer = class GlSceneRenderer {
 		gl.uniform3f(cu.u_void, VOID[0], VOID[1], VOID[2]);
 		gl.uniform2f(cu.u_dustScale, view.width / (view.zoom * targets.width), 1 / view.zoom);
 		gl.uniform2f(cu.u_dustStreak, frame.dustStreak[0], frame.dustStreak[1]);
-		gl.uniform1f(cu.u_hush, frame.contourFocus.hush);
 		gl.uniform2f(cu.u_sheenDrift, frame.sheenDrift[0], frame.sheenDrift[1]);
 		this.bindFloor(cu.u_floor, cu.u_floorMap);
 		gl.activeTexture(gl.TEXTURE4);
@@ -15832,9 +15751,10 @@ var GlSceneRenderer = class GlSceneRenderer {
 		gl.uniform4f(this.surge.uniforms.u_view, frame.view.centerX, frame.view.centerY, viewX, viewY);
 		gl.disable(gl.DEPTH_TEST);
 		gl.enable(gl.BLEND);
-		gl.blendFunc(gl.ONE, gl.ONE);
+		gl.blendEquation(gl.MAX);
 		gl.bindVertexArray(this.surgeArray);
 		gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
+		gl.blendEquation(gl.FUNC_ADD);
 		this.frameStats.drawCalls += 1;
 	}
 	/** Bind the surge field to texture unit 5 for the bound program, with the size of its texels. */
@@ -16473,19 +16393,20 @@ var CanvasRocks = class {
 		for (let i = 0; i < frame.rockCount; i++) {
 			const o = i * 24;
 			read(d, o);
+			const depth = rock$2.alpha * rockShadowDepth(rock$2.size);
 			const reach = (rock$2.lift + ROCK_SHADOW.reach) * rock$2.size;
 			const cx = rock$2.x + sx * reach * .3;
 			const cy = rock$2.y + sy * reach * .3;
 			const spread = ROCK_SHADOW.spread * rock$2.size;
 			const contact = ctx.createRadialGradient(cx, cy, 0, cx, cy, spread);
-			contact.addColorStop(0, colorStyle(0, 0, 0, ROCK_SHADOW.contact * rock$2.alpha));
-			contact.addColorStop(ROCK_SHADOW.core, colorStyle(0, 0, 0, ROCK_SHADOW.contact * rock$2.alpha));
+			contact.addColorStop(0, colorStyle(0, 0, 0, ROCK_SHADOW.contact * depth));
+			contact.addColorStop(ROCK_SHADOW.core, colorStyle(0, 0, 0, ROCK_SHADOW.contact * depth));
 			contact.addColorStop(1, colorStyle(0, 0, 0, 0));
 			ctx.fillStyle = contact;
 			ctx.beginPath();
 			ctx.arc(cx, cy, spread, 0, Math.PI * 2);
 			ctx.fill();
-			ctx.fillStyle = colorStyle(0, 0, 0, SHADING.shadowAlpha * rock$2.alpha);
+			ctx.fillStyle = colorStyle(0, 0, 0, SHADING.shadowAlpha * depth);
 			ctx.beginPath();
 			for (const { points } of facetsOf(d[o + 4])) trace(ctx, points, sx * reach, sy * reach);
 			ctx.fill();
@@ -16875,6 +16796,11 @@ var floorSample = {
 		0,
 		0
 	],
+	ground: [
+		0,
+		0,
+		0
+	],
 	shade: 0
 };
 var lightInk = {
@@ -16906,8 +16832,8 @@ var LOCK_GLOW_RINGS = 6;
 var SURGE_CSS = 4;
 /** Only swells at least this wide (world units) light the ink: a wake's many narrow ones light the ground alone. */
 var SURGE_INK_RADIUS = 60;
-/** How much of the surge's light lands on ordinary lit ground, faces turned to it and away averaged. */
-var SURGE_GROUND = (FLOOR_SURGE.ground + FLOOR_SURGE.relief * .1) * .5;
+/** How much of the surge's light lands on ordinary lit ground. */
+var SURGE_GROUND = FLOOR_SURGE.ground + FLOOR_SURGE.relief * .1;
 /** The twin works out each headlight beam at this many points along it, and half as many across. */
 var HEADLIGHT_POINTS = 96;
 var beamSample = {
@@ -17222,7 +17148,6 @@ var CanvasSceneRenderer = class {
 		const lightCount = frame.floorLightCount;
 		ctx.globalCompositeOperation = "lighter";
 		ctx.lineCap = "butt";
-		const kept = 1 - CONTOUR_LOCK_LOOK.hush.ink * frame.contourFocus.hush;
 		for (const layer of frame.contours) {
 			const segments = layer.segments;
 			if (segments.length === 0) continue;
@@ -17249,7 +17174,6 @@ var CanvasSceneRenderer = class {
 					}
 					lightInk.alpha = Math.min(1, lightInk.alpha * (1 + FLOOR_SURGE.inkGain * swell));
 				}
-				lightInk.alpha *= kept;
 				const [r, g, b] = lightInk.color;
 				const { ax, ay, bx, by } = segment;
 				lightStrokes.add(coreWidth, lineLight(r, g, b, lightInk.alpha), ax, ay, bx, by);
@@ -17634,8 +17558,9 @@ var CanvasSceneRenderer = class {
 				const fray = Math.max(0, progress - DUST_LOOK.frayFrom) / (1 - DUST_LOOK.frayFrom);
 				const alpha = a * Math.min(1, progress / .04) * (1 - fray) * .8;
 				const cooling = Math.max(0, 1 - progress / DUST_LOOK.coolBy) ** 2 * DUST_LOOK.glow * .85;
-				const far = DUST_LOOK.far + cooling;
-				const near = DUST_LOOK.key * .8 + cooling;
+				const soot = 1 - (1 - DUST_LOOK.soot) * Math.min(1, progress / DUST_LOOK.sootBy);
+				const far = DUST_LOOK.far * soot + cooling * .5;
+				const near = DUST_LOOK.key * .8 * soot + cooling;
 				const span = size * (1 - .35 * fray);
 				paintPuff(ctx, x, y, span, pixel, [
 					r * far,
@@ -18329,10 +18254,10 @@ function clientLogLevel() {
 	return LOG_LEVEL_NAMES.find((name) => name === level && name !== "error") ?? "info";
 }
 
-/** A shot-apart rock holds still and hot this long before it bursts, ms (a visual hit-stop). */
-var HOLD_MS = 50;
+/** A shot-apart rock holds still, its cracks opening, this long before it bursts, ms (a visual hit-stop). */
+var HOLD_MS = 66;
 /** One frame this long (ms) would freeze the rock far longer than the hit-stop, so it bursts at once. */
-var HOLD_FRAME_MS = 30;
+var HOLD_FRAME_MS = 45;
 /**
 * How long a break holds, counted from the first frame that draws it, when frames are `frameMs`
 * apart; none under reduced motion. The scene draws the hold (`rockEffects.ts`); every
@@ -18589,13 +18514,17 @@ var TOWN_HEARTH = {
 };
 /** Always-lit hearths. Furnace lots start dark and join this set when built. */
 var FURNACES = [TOWN_HEARTH];
+/**
+* Where each sixth of a ring lies from Town Square, counted from the first lot at 15° in steps of
+* 60°. World y grows downward, so the count runs clockwise under the chart's N: east, then south.
+*/
 var DIRECTION_NAMES = [
 	"East",
-	"Northeast",
-	"North",
-	"West",
 	"South",
-	"Southeast"
+	"Southwest",
+	"West",
+	"North",
+	"Northeast"
 ];
 var ROMAN = [
 	"",
@@ -19559,34 +19488,15 @@ var CELLS_PER_SECTOR = 16;
 var CELL_SIZE$2 = WORLD.sectorSize / CELLS_PER_SECTOR;
 var EXPLORATION_GRID_SIZE = WORLD.radius * 2 / CELL_SIZE$2;
 var EMPTY_EXPLORATION = [];
-var EMPTY_BITS = "00".repeat(CELLS_PER_SECTOR ** 2 / 8);
-var EXPLORATION_TILE_ID_PATTERN = /^\d+,\d+$/u;
-var EXPLORATION_TILE_BITS_PATTERN = /^[0-9a-f]+$/u;
+"00".repeat(CELLS_PER_SECTOR ** 2 / 8);
 function explorationCellAt(position) {
 	const col = Math.floor((position.x + WORLD.radius) / CELL_SIZE$2);
 	const row = Math.floor((position.y + WORLD.radius) / CELL_SIZE$2);
 	return col >= 0 && row >= 0 && col < EXPLORATION_GRID_SIZE && row < EXPLORATION_GRID_SIZE ? row * EXPLORATION_GRID_SIZE + col : null;
 }
-function cellWorldBounds(index) {
-	return {
-		x: index % EXPLORATION_GRID_SIZE * CELL_SIZE$2 - WORLD.radius,
-		y: Math.floor(index / EXPLORATION_GRID_SIZE) * CELL_SIZE$2 - WORLD.radius,
-		size: CELL_SIZE$2
-	};
-}
-function tileAddress(cell) {
-	const col = cell % EXPLORATION_GRID_SIZE;
-	const row = Math.floor(cell / EXPLORATION_GRID_SIZE);
-	const offset = row % CELLS_PER_SECTOR * CELLS_PER_SECTOR + col % CELLS_PER_SECTOR;
-	return {
-		id: `${Math.floor(col / CELLS_PER_SECTOR)},${Math.floor(row / CELLS_PER_SECTOR)}`,
-		byte: Math.floor(offset / 8),
-		bit: offset % 8
-	};
-}
 var SECTORS_PER_AXIS = EXPLORATION_GRID_SIZE / CELLS_PER_SECTOR;
 var MAX_EXPLORATION_TILES = SECTORS_PER_AXIS ** 2;
-var REVISION_TREE_LEAVES = 2 ** Math.ceil(Math.log2(MAX_EXPLORATION_TILES));
+2 ** Math.ceil(Math.log2(MAX_EXPLORATION_TILES));
 var indexes = /* @__PURE__ */ new WeakMap();
 function explorationIndex(tiles) {
 	let index = indexes.get(tiles);
@@ -19625,149 +19535,6 @@ function isCellExplored(tiles, cell) {
 	const offset = row % CELLS_PER_SECTOR * CELLS_PER_SECTOR + col % CELLS_PER_SECTOR;
 	return ((bytes?.[Math.floor(offset / 8)] ?? 0) & 1 << offset % 8) !== 0;
 }
-/** Iterate visible cells only, regardless of the explored world's size. */
-function* explorationCellsInView(bounds) {
-	const minCol = Math.max(0, Math.floor((bounds.cx - bounds.radius + WORLD.radius) / CELL_SIZE$2));
-	const maxCol = Math.min(EXPLORATION_GRID_SIZE - 1, Math.floor((bounds.cx + bounds.radius + WORLD.radius) / CELL_SIZE$2));
-	const minRow = Math.max(0, Math.floor((bounds.cy - bounds.radius + WORLD.radius) / CELL_SIZE$2));
-	const maxRow = Math.min(EXPLORATION_GRID_SIZE - 1, Math.floor((bounds.cy + bounds.radius + WORLD.radius) / CELL_SIZE$2));
-	for (let row = minRow; row <= maxRow; row++) for (let col = minCol; col <= maxCol; col++) yield row * EXPLORATION_GRID_SIZE + col;
-}
-function validExploration(value) {
-	if (!Array.isArray(value) || value.length > (EXPLORATION_GRID_SIZE / CELLS_PER_SECTOR) ** 2) return false;
-	const ids = /* @__PURE__ */ new Set();
-	return value.every((tile) => {
-		if (tile === null || typeof tile !== "object" || !("id" in tile) || !("bits" in tile) || typeof tile.id !== "string" || typeof tile.bits !== "string" || !EXPLORATION_TILE_ID_PATTERN.test(tile.id) || tile.bits.length !== EMPTY_BITS.length || !EXPLORATION_TILE_BITS_PATTERN.test(tile.bits) || ids.has(tile.id)) return false;
-		const [col, row] = tile.id.split(",").map(Number);
-		if (col === void 0 || row === void 0 || col >= EXPLORATION_GRID_SIZE / CELLS_PER_SECTOR || row >= EXPLORATION_GRID_SIZE / CELLS_PER_SECTOR) return false;
-		ids.add(tile.id);
-		return true;
-	});
-}
-/** Changed sectors travel as snapshot collection deltas; remote discoveries remain durable. */
-var ExplorationMap = class {
-	tiles = /* @__PURE__ */ new Map();
-	slotIds = [];
-	tileSlots = /* @__PURE__ */ new Map();
-	revisions = [];
-	revisionTree = new Float64Array(REVISION_TREE_LEAVES * 2);
-	epoch = 1;
-	revision = 0;
-	encodedBytes = 2;
-	encoded = [];
-	/** Set by `reveal`, cleared by the next `snapshot`: the re-encode is O(explored world). */
-	encodedStale = false;
-	reveal(position, range) {
-		const changed = [];
-		for (const cell of explorationCellsInView({
-			cx: position.x,
-			cy: position.y,
-			radius: range
-		})) {
-			const bounds = cellWorldBounds(cell);
-			if (Math.hypot(bounds.x + CELL_SIZE$2 / 2 - position.x, bounds.y + CELL_SIZE$2 / 2 - position.y) > range) continue;
-			const address = tileAddress(cell);
-			const bits = this.tiles.get(address.id) ?? EMPTY_BITS;
-			const before = Number.parseInt(bits.slice(address.byte * 2, address.byte * 2 + 2), 16);
-			const after = before | 1 << address.bit;
-			if (before === after) continue;
-			const offset = address.byte * 2;
-			this.writeRevealedTile(address.id, bits.slice(0, offset) + after.toString(16).padStart(2, "0") + bits.slice(offset + 2));
-			changed.push(cell);
-		}
-		return changed;
-	}
-	writeRevealedTile(id, bits) {
-		this.tiles.set(id, bits);
-		this.encodedStale = true;
-		this.indexTile(id);
-	}
-	indexTile(id) {
-		let slot = this.tileSlots.get(id);
-		if (slot === void 0) {
-			slot = this.slotIds.length;
-			this.slotIds.push(id);
-			this.tileSlots.set(id, slot);
-			this.encodedBytes += id.length + EMPTY_BITS.length + 19 + (slot > 0 ? 1 : 0);
-		}
-		const revision = ++this.revision;
-		this.revisions[slot] = revision;
-		let node = REVISION_TREE_LEAVES + slot;
-		this.revisionTree[node] = revision;
-		while (node > 1) {
-			node = Math.floor(node / 2);
-			this.revisionTree[node] = Math.max(this.revisionTree[node * 2] ?? 0, this.revisionTree[node * 2 + 1] ?? 0);
-		}
-	}
-	hasCell(cell) {
-		const address = tileAddress(cell);
-		const bits = this.tiles.get(address.id);
-		return bits !== void 0 && (Number.parseInt(bits.slice(address.byte * 2, address.byte * 2 + 2), 16) & 1 << address.bit) !== 0;
-	}
-	atlasIdentity() {
-		return {
-			epoch: this.epoch,
-			revision: this.revision,
-			slots: this.slotIds.length,
-			encodedBytes: this.encodedBytes
-		};
-	}
-	/** Skip unchanged subtrees; never materialize or filter the complete atlas. */
-	nextAtlasTile(query) {
-		const visit = (node, low, high) => {
-			if (high <= query.afterSlot || low >= query.endSlot || (this.revisionTree[node] ?? 0) <= query.afterRevision) return;
-			if (high - low === 1) return low;
-			const middle = (low + high) / 2;
-			return visit(node * 2, low, middle) ?? visit(node * 2 + 1, middle, high);
-		};
-		const slot = visit(1, 0, REVISION_TREE_LEAVES);
-		if (slot === void 0) return;
-		const id = this.slotIds[slot];
-		const revision = this.revisions[slot];
-		if (id === void 0 || revision === void 0) throw new Error("Missing atlas index entry");
-		const bits = this.tiles.get(id);
-		if (bits === void 0) throw new Error("Missing authoritative atlas tile");
-		return {
-			slot,
-			id,
-			bits,
-			revision
-		};
-	}
-	clearAtlasIndex() {
-		this.slotIds.length = 0;
-		this.tileSlots.clear();
-		this.revisions.length = 0;
-		this.revisionTree.fill(0);
-		this.revision = 0;
-		this.encodedBytes = 2;
-		this.epoch++;
-	}
-	snapshot() {
-		if (this.encodedStale) {
-			this.encoded = Array.from(this.tiles, ([id, bits]) => ({
-				id,
-				bits
-			}));
-			this.encodedStale = false;
-		}
-		return this.encoded;
-	}
-	restore(tiles) {
-		if (!validExploration(tiles)) throw new Error("Invalid saved exploration grid");
-		this.tiles = new Map(tiles.map((tile) => [tile.id, tile.bits]));
-		this.clearAtlasIndex();
-		for (const id of this.tiles.keys()) this.indexTile(id);
-		this.encoded = tiles.map((tile) => ({ ...tile }));
-		this.encodedStale = false;
-	}
-	reset() {
-		this.tiles.clear();
-		this.clearAtlasIndex();
-		this.encoded = [];
-		this.encodedStale = false;
-	}
-};
 TOWN_HEARTH.radius;
 /**
 * The one "near a dark furnace" test: the ship's center is on an unlit lot or
@@ -19906,73 +19673,21 @@ var FurnaceField = class {
 	}
 };
 
-var worldExploration_exports = /* @__PURE__ */ __exportAll({
-	getSettlement: () => getSettlement,
-	getWorldExploration: () => getWorldExploration,
-	getWorldMapAssets: () => getWorldMapAssets,
-	getWorldRemains: () => getWorldRemains,
-	isAtlasSyncing: () => isAtlasSyncing,
-	resetAtlasState: () => resetAtlasState,
-	resetWorldExploration: () => resetWorldExploration,
-	setAtlasSyncing: () => setAtlasSyncing,
-	setSettlement: () => setSettlement,
-	setWorldExploration: () => setWorldExploration,
-	setWorldMapAssets: () => setWorldMapAssets,
-	worldFurnaces: () => worldFurnaces
-});
 var worldFurnaces = new FurnaceField();
 var settlement = emptySettlement();
 function getSettlement() {
 	return settlement;
 }
-function setSettlement(value) {
-	settlement = value;
-}
 var exploration = EMPTY_EXPLORATION;
-var atlasSyncing = true;
-function isAtlasSyncing() {
-	return atlasSyncing;
-}
-function setAtlasSyncing(value) {
-	atlasSyncing = value;
-}
-function resetAtlasState() {
-	exploration = EMPTY_EXPLORATION;
-	atlasSyncing = true;
-}
-var mapAssets = [];
 var remains = [];
 function getWorldRemains() {
 	return remains;
 }
-function getWorldMapAssets() {
-	return mapAssets;
-}
 function setWorldMapAssets(value) {
-	mapAssets = value;
 	remains = value.filter((asset) => asset.kind === "ship-remains" || asset.kind === "nest-remains");
-}
-function sameExploration(left, right) {
-	return left.length === right.length && left.every((tile, index) => {
-		const other = right[index];
-		return other?.id === tile.id && other.bits === tile.bits;
-	});
 }
 function getWorldExploration() {
 	return exploration;
-}
-function setWorldExploration(value) {
-	if (sameExploration(exploration, value)) return;
-	exploration = value;
-}
-function resetWorldExploration() {
-	resetAtlasState();
-	worldFurnaces.replaceLit([]);
-	worldFurnaces.replaceFrontier([]);
-	settlement = emptySettlement();
-	mapAssets = [];
-	remains = [];
-	exploration = EMPTY_EXPLORATION;
 }
 
 var field = [];
@@ -22912,16 +22627,16 @@ var DESKTOP_EDGE = VISUAL.HUD_INSET;
 var DESKTOP = {
 	pilotWidth: 304,
 	pilotHeight: 122,
-	objectiveHeight: 74,
+	objectiveHeight: 50,
 	rosterWidth: 244,
 	rosterHeader: 24,
-	rosterRow: 32,
+	rosterRow: 36,
 	rosterRows: 6,
 	radar: 184,
 	gap: 10,
 	eventMinWidth: 300,
 	/** The bottom action dock (Equipment and Brake), with room for longer tool names. */
-	dockHalfWidth: 246,
+	dockHalfWidth: 310,
 	dockHeight: 60,
 	promptHalfWidth: 150
 };
@@ -25443,6 +25158,48 @@ function activeFurnacePipePulses(now = performance.now()) {
 	return pulses;
 }
 
+/** The glow is up this soon after the first of a payout lands in the furnace. */
+var RISE_MS = 140;
+var SETTLE_MS = 700;
+var FADE_MS = 900;
+/** Two readings of one place, in world units. */
+var SAME_PLACE = 40;
+/**
+* The furnace payout the HUD is telling now: where it was paid and how rich it is. The HUD writes
+* it, and never lights the world itself; the hearth that paid reads it and flares, so the floor and
+* the hulls round it wear the haul's light for as long as the figure stands.
+*/
+var PayoutMoment = class {
+	position = {
+		x: 0,
+		y: 0
+	};
+	richness = 0;
+	bornAt = Number.NEGATIVE_INFINITY;
+	endedAt = Number.NEGATIVE_INFINITY;
+	/** A furnace at `position` is paying the local pilot; `richness` is 0..1. Called every frame of it. */
+	tell(position, richness, bornAt, now) {
+		this.position.x = position.x;
+		this.position.y = position.y;
+		this.richness = richness;
+		this.bornAt = bornAt;
+		this.endedAt = now;
+	}
+	/** 0..1 how brightly the furnace at `position` answers the payout. */
+	glowAt(position, now) {
+		const over = 1 - Math.max(0, now - this.endedAt) / FADE_MS;
+		const age = now - this.bornAt;
+		if (over <= 0 || age < 0 || Math.hypot(position.x - this.position.x, position.y - this.position.y) > SAME_PLACE) return 0;
+		const settled = Math.min(1, Math.max(0, age - RISE_MS) / SETTLE_MS);
+		return this.richness * Math.min(1, age / RISE_MS) * (1 - .44999999999999996 * settled) * over;
+	}
+	reset() {
+		this.bornAt = Number.NEGATIVE_INFINITY;
+		this.endedAt = Number.NEGATIVE_INFINITY;
+	}
+};
+var payoutMoment = new PayoutMoment();
+
 /**
 * Furnaces, Town Square and their orange conduits as scene rows: lit hearth
 * models, the docking deck and arms, intake rings on the floor, golden flame
@@ -25461,26 +25218,13 @@ var FURNACE_LOOK = {
 	gloss: .5,
 	albedo: .55
 };
-/** The light a hearth throws across the floor: deeper than its flames, to stay warm on blue ground. */
-var HEARTH_LIGHT = hexToRgb("#FF9A2E");
-/** The contact shadow under a hearth, and under Town Square's deck, in radii of each. */
-var FOOTING = {
-	hearth: 1.8,
-	deck: 1.9
-};
-/** The fire's light on hulls and rocks that come near: its near side in amber, from this far. */
-var HEARTH_KEY = {
-	color: hexToRgb("#FF8A2A"),
-	reach: 240,
-	reachPerRadius: 1.5,
-	intensity: 1.15
-};
+/** The golden light a hearth throws across the floor around it. */
+var HEARTH_LIGHT = hexToRgb("#FBBF24");
 /** Hulls fly over the settlement: its deck and arms draw this far under every body (world units). */
 var DECK_LOOK = {
 	identity: hexToRgb("#91A7C0"),
 	gloss: .7,
 	albedo: .62,
-	glow: .62,
 	depthBias: -60
 };
 /** The hearth model's drawn radius as a share of the furnace intake radius. */
@@ -25496,8 +25240,7 @@ var EMBER_SPEED = .85;
 /**
 * A blast-furnace draft: one narrow column roaring straight up the intake, two
 * vortices curling off its base, and a bright pool on the grate. Each tongue's
-* reach breathes on three detuned clocks, so the fire never repeats a pose. The particles of a
-* tongue add up, so each is faint (`alpha`): the pile is a golden body with one bright heart.
+* reach breathes on three detuned clocks, so the fire never repeats a pose.
 */
 var FLAME_TONGUES = [
 	{
@@ -25507,9 +25250,8 @@ var FLAME_TONGUES = [
 		sway: .05,
 		curl: 0,
 		phase: .31,
-		color: HEARTH_LIGHT,
-		size: 1.15,
-		alpha: .1
+		color: EMBER_B,
+		size: 1.15
 	},
 	{
 		heightScale: 1.14,
@@ -25519,8 +25261,7 @@ var FLAME_TONGUES = [
 		curl: .03,
 		phase: 1.43,
 		color: EMBER_A,
-		size: 1,
-		alpha: .2
+		size: 1
 	},
 	{
 		heightScale: .78,
@@ -25530,8 +25271,7 @@ var FLAME_TONGUES = [
 		curl: -.16,
 		phase: 3.27,
 		color: EMBER_A,
-		size: .85,
-		alpha: .2
+		size: .85
 	},
 	{
 		heightScale: .72,
@@ -25541,8 +25281,7 @@ var FLAME_TONGUES = [
 		curl: .17,
 		phase: 5.02,
 		color: EMBER_A,
-		size: .85,
-		alpha: .2
+		size: .85
 	},
 	{
 		heightScale: .42,
@@ -25551,13 +25290,10 @@ var FLAME_TONGUES = [
 		sway: .06,
 		curl: 0,
 		phase: 2.07,
-		color: HEARTH_LIGHT,
-		size: 1.1,
-		alpha: .06
+		color: EMBER_A,
+		size: 1.1
 	}
 ];
-/** Particles are born along this share of their tongue, so they do not pile up white at the grate. */
-var FLAME_ROOT = .4;
 /** How long each flame particle lives, in effects seconds. */
 var FLAME_LIFE = .5;
 /** Breath of one tongue at effects time `seconds`: 0.38..1.3 of its full reach. */
@@ -25635,20 +25371,26 @@ function emitFurnaces(frame, nowMs, emit, random) {
 		if (!frame.isVisible(furnace.position.x, furnace.position.y, footprint)) continue;
 		const { x, y } = furnace.position;
 		if (town) emitTownSquare(frame, x, y, furnace.radius, getSettlement().level);
-		const footing = town ? furnace.radius * DECK_SHARE * FOOTING.deck : void 0;
-		emitHearth(frame, x, y, furnace.radius, nowMs, emit, random, footing);
+		emitHearth(frame, x, y, furnace.radius, nowMs, emit, random);
 	}
 }
-/** One lit hearth on a contact shadow of radius `footing`: delivery ring, pulsing intake, the stove model and its flames. */
-function emitHearth(frame, x, y, radius, nowMs, emit, random, footing = radius * HEARTH_SHARE * FOOTING.hearth) {
+/** How much further and brighter the richest payout makes the hearth that paid it. */
+var PAYOUT_FLARE = {
+	reach: .6,
+	intensity: 1.5
+};
+/** One lit hearth: delivery ring, pulsing intake, the stove model and its flames. */
+function emitHearth(frame, x, y, radius, nowMs, emit, random) {
 	const flicker = .92 + .08 * Math.sin(frame.time * 9 + x * .01);
+	const flare = payoutMoment.glowAt({
+		x,
+		y
+	}, nowMs);
 	pushFloorLight(frame, x, y, {
-		shadow: footing,
 		color: HEARTH_LIGHT,
-		reach: FLOOR_LIGHT.hearth.reach + radius * FLOOR_LIGHT.hearth.reachPerRadius,
-		intensity: FLOOR_LIGHT.hearth.intensity * flicker
+		reach: (FLOOR_LIGHT.hearth.reach + radius * FLOOR_LIGHT.hearth.reachPerRadius) * (1 + PAYOUT_FLARE.reach * flare),
+		intensity: FLOOR_LIGHT.hearth.intensity * flicker * (1 + PAYOUT_FLARE.intensity * flare)
 	});
-	pushBurstLight(frame, x, y, HEARTH_KEY.reach + radius * HEARTH_KEY.reachPerRadius, HEARTH_KEY.intensity * flicker, HEARTH_KEY.color);
 	emitRing(frame, x, y, radius, ringLook, 1, 0);
 	ringLook.alpha = .75 * (.78 + Math.sin(nowMs / 850) * .12);
 	emitRing(frame, x, y, radius * .88, ringLook, 2, frame.time * .05);
@@ -25681,9 +25423,9 @@ function emitFlames(frame, x, y, radius, emit, random) {
 			const lateral = (tongue.sway * (random() - .5) * 2 + tongue.curl) * reach;
 			frame.particles.spawn({
 				x: x + radius * tongue.lean + spread,
-				y: mouthY - random() * FLAME_ROOT * reach,
+				y: mouthY,
 				vx: (lateral - spread * .6) / life,
-				vy: -((1 - FLAME_ROOT / 2) * reach) / life,
+				vy: -reach / life,
 				t0: frame.time,
 				life,
 				size0: tongue.halfWidth * radius * tongue.size,
@@ -25691,7 +25433,7 @@ function emitFlames(frame, x, y, radius, emit, random) {
 				r: tongue.color[0],
 				g: tongue.color[1],
 				b: tongue.color[2],
-				a: tongue.alpha,
+				a: .9,
 				kind: PARTICLE_KIND.fire,
 				drag: 0,
 				seed: random()
@@ -25705,7 +25447,7 @@ function emitTownSquare(frame, x, y, radius, level) {
 	const deck = radius * DECK_SHARE;
 	pushMesh(frame, atlas["town-deck"], x, y, deck, Math.PI / 8, {
 		...DECK_LOOK,
-		lift: .07
+		lift: .02
 	});
 	const arms = Math.min(12, 2 + level * 2);
 	const modules = 1 + Math.min(2, Math.floor(Math.max(0, level) / 3));
@@ -25720,7 +25462,7 @@ function emitTownSquare(frame, x, y, radius, level) {
 			const along = deck - 4 + length * (m + .5);
 			pushMesh(frame, atlas["dock-arm"], x + cos * along, y + sin * along, moduleScale, angle, {
 				...DECK_LOOK,
-				lift: .12
+				lift: .05
 			});
 		}
 	}
@@ -27089,8 +26831,6 @@ var StreamlineTrails = class {
 * so none of them cross. The farther a line lies from the hull, the fainter and thinner its light,
 * and the later in the ride it lights, so the flow opens outward from the hull.
 */
-/** World units per second at full cruise. */
-var CRUISE = SHIP.MAX_VELOCITY * GAME.FPS;
 var STREAK = {
 	/** The lines that carry one, in levels from the hull's own: hairlines lie at the halves. */
 	lines: [
@@ -27135,11 +26875,6 @@ var STREAK = {
 	gleamSeconds: .32,
 	gleamLength: 26,
 	gleam: .7,
-	/**
-	* A hull in plain flight combs the lines beside it too, this strongly at full cruise, in its own
-	* color: the violet comes with the current.
-	*/
-	cruise: .5,
 	/** A line must run this nearly along the flight (cosine) to carry one, and carries it fully at `fully`. */
 	along: .82,
 	fully: .97
@@ -27169,35 +26904,23 @@ var RailStreaks = class {
 		0
 	];
 	/**
-	* Add the streaks round a hull at `velocity` (world units per second), `riding` 0..1 of a full
+	* Add the streaks round a hull at `velocity` (world units per second), `strength` 0..1 of a full
 	* ride that has lasted `ridden` seconds, flown by the pilot of `color`.
 	*/
-	emit(frame, { x, y }, velocity, riding, ridden, color) {
+	emit(frame, { x, y }, velocity, strength, ridden, color) {
 		const speed = Math.hypot(velocity.x, velocity.y);
-		const flown = Math.min(1, speed / CRUISE) ** 2 * STREAK.cruise;
-		const strength = Math.max(riding, flown);
 		if (strength < .05 || speed < 1 || !frame.isVisible(x, y, STREAK.most)) return;
 		const { height } = sampleSurface(getTerrainField(), x, y, this.surface);
 		const own = Math.round(height / TERRAIN.CONTOUR_INTERVAL * 2) / 2;
 		streamlineColor(color, STREAK.coolFrom, this.fresh);
 		streamlineColor(color, STREAK.coolTo, this.cooled);
-		const current = riding / strength;
-		for (const c of [
-			0,
-			1,
-			2
-		]) {
-			this.fresh[c] = color[c] + (this.fresh[c] - color[c]) * current;
-			this.cooled[c] = color[c] + (this.cooled[c] - color[c]) * current;
-		}
 		for (const offset of STREAK.lines) {
 			const level = own + offset;
 			if (!this.rail.locate(frame.contours, level, x, y)) continue;
 			const { tangent } = this.rail;
 			const away = Math.hypot(tangent.x - x, tangent.y - y);
 			const heading = (velocity.x * tangent.tx + velocity.y * tangent.ty) / speed;
-			const opened = ridden - away / STREAK.openSpeed;
-			const lit = Math.max(opened, STREAK.seconds * (flown / strength));
+			const lit = ridden - away / STREAK.openSpeed;
 			const combed = (Math.abs(heading) - STREAK.along) / (STREAK.fully - STREAK.along);
 			if (away < STREAK.least || away > STREAK.most || combed <= 0 || lit <= 0) continue;
 			const near = 1 - away / STREAK.most;
@@ -27281,13 +27004,12 @@ var ROCK_WOBBLE = {
 	punch: .075,
 	/** Smaller rocks rock harder and faster: amplitude and pace follow reference / radius, clamped. */
 	referenceRadius: 30,
-	minScale: .7,
+	minScale: .85,
 	maxScale: 1.5,
 	/** Knocks lighter than a full laser chip: speed change (px per tick) for full strength. */
-	impactFullSpeed: .9,
-	impactMinStrength: .25,
-	/** A knock lights the rock less than a laser chip. */
-	impactFlash: .9,
+	impactFullSpeed: .6,
+	impactMinStrength: .35,
+	impactFlash: 1,
 	/** A contact this close to a rock's hit circle belongs to it. */
 	contactSlack: 6
 };
@@ -27891,6 +27613,12 @@ var WHITE_HOT = [
 	1.65,
 	1.55
 ];
+/** Torn metal burns deep orange, so its pale gold shards stand out of the fire. */
+var METAL_FIRE = [
+	1,
+	.42,
+	.08
+];
 var VAPOUR = [
 	.62,
 	.72,
@@ -27930,35 +27658,32 @@ var PIT_VENT = {
 var MAX_PENDING = 32;
 /** A server hit report within this long of a landed bolt is that bolt's. */
 var LANDED_MS = 700;
-/** Lights thrown by blows and breaks: reach past the rock's radius, brightness (`floor`: the share of it on the floor) and life. */
+/** Lights thrown by blows and breaks: reach past the rock's radius, brightness and life. */
 var BLOW_LIGHT = {
 	hit: {
 		reach: 90,
 		reachPerRadius: 1.8,
 		intensity: 1.3,
-		floor: .9,
 		lifeMs: 170
 	},
 	knock: {
-		reach: 110,
-		reachPerRadius: 0,
-		intensity: 1.2,
-		floor: .9,
-		lifeMs: 190
+		reach: 120,
+		reachPerRadius: 1.6,
+		intensity: 1.7,
+		lifeMs: 320
 	},
 	break: {
-		reach: 190,
-		reachPerRadius: 4,
-		intensity: 2.3,
-		floor: 2,
-		lifeMs: 860
+		reach: 230,
+		reachPerRadius: 4.2,
+		intensity: 2.7,
+		lifeMs: 1500
 	}
 };
 /** A thrown light is white this long, falls from its flash this fast, then burns on at this share of it. */
 var BLOW_COOL = {
 	whiteMs: 45,
-	fallMs: 130,
-	low: .42
+	fallMs: 170,
+	low: .5
 };
 var BURST_LOOK = {
 	[ROCK_MINERAL.plain]: {
@@ -27976,7 +27701,7 @@ var BURST_LOOK = {
 		dust: .5,
 		sparks: .7,
 		embers: 1.5,
-		billows: .6,
+		billows: .35,
 		pace: 1,
 		hot: .1,
 		ring: .5,
@@ -27984,12 +27709,12 @@ var BURST_LOOK = {
 		pops: 0
 	},
 	[ROCK_MINERAL.metal]: {
-		dust: 0,
-		sparks: 1.5,
-		embers: .8,
-		billows: 1,
+		dust: .75,
+		sparks: 1.1,
+		embers: 2,
+		billows: .6,
 		pace: 1.3,
-		hot: .65,
+		hot: .3,
 		ring: .3,
 		cleaves: false,
 		pops: 0
@@ -28078,6 +27803,10 @@ function dustOf({ identity, veinColor }, share) {
 		channel(1),
 		channel(2)
 	];
+}
+/** The color a broken rock's fire burns in. */
+function fireOf(mineral) {
+	return mineral === ROCK_MINERAL.metal ? METAL_FIRE : lifted(rockSurface(mineral).veinColor, .12);
 }
 var RockEffects = class {
 	random;
@@ -28299,7 +28028,6 @@ var RockEffects = class {
 			y,
 			reach: look.reach + radius * look.reachPerRadius,
 			intensity: look.intensity * strength,
-			floor: look.floor,
 			color: lifted(rockSurface(mineral).veinColor, .15),
 			bornMs: null,
 			lifeMs: look.lifeMs
@@ -28323,7 +28051,7 @@ var RockEffects = class {
 			const floor = {
 				color: light.color,
 				reach,
-				intensity: intensity * light.floor
+				intensity: intensity * .9
 			};
 			pushFloorLight(frame, light.x, light.y, floor, true);
 		}
@@ -28340,7 +28068,7 @@ var RockEffects = class {
 				y: impact.position.y,
 				nx: impact.normal.x,
 				ny: impact.normal.y,
-				strength: Math.min(1.3, Math.max(.45, impact.speed / .8))
+				strength: Math.min(1.3, Math.max(.55, impact.speed / .6))
 			});
 		}
 	}
@@ -28533,7 +28261,7 @@ var RockEffects = class {
 					damage: Math.max(entry.damage, .95),
 					surge: false,
 					nowMs,
-					heat: .2 + .25 * (age / hold),
+					heat: .3 + .55 * (age / hold),
 					...entry.struck ? { struck: entry.struck } : {},
 					...entry.mirror ? { mirror: entry.mirror } : {}
 				});
@@ -28551,11 +28279,12 @@ var RockEffects = class {
 	*/
 	shatter(frame, rock, roids) {
 		const identity = rockSurface(rock.mineral).identity;
-		const bright = lifted(rockSurface(rock.mineral).veinColor, .25);
+		const bright = lifted(fireOf(rock.mineral), .25);
 		const glow = lifted(saturated(identity), .2);
 		const r = burstRadius(rock.size);
 		const look = BURST_LOOK[rock.mineral];
-		this.dust(frame, rock, r * 1.1, Math.min(24, 13 + r / 8), 1);
+		this.dust(frame, rock, r * 1.1, Math.min(18, 9 + r / 9), 1);
+		this.fire(frame, rock, r);
 		this.gatherObstacles(rock, roids);
 		const part = this.random() * Math.PI * 2;
 		this.shards.shatter(rock, part, frame.time, this.lead, this.obstacles, frame.particles);
@@ -28566,7 +28295,7 @@ var RockEffects = class {
 		this.particle(frame, PARTICLE_KIND.flash, rock.x, rock.y, 0, 0, .09, r * .5, r * .2, WHITE_HOT, .7, 0, 0);
 		this.particle(frame, PARTICLE_KIND.flash, rock.x, rock.y, 0, 0, .24, r * 1.5, r * 2.2, scaled(glow, 1.1), .28, 0, 0);
 		const billows = Math.round(look.billows * Math.min(20, 9 + r / 9));
-		const fire = scaled(rockSurface(rock.mineral).veinColor, 1.35);
+		const fire = scaled(fireOf(rock.mineral), 1.35);
 		const swirl = this.random() * Math.PI * 2;
 		for (let i = 0; i < billows; i++) {
 			const angle = swirl + (i + .6 * this.random()) * 2.4;
@@ -28587,7 +28316,7 @@ var RockEffects = class {
 		for (let i = 0; i < embers; i++) {
 			const angle = this.random() * Math.PI * 2;
 			const speed = 40 + this.random() * 230;
-			this.particle(frame, PARTICLE_KIND.glow, rock.x + Math.cos(angle) * r * .4, rock.y + Math.sin(angle) * r * .4, rock.vx * .6 + Math.cos(angle) * speed, rock.vy * .6 + Math.sin(angle) * speed, .9 + this.random(), 1.8 + this.random() * 1.8, .7, glow, .95, 2.2, this.spread());
+			this.particle(frame, PARTICLE_KIND.glow, rock.x + Math.cos(angle) * r * .4, rock.y + Math.sin(angle) * r * .4, rock.vx * .6 + Math.cos(angle) * speed, rock.vy * .6 + Math.sin(angle) * speed, (i % 3 === 0 ? 1.7 : .9) + 1.1 * this.random(), 2 + this.random() * 2, .7, glow, .95, 2.2, this.spread());
 		}
 		for (const [life, reach, color, alpha] of [[
 			.3,
@@ -28600,6 +28329,23 @@ var RockEffects = class {
 			glow,
 			look.ring * .7
 		]]) this.particle(frame, PARTICLE_KIND.ring, rock.x, rock.y, 0, 0, life, r * .5, r * reach, color, alpha, 0, this.lead * .5);
+	}
+	/**
+	* The heart of the burst: a cluster of billows that well up white-hot out of the body, burn
+	* down through the mineral's color and roll away as dark smoke, thickest over the middle.
+	*/
+	fire(frame, rock, r) {
+		const cold = rock.mineral === ROCK_MINERAL.ice || rock.mineral === ROCK_MINERAL.crystal;
+		const burning = fireOf(rock.mineral);
+		const turn = this.random() * Math.PI * 2;
+		const count = Math.round(Math.min(22, 11 + r / 8) * (cold ? .7 : 1));
+		for (let i = 0; i < count; i++) {
+			const angle = turn + (i + .5 * this.random()) * 2.4;
+			const out = Math.sqrt((i + .4) / count);
+			const speed = r * (.5 + 1.5 * out + .8 * this.random());
+			const size = r * ((cold ? .62 : .78) - .3 * out + .16 * this.random());
+			this.particle(frame, PARTICLE_KIND.dust, rock.x + Math.cos(angle) * r * .5 * out, rock.y + Math.sin(angle) * r * .5 * out, rock.vx * .6 + Math.cos(angle) * speed, rock.vy * .6 + Math.sin(angle) * speed, (cold ? .7 : 1.05) + .6 * this.random(), size * .55, size * 1.25, burning, .9, 2.4, this.spread());
+		}
 	}
 	/** Ice splits: a line of light along the plane, and a curtain of slivers thrown off it both ways. */
 	cleave(frame, rock, r, part) {
@@ -28616,7 +28362,7 @@ var RockEffects = class {
 			this.particle(frame, PARTICLE_KIND.spark, x, y, rock.vx + nx * speed - ny * aside, rock.vy + ny * speed + nx * aside, .35 + .4 * this.random(), 2.6, .6, i % 3 === 0 ? WHITE_HOT : lifted(surface.veinColor, .5), .7, 3.2, this.spread());
 			if (i % 5 === 0) {
 				const thin = r * (.2 - .12 * Math.abs(along / r));
-				this.particle(frame, PARTICLE_KIND.flash, x, y, 0, 0, .13, thin, thin * .3, WHITE_HOT, .6, 0, 0);
+				this.particle(frame, PARTICLE_KIND.flash, x, y, 0, 0, .13, thin, thin * .3, lifted(surface.veinColor, .5), .5, 0, 0);
 			}
 		}
 	}
@@ -28708,7 +28454,7 @@ var RockEffects = class {
 	* The mineral decides how much of it there is: metal throws none.
 	*/
 	dust(frame, rock, r, puffs, strength) {
-		const tint = dustOf(rockSurface(rock.mineral), .85);
+		const tint = dustOf(rockSurface(rock.mineral), .62);
 		const turn = this.random() * Math.PI * 2;
 		const count = Math.round(puffs * BURST_LOOK[rock.mineral].dust);
 		for (let i = 0; i < count; i++) {
@@ -28788,10 +28534,12 @@ var RockEffects = class {
 	burstContacts(frame, roids) {
 		for (const contact of this.contacts) {
 			if (!frame.isVisible(contact.x, contact.y, 30)) continue;
-			const pair = touchingMinerals(roids, contact);
-			const { strength } = contact;
-			for (const mineral of pair) this.throwLight(contact.x, contact.y, 0, mineral, BLOW_LIGHT.knock, strength * .7);
-			const count = Math.round(14 + strength * 18);
+			const touching = touchingRocks(roids, contact);
+			const pair = [rockMineralId(touching[0]?.material), rockMineralId(touching[1]?.material)];
+			const mass = Math.min(touching[0]?.r ?? 20, touching[1]?.r ?? 20);
+			const strength = contact.strength * Math.min(2, Math.max(.75, Math.sqrt(mass / 24)));
+			for (const mineral of pair) this.throwLight(contact.x, contact.y, mass, mineral, BLOW_LIGHT.knock, .6 * strength);
+			const count = Math.round(20 + strength * 26);
 			for (let i = 0; i < count; i++) {
 				const side = i % 2 === 0 ? 1 : -1;
 				const spread = (this.random() - .5) * .9;
@@ -28830,9 +28578,10 @@ var RockEffects = class {
 					size: 34 * strength,
 					mineral,
 					seed: 7
-				}, -contact.ny * side, contact.nx * side, frame.time, this.lead, 1 + Math.round(strength));
+				}, -contact.ny * side, contact.nx * side, frame.time, this.lead, 1 + Math.round(1.6 * strength));
 			}
-			for (let i = 0; i < 8; i++) {
+			const puffs = Math.round(6 + 5 * strength);
+			for (let i = 0; i < puffs; i++) {
 				const mineral = pair[(i >> 1) % 2];
 				if (BURST_LOOK[mineral].dust === 0) continue;
 				const dust = dustOf(rockSurface(mineral), .5);
@@ -28880,21 +28629,21 @@ function shattered(roid, seed) {
 		seed
 	};
 }
-/** The minerals of the two rocks that touch at `at`: the one its normal points out of toward the other first. */
-function touchingMinerals(roids, at) {
+/** The two rocks that touch at `at`: the one its normal points out of toward the other first. */
+function touchingRocks(roids, at) {
 	const nearest = (side) => {
 		let best = Number.POSITIVE_INFINITY;
-		let material;
+		let found;
 		for (const roid of roids) {
 			const dx = roid.position.x - at.x;
 			const dy = roid.position.y - at.y;
 			const gap = Math.hypot(dx, dy) - roid.r;
 			if (gap < best && (dx * at.nx + dy * at.ny) * side > 0) {
 				best = gap;
-				material = roid.material;
+				found = roid;
 			}
 		}
-		return rockMineralId(material);
+		return found;
 	};
 	return [nearest(1), nearest(-1)];
 }
@@ -29236,8 +28985,16 @@ var CHANNELS = [
 var BOOST_TINT_MAX = .2;
 /** A heading jump larger than this in one frame is a respawn or correction, not a turn. */
 var MAX_TURN_STEP = 1;
+/**
+* A lock lays the hull along its line in one frame. Past this turn (radians) the hull is thrown
+* into a full bank that rolls out as it settles, and its plume starts afresh down the new
+* heading, as long as it was, instead of folding round the corner.
+*/
+var LOCK_SNAP$1 = .2;
 /** How much brighter a protected hull shines on the bright beat of its blink. */
 var BLINK_GAIN = 2.2;
+/** Samples a plume started afresh is laid out with. */
+var PLUME_REPLAY = 14;
 /** Speed (world units per frame) that counts as full cruise for a teammate's engines. */
 var CRUISE_SPEED = SHIP.MAX_VELOCITY * .45;
 /** Engine level below which no exhaust leaves the bell. */
@@ -29266,7 +29023,7 @@ function cargoLamp(fill, nowMs) {
 function easeToward(current, target, dtMs, tauMs) {
 	return current + (target - current) * (1 - Math.exp(-dtMs / tauMs));
 }
-function wrapAngle$2(angle) {
+function wrapAngle$1(angle) {
 	return Math.atan2(Math.sin(angle), Math.cos(angle));
 }
 function createTrail() {
@@ -29372,13 +29129,16 @@ var ShipScene = class {
 		const isLocal = crew === "local";
 		const pose = this.pose(input.id, ship);
 		const dt = Math.max(0, Math.min(dtMs, 100));
-		const step = wrapAngle$2(ship.angle - pose.angle);
+		const step = wrapAngle$1(ship.angle - pose.angle);
 		pose.angle = ship.angle;
-		const turnRate = dt > 0 && Math.abs(step) < MAX_TURN_STEP ? step / (dt / 1e3) : 0;
+		const locked = ship.contourLock !== null;
+		const snapped = locked && !pose.locked && Math.abs(step) > LOCK_SNAP$1;
+		pose.locked = locked;
+		const turnRate = dt > 0 && !snapped && Math.abs(step) < MAX_TURN_STEP ? step / (dt / 1e3) : 0;
 		pose.turnRate = easeToward(pose.turnRate, turnRate, dt, SHIP_BANK.steadyMs);
 		const bankGoal = Math.tanh(pose.turnRate / SHIP_BANK.leanTurnRate) * SHIP_BANK.maxRadians;
 		const settling = Math.abs(bankGoal) < Math.abs(pose.bank) && bankGoal * pose.bank >= 0;
-		pose.bank = easeToward(pose.bank, bankGoal, dt, settling ? SHIP_BANK.settleMs : SHIP_BANK.responseMs);
+		pose.bank = snapped ? Math.sign(step) * SHIP_BANK.maxRadians : easeToward(pose.bank, bankGoal, dt, settling ? SHIP_BANK.settleMs : SHIP_BANK.responseMs);
 		const speed = Math.hypot(ship.velocity.x, ship.velocity.y);
 		const engineGoal = isLocal ? ship.thrusting ? 1 : 0 : Math.max(0, Math.min(1, (speed - SHIP.MAX_VELOCITY * .08) / CRUISE_SPEED));
 		pose.engine = easeToward(pose.engine, engineGoal, dt, engineGoal > pose.engine ? ENGINE_TRAIL.riseMs : ENGINE_TRAIL.fallMs);
@@ -29463,7 +29223,7 @@ var ShipScene = class {
 			this.muzzleTongues(frame, ship, mesh, pose, drawX, drawY, scale, color);
 			if (fired) this.muzzleFlare(frame, ship, mesh, pose.bank, drawX, drawY, scale, color);
 		}
-		this.exhaust(frame, ship, pose, mesh, color, dt, ignition, drawX, drawY, scale);
+		this.exhaust(frame, ship, pose, mesh, color, dt, ignition, drawX, drawY, scale, snapped);
 	}
 	pose(id, ship) {
 		let pose = this.poses.get(id);
@@ -29494,6 +29254,7 @@ var ShipScene = class {
 				trails: KIT_WEIGHT[ship.kitId].bore.map(createTrail),
 				shots,
 				seen: true,
+				locked: ship.contourLock !== null,
 				assembled: false
 			};
 			this.poses.set(id, pose);
@@ -29700,7 +29461,7 @@ var ShipScene = class {
 	* bell each frame while the engine runs; the ribbon then joins the live
 	* samples, so it stays on the bell, curls where the hull turned and thins out.
 	*/
-	exhaust(frame, ship, pose, mesh, identity, dtMs, ignition, x, y, scale) {
+	exhaust(frame, ship, pose, mesh, identity, dtMs, ignition, x, y, scale, snapped) {
 		const bells = shipBells(ship.kitId, ship.loadout);
 		const weight = KIT_WEIGHT[ship.kitId];
 		const level = pose.engine * ignition;
@@ -29725,10 +29486,10 @@ var ShipScene = class {
 		for (const c of CHANNELS) tint[c] = ((tint[c] - grey) / full) ** ENGINE_TRAIL.tintPower;
 		const exhaust = weight.exhaust * ship.r * (.35 + .65 * level) * plume.speed * kick;
 		const running = level >= IDLE_LEVEL && dt > 0 && ignition > 0;
-		const resumed = Number.isFinite(pose.lastX) && Number.isFinite(pose.lastTime);
+		const resumed = !snapped && Number.isFinite(pose.lastX) && Number.isFinite(pose.lastTime);
 		const fromX = resumed ? pose.lastX : x;
 		const fromY = resumed ? pose.lastY : y;
-		const turn = resumed ? wrapAngle$2(ship.angle - pose.lastAngle) : 0;
+		const turn = resumed ? wrapAngle$1(ship.angle - pose.lastAngle) : 0;
 		const fromAngle = ship.angle - turn;
 		const fromBank = resumed ? pose.lastBank : pose.bank;
 		const span = resumed ? Math.max(0, frame.time - pose.lastTime) : 0;
@@ -29738,8 +29499,8 @@ var ShipScene = class {
 		const carry = ENGINE_TRAIL.carry;
 		const fromCarryX = (resumed ? pose.lastVx : velocityX) * carry;
 		const fromCarryY = (resumed ? pose.lastVy : velocityY) * carry;
-		const fromLag = pose.jetLag;
-		pose.jetLag = Math.max(-ENGINE_TRAIL.steadyLag, Math.min(ENGINE_TRAIL.steadyLag, (pose.jetLag + turn) * Math.exp(-dtMs / ENGINE_TRAIL.steadyMs)));
+		const fromLag = snapped ? 0 : pose.jetLag;
+		pose.jetLag = Math.max(-ENGINE_TRAIL.steadyLag, Math.min(ENGINE_TRAIL.steadyLag, (fromLag + turn) * Math.exp(-dtMs / ENGINE_TRAIL.steadyMs)));
 		const t0 = tangentScale(pose.lastVx, pose.lastVy, span, chord);
 		const t1 = tangentScale(velocityX, velocityY, span, chord);
 		const fromTx = pose.lastVx * t0;
@@ -29789,6 +29550,16 @@ var ShipScene = class {
 			if (ignite) this.ignitionPuff(frame, ship, bellX, bellY, flame);
 			const halfWidth = weight.bore[n] * ship.r * plume.width * (.4 + .75 * level) * (1 + .25 * boost) * kick;
 			const alpha = ENGINE_TRAIL.alpha * (.4 + .6 * level) * (ship.contourLock === null ? 1 : ENGINE_TRAIL.lockedShare);
+			if (snapped) {
+				trail.count = 0;
+				const replayed = running ? PLUME_REPLAY : 0;
+				for (let i = replayed; i > 0; i--) {
+					const age = life * i / PLUME_REPLAY;
+					trail.billow += ENGINE_TRAIL.billows * exhaust * (life / PLUME_REPLAY) / ship.r;
+					this.pushSample(trail, bellX - velocityX * age, bellY - velocityY * age, velocityX * carry - Math.cos(ship.angle) * exhaust, velocityY * carry + Math.sin(ship.angle) * exhaust, frame.time - age, life, halfWidth, alpha, i === PLUME_REPLAY, trail.billow);
+				}
+				trail.idle = false;
+			}
 			const fresh = jumped || trail.idle;
 			for (let i = fresh ? Math.max(1, steps) : 1; i <= steps; i++) {
 				const u = i / steps;
@@ -31345,18 +31116,6 @@ var RAIL_BLOCK = {
 	reach: 170,
 	beat: 9
 };
-/**
-* With a rock closer than `from` (world units along the rail), the way off onto a neighbouring line
-* lights up, brighter as the rock nears: the hop is flown ahead in `steps` of `stride`, and has to
-* stay clear for `least` of them.
-*/
-var HOP_AHEAD = {
-	from: 420,
-	full: 160,
-	stride: 14,
-	steps: 24,
-	least: 14
-};
 /** The jaws of a refused lock: how long they show, their radii in hull radii, and their arcs. */
 var REFUSAL = {
 	ms: 420,
@@ -31455,7 +31214,7 @@ var SceneBuilder = class {
 	*/
 	queueRockBreak(roid, motion, furnace, nowMs) {
 		this.queuedBreaks += 1;
-		const color = furnace ? SWALLOW : mineralLook(roid.material).identity;
+		const color = furnace ? SWALLOW : mineralLook(roid.material).veinColor;
 		const holdSeconds = furnace ? 0 : rockBreakHoldMs(0) / 1e3;
 		this.strikes.add("break", roid.position, roid.r, 1, color, holdSeconds);
 		if (furnace) {
@@ -31629,17 +31388,13 @@ var SceneBuilder = class {
 		const course = ship.velocity.x * rail.tangent.tx + ship.velocity.y * rail.tangent.ty;
 		const nose = Math.cos(ship.angle) * rail.tangent.tx - Math.sin(ship.angle) * rail.tangent.ty;
 		out.way = (Math.abs(course) > .1 ? course : nose) < 0 ? -1 : 1;
-		out.hush = ride.hush(time);
 		out.ahead = look.ahead + look.rideAhead * ride.charge(time);
 		out.behind = look.behind;
 		const crew = fading > 0 && ride.broke ? RAIL_BREAK_COLOR : CREW_LOOK.local.identity;
 		out.color[0] = crew[0];
 		out.color[1] = crew[1];
 		out.color[2] = crew[2];
-		if (fading <= 0) {
-			out.blocked = this.railBlock(frame, ship, roids, out.way, ride.locked);
-			if (ride.locked && out.blocked > 0 && out.blocked < HOP_AHEAD.from) this.hopGuide(frame, ship, out.blocked);
-		}
+		if (fading <= 0) out.blocked = this.railBlock(frame, ship, roids, out.way, ride.locked);
 		if (!this.still && (ride.locked || out.dark > 0)) {
 			const { spacing, speed, gain } = look.flow;
 			out.flowAt = time * speed % spacing;
@@ -31682,62 +31437,24 @@ var SceneBuilder = class {
 		const point = this.railPoint;
 		for (let s = RAIL_BLOCK.step; s <= RAIL_BLOCK.ahead; s += RAIL_BLOCK.step) {
 			if (!this.lockedRail.pointAt(way * s, point)) return 0;
-			if (this.rockAt(point, s / speed, ship.r)) {
-				const beat = this.still ? .8 : .7 + .3 * Math.sin(frame.time * RAIL_BLOCK.beat);
-				const { color } = CONTOUR_LOCK_LOOK.block;
-				pushFloorLight(frame, point.x, point.y, {
-					color,
-					reach: RAIL_BLOCK.reach,
-					intensity: (riding ? 1 : .5) * beat
-				});
-				return s;
+			const ticks = s / speed;
+			for (const roid of near) {
+				const dx = roid.position.x + roid.velocity.x * ticks - point.x;
+				const dy = roid.position.y + roid.velocity.y * ticks - point.y;
+				const reach = roid.r + ship.r * RAIL_BLOCK.hull;
+				if (dx * dx + dy * dy < reach * reach) {
+					const beat = this.still ? .8 : .7 + .3 * Math.sin(frame.time * RAIL_BLOCK.beat);
+					const { color } = CONTOUR_LOCK_LOOK.block;
+					pushFloorLight(frame, point.x, point.y, {
+						color,
+						reach: RAIL_BLOCK.reach,
+						intensity: (riding ? 1 : .5) * beat
+					});
+					return s;
+				}
 			}
 		}
 		return 0;
-	}
-	/** Lights the clearer of the two hops off a blocked rail; call right after `railBlock` found it blocked. */
-	hopGuide(frame, ship, blocked) {
-		const lock = ship.contourLock;
-		if (!lock) return;
-		const { stride, steps, least, from, full } = HOP_AHEAD;
-		const speed = contourLockSpeed(SHIP.MAX_VELOCITY);
-		let clearest = [];
-		for (const side of [1, -1]) {
-			const next = {
-				...lock,
-				height: lock.height + side * TERRAIN.CONTOUR_INTERVAL
-			};
-			if (!canHopContour(ship.position, lock, next)) continue;
-			let at = {
-				x: ship.position.x,
-				y: ship.position.y
-			};
-			const path = [at];
-			while (path.length <= steps) {
-				const step = contourRailVelocity(at, next, stride);
-				if (!step) break;
-				at = {
-					x: at.x + step.x,
-					y: at.y + step.y
-				};
-				if (this.rockAt(at, path.length * stride / speed, ship.r)) break;
-				path.push(at);
-			}
-			if (path.length > clearest.length) clearest = path;
-		}
-		if (clearest.length > least) {
-			const near = Math.min(1, (from - blocked) / (from - full));
-			emitHopGuide(frame, clearest, stride, near, CREW_LOOK.local.identity, this.still);
-		}
-	}
-	/** Whether one of `nearRocks`, drifted on for `ticks`, is in the way of a hull at `point`. */
-	rockAt(point, ticks, hull) {
-		return this.nearRocks.some(({ position, velocity, r }) => {
-			const dx = position.x + velocity.x * ticks - point.x;
-			const dy = position.y + velocity.y * ticks - point.y;
-			const reach = r + hull * RAIL_BLOCK.hull;
-			return dx * dx + dy * dy < reach * reach;
-		});
 	}
 	/**
 	* A Contour Lock the ship could not take: two amber jaws close on the hull and spring open
@@ -33322,12 +33039,20 @@ var CUES = {
 	/** Loose rocks clattering into each other near the pilot; it never moves the score. */
 	"rock-knock": {
 		...base,
-		asset: mineral("body"),
-		gainDb: -24,
-		voices: 1,
+		layers: [{
+			asset: mineral("body"),
+			gainDb: 0,
+			sizePitch: [2, -4]
+		}, {
+			asset: "impact-crack",
+			gainDb: -7,
+			minIntensity: .3
+		}],
+		gainDb: -21,
+		voices: 2,
 		pitchJitter: 2,
 		gainJitterDb: 2.5,
-		minIntervalMs: 2500,
+		minIntervalMs: 1200,
 		priority: 1
 	}
 };
@@ -35094,7 +34819,7 @@ function emptySampledPose() {
 		spin: 0
 	};
 }
-function wrapAngle$1(angle) {
+function wrapAngle(angle) {
 	return Math.atan2(Math.sin(angle), Math.cos(angle));
 }
 /**
@@ -35173,7 +34898,7 @@ var MotionSamples = class {
 			const ahead = Math.min(this.coastTicks, tick - lastTick);
 			out.x += out.vx * ahead;
 			out.y += out.vy * ahead;
-			out.angle = wrapAngle$1(out.angle + out.spin * ahead);
+			out.angle = wrapAngle(out.angle + out.spin * ahead);
 			return true;
 		}
 		for (let index = this.count - 2; index >= 0; index--) {
@@ -35202,7 +34927,7 @@ var MotionSamples = class {
 			out.vx = vx0 + (vx1 - vx0) * u;
 			out.vy = vy0 + (vy1 - vy0) * u;
 			const angle0 = this.angles[a] ?? 0;
-			out.angle = wrapAngle$1(angle0 + wrapAngle$1((this.angles[b] ?? 0) - angle0) * u);
+			out.angle = wrapAngle(angle0 + wrapAngle((this.angles[b] ?? 0) - angle0) * u);
 			out.spin = (this.spins[a] ?? 0) + ((this.spins[b] ?? 0) - (this.spins[a] ?? 0)) * u;
 			return true;
 		}
@@ -35412,42 +35137,13 @@ function findContourCapture(position, angle, captureRadius = CONTOUR_LOCK.captur
 		}
 	}
 	if (height === void 0) return null;
+	const gradient = sampleGradient(getTerrainField(), position.x, position.y);
+	const direction = -gradient.y * Math.cos(angle) - gradient.x * Math.sin(angle) >= 0 ? 1 : -1;
 	const state = {
 		height,
-		direction: rideDirection(position, angle, height)
+		direction
 	};
 	return contourLockDistance(position, state) <= captureRadius ? state : null;
-}
-/** A nose within this cosine of square to the line does not say which way along it to ride. */
-var SQUARE_ON = .6;
-/** Steps, and world units each, a ride is flown ahead to see which way it leads. */
-var LOOK_AHEAD = {
-	steps: 10,
-	stride: 12
-};
-/** The way along the contour that keeps the pilot's heading: by the line here, or by where it leads. */
-function rideDirection(position, angle, height) {
-	const gradient = sampleGradient(getTerrainField(), position.x, position.y);
-	const noseX = Math.cos(angle);
-	const noseY = -Math.sin(angle);
-	const along = (-gradient.y * noseX + gradient.x * noseY) / (Math.hypot(gradient.x, gradient.y) || 1);
-	if (Math.abs(along) > SQUARE_ON) return along >= 0 ? 1 : -1;
-	const carried = (direction) => {
-		let at = position;
-		for (let step = 0; step < LOOK_AHEAD.steps; step++) {
-			const flown = contourRailVelocity(at, {
-				height,
-				direction
-			}, LOOK_AHEAD.stride);
-			if (!flown) break;
-			at = {
-				x: at.x + flown.x,
-				y: at.y + flown.y
-			};
-		}
-		return (at.x - position.x) * noseX + (at.y - position.y) * noseY;
-	};
-	return carried(1) >= carried(-1) ? 1 : -1;
 }
 /** Reverse with a backward tangent flick; otherwise catch the first adjacent contour in reach. */
 function findContourHop(position, previous, flick) {
@@ -35661,18 +35357,6 @@ function createLaser(ship) {
 
 /** A ride this short is over before the Lock pad, redrawn ten times a second, has shown it. */
 var RIDE_START_FRAMES = 6;
-/**
-* The nose of a riding hull points to where the ride will have carried it `ahead` frames on, turning
-* the short way by `turn` of what is left each frame. A fresh catch aims at one point `join` frames
-* down the line until it is that near, so a hull drawn in round a bend turns once, straight to the
-* way it is about to go, and not first along the line it happens to touch.
-*/
-var RIDE_HEADING = {
-	ahead: 7,
-	join: 30,
-	turn: .24
-};
-var wrapAngle = (angle) => Math.atan2(Math.sin(angle), Math.cos(angle));
 var Ship = class {
 	id = crypto.randomUUID();
 	position = {
@@ -35741,8 +35425,6 @@ var Ship = class {
 	lockRefusedAt = Number.NEGATIVE_INFINITY;
 	/** Local input revision prevents lagging snapshots from undoing a new toggle. */
 	contourLockInputVersion = 0;
-	/** Frames flown since the line held now was caught. */
-	contourRideFrames = 0;
 	get contourLocked() {
 		return this.contourLock !== null;
 	}
@@ -35930,11 +35612,11 @@ var Ship = class {
 		return accepted;
 	}
 	acquireContour(capture) {
-		if (!contourLockVelocity(this.position, capture, SHIP.MAX_VELOCITY)) return false;
+		const heading = contourRailHeading(this.position, capture);
+		if (heading === null || !contourLockVelocity(this.position, capture, SHIP.MAX_VELOCITY)) return false;
+		this.angle = heading;
 		this.contourLock = capture;
 		this.contourLockInputVersion++;
-		this.contourRideFrames = 0;
-		this.turnAlongRail(capture);
 		this.angularVelocity = 0;
 		return this.contourLocked;
 	}
@@ -36120,7 +35802,7 @@ var Ship = class {
 			if (target) {
 				this.velocity = target;
 				this.position = addPositionAndVelocity(this.position, this.velocity);
-				this.turnAlongRail(this.contourLock);
+				this.angle = contourRailHeading(this.position, this.contourLock) ?? this.angle;
 				return;
 			}
 			this.releaseContourLock(true);
@@ -36168,26 +35850,6 @@ var Ship = class {
 		const along = Math.hypot(target.x, target.y);
 		const held = along > 0 ? (pullX * target.x + pullY * target.y) / along : 0;
 		return held < 0 ? contourRailVelocity(this.position, rail, Math.max(0, along + held)) : target;
-	}
-	/** Turns the nose one frame closer to the way the ride goes next (`RIDE_HEADING`). */
-	turnAlongRail(rail) {
-		const pose = {
-			position: this.position,
-			velocity: this.velocity
-		};
-		const frames = Math.max(RIDE_HEADING.ahead, RIDE_HEADING.join - this.contourRideFrames++);
-		for (let frame = 0; frame < frames; frame++) {
-			const step = this.railStep(rail, pose);
-			if (!step) break;
-			pose.velocity = step;
-			pose.position = addPositionAndVelocity(pose.position, step);
-		}
-		const dx = pose.position.x - this.position.x;
-		const dy = pose.position.y - this.position.y;
-		if (Math.hypot(dx, dy) > 1) {
-			const left = wrapAngle(Math.atan2(-dy, dx) - this.angle);
-			this.angle = wrapAngle(this.angle + left * RIDE_HEADING.turn);
-		}
 	}
 	/** One tick along `rail` from `pose`, at the speed this ship's engine brings it to. */
 	railStep(rail, pose) {
@@ -36491,9 +36153,7 @@ var Roid = class {
 };
 // \0b
 globalThis.builds ??= {};
-globalThis.builds["new"] = {
-	we: worldExploration_exports,
-	ExplorationMap,
+globalThis.builds["rocks"] = {
 	rail: contourLock_exports,
 	TERRAIN,
 	SHIP,

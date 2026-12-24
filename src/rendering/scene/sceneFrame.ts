@@ -10,10 +10,10 @@ import { BURST_LIGHT_ROW, BURST_LIGHTS } from './burstLights';
 import { type ContourFocus, FLOOR_LIGHT, FLOOR_LIGHT_ROW, type FloorRelief } from './floorLook';
 import { HEADLIGHT, HEADLIGHT_ROW } from './headlights';
 import type { MeshEntry } from './meshes';
-import { bankedReach } from './meshPlacement';
 import { ParticleRing } from './particles';
 import type { Turn, Vec3 } from './rockBodies';
 import type { Rgb } from './shading';
+import type { ShipHull } from './shipHulls';
 
 export type ContourLayer = {
   index: number;
@@ -22,32 +22,45 @@ export type ContourLayer = {
   rails: ContourLevel['rails'];
 };
 
+/** x, y, scale, angle | base, count, lift, draw height | r, g, b, gloss | albedo, flash, glow, alpha */
+export const MESH_ROW = 16;
 /**
- * x, y, scale, angle | base, count, bank, lift | r, g, b, gloss | albedo, flash, glow, alpha |
- * depth bias, assembly spread, rim strength, hero (1: drawn in a full-resolution hero tile) |
- * cargo fill, cargo lamp, muzzle light, lost health | pilot's wing marking, 0, 0, engine level
+ * Crew hulls a frame can hold. The WebGL2 backend draws each one into its own supersampled
+ * tile (`heroHulls.ts`), whatever scale the quality governor renders the rest of the scene at.
  */
-export const MESH_ROW = 28;
-/** Where a mesh row keeps its rim strength. */
-export const MESH_RIM = 18;
-/** Where a mesh row's hero flag sits. */
-export const MESH_HERO = 19;
-/** Where a mesh row keeps its cargo hold's fill (0..1) and the loaded crates' glow. */
-export const MESH_CARGO = 20;
-/** Where a mesh row keeps the light its own guns throw on the hull (0..1). */
-export const MESH_MUZZLE = 22;
-/** Where a mesh row keeps a crew hull's lost health (0..1), burnt into its plating. */
-export const MESH_DAMAGE = 23;
-/** Where a mesh row keeps the number of its pilot's wing marking (-1: none). */
-const MESH_PILOT = 24;
-/** Where a mesh row keeps the engine level (0..1) that lights its tail. */
-export const MESH_ENGINE = 27;
-/**
- * Crew hulls a frame can mark as heroes. The WebGL2 backend draws each one into
- * its own supersampled tile (`heroHulls.ts`), whatever scale the quality
- * governor renders the rest of the scene at.
- */
-export const HERO_SLOTS = 8;
+export const HULL_SLOTS = 16;
+
+/** One crew hull: how it stands and what is happening to it. */
+export interface HullRow {
+  hull: ShipHull;
+  x: number;
+  y: number;
+  /** World units per model unit. */
+  scale: number;
+  angle: number;
+  bank: number;
+  /** World radius that holds all of it, a deploying hull's far-flung pieces too. */
+  reach: number;
+  /** A deploying hull: its pieces are this many model units out and close as it falls to 0. */
+  spread: number;
+  /** The pilot's own colour: the hull's enamel, its engines' light, its trail and shots. */
+  identity: Readonly<Rgb>;
+  /** 0..1 thrust: how much the engine bells light the plating round them. */
+  engine: number;
+  /** 0..1 light a shot just fired throws back on the nose. */
+  muzzle: number;
+  /** 0..1 hit flash. */
+  flash: number;
+  /** 0..1 lost health: it spreads scorch over the plating. */
+  damage: number;
+  /** How full the cargo hold is, 0..1, and its crates' glow: 1, pulsing while the hold is full. */
+  cargo: number;
+  cargoLamp: number;
+  /** 0..1 running lights. */
+  glow: number;
+  /** Which wing marking the pilot flies (`PILOT_MARKS`); -1 is none. */
+  mark: number;
+}
 /**
  * x, y, size, lift | form row (`rockForms`), seed, flash, alpha |
  * hit x, y, z (view axes, on the surface), squash | mineral, core glow, damage, heat |
@@ -94,6 +107,7 @@ export interface SceneView {
 /** Rows a frame had no room for, by kind. Any non-zero count is a capacity bug. */
 export interface SceneDroppedRows {
   meshes: number;
+  hulls: number;
   rocks: number;
   lines: number;
   ribbons: number;
@@ -115,10 +129,8 @@ export class SceneFrame {
   readonly ribbons: Float32Array;
   readonly surges: Float32Array;
   meshCount = 0;
-  /** Mesh rows marked as heroes, in priority order (the local hull first), and each one's world reach. */
-  readonly heroRows = new Int32Array(HERO_SLOTS);
-  readonly heroReach = new Float32Array(HERO_SLOTS);
-  heroCount = 0;
+  /** The crew's hulls, the first on top. */
+  readonly hulls: HullRow[] = [];
   rockCount = 0;
   floorLineCount = 0;
   lineCount = 0;
@@ -165,6 +177,7 @@ export class SceneFrame {
     flowStrength: 0,
   };
   droppedMeshes = 0;
+  droppedHulls = 0;
   droppedRocks = 0;
   droppedLines = 0;
   droppedRibbons = 0;
@@ -187,7 +200,8 @@ export class SceneFrame {
   begin(view: SceneView, time: number): void {
     this.held = CREW_ROOM;
     this.meshCount = 0;
-    this.heroCount = 0;
+    this.hulls.length = 0;
+    this.droppedHulls = 0;
     this.rockCount = 0;
     this.floorLineCount = 0;
     this.lineCount = 0;
@@ -236,38 +250,13 @@ interface MeshLook {
   flash?: number;
   glow?: number;
   alpha?: number;
-  bank?: number;
   /** Height above the floor, in units of the instance scale; offsets the drop shadow. */
   lift?: number;
   /** Extra draw height in world units; the local ship uses it to stay above every effect. */
   depthBias?: number;
-  /**
-   * A deploying hull: each facet starts this many model units out along its
-   * centroid direction and converges as the spread falls to 0.
-   */
-  spread?: number;
-  /** Rim light strength (1 for props; crew hulls carry a stronger crew-colored rim). */
-  rim?: number;
-  /**
-   * A crew hull: drawn at full backing resolution when a hero slot is free. A
-   * deploying hull (spread above 0) stays in the scene, whose bounds its facets leave.
-   */
-  hero?: boolean;
-  /** How full the hull's cargo hold is, 0..1: its bay cells light as gold crates aft to fore. */
-  cargo?: number;
-  /** The loaded crates' glow: 1, pulsing while the hold is full. */
-  cargoLamp?: number;
-  /** Which wing marking the pilot flies (`PILOT_MARKS`); -1, or left out, is none. */
-  mark?: number;
-  /** 0..1 thrust: how much the engine bells light the plating round them. */
-  engine?: number;
-  /** 0..1 light a shot just fired throws back on the nose. */
-  muzzle?: number;
-  /** 0..1 lost health of a crew hull: it spreads scorch over the plating. */
-  damage?: number;
 }
 
-/** Add one lit model whose farthest solid point lands on radius `scale`, banked or level. */
+/** Add one lit model whose farthest solid point lands on radius `scale`. */
 export function pushMesh(
   frame: SceneFrame,
   mesh: MeshEntry,
@@ -285,13 +274,12 @@ export function pushMesh(
   const d = frame.meshes;
   d[o] = x;
   d[o + 1] = y;
-  const bank = look.bank ?? 0;
-  d[o + 2] = scale / bankedReach(mesh, bank);
+  d[o + 2] = scale;
   d[o + 3] = angle;
   d[o + 4] = mesh.base;
   d[o + 5] = mesh.count;
-  d[o + 6] = bank;
-  d[o + 7] = look.lift ?? 0.3;
+  d[o + 6] = look.lift ?? 0.3;
+  d[o + 7] = look.depthBias ?? 0;
   d[o + 8] = look.identity[0];
   d[o + 9] = look.identity[1];
   d[o + 10] = look.identity[2];
@@ -300,26 +288,16 @@ export function pushMesh(
   d[o + 13] = look.flash ?? 0;
   d[o + 14] = look.glow ?? 1;
   d[o + 15] = look.alpha ?? 1;
-  d[o + 16] = look.depthBias ?? 0;
-  d[o + 17] = look.spread ?? 0;
-  d[o + MESH_RIM] = look.rim ?? 1;
-  const hero = look.hero === true && frame.heroCount < HERO_SLOTS;
-  d[o + MESH_HERO] = hero ? 1 : 0;
-  d[o + MESH_CARGO] = look.cargo ?? 0;
-  d[o + MESH_CARGO + 1] = look.cargoLamp ?? 1;
-  d[o + MESH_MUZZLE] = look.muzzle ?? 0;
-  d[o + MESH_DAMAGE] = look.damage ?? 0;
-  d[o + MESH_PILOT] = look.mark ?? -1;
-  d[o + MESH_PILOT + 1] = 0;
-  d[o + MESH_PILOT + 2] = 0;
-  d[o + MESH_ENGINE] = look.engine ?? 0;
-  if (hero) {
-    frame.heroRows[frame.heroCount] = frame.meshCount;
-    // A deploying hull's facets start `spread` model units out, past its hit circle.
-    frame.heroReach[frame.heroCount] = scale * (1 + (look.spread ?? 0));
-    frame.heroCount += 1;
-  }
   frame.meshCount += 1;
+}
+
+/** Add one crew hull; the first added is drawn on top. */
+export function pushHull(frame: SceneFrame, row: HullRow): void {
+  if (frame.hulls.length >= HULL_SLOTS) {
+    frame.droppedHulls += 1;
+    return;
+  }
+  frame.hulls.push(row);
 }
 
 interface RockLook {

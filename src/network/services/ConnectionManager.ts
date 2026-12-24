@@ -2038,8 +2038,9 @@ export class ConnectionManager {
       return;
     }
 
-    LootField.getInstance().explode(data.lootId, data.position, data.radius);
+    LootField.getInstance().remove(data.lootId);
     playCue('loot-break', { at: data.position });
+    LootField.getInstance().noteBlast(data.position, data.radius);
   }
 
   private handleTapEjected(data: unknown): void {

@@ -9,7 +9,7 @@
  *
  *   cruise  a pad and a slow tune on a horn and bells
  *   pulse   the cruise's own rhythm section, in phrases that open and build
- *   flow    plucks and a high open fifth the game opens with speed and turns
+ *   flow    a bright sixteenth run, a shaker and hats the game opens with speed and turns
  *   work    the drums and the 3-3-2 bass, for mining and hauling
  *   peak    the whole band: a kick on every beat, driving saw bass, sixteenth
  *           hats, the hook on the lead and brass stabs, for danger and outcomes
@@ -419,8 +419,8 @@ function stemCruise(g: Grid): Stereo {
   const bus = stereo(g.loop + 6);
   const beats = cruiseKicks(g).map((step) => step * g.step);
   const bed = stereo(g.loop + 6);
-  playPart(bed, padPart(g), padVoice, 0.15, -0.3, 1, 9);
-  playPart(bed, padPart(g), padVoice, 0.15, 0.3, 2, -9);
+  playPart(bed, padPart(g), padVoice, 0.11, -0.3, 1, 9);
+  playPart(bed, padPart(g), padVoice, 0.11, 0.3, 2, -9);
   // The pad keeps out of the low mids, where an impact's body speaks.
   eq(bed, 'highpass', 240, 0.7);
   pumpAt(bed, beats, 0.82, 0.17, g.loop);
@@ -428,11 +428,11 @@ function stemCruise(g: Grid): Stereo {
   const tune = driftNotes(g);
   const horn = stereo(g.loop + 6);
   const sung = tune.filter(({ time }) => !cruiseOpen(Math.floor(time / g.bar + 1e-6)));
-  playPart(horn, sung, hornVoice, 0.6, -0.12, 3);
+  playPart(horn, sung, hornVoice, 0.72, -0.12, 3);
   pingPong(horn, g.step * 6, 0.35, 0.3, 2600);
   mixStereo(bus, horn, 0, 1);
   const bells = stereo(g.loop + 6);
-  playPart(bells, tune, bellVoice, 0.3, 0.2, 4);
+  playPart(bells, tune, bellVoice, 0.46, 0.2, 4);
   // From the fifth chord an octave shadows the tune, so the second half opens up.
   playPart(
     bells,
@@ -509,8 +509,8 @@ function rimVoice(rng: Rng): Mono {
   ]);
 }
 
-/** The open bar's bass: one long root, so the floor stays when the rhythm goes. */
-const PULSE_HELD: ReadonlyArray<readonly [number, number, number, number]> = [[0, 15, 0, 0.7]];
+/** The open bar's bass: one long root that lets go halfway, so the build's first kick lands in the clear. */
+const PULSE_HELD: ReadonlyArray<readonly [number, number, number, number]> = [[0, 9, 0, 0.75]];
 
 /**
  * The cruise's rhythm: a round kick and a short warm bass with air between their notes, a dry
@@ -589,33 +589,79 @@ function stemPulse(g: Grid): Stereo {
   return finishLoop(bus, g, 0.8, 0.07, 13, 0.3);
 }
 
+/** The flight run's pluck: a saw and a hollow square whose filter snaps shut, wider open the harder it is struck. */
+function runVoice(note: Note, rng: Rng): Mono {
+  const seconds = 0.3;
+  const hz = midiHz(note.midi);
+  const out = sum(seconds, [
+    [supersaw(seconds, hz, 3, 7, rng), 0.6],
+    [oscillator(seconds, hz * 0.999, 'square', rng.next()), 0.25],
+    [fm(seconds, hz, 3, (t) => 1.6 * Math.exp(-t / 0.02)), 0.3],
+  ]);
+  filter(out, 'lowpass', (t) => 700 + 6800 * note.velocity ** 2 * Math.exp(-t / 0.045), 1.7);
+  filter(out, 'highpass', 260, 0.7);
+  return shape(out, strike(0.001, 0.075));
+}
+
+/** The run's line over each bar: chord tones by index, with 5 and up an octave higher. */
+const RUN = [0, 2, 4, 5, 2, 4, 6, 4, 0, 2, 5, 7, 4, 6, 2, 4] as const;
+/** The run leans on the hook's 3-3-2, twice a bar. */
+const RUN_ACCENTS: ReadonlySet<number> = new Set([0, 3, 6, 8, 11, 14]);
+
 /**
- * What flying adds to the cruise: plucks running up and down the chord and a
- * high open fifth breathing over them. The game opens it with speed and leans
- * it up through a turn, so the bed answers the stick.
+ * What flying adds to the cruise: a sixteenth run round the chord that leans on the hook's 3-3-2
+ * and brightens through each eight-bar phrase, over a shaker and an open hat between the
+ * beats. The game opens it with speed and leans it up through a turn, so a ship at rest hears a
+ * tune and a pulse, and a ship at full burn hears the band run. Over the open bar the kit
+ * leaves the run alone to climb back into the groove.
  */
 function stemFlow(g: Grid): Stereo {
   const bus = stereo(g.loop + 4);
-  const plucks = stereo(g.loop + 4);
-  const arp = arpPart(g, 2, [0, 2, 4, 2, 1, 3, 4, 3], 12).map((note) => {
-    // Each two-bar chord leans in and out, so the run has a shape and not a grid.
-    const through = (note.time % (g.bar * 2)) / (g.bar * 2);
-    return { ...note, velocity: note.velocity * (0.55 + 0.45 * Math.sin(Math.PI * through)) };
-  });
-  playPart(plucks, arp, glassPluck, 0.42, 0.15, 7);
-  pingPong(plucks, g.step * 3, 0.4, 0.34, 5200);
-  mixStereo(bus, plucks, 0, 1);
-  const open: Note[] = [];
-  for (let bar = 0; bar < g.bars; bar += SCORE_BARS_PER_CHORD) {
+  const run: Note[] = [];
+  for (let step = 0; step < g.bars * 16; step++) {
+    const bar = Math.floor(step / 16);
+    const s = step % 16;
     const { tones } = chordAt(bar);
-    for (const midi of [tones[0] ?? 57, tones[2] ?? 64]) {
-      open.push({ time: bar * g.bar, length: g.bar * 1.9, midi: midi + 24, velocity: 0.6 });
-    }
+    const index = RUN[s] ?? 0;
+    const climb = cruiseOpen(bar) ? 12 * Math.floor(s / 8) : 0;
+    const bright = 0.62 + 0.38 * ((bar % 8) / 7);
+    run.push({
+      time: step * g.step,
+      length: g.step,
+      midi: (tones[index % 5] ?? 60) + (index >= 5 ? 24 : 12) + climb,
+      velocity: bright * (RUN_ACCENTS.has(s) ? 1 : 0.55),
+    });
   }
-  const sky = stereo(g.loop + 4);
-  playPart(sky, open, padVoice, 0.12, 0, 8);
-  mixStereo(bus, surround(sky, 0.8, 16), 0, 1);
-  return finishLoop(bus, g, 2.2, 0.26, 17, 0.8);
+  const plucks = stereo(g.loop + 4);
+  playPart(plucks, run, runVoice, 0.5, 0.12, 7);
+  pingPong(plucks, g.step * 3, 0.42, 0.36, 5200);
+  pumpAt(
+    plucks,
+    cruiseKicks(g).map((step) => step * g.step),
+    0.5,
+    0.09,
+    g.loop
+  );
+  mixStereo(bus, plucks, 0, 1);
+  hits(
+    bus,
+    g.step,
+    stepsWhere(g, (_, bar) => !cruiseOpen(bar)),
+    (rng) => shaker(rng),
+    (step) => (step % 4 === 2 ? 0.5 : step % 2 === 0 ? 0.3 : 0.2),
+    -0.35,
+    18
+  );
+  hits(
+    bus,
+    g.step,
+    stepsWhere(g, (s, bar) => !cruiseOpen(bar) && s % 4 === 2),
+    (rng) => hat(rng, true),
+    (step) => (step % 8 === 6 ? 0.3 : 0.2),
+    0.35,
+    19
+  );
+  return finishLoop(bus, g, 1.4, 0.18, 17, 0.9);
 }
 
 /** The driving ostinato: a saw whose filter snaps shut on every eighth, with nothing under 120 Hz. */

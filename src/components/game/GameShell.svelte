@@ -1,6 +1,6 @@
 <script lang="ts">
   import { injectSpeedInsights } from '@vercel/speed-insights';
-  import { onMount, untrack } from 'svelte';
+  import { onDestroy, onMount, untrack } from 'svelte';
   import { STOCK_LOADOUT } from '../../../shared/loadout';
   import type { DebugDiagnosticSnapshot, ShipKitId } from '../../../shared-types';
   import { debugIsOn } from '../../constants/user-preferences';
@@ -81,7 +81,6 @@
       },
       contourLock: {
         label: 'CONTOUR LOCK',
-        pad: 'Lock',
         name: 'Contour Lock',
         active: false,
         disabled: true,
@@ -194,17 +193,25 @@
   // only when play starts or ends, so ordinary view updates leave a hold alone.
   const radarInPlay = $derived(view.inPlay);
   /**
-   * Enter Universe's panels peel away (`StartScreen.svelte`), and say so when they are gone: a join
-   * answered sooner keeps the menu up, inert, until then, however long the page stalls on the way
-   * into play. Without motion nothing leaves, so play simply replaces the menu.
+   * Enter Universe's panels leave over `MENU_LEAVE_MS` (`StartScreen.svelte`), counted from the
+   * press; a join answered sooner keeps the menu up, inert, until they are gone. Without motion
+   * nothing leaves, so play simply replaces the menu.
    */
+  const MENU_LEAVE_MS = 220;
   let menuLeaving = $state(false);
+  let menuLeaveTimer: ReturnType<typeof setTimeout> | undefined;
   const joining = $derived(view.joining);
   $effect(() => {
-    const { motion, motionAvailable } = untrack(() => view.menu.preferences);
-    if (joining && motion && motionAvailable) {
+    if (joining && untrack(() => view.menu.preferences.motion)) {
       menuLeaving = true;
+      clearTimeout(menuLeaveTimer);
+      menuLeaveTimer = setTimeout(() => {
+        menuLeaving = false;
+      }, MENU_LEAVE_MS);
     }
+  });
+  onDestroy(() => {
+    clearTimeout(menuLeaveTimer);
   });
   $effect(() => {
     if (!radarInPlay) {
@@ -424,9 +431,6 @@
       ready={startup.kind === 'ready'}
       {joining}
       leaving={joining || menuLeaving}
-      onleft={() => {
-        menuLeaving = false;
-      }}
       initializationError={startup.kind === 'error' ? startup.message : null}
       joinError={view.joinError ?? view.failureNotice}
       onjoin={join}
@@ -485,11 +489,11 @@
           }
         }}
       >
-        <span class="radar-map-label hud-slab">Open map</span>
+        <span class="radar-map-label">Open map</span>
       </button>
       <!-- The hint draws above the performance collector, so it steps aside for any overlay. -->
       <p
-        class="radar-map-hint hud-slab"
+        class="radar-map-hint"
         class:is-visible={radarHintVisible && view.overlay === null}
         aria-hidden="true"
       >
@@ -658,14 +662,17 @@
     outline: none;
   }
   .radar-map-label {
-    --hud-cut: 6px;
     position: absolute;
     left: 50%;
     bottom: 10px;
     transform: translateX(-50%);
     padding: 2px 8px;
+    border-radius: 999px;
+    background: rgb(11 18 32 / 85%);
     color: var(--foreground);
-    font: 600 11px var(--font-display);
+    font:
+      600 11px system-ui,
+      sans-serif;
     white-space: nowrap;
     opacity: 0;
     transition: opacity 160ms ease;
@@ -676,7 +683,6 @@
     opacity: 1;
   }
   .radar-map-hint {
-    --hud-cut: 7px;
     position: fixed;
     /* Above the in-play performance collector (10000), which a phone's hint would otherwise
        run under to its left. */
@@ -686,8 +692,13 @@
     transform: translate(-100%, 6px);
     margin: 0;
     padding: 6px 12px;
+    border: 1px solid rgb(167 139 250 / 45%);
+    border-radius: 8px;
+    background: rgb(11 18 32 / 88%);
     color: var(--foreground);
-    font: 600 13px var(--font-display);
+    font:
+      12px system-ui,
+      sans-serif;
     white-space: nowrap;
     opacity: 0;
     pointer-events: none;
@@ -719,7 +730,7 @@
     padding: 10px 20px;
     --hud-rim: rgb(251 191 36 / 90%);
     color: #fde68a;
-    font-family: var(--font-display);
+    font-family: var(--font-sans);
     font-size: 14px;
     font-weight: 700;
   }

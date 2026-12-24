@@ -46,7 +46,6 @@ const CUE_SECTION: Partial<Record<CueId, readonly [Exclude<ScoreSection, 'cruise
   'mining-hit': ['work', 3],
   'tow-smash': ['peak', 3],
   'hull-damage': ['peak', 1.5],
-  'cargo-spill': ['peak', 1.5],
   'threat-tone': ['work', 1],
 };
 /** Bars the band works on after the pilot breaks a rock, and after a line lets its cargo go. */
@@ -101,8 +100,8 @@ let towLoadSeenAt = 0;
  */
 let haulSince = 0;
 const HAUL_BUILD_MS = 12_000;
-const HAUL_START = 0.35;
-const HAUL_BUILD = 0.45;
+const HAUL_START = 0.6;
+const HAUL_BUILD = 0.3;
 /** How worn the last chip left the rock being mined, or full for the one just broken, and until when that counts. */
 let wear = { level: 0, heldUntil: Number.NEGATIVE_INFINITY };
 /**
@@ -177,7 +176,6 @@ const PAYOFFS: ReadonlySet<CueId> = new Set<CueId>([
   'tow-smash',
   'furnace-swallow',
   'hull-damage',
-  'cargo-spill',
   'ship-death',
 ]);
 /** How long (ms) a worn rock keeps the band's effort up after its last chip. */

@@ -60,32 +60,32 @@ import { planBoundPlayback } from './spatialAudio';
  */
 const SECTION_MIX: Record<ScoreSection, Record<ScoreStemId, number>> = {
   cruise: {
-    'score-cruise': 0.5,
-    'score-pulse': 0.5,
-    'score-flow': 0.12,
+    'score-cruise': 0.42,
+    'score-pulse': 0.44,
+    'score-flow': 0.08,
     'score-work': 0,
     'score-peak': 0,
   },
   work: {
     'score-cruise': 0.3,
     'score-pulse': 0,
-    'score-flow': 0.3,
-    'score-work': 0.42,
+    'score-flow': 0.16,
+    'score-work': 0.44,
     'score-peak': 0,
   },
   peak: {
     'score-cruise': 0.2,
     'score-pulse': 0,
-    'score-flow': 0.45,
+    'score-flow': 0.2,
     'score-work': 0.8,
     'score-peak': 1,
   },
 };
 const SECTION_ORDER: Record<ScoreSection, number> = { cruise: 0, work: 1, peak: 2 };
-/** Fast, turning flight opens the plucks by this much in a cruise. */
-const FLOW_RANGE = 1.2;
+/** Fast, turning flight opens the run and its hats by this much in a cruise. */
+const FLOW_RANGE = 0.85;
 /** A line under full load, or a rock about to break, lifts the working band by this share. */
-const EFFORT_RANGE = 0.9;
+const EFFORT_RANGE = 1.15;
 /** The effort moves the band in steps this big, so a trembling line never re-schedules it every look. */
 const EFFORT_STEP = 0.25;
 /** How much of each stem a complete build takes away, on top of its lows: the kit and the lead go. */

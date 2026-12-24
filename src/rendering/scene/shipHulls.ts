@@ -2,9 +2,9 @@
  * The baked hulls crew ships are drawn from (`shipBake.ts`), one per kit, utility and loadout.
  * A pilot's colour, marking and damage are light, not picture, so ships fitted alike share one.
  *
- * Bakes run one at a time in a worker. The stock ships are asked for as soon as the game
- * opens, behind the title, and a pilot's own fit while they are still well off screen. Until a refit is ready its ship flies in the stock hull; a ship whose
- * stock hull is not ready is not drawn yet.
+ * Bakes run one at a time in a worker, a hull on screen before one that is only expected. The stock ships are asked for as soon as the game
+ * opens, behind the title, and a pilot's own fit while they are still well off screen. Until a refit is ready its ship flies in the stock hull; a ship is not
+ * drawn while no hull of its kit is ready.
  */
 
 import { kitSlots, STOCK_LOADOUT } from '../../../shared/loadout';
@@ -31,7 +31,9 @@ const STOCK_FITS: readonly ShipFit[] = [
 const stock = new Map<string, ShipHull>();
 /** Refitted hulls by key, the most recently flown last. */
 const refits = new Map<string, ShipHull>();
-const asked = new Set<string>();
+/** Fits still to bake by key, the next one first; `baking` is the one in the worker. */
+const waiting = new Map<string, ShipFit>();
+let baking: string | null = null;
 let worker: Worker | null = null;
 
 function isStock({ kitId, loadout }: ShipFit): boolean {
@@ -48,9 +50,7 @@ function keyOf({ kitId, utility, loadout }: ShipFit): string {
 
 /** Put a finished bake to use. */
 function adoptShip(fit: ShipFit, bake: ShipBake): void {
-  const key = keyOf(fit);
-  asked.delete(key);
-  (isStock(fit) ? stock : refits).set(key, { fit, bake });
+  (isStock(fit) ? stock : refits).set(keyOf(fit), { fit, bake });
   for (const oldest of refits.keys()) {
     if (refits.size <= REFITS_KEPT) {
       break;
@@ -63,6 +63,8 @@ function startWorker(): Worker {
   const started = new Worker(new URL('./shipBake.worker.ts', import.meta.url), { type: 'module' });
   started.onmessage = ({ data }: MessageEvent<{ fit: ShipFit; bake: ShipBake }>) => {
     adoptShip(data.fit, data.bake);
+    baking = null;
+    bakeNext();
   };
   started.onerror = (event) => {
     throw new Error(`A ship hull could not be baked: ${event.message}`);
@@ -70,15 +72,36 @@ function startWorker(): Worker {
   return started;
 }
 
+function bakeNext(): void {
+  const [next] = waiting;
+  if (baking !== null || !next) {
+    return;
+  }
+  const [key, fit] = next;
+  waiting.delete(key);
+  baking = key;
+  worker ??= startWorker();
+  worker.postMessage(fit);
+}
+
 /** Have a ship's hull baked, unless it is ready or on its way. */
 export function requestShip(fit: ShipFit): void {
   const key = keyOf(fit);
-  if (stock.has(key) || refits.has(key) || asked.has(key)) {
-    return;
+  if (!(stock.has(key) || refits.has(key) || waiting.has(key) || baking === key)) {
+    waiting.set(key, fit);
+    bakeNext();
   }
-  asked.add(key);
-  worker ??= startWorker();
-  worker.postMessage(fit);
+}
+
+/** Have a hull that is on screen without a picture baked before all others. */
+function hurryShip(fit: ShipFit): void {
+  const key = keyOf(fit);
+  const others = [...waiting].filter(([other]) => other !== key);
+  waiting.clear();
+  requestShip(fit);
+  for (const [other, waits] of others) {
+    waiting.set(other, waits);
+  }
 }
 
 /** Have every kit's stock hull baked. */
@@ -86,7 +109,7 @@ export function requestStockShips(): void {
   STOCK_FITS.forEach(requestShip);
 }
 
-/** The hull to draw a ship from now: its own, else its stock hull, else null. */
+/** The hull to draw a ship from now: its own, else its stock hull, else any of its kit, else null. */
 export function shipHull(fit: ShipFit): ShipHull | null {
   const key = keyOf(fit);
   const own = refits.get(key);
@@ -95,6 +118,12 @@ export function shipHull(fit: ShipFit): ShipHull | null {
     refits.set(key, own);
     return own;
   }
-  requestShip(fit);
-  return stock.get(key) ?? stock.get(keyOf({ ...fit, loadout: STOCK_LOADOUT })) ?? null;
+  const plain = { ...fit, loadout: STOCK_LOADOUT };
+  const flown = stock.get(keyOf(plain));
+  if (!flown) {
+    hurryShip(plain);
+  } else if (!isStock(fit)) {
+    requestShip(fit);
+  }
+  return flown ?? [...stock.values()].find((hull) => hull.fit.kitId === fit.kitId) ?? null;
 }

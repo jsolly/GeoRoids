@@ -1,6 +1,6 @@
 /**
  * Crew hulls in the lit scene: each Scout and Hauler as its hero model, banked
- * into the turn with its lighting following the roll, a crew-colored rim and
+ * into the turn with its lighting following the roll, a crew-colored
  * underglow, engine bells that flare with thrust, a muzzle flare and recoil
  * kick when it fires, exhaust ribbons in the pilot's callsign colour, and the lit deploy
  * assembly. The Hauler does all of it heavier and slower than the Scout (`KIT_WEIGHT`).
@@ -267,7 +267,7 @@ const MUZZLE = {
   blade: 1.9,
   cross: 0.85,
   bladeWidth: 0.2,
-  /** Time constant of the nose light and rim boost after a shot. */
+  /** Time constant of the nose light after a shot. */
   lightMs: 80,
   /** A shot further than this many hull radii from its ship is not a fresh one. */
   freshRadii: 3,

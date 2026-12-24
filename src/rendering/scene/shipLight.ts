@@ -1,10 +1,8 @@
 /**
  * How a crew hull takes light, beyond the shared rig in `shading.ts`. The hull is
  * the richest, highest-contrast thing on screen, so it gets a wide value range of
- * its own: a strong key, a cool fill in the pilot's color that keeps the shaded side
- * readable, and a warm kicker low on the side away from the key that cuts the outline
- * out of the teal floor. Enamel, steel, ceramic and glass each throw the lights back in
- * their own way (`GLEAM`), so the materials part by their highlights and not only by tone.
+ * its own: a strong key, very little ambient, and a warm kicker low on the side
+ * away from the key that cuts the outline out of the teal floor.
  *
  * Roll is made plain in light as well as in shape: the lights turn further than
  * the hull does, the side that rises brightens and the side that drops falls into
@@ -37,42 +35,29 @@ export const SHIP_LIGHT = {
    */
   dome: [0.38, 1] as const,
   /** How much of the painted plating shows: panel lines, vents and wear are texture, not tone. */
-  panel: 0.44,
+  panel: 0.36,
   /** How white the one livery stripe, the hull numbers and the pilot's own marking are painted. */
-  livery: 0.74,
+  livery: 0.88,
   liveryPaint: [0.82, 0.83, 0.82] as Rgb,
-  /** The pilot's colour in that pale paint, so a marking belongs to its hull and never reads as a blank block. */
-  liveryCrew: 0.34,
-  /** How far worn edges chip through to bare steel. */
-  wear: 0.62,
   /** Canopy glass: near black, with a little of the pilot's colour deep in it. */
   glass: [0.1, 0.24, 0.42] as Rgb,
   /** How far a hull's paint is pushed from grey: enamel, not pastel. */
-  vivid: 1.42,
+  vivid: 1.3,
   /** How far the hull's broad form (its blurred height) turns each face, so pods read as volumes. */
   form: 1,
   /** Sky light on a face turned down and on one turned up. */
-  ambientLow: [0.03, 0.044, 0.08] as Rgb,
-  ambientHigh: [0.21, 0.26, 0.37] as Rgb,
-  /**
-   * The fill: cool light from the side away from the key, part of it the pilot's own color, that
-   * no roll takes away. The shaded half of a hull goes deep and cool, never black. `fillBase` is
-   * what it finds to light on even the darkest part, `fillWrap` how much reaches a face turned
-   * straight up.
-   */
-  fill: [0.3, 0.5, 1] as Rgb,
-  fillCrew: 0.55,
-  fillGain: 0.68,
-  fillWrap: 0.26,
-  fillBase: 0.055,
+  ambientLow: [0.016, 0.022, 0.044] as Rgb,
+  ambientHigh: [0.2, 0.24, 0.33] as Rgb,
   /**
    * Lit paint brightens freely up to the knee, then levels off at the ceiling: a level ship's
    * enamel stays its pilot's colour, and only edges, glints and pale parts come near white.
    */
   paintKnee: 0.4,
-  paintCeiling: 0.85,
+  paintCeiling: 0.76,
   /** The same ceiling for everything that is not crew paint: steel, ceramic, stripes. */
   bareCeiling: 0.98,
+  /** Strength of the tight glint on glossy paint. */
+  glint: 0.6,
   /** The kicker: furnace amber, low over the floor. */
   kicker: [1, 0.55, 0.22] as Rgb,
   kickerHeight: 0.3,
@@ -83,7 +68,7 @@ export const SHIP_LIGHT = {
   rollTurn: 1.7,
   /** Light the raised side gains and the dropped side loses, per unit of height the roll gives it. */
   rollLift: 4,
-  rollFloor: 0.4,
+  rollFloor: 0.2,
   rollCeiling: 2.1,
   /**
    * Light the raised side catches from open sky, whichever way the ship heads: without it a hull
@@ -97,39 +82,6 @@ export const SHIP_LIGHT = {
   muzzle: [1, 0.86, 0.6] as Rgb,
   muzzleGain: 3,
   muzzleWash: 0.2,
-  /** Light the world's own fires (a furnace, a rock bursting) find on a hull: its paint's share, and any part's. */
-  burstBase: 1.9,
-  /** How far each face leans out from the hull's middle for that light, so the near side takes it and the far side stays dark. */
-  burstLean: 1.2,
-  burstWash: 0.14,
-  /** A blow flares the struck side in the paint's own color, with a hot spot where it landed. */
-  blow: [1, 0.78, 0.5] as Rgb,
-  blowGain: 1.9,
-  blowWash: 0.06,
-  blowSpot: [1, 0.5, 0.16] as Rgb,
-  blowSpotGain: 0.7,
-} as const;
-
-/**
- * How each material throws the key back, over its diffuse tone.
- * Enamel: a soft sheen under a clear coat that mirrors the key as a crisp patch round one tight glint. Steel: brushed along the hull, so
- * its light draws out into streaks fore and aft, warm on the key's side and cool on the fill's,
- * in the metal's own tint. Satin black: a wide low sheen that shows the shape of dark machinery.
- * Matte ceramic: a broad bloom of light and no glint. Glass has its own branch in the shader.
- */
-const GLEAM = {
-  /** Share of its diffuse light polished steel gives up to those streaks. */
-  steelDark: 0.62,
-  coatSheen: [22, 0.17],
-  coatGlint: [260, 1.1],
-  /** The clear coat mirrors the key's own panel: a patch with a crisp edge, this far round its middle. */
-  coatPanel: [0.86, 0.91, 0.24],
-  steelAlong: 0.62,
-  steelAcross: 0.16,
-  steelGain: 1.35,
-  steelCool: [0.34, 0.5, 0.78] as Rgb,
-  satin: [12, 0.13],
-  matte: [7, 0.1],
 } as const;
 
 const CHANNELS = [0, 1, 2] as const;
@@ -141,9 +93,9 @@ const CHANNELS = [0, 1, 2] as const;
  * pilot's colour each picks up.
  */
 const HULL_PARTS: readonly { material: number; tint: Rgb; crew: number; gloss: number }[] = [
-  { material: MESH_MATERIAL.panel, tint: [0.088, 0.098, 0.128], crew: 0.09, gloss: 0.55 },
+  { material: MESH_MATERIAL.panel, tint: [0.05, 0.056, 0.072], crew: 0.04, gloss: 0.55 },
   { material: MESH_MATERIAL.metal, tint: [0.46, 0.48, 0.53], crew: 0.05, gloss: 1.15 },
-  { material: MESH_MATERIAL.cargo, tint: [0.19, 0.205, 0.245], crew: 0.08, gloss: 0.8 },
+  { material: MESH_MATERIAL.cargo, tint: [0.15, 0.16, 0.19], crew: 0.05, gloss: 0.8 },
   { material: MESH_MATERIAL.ceramic, tint: [0.84, 0.8, 0.72], crew: 0.03, gloss: 0.6 },
 ];
 
@@ -236,164 +188,6 @@ export const KICKER_LIGHT: Readonly<Rgb> = (() => {
     SHIP_LIGHT.kickerHeight / length,
   ] as const;
 })();
-
-/** Unit direction toward the fill, in screen axes: low, straight across from the key. */
-export const FILL_LIGHT: Readonly<Rgb> = (() => {
-  const planar = Math.hypot(KEY_LIGHT[0], KEY_LIGHT[1]);
-  const length = Math.hypot(1, 0.55);
-  return [-KEY_LIGHT[0] / planar / length, -KEY_LIGHT[1] / planar / length, 0.55 / length] as const;
-})();
-
-/** Half vectors between straight up, where the eye is, and the key and the fill. */
-const FILL_HALF: Readonly<Rgb> = (() => {
-  const length = Math.hypot(FILL_LIGHT[0], FILL_LIGHT[1], FILL_LIGHT[2] + 1);
-  return [FILL_LIGHT[0] / length, FILL_LIGHT[1] / length, (FILL_LIGHT[2] + 1) / length] as const;
-})();
-
-/**
- * Which way a material throws light back: 0 satin machinery, 1 enamel, 2 brushed steel, 3 matte
- * ceramic. `GLEAM_GLSL` maps the same materials.
- */
-function gleamKind(material: number): 0 | 1 | 2 | 3 {
-  return isCrewPaint(material)
-    ? 1
-    : material === MESH_MATERIAL.metal
-      ? 2
-      : material === MESH_MATERIAL.ceramic
-        ? 3
-        : 0;
-}
-
-/** Brushed steel's streak for half vector `h` on normal `n`, the brush running along `axis`. */
-function brushed(
-  n: readonly [number, number, number],
-  h: Readonly<Rgb>,
-  axis: readonly [number, number]
-): number {
-  const up = n[0] * h[0] + n[1] * h[1] + n[2] * h[2];
-  if (up <= 0) {
-    return 0;
-  }
-  const along = h[0] * axis[0] + h[1] * axis[1] - up * (n[0] * axis[0] + n[1] * axis[1]);
-  const across2 = Math.max(0, 1 - up * up - along * along);
-  return Math.exp(
-    -((along / GLEAM.steelAlong) ** 2 + across2 / GLEAM.steelAcross ** 2) / (up * up)
-  );
-}
-
-/** The shader's half of `GLEAM`: `streak` 0..1 is the grain of the brush at this pixel. */
-export const GLEAM_GLSL = `
-const float STEEL_DARK = ${glslFloat(GLEAM.steelDark)};
-float brushed(vec3 n, vec3 h) {
-  float up = dot(n, h);
-  if (up <= 0.0) { return 0.0; }
-  float along = h.x - up * n.x;
-  float across2 = max(0.0, 1.0 - up * up - along * along);
-  return exp(-(along * along / ${glslFloat(GLEAM.steelAlong ** 2)} + across2 / ${glslFloat(GLEAM.steelAcross ** 2)}) / (up * up));
-}
-vec3 hullGleam(vec3 n, vec3 key, vec3 keyHalf, vec3 fillHalf, vec3 eye, float m, float bare, vec3 base, float streak, float shadow) {
-  vec3 white = vec3(1.0, 0.95, 0.87);
-  float shine = max(dot(n, keyHalf), 0.0);
-  vec3 steel = vec3(0.0);
-  if (m == ${MESH_MATERIAL.metal}.0 || bare > 0.0) {
-    float grain = 0.45 + 1.1 * streak;
-    vec3 tint = 0.35 + base * 1.3;
-    steel = (white * brushed(n, keyHalf) * shadow + ${glslVec3(GLEAM.steelCool)} * brushed(n, fillHalf))
-      * tint * grain * ${glslFloat(GLEAM.steelGain)};
-  }
-  if (m == ${MESH_MATERIAL.metal}.0) { return steel; }
-  vec3 own = white * shadow;
-  if (isCrewPaint(m)) {
-    own *= pow(shine, ${glslFloat(GLEAM.coatSheen[0])}) * ${glslFloat(GLEAM.coatSheen[1])} + pow(shine, ${glslFloat(GLEAM.coatGlint[0])}) * ${glslFloat(GLEAM.coatGlint[1])}
-      + smoothstep(${glslFloat(GLEAM.coatPanel[0])}, ${glslFloat(GLEAM.coatPanel[1])}, dot(reflect(-eye, n), key)) * ${glslFloat(GLEAM.coatPanel[2])};
-  } else if (m == ${MESH_MATERIAL.ceramic}.0) {
-    own *= pow(shine, ${glslFloat(GLEAM.matte[0])}) * ${glslFloat(GLEAM.matte[1])};
-  } else {
-    own *= pow(shine, ${glslFloat(GLEAM.satin[0])}) * ${glslFloat(GLEAM.satin[1])};
-  }
-  return mix(own, steel, bare);
-}`;
-
-/**
- * Heat stain on bare metal round a bell, by how much of the bell's light reaches it (0..1):
- * straw, then bronze, violet and steel blue, and sooted at the lip. `HEAT_STAIN_GLSL` is the
- * same ramp.
- */
-const HEAT_STAIN = {
-  from: 0.2,
-  full: 0.4,
-  depth: 0.72,
-  straw: [0.7, 0.54, 0.3] as Rgb,
-  violet: [0.42, 0.29, 0.46] as Rgb,
-  blue: [0.25, 0.36, 0.6] as Rgb,
-  soot: [0.17, 0.16, 0.17] as Rgb,
-} as const;
-
-function ramp(from: number, to: number, value: number): number {
-  const t = Math.max(0, Math.min(1, (value - from) / (to - from)));
-  return t * t * (3 - 2 * t);
-}
-
-/** Stain bare metal in place; `near` is the bell light that reaches it, 0..1. */
-export function heatStain(base: Rgb, near: number): void {
-  const amount = HEAT_STAIN.depth * ramp(HEAT_STAIN.from, HEAT_STAIN.full, near);
-  const toViolet = ramp(0.38, 0.56, near);
-  const toBlue = ramp(0.56, 0.74, near);
-  const toSoot = ramp(0.8, 0.97, near);
-  for (const c of CHANNELS) {
-    let stain = HEAT_STAIN.straw[c];
-    stain += (HEAT_STAIN.violet[c] - stain) * toViolet;
-    stain += (HEAT_STAIN.blue[c] - stain) * toBlue;
-    stain += (HEAT_STAIN.soot[c] - stain) * toSoot;
-    base[c] += (stain - base[c]) * amount;
-  }
-}
-
-export const HEAT_STAIN_GLSL = `
-vec3 heatStain(vec3 base, float near) {
-  vec3 stain = mix(${glslVec3(HEAT_STAIN.straw)}, ${glslVec3(HEAT_STAIN.violet)}, smoothstep(0.38, 0.56, near));
-  stain = mix(stain, ${glslVec3(HEAT_STAIN.blue)}, smoothstep(0.56, 0.74, near));
-  stain = mix(stain, ${glslVec3(HEAT_STAIN.soot)}, smoothstep(0.8, 0.97, near));
-  return mix(base, stain, ${glslFloat(HEAT_STAIN.depth)} * smoothstep(${glslFloat(HEAT_STAIN.from)}, ${glslFloat(HEAT_STAIN.full)}, near));
-}`;
-
-/**
- * The lit cockpit under the glass: a warm lamp over the seat on the center line, in the kit's
- * outline units, with the pilot's pale helmet in the middle of it.
- */
-export const CABIN = {
-  /** x, y, and reach of the lamp. */
-  seat: { scout: [0.33, 0, 0.17], hauler: [-0.03, 0, 0.17] } as Readonly<
-    Record<'scout' | 'hauler', readonly [x: number, y: number, reach: number]>
-  >,
-  lamp: [1, 0.52, 0.18] as Rgb,
-  gain: 0.85,
-  helmet: [0.66, 0.7, 0.74] as Rgb,
-  /** The helmet's radius as a share of the lamp's reach. */
-  helmetSize: 0.21,
-} as const;
-
-/** 0..1 share of a blow from world direction (dx, dy) taken at (x, y) from the hull's centre, on a face leaning (nx, ny). */
-export function blowShare(
-  x: number,
-  y: number,
-  dx: number,
-  dy: number,
-  nx: number,
-  ny: number
-): number {
-  return (
-    ramp(BLOW_SIDE.from, BLOW_SIDE.full, x * dx + y * dy) *
-    (BLOW_SIDE.flat + (1 - BLOW_SIDE.flat) * Math.max(0, nx * dx + ny * dy))
-  );
-}
-const BLOW_SIDE = { from: -0.1, full: 0.7, flat: 0.45 } as const;
-
-export const BLOW_GLSL = `
-float blowShare(vec2 at, vec2 toward, vec2 lean) {
-  return smoothstep(${glslFloat(BLOW_SIDE.from)}, ${glslFloat(BLOW_SIDE.full)}, dot(at, toward))
-    * mix(${glslFloat(BLOW_SIDE.flat)}, 1.0, max(dot(lean, toward), 0.0));
-}`;
 
 /** Push paint away from grey by `SHIP_LIGHT.vivid`, in place; `VIVID_GLSL` is the same rule. */
 export function vividPaint(paint: Rgb): void {
@@ -490,18 +284,14 @@ export function shadeHullFacet(
     normal: readonly [number, number, number];
     base: Readonly<Rgb>;
     emissive: Readonly<Rgb>;
+    gloss: number;
+    /** The pilot's own enamel, held below the light of pale and bare parts. */
+    crewPaint: boolean;
     /** 1 on a face on the outline. */
     edge: number;
     exposure: number;
-    /** `MESH_MATERIAL` of the face, and the hull's long axis in screen axes: the way its steel is brushed. */
-    material: number;
-    axis: readonly [number, number];
-    /** 0..1 share of the blow behind `flash` that this face takes. */
-    blow: number;
     /** Light from the bells (with the engine's level in it) and from the guns' flash. */
     bells: number;
-    /** 0..1 how hot the bells are: an idling engine lights its plating in the pilot's colour. */
-    heat: number;
     guns: number;
     flame: Readonly<Rgb>;
     flash: number;
@@ -516,23 +306,13 @@ export function shadeHullFacet(
   const kick = SHIP_LIGHT.kickerGain * at(KICKER_LIGHT) ** 3 * (1 - lambert);
   const sheen =
     SHIP_LIGHT.rollSheen * Math.max(0, Math.min(1, hull.exposure - 1)) * Math.max(0, nz);
-  const fill =
-    SHIP_LIGHT.fillGain *
-    (SHIP_LIGHT.fillWrap + (1 - SHIP_LIGHT.fillWrap) * at(FILL_LIGHT)) *
-    (0.4 + 0.6 * hull.exposure);
   const planar = Math.hypot(nx, ny);
   const away =
     planar > 1e-4 ? Math.max(0, (nx * RIM_DIRECTION[0] + ny * RIM_DIRECTION[1]) / planar) : 0;
   const rim = SHIP_LIGHT.kickerRim * hull.edge ** 3 * away * away * (1 - nz);
-  const kind = gleamKind(hull.material);
-  const [power, share] = kind === 1 ? GLEAM.coatSheen : kind === 3 ? GLEAM.matte : GLEAM.satin;
-  const diffuse = kind === 2 ? 1 - GLEAM.steelDark : 1;
-  const spot = kind === 2 ? 0 : at(HALF_VECTOR) ** power * share;
-  const warm = kind === 2 ? brushed(hull.normal, HALF_VECTOR, hull.axis) * GLEAM.steelGain : 0;
-  const cool = kind === 2 ? brushed(hull.normal, FILL_HALF, hull.axis) * GLEAM.steelGain : 0;
+  const spot = at(HALF_VECTOR) ** (14 + 46 * hull.gloss) * (0.1 + 0.5 * hull.gloss);
   const bells = hull.bells * hull.bells;
-  const heat = Math.min(1, hull.bells * 1.3) * hull.heat;
-  const blow = hull.flash * hull.flash * hull.blow;
+  const heat = Math.min(1, hull.bells * 1.3);
   for (const c of CHANNELS) {
     const sky =
       SHIP_LIGHT.ambientLow[c] +
@@ -540,29 +320,25 @@ export function shadeHullFacet(
     const base = hull.base[c];
     out[c] =
       base *
-      diffuse *
       ((sky + SHIP_LIGHT.key[c] * key) * hull.exposure +
         SHIP_LIGHT.key[c] * sheen +
         SHIP_LIGHT.kicker[c] * kick);
   }
   const shoulder = paintShoulder(
     Math.max(...out),
-    kind === 1 ? SHIP_LIGHT.paintCeiling : SHIP_LIGHT.bareCeiling
+    hull.crewPaint ? SHIP_LIGHT.paintCeiling : SHIP_LIGHT.bareCeiling
   );
   for (const c of CHANNELS) {
     const base = hull.base[c];
     const flame = hull.flame[c] + (SHIP_LIGHT.bellHot[c] - hull.flame[c]) * heat;
-    const cast = SHIP_LIGHT.fill[c] + (hull.flame[c] - SHIP_LIGHT.fill[c]) * SHIP_LIGHT.fillCrew;
     out[c] =
       out[c] * shoulder +
-      (base + SHIP_LIGHT.fillBase) * cast * fill +
       spot * hull.exposure +
-      (warm * hull.exposure + GLEAM.steelCool[c] * cool) * (0.35 + 1.3 * base) +
       SHIP_LIGHT.kicker[c] * rim +
       flame * bells * (SHIP_LIGHT.bellWash + SHIP_LIGHT.bellGain * base) +
       SHIP_LIGHT.muzzle[c] * hull.guns * (SHIP_LIGHT.muzzleWash + SHIP_LIGHT.muzzleGain * base) +
       hull.emissive[c] +
-      SHIP_LIGHT.blow[c] * blow * (SHIP_LIGHT.blowWash + SHIP_LIGHT.blowGain * base);
+      hull.flash * hull.flash * SHADING.flashColor[c] * (2.4 + lambert);
   }
   return out;
 }

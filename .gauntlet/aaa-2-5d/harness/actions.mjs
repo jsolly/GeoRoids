@@ -485,8 +485,7 @@ export const actions = {
    * while orbiting until a contour is within capture reach (and, with `clearOfRocks`, no rock
    * rim is that close to the ship). With `toward: { dx, dy }` the ship flies straight at that
    * offset from where it starts instead of orbiting, so a scene staged beside a long rail
-   * approaches, locks and rides along it. With `flyOn` it leaves the rail the way it was going
-   * instead of turning straight back to that heading.
+   * approaches, locks and rides along it.
    */
   async contourRide(ctx, step) {
     const observer = ctx.observer;
@@ -573,20 +572,12 @@ export const actions = {
       await sleep(TICK_MS);
     }
     await due();
-    const leaving = (await observer.state())?.ship;
     await observer.toggleContourLock();
     await sleep(step.releaseCaptureMs ?? 120);
     await captureIf(ctx, captures.release);
     const coastUntil = Date.now() + (step.coastMs ?? 1200);
     while (Date.now() < coastUntil) {
-      if (step.flyOn && leaving) {
-        await observer.steerToward(await observer.state(), {
-          x: leaving.x + leaving.vx * 1000,
-          y: leaving.y + leaving.vy * 1000,
-        });
-      } else {
-        await orbit();
-      }
+      await orbit();
       await sleep(TICK_MS);
     }
     return { achieved: true, attempts, heldWholeRide: held, relocks };
@@ -899,7 +890,8 @@ export const actions = {
    * scene stands the target beside the haul line, near enough that the cargo trailing straight
    * behind on its cable strikes it while the narrower hull passes clear, so this is one
    * straight run along the line at cruise. The cargo shatters on a hard blow
-   * (IMPACT.CARGO_SMASH_IMPULSE), which ends the tow.
+   * (IMPACT.CARGO_SMASH_IMPULSE), which breaks the target in the same step and ends the tow.
+   * A tow that ends with the target whole, as when a stray rock hit the cargo first, is a miss.
    */
   async smash(ctx, step) {
     const observer = ctx.observer;
@@ -938,11 +930,16 @@ export const actions = {
         await captureIf(ctx, captures.impact);
         await sleep(step.afterMs ?? 500);
         await captureIf(ctx, captures.after);
-        return {
-          achieved: true,
-          via: towed ? 'tow released' : 'towed rock destroyed',
-          targetBroken: !rockById(state, targetId),
-        };
+        const via = towed ? 'tow released' : 'towed rock destroyed';
+        const targetBroken = !rockById(await observer.state(1200), targetId);
+        return targetBroken
+          ? { achieved: true, via, targetBroken }
+          : {
+              achieved: false,
+              reason: `${via} before the cargo struck the target`,
+              via,
+              targetBroken,
+            };
       }
       const target = rockById(state, targetId);
       if (target) {
@@ -1096,14 +1093,6 @@ export const actions = {
     await sleep(settle);
     await hangarStill(page);
     await captureIf(ctx, captures.selected);
-    // Where a card holds its module up before its Fit key commits, show that first.
-    const card = `[data-hangar-card="${step.module ?? 'engine-torch'}"]`;
-    if ((await page.locator(card).count()) > 0) {
-      await observer.press(card);
-      await sleep(settle);
-      await hangarStill(page);
-      await captureIf(ctx, captures.preview);
-    }
     const before = await root.getAttribute('data-loadout');
     await observer.press(`[data-hangar-module="${step.module ?? 'engine-torch'}"]`);
     await page.waitForFunction(

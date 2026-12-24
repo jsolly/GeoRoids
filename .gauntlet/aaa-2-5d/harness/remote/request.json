@@ -3,12 +3,13 @@
   "jobs": [
     {
       "id": "command",
-      "runner": "ubuntu-24.04",
-      "minutes": 15
+      "runner": "macos-15",
+      "minutes": 60
     }
   ],
-  "collect": "sout",
-  "command": "mkdir -p sout; npm run build > sout/build.log 2>&1 && TEST_SUITE=e2e npx vitest run --config config/testing/vitest.ts tests/game/flight.test.ts -t \"desktop pilot sees\" > sout/e2e.log 2>&1; echo done",
-  "askedAt": 1798120757958,
-  "target": "2a1a66c6d272700da397b9a31bc6b9b5215d1d4c with uncommitted edits"
+  "collect": "times",
+  "command": "node \"$HARNESS_DIR/frame-times.mjs\" --new . --old \"$BESIDE_DIR\" --cases desktop-perf,phone-perf --out times",
+  "askedAt": 1798120782582,
+  "target": "98c602e31e8d6ad31905613390cbc74e6a746b34",
+  "beside": "eda8dead725e024bc7f20f5044195b362bb36932"
 }

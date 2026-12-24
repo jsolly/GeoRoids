@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import type { Locator } from 'playwright';
 import { expect } from 'vitest';
 import { STOCK_LOADOUT, withModule } from '../../shared/loadout';
 import { Frames } from '../helpers/browser';
@@ -6,6 +7,7 @@ import { it as test } from '../helpers/fixtures';
 import {
   cardStat,
   closeHangar,
+  fitKey,
   HANGAR_FRAMES,
   joinAs,
   moduleCard,
@@ -14,19 +16,22 @@ import {
   seatModules,
   shipSystem,
   stageName,
+  titleFigure,
 } from './game.helpers';
 
-test('A pilot weighs up a Torch Drive in the title hangar, fits it, sees it trade turn for thrust, and launches flying it', async ({
+test('A pilot weighs up a Torch Drive in the title hangar, fits it, sees it trade turn for thrust there and on the title, and launches flying it', async ({
   game,
   browser,
 }) => {
   const { context, page, errors, seen } = await openGame(browser, game, 'half-desktop', 51);
   const frames = new Frames([page], game);
   try {
+    const agility = await titleFigure(page, 'Agility');
     await openRefit(page, frames, 'engine');
     const torch = moduleCard(page, 'engine-torch');
     const kestrel = moduleCard(page, 'engine-standard');
-    expect(await torch.getAttribute('aria-pressed')).toBe('false');
+    const fitTorch = fitKey(page, 'engine-torch');
+    expect(await fitTorch.getAttribute('aria-pressed')).toBe('false');
     expect(await stageName(page).textContent()).toContain('Kestrel Drive');
     const stock = {
       thrust: await cardStat(kestrel, 'thrust'),
@@ -39,10 +44,10 @@ test('A pilot weighs up a Torch Drive in the title hangar, fits it, sees it trad
     expect(await stageName(page).textContent()).toContain('preview');
     await frames.act(() => kestrel.hover());
     expect(await stageName(page).textContent()).toContain('Kestrel Drive');
-    expect(await torch.getAttribute('aria-pressed')).toBe('false');
+    expect(await fitTorch.getAttribute('aria-pressed')).toBe('false');
 
-    await frames.act(() => torch.click());
-    expect(await torch.getAttribute('aria-pressed')).toBe('true');
+    await frames.act(() => fitTorch.click());
+    expect(await fitTorch.getAttribute('aria-pressed')).toBe('true');
     expect(await stageName(page).textContent()).toContain('fitted');
 
     // Closed up again, the ship's own figures are the refitted ship's.
@@ -50,6 +55,7 @@ test('A pilot weighs up a Torch Drive in the title hangar, fits it, sees it trad
     expect(await shipSystem(page, 'thrust')).toBeGreaterThan(stock.thrust);
     expect(await shipSystem(page, 'turn')).toBeLessThan(stock.turn);
     await closeHangar(page, frames);
+    expect(await titleFigure(page, 'Agility')).toBeLessThan(agility);
 
     await frames.act(() => joinAs(page, 'Ada'));
     await frames.play(4);
@@ -62,7 +68,7 @@ test('A pilot weighs up a Torch Drive in the title hangar, fits it, sees it trad
   }
 });
 
-test('A pilot on a phone taps the engine mount, sees its cards under the ship, and taps one to fit it', async ({
+test('A pilot on a phone taps the engine mount, sees its cards under the ship, holds one up with a tap and fits it with its key', async ({
   game,
   browser,
 }) => {
@@ -70,13 +76,21 @@ test('A pilot on a phone taps the engine mount, sees its cards under the ship, a
   const frames = new Frames([page], game);
   try {
     await openRefit(page, frames, 'engine');
-    const torch = moduleCard(page, 'engine-torch');
-    expect(await torch.getAttribute('aria-pressed')).toBe('false');
-    // A finger lands where the card stands on the glass: no scrolling brings it there.
-    const box = await torch.boundingBox();
-    assert(box, 'The phone shows no Torch Drive card');
-    await frames.act(() => page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2));
-    expect(await torch.getAttribute('aria-pressed')).toBe('true');
+    const fitTorch = fitKey(page, 'engine-torch');
+    // A finger lands where the card and its key stand on the glass: no scrolling brings them there.
+    const tap = async (target: Locator, what: string) => {
+      const box = await target.boundingBox();
+      assert(box, `The phone shows no ${what}`);
+      await frames.act(() => page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2));
+    };
+
+    await tap(moduleCard(page, 'engine-torch'), 'Torch Drive card');
+    expect(await stageName(page).textContent()).toContain('Torch Drive');
+    expect(await stageName(page).textContent()).toContain('preview');
+    expect(await fitTorch.getAttribute('aria-pressed')).toBe('false');
+
+    await tap(fitTorch, 'key to fit the Torch Drive');
+    expect(await fitTorch.getAttribute('aria-pressed')).toBe('true');
     expect(await stageName(page).textContent()).toContain('Torch Drive');
     expect(await stageName(page).textContent()).toContain('fitted');
     expect(errors).toEqual([]);

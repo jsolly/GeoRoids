@@ -37,8 +37,6 @@ const FLY_MS = 440;
 const POUR_FROM = 0.86;
 /** The counter's punch after the figure lands; the roll itself is `HudMotion`'s. */
 const CREDIT_FLASH_MS = 760;
-/** The build order stays solid this long after a payout lands, so what it filled can be read. */
-const ORDER_READ_MS = 1800;
 /** While the counter rolls it ticks this often, climbing this many semitones to the balance. */
 const COUNT_TICK_MS = 62;
 const COUNT_CLIMB = 7;
@@ -307,7 +305,6 @@ export class HudFx {
   private heldOrder: HudObjective | null = null;
   private shownOrder: HudObjective | null = null;
   /** The last frame a payout was on its way to the build order. */
-  private orderFilledAt = Number.NEGATIVE_INFINITY;
   /** The ore the payout on its way adds to the build order, by item. */
   private readonly orderGains: { kind: AsteroidMaterial; amount: number }[] = [];
   private shares: readonly CrewShare[] = [];
@@ -544,7 +541,6 @@ export class HudFx {
       (pendingDelivery !== null && now - pendingDelivery.at < DELIVERY_CLAIM_MS);
     if (inFlight) {
       this.heldOrder ??= this.shownOrder;
-      this.orderFilledAt = now;
     } else {
       this.heldOrder = null;
     }
@@ -562,11 +558,6 @@ export class HudFx {
   /** The ores the payout still on its way adds to the build order. */
   orderKinds(): readonly AsteroidMaterial[] {
     return this.orderGains.map(({ kind }) => kind);
-  }
-
-  /** Whether the build order is about to fill from a payout, or has just been filled by one. */
-  fillingOrder(now: number): boolean {
-    return this.heldOrder !== null || now - this.orderFilledAt < ORDER_READ_MS;
   }
 
   /** 0..1 flash on the ore bar as a mote lands. */

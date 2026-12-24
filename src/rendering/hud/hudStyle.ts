@@ -64,28 +64,36 @@ export interface HudRect {
   height: number;
 }
 
-/** Glass a ship can fly behind: a slab, or the disc that fills the rect when it is round. */
+/** What a ship can fly behind: a slab, or the disc that fills the rect when it is round. */
 export interface HudCover extends HudRect {
   round?: boolean;
 }
 
-/** An octagonal slab with the top-left and bottom-right corners cut, like a faceted plate. */
+/**
+ * A slab with the top-left and bottom-right corners cut, like a faceted plate, or the other two
+ * when it is `flipped`.
+ */
 function chamferPath(
   ctx: CanvasRenderingContext2D,
   x: number,
   y: number,
   w: number,
   h: number,
-  cut: number
+  cut: number,
+  flipped = false
 ): void {
   const c = Math.max(0, Math.min(cut, w / 2, h / 2));
+  const near = flipped ? 0 : c;
+  const far = flipped ? c : 0;
   ctx.beginPath();
-  ctx.moveTo(x + c, y);
-  ctx.lineTo(x + w, y);
-  ctx.lineTo(x + w, y + h - c);
-  ctx.lineTo(x + w - c, y + h);
-  ctx.lineTo(x, y + h);
-  ctx.lineTo(x, y + c);
+  ctx.moveTo(x + near, y);
+  ctx.lineTo(x + w - far, y);
+  ctx.lineTo(x + w, y + far);
+  ctx.lineTo(x + w, y + h - near);
+  ctx.lineTo(x + w - near, y + h);
+  ctx.lineTo(x + far, y + h);
+  ctx.lineTo(x, y + h - far);
+  ctx.lineTo(x, y + near);
   ctx.closePath();
 }
 
@@ -116,16 +124,11 @@ function cachedGradient(
 interface PanelOptions {
   /** Identity color of the lower-right rim. */
   rim: string;
-  /** 0..1 danger flash that warms the rim and body toward red. */
-  alert?: number;
-  /** Body opacity: nearly solid, so rock and flame never print through the words. */
-  opacity?: number;
   cut?: number;
-  /** 0..1 how far the glass has cleared over a threat beneath it (see `PanelClearance`). */
-  clear?: number;
+  /** Cut the top-right and bottom-left corners instead: a slab at the left of the screen. */
+  flipped?: boolean;
   /**
-   * 0..1 progress of a light sweep crossing the glass, run when a value on the panel changes
-   * (a payout lands, the hull takes a hit), in `sweepInk`; outside 0..1 nothing sweeps.
+   * 0..1 progress of a light sweep crossing the glass, run when a payout lands, in `sweepInk`; outside 0..1 nothing sweeps.
    */
   sweep?: number;
   sweepInk?: string;
@@ -137,31 +140,27 @@ interface PanelOptions {
 const GLINT_MS = 7200;
 const GLINT_SHARE = 0.32;
 
-/** Share of a slab's body that clears away when a threat passes under it. */
-const CLEARED_BODY = 0.55;
-
 /**
- * Paints one lit HUD slab: drop shadow, a glass body lit from the upper left, a bright bevel on
- * the lit edges, and a rim on the shaded edges.
+ * Paints one lit HUD slab: drop shadow, a body lit from the upper left, a bright bevel on the lit
+ * edges, and a rim on the shaded edges. It is always solid: whatever flies behind it is out of
+ * sight, and `edgeMarkers.ts` or `threatMarks.ts` marks it at the slab's edge.
  */
 export function paintPanel(ctx: CanvasRenderingContext2D, rect: HudRect, options: PanelOptions) {
   const { x, y, width: w, height: h } = rect;
   const cut = options.cut ?? Math.min(12, h * 0.28);
-  const alert = Math.max(0, Math.min(1, options.alert ?? 0));
-  const solid = 1 - CLEARED_BODY * Math.max(0, Math.min(1, options.clear ?? 0));
-  const opacity = (options.opacity ?? 0.94) * solid;
+  const { flipped = false } = options;
+  const near = flipped ? 0 : cut;
+  const far = flipped ? cut : 0;
 
   ctx.save();
   // A slab sliding in or out fades as one piece.
   const presence = ctx.globalAlpha;
   // Short shadow down and right, away from the key light.
-  chamferPath(ctx, x + 3, y + 4, w, h, cut);
-  ctx.globalAlpha = presence * solid;
+  chamferPath(ctx, x + 3, y + 4, w, h, cut, flipped);
   ctx.fillStyle = 'rgba(0, 0, 6, 0.42)';
   ctx.fill();
 
-  chamferPath(ctx, x, y, w, h, cut);
-  ctx.globalAlpha = presence * opacity;
+  chamferPath(ctx, x, y, w, h, cut, flipped);
   ctx.fillStyle = cachedGradient(ctx, `body:${x}:${y}:${w}:${h}`, () => {
     const gradient = ctx.createLinearGradient(x, y, x + w * 0.35, y + h);
     gradient.addColorStop(0, HUD_INK.bodyTop);
@@ -169,11 +168,6 @@ export function paintPanel(ctx: CanvasRenderingContext2D, rect: HudRect, options
     return gradient;
   });
   ctx.fill();
-  if (alert > 0) {
-    ctx.globalAlpha = presence * alert * 0.28;
-    ctx.fillStyle = HUD_INK.danger;
-    ctx.fill();
-  }
   ctx.globalAlpha = presence;
 
   // A soft sheen across the upper third, the glass catching the key light.
@@ -205,37 +199,42 @@ export function paintPanel(ctx: CanvasRenderingContext2D, rect: HudRect, options
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
   // A faint inner frame gives the slab a second, inset edge.
-  chamferPath(ctx, x + 3.5, y + 3.5, w - 7, h - 7, Math.max(0, cut - 2.5));
+  chamferPath(ctx, x + 3.5, y + 3.5, w - 7, h - 7, Math.max(0, cut - 2.5), flipped);
   ctx.strokeStyle = 'rgba(148, 163, 184, 0.07)';
   ctx.lineWidth = 1;
   ctx.stroke();
-  // Lit bevel: the left edge, the cut corner and the top edge.
+  // Lit bevel: the left edge, its upper corner and the top edge.
   ctx.beginPath();
-  ctx.moveTo(x + 0.5, y + h - 1);
-  ctx.lineTo(x + 0.5, y + cut);
-  ctx.lineTo(x + cut, y + 0.5);
-  ctx.lineTo(x + w - 1, y + 0.5);
+  ctx.moveTo(x + 0.5, y + h - 1 - far);
+  ctx.lineTo(x + 0.5, y + near + 0.5);
+  ctx.lineTo(x + near + 0.5, y + 0.5);
+  ctx.lineTo(x + w - 1 - far, y + 0.5);
   ctx.strokeStyle = HUD_INK.bevel;
   ctx.lineWidth = 1;
   ctx.stroke();
 
-  // Rim: the right edge, the lower cut and the bottom edge, in the panel's identity color.
-  const rim = alert > 0.05 ? HUD_INK.danger : options.rim;
+  // Rim: the right edge, its lower corner and the bottom edge, in the panel's identity color.
   ctx.beginPath();
-  ctx.moveTo(x + w - 0.5, y + 2);
-  ctx.lineTo(x + w - 0.5, y + h - cut);
-  ctx.lineTo(x + w - cut, y + h - 0.5);
-  ctx.lineTo(x + 2, y + h - 0.5);
-  ctx.strokeStyle = hexToRgba(rim, 0.22 + 0.5 * Math.max(alert, 0.4));
+  if (flipped) {
+    ctx.moveTo(x + w - cut, y + 0.5);
+  }
+  ctx.lineTo(x + w - 0.5, y + Math.max(2, far));
+  ctx.lineTo(x + w - 0.5, y + h - near - 0.5);
+  ctx.lineTo(x + w - near - 0.5, y + h - 0.5);
+  ctx.lineTo(x + Math.max(2, far), y + h - 0.5);
+  if (flipped) {
+    ctx.lineTo(x + 0.5, y + h - cut);
+  }
+  ctx.strokeStyle = hexToRgba(options.rim, 0.42);
   ctx.lineWidth = 1.5;
   ctx.stroke();
   // A brighter accent where the rim turns the lower corner.
   ctx.beginPath();
-  ctx.moveTo(x + w - 0.5, y + h - cut - Math.min(18, h * 0.4));
-  ctx.lineTo(x + w - 0.5, y + h - cut);
-  ctx.lineTo(x + w - cut, y + h - 0.5);
-  ctx.lineTo(x + w - cut - Math.min(28, w * 0.2), y + h - 0.5);
-  ctx.strokeStyle = hexToRgba(rim, 0.95);
+  ctx.moveTo(x + w - 0.5, y + h - near - Math.min(18, h * 0.4));
+  ctx.lineTo(x + w - 0.5, y + h - near - 0.5);
+  ctx.lineTo(x + w - near - 0.5, y + h - 0.5);
+  ctx.lineTo(x + w - near - Math.min(28, w * 0.2), y + h - 0.5);
+  ctx.strokeStyle = hexToRgba(options.rim, 0.95);
   ctx.lineWidth = 1.5;
   ctx.stroke();
   if (options.now !== undefined) {
@@ -244,7 +243,7 @@ export function paintPanel(ctx: CanvasRenderingContext2D, rect: HudRect, options
     const run = t / GLINT_SHARE;
     if (run > 0 && run < 1) {
       const length = Math.min(46, w * 0.22);
-      const head = x + cut + (w - cut - length) * run;
+      const head = x + near + (w - cut - length) * run;
       const fade = Math.sin(run * Math.PI);
       ctx.lineWidth = 1.5;
       ctx.strokeStyle = `rgba(241, 245, 249, ${(0.85 * fade).toFixed(3)})`;
@@ -252,8 +251,8 @@ export function paintPanel(ctx: CanvasRenderingContext2D, rect: HudRect, options
       ctx.moveTo(head, y + 0.5);
       ctx.lineTo(head + length, y + 0.5);
       ctx.stroke();
-      const foot = x + 2 + (w - cut - length - 2) * run;
-      ctx.strokeStyle = hexToRgba(rim, 0.9 * fade);
+      const foot = x + 2 + far + (w - cut - length - 2) * run;
+      ctx.strokeStyle = hexToRgba(options.rim, 0.9 * fade);
       ctx.beginPath();
       ctx.moveTo(foot, y + h - 0.5);
       ctx.lineTo(foot + length, y + h - 0.5);
@@ -306,10 +305,15 @@ export function drawHullPlate(
 
 interface BarOptions {
   segments: number;
-  /** Damage just taken, shown as a hot trail between the fill and this ratio. */
+  /** Where the fill stood a moment ago, as pale slivers beyond it. */
   trail?: number;
-  /** The trail's color: danger red unless what was lost is not yours to mourn. */
+  /** For a share just won rather than lost: whole cells in this color. */
   trailInk?: string;
+  /**
+   * The share a blow on its way would take off the end of the fill, blinking between dark and red
+   * by `phase` (0..1).
+   */
+  bite?: { share: number; phase: number } | null;
   /** 0..1 white flash over the filled cells. */
   flash?: number;
   /** 0..1 pulse that breathes the filled cells, for critical states. */
@@ -346,10 +350,11 @@ export function segmentedBar(
     ctx.fillStyle = HUD_INK.track;
     ctx.fillRect(cx, y, cell, h);
     if (amount <= 0 && trail > index) {
-      // The hot damage trail: what was just lost, still glowing.
+      // Low and pale, so a share that is gone never reads as one that is left.
       const lost = Math.max(0, Math.min(1, trail - index));
-      ctx.fillStyle = hexToRgba(options.trailInk ?? HUD_INK.danger, 0.85);
-      ctx.fillRect(cx, y, cell * lost, h);
+      ctx.fillStyle = options.trailInk ?? 'rgba(255, 255, 255, 0.5)';
+      const tall = options.trailInk === undefined ? 0.28 : 1;
+      ctx.fillRect(cx, y + (h * (1 - tall)) / 2, cell * lost, h * tall);
       continue;
     }
     if (amount <= 0) {
@@ -369,6 +374,19 @@ export function segmentedBar(
       ctx.fillRect(cx, y, cell * amount, h);
     }
     ctx.globalAlpha = presence;
+    const { bite } = options;
+    if (bite) {
+      const left = Math.max(0, fill - bite.share * segments);
+      const from = Math.max(0, Math.min(amount, left - index));
+      if (from < amount) {
+        const x0 = cx + cell * from;
+        const w0 = cell * (amount - from);
+        ctx.fillStyle = '#12030A';
+        ctx.fillRect(x0, y, w0, h);
+        ctx.fillStyle = hexToRgba(HUD_INK.danger, 0.25 + 0.75 * bite.phase);
+        ctx.fillRect(x0, y, w0, h);
+      }
+    }
   }
   ctx.restore();
 }
@@ -431,19 +449,14 @@ export function drawValue(
   px: number,
   ink: string = HUD_INK.text,
   align: CanvasTextAlign = 'left',
-  weight = 600,
-  maxWidth?: number
+  weight = 600
 ): number {
   ctx.font = valueFont(px, weight);
   ctx.textAlign = align;
   ctx.textBaseline = 'middle';
   ctx.fillStyle = ink;
-  if (maxWidth === undefined) {
-    ctx.fillText(text, x, y);
-    return ctx.measureText(text).width;
-  }
-  ctx.fillText(text, x, y, maxWidth);
-  return Math.min(ctx.measureText(text).width, maxWidth);
+  ctx.fillText(text, x, y);
+  return ctx.measureText(text).width;
 }
 
 /**
@@ -497,6 +510,41 @@ export function drawKeylined(
   ctx.strokeText(text, x, y);
   ctx.fillStyle = ink;
   ctx.fillText(text, x, y);
+}
+
+const ELLIPSIS = '\u2026';
+
+/**
+ * As much of `text` as fits in `maxWidth` at the context's font, cut with an ellipsis rather than
+ * squeezed. Array.from keeps surrogate pairs intact.
+ */
+export function fitText(
+  ctx: Pick<CanvasRenderingContext2D, 'measureText'>,
+  text: string,
+  maxWidth: number
+): string {
+  if (!Number.isFinite(maxWidth) || maxWidth <= 0) {
+    return '';
+  }
+  if (ctx.measureText(text).width <= maxWidth) {
+    return text;
+  }
+  if (ctx.measureText(ELLIPSIS).width > maxWidth) {
+    return '';
+  }
+  const characters = Array.from(text);
+  let low = 0;
+  let high = characters.length;
+  while (low < high) {
+    const count = Math.ceil((low + high) / 2);
+    const candidate = `${characters.slice(0, count).join('').trimEnd()}${ELLIPSIS}`;
+    if (ctx.measureText(candidate).width <= maxWidth) {
+      low = count;
+    } else {
+      high = count - 1;
+    }
+  }
+  return `${characters.slice(0, low).join('').trimEnd()}${ELLIPSIS}`;
 }
 
 /** A short count: 18,000 reads 18k and 2,500 reads 2.5k so a chip stays one width. */

@@ -1,0 +1,13 @@
+{
+  "extends": "./tsconfig.json",
+  "include": [
+    "../../src",
+    "../../server",
+    "../../server.ts",
+    "../../setup",
+    "../../shared",
+    "../../shared-types.ts",
+    "../app/astro.ts",
+    "../../.astro/types.d.ts"
+  ]
+}

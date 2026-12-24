@@ -2,38 +2,14 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-desktop-town-square",
-      "case": "desktop-town-square",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
-    },
-    {
-      "id": "command-phone-town-square",
-      "case": "phone-town-square",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
-    },
-    {
-      "id": "command-desktop-mine",
-      "case": "desktop-mine",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
-    },
-    {
-      "id": "command-desktop-contour-lock",
-      "case": "desktop-contour-lock",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
-    },
-    {
-      "id": "command-desktop-rail-loop",
-      "case": "desktop-rail-loop",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
+      "id": "command",
+      "runner": "macos-15",
+      "minutes": 60
     }
   ],
-  "collect": "sout",
-  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4 ",
-  "askedAt": 1798138957738,
-  "target": "b2ee9263a0f0f6f6b733fbf69b8b7833b9f19406 with uncommitted edits"
+  "collect": "times",
+  "command": "node \"$HARNESS_DIR/frame-times.mjs\" --new . --old \"$BESIDE_DIR\" --out times --cases desktop-fly-turns",
+  "askedAt": 1798138995966,
+  "target": "df3d6d9039017e0d55925f011a14c64523e751f8",
+  "beside": "fe8ac2743ea7936d1b66c7bafcc2cff6393d7141"
 }

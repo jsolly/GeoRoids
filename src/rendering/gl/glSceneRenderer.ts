@@ -33,8 +33,7 @@ import { HEADLIGHT, HEADLIGHT_ROW } from '../scene/headlights';
 import { ATLAS_PAGE_VERTICES, type MeshEntry, meshAtlas } from '../scene/meshes';
 import { MESH_FLOATS_PER_VERTEX } from '../scene/meshGeometry';
 import { PARTICLE_FLOATS } from '../scene/particles';
-import { ROCK_FORM_TEXELS } from '../scene/rockCells';
-import { rockForms } from '../scene/rockForms';
+import { ROCK_FORM_TEXELS, rockForms } from '../scene/rockForms';
 import {
   type ContourLayer,
   LINE_GLOW_ALPHA,
@@ -205,9 +204,7 @@ export class GlSceneRenderer {
     | 'u_bursts'
     | 'u_burstCount'
   >;
-  private readonly rock: Program<
-    'u_view' | 'u_forms' | 'u_pixel' | 'u_smooth' | 'u_bursts' | 'u_burstCount'
-  >;
+  private readonly rock: Program<'u_view' | 'u_forms' | 'u_pixel' | 'u_bursts' | 'u_burstCount'>;
   private readonly rockShadow: Program<'u_view' | 'u_forms' | 'u_shadowDir'>;
   private readonly particle: Program<'u_view' | 'u_time'>;
   private readonly ribbon: Program<'u_view'>;
@@ -227,6 +224,7 @@ export class GlSceneRenderer {
     | 'u_void'
     | 'u_dustScale'
     | 'u_dustStreak'
+    | 'u_sheenDrift'
     | 'u_lights'
     | 'u_lightCount'
     | 'u_surge'
@@ -346,7 +344,6 @@ export class GlSceneRenderer {
       'u_view',
       'u_forms',
       'u_pixel',
-      'u_smooth',
       'u_bursts',
       'u_burstCount',
     ]);
@@ -378,6 +375,7 @@ export class GlSceneRenderer {
       'u_void',
       'u_dustScale',
       'u_dustStreak',
+      'u_sheenDrift',
       'u_lights',
       'u_lightCount',
       'u_surge',
@@ -461,9 +459,9 @@ export class GlSceneRenderer {
     );
     this.ribbonArray = owner.vertexArray();
     gl.bindVertexArray(this.ribbonArray);
-    for (let i = 0; i < 2; i++) {
+    for (const [i, size] of [4, 4, 2].entries()) {
       gl.enableVertexAttribArray(i);
-      gl.vertexAttribPointer(i, 4, gl.FLOAT, false, RIBBON_VERTEX * 4, i * 16);
+      gl.vertexAttribPointer(i, size, gl.FLOAT, false, RIBBON_VERTEX * 4, i * 16);
     }
     gl.bindVertexArray(null);
 
@@ -755,7 +753,13 @@ export class GlSceneRenderer {
       focus.way,
       focus.strength
     );
-    gl.uniform2f(lu.u_reach as WebGLUniformLocation, focus.ahead, focus.behind);
+    gl.uniform4f(
+      lu.u_reach as WebGLUniformLocation,
+      focus.ahead,
+      focus.behind,
+      focus.dark,
+      focus.darkShare
+    );
     gl.uniform4f(
       lu.u_pulse as WebGLUniformLocation,
       focus.pulseReach,
@@ -865,7 +869,6 @@ export class GlSceneRenderer {
       const ru = this.rock.uniforms;
       gl.uniform4f(ru.u_view as WebGLUniformLocation, view.centerX, view.centerY, viewX, viewY);
       gl.uniform1f(ru.u_pixel as WebGLUniformLocation, pixel);
-      gl.uniform1i(ru.u_smooth as WebGLUniformLocation, targets.samples >= 2 ? 1 : 0);
       this.bindForms(ru.u_forms as WebGLUniformLocation);
       setBurstLights(
         gl,
@@ -1003,6 +1006,7 @@ export class GlSceneRenderer {
       1 / view.zoom
     );
     gl.uniform2f(cu.u_dustStreak as WebGLUniformLocation, frame.dustStreak[0], frame.dustStreak[1]);
+    gl.uniform2f(cu.u_sheenDrift as WebGLUniformLocation, frame.sheenDrift[0], frame.sheenDrift[1]);
     this.bindFloor(cu.u_floor as WebGLUniformLocation, cu.u_floorMap as WebGLUniformLocation);
     gl.activeTexture(gl.TEXTURE4);
     gl.bindTexture(gl.TEXTURE_2D, this.floorSource ? this.floorControls : null);

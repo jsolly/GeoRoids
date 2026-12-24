@@ -57,8 +57,7 @@ export interface RockBody {
 
 type Random = () => number;
 
-/** The plane n · p = d; its block lies under it, or its bite. */
-export interface Face {
+interface Face {
   n: Vec3;
   d: number;
   tag: number;
@@ -662,7 +661,7 @@ interface BodyFace extends Readonly<Face> {
 }
 
 /** Keep the part of a 3D polygon where n · p <= d. */
-export function clipped(points: readonly number[], n: Readonly<Vec3>, d: number): number[] {
+function clipped(points: readonly number[], n: Readonly<Vec3>, d: number): number[] {
   const out: number[] = [];
   const count = points.length;
   for (let k = 0; k < count; k += 3) {
@@ -687,10 +686,8 @@ export function clipped(points: readonly number[], n: Readonly<Vec3>, d: number)
 }
 
 /** The sides of a convex block; a plane that shows nowhere has none. */
-export function sidesOf<F extends Face>(
-  faces: readonly F[]
-): (F & { points: readonly number[] })[] {
-  const sides: (F & { points: readonly number[] })[] = [];
+function sidesOf(faces: readonly Face[]): BodyFace[] {
+  const sides: BodyFace[] = [];
   for (const face of faces) {
     const { n, d } = face;
     const u = unit(cross(n, Math.abs(n[2]) < 0.8 ? [0, 0, 1] : [1, 0, 0]));

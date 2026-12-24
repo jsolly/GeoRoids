@@ -1,15 +1,39 @@
 {
-  "kind": "run",
+  "kind": "play",
   "jobs": [
     {
-      "id": "command",
+      "id": "play",
       "runner": "macos-15",
-      "minutes": 60
+      "minutes": 25
     }
   ],
-  "collect": "times",
-  "command": "R=$PWD; mkdir -p times; cd \"$HARNESS_DIR\"; mkdir /tmp/fl; for f in *.mjs; do ln -s \"$PWD/$f\" /tmp/fl/; done\nnode /tmp/fl/frame-times.mjs --cases desktop-perf --new \"$R\" --old \"$BESIDE_DIR\" --out \"$R/times\"; code=$?; echo \"frame-times exit $code\" | tee -a \"$R/times/exits.txt\"; exit $code",
-  "askedAt": 1798089682070,
-  "target": "d16f189c6f9829189cec7e2aa8f8d2b6488ac691 with uncommitted edits",
-  "beside": "d16f189c6f9829189cec7e2aa8f8d2b6488ac691"
+  "port": null,
+  "stackArgs": [],
+  "command": "'node' 'run.mjs' 'cut'",
+  "askedAt": 1798089738568,
+  "scratch": {
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb",
+    "folders": [
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb",
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out",
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/cutS",
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/look",
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/smoke"
+    ],
+    "links": [
+      [
+        "/home/user/wt-join-r5",
+        "."
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ]
+    ]
+  },
+  "target": "3442becfa2d30dfd16efb77b8a979ca6bcde37a1 with uncommitted edits"
 }

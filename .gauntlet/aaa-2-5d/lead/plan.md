@@ -177,6 +177,86 @@ Running agents were cut off between 11:42 and 11:58 and start again with the sam
 - **Meteors** (owner: HUD). The HUD critic saw them as thin hollow orange rings that look like pickups, while the radar shows red triangles, and all three pilots went down in both clips. The HUD branch draws the solid, lit, burning body and tail in the world, and the one warning language around it: same red and triangle in the world, on the radar and at the screen edge, at least a second before the hit. No other branch changes how a meteor looks.
 - **Hull paint in play** (owner: ships). **Hull paint on the title and hangar stages** (owner since 19:35: hangar; see "One ship from hangar to title to play"). Critics of both asked for the same thing: dark, middle and light masses, worn paint, warm furnace light. The title branch merges the hangar's version (64e3109) instead of writing a second one; each stage keeps its own lights.
 
+## Speed work after round 5 (2026-12-23)
+
+The joined game is slower on desktop than 937f940 (21.5 against 26.6 fps on
+GitHub's Macs, 10 runs each). Branch `gauntlet/aaa-2-5d-speed-terrain` owns the
+fix until it is in the lead: the cost of building contour patches, the recharge
+ring's first draw, the cost of the rocks' material and floor light, and soft
+headlight shadows in `src/rendering/shipLighting.ts`. Piece builders leave those
+costs to it, and merge the lead at the start of each round to pick it up. A
+piece that adds work per pixel or per frame says what it costs on a Mac.
+
+## Open faults after the round 5 join (2026-12-23)
+
+Each builder takes its own row in its next round.
+
+- HUD: warning banners show two texts while they cross-fade; a leftover digit
+  sits beside the phone countdown; crew ships slide under panels, and tags
+  crowd when ships overlap; the Contour Lock button goes blank for a moment on
+  Canvas 2D; no scenario checks that labels keep clear of the rescue and
+  callout panels.
+- Physics: the server puts an honest pilot back once at some start positions
+  while they tap the rail control through a break (2 of 16, for example
+  2380/925); `sync.mjs` at 150 ms and 2% loss is not reliably green.
+- Title: the Canvas 2D title ship is still coarse 1.3 s after leaving the hangar.
+- Hangar: one phone Hangar tap in flight did nothing (1 of 5 tries); find out
+  whether the game or the test tool lost it.
+- Lead: a meteor hit cancels the 3 s rescue hold, so a rescue in a storm rarely
+  finishes; decide it in the gameplay wave.
+
+## Hangar and title after the hangar's round 5 (2026-12-23)
+
+The hangar scored 7.4 twice. It lost every set that judged the ship's model by
+itself, and nearly every other set it won. So in round 6:
+
+- The hangar owns the hero ships' surface for both screens (the title builder
+  leaves it alone and merges it). Give it most of the round. Shading made from
+  gradients in code has now lost three rounds; bake it instead: a detailed
+  model in Blender, with its normals, occlusion, edge wear and roughness baked
+  into small textures shipped with the game (docs/asset-pipeline.md).
+- Bright edges thinner than a pixel break into white dashes. Widen them or fade
+  them with distance, on both renderers.
+- Bastion Plating is a blank slab: give it ribs, bolts, vents and structure on
+  its sides and rear, or it loses its close-up again.
+- Then the room: darker, softer floor, so the ship is the only crisp thing.
+
+## Sound after its round 9 (2026-12-23)
+
+Round 9 scored 6 (round 8: 6.3), won 5 and tied 1 of 9. The score has moved
+less than half a point in two rounds, so round 10 stops adding and fixes the
+balance of what is there, in this order:
+
+1. The break is the biggest thing in mining. Today the last laser hit is 2.5 dB
+   LOUDER than the break it leads to. Hits keep their sub back and stop growing;
+   the break measures 5 to 6 dB above the last hit over 200 ms, with a longer
+   tail, and 8 dB above the mix in a crowded field.
+2. The danger score lets go 4 to 6 s after the last threat, and steps back when
+   a menu is open.
+3. The pilot's own breaks beat a crewmate's; pickups share one capped voice.
+4. Cruise gets a tune and a bass line: it is where players spend their time.
+5. Weight below 120 Hz also lives at 150 to 400 Hz, for phone speakers.
+
+Measure each of these on a real recording of play (GitHub recording is
+allowed), before and after, with one script, and keep that script in the
+harness so that every later round and critic uses the same ruler.
+
+## Rocks after their round 5 (2026-12-24)
+
+Round 5 scored 7.4 (round 4: 6.5), won 5 and tied 1 of 11. Round 6:
+
+- **First merge `gauntlet/aaa-2-5d-speed-draw` (7128248) as well as the lead.**
+  It rewrote how a rock pixel is lit (once, not four times: 17.3 to 9.6 ms a
+  frame) and is on its way into the lead. Build on it, not on the old shader.
+- Form and motion together are the round: rocks roll slowly about a tilted
+  axis, so that facets rise, flare and sink, and each mineral has several
+  outline families instead of one near-regular polygon. The play stays on the
+  flat plane, the drawn outline stays true to the hit bounds at every angle,
+  and all pilots see the same pose, derived from state they already share.
+- A tumble must not bring the cost back. Measure a rock-filled view on a Mac
+  before and after, and stay within 1.5 ms of speed-draw.
+- Then the hit reaction, and one signature break per mineral.
+
 ## Cleaning up the shared scratchpad
 
 Every agent works in one scratchpad. Keep your files in one folder named after your job, and at the end delete that one folder by its full path. Never delete by pattern: on 2026-12-23 `rm -rf r4*` took the round-4 audio folder (451 MB) and other agents' logs with it, and nothing could bring them back. List a folder before you delete it, and leave what you did not make.

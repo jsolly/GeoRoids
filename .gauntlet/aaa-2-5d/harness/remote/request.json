@@ -1,39 +1,35 @@
 {
-  "kind": "run",
+  "kind": "play",
   "jobs": [
     {
-      "id": "command-wide-title-screen",
-      "case": "wide-title-screen",
+      "id": "play",
       "runner": "macos-15",
-      "minutes": 40
-    },
-    {
-      "id": "command-phone-title-screen",
-      "case": "phone-title-screen",
-      "runner": "macos-15",
-      "minutes": 40
-    },
-    {
-      "id": "command-wide-title-rest",
-      "case": "wide-title-rest",
-      "runner": "macos-15",
-      "minutes": 40
-    },
-    {
-      "id": "command-phone-title-rest",
-      "case": "phone-title-rest",
-      "runner": "macos-15",
-      "minutes": 40
-    },
-    {
-      "id": "command-wide-title-launch-hauler",
-      "case": "wide-title-launch-hauler",
-      "runner": "macos-15",
-      "minutes": 40
+      "minutes": 15
     }
   ],
-  "collect": "sout",
-  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4",
-  "askedAt": 1798083994000,
+  "port": 4490,
+  "stackArgs": [],
+  "command": "'node' 'peel.mjs'",
+  "askedAt": 1798084089929,
+  "scratch": {
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p15r7/peel",
+    "folders": [
+      "/tmp/claude-0/s/855914813762/scratchpad/p15r7/peel"
+    ],
+    "links": [
+      [
+        "/home/user/wt-p15-title",
+        "."
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ]
+    ]
+  },
   "target": "55148377247a812212d2c99793eb18da6389a0ef"
 }

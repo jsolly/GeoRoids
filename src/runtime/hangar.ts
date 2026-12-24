@@ -5,6 +5,7 @@
  * docked at Town Square, where the server accepts a `setLoadout`.
  */
 
+import { GAME, SATELLITE_PICKUP } from '../../shared/constants/gameplay';
 import { cargoCapacity } from '../../shared/economy';
 import { SATELLITE_PROFILES, type SatelliteTypeId } from '../../shared/eoSatellites';
 import { canEquipUtility } from '../../shared/equipment';
@@ -300,7 +301,7 @@ function readSatellites(player: Player | null): HangarItemView[] {
         steps: [
           player ? 'Look for a lilac glow in the field.' : 'Launch, then look for a lilac glow.',
           'Fly close: it joins your ship by itself.',
-          'It orbits you and marks ore for the crew.',
+          `It orbits you for ${SATELLITE_PICKUP.LIFETIME_FRAMES / GAME.FPS} s and marks ore within ${SATELLITE_PICKUP.SCAN_RANGE} m for the crew.`,
         ],
       },
     })

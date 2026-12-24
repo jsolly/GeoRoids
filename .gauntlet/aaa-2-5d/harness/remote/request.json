@@ -1,15 +1,35 @@
 {
-  "kind": "run",
+  "kind": "play",
   "jobs": [
     {
-      "id": "command-wide-fly-cruise",
-      "case": "wide-fly-cruise",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
+      "id": "play",
+      "runner": "macos-15",
+      "minutes": 25
     }
   ],
-  "collect": "sout",
-  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4 --dpr 2 --clip-seconds 3.4 --no-sound",
-  "askedAt": 1798139392001,
-  "target": "80eff77a490d46dda350625edf7842f95a834814"
+  "port": null,
+  "stackArgs": [],
+  "command": "'node' 'ab.mjs'",
+  "askedAt": 1798139472894,
+  "scratch": {
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p16r8/ab/files",
+    "folders": [
+      "/tmp/claude-0/s/855914813762/scratchpad/p16r8/ab/files"
+    ],
+    "links": [
+      [
+        "/home/user/wt-p16-hangar",
+        "."
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ]
+    ]
+  },
+  "target": "7751b0e259a287aecdae495bdd80c2ba50a84b20"
 }

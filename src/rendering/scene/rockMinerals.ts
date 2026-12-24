@@ -113,7 +113,7 @@ const SURFACES: readonly RockSurface[] = [
   // ice
   {
     identity: hexToRgb('#A5F3FC'),
-    lit: [0.2, 0.82, 1.06],
+    lit: [0.15, 0.72, 0.98],
     deep: [0.004, 0.07, 0.19],
     litFrom: 0.38,
     litTo: 0.86,
@@ -167,7 +167,7 @@ const SURFACES: readonly RockSurface[] = [
     stretch: 0.8,
     burn: 0.05,
     bevel: 0.8,
-    fill: [0.27, 0.1, 0.012],
+    fill: [0.34, 0.14, 0.016],
     core: 0,
     pulse: 0,
     halo: 0.3,

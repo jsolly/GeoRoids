@@ -383,7 +383,10 @@ vec4 rockPixel(int form, vec2 p, float sizePx, int m, uint seed, float damage, f
   // A pixel an edge crosses shows both sides of it: each is lit by itself, then the two mix. A
   // normal between them would catch light that neither does.
   // A face seen nearly edge-on is thinner than a pixel: most of the pixel is what lies past it.
-  float beyond = max(rockAcross(nearest), 1.0 - clamp((g_near + g_joint) * sizePx, 0.0, 1.0));
+  float sliver = 1.0 - clamp((g_near + g_joint) * sizePx, 0.0, 1.0);
+  float beyond = max(rockAcross(nearest), sliver);
+  // Chips on a face seen nearly edge-on are squeezed under a pixel: their edges would only sparkle.
+  float open = smoothstep(0.08, 0.3, out3.z);
   float beyondFace = face ? beyond : 0.0;
   float torn = mix(float(bite), step(${f(ROCK_BITE_TAG)}, g_beyond.w), beyondFace);
   float dark = mix(float(matrix), step(${f(ROCK_MATRIX_TAG)}, g_beyond.w) - step(${f(ROCK_BITE_TAG)}, g_beyond.w), beyondFace);
@@ -457,7 +460,7 @@ vec4 rockPixel(int form, vec2 p, float sizePx, int m, uint seed, float damage, f
     vec2 strips = smoothstep(0.3, 0.38, bandAt) * (1.0 - smoothstep(0.72, 0.9, bandAt))
       + 0.55 * smoothstep(-0.62, -0.57, bandAt) * (1.0 - smoothstep(-0.46, -0.41, bandAt));
     float strip = mix(strips.x, strips.y, beyond);
-    c = c * (0.62 + 0.3 * lit) + (ROCK_LIT[m] * 0.75 + vec3(0.16, 0.08, 0.05)) * strip * (0.35 + 0.75 * smoothstep(-0.7, 0.5, across));
+    c = c * (0.8 + 0.2 * lit) + (ROCK_LIT[m] * 0.75 + vec3(0.16, 0.08, 0.05)) * strip * (0.35 + 0.75 * smoothstep(-0.7, 0.5, across));
     // Brushed and scored along the grain.
     vec2 brush = vec2(q.y * 2.0, q.x * clamp(sizePx * 0.6, 8.0, 60.0));
     float score = rockNoise(brush, seed + 61u);
@@ -478,8 +481,8 @@ vec4 rockPixel(int form, vec2 p, float sizePx, int m, uint seed, float damage, f
   }
 
   // Chipped edges: a facet turned to the light shows a bright bevel; one turned away, a dark crease.
-  float bevel = (1.0 - smoothstep(0.35, 1.3, chipPx)) * smoothstep(12.0, 26.0, sizePx);
-  float hairs = (1.0 - smoothstep(0.2, 0.9, fineEdge)) * (ROCK_MIRROR[m] > 0.0 ? 0.15 : 0.4);
+  float bevel = open * (1.0 - smoothstep(0.35, 1.3, chipPx)) * smoothstep(12.0, 26.0, sizePx);
+  float hairs = open * (1.0 - smoothstep(0.2, 0.9, fineEdge)) * (ROCK_MIRROR[m] > 0.0 ? 0.15 : 0.4);
   float ridge = max(bevel, hairs);
   c = mix(c, c * 0.6, ridge * (1.0 - lit) * 0.6);
   c += mix(ROCK_LIT[m], ident, 0.6) * ridge * lit * (0.22 + 0.5 * chip.pair) * ROCK_BEVEL[m];
@@ -490,7 +493,7 @@ vec4 rockPixel(int form, vec2 p, float sizePx, int m, uint seed, float damage, f
   // A seeded web of those edges burns: hairlines that swell to wide pools where the heat gathers.
   // Every edge inside a hot patch burns, so the light runs on from edge to edge and thins out at
   // the patch's rim, never a lone stick.
-  float pool = smoothstep(0.60 - 0.5 * ROCK_BURN[m], 0.86 - 0.3 * ROCK_BURN[m], along + (m == ${ROCK_MINERAL.metal} ? 0.08 : 0.2) * wear + 0.35 * wearHeat) * smoothstep(8.0, 34.0, sizePx);
+  float pool = smoothstep(0.60 - 0.5 * ROCK_BURN[m], 0.86 - 0.3 * ROCK_BURN[m], along + (m == ${ROCK_MINERAL.metal} ? 0.08 : 0.2) * wear + 0.35 * wearHeat) * smoothstep(8.0, 34.0, sizePx) * open;
   for (bool fires = pool > 0.0 && ROCK_BURN[m] + wear + wearHeat > 0.0 && !matrix && !bite; fires; fires = false) {
     float widePx = ROCK_VEIN_WIDTH[m] * 3.4 / cells * (0.12 + 1.5 * pool * pool) * sizePx;
     float joint = exp(-chip.joint * chip.joint / 0.035);
@@ -508,7 +511,9 @@ vec4 rockPixel(int form, vec2 p, float sizePx, int m, uint seed, float damage, f
   // real edges burn, tapering out and pooling into a bright bead where two of them meet.
   c *= 1.0 - ROCK_CLEFT[m] * g_cleft;
   float inside = smoothstep(0.0, 0.04, at.rim);
-  float bead = 1.0 + 0.8 * exp(-(g_joint * g_joint + g_near * g_near) / 0.0016);
+  float bead = 1.0 + 0.8 * (1.0 - sliver) * exp(-(g_joint * g_joint + g_near * g_near) / 0.0016);
+  // On clear glass already full of light a seam only draws; it burns where the ice is dark.
+  if (m == ${ROCK_MINERAL.ice}) { bead *= 1.0 - 0.55 * lit; }
   // A seam's light stops at the next face: it fades over the last pixel, so that edge stays smooth.
   if (g_dim) { bead *= smoothstep(0.0, 1.6, edgePx); }
   float fine = smoothstep(${f(L.hairFromPixels)}, ${f(L.hairFullPixels)}, sizePx);
@@ -541,19 +546,19 @@ vec4 rockPixel(int form, vec2 p, float sizePx, int m, uint seed, float damage, f
       c += ROCK_LIT[m] * inner * smoothstep(0.2, 0.9, -tilt) * 0.75;
     }
     if (crack.y > 0.5) {
-      float open = gash * smoothstep(0.3, 0.7, along + 0.3 * wear + 0.4 * wearHeat);
-      float widthPx = ${f(L.crackWidth)} * (0.25 + 1.5 * open) * (m == ${ROCK_MINERAL.rubble} ? 2.0 : 1.0) * sizePx;
+      float gape = gash * smoothstep(0.3, 0.7, along + 0.3 * wear + 0.4 * wearHeat);
+      float widthPx = ${f(L.crackWidth)} * (0.25 + 1.5 * gape) * (m == ${ROCK_MINERAL.rubble} ? 2.0 : 1.0) * sizePx;
       float drawn = max(widthPx, 1.0);
       float d = crack.x * sizePx;
       float core = (1.0 - smoothstep(drawn * 0.5 - 0.5, drawn * 0.5 + 0.6, d)) * min(1.0, widthPx + 0.25);
       float lip = exp(-d * d / (drawn * drawn * 5.0));
-      c *= 1.0 - 0.75 * lip * open;
+      c *= 1.0 - 0.75 * lip * gape;
       if (m == ${ROCK_MINERAL.metal}) {
-        c = mix(c, ROCK_DEEP[m] * 0.35, core * open);
-        c += ROCK_LIT[m] * open * smoothstep(drawn * 0.5, drawn * 0.5 + 0.8, d) * (1.0 - smoothstep(drawn * 0.5 + 0.8, drawn * 0.5 + 2.4, d)) * 0.9;
+        c = mix(c, ROCK_DEEP[m] * 0.35, core * gape);
+        c += ROCK_LIT[m] * gape * smoothstep(drawn * 0.5, drawn * 0.5 + 0.8, d) * (1.0 - smoothstep(drawn * 0.5 + 0.8, drawn * 0.5 + 2.4, d)) * 0.9;
         c += hot * wearHeat * core * 1.4;
       } else {
-        c += hot * ${f(L.crackGain)} * (1.0 + 0.9 * wearHeat) * open * (core + 0.3 * lip) * inside;
+        c += hot * ${f(L.crackGain)} * (1.0 + 0.9 * wearHeat) * gape * (core + 0.3 * lip) * inside;
       }
     }
   }

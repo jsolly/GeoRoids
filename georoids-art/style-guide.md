@@ -655,7 +655,9 @@ play uses it.
   ship, with a leader too short to cross anything else. The module in hand is named
   over the stage instead, so nothing is written across it. An open slot's cards
   replace the figures in the side column; no panel stands under the module.
-  Teal marks what the ship carries and violet what is on offer, everywhere.
+  The title's gold marks the choice and the act: the open tab, a part held up, **Fit** and
+  **Open refit**. Teal marks what the ship carries. Lilac is left to the satellites.
+  Figures stand on the title's block bars, ten to a bar.
 - **Title composition.** One ship is the subject: it fills the hero window, and
   the partner's ship waits behind it and to one side, under half its size and in
   shadow until pilots are flying; then its pad lights and it wakes. The foundry

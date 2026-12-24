@@ -1,16 +1,17 @@
 {
-  "kind": "run",
+  "kind": "capture",
   "jobs": [
     {
-      "id": "command-both",
-      "case": "both",
+      "id": "phone-mine-damage",
+      "profile": "phone",
+      "scenario": "mine-damage",
       "runner": "macos-15",
-      "minutes": 30
+      "minutes": 15
     }
   ],
-  "stack": true,
   "stackArgs": [],
-  "collect": "pout",
-  "command": "bash .gauntlet/aaa-2-5d/harness/playset.sh",
-  "target": "28202d244b203fb1d69cd614804f37f46a8e9ec3"
+  "captureArgs": [],
+  "drawCrew": false,
+  "askedAt": 1798071299714,
+  "target": "f41b031025c80a01fc0875931da956d1b6c055b2"
 }

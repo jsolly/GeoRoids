@@ -10,8 +10,10 @@ import {
   bayFog,
   type DeckState,
   HERO_LIGHT,
+  type HeroLamp,
   type HeroMood,
   type HeroSurface,
+  LAMP_OUT,
   shadeHero,
 } from './heroLight';
 import { groundAt, type OcclusionGrid, occlusionAt } from './occlusion';
@@ -71,19 +73,102 @@ interface RasterScene {
   };
   readonly view: RasterView;
   readonly key: KeyView;
+  /** Which light `key` is: the key unless the lamp outshines it. */
+  readonly shadow?: 'key' | 'lamp';
   readonly identity: Readonly<Rgb>;
   readonly glow: number;
   readonly deck: DeckState;
   readonly mood: HeroMood;
+  readonly lamp?: HeroLamp;
   /** The bay: no cast shadow, fading into the dark. */
   readonly fog: boolean;
 }
 
-const SHADOW_SIZE = 384;
+const SHADOW_SIZE = 768;
 export const SHADOW_BIAS = 0.012;
 
 function at(m: Float32Array, i: number): number {
   return m[i] as number;
+}
+
+/** A part's facets for one size on screen, each shared position told apart once. */
+interface Corners {
+  /** x, y, z per position. */
+  readonly points: Float32Array;
+  /** Per facet: where its three positions start in `points`, then which of the part's facets it is. */
+  readonly facets: Uint32Array;
+}
+/**
+ * The model's detail to draw at a size: positions fall into cells this many pixels across, and a
+ * facet with two corners in one cell, too thin to see, is left out. A hull has 100,000 facets,
+ * more than a small picture of it has pixels.
+ */
+const CELL = { pixels: 1.3, finest: 0.006 } as const;
+const cornersOf = new WeakMap<Float32Array, Map<number, Corners>>();
+
+/** `vertices` for pixels of `pixel` model units: exact until those are coarser than the finest cell. */
+function corners(vertices: Float32Array, pixel: number): Corners {
+  const steps = Math.floor(Math.log2((pixel * CELL.pixels) / CELL.finest) * 2);
+  const cell = steps < 0 ? 0 : CELL.finest * 2 ** (steps / 2);
+  let sizes = cornersOf.get(vertices);
+  if (!sizes) {
+    sizes = new Map();
+    cornersOf.set(vertices, sizes);
+  }
+  const known = sizes.get(cell);
+  if (known !== undefined) {
+    return known;
+  }
+  const count = vertices.length / HERO_FLOATS;
+  const facets: number[] = [];
+  const points: number[] = [];
+  const seen = new Map<string, number>();
+  const placed = (value: number) => (cell > 0 ? Math.round(value / cell) * cell : value);
+  const startOf = (vertex: number) => {
+    const o = vertex * HERO_FLOATS;
+    const [x, y, z] = [
+      placed(at(vertices, o)),
+      placed(at(vertices, o + 1)),
+      placed(at(vertices, o + 2)),
+    ];
+    const key = `${x},${y},${z}`;
+    let start = seen.get(key);
+    if (start === undefined) {
+      start = points.length;
+      seen.set(key, start);
+      points.push(x, y, z);
+    }
+    return start;
+  };
+  for (let i = 0; i < count; i += 3) {
+    const [a, b, c] = [startOf(i), startOf(i + 1), startOf(i + 2)];
+    if (a !== b && b !== c && a !== c) {
+      facets.push(a, b, c, i / 3);
+    }
+  }
+  const made = { points: Float32Array.from(points), facets: Uint32Array.from(facets) };
+  sizes.set(cell, made);
+  return made;
+}
+
+/** Whether a screen triangle covers the middle of any pixel: most of a hull's facets cover none. */
+function covers(p: Float32Array, a: number, b: number, c: number, width: number, height: number) {
+  const ax = at(p, a);
+  const bx = at(p, b);
+  const cx = at(p, c);
+  if (
+    Math.max(0, Math.ceil(Math.min(ax, bx, cx) - 0.5)) >
+    Math.min(width - 1, Math.floor(Math.max(ax, bx, cx) - 0.5))
+  ) {
+    return false;
+  }
+  const ay = at(p, a + 1);
+  const by = at(p, b + 1);
+  const cy = at(p, c + 1);
+  return (
+    Math.max(0, Math.ceil(Math.min(ay, by, cy) - 0.5)) <=
+    Math.min(height - 1, Math.floor(Math.max(ay, by, cy) - 0.5))
+  );
 }
 
 /** Visit every covered pixel of a screen triangle with its barycentric weights. */
@@ -98,21 +183,24 @@ function scan(
   cy: number,
   visit: (index: number, wb: number, wc: number) => void
 ): void {
-  const area = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay);
-  if (Math.abs(area) < 1e-9) {
-    return;
-  }
   const x0 = Math.max(0, Math.ceil(Math.min(ax, bx, cx) - 0.5));
   const x1 = Math.min(width - 1, Math.floor(Math.max(ax, bx, cx) - 0.5));
   const y0 = Math.max(0, Math.ceil(Math.min(ay, by, cy) - 0.5));
   const y1 = Math.min(height - 1, Math.floor(Math.max(ay, by, cy) - 0.5));
-  const inverse = 1 / area;
+  const area = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay);
+  if (Math.abs(area) < 1e-9) {
+    return;
+  }
+  const stepB = (cy - ay) / area;
+  const stepC = (ay - by) / area;
+  const from = x0 + 0.5 - ax;
   for (let y = y0; y <= y1; y++) {
     const py = y + 0.5 - ay;
+    const rowB = from * stepB - ((cx - ax) / area) * py;
+    const rowC = from * stepC + ((bx - ax) / area) * py;
     for (let x = x0; x <= x1; x++) {
-      const px = x + 0.5 - ax;
-      const wb = (px * (cy - ay) - (cx - ax) * py) * inverse;
-      const wc = ((bx - ax) * py - px * (by - ay)) * inverse;
+      const wb = rowB + (x - x0) * stepB;
+      const wc = rowC + (x - x0) * stepC;
       if (wb >= 0 && wc >= 0 && wb + wc <= 1) {
         visit(y * width + x, wb, wc);
       }
@@ -120,11 +208,72 @@ function scan(
   }
 }
 
+/** The unit way in from a facet triangle's hard edge: how the distance to it grows; zero for a smooth one. */
+function inwardOf(v: Float32Array, o: number, out: [number, number, number]): void {
+  const [ea, eb, ec] = [at(v, o + 7), at(v, o + 15), at(v, o + 23)];
+  out.fill(0);
+  if (Math.abs(eb - ea) + Math.abs(ec - ea) < 1e-6) {
+    return;
+  }
+  const b: number[] = [];
+  const c: number[] = [];
+  let [bb, bc, cc] = [0, 0, 0];
+  for (let k = 0; k < 3; k++) {
+    const x = at(v, o + 8 + k) - at(v, o + k);
+    const y = at(v, o + 16 + k) - at(v, o + k);
+    b.push(x);
+    c.push(y);
+    bb += x * x;
+    bc += x * y;
+    cc += y * y;
+  }
+  const area = bb * cc - bc * bc;
+  if (area < 1e-16) {
+    return;
+  }
+  const alongB = ((eb - ea) * cc - (ec - ea) * bc) / area;
+  const alongC = ((ec - ea) * bb - (eb - ea) * bc) / area;
+  for (const k of [0, 1, 2] as const) {
+    out[k] = (b[k] as number) * alongB + (c[k] as number) * alongC;
+  }
+  const length = Math.hypot(out[0], out[1], out[2]) || 1;
+  for (const k of [0, 1, 2] as const) {
+    out[k] /= length;
+  }
+}
+
+/** The most a facet triangle's normal turns along one of its sides, radians per model unit. */
+function curveOf(v: Float32Array, o: number): number {
+  let most = 0;
+  for (const [a, b] of [
+    [o, o + 8],
+    [o + 8, o + 16],
+    [o + 16, o],
+  ] as const) {
+    const run = Math.hypot(
+      at(v, b) - at(v, a),
+      at(v, b + 1) - at(v, a + 1),
+      at(v, b + 2) - at(v, a + 2)
+    );
+    const turn = Math.hypot(
+      at(v, b + 3) - at(v, a + 3),
+      at(v, b + 4) - at(v, a + 4),
+      at(v, b + 5) - at(v, a + 5)
+    );
+    most = Math.max(most, turn / Math.max(1e-5, run));
+  }
+  return most;
+}
+
 export class HeroRaster {
   private depth = new Float32Array(0);
   private facet = new Int32Array(0);
   private weights = new Float32Array(0);
+  /** Which triangles turn the side their normal stands on to the viewer. */
+  private fronts = new Uint8Array(0);
   private readonly shadow = new Float32Array(SHADOW_SIZE * SHADOW_SIZE);
+  /** The part in hand's positions, projected. */
+  private projected = new Float32Array(0);
 
   /** Draw the parts into `pixels` (RGBA, straight alpha), `width` by `height`. */
   draw(scene: RasterScene, pixels: Uint8ClampedArray, width: number, height: number): void {
@@ -136,12 +285,21 @@ export class HeroRaster {
     }
     this.depth.fill(Infinity);
     this.facet.fill(-1);
-    if (!scene.fog) {
-      this.castShadow(scene);
-    }
     const { view } = scene;
+    // The size of a pixel where the model stands, a part's own scale apart.
+    const [ex, ey, ez] = view.eye;
+    const [cx, cy, cz] = scene.key.centre;
+    const pixel = (Math.hypot(ex - cx, ey - cy, ez - cz) * view.height) / height / view.focalPx;
+    if (!scene.fog) {
+      this.castShadow(scene, pixel);
+    }
     const starts: number[] = [];
     let triangles = 0;
+    const most =
+      scene.parts.reduce((sum, part) => sum + part.vertices.length, 0) / (HERO_FLOATS * 3);
+    if (this.fronts.length < most) {
+      this.fronts = new Uint8Array(most);
+    }
     for (const [index, part] of scene.parts.entries()) {
       starts.push(triangles);
       triangles += part.vertices.length / (HERO_FLOATS * 3);
@@ -151,34 +309,42 @@ export class HeroRaster {
         view,
         width,
         height,
-        starts[index] as number
+        starts[index] as number,
+        pixel
       );
     }
     this.shade(scene, starts, pixels, width, height);
   }
 
-  private castShadow(scene: RasterScene): void {
+  private castShadow(scene: RasterScene, pixel: number): void {
     this.shadow.fill(-Infinity);
     const { key } = scene;
-    const screen = new Float32Array(9);
     for (const [index, part] of scene.parts.slice(0, scene.casters).entries()) {
       const m = (scene.poses[index] as RasterPose).model;
-      const v = part.vertices;
-      for (let i = 0; i < v.length; i += HERO_FLOATS * 3) {
-        for (let k = 0; k < 3; k++) {
-          const o = i + k * HERO_FLOATS;
-          toKey(key, m, at(v, o), at(v, o + 1), at(v, o + 2), screen, k * 3);
+      const { points, facets } = corners(part.vertices, pixel);
+      const screen = this.room(points.length);
+      for (let i = 0; i < points.length; i += 3) {
+        toKey(key, m, at(points, i), at(points, i + 1), at(points, i + 2), screen, i);
+      }
+      for (let i = 0; i < facets.length; i += 4) {
+        const a = facets[i] as number;
+        const b = facets[i + 1] as number;
+        const c = facets[i + 2] as number;
+        if (!covers(screen, a, b, c, SHADOW_SIZE, SHADOW_SIZE)) {
+          continue;
         }
-        const [za, zb, zc] = [at(screen, 2), at(screen, 5), at(screen, 8)];
+        const za = at(screen, a + 2);
+        const zb = at(screen, b + 2);
+        const zc = at(screen, c + 2);
         scan(
           SHADOW_SIZE,
           SHADOW_SIZE,
-          at(screen, 0),
-          at(screen, 1),
-          at(screen, 3),
-          at(screen, 4),
-          at(screen, 6),
-          at(screen, 7),
+          at(screen, a),
+          at(screen, a + 1),
+          at(screen, b),
+          at(screen, b + 1),
+          at(screen, c),
+          at(screen, c + 1),
           (cell, wb, wc) => {
             const z = za + (zb - za) * wb + (zc - za) * wc;
             if (z > (this.shadow[cell] as number)) {
@@ -190,13 +356,21 @@ export class HeroRaster {
     }
   }
 
+  private room(floats: number): Float32Array {
+    if (this.projected.length < floats) {
+      this.projected = new Float32Array(floats);
+    }
+    return this.projected;
+  }
+
   private rasterizePart(
     part: RasterPart,
     model: Float32Array,
     view: RasterView,
     width: number,
     height: number,
-    first: number
+    first: number,
+    pixel: number
   ): void {
     const vp = view.viewProjection;
     const m = new Float32Array(16);
@@ -209,34 +383,45 @@ export class HeroRaster {
           at(vp, 12 + r) * at(model, c * 4 + 3);
       }
     }
-    const v = part.vertices;
-    const p = new Float32Array(9);
-    for (let i = 0, triangle = first; i < v.length; i += HERO_FLOATS * 3, triangle++) {
-      let behind = false;
-      for (let k = 0; k < 3; k++) {
-        const o = i + k * HERO_FLOATS;
-        const [x, y, z] = [at(v, o), at(v, o + 1), at(v, o + 2)];
-        const w = at(m, 3) * x + at(m, 7) * y + at(m, 11) * z + at(m, 15);
-        behind ||= w <= 0.05;
-        p[k * 3] =
-          (((at(m, 0) * x + at(m, 4) * y + at(m, 8) * z + at(m, 12)) / w) * 0.5 + 0.5) * width;
-        p[k * 3 + 1] =
-          (0.5 - ((at(m, 1) * x + at(m, 5) * y + at(m, 9) * z + at(m, 13)) / w) * 0.5) * height;
-        p[k * 3 + 2] = 1 / w;
-      }
-      if (behind) {
+    const { points, facets } = corners(part.vertices, pixel);
+    // Screen x and y, then one over the view depth: zero or less behind the camera.
+    const p = this.room(points.length);
+    for (let i = 0; i < points.length; i += 3) {
+      const x = at(points, i);
+      const y = at(points, i + 1);
+      const z = at(points, i + 2);
+      const w = at(m, 3) * x + at(m, 7) * y + at(m, 11) * z + at(m, 15);
+      p[i] = (((at(m, 0) * x + at(m, 4) * y + at(m, 8) * z + at(m, 12)) / w) * 0.5 + 0.5) * width;
+      p[i + 1] =
+        (0.5 - ((at(m, 1) * x + at(m, 5) * y + at(m, 9) * z + at(m, 13)) / w) * 0.5) * height;
+      p[i + 2] = w <= 0.05 ? 0 : 1 / w;
+    }
+    for (let i = 0; i < facets.length; i += 4) {
+      const triangle = first + (facets[i + 3] as number);
+      const a = facets[i] as number;
+      const b = facets[i + 1] as number;
+      const c = facets[i + 2] as number;
+      const ia = at(p, a + 2);
+      const ib = at(p, b + 2);
+      const ic = at(p, c + 2);
+      if (ia <= 0 || ib <= 0 || ic <= 0 || !covers(p, a, b, c, width, height)) {
         continue;
       }
-      const [ia, ib, ic] = [at(p, 2), at(p, 5), at(p, 8)];
+      this.fronts[triangle] =
+        (at(p, b) - at(p, a)) * (at(p, c + 1) - at(p, a + 1)) -
+          (at(p, c) - at(p, a)) * (at(p, b + 1) - at(p, a + 1)) <
+        0
+          ? 1
+          : 0;
       scan(
         width,
         height,
-        at(p, 0),
-        at(p, 1),
-        at(p, 3),
-        at(p, 4),
-        at(p, 6),
-        at(p, 7),
+        at(p, a),
+        at(p, a + 1),
+        at(p, b),
+        at(p, b + 1),
+        at(p, c),
+        at(p, c + 1),
         (cell, wb, wc) => {
           const inverse = ia + (ib - ia) * wb + (ic - ia) * wc;
           const depth = 1 / inverse;
@@ -259,7 +444,7 @@ export class HeroRaster {
     height: number
   ): void {
     const { view } = scene;
-    const shade = view.toShade;
+    const world: [number, number, number] = [0, 0, 1];
     const perPixel = view.height / height / view.focalPx;
     const out: Rgb = [0, 0, 0];
     const spot = new Float32Array(3);
@@ -269,13 +454,16 @@ export class HeroRaster {
       edge: 0,
       p: [0, 0, 0],
       n: [0, 0, 1],
-      shade: [0, 0, 1],
-      world: [0, 0, 1],
+      inward: [0, 0, 0],
+      turn: new Float32Array(9),
+      toShade: view.toShade,
       at: [0, 0, 0],
       sight: [0, 0, 1],
       view: [0, 0, 1],
       pixel: perPixel,
+      curve: 0,
       key: 1,
+      lamp: 1,
       open: 1,
       identity: scene.identity,
       glow: 0,
@@ -305,7 +493,7 @@ export class HeroRaster {
       p[1] = mix(1);
       p[2] = mix(2);
       surface.edge = mix(7);
-      const code = at(v, o + 6);
+      const code = mix(6);
       surface.material = Math.floor(code + 0.001) as HeroMaterial;
       surface.tone = code - surface.material;
       const m = pose.model;
@@ -322,12 +510,19 @@ export class HeroRaster {
       surface.view[0] = vx / reach;
       surface.view[1] = vy / reach;
       surface.view[2] = vz / reach;
-      let nx = at(v, o + 3);
-      let ny = at(v, o + 4);
-      let nz = at(v, o + 5);
+      let nx = mix(3);
+      let ny = mix(4);
+      let nz = mix(5);
+      const long = Math.hypot(nx, ny, nz) || 1;
+      nx /= long;
+      ny /= long;
+      nz /= long;
+      inwardOf(v, o, surface.inward);
       // Models are only ever turned, moved and scaled evenly.
-      const { world } = surface;
       const size = Math.hypot(at(m, 0), at(m, 1), at(m, 2));
+      for (let i = 0; i < 9; i++) {
+        surface.turn[i] = at(m, Math.floor(i / 3) * 4 + (i % 3)) / size;
+      }
       for (const r of [0, 1, 2] as const) {
         world[r] = (at(m, r) * nx + at(m, 4 + r) * ny + at(m, 8 + r) * nz) / size;
       }
@@ -338,24 +533,28 @@ export class HeroRaster {
             at(m, c * 4 + 2) * surface.view[2]) /
           size;
       }
-      const facing =
-        world[0] * surface.view[0] + world[1] * surface.view[1] + world[2] * surface.view[2];
-      if (facing < 0) {
-        nx = -nx;
-        ny = -ny;
-        nz = -nz;
+      if (!this.fronts[triangle]) {
         for (const r of [0, 1, 2] as const) {
           world[r] = -world[r];
         }
       }
+      // A rounded face still shows its own light where its shared normal leans past the horizon.
+      const facing =
+        world[0] * surface.view[0] + world[1] * surface.view[1] + world[2] * surface.view[2];
+      if (facing < 0) {
+        const length = Math.sqrt(1 - facing * facing);
+        for (const r of [0, 1, 2] as const) {
+          world[r] = (world[r] - surface.view[r] * facing) / length;
+        }
+      }
+      nx = (at(m, 0) * world[0] + at(m, 1) * world[1] + at(m, 2) * world[2]) / size;
+      ny = (at(m, 4) * world[0] + at(m, 5) * world[1] + at(m, 6) * world[2]) / size;
+      nz = (at(m, 8) * world[0] + at(m, 9) * world[1] + at(m, 10) * world[2]) / size;
       n[0] = nx;
       n[1] = ny;
       n[2] = nz;
-      for (const r of [0, 1, 2] as const) {
-        surface.shade[r] =
-          at(shade, r) * world[0] + at(shade, 3 + r) * world[1] + at(shade, 6 + r) * world[2];
-      }
       surface.pixel = (this.depth[cell] as number) * perPixel;
+      surface.curve = Math.min(1.5, curveOf(v, o) * surface.pixel * 0.7);
       toKey(
         scene.key,
         m,
@@ -365,7 +564,9 @@ export class HeroRaster {
         spot,
         0
       );
-      surface.key = scene.fog ? 1 : this.lit(at(spot, 0) - 0.5, at(spot, 1) - 0.5, at(spot, 2));
+      const shaded = scene.fog ? 1 : this.lit(at(spot, 0) - 0.5, at(spot, 1) - 0.5, at(spot, 2));
+      surface.key = scene.shadow === 'lamp' ? 1 : shaded;
+      surface.lamp = scene.shadow === 'lamp' ? shaded : 1;
       const seated = scene.whole ? 1 - Math.min(1, Math.max(0, pose.out)) : 0;
       let open = 0;
       if (scene.whole && seated > 0) {
@@ -402,9 +603,15 @@ export class HeroRaster {
               )
             )
           : 0;
-      shadeHero(surface, scene.deck, onDeck ? standing.mood : scene.mood, out);
+      shadeHero(
+        surface,
+        scene.deck,
+        onDeck ? standing.mood : scene.mood,
+        scene.lamp ?? LAMP_OUT,
+        out
+      );
       if (scene.fog) {
-        bayFog(out, Math.hypot(wx, wy));
+        bayFog(out, wx, wy);
       }
       pixels[cell * 4] = out[0] * 255;
       pixels[cell * 4 + 1] = out[1] * 255;
@@ -418,21 +625,25 @@ export class HeroRaster {
     return this.depth[Math.floor(y) * width + Math.floor(x)] ?? Infinity;
   }
 
-  /** Share of the key reaching a point: a two by two tent over the shadow map. */
+  /** Share of the key reaching a point: three by three cells of the shadow map, slid under it. */
   private lit(x: number, y: number, z: number): number {
     const ix = Math.floor(x);
     const iy = Math.floor(y);
-    if (ix < 0 || iy < 0 || ix >= SHADOW_SIZE - 1 || iy >= SHADOW_SIZE - 1) {
+    if (ix < 1 || iy < 1 || ix >= SHADOW_SIZE - 2 || iy >= SHADOW_SIZE - 2) {
       return 1;
     }
     const fx = x - ix;
     const fy = y - iy;
-    const open = (dx: number, dy: number) =>
-      (this.shadow[(iy + dy) * SHADOW_SIZE + ix + dx] as number) > z + 0.004 ? 0 : 1;
-    return (
-      (open(0, 0) * (1 - fx) + open(1, 0) * fx) * (1 - fy) +
-      (open(0, 1) * (1 - fx) + open(1, 1) * fx) * fy
-    );
+    const across = [1 - fx, 1, 1, fx];
+    const down = [1 - fy, 1, 1, fy];
+    let lit = 0;
+    for (const [j, share] of down.entries()) {
+      const row = (iy + j - 1) * SHADOW_SIZE + ix - 1;
+      for (const [i, part] of across.entries()) {
+        lit += (this.shadow[row + i] as number) > z + 0.004 ? 0 : part * share;
+      }
+    }
+    return lit / 9;
   }
 }
 

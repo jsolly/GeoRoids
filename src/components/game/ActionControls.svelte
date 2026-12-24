@@ -63,6 +63,22 @@
       onequip(nextTool.id);
     }
   }
+  /**
+   * A browser makes no click of a tap while another finger is down, and in flight one usually is:
+   * it steers. So the hangar pad opens as its own finger lifts, and swallows the click a lone tap
+   * would send after it, which would land on the hangar.
+   */
+  function tapHangar(event: TouchEvent & { currentTarget: HTMLElement }): void {
+    event.preventDefault();
+    const pad = event.currentTarget.getBoundingClientRect();
+    const over = Array.from(event.changedTouches).some(
+      ({ clientX: x, clientY: y }) =>
+        x >= pad.left && x <= pad.right && y >= pad.top && y <= pad.bottom
+    );
+    if (over && !view.ability.unavailable) {
+      onhangar();
+    }
+  }
 </script>
 
 <div
@@ -188,6 +204,7 @@
         variant="outline"
         class={['hud-slab hangar-chip', { 'is-idle': view.ability.unavailable }]}
         onclick={onhangar}
+        ontouchend={tapHangar}
         disabled={view.ability.unavailable}
         aria-label={`Hangar. Flying with ${view.fitted}.`}
       >

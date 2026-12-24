@@ -2,20 +2,20 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-phone-take-damage-crew",
-      "case": "phone-take-damage-crew",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 60
+      "id": "command-wide-title-screen",
+      "case": "wide-title-screen",
+      "runner": "macos-15",
+      "minutes": 40
     },
     {
-      "id": "command-phone-hud-spill-crew",
-      "case": "phone-hud-spill-crew",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 60
+      "id": "command-phone-title-screen",
+      "case": "phone-title-screen",
+      "runner": "macos-15",
+      "minutes": 40
     }
   ],
   "collect": "sout",
-  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-}",
-  "askedAt": 1798085666849,
-  "target": "c8f615a078dd6adc82266f6a632218a76e9702de"
+  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4",
+  "askedAt": 1798085762098,
+  "target": "937c78b8e06715c176df45b9a470a85c6f41198f"
 }

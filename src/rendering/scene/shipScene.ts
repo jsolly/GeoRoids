@@ -19,11 +19,11 @@
  */
 
 import { GAME, SHIP } from '../../../shared/constants/gameplay';
-import type { ShipModuleId } from '../../../shared/loadout';
 import { haulerUtilityOf } from '../../../shared/shipUtilities';
 import type { ShipKitId } from '../../../shared-types';
 import { contourSpeedStrength } from '../../entities/ship/cruiseMotion';
 import type { Ship } from '../../entities/ship/Ship';
+import { enginePlume } from './enginePlume';
 import type { MeshEntry } from './meshes';
 import { bankedReach, orientVertex } from './meshPlacement';
 import { PARTICLE_KIND, particlePositionAt } from './particles';
@@ -188,22 +188,6 @@ const CHANNELS = [0, 1, 2] as const;
 /** Share of the contour-speed violet an engine at full bonus speed takes on. */
 const BOOST_TINT_MAX = 0.2;
 
-/**
- * The fitted drive's plume, so a refit reads in flight: the Torch burns a
- * long, narrow, white-hot jet; the Vane thrusters a short, broad wash; the
- * Kestrel the stock ribbon. Scales apply to sample life, plume width, exhaust
- * speed and the bell's halo; `heat` mixes the flame toward white at full thrust.
- */
-const ENGINE_PLUME: Readonly<
-  Partial<
-    Record<ShipModuleId, { life: number; width: number; speed: number; halo: number; heat: number }>
-  >
-> = {
-  'engine-torch': { life: 1.55, width: 0.7, speed: 1.5, halo: 1.35, heat: 0.55 },
-  'engine-vane': { life: 0.7, width: 1.45, speed: 0.75, halo: 0.85, heat: 0 },
-};
-const STOCK_PLUME = { life: 1, width: 1, speed: 1, halo: 1, heat: 0 } as const;
-const PLUME_WHITE: Rgb = [1, 0.97, 0.9];
 /** A heading jump larger than this in one frame is a respawn or correction, not a turn. */
 const MAX_TURN_STEP = 1;
 /** Speed (world units per frame) that counts as full cruise for a teammate's engines. */
@@ -698,7 +682,7 @@ export class ShipScene {
     // Riding a contour faster than cruise stretches the tail and heats the engine toward violet.
     const boost = contourSpeedStrength(ship) * level;
     const turning = Math.min(1, Math.abs(pose.bank) / SHIP_BANK.maxRadians);
-    const plume = ENGINE_PLUME[ship.loadout.engine] ?? STOCK_PLUME;
+    const plume = enginePlume(ship.loadout.engine);
     const life =
       (ENGINE_TRAIL.minLife +
         (ENGINE_TRAIL.maxLife - ENGINE_TRAIL.minLife) * level +
@@ -711,7 +695,7 @@ export class ShipScene {
     // The heat never covers the crew hue: a partner's tail keeps its callsign at contour speed.
     for (const c of CHANNELS) {
       const hue = identity[c] + (CONTOUR_BOOST_LIGHT[c] - identity[c]) * boost * BOOST_TINT_MAX;
-      flame[c] = hue + (PLUME_WHITE[c] - hue) * plume.heat * level;
+      flame[c] = hue + (plume.flame[c] - hue) * plume.heat * level;
     }
     const tint = this.tint;
     for (const c of CHANNELS) {

@@ -3,18 +3,18 @@
   "jobs": [
     {
       "id": "play",
-      "runner": "ubuntu-24.04",
+      "runner": "macos-15",
       "minutes": 15
     }
   ],
   "port": null,
   "stackArgs": [],
-  "command": "'bash' 'b.sh'",
-  "askedAt": 1798101530427,
+  "command": "'node' 'bench.mjs' 'mid'",
+  "askedAt": 1798101530425,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p2r9/bounds",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p2r9/bench",
     "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/p2r9/bounds"
+      "/tmp/claude-0/s/855914813762/scratchpad/p2r9/bench"
     ],
     "links": [
       [

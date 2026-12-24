@@ -620,6 +620,30 @@ export const scenarios = {
     ],
   },
 
+  'mine-chain': {
+    description:
+      'Break two gold rocks in a row, one behind the other, so the second break earns the CHAIN ' +
+      'word: judge where it sits against the fire.',
+    observerKit: 'scout',
+    stage: (layout) => {
+      const scene = mineScene(layout, { material: 'metal', size: 40, look: 1, health: 60 });
+      const next = 40 + layout.profile.standoff + 20 + (layout.profile.touch ? 90 : 130);
+      const second = { name: 'ore-2', material: 'metal', size: 40, look: 3, spin: 0.004, health: 60 };
+      return { ...scene, rocks: [...scene.rocks, { ...second, at: layout.at(next) }] };
+    },
+    steps: [
+      { action: 'wingmen', mode: 'hold', fire: true, targets: ['left-wing', 'right-wing'] },
+      { action: 'mine', rock: 'ore', breakDelayMs: 130, captures: { break: 'break' } },
+      {
+        action: 'mine',
+        rock: 'ore-2',
+        breakDelayMs: 300,
+        captures: { break: 'chain', after: 'debris' },
+      },
+      { action: 'wait', ms: 1200 },
+    ],
+  },
+
   'rock-field': {
     description:
       'A busy field of every mineral and size round the crew: spin, a rock-on-rock knock, ' +
@@ -669,22 +693,6 @@ export const scenarios = {
             { atMs: 3800, name: 'drag-b' },
           ],
         },
-      },
-    ],
-  },
-
-  'tow-fire': {
-    description: 'Hauler fires three bolts, then throws the tow cable while they fly.',
-    observerKit: 'hauler',
-    pilots: 1,
-    stage: (layout) => haulScene(layout, { material: 'ice', size: 34 }),
-    steps: [
-      {
-        action: 'tow',
-        rock: 'cargo',
-        shotsFirst: 3,
-        dragMs: 2500,
-        captures: { aim: 'aim', attach: 'attach' },
       },
     ],
   },
@@ -746,6 +754,46 @@ export const scenarios = {
       { action: 'waitVulnerable' },
       { action: 'ram', rock: 'wall', captures: { impact: 'impact', after: 'after' } },
       { action: 'wait', ms: 1200 },
+    ],
+  },
+
+  'sound-session': {
+    description:
+      'About four minutes for the ear: one Hauler flies, mines, is struck twice, flies on, hauls a ' +
+      'rock home past the furnace, circles the hearth and leaves. Judge the music with it.',
+    observerKit: 'hauler',
+    pilots: 1,
+    // West of Town Square, on the line its hearth takes a cargo from. Nothing but these rocks for the
+    // whole flight (`holdField`), and every circle and leg flies clear of them.
+    stage: () => ({
+      holdField: true,
+      observer: { x: -5400, y: 0 },
+      rocks: [
+        { name: 'ore-1', material: 'metal', size: 40, health: 300, at: { x: -4700, y: -300 } },
+        { name: 'ore-2', material: 'metal', size: 46, health: 300, at: { x: -4450, y: -80 } },
+        { name: 'ice-1', material: 'ice', size: 36, at: { x: -4300, y: -420 } },
+        { name: 'ice-2', material: 'crystal', size: 44, at: { x: -4050, y: -300 } },
+        { name: 'ore-3', material: 'metal', size: 42, health: 300, at: { x: -3850, y: -520 } },
+        { name: 'wall-1', material: 'metal', size: 58, at: { x: -3900, y: -1700 } },
+        { name: 'wall-2', material: 'metal', size: 58, at: { x: -3400, y: -2100 } },
+        { name: 'cargo', material: 'rubble', size: 60, look: 1, at: { x: -2500, y: 0 } },
+      ],
+    }),
+    steps: [
+      { action: 'cruise', ms: 40_000, radius: 320 },
+      ...['ore-1', 'ore-2', 'ice-1', 'ice-2', 'ore-3'].map((rock) => ({ action: 'mine', rock })),
+      { action: 'cruise', ms: 16_000, radius: 260, offsetY: -260 },
+      { action: 'ram', rock: 'wall-1' },
+      { action: 'wait', ms: 1500 },
+      { action: 'ram', rock: 'wall-2' },
+      { action: 'flyTo', target: { x: -2300, y: -1700 }, arrive: 200, brake: false },
+      { action: 'cruise', ms: 14_000, radius: 260 },
+      { action: 'flyTo', target: { x: -2290, y: 0 }, arrive: 60 },
+      { action: 'tow', rock: 'cargo' },
+      { action: 'deliver', furnace: TOWN, timeoutMs: 60_000 },
+      { action: 'cruise', center: 'town', radius: 260, ms: 24_000 },
+      { action: 'flyTo', target: { x: -1500, y: -900 }, brake: false },
+      { action: 'cruise', ms: 10_000, radius: 320 },
     ],
   },
 
@@ -847,6 +895,27 @@ export const scenarios = {
         captures: { warned: 'warned', late: 'late', dodged: 'dodged' },
       },
       { action: 'cruise', ms: 3000, radius: 320, captures: [{ atMs: 2500, name: 'after' }] },
+    ],
+  },
+
+  'hud-eight': {
+    description:
+      'Eight meteors, one at a time from every side, fall on a laden pilot who never turns: the ' +
+      'proof that no panel, plate or mark lies over the rock, its trail or its path.',
+    observerKit: 'scout',
+    wingmanKits: ['hauler', 'scout'],
+    hazard: {
+      kind: 'meteors',
+      endsInMs: 170_000,
+      target: 'Vega',
+      // The first falls while the clip settles.
+      bearings: [225, 270, 315, 0, 45, 90, 135, 180, 225],
+      gapMs: 3700,
+    },
+    stage: (layout) => ({ ...flightScene(layout, { ringRadius: 720 }), cargo: 60 }),
+    steps: [
+      { action: 'wingmen', mode: 'follow', fire: false },
+      { action: 'wait', ms: 31_500 },
     ],
   },
 
@@ -992,7 +1061,7 @@ function withCrew(name) {
     ],
   };
 }
-for (const name of ['tow', 'tow-fire', 'deliver', 'smash', 'take-damage', 'hud-spill']) {
+for (const name of ['tow', 'deliver', 'smash', 'take-damage', 'hud-spill']) {
   scenarios[`${name}-crew`] = withCrew(name);
 }
 

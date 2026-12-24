@@ -1,33 +1,35 @@
 {
-  "kind": "run",
+  "kind": "play",
   "jobs": [
     {
-      "id": "command-phone-hud-dodge",
-      "case": "phone-hud-dodge",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 45
-    },
-    {
-      "id": "command-phone-hud-rescue",
-      "case": "phone-hud-rescue",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 45
-    },
-    {
-      "id": "command-desktop-mine-damage",
-      "case": "desktop-mine-damage",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 45
-    },
-    {
-      "id": "command-phone-mine",
-      "case": "phone-mine",
-      "runner": "ubuntu-24.04-arm",
+      "id": "play",
+      "runner": "macos-15",
       "minutes": 45
     }
   ],
-  "collect": "sout",
-  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-}",
-  "askedAt": 1798081475456,
-  "target": "00cfb7f8cb8e85bd0337a2b32e92846ee3121b9c"
+  "port": null,
+  "stackArgs": [],
+  "command": "'bash' 'ab.sh' '8' '0'",
+  "askedAt": 1798081501821,
+  "scratch": {
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/speed-merge2/ab2-src",
+    "folders": [
+      "/tmp/claude-0/s/855914813762/scratchpad/speed-merge2/ab2-src"
+    ],
+    "links": [
+      [
+        "/home/user/wt-speed-terrain",
+        "."
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ]
+    ]
+  },
+  "target": "5d2bc10a82124a882a57fd874becba8568412dd7"
 }

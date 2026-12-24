@@ -139,13 +139,14 @@
       <span class="partner-note">{crewFlying ? flying : "Your partner's seat"}</span>
     </p>
 
-    <header class="brand">
+    <header class="brand" class:crewed={crewFlying}>
       <!-- The heading is the plain word; the drawn wordmark beside it is decoration. -->
       <h1 id="game-title" class="sr-only">GeoRoids</h1>
       <TitleWordmark />
       <p class="tagline">Two pilots against the world</p>
       {#if crewFlying}
-        <!-- A phone has no room for the tag beside the partner's ship: the crew is named here. -->
+        <!-- A phone has no room for the tag beside the partner's ship: the crew is named here, in the
+             tagline's place, clear of that ship. -->
         <p class="brand-crew" aria-hidden="true"><span class="live-dot"></span>{flying}</p>
       {/if}
     </header>
@@ -988,6 +989,13 @@
     }
     .tagline {
       font-size: clamp(0.88rem, 4.1vw, 1rem);
+    }
+    .crewed .tagline {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
     }
     .brand {
       width: auto;

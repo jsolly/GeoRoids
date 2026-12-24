@@ -22,7 +22,7 @@ import { FLOOR_SURGE, FLOOR_SURGE_GROUND_GLSL, FLOOR_SURGE_INK_GLSL } from '../s
 import { HEADLIGHT, HEADLIGHT_GLSL, HEADLIGHT_HALF_WIDTH } from '../scene/headlights';
 import { MESH_MATERIAL } from '../scene/meshGeometry';
 import { PLACEMENT_GLSL } from '../scene/meshPlacement';
-import { DUST_LOOK, PARTICLE_KIND, PARTICLE_MOTION_GLSL, SPARK_STRETCH } from '../scene/particles';
+import { DUST_LOOK, PARTICLE_KIND, PARTICLE_MOTION_GLSL } from '../scene/particles';
 import { ROCK_HASH_GLSL } from '../scene/rockBodies';
 import { ROCK_CRACK_GLSL } from '../scene/rockCracks';
 import { ROCK_FORM_GLSL, ROCK_OUTLINE_GLSL } from '../scene/rockForms';
@@ -30,6 +30,8 @@ import { ROCK_FACE_GLSL, ROCK_PIXEL_GLSL } from '../scene/rockLight';
 import { ROCK_MINERAL_GLSL, ROCK_SHADOW } from '../scene/rockMinerals';
 import { RIBBON_LOOK, SURGE_EDGE } from '../scene/sceneFrame';
 import {
+  BEACON_GLSL,
+  CARGO_GLSL,
   FACET_HASH_GLSL,
   glslFloat,
   glslVec3,
@@ -81,7 +83,7 @@ uniform vec3 u_focusLine;   // the lit contour level, its rail, the most light o
 uniform vec4 u_focus;       // how that light lies along the rail: see the fragment shader
 uniform vec4 u_reach;
 uniform vec4 u_pulse;
-uniform float u_blocked;
+uniform vec4 u_ends;
 out vec2 v_local;
 out vec2 v_world;
 flat out float v_length;
@@ -110,10 +112,10 @@ void main() {
   if (focused > 0.5) {
     // The brightest light along this segment: its quad is no wider than that glows, since the
     // quads of a hot rail overlap at every joint.
-    vec3 unused = vec3(0.0);
+    float unused;
     for (int i = 0; i < 4; i++) {
       float at = i_tail.z + len * float(i) / 3.0;
-      lockMax = max(lockMax, railBlocked(at, u_focus, u_blocked, railLight(at, u_focus, u_reach, u_pulse), unused));
+      lockMax = max(lockMax, railLight(at, u_focus, u_reach, u_pulse, u_ends, unused));
     }
     lockMax = min(u_focusLine.z, lockMax + 0.15);
     // A rail grows from an index line's weight, so its quad must hold that.
@@ -160,8 +162,9 @@ uniform vec4 u_focus;      // along, loop, way, strength
 uniform vec4 u_reach;      // ahead, behind, how far it is dark from the ship, light kept there
 uniform vec4 u_pulse;      // engage pulse reach, strength; the ride's comets: how far run, strength
 uniform vec3 u_focusColor;
-uniform float u_blocked;   // how far ahead along the rail a rock stands (0: clear)
+uniform vec4 u_ends;       // how far ahead a rock stands (0: clear), an open rail's length, light at the hull, the pulse's share back
 uniform float u_floorLit;  // 1: contour ink, lit by the floor lights
+uniform float u_hush;      // how far the other lines step back for a ridden rail (ContourFocus.hush)
 uniform sampler2D u_floor;
 uniform vec4 u_floorMap;   // relief origin x, y, samples per world unit, 1 / samples per side (0: none)
 out vec4 outColor;
@@ -189,17 +192,20 @@ void main() {
   if (swollen > 1e-3) {
     // A swell of the floor lights every line it passes under in its own color.
     float lit = min(1.0, swollen);
-    color = mix(color, swell / swollen, lit * ${glslFloat(FLOOR_SURGE.inkTint)});
+    // Lights of several colors at once keep the strongest one's hue instead of paling to white.
+    color = mix(color, pow(swell / swollen, vec3(${glslFloat(FLOOR_SURGE.inkPurity)})), lit * ${glslFloat(FLOOR_SURGE.inkTint)});
     alpha = min(1.0, alpha * (1.0 + ${glslFloat(FLOOR_SURGE.inkGain)} * swollen));
     halfWidth += ${glslFloat(FLOOR_SURGE.inkWiden)} * lit * u_widthScale;
   }
+  alpha *= 1.0 - ${glslFloat(CONTOUR_LOCK_LOOK.hush.ink)} * u_hush * u_floorLit * (1.0 - v_focused);
   float glowGain = 1.0;
   vec3 halo = color;
   if (v_focused > 0.5) {
     // The lock look is sized in CSS pixels, like the contour ink it lights.
     float at = v_rail + clamp(v_local.x, 0.0, v_length);
-    vec3 focusColor = u_focusColor;
-    float lock = railBlocked(at, u_focus, u_blocked, railLight(at, u_focus, u_reach, u_pulse), focusColor);
+    float danger;
+    float lock = railLight(at, u_focus, u_reach, u_pulse, u_ends, danger);
+    vec3 focusColor = mix(u_focusColor, ${glslVec3(CONTOUR_LOCK_LOOK.block.color)}, danger);
     float cssHalf = halfWidth / u_widthScale;
     float cssGlow = glowRadius / u_widthScale;
     glowGain = lockedInk(lock, focusColor, color, alpha, cssHalf, cssGlow);
@@ -207,6 +213,8 @@ void main() {
     halo = mix(color, focusColor, min(1.0, lock));
     halfWidth = cssHalf * u_widthScale;
     glowRadius = cssGlow * u_widthScale;
+    // A lit rail burns on under the hull it holds.
+    pocket = mix(pocket, 1.0, ${glslFloat(CONTOUR_LOCK_LOOK.contact.lit)} * min(1.0, lock));
   }
   alpha *= pocket;
   float drawnHalf = max(halfWidth, u_pixel * 0.5);
@@ -244,43 +252,70 @@ void main() {
   outColor = headlight(v_local, v_b.x, v_b.yz, vec2(v_b.w, v_c.x), v_c.yz);
 }`;
 
-/** Vertex-pulled static meshes: every model in one instanced draw. */
-export const MESH_VERTEX = `${HEADER}${VIEW}
-uniform highp sampler2D u_atlas;
-layout(location = 0) in vec4 i_a; // x, y, scale, angle
-layout(location = 1) in vec4 i_b; // base, count, lift, draw height
-layout(location = 2) in vec4 i_c; // identity rgb, gloss
-layout(location = 3) in vec4 i_d; // albedo, flash, glow, alpha
+const MESH_VERTEX_BODY = `
 uniform float u_shadow;
 uniform vec2 u_shadowDir;
+uniform float u_time;     // effects-clock seconds, for the beacon strobe
 out vec3 v_normal;
+flat out float v_glowOnly;
+flat out vec3 v_strobe;
 flat out float v_material;
 flat out float v_jitter;
 out float v_edge;
 flat out vec4 v_identity; // rgb, gloss
 flat out vec4 v_look;     // albedo, flash, glow, alpha
+flat out float v_rim;
 out vec2 v_world;
 ${PLACEMENT_GLSL}
+${BEACON_GLSL}`;
+
+/** Vertex-pulled static meshes: every model in one instanced draw. */
+export const MESH_VERTEX = `${HEADER}${VIEW}
+uniform highp sampler2D u_atlas;
+layout(location = 0) in vec4 i_a; // x, y, scale, angle
+layout(location = 1) in vec4 i_b; // base, count, bank, lift
+layout(location = 2) in vec4 i_c; // identity rgb, gloss
+layout(location = 3) in vec4 i_d; // albedo, flash, glow, alpha
+layout(location = 4) in vec4 i_e; // depth bias, assembly spread, rim strength, hero
+layout(location = 5) in vec4 i_f; // cargo fill, cargo lamp, muzzle light, unused
+flat out vec2 v_cargo;
+uniform float u_heroes; // 1: drawing only hero hulls' light; 0: everything else
+${MESH_VERTEX_BODY}
 vec4 atlasTexel(int texel) {
   return texelFetch(u_atlas, ivec2(texel % ${ATLAS_WIDTH}, texel / ${ATLAS_WIDTH}), 0);
 }
 void main() {
-  if (float(gl_VertexID) >= i_b.y) { ${OFFSCREEN} }
-  int texel = (int(i_b.x) + gl_VertexID) * 2;
+  int vertexId = gl_VertexID;
+  if (float(vertexId) >= i_b.y || (i_e.w > 0.5) != (u_heroes > 0.5)) { ${OFFSCREEN} }
+  int texel = (int(i_b.x) + vertexId) * 2;
   vec4 t0 = atlasTexel(texel);
   vec4 t1 = atlasTexel(texel + 1);
-  v_normal = turnVertex(t1.xyz, i_a.w);
+  vec3 local = t0.xyz;
+  if (i_e.y > 0.0) {
+    // A deploying hull: the facet starts out along its centroid direction ('centroid' is a GLSL keyword).
+    int first = (int(i_b.x) + vertexId - vertexId % 3) * 2;
+    vec2 middle = atlasTexel(first).xy + atlasTexel(first + 2).xy + atlasTexel(first + 4).xy;
+    float reach = length(middle);
+    local = assembleVertex(local, reach > 1e-4 ? middle / reach : vec2(0.0), i_e.y);
+  }
+  vec3 p = bankVertex(local, i_b.z, i_a.w);
+  v_normal = orientNormal(t1.xyz, i_b.z, i_a.w);
   v_material = floor(t1.w + 0.001);
   v_jitter = t1.w - v_material;
   v_edge = t0.w;
   v_identity = i_c;
   v_look = i_d;
-  vec2 world = placeVertex(i_a.xy, turnVertex(t0.xyz, i_a.w).xy, i_a.z);
-  float height = (i_b.z + t0.z) * i_a.z + i_b.w;
+  v_cargo = i_f.xy;
+  v_rim = i_e.z;
+  // A hero hull is drawn whole in its own tile (heroHulls.ts); the scene keeps only its light for the bloom.
+  v_glowOnly = i_e.w > 0.5 ? 1.0 : 0.0;
+  v_strobe = beaconLight(u_time, local);
+  vec2 world = placeVertex(i_a.xy, p.xy, i_a.z);
+  float height = (i_b.w + p.z) * i_a.z + i_e.x;
   if (u_shadow > 0.5) {
     // Only bodies cast the shadow; mounted parts would darken it twice.
-    if (v_material != ${MESH_MATERIAL.body}.0) { ${OFFSCREEN} }
-    world += u_shadowDir * (i_b.z + t0.z) * i_a.z;
+    if (v_material != ${MESH_MATERIAL.body}.0 && v_material != ${MESH_MATERIAL.paint}.0) { ${OFFSCREEN} }
+    world += u_shadowDir * (i_b.w + t0.z) * i_a.z;
     height = 0.0;
   }
   v_world = world;
@@ -433,17 +468,22 @@ void main() {
 
 export const MESH_FRAGMENT = `${HEADER}
 in vec3 v_normal;
+flat in float v_glowOnly;
+flat in vec3 v_strobe;
 flat in float v_material;
 flat in float v_jitter;
 in float v_edge;
 flat in vec4 v_identity;
 flat in vec4 v_look;
+flat in float v_rim;
 in vec2 v_world;
+flat in vec2 v_cargo;
 uniform float u_shadow;
 out vec4 outColor;
 ${SHADING_GLSL}
 ${MATERIAL_GLSL}
 ${BURST_LIGHT_GLSL}
+${CARGO_GLSL}
 void main() {
   if (u_shadow > 0.5) {
     float soft = 1.0 - v_edge * v_edge;
@@ -455,9 +495,22 @@ void main() {
   vec3 emissive;
   resolveSurface(v_material, v_jitter, v_identity.rgb, v_look.x, v_identity.a, v_look.z,
                  base, gloss, emissive);
-  vec3 color = shadeFacet(normalize(v_normal), base, gloss, v_edge, v_look.y, emissive);
+  if (v_material == ${MESH_MATERIAL.beacon}.0) {
+    emissive *= v_strobe;
+  } else if (v_material == ${MESH_MATERIAL.cargo}.0) {
+    fillCargoCell(v_jitter, v_cargo.x, v_cargo.y, base, gloss, emissive);
+  }
+  if (v_glowOnly > 0.5) {
+    outColor = vec4(emissive * v_look.w, 0.0);
+    return;
+  }
+  vec3 color = shadeFacet(normalize(v_normal), base, gloss, v_edge, v_identity.rgb, v_rim,
+                          v_look.y, emissive, 0.0);
   color += burstLight(v_world, normalize(v_normal), 0.0) * (base + 0.12);
-  outColor = vec4(color * v_look.w, v_look.w);
+  // The outline fades out over its last pixel: phones draw without multisampling.
+  float pixel = fwidth(v_edge);
+  float cover = v_look.w * (pixel > 1e-4 ? min(1.0, (1.0 - v_edge) / pixel) : 1.0);
+  outColor = vec4(color * cover, cover);
 }`;
 
 /**
@@ -501,29 +554,21 @@ void main() {
   // Both fall to nothing at the ribbon's edge, so its triangles never show an outline.
   float haze = exp(-across * ${glslFloat(RIBBON_LOOK.hazeFalloff)}) * (1.0 - across);
   float narrow = mix(${glslFloat(RIBBON_LOOK.coreFalloff)}, ${glslFloat(RIBBON_LOOK.hotFalloff)}, clamp(v_heat, 0.0, 1.0));
-  // A hot jet has a body with an edge to it, not a blur: the core is solid out to that edge, which
-  // draws in as the heat falls, so the standing shocks in it are diamonds and never round puffs.
-  float body = 1.0 - smoothstep(${glslFloat(RIBBON_LOOK.bodyFrom)}, ${glslFloat(RIBBON_LOOK.bodyTo)}, across / max(v_heat * v_heat, 0.02));
-  float core = mix(exp(-across * narrow) * (1.0 - across), body, clamp(v_heat * 1.4, 0.0, 1.0)) * v_heat;
-  haze *= 1.0 - ${glslFloat(RIBBON_LOOK.hotHazeLost)} * clamp(v_heat, 0.0, 1.0);
+  float core = exp(-across * narrow) * (1.0 - across) * v_heat;
   if (v_gas.y > 0.0) {
-    // Torn along the stream, not across it: long curls, and finer threads folded into them.
-    float fold = billow(vec2(v_gas.x * 1.3, v_across * 2.2 + 31.0)) - 0.5;
-    float gas = billow(vec2(v_gas.x * 0.8 + fold, (v_across + fold * 0.9) * 3.4 + 17.0)) * 0.62
-              + billow(vec2(v_gas.x * 2.4 - fold, (v_across + fold * 0.5) * 8.0 + 5.0)) * 0.38;
-    haze *= mix(1.0, mix(${glslFloat(RIBBON_LOOK.billowFloor)}, ${glslFloat(RIBBON_LOOK.billowGain)}, smoothstep(0.32, 0.62, gas)), v_gas.y);
-    // The edge frays: thin gas falls away from the rim inward.
-    haze *= mix(1.0, smoothstep(0.0, 0.3, gas * 1.5 - across), v_gas.y);
+    vec2 p = vec2(v_gas.x, v_across * 1.4 + 31.0);
+    float gas = billow(p) * 0.65 + billow(p * 2.3 + 7.0) * 0.35;
+    haze *= mix(1.0, smoothstep(0.28, 0.68, gas) * ${glslFloat(RIBBON_LOOK.billowGain)}, v_gas.y);
     core *= mix(1.0, 0.45 + 1.1 * gas, v_gas.y);
   }
   vec3 hue = v_color.rgb / max(max(v_color.r, max(v_color.g, v_color.b)), 1e-3);
-  vec3 hot = mix(hue, ${glslVec3(RIBBON_LOOK.core)}, smoothstep(${glslFloat(RIBBON_LOOK.whiteFrom)}, 1.0, v_heat * (1.0 - 3.0 * across)));
+  vec3 hot = mix(hue, ${glslVec3(RIBBON_LOOK.core)}, smoothstep(${glslFloat(RIBBON_LOOK.whiteFrom)}, 1.0, v_heat));
   vec3 c = (v_color.rgb * haze * ${glslFloat(RIBBON_LOOK.hazeGain)} + hot * core * ${glslFloat(RIBBON_LOOK.coreGain)}) * v_color.a;
   outColor = vec4(c, 0.0);
 }`;
 
 /**
- * The floor's surge field: one soft ridge per instance (a dome when it has no length), gathered with a MAX blend into a target
+ * The floor's surge field: one soft ridge per instance, added up into a target
  * `FLOOR_SURGE.divisor` times smaller than the canvas. Light in rgb, height in alpha.
  */
 export const SURGE_VERTEX = `${HEADER}
@@ -554,12 +599,22 @@ flat in float v_length;
 flat in vec3 v_light;
 flat in vec4 v_ends;
 out vec4 outColor;
+float erfOf(float x) {
+  float a = abs(x);
+  float p = 1.0 + a * (0.278393 + a * (0.230389 + a * (0.000972 + a * 0.078108)));
+  p *= p;
+  return sign(x) * (1.0 - 1.0 / (p * p));
+}
 void main() {
-  // A gaussian that reaches exactly zero at the quad's edge.
-  float along = clamp(v_at.x, 0.0, v_length);
-  vec2 off = vec2(v_at.x - along, v_at.y);
-  vec2 swell = mix(v_ends.xz, v_ends.yw, v_length > 0.0 ? along / v_length : 1.0);
-  outColor = vec4(v_light * swell.y, swell.x) * max(0.0, (exp(-dot(off, off)) - 0.0079) / 0.9921);
+  // The ridge is a line of gaussian domes laid without a gap: what they add up to here, and the
+  // share of that which comes from its far end. Pieces that meet add up to one ridge with no seam.
+  float past = v_at.x - v_length;
+  float domes = 0.5 * (erfOf(v_at.x) - erfOf(past));
+  float ending = (v_at.x * domes + (exp(-v_at.x * v_at.x) - exp(-past * past)) * 0.2820948) / v_length;
+  vec2 swell = v_ends.xz * (domes - ending) + v_ends.yw * ending;
+  // Across it, a gaussian that reaches exactly zero at the quad's edge.
+  float across = max(0.0, (exp(-v_at.y * v_at.y) - 0.0079) / 0.9921);
+  outColor = vec4(v_light * swell.y, swell.x) * across;
 }`;
 
 /** Particles: closed-form motion from their spawn rows. */
@@ -588,7 +643,6 @@ void main() {
     float launch = length(p_a.zw);
     vec2 normal = launch > 1e-3 ? vec2(-p_a.w, p_a.z) / launch : vec2(0.0, 1.0);
     position += normal * particleCurl(p_d.z, p_d.w, age, progress);
-    velocity += normal * particleSwing(p_d.z, p_d.w, age, p_b.y);
   }
   float size = particleSize(p_b.z, p_b.w, progress);
   vec2 axis = vec2(1.0, 0.0);
@@ -597,7 +651,7 @@ void main() {
   if (p_d.x == ${PARTICLE_KIND.spark}.0) {
     float speed = length(velocity);
     axis = speed > 1e-3 ? velocity / speed : vec2(1.0, 0.0);
-    extent = vec2(size + speed * ${glslFloat(SPARK_STRETCH)}, size);
+    extent = vec2(size + speed * 0.035, size);
     v_stretch = extent.x / extent.y;
   } else {
     float spin = p_d.w * 6.2831853 + age * (fract(p_d.w * 7.0) - 0.5) * 1.5;
@@ -638,13 +692,10 @@ void main() {
   vec3 c = vec3(0.0);
   float a = 0.0;
   if (kind == ${PARTICLE_KIND.spark}.0) {
-    // A round head at the front, where t is 0; behind it the tail narrows and cools to the spark's colour.
-    float t = clamp((1.0 - v_uv.x) * 0.5 - 0.5 / v_stretch, 0.0, 1.0);
-    float ahead = max((v_uv.x - 1.0) * v_stretch + 1.0, 0.0);
-    float wide = max(1.0 - t, 0.05);
-    float m = max(0.0, 1.0 - length(vec2(ahead, v_uv.y / wide)));
-    m *= m * (1.0 - t) * (1.0 - t) * 1.7;
-    c = mix(vec3(1.0, 0.93, 0.8), v_color.rgb, clamp(t * 2.5 + smoothstep(0.0, 0.5, f), 0.0, 1.0)) * m * (1.0 - f) * v_color.a;
+    vec2 q = vec2(max(abs(v_uv.x) * v_stretch - (v_stretch - 1.0), 0.0), v_uv.y);
+    float m = max(0.0, 1.0 - length(q));
+    m *= m;
+    c = mix(vec3(1.0, 0.93, 0.75), v_color.rgb, smoothstep(0.0, 0.45, f)) * m * (1.0 - f) * v_color.a;
   } else if (kind == ${PARTICLE_KIND.fire}.0) {
     float m = smoothstep(1.0, 0.0, r);
     m *= m * (0.8 + 0.2 * sin(v_uv.x * 7.0 + v_kind.w * 40.0) * sin(v_uv.y * 6.0 + v_kind.w * 23.0));
@@ -786,6 +837,7 @@ uniform vec4 u_floorMap; // relief origin x, y, samples per world unit, 1 / samp
 uniform vec3 u_void;
 uniform vec2 u_dustScale; // world units per device pixel, world units per CSS pixel
 uniform vec2 u_sheenDrift; // where the light over the flats has slid to, in turns of its tiles
+uniform float u_hush;      // how far the ground steps back for a ridden rail (ContourFocus.hush)
 uniform vec2 u_dustStreak; // the dust's speed streak, half-length vector in world units
 uniform bool u_smooth; // the scene is multisampled, which smooths only the edges of its triangles
 out vec4 outColor;
@@ -827,24 +879,29 @@ void main() {
   vec3 floorColor = u_void;
   vec3 n = vec3(0.0, 0.0, 1.0);
   if (scene.a < 0.999) {
-    vec3 swell = texture(u_surge, v_uv).rgb;
+    vec3 lit = vec3(0.0);
+    vec3 ground = floorColor;
+    Terrace at = Terrace(vec2(0.0), 1e6, 1e6, 0.0, u_dustScale.x);
     if (u_floorMap.w > 0.0) {
-      vec2 ground = world - surgeBow(v_uv);
+      Swell swell = swellAt(v_uv);
+      vec2 ground = world - bowOf(swell.slope);
       vec4 relief = sampleRelief(u_floor, u_floorControls, ground, u_floorMap);
-      n = surgeNormal(v_uv, reliefSampleNormal(relief));
+      n = swellNormal(swell, reliefSampleNormal(relief));
       floorColor = shadeRelief(relief, ground, v_clouds, u_dustScale.x, u_dustScale.y, n) * floorSheen(relief, ground, u_sheenDrift);
-      floorColor += surgeGround(swell, floorColor, relief.w);
+      float glare = max(0.0, max(floorColor.r, max(floorColor.g, floorColor.b)) - ${glslFloat(CONTOUR_LOCK_LOOK.hush.from)});
+      floorColor /= 1.0 + glare * u_hush * ${glslFloat(CONTOUR_LOCK_LOOK.hush.press)};
+      at = terraceRound(relief.x, relief.yz, u_dustScale.x);
+      lit = surgeGround(swell, u_floor, u_floorMap, relief, ground, n, at, floorColor);
     }
-    floorColor += starDust(world, u_world.xy, u_dustStreak, u_dustScale.x, u_dustScale.y);
+    vec3 dust = starDust(world, u_world.xy, u_dustStreak, u_dustScale.x, u_dustScale.y);
     if (v_near != 0u) {
       // Floor lights pool their color on the relief; bodies sit in a soft contact shadow.
-      float gain;
-      vec3 tint;
-      vec3 ground;
       float shade;
-      floorLightOn(v_near, world, n, gain, tint, ground, shade);
-      floorColor = floorColor * (1.0 - ${glslFloat(FLOOR_LIGHT.shadow)} * shade) + ground;
+      lit += groundLight(v_near, world, n, at, floorColor, shade);
+      floorColor *= 1.0 - ${glslFloat(FLOOR_LIGHT.shadow)} * shade;
+      lit *= 1.0 - ${glslFloat(FLOOR_LIGHT.litShadow)} * shade;
     }
+    floorColor = litGround(lit, ground, floorColor, at) + dust;
   }
   vec3 c = scene.rgb + floorColor * (1.0 - scene.a) + texture(u_bloom, v_uv).rgb * u_bloomGain;
   c = vec3(tonemapShoulder(c.r), tonemapShoulder(c.g), tonemapShoulder(c.b));

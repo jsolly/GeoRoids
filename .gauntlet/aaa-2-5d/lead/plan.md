@@ -200,7 +200,12 @@ Each builder takes its own row in its next round.
   meteor triangle and countdown overlap the 'METEOR INCOMING' banner; on a
   phone held sideways a crewmate's hull ring crosses the storm line.
 - Physics (approved and merged 2026-12-24, F4e 60b1f98). One follow-up round,
-  after the next preview, takes what its review left:
+  F4f, started 2026-12-24, takes what its review left:
+  - Bolts in flight stand still for a frame and then jump, on everyone's
+    screen, whenever a snapshot arrives late or an extra one is sent (tow
+    throw, purchase, refit, join): `AuthoritativeProjectileField.reconcileShip`
+    puts each bolt where the snapshot has it and ignores the snapshot's age.
+    With snapshots 0 to 2 frames late, 167 of 595 frames were uneven.
   - A refused pose must log its bounce, contact allowance and steps flown
     (`acceptFreePose`): one honest pilot was refused once in a live run at
     150 ms and nobody can say why.

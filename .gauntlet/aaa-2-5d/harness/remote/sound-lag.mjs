@@ -4,8 +4,8 @@
 //   node sound-lag.mjs clip.mp4 [more.mp4 ...]     (each beside its .cues.json)
 import { spawnSync } from 'node:child_process';
 import process from 'node:process';
+import { fileURLToPath } from 'node:url';
 import { readCueLog } from '../media.mjs';
-import { isMain } from '../util.mjs';
 
 const RATE = 16_000;
 const STEP_MS = 5;
@@ -62,7 +62,7 @@ export function soundLag(file) {
   return best < MIN_CONTRAST * mean ? null : (scores.indexOf(best) - REACH) * STEP_MS;
 }
 
-if (isMain(import.meta.url)) {
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
   for (const file of process.argv.slice(2)) {
     process.stdout.write(`${JSON.stringify({ file, soundLagMs: soundLag(file) })}\n`);
   }

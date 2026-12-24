@@ -1,15 +1,35 @@
 {
-  "kind": "run",
+  "kind": "play",
   "jobs": [
     {
-      "id": "command",
+      "id": "play",
       "runner": "macos-15",
-      "minutes": 90
+      "minutes": 15
     }
   ],
-  "collect": "times",
-  "command": "node \"$HARNESS_DIR/frame-times.mjs\" --cases desktop-smash-crew,desktop-perf --new . --old \"$BESIDE_DIR\" --out times",
-  "askedAt": 1798099001523,
-  "target": "d16f189c6f9829189cec7e2aa8f8d2b6488ac691 with uncommitted edits",
-  "beside": "d16f189c6f9829189cec7e2aa8f8d2b6488ac691"
+  "port": 4460,
+  "stackArgs": [],
+  "command": "'node' 'shipplay.mjs' 'desktop'",
+  "askedAt": 1798099287580,
+  "scratch": {
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/critic-p2r8/play",
+    "folders": [
+      "/tmp/claude-0/s/855914813762/scratchpad/critic-p2r8/play"
+    ],
+    "links": [
+      [
+        "/home/user/wt-p2-ships",
+        "."
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ]
+    ]
+  },
+  "target": "15dfd8b1e220eb16f5352fddeb3da06986a5e90c"
 }

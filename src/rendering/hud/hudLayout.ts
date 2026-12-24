@@ -123,8 +123,14 @@ const DESKTOP = {
  * lane.
  */
 const PHONE = {
-  /** Half the lane kept open over and under the ship, wide enough for a meteor. */
+  /** Half the lane kept open under the ship, between the pads and the radar: a meteor's width. */
   halfLane: 35,
+  /**
+   * The same over the ship, between the two top columns, with room for a meteor that will strike
+   * off centre. The columns give up width for it, but never below `columnSnug`.
+   */
+  halfTopLane: 47,
+  columnSnug: 132,
   columnMax: 172,
   pilotHeight: 88,
   objectiveHeight: 23,
@@ -294,9 +300,10 @@ export function computeHudLayout(
   const padTop = Math.max(12, safe.top + 8);
   const padBottom = Math.max(12, safe.bottom + 8);
   const compactHeight = viewport.height < 500;
+  const half = Math.round(viewport.width / 2) - Math.max(padLeft, padRight);
   const column = Math.min(
     PHONE.columnMax,
-    Math.round(viewport.width / 2) - PHONE.halfLane - Math.max(padLeft, padRight)
+    Math.max(half - PHONE.halfTopLane, Math.min(PHONE.columnSnug, half - PHONE.halfLane))
   );
   const pilot = { x: padLeft, y: padTop, width: column, height: PHONE.pilotHeight };
   const roster = {

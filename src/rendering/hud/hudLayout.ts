@@ -103,17 +103,17 @@ const DESKTOP_EDGE = VISUAL.HUD_INSET;
 /** Desktop panel sizes. The roster grows a row per pilot up to its cap. */
 const DESKTOP = {
   pilotWidth: 304,
-  pilotHeight: 122,
-  objectiveHeight: 50,
+  pilotHeight: 112,
+  objectiveHeight: 68,
   rosterWidth: 244,
   rosterHeader: 24,
-  rosterRow: 36,
+  rosterRow: 30,
   rosterRows: 6,
   radar: 184,
   gap: 10,
   eventMinWidth: 300,
   /** The bottom action dock (Equipment and Brake), with room for longer tool names. */
-  dockHalfWidth: 310,
+  dockHalfWidth: 246,
   dockHeight: 60,
   promptHalfWidth: 150,
 } as const;
@@ -125,8 +125,8 @@ const DESKTOP = {
  */
 const PHONE = {
   pilotMaxWidth: 204,
-  pilotHeight: 95,
-  objectiveHeight: 33,
+  pilotHeight: 90,
+  objectiveHeight: 28,
   rosterHeader: 0,
   rosterRow: 25,
   rosterRows: 2,
@@ -383,7 +383,7 @@ export function computeHudLayout(
     roster,
     event: { centerX: pilot.x + pilot.width / 2, y: eventY, maxWidth: pilot.width },
     callout,
-    notice: { centerX: callout.centerX, y: callout.y + 72 },
+    notice: { centerX: callout.centerX, y: callout.y + 58 },
     // Upright, the prompt lies between the radar and its tip; on its side it is down in the pads.
     tipY: (compactHeight ? miniMap.y : prompt.y + PROMPT_GAP) - TIP_LIFT,
     notificationY: topClusterBottom + PHONE_NOTICE_GAP,

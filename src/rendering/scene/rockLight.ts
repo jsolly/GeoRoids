@@ -588,7 +588,7 @@ vec4 rockPixel(int form, vec2 p, float sizePx, int m, uint seed, float damage, f
     }
     if (crack.y < ROCK_CRACK_SHARE[m]) {
       // On a face that runs along the fractures they would only draw stripes.
-      float gape = gash * smoothstep(0.3, 0.7, along + 0.3 * wear + 0.4 * heat) * smoothstep(ROCK_DENT[m] > 0.0 ? 0.22 : 0.14, ROCK_DENT[m] > 0.0 ? 0.46 : 0.42, abs(dot(outward, ROCK_THROUGH)));
+      float gape = gash * smoothstep(0.3, 0.7, along + (m == ${ROCK_MINERAL.metal} ? 0.6 : 0.3) * wear + 0.4 * heat) * smoothstep(ROCK_DENT[m] > 0.0 ? 0.22 : 0.14, ROCK_DENT[m] > 0.0 ? 0.46 : 0.42, abs(dot(outward, ROCK_THROUGH)));
       bool rent = m == ${ROCK_MINERAL.metal};
       bool gap = m == ${ROCK_MINERAL.crystal};
       float widthPx = ROCK_CRACK_WIDTH[m] * (0.15 + 0.85 * gape) * sizePx;

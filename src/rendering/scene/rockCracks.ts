@@ -14,7 +14,7 @@ import { ROCK_LIGHT } from './rockMinerals';
 import { glslFloat, glslVec3 } from './shading';
 
 /** Cracks reach `reach × damage` from the fault, over a front this wide (rock-local units). */
-const ROCK_FAULT = { reach: 2.9, front: 0.5, inset: 0.85, haste: 0.72 } as const;
+const ROCK_FAULT = { reach: 3.5, front: 0.5, inset: 0.85, haste: 0.72 } as const;
 const FAULT_SALT = 190;
 const SITE_SALT = 230;
 const PAIR_SALT = 70_000;

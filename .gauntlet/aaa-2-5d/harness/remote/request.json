@@ -2,56 +2,44 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-wide-mine-damage",
-      "case": "wide-mine-damage",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 45
+      "id": "command-rubble-1",
+      "case": "rubble-1",
+      "runner": "ubuntu-24.04",
+      "minutes": 25
     },
     {
-      "id": "command-phone-mine-damage",
-      "case": "phone-mine-damage",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 45
+      "id": "command-rubble-2",
+      "case": "rubble-2",
+      "runner": "ubuntu-24.04",
+      "minutes": 25
     },
     {
-      "id": "command-phone-mine",
-      "case": "phone-mine",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 45
+      "id": "command-metal-3",
+      "case": "metal-3",
+      "runner": "ubuntu-24.04",
+      "minutes": 25
     },
     {
-      "id": "command-wide-mine-damage-crew",
-      "case": "wide-mine-damage-crew",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 45
+      "id": "command-metal-4",
+      "case": "metal-4",
+      "runner": "ubuntu-24.04",
+      "minutes": 25
     },
     {
-      "id": "command-wide-smash-crew",
-      "case": "wide-smash-crew",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 45
+      "id": "command-mix-5",
+      "case": "mix-5",
+      "runner": "ubuntu-24.04",
+      "minutes": 25
     },
     {
-      "id": "command-wide-title-screen",
-      "case": "wide-title-screen",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 45
-    },
-    {
-      "id": "command-phone-title-screen",
-      "case": "phone-title-screen",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 45
-    },
-    {
-      "id": "command-phone-deliver-crew",
-      "case": "phone-deliver-crew",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 45
+      "id": "command-mix-6",
+      "case": "mix-6",
+      "runner": "ubuntu-24.04",
+      "minutes": 25
     }
   ],
-  "collect": "sout",
-  "command": "case \"$REMOTE_CASE\" in *smash*|*deliver*) n=\"--clip-seconds 14.5\";; *mine-damage|*tow*) n=\"--clip-seconds 11\";; *take-damage*) n=\"--clip-seconds 9\";; *title*) n=\"\";; *) n=\"--clip-seconds 9\";; esac; node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 12 $n",
-  "askedAt": 1798086821097,
-  "target": "45dfcc2a8dcd35202f6beb4dfa08f55ac563ffad"
+  "collect": "results",
+  "command": "mkdir -p results; m=${REMOTE_CASE%-*}; b=$((${REMOTE_CASE#*-}*10000)); case $m in rubble) n=16;; mix) n=20;; *) n=18;; esac; for k in 0 1 2 3; do (OUT=$PWD/results/fz$k.txt TEST_SUITE=server MAT=$m N=$n FIRE=$((k%2)) TOW=$((k/2)) LONG=0.001 FRAMES=700 FROM=$((b+k*1000)) TO=$((b+k*1000+120)) npx vitest run --config config/testing/vitest.ts tests/server/f4f-probe.test.ts > results/log$k.txt 2>&1; grep motion_command results/log$k.txt | head -200 > results/rej$k.txt; tail -8 results/log$k.txt > results/tail$k.txt; rm results/log$k.txt) & done; wait; true",
+  "askedAt": 1798086971001,
+  "target": "5cbb1413594912542c47ea130734077104f4ae1c with uncommitted edits"
 }

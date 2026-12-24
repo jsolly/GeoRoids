@@ -111,10 +111,10 @@ function faceOf(cut: Cut, cuts: readonly Cut[]): Corner[] {
 
 /** How each mineral breaks: how many planes, how unevenly deep, and how drawn out the lump is. */
 const BREAK = {
-  [ROCK_MINERAL.plain]: { cuts: 20, rough: 0.24, stretch: [1, 0.86, 0.78] },
-  [ROCK_MINERAL.ice]: { cuts: 15, rough: 0.3, stretch: [1, 0.78, 0.62] },
-  [ROCK_MINERAL.metal]: { cuts: 17, rough: 0.22, stretch: [1, 0.84, 0.72] },
-  [ROCK_MINERAL.rubble]: { cuts: 30, rough: 0.2, stretch: [1, 0.88, 0.8] },
+  [ROCK_MINERAL.plain]: { cuts: 34, rough: 0.34, stretch: [1, 0.86, 0.78] },
+  [ROCK_MINERAL.ice]: { cuts: 24, rough: 0.36, stretch: [1, 0.78, 0.62] },
+  [ROCK_MINERAL.metal]: { cuts: 32, rough: 0.34, stretch: [1, 0.84, 0.72] },
+  [ROCK_MINERAL.rubble]: { cuts: 48, rough: 0.32, stretch: [1, 0.88, 0.8] },
   [ROCK_MINERAL.crystal]: { cuts: 11, rough: 0.16, stretch: [0.72, 0.62, 0.58] },
 } as const satisfies Record<DepositMineralId, unknown>;
 

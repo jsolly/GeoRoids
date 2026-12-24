@@ -546,17 +546,23 @@ play uses it.
   (`stageSky.ts`): nebula in the identity colors with dark dust lanes, thickest
   over the horizon, and one great moon, lit from the upper left, whose night
   side burns with contour lines. It stays darker than the hero's lit planes.
-- **Launch.** One shot: the stage goes nearly black while the engines charge,
-  and stays black through the hit, so the fire is the only light. The ignition
-  burns in layers: a small core past white in each bell, a gold and orange
-  fireball, and teal only once the thrust clears. Its light moves round the
-  ship, raking the hull, belly and legs, and throws the hull's hard shadow
-  across the pad. Exhausts are tapered, flickering plumes with shock diamonds;
-  sparks of several sizes and speeds bounce off the deck and cool from white to
-  red; smoke rolls out along the pad, lit by the fire. No full-screen flash or
-  tint ever stands in for that light, and every gradient is dithered. The ship
-  then passes the camera once, and the camera falls in close behind it, the ship
-  filling the middle of the shot, through rocks, dust and nebula in cool colors
+- **Launch.** One shot, never cut: the ship lifts, folds its legs and swings its
+  engines to the lens, low behind one shoulder, while the stage dims and the
+  bells redden. The dark before the hit is a third of a second, with the hull's
+  edges still readable. The bells are the picture when they light. The ignition
+  burns in layers: a core past white in each bell, a gold and orange fireball,
+  and teal only once the thrust clears. It lights the whole hull, the pad and
+  the partner's ship, and throws the hull's hard shadow across the pad. The hit
+  kicks the lens and drives a ring of light and a ring of dust out over the deck.
+  Exhausts are tapered, flickering plumes with shock diamonds, in true
+  perspective past the lens; sparks of several sizes and speeds bounce off the
+  deck and cool from white to red; smoke rolls out along the pad, lit by the
+  fire, and hot gas stands in front of its own smoke. The hit glows round the
+  bells for a few frames, but no full-screen flash or tint ever stands in for
+  that light, and every gradient is dithered. The ship strains against the pad,
+  then shoots away; the camera turns after it and falls in close behind, the ship
+  in the middle of the shot, through rocks, dust and nebula in cool colors, into
+  a bank of cloud with lit, torn edges whose nearest rags whip over the hull, and
   onto play's own view. The partner's ship flies on the pilot's wing, on phones
   too, and never crosses the hero; it peels away as play's world comes up. Town
   Square's fire rises ahead of the ship as it nears, and the ship stops over its
@@ -574,9 +580,10 @@ play uses it.
   (`heroPass.ts`) in a darker mood: one hard warm key from the foundry's side, behind the tail,
   that rakes the hull and sweeps it slowly at rest (`KEY` in `stageScene.ts`, one bearing
   a ship so its broad flank falls into shade); about
-  a third of the hull in real shadow, where the cockpit, the engine throats and the
+  a third of the hull in real shadow, which a cool skylight keeps off black, where the cockpit, the engine throats and the
   running lights do the glowing; one thin cold edge from the moon down the far
-  side; and the pad ring's teal under the belly. The fire's
+  side; and the pad ring's teal under the belly. The partner's ship stands under a
+  sky-blue lamp with its cockpit lit, and both come up while other pilots fly. The fire's
   light runs level with the floor: it rakes edges and flanks and never bleaches
   the tops, which belong to the key. In greyscale
   the hull reads as clear light, middle and dark masses. That mood fades to

@@ -7,14 +7,19 @@
 
 import type { Rgb } from '../scene/shading';
 import { type Projected, projectPoint, type StageView } from './stageCamera';
-import { plumeAt, puffAt, type StageFire, type StagePlume, smokeShare } from './stageFire';
+import {
+  PLUME_BOX,
+  plumeAt,
+  puffAt,
+  puffCover,
+  type StageFire,
+  type StagePlume,
+} from './stageFire';
 
 const PUFF = { size: 56, reach: 1.55, heats: 14, seeds: 5 } as const;
 const PLUME = {
   width: 128,
   height: 32,
-  across: 2.4,
-  before: 1.2,
   raws: 5,
   moments: 6,
 } as const;
@@ -73,7 +78,7 @@ export class CanvasFire {
     if (a.depth <= 1 || b.depth <= 1) {
       return;
     }
-    const radius = (fire.radius * view.focalPx) / ((a.depth + b.depth) / 2);
+    const radius = (fire.radius * view.focalPx) / a.depth;
     if (radius < 0.4) {
       return;
     }
@@ -85,7 +90,7 @@ export class CanvasFire {
     const half = radius * PUFF.reach;
     const box = [a.x - half, a.y - half, half * 2, half * 2] as const;
     const seed = Math.floor(fire.seed * 7.3) % PUFF.seeds;
-    const cover = fire.cover * smokeShare(fire.heat);
+    const cover = puffCover(fire.cover, fire.heat);
     if (cover > 0.01) {
       ctx.globalAlpha = Math.min(1, cover);
       ctx.drawImage(this.smoke(seed, fire.lit), ...box);
@@ -99,18 +104,20 @@ export class CanvasFire {
     }
   }
 
+  /** In strips, each as wide as the plume stands at its depth: one that blows at the lens widens. */
   private plume(fire: StagePlume, a: Projected, b: Projected, radius: number): void {
     const { ctx } = this;
-    const length = Math.hypot(b.x - a.x, b.y - a.y);
-    const long = Math.max(2, Math.round((length / radius) * 0.5) * 2);
+    const [from, to] = [fire.a, fire.b];
+    const world = Math.hypot(to[0] - from[0], to[1] - from[1], to[2] - from[2]);
+    const long = Math.max(2, Math.round((world / fire.radius) * 0.5) * 2);
     const raw = Math.round(fire.raw * (PLUME.raws - 1));
     const moment = Math.floor(fire.time * 24 + fire.seed * 5) % PLUME.moments;
     const made = this.kept(`plume ${long} ${raw} ${moment}`, () =>
       picture(PLUME.width, PLUME.height, (u, v, out) =>
         glowing(
           plumeAt(
-            u * (long + PLUME.before) - PLUME.before,
-            (v * 2 - 1) * PLUME.across,
+            u * (long + PLUME_BOX.before) - PLUME_BOX.before,
+            (v * 2 - 1) * PLUME_BOX.across,
             long,
             raw / (PLUME.raws - 1),
             0.37,
@@ -125,14 +132,29 @@ export class CanvasFire {
     ctx.rotate(Math.atan2(b.y - a.y, b.x - a.x));
     ctx.globalCompositeOperation = 'lighter';
     ctx.globalAlpha = Math.min(1, fire.heat);
-    const unit = length / long;
-    ctx.drawImage(
-      made,
-      -PLUME.before * unit,
-      -PLUME.across * radius,
-      length + PLUME.before * unit,
-      PLUME.across * radius * 2
-    );
+    const length = Math.hypot(b.x - a.x, b.y - a.y);
+    const before = PLUME_BOX.before / long;
+    // Share of the plume's own length to share of its length on screen.
+    const seen = (t: number) => (t * b.depth) / (a.depth + (b.depth - a.depth) * t);
+    const strips = Math.min(16, 1 + Math.round(Math.abs(Math.log(a.depth / b.depth)) * 14));
+    for (let i = 0; i < strips; i++) {
+      const [u0, u1] = [i / strips, (i + 1) / strips];
+      const [t0, t1] = [u0 * (1 + before) - before, u1 * (1 + before) - before];
+      const [x0, x1] = [seen(t0) * length, seen(t1) * length];
+      const depth = a.depth + (b.depth - a.depth) * ((t0 + t1) / 2);
+      const half = (PLUME_BOX.across * radius * a.depth) / depth;
+      ctx.drawImage(
+        made,
+        u0 * PLUME.width,
+        0,
+        PLUME.width / strips,
+        PLUME.height,
+        x0,
+        -half,
+        x1 - x0,
+        half * 2
+      );
+    }
     ctx.restore();
   }
 

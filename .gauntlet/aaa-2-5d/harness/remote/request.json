@@ -2,56 +2,20 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-wide-mine-damage",
-      "case": "wide-mine-damage",
-      "runner": "ubuntu-24.04-arm",
+      "id": "command-wide-title-screen",
+      "case": "wide-title-screen",
+      "runner": "macos-15",
       "minutes": 40
     },
     {
-      "id": "command-phone-mine-damage",
-      "case": "phone-mine-damage",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
-    },
-    {
-      "id": "command-wide-tow",
-      "case": "wide-tow",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
-    },
-    {
-      "id": "command-phone-tow",
-      "case": "phone-tow",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
-    },
-    {
-      "id": "command-wide-deliver",
-      "case": "wide-deliver",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
-    },
-    {
-      "id": "command-phone-deliver",
-      "case": "phone-deliver",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
-    },
-    {
-      "id": "command-wide-take-damage",
-      "case": "wide-take-damage",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
-    },
-    {
-      "id": "command-phone-take-damage",
-      "case": "phone-take-damage",
-      "runner": "ubuntu-24.04-arm",
+      "id": "command-phone-title-screen",
+      "case": "phone-title-screen",
+      "runner": "macos-15",
       "minutes": 40
     }
   ],
   "collect": "sout",
   "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4",
-  "askedAt": 1798143239020,
+  "askedAt": 1798143244041,
   "target": "ccb8572d8b2056ddf2b9ec387d8ddcce53f122a2"
 }

@@ -31,15 +31,14 @@ import {
   type PriorityMark,
   placePriorityMarks,
 } from './radarPriority';
-import { RadarRocks } from './radarRocks';
 import { asteroidMapInk } from './resourceMapMark';
 
 /**
  * The radar answers three questions in order: where is my crew, where do I go and what will hurt
  * me (first tier, `radarPriority.ts`); which deposits are worth flying to (second tier, a capped
- * few, `radarDeposits.ts`); and where the field is thick (third tier: faint discs the size of
- * the rocks, `radarRocks.ts`, over one soft haze, `radarHaze.ts`). A rock the HUD is calling
- * leaves the third tier for the first: its disc burns red under a danger triangle. Wrecks, landmarks, loot and every other furnace live on the universe map.
+ * few, `radarDeposits.ts`); and where the field is thick (third tier: one soft haze,
+ * `radarHaze.ts`). Every mark means one thing, so an uncalled rock of unknown ore has none; a rock
+ * the HUD is calling wears the danger triangle. Wrecks, landmarks, loot and every other furnace live on the universe map.
  */
 const MARK = {
   desktop: { partner: 6, own: 9, objective: 7.5, threat: 6.5 },
@@ -56,13 +55,11 @@ const FORMATION_RANGE = 280;
 const FORMATION_FADE = 160;
 
 const haze = new RadarHaze();
-const rocks = new RadarRocks();
 const deposits = new RadarDeposits();
 
 /** Forget the field when a session ends. */
 export function resetRadar(): void {
   haze.reset();
-  rocks.reset();
   deposits.reset();
 }
 
@@ -140,7 +137,7 @@ function priorityMarks(
   compact: boolean,
   scale: number
 ): PriorityMark[] {
-  const size = MARK[compact ? 'phone' : 'desktop'];
+  const own = MARK[compact ? 'phone' : 'desktop'];
   const marks: PriorityMark[] = [];
   for (const marker of markers) {
     if (marker.kind !== 'partner' && marker.kind !== 'downed-partner') {
@@ -152,13 +149,15 @@ function priorityMarks(
     const pool = downed
       ? 1
       : Math.max(0, Math.min(1, (marker.distance - FORMATION_RANGE) / FORMATION_FADE));
+    // They stand smaller there too, so a crew flying together never buries your own arrow.
+    const size = own.partner * (0.72 + 0.28 * pool);
     const partner = otherPlayers.find((player) => player.id === marker.id);
     const beyond = marker.distance >= WORLD.minimapRadius;
     marks.push({
       kind: 'partner',
       position: marker.position,
-      size: size.partner,
-      ground: pilotPoolRadius(size.partner, pool),
+      size,
+      ground: pilotPoolRadius(size, pool),
       pool,
       ink: downed ? RESCUE_INK : marker.color,
       // In range the arrow flies the way they fly; on the bezel it points at them.
@@ -179,8 +178,8 @@ function priorityMarks(
     marks.push({
       kind: 'objective',
       position: goal.position,
-      size: size.objective,
-      ground: size.objective + 3.5,
+      size: own.objective,
+      ground: own.objective + 3.5,
       pool: 0,
       ink: HUD_INK.furnace,
       heading: 0,
@@ -198,8 +197,8 @@ function priorityMarks(
     marks.push({
       kind: 'threat',
       position: threat.position,
-      size: size.threat * swell,
-      ground: size.threat * swell + 1,
+      size: own.threat * swell,
+      ground: own.threat * swell + 1,
       pool: 0,
       ink: HUD_INK.danger,
       heading: 0,
@@ -304,7 +303,7 @@ function drawMineralKey(ctx: CanvasRenderingContext2D, { mineralKey, compact }: 
   const { x, y, height } = mineralKey;
   const row = (height - 10) / RESOURCES.length;
   ctx.save();
-  paintPanel(ctx, mineralKey, { rim: HUD_INK.local, cut: 6, opacity: 0.88 });
+  paintPanel(ctx, mineralKey, { rim: HUD_INK.local, cut: 6 });
   for (const [index, material] of RESOURCES.entries()) {
     const cy = y + 5 + row * index + row / 2;
     drawGemMark(ctx, x + 12, cy, 5, material);
@@ -380,7 +379,6 @@ export function drawMiniMap(
   drawConduitThreads(ctx, cx, cy, center, scale, worldRadius);
   drawRadarGrid(ctx, cx, cy, radius);
   drawRadarSweep(ctx, cx, cy, radius, ship.color, now);
-  rocks.draw(ctx, field.roids, { center, worldRadius, scale, cx, cy, explored }, now);
   deposits.draw(
     ctx,
     field.roids,

@@ -2,15 +2,14 @@ import { hexToRgba } from '../../utils/colorUtils';
 import { type HudRect, valueFont } from './hudStyle';
 
 /**
- * Who keeps their place when two labels want the same spot, highest first. The seconds left
- * before a crash lead, then the pilot's own damage and payouts, then crew identity, then work in
- * hand, and the names of places last.
+ * Who keeps their place when two labels want the same spot, highest first. The pilot's own payouts
+ * and damage lead, then crew identity, then work in hand, and the names of places last. The mark of
+ * a blow that is coming (`ThreatMarks`) is no label: its ground, and its whole track, are reserved
+ * before any of these is placed.
  */
 export const LABEL_RANK = {
-  threat: 110,
   payout: 100,
   ownDamage: 95,
-  beacon: 90,
   crewName: 80,
   oreGain: 70,
   rockReadout: 60,
@@ -29,7 +28,10 @@ interface LabelRequest {
   height: number;
   /** Candidate centers in HUD units, best first. */
   spots: ReadonlyArray<{ x: number; y: number }>;
-  /** Always drawn, for its whole life at the first spot free when it came; those below make way. */
+  /**
+   * Always drawn whole, for its whole life at the first spot free when it came; those below make
+   * way, and a spot it has outgrown moves in from the screen's edge.
+   */
   fixed?: boolean;
   /**
    * The name of a place that never moves: it keeps its side while that is blocked, unseen, and
@@ -134,7 +136,9 @@ export class HudLabels {
         }
         continue;
       }
-      this.reserve(at.x, at.y, label.width, label.height);
+      const x = label.fixed === true ? within(at.x, label.width, viewport.width) : at.x;
+      const y = label.fixed === true ? within(at.y, label.height, viewport.height) : at.y;
+      this.reserve(x, y, label.width, label.height);
       const entry = known ?? {
         spot,
         movedAt: now,
@@ -154,7 +158,7 @@ export class HudLabels {
       const named = label.rank === LABEL_RANK.crewName || label.rank <= LABEL_RANK.furnace;
       const hushed = named && label.urgent !== true ? 1 - (1 - HUSHED) * this.hush : 1;
       ctx.globalAlpha *= Math.max(0, fade) * hushed;
-      label.paint(ctx, at.x, at.y);
+      label.paint(ctx, x, y);
       ctx.restore();
     }
     for (const [id, entry] of this.memory) {
@@ -224,6 +228,12 @@ export class HudLabels {
   reset(): void {
     this.memory.clear();
   }
+}
+
+/** The nearest center to `at` that keeps something `size` across inside a screen `room` across. */
+function within(at: number, size: number, room: number): number {
+  const half = size / 2 + GAP;
+  return Math.max(half, Math.min(room - half, at));
 }
 
 interface PlateText {

@@ -113,6 +113,23 @@ const HULL_HIT = {
   arcBelow: 0.5,
   arcsPerSecond: 7,
 } as const;
+/**
+ * A blow jolts the drawn hull: it rolls away from the struck side and rings back level, and the
+ * engines cough. The ship itself never moves for it.
+ */
+const JOLT = {
+  /** Deepest roll it throws, radians, how fast that rings, radians per second, and dies. */
+  roll: 0.4,
+  rate: 24,
+  decayMs: 130,
+  /** Shove away from the blow, per hull radius. */
+  shove: 0.16,
+  /** Time constant of the cough, and how often the fire catches and drops while it lasts, per second. */
+  coughMs: 240,
+  coughRate: 15,
+} as const;
+/** A hull under spawn protection breathes between full and this share of its opacity, this often a second. */
+const PROTECTED = { least: 0.68, rate: 1.8 } as const;
 const HIT_SPARK: Readonly<Rgb> = [1, 0.66, 0.3];
 /** Pale enough to show over the near-black floor. */
 const HULL_SMOKE: Readonly<Rgb> = [0.3, 0.3, 0.33];
@@ -120,6 +137,13 @@ const ARC_SPARK: Readonly<Rgb> = [1, 0.8, 0.45];
 
 /** Exhaust ribbons. */
 const ENGINE_TRAIL = {
+  /** How much harder an outboard engine burns on the outside of a hard turn, and how far the inside one eases. */
+  outsideFlare: 0.75,
+  insideEase: 0.45,
+  /** What a burning tail throws on the rocks and hulls it passes: how far behind, reach per hull radius, strength. */
+  wakeBehind: 2.6,
+  wakeReach: 3,
+  wakeLight: 0.3,
   /** Sample life at idle and at full thrust, seconds. */
   minLife: 0.2,
   maxLife: 0.5,
@@ -251,6 +275,8 @@ const ENGINE_TRAIL = {
 interface KitWeight {
   /** Plume half width at each bell, per hull radius, in the order of `shipBells`. */
   bore: readonly number[];
+  /** How long each bell's fire hangs, against the rest. */
+  reach: readonly number[];
   /** Exhaust speed off the bell at full thrust, world units per second per hull radius. */
   exhaust: number;
   /** Puffs of heavy smoke each bell leaves per second at full thrust. */
@@ -269,7 +295,8 @@ interface KitWeight {
 }
 const KIT_WEIGHT: Readonly<Record<ShipKitId, KitWeight>> = {
   scout: {
-    bore: [0.165, 0.12, 0.12],
+    bore: [0.21, 0.095, 0.095],
+    reach: [1.12, 0.62, 0.62],
     exhaust: 6.4,
     smoke: 0,
     shocks: 4,
@@ -282,6 +309,7 @@ const KIT_WEIGHT: Readonly<Record<ShipKitId, KitWeight>> = {
   },
   hauler: {
     bore: [0.215, 0.215],
+    reach: [1, 1],
     exhaust: 5.4,
     smoke: 13,
     shocks: 4,
@@ -402,6 +430,11 @@ interface ShipPose {
   /** Health last frame, to catch a blow; how hard the last one was, burning off. */
   health: number;
   hurt: number;
+  /** 0..1: how hard the hull still rings from the last blow, and seconds since it landed. */
+  jolt: number;
+  joltAge: number;
+  /** 0..1: how badly the engines still cough from it. */
+  cough: number;
   /** World angle from the hull's centre toward that blow. */
   struck: number;
   /** The same blow in the hull's own axes, where its scar stays. */
@@ -457,6 +490,11 @@ function cargoLamp(fill: number, nowMs: number): number {
 
 function easeToward(current: number, target: number, dtMs: number, tauMs: number): number {
   return current + (target - current) * (1 - Math.exp(-dtMs / tauMs));
+}
+
+/** Share of its fire an engine still coughing from a blow burns this instant. */
+function catching(pose: ShipPose): number {
+  return Math.sin(pose.joltAge * JOLT.coughRate * 2 * Math.PI) < 0.3 ? 1 - 0.85 * pose.cough : 1;
 }
 
 function wrapAngle(angle: number): number {
@@ -588,7 +626,7 @@ export class ShipScene {
     // Engines: the local pilot's thrust intent, a teammate's cruise speed.
     const speed = Math.hypot(ship.velocity.x, ship.velocity.y);
     const hover = (1 - pose.engine) * Math.max(0, 1 - speed / HOVER.stillBelow);
-    const roll = pose.bank + hover * HOVER.rock * Math.sin(frame.time * HOVER.rate + pose.phase);
+    const level = pose.bank + hover * HOVER.rock * Math.sin(frame.time * HOVER.rate + pose.phase);
     const engineGoal = isLocal
       ? ship.thrusting
         ? 1
@@ -614,6 +652,16 @@ export class ShipScene {
     const mesh = shipMesh(ship.kitId, utility, ship.loadout);
     const lost = ship.maxHealth > 0 ? 1 - Math.max(0, ship.health) / ship.maxHealth : 0;
     this.takeHit(frame, pose, ship, dt, blowFrom);
+    // Rolls away from the struck side; a blow square on the nose or tail still tips it.
+    const beam = Math.sin(pose.struck + ship.angle);
+    const ring = pose.jolt * Math.cos(pose.joltAge * JOLT.rate);
+    const roll = Math.max(
+      -SHIP_BANK.maxRadians,
+      Math.min(
+        SHIP_BANK.maxRadians,
+        level - JOLT.roll * ring * (beam < 0 ? Math.min(beam, -0.45) : Math.max(beam, 0.45))
+      )
+    );
     const flash = Math.max(
       ship.impactFlashFrames > 0 ? ship.impactFlashFrames / SHIP.IMPACT_FLASH_FRAMES : 0,
       pose.hurt
@@ -646,8 +694,9 @@ export class ShipScene {
     pose.muzzle = fired ? 1 : pose.muzzle * Math.exp(-dt / MUZZLE.lightMs);
     // Recoil nudges the drawn hull back along its heading; the ship itself never moves for it.
     const nudge = pose.recoil * weight.recoil * ship.r;
-    const drawX = ship.position.x - forwardX * nudge;
-    const drawY = ship.position.y - forwardY * nudge;
+    const shove = JOLT.shove * pose.jolt * ship.r;
+    const drawX = ship.position.x - forwardX * nudge - Math.cos(pose.struck) * shove;
+    const drawY = ship.position.y - forwardY * nudge - Math.sin(pose.struck) * shove;
 
     // The pilot's pool of light on the floor under the hull.
     const pool = this.pool;
@@ -663,7 +712,7 @@ export class ShipScene {
     // The fire on the floor behind the bells, never steady.
     pose.blaze += (this.random() - pose.blaze) * (1 - Math.exp(-dt / 28));
     const blaze = 1 + ENGINE_TRAIL.lightFlicker * (pose.blaze - 0.5);
-    const fire = Math.max(ENGINE_TRAIL.idle, pose.engine) * ignition;
+    const fire = Math.max(ENGINE_TRAIL.idle, pose.engine * catching(pose)) * ignition;
     if (fire > 0) {
       const behind = ENGINE_TRAIL.floorBehind * ship.r;
       const glow = this.glow;
@@ -676,6 +725,15 @@ export class ShipScene {
         reach: ENGINE_TRAIL.floorReach * ship.r,
         intensity: ENGINE_TRAIL.floorLight * fire * blaze * (1 + pose.kick),
       });
+      const wake = ENGINE_TRAIL.wakeBehind * ship.r;
+      pushBurstLight(
+        frame,
+        drawX - forwardX * wake,
+        drawY - forwardY * wake,
+        ENGINE_TRAIL.wakeReach * ship.r,
+        ENGINE_TRAIL.wakeLight * fire * blaze,
+        color
+      );
     }
 
     if (pose.muzzle > 0.05 && ignition > 0) {
@@ -698,6 +756,12 @@ export class ShipScene {
       lift: 0.5,
       depthBias: isLocal ? 30 : 0,
       spread,
+      alpha:
+        ship.blinkCount > 0
+          ? 1 -
+            (1 - PROTECTED.least) *
+              (0.5 + 0.5 * Math.sin(frame.time * PROTECTED.rate * 2 * Math.PI))
+          : 1,
       rim: light.rim * Math.max(0.25, ignition),
       hero: true,
       mark: input.mark,
@@ -765,6 +829,9 @@ export class ShipScene {
         heat: 0,
         health: ship.health,
         hurt: 0,
+        jolt: 0,
+        joltAge: 0,
+        cough: 0,
         struck: 0,
         // Aft and to port: where a hull first seen already hurt wears its scar.
         wound: 2.5,
@@ -793,12 +860,18 @@ export class ShipScene {
     const blow = ship.maxHealth > 0 ? (pose.health - ship.health) / ship.maxHealth : 0;
     pose.health = ship.health;
     pose.hurt *= Math.exp(-dtMs / HULL_HIT.flashMs);
+    pose.jolt *= Math.exp(-dtMs / JOLT.decayMs);
+    pose.joltAge += dtMs / 1000;
+    pose.cough *= Math.exp(-dtMs / JOLT.coughMs);
     const { x, y } = ship.position;
     const carryX = ship.velocity.x * GAME.FPS;
     const carryY = ship.velocity.y * GAME.FPS;
     if (blow > 0) {
       const force = Math.min(1, blow / HULL_HIT.heavy);
       pose.hurt = Math.max(pose.hurt, 0.55 + 0.45 * force);
+      pose.jolt = Math.max(pose.jolt, 0.4 + 0.6 * force);
+      pose.joltAge = 0;
+      pose.cough = Math.max(pose.cough, 0.5 + 0.5 * force);
       const bearing = blowFrom(ship);
       // With nothing left to point at, the blow landed on the nose: a ship rams what it flies into.
       pose.struck = Number.isNaN(bearing) ? -ship.angle : bearing;
@@ -1089,7 +1162,7 @@ export class ShipScene {
   ): void {
     const bells = shipBells(ship.kitId, ship.loadout);
     const weight = KIT_WEIGHT[ship.kitId];
-    const level = Math.max(ENGINE_TRAIL.idle, pose.engine) * ignition;
+    const level = Math.max(ENGINE_TRAIL.idle, pose.engine * catching(pose)) * ignition;
     const dt = dtMs / 1000;
     const dim = 1 - YIELD_DEPTH * yields;
     // Riding a contour faster than cruise stretches the plume and heats the engine toward violet.
@@ -1225,7 +1298,11 @@ export class ShipScene {
         this.ignitionPuff(frame, ship, bellX, bellY, flame);
       }
       const bore = (weight.bore[n] as number) * ship.r * plume.width;
-      const halfWidth = bore * (0.4 + 0.75 * level) * (1 + 0.25 * boost) * kick;
+      // Round a turn the engine on the outside works harder than the one it pivots about.
+      const outside = Math.sign(nozzle.p) * Math.sign(pose.bank) * turning;
+      const work =
+        1 + (outside > 0 ? ENGINE_TRAIL.outsideFlare : ENGINE_TRAIL.insideEase) * outside;
+      const halfWidth = bore * (0.4 + 0.75 * level) * (1 + 0.25 * boost) * kick * work;
       const alpha =
         ENGINE_TRAIL.alpha *
         dim *
@@ -1266,7 +1343,7 @@ export class ShipScene {
           fromCarryX + (velocityX * carry - fromCarryX) * u - Math.cos(jet) * exhaust,
           fromCarryY + (velocityY * carry - fromCarryY) * u + Math.sin(jet) * exhaust,
           frame.time - (1 - u) * span,
-          life,
+          life * (weight.reach[n] as number) * work,
           halfWidth * trail.flicker,
           alpha * (0.85 + 0.15 * trail.flicker),
           fresh && i === steps,

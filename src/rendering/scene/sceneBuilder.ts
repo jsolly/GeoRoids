@@ -1024,7 +1024,7 @@ export class SceneBuilder {
         }
         continue;
       }
-      if (!shouldDrawShipHull(ship) || (ship.blinkCount > 0 && !ship.blinkOn)) {
+      if (!shouldDrawShipHull(ship)) {
         continue;
       }
       if (!frame.isVisible(ship.position.x, ship.position.y, ship.r * 3)) {

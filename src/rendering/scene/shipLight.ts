@@ -25,24 +25,27 @@ import {
 
 export const SHIP_LIGHT = {
   key: [1, 0.965, 0.95] as Rgb,
-  keyGain: 5.4,
+  keyGain: 3.8,
   /** The key falls away faster than a matte face's would: lit flanks blaze, decks sit in mid-tone. */
-  keyPower: 1.7,
+  keyPower: 2.3,
   /** The twin's share of the key: its flat facets carry none of the baked shade that holds the plating down. */
   facetKeyShare: 0.62,
   /**
-   * The hull is lit as one swelling body: each face leans outward by this much per unit of its
-   * distance from the centre, along the hull and across it. That is what gives a ship a light side,
-   * a middle and a near-black side that survive at any size, whatever its plating is doing.
+   * The hull is lit as one body with a ridge down its spine: each face leans outward, along the
+   * hull by this much per unit of its distance from the centre, and across it by up to `ridge`,
+   * most of which it has reached a `ridgeWidth` off the spine. That is what gives every ship one
+   * plainly lit side and one plainly dark one at any size, whatever its plating is doing.
    */
-  dome: [0.38, 1] as const,
+  dome: 0.4,
+  ridge: 1.5,
+  ridgeWidth: 0.2,
   /** How hard the painted plates, cuts and vents stand in relief under the lights. */
-  relief: 2.6,
+  relief: 0.9,
   /** The value of the pilot's paint: a deep enamel, so lit edges and glints have somewhere to go. */
-  enamelDepth: 0.62,
+  enamelDepth: 0.95,
   /** Light rubbed into the proud edges of every plate, and grime left in the cuts between them. */
-  edgeLight: 0.75,
-  grime: 0.55,
+  edgeLight: 0.22,
+  grime: 0.3,
   /** The coats of `shipLivery.ts` besides the pilot's own; cream carries a little of the pilot's colour. */
   cream: [0.8, 0.77, 0.68] as Rgb,
   creamCrew: 0.12,
@@ -52,17 +55,17 @@ export const SHIP_LIGHT = {
   /** How strongly the pilot's own marking is painted, in the same cream. */
   livery: 0.85,
   /** How far worn edges chip through to bare steel. */
-  wear: 0.62,
+  wear: 0.3,
   /** Canopy glass, near black, and the sky it mirrors. */
   glass: [0.035, 0.08, 0.16] as Rgb,
-  sky: [0.82, 0.96, 1.1] as Rgb,
+  sky: [1.15, 1.42, 1.7] as Rgb,
   /** How far a hull's paint is pushed from grey: enamel, not pastel. */
   vivid: 1.42,
   /** How far the hull's broad form (its blurred height) turns each face, so pods read as volumes. */
-  form: 1,
+  form: 1.5,
   /** Sky light on a face turned down and on one turned up. */
   ambientLow: [0.03, 0.044, 0.08] as Rgb,
-  ambientHigh: [0.21, 0.26, 0.37] as Rgb,
+  ambientHigh: [0.07, 0.095, 0.15] as Rgb,
   /**
    * The fill: cool light from the side away from the key, part of it the pilot's own color, that
    * no roll takes away. The shaded half of a hull goes deep and cool, never black. `fillBase` is
@@ -71,23 +74,16 @@ export const SHIP_LIGHT = {
    */
   fill: [0.3, 0.5, 1] as Rgb,
   fillCrew: 0.55,
-  fillGain: 0.68,
+  fillGain: 0.24,
   fillWrap: 0.26,
-  fillBase: 0.055,
-  /**
-   * Lit paint brightens freely up to the knee, then levels off at the ceiling: a level ship's
-   * enamel stays its pilot's colour in mid-tone, and only worn edges, glints and pale parts come near white.
-   */
-  paintKnee: 0.4,
-  paintCeiling: 0.66,
-  /** The same ceiling for everything that is not crew paint: steel, ceramic, stripes. */
-  bareCeiling: 0.98,
+  fillBase: 0.09,
   /** The kicker: cold sky light from low on the side away from the key, which cuts the hull off the floor. */
   kicker: [0.56, 0.82, 1] as Rgb,
   kickerHeight: 0.3,
   kickerGain: 0.35,
-  /** The thin bright line of it just inside the outline where the hull turns away from the key. */
-  kickerRim: 1.5,
+  /** The soft band of it just inside the outline where the hull turns away from the key, and the share of the pilot's colour in it. */
+  kickerRim: 0.85,
+  kickerCrew: 0.35,
   /** How much further than the hull the lights turn as it rolls. */
   rollTurn: 1.7,
   /** Light the raised side gains and the dropped side loses, per unit of height the roll gives it. */
@@ -101,8 +97,8 @@ export const SHIP_LIGHT = {
   rollSheen: 0.75,
   /** The hull's own fire on its plating: hot at the bell, the pilot's colour further out. */
   bellHot: [1, 0.6, 0.26] as Rgb,
-  bellGain: 1.7,
-  bellWash: 0.24,
+  bellGain: 0.95,
+  bellWash: 0.16,
   muzzle: [1, 0.86, 0.6] as Rgb,
   muzzleGain: 4.2,
   muzzleWash: 0.3,
@@ -111,12 +107,12 @@ export const SHIP_LIGHT = {
   /** How far each face leans out from the hull's middle for that light, so only the near side takes it. */
   burstLean: 1.2,
   burstWash: 0.24,
-  /** A blow flares the struck side in the paint's own color, with a hot spot where it landed. */
-  blow: [1, 0.78, 0.5] as Rgb,
-  blowGain: 1.9,
-  blowWash: 0.06,
-  blowSpot: [1, 0.5, 0.16] as Rgb,
-  blowSpotGain: 0.7,
+  /** A blow turns the struck side white-hot, hottest where it landed; the far side keeps its colour. */
+  blow: [1, 0.93, 0.82] as Rgb,
+  blowGain: 2.6,
+  blowWash: 0.42,
+  blowSpot: [1, 0.86, 0.62] as Rgb,
+  blowSpotGain: 1.9,
 } as const;
 
 /**
@@ -130,9 +126,13 @@ const GLEAM = {
   /** Share of its diffuse light polished steel gives up to those streaks. */
   steelDark: 0.62,
   coatSheen: [22, 0.17],
-  coatGlint: [260, 1.1],
-  /** The clear coat mirrors the key's own panel: a patch with a crisp edge, this far round its middle. */
-  coatPanel: [0.86, 0.91, 0.24],
+  coatGlint: [260, 0.8],
+  /**
+   * The key's reflection drawn out along the hull: the hot line down the lit shoulder of every pod
+   * and barrel, which slides across them as the ship turns and rolls. How far it spreads along and
+   * across the hull, and its strength.
+   */
+  coatStreak: [0.5, 0.1, 2.6],
   steelAlong: 0.62,
   steelAcross: 0.16,
   steelGain: 1.35,
@@ -293,26 +293,27 @@ function brushed(
 /** The shader's half of `GLEAM`: `streak` 0..1 is the grain of the brush at this pixel. */
 export const GLEAM_GLSL = `
 const float STEEL_DARK = ${glslFloat(GLEAM.steelDark)};
-float brushed(vec3 n, vec3 h) {
+float brushed(vec3 n, vec3 h, vec2 spread) {
   float up = dot(n, h);
   if (up <= 0.0) { return 0.0; }
   float along = h.x - up * n.x;
   float across2 = max(0.0, 1.0 - up * up - along * along);
-  return exp(-(along * along / ${glslFloat(GLEAM.steelAlong ** 2)} + across2 / ${glslFloat(GLEAM.steelAcross ** 2)}) / (up * up));
+  return exp(-(along * along / (spread.x * spread.x) + across2 / (spread.y * spread.y)) / (up * up));
 }
 // enamel, steel, matte: how much of this place is each; the rest is satin machinery.
-vec3 hullGleam(vec3 n, vec3 key, vec3 keyHalf, vec3 fillHalf, vec3 eye, float enamel, float steel, float matte, vec3 base, float streak, float shadow) {
+vec3 hullGleam(vec3 n, vec3 keyHalf, vec3 fillHalf, float enamel, float steel, float matte, vec3 base, float streak, float shadow) {
   vec3 white = vec3(1.0, 0.95, 0.87);
   float shine = max(dot(n, keyHalf), 0.0);
   vec3 brush = vec3(0.0);
   if (steel > 0.0) {
     float grain = 0.45 + 1.1 * streak;
     vec3 tint = 0.35 + base * 1.3;
-    brush = (white * brushed(n, keyHalf) * shadow + ${glslVec3(GLEAM.steelCool)} * brushed(n, fillHalf))
+    const vec2 spread = vec2(${glslFloat(GLEAM.steelAlong)}, ${glslFloat(GLEAM.steelAcross)});
+    brush = (white * brushed(n, keyHalf, spread) * shadow + ${glslVec3(GLEAM.steelCool)} * brushed(n, fillHalf, spread))
       * tint * grain * ${glslFloat(GLEAM.steelGain)};
   }
   float coat = pow(shine, ${glslFloat(GLEAM.coatSheen[0])}) * ${glslFloat(GLEAM.coatSheen[1])} + pow(shine, ${glslFloat(GLEAM.coatGlint[0])}) * ${glslFloat(GLEAM.coatGlint[1])}
-    + smoothstep(${glslFloat(GLEAM.coatPanel[0])}, ${glslFloat(GLEAM.coatPanel[1])}, dot(reflect(-eye, n), key)) * ${glslFloat(GLEAM.coatPanel[2])};
+    + brushed(n, keyHalf, vec2(${glslFloat(GLEAM.coatStreak[0])}, ${glslFloat(GLEAM.coatStreak[1])})) * ${glslFloat(GLEAM.coatStreak[2])};
   float satin = pow(shine, ${glslFloat(GLEAM.satin[0])}) * ${glslFloat(GLEAM.satin[1])};
   float chalk = pow(shine, ${glslFloat(GLEAM.matte[0])}) * ${glslFloat(GLEAM.matte[1])};
   return mix(white * shadow * mix(mix(satin, coat, enamel), chalk, matte), brush, steel);
@@ -324,9 +325,9 @@ vec3 hullGleam(vec3 n, vec3 key, vec3 keyHalf, vec3 fillHalf, vec3 eye, float en
  * same ramp.
  */
 const HEAT_STAIN = {
-  from: 0.34,
-  full: 0.6,
-  depth: 0.66,
+  from: 0.5,
+  full: 0.72,
+  depth: 0.6,
   /** Bell light over which the stain turns from straw to violet, blue and last soot. */
   toViolet: [0.52, 0.68],
   toBlue: [0.68, 0.82],
@@ -417,49 +418,93 @@ vec3 vividPaint(vec3 paint) {
 }`;
 
 /**
- * Blotches that spread as the hull fails, and the scar of the last blow: how far out from the
- * hull's middle it sits, its radius at the first scratch and how that grows with lost health.
+ * Battle damage is local, so a ship on its last legs still wears its pilot's colour. The last blow
+ * leaves one wound on the side it came from, `along` and `across` the hull from its middle; as the
+ * hull fails, old wounds open at fixed `seats`, each from its own share of lost health. A wound is a
+ * plate torn out, square-edged and `plate` of the wound's radius across, in a halo of char.
  */
-const SCORCH = { spread: 0.55, soft: 0.2, out: 0.58, scar: 0.3, scarGrowth: 0.5 } as const;
+const WOUND = {
+  along: 0.46,
+  across: 0.44,
+  radius: 0.17,
+  growth: 0.17,
+  plate: 0.46,
+  seats: [
+    [-0.36, 0.14, 0.35],
+    [-0.44, -0.6, 0.55],
+    [0.22, 0.62, 0.7],
+  ],
+  seatRadius: 0.2,
+  /** How far each torn plate is turned from the hull's axis. */
+  turn: 0.5,
+} as const;
+
+/** 0..1 char of one wound of `radius` at offset (x, y) from its middle; `woundAt` in GLSL is the same rule. */
+function charAt(x: number, y: number, radius: number): number {
+  const rag = 0.16 * Math.sin(x * 31 + y * 17) + 0.12 * Math.sin(y * 43 - x * 23);
+  return radius > 0 ? 1 - ramp(0.4, 1, Math.hypot(x, y) / radius + rag) : 0;
+}
 
 /**
  * How burnt a hull that has lost `damage` (0..1) of its health is at model point (x, y): 0 clean,
- * 1 charred. A ragged scar on the side the last blow came from (`wound`, its bearing in the hull's
- * own axes) and fixed blotches that spread as the hull fails, on the same places on every ship.
- * `SCORCH_GLSL` is the same rule.
+ * 1 charred. `wound` is the bearing of the last blow in the hull's own axes.
  */
 export function hullScorch(x: number, y: number, damage: number, wound: number): number {
   if (damage <= 0) {
     return 0;
   }
-  const blotch =
-    0.5 + 0.3 * Math.sin(x * 8 + 1.3) * Math.sin(y * 9 + 0.7) + 0.2 * Math.sin(x * 19 - y * 15 + 2);
-  const from = 1 - SCORCH.spread * damage;
-  const t = Math.max(0, Math.min(1, (blotch - from) / SCORCH.soft));
-  const reach = SCORCH.scar + SCORCH.scarGrowth * damage;
-  const away = Math.hypot(x - Math.cos(wound) * SCORCH.out, y - Math.sin(wound) * SCORCH.out);
-  const scar = 1 - ramp(0.45, 1, away / reach + (0.5 - blotch) * 0.9);
-  return Math.max(t * t * (3 - 2 * t), scar);
+  let char = charAt(
+    x - Math.cos(wound) * WOUND.along,
+    y - Math.sin(wound) * WOUND.across,
+    WOUND.radius + WOUND.growth * damage
+  );
+  for (const [sx, sy, from] of WOUND.seats) {
+    char = Math.max(
+      char,
+      charAt(x - sx, y - sy, WOUND.seatRadius * ramp(from, from + 0.2, damage))
+    );
+  }
+  return char;
 }
 
 /** Share of a charred face's light that is lost. */
-export const SCORCH_DEPTH = 0.78;
+export const SCORCH_DEPTH = 0.82;
 
+/** `hullWounds` gives the char in x, and in y the glow along the edges of each torn plate. */
 export const SCORCH_GLSL = `
-float hullScorch(vec2 p, float damage, float wound) {
-  if (damage <= 0.0) { return 0.0; }
-  float blotch = 0.5 + 0.3 * sin(p.x * 8.0 + 1.3) * sin(p.y * 9.0 + 0.7) + 0.2 * sin(p.x * 19.0 - p.y * 15.0 + 2.0);
-  float from = 1.0 - ${glslFloat(SCORCH.spread)} * damage;
-  float reach = ${glslFloat(SCORCH.scar)} + ${glslFloat(SCORCH.scarGrowth)} * damage;
-  float away = length(p - vec2(cos(wound), sin(wound)) * ${glslFloat(SCORCH.out)});
-  float scar = 1.0 - smoothstep(0.45, 1.0, away / reach + (0.5 - blotch) * 0.9);
-  return max(smoothstep(from, from + ${glslFloat(SCORCH.soft)}, blotch), scar);
+void woundAt(vec2 p, float radius, float turn, inout vec2 found) {
+  if (radius <= 0.0) { return; }
+  float rag = 0.16 * sin(p.x * 31.0 + p.y * 17.0) + 0.12 * sin(p.y * 43.0 - p.x * 23.0);
+  float far = length(p) / radius;
+  found.x = max(found.x, 1.0 - smoothstep(0.4, 1.0, far + rag));
+  float c = cos(turn), s = sin(turn);
+  vec2 q = abs(vec2(c * p.x + s * p.y, c * p.y - s * p.x)) / radius;
+  float torn = max(q.x * 0.72, q.y) - ${glslFloat(WOUND.plate)} - rag * 0.3;
+  float line = max(fwidth(torn), 0.05);
+  float inside = 1.0 - smoothstep(-line, line, torn);
+  found.x = max(found.x, inside * 1.1);
+  // Fire shows along the torn edge and in the cracks of the frame beneath.
+  float crack = 1.0 - smoothstep(0.0, 0.16, abs(sin((p.x * 1.3 + p.y) * 26.0 + rag * 9.0)));
+  found.y = max(found.y, exp(-torn * torn * 130.0) * (0.55 + rag * 2.0) + inside * crack * 0.8);
+}
+vec2 hullWounds(vec2 p, float damage, float wound) {
+  vec2 found = vec2(0.0);
+  if (damage <= 0.0) { return found; }
+  woundAt(p - vec2(cos(wound) * ${glslFloat(WOUND.along)}, sin(wound) * ${glslFloat(WOUND.across)}),
+    ${glslFloat(WOUND.radius)} + ${glslFloat(WOUND.growth)} * damage, wound + ${glslFloat(WOUND.turn)}, found);
+${WOUND.seats
+  .map(
+    ([x, y, from], i) =>
+      `  woundAt(p - vec2(${glslFloat(x)}, ${glslFloat(y)}), ${glslFloat(WOUND.seatRadius)} * smoothstep(${glslFloat(from)}, ${glslFloat(from + 0.2)}, damage), ${glslFloat(WOUND.turn * (i - 1.4))}, found);`
+  )
+  .join('\n')}
+  return found;
 }`;
 
-/** Lean a face's normal outward with its place on the hull (`SHIP_LIGHT.dome`), in model axes. */
+/** Lean a face's normal outward with its place on the hull (`SHIP_LIGHT.dome`, `ridge`), in model axes. */
 export function swellNormal(normal: [number, number, number, number], x: number, y: number): void {
-  const nx = normal[0] + SHIP_LIGHT.dome[0] * x;
-  const ny = normal[1] + SHIP_LIGHT.dome[1] * y;
+  const nx = normal[0] + SHIP_LIGHT.dome * x;
+  const ny = normal[1] + (SHIP_LIGHT.ridge * y) / (SHIP_LIGHT.ridgeWidth + Math.abs(y));
   const length = Math.hypot(nx, ny, normal[2]) || 1;
   normal[0] = nx / length;
   normal[1] = ny / length;
@@ -471,26 +516,6 @@ export function rollExposure(y: number, sinBank: number): number {
   const lit = 1 + SHIP_LIGHT.rollLift * sinBank * y;
   return Math.max(SHIP_LIGHT.rollFloor, Math.min(SHIP_LIGHT.rollCeiling, lit));
 }
-
-/**
- * How far to scale paint whose strongest channel is lit to `peak`. All three channels scale
- * together, so enamel under the hard key stays the pilot's color instead of clipping to white;
- * only highlights go white. `PAINT_GLSL` is the same rule.
- */
-function paintShoulder(peak: number, ceiling: number): number {
-  const knee = SHIP_LIGHT.paintKnee;
-  const room = ceiling - knee;
-  return peak <= knee ? 1 : (knee + room * (1 - Math.exp(-(peak - knee) / room))) / peak;
-}
-
-const PAINT_KNEE = glslFloat(SHIP_LIGHT.paintKnee);
-export const PAINT_GLSL = `
-vec3 paintShoulder(vec3 paint, float ceiling) {
-  float peak = max(paint.r, max(paint.g, paint.b));
-  if (peak <= ${PAINT_KNEE}) { return paint; }
-  float room = ceiling - ${PAINT_KNEE};
-  return paint * (${PAINT_KNEE} + room * (1.0 - exp(-(peak - ${PAINT_KNEE}) / room))) / peak;
-}`;
 
 /** One of the hull's own lights: model x, y and reach. */
 type HullLamp = readonly [x: number, y: number, reach: number];
@@ -568,16 +593,12 @@ export function shadeHullFacet(
         SHIP_LIGHT.key[c] * sheen +
         SHIP_LIGHT.kicker[c] * kick);
   }
-  const shoulder = paintShoulder(
-    Math.max(...out),
-    kind === 1 ? SHIP_LIGHT.paintCeiling : SHIP_LIGHT.bareCeiling
-  );
   for (const c of CHANNELS) {
     const base = hull.base[c];
     const flame = hull.flame[c] + (SHIP_LIGHT.bellHot[c] - hull.flame[c]) * heat;
     const cast = SHIP_LIGHT.fill[c] + (hull.flame[c] - SHIP_LIGHT.fill[c]) * SHIP_LIGHT.fillCrew;
     out[c] =
-      out[c] * shoulder +
+      out[c] +
       (base + SHIP_LIGHT.fillBase) * cast * fill +
       spot * hull.exposure +
       (warm * hull.exposure + GLEAM.steelCool[c] * cool) * (0.35 + 1.3 * base) +

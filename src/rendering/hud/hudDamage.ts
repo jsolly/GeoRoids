@@ -6,7 +6,7 @@ import type { HudThreatSet } from './hudClearance';
 import { HUD_INK } from './hudStyle';
 import { spillForce } from './lossFigure';
 
-const HIT_ARROW_MS = 1200;
+const HIT_ARROW_MS = 850;
 /** A blow taking this share of the hull draws at full strength. */
 const FULL_FORCE = 0.25;
 
@@ -69,10 +69,10 @@ export class HudDamage {
     ctx.beginPath();
     ctx.arc(center.x, center.y, r, this.bearing - half, this.bearing + half);
     ctx.strokeStyle = `rgba(20, 0, 6, ${(0.7 * fade).toFixed(3)})`;
-    ctx.lineWidth = 6 + 4 * this.force;
+    ctx.lineWidth = 4 + 3 * this.force;
     ctx.stroke();
     ctx.strokeStyle = hexToRgba(HUD_INK.danger, fade);
-    ctx.lineWidth = 2.5 + 3 * this.force;
+    ctx.lineWidth = 2 + 2 * this.force;
     ctx.stroke();
     // An arrowhead at the crescent's middle points out at the source.
     const tipR = r + 12;

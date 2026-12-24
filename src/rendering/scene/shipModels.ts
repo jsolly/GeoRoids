@@ -496,15 +496,15 @@ function scoutCore(builder: MeshBuilder): void {
   );
   collar(builder, -0.62, 0, 0.06, 0.19, 0.285, 0.035, metal, false);
   collar(builder, 0.1, 0, 0.045, 0.21, 0.31, 0.035, metal, false);
-  // Bubble canopy in a dark sill, with a steel bow across the glass.
+  // Bubble canopy in a painted sill, with a steel bow across the glass.
   plate(builder, {
     x: [0.1, 0.66],
     y: 0,
-    halfWidth: [0.155, 0.09],
+    halfWidth: [0.165, 0.1],
     base: 0.22,
     height: 0.075,
     bevel: 0.05,
-    material: panel,
+    material: accent,
   });
   addLoft(
     builder,
@@ -526,12 +526,12 @@ function scoutCore(builder: MeshBuilder): void {
     halfWidth: 0.1,
     base: 0.29,
     height: 0.045,
-    material: panel,
+    material: accent,
   });
   cargoBay(builder, {
     aft: -0.47,
     fore: 0.01,
-    halfWidth: 0.083,
+    halfWidth: 0.066,
     columns: 2,
     rows: 2,
     base: 0.333,
@@ -595,7 +595,7 @@ function scoutEngine(builder: MeshBuilder, loadout: ShipLoadout): void {
       true
     );
   }
-  // Nacelles: a gunmetal barrel with one band of crew paint behind a dark intake cone, on a pylon off the wing root.
+  // Nacelles: a gunmetal barrel with one band of crew paint behind a pale intake cone, on a pylon off the wing root.
   plate(
     builder,
     { x: [-0.56, -0.12], y: 0.29, halfWidth: 0.05, base: 0.1, height: 0.07, material: panel },
@@ -635,7 +635,7 @@ function scoutEngine(builder: MeshBuilder, loadout: ShipLoadout): void {
       station(fore + 0.2, y, 0.02 * girth, 0.05, 0.075),
       station(fore + 0.215, y, 0.004, 0.02, 0.09),
     ],
-    panel,
+    ceramic,
     true
   );
   if (torch) {
@@ -1043,26 +1043,10 @@ function haulerCore(builder: MeshBuilder): void {
       material: [panel, metal, ceramic, ceramic, metal, panel],
     }
   );
+  // One long raised plate of the same colour down the back of each tower.
   plate(
     builder,
-    { x: [0.12, 0.56], y: 0.7, halfWidth: 0.13, base: 0.235, height: 0.035, material: accent },
-    true
-  );
-  // A sunken machinery bay aft, with a turbine housing in it.
-  plate(
-    builder,
-    { x: [-0.34, 0.04], y: 0.685, halfWidth: 0.145, base: 0.225, height: 0.02, material: panel },
-    true
-  );
-  tube(
-    builder,
-    [
-      station(-0.3, 0.63, 0.012, 0.02, 0.24),
-      station(-0.27, 0.63, 0.052, 0.07, 0.235),
-      station(-0.02, 0.63, 0.052, 0.07, 0.235),
-      station(0.01, 0.63, 0.012, 0.02, 0.24),
-    ],
-    metal,
+    { x: [-0.32, 0.57], y: 0.7, halfWidth: 0.135, base: 0.235, height: 0.04, material: accent },
     true
   );
   // Steel rub rail along each tower's wall of the utility bay.

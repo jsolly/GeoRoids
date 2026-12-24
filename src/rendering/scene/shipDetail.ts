@@ -103,11 +103,11 @@ function paintworkOf({ kitId, loadout }: ShipFit): Paintwork {
 /** Widths and tones of the drawn line work, in outline units and 0..255 (128 leaves the paint alone). */
 const LINE = {
   /** The cut between two sections of the hull, and the finer one round each plate. */
-  cut: 0.018,
-  cutTone: 22,
-  plateCut: 0.012,
+  cut: 0.014,
+  cutTone: 58,
+  plateCut: 0.01,
   seam: 0.008,
-  seamTone: 50,
+  seamTone: 72,
   rivetPitch: 0.055,
 } as const;
 

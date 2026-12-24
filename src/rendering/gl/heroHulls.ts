@@ -15,7 +15,7 @@
 
 import type { GpuResources } from '../gpuResources';
 import type { MeshEntry, ShipFit } from '../scene/meshes';
-import { HERO_SLOTS, MESH_RIM, MESH_ROW, type SceneFrame } from '../scene/sceneFrame';
+import { HERO_SLOTS, MESH_ROW, type SceneFrame } from '../scene/sceneFrame';
 import { SHADOW_DIRECTION } from '../scene/shading';
 import { paintShipDetail, type ShipLamps, shipLamps } from '../scene/shipDetail';
 import { meshAt } from '../scene/shipFits';
@@ -51,10 +51,10 @@ const SAMPLES = 4;
 /** Canvas pixels kept clear round a hull's reach, for its filtered edge. */
 const PAD = 3;
 /**
- * The outline rims: width as a share of the hull's reach and never under `leastPixels` canvas
- * pixels, so a small hull's rim is a line rather than broken dots; and strength per unit of rim.
+ * The rim along the outline away from the key: its width as a share of the hull's reach, and never
+ * under `leastPixels` canvas pixels, so a small hull's rim is a soft band rather than broken dots.
  */
-const RIM = { width: 0.055, leastPixels: 2.5, gain: 0.2 } as const;
+const RIM = { width: 0.05, leastPixels: 3 } as const;
 /**
  * A hull this many canvas pixels across starts to show its lettering, rivets and panel lines, and
  * from `full` shows them all; a smaller one keeps its big blocks of colour clean.
@@ -106,7 +106,7 @@ export class HeroHulls {
   >;
   private readonly shadow: Program<'u_view' | 'u_place' | 'u_cast' | 'u_surface' | 'u_alpha'>;
   private readonly quad: Program<
-    'u_rect' | 'u_span' | 'u_rim' | 'u_kicker' | 'u_hero' | 'u_bloom' | 'u_bloomGain' | 'u_aspect'
+    'u_rect' | 'u_span' | 'u_rim' | 'u_hero' | 'u_bloom' | 'u_bloomGain' | 'u_aspect'
   >;
   private readonly reliefBake: Program<'u_atlas' | 'u_base'>;
   private readonly surfaceBake: Program<'u_relief' | 'u_detail'>;
@@ -160,7 +160,6 @@ export class HeroHulls {
       'u_rect',
       'u_span',
       'u_rim',
-      'u_kicker',
       'u_hero',
       'u_bloom',
       'u_bloomGain',
@@ -442,7 +441,6 @@ export class HeroHulls {
     for (let i = this.count - 1; i >= 0; i--) {
       const o = (this.heroRow[i] as number) * MESH_ROW;
       const span = (this.sizes[i] as number) / TILE;
-      const strength = (rows[o + MESH_RIM] as number) * RIM.gain;
       const t = i * 4;
       gl.bindTexture(gl.TEXTURE_2D, (this.tiles[i] as HeroTile).texture);
       gl.uniform4f(
@@ -453,16 +451,18 @@ export class HeroHulls {
         this.rects[t + 3] as number
       );
       gl.uniform1f(u.u_span, span);
+      const strength =
+        SHIP_LIGHT.kickerRim * (rows[o + 15] as number) * Math.max(0, 1 - (rows[o + 17] as number));
+      const rim = (c: 0 | 1 | 2): number =>
+        strength *
+        (SHIP_LIGHT.kicker[c] +
+          ((rows[o + 8 + c] as number) - SHIP_LIGHT.kicker[c]) * SHIP_LIGHT.kickerCrew);
       gl.uniform4f(
         u.u_rim,
-        (rows[o + 8] as number) * strength,
-        (rows[o + 9] as number) * strength,
-        (rows[o + 10] as number) * strength,
+        rim(0),
+        rim(1),
+        rim(2),
         Math.max(RIM.width / 2, RIM.leastPixels / (this.sides[i] as number)) * span
-      );
-      gl.uniform1f(
-        u.u_kicker,
-        SHIP_LIGHT.kickerRim * (rows[o + 15] as number) * Math.max(0, 1 - (rows[o + 17] as number))
       );
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     }

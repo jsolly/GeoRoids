@@ -12,6 +12,7 @@ import type {
   SatellitePickupCollected,
   ShipKitId,
 } from '../../shared-types';
+import { updateRouteMusic } from '../audio/routeMusic';
 import { updateShipLoops } from '../audio/shipLoops';
 import { playCue } from '../audio/soundEngine';
 import { bindGameAudio, resetGameAudio } from '../audio/spatialAudio';
@@ -558,6 +559,7 @@ export class GameController {
     network.netClock.advanceFrame();
     advanceMeteors(network.netClock.predictionTick());
     const ship = currPlayer.ship;
+    ship.serverOwnsMotion = network.serverMovesHull();
     ship.update();
     // Only free flight is measured: a wreck, a ride or a server-carried hull
     // is placed by snapshots, not flown.
@@ -651,6 +653,7 @@ export class GameController {
       ? allPlayers
       : this.playersWithLocal(currPlayer, allPlayers);
 
+    updateRouteMusic(currPlayer.ship);
     const cargoId = currPlayer.ship.towCable?.targetId;
     updateShipLoops(
       currPlayer.ship,

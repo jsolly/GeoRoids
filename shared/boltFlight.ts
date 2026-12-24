@@ -14,8 +14,6 @@ import { laserDamagesShips } from './combat';
 import { LASER } from './constants/gameplay';
 import { findLaserSurfaceImpact } from './laserSurface';
 
-/** How far from a hull's centre its guns' muzzle stands, in hull radii. */
-export const MUZZLE_REACH = 4 / 3;
 /** How far past the face it bounced off a bolt sets out again, in px. */
 const CLEAR_OF_FACE = 1e-5;
 const STANDING: Velocity = { x: 0, y: 0 };
@@ -78,28 +76,6 @@ function firstBody<Body extends BoltBody>(
     }
   }
   return first;
-}
-
-/**
- * The first of `rocks` between a hull centred at `hull` and its guns' `muzzle`, which stands out past
- * it: a shot fired there strikes the rock as it leaves the ship, however small. A mirror there is met
- * at the muzzle, by the face the bolt flies at (`flyBolt`).
- */
-export function rockBeforeMuzzle<Rock extends DriftingAsteroid>(
-  hull: Position,
-  hullRadius: number,
-  muzzle: Position,
-  rocks: readonly Rock[]
-): Extract<BoltStop<Rock, never>, { kind: 'rock' }> | null {
-  const length = Math.hypot(muzzle.x - hull.x, muzzle.y - hull.y);
-  const barrel = (MUZZLE_REACH - 1) * hullRadius;
-  const from = { ...hull };
-  if (length > barrel) {
-    moveAlong(from, muzzle, 1 - barrel / length);
-  }
-  const plain = rocks.filter((rock) => !isMirrorRock(rock));
-  const impact = findDriftingAsteroidImpact(from, muzzle, plain, 0);
-  return impact && { kind: 'rock', rock: impact.rock, at: impact.point };
 }
 
 /**

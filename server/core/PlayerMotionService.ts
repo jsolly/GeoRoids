@@ -49,8 +49,6 @@ interface MotionEnvelopeRejection {
   speed: number;
   velocity: number;
   displacement: number;
-  /** Steps of flight that displacement takes, and how many the pose could spend. */
-  travel: number;
   credit: number;
   /** Steps the hull flew since the last pose read. */
   flownSteps: number;
@@ -171,15 +169,11 @@ interface EarlyPose {
  * has flown since the pose that showed the contact or felt the kick. Each step
  * sends one pose, so their sequence counts them: a step a hung page dropped
  * unflown decays nothing on either side, and nor does a late or bunched arrival.
- * But a sequence is only the page's word: a pose that moves the hull as far as many steps would
- * has spent the server time of them all (`stepsToFly`), and the throw fades by those as well.
  */
 interface Knockback {
-  readonly speed: number;
+  speed: number;
   /** Steps faded; minus one while the browser has yet to fly its first step at the full speed. */
-  readonly steps: number;
-  /** The same by the server time the hull's travel took, however its poses were numbered. */
-  readonly spent: number;
+  steps: number;
 }
 
 /** A kick on its way to its pilot: no pose has said yet that the browser felt it. */
@@ -347,35 +341,9 @@ function standsStill(actor: GameEntity, pose: FreePose): boolean {
   );
 }
 
-/**
- * The knockback left `steps` after the last pose read, decayed as the browser decays its own. A rock
- * pushes a hull that leans on it a little further than its step alone, so the time its travel took
- * may run ahead of its poses by the lead they fly with.
- */
-function knockbackSpeed({ speed, steps: flown, spent }: Knockback, steps: number): number {
-  const faded = Math.max(flown, spent - PLAYER_MOTION.poseLeadFrames) + steps;
-  return speed * PLAYER_MOTION.knockbackRetention ** Math.max(0, faded);
-}
-
-/**
- * How many steps a hull takes to cover `distance` at `cruise`, or at the speed `thrown` leaves it
- * while that is faster: a throw fades on every one of them.
- */
-function stepsToFly(distance: number, cruise: number, thrown: Knockback | undefined): number {
-  let left = distance;
-  let steps = 0;
-  if (thrown) {
-    let speed = knockbackSpeed(thrown, steps);
-    while (speed > cruise) {
-      if (left <= speed) {
-        return steps + left / speed;
-      }
-      left -= speed;
-      steps += 1;
-      speed = knockbackSpeed(thrown, steps);
-    }
-  }
-  return steps + left / cruise;
+/** The knockback left `steps` after the last pose read, decayed as the browser decays its own. */
+function knockbackSpeed(impulse: Knockback, steps: number): number {
+  return impulse.speed * PLAYER_MOTION.knockbackRetention ** Math.max(0, impulse.steps + steps);
 }
 
 /** Cosine of the widest angle between a flown step and the one the rail's guidance takes. */
@@ -503,12 +471,22 @@ export class PlayerMotionService {
   }
 
   /**
-   * The fastest a hull travels under its own power: buffered travel may follow stronger currents
-   * before its final reported pose.
+   * Grant `speed` of knockback from the pose just accepted, unless a faster
+   * one is still running, as the browser keeps the faster of the two. A kick
+   * has been flown for one step by the pose that felt it (`steps` 0); a bounce
+   * comes at the end of its step, so the next one flies it whole (`steps` -1).
    */
-  private maximumTravelSpeed(actor: GameEntity, locked: boolean): number {
+  private grantKnockback(session: Session, speed: number, steps: 0 | -1): void {
+    const running = session.knockback;
+    if (!running || knockbackSpeed(running, 0) <= speed) {
+      session.knockback = { speed, steps };
+    }
+  }
+
+  /** Buffered travel may follow stronger currents before its final reported pose. */
+  private maximumTravelSpeed(actor: GameEntity, locked = actor.contourLock !== null): number {
     return Math.max(
-      this.flightSpeed(actor, locked, actor.position),
+      this.legalSpeed(actor, locked),
       locked
         ? contourLockSpeed(SHIP.MAX_VELOCITY)
         : SHIP.MAX_VELOCITY * (1 + TERRAIN.CONTOUR_SPEED_BONUS)
@@ -718,6 +696,8 @@ export class PlayerMotionService {
     session.epoch += 1;
     session.mode = mode;
     session.flown.clear();
+    // Flown in the epoch just closed.
+    session.early = [];
     session.ack = 0;
     this.flyFromRow(session);
     session.epochAt = now;
@@ -792,7 +772,7 @@ export class PlayerMotionService {
     limits: {
       speed: number;
       velocity: number;
-      travel: number;
+      displacement: number;
       credit: number;
       hullRadius: number;
     }
@@ -800,7 +780,7 @@ export class PlayerMotionService {
     if (limits.velocity > limits.speed + 1e-6) {
       return 'velocity';
     }
-    if (limits.travel > limits.credit + 1e-6) {
+    if (limits.displacement > limits.credit + 1e-6) {
       return 'displacement';
     }
     // Must stay after the velocity and displacement returns above. This value
@@ -957,10 +937,9 @@ export class PlayerMotionService {
     const steps = session.poseCredit + unflown;
     // Each held pose spends the step it flew. One pose alone spends at most what
     // a page flies at once after a stall, so a silence cannot be spent on a jump.
-    const credit = Math.min(
-      steps,
-      PLAYER_MOTION.poseLeadFrames + MAX_CATCH_UP_TICKS + blockedFrames
-    );
+    const credit =
+      Math.min(steps, PLAYER_MOTION.poseLeadFrames + MAX_CATCH_UP_TICKS + blockedFrames) *
+      travelSpeed;
     // A contact this pose shows is repeated against the server's own rocks.
     // Only the speed the server itself computes for the bounce widens the
     // envelope; the pose's own claim never does.
@@ -977,24 +956,6 @@ export class PlayerMotionService {
         ? 0
         : contactSpeed + fastestKicked({ x: 0, y: 0 }, felt) + SHIP_CONTACT.SPEED_TOLERANCE;
     const flownSteps = pose.sequence - session.ack - (standsStill(session.actor, pose) ? 1 : 0);
-    const displacement = Math.hypot(
-      pose.position.x - session.actor.position.x,
-      pose.position.y - session.actor.position.y
-    );
-    // The hull flew this step on the throw it was already on, or on the kick this pose is the first
-    // to feel, whichever left it faster. When poses went missing before this one, its last step may
-    // be the one that felt the kick, so it has yet to fade. A bounce comes at the end of its step.
-    const running = session.knockback;
-    const thrown =
-      felt.length > 0 && !(running && knockbackSpeed(running, 1) > kickAllowance)
-        ? { speed: kickAllowance, steps: -flownSteps, spent: -1 }
-        : running;
-    const travel = stepsToFly(displacement, travelSpeed, thrown);
-    const faded = thrown && {
-      speed: thrown.speed,
-      steps: thrown.steps + flownSteps,
-      spent: thrown.spent + travel,
-    };
     // The client samples terrain before its final movement step. Include that
     // point and the last accepted position so current exits and turns do not
     // trigger a correction; displacement is still bounded by server-time credit.
@@ -1005,14 +966,20 @@ export class PlayerMotionService {
         y: pose.position.y - pose.velocity.y,
       })
     );
-    const normalSpeed = faded ? Math.max(cruise, knockbackSpeed(faded, 0)) : cruise;
-    const speed = Math.max(normalSpeed, contactAllowance);
+    const normalSpeed = session.knockback
+      ? Math.max(cruise, knockbackSpeed(session.knockback, flownSteps))
+      : cruise;
+    const speed = Math.max(normalSpeed, contactAllowance, kickAllowance);
     const velocity = Math.hypot(pose.velocity.x, pose.velocity.y);
+    const displacement = Math.hypot(
+      pose.position.x - session.actor.position.x,
+      pose.position.y - session.actor.position.y
+    );
     const hullRadius = hullRadiusForKit(session.actor.kitId);
     const failed = this.failedEnvelopeCheck(pose, {
       speed,
       velocity,
-      travel,
+      displacement,
       credit,
       hullRadius,
     });
@@ -1036,7 +1003,6 @@ export class PlayerMotionService {
           speed,
           velocity,
           displacement,
-          travel,
           credit,
           flownSteps,
           bounced: [...(pose.bounced ?? [])],
@@ -1045,15 +1011,15 @@ export class PlayerMotionService {
         },
       };
     }
-    const remaining = Math.max(0, steps - travel);
+    const remaining = Math.max(0, steps - displacement / travelSpeed);
     session.poseCredit = Math.min(PLAYER_MOTION.poseLeadFrames, remaining);
     // A page that hung, or a link that held its poses, is behind by the steps no pose has been
     // flown for, and stays so until it flies them, however slowly and in however many bursts they
     // come. So each pose takes its own step off that, and time never does.
     session.unflown = Math.max(0, Math.min(unflown - flownSteps, remaining - session.poseCredit));
     session.poseAt = now;
-    if (faded) {
-      session.knockback = faded;
+    if (session.knockback) {
+      session.knockback.steps += flownSteps;
     }
     if (session.combo) {
       session.combo.time += elapsedFrames;
@@ -1079,11 +1045,12 @@ export class PlayerMotionService {
       ? { height: candidate.height, direction: candidate.direction }
       : null;
     session.actor.lastUpdate = now;
-    session.unfelt = session.unfelt.slice(felt.length);
-    // The browser keeps the faster of the throw it is on and the bounce, which its next step flies
-    // whole.
-    if (contactAllowance > 0 && !(faded && knockbackSpeed(faded, 0) > contactAllowance)) {
-      session.knockback = { speed: contactAllowance, steps: -1, spent: -1 };
+    if (felt.length > 0) {
+      session.unfelt = session.unfelt.slice(felt.length);
+      this.grantKnockback(session, kickAllowance, 0);
+    }
+    if (contactAllowance > 0) {
+      this.grantKnockback(session, contactAllowance, -1);
     }
     this.publish(session);
     if (contactSpeed !== undefined) {
@@ -1148,20 +1115,16 @@ export class PlayerMotionService {
   /**
    * A new epoch, or a new browser in this one, adopts the row: it flies its
    * first step at the row's velocity, which then fades as any knockback does,
-   * and counts its kicks from the start. That step repeats the one a throw under way has just
-   * faded by, so it counts as time spent: refused pose after refused pose keeps no throw alive.
-   * Poses still waiting for their tick (`settleEarlyPoses`) were flown before it, and are dropped.
+   * and counts its kicks from the start.
    */
   private flyFromRow(session: Session): void {
-    const { actor, knockback } = session;
+    const { velocity, contourLock } = session.actor;
     session.knockback = {
-      speed: actor.contourLock ? 0 : Math.hypot(actor.velocity.x, actor.velocity.y),
+      speed: contourLock ? 0 : Math.hypot(velocity.x, velocity.y),
       steps: -1,
-      spent: knockback ? Math.max(0, knockback.spent - knockback.steps) : -1,
     };
     delete session.kick;
     session.unfelt = [];
-    session.early = [];
   }
 
   /** Take the hull for a ride the server moves it on: a contour bridge or a furnace pipe. */

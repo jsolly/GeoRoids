@@ -1,18 +1,11 @@
 import { probeBoltBody } from '../../../shared/boltBodies';
-import {
-  type BoltBody,
-  boltLifeTicks,
-  flyBolt,
-  MUZZLE_REACH,
-  rockBeforeMuzzle,
-} from '../../../shared/boltFlight';
+import { type BoltBody, boltLifeTicks, flyBolt } from '../../../shared/boltFlight';
 import type {
   PlayerProjectileState,
   PlayerShotAcknowledgement,
   Position,
 } from '../../../shared-types';
 import { type BoltLanding, Laser } from '../../entities/laser/Laser';
-import type { Ship } from '../../entities/ship/Ship';
 import type { BoltTargets } from './boltTargets';
 import type { NetClock } from './netClock';
 import type { BoltClock, PathRock, RockMotion } from './rockMotion';
@@ -79,11 +72,6 @@ function emptyFlight(): Flight {
   };
 }
 
-/** The blow of a bolt that ended on `target`, at the point `at` of the world. */
-function landingOn({ id, position }: BoltBody | PathRock, at: Position): BoltLanding {
-  return { targetId: id, at: { x: at.x - position.x, y: at.y - position.y } };
-}
-
 /** Put `flight` where `from` is, a server row or another flight. */
 function place(
   flight: Flight,
@@ -148,36 +136,24 @@ export class BoltMotion {
   ) {}
 
   /**
-   * The local pilot fired `laser` since the last step, from `ship` as it is flown at the
+   * The local pilot fired `laser` since the last step, from the hull as it is flown at the
    * prediction tick. Returns the request to send with the shot.
    */
-  fire(laser: Laser, ship: Pick<Ship, 'position' | 'r'>): string {
+  fire(laser: Laser): string {
     this.shots += 1;
     const requestId = `shot-${this.shots}`;
-    const born = Math.round(this.clock.predictionTick());
-    const flight: Flight = {
-      ...emptyFlight(),
-      position: { ...laser.position },
-      velocity: { ...laser.velocity },
-    };
-    // The guns stand out past the hull: a rock between the two swallows the shot as it leaves.
-    const { position } = flight;
-    const reach = MUZZLE_REACH * ship.r;
-    const rocks = this.rocks.rocksAlong(position, reach, born, 'predicted', this.rocksNear);
-    const struck = rockBeforeMuzzle(ship.position, ship.r, position, rocks);
-    if (struck) {
-      flight.position.x = struck.at.x;
-      flight.position.y = struck.at.y;
-      flight.landing = landingOn(struck.rock, struck.at);
-    }
     this.bolts.push({
       laser,
       ownerId: undefined,
       requestId,
       id: undefined,
-      born,
+      born: Math.round(this.clock.predictionTick()),
       drawn: 0,
-      flight,
+      flight: {
+        ...emptyFlight(),
+        position: { ...laser.position },
+        velocity: { ...laser.velocity },
+      },
       gone: Number.POSITIVE_INFINITY,
       lean: { x: 0, y: 0 },
     });
@@ -370,7 +346,11 @@ export class BoltMotion {
     if (stop?.kind === 'spent') {
       bolt.gone = Math.min(bolt.gone, flight.age + 1);
     } else if (stop) {
-      flight.landing = landingOn(stop.kind === 'rock' ? stop.rock : stop.body, stop.at);
+      const { id, position }: BoltBody | PathRock = stop.kind === 'rock' ? stop.rock : stop.body;
+      flight.landing = {
+        targetId: id,
+        at: { x: stop.at.x - position.x, y: stop.at.y - position.y },
+      };
     }
   }
 }

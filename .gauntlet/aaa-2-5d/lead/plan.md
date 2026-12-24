@@ -594,6 +594,51 @@ seen close (two) and the second half of the launch (three sets). Round 9:
   Hauler's card still shows the line drawing while the Scout's shows its model. Draw both
   before the title counts as ready.
 
+## The title after its round 9 (2026-12-24)
+
+Round 9 won 9 and tied 2 of 12, wow 8.3. The one loss was to a cockpit close-up with a living
+pilot. Round 10 keeps the shot, the layout and the light. It gives the ship somebody inside, and
+it carries the launch's power through to the landing. In this order:
+
+1. **A living pilot.** Clearer canopy glass. A lit face or visor with moving instrument
+   reflections, visible arms and a harness, and dark parts that still read as shapes. Small
+   acting: looks about at rest, turns to the player when chosen, hands to the throttle at launch.
+   Then spend it: when Enter Universe is pressed, push in on the canopy for 0.4-0.6 s while
+   instrument light sweeps the visor, and only then swing to the tail. The time from the press to
+   control may grow by at most 0.3 s, so shorten the rock run if needed. Reduced motion still
+   cuts straight to play.
+2. **Thrust that lasts.** The plumes fall in 0.2 s from a wall of fire to three thin blue
+   strings. Let them narrow over about a second to thick hot jets. Add near-miss rocks whipping
+   past the lens, their light on the hull, stronger speed streaks and a light rumble. At ignition
+   keep yellow and blue structure in the cores (they clip to plain white), a visible throat and
+   heat shimmer over the pad.
+3. **A clean landing.** On a phone the Hauler landed over a teammate and a gold rock, and parked
+   beside a half-cropped furnace. The server's arrival rule must also keep clear of other pilots,
+   and its clear space must fit the Hauler. Frame ship and furnace together before the HUD
+   slides in. Prove it with a server test: three pilots joining at once never overlap.
+4. **Faults, each with its own check.**
+   - After a drag the desktop camera stays displaced for more than 4 s, with the partner's tag
+     over the logo. Ease back within a second. The tag may never enter the logo's area.
+   - The loading ellipse fades in front of the ship. Remove it before the ship appears, and hide
+     "Drag to turn" until there is a ship to turn.
+   - In a ship swap the leaving hull goes black behind the stats. Keep its rim light, and swing
+     it clear of the left column.
+   - On a phone the tagline vanishes when others are online. Keep it, and put the live count by
+     the invite button.
+   - Above about 1000 px of window height the side panel stays tiny. Scale it with the height.
+5. **Quieter ground.** Fade the contour lines with distance, and darken the area behind the ship
+   so its outline reads in a thumbnail.
+
+- **Not yours:** the hull's wear, chips and soot (the hangar's), the forge in play (the floor's;
+  aim the landing at whatever stands there), and the ship's paint in play (the ships').
+- **Take the ships' bake first.** Merge `gauntlet/aaa-2-5d-p2-ships` (53faff2f or later). Both
+  branches started from the same bake. In `shipBake.ts`, its worker, `shipLight.ts`,
+  `shipScene.ts`, `canvasHulls.ts` and the Wiki media scripts, the ships' version wins; keep your
+  one-hull hand-over. The paint must no longer change in the dissolve.
+- **Frame pace still counts.** The longest hold in a launch was 0.38-0.55 s on GitHub's Macs. The
+  pilot and the thicker fire may not add to it. `hero-meshes.bin` may not grow by more than 5%.
+- Record on Macs only (`--runner mac`).
+
 ## The floor after its round 7 (2026-12-24)
 
 Round 7 scored 8 (round 6: 7.8) and won 12 of 12, the first clean sweep of any piece.
@@ -617,6 +662,45 @@ The bar is a sweep and a 9, so round 8 is polish, not a redesign. Keep what wins
 - Added 13:55 from the HUD's critic: when the pilot is hit on a phone, white contours and a
   pale grey wash cover the whole floor and drown the ships. A hit lights the floor locally
   and briefly; dark floor and coloured lines stay everywhere else.
+
+## The floor after its round 8 (2026-12-24)
+
+Round 8 won 10 of 12, tied 1 and scored 8.6, the best any piece has done: "the best thing on
+screen". It passes at every set won and 9. Do not restyle anything that won. Round 9 finishes:
+
+1. **The rail's ends.** The lit band stops on a straight, square edge, in cyan and in pink, for
+   over a second at a time. Over the last 80-120 px narrow the core to the plain contour's
+   width and fade the glow along the line, rounded. Where a rock blocks it, the pink runs up to
+   the rock and pools on the floor there. Check short rails, closed loops, sharp corners, both
+   colours, desktop and phone.
+2. **The snap happens at the ship.** A 60-100 ms hot flash where hull meets line, then the light
+   runs outward along the rail from there. Today the rail is thinnest beside the hull. Release
+   gets a short whip of light running off along the line.
+3. **A ceiling on floor light.** Three wakes on tight terraces, or a break close by, turn the
+   middle of a phone pale lavender and erase the steps. Limit the sum of all floor lights: the
+   dark side of each step always survives, and the extra goes into lips and saturation.
+4. **The wake follows the ground.** On flat plateaus it leaves a pale, straight-edged column.
+   Bend it with the slope and break it along the contours as it fades.
+5. **Big breaks mark the floor for 0.8-1.2 s:** a cooling glow in the mineral's colour in nearby
+   terraces, the relief still readable. Agree the length with the rocks' break fire
+   (`gauntlet/aaa-2-5d-p3-rocks`). This lost the only set.
+6. **Town Square is yours this round, stone and fire.** It tied a set against a station of worn
+   metal and molten channels. The stone gets worn bright edges, dark joints, an inner lip lit by
+   the fire, and a firm contact shadow. The fire clips to a flat white blob from above: a small
+   white core, gold body, orange edge, moving, with its light spilling over the near terraces.
+   Look at `mockups/town-square-in-game.webp`. Hit shapes and conduits do not move.
+7. **Catching a line on a phone** took 2 to 6 taps, each starting on "Too far". Draw which line
+   a press would catch before the press, and let one press wait up to about 300 ms for a line
+   to come in reach. The rule is shared, so client and server agree; the button's words stay the
+   HUD's.
+8. **Speed you can see:** slow and medium look alike. Streamline length, count and lip
+   brightness climb clearly in three steps.
+
+Not yours: damage numbers over teammates (HUD), snap, release and ducking sounds (sound).
+Merge the lead (76bba241 or later) first: the join moved haze to tile corners and draws contours
+in narrower strips. No added cost over it on the clear rail, desktop or phone; remove the dead
+`floorLight()` in `floorLook.ts` while there. Your rewritten desktop lock scenario must fail
+when the bank goes the wrong way: show that in your report.
 
 ## Ships after their round 9 (2026-12-24)
 
@@ -734,6 +818,11 @@ first, and time the hangar and the title beside it: the title's slowest frames g
 The ships' round 11 bakes play from your hulls, so commit the model early and leave its part
 names alone.
 
+- Added 19:05, from the check of the live preview: on a phone on its side (844x390) SEAT
+  MODULES runs over its button and the third engine card is cut off; round 6 fitted. Opening
+  the hangar does 300 ms of contact-shadow grids at once (`setParts` to `occlusionGrid`, since
+  b2de8c7e; 73 ms before): bake them with the parts, or spread them over frames.
+
 ## Rocks after their round 7 (2026-12-24)
 
 Round 7 won 10 of 13 and scored 8, the best yet: whole tiles, clear minerals, instant
@@ -765,6 +854,10 @@ hits. The lead looked at the pictures and agrees with the critic. Round 8, in or
   finds its faces. When it lands on the lead, merge it before timing. More detail must
   come from the material, not from more passes; nothing extra at phone size.
 - Rocks that burst at the first bolt stay with the gameplay wave. Do not change health.
+- Added 19:05: on a Mac `writeCells` in `rockCells.ts` costs 3.6 ms of page work a frame on
+  desktop and 2.6 on a phone (the list writer before it: 2.3 and 1.2). Bring it back to the old
+  cost without dropping a face: a rock that has not turned enough to change a pixel keeps its
+  cells, and only rocks on screen are written.
 
 ## Sound after its round 10 (2026-12-24)
 

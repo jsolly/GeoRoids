@@ -475,8 +475,8 @@ together forever, coming in on the two bars that build to a downbeat (`SCORE_ENT
 
 | Stem | Writing |
 | --- | --- |
-| `score-cruise` | A wide pad that gives way to the kick, and the cruise's tune, sung by a round horn and doubled on bells: a leap up a fourth and a step back that lands somewhere new over each chord, answered from above in the second eight bars. The horn rests in the open bars |
-| `score-pulse` | The cruise's rhythm section, in eight-bar phrases (16 s): four bars of round kick, short warm bass and a dry rim, with soft hats joining from the third; two open bars with one long bass root under the bells; two that build back, the bass walking up under a swell, to a deep hit on the next downbeat. No snare |
+| `score-cruise` | A wide pad that gives way to the kick, and the cruise's tune, sung by a round horn and doubled on bells: a leap up a fourth and a step back that lands somewhere new over each chord, answered from above in the second eight bars. The horn rests in the open bar |
+| `score-pulse` | The cruise's rhythm section, in eight-bar phrases (16 s): five bars of round kick, short warm bass and a dry rim, with soft hats joining from the third; one open bar with a long bass root under the bells; two that build back, the bass walking up under a swell, to a deep hit on the next downbeat. No snare |
 | `score-flow` | Plucks running over the chord and a high open fifth |
 | `score-work` | The groove: a hard kick and a clipped bass in the hook's 3-3-2, with the bass and the run ducked under every kick so there is air round it, snare and clap on two and four, a shaker, a filtered sixteenth run, and toms closing every fourth bar |
 | `score-peak` | The rest of the band: a kick on every beat, a saw bass hammering eighths, sixteenth hats, ghost snares and rolls, the hook on a lead in octaves, 3-3-2 stabs, a crash every four bars |

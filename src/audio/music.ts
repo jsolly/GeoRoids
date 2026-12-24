@@ -230,7 +230,7 @@ type StingerId = keyof typeof STINGERS;
 
 /**
  * The bar the score comes in on: the first of the two that build to the cruise's downbeat, so a
- * launch arrives in the world on the way up and the open bars are still 12 s off.
+ * launch arrives in the world on the way up and the open bar is still 14 s off.
  */
 const SCORE_ENTRY_SECONDS = 6 * SCORE_BAR_SECONDS;
 

@@ -356,7 +356,7 @@ const DRIFT: readonly Phrase[] = [
   [
     [4, 10, 86],
     [16, 14, 81],
-  ], // Dm, over the open bars
+  ], // Dm, over the open bar
   [
     [0, 6, 74],
     [6, 6, 79],
@@ -397,11 +397,11 @@ function hornVoice(note: Note, rng: Rng): Mono {
 }
 
 /**
- * The cruise moves in eight-bar phrases of 16 s: four bars of groove, two open bars with
- * the low end and the kit gone and only the bells left, and two that build back to the downbeat. So
- * any few seconds of flight hold a change, and the groove's return is felt.
+ * The cruise moves in eight-bar phrases of 16 s: five bars of groove, one open bar with the
+ * kit gone and only the bells left over a held root, and two that build back to the downbeat. So
+ * any few seconds of flight hold both a pulse and a change, and the groove's return is felt.
  */
-const cruiseOpen = (bar: number) => bar % 8 === 4 || bar % 8 === 5;
+const cruiseOpen = (bar: number) => bar % 8 === 5;
 const cruiseBuild = (bar: number) => bar % 8 >= 6;
 /** The cruise's kick, which its pad and bass both give way to. */
 const cruiseKicks = (g: Grid) =>
@@ -412,7 +412,7 @@ const cruiseKicks = (g: Grid) =>
 
 /**
  * The bed of every quiet flight: a wide pad and the tune, on a horn doubled by bells. The second
- * half answers the first an octave up; over the open bars the bells are left alone. Its low
+ * half answers the first an octave up; over the open bar the bells are left alone. Its low
  * end is a stem of its own (`stemPulse`), which steps out when the working band brings its bass.
  */
 function stemCruise(g: Grid): Stereo {
@@ -423,7 +423,7 @@ function stemCruise(g: Grid): Stereo {
   playPart(bed, padPart(g), padVoice, 0.15, 0.3, 2, -9);
   // The pad keeps out of the low mids, where an impact's body speaks.
   eq(bed, 'highpass', 240, 0.7);
-  pumpAt(bed, beats, 0.7, 0.16, g.loop);
+  pumpAt(bed, beats, 0.82, 0.17, g.loop);
   mixStereo(bus, surround(setWidth(bed, 1.7), 0.8, 15), 0, 1);
   const tune = driftNotes(g);
   const horn = stereo(g.loop + 6);
@@ -509,7 +509,7 @@ function rimVoice(rng: Rng): Mono {
   ]);
 }
 
-/** The open bars' bass: one long root, so the floor stays when the rhythm goes. */
+/** The open bar's bass: one long root, so the floor stays when the rhythm goes. */
 const PULSE_HELD: ReadonlyArray<readonly [number, number, number, number]> = [[0, 15, 0, 0.7]];
 
 /**
@@ -548,11 +548,11 @@ function stemPulse(g: Grid): Stereo {
     g.step,
     kicks,
     (rng) => kick(rng, 0.72),
-    (step) => (step % 16 === 0 ? 1 : 0.68),
+    (step) => (step % 16 === 0 ? 1.55 : 1.1),
     0,
     12
   );
-  eq(drum, 'highshelf', 900, 0.7, -5);
+  eq(drum, 'highshelf', 900, 0.7, -3);
   mixStereo(bus, drum, 0, 1);
   hits(
     bus,
@@ -562,18 +562,14 @@ function stemPulse(g: Grid): Stereo {
       (s, bar) => !cruiseOpen(bar) && (s === 4 || s === 12 || (bar % 2 === 1 && s === 7))
     ),
     (rng) => rimVoice(rng),
-    (step) => (step % 16 === 7 ? 0.3 : 0.58),
+    (step) => (step % 16 === 7 ? 0.4 : 0.75),
     0.25,
     15
   );
   hits(
     bus,
     g.step,
-    stepsWhere(
-      g,
-      (s, bar) =>
-        (bar % 8 === 2 || bar % 8 === 3 || cruiseBuild(bar)) && (s % 4 === 2 || s % 8 === 3)
-    ),
+    stepsWhere(g, (s, bar) => bar % 8 >= 2 && !cruiseOpen(bar) && (s % 4 === 2 || s % 8 === 3)),
     (rng, step) => hat(rng, step % 16 === 14),
     (step) => {
       const through = ((step / 16) % 8) - 6;

@@ -4,13 +4,13 @@
     {
       "id": "play",
       "runner": "ubuntu-24.04",
-      "minutes": 40
+      "minutes": 45
     }
   ],
   "port": 4470,
   "stackArgs": [],
-  "command": "'bash' 'ab.sh' 'desktop' '1' '10' '5'",
-  "askedAt": 1798106718624,
+  "command": "'bash' 'ab.sh' 'phone' '4' '10' '5'",
+  "askedAt": 1798106730618,
   "scratch": {
     "cwd": "/tmp/claude-0/s/855914813762/scratchpad/join-r6-play/ab",
     "folders": [

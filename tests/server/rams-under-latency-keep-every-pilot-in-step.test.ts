@@ -181,8 +181,14 @@ test('A pilot who grazes a rock cannot claim the graze threw them faster than th
 });
 
 test('A Hauler pilot can shove a rock into another and past a parked crewmate, and all three pilots draw both rocks in one place', async () => {
-  // The ground decides how hard Alice shoves: of seeds 21 to 68, 25 keep the rocks this close. The
-  // bounds below hold for this world, not for every one a crew may meet.
+  // The ground decides how hard Alice shoves and how often the boulder bumps Bob before it rests on
+  // him, so the bounds below hold for this world, not for every one a crew may meet. Of seeds 21 to
+  // 68 they hold on 8. On 33 the last bump comes too late for the scene to watch what follows it, on
+  // 2 the boulder shatters on Alice's first ram, and on 5 the drawn rocks are still easing together,
+  // over 8 px apart for up to 15 frames more. The gap itself is the trip of the news: flown on faster
+  // connections, the 46 worlds whose boulder survives never part a rock on Alice’s or Bob’s screen
+  // from the server’s by more than 1.1 px with no latency, 3.9 px at 33 ms or 10 px at 83 ms; at
+  // the 150 ms flown here the widest is 20.3 px.
   const world = await testWorld({
     seed: 47,
     scene: {

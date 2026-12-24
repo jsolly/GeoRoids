@@ -1,35 +1,14 @@
 {
-  "kind": "play",
+  "kind": "run",
   "jobs": [
     {
-      "id": "play",
+      "id": "command",
       "runner": "ubuntu-24.04",
-      "minutes": 45
+      "minutes": 40
     }
   ],
-  "port": null,
-  "stackArgs": [],
-  "command": "'node' 'step.mjs' 'wide' 'big-crystal,big-rubble'",
-  "askedAt": 1798141824169,
-  "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/rv-p3r8/step",
-    "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/rv-p3r8/step"
-    ],
-    "links": [
-      [
-        "/home/user/wt-p3-rocks",
-        "."
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ]
-    ]
-  },
-  "target": "4ca50cd744b741725a175a8a7e06e0f41f914dad"
+  "collect": "tests.log",
+  "command": "(npm run build && TEST_SUITE=e2e npx vitest run --config config/testing/vitest.ts) > tests.log 2>&1",
+  "askedAt": 1798141850827,
+  "target": "b2ee9263a0f0f6f6b733fbf69b8b7833b9f19406 with uncommitted edits"
 }

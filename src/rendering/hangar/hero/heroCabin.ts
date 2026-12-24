@@ -651,6 +651,9 @@ export function cabin(p: Vec3, sight: Vec3, rig: CrewRig, out: Rgb): Rgb {
   const edge = ax + ay + az - Math.max(ax, ay, az) - Math.min(ax, ay, az);
   let glowOnly = 0;
   switch (finish) {
+    // The tub or the night, painted above.
+    case -1:
+      break;
     case CABIN.helmet: {
       const d = headward(local, hit.row, rig);
       const w = (Math.abs(d[1]) / 0.84) ** 3 + (Math.abs(d[2] + 0.1) / 0.6) ** 3;

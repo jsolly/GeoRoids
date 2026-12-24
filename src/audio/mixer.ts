@@ -2,15 +2,16 @@
  * The mix graph every GeoRoids sound passes through.
  *
  *   world beds (loops) ─ beds ─ carve ────────────────────────┐
- *   world effects ──────── sfx ─ bite ─────────────────────────┤
- *   score stems ─ layers ─ music ─ breath ─ lows ─ side-chain ─ carve ┤
+ *   world effects ──────── sfx ────────────────────────────────┤
+ *   air past the hull ──── air ────────────────────────────────┤
+ *   score stems ─ layers ─ music ─ breath ─ lows ─ settled ─ side-chain ─ carve ┤
  *   stingers ─────────────────────── accents ──────────────────┴─ muffle ─┐
- *   the pilot's own hull hits ─ focus ─ bite ─────────────────────────────┤
+ *   the pilot's own hull hits ─ focus ────────────────────────────────────┤
  *   interface clicks ───────── ui ────────────────────────────────────────┴─ master ─ weight ─ width ─ limiter ─ trim ─ true-peak clip ─ speakers
  *
  * On phones and tablets `weight` also feeds `limiter` through a bass
- * harmonics path (see `SPEAKER_SPLIT_HZ`) and the effects' `bite` lifts
- * their presence.
+ * harmonics path (see `SPEAKER_SPLIT_HZ`) and `handsetVoice` lifts the
+ * effects' presence and chest.
  *
  * The score owns a kick and a sub bass, so the low end has to be handed over
  * on purpose: `holdBreath` closes a steep high-pass on the score as a payoff
@@ -20,9 +21,11 @@
  *
  * The score also rides under the one-shot effects all the time: an
  * audio-rate side-chain keyed by `sfx` and `focus` cuts it by up to 8 dB
- * while shots, chips and whooshes sound, so the moment-to-moment layer is
+ * while shots and chips sound, so the moment-to-moment layer is
  * always heard over the arrangement (see `SIDECHAIN_MAX_DB`), and its lows
- * by more, so the kick never beats the pilot's own hits.
+ * by more, so the kick never beats the pilot's own hits. The whooshes of flying
+ * go out on `air`, which plays like `sfx` but keys nothing: a pilot passes a
+ * rock every second or two, and the groove has to run through that.
  *
  * Big events side-chain every bed: `duckBeds` pulls the whole score and the
  * continuous world loops (engines, tow strain, furnace roar) down 9-14 dB
@@ -41,10 +44,10 @@
  * closes the `muffle` low-pass over the world and the score for a moment while
  * the hit itself, on `focus`, stays crisp; it closes at most once a second
  * and never for longer than a breath, so a run of hits never buries the mix. The last stage is a soft clipper
- * whose curve never exceeds -3 dBFS, oversampled so inter-sample peaks stay
+ * whose curve never exceeds -1.8 dBFS, oversampled so inter-sample peaks stay
  * under it too: the limiter catches what it can, the clipper guarantees the
- * ceiling, so the biggest smash can never clip the output. The two
- * decibels under the usual -1 dBTP are for a sharp crack's overshoot, in the
+ * ceiling, so the biggest smash can never clip the output. The
+ * margin under the usual -1 dBTP is for a sharp crack's overshoot, in the
  * oversampler's own filter and again in the lossy recording of a stream,
  * so effects keep their clicks at a millisecond or more of attack.
  *
@@ -68,7 +71,12 @@ const UI_GAIN = 0.8;
  * it. The title theme, which plays alone, sets its own level on this bus.
  */
 const MUSIC_GAIN = 0.42;
-/** How gently the score steps back for a quiet room (time constant, s). */
+/**
+ * While a sheet covers the game (the hangar, ship tools, the map) the score plays from the next
+ * room: this much quieter, dB, and closed to this, Hz, over this time constant, s.
+ */
+const SETTLE_DB = 9;
+const SETTLE_HZ = 900;
 const SETTLE_SECONDS = 0.35;
 /** How fast a duck closes (time constant, s): the bed is down within 10 ms of the hit. */
 const DUCK_ATTACK = 0.004;
@@ -99,8 +107,8 @@ const SCORE_CARVE_DB = -4;
  * The score rides under the world's effects the way a mixer's side-chain
  * compressor does: the one-shots on `sfx` and `focus` (not the looping beds)
  * are rectified, smoothed over about a tenth of a second and turned into a
- * gain cut on the score of up to `SIDECHAIN_MAX_DB`, so every shot, chip and
- * whoosh is heard over the arrangement and the score swells back between
+ * gain cut on the score of up to `SIDECHAIN_MAX_DB`, so every shot and
+ * chip is heard over the arrangement and the score swells back between
  * them. The same key also pulls the lows shelf down (`SIDECHAIN_LOWS_DB`), so
  * a kick that lands on a mining hit steps out of its way. `SIDECHAIN_SENSE` sets how loud the effects must be to take the full
  * cut: a lone laser takes about 2 dB, a mining burst 5-6 dB, a break all of it.
@@ -120,7 +128,7 @@ const WEIGHT_DB = 4;
  * in the middle stay exactly as they were.
  */
 const WIDTH_HZ = 220;
-const WIDTH = 0.35;
+const WIDTH = 0.6;
 /**
  * Phone and tablet speakers roll off under about 150 Hz, so an impact's sub
  * drop and the score's kick would vanish on them. On a coarse-pointer device
@@ -135,15 +143,18 @@ const SPEAKER_HARMONICS_GAIN = 0.4;
 /** A handset speaker is loudest here, so the effects get a lift where a crack, a chip and a shot bite. */
 const SPEAKER_BITE_HZ = 2500;
 const SPEAKER_BITE_DB = 3;
+/** And one in the low mids it can still move, so a hit, a dented hull and a smash keep a body there. */
+const SPEAKER_CHEST_HZ = 260;
+const SPEAKER_CHEST_DB = 3.5;
 /** The longest the world stays muffled after a hit, s, and the shortest gap between muffles. */
 const MUFFLE_MAX_SECONDS = 0.4;
 const MUFFLE_COOLDOWN_SECONDS = 1;
 /** Time constant of the muffle opening again, s: about 95% open within half a second. */
 const MUFFLE_RELEASE = 0.16;
-/** Output ceiling of the final clipper, linear (-3 dBFS). */
-const TRUE_PEAK_CEILING = 10 ** (-3 / 20);
-/** Below this the clipper is a straight wire (-5.5 dBFS). */
-const CLIP_KNEE = 10 ** (-5.5 / 20);
+/** Output ceiling of the final clipper, linear (-1.8 dBFS). */
+const TRUE_PEAK_CEILING = 10 ** (-1.8 / 20);
+/** Below this the clipper is a straight wire (-4.5 dBFS). */
+const CLIP_KNEE = 10 ** (-4.5 / 20);
 const MUFFLE_OPEN_HZ = 20000;
 /**
  * The limiter sits above the clipper's knee and lets go fast. A crack's first
@@ -164,6 +175,8 @@ const LIMITER_MAKEUP_DB = 0.6 * -LIMITER_THRESHOLD_DB * (1 - 1 / LIMITER_RATIO);
 export interface Mixer {
   readonly context: AudioContext;
   readonly sfx: GainNode;
+  /** World effects that never key the score's side-chain: the air of flying. */
+  readonly air: GainNode;
   readonly focus: GainNode;
   readonly ui: GainNode;
   readonly music: GainNode;
@@ -172,8 +185,8 @@ export interface Mixer {
   readonly accents: GainNode;
   /** The world's continuous loops (engines, tow strain, furnace roar), ducked with the score. */
   readonly beds: GainNode;
-  /** Hold the score `depthDb` down for as long as a quiet room (the hangar) is open; 0 lets it back up. */
-  settleScore(depthDb: number): void;
+  /** Stand the score back, quieter and behind a low-pass, for as long as a sheet covers the game. */
+  settleScore(settled: boolean): void;
   /** Pull the whole score and the world's loops down under a big moment, then let them breathe back. */
   duckBeds(depthDb: number, holdSeconds: number, at?: number): void;
   /** Pull only the looping layers down while a stinger speaks, from `at` (context time). */
@@ -363,6 +376,28 @@ function speakerHarmonics(context: AudioContext, from: AudioNode, to: AudioNode)
   return chain;
 }
 
+/** What a handset adds to the effects: `from` arrives at `to` with its bite and its chest lifted. */
+function handsetVoice(context: AudioContext, from: AudioNode, to: AudioNode): AudioNode[] {
+  const lifts = [
+    [SPEAKER_BITE_HZ, SPEAKER_BITE_DB],
+    [SPEAKER_CHEST_HZ, SPEAKER_CHEST_DB],
+  ].map(([frequency = 0, gain = 0]) => {
+    const node = context.createBiquadFilter();
+    node.type = 'peaking';
+    node.frequency.value = frequency;
+    node.Q.value = 0.8;
+    node.gain.value = gain;
+    return node;
+  });
+  let previous = from;
+  for (const node of lifts) {
+    previous.connect(node);
+    previous = node;
+  }
+  previous.connect(to);
+  return lifts;
+}
+
 /** The width stage (see `WIDTH`): `from` arrives at `to` with its side signal lifted above `WIDTH_HZ`. */
 function widen(context: AudioContext, from: AudioNode, to: AudioNode): AudioNode[] {
   const split = context.createChannelSplitter(2);
@@ -434,6 +469,8 @@ export function createMixer(context: AudioContext): Mixer {
 
   const sfx = context.createGain();
   sfx.gain.value = SFX_GAIN;
+  const air = context.createGain();
+  air.gain.value = SFX_GAIN;
   const focus = context.createGain();
   focus.gain.value = SFX_GAIN;
   const ui = context.createGain();
@@ -442,6 +479,9 @@ export function createMixer(context: AudioContext): Mixer {
   music.gain.value = MUSIC_GAIN;
   const musicDuck = context.createGain();
   const settled = context.createGain();
+  const settledTone = context.createBiquadFilter();
+  settledTone.type = 'lowpass';
+  settledTone.frequency.value = MUFFLE_OPEN_HZ;
   const lows = context.createBiquadFilter();
   lows.type = 'lowshelf';
   lows.frequency.value = LOWS_SHELF_HZ;
@@ -461,20 +501,18 @@ export function createMixer(context: AudioContext): Mixer {
   bedsCarve.connect(bedsOpen);
   bedsOpen.connect(muffleFilter);
   const small = hasSmallSpeakers();
-  const bite = context.createBiquadFilter();
-  bite.type = 'peaking';
-  bite.frequency.value = SPEAKER_BITE_HZ;
-  bite.Q.value = 0.8;
-  bite.gain.value = small ? SPEAKER_BITE_DB : 0;
-  sfx.connect(bite);
-  bite.connect(muffleFilter);
-  const focusBite = context.createBiquadFilter();
-  focusBite.type = 'peaking';
-  focusBite.frequency.value = SPEAKER_BITE_HZ;
-  focusBite.Q.value = 0.8;
-  focusBite.gain.value = small ? SPEAKER_BITE_DB : 0;
-  focus.connect(focusBite);
-  focusBite.connect(master);
+  const voiced = small
+    ? [
+        ...handsetVoice(context, sfx, muffleFilter),
+        ...handsetVoice(context, air, muffleFilter),
+        ...handsetVoice(context, focus, master),
+      ]
+    : [];
+  if (!small) {
+    sfx.connect(muffleFilter);
+    air.connect(muffleFilter);
+    focus.connect(master);
+  }
   ui.connect(master);
   layers.connect(music);
   const breath = [0.54, 1.31].map((q) => {
@@ -493,7 +531,8 @@ export function createMixer(context: AudioContext): Mixer {
   scoreTail.connect(lows);
   lows.connect(musicDuck);
   musicDuck.connect(settled);
-  settled.connect(musicSide);
+  settled.connect(settledTone);
+  settledTone.connect(musicSide);
   musicSide.connect(musicCarve);
   musicCarve.connect(muffleFilter);
   const keyed = sidechain(context, [sfx, focus], musicSide, lows);
@@ -512,11 +551,13 @@ export function createMixer(context: AudioContext): Mixer {
     clip,
     muffleFilter,
     sfx,
+    air,
     focus,
     ui,
     music,
     musicDuck,
     settled,
+    settledTone,
     lows,
     layers,
     accents,
@@ -526,8 +567,7 @@ export function createMixer(context: AudioContext): Mixer {
     bedsOpen,
     musicCarve,
     musicSide,
-    bite,
-    focusBite,
+    ...voiced,
     ...breath,
     ...keyed,
     ...width,
@@ -536,16 +576,22 @@ export function createMixer(context: AudioContext): Mixer {
   return {
     context,
     sfx,
+    air,
     focus,
     ui,
     music,
     layers,
     accents,
     beds,
-    settleScore: (depthDb) => {
+    settleScore: (standsBack) => {
       const now = context.currentTime;
-      settled.gain.cancelScheduledValues(now);
-      settled.gain.setTargetAtTime(10 ** (-depthDb / 20), now, SETTLE_SECONDS);
+      for (const [param, target] of [
+        [settled.gain, standsBack ? 10 ** (-SETTLE_DB / 20) : 1],
+        [settledTone.frequency, standsBack ? SETTLE_HZ : MUFFLE_OPEN_HZ],
+      ] as const) {
+        param.cancelScheduledValues(now);
+        param.setTargetAtTime(target, now, SETTLE_SECONDS);
+      }
     },
     duckBeds: (depthDb, holdSeconds, at) => {
       duck(musicDuck.gain, context, depthDb, holdSeconds, musicState, at);
@@ -591,6 +637,7 @@ export function createMixer(context: AudioContext): Mixer {
     },
     setEffectsOpen: (open) => {
       sfx.gain.value = open ? SFX_GAIN : 0;
+      air.gain.value = open ? SFX_GAIN : 0;
       bedsOpen.gain.value = open ? 1 : 0;
       focus.gain.value = open ? SFX_GAIN : 0;
       ui.gain.value = open ? UI_GAIN : 0;

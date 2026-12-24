@@ -28,6 +28,11 @@ import { canvasManager } from './canvasSurface';
 import { drawCargoOffloads } from './cargoOffloadRenderer';
 import { collisionCourse } from './collisionCourse';
 import { drawContourBridges } from './contourBridgeRenderer';
+import {
+  drawContourLaserTicks,
+  type LiveLaserSource,
+  liveLaserPositions,
+} from './contourLaserRenderer';
 import { drawContourLayers } from './contourRenderer';
 import { drawContourTrack } from './contourTrackRenderer';
 import { crewCallsigns } from './crewCallsigns';
@@ -53,6 +58,8 @@ function viewZoom(
     : flightZoom(width, height);
 }
 
+const laserHosts: LiveLaserSource[] = [{ lasers: [] }];
+const liveLaserScratch: Position[] = [];
 const sceneBuilder = new SceneBuilder();
 let lastSceneAt: number | null = null;
 /** A hit that costs this much hull stops the frame and throws the camera. */
@@ -198,6 +205,25 @@ function drawWorldLayers(
   drawWorldRemains(currShip.position);
   drawRolyPolys(currShip.position);
   drawTerrainSpiders(currShip.position, currPlayer.id, currShip.health > 0 && !currShip.exploding);
+
+  let laserHostCount = 1;
+  const localLaserHost = laserHosts[0];
+  if (localLaserHost) {
+    localLaserHost.lasers = currShip.lasers;
+  }
+  for (const player of allPlayers) {
+    if (player.id !== localId && shouldDrawShipHull(player.ship)) {
+      const host = laserHosts[laserHostCount];
+      if (host) {
+        host.lasers = player.ship.lasers;
+      } else {
+        laserHosts.push({ lasers: player.ship.lasers });
+      }
+      laserHostCount++;
+    }
+  }
+  laserHosts.length = laserHostCount;
+  drawContourLaserTicks(currShip.position, liveLaserPositions(laserHosts, liveLaserScratch));
 
   drawRoidsRelative(currShip, roids);
   drawBeltEncounters(currShip.position, roids);

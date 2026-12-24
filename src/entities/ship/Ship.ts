@@ -162,6 +162,8 @@ class Ship {
    */
   contourLockBroke = false;
   private lettingGo = false;
+  /** When Contour Lock last had nothing to catch (`performance.now()`): the scene shows it. */
+  lockRefusedAt: number = Number.NEGATIVE_INFINITY;
   /** Local input revision prevents lagging snapshots from undoing a new toggle. */
   contourLockInputVersion = 0;
 
@@ -384,6 +386,12 @@ class Ship {
       }
     }
     return false;
+  }
+
+  /** Contour Lock was pressed and could not hold: said at the ship, in sight and sound. */
+  refuseContourLock(): void {
+    this.lockRefusedAt = performance.now();
+    playCue('contour-blocked');
   }
 
   toggleContourLock(): boolean {

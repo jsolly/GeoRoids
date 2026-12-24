@@ -62,7 +62,7 @@ export class CanvasHulls {
     for (const row of frame.hulls) {
       const half = HULL_REACH * row.scale;
       ctx.save();
-      ctx.globalAlpha = SHADOW.alpha * Math.max(0, 1 - row.spread) * row.alpha;
+      ctx.globalAlpha = SHADOW.alpha * Math.max(0, 1 - row.spread);
       ctx.translate(
         row.x + SHADOW_DIRECTION[0] * SHADOW.offset * row.scale,
         row.y + SHADOW_DIRECTION[1] * SHADOW.offset * row.scale
@@ -95,7 +95,6 @@ export class CanvasHulls {
       const { picture, angle } = pictures[i] as LitHull;
       const half = HULL_REACH * row.scale;
       ctx.save();
-      ctx.globalAlpha = row.alpha;
       ctx.translate(row.x, row.y);
       ctx.rotate(row.angle - angle);
       if (row.spread > 0) {

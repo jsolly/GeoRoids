@@ -480,28 +480,50 @@ export class HeroRaster {
       highlight: 0,
       flash: 0,
     };
+    // What the pixel before was in: most share its triangle, and nearly all its part.
+    let last = -1;
+    let index = -1;
+    let size = 1;
+    let curve = 0;
+    let v: Float32Array = new Float32Array(0);
+    let [oa, ob, oc] = [0, 0, 0];
+    let [wa, wb, wc] = [0, 0, 0];
+    const mix = (k: number) => at(v, oa + k) * wa + at(v, ob + k) * wb + at(v, oc + k) * wc;
     for (let cell = 0; cell < width * height; cell++) {
       const triangle = this.facet[cell] as number;
       if (triangle < 0) {
         pixels[cell * 4 + 3] = 0;
         continue;
       }
-      let index = starts.length - 1;
-      while ((starts[index] as number) > triangle) {
-        index--;
+      if (triangle !== last) {
+        last = triangle;
+        const before = index;
+        index = starts.length - 1;
+        while ((starts[index] as number) > triangle) {
+          index--;
+        }
+        const { index: corner, vertices } = scene.parts[index] as RasterPart;
+        v = vertices;
+        const first = (triangle - (starts[index] as number)) * 3;
+        oa = (corner[first] as number) * HERO_FLOATS;
+        ob = (corner[first + 1] as number) * HERO_FLOATS;
+        oc = (corner[first + 2] as number) * HERO_FLOATS;
+        inwardOf(vertices, [oa, ob, oc], surface.inward);
+        curve = curveOf(vertices, [oa, ob, oc]);
+        if (index !== before) {
+          // Models are only ever turned, moved and scaled evenly.
+          const { model } = scene.poses[index] as RasterPose;
+          size = Math.hypot(at(model, 0), at(model, 1), at(model, 2));
+          for (let i = 0; i < 9; i++) {
+            surface.turn[i] = at(model, Math.floor(i / 3) * 4 + (i % 3)) / size;
+          }
+        }
       }
       const part = scene.parts[index] as RasterPart;
       const pose = scene.poses[index] as RasterPose;
-      const v = part.vertices;
-      const first = (triangle - (starts[index] as number)) * 3;
-      const oa = (part.index[first] as number) * HERO_FLOATS;
-      const ob = (part.index[first + 1] as number) * HERO_FLOATS;
-      const oc = (part.index[first + 2] as number) * HERO_FLOATS;
-      const triangleAt = [oa, ob, oc] as const;
-      const wb = this.weights[cell * 2] as number;
-      const wc = this.weights[cell * 2 + 1] as number;
-      const wa = 1 - wb - wc;
-      const mix = (k: number) => at(v, oa + k) * wa + at(v, ob + k) * wb + at(v, oc + k) * wc;
+      wb = this.weights[cell * 2] as number;
+      wc = this.weights[cell * 2 + 1] as number;
+      wa = 1 - wb - wc;
       const { p, n } = surface;
       p[0] = mix(0);
       p[1] = mix(1);
@@ -533,12 +555,6 @@ export class HeroRaster {
       nx /= long;
       ny /= long;
       nz /= long;
-      inwardOf(v, triangleAt, surface.inward);
-      // Models are only ever turned, moved and scaled evenly.
-      const size = Math.hypot(at(m, 0), at(m, 1), at(m, 2));
-      for (let i = 0; i < 9; i++) {
-        surface.turn[i] = at(m, Math.floor(i / 3) * 4 + (i % 3)) / size;
-      }
       for (const r of [0, 1, 2] as const) {
         world[r] = (at(m, r) * nx + at(m, 4 + r) * ny + at(m, 8 + r) * nz) / size;
       }
@@ -570,7 +586,7 @@ export class HeroRaster {
       n[1] = ny;
       n[2] = nz;
       surface.pixel = (this.depth[cell] as number) * perPixel;
-      surface.curve = Math.min(1.5, curveOf(v, triangleAt) * surface.pixel * 0.7);
+      surface.curve = Math.min(1.5, curve * surface.pixel * 0.7);
       toKey(
         scene.key,
         this.side,

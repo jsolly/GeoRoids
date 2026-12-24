@@ -110,7 +110,7 @@ export class HeroHulls {
   >;
   private readonly shadow: Program<'u_view' | 'u_stand' | 'u_paint' | 'u_cast'>;
   private readonly quad: Program<
-    'u_rect' | 'u_span' | 'u_alpha' | 'u_hull' | 'u_bloom' | 'u_bloomGain' | 'u_aspect'
+    'u_rect' | 'u_span' | 'u_hull' | 'u_bloom' | 'u_bloomGain' | 'u_aspect'
   >;
   private readonly empty: WebGLVertexArrayObject;
   private readonly tiles: HeroTile[] = [];
@@ -168,7 +168,6 @@ export class HeroHulls {
     this.quad = this.link(HULL_QUAD_VERTEX, HULL_QUAD_FRAGMENT, [
       'u_rect',
       'u_span',
-      'u_alpha',
       'u_hull',
       'u_bloom',
       'u_bloomGain',
@@ -262,7 +261,7 @@ export class HeroHulls {
         cos * x + sin * y,
         cos * y - sin * x + Math.sin(row.bank) * SHADOW.bankSlide,
         1 / Math.cos(row.bank),
-        Math.max(0, 1 - row.spread) * row.alpha
+        Math.max(0, 1 - row.spread)
       );
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     }
@@ -290,7 +289,7 @@ export class HeroHulls {
       gl.bindTexture(gl.TEXTURE_2D, textures.light);
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, textures.paint);
-      gl.uniform1f(u.u_glow, SHIP_LIGHT.lamp * row.glow * row.alpha);
+      gl.uniform1f(u.u_glow, SHIP_LIGHT.lamp * row.glow);
       gl.uniform2f(u.u_roll, Math.cos(row.bank), Math.sin(row.bank) * HULL_DEPTH);
       this.drawPieces(u.u_stand, u.u_pieces, row);
     }
@@ -371,12 +370,11 @@ export class HeroHulls {
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.activeTexture(gl.TEXTURE0);
     for (let i = this.count - 1; i >= 0; i--) {
-      const { row, texture, size, rect } = this.tiles[i] as HeroTile;
+      const { texture, size, rect } = this.tiles[i] as HeroTile;
       const span = size / TILE;
       gl.bindTexture(gl.TEXTURE_2D, texture);
       gl.uniform4fv(u.u_rect, rect);
       gl.uniform1f(u.u_span, span);
-      gl.uniform1f(u.u_alpha, row.alpha);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     }
     gl.disable(gl.BLEND);

@@ -123,8 +123,6 @@ const JOLT = {
   coughMs: 240,
   coughRate: 15,
 } as const;
-/** A hull under spawn protection breathes between full and this share of its opacity, this often a second. */
-const PROTECTED = { least: 0.68, rate: 1.8 } as const;
 const HIT_SPARK: Readonly<Rgb> = [1, 0.66, 0.3];
 /** Pale enough to show over the near-black floor. */
 const HULL_SMOKE: Readonly<Rgb> = [0.3, 0.3, 0.33];
@@ -371,6 +369,14 @@ const VAPOUR = {
 } as const;
 /** A heading jump larger than this in one frame is a respawn or correction, not a turn. */
 const MAX_TURN_STEP = 1;
+/**
+ * A lock lays the hull along its line in one frame. Past this turn (radians) the hull is thrown
+ * into a full bank that rolls out as it settles, and its plume starts afresh down the new
+ * heading, as long as it was, instead of folding round the corner.
+ */
+const LOCK_SNAP = 0.2;
+/** Samples a plume started afresh is laid out with. */
+const PLUME_REPLAY = 14;
 /** Speed (world units per frame) that counts as full cruise for a teammate's engines. */
 const CRUISE_SPEED = SHIP.MAX_VELOCITY * 0.45;
 /** Floats per exhaust sample: x0, y0, vx, vy, t0, life, half width, alpha, starts-a-ribbon, billow place. */
@@ -440,6 +446,8 @@ interface ShipPose {
   row: HullRow | null;
   shots: WeakSet<object>;
   seen: boolean;
+  /** Whether the hull rode a contour last frame. */
+  locked: boolean;
   /** The completion flare of the current deploy assembly was spawned. */
   assembled: boolean;
 }
@@ -629,16 +637,18 @@ export class ShipScene {
     // Roll toward the turn from the heading's own rate of change, local and remote alike.
     const step = wrapAngle(ship.angle - pose.angle);
     pose.angle = ship.angle;
-    const turnRate = dt > 0 && Math.abs(step) < MAX_TURN_STEP ? step / (dt / 1000) : 0;
+    const locked = ship.contourLock !== null;
+    const snapped = locked && !pose.locked && Math.abs(step) > LOCK_SNAP;
+    pose.locked = locked;
+    // A lock's jump is no turn: the hull rolls out of its bank at the rate it is really turning.
+    const turned = dt > 0 && !snapped && Math.abs(step) < MAX_TURN_STEP;
+    const turnRate = turned ? step / (dt / 1000) : 0;
     pose.turnRate = easeToward(pose.turnRate, turnRate, dt, SHIP_BANK.steadyMs);
     const bankGoal = Math.tanh(pose.turnRate / SHIP_BANK.leanTurnRate) * SHIP_BANK.maxRadians;
     const settling = Math.abs(bankGoal) < Math.abs(pose.bank) && bankGoal * pose.bank >= 0;
-    pose.bank = easeToward(
-      pose.bank,
-      bankGoal,
-      dt,
-      settling ? SHIP_BANK.settleMs : SHIP_BANK.responseMs
-    );
+    pose.bank = snapped
+      ? Math.sign(step) * SHIP_BANK.maxRadians
+      : easeToward(pose.bank, bankGoal, dt, settling ? SHIP_BANK.settleMs : SHIP_BANK.responseMs);
     // Engines: the local pilot's thrust intent, a teammate's cruise speed.
     const speed = Math.hypot(ship.velocity.x, ship.velocity.y);
     const hover = (1 - pose.engine) * Math.max(0, 1 - speed / HOVER.stillBelow);
@@ -782,12 +792,6 @@ export class ShipScene {
       heat: pose.heat * ignition,
       struck: pose.struck,
       wound: pose.wound,
-      alpha:
-        ship.blinkCount > 0
-          ? 1 -
-            (1 - PROTECTED.least) *
-              (0.5 + 0.5 * Math.sin(frame.time * PROTECTED.rate * 2 * Math.PI))
-          : 1,
       muzzle: pose.muzzle * ignition,
       flash,
       damage: lost,
@@ -809,7 +813,7 @@ export class ShipScene {
         this.trimPuff(frame, ship, drawX, drawY);
       }
     }
-    this.exhaust(frame, ship, pose, pose.row, color, dt, ignition, dim);
+    this.exhaust(frame, ship, pose, pose.row, color, dt, ignition, dim, snapped);
     this.vapour(frame, ship, pose, pose.row, dt, ignition);
   }
 
@@ -855,6 +859,7 @@ export class ShipScene {
         row: null,
         shots,
         seen: true,
+        locked: ship.contourLock !== null,
         assembled: false,
       };
       this.poses.set(id, pose);
@@ -1135,7 +1140,8 @@ export class ShipScene {
     identity: Readonly<Rgb>,
     dtMs: number,
     ignition: number,
-    dim: number
+    dim: number,
+    snapped: boolean
   ): void {
     const { bells } = row.hull.bake;
     const { x, y } = row;
@@ -1178,7 +1184,7 @@ export class ShipScene {
       kick;
     const running = dt > 0 && ignition > 0;
     // The poses this frame's samples are laid between: last frame's drawn pose and this one.
-    const resumed = Number.isFinite(pose.lastX) && Number.isFinite(pose.lastTime);
+    const resumed = !snapped && Number.isFinite(pose.lastX) && Number.isFinite(pose.lastTime);
     const fromX = resumed ? pose.lastX : x;
     const fromY = resumed ? pose.lastY : y;
     const turn = resumed ? wrapAngle(ship.angle - pose.lastAngle) : 0;
@@ -1195,13 +1201,10 @@ export class ShipScene {
     const fromCarryX = (resumed ? pose.lastVx : velocityX) * carry;
     const fromCarryY = (resumed ? pose.lastVy : velocityY) * carry;
     // The jet's own heading trails the hull's a little (`steadyMs`), so stick corrections cancel.
-    const fromLag = pose.jetLag;
+    const fromLag = snapped ? 0 : pose.jetLag;
     pose.jetLag = Math.max(
       -ENGINE_TRAIL.steadyLag,
-      Math.min(
-        ENGINE_TRAIL.steadyLag,
-        (pose.jetLag + turn) * Math.exp(-dtMs / ENGINE_TRAIL.steadyMs)
-      )
+      Math.min(ENGINE_TRAIL.steadyLag, (fromLag + turn) * Math.exp(-dtMs / ENGINE_TRAIL.steadyMs))
     );
     const t0 = tangentScale(pose.lastVx, pose.lastVy, span, chord);
     const t1 = tangentScale(velocityX, velocityY, span, chord);
@@ -1285,6 +1288,29 @@ export class ShipScene {
         dim *
         (0.4 + 0.6 * level) *
         (ship.contourLock === null ? 1 : ENGINE_TRAIL.lockedShare);
+      if (snapped) {
+        // The plume it would have if it had come down its line all along, oldest first.
+        trail.count = 0;
+        const replayed = running ? PLUME_REPLAY : 0;
+        for (let i = replayed; i > 0; i--) {
+          const age = (life * i) / PLUME_REPLAY;
+          trail.billow += (ENGINE_TRAIL.billows * exhaust * (life / PLUME_REPLAY)) / ship.r;
+          this.pushSample(
+            trail,
+            bellX - velocityX * age,
+            bellY - velocityY * age,
+            velocityX * carry - Math.cos(ship.angle) * exhaust,
+            velocityY * carry + Math.sin(ship.angle) * exhaust,
+            frame.time - age,
+            life,
+            halfWidth,
+            alpha,
+            i === PLUME_REPLAY,
+            trail.billow
+          );
+        }
+        trail.idle = false;
+      }
       // A fresh ribbon has no previous pose to fill in from: it starts at the bell. A cold engine
       // has no steps, so it lays nothing.
       const fresh = jumped || trail.idle;

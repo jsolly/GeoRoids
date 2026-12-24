@@ -16,7 +16,7 @@ import { COURT_REFLECTORS, RICOCHET_COURT } from '../../../shared/ricochetCourt'
 import { isResourceTapUtility } from '../../../shared/shipUtilities';
 import { TERRAIN } from '../../../shared/terrainConfig';
 import type { AsteroidMaterial, ImpactEvent, LootData, Position } from '../../../shared-types';
-import { PALETTE, VISUAL } from '../../constants';
+import { PALETTE } from '../../constants';
 import { rockBreakHoldMs } from '../../constants/rock-break';
 import { cameraMotionAllowed } from '../../constants/user-preferences';
 import type { Laser } from '../../entities/laser/Laser';
@@ -31,7 +31,6 @@ import type { Ship } from '../../entities/ship/Ship';
 import { harpoonTetherStyle } from '../../entities/ship/shipRenderer';
 import { shouldDrawShipHull } from '../../entities/ship/shipUtils';
 import type { FallingMeteor } from '../../network/meteorField';
-import { getWorldRemains } from '../../network/worldExploration';
 import { currentTerrainFloor } from '../../physics/terrain/terrainSession';
 import type { CollisionThreat } from '../collisionCourse';
 import { visibleContourLayers } from '../contourRenderer';
@@ -39,12 +38,10 @@ import { crewCallsigns } from '../crewCallsigns';
 import { CONTOUR_LOCK_LOOK, dustStreak, FLOOR_LIGHT, floorReliefFor } from './floorLook';
 import { FloorCrossings, FloorStrikes, RAIL_BREAK_COLOR, RideSurge } from './floorSurge';
 import { emitFurnaces } from './furnaceScene';
-import { HEADLIGHT, writeHeadlight } from './headlights';
 import { LockedRail, type RailPoint } from './lockedRail';
 import { eoMeshId, type MeshId, meshAtlas } from './meshes';
 import { MeteorScene } from './meteorScene';
 import { PARTICLE_KIND, type ParticleKind } from './particles';
-import { hashId, rollTurn } from './rockBodies';
 import { RockEffects, SMOKE, SPARK } from './rockEffects';
 import { rockForms } from './rockForms';
 import { mineralLook, rockMineralId } from './rockMinerals';
@@ -188,7 +185,7 @@ function emitNugget(
     alpha: NUGGET.halo,
     occlusion: 0,
   });
-  pushRock(frame, x, y, drop.radius, rollTurn(seed, spin), {
+  pushRock(frame, x, y, drop.radius, spin, {
     form: rockForms.shard(id, seed),
     mineral: id,
     seed,
@@ -268,6 +265,14 @@ function ridePace(ship: Ship): number {
   return Math.min(1, Math.hypot(ship.velocity.x, ship.velocity.y) / top);
 }
 
+function hashId(id: string): number {
+  let hash = 2166136261;
+  for (let i = 0; i < id.length; i++) {
+    hash = Math.imul(hash ^ id.charCodeAt(i), 16777619);
+  }
+  return (hash >>> 0) % 65521;
+}
+
 /** Live state the builder remembers between frames to notice new events. */
 export class SceneBuilder {
   private readonly lastHealth = new Map<string, number>();
@@ -276,7 +281,6 @@ export class SceneBuilder {
   /** The crew in drawing priority, rebuilt each frame. */
   private readonly hullOrder: Player[] = [];
   /** Shots whose impact burst already spawned: each hit bursts once, on the frame it lands. */
-  private readonly burstShots = new WeakSet<object>();
   private readonly pendingBreaks: {
     x: number;
     y: number;
@@ -290,8 +294,6 @@ export class SceneBuilder {
   /** Rock hits, knocks, wear, breaks and shards. */
   private readonly bolts: Laser[] = [];
   private readonly rockEffects = new RockEffects(() => this.random());
-  /** The loot blast already drawn bursting. */
-  private burstBlast: ReturnType<LootField['getBlast']> = null;
   /** Breaks queued since the last build: the frame that draws them shakes the camera. */
   private queuedBreaks = 0;
   private readonly meteorScene = new MeteorScene(() => this.random());
@@ -428,7 +430,6 @@ export class SceneBuilder {
     const local = inputs.localPlayer.ship;
     this.floor(frame, local, inputs.contourFocus, inputs.dtMs);
     this.partnerLocks(frame, inputs);
-    this.headlights(frame, inputs);
     this.wakes(frame, inputs);
     this.strikes.emit(frame, this.still);
     this.meteorScene.courses(frame, inputs.meteors, inputs.threats, local);
@@ -450,7 +451,6 @@ export class SceneBuilder {
     this.meteorScene.burst(frame);
     this.shots(frame, inputs.players);
     this.bursts(frame);
-    this.rockEffects.shineLights(frame, inputs.nowMs);
     return events;
   }
 
@@ -712,45 +712,6 @@ export class SceneBuilder {
     }
   }
 
-  /** Every flying hull lights the floor ahead of it; wrecks lying in the beam shade it. */
-  private headlights(frame: SceneFrame, inputs: SceneInputs): void {
-    const wrecks = getWorldRemains()
-      .filter((asset) => asset.kind === 'ship-remains')
-      .map((asset) => asset.position);
-    const own = inputs.localPlayer.ship;
-    this.headlight(frame, own, HEADLIGHT.own, wrecks);
-    for (const player of inputs.players) {
-      if (player.ship !== own) {
-        this.headlight(frame, player.ship, HEADLIGHT.teammate, wrecks);
-      }
-    }
-  }
-
-  private headlight(
-    frame: SceneFrame,
-    ship: Ship,
-    light: number,
-    wrecks: readonly Position[]
-  ): void {
-    const { x, y } = ship.position;
-    if (
-      ship.exploding ||
-      ship.health <= 0 ||
-      ship.furnaceTransit ||
-      frame.headlightCount >= HEADLIGHT.capacity ||
-      !frame.isVisible(x, y, HEADLIGHT.range)
-    ) {
-      return;
-    }
-    writeHeadlight(
-      frame.headlights,
-      frame.headlightCount,
-      { x, y, angle: ship.angle, light },
-      wrecks
-    );
-    frame.headlightCount += 1;
-  }
-
   /**
    * Every pilot pushes a pressure wake through the floor and plucks the contours it crosses, and
    * leaves streamlines while riding the current.
@@ -843,10 +804,6 @@ export class SceneBuilder {
     const blast = LootField.getInstance().getBlast();
     if (blast && Number.isFinite(blast.radius) && blast.radius > 0) {
       emitDangerRing(frame, blast.position.x, blast.position.y, blast.radius);
-      if (blast !== this.burstBlast) {
-        this.burstBlast = blast;
-        this.rockEffects.burstPickup(frame, blast.position, blast.radius, blast.mineral ?? 'metal');
-      }
     }
     // Only rare pickups float; ordinary drops never read the motion preferences.
     let still: boolean | undefined;
@@ -1045,24 +1002,13 @@ export class SceneBuilder {
       const own = crewCallsigns.rgbOf(player.id) ?? CREW_LOOK.teammate.identity;
       for (const laser of player.ship.lasers) {
         const { x, y } = laser.position;
-        if (!frame.isVisible(x, y, LASER_TRAIL + 20) || this.rockEffects.hides(laser)) {
+        if (!frame.isVisible(x, y, LASER_TRAIL + 20) || laser.landing !== null) {
           continue;
         }
         const rgb = laserDamagesShips(laser.bounceCount) ? DANGER : own;
         look.color[0] = rgb[0];
         look.color[1] = rgb[1];
         look.color[2] = rgb[2];
-        if (laser.explodeTime > 0) {
-          const t = 1 - laser.explodeTime / Math.ceil(LASER.EXPLODE_DURATION * GAME.FPS);
-          if (!this.burstShots.has(laser)) {
-            this.burstShots.add(laser);
-            this.impact(frame, x, y, rgb);
-          }
-          look.alpha = 1 - t;
-          pushLine(frame, 'air', x, y, x, y, look);
-          look.alpha = 1;
-          continue;
-        }
         const speed = Math.hypot(laser.velocity.x, laser.velocity.y) || 1;
         const tail = LASER_TRAIL * (laser.energy ?? 1);
         pushLine(
@@ -1198,41 +1144,6 @@ export class SceneBuilder {
       ship.r * 0.6,
       SPARK,
       1,
-      0
-    );
-  }
-
-  private impact(frame: SceneFrame, x: number, y: number, color: Readonly<Rgb>): void {
-    for (let i = 0; i < 6; i++) {
-      const angle = this.random() * Math.PI * 2;
-      const speed = 50 + this.random() * 90;
-      this.particle(
-        frame,
-        PARTICLE_KIND.spark,
-        x,
-        y,
-        Math.cos(angle) * speed,
-        Math.sin(angle) * speed,
-        0.22,
-        1.6,
-        0.4,
-        color,
-        1,
-        4
-      );
-    }
-    this.particle(
-      frame,
-      PARTICLE_KIND.ring,
-      x,
-      y,
-      0,
-      0,
-      0.25,
-      3,
-      VISUAL.LASER_EXPLODE_RADIUS * 1.6,
-      color,
-      0.9,
       0
     );
   }

@@ -5,6 +5,7 @@ import {
 } from '../../shared/asteroidPhenomena';
 import { findNearestAsteroidImpact, reflectVector } from '../../shared/asteroidReflection';
 import { pointsForRoidSize } from '../../shared/asteroidScale';
+import { boltLifeTicks } from '../../shared/boltFlight';
 import { isCombatantImmune, laserDamagesShips } from '../../shared/combat';
 import { DAMAGE, GAME, LASER, SHIP } from '../../shared/constants/gameplay';
 import { isEquipmentId } from '../../shared/equipment';
@@ -41,7 +42,6 @@ export interface ServerLaser {
   position: Position;
   prevPosition: Position;
   velocity: Velocity;
-  distTraveled: number;
   hasExploded: boolean;
   energy: number;
   bounces: number;
@@ -62,8 +62,6 @@ type LaserAuxiliaryTarget = {
 const PLAYER_SHOOT_POSE_ALLOWANCE_MS = 250;
 /** Bounded positional rounding/muzzle disagreement in addition to the movement allowance. */
 const PLAYER_SHOOT_MUZZLE_SLOP = 8;
-/** Stationary/counter-thrust shots must not remain in the authoritative list forever. */
-const PLAYER_LASER_MAX_LIFETIME_MS = Math.ceil(5000 / GAME.MOTION_SCALE);
 
 /** Authoritative shot admission, flight, contacts and delivery state. */
 export class LaserCombat {
@@ -78,7 +76,6 @@ export class LaserCombat {
   }> = [];
   private pendingShotSounds: Array<{ laser: ServerLaser; position: Position }> = [];
   private readonly shootBudgets = new WeakMap<GameEntity, { tokens: number; at: number }>();
-  private readonly laserExpiry = new WeakMap<ServerLaser, number>();
 
   constructor(private readonly inputs: LaserCombatInputs) {}
 
@@ -90,7 +87,6 @@ export class LaserCombat {
         ownerId: laser.ownerId,
 
         position: { ...laser.position },
-        prevPosition: { ...laser.prevPosition },
         velocity: { ...laser.velocity },
         energy: laser.energy,
         bounces: laser.bounces,
@@ -178,7 +174,6 @@ export class LaserCombat {
       return null;
     }
     this.shootBudgets.set(shooter, { tokens: available - 1, at: now });
-    this.laserExpiry.set(laser, now + PLAYER_LASER_MAX_LIFETIME_MS);
     return laser;
   }
 
@@ -204,7 +199,6 @@ export class LaserCombat {
       position: { x: position.x, y: position.y },
       prevPosition: { x: position.x, y: position.y },
       velocity: { x: vx, y: vy },
-      distTraveled: 0,
       hasExploded: false,
       energy: 1,
       bounces: 0,
@@ -224,7 +218,7 @@ export class LaserCombat {
   }
 
   /** Move live lasers and apply at most one break per asteroid / laser. */
-  public advance(now = this.inputs.now()): AppliedAsteroidHit[] {
+  public advance(): AppliedAsteroidHit[] {
     const hits: AppliedAsteroidHit[] = [];
     if (this.lasers.length === 0) {
       return hits;
@@ -234,13 +228,8 @@ export class LaserCombat {
       if (laser === undefined) {
         continue;
       }
-      if (laser.hasExploded || now >= (this.laserExpiry.get(laser) ?? Infinity)) {
-        this.lasers.splice(i, 1);
-        continue;
-      }
-
       laser.age++;
-      if (laser.age > ASTEROID_INTERACTIONS.maxLaserFrames) {
+      if (laser.hasExploded || laser.age >= boltLifeTicks(laser.velocity)) {
         this.lasers.splice(i, 1);
         continue;
       }
@@ -249,12 +238,6 @@ export class LaserCombat {
         x: laser.position.x + laser.velocity.x,
         y: laser.position.y + laser.velocity.y,
       };
-      laser.distTraveled += Math.hypot(laser.velocity.x, laser.velocity.y);
-
-      if (laser.distTraveled >= LASER.MAX_TRAVEL_DISTANCE) {
-        this.lasers.splice(i, 1);
-        continue;
-      }
 
       // Powered cargo ignores ordinary laser traffic; fragments join the shared
       // index as they split, before the next shot resolves.

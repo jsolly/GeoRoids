@@ -230,7 +230,7 @@ export const FLOOR_LIGHT = {
    * Light sources. Reach is world units (a hull or rock reach also grows with
    * its radius); shadow is the contact shadow's radius in body radii.
    */
-  localShip: { reach: 300, intensity: 0.7, shadow: 3 },
+  localShip: { reach: 260, intensity: 0.2, shadow: 3.8 },
   /**
    * Ship pools are sized for a view whose short side spans this many world
    * units (a desktop window); a narrower view (a phone) shrinks them in

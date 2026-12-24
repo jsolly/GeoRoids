@@ -711,7 +711,7 @@ export const scenarios = {
       cargo: 320,
       rocks: [
         { name: 'wall', material: 'metal', size: 40, health: 100_000, at: layout.at(460) },
-        { name: 'far', material: 'ice', size: 34, health: 100_000, at: layout.at(-420, 60) },
+        { name: 'far', material: 'ice', size: 34, at: layout.at(-420, 60) },
       ],
     }),
     steps: [

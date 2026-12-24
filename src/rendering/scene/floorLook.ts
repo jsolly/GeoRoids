@@ -495,16 +495,19 @@ export const CONTOUR_LOCK_LOOK = {
   behind: 260,
   rideAhead: 900,
   /** The rail ahead of the ship burns this much hotter than the rail behind it, once riding. */
-  leadGain: 0.3,
+  leadGain: 0.6,
   /** How far the lit line turns to the pilot's color, and how opaque it gets. */
   colorMix: 1,
   opacity: 0.95,
-  /** Extra core half width (CSS px), glow radius factor and glow strength factor at full lock. */
-  widen: 0.85,
-  glowGrowth: 1.6,
-  glowGain: 1.8,
+  /**
+   * Whatever line is caught, its rail starts from an index line's weight. Then extra core half
+   * width (CSS px), glow radius factor and glow strength factor at full lock.
+   */
+  widen: 0.95,
+  glowGrowth: 1.7,
+  glowGain: 2.5,
   /** Above full lock (the pulse riding over the lit rail) the core runs toward white. */
-  hotWhite: 0.55,
+  hotWhite: 0.75,
   /** A capture in reach breathes at this strength and rate. */
   candidate: 0.4,
   candidateSwing: 0.1,
@@ -683,8 +686,9 @@ export function lockedInk(
     out.color[c] = toward + (1 - toward) * hot;
   }
   out.alpha = ink.alpha + (look.opacity - ink.alpha) * lit;
-  out.halfWidth = ink.halfWidth + look.widen * lock;
-  out.glow = ink.glow * (1 + look.glowGrowth * lock);
+  const { indexHalfWidth, indexGlow } = CONTOUR_INK;
+  out.halfWidth = ink.halfWidth + (indexHalfWidth - ink.halfWidth) * lit + look.widen * lock;
+  out.glow = (ink.glow + (indexGlow - ink.glow) * lit) * (1 + look.glowGrowth * lock);
   return out;
 }
 
@@ -1525,7 +1529,7 @@ float lockedInk(float lock, vec3 focusColor, inout vec3 color, inout float alpha
   color = mix(color, focusColor, lit * ${glslFloat(CONTOUR_LOCK_LOOK.colorMix)});
   color = mix(color, vec3(1.0), hot);
   alpha = mix(alpha, ${glslFloat(CONTOUR_LOCK_LOOK.opacity)}, lit);
-  halfWidth += ${glslFloat(CONTOUR_LOCK_LOOK.widen)} * lock;
-  glow *= 1.0 + ${glslFloat(CONTOUR_LOCK_LOOK.glowGrowth)} * lock;
+  halfWidth = mix(halfWidth, ${glslFloat(CONTOUR_INK.indexHalfWidth)}, lit) + ${glslFloat(CONTOUR_LOCK_LOOK.widen)} * lock;
+  glow = mix(glow, ${glslFloat(CONTOUR_INK.indexGlow)}, lit) * (1.0 + ${glslFloat(CONTOUR_LOCK_LOOK.glowGrowth)} * lock);
   return 1.0 + ${glslFloat(CONTOUR_LOCK_LOOK.glowGain - 1)} * lit;
 }`;

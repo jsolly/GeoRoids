@@ -6,6 +6,7 @@
 
 import { BURST_LIGHT_GLSL } from '../scene/burstLights';
 import {
+  CONTOUR_INK,
   CONTOUR_LOCK_GLSL,
   CONTOUR_LOCK_LOOK,
   CONTOUR_RAIL_GLSL,
@@ -101,6 +102,11 @@ void main() {
   bool onRail = abs(levelRail.x - u_focusLine.x) < 0.25 && abs(levelRail.y - u_focusLine.y) < 0.5;
   float focused = u_focusLine.z > 0.0 && onRail ? 1.0 : 0.0;
   float lockMax = focused * u_focusLine.z;
+  if (focused > 0.5) {
+    // A rail grows from an index line's weight, so its quad must hold that.
+    halfWidth = max(halfWidth, ${glslFloat(CONTOUR_INK.indexHalfWidth)} * u_widthScale);
+    glow = max(glow, ${glslFloat(CONTOUR_INK.indexGlow)} * u_widthScale);
+  }
   float reach = halfWidth + ${glslFloat(CONTOUR_LOCK_LOOK.widen)} * u_widthScale * lockMax
     + glow * (1.0 + ${glslFloat(CONTOUR_LOCK_LOOK.glowGrowth)} * lockMax) * 2.5 + u_pixel * 1.5;
   // A contour runs on into its next segment within a few degrees, so its quad only has to fill
@@ -117,7 +123,7 @@ void main() {
   }
   v_world = world;
   v_length = len;
-  v_style = vec4(halfWidth, glow, i_style.zw);
+  v_style = vec4(i_style.xy * u_widthScale, i_style.zw);
   v_tail = i_tail;
   // A contour row keeps its distance along the rail where other lines keep their occlusion.
   v_rail = i_tail.z;
@@ -175,6 +181,7 @@ void main() {
     halfWidth += ${glslFloat(FLOOR_SURGE.inkWiden)} * lit * u_widthScale;
   }
   float glowGain = 1.0;
+  vec3 halo = color;
   if (v_focused > 0.5) {
     // The lock look is sized in CSS pixels, like the contour ink it lights.
     float at = v_rail + clamp(v_local.x, 0.0, v_length);
@@ -183,6 +190,8 @@ void main() {
     float cssHalf = halfWidth / u_widthScale;
     float cssGlow = glowRadius / u_widthScale;
     glowGain = lockedInk(lock, focusColor, color, alpha, cssHalf, cssGlow);
+    // However white its core burns, the rail's halo keeps the pilot's color.
+    halo = mix(color, focusColor, min(1.0, lock));
     halfWidth = cssHalf * u_widthScale;
     glowRadius = cssGlow * u_widthScale;
   }
@@ -192,8 +201,7 @@ void main() {
   // Sub-pixel cores keep their brightness as coverage rather than vanishing.
   core *= min(1.0, halfWidth / (u_pixel * 0.5));
   float glow = exp(-(d * d) / (glowRadius * glowRadius)) * (v_style.y > 0.0 ? u_glowAlpha * glowGain : 0.0);
-  float light = (core + glow) * alpha;
-  outColor = vec4(color * light, u_floorLit > 0.5 ? 0.0 : min(1.0, core * alpha) * v_tail.z);
+  outColor = vec4((color * core + halo * glow) * alpha, u_floorLit > 0.5 ? 0.0 : min(1.0, core * alpha) * v_tail.z);
 }`;
 
 /** Headlight beams (`headlights.ts`): one quad of floor per beam, added under every body. */

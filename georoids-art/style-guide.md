@@ -249,7 +249,9 @@ scatters.
   line turns the pilot's color at full brightness, sparks fly both ways
   along the rail, two pulses of light race out along it and light the ledges
   they pass, and the camera eases out a little. Never a disc or a color of
-  its own: the rail itself is the effect. As the ride goes on the rail ahead
+  its own: the rail itself is the effect. Whatever
+  line is caught, the rail is the heaviest and hottest on screen: a core that
+  runs to white in a halo of the pilot's color. As the ride goes on the rail ahead
   burns brighter and further, hard bends grind sparks and dust off the
   terrace lip, and on release it drains away along the rail in half a second,
   dark from the ship outward, while one hot streak and its sparks sling on ahead.

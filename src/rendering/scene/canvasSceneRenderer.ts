@@ -582,9 +582,16 @@ export class CanvasSceneRenderer {
         ctx.lineTo(segment.bx, segment.by);
       }
       const glow = (lit.alpha * CONTOUR_INK.glowAlpha * glowGain * 0.9) / LOCK_GLOW_RINGS;
-      ctx.strokeStyle = colorStyle(r, g, b, glow);
+      // As in the GL shader, the halo keeps the rail's color however white its core burns.
+      const held = Math.min(1, lock);
+      ctx.strokeStyle = colorStyle(
+        r + ((railColor[0] as number) - r) * held,
+        g + ((railColor[1] as number) - g) * held,
+        b + ((railColor[2] as number) - b) * held,
+        glow
+      );
       for (let ring = 1; ring <= LOCK_GLOW_RINGS; ring++) {
-        const across = lit.halfWidth + (lit.glow * 1.3 * ring) / LOCK_GLOW_RINGS;
+        const across = lit.halfWidth + (lit.glow * 0.8 * ring) / LOCK_GLOW_RINGS;
         ctx.lineWidth = Math.max(across * 2 * widthScale, pixel);
         ctx.stroke();
       }

@@ -327,7 +327,7 @@ const RIDE = {
   glowStep: 48,
   glowRadius: 96,
   glowGrowth: 80,
-  glowLight: 0.24,
+  glowLight: 0.34,
   /** The ground under a ride turns this far toward this deep blue, so the hull stands off its own light. */
   ground: [0.1, 0.36, 1] as Rgb,
   groundShare: 0.6,

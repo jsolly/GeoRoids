@@ -47,16 +47,12 @@ export interface HullRow {
   identity: Readonly<Rgb>;
   /** 0..1 thrust: how much the engine bells light the plating round them. */
   engine: number;
-  /** 0..1 how hot the bells are: an idling engine shows a low flame in the pilot's colour. */
-  heat: number;
   /** 0..1 light a shot just fired throws back on the nose. */
   muzzle: number;
-  /** 0..1 hit flash, and the world angle from the hull's centre toward the blow: that side flares. */
+  /** 0..1 hit flash. */
   flash: number;
-  struck: number;
-  /** 0..1 lost health, burnt into the plating, and the bearing of the last blow in the hull's own axes. */
+  /** 0..1 lost health: it spreads scorch over the plating. */
   damage: number;
-  wound: number;
   /** How full the cargo hold is, 0..1, and its crates' glow: 1, pulsing while the hold is full. */
   cargo: number;
   cargoLamp: number;
@@ -64,8 +60,6 @@ export interface HullRow {
   glow: number;
   /** Which wing marking the pilot flies (`PILOT_MARKS`); -1 is none. */
   mark: number;
-  /** 0..1: a hull under spawn protection breathes, and is always drawn. */
-  alpha: number;
 }
 /**
  * x, y, size, lift | form row (`rockForms`), seed, flash, alpha |
@@ -254,8 +248,6 @@ interface MeshLook {
   gloss: number;
   albedo: number;
   flash?: number;
-  /** World angle from a crew hull's centre toward the blow that lit `flash`: only that side flares. */
-  struck?: number;
   glow?: number;
   alpha?: number;
   /** Height above the floor, in units of the instance scale; offsets the drop shadow. */
@@ -579,18 +571,12 @@ export const RIBBON_LOOK = {
   hazeGain: 1.3,
   /** The core narrows from `hotFalloff` at full heat to `coreFalloff` as it cools. */
   coreFalloff: 16,
-  hotFalloff: 9,
-  /** Share of the width, squared, over which a hot core's body ends, and the haze it gives up. */
-  bodyFrom: 0.08,
-  bodyTo: 0.3,
-  hotHazeLost: 0.45,
+  hotFalloff: 6.5,
   coreGain: 1.9,
   core: [1, 0.96, 0.86] as Rgb,
-  whiteFrom: 0.5,
+  whiteFrom: 0.45,
   /** How bright a churning ribbon's thickest gas is, against the same light spread evenly. */
-  billowGain: 1.45,
-  /** What is left of it between two billows: thin gas, never a hole. */
-  billowFloor: 0.3,
+  billowGain: 1.7,
 } as const;
 
 /** One cross-section of a light ribbon. */

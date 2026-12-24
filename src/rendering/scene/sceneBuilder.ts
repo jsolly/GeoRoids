@@ -12,11 +12,9 @@ import { laserDamagesShips } from '../../../shared/combat';
 import { GAME, LASER, SHIP, WIRE_PALETTE } from '../../../shared/constants/gameplay';
 import { contourLockSpeed } from '../../../shared/contourLock';
 import { cargoCapacity } from '../../../shared/economy';
-import { METEOR } from '../../../shared/meteors';
 import { COURT_REFLECTORS, RICOCHET_COURT } from '../../../shared/ricochetCourt';
 import { isResourceTapUtility } from '../../../shared/shipUtilities';
 import { TERRAIN } from '../../../shared/terrainConfig';
-import { SPIDER } from '../../../shared/terrainSpider';
 import type {
   AsteroidMaterial,
   ImpactEvent,
@@ -40,9 +38,7 @@ import { harpoonTetherStyle } from '../../entities/ship/shipRenderer';
 import { shouldDrawShipHull } from '../../entities/ship/shipUtils';
 import type { FallingMeteor } from '../../network/meteorField';
 import { getWorldRemains, worldFurnaces } from '../../network/worldExploration';
-import { getSpiderField } from '../../physics/terrain/spiderSession';
 import { currentTerrainFloor } from '../../physics/terrain/terrainSession';
-import { blowBearing } from '../blowBearing';
 import type { CollisionThreat } from '../collisionCourse';
 import { visibleContourLayers } from '../contourRenderer';
 import { crewCallsigns } from '../crewCallsigns';
@@ -270,15 +266,6 @@ function shipPoolShare(frame: SceneFrame): number {
   return Math.min(1, Math.max(FLOOR_LIGHT.minPoolShare, shortSide / FLOOR_LIGHT.poolView));
 }
 
-const localFloor: Rgb = [0, 0, 0];
-/** The colour the floor takes from the local pilot's own `color`. */
-function localFloorColor(color: Readonly<Rgb>): Rgb {
-  for (const c of [0, 1, 2] as const) {
-    localFloor[c] = color[c] * FLOOR_LIGHT.localCast[c];
-  }
-  return localFloor;
-}
-
 /** The share of its light a partner's ride throws, so the pilot's own rail always leads. */
 const PARTNER_RIDE_LIGHT = 0.6;
 const partnerLight: Rgb = [0, 0, 0];
@@ -301,16 +288,6 @@ function pilotColor(player: Player, isLocal: boolean): Readonly<Rgb> {
 function ridePace(ship: Ship): number {
   const top = contourLockSpeed(SHIP.MAX_VELOCITY);
   return Math.min(1, Math.hypot(ship.velocity.x, ship.velocity.y) / top);
-}
-
-/** 0..1 how far `ship` lies over the pilot's own: 1 while their hulls touch, 0 a hull's width clear. */
-function crowding(ship: Ship, own: Ship): number {
-  if (!shouldDrawShipHull(own)) {
-    return 0;
-  }
-  const apart = Math.hypot(ship.position.x - own.position.x, ship.position.y - own.position.y);
-  const touching = ship.r + own.r;
-  return Math.max(0, Math.min(1, 2 - apart / touching));
 }
 
 /** Live state the builder remembers between frames to notice new events. */
@@ -989,18 +966,6 @@ export class SceneBuilder {
       still ??= !cameraMotionAllowed();
       return still;
     };
-    // Only a hull that just lost health asks where the blow came from.
-    const blowFrom = (ship: Ship): number =>
-      blowBearing(
-        ship.position,
-        ship.r,
-        [
-          { bodies: inputs.meteors, radius: METEOR.radius },
-          { bodies: getSpiderField().spiders, radius: SPIDER.HIT_RADIUS },
-          { bodies: inputs.roids, radius: 0 },
-        ],
-        inputs.nowMs
-      );
     // The local hull goes first: the earliest hull takes the first hero slot and is drawn on top.
     const order = this.hullOrder;
     order.length = 0;
@@ -1038,7 +1003,7 @@ export class SceneBuilder {
         }
         continue;
       }
-      if (!shouldDrawShipHull(ship)) {
+      if (!shouldDrawShipHull(ship) || (ship.blinkCount > 0 && !ship.blinkOn)) {
         continue;
       }
       if (!frame.isVisible(ship.position.x, ship.position.y, ship.r * 3)) {
@@ -1046,13 +1011,11 @@ export class SceneBuilder {
       }
       // Every hull lights the floor around it in its pilot's color and sits in a contact shadow.
       const pool = isLocal ? FLOOR_LIGHT.localShip : FLOOR_LIGHT.crewShip;
-      const reach = pool.reach * shipPoolShare(frame);
       pushFloorLight(frame, ship.position.x, ship.position.y, {
-        color: isLocal ? localFloorColor(color) : color,
-        reach,
+        color,
+        reach: pool.reach * shipPoolShare(frame),
         intensity: pool.intensity,
-        // A light ends at its reach, and a shadow cut off there would show its edge.
-        shadow: Math.min(ship.r * pool.shadow, reach),
+        shadow: ship.r * pool.shadow,
       });
       if (isLocal && inputs.launchingLocal) {
         continue;
@@ -1065,13 +1028,11 @@ export class SceneBuilder {
           crew,
           color,
           mark: crewCallsigns.markOf(player.id),
-          yields: isLocal ? 0 : crowding(ship, inputs.localPlayer.ship),
           cargo: player.cargo / cargoCapacity(ship.kitId),
         },
         inputs.dtMs,
         inputs.nowMs,
-        isStill,
-        blowFrom
+        isStill
       );
     }
     this.shipScene.endFrame();

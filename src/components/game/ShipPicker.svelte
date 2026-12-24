@@ -192,8 +192,8 @@
     opacity: 0.55;
   }
   .ship-card:focus-within:has(:focus-visible) {
-    outline: 2px solid #5eead4;
-    outline-offset: -4px;
+    outline: 3px solid #fcd34d;
+    outline-offset: -3px;
   }
   .portrait {
     position: relative;
@@ -287,6 +287,28 @@
       height: 1px;
       overflow: hidden;
       clip-path: inset(50%);
+    }
+  }
+  /* A short window: smaller pictures, and the cards speak for themselves. */
+  @media (max-height: 700px) and (min-width: 761px) {
+    .picker-legend {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+    .portrait {
+      height: 66px;
+    }
+    .ship-card {
+      padding-bottom: 5px;
+    }
+  }
+  /* An upright tablet has the height for the pictures. */
+  @media (min-width: 761px) and (max-aspect-ratio: 1 / 1) {
+    .portrait {
+      height: 128px;
     }
   }
   @media (max-width: 1100px) {

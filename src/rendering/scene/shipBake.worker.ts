@@ -1,7 +1,6 @@
 // Bakes hulls off the main thread: a bake takes a good part of a second. `shipHulls.ts` asks.
 import { loadHeroMeshes } from '../hangar/hero/heroMeshes';
-import { bakeShip } from './shipBake';
-import type { ShipFit } from './shipPictures';
+import { bakeShip, type ShipFit } from './shipBake';
 
 self.onmessage = async ({ data }: MessageEvent<ShipFit>) => {
   await loadHeroMeshes();

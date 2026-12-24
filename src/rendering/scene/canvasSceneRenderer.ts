@@ -48,8 +48,6 @@ import {
   particleCurlAt,
   particlePositionAt,
   particleSizeAt,
-  particleSwingAt,
-  SPARK_STRETCH,
 } from './particles';
 import {
   LINE_GLOW_ALPHA,
@@ -929,26 +927,14 @@ export class CanvasSceneRenderer {
       ctx.globalCompositeOperation = 'lighter';
       if (kind === PARTICLE_KIND.spark) {
         const decay = Math.exp(-drag * age);
-        let dx = vx * decay;
-        let dy = vy * decay;
-        const launch = Math.hypot(vx, vy);
-        if (curl !== 0 && launch > 1e-3) {
-          const swing = particleSwingAt(curl, d[o + 15] as number, age, d[o + 5] as number);
-          dx += (-vy / launch) * swing;
-          dy += (vx / launch) * swing;
-        }
-        // A comet: broad at the head, a point at the end of its tail.
-        const sx = dx * SPARK_STRETCH;
-        const sy = dy * SPARK_STRETCH;
-        const reach = Math.hypot(sx, sy) || 1;
-        const px = (-sy / reach) * size * 0.5;
-        const py = (sx / reach) * size * 0.5;
-        ctx.fillStyle = colorStyle(r, g, b, a * fade);
+        const sx = vx * decay * 0.035;
+        const sy = vy * decay * 0.035;
+        ctx.lineWidth = size;
+        ctx.strokeStyle = colorStyle(r, g, b, a * fade);
         ctx.beginPath();
-        ctx.moveTo(x + sx + px, y + sy + py);
-        ctx.lineTo(x - sx, y - sy);
-        ctx.lineTo(x + sx - px, y + sy - py);
-        ctx.fill();
+        ctx.moveTo(x - sx, y - sy);
+        ctx.lineTo(x + sx, y + sy);
+        ctx.stroke();
       } else if (kind === PARTICLE_KIND.ring) {
         ctx.lineWidth = Math.max(pixel, size * 0.12);
         ctx.strokeStyle = colorStyle(r, g, b, a * fade * fade);

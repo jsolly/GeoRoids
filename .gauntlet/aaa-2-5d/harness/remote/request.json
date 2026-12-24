@@ -7,18 +7,18 @@
       "minutes": 15
     }
   ],
-  "port": null,
+  "port": 4520,
   "stackArgs": [],
-  "command": "'node' 'bench.mjs'",
-  "askedAt": 1798119247169,
+  "command": "'npx' '--prefix' '/home/user/wt-p15-title' 'tsx' 'cost.mts'",
+  "askedAt": 1798119271702,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p2r10b/pl2",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p15r9/cost",
     "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/p2r10b/pl2"
+      "/tmp/claude-0/s/855914813762/scratchpad/p15r9/cost"
     ],
     "links": [
       [
-        "/home/user/wt-p2-ships",
+        "/home/user/wt-p15-title",
         "."
       ],
       [
@@ -31,5 +31,5 @@
       ]
     ]
   },
-  "target": "98c602e31e8d6ad31905613390cbc74e6a746b34"
+  "target": "5726b69af3b4300120b061fc8262e16e2e1a6b52 with uncommitted edits"
 }

@@ -1,0 +1,111 @@
+# Asset pipeline
+
+GeoRoids is 2.5D: play is one flat plane seen straight down through an
+orthographic camera, with lit, faceted low-poly objects drawn by the WebGL2
+renderer and its Canvas 2D twin, which share one shading model. The menu stage
+(the title's hero shot and the hangar and inventory previews) may show true 3D
+in perspective, but its models come from the same mesh source and are drawn by
+the same two renderers ([art canon](../georoids-art/style-guide.md), "Camera
+and space", "Menu stage" and "Renderers").
+
+A tool earns a place here only if its output reaches that pipeline. Each one
+below is installed, pinned and checksum-verified by one opt-in script that
+repository setup, the hooks, the gate and CI never run:
+
+```bash
+bash scripts/setup-asset-tools.sh            # every section
+bash scripts/setup-asset-tools.sh --blender  # or --sound, --media
+```
+
+It installs outside the checkout, in
+`${XDG_CACHE_HOME:-$HOME/.cache}/georoids-asset-tools/` (about 1.6 GB with
+every section); delete that directory to remove everything. A rerun skips
+finished steps and ends with a receipt of each tool's version and path.
+Python tools run through `bash scripts/asset-tools/run.sh <blender|sound>
+<script.py> [args…]`, which names the setup command when a venv is missing or
+older than its requirements file.
+
+## Tools
+
+| Tool | Version | Licence | For | Used by |
+| --- | --- | --- | --- | --- |
+| Headless Blender (`bpy`) | 5.3.1 on CPython 3.13 | GPL-3.0 (tool only; models made here are ours) | Authoring low-poly models offline | `scripts/models/` build scripts |
+| librosa | 1.1.0 | ISC | Onset detection in captured audio | the judging harness's `onsets.mjs` |
+| scipy, soundfile, numpy | 1.18.1, 0.14.0, 2.5.5 | BSD-3-Clause | Filters, envelopes, true peak and WAV I/O for sound analysis | the same, and ad-hoc analysis |
+| ffmpeg | the system package (6.1 on Ubuntu 24.04) | LGPL-2.1+ / GPL-2.0+ | Clip muxing, spectrograms, filmstrips | the judging harness |
+| ImageMagick | the system package (6.9 on Ubuntu 24.04) | ImageMagick licence | Image crops, montages and comparisons | manual review |
+| WebGL2 shader check | Chromium from the repository's Playwright | BSD-3-Clause / Apache-2.0 | Compiling and linking every program the renderer builds | `npm run check:shaders` (gate and CI's `scenario-tests` lane) |
+
+- **Blender and sound** each get their own venv on CPython 3.13, which bpy
+  5.3.1 requires exactly. Setup uses `python3.13` from PATH when it can make a
+  venv, otherwise downloads python-build-standalone 3.13.16 (release
+  20261001) and checks its sha256 against the pin in the script
+  (`--pinned-python` forces the download). Pip installs with
+  `--require-hashes --only-binary=:all:` from
+  `scripts/asset-tools/blender-requirements.txt` and
+  `scripts/asset-tools/sound-requirements.txt`, which list every transitive
+  package with the sha256 of each linux-x64 and macOS arm64 wheel. Only
+  those two platforms are supported. To bump a pin, edit `TOOLS` in
+  `scripts/asset-tools/lock-requirements.py` and run
+  `bash scripts/repo-python.sh scripts/asset-tools/lock-requirements.py`
+  with the repository's uv on PATH; never edit a hash by hand. On Linux, bpy
+  also needs the X11, GL and xkbcommon runtime libraries; setup installs them
+  with APT as root on Debian or Ubuntu and otherwise names the command.
+- **ffmpeg and ImageMagick** are system packages. Setup checks for them; on
+  Debian or Ubuntu as root it installs them with APT, otherwise it stops with
+  the exact install command (`sudo apt-get install -y …` or
+  `brew install …`).
+- **The shader check** needs no install beyond `npm run browser:install`. It
+  bundles the renderer, calls `GlSceneRenderer.create` in headless Chromium
+  on SwiftShader, and prints each failing shader's log with the source lines
+  it names, so a GLSL error or a varying that does not match across stages
+  fails in about a second instead of silently dropping the game to the 2D
+  twin.
+
+## Blender models
+
+- Blender is an offline authoring tool. Commit the Python build script under
+  `scripts/models/` beside the asset it writes, so anyone can rebuild it with
+  `bash scripts/asset-tools/run.sh blender scripts/models/<name>.py`. It is
+  not a package dependency, and CI does not run it.
+- The output feeds the renderer's own mesh format, so the WebGL2 renderer and
+  the Canvas 2D twin draw the same facets and drawn bounds still match hit
+  sizes.
+- Vertex budget: every mesh instance pays the atlas's largest vertex count, so
+  keep play hulls at or under about 1,100 vertices, or bucket meshes by vertex
+  count with one draw per bucket. Menu-stage models may be denser in their own
+  draw.
+- Export GLB with `export_yup=False`, so Blender's Z stays the canon's height
+  axis; node names and `module` extras survive the export.
+- The converter culls facets whose normal points down instead of flipping
+  them. The menu stage uses real normals and a depth buffer.
+- Each build script asserts its vertex and face counts, because some bmesh
+  operations (`inset_region` on a concave outline) can silently do nothing.
+- Keep assets small and served same-origin; no CDN. Shipped assets are CC0 or
+  made here.
+
+## Sound analysis
+
+The sound venv is for judging, not for making sounds: the game's sounds stay
+synthesized by `scripts/sounds/` in TypeScript. The judging harness
+(`.gauntlet/aaa-2-5d/harness/`, removed when the overhaul lands) logs when each
+sound starts from the page itself (`<clip>.cues.json` beside each clip), and
+its `onsets.mjs` cross-checks a clip with librosa onsets. Use scipy and
+soundfile for band energy, attack and decay, and true peak beside a
+spectrogram.
+
+## Considered and rejected
+
+- **Rapier:** it does not fix the netcode timing behind rock disagreement, and
+  it conflicts with sector waking.
+- **Csound:** sounded no richer than the TypeScript synthesis in `scripts/sounds/`,
+  and it adds a native toolchain and a second language.
+- **pedalboard in the pipeline:** GPL-3.0 Python whose output is not
+  byte-identical; port the needed compressor into `scripts/sounds/dsp.ts`.
+- **glslang:** faster than the Chromium check but misses link-time errors
+  such as mismatched varyings, which the browser check catches.
+- **AI 3D mesh generators:** high-poly output built for textures, not our
+  facet shading, with unclear licences; Blender scripts give exact low-poly
+  control.
+- **Recorded sample packs:** the CC0 pack tested was no better than our
+  synthesized sounds, and the others are unreachable or not CC0.

@@ -2,44 +2,14 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-desktop-contour-lock",
-      "case": "desktop-contour-lock",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
-    },
-    {
-      "id": "command-phone-contour-lock",
-      "case": "phone-contour-lock",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
-    },
-    {
-      "id": "command-desktop-town-square",
-      "case": "desktop-town-square",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
-    },
-    {
-      "id": "command-phone-town-square",
-      "case": "phone-town-square",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
-    },
-    {
-      "id": "command-desktop-rock-field",
-      "case": "desktop-rock-field",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
-    },
-    {
-      "id": "command-desktop-fly-cruise",
-      "case": "desktop-fly-cruise",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
+      "id": "command",
+      "runner": "macos-15",
+      "minutes": 45
     }
   ],
-  "collect": "sout",
-  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4 ",
-  "askedAt": 1798135125832,
-  "target": "b2ee9263a0f0f6f6b733fbf69b8b7833b9f19406"
+  "collect": "times",
+  "command": "for d in \"$PWD\" \"$BESIDE_DIR\"; do sed -i.bak \"s/vite: { \\.\\.\\.vite,/vite: { ...vite, build: { ...vite.build, minify: false },/\" \"$d/config/app/astro.ts\"; grep -n \"minify\" \"$d/config/app/astro.ts\"; done; node \"$HARNESS_DIR/prof2.mjs\" times \"$PWD\" \"$BESIDE_DIR\" 4 gpu-desktop gpu-phone launch-desktop",
+  "askedAt": 1798135155190,
+  "target": "9a1a2ed164455afd5ab49f11c765234ca446ccf9",
+  "beside": "eda8dead725e024bc7f20f5044195b362bb36932"
 }

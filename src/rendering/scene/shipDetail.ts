@@ -4,7 +4,7 @@
  * the same outline units. The WebGL2 hero pass (`heroHulls.ts`) samples it per
  * pixel, so markings stay crisp where geometry that thin would shimmer.
  *
- * Channels: red is tone (128 leaves the paint alone), green white livery and stencils and
+ * Channels: red is tone (128 leaves the paint alone), green pale livery and stencils and
  * blue the pilot's callsign enamel; amber where green and blue lie together.
  * Everything is a fixed drawing plus hashed grain, so a hull always looks the
  * same. The kit's own plating carries its marks whatever is fitted; the wings or
@@ -40,7 +40,7 @@ interface Marks {
   readonly slots?: readonly Rect[];
   /** Rows of rivets, at a fixed pitch. */
   readonly rivets?: readonly Line[];
-  /** Racing livery: broad white blocks, big enough to read at flight zoom; hull numbers cut through them. */
+  /** The hull's one pale stripe. Everything else pale on the colour is the pilot's own marking. */
   readonly livery?: readonly (readonly Point2[])[];
   /** White stencil bars, callsign bars and hazard-striped bars. */
   readonly stencils?: readonly Rect[];
@@ -81,18 +81,12 @@ const HULL_MARKS: Readonly<Record<ShipKitId, Marks>> = {
     ],
     rivets: [[-0.4, 0.17, 0.06, 0.18]],
     livery: [
-      // A stripe down each side of the spine, and a band behind the nose.
+      // A stripe down each shoulder of the capsule.
       [
         [-0.4, 0.135],
-        [0.36, 0.125],
-        [0.4, 0.2],
+        [0.04, 0.13],
+        [0.04, 0.2],
         [-0.4, 0.2],
-      ],
-      [
-        [0.56, -0.18],
-        [0.63, -0.18],
-        [0.63, 0.18],
-        [0.56, 0.18],
       ],
     ],
     stencils: [[0.68, -0.02, 0.8, 0.02]],
@@ -130,18 +124,12 @@ const HULL_MARKS: Readonly<Record<ShipKitId, Marks>> = {
       [-0.66, 0.34, -0.2, 0.34],
     ],
     livery: [
-      // The number block round each tower, and a band across the winch deck.
+      // A stripe down the inner shoulder of each tower.
       [
-        [0.1, 0.44],
-        [0.36, 0.44],
-        [0.3, 0.94],
-        [0.04, 0.94],
-      ],
-      [
-        [-0.75, 0.29],
-        [-0.12, 0.29],
-        [-0.12, 0.33],
-        [-0.75, 0.33],
+        [-0.36, 0.475],
+        [0.66, 0.475],
+        [0.66, 0.505],
+        [-0.36, 0.505],
       ],
     ],
     stencils: [[-0.115, -0.03, -0.105, 0.03]],
@@ -150,7 +138,6 @@ const HULL_MARKS: Readonly<Record<ShipKitId, Marks>> = {
       [-0.75, -0.36, -0.7, 0.36],
     ],
     hazard: [[0.62, 0.5, 0.67, 0.86]],
-    numbers: [[0.1, 0.69, 0.13]],
     soot: [[-0.78, 0, 0.2, 0.25]],
   },
 };
@@ -176,17 +163,8 @@ const MODULE_MARKS: Readonly<Record<ShipKitId, Partial<Record<ShipModuleId, Mark
         [0.02, 0.27, -0.24, 0.56],
         [-0.55, 0.3, -0.59, 0.64],
       ],
-      // A swept panel across each wing, square to the airflow at both edges.
-      livery: [
-        [
-          [-0.6, 0.5],
-          [-0.14, 0.5],
-          [-0.27, 0.62],
-          [-0.6, 0.62],
-        ],
-      ],
       hazard: [[-0.62, 0.635, -0.575, 0.69]],
-      numbers: [[-0.5, 0.56, 0.07]],
+      numbers: [[-0.44, 0.44, 0.07]],
     },
     'frame-bastion': {
       plates: [
@@ -231,14 +209,6 @@ const MODULE_MARKS: Readonly<Record<ShipKitId, Partial<Record<ShipModuleId, Mark
       rivets: [
         [-0.48, 0.31, -0.22, 0.31],
         [-0.48, 0.45, -0.22, 0.45],
-      ],
-      livery: [
-        [
-          [-0.22, 0.25],
-          [-0.13, 0.25],
-          [-0.13, 0.52],
-          [-0.22, 0.52],
-        ],
       ],
     },
     'engine-torch': {

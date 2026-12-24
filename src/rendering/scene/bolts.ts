@@ -1,15 +1,22 @@
 /**
- * A live shot in the world pass: a white-hot head that tapers into a tail of the
- * shooter's color, over a soft streak of its light on the floor.
+ * A live shot in the world pass: a white-hot head that tapers into a long tail of the
+ * shooter's color, over a soft streak of its light on the floor. The Hauler's is the
+ * longer and thicker of the two.
  */
 
 import { LASER } from '../../../shared/constants/gameplay';
-import { pushLine, pushRibbonSegment, type RibbonKnot, type SceneFrame } from './sceneFrame';
+import type { ShipKitId } from '../../../shared-types';
+import { pushLine, pushRibbonSegment, ribbonKnot, type SceneFrame } from './sceneFrame';
 import { hexToRgb, type Rgb } from './shading';
 
 /** The longest a bolt reaches behind its head, world units: how far off screen one still shows. */
-export const BOLT_LENGTH = 46;
-const BOLT = { halfWidth: LASER.HIT_RADIUS * 1.5, heat: 0.75 } as const;
+export const BOLT_LENGTH = 92;
+/** Each kit's bolt: its length, and half width in hit radii. The core that strikes is the same. */
+const BOLT = {
+  scout: { length: 70, halfWidth: LASER.HIT_RADIUS * 1.6 },
+  hauler: { length: BOLT_LENGTH, halfWidth: LASER.HIT_RADIUS * 2.3 },
+} as const satisfies Readonly<Record<ShipKitId, { length: number; halfWidth: number }>>;
+const BOLT_HEAT = 0.95;
 /** A lance's color deepens by this power, so its additive light stays the pilot's hue. */
 const LANCE_TINT = 1.8;
 /** Segments a lance is built of, and the share of its length that rounds off its head. */
@@ -17,24 +24,21 @@ const LANCE = { segments: 9, nose: 0.16 } as const;
 /** The solid heart of a bolt, which also hides what it passes over. */
 const CORE = {
   color: hexToRgb('#FFFBEF'),
-  halfWidth: LASER.HIT_RADIUS * 0.26,
-  glow: 2,
+  halfWidth: LASER.HIT_RADIUS * 0.34,
+  glow: 3,
   alpha: 1,
   occlusion: 1,
 } as const;
 const streak = {
   color: [0, 0, 0] as Rgb,
   halfWidth: 0,
-  glow: 24,
-  alpha: 0.3,
+  glow: 34,
+  alpha: 0.45,
   occlusion: 0,
 };
 
-function emptyKnot(): RibbonKnot {
-  return { x: 0, y: 0, nx: 0, ny: 0, halfWidth: 0, heat: 0, r: 0, g: 0, b: 0, alpha: 0 };
-}
-let fore = emptyKnot();
-let aft = emptyKnot();
+let fore = ribbonKnot();
+let aft = ribbonKnot();
 
 /**
  * A blade of light with its rounded head at (x, y) and its tail trailing `length` behind it,
@@ -73,9 +77,10 @@ export function pushLance(
   }
 }
 
-/** Draw one bolt with its head at (x, y), flying along the unit direction (dx, dy). */
+/** Draw one of `kit`'s bolts with its head at (x, y), flying along the unit direction (dx, dy). */
 export function pushBolt(
   frame: SceneFrame,
+  kit: ShipKitId,
   x: number,
   y: number,
   dx: number,
@@ -83,12 +88,12 @@ export function pushBolt(
   energy: number,
   color: Readonly<Rgb>
 ): void {
-  const length = BOLT_LENGTH * energy;
+  const length = BOLT[kit].length * energy;
   streak.color[0] = color[0];
   streak.color[1] = color[1];
   streak.color[2] = color[2];
   pushLine(frame, 'floor', x - dx * length * 0.6, y - dy * length * 0.6, x, y, streak);
-  pushLance(frame, x, y, dx, dy, length, BOLT.halfWidth, BOLT.heat, 1, color);
+  pushLance(frame, x, y, dx, dy, length, BOLT[kit].halfWidth, BOLT_HEAT, 1, color);
   const back = length * 0.3;
   const front = length * 0.05;
   pushLine(frame, 'air', x - dx * back, y - dy * back, x - dx * front, y - dy * front, CORE);

@@ -923,6 +923,7 @@ export class SceneBuilder {
           ship,
           crew,
           color,
+          mark: crewCallsigns.markOf(player.id),
           cargo: player.cargo / cargoCapacity(ship.kitId),
         },
         inputs.dtMs,
@@ -1016,6 +1017,7 @@ export class SceneBuilder {
         const speed = Math.hypot(laser.velocity.x, laser.velocity.y) || 1;
         pushBolt(
           frame,
+          player.ship.kitId,
           x,
           y,
           laser.velocity.x / speed,

@@ -17,10 +17,10 @@
  * solid point sits at radius 1. Panel lines, rivets and stencils are not
  * geometry: `shipDetail.ts` paints them in these same units.
  *
- * Materials carry the crew identity: glossy crew paint, enamel panels in the
- * pilot's callsign colour, off-white ceramic, steel frames, dark glass and
- * insets, running-light trims that stay on at idle, and bells whose lining and
- * core heat with thrust.
+ * Each big part keeps to one material, so the parts read apart at flight zoom: the
+ * pilot's colour on the wings and capsule, or on the towers and cab; gunmetal
+ * engines, struts and barge; near-black machinery in the gaps; a broad glass
+ * canopy; a pale ceramic nose or toe; and amber and white running lights.
  */
 
 import type { ShipLoadout, ShipModuleId } from '../../../shared/loadout';
@@ -450,7 +450,7 @@ function scoutWings(builder: MeshBuilder, loadout: ShipLoadout): void {
 
 /** The Scout under its modules: wing-root fairings, the capsule, its canopy and the cargo bay. */
 function scoutCore(builder: MeshBuilder): void {
-  // Wing-root fairings: broad shoulders that carry the capsule into the wings.
+  // Wing-root fairings: painted caps over dark flanks, a trench that parts the capsule from the wings.
   pair(
     builder,
     [
@@ -463,7 +463,7 @@ function scoutCore(builder: MeshBuilder): void {
     {
       profile: LOFT_PROFILE.armor,
       across: ACROSS,
-      material: [panel, accent, accent, accent, accent, panel],
+      material: [panel, panel, accent, accent, panel, panel],
     }
   );
   // The capsule fuselage: painted barrel sections between steel collars, under a ceramic nose.
@@ -498,32 +498,32 @@ function scoutCore(builder: MeshBuilder): void {
   collar(builder, 0.1, 0, 0.045, 0.21, 0.31, 0.035, metal, false);
   // Bubble canopy in a dark sill, with a steel bow across the glass.
   plate(builder, {
-    x: [0.16, 0.6],
+    x: [0.1, 0.66],
     y: 0,
-    halfWidth: [0.115, 0.07],
-    base: 0.24,
-    height: 0.055,
+    halfWidth: [0.155, 0.09],
+    base: 0.22,
+    height: 0.075,
     bevel: 0.05,
     material: panel,
   });
   addLoft(
     builder,
     [
-      station(0.17, 0, 0.02, 0.015, 0.29),
-      station(0.21, 0, 0.075, 0.065, 0.285),
-      station(0.3, 0, 0.095, 0.085, 0.28),
-      station(0.42, 0, 0.085, 0.075, 0.27),
-      station(0.52, 0, 0.055, 0.05, 0.26),
-      station(0.57, 0, 0.015, 0.02, 0.26),
+      station(0.12, 0, 0.03, 0.02, 0.29),
+      station(0.17, 0, 0.105, 0.075, 0.285),
+      station(0.28, 0, 0.135, 0.1, 0.28),
+      station(0.42, 0, 0.122, 0.09, 0.27),
+      station(0.55, 0, 0.08, 0.06, 0.255),
+      station(0.63, 0, 0.02, 0.02, 0.25),
     ],
     { profile: LOFT_PROFILE.tube, material: glass, outlineEdge: 0.3, smooth: true }
   );
-  collar(builder, 0.265, 0, 0.022, 0.096, 0.09, 0.28, metal, false);
+  collar(builder, 0.23, 0, 0.026, 0.132, 0.102, 0.28, metal, false);
   // Cargo bay: four crate cells in a sunken tray on the spine behind the cockpit.
   plate(builder, {
     x: [-0.5, 0.04],
     y: 0,
-    halfWidth: 0.125,
+    halfWidth: 0.1,
     base: 0.29,
     height: 0.045,
     material: panel,
@@ -531,7 +531,7 @@ function scoutCore(builder: MeshBuilder): void {
   cargoBay(builder, {
     aft: -0.47,
     fore: 0.01,
-    halfWidth: 0.105,
+    halfWidth: 0.083,
     columns: 2,
     rows: 2,
     base: 0.333,
@@ -595,7 +595,7 @@ function scoutEngine(builder: MeshBuilder, loadout: ShipLoadout): void {
       true
     );
   }
-  // Nacelles: an enamel barrel under a steel intake cone, on a pylon off the wing root.
+  // Nacelles: a gunmetal barrel with one band of crew paint behind a dark intake cone, on a pylon off the wing root.
   plate(
     builder,
     { x: [-0.56, -0.12], y: 0.29, halfWidth: 0.05, base: 0.1, height: 0.07, material: panel },
@@ -623,7 +623,7 @@ function scoutEngine(builder: MeshBuilder, loadout: ShipLoadout): void {
   tube(
     builder,
     drum.map(([x, halfWidth, height]) => station(x, y, halfWidth * girth, height * girth, 0.045)),
-    [panel, accent, accent, accent, accent, panel],
+    [panel, metal, metal, metal, metal, panel],
     true
   );
   collar(builder, fore, y, 0.05, 0.116 * girth, 0.225 * girth, 0.04, metal, true);
@@ -953,7 +953,7 @@ function haulerCore(builder: MeshBuilder): void {
     outlineEdge: 0.2,
   });
 
-  // The barge: an armoured box, stern to cab.
+  // The barge: a gunmetal box, stern to cab, so the coloured towers stand off it.
   addLoft(
     builder,
     [
@@ -966,7 +966,7 @@ function haulerCore(builder: MeshBuilder): void {
     {
       profile: LOFT_PROFILE.armor,
       across: ACROSS,
-      material: [panel, paint, paint, paint, paint, panel],
+      material: [panel, panel, metal, metal, panel, panel],
     }
   );
   // Cab: a raised bridge with a wide windscreen, a steel brow and headlamps.
@@ -983,10 +983,10 @@ function haulerCore(builder: MeshBuilder): void {
   addLoft(
     builder,
     [
-      station(-0.1, 0, 0.17, 0.02, 0.33),
-      station(-0.075, 0, 0.19, 0.045, 0.32),
-      station(0.015, 0, 0.18, 0.04, 0.29),
-      station(0.045, 0, 0.15, 0.02, 0.24),
+      station(-0.115, 0, 0.19, 0.02, 0.33),
+      station(-0.085, 0, 0.215, 0.05, 0.32),
+      station(0.02, 0, 0.2, 0.045, 0.28),
+      station(0.065, 0, 0.165, 0.02, 0.21),
     ],
     { profile: LOFT_PROFILE.box, across: ACROSS, material: glass, outlineEdge: 0.2, smooth: true }
   );
@@ -1015,7 +1015,7 @@ function haulerCore(builder: MeshBuilder): void {
     gap: 0.022,
   });
 
-  // Towers: thick armour with a steel toe, an enamel deck and a painted command panel.
+  // Towers: thick armour in the pilot's colour with a pale toe and a raised command panel.
   pair(
     builder,
     [
@@ -1045,7 +1045,7 @@ function haulerCore(builder: MeshBuilder): void {
   );
   plate(
     builder,
-    { x: [0.12, 0.56], y: 0.7, halfWidth: 0.13, base: 0.235, height: 0.035, material: paint },
+    { x: [0.12, 0.56], y: 0.7, halfWidth: 0.13, base: 0.235, height: 0.035, material: accent },
     true
   );
   // A sunken machinery bay aft, with a turbine housing in it.
@@ -1174,7 +1174,7 @@ function haulerSponsons(builder: MeshBuilder, loadout: ShipLoadout): void {
     }
     return;
   }
-  // The survey frame's painted shoulders, each capped with ceramic.
+  // The survey frame's gunmetal shoulders, each capped with a painted tile.
   pair(
     builder,
     [
@@ -1184,11 +1184,11 @@ function haulerSponsons(builder: MeshBuilder, loadout: ShipLoadout): void {
       station(-0.05, 0.93, 0.06, 0.08, 0.02),
       station(-0.02, 0.92, 0.04, 0.02, 0.02),
     ],
-    { profile: LOFT_PROFILE.box, across: ACROSS, material: [panel, metal, accent, metal, panel] }
+    { profile: LOFT_PROFILE.box, across: ACROSS, material: [panel, metal, metal, metal, panel] }
   );
   plate(
     builder,
-    { x: [-0.49, -0.29], y: 0.99, halfWidth: 0.06, base: 0.175, height: 0.018, material: ceramic },
+    { x: [-0.5, -0.28], y: 0.99, halfWidth: 0.07, base: 0.175, height: 0.018, material: paint },
     true
   );
   for (const side of [1, -1]) {
@@ -1196,7 +1196,7 @@ function haulerSponsons(builder: MeshBuilder, loadout: ShipLoadout): void {
   }
 }
 
-/** Outboard engines: a painted drum and a big recessed bell under each sponson. */
+/** Outboard engines: a gunmetal drum in a collar of crew paint and a big recessed bell under each sponson. */
 function haulerEngine(builder: MeshBuilder, loadout: ShipLoadout): void {
   const torch = loadout.engine === 'engine-torch';
   const vane = loadout.engine === 'engine-vane';
@@ -1225,7 +1225,7 @@ function haulerEngine(builder: MeshBuilder, loadout: ShipLoadout): void {
       station(-0.44 + fore, y, 0.145 * girth, 0.22 * girth, 0.03),
       station(-0.36 + fore, y - 0.01, 0.1 * girth, 0.14 * girth, 0.03),
     ],
-    [panel, metal, paint, paint, metal, panel],
+    [panel, metal, metal, metal, metal, panel],
     true
   );
   if (torch) {

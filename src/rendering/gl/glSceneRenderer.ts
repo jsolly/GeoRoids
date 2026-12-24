@@ -33,7 +33,8 @@ import { HEADLIGHT, HEADLIGHT_ROW } from '../scene/headlights';
 import { ATLAS_PAGE_VERTICES, type MeshEntry, meshAtlas } from '../scene/meshes';
 import { MESH_FLOATS_PER_VERTEX } from '../scene/meshGeometry';
 import { PARTICLE_FLOATS } from '../scene/particles';
-import { ROCK_FORM_TEXELS, rockForms } from '../scene/rockForms';
+import { ROCK_FORM_TEXELS } from '../scene/rockCells';
+import { rockForms } from '../scene/rockForms';
 import {
   type ContourLayer,
   LINE_GLOW_ALPHA,
@@ -204,7 +205,9 @@ export class GlSceneRenderer {
     | 'u_bursts'
     | 'u_burstCount'
   >;
-  private readonly rock: Program<'u_view' | 'u_forms' | 'u_pixel' | 'u_bursts' | 'u_burstCount'>;
+  private readonly rock: Program<
+    'u_view' | 'u_forms' | 'u_pixel' | 'u_smooth' | 'u_bursts' | 'u_burstCount'
+  >;
   private readonly rockShadow: Program<'u_view' | 'u_forms' | 'u_shadowDir'>;
   private readonly particle: Program<'u_view' | 'u_time'>;
   private readonly ribbon: Program<'u_view'>;
@@ -343,6 +346,7 @@ export class GlSceneRenderer {
       'u_view',
       'u_forms',
       'u_pixel',
+      'u_smooth',
       'u_bursts',
       'u_burstCount',
     ]);
@@ -861,6 +865,7 @@ export class GlSceneRenderer {
       const ru = this.rock.uniforms;
       gl.uniform4f(ru.u_view as WebGLUniformLocation, view.centerX, view.centerY, viewX, viewY);
       gl.uniform1f(ru.u_pixel as WebGLUniformLocation, pixel);
+      gl.uniform1i(ru.u_smooth as WebGLUniformLocation, targets.samples >= 2 ? 1 : 0);
       this.bindForms(ru.u_forms as WebGLUniformLocation);
       setBurstLights(
         gl,

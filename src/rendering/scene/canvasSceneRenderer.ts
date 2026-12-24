@@ -984,8 +984,9 @@ export class CanvasSceneRenderer {
         const fray = Math.max(0, progress - DUST_LOOK.frayFrom) / (1 - DUST_LOOK.frayFrom);
         const alpha = a * Math.min(1, progress / 0.04) * (1 - fray) * 0.8;
         const cooling = Math.max(0, 1 - progress / DUST_LOOK.coolBy) ** 2 * DUST_LOOK.glow * 0.85;
-        const far = DUST_LOOK.far + cooling;
-        const near = DUST_LOOK.key * 0.8 + cooling;
+        const soot = 1 - (1 - DUST_LOOK.soot) * Math.min(1, progress / DUST_LOOK.sootBy);
+        const far = DUST_LOOK.far * soot + cooling * 0.5;
+        const near = DUST_LOOK.key * 0.8 * soot + cooling;
         const span = size * (1 - 0.35 * fray);
         paintPuff(ctx, x, y, span, pixel, [r * far, g * far, b * far, alpha]);
         paintPuff(

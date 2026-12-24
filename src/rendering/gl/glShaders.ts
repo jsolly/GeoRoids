@@ -333,7 +333,7 @@ out vec2 v_local;
 void main() {
   v_form = int(i_b.x + 0.5);
   v_turn = i_f;
-  v_alpha = i_b.w;
+  v_alpha = i_b.w * mix(${glslFloat(ROCK_SHADOW.small)}, 1.0, smoothstep(${glslFloat(ROCK_SHADOW.smallFrom)}, ${glslFloat(ROCK_SHADOW.smallTo)}, i_a.z));
   v_cast = u_shadowDir * (i_a.w + ${glslFloat(ROCK_SHADOW.reach)});
   v_local = rockCorner() * (${glslFloat(ROCK_SHADOW.spread + ROCK_SHADOW.soft)} + length(v_cast));
   gl_Position = clipAt(rockWorld(v_local), 0.0);
@@ -403,6 +403,7 @@ flat in int v_struckRow;
 in vec2 v_local;
 in vec2 v_world;
 uniform float u_pixel; // world units per device pixel
+uniform bool u_smooth; // the scene is multisampled, which smooths only its triangles
 out vec4 outColor;
 ${FACET_HASH_GLSL}
 ${SHADING_GLSL}
@@ -413,18 +414,26 @@ ${ROCK_FACE_GLSL}
 ${ROCK_CRACK_GLSL}
 ${BURST_LIGHT_GLSL}
 ${ROCK_PIXEL_GLSL}
+// Four points of a pixel, turned so no two share a row or column.
+const vec2 ROCK_TAPS[4] = vec2[4](vec2(-0.125, -0.375), vec2(0.375, -0.125), vec2(0.125, 0.375), vec2(-0.375, 0.125));
 void main() {
   if (dot(v_local, v_local) > 1.0 + 4.0 * u_pixel / v_a.z) { discard; }
   rockTurn(v_turn);
-  vec4 lit = rockPixel(int(v_b.x + 0.5), v_local, v_a.z / u_pixel, int(v_d.x + 0.5), uint(v_b.y),
-                       v_d.z, clamp(v_d.w, 0.0, 1.0), v_d.y, v_b.z, v_c.xyz, v_struckRow, v_e.w,
-                       v_e.xyz, v_world, v_a.z);
-  float cover = lit.a;
-  if (cover <= 0.0) { discard; }
-  vec3 light = lit.rgb;
-  // A half-covered pixel of a rim brighter than white must still read as half.
-  light *= mix(1.0 / max(1.0, max(light.r, max(light.g, light.b))), 1.0, cover);
-  outColor = vec4(light * cover, cover) * v_b.w;
+  vec4 sum = vec4(0.0);
+  int taps = 1;
+  // Where an edge of any kind crosses the pixel it is lit again at four points round its middle.
+  for (int tap = 0; tap < taps; tap++) {
+    vec2 at = tap == 0 ? v_local : v_local + ROCK_TAPS[tap - 1] * (u_pixel / v_a.z);
+    vec4 lit = rockPixel(int(v_b.x + 0.5), at, v_a.z / u_pixel, int(v_d.x + 0.5), uint(v_b.y),
+                         v_d.z, clamp(v_d.w, 0.0, 1.0), v_d.y, v_b.z, v_c.xyz, v_struckRow, v_e.w,
+                         v_e.xyz, v_world, v_a.z);
+    // A half-covered pixel of a rim brighter than white must still read as half.
+    lit.rgb *= mix(1.0 / max(1.0, max(lit.r, max(lit.g, lit.b))), 1.0, lit.a);
+    sum += vec4(lit.rgb * lit.a, lit.a);
+    if (tap == 0 && u_smooth && g_crossed) { taps = 5; }
+  }
+  if (sum.a <= 0.0) { discard; }
+  outColor = sum / float(taps) * v_b.w;
 }`;
 
 export const MESH_FRAGMENT = `${HEADER}
@@ -635,9 +644,13 @@ void main() {
     float across = dot(v_axis * v_uv.x + side * v_uv.y, key);
     float lit = clamp(0.5 + 0.42 * across + 1.5 * toward, 0.0, 1.0);
     float glow = 1.0 - smoothstep(0.0, ${glslFloat(DUST_LOOK.coolBy)}, f);
-    // The glow burns in the billow's own color, deepened, and leaves its hollows dark.
-    vec3 burning = v_color.rgb * v_color.rgb * (${glslFloat(DUST_LOOK.glow)} * glow * glow * smoothstep(0.3, 0.85, billow));
-    c = a * (v_color.rgb * mix(${glslFloat(DUST_LOOK.far)}, ${glslFloat(DUST_LOOK.key)}, lit) + burning);
+    // It burns in the billow's own color, deepened, white-hot only where it is thickest, and
+    // leaves its hollows dark: a structured fire, which goes out from the hollows inward.
+    float thick = smoothstep(0.3 + 0.35 * (1.0 - glow), 0.9, billow + 0.18 * (1.0 - r));
+    vec3 burning = mix(v_color.rgb * v_color.rgb, vec3(1.0, 0.9, 0.74), thick * thick * glow * glow * 0.8)
+      * (${glslFloat(DUST_LOOK.glow)} * glow * thick);
+    float soot = mix(1.0, ${glslFloat(DUST_LOOK.soot)}, smoothstep(0.08, ${glslFloat(DUST_LOOK.sootBy)}, f));
+    c = a * (v_color.rgb * soot * mix(${glslFloat(DUST_LOOK.far)}, ${glslFloat(DUST_LOOK.key)}, lit) + burning * v_color.a);
   } else if (kind == ${PARTICLE_KIND.flash}.0) {
     float m = exp(-r * r * 3.5) * (1.0 - f) * (1.0 - f);
     c = v_color.rgb * m * v_color.a;

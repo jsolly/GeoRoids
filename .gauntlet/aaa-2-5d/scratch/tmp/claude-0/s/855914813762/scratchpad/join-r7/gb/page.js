@@ -286,6 +286,7 @@ MODES.e10 = reRock(eight(10));
 
 // Everyone at full cruise ('cruise'), or the local pilot riding the nearest contour ('rail').
 globalThis.flyStep = (B, players, view, inputs, fly, i) => {
+  if (fly === 'clear') { inputs.roids.length = 0; fly = 'rail'; }
   const cruise = B.SHIP.MAX_VELOCITY;
   players.forEach((p, k) => {
     const s = p.ship;

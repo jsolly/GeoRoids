@@ -93,3 +93,6 @@ Object.assign(jobs, { l4: { builds: ['base','n4','new'], cases: [{ label: 'l', s
  { label: 'phone', ...phone, rounds: 60, count: 4, takes: t4 }, { label: 'desk', rounds: 50, count: 4, takes: t4 },
  { label: 'cruise', rounds: 30, count: 4, frame: { fly: 'cruise' }, takes: r4 },
  { label: 'rail', rounds: 40, count: 4, frame: { fly: 'rail' }, takes: r4 }, { label: 'phonerail', ...phone, rounds: 50, count: 4, frame: { fly: 'rail' }, takes: r4 }] } });
+
+Object.assign(jobs, { l5: { builds: ['base','new'], cases: [{ label: 'lr', ...phone, shots: true, frame: { fly: 'clear' }, takes: [['base','all'],['new','all']] },{ label: 'dr', shots: true, frame: { fly: 'clear' }, takes: [['base','all'],['new','all']] }] },
+ m5: { builds: ['base','new'], cases: [ { label: 'clearrail', rounds: 50, count: 4, frame: { fly: 'clear' }, takes: r4 }, { label: 'phoneclear', ...phone, rounds: 60, count: 4, frame: { fly: 'clear' }, takes: r4 }, { label: 'dense', frame: { extra: 60 }, rounds: 20, count: 3, takes: [['base','all'],['new','all']] }] } });

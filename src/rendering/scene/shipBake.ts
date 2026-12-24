@@ -102,7 +102,8 @@ interface PlayFinish {
 const DARK: PlayFinish = { color: [0.16, 0.178, 0.22], crew: 0, gloss: 0.6, metal: 0.2 };
 const SLATE: PlayFinish = { color: [0.24, 0.265, 0.32], crew: 0, gloss: 0.7, metal: 0.1 };
 const STEEL: PlayFinish = { color: [0.5, 0.52, 0.56], crew: 0, gloss: 1, metal: 1 };
-const CREAM: PlayFinish = { color: [0.76, 0.695, 0.56], crew: 0, gloss: 0.4, metal: 0 };
+/** The second paint, with a breath of the pilot's colour so a whole hull reads as theirs. */
+const CREAM: PlayFinish = { color: [0.6, 0.555, 0.45], crew: 0.22, gloss: 0.4, metal: 0 };
 const CREW: PlayFinish = { color: [0, 0, 0], crew: 1, gloss: 0.6, metal: 0 };
 const AMBER: PlayFinish = { color: [0.9, 0.46, 0.06], crew: 0, gloss: 0.6, metal: 0 };
 const COPPER: PlayFinish = { color: [0.56, 0.27, 0.13], crew: 0, gloss: 1, metal: 1 };

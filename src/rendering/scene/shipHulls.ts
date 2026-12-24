@@ -2,9 +2,10 @@
  * The baked hulls crew ships are drawn from (`shipBake.ts`), one per kit, utility and loadout.
  * A pilot's colour, marking and damage are light, not picture, so ships fitted alike share one.
  *
- * Bakes run one at a time in a worker, a hull on screen before one that is only expected. The stock ships are asked for as soon as the game
- * opens, behind the title, and a pilot's own fit while they are still well off screen. Until a refit is ready its ship flies in the stock hull; a ship is not
- * drawn while no hull of its kit is ready.
+ * Bakes run one at a time in a worker, a hull on screen before one that is only expected. The
+ * stock ships are asked for as soon as the game opens, behind the title, and a pilot's own fit
+ * while they are still well off screen. Until a refit is ready its ship flies in the stock hull;
+ * a ship is not drawn while no hull of its kit is ready.
  */
 
 import { kitSlots, STOCK_LOADOUT } from '../../../shared/loadout';

@@ -10,7 +10,7 @@ import {
 import { withinDarkFurnaceReach } from '../../../shared/furnaceField';
 import { furnaceTravelPose } from '../../../shared/furnaceTravel';
 import { type ShipLoadout, STOCK_LOADOUT } from '../../../shared/loadout';
-import { loadoutCruise, loadoutThrust } from '../../../shared/loadoutStats';
+import { loadoutThrust } from '../../../shared/loadoutStats';
 import { navigationCaptureRadius } from '../../../shared/navigationSalvage';
 import { PLAYER_MOTION } from '../../../shared/playerMotion';
 import {
@@ -351,7 +351,7 @@ class Ship {
       this.serverOwnsMotion ||
       this.rescue ||
       this.cargoHover ||
-      this.knockbackVelocityLimit > loadoutCruise(this)
+      this.knockbackVelocityLimit > SHIP.MAX_VELOCITY
     ) {
       return 'not-free';
     }
@@ -423,7 +423,8 @@ class Ship {
     ) {
       return false;
     }
-    const cruise = loadoutCruise(this);
+    const cruise = SHIP.MAX_VELOCITY;
+
     const acceleration = loadoutThrust(this) / GAME.FPS;
     if (
       !capture ||
@@ -449,7 +450,7 @@ class Ship {
 
   private acquireContour(capture: ContourLockState): boolean {
     const heading = contourRailHeading(this.position, capture);
-    if (heading === null || !contourLockVelocity(this.position, capture, loadoutCruise(this))) {
+    if (heading === null || !contourLockVelocity(this.position, capture, SHIP.MAX_VELOCITY)) {
       return false;
     }
     this.angle = heading;
@@ -687,7 +688,7 @@ class Ship {
     this.navigationAssistFrames = Math.max(0, this.navigationAssistFrames - 1);
     this.contourDraftFrames = Math.max(0, this.contourDraftFrames - 1);
     this.angle += this.angularVelocity;
-    const speed = loadoutCruise(this);
+    const speed = SHIP.MAX_VELOCITY;
     if (this.knockbackVelocityLimit > speed) {
       this.releaseContourLock(true);
     }
@@ -771,7 +772,7 @@ class Ship {
     return acceleratedContourVelocity(
       pose.position,
       rail,
-      loadoutCruise(this) * contourDraftMultiplier(this.contourDraftFrames),
+      SHIP.MAX_VELOCITY * contourDraftMultiplier(this.contourDraftFrames),
       Math.hypot(pose.velocity.x, pose.velocity.y),
       loadoutThrust(this) / GAME.FPS
     );

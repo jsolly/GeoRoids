@@ -7,10 +7,10 @@
 
 import type { SceneCanvasContext } from './canvasStyle';
 import type { HullRow, SceneFrame } from './sceneFrame';
-import { type Rgb, SHADOW_DIRECTION, tonemapShoulder } from './shading';
+import { KEY_LIGHT, type Rgb, SHADOW_DIRECTION, tonemapShoulder } from './shading';
 import { HULL_MAP, HULL_REACH } from './shipBake';
 import type { ShipHull } from './shipHulls';
-import { HullLight } from './shipLight';
+import { HullLight, SHIP_LIGHT } from './shipLight';
 
 /** The largest picture a hull is lit into, in pixels a side. */
 const LARGEST = 144;
@@ -38,10 +38,8 @@ function stateOf(row: HullRow, frame: SceneFrame, side: number): string {
     Math.round(row.bank * 12),
     Math.round(row.engine * 4),
     Math.round(row.muzzle * 3),
-    Math.round(row.heat * 3),
     Math.round(row.flash * 3),
     Math.round(row.damage * 8),
-    Math.round(row.wound * 4),
     Math.ceil(row.cargo * 9),
     Math.round(row.cargoLamp * 3),
     Math.round(row.glow * 3),
@@ -62,7 +60,7 @@ export class CanvasHulls {
     for (const row of frame.hulls) {
       const half = HULL_REACH * row.scale;
       ctx.save();
-      ctx.globalAlpha = SHADOW.alpha * Math.max(0, 1 - row.spread) * row.alpha;
+      ctx.globalAlpha = SHADOW.alpha * Math.max(0, 1 - row.spread);
       ctx.translate(
         row.x + SHADOW_DIRECTION[0] * SHADOW.offset * row.scale,
         row.y + SHADOW_DIRECTION[1] * SHADOW.offset * row.scale
@@ -95,7 +93,6 @@ export class CanvasHulls {
       const { picture, angle } = pictures[i] as LitHull;
       const half = HULL_REACH * row.scale;
       ctx.save();
-      ctx.globalAlpha = row.alpha;
       ctx.translate(row.x, row.y);
       ctx.rotate(row.angle - angle);
       if (row.spread > 0) {
@@ -155,16 +152,34 @@ export class CanvasHulls {
     light.pose(frame, row, unit);
     const [cos, sin] = [Math.cos(row.angle), Math.sin(row.angle)];
     const image = ctx.createImageData(side, side);
+    const cover = new Float32Array(side * side);
     for (let y = 0; y < side; y++) {
       for (let x = 0; x < side; x++) {
         const wx = (x + 0.5) * unit - HULL_REACH;
         const wy = (y + 0.5) * unit - HULL_REACH;
         const o = y * side + x;
         const share = light.at(cos * wx + sin * wy, cos * wy - sin * wx, color);
+        cover[o] = share;
         for (const c of [0, 1, 2] as const) {
           image.data[o * 4 + c] = tonemapShoulder(color[c]) * 255;
         }
         image.data[o * 4 + 3] = share * 255;
+      }
+    }
+    // The one rim: cold light along the outline that faces away from the key.
+    const stepX = Math.round(-KEY_LIGHT[0] * 1.4);
+    const stepY = Math.round(-KEY_LIGHT[1] * 1.4);
+    for (let y = 1; y < side - 1; y++) {
+      for (let x = 1; x < side - 1; x++) {
+        const o = y * side + x;
+        const open = 1 - (cover[o + stepY * side + stepX] as number);
+        if (open > 0 && (cover[o] as number) > 0) {
+          for (const c of [0, 1, 2] as const) {
+            image.data[o * 4 + c] =
+              (image.data[o * 4 + c] as number) +
+              SHIP_LIGHT.rim[c] * SHIP_LIGHT.rimGain * open * 255;
+          }
+        }
       }
     }
     ctx.putImageData(image, 0, 0);

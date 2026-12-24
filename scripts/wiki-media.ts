@@ -245,17 +245,13 @@ function renderHull(
     spread: 0,
     identity: hexToRgb(color),
     engine: 0,
-    heat: 0,
     muzzle: 0,
     flash: 0,
-    struck: 0,
     damage: 0,
-    wound: 0,
     cargo: 0,
     cargoLamp: 0,
     glow: 1,
     mark: -1,
-    alpha: 1,
   };
   pushHull(world, row);
   return row;

@@ -4,10 +4,9 @@
  * the finished world as one filtered quad, so its edges and markings stay smooth at any pixel
  * ratio.
  *
- * A hull is four baked pictures (`shipBake.ts`), so it costs four quads a frame whatever its model
- * and fit: its shadow, its light in the scene, its tile and that tile on the canvas. The pictures
- * are uploaded the first time it is flown, one a frame while another hull of its kit can stand in,
- * because all four at once can cost a frame. Only the most recently flown hulls keep theirs.
+ * A hull is four baked pictures (`shipBake.ts`), uploaded the first time it is flown, so it
+ * costs four quads a frame whatever its model and fit: its shadow, its light in the scene, its
+ * tile and that tile on the canvas. Only the most recently flown hulls keep their textures.
  */
 
 import type { GpuResources } from '../gpuResources';
@@ -15,15 +14,7 @@ import { HULL_SLOTS, type HullRow, type SceneFrame } from '../scene/sceneFrame';
 import { KEY_LIGHT, SHADOW_DIRECTION } from '../scene/shading';
 import { HULL_DEPTH, HULL_MAP, HULL_REACH } from '../scene/shipBake';
 import type { ShipHull } from '../scene/shipHulls';
-import {
-  crewPaint,
-  FILL_LIGHT,
-  hullAxes,
-  PILOT_MARKS,
-  SHIP_LIGHT,
-  towardKey,
-  woundOn,
-} from '../scene/shipLight';
+import { crewPaint, hullAxes, PILOT_MARKS, SHIP_LIGHT } from '../scene/shipLight';
 import { setBurstLights } from './glCommon';
 import {
   HULL_FRAGMENT,
@@ -41,17 +32,15 @@ const TILE = 512;
 const MAX_SUPERSAMPLE = 2;
 /** Canvas pixels kept clear round a hull's reach, for its filtered edge. */
 const PAD = 3;
+/** The outline rim: its share of the hull's square and never under `leastPixels` canvas pixels. */
+const RIM = { width: 0.012, leastPixels: 1.6 } as const;
 /** How far a level hull's shadow falls from it, in model units, and how far a full bank slides it. */
 const SHADOW = { offset: 0.22, bankSlide: 0.42 } as const;
 /** Hulls whose textures are kept, the longest unflown dropped first: a full frame, and a few to spare. */
 const HULLS_KEPT = HULL_SLOTS + 4;
 
 const PICTURES = ['paint', 'finish', 'relief', 'light'] as const;
-type HullTextures = Record<(typeof PICTURES)[number], WebGLTexture>;
-
-function isWhole(textures: Partial<HullTextures>): textures is HullTextures {
-  return PICTURES.every((name) => textures[name]);
-}
+type HullTextures = Readonly<Record<(typeof PICTURES)[number], WebGLTexture>>;
 
 interface Program<Name extends string> {
   readonly program: WebGLProgram;
@@ -93,9 +82,6 @@ export class HeroHulls {
     | 'u_bank'
     | 'u_key'
     | 'u_eye'
-    | 'u_fill'
-    | 'u_toward'
-    | 'u_burnt'
     | 'u_identity'
     | 'u_crew'
     | 'u_events'
@@ -110,15 +96,13 @@ export class HeroHulls {
   >;
   private readonly shadow: Program<'u_view' | 'u_stand' | 'u_paint' | 'u_cast'>;
   private readonly quad: Program<
-    'u_rect' | 'u_span' | 'u_alpha' | 'u_hull' | 'u_bloom' | 'u_bloomGain' | 'u_aspect'
+    'u_rect' | 'u_span' | 'u_rim' | 'u_hull' | 'u_bloom' | 'u_bloomGain' | 'u_aspect'
   >;
   private readonly empty: WebGLVertexArrayObject;
   private readonly tiles: HeroTile[] = [];
   private count = 0;
-  /** Uploaded hulls and those on their way up, the most recently flown last. */
-  private readonly uploaded = new Map<ShipHull, Partial<HullTextures>>();
-  /** A picture has gone up this frame. */
-  private sent = false;
+  /** Uploaded hulls, the most recently flown last. */
+  private readonly uploaded = new Map<ShipHull, HullTextures>();
 
   constructor(
     private readonly gl: WebGL2RenderingContext,
@@ -138,9 +122,6 @@ export class HeroHulls {
       'u_bank',
       'u_key',
       'u_eye',
-      'u_fill',
-      'u_toward',
-      'u_burnt',
       'u_identity',
       'u_crew',
       'u_events',
@@ -168,7 +149,7 @@ export class HeroHulls {
     this.quad = this.link(HULL_QUAD_VERTEX, HULL_QUAD_FRAGMENT, [
       'u_rect',
       'u_span',
-      'u_alpha',
+      'u_rim',
       'u_hull',
       'u_bloom',
       'u_bloomGain',
@@ -197,15 +178,6 @@ export class HeroHulls {
    */
   prepare(frame: SceneFrame, canvas: HeroCanvas): void {
     this.gl.activeTexture(this.gl.TEXTURE0);
-    this.sent = false;
-    // Before any is picked, so a hull drawn this frame keeps its textures.
-    for (const [hull, textures] of this.uploaded) {
-      if (this.uploaded.size <= HULLS_KEPT) {
-        break;
-      }
-      this.uploaded.delete(hull);
-      this.owner.releaseTargets(Object.values(textures), [], []);
-    }
     const view = frame.view;
     const kx = (view.zoom * canvas.width) / view.width;
     const ky = (view.zoom * canvas.height) / view.height;
@@ -235,6 +207,13 @@ export class HeroHulls {
       tile.rect[3] = (2 * tile.side) / canvas.height;
       this.count += 1;
     }
+    for (const [hull, textures] of this.uploaded) {
+      if (this.uploaded.size <= HULLS_KEPT) {
+        break;
+      }
+      this.uploaded.delete(hull);
+      this.owner.releaseTargets(Object.values(textures), [], []);
+    }
   }
 
   /** Lay each hull's soft shadow on the floor of the bound scene target (premultiplied blending on). */
@@ -262,7 +241,7 @@ export class HeroHulls {
         cos * x + sin * y,
         cos * y - sin * x + Math.sin(row.bank) * SHADOW.bankSlide,
         1 / Math.cos(row.bank),
-        Math.max(0, 1 - row.spread) * row.alpha
+        Math.max(0, 1 - row.spread)
       );
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     }
@@ -290,7 +269,7 @@ export class HeroHulls {
       gl.bindTexture(gl.TEXTURE_2D, textures.light);
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, textures.paint);
-      gl.uniform1f(u.u_glow, SHIP_LIGHT.lamp * row.glow * row.alpha);
+      gl.uniform1f(u.u_glow, SHIP_LIGHT.lamp * row.glow);
       gl.uniform2f(u.u_roll, Math.cos(row.bank), Math.sin(row.bank) * HULL_DEPTH);
       this.drawPieces(u.u_stand, u.u_pieces, row);
     }
@@ -330,13 +309,7 @@ export class HeroHulls {
       gl.uniform4f(u.u_place, row.x, row.y, row.scale, row.angle);
       const sin = Math.sin(row.bank);
       gl.uniform4f(u.u_bank, Math.cos(row.bank), sin, sin * HULL_DEPTH, sin * SHIP_LIGHT.rollLift);
-      const lit = row.bank * SHIP_LIGHT.rollTurn;
-      gl.uniform3fv(u.u_key, hullAxes(KEY_LIGHT, row.angle, lit));
-      gl.uniform3fv(u.u_fill, hullAxes(FILL_LIGHT, row.angle, lit));
-      const struck = row.struck - row.angle;
-      gl.uniform4f(u.u_toward, ...towardKey(row.angle), Math.cos(struck), Math.sin(struck));
-      const [wx, wy] = woundOn(row.hull.bake, row.wound);
-      gl.uniform4f(u.u_burnt, wx, wy, row.heat, Math.max(0, 1 - row.spread));
+      gl.uniform3fv(u.u_key, hullAxes(KEY_LIGHT, row.angle, row.bank * SHIP_LIGHT.rollTurn));
       gl.uniform3fv(u.u_eye, hullAxes([0, 0, 1], row.angle, row.bank));
       gl.uniform3f(u.u_identity, row.identity[0], row.identity[1], row.identity[2]);
       gl.uniform3fv(u.u_crew, crewPaint(row.identity));
@@ -371,12 +344,16 @@ export class HeroHulls {
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.activeTexture(gl.TEXTURE0);
     for (let i = this.count - 1; i >= 0; i--) {
-      const { row, texture, size, rect } = this.tiles[i] as HeroTile;
+      const { row, texture, size, side, rect } = this.tiles[i] as HeroTile;
       const span = size / TILE;
       gl.bindTexture(gl.TEXTURE_2D, texture);
       gl.uniform4fv(u.u_rect, rect);
       gl.uniform1f(u.u_span, span);
-      gl.uniform1f(u.u_alpha, row.alpha);
+      gl.uniform2f(
+        u.u_rim,
+        Math.max(RIM.width, RIM.leastPixels / side) * span,
+        SHIP_LIGHT.rimGain * Math.max(0, 1 - row.spread)
+      );
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     }
     gl.disable(gl.BLEND);
@@ -418,55 +395,41 @@ export class HeroHulls {
     return tile;
   }
 
-  /** The pictures to draw a hull from now: its own, or its stand-in's until they are all up. */
+  /** A hull's pictures on the GPU, uploaded the first time it is flown. */
   private texturesOf(hull: ShipHull): HullTextures {
-    const textures = this.uploaded.get(hull) ?? {};
-    const standIn = isWhole(textures) ? null : this.standInFor(hull);
-    this.uploaded.delete(hull);
-    this.uploaded.set(hull, textures);
-    for (const name of PICTURES) {
-      if (!(textures[name] || (standIn && this.sent))) {
-        textures[name] = this.upload(hull.bake[name]);
-        this.sent = true;
-      }
-    }
-    if (isWhole(textures)) {
-      return textures;
-    }
-    if (!standIn) {
-      throw new Error(`The ${hull.fit.kitId} hull has neither its pictures nor a stand-in`);
-    }
-    return standIn;
-  }
-
-  /** The hull of the same kit flown last, of those whose pictures are all up. */
-  private standInFor({ fit }: ShipHull): HullTextures | null {
-    let found: HullTextures | null = null;
-    for (const [other, textures] of this.uploaded) {
-      if (other.fit.kitId === fit.kitId && isWhole(textures)) {
-        found = textures;
-      }
-    }
-    return found;
-  }
-
-  private upload(picture: Uint8Array): WebGLTexture {
     const gl = this.gl;
-    const texture = this.owner.texture(HULL_MAP, HULL_MAP, gl.RGBA8, Math.log2(HULL_MAP) + 1);
-    gl.texSubImage2D(
-      gl.TEXTURE_2D,
-      0,
-      0,
-      0,
-      HULL_MAP,
-      HULL_MAP,
-      gl.RGBA,
-      gl.UNSIGNED_BYTE,
-      picture
-    );
-    this.filter(true);
-    gl.generateMipmap(gl.TEXTURE_2D);
-    return texture;
+    let textures = this.uploaded.get(hull);
+    if (textures) {
+      this.uploaded.delete(hull);
+    } else {
+      const levels = Math.log2(HULL_MAP) + 1;
+      const upload = (picture: Uint8Array) => {
+        const texture = this.owner.texture(HULL_MAP, HULL_MAP, gl.RGBA8, levels);
+        gl.texSubImage2D(
+          gl.TEXTURE_2D,
+          0,
+          0,
+          0,
+          HULL_MAP,
+          HULL_MAP,
+          gl.RGBA,
+          gl.UNSIGNED_BYTE,
+          picture
+        );
+        this.filter(true);
+        gl.generateMipmap(gl.TEXTURE_2D);
+        return texture;
+      };
+      const { paint, finish, relief, light } = hull.bake;
+      textures = {
+        paint: upload(paint),
+        finish: upload(finish),
+        relief: upload(relief),
+        light: upload(light),
+      };
+    }
+    this.uploaded.set(hull, textures);
+    return textures;
   }
 
   private filter(mipmapped: boolean): void {

@@ -1,10 +1,11 @@
 import type { Position, Velocity } from '../shared-types';
-import { GAME_TICK_MS } from './gameClock';
 
 /** Limits for the server-owned session and pose handoff protocol. */
 export const PLAYER_MOTION = {
   maxSessions: 128,
   reconnectGraceMs: 2000,
+  /** Poses of an earlier epoch are still on their way this long after a new one opens. */
+  closedEpochMs: 2000,
   /**
    * After the live socket is gone, restore the last ship only inside this
    * window. Longer gaps start a new flight with the saved score.
@@ -23,9 +24,6 @@ export const PLAYER_MOTION = {
  * pilot's poses before they all land together.
  */
 export const CONNECTION_STALE_TIMEOUT_MS = 6000;
-
-/** The most steps a live link can hold a pilot's poses for, so the furthest behind they can be. */
-export const LINK_HOLD_TICKS = CONNECTION_STALE_TIMEOUT_MS / GAME_TICK_MS;
 
 /** True when `now` is still inside the brief-disconnect return window. */
 export function flightReturnWindowOpen(lastSeenAt: number, now: number): boolean {

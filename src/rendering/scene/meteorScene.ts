@@ -20,6 +20,7 @@ import {
   pushRibbonSegment,
   pushRock,
   type RibbonKnot,
+  ribbonKnot,
   type SceneFrame,
 } from './sceneFrame';
 import { hexToRgb, type Rgb } from './shading';
@@ -69,14 +70,10 @@ function hashId(id: string): number {
   return (hash >>> 0) % 65521;
 }
 
-function emptyKnot(): RibbonKnot {
-  return { x: 0, y: 0, nx: 0, ny: 0, halfWidth: 0, heat: 0, r: 0, g: 0, b: 0, alpha: 0 };
-}
-
 export class MeteorScene {
   private readonly bursts: { x: number; y: number; nx: number; ny: number }[] = [];
-  private readonly knotA = emptyKnot();
-  private readonly knotB = emptyKnot();
+  private readonly knotA = ribbonKnot();
+  private readonly knotB = ribbonKnot();
   private readonly dash = {
     color: DANGER,
     halfWidth: 1.8,

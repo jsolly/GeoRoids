@@ -1,7 +1,12 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import type { Attachment } from 'svelte/attachments';
-  import type { LoadoutSlot, ShipModuleId } from '../../../shared/loadout';
+  import {
+    kitSlots,
+    type LoadoutSlot,
+    modulesForSlot,
+    type ShipModuleId,
+  } from '../../../shared/loadout';
   import type { HaulerUtilityId, ScoutUtilityId, ShipKitId } from '../../../shared-types';
   import { playCue } from '../../audio/soundEngine';
   import {
@@ -229,18 +234,24 @@
     if (!view || !doorsOpen) {
       return;
     }
-    const { kitId, slots, equipment, satellites, cargo } = view;
+    const { kitId, inPlay, equipment, satellites, cargo } = view;
+    const mounts = (kit: ShipKitId): PictureSubject[] =>
+      kitSlots(kit).flatMap((slot) =>
+        modulesForSlot(slot).map(({ id }) => ({ kind: 'module', kitId: kit, id, slot }))
+      );
     return expectPictures([
-      ...slots.flatMap(({ slot, modules }) =>
-        modules.map(({ id }): PictureSubject => ({ kind: 'module', kitId, id, slot }))
-      ),
+      ...mounts(kitId),
       ...[...equipment, ...satellites, ...cargo].map(pictureOf),
+      // The other ship is one press away until the pilot launches.
+      ...(inPlay ? [] : mounts(kitId === 'scout' ? 'hauler' : 'scout')),
     ]);
   });
 
   /** Whether the phone's sheet holds more below what it shows. */
   let moreBelow = $state(false);
+  let sheet: HTMLElement | null = null;
   const watchSheet: Attachment<HTMLElement> = (host) => {
+    sheet = host;
     // Other panels stand in it once a mount is opened: watch those then.
     void slotView;
     const measure = () => {
@@ -257,6 +268,13 @@
       host.removeEventListener('scroll', measure);
     };
   };
+  // Another mount's cards are read from the first one.
+  $effect(() => {
+    void selected;
+    if (sheet) {
+      sheet.scrollTop = 0;
+    }
+  });
 
   let shell = $state<HTMLDivElement | null>(null);
 

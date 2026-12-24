@@ -18,8 +18,12 @@ const cards = new Map<string, Set<() => void>>();
 /** Up only while there are pictures to paint: it holds its own copy of the ships' parts. */
 let worker: Worker | null = null;
 
+/** Both hulls wear the same engines, lasers and scanners; only the plating is cut for one. */
 function keyOf(subject: PictureSubject): string {
-  return subject.kind === 'module' ? `${subject.kitId}/${subject.id}` : subject.model;
+  if (subject.kind === 'item') {
+    return subject.model;
+  }
+  return subject.slot === 'hull' ? `${subject.kitId}/${subject.id}` : subject.id;
 }
 
 function startWorker(): Worker {

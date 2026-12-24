@@ -5,7 +5,7 @@
  * tilts the camera inside that band, and an idle drift turns it when they let
  * go. Exploding unlatches each mount in turn and sends its parts out along the
  * mount axis with a slight overshoot, each clamp letting go with a flash, a few sparks and a
- * puff of vapour; a selected module lifts, lights and is framed close by the camera from
+ * puff of vapour; a module pointed at lifts and lights, and a selected one is framed close by the camera from
  * the side that shows it best. Swapping a module leaves the others floating:
  * the old hardware flies off along its axis and the new one flies in to the
  * station it left, hangs off its mount for a beat and is pulled home with a clunk,
@@ -482,6 +482,8 @@ export class HangarStage {
   glow = 0.8;
   /** Share of the idle heat the throats hold now. */
   private lit = 1;
+  /** How far a part pointed at rises off its mount, 0..1: not at all once the camera frames one. */
+  private lifting = 1;
   /** Room the camera keeps aft of the engines while they burn, model units. */
   private burnRoom = 0;
   private readonly names: number[] = AXIS_NAME_CORNERS.map(() => 0);
@@ -1250,6 +1252,8 @@ export class HangarStage {
     const scratch: Vec3 = [0, 0, 0];
     const scratchB: Vec3 = [0, 0, 0];
     const held = new Set(this.states.map((state) => state.over));
+    const settle = reduced ? 1 : dt / HANGAR_MOTION.hoverEaseMs;
+    this.lifting = clamp01(this.lifting + (this.selected === null ? settle : -settle));
     for (const [index, part] of this.parts.entries()) {
       const state = this.states[index] as PartState;
       if (part.slot === 'traffic') {
@@ -1272,8 +1276,7 @@ export class HangarStage {
         ((this.hovered !== null && mountOf(this.parts[this.hovered] as StagePart) === slot) ||
           (this.hoverSlot !== null && this.hoverSlot === slot) ||
           (this.selected !== null && this.selected === slot));
-      const step = reduced ? 1 : dt / HANGAR_MOTION.hoverEaseMs;
-      state.hover += Math.max(-step, Math.min(step, (lit ? 1 : 0) - state.hover));
+      state.hover += Math.max(-settle, Math.min(settle, (lit ? 1 : 0) - state.hover));
       const out = part.travel > 0 ? this.progress(state.over ?? state, now) : 0;
       const sinceSeat = now - state.seatAt;
       if (
@@ -1291,7 +1294,11 @@ export class HangarStage {
         ? 0
         : HANGAR_MOTION.bob * clamp01(out) * Math.sin(now / HANGAR_MOTION.bobMs + index * 1.9);
       const lift =
-        HANGAR_MOTION.hoverLiftPx * unitsPerPx * easeOutCubic((state.over ?? state).hover) + bob;
+        HANGAR_MOTION.hoverLiftPx *
+          unitsPerPx *
+          this.lifting *
+          easeOutCubic((state.over ?? state).hover) +
+        bob;
       let away = 0;
       if (state.swap === -1) {
         away =

@@ -2,38 +2,14 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-desktop-title-rest",
-      "case": "desktop-title-rest",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
-    },
-    {
-      "id": "command-phone-title-rest",
-      "case": "phone-title-rest",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
-    },
-    {
-      "id": "command-desktop-fly-cruise",
-      "case": "desktop-fly-cruise",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
-    },
-    {
-      "id": "command-phone-fly-cruise",
-      "case": "phone-fly-cruise",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
-    },
-    {
-      "id": "command-phone-hangar",
-      "case": "phone-hangar",
+      "id": "command-wide-tow-fire-crew",
+      "case": "wide-tow-fire-crew",
       "runner": "ubuntu-24.04-arm",
       "minutes": 40
     }
   ],
   "collect": "sout",
   "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4",
-  "askedAt": 1798118886580,
-  "target": "9f7089798d09ed3e8bf6250ad345d92f12232f38"
+  "askedAt": 1798118899819,
+  "target": "f3a446dd74838759fc63373c6cb1ee25f39967bc"
 }

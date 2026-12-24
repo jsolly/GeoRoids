@@ -668,8 +668,13 @@ const QUIET_LEVEL = 0.1;
 
 let engine: { voice: LoopVoice; kit: ShipKitId } | null = null;
 let engineTargets = { level: -1, rate: -1, cutoff: -1 };
-/** What the pilot last asked of the engine: the throttle, the turn and the contour lock, 0..1 in all. */
+/**
+ * What the pilot has lately asked of the engine: the throttle, the turn and the contour lock, 0..1 in
+ * all. It forgets over `DEMAND_MEMORY_MS`, so only a demand past the recent ones is a new one:
+ * a nose nudged round a curve in little corrections surges once, not on every nudge.
+ */
 let demanded = 0;
+const DEMAND_MEMORY_MS = 1600;
 /** 0..1 the engine answering a new demand; it jumps up with one and settles over about a second. */
 let surge = 0;
 let surgeSeenAt: number | null = null;
@@ -683,6 +688,9 @@ const SURGE_FALL_MS = 420;
 const TURN_SETTLE_MS = 700;
 const TURN_KEPT = 0.25;
 let settledTurn = 0;
+/** The hands' corrections are evened out over this long (ms) before the engine answers a turn. */
+const TURN_SMOOTH_MS = 110;
+let smoothTurn = 0;
 let strain: LoopVoice | null = null;
 let strainLevel = -1;
 
@@ -712,12 +720,13 @@ function updateEngineSound(state: EngineState): void {
   const now = performance.now();
   const sinceSeen = surgeSeenAt === null ? 0 : Math.min(200, now - surgeSeenAt);
   const settle = Math.exp(-sinceSeen / SURGE_FALL_MS);
-  settledTurn += (state.turn - settledTurn) * (1 - Math.exp(-sinceSeen / TURN_SETTLE_MS));
-  const lean = Math.max(TURN_KEPT * state.turn, state.turn - settledTurn);
+  smoothTurn += (state.turn - smoothTurn) * (1 - Math.exp(-sinceSeen / TURN_SMOOTH_MS));
+  settledTurn += (smoothTurn - settledTurn) * (1 - Math.exp(-sinceSeen / TURN_SETTLE_MS));
+  const lean = Math.max(TURN_KEPT * smoothTurn, smoothTurn - settledTurn);
   surgeSeenAt = now;
-  const demand = 0.4 * push + 0.4 * state.turn + 0.2 * (state.gripping ? 1 : 0);
+  const demand = 0.4 * push + 0.4 * smoothTurn + 0.2 * (state.gripping ? 1 : 0);
   surge = Math.min(1, surge * settle + Math.max(0, demand - demanded) * 1.6);
-  demanded = demand;
+  demanded = Math.max(demand, demanded * Math.exp(-sinceSeen / DEMAND_MEMORY_MS));
   // The engine is the always-present voice of flight, and it answers the hands:
   // its note and brightness rise with speed and thrust, lean up through a turn
   // and dig in on a contour lock, and every new demand makes it surge before it
@@ -729,8 +738,8 @@ function updateEngineSound(state: EngineState): void {
   const hunt = speed * (0.6 * Math.sin(now / 1130) + 0.4 * Math.sin(now / 470));
   const level =
     (0.012 +
-      0.026 * speed +
-      0.036 * push +
+      0.02 * speed +
+      0.028 * push +
       0.2 * lean +
       0.018 * grip +
       0.19 * surge +
@@ -756,6 +765,8 @@ function stopEngineSound(): void {
   engine = null;
   demanded = 0;
   surge = 0;
+  smoothTurn = 0;
+  settledTurn = 0;
   surgeSeenAt = null;
 }
 

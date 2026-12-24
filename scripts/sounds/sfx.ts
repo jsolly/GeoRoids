@@ -2352,9 +2352,10 @@ function engineLoop(heavy: boolean): Stereo {
     place(bus, partial, 0, (gain ?? 0) * 0.32, index % 2 === 0 ? -0.15 : 0.15);
   });
   const thrum = oscillator(render, base, 'saw', 0);
-  filter(thrum, 'lowpass', heavy ? 420 : 640, 1.4);
+  // Dark enough to leave everything above 400 Hz to the score's tune.
+  filter(thrum, 'lowpass', heavy ? 300 : 360, 0.9);
   const pulse = heavy ? 4 : 6;
-  shape(thrum, (t) => 0.4 + 0.6 * Math.sin(2 * Math.PI * pulse * t) ** 2);
+  shape(thrum, (t) => 0.25 + 0.75 * Math.sin(2 * Math.PI * pulse * t) ** 2);
   mixStereo(bus, widen(thrum, 0.5, seed + 3), 0, heavy ? 0.3 : 0.2);
   const air = noise(render, rng, 'pink');
   filter(air, 'bandpass', heavy ? 1100 : 1800, 1.3);

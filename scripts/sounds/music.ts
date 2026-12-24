@@ -613,7 +613,7 @@ const RUN_ACCENTS: ReadonlySet<number> = new Set([0, 3, 6, 8, 11, 14]);
  * and brightens through each eight-bar phrase, over a shaker and an open hat between the
  * beats. The game opens it with speed and leans it up through a turn, so a ship at rest hears a
  * tune and a pulse, and a ship at full burn hears the band run. Over the open bar the kit
- * leaves the run alone to climb back into the groove.
+ * leaves the run alone, louder and brighter, to climb back into the groove under a riser.
  */
 function stemFlow(g: Grid): Stereo {
   const bus = stereo(g.loop + 4);
@@ -623,8 +623,9 @@ function stemFlow(g: Grid): Stereo {
     const s = step % 16;
     const { tones } = chordAt(bar);
     const index = RUN[s] ?? 0;
-    const climb = cruiseOpen(bar) ? 12 * Math.floor(s / 8) : 0;
-    const bright = 0.62 + 0.38 * ((bar % 8) / 7);
+    const alone = cruiseOpen(bar);
+    const climb = alone ? 12 * Math.floor(s / 8) : 0;
+    const bright = alone ? 1.15 + 0.5 * (s / 15) : 0.62 + 0.38 * ((bar % 8) / 7);
     run.push({
       time: step * g.step,
       length: g.step,
@@ -661,6 +662,12 @@ function stemFlow(g: Grid): Stereo {
     0.35,
     19
   );
+  for (let bar = 0; bar < g.bars; bar++) {
+    if (cruiseOpen(bar)) {
+      const rise = widen(riser(new Rng(27 + bar), g.bar), 1, 28 + bar);
+      mixStereo(bus, rise, bar * g.bar, 0.3);
+    }
+  }
   return finishLoop(bus, g, 1.4, 0.18, 17, 0.9);
 }
 

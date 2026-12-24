@@ -70,7 +70,7 @@ const SECTION_MIX: Record<ScoreSection, Record<ScoreStemId, number>> = {
     'score-cruise': 0.3,
     'score-pulse': 0,
     'score-flow': 0.16,
-    'score-work': 0.44,
+    'score-work': 0.48,
     'score-peak': 0,
   },
   peak: {

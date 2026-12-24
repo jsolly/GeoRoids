@@ -1,0 +1,14 @@
+{
+ "scout": {"size":[1600,900]},
+ "scout-close": {"size":[1600,900],"zoom":[0.5,0.5,1.9]},
+ "scout-low": {"size":[1200,700],"elev":20,"yaw":-2.2},
+ "hauler": {"kit":"hauler","size":[1600,900]},
+ "s-engine": {"select":"engine","size":[1000,700]},
+ "s-engine-torch": {"select":"engine","fit":["engine-torch"],"size":[1000,700]},
+ "s-laser": {"select":"laser","size":[1000,700]},
+ "s-scanner": {"select":"scanner","size":[1000,700]},
+ "s-hull": {"select":"hull","size":[1000,700]},
+ "h-tow": {"kit":"hauler","select":"towRig","size":[1000,700]},
+ "h-hull": {"kit":"hauler","select":"hull","size":[1000,700]},
+ "scout-2d": {"size":[1000,640],"canvas2d":true}
+}

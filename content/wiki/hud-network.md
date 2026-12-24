@@ -70,7 +70,7 @@ In flight the music follows what happens: an open kick-and-bass groove while you
 
 ## Connection interruptions
 
-Your ship and the rocks right around it answer your controls and collisions at once; a rare server correction eases in instead of jumping. Crew ships, their cargo and farther rocks are shown a tenth of a second behind the newest network update so they glide; if updates stall, crew ships coast briefly and hold while rocks keep drifting and shots keep flying as they were, and anything off course eases back when updates resume.
+Your ship and the rocks right around it answer your controls and collisions at once; a rare server correction eases in instead of jumping. Crew ships, their cargo and farther rocks are shown a tenth of a second behind the newest network update so they glide; if updates stall, crew ships coast briefly and hold while rocks keep drifting as they were, and anything off course eases back when updates resume.
 
 The game retries about fifteen seconds, saying so if the server is full, then returns to the title screen; choose Enter Universe, and a brief interruption restores your ship, while carrying cargo preserves your field position even after a longer absence. Once your pilot has progress, such as banked points or survey credit, it is saved to this browser, so a private window, cleared site data, blocked storage, or another device starts a new pilot, and clearing site data loses the old one for good, since there is no recovery code yet. A crash or restart can undo about the last second of play, with no warning beyond the Reconnecting banner.
 

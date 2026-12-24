@@ -3,26 +3,26 @@
   "jobs": [
     {
       "id": "play",
-      "runner": "macos-15",
-      "minutes": 20
+      "runner": "ubuntu-24.04",
+      "minutes": 15
     }
   ],
-  "port": 4470,
+  "port": null,
   "stackArgs": [],
-  "command": "'bash' 'go.sh'",
-  "askedAt": 1798100923295,
+  "command": "'bash' 'go.sh' 'out/s' 'base.json' 'eng.json' 'gun.json' 'tow.json'",
+  "askedAt": 1798100971517,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/f4f/sync150",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p16still",
     "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/f4f/sync150"
+      "/tmp/claude-0/s/855914813762/scratchpad/p16still"
     ],
     "links": [
       [
-        "/home/user/wt-physics",
+        "/home/user/wt-p16-hangar",
         "."
       ],
       [
-        "/home/user/wt-physics/.gauntlet/aaa-2-5d/harness",
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
         ".gauntlet/aaa-2-5d/harness"
       ],
       [
@@ -31,5 +31,5 @@
       ]
     ]
   },
-  "target": "1522667c3f74600d9ed9559a0f1d7fc74960b3ec"
+  "target": "68aabd9ddc2f2c86ed4e26e08e2b32a81d168a1a with uncommitted edits"
 }

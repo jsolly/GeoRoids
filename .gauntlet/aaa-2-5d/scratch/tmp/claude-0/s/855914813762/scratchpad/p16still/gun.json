@@ -1,0 +1,6 @@
+{ "l1": {"select":"laser","size":[1000,700]},
+ "l2": {"select":"laser","fit":["laser-lance"],"size":[1000,700]},
+ "l3": {"select":"laser","fit":["laser-stitcher"],"size":[1000,700]},
+ "s1": {"select":"scanner","size":[1000,700]},
+ "s2": {"select":"scanner","fit":["scan-deep"],"size":[1000,700]},
+ "s3": {"select":"scanner","fit":["scan-quick"],"size":[1000,700]} }

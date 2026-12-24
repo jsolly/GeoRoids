@@ -52,6 +52,6 @@
   ],
   "collect": "results",
   "command": "mkdir -p results; export TEST_SUITE=e2e; npm run build && npx vitest run --config config/testing/vitest.ts --reporter=default --reporter=json --outputFile.json=results/results.json --shard=${REMOTE_CASE#*-}/4",
-  "askedAt": 1798123919257,
-  "target": "9a1a2ed164455afd5ab49f11c765234ca446ccf9"
+  "askedAt": 1798123931298,
+  "target": "eda8dead725e024bc7f20f5044195b362bb36932"
 }

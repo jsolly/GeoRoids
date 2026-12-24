@@ -31,7 +31,8 @@ import {
   type HeroMood,
   LAMP_OUT,
 } from '../hangar/hero/heroLight';
-import { HERO_FLOATS, type Vec3 } from '../hangar/hero/solid';
+import { HERO_FLOATS } from '../hangar/hero/heroShape';
+import type { Vec3 } from '../hangar/hero/solid';
 import { PEDESTAL } from '../hangar/hero/stageSet';
 import { FLOOR_LIGHT, FLOOR_LIGHT_ROW } from '../scene/floorLook';
 import { mineralLook, rockMineralId } from '../scene/rockMinerals';

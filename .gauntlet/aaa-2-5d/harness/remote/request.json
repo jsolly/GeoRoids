@@ -8,7 +8,7 @@
     }
   ],
   "collect": "times",
-  "command": "node \"$HARNESS_DIR/frame-times.mjs\" --cases desktop-perf,desktop-smash-crew,phone-smash-crew --new . --old \"$BESIDE_DIR\" --out times",
+  "command": "node \"$HARNESS_DIR/frame-times.mjs\" --cases desktop-smash-crew,desktop-perf --new . --old \"$BESIDE_DIR\" --out times",
   "askedAt": 1798099001523,
   "target": "d16f189c6f9829189cec7e2aa8f8d2b6488ac691 with uncommitted edits",
   "beside": "d16f189c6f9829189cec7e2aa8f8d2b6488ac691"

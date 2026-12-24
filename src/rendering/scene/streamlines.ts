@@ -23,13 +23,7 @@ import { type SurfaceSample, sampleSurface } from '../../../shared/heightfield';
 import { getTerrainField } from '../../../shared/terrainField';
 import { FLOOR_LIGHT } from './floorLook';
 import { emitWakeSurge, WAKE_CROSS_EVERY, type WakePoint } from './floorSurge';
-import {
-  pushFloorLight,
-  pushRibbonCurve,
-  type RibbonKnot,
-  ribbonKnot,
-  type SceneFrame,
-} from './sceneFrame';
+import { pushFloorLight, pushRibbonCurve, type RibbonKnot, type SceneFrame } from './sceneFrame';
 import { hexToRgb, type Rgb } from './shading';
 
 const STREAMLINE = {
@@ -268,8 +262,12 @@ class Trail {
   }
 }
 
-const knotA = ribbonKnot();
-const knotB = ribbonKnot();
+function emptyKnot(): RibbonKnot {
+  return { x: 0, y: 0, nx: 0, ny: 1, halfWidth: 0, heat: 0, r: 0, g: 0, b: 0, alpha: 0 };
+}
+
+const knotA = emptyKnot();
+const knotB = emptyKnot();
 
 const wakePoint: WakePoint = {
   x: 0,

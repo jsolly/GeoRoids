@@ -12,11 +12,9 @@ import { laserDamagesShips } from '../../../shared/combat';
 import { GAME, LASER, SHIP, WIRE_PALETTE } from '../../../shared/constants/gameplay';
 import { contourLockSpeed } from '../../../shared/contourLock';
 import { cargoCapacity } from '../../../shared/economy';
-import { METEOR } from '../../../shared/meteors';
 import { COURT_REFLECTORS, RICOCHET_COURT } from '../../../shared/ricochetCourt';
 import { isResourceTapUtility } from '../../../shared/shipUtilities';
 import { TERRAIN } from '../../../shared/terrainConfig';
-import { SPIDER } from '../../../shared/terrainSpider';
 import type { AsteroidMaterial, ImpactEvent, LootData, Position } from '../../../shared-types';
 import { PALETTE, VISUAL } from '../../constants';
 import { rockBreakHoldMs } from '../../constants/rock-break';
@@ -34,13 +32,10 @@ import { harpoonTetherStyle } from '../../entities/ship/shipRenderer';
 import { shouldDrawShipHull } from '../../entities/ship/shipUtils';
 import type { FallingMeteor } from '../../network/meteorField';
 import { getWorldRemains } from '../../network/worldExploration';
-import { getSpiderField } from '../../physics/terrain/spiderSession';
 import { currentTerrainFloor } from '../../physics/terrain/terrainSession';
-import { blowBearing } from '../blowBearing';
 import type { CollisionThreat } from '../collisionCourse';
 import { visibleContourLayers } from '../contourRenderer';
 import { crewCallsigns } from '../crewCallsigns';
-import { BOLT_LENGTH, pushBolt } from './bolts';
 import { CONTOUR_LOCK_LOOK, dustStreak, FLOOR_LIGHT, floorReliefFor } from './floorLook';
 import { FloorCrossings, FloorStrikes, RAIL_BREAK_COLOR, RideSurge } from './floorSurge';
 import { emitFurnaces } from './furnaceScene';
@@ -49,6 +44,7 @@ import { LockedRail, type RailPoint } from './lockedRail';
 import { eoMeshId, type MeshId, meshAtlas } from './meshes';
 import { MeteorScene } from './meteorScene';
 import { PARTICLE_KIND, type ParticleKind } from './particles';
+import { hashId, rollTurn } from './rockBodies';
 import { RockEffects, SMOKE, SPARK } from './rockEffects';
 import { rockForms } from './rockForms';
 import { mineralLook, rockMineralId } from './rockMinerals';
@@ -128,6 +124,16 @@ const KNOCK_FULL_SPEED = 1.8;
 const KNOCK_LEAST = 0.2;
 /** Furnace flame particles per tongue per second. */
 const FLAME_RATE = 34;
+const LASER_TRAIL = 22;
+/** The white-hot leading part of a tracer: its share of the tail's length. */
+const TRACER_CORE = {
+  share: 0.6,
+  color: hexToRgb('#FFF7E6'),
+  halfWidth: LASER.HIT_RADIUS * 0.24,
+  glow: 2,
+  alpha: 1,
+  occlusion: 1,
+} as const;
 const BOUNDARY_SEGMENTS = 256;
 const COURT_COLOR = hexToRgb(WIRE_PALETTE.REMOTE);
 const COURT_FIELD = {
@@ -182,7 +188,7 @@ function emitNugget(
     alpha: NUGGET.halo,
     occlusion: 0,
   });
-  pushRock(frame, x, y, drop.radius, spin, {
+  pushRock(frame, x, y, drop.radius, rollTurn(seed, spin), {
     form: rockForms.shard(id, seed),
     mineral: id,
     seed,
@@ -262,24 +268,6 @@ function ridePace(ship: Ship): number {
   return Math.min(1, Math.hypot(ship.velocity.x, ship.velocity.y) / top);
 }
 
-function hashId(id: string): number {
-  let hash = 2166136261;
-  for (let i = 0; i < id.length; i++) {
-    hash = Math.imul(hash ^ id.charCodeAt(i), 16777619);
-  }
-  return (hash >>> 0) % 65521;
-}
-
-/** 0..1 how far `ship` lies over the pilot's own: 1 while their hulls touch, 0 a hull's width clear. */
-function crowding(ship: Ship, own: Ship): number {
-  if (!shouldDrawShipHull(own)) {
-    return 0;
-  }
-  const apart = Math.hypot(ship.position.x - own.position.x, ship.position.y - own.position.y);
-  const touching = ship.r + own.r;
-  return Math.max(0, Math.min(1, 2 - apart / touching));
-}
-
 /** Live state the builder remembers between frames to notice new events. */
 export class SceneBuilder {
   private readonly lastHealth = new Map<string, number>();
@@ -302,6 +290,8 @@ export class SceneBuilder {
   /** Rock hits, knocks, wear, breaks and shards. */
   private readonly bolts: Laser[] = [];
   private readonly rockEffects = new RockEffects(() => this.random());
+  /** The loot blast already drawn bursting. */
+  private burstBlast: ReturnType<LootField['getBlast']> = null;
   /** Breaks queued since the last build: the frame that draws them shakes the camera. */
   private queuedBreaks = 0;
   private readonly meteorScene = new MeteorScene(() => this.random());
@@ -455,12 +445,12 @@ export class SceneBuilder {
     emitTerrainSpiders(frame);
     this.loot(frame, inputs.loot, inputs.nowMs);
     this.pickups(frame, inputs.pickups);
-    frame.openCrewRoom();
     this.ships(frame, inputs);
     this.meteorScene.bodies(frame, inputs.meteors, inputs.dtMs);
     this.meteorScene.burst(frame);
     this.shots(frame, inputs.players);
     this.bursts(frame);
+    this.rockEffects.shineLights(frame, inputs.nowMs);
     return events;
   }
 
@@ -853,6 +843,10 @@ export class SceneBuilder {
     const blast = LootField.getInstance().getBlast();
     if (blast && Number.isFinite(blast.radius) && blast.radius > 0) {
       emitDangerRing(frame, blast.position.x, blast.position.y, blast.radius);
+      if (blast !== this.burstBlast) {
+        this.burstBlast = blast;
+        this.rockEffects.burstPickup(frame, blast.position, blast.radius, blast.mineral ?? 'metal');
+      }
     }
     // Only rare pickups float; ordinary drops never read the motion preferences.
     let still: boolean | undefined;
@@ -921,18 +915,6 @@ export class SceneBuilder {
       still ??= !cameraMotionAllowed();
       return still;
     };
-    // Only a hull that just lost health asks where the blow came from.
-    const blowFrom = (ship: Ship): number =>
-      blowBearing(
-        ship.position,
-        ship.r,
-        [
-          { bodies: inputs.meteors, radius: METEOR.radius },
-          { bodies: getSpiderField().spiders, radius: SPIDER.HIT_RADIUS },
-          { bodies: inputs.roids, radius: 0 },
-        ],
-        inputs.nowMs
-      );
     // The local hull goes first: the earliest hull takes the first hero slot and is drawn on top.
     const order = this.hullOrder;
     order.length = 0;
@@ -991,14 +973,11 @@ export class SceneBuilder {
           ship,
           crew,
           color,
-          mark: crewCallsigns.markOf(player.id),
-          yields: isLocal ? 0 : crowding(ship, inputs.localPlayer.ship),
           cargo: player.cargo / cargoCapacity(ship.kitId),
         },
         inputs.dtMs,
         inputs.nowMs,
-        isStill,
-        blowFrom
+        isStill
       );
     }
     this.shipScene.endFrame();
@@ -1053,8 +1032,8 @@ export class SceneBuilder {
   }
 
   private shots(frame: SceneFrame, players: readonly Player[]): void {
-    // A bolt wears the shooter's callsign color; one that can hurt ships after a bounce turns
-    // the danger color, whoever fired it. `look` is the flare it leaves where it lands.
+    // A tracer in the shooter's callsign color round a white-hot core; a bolt that can hurt
+    // ships after a bounce turns the danger color, whoever fired it.
     const look = {
       color: [0, 0, 0] as Rgb,
       halfWidth: LASER.HIT_RADIUS * 0.5,
@@ -1066,7 +1045,7 @@ export class SceneBuilder {
       const own = crewCallsigns.rgbOf(player.id) ?? CREW_LOOK.teammate.identity;
       for (const laser of player.ship.lasers) {
         const { x, y } = laser.position;
-        if (!frame.isVisible(x, y, BOLT_LENGTH + 20) || this.rockEffects.hides(laser)) {
+        if (!frame.isVisible(x, y, LASER_TRAIL + 20) || this.rockEffects.hides(laser)) {
           continue;
         }
         const rgb = laserDamagesShips(laser.bounceCount) ? DANGER : own;
@@ -1085,15 +1064,25 @@ export class SceneBuilder {
           continue;
         }
         const speed = Math.hypot(laser.velocity.x, laser.velocity.y) || 1;
-        pushBolt(
+        const tail = LASER_TRAIL * (laser.energy ?? 1);
+        pushLine(
           frame,
-          player.ship.kitId,
+          'air',
+          x - (laser.velocity.x / speed) * tail,
+          y - (laser.velocity.y / speed) * tail,
           x,
           y,
-          laser.velocity.x / speed,
-          laser.velocity.y / speed,
-          laser.energy ?? 1,
-          rgb
+          look
+        );
+        const core = tail * TRACER_CORE.share;
+        pushLine(
+          frame,
+          'air',
+          x - (laser.velocity.x / speed) * core,
+          y - (laser.velocity.y / speed) * core,
+          x,
+          y,
+          TRACER_CORE
         );
       }
     }

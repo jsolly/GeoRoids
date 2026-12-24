@@ -3,11 +3,12 @@
  *
  * One hook runs through everything: a syncopated 3-3-2 figure in A minor
  * (E-A-G-E, D-E, C-D-E). The title states it on bells, then on a lead over a
- * building groove. In flight the arrangement is cut into four stems on one
+ * building groove. In flight the arrangement is cut into five stems on one
  * grid and one harmony, which the runtime plays as three sections
  * (`src/audio/scoreState.ts`):
  *
- *   cruise  a pad, a felt heartbeat and a slow tune on bells, and nothing else
+ *   cruise  a pad and a slow tune on a horn and bells
+ *   pulse   the cruise's own rhythm section, in phrases that open and build
  *   flow    plucks and a high open fifth the game opens with speed and turns
  *   work    the drums and the 3-3-2 bass, for mining and hauling
  *   peak    the whole band: a kick on every beat, driving saw bass, sixteenth
@@ -395,8 +396,19 @@ function hornVoice(note: Note, rng: Rng): Mono {
   );
 }
 
-/** Bars of the cruise in which its low end steps out, so the loop breathes and its return is felt. */
-const cruiseOpen = (bar: number) => bar === 12 || bar === 13;
+/**
+ * The cruise moves in eight-bar phrases of 16 s: four bars of groove, two open bars with
+ * the low end and the kit gone and only the bells left, and two that build back to the downbeat. So
+ * any few seconds of flight hold a change, and the groove's return is felt.
+ */
+const cruiseOpen = (bar: number) => bar % 8 === 4 || bar % 8 === 5;
+const cruiseBuild = (bar: number) => bar % 8 >= 6;
+/** The cruise's kick, which its pad and bass both give way to. */
+const cruiseKicks = (g: Grid) =>
+  stepsWhere(
+    g,
+    (s, bar) => !cruiseOpen(bar) && (s === 0 || s === 6 || (cruiseBuild(bar) ? s === 10 : s === 11))
+  );
 
 /**
  * The bed of every quiet flight: a wide pad and the tune, on a horn doubled by bells. The second
@@ -405,16 +417,13 @@ const cruiseOpen = (bar: number) => bar === 12 || bar === 13;
  */
 function stemCruise(g: Grid): Stereo {
   const bus = stereo(g.loop + 6);
-  const beats: number[] = [];
-  for (let bar = 0; bar < g.bars; bar++) {
-    beats.push(bar * g.bar, (bar * 16 + 6) * g.step);
-  }
+  const beats = cruiseKicks(g).map((step) => step * g.step);
   const bed = stereo(g.loop + 6);
   playPart(bed, padPart(g), padVoice, 0.15, -0.3, 1, 9);
   playPart(bed, padPart(g), padVoice, 0.15, 0.3, 2, -9);
   // The pad keeps out of the low mids, where an impact's body speaks.
   eq(bed, 'highpass', 240, 0.7);
-  pumpAt(bed, beats, 0.4, 0.4, g.loop);
+  pumpAt(bed, beats, 0.7, 0.16, g.loop);
   mixStereo(bus, surround(setWidth(bed, 1.7), 0.8, 15), 0, 1);
   const tune = driftNotes(g);
   const horn = stereo(g.loop + 6);
@@ -438,18 +447,19 @@ function stemCruise(g: Grid): Stereo {
   return finishLoop(bus, g, 3.2, 0.3, 14, 0.85);
 }
 
-/** The cruise's bass: [step, length, semitones over the root, level]. Two bars that lean on the off-beats. */
+/** The cruise's bass: [step, length, semitones over the root, level]. Two bars, short enough to leave air. */
 const PULSE_BASS: ReadonlyArray<ReadonlyArray<readonly [number, number, number, number]>> = [
   [
-    [0, 5, 0, 1],
-    [6, 3, 0, 0.75],
-    [10, 2, 7, 0.6],
-    [12, 3, 12, 0.7],
+    [0, 3, 0, 1],
+    [6, 2, 0, 0.8],
+    [9, 1.5, 7, 0.6],
+    [11, 2.5, 12, 0.75],
   ],
   [
-    [0, 5, 0, 1],
-    [6, 5, 0, 0.8],
-    [14, 2, -2, 0.7],
+    [0, 3, 0, 1],
+    [6, 3, 0, 0.8],
+    [11, 1.5, 0, 0.7],
+    [14, 1.5, -2, 0.7],
   ],
 ];
 /** The last bar of each eight walks up into the next. */
@@ -481,15 +491,35 @@ function feltBass(note: Note, rng: Rng): Mono {
   );
 }
 
+/** A dry stick on the rim of a drum: a hard click over two short wooden notes. */
+function rimVoice(rng: Rng): Mono {
+  const seconds = 0.12;
+  const click = noise(seconds, rng);
+  filter(click, 'bandpass', 3200, 1);
+  shape(click, strike(0.0004, 0.006));
+  const wood = (hz: number, decay: number) =>
+    shape(
+      oscillator(seconds, hz * (0.99 + 0.02 * rng.next()), 'sine', 0.25),
+      strike(0.0004, decay)
+    );
+  return sum(seconds, [
+    [click, 0.9],
+    [wood(820, 0.022), 0.6],
+    [wood(1740, 0.012), 0.45],
+  ]);
+}
+
 /**
- * The cruise's low end: a warm bass that leans on the off-beats round a soft kick, walking up
- * out of every eighth bar and gone for two bars before the loop comes round. There is no snare and
- * nothing keeps a grid over it, so when the drums do come in they are news.
+ * The cruise's rhythm: a round kick and a short warm bass with air between their notes, a dry
+ * rim answering across the beat, and soft hats that join in each phrase's third bar and climb
+ * through its build. A swell and a deep hit mark the top of every phrase. There is no snare,
+ * so when the drums of work come in they are news.
  */
 function stemPulse(g: Grid): Stereo {
   const bus = stereo(g.loop + 3);
+  const kicks = cruiseKicks(g);
+  const times = kicks.map((step) => step * g.step);
   const line: Note[] = [];
-  const kicks: number[] = [];
   for (let bar = 0; bar < g.bars; bar++) {
     if (cruiseOpen(bar)) {
       continue;
@@ -504,32 +534,58 @@ function stemPulse(g: Grid): Stereo {
         velocity,
       });
     }
-    kicks.push(bar * 16, bar * 16 + 6);
-    if (bar % 4 === 3) {
-      kicks.push(bar * 16 + 12);
-    }
   }
-  playPart(bus, line, feltBass, 0.6, 0, 11);
-  pumpAt(
-    bus,
-    kicks.map((step) => step * g.step),
-    0.35,
-    0.07,
-    g.loop
-  );
+  playPart(bus, line, feltBass, 0.62, 0, 11);
+  pumpAt(bus, times, 0.55, 0.06, g.loop);
   const drum = stereo(g.loop + 3);
   hits(
     drum,
     g.step,
     kicks,
-    (rng) => kick(rng, 0.7),
-    (step) => (step % 16 === 0 ? 0.55 : 0.32),
+    (rng) => kick(rng, 0.72),
+    (step) => (step % 16 === 0 ? 1 : 0.68),
     0,
     12
   );
-  eq(drum, 'highshelf', 900, 0.7, -14);
+  eq(drum, 'highshelf', 900, 0.7, -5);
   mixStereo(bus, drum, 0, 1);
-  return finishLoop(bus, g, 0.8, 0.06, 13, 0.2);
+  hits(
+    bus,
+    g.step,
+    stepsWhere(
+      g,
+      (s, bar) => !cruiseOpen(bar) && (s === 4 || s === 12 || (bar % 2 === 1 && s === 7))
+    ),
+    (rng) => rimVoice(rng),
+    (step) => (step % 16 === 7 ? 0.3 : 0.58),
+    0.25,
+    15
+  );
+  hits(
+    bus,
+    g.step,
+    stepsWhere(
+      g,
+      (s, bar) =>
+        (bar % 8 === 2 || bar % 8 === 3 || cruiseBuild(bar)) && (s % 4 === 2 || s % 8 === 3)
+    ),
+    (rng, step) => hat(rng, step % 16 === 14),
+    (step) => {
+      const through = ((step / 16) % 8) - 6;
+      return (step % 4 === 2 ? 0.26 : 0.13) * (through > 0 ? 1 + 0.35 * through : 1);
+    },
+    -0.3,
+    16
+  );
+  for (const top of [0, 8]) {
+    const at = top * g.bar;
+    mixStereo(bus, widen(boom(new Rng(21 + top), 1.4), 0.2, 22 + top), at, 0.5);
+    mixStereo(bus, widen(crash(new Rng(23 + top), 1.8), 1, 24 + top), at, 0.2);
+    // The swell that leads here: over the phrase's last bar, from the other end of the loop for the first.
+    const lead = (top === 0 ? g.bars : top) - 1;
+    mixStereo(bus, widen(riser(new Rng(25 + top), g.bar), 1, 26 + top), lead * g.bar, 0.26);
+  }
+  return finishLoop(bus, g, 0.8, 0.07, 13, 0.3);
 }
 
 /**
@@ -577,12 +633,12 @@ const isFill = (step: number, bar: number) => bar % 4 === 3 && step >= 12;
 
 /** The working groove's bass: the hook's 3-3-2, then two more hits that pull into the next bar. */
 const WORK_BASS = [
-  [0, 2.6, 0, 1],
-  [3, 2, 0, 0.8],
-  [6, 2.4, 0, 0.95],
-  [10, 1.8, 12, 0.7],
-  [12, 1.8, 0, 0.9],
-  [14, 1.6, 7, 0.75],
+  [0, 2, 0, 1],
+  [3, 1.4, 0, 0.8],
+  [6, 1.8, 0, 0.95],
+  [10, 1.2, 12, 0.7],
+  [12, 1.2, 0, 0.9],
+  [14, 1.1, 7, 0.75],
 ] as const;
 
 /**
@@ -601,8 +657,8 @@ function stemWork(g: Grid): Stereo {
     bus,
     g.step,
     kicks,
-    (rng) => kick(rng, 0.9),
-    (step) => (step % 16 === 0 ? 0.62 : 0.5),
+    (rng) => kick(rng, 0.75),
+    (step) => (step % 16 === 0 ? 0.95 : 0.78),
     0,
     30
   );
@@ -616,11 +672,11 @@ function stemWork(g: Grid): Stereo {
   }
   const low = stereo(g.loop + 3);
   playPart(low, bass, bassVoice, 0.46, 0, 31);
-  pumpAt(low, times, 0.45, 0.09, g.loop);
+  pumpAt(low, times, 0.7, 0.07, g.loop);
   mixStereo(bus, low, 0, 1);
   const backbeat = stepsWhere(g, (s) => s === 4 || s === 12);
-  hits(bus, g.step, backbeat, (rng) => snare(rng, true), 0.62, 0, 32);
-  hits(bus, g.step, backbeat, (rng) => clap(rng), 0.46, 0.12, 33);
+  hits(bus, g.step, backbeat, (rng) => snare(rng, true), 1, 0, 32);
+  hits(bus, g.step, backbeat, (rng) => clap(rng), 0.7, 0.12, 33);
   hits(
     bus,
     g.step,
@@ -632,9 +688,9 @@ function stemWork(g: Grid): Stereo {
   );
   const run = stereo(g.loop + 3);
   const pattern = [0, 2, 4, 2, 1, 3, 4, 3, 0, 4, 2, 4, 1, 3, 2, 3];
-  playPart(run, arpPart(g, 1, pattern, 0), driveVoice, 0.34, 0.15, 22);
+  playPart(run, arpPart(g, 1, pattern, 0), driveVoice, 0.32, 0.15, 22);
   pingPong(run, g.step * 3, 0.3, 0.25, 4200);
-  pumpAt(run, times, 0.6, 0.12, g.loop);
+  pumpAt(run, times, 0.8, 0.1, g.loop);
   mixStereo(bus, run, 0, 1);
   hits(
     bus,
@@ -657,7 +713,7 @@ function stemWork(g: Grid): Stereo {
 function stemPeak(g: Grid): Stereo {
   const bus = stereo(g.loop + 4);
   const kicks = stepsWhere(g, (s, bar) => (s === 4 || s === 8 || s === 12) && !isFill(s, bar));
-  hits(bus, g.step, kicks, (rng) => kick(rng, 0.9), 0.62, 0, 50);
+  hits(bus, g.step, kicks, (rng) => kick(rng, 0.75), 0.85, 0, 50);
   const every = stepsWhere(g, (s) => s % 4 === 0).map((step) => step * g.step);
   const drive = stereo(g.loop + 4);
   const line = bassPart(g);

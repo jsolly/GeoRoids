@@ -45,7 +45,7 @@ const CUE_SECTION: Partial<Record<CueId, readonly [Exclude<ScoreSection, 'cruise
   shot: ['work', 2],
   'mining-hit': ['work', 3],
   'tow-smash': ['peak', 3],
-  'hull-damage': ['peak', 2],
+  'hull-damage': ['peak', 1.5],
   'threat-tone': ['work', 1],
 };
 /** Bars the band works on after the pilot breaks a rock, and after a line lets its cargo go. */
@@ -94,13 +94,15 @@ const LAUNCH_LATE_MS = (LAUNCH_SWELL_SECONDS + 2 * SCORE_BAR_SECONDS) * 1000;
 let towLoad: number | null = null;
 let towLoadSeenAt = 0;
 /**
- * When the line took the cargo it holds. The band builds over the length of the haul and the
- * line's own pull is a smaller share of it, so a long tow goes somewhere instead of starting full.
+ * When the line took the cargo it holds. A haul has no blows of its own to carry it, so the band
+ * starts it well up; it then builds over the haul's length, with the line's own pull a smaller
+ * share, so a long tow goes somewhere instead of starting full.
  */
 let haulSince = 0;
 const HAUL_BUILD_MS = 12_000;
-const HAUL_BUILD = 0.7;
-/** How worn the last chip left the rock being mined, and until when that counts. */
+const HAUL_START = 0.35;
+const HAUL_BUILD = 0.45;
+/** How worn the last chip left the rock being mined, or full for the one just broken, and until when that counts. */
 let wear = { level: 0, heldUntil: Number.NEGATIVE_INFINITY };
 /** 0..1 how the ship is flown, eased so the plucks swell and settle instead of twitching. */
 let flow = 0;
@@ -203,9 +205,12 @@ export function noteCueActivity(
   }
 }
 
+/** Bars the band plays full out on a break it built up to, before it eases back. */
+const BREAK_GLORY_BARS = 2;
+
 /** The pilot broke a rock of `size`, heard `heardIn` seconds from now; enough of them in a row bring the whole band in. */
 export function noteRockBroken(size: number, heardIn = 0, now = performance.now()): void {
-  wear = { level: 0, heldUntil: Number.NEGATIVE_INFINITY };
+  wear = { level: 1, heldUntil: now + barsToMs(BREAK_GLORY_BARS) };
   chain = chain.filter(({ at }) => now - at < CHAIN_MS);
   chain.push({ at: now, worth: size >= BOULDER_SIZE ? 2 : 1 });
   if (chain.reduce((sum, { worth }) => sum + worth, 0) >= CHAIN_PEAK) {
@@ -311,7 +316,9 @@ export function readScoreState(now = performance.now()): ScoreReading {
   const hauled =
     towLoad === null
       ? 0
-      : HAUL_BUILD * Math.min(1, (now - haulSince) / HAUL_BUILD_MS) + (1 - HAUL_BUILD) * towLoad;
+      : HAUL_START +
+        HAUL_BUILD * Math.min(1, (now - haulSince) / HAUL_BUILD_MS) +
+        (1 - HAUL_START - HAUL_BUILD) * towLoad;
   return {
     section: readSection(now),
     effort: Math.max(hauled, worn),

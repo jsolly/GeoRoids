@@ -91,7 +91,7 @@ duck, reach and priority from one rung of `LOUDNESS_LADDER`, loudest first:
 | `delivery` | `furnace-swallow` (`furnace-reward` -20 dB, as the payout lands) | -15 dB | 10 dB for 0.4 s | 3x |
 | `damage` | `hull-damage`, `ship-death` | -14 dB | 11 dB for 0.4 s (death 12 dB for 1.2 s) | local |
 | `break` | `rock-break` (a rock someone else broke is `wing-break`, -23 dB, off the ladder) | -15.5 dB | 10 dB for 0.2 s | 1.8x |
-| `attach` | `tow-latch` (`tow-twang` -18, `tow-snap` -17, `tow-launch` -20, `tow-release` -22) | -17 dB | 6 dB for 0.2 s on the latch | 1.2x |
+| `attach` | `tow-latch` (`tow-twang` -16, `tow-snap` -17, `tow-launch` -20, `tow-release` -22) | -17 dB | 6 dB for 0.2 s on the latch | 1.2x |
 | `chip` | `mining-hit` | -17.5 dB | none | 1x |
 | `shot` | `shot` (`wing-shot` -33) | -20.5 dB | 4 dB for 50 ms | 1x |
 
@@ -427,8 +427,9 @@ low-pass and stereo panner:
   lowest priority not above its own, with a 30 ms fade; a stray shot cannot
   displace a ship death.
 - **Loading.** Assets decode once per context. A cue whose file is still loading
-  is skipped, never replayed late. MP3 encoder delay is trimmed by onset
-  detection, and loops play inside a padded region so they wrap seamlessly.
+  is skipped, never replayed late. An MP3 opens with the encoder's delay and up to 20 ms of
+  faint pre-echo, so each one-shot plays from just ahead of its attack (`onsetSeconds` in
+  `sampleBank.ts`) and every layer of an impact lands on one sample; loops play inside a padded region so they wrap seamlessly.
 
 `src/audio/spatialAudio.ts` owns the placement plan and `withoutWorldAudio`, which
 applies a reconnect baseline without replaying events the pilot missed.
@@ -469,14 +470,14 @@ holds the ship, and its pass as it tears free.
 
 The flight score is one 16-bar arrangement at 120 BPM (Am F C G Am F Dm G, two
 bars per chord) rendered as five stems that start on the same sample and loop
-together forever. Only their levels move.
+together forever, coming in on the two bars that build to a downbeat (`SCORE_ENTRY_SECONDS`). Only their levels move.
 
 | Stem | Writing |
 | --- | --- |
-| `score-cruise` | A wide pad and the cruise's tune, sung by a round horn and doubled on bells: a leap up a fourth and a step back that lands somewhere new over each chord, answered from above in the second eight bars. The horn rests in bars 13-14 |
-| `score-pulse` | The cruise's low end: a warm fretless bass leaning on the off-beats over a soft kick, walking up out of every eighth bar and out altogether in bars 13-14, so its return is felt. No snare, no hats |
+| `score-cruise` | A wide pad that gives way to the kick, and the cruise's tune, sung by a round horn and doubled on bells: a leap up a fourth and a step back that lands somewhere new over each chord, answered from above in the second eight bars. The horn rests in the open bars |
+| `score-pulse` | The cruise's rhythm section, in eight-bar phrases (16 s): four bars of round kick, short warm bass and a dry rim, with soft hats joining from the third; two open bars with nothing under the bells; two that build back, the bass walking up under a swell, to a deep hit on the next downbeat. No snare |
 | `score-flow` | Plucks running over the chord and a high open fifth |
-| `score-work` | The groove: kick and bass in the hook's 3-3-2, snare and clap on two and four, a shaker, a filtered sixteenth run, and toms closing every fourth bar |
+| `score-work` | The groove: a hard kick and a clipped bass in the hook's 3-3-2, with the bass and the run ducked under every kick so there is air round it, snare and clap on two and four, a shaker, a filtered sixteenth run, and toms closing every fourth bar |
 | `score-peak` | The rest of the band: a kick on every beat, a saw bass hammering eighths, sixteenth hats, ghost snares and rolls, the hook on a lead in octaves, 3-3-2 stabs, a crash every four bars |
 
 **The score plays in three sections a player can tell apart**, about 4 dB from
@@ -487,7 +488,7 @@ music and not only over it. `src/audio/scoreState.ts` decides which:
 | --- | --- | --- |
 | `cruise` | about -16 LUFS | Nothing else is happening |
 | `work` | about -14 LUFS (-12 with the pilot's own hits over it) | The pilot's own shots (2 bars), chips (3) and breaks (3), and cargo on their line for as long as it hangs there and 2 bars after |
-| `peak` | about -10.5 LUFS | A towed smash (3 bars), a hull hit (2), breaks in a row (3), a big outcome's return (2), and for as long as a `pushMusicThreat()` holder such as a hunting spider lasts |
+| `peak` | about -10.5 LUFS | A towed smash (3 bars), a hull hit (1.5), breaks in a row (3), a big outcome's return (2), and for as long as a `pushMusicThreat()` holder such as a hunting spider lasts |
 
 The score follows this pilot, never the crew around them: with three pilots and the
 workers in one field somebody is always breaking a rock, and a score that answered
@@ -511,9 +512,10 @@ bars to settle, and only a louder one interrupts it. `SECTION_MIX` in
 move them within it:
 
 - **flow**, how the ship is flown: speed and hard turns open the plucks in a cruise;
-- **effort**, how hard the work is: how long the line has hauled (it builds over 12 s) with its
+- **effort**, how hard the work is: how long the line has hauled (it starts a third of the way up and builds over 12 s) with its
   pull on top, or how worn the rock under the laser is, lifts the working band by up to
-  90% in four steps, so a long tow goes somewhere;
+  90% in four steps, so a long tow goes somewhere; a break holds it full for two more bars,
+  so the band plays the win out;
 - **build**, how near a collision the game can see coming is: towed cargo on
   course to strike a rock or enter a furnace within 110 frames, or the hull on
   course to ram a rock within 45.

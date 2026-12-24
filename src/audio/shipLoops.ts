@@ -865,7 +865,7 @@ function updateTowStrain(line: TowLine | null): void {
     creakAfter = soonest + Math.random() * (latest - soonest);
     playCue('tow-creak', {
       at,
-      levelDb: -7 + 12 * Math.max(tight, 0.5 * speed),
+      levelDb: -2 + 6 * Math.max(tight, 0.5 * speed),
       progress: tight,
       intensity: heft,
     });

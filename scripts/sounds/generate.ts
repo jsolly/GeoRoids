@@ -277,7 +277,7 @@ function* renderAll(options: Options): Generator<Rendered> {
       Float32Array.from({ length: stems[0]?.[side].length ?? 0 }, (_, i) =>
         stems.reduce((sum, stem) => sum + (stem[side][i] ?? 0), 0)
       );
-    // One gain for all four keeps the composed balance between stems.
+    // One gain for all five keeps the composed balance between stems.
     const level = integratedLufs({ left: mixdown('left'), right: mixdown('right') });
     for (const [index, id] of SCORE_STEMS.entries()) {
       const stem = stems[index];

@@ -349,24 +349,6 @@ function haulerParts(loadout: ShipLoadout, utility: HaulerUtilityId | null): Sta
   return parts;
 }
 
-/** The hero parts `buildHangarModel` places for this hull, by the names of their files: fetch these first. */
-export function shipPartNames(
-  kitId: ShipKitId,
-  { hull, engine, laser, scanner, towRig }: ShipLoadout,
-  utility: HaulerUtilityId | null
-): readonly string[] {
-  return [
-    `${kitId}-core`,
-    `${kitId}-gear`,
-    `${kitId}-${hull}`,
-    engine,
-    laser,
-    ...(kitId === 'scout'
-      ? [engine.replace('engine-', 'nacelle-'), scanner]
-      : [towRig, ...(utility ? [`tool-${utility}`] : [])]),
-  ];
-}
-
 /** The hero model for `kitId` with `loadout` mounted: the hull first, then each mount in slot order. */
 export function buildHangarModel(
   kitId: ShipKitId,
@@ -414,11 +396,7 @@ export function buildDrone(): StagePart {
 
 /** The bay's tug with its driver, its wheels on z = 0: the stage drives it. */
 export function buildTug(): StagePart {
-  return part('tug', 'traffic', 0, null, FIXED, 59, (s) => {
-    s.cast('bay-tug');
-    // The dark under it: it drives facing the viewer's left, away from the key.
-    s.shade([-0.012, 0.02, 0.004], [0.215, 0.12], HERO.rubber);
-  });
+  return part('tug', 'traffic', 0, null, FIXED, 59, (s) => s.cast('bay-tug'));
 }
 
 /** One module alone, turned to its telling side: the compare cards' renders. */

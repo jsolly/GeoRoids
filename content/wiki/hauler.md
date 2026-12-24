@@ -53,4 +53,4 @@ Hauler hits metal and colossal deposits harder. Direct shots are safe for crew h
 
 ## Loaded flight
 
-With stock parts both ships share acceleration, cruise speed, and turn rate. Cargo and saved hull mass do not change movement. Spiders choose the most loaded eligible pilot first, so an escort can clear the route while the carrier heads for a furnace.
+Both ships share acceleration, cruise speed, and turn rate. Cargo and saved hull mass do not change movement. Spiders choose the most loaded eligible pilot first, so an escort can clear the route while the carrier heads for a furnace.

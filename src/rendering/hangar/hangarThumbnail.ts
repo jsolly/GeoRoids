@@ -1,128 +1,141 @@
 /**
- * The pictures on the hangar's module cards and inventory rows. They are painted once each in a
- * worker (`hangarPicture.ts`) and kept, a card on screen before one that is only expected, so a
- * list opens with its pictures up and opening it never stalls the stage.
+ * The compare cards' render of one module or inventory item: the hangar's own part, camera and
+ * light, painted once by the Canvas 2D twin on no stage, so a card shows the
+ * hardware it fits without opening another WebGL context. Pictures are kept,
+ * so reopening a slot costs nothing.
  */
 
-import type { PictureSubject } from './hangarPicture';
+import type { LoadoutSlot, ShipModuleId } from '../../../shared/loadout';
+import type { ShipKitId } from '../../../shared-types';
+import type { Rgb } from '../scene/shading';
+import { CanvasHangarRenderer } from './canvasHangarRenderer';
+import { HANGAR_LOOK } from './hangarFloor';
+import {
+  buildItemModel,
+  buildModuleModel,
+  type HangarItemModel,
+  type HangarModel,
+} from './hangarModel';
+import { HangarStage, projectModelPoint } from './hangarStage';
+import { HERO_FLOATS } from './hero/heroShape';
 
-/** The share of a card its picture fills. */
+/** Lit pixels per canvas pixel each way, scaled down for clean edges. */
+const SUPERSAMPLE = 2;
+/** The share of a card its model fills. */
 const CARD_FILL = 0.92;
 
-const pictures = new Map<string, ImageBitmap>();
-/** Pictures still to paint, the next one first; `painting` is the one in the worker. */
-const waiting = new Map<string, PictureSubject>();
-let painting: string | null = null;
-/** What draws each card on screen that has no picture yet. */
-const cards = new Map<string, Set<() => void>>();
-/** Up only while there are pictures to paint: it holds its own copy of the ships' parts. */
-let worker: Worker | null = null;
+const pictures = new Map<string, HTMLCanvasElement>();
 
-function keyOf(subject: PictureSubject): string {
-  return subject.kind === 'module' ? `${subject.kitId}/${subject.id}` : subject.model;
-}
-
-function startWorker(): Worker {
-  const started = new Worker(new URL('./hangarPicture.worker.ts', import.meta.url), {
-    type: 'module',
-  });
-  started.onmessage = ({ data }: MessageEvent<{ picture: ImageBitmap } | { failure: string }>) => {
-    const key = painting as string;
-    painting = null;
-    if ('picture' in data) {
-      pictures.set(key, data.picture);
-      for (const draw of cards.get(key) ?? []) {
-        draw();
-      }
-    } else {
-      console.error(`Hangar: the picture of ${key} could not be painted: ${data.failure}`);
-    }
-    cards.delete(key);
-    paintNext();
-  };
-  started.onerror = (event) => {
-    throw new Error(`The hangar's pictures could not be painted: ${event.message}`);
-  };
-  return started;
-}
-
-function paintNext(): void {
-  if (painting !== null) {
-    return;
-  }
-  const [next] = waiting;
-  if (!next) {
-    worker?.terminate();
-    worker = null;
-    return;
-  }
-  const [key, subject] = next;
-  waiting.delete(key);
-  painting = key;
-  worker ??= startWorker();
-  worker.postMessage(subject);
-}
-
-/** Have pictures painted before the list that shows them opens; the returned call drops what nobody waits on. */
-export function expectPictures(subjects: readonly PictureSubject[]): () => void {
-  for (const subject of subjects) {
-    const key = keyOf(subject);
-    if (!(pictures.has(key) || waiting.has(key) || painting === key)) {
-      waiting.set(key, subject);
-    }
-  }
-  paintNext();
-  return () => {
-    for (const key of waiting.keys()) {
-      if (!cards.has(key)) {
-        waiting.delete(key);
-      }
-    }
-  };
-}
-
-/** Keep `canvas` showing the subject at whatever size its card gives it, until the returned call. */
-export function showPicture(canvas: HTMLCanvasElement, subject: PictureSubject): () => void {
-  const key = keyOf(subject);
+function context(canvas: HTMLCanvasElement): CanvasRenderingContext2D {
   const ctx = canvas.getContext('2d');
   if (!ctx) {
-    throw new Error('Module pictures need a 2D canvas');
+    throw new Error('Module thumbnails need a 2D canvas');
   }
-  const draw = () => {
-    const picture = pictures.get(key);
-    if (!picture) {
-      return;
-    }
-    const dpr = window.devicePixelRatio || 1;
-    canvas.width = Math.max(1, Math.round(canvas.clientWidth * dpr));
-    canvas.height = Math.max(1, Math.round(canvas.clientHeight * dpr));
-    const scale =
-      CARD_FILL * Math.min(canvas.width / picture.width, canvas.height / picture.height);
-    const [width, height] = [picture.width * scale, picture.height * scale];
-    ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(picture, (canvas.width - width) / 2, (canvas.height - height) / 2, width, height);
-  };
-  // The first report comes at once: that is the first drawing.
-  const observer = new ResizeObserver(draw);
-  observer.observe(canvas);
-  if (!pictures.has(key)) {
-    cards.set(key, (cards.get(key) ?? new Set()).add(draw));
-    if (painting !== key) {
-      const others = [...waiting].filter(([other]) => other !== key);
-      waiting.clear();
-      waiting.set(key, subject);
-      for (const [other, waits] of others) {
-        waiting.set(other, waits);
+  return ctx;
+}
+
+/**
+ * Fit the model to its card. The stage frames the circle a model turns in; a
+ * still card has no turn to leave room for, so its model fills it instead.
+ */
+function closeUp(stage: HangarStage, width: number, height: number): void {
+  const { view, poses } = stage.frame(0, width, height);
+  const point = { x: 0, y: 0, depth: 0 };
+  let [left, top, right, bottom] = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const [index, { vertices }] of stage.parts.entries()) {
+    const model = (poses[index] as (typeof poses)[number]).model;
+    for (let i = 0; i < vertices.length; i += HERO_FLOATS) {
+      const [x, y, z] = [vertices[i], vertices[i + 1], vertices[i + 2]] as [number, number, number];
+      if (projectModelPoint(view, model, x, y, z, point)) {
+        left = Math.min(left, point.x);
+        right = Math.max(right, point.x);
+        top = Math.min(top, point.y);
+        bottom = Math.max(bottom, point.y);
       }
-      paintNext();
     }
   }
-  return () => {
-    observer.disconnect();
-    const drawing = cards.get(key);
-    drawing?.delete(draw);
-    if (drawing?.size === 0) {
-      cards.delete(key);
-    }
+  const scale = CARD_FILL * Math.min(width / (right - left), height / (bottom - top));
+  stage.focus = {
+    x: width / 2 - (scale * (left + right)) / 2,
+    y: height / 2 - (scale * (top + bottom)) / 2,
+    width: width * scale,
+    height: height * scale,
   };
+}
+
+interface Request {
+  readonly canvas: HTMLCanvasElement;
+  readonly key: string;
+  readonly model: () => HangarModel;
+  readonly identity: Rgb;
+}
+
+const waiting: Request[] = [];
+
+function paint({ canvas, key, model, identity }: Request): void {
+  const width = Math.max(1, canvas.clientWidth);
+  const height = Math.max(1, canvas.clientHeight);
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const id = `${key}:${width}x${height}@${dpr}`;
+  let picture = pictures.get(id);
+  if (!picture) {
+    picture = document.createElement('canvas');
+    const built = model();
+    const stage = new HangarStage(() => true, false);
+    stage.elevation = (34 * Math.PI) / 180;
+    stage.setModel(built, 0);
+    closeUp(stage, width, height);
+    const renderer = new CanvasHangarRenderer(context(picture), { ...HANGAR_LOOK, identity });
+    renderer.setParts(built.parts, built.whole);
+    renderer.still(stage.frame(0, width, height), dpr, SUPERSAMPLE);
+    pictures.set(id, picture);
+  }
+  canvas.width = picture.width;
+  canvas.height = picture.height;
+  context(canvas).drawImage(picture, 0, 0);
+}
+
+/** Paint the next card still on the page, one a frame, so opening a list never stalls the stage. */
+function paintNext(): void {
+  let next = waiting.shift();
+  while (next && !next.canvas.isConnected) {
+    next = waiting.shift();
+  }
+  if (next) {
+    paint(next);
+  }
+  if (waiting.length > 0) {
+    requestAnimationFrame(paintNext);
+  }
+}
+
+function request(next: Request): void {
+  waiting.push(next);
+  if (waiting.length === 1) {
+    requestAnimationFrame(paintNext);
+  }
+}
+
+/** Paint `id` (fitted in `slot` of a `kitId` hull) into `canvas` at its CSS size. */
+export function paintModuleThumbnail(
+  canvas: HTMLCanvasElement,
+  kitId: ShipKitId,
+  id: ShipModuleId,
+  slot: LoadoutSlot
+): void {
+  request({
+    canvas,
+    key: `${kitId}:${id}`,
+    model: () => buildModuleModel(kitId, id, slot),
+    identity: HANGAR_LOOK.identity,
+  });
+}
+
+/** Paint an inventory item into `canvas` at its CSS size, trimmed in `identity`. */
+export function paintItemThumbnail(
+  canvas: HTMLCanvasElement,
+  model: HangarItemModel,
+  identity: Rgb
+): void {
+  request({ canvas, key: model, model: () => buildItemModel(model), identity });
 }

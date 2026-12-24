@@ -1,12 +1,11 @@
 /**
  * The hero parts modelled in Blender (`scripts/models/hero/`): bevelled, closed
  * and with their soft shadow baked at every corner. One gzipped file holds them
- * all; `scripts/models/hero/pack.py` owns its layout. The game loads it once,
- * before the first screen that shows a hero model, and `Solid.cast` then places
- * a part like any other shape.
+ * all; `scripts/models/hero/pack.py` owns its layout. `loadHeroMeshes`
+ * fetches it once, before the first screen that shows a hero model, and
+ * `Solid.cast` then places a part like any other shape.
  */
 
-import meshesUrl from './hero-meshes.bin?url';
 import { HERO_FLOATS, type HeroShape } from './heroShape';
 
 interface PartEntry {
@@ -17,7 +16,6 @@ interface PartEntry {
 }
 
 const meshes = new Map<string, HeroShape>();
-let loading: Promise<void> | null = null;
 
 /** Undo the packer's steps: byte planes back to folded steps, and steps back to values. */
 function unwind(bytes: Uint8Array, at: number, count: number, width: 1 | 2): Uint16Array {
@@ -33,7 +31,8 @@ function unwind(bytes: Uint8Array, at: number, count: number, width: 1 | 2): Uin
   return out;
 }
 
-function unpack(file: ArrayBuffer): void {
+/** Take in the file's parts, already unzipped. */
+export function unpackHeroMeshes(file: ArrayBuffer): void {
   const bytes = new Uint8Array(file);
   const headLength = new DataView(file).getUint32(0, true);
   const head = JSON.parse(new TextDecoder().decode(bytes.subarray(4, 4 + headLength))) as {
@@ -90,23 +89,6 @@ function unpack(file: ArrayBuffer): void {
     at += size * 3;
     meshes.set(name, { vertices, index });
   }
-}
-
-/** Fetch and unpack the hero parts; later calls share the first one's work. */
-export function loadHeroMeshes(): Promise<void> {
-  loading ??= (async () => {
-    const response = await fetch(meshesUrl);
-    if (!response.ok || !response.body) {
-      throw new Error(`Hero meshes failed to load (HTTP ${response.status})`);
-    }
-    const plain = response.body.pipeThrough(new DecompressionStream('gzip'));
-    unpack(await new Response(plain).arrayBuffer());
-  })().catch((error: unknown) => {
-    // A dropped connection may heal: let the next screen that needs them ask again.
-    loading = null;
-    throw error;
-  });
-  return loading;
 }
 
 export function heroMesh(name: string): HeroShape {

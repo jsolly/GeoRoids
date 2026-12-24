@@ -594,6 +594,51 @@ seen close (two) and the second half of the launch (three sets). Round 9:
   Hauler's card still shows the line drawing while the Scout's shows its model. Draw both
   before the title counts as ready.
 
+## The title after its round 9 (2026-12-24)
+
+Round 9 won 9 and tied 2 of 12, wow 8.3. The one loss was to a cockpit close-up with a living
+pilot. Round 10 keeps the shot, the layout and the light. It gives the ship somebody inside, and
+it carries the launch's power through to the landing. In this order:
+
+1. **A living pilot.** Clearer canopy glass. A lit face or visor with moving instrument
+   reflections, visible arms and a harness, and dark parts that still read as shapes. Small
+   acting: looks about at rest, turns to the player when chosen, hands to the throttle at launch.
+   Then spend it: when Enter Universe is pressed, push in on the canopy for 0.4-0.6 s while
+   instrument light sweeps the visor, and only then swing to the tail. The time from the press to
+   control may grow by at most 0.3 s, so shorten the rock run if needed. Reduced motion still
+   cuts straight to play.
+2. **Thrust that lasts.** The plumes fall in 0.2 s from a wall of fire to three thin blue
+   strings. Let them narrow over about a second to thick hot jets. Add near-miss rocks whipping
+   past the lens, their light on the hull, stronger speed streaks and a light rumble. At ignition
+   keep yellow and blue structure in the cores (they clip to plain white), a visible throat and
+   heat shimmer over the pad.
+3. **A clean landing.** On a phone the Hauler landed over a teammate and a gold rock, and parked
+   beside a half-cropped furnace. The server's arrival rule must also keep clear of other pilots,
+   and its clear space must fit the Hauler. Frame ship and furnace together before the HUD
+   slides in. Prove it with a server test: three pilots joining at once never overlap.
+4. **Faults, each with its own check.**
+   - After a drag the desktop camera stays displaced for more than 4 s, with the partner's tag
+     over the logo. Ease back within a second. The tag may never enter the logo's area.
+   - The loading ellipse fades in front of the ship. Remove it before the ship appears, and hide
+     "Drag to turn" until there is a ship to turn.
+   - In a ship swap the leaving hull goes black behind the stats. Keep its rim light, and swing
+     it clear of the left column.
+   - On a phone the tagline vanishes when others are online. Keep it, and put the live count by
+     the invite button.
+   - Above about 1000 px of window height the side panel stays tiny. Scale it with the height.
+5. **Quieter ground.** Fade the contour lines with distance, and darken the area behind the ship
+   so its outline reads in a thumbnail.
+
+- **Not yours:** the hull's wear, chips and soot (the hangar's), the forge in play (the floor's;
+  aim the landing at whatever stands there), and the ship's paint in play (the ships').
+- **Take the ships' bake first.** Merge `gauntlet/aaa-2-5d-p2-ships` (53faff2f or later). Both
+  branches started from the same bake. In `shipBake.ts`, its worker, `shipLight.ts`,
+  `shipScene.ts`, `canvasHulls.ts` and the Wiki media scripts, the ships' version wins; keep your
+  one-hull hand-over. The paint must no longer change in the dissolve.
+- **Frame pace still counts.** The longest hold in a launch was 0.38-0.55 s on GitHub's Macs. The
+  pilot and the thicker fire may not add to it. `hero-meshes.bin` may not grow by more than 5%.
+- Record on Macs only (`--runner mac`).
+
 ## The floor after its round 7 (2026-12-24)
 
 Round 7 scored 8 (round 6: 7.8) and won 12 of 12, the first clean sweep of any piece.
@@ -814,6 +859,49 @@ hits. The lead looked at the pictures and agrees with the critic. Round 8, in or
   cost without dropping a face: a rock that has not turned enough to change a pixel keeps its
   cells, and only rocks on screen are written.
 
+## Rocks after their round 8 (2026-12-24)
+
+Round 8 won 9 of 12 and scored 7.5 (round 7: 8). The rocks at rest, the damage and the hits are
+the best in the set: keep them. The score fell on the break. The lead looked at the frames and
+agrees: from 0.1 s to 1 s every break is a flat, marbled stain. Round 9, in this order:
+
+1. **Replace the break's cloud; do not tune it.** The cause is the design: one quad whose noise
+   is cut into cells, with soot in the creases (the "one body of fire" branch in `glShaders.ts`
+   and its Canvas twin). Creases of flat noise read as veins, whatever their colour. Delete it.
+   - Build the burst from 8 to 16 overlapping soft puffs of different sizes. Each is a small lit
+     ball: bright toward the key light at the upper left, dark at the lower right, soft edge.
+   - They fly out with the chunks, slow down, and swell, so the centre empties. No lit stain
+     stays behind.
+   - Each cools from white, to the mineral's colour, to dark smoke, and is eaten from its edge
+     inward. The last thing seen is a wisp.
+   - After the first 100 ms the cloud is darker than the chunks, so loose fragments stand out.
+   - A body for each mineral: glittering frost mist for ice, sharp sparkling dust for crystal,
+     brown-black ash with embers for rubble, sparks and thin smoke for metal.
+   - The title's launch cloud (`stageVeil.ts`, `gauntlet/aaa-2-5d-p15-title`) already has lit,
+     soft-edged banks. Read it before writing your own.
+   - Proof: stills at 0.05, 0.15, 0.3, 0.6 and 1.0 s of all four minerals, beside the CYGNI
+     explosion that won set d7a2e1ae285e.
+2. **Bigger moments.** A smash throws one combined blast, not two puffs side by side, with light
+   on the rocks, ships and floor near it. It still may not hide the pilot's own ship.
+3. **Chunks stay solid.** No dotted black and white line round them over the bright burst (find
+   the cause at the edge test; the ships' round 11 fixed the same kind of fault with smooth
+   coverage). Dying chunks shrink and crumble instead of turning see-through and olive.
+4. **Weight.** A hit kicks the rock away from the bolt with a short damped shudder, stronger on
+   small rocks. It is drawing only, and the drawn body stays within the bounds check. Knocks
+   between rocks already change their spin on the server; make the change visible.
+5. **Two materials lost their close-ups.** Ice: remove the hard rectangular insets and their
+   patchy cells, and use soft inner glow and trapped bubbles. Gold: small and middle nuggets are
+   evenly bright, like foil. Give them a dark side and one or two sharp glints that travel.
+6. **The last flash** on a failing rock lights the struck side only. The facets stay visible.
+7. **One-hit rocks** may show their cracked state for 60 to 100 ms as they burst. Health does not
+   change; that is the gameplay wave's.
+
+- **Cost is part of this round.** Take the lead's note on `writeCells` (3.6 ms a frame on
+  desktop, 2.3 before) and time the last build: at 2x desktop, round 8 was 5 to 15% slower. Puffs
+  cover many pixels, so keep them cheap, half resolution if needed, and prove it on a Mac with
+  `frame-times.mjs` in a chain of breaks.
+- Merge the lead first. The words on the burst stay the HUD's.
+
 ## Sound after its round 10 (2026-12-24)
 
 Round 10 won 9 and tied 1 of 10 and scored 7.5 (round 9: 6). Balancing worked: every
@@ -891,3 +979,39 @@ takes away: it ships with fewer things on screen than round 7, and adds none.**
 
 Proof for the critic: the same five busy moments before and after, with a count of HUD
 elements on screen in each, and a stepped clip of the eight meteors.
+
+## The HUD after its round 8 (2026-12-24)
+
+Round 8 won 12 of 12, the first piece to win every set, with wow 8.2. It passes at 9. Nothing in
+the layout, the panels, the threat mark or the payout needs changing: keep them. Round 9 makes
+the radar tell the truth, makes a teammate in trouble impossible to miss, and gives the desktop
+controls the phone's quality. In this order:
+
+1. **A radar that never lies.**
+   - Every rock on screen is on the radar, always. In a phone frame with three gold rocks in view
+     it showed none. Draw each rock in range as a crisp dot in its mineral's colour, sized by the
+     rock, and keep gems for the notable ones. Remove the faint smudges.
+   - Find out first whether the missing rocks are a drawing rule or were never sent. Snapshots
+     cover the radar circle (`WORLD.asteroidInterestRadius`), so expect a drawing rule.
+   - Partner marks 1.5 times larger, in full crew colour with a dark outline, and never touching
+     your own arrow.
+   - The range tightens when the crew is close and widens when someone leaves. It moves slowly,
+     prints its new figure, and never jumps back and forth at a limit.
+   - Prove it with a scenario: rocks in view and marks on the radar agree, desktop and phone.
+2. **A partner in trouble.** Below a quarter hull: a red pulsing row, a distress ring with hull
+   and distance on the edge arrow, and the same mark on the radar. Every edge arrow gets the
+   partner's initial and distance.
+3. **Desktop controls like the phone's.** The strip of plain text boxes is the weakest part.
+   Bring the phone's chamfered icon tiles over, each with a word and its key; the wrench needs
+   "Hangar". Hold a button's state for half a second before it changes: Lock flickers.
+4. **Hold the learned place.** The hull number stays in the panel at low hull as well as by the
+   ship. When two are down, yours is teal and says YOU. Label cargo and credits for a new pilot.
+5. **Nothing hides a threat or a goal.** A plate with a meteor or an active furnace behind it
+   fades: Mineral Scan and Brake on desktop, the crew panel on a phone, the radar from steep
+   lower right on a phone, and the top panels during a tow's approach.
+6. **The crowded hit.** For that beat drop the partners' rings, and place the loss figures where
+   no ship is.
+
+- **Not yours:** Town Square's look (the floor's) and the hangar's own skin.
+- Judge 9 also needs what round 8 did not test: reduced motion, a poor network, and a landscape
+  phone in the clips.

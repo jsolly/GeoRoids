@@ -1,38 +1,45 @@
 {
-  "kind": "play",
+  "kind": "run",
   "jobs": [
     {
-      "id": "play",
+      "id": "command-slide-0",
+      "case": "slide-0",
       "runner": "ubuntu-24.04-arm",
-      "minutes": 5
+      "minutes": 20
+    },
+    {
+      "id": "command-late-200",
+      "case": "late-200",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 20
+    },
+    {
+      "id": "command-late-500",
+      "case": "late-500",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 20
+    },
+    {
+      "id": "command-late-900",
+      "case": "late-900",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 20
+    },
+    {
+      "id": "command-late-1400",
+      "case": "late-1400",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 20
+    },
+    {
+      "id": "command-late-2000",
+      "case": "late-2000",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 20
     }
   ],
-  "port": null,
-  "stackArgs": [],
-  "command": "'node' 'time.mjs'",
-  "askedAt": 1798124841545,
-  "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p3r8/tmac",
-    "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/p3r8/tmac",
-      "/tmp/claude-0/s/855914813762/scratchpad/p3r8/tmac/base",
-      "/tmp/claude-0/s/855914813762/scratchpad/p3r8/tmac/new",
-      "/tmp/claude-0/s/855914813762/scratchpad/p3r8/tmac/out"
-    ],
-    "links": [
-      [
-        "/home/user/wt-p3-rocks",
-        "."
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ]
-    ]
-  },
-  "target": "a234f911712e4b7877ee3d7666ef78a8fefe09f0 with uncommitted edits"
+  "collect": "results",
+  "command": "mkdir -p results; export TEST_SUITE=e2e MESH_DELAY=${REMOTE_CASE#*-}; node mut.mjs ${REMOTE_CASE%%-*} && npm run build && for i in 1 2 3; do npx vitest run --config config/testing/vitest.ts --reporter=default --reporter=json --outputFile.json=results/r$i.json tests/game/joining.test.ts -t \"Motion off|whole launch\"; done; true",
+  "askedAt": 1798124846979,
+  "target": "9a1a2ed164455afd5ab49f11c765234ca446ccf9 with uncommitted edits"
 }

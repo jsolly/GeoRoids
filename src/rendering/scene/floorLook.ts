@@ -268,7 +268,7 @@ export const FLOOR_LIGHT = {
   minPoolShare: 0.5,
   crewShip: { reach: 230, intensity: 0.62, shadow: 2.6 },
   rock: { reach: 62, reachPerRadius: 2.3, intensity: 0.85, shadow: 2.1 },
-  hearth: { reach: 220, reachPerRadius: 1.6, intensity: 0.95 },
+  hearth: { reach: 300, reachPerRadius: 2, intensity: 1.5 },
   /**
    * The light a hull leaves behind it, low enough to rake the slopes it passed: reach, and
    * intensity at `floorPace` 1.

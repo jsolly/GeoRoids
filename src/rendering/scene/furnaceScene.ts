@@ -31,8 +31,10 @@ const EMBER_A = hexToRgb(PALETTE.LASER_LOCAL);
 const EMBER_B = hexToRgb(PALETTE.LOOT);
 const DECK_RING = hexToRgb('#4D6C86');
 const FURNACE_LOOK = { identity: hexToRgb('#FB923C'), gloss: 0.5, albedo: 0.55 } as const;
-/** The golden light a hearth throws across the floor around it. */
-const HEARTH_LIGHT = hexToRgb('#FBBF24');
+/** The light a hearth throws across the floor: deeper than its flames, to stay warm on blue ground. */
+const HEARTH_LIGHT = hexToRgb('#FF9A2E');
+/** The contact shadow under a hearth, and under Town Square's deck, in radii of each. */
+const FOOTING = { hearth: 1.8, deck: 1.65 } as const;
 /** Hulls fly over the settlement: its deck and arms draw this far under every body (world units). */
 const DECK_LOOK = {
   identity: hexToRgb('#91A7C0'),
@@ -68,7 +70,7 @@ const FLAME_TONGUES = [
     sway: 0.05,
     curl: 0,
     phase: 0.31,
-    color: EMBER_B,
+    color: HEARTH_LIGHT,
     size: 1.15,
   },
   {
@@ -108,7 +110,7 @@ const FLAME_TONGUES = [
     sway: 0.06,
     curl: 0,
     phase: 2.07,
-    color: EMBER_A,
+    color: HEARTH_LIGHT,
     size: 1.1,
   },
 ] as const;
@@ -194,11 +196,12 @@ export function emitFurnaces(
     if (town) {
       emitTownSquare(frame, x, y, furnace.radius, getSettlement().level);
     }
-    emitHearth(frame, x, y, furnace.radius, nowMs, emit, random);
+    const footing = town ? furnace.radius * DECK_SHARE * FOOTING.deck : undefined;
+    emitHearth(frame, x, y, furnace.radius, nowMs, emit, random, footing);
   }
 }
 
-/** One lit hearth: delivery ring, pulsing intake, the stove model and its flames. */
+/** One lit hearth on a contact shadow of radius `footing`: delivery ring, pulsing intake, the stove model and its flames. */
 export function emitHearth(
   frame: SceneFrame,
   x: number,
@@ -206,10 +209,12 @@ export function emitHearth(
   radius: number,
   nowMs: number,
   emit: number,
-  random: FurnaceSceneRandom
+  random: FurnaceSceneRandom,
+  footing = radius * HEARTH_SHARE * FOOTING.hearth
 ): void {
   const flicker = 0.92 + 0.08 * Math.sin(frame.time * 9 + x * 0.01);
   pushFloorLight(frame, x, y, {
+    shadow: footing,
     color: HEARTH_LIGHT,
     reach: FLOOR_LIGHT.hearth.reach + radius * FLOOR_LIGHT.hearth.reachPerRadius,
     intensity: FLOOR_LIGHT.hearth.intensity * flicker,
@@ -292,7 +297,8 @@ function emitFlames(
         r: tongue.color[0],
         g: tongue.color[1],
         b: tongue.color[2],
-        a: 0.9,
+        // The tongues pile up at the grate: each alone is thin, so the pile stays gold, not white.
+        a: 0.5,
         kind: PARTICLE_KIND.fire,
         drag: 0,
         seed: random(),

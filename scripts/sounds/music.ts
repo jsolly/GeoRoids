@@ -461,7 +461,7 @@ const PULSE_WALK: ReadonlyArray<readonly [number, number, number, number]> = [
   [12, 4, 10, 0.95],
 ];
 
-/** A round fretless bass: a sine with its octave and a felt pluck, no buzz. */
+/** A round fretless bass: a sine over its own sub octave, with a felt pluck and no buzz. */
 function feltBass(note: Note, rng: Rng): Mono {
   const seconds = note.length + 0.2;
   const hz = midiHz(note.midi);
@@ -469,7 +469,8 @@ function feltBass(note: Note, rng: Rng): Mono {
   const reed = oscillator(seconds, glide, 'saw', rng.next());
   filter(reed, 'lowpass', (t) => 260 + 700 * note.velocity * Math.exp(-t / 0.07), 1.2);
   const out = sum(seconds, [
-    [oscillator(seconds, glide, 'sine', 0), 0.8],
+    [oscillator(seconds, glide, 'sine', 0), 0.65],
+    [oscillator(seconds, (t) => glide(t) / 2, 'sine', 0), 0.75],
     [reed, 0.6],
   ]);
   saturate(out, 1.7);

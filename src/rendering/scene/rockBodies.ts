@@ -134,7 +134,7 @@ export function unturned(q: Readonly<Turn>, x: number, y: number, z: number): Ve
 const LEAN = { least: 0.95, range: 0.3, angleSalt: 310, waySalt: 311 } as const;
 
 /** How a rock's spin axis leans away from the viewer: seeded, the same for every pilot. */
-export function rockLean(seed: number): Turn {
+function rockLean(seed: number): Turn {
   const lean = LEAN.least + LEAN.range * rockHash(seed, LEAN.angleSalt);
   const way = TAU * rockHash(seed, LEAN.waySalt);
   return turnAbout([-Math.sin(way), Math.cos(way), 0], lean);
@@ -640,7 +640,7 @@ const CUTS: Readonly<Record<number, (cut: BodyCutter) => void>> = {
 };
 
 /** One side of a block as a flat polygon, corners as x, y, z triples in turn. */
-export interface BodyFace extends Readonly<Face> {
+interface BodyFace extends Readonly<Face> {
   readonly points: readonly number[];
 }
 

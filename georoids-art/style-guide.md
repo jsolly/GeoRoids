@@ -49,11 +49,14 @@ it too.
   0.95 and 1.0 times its hit radius. Glow, bloom, shadows, trails, particles
   and thin line parts (legs, cables) may extend beyond it; solid geometry may
   not.
-- **Rocks.** A fresh rock's drawn outline lies between `0.85 × size` and
-  `size`, notches included, and its farthest point is exactly `size`. Bolts and
-  tools stop at the `size` circle, the same circle a ram uses. Only damage cuts
-  deeper, and only inward. A mirror rock is the one exception: its flat faces
-  throw bolts back, so bolts and tools meet the very polygon it is drawn as.
+- **Rocks.** A rock is solid and rolls, and its farthest point is exactly `size`
+  at some turn. At every turn a fresh rock's drawn outline aims for `0.7 × size`
+  or more in every direction, except in a cleft too narrow to shoot into and
+  between two points of a crystal, and never passes `size`. Bolts and tools stop
+  at the `size` circle, the same circle a ram uses. Only damage cuts deeper, and
+  only inward. A mirror rock is the one exception: its flat faces throw bolts
+  back, so bolts and tools meet the very polygon it is drawn as, and it turns
+  flat instead of rolling.
 - **Ships.** Lit hulls are raised over `src/entities/ship/hullOutlines.ts` and
   normalized (`src/rendering/scene/meshes.ts`) so the farthest hull point sits
   at the hit radius. A bank only rolls a hull about its forward axis, which
@@ -137,23 +140,30 @@ A rock's `material` sets its color. Beyond the screen, ore stays a scan reveal
 on the radar and in the survey marks; the radar colors an unsurveyed rock's dot
 only while that rock is on screen, where the pilot already sees its mineral.
 
-Each mineral has its own outline family, relief and shading, so it reads in
-greyscale at 60 px, before color. A rock is cut from planes: side planes give
-the outline, a few blocks standing on it give the relief, and V notches open
-real concavities. Each rock is cut once from its seed, so no two match:
+Each mineral has its own outlines, relief and shading, so it reads in greyscale at
+60 px, before color. A rock is a solid: a few convex blocks run together, finished
+all the way round. Each is cut once from its seed in one of its mineral's five
+builds, so no two match:
 
-- **Ice** is a cleaved hexagonal slab with one chipped corner: clear glass webbed
-  with cracks under the surface, dark deep inside, frosted toward the light.
-- **Metal** is a squared block with a step cut out of every corner: brushed plates
-  that carry bands of sky, which slide over them as the rock turns.
-- **Rubble** is four or five boulders fused into a lobed lump: a matte, pitted
-  skin whose joints run and pool with embers.
-- **Crystal** is a star of pointed prisms fanned out of an off-centre root in a
-  dark bed, light climbing each from the root to its tip.
+- **Ice** is long slabs cleaved along one grain, stepped, slipped past each other
+  or split at an end: clear glass webbed with cracks under the surface, dark deep
+  inside, frosted toward the light. Most roll about their own length.
+- **Metal** is squared blocks and plates run through each other, stepped at every
+  corner: brushed faces that carry bands of sky, which slide over them as it rolls.
+- **Rubble** is boulders fused into a lobed lump: a matte, pitted skin whose joints
+  run and pool with embers.
+- **Crystal** is a few bold spars: a burst, a sheaf, one great spar with small ones
+  round it, a geode's dark cracked shell with points bursting out of it, or blades
+  crossed in a star. Gaps show between the points, and light climbs each to its tip.
 - **Plain rock** is an evenly broken slate stone.
 
-In solid black at 20 px the four are a hexagon, a stepped cross, a lobed lump and
-a spiked star.
+In solid black at 20 px the four are a long slab, a stepped cross, a lobed lump and
+a spiked cluster, and four crystals side by side have four different outlines.
+
+A rock rolls about an axis that leans far over from the viewer, as far as the
+server has turned it, so every pilot sees the same face: facets rise over one edge,
+cross the key light, flare and sink behind the other. It never turns in the plane
+like a coin.
 
 A rock is one solid mass full of light, never an embossed plate. Its key side
 (upper left) carries a wide hot rim and bright planes; light falls across the body
@@ -169,18 +179,19 @@ never swallows its outline.
 
 A bolt lands on the frame it is drawn reaching a rock and is gone on that frame;
 the server's report of the hit, a round trip later, adds nothing. The face it
-struck flares in its mineral's own color for about 90 ms, never bleaching toward
-white; only a contact spot on the drawn surface, no larger on a giant rock than
-on an ordinary one, burns white-hot. Sparks, chips, embers and a puff of dust
-spray along the bolt's reflected path with a small ring, more of them and
+struck flares near white for about 60 ms, whitest at the blow and running out to
+its mineral's own light, and is itself again by 100 ms; the contact spot, no larger
+on a giant rock than on an ordinary one, burns white-hot. Sparks, chips, embers and a puff of dust
+(none off metal) spray along the bolt's reflected path with a small ring, more of them and
 farther on a bigger or more broken rock. The rock is shoved along the blow,
-squashed up to 13% and rocked about its spin, ringing out within about 900 ms,
-while a wave of heat runs through its facets from the pit, which glows, smokes
-and spits embers until it cools, so mining never goes still between two shots. Every hit, knock and break throws a short light in the mineral's
+squashed up to 13%, tipped over from the struck side by up to 0.3 radians and
+rocked back two or three times, a big rock less than a small one, while a wave of
+heat runs through its facets from the pit, which glows, smokes and spits embers
+until it cools, so mining never goes still between two shots. Every hit, knock and break throws a short light in the mineral's
 color onto the rocks, hulls and floor around it, which lifts bright faces more than
 dark ones, so a lit rock keeps its dark side. A knock from another rock
-flashes at the joint, squeezes sparks, chips and dust out both sides of it, and
-wobbles both rocks.
+flashes at the joint in both minerals' colors, squeezes sparks, chips and dust of
+both out either side of it, and wobbles both rocks.
 
 Damage starts where the rock was first struck, shows from the first quarter of its
 health, and has its own form in each mineral: ice crazes white and frosts over,
@@ -193,11 +204,21 @@ inside the hit size, and no failing rock turns mostly white: a hit must still fl
 A shot-apart rock holds at most 50 ms (the hit-stop), still shaded, with its
 fissures blazing and white heat added as a tint; when frames run slower than
 about 30 ms there is no hold. Then it bursts: a white-hot heart smaller than the
-rock for about 90 ms, a body of fire in its mineral's color, a bright shockwave
-racing out to four radii with a slower one behind it, and one to three hundred
-sparks. The camera is pushed 6–16 px along the blast by the rock's size, less
-when it is far off. Its 15–30 faceted shards are of its own mineral (two or
-three big chunks, many splinters), thrown from points across the body with its
+rock for about 90 ms and a body of fire in its mineral's color, whose light on the
+rocks around falls from white to that color and burns low for most of a second. Each
+mineral then goes its own way (`BURST_LOOK`, `SHARD_THROW`):
+
+- **Ice** splits along one plane: a line of light, two great halves thrown straight
+  off it and a curtain of glittering slivers between them.
+- **Metal** tears: white-hot sparks racing out, a few heavy pieces that stay hot
+  longest, and no dust at all.
+- **Rubble** slumps: slow boulders, a cloud of dust and a spill of embers, no ring.
+- **Crystal** goes off point by point: five small bursts chase each other round it,
+  each throwing its own spines of light.
+
+The camera is pushed 6–16 px along the blast by the rock's size, less
+when it is far off. Its 15–30 faceted shards are of its own mineral (two to
+five big chunks, many splinters), thrown from points across the body with its
 velocity and spin plus a kick that is faster for smaller pieces. They trail hot
 motes, bounce off the rocks around them, cool, and end by shrinking away or, the
 big ones, crumbling to grit; no piece ever turns see-through. A cloud of its
@@ -214,7 +235,8 @@ pickup shot open throws sparks and dust of its mineral, all inside the circle
 it shoves. A rock's break carries a bright glass or metal shatter well above any
 chip, then up to a second of that mineral's pieces settling: ice tinkles, metal
 rings, rubble scatters.
-`src/rendering/scene/rockForms.ts` owns the cuts and
+`src/rendering/scene/rockBodies.ts` owns the cuts and the roll,
+`src/rendering/scene/rockForms.ts` how they are drawn and
 `src/rendering/scene/rockMinerals.ts` the materials.
 
 ## Kept forms

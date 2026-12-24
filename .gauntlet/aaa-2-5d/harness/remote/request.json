@@ -2,44 +2,14 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-wide-hangar",
-      "case": "wide-hangar",
+      "id": "command",
       "runner": "macos-15",
-      "minutes": 40
-    },
-    {
-      "id": "command-wide-hangar-hull",
-      "case": "wide-hangar-hull",
-      "runner": "macos-15",
-      "minutes": 40
-    },
-    {
-      "id": "command-wide-hangar-inventory",
-      "case": "wide-hangar-inventory",
-      "runner": "macos-15",
-      "minutes": 40
-    },
-    {
-      "id": "command-phone-hangar",
-      "case": "phone-hangar",
-      "runner": "macos-15",
-      "minutes": 40
-    },
-    {
-      "id": "command-phone-hangar-hull",
-      "case": "phone-hangar-hull",
-      "runner": "macos-15",
-      "minutes": 40
-    },
-    {
-      "id": "command-phone-hangar-inventory",
-      "case": "phone-hangar-inventory",
-      "runner": "macos-15",
-      "minutes": 40
+      "minutes": 120
     }
   ],
-  "collect": "sout",
-  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4",
-  "askedAt": 1798087641155,
-  "target": "a4d9fddc2da166a23cfb52953791f0f9dc49e910"
+  "collect": "times",
+  "command": "mkdir -p times; ln -s \"$HARNESS_DIR\" /tmp/hdir; R=$PWD\ndate -u; node /tmp/hdir/frame-times.mjs --new \"$R\" --old \"$BESIDE_DIR\" --out \"$R/times\"; code=$?; date -u; echo \"frame-times exit $code\" | tee -a times/exits.txt\n{\necho \"== status through link\"; node /tmp/hdir/stack.mjs status --client-port 4410; echo \"exit $?\"\necho \"== start through link\"; node /tmp/hdir/stack.mjs start --checkout \"$R\" --client-port 4410; echo \"exit $?\"\necho \"== perf through link\"; node /tmp/hdir/perf.mjs --client-port 4410 --case desktop --seconds 6 --warmup 3 --headed --out times/perf-link.json; echo \"exit $?\"\necho \"== harness.sh perf through link\"; /tmp/hdir/harness.sh perf --client-port 4410 --case phone --seconds 6 --warmup 3 --headed --out times/perf-sh.json; echo \"exit $?\"\necho \"== perf from inside its folder\"; (cd \"$HARNESS_DIR\" && node perf.mjs --client-port 4410 --case desktop --pilots 1 --seconds 5 --warmup 3 --headed --out \"$R/times/perf-in.json\"); echo \"exit $?\"\necho \"== perf from inside linked folder\"; (cd /tmp/hdir && node ./perf.mjs --client-port 4410 --case nonsense); echo \"exit $?\"\necho \"== stop from inside linked folder\"; (cd /tmp/hdir && node ./stack.mjs stop --client-port 4410); echo \"exit $?\"\n} > times/links.txt 2>&1\nexit $code",
+  "askedAt": 1798087807296,
+  "target": "d16f189c6f9829189cec7e2aa8f8d2b6488ac691",
+  "beside": "d16f189c6f9829189cec7e2aa8f8d2b6488ac691"
 }

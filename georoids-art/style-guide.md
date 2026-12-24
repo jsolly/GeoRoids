@@ -472,56 +472,27 @@ play uses it.
   silhouette, then panels and hardware, then rivets, seams and stencils. Large
   plates also carry access hatches and louvred vents let into the paint
   (`heroLight.ts`), clear of every hard edge, so no panel reads as bare plastic.
-  Hard edges are rounded and round parts have twice play's sides. Inventory items
-  are small hardware seen close: their shells are separate curved plates with real
-  grooves (`Solid.shell`), never the hulls' printed plating.
 - **Exploded view.** Modules leave along their mount axes in 3D. A swap flies the
   old module off and the new one in while the rest stay out; only seating the
-  modules closes the ship. The turntable opens on a view where no module covers
-  another, and a chosen module is framed by its own outline.
-- **Held up to compare.** A module card under the pointer shows its part on the
-  mount in place of the fitted one: half its own surface, half teal outline, so a
-  candidate never passes for what is fitted.
+  modules closes the ship.
 - **Engines as the payoff.** With the modules off their mounts the engine throats
-  go cold. As they seat, the turntable brings the tail quarter toward the player,
-  and the drive fires a one-second test burn in its own color and shape: amber for
-  the Kestrel, a long blue-white jet for the Torch, a short green wash for the Vane
-  (`enginePlume.ts`, shared with flight). The burn lights the hull and the deck and
-  leaves smoke; the camera stands back for it, then pushes in. The ship holds that
-  pose for a moment, and the turntable gathers speed over about a second.
-- **Sparks.** No two alike: a few long bright streaks among many short dull ones,
-  cooling from white to ember as they fall, bouncing once on the deck. A seat's
-  flash is a real light on the hull round its mount.
-- **Opening shot.** The bay doors part on the first finished picture, and the
-  camera pushes in while the turntable brings the ship round to its three-quarter
-  view; every new subject gets a shorter push. Reduced motion skips all of it and
-  the flare.
-- **A bay at work.** Behind the ship a service drone makes its rounds, a welder
-  works in bursts, floor vents breathe steam, and one warm lamp swings so its
-  light travels over the hull. All of it stays dimmer than the ship, and none of
-  it runs with reduced motion.
+  go cold. When the last module seats they light, flare aft and settle to an
+  idle, so a refit ends on the ship waking up.
+- **Opening shot.** The hangar opens on a short push in while the turntable brings
+  the ship round to its three-quarter view; every new subject gets a shorter one.
+  Reduced motion skips it and the flare.
 - **Title stage.** The model sits on a measured grid with fore and port axis
   labels, in GeoRoids' colors, over the contour floor or the dark backdrop; the
   labels are lines on the deck that turn with the model.
 - **Hangar stage.** The model stands on a lit pedestal whose deck is the same
   kind of measured grid, with distances, inside a furnished repair bay: blast
-  door with the bay's number over it, gantries, crates, amber work lamps. The bay falls into haze behind the
+  door, gantries, crates, amber work lamps. The bay falls into haze behind the
   model, so the model stays the brightest and sharpest thing in the frame.
-  The bay floor is one dark sealed slab with a few joints and lanes, lit only by
-  pools from its lamps; it carries no plates, relief or repeated grates.
   The deck names its axes only under a whole ship; opening the refit puts the
-  names out, so no lettering is left half hidden behind a module, and a name that
-  a panel would cut fades out as the turntable carries it there.
-- **Cockpits.** Behind the glass sits a pilot with a visor, harness and seat, at
-  consoles with rows of switches and lit screens (`cabin()` in `heroLight.ts`),
-  drawn from one table in both renderers. No loose lights stand in for a cabin.
-- **Pedestal and names.** The pedestal is a dark plinth with one thin steel edge. Its axes are named
+  names out, so no lettering is left half hidden behind a module.
+  The pedestal is a dark plinth with one thin steel edge. Its axes are named
   beside their lines in the HUD's lettering (`stencil.ts`), never across them.
-  Each callout stands against its own part, on the side that covers least of the
-  ship, with a leader too short to cross anything else. The module in hand is named
-  over the stage instead, so nothing is written across it. An open slot's cards
-  replace the figures in the side column; no panel stands under the module.
-  Teal marks what the ship carries and violet what is on offer, everywhere.
+  Callouts sit clear of the model and point to their module with a leader.
 - **Title composition.** One ship is the subject: it fills the hero window, and
   the partner's ship waits behind it, under half its size and in shadow until
   pilots are flying; then its pad lights and it wakes. The foundry on the
@@ -556,11 +527,7 @@ play uses it.
   cockpit, and red and green navigation lights. The hangar's models add named
   finishes (paint, bare metal, copper, glass, foil and so on), a cast shadow, a
   contact shadow and a fixed strip-light reflection, all worked out from their
-  geometry. Each finish has one value and one roughness and never fades into
-  another across a panel: wear is hard-edged chips through primer to steel, ragged
-  seam dirt and streaks, in runs with sound paint between them. A highlight narrower
-  than a pixel is spread, never sparkled, so tubes, ribs and wing edges are unbroken
-  lines (`spreadBy`). Engine glow stays low enough to see into the nozzle, and a seat
+  geometry. Engine glow stays low enough to see into the nozzle, and a seat
   flash stays at its own mount. Still no depth-of-field blur, photoreal textures
   or physically based material sets.
 

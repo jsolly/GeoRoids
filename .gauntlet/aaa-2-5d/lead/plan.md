@@ -241,6 +241,22 @@ Measure each of these on a real recording of play (GitHub recording is
 allowed), before and after, with one script, and keep that script in the
 harness so that every later round and critic uses the same ruler.
 
+## Rocks after their round 5 (2026-12-24)
+
+Round 5 scored 7.4 (round 4: 6.5), won 5 and tied 1 of 11. Round 6:
+
+- **First merge `gauntlet/aaa-2-5d-speed-draw` (7128248) as well as the lead.**
+  It rewrote how a rock pixel is lit (once, not four times: 17.3 to 9.6 ms a
+  frame) and is on its way into the lead. Build on it, not on the old shader.
+- Form and motion together are the round: rocks roll slowly about a tilted
+  axis, so that facets rise, flare and sink, and each mineral has several
+  outline families instead of one near-regular polygon. The play stays on the
+  flat plane, the drawn outline stays true to the hit bounds at every angle,
+  and all pilots see the same pose, derived from state they already share.
+- A tumble must not bring the cost back. Measure a rock-filled view on a Mac
+  before and after, and stay within 1.5 ms of speed-draw.
+- Then the hit reaction, and one signature break per mineral.
+
 ## Cleaning up the shared scratchpad
 
 Every agent works in one scratchpad. Keep your files in one folder named after your job, and at the end delete that one folder by its full path. Never delete by pattern: on 2026-12-23 `rm -rf r4*` took the round-4 audio folder (451 MB) and other agents' logs with it, and nothing could bring them back. List a folder before you delete it, and leave what you did not make.

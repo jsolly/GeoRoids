@@ -409,7 +409,7 @@ export const CUES = {
    * The tow line giving a little as pull builds or the cargo swings: a tighter line (`progress`)
    * cries higher and tears more grit off its lay, a heavier cargo (`intensity`) drags it all down
    * and heaves: a push of air and a dull knock as its weight comes onto the line. It comes every second
-   * or two of a haul, so it stays 5 dB under a break: the smash a haul leads to owns the top.
+   * or two of a haul, so it stays well under a break: the smash a haul leads to owns the top.
    */
   'tow-creak': {
     ...base,
@@ -577,12 +577,12 @@ export const CUES = {
     minIntervalMs: 500,
     priority: 1,
   },
-  /** A rock skimming past the hull at speed: air, panned toward the rock, a little louder the faster the pass. */
+  /** A rock skimming past the hull at speed: air, panned toward the rock, a little louder the faster the pass, and under the pilot's own hits. */
   'pass-by': {
     ...base,
     bus: 'air',
     layers: [{ asset: 'pass-by', gainDb: 0, sizePitch: [6, -7] }],
-    gainDb: -9.5,
+    gainDb: -13,
     voices: 3,
     pitchJitter: 2.5,
     gainJitterDb: 3,

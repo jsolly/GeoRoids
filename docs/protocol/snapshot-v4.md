@@ -252,7 +252,13 @@ fades from there; a page that opens an epoch or comes back on a new socket flies
 on from the row's velocity the same way. Pose ticks would not do: a browser that
 has just measured its latency stamps its next step many ticks on. A lost segment
 holds every pose behind it, so that count may trail server time for as long as a
-link can hold them; displacement credit still runs on server time.
+link can hold them; displacement credit still runs on server time. The numbers are
+only the page's word, so the travel a pose shows counts too: a hull that moved as
+far as sixty steps of its fading throw could carry it has spent sixty steps of
+server time, and the throw fades by them however few numbers the poses used
+(`stepsToFly` in `server/core/PlayerMotionService.ts`). An honest pose never
+travels further than its own steps, bar the little a rock pushes a hull that leans
+on it, which the lead covers.
 Steps of server time that no pose has been flown for yet are how far the pilot's
 page and link are behind, at most the 6 s a live link can hold their poses
 (`CONNECTION_STALE_TIMEOUT_MS`). They stay spendable until poses fly them,

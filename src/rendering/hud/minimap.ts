@@ -15,7 +15,7 @@ import { collisionCourse } from '../collisionCourse';
 import type { HudLayout } from './hudLayout';
 import type { HudMarker } from './hudModel';
 import { drawLabel, HUD_INK, paintPanel, RESCUE_INK } from './hudStyle';
-import { drawGemMark, drawPilotMark } from './mapGlyphs';
+import { drawGemMark, drawPilotMark, pilotPoolRadius } from './mapGlyphs';
 import {
   drawRadarGrid,
   drawRadarHousing,
@@ -42,8 +42,8 @@ import { asteroidMapInk } from './resourceMapMark';
  * leaves the third tier for the first: its disc burns red under a danger triangle. Wrecks, landmarks, loot and every other furnace live on the universe map.
  */
 const MARK = {
-  desktop: { partner: 7.5, own: 6, objective: 7.5, threat: 6.5 },
-  phone: { partner: 6.8, own: 5.5, objective: 6.8, threat: 6 },
+  desktop: { partner: 6, own: 9, objective: 7.5, threat: 6.5 },
+  phone: { partner: 5.6, own: 7.8, objective: 6.6, threat: 6 },
 } as const;
 const THREAT_CAP = { desktop: 3, phone: 2 } as const;
 /** Spiders closer together than this on the dial are one red triangle, a size larger. */
@@ -52,7 +52,8 @@ const THREAT_MERGE_PX = 18;
 const METEOR_WARNING_REACH = 1.5;
 
 /** Partners closer than this, in world units, fly beside you on the screen. */
-const FORMATION_RANGE = 320;
+const FORMATION_RANGE = 280;
+const FORMATION_FADE = 160;
 
 const haze = new RadarHaze();
 const rocks = new RadarRocks();
@@ -146,15 +147,19 @@ function priorityMarks(
       continue;
     }
     const downed = marker.kind === 'downed-partner';
-    // A wingman in formation is on the screen itself: a smaller badge leaves your arrow its room.
-    const near = !downed && marker.distance < FORMATION_RANGE ? 0.74 : 1;
+    // A wingman in formation is on the screen itself, so there they are a plain arrow beside yours.
+    // Further out the pool of their color comes back, so a partner is found at a glance.
+    const pool = downed
+      ? 1
+      : Math.max(0, Math.min(1, (marker.distance - FORMATION_RANGE) / FORMATION_FADE));
     const partner = otherPlayers.find((player) => player.id === marker.id);
     const beyond = marker.distance >= WORLD.minimapRadius;
     marks.push({
       kind: 'partner',
       position: marker.position,
-      size: size.partner * near,
-      ground: size.partner * 1.75 * near,
+      size: size.partner,
+      ground: pilotPoolRadius(size.partner, pool),
+      pool,
       ink: downed ? RESCUE_INK : marker.color,
       // In range the arrow flies the way they fly; on the bezel it points at them.
       heading:
@@ -176,6 +181,7 @@ function priorityMarks(
       position: goal.position,
       size: size.objective,
       ground: size.objective + 3.5,
+      pool: 0,
       ink: HUD_INK.furnace,
       heading: 0,
       urgent: laden,
@@ -194,6 +200,7 @@ function priorityMarks(
       position: threat.position,
       size: size.threat * swell,
       ground: size.threat * swell + 1,
+      pool: 0,
       ink: HUD_INK.danger,
       heading: 0,
       urgent: threat.urgent,
@@ -349,7 +356,7 @@ export function drawMiniMap(
 
   const placed = placePriorityMarks(
     priorityMarks(ship, markers, otherPlayers, load.towing || load.laden, compact, scale),
-    { cx, cy, radius, center, worldRadius, own, tab: radarTabReach(radius, compact) }
+    { cx, cy, radius, center, worldRadius, own, tabs: radarTabReach(radius, compact) }
   );
   const reserved = [...placed, { x: cx, y: cy, r: own + 1 }];
 
@@ -390,7 +397,7 @@ export function drawMiniMap(
   // The first tier paints last and unclipped, so a pinned mark sits whole on the bezel.
   drawRadarLegend(ctx, cx, cy, radius, worldRadius);
   if (!ship.exploding) {
-    drawPilotMark(ctx, cx, cy, own, -ship.angle, HUD_INK.local, false);
+    drawPilotMark(ctx, cx, cy, own, -ship.angle, HUD_INK.local, 0);
   }
   drawPriorityMarks(ctx, placed, now);
 }

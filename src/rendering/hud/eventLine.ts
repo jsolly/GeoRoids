@@ -5,6 +5,7 @@ import type { HudEvent } from './hudModel';
 import { drawValue, HUD_INK, type HudRect, paintPanel, valueFont } from './hudStyle';
 
 const EVENT_INK = HUD_INK.warning;
+const LINE_PX = { desktop: 14.5, phone: 13 } as const;
 
 /** The width `text` takes at `px`, up to `most`. */
 function lineWidth(
@@ -32,8 +33,14 @@ export function eventLineRect(
     return null;
   }
   const { centerX, y, maxWidth } = layout.event;
-  const height = layout.compact ? 24 : 30;
-  const text = lineWidth(ctx, event.text, layout.compact ? 11 : 13, 600, maxWidth - height - 16);
+  const height = layout.compact ? 26 : 32;
+  const text = lineWidth(
+    ctx,
+    event.text,
+    layout.compact ? LINE_PX.phone : LINE_PX.desktop,
+    600,
+    maxWidth - height - 16
+  );
   const width = Math.min(maxWidth, text + height + 18);
   return { x: Math.round(centerX - width / 2), y: y + drop - height / 2, width, height };
 }
@@ -49,8 +56,15 @@ export function toastRect(
   if (text === null || text === '') {
     return null;
   }
-  const height = layout.compact ? 24 : 28;
-  const width = lineWidth(ctx, text, layout.compact ? 11 : 13, 700, viewportWidth - 48) + 28;
+  const height = layout.compact ? 26 : 30;
+  const width =
+    lineWidth(
+      ctx,
+      text,
+      layout.compact ? LINE_PX.phone : LINE_PX.desktop,
+      700,
+      viewportWidth - 48
+    ) + 28;
   return {
     x: Math.round(viewportWidth / 2 - width / 2),
     y: layout.notificationY + drop - height / 2,
@@ -75,7 +89,7 @@ export function drawEventLine(
   if (!event || !rect) {
     return;
   }
-  const px = layout.compact ? 11 : 13;
+  const px = layout.compact ? LINE_PX.phone : LINE_PX.desktop;
   const { x, width, height } = rect;
   const ink = EVENT_INK;
   const textWidth = width - height - 16;
@@ -115,7 +129,7 @@ export function drawToast(
   if (text === null || !rect) {
     return;
   }
-  const px = layout.compact ? 11 : 13;
+  const px = layout.compact ? LINE_PX.phone : LINE_PX.desktop;
   const { x, width, height } = rect;
   const ink = WIRE_PALETTE.SATELLITE;
   ctx.save();

@@ -29,7 +29,7 @@ import {
   type Vec3,
 } from './rockBodies';
 import {
-  LISTS_HOLD,
+  listsHold,
   ROCK_CELLS_GLSL,
   ROCK_FORM_TEXELS,
   ROCK_LIST,
@@ -46,7 +46,7 @@ const STEEP = 0.12;
 /** No point of any body lies this far from its centre: a block no listed plane ends, ends here. */
 const BODY_REACH = 1.2;
 /** Past this share of the turn a row's cells hold for they may be written again, a few a frame. */
-const EARLY_TURN = 0.6;
+const EARLY_TURN = 0.8;
 const EARLY_LISTS = 2;
 /** Damage stages: chunks lost. */
 const ROCK_WEAR_STAGES = [0.26, 0.56, 0.8] as const;
@@ -194,6 +194,8 @@ class RockForms {
   private readonly changes = new Float64Array(FORM_SLOTS);
   /** How far each row may turn before its cells must be written again. */
   private readonly holds = new Float64Array(FORM_SLOTS);
+  /** How far it should be able to, by the size it is drawn at. */
+  private readonly wanted = new Float64Array(FORM_SLOTS).fill(listsHold(0));
   /** Intact cuts of the rocks in play, so damage works on the rock that was there. */
   private readonly cuts = new Map<number, RockCut>();
   private clock = 0;
@@ -267,9 +269,10 @@ class RockForms {
     return this.slot(key, () => shardBody(9001 - key, mineral));
   }
 
-  /** The body in row `slot` is drawn turned this way: write its cells again once it has turned past them. */
-  face(slot: number, turn: Readonly<Turn>): void {
+  /** The body in row `slot` is drawn turned this way at radius `size`: write its cells again once it has turned past them. */
+  face(slot: number, turn: Readonly<Turn>, size: number): void {
     const form = this.form(slot);
+    this.wanted[slot] = listsHold(size);
     const q = form.turn;
     const cos = Math.abs(q[0] * turn[0] + q[1] * turn[1] + q[2] * turn[2] + q[3] * turn[3]);
     const off = 2 * Math.acos(Math.min(1, cos));
@@ -309,12 +312,18 @@ class RockForms {
     return form;
   }
 
-  /** The texture row the shader reads form `slot` from, good until the next call. */
+  /** What is in use of the texture row the shader reads form `slot` from, good until the next call. */
   row(slot: number): Float32Array {
     const form = this.form(slot);
     this.texels.set(form.body.rows);
-    this.holds[slot] = writeCells(form.body, form.turn, this.texels);
-    return this.texels;
+    const { holds, texels } = writeCells(
+      form.body,
+      form.turn,
+      this.wanted[slot] as number,
+      this.texels
+    );
+    this.holds[slot] = holds;
+    return this.texels.subarray(0, texels * 4);
   }
 
   /** Whether row `slot` changed after `version`. */
@@ -351,7 +360,8 @@ class RockForms {
 
   private write(slot: number, form: RockForm): void {
     this.forms[slot] = form;
-    this.holds[slot] = LISTS_HOLD;
+    // Until its cells are written; the Canvas renderer never writes them.
+    this.holds[slot] = this.wanted[slot] as number;
     this.version += 1;
     this.changes[slot] = this.version;
   }

@@ -23,12 +23,12 @@ import { HEADLIGHT, HEADLIGHT_GLSL, HEADLIGHT_HALF_WIDTH } from '../scene/headli
 import { MESH_MATERIAL } from '../scene/meshGeometry';
 import { PLACEMENT_GLSL } from '../scene/meshPlacement';
 import {
-  BLAZE_LOOK,
-  DUST_LOOK,
+  GLINT_WINK_GLSL,
   PARTICLE_KIND,
   PARTICLE_MOTION_GLSL,
   SPARK_STRETCH,
 } from '../scene/particles';
+import { PUFF_ACROSS, PUFF_DOWN, PUFF_GLSL, PUFF_SIZE } from '../scene/puffs';
 import { ROCK_HASH_GLSL } from '../scene/rockBodies';
 import { ROCK_CRACK_GLSL } from '../scene/rockCracks';
 import { ROCK_FORM_GLSL, ROCK_OUTLINE_GLSL } from '../scene/rockForms';
@@ -39,7 +39,6 @@ import {
   FACET_HASH_GLSL,
   glslFloat,
   glslVec3,
-  KEY_LIGHT,
   MATERIAL_GLSL,
   SHADING,
   SHADING_GLSL,
@@ -579,10 +578,14 @@ flat out vec4 v_kind;
 out float v_progress;
 flat out float v_stretch;
 flat out vec2 v_axis;
+out vec2 v_puff; // where on the tile of puffs
+flat out vec2 v_away; // the way it was thrown
+uniform bool u_low; // the puffs, which lie under every body, or all the rest
 ${PARTICLE_MOTION_GLSL}
 void main() {
   float age = u_time - p_b.x;
-  if (age < 0.0 || age > p_b.y || p_b.y <= 0.0) { ${OFFSCREEN} }
+  bool low = p_d.x == ${PARTICLE_KIND.dust}.0 || p_d.x == ${PARTICLE_KIND.blaze}.0;
+  if (age < 0.0 || age > p_b.y || p_b.y <= 0.0 || low != u_low) { ${OFFSCREEN} }
   float progress = age / p_b.y;
   float drag = p_d.y;
   vec2 position = vec2(particleAxis(p_a.x, p_a.z, drag, age), particleAxis(p_a.y, p_a.w, drag, age));
@@ -612,8 +615,11 @@ void main() {
   v_color = p_c;
   v_kind = p_d;
   v_progress = progress;
-  float height = p_d.x == ${PARTICLE_KIND.dust}.0 || p_d.x == ${PARTICLE_KIND.blaze}.0 ? ${glslFloat(DUST_LOOK.height)} : ${EFFECT_HEIGHT}.0;
-  gl_Position = clipAt(position + axis * a_corner.x * extent.x + side * a_corner.y * extent.y, height);
+  float thrown = length(p_a.zw);
+  v_away = thrown > 1e-3 ? p_a.zw / thrown : vec2(0.0);
+  float puff = floor(fract(p_d.w * 13.0) * ${PUFF_ACROSS * PUFF_DOWN}.0);
+  v_puff = (vec2(mod(puff, ${PUFF_ACROSS}.0), floor(puff / ${PUFF_ACROSS}.0)) + a_corner * ${(0.5 - 1 / PUFF_SIZE).toFixed(5)} + 0.5) / vec2(${PUFF_ACROSS}.0, ${PUFF_DOWN}.0);
+  gl_Position = clipAt(position + axis * a_corner.x * extent.x + side * a_corner.y * extent.y, ${EFFECT_HEIGHT}.0);
 }`;
 
 export const PARTICLE_FRAGMENT = `${HEADER}
@@ -623,17 +629,12 @@ flat in vec4 v_kind;
 in float v_progress;
 flat in float v_stretch;
 flat in vec2 v_axis;
+in vec2 v_puff;
+flat in vec2 v_away;
+uniform sampler2D u_puffs;
 out vec4 outColor;
-float dustCell(vec2 p) {
-  vec2 cell = floor(p);
-  vec2 t = p - cell;
-  t = t * t * (3.0 - 2.0 * t);
-  vec4 h = fract(sin(vec4(0.0, 1.0, 57.0, 58.0) + cell.x + cell.y * 57.0) * 9143.17);
-  return mix(mix(h.x, h.y, t.x), mix(h.z, h.w, t.x), t.y);
-}
-float dustBillow(vec2 p) {
-  return dustCell(p) * 0.62 + dustCell(p * 2.3 + 11.0) * 0.38;
-}
+${PUFF_GLSL}
+${GLINT_WINK_GLSL}
 void main() {
   float kind = v_kind.x;
   float f = v_progress;
@@ -659,66 +660,24 @@ void main() {
     float m = smoothstep(1.0, 0.15, r) * noise;
     a = m * v_color.a * (1.0 - f) * smoothstep(0.0, 0.12, f);
     c = v_color.rgb * a;
-  } else if (kind == ${PARTICLE_KIND.dust}.0) {
-    vec2 key = normalize(${glslVec3(KEY_LIGHT)}.xy);
+  } else if (kind == ${PARTICLE_KIND.dust}.0 || kind == ${PARTICLE_KIND.blaze}.0) {
+    vec4 heap = texture(u_puffs, v_puff);
     vec2 side = vec2(-v_axis.y, v_axis.x);
-    vec2 p = v_uv * 1.9 + v_kind.w * vec2(83.0, 61.0);
-    float billow = dustBillow(p);
-    // Thicker here than one step toward the light: this flank of the billow faces it.
-    float toward = billow - dustBillow(p + 0.34 * vec2(dot(key, v_axis), dot(key, side)));
-    float fray = smoothstep(${glslFloat(DUST_LOOK.frayFrom)}, 1.0, f);
-    float body = 1.0 - r * r + (billow - 0.5) * 1.5 - fray * 1.35;
-    a = smoothstep(0.0, 0.75, body) * v_color.a * smoothstep(0.0, 0.04, f) * (1.0 - fray * fray);
-    float across = dot(v_axis * v_uv.x + side * v_uv.y, key);
-    float lit = clamp(0.5 + 0.42 * across + 1.5 * toward, 0.0, 1.0);
-    float glow = 1.0 - smoothstep(0.0, ${glslFloat(DUST_LOOK.coolBy)}, f);
-    // It burns in the billow's own color, deepened, white-hot only where it is thickest, and
-    // leaves its hollows dark: a structured fire, which goes out from the hollows inward.
-    float thick = smoothstep(0.3 + 0.35 * (1.0 - glow), 0.9, billow + 0.18 * (1.0 - r));
-    vec3 burning = mix(v_color.rgb * v_color.rgb, mix(vec3(1.0, 0.95, 0.88), v_color.rgb, 0.45), thick * thick * glow * glow * 0.8)
-      * (${glslFloat(DUST_LOOK.glow)} * glow * thick);
-    float soot = mix(1.0, ${glslFloat(DUST_LOOK.soot)}, smoothstep(0.08, ${glslFloat(DUST_LOOK.sootBy)}, f));
-    c = a * (v_color.rgb * soot * mix(${glslFloat(DUST_LOOK.far)}, ${glslFloat(DUST_LOOK.key)}, lit) + burning * v_color.a);
-  } else if (kind == ${PARTICLE_KIND.blaze}.0) {
-    // One body of fire. Its billows grow with it and roll outward over each other: the noise is
-    // bent by itself, and slides from the middle to the edge as it ages.
-    vec2 p = v_uv * (3.4 - 1.5 * f) + v_kind.w * vec2(83.0, 61.0);
-    vec2 bend = vec2(dustCell(p * 1.3 + f * 1.2), dustCell(p * 1.3 + 27.0 - f)) - 0.5;
-    p += bend * 0.7;
-    // Round lobes with sharp creases between them, three sizes of them, each drifting its own way.
-    float swell = sqrt(abs(dustCell(p * 0.9 + f * 0.7) * 2.0 - 1.0));
-    float puff = sqrt(abs(dustCell(p * 2.1 + 11.0 - f * 1.3) * 2.0 - 1.0));
-    float curl = sqrt(abs(dustCell(p * 4.6 + 5.0 + f * 1.9) * 2.0 - 1.0));
-    float billow = swell * 0.42 + puff * 0.36 + curl * 0.22;
-    float fray = smoothstep(${glslFloat(BLAZE_LOOK.frayFrom)}, 1.0, f);
-    float body = 0.86 - r + (billow - 0.45) * 0.65 - fray * (0.16 + 0.62 * (1.0 - billow));
-    a = smoothstep(0.0, 0.16 + 0.5 * fray, body) * (1.0 - fray * fray * fray) * v_color.a;
-    // Hottest deep inside and in the crowns of its billows; the creases go to soot first.
-    float burnt = f / ${glslFloat(BLAZE_LOOK.outBy)};
-    float heat = 1.28 - burnt * 0.92 + (billow - 0.55) * 1.35 - r * (0.68 + 0.5 * burnt);
-    vec2 key = normalize(${glslVec3(KEY_LIGHT)}.xy);
-    vec2 side = vec2(-v_axis.y, v_axis.x);
-    float across = dot(v_axis * v_uv.x + side * v_uv.y, key);
-    float lit = clamp(0.4 + 0.45 * across + 1.3 * (billow - 0.55), 0.0, 1.0);
-    // Burned rock leaves soot; ice and crystal leave a mist of themselves.
-    vec3 soot = mix(vec3(0.035, 0.03, 0.035), v_color.rgb * 0.17 + 0.15, lit);
-    soot = mix(soot, v_color.rgb * v_color.rgb * (0.12 + 0.5 * lit) + 0.02, step(v_color.r, v_color.b));
-    vec3 ember = v_color.rgb * v_color.rgb * (0.22 + 0.85 * lit);
-    vec3 flame = mix(v_color.rgb, vec3(1.0, 0.85, 0.55) * max(v_color.r, 0.7) + v_color.rgb * 0.2, 0.16) * ${glslFloat(BLAZE_LOOK.flame)};
-    vec3 white = mix(v_color.rgb, vec3(1.0, 0.96, 0.86), v_color.r > v_color.b ? 0.72 : 0.45) * ${glslFloat(BLAZE_LOOK.white)};
-    vec3 glowing = mix(soot, ember, smoothstep(0.12, 0.42, heat));
-    glowing = mix(glowing, flame * (0.42 + 0.8 * lit), smoothstep(0.34, 0.74, heat));
-    // What has gone out is smoke: the floor shows through it.
-    a *= 0.72 + 0.28 * smoothstep(0.02, 0.4, heat);
-    float heart = 1.0 - smoothstep(${glslFloat(BLAZE_LOOK.whiteBy * 0.3)}, ${glslFloat(BLAZE_LOOK.whiteBy)}, f);
-    glowing = mix(glowing, white, smoothstep(0.85, 1.3, heat + 0.15 * heart) * (0.3 + 0.6 * heart));
-    c = a * glowing;
+    vec2 n = heap.rg * 2.0 - 1.0;
+    n = v_axis * n.x + side * n.y;
+    vec4 light = puffAt(n, heap.b, heap.a, f, kind == ${PARTICLE_KIND.blaze}.0 ? 1.0 : 0.0, v_color.rgb, v_away) * v_color.a;
+    c = light.rgb;
+    a = light.a;
   } else if (kind == ${PARTICLE_KIND.flash}.0) {
     float m = exp(-r * r * 3.5) * (1.0 - f) * (1.0 - f);
     c = v_color.rgb * m * v_color.a;
   } else if (kind == ${PARTICLE_KIND.ring}.0) {
     float m = smoothstep(0.12, 0.0, abs(r - 0.85)) * (1.0 - f) * (1.0 - f);
     c = v_color.rgb * m * v_color.a;
+  } else if (kind == ${PARTICLE_KIND.glint}.0) {
+    vec2 q = abs(v_uv);
+    float star = max(0.0, 1.0 - r) * (0.05 / (0.05 + q.x * q.y * 14.0)) + exp(-r * r * 40.0);
+    c = mix(v_color.rgb, vec3(1.0), 0.5) * star * glintWink(v_kind.w, f) * (1.0 - f * f) * 1.8 * v_color.a;
   } else {
     float m = exp(-r * r * 5.0) * (1.0 - f * f);
     c = v_color.rgb * m * v_color.a;

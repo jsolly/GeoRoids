@@ -44,8 +44,7 @@ import { meshAtlas } from './meshes';
 import { MESH_FLOATS_PER_VERTEX } from './meshGeometry';
 import { placeVertex, turnVertex } from './meshPlacement';
 import {
-  BLAZE_LOOK,
-  DUST_LOOK,
+  glintWink,
   PARTICLE_FLOATS,
   PARTICLE_KIND,
   particleCurlAt,
@@ -55,6 +54,7 @@ import {
   particleSwingAt,
   SPARK_STRETCH,
 } from './particles';
+import { PUFF_ACROSS, PUFF_DOWN, PUFF_PICTURE, PUFF_STAGES, paintPuffPicture } from './puffs';
 import {
   LINE_GLOW_ALPHA,
   LINE_ROW,
@@ -66,7 +66,6 @@ import {
   SURGE_ROW,
 } from './sceneFrame';
 import {
-  KEY_LIGHT,
   type ResolvedSurface,
   type Rgb,
   resolveSurface,
@@ -168,6 +167,7 @@ const segmentNormal: ReliefNormal = [0, 0, 1];
 export class CanvasSceneRenderer {
   /** The shaded relief of each patch as a picture, one pixel per sample. */
   private readonly floorPictures = new WeakMap<ShadedRelief, HTMLCanvasElement>();
+  private readonly puffPictures = new Map<string, HTMLCanvasElement>();
 
   /** The surge's light, gathered at low resolution so overlapping swells never stack. */
   private surgePicture: HTMLCanvasElement | null = null;
@@ -941,28 +941,17 @@ export class CanvasSceneRenderer {
         paintPuff(ctx, x, y, size, pixel, [r, g, b, a * fade * Math.min(1, progress / 0.12) * 0.8]);
         continue;
       }
-      if (kind === PARTICLE_KIND.dust) {
-        ctx.globalCompositeOperation = 'source-over';
-        const fray = Math.max(0, progress - DUST_LOOK.frayFrom) / (1 - DUST_LOOK.frayFrom);
-        const alpha = a * Math.min(1, progress / 0.04) * (1 - fray) * 0.8;
-        const cooling = Math.max(0, 1 - progress / DUST_LOOK.coolBy) ** 2 * DUST_LOOK.glow * 0.85;
-        const soot = 1 - (1 - DUST_LOOK.soot) * Math.min(1, progress / DUST_LOOK.sootBy);
-        const far = DUST_LOOK.far * soot + cooling * 0.5;
-        const near = DUST_LOOK.key * 0.8 * soot + cooling;
-        const span = size * (1 - 0.35 * fray);
-        paintPuff(ctx, x, y, span, pixel, [r * far, g * far, b * far, alpha]);
-        paintPuff(
-          ctx,
-          x + KEY_LIGHT[0] * span * 0.3,
-          y + KEY_LIGHT[1] * span * 0.3,
-          span * 0.7,
-          pixel,
-          [r * near, g * near, b * near, alpha * 0.8]
+      if (layer === 'dust') {
+        const picture = this.puffPicture(
+          Math.floor((((d[o + 15] as number) * 13) % 1) * PUFF_ACROSS * PUFF_DOWN),
+          Math.min(PUFF_STAGES - 1, Math.floor(progress * PUFF_STAGES)),
+          kind === PARTICLE_KIND.blaze ? 1 : 0,
+          [r, g, b]
         );
-        continue;
-      }
-      if (kind === PARTICLE_KIND.blaze) {
-        this.paintBlaze(ctx, x, y, size, pixel, [r, g, b, a], d[o + 15] as number, progress);
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.globalAlpha = Math.min(1, a);
+        ctx.drawImage(picture, x - size, y - size, size * 2, size * 2);
+        ctx.globalAlpha = 1;
         continue;
       }
       ctx.globalCompositeOperation = 'lighter';
@@ -988,6 +977,16 @@ export class CanvasSceneRenderer {
         ctx.lineTo(x - sx, y - sy);
         ctx.lineTo(x + sx - px, y + sy - py);
         ctx.fill();
+      } else if (kind === PARTICLE_KIND.glint) {
+        const wink = glintWink(d[o + 15] as number, progress) * (1 - progress ** 2) * a;
+        ctx.lineWidth = Math.max(pixel, size * 0.12);
+        ctx.strokeStyle = colorStyle(r, g, b, wink);
+        ctx.beginPath();
+        ctx.moveTo(x - size * 0.7, y);
+        ctx.lineTo(x + size * 0.7, y);
+        ctx.moveTo(x, y - size * 0.7);
+        ctx.lineTo(x, y + size * 0.7);
+        ctx.stroke();
       } else if (kind === PARTICLE_KIND.ring) {
         ctx.lineWidth = Math.max(pixel, size * 0.12);
         ctx.strokeStyle = colorStyle(r, g, b, a * fade * fade);
@@ -1002,35 +1001,34 @@ export class CanvasSceneRenderer {
     ctx.globalCompositeOperation = 'source-over';
   }
 
-  /** A break's body of fire: billows round a heart, each cooling from white to soot, the outer ones first. */
-  private paintBlaze(
-    ctx: SceneCanvasContext,
-    x: number,
-    y: number,
-    size: number,
-    pixel: number,
-    color: readonly [number, number, number, number],
-    seed: number,
-    progress: number
-  ): void {
-    const fray = Math.max(0, progress - BLAZE_LOOK.frayFrom) / (1 - BLAZE_LOOK.frayFrom);
-    const alpha = color[3] * (1 - fray ** 2) * 0.9;
-    for (let i = BLAZE_BILLOWS - 1; i >= 0; i--) {
-      const out = Math.sqrt(i / BLAZE_BILLOWS) * 0.68;
-      const angle = seed * 6.28 + i * 2.4 + progress * 0.8;
-      const heat = 1.25 - (progress / BLAZE_LOOK.outBy) * 1.2 - out * 0.8;
-      const white = Math.min(1, Math.max(0, (heat - 0.75) / 0.4));
-      const flame = Math.min(1, Math.max(0, (heat - 0.1) / 0.5));
-      const channel = (c: 0 | 1 | 2): number => {
-        const fire = color[c] * BLAZE_LOOK.flame * (0.55 + 0.45 * flame);
-        const hot = (color[c] * 0.3 + 0.7) * BLAZE_LOOK.white;
-        return (0.06 + color[c] * 0.08) * (1 - flame) + (fire + (hot - fire) * white) * flame;
-      };
-      const span = size * (0.5 - 0.22 * out) * (1 - 0.3 * fray);
-      const at = [x + Math.cos(angle) * out * size, y + Math.sin(angle) * out * size] as const;
-      ctx.globalCompositeOperation = 'source-over';
-      paintPuff(ctx, ...at, span, pixel, [channel(0), channel(1), channel(2), alpha]);
+  /** One puff at one stage of its life, painted once for each color it comes in. */
+  private puffPicture(
+    puff: number,
+    stage: number,
+    burn: 0 | 1,
+    color: readonly [number, number, number]
+  ): HTMLCanvasElement {
+    // Near colors share a picture: dust differs a little from puff to puff.
+    const hue = color.map((c) => Math.round(c * PUFF_HUES) / PUFF_HUES) as [number, number, number];
+    const key = `${puff} ${stage} ${burn} ${hue.join(' ')}`;
+    const drawn = this.puffPictures.get(key);
+    if (drawn) {
+      return drawn;
     }
+    const picture = this.createCanvas();
+    picture.width = PUFF_PICTURE;
+    picture.height = PUFF_PICTURE;
+    const ctx = picture.getContext('2d');
+    if (ctx) {
+      const image = ctx.createImageData(PUFF_PICTURE, PUFF_PICTURE);
+      paintPuffPicture(image.data, puff, stage, burn, hue);
+      ctx.putImageData(image, 0, 0);
+    }
+    if (this.puffPictures.size >= PUFF_PICTURES_KEPT) {
+      this.puffPictures.clear();
+    }
+    this.puffPictures.set(key, picture);
+    return picture;
   }
 
   /**
@@ -1058,8 +1056,9 @@ export class CanvasSceneRenderer {
   }
 }
 
-/** Billows a break's fire is painted from. */
-const BLAZE_BILLOWS = 14;
+/** Steps of each channel of a puff's color, and how many painted puffs are kept (16 KB each). */
+const PUFF_HUES = 12;
+const PUFF_PICTURES_KEPT = 512;
 
 /** Puffs under this radius in device pixels are plain dots: too small to show a soft edge. */
 const SOFT_PUFF_PIXELS = 4;

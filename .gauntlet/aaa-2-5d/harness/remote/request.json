@@ -2,20 +2,32 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-desktop-town-still",
-      "case": "desktop-town-still",
-      "runner": "ubuntu-24.04-arm",
+      "id": "command-wide-hangar",
+      "case": "wide-hangar",
+      "runner": "macos-15",
       "minutes": 40
     },
     {
-      "id": "command-phone-town-still",
-      "case": "phone-town-still",
-      "runner": "ubuntu-24.04-arm",
+      "id": "command-phone-hangar",
+      "case": "phone-hangar",
+      "runner": "macos-15",
+      "minutes": 40
+    },
+    {
+      "id": "command-wide-hangar-inventory",
+      "case": "wide-hangar-inventory",
+      "runner": "macos-15",
+      "minutes": 40
+    },
+    {
+      "id": "command-phone-hangar-inventory",
+      "case": "phone-hangar-inventory",
+      "runner": "macos-15",
       "minutes": 40
     }
   ],
   "collect": "sout",
-  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4 --clip-seconds 1 --pilots 1",
-  "askedAt": 1798155519388,
-  "target": "b3ae19f504904ad196c79d8641ce9d5a1d03ab34 with uncommitted edits"
+  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4",
+  "askedAt": 1798155554833,
+  "target": "1ef917fe1f3996ea3606c4c328093103cd26f49c"
 }

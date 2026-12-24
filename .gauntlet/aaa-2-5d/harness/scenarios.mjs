@@ -1029,29 +1029,6 @@ export const scenarios = {
     ],
   },
 
-  'town-still': {
-    description: 'Visit Town Square: arrival, a lap of the hearth and its menu.',
-    observerKit: 'scout',
-    stage: (layout) => {
-      const town = layoutFor(layout.profile, TOWN);
-      return openScene({ ...town, at: (along, across) => town.at(along - (layout.profile.touch ? 250 : 330), across) });
-    },
-    steps: [
-      { action: 'wingmen', mode: 'follow', fire: false },
-      {
-        action: 'townVisit',
-        orbitMs: 5000,
-        captures: {
-          arrive: 'arrive',
-          orbit: [
-            { atMs: 1500, name: 'lap-a' },
-            { atMs: 3800, name: 'lap-b' },
-          ],
-          menu: 'menu',
-        },
-      },
-    ],
-  },
   'town-square': {
     description: 'Visit Town Square: arrival, a lap of the hearth and its menu.',
     observerKit: 'scout',

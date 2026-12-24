@@ -9,8 +9,8 @@
   ],
   "port": null,
   "stackArgs": [],
-  "command": "'bash' 'lk.sh' 'desktop phone' 'gl'",
-  "askedAt": 1798083769330,
+  "command": "'bash' 'lk.sh' 'desktop phone' 'canvas2d'",
+  "askedAt": 1798083784456,
   "scratch": {
     "cwd": "/tmp/claude-0/s/855914813762/scratchpad/speed-check/lk2",
     "folders": [

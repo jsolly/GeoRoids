@@ -12,7 +12,7 @@ export const PARTICLE_FLOATS = 16;
 export const PARTICLE_KIND = {
   /** Hot ball that cools from white through its color to ember red. */
   fire: 0,
-  /** Velocity-stretched streak. */
+  /** A comet: a hot head on a tail that tapers to nothing back along its path. */
   spark: 1,
   /** Soft occluding puff that curls and fades. */
   smoke: 2,
@@ -72,6 +72,15 @@ export function particleCurlAt(curl: number, seed: number, age: number, progress
   return curl * Math.sin(age * CURL_RATE + seed * 6.2831853) * progress;
 }
 
+/** How fast that sway carries it sideways, world units per second: the way a curling spark leans. */
+export function particleSwingAt(curl: number, seed: number, age: number, life: number): number {
+  const phase = age * CURL_RATE + seed * 6.2831853;
+  return (curl * (Math.sin(phase) + age * CURL_RATE * Math.cos(phase))) / life;
+}
+
+/** How far a spark reaches either side of its place, as seconds of its flight. */
+export const SPARK_STRETCH = 0.035;
+
 /** Size grows from size0 toward size1 on an ease-out curve. */
 export function particleSizeAt(size0: number, size1: number, progress: number): number {
   const eased = 1 - (1 - progress) * (1 - progress);
@@ -84,6 +93,10 @@ float particleAxis(float x0, float v0, float drag, float age) {
 }
 float particleCurl(float curl, float seed, float age, float progress) {
   return curl * sin(age * ${CURL_RATE.toFixed(4)} + seed * 6.2831853) * progress;
+}
+float particleSwing(float curl, float seed, float age, float life) {
+  float phase = age * ${CURL_RATE.toFixed(4)} + seed * 6.2831853;
+  return curl * (sin(phase) + age * ${CURL_RATE.toFixed(4)} * cos(phase)) / life;
 }
 float particleSize(float s0, float s1, float progress) {
   return s0 + (s1 - s0) * (1.0 - (1.0 - progress) * (1.0 - progress));

@@ -270,6 +270,16 @@ function hashId(id: string): number {
   return (hash >>> 0) % 65521;
 }
 
+/** 0..1 how far `ship` lies over the pilot's own: 1 while their hulls touch, 0 a hull's width clear. */
+function crowding(ship: Ship, own: Ship): number {
+  if (!shouldDrawShipHull(own)) {
+    return 0;
+  }
+  const apart = Math.hypot(ship.position.x - own.position.x, ship.position.y - own.position.y);
+  const touching = ship.r + own.r;
+  return Math.max(0, Math.min(1, 2 - apart / touching));
+}
+
 /** Live state the builder remembers between frames to notice new events. */
 export class SceneBuilder {
   private readonly lastHealth = new Map<string, number>();
@@ -982,6 +992,7 @@ export class SceneBuilder {
           crew,
           color,
           mark: crewCallsigns.markOf(player.id),
+          yields: isLocal ? 0 : crowding(ship, inputs.localPlayer.ship),
           cargo: player.cargo / cargoCapacity(ship.kitId),
         },
         inputs.dtMs,

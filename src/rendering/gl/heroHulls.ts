@@ -70,6 +70,7 @@ interface SurfaceMaps {
   readonly surface: WebGLTexture;
   readonly lamps: WebGLTexture;
   readonly detail: WebGLTexture;
+  readonly coats: WebGLTexture;
 }
 
 interface Program<Name extends string> {
@@ -96,6 +97,7 @@ export class HeroHulls {
     | 'u_surface'
     | 'u_lamps'
     | 'u_detail'
+    | 'u_coats'
     | 'u_markBox'
     | 'u_cabin'
     | 'u_fine'
@@ -107,7 +109,7 @@ export class HeroHulls {
     'u_rect' | 'u_span' | 'u_rim' | 'u_kicker' | 'u_hero' | 'u_bloom' | 'u_bloomGain' | 'u_aspect'
   >;
   private readonly reliefBake: Program<'u_atlas' | 'u_base'>;
-  private readonly surfaceBake: Program<'u_relief'>;
+  private readonly surfaceBake: Program<'u_relief' | 'u_detail'>;
   private readonly lampBake: Program<'u_relief' | 'u_detail' | 'u_bells' | 'u_guns'>;
   private readonly rows: WebGLVertexArrayObject;
   private readonly empty: WebGLVertexArrayObject;
@@ -140,6 +142,7 @@ export class HeroHulls {
       'u_surface',
       'u_lamps',
       'u_detail',
+      'u_coats',
       'u_markBox',
       'u_cabin',
       'u_fine',
@@ -164,7 +167,10 @@ export class HeroHulls {
       'u_aspect',
     ]);
     this.reliefBake = this.link(HERO_RELIEF_VERTEX, HERO_RELIEF_FRAGMENT, ['u_atlas', 'u_base']);
-    this.surfaceBake = this.link(FULLSCREEN_VERTEX, HERO_SURFACE_FRAGMENT, ['u_relief']);
+    this.surfaceBake = this.link(FULLSCREEN_VERTEX, HERO_SURFACE_FRAGMENT, [
+      'u_relief',
+      'u_detail',
+    ]);
     this.lampBake = this.link(FULLSCREEN_VERTEX, HERO_LAMP_FRAGMENT, [
       'u_relief',
       'u_detail',
@@ -206,7 +212,7 @@ export class HeroHulls {
     const mips = 4 / 3;
     return (
       TILE * TILE * 4 * (SAMPLES * 2 + this.tiles.length) +
-      this.maps.size * HERO_MAP * HERO_MAP * 4 * 3 * mips
+      this.maps.size * HERO_MAP * HERO_MAP * 4 * 4 * mips
     );
   }
 
@@ -339,12 +345,12 @@ export class HeroHulls {
       this.maps.set(model, maps);
       this.hullMaps[i] = maps;
     }
-    for (const [model, { surface, lamps, detail }] of this.maps) {
+    for (const [model, { surface, lamps, detail, coats }] of this.maps) {
       if (this.maps.size <= MAPS_KEPT) {
         break;
       }
       this.maps.delete(model);
-      this.owner.releaseTargets([surface, lamps, detail], [], []);
+      this.owner.releaseTargets([surface, lamps, detail, coats], [], []);
     }
   }
 
@@ -361,6 +367,7 @@ export class HeroHulls {
     gl.uniform1i(u.u_surface, 1);
     gl.uniform1i(u.u_lamps, 2);
     gl.uniform1i(u.u_detail, 3);
+    gl.uniform1i(u.u_coats, 4);
     setBurstLights(gl, u.u_bursts, u.u_burstCount, frame);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.meshTexture);
@@ -386,6 +393,8 @@ export class HeroHulls {
       gl.bindTexture(gl.TEXTURE_2D, maps.lamps);
       gl.activeTexture(gl.TEXTURE3);
       gl.bindTexture(gl.TEXTURE_2D, maps.detail);
+      gl.activeTexture(gl.TEXTURE4);
+      gl.bindTexture(gl.TEXTURE_2D, maps.coats);
       gl.uniform4f(
         u.u_view,
         this.views[t] as number,
@@ -466,18 +475,14 @@ export class HeroHulls {
     const gl = this.gl;
     const owner = this.owner;
     const levels = Math.log2(HERO_MAP) + 1;
-    const detail = owner.texture(HERO_MAP, HERO_MAP, gl.RGBA8, levels);
-    gl.texSubImage2D(
-      gl.TEXTURE_2D,
-      0,
-      0,
-      0,
-      gl.RGBA,
-      gl.UNSIGNED_BYTE,
-      paintShipDetail(entry, HERO_MAP)
-    );
-    this.filter(true);
-    gl.generateMipmap(gl.TEXTURE_2D);
+    const paint = paintShipDetail(entry, HERO_MAP);
+    const [detail, coats] = [paint.detail, paint.coats].map((image) => {
+      const map = owner.texture(HERO_MAP, HERO_MAP, gl.RGBA8, levels);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, image);
+      this.filter(true);
+      gl.generateMipmap(gl.TEXTURE_2D);
+      return map;
+    }) as [WebGLTexture, WebGLTexture];
 
     // The scratch relief and its depth live only for this bake.
     const relief = owner.texture(HERO_MAP, HERO_MAP, gl.RGBA8);
@@ -513,7 +518,11 @@ export class HeroHulls {
     gl.useProgram(open.program);
     gl.bindTexture(gl.TEXTURE_2D, relief);
     gl.uniform1i(open.uniforms.u_relief, 0);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, detail);
+    gl.uniform1i(open.uniforms.u_detail, 1);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, surface);
     this.filter(true);
     gl.generateMipmap(gl.TEXTURE_2D);
@@ -537,7 +546,7 @@ export class HeroHulls {
     gl.generateMipmap(gl.TEXTURE_2D);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     owner.releaseTargets([relief], [reliefFbo, surfaceFbo, lampsFbo], [depth]);
-    return { surface, lamps, detail };
+    return { surface, lamps, detail, coats };
   }
 
   private target(texture: WebGLTexture): WebGLFramebuffer {

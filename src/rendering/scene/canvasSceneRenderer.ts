@@ -36,6 +36,7 @@ import {
 } from './floorLook';
 import { FLOOR_SURGE } from './floorSurge';
 import { HEADLIGHT, HEADLIGHT_HALF_WIDTH, HEADLIGHT_ROW, headlightAt } from './headlights';
+import { hullDecal } from './hullDecal';
 import { LightStrokes } from './lightStrokes';
 import { meshAtlas } from './meshes';
 import { MESH_FLOATS_PER_VERTEX, MESH_MATERIAL } from './meshGeometry';
@@ -46,6 +47,8 @@ import {
   particleCurlAt,
   particlePositionAt,
   particleSizeAt,
+  particleSwingAt,
+  SPARK_STRETCH,
 } from './particles';
 import {
   LINE_GLOW_ALPHA,
@@ -57,6 +60,7 @@ import {
   MESH_RIM,
   MESH_ROW,
   MESH_STRUCK,
+  MESH_WOUND,
   RIBBON_LOOK,
   RIBBON_SEGMENT_VERTICES,
   RIBBON_VERTEX,
@@ -69,6 +73,7 @@ import {
   beaconStrobe,
   ENGINE_IDLE_GLOW,
   fillCargoCell,
+  KEY_LIGHT,
   type ResolvedSurface,
   type Rgb,
   resolveSurface,
@@ -76,7 +81,7 @@ import {
   SHADOW_DIRECTION,
   shadeFacet,
 } from './shading';
-import { type ShipLamps, shipLamps } from './shipDetail';
+import { SHIP_DETAIL_REACH, type ShipLamps, shipLamps } from './shipDetail';
 import { meshAt } from './shipFits';
 import {
   blowShare,
@@ -84,6 +89,7 @@ import {
   heatStain,
   hullPart,
   hullScorch,
+  isCrewPaint,
   lampLight,
   rollExposure,
   SCORCH_DEPTH,
@@ -94,6 +100,8 @@ import {
 } from './shipLight';
 
 const VOID_STYLE = '#000011';
+/** How bright the sky mirrored in a canopy is, against the sky itself. */
+const SKY_SHARE = 0.55;
 const corner0: [number, number, number, number] = [0, 0, 0, 0];
 /** Gaussian falloff exp(-(d/glow)^2) sampled at stops out to 1.6 glow radii. */
 const GLOW_FALLOFF = [0, 0.25, 0.5, 0.75, 1].map(
@@ -864,6 +872,16 @@ export class CanvasSceneRenderer {
         }
         this.fillShaded(ctx, frame, x, y, scale, surface, alpha, lamps !== null);
       }
+      // The painted plating rolls and turns with the hull; a deploying one has no plating to paint yet.
+      if (lamps && spread === 0) {
+        const decal = hullDecal(entry, vertices);
+        const side = 2 * SHIP_DETAIL_REACH;
+        ctx.save();
+        ctx.transform(cos * scale, sin * scale, -sin * cb * scale, cos * cb * scale, x, y);
+        ctx.globalAlpha = alpha;
+        ctx.drawImage(decal, -side / 2, -side / 2, side, side);
+        ctx.restore();
+      }
     }
   }
 
@@ -883,9 +901,17 @@ export class CanvasSceneRenderer {
     sin: number
   ): void {
     vividPaint(look.base);
+    if (isCrewPaint(material)) {
+      for (const c of [0, 1, 2] as const) {
+        look.base[c] *= SHIP_LIGHT.enamelDepth;
+      }
+    }
     const mx = facetMiddle(vertices, at, 0);
     const my = facetMiddle(vertices, at, 1);
-    const intact = 1 - SCORCH_DEPTH * hullScorch(mx, my, row[o + MESH_DAMAGE] as number);
+    const intact =
+      1 -
+      SCORCH_DEPTH *
+        hullScorch(mx, my, row[o + MESH_DAMAGE] as number, row[o + MESH_WOUND] as number);
     for (const c of [0, 1, 2] as const) {
       look.base[c] *= intact;
     }
@@ -895,9 +921,12 @@ export class CanvasSceneRenderer {
     }
     if (material === MESH_MATERIAL.glass) {
       const [seatX, seatY, reach] = lamps.seat;
+      // The pane of sky lies on the faces turned toward the key, with a hard edge.
+      const sky = normal[0] * KEY_LIGHT[0] + normal[1] * KEY_LIGHT[1] > 0.12 ? 1 : 0;
       const lamp = CABIN.gain * lampLight([[seatX, seatY, reach]], mx, my);
       for (const c of [0, 1, 2] as const) {
-        look.emissive[c] += CABIN.lamp[c] * lamp;
+        look.base[c] = SHIP_LIGHT.glass[c];
+        look.emissive[c] += CABIN.lamp[c] * lamp + SHIP_LIGHT.sky[c] * SKY_SHARE * sky;
       }
     }
     const struck = row[o + MESH_STRUCK] as number;
@@ -1038,14 +1067,26 @@ export class CanvasSceneRenderer {
       ctx.globalCompositeOperation = 'lighter';
       if (kind === PARTICLE_KIND.spark) {
         const decay = Math.exp(-drag * age);
-        const sx = vx * decay * 0.035;
-        const sy = vy * decay * 0.035;
-        ctx.lineWidth = size;
-        ctx.strokeStyle = colorStyle(r, g, b, a * fade);
+        let dx = vx * decay;
+        let dy = vy * decay;
+        const launch = Math.hypot(vx, vy);
+        if (curl !== 0 && launch > 1e-3) {
+          const swing = particleSwingAt(curl, d[o + 15] as number, age, d[o + 5] as number);
+          dx += (-vy / launch) * swing;
+          dy += (vx / launch) * swing;
+        }
+        // A comet: broad at the head, a point at the end of its tail.
+        const sx = dx * SPARK_STRETCH;
+        const sy = dy * SPARK_STRETCH;
+        const reach = Math.hypot(sx, sy) || 1;
+        const px = (-sy / reach) * size * 0.5;
+        const py = (sx / reach) * size * 0.5;
+        ctx.fillStyle = colorStyle(r, g, b, a * fade);
         ctx.beginPath();
-        ctx.moveTo(x - sx, y - sy);
-        ctx.lineTo(x + sx, y + sy);
-        ctx.stroke();
+        ctx.moveTo(x + sx + px, y + sy + py);
+        ctx.lineTo(x - sx, y - sy);
+        ctx.lineTo(x + sx - px, y + sy - py);
+        ctx.fill();
       } else if (kind === PARTICLE_KIND.ring) {
         ctx.lineWidth = Math.max(pixel, size * 0.12);
         ctx.strokeStyle = colorStyle(r, g, b, a * fade * fade);

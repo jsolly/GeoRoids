@@ -90,8 +90,11 @@ export const ROID = {
   FAST_DRIFT_CHANCE: 0.07,
   /** Above the fastest ordinary drift, so streakers read as their own class. */
   FAST_DRIFT_SPEED_MIN: 3.2 * GAME.MOTION_SCALE,
-  /** Radians per server frame; heavy-tailed so most rocks turn slowly. */
-  SPIN_MIN: 0.0008,
+  /**
+   * Radians per server frame; heavy-tailed so most rocks turn slowly. The
+   * slowest still shows a new face within about five seconds.
+   */
+  SPIN_MIN: 0.005,
   SPIN_MAX: 0.024,
   /** Ordinary deposits stay below the colossal class. */
   DEPOSIT_SIZE_MIN: 12,

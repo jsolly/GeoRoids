@@ -293,7 +293,11 @@ export class GlHangarRenderer {
       }
       // The model mirrored in the deck, clipped to it.
       gl.clear(gl.DEPTH_BUFFER_BIT);
-      this.pass.draw(camera, { ...show, mirror: true }, { ...body, parts: this.mirrored });
+      this.pass.draw(
+        camera,
+        { ...show, mirror: { share: 0.3, fade: 3.4 } },
+        { ...body, parts: this.mirrored }
+      );
       gl.disable(gl.BLEND);
       gl.clear(gl.DEPTH_BUFFER_BIT);
     }

@@ -86,7 +86,7 @@ const MAX_FRAME_SECONDS = 0.2;
 const SLOW_LAUNCH_FRAME_SECONDS = 0.045;
 const LAUNCH_SCALE_STEP = 0.7;
 const LAUNCH_SCALE_FLOOR = 0.5;
-/** Phones and narrow windows stack the stage above the menu. */
+/** Phones, narrow windows and upright tablets stack the stage above the menu. */
 const COMPACT_MAX_WIDTH = 760;
 /** The start screen's empty window the hero shot frames itself in (`StartScreen.svelte`). */
 const HERO_WINDOW_ID = 'title-stage-window';
@@ -320,7 +320,7 @@ function startTitleStage(
     const frame = scene.frame(time, {
       width,
       height,
-      compact: width <= COMPACT_MAX_WIDTH,
+      compact: width <= COMPACT_MAX_WIDTH || width < height,
       hero,
     });
     backend.draw(frame, dpr);

@@ -553,7 +553,7 @@ export class CanvasStageRenderer {
     const { view } = frame;
     const model = this.models.ships[hero.kit];
     const { parts, whole } = model;
-    const ship = shipBody(model, hero.ship, hero.stowed, 'far');
+    const ship = shipBody(model, hero.ship, hero, 'far');
     const pad = setBody(this.models.pads[hero.kit], hero.pad);
     const onDeck = {
       grid: whole,

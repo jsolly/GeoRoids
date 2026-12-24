@@ -48,6 +48,7 @@ import { fireColor, type StageBlaze, type StageFire, type StagePlume } from './s
 import { STAGE_SCALE, type StageGridPlacement, type StageInk } from './stageFloor';
 import { FOUNDRY_MELT } from './stageFoundry';
 import { type StageMesh, stageRockMesh } from './stageGeometry';
+import type { HullMoves } from './stageModels';
 import { skyRays } from './stageSky';
 import {
   type HullPose,
@@ -87,6 +88,9 @@ export interface StageHero {
   readonly pad: Float32Array;
   /** How far the legs are drawn up into the hull, in model units. */
   readonly stowed: number;
+  /** Its dish, bells and guns, as its crew works them. */
+  readonly moves: HullMoves;
+
   /** The hull's middle in hero space: the key light's shadow box sits there. */
   readonly centre: Vec3;
   readonly identity: Readonly<Rgb>;
@@ -600,9 +604,13 @@ const CAMERA = {
   elevation: 0.35,
   /** 44° vertical field of view, the wide end of the canon's 30° to 45° stage range. */
   fov: 0.77,
-  driftAzimuth: 0.09,
-  driftElevation: 0.018,
-  driftDolly: 0.03,
+  /**
+   * At rest the lens never stands still: it swings round the ship and rides up and down, so the
+   * ship, the partner's pad, the moon and the foundry slide past each other.
+   */
+  driftAzimuth: 0.17,
+  driftElevation: 0.016,
+  driftDolly: 0.05,
 } as const;
 /** Bearing from the stage toward the resting camera. */
 const TOWARD_CAMERA = Math.atan2(Math.cos(CAMERA.azimuth), Math.sin(CAMERA.azimuth));
@@ -718,9 +726,9 @@ const CHOSEN: HeroMood = {
 };
 const WAITING: HeroMood = {
   ...CHOSEN,
-  key: 0.7,
-  fill: 0.24,
-  rim: 2.6,
+  key: 1.05,
+  fill: 0.3,
+  rim: 3.8,
   warm: 1,
   warmRim: 1.2,
   contact: 1.5,
@@ -837,12 +845,76 @@ const IDLE = {
   hop: { every: 16, lasts: 4.6, from: 10.6 },
   freighter: { every: 21, lasts: 13, from: 0.5 },
 } as const;
-type Spell = (typeof IDLE)[keyof typeof IDLE];
+interface Spell {
+  readonly every: number;
+  readonly lasts: number;
+  readonly from: number;
+}
 
 /** 0..1: how far a recurring spell has come up, easing in and out. */
 function spell(seconds: number, { every, lasts, from }: Spell, ease = 0.35): number {
   const into = seconds < from ? -1 : (seconds - from) % every;
   return into < 0 ? 0 : smooth(into / ease) * (1 - smooth((into - lasts + ease) / ease));
+}
+
+/**
+ * What the crews do while they wait: each list is walked for ever, every pose held, then left in
+ * one quick turn. Radians to port and, for a head, down; for a dish, up.
+ */
+const LOOKS_ROUND = {
+  /** Down at the panels, over a shoulder, at whoever stands before the ship, and ahead again. */
+  pilot: {
+    every: 2.7,
+    turn: 0.5,
+    poses: [[0, 0.42], [0.85, 0], 'viewer', [0, 0.1], [-0.8, 0.12], 'viewer', [0.25, 0.4]],
+  },
+  dish: {
+    every: 3.3,
+    turn: 0.9,
+    poses: [
+      [0, 0],
+      [0.55, 0.22],
+      [-0.4, 0.08],
+      [-0.5, 0.34],
+      [0.2, 0.42],
+      [0.3, -0.06],
+    ],
+  },
+  guns: {
+    every: 4.6,
+    turn: 0.7,
+    poses: [
+      [0, 0],
+      [0.17, 0],
+      [-0.12, 0],
+      [0.06, 0],
+    ],
+  },
+} as const;
+/** The preflight check: the bells swing through their stops, one side after the other. */
+const BELL_CHECK = { every: 13, lasts: 3.4, from: 6.2, swing: 0.17 } as const;
+
+interface LookRound {
+  readonly every: number;
+  readonly turn: number;
+  readonly poses: readonly (readonly [number, number] | 'viewer')[];
+}
+
+/** Where a round of looks has got to; `viewer` is the way to the lens. */
+function lookRound(
+  seconds: number,
+  { every, turn, poses }: LookRound,
+  viewer: readonly [number, number]
+): [number, number] {
+  const at = Math.max(0, seconds) / every;
+  const step = Math.floor(at);
+  const pose = (index: number) => {
+    const chosen = poses[index % poses.length];
+    return chosen === undefined || chosen === 'viewer' ? viewer : chosen;
+  };
+  const [from, to] = [pose(step + poses.length - 1), pose(step)];
+  const t = smooth(((at - step) * every) / turn);
+  return [lerp(from[0], to[0], t), lerp(from[1], to[1], t)];
 }
 
 /** Where the ground crew is still welding on each hull, and where each vents: model space. */
@@ -862,7 +934,7 @@ const VENTS: Record<ShipKitId, readonly { at: Vec3; out: Vec3 }[]> = {
 };
 
 /** The partner's lamp stands low before its nose, on the lens's side, and is sky blue: the crew's color. */
-const CREW_LAMP = { at: [-0.75, -1.25, 0.5] as Vec3, waiting: 14, awake: 34, reach: 1.5 } as const;
+const CREW_LAMP = { at: [-0.75, -1.25, 0.5] as Vec3, waiting: 26, awake: 46, reach: 1.7 } as const;
 /** Where each cockpit's own light shows, in model units. */
 const COCKPIT: Record<ShipKitId, Vec3> = {
   scout: [0.32, 0, 0.24],
@@ -1603,6 +1675,22 @@ export class TitleStageScene {
         DARK,
         chosen ? dark * (1 - smooth((loose - 0.04) / 0.36)) : dark * (1 - away)
       );
+      const phase = seconds + PHASE[kit] * 3;
+      const viewer = wrapAngle(TOWARD_CAMERA - pose.heading);
+      const gaze = lookRound(phase, LOOKS_ROUND.pilot, [
+        Math.max(-1.25, Math.min(1.25, viewer)),
+        -0.28,
+      ]);
+      const dish = lookRound(phase, LOOKS_ROUND.dish, [0, 0]);
+      const check = BELL_CHECK.swing * quiet * spell(phase, BELL_CHECK, 0.5);
+      // On the brakes the bells hunt for balance; at the ignition they shiver.
+      const hunt = chosen && since >= 0 && loose < 0 ? 0.035 * Math.sin(seconds * 43) : 0;
+      const moves: HullMoves = {
+        dish: [dish[0] * quiet, dish[1] * quiet],
+        bells: [check * Math.sin(phase * 3.7) + hunt, check * Math.sin(phase * 3.7 + 2.1) - hunt],
+        guns: quiet * lookRound(phase, LOOKS_ROUND.guns, [0, 0])[0],
+        winch: 0.05 * quiet * Math.sin(phase * 1.3),
+      };
       const glint = 1 + (chosen ? flare * 1.6 : 0);
       const weld =
         chosen && motion && arrived === null ? spell(seconds, IDLE.weld) * (1 - dark) : 0;
@@ -1632,13 +1720,14 @@ export class TitleStageScene {
         keyColor: mixColor(lights.keyColor, LOOKS.surge, surge),
         warmRim: lights.warmRim * (1 + 1.2 * surge),
         hazeShare: lights.hazeShare * (1 - worn),
+        gaze: [gaze[0] * quiet, lerp(0.12, gaze[1], quiet)],
       };
       const stowed =
         0.24 *
         (chosen
           ? smooth(((flight ?? 0) - LAUNCH.hit + 0.3) / 0.5)
           : smooth((dive - WINGMAN.delay - 0.04) / 0.1));
-      const ringOut = arrived === null || !chosen ? 0 : Math.exp(-arrived / 0.4);
+      const ringOut = chosen && arrived !== null ? Math.exp(-arrived / 0.4) : 0;
       const shocked = chosen && since >= 0 && since < 0.4;
       const deckMood = blendMood(
         blendMood(WAITING, CHOSEN, Math.max(lit, awake * 0.4)),
@@ -1650,6 +1739,7 @@ export class TitleStageScene {
         place,
         ship,
         stowed,
+        moves,
         pad: heroModel(place, {
           ...pose,
           x: pad[0],
@@ -1678,6 +1768,7 @@ export class TitleStageScene {
         shadow: chosen && blaze > 0.3 ? 'lamp' : 'key',
         deck: {
           spacing: gridMetres(kit).spacing,
+          wear: 1,
           // The hit throws a ring out over the deck, as a swapped-in ship's touchdown does.
           ringRadius: shocked
             ? 0.25 + 1.9 * easeOut(since / 0.4, 2)
@@ -2776,9 +2867,14 @@ export class TitleStageScene {
     const drift = this.motion ? (this.launchDrift ?? this.lastTime ?? 0) : 0;
     const drifting: StagePose = {
       ...rest,
-      azimuth: rest.azimuth + CAMERA.driftAzimuth * Math.sin((drift * Math.PI * 2) / 24),
-      elevation: rest.elevation + CAMERA.driftElevation * Math.sin((drift * Math.PI * 2) / 19),
-      distance: rest.distance * (1 + CAMERA.driftDolly * Math.sin((drift * Math.PI * 2) / 13)),
+      // A phone's narrow shot would lose the foundry off its edge to the whole swing.
+      azimuth:
+        rest.azimuth +
+        CAMERA.driftAzimuth * (viewport.compact ? 0.6 : 1) * Math.sin((drift * Math.PI * 2) / 26),
+      // Up from the canon's lowest and back, never under it.
+      elevation:
+        rest.elevation + CAMERA.driftElevation * (1 - Math.cos((drift * Math.PI * 2) / 19)),
+      distance: rest.distance * (1 + CAMERA.driftDolly * Math.sin((drift * Math.PI * 2) / 15)),
     };
     if (flight === null) {
       return drifting;

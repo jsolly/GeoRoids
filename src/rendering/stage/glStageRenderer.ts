@@ -421,6 +421,8 @@ const GLOW_FLOATS = 12;
 const MAX_GLOWS = 768;
 const FIRE_FLOATS = 16;
 const MAX_FIRES = 128;
+/** The pads are polished by years of boots: the ship stands on its own image, clear at its feet. */
+const PAD_MIRROR = { share: 0.62, fade: 1.9 } as const;
 /** The key light's shadow box round a hull, in hull radii. */
 const SHADOW_REACH = 1.3;
 
@@ -879,7 +881,7 @@ export class GlStageRenderer {
   }
 
   private ship(hero: StageHero, from: Coarser) {
-    return shipBody(this.models.ships[hero.kit], hero.ship, hero.stowed, from);
+    return shipBody(this.models.ships[hero.kit], hero.ship, hero, from);
   }
 
   /** A pad, and under the chosen ship its mirror image in the polished deck. */
@@ -899,7 +901,7 @@ export class GlStageRenderer {
     if (mirrored) {
       // The image lies below the deck: it needs a depth of its own, then the pad's comes back.
       gl.clear(gl.DEPTH_BUFFER_BIT);
-      this.pass.draw(camera, { ...hero, alpha: 1, mirror: true }, this.ship(hero, 'far'));
+      this.pass.draw(camera, { ...hero, alpha: 1, mirror: PAD_MIRROR }, this.ship(hero, 'far'));
       gl.clear(gl.DEPTH_BUFFER_BIT);
       this.pass.layDepth(camera, pad);
     }

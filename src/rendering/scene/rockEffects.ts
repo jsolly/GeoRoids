@@ -522,7 +522,7 @@ export class RockEffects {
     // The spray leaves the drawn surface, not the hit circle just outside it.
     const dx = at.x - roid.position.x;
     const dy = at.y - roid.position.y;
-    rockForms.face(form, rockTurn(roid));
+    rockForms.face(form, rockTurn(roid), roid.r);
     const reach = roid.r * rockForms.reach(form, Math.atan2(dy, dx));
     const length = Math.hypot(dx, dy) || 1;
     const nx = dx / length;

@@ -1136,22 +1136,12 @@ export class GlSceneRenderer {
       return;
     }
     const gl = this.gl;
-    const floats = ROCK_FORM_TEXELS * 4;
     gl.bindTexture(gl.TEXTURE_2D, this.formTexture);
     for (let slot = 0; slot < rockForms.slots; slot++) {
       if (rockForms.changedSince(slot, this.formVersion)) {
-        gl.texSubImage2D(
-          gl.TEXTURE_2D,
-          0,
-          0,
-          slot,
-          ROCK_FORM_TEXELS,
-          1,
-          gl.RGBA,
-          gl.FLOAT,
-          rockForms.row(slot)
-        );
-        this.frameStats.uploadedBytes += floats * 4;
+        const row = rockForms.row(slot);
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, slot, row.length / 4, 1, gl.RGBA, gl.FLOAT, row);
+        this.frameStats.uploadedBytes += row.byteLength;
       }
     }
     this.formVersion = rockForms.version;

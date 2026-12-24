@@ -864,6 +864,11 @@ flies into its staged wall.
 
 ## Known limitations
 
+- The sync run judges only a machine that keeps up. A run in which any pilot's page drew
+  fewer than 10 frames a second over its slowest 3 s ends as `machine too slow` (exit 4),
+  whatever its rocks did. Exit 0 is `in step`, 2 `out of step`, 3 `plan not run` and 1
+  `not measured`. Run it on GitHub's Macs: `remote.mjs play --runner mac
+  "--stack-args=--netem --delay 75 --loss 0.02"` with `sync.mjs --world-renderer webgl2`.
 - The sync run judges a rock only once every pilot has heard of its last
   contact. Ticks still in flight are reported beside the verdict with their own
   worst spread (tens of px at 150 ms one way) and never fail the run: nobody

@@ -44,6 +44,7 @@ import {
   toModel,
   toStage,
 } from './stageSpace';
+import { type StageVeil, veilAt } from './stageVeil';
 
 function channel(value: number): number {
   return Math.round(Math.min(1, Math.max(0, tonemapShoulder(value))) * 255);
@@ -72,14 +73,28 @@ interface FloorBucket {
 }
 
 /**
- * Lit pixels of the chosen ship's plate: raised or lowered to keep a frame under `frameMs`. It
- * starts at the least, so a slow machine never opens on stalled frames, and a fast one is at the
- * most within 30 frames.
+ * Lit pixels of the chosen ship's plate: raised or lowered to keep a frame under `flightMs` while
+ * the ship flies, and `restMs` while it stands, when nothing moves but the camera's slow drift and
+ * a sharp hull is worth more than a fast one. It starts at the least, so a slow machine never
+ * opens on stalled frames. In flight it gets `flight` of its pixels, for speed hides the rest. All
+ * through the launch a plate also serves the next frame if that comes within `every` seconds and
+ * the hull has turned to the eye by less than `turned` of its radius: a machine drawing 60 frames
+ * a second lights a steady hull on every other one, a slow one on each.
  */
-const BUDGET = { least: 26_000, most: 260_000, frameMs: 46 } as const;
+const BUDGET = {
+  least: 30_000,
+  most: 260_000,
+  flightMs: 46,
+  restMs: 110,
+  flight: 0.72,
+  every: 0.025,
+  turned: 0.02,
+} as const;
 /** Lit pixels of a plate of something far off, and the frames it is kept for at most. */
 const FAR_PIXELS = 34_000;
 const FAR_KEPT = 14;
+/** The pad the ship has left, and the partner's ship in flight, both passing out of the shot. */
+const PASSING = { pixels: 12_000, kept: 2 } as const;
 /** Farther than this (in hull radii) from its pad, a ship gets a plate of its own. */
 const OFF_PAD = 0.8;
 
@@ -106,6 +121,8 @@ interface PlateSubject {
 
 /** The nebula is soft: the twin works it out on a grid this wide and lets the canvas smooth it. */
 const DOME_COLUMNS = 96;
+/** So is the cloud the launch crosses: its longer side in cells. */
+const VEIL_CELLS = 112;
 
 function scratchCanvas(): CanvasRenderingContext2D {
   const ctx = document.createElement('canvas').getContext('2d');
@@ -113,6 +130,22 @@ function scratchCanvas(): CanvasRenderingContext2D {
     throw new Error('The title twin needs a 2D canvas');
   }
   return ctx;
+}
+
+/** Where the hull's nose and wingtip show from its middle, in hull radii at the middle's depth. */
+function stance(view: StageView, { place, ship }: StageHero): number[] {
+  const p: Projected = { x: 0, y: 0, depth: 0 };
+  const middle = { ...projectPoint(view, ...toStage(place, ship, [0, 0, 0]), p) };
+  const radius = (view.focalPx * place.scale) / Math.max(1, middle.depth);
+  return (
+    [
+      [1, 0, 0],
+      [0, 1, 0],
+    ] as const
+  ).flatMap((tip) => {
+    const { x, y } = projectPoint(view, ...toStage(place, ship, tip), p);
+    return [(x - middle.x) / radius, (y - middle.y) / radius];
+  });
 }
 
 /** A picture of one hero, and where on the stage it was taken. */
@@ -130,6 +163,11 @@ class Plate {
     this.ctx = scratchCanvas();
   }
 
+  /** Whether the last picture still serves, when each is kept for `keep` frames. */
+  keeps(keep: number): boolean {
+    return this.age < keep;
+  }
+
   /** Take the picture again, unless the last one is fresh enough. False when out of shot. */
   take(frame: StageFrame, subject: PlateSubject, pixels: number, keep: number): boolean {
     const { view } = frame;
@@ -141,7 +179,7 @@ class Plate {
       return false;
     }
     const at = { x: middle.x, y: middle.y, depth: middle.depth };
-    if (this.age < keep) {
+    if (this.keeps(keep)) {
       this.age += 1;
       return true;
     }
@@ -278,8 +316,11 @@ export class CanvasStageRenderer {
   private readonly horizon = new Plate();
   private readonly dome = scratchCanvas();
   private readonly moon = scratchCanvas();
+  private readonly cloud = scratchCanvas();
   private readonly fire: CanvasFire;
   private budget: number = BUDGET.least;
+  /** The chosen ship's last plate: the launch seconds it was lit at, and how the hull lay. */
+  private taken: { at: number; stance: readonly number[] } = { at: Number.NaN, stance: [] };
   private farKit: string | null = null;
 
   constructor(
@@ -308,18 +349,16 @@ export class CanvasStageRenderer {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, view.width, view.height);
     ctx.imageSmoothingQuality = 'high';
-    const { dissolve } = frame;
-    if (dissolve < 1) {
-      this.drawStage(frame, dissolve > 0);
-      // Thin it away over play, which shows through.
-      ctx.globalCompositeOperation = 'destination-out';
-      ctx.fillStyle = `rgba(0,0,0,${dissolve.toFixed(3)})`;
-      ctx.fillRect(0, 0, view.width, view.height);
-      ctx.globalCompositeOperation = 'source-over';
+    const { veil } = frame;
+    if (!frame.crossed) {
+      this.drawStage(frame, veil !== null);
+    }
+    if (veil) {
+      this.drawVeil(view, veil);
     }
     const chosen = frame.heroes.find((hero) => hero.chosen);
-    if (chosen && dissolve > 0) {
-      // Over the play it flies into, the pilot's ship is all that is left of the stage.
+    if (chosen?.shown && (veil || frame.crossed)) {
+      // The pilot's ship flies in front of the cloud, and of the play behind it.
       for (const { paint } of this.heroPlates(frame, chosen, {
         pad: false,
         ship: true,
@@ -375,7 +414,32 @@ export class CanvasStageRenderer {
     }
   }
 
-  /** Everything but the chosen ship's own light; the ship too, unless a reveal has to clear it. */
+  /** The cloud between the stage and play, over whichever is behind it. */
+  private drawVeil(view: StageView, veil: StageVeil): void {
+    const longest = Math.max(view.width, view.height);
+    const columns = Math.max(2, Math.round((VEIL_CELLS * view.width) / longest));
+    const rows = Math.max(2, Math.round((VEIL_CELLS * view.height) / longest));
+    const image = this.cloud.createImageData(columns, rows);
+    const color: Rgb = [0, 0, 0];
+    for (let row = 0; row < rows; row++) {
+      for (let column = 0; column < columns; column++) {
+        const x = (((column + 0.5) / columns - 0.5) * view.width) / longest;
+        const y = (((row + 0.5) / rows - 0.5) * view.height) / longest;
+        const cover = veilAt(veil, x, y, color);
+        const o = (row * columns + column) * 4;
+        for (const k of CHANNELS) {
+          image.data[o + k] = (color[k] / Math.max(cover, 1e-3)) * 255;
+        }
+        image.data[o + 3] = cover * 255;
+      }
+    }
+    this.cloud.canvas.width = columns;
+    this.cloud.canvas.height = rows;
+    this.cloud.putImageData(image, 0, 0);
+    this.ctx.drawImage(this.cloud.canvas, 0, 0, view.width, view.height);
+  }
+
+  /** Everything but the chosen ship's own light; the ship too, unless the veil comes between. */
   private drawStage(frame: StageFrame, revealing: boolean): void {
     const { ctx } = this;
     const { view } = frame;
@@ -504,7 +568,7 @@ export class CanvasStageRenderer {
         centre: [0, 0, -0.42],
         half: [1.36, 1.36, 0.14],
       };
-      if (hero.chosen && this.pad.take(frame, alone, FAR_PIXELS, 0)) {
+      if (hero.chosen && this.pad.take(frame, alone, PASSING.pixels, PASSING.kept)) {
         out.push({
           // The ship has lifted off it: whatever the angle, the pad lies underneath.
           depth: Number.MAX_VALUE,
@@ -532,16 +596,29 @@ export class CanvasStageRenderer {
       half: standing ? [1.36, 1.36, 0.52 + Math.max(0, hero.centre[2])] : [1.15, 1.15, 0.6],
     };
     const plate = hero.chosen ? this.near : this.far;
-    const kept = hero.chosen || away || this.farKit !== hero.kit ? 0 : FAR_KEPT;
+    const far = away || hero.lifted ? PASSING : { pixels: FAR_PIXELS / 2, kept: FAR_KEPT };
+    const lit = { at: frame.launched ?? Number.NaN, stance: hero.chosen ? stance(view, hero) : [] };
+    const steady =
+      Math.abs(lit.at - this.taken.at) < BUDGET.every &&
+      lit.stance.every((v, i) => Math.abs(v - (this.taken.stance[i] as number)) < BUDGET.turned);
+    const again = steady ? 1 : 0;
+    const kept = hero.chosen ? again : this.farKit !== hero.kit ? 0 : far.kept;
+    const near = this.budget * (away ? BUDGET.flight : 1);
     const started = performance.now();
-    const seen = plate.take(frame, subject, hero.chosen ? this.budget : FAR_PIXELS / 2, kept);
-    if (hero.chosen) {
+    const fresh = !hero.chosen || !plate.keeps(kept);
+    const seen = plate.take(frame, subject, hero.chosen ? near : far.pixels, kept);
+    if (hero.chosen && fresh) {
+      this.taken = lit;
       const took = performance.now() - started;
       // No plate is drawn in no time: a browser that coarsens this clock has measured nothing.
       if (took > 0) {
         this.budget = Math.max(
           BUDGET.least,
-          Math.min(BUDGET.most, this.budget * Math.max(0.7, Math.min(1.08, BUDGET.frameMs / took)))
+          Math.min(
+            BUDGET.most,
+            this.budget *
+              Math.max(0.7, Math.min(1.08, (away ? BUDGET.flightMs : BUDGET.restMs) / took))
+          )
         );
       }
     } else {
@@ -689,7 +766,8 @@ export class CanvasStageRenderer {
   /** A stage rock's faces turned to the camera, each flat in play's light with its burning seams over it. */
   private paintRock(frame: StageFrame, rock: StageRock): void {
     const { ctx } = this;
-    const { view, light, ambient } = frame;
+    const { view, light } = frame;
+    const ambient = frame.ambient * rock.light;
     const m = rock.model;
     const at = (row: number, p: Readonly<Vec3>) =>
       (m[row] as number) * p[0] +

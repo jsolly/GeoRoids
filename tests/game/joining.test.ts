@@ -227,8 +227,8 @@ const HALF_SECOND = 30;
 /**
  * The most frames a launch watched to the end can take: its 3.9 s from the press to the landing
  * (`LAUNCH_DONE` in `src/rendering/stage/stageScene.ts`) and the brief hand-over to play's own
- * hull is about 244, with room to spare. The scenario takes more than 30 seconds because the Canvas
- * twin lights every pixel of the ship on each of those frames, and cutting any would skip the landing.
+ * hull is about 261, with room to spare. The scenario is a long one because the Canvas twin lights
+ * the ship pixel by pixel all through the flight, and cutting any of it would skip the landing.
  */
 const LAUNCH_FRAMES = 320;
 

@@ -10,7 +10,7 @@ import { createHeightfield } from '../../../shared/heightfield';
 import { hullRadiusForKit } from '../../../shared/shipKits';
 import { TERRAIN } from '../../../shared/terrainConfig';
 import type { ShipKitId } from '../../../shared-types';
-import { extractIsoContours } from '../../physics/terrain/contours';
+import { extractIsoContours, traceContourRails } from '../../physics/terrain/contours';
 import {
   CONTOUR_INK,
   type ContourInkStyle,
@@ -207,15 +207,26 @@ export const STAGE_SCALE = hullRadiusForKit('hauler') / 30;
  * floor under the ship when the stage hands over is the floor play draws there.
  */
 const FLOOR_RADIUS = 1700 * STAGE_SCALE;
+const FLOOR_CELLS = 170;
 
 /** The contour floor around the world origin, from the world's own heightfield and contour interval, in play's ink. */
 export function stageFloorLines(): StageFloor {
   const field = createHeightfield(TERRAIN.DEFAULT_SEED, WORLD_BOUNDARY);
-  const levels = extractIsoContours(field, 170, TERRAIN.CONTOUR_INTERVAL, {
+  const levels = extractIsoContours(field, FLOOR_CELLS, TERRAIN.CONTOUR_INTERVAL, {
     cx: 0,
     cy: 0,
     radius: FLOOR_RADIUS,
   });
+  // Play's own curves, so no corner shows where the chase runs low over the floor.
+  traceContourRails(
+    field,
+    {
+      originX: -FLOOR_RADIUS,
+      originY: -FLOOR_RADIUS,
+      cell: (2 * FLOOR_RADIUS) / FLOOR_CELLS,
+    },
+    levels
+  );
   let total = 0;
   for (const level of levels) {
     total += level.segments.length;

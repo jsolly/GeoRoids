@@ -12,6 +12,7 @@ import { CONTOUR_INK, FLOOR_LIGHT_GLSL } from '../scene/floorLook';
 import { ROCK_FACE_GLSL } from '../scene/rockLight';
 import { ROCK_LIGHT, ROCK_MINERAL_GLSL } from '../scene/rockMinerals';
 import { glslFloat, SHADING_GLSL } from '../scene/shading';
+import type { StageView } from './stageCamera';
 import { FIRE_GLSL, FIRE_NOISE_SIZE, fireNoise, type StageFire } from './stageFire';
 import {
   FLOOR_INK,
@@ -34,6 +35,7 @@ import { type StageModels, type StageShips, setBody, shipBody } from './stageMod
 import type { StageDecal, StageFrame, StageHero, StageRockKey, StageStreak } from './stageScene';
 import { DOME, MOON, skyRays, stageSky } from './stageSky';
 import { heroCamera, heroKey, heroModel, lampKey, toModel } from './stageSpace';
+import { type StageVeil, VEIL_GLSL } from './stageVeil';
 
 const HEADER = `#version 300 es
 precision highp float;
@@ -364,11 +366,15 @@ void main() {
   outColor = vec4(color.rgb * color.a * u_light, color.a);
 }`;
 
-const CLEAR_FRAGMENT = `${HEADER}
-uniform float u_share;
+const VEIL_FRAGMENT = `${HEADER}
+${VEIL_GLSL}
+in vec2 v_pixel;
+uniform vec2 u_viewport;
+uniform vec3 u_veil; // closed, torn, run
+uniform vec2 u_along;
 out vec4 outColor;
 void main() {
-  outColor = vec4(0.0, 0.0, 0.0, u_share);
+  outColor = veilAt((v_pixel - u_viewport * 0.5) / max(u_viewport.x, u_viewport.y), u_veil, u_along);
 }`;
 
 interface MeshBuffers {
@@ -387,7 +393,7 @@ const QUAD = Float32Array.of(0, -1, 1, -1, 0, 1, 1, 1);
 const GLOW_FLOATS = 12;
 const MAX_GLOWS = 768;
 const FIRE_FLOATS = 16;
-const MAX_FIRES = 96;
+const MAX_FIRES = 128;
 /** The key light's shadow box round a hull, in hull radii. */
 const SHADOW_REACH = 1.3;
 
@@ -400,7 +406,7 @@ export class GlStageRenderer {
   private readonly decal;
   private readonly dome;
   private readonly moon;
-  private readonly clearing;
+  private readonly veil;
   private readonly domeMap: WebGLTexture;
   private readonly moonMap: WebGLTexture;
   private readonly noiseMap: WebGLTexture;
@@ -478,7 +484,13 @@ export class GlStageRenderer {
       'u_picture',
       'u_light',
     ]);
-    this.clearing = linkProgram(gl, SKY_VERTEX, CLEAR_FRAGMENT, ['u_box', 'u_viewport', 'u_share']);
+    this.veil = linkProgram(gl, SKY_VERTEX, VEIL_FRAGMENT, [
+      'u_box',
+      'u_viewport',
+      'u_veil',
+      'u_along',
+      'u_noise',
+    ]);
     const sky = stageSky();
     this.domeMap = this.picture(DOME.width, DOME.height, gl.RGB8, gl.RGB, sky.dome, gl.REPEAT);
     this.moonMap = this.picture(
@@ -685,14 +697,17 @@ export class GlStageRenderer {
     gl.clearDepth(1);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
 
-    if (frame.dissolve < 1) {
+    const { veil } = frame;
+    if (!frame.crossed) {
       this.drawStage(frame, dpr, chosen);
-      if (frame.dissolve > 0) {
-        this.clearStage(frame);
-      }
     }
-    if (chosen && frame.dissolve > 0) {
-      // Over the play it flies into, the pilot's ship is all that is left of the stage.
+    if (veil) {
+      this.drawVeil(view, veil);
+    }
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    if (chosen?.shown && (veil || frame.crossed)) {
+      // The pilot's ship flies in front of the cloud, and of the play behind it.
       gl.clear(gl.DEPTH_BUFFER_BIT);
       this.drawShip(frame, chosen, dpr);
     }
@@ -704,7 +719,7 @@ export class GlStageRenderer {
     gl.bindVertexArray(null);
   }
 
-  /** Everything but the chosen ship's own light; the ship too, unless a reveal has to clear it. */
+  /** Everything but the chosen ship's own light; the ship too, unless the veil comes between. */
   private drawStage(frame: StageFrame, dpr: number, chosen: StageHero | undefined): void {
     const gl = this.gl;
     const { view } = frame;
@@ -726,7 +741,7 @@ export class GlStageRenderer {
     this.drawFoundry(frame, dpr);
     this.drawRocks(frame, dpr);
     for (const hero of frame.heroes) {
-      if (hero.shown && !(hero.chosen && frame.dissolve > 0)) {
+      if (hero.shown && !(hero.chosen && frame.veil)) {
         this.drawShip(frame, hero, dpr);
       }
     }
@@ -778,18 +793,23 @@ export class GlStageRenderer {
     }
   }
 
-  /** Thin the stage away over play, which shows through. */
-  private clearStage({ view, dissolve }: StageFrame): void {
+  /** The cloud between the stage and play, over whichever is behind it. */
+  private drawVeil({ width, height }: StageView, { closed, torn, run, along }: StageVeil): void {
     const gl = this.gl;
+    const { program, at } = this.veil;
     gl.disable(gl.DEPTH_TEST);
-    gl.blendFunc(gl.ZERO, gl.ONE_MINUS_SRC_ALPHA);
-    gl.useProgram(this.clearing.program);
-    gl.uniform2f(this.clearing.at.u_viewport, view.width, view.height);
-    gl.uniform4f(this.clearing.at.u_box, 0, 0, view.width, view.height);
-    gl.uniform1f(this.clearing.at.u_share, dissolve);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.useProgram(program);
+    gl.uniform2f(at.u_viewport, width, height);
+    gl.uniform4f(at.u_box, 0, 0, width, height);
+    gl.uniform3f(at.u_veil, closed, torn, run);
+    gl.uniform2f(at.u_along, ...along);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, this.noiseMap);
+    gl.uniform1i(at.u_noise, 0);
     gl.bindVertexArray(this.decalVao);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.enable(gl.DEPTH_TEST);
   }
 
@@ -856,13 +876,13 @@ export class GlStageRenderer {
     gl.uniformMatrix4fv(at.u_viewProjection, false, frame.view.viewProjection);
     gl.uniformMatrix3fv(at.u_lightFrame, false, frame.light);
     gl.uniformMatrix3fv(at.u_viewFrame, false, frame.view.lightFrame);
-    gl.uniform1f(at.u_light, frame.ambient);
     for (const rock of frame.rocks) {
       const mesh = this.rocks.get(rock.mesh);
       if (mesh) {
         gl.uniformMatrix4fv(at.u_model, false, rock.model);
         gl.uniformMatrix3fv(at.u_rotation, false, rock.normal);
         gl.uniform3f(at.u_look, rock.glow, rock.mineral, rockPixels(frame.view, rock) * dpr);
+        gl.uniform1f(at.u_light, frame.ambient * rock.light);
         gl.bindVertexArray(mesh.vao);
         gl.drawArrays(gl.TRIANGLES, 0, mesh.count);
       }
@@ -997,7 +1017,7 @@ export class GlStageRenderer {
       this.decal,
       this.dome,
       this.moon,
-      this.clearing,
+      this.veil,
     ];
     for (const { program } of programs) {
       gl.deleteProgram(program);

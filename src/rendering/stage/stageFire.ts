@@ -120,7 +120,7 @@ export function fireNoise(): Uint8Array {
 }
 
 /** The tile at (`u`, `v`), filtered and wrapped the way the GPU samples it. */
-function sample(channel: 0 | 1, u: number, v: number): number {
+export function fireNoiseAt(channel: 0 | 1, u: number, v: number): number {
   const tile = fireNoise();
   const size = FIRE_NOISE_SIZE;
   const [x, y] = [u * size - 0.5, v * size - 0.5];
@@ -146,10 +146,10 @@ export function plumeAt(
 ): Rgb {
   const s = Math.min(1, Math.max(0, x / long));
   const run = time * 3.1 + seed;
-  const y = across + (sample(0, x * 0.035 - run * 0.7, seed) - 0.5) * s * 2.6;
+  const y = across + (fireNoiseAt(0, x * 0.035 - run * 0.7, seed) - 0.5) * s * 2.6;
   const width = (1 + (0.3 - 1) * s ** 0.7) * (1 + 0.16 * Math.exp(-s * 5) * Math.sin(x * 2.3));
   const q = y / width;
-  const torn = sample(1, x * 0.045 - run * 2.3, y * 0.11 + seed * 1.7);
+  const torn = fireNoiseAt(1, x * 0.045 - run * 2.3, y * 0.11 + seed * 1.7);
   const life = 1 - s;
   const mouth = ramp(-1.1, 0.2, x);
   const tear = 0.35 + 0.65 * s;
@@ -185,9 +185,9 @@ export function puffAt(
 ): { readonly fire: Rgb; readonly dense: number; readonly shade: number } {
   const r = Math.hypot(x, y);
   const [u, v] = [seed * 0.731, seed * 0.417];
-  const broad = sample(0, x * 0.13 + u, y * 0.13 + v + time * 0.05);
+  const broad = fireNoiseAt(0, x * 0.13 + u, y * 0.13 + v + time * 0.05);
   const warp = (broad - 0.5) * 0.22;
-  const fine = sample(1, x * 0.19 - u + warp - time * 0.04, y * 0.19 - v + warp);
+  const fine = fireNoiseAt(1, x * 0.19 - u + warp - time * 0.04, y * 0.19 - v + warp);
   const body = broad * 0.62 + fine * 0.38;
   const dense = ramp(0, 0.62, 1 - r + (body - 0.5) * 1.7) * ramp(1.55, 0.95, r);
   const crust = COOLING * (1 - ramp(0.25, 0.85, heat)) * ramp(0.4, 0.58, body);

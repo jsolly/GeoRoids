@@ -104,6 +104,8 @@ uniform vec3 u_deck;
 uniform vec4 u_mood; // key, fill, rim, mirrored surroundings
 uniform vec4 u_under; // rgb, warm lamps
 uniform vec4 u_warm; // unit direction to the warm light, how hard it catches edges
+uniform vec3 u_keyColor;
+uniform vec3 u_rimFrom; // unit direction to the rim light
 uniform vec4 u_lampAt; // hero space, reach
 uniform vec3 u_lampColor;
 uniform float u_contact;
@@ -210,7 +212,7 @@ void main() {
   vec3 lit = shadeHero(material, v_tone - float(material), v_edge, v_position, n,
       inward, turn, u_toShade, world, normalize(transpose(mat3(u_model)) * view), view, u_perPixel / gl_FragCoord.w, curve,
       mix(shaded, 1.0, u_lampShadow), open, u_identity,
-      u_glow * (1.0 + 0.4 * u_highlight), u_highlight, flash, u_deck, u_mood, u_under, u_warm, u_contact,
+      u_glow * (1.0 + 0.4 * u_highlight), u_highlight, flash, u_deck, u_mood, u_under, u_warm, u_keyColor, u_rimFrom, u_contact,
       u_lampAt, vec4(u_lampColor, mix(1.0, shaded, u_lampShadow)));
   vec3 color = vec3(tonemapShoulder(lit.r), tonemapShoulder(lit.g), tonemapShoulder(lit.b));
   if (u_fog > 0.5) {
@@ -322,6 +324,8 @@ export class HeroPass {
       'u_mood',
       'u_under',
       'u_warm',
+      'u_keyColor',
+      'u_rimFrom',
       'u_contact',
       'u_lampAt',
       'u_lampColor',
@@ -523,6 +527,8 @@ export class HeroPass {
     gl.uniform4f(at.u_mood, mood.key, mood.fill, mood.rim, mood.mirror);
     gl.uniform4f(at.u_under, ...mood.under, mood.warm);
     gl.uniform4f(at.u_warm, ...mood.warmFrom, mood.warmRim);
+    gl.uniform3f(at.u_keyColor, ...mood.keyColor);
+    gl.uniform3f(at.u_rimFrom, ...mood.rimFrom);
     gl.uniform1f(at.u_contact, mood.contact);
     const lamp = show.lamp ?? LAMP_OUT;
     gl.uniform4f(at.u_lampAt, ...lamp.at, lamp.reach);

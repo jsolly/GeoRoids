@@ -4,7 +4,7 @@
  * launches, and where play has put the pilot; it then lifts the ship off its
  * pad, ignites the engines with a flash, and follows the ship up and back onto
  * the play camera's overhead view. Partway through that climb it steers play's
- * own camera to match its own (`steer`) and opens a ring round the ship onto
+ * own camera to match its own (`steer`) and crosses a bank of cloud, which opens on
  * play's live world (rocks, Town Square, the crew), so the ship lands where play
  * draws the pilot with no cut. Any key or tap once play is ready skips straight
  * to play.
@@ -237,21 +237,19 @@ export function mountTitleStage(
       return;
     }
     if (handoffAt !== null) {
-      // Landed: play draws its own hull now, and the stage's fades off it.
-      const fade = Math.min(1, Math.max(0, (time - handoffAt) / LAUNCH_HANDOFF));
-      canvas.style.opacity = String(1 - fade);
-      if (fade >= 1) {
+      if (time - handoffAt >= LAUNCH_HANDOFF) {
         hide();
       }
       return;
     }
-    if (frame.dissolve > 0) {
-      // Play shows through from here on the stage's camera, so it paints again.
+    if (frame.veil || frame.crossed) {
+      // Play paints again under the closing cloud, on the stage's camera, ready for it to open.
       setPlayCovered(false);
       hooks?.steer(frame.landing);
     }
     if ((scene.launchElapsed(time) ?? 0) >= LAUNCH_DONE) {
       handoffAt = time;
+      scene.handOver();
       land(true);
     }
   };
@@ -325,7 +323,6 @@ export function mountTitleStage(
     readArrival = null;
     handoffAt = null;
     delete canvas.dataset['launching'];
-    canvas.style.opacity = '';
   }
 
   function hide() {

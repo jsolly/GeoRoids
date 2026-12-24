@@ -4,21 +4,24 @@
     {
       "id": "play",
       "runner": "macos-15",
-      "minutes": 15
+      "minutes": 10
     }
   ],
-  "port": 4500,
+  "port": null,
   "stackArgs": [],
-  "command": "'node' 'look.mjs'",
-  "askedAt": 1798125275957,
+  "command": "'node' 'time.mjs'",
+  "askedAt": 1798125282441,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/critic-p16r7/play2",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p3r8/tmac",
     "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/critic-p16r7/play2"
+      "/tmp/claude-0/s/855914813762/scratchpad/p3r8/tmac",
+      "/tmp/claude-0/s/855914813762/scratchpad/p3r8/tmac/base",
+      "/tmp/claude-0/s/855914813762/scratchpad/p3r8/tmac/new",
+      "/tmp/claude-0/s/855914813762/scratchpad/p3r8/tmac/out"
     ],
     "links": [
       [
-        "/home/user/wt-p16-hangar",
+        "/home/user/wt-p3-rocks",
         "."
       ],
       [
@@ -31,5 +34,5 @@
       ]
     ]
   },
-  "target": "d291f9a5171aa7f038907aad3f8f00b1659f53fb"
+  "target": "f39ca76926e356cba83f9a698832fe53355d51ba"
 }

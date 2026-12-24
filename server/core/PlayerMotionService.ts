@@ -18,6 +18,7 @@ import {
   CONNECTION_STALE_TIMEOUT_MS,
   capMotionVelocity,
   finiteMotionVector,
+  LINK_HOLD_TICKS,
   PLAYER_MOTION,
 } from '../../shared/playerMotion';
 import { clearHaulerLatch } from '../../shared/shipAbilities';
@@ -49,6 +50,14 @@ interface MotionEnvelopeRejection {
   velocity: number;
   displacement: number;
   credit: number;
+  /** Steps the hull flew since the last pose read. */
+  flownSteps: number;
+  /** Rocks the pose says its browser bounced the hull off. */
+  bounced: string[];
+  /** The speed the server's own repeat of the pose's contacts allowed it; 0 when it met none. */
+  contactAllowance: number;
+  /** The speed the kicks this pose first felt allowed it; 0 when it felt none. */
+  kickAllowance: number;
 }
 
 interface ContourPoseRejection {
@@ -124,13 +133,15 @@ interface PoseContactPort {
   /**
    * The fastest `actor` can be moving after the contacts this pose shows, or
    * undefined when it touches nothing. `incoming` is the hull's velocity
-   * before the pose. Changes nothing.
+   * before the pose, and `behind` the most steps its page can be behind.
+   * Changes nothing.
    */
   probe(
     actor: GameEntity,
     pose: PoseKinematics,
     incoming: Velocity,
-    tick: number | undefined
+    tick: number | undefined,
+    behind: number
   ): number | undefined;
   /** Apply the same contacts to the rocks, once the pose is accepted. */
   commit(
@@ -267,9 +278,6 @@ interface Session {
 /** Kicks kept apart for a pilot whose poses have yet to feel them; past this the oldest join. */
 const MAX_UNFELT_KICKS = 64;
 
-/** The most steps a live link can hold a pilot's poses for, so the furthest behind they can be. */
-const LINK_HOLD_FRAMES = CONNECTION_STALE_TIMEOUT_MS / GAME_TICK_MS;
-
 /**
  * The fastest a hull at `velocity` goes while `kicks` land on it one after
  * another, or 0 for none. Kicks may reach the browser in separate snapshots,
@@ -284,6 +292,22 @@ function fastestKicked(velocity: Velocity, kicks: readonly UnfeltKick[]): number
     fastest = Math.max(fastest, Math.hypot(x, y));
   }
   return fastest;
+}
+
+/**
+ * Whether `pose` repeats the last one read: a moving hull stands exactly where it was, so its
+ * browser flew no step for it. A page that is not simulating (a hidden tab) sends such a pose to say
+ * its pilot is still there; the blow that threw the hull has not faded by it, and the hull has used
+ * up none of the travel it is owed.
+ */
+function standsStill(actor: GameEntity, pose: FreePose): boolean {
+  return (
+    pose.position.x === actor.position.x &&
+    pose.position.y === actor.position.y &&
+    pose.velocity.x === actor.velocity.x &&
+    pose.velocity.y === actor.velocity.y &&
+    (pose.velocity.x !== 0 || pose.velocity.y !== 0)
+  );
 }
 
 /** The knockback left `steps` after the last pose read, decayed as the browser decays its own. */
@@ -743,11 +767,14 @@ export class PlayerMotionService {
   public acceptFreePose(socket: WebSocket, pose: FreePose, now: number): MotionOutcome {
     this.assertTime(now);
     const session = this.owner(socket);
+    // Until the browser hears of the epoch and flies it, its poses are for the last one. News of it
+    // and those poses may each wait as long as a live link can hold them, and the page may hang.
     if (
       session &&
       pose != null &&
       pose.epoch < session.epoch &&
-      now - session.epochAt <= PLAYER_MOTION.closedEpochMs
+      session.ack === 0 &&
+      now - session.epochAt <= CONNECTION_STALE_TIMEOUT_MS
     ) {
       return { ok: false, error: 'Pose from a motion epoch just closed', superseded: true };
     }
@@ -811,32 +838,6 @@ export class PlayerMotionService {
       this.handoff(session, now);
       return { ok: false, error: 'Movement left its authoritative contour rail', contour };
     }
-    // A contact this pose shows is repeated against the server's own rocks.
-    // Only the speed the server itself computes for the bounce widens the
-    // envelope; the pose's own claim never does.
-    const incoming = { x: session.actor.velocity.x, y: session.actor.velocity.y };
-    const contactSpeed = this.contacts?.probe(session.actor, pose, incoming, pose.tick);
-    // The kicks this pose is the first to feel, on the velocity the server
-    // held before it: the server's own figures, like a contact's.
-    const felt = session.unfelt.filter((kick) => kick.count <= (pose.kicked ?? 0));
-    const kickAllowance = fastestKicked(incoming, felt);
-    // A kick felt on the step of a contact adds to the bounce the server computed without it.
-    const contactAllowance =
-      contactSpeed === undefined
-        ? 0
-        : contactSpeed + fastestKicked({ x: 0, y: 0 }, felt) + SHIP_CONTACT.SPEED_TOLERANCE;
-    const flownSteps = pose.sequence - session.ack;
-    // The client samples terrain before its final movement step. Include that
-    // point and the last accepted position so current exits and turns do not
-    // trigger a correction; displacement is still bounded by server-time credit.
-    const normalSpeed = Math.max(
-      this.feltSpeed(session.actor, flownSteps, candidate !== null, session.actor.position),
-      this.feltSpeed(session.actor, flownSteps, candidate !== null, {
-        x: pose.position.x - pose.velocity.x,
-        y: pose.position.y - pose.velocity.y,
-      })
-    );
-    const speed = Math.max(normalSpeed, contactAllowance, kickAllowance);
     // Use the fastest legal terrain travel for elapsed distance credit. A local
     // endpoint current cannot bound a buffered route through stronger currents.
     // Velocity itself still uses the local ceiling above.
@@ -851,7 +852,7 @@ export class PlayerMotionService {
     const elapsedFrames = (creditedMs * GAME.FPS) / 1000;
     const blockedFrames = (blockedMs * GAME.FPS) / 1000;
     const unflown = Math.min(
-      Math.max(session.unflown, LINK_HOLD_FRAMES + blockedFrames),
+      Math.max(session.unflown, LINK_HOLD_TICKS + blockedFrames),
       session.unflown + elapsedFrames
     );
     const steps = session.poseCredit + unflown;
@@ -860,6 +861,32 @@ export class PlayerMotionService {
     const credit =
       Math.min(steps, PLAYER_MOTION.poseLeadFrames + MAX_CATCH_UP_TICKS + blockedFrames) *
       travelSpeed;
+    // A contact this pose shows is repeated against the server's own rocks.
+    // Only the speed the server itself computes for the bounce widens the
+    // envelope; the pose's own claim never does.
+    const incoming = { x: session.actor.velocity.x, y: session.actor.velocity.y };
+    const contactSpeed = this.contacts?.probe(session.actor, pose, incoming, pose.tick, steps);
+    // The kicks this pose is the first to feel, on the velocity the server
+    // held before it: the server's own figures, like a contact's.
+    const felt = session.unfelt.filter((kick) => kick.count <= (pose.kicked ?? 0));
+    const kickAllowance = fastestKicked(incoming, felt);
+    // A kick felt on the step of a contact adds to the bounce the server computed without it.
+    const contactAllowance =
+      contactSpeed === undefined
+        ? 0
+        : contactSpeed + fastestKicked({ x: 0, y: 0 }, felt) + SHIP_CONTACT.SPEED_TOLERANCE;
+    const flownSteps = pose.sequence - session.ack - (standsStill(session.actor, pose) ? 1 : 0);
+    // The client samples terrain before its final movement step. Include that
+    // point and the last accepted position so current exits and turns do not
+    // trigger a correction; displacement is still bounded by server-time credit.
+    const normalSpeed = Math.max(
+      this.feltSpeed(session.actor, flownSteps, candidate !== null, session.actor.position),
+      this.feltSpeed(session.actor, flownSteps, candidate !== null, {
+        x: pose.position.x - pose.velocity.x,
+        y: pose.position.y - pose.velocity.y,
+      })
+    );
+    const speed = Math.max(normalSpeed, contactAllowance, kickAllowance);
     const velocity = Math.hypot(pose.velocity.x, pose.velocity.y);
     const displacement = Math.hypot(
       pose.position.x - session.actor.position.x,
@@ -915,6 +942,10 @@ export class PlayerMotionService {
           velocity,
           displacement,
           credit,
+          flownSteps,
+          bounced: [...(pose.bounced ?? [])],
+          contactAllowance,
+          kickAllowance,
         },
       };
     }
@@ -1100,26 +1131,17 @@ export class PlayerMotionService {
 
   /**
    * End a rail ride or a bridge glide at a physical contact, even when
-   * protection prevents health loss. `blow` is the velocity change of a
-   * contact the browser never felt: the new epoch starts with it.
+   * protection prevents health loss. A pilot riding a rail flies their own
+   * hull, so the end of the ride reaches them as any blow does, as a kick:
+   * their browser lets go of the rail when it feels one, and flies on from
+   * where it is. Until then it is honestly still on the rail.
    */
-  public releaseContourLock(actorId: string, now: number, blow?: Velocity): void {
+  public releaseContourLock(actorId: string, now: number): void {
     const session = this.sessions.get(actorId);
-    if (!session) {
-      return;
-    }
-    const { actor } = session;
-    if (actor.contourLock || actor.contourTransit) {
-      if (blow) {
-        actor.velocity = { x: actor.velocity.x + blow.x, y: actor.velocity.y + blow.y };
-      }
-      if (actor.contourTransit) {
-        this.placeAfresh(session, now);
-      } else {
-        this.handoff(session, now);
-      }
-    } else if (blow) {
-      this.kick(actorId, now, blow);
+    if (session?.actor.contourTransit) {
+      this.placeAfresh(session, now);
+    } else if (session?.actor.contourLock) {
+      this.kick(actorId, now, { x: 0, y: 0 });
     }
   }
 

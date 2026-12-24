@@ -110,11 +110,6 @@ export class NetClock {
     return Math.max(0, this.newestTick);
   }
 
-  ticksLate(tick: number): number {
-    const newest = this.newestReceipt();
-    return newest === undefined ? 0 : Math.max(0, this.frame + newest - tick);
-  }
-
   /** Remember which frame a pose sequence left on. */
   notePoseSent(sequence: number): void {
     const slot = sequence % SENT_CAPACITY;
@@ -182,6 +177,15 @@ export class NetClock {
   /** The fractional server tick remote motion is drawn at, or undefined before any snapshot. */
   interpolationTick(): number | undefined {
     return this.renderTick;
+  }
+
+  /**
+   * The server tick the newest snapshot would show had none ever come late: the tick what the
+   * server reports is drawn at when it is not held back for interpolation. It passes at the drawn
+   * timeline's even pace however unevenly snapshots arrive. Undefined before any snapshot.
+   */
+  heardTick(): number | undefined {
+    return this.renderTick === undefined ? undefined : this.renderTick + INTERPOLATION_DELAY_TICKS;
   }
 
   /**

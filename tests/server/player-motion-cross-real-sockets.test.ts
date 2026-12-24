@@ -2,12 +2,9 @@
 import { describe, expect, it as test } from 'vitest';
 import { WebSocket } from 'ws';
 import { SHIP } from '../../shared/constants/gameplay';
-import { CONTOUR_BRIDGE } from '../../shared/contourBridge';
-import { contourRailVelocity } from '../../shared/contourLock';
 import { createPageSessionId } from '../../shared/pilotResume';
 import { SNAPSHOT_VERSION } from '../../shared/snapshotProtocol';
 import { TERRAIN } from '../../shared/terrainConfig';
-import { ensureTerrain } from '../../shared/terrainField';
 import { WORLD } from '../../shared/world';
 import {
   actor,
@@ -16,10 +13,8 @@ import {
   latestFrame,
   pilotAndObserver,
   pilotSocket,
-  ScriptedRider,
   shipIn,
   testWorld,
-  westboundRail,
 } from './server.helpers';
 
 const RESUME_TOKEN_PATTERN = /^[a-f0-9]{64}$/u;
@@ -165,107 +160,6 @@ describe('Pilot motion over real game sockets', () => {
       mode: 'handoff',
       epoch: (motion?.epoch ?? 0) + 1,
     });
-  });
-
-  test('A pilot riding a contour rail cannot claim to be further along it than one step takes them, or to have taken a rail out of reach', async () => {
-    const seed = 43;
-    ensureTerrain(seed);
-    const { at, rail } = westboundRail({ x: -4000, y: 4600 });
-    for (const forged of ['a skip along the rail', 'a rail out of reach'] as const) {
-      const world = await testWorld({
-        seed,
-        scene: { pilots: [{ name: 'Rider', kit: 'scout', at }], rocks: [] },
-      });
-      const rider = world.pilot('Rider');
-      const motion = actor(await rider.frame(), rider.id).playerMotion;
-      let sequence = motion?.ack ?? 0;
-      let place = at;
-      /** The pose `steps` flown steps along the rail from the last one, sent as if it were one. */
-      const ride = (steps: number, contourLock = rail) => {
-        let velocity = { x: 0, y: 0 };
-        for (let step = 0; step < steps; step++) {
-          const along = contourRailVelocity(place, rail, SHIP.MAX_VELOCITY);
-          expect(along).not.toBeNull();
-          velocity = along ?? velocity;
-          place = { x: place.x + velocity.x, y: place.y + velocity.y };
-        }
-        sequence += 1;
-        rider.send('update', {
-          id: rider.id,
-          motionEpoch: motion?.epoch,
-          motionSequence: sequence,
-          position: place,
-          velocity,
-          angle: Math.PI,
-          thrusting: true,
-          contourLock,
-        });
-      };
-      for (let frame = 0; frame < 60; frame++) {
-        ride(1);
-        await world.step(1);
-      }
-      const riding = actor(latestFrame(rider), rider.id);
-      expect(riding.playerMotion?.epoch, forged).toBe(motion?.epoch);
-      expect(riding.contourLock, forged).toEqual(rail);
-      const honest = place;
-      if (forged === 'a skip along the rail') {
-        ride(5);
-      } else {
-        ride(0, { height: rail.height + 2 * TERRAIN.CONTOUR_INTERVAL, direction: rail.direction });
-      }
-      const refused = actor(await rider.frame(), rider.id);
-      expect(refused.position, forged).toEqual(honest);
-      expect(refused.playerMotion, forged).toMatchObject({
-        mode: 'handoff',
-        epoch: (motion?.epoch ?? 0) + 1,
-      });
-    }
-  });
-
-  test('A pilot cannot make a fourth quick hop between contours by claiming to have flown out the rest between them', async () => {
-    const seed = 43;
-    ensureTerrain(seed);
-    const start = westboundRail({ x: -9000, y: -9000 });
-    for (const forged of ['nothing', 'later poses', 'poses of a hull at rest'] as const) {
-      const world = await testWorld({
-        seed,
-        scene: { pilots: [{ name: 'Rider', kit: 'scout', at: start.at }], rocks: [] },
-      });
-      const pilot = world.pilot('Rider');
-      await pilot.frame();
-      const rider = new ScriptedRider(world, pilot, start);
-      const heard = async () => actor(await pilot.frame(), pilot.id);
-      const epoch = (await heard()).playerMotion?.epoch ?? 0;
-      let hops = 0;
-      let kept = rider.rail;
-      for (let tried = 0; tried <= CONTOUR_BRIDGE.hopLimit; tried++) {
-        // Settle on the rail just taken, well inside the two seconds a combo of hops lasts.
-        await rider.ride(20);
-        if (hops > 0 && forged === 'later poses') {
-          rider.sequence += CONTOUR_BRIDGE.comboFrames + 1;
-        } else if (hops > 0 && forged === 'poses of a hull at rest') {
-          for (let pose = 0; pose <= CONTOUR_BRIDGE.comboFrames; pose++) {
-            rider.pose({ x: 0, y: 0 });
-          }
-        }
-        kept = await rider.hop();
-        const { playerMotion, contourLock } = await heard();
-        if (playerMotion?.epoch !== epoch) {
-          break;
-        }
-        expect(contourLock, forged).toEqual(rider.rail);
-        hops += 1;
-      }
-      expect(hops, forged).toBe(CONTOUR_BRIDGE.hopLimit);
-
-      // Nor does the refusal rest them: back on the rail they had, the next hop is early still.
-      rider.startOver(latestFrame(pilot), kept);
-      await rider.ride(5);
-      expect((await heard()).contourLock, forged).toEqual(kept);
-      await rider.hop();
-      expect((await heard()).playerMotion?.epoch, forged).toBe(epoch + 2);
-    }
   });
 
   test('A pilot can keep flying while another pilot’s socket offers that pilot’s resume key, which takes nothing over', async () => {

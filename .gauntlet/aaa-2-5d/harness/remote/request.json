@@ -9,8 +9,8 @@
   ],
   "port": 4470,
   "stackArgs": [],
-  "command": "'bash' 'go.sh' 'desktop' 'title-screen,fly-turns,contour-lock,mine,hud-busy,hud-haul,hangar'",
-  "askedAt": 1798117794112,
+  "command": "'bash' 'go.sh' 'phone' 'title-screen,fly-turns,contour-lock,mine,hud-busy,hud-haul,hangar'",
+  "askedAt": 1798117893237,
   "scratch": {
     "cwd": "/tmp/claude-0/s/855914813762/scratchpad/join-r7/play",
     "folders": [

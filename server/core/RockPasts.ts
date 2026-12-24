@@ -1,9 +1,10 @@
 import { SHIP_CONTACT } from '../../shared/physics/shipContact';
+import { LINK_HOLD_TICKS } from '../../shared/playerMotion';
 import type { AsteroidData, Position, Velocity } from '../../shared-types';
 
 /**
- * A rock as it stood just before a pilot's blow turned it, its drag brought it
- * down to the belt's ceiling, or it left the belt. Its size and material never
+ * A rock as it stood just before something turned it, its drag brought it down
+ * to the belt's ceiling, or it left the belt. Its size and material never
  * change with any of them, so the row still tells them.
  */
 export interface RockPast {
@@ -13,16 +14,21 @@ export interface RockPast {
   readonly position: Position;
   readonly velocity: Velocity;
   readonly angularVelocity: number;
-  /** The pilot whose own bounce ended this course; absent when no browser felt what did. */
-  readonly struckBy?: string | undefined;
 }
 
+/** The oldest end of a course a pose read now can still have met. */
+const KEPT_TICKS = SHIP_CONTACT.MAX_REWIND_TICKS + LINK_HOLD_TICKS;
+/** Two courses at one velocity that run this close are one: a rock at rest against another. */
+const SAME_COURSE_PX = 0.01;
+
 /**
- * The courses rocks were on before a blow, a break or their settling, for as
- * long as a pilot may still be flying by one: a browser meets a rock where it
- * was heading until it hears otherwise, so a bounce off that course is honest
- * (`ContactCombat.poseContact`). Only those three touch the set, and each drops
- * the rocks nothing has happened to for `SHIP_CONTACT.MAX_REWIND_TICKS`.
+ * The courses rocks were on before a ship's blow, another rock's, a break or
+ * their settling, for as long as a pose flown by one may still arrive: a
+ * browser meets a rock where it was heading until it hears otherwise, so a
+ * bounce off that course is honest (`ContactCombat.poseContact`). The pilot who
+ * struck the rock counts too: their browser leaves it wherever its own blow
+ * did, which is not quite where the server's repeat of it does. Only those
+ * events touch the set, and each drops the rocks nothing has happened to since.
  */
 export class RockPasts {
   /** Oldest rock first: one something happens to moves to the end. */
@@ -31,15 +37,14 @@ export class RockPasts {
   /** `frame` reads the world's current simulation tick. */
   constructor(private readonly frame: () => number) {}
 
-  /** `rock` is about to leave the course its row holds, at a bounce pilot `struckBy` felt if given. */
-  note(rock: AsteroidData, struckBy?: string): void {
+  /** `rock` is about to leave the course its row holds. */
+  note(rock: AsteroidData): void {
     this.keep({
       rock,
       frame: this.frame(),
       position: { ...rock.position },
       velocity: { ...rock.velocity },
       angularVelocity: rock.angularVelocity,
-      struckBy,
     });
   }
 
@@ -61,32 +66,48 @@ export class RockPasts {
   }
 
   private keep(past: RockPast): void {
+    const oldest = this.frame() - KEPT_TICKS;
     for (const [id, pasts] of this.pasts) {
-      const last = pasts.at(-1);
-      if (last && this.recent(last)) {
+      if ((pasts.at(-1)?.frame ?? oldest) > oldest) {
         break;
       }
       this.pasts.delete(id);
     }
     const { id } = past.rock;
-    const kept = (this.pasts.get(id) ?? []).filter((earlier) => this.recent(earlier));
+    const kept = this.pasts.get(id) ?? [];
+    while ((kept[0]?.frame ?? past.frame) <= oldest) {
+      kept.shift();
+    }
+    const last = kept.at(-1);
+    if (last && sameCourse(last, past)) {
+      kept.pop();
+    }
     kept.push(past);
     this.pasts.delete(id);
     this.pasts.set(id, kept);
   }
 
-  /** The courses rock `id` left that pilot `actorId`, who knows their own bounces, may not know it left. */
-  unheardBy(actorId: string, id: string): readonly RockPast[] {
-    return (this.pasts.get(id) ?? []).filter(
-      (past) => past.struckBy !== actorId && this.recent(past)
-    );
+  /** The courses rock `id` left that a browser flying tick `flownFor` may not have heard it left. */
+  unheardAt(flownFor: number, id: string): readonly RockPast[] {
+    const from = flownFor - SHIP_CONTACT.MAX_REWIND_TICKS;
+    return (this.pasts.get(id) ?? []).filter((past) => past.frame >= from);
   }
 
   clear(): void {
     this.pasts.clear();
   }
+}
 
-  private recent(past: RockPast): boolean {
-    return this.frame() - past.frame <= SHIP_CONTACT.MAX_REWIND_TICKS;
-  }
+/** Whether `later` only carries `earlier` on, so it tells everything `earlier` did. */
+function sameCourse(earlier: RockPast, later: RockPast): boolean {
+  const ticks = later.frame - earlier.frame;
+  const { velocity } = earlier;
+  return (
+    later.velocity.x === velocity.x &&
+    later.velocity.y === velocity.y &&
+    Math.hypot(
+      later.position.x - earlier.position.x - velocity.x * ticks,
+      later.position.y - earlier.position.y - velocity.y * ticks
+    ) <= SAME_COURSE_PX
+  );
 }

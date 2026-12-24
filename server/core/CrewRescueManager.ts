@@ -51,7 +51,6 @@ export class CrewRescueManager {
     actor.velocity = { x: 0, y: 0 };
     actor.thrusting = false;
     actor.contourLock = null;
-    actor.knockbackVelocityLimit = 0;
     this.inputs.motion.invalidateLife(actor.id, now);
     return true;
   }

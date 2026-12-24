@@ -209,7 +209,7 @@ export class ThreatMarks {
       taken.push(mark);
       this.shown.push(threat);
       const across = (r + CLEAR) * 2;
-      labels.reserve(mark.x, mark.y, across, across);
+      labels.reserveThreat(mark.x, mark.y, across, across);
       holdEdge(mark.x, mark.y, r);
     }
     for (const [id, mark] of this.marks) {
@@ -236,7 +236,7 @@ export class ThreatMarks {
       if (x < 0 || y < 0 || x > viewport.width || y > viewport.height) {
         continue;
       }
-      labels.reserve(x, y, body * 2, body * 2);
+      labels.reserveThreat(x, y, body * 2, body * 2);
       if (!entered) {
         entered = true;
         holdEdge(x, y, body);

@@ -29,8 +29,9 @@ interface LabelRequest {
   /** Candidate centers in HUD units, best first. */
   spots: ReadonlyArray<{ x: number; y: number }>;
   /**
-   * Always drawn whole, for its whole life at the first spot free when it came; those below make
-   * way, and a spot it has outgrown moves in from the screen's edge.
+   * Always drawn whole, at the first spot free when it came; those below make way, and a spot it
+   * has outgrown moves in from the screen's edge. It leaves that spot only for a blow on its way
+   * (`reserveThreat`).
    */
   fixed?: boolean;
   /**
@@ -77,6 +78,8 @@ const BLOCKED_MS = 1200;
 export class HudLabels {
   private readonly requests: LabelRequest[] = [];
   private readonly taken: Ground[] = [];
+  /** The part of `taken` that a coming blow holds: its mark, its body and the way it still has to come. */
+  private readonly threatened: Ground[] = [];
   private readonly memory = new Map<string, LabelMemory>();
   private hush = 0;
 
@@ -88,6 +91,7 @@ export class HudLabels {
     this.hush = hush;
     this.requests.length = 0;
     this.taken.length = 0;
+    this.threatened.length = 0;
     for (const { x, y, width, height } of blocked) {
       this.taken.push({ x, y, width, height, yieldsAbove: Number.POSITIVE_INFINITY });
     }
@@ -105,6 +109,19 @@ export class HudLabels {
     yieldsAbove = Number.POSITIVE_INFINITY
   ): void {
     this.taken.push({ x: x - width / 2, y: y - height / 2, width, height, yieldsAbove });
+  }
+
+  /** Ground a coming blow needs open: every label keeps off it, a fixed one included. */
+  reserveThreat(x: number, y: number, width: number, height: number): void {
+    const ground = {
+      x: x - width / 2,
+      y: y - height / 2,
+      width,
+      height,
+      yieldsAbove: Number.POSITIVE_INFINITY,
+    };
+    this.taken.push(ground);
+    this.threatened.push(ground);
   }
 
   request(label: LabelRequest): void {
@@ -125,7 +142,7 @@ export class HudLabels {
       const known = this.memory.get(label.id);
       const spot =
         label.fixed === true
-          ? (known?.spot ?? Math.max(0, this.freeSpot(label, viewport)))
+          ? this.fixedSpot(label, known, viewport)
           : this.findSpot(label, known, viewport, now);
       const at = label.spots[spot];
       if (at === undefined) {
@@ -166,6 +183,27 @@ export class HudLabels {
         this.memory.delete(id);
       }
     }
+  }
+
+  /** Where a fixed label stands: the spot it took, until a blow on its way needs that ground. */
+  private fixedSpot(
+    label: LabelRequest,
+    known: LabelMemory | undefined,
+    viewport: { width: number; height: number }
+  ): number {
+    const held = known?.spot ?? 0;
+    if (known !== undefined && this.clearOf(label, held, viewport, this.threatened)) {
+      return held;
+    }
+    const free = this.freeSpot(label, viewport);
+    if (free >= 0) {
+      return free;
+    }
+    // Nowhere is empty: over a hull, then, before it is over what is coming.
+    const open = label.spots.findIndex((_, index) =>
+      this.clearOf(label, index, viewport, this.threatened)
+    );
+    return open >= 0 ? open : held;
   }
 
   /**
@@ -209,13 +247,34 @@ export class HudLabels {
     }
     const x0 = spot.x - label.width / 2;
     const y0 = spot.y - label.height / 2;
-    const x1 = x0 + label.width;
-    const y1 = y0 + label.height;
     // Not half off the screen, where it could not be read anyway.
-    if (x0 < 0 || y0 < 0 || x1 > viewport.width || y1 > viewport.height) {
+    if (
+      x0 < 0 ||
+      y0 < 0 ||
+      x0 + label.width > viewport.width ||
+      y0 + label.height > viewport.height
+    ) {
       return false;
     }
-    return !this.taken.some(
+    return this.clearOf(label, index, viewport, this.taken);
+  }
+
+  /** Whether the label, moved in from the screen's edge as it is drawn, stands off all of `grounds`. */
+  private clearOf(
+    label: LabelRequest,
+    index: number,
+    viewport: { width: number; height: number },
+    grounds: readonly Ground[]
+  ): boolean {
+    const spot = label.spots[index];
+    if (spot === undefined) {
+      return false;
+    }
+    const x0 = within(spot.x, label.width, viewport.width) - label.width / 2;
+    const y0 = within(spot.y, label.height, viewport.height) - label.height / 2;
+    const x1 = x0 + label.width;
+    const y1 = y0 + label.height;
+    return !grounds.some(
       (rect) =>
         label.rank <= rect.yieldsAbove &&
         x0 < rect.x + rect.width + GAP &&

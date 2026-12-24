@@ -310,8 +310,8 @@ interface BarOptions {
   /** For a share just won rather than lost: whole cells in this color. */
   trailInk?: string;
   /**
-   * The share a blow on its way would take off the end of the fill, blinking between dark and red
-   * by `phase` (0..1).
+   * The share a blow on its way would take off the end of the fill, blinking between dim and bright
+   * red by `phase` (0..1): never so dim that it reads as hull already lost.
    */
   bite?: { share: number; phase: number } | null;
   /** 0..1 white flash over the filled cells. */
@@ -383,7 +383,7 @@ export function segmentedBar(
         const w0 = cell * (amount - from);
         ctx.fillStyle = '#12030A';
         ctx.fillRect(x0, y, w0, h);
-        ctx.fillStyle = hexToRgba(HUD_INK.danger, 0.25 + 0.75 * bite.phase);
+        ctx.fillStyle = hexToRgba(HUD_INK.danger, 0.55 + 0.45 * bite.phase);
         ctx.fillRect(x0, y, w0, h);
       }
     }

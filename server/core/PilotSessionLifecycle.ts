@@ -669,7 +669,6 @@ export class PilotSessionLifecycle {
       entity.contourLock = null;
       entity.overlayHold = true;
       entity.velocity = { x: 0, y: 0 };
-      entity.knockbackVelocityLimit = 0;
       entity.thrusting = false;
       return;
     }

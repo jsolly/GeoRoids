@@ -2,9 +2,7 @@ import type { Position } from '../../../shared-types';
 import { hexToRgba } from '../../utils/colorUtils';
 import { localHit } from '../localHit';
 import { type HudLabels, LABEL_RANK } from './hudLabels';
-import { HULL_CRITICAL } from './hudModel';
 import { HUD_INK, valueFont } from './hudStyle';
-import { ownHullPlate } from './shipTags';
 
 type WorldToScreen = (out: { x: number; y: number }, world: Position) => void;
 
@@ -48,7 +46,7 @@ export function drawLosses(
   ctx: CanvasRenderingContext2D,
   labels: HudLabels,
   project: WorldToScreen,
-  ship: { position: Position; health: number; maxHealth: number },
+  ship: { position: Position; maxHealth: number },
   ringR: number,
   /** Canvas bearing toward what hit the ship, or NaN. */
   bearing: number,
@@ -92,21 +90,14 @@ export function drawLosses(
   // Over or under the hull, on the side away from the blow, so the figures never sit on the rock.
   const up = Number.isNaN(bearing) || Math.sin(bearing) >= 0 ? -1 : 1;
   const reach = ringR + 14 + height / 2;
-  // Under a critical hull hangs its own plate (`ShipTags`).
-  const { height: plateHeight, drop } = ownHullPlate(compact);
-  const under =
-    ship.health / ship.maxHealth < HULL_CRITICAL
-      ? Math.max(reach, ringR + drop + plateHeight / 2 + 4 + height / 2 + rise)
-      : reach;
-  const upper = { x: at.x, y: at.y - reach - rise };
-  const lower = { x: at.x, y: at.y + under - rise };
   labels.request({
     id: 'own-loss',
     rank: LABEL_RANK.ownDamage,
     width: width + 8,
     height,
     spots: [
-      ...(up < 0 ? [upper, lower] : [lower, upper]),
+      { x: at.x, y: at.y + up * reach - rise },
+      { x: at.x, y: at.y - up * reach - rise },
       { x: at.x + ringR + width / 2 + 16, y: at.y - rise },
       { x: at.x - ringR - width / 2 - 16, y: at.y - rise },
     ],

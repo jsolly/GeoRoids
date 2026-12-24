@@ -16,6 +16,6 @@
   ],
   "collect": "sout",
   "command": "H=.gauntlet/aaa-2-5d/harness; node $H/stack.mjs start --checkout . --client-port 4470 > /dev/null; if [ $REMOTE_CASE = canvas ]; then node $H/capcanvas.mjs --client-port 4470 --profiles desktop --scenarios title-screen,mine-damage,hud-haul --max-clip-s 6 --out $PWD/sout; else node $H/capture.mjs --client-port 4470 --profiles landscape --scenarios hangar --max-clip-s 6 --out $PWD/sout; fi",
-  "askedAt": 1798135099213,
-  "target": "9a1a2ed164455afd5ab49f11c765234ca446ccf9"
+  "askedAt": 1798135114089,
+  "target": "eda8dead725e024bc7f20f5044195b362bb36932"
 }

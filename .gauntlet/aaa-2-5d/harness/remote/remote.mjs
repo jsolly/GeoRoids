@@ -72,6 +72,9 @@ const RUNNERS = {
 const DEFAULT_RUNNER = 'mac';
 const NAME = /^[a-z0-9][a-z0-9-]*$/u;
 const EXAMPLE_MATRIX = /^( +job: ).*$/mu;
+const PARALLEL_JOBS = /^( +max-parallel: )\d+$/mu;
+/** GitHub runs five Mac jobs at once for the whole account: one request leaves two for others. */
+const MOST_MACS = 3;
 const SCRIPT_FILE = /\.(?:mjs|sh|py)$/u;
 const TIMED_OUT = /exceeded the maximum execution time/u;
 const LOCAL_PORT = /\b(?:127\.0\.0\.1|localhost):[\d$]/u;
@@ -264,10 +267,12 @@ function buildTree(git, harness, request, scratchFiles) {
   if (!EXAMPLE_MATRIX.test(template)) {
     throw new Error('workflow.yml has no `job:` matrix line to fill in');
   }
-  write(
-    WORKFLOW,
-    template.replace(EXAMPLE_MATRIX, (_line, key) => key + JSON.stringify(matrix))
-  );
+  if (!PARALLEL_JOBS.test(template)) {
+    throw new Error('workflow.yml has no `max-parallel:` line to fill in');
+  }
+  const workflow = template.replace(EXAMPLE_MATRIX, (_line, key) => key + JSON.stringify(matrix));
+  const usesMacs = matrix.some(({ runner }) => runner.startsWith('macos'));
+  write(WORKFLOW, usesMacs ? workflow.replace(PARALLEL_JOBS, `$1${MOST_MACS}`) : workflow);
   return git(['write-tree']);
 }
 

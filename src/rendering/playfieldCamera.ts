@@ -20,8 +20,8 @@ export function widestViewZoom(width: number, height: number): number {
 }
 
 /** Short side of the screen, in CSS pixels, that flight shows at one CSS pixel per world unit. */
-const FLIGHT_SHORT_SIDE = 640;
-const CLOSEST_FLIGHT_ZOOM = 1.55;
+const FLIGHT_SHORT_SIDE = 720;
+const CLOSEST_FLIGHT_ZOOM = 1.4;
 
 /**
  * The zoom of plain flight. A larger screen draws the same stretch of the world bigger instead of

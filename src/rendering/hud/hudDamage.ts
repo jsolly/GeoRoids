@@ -1,6 +1,6 @@
 import type { Position } from '../../../shared-types';
+import { lastMeteorLanding } from '../../network/meteorField';
 import { hexToRgba } from '../../utils/colorUtils';
-import { blowBearing } from '../blowBearing';
 import type { HudThreatSet } from './hudClearance';
 import { HULL_CRITICAL } from './hudModel';
 import { HUD_INK } from './hudStyle';
@@ -8,6 +8,10 @@ import { HUD_INK } from './hudStyle';
 const HIT_ARROW_MS = 1200;
 /** A blow taking this share of the hull draws at full strength. */
 const FULL_FORCE = 0.25;
+/** A body counts as the hit's source within this much of touching the hull. */
+const SOURCE_REACH = 90;
+/** A meteor that burst this recently is what the hull just lost its health to, in ms. */
+const LANDING_MS = 250;
 
 /**
  * Where the local pilot's last blow came from: a red crescent on the ship's own ring points at
@@ -35,7 +39,11 @@ export class HudDamage {
     if (ship.health < this.health) {
       this.hitAt = now;
       this.force = Math.min(1, (this.health - ship.health) / ship.maxHealth / FULL_FORCE);
-      this.bearing = blowBearing(ship.position, ship.r, threats, now);
+      const landing = lastMeteorLanding();
+      this.bearing =
+        now - landing.at < LANDING_MS
+          ? Math.atan2(landing.y - ship.position.y, landing.x - ship.position.x)
+          : sourceBearing(ship.position, ship.r, threats);
     }
     this.health = ship.health;
   }
@@ -114,4 +122,22 @@ export class HudDamage {
     this.bearing = Number.NaN;
     this.force = 0;
   }
+}
+
+/** The bearing toward the nearest body touching (or nearly touching) the hull, or NaN. */
+function sourceBearing(ship: Position, shipR: number, threats: readonly HudThreatSet[]): number {
+  let best = Number.POSITIVE_INFINITY;
+  let bearing = Number.NaN;
+  for (const set of threats) {
+    for (const body of set.bodies) {
+      const dx = body.position.x - ship.x;
+      const dy = body.position.y - ship.y;
+      const gap = Math.hypot(dx, dy) - shipR - (body.r ?? set.radius);
+      if (gap < SOURCE_REACH && gap < best) {
+        best = gap;
+        bearing = Math.atan2(dy, dx);
+      }
+    }
+  }
+  return bearing;
 }

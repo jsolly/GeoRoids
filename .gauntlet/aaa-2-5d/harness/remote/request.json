@@ -1,35 +1,39 @@
 {
-  "kind": "play",
+  "kind": "run",
   "jobs": [
     {
-      "id": "play",
-      "runner": "macos-15",
-      "minutes": 15
+      "id": "command-wide-smash",
+      "case": "wide-smash",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 60
+    },
+    {
+      "id": "command-phone-smash",
+      "case": "phone-smash",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 60
+    },
+    {
+      "id": "command-wide-tow",
+      "case": "wide-tow",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 60
+    },
+    {
+      "id": "command-wide-fly-cruise",
+      "case": "wide-fly-cruise",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 60
+    },
+    {
+      "id": "command-phone-mine-damage",
+      "case": "phone-mine-damage",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 60
     }
   ],
-  "port": 4530,
-  "stackArgs": [],
-  "command": "'node' 'both.mjs'",
-  "askedAt": 1798125281178,
-  "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p15r9/pace",
-    "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/p15r9/pace"
-    ],
-    "links": [
-      [
-        "/home/user/wt-p15-title",
-        "."
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ]
-    ]
-  },
-  "target": "7772feae3b92c9ce9532e047b3266fe1f7693e37"
+  "collect": "sout",
+  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4",
+  "askedAt": 1798125365347,
+  "target": "90c3dabf3b55f7a10adda9051dd580e326247e3e"
 }

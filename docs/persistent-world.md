@@ -15,8 +15,7 @@ two-scale value-noise field (`fieldRichness`) sets how many deposit slots each
 sector owns, from `DEPOSIT_FIELD.VOID_DEPOSITS` in quiet voids to
 `DEPOSIT_FIELD.PEAK_DEPOSITS` in rich field cores, and rejection sampling
 places each slot along that field so clumps cross sector edges. Rich cores hold
-more stationary rocks. Size, drift speed, spin, and outline vary per slot, and every rock but a
-mirror rock spins fast enough to show a new face within about five seconds;
+more stationary rocks. Size, drift speed, spin, and outline vary per slot;
 small rocks drift and spin faster and a few streak near the server speed limit.
 Every property is a pure function of seed, sector, and slot index. The launch
 neighborhood caps richness at `DEPOSIT_FIELD.LAUNCH_RICHNESS` inside

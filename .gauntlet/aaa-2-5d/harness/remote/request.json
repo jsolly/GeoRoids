@@ -4,17 +4,19 @@
     {
       "id": "play",
       "runner": "ubuntu-24.04",
-      "minutes": 30
+      "minutes": 12
     }
   ],
   "port": null,
   "stackArgs": [],
-  "command": "'bash' 'lk.sh' 'desktop phone' 'canvas2d'",
-  "askedAt": 1798083784456,
+  "command": "'node' 'run.mjs' 'smoke'",
+  "askedAt": 1798083834490,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/speed-check/lk2",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/speed-check/gb",
     "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/speed-check/lk2"
+      "/tmp/claude-0/s/855914813762/scratchpad/speed-check/gb",
+      "/tmp/claude-0/s/855914813762/scratchpad/speed-check/gb/out",
+      "/tmp/claude-0/s/855914813762/scratchpad/speed-check/gb/out/smoke"
     ],
     "links": [
       [
@@ -22,7 +24,7 @@
         "."
       ],
       [
-        "/home/user/wt-speed-terrain/.gauntlet/aaa-2-5d/harness",
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
         ".gauntlet/aaa-2-5d/harness"
       ],
       [

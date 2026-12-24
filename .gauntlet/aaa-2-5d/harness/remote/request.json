@@ -10,6 +10,6 @@
   ],
   "collect": "sout",
   "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4",
-  "askedAt": 1798089897781,
-  "target": "5cbb1413594912542c47ea130734077104f4ae1c with uncommitted edits"
+  "askedAt": 1798089897786,
+  "target": "5cbb1413594912542c47ea130734077104f4ae1c"
 }

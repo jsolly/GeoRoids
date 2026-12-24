@@ -19,9 +19,6 @@
     if (row.current === 0) {
       return 'New';
     }
-    if (row.next / row.current >= 10) {
-      return `×${Math.round(row.next / row.current)}`;
-    }
     const sign = row.next > row.current ? '+' : '−';
     return `${sign}${Math.abs(row.percent)}%`;
   }
@@ -74,8 +71,8 @@
     gap: 0.25rem;
   }
   dt {
-    color: #b9c6d8;
-    font-size: 0.88rem;
+    color: #a9b8cc;
+    font-size: 0.8rem;
     font-weight: 600;
     letter-spacing: 0.1em;
     text-transform: uppercase;
@@ -84,7 +81,7 @@
     margin-left: 0.5rem;
     color: #a9b8cc;
     font-family: var(--font-sans);
-    font-size: 0.86rem;
+    font-size: 0.8rem;
     font-weight: 500;
     letter-spacing: 0;
     text-transform: none;
@@ -106,21 +103,21 @@
     gap: 0.35rem;
     color: #e2e8f0;
     font-variant-numeric: tabular-nums;
-    font-size: 1.05rem;
+    font-size: 0.95rem;
     line-height: 1.1;
   }
   .value strong {
-    font-size: 1.3rem;
+    font-size: 1.12rem;
     font-weight: 700;
   }
   .unit,
   .was {
-    color: #b9c6d8;
-    font-size: 0.98rem;
+    color: #a9b8cc;
+    font-size: 0.86rem;
   }
   .delta {
     margin-left: auto;
-    font-size: 1.12rem;
+    font-size: 0.95rem;
     font-weight: 700;
   }
   .is-better .delta,

@@ -12,7 +12,6 @@ import type {
   SatellitePickupCollected,
   ShipKitId,
 } from '../../shared-types';
-import { updateRouteMusic } from '../audio/routeMusic';
 import { updateShipLoops } from '../audio/shipLoops';
 import { playCue } from '../audio/soundEngine';
 import { bindGameAudio, resetGameAudio } from '../audio/spatialAudio';
@@ -422,7 +421,11 @@ export class GameController {
     // The band stops on the furnace's swallow; the HUD stages the payout as one beat and sounds
     // the reward, which brings the band back, when its figure lands.
     playDeliveryAccepted(delivery.position, performance.now());
-    noteLocalDelivery(delivery.position, delivery.material, delivery.rewards.length);
+    noteLocalDelivery(
+      delivery.position,
+      delivery.material,
+      delivery.rewards.filter((share) => share !== reward)
+    );
     playLocalHaptic(true, 'pickup');
   };
 
@@ -653,7 +656,6 @@ export class GameController {
       ? allPlayers
       : this.playersWithLocal(currPlayer, allPlayers);
 
-    updateRouteMusic(currPlayer.ship);
     const cargoId = currPlayer.ship.towCable?.targetId;
     updateShipLoops(
       currPlayer.ship,
@@ -662,7 +664,7 @@ export class GameController {
       this.currRoidBelt.getRoids()
     );
     // Under the title's launch, play paints one frame (its renderer warms up) and then none
-    // until the launch's dissolve shows it.
+    // until the launch's cloud opens on it.
     if (isPlayCovered()) {
       if (this.paintedUnderLaunch) {
         return;

@@ -7,10 +7,10 @@
  */
 
 import { burstLightOn } from './burstLights';
-import { CanvasHulls } from './canvasHulls';
 import { CanvasRocks } from './canvasRocks';
 import { colorStyle, lineLight, type SceneCanvasContext } from './canvasStyle';
 import {
+  blockedLight,
   CONTOUR_INK,
   CONTOUR_LOCK_LOOK,
   type ContourInkStyle,
@@ -28,6 +28,7 @@ import {
   lockedInk,
   type ReliefNormal,
   type ReliefSample,
+  railDanger,
   railLight,
   reliefAt,
   reliefNormal,
@@ -39,10 +40,9 @@ import { FLOOR_SURGE } from './floorSurge';
 import { HEADLIGHT, HEADLIGHT_HALF_WIDTH, HEADLIGHT_ROW, headlightAt } from './headlights';
 import { LightStrokes } from './lightStrokes';
 import { meshAtlas } from './meshes';
-import { MESH_FLOATS_PER_VERTEX } from './meshGeometry';
-import { placeVertex, turnVertex } from './meshPlacement';
+import { MESH_FLOATS_PER_VERTEX, MESH_MATERIAL } from './meshGeometry';
+import { assembleVertex, orientVertex, placeVertex } from './meshPlacement';
 import {
-  DUST_LOOK,
   PARTICLE_FLOATS,
   PARTICLE_KIND,
   particleCurlAt,
@@ -52,6 +52,10 @@ import {
 import {
   LINE_GLOW_ALPHA,
   LINE_ROW,
+  MESH_ACCENT,
+  MESH_CARGO,
+  MESH_MUZZLE,
+  MESH_RIM,
   MESH_ROW,
   RIBBON_LOOK,
   RIBBON_SEGMENT_VERTICES,
@@ -60,7 +64,10 @@ import {
   SURGE_ROW,
 } from './sceneFrame';
 import {
-  KEY_LIGHT,
+  accentPaint,
+  beaconPhase,
+  beaconStrobe,
+  fillCargoCell,
   type ResolvedSurface,
   type Rgb,
   resolveSurface,
@@ -68,6 +75,9 @@ import {
   SHADOW_DIRECTION,
   shadeFacet,
 } from './shading';
+import { type ShipLamps, shipLamps } from './shipDetail';
+import { meshAt } from './shipFits';
+import { lampLight, rollExposure, SHIP_LIGHT, shadeHullFacet } from './shipLight';
 
 const VOID_STYLE = '#000011';
 const corner0: [number, number, number, number] = [0, 0, 0, 0];
@@ -82,6 +92,7 @@ const surface: ResolvedSurface = { base: [0, 0, 0], gloss: 0, emissive: [0, 0, 0
 const shaded: Rgb = [0, 0, 0];
 const burst: Rgb = [0, 0, 0];
 const identity: Rgb = [0, 0, 0];
+const accent: Rgb = [0, 0, 0];
 const normal: [number, number, number, number] = [0, 0, 0, 0];
 const point = { x: 0, y: 0 };
 const ink: ContourInkStyle = { color: [0, 0, 0], alpha: 0, halfWidth: 0, glow: 0 };
@@ -105,6 +116,8 @@ const lightStrokes = new LightStrokes();
 const GROUND_FALLOFF = [0, 0.2, 0.4, 0.6, 0.8, 1].map((at) => [at, (1 - at * at) ** 4] as const);
 /** Steps of lock strength the twin re-strokes the locked rail in, per unit of light. */
 const LOCK_STEPS = 12;
+/** The locked rail's glow, as this many strokes one inside the next, so it falls off without an edge. */
+const LOCK_GLOW_RINGS = 6;
 /** The twin gathers the surge's light into a picture this many CSS pixels to a pixel. */
 const SURGE_CSS = 4;
 /** Only swells at least this wide (world units) light the ink: a wake's many narrow ones light the ground alone. */
@@ -115,6 +128,7 @@ const SURGE_GROUND = FLOOR_SURGE.ground + FLOOR_SURGE.relief * 0.1;
 const HEADLIGHT_POINTS = 96;
 const beamSample = { light: 0, shade: 0 };
 const surgeLight: Rgb = [0, 0, 0];
+const railColor: Rgb = [0, 0, 0];
 
 /** The surge's brightest light at a world point, from its wide swells. */
 function surgeLightAt(frame: SceneFrame, x: number, y: number, out: Rgb): number {
@@ -138,14 +152,15 @@ function surgeLightAt(frame: SceneFrame, x: number, y: number, out: Rgb): number
     if (square > 4.8) {
       continue;
     }
-    const share = Math.exp(-square);
-    const light =
-      share * Math.max(rows[o + 4] as number, rows[o + 5] as number, rows[o + 6] as number);
+    const fromLight = rows[o + 10] as number;
+    const strength = fromLight + ((rows[o + 11] as number) - fromLight) * t;
+    const hue = Math.max(rows[o + 4] as number, rows[o + 5] as number, rows[o + 6] as number);
+    const light = Math.exp(-square) * strength * hue;
     if (light > most) {
       most = light;
-      out[0] = ((rows[o + 4] as number) * share) / light;
-      out[1] = ((rows[o + 5] as number) * share) / light;
-      out[2] = ((rows[o + 6] as number) * share) / light;
+      out[0] = (rows[o + 4] as number) / hue;
+      out[1] = (rows[o + 5] as number) / hue;
+      out[2] = (rows[o + 6] as number) / hue;
     }
   }
   return most;
@@ -164,12 +179,9 @@ export class CanvasSceneRenderer {
 
   constructor(
     private readonly createCanvas: () => HTMLCanvasElement = () => document.createElement('canvas')
-  ) {
-    this.hulls = new CanvasHulls(createCanvas);
-  }
+  ) {}
 
   private readonly rocks = new CanvasRocks();
-  private readonly hulls: CanvasHulls;
 
   /**
    * Paint `frame` into `ctx`, whose backing store is `pixelRatio` device pixels per
@@ -205,15 +217,12 @@ export class CanvasSceneRenderer {
       this.paintContactShadows(ctx, frame);
       this.paintLines(ctx, frame.floorLines, frame.floorLineCount, pixel);
       this.paintShadows(ctx, frame);
-      this.paintParticles(ctx, frame, pixel, 'dust');
       // Ribbons sit at effect height, under every body as the GL depth test puts them.
       this.paintRibbons(ctx, frame);
       this.rocks.paint(ctx, frame, pixel);
       this.paintMeshes(ctx, frame, pixel);
       this.paintLines(ctx, frame.lines, frame.lineCount, pixel);
-      this.paintParticles(ctx, frame, pixel, 'effects');
-      // The crew's ships are laid over the finished scene, as the GL tiles are.
-      this.hulls.paint(ctx, frame, pixel);
+      this.paintParticles(ctx, frame, pixel);
       ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
       ctx.globalCompositeOperation = 'source-over';
       ctx.globalAlpha = 1;
@@ -376,14 +385,20 @@ export class CanvasSceneRenderer {
       const runX = ((rows[o + 2] as number) - (rows[o] as number)) * scale;
       const runY = ((rows[o + 3] as number) - (rows[o + 1] as number)) * scale;
       const reach = (rows[o + 7] as number) * scale * 1.6;
+      const fromLight = rows[o + 10] as number;
+      const toLight = rows[o + 11] as number;
+      const most = Math.max(fromLight, toLight);
+      if (most <= 0) {
+        continue;
+      }
       const glow = field.createRadialGradient(0, 0, 0, 0, 0, reach);
       for (const [at, share] of GLOW_FALLOFF) {
         glow.addColorStop(
           at,
           colorStyle(
-            (rows[o + 4] as number) * share * SURGE_GROUND,
-            (rows[o + 5] as number) * share * SURGE_GROUND,
-            (rows[o + 6] as number) * share * SURGE_GROUND
+            (rows[o + 4] as number) * most * share * SURGE_GROUND,
+            (rows[o + 5] as number) * most * share * SURGE_GROUND,
+            (rows[o + 6] as number) * most * share * SURGE_GROUND
           )
         );
       }
@@ -391,11 +406,13 @@ export class CanvasSceneRenderer {
       // A ridge is a row of domes, near enough together at this resolution to read as one.
       const domes = Math.ceil(Math.hypot(runX, runY) / (reach * 0.4));
       for (let n = 0; n <= domes; n++) {
-        const share = domes > 0 ? n / domes : 0;
+        const share = domes > 0 ? n / domes : 1;
+        field.globalAlpha = (fromLight + (toLight - fromLight) * share) / most;
         field.setTransform(1, 0, 0, 1, x + runX * share, y + runY * share);
         field.fillRect(-reach, -reach, reach * 2, reach * 2);
       }
     }
+    field.globalAlpha = 1;
     field.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalCompositeOperation = 'lighter';
     const across = (width * SURGE_CSS) / view.zoom;
@@ -544,13 +561,19 @@ export class CanvasSceneRenderer {
     contourInk(target.index, ink);
     let run: (typeof target.segments)[number][] = [];
     let runLight = 0;
+    let runDanger = 0;
     const strokeRun = () => {
       const first = run[0];
       if (first === undefined) {
         return;
       }
       const lock = runLight / LOCK_STEPS;
-      lockedInk(ink, lock, focus.color, lit);
+      const danger = runDanger / LOCK_STEPS;
+      for (let c = 0; c < 3; c++) {
+        const own = focus.color[c] as number;
+        railColor[c] = own + ((CONTOUR_LOCK_LOOK.block.color[c] as number) - own) * danger;
+      }
+      lockedInk(ink, lock, railColor, lit);
       const [r, g, b] = lit.color;
       const glowGain = 1 + (CONTOUR_LOCK_LOOK.glowGain - 1) * Math.min(1, lock);
       ctx.beginPath();
@@ -558,31 +581,44 @@ export class CanvasSceneRenderer {
       for (const segment of run) {
         ctx.lineTo(segment.bx, segment.by);
       }
-      ctx.lineWidth = Math.max((lit.halfWidth + lit.glow) * 2 * widthScale, pixel);
-      ctx.strokeStyle = colorStyle(r, g, b, lit.alpha * CONTOUR_INK.glowAlpha * glowGain * 0.6);
-      ctx.stroke();
+      const glow = (lit.alpha * CONTOUR_INK.glowAlpha * glowGain * 0.9) / LOCK_GLOW_RINGS;
+      // As in the GL shader, the halo keeps the rail's color however white its core burns.
+      const held = Math.min(1, lock);
+      ctx.strokeStyle = colorStyle(
+        r + ((railColor[0] as number) - r) * held,
+        g + ((railColor[1] as number) - g) * held,
+        b + ((railColor[2] as number) - b) * held,
+        glow
+      );
+      for (let ring = 1; ring <= LOCK_GLOW_RINGS; ring++) {
+        const across = lit.halfWidth + (lit.glow * 0.8 * ring) / LOCK_GLOW_RINGS;
+        ctx.lineWidth = Math.max(across * 2 * widthScale, pixel);
+        ctx.stroke();
+      }
       ctx.lineWidth = Math.max(lit.halfWidth * 2 * widthScale, pixel);
       ctx.strokeStyle = colorStyle(r, g, b, lit.alpha);
       ctx.stroke();
       run = [];
     };
     for (const segment of target.segments) {
-      const { along } = segment;
-      const light =
-        segment.rail === focus.rail
-          ? Math.round(
-              railLight(
-                focus,
-                along + Math.hypot(segment.bx - segment.ax, segment.by - segment.ay) / 2
-              ) * LOCK_STEPS
-            )
-          : 0;
+      const middle =
+        segment.along + Math.hypot(segment.bx - segment.ax, segment.by - segment.ay) / 2;
+      const ridden = segment.rail === focus.rail;
+      const warned = ridden ? railDanger(focus, middle) : 0;
+      const danger = Math.round(warned * LOCK_STEPS);
+      const light = ridden
+        ? Math.round(blockedLight(focus, middle, warned, railLight(focus, middle)) * LOCK_STEPS)
+        : 0;
       const last = run.at(-1);
-      if (last !== undefined && (light !== runLight || last.bx !== segment.ax)) {
+      if (
+        last !== undefined &&
+        (light !== runLight || danger !== runDanger || last.bx !== segment.ax)
+      ) {
         strokeRun();
       }
       if (light > 0) {
         runLight = light;
+        runDanger = danger;
         run.push(segment);
       }
     }
@@ -664,24 +700,18 @@ export class CanvasSceneRenderer {
       const r = ((d[ar + 4] as number) + (d[br + 4] as number)) / 2;
       const g = ((d[ar + 5] as number) + (d[br + 5] as number)) / 2;
       const b = ((d[ar + 6] as number) + (d[br + 6] as number)) / 2;
-      // Billows in the churning gas come out as segments that are thicker and thinner.
-      const churn = ((d[ar + 9] as number) + (d[br + 9] as number)) / 2;
-      const gas = 0.5 + 0.5 * Math.sin((d[ar + 8] as number) * 2.6);
-      const haze = alpha * RIBBON_LOOK.hazeGain * 0.45 * (1 + churn * (gas * 0.9 - 0.45));
+      const haze = alpha * RIBBON_LOOK.hazeGain * 0.45;
       ctx.fillStyle = colorStyle(r * haze, g * haze, b * haze);
-      this.ribbonQuad(ctx, d, ar, al, bl, br, 0.86);
+      this.ribbonQuad(ctx, d, ar, al, bl, br, 1);
       const core = alpha * RIBBON_LOOK.hazeGain * 0.55;
       const hot = alpha * heat * RIBBON_LOOK.coreGain;
-      const { core: white, whiteFrom } = RIBBON_LOOK;
-      const t = Math.max(0, Math.min(1, (heat - whiteFrom) / (1 - whiteFrom)));
-      const bleach = t * t * (3 - 2 * t);
-      const hue = 1 / Math.max(r, g, b, 1e-3);
+      const { core: white, coolCore: cool } = RIBBON_LOOK;
       ctx.fillStyle = colorStyle(
-        r * core + (r * hue + (white[0] - r * hue) * bleach) * hot,
-        g * core + (g * hue + (white[1] - g * hue) * bleach) * hot,
-        b * core + (b * hue + (white[2] - b * hue) * bleach) * hot
+        r * core + (cool[0] + (white[0] - cool[0]) * heat) * hot,
+        g * core + (cool[1] + (white[1] - cool[1]) * heat) * hot,
+        b * core + (cool[2] + (white[2] - cool[2]) * heat) * hot
       );
-      this.ribbonQuad(ctx, d, ar, al, bl, br, 0.3 + 0.2 * heat);
+      this.ribbonQuad(ctx, d, ar, al, bl, br, 0.4);
     }
     ctx.globalCompositeOperation = 'source-over';
   }
@@ -717,18 +747,19 @@ export class CanvasSceneRenderer {
   private paintShadows(ctx: SceneCanvasContext, frame: SceneFrame): void {
     const [sx, sy] = SHADOW_DIRECTION;
     this.rocks.paintShadows(ctx, frame, sx, sy);
-    this.hulls.paintShadows(ctx, frame);
     for (let i = 0; i < frame.meshCount; i++) {
       const o = i * MESH_ROW;
       const d = frame.meshes;
+      const base = d[o + 4] as number;
+      const entry = meshAt(base);
       const scale = d[o + 2] as number;
       const angle = d[o + 3] as number;
-      const lift = d[o + 6] as number;
+      const lift = d[o + 7] as number;
       const x = (d[o] as number) + sx * lift * scale;
       const y = (d[o + 1] as number) + sy * lift * scale;
       const cos = Math.cos(angle);
       const sin = Math.sin(angle);
-      const outline = silhouetteAt(d[o + 4] as number);
+      const outline = entry.silhouette;
       ctx.fillStyle = colorStyle(0, 0, 0, SHADING.shadowAlpha * (d[o + 15] as number));
       ctx.beginPath();
       for (let k = 0; k < outline.length; k += 2) {
@@ -773,6 +804,7 @@ export class CanvasSceneRenderer {
       const angle = d[o + 3] as number;
       const base = d[o + 4] as number;
       const count = d[o + 5] as number;
+      const bank = d[o + 6] as number;
       identity[0] = d[o + 8] as number;
       identity[1] = d[o + 9] as number;
       identity[2] = d[o + 10] as number;
@@ -781,40 +813,128 @@ export class CanvasSceneRenderer {
       const flash = d[o + 13] as number;
       const glow = d[o + 14] as number;
       const alpha = d[o + 15] as number;
+      const spread = d[o + 17] as number;
+      const rim = d[o + MESH_RIM] as number;
+      const cargo = d[o + MESH_CARGO] as number;
+      const cargoLamp = d[o + MESH_CARGO + 1] as number;
       const cos = Math.cos(angle);
       const sin = Math.sin(angle);
+      const cb = Math.cos(bank);
+      const sb = Math.sin(bank);
+      const entry = meshAt(base);
+      // A crew hull takes the hero rig: its lights roll further than it does, and its own fire lights it.
+      const lamps = entry.ship ? shipLamps(entry) : null;
+      const litBank = lamps ? bank * SHIP_LIGHT.rollTurn : bank;
+      const litCb = Math.cos(litBank);
+      const litSb = Math.sin(litBank);
+      accent[0] = d[o + MESH_ACCENT] as number;
+      accent[1] = d[o + MESH_ACCENT + 1] as number;
+      accent[2] = d[o + MESH_ACCENT + 2] as number;
       for (let v = 0; v < count; v += 3) {
         const at = (base + v) * MESH_FLOATS_PER_VERTEX;
-        for (const [k, corner] of [corner0, corner1, corner2].entries()) {
-          const from = at + k * MESH_FLOATS_PER_VERTEX;
-          for (let lane = 0; lane < 4; lane++) {
-            corner[lane as 0 | 1 | 2 | 3] = vertices[from + lane] as number;
-          }
-          turnVertex(corner, cos, sin);
-        }
-        normal[0] = vertices[at + 4] as number;
-        normal[1] = vertices[at + 5] as number;
-        normal[2] = vertices[at + 6] as number;
-        turnVertex(normal, cos, sin);
+        readFacet(vertices, at, spread);
+        orientVertex(corner0, cb, sb, cos, sin);
+        orientVertex(corner1, cb, sb, cos, sin);
+        orientVertex(corner2, cb, sb, cos, sin);
+        // A facet is filled with one normal: the mean of its corners' (they agree on a flat
+        // face; a smooth part's differ and the GL fragment interpolates them).
+        const step = MESH_FLOATS_PER_VERTEX;
+        normal[0] =
+          (vertices[at + 4] as number) +
+          (vertices[at + step + 4] as number) +
+          (vertices[at + 2 * step + 4] as number);
+        normal[1] =
+          (vertices[at + 5] as number) +
+          (vertices[at + step + 5] as number) +
+          (vertices[at + 2 * step + 5] as number);
+        normal[2] =
+          (vertices[at + 6] as number) +
+          (vertices[at + step + 6] as number) +
+          (vertices[at + 2 * step + 6] as number);
+        const length = Math.hypot(normal[0], normal[1], normal[2]) || 1;
+        normal[0] /= length;
+        normal[1] /= length;
+        normal[2] /= length;
+        orientVertex(normal, litCb, litSb, cos, sin);
         const tone = vertices[at + 7] as number;
         const material = Math.floor(tone + 0.001);
         resolveSurface(material, tone - material, identity, albedo, gloss, glow, surface);
-        shadeFacet(
-          {
-            nx: normal[0],
-            ny: normal[1],
-            nz: normal[2],
-            base: surface.base,
-            gloss: surface.gloss,
-            edge: (corner0[3] + corner1[3] + corner2[3]) / 3,
-            flash,
-            emissive: surface.emissive,
-          },
-          shaded
-        );
+        if (material === MESH_MATERIAL.beacon) {
+          const strobe = beaconStrobe(frame.time, beaconPhase(vertices[at + 1] as number));
+          surface.emissive[0] *= strobe;
+          surface.emissive[1] *= strobe;
+          surface.emissive[2] *= strobe;
+        } else if (material === MESH_MATERIAL.cargo) {
+          fillCargoCell(tone - material, cargo, cargoLamp, surface);
+        } else if (material === MESH_MATERIAL.accent) {
+          accentPaint(accent, tone - material, surface);
+        }
+        if (lamps) {
+          this.lightHullFacet(lamps, vertices, at, d, o, sb, surface, flash, rim);
+        } else {
+          this.lightFacet(surface, flash, rim);
+        }
         this.fillShaded(ctx, frame, x, y, scale, surface, alpha);
       }
     }
+  }
+
+  /** Light the facet in `corner0..2` as crew plating, into `shaded`. */
+  private lightHullFacet(
+    lamps: ShipLamps,
+    vertices: Float32Array,
+    at: number,
+    row: Float32Array,
+    o: number,
+    sinBank: number,
+    look: ResolvedSurface,
+    flash: number,
+    rim: number
+  ): void {
+    const step = MESH_FLOATS_PER_VERTEX;
+    const middle = (axis: number): number =>
+      ((vertices[at + axis] as number) +
+        (vertices[at + step + axis] as number) +
+        (vertices[at + 2 * step + axis] as number)) /
+      3;
+    const mx = middle(0);
+    const my = middle(1);
+    shadeHullFacet(
+      {
+        normal: [normal[0], normal[1], normal[2]],
+        base: look.base,
+        emissive: look.emissive,
+        gloss: look.gloss,
+        edge: rim > 0 ? (corner0[3] + corner1[3] + corner2[3]) / 3 : 0,
+        exposure: rollExposure(my, sinBank),
+        bells: lampLight(lamps.bells, mx, my) * Math.sqrt(row[o + MESH_ACCENT + 3] as number),
+        guns: lampLight(lamps.guns, mx, my) * (row[o + MESH_MUZZLE] as number),
+        flame: accent,
+        flash,
+      },
+      shaded
+    );
+  }
+
+  /** Light the facet in `corner0..2` facing `normal` as anything but crew plating, into `shaded`. */
+  private lightFacet(look: ResolvedSurface, flash: number, rim: number): void {
+    const edge = (corner0[3] + corner1[3] + corner2[3]) / 3;
+    shadeFacet(
+      {
+        nx: normal[0],
+        ny: normal[1],
+        nz: normal[2],
+        base: look.base,
+        gloss: look.gloss,
+        edge,
+        identity,
+        rimStrength: rim,
+        flash,
+        emissive: look.emissive,
+        metal: 0,
+      },
+      shaded
+    );
   }
 
   /** Fill the facet in `corner0..2` with the light in `shaded` and what the bursts round it throw. */
@@ -852,13 +972,7 @@ export class CanvasSceneRenderer {
     ctx.stroke();
   }
 
-  /** Dust hangs low, under every body; everything else a burst throws flies over them. */
-  private paintParticles(
-    ctx: SceneCanvasContext,
-    frame: SceneFrame,
-    pixel: number,
-    layer: 'dust' | 'effects'
-  ): void {
+  private paintParticles(ctx: SceneCanvasContext, frame: SceneFrame, pixel: number): void {
     const ring = frame.particles;
     const d = ring.data;
     const time = frame.time;
@@ -867,9 +981,6 @@ export class CanvasSceneRenderer {
       const t0 = d[o + 4] as number;
       const life = d[o + 5] as number;
       const age = time - t0;
-      if ((d[o + 12] === PARTICLE_KIND.dust) !== (layer === 'dust')) {
-        continue;
-      }
       if (age < 0 || age > life || life <= 0) {
         continue;
       }
@@ -903,25 +1014,6 @@ export class CanvasSceneRenderer {
       if (kind === PARTICLE_KIND.smoke) {
         ctx.globalCompositeOperation = 'source-over';
         paintPuff(ctx, x, y, size, pixel, [r, g, b, a * fade * Math.min(1, progress / 0.12) * 0.8]);
-        continue;
-      }
-      if (kind === PARTICLE_KIND.dust) {
-        ctx.globalCompositeOperation = 'source-over';
-        const fray = Math.max(0, progress - DUST_LOOK.frayFrom) / (1 - DUST_LOOK.frayFrom);
-        const alpha = a * Math.min(1, progress / 0.04) * (1 - fray) * 0.8;
-        const cooling = Math.max(0, 1 - progress / DUST_LOOK.coolBy) ** 2 * DUST_LOOK.glow * 0.85;
-        const far = DUST_LOOK.far + cooling;
-        const near = DUST_LOOK.key * 0.8 + cooling;
-        const span = size * (1 - 0.35 * fray);
-        paintPuff(ctx, x, y, span, pixel, [r * far, g * far, b * far, alpha]);
-        paintPuff(
-          ctx,
-          x + KEY_LIGHT[0] * span * 0.3,
-          y + KEY_LIGHT[1] * span * 0.3,
-          span * 0.7,
-          pixel,
-          [r * near, g * near, b * near, alpha * 0.8]
-        );
         continue;
       }
       ctx.globalCompositeOperation = 'lighter';
@@ -993,16 +1085,35 @@ function paintPuff(
   ctx.fill();
 }
 
-let silhouettes: Map<number, Float32Array> | null = null;
-
-/** The shadow outline of the mesh whose vertices start at `base`. */
-function silhouetteAt(base: number): Float32Array {
-  silhouettes ??= new Map(
-    Object.values(meshAtlas().entries).map((mesh) => [mesh.base, mesh.silhouette])
-  );
-  const silhouette = silhouettes.get(base);
-  if (!silhouette) {
-    throw new Error(`No mesh starts at atlas vertex ${base}`);
+/**
+ * Read one atlas triangle into corner0..2 (x, y, z, edge). A deploying hull
+ * pushes the whole facet out along its centroid direction by `spread`.
+ */
+function readFacet(vertices: Float32Array, at: number, spread: number): void {
+  const corners = [corner0, corner1, corner2];
+  let towardX = 0;
+  let towardY = 0;
+  if (spread > 0) {
+    for (let k = 0; k < 3; k++) {
+      towardX += vertices[at + k * MESH_FLOATS_PER_VERTEX] as number;
+      towardY += vertices[at + k * MESH_FLOATS_PER_VERTEX + 1] as number;
+    }
+    const length = Math.hypot(towardX, towardY);
+    towardX = length > 1e-4 ? towardX / length : 0;
+    towardY = length > 1e-4 ? towardY / length : 0;
   }
-  return silhouette;
+  for (let k = 0; k < 3; k++) {
+    const corner = corners[k] as [number, number, number, number];
+    const o = at + k * MESH_FLOATS_PER_VERTEX;
+    assembleVertex(
+      vertices[o] as number,
+      vertices[o + 1] as number,
+      vertices[o + 2] as number,
+      towardX,
+      towardY,
+      spread,
+      corner
+    );
+    corner[3] = vertices[o + 3] as number;
+  }
 }

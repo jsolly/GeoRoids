@@ -8,7 +8,7 @@ function headingCueTipDistance(scaledShipRadius: number): number {
   return Math.max(STEERING.ARROW_DISTANCE_PX, scaledShipRadius + 32);
 }
 
-const HEADING_CUE_ALPHA = 0.4;
+const HEADING_CUE_ALPHA = 0.5;
 
 const shipScreen = { x: 0, y: 0 };
 
@@ -24,8 +24,7 @@ export function drawHeadingCue(ctx: CanvasRenderingContext2D, ship: Ship): void 
   const tip = headingCueTipDistance(ship.r * PLAYFIELD_CLOSE_SCALE);
   canvasManager.worldToScreenInto(shipScreen, ship.position, ship.position);
   ctx.save();
-  // Quieter than the hull it points for, in the pilot's own light: a bolt passing through it
-  // stays the bright mark.
+  // Quieter than the hull it points for: the ship is what the eye lands on.
   ctx.globalAlpha = HEADING_CUE_ALPHA;
   ctx.translate(shipScreen.x, shipScreen.y);
   ctx.rotate(-ship.angle);
@@ -35,7 +34,10 @@ export function drawHeadingCue(ctx: CanvasRenderingContext2D, ship: Ship): void 
   ctx.lineTo(tip - STEERING.ARROW_LENGTH_PX, STEERING.ARROW_HALF_WIDTH_PX);
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
-  ctx.strokeStyle = PALETTE.LOCAL;
+  ctx.strokeStyle = PALETTE.BG;
+  ctx.lineWidth = 5;
+  ctx.stroke();
+  ctx.strokeStyle = PALETTE.HUD;
   ctx.lineWidth = 2;
   ctx.stroke();
   ctx.restore();

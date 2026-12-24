@@ -486,11 +486,11 @@ void fillCargoCell(float order, float fill, float lamp, inout vec3 base, inout f
   }
 }`;
 
-/** Crew hulls: teal for the local pilot, sky blue for teammates, green for AI Workers. */
+/** Crew hulls: teal for the local pilot, sky blue for teammates, steel for AI Workers. */
 export const CREW_LOOK = {
   local: { identity: hexToRgb('#5EEAD4'), gloss: 0.95, albedo: 0.82 },
   teammate: { identity: hexToRgb('#7DD3FC'), gloss: 0.95, albedo: 0.96 },
-  worker: { identity: hexToRgb('#65D6A4'), gloss: 0.8, albedo: 0.74 },
+  worker: { identity: hexToRgb('#AEBBCB'), gloss: 0.8, albedo: 0.74 },
 } as const;
 
 export type CrewRole = keyof typeof CREW_LOOK;

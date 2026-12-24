@@ -2,50 +2,56 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-wide-fly-cruise-long",
-      "case": "wide-fly-cruise-long",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 70
+      "id": "command-wide-fly-cruise",
+      "case": "wide-fly-cruise",
+      "runner": "macos-15",
+      "minutes": 40
     },
     {
-      "id": "command-wide-title-screen",
-      "case": "wide-title-screen",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 70
+      "id": "command-wide-hud-haul",
+      "case": "wide-hud-haul",
+      "runner": "macos-15",
+      "minutes": 40
     },
     {
-      "id": "command-phone-title-screen",
-      "case": "phone-title-screen",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 70
+      "id": "command-wide-hud-busy",
+      "case": "wide-hud-busy",
+      "runner": "macos-15",
+      "minutes": 40
     },
     {
-      "id": "command-wide-mine-damage",
-      "case": "wide-mine-damage",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 70
+      "id": "command-wide-hud-downed",
+      "case": "wide-hud-downed",
+      "runner": "macos-15",
+      "minutes": 40
     },
     {
-      "id": "command-wide-take-damage-crew",
-      "case": "wide-take-damage-crew",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 70
+      "id": "command-wide-hud-spill-crew",
+      "case": "wide-hud-spill-crew",
+      "runner": "macos-15",
+      "minutes": 40
     },
     {
-      "id": "command-phone-take-damage-crew",
-      "case": "phone-take-damage-crew",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 70
+      "id": "command-phone-hud-haul",
+      "case": "phone-hud-haul",
+      "runner": "macos-15",
+      "minutes": 40
     },
     {
-      "id": "command-phone-deliver-crew",
-      "case": "phone-deliver-crew",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 70
+      "id": "command-phone-hud-downed",
+      "case": "phone-hud-downed",
+      "runner": "macos-15",
+      "minutes": 40
+    },
+    {
+      "id": "command-phone-hud-busy",
+      "case": "phone-hud-busy",
+      "runner": "macos-15",
+      "minutes": 40
     }
   ],
   "collect": "sout",
-  "command": "case \"$REMOTE_CASE\" in *deliver*) n=\"--clip-seconds 14.5\";; *mine-damage) n=\"--clip-seconds 11\";; *take-damage*) n=\"--clip-seconds 9\";; *title*) n=\"\";; *) n=\"--clip-seconds 23\";; esac; node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 12 $n",
-  "askedAt": 1798103572156,
-  "target": "3f044d6fe470f11bf84fdac21749122bd7b47f5d"
+  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4",
+  "askedAt": 1798103579476,
+  "target": "4a9002de9ae4a9dc121617ca01ba6458d180089f"
 }

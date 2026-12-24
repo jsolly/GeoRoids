@@ -1,14 +1,11 @@
 import { WIRE_PALETTE } from '../../../shared/constants/gameplay';
 import { eventIcon } from './hudIcons';
 import type { HudLayout } from './hudLayout';
-import type { HudEvent, HudTone } from './hudModel';
+import type { HudEvent } from './hudModel';
 import { drawValue, HUD_INK, type HudRect, paintPanel, valueFont } from './hudStyle';
 
-const TONE_INK: Record<HudTone, string> = {
-  info: HUD_INK.text,
-  warning: HUD_INK.warning,
-  danger: HUD_INK.danger,
-};
+const EVENT_INK = HUD_INK.warning;
+const LINE_PX = { desktop: 14.5, phone: 13 } as const;
 
 /** The width `text` takes at `px`, up to `most`. */
 function lineWidth(
@@ -36,8 +33,14 @@ export function eventLineRect(
     return null;
   }
   const { centerX, y, maxWidth } = layout.event;
-  const height = layout.compact ? 24 : 30;
-  const text = lineWidth(ctx, event.text, layout.compact ? 11 : 13, 600, maxWidth - height - 16);
+  const height = layout.compact ? 26 : 32;
+  const text = lineWidth(
+    ctx,
+    event.text,
+    layout.compact ? LINE_PX.phone : LINE_PX.desktop,
+    600,
+    maxWidth - height - 16
+  );
   const width = Math.min(maxWidth, text + height + 18);
   return { x: Math.round(centerX - width / 2), y: y + drop - height / 2, width, height };
 }
@@ -53,8 +56,15 @@ export function toastRect(
   if (text === null || text === '') {
     return null;
   }
-  const height = layout.compact ? 24 : 28;
-  const width = lineWidth(ctx, text, layout.compact ? 11 : 13, 700, viewportWidth - 48) + 28;
+  const height = layout.compact ? 26 : 30;
+  const width =
+    lineWidth(
+      ctx,
+      text,
+      layout.compact ? LINE_PX.phone : LINE_PX.desktop,
+      700,
+      viewportWidth - 48
+    ) + 28;
   return {
     x: Math.round(viewportWidth / 2 - width / 2),
     y: layout.notificationY + drop - height / 2,
@@ -74,28 +84,29 @@ export function drawEventLine(
   /** Its plate (`eventLineRect`). */
   rect: HudRect | null,
   slideIn: number,
-  /** 0..1 how much of it shows. */
-  shown: number,
   now: number
 ): void {
   if (!event || !rect) {
     return;
   }
-  const px = layout.compact ? 11 : 13;
+  const px = layout.compact ? LINE_PX.phone : LINE_PX.desktop;
   const { x, width, height } = rect;
-  const ink = TONE_INK[event.tone];
+  const ink = EVENT_INK;
   const textWidth = width - height - 16;
   ctx.save();
   const eased = 1 - (1 - slideIn) ** 3;
   const top = rect.y - (1 - eased) * 10;
-  ctx.globalAlpha = eased * shown;
-  const urgent = event.tone === 'danger' ? 0.5 + 0.5 * Math.sin(now / 180) : 0;
-  paintPanel(
+  ctx.globalAlpha = eased;
+  const beat = event.active ? 0.5 + 0.5 * Math.sin(now / 260) : 0;
+  paintPanel(ctx, { x, y: top, width, height }, { rim: ink, cut: height * 0.3 });
+  eventIcon(
     ctx,
-    { x, y: top, width, height },
-    { rim: ink, cut: height * 0.3, alert: urgent * 0.35 }
+    event.icon,
+    x + height / 2 + 2,
+    top + height / 2,
+    height * (0.24 + 0.04 * beat),
+    ink
   );
-  eventIcon(ctx, event.icon, x + height / 2 + 2, top + height / 2, height * 0.24, ink);
   drawValue(ctx, event.text, x + height + 4, top + height / 2, px, ink, 'left', 600, textWidth);
   if (event.remaining !== null) {
     ctx.fillStyle = HUD_INK.track;
@@ -118,14 +129,14 @@ export function drawToast(
   if (text === null || !rect) {
     return;
   }
-  const px = layout.compact ? 11 : 13;
+  const px = layout.compact ? LINE_PX.phone : LINE_PX.desktop;
   const { x, width, height } = rect;
   const ink = WIRE_PALETTE.SATELLITE;
   ctx.save();
   const eased = 1 - (1 - fadeIn) ** 3;
   const top = rect.y + (1 - eased) * 6;
   ctx.globalAlpha = eased;
-  paintPanel(ctx, { x, y: top, width, height }, { rim: ink, cut: height * 0.3, opacity: 0.74 });
+  paintPanel(ctx, { x, y: top, width, height }, { rim: ink, cut: height * 0.3, opacity: 0.94 });
   drawValue(ctx, text, x + width / 2, top + height / 2, px, ink, 'center', 700, width - 28);
   ctx.restore();
 }

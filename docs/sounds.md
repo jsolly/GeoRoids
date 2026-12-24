@@ -63,7 +63,8 @@ the player and still folds down cleanly.
 `src/audio/soundBank.ts` is the catalog: every asset id, its kind (one-shot,
 loop or stinger) and its variant count, plus the score's tempo, bar length and
 chord progression, which the renderer and `src/audio/music.ts` share. Adding an asset means a
-catalog entry plus a recipe, then rendering only that id with `--only`.
+catalog entry plus a recipe, then rendering only that id with `--only`. The five score stems share one gain, so name all five
+whenever one changes.
 `scripts/assets/references.ts` reads the same catalog, so the static-asset
 manifest (`npm run assets -- inventory`) follows it.
 
@@ -90,10 +91,10 @@ duck, reach and priority from one rung of `LOUDNESS_LADDER`, loudest first:
 | `smash` | `tow-smash` | -9.5 dB, over hotter layers, with its own sub drop and no level jitter | 14 dB for 0.6 s | 3x, so it is barely quieter at the edge of the screen |
 | `delivery` | `furnace-swallow` (`furnace-reward` -20 dB, as the payout lands) | -15 dB | 10 dB for 0.4 s | 3x |
 | `damage` | `hull-damage`, `ship-death` | -14 dB | 11 dB for 0.4 s (death 12 dB for 1.2 s) | local |
-| `break` | `rock-break` (a rock someone else broke is `wing-break`, -23 dB, off the ladder) | -15.5 dB | 10 dB for 0.2 s | 1.8x |
+| `break` | `rock-break` (a rock someone else broke is `wing-break`, -23 dB, off the ladder) | -15 dB | 10 dB for 0.2 s | 1.8x |
 | `attach` | `tow-latch` (`tow-twang` -16, `tow-snap` -17, `tow-launch` -20, `tow-release` -22) | -17 dB | 6 dB for 0.2 s on the latch | 1.2x |
-| `chip` | `mining-hit` | -17.5 dB | none | 1x |
-| `shot` | `shot` (`wing-shot` -33) | -20.5 dB | 4 dB for 50 ms | 1x |
+| `chip` | `mining-hit` | -19 dB | none | 1x |
+| `shot` | `shot` (`wing-shot` -33) | -21.5 dB | 4 dB for 50 ms | 1x |
 
 The `smash`, `delivery` and `break` levels go with hot layer gains (`SMASH_LAYERS`
 and its neighbours), so a rung's level alone does not say how loud it lands.
@@ -475,7 +476,7 @@ together forever, coming in on the two bars that build to a downbeat (`SCORE_ENT
 | Stem | Writing |
 | --- | --- |
 | `score-cruise` | A wide pad that gives way to the kick, and the cruise's tune, sung by a round horn and doubled on bells: a leap up a fourth and a step back that lands somewhere new over each chord, answered from above in the second eight bars. The horn rests in the open bars |
-| `score-pulse` | The cruise's rhythm section, in eight-bar phrases (16 s): four bars of round kick, short warm bass and a dry rim, with soft hats joining from the third; two open bars with nothing under the bells; two that build back, the bass walking up under a swell, to a deep hit on the next downbeat. No snare |
+| `score-pulse` | The cruise's rhythm section, in eight-bar phrases (16 s): four bars of round kick, short warm bass and a dry rim, with soft hats joining from the third; two open bars with one long bass root under the bells; two that build back, the bass walking up under a swell, to a deep hit on the next downbeat. No snare |
 | `score-flow` | Plucks running over the chord and a high open fifth |
 | `score-work` | The groove: a hard kick and a clipped bass in the hook's 3-3-2, with the bass and the run ducked under every kick so there is air round it, snare and clap on two and four, a shaker, a filtered sixteenth run, and toms closing every fourth bar |
 | `score-peak` | The rest of the band: a kick on every beat, a saw bass hammering eighths, sixteenth hats, ghost snares and rolls, the hook on a lead in octaves, 3-3-2 stabs, a crash every four bars |

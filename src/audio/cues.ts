@@ -116,10 +116,10 @@ const LOUDNESS_LADDER = {
   smash: { gainDb: -9.5, duck: [14, 0.6], reach: 3, priority: 9 },
   delivery: { gainDb: -15, duck: [10, 0.4], reach: 3, priority: 8 },
   damage: { gainDb: -14, duck: [11, 0.4], reach: 1, priority: 7 },
-  break: { gainDb: -15.5, duck: [10, 0.2], reach: 1.8, priority: 7 },
+  break: { gainDb: -15, duck: [10, 0.2], reach: 1.8, priority: 7 },
   attach: { gainDb: -17, reach: 1.2, priority: 4 },
-  chip: { gainDb: -17.5, reach: 1, priority: 3 },
-  shot: { gainDb: -20.5, duck: [4, 0.05], reach: 1, priority: 2 },
+  chip: { gainDb: -19, reach: 1, priority: 3 },
+  shot: { gainDb: -21.5, duck: [4, 0.05], reach: 1, priority: 2 },
 } as const satisfies Record<string, Pick<CueSpec, 'gainDb' | 'duck' | 'reach' | 'priority'>>;
 type Rung = keyof typeof LOUDNESS_LADDER;
 const rung = (name: Rung) => LOUDNESS_LADDER[name];

@@ -54,9 +54,9 @@ import { planBoundPlayback } from './spatialAudio';
 
 /**
  * How loud each stem plays in each section. The three sections are heard about
- * 4 dB apart, near -18, -14 and -10.5 LUFS with a ship's own sounds over them,
- * so a player hears which one they are in: a cruise is the pad, its heartbeat
- * and a slow tune, work adds the drums and the bass, and a peak is everything.
+ * 4 dB apart, near -16, -14 and -10.5 LUFS with a ship's own sounds over them,
+ * so a player hears which one they are in: a cruise is a soft groove under a slow
+ * tune, work brings the hard drums and their bass, and a peak is everything.
  */
 const SECTION_MIX: Record<ScoreSection, Record<ScoreStemId, number>> = {
   cruise: {

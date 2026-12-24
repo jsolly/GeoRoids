@@ -509,6 +509,9 @@ function rimVoice(rng: Rng): Mono {
   ]);
 }
 
+/** The open bars' bass: one long root, so the floor stays when the rhythm goes. */
+const PULSE_HELD: ReadonlyArray<readonly [number, number, number, number]> = [[0, 15, 0, 0.7]];
+
 /**
  * The cruise's rhythm: a round kick and a short warm bass with air between their notes, a dry
  * rim answering across the beat, and soft hats that join in each phrase's third bar and climb
@@ -521,11 +524,13 @@ function stemPulse(g: Grid): Stereo {
   const times = kicks.map((step) => step * g.step);
   const line: Note[] = [];
   for (let bar = 0; bar < g.bars; bar++) {
-    if (cruiseOpen(bar)) {
-      continue;
-    }
     const root = chordAt(bar).bass + 12;
-    const figure = bar % 8 === 7 ? PULSE_WALK : (PULSE_BASS[bar % 2] ?? PULSE_WALK);
+    let figure = PULSE_BASS[bar % 2] ?? PULSE_WALK;
+    if (cruiseOpen(bar)) {
+      figure = PULSE_HELD;
+    } else if (bar % 8 === 7) {
+      figure = PULSE_WALK;
+    }
     for (const [step, length, up, velocity] of figure) {
       line.push({
         time: (bar * 16 + step) * g.step,

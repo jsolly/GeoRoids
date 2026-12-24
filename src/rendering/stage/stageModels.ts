@@ -4,9 +4,7 @@ import type { ShipLoadout } from '../../../shared/loadout';
 import type { ShipKitId } from '../../../shared-types';
 import { gridMetres } from '../hangar/hangarFloor';
 import { buildHangarModel, type HangarModel, STAGE_FLOOR_Z } from '../hangar/hangarModel';
-import { type Coarser, coarser } from '../hangar/hero/coarser';
 import type { HeroBody, HeroPart } from '../hangar/hero/heroPass';
-import { type HeroShape, joined } from '../hangar/hero/heroShape';
 import { type OcclusionGrid, occlusionGrid } from '../hangar/hero/occlusion';
 import { stageTurntable } from '../hangar/hero/stageSet';
 import { stageFoundry } from './stageFoundry';
@@ -22,8 +20,8 @@ export interface StageModels {
   readonly rocks: Readonly<Record<StageRockKey, StageMesh>>;
 }
 
-function setPiece(shape: HeroShape): HeroPart & { readonly alone: OcclusionGrid } {
-  return { ...shape, seam: [0, 0, 0], alone: occlusionGrid([shape]) };
+function setPiece(vertices: Float32Array): HeroPart & { readonly alone: OcclusionGrid } {
+  return { vertices, seam: [0, 0, 0], alone: occlusionGrid([vertices]) };
 }
 
 /** Both hulls with `loadout` mounted. */
@@ -37,7 +35,10 @@ export function stageShips(loadout: ShipLoadout): StageShips {
 export function stageModels(loadout: ShipLoadout): StageModels {
   const pad = (kit: ShipKitId) => {
     const { pedestal, names } = stageTurntable(kit, STAGE_FLOOR_Z, gridMetres(kit));
-    return setPiece(joined([pedestal, ...names]));
+    const vertices = new Float32Array(pedestal.length + names.length);
+    vertices.set(pedestal);
+    vertices.set(names, pedestal.length);
+    return setPiece(vertices);
   };
   return {
     ships: stageShips(loadout),
@@ -52,28 +53,15 @@ export function setBody(part: HeroPart, model: Float32Array): HeroBody {
   return { parts: [part], poses: [{ model, highlight: 0, flash: 0, out: 1 }], whole: null };
 }
 
-/**
- * A hull's parts as the title draws them. Seated, a part is shadowed by the
- * whole model alone, so its own grid is never worked out.
- */
-export function shipParts(ship: HangarModel, from: Coarser): readonly HeroPart[] {
-  return ship.parts.map((part) => ({ ...coarser(part, from), seam: part.seam, alone: null }));
-}
-
 /** A hull with every module seated, its legs drawn up into it by `stowed` model units. */
-export function shipBody(
-  ship: HangarModel,
-  model: Float32Array,
-  stowed: number,
-  from: Coarser
-): HeroBody {
+export function shipBody(ship: HangarModel, model: Float32Array, stowed: number): HeroBody {
   const seated = { model, highlight: 0, flash: 0, out: 0 };
   const raised = Float32Array.from(model);
   for (let k = 0; k < 3; k++) {
     raised[12 + k] = (model[12 + k] as number) + stowed * (model[8 + k] as number);
   }
   return {
-    parts: shipParts(ship, from),
+    parts: ship.parts,
     poses: ship.parts.map((part) => (part.slot === 'gear' ? { ...seated, model: raised } : seated)),
     whole: ship.whole,
   };

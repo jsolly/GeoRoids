@@ -157,13 +157,6 @@ const SMASH_LAYERS: readonly CueLayer[] = [
   { asset: 'smash-roll', gainDb: -5, delayMs: 140 },
 ];
 
-/** The rail's catch: a bright snap on the first instant, the coupling's weight, and the light running off. */
-const CONTOUR_LOCK_LAYERS: readonly CueLayer[] = [
-  { asset: 'contour-lock', gainDb: 0 },
-  { asset: 'impact-crack', gainDb: -2, sizePitch: [6, 6] },
-  { asset: 'contour-flick', gainDb: -5 },
-];
-
 /**
  * The pilot's own hull: a crack, the plate denting, a push of air and torn
  * metal, then the frame groaning and sparking for a second after the blow.
@@ -426,8 +419,8 @@ export const CUES = {
   /** The rail catching the hull: a clunk with weight, and the score steps back for it. */
   'contour-lock': {
     ...base,
-    layers: CONTOUR_LOCK_LAYERS,
-    gainDb: -15,
+    asset: 'contour-lock',
+    gainDb: -16.5,
     duck: [4, 0.14],
     voices: 2,
     pitchJitter: 0,
@@ -436,7 +429,7 @@ export const CUES = {
   'contour-release': {
     ...base,
     asset: 'contour-release',
-    gainDb: -21,
+    gainDb: -18,
     voices: 2,
     pitchJitter: 0,
     priority: 3,
@@ -455,7 +448,7 @@ export const CUES = {
   'contour-blocked': {
     ...base,
     asset: 'contour-blocked',
-    gainDb: -14,
+    gainDb: -17,
     voices: 2,
     pitchJitter: 0,
     priority: 3,
@@ -723,7 +716,7 @@ export const CUES = {
     ...base,
     bus: 'ui',
     asset: 'hangar-whoosh',
-    gainDb: -7,
+    gainDb: -11,
     voices: 1,
     pitchJitter: 0.4,
     priority: 2,
@@ -734,7 +727,7 @@ export const CUES = {
     ...base,
     bus: 'ui',
     asset: 'hangar-unlatch',
-    gainDb: -9,
+    gainDb: -12,
     voices: 4,
     pitchJitter: 0.8,
     gainJitterDb: 1.5,
@@ -742,7 +735,10 @@ export const CUES = {
     priority: 2,
     duck: [4, 0.15],
   },
-  /** Reassembly: the servo pulls the modules home and the hull seats with a thunk. */
+  /**
+   * Reassembly: the servo pulls the modules home. It starts before they touch, so the room is
+   * already hushed when `hangar-lock` lands.
+   */
   'hangar-seat': {
     ...base,
     bus: 'ui',
@@ -751,9 +747,40 @@ export const CUES = {
     voices: 1,
     pitchJitter: 0.3,
     priority: 4,
-    duck: [8, 0.55],
+    duck: [12, 0.9],
   },
-  /** The refitted engines lighting as the thunk rings off. */
+  /** The last module home: one heavy blow of metal with a long tail, the loudest beat in the hangar. */
+  'hangar-lock': {
+    ...base,
+    bus: 'ui',
+    layers: [
+      { asset: 'body-metal', gainDb: 0, sizePitch: [-7, -7] },
+      { asset: 'hull-plate', gainDb: -3, sizePitch: [-5, -5] },
+      { asset: 'impact-sub', gainDb: 0 },
+      { asset: 'smash-roll', gainDb: -7, delayMs: 15, sizePitch: [-3, -3] },
+      { asset: 'debris-metal', gainDb: -13, delayMs: 70, sizePitch: [-4, -4] },
+    ],
+    gainDb: -6,
+    voices: 1,
+    pitchJitter: 0,
+    gainJitterDb: 0,
+    priority: 8,
+    duck: [14, 0.5],
+  },
+  /** The bay doors parting as the hangar opens. */
+  'hangar-door': {
+    ...base,
+    bus: 'ui',
+    layers: [
+      { asset: 'hangar-whoosh', gainDb: 0, sizePitch: [-6, -6] },
+      { asset: 'hangar-unlatch', gainDb: -4, sizePitch: [-5, -5] },
+    ],
+    gainDb: -11,
+    voices: 1,
+    pitchJitter: 0,
+    priority: 3,
+  },
+  /** The refitted engines lighting as the blow rings off. */
   'hangar-ignite': {
     ...base,
     bus: 'ui',
@@ -768,7 +795,7 @@ export const CUES = {
     ...base,
     bus: 'ui',
     asset: 'hangar-swap',
-    gainDb: -6,
+    gainDb: -9,
     voices: 1,
     pitchJitter: 0,
     priority: 5,

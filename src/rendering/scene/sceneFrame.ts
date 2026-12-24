@@ -4,16 +4,15 @@
  * paints the same rows. Nothing here allocates per frame.
  */
 
-import type { ContourSegment } from '../../physics/terrain/contourSegments';
 import type { ContourLevel } from '../../physics/terrain/contours';
 import { BURST_LIGHT_ROW, BURST_LIGHTS } from './burstLights';
 import { type ContourFocus, FLOOR_LIGHT, FLOOR_LIGHT_ROW, type FloorRelief } from './floorLook';
-import { HEADLIGHT, HEADLIGHT_ROW } from './headlights';
 import type { MeshEntry } from './meshes';
 import { bankedReach } from './meshPlacement';
 import { ParticleRing } from './particles';
 import type { Rgb } from './shading';
 
+type ContourSegment = ContourLevel['segments'][number];
 export type ContourLayer = {
   index: number;
   segments: readonly ContourSegment[];
@@ -59,8 +58,8 @@ export const RIBBON_VERTEX = 8;
 /** A ribbon segment is two triangles. */
 export const RIBBON_SEGMENT_VERTICES = 6;
 
-/** One swell of the floor's surge: its start x, y and end x, y | light r, g, b, radius | height, 0, 0, 0. */
-export const SURGE_ROW = 12;
+/** One swell of the floor's surge: x, y, radius, height | light r, g, b, 0. */
+export const SURGE_ROW = 8;
 
 export interface SceneCapacity {
   meshes: number;
@@ -121,17 +120,12 @@ export class SceneFrame {
   floor: FloorRelief | null = null;
   /** Half-length vector (world units) of the star dust's speed streak (`dustStreak`). */
   readonly dustStreak: [number, number] = [0, 0];
-  /** How far the light over the flats has drifted (`sheenDrift`), in turns of its two tiles. */
-  readonly sheenDrift: [number, number] = [0, 0];
   /** Floor lights (`FLOOR_LIGHT_ROW` floats each): ships, rocks and hearths lighting the ground. */
   readonly floorLights = new Float32Array(FLOOR_LIGHT.capacity * FLOOR_LIGHT_ROW);
   floorLightCount = 0;
   /** Burst lights (`BURST_LIGHT_ROW` floats each): impacts lighting the bodies round them. */
   readonly burstLights = new Float32Array(BURST_LIGHTS * BURST_LIGHT_ROW);
   burstLightCount = 0;
-  /** Headlight beams (`HEADLIGHT_ROW` floats each) on the floor, under every body. */
-  readonly headlights = new Float32Array(HEADLIGHT.capacity * HEADLIGHT_ROW);
-  headlightCount = 0;
   /** Contour lock: the rail that brightens, and how its light runs along it. */
   readonly contourFocus: ContourFocus = {
     level: 0,
@@ -142,14 +136,11 @@ export class SceneFrame {
     strength: 0,
     ahead: 1,
     behind: 1,
-    dark: 0,
-    darkShare: 0,
     color: [0, 0, 0],
     pulseReach: 0,
     pulseStrength: 0,
     flowAt: 0,
     flowStrength: 0,
-    blocked: 0,
   };
   droppedMeshes = 0;
   droppedRocks = 0;
@@ -177,7 +168,6 @@ export class SceneFrame {
     this.lineCount = 0;
     this.floorLightCount = 0;
     this.burstLightCount = 0;
-    this.headlightCount = 0;
     this.ribbonSegmentCount = 0;
     this.surgeCount = 0;
     this.droppedMeshes = 0;
@@ -194,7 +184,6 @@ export class SceneFrame {
     this.contourFocus.strength = 0;
     this.contourFocus.pulseStrength = 0;
     this.contourFocus.flowStrength = 0;
-    this.contourFocus.blocked = 0;
     this.particles.retire(time);
   }
 
@@ -508,27 +497,20 @@ export function pushFloorLight(
   rows[o + 7] = look.shadow ?? 0;
 }
 
-/** Where a swell's gaussian ends, in radii from its middle line. */
-export const SURGE_EDGE = 2.2;
-
 /**
- * Add one swell of the floor's surge, a ridge from (`fromX`, `fromY`) to (`toX`, `toY`), or a dome
- * where the two are one point: ground `height` world units up along its middle, falling off as a
- * gaussian of `radius`, lit `light` strong in `color`. Swells out of view are skipped.
+ * Add one swell of the floor's surge: ground `height` world units up at its middle, falling off as
+ * a gaussian of `radius`, lit `light` strong in `color`. Swells out of view are skipped.
  */
 export function pushSurge(
   frame: SceneFrame,
-  fromX: number,
-  fromY: number,
-  toX: number,
-  toY: number,
+  x: number,
+  y: number,
   radius: number,
   height: number,
   color: Readonly<Rgb>,
   light: number
 ): void {
-  const reach = radius * SURGE_EDGE + Math.hypot(toX - fromX, toY - fromY) / 2;
-  if (!frame.isVisible((fromX + toX) / 2, (fromY + toY) / 2, reach)) {
+  if (!frame.isVisible(x, y, radius * 2)) {
     return;
   }
   if (frame.surgeCount >= frame.capacity.surges) {
@@ -537,15 +519,14 @@ export function pushSurge(
   }
   const o = frame.surgeCount * SURGE_ROW;
   const d = frame.surges;
-  d[o] = fromX;
-  d[o + 1] = fromY;
-  d[o + 2] = toX;
-  d[o + 3] = toY;
+  d[o] = x;
+  d[o + 1] = y;
+  d[o + 2] = radius;
+  d[o + 3] = height;
   d[o + 4] = color[0] * light;
   d[o + 5] = color[1] * light;
   d[o + 6] = color[2] * light;
-  d[o + 7] = radius;
-  d[o + 8] = height;
+  d[o + 7] = 0;
   frame.surgeCount += 1;
 }
 

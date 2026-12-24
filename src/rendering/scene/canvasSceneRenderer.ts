@@ -10,7 +10,6 @@ import { burstLightOn } from './burstLights';
 import { CanvasRocks } from './canvasRocks';
 import { colorStyle, lineLight, type SceneCanvasContext } from './canvasStyle';
 import {
-  blockedLight,
   CONTOUR_INK,
   CONTOUR_LOCK_LOOK,
   type ContourInkStyle,
@@ -28,7 +27,6 @@ import {
   lockedInk,
   type ReliefNormal,
   type ReliefSample,
-  railDanger,
   railLight,
   reliefAt,
   reliefNormal,
@@ -37,7 +35,6 @@ import {
   shadedReliefFor,
 } from './floorLook';
 import { FLOOR_SURGE } from './floorSurge';
-import { HEADLIGHT, HEADLIGHT_HALF_WIDTH, HEADLIGHT_ROW, headlightAt } from './headlights';
 import { LightStrokes } from './lightStrokes';
 import { meshAtlas } from './meshes';
 import { MESH_FLOATS_PER_VERTEX, MESH_MATERIAL } from './meshGeometry';
@@ -122,30 +119,19 @@ const SURGE_CSS = 4;
 const SURGE_INK_RADIUS = 60;
 /** How much of the surge's light lands on ordinary lit ground. */
 const SURGE_GROUND = FLOOR_SURGE.ground + FLOOR_SURGE.relief * 0.1;
-/** The twin works out each headlight beam at this many points along it, and half as many across. */
-const HEADLIGHT_POINTS = 96;
-const beamSample = { light: 0, shade: 0 };
 const surgeLight: Rgb = [0, 0, 0];
-const railColor: Rgb = [0, 0, 0];
 
 /** The surge's brightest light at a world point, from its wide swells. */
 function surgeLightAt(frame: SceneFrame, x: number, y: number, out: Rgb): number {
   const rows = frame.surges;
   let most = 0;
   for (let o = 0; o < frame.surgeCount * SURGE_ROW; o += SURGE_ROW) {
-    const radius = rows[o + 7] as number;
+    const radius = rows[o + 2] as number;
     if (radius < SURGE_INK_RADIUS) {
       continue;
     }
-    const fromX = rows[o] as number;
-    const fromY = rows[o + 1] as number;
-    const runX = (rows[o + 2] as number) - fromX;
-    const runY = (rows[o + 3] as number) - fromY;
-    const run = runX * runX + runY * runY;
-    const at = run > 0 ? ((x - fromX) * runX + (y - fromY) * runY) / run : 0;
-    const t = Math.min(1, Math.max(0, at));
-    const dx = (x - fromX - t * runX) / radius;
-    const dy = (y - fromY - t * runY) / radius;
+    const dx = (x - (rows[o] as number)) / radius;
+    const dy = (y - (rows[o + 1] as number)) / radius;
     const square = dx * dx + dy * dy;
     if (square > 4.8) {
       continue;
@@ -172,7 +158,6 @@ export class CanvasSceneRenderer {
 
   /** The surge's light, gathered at low resolution so overlapping swells never stack. */
   private surgePicture: HTMLCanvasElement | null = null;
-  private headlightPicture: HTMLCanvasElement | null = null;
 
   constructor(
     private readonly createCanvas: () => HTMLCanvasElement = () => document.createElement('canvas')
@@ -210,7 +195,6 @@ export class CanvasSceneRenderer {
       this.paintGroundGlow(ctx, frame);
       this.paintSurge(ctx, frame);
       this.paintContours(ctx, frame, pixel);
-      this.paintHeadlights(ctx, frame);
       this.paintContactShadows(ctx, frame);
       this.paintLines(ctx, frame.floorLines, frame.floorLineCount, pixel);
       this.paintShadows(ctx, frame);
@@ -379,10 +363,8 @@ export class CanvasSceneRenderer {
     for (let o = 0; o < frame.surgeCount * SURGE_ROW; o += SURGE_ROW) {
       const x = ((rows[o] as number) - view.centerX) * scale + width / 2;
       const y = ((rows[o + 1] as number) - view.centerY) * scale + height / 2;
-      const runX = ((rows[o + 2] as number) - (rows[o] as number)) * scale;
-      const runY = ((rows[o + 3] as number) - (rows[o + 1] as number)) * scale;
-      const reach = (rows[o + 7] as number) * scale * 1.6;
-      const glow = field.createRadialGradient(0, 0, 0, 0, 0, reach);
+      const reach = (rows[o + 2] as number) * scale * 1.6;
+      const glow = field.createRadialGradient(x, y, 0, x, y, reach);
       for (const [at, share] of GLOW_FALLOFF) {
         glow.addColorStop(
           at,
@@ -394,62 +376,13 @@ export class CanvasSceneRenderer {
         );
       }
       field.fillStyle = glow;
-      // A ridge is a row of domes, near enough together at this resolution to read as one.
-      const domes = Math.ceil(Math.hypot(runX, runY) / (reach * 0.4));
-      for (let n = 0; n <= domes; n++) {
-        const share = domes > 0 ? n / domes : 0;
-        field.setTransform(1, 0, 0, 1, x + runX * share, y + runY * share);
-        field.fillRect(-reach, -reach, reach * 2, reach * 2);
-      }
+      field.fillRect(x - reach, y - reach, reach * 2, reach * 2);
     }
-    field.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalCompositeOperation = 'lighter';
     const across = (width * SURGE_CSS) / view.zoom;
     const down = (height * SURGE_CSS) / view.zoom;
     ctx.drawImage(picture, view.centerX - across / 2, view.centerY - down / 2, across, down);
     ctx.globalCompositeOperation = 'source-over';
-  }
-
-  /** Each beam as one small stretched picture of `headlightAt`, which the GL shader works out per pixel. */
-  private paintHeadlights(ctx: SceneCanvasContext, frame: SceneFrame): void {
-    if (frame.headlightCount === 0) {
-      return;
-    }
-    const width = HEADLIGHT_POINTS;
-    const height = HEADLIGHT_POINTS / 2;
-    this.headlightPicture ??= this.createCanvas();
-    const picture = this.headlightPicture;
-    picture.width = width;
-    picture.height = height;
-    const beam = picture.getContext('2d');
-    if (!beam) {
-      return;
-    }
-    const image = beam.createImageData(width, height);
-    const [r, g, b] = HEADLIGHT.color;
-    const acrossStep = (HEADLIGHT_HALF_WIDTH * 2) / height;
-    for (let slot = 0; slot < frame.headlightCount; slot++) {
-      for (let k = 0; k < width * height; k++) {
-        const along = (((k % width) + 0.5) / width) * HEADLIGHT.range;
-        const across = (Math.floor(k / width) + 0.5) * acrossStep - HEADLIGHT_HALF_WIDTH;
-        headlightAt(frame.headlights, slot, along, across, beamSample);
-        const { light, shade } = beamSample;
-        const alpha = Math.max(light, shade, 1e-6);
-        image.data[k * 4] = (light * r * 255) / alpha;
-        image.data[k * 4 + 1] = (light * g * 255) / alpha;
-        image.data[k * 4 + 2] = (light * b * 255) / alpha;
-        image.data[k * 4 + 3] = Math.round(alpha * 255);
-      }
-      beam.putImageData(image, 0, 0);
-      const o = slot * HEADLIGHT_ROW;
-      const x = frame.headlights[o] as number;
-      const y = frame.headlights[o + 1] as number;
-      ctx.save();
-      ctx.translate(x, y);
-      ctx.rotate(Math.atan2(frame.headlights[o + 3] as number, frame.headlights[o + 2] as number));
-      ctx.drawImage(picture, 0, -HEADLIGHT_HALF_WIDTH, HEADLIGHT.range, HEADLIGHT_HALF_WIDTH * 2);
-      ctx.restore();
-    }
   }
 
   /** Bodies sit in a soft contact shadow that darkens the floor and its ink under them. */
@@ -550,19 +483,13 @@ export class CanvasSceneRenderer {
     contourInk(target.index, ink);
     let run: (typeof target.segments)[number][] = [];
     let runLight = 0;
-    let runDanger = 0;
     const strokeRun = () => {
       const first = run[0];
       if (first === undefined) {
         return;
       }
       const lock = runLight / LOCK_STEPS;
-      const danger = runDanger / LOCK_STEPS;
-      for (let c = 0; c < 3; c++) {
-        const own = focus.color[c] as number;
-        railColor[c] = own + ((CONTOUR_LOCK_LOOK.block.color[c] as number) - own) * danger;
-      }
-      lockedInk(ink, lock, railColor, lit);
+      lockedInk(ink, lock, focus.color, lit);
       const [r, g, b] = lit.color;
       const glowGain = 1 + (CONTOUR_LOCK_LOOK.glowGain - 1) * Math.min(1, lock);
       ctx.beginPath();
@@ -579,24 +506,22 @@ export class CanvasSceneRenderer {
       run = [];
     };
     for (const segment of target.segments) {
-      const middle =
-        segment.along + Math.hypot(segment.bx - segment.ax, segment.by - segment.ay) / 2;
-      const ridden = segment.rail === focus.rail;
-      const warned = ridden ? railDanger(focus, middle) : 0;
-      const danger = Math.round(warned * LOCK_STEPS);
-      const light = ridden
-        ? Math.round(blockedLight(focus, middle, warned, railLight(focus, middle)) * LOCK_STEPS)
-        : 0;
+      const along = segment.along ?? 0;
+      const light =
+        segment.rail === focus.rail
+          ? Math.round(
+              railLight(
+                focus,
+                along + Math.hypot(segment.bx - segment.ax, segment.by - segment.ay) / 2
+              ) * LOCK_STEPS
+            )
+          : 0;
       const last = run.at(-1);
-      if (
-        last !== undefined &&
-        (light !== runLight || danger !== runDanger || last.bx !== segment.ax)
-      ) {
+      if (last !== undefined && (light !== runLight || last.bx !== segment.ax)) {
         strokeRun();
       }
       if (light > 0) {
         runLight = light;
-        runDanger = danger;
         run.push(segment);
       }
     }

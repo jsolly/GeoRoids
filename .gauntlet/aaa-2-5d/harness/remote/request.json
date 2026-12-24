@@ -2,13 +2,32 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command",
-      "runner": "ubuntu-24.04",
+      "id": "command-s-1",
+      "case": "s-1",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 30
+    },
+    {
+      "id": "command-s-2",
+      "case": "s-2",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 30
+    },
+    {
+      "id": "command-s-3",
+      "case": "s-3",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 30
+    },
+    {
+      "id": "command-s-4",
+      "case": "s-4",
+      "runner": "ubuntu-24.04-arm",
       "minutes": 30
     }
   ],
-  "collect": "sout",
-  "command": "mkdir -p sout; npm run build > sout/build.log 2>&1 && TEST_SUITE=e2e npx vitest run --config config/testing/vitest.ts tests/game/tools.test.ts -t \"way in\" > sout/e2e.log 2>&1; echo exit $? >> sout/e2e.log",
-  "askedAt": 1798121103095,
-  "target": "1fda8658001e2a4bce7e0b77fa5e8640e7fc6be7 with uncommitted edits"
+  "collect": "results",
+  "command": "mkdir -p results; export TEST_SUITE=e2e; npm run build && npx vitest run --config config/testing/vitest.ts --reporter=default --reporter=json --outputFile.json=results/results.json --shard=${REMOTE_CASE#s-}/4",
+  "askedAt": 1798121334242,
+  "target": "9a1a2ed164455afd5ab49f11c765234ca446ccf9"
 }

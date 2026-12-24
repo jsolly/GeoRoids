@@ -172,17 +172,24 @@ Every face is chipped into smaller facets along the mineral's grain, and those
 into smaller ones: a bigger rock shows more of them, not larger ones. Seams emit:
 hairlines on most edges, wide hot runs on a few that pool where they meet, bloom
 and light the faces beside them. Body highlights stop below white, which is kept
-for hits. No rock carries an outline stroke. Every edge is anti-aliased, and each
-rock casts the shadow of its own outline. Bigger rocks rise higher off the floor,
+for hits. Rubble burns red-orange, so yellow light always means metal; metal's far
+side mirrors a strip of cold sky that sweeps over its faces as they roll, so it never
+goes brown. No rock carries an outline stroke; a small ice rock is bright all round its
+rim, or it would sink into a blue floor. Every edge is anti-aliased, and each
+rock casts the shadow of its own outline. A rock is whole at every angle: the face
+lists its shader reads (`rockCells.ts`) must hold every face that can show in their
+patch of the view for as far as the rock may turn before they are written again, and
+anything that reads a neighbouring face fades out inside `SEAM_REACH`. A list that
+misses one shows as a square hole that blinks while the rock turns. Bigger rocks rise higher off the floor,
 so size reads as mass; a small rock keeps the floor under it dark, so its own glow
-never swallows its outline.
+never swallows its outline. Chips and shards cast a fainter one, never a black disc.
 
 A bolt lands on the frame it is drawn reaching a rock and is gone on that frame;
 the server's report of the hit, a round trip later, adds nothing. The face it
 struck flares near white for about 60 ms, whitest at the blow and running out to
 its mineral's own light, and is itself again by 100 ms; the contact spot, no larger
 on a giant rock than on an ordinary one, burns white-hot. Sparks, chips, embers and a puff of dust
-(none off metal) spray along the bolt's reflected path with a small ring, more of them and
+spray along the bolt's reflected path with a small ring, more of them and
 farther on a bigger or more broken rock. The rock is shoved along the blow,
 squashed up to 13%, tipped over from the struck side by up to 0.3 radians and
 rocked back two or three times, a big rock less than a small one, while a wave of
@@ -190,8 +197,9 @@ heat runs through its facets from the pit, which glows, smokes and spits embers
 until it cools, so mining never goes still between two shots. Every hit, knock and break throws a short light in the mineral's
 color onto the rocks, hulls and floor around it, which lifts bright faces more than
 dark ones, so a lit rock keeps its dark side. A knock from another rock
-flashes at the joint in both minerals' colors, squeezes sparks, chips and dust of
-both out either side of it, and wobbles both rocks.
+flashes at the joint in both minerals' colors and on both struck faces, squeezes
+sparks, chips and dust of both out either side of it, and jolts both rocks. How much
+of it there is follows the lighter rock's mass as well as the speed they met at.
 
 Damage starts where the rock was first struck, shows from the first quarter of its
 health, and has its own form in each mineral: ice crazes white and frosts over,
@@ -201,17 +209,17 @@ silhouette and tumbles off in dust. A failing rock sheds flakes and embers and
 trails vapour. The silhouette only ever pulls inward, so the drawn extent stays
 inside the hit size, and no failing rock turns mostly white: a hit must still flash.
 
-A shot-apart rock holds at most 50 ms (the hit-stop), still shaded, with its
-fissures blazing and white heat added as a tint; when frames run slower than
-about 30 ms there is no hold. Then it bursts: a white-hot heart smaller than the
+A shot-apart rock holds for 66 ms (the hit-stop), still shaded, while its cracks
+open and burn, so a rock that breaks on the first bolt still shows itself failing; when
+frames run slower than about 45 ms there is no hold. Then it bursts: a white-hot heart smaller than the
 rock for about 90 ms and a body of fire in its mineral's color, whose light on the
-rocks around falls from white to that color and burns low for most of a second. Each
+rocks around falls from white to that color and burns low for a second and a half. Each
 mineral then goes its own way (`BURST_LOOK`, `SHARD_THROW`):
 
 - **Ice** splits along one plane: a line of light, two great halves thrown straight
   off it and a curtain of glittering slivers between them.
 - **Metal** tears: white-hot sparks racing out, a few heavy pieces that stay hot
-  longest, and no dust at all.
+  longest, out of a furnace glow that burns down to smoke.
 - **Rubble** slumps: slow boulders, a cloud of dust and a spill of embers, no ring.
 - **Crystal** goes off point by point: five small bursts chase each other round it,
   each throwing its own spines of light.
@@ -223,8 +231,11 @@ velocity and spin plus a kick that is faster for smaller pieces. They trail hot
 motes, bounce off the rocks around them, cool, and end by shrinking away or, the
 big ones, crumbling to grit; no piece ever turns see-through. A cloud of its
 mineral's dust or frost wells up between them: it burns in that color for about
-a third of a second, cools into billows lit from the key side, and frays into
-gaps over one to two seconds while embers drift. Dust hangs just over the floor,
+a third of a second, cools into dark billows lit from the key side, and frays into
+gaps over one to two seconds while embers drift, a third of them outliving the
+smoke. The heart of the cloud is fire: billows white-hot only where they are
+thickest, dark in their hollows, that burn down through the mineral's color to dark
+smoke, never a flat disc of light. Dust hangs just over the floor,
 under every rock, shard, pickup and hull, so it never hides a danger. Every part
 of the burst starts already in flight, so even the first frame that draws it, at any frame rate, shows scattered shards
 rather than a white blob. A rock under 32 units bursts as if it were that large,
@@ -541,28 +552,21 @@ play uses it.
 - **Title hulls.** The title and its ship cards draw the hangar's own hero models
   with the pilot's refit on them, so the ship on the pad, in the hangar and in
   the card is one ship. Both renderers shade every pixel of it.
-- **Hangar models.** The hangar's hulls and modules are modelled in Blender
-  (`scripts/models/hero/`) and stand up to a camera a hand's breadth away: round
-  parts are round, edges are bevelled, ends are closed, and structure shows under
-  the skins at every gap. Detail keeps to three scales: large calm painted areas,
-  then panel breaks and a few fittings that each do something (a filler, a
-  walkway, a grab rail), then machinery only where parts meet. Panels part at a
-  thin groove; no dark outline runs round every plate. Soft shadow is baked into
-  each corner and bounced light keeps the underside readable. Lamps sit in a
-  recess with a white-hot core, and spill their color on the metal round them.
-  Inventory items and the bay come from the TypeScript modeller (`solid.ts`).
+- **Hangar models.** The hangar's ships, modules and items come from a denser
+  faceted source (`src/rendering/hangar/hero/`) with three scales of detail: the
+  silhouette, then panels and hardware, then rivets, seams and stencils. Large
+  plates also carry access hatches and louvred vents let into the paint
+  (`heroLight.ts`), clear of every hard edge, so no panel reads as bare plastic.
+  Hard edges are rounded and round parts have twice play's sides. Inventory items
+  are small hardware seen close: their shells are separate curved plates with real
+  grooves (`Solid.shell`), never the hulls' printed plating.
 - **Exploded view.** Modules leave along their mount axes in 3D. A swap flies the
-  old module off its mount first; the new one then flies in, hangs a moment and
-  is pulled home with a clunk, a flash at the joint, sparks and a small kick, all
-  while the rest stay out; only seating the modules closes the ship. The turntable opens on a view where no module covers
+  old module off and the new one in while the rest stay out; only seating the
+  modules closes the ship. The turntable opens on a view where no module covers
   another, and a chosen module is framed by its own outline.
-- **Held up to compare.** A module card under the pointer, or tapped, shows its
-  real part on the mount in place of the fitted one, in its own finishes, with a
-  thin teal rim and one bright line that scans over it as it arrives. Only the
-  card's **Fit** key commits.
-- **The part in hand.** The camera reaches a chosen part in about half a second
-  and keeps it inside the free stage the whole way, lit from the pilot's side. A
-  callout fades in only when its part has settled.
+- **Held up to compare.** A module card under the pointer shows its part on the
+  mount in place of the fitted one: half its own surface, half teal outline, so a
+  candidate never passes for what is fitted.
 - **Engines as the payoff.** With the modules off their mounts the engine throats
   go cold. As they seat, the turntable brings the tail quarter toward the player,
   and the drive fires a one-second test burn in its own color and shape: amber for
@@ -577,9 +581,8 @@ play uses it.
   camera pushes in while the turntable brings the ship round to its three-quarter
   view; every new subject gets a shorter push. Reduced motion skips all of it and
   the flare.
-- **A bay at work.** Behind the ship a service drone makes its rounds, the
-  bay's tug hauls crates past the blast door, the ground crew go about their work, a
-  welder works in bursts, floor vents breathe steam, and one warm lamp swings so its
+- **A bay at work.** Behind the ship a service drone makes its rounds, a welder
+  works in bursts, floor vents breathe steam, and one warm lamp swings so its
   light travels over the hull. All of it stays dimmer than the ship, and none of
   it runs with reduced motion.
 - **Title stage.** The model sits on a measured grid with fore and port axis

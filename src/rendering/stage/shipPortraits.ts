@@ -21,12 +21,12 @@ export function shipPortrait(kit: ShipKitId, loadout: ShipLoadout): string | nul
     return null;
   }
   const model = buildHangarModel(kit, loadout, null);
-  const stage = new HangarStage(() => true, false);
+  const stage = new HangarStage(() => true);
   stage.elevation = (30 * Math.PI) / 180;
   stage.setModel(model, 0);
   const renderer = new CanvasHangarRenderer(context, HANGAR_LOOK);
   renderer.setParts(model.parts, model.whole);
-  renderer.still(stage.frame(0, PICTURE.width, PICTURE.height), 1, 2);
+  renderer.still(stage.frame(0, PICTURE.width, PICTURE.height), 1, 1.5);
   const url = context.canvas.toDataURL('image/png');
   context.canvas.width = 0;
   return url;

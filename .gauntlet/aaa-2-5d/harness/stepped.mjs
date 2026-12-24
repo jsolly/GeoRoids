@@ -71,7 +71,7 @@ const FPS = 60;
 /** The stepped game server's own first instant (server/core/ServerClock.ts), so clocks agree. */
 const EPOCH = Date.UTC(2026, 0, 1);
 /** Sound the page can hold: the join, the staging and the longest scenario fit well inside it. */
-const AUDIO_SECONDS = 240;
+const AUDIO_SECONDS = 300;
 /** Longest a page may take to load before its first frame, in real time. */
 const LOAD_MS = 120_000;
 const RAW_FPS = ['-framerate', String(FPS)];
@@ -336,7 +336,7 @@ function readFrame() {
       if (!of.has(bolt)) {
         of.set(bolt, window.__boltIds.next++);
       }
-      if (!bolt.landing) {
+      if (bolt.explodeTime === 0) {
         bolts.push([of.get(bolt), bolt.position.x, bolt.position.y]);
       }
     }

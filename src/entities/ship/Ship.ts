@@ -4,7 +4,6 @@ import {
   acceleratedContourVelocity,
   canReachContour,
   contourLockVelocity,
-  contourRailHeading,
   contourRailVelocity,
 } from '../../../shared/contourLock';
 import { withinDarkFurnaceReach } from '../../../shared/furnaceField';
@@ -449,11 +448,11 @@ class Ship {
   }
 
   private acquireContour(capture: ContourLockState): boolean {
-    const heading = contourRailHeading(this.position, capture);
-    if (heading === null || !contourLockVelocity(this.position, capture, SHIP.MAX_VELOCITY)) {
+    const target = contourLockVelocity(this.position, capture, SHIP.MAX_VELOCITY);
+    if (!target) {
       return false;
     }
-    this.angle = heading;
+    this.angle = Math.atan2(-target.y, target.x);
     this.contourLock = capture;
     this.contourLockInputVersion++;
     this.angularVelocity = 0;
@@ -696,8 +695,10 @@ class Ship {
       const target = this.railVelocity(this.contourLock, pullX, pullY);
       if (target) {
         this.velocity = target;
+        if (target.x !== 0 || target.y !== 0) {
+          this.angle = Math.atan2(-target.y, target.x);
+        }
         this.position = addPositionAndVelocity(this.position, this.velocity);
-        this.angle = contourRailHeading(this.position, this.contourLock) ?? this.angle;
         return;
       }
       this.releaseContourLock(true);

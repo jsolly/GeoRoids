@@ -12,14 +12,7 @@
 import { type Rgb, SHADING_GLSL } from '../../scene/shading';
 import { STAGE_FLOOR_Z } from '../hangarModel';
 import { linkProgram, made } from './glProgram';
-import {
-  type DeckState,
-  HERO_LIGHT,
-  HERO_LIGHT_GLSL,
-  type HeroLamp,
-  type HeroMood,
-  LAMP_OUT,
-} from './heroLight';
+import { type DeckState, HERO_LIGHT, HERO_LIGHT_GLSL, type HeroMood } from './heroLight';
 import { type KeyView, type RasterPose, SHADOW_BIAS } from './heroRaster';
 import { GROUND, OCCLUSION, type OcclusionGrid } from './occlusion';
 import { HERO_FLOATS, type Vec3 } from './solid';
@@ -34,18 +27,7 @@ precision highp sampler2DShadow;
 const f = (value: number) => value.toFixed(5);
 
 /** Shadow map side, in texels. */
-const SHADOW_SIZE = 2048;
-/** Where the key's shadow is read round a point, in texels: wide enough that no edge shows its steps. */
-const SHADOW_TAPS = [
-  [-0.6, -1.9],
-  [1.4, -1.5],
-  [-2.1, -0.4],
-  [0.3, -0.3],
-  [2.2, 0.3],
-  [-1.2, 1.2],
-  [0.7, 1.6],
-  [-0.2, 2.4],
-] as const;
+const SHADOW_SIZE = 1024;
 
 const SHADOW_VERTEX = `${HEADER}
 layout(location = 0) in vec3 a_position;
@@ -67,11 +49,11 @@ uniform mat4 u_viewProjection;
 uniform mat4 u_model;
 uniform vec2 u_shake;
 uniform float u_reflect;
-centroid out vec3 v_normal;
-centroid out float v_tone;
-centroid out float v_edge;
-centroid out vec3 v_position;
-centroid out vec3 v_world;
+flat out vec3 v_normal;
+flat out float v_tone;
+out float v_edge;
+out vec3 v_position;
+out vec3 v_world;
 void main() {
   vec4 world = u_model * vec4(a_position, 1.0);
   if (u_reflect > 0.5) {
@@ -104,8 +86,6 @@ uniform vec3 u_deck;
 uniform vec4 u_mood; // key, fill, rim, mirrored surroundings
 uniform vec4 u_under; // rgb, warm lamps
 uniform vec4 u_warm; // unit direction to the warm light, how hard it catches edges
-uniform vec4 u_lampAt; // hero space, reach
-uniform vec3 u_lampColor;
 uniform float u_contact;
 uniform vec4 u_haze; // rgb, share
 uniform vec4 u_groundGrid; // what stands on this deck: its grid, in u_whole
@@ -119,11 +99,11 @@ uniform float u_flash;
 uniform float u_reflect;
 uniform float u_fog;
 uniform float u_shadowed;
-centroid in vec3 v_normal;
-centroid in float v_tone;
-centroid in float v_edge;
-centroid in vec3 v_position;
-centroid in vec3 v_world;
+flat in vec3 v_normal;
+flat in float v_tone;
+in float v_edge;
+in vec3 v_position;
+in vec3 v_world;
 out vec4 outColor;
 float openness(sampler3D grid, vec4 place, vec3 p, vec3 n) {
   vec3 size = vec3(textureSize(grid, 0));
@@ -146,9 +126,9 @@ float keyLight(vec3 p, vec3 n) {
   if (any(lessThan(uvz.xy, vec2(0.0))) || any(greaterThan(uvz.xy, vec2(1.0)))) {
     return 1.0;
   }
-  float lit = 0.0;
-${SHADOW_TAPS.map(([x, y]) => `  lit += texture(u_shadow, uvz + vec3(${f(x / SHADOW_SIZE)}, ${f(y / SHADOW_SIZE)}, 0.0));`).join('\n')}
-  return lit / ${f(SHADOW_TAPS.length)};
+  const float t = ${f(0.8 / SHADOW_SIZE)};
+  return 0.25 * (texture(u_shadow, uvz + vec3(-t, -t * 0.4, 0.0)) + texture(u_shadow, uvz + vec3(t * 0.4, -t, 0.0))
+    + texture(u_shadow, uvz + vec3(t, t * 0.4, 0.0)) + texture(u_shadow, uvz + vec3(-t * 0.4, t, 0.0)));
 }
 void main() {
   // A mirrored model shows only through the deck: where the sight line meets its plane.
@@ -168,21 +148,9 @@ void main() {
   }
   vec3 view = normalize((u_reflect > 0.5 ? vec3(u_eye.xy, ${f(2 * STAGE_FLOOR_Z)} - u_eye.z) : u_eye) - world);
   // Models are only ever turned, moved and scaled evenly.
-  mat3 turn = mat3(u_model) / length(u_model[0].xyz);
-  // The way in from the facet's hard edge: how the distance to it grows across the picture.
-  vec3 px = dFdx(v_position);
-  vec3 py = dFdy(v_position);
-  vec3 face = cross(px, py);
-  vec3 inward = (cross(py, face) * dFdx(v_edge) + cross(face, px) * dFdy(v_edge)) / max(1e-20, dot(face, face));
-  float grows = length(inward);
-  inward = grows > 0.1 ? inward / grows : vec3(0.0);
-  vec3 n = normalize(v_normal);
-  vec3 nx = dFdx(n);
-  vec3 ny = dFdy(n);
-  float curve = min(1.5, 0.7 * sqrt(dot(nx, nx) + dot(ny, ny)));
-  vec3 turned = turn * n;
+  vec3 turned = normalize(mat3(u_model) * v_normal);
   float side = dot(turned, view) < 0.0 ? -1.0 : 1.0;
-  n *= side;
+  vec3 n = v_normal * side;
   turned *= side;
   int material = int(v_tone + 0.001);
   float open = 1.0;
@@ -205,13 +173,12 @@ void main() {
     flash = u_flash * exp(-d * d);
   }
   vec3 lit = shadeHero(material, v_tone - float(material), v_edge, v_position, n,
-      inward, turn, u_toShade, world, normalize(transpose(mat3(u_model)) * view), view, u_perPixel / gl_FragCoord.w, curve,
+      u_toShade * turned, turned, world, normalize(transpose(mat3(u_model)) * view), view, u_perPixel / gl_FragCoord.w,
       u_shadowed > 0.5 ? keyLight(v_position, n) : 1.0, open, u_identity,
-      u_glow * (1.0 + 0.4 * u_highlight), u_highlight, flash, u_deck, u_mood, u_under, u_warm, u_contact,
-      u_lampAt, u_lampColor);
+      u_glow * (1.0 + 0.4 * u_highlight), u_highlight, flash, u_deck, u_mood, u_under, u_warm, u_contact);
   vec3 color = vec3(tonemapShoulder(lit.r), tonemapShoulder(lit.g), tonemapShoulder(lit.b));
   if (u_fog > 0.5) {
-    color = bayFog(color, v_world.xy);
+    color = bayFog(color, length(v_world.xy));
   }
   color = mix(color, u_haze.rgb, u_haze.a);
   float alpha = u_alpha * (u_reflect > 0.5 ? mirrored : 1.0);
@@ -272,8 +239,6 @@ export interface HeroShow {
   readonly glow: number;
   readonly mood: HeroMood;
   readonly deck: DeckState;
-  /** A small light standing by the body this frame. */
-  readonly lamp?: HeroLamp;
   /** 0..1 coverage. */
   readonly alpha: number;
   /** What stands on this body: it lays its contact shadow on every face turned up to it. */
@@ -318,8 +283,6 @@ export class HeroPass {
       'u_under',
       'u_warm',
       'u_contact',
-      'u_lampAt',
-      'u_lampColor',
       'u_haze',
       'u_groundGrid',
       'u_ground',
@@ -518,9 +481,6 @@ export class HeroPass {
     gl.uniform4f(at.u_under, ...mood.under, mood.warm);
     gl.uniform4f(at.u_warm, ...mood.warmFrom, mood.warmRim);
     gl.uniform1f(at.u_contact, mood.contact);
-    const lamp = show.lamp ?? LAMP_OUT;
-    gl.uniform4f(at.u_lampAt, ...lamp.at, lamp.reach);
-    gl.uniform3f(at.u_lampColor, ...lamp.color);
     gl.uniform4f(at.u_haze, ...mood.haze, mood.hazeShare);
     gl.uniform1f(at.u_alpha, show.alpha);
     gl.uniform1f(at.u_glow, show.glow);

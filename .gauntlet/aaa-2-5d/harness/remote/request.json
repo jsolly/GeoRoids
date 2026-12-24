@@ -1,35 +1,15 @@
 {
-  "kind": "play",
+  "kind": "run",
   "jobs": [
     {
-      "id": "play",
-      "runner": "macos-15",
-      "minutes": 15
+      "id": "command-wide-tow-fire-crew",
+      "case": "wide-tow-fire-crew",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
     }
   ],
-  "port": 4500,
-  "stackArgs": [],
-  "command": "'bash' 'all.sh' 'phone'",
-  "askedAt": 1798089768641,
-  "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/critic-p16r6-main/scripts",
-    "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/critic-p16r6-main/scripts"
-    ],
-    "links": [
-      [
-        "/home/user/wt-p16-hangar",
-        "."
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ]
-    ]
-  },
-  "target": "a4d9fddc2da166a23cfb52953791f0f9dc49e910"
+  "collect": "sout",
+  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4",
+  "askedAt": 1798089897781,
+  "target": "5cbb1413594912542c47ea130734077104f4ae1c with uncommitted edits"
 }

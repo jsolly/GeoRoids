@@ -184,6 +184,7 @@ export class GlSceneRenderer {
     | 'u_reach'
     | 'u_pulse'
     | 'u_focusColor'
+    | 'u_blocked'
     | 'u_floorLit'
     | 'u_floor'
     | 'u_floorMap'
@@ -205,9 +206,7 @@ export class GlSceneRenderer {
     | 'u_bursts'
     | 'u_burstCount'
   >;
-  private readonly rock: Program<
-    'u_view' | 'u_forms' | 'u_pixel' | 'u_smooth' | 'u_bursts' | 'u_burstCount'
-  >;
+  private readonly rock: Program<'u_view' | 'u_forms' | 'u_pixel' | 'u_bursts' | 'u_burstCount'>;
   private readonly rockShadow: Program<'u_view' | 'u_forms' | 'u_shadowDir'>;
   private readonly particle: Program<'u_view' | 'u_time'>;
   private readonly ribbon: Program<'u_view'>;
@@ -227,6 +226,7 @@ export class GlSceneRenderer {
     | 'u_void'
     | 'u_dustScale'
     | 'u_dustStreak'
+    | 'u_smooth'
     | 'u_sheenDrift'
     | 'u_lights'
     | 'u_lightCount'
@@ -322,6 +322,7 @@ export class GlSceneRenderer {
       'u_reach',
       'u_pulse',
       'u_focusColor',
+      'u_blocked',
       'u_floorLit',
       'u_floor',
       'u_floorMap',
@@ -347,7 +348,6 @@ export class GlSceneRenderer {
       'u_view',
       'u_forms',
       'u_pixel',
-      'u_smooth',
       'u_bursts',
       'u_burstCount',
     ]);
@@ -379,6 +379,7 @@ export class GlSceneRenderer {
       'u_void',
       'u_dustScale',
       'u_dustStreak',
+      'u_smooth',
       'u_sheenDrift',
       'u_lights',
       'u_lightCount',
@@ -777,6 +778,7 @@ export class GlSceneRenderer {
       focus.color[1],
       focus.color[2]
     );
+    gl.uniform1f(lu.u_blocked as WebGLUniformLocation, focus.blocked);
     // Contour ink is sized in CSS pixels so the floor stays crisp at every zoom.
     gl.uniform1f(lu.u_widthScale as WebGLUniformLocation, 1 / view.zoom);
     gl.uniform1f(lu.u_glowAlpha as WebGLUniformLocation, CONTOUR_INK.glowAlpha);
@@ -873,9 +875,6 @@ export class GlSceneRenderer {
       const ru = this.rock.uniforms;
       gl.uniform4f(ru.u_view as WebGLUniformLocation, view.centerX, view.centerY, viewX, viewY);
       gl.uniform1f(ru.u_pixel as WebGLUniformLocation, pixel);
-      // The extra taps are the first thing a machine that cannot keep up sheds.
-      const smooth = targets.samples >= 2 && this.sceneScale >= 1;
-      gl.uniform1i(ru.u_smooth as WebGLUniformLocation, smooth ? 1 : 0);
       this.bindForms(ru.u_forms as WebGLUniformLocation);
       setBurstLights(
         gl,
@@ -1013,6 +1012,9 @@ export class GlSceneRenderer {
       1 / view.zoom
     );
     gl.uniform2f(cu.u_dustStreak as WebGLUniformLocation, frame.dustStreak[0], frame.dustStreak[1]);
+    // It smooths what multisampling cannot, and a machine that cannot keep up sheds the two together.
+    const smooth = targets.samples >= 2 && this.sceneScale >= 1;
+    gl.uniform1i(cu.u_smooth as WebGLUniformLocation, smooth ? 1 : 0);
     gl.uniform2f(cu.u_sheenDrift as WebGLUniformLocation, frame.sheenDrift[0], frame.sheenDrift[1]);
     this.bindFloor(cu.u_floor as WebGLUniformLocation, cu.u_floorMap as WebGLUniformLocation);
     gl.activeTexture(gl.TEXTURE4);

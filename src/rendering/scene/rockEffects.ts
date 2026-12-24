@@ -138,11 +138,11 @@ const BURST_LOOK: Readonly<Record<RockMineralId, BurstLook>> = {
   },
   [ROCK_MINERAL.metal]: {
     dust: 0.75,
-    sparks: 1.5,
+    sparks: 1.1,
     embers: 2,
     billows: 0.6,
     pace: 1.3,
-    hot: 0.65,
+    hot: 0.3,
     ring: 0.3,
     cleaves: false,
     pops: 0,
@@ -943,13 +943,13 @@ export class RockEffects {
    */
   private shatter(frame: SceneFrame, rock: ShatteredRock, roids: readonly Roid[]): void {
     const identity = rockSurface(rock.mineral).identity;
-    const bright = lifted(rockSurface(rock.mineral).veinColor, 0.25);
+    const bright = lifted(fireOf(rock.mineral), 0.25);
     const glow = lifted(saturated(identity), 0.2);
     const r = burstRadius(rock.size);
     const look = BURST_LOOK[rock.mineral];
-    // First, so the sparks and embers burn over it.
-    this.fire(frame, rock, r);
+    // The fire burns over the dust, and the sparks and embers over both.
     this.dust(frame, rock, r * 1.1, Math.min(18, 9 + r / 9), 1);
+    this.fire(frame, rock, r);
     this.gatherObstacles(rock, roids);
     const part = this.random() * Math.PI * 2;
     this.shards.shatter(rock, part, frame.time, this.lead, this.obstacles, frame.particles);
@@ -1098,12 +1098,12 @@ export class RockEffects {
     const cold = rock.mineral === ROCK_MINERAL.ice || rock.mineral === ROCK_MINERAL.crystal;
     const burning = fireOf(rock.mineral);
     const turn = this.random() * Math.PI * 2;
-    const count = Math.round(Math.min(16, 8 + r / 10) * (cold ? 0.7 : 1));
+    const count = Math.round(Math.min(22, 11 + r / 8) * (cold ? 0.7 : 1));
     for (let i = 0; i < count; i++) {
       const angle = turn + (i + 0.5 * this.random()) * 2.4;
       const out = Math.sqrt((i + 0.4) / count);
       const speed = r * (0.5 + 1.5 * out + 0.8 * this.random());
-      const size = r * (0.62 - 0.26 * out + 0.14 * this.random());
+      const size = r * ((cold ? 0.62 : 0.78) - 0.3 * out + 0.16 * this.random());
       this.particle(
         frame,
         PARTICLE_KIND.dust,

@@ -9,17 +9,18 @@
   ],
   "port": 4470,
   "stackArgs": [],
-  "command": "'bash' 'all.sh' 'old'",
-  "askedAt": 1798103042833,
+  "command": "'bash' 'all.sh' 'new'",
+  "askedAt": 1798103042829,
   "scratch": {
     "cwd": "/tmp/claude-0/s/855914813762/scratchpad/shipbake/bench",
     "folders": [
       "/tmp/claude-0/s/855914813762/scratchpad/shipbake/bench",
-      "/tmp/claude-0/s/855914813762/scratchpad/shipbake/bench/out"
+      "/tmp/claude-0/s/855914813762/scratchpad/shipbake/bench/out",
+      "/tmp/claude-0/s/855914813762/scratchpad/shipbake/joined-wt"
     ],
     "links": [
       [
-        "/tmp/claude-0/s/855914813762/scratchpad/shipbake/joined-wt",
+        "/home/user/wt-ship-bake",
         "."
       ],
       [
@@ -32,5 +33,5 @@
       ]
     ]
   },
-  "target": "ab9ddedc530f287d0d19ce73a6fa83c0f2aee1b4"
+  "target": "d6dd170085e709497550592a3e9af2cc3e65b43b"
 }

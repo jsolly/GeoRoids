@@ -2,26 +2,32 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-wide-title-screen",
-      "case": "wide-title-screen",
-      "runner": "macos-15",
+      "id": "command-desktop-heavy-damage",
+      "case": "desktop-heavy-damage",
+      "runner": "ubuntu-24.04-arm",
       "minutes": 40
     },
     {
-      "id": "command-phone-title-screen",
-      "case": "phone-title-screen",
-      "runner": "macos-15",
+      "id": "command-phone-heavy-damage",
+      "case": "phone-heavy-damage",
+      "runner": "ubuntu-24.04-arm",
       "minutes": 40
     },
     {
-      "id": "command-wide-title-launch-hauler",
-      "case": "wide-title-launch-hauler",
-      "runner": "macos-15",
+      "id": "command-desktop-break-minerals",
+      "case": "desktop-break-minerals",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
+    },
+    {
+      "id": "command-phone-break-minerals",
+      "case": "phone-break-minerals",
+      "runner": "ubuntu-24.04-arm",
       "minutes": 40
     }
   ],
   "collect": "sout",
   "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4",
-  "askedAt": 1798137910825,
-  "target": "986ba4d6b51e8ad6574b1de3efc29f06b425fc0f"
+  "askedAt": 1798137936387,
+  "target": "07100daedd5f88981da1f8931a0bb88021dcbb92"
 }

@@ -1,69 +1,38 @@
 {
-  "kind": "run",
+  "kind": "play",
   "jobs": [
     {
-      "id": "command-base",
-      "case": "base",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 10
-    },
-    {
-      "id": "command-nothread",
-      "case": "nothread",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 10
-    },
-    {
-      "id": "command-onecpu",
-      "case": "onecpu",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 10
-    },
-    {
-      "id": "command-nocanvas",
-      "case": "nocanvas",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 10
-    },
-    {
-      "id": "command-noaccel",
-      "case": "noaccel",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 10
-    },
-    {
-      "id": "command-opacity",
-      "case": "opacity",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 10
-    },
-    {
-      "id": "command-clip",
-      "case": "clip",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 10
-    },
-    {
-      "id": "command-bfc",
-      "case": "bfc",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 10
-    },
-    {
-      "id": "command-fps",
-      "case": "fps",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 10
-    },
-    {
-      "id": "command-noimgdecode",
-      "case": "noimgdecode",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 10
+      "id": "play",
+      "runner": "macos-15",
+      "minutes": 14
     }
   ],
-  "collect": "results",
-  "command": "mkdir -p results; export TEST_SUITE=e2e; npm run build >/dev/null; case $REMOTE_CASE in nothread) export CHROME_ARGS=--disable-threaded-compositing;; onecpu) export CHROME_ARGS=\"--in-process-gpu --disable-gpu --disable-gpu-compositing\";; nocanvas) export PAGE_CSS=\"canvas { visibility: hidden !important; }\";; noaccel) export CHROME_ARGS=\"--disable-accelerated-2d-canvas\";; opacity) export PAGE_CSS=\"canvas { opacity: 0 !important; }\";; clip) export PAGE_CSS=\"canvas { clip-path: inset(0 0 99.5% 0) !important; }\";; bfc) export CHROME_ARGS=\"--num-raster-threads=4\";; fps) export CHROME_ARGS=\"--disable-frame-rate-limit --disable-gpu-vsync\";; noimgdecode) export CHROME_ARGS=\"--disable-checker-imaging --disable-partial-raster\";; esac; npx vitest run --config config/testing/vitest.ts --reporter=default --reporter=json --outputFile.json=results/results.json tests/game/joining.test.ts -t \"whole launch|Motion off|shortcuts\" || true",
-  "askedAt": 1798137896780,
-  "target": "86dc85ee34dc2395d79036e998a98fc1c4385edf with uncommitted edits"
+  "port": 4470,
+  "stackArgs": [
+    "--mode",
+    "dev"
+  ],
+  "command": "'node' '/home/user/wt-speed-terrain/.gauntlet/aaa-2-5d/harness/bounds.mjs' '--client-port' '4470' '--out' '/tmp/claude-0/s/855914813762/scratchpad/checks/b1'",
+  "askedAt": 1798137904856,
+  "scratch": {
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/checks/b",
+    "folders": [
+      "/tmp/claude-0/s/855914813762/scratchpad/checks/b"
+    ],
+    "links": [
+      [
+        "/home/user/wt-speed-terrain",
+        "."
+      ],
+      [
+        "/home/user/wt-speed-terrain/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ]
+    ]
+  },
+  "target": "07100daedd5f88981da1f8931a0bb88021dcbb92"
 }

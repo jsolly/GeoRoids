@@ -23,7 +23,6 @@ export function launchLoopbackBrowser(): Promise<Browser> {
     args: [
       '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost',
       '--disable-quic',
-      ...(process.env['CHROME_ARGS'] ?? '').split(' ').filter(Boolean),
     ],
   });
 }
@@ -89,7 +88,7 @@ interface PageWire {
  * each message that much later on its own held clock; one it still holds back is not yet sent, so
  * nothing the counts promise is ever in flight.
  */
-function holdPageInputs({ seed, tag, css }: { seed: number; tag: string; css: string }): void {
+function holdPageInputs({ seed, tag }: { seed: number; tag: string }): void {
   try {
     for (const preference of ['soundOn', 'musicOn']) {
       if (localStorage.getItem(preference) === null) {
@@ -117,7 +116,7 @@ function holdPageInputs({ seed, tag, css }: { seed: number; tag: string; css: st
   };
   const still = document.createElement('style');
   still.textContent =
-    '*, *::before, *::after { animation: none !important; transition: none !important; }' + css;
+    '*, *::before, *::after { animation: none !important; transition: none !important; }';
   document.addEventListener('DOMContentLoaded', () => document.head.append(still), { once: true });
   let sockets = 0;
   Object.defineProperty(globalThis, '__georoidsWire', { value: wire });
@@ -185,7 +184,7 @@ function holdPageInputs({ seed, tag, css }: { seed: number; tag: string; css: st
  */
 export async function heldPage(context: BrowserContext, seed: number): Promise<Page> {
   const page = await context.newPage();
-  await page.addInitScript(holdPageInputs, { seed, tag: String(seed), css: process.env['PAGE_CSS'] ?? '' });
+  await page.addInitScript(holdPageInputs, { seed, tag: String(seed) });
   await page.clock.pauseAt(PAGE_CLOCK_START);
   page.setDefaultTimeout(HANG_GUARD_MS);
   return page;

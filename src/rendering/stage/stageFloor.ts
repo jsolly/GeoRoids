@@ -6,15 +6,11 @@
  */
 
 import { WORLD_BOUNDARY } from '../../../shared/boundary';
-import { controlBlock, createHeightfield, createHeightGrid } from '../../../shared/heightfield';
+import { createHeightfield } from '../../../shared/heightfield';
 import { hullRadiusForKit } from '../../../shared/shipKits';
 import { TERRAIN } from '../../../shared/terrainConfig';
 import type { ShipKitId } from '../../../shared-types';
-import {
-  type MarchedGround,
-  marchHeightGrid,
-  traceContourRails,
-} from '../../physics/terrain/contours';
+import { extractIsoContours } from '../../physics/terrain/contours';
 import {
   CONTOUR_INK,
   type ContourInkStyle,
@@ -24,7 +20,6 @@ import {
   litInk,
 } from '../scene/floorLook';
 import { glslFloat, glslVec3, hexToRgb, type Rgb } from '../scene/shading';
-import type { StageView } from './stageCamera';
 
 /** The turntable's measured grid, in GeoRoids teal. */
 export const GRID_COLOR: Rgb = [0.55, 0.85, 0.95];
@@ -149,39 +144,25 @@ float floorInk(vec2 p, inout vec3 color, float alpha) {
 }`;
 
 /** How much of play's rim a stage rock's edge-on facet takes. */
-const FACET_RIM = 0.3;
-/** How much brighter the line is where two of a stage rock's faces meet. */
-export const ROCK_BORDER = 0.9;
-/** How far a stage rock's flat faces lean toward the round of the whole lump. */
-export const ROCK_ROUND = 0.42;
-/** How dark a face low on the lump sits against one out at its reach. */
-export const ROCK_HOLLOW = 0.55;
+const FACET_RIM = 0.22;
 
 /**
- * The rim term's silhouette weight on a stage rock, seen from the side: whatever turns edge-on to
- * the camera (`facing` is the normal's z in the camera's frame). A whole flat facet takes it where
- * play's rim is a hairline, so `FACET_RIM` keeps it to a tint. `STAGE_RIM_GLSL` is the same.
+ * The rim term's silhouette weight on a stage rock. Seen from the side (`fresnel` 1) the
+ * silhouette is whatever turns edge-on to the camera (`facing` is the light-frame normal's z);
+ * straight overhead (`fresnel` 0) it is the mesh's own outline, as in play. A whole flat facet
+ * takes the turned share where play's rim is a hairline, so `FACET_RIM` keeps it to a tint.
+ * `STAGE_RIM_GLSL` is the same expression.
  */
-export function stageRimEdge(facing: number): number {
-  return FACET_RIM * (1 - Math.max(facing, 0)) ** 3;
+export function stageRimEdge(meshEdge: number, facing: number, fresnel: number): number {
+  const turned = 1 - Math.max(facing, 0);
+  return meshEdge + (FACET_RIM * turned ** 3 - meshEdge) * fresnel;
 }
 
 export const STAGE_RIM_GLSL = `
-float stageRimEdge(float facing) {
+float stageRimEdge(float meshEdge, float facing, float fresnel) {
   float turned = 1.0 - max(facing, 0.0);
-  return ${glslFloat(FACET_RIM)} * turned * turned * turned;
+  return mix(meshEdge, ${glslFloat(FACET_RIM)} * turned * turned * turned, fresnel);
 }`;
-
-/** A stage rock's radius on screen, in CSS pixels. */
-export function rockPixels(
-  view: StageView,
-  { model: m }: { readonly model: Float32Array }
-): number {
-  const [x, y, z] = [m[12] as number, m[13] as number, m[14] as number];
-  const depth = Math.hypot(view.eye[0] - x, view.eye[1] - y, view.eye[2] - z);
-  const size = Math.hypot(m[0] as number, m[1] as number, m[2] as number);
-  return (size * view.focalPx) / Math.max(1, depth);
-}
 
 /** `u_ink` uniform values for `FLOOR_INK_GLSL`. */
 export function packInk(ink: StageInk, out: Float32Array): Float32Array {
@@ -211,27 +192,15 @@ export const STAGE_SCALE = hullRadiusForKit('hauler') / 30;
  * floor under the ship when the stage hands over is the floor play draws there.
  */
 const FLOOR_RADIUS = 1700 * STAGE_SCALE;
-const FLOOR_CELLS = 170;
 
 /** The contour floor around the world origin, from the world's own heightfield and contour interval, in play's ink. */
 export function stageFloorLines(): StageFloor {
   const field = createHeightfield(TERRAIN.DEFAULT_SEED, WORLD_BOUNDARY);
-  const region = { cx: 0, cy: 0, radius: FLOOR_RADIUS };
-  const grid = createHeightGrid(field, FLOOR_CELLS, region);
-  const levels = marchHeightGrid(field, grid, FLOOR_CELLS, TERRAIN.CONTOUR_INTERVAL, region);
-  // Play's own curves, so no corner shows where the chase runs low over the floor.
-  const ground: MarchedGround = {
-    field,
-    controls: controlBlock(field, region),
-    originX: -FLOOR_RADIUS,
-    originY: -FLOOR_RADIUS,
-    cell: (2 * FLOOR_RADIUS) / FLOOR_CELLS,
-    gridSize: FLOOR_CELLS,
-    heights: grid.heights,
-  };
-  for (const _line of traceContourRails(ground, levels)) {
-    // The title is loading: the floor is wanted whole, not a line at a time.
-  }
+  const levels = extractIsoContours(field, 170, TERRAIN.CONTOUR_INTERVAL, {
+    cx: 0,
+    cy: 0,
+    radius: FLOOR_RADIUS,
+  });
   let total = 0;
   for (const level of levels) {
     total += level.segments.length;

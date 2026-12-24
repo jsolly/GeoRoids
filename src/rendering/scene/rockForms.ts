@@ -986,7 +986,7 @@ class RockForms {
 export const rockForms = new RockForms();
 
 /** A convex piece of one face, flat, with what the twin and the stage light it by. */
-interface RockFace {
+export interface RockFace {
   /** Rock-local x, y per corner. */
   readonly points: readonly number[];
   /** The plane across each edge (corner k to k + 1), -1 where the edge lies on the silhouette. */
@@ -1010,7 +1010,7 @@ const SMALLEST_FACE = 2e-4;
  * block and hull; where another block stands higher, or a notch cuts lower, that
  * convex patch is taken away, which leaves convex pieces.
  */
-function rockFaces(form: RockForm): readonly RockFace[] {
+export function rockFaces(form: RockForm): readonly RockFace[] {
   const cached = faceCache.get(form);
   if (cached) {
     return cached;
@@ -1364,7 +1364,7 @@ float rockOutline(int row, vec2 p) {
   return rockShape(row, p).rim;
 }`;
 
-/** Expects `ROCK_FORM_GLSL` and a `void rockEdge(float, float, float, vec4)` before inclusion. */
+/** Expects `ROCK_FORM_GLSL` and a `void rockEdge(float, float, float, vec2)` before inclusion. */
 export const ROCK_EDGE_GLSL = `
 // One edge at most per entry, met in one place: a software renderer runs every copy of rockEdge.
 void rockEdges(int row, vec2 p, RockHit hit) {
@@ -1419,7 +1419,7 @@ void rockEdges(int row, vec2 p, RockHit hit) {
     }
     if (valley >= 0.0) {
       rockEdge(abs(h - hit.height) / max(length(other.xy - hit.plane.xy), 0.02),
-               fract((hit.plane.w + other.w) * 7.31 + hit.plane.w * other.w * 53.7), valley, other);
+               fract((hit.plane.w + other.w) * 7.31 + hit.plane.w * other.w * 53.7), valley, other.xy);
     }
   }
 }`;

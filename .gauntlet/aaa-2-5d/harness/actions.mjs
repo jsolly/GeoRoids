@@ -232,9 +232,6 @@ export const actions = {
   },
 
   wingmen(ctx, step) {
-    for (const name of step.targets ?? []) {
-      stagedRockId(ctx, name);
-    }
     ctx.session.setWingmen({
       mode: step.mode ?? 'follow',
       fire: step.fire === true,
@@ -485,8 +482,7 @@ export const actions = {
    * while orbiting until a contour is within capture reach (and, with `clearOfRocks`, no rock
    * rim is that close to the ship). With `toward: { dx, dy }` the ship flies straight at that
    * offset from where it starts instead of orbiting, so a scene staged beside a long rail
-   * approaches, locks and rides along it. With `flyOn` it leaves the rail the way it was going
-   * instead of turning straight back to that heading.
+   * approaches, locks and rides along it.
    */
   async contourRide(ctx, step) {
     const observer = ctx.observer;
@@ -573,20 +569,12 @@ export const actions = {
       await sleep(TICK_MS);
     }
     await due();
-    const leaving = (await observer.state())?.ship;
     await observer.toggleContourLock();
     await sleep(step.releaseCaptureMs ?? 120);
     await captureIf(ctx, captures.release);
     const coastUntil = Date.now() + (step.coastMs ?? 1200);
     while (Date.now() < coastUntil) {
-      if (step.flyOn && leaving) {
-        await observer.steerToward(await observer.state(), {
-          x: leaving.x + leaving.vx * 1000,
-          y: leaving.y + leaving.vy * 1000,
-        });
-      } else {
-        await orbit();
-      }
+      await orbit();
       await sleep(TICK_MS);
     }
     return { achieved: true, attempts, heldWholeRide: held, relocks };
@@ -727,7 +715,8 @@ export const actions = {
    * Captures: aim, attach, drag. The scene leaves the hauler at rest within one throw of the
    * rock, so it turns onto the rock in place, throws once and reads the outcome; it never
    * flies to a rock, so its hull never meets one. The drag is a straight haul away from the
-   * rock, which then trails on the hauler's line. With `dragTicks` instead of `dragMs` the
+   * rock, which then trails on the hauler's line. With `shotsFirst` it first fires that many
+   * bolts across the line, which are in flight as the cable is thrown. With `dragTicks` instead of `dragMs` the
    * drag ends on the server's clock: once the page has heard `dragTicks` server ticks, or,
    * with `dragPx`, once the hull has hauled that far, whichever comes first; `guardMs` only
    * bounds a hang, and a drag it ends is not achieved.
@@ -749,6 +738,16 @@ export const actions = {
     const rock = rockById(await observer.state(), rockId);
     if (!rock) {
       return { achieved: false, reason: `the staged rock ${step.rock} is not in view` };
+    }
+    if (step.shotsFirst) {
+      // Across the line to the cargo, so the bolts are still flying when the cable goes out.
+      const { ship } = await observer.state();
+      const aside = { x: ship.x - (rock.y - ship.y) * 4, y: ship.y + (rock.x - ship.x) * 4 };
+      await observer.faceToward(aside, { tolerance: 0.06, timeoutMs: 3000 });
+      for (let shot = 0; shot < step.shotsFirst; shot++) {
+        await observer.fire(await observer.state(), aside);
+        await sleep(270);
+      }
     }
     await observer.faceToward(rock, { tolerance: 0.06, timeoutMs: 3000 });
     const before = await observer.state();

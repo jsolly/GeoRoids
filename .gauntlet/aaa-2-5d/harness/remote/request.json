@@ -8,8 +8,8 @@
     }
   ],
   "collect": "times",
-  "command": "mkdir -p times; ln -s \"$HARNESS_DIR\" /tmp/hdir; R=$PWD\ndate -u; node /tmp/hdir/frame-times.mjs --new \"$R\" --old \"$BESIDE_DIR\" --out \"$R/times\"; code=$?; date -u; echo \"frame-times exit $code\" | tee -a times/exits.txt\n{\necho \"== status through link\"; node /tmp/hdir/stack.mjs status --client-port 4410; echo \"exit $?\"\necho \"== start through link\"; node /tmp/hdir/stack.mjs start --checkout \"$R\" --client-port 4410; echo \"exit $?\"\necho \"== perf through link\"; node /tmp/hdir/perf.mjs --client-port 4410 --case desktop --seconds 6 --warmup 3 --headed --out times/perf-link.json; echo \"exit $?\"\necho \"== harness.sh perf through link\"; /tmp/hdir/harness.sh perf --client-port 4410 --case phone --seconds 6 --warmup 3 --headed --out times/perf-sh.json; echo \"exit $?\"\necho \"== perf from inside its folder\"; (cd \"$HARNESS_DIR\" && node perf.mjs --client-port 4410 --case desktop --pilots 1 --seconds 5 --warmup 3 --headed --out \"$R/times/perf-in.json\"); echo \"exit $?\"\necho \"== perf from inside linked folder\"; (cd /tmp/hdir && node ./perf.mjs --client-port 4410 --case nonsense); echo \"exit $?\"\necho \"== stop from inside linked folder\"; (cd /tmp/hdir && node ./stack.mjs stop --client-port 4410); echo \"exit $?\"\n} > times/links.txt 2>&1\nexit $code",
-  "askedAt": 1798087807296,
-  "target": "d16f189c6f9829189cec7e2aa8f8d2b6488ac691",
+  "command": "R=$PWD; mkdir -p times; cd \"$HARNESS_DIR\"; date -u\nnode frame-times.mjs --new \"$R\" --old \"$BESIDE_DIR\" --out \"$R/times\"; code=$?; date -u; echo \"frame-times exit $code\" | tee -a \"$R/times/exits.txt\"; exit $code",
+  "askedAt": 1798087832140,
+  "target": "d16f189c6f9829189cec7e2aa8f8d2b6488ac691 with uncommitted edits",
   "beside": "d16f189c6f9829189cec7e2aa8f8d2b6488ac691"
 }

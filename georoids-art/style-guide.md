@@ -462,15 +462,8 @@ corner-anchored and quieter than the ships; there is no giant centered score.
   would only down the pilot together count as one blow. Calls keep seconds apart
   and never open with too little time left to steer, and the hull-critical plate
   speaks once until the hull is repaired, so a thick field never cries wolf.
-  Every other rock on course gets darts closing on the hull and a glow on its
-  struck side, and nothing more. The darts stay close to the hull and are never
-  an arc, which is what a hull wears. One plate speaks for one blow: its count
-  only falls, and it says how that blow ended before the next slides in.
-- **Critical is steady.** Below 35% hull the pilot's own state is the loudest and
-  stillest thing on the screen: a near-white figure on a solid red plate, half as
-  large again, both in the pilot panel and under the ship's own arc. The panel is
-  solid whatever flies behind it, the arc never dims below 60%, and the
-  screen's edge burns a steady red. Nothing about it blinks out.
+  Every other rock on course gets an arc on the ship and a glow on its struck
+  side, and nothing more.
 - **Meteors are bodies.** A meteor is a solid, lit, burning rock drawn at its hit
   size with a tapering tail behind its flight, never a ring or an outline.
 - **Radar tiers.** Crew, the nearest furnace and threats come first: largest,
@@ -479,14 +472,10 @@ corner-anchored and quieter than the ships; there is no giant centered score.
   they cluster. Every other rock is a faint disc scaled to its size over a soft haze, so a
   busy field looks busy; one the HUD calls turns red. North and the range sit on
   tabs cast into the bezel, never on the plot or loose beside it.
-- **One goal at a time.** The build order on the HUD names the next thing to bring,
-  how much is missing and its gauge, always in the same places; the universe map
-  lists all of it.
 - **World words.** Every name and figure on the playfield goes through one
   layout that hands out places by rank, so text never prints over text or over a
   ship. A word with no free place waits. A place's name keeps to one side of it
-  and moves only when that side stays blocked. Names step back to a third of their
-  strength for a second after a blow on the pilot, a rescue call excepted.
+  and moves only when that side stays blocked.
 - **A partner has one mark.** Their range is said once, in the roster, whose row
   stays, in the place it first took, while they are down, respawning or cut off. A crew ship in sight wears its name, and a hull arc while
   it is hurt ([Crew hulls](#crew-hulls)); one
@@ -520,9 +509,7 @@ corner-anchored and quieter than the ships; there is no giant centered score.
   nuggets of its mineral, flies into that mineral's place in the build order, and
   a barren rock throws none. Everyone in view whom the haul paid gets a
   smaller gold figure by their ship, so a shared haul looks shared. The whole
-  figure, caption included, stays on screen when the furnace is at its edge and
-  clear of every hull, the pilot's own first. The hearth that paid flares while the
-  figure stands.
+  figure, caption included, stays on screen when the furnace is at its edge.
 - **Quiet at rest.** What has not changed is not written: a ready tool, a full
   count or a loadout belongs to its button, not to a second line of small text.
 
@@ -554,21 +541,32 @@ play uses it.
 - **Title hulls.** The title and its ship cards draw the hangar's own hero models
   with the pilot's refit on them, so the ship on the pad, in the hangar and in
   the card is one ship. Both renderers shade every pixel of it.
-- **Hangar models.** The hangar's ships, modules and items come from a denser
-  faceted source (`src/rendering/hangar/hero/`) with three scales of detail: the
-  silhouette, then panels and hardware, then rivets, seams and stencils. Large
-  plates also carry access hatches and louvred vents let into the paint
-  (`heroLight.ts`), clear of every hard edge, so no panel reads as bare plastic.
-  Hard edges are rounded and round parts have twice play's sides. Inventory items
-  are small hardware seen close: their shells are separate curved plates with real
-  grooves (`Solid.shell`), never the hulls' printed plating.
+- **Hangar models.** The hangar's hulls and modules are modelled in Blender
+  (`scripts/models/hero/`) and stand up to a camera a hand's breadth away: round
+  parts are round, edges are bevelled, ends are closed, and structure shows under
+  the skins at every gap. Detail keeps to three scales: large calm painted areas,
+  then panel breaks and a few fittings that each do something (a filler, a
+  walkway, a grab rail), then machinery only where parts meet. Panels part at a
+  thin groove; no dark outline runs round every plate. Soft shadow is baked into
+  each corner and bounced light keeps the underside readable. Lamps sit in a
+  recess with a white-hot core, and spill their color on the metal round them.
+  Inventory items and the bay come from the TypeScript modeller (`solid.ts`).
+- **Hangar livery.** Teal covers most of a hull's top as one calm plane. Cream takes one or
+  two big blocks: the Scout's flanks and outer wings, the Hauler's noses and sponsons. Amber
+  marks only the tips. Machinery, intakes and seams stay dark; small patches of a second color
+  never break up a painted panel.
 - **Exploded view.** Modules leave along their mount axes in 3D. A swap flies the
-  old module off and the new one in while the rest stay out; only seating the
-  modules closes the ship. The turntable opens on a view where no module covers
+  old module off its mount first; the new one then flies in, hangs a moment and
+  is pulled home with a clunk, a flash at the joint, sparks and a small kick, all
+  while the rest stay out; only seating the modules closes the ship. The turntable opens on a view where no module covers
   another, and a chosen module is framed by its own outline.
-- **Held up to compare.** A module card under the pointer shows its part on the
-  mount in place of the fitted one: half its own surface, half teal outline, so a
-  candidate never passes for what is fitted.
+- **Held up to compare.** A module card under the pointer, or tapped, shows its
+  real part on the mount in place of the fitted one, in its own finishes, with a
+  thin teal rim and one bright line that scans over it as it arrives. Only the
+  card's **Fit** key commits.
+- **The part in hand.** The camera reaches a chosen part in about half a second
+  and keeps it inside the free stage the whole way, lit from the pilot's side. A
+  callout fades in only when its part has settled.
 - **Engines as the payoff.** With the modules off their mounts the engine throats
   go cold. As they seat, the turntable brings the tail quarter toward the player,
   and the drive fires a one-second test burn in its own color and shape: amber for
@@ -583,8 +581,9 @@ play uses it.
   camera pushes in while the turntable brings the ship round to its three-quarter
   view; every new subject gets a shorter push. Reduced motion skips all of it and
   the flare.
-- **A bay at work.** Behind the ship a service drone makes its rounds, a welder
-  works in bursts, floor vents breathe steam, and one warm lamp swings so its
+- **A bay at work.** Behind the ship a service drone makes its rounds, the
+  bay's tug hauls crates past the blast door, the ground crew go about their work, a
+  welder works in bursts, floor vents breathe steam, and one warm lamp swings so its
   light travels over the hull. All of it stays dimmer than the ship, and none of
   it runs with reduced motion.
 - **Title stage.** The model sits on a measured grid with fore and port axis

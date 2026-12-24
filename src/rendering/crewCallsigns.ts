@@ -1,7 +1,6 @@
 import { PALETTE } from '../constants';
 import type { Player } from '../entities/player/Player';
 import { hexToRgb, type Rgb } from './scene/shading';
-import { PILOT_MARKS } from './scene/shipLight';
 
 /**
  * Partner callsign colors, in the order partners take them. The first is the canon teammate sky
@@ -24,8 +23,7 @@ const CALLSIGN_NAMES: Readonly<Record<string, string>> = {
  * Each pilot's identity color on this screen, read once a frame. The local pilot is always teal;
  * partners (human pilots, not AI workers) take the callsign palette in join order. A color belongs
  * to its pilot for the whole session: nobody else's color moves when a pilot leaves, and one who
- * comes back under the same name gets theirs back. Each color goes with a wing marking of its own,
- * so two pilots tell apart by shape as well. One color carries a pilot through their hull's
+ * comes back under the same name gets theirs back. One color carries a pilot through their hull's
  * livery and engine trail, world nameplate and hull arc, roster row, radar arrow and screen-edge
  * beacon.
  */
@@ -102,15 +100,6 @@ class CrewCallsigns {
   nameOf(id: string): string | null {
     const hex = this.hex.get(id);
     return hex === undefined ? null : (CALLSIGN_NAMES[hex] ?? null);
-  }
-
-  /** The pilot's wing marking (`PILOT_MARKS`), or -1 for a hull that is not crew. */
-  markOf(id: string): number {
-    const slot = this.slots.get(id);
-    if (slot !== undefined) {
-      return 1 + (slot % (PILOT_MARKS.count - 1));
-    }
-    return this.hex.has(id) ? 0 : -1;
   }
 
   /** The callsign as 0..1 channels for the lit scene, or null for a hull that is not crew. */

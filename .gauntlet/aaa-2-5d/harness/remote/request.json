@@ -4,23 +4,21 @@
     {
       "id": "play",
       "runner": "macos-15",
-      "minutes": 15
+      "minutes": 40
     }
   ],
-  "port": 4470,
+  "port": 4340,
   "stackArgs": [],
-  "command": "'bash' 'bench.sh'",
-  "askedAt": 1798105942083,
+  "command": "'node' 'iso.mjs'",
+  "askedAt": 1798106037419,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/shipbake/bench4",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/critic-audio-r10/iso",
     "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/shipbake/bench4",
-      "/tmp/claude-0/s/855914813762/scratchpad/shipbake/bench4/out",
-      "/tmp/claude-0/s/855914813762/scratchpad/shipbake/joined-wt"
+      "/tmp/claude-0/s/855914813762/scratchpad/critic-audio-r10/iso"
     ],
     "links": [
       [
-        "/home/user/wt-ship-bake",
+        "/home/user/wt-audio",
         "."
       ],
       [
@@ -33,5 +31,5 @@
       ]
     ]
   },
-  "target": "c94f80601d3475b51e7f33c557984fc0e51b54f9"
+  "target": "3f044d6fe470f11bf84fdac21749122bd7b47f5d"
 }

@@ -213,6 +213,33 @@ test('A pilot cannot fly faster and faster by claiming bounce after bounce off o
   expect(Math.max(...accepted)).toBeLessThan(FORGED_SPEED);
 });
 
+test('A pilot riding between two drifting boulders cannot fly faster and faster by claiming bounces off both', async () => {
+  const drift = 1;
+  const beside = hullRadiusForKit('scout') + 80 + 2;
+  const boulder = { material: 'metal', size: 80, velocity: { x: drift, y: 0 } } as const;
+  const world = await testWorld({
+    seed: 22,
+    scene: {
+      pilots: [{ name: 'Scout', kit: 'scout', at: FIELD }],
+      rocks: [
+        { ...boulder, id: 'above', at: { x: FIELD.x, y: FIELD.y - beside } },
+        { ...boulder, id: 'below', at: { x: FIELD.x, y: FIELD.y + beside } },
+      ],
+      joinProtection: false,
+    },
+  });
+  const pilot = world.pilot('Scout');
+  const accepted = await forgePoses(world, pilot, 120, (step) => ({
+    position: { x: rockIn(latestFrame(pilot), 'above').position.x + drift, y: FIELD.y },
+    velocity: { x: 0.1 * step, y: 0 },
+    motionTick: serverTick(world.engine) + 1,
+    bounced: ['above', 'below'],
+  }));
+  expect(accepted.length).toBeGreaterThan(0);
+  // A boulder can throw a ship at twice its own drift at most, and there are two of them.
+  expect(Math.max(...accepted)).toBeLessThan(4 * drift + 0.5);
+});
+
 test('A pilot cannot be thrown by a boulder still on its way to them by naming the tick it will reach them', async () => {
   const beside = hullRadiusForKit('scout') + 40;
   const world = await testWorld({

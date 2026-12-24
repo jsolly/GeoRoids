@@ -666,7 +666,7 @@ play uses it.
   seat, at consoles with rows of switches and lit screens (`cabin()` in
   `heroCabin.ts`), drawn from one table in both renderers. The pilot blinks, looks
   about and works the panels, turns and salutes when its ship is chosen, and takes
-  the throttle at launch. Dark parts keep a lit edge. No loose lights stand in for a cabin.
+  the throttle at launch. Dark parts keep a lit edge. Nothing in the cab may touch the glass, which would cut it off. No loose lights stand in for a cabin.
 - **Pedestal and names.** The pedestal is a dark plinth with one thin steel edge. Its axes are named
   beside their lines in the HUD's lettering (`stencil.ts`), never across them.
   Each callout stands against its own part, on the side that covers least of the
@@ -681,8 +681,10 @@ play uses it.
   whose shot is too tall for the horizon, a small one stands past the partner's pad
   so its fire is in frame. Rocks hang well behind the pads, clear of the menu's
   column, cut and veined as play's rocks are, and the air dims the far ones. When
-  the ships change places they pass well to the right of that column, and the one
-  leaving keeps its rim light the whole way. Idle exhaust is a glow inside the bells. The menu floats
+  the ships change places they pass well to the right of that column in one unbroken
+  move: where a ship faces, its paint and its light go only by how far round its pad has
+  come, it turns its nose the way it goes and swings back in, and the one leaving keeps
+  its rim light the whole way. Idle exhaust is a glow inside the bells. The menu floats
   over the stage with no panel behind it, and **Enter Universe** is in view,
   unscrolled, at every size. Nothing lies over the hero or the furnace; on an
   upright phone only the partner's tag and a small turn sign sit in the shot.

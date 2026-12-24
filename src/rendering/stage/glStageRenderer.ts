@@ -793,7 +793,7 @@ export class GlStageRenderer {
     gl.enable(gl.DEPTH_TEST);
     gl.depthFunc(gl.LEQUAL);
     gl.depthMask(true);
-    const chosen = frame.heroes.find((hero) => hero.chosen);
+    const chosen = frame.heroes.find((hero) => hero.leads);
     if (chosen) {
       const { toShade } = heroCamera(view, frame.light, chosen.place, dpr);
       const light =
@@ -875,14 +875,14 @@ export class GlStageRenderer {
       this.drawPad(frame, chosen, dpr, true);
     }
     for (const hero of frame.heroes) {
-      if (!hero.chosen) {
+      if (!hero.leads) {
         this.drawPad(frame, hero, dpr, false);
       }
     }
     this.drawFoundry(frame, dpr);
     this.drawRocks(frame, dpr);
     for (const hero of frame.heroes) {
-      if (hero.shown && !(hero.chosen && frame.veil)) {
+      if (hero.shown && !(hero.leads && frame.veil)) {
         this.drawShip(frame, hero, dpr);
       }
     }
@@ -934,9 +934,9 @@ export class GlStageRenderer {
 
   private drawShip(frame: StageFrame, hero: StageHero, dpr: number): void {
     const camera = heroCamera(frame.view, frame.light, hero.place, dpr);
-    const body = this.ship(hero, hero.chosen ? 'near' : 'far');
+    const body = this.ship(hero, hero.leads ? 'near' : 'far');
     this.pass.layDepth(camera, body);
-    this.pass.draw(camera, { ...hero, alpha: hero.opacity, unshadowed: !hero.chosen }, body);
+    this.pass.draw(camera, { ...hero, alpha: hero.opacity, unshadowed: !hero.leads }, body);
   }
 
   /** The nebula over the whole shot, and the moon in it. */
@@ -1002,12 +1002,12 @@ export class GlStageRenderer {
       ...hero,
       mood: hero.padMood,
       alpha: 1,
-      unshadowed: !hero.chosen,
+      unshadowed: !hero.leads,
       standing: { grid: whole, toModel: toModel(hero.ship) },
     };
-    if (hero.shown && !(hero.chosen && frame.veil)) {
+    if (hero.shown && !(hero.leads && frame.veil)) {
       // The deck under the ship is never seen: lay the ship's depth first, and light only the rest.
-      this.pass.layDepth(camera, this.ship(hero, hero.chosen ? 'near' : 'far'));
+      this.pass.layDepth(camera, this.ship(hero, hero.leads ? 'near' : 'far'));
     }
     this.pass.layDepth(camera, pad);
     this.pass.draw(camera, show, pad);

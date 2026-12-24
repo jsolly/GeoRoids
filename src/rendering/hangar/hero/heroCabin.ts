@@ -121,8 +121,8 @@ interface Seat {
 
 const SEATS: readonly Seat[] = [
   { head: [0.302, 0, 0.226], radius: 0.041, throttle: 1 },
-  { head: [-0.03, 0.074, 0.236], radius: 0.036, throttle: -1 },
-  { head: [-0.03, -0.074, 0.236], radius: 0.036, throttle: 1 },
+  { head: [-0.046, 0.062, 0.216], radius: 0.033, throttle: -1 },
+  { head: [-0.046, -0.062, 0.216], radius: 0.033, throttle: 1 },
 ];
 
 interface CabinShape {
@@ -165,7 +165,11 @@ interface Cab {
   readonly sill: number;
 }
 
-/** The Scout's single tub and the Hauler's side-by-side cab, in model space. The Scout's glass starts forward of the Hauler's. */
+/**
+ * The Scout's single tub and the Hauler's side-by-side cab, in model space, where the Hauler's hull is
+ * drawn at `HAULER_SCALE`. All of it stands clear inside the glass: whatever pokes through a pane is
+ * cut off there. The Scout's glass starts forward of the Hauler's.
+ */
 const SCOUT_GLASS_FROM = 0.08;
 const SCOUT_PANEL: CabinShape = {
   round: false,
@@ -175,8 +179,8 @@ const SCOUT_PANEL: CabinShape = {
 };
 const HAULER_PANEL: CabinShape = {
   round: false,
-  at: [0.074, 0, 0.158],
-  half: [0.016, 0.14, 0.022],
+  at: [0.046, 0, 0.144],
+  half: [0.014, 0.088, 0.018],
   finish: CABIN.panel,
 };
 const CABS: readonly [Cab, Cab] = [
@@ -201,11 +205,11 @@ const CABS: readonly [Cab, Cab] = [
       HAULER_PANEL,
       ...manned(SEATS[1] as Seat),
       ...manned(SEATS[2] as Seat),
-      { round: false, at: [0.012, 0, 0.158], half: [0.05, 0.018, 0.016], finish: CABIN.console },
+      { round: false, at: [-0.012, 0, 0.146], half: [0.044, 0.016, 0.014], finish: CABIN.console },
     ],
-    from: [-0.108, -0.19, 0.08],
-    to: [0.1, 0.19, 0.34],
-    sill: 0.176,
+    from: [-0.091, -0.166, 0.08],
+    to: [0.077, 0.166, 0.284],
+    sill: 0.15,
   },
 ];
 
@@ -285,7 +289,7 @@ export function crewRig(pose: CrewPose, rig: CrewRig = new Float32Array(CREW_ROW
       const grip: Vec3 = [1.95, 0.6 * arm, -1.5];
       const busy = blend(
         grip,
-        works ? lever : [2.75, 0.5 * arm, -1.25],
+        works ? lever : [2.45, 0.5 * arm, -1.4],
         works ? pose.throttle : pose.reach * (mate ? 0 : 1)
       );
       // A hand on its way anywhere is lifted clear of what it left.
@@ -293,12 +297,12 @@ export function crewRig(pose: CrewPose, rig: CrewRig = new Float32Array(CREW_ROW
       // The greeting is the starboard hand's: from the lens it stands clear beside the visor.
       const saluting = arm < 0 ? greeting : 0;
       const [ca, sa] = [Math.cos(pose.aside), Math.sin(pose.aside)];
-      const brow: Vec3 = [0.94 * ca + 0.86 * sa, 0.94 * sa - 0.86 * ca, 0.16];
+      const brow: Vec3 = [0.94 * ca + 0.86 * sa, 0.94 * sa - 0.86 * ca, 0.02];
       const wrist = blend([busy[0], busy[1], busy[2] + lift], brow, saluting);
       const bent = elbow(shoulder, wrist, [0.1, (0.75 - saluting * 0.35) * arm, -0.75]);
       const reaching = blend(
         [0.5, -0.05 * arm, -0.1],
-        [-0.05 * ca - 0.24 * sa, 0.24 * ca - 0.05 * sa, 0.5],
+        [-0.05 * ca - 0.24 * sa, 0.24 * ca - 0.05 * sa, 0.34],
         saluting
       );
       rod(shoulder, 0.46, bent, CABIN.sleeve);

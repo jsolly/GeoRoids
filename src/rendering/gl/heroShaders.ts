@@ -274,14 +274,14 @@ ${BLOW_GLSL}
 /** The shade other parts cast here: walk the height map toward the key light. */
 float keyShadow(vec3 p) {
   float shade = 0.0;
-  float step = 0.016;
-  float t = 0.016;
-  for (int i = 0; i < 13; i++) {
+  float step = 0.02;
+  float t = 0.018;
+  for (int i = 0; i < 9; i++) {
     vec3 q = p + v_key * t;
     vec4 s = textureLod(u_surface, mapUv(q.xy), 2.0);
     shade = max(shade, smoothstep(0.004, 0.03 + t * 0.2, s.b * HEIGHT_RANGE * s.a - q.z));
     t += step;
-    step *= 1.13;
+    step *= 1.22;
   }
   return 1.0 - shade;
 }
@@ -413,6 +413,7 @@ void main() {
       + inside * lampLight * ${glslFloat(CABIN.gain)} * (1.0 - 0.8 * sky)
       + (${glslVec3(SHIP_LIGHT.sky)} * sky + vec3(1.0, 0.98, 0.94) * 1.4 * glint) * (0.45 + 0.55 * shadow) * exposure
       + ${glslVec3(SHIP_LIGHT.kicker)} * 0.5 * fresnel + emissive * 0.4;
+    color *= 1.0 - 0.7 * burn;
   } else {
     color += emissive;
   }

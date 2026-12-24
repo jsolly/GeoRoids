@@ -114,7 +114,8 @@ const HULL_HIT = {
   arcsPerSecond: 7,
 } as const;
 const HIT_SPARK: Readonly<Rgb> = [1, 0.66, 0.3];
-const HULL_SMOKE: Readonly<Rgb> = [0.15, 0.15, 0.18];
+/** Pale enough to show over the near-black floor. */
+const HULL_SMOKE: Readonly<Rgb> = [0.3, 0.3, 0.33];
 const ARC_SPARK: Readonly<Rgb> = [1, 0.8, 0.45];
 
 /** Exhaust ribbons. */
@@ -358,8 +359,8 @@ const VAPOUR = {
     Record<ShipKitId, readonly [f: number, p: number]>
   >,
   life: 0.42,
-  halfWidth: 0.05,
-  alpha: 0.55,
+  halfWidth: 0.065,
+  alpha: 0.95,
   color: [0.8, 0.94, 1] as Rgb,
   shocks: 0,
   wobble: 0,
@@ -872,7 +873,7 @@ export class ShipScene {
         r: HULL_SMOKE[0],
         g: HULL_SMOKE[1],
         b: HULL_SMOKE[2],
-        a: 0.4 + 0.35 * failing,
+        a: 0.65 + 0.3 * failing,
         kind: PARTICLE_KIND.smoke,
         drag: 1.2,
         curl: (this.random() - 0.5) * ship.r * 0.5,
@@ -1343,9 +1344,9 @@ export class ShipScene {
       life: 0.5 + 0.3 * this.random(),
       size0: ship.r * 0.12,
       size1: ship.r * 0.42,
-      r: 0.1 + 0.14 * identity[0],
-      g: 0.1 + 0.14 * identity[1],
-      b: 0.12 + 0.14 * identity[2],
+      r: 0.14 + 0.2 * identity[0],
+      g: 0.14 + 0.2 * identity[1],
+      b: 0.16 + 0.2 * identity[2],
       a: 0.42,
       kind: PARTICLE_KIND.smoke,
       drag: ENGINE_TRAIL.drag,

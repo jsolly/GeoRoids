@@ -46,7 +46,7 @@ export const SHIP_LIGHT = {
   /** The coats of `shipLivery.ts` besides the pilot's own; cream carries a little of the pilot's colour. */
   cream: [0.8, 0.77, 0.68] as Rgb,
   creamCrew: 0.12,
-  steel: [0.34, 0.36, 0.41] as Rgb,
+  steel: [0.27, 0.29, 0.34] as Rgb,
   amber: [0.95, 0.52, 0.08] as Rgb,
   black: [0.028, 0.032, 0.045] as Rgb,
   /** How strongly the pilot's own marking is painted, in the same cream. */
@@ -54,8 +54,8 @@ export const SHIP_LIGHT = {
   /** How far worn edges chip through to bare steel. */
   wear: 0.62,
   /** Canopy glass, near black, and the sky it mirrors. */
-  glass: [0.05, 0.12, 0.22] as Rgb,
-  sky: [0.5, 0.78, 0.96] as Rgb,
+  glass: [0.035, 0.08, 0.16] as Rgb,
+  sky: [0.82, 0.96, 1.1] as Rgb,
   /** How far a hull's paint is pushed from grey: enamel, not pastel. */
   vivid: 1.42,
   /** How far the hull's broad form (its blurred height) turns each face, so pods read as volumes. */
@@ -151,8 +151,8 @@ const CHANNELS = [0, 1, 2] as const;
  */
 const HULL_PARTS: readonly { material: number; tint: Rgb; crew: number; gloss: number }[] = [
   { material: MESH_MATERIAL.panel, tint: [0.088, 0.098, 0.128], crew: 0.09, gloss: 0.55 },
-  { material: MESH_MATERIAL.metal, tint: [0.46, 0.48, 0.53], crew: 0.05, gloss: 1.15 },
-  { material: MESH_MATERIAL.cargo, tint: [0.12, 0.13, 0.16], crew: 0.1, gloss: 0.8 },
+  { material: MESH_MATERIAL.metal, tint: [0.33, 0.35, 0.4], crew: 0.05, gloss: 1 },
+  { material: MESH_MATERIAL.cargo, tint: [0.1, 0.11, 0.14], crew: 0.12, gloss: 0.45 },
   { material: MESH_MATERIAL.ceramic, tint: [0.84, 0.8, 0.72], crew: 0.03, gloss: 0.6 },
 ];
 
@@ -375,7 +375,7 @@ export const CABIN = {
     Record<'scout' | 'hauler', readonly [x: number, y: number, reach: number]>
   >,
   lamp: [0.1, 0.42, 0.46] as Rgb,
-  gain: 0.6,
+  gain: 0.36,
   helmet: [0.66, 0.7, 0.74] as Rgb,
   /** The helmet's radius as a share of the lamp's reach. */
   helmetSize: 0.21,
@@ -420,7 +420,7 @@ vec3 vividPaint(vec3 paint) {
  * Blotches that spread as the hull fails, and the scar of the last blow: how far out from the
  * hull's middle it sits, its radius at the first scratch and how that grows with lost health.
  */
-const SCORCH = { spread: 0.55, soft: 0.2, out: 0.58, scar: 0.2, scarGrowth: 0.55 } as const;
+const SCORCH = { spread: 0.55, soft: 0.2, out: 0.58, scar: 0.3, scarGrowth: 0.5 } as const;
 
 /**
  * How burnt a hull that has lost `damage` (0..1) of its health is at model point (x, y): 0 clean,

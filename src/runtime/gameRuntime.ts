@@ -41,6 +41,7 @@ import { readStoredResumeName } from '../network/services/resumeCredential';
 import { prepareTerrain } from '../physics/terrain/terrainSession';
 import { canvasManager, type PlayfieldGeometry } from '../rendering/canvasSurface';
 import { crewCallsigns } from '../rendering/crewCallsigns';
+import { warmHud } from '../rendering/hud/hudWarmUp';
 import { hullScale } from '../rendering/scene/shipScene';
 import type { StageArrival } from '../rendering/stage/stageScene';
 import { mountTitleStage } from '../rendering/stage/titleStage';
@@ -232,6 +233,10 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
     cleanup.push(() => controller.detachRuntime());
     controller.attachRuntime();
     prepareTerrain(TOWN_SQUARE);
+    const hud = canvasManager.getContext();
+    if (hud) {
+      warmHud(hud);
+    }
 
     const fallbackName = generatePilotNickname();
     const initialName = readStoredResumeName() ?? '';

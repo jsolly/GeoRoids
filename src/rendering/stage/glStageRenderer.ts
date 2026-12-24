@@ -421,6 +421,30 @@ const GLOW_FLOATS = 12;
 const MAX_GLOWS = 768;
 const FIRE_FLOATS = 16;
 const MAX_FIRES = 128;
+/** One fire and one cloud to build their pipelines with, wherever they are (`warmLaunch`). */
+const WARM_FIRE: StageFire = {
+  kind: 'plume',
+  a: [0, 0, 0],
+  b: [0, 0, 1],
+  radius: 1,
+  heat: 1,
+  seed: 0,
+  time: 0,
+  raw: 1,
+};
+const WARM_VEIL: StageVeil = {
+  closed: 1,
+  parted: 0,
+  along: [0, 1],
+  ship: [0, 0, 0.1],
+  eye: [0, 0, 1],
+  rays: [
+    [0, 0, -1],
+    [1, 0, 0],
+    [0, 1, 0],
+  ],
+  fire: [0, 0],
+};
 /** The pads are polished by years of boots: the ship stands on its own image, clear at its feet. */
 const PAD_MIRROR = { share: 0.62, fade: 1.9 } as const;
 /** The key light's shadow box round a hull, in hull radii. */
@@ -453,6 +477,7 @@ export class GlStageRenderer {
   private readonly fireData = new Float32Array(MAX_FIRES * FIRE_FLOATS);
   private readonly decalVao: WebGLVertexArrayObject;
   private readonly inkData = new Float32Array(12);
+  private warm = false;
   private readonly starData: Float32Array;
 
   constructor(
@@ -745,6 +770,10 @@ export class GlStageRenderer {
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, width, height);
+    if (!this.warm) {
+      this.warm = true;
+      this.warmLaunch(frame);
+    }
     gl.clearColor(0, 0, 0, 0);
     gl.clearDepth(1);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
@@ -772,6 +801,19 @@ export class GlStageRenderer {
     this.drawGlowList(frame, frame.wake);
     gl.depthMask(true);
     gl.bindVertexArray(null);
+  }
+
+  /**
+   * The launch's fire and cloud are not on the menu, and a driver builds a program's pipeline at its
+   * first draw: draw one pixel of each under the first picture, not in the middle of the ignition.
+   */
+  private warmLaunch(frame: StageFrame): void {
+    const gl = this.gl;
+    gl.enable(gl.SCISSOR_TEST);
+    gl.scissor(0, 0, 1, 1);
+    this.drawVeil(frame.view, WARM_VEIL);
+    this.drawFires(frame, [WARM_FIRE]);
+    gl.disable(gl.SCISSOR_TEST);
   }
 
   /** What the landing throws out from under the ship. */

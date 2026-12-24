@@ -3,7 +3,13 @@ import { sameLoadout } from '../../shared/loadout';
 import { sanitizePlayerName } from '../../shared/player';
 import { boundedDiagnosticError } from '../../shared/stateDiagnostics';
 import type { ShipKitId } from '../../shared-types';
-import { activateAudio, disposeAudioRuntime, setSound } from '../audio/audioRuntime';
+import {
+  activateAudio,
+  disposeAudioRuntime,
+  setSound,
+  soundAwaitsTouch,
+  subscribeSoundUnlocked,
+} from '../audio/audioRuntime';
 import { mountMenuSounds } from '../audio/menuSounds';
 import {
   cancelLaunchMusic,
@@ -309,6 +315,7 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
           }),
           portraits,
           pilotsOnline,
+          soundWaits: soundAwaitsTouch(),
         }),
         inPlay: isPlayViewOn(),
         crew: readCrewRescue(),
@@ -357,6 +364,7 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
       )
     );
     cleanup.push(
+      subscribeSoundUnlocked(notifyPresentation),
       subscribeNetworkStatus(notifyPresentation),
       subscribeFieldHints(notifyPresentation)
     );

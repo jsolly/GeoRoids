@@ -92,7 +92,7 @@ const COMPACT_MAX_WIDTH = 760;
 /** The start screen's empty window the hero shot frames itself in (`StartScreen.svelte`). */
 const HERO_WINDOW_ID = 'title-stage-window';
 /** The start screen's name tag for the partner's ship, placed by `--partner-x` and `--partner-y`. */
-const START_SCREEN_ID = 'start-screen';
+const PARTNER_TAG_ID = 'title-partner-tag';
 /** Room the tag needs inside the hero window: half its width, and its height with the stem, in CSS pixels. */
 const PARTNER_TAG = { half: 96, height: 34 } as const;
 /** Time between two ship card pictures: a few painted frames. */
@@ -300,15 +300,16 @@ function startTitleStage(
 
   /** The start screen's tag follows the partner's ship as the camera drifts. */
   const placePartnerTag = ({ x, y, settled }: StageFrame['partner']) => {
-    const screen = document.querySelector<HTMLElement>(`#${START_SCREEN_ID}`);
+    // On the tag alone: a variable on the whole menu would restyle every part of it each frame.
+    const tag = document.querySelector<HTMLElement>(`#${PARTNER_TAG_ID}`);
     // Inside the hero window, whatever the camera does: never over the logo or the ship bay.
     const inside = (at: number, from: number, size: number, before: number, after: number) =>
       Math.max(from + before, Math.min(from + size - after, at));
     const left = inside(x, hero.x, hero.width, PARTNER_TAG.half, PARTNER_TAG.half);
     const top = inside(y, hero.y, hero.height, PARTNER_TAG.height, 0);
-    screen?.style.setProperty('--partner-x', `${left.toFixed(1)}px`);
-    screen?.style.setProperty('--partner-y', `${top.toFixed(1)}px`);
-    screen?.style.setProperty('--partner-shown', settled.toFixed(2));
+    tag?.style.setProperty('--partner-x', `${left.toFixed(1)}px`);
+    tag?.style.setProperty('--partner-y', `${top.toFixed(1)}px`);
+    tag?.style.setProperty('--partner-shown', settled.toFixed(2));
   };
 
   const paint = () => {

@@ -3,6 +3,7 @@
   import ChevronIcon from '@lucide/svelte/icons/chevron-right';
   import TurnIcon from '@lucide/svelte/icons/rotate-3d';
   import SlidersIcon from '@lucide/svelte/icons/sliders-horizontal';
+  import SpeakerIcon from '@lucide/svelte/icons/volume-2';
   import WrenchIcon from '@lucide/svelte/icons/wrench';
   import type { Snippet } from 'svelte';
   import type { Attachment } from 'svelte/attachments';
@@ -130,11 +131,23 @@
         turned = true;
       }}
     >
-      <span class="turn-cue" class:spent={turned}>
-        <TurnIcon aria-hidden="true" /><span>Drag to turn</span>
-      </span>
+      <div class="cues">
+        {#if view.soundWaits}
+          <!-- Any first touch, click or key lets the music in, so this only says so. -->
+          <span class="cue sound-cue">
+            <SpeakerIcon aria-hidden="true" /><span class="for-mouse">Click for sound</span><span
+              class="for-touch"
+            >
+              Tap for sound
+            </span>
+          </span>
+        {/if}
+        <span class="cue turn-cue" class:spent={turned}>
+          <TurnIcon aria-hidden="true" /><span>Drag to turn</span>
+        </span>
+      </div>
     </div>
-    <p class="partner-tag" class:live={crewFlying} aria-hidden="true">
+    <p id="title-partner-tag" class="partner-tag" class:live={crewFlying} aria-hidden="true">
       <span class="partner-ship">{partnerKit}</span>
       <span class="partner-note">{crewFlying ? flying : "Your partner's seat"}</span>
     </p>
@@ -311,10 +324,15 @@
   .stage-window:active {
     cursor: grabbing;
   }
-  .turn-cue {
+  .cues {
     position: absolute;
     right: 24%;
     bottom: 26px;
+    display: flex;
+    gap: 8px;
+    pointer-events: none;
+  }
+  .cue {
     display: inline-flex;
     align-items: center;
     gap: 7px;
@@ -326,16 +344,30 @@
     font-family: 'Chakra Petch', var(--font-sans);
     font-size: 0.85rem;
     font-weight: 600;
-    pointer-events: none;
     transition: opacity 260ms ease;
   }
-  .turn-cue :global(svg) {
+  .cue :global(svg) {
     width: 17px;
     height: 17px;
     color: var(--title-teal);
   }
   .turn-cue.spent {
     opacity: 0;
+  }
+  /* Late, so a browser that starts the music by itself never shows it. */
+  .sound-cue {
+    animation: fade-in 500ms ease 1.2s backwards;
+  }
+  .for-touch {
+    display: none;
+  }
+  @media (pointer: coarse) {
+    .for-mouse {
+      display: none;
+    }
+    .for-touch {
+      display: inline;
+    }
   }
   .partner-tag {
     position: fixed;
@@ -774,7 +806,7 @@
   .start-screen.launching .layout {
     background: transparent;
   }
-  .start-screen.launching :is(.partner-tag, .turn-cue) {
+  .start-screen.launching :is(.partner-tag, .cues) {
     visibility: hidden;
   }
   .start-screen[data-motion='on'].launching :is(.brand, .bay) {
@@ -886,7 +918,7 @@
     .enter {
       min-height: 58px;
     }
-    .turn-cue {
+    .cues {
       bottom: 14px;
     }
   }
@@ -913,12 +945,12 @@
     .stage-window {
       grid-area: stage;
     }
-    .turn-cue {
+    .cues {
       right: 0;
       bottom: 14px;
     }
     .brand {
-      width: clamp(300px, 41vw, 480px);
+      width: clamp(250px, 34vw, 480px);
     }
     .tools {
       align-items: flex-start;
@@ -962,10 +994,15 @@
     .stage-window {
       grid-area: stage;
     }
-    /* Out of the ship's way: the sign alone, in the shot's corner. */
-    .turn-cue {
+    /* Out of the ship's way, in the shot's corners: turning is the sign alone. */
+    .cues {
       right: 0;
       bottom: 10px;
+      left: 0;
+      justify-content: space-between;
+    }
+    .turn-cue {
+      margin-left: auto;
       padding: 7px;
     }
     .turn-cue span {
@@ -1154,6 +1191,10 @@
     .turn-cue {
       display: none;
     }
+    /* Clear of the Hangar key in the other corner. */
+    .cues {
+      justify-content: flex-end;
+    }
     .bay :global(.hangar-key) {
       position: fixed;
       top: auto;
@@ -1202,7 +1243,7 @@
     .tagline,
     .crew,
     .partner-tag,
-    .turn-cue,
+    .cues,
     .bay :global(.hangar-key),
     .bay :global(.ship-spec) {
       display: none;

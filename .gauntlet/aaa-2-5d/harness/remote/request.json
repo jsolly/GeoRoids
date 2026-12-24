@@ -4,21 +4,21 @@
     {
       "id": "play",
       "runner": "macos-15",
-      "minutes": 12
+      "minutes": 15
     }
   ],
-  "port": 4500,
+  "port": 4460,
   "stackArgs": [],
-  "command": "'node' 'fly.mjs'",
-  "askedAt": 1798145923255,
+  "command": "'node' 'fly.mjs' 'phone'",
+  "askedAt": 1798152922584,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p16r8/fly",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/crit-p2r11/scripts",
     "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/p16r8/fly"
+      "/tmp/claude-0/s/855914813762/scratchpad/crit-p2r11/scripts"
     ],
     "links": [
       [
-        "/home/user/wt-p16-hangar",
+        "/home/user/wt-p2-ships",
         "."
       ],
       [
@@ -31,5 +31,5 @@
       ]
     ]
   },
-  "target": "5a5fb79921a613bd328b7a3ed8bd012fe8cfe76a"
+  "target": "53faff2f27e87ccd13d5c94591c3370e37593743"
 }

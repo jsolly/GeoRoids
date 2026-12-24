@@ -61,7 +61,7 @@ const DESKTOP: PanelMetrics = {
   labelPx: 13,
   rowYs: [68, 90, 109],
   barX: 84,
-  barRight: 74,
+  barRight: 84,
   hullH: 14,
   barH: 9,
   segments: 20,
@@ -400,7 +400,9 @@ export function drawPilotPanel(
     y + oreY,
     m.valuePx,
     spilling ? HUD_INK.danger : full ? HUD_INK.points : HUD_INK.text,
-    'right'
+    'right',
+    600,
+    m.barRight - m.pad - 6
   );
 
   // Status: the tow and where to take it, or the ship tool at work or recharging. A tool that is

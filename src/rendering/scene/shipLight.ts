@@ -27,7 +27,7 @@ import {
   HULL_MAP,
   HULL_REACH,
   type ShipBake,
-} from './shipBake';
+} from './shipPictures';
 
 export const SHIP_LIGHT = {
   key: [1.04, 0.99, 0.92] as Rgb,

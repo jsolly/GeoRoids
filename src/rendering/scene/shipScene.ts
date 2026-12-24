@@ -39,8 +39,8 @@ import {
   type SceneFrame,
 } from './sceneFrame';
 import { type CrewRole, hexToRgb, type Rgb } from './shading';
-import { HULL_DEPTH, HULL_ROLL, type HullMount, type ShipFit } from './shipBake';
 import { requestShip, type ShipHull, shipHull } from './shipHulls';
+import { HULL_DEPTH, HULL_ROLL, type HullMount, type ShipFit } from './shipPictures';
 
 /**
  * A deploying hull's facets start `spread` hull radii out along their centroid

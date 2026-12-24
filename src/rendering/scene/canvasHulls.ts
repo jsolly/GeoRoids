@@ -8,9 +8,9 @@
 import type { SceneCanvasContext } from './canvasStyle';
 import type { HullRow, SceneFrame } from './sceneFrame';
 import { type Rgb, SHADOW_DIRECTION, tonemapShoulder } from './shading';
-import { HULL_MAP, HULL_REACH } from './shipBake';
 import type { ShipHull } from './shipHulls';
 import { HullLight } from './shipLight';
+import { HULL_MAP, HULL_REACH } from './shipPictures';
 
 /** The largest picture a hull is lit into, in pixels a side. */
 const LARGEST = 144;

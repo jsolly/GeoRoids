@@ -13,7 +13,6 @@
 import type { GpuResources } from '../gpuResources';
 import { HULL_SLOTS, type HullRow, type SceneFrame } from '../scene/sceneFrame';
 import { KEY_LIGHT, SHADOW_DIRECTION } from '../scene/shading';
-import { HULL_DEPTH, HULL_MAP, HULL_REACH } from '../scene/shipBake';
 import type { ShipHull } from '../scene/shipHulls';
 import {
   crewPaint,
@@ -24,6 +23,7 @@ import {
   towardKey,
   woundOn,
 } from '../scene/shipLight';
+import { HULL_DEPTH, HULL_MAP, HULL_REACH } from '../scene/shipPictures';
 import { setBurstLights } from './glCommon';
 import {
   HULL_FRAGMENT,

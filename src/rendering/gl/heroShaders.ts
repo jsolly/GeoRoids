@@ -5,8 +5,8 @@
 
 import { BURST_LIGHT_GLSL } from '../scene/burstLights';
 import { glslFloat, SHADING_GLSL } from '../scene/shading';
-import { HULL_REACH } from '../scene/shipBake';
 import { HULL_LIGHT_GLSL } from '../scene/shipLight';
+import { HULL_REACH } from '../scene/shipPictures';
 import { HEADER, POST_GLSL } from './glCommon';
 
 /** A deploying hull is cut into this many pieces a side; a whole one is a single piece. */

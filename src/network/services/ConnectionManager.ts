@@ -720,7 +720,7 @@ export class ConnectionManager {
     const wasConnected = this.state.isConnected;
     const serverReleaseId = this.serverReleaseId;
     const lastAcceptedSnapshotSequence = this.lastAcceptedSnapshotSequence;
-    this.motionReconciliation.transportClosed();
+    this.motionReconciliation.awaitAuthoritativePose();
     this.netClock.resync();
     for (const player of this.allPlayers.values()) {
       player.resetMotionPresentation();
@@ -1157,6 +1157,11 @@ export class ConnectionManager {
     return this.sendPlayerState({ id: this.getLocalPlayerId(), ...state });
   }
 
+  /** Whether the server moves the local hull on the step being flown (`PlayerMotionReconciliation`). */
+  serverMovesHull(): boolean {
+    return this.motionReconciliation.serverMovesHull();
+  }
+
   // Send player state to server
   private sendPlayerState(playerState: PlayerUpdate): boolean {
     if (
@@ -1178,7 +1183,7 @@ export class ConnectionManager {
     if (pose) {
       Object.assign(playerState, pose);
     }
-    if (!pose && this.motionReconciliation.shouldSuppressPose()) {
+    if (!pose && this.serverMovesHull()) {
       return false;
     }
     this.updateEnvelope.data = playerState;
@@ -1987,8 +1992,8 @@ export class ConnectionManager {
             this.localCorrection.clear();
             this.motionDiagnostics.noteTeleport();
           }
-          this.motionReconciliation.rebase(entityData, entity.ship, Date.now());
-          entity.ship.serverOwnsMotion = this.motionReconciliation.shouldSuppressShipMove();
+          this.motionReconciliation.rebase(entityData, entity.ship, data.gameTime, Date.now());
+          entity.ship.serverOwnsMotion = this.serverMovesHull();
         }
 
         if (isLocalPlayer && entity.type === 'local') {

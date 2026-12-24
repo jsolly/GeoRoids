@@ -5,13 +5,10 @@
  * `r`, which is how drawn bounds match hit sizes.
  */
 
-import { type ShipLoadout, STOCK_LOADOUT } from '../../../shared/loadout';
-import type { HaulerUtilityId, ShipKitId } from '../../../shared-types';
 import { EO_OUTLINES, type EoOutlineId } from '../../entities/satellite/eoOutlines';
 import {
   addDome,
   addPillow,
-  addSlab,
   createMeshBuilder,
   MESH_FLOATS_PER_VERTEX,
   MESH_MATERIAL,
@@ -22,14 +19,8 @@ import {
   type Point2,
   pillowHeightAt,
 } from './meshGeometry';
-import { buildShipModel } from './shipModels';
 
 const MESH_IDS = [
-  'scout',
-  'hauler',
-  'hauler-boost_coupling',
-  'hauler-tow_cable',
-  'hauler-resource_tap',
   'eo-landsat-7',
   'eo-terra',
   'eo-aqua',
@@ -51,42 +42,18 @@ const MESH_IDS = [
 ] as const;
 export type MeshId = (typeof MESH_IDS)[number];
 
-/** What a crew hull's mesh was built from. */
-export interface ShipFit {
-  readonly kitId: ShipKitId;
-  readonly utility: HaulerUtilityId | null;
-  readonly loadout: ShipLoadout;
-}
-
 export interface MeshEntry {
-  readonly id: string;
   /** First vertex in the atlas. */
   readonly base: number;
   readonly count: number;
-  /** Planar extent after normalization: 1, or a refitted hull's own reach at its stock hull's scale. */
-  readonly extent: number;
-  /** Body silhouette in the same normalized units, for 2D shadows and rims. */
+  /** Body silhouette in the same normalized units, for 2D shadows. */
   readonly silhouette: Float32Array;
-  /**
-   * Normalized units per source unit: a point given in the outline coordinates the
-   * model was built in (a nozzle, a gun) lands on the drawn model after this scale.
-   */
-  readonly sourceScale: number;
-  /** Set on crew hulls. */
-  readonly ship?: ShipFit;
-  /** A refitted hull's stock hull, whose scale it is drawn at (`bankedReach`). */
-  readonly stock?: MeshEntry;
 }
 
 interface MeshAtlas {
   readonly vertices: Float32Array;
   readonly entries: Readonly<Record<MeshId, MeshEntry>>;
-  /** First vertex of the room kept behind the fixed meshes for refitted hulls (`shipFits.ts`). */
-  readonly fitBase: number;
 }
-
-/** Vertices of one page: a whole number of rows in the GPU's atlas, so a page uploads alone. */
-export const ATLAS_PAGE_VERTICES = 512;
 
 const BODY: PillowOptions = { relief: 0.26, rise: 0.32, material: MESH_MATERIAL.body };
 
@@ -251,91 +218,51 @@ function hearthMesh(builder: MeshBuilder): Point2[] {
   return regular(24, 1);
 }
 
-/** The courses of Town Square's paving, from the rim in: stones to a side, and where they lie. */
-const DECK_COURSES = [
-  { stones: 3, near: 0.86, far: 0.99 },
-  { stones: 2, near: 0.73, far: 0.86 },
-  { stones: 2, near: 0.61, far: 0.73 },
-] as const;
-
-/**
- * Town Square's octagonal deck: courses of worn stone round an open well where the hearth sits. Each
- * stone is a hair of bright, worn edge round a darker face of its own tone. It has settled a little
- * askew, so the light finds each one differently, with a dark joint to its neighbours. The lip of
- * the well glows from the fire inside it.
- */
+/** Town Square's octagonal deck: eight lit plates around an open well where the hearth sits. */
 function townDeckMesh(builder: MeshBuilder): Point2[] {
   const outer = regular(8, 1);
-  const joint = 0.006;
-  /** The part of side `i` between two shares of its length and two reaches from the middle, `gap` in. */
-  const stone = (i: number, near: number, far: number, t0: number, t1: number, gap: number) => {
-    const a = outer[i] as Point2;
-    const b = outer[(i + 1) % 8] as Point2;
-    const at = (reach: number, t: number, way: number): Point2 => {
-      const s = t + (way * gap) / (reach * Math.hypot(b[0] - a[0], b[1] - a[1]));
-      return [(a[0] + (b[0] - a[0]) * s) * reach, (a[1] + (b[1] - a[1]) * s) * reach];
-    };
-    return [
-      at(far - gap, t0, 1),
-      at(far - gap, t1, -1),
-      at(near + gap, t1, -1),
-      at(near + gap, t0, 1),
-    ];
-  };
-  const climb = (p: Point2) => 0.06 + (1 - Math.hypot(p[0], p[1])) * 0.16;
+  const inner = regular(8, 0.5);
   for (let i = 0; i < 8; i++) {
-    addSlab(builder, stone(i, 0.49, 1, 0, 1, 0), 0.012, 0, () => 0.03, MESH_MATERIAL.seam);
-    for (const { stones, near, far } of DECK_COURSES) {
-      /** A fixed 0..1 for the k-th stone or cut of this course, a different one for each `salt`. */
-      const wear = (k: number, salt: number) =>
-        (((i * 5 + k * 3 + near * 100 + salt) * 7) % 11) / 11;
-      /** Where cut `k` lies along the side: the inner ones a little off their even places. */
-      const cutAt = (k: number) =>
-        (k + (k > 0 && k < stones ? (wear(k, 1) - 0.5) * 0.3 : 0)) / stones;
-      for (let k = 0; k < stones; k++) {
-        const tone = wear(k, 4);
-        const edge = stone(i, near, far, cutAt(k), cutAt(k + 1), joint);
-        const [tiltX, tiltY] = [(wear(k, 2) - 0.5) * 0.16, (wear(k, 6) - 0.5) * 0.16];
-        const [homeX, homeY] = edge[0] as Point2;
-        const top = (p: Point2) => climb(p) + (p[0] - homeX) * tiltX + (p[1] - homeY) * tiltY;
-        addSlab(builder, edge, 0.004, 0.02, top, MESH_MATERIAL.metal, 0, tone);
-        const face = stone(i, near, far, cutAt(k), cutAt(k + 1), joint + 0.0045);
-        addSlab(builder, face, 0.006, 0.05, (p) => top(p) + 0.003, MESH_MATERIAL.panel, 0, tone);
-      }
-    }
-    addSlab(builder, stone(i, 0.51, 0.605, 0, 1, joint), 0.01, 0.02, climb, MESH_MATERIAL.panel, 0);
-    addSlab(
+    const j = (i + 1) % 8;
+    addPillow(
       builder,
-      stone(i, 0.5, 0.545, 0, 1, 0),
-      0.014,
-      0.05,
-      () => 0.15,
-      MESH_MATERIAL.ember,
-      0
+      [outer[i] as Point2, outer[j] as Point2, inner[j] as Point2, inner[i] as Point2],
+      {
+        relief: 0.035,
+        rise: 0.12,
+        material: i % 2 === 0 ? MESH_MATERIAL.body : MESH_MATERIAL.panel,
+      }
     );
   }
   return outer;
 }
 
-/** One docking-arm module, 2.5 widths long: three worn paving stones, with a lamp at its outer end. */
+/** One docking-arm module, 2.5 widths long, with a lamp at its outer end. */
 function dockArmMesh(builder: MeshBuilder): Point2[] {
-  const box = (x0: number, x1: number, half: number): Point2[] => [
-    [x0, -half],
-    [x1, -half],
-    [x1, half],
-    [x0, half],
+  const body: Point2[] = [
+    [-1.25, -0.5],
+    [1.25, -0.5],
+    [1.25, 0.5],
+    [-1.25, 0.5],
   ];
-  const body = box(-1.25, 1.25, 0.5);
-  addSlab(builder, body, 0.03, 0, () => 0.1, MESH_MATERIAL.seam);
-  for (const [i, from] of [-1.23, -0.52, 0.19].entries()) {
-    const to = from + 0.68;
-    const top = 0.17 - 0.012 * (i % 2);
-    addSlab(builder, box(from, to, 0.46), 0.015, 0.08, () => top, MESH_MATERIAL.metal, 0);
-    const face = box(from + 0.02, to - 0.02, 0.44);
-    addSlab(builder, face, 0.02, 0.12, () => top + 0.012, MESH_MATERIAL.panel, 0, (i * 0.37) % 1);
-  }
-  addSlab(builder, box(0.92, 1.2, 0.46), 0.04, 0.08, () => 0.2, MESH_MATERIAL.metal, 0);
-  addSlab(builder, box(1.0, 1.12, 0.32), 0.03, 0.2, () => 0.24, MESH_MATERIAL.ember, 0);
+  addPillow(builder, body, { relief: 0.18, rise: 0.3, material: MESH_MATERIAL.body });
+  addMountedPart(
+    builder,
+    body,
+    [
+      [-0.9, -0.22],
+      [0.7, -0.22],
+      [0.7, 0.22],
+      [-0.9, 0.22],
+    ],
+    MESH_MATERIAL.panel
+  );
+  const lampBase = pillowHeightAt(body, [1.05, 0], {
+    relief: 0.18,
+    rise: 0.3,
+    material: MESH_MATERIAL.body,
+  });
+  addDome(builder, 1.05, 0, 0.12, 0.3, lampBase, 0.05, MESH_MATERIAL.emissive, 6);
   return body;
 }
 
@@ -398,39 +325,20 @@ function spiderBodyMesh(builder: MeshBuilder, marking: SpiderMarking): Point2[] 
   return [...abdomen, ...head];
 }
 
-/** The stock fit a ship mesh stands for, or null for every other mesh. */
-function stockFit(id: MeshId): ShipFit | null {
-  if (id === 'scout' || id === 'hauler') {
-    return { kitId: id, utility: null, loadout: STOCK_LOADOUT };
-  }
-  if (id.startsWith('hauler-')) {
-    const utility = id.slice('hauler-'.length) as HaulerUtilityId;
-    return { kitId: 'hauler', utility, loadout: STOCK_LOADOUT };
-  }
-  return null;
-}
-
-/** The shadow outline in model units, never reaching past the solid model that casts it. */
-export function fitSilhouette(body: readonly Point2[], scale: number, reach: number): Float32Array {
+/** The shadow outline, scaled like the model, never reaching past the solid that casts it. */
+function fitSilhouette(body: readonly Point2[], scale: number): Float32Array {
   const silhouette: number[] = [];
   for (const [x, y] of body) {
-    const distance = Math.hypot(x, y) * scale;
-    const fit = distance > reach ? reach / distance : 1;
-    silhouette.push(x * scale * fit, y * scale * fit);
+    const fit = scale / Math.max(1, Math.hypot(x, y) * scale);
+    silhouette.push(x * fit, y * fit);
   }
   return Float32Array.from(silhouette);
 }
 
-function buildMesh(
-  id: MeshId,
-  seed: number
-): { vertices: number[]; silhouette: Float32Array; sourceScale: number } {
+function buildMesh(id: MeshId, seed: number): { vertices: number[]; silhouette: Float32Array } {
   const builder = createMeshBuilder(seed);
   let body: readonly Point2[];
-  const fit = stockFit(id);
-  if (fit) {
-    body = buildShipModel(builder, fit.kitId, fit.utility, fit.loadout);
-  } else if (id.startsWith('eo-')) {
+  if (id.startsWith('eo-')) {
     body = eoMesh(builder, id.slice('eo-'.length) as EoOutlineId);
   } else if (id === 'loot-gem' || id === 'loot-gem-dense') {
     body = gemMesh(builder, id === 'loot-gem-dense');
@@ -451,58 +359,32 @@ function buildMesh(
   }
   const extent = meshPlanarExtent(builder.vertices);
   normalizeMeshExtent(builder.vertices);
-  return {
-    vertices: builder.vertices,
-    silhouette: fitSilhouette(body, 1 / extent, 1),
-    sourceScale: 1 / extent,
-  };
+  return { vertices: builder.vertices, silhouette: fitSilhouette(body, 1 / extent) };
 }
 
-function buildAtlas(fitVertices: number): MeshAtlas {
+function buildAtlas(): MeshAtlas {
   const all: number[] = [];
   const entries = {} as Record<MeshId, MeshEntry>;
   for (const [index, id] of MESH_IDS.entries()) {
-    const { vertices, silhouette, sourceScale } = buildMesh(id, index + 1);
-    const count = vertices.length / MESH_FLOATS_PER_VERTEX;
-    const ship = stockFit(id);
+    const { vertices, silhouette } = buildMesh(id, index + 1);
     entries[id] = {
-      id,
       base: all.length / MESH_FLOATS_PER_VERTEX,
-      count,
-      extent: meshPlanarExtent(vertices),
+      count: vertices.length / MESH_FLOATS_PER_VERTEX,
       silhouette,
-      sourceScale,
-      ...(ship ? { ship } : {}),
     };
     for (const value of vertices) {
       all.push(value);
     }
   }
-  const fitBase =
-    Math.ceil(all.length / MESH_FLOATS_PER_VERTEX / ATLAS_PAGE_VERTICES) * ATLAS_PAGE_VERTICES;
-  const vertices = new Float32Array((fitBase + fitVertices) * MESH_FLOATS_PER_VERTEX);
-  vertices.set(all);
-  return { vertices, entries, fitBase };
+  return { vertices: Float32Array.from(all), entries };
 }
-
-/** Refitted hulls held at once: more distinct refits than ever share a screen. */
-export const FIT_SLOTS = 16;
-/** Vertices each has room for, in whole pages. */
-export const FIT_VERTICES = 20 * ATLAS_PAGE_VERTICES;
 
 let atlas: MeshAtlas | null = null;
 
 /** The one mesh atlas both backends draw from, built on first use. */
 export function meshAtlas(): MeshAtlas {
-  atlas ??= buildAtlas(FIT_SLOTS * FIT_VERTICES);
+  atlas ??= buildAtlas();
   return atlas;
-}
-
-export function shipMeshId(kitId: ShipKitId, utility: HaulerUtilityId | null): MeshId {
-  if (kitId === 'hauler' && utility) {
-    return `hauler-${utility}`;
-  }
-  return kitId;
 }
 
 export function eoMeshId(typeId: EoOutlineId): MeshId {

@@ -129,6 +129,7 @@ export function clientViteConfig() {
   return {
     envPrefix: ['PUBLIC_', 'VITE_WEBSOCKET_URL'],
     plugins: [refreshWikiFacts(), publishClientRelease(commitHash.toLowerCase()), clientAssets()],
+    build: { sourcemap: 'hidden' as const },
     preview: { strictPort: true },
     server: {
       port: testVitePort,

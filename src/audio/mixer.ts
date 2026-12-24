@@ -3,7 +3,6 @@
  *
  *   world beds (loops) ─ beds ─ carve ────────────────────────┐
  *   world effects ──────── sfx ────────────────────────────────┤
- *   air past the hull ──── air ────────────────────────────────┤
  *   score stems ─ layers ─ music ─ breath ─ lows ─ settled ─ side-chain ─ carve ┤
  *   stingers ─────────────────────── accents ──────────────────┴─ muffle ─┐
  *   the pilot's own hull hits ─ focus ────────────────────────────────────┤
@@ -21,11 +20,9 @@
  *
  * The score also rides under the one-shot effects all the time: an
  * audio-rate side-chain keyed by `sfx` and `focus` cuts it by up to 8 dB
- * while shots and chips sound, so the moment-to-moment layer is
+ * while shots, chips and whooshes sound, so the moment-to-moment layer is
  * always heard over the arrangement (see `SIDECHAIN_MAX_DB`), and its lows
- * by more, so the kick never beats the pilot's own hits. The whooshes of flying
- * go out on `air`, which plays like `sfx` but keys nothing: a pilot passes a
- * rock every second or two, and the groove has to run through that.
+ * by more, so the kick never beats the pilot's own hits.
  *
  * Big events side-chain every bed: `duckBeds` pulls the whole score and the
  * continuous world loops (engines, tow strain, furnace roar) down 9-14 dB
@@ -107,8 +104,8 @@ const SCORE_CARVE_DB = -4;
  * The score rides under the world's effects the way a mixer's side-chain
  * compressor does: the one-shots on `sfx` and `focus` (not the looping beds)
  * are rectified, smoothed over about a tenth of a second and turned into a
- * gain cut on the score of up to `SIDECHAIN_MAX_DB`, so every shot and
- * chip is heard over the arrangement and the score swells back between
+ * gain cut on the score of up to `SIDECHAIN_MAX_DB`, so every shot, chip and
+ * whoosh is heard over the arrangement and the score swells back between
  * them. The same key also pulls the lows shelf down (`SIDECHAIN_LOWS_DB`), so
  * a kick that lands on a mining hit steps out of its way. `SIDECHAIN_SENSE` sets how loud the effects must be to take the full
  * cut: a lone laser takes about 2 dB, a mining burst 5-6 dB, a break all of it.
@@ -178,8 +175,6 @@ const WORLD_RETURN = { after: 0.55, over: 0.35 } as const;
 export interface Mixer {
   readonly context: AudioContext;
   readonly sfx: GainNode;
-  /** World effects that never key the score's side-chain: the air of flying. */
-  readonly air: GainNode;
   readonly focus: GainNode;
   readonly ui: GainNode;
   readonly music: GainNode;
@@ -478,8 +473,6 @@ export function createMixer(context: AudioContext): Mixer {
 
   const sfx = context.createGain();
   sfx.gain.value = SFX_GAIN;
-  const air = context.createGain();
-  air.gain.value = SFX_GAIN;
   const focus = context.createGain();
   focus.gain.value = SFX_GAIN;
   const ui = context.createGain();
@@ -504,7 +497,6 @@ export function createMixer(context: AudioContext): Mixer {
   const bedsCarve = carve(context, BEDS_CARVE_DB);
   const bedsOpen = context.createGain();
   const heldSfx = context.createGain();
-  const heldAir = context.createGain();
   const heldBeds = context.createGain();
   const musicCarve = carve(context, SCORE_CARVE_DB);
   const musicSide = context.createGain();
@@ -515,17 +507,11 @@ export function createMixer(context: AudioContext): Mixer {
   heldBeds.connect(muffleFilter);
   const small = hasSmallSpeakers();
   const voiced = small
-    ? [
-        ...handsetVoice(context, heldSfx, muffleFilter),
-        ...handsetVoice(context, heldAir, muffleFilter),
-        ...handsetVoice(context, focus, master),
-      ]
+    ? [...handsetVoice(context, heldSfx, muffleFilter), ...handsetVoice(context, focus, master)]
     : [];
   sfx.connect(heldSfx);
-  air.connect(heldAir);
   if (!small) {
     heldSfx.connect(muffleFilter);
-    heldAir.connect(muffleFilter);
     focus.connect(master);
   }
   ui.connect(master);
@@ -566,7 +552,6 @@ export function createMixer(context: AudioContext): Mixer {
     clip,
     muffleFilter,
     sfx,
-    air,
     focus,
     ui,
     music,
@@ -581,7 +566,6 @@ export function createMixer(context: AudioContext): Mixer {
     bedsCarve,
     bedsOpen,
     heldSfx,
-    heldAir,
     heldBeds,
     musicCarve,
     musicSide,
@@ -594,7 +578,6 @@ export function createMixer(context: AudioContext): Mixer {
   return {
     context,
     sfx,
-    air,
     focus,
     ui,
     music,
@@ -655,7 +638,7 @@ export function createMixer(context: AudioContext): Mixer {
     },
     holdWorld: (held) => {
       const now = context.currentTime;
-      for (const { gain } of [heldSfx, heldAir, heldBeds]) {
+      for (const { gain } of [heldSfx, heldBeds]) {
         gain.cancelScheduledValues(now);
         gain.setValueAtTime(gain.value, now);
         gain.setTargetAtTime(
@@ -667,7 +650,6 @@ export function createMixer(context: AudioContext): Mixer {
     },
     setEffectsOpen: (open) => {
       sfx.gain.value = open ? SFX_GAIN : 0;
-      air.gain.value = open ? SFX_GAIN : 0;
       bedsOpen.gain.value = open ? 1 : 0;
       focus.gain.value = open ? SFX_GAIN : 0;
       ui.gain.value = open ? UI_GAIN : 0;

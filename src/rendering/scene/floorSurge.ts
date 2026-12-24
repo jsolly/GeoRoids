@@ -8,6 +8,9 @@
  * - `WakeSurge`: every moving hull pushes a bow wave that opens behind it, with a lit furrow
  *   between its arms, and lingers for `WAKE_SECONDS`. `floorPace` scales it: slow flight leaves
  *   the ground almost still, cruise leaves a plain wake, and a rail the strongest one.
+ * - `emitBow`: the ground answers ahead of a hull too. A crest stands off its nose, bending the
+ *   lines it is about to cross, and light runs on ahead of it over the ground and along the ink,
+ *   farther and stronger the faster it flies.
  * - `FloorCrossings`: a hull flying free plucks every contour and hairline it crosses. The line
  *   flares in the pilot's color where it was crossed and the light runs off along it both ways,
  *   so plain cruising plays the terrain like strings.
@@ -42,18 +45,23 @@ export const FLOOR_SURGE = {
   tilt: 1.35,
   /**
    * The ground and its contours bow away from a crest: world units moved per unit of the field's
-   * slope, and the most any point moves, so a line bends round a swell and springs back.
+   * slope, and the most any point moves, so a line bends round a swell and springs back. The slope
+   * is taken across `bowSpan` world units either way, wider than the narrowest swell, so a line
+   * that meets a crest at a shallow angle leans over it in one curve and never hooks.
    */
-  bow: 14,
-  bowMost: 8,
+  bow: 18,
+  bowMost: 7,
+  bowSpan: 24,
   /** Light on the ground: a share that falls anywhere, and one that follows how lit the relief is. */
-  ground: 0.07,
-  relief: 2.1,
+  ground: 0.08,
+  relief: 2.5,
   /** Extra light a crest catches as a swell passes under it. */
   crest: 1.5,
-  /** Ground light past `glare` rolls off within `glareRoom` more, so a flash keeps its color. */
-  glare: 0.19,
-  glareRoom: 0.12,
+  /**
+   * Ground light rolls off toward this from the first, so a swell keeps its soft shoulders and its
+   * color however bright it is: a hard ceiling would flatten it to a patch with an edge.
+   */
+  glare: 0.44,
   /** How far the ink turns to the swell's color, and how much brighter it burns. */
   inkTint: 0.85,
   inkGain: 3.4,
@@ -69,26 +77,29 @@ const PACE = {
   cruise: SHIP.MAX_VELOCITY * GAME.FPS,
   ride: contourLockSpeed(SHIP.MAX_VELOCITY) * GAME.FPS,
   /** The share of full strength a hull at cruise has. */
-  atCruise: 0.6,
+  atCruise: 0.72,
 } as const;
 
 /** 0..1: how hard a hull at `speed` world units per second drives the floor under it. */
 export function floorPace(speed: number): number {
   const cruise = Math.min(1, speed / PACE.cruise);
   const beyond = Math.min(1, Math.max(0, speed - PACE.cruise) / (PACE.ride - PACE.cruise));
-  return PACE.atCruise * cruise ** 2 + (1 - PACE.atCruise) * beyond;
+  return PACE.atCruise * cruise ** 1.5 + (1 - PACE.atCruise) * beyond;
 }
 
 /** Seconds a wake stands in the ground behind its hull. */
 export const WAKE_SECONDS = 1.3;
 
 /**
- * A swell drawn along a line, point by point: each piece runs from the last point to the next, so
- * the ground rises as one smooth ridge and the contours beside it bend without a ripple.
+ * A swell drawn along a line, point by point: each piece runs from the last point to the next, its
+ * height and light too, so the ground rises as one smooth ridge and the contours beside it bend
+ * without a ripple.
  */
 class SwellRun {
   private x = 0;
   private y = 0;
+  private height = 0;
+  private light = 0;
   private joined = false;
 
   /** The next point begins a new ridge. */
@@ -107,9 +118,13 @@ class SwellRun {
   ): void {
     const fromX = this.joined ? this.x : x;
     const fromY = this.joined ? this.y : y;
-    pushSurge(frame, fromX, fromY, x, y, radius, height, color, light);
+    const fromHeight = this.joined ? this.height : height;
+    const fromLight = this.joined ? this.light : light;
+    pushSurge(frame, fromX, fromY, x, y, radius, height, color, light, fromHeight, fromLight);
     this.x = x;
     this.y = y;
+    this.height = height;
+    this.light = light;
     this.joined = true;
   }
 }
@@ -121,16 +136,16 @@ const WAKE = {
    * Arms: where they leave the hull, how fast they open (a share of the hull's speed, so a wake
    * keeps one angle at any pace) and their width, which grows (world units per second).
    */
-  armOffset: 0.85,
-  armSpread: 0.34,
-  armRadius: 0.29,
-  armGrowth: 11,
-  armHeight: 15,
-  armLight: 1.35,
+  armOffset: 0.95,
+  armSpread: 0.4,
+  armRadius: 0.75,
+  armGrowth: 22,
+  armHeight: 20,
+  armLight: 1.5,
   /** The lit furrow between them, straight behind the engines: its width, how fast that grows, its light. */
   washRadius: 0.4,
   washGrowth: 20,
-  washLight: 0.34,
+  washLight: 0.42,
   /** Cross waves: one stands in the ground every this many world units flown. */
   crossEvery: 40,
   crossHeight: 8,
@@ -216,6 +231,82 @@ export class WakeSurge {
   }
 }
 
+/** The swell and light a hull pushes ahead of itself; lengths are world units unless noted. */
+const BOW = {
+  /** The crest: how far off the hull it stands (hull radii, and seconds of flight ahead), and its arc. */
+  standoff: 1.5,
+  lead: 0.16,
+  arc: 1.15,
+  pieces: 8,
+  radius: 1.15,
+  height: 18,
+  light: 0.72,
+  /** The light thrown on ahead: seconds of flight it reaches, its width at each end, its strength. */
+  throwSeconds: 1.5,
+  throwFrom: 26,
+  throwTo: 92,
+  throwSteps: 7,
+  throwLight: 0.42,
+} as const;
+
+/**
+ * The floor ahead of a hull flying free at `velocity` (world units per second): the crest its
+ * nose pushes and the light that runs on before it. `still` (reduced motion) keeps only the light.
+ */
+export function emitBow(
+  frame: SceneFrame,
+  { x, y }: Position,
+  velocity: Readonly<Position>,
+  radius: number,
+  color: Readonly<Rgb>,
+  still: boolean
+): void {
+  const speed = Math.hypot(velocity.x, velocity.y);
+  const pace = floorPace(speed);
+  if (pace < 0.02) {
+    return;
+  }
+  const ux = velocity.x / speed;
+  const uy = velocity.y / speed;
+  const off = BOW.standoff * radius + BOW.lead * speed;
+  const reach = BOW.throwSeconds * speed;
+  run.lift();
+  for (let n = 0; n <= BOW.throwSteps; n++) {
+    const share = n / BOW.throwSteps;
+    const at = radius + reach * share;
+    run.to(
+      frame,
+      x + ux * at,
+      y + uy * at,
+      BOW.throwFrom + (BOW.throwTo - BOW.throwFrom) * share,
+      0,
+      color,
+      BOW.throwLight * pace * (1 - share) ** 1.3
+    );
+  }
+  if (still) {
+    return;
+  }
+  run.lift();
+  const turned = Math.atan2(uy, ux);
+  for (let n = -BOW.pieces; n <= BOW.pieces; n++) {
+    const side = n / BOW.pieces;
+    const angle = turned + side * BOW.arc;
+    // The crest sweeps back off the nose like a bow wave, into the arms of the wake.
+    const out = off * (1 - 0.22 * side * side);
+    const fall = (1 - side * side) ** 0.8;
+    run.to(
+      frame,
+      x + Math.cos(angle) * out,
+      y + Math.sin(angle) * out,
+      BOW.radius * radius,
+      BOW.height * pace * fall,
+      color,
+      BOW.light * pace * fall
+    );
+  }
+}
+
 const RIDE = {
   /** The front: seconds it runs, how far (world units), and the ground it lifts beside the rail. */
   frontSeconds: 0.85,
@@ -237,7 +328,10 @@ const RIDE = {
   glowStep: 48,
   glowRadius: 96,
   glowGrowth: 80,
-  glowLight: 0.16,
+  glowLight: 0.34,
+  /** The ground under a ride turns this far toward this deep blue, so the hull stands off its own light. */
+  ground: [0.1, 0.36, 1] as Rgb,
+  groundShare: 0.6,
   /** The swell of light under each comet the rail sends ahead (`CONTOUR_LOCK_LOOK.flow`). */
   flowLight: 0.34,
   flowHeight: 9,
@@ -248,6 +342,18 @@ const RIDE = {
   drainSeconds: CONTOUR_LOCK_LOOK.releaseSeconds,
   drainReach: 900,
   drainEdge: CONTOUR_LOCK_LOOK.drainEdge,
+  /**
+   * And the light it held is slung on ahead down the rail: how far it runs, the tail it drags, how
+   * softly its head comes up, its width, swell and strength (world units). Narrow, so it is the
+   * line that burns and not a patch of ground.
+   */
+  slingReach: 1300,
+  slingTail: 420,
+  slingHead: 90,
+  slingStep: 18,
+  slingRadius: 24,
+  slingHeight: 14,
+  slingLight: 1.1,
   /** Break: seconds, how far the shudder runs, its light and swell. */
   breakSeconds: 0.55,
   breakReach: 420,
@@ -282,6 +388,7 @@ export class RideSurge {
   private ridingSince = Number.NEGATIVE_INFINITY;
   private readonly step: RideStep = { landed: false, released: false, broke: false };
   private readonly point: RailPoint = { x: 0, y: 0, tx: 1, ty: 0 };
+  private readonly ground: Rgb = [0, 0, 0];
 
   /** Note the line held at `time` (null: none); `broken` tells a rail lost from one let go. */
   note(time: number, level: number | null, broken: boolean): Readonly<RideStep> {
@@ -361,7 +468,15 @@ export class RideSurge {
       this.lastPace = this.locked ? pace : this.lastPace;
       const charge = this.charge(time) * (0.35 + 0.65 * this.lastPace);
       const dark = still ? 0 : this.dark(time);
-      this.glow(frame, rail, way, charge, color, still, dark, this.locked ? 1 : 1 - drained);
+      const { ground } = this;
+      for (let c = 0; c < 3; c++) {
+        const own = color[c] as number;
+        ground[c] = own + ((RIDE.ground[c] as number) - own) * RIDE.groundShare;
+      }
+      this.glow(frame, rail, way, charge, ground, still, dark, this.locked ? 1 : 1 - drained);
+      if (!this.locked && !still) {
+        this.sling(frame, rail, way, drained, color);
+      }
     } else if (this.broke && !still) {
       const age = (time - this.endedAt) / RIDE.breakSeconds;
       if (age >= 0 && age < 1) {
@@ -445,6 +560,32 @@ export class RideSurge {
     }
   }
 
+  /** Let go: one hot streak thrown on down the rail the way the hull was riding. */
+  private sling(
+    frame: SceneFrame,
+    rail: LockedRail,
+    way: number,
+    age: number,
+    color: Readonly<Rgb>
+  ): void {
+    const { point } = this;
+    const reach = RIDE.slingReach * (1 - (1 - age) ** 1.6);
+    const left = (1 - age) ** 0.8 * (0.55 + 0.45 * this.lastPace);
+    run.lift();
+    const pieces = Math.floor(Math.min(reach, RIDE.slingTail) / RIDE.slingStep);
+    for (let n = pieces; n >= 0; n--) {
+      const back = n * RIDE.slingStep;
+      if (!rail.pointAt((reach - back) * way, point)) {
+        run.lift();
+        continue;
+      }
+      const head = Math.min(1, back / RIDE.slingHead);
+      const share = head * head * (3 - 2 * head) * (1 - back / RIDE.slingTail) ** 1.5 * left;
+      const light = RIDE.slingLight * share;
+      run.to(frame, point.x, point.y, RIDE.slingRadius, RIDE.slingHeight * share, color, light);
+    }
+  }
+
   /** The rail snaps: an amber flare that shudders outward and dies. */
   private shudder(frame: SceneFrame, rail: LockedRail, age: number): void {
     const { point } = this;
@@ -471,14 +612,14 @@ export class RideSurge {
 
 const PLUCK = {
   /** Seconds the light runs, how far (world units), and the length of the tail it drags. */
-  seconds: 0.6,
-  reach: 460,
-  tail: 170,
-  step: 16,
+  seconds: 0.95,
+  reach: 720,
+  tail: 230,
+  step: 18,
   /** A narrow swell, so it is the line that lights rather than the ground round it. */
-  radius: 17,
-  height: 8,
-  light: 0.95,
+  radius: 19,
+  height: 10,
+  light: 1.15,
   /** The head runs this far toward white. */
   hot: 0.3,
   /** The whole stretch the light has run stays lit behind it at this share, dying from its ends in. */
@@ -737,10 +878,10 @@ const FLOOR_SURGE_GLSL = `
 uniform highp sampler2D u_surge;
 uniform highp vec4 u_surgeStep;
 vec2 surgeBow(vec2 uv) {
-  vec2 reach = u_surgeStep.xy * 2.0;
+  vec2 reach = u_surgeStep.xy / u_surgeStep.zw * ${glslFloat(FLOOR_SURGE.bowSpan * 2)};
   float dx = textureLod(u_surge, uv + vec2(reach.x, 0.0), 0.0).a - textureLod(u_surge, uv - vec2(reach.x, 0.0), 0.0).a;
   float dy = textureLod(u_surge, uv - vec2(0.0, reach.y), 0.0).a - textureLod(u_surge, uv + vec2(0.0, reach.y), 0.0).a;
-  vec2 bow = vec2(dx, dy) / (u_surgeStep.zw * 2.0) * ${glslFloat(FLOOR_SURGE.heightUnit * FLOOR_SURGE.bow)};
+  vec2 bow = vec2(dx, dy) * ${glslFloat((FLOOR_SURGE.heightUnit * FLOOR_SURGE.bow) / (FLOOR_SURGE.bowSpan * 2))};
   return -bow / (1.0 + length(bow) / ${glslFloat(FLOOR_SURGE.bowMost)});
 }`;
 
@@ -763,7 +904,5 @@ vec3 surgeGround(vec3 light, vec3 ground, float cavity) {
   float lit = dot(ground, vec3(0.3, 0.5, 0.2));
   vec3 glow = light * (${glslFloat(FLOOR_SURGE.ground)} + ${glslFloat(FLOOR_SURGE.relief)} * lit)
     * (1.0 + ${glslFloat(FLOOR_SURGE.crest)} * max(0.0, -cavity));
-  float over = max(0.0, max(glow.r, max(glow.g, glow.b)) - ${glslFloat(FLOOR_SURGE.glare)});
-  float kept = ${glslFloat(FLOOR_SURGE.glare)} + ${glslFloat(FLOOR_SURGE.glareRoom)} * (1.0 - exp(-over / ${glslFloat(FLOOR_SURGE.glareRoom)}));
-  return over > 0.0 ? glow * (kept / (over + ${glslFloat(FLOOR_SURGE.glare)})) : glow;
+  return glow / (1.0 + max(glow.r, max(glow.g, glow.b)) * ${glslFloat(1 / FLOOR_SURGE.glare)});
 }`;

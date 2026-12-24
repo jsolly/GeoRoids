@@ -33,7 +33,13 @@ const DECK_RING = hexToRgb('#4D6C86');
 const FURNACE_LOOK = { identity: hexToRgb('#FB923C'), gloss: 0.5, albedo: 0.55 } as const;
 /** The golden light a hearth throws across the floor around it. */
 const HEARTH_LIGHT = hexToRgb('#FBBF24');
-const DECK_LOOK = { identity: hexToRgb('#91A7C0'), gloss: 0.7, albedo: 0.62 } as const;
+/** Hulls fly over the settlement: its deck and arms draw this far under every body (world units). */
+const DECK_LOOK = {
+  identity: hexToRgb('#91A7C0'),
+  gloss: 0.7,
+  albedo: 0.62,
+  depthBias: -60,
+} as const;
 
 /** The hearth model's drawn radius as a share of the furnace intake radius. */
 const HEARTH_SHARE = 0.42;
@@ -134,19 +140,19 @@ const ringLook: LineLook = {
 };
 const conduitGlow: LineLook = {
   color: CONDUIT_GLOW,
-  halfWidth: 2.4,
-  glow: 9,
-  alpha: 0.85,
-  occlusion: 1,
+  halfWidth: 2.2,
+  glow: 7,
+  alpha: 0.42,
+  occlusion: 0.4,
 };
 const conduitCore: LineLook = {
   color: CONDUIT_CORE,
-  halfWidth: 0.9,
+  halfWidth: 0.7,
   glow: 0,
-  alpha: 1,
-  occlusion: 1,
+  alpha: 0.5,
+  occlusion: 0.3,
 };
-const emberLook: LineLook = { color: EMBER_A, halfWidth: 2, glow: 6, alpha: 0.95, occlusion: 0 };
+const emberLook: LineLook = { color: EMBER_A, halfWidth: 1.8, glow: 6, alpha: 0.8, occlusion: 0 };
 const pulseLook: LineLook = {
   color: CONDUIT_CORE,
   halfWidth: 1.6,

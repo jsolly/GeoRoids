@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import {
   ASTEROID_INTERACTIONS,
   advanceReflectionEnergy,
@@ -11,6 +10,7 @@ import { DAMAGE, GAME, LASER, SHIP } from '../../shared/constants/gameplay';
 import { isEquipmentId } from '../../shared/equipment';
 import { GLOWTOY } from '../../shared/glowtoy';
 import { findLaserSurfaceImpact } from '../../shared/laserSurface';
+import { loadoutShotCooldown } from '../../shared/loadoutStats';
 import {
   blastPush,
   inBlastRadius,
@@ -18,7 +18,8 @@ import {
   isSmallRoid,
   LOOT_BLAST,
 } from '../../shared/lootBlast';
-import { getShipKit, hullRadiusForKit } from '../../shared/shipKits';
+import { breakDebris } from '../../shared/physics/fragments';
+import { hullRadiusForKit } from '../../shared/shipKits';
 import { SURVEY_PROBE } from '../../shared/surveyProbe';
 import { WORLD } from '../../shared/world';
 import type {
@@ -67,8 +68,8 @@ const PLAYER_LASER_MAX_LIFETIME_MS = Math.ceil(5000 / GAME.MOTION_SCALE);
 /** Authoritative shot admission, flight, contacts and delivery state. */
 export class LaserCombat {
   private lasers: ServerLaser[] = [];
+  /** Names each shot `laser-N` in the order this world fired them. */
   private laserSeq = 0;
-  private readonly laserNonce = randomUUID();
   private pendingLootBlasts: Array<{
     lootId: string;
     position: Position;
@@ -140,12 +141,11 @@ export class LaserCombat {
     ) {
       return null;
     }
-    const kit = getShipKit(shooter.kitId);
     // Pose velocity is sampled before the client's final movement step. Use
     // that same current sample so a fast shot is not rejected after leaving a contour.
     const maxShipSpeed = Math.max(
-      this.inputs.motion.legalSpeed(shooter, now),
-      this.inputs.motion.legalSpeed(shooter, now, shooter.contourLock !== null, {
+      this.inputs.motion.legalSpeed(shooter),
+      this.inputs.motion.legalSpeed(shooter, shooter.contourLock !== null, {
         x: shooter.position.x - shooter.velocity.x,
         y: shooter.position.y - shooter.velocity.y,
       })
@@ -164,9 +164,9 @@ export class LaserCombat {
     ) {
       return null;
     }
-    // Sustained fire follows the kit cooldown.
+    // Sustained fire follows the kit cooldown and the mounted laser.
     const previous = this.shootBudgets.get(shooter);
-    const rate = 1 / kit.shotCooldown;
+    const rate = 1 / loadoutShotCooldown(shooter);
     const available = previous
       ? Math.min(SHIP.MAX_LASERS, previous.tokens + Math.max(0, now - previous.at) * rate)
       : SHIP.MAX_LASERS;
@@ -198,7 +198,7 @@ export class LaserCombat {
 
     this.laserSeq += 1;
     const laser: ServerLaser = {
-      id: `server-laser-${this.laserNonce}-${ownerId}-${this.laserSeq}`,
+      id: `laser-${this.laserSeq}`,
       ownerId,
       miningDamage: this.inputs.mining.damageFor(ownerId),
       position: { x: position.x, y: position.y },
@@ -485,6 +485,7 @@ export class LaserCombat {
             points: pointsForRoidSize(rock.size),
             newAsteroids: result.newAsteroids,
             origin: { ...rock.position },
+            ...(result.outcome === 'destroyed' ? { debris: breakDebris(rock) } : {}),
           };
         }
         laser.velocity = reflectVector(laser.velocity, impact.normal);
@@ -514,7 +515,7 @@ export class LaserCombat {
       ) {
         hit = this.inputs.mining.apply(rock.id, laser.ownerId, 'laser', laser.miningDamage);
       }
-      return hit.applied ? hit : null;
+      return hit.applied ? { ...hit, contact: { ...impact.point } } : null;
     }
     laser.hasExploded = true;
     return null;

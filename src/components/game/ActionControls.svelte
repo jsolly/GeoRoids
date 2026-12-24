@@ -1,4 +1,15 @@
 <script lang="ts">
+  import BanIcon from '@lucide/svelte/icons/ban';
+  import CableIcon from '@lucide/svelte/icons/cable';
+  import ChevronsRightIcon from '@lucide/svelte/icons/chevrons-right';
+  import LockIcon from '@lucide/svelte/icons/lock';
+  import LockOpenIcon from '@lucide/svelte/icons/lock-open';
+  import OctagonPauseIcon from '@lucide/svelte/icons/octagon-pause';
+  import PickaxeIcon from '@lucide/svelte/icons/pickaxe';
+  import RadarIcon from '@lucide/svelte/icons/radar';
+  import RocketIcon from '@lucide/svelte/icons/rocket';
+  import SatelliteDishIcon from '@lucide/svelte/icons/satellite-dish';
+  import WrenchIcon from '@lucide/svelte/icons/wrench';
   import { untrack } from 'svelte';
   import type { HaulerUtilityId, ScoutUtilityId } from '../../../shared-types';
   import type { ActionControlsView, TouchActionElements } from '../../input/touchControls';
@@ -8,11 +19,21 @@
     view,
     mountActions,
     onequip,
+    onhangar,
   }: {
     view: ActionControlsView;
     mountActions: (elements: TouchActionElements) => () => void;
     onequip: (toolId: HaulerUtilityId | ScoutUtilityId) => void;
+    onhangar: () => void;
   } = $props();
+  /** Each tool's phone pad: a one-word label that fits it, and an icon. */
+  const TOOL_PADS = {
+    mineral_scan: { label: 'Scan', icon: RadarIcon },
+    survey_probe: { label: 'Probe', icon: SatelliteDishIcon },
+    tow_cable: { label: 'Tow', icon: CableIcon },
+    resource_tap: { label: 'Tap', icon: PickaxeIcon },
+    boost_coupling: { label: 'Boost', icon: RocketIcon },
+  } as const satisfies Record<HaulerUtilityId | ScoutUtilityId, unknown>;
   let ability = $state<HTMLButtonElement | null>(null);
   let contourLock = $state<HTMLButtonElement | null>(null);
   let brake = $state<HTMLButtonElement | null>(null);
@@ -24,13 +45,43 @@
     }
     return undefined;
   });
-  let equipped = $derived(view.tools.find((tool) => tool.selected)?.id ?? '');
-  function equip(event: Event & { currentTarget: HTMLSelectElement }): void {
-    const choice = view.tools.find((tool) => tool.id === event.currentTarget.value);
-    // The select keeps showing the equipped tool until the ship confirms the switch.
-    event.currentTarget.value = equipped;
-    if (choice?.available) {
-      onequip(choice.id);
+  /** Contour Lock's word never changes, so its picture says the state: held, free, or kept off by something. */
+  let LockStateIcon = $derived(
+    view.contourLock.active ? LockIcon : view.contourLock.blocked ? BanIcon : LockOpenIcon
+  );
+  let equippedIndex = $derived(view.tools.findIndex((tool) => tool.selected));
+  let equipped = $derived(view.tools[equippedIndex] ?? view.tools[0]);
+  /** The next owned tool after the equipped one, wrapping; null when there is nothing to switch to. */
+  let nextTool = $derived.by(() => {
+    const count = view.tools.length;
+    for (let step = 1; step < count; step++) {
+      const tool = view.tools[(Math.max(0, equippedIndex) + step) % count];
+      if (tool?.available && !tool.selected) {
+        return tool;
+      }
+    }
+    return null;
+  });
+  function cycleTool(): void {
+    // The chip keeps naming the equipped tool until the ship confirms the switch.
+    if (nextTool) {
+      onequip(nextTool.id);
+    }
+  }
+  /**
+   * A browser makes no click of a tap while another finger is down, and in flight one usually is:
+   * it steers. So the hangar pad opens as its own finger lifts, and swallows the click a lone tap
+   * would send after it, which would land on the hangar.
+   */
+  function tapHangar(event: TouchEvent & { currentTarget: HTMLElement }): void {
+    event.preventDefault();
+    const pad = event.currentTarget.getBoundingClientRect();
+    const over = Array.from(event.changedTouches).some(
+      ({ clientX: x, clientY: y }) =>
+        x >= pad.left && x <= pad.right && y >= pad.top && y <= pad.bottom
+    );
+    if (over && !view.ability.unavailable) {
+      onhangar();
     }
   }
 </script>
@@ -41,31 +92,13 @@
   hidden={!view.inPlay}
   aria-hidden={!view.inPlay}
 >
-  {#if view.touchMode && view.tools.length > 0}
-    <!-- Phones fire by tapping the playfield and use the tool by tapping their ship; this menu picks the tool. -->
-    <label class="equipment-menu">
-      <span class="equipment-label">Equipment</span>
-      <select
-        id="equipment-select"
-        value={equipped}
-        onchange={equip}
-        disabled={view.ability.unavailable}
-      >
-        {#each view.tools as tool (tool.id)}
-          <option value={tool.id} disabled={!tool.available && !tool.selected}>
-            {tool.name}{tool.owned ? '' : ' (locked)'}
-          </option>
-        {/each}
-      </select>
-    </label>
-  {/if}
   <div class="action-dock">
     <Button
       bind:ref={ability}
       id="touch-ability"
       variant="outline"
       class={[
-        'touch-ability',
+        'hud-key touch-ability',
         {
           'is-ready': view.ability.ready,
           'is-pressed': view.ability.pressed,
@@ -90,10 +123,29 @@
           {view.ability.name.toUpperCase()}
         </span>{/key}<kbd class="dock-kbd">
         E
-      </kbd>{#if view.ability.cooling && !view.ability.active}<span
+      </kbd>{#if view.ability.cooling && !view.ability.active}<svg
           class="recharge-ring"
           aria-hidden="true"
-        ></span>{/if}
+        >
+          <rect pathLength="1" /><rect class="recharged" pathLength="1" />
+        </svg>{/if}
+    </Button>
+    <Button
+      bind:ref={brake}
+      class={[
+        'touch-brake',
+        view.touchMode ? 'hud-slab' : 'hud-key',
+        { 'is-pressed': view.braking },
+      ]}
+      variant="outline"
+      title={view.touchMode ? 'Brake: hold to slow to a stop' : 'Brake: hold to slow to a stop (S)'}
+      aria-keyshortcuts={view.touchMode ? undefined : 'S'}
+    >
+      {#if view.touchMode}
+        <OctagonPauseIcon aria-hidden="true" /><span class="pad-label">Brake</span>
+      {:else}
+        BRAKE<kbd class="dock-kbd">S</kbd>
+      {/if}
     </Button>
     <Button
       bind:ref={contourLock}
@@ -101,36 +153,104 @@
       variant="outline"
       class={[
         'touch-contour-lock',
+        view.touchMode ? 'hud-slab' : 'hud-key',
         {
           'is-pressed': view.contourLock.pressed,
           'is-active': view.contourLock.active,
-          'is-unavailable': view.contourLock.disabled,
+          'is-catchable': !view.contourLock.disabled && !view.contourLock.active,
+          'is-idle': view.touchMode && view.contourLock.disabled,
+          'is-unavailable': !view.touchMode && view.contourLock.disabled,
         },
       ]}
+      aria-label="Contour Lock"
       aria-pressed={view.contourLock.active}
       aria-disabled={view.contourLock.disabled}
-      disabled={view.contourLock.disabled}
-      hidden={!view.touchMode}
+      aria-keyshortcuts={view.touchMode ? undefined : 'Shift'}
       title={view.contourLock.name}
     >
-      {view.contourLock.label}
+      {#if view.touchMode}
+        <LockStateIcon aria-hidden="true" /><span class="pad-label">Lock</span>
+      {:else}
+        <LockStateIcon aria-hidden="true" />CONTOUR LOCK<kbd class="dock-kbd">SHIFT</kbd>
+      {/if}
     </Button>
-    <Button
-      bind:ref={brake}
-      class={['touch-brake', { 'is-pressed': view.braking }]}
-      variant="outline"
-      title={view.touchMode ? 'Brake: hold to slow to a stop' : 'Brake: hold to slow to a stop (S)'}
-      aria-keyshortcuts={view.touchMode ? undefined : 'S'}
-    >
-      BRAKE{#if !view.touchMode}<kbd class="dock-kbd">S</kbd>{/if}
-    </Button>
+    {#if view.touchMode && equipped}
+      {@const pad = TOOL_PADS[equipped.id]}
+      <!-- Phones fire by tapping the playfield and use the tool by tapping their ship; this pad shows the tool and its charge, and a tap switches to the next owned one. -->
+      <Button
+        id="equipment-chip"
+        variant="outline"
+        class={[
+          'hud-slab equipment-chip',
+          {
+            'is-active': view.ability.active,
+            'is-cooling': view.ability.cooling && !view.ability.active,
+            'is-idle': view.ability.unavailable,
+          },
+        ]}
+        style={`--action-energy: ${view.ability.energy}`}
+        onclick={cycleTool}
+        disabled={view.ability.unavailable || nextTool === null}
+        aria-label={nextTool
+          ? `Equipment: ${equipped.name}. Tap to switch to ${nextTool.name}.`
+          : `Equipment: ${equipped.name}.`}
+      >
+        <pad.icon aria-hidden="true" />
+        <span class="pad-label">
+          {pad.label}{#if nextTool}<ChevronsRightIcon class="pad-cycle" aria-hidden="true" />{/if}
+        </span>
+        <span class="pad-charge" aria-hidden="true"></span>
+      </Button>
+    {/if}
+    {#if view.touchMode}
+      <Button
+        id="hangar-chip"
+        variant="outline"
+        class={['hud-slab hangar-chip', { 'is-idle': view.ability.unavailable }]}
+        onclick={onhangar}
+        ontouchend={tapHangar}
+        disabled={view.ability.unavailable}
+        aria-label={`Hangar. Flying with ${view.fitted}.`}
+      >
+        <WrenchIcon aria-hidden="true" /><span class="pad-label">Hangar</span>
+      </Button>
+    {/if}
+    {#if !view.touchMode}
+      <Button
+        id="hangar-dock"
+        variant="outline"
+        class="hud-key hangar-dock"
+        title={`Hangar (H). Flying with ${view.fitted}.`}
+        aria-keyshortcuts="H"
+        disabled={view.ability.unavailable}
+        onclick={onhangar}
+      >
+        HANGAR<kbd class="dock-kbd">H</kbd>
+      </Button>
+    {/if}
   </div>
 </div>
 
 <style>
+  /*
+   * The phone's pads: one row of equal cells on the radar's baseline, left of it, so the thumb
+   * finds each by place. Every state is a full slab: dim ink while a pad has nothing to do, crew
+   * teal when it is ready, a lit body while it works, and a charge line that refills on cooldown.
+   */
   .is-touch .action-dock {
-    display: contents;
+    --pad-gap: 8px;
+    position: absolute;
+    left: 16px;
+    bottom: max(20px, env(safe-area-inset-bottom, 0px));
+    display: grid;
+    /* The radar and its margins keep the right-hand side (hudLayout.ts). */
+    grid-template-columns: repeat(3, minmax(48px, min(76px, calc((100vw - 170px) / 3))));
+    gap: var(--pad-gap);
   }
+  /*
+   * The desktop dock is a row of separate keys with nothing behind them, so space shows between
+   * them and the dock covers as little of the field as it can.
+   */
   .is-desktop .action-dock {
     position: absolute;
     left: 50%;
@@ -140,12 +260,6 @@
     align-items: center;
     justify-content: center;
     gap: 8px;
-    padding: 6px 10px;
-    border-radius: 12px;
-    background: color-mix(in srgb, var(--card) 92%, transparent);
-    border: 1px solid var(--border);
-    box-shadow: 0 4px 16px rgb(0 0 0 / 28%);
-    pointer-events: auto;
     flex-wrap: nowrap;
   }
   .dock-kbd {
@@ -153,25 +267,14 @@
     margin-left: 6px;
     padding: 1px 5px;
     border-radius: 4px;
-    font-family: var(--font-mono, ui-monospace, monospace);
-    font-size: 0.65rem;
+    font-family: var(--font-display);
+    font-size: 0.7rem;
     font-weight: 600;
     letter-spacing: 0;
     line-height: 1.3;
     border: 1px solid color-mix(in srgb, currentColor 28%, transparent);
     background: color-mix(in srgb, currentColor 10%, transparent);
     opacity: 0.9;
-  }
-  .is-touch :global(.touch-brake) {
-    position: absolute;
-    pointer-events: auto;
-    touch-action: none;
-    min-width: 56px;
-    min-height: 48px;
-    bottom: max(20px, env(safe-area-inset-bottom, 0px));
-  }
-  .is-touch :global(.touch-brake) {
-    left: 16px;
   }
   .touch-controls {
     position: absolute;
@@ -183,65 +286,160 @@
   .touch-controls :global([hidden]) {
     display: none;
   }
-  .is-touch :global(.touch-contour-lock) {
+  .is-touch .action-dock > :global(button) {
+    --hud-cut: 9px;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    grid-row: 2;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    width: 100%;
+    height: 60px;
+    padding: 0 2px 4px;
+    opacity: 1;
     pointer-events: auto;
     touch-action: none;
     user-select: none;
     -webkit-user-select: none;
     -webkit-touch-callout: none;
-    -webkit-user-drag: none;
     -webkit-tap-highlight-color: transparent;
-    position: absolute;
-    box-sizing: border-box;
-    bottom: calc(max(20px, env(safe-area-inset-bottom, 0px)) + 8px);
-    width: 56px;
-    height: 56px;
-    border-radius: 50%;
-    padding: 0;
-    font-family: var(--font-sans, system-ui, sans-serif);
-    font-size: 0.56rem;
-    text-shadow: none;
-    font-weight: 700;
-    letter-spacing: 0.08em;
-    color: var(--foreground);
-    background: color-mix(in srgb, var(--card) 95%, transparent);
-    border: 1px solid var(--border);
-    box-shadow: 0 2px 6px rgb(0 0 0 / 20%);
+    color: #5eead4;
+    font-family: var(--font-display);
   }
-  .is-touch :global(.touch-contour-lock) {
-    left: 50%;
-    transform: translateX(-50%);
-    width: 152px;
-    border-radius: 9px;
-    overflow: hidden;
-    isolation: isolate;
-    font-size: 0.62rem;
-    z-index: 1;
+  /* Refits happen between flights, so the hangar's cell is a slimmer one above the flight row. */
+  .is-touch .action-dock > :global(button.hangar-chip) {
+    flex-direction: row;
+    grid-row: 1;
+    grid-column: 1;
+    gap: 3px;
+    height: 44px;
+    padding: 0;
+  }
+  .is-touch .action-dock > :global(button.hangar-chip > svg) {
+    width: 14px;
+    height: 14px;
+  }
+  .is-touch .action-dock > :global(button.hangar-chip .pad-label) {
+    font-size: 12px;
+    letter-spacing: 0;
+  }
+  /* The narrowest phones have room for the word alone. */
+  @media (max-width: 379px) {
+    .is-touch .action-dock > :global(button.hangar-chip > svg) {
+      display: none;
+    }
+  }
+  .is-touch .action-dock > :global(button > svg) {
+    width: 24px;
+    height: 24px;
+    stroke-width: 2.2;
+  }
+  .pad-label {
+    display: inline-flex;
+    align-items: center;
+    color: #f1f5f9;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    line-height: 1;
+  }
+  .pad-label :global(.pad-cycle) {
+    width: 12px;
+    height: 12px;
+    margin-right: -4px;
+    color: #5eead4;
+  }
+  .pad-charge {
+    position: absolute;
+    left: 10px;
+    right: 14px;
+    bottom: 5px;
+    height: 3px;
+    background: linear-gradient(
+      90deg,
+      currentColor calc(var(--action-energy) * 100%),
+      rgb(148 163 184 / 28%) 0
+    );
+  }
+  .is-touch .action-dock > :global(button.is-idle) {
+    --hud-rim: rgb(148 163 184 / 35%);
+    color: #8ea0bb;
+  }
+  .is-touch .action-dock > :global(button.is-idle .pad-label) {
+    color: #a9b8cf;
+  }
+  .is-touch .action-dock > :global(button.is-cooling) {
+    color: #fdba74;
+  }
+  .is-touch .action-dock > :global(button.is-pressed),
+  .is-touch .action-dock > :global(button.is-active) {
+    background:
+      linear-gradient(180deg, rgb(204 251 241 / 30%), rgb(204 251 241 / 0%) 60%),
+      linear-gradient(160deg, rgb(20 130 120 / 98%), rgb(8 58 62 / 98%));
+    box-shadow:
+      inset 1px 1px 0 rgb(204 251 241 / 50%),
+      inset -1.5px -1.5px 0 rgb(94 234 212 / 95%);
+    color: #f0fdfa;
+  }
+  .is-touch .action-dock > :global(button.is-pressed) {
+    transform: translateY(1px);
   }
   .is-desktop :global(.touch-ability),
+  .is-desktop :global(.touch-contour-lock),
+  .is-desktop :global(.hangar-dock),
   .is-desktop :global(.touch-brake) {
     position: static;
     transform: none;
     pointer-events: auto;
     user-select: none;
-    height: 40px;
+    height: 36px;
     min-width: 0;
-    padding: 0 12px;
-    border-radius: 8px;
-    font-family: var(--font-sans, system-ui, sans-serif);
-    font-size: 0.72rem;
+    padding: 0 10px;
+    font-family: var(--font-display);
+    font-size: 0.8rem;
     font-weight: 700;
     letter-spacing: 0.06em;
     white-space: nowrap;
-    color: var(--foreground);
-    background: color-mix(in srgb, var(--card) 95%, transparent);
-    border: 1px solid var(--border);
   }
   .is-desktop :global(.touch-ability) {
     --action-energy: 1;
     position: relative;
-    min-width: 10.5rem;
+    min-width: 9rem;
     justify-content: center;
+  }
+  /*
+   * Contour Lock looks like every other key until it is held, and only then fills. Whether a line
+   * is in reach is told by its padlock alone: teal with one, dim without, barred when a rock or a
+   * cable keeps the ship off every line.
+   */
+  .is-desktop :global(.touch-contour-lock) {
+    justify-content: center;
+    gap: 5px;
+  }
+  .is-desktop :global(.touch-contour-lock svg) {
+    width: 14px;
+    height: 14px;
+    stroke-width: 2.4;
+  }
+  .is-desktop :global(.touch-contour-lock.is-catchable svg) {
+    color: #5eead4;
+  }
+  .is-desktop :global(.touch-contour-lock.is-active) {
+    color: #04211f;
+    border-color: #ccfbf1;
+    background: linear-gradient(180deg, #99f6e4, #2dd4bf);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 60%);
+  }
+  @media (min-width: 1360px) and (min-height: 860px) {
+    .is-desktop :global(.touch-ability),
+    .is-desktop :global(.touch-contour-lock),
+    .is-desktop :global(.hangar-dock),
+    .is-desktop :global(.touch-brake) {
+      height: 40px;
+      font-size: 0.86rem;
+    }
   }
   .is-desktop :global(.touch-ability.is-cooling),
   .is-desktop :global(.touch-ability[aria-disabled='true']) {
@@ -286,85 +484,57 @@
     }
   }
   /* A ring around the desktop ability button closes clockwise as the tool recharges. */
+  /* Stroked rects: the conic gradient and mask they replace made the browser compile shaders for
+     about 0.3 s, holding every picture, the first time a tool recharged. */
   .recharge-ring {
     position: absolute;
     inset: -3px;
-    padding: 2px;
-    border-radius: 10px;
+    width: calc(100% + 6px);
+    height: calc(100% + 6px);
+    overflow: visible;
     pointer-events: none;
-    background: conic-gradient(
-      var(--primary) calc(var(--action-energy) * 360deg),
-      color-mix(in srgb, var(--muted-foreground) 30%, transparent) 0
-    );
-    -webkit-mask:
-      linear-gradient(#000 0 0) content-box,
-      linear-gradient(#000 0 0);
-    -webkit-mask-composite: xor;
-    mask:
-      linear-gradient(#000 0 0) content-box,
-      linear-gradient(#000 0 0);
-    mask-composite: exclude;
+    fill: none;
+    stroke: color-mix(in srgb, var(--muted-foreground) 30%, transparent);
+    stroke-width: 2px;
+  }
+  .recharge-ring rect {
+    x: 1px;
+    y: 1px;
+    width: calc(100% - 2px);
+    height: calc(100% - 2px);
+    rx: 9px;
+  }
+  .recharge-ring .recharged {
+    stroke: var(--primary);
+    stroke-dasharray: var(--action-energy) calc(1 - var(--action-energy));
+    /* A rect's outline starts at its top left corner; the fill starts about halfway along the top. */
+    stroke-dashoffset: -0.18;
   }
 
-  .touch-controls :global(.touch-contour-lock.is-active) {
-    border-color: var(--primary);
-    color: var(--primary-foreground);
-    background: var(--primary);
+  .is-desktop :global(.is-pressed),
+  .is-desktop :global(.is-active) {
+    border-color: rgb(94 234 212 / 80%);
+    background: linear-gradient(180deg, rgb(20 118 110 / 95%), rgb(8 54 58 / 95%));
+    color: #f0fdfa;
   }
-  .touch-controls :global(.touch-contour-lock:disabled) {
-    cursor: not-allowed;
+  /* Nothing to do right now, but still readable: the key goes flat and its ink dims. */
+  .is-desktop :global(.hud-key.is-unavailable) {
+    border-color: rgb(148 163 184 / 18%);
+    background: rgb(10 16 32 / 70%);
+    box-shadow: none;
+    color: #8ea0bb;
+    opacity: 1;
   }
-  .touch-controls :global(.is-pressed),
-  .touch-controls :global(.is-active) {
-    background: var(--accent);
-    color: var(--accent-foreground);
-  }
-  .touch-controls :global(.is-unavailable) {
-    opacity: 0.42;
-  }
-  .touch-controls :global(button:focus-visible) {
+  .is-desktop :global(button:focus-visible) {
     outline: 2px solid var(--ring);
     outline-offset: 3px;
   }
   @media (orientation: landscape) and (max-height: 500px) {
-    .is-touch :global(.touch-contour-lock) {
-      width: 140px;
-      height: 48px;
-      bottom: calc(max(12px, env(safe-area-inset-bottom, 0px)) + 8px);
-      font-size: 0.5rem;
+    .is-touch .action-dock {
+      bottom: max(12px, env(safe-area-inset-bottom, 0px));
     }
-  }
-  /* The phone equipment menu sits where the old ability button did, under the leaderboard. */
-  .equipment-menu {
-    position: absolute;
-    top: var(--mobile-controls-top);
-    right: max(16px, env(safe-area-inset-right, 0px));
-    display: grid;
-    gap: 2px;
-    pointer-events: auto;
-    font-family: var(--font-sans, system-ui, sans-serif);
-  }
-  .equipment-label {
-    font-size: 10px;
-    font-weight: 600;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    color: var(--muted-foreground);
-  }
-  .equipment-menu select {
-    min-height: 44px;
-    max-width: 44vw;
-    padding: 0 10px;
-    border-radius: 8px;
-    border: 1px solid var(--border);
-    background: color-mix(in srgb, var(--card) 95%, transparent);
-    color: var(--foreground);
-    font: inherit;
-    font-size: 14px;
-    font-weight: 600;
-  }
-  .equipment-menu select:focus-visible {
-    outline: 2px solid var(--ring);
-    outline-offset: 3px;
+    .is-touch .action-dock > :global(button) {
+      height: 52px;
+    }
   }
 </style>

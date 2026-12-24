@@ -1,9 +1,17 @@
-import type { AsteroidData } from '../shared-types';
+import type { AsteroidData, AsteroidMaterial } from '../shared-types';
 import { DAMAGE, ROID } from './constants/gameplay';
 
 /** Crew-scale rocks sit well above the ordinary large class. */
 export function isColossalAsteroid(size: number): boolean {
   return size >= ROID.COLOSSAL_MIN_SIZE;
+}
+
+/** Metal and colossal rocks spend health shot by shot; every other rock breaks on its first laser hit. */
+export function takesManyLaserHits(rock: {
+  size: number;
+  material?: AsteroidMaterial | undefined;
+}): boolean {
+  return isColossalAsteroid(rock.size) || rock.material === 'metal';
 }
 
 /** Ordinary rocks need one Hauler; a colossal deposit needs a crew. */

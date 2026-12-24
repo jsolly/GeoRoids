@@ -4,7 +4,8 @@ import type { Position, Velocity } from '../shared-types';
 export const PLAYER_MOTION = {
   maxSessions: 128,
   reconnectGraceMs: 2000,
-  handoffTimeoutMs: 2000,
+  /** Poses of an earlier epoch are still on their way this long after a new one opens. */
+  closedEpochMs: 2000,
   /**
    * After the live socket is gone, restore the last ship only inside this
    * window. Longer gaps start a new flight with the saved score.
@@ -16,6 +17,13 @@ export const PLAYER_MOTION = {
   /** External blast speed decays back to the normal flight cap each frame. */
   knockbackRetention: 0.96,
 } as const;
+
+/**
+ * A browser that has heard nothing from the server for this long drops its connection as dead.
+ * Until then it keeps flying and sending, so this is also the longest a live link can hold a
+ * pilot's poses before they all land together.
+ */
+export const CONNECTION_STALE_TIMEOUT_MS = 6000;
 
 /** True when `now` is still inside the brief-disconnect return window. */
 export function flightReturnWindowOpen(lastSeenAt: number, now: number): boolean {

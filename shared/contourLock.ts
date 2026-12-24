@@ -1,15 +1,20 @@
 import type { ContourLockState, Position, Velocity } from '../shared-types';
 import { GAME } from './constants/gameplay';
-import { sampleGradient, sampleHeight } from './heightfield';
+import { type SurfaceSample, sampleSurface } from './heightfield';
 import { TERRAIN } from './terrainConfig';
 import { getTerrainField } from './terrainField';
 
+const surface: SurfaceSample = { height: 0, slopeX: 0, slopeY: 0 };
+
 /** Geometry for server rail validation; unavailable distance is explicit null. */
 export function contourLockGeometry(position: Position, state: ContourLockState) {
-  const field = getTerrainField();
-  const gradient = sampleGradient(field, position.x, position.y, 0.25);
-  const gradientMagnitude = Math.hypot(gradient.x, gradient.y);
-  const height = sampleHeight(field, position.x, position.y);
+  const { height, slopeX, slopeY } = sampleSurface(
+    getTerrainField(),
+    position.x,
+    position.y,
+    surface
+  );
+  const gradientMagnitude = Math.hypot(slopeX, slopeY);
   return {
     height,
     gradientMagnitude,
@@ -54,40 +59,62 @@ export function contourLockSpeed(cruise: number): number {
 
 /** Local normal distance to the selected level; flat ground cannot supply a rail. */
 export function contourLockDistance(position: Position, state: ContourLockState): number {
-  const field = getTerrainField();
-  const gradient = sampleGradient(field, position.x, position.y, 0.25);
-  const magnitude = Math.hypot(gradient.x, gradient.y);
+  sampleSurface(getTerrainField(), position.x, position.y, surface);
+  const magnitude = Math.hypot(surface.slopeX, surface.slopeY);
   return magnitude > CONTOUR_LOCK.minimumGradient
-    ? Math.abs(sampleHeight(field, position.x, position.y) - state.height) / magnitude
+    ? Math.abs(surface.height - state.height) / magnitude
     : Infinity;
 }
 
-/** Local direction field; guidance needs a finer derivative than ordinary terrain boost. */
+/** Local direction field along the level, easing back onto it from either side. */
 function contourDirection(
   position: Position,
   state: ContourLockState,
   speed: number
 ): Velocity | null {
-  const field = getTerrainField();
-  const gradient = sampleGradient(field, position.x, position.y, 0.25);
-  const magnitude = Math.hypot(gradient.x, gradient.y);
+  const { height, slopeX, slopeY } = sampleSurface(
+    getTerrainField(),
+    position.x,
+    position.y,
+    surface
+  );
+  const magnitude = Math.hypot(slopeX, slopeY);
   if (magnitude <= CONTOUR_LOCK.minimumGradient) {
     return null;
   }
-  const distance = (state.height - sampleHeight(field, position.x, position.y)) / magnitude;
+  const distance = (state.height - height) / magnitude;
   if (Math.abs(distance) > CONTOUR_LOCK.hopRadius) {
     return null;
   }
   const normal = Math.max(-speed * 0.75, Math.min(speed * 0.75, distance * 0.25));
   const tangent = Math.sqrt(speed * speed - normal * normal) * state.direction;
   return {
-    x: (-gradient.y * tangent + gradient.x * normal) / magnitude,
-    y: (gradient.x * tangent + gradient.y * normal) / magnitude,
+    x: (-slopeY * tangent + slopeX * normal) / magnitude,
+    y: (slopeX * tangent + slopeY * normal) / magnitude,
   };
 }
 
-/** Integrate the bend in bounded substeps; return the actual displacement as velocity. */
-function contourStep(position: Position, state: ContourLockState, speed: number): Velocity | null {
+/**
+ * The way a ridden rail runs at `position`, as an angle (radians, y up); null on flat ground. A
+ * hull drawn onto its rail slides in sideways while its nose already points down the line.
+ */
+export function contourRailHeading(position: Position, state: ContourLockState): number | null {
+  const { slopeX, slopeY } = sampleSurface(getTerrainField(), position.x, position.y, surface);
+  return Math.hypot(slopeX, slopeY) <= CONTOUR_LOCK.minimumGradient
+    ? null
+    : Math.atan2(-slopeX * state.direction, -slopeY * state.direction);
+}
+
+/**
+ * One tick along the rail at `speed` px, wherever the speed came from: live
+ * flight, a hull a tow cable holds back, and the server's route validation.
+ * Integrate the bend in bounded substeps; return the actual displacement as velocity.
+ */
+export function contourRailVelocity(
+  position: Position,
+  state: ContourLockState,
+  speed: number
+): Velocity | null {
   const steps = Math.min(16, Math.max(1, Math.ceil(speed)));
   const dt = 1 / steps;
   let cursor = { ...position };
@@ -119,7 +146,7 @@ export function contourLockVelocity(
   state: ContourLockState,
   cruise: number
 ): Velocity | null {
-  return contourStep(position, state, contourLockSpeed(cruise));
+  return contourRailVelocity(position, state, contourLockSpeed(cruise));
 }
 
 /** A settled pilot may reverse on the current rail or catch one adjacent level. */
@@ -146,7 +173,7 @@ export function acceleratedContourVelocity(
 ): Velocity | null {
   const targetSpeed = contourLockSpeed(cruise);
   const actualSpeed = Math.min(targetSpeed, speed + (acceleration * targetSpeed) / cruise);
-  return contourStep(position, state, actualSpeed);
+  return contourRailVelocity(position, state, actualSpeed);
 }
 
 /** Refuse a line whose intervening bend or flat patch would drop guidance mid-glide. */

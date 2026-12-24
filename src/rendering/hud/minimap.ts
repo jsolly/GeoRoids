@@ -1,534 +1,253 @@
-import { WIRE_PALETTE } from '../../../shared/constants/gameplay';
-import { oreResource, RESOURCES } from '../../../shared/economy';
-import {
-  cellWorldBounds,
-  explorationCellAt,
-  explorationCellsInView,
-  isCellExplored,
-} from '../../../shared/exploration';
+import { RESOURCES } from '../../../shared/economy';
+import { explorationCellAt, isCellExplored } from '../../../shared/exploration';
 import { CIVIC_LOTS, pipeHopToParent } from '../../../shared/furnaces';
-import { isAsteroidLit } from '../../../shared/glowtoy';
-import { RICOCHET_COURT } from '../../../shared/ricochetCourt';
-import { SURVEY_PROBE } from '../../../shared/surveyProbe';
-import { activeScanners, scannedMaterial } from '../../../shared/surveyScan';
+import { activeScanners } from '../../../shared/surveyScan';
 import { WORLD } from '../../../shared/world';
-import type {
-  ExplorationTile,
-  LootData,
-  LootKind,
-  Position,
-  ShipKitId,
-} from '../../../shared-types';
-import { PALETTE, VISUAL } from '../../constants';
+import type { LootData, Position } from '../../../shared-types';
 import type { Player } from '../../entities/player/Player';
 import type { Roid } from '../../entities/roid/Roid';
 import type { SatellitePickup } from '../../entities/satellitePickup/SatellitePickup';
-import { getKitHullOutline, projectHullPolyline } from '../../entities/ship/hullOutlines';
 import type { Ship } from '../../entities/ship/Ship';
-import {
-  getWorldExploration,
-  getWorldMapAssets,
-  worldFurnaces,
-} from '../../network/worldExploration';
-
+import { fallingMeteors } from '../../network/meteorField';
+import { getWorldExploration, worldFurnaces } from '../../network/worldExploration';
 import { getSpiderField } from '../../physics/terrain/spiderSession';
-import { hexToRgba } from '../../utils/colorUtils';
-import { logger } from '../../utils/Logger';
-import { strokeFurnaceFireTrail } from '../furnaceRenderer';
-import { drawRemainsMark, isRemains } from '../remainsRenderer';
-import { resolveGlow } from '../renderQuality';
-import { drawCourtMapMark } from '../ricochetCourtRenderer';
-import { strokePhosphorPolyline } from '../vectorJuice';
-import {
-  drawFoundationMapMark,
-  drawFurnaceMapMark,
-  MINIMAP_FURNACE_MARK_SIZE,
-} from './furnaceMapMark';
+import { collisionCourse } from '../collisionCourse';
 import type { HudLayout } from './hudLayout';
+import type { HudMarker } from './hudModel';
+import { drawLabel, HUD_INK, paintPanel, RESCUE_INK } from './hudStyle';
+import { drawGemMark, drawPilotMark, pilotPoolRadius } from './mapGlyphs';
 import {
-  addResourceMapPath,
-  asteroidMapInk,
-  drawResourceMapMark,
-  drawSurgeMapRing,
-} from './resourceMapMark';
+  drawRadarGrid,
+  drawRadarHousing,
+  drawRadarLegend,
+  drawRadarSweep,
+  radarTabReach,
+} from './radarBezel';
+import { RadarDeposits } from './radarDeposits';
+import { RadarHaze } from './radarHaze';
+import {
+  drawPriorityMarks,
+  type PlacedMark,
+  type PriorityMark,
+  placePriorityMarks,
+} from './radarPriority';
+import { RadarRocks } from './radarRocks';
+import { asteroidMapInk } from './resourceMapMark';
 
-const LOOT_MARK_KINDS = [
-  'shard',
-  'tap',
-  'silk',
-  'resource_tap',
-  'boost_coupling',
-  'survey_probe',
-] satisfies readonly LootKind[];
+/**
+ * The radar answers three questions in order: where is my crew, where do I go and what will hurt
+ * me (first tier, `radarPriority.ts`); which deposits are worth flying to (second tier, a capped
+ * few, `radarDeposits.ts`); and where the field is thick (third tier: faint discs the size of
+ * the rocks, `radarRocks.ts`, over one soft haze, `radarHaze.ts`). A rock the HUD is calling
+ * leaves the third tier for the first: its disc burns red under a danger triangle. Wrecks, landmarks, loot and every other furnace live on the universe map.
+ */
+const MARK = {
+  desktop: { partner: 6, own: 9, objective: 7.5, threat: 6.5 },
+  phone: { partner: 5.6, own: 7.8, objective: 6.6, threat: 6 },
+} as const;
+const THREAT_CAP = { desktop: 3, phone: 2 } as const;
+/** Spiders closer together than this on the dial are one red triangle, a size larger. */
+const THREAT_MERGE_PX = 18;
+/** A falling meteor just outside the dial already shows on the bezel. */
+const METEOR_WARNING_REACH = 1.5;
 
-// These marks stay visible at the radar's world scale without borrowing the
-// much larger playfield silhouettes.
-const MINIMAP_ROID_SIZE = 2.5;
-const MINIMAP_LOOT_SIZE = 4;
-const MINIMAP_ORBITER_SIZE = 4;
+/** Partners closer than this, in world units, fly beside you on the screen. */
+const FORMATION_RANGE = 280;
+const FORMATION_FADE = 160;
 
-interface MiniMapGeometry {
-  readonly center: Position;
-  readonly radius: number;
-  readonly x: number;
-  readonly y: number;
-  readonly size: number;
-  readonly exploration: readonly ExplorationTile[];
-  readonly projection: { x: number; y: number };
+const haze = new RadarHaze();
+const rocks = new RadarRocks();
+const deposits = new RadarDeposits();
+
+/** Forget the field when a session ends. */
+export function resetRadar(): void {
+  haze.reset();
+  rocks.reset();
+  deposits.reset();
 }
 
-function projectPosition(geometry: MiniMapGeometry, position: { x: number; y: number }): boolean {
-  if (!Number.isFinite(position.x) || !Number.isFinite(position.y)) {
-    return false;
-  }
-  return (
-    projectLocalToMiniMapInto(
-      geometry.projection,
-      geometry.center,
-      geometry.radius,
-      geometry.x,
-      geometry.y,
-      geometry.size,
-      position.x,
-      position.y
-    ) !== null
-  );
+interface Threat {
+  position: Position;
+  distance: number;
+  count: number;
+  /** On course for this hull: it outranks anything that only sits near. */
+  urgent: boolean;
 }
 
-function projectLocalToMiniMapInto(
-  out: { x: number; y: number },
-  center: Position,
-  radius: number,
-  miniMapX: number,
-  miniMapY: number,
-  miniMapSize: number,
-  worldX: number,
-  worldY: number,
-  tolerance = 10
-): { x: number; y: number } | null {
-  const normalizedX = (worldX - center.x) / radius;
-  const normalizedY = (worldY - center.y) / radius;
-  const x = miniMapX + miniMapSize / 2 + normalizedX * (miniMapSize / 2);
-  const y = miniMapY + miniMapSize / 2 + normalizedY * (miniMapSize / 2);
-
-  if (
-    x < miniMapX - tolerance ||
-    x > miniMapX + miniMapSize + tolerance ||
-    y < miniMapY - tolerance ||
-    y > miniMapY + miniMapSize + tolerance
-  ) {
-    return null;
-  }
-  out.x = x;
-  out.y = y;
-  return out;
-}
-
-function isExploredPosition(
-  geometry: MiniMapGeometry,
-  position: { x: number; y: number }
-): boolean {
+function explored(position: Position): boolean {
   const cell = explorationCellAt(position);
-  return cell !== null && isCellExplored(geometry.exploration, cell);
+  return cell !== null && isCellExplored(getWorldExploration(), cell);
 }
 
-const EXPLORED_RADAR_ALPHA = 0.18;
-
-function hexChannels(hex: string): [number, number, number] {
-  const raw = hex.startsWith('#') ? hex.slice(1) : hex;
-  return [
-    Number.parseInt(raw.slice(0, 2), 16),
-    Number.parseInt(raw.slice(2, 4), 16),
-    Number.parseInt(raw.slice(4, 6), 16),
-  ];
-}
-
-/** One solid color. Translucent tiles double-paint their overlap and read as a grid. */
-function solidRadarInk(tint: string, alpha: number): string {
-  const [backR, backG, backB] = hexChannels(PALETTE.BG);
-  const [tintR, tintG, tintB] = hexChannels(tint);
-  const mix = (back: number, front: number) => Math.round(back + (front - back) * alpha);
-  return `rgb(${mix(backR, tintR)}, ${mix(backG, tintG)}, ${mix(backB, tintB)})`;
-}
-
-/** Draw the shared exploration mask behind known world marks. */
-function drawExplorationFog(ctx: CanvasRenderingContext2D, geometry: MiniMapGeometry): void {
-  ctx.save();
-  // Pale explored ground has to be its own ink: dark fog over a dark void disappears.
-  const exploredInk = solidRadarInk(WIRE_PALETTE.REMOTE, EXPLORED_RADAR_ALPHA);
-  const cellScale = geometry.size / (geometry.radius * 2);
-  const centerX = geometry.x + geometry.size / 2;
-  const centerY = geometry.y + geometry.size / 2;
-  const radius = geometry.size / 2;
-  // Skip cells wholly outside the circular clip. Keep individual overlapping
-  // fills inside it: merging them changes antialiasing even with opaque ink.
-  const exteriorRadiusSquared = (radius + 2) ** 2;
-  for (const cell of explorationCellsInView({
-    cx: geometry.center.x,
-    cy: geometry.center.y,
-    radius: geometry.radius,
-  })) {
-    const bounds = cellWorldBounds(cell);
-    const x = geometry.x + geometry.size / 2 + (bounds.x - geometry.center.x) * cellScale;
-    const y = geometry.y + geometry.size / 2 + (bounds.y - geometry.center.y) * cellScale;
-    // One extra pixel closes tile gaps. The fill is opaque, so the overlap stays invisible.
-    const size = bounds.size * cellScale + 1;
-    const nearX = Math.max(x - centerX, 0, centerX - x - size);
-    const nearY = Math.max(y - centerY, 0, centerY - y - size);
-    if (nearX * nearX + nearY * nearY < exteriorRadiusSquared) {
-      ctx.fillStyle = isCellExplored(geometry.exploration, cell) ? exploredInk : PALETTE.BG;
-      ctx.fillRect(x, y, size, size);
+/**
+ * The dangers worth a mark: what is on course for the hull first, then the nearest live spiders
+ * and uncleared nests on charted ground, and meteors falling on somebody else.
+ */
+function readThreats(center: Position, worldRadius: number, merge: number, cap: number): Threat[] {
+  const found: Threat[] = [];
+  const add = (position: Position, reach: number, urgent: boolean) => {
+    const distance = Math.hypot(position.x - center.x, position.y - center.y);
+    if (distance < reach) {
+      found.push({ position, distance, count: 1, urgent });
+    }
+  };
+  const field = getSpiderField();
+  for (const spider of field.spiders) {
+    if (spider.health > 0 && explored(spider.position)) {
+      add(spider.position, worldRadius, false);
     }
   }
-  ctx.restore();
-}
-
-function strokeRadarHull(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  size: number,
-  heading: number,
-  color: string,
-  kitId: ShipKitId
-): void {
-  const outline = getKitHullOutline(kitId);
-  strokePhosphorPolyline(
-    ctx,
-    projectHullPolyline(x, y, size, heading, outline.hull),
-    color,
-    VISUAL.SHIP_STROKE_WIDTH,
-    VISUAL.SHIP_GLOW,
-    outline.hull.closed
-  );
-  for (const extra of outline.extras) {
-    strokePhosphorPolyline(
-      ctx,
-      projectHullPolyline(x, y, size, heading, extra),
-      color,
-      VISUAL.SHIP_STROKE_WIDTH,
-      VISUAL.SHIP_GLOW,
-      extra.closed
+  for (const nest of field.nests) {
+    if (!nest.cleared && explored(nest.position)) {
+      add(nest.position, worldRadius, false);
+    }
+  }
+  for (const meteor of fallingMeteors()) {
+    add(
+      meteor.position,
+      worldRadius * METEOR_WARNING_REACH,
+      collisionCourse.threat(meteor.id) !== undefined
     );
   }
-}
-
-function drawPilotEdgeMark(
-  ctx: CanvasRenderingContext2D,
-  geometry: MiniMapGeometry,
-  position: Position,
-  color: string,
-  kitId: ShipKitId
-): void {
-  const dx = position.x - geometry.center.x;
-  const dy = position.y - geometry.center.y;
-  if (!Number.isFinite(dx) || !Number.isFinite(dy) || (dx === 0 && dy === 0)) {
-    return;
-  }
-  // Placement is canvas Y-down; kit projection uses game heading (Y-up).
-  const canvasBearing = Math.atan2(dy, dx);
-  const heading = Math.atan2(-dy, dx);
-  const radius = Math.max(8, geometry.size / 2 - 8);
-  const x = geometry.x + geometry.size / 2 + Math.cos(canvasBearing) * radius;
-  const y = geometry.y + geometry.size / 2 + Math.sin(canvasBearing) * radius;
-  strokeRadarHull(ctx, x, y, VISUAL.MINIMAP_DOT, heading, color, kitId);
-}
-
-function canDrawAsteroidOnMiniMap(roid: Roid): boolean {
-  return (
-    isAsteroidLit(roid) &&
-    Number.isFinite(roid.position.x) &&
-    Number.isFinite(roid.position.y) &&
-    Number.isFinite(roid.r) &&
-    roid.r > 0 &&
-    Number.isFinite(roid.health) &&
-    roid.health > 0
-  );
-}
-
-function drawAsteroidMarks(
-  ctx: CanvasRenderingContext2D,
-  roids: readonly Roid[],
-  geometry: MiniMapGeometry,
-  scanners: ReturnType<typeof activeScanners>
-): void {
-  if (roids.length === 0) {
-    return;
-  }
-
-  const { projection } = geometry;
-  ctx.save();
-  ctx.beginPath();
-  ctx.strokeStyle = hexToRgba(PALETTE.ROID, 0.65);
-  ctx.lineWidth = 0.8;
-  for (const roid of roids) {
-    if (
-      canDrawAsteroidOnMiniMap(roid) &&
-      !(roid.surveyedBy && roid.surveyedBy.length > 0 && roid.material !== undefined) &&
-      !scanners.some((scanner) => scannedMaterial(scanner, roid) !== undefined) &&
-      isExploredPosition(geometry, roid.position) &&
-      projectPosition(geometry, roid.position)
-    ) {
-      addResourceMapPath(ctx, 'asteroid', projection.x, projection.y, MINIMAP_ROID_SIZE);
+  for (const threat of collisionCourse.threats()) {
+    if (threat.kind === 'rock' && threat.called) {
+      add(threat.position, worldRadius, true);
     }
   }
-  ctx.stroke();
-  drawSurgeMarks(ctx, roids, geometry);
-  const hasSurveyedDeposits = roids.some(
-    (roid) => (Array.isArray(roid.surveyedBy) && roid.surveyedBy.length > 0) || Boolean(roid.probe)
-  );
-  if (scanners.length === 0 && !hasSurveyedDeposits) {
-    ctx.restore();
-    return;
+  found.sort((a, b) => Number(b.urgent) - Number(a.urgent) || a.distance - b.distance);
+  const merged: Threat[] = [];
+  for (const threat of found) {
+    const near = merged.find(
+      (other) =>
+        Math.hypot(other.position.x - threat.position.x, other.position.y - threat.position.y) <
+        merge
+    );
+    if (near !== undefined) {
+      near.count += 1;
+      near.urgent ||= threat.urgent;
+    } else if (merged.length < cap) {
+      merged.push(threat);
+    }
   }
-  for (const roid of roids) {
-    if (
-      !canDrawAsteroidOnMiniMap(roid) ||
-      !isExploredPosition(geometry, roid.position) ||
-      !projectPosition(geometry, roid.position)
-    ) {
+  return merged;
+}
+
+function priorityMarks(
+  ship: Ship,
+  markers: readonly HudMarker[],
+  otherPlayers: readonly Player[],
+  laden: boolean,
+  compact: boolean,
+  scale: number
+): PriorityMark[] {
+  const size = MARK[compact ? 'phone' : 'desktop'];
+  const marks: PriorityMark[] = [];
+  for (const marker of markers) {
+    if (marker.kind !== 'partner' && marker.kind !== 'downed-partner') {
       continue;
     }
-    const material =
-      roid.surveyedBy && roid.surveyedBy.length > 0
-        ? (oreResource(roid) ?? undefined)
-        : scanners
-            .map((scanner) => scannedMaterial(scanner, roid))
-            .find((value) => value !== undefined);
-    const x = projection.x,
-      y = projection.y;
-    if (material !== undefined) {
-      drawResourceMapMark(ctx, 'asteroid', x, y, 4, asteroidMapInk(material), material);
-    }
-    if (roid.probe && roid.probe.health > 0) {
-      drawProbePulse(ctx, x, y, roid.probe.attachedAt);
-    }
+    const downed = marker.kind === 'downed-partner';
+    // A wingman in formation is on the screen itself, so there they are a plain arrow beside yours.
+    // Further out the pool of their color comes back, so a partner is found at a glance.
+    const pool = downed
+      ? 1
+      : Math.max(0, Math.min(1, (marker.distance - FORMATION_RANGE) / FORMATION_FADE));
+    const partner = otherPlayers.find((player) => player.id === marker.id);
+    const beyond = marker.distance >= WORLD.minimapRadius;
+    marks.push({
+      kind: 'partner',
+      position: marker.position,
+      size: size.partner,
+      ground: pilotPoolRadius(size.partner, pool),
+      pool,
+      ink: downed ? RESCUE_INK : marker.color,
+      // In range the arrow flies the way they fly; on the bezel it points at them.
+      heading:
+        beyond || !partner
+          ? Math.atan2(marker.position.y - ship.position.y, marker.position.x - ship.position.x)
+          : -partner.ship.angle,
+      urgent: downed,
+      optional: false,
+    });
   }
-  ctx.restore();
+  const goal = worldFurnaces.nearest(ship.position);
+  // A load's furnace stays marked right up to the intake; an empty ship over it needs no pointer.
+  if (
+    laden ||
+    Math.hypot(goal.position.x - ship.position.x, goal.position.y - ship.position.y) > goal.radius
+  ) {
+    marks.push({
+      kind: 'objective',
+      position: goal.position,
+      size: size.objective,
+      ground: size.objective + 3.5,
+      pool: 0,
+      ink: HUD_INK.furnace,
+      heading: 0,
+      urgent: laden,
+      optional: false,
+    });
+  }
+  for (const threat of readThreats(
+    ship.position,
+    WORLD.minimapRadius,
+    THREAT_MERGE_PX / scale,
+    THREAT_CAP[compact ? 'phone' : 'desktop']
+  )) {
+    const swell = threat.count > 1 ? 1.25 : 1;
+    marks.push({
+      kind: 'threat',
+      position: threat.position,
+      size: size.threat * swell,
+      ground: size.threat * swell + 1,
+      pool: 0,
+      ink: HUD_INK.danger,
+      heading: 0,
+      urgent: threat.urgent,
+      optional: true,
+    });
+  }
+  return marks;
 }
 
-/** A surge rock wears a contour ring on the radar so a crew can gather around it. */
-function drawSurgeMarks(
+/** Lit furnaces' conduits to Town Square, as faint threads that lead home without a mark. */
+function drawConduitThreads(
   ctx: CanvasRenderingContext2D,
-  roids: readonly Roid[],
-  geometry: MiniMapGeometry
+  cx: number,
+  cy: number,
+  center: Position,
+  scale: number,
+  worldRadius: number
 ): void {
-  const { projection } = geometry;
-  for (const roid of roids) {
-    if (
-      roid.surge !== true ||
-      !canDrawAsteroidOnMiniMap(roid) ||
-      !isExploredPosition(geometry, roid.position) ||
-      !projectPosition(geometry, roid.position)
-    ) {
+  ctx.save();
+  ctx.strokeStyle = 'rgba(251, 146, 60, 0.22)';
+  ctx.lineWidth = 1.5;
+  ctx.lineJoin = 'round';
+  for (const lot of CIVIC_LOTS) {
+    if (!worldFurnaces.isLit(lot.id)) {
       continue;
     }
-    drawSurgeMapRing(ctx, projection.x, projection.y, MINIMAP_ROID_SIZE);
-  }
-}
-
-function drawProbePulse(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  attachedAt: number
-): void {
-  const phase =
-    (Math.max(0, Date.now() - attachedAt) % SURVEY_PROBE.PULSE_MS) / SURVEY_PROBE.PULSE_MS;
-  ctx.save();
-  ctx.strokeStyle = PALETTE.LOCAL;
-  ctx.lineWidth = 1;
-  ctx.globalAlpha = 1 - phase * 0.65;
-  ctx.beginPath();
-  ctx.arc(x, y, 5 + phase * 4, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.restore();
-}
-
-function drawLootMarks(
-  ctx: CanvasRenderingContext2D,
-  loot: readonly LootData[],
-  geometry: MiniMapGeometry
-): void {
-  if (loot.length === 0) {
-    return;
-  }
-
-  const { projection } = geometry;
-  for (const kind of LOOT_MARK_KINDS) {
-    let painted = false;
-    for (const drop of loot) {
-      if (
-        drop.kind !== kind ||
-        !isExploredPosition(geometry, drop.position) ||
-        !projectPosition(geometry, drop.position)
-      ) {
-        continue;
+    const hop = pipeHopToParent(lot.id);
+    if (hop.length < 2 || !polylineNear(hop, center, worldRadius)) {
+      continue;
+    }
+    ctx.beginPath();
+    for (const [index, point] of hop.entries()) {
+      const x = cx + (point.x - center.x) * scale;
+      const y = cy + (point.y - center.y) * scale;
+      if (index === 0) {
+        ctx.moveTo(x, y);
+      } else {
+        ctx.lineTo(x, y);
       }
-      if (!painted) {
-        ctx.save();
-        ctx.strokeStyle = PALETTE.LOOT;
-        ctx.lineWidth = 1;
-        ctx.lineCap = 'round';
-        ctx.lineJoin = 'round';
-        ctx.beginPath();
-      }
-      addResourceMapPath(ctx, drop.kind, projection.x, projection.y, MINIMAP_LOOT_SIZE);
-      painted = true;
     }
-    if (painted) {
-      ctx.stroke();
-      ctx.restore();
-    }
-  }
-}
-
-function drawLoosePickupMarks(
-  ctx: CanvasRenderingContext2D,
-  pickups: readonly SatellitePickup[],
-  geometry: MiniMapGeometry
-): void {
-  if (pickups.length === 0) {
-    return;
-  }
-
-  const { projection } = geometry;
-  let painted = false;
-  for (const pickup of pickups) {
-    if (
-      pickup.state !== 'loose' ||
-      !isExploredPosition(geometry, pickup.position) ||
-      !projectPosition(geometry, pickup.position)
-    ) {
-      continue;
-    }
-    if (!painted) {
-      ctx.save();
-      ctx.strokeStyle = hexToRgba(WIRE_PALETTE.SATELLITE, 0.95);
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-    }
-    addResourceMapPath(ctx, 'satellite', projection.x, projection.y, MINIMAP_ORBITER_SIZE);
-    painted = true;
-  }
-  if (painted) {
     ctx.stroke();
-    ctx.restore();
-  }
-}
-
-function drawOrbiterMarks(
-  ctx: CanvasRenderingContext2D,
-  pickups: readonly SatellitePickup[],
-  geometry: MiniMapGeometry
-): void {
-  if (pickups.length === 0) {
-    return;
-  }
-
-  const { projection } = geometry;
-  let painted = false;
-  for (const pickup of pickups) {
-    if (
-      pickup.state !== 'orbiting' ||
-      !isExploredPosition(geometry, pickup.position) ||
-      !projectPosition(geometry, pickup.position)
-    ) {
-      continue;
-    }
-    if (!painted) {
-      ctx.save();
-      ctx.strokeStyle = hexToRgba(WIRE_PALETTE.SATELLITE, 0.95);
-      ctx.lineWidth = 1;
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
-      ctx.beginPath();
-    }
-    addResourceMapPath(ctx, 'satellite', projection.x, projection.y, MINIMAP_ORBITER_SIZE);
-    ctx.moveTo(projection.x + 6, projection.y);
-    ctx.ellipse(projection.x, projection.y, 6, 2, -0.5, 0, Math.PI * 2);
-    painted = true;
-  }
-  if (painted) {
-    ctx.stroke();
-    ctx.restore();
-  }
-}
-
-function drawTowMarkers(
-  ctx: CanvasRenderingContext2D,
-  geometry: MiniMapGeometry,
-  localShip: Ship,
-  otherShips: readonly Ship[],
-  roids: readonly Roid[]
-): void {
-  const haulers = [localShip, ...otherShips].filter(
-    (candidate) => candidate.kitId === 'hauler' && candidate.harpoonTargetId !== null
-  );
-  if (haulers.length === 0) {
-    return;
-  }
-
-  ctx.save();
-  ctx.strokeStyle = PALETTE.LOOT;
-  ctx.fillStyle = PALETTE.LASER_LOCAL;
-  ctx.shadowColor = PALETTE.LOOT;
-  ctx.shadowBlur = resolveGlow(4);
-  ctx.lineWidth = 1.25;
-  for (const hauler of haulers) {
-    const targetId = hauler.harpoonTargetId;
-    if (targetId === null) {
-      continue;
-    }
-    const target = roids.find((roid) => roid.id === targetId);
-    const targetPosition = target?.position ?? hauler.harpoonLatchPos;
-    if (!targetPosition) {
-      continue;
-    }
-    if (!projectPosition(geometry, hauler.position)) {
-      continue;
-    }
-    const haulerX = geometry.projection.x;
-    const haulerY = geometry.projection.y;
-    if (!projectPosition(geometry, targetPosition)) {
-      continue;
-    }
-    const targetX = geometry.projection.x;
-    const targetY = geometry.projection.y;
-
-    ctx.setLineDash([3, 2]);
-    ctx.beginPath();
-    ctx.moveTo(haulerX, haulerY);
-    ctx.lineTo(targetX, targetY);
-    ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.shadowBlur = 0;
-    ctx.beginPath();
-    ctx.arc(targetX, targetY, 4, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(targetX, targetY, 1.5, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.shadowBlur = resolveGlow(4);
   }
   ctx.restore();
 }
 
-const MINIMAP_PIPE_SCREEN: Array<{ x: number; y: number }> = [];
-
-function polylineHitsRadar(
-  points: readonly { x: number; y: number }[],
-  center: { x: number; y: number },
-  radius: number
-): boolean {
-  const reach = radius * radius;
-  for (const point of points) {
-    const dx = point.x - center.x;
-    const dy = point.y - center.y;
-    if (dx * dx + dy * dy <= reach) {
-      return true;
-    }
-  }
+/** Whether any part of a polyline passes within `reach` of `center`. */
+function polylineNear(points: readonly Position[], center: Position, reach: number): boolean {
   for (let index = 0; index < points.length - 1; index += 1) {
     const start = points[index];
     const end = points[index + 1];
@@ -538,250 +257,147 @@ function polylineHitsRadar(
     const abx = end.x - start.x;
     const aby = end.y - start.y;
     const lengthSquared = abx * abx + aby * aby;
-    const t =
+    const along =
       lengthSquared === 0
         ? 0
-        : Math.max(
-            0,
-            Math.min(1, ((center.x - start.x) * abx + (center.y - start.y) * aby) / lengthSquared)
-          );
-    const dx = center.x - (start.x + abx * t);
-    const dy = center.y - (start.y + aby * t);
-    if (dx * dx + dy * dy <= reach) {
+        : ((center.x - start.x) * abx + (center.y - start.y) * aby) / lengthSquared;
+    const t = Math.max(0, Math.min(1, along));
+    if (Math.hypot(center.x - start.x - abx * t, center.y - start.y - aby * t) <= reach) {
       return true;
     }
   }
   return false;
 }
 
-/** Fire only after the furnace is lit, clipped to the radar disc. */
-function drawLitFurnacePipes(ctx: CanvasRenderingContext2D, geometry: MiniMapGeometry): void {
-  const now = performance.now();
-  for (const lot of CIVIC_LOTS) {
-    if (!worldFurnaces.isLit(lot.id)) {
-      continue;
-    }
-    const hop = pipeHopToParent(lot.id);
-    if (hop.length < 2 || !polylineHitsRadar(hop, geometry.center, geometry.radius)) {
-      continue;
-    }
-    while (MINIMAP_PIPE_SCREEN.length < hop.length) {
-      MINIMAP_PIPE_SCREEN.push({ x: 0, y: 0 });
-    }
-    for (let index = 0; index < hop.length; index += 1) {
-      const world = hop[index];
-      const screen = MINIMAP_PIPE_SCREEN[index];
-      if (!world || !screen) {
-        continue;
-      }
-      const normalizedX = (world.x - geometry.center.x) / geometry.radius;
-      const normalizedY = (world.y - geometry.center.y) / geometry.radius;
-      screen.x = geometry.x + geometry.size / 2 + normalizedX * (geometry.size / 2);
-      screen.y = geometry.y + geometry.size / 2 + normalizedY * (geometry.size / 2);
-    }
-    strokeFurnaceFireTrail(ctx, MINIMAP_PIPE_SCREEN, hop.length, now, 1.6, resolveGlow(3), 16);
+/** A load on the cable: a dashed gold course from your arrow to the furnace it is bound for. */
+function drawCourse(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  own: number,
+  goal: PlacedMark,
+  now: number
+): void {
+  const length = Math.hypot(goal.x - cx, goal.y - cy);
+  const cos = (goal.x - cx) / Math.max(1e-6, length);
+  const sin = (goal.y - cy) / Math.max(1e-6, length);
+  const from = own + 3;
+  const to = length - goal.r - 2;
+  if (to <= from) {
+    return;
   }
+  ctx.save();
+  ctx.strokeStyle = HUD_INK.furnace;
+  ctx.lineWidth = 2;
+  ctx.lineCap = 'round';
+  ctx.setLineDash([4, 5]);
+  ctx.lineDashOffset = -((now / 45) % 9);
+  ctx.beginPath();
+  ctx.moveTo(cx + cos * from, cy + sin * from);
+  ctx.lineTo(cx + cos * to, cy + sin * to);
+  ctx.stroke();
+  ctx.restore();
 }
 
-/** Furnace destinations become useful landmarks only after the crew reveals them. */
-function drawFurnaceMarks(ctx: CanvasRenderingContext2D, geometry: MiniMapGeometry): void {
-  const { projection } = geometry;
+/** While a Mineral Scan reads the radar, a small lit plate beside it keys the mineral colors. */
+function drawMineralKey(ctx: CanvasRenderingContext2D, { mineralKey, compact }: HudLayout): void {
+  const { x, y, height } = mineralKey;
+  const row = (height - 10) / RESOURCES.length;
   ctx.save();
-  drawLitFurnacePipes(ctx, geometry);
-  ctx.lineWidth = 1;
-  ctx.shadowBlur = resolveGlow(4);
-  for (const furnace of worldFurnaces.nearby(geometry.center, geometry.radius)) {
-    if (!isExploredPosition(geometry, furnace.position)) {
-      continue;
-    }
-    const dx = furnace.position.x - geometry.center.x;
-    const dy = furnace.position.y - geometry.center.y;
-    const distance = Math.hypot(dx, dy);
-    if (distance > geometry.radius) {
-      continue;
-    }
-    if (!projectPosition(geometry, furnace.position)) {
-      continue;
-    }
-    drawFurnaceMapMark(ctx, projection.x, projection.y, MINIMAP_FURNACE_MARK_SIZE);
-  }
-  for (const lot of CIVIC_LOTS) {
-    if (worldFurnaces.isLit(lot.id)) {
-      continue;
-    }
-    const dx = lot.position.x - geometry.center.x;
-    const dy = lot.position.y - geometry.center.y;
-    const lotDistance = Math.hypot(dx, dy);
-    if (lotDistance > geometry.radius) {
-      continue;
-    }
-    if (!projectPosition(geometry, lot.position)) {
-      continue;
-    }
-    drawFoundationMapMark(ctx, projection.x, projection.y, MINIMAP_FURNACE_MARK_SIZE);
+  paintPanel(ctx, mineralKey, { rim: HUD_INK.local, cut: 6, opacity: 0.88 });
+  for (const [index, material] of RESOURCES.entries()) {
+    const cy = y + 5 + row * index + row / 2;
+    drawGemMark(ctx, x + 12, cy, 5, material);
+    drawLabel(ctx, material, x + 23, cy, compact ? 11 : 10, asteroidMapInk(material));
   }
   ctx.restore();
+}
+
+/** The scanners whose pulses this pilot's radar reads now, their own and the crew's. */
+export function radarScanners(ship: Ship, others: readonly Player[]) {
+  return activeScanners(
+    ship,
+    others.map((player) => player.ship)
+  );
 }
 
 export function drawMiniMap(
   ctx: CanvasRenderingContext2D,
   layout: HudLayout,
   ship: Ship,
-  roids: readonly Roid[],
-  loot: readonly LootData[],
-  pickups: readonly SatellitePickup[],
-  otherPlayers: readonly Player[]
+  field: {
+    roids: readonly Roid[];
+    loot: readonly LootData[];
+    pickups: readonly SatellitePickup[];
+  },
+  otherPlayers: readonly Player[],
+  /** The points of interest the HUD is tracking: the radar shows the crew among them. */
+  markers: readonly HudMarker[],
+  /** Whether the pilot is hauling a load or carrying ore, so the furnace calls for it. */
+  load: { towing: boolean; laden: boolean },
+  /** World half-extents of the playfield on screen. */
+  view: { halfWidth: number; halfHeight: number },
+  /** Frame time in milliseconds; it turns the radar sweep. */
+  now: number
 ): void {
-  const { x: miniMapX, y: miniMapY, size: miniMapSize } = layout.miniMap;
-  const centerX = miniMapX + miniMapSize / 2;
-  const centerY = miniMapY + miniMapSize / 2;
-  const geometry: MiniMapGeometry = {
-    center: ship.position,
-    radius: WORLD.minimapRadius,
-    x: miniMapX,
-    y: miniMapY,
-    size: miniMapSize,
-    exploration: getWorldExploration(),
-    projection: { x: 0, y: 0 },
-  };
-
-  const scanners = activeScanners(
-    ship,
-    otherPlayers.map((player) => player.ship)
-  );
+  const { x, y, size } = layout.miniMap;
+  const { compact } = layout;
+  const radius = size / 2;
+  const cx = x + radius;
+  const cy = y + radius;
+  const center = ship.position;
+  const worldRadius = WORLD.minimapRadius;
+  const scale = radius / worldRadius;
+  const own = MARK[compact ? 'phone' : 'desktop'].own;
+  const scanners = radarScanners(ship, otherPlayers);
   if (scanners.length > 0) {
-    ctx.save();
-    ctx.fillStyle = PALETTE.HUD;
-    ctx.font = '10px sans-serif';
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'top';
-    const legendX = miniMapX >= 70 ? miniMapX - 64 : miniMapX + miniMapSize + 6;
-    for (const [index, material] of RESOURCES.entries()) {
-      drawResourceMapMark(
-        ctx,
-        'asteroid',
-        legendX + 4,
-        miniMapY + index * 13 + 5,
-        4,
-        asteroidMapInk(material),
-        material
-      );
-      ctx.fillText(material, legendX + 12, miniMapY + index * 13);
-    }
-    ctx.restore();
+    drawMineralKey(ctx, layout);
   }
 
+  const placed = placePriorityMarks(
+    priorityMarks(ship, markers, otherPlayers, load.towing || load.laden, compact, scale),
+    { cx, cy, radius, center, worldRadius, own, tabs: radarTabReach(radius, compact) }
+  );
+  const reserved = [...placed, { x: cx, y: cy, r: own + 1 }];
+
+  drawRadarHousing(ctx, cx, cy, radius, ship.color);
   ctx.save();
   ctx.beginPath();
-  ctx.arc(centerX, centerY, miniMapSize / 2, 0, Math.PI * 2);
+  ctx.arc(cx, cy, radius, 0, Math.PI * 2);
   ctx.closePath();
-  ctx.fillStyle = hexToRgba(PALETTE.BG, VISUAL.MINIMAP_VOID_ALPHA);
-  ctx.fill();
-  ctx.strokeStyle = hexToRgba(PALETTE.HUD_MUTED, VISUAL.MINIMAP_RING_ALPHA);
-  ctx.lineWidth = 1;
-  ctx.stroke();
   ctx.clip();
-
-  ctx.translate(centerX, centerY);
-  ctx.translate(-centerX, -centerY);
-
-  try {
-    drawExplorationFog(ctx, geometry);
-    drawAsteroidMarks(ctx, roids, geometry, scanners);
-    drawLootMarks(ctx, loot, geometry);
-    drawLoosePickupMarks(ctx, pickups, geometry);
-    drawOrbiterMarks(ctx, pickups, geometry);
-    drawTowMarkers(
-      ctx,
-      geometry,
-      ship,
-      otherPlayers.map((player) => player.ship),
-      roids
-    );
-    drawFurnaceMarks(ctx, geometry);
-    if (projectPosition(geometry, RICOCHET_COURT.center)) {
-      drawCourtMapMark(ctx, geometry.projection.x, geometry.projection.y, 7);
-    }
-    for (const asset of getWorldMapAssets()) {
-      if (isRemains(asset) && projectPosition(geometry, asset.position)) {
-        drawRemainsMark(
-          ctx,
-          geometry.projection.x,
-          geometry.projection.y,
-          5,
-          asset.kind === 'nest-remains'
-        );
-      }
-    }
-    const spiderField = getSpiderField();
-    for (const spider of spiderField.spiders) {
-      if (
-        spider.health > 0 &&
-        spider.probe &&
-        spider.probe.health > 0 &&
-        isExploredPosition(geometry, spider.position) &&
-        projectPosition(geometry, spider.position)
-      ) {
-        drawProbePulse(ctx, geometry.projection.x, geometry.projection.y, spider.probe.attachedAt);
-      }
-    }
-    for (const nest of spiderField.nests) {
-      if (isExploredPosition(geometry, nest.position) && projectPosition(geometry, nest.position)) {
-        drawResourceMapMark(
-          ctx,
-          'nest',
-          geometry.projection.x,
-          geometry.projection.y,
-          8,
-          nest.cleared ? PALETTE.CLEARED_NEST : PALETTE.DANGER
-        );
-      }
-    }
-
-    // The pilot hulls are deliberately last: they must remain readable over
-    // dense rock, loot, and pickup fields.
-
-    for (const player of otherPlayers) {
-      if (player.ship.exploding) {
-        continue;
-      }
-      const p = projectPosition(geometry, player.ship.position);
-      if (!p) {
-        drawPilotEdgeMark(ctx, geometry, player.ship.position, player.color, player.ship.kitId);
-        continue;
-      }
-      strokeRadarHull(
-        ctx,
-        geometry.projection.x,
-        geometry.projection.y,
-        VISUAL.MINIMAP_DOT,
-        player.ship.angle,
-        player.color,
-        player.ship.kitId
-      );
-    }
-
-    if (!ship.exploding) {
-      const p = projectPosition(geometry, ship.position);
-      if (p) {
-        strokeRadarHull(
-          ctx,
-          geometry.projection.x,
-          geometry.projection.y,
-          VISUAL.MINIMAP_LOCAL_SIZE,
-          ship.angle,
-          ship.color,
-          ship.kitId
-        );
-      }
-    }
-  } catch (error: unknown) {
-    logger.error(
-      'RENDERING',
-      'Error drawing mini map',
-      error instanceof Error ? error : new Error(String(error))
-    );
+  haze.draw(
+    ctx,
+    { cx, cy, radius },
+    center,
+    worldRadius,
+    getWorldExploration(),
+    field.roids,
+    field.loot,
+    field.pickups,
+    now
+  );
+  drawConduitThreads(ctx, cx, cy, center, scale, worldRadius);
+  drawRadarGrid(ctx, cx, cy, radius);
+  drawRadarSweep(ctx, cx, cy, radius, ship.color, now);
+  rocks.draw(ctx, field.roids, { center, worldRadius, scale, cx, cy, explored }, now);
+  deposits.draw(
+    ctx,
+    field.roids,
+    { center, worldRadius, scale, cx, cy, compact, scanners, explored, view },
+    reserved,
+    now
+  );
+  const goal = placed.find((mark) => mark.kind === 'objective');
+  if (load.towing && goal !== undefined) {
+    drawCourse(ctx, cx, cy, own, goal, now);
   }
-
   ctx.restore();
+
+  // The first tier paints last and unclipped, so a pinned mark sits whole on the bezel.
+  drawRadarLegend(ctx, cx, cy, radius, worldRadius);
+  if (!ship.exploding) {
+    drawPilotMark(ctx, cx, cy, own, -ship.angle, HUD_INK.local, 0);
+  }
+  drawPriorityMarks(ctx, placed, now);
 }

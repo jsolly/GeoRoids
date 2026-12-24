@@ -1,6 +1,7 @@
 <script lang="ts">
   import { injectSpeedInsights } from '@vercel/speed-insights';
   import { onMount, untrack } from 'svelte';
+  import { STOCK_LOADOUT } from '../../../shared/loadout';
   import type { DebugDiagnosticSnapshot, ShipKitId } from '../../../shared-types';
   import { debugIsOn } from '../../constants/user-preferences';
   import {
@@ -8,6 +9,7 @@
     type DebugReportClientView,
   } from '../../diagnostics/debugReportClient';
   import type { PlayfieldGeometry } from '../../rendering/canvasSurface';
+  import { hudHintsQuiet } from '../../rendering/hud/hudFx';
   import type { GameRuntime } from '../../runtime/gameRuntime';
   import { closeGameOverlay, openGameOverlay } from '../../runtime/overlayState';
   import { mountRuntime, type RuntimeMountState } from '../../runtime/runtimeMount';
@@ -20,6 +22,8 @@
   import DebugReportForm from './DebugReportForm.svelte';
   import FieldHints from './FieldHints.svelte';
   import GameOverlay from './GameOverlay.svelte';
+  import HangarScreen from './HangarScreen.svelte';
+  import HudReadout from './HudReadout.svelte';
   import PhoneCollector from './PhoneCollector.svelte';
   import ShipToolsPanel from './ShipToolsPanel.svelte';
   import StartScreen from './StartScreen.svelte';
@@ -31,28 +35,39 @@
       initialName: '',
       fallbackName: 'Pilot',
       selectedKit: 'scout',
-      preferences: { sound: false, music: false, haptics: false, hapticsAvailable: false },
-      buildInfo: '',
+      loadout: STOCK_LOADOUT,
+      preferences: {
+        sound: false,
+        music: false,
+        haptics: false,
+        motion: true,
+        hapticsAvailable: false,
+        motionAvailable: true,
+      },
+      portraits: {},
+      pilotsOnline: null,
     },
     inPlay: false,
+    hud: null,
     joining: false,
     joinError: null,
     failureNotice: null,
     overlay: null,
     shipTools: null,
+    hangar: null,
     townStore: null,
     townTravel: null,
     debug: null,
     network: null,
     hints: [],
     phone: null,
-    spawnActive: false,
     controls: {
       inPlay: false,
       touchMode: false,
       braking: false,
       toolCycle: { count: 0, changed: false },
       tools: [],
+      fitted: '',
       ability: {
         name: 'Ability',
         ready: false,
@@ -65,8 +80,8 @@
         disabled: true,
       },
       contourLock: {
-        label: 'CONTOUR LOCK',
         name: 'Contour Lock',
+        blocked: false,
         active: false,
         disabled: true,
         pressed: false,
@@ -177,6 +192,19 @@
   // Leaving play, or unmounting the shell, drops a hold in progress. The derived value changes
   // only when play starts or ends, so ordinary view updates leave a hold alone.
   const radarInPlay = $derived(view.inPlay);
+  /**
+   * Enter Universe's panels peel away (`StartScreen.svelte`), and say so when they are gone: a join
+   * answered sooner keeps the menu up, inert, until then, however long the page stalls on the way
+   * into play. Without motion nothing leaves, so play simply replaces the menu.
+   */
+  let menuLeaving = $state(false);
+  const joining = $derived(view.joining);
+  $effect(() => {
+    const { motion, motionAvailable } = untrack(() => view.menu.preferences);
+    if (joining && motion && motionAvailable) {
+      menuLeaving = true;
+    }
+  });
   $effect(() => {
     if (!radarInPlay) {
       cancelRadarPress();
@@ -193,9 +221,13 @@
   }
   /**
    * Pilots see a brief reminder that the radar opens the map (a click on desktop, a press and hold
-   * on a phone): a few times per flight, and never again once they have used it.
+   * on a phone): once per flight, in free flight only (never while they tow, mine, are hurt or are paid), and never again once they have used it.
    */
-  const RADAR_HINT = { firstMs: 20_000, everyMs: 240_000, showMs: 6_000, times: 3 } as const;
+  const RADAR_HINT = { firstMs: 20_000, everyMs: 240_000, showMs: 5_000, times: 1 } as const;
+  /** A reminder due while the pilot is busy waits this long and tries again. */
+  const RADAR_HINT_DEFER_MS = 3_000;
+  /** How often a reminder on screen checks that the pilot is still free to read it. */
+  const RADAR_HINT_WATCH_MS = 100;
   // Keyed to the derived value, so the steady stream of view updates in flight cannot restart
   // the countdown before the first reminder.
   $effect(() => {
@@ -221,11 +253,23 @@
           next();
           return;
         }
+        if (hudHintsQuiet()) {
+          chances += 1;
+          schedule(RADAR_HINT_DEFER_MS);
+          return;
+        }
         radarHintVisible = true;
-        timer = setTimeout(() => {
+        // Up only while they stay free to read it: a hit, a tow or a rock takes the screen back.
+        const hideAt = performance.now() + RADAR_HINT.showMs;
+        const watch = () => {
+          if (performance.now() < hideAt && !hudHintsQuiet()) {
+            timer = setTimeout(watch, RADAR_HINT_WATCH_MS);
+            return;
+          }
           radarHintVisible = false;
           next();
-        }, RADAR_HINT.showMs);
+        };
+        timer = setTimeout(watch, RADAR_HINT_WATCH_MS);
       }, delay);
     };
     schedule(RADAR_HINT.firstMs);
@@ -236,10 +280,10 @@
   });
   let returnToFlight = false;
   let canvas: HTMLCanvasElement;
+  let worldCanvas: HTMLCanvasElement;
   let titleCanvas: HTMLCanvasElement;
   let wrapper: HTMLElement;
   let gameArea: HTMLDivElement;
-  let spawnCanvas: HTMLCanvasElement;
   let retry = () => {};
 
   function join(name: string) {
@@ -255,6 +299,11 @@
   function setPreference(kind: GamePreference, enabled: boolean) {
     if (startup.kind === 'ready') {
       startup.runtime.commands.setPreference(kind, enabled);
+    }
+  }
+  function openHangar() {
+    if (startup.kind === 'ready') {
+      startup.runtime.commands.openHangar();
     }
   }
   function closeShipTools() {
@@ -295,8 +344,8 @@
         return createGameRuntime(
           {
             canvas,
+            worldCanvas,
             titleCanvas,
-            spawnCanvas,
             placeChrome(geometry: PlayfieldGeometry) {
               if (!live) {
                 return;
@@ -305,6 +354,9 @@
               gameArea.style.width = `${geometry.width}px`;
               gameArea.style.height = `${geometry.height}px`;
               wrapper.style.setProperty('--mobile-controls-top', `${geometry.mobileControlsTop}px`);
+              wrapper.style.setProperty('--notice-x', `${geometry.noticeX}px`);
+              wrapper.style.setProperty('--notice-y', `${geometry.noticeY}px`);
+              wrapper.style.setProperty('--radar-tip-y', `${geometry.tipY}px`);
               wrapper.style.setProperty('--map-toggle-x', `${geometry.mapX}px`);
               wrapper.style.setProperty('--radar-y', `${geometry.radarY}px`);
               wrapper.style.setProperty('--radar-size', `${geometry.radarSize}px`);
@@ -356,9 +408,9 @@
 <UpdateNotice activeGame={view.inPlay || view.joining} />
 
 <div id="safe-area-probe" aria-hidden="true"></div>
-<canvas id="title-terrain" bind:this={titleCanvas} aria-hidden="true"></canvas>
+<canvas id="title-stage" bind:this={titleCanvas} aria-hidden="true"></canvas>
 <main id="gameWrapper" bind:this={wrapper}>
-  <div id="start-screen" hidden={view.inPlay}>
+  <div id="start-screen" hidden={view.inPlay && !menuLeaving} inert={view.inPlay}>
     <StartScreen
       view={view.menu}
       bind:playerName={
@@ -369,13 +421,17 @@
         }
       }
       ready={startup.kind === 'ready'}
-      joining={view.joining}
+      leaving={joining || menuLeaving}
+      onleft={() => {
+        menuLeaving = false;
+      }}
       initializationError={startup.kind === 'error' ? startup.message : null}
       joinError={view.joinError ?? view.failureNotice}
       onjoin={join}
       onretry={() => retry()}
       onselectship={selectShip}
       onpreference={setPreference}
+      onhangar={openHangar}
     >
       {#if view.debug && startup.kind === 'ready'}
         <DebugPanel
@@ -389,11 +445,11 @@
     </StartScreen>
   </div>
   <div id="gameArea" bind:this={gameArea} hidden={!view.inPlay}>
+    <canvas id="worldCanvas" bind:this={worldCanvas} aria-hidden="true"></canvas>
     <canvas id="gameCanvas" bind:this={canvas} tabindex="-1" aria-label="GeoRoids playfield"
     ></canvas>
-    <canvas id="spawn-fly-in" bind:this={spawnCanvas} hidden={!view.spawnActive} aria-hidden="true"
-    ></canvas>
     {#if startup.kind === 'ready'}
+      {#if view.inPlay && view.hud}<HudReadout view={view.hud} />{/if}
       {#if view.inPlay && view.overlay === null && view.crew?.active}
         <CrewControls view={view.crew} act={startup.runtime.commands.crewAction} />
       {/if}
@@ -401,6 +457,7 @@
         view={view.controls}
         mountActions={startup.runtime.commands.mountTouchActions}
         onequip={startup.runtime.commands.equipShipTool}
+        onhangar={openHangar}
       />
       <!-- The radar itself opens the universe map: a click on desktop, a press and hold on a phone. -->
       <button
@@ -426,11 +483,11 @@
           }
         }}
       >
-        <span class="radar-map-label">Open map</span>
+        <span class="radar-map-label hud-slab">Open map</span>
       </button>
       <!-- The hint draws above the performance collector, so it steps aside for any overlay. -->
       <p
-        class="radar-map-hint"
+        class="radar-map-hint hud-slab"
         class:is-visible={radarHintVisible && view.overlay === null}
         aria-hidden="true"
       >
@@ -476,6 +533,7 @@
         travel={view.townTravel}
         ontravel={startup.runtime.commands.requestFurnaceTravel}
         onclose={() => closeTownStore(true)}
+        onhangar={openHangar}
       />
     {/if}
   </GameOverlay>
@@ -510,7 +568,23 @@
       fallbackFocusTarget={() => (view.inPlay ? canvas : null)}
       restoreFocus={view.overlay === null && view.inPlay}
     />
-    <FieldHints hints={view.hints} onactivate={startup.runtime.commands.activateHint} />
+    <HangarScreen
+      open={view.overlay === 'hangar'}
+      view={view.hangar}
+      touch={touchControls}
+      onclose={startup.runtime.commands.closeHangar}
+      ontab={startup.runtime.commands.selectHangarTab}
+      onfit={startup.runtime.commands.fitModule}
+      onequip={startup.runtime.commands.equipShipTool}
+      onselectship={selectShip}
+      fallbackFocusTarget={() => (view.inPlay ? canvas : null)}
+      restoreFocus={view.overlay === null}
+    />
+    <FieldHints
+      hints={view.hints}
+      touch={touchControls}
+      onactivate={startup.runtime.commands.activateHint}
+    />
     {#if view.phone}<div hidden={view.overlay !== null}>
         <PhoneCollector
           view={view.phone}
@@ -525,7 +599,7 @@
   {#if view.network}<div
       id="network-status-banner"
       role="alert"
-      class="network-banner flex flex-wrap items-center gap-3 rounded-lg border border-border bg-card px-4 py-3 text-foreground"
+      class={['network-banner hud-slab', { 'is-in-play': view.inPlay }]}
     >
       <span>{view.network.message}</span>
       {#if view.network.action === 'play-here'}<Button
@@ -548,17 +622,6 @@
         ) /
         2
     );
-  }
-  #spawn-fly-in {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    pointer-events: none;
-    z-index: 5;
-  }
-  #spawn-fly-in[hidden] {
-    display: none;
   }
   .radar-map-toggle {
     position: fixed;
@@ -593,17 +656,14 @@
     outline: none;
   }
   .radar-map-label {
+    --hud-cut: 6px;
     position: absolute;
     left: 50%;
     bottom: 10px;
     transform: translateX(-50%);
     padding: 2px 8px;
-    border-radius: 999px;
-    background: rgb(11 18 32 / 85%);
     color: var(--foreground);
-    font:
-      600 11px system-ui,
-      sans-serif;
+    font: 600 11px var(--font-display);
     white-space: nowrap;
     opacity: 0;
     transition: opacity 160ms ease;
@@ -614,22 +674,18 @@
     opacity: 1;
   }
   .radar-map-hint {
+    --hud-cut: 7px;
     position: fixed;
     /* Above the in-play performance collector (10000), which a phone's hint would otherwise
        run under to its left. */
     z-index: 10001;
     left: calc(var(--map-toggle-x) + var(--radar-size));
-    top: calc(var(--radar-y) - 40px);
+    top: var(--radar-tip-y);
     transform: translate(-100%, 6px);
     margin: 0;
     padding: 6px 12px;
-    border: 1px solid rgb(167 139 250 / 45%);
-    border-radius: 8px;
-    background: rgb(11 18 32 / 88%);
     color: var(--foreground);
-    font:
-      12px system-ui,
-      sans-serif;
+    font: 600 13px var(--font-display);
     white-space: nowrap;
     opacity: 0;
     pointer-events: none;
@@ -652,6 +708,23 @@
     top: max(12px, env(safe-area-inset-top));
     left: 50%;
     transform: translateX(-50%);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 4px 12px;
     max-width: min(32rem, 90vw);
+    padding: 10px 20px;
+    --hud-rim: rgb(251 191 36 / 90%);
+    color: #fde68a;
+    font-family: var(--font-display);
+    font-size: 14px;
+    font-weight: 700;
+  }
+  /* In flight the HUD's call-outs own the top centre, so the notice stands clear under them. */
+  .network-banner.is-in-play {
+    left: var(--notice-x, 50%);
+    top: var(--notice-y, 132px);
+    width: max-content;
   }
 </style>

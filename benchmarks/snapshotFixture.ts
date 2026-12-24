@@ -18,7 +18,7 @@ function emptySnapshotFixture(tick = 0): ServerGameSnapshot {
     loot: [],
     satellitePickups: [],
     playerProjectiles: [],
-    gameTime: tick / 30,
+    gameTime: tick,
     isPaused: false,
     terrainSeed: 2345,
   };
@@ -53,7 +53,9 @@ export function snapshotFixture(tick = 0): ServerGameSnapshot {
         mass: 4,
         kitId,
         abilityCooldownFrames: 0,
+        abilityRechargeFrames: 0,
         abilityActiveFrames: 0,
+        toolAck: 0,
       };
     }),
     asteroids: Array.from({ length: 80 }, (_, i) => {

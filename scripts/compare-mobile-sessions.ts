@@ -74,9 +74,7 @@ function parseQuality(value: unknown) {
     maxDpr === 'native' || typeof maxDpr === 'number',
     'Declare maxDpr native or a numeric cap'
   );
-  const parsedDpr = parseRenderDprLimit(String(maxDpr));
-  assert(quality['glow'] === 'full' || quality['glow'] === 'off', 'Declare glow full or off');
-  return { maxDpr: parsedDpr, glow: quality['glow'] };
+  return { maxDpr: parseRenderDprLimit(String(maxDpr)) };
 }
 function parseArm(value: unknown) {
   const arm = record(value);
@@ -122,9 +120,7 @@ if (experiment['kind'] === 'renderer') {
     'Quality comparison changed product'
   );
   assert(
-    Number(baseline.quality.maxDpr !== candidate.quality.maxDpr) +
-      Number(baseline.quality.glow !== candidate.quality.glow) ===
-      1,
+    baseline.quality.maxDpr !== candidate.quality.maxDpr,
     'A quality experiment changes exactly one setting'
   );
 } else {
@@ -401,11 +397,7 @@ async function summarize(path: unknown, arm: ReturnType<typeof parseArm>) {
       parameters: Object.fromEntries(
         Object.entries(parameters).filter(
           ([key]) =>
-            ![
-              'renderDpr',
-              'renderGlow',
-              ...(experiment['kind'] === 'renderer' ? ['renderer'] : []),
-            ].includes(key)
+            !['renderDpr', ...(experiment['kind'] === 'renderer' ? ['renderer'] : [])].includes(key)
         )
       ),
       userAgent: metadata['userAgent'],
@@ -476,7 +468,7 @@ async function summarize(path: unknown, arm: ReturnType<typeof parseArm>) {
       );
     }
     assert.deepEqual(
-      { maxDpr: graphics['maxDpr'], glow: graphics['glow'] },
+      { maxDpr: graphics['maxDpr'] },
       quality,
       'Graphics settings differ from declared comparison arm'
     );

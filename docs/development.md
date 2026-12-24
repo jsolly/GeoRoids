@@ -101,7 +101,8 @@ The receipt detects install drift, not arbitrary changes to every package file;
 warm hooks also miss packages outside the installed lock or an invalid dependency
 graph until the next explicit setup.
 
-Static checks never launch or download browsers; only the `e2e` scenario suite does, after
+Static checks never launch or download browsers; only the `e2e` scenario suite and the WebGL2
+shader check (`npm run check:shaders`, run by the gate and CI's `scenario-tests` lane) do, after
 `npm run browser:install`. Before a push, run the static checks from a shell that ran the `export PATH` line setup printed; CI runs the complete battery
 ([CI and local review](ci-and-local-review.md)):
 
@@ -124,6 +125,14 @@ argument namespace describes the same parser conversions and defaults. This
 is not complete repository Python coverage. Production builds do not require uv or
 mypy. No Wiki behavior or media baseline changes.
 
+## Offline asset tools
+
+Headless Blender for model builds, the Python sound-analysis stack, and ffmpeg plus ImageMagick
+are opt-in: `bash scripts/setup-asset-tools.sh` (or `--blender`, `--sound`, `--media`) installs
+them, pinned and hash-checked, under `${XDG_CACHE_HOME:-$HOME/.cache}/georoids-asset-tools/`.
+Repository setup, the hooks, the gate and CI never run it. Versions, licences, the Blender model
+rules and the rejected tools are in [asset pipeline](asset-pipeline.md).
+
 ## Git hooks
 
 Local agents are trusted. Setup runs `git config --local core.hooksPath .git-hooks`,
@@ -141,7 +150,8 @@ path.
 Pre-commit runs only fast checks, in about 15 seconds. It formats and applies Biome's
 safe fixes to each fully staged file and stages the result; a partly staged file is only
 checked, so its unstaged edits stay out of the commit. `npm run fix` applies the same fixes to
-the whole tree.
+the whole tree. Before a push, run `npm run check:changed`: types, Astro/Svelte diagnostics,
+unused-code checks and the determinism check; it runs no tests.
 [CI and local review](ci-and-local-review.md#where-each-check-runs) lists what
 each hook, `npm run check:changed`, `npm run gate` and CI run.
 

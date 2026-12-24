@@ -1,5 +1,6 @@
 import type { BeltRecoveryWarning } from '../../shared/asteroidBelt';
 import { WORLD_BOUNDARY } from '../../shared/boundary';
+import { GAME } from '../../shared/constants/gameplay';
 import { COOPERATIVE, QUEEN_COMBAT } from '../../shared/cooperativeRules';
 import { cargoCapacity } from '../../shared/economy';
 import { explorationCellAt, isCellExplored } from '../../shared/exploration';
@@ -9,12 +10,12 @@ import { CIVIC_LOTS, pipeHopToParent, pipeToTownSquare, TOWN_HEARTH } from '../.
 import { planFurnaceRoute } from '../../shared/furnaceTravel';
 import { isAsteroidLit } from '../../shared/glowtoy';
 import type { Heightfield } from '../../shared/heightfield';
+import { loadoutScanReach } from '../../shared/loadoutStats';
 import { COURT_REFLECTORS } from '../../shared/ricochetCourt';
 import { ROLY_POLY } from '../../shared/rolyPoly';
 import { SHIP_ABILITY } from '../../shared/shipKits';
 import { probePosition, SURVEY_PROBE } from '../../shared/surveyProbe';
 import { spiderHitRadius } from '../../shared/terrainSpider';
-import { nearbyRouteWaypoints } from '../../shared/travelRoutes';
 import type {
   AsteroidProbe,
   CampaignSnapshot,
@@ -31,6 +32,7 @@ import type { LootField } from '../entities/loot/LootField';
 import type { Player } from '../entities/player/Player';
 import type { Roid } from '../entities/roid/Roid';
 import type { SatellitePickup } from '../entities/satellitePickup/SatellitePickup';
+import { fallingMeteors } from '../network/meteorField';
 import { laserBoltColor } from '../utils/colorUtils';
 import { formatPoints } from '../utils/formatPoints';
 import type { DrawingContext } from './drawingContext';
@@ -83,7 +85,6 @@ export class SimpleScanRenderer {
     try {
       ctx.globalAlpha = 1;
       ctx.globalCompositeOperation = 'source-over';
-      ctx.shadowBlur = 0;
       ctx.setLineDash([]);
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
@@ -216,16 +217,6 @@ class ScanFrame {
 
   private travelAndTerrainCues(): void {
     const { ctx, scene, view } = this;
-    for (const waypoint of nearbyRouteWaypoints(scene.terrain, view.viewer)) {
-      const at = this.at(waypoint.position);
-      if (!this.visible(at)) {
-        continue;
-      }
-      for (const side of [-1, 1]) {
-        this.line({ x: at.x + side * 4, y: at.y - 4 }, { x: at.x + side * 7, y: at.y }, '#718c96');
-        this.line({ x: at.x + side * 7, y: at.y }, { x: at.x + side * 4, y: at.y + 4 }, '#718c96');
-      }
-    }
     for (const bridge of scene.bridges) {
       const from = this.at(bridge.from),
         to = this.at(bridge.to);
@@ -483,19 +474,20 @@ class ScanFrame {
         );
       }
     }
-    for (const meteor of campaign.meteors) {
+    for (const meteor of fallingMeteors()) {
       const at = this.at(meteor.position),
-        r = Math.max(4, 16 * this.view.worldScale);
+        r = Math.max(5, meteor.r * this.view.worldScale);
       if (!this.visible(at, r)) {
         continue;
       }
       this.counts.visibleMeteors++;
-      this.circle(at, r, '#ffad72', 2);
-      this.line(
-        { x: at.x - r / 2, y: at.y - r / 2 },
-        { x: at.x + r / 2, y: at.y + r / 2 },
-        '#ffad72'
-      );
+      // One second of its course, then the body, in the danger red every threat wears.
+      const ahead = this.at({
+        x: meteor.position.x + meteor.velocity.x * GAME.FPS,
+        y: meteor.position.y + meteor.velocity.y * GAME.FPS,
+      });
+      this.line(at, ahead, PALETTE.DANGER);
+      this.circle(at, r, PALETTE.DANGER, 3);
     }
   }
 
@@ -504,8 +496,8 @@ class ScanFrame {
     if (scene.lootBlast !== null) {
       this.circle(
         this.at(scene.lootBlast.position),
-        scene.lootBlast.radius * view.worldScale,
-        PALETTE.DANGER,
+        scene.lootBlast.radius * view.worldScale * (0.4 + 0.6 * scene.lootBlast.age),
+        PALETTE.LOOT,
         2
       );
     }
@@ -622,7 +614,7 @@ class ScanFrame {
             continue;
           }
           const inner = ship.r * view.worldScale;
-          const radius = inner + (SHIP_ABILITY.SCAN_RANGE * view.worldScale - inner) * progress;
+          const radius = inner + (loadoutScanReach(ship) * view.worldScale - inner) * progress;
           ctx.globalAlpha = 0.5 * (progress <= 0.75 ? 1 : (1 - progress) / 0.25);
           this.circle(at, radius, '#67e8f9', 2);
           ctx.globalAlpha = 1;
@@ -728,11 +720,7 @@ class ScanFrame {
           );
         }
       }
-      if (
-        ship.downedUntil &&
-        Math.hypot(ship.position.x - view.viewer.x, ship.position.y - view.viewer.y) <=
-          COOPERATIVE.rescueBeaconRadius
-      ) {
+      if (ship.downedUntil) {
         const beacon = this.at(ship.position);
         beacon.x = Math.max(20, Math.min(view.viewport.width - 20, beacon.x));
         beacon.y = Math.max(20, Math.min(view.viewport.height - 20, beacon.y));

@@ -486,10 +486,17 @@ export function createClientLogger(options: ClientLogIngressOptions = {}) {
     reportReceiverLoss('after-close', currentTimeMs());
   }
 
+  /** Waits for queued lines to reach the file; positive infinity waits without a bound. */
   async function flushPending(timeoutMs = FLUSH_TIMEOUT_MS): Promise<boolean> {
     const boundedTimeoutMs = Number.isFinite(timeoutMs) ? Math.max(0, timeoutMs) : FLUSH_TIMEOUT_MS;
     const pending = drainPromise;
     if (!pending) {
+      const succeeded = !writeFailureSinceFlush;
+      writeFailureSinceFlush = false;
+      return succeeded;
+    }
+    if (timeoutMs === Number.POSITIVE_INFINITY) {
+      await pending;
       const succeeded = !writeFailureSinceFlush;
       writeFailureSinceFlush = false;
       return succeeded;

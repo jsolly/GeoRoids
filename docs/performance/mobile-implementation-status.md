@@ -55,9 +55,10 @@ exit does not imply an adoption pass. No memory or capacity claim follows.
 
 A hull-only remote-presentation buffer has a static projectile/hull alignment
 failure witness. Lower snapshot cadence needs the documented phone quality
-check. Worker rendering, a WebGL/library migration and a batched native backend
-need a remaining dominant cost in sustained device/server traces to justify
-implementation. The tested alternatives do not rule out every such design.
+check. Worker rendering and a batched native backend need a remaining dominant
+cost in sustained device/server traces to justify implementation. The WebGL2
+world renderer is set by the [art canon](../../georoids-art/style-guide.md#renderers)
+instead. The tested alternatives do not rule out every such design.
 
 ## Verification and release
 

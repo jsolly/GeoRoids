@@ -2,6 +2,7 @@
 // These types are used in network communication and should be identical on both sides
 
 import type { SatelliteTypeId } from './shared/eoSatellites';
+import type { ShipLoadout } from './shared/loadout';
 
 export type DiagnosticLogRecord = {
   version: 1;
@@ -80,6 +81,32 @@ export type UtilityFlight =
   | { kind: 'tow'; phase: 'reeling'; position: Position; framesLeft: number }
   | { kind: 'probe'; phase: 'disintegrating'; position: Position; framesLeft: number };
 
+/**
+ * A Hauler's attached tow cable. It lives on the pilot's row, so snapshots,
+ * client prediction and reconnects all read the same cable.
+ */
+export interface TowCable {
+  /** The cargo the cable holds; always the row's `harpoonTargetId`. */
+  targetId: string;
+  /** Slack length: the cable pulls only while the cargo is farther than this. */
+  restLength: number;
+}
+
+/**
+ * A moment in a tow cable's life every nearby pilot sees
+ * (`shared/physics/towSpring.ts`): `attach` when the hook bites, carrying the
+ * tension of the cable's first tug, and `snap` when a yanked cable breaks
+ * (`TOW_SPRING.SNAP_STRETCH`), carrying the tension asked of it. `position` is where the cable
+ * meets the cargo.
+ */
+export interface TowEvent {
+  kind: 'attach' | 'snap';
+  hostId: string;
+  cargoId: string;
+  position: Position;
+  tension: number;
+}
+
 export interface AbilityUsedEvent {
   id: string;
   kitId: ShipKitId;
@@ -104,16 +131,34 @@ export interface PlayerUpdate {
   angle: number;
   thrusting: boolean;
   contourLock?: ContourLockState | null;
-  /** True while the local map or tool picker holds this hull still. */
+  /** True while the local map or tool picker, or the title's launch, holds this hull still. */
   overlayHold?: boolean;
   /** Acknowledges the server's current movement ownership epoch. */
   motionEpoch?: number;
   motionSequence?: number;
+  /**
+   * The server tick this pose belongs to by the browser's clock: the tick at
+   * which the server is expected to read it. A pose read later is checked
+   * against rocks rewound to this tick.
+   */
+  motionTick?: number;
+  /**
+   * The rocks this browser bounced the hull off since its previous pose, by
+   * id. The server repeats each bounce against its own rock; a rock it does
+   * not have beside the pose is ignored. Absent when there were none.
+   */
+  bounced?: string[];
+  /**
+   * How many of the motion row's kicks (`MotionKick.count`) this browser has
+   * given its hull in this epoch. The server lets the hull fly as fast as a
+   * kick makes it from the first pose that has felt it. Absent for none.
+   */
+  kicked?: number;
 }
 
 export interface PlayerJoin {
   /** Required current-protocol acknowledgement. */
-  snapshotVersion: 3;
+  snapshotVersion: 4;
   asteroidInteractions: 1;
   explorationVersion: 1;
   /** This server accepts start/release/cancel charge commands. */
@@ -211,9 +256,28 @@ export interface AsteroidPhenomenon {
 
 export interface PlayerMotionState {
   epoch: number;
-  mode: 'free' | 'handoff';
+  /**
+   * Who moves the hull. `free`: its browser flies it. `handoff`: a new epoch
+   * put it at this row's position and velocity, and its browser flies on from
+   * there; the first pose it accepts makes it `free`. `carried`: the server
+   * moves it along a contour bridge or a furnace pipe, and no pose is read.
+   */
+  mode: 'free' | 'handoff' | 'carried';
   ack: number;
-  anchor?: Position;
+  /**
+   * Every velocity kick the server gave this hull in the current epoch, summed:
+   * a hull bump or a surge ring. The pilot's browser adds the part it has not
+   * applied yet, so a kick lost to nothing and never repeated. Absent until the
+   * epoch's first kick.
+   */
+  kick?: MotionKick;
+}
+
+/** Running total of the server's velocity kicks to one hull within one motion epoch. */
+export interface MotionKick {
+  count: number;
+  x: number;
+  y: number;
 }
 
 export interface PlayerProjectileState {
@@ -237,6 +301,18 @@ export interface PlayerShotAcknowledgement {
 export type AsteroidBoost =
   | { phase: 'armed'; ownerId: string; angle: number; couplings?: string[] }
   | { phase: 'burning'; ownerId: string; angle: number; couplings?: string[] };
+
+/**
+ * A tumbling piece a break threw out (`shared/physics/fragments.ts`): a real
+ * body that collides, settles and is gone at `expiresAt`. The server never
+ * saves one, mines nothing from it, and no tool latches onto it.
+ */
+export interface RockFragment {
+  /** Server tick on which the fragment is removed. */
+  expiresAt: number;
+  /** The radius it was thrown at; it shrinks from this over its last frames. */
+  size: number;
+}
 
 /** Transient Scout hardware attached to one asteroid face. */
 export interface AsteroidProbe {
@@ -285,6 +361,8 @@ export interface AsteroidData {
    */
   surge?: true;
   contourRider?: ContourLockState | null;
+  /** Present only on a transient break fragment; never on a saved deposit. */
+  fragment?: RockFragment;
   /** Server-owned phosphorescent charge and one-time nearby hidden cache. */
   glowtoy?: { charge: number; cachePosition: Position; cacheRevealed: boolean };
   boost?: AsteroidBoost | null;
@@ -324,6 +402,8 @@ export interface SavedPointLoot {
 
 export interface LootData {
   salvage?: AsteroidMaterial;
+  /** The mineral of the rock a break shard came from, so it keeps the rock's color. */
+  mineral?: AsteroidMaterial;
   points?: number;
   id: string;
   position: Position;
@@ -363,12 +443,52 @@ export interface SatellitePickupCollected {
   scoreBonus: number;
 }
 
+/**
+ * The motion and stuff of a rock that just broke, so each browser throws its
+ * own dust, sparks and small shards with the rock's drift and spin, whether or
+ * not it held the rock's row. Only fragments big enough to hit things are server
+ * bodies (`RockFragment`); this debris is cosmetic.
+ */
+export interface BreakDebris {
+  /** The rock's drift, px per tick. */
+  velocity: Velocity;
+  /** Its spin, rad per tick. */
+  spin: number;
+  /** Its radius. */
+  size: number;
+  material?: AsteroidMaterial;
+}
+
 /** Authoritative destruction and its world position. */
 export interface AsteroidDestroyEvent {
   asteroidId: string;
   origin?: Position;
+  debris?: BreakDebris;
   /** Furnace intake; clients shatter the outline in danger-red with a smoke poof. */
   consumedBy?: 'furnace';
+  /** A towed rock and the rock it was swung into broke together; both carry it. */
+  cause?: 'smash';
+}
+
+/** What took part in a physical contact (`shared/physics/impact.ts`). */
+export type ImpactBodyKind = 'rock' | 'cargo' | 'ship';
+
+/**
+ * One physical contact hard enough to see: where it landed, which way the
+ * blow pointed (unit normal from the first body towards the second), the
+ * normal impulse, and the larger speed change either body felt, which is what
+ * a client scales sparks and shake by without knowing either mass.
+ */
+export interface ImpactEvent {
+  position: Position;
+  normal: Position;
+  impulse: number;
+  speed: number;
+  kinds: [ImpactBodyKind, ImpactBodyKind];
+  /** Towed cargo struck hard enough to shatter itself and what it hit: the big one. */
+  smash?: true;
+  /** A meteor burst on a hull: the second body is the meteor, which is gone. */
+  meteor?: true;
 }
 
 /** A surge rock broke; nearby pilots draw its ring from these shared values. */
@@ -384,7 +504,14 @@ export interface SurgeRingEvent {
  */
 export interface AsteroidHitEvent {
   asteroidId: string;
+  /** Where the blow landed: the point on the rim a laser struck. */
   position: Position;
+  /** The deposit's mineral, so the chip rings with its own voice. */
+  material?: AsteroidMaterial;
+  /** Share of the deposit's health already lost (0..1), so chips climb toward the shatter. */
+  wear?: number;
+  /** Who landed the chip: the shooter hears it up front, everyone else a layer back. */
+  shooterId: string;
 }
 
 /** A furnace a Scout lit with their own score. */
@@ -434,6 +561,7 @@ export interface ServerGameState {
   asteroids: AsteroidData[];
   loot: LootData[];
   satellitePickups: SatellitePickupData[];
+  /** Authoritative simulation tick this state was captured at; equals its frame's `tick`. */
   gameTime: number;
   isPaused: boolean;
   /** Same seed on every client → same contours and slope field. */
@@ -523,15 +651,27 @@ export interface ServerEntityData {
   spawnProtectionTimer?: number;
   kitId?: ShipKitId;
   abilityCooldownFrames?: number;
+  /** The whole length of the running recharge, whichever tool started it. */
+  abilityRechargeFrames?: number;
   abilityActiveFrames?: number;
+  /**
+   * The last tool command (`toolSequence`) the server read from this pilot's socket, done or
+   * refused: 0 before any. A row that names an older one than the pilot's page sent last holds
+   * the timers from before it.
+   */
+  toolAck: number;
 
   harpoonTargetId?: string | null;
   harpoonLatchPos?: Position;
+  /** The attached tow cable; null when none. Every snapshot-v4 row carries it. */
+  towCable?: TowCable | null;
   utilityFlight?: UtilityFlight | null;
   /** Equipped Hauler utility. Omitted on other kits. Missing means tow cable. */
   haulerUtility?: HaulerUtilityId;
   /** Equipped Scout utility. Omitted on other kits. Missing means mineral scan. */
   scoutUtility?: ScoutUtilityId;
+  /** Mounted ship modules (`shared/loadout.ts`). Every pilot row carries it. */
+  loadout?: ShipLoadout;
   playerMotion?: PlayerMotionState;
 }
 
@@ -554,7 +694,7 @@ export type ClientWireMessage =
         name: string;
         position: Position;
         kitId: ShipKitId;
-        snapshotVersion: 3;
+        snapshotVersion: 4;
         asteroidInteractions: 1;
         explorationVersion: 1;
         cooperativeVersion?: 1;
@@ -567,6 +707,11 @@ export type ClientWireMessage =
         pageSession: string;
         /** A join the player started (Enter Universe, Play here): it takes the pilot over. */
         takeover?: true;
+        /**
+         * The page holds this hull (a new pilot who has touched no control yet, or an open map),
+         * so the server holds it from the moment it arrives, before the page's first pose.
+         */
+        overlayHold?: true;
       };
     }
   | { type: 'update'; data: PlayerUpdate }
@@ -579,11 +724,24 @@ export type ClientWireMessage =
   | { type: 'snapshotResync'; data: EmptyData | { atlas: 'reset' } }
   | { type: 'leave'; data: EmptyData }
   | { type: 'crewAction'; id: string; data: CrewAction }
-  | { type: 'useAbility'; id: string; data: EmptyData }
+  /**
+   * `toolSequence` numbers every command that uses or changes the ship's tool, from 1 on each
+   * joined socket; the pilot's row answers with the last one read (`toolAck`).
+   */
+  | { type: 'useAbility'; id: string; data: { toolSequence: number } }
   | { type: 'chargeWeapon'; id: string; data: { action: WeaponChargeAction } }
-  | { type: 'setHaulerUtility'; id: string; data: { utilityId: HaulerUtilityId } }
-  | { type: 'setScoutUtility'; id: string; data: { utilityId: ScoutUtilityId } }
+  | {
+      type: 'setHaulerUtility';
+      id: string;
+      data: { utilityId: HaulerUtilityId; toolSequence: number };
+    }
+  | {
+      type: 'setScoutUtility';
+      id: string;
+      data: { utilityId: ScoutUtilityId; toolSequence: number };
+    }
   | { type: 'buyStoreItem'; id: string; data: { offerId: string } }
+  | { type: 'setLoadout'; id: string; data: { loadout: ShipLoadout } }
   | { type: 'travelFurnace'; id: string; data: { destinationId: string } }
   | PingMessage;
 
@@ -598,9 +756,16 @@ export type ClientGameplayMessage = Extract<
       | 'setHaulerUtility'
       | 'setScoutUtility'
       | 'buyStoreItem'
+      | 'setLoadout'
       | 'travelFurnace'
       | 'snapshotResync';
   }
+>;
+
+/** The commands that use or change the ship's tool. */
+export type ClientToolMessage = Extract<
+  ClientGameplayMessage,
+  { type: 'useAbility' | 'setHaulerUtility' | 'setScoutUtility' }
 >;
 
 /** One newly accepted ship shot; snapshots remain silent on join/reconnect. */
@@ -662,13 +827,19 @@ export interface HazardPhase {
   startsAt: number;
   endsAt: number;
 }
+export interface MeteorState {
+  id: string;
+  position: Position;
+  velocity: Velocity;
+}
 export interface CampaignSnapshot {
   supplies: { id: string; value: number }[];
   hives: (Extract<CooperativeRecord, { kind: 'hive' }> & { shieldOpen: boolean })[];
   commissioned: string[];
   cleared: string[];
   hazard: HazardPhase;
-  meteors: { id: string; position: Position }[];
+  /** Falling rocks near this pilot; `velocity` is world units per 60 Hz tick and never changes. */
+  meteors: MeteorState[];
 }
 /** Explicit JSON values crossing the debug-report boundary. */
 export type DebugJsonValue =

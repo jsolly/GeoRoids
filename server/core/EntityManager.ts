@@ -6,6 +6,7 @@ import {
   calculateHealthRegenPerFrame,
 } from '../../shared/constants/health';
 import { townSquareSpawn } from '../../shared/furnaces';
+import { type ShipLoadout, STOCK_LOADOUT } from '../../shared/loadout';
 import { tickAbilityHost } from '../../shared/shipAbilities';
 import { applyShipMass, GROWTH, resetShipMass } from '../../shared/shipGrowth';
 import { applyShipKitStats, DEFAULT_SHIP_KIT_ID } from '../../shared/shipKits';
@@ -20,6 +21,7 @@ import type {
   RescueState,
   ScoutUtilityId,
   ShipKitId,
+  TowCable,
   UtilityFlight,
   Velocity,
 } from '../../shared-types';
@@ -73,13 +75,26 @@ export interface GameEntity {
   explodeTime?: number;
   kitId: ShipKitId;
   abilityCooldownFrames: number;
+  /** The whole length of the running recharge (`startAbilityRecharge`). */
+  abilityRechargeFrames: number;
   abilityActiveFrames: number;
+  /** The last tool command read from this pilot's current socket, done or refused. */
+  toolAck: number;
 
   harpoonTargetId: string | null;
   harpoonLatchPos?: Position;
+  /**
+   * The attached tow cable: made by `attachTowCable` (`shared/physics/towSpring.ts`), dropped by
+   * `pullHarpoonTarget` (`shared/shipAbilities.ts`), sent on every snapshot row.
+   */
+  towCable: TowCable | null;
   utilityFlight?: UtilityFlight | null;
   haulerUtility?: HaulerUtilityId;
   scoutUtility?: ScoutUtilityId;
+  /** The mounted modules; saved with the pilot and sent on its row. */
+  loadout: ShipLoadout;
+  /** The frame this pilot last joined: a refit is open for a short launch window after it. */
+  launchedAtFrame?: number;
   tapExtractFrames?: number;
   tapExtractCompleted?: boolean;
   /** Environmental cause of the current death (cleared on respawn). */
@@ -91,10 +106,17 @@ export class EntityManager {
   private entities = new Map<string, GameEntity>();
   private rng: RNGService;
   private readonly now: () => number;
+  private readonly settleInTown: (entity: GameEntity) => void;
 
-  constructor(rngService: RNGService, now: () => number = () => Date.now()) {
+  /** `settleInTown` moves a ship just put on the town ring clear of other ships and rocks. */
+  constructor(
+    rngService: RNGService,
+    now: () => number,
+    settleInTown: (entity: GameEntity) => void
+  ) {
     this.rng = rngService;
     this.now = now;
+    this.settleInTown = settleInTown;
   }
 
   // Entity management
@@ -213,8 +235,12 @@ export class EntityManager {
       ...(ws ? { ws } : {}),
       kitId: DEFAULT_SHIP_KIT_ID,
       abilityCooldownFrames: 0,
+      abilityRechargeFrames: 0,
       abilityActiveFrames: 0,
+      toolAck: 0,
       harpoonTargetId: null,
+      towCable: null,
+      loadout: STOCK_LOADOUT,
     };
     applyShipKitStats(entity, kitId ?? DEFAULT_SHIP_KIT_ID);
 
@@ -225,7 +251,7 @@ export class EntityManager {
   public addBot(id: string, position: Position): GameEntity {
     const actor = this.addPlayer(id, 'AI Worker', undefined, position, 'hauler');
     actor.botRole = 'worker';
-    actor.color = '#65d6a4';
+    actor.color = '#d2c6b0';
     return actor;
   }
 
@@ -388,6 +414,7 @@ export class EntityManager {
 
   private placeEntityInArena(entity: GameEntity): void {
     entity.position = townSquareSpawn(() => this.rng.random());
+    this.settleInTown(entity);
     entity.angle = this.rng.random() * Math.PI * 2;
     entity.velocity = { x: 0, y: 0 };
     delete entity.knockbackVelocityLimit;

@@ -1,0 +1,893 @@
+# Lead plan: AAA 2.5D overhaul
+
+Lead-only. Never hand this file, its folder or its names to a blind critic.
+
+## Machine limits
+
+- 4 cores, 15 GB RAM, no GPU: WebGL runs on SwiftShader. **Record on GitHub's machines, not here** (`harness/README.md`, "Stepped recordings" and "Remote captures"): frame by frame for blind sets, live on the Macs for real-time clips. What must run here (live play, `perf.mjs`) goes through `/tmp/claude-0/s/855914813762/scratchpad/live-slot.sh <command>`, which takes `harness.lock`, stops after 5 minutes (`LIVE_SLOT_MINUTES` up to 10) and caps memory at 4 GiB. Tests, checks and builds go through `gate-slot.sh` in the same folder.
+- At most two repository gates at once.
+- Critics cannot hear. Audio is judged from spectrograms, loudness, onset timing and event sync against the reference clips.
+
+## Waves
+
+### Wave 0: references, maps, harness, stack spike
+
+1. Reference capture (done): CYGNI, Sky Force Reloaded, Starblast.io, Nova Drift, GALAK-Z.
+2. Client and server maps (done): `map-client.md`, `map-server.md`.
+3. Judging harness: `../harness/README.md`.
+4. Renderer stack spike: custom WebGL2 versus three.js versus Canvas 2D, measured at 390x844 under 4x throttle.
+
+### Wave 1: foundations (gate-judged, not art-judged)
+
+1. F1 canon: rewrite `georoids-art/style-guide.md` and every doc rule that forbids lit, filled, faceted objects (map-client section 7).
+2. F2 protocol v4 skeleton and world reset (map-server 8.3 step 1).
+3. F3 render seam: draw list, one shading model, GPU world backend, portable 2D backend for Wiki media and fallback, HUD canvas split, camera module. Perf go or no-go.
+4. F4 shared physics core: bodies, mass, impulse contacts, sleep, active-body set; ship contact without epochs; client prediction and correction model; tow spring on the actor row; fragments and impact events.
+
+### Wave 2: art and feel pieces (builder and blind-critic loop each)
+
+| Id | Piece | Reference frames and clips for the blind set |
+| --- | --- | --- |
+| P1 | Contour floor, contour lock, streamlines | mockups in-game, starblast flight |
+| P2 | Scout and Hauler lit models, bank, engine trails, crew colors | cygni flight and ship detail, sky-force flight, galak-z flight |
+| P3 | Rocks by mineral: faceted, lit, rim, hit flash and wobble | starblast busy asteroids, nova-drift, mockups |
+| P4 | Mining hits and rock breaks: sparks, fragments, dust, hit-stop | starblast hit sparks, nova-drift hit sparks |
+| P5 | Big explosion and towed-rock smash: layered blast, shockwave, shake | cygni explosions, sky-force explosions, galak-z explosions |
+| P6 | Weapons: muzzle flash, tracers, impact flares, ricochets | cygni weapons fire, galak-z weapons fire |
+| P7 | Tow cable: spring rope, snap, sag, swing | mockup haulers towing |
+| P8 | Furnace and delivery: golden flame, intake swallow, reward pop | mockups town square and haulers towing |
+| P9 | Town Square and orange conduits | mockups town square |
+| P10 | Lilac EO satellites and loot pickups | sky-force pickup stars, starblast gems |
+| P11 | Spiders and combat with them | mockups hauler spider combat, motion clip |
+| P12 | Ship damage, death, respawn | cygni and galak-z hit and death moments |
+| P13 | Camera feel: follow, lead, speed zoom, shake | all flight and combat clips |
+| P14 | In-game HUD and radar | sky-force HUD, starblast HUD, nova-drift HUD |
+| P15 | Title screen and ship picker | mockups title |
+| P16 | Hangar and inventory: hero model, exploded view, compare deltas | starfield ship systems and inventory, cygni and sky-force upgrade screens |
+| P17 | Sound effects | every clip with sound |
+| P18 | Music | every clip with sound |
+| P19 | Phone layout and touch controls | sky-force and starblast HUD, mockups |
+
+### Wave 2b: new gameplay (builder, live-play fun critic and blind look critic each)
+
+**North star (John, 2026-12-12): two players vs the world, mining, exploring and building together.** It is the most fun two-player game there is, and in single player the companion wingman is the second player. Every feature serves one of the three pillars, makes the two pilots need each other, or makes the world push back against the pair. Before this note the plan was mostly mining and fighting; exploring and building are now first-class pillars, and they are built first.
+
+John also asked for new enemies and game elements, not only restyles; the lead picks them. Each feature ships fully built in the new look, needs no backward compatibility, keeps every pilot in sync, and respects the game-loop guards (tracked sets, no O(world) work, no disk in the loop). They start once the render engine (F3a) and the physics core (F4a to F4d) land, because each leans on lit objects, impacts, fragments or the spring tow. Build order: building, exploring, companion, then mining and the world's threats.
+
+| Id | Pillar | Feature | What it is | How the pair needs each other |
+| --- | --- | --- | --- | --- |
+| B1 | Building | Crew outpost | The pair plants a beacon anywhere in open space and grows it into their own base from delivered ore: a furnace, a dock, a scanner mast that widens the pair's radar, turrets, a beacon light, and conduits that link back to Town Square. Each module visibly builds up (scaffold, welding sparks, lights on). The outpost is saved with the world, so it is still there next session, and it is the place the pair flies home to | One pilot tows ore in while the other fetches the next load or guards the cargo; the outpost belongs to the crew, not to one pilot |
+| B2 | Building | Build orders | The outpost's next module posts a shared bill of materials on the HUD, such as 3 ice, 2 metal and a crystal core for the scanner mast, with a progress ring on the module's scaffold. Replaces the old crew-contracts idea (old G6) | Gives every session a shared goal and a reason to split roles; both pilots' deliveries fill the same bar |
+| X1 | Exploring | Signals and derelicts | Faint signals appear at the edge of the scanner. Flying out finds things worth discovering: derelict ships to crack open, sealed caches, ancient beacons and buried crystal veins. Some need two ships at once: two clamps holding a hatch, or one ship powering a door while the other flies in. Finds pay out rare salvage and the blueprints that unlock outpost modules (feeds B1) | Two-key locks and split roles: one opens, one loots; one scouts ahead, one hauls the prize home |
+| X2 | Exploring | Shared star chart | A fog-of-war chart that both pilots fill in as they fly. Discovered landmarks (derelicts, rich fields, gravity eddies, the outpost) stay marked and are saved, and either pilot can ping a find so the partner's HUD points to it. Gravity eddies (old G5) become a landmark type: drifting wells with rich rock fields at their rims, slingshot routes and a hull-crushing core | Splitting up to chart faster, then regrouping on a ping, is the core exploring loop |
+| X3 | Exploring | Triggers, traps and events | John, 2026-12-12: "I love the idea of triggers, traps, events." The world is full of things the pair can set off, fall into and react to, and discoveries are often guarded by a trap or start an event. **Triggers:** twin pressure pads, paired beacons or relays on opposite sides of a wreck that must be held or hit within two seconds of each other to open a vault, power a gate or light a beacon that reveals part of the star chart. **Traps** around rich deposits and wrecks: drifting proximity mines that wake when a prize rock is lifted off its cradle, tripwire lasers between pylons that call leeches or the Warden, a rock ring that collapses shut when the core is pulled out unless one ship holds it open with its tow cable, and decoy wrecks whose hatch opens onto a leech nest. **Events** started by discoveries: cracking a derelict starts a reactor countdown (tow the core out before it blows), lighting an ancient beacon calls a meteor storm or wakes a Warden, and a distress signal turns into escorting a drifting pod home. **Chain reactions on purpose:** mines, volatile rocks, tripwires and the physics shockwave can be set up against enemies or to crack a vault. Every trap is telegraphed (glow, sound cue, HUD warning), so it feels fair and learnable | Triggers need two ships at once; a trap is a puzzle one pilot holds open while the other grabs the prize; events turn a find into a shared escape or a shared race; chains are something the pair plans together |
+| C1 | All | Companion wingman (old G7) | A solo pilot gets an AI wingman that plays the second player in all three pillars: it mines beside you and tows ore to the outpost's current build order, flies out to scan signals and pings finds, holds the second clamp on a two-key lock or the second pressure pad, calls out traps, helps set up chain reactions, escorts your cargo and baits the Warden while you flank. It reads as a teammate with intent, not a bot wandering about. Built on `server/core/BotFleet.ts` and `shared/aiShips.ts`, or a replacement | John, 2026-12-12: in single player the companion acts as the second player |
+| M1 | Mining | Volatile rocks (old G4) | Plasma-veined rocks that glow brighter under stress from hits, cable tension or bumps, and chain-detonate when overloaded. Worth a lot if towed gently home, and the source of the crystal cores build orders ask for; they can be flung at enemies | One pilot shoots off the leeches and clears a path while the other tows gently; one primes a rock while the other throws it |
+| W1 | World | Leech swarm (old G1) | Small flocking drones that hunt towed cargo and outposts, latch on, siphon ore and drag the tow; bright blasts scatter them | Escort play: the hauler tows, the partner defends. Raids on the outpost give the pair a reason to build turrets and fly home |
+| W2 | World | Warden (old G2) | A slow armored sentinel guarding the richest derelicts and crystal veins: a shielded front, a glowing weak core at the rear, and a telegraphed sweeping beam. Drops rare salvage and blueprints | A co-op gatekeeper on the exploring map: one pilot baits while the other flanks |
+| W3 | World | Meteor storm (old G3) | An announced sector event, sometimes set off by lighting an ancient beacon (X3): burning meteors streak in with warning trails, knock rocks around, hurt ships, threaten the outpost and leave cooling star-iron chunks worth towing home fast | Shared chaos and a race against time; matches the mockup HUD line "Meteor shower ends in 29s" |
+
+**What changed from the first gameplay list:** crew contracts became build orders on the pair's own outpost (B2). The gravity eddy became an exploring landmark (X2) rather than a standalone hazard. Triggers, traps and events (X3) were added at John's request and tie into exploring. The Warden now guards exploring sites, and leeches raid outposts as well as cargo, so the world's threats push on mining, exploring and building instead of standing alone.
+
+**Fun test for each piece:** a fresh critic plays it live with 2 pilots, then solo with the companion (does it feel like playing with a good friend?), then with 3 pilots as the sync and busy-scene check, on desktop and phone. The critic asks three questions: does it make two players mining, exploring or building together more fun; do the two pilots need each other; and does it fit the whole game. Then it blind-compares the piece's look and juice against the references. If, after a real improvement attempt, the critic says a feature does not earn its place, it is removed completely (`/remove-feature` discipline), not left half-built.
+
+### Wave 3: coherence and qualification
+
+1. One fresh agent plays start to finish on desktop and phone between major waves and smooths seams.
+2. Perf guardrail (light): the emulated busy co-op run in this container shows no obvious regression in main-thread work per frame. Perf never outranks look, feel and fun.
+3. Sync qualification: netem at 150 ms and 2% loss; no visible snap.
+4. Wiki pages, regenerated Wiki media, `npm run gate`, CI green.
+5. Final cleanup commit deletes `.gauntlet/aaa-2-5d/` and any config exclusion it needed.
+
+## Loop rules per piece
+
+1. Builder works in its own worktree branch off `gauntlet/aaa-2-5d`.
+2. A capture agent runs the harness against that worktree and builds blind sets.
+3. A fresh critic gets only the blind sets plus the live running game; never code or the builder's summary.
+4. Ours loses or ties: the critic names the single biggest gap, and the builder goes again. No round cap.
+5. Ours wins every pair: the piece is done. Its builds already reach `gauntlet/aaa-2-5d` every round (see Progress previews).
+6. Reviewers never plant deliberate evasions of `check:determinism`; its rule set is frozen (John, 2026-12-16). Same-seed replay scenarios guard behavior.
+
+## Progress previews (John, 2026-12-15 and 2026-12-16)
+
+John follows progress on one link: the Railway preview of jsolly/GeoRoids#1088. There's no Vercel preview, no `preview/` branch, and no second PR.
+
+1. After every critic round, winners and losers alike, and at least once per wave, merge every piece branch's latest commit into `gauntlet/aaa-2-5d`. Keep both pieces' intent when they conflict. The Wiki source-review gate is gone (2026-12-16): until a piece branch has merged `gauntlet/aaa-2-5d` back, delete any `docs/wiki-source-review/` records and any `src/wiki/articleSources.json` it brings in. Unjudged work is fine on this branch, because nothing reaches main until every critic passes and the final cleanup commit is in.
+2. Check types, `check:shaders` and `build`, smoke-test in a browser, then push.
+3. Comment `/preview` on #1088, alone on the first line, followed by the Claude Code footer. Wait for the reply, confirm `/preview-release.txt` serves the pushed SHA, then play it in a browser. It runs the whole stack on a throwaway world.
+4. Send John the Railway link, the SHA, and which pieces are in it, judged or not.
+5. Builders merge `gauntlet/aaa-2-5d` back into their piece branch before they start their next round.
+
+## Self-sufficiency and perf
+
+Every check in this loop runs in this container. Nothing waits on John or on his Chrome.
+
+- **Main focus:** look, feel, juice, readability and fun, judged blind against the references.
+- **Perf is a light guardrail only:** no new per-frame work that obviously regresses the emulated busy co-op run (headless Chrome here, 390x844 at 4x CPU throttle, labelled emulated). The number watched is main-thread work per frame; SwiftShader fps is noted, never gated.
+- **One-time reference, not a gate:** today's game on an Apple M3 in Chrome 159 at desktop size ran a locked 60 fps with frame CPU p95 2.6 ms (2026-12-12, `711c20e`).
+- No real-phone testing for now (John, 2026-12-12).
+
+## Asset tools
+
+Added 2026-12-15 after John asked whether builders need tools such as Blender.
+
+- **GeoRoids is 2.5D, not 3D (John, 2026-12-15).** Every tool must serve the canon: one flat top-down plane, an orthographic straight-down view, lit and faceted low-poly objects, drawn by the WebGL2 renderer and the Canvas 2D twin with one shading model. A tool earns a place only if its output reaches that pipeline. Reject 3D engines and runtimes (three.js, Babylon, Godot, Unity), perspective or tilted cameras, depth of field, PBR texture sets, rigged or skinned animation, photogrammetry and high-poly AI mesh generators. Blender authors low-poly faceted meshes for our own renderer. **Menu-stage exception (John, 2026-12-15):** the title's hero shot and the hangar and inventory previews may show true 3D with a perspective camera the player can turn, as in `references/starfield-ui/` (art canon, "Menu stage"). Those stage models need real depth and module splits, which is where Blender earns its place; they still come from the same mesh source as the play models, use the same shading functions, and are drawn by our WebGL2 renderer and the Canvas 2D twin (projected and painted back to front), never by a second 3D engine.
+- **Anything adopted is documented and installable (John, 2026-12-15).** When the lead adopts a tool, the same change adds it to `docs/asset-pipeline.md` (what it is for, the exact version, how to install it, which `scripts/models/` or other build script uses it, its licence) and to a repository setup script, pinned and checksum-verified like `scripts/setup-agent-environment.sh` does for mise. Offline authoring tools go in an opt-in `scripts/setup-asset-tools.sh`, linked from `docs/development.md`, so ordinary sessions and CI do not download them; a tool CI or the gate runs goes in the default setup. A tool that is only in a scratch venv is not adopted. These files live outside `.gauntlet/`, so they survive the final cleanup commit.
+- **Headless Blender is available** as the `bpy` Python module (Blender 5.3.1), verified in this container: it builds meshes and exports glTF. Install it in a scratch venv, never in the repo: `python3 -m venv /tmp/claude-0/s/855914813762/scratchpad/bpyvenv && /tmp/claude-0/s/855914813762/scratchpad/bpyvenv/bin/pip install bpy` (already installed there; about 1.1 GB; recreate it if the container was replaced).
+- **Use it where hand-built geometry limits quality:** the hangar's hero ship and its exploded modules with mount axes (p16), the title screen's hero shot (p15), and higher-detail Scout and Hauler hulls (p2). Rocks and the floor stay procedural in TypeScript.
+- **Rules:**
+  1. Blender is an offline authoring tool only. Commit the Python script that builds each model (under `scripts/models/`) next to the asset it writes, so the asset can be rebuilt. It is not a package dependency and CI does not run it.
+  2. Output must feed the renderer's own mesh format, so the WebGL2 renderer and the Canvas 2D twin keep one shading model and drawn bounds still match hit sizes. If a glTF is loaded, the twin draws the same facets.
+  3. Keep assets small and served same-origin; no CDN.
+- **John approved installs (2026-12-15):** "feel free to install what you need to create a great game." Install any tool that helps, into scratch space or the repo's own setup, never as a hidden runtime dependency. Paid services, new accounts and API keys still go to John first, and every shipped asset needs a licence that allows it (CC0, made here, or what John's rulings below allow).
+- **Also installed:** ffmpeg and ImageMagick (`convert`). No image-generation model is available, and the art canon's lit, faceted style does not need one.
+
+## John's rulings on assets and vendors (2026-12-15, 19:35)
+
+1. **Fonts:** SIL Open Font License display fonts are allowed in shipped HUD, title and menus (for example Orbitron, Chakra Petch, Exo 2 from npm `@fontsource`), self-hosted, with the licence text shipped beside them. No CDN.
+2. **Sounds:** royalty-free recorded sounds are allowed in addition to synthesized ones (Freesound CC0 or CC-BY, ElevenLabs, Sonniss royalty-free), for one-shot moments; loops, layers and the score stay in code. Record each sound's source, author, licence and URL in the sound docs, ship attribution where the licence requires it, never use non-commercial (NC) licences, and update `docs/sounds.md`'s synthesized-only rule in the same change. Keys come through the environment's credential form, never in chat or the repo. **Freesound is live (2026-12-15, 20:00):** the environment's network secret answers `https://freesound.org/apiv2/` search and sound details (no key in code; the proxy adds it). Filter search to `license:"Creative Commons 0"` or `license:"Attribution"`. Use the `preview-hq-ogg` file, which this key can fetch; downloading originals needs OAuth2 sign-in by John, so ask the lead only if a preview is audibly not good enough.
+3. **AI images:** reference and concept sheets through the Vercel AI Gateway are allowed with a hard cap of $25 in total. They never ship in the game or the repo's assets; keep them under `.gauntlet/aaa-2-5d/` and record each batch's cost in `lead/spend.md`.
+4. **Vendors:** no second AI vendor. Builders and critics stay on Claude.
+5. **Suno (connected 2026-12-15, Pro plan, commercial use included):** the session's Suno MCP tools (`mcp__Suno__*`, load them with ToolSearch) are open to the audio builder. Use `sounds-create` (1 credit for two takes) for one-shots and loops, and song generation only for the title theme and at most one ambient bed; the adaptive in-game score stays in code. Spend at most 500 of the account's monthly credits in this loop and log each call in `lead/spend.md`. Download only the takes you ship, record source, date and plan in the sound docs, and let the blind audio critic choose between Suno, ElevenLabs, Freesound and our synthesized versions.
+6. **ElevenLabs (live 2026-12-15, 20:40):** a Starter-plan key limited to Sound Effects sits in the environment's network secrets; `POST https://api.elevenlabs.io/v1/sound-generation` with `{"text", "duration_seconds"}` returns a 128 kbps MP3 (verified). No key in code; the proxy adds it. About 200 credits per sound, or 40 per second with a set duration; keep the loop under 20,000 credits and log batches in `lead/spend.md`. Other endpoints are refused by design.
+
+## Tool audit findings (2026-12-15, run wf_2e1a16b8-76f)
+
+Builders and critics act on these; the lead adopts the tools in `docs/asset-pipeline.md` and `scripts/setup-asset-tools.sh`.
+
+- **Audio sync verdicts were measured wrong.** The harness onset detector in `harness/media.mjs` (50 ms RMS, +9 dB over a running floor) finds 1 of 34 known impacts once the score plays (recall 0.029; 0.853 with the score muted). Until the harness logs each cue's play time from the page, critics treat "sync drift" and "one thump per impact" readings from it as unreliable, and judge sync by ear on clips captured with Music off.
+- **Audio recipe bug:** in `scripts/sounds/sfx.ts` `impactDebris`, the rubble debris buffer is `length + 0.2` s long but decays with tau = 0.38 x length, so it stops at about -29 dB: a hard cut visible as a vertical wall at 1.0 s across 1.3-16 kHz. Extend the buffer to at least 7 tau or fade it to silence.
+- **Audio density:** auditioning with a compressor and a short convolution tail gave +5 LU density and a +14 dB tail at the same peak. Port a compressor (about 30 lines) into `scripts/sounds/dsp.ts`; do not add pedalboard (GPL-3.0, Python, not byte-identical).
+- **Recorded sample packs lost:** the CC0 OpenGameArt sci-fi pack was no better than our synthesized sounds; Kenney, Sonniss, Pixabay and Zapsplat are blocked from this container. The sounds are not the problem; the measurement was.
+- **Mesh vertex budget:** every mesh instance runs `atlas.maxCount` vertex invocations (1143 today), even a 24-vertex loot gem. A Blender Scout came to 1815 vertices. Keep play hulls at or under about 1100 vertices, or bucket meshes by vertex count with one draw per bucket; menu-stage models may be denser in their own draw.
+- **Blender import:** export GLB with `export_yup=False`; node names and `module` extras survive. The converter must cull facets whose normal points down rather than flip them as `addFacet` does (50 of 605 facets did); the menu stage uses real normals and a depth buffer. bmesh `inset_region` can silently do nothing, so build scripts assert their vertex and face counts.
+- **Captures run on SwiftShader** (no GPU here): capture phones at DPR 2 or less, and treat frame rate and motion smoothness in phone clips as limited by the capture machine, not the game. No frame-rate number from this container is evidence.
+- **Image metrics are screens, not judges:** open_clip separates us from references only coarsely, and SSIM on live captures varies more run to run than real regressions; use SSIM only on deterministic renders (the Canvas 2D twin or a frozen-clock scene).
+- **Rejected:** Rapier (does not fix the netcode timing that causes rock disagreement, and conflicts with sector waking), Csound, glslang (the headless Chromium shader check covers more), AI 3D mesh generators.
+
+## Round-3 findings from the lead (2026-12-22)
+
+- **The "pixel sprite" hulls are our own composite, not low-resolution models.** The r3 ships critic (wow 4) called both ships low-resolution pixel art. They are lit meshes; the staircase comes from `heroes()` in `src/rendering/gl/glShaders.ts` on the ships branch. The dark keyline takes the maximum coverage at whole-pixel offsets, and the rim rounds each tap to a whole texel, so both borders step, and a desktop Scout is only about 70 px long at DPR 1. Supersample the hero tiles, sample them filtered, and build the rim and keyline from smooth sub-pixel coverage (or drop them). Judge the hull cropped alone at DPR 1 desktop and DPR 3 phone.
+- **Round-3 phone frames understate every piece.** The quality governor steps a phone down to one world pixel per CSS pixel, with no MSAA, when frames run long, and this software-rendered machine always runs long. Rock and hull edges then step in blocks of three screen pixels beside sharp HUD text. Since 92ad3f1 `?performance=1&renderDpr=2` holds full resolution; judge edge quality in phone stills only from captures that use it. Merge the lead first, because older builds still step down with that option.
+
+- **After you merge the lead (ece261c or later), run `npm ci` in your worktree.** `main` came in with newer packages, and Biome 2.6.10 now rejects `.sort()` without a compare function, a truthiness test on a `find()` result (`if (rock)`; write `if (rock !== undefined)`) and a return type wider than what the function returns. Run `npm run check:lint` before you commit.
+
+- **`harness.lock` is only for recordings and live play.** On 2026-12-22 it had 13 jobs waiting, some for an hour. Run Vitest, `e2e` tests included, through `gate-slot.sh`: those scenarios step the world by hand, so a busy machine cannot change their result. Start a stack (`stack.mjs start`) with no lock, before you queue. Hold the lock for one capture command at a time, and queue only the scenarios you will look at.
+- **Run the full test suite on GitHub:** `harness/remote/test-suite.sh CHECKOUT OUT`, in the background. Nine machines, 129 tests, under 3 minutes (2026-12-23), against timeouts and a queue here. Exit 0 means every part passed. Run only the one or two test files you are working on locally, through `gate-slot.sh`. Uncommitted edits are sent and become public.
+- **Install once per worktree.** `.cursor/install-app.sh` deletes and reinstalls every package each time, so nothing in that checkout can run meanwhile. Run it only in a new worktree or after the lockfile changes, and never in the lead checkout while others record from it. Node and the repo's tools are already on `PATH`; every other command and commit needs no setup line.
+
+## Restarted after the usage limit (2026-12-23 14:00)
+
+Running agents were cut off between 11:42 and 11:58 and start again with the same prompt. The machine also restarted: **every stack, server and background job is gone; start your own again.** Files are all still there. **Pick up the half-finished work; do not start over or discard it.** In your worktree read `git status`, `git log` and `git diff` first, and your own scratch folder, keep what is sound, then finish the step. For a capture, check what is already in `captures/<piece>/<round>` and `blind/<piece>/<round>` and add only what is missing. End commit messages with `Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>` and the session line.
+
+- **Recordings no longer run on this machine.** `live-slot.sh` refuses `capture.mjs` and `stepped.mjs`: its queue had grown to an hour. Record on GitHub (`RECORDER.md` section 1; `--clip-seconds 4` for a quick look). The local slot is for playing by hand and short scripted probes.
+- **Uncommitted work in this checkout's harness** (`actions.mjs`, `probe.mjs`, `scenarios.mjs`: the `dodge` action and crash-warning reader) belongs to the p14-hud builder. Only that builder finishes and commits it.
+- **Restarted 19:05 after a usage limit and a machine restart.** Every local stack is gone: start your own again. Your work folder and scratch folder are as you left them: look there first and continue, do not start over. Next limit: about 22:00, reset at 00:00; commit finished steps as you go.
+- **Play and probe scripts run on GitHub** (`RECORDER.md` section 6): the local browser line refuses you when two jobs already wait.
+- **Disk is short (about 8 GB).** Delete your own finished takes and code copies now, by full path.
+- **The round 5 join is in the lead branch (e2e7259, 21:05).** Merge `gauntlet/aaa-2-5d` into your branch before your next capture, so every piece is judged in the same game.
+- **Play, look and probe on GitHub, not in the local browser queue** (`remote.mjs play`, RECORDER.md section 6). On 2026-12-23 at 21:29 the local queue had jobs waiting 10 to 21 minutes; the GitHub route usually starts in 1 to 2. Use `live-slot.sh` only for a single quick look when nothing is waiting.
+- **The title owns the whole-launch phone scenario** in `tests/game/joining.test.ts`. It takes 38 s alone and 51 to 57 s on this machine when busy, against a 60 s limit, so it times out for every other builder. Cut its cost at the source (the software stage's frame), or split it; keep what it asserts and leave the limit alone.
+- **"Do not push" in your task does not forbid GitHub recording.** John approved it: `remote.mjs run`, `play` and `capture` commit to throwaway `gauntlet/aaa-2-5d-capture-*` branches and nothing else. Record your own work there and look at it in motion before you hand it in. Only your piece branch and `gauntlet/aaa-2-5d` are off limits for pushes.
+- **The joined game is in `gauntlet/aaa-2-5d` since 15:45 (3de2bd6)**: round 4 of every piece, protocol v4 and the checked control fixes. Merge it into your branch when your work is sound, and resolve the clashes there: you know your own code best. Tool commands must carry `toolSequence` and player rows must carry `toolAck`: protocol v4 rejects messages without them. Handle this when you merge.
+- **Save unfinished work often**: commit what is sound, so the next cut-off (19:00) loses little.
+
+## One owner for work two critics asked for (round 5, 2026-12-23)
+
+- **Meteors** (owner: HUD). The HUD critic saw them as thin hollow orange rings that look like pickups, while the radar shows red triangles, and all three pilots went down in both clips. The HUD branch draws the solid, lit, burning body and tail in the world, and the one warning language around it: same red and triangle in the world, on the radar and at the screen edge, at least a second before the hit. No other branch changes how a meteor looks.
+- **Hull paint in play** (owner: ships). **Hull paint on the title and hangar stages** (owner since 19:35: hangar; see "One ship from hangar to title to play"). Critics of both asked for the same thing: dark, middle and light masses, worn paint, warm furnace light. The title branch merges the hangar's version (64e3109) instead of writing a second one; each stage keeps its own lights.
+
+## Speed work after round 5 (2026-12-23)
+
+The joined game is slower on desktop than 937f940 (21.5 against 26.6 fps on
+GitHub's Macs, 10 runs each). Branch `gauntlet/aaa-2-5d-speed-terrain` owns the
+fix until it is in the lead: the cost of building contour patches, the recharge
+ring's first draw, the cost of the rocks' material and floor light, and soft
+headlight shadows in `src/rendering/shipLighting.ts`. Piece builders leave those
+costs to it, and merge the lead at the start of each round to pick it up. A
+piece that adds work per pixel or per frame says what it costs on a Mac.
+
+## Open faults after the round 5 join (2026-12-23)
+
+Each builder takes its own row in its next round.
+
+- HUD: warning banners show two texts while they cross-fade; a leftover digit
+  sits beside the phone countdown; crew ships slide under panels, and tags
+  crowd when ships overlap; the Contour Lock button goes blank for a moment on
+  Canvas 2D; no scenario checks that labels keep clear of the rescue and
+  callout panels; the Town Square label hides the '+18' of a delivery on
+  desktop; 'Give up and respawn' is dark on dark while the button changes; the
+  meteor triangle and countdown overlap the 'METEOR INCOMING' banner; on a
+  phone held sideways a crewmate's hull ring crosses the storm line.
+- Physics (approved and merged 2026-12-24, F4e 60b1f98). One follow-up round,
+  F4f, started 2026-12-24, takes what its review left:
+  - Bolts in flight stand still for a frame and then jump, on everyone's
+    screen, whenever a snapshot arrives late or an extra one is sent (tow
+    throw, purchase, refit, join): `AuthoritativeProjectileField.reconcileShip`
+    puts each bolt where the snapshot has it and ignores the snapshot's age.
+    With snapshots 0 to 2 frames late, 167 of 595 frames were uneven.
+    An independent check (2026-12-24) found a second way in: a snapshot that
+    arrives while a repaint is overdue is measured against a page clock that has
+    not caught up, so passing `ticksLate` alone cures only part (live play on a
+    Mac: 27% uneven steps before, 7% after; 59% and 29% on late frames, some
+    backwards). What did better in a small model: leave bolts alone when the
+    snapshot arrives, and place them at the next repaint, after
+    `netClock.catchUp`, at snapshot position + velocity x (clock frame + newest
+    receipt - snapshot tick), which may be negative. Bounces, rocks in the way
+    and very late snapshots are untried. The reviewer must test pages that draw
+    late as well as snapshots that arrive late.
+  - A refused pose must log its bounce, contact allowance and steps flown
+    (`acceptFreePose`): one honest pilot was refused once in a live run at
+    150 ms and nobody can say why.
+  - Rocks that appear close by, such as fresh fragments: a rail rider is still
+    put back (4 of 30 rails when a rock appears 100 units ahead), and a free
+    pilot rarely (1 in about 100 rough runs).
+  - The shove scenario holds its 8 px bound on 8 of 48 seeds at 150 frames (the
+    lead: 3 of 48). Fix the spread itself, and the stale comment at
+    rams-under-latency-keep-every-pilot-in-step.test.ts:184.
+  - Two fixes have no scenario that notices their removal: `Ship.railVelocity`'s
+    second guidance pass and `validContourRoute`'s `pace`.
+  - Staging logs harmless 'Invalid or stale' warnings that hide real refusals.
+- Title: the Canvas 2D title and launch ship stays blocky for good on a slow
+  machine (6 s and more on a GitHub Mac): it starts at the lowest resolution
+  and only climbs if the machine keeps up. 937f940 drew it as plain facets.
+- Ships: the AI Worker is nearly the same green as the player's own ship.
+- Hangar: one phone Hangar tap in flight did nothing (1 of 5 tries); find out
+  whether the game or the test tool lost it. A phone held sideways hides the
+  'Dock at Town Square to refit' line, so dimmed modules give no reason.
+- Lead: a meteor hit cancels the 3 s rescue hold. In play check 2 the rescuer
+  went down in 4 of 4 storm rescues; first item of the gameplay wave.
+
+## Hangar and title after the hangar's round 5 (2026-12-23)
+
+The hangar scored 7.4 twice. It lost every set that judged the ship's model by
+itself, and nearly every other set it won. So in round 6:
+
+- The hangar owns the hero ships' surface for both screens (the title builder
+  leaves it alone and merges it). Give it most of the round. Shading made from
+  gradients in code has now lost three rounds; bake it instead: a detailed
+  model in Blender, with its normals, occlusion, edge wear and roughness baked
+  into small textures shipped with the game (docs/asset-pipeline.md).
+- Bright edges thinner than a pixel break into white dashes. Widen them or fade
+  them with distance, on both renderers.
+- Bastion Plating is a blank slab: give it ribs, bolts, vents and structure on
+  its sides and rear, or it loses its close-up again.
+- Then the room: darker, softer floor, so the ship is the only crisp thing.
+
+## Sound after its round 9 (2026-12-23)
+
+Round 9 scored 6 (round 8: 6.3), won 5 and tied 1 of 9. The score has moved
+less than half a point in two rounds, so round 10 stops adding and fixes the
+balance of what is there, in this order:
+
+1. The break is the biggest thing in mining. Today the last laser hit is 2.5 dB
+   LOUDER than the break it leads to. Hits keep their sub back and stop growing;
+   the break measures 5 to 6 dB above the last hit over 200 ms, with a longer
+   tail, and 8 dB above the mix in a crowded field.
+2. The danger score lets go 4 to 6 s after the last threat, and steps back when
+   a menu is open.
+3. The pilot's own breaks beat a crewmate's; pickups share one capped voice.
+4. Cruise gets a tune and a bass line: it is where players spend their time.
+5. Weight below 120 Hz also lives at 150 to 400 Hz, for phone speakers.
+
+Measure each of these on a real recording of play (GitHub recording is
+allowed), before and after, with one script, and keep that script in the
+harness so that every later round and critic uses the same ruler.
+
+## Rocks after their round 5 (2026-12-24)
+
+Round 5 scored 7.4 (round 4: 6.5), won 5 and tied 1 of 11. Round 6:
+
+- **First merge `gauntlet/aaa-2-5d-speed-draw` (7128248) as well as the lead.**
+  It rewrote how a rock pixel is lit (once, not four times: 17.3 to 9.6 ms a
+  frame) and is on its way into the lead. Build on it, not on the old shader.
+- Form and motion together are the round: rocks roll slowly about a tilted
+  axis, so that facets rise, flare and sink, and each mineral has several
+  outline families instead of one near-regular polygon. The play stays on the
+  flat plane, the drawn outline stays true to the hit bounds at every angle,
+  and all pilots see the same pose, derived from state they already share.
+- A tumble must not bring the cost back. Measure a rock-filled view on a Mac
+  before and after, and stay within 1.5 ms of speed-draw.
+- Then the hit reaction, and one signature break per mineral.
+
+## Ships after their round 6 (2026-12-24)
+
+Round 6 scored 6.8 (6, then 6.5 before it), won 2 and tied 2 of 11. The bank,
+silhouettes and crew colours now work. The hull keeps losing: in level flight,
+which is most of play, it is one bright crew-coloured material. More light
+tuning on flat-coloured planes has not fixed that in three rounds, so round 7
+changes how the hull is made:
+
+- Give the play hull real materials seen from above: crew paint on 55 to 60% of
+  it and never above about 75% brightness, gunmetal engines and struts,
+  near-black recesses, a larger glass canopy with a moving highlight, one pale
+  marking per pilot, small running lights. Prefer a small top-down texture set
+  (material, normal, occlusion) baked in Blender from the detailed hero ship,
+  so that the ship in play is the ship in the hangar. The shader lights it, and
+  the bank still works. Merge gauntlet/aaa-2-5d-speed-draw (7128248) first and
+  measure a frame on a Mac before and after.
+- Judge every change on the level 'straight' frame at phone size first.
+- Flames: a small white core, then crew colour. No square cut-off at thrust
+  start, no S-shaped hoses on small corrections. The Hauler's burn and shots
+  are heavier than the Scout's.
+- Flash, barrel and bolt line up; bolts are longer and hotter.
+
+## Title after its round 6 (2026-12-24)
+
+Round 6 scored 7 (round 5: 7), won 4 and tied 1 of 11. Three critics in a row
+(title, hangar, ships) name the same cause: the ship's surface. Split it so that
+no two builders edit it:
+
+- **Hangar (building now) owns the hero hulls**: panels, wear, decals, glass and
+  a properly modelled seated pilot, all shared with the title. It pushes no half-done surface
+  to the title; the title takes it by merging `gauntlet/aaa-2-5d-p16-hangar`
+  once the hangar's round 6 is committed.
+- **Title round 7 owns the shot, not the hull**: one hard warm key from the
+  furnace side, a thin cold rim from the moon, a third of the hull in real
+  shadow with the cockpit, engines and running lights glowing in it, and a slow
+  sweep of the key at rest.
+- Then the launch, which lost 3 of its 4 motion sets: flames anchored in each
+  nozzle instead of loose blobs, no double exposure of two worlds at the
+  handoff, a landing with a braking burst and a ring of dust, and other pilots'
+  sounds held back until the landing hit has landed.
+- Then one larger event every 6 to 10 s at rest; the phone's partner ship
+  smaller and off the hero; rocks out of the stats column.
+- 'Two pilots against the world' becomes the tagline, on phones too.
+
+## Ships after their round 7 (2026-12-24)
+
+Round 7 scored 7.5 (round 6: 6.8) and won 8 of 12. Real materials were the
+right call; keep going that way. In round 8:
+
+- **Measure first.** Round 7 skipped the frame-time check that its plan asked
+  for. Compare 5cbb1413 with the ships branch on a Mac before adding anything,
+  and again at the end: at most 1.5 ms a frame in all.
+- Close-up surface: the shaded side lifted by a cool fill so that nothing goes
+  black, highlights that differ for paint, metal and glass and slide as the ship
+  banks, light wear and heat stains, a soft rim in place of the hard white line.
+- A ship at rest stays alive: idle glow in each nozzle, a lit canopy, running
+  lights, and a kick on relaunch.
+- A blow flashes the struck side, not the whole hull in flat gold.
+- The HUD builder owns panels and badges over crew ships; audio owns engines.
+
+## The floor after its round 6 (2026-12-24)
+
+Round 6 scored 7.8, won 11 of 12 and tied one: the best verdict yet. Round 7:
+
+- **Ordinary cruise on gentle ground** is the last weak picture (brightness 24 of
+  255 against 44 on a lock ride). Give gentle terrain the relief light that steep
+  terrain has, and make major contours heavier than minor ones. Add no new layer.
+- **A dark hard-edged polygon after a ship's death** covered the floor for over a
+  second. The lead's frame-rate work (f96af65) replaced the wreck's hard shadow
+  slabs with a short soft one, so merge the lead first, then look for it again on
+  desktop and phone before changing anything.
+- Lock: cut or re-anchor the plume and wake on the lock frame, so that the 45
+  degree snap leaves no scorch or twigs; streamlines follow the contours they run
+  beside. A rail that ends in a rock shows it ahead. A refused lock says so at the
+  ship, once a press.
+- Stay within 0.5 ms a frame of what the round 6 join measures on a Mac.
+- The rail's own sound belongs to audio, conduits' brightness near Town Square to
+  the floor, tags and banners there to the HUD.
+
+Ships round 8 draws desktop flight about 11% larger (`playfieldCamera.ts`, up to
+1.55x): every piece is judged with it once it is joined.
+
+## The HUD after its round 6 (2026-12-24)
+
+Round 6 scored 7.4 (round 5: 6.5), won 9 of 13 and tied 2. Round 7:
+
+- **Near death the HUD is hardest to read.** Below about 35% hull the pilot panel
+  stays at least 90% solid whatever passes behind it, the hull figure is near-white
+  on a red plate and half as big again, and the hull arc pulses between full and
+  60%, never to nothing.
+- Reward text clears the player's hull on desktop and phone. A new warning closes
+  the old one first (DODGED or HIT). The threat arc sits tight on the own hull. A
+  callout ends with the life it belongs to.
+- Quieter in a busy field: partner tags dim while the player is being hit, and
+  Contour Lock is not outlined while idle. One goal first, the rest on demand.
+- Black see-through wedges seen live on the desktop are most likely the old
+  headlight shadows that the lead replaced (f96af65): merge the lead, look again.
+- The furnace's answer to a rich haul (light on the ground and the hub) is the
+  floor's and the ships' light, driven by the HUD's payout moment: the HUD exposes
+  the moment, it does not draw the world.
+
+## The hangar after its round 6 (2026-12-24)
+
+Round 6 scored 7.5 (round 5: 7.4), won 8 of 11 and tied one. Everything about the
+screen wins; every loss is the model seen close. Two rounds of finer paint on
+simple shapes moved the score by 0.1, so change the method, not the paint:
+
+- **Model the parts that fill the frame** (engine bells, winch, dish, laser barrels,
+  wing edges, then the fuselage) as real meshes in headless Blender
+  (docs/asset-pipeline.md): round silhouettes, bevelled edges, closed ends, layered
+  structure under the skins, and soft occlusion baked in. Ship compact meshes the
+  existing hero pass draws. Prove one part beside the reference crop before the rest.
+- Then calm the surface: large quiet painted areas, medium panel breaks, small
+  clusters of machinery; no dark outline round every plate; the underside never
+  falls to black.
+- Swap: the old part leaves before the new one docks with a clunk. The chosen part
+  stays in view for the whole camera move, in about 550 ms. The preview shows the
+  real part, not a teal wash; on a phone a tap on the card previews, FIT commits.
+- The title's agility figure follows the fitted engine. Satellites compare with the
+  one in orbit or each other. Phone part titles get their own strip.
+- That a refit is hard to feel in flight belongs to the gameplay wave.
+- The title uses the same hull: keep one set of models for both.
+
+## The title after its round 7 (2026-12-24)
+
+Round 7 scored 7.6 (round 6: 7), won 5 of 11 and tied one. The still screen wins;
+the losses are the ignition (four sets) and the hull seen close (two). Round 8:
+
+- **Ignition as one continuous shot.** A low rear or nose-on camera, engine cores
+  filling about a third of the frame, the blast lighting the whole hull, the pad and
+  the partner ship. Legs fold, the ship lifts and lunges past the lens with a pad
+  shockwave and dust on the audio hit, and only then the chase shot. The dark hold
+  is about 0.25 s, never 0.7.
+- **The hull is the hangar's.** Its round 7 models the hero parts and quietens the
+  surface. Do not repaint hulls here; merge that branch when its round is built, and
+  spend this round on light, camera and effects.
+- Landing: the detailed hull and the play ship must agree in outline, paint and size
+  when one replaces the other. Merge the ships branch (round 8 changed the play
+  hulls) and match the hand-over to it.
+- Small: the partner ship lit in sky blue with a lit cockpit; the phone caption off
+  the tagline and the ship; the Scout whole at 390 px; no empty foreground during
+  the swap; the button clear of the crew status at 1024x768; ultrawide layout.
+
+## Ships after their round 8 (2026-12-24)
+
+Round 8 scored 7 (round 7: 7.5), won 6 of 12. All motion sets that show banking and
+trails win; every loss is the hull's finish. In play the ship is mint plastic, a
+different craft from the one on the title and in the hangar. Repainting the play
+hulls has moved the score both ways for three rounds, so stop repainting them:
+
+- **One ship, three screens.** The hull in play comes from the hangar's hero model
+  seen from straight above, with its fitted modules. Recommended: bake it once per
+  hull, loadout and crew colour into colour, normal and material maps (off the frame
+  loop, before the pilot is drawn), then light those maps in play as today, so bank,
+  crew colour, muzzle and furnace light still work. Drawing a light mesh is fine too
+  if it measures better.
+- Author the bake for 75-110 px: big plates with stepped values, one second paint
+  (cream or gunmetal), near-black recesses, glass with a hard sky reflection. Drop
+  what does not survive at that size.
+- The hangar branch owns the model (its round 7 is modelling real parts in Blender):
+  merge it, read it, change nothing in it. When its models improve, play improves.
+- Keep: silhouettes, hit size, bank, plumes, trails, crew colours, and the 1.5 ms
+  limit over 5cbb1413. The Canvas twin draws the same baked colour map.
+- Then: darker, less green ground under the local ship; the local ship on top where
+  crewmates cross it; the idle flame is far too faint to notice; muzzle sparks are
+  not straight needles; a scorch on the struck side that stays while hull is low.
+
+## Rocks after their round 6 (2026-12-24)
+
+Round 6 won 8 and tied 2 of 12 (round 5: 5 and 1), but the score fell from 7.4 to 7
+for one fault that covers everything else. Round 7:
+
+- **Square tiles drop out of turning rocks and their shadows**, on a real Mac card,
+  desktop and phone, all minerals. Body and shadow fail together at certain angles,
+  so look first at whatever both share: the per-tile or per-block lookup that says
+  which faces may cover a pixel, its bounds and its rounding, and half-float limits
+  on phones. The dotted crease lines nobody could explain may be the same fault.
+  Prove the fix by a sweep: every mineral, every build, small and colossal, whole
+  and damaged, a full turn in 2 degree steps, body and shadow, each compared with a
+  plain walk over every face. Zero differing tiles. No distance fade or blur hides it.
+- Creases smooth at 1x density, like the contour lines.
+- Breaks: a structured hot core, dark smoke the light rolls through, embers and a
+  light on near rocks and hulls that lasts; no flat tinted disc. Rubble's seams go
+  red-orange, yellow is metal's. Gold keeps a cool rim or a moving glint in shade.
+- Boulder knocks scale with mass: contact flash, jolt, chips, a second sound cue.
+- Most rocks die at the first bolt and never show their damage: that is a rule, so
+  it goes to the gameplay wave. Do not change health here.
+- Same budget as before: 1.5 ms a frame over speed-draw in a rock field, on a Mac.
+
+**Keep the judges blind.** The harness shows one to-do list to every agent of this
+session, critics included, and it named past work on this game. Nobody creates
+tasks in it (`TaskCreate`): keep your list in your own scratch folder.
+
+## Cleaning up the shared scratchpad
+
+Every agent works in one scratchpad. Keep your files in one folder named after your job, and at the end delete that one folder by its full path. Never delete by pattern: on 2026-12-23 `rm -rf r4*` took the round-4 audio folder (451 MB) and other agents' logs with it, and nothing could bring them back. List a folder before you delete it, and leave what you did not make.
+
+## Formatting: always pass this repository's settings
+
+A bare `npx biome` or `npx prettier` finds no settings here and silently uses its own style; one such run rewrote about 500 files on 2026-12-23. Use `npm run format`, or `npx biome check --write --config-path=config/quality/biome.settings.jsonc <your files>` and `npx prettier --config config/quality/prettier.json --write <your files>`. Name only files you changed. If it happened to you, run the same command with the settings and confirm that `git diff --stat` shows only your own work.
+
+## Game faults the frame-by-frame recorder exposed (2026-12-23)
+
+- **Every impact sounds about 23 ms late** (owner: audio). The decoded MP3s start with that much near-silence, so a hit is heard about 1.6 frames after its flash. Trim it where `src/audio/sampleBank.ts` decodes the files, and measure with a stepped clip.
+- **The shove-under-latency scenario passes only on its chosen seed** (owner: physics). The round 5 join tried 48 seeds: 23 go over the 8 px limit, up to about 10. Fix the spread itself, together with the original 150-frame shove; do not pick a kinder seed.
+- **A fast rock drifting across a rail makes the server put the rider back at 150 ms** (owner: physics): 5 of 35 rails tried on the join, 10 of 46 on physics alone.
+- **Phone tow throws often miss in the recorder** (owner: controls, unassigned): about 1 in 3 on the join and 2 in 3 before it. Not known yet whether the recorder's aim or the phone control is at fault.
+- **A dead pilot's bolts judder** (owner: physics). `Ship.update()` in `src/entities/ship/Ship.ts` returns for a wreck before it moves that ship's bolts, so they stand still one frame and jump the next, only when a snapshot arrives. Seen in the desktop `hud-busy` clip from about 7.5 s.
+- **The title menu may vanish in one frame** (owner: title). `StartScreen.svelte` gives the menu a 200 ms peel-away after Enter Universe, but in two round-4 desktop clips checked frame by frame it is gone after one frame. Cause not known; prove it with a stepped clip before and after.
+- **Health rings shout when nobody is hurt** (owner: HUD; ships and floor critics both said so in round 4). At full health hide the arc and the 100% label, or fade them to a thin faint line below hull brightness, on every ship. One rule in the HUD branch; the ships and floor branches must not each write their own.
+- **The hangar's cargo preview shows a heaped ore pod when the hold is empty** (owner: hangar). At 0 / 500 the pod must look empty, and fill as ore comes in.
+
+- **One ship from hangar to title to play** (asked for by the round 4 hangar critic and the round 5 title critic; one owner each, so nobody builds it twice):
+  - The large hull's materials, surface detail and pilot: hangar. It rebuilt them in 64e3109 on `gauntlet/aaa-2-5d-p16-hangar`; the title merges that branch and does not write its own.
+  - The title showing the ship and parts fitted in the hangar: hangar.
+  - The hand-over from the large hull to the ship in play (keep hull paint and dish, crew colour as an accent), the ignition and the fly-in: title.
+  - How the small hull looks in play: ships.
+- **Title rocks are plainer than the rocks in play** (owner: rocks, with the title's stage). The menu's drifting rocks are flat facets without veins; the purple ones are the weakest objects on that screen. Share the play material once round 5 of the rocks settles.
+
+Found by the check of the joined controls (2026-12-23 15:40). Owner in brackets; fix on top of 3de2bd6:
+
+- **Name plates hidden on phones** (HUD). The crew rescue panel (`src/components/game/CrewControls.svelte`) is missing from the `HudPanels` list in `src/rendering/hud/hudLayout.ts`, so at 740x360 and 844x390 it covers plates in 8 to 12 of 12 positions. Hints keep one 44 px strip clear, but wrap to two lines (60 px) or stack in pairs ("You need 1,450 more points...", "Cargo full..." beside a dark furnace) and hide a plate at all four phone sizes.
+- **A notice covers most of the event line** on portrait phones: "Meteor sh" (HUD).
+- **"Orion delivered metal acquired"** (HUD): `src/core/gameController.ts` line 407 passes a full sentence to `setPickupMessage`, which adds "acquired".
+- **"Scene frame full"** (floor): a phone at 390x844 near Northeast Furnace I drops 2,372 floor lines, and a one-minute phone play dropped 5,865. The error is right to be loud; the floor must fit its budget.
+- **Contour Lock pressed just after a bump on a slow connection** (physics): the lock starts, then drops when the bump's damage message arrives. Within 0.1 s of the hit at 80 ms each way, and 0.4 s at 200 ms.
+
+## Open faults seen in the joined round-3 game (2026-12-22)
+
+Each piece's next build fixes its own rows, then deletes them here.
+
+- **Title and launch:** ENTER UNIVERSE is cut off at 1280x720, 360x640 and 844x390.
+- **Floor and HUD:** p1-floor 45fc1b2 stops 'Scene frame full' during scans (nest guards' contours: off-screen lines skipped, room for 16,384). A Deep Array scan still used 15,397 at the one spot measured, because overlapping guards draw the same contour several times. Draw each segment once; do not raise the room again.
+- **HUD (desktop, floor critic r4):** the action bar has no Contour Lock chip, though phones have a large button. Add one that lights when a contour is catchable and changes while locked. The small angle brackets scattered on the floor have no clear meaning: explain or delete them. Crew arcs and name tags still draw over panels.
+- **HUD (phone):** Contour Lock is greyed out while a new ship is parked, with nothing saying why.
+- **Physics:** merge fda1708 and later (no conflicts in a trial merge); 3 of 3,904 sweep runs still cause one extra correction when a tab returns during a large latency jump and a very fast boulder lands.
+
+## Disk space (John, 2026-12-22: "clean up as you go")
+
+- **Agents:** when your step ends, delete the scratch only you made and nobody will read again: code copies and mutation trees, `git worktree` checkouts (`git worktree remove`), rendered sounds, frame dumps and failed or superseded takes. Keep the takes the next capture agent or critic reads, and commit anything worth keeping first.
+- **Lead:** after every critic round, run `df -h /` and size the scratchpad. Delete earlier rounds' takes and blind sets once their verdict is read, keeping the latest round of each piece. Below 10 GB free, clean up before starting another workflow.
+- **Before deleting:** look inside, check that no running process or recent agent transcript names it, and that no link or uncommitted work depends on it. Use full literal paths. Never clear the authoring tools (`tools`, `bpyvenv`), the reference downloads (`dl-*`), `keys`, or a folder another agent is using.
+
+## Saved worlds and the preview
+
+The Railway preview keeps its world between deploys. On 2026-12-23 at 21:04 the round 5 join would not start there: the contour spacing had changed, and rocks saved on the old spacing failed validation. No test loads a world saved by the previous version, so nothing caught it. `WORLD.generation` is now 3.
+
+- **Before every preview push:** `.gauntlet/aaa-2-5d/harness/old-save-boot.sh <live preview commit> <checkout>` (about 20 s).
+- **Builders:** a change to a number that saved rows are checked against (contour spacing, limits, ids, material names) changes the save format. Say so in your report, and leave `WORLD.generation` to the lead.
+
+## Production world wipe
+
+John approved the production world wipe on 2026-12-15 at 11:43 UTC ("Wipe approved"). The wipe goes with the eventual merge of gauntlet/aaa-2-5d to main, because protocol v4 has no backward compatibility. Nothing has been wiped yet. At 11:46 UTC John added: "I am actually fine if you do this in a browser. This is just a game I play by myself or with a friend." So when the merge is ready, the lead does the wipe itself, in order: wipe, then merge, then verify the Railway release. It uses the Railway MCP connector, the route AGENTS.md names, and falls back to the Railway dashboard in a browser only if the connector cannot do the wipe. It reports what it wiped and when.
+
+## The title after its round 8 (2026-12-24)
+
+Round 8 scored 7.6 (round 7: 7.6), won 7 of 12 (round 7: 5 of 11). The still screen, the
+picker, the phone launch and the ignition light win. Four of the five losses are the hull
+seen close (two) and the second half of the launch (three sets). Round 9:
+
+- **Do not hide the hand-over; remove it.** The white flash at touchdown covers a swap to a
+  smaller, flatter ship. The ship in play is being drawn from the hangar's hero model on
+  `gauntlet/aaa-2-5d-ship-bake`. If a commit there is approved (its result is noted in the
+  ships section below or in the ships' next round), merge it and scale and re-light one
+  hull from the chase to its play size, with no flash. If it is not ready, ease the hero's
+  outline, colours and size toward play's hull over the descent and drop the flash.
+- **The cloud is the weakest picture in the shot.** Now a stretched, smeared noise texture
+  with hard black holes. Replace it with a few layered, soft-edged, lit cloud banks that
+  part round the ship with parallax, sharp at 1440x900 and at a phone's density. Keep the
+  ship readable and keep its speed through them, then brake hard into the contour shockwave.
+  A short simple reveal beat ours in the Sky Force pair: do less, better.
+- **Fire as one body.** The exhaust reads as separate puffs with gaps: join it into one
+  turbulent mass with a white-hot core, smoke rolling over the pad, fine sparks of varied
+  size and heat shimmer near the bells. Leave room in the sound for the hit (the clip sat
+  near -7 LUFS with a peak at 0 dB): that is the sound builder's balance, so report it.
+- **The real-time launch holds one picture for up to 1.2 s** on a phone page in its first
+  second or two. Find what blocks (shader links, texture or mesh uploads, the join's first
+  world build) and do it before the button is pressed or in slices. Measure with
+  `harness/remote/frame-times.mjs` or a trace, not by eye.
+- The pilot: a readable helmet and lit instruments, a head turn at rest. The hull's surface
+  stays the hangar's (its round 7 models the parts); do not repaint it here.
+- At rest: a slow camera drift with parallax and two or three hero beats (dish tracks, flaps
+  cycle, pilot looks up). Respect Motion off and reduced motion.
+- The hero pad: real metal, wear, a contact shadow and a crisp reflection. The partner ship
+  needs a brighter gap or rim behind it.
+- Layout: at 1280x640 the sound, music, motion and manual buttons slide under the bottom
+  bar; 820x1180 is an unadapted desktop layout; on phones the "pilots flying now" line sits
+  on the partner ship and needs a plate; the phone's settings sheet closes on an outside tap
+  and on Escape; keyboard focus uses the gold selection.
+- World sounds (collect, rock stress, bursts) wait until the landing hit.
+- Not the title's: rocks drifting under a newly landed, untouched ship. That is the arrival
+  rule, on the gameplay wave's list.
+- The hidden "Search" note in the page is the owner's own, for AI assistants. Leave it.
+- Added 14:35: record title and hangar scenes on --runner mac; on arm they pass the
+  40-minute limit without a clip. Take the hangar's new livery (gauntlet/aaa-2-5d-p16-hangar,
+  d291f9a5): it is the hero surface you share. After it the title's slowest 5% of frames on
+  a Mac got worse in four of four samples (about 52 to 67 ms) while its mean did not. Find
+  out why before you finish.
+- Sound's critic asks for a small cue to tap for sound while the browser holds the music
+  back: quiet, gone after the first tap, never over the call to play.
+- Added 15:05, from the live preview: about 5 s after the page opens on a desktop Mac, the
+  Hauler's card still shows the line drawing while the Scout's shows its model. Draw both
+  before the title counts as ready.
+
+## The floor after its round 7 (2026-12-24)
+
+Round 7 scored 8 (round 6: 7.8) and won 12 of 12, the first clean sweep of any piece.
+The bar is a sweep and a 9, so round 8 is polish, not a redesign. Keep what wins:
+
+- **Crew light must light the relief.** It lies over plateaus as flat green and mauve
+  patches with straight edges (wide contour-lock at about 5.0-6.7 s; phone lock after 1.9 s).
+  Fade it with distance and age, brighten lips and slopes that face the ship, let terrace
+  walls stop it, leave plateau tops nearly untinted.
+- **Lock turns the short way.** The hull snaps one way in a frame, then swings back. One
+  bank into the direction of travel, then the clamp.
+- **Big hits reach the floor.** A colossal break lights terraces a ship-length away and
+  sends a brightening wave along the contours.
+- Cruise answers speed below lock level. While locked, dim neighbouring lines so the rail
+  leads. Town Square: a contact shadow, smooth facet edges on phones, warm light on the
+  ground from a flame that is not a white blob.
+- Stay within 0.5 ms a frame against this round's build, measured on a Mac; round 7's own
+  cost on a Mac was never measured, so measure that too.
+- Not the floor's: short rides near Town Square and what a small rock does to a ride
+  (gameplay wave); the flat green striped critter (creatures wave).
+- Added 13:55 from the HUD's critic: when the pilot is hit on a phone, white contours and a
+  pale grey wash cover the whole floor and drown the ships. A hit lights the floor locally
+  and briefly; dark floor and coloured lines stay everywhere else.
+
+## The floor after its round 8 (2026-12-24)
+
+Round 8 won 10 of 12, tied 1 and scored 8.6, the best any piece has done: "the best thing on
+screen". It passes at every set won and 9. Do not restyle anything that won. Round 9 finishes:
+
+1. **The rail's ends.** The lit band stops on a straight, square edge, in cyan and in pink, for
+   over a second at a time. Over the last 80-120 px narrow the core to the plain contour's
+   width and fade the glow along the line, rounded. Where a rock blocks it, the pink runs up to
+   the rock and pools on the floor there. Check short rails, closed loops, sharp corners, both
+   colours, desktop and phone.
+2. **The snap happens at the ship.** A 60-100 ms hot flash where hull meets line, then the light
+   runs outward along the rail from there. Today the rail is thinnest beside the hull. Release
+   gets a short whip of light running off along the line.
+3. **A ceiling on floor light.** Three wakes on tight terraces, or a break close by, turn the
+   middle of a phone pale lavender and erase the steps. Limit the sum of all floor lights: the
+   dark side of each step always survives, and the extra goes into lips and saturation.
+4. **The wake follows the ground.** On flat plateaus it leaves a pale, straight-edged column.
+   Bend it with the slope and break it along the contours as it fades.
+5. **Big breaks mark the floor for 0.8-1.2 s:** a cooling glow in the mineral's colour in nearby
+   terraces, the relief still readable. Agree the length with the rocks' break fire
+   (`gauntlet/aaa-2-5d-p3-rocks`). This lost the only set.
+6. **Town Square is yours this round, stone and fire.** It tied a set against a station of worn
+   metal and molten channels. The stone gets worn bright edges, dark joints, an inner lip lit by
+   the fire, and a firm contact shadow. The fire clips to a flat white blob from above: a small
+   white core, gold body, orange edge, moving, with its light spilling over the near terraces.
+   Look at `mockups/town-square-in-game.webp`. Hit shapes and conduits do not move.
+7. **Catching a line on a phone** took 2 to 6 taps, each starting on "Too far". Draw which line
+   a press would catch before the press, and let one press wait up to about 300 ms for a line
+   to come in reach. The rule is shared, so client and server agree; the button's words stay the
+   HUD's.
+8. **Speed you can see:** slow and medium look alike. Streamline length, count and lip
+   brightness climb clearly in three steps.
+
+Not yours: damage numbers over teammates (HUD), snap, release and ducking sounds (sound).
+Merge the lead (76bba241 or later) first: the join moved haze to tile corners and draws contours
+in narrower strips. No added cost over it on the clear rail, desktop or phone; remove the dead
+`floorLight()` in `floorLook.ts` while there. Your rewritten desktop lock scenario must fail
+when the bank goes the wrong way: show that in your report.
+
+## Ships after their round 9 (2026-12-24)
+
+Round 9 scored 6.5 (round 8: 7, round 7: 7.5), won 6 of 12. More painted detail made it
+worse: small, equally loud panels, no lit side, no dark side. Trails, bank and crew colour
+keep winning. The one-ship trial (`gauntlet/aaa-2-5d-ship-bake` at c94f8060) is built: the
+hull in play is baked from the hangar's hero model, costs no more than before, and its
+plumbing is right. Seen beside the round 7 hulls, its paint is patchy and its Scout thin, so
+the method stays and the ship gets simpler. Round 10:
+
+- **Merge `gauntlet/aaa-2-5d-ship-bake`** and take its hulls; `shipLivery` and the other
+  hand-painted hull code go. Keep round 9's world light on hulls, sparks, smoke, scorch
+  placement, dimming of the ship underneath, idle flame and wake.
+- **Four planes, two sides, one light.** In the bake for play, merge panels into 3-4 large
+  planes a ship, one solid crew colour over most of the top (no cream patches scattered
+  through it), interior linework at half today's contrast. One clearly lit side and one
+  clearly dark side; a hot highlight on canopy, nose and pod shoulders that slides as it
+  turns; a soft coloured rim on the side away from the light only, never a white outline.
+  The lit planes are brighter than any rock facet near them. Test: squint at a phone frame
+  in the violet, gold and ice field; the ship is what you see first.
+- The livery change belongs in the hero model, so all three screens agree: agree it with the
+  hangar's branch (`gauntlet/aaa-2-5d-p16-hangar`, which has new modelled parts) and merge
+  that branch rather than editing its files here. What only play needs (fewer lines, bolder
+  values at 75-110 px) is done in the bake.
+- A fuller Scout body from above: it should read as large as the round 7 Scout did.
+- **The hull never blinks off.** Spawn protection is a shield shimmer or a pulse that stays
+  above 60%.
+- Damage is local: scorch, a missing plate, a glowing breach, smoke from the struck side.
+  No orange stripes over the whole hull. A ram flashes the struck side white and jolts roll.
+- Scout bank as strong as the Hauler's; its centre engine leads and the outer one flares in
+  a turn.
+- Do not enlarge the desktop view again: it is at 1.64x and shows less of the world.
+
+## Ships after their round 10 (2026-12-24)
+
+Round 10 scored 7 (round 9: 6.5), won 6 of 12. Motion, plumes, bank and crew colour won
+every set they were judged on. Every loss was the hull up close: "smooth, single-colour
+plastic toys with serrated edges". Round 9 lost for being busy, round 10 for being bare, so
+round 11 aims at a measured middle, not at the opposite of the last verdict.
+
+I put our hull beside the approved mockup that beat it (`mockups/haulers-towing-to-furnace.webp`).
+The differences, in order of size:
+
+1. **Paint value.** The mockup's paint sits at value 0.60-0.66 (10th to 90th percentile
+   0.27-0.76). Ours is a bright mint near 0.9 with little between. Bring crew paint down to a
+   mid value and keep 0.85 and up for the lit bevels, glass and lamps. Then the bevels show.
+2. **Plates with edges.** Its hull is 5-7 large flat plates. Each has a thin light bevel on the
+   side toward the light and a dark gap on the other. That is what reads as built; small
+   scratches and speckle do not, and round 9 proved it.
+3. **Three materials, not one.** Crew paint on about half the hull, dark structure in the gaps
+   (vents, spine, pod joints), bare metal at nozzles and claw. One white stripe or number and
+   two or three amber marks a ship.
+4. **A clean outline.** Ours has a pale, stair-stepped fringe round the pods, claw and wings.
+   Find the cause before painting over it (check the bake's size against its drawn size at
+   desktop scale, premultiplied alpha, and the edge test in the shader), then fix that cause.
+
+- **The model already exists.** Merge `gauntlet/aaa-2-5d-p16-hangar` (d291f9a5 or later). Its
+  round 7 hulls have these plates, gaps, stripes and metal. Bake play from them, and drop the
+  bake settings that smooth paint and linework away. What play needs beyond that is bolder
+  plates, not fewer: 2-3 px bevels at drawn size on desktop, never under 1 px on a phone.
+- **Crew colour survives the furnace.** Warm light turns teal lime and sky blue cream-green
+  near Town Square. Let it brighten the metal, bevels and glass, and limit how far it turns
+  the hue of crew paint. Proof: teal, blue and pink ships beside the furnace.
+- **Spawn shield:** the hull stays opaque; the effect lives in the ring around it.
+- **Low side of a bank:** a thin cool rim keeps the outline off the dark floor. No white edge.
+- **Overlapping ships** need a soft contact shadow from the upper onto the lower.
+- **Camera:** in a hard turn the ship's centre reaches 33-34% of screen height. Clamp the lead
+  so it stays inside the middle 30%.
+- **Hauler plume:** a sharper hot core and finer break-up, not round puffs. Engine-bay light
+  falls on the stern in straight flight, and the claw trails in a turn.
+- Sound belongs to the sound piece. Merge the lead (76bba241) first; time with
+  `frame-times.mjs` beside it. Keep the 1.64x desktop view.
+- **Before you finish**, crop your Scout and Hauler to the same size as the mockup's hauler,
+  put them side by side, and state the paint value percentiles of each. If a stranger would
+  call ours the toy, it is not done.
+
+## The hangar after its round 7 (2026-12-24)
+
+Round 7 won 8 of 11, tied 1 and scored 8, its best. Swaps, comparison cards, the exploded
+view, the phone layout and the finish all won. The lead looked at the two losses and the tie:
+all three are model against model, and the rival is Starfield's own ship and tool. Ours is
+clean and well lit, but each plane is one flat colour from edge to edge. Round 8:
+
+1. **Fix first, phone:** preview module A, then press Fit on module B. The card says FITTED,
+   but the stage stays on A, titled "preview", with sparks over the wrong part. Fitting always
+   shows the fitted module, flies it in and locks it. Add a scenario that fails today.
+2. **Wear inside the calm planes.** Keep the large planes, two colours and silhouette: they
+   won, and play is baked from them. Add what only shows up close: three or four panels per
+   plane that differ slightly in tone and gloss; chipped paint to bare metal on leading edges,
+   hatch rims and wing roots; soot fading forward from each nozzle; grime in the seams; small
+   service text. Contrast inside a plane stays under about 12% of its value, so it melts into
+   one colour at 75-110 px. Prove both: the hero pose at 1600x900, and the same hull at play size
+   still reading as 3 or 4 planes.
+3. **Two or three open recesses** per ship showing pipes and frame: behind the cockpit, at the
+   wing root, round the engine mount. Depth is what the rival has that paint cannot fake.
+4. **Satellites and cargo get the same care.** Terra is a box with rows of equal black blocks
+   and a dish hiding the panel. Vary the instruments, wrinkle the foil and turn the dish.
+5. **The hero file is 3.05 MB and now holds up the title.** Until it arrives, Enter Universe
+   skips the launch. It does not grow this round. Put the detail in the shader or a small
+   texture, and split it so the title's own ship loads first and the modules follow.
+   Tell the title builder's branch how to load it.
+6. **Release and finish.** Each joint pops as it opens: clamp, puff of vapour, spark, brief
+   light. At the final seat the bay dims, the flame lights deck and hull, mist rolls off the
+   turntable.
+7. **Framing.** Ease to a good angle for each module on selection (the Longline Reel shows
+   edge-on, the Quick Array as a disc) and fit the camera to it inside the free space on every
+   screen. Give the desktop subtitle a backing.
+8. **Small things:** thumbnails ready before the panel opens; the phone inventory sheet neither
+   cuts a line nor hides that it scrolls, and each tab starts at its first item; landscape
+   phones keep the slot row whole; crew and cart stand on the floor or go; the satellite table
+   leads with what changes in play and drops rows that are equal for all six.
+
+The new engine top speeds stay. Record on `--runner mac`. Merge the lead (76bba241 or later)
+first, and time the hangar and the title beside it: the title's slowest frames got worse.
+The ships' round 11 bakes play from your hulls, so commit the model early and leave its part
+names alone.
+
+- Added 19:05, from the check of the live preview: on a phone on its side (844x390) SEAT
+  MODULES runs over its button and the third engine card is cut off; round 6 fitted. Opening
+  the hangar does 300 ms of contact-shadow grids at once (`setParts` to `occlusionGrid`, since
+  b2de8c7e; 73 ms before): bake them with the parts, or spread them over frames.
+
+## Rocks after their round 7 (2026-12-24)
+
+Round 7 won 10 of 13 and scored 8, the best yet: whole tiles, clear minerals, instant
+hits. The lead looked at the pictures and agrees with the critic. Round 8, in order:
+
+- **Gold must read as metal, not varnished wood.** Take out the long parallel grain and
+  the plank steps. Broad slabs with a hammered, pitted face; shade stays deep saturated
+  bronze-gold, never brown or mauve; small hard glints that travel over the faces as the
+  rock turns; a cool rim on the dark side. The strongest rival nugget wins on belief with
+  soft dents and bright worn edges: take that, at our contrast.
+- **Gold damage you can name from a still:** dents and torn plates near 70%, open rents
+  with white-hot lips near 40%, slabs gone from the outline and a glowing core near 20%.
+  Whatever leaves the outline stays inside the hit circle: bounds do not change.
+- **Crystal damage by darkening:** calmer healthy highlights, then dark gaps and missing
+  spikes. Added white cracks only read as more glare.
+- **Colossal rocks need a second and third scale:** chipped edges, broken steps, frost and
+  crust variation. The large ice block is a smooth barrel with empty dark sides. Its
+  self-shadow edge is stair-stepped: smooth it.
+- **The hit flash is a hot spot, not a white cut-out facet:** brightest at the contact,
+  falling off across the face, cracks still visible, tinted by the mineral.
+- **Break fire is one rolling body for 0.8 to 1.2 s:** white core, orange, soot, with light
+  on near rocks and hulls. No heap of separate orange clumps turning brown at 0.4 s. It
+  scales with the rock, never whites out the scene, and never covers the local hull.
+- **Incoming rocks stay bright at the screen edge:** keep them out of most of the edge
+  darkening or give them a stronger rim there.
+- The CREW BREAK and CHAIN labels sit off the burst. The HUD owns the words; agree the
+  anchor by changing the point the break reports, not the panel.
+- **Cost:** the joined game (gauntlet/aaa-2-5d-join-r7) may have changed how a rock pixel
+  finds its faces. When it lands on the lead, merge it before timing. More detail must
+  come from the material, not from more passes; nothing extra at phone size.
+- Rocks that burst at the first bolt stay with the gameplay wave. Do not change health.
+- Added 19:05: on a Mac `writeCells` in `rockCells.ts` costs 3.6 ms of page work a frame on
+  desktop and 2.6 on a phone (the list writer before it: 2.3 and 1.2). Bring it back to the old
+  cost without dropping a face: a rock that has not turned enough to change a pixel keeps its
+  cells, and only rocks on screen are written.
+
+## Sound after its round 10 (2026-12-24)
+
+Round 10 won 9 and tied 1 of 10 and scored 7.5 (round 9: 6). Balancing worked: every
+short clip now wins. What is left is the long session. Round 11, in order:
+
+1. **Write a score, not a loop.** Today one 32.6 s loop in five layers plays all session,
+   and a firefight measures 0.6 dB above calm cruise. Compose four sections in the
+   repository's own synthesis, 60 to 90 s each with an A and a B phrase, each with its own
+   chords, bass line, tune and drum pattern: explore, work and haul, danger, homecoming
+   near a lit furnace. They share a tempo family and related keys, so that a change on a
+   bar line always works, and one short GeoRoids motif that the title, the homecoming and
+   the rich delivery all quote.
+   - Danger is heard within one bar: new harmony, full drums, a lead line, and 3 to 4 dB
+     more low end and drums than cruise. It lets go as round 9 set (4 to 6 s).
+   - Stingers, breaks and pickups follow the chord of the section that plays. One table of
+     chords per section, read by both the score and the effects.
+   - No section repeats itself exactly for at least three minutes of steady play: alternate
+     phrases, drop layers, vary fills by bar count. No clock or hidden randomness in shared
+     rules; the client's own seeded choice is fine.
+2. **Size and memory are part of the design.** The music is about 6 MB of MP3 today and
+   five decoded stems already cost about 60 MB. Keep decoded music at or under 80 MB on a
+   phone: hold the section that plays and the likely next one, load the rest quietly after
+   the player is in, and free what is far from use. The start of play waits for no music.
+   A failed load is logged as an error and the section that plays keeps playing.
+3. **Mining weight:** the local pilot's own hits get a 60 to 100 Hz thump of 40 to 80 ms
+   that grows as the rock weakens, still 5 to 6 dB under the break.
+4. **Laser and impact get opposite shapes:** a tight, bright, rising or static shot; the
+   falling sweep belongs to impacts only.
+5. **Big events own the top:** collision beeps, thruster bursts and ordinary hits come down
+   3 to 5 dB. The smash clears the score's bass and tow rumble 200 to 400 ms ahead, as the
+   break does, every time.
+6. **Damage bites:** a crunch and shard layer at 1 to 5 kHz in the first 50 ms. A heavy tow
+   sounds heavy: strain follows mass and stretch, and the score steps back under tension.
+7. **Width** on tails, reverb and pads only; transients and sub stay in the centre.
+
+The title's silence before the first tap is the browser's rule. The title piece owns a
+small "tap for sound" cue; you own the composed hit that the first tap plays.
+
+Judge it with one long recording: 4 minutes, one pilot through cruise, mining, a tow, a
+threat and a delivery, with the harness's loudness script. Report level, low end and note
+content per section. Recordings go to --runner arm. The score stays in code (stingers must
+follow its chords); no new Suno or ElevenLabs credits are needed for it.
+
+## The HUD after its round 7 (2026-12-24)
+
+Round 7 scored 7 (round 6: 7.4), won 8 and tied 1 of 12. It informs better than every
+reference and loses whenever play gets busy. Six rounds each added something. **Round 8
+takes away: it ships with fewer things on screen than round 7, and adds none.**
+
+- **One fact, one place.** Today low hull is a red panel, a red number, a banner, a ring,
+  a number under the ship and a frame that tinted the phone's world pink for 14 seconds.
+  Keep the ring and one number at the ship, and the panel's bar. The screen edge pulses
+  once on the hit and is gone within half a second. No HULL CRITICAL banner. Apply the same
+  test to all else: Scan's recharge shows on its button only, tow on the cable and one row.
+- **Nothing covers a threat.** The top-centre warning plate goes. The threat's own edge
+  marker carries an arrow, the seconds and a ring that fills cyan, yellow, orange, red, and
+  the marker follows the rock in. Predicted loss is a blinking bite on the hull or ore bar,
+  not a sentence. DODGED and HIT are the small word at the ship. The storm timer leaves the
+  centre column. Prove it: meteors from eight directions, desktop and phone, and in the
+  last 1.5 s the rock, its trail and its path never pass under a plate.
+- **Panels stay solid, always.** No fading to ghost text when a ship is behind one. A panel's
+  area counts as off screen, so a partner behind it gets an edge arrow.
+- **World markers and HUD chips share one layout pass** and dodge each other: rescue marker,
+  storm chip, threat marker, reward text, the screen edge. Enter never appears on towed cargo.
+- **Rank by size.** Hull first and clearly the largest, then the goal, then the rest. Desktop
+  secondary text grows to be readable at arm's length at 1440x900; make room by removing
+  rows. Contour Lock on is a lit outline, not a teal slab.
+- **Phone:** the top band takes at most an eighth of the screen in play. Status and crew stay;
+  the goal shrinks to icon and number and opens on change. A partner in trouble keeps a
+  dark plate with a bright name, and shows both hull and range.
+- Hull number and bar always agree, zero included: one value drives both.
+- Radar: give the grey blobs a meaning or remove them; slightly larger diamonds.
+- Not yours: the pale grey floor under a hit on the phone is the floor's light, and the
+  grey hub with the white fire is the floor's Town Square.
+
+Proof for the critic: the same five busy moments before and after, with a count of HUD
+elements on screen in each, and a stepped clip of the eight meteors.

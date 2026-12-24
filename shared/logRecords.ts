@@ -161,6 +161,9 @@ function cleanId(value: unknown): string | undefined {
   return cleaned != null && cleaned !== '' ? cleaned : undefined;
 }
 
+/** The timestamp of a record that named none: the Unix epoch, as `toISOString` writes it. */
+const UNIX_EPOCH = '1970-01-01T00:00:00.000Z';
+
 export function createLogRecord(input: {
   timestamp: string;
   source: StructuredLogSource;
@@ -182,7 +185,7 @@ export function createLogRecord(input: {
   const receiverReleaseId = cleanId(input.receiverReleaseId);
   return {
     version: LOG_ENVELOPE_VERSION,
-    timestamp: cleanText(input.timestamp, 64) ?? new Date(0).toISOString(),
+    timestamp: cleanText(input.timestamp, 64) ?? UNIX_EPOCH,
     source: input.source,
     level: input.level,
     releaseId: cleanId(input.releaseId) ?? 'unknown',

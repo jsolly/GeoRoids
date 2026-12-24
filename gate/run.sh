@@ -22,8 +22,8 @@ stage() { # <label> <command>…
 stage "bash floor" gate_check_bash_floor 'scripts/process-tree.sh' '.cursor/*'
 # Checkov scans the CloudFormation template. This repository has no Terraform.
 stage "checkov" bash scripts/check-checkov.sh
-for script in check:python check:lint check:knip check:ts-prune check:md check:yaml check:ts \
-  check:frontend check:format check:benchmarks check:actions build test; do
+for script in check:python check:lint check:knip check:ts-prune check:determinism check:md check:yaml \
+  check:ts check:frontend check:format check:benchmarks check:actions check:shaders build test; do
   stage "$script" npm run --silent "$script"
 done
 

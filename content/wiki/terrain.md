@@ -16,9 +16,9 @@ media:
 
 ## Contour travel
 
-Follow the neutral gray contours in either direction for extra speed, most where lines are packed tightly and little where they are widely spaced; diagonal travel earns less, while perpendicular crossings and empty space keep normal cruise. Curved streamlines trail behind your ship as the terrain bonus builds, then fade as you turn across the grain. Ordinary terrain travel causes no damage, sideways pull, or shot deflection.
+Follow the glowing blue contours in either direction for extra speed, most where lines are packed tightly and little where they are widely spaced; every fourth line is much heavier and a faint hairline runs between each pair to help you read the slope, though only the full lines can be caught. The ground is stepped like a layered map, one terrace per line, so ridges and basins read at a glance; the lines glow brightest near ships, rocks and furnaces, which light the ground around them. Diagonal travel earns less, while perpendicular crossings and empty space keep normal cruise. Every ship bends and lights the lines just ahead of it and leaves a lit wake that grows with speed, and each line it crosses flares and carries the light away both ways, both in its callsign color; laser hits, breaking rocks and collisions ripple the lines near them. Glowing violet streamlines run back from your ship along the contours beside it as the terrain bonus builds, longer and brighter at speed, and fade within about half a second once you turn across the grain. Ordinary terrain travel causes no damage, sideways pull, or shot deflection.
 
-Tap Contour Lock near a visible line to catch it and follow its curves at stronger speed, including shallow bends where the ordinary terrain bonus fades. Steering is ignored until you tap the control again, take damage, hit the wall or an asteroid (even while protected), are shoved hard, or open a menu; see [Controls](/wiki/#controls) for the full list. Lasers pass through invulnerable hulls. Locking has no charge or cooldown. [Flick, scroll, or press A/D/S to catch an adjacent line or reverse](/wiki/#controls) when it is within reach.
+Tap Lock near a visible line to catch it and follow its curves at stronger speed, including shallow bends where the ordinary terrain bonus fades. The caught line lights up in your crew color the moment the lock lands, with a heavy clunk, a flash and sparks under your hull, and a wave of light racing out along it and over the lines beside it, while the view eases out a little. The rail ahead burns brighter as you ride, tight bends throw sparks, bright pulses run ahead of you along the line, and the light slings on ahead of your ship when you let go; where a rock is in the way the line turns red and breaks, so let go or hop before you reach it; a rail you lose flares amber with a snap. Rings too small to circle cannot be caught. Steering is ignored until you tap the control again, take damage, hit the wall or an asteroid (even while protected), are shoved hard, or open a menu; see [Controls](/wiki/#controls) for the full list. Lasers pass through invulnerable hulls. Locking has no charge or cooldown. [Flick, scroll, or press A/D/S to catch an adjacent line or reverse](/wiki/#controls) when it is within reach.
 
 ## Cooperative hops
 
@@ -38,7 +38,7 @@ Northeast of Town Square, cyan court panels reflect lasers but let ships pass th
 
 ## Spider nests
 
-Each new nest has a fixed guard pack and mixed salvage, often including [rare equipment](/wiki/#loot-growth); guard and cache numbers are in the reference below. Caches are time-limited, subject to the shared pickup limit, and do not refill when you return. Red map webs mark discovered guarded resources; the mark disappears when the last guard dies or the resource is collected or moved.
+Each new nest has a fixed guard pack and mixed salvage, often including [rare equipment](/wiki/#loot-growth); guard and cache numbers are in the reference below. Caches are time-limited, subject to the shared pickup limit, and do not refill when you return. Red map triangles mark discovered guarded resources; the mark disappears when the last guard dies or the resource is collected or moved.
 
 ## Guard patrols
 
@@ -68,7 +68,7 @@ Destroy every sac around a hive before the countdown from the first pop expires.
 
 ## Scheduled hazards
 
-Meteor showers and spider swarms alternate on UTC half-hours, with a warning followed by a short active window. They threaten nearby ships and cargo; built furnaces, shared discoveries and campaign progress remain intact. See [network and HUD](/wiki/#hud-network) for the shared countdown.
+Meteor showers and spider swarms alternate on UTC half-hours, with a warning followed by a short active window. A meteor is a burning rock that flies one straight line at where a ship was: leave the line and it misses, stay and it costs about a third of a Scout's hull. Each pilot gets a few seconds between them. They threaten nearby ships and cargo; built furnaces, shared discoveries and campaign progress remain intact. See [network and HUD](/wiki/#hud-network) for the shared countdown.
 
 ## Roly-polys
 
@@ -76,8 +76,8 @@ Look for pale green segmented wildlife near the contours. Roly-polys curl when a
 
 ## Light and wreck shadows
 
-Your headlights illuminate the route ahead, while your engine casts blue light that turns violet at contour speed. Recent wrecks interrupt those beams with ghostly shadows; their broken hull marks fade with the temporary wreck record. The light is shared by nearby pilots and can charge [glowtoys](/wiki/#asteroids).
+Your headlights illuminate the route ahead, while your engines glow and trail in your callsign color, warming slightly toward violet at contour speed. Recent wrecks interrupt those beams with short, soft shadows on the ground; their broken hull marks fade with the temporary wreck record. The light is shared by nearby pilots and can charge [glowtoys](/wiki/#asteroids).
 
 ## Ride the music
 
-Follow the paired stone-like arches through the narrow passages between contour districts. With Music enabled, traveling along a passage gradually brings forward a richer mix of the same track, at the same point in the song. Leaving the route fades back to the quiet mix; threat music still takes priority.
+Narrow, winding passages cut between contour districts. With Music enabled, a quick run of notes and light hats open up in the cruising score the faster you fly and the harder you bank, then thin out as you ease off; mining, towing and danger bring in the drums.

@@ -46,6 +46,7 @@ jobs:
       - run: npm run check:lint
       - run: npm run check:knip
       - run: npm run check:ts-prune
+      - run: npm run check:determinism
       - run: npm run check:md
       - run: npm run check:yaml
       - run: npm run check:ts
@@ -106,11 +107,23 @@ jobs:
       - name: Build the server with the pinned Railpack release
         run: bash scripts/railpack-build.sh
   # Builds the client and plays it: every scenario drives the built game in Chromium against the
-  # real server, as a pilot would. The build's own checks (wiki, types, built client) run here too.
+  # real server, as a pilot would. The build's own checks (wiki, types, built client) run here too,
+  # and so does the WebGL2 shader check, which needs the same Chromium.
+  # The browser scenarios each run a game server and a software-rendered browser, so their files are
+  # split over four machines: a slow runner with four at once pushed a long one past its time limit.
   scenario-tests:
-    name: scenario-tests
+    name: scenario-tests (${{ matrix.part.name }})
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        part:
+          - {name: server, suite: server, shard: 1/1}
+          - {name: browser 1, suite: e2e, shard: 1/4}
+          - {name: browser 2, suite: e2e, shard: 2/4}
+          - {name: browser 3, suite: e2e, shard: 3/4}
+          - {name: browser 4, suite: e2e, shard: 4/4}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -132,9 +145,18 @@ jobs:
       - name: Clear mise's GitHub token
         run: echo "MISE_GITHUB_TOKEN=" >> "$GITHUB_ENV"
       - run: npm ci
-      - run: npm run browser:install
-      - run: npm run build
-      - run: npm test
+      # The server scenarios connect over sockets and need neither the browser nor the build.
+      - if: matrix.part.suite == 'e2e'
+        run: npm run browser:install
+      # Compiles and links every WebGL2 program the renderer builds, in this lane's Chromium.
+      - if: matrix.part.suite == 'e2e'
+        run: npm run check:shaders
+      - if: matrix.part.suite == 'e2e'
+        run: npm run build
+      - run: npm test -- --shard="$SHARD"
+        env:
+          TEST_SUITE: ${{ matrix.part.suite }}
+          SHARD: ${{ matrix.part.shard }}
   # Every PR, Dependabot's included, runs every job; labels start no runs.
   ci:
     name: ci

@@ -4,12 +4,12 @@ Reviewed against `origin/main` at `b6526529` on 2026-09-30. This records the
 decisions for the backlog's first PR; it does not close the remaining gameplay work.
 
 Current frontend guidance supersedes the former stack exception: Astro manages
-Vite and static documents; Svelte 5 and shadcn-svelte own DOM interfaces. Canvas2D
-and shared TypeScript gameplay remain. Browser suites and their harness repair
+Vite and static documents; Svelte 5 and shadcn-svelte own DOM interfaces. Shared
+TypeScript gameplay remains. Browser suites and their harness repair
 requirements are retired; the commands and receipts below are historical evidence,
 not instructions to restore them. See [agent operations](agent-operations.md).
 
-## Keep the current module and rendering conventions
+## Module conventions and the renderer
 
 Keep relative imports and imports from defining modules, as required by
 [AGENTS.md](../AGENTS.md). Client, server, shared rules, tests and build scripts
@@ -18,11 +18,13 @@ those execution paths. No alias or barrel benchmark establishes a runtime or
 maintenance benefit here. The [unused-code measurements](quality-benchmark.md)
 show the value of checking exports directly, rather than adding re-export layers.
 
-Keep Canvas2D. The [mobile implementation evidence](performance/mobile-implementation-status.md)
-records measured improvements to the current renderer, collision work and
-snapshot processing. A WebGL or renderer-library migration needs a sustained
-device trace showing a remaining dominant rendering cost before its complexity
-is justified. The historical desktop measurements do not prove phone frame rate,
+The September decision to keep Canvas2D is superseded. The
+[art canon](../georoids-art/style-guide.md#renderers) moves the world to a
+hand-written WebGL2 renderer with a Canvas 2D twin that shares its shading
+model, because lit, faceted objects and layered effects need it, and still adds
+no renderer library. The [mobile implementation evidence](performance/mobile-implementation-status.md)
+records measured improvements to the Canvas renderer, collision work and
+snapshot processing. The historical desktop measurements do not prove phone frame rate,
 thermal behavior or a performance ceiling. Physical-phone acceptance remains
 unrun, as recorded in the [phone measurement plan](performance/phone-fps-measurement.md).
 

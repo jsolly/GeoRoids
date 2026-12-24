@@ -1,6 +1,7 @@
 import { logger } from '../../setup/serverLogger';
 import { epochField } from '../../shared/epochField';
 import { furnaceTravelPose } from '../../shared/furnaceTravel';
+import { STOCK_LOADOUT, sameLoadout } from '../../shared/loadout';
 import { pilotHasProgress } from '../../shared/pilotProgress';
 import { readReleaseId, releaseField } from '../../shared/releaseId';
 import { purchasedHullColor } from '../../shared/townStore';
@@ -127,6 +128,7 @@ export class PilotLedger {
       purchases: [...actor.purchases],
       silk: actor.silk ?? 0,
       equipment: [...(actor.equipment ?? [])],
+      ...(sameLoadout(actor.loadout, STOCK_LOADOUT) ? {} : { loadout: actor.loadout }),
       ...hull,
       ...(purchasedHullColor(actor.color) ? { hullColor: actor.color } : {}),
       ...releaseField('lastClientReleaseId', lastClientReleaseId),

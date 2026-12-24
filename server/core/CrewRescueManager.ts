@@ -1,6 +1,7 @@
 import { SHIP } from '../../shared/constants/gameplay';
 import { calculateHealthRegenDelayFrames } from '../../shared/constants/health';
 import { COOPERATIVE } from '../../shared/cooperativeRules';
+import { clearHaulerLatch } from '../../shared/shipAbilities';
 import type { Position } from '../../shared-types';
 import type { GameEntity } from './EntityManager';
 import type { CrewRescueInputs, RescueAction } from './types';
@@ -86,7 +87,7 @@ export class CrewRescueManager {
     actor.thrusting = false;
     actor.contourLock = null;
     this.inputs.abilities.cancelArmedBoost(actor.id, actor.harpoonTargetId);
-    actor.harpoonTargetId = null;
+    clearHaulerLatch(actor);
     actor.utilityFlight = null;
     actor.abilityActiveFrames = 0;
     this.inputs.campaign.set({

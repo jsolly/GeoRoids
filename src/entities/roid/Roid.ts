@@ -1,7 +1,3 @@
-import { tickAsteroidBoost } from '../../../shared/asteroidBoost';
-import { stepAsteroidMotionInto } from '../../../shared/asteroidMotion';
-import { stepContourAsteroid } from '../../../shared/contourAsteroid';
-
 import type {
   AsteroidBoost,
   AsteroidData,
@@ -9,9 +5,9 @@ import type {
   AsteroidPhenomenon,
   AsteroidProbe,
   Position,
+  RockFragment,
   Velocity,
 } from '../../../shared-types';
-import { worldFurnaces } from '../../network/worldExploration';
 
 class Roid {
   position: Position;
@@ -37,6 +33,8 @@ class Roid {
   contourRider?: AsteroidData['contourRider'];
   boost?: AsteroidBoost | null;
   probe?: AsteroidProbe | null;
+  /** Present on a transient break fragment: it settles, never takes a tow line, and expires. */
+  fragment?: RockFragment;
   /** Shared multi-pilot HP rock. Lasers chip; do not pending-lock. */
   jaggedness: number;
 
@@ -96,6 +94,11 @@ class Roid {
     } else {
       delete this.surge;
     }
+    if (row.fragment) {
+      this.fragment = { ...row.fragment };
+    } else {
+      delete this.fragment;
+    }
   }
 }
 
@@ -146,15 +149,6 @@ class RoidBelt {
    */
   getById(id: string): Roid | undefined {
     return this.byId.get(id);
-  }
-
-  moveRoids(): void {
-    for (const roid of this.rocks) {
-      tickAsteroidBoost(roid, roid.r, worldFurnaces);
-      if (!stepContourAsteroid(roid)) {
-        stepAsteroidMotionInto(roid.position, roid.velocity, 1, roid.position, roid.velocity);
-      }
-    }
   }
 }
 

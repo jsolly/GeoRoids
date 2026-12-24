@@ -2,7 +2,7 @@
 let listenerScope: AbortController | null = null;
 
 import type { RetryableResumeRefusal } from '../../shared-types';
-import { playFeedback } from '../audio/feedbackSounds';
+import { playCue } from '../audio/soundEngine';
 import { logger } from '../utils/Logger';
 
 export interface NetworkStatusView {
@@ -133,7 +133,7 @@ export function mountNetworkStatus(): () => void {
         return;
       }
       if (!lossAnnounced) {
-        playFeedback('connectionLost');
+        playCue('connection-lost');
         lossAnnounced = true;
       }
       if (detail?.unloadable === true) {

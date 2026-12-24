@@ -1,77 +1,42 @@
 /* @vitest-environment node */
 import { once } from 'node:events';
-import { createConnection, type Socket } from 'node:net';
-import { afterEach, expect, test, vi } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { WebSocket } from 'ws';
 import { createConnectionAdmission } from '../../server/communication/connectionAdmission';
-import { createServerInstance } from '../../server/createServer';
 import { ClientLogger, createClientLogger } from '../../server/services/ClientLogger';
 import { logger } from '../../setup/serverLogger';
 import { createLogRecord, stringifyLogRecord } from '../../shared/logRecords';
-import { SNAPSHOT_VERSION } from '../../shared/snapshotProtocol';
-import { closePlayerMotionScenario } from '../helpers/scenario-cleanup';
-import { WireClient } from '../helpers/wire-client';
+import { HANG_GUARD_MS } from '../helpers/hang-guard';
+import {
+  logPeer,
+  rawLogSocket,
+  refusedUpgrade,
+  sendInOneWrite,
+  structuredLogFrame,
+  testWorld,
+  wireSocket,
+} from './server.helpers';
 
-let server: ReturnType<typeof createServerInstance> | undefined;
-const clients = new Map<WebSocket, WireClient>();
-const negativeSockets = new Set<WebSocket>();
+// Kept from main's suite (jsolly/GeoRoids#1097), which John curated: what /logs refuses and how
+// an operator sees it. Every quota reads one fixed instant and connection admission reads the
+// manual loop's stepped clock, so no window opens or closes mid-scenario however slow the machine
+// is; every wait is on a socket event or the server's own counters, and a timeout only bounds a
+// hang. A page's well-formed record is covered by
+// pilot-pages-forward-logs-through-the-log-socket.test.ts.
 
-async function connect(path: string): Promise<WebSocket> {
-  if (!server) {
-    throw new Error('Test server is not running');
-  }
-  const url = new URL(`ws://127.0.0.1:${await server.listening}${path}`);
-  if (url.pathname === '/ws') {
-    url.searchParams.set('snapshotVersion', String(SNAPSHOT_VERSION));
-    url.searchParams.set('asteroidInteractions', '1');
-    url.searchParams.set('explorationVersion', '1');
-  }
-  const socket = new WebSocket(url);
-  const client = new WireClient(socket);
-  clients.set(socket, client);
-  await client.open();
-  return socket;
-}
+/**
+ * The instant every log quota in these scenarios reads: the windows they count in never pass, so
+ * a slow machine cannot reopen a quota mid-scenario.
+ */
+const QUOTA_CLOCK = () => Date.UTC(2026, 0, 1);
 
-function sendOneChunk(socket: WebSocket, frames: readonly string[]): void {
-  const transport = (socket as unknown as { _socket: { cork(): void; uncork(): void } })._socket;
-  transport.cork();
-  try {
-    for (const frame of frames) {
-      socket.send(frame);
-    }
-  } finally {
-    transport.uncork();
-  }
-}
+test('An operator can rely on every public socket refusing a frame larger than 64 KiB', async () => {
+  const world = await testWorld({ seed: 59 });
+  const logs = wireSocket(world.socketUrl('/logs'), { refused: true });
+  await logs.open();
+  const closed = once(logs.ws, 'close', { signal: AbortSignal.timeout(HANG_GUARD_MS) });
 
-afterEach(async () => {
-  try {
-    await closePlayerMotionScenario({
-      clients: [...clients].map(([socket, client]) => ({
-        async close() {
-          await client.close();
-          if (!negativeSockets.has(socket)) {
-            client.assertHealthy();
-          }
-        },
-      })),
-      server,
-    });
-  } finally {
-    clients.clear();
-    negativeSockets.clear();
-    server = undefined;
-  }
-});
-
-test('public WebSockets reject inbound frames larger than 64 KiB', async () => {
-  server = createServerInstance({ port: 0, nodeEnv: 'test' });
-  const logs = await connect('/logs');
-  negativeSockets.add(logs);
-  const closed = once(logs, 'close', { signal: AbortSignal.timeout(2000) });
-
-  logs.send(
+  logs.ws.send(
     JSON.stringify({
       type: 'clientLog',
       data: { level: 'error', line: 'x'.repeat(70 * 1024) },
@@ -82,79 +47,44 @@ test('public WebSockets reject inbound frames larger than 64 KiB', async () => {
   expect(code).toBe(1009);
 });
 
-function structuredLogFrame(): string {
-  return JSON.stringify({
-    type: 'clientLog',
-    data: {
-      level: 'info',
-      sessionId: 'wire-session',
-      line: stringifyLogRecord(
-        createLogRecord({
-          timestamp: new Date().toISOString(),
-          source: 'client',
-          level: 'info',
-          releaseId: 'test',
-          message: 'bounded forwarding remains active',
-        })
-      ),
-    },
-  });
-}
-
-test('/logs accepts structured records through the real ingress', async () => {
-  server = createServerInstance({ port: 0, nodeEnv: 'test' });
-  const before = ClientLogger.getDiagnostics();
-  const valid = await connect('/logs');
-  valid.send(structuredLogFrame());
-  const pong = once(valid, 'pong', { signal: AbortSignal.timeout(2000) });
-  valid.ping();
-  await pong;
-  expect(valid.readyState).toBe(WebSocket.OPEN);
-  expect(ClientLogger.getDiagnostics().accepted).toBe(before.accepted + 1);
-  expect(await ClientLogger.flushPending()).toBe(true);
-});
-
-test('the gameplay socket rejects log telemetry because /logs is the only log ingress', async () => {
-  server = createServerInstance({ port: 0, nodeEnv: 'test' });
+test('An operator can rely on the game socket refusing log telemetry, since /logs is the only log ingress', async () => {
+  const world = await testWorld({ seed: 59 });
   const before = ClientLogger.getDiagnostics();
   const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
   try {
-    const gameplay = await connect('/ws');
-    const received: unknown[] = [];
-    gameplay.on('message', (raw) => received.push(JSON.parse(String(raw))));
-    gameplay.send(structuredLogFrame());
+    const gameplay = wireSocket(world.socketUrl('/ws'));
+    await gameplay.open();
+    gameplay.ws.send(structuredLogFrame());
     // The server handles the text frame before answering the following ping.
-    const pong = once(gameplay, 'pong', { signal: AbortSignal.timeout(2000) });
-    gameplay.ping();
-    await pong;
-    expect(received).toContainEqual(
+    await gameplay.barrier();
+    expect(gameplay.messages).toContainEqual(
       expect.objectContaining({ type: 'error', data: 'Unknown message type: clientLog' })
     );
-    expect(gameplay.readyState).toBe(WebSocket.OPEN);
+    expect(gameplay.ws.readyState).toBe(WebSocket.OPEN);
     expect(ClientLogger.getDiagnostics().accepted).toBe(before.accepted);
   } finally {
     warn.mockRestore();
   }
 });
 
-test('the log route closes retired plaintext and invalid record schemas', async () => {
-  server = createServerInstance({ port: 0, nodeEnv: 'test' });
+test('An operator can rely on /logs closing a socket that sends retired plaintext or an invalid record', async () => {
+  const world = await testWorld({ seed: 59 });
   for (const data of [
     { level: 'info', message: 'retired plaintext' },
     { level: 'info', line: '{broken', sessionId: 'wire-session' },
     { level: 'TRACE', line: 'not allowed', sessionId: 'wire-session' },
   ]) {
-    const invalid = await connect('/logs');
-    negativeSockets.add(invalid);
-    const closed = once(invalid, 'close', { signal: AbortSignal.timeout(2000) });
-    invalid.send(JSON.stringify({ type: 'clientLog', data }));
+    const invalid = wireSocket(world.socketUrl('/logs'), { refused: true });
+    await invalid.open();
+    const closed = once(invalid.ws, 'close', { signal: AbortSignal.timeout(HANG_GUARD_MS) });
+    invalid.ws.send(JSON.stringify({ type: 'clientLog', data }));
     const [code] = await closed;
     expect(code).toBe(1006);
   }
 });
 
-test('a bad log frame ends the socket so a following frame is not parsed', async () => {
-  server = createServerInstance({ port: 0, nodeEnv: 'test' });
+test('An operator can rely on a bad log frame ending its socket before the next frame is read', async () => {
+  const world = await testWorld({ seed: 59 });
   const before = ClientLogger.getDiagnostics();
   const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
   try {
@@ -162,19 +92,15 @@ test('a bad log frame ends the socket so a following frame is not parsed', async
       '{broken',
       JSON.stringify({ type: 'unexpected', data: { message: 'discard this' } }),
     ]) {
-      const connected = once(server.wss, 'connection', { signal: AbortSignal.timeout(2000) });
-      const [socket, [peer]] = await Promise.all([connect('/logs'), connected]);
-      negativeSockets.add(socket);
-      if (!(peer instanceof WebSocket)) {
-        throw new Error('Missing owned log peer');
-      }
-      const closed = once(socket, 'close', { signal: AbortSignal.timeout(2000) });
+      const { socket, peer } = await rawLogSocket(world);
+      const closed = once(socket, 'close', { signal: AbortSignal.timeout(HANG_GUARD_MS) });
       // Server close follows receiver completion, including buffered messages.
-      const peerClosed = once(peer, 'close', { signal: AbortSignal.timeout(2000) });
-      sendOneChunk(socket, [frame, frame]);
-      const [clientClose] = await Promise.all([closed, peerClosed]);
-      expect(clientClose[0]).toBe(1006);
-      expect(socket.readyState).toBe(WebSocket.CLOSED);
+      const peerClosed = once(peer, 'close', { signal: AbortSignal.timeout(HANG_GUARD_MS) });
+      sendInOneWrite(socket, [frame, frame]);
+      const [[code]] = await Promise.all([peerClosed, closed]);
+      // The server ends the socket without a close handshake.
+      expect(code).toBe(1006);
+      expect(socket.destroyed).toBe(true);
     }
     const after = ClientLogger.getDiagnostics();
     expect(after.invalid).toBe(before.invalid + 2);
@@ -187,24 +113,23 @@ test('a bad log frame ends the socket so a following frame is not parsed', async
   }
 });
 
-test('a rate-limit closure counts the rejected record as lost and the frames that followed it as discarded frames', async () => {
+test('An operator can count a rate-limited log record as lost and the frames after it as discarded', async () => {
   const error = vi.spyOn(logger, 'error').mockImplementation(() => undefined);
   try {
-    const clientLogger = createClientLogger({ perSocketMessagesPerWindow: 2 });
-    server = createServerInstance({ port: 0, nodeEnv: 'test', clientLogger });
-    const port = await server.listening;
-    const { socket, peer } = await connectLogPeer();
-    negativeSockets.add(socket);
-    const closed = once(socket, 'close', { signal: AbortSignal.timeout(2000) });
-    const peerClosed = once(peer, 'close', { signal: AbortSignal.timeout(2000) });
+    const clientLogger = createClientLogger({ perSocketMessagesPerWindow: 2, now: QUOTA_CLOCK });
+    const world = await testWorld({ seed: 59, server: { clientLogger } });
+    const { socket, peer } = await rawLogSocket(world);
+    const closed = once(socket, 'close', { signal: AbortSignal.timeout(HANG_GUARD_MS) });
+    const peerClosed = once(peer, 'close', { signal: AbortSignal.timeout(HANG_GUARD_MS) });
 
     // A browser hands five records to its socket in one burst; send() succeeds for every one.
-    sendOneChunk(socket, Array(5).fill(structuredLogFrame()));
-    const [[code]] = await Promise.all([closed, peerClosed]);
+    sendInOneWrite(socket, Array(5).fill(structuredLogFrame()));
+    const [[code]] = await Promise.all([peerClosed, closed]);
+    // The server ends the socket without a close handshake.
     expect(code).toBe(1006);
 
-    const health = await fetch(`http://127.0.0.1:${port}/health`, {
-      signal: AbortSignal.timeout(2000),
+    const health = await fetch(`${world.origin}/health`, {
+      signal: AbortSignal.timeout(HANG_GUARD_MS),
     });
     expect(health.status).toBe(200);
     expect(await health.json()).toMatchObject({
@@ -231,110 +156,66 @@ test('a rate-limit closure counts the rejected record as lost and the frames tha
       ['Forwarded client log records lost at the receiver', 'socket-rate-limit'],
       ['Forwarded client log frames discarded after their socket was ended', 'after-close'],
     ]);
-    expect(await clientLogger.flushPending()).toBe(true);
+    expect(await clientLogger.flushPending(Number.POSITIVE_INFINITY)).toBe(true);
   } finally {
     error.mockRestore();
   }
 });
 
-async function expectUpgradeRejected(path: string): Promise<{ statusCode: number; body: string }> {
-  if (!server) {
-    throw new Error('Test server is not running');
-  }
-  const socket = new WebSocket(`ws://127.0.0.1:${await server.listening}${path}`);
-  return await new Promise<{ statusCode: number; body: string }>((resolve, reject) => {
-    const timer = setTimeout(() => {
-      socket.terminate();
-      reject(new Error(`Timed out waiting for rejected upgrade on ${path}`));
-    }, 2000);
-    socket.once('unexpected-response', (_req, res) => {
-      const chunks: Buffer[] = [];
-      res.on('data', (chunk: Buffer) => chunks.push(chunk));
-      res.once('end', () => {
-        clearTimeout(timer);
-        resolve({
-          statusCode: res.statusCode ?? 0,
-          body: Buffer.concat(chunks).toString('utf8'),
-        });
-      });
-    });
-    socket.once('open', () => {
-      clearTimeout(timer);
-      socket.terminate();
-      reject(new Error(`Expected upgrade rejection on ${path}, but socket opened`));
-    });
-    socket.once('error', (error) => {
-      clearTimeout(timer);
-      reject(error);
-    });
-  });
-}
-
-async function connectLogPeer(): Promise<{ socket: WebSocket; peer: WebSocket }> {
-  if (!server) {
-    throw new Error('Test server is not running');
-  }
-  const connected = once(server.wss, 'connection', { signal: AbortSignal.timeout(2000) });
-  const [socket, [peer]] = await Promise.all([connect('/logs'), connected]);
-  if (!(peer instanceof WebSocket)) {
-    throw new Error('Missing owned log peer');
-  }
-  return { socket, peer };
-}
-
-test('/logs enforces concurrent socket and sliding-window limits while keeping /ws open', async () => {
+test('An operator can rely on /logs limiting concurrent and repeated sockets while the game socket stays open', async () => {
   const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
   try {
-    server = createServerInstance({
-      port: 0,
-      nodeEnv: 'test',
-      connectionAdmission: createConnectionAdmission(false, {
-        logConnectionsPerWindow: 3,
-        maxConcurrentLogSockets: 2,
-      }),
+    const world = await testWorld({
+      seed: 59,
+      server: {
+        connectionAdmission: createConnectionAdmission(false, {
+          logConnectionsPerWindow: 3,
+          maxConcurrentLogSockets: 2,
+        }),
+      },
     });
-    const port = await server.listening;
 
-    const first = await connectLogPeer();
-    const second = await connectLogPeer();
+    // The first socket breaks protocol below, so the server ending it is the expected outcome.
+    const first = await logPeer(world, { refused: true });
+    const second = await logPeer(world);
 
     // Third concurrent /logs upgrade hits the concurrency cap with 429 without blocking /ws.
-    expect(await expectUpgradeRejected('/logs')).toEqual({
+    expect(await refusedUpgrade(world, '/logs')).toEqual({
       statusCode: 429,
       body: 'Log connection concurrency limit exceeded',
     });
-    const gameplay = await connect('/ws');
-    expect(gameplay.readyState).toBe(WebSocket.OPEN);
+    const gameplay = wireSocket(world.socketUrl('/ws'));
+    await gameplay.open();
 
     // Server-initiated termination on a malformed frame releases the concurrency slot.
-    negativeSockets.add(first.socket);
-    const firstClientClosed = once(first.socket, 'close', { signal: AbortSignal.timeout(2000) });
-    const firstPeerClosed = once(first.peer, 'close', { signal: AbortSignal.timeout(2000) });
-    first.socket.send('{broken');
+    const firstClientClosed = once(first.client.ws, 'close', {
+      signal: AbortSignal.timeout(HANG_GUARD_MS),
+    });
+    const firstPeerClosed = once(first.peer, 'close', {
+      signal: AbortSignal.timeout(HANG_GUARD_MS),
+    });
+    first.client.ws.send('{broken');
     await Promise.all([firstClientClosed, firstPeerClosed]);
 
-    const third = await connectLogPeer();
-    expect(third.socket.readyState).toBe(WebSocket.OPEN);
+    const third = await logPeer(world);
+    expect(third.client.ws.readyState).toBe(WebSocket.OPEN);
 
     // Closing another frees concurrency, but the 4th upgrade in the window hits the rate limit.
-    const secondClient = clients.get(second.socket);
-    if (!secondClient) {
-      throw new Error('Missing WireClient for second log socket');
-    }
-    const secondPeerClosed = once(second.peer, 'close', { signal: AbortSignal.timeout(2000) });
-    await Promise.all([secondClient.close(), secondPeerClosed]);
-    clients.delete(second.socket);
+    const secondPeerClosed = once(second.peer, 'close', {
+      signal: AbortSignal.timeout(HANG_GUARD_MS),
+    });
+    await Promise.all([second.client.close(), secondPeerClosed]);
 
-    expect(await expectUpgradeRejected('/logs')).toEqual({
+    expect(await refusedUpgrade(world, '/logs')).toEqual({
       statusCode: 429,
       body: 'Log connection rate limit exceeded',
     });
     // Gameplay remains unaffected by the exhausted /logs upgrade window.
-    const secondGameplay = await connect('/ws');
-    expect(secondGameplay.readyState).toBe(WebSocket.OPEN);
+    const secondGameplay = wireSocket(world.socketUrl('/ws'));
+    await secondGameplay.open();
 
-    const healthResponse = await fetch(`http://127.0.0.1:${port}/health`, {
-      signal: AbortSignal.timeout(2000),
+    const healthResponse = await fetch(`${world.origin}/health`, {
+      signal: AbortSignal.timeout(HANG_GUARD_MS),
     });
     expect(healthResponse.status).toBe(200);
     expect(await healthResponse.json()).toMatchObject({
@@ -358,85 +239,57 @@ test('/logs enforces concurrent socket and sliding-window limits while keeping /
   }
 });
 
-test('a half-open /logs socket that triggers a WebSocket protocol error holds its concurrency slot until close', async () => {
+test('An operator can rely on a half-open /logs socket that breaks protocol holding its slot until it closes', async () => {
   const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
   const errorSpy = vi.spyOn(logger, 'error').mockImplementation(() => undefined);
-  let rawClient: Socket | undefined;
   try {
-    server = createServerInstance({
-      port: 0,
-      nodeEnv: 'test',
-      connectionAdmission: createConnectionAdmission(false, {
-        logConnectionsPerWindow: 10,
-        maxConcurrentLogSockets: 1,
-      }),
+    const world = await testWorld({
+      seed: 59,
+      server: {
+        connectionAdmission: createConnectionAdmission(false, {
+          logConnectionsPerWindow: 10,
+          maxConcurrentLogSockets: 1,
+        }),
+      },
     });
-    const port = await server.listening;
-    const connected = once(server.wss, 'connection', { signal: AbortSignal.timeout(2000) });
-
     // Open a raw half-open TCP socket and complete a valid /logs WebSocket handshake.
-    const socket = createConnection({ host: '127.0.0.1', port, allowHalfOpen: true });
-    rawClient = socket;
-    await once(socket, 'connect', { signal: AbortSignal.timeout(2000) });
-    const upgraded = new Promise<void>((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error('Timed out waiting for 101 upgrade')), 2000);
-      let head = '';
-      const onData = (chunk: Buffer) => {
-        head += chunk.toString('latin1');
-        if (head.includes('\r\n\r\n')) {
-          socket.off('data', onData);
-          clearTimeout(timer);
-          if (head.startsWith('HTTP/1.1 101 ')) {
-            resolve();
-          } else {
-            reject(new Error(`Unexpected handshake response: ${head.split('\r\n', 1)[0]}`));
-          }
-        }
-      };
-      socket.on('data', onData);
-    });
-    const handshakeKey = Buffer.alloc(16, 0x41).toString('base64');
-    socket.write(
-      'GET /logs HTTP/1.1\r\n' +
-        `Host: 127.0.0.1:${port}\r\n` +
-        'Upgrade: websocket\r\n' +
-        'Connection: Upgrade\r\n' +
-        `Sec-WebSocket-Key: ${handshakeKey}\r\n` +
-        'Sec-WebSocket-Version: 13\r\n\r\n'
-    );
-    const [, [peer]] = await Promise.all([upgraded, connected]);
-    if (!(peer instanceof WebSocket)) {
-      throw new Error('Missing owned log peer');
+    const { socket, peer } = await rawLogSocket(world, { allowHalfOpen: true });
+
+    // The ws library answers a protocol error by starting its own 30 s timer to destroy the peer.
+    // Holding the timers until the next upgrade is refused keeps that peer half-open, as a client
+    // that never sends FIN leaves it, however long the upgrade takes on this machine.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      // Send an unmasked client frame (RFC 6455 protocol error) while withholding TCP FIN.
+      const peerErrored = once(peer, 'error', { signal: AbortSignal.timeout(HANG_GUARD_MS) });
+      socket.write(Buffer.from([0x81, 0x00]));
+      await peerErrored;
+
+      // The concurrency slot stays held while the half-open peer stays alive.
+      expect(await refusedUpgrade(world, '/logs')).toEqual({
+        statusCode: 429,
+        body: 'Log connection concurrency limit exceeded',
+      });
+    } finally {
+      vi.useRealTimers();
     }
 
-    // Send an unmasked client frame (RFC 6455 protocol error) while withholding TCP FIN.
-    const peerErrored = once(peer, 'error', { signal: AbortSignal.timeout(2000) });
-    socket.write(Buffer.from([0x81, 0x00]));
-    await peerErrored;
-
-    // The concurrency slot must remain held while the half-open peer stays alive.
-    expect(await expectUpgradeRejected('/logs')).toEqual({
-      statusCode: 429,
-      body: 'Log connection concurrency limit exceeded',
-    });
-
     // Once the peer actually closes, the slot is released and a fresh /logs socket opens.
-    const peerClosed = once(peer, 'close', { signal: AbortSignal.timeout(2000) });
+    const peerClosed = once(peer, 'close', { signal: AbortSignal.timeout(HANG_GUARD_MS) });
     socket.destroy();
-    rawClient = undefined;
     await peerClosed;
 
-    const replacement = await connect('/logs');
-    expect(replacement.readyState).toBe(WebSocket.OPEN);
+    const replacement = wireSocket(world.socketUrl('/logs'));
+    await replacement.open();
+    expect(replacement.ws.readyState).toBe(WebSocket.OPEN);
     expect(errorSpy).toHaveBeenCalled();
   } finally {
-    rawClient?.destroy();
     warn.mockRestore();
     errorSpy.mockRestore();
   }
 });
 
-test('reconnecting on fresh /logs sockets cannot reset aggregate message or byte budgets and surfaces bounded diagnostics', async () => {
+test('An operator can rely on fresh /logs sockets sharing one message and byte budget, with bounded diagnostics', async () => {
   const error = vi.spyOn(logger, 'error').mockImplementation(() => undefined);
   try {
     const clientLogger = createClientLogger({
@@ -444,40 +297,34 @@ test('reconnecting on fresh /logs sockets cannot reset aggregate message or byte
       aggregateBytesPerWindow: 4096,
       perSocketMessagesPerWindow: 120,
       perSocketBytesPerWindow: 256 * 1024,
+      now: QUOTA_CLOCK,
     });
-    server = createServerInstance({
-      port: 0,
-      nodeEnv: 'test',
-      clientLogger,
-      connectionAdmission: createConnectionAdmission(false, {
-        logConnectionsPerWindow: 10,
-        maxConcurrentLogSockets: 2,
-      }),
+    const world = await testWorld({
+      seed: 59,
+      server: {
+        clientLogger,
+        connectionAdmission: createConnectionAdmission(false, {
+          logConnectionsPerWindow: 10,
+          maxConcurrentLogSockets: 2,
+        }),
+      },
     });
-    const port = await server.listening;
 
     // Socket 1 sends two valid records, then closes cleanly on both client and server sides.
-    const first = await connectLogPeer();
-    first.socket.send(structuredLogFrame());
-    first.socket.send(structuredLogFrame());
-    const firstPong = once(first.socket, 'pong', { signal: AbortSignal.timeout(2000) });
-    first.socket.ping();
-    await firstPong;
-    const firstClient = clients.get(first.socket);
-    if (!firstClient) {
-      throw new Error('Missing WireClient for first log socket');
-    }
-    const firstPeerClosed = once(first.peer, 'close', { signal: AbortSignal.timeout(2000) });
-    await Promise.all([firstClient.close(), firstPeerClosed]);
-    clients.delete(first.socket);
+    const first = await logPeer(world);
+    first.client.ws.send(structuredLogFrame());
+    first.client.ws.send(structuredLogFrame());
+    await first.client.barrier();
+    const firstPeerClosed = once(first.peer, 'close', {
+      signal: AbortSignal.timeout(HANG_GUARD_MS),
+    });
+    await Promise.all([first.client.close(), firstPeerClosed]);
 
     // Fresh socket 2 sends two more valid records, exhausting the 4-message aggregate window.
-    const second = await connectLogPeer();
-    second.socket.send(structuredLogFrame());
-    second.socket.send(structuredLogFrame());
-    const secondPong = once(second.socket, 'pong', { signal: AbortSignal.timeout(2000) });
-    second.socket.ping();
-    await secondPong;
+    const second = await logPeer(world);
+    second.client.ws.send(structuredLogFrame());
+    second.client.ws.send(structuredLogFrame());
+    await second.client.barrier();
     expect(clientLogger.getDiagnostics()).toMatchObject({
       accepted: 4,
       rateLimited: 0,
@@ -485,29 +332,35 @@ test('reconnecting on fresh /logs sockets cannot reset aggregate message or byte
     });
 
     // Fresh socket 3 opens within concurrency cap, sends one valid record, and is terminated by the aggregate cap.
-    const third = await connectLogPeer();
-    negativeSockets.add(third.socket);
-    const thirdClosed = once(third.socket, 'close', { signal: AbortSignal.timeout(2000) });
-    const thirdPeerClosed = once(third.peer, 'close', { signal: AbortSignal.timeout(2000) });
-    third.socket.send(structuredLogFrame());
+    const third = await logPeer(world, { refused: true });
+    const thirdClosed = once(third.client.ws, 'close', {
+      signal: AbortSignal.timeout(HANG_GUARD_MS),
+    });
+    const thirdPeerClosed = once(third.peer, 'close', {
+      signal: AbortSignal.timeout(HANG_GUARD_MS),
+    });
+    third.client.ws.send(structuredLogFrame());
     const [[thirdCode]] = await Promise.all([thirdClosed, thirdPeerClosed]);
     expect(thirdCode).toBe(1006);
 
     // Fresh socket 4 still cannot bypass the exhausted aggregate budget, and warning remains bounded to one.
-    const fourth = await connectLogPeer();
-    negativeSockets.add(fourth.socket);
-    const fourthClosed = once(fourth.socket, 'close', { signal: AbortSignal.timeout(2000) });
-    const fourthPeerClosed = once(fourth.peer, 'close', { signal: AbortSignal.timeout(2000) });
-    fourth.socket.send(structuredLogFrame());
+    const fourth = await logPeer(world, { refused: true });
+    const fourthClosed = once(fourth.client.ws, 'close', {
+      signal: AbortSignal.timeout(HANG_GUARD_MS),
+    });
+    const fourthPeerClosed = once(fourth.peer, 'close', {
+      signal: AbortSignal.timeout(HANG_GUARD_MS),
+    });
+    fourth.client.ws.send(structuredLogFrame());
     const [[fourthCode]] = await Promise.all([fourthClosed, fourthPeerClosed]);
     expect(fourthCode).toBe(1006);
 
     // Gameplay /ws remains open and unaffected while /logs aggregate ingress is saturated.
-    const gameplay = await connect('/ws');
-    expect(gameplay.readyState).toBe(WebSocket.OPEN);
+    const gameplay = wireSocket(world.socketUrl('/ws'));
+    await gameplay.open();
 
-    const healthResponse = await fetch(`http://127.0.0.1:${port}/health`, {
-      signal: AbortSignal.timeout(2000),
+    const healthResponse = await fetch(`${world.origin}/health`, {
+      signal: AbortSignal.timeout(HANG_GUARD_MS),
     });
     expect(healthResponse.status).toBe(200);
     expect(await healthResponse.json()).toMatchObject({
@@ -525,9 +378,9 @@ test('reconnecting on fresh /logs sockets cannot reset aggregate message or byte
       },
     });
 
-    const statusResponse = await fetch(`http://127.0.0.1:${port}/status`, {
+    const statusResponse = await fetch(`${world.origin}/status`, {
       headers: { Accept: 'application/json' },
-      signal: AbortSignal.timeout(2000),
+      signal: AbortSignal.timeout(HANG_GUARD_MS),
     });
     expect(statusResponse.status).toBe(200);
     expect(await statusResponse.json()).toMatchObject({
@@ -550,13 +403,13 @@ test('reconnecting on fresh /logs sockets cannot reset aggregate message or byte
         (context as { reason?: unknown }).reason === 'aggregate-rate-limit'
     );
     expect(aggregateErrors).toHaveLength(1);
-    expect(await clientLogger.flushPending()).toBe(true);
+    expect(await clientLogger.flushPending(Number.POSITIVE_INFINITY)).toBe(true);
   } finally {
     error.mockRestore();
   }
 });
 
-test('fresh /logs sockets share the aggregate byte cap across reconnects', async () => {
+test('An operator can rely on fresh /logs sockets sharing the byte cap across reconnects', async () => {
   const error = vi.spyOn(logger, 'error').mockImplementation(() => undefined);
   try {
     const paddedFrame = JSON.stringify({
@@ -566,7 +419,7 @@ test('fresh /logs sockets share the aggregate byte cap across reconnects', async
         sessionId: 'byte-budget-session',
         line: stringifyLogRecord(
           createLogRecord({
-            timestamp: new Date().toISOString(),
+            timestamp: '2026-01-01T00:00:00.000Z',
             source: 'client',
             level: 'warn',
             releaseId: 'test',
@@ -582,28 +435,23 @@ test('fresh /logs sockets share the aggregate byte cap across reconnects', async
       aggregateBytesPerWindow: frameBytes * 2 + 256,
       perSocketMessagesPerWindow: 120,
       perSocketBytesPerWindow: 256 * 1024,
+      now: QUOTA_CLOCK,
     });
-    server = createServerInstance({ port: 0, nodeEnv: 'test', clientLogger });
+    const world = await testWorld({ seed: 59, server: { clientLogger } });
 
     for (let attempt = 0; attempt < 2; attempt += 1) {
-      const socket = await connect('/logs');
-      socket.send(paddedFrame);
-      const pong = once(socket, 'pong', { signal: AbortSignal.timeout(2000) });
-      socket.ping();
-      await pong;
-      const client = clients.get(socket);
-      if (!client) {
-        throw new Error('Missing WireClient for padded log socket');
-      }
+      const client = wireSocket(world.socketUrl('/logs'));
+      await client.open();
+      client.ws.send(paddedFrame);
+      await client.barrier();
       await client.close();
-      clients.delete(socket);
     }
 
     // Third fresh socket pushes total bytes past the aggregate byte cap and is terminated.
-    const third = await connect('/logs');
-    negativeSockets.add(third);
-    const closed = once(third, 'close', { signal: AbortSignal.timeout(2000) });
-    third.send(paddedFrame);
+    const third = wireSocket(world.socketUrl('/logs'), { refused: true });
+    await third.open();
+    const closed = once(third.ws, 'close', { signal: AbortSignal.timeout(HANG_GUARD_MS) });
+    third.ws.send(paddedFrame);
     const [code] = await closed;
     expect(code).toBe(1006);
     expect(clientLogger.getDiagnostics()).toMatchObject({
@@ -611,7 +459,7 @@ test('fresh /logs sockets share the aggregate byte cap across reconnects', async
       rateLimited: 1,
       aggregateRateLimited: 1,
     });
-    expect(await clientLogger.flushPending()).toBe(true);
+    expect(await clientLogger.flushPending(Number.POSITIVE_INFINITY)).toBe(true);
   } finally {
     error.mockRestore();
   }

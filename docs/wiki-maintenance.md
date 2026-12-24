@@ -38,9 +38,9 @@ of coverage. Upload PNG, JPEG, or WebP images through the
 media library; the editor writes `/wiki/uploads/` URLs. Generated demonstrations
 and exact gameplay values remain maintained in their owning source files.
 
-Edit `content/wiki/*.md` directly and ship the change through a PR. Each Markdown file contains title, category, summary, navigation order, related article paths, demonstration placements, and a rich-text body. Each placement selects a demonstration and its matching Heading 2, so the illustration stays beside the relevant text. Update the placement heading when renaming a section. Body images go in `public/wiki/uploads/` as PNG, JPEG, or WebP and are referenced as `/wiki/uploads/<name>` with alternative text. Filenames are stable article IDs; title edits do not change URLs. Avoid renaming published articles because their filename is their URL. When a published topic is replaced, migrate every related link and source-reference key to the replacement article and remove the obsolete page; do not leave an alias that keeps the old ID alive. Validation prevents breaking internal links.
+Edit `content/wiki/*.md` directly and ship the change through a PR. Each Markdown file contains title, category, summary, navigation order, related article paths, demonstration placements, and a rich-text body. Each placement selects a demonstration and its matching Heading 2, so the illustration stays beside the relevant text. Update the placement heading when renaming a section. Body images go in `public/wiki/uploads/` as PNG, JPEG, or WebP and are referenced as `/wiki/uploads/<name>` with alternative text. Filenames are stable article IDs; title edits do not change URLs. Avoid renaming published articles because their filename is their URL. When a published topic is replaced, migrate every related link to the replacement article and remove the obsolete page; do not leave an alias that keeps the old ID alive. The build compiles the Wiki through `scripts/wiki-content.ts`, which validates frontmatter, related and body links, image alternative text and upload paths, each ship kit's article and ability demonstration, and each demonstration's placement, text, cited sources, GIF and poster; Markdown renders with HTML disabled, so executable HTML never reaches the page.
 
-`src/wiki/gameReference.ts` generates exact values from game definitions in a collapsed reference below the editable body. Keep each feature to two or three short sentences; explain its action, result, and essential limitation. Link to the owning topic instead of repeating its instructions. Use the existing demonstrations where motion explains the rule. Keep imported tuning values out of the narrative so balance changes do not leave stale copies. Some mechanics use private implementation literals, such as the touch flick threshold; those details remain in the editable prose and are checked during code review. Do not create duplicate wiki constants for them. New articles need no TypeScript edits; gameplay changes still require developers to maintain coverage. Explain player-visible behavior, including failure conditions and exceptions. Keep strategy separate from confirmed rules and avoid declaring a best tactic without gameplay evidence.
+`src/wiki/gameReference.ts` generates exact values from game definitions in a collapsed reference below the editable body. Keep each feature to two or three short sentences; explain its action, result, and essential limitation. Link to the owning topic instead of repeating its instructions. Use the existing demonstrations where motion explains the rule. Keep imported tuning values out of the narrative so balance changes do not leave stale copies. Some mechanics use private implementation literals, such as the touch flick threshold; those details remain in the editable prose, so review them when that code changes. Do not create duplicate wiki constants for them. New articles need no TypeScript edits; gameplay changes still require developers to keep coverage current. Explain player-visible behavior, including failure conditions and exceptions. Keep strategy separate from confirmed rules and avoid declaring a best tactic without gameplay evidence.
 
 Use `docs/wiki-coverage.md` as the inventory. A new ship or player-facing mechanic needs an entry or a documented section within an existing entry, plus cross-links. New important interactions need the same treatment. A passing build proves the Wiki compiles, not that its coverage is complete.
 
@@ -72,16 +72,16 @@ Generation renders each controlled scene twice and compares frame and GIF hashes
 
 No CI lane compares the committed baseline with regenerated output. When a change moves generator output, regenerate the baseline on linux-x64 (a Claude Code cloud container works), inspect it, and commit it with the change.
 
-## Wiki content checks
+## Keeping the Wiki current
 
-The build compiles the Wiki through `scripts/wiki-content.ts`, which validates frontmatter, stable article IDs, related and body links, image alternative text and local upload paths, each ship kit's article and ability demonstration, and each demonstration's placement, text, cited sources, GIF and poster. Markdown renders with HTML disabled; executable HTML is never inserted into the page. No check notices a gameplay change that the Wiki should describe, so review must:
+When a change adds, changes or removes a player-facing feature, review the affected articles in the same work:
 
-1. Inspect changed source files and identify affected rules and illustrations.
-2. Update relevant articles; regenerate affected demonstrations on linux-x64 ([Generate GIFs](#generate-gifs)).
-3. Inspect the resulting images and verify their behavior against the implementation. Regenerate on linux-x64 when the generator changes; generation checks reproducibility.
-4. Run lint, types, relevant gameplay tests, and desktop/mobile wiki checks.
+1. Identify the affected rules and demonstrations.
+2. Update the articles; regenerate affected demonstrations on linux-x64 ([Generate GIFs](#generate-gifs)).
+3. Inspect the resulting images and check their behavior against the implementation. Regenerate on linux-x64 when the generator changes; generation checks reproducibility.
+4. Run `npm run build` and check the Wiki on desktop and mobile.
 
-CI and builds never write or accept the committed baseline.
+No check enforces this; it is a review rule. CI and builds never write or accept the committed media baseline.
 
 ## Live CMS acceptance
 

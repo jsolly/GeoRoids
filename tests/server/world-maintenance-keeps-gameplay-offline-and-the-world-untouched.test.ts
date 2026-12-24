@@ -1,132 +1,28 @@
 /* @vitest-environment node */
 
-import { type ChildProcess, spawn, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { once } from 'node:events';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { createConnection, type Socket } from 'node:net';
-import { tmpdir } from 'node:os';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import process from 'node:process';
-import { createInterface } from 'node:readline';
-import { afterEach, expect, test } from 'vitest';
+import { expect, test } from 'vitest';
 import { WorldStore } from '../../server/world/WorldStore';
+import { SNAPSHOT_VERSION } from '../../shared/snapshotProtocol';
 import { WORLD } from '../../shared/world';
+import { HANG_GUARD_MS } from '../helpers/hang-guard';
+import {
+  expectMaintenanceHealth,
+  idleKeepAlive,
+  loopbackConnection,
+  scratchDirectory,
+  startMaintenance,
+} from './server.helpers';
 
-const children: ChildProcess[] = [];
-const sockets: Socket[] = [];
-const directories: string[] = [];
-afterEach(async () => {
-  for (const socket of sockets.splice(0)) {
-    socket.destroy();
-  }
-  for (const child of children.splice(0)) {
-    if (child.exitCode === null && child.signalCode === null) {
-      const exited = once(child, 'exit', { signal: AbortSignal.timeout(5000) });
-      child.kill('SIGTERM');
-      try {
-        await exited;
-      } catch (error) {
-        const killed = once(child, 'exit');
-        child.kill('SIGKILL');
-        await killed;
-        throw error;
-      }
-    }
-  }
-  for (const directory of directories.splice(0)) {
-    rmSync(directory, { recursive: true, force: true });
-  }
-});
-
-function fixtureDirectory(): string {
-  const directory = mkdtempSync(join(tmpdir(), 'georoids-maintenance-'));
-  directories.push(directory);
-  return directory;
-}
-
-async function start(worldPath: string, preload?: string) {
-  const child = spawn(
-    process.execPath,
-    [
-      '--import',
-      'tsx',
-      ...(preload === undefined ? [] : ['--import', preload]),
-      'server/maintenance.ts',
-    ],
-    {
-      cwd: process.cwd(),
-      env: {
-        ...process.env,
-        PORT: '0',
-        NODE_ENV: 'production',
-        GEOROIDS_WORLD_PATH: worldPath,
-        RAILWAY_GIT_COMMIT_SHA: 'a'.repeat(40),
-      },
-      stdio: ['ignore', 'pipe', 'pipe'],
-    }
-  );
-  children.push(child);
-  let stderr = '';
-  child.stderr.on('data', (chunk: Buffer) => {
-    stderr += chunk.toString();
-  });
-  const lines = createInterface({ input: child.stdout });
-  const waiting = new AbortController();
-  const signal = AbortSignal.any([waiting.signal, AbortSignal.timeout(10000)]);
-  try {
-    const line = await Promise.race([
-      once(lines, 'line', { signal }).then(([value]) => String(value)),
-      once(child, 'close', { signal }).then(([code]) => {
-        throw new Error(`Maintenance exited before readiness (${String(code)}): ${stderr}`);
-      }),
-    ]);
-    const ready: unknown = JSON.parse(line);
-    if (
-      ready === null ||
-      typeof ready !== 'object' ||
-      !('port' in ready) ||
-      typeof ready.port !== 'number'
-    ) {
-      throw new Error(`Invalid maintenance readiness: ${line}`);
-    }
-    expect(ready).toEqual({
-      event: 'world_maintenance_ready',
-      port: ready.port,
-      status: 'maintenance',
-      gameplayAvailable: false,
-      worldOpened: false,
-      releaseId: 'a'.repeat(40),
-    });
-    return { child, port: ready.port, origin: `http://127.0.0.1:${ready.port}` };
-  } finally {
-    waiting.abort();
-    lines.close();
-  }
-}
-
-async function health(origin: string): Promise<void> {
-  const response = await fetch(`${origin}/health`, { signal: AbortSignal.timeout(3000) });
-  expect(response.status).toBe(200);
-  expect(response.headers.get('cache-control')).toBe('no-store');
-  expect(await response.json()).toEqual({
-    status: 'maintenance',
-    gameplayAvailable: false,
-    worldOpened: false,
-    releaseId: 'a'.repeat(40),
-  });
-  const head = await fetch(`${origin}/health`, {
-    method: 'HEAD',
-    signal: AbortSignal.timeout(3000),
-  });
-  expect(head.status).toBe(200);
-  expect(await head.text()).toBe('');
-}
-
-test('maintenance rejects public gameplay and commands, creates no world, and closes idle peers on shutdown', async () => {
-  const directory = fixtureDirectory();
+test('An operator can run maintenance, which refuses gameplay and commands, creates no world and closes idle peers on shutdown', async () => {
+  const directory = scratchDirectory('maintenance');
   const worldPath = join(directory, 'must-not-exist.sqlite');
-  const { child, port, origin } = await start(worldPath);
-  await health(origin);
+  const { child, port, origin } = await startMaintenance(worldPath);
+  await expectMaintenanceHealth(origin);
   for (const { method, path } of [
     { method: 'GET', path: '/' },
     { method: 'GET', path: '/status' },
@@ -138,17 +34,15 @@ test('maintenance rejects public gameplay and commands, creates no world, and cl
     const response = await fetch(`${origin}${path}`, {
       method,
       ...(method === 'POST' ? { body: 'private-operator-input' } : {}),
-      signal: AbortSignal.timeout(3000),
+      signal: AbortSignal.timeout(HANG_GUARD_MS),
     });
     expect(response.status).toBe(503);
     expect(await response.text()).not.toContain('private-operator-input');
   }
-  const peer = createConnection({ host: '127.0.0.1', port });
-  sockets.push(peer);
-  peer.setTimeout(3000, () => peer.destroy(new Error('Upgrade response did not close')));
-  await once(peer, 'connect');
+  const peer = await loopbackConnection(port);
+  peer.setTimeout(HANG_GUARD_MS, () => peer.destroy(new Error('Upgrade response did not close')));
   const capabilities = new URLSearchParams({
-    snapshotVersion: '3',
+    snapshotVersion: String(SNAPSHOT_VERSION),
     asteroidInteractions: '1',
     explorationVersion: '1',
     cooperativeVersion: '1',
@@ -172,20 +66,18 @@ test('maintenance rejects public gameplay and commands, creates no world, and cl
   expect(upgradeResponse).toBe(
     'HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\nContent-Length: 0\r\n\r\n'
   );
-  const idle = createConnection({ host: '127.0.0.1', port });
-  sockets.push(idle);
-  await once(idle, 'connect');
-  const peerClosed = once(idle, 'close', { signal: AbortSignal.timeout(5000) });
-  const exited = once(child, 'exit', { signal: AbortSignal.timeout(5000) });
+  // A connection the server has accepted, answered and now holds idle: shutdown must close it.
+  const idle = await idleKeepAlive(port);
+  const exited = once(child, 'exit', { signal: AbortSignal.timeout(HANG_GUARD_MS) });
   child.kill('SIGTERM');
   expect(await exited).toEqual([0, null]);
-  await peerClosed;
+  await idle.closed;
   expect(existsSync(worldPath)).toBe(false);
   expect(readdirSync(directory)).toEqual([]);
 });
 
-test('an operator can inspect the existing world while maintenance retains byte-identical data', async () => {
-  const directory = fixtureDirectory();
+test('An operator can inspect the existing world while maintenance leaves it byte-identical', async () => {
+  const directory = scratchDirectory('maintenance');
   const worldPath = join(directory, 'world.sqlite');
   const store = new WorldStore(worldPath);
   store.checkpoint(
@@ -196,14 +88,14 @@ test('an operator can inspect the existing world while maintenance retains byte-
   store.close();
   const before = readFileSync(worldPath);
   const files = readdirSync(directory);
-  const { child, origin } = await start(worldPath);
-  await health(origin);
+  const { child, origin } = await startMaintenance(worldPath);
+  await expectMaintenanceHealth(origin);
   expect(readFileSync(worldPath)).toEqual(before);
   expect(readdirSync(directory)).toEqual(files);
   const inspection = spawnSync(
     process.execPath,
     ['--import', 'tsx', 'scripts/migrate-cooperative-world.ts', 'inspect', worldPath],
-    { encoding: 'utf8', cwd: process.cwd(), timeout: 10000 }
+    { encoding: 'utf8', cwd: process.cwd(), timeout: HANG_GUARD_MS }
   );
   expect(inspection.status).toBe(0);
   expect(JSON.parse(inspection.stdout)).toMatchObject({
@@ -215,8 +107,8 @@ test('an operator can inspect the existing world while maintenance retains byte-
   // to the explicit operator command, then prove maintenance changes none of them.
   const inspectedFiles = readdirSync(directory);
   const inspectedBytes = inspectedFiles.map((file) => readFileSync(join(directory, file)));
-  await health(origin);
-  const exited = once(child, 'exit', { signal: AbortSignal.timeout(5000) });
+  await expectMaintenanceHealth(origin);
+  const exited = once(child, 'exit', { signal: AbortSignal.timeout(HANG_GUARD_MS) });
   child.kill('SIGINT');
   expect(await exited).toEqual([0, null]);
   expect(readFileSync(worldPath)).toEqual(before);
@@ -225,9 +117,9 @@ test('an operator can inspect the existing world while maintenance retains byte-
 });
 
 test.each(['SIGTERM', 'SIGINT'])(
-  'maintenance has armed %s shutdown when it publishes readiness',
+  'An operator can stop maintenance with %s as soon as it reports ready',
   async (signal) => {
-    const directory = fixtureDirectory();
+    const directory = scratchDirectory('maintenance');
     const worldPath = join(directory, 'must-not-exist.sqlite');
     const preload = join(directory, 'signal-at-readiness.mjs');
     // Inject signal dispatch at the observable stdout boundary. This catches
@@ -244,11 +136,11 @@ process.stdout.write = (chunk, ...args) => {
 };
 `
     );
-    const { child } = await start(worldPath, preload);
+    const { child } = await startMaintenance(worldPath, preload);
     const result =
       child.exitCode !== null || child.signalCode !== null
         ? [child.exitCode, child.signalCode]
-        : await once(child, 'exit', { signal: AbortSignal.timeout(5000) });
+        : await once(child, 'exit', { signal: AbortSignal.timeout(HANG_GUARD_MS) });
     expect(result).toEqual([0, null]);
     expect(existsSync(worldPath)).toBe(false);
   }

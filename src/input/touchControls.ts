@@ -1,8 +1,9 @@
-import { playFeedback } from '../audio/feedbackSounds';
+import { shipModule } from '../../shared/loadout';
+import { playCue } from '../audio/soundEngine';
 import { STEERING } from '../constants';
 import type { Player } from '../entities/player/Player';
 import { PlayerManager } from '../entities/player/PlayerManager';
-import { PLAYFIELD_CLOSE_SCALE } from '../rendering/playfieldCamera';
+import { canvasManager } from '../rendering/canvasSurface';
 import { getOpenGameOverlay, subscribeGameOverlay } from '../runtime/overlayState';
 import { readShipToolsView } from '../runtime/shipTools';
 import type { ShipToolsView } from '../runtime/uiTypes';
@@ -14,6 +15,7 @@ import {
 } from './controlSources';
 import { FirePress } from './firePress';
 import { reconcilePlayerInput, togglePlayerContourLock } from './keybindings';
+import { takeControls } from './movementLock';
 import { pointerHeadingFromCenter } from './pointerSteering';
 import { readToolCycleNotice } from './toolCycleNotice';
 import { readAbilityChrome } from './touchAbility';
@@ -36,8 +38,10 @@ export type ActionControlsView = {
   touchMode: boolean;
   ability: ReturnType<typeof readAbilityChrome> & { pressed: boolean; disabled: boolean };
   contourLock: {
-    label: string;
+    /** What the button would do, or why it does nothing here; its own word never changes. */
     name: string;
+    /** Something holds the ship off any line, as opposed to there being no line in reach. */
+    blocked: boolean;
     active: boolean;
     disabled: boolean;
     pressed: boolean;
@@ -45,8 +49,10 @@ export type ActionControlsView = {
   braking: boolean;
   /** The latest scroll attempt to switch tools; the desktop dock replays its reaction per attempt. */
   toolCycle: { count: number; changed: boolean };
-  /** The kit's tools for the phone equipment menu. */
+  /** The kit's tools for the phone Tool chip. */
   tools: ShipToolsView['tools'];
+  /** The drive and laser the ship flies with, named on the hangar button. */
+  fitted: string;
 };
 type TouchControlDiagnostics = {
   pointerHeading: number | null;
@@ -179,8 +185,26 @@ export function readTouchControlDiagnostics(): TouchControlDiagnostics {
     liveTouches: live.size,
   };
 }
+/** Why the Lock pad does nothing now, as its name ends; null when a tap locks on or releases. */
+function contourLockIssue(p: Player | null): { why: string; blocked: boolean } | null {
+  const obstacle = p?.ship.contourLockObstacle() ?? null;
+  if (p === null || obstacle === 'destroyed') {
+    return { why: ' while the ship is destroyed', blocked: false };
+  }
+  if (getOpenGameOverlay() !== null) {
+    return { why: ' while a menu is open', blocked: false };
+  }
+  if (p.ship.contourLocked || obstacle === null) {
+    return null;
+  }
+  if (obstacle === 'rock') {
+    return { why: ' until the ship is clear of a rock', blocked: true };
+  }
+  return obstacle === 'not-free'
+    ? { why: ' until the ship flies freely', blocked: true }
+    : { why: ': approach a contour', blocked: false };
+}
 export function readActionControls(p: Player | null): ActionControlsView {
-  const alive = p !== null && p.ship.health > 0 && !p.ship.exploding;
   const ability = p
     ? readAbilityChrome(p.ship)
     : {
@@ -193,6 +217,7 @@ export function readActionControls(p: Player | null): ActionControlsView {
         energy: 0,
       };
   const locked = Boolean(p?.ship.contourLocked);
+  const lockIssue = contourLockIssue(p);
   const actionsLive = flightActionActive();
   const toolCycle = readToolCycleNotice();
   return {
@@ -204,22 +229,23 @@ export function readActionControls(p: Player | null): ActionControlsView {
       disabled: !actionsLive || !ability.ready,
     },
     contourLock: {
-      label: locked ? 'RELEASE LOCK' : 'CONTOUR LOCK',
-      name: locked
-        ? 'Release lock'
-        : !alive
-          ? 'Contour Lock unavailable while the ship is destroyed'
-          : (p?.ship.canLockContour() ?? false) === false
-            ? 'Contour Lock unavailable: approach a contour'
+      name:
+        lockIssue !== null
+          ? `Contour Lock unavailable${lockIssue.why}`
+          : locked
+            ? 'Release lock'
             : 'Contour Lock: lock onto the nearest contour',
+      blocked: lockIssue?.blocked ?? false,
       active: locked,
-      disabled:
-        !alive || getOpenGameOverlay() !== null || !(locked || (p?.ship.canLockContour() ?? false)),
+      disabled: lockIssue !== null,
       pressed: contourPressed,
     },
     braking: controlSources.brakeHeld,
     toolCycle: { count: toolCycle.count, changed: toolCycle.changed },
     tools: p ? readShipToolsView().tools : [],
+    fitted: p
+      ? [p.ship.loadout.engine, p.ship.loadout.laser].map((id) => shipModule(id).name).join(' · ')
+      : '',
   };
 }
 function steerToward(p: Player, clientX: number, clientY: number): void {
@@ -228,8 +254,10 @@ function steerToward(p: Player, clientX: number, clientY: number): void {
   }
   const rect = host.canvas.getBoundingClientRect();
   // CSS pixels keep the resting zone the same physical size at every device DPR.
-  const dx = clientX - rect.left - rect.width / 2;
-  const dy = clientY - rect.top - rect.height / 2;
+  // The camera may frame the ship off-centre; steering is measured from the ship.
+  const offset = canvasManager.shipScreenOffset();
+  const dx = clientX - rect.left - rect.width / 2 - offset.x;
+  const dy = clientY - rect.top - rect.height / 2 - offset.y;
   setTouchHeading(p, pointerHeadingFromCenter(dx, dy, p.ship.r));
 }
 /** A second finger on the playfield charges the beam; lifting either finger fires it. */
@@ -250,6 +278,7 @@ function down(ev: PointerEvent): void {
   if (!p || p.ship.health <= 0 || p.ship.exploding) {
     return;
   }
+  takeControls();
   ev.preventDefault();
   live.add(ev.pointerId);
   capture(host.canvas, ev.pointerId);
@@ -275,15 +304,17 @@ function down(ev: PointerEvent): void {
   armShipLongPress(p, ev);
   notify();
 }
-/** The local ship sits at the playfield's centre, as steering already assumes. */
+/** The local ship sits at the playfield's centre plus the camera's framing offset. */
 function onOwnShip(p: Player, clientX: number, clientY: number): boolean {
   if (!host) {
     return false;
   }
   const rect = host.canvas.getBoundingClientRect();
-  const dx = clientX - rect.left - rect.width / 2;
-  const dy = clientY - rect.top - rect.height / 2;
-  const restZone = Math.max(STEERING.DEAD_ZONE_PX, p.ship.r * PLAYFIELD_CLOSE_SCALE);
+  // The camera may frame the ship off-centre; steering is measured from the ship.
+  const offset = canvasManager.shipScreenOffset();
+  const dx = clientX - rect.left - rect.width / 2 - offset.x;
+  const dy = clientY - rect.top - rect.height / 2 - offset.y;
+  const restZone = Math.max(STEERING.DEAD_ZONE_PX, p.ship.r * canvasManager.presentedWorldScale());
   return Math.hypot(dx, dy) <= restZone + SHIP_LONG_PRESS_MARGIN_PX;
 }
 function armShipLongPress(p: Player, ev: PointerEvent): void {
@@ -383,7 +414,7 @@ function up(ev: PointerEvent): void {
   if (flicked && p.ship.contourLocked) {
     if (p.ship.contourLockInputVersion === g.lockVersion) {
       const hopped = p.ship.hopContour({ x: dx, y: dy });
-      playFeedback(hopped ? 'contourFlickSuccess' : 'contourFlickBlocked');
+      playCue(hopped ? 'contour-flick' : 'contour-blocked');
     }
   } else if (!flicked && duration <= TAP_MAX_MS && distance <= TAP_SLOP_PX) {
     if (g.onShip) {
@@ -500,7 +531,7 @@ export function mountTouchActionControls(elements: TouchActionElements): () => v
         if (!flightActionActive() && element !== elements.contourLock) {
           return;
         }
-        if (element.disabled || element.getAttribute('aria-disabled') === 'true') {
+        if (element !== elements.contourLock && element.getAttribute('aria-disabled') === 'true') {
           return;
         }
         ev.preventDefault();
@@ -542,6 +573,7 @@ export function mountTouchActionControls(elements: TouchActionElements): () => v
     () => {
       const p = player();
       if (p) {
+        takeControls();
         triggerTouchAbility(p);
       }
     },
@@ -553,7 +585,8 @@ export function mountTouchActionControls(elements: TouchActionElements): () => v
     elements.contourLock,
     () => {
       const p = player();
-      if (p && !readActionControls(p).contourLock.disabled) {
+      // With no menu in the way, a press that cannot lock still says so at the ship.
+      if (p && getOpenGameOverlay() === null) {
         togglePlayerContourLock(p);
       }
     },
@@ -566,6 +599,9 @@ export function mountTouchActionControls(elements: TouchActionElements): () => v
     elements.brake,
     () => {},
     (v) => {
+      if (v) {
+        takeControls();
+      }
       controlSources.brakeHeld = v;
       const p = player();
       if (p) {

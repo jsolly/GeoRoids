@@ -1,8 +1,8 @@
-import { randomUUID } from 'node:crypto';
 import { AI_SHIPS } from '../../shared/aiShips';
 import { GAME, SHIP } from '../../shared/constants/gameplay';
 import { ECONOMY } from '../../shared/economy';
 import type { FurnaceField } from '../../shared/furnaceField';
+import { loadoutThrust, loadoutTurnSpeed } from '../../shared/loadoutStats';
 import { hullRadiusForKit } from '../../shared/shipKits';
 import { terrainCruiseVelocity } from '../../shared/terrainTravel';
 import { WORLD } from '../../shared/world';
@@ -11,12 +11,15 @@ import { spatialQueryBounds } from '../world/spatialQueryBounds';
 import type { AsteroidManager } from './AsteroidManager';
 import type { EntityManager, GameEntity } from './EntityManager';
 import type { LootManager } from './LootManager';
+import type { WorldIds } from './WorldIds';
 
 interface FleetInputs {
   readonly actors: Pick<EntityManager, 'getHumanPlayers' | 'addBot' | 'removeEntity'>;
   readonly loot: Pick<LootManager, 'queryCircle' | 'spawnPoints'>;
   readonly rocks: Pick<AsteroidManager, 'spatialIndex'>;
   readonly furnaces: Pick<FurnaceField, 'nearest'>;
+  /** Names each bot; its saved cargo carries the name, so the world never gives it twice. */
+  readonly ids: Pick<WorldIds, 'next'>;
   readonly removePlayer: (id: string) => void;
 }
 
@@ -161,7 +164,7 @@ export class BotFleet {
       return;
     }
     this.worker ??= {
-      actor: this.inputs.actors.addBot(`ai-${randomUUID()}`, botSpawn(anchor.position)),
+      actor: this.inputs.actors.addBot(this.inputs.ids.next('bot'), botSpawn(anchor.position)),
       awaitingRespawn: false,
     };
     const bot = this.worker;
@@ -212,13 +215,13 @@ export class BotFleet {
     if (obstacle !== undefined) {
       turn = Math.PI / 2;
     }
-    const maxTurn = (SHIP.TURN_SPEED * Math.PI) / 180 / GAME.FPS;
+    const maxTurn = (loadoutTurnSpeed(actor) * Math.PI) / 180 / GAME.FPS;
     actor.angle += Math.max(-maxTurn, Math.min(maxTurn, turn));
     actor.thrusting = remaining > (target ? 20 : AI_SHIPS.workerLoiterTolerance);
     if (actor.thrusting) {
       const targetVelocity = terrainCruiseVelocity(actor.position, actor.angle, SHIP.MAX_VELOCITY);
       const speed = Math.hypot(targetVelocity.x, targetVelocity.y);
-      const acceleration = SHIP.THRUST / GAME.FPS;
+      const acceleration = loadoutThrust(actor) / GAME.FPS;
       const propelled = Math.min(
         speed,
         Math.hypot(actor.velocity.x, actor.velocity.y) + acceleration

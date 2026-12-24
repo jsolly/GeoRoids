@@ -140,7 +140,7 @@ export function* exploredCells(tiles: readonly ExplorationTile[]): Generator<num
 }
 
 /** Iterate visible cells only, regardless of the explored world's size. */
-export function* explorationCellsInView(bounds: {
+function* explorationCellsInView(bounds: {
   cx: number;
   cy: number;
   radius: number;

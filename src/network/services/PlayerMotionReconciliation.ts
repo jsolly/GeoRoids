@@ -6,23 +6,54 @@ import type {
   ServerEntityData,
 } from '../../../shared-types';
 import type { Ship } from '../../entities/ship/Ship';
+import type { LocalCorrection } from '../prediction/localCorrection';
+import type { MotionDiagnostics } from '../prediction/motionDiagnostics';
+import type { NetClock } from '../prediction/netClock';
 
 interface PlayerPose {
   motionEpoch: number;
   motionSequence: number;
+  motionTick: number;
   position: Position;
   velocity: Position;
   angle: number;
   thrusting: boolean;
   contourLock: ContourLockState | null;
+  bounced?: string[];
+  kicked?: number;
 }
 
-/** Reconcile authoritative corrections, respawns and reconnects; ordinary flight stays predicted. */
+/** Below this a pose copy is not a visible correction. */
+const NOTICEABLE_PX = 0.5;
+
+/**
+ * Reconcile authoritative corrections, respawns and reconnects; ordinary
+ * flight stays predicted. A new epoch places the hull once, on the snapshot
+ * that opens it, and the browser flies on from there at once: it never waits
+ * for the server to confirm the epoch, so nothing is copied when that comes.
+ * A page that stalled across the news still owes steps for ticks before the
+ * server placed the hull. The hull was the server's then, so it stands where it
+ * was placed through those and flies the rest.
+ * Only a hull the server is `carried` along by follows every snapshot. A
+ * correction of a living hull is eased on screen by `LocalCorrection`; kicks
+ * from the server (hull bumps, surge rings) change the predicted velocity
+ * without moving the hull.
+ */
 export class PlayerMotionReconciliation {
+  private appliedKick = { count: 0, x: 0, y: 0 };
+
+  constructor(
+    private readonly clock: NetClock,
+    private readonly correction: LocalCorrection,
+    private readonly diagnostics: MotionDiagnostics
+  ) {}
+
   private actorId?: string;
   private motion?: PlayerMotionState;
   private nextPoseSequence = 0;
   private lastSnapshotAt = -1;
+  /** The server tick of the snapshot that last placed the hull. */
+  private placedTick = -1;
   private waitingForResume = false;
   private authoritativeAlive = false;
   private acknowledgedContourLockVersion = 0;
@@ -38,16 +69,21 @@ export class PlayerMotionReconciliation {
     this.waitingForResume = true;
   }
 
-  public shouldSuppressPose(): boolean {
-    const motion = this.motion;
-    return this.waitingForResume || (motion !== undefined && motion.mode !== 'free');
+  /**
+   * Whether the server moves the hull on the step being flown, so the browser
+   * neither flies it nor sends a pose: it carries the hull, a new socket has
+   * yet to place it, or the step was due before the server placed it.
+   */
+  public serverMovesHull(): boolean {
+    return (
+      this.waitingForResume ||
+      this.motion?.mode === 'carried' ||
+      (this.motion !== undefined && this.clock.owedSince(this.placedTick))
+    );
   }
 
-  public shouldSuppressShipMove(): boolean {
-    return this.shouldSuppressPose();
-  }
-
-  public rebase(snapshot: ServerEntityData, ship: Ship, now: number): boolean {
+  /** Fold in the local pilot's row from the snapshot stamped `tick`. */
+  public rebase(snapshot: ServerEntityData, ship: Ship, tick: number, now: number): boolean {
     this.assertTime(now);
     const state = snapshot.playerMotion;
     if (!state) {
@@ -67,13 +103,12 @@ export class PlayerMotionReconciliation {
       state.epoch < 0 ||
       !Number.isSafeInteger(state.ack) ||
       state.ack < 0 ||
-      !['free', 'handoff'].includes(state.mode) ||
+      !['free', 'handoff', 'carried'].includes(state.mode) ||
       !finiteMotionVector(snapshot.position) ||
       !finiteMotionVector(snapshot.velocity) ||
       !Number.isFinite(snapshot.angle) ||
       !Number.isFinite(snapshot.mass) ||
-      snapshot.mass <= 0 ||
-      (state.mode === 'handoff' && (!state.anchor || !finiteMotionVector(state.anchor)))
+      snapshot.mass <= 0
     ) {
       throw new RangeError('Invalid authoritative player motion snapshot');
     }
@@ -91,14 +126,16 @@ export class PlayerMotionReconciliation {
     }
     const newEpoch = !previous || state.epoch !== previous.epoch;
     const resumed = this.waitingForResume;
-    const wasConstrained = previous !== undefined && previous.mode !== 'free';
+    const carried = state.mode === 'carried';
+    const placed = newEpoch || resumed || carried;
+    const wasFlying = this.authoritativeAlive && ship.health > 0 && !ship.exploding;
     if (newEpoch || resumed) {
       this.nextPoseSequence = state.ack + 1;
     } else {
       this.nextPoseSequence = Math.max(this.nextPoseSequence, state.ack + 1);
     }
     this.actorId = snapshot.id;
-    this.motion = { ...state, ...(state.anchor ? { anchor: { ...state.anchor } } : {}) };
+    this.motion = { ...state };
     this.lastSnapshotAt = now;
     this.waitingForResume = false;
     this.authoritativeAlive =
@@ -106,8 +143,17 @@ export class PlayerMotionReconciliation {
     // Never write health or resurrect a local predicted death. Lifecycle belongs
     // to Player.updateFromServer; motion/resources are reconciled here, while
     // ship.thrusting remains owned by local keyboard, mouse, and touch intent.
-    this.reconcileContourLock(snapshot, ship, newEpoch || resumed || wasConstrained);
-    if (state.mode !== 'free' || newEpoch || resumed || wasConstrained) {
+    this.reconcileContourLock(snapshot, ship, placed);
+    if (placed) {
+      this.placedTick = tick;
+      const flying =
+        wasFlying && this.authoritativeAlive && !resumed && !ship.furnaceTransit && !ship.rescue;
+      // A hull the server carries is copied every snapshot; only the copy that
+      // starts or ends the ride is a correction.
+      this.showCorrection(ship, snapshot.position, flying, newEpoch || resumed);
+      if (newEpoch && previous && flying) {
+        this.diagnostics.noteServerEpoch();
+      }
       ship.position = { ...snapshot.position };
       ship.velocity = { ...snapshot.velocity };
       ship.knockbackVelocityLimit = snapshot.contourLock
@@ -116,7 +162,62 @@ export class PlayerMotionReconciliation {
       ship.angle = snapshot.angle;
       ship.mass = snapshot.mass;
     }
+    this.applyKick(state, ship, newEpoch || resumed);
     return true;
+  }
+
+  /**
+   * Show a pose copy. A living hull in flight is eased to its new place by
+   * the render offset; anything else (a respawn, a ride, a reconnect) or a
+   * jump past the blend limit is shown at once.
+   */
+  private showCorrection(ship: Ship, to: Position, flying: boolean, counted: boolean): void {
+    const jump = Math.hypot(to.x - ship.position.x, to.y - ship.position.y);
+    if (jump <= NOTICEABLE_PX) {
+      return;
+    }
+    if (!flying) {
+      this.correction.clear();
+      this.diagnostics.noteTeleport();
+      return;
+    }
+    if (this.correction.absorb(ship.position, to) === 'snap') {
+      this.diagnostics.noteCorrection('hard');
+      this.diagnostics.noteTeleport();
+      return;
+    }
+    if (counted) {
+      this.diagnostics.noteCorrection('blend');
+    }
+  }
+
+  /**
+   * Fold in the kicks the server added to this epoch since the last snapshot:
+   * the velocity change only, so the hull keeps its place and its pilot keeps
+   * flying. A new epoch, or a resumed one, starts the count over: the velocity
+   * just copied holds none of the kicks the row still lists.
+   */
+  private applyKick(state: PlayerMotionState, ship: Ship, restarted: boolean): void {
+    const kick = state.kick;
+    if (restarted) {
+      this.appliedKick = { count: 0, x: 0, y: 0 };
+    }
+    if (!kick || kick.count <= this.appliedKick.count) {
+      return;
+    }
+    if (state.mode !== 'carried') {
+      ship.velocity = {
+        x: ship.velocity.x + kick.x - this.appliedKick.x,
+        y: ship.velocity.y + kick.y - this.appliedKick.y,
+      };
+      ship.knockbackVelocityLimit = Math.max(
+        ship.knockbackVelocityLimit,
+        Math.hypot(ship.velocity.x, ship.velocity.y)
+      );
+      ship.releaseContourLock(true);
+      this.diagnostics.noteKick();
+    }
+    this.appliedKick = { ...kick };
   }
 
   private reconcileContourLock(snapshot: ServerEntityData, ship: Ship, reset: boolean): void {
@@ -140,15 +241,15 @@ export class PlayerMotionReconciliation {
     }
   }
 
-  /** Handoff is a dedicated acknowledgment, not a normal unsuppressed pose.
-   * Keep Ship.update movement suppressed until a free-mode server snapshot confirms it.
-   * Also use this allocator to decorate ordinary free poses.
+  /**
+   * The next pose of this epoch, or null while the server carries the hull or
+   * it is not alive. `bounced` names the rocks the hull bounced off since the
+   * last pose (`RockMotion.takeBounces`).
    */
-  public buildHandoffPose(ship: Ship): PlayerPose | null {
+  public buildPose(ship: Ship, bounced: string[]): PlayerPose | null {
     if (
       !this.motion ||
-      !['handoff', 'free'].includes(this.motion.mode) ||
-      this.waitingForResume ||
+      this.serverMovesHull() ||
       !this.authoritativeAlive ||
       ship.exploding ||
       ship.health <= 0
@@ -169,22 +270,20 @@ export class PlayerMotionReconciliation {
     ) {
       this.pendingContourLock = { version: ship.contourLockInputVersion, sequence };
     }
+    const motionTick = Math.max(0, Math.round(this.clock.predictionTick()));
+    this.clock.notePoseSent(sequence);
     return {
       motionEpoch: this.motion.epoch,
       motionSequence: sequence,
+      motionTick,
       position: { ...ship.position },
       velocity: { ...ship.velocity },
       angle: Math.atan2(Math.sin(ship.angle), Math.cos(ship.angle)),
       thrusting: ship.thrusting,
       contourLock: ship.contourLock ? { ...ship.contourLock } : null,
+      ...(bounced.length > 0 ? { bounced } : {}),
+      ...(this.appliedKick.count > 0 ? { kicked: this.appliedKick.count } : {}),
     };
-  }
-
-  public transportClosed(): void {
-    if (!this.motion) {
-      return;
-    }
-    this.waitingForResume = true;
   }
 
   public reset(): void {
@@ -192,9 +291,12 @@ export class PlayerMotionReconciliation {
     delete this.motion;
     this.nextPoseSequence = 0;
     this.lastSnapshotAt = -1;
+    this.placedTick = -1;
     this.waitingForResume = false;
     this.authoritativeAlive = false;
     this.acknowledgedContourLockVersion = 0;
     this.pendingContourLock = undefined;
+    this.appliedKick = { count: 0, x: 0, y: 0 };
+    this.correction.clear();
   }
 }

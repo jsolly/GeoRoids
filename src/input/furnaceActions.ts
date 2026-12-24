@@ -3,6 +3,7 @@ import type { Position } from '../../shared-types';
 import type { Player } from '../entities/player/Player';
 import { worldFurnaces } from '../network/worldExploration';
 import { canEnterTownStore, openTownStore } from '../runtime/townStore';
+import { takeControls } from './movementLock';
 
 type ActionTarget = {
   id: string;
@@ -97,6 +98,7 @@ export function chooseFurnaceAction(
     }
     return '';
   }
+  takeControls();
   player.ship.activateAbility();
   return '';
 }

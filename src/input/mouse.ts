@@ -1,6 +1,6 @@
 import { sampleGradient } from '../../shared/heightfield';
 import { getTerrainField } from '../../shared/terrainField';
-import { playFeedback } from '../audio/feedbackSounds';
+import { playCue } from '../audio/soundEngine';
 import type { Player } from '../entities/player/Player';
 import { canvasManager } from '../rendering/canvasSurface';
 import { getOpenGameOverlay } from '../runtime/overlayState';
@@ -8,7 +8,9 @@ import { shouldUseTouchControls } from '../ui/viewportChrome';
 import { controlSources } from './controlSources';
 import { FirePress } from './firePress';
 import { reconcilePlayerInput, togglePlayerContourLock } from './keybindings';
+import { takeControls } from './movementLock';
 import { pointerHeadingFromCenter } from './pointerSteering';
+import { isShortcut } from './shortcut';
 import { cycleOwnedTool } from './toolSwitching';
 
 const WHEEL_STEP_THRESHOLD = 40;
@@ -72,8 +74,10 @@ function headingFromClientPoint(
   hullRadius: number
 ): number | null {
   const rect = canvas.getBoundingClientRect();
-  const dx = clientX - rect.left - rect.width / 2;
-  const dy = clientY - rect.top - rect.height / 2;
+  // The camera may frame the ship off-centre; aim is measured from the ship.
+  const offset = canvasManager.shipScreenOffset();
+  const dx = clientX - rect.left - rect.width / 2 - offset.x;
+  const dy = clientY - rect.top - rect.height / 2 - offset.y;
   return pointerHeadingFromCenter(dx, dy, hullRadius);
 }
 
@@ -136,7 +140,7 @@ function surfStep(ev: PointerEvent, player: Player, press: RightPress): void {
     return;
   }
   const hopped = player.ship.hopContour({ x: dx, y: dy });
-  playFeedback(hopped ? 'contourFlickSuccess' : 'contourFlickBlocked');
+  playCue(hopped ? 'contour-flick' : 'contour-blocked');
 }
 
 export function resetDesktopMouse(player?: Player | null): void {
@@ -168,6 +172,10 @@ function pressButton(ev: PointerEvent, player: Player, button: number): void {
     return;
   }
   controlSources.cursorClientPos = { x: ev.clientX, y: ev.clientY };
+  // The right button is Contour Lock, which takes the controls itself once it catches a line.
+  if (button in BUTTON_BITS && button !== 2) {
+    takeControls();
+  }
 
   // A quick right-click toggles Contour Lock exactly as Shift does, on release; holding it
   // and dragging surfs between lines. Middle-click (the wheel button) is the ship's ability.
@@ -287,7 +295,7 @@ export function handleCanvasPointerLeave(): void {
 }
 
 export function handleCanvasWheel(ev: WheelEvent, player: Player): void {
-  if (!desktopMouseAllowed(player) || ev.deltaY === 0) {
+  if (isShortcut(ev) || !desktopMouseAllowed(player) || ev.deltaY === 0) {
     return;
   }
   ev.preventDefault();
@@ -318,7 +326,7 @@ export function handleCanvasWheel(ev: WheelEvent, player: Player): void {
       { x: gradient.x * elevationDir, y: gradient.y * elevationDir },
       true
     );
-    playFeedback(hopped ? 'contourFlickSuccess' : 'contourFlickBlocked');
+    playCue(hopped ? 'contour-flick' : 'contour-blocked');
   } else {
     cycleOwnedTool(player, scrollDown ? 1 : -1);
   }

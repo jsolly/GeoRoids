@@ -1,5 +1,7 @@
 import { EXPLORATION_VERSION } from '../../shared/atlasTransport';
 import { isContourLockState } from '../../shared/contourLock';
+import { isShipLoadout, type ShipLoadout } from '../../shared/loadout';
+import { SHIP_CONTACT } from '../../shared/physics/shipContact';
 import { isGuestKey, isPageSessionId } from '../../shared/pilotResume';
 import { PLAYER_ID_MAX_BYTES } from '../../shared/player';
 import { readReleaseId } from '../../shared/releaseId';
@@ -55,6 +57,8 @@ export type ClientCommand =
       staleResumeToken?: true;
       /** The player started this join, so it takes the pilot over. */
       takeover: boolean;
+      /** The page holds this hull, so it arrives parked and out of harm. */
+      overlayHold: boolean;
       clientReleaseId?: string;
     }
   | { type: 'travelFurnace'; id: string; destinationId: string }
@@ -62,17 +66,19 @@ export type ClientCommand =
   | { type: 'snapshotResync'; atlasReset: boolean }
   | ({ type: 'snapshotAck' } & SnapshotAcknowledgement)
   | { type: 'crewAction'; id: string; action: CrewAction }
-  | { type: 'useAbility'; id: string }
+  | { type: 'useAbility'; id: string; toolSequence: number }
   | { type: 'chargeWeapon'; id: string; action: WeaponChargeAction }
   | {
       type: 'setHaulerUtility';
       id: string;
       utilityId: HaulerUtilityId;
+      toolSequence: number;
     }
   | {
       type: 'setScoutUtility';
       id: string;
       utilityId: ScoutUtilityId;
+      toolSequence: number;
     }
   | {
       type: 'buyStoreItem';
@@ -80,11 +86,19 @@ export type ClientCommand =
       offerId: string;
     }
   | {
+      type: 'setLoadout';
+      id: string;
+      loadout: ShipLoadout;
+    }
+  | {
       type: 'update';
       id: string;
       update: PlayerMovementUpdate;
       motionEpoch?: number;
       motionSequence?: number;
+      motionTick?: number;
+      bounced?: string[];
+      kicked?: number;
     }
   | {
       type: 'shoot';
@@ -116,6 +130,15 @@ function isRecord(value: unknown): value is WireRecord {
 
 function asRecord(value: unknown): WireRecord {
   return isRecord(value) ? value : {};
+}
+
+/** The rocks a pose says its hull bounced off (`PlayerUpdate.bounced`). */
+function isBounceList(value: unknown): value is string[] {
+  return (
+    Array.isArray(value) &&
+    value.length <= SHIP_CONTACT.MAX_BOUNCES &&
+    value.every((id) => typeof id === 'string' && id.length > 0)
+  );
 }
 
 function readString(value: unknown): string | undefined {
@@ -200,6 +223,19 @@ function decodeUpdate(id: string, fields: WireRecord): ClientCommandDecodeResult
   };
   const motionEpoch = readSafeInteger(fields['motionEpoch']);
   const motionSequence = readSafeInteger(fields['motionSequence']);
+  const rawMotionTick = fields['motionTick'];
+  const motionTick = readSafeInteger(rawMotionTick);
+  if (rawMotionTick !== undefined && (motionTick === undefined || motionTick < 0)) {
+    return invalid('update', 'Invalid motion tick');
+  }
+  const bounced = fields['bounced'];
+  if (bounced !== undefined && !isBounceList(bounced)) {
+    return invalid('update', 'Invalid list of rocks bounced off');
+  }
+  const kicked = readSafeInteger(fields['kicked']);
+  if (fields['kicked'] !== undefined && (kicked === undefined || kicked < 0)) {
+    return invalid('update', 'Invalid count of kicks felt');
+  }
   return {
     ok: true,
     command: {
@@ -208,15 +244,28 @@ function decodeUpdate(id: string, fields: WireRecord): ClientCommandDecodeResult
       update,
       ...(motionEpoch !== undefined ? { motionEpoch } : {}),
       ...(motionSequence !== undefined ? { motionSequence } : {}),
+      ...(motionTick !== undefined ? { motionTick } : {}),
+      ...(bounced !== undefined ? { bounced } : {}),
+      ...(kicked !== undefined ? { kicked } : {}),
     },
   };
 }
 
+/** The number a page gives a command that uses or changes its tool: 1, 2, 3 on each socket. */
+function readToolSequence(value: unknown): number | undefined {
+  const sequence = readSafeInteger(value);
+  return sequence !== undefined && sequence > 0 ? sequence : undefined;
+}
+
 /** Kit selection is authoritative at join; extra request fields are ignored. */
-function decodeUseAbility(id: string): ClientCommandDecodeResult {
-  return id
-    ? { ok: true, command: { type: 'useAbility', id } }
-    : invalid('useAbility', 'Missing player ID for useAbility');
+function decodeUseAbility(id: string, rawSequence: unknown): ClientCommandDecodeResult {
+  if (!id) {
+    return invalid('useAbility', 'Missing player ID for useAbility');
+  }
+  const toolSequence = readToolSequence(rawSequence);
+  return toolSequence === undefined
+    ? invalid('useAbility', 'Invalid tool sequence')
+    : { ok: true, command: { type: 'useAbility', id, toolSequence } };
 }
 
 export function decodeClientCommand(message: unknown): ClientCommandDecodeResult {
@@ -273,6 +322,10 @@ export function decodeClientCommand(message: unknown): ClientCommandDecodeResult
       if (takeover !== undefined && takeover !== true) {
         return invalid(type, 'Invalid takeover request');
       }
+      const overlayHold = message['overlayHold'] ?? payload['overlayHold'];
+      if (overlayHold !== undefined && overlayHold !== true) {
+        return invalid(type, 'Invalid overlay hold');
+      }
       if (
         snapshotOffer !== SNAPSHOT_VERSION ||
         (message['explorationVersion'] ?? payload['explorationVersion']) !== EXPLORATION_VERSION ||
@@ -301,6 +354,7 @@ export function decodeClientCommand(message: unknown): ClientCommandDecodeResult
           ...(staleResumeToken ? { staleResumeToken: true as const } : {}),
           ...(pageSession === undefined ? {} : { pageSession }),
           takeover: takeover === true,
+          overlayHold: overlayHold === true,
           ...(clientReleaseId != null && clientReleaseId !== '' ? { clientReleaseId } : {}),
         },
       };
@@ -347,7 +401,7 @@ export function decodeClientCommand(message: unknown): ClientCommandDecodeResult
         : invalid(type, 'Invalid rescue target');
     }
     case 'useAbility':
-      return decodeUseAbility(id);
+      return decodeUseAbility(id, fields['toolSequence']);
     case 'chargeWeapon': {
       const action = fields['action'];
       return id && (action === 'start' || action === 'release' || action === 'cancel')
@@ -368,8 +422,12 @@ export function decodeClientCommand(message: unknown): ClientCommandDecodeResult
         return invalid(type, 'Missing player ID for setHaulerUtility');
       }
       const utilityId = fields['utilityId'];
+      const toolSequence = readToolSequence(fields['toolSequence']);
+      if (toolSequence === undefined) {
+        return invalid(type, 'Invalid tool sequence');
+      }
       return isHaulerUtilityId(utilityId)
-        ? { ok: true, command: { type, id, utilityId } }
+        ? { ok: true, command: { type, id, utilityId, toolSequence } }
         : invalid(type, 'Invalid Hauler utility');
     }
     case 'setScoutUtility': {
@@ -377,9 +435,22 @@ export function decodeClientCommand(message: unknown): ClientCommandDecodeResult
         return invalid(type, 'Missing player ID for setScoutUtility');
       }
       const utilityId = fields['utilityId'];
+      const toolSequence = readToolSequence(fields['toolSequence']);
+      if (toolSequence === undefined) {
+        return invalid(type, 'Invalid tool sequence');
+      }
       return isScoutUtilityId(utilityId)
-        ? { ok: true, command: { type, id, utilityId } }
+        ? { ok: true, command: { type, id, utilityId, toolSequence } }
         : invalid(type, 'Invalid Scout utility');
+    }
+    case 'setLoadout': {
+      if (!id) {
+        return invalid(type, 'Missing player ID for setLoadout');
+      }
+      const loadout = fields['loadout'];
+      return isShipLoadout(loadout)
+        ? { ok: true, command: { type, id, loadout } }
+        : invalid(type, 'Invalid ship loadout');
     }
     case 'buyStoreItem': {
       if (!id) {

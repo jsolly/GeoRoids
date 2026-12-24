@@ -130,7 +130,9 @@ export class SnapshotProjection {
               : {}),
             kitId: entity.kitId,
             abilityCooldownFrames: entity.abilityCooldownFrames,
+            abilityRechargeFrames: entity.abilityRechargeFrames,
             abilityActiveFrames: entity.abilityActiveFrames,
+            toolAck: entity.toolAck,
             utilityFlight: entity.utilityFlight ?? null,
 
             ...(entity.harpoonTargetId !== undefined
@@ -139,9 +141,11 @@ export class SnapshotProjection {
             ...(entity.harpoonLatchPos !== undefined
               ? { harpoonLatchPos: entity.harpoonLatchPos }
               : {}),
+            towCable: entity.towCable === null ? null : { ...entity.towCable },
             equipment: [...(entity.equipment ?? [])],
             ...(entity.kitId === 'hauler' ? { haulerUtility: haulerUtilityOf(entity) } : {}),
             ...(entity.kitId === 'scout' ? { scoutUtility: scoutUtilityOf(entity) } : {}),
+            loadout: entity.loadout,
             ...(entity.playerMotion !== undefined ? { playerMotion: entity.playerMotion } : {}),
           }) satisfies ServerEntityData
       ),

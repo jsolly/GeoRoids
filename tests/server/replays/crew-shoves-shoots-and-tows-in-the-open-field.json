@@ -1,0 +1,56 @@
+{
+  "name": "crew shoves, shoots and tows",
+  "seed": 101,
+  "scene": {
+    "pilots": [
+      { "name": "Hauler", "kit": "hauler", "at": { "x": -9000, "y": 9000 } },
+      { "name": "Scout", "kit": "scout", "at": { "x": -9000, "y": 9200 } }
+    ],
+    "rocks": [
+      { "id": "boulder", "material": "metal", "size": 40, "at": { "x": -8939, "y": 9012 } },
+      { "id": "ice", "material": "ice", "size": 20, "at": { "x": -8850, "y": 9200 } },
+      {
+        "id": "left",
+        "material": "crystal",
+        "size": 25,
+        "at": { "x": -9024, "y": 8750 },
+        "velocity": { "x": 1.2, "y": 0 }
+      },
+      {
+        "id": "right",
+        "material": "crystal",
+        "size": 25,
+        "at": { "x": -8976, "y": 8750 },
+        "velocity": { "x": -1.2, "y": 0 }
+      }
+    ],
+    "pickupsAt": { "x": -11400, "y": 6600 },
+    "joinProtection": false,
+    "worker": true
+  },
+  "frames": 240,
+  "inputs": [
+    {
+      "frame": 0,
+      "pilot": "Hauler",
+      "fly": { "velocity": { "x": 1.4, "y": 0 }, "angle": 0, "thrusting": true }
+    },
+    { "frame": 0, "pilot": "Scout", "fire": "ice" },
+    {
+      "frame": 5,
+      "pilot": "Hauler",
+      "send": { "type": "setHaulerUtility", "data": { "utilityId": "tow_cable" } }
+    },
+    {
+      "frame": 60,
+      "pilot": "Hauler",
+      "fly": { "velocity": { "x": 0, "y": 0 }, "angle": 0, "thrusting": false }
+    },
+    { "frame": 61, "pilot": "Hauler", "send": { "type": "useAbility" } },
+    { "frame": 150, "pilot": "Hauler", "send": { "type": "useAbility" } }
+  ],
+  "expect": {
+    "ships": { "Hauler": { "kitId": "hauler" }, "Scout": { "kitId": "scout" } },
+    "rocks": { "ice": null, "boulder": { "material": "metal" } }
+  }
+}

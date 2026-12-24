@@ -1,57 +1,78 @@
 import { GAME } from '../../shared/constants/gameplay';
 import { consumeTickAccumulator, GAME_TICK_MS } from '../../shared/gameClock';
+import { isTowCableUtility } from '../../shared/shipUtilities';
 import { boundedDiagnosticError } from '../../shared/stateDiagnostics';
 import { spiderHitRadius } from '../../shared/terrainSpider';
 import type {
   AsteroidData,
   AsteroidDestroyEvent,
+  AsteroidHitEvent,
   FurnaceDelivery,
   LootData,
   SatellitePickupCollected,
   ShipKitId,
 } from '../../shared-types';
-import { playDestructionSound } from '../audio/destructionSounds';
-import { playFeedback } from '../audio/feedbackSounds';
-import { playRespawn } from '../audio/interactionSounds';
-import { updateRouteMusic } from '../audio/routeMusic';
+import { updateShipLoops } from '../audio/shipLoops';
+import { playCue } from '../audio/soundEngine';
 import { bindGameAudio, resetGameAudio } from '../audio/spatialAudio';
 import { mountSpiderScore } from '../audio/spiderScore';
+import { playDeliveryAccepted, playRockDestroyed, resetWorldSounds } from '../audio/worldSounds';
 import { clientPerformance } from '../diagnostics/performanceMetrics';
 import { LootField } from '../entities/loot/LootField';
-import { clearLootArtwork } from '../entities/loot/lootRenderer';
 import type { Player } from '../entities/player/Player';
 import { PlayerManager } from '../entities/player/PlayerManager';
 import { advanceRemotePlayerShips } from '../entities/player/remoteLasers';
 import { Roid, RoidBelt } from '../entities/roid/Roid';
-import { clearAsteroidShatters, recordAsteroidShatter } from '../entities/roid/roidRenderer';
 import { bindHarpoonFieldSource, publishHarpoonField } from '../entities/ship/harpoonField';
-import { clearLaserBoltArtwork } from '../entities/ship/shipRenderer';
 import { noteFurnacePipePulse, resetFurnacePipePulses } from '../fx/furnacePipePulse';
 import { playLocalHaptic } from '../fx/haptics';
 import { resetDesktopMouse } from '../input/mouse';
+import { updateMovementLock } from '../input/movementLock';
 import { tickTouchControls } from '../input/touchControls';
+import { advanceMeteors } from '../network/meteorField';
+import { resolveLocalShipContacts } from '../network/prediction/localShipContacts';
+import type { MotionReport } from '../network/prediction/motionDiagnostics';
+import type { RockFrame } from '../network/prediction/rockMotion';
 import {
-  applyAsteroidKinematics,
+  applyAsteroidRow,
   bindAsteroidFieldApply,
+  bindRockStrikes,
   unbindAsteroidFieldApply,
+  unbindRockStrikes,
 } from '../network/services/asteroidFieldSync';
 import { ConnectionManager, type PlayerJoinOutcome } from '../network/services/ConnectionManager';
 import { CollisionManager } from '../physics/CollisionManager';
 import { getSpiderField } from '../physics/terrain/spiderSession';
 import { stopTerrainPrefetch } from '../physics/terrain/terrainSession';
-import { drawGame } from '../rendering/canvas';
+import {
+  drawGame,
+  presentRockBreak,
+  presentRockCreated,
+  presentRockHit,
+  presentRockImpacts,
+  resetWorldScene,
+} from '../rendering/canvas';
 import { canvasManager } from '../rendering/canvasSurface';
-import { clearStaticFurnaceArtwork } from '../rendering/furnaceRenderer';
-import { clearStaticCourtArtwork } from '../rendering/ricochetCourtRenderer';
+import { crewCallsigns } from '../rendering/crewCallsigns';
+import { noteCrewHaul } from '../rendering/hud/crewHaul';
+import { noteLocalDelivery } from '../rendering/hud/hudFx';
+import { HUD_INK } from '../rendering/hud/hudStyle';
+import { noteCrewChip, noteLocalChip } from '../rendering/hud/rockTarget';
+import { getPreferredLoadout, launchNotice } from '../runtime/shipLoadout';
 import { getSelectedShipKitId } from '../runtime/shipSelection';
 import { syncCargoFullHint } from '../ui/cargoFullHint';
 import { mountFurnaceTravelPrompt, syncFurnaceTravelPrompt } from '../ui/furnaceTravelPrompt';
-import { playSpawnFlyIn } from '../ui/spawnFlyIn';
-import { setPlayView } from '../ui/uiUtils';
-import { bindUniverseMapField, clearMapArtwork } from '../ui/universeMap';
+import { isPlayCovered, setLaunchHold, setPlayView } from '../ui/uiUtils';
+import { bindUniverseMapField } from '../ui/universeMap';
 import { logger } from '../utils/Logger';
 import { GameStateManager } from './services/GameStateManager';
 import { InputManager } from './services/InputManager';
+
+/**
+ * How often a page that is not simulating reports its pilot: well inside the
+ * 30 s after which the server drops a silent ship (`EntityManager`).
+ */
+const IDLE_POSE_MS = 10_000;
 
 export class GameController {
   private harpoonBodies() {
@@ -79,8 +100,10 @@ export class GameController {
   private currRoidBelt: RoidBelt;
   private readonly localFirstPlayers: Player[] = [];
   private simulationAccumulatorMs = 0;
-  /** True once this contact run's overlapping pose has actually been sent. */
-  private boundaryContactReported = false;
+  private readonly remoteCargo = new Map<string, number>();
+  private readonly drawnHull = { x: 0, y: 0 };
+  /** Play has painted its one warm-up frame under the title's launch. */
+  private paintedUnderLaunch = false;
 
   private constructor() {
     this.gameStateManager = GameStateManager.getInstance();
@@ -97,17 +120,29 @@ export class GameController {
 
   private runtimeListeners: AbortController | null = null;
   private joinGeneration = 0;
-  private poseTimer: ReturnType<typeof setInterval> | null = null;
+  private idlePoseTimer: ReturnType<typeof setInterval> | null = null;
+  /** Whether a simulation step reported its pose since the idle timer last looked. */
+  private flewSinceIdleCheck = false;
 
-  private startPoseUpdates(): void {
-    this.stopPoseUpdates();
-    this.poseTimer = setInterval(() => this.playerManager.updateNetworkState(), GAME_TICK_MS);
+  /**
+   * Every simulation step reports its own pose. A page that is not simulating
+   * (a hidden tab) still has to say its pilot is there, so the server keeps
+   * the ship; that is all this slow timer is for.
+   */
+  private startIdlePoses(): void {
+    this.stopIdlePoses();
+    this.idlePoseTimer = setInterval(() => {
+      if (!this.flewSinceIdleCheck) {
+        this.playerManager.updateNetworkState();
+      }
+      this.flewSinceIdleCheck = false;
+    }, IDLE_POSE_MS);
   }
 
-  private stopPoseUpdates(): void {
-    if (this.poseTimer !== null) {
-      clearInterval(this.poseTimer);
-      this.poseTimer = null;
+  private stopIdlePoses(): void {
+    if (this.idlePoseTimer !== null) {
+      clearInterval(this.idlePoseTimer);
+      this.idlePoseTimer = null;
     }
   }
 
@@ -143,19 +178,15 @@ export class GameController {
   }
 
   detachRuntime(): void {
-    clearStaticFurnaceArtwork();
-    clearStaticCourtArtwork();
-    clearAsteroidShatters();
-    clearLootArtwork();
-    clearLaserBoltArtwork();
-    clearMapArtwork();
+    resetWorldScene();
+    resetWorldSounds();
     this.joinGeneration++;
     this.gameStateManager.setIsGameRunning(false);
     this.runtimeListeners?.abort();
     this.runtimeListeners = null;
     this.cleanupServerAsteroidListeners();
     this.inputManager.detachRuntime();
-    this.stopPoseUpdates();
+    this.stopIdlePoses();
     this.networkManager.disconnect();
     resetGameAudio();
     stopTerrainPrefetch();
@@ -175,12 +206,10 @@ export class GameController {
 
   // Game lifecycle methods
   newGame(playerName?: string, kitId?: ShipKitId): void {
-    clearStaticFurnaceArtwork();
-    clearStaticCourtArtwork();
-    clearAsteroidShatters();
+    resetWorldScene();
+    resetWorldSounds();
     resetFurnacePipePulses();
     this.simulationAccumulatorMs = 0;
-    this.boundaryContactReported = false;
     // Create new player
     this.playerManager.createLocalPlayer(kitId ?? getSelectedShipKitId());
 
@@ -205,6 +234,10 @@ export class GameController {
       this.resetSessionForNewGame();
       clientPerformance.join(joinStartedAt);
       this.newGame(playerName, kitId ?? getSelectedShipKitId());
+      // Held before the join goes out, which tells the server so: the new hull stays parked and
+      // out of harm from its first moment in the world until the pilot first uses the ship or a tool (`takeControls`).
+      setLaunchHold(true);
+      updateMovementLock();
 
       // Connect before joining the server-owned world.
       await this.networkManager.connect();
@@ -216,6 +249,7 @@ export class GameController {
       // Empty belt + listeners must be ready before join so the first
       // asteroidCreateBatch / snapshot cannot land on a static local set.
       this.currRoidBelt = new RoidBelt();
+      this.networkManager.rockMotion.clear();
       this.setupServerAsteroidListeners();
       const joined = await this.networkManager.joinAndWaitForWorld();
       if (generation !== this.joinGeneration) {
@@ -229,17 +263,22 @@ export class GameController {
       setPlayView(true);
       this.gameStateManager.setIsGameRunning(true);
 
-      if (!this.playerManager.getLocalPlayer()) {
+      const pilot = this.playerManager.getLocalPlayer();
+      if (!pilot) {
         throw new Error('Cannot initialize input listeners without a local player');
       }
+      // The join asks for the hangar's refit, so name it before the server's answer lands.
+      this.gameStateManager.setNotice(
+        launchNotice(pilot.ship.kitId, getPreferredLoadout() ?? pilot.ship.loadout)
+      );
       logger.debug('GAME_CONTROLLER', 'Initializing input listeners');
       this.inputManager.initializeListeners(canvasManager.requireCanvas());
 
       // Begin sending continuous local player updates to server
-      this.startPoseUpdates();
+      this.startIdlePoses();
 
-      playRespawn();
-      playSpawnFlyIn();
+      // The title's launch voices the arrival (its ignition and the launch stinger), so the
+      // first spawn plays no respawn tone of its own.
       window.dispatchEvent(new CustomEvent('gameStart'));
       return true;
     } catch (error) {
@@ -255,19 +294,29 @@ export class GameController {
 
       logger.error('NETWORK', 'Failed to connect to game server', reportedError);
 
-      throw new Error(`Network connection failed: ${errorMessage}`, { cause: error });
+      throw new Error(`Network connection failed: ${errorMessage}`, {
+        cause: error,
+      });
     }
   }
 
   // Event handler methods for server asteroid synchronization
-  private applyServerAsteroidCreated = (asteroid: AsteroidData): void => {
-    this.currRoidBelt.add(new Roid(asteroid));
+  private applyServerAsteroidCreated = (asteroid: AsteroidData, tick: number): void => {
+    const roid = new Roid(asteroid);
+    this.currRoidBelt.add(roid);
+    this.networkManager.rockMotion.receive(roid, asteroid, tick);
+    presentRockCreated(roid);
   };
 
-  private applyServerAsteroidUpdated = (asteroidId: string, updates: AsteroidData): void => {
+  private applyServerAsteroidUpdated = (
+    asteroidId: string,
+    updates: AsteroidData,
+    tick: number
+  ): void => {
     const roid = this.currRoidBelt.getById(asteroidId);
     if (roid) {
-      applyAsteroidKinematics(roid, updates);
+      applyAsteroidRow(roid, updates);
+      this.networkManager.rockMotion.receive(roid, updates, tick);
     }
   };
 
@@ -281,19 +330,55 @@ export class GameController {
     if (!roid) {
       return;
     }
+    this.networkManager.rockMotion.forget(asteroidId);
     if (showDestructionVfx) {
-      playDestructionSound('asteroid', roid.position);
-      recordAsteroidShatter(
+      playRockDestroyed(
+        {
+          asteroidId,
+          at: roid.position,
+          ...(roid.material ? { material: roid.material } : {}),
+          size: roid.r,
+          ...(event.consumedBy ? { consumedBy: event.consumedBy } : {}),
+          ...(event.cause === 'smash' ? { smash: true } : {}),
+          ...(this.towedRockIds().includes(roid.id) ? { towed: true } : {}),
+        },
+        performance.now()
+      );
+      // The break's own report of the rock's drift and spin, so its debris flies where the crew saw it go.
+      presentRockBreak(
         roid,
-        performance.now(),
-        event.consumedBy === 'furnace' ? 'furnace' : 'break'
+        event.debris ?? { velocity: roid.velocity, spin: roid.angularVelocity },
+        event.consumedBy === 'furnace'
       );
     }
     this.currRoidBelt.remove(roid);
   };
 
+  /** Every rock some pilot currently holds on a tow line. */
+  private towedRockIds(): string[] {
+    const local = this.playerManager.getLocalPlayer();
+    const players = local
+      ? [local, ...this.networkManager.getAllPlayers()]
+      : this.networkManager.getAllPlayers();
+    return players.flatMap(({ ship }) =>
+      ship.harpoonTargetId === null || ship.harpoonTargetId === '' ? [] : [ship.harpoonTargetId]
+    );
+  }
+
   private applyServerAsteroidDestroyed = (event: AsteroidDestroyEvent): void => {
     this.removeServerAsteroid(event, true);
+  };
+
+  private applyServerAsteroidHit = (event: AsteroidHitEvent): void => {
+    const roid = this.currRoidBelt.getById(event.asteroidId);
+    if (roid) {
+      presentRockHit(roid, event.position);
+      if (event.shooterId === this.networkManager.getLocalPlayerId()) {
+        noteLocalChip(roid.id, event.material ?? roid.material, event.wear ?? 0);
+      } else {
+        noteCrewChip(roid.id, event.shooterId);
+      }
+    }
   };
 
   private applyServerAsteroidReconciled = (asteroidId: string): void => {
@@ -319,10 +404,28 @@ export class GameController {
       (item) => item.playerId === this.networkManager.getLocalPlayerId()
     );
     if (!reward) {
+      // A crewmate fed the shared build order: say who, and sound it, so their haul is the crew's.
+      const carrier = delivery.rewards[0];
+      if (carrier !== undefined) {
+        noteCrewHaul({
+          name: carrier.playerName,
+          color: crewCallsigns.colorOf(carrier.playerId, HUD_INK.teammate),
+          material: delivery.material,
+          points: delivery.rewards.reduce((sum, item) => sum + item.points, 0),
+          position: delivery.position,
+        });
+        playCue('hud-crew-credit');
+      }
       return;
     }
-    this.gameStateManager.setDeliveryMessage(reward.points, delivery.rewards.length);
-    playFeedback('delivery');
+    // The band stops on the furnace's swallow; the HUD stages the payout as one beat and sounds
+    // the reward, which brings the band back, when its figure lands.
+    playDeliveryAccepted(delivery.position, performance.now());
+    noteLocalDelivery(
+      delivery.position,
+      delivery.material,
+      delivery.rewards.filter((share) => share !== reward)
+    );
     playLocalHaptic(true, 'pickup');
   };
 
@@ -335,12 +438,17 @@ export class GameController {
       onDestroyed: this.applyServerAsteroidDestroyed,
       onReconciled: this.applyServerAsteroidReconciled,
     });
+    bindRockStrikes({
+      onHit: this.applyServerAsteroidHit,
+      onImpacts: presentRockImpacts,
+    });
     window.addEventListener('satellitePickupCollected', this.handleSatellitePickupCollected);
     window.addEventListener('furnaceDelivery', this.handleFurnaceDelivery);
   }
 
   private cleanupServerAsteroidListeners(): void {
     unbindAsteroidFieldApply();
+    unbindRockStrikes();
     window.removeEventListener('satellitePickupCollected', this.handleSatellitePickupCollected);
     window.removeEventListener('furnaceDelivery', this.handleFurnaceDelivery);
   }
@@ -348,7 +456,7 @@ export class GameController {
   private resetSessionForNewGame(): void {
     this.gameStateManager.clearPickupMessage();
     canvasManager.clearPlayfield();
-    this.stopPoseUpdates();
+    this.stopIdlePoses();
     this.networkManager.disconnect({ newSession: true });
   }
 
@@ -375,7 +483,7 @@ export class GameController {
   /** Stop a broken frame from repeating while the visible restart notice is shown. */
   stopAfterFrameFailure(): void {
     this.gameStateManager.setIsGameRunning(false);
-    this.stopPoseUpdates();
+    this.stopIdlePoses();
     this.inputManager.releaseHeldInput();
     this.networkManager.disconnect();
     setPlayView(false);
@@ -393,7 +501,7 @@ export class GameController {
       () => {
         // Only stop the game when reconnection has permanently failed
         this.gameStateManager.setIsGameRunning(false);
-        this.stopPoseUpdates();
+        this.stopIdlePoses();
         setPlayView(false);
       },
       { signal }
@@ -403,6 +511,22 @@ export class GameController {
   /** Resume from current authoritative state instead of replaying hidden presentation time. */
   resetPresentationClock(): void {
     this.simulationAccumulatorMs = 0;
+    this.networkManager.netClock.resync();
+  }
+
+  /**
+   * How the local ship and the rocks near it were corrected since the last
+   * reset, and how far the drawn hull strayed from its own velocity between
+   * repaints (`src/network/prediction/motionDiagnostics.ts`). Pass `reset` to
+   * start a new measurement after reading.
+   */
+  motionReport(reset = false): MotionReport {
+    const diagnostics = this.networkManager.motionDiagnostics;
+    const report = diagnostics.report();
+    if (reset) {
+      diagnostics.reset();
+    }
+    return report;
   }
 
   // Update game state (movement, physics, etc.)
@@ -414,8 +538,11 @@ export class GameController {
 
     const elapsed = Number.isFinite(dtMs) ? Math.max(0, dtMs) : 1000 / GAME.FPS;
     this.simulationAccumulatorMs += elapsed;
-    const { frames, remainingMs } = consumeTickAccumulator(this.simulationAccumulatorMs);
+    const { frames, remainingMs, discardedMs } = consumeTickAccumulator(
+      this.simulationAccumulatorMs
+    );
     this.simulationAccumulatorMs = remainingMs;
+    this.networkManager.netClock.catchUp(frames, Math.round(discardedMs / GAME_TICK_MS));
 
     for (let frame = 0; frame < frames; frame++) {
       this.advanceSimulationFrame(currPlayer);
@@ -424,29 +551,83 @@ export class GameController {
 
   /** Movement, timers, and swept collisions share one 60 Hz step. */
   private advanceSimulationFrame(currPlayer: Player): void {
-    InputManager.getInstance().updateMovementLock();
+    updateMovementLock();
     syncFurnaceTravelPrompt();
     syncCargoFullHint();
     if (currPlayer.ship.health <= 0 || currPlayer.ship.exploding) {
       resetDesktopMouse(currPlayer);
     }
     tickTouchControls(currPlayer);
-    currPlayer.ship.update();
+    const network = this.networkManager;
+    network.netClock.advanceFrame();
+    advanceMeteors(network.netClock.predictionTick());
+    const ship = currPlayer.ship;
+    ship.serverOwnsMotion = network.serverMovesHull();
+    ship.update();
+    // Only free flight is measured: a wreck, a ride or a server-carried hull
+    // is placed by snapshots, not flown.
+    if (
+      ship.health > 0 &&
+      !ship.exploding &&
+      !ship.furnaceTransit &&
+      !ship.rescue &&
+      !ship.serverOwnsMotion &&
+      (ship.downedUntil === null || ship.downedUntil === 0)
+    ) {
+      network.motionDiagnostics.noteSimulatedStep(ship.velocity);
+    } else {
+      network.motionDiagnostics.noteOutOfFlight();
+    }
 
-    // Remote snapshot projection, projectiles and lifecycle share the local
-    // ship's simulation clock.
-    const allPlayers = this.networkManager.getAllPlayers();
-    advanceRemotePlayerShips(allPlayers);
+    // Remote ships, projectiles and lifecycle share the local ship's
+    // simulation clock; remotes are drawn on their snapshot timelines.
+    const allPlayers = network.getAllPlayers();
+    advanceRemotePlayerShips(allPlayers, network.netClock.interpolationTick());
 
-    // Update asteroids
-    this.currRoidBelt.moveRoids();
+    // Rocks near the local hull are predicted at its tick and meet it here;
+    // every other rock is drawn from snapshots.
+    const frame = this.rockFrame(currPlayer, allPlayers);
+    network.rockMotion.step(frame);
+    // The local cable's share of the load holds the hull back on its next step.
+    network.rockMotion.takeHullPull(ship.towPull);
+    resolveLocalShipContacts(
+      ship,
+      currPlayer.serverSpawnProtectionTimer,
+      network.rockMotion,
+      network.motionDiagnostics
+    );
+    network.rockMotion.present();
+    network.localCorrection.decay();
     this.publishLiveHarpoonField();
 
-    // Flash local wall contact, and report it before the frame ends
-    this.reportBoundaryContact();
+    // Flash local wall contact. The server judges it, and every other contact, from the pose.
+    this.collisionManager.checkBoundaryCollisions([ship]);
+    // One pose for each step, from inside the step. A page that paints late flies several steps
+    // in one go: each reaches the server, so no contact is skipped and none is reported twice,
+    // and while the page flies nothing the server hears nothing and keeps the travel it owes.
+    this.playerManager.updateNetworkState();
+    this.flewSinceIdleCheck = true;
 
     // Update game state manager
     this.gameStateManager.updatePickupMessageTimer();
+  }
+
+  private rockFrame(local: Player, allPlayers: readonly Player[]): RockFrame {
+    const ship = local.ship;
+    this.remoteCargo.clear();
+    for (const player of allPlayers) {
+      const remote = player.ship;
+      const target = remote.harpoonTargetId;
+      if (player !== local && target != null && target !== '') {
+        const hauls = isTowCableUtility(remote) && !remote.exploding && remote.health > 0;
+        this.remoteCargo.set(target, (this.remoteCargo.get(target) ?? 0) + (hauls ? 1 : 0));
+      }
+    }
+    return {
+      clock: this.networkManager.netClock,
+      hull: ship.health > 0 && !ship.exploding && !ship.furnaceTransit ? ship : undefined,
+      remoteCargo: this.remoteCargo,
+    };
   }
 
   private publishLiveHarpoonField(): void {
@@ -462,44 +643,6 @@ export class GameController {
     return this.localFirstPlayers;
   }
 
-  /**
-   * Flash the local hull on wall contact and make sure the server sees it.
-   * The latch means one report per contact run, and it is set from the send's
-   * own result so a refused pose is retried on the next overlapping frame.
-   */
-  private reportBoundaryContact(): void {
-    const currPlayer = this.playerManager.getLocalPlayer();
-    if (!currPlayer) {
-      return;
-    }
-
-    // Only check the locally-controlled ship. The network player list holds
-    // server-synced copies (which lag at 30 FPS) rather than the predicted
-    // local ship, and the server kills each pilot from its own reading of
-    // their reported pose, so nothing here needs the hold size.
-    if (!this.collisionManager.checkBoundaryCollisions([currPlayer.ship])) {
-      this.boundaryContactReported = false;
-      return;
-    }
-    if (this.boundaryContactReported) {
-      return;
-    }
-    // Report this frame's overlapping position from inside the simulation
-    // frame. `updateGame` drains the tick accumulator in a synchronous loop, so
-    // the 60 Hz pose timer can only ever sample the burst's final frame: on a
-    // client advancing two frames per repaint, a contact lasting a single frame
-    // would never reach the server and the wall would not be lethal there.
-    // At most one *delivered* report per contact run. A refused attempt puts
-    // nothing on the wire — `sendPlayerState` refuses before building a packet,
-    // and a send that throws retires the socket — so retrying on later
-    // overlapping frames costs no inbound budget:
-    // `server/communication/messageBudget.ts` allows 120/s against roughly 90/s
-    // of poses and snapshot acknowledgments, and exceeding it terminates the
-    // socket rather than throttling it. `InputManager.updateMovementLock`
-    // reports out of band the same way.
-    this.boundaryContactReported = this.playerManager.updateNetworkState();
-  }
-
   // Simple render method - no game logic, just rendering
   renderGame(): void {
     const currPlayer = this.playerManager.getLocalPlayer();
@@ -513,8 +656,39 @@ export class GameController {
       ? allPlayers
       : this.playersWithLocal(currPlayer, allPlayers);
 
-    updateRouteMusic(currPlayer.ship);
-    // Render the current game state
-    drawGame(currPlayer, this.currRoidBelt, playersToRender);
+    const cargoId = currPlayer.ship.towCable?.targetId;
+    updateShipLoops(
+      currPlayer.ship,
+      cargoId === undefined ? undefined : this.currRoidBelt.getById(cargoId),
+      playersToRender.filter((player) => player !== currPlayer),
+      this.currRoidBelt.getRoids()
+    );
+    // Under the title's launch, play paints one frame (its renderer warms up) and then none
+    // until the launch's cloud opens on it.
+    if (isPlayCovered()) {
+      if (this.paintedUnderLaunch) {
+        return;
+      }
+      this.paintedUnderLaunch = true;
+    } else {
+      this.paintedUnderLaunch = false;
+    }
+    // A server correction of the local hull is drawn easing in; everything
+    // else reads the simulated pose.
+    const ship = currPlayer.ship;
+    const simulated = ship.position;
+    const drawn = this.drawnHull;
+    this.networkManager.localCorrection.drawnInto(simulated, drawn);
+    this.networkManager.motionDiagnostics.noteDrawn(drawn.x, drawn.y, simulated.x, simulated.y);
+    if (drawn.x === simulated.x && drawn.y === simulated.y) {
+      drawGame(currPlayer, this.currRoidBelt, playersToRender);
+      return;
+    }
+    ship.position = { x: drawn.x, y: drawn.y };
+    try {
+      drawGame(currPlayer, this.currRoidBelt, playersToRender);
+    } finally {
+      ship.position = simulated;
+    }
   }
 }

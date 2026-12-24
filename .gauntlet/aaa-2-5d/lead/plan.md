@@ -205,6 +205,58 @@ Each builder takes its own row in its next round.
 - Lead: a meteor hit cancels the 3 s rescue hold, so a rescue in a storm rarely
   finishes; decide it in the gameplay wave.
 
+## Hangar and title after the hangar's round 5 (2026-12-23)
+
+The hangar scored 7.4 twice. It lost every set that judged the ship's model by
+itself, and nearly every other set it won. So in round 6:
+
+- The hangar owns the hero ships' surface for both screens (the title builder
+  leaves it alone and merges it). Give it most of the round. Shading made from
+  gradients in code has now lost three rounds; bake it instead: a detailed
+  model in Blender, with its normals, occlusion, edge wear and roughness baked
+  into small textures shipped with the game (docs/asset-pipeline.md).
+- Bright edges thinner than a pixel break into white dashes. Widen them or fade
+  them with distance, on both renderers.
+- Bastion Plating is a blank slab: give it ribs, bolts, vents and structure on
+  its sides and rear, or it loses its close-up again.
+- Then the room: darker, softer floor, so the ship is the only crisp thing.
+
+## Sound after its round 9 (2026-12-23)
+
+Round 9 scored 6 (round 8: 6.3), won 5 and tied 1 of 9. The score has moved
+less than half a point in two rounds, so round 10 stops adding and fixes the
+balance of what is there, in this order:
+
+1. The break is the biggest thing in mining. Today the last laser hit is 2.5 dB
+   LOUDER than the break it leads to. Hits keep their sub back and stop growing;
+   the break measures 5 to 6 dB above the last hit over 200 ms, with a longer
+   tail, and 8 dB above the mix in a crowded field.
+2. The danger score lets go 4 to 6 s after the last threat, and steps back when
+   a menu is open.
+3. The pilot's own breaks beat a crewmate's; pickups share one capped voice.
+4. Cruise gets a tune and a bass line: it is where players spend their time.
+5. Weight below 120 Hz also lives at 150 to 400 Hz, for phone speakers.
+
+Measure each of these on a real recording of play (GitHub recording is
+allowed), before and after, with one script, and keep that script in the
+harness so that every later round and critic uses the same ruler.
+
+## Rocks after their round 5 (2026-12-24)
+
+Round 5 scored 7.4 (round 4: 6.5), won 5 and tied 1 of 11. Round 6:
+
+- **First merge `gauntlet/aaa-2-5d-speed-draw` (7128248) as well as the lead.**
+  It rewrote how a rock pixel is lit (once, not four times: 17.3 to 9.6 ms a
+  frame) and is on its way into the lead. Build on it, not on the old shader.
+- Form and motion together are the round: rocks roll slowly about a tilted
+  axis, so that facets rise, flare and sink, and each mineral has several
+  outline families instead of one near-regular polygon. The play stays on the
+  flat plane, the drawn outline stays true to the hit bounds at every angle,
+  and all pilots see the same pose, derived from state they already share.
+- A tumble must not bring the cost back. Measure a rock-filled view on a Mac
+  before and after, and stay within 1.5 ms of speed-draw.
+- Then the hit reaction, and one signature break per mineral.
+
 ## Cleaning up the shared scratchpad
 
 Every agent works in one scratchpad. Keep your files in one folder named after your job, and at the end delete that one folder by its full path. Never delete by pattern: on 2026-12-23 `rm -rf r4*` took the round-4 audio folder (451 MB) and other agents' logs with it, and nothing could bring them back. List a folder before you delete it, and leave what you did not make.

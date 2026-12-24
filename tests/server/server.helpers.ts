@@ -39,20 +39,16 @@ import type {
   DebugReportSubmission,
   FurnaceDelivery,
   ImpactEvent,
-  PlayerProjectileState,
-  PlayerShotAcknowledgement,
   Position,
   ServerEntityData,
   ServerGameSnapshot,
   TowEvent,
 } from '../../shared-types';
-import type { Laser } from '../../src/entities/laser/Laser';
-import { createLaser } from '../../src/entities/laser/laserUtils';
+import { Laser } from '../../src/entities/laser/Laser';
 import { Player } from '../../src/entities/player/Player';
 import { Roid } from '../../src/entities/roid/Roid';
 import type { Ship } from '../../src/entities/ship/Ship';
 import { steeringTurn } from '../../src/input/pointerSteering';
-import { BoltMotion } from '../../src/network/prediction/boltMotion';
 import { LocalCorrection } from '../../src/network/prediction/localCorrection';
 import {
   localHullRams,
@@ -65,6 +61,8 @@ import { applyAsteroidRow } from '../../src/network/services/asteroidFieldSync';
 import { PlayerMotionReconciliation } from '../../src/network/services/PlayerMotionReconciliation';
 import { PresentationCamera } from '../../src/rendering/camera';
 import { scanViewZoom } from '../../src/rendering/playfieldCamera';
+import { RockEffects } from '../../src/rendering/scene/rockEffects';
+import { SceneFrame } from '../../src/rendering/scene/sceneFrame';
 import { HANG_GUARD_MS } from '../helpers/hang-guard';
 import { clearTheSky, rock } from '../helpers/rocks';
 import { WireClient } from '../helpers/wire-client';
@@ -1144,6 +1142,54 @@ export function chipsSince(
     .map((message) => message.data as { asteroidId: string; position: Position });
 }
 
+/**
+ * `pilot` fires at `rockId` on a device that repaints only every `ticksPerRepaint` ticks and is yet
+ * to hear the shot landed: the rock, and how far along the shot each repaint draws the bolt, null
+ * where it draws none, for as long as the bolt flies.
+ */
+export async function drawnShot(
+  world: TestWorld,
+  pilot: Pilot,
+  rockId: string,
+  ticksPerRepaint: number
+): Promise<{ toRock: number; size: number; drawn: Array<number | null> }> {
+  const row = rockIn(await pilot.frame(), rockId);
+  const rock = new Roid(row);
+  await world.fire(pilot, rockId);
+  const shot = world.engine.laserCombat.shots()[0];
+  if (!shot) {
+    throw new Error(`${pilot.name}'s shot never left the ship`);
+  }
+  const from = { ...shot.position };
+  const bolt = new Laser({ ...shot.position }, { ...shot.velocity }, 0, 0);
+  const toRock = Math.hypot(rock.position.x - from.x, rock.position.y - from.y);
+  const frame = new SceneFrame({
+    meshes: 256,
+    rocks: 256,
+    floorLines: 256,
+    lines: 256,
+    ribbonSegments: 256,
+    particles: 256,
+    surges: 256,
+  });
+  const effects = new RockEffects(() => 0.5);
+  const drawn: Array<number | null> = [];
+  for (let along = 0, tick = 0; along < 2 * toRock; tick++) {
+    if (tick % ticksPerRepaint === 0) {
+      const nowMs = (tick * 1000) / GAME.FPS;
+      frame.begin(
+        { centerX: rock.position.x, centerY: rock.position.y, zoom: 1, width: 1440, height: 900 },
+        nowMs / 1000
+      );
+      effects.draw(frame, [rock], [bolt], nowMs, (ticksPerRepaint * 1000) / GAME.FPS);
+      drawn.push(effects.hides(bolt) ? null : along);
+    }
+    bolt.move();
+    along = Math.hypot(bolt.position.x - from.x, bolt.position.y - from.y);
+  }
+  return { toRock, size: rock.r, drawn };
+}
+
 /** The first message of `type` that `client` receives from now on. */
 export function nextMessage(client: WireClient, type: string): Promise<unknown> {
   const after = client.mark();
@@ -1810,7 +1856,6 @@ export class PredictingClient {
   readonly clock = new NetClock();
   readonly diagnostics = new MotionDiagnostics();
   readonly rocks = new RockMotion(this.diagnostics);
-  readonly bolts = new BoltMotion(this.clock, this.rocks);
   readonly ship: Ship;
   /** Every motion epoch a frame showed this pilot; a correction or takeover opens a new one. */
   readonly epochs = new Set<number>();
@@ -1835,12 +1880,13 @@ export class PredictingClient {
   /** Cargo other pilots hold, with how many haul it on a tow cable (`GameController.rockFrame`). */
   private readonly remoteCargo = new Map<string, number>();
   private readonly rockFrame: RockFrame;
-  /** What the server sent and has yet to arrive, and what arriving does. */
-  private readonly inbox: { due: number; arrive: () => void }[] = [];
-  private readonly outbox: { due: number; type: string; data: Record<string, unknown> }[] = [];
+  private readonly inbox: {
+    due: number;
+    tick: number;
+    state: ServerGameSnapshot;
+  }[] = [];
+  private readonly outbox: { due: number; data: Record<string, unknown> }[] = [];
   private heard = 0;
-  /** Messages this pilot's socket held when the client last listened. */
-  private read = 0;
   private played = 0;
   /** Frames between two paints of the page, and how many frames each paint is at work (`labour`). */
   private paintEvery = 1;
@@ -1871,7 +1917,6 @@ export class PredictingClient {
     this.ship.spawnProtectionTimer = 0;
     this.adopt(own, seen.tick);
     this.heard = pilot.frames.length;
-    this.read = pilot.wire.mark();
     this.rockFrame = { clock: this.clock, hull: this.ship, remoteCargo: this.remoteCargo };
   }
 
@@ -1918,7 +1963,10 @@ export class PredictingClient {
     this.owed += 1;
     if (this.paint.left === 0) {
       while ((this.inbox[0]?.due ?? Number.POSITIVE_INFINITY) <= this.played) {
-        this.inbox.shift()?.arrive();
+        const arrived = this.inbox.shift();
+        if (arrived) {
+          this.receive(arrived.tick, arrived.state);
+        }
       }
       // A page flies every simulation step it owes when it paints (`GameController.updateGame`).
       if (this.owed >= this.paintEvery) {
@@ -1939,7 +1987,7 @@ export class PredictingClient {
     while ((this.outbox[0]?.due ?? Number.POSITIVE_INFINITY) <= this.played) {
       const sent = this.outbox.shift();
       if (sent) {
-        this.pilot.send(sent.type, sent.data);
+        this.pilot.send('update', sent.data);
       }
     }
     await this.pilot.wire.barrier();
@@ -1974,53 +2022,14 @@ export class PredictingClient {
 
   /** After the world played a frame: whatever the socket received starts its trip. */
   hear(): void {
-    const due = Math.max(this.played + this.latency, this.heldUntil);
-    // The server answers a shot before the first frame that shows it.
-    for (const { type, data } of this.pilot.wire.messages.slice(this.read)) {
-      if (type === 'shotAcknowledged') {
-        this.inbox.push({
-          due,
-          arrive: () => this.bolts.acknowledge(data as PlayerShotAcknowledgement),
-        });
-      }
-    }
-    this.read = this.pilot.wire.mark();
-    for (const { tick, state } of this.pilot.frames.slice(this.heard)) {
-      const seen = structuredClone(state);
-      this.inbox.push({ due, arrive: () => this.receive(tick, seen) });
+    for (const frame of this.pilot.frames.slice(this.heard)) {
+      this.inbox.push({
+        due: Math.max(this.played + this.latency, this.heldUntil),
+        tick: frame.tick,
+        state: structuredClone(frame.state),
+      });
     }
     this.heard = this.pilot.frames.length;
-  }
-
-  /**
-   * The pilot fires between two frames (`Ship.shoot`, `ConnectionManager.sendShootEvent`): the
-   * bolt leaves the nose at once, and the shot goes out behind the last step's pose.
-   */
-  fire(): Laser {
-    const laser = createLaser(this.ship);
-    this.ship.lasers.push(laser);
-    const requestId = this.bolts.fire(laser);
-    this.send('shoot', {
-      laserStart: { ...laser.position },
-      laserDirection: { ...laser.velocity },
-      requestId,
-    });
-    return laser;
-  }
-
-  /**
-   * The timer of a page that is not painting, a hidden tab's, tells the server its pilot is still
-   * there (`GameController.startIdlePoses`): the pose of the last step again, for no step flown.
-   */
-  stillHere(): void {
-    this.sendPose();
-  }
-
-  /** The bolts of pilot `ownerId` this browser draws in flight. */
-  boltsOf(ownerId: string): Laser[] {
-    return this.bolts
-      .drawnFor(ownerId === this.pilot.id ? undefined : ownerId)
-      .filter((bolt) => bolt.landing === null);
   }
 
   /**
@@ -2077,7 +2086,6 @@ export class PredictingClient {
         this.rocks.forget(id);
       }
     }
-    this.bolts.receive(state.playerProjectiles, tick, this.pilot.id);
   }
 
   /** The game loop's order for one simulation step (`GameController.advanceSimulationFrame`), then its pose. */
@@ -2107,26 +2115,17 @@ export class PredictingClient {
       }
     });
     this.rocks.present();
-    this.bolts.step();
-    ship.lasers = this.bolts.drawnFor(undefined);
     this.correction.decay();
-    this.sendPose();
-  }
-
-  /** The pose the game sends (`ConnectionManager.sendPlayerState`). */
-  private sendPose(): void {
-    const ship = this.ship;
+    // The pose the game sends (`ConnectionManager.sendPlayerState`).
     const pose = this.reconciliation.buildPose(ship, this.rocks.takeBounces());
     if (!pose) {
       return;
     }
     this.rocks.notePoseSent(pose.motionSequence, pose.motionTick, pose, localHullRams(ship, 0));
-    this.send('update', { id: this.pilot.id, ...pose });
-  }
-
-  private send(type: string, data: Record<string, unknown>): void {
-    const due = Math.max(this.played + this.latency, this.sentUntil);
-    this.outbox.push({ due, type, data });
+    this.outbox.push({
+      due: Math.max(this.played + this.latency, this.sentUntil),
+      data: { id: this.pilot.id, ...pose },
+    });
   }
 }
 
@@ -2210,89 +2209,6 @@ export class ScanScreen {
     return (point) =>
       Math.abs(point.x - centerX) <= this.width / 2 / zoom &&
       Math.abs(point.y - centerY) <= this.height / 2 / zoom;
-  }
-}
-
-/** One shot on one browser's screen, frame by frame for as long as it is drawn. */
-interface WatchedBolt {
-  /** The frame of the watch it was first drawn on. */
-  readonly from: number;
-  readonly path: { readonly tick: number; readonly at: Position; readonly speed: number }[];
-}
-
-/**
- * The bolts of `shooter`, the only pilot firing, as `client` draws them, one entry a shot in the
- * order they were fired, each frame stamped with the server tick it shows: the tick the hull is
- * flown at for the pilot's own bolts, the newest one heard for a crewmate's.
- */
-export class BoltWatch {
-  readonly shots: WatchedBolt[] = [];
-  private readonly seen = new Map<Laser, WatchedBolt>();
-  private readonly truth = new Map<string, { tick: number; row: PlayerProjectileState }[]>();
-  private frame = 0;
-  private heard: number;
-
-  constructor(
-    private readonly client: PredictingClient,
-    private readonly shooter: Pilot
-  ) {
-    this.heard = shooter.frames.length;
-  }
-
-  /** Records the frame just played. */
-  record(): void {
-    for (const { tick, state } of this.shooter.frames.slice(this.heard)) {
-      for (const row of state.playerProjectiles) {
-        const rows = this.truth.get(row.id) ?? [];
-        rows.push({ tick, row: structuredClone(row) });
-        this.truth.set(row.id, rows);
-      }
-    }
-    this.heard = this.shooter.frames.length;
-    const { clock, pilot } = this.client;
-    const tick = pilot === this.shooter ? clock.predictionTick() : (clock.heardTick() ?? 0);
-    for (const bolt of this.client.boltsOf(this.shooter.id)) {
-      let shot = this.seen.get(bolt);
-      if (!shot) {
-        shot = { from: this.frame, path: [] };
-        this.seen.set(bolt, shot);
-        this.shots.push(shot);
-      }
-      const speed = Math.hypot(bolt.velocity.x, bolt.velocity.y);
-      shot.path.push({ tick, at: { ...bolt.position }, speed });
-    }
-    this.frame += 1;
-  }
-
-  /** How far shot `index` flew on each frame after its first, as a share of one tick of its speed. */
-  strides(index: number): number[] {
-    const path = this.shots[index]?.path ?? [];
-    return path.slice(1).map(({ at, speed }, step) => {
-      const from = path[step]?.at ?? at;
-      return gap(from, at) / speed;
-    });
-  }
-
-  /**
-   * The furthest shot `index` was drawn from where the server had it at the tick it was drawn at,
-   * from `settled` frames after it was first drawn. The server's bolt is read from the frame
-   * nearest that tick, run on along its flight.
-   */
-  worst(index: number, settled: number): number {
-    const rows = this.truth.get(`laser-${index + 1}`);
-    if (!rows) {
-      throw new Error(`The server never flew shot ${index + 1}`);
-    }
-    return Math.max(
-      ...(this.shots[index]?.path.slice(settled) ?? []).map(({ tick, at }) => {
-        const near = rows.reduce((best, entry) =>
-          Math.abs(entry.tick - tick) < Math.abs(best.tick - tick) ? entry : best
-        );
-        const { position, velocity } = near.row;
-        const since = tick - near.tick;
-        return gap(at, { x: position.x + velocity.x * since, y: position.y + velocity.y * since });
-      })
-    );
   }
 }
 

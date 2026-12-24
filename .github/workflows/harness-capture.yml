@@ -21,7 +21,7 @@ jobs:
       # Public repositories share a pool of concurrent runners; leave some for CI and other agents.
       max-parallel: 8
       matrix:
-        job: [{"id":"command","runner":"macos-15","minutes":90}]
+        job: [{"id":"command-wide-carve-scout","runner":"ubuntu-24.04-arm","minutes":70},{"id":"command-phone-carve-scout","runner":"ubuntu-24.04-arm","minutes":70},{"id":"command-wide-carve-hauler","runner":"ubuntu-24.04-arm","minutes":70},{"id":"command-phone-fly-hauler","runner":"ubuntu-24.04-arm","minutes":70}]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:

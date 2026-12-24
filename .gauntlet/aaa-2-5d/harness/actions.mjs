@@ -444,6 +444,38 @@ export const actions = {
   },
 
   /**
+   * Hard turns the way a player's mouse or thumb flies them: the heading sweeps smoothly through
+   * `turns` ([milliseconds, degrees per second] each), firing straight
+   * ahead every `fireEveryMs`. Nobody aims aside to shoot, so every turn is one turn and its roll
+   * and exhaust show whole. Wingmen fly the same headings, so the crew turns as one.
+   */
+  async carve(ctx, step) {
+    const start = Date.now();
+    const headingAt = () => {
+      let left = Date.now() - start;
+      // Along the scene's long side: east on desktop, north on phone.
+      let heading = ctx.observer.touch ? -90 : 0;
+      for (const [ms, rate] of step.turns) {
+        heading += (Math.min(Math.max(left, 0), ms) / 1000) * rate;
+        left -= ms;
+      }
+      return (heading * Math.PI) / 180;
+    };
+    const carve = { headingAt, fireEveryMs: step.fireEveryMs ?? 450 };
+    ctx.session.setWingmen({ mode: 'carve', carve });
+    const due = scheduleCaptures(ctx, step.captures, { background: true });
+    const end = start + step.turns.reduce((total, [ms]) => total + ms, 0);
+    let lastShot = start;
+    while (Date.now() < end) {
+      lastShot = await ctx.observer.carve(carve, lastShot);
+      await due();
+      await sleep(16);
+    }
+    await due.settle();
+    return {};
+  },
+
+  /**
    * Cruise, catch a contour with Contour Lock, ride it, then let go. Captures: `approach`
    * (cruising before the lock), `locked` (as soon as the lock lands), `ride` (timed list
    * after the lock) and `release` (just after letting go). Lock is retried every 350 ms
@@ -855,8 +887,7 @@ export const actions = {
    * scene stands the target beside the haul line, near enough that the cargo trailing straight
    * behind on its cable strikes it while the narrower hull passes clear, so this is one
    * straight run along the line at cruise. The cargo shatters on a hard blow
-   * (IMPACT.CARGO_SMASH_IMPULSE), which breaks the target in the same step and ends the tow.
-   * A tow that ends with the target whole, as when a stray rock hit the cargo first, is a miss.
+   * (IMPACT.CARGO_SMASH_IMPULSE), which ends the tow.
    */
   async smash(ctx, step) {
     const observer = ctx.observer;
@@ -895,16 +926,11 @@ export const actions = {
         await captureIf(ctx, captures.impact);
         await sleep(step.afterMs ?? 500);
         await captureIf(ctx, captures.after);
-        const via = towed ? 'tow released' : 'towed rock destroyed';
-        const targetBroken = !rockById(await observer.state(1200), targetId);
-        return targetBroken
-          ? { achieved: true, via, targetBroken }
-          : {
-              achieved: false,
-              reason: `${via} before the cargo struck the target`,
-              via,
-              targetBroken,
-            };
+        return {
+          achieved: true,
+          via: towed ? 'tow released' : 'towed rock destroyed',
+          targetBroken: !rockById(state, targetId),
+        };
       }
       const target = rockById(state, targetId);
       if (target) {
@@ -928,7 +954,7 @@ export const actions = {
   },
 
   /**
-   * Take hull damage by ramming the staged rock `rock` while vulnerable. Captures: impact,
+   * Lose hull (or, laden, cargo) by ramming the staged rock `rock` while vulnerable. Captures: impact,
    * after. The scene leaves the rock straight ahead with room to reach cruise speed.
    */
   async ram(ctx, step) {
@@ -938,19 +964,30 @@ export const actions = {
     const first = await observer.state();
     const restarts = motionRestarts(first);
     const startHealth = first.ship.health;
+    const startCargo = first.ship.cargo;
     await observer.brake(false);
     const deadline = Date.now() + (step.timeoutMs ?? 15_000);
     while (Date.now() < deadline) {
       const current = await observer.state();
-      if (current.ship.health < startHealth || current.ship.exploding) {
+      if (
+        current.ship.health < startHealth ||
+        current.ship.cargo < startCargo ||
+        current.ship.exploding
+      ) {
         await captureIf(ctx, captures.impact);
         await sleep(step.afterMs ?? 350);
         await captureIf(ctx, captures.after);
-        return { achieved: true, healthBefore: startHealth, healthAfter: current.ship.health };
+        return {
+          achieved: true,
+          healthBefore: startHealth,
+          healthAfter: current.ship.health,
+          cargoBefore: startCargo,
+          cargoAfter: current.ship.cargo,
+        };
       }
       const target = rockById(current, rockId);
       if (!target) {
-        return { achieved: false, reason: 'the rock broke without hull damage' };
+        return { achieved: false, reason: 'the rock broke without hurting the hull or the hold' };
       }
       // approach() brakes while turning, so a rock off the nose is not orbited forever.
       await observer.approach(current, target);

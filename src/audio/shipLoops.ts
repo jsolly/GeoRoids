@@ -125,7 +125,6 @@ export function updateShipLoops(
   const swing = towing ? cargoSwing(ship, cargo) : 0;
   updateEngineSound({
     kit: ship.kitId,
-    drive: ship.loadout?.engine,
     thrusting: ship.thrusting,
     speed,
     maxSpeed: SHIP.MAX_VELOCITY,
@@ -647,7 +646,6 @@ function cargoHeft(cargo: Cargo): number {
 
 interface EngineState {
   kit: ShipKitId;
-  drive: ShipLoadout['engine'] | undefined;
   thrusting: boolean;
   /** World units per frame. */
   speed: number;
@@ -666,12 +664,6 @@ const ENGINE_ASSET: Record<ShipKitId, SfxAssetId> = {
   scout: 'engine-scout',
   hauler: 'engine-hauler',
 };
-/** Each refit drive's own voice: its note and brightness against the stock one's. */
-const DRIVE_VOICE: Readonly<Record<string, { rate: number; cutoff: number }>> = {
-  'engine-torch': { rate: 0.82, cutoff: 1.5 },
-  'engine-vane': { rate: 1.2, cutoff: 0.85 },
-};
-const STOCK_VOICE = { rate: 1, cutoff: 1 } as const;
 /** Only re-schedule when a target moves by more than this fraction of itself, or of a quiet loop's level. */
 const CHANGE = 0.02;
 const QUIET_LEVEL = 0.1;
@@ -723,7 +715,6 @@ function updateEngineSound(state: EngineState): void {
   // and dig in on a contour lock, and every new demand makes it surge before it
   // settles into the cruise. A brake drops it to a low idle. A taut tow line
   // drags the note down and steps it back, so the cable is the voice of a haul.
-  const voice = DRIVE_VOICE[state.drive ?? ''] ?? STOCK_VOICE;
   const labour = state.load * (0.5 + 0.5 * push);
   const grip = state.gripping ? 1 : 0;
   const level =
@@ -731,11 +722,9 @@ function updateEngineSound(state: EngineState): void {
     (1 - 0.35 * labour);
   const rate =
     (0.66 + 0.3 * speed + 0.16 * push + 0.24 * state.turn + 0.05 * grip + 0.15 * surge) *
-    (1 - 0.16 * labour) *
-    voice.rate;
+    (1 - 0.16 * labour);
   const cutoff =
-    (450 + 2400 * speed + 2000 * push + 3200 * state.turn + 4500 * surge + 1400 * labour) *
-    voice.cutoff;
+    450 + 2400 * speed + 2000 * push + 3200 * state.turn + 4500 * surge + 1400 * labour;
   if (
     differs(level, engineTargets.level) ||
     differs(rate, engineTargets.rate) ||

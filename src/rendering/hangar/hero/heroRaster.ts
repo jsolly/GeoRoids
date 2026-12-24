@@ -10,10 +10,8 @@ import {
   bayFog,
   type DeckState,
   HERO_LIGHT,
-  type HeroLamp,
   type HeroMood,
   type HeroSurface,
-  LAMP_OUT,
   shadeHero,
 } from './heroLight';
 import { groundAt, type OcclusionGrid, occlusionAt } from './occlusion';
@@ -77,12 +75,11 @@ interface RasterScene {
   readonly glow: number;
   readonly deck: DeckState;
   readonly mood: HeroMood;
-  readonly lamp?: HeroLamp;
   /** The bay: no cast shadow, fading into the dark. */
   readonly fog: boolean;
 }
 
-const SHADOW_SIZE = 768;
+const SHADOW_SIZE = 384;
 export const SHADOW_BIAS = 0.012;
 
 function at(m: Float32Array, i: number): number {
@@ -121,63 +118,6 @@ function scan(
       }
     }
   }
-}
-
-/** The unit way in from a facet triangle's hard edge: how the distance to it grows; zero for a smooth one. */
-function inwardOf(v: Float32Array, o: number, out: [number, number, number]): void {
-  const [ea, eb, ec] = [at(v, o + 7), at(v, o + HERO_FLOATS + 7), at(v, o + HERO_FLOATS * 2 + 7)];
-  out.fill(0);
-  if (Math.abs(eb - ea) + Math.abs(ec - ea) < 1e-6) {
-    return;
-  }
-  const b: number[] = [];
-  const c: number[] = [];
-  let [bb, bc, cc] = [0, 0, 0];
-  for (let k = 0; k < 3; k++) {
-    const x = at(v, o + HERO_FLOATS + k) - at(v, o + k);
-    const y = at(v, o + HERO_FLOATS * 2 + k) - at(v, o + k);
-    b.push(x);
-    c.push(y);
-    bb += x * x;
-    bc += x * y;
-    cc += y * y;
-  }
-  const area = bb * cc - bc * bc;
-  if (area < 1e-16) {
-    return;
-  }
-  const alongB = ((eb - ea) * cc - (ec - ea) * bc) / area;
-  const alongC = ((ec - ea) * bb - (eb - ea) * bc) / area;
-  for (const k of [0, 1, 2] as const) {
-    out[k] = (b[k] as number) * alongB + (c[k] as number) * alongC;
-  }
-  const length = Math.hypot(out[0], out[1], out[2]) || 1;
-  for (const k of [0, 1, 2] as const) {
-    out[k] /= length;
-  }
-}
-
-/** The most a facet triangle's normal turns along one of its sides, radians per model unit. */
-function curveOf(v: Float32Array, o: number): number {
-  let most = 0;
-  for (const [a, b] of [
-    [o, o + HERO_FLOATS],
-    [o + HERO_FLOATS, o + HERO_FLOATS * 2],
-    [o + HERO_FLOATS * 2, o],
-  ] as const) {
-    const run = Math.hypot(
-      at(v, b) - at(v, a),
-      at(v, b + 1) - at(v, a + 1),
-      at(v, b + 2) - at(v, a + 2)
-    );
-    const turn = Math.hypot(
-      at(v, b + 3) - at(v, a + 3),
-      at(v, b + 4) - at(v, a + 4),
-      at(v, b + 5) - at(v, a + 5)
-    );
-    most = Math.max(most, turn / Math.max(1e-5, run));
-  }
-  return most;
 }
 
 export class HeroRaster {
@@ -319,7 +259,7 @@ export class HeroRaster {
     height: number
   ): void {
     const { view } = scene;
-    const world: [number, number, number] = [0, 0, 1];
+    const shade = view.toShade;
     const perPixel = view.height / height / view.focalPx;
     const out: Rgb = [0, 0, 0];
     const spot = new Float32Array(3);
@@ -329,18 +269,14 @@ export class HeroRaster {
       edge: 0,
       p: [0, 0, 0],
       n: [0, 0, 1],
-      inward: [0, 0, 0],
-      turn: new Float32Array(9),
-      toShade: view.toShade,
+      shade: [0, 0, 1],
+      world: [0, 0, 1],
       at: [0, 0, 0],
       sight: [0, 0, 1],
       view: [0, 0, 1],
       pixel: perPixel,
-      curve: 0,
       key: 1,
       open: 1,
-      baked: 1,
-      spill: 0,
       identity: scene.identity,
       glow: 0,
       highlight: 0,
@@ -363,16 +299,13 @@ export class HeroRaster {
       const wb = this.weights[cell * 2] as number;
       const wc = this.weights[cell * 2 + 1] as number;
       const wa = 1 - wb - wc;
-      const mix = (k: number) =>
-        at(v, o + k) * wa + at(v, o + HERO_FLOATS + k) * wb + at(v, o + HERO_FLOATS * 2 + k) * wc;
+      const mix = (k: number) => at(v, o + k) * wa + at(v, o + 8 + k) * wb + at(v, o + 16 + k) * wc;
       const { p, n } = surface;
       p[0] = mix(0);
       p[1] = mix(1);
       p[2] = mix(2);
       surface.edge = mix(7);
-      surface.baked = mix(8);
-      surface.spill = mix(9);
-      const code = mix(6);
+      const code = at(v, o + 6);
       surface.material = Math.floor(code + 0.001) as HeroMaterial;
       surface.tone = code - surface.material;
       const m = pose.model;
@@ -389,19 +322,12 @@ export class HeroRaster {
       surface.view[0] = vx / reach;
       surface.view[1] = vy / reach;
       surface.view[2] = vz / reach;
-      let nx = mix(3);
-      let ny = mix(4);
-      let nz = mix(5);
-      const long = Math.hypot(nx, ny, nz) || 1;
-      nx /= long;
-      ny /= long;
-      nz /= long;
-      inwardOf(v, o, surface.inward);
+      let nx = at(v, o + 3);
+      let ny = at(v, o + 4);
+      let nz = at(v, o + 5);
       // Models are only ever turned, moved and scaled evenly.
+      const { world } = surface;
       const size = Math.hypot(at(m, 0), at(m, 1), at(m, 2));
-      for (let i = 0; i < 9; i++) {
-        surface.turn[i] = at(m, Math.floor(i / 3) * 4 + (i % 3)) / size;
-      }
       for (const r of [0, 1, 2] as const) {
         world[r] = (at(m, r) * nx + at(m, 4 + r) * ny + at(m, 8 + r) * nz) / size;
       }
@@ -425,8 +351,11 @@ export class HeroRaster {
       n[0] = nx;
       n[1] = ny;
       n[2] = nz;
+      for (const r of [0, 1, 2] as const) {
+        surface.shade[r] =
+          at(shade, r) * world[0] + at(shade, 3 + r) * world[1] + at(shade, 6 + r) * world[2];
+      }
       surface.pixel = (this.depth[cell] as number) * perPixel;
-      surface.curve = Math.min(1.5, curveOf(v, o) * surface.pixel * 0.7);
       toKey(
         scene.key,
         m,
@@ -460,7 +389,7 @@ export class HeroRaster {
         );
       }
       surface.open = open;
-      surface.glow = scene.glow * (1 + 0.4 * Math.min(1, pose.highlight));
+      surface.glow = scene.glow * (1 + 0.4 * pose.highlight);
       surface.highlight = pose.highlight;
       surface.flash =
         pose.flash > 0
@@ -473,15 +402,9 @@ export class HeroRaster {
               )
             )
           : 0;
-      shadeHero(
-        surface,
-        scene.deck,
-        onDeck ? standing.mood : scene.mood,
-        scene.lamp ?? LAMP_OUT,
-        out
-      );
+      shadeHero(surface, scene.deck, onDeck ? standing.mood : scene.mood, out);
       if (scene.fog) {
-        bayFog(out, wx, wy);
+        bayFog(out, Math.hypot(wx, wy));
       }
       pixels[cell * 4] = out[0] * 255;
       pixels[cell * 4 + 1] = out[1] * 255;
@@ -495,25 +418,21 @@ export class HeroRaster {
     return this.depth[Math.floor(y) * width + Math.floor(x)] ?? Infinity;
   }
 
-  /** Share of the key reaching a point: three by three cells of the shadow map, slid under it. */
+  /** Share of the key reaching a point: a two by two tent over the shadow map. */
   private lit(x: number, y: number, z: number): number {
     const ix = Math.floor(x);
     const iy = Math.floor(y);
-    if (ix < 1 || iy < 1 || ix >= SHADOW_SIZE - 2 || iy >= SHADOW_SIZE - 2) {
+    if (ix < 0 || iy < 0 || ix >= SHADOW_SIZE - 1 || iy >= SHADOW_SIZE - 1) {
       return 1;
     }
     const fx = x - ix;
     const fy = y - iy;
-    const across = [1 - fx, 1, 1, fx];
-    const down = [1 - fy, 1, 1, fy];
-    let lit = 0;
-    for (const [j, share] of down.entries()) {
-      const row = (iy + j - 1) * SHADOW_SIZE + ix - 1;
-      for (const [i, part] of across.entries()) {
-        lit += (this.shadow[row + i] as number) > z + 0.004 ? 0 : part * share;
-      }
-    }
-    return lit / 9;
+    const open = (dx: number, dy: number) =>
+      (this.shadow[(iy + dy) * SHADOW_SIZE + ix + dx] as number) > z + 0.004 ? 0 : 1;
+    return (
+      (open(0, 0) * (1 - fx) + open(1, 0) * fx) * (1 - fy) +
+      (open(0, 1) * (1 - fx) + open(1, 1) * fx) * fy
+    );
   }
 }
 

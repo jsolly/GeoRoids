@@ -25,22 +25,21 @@ import { contourSpeedStrength } from '../../entities/ship/cruiseMotion';
 import type { Ship } from '../../entities/ship/Ship';
 import { pushLance } from './bolts';
 import { enginePlume } from './enginePlume';
-import type { MeshEntry } from './meshes';
-import { bankedReach, bankVertex } from './meshPlacement';
 import { PARTICLE_KIND, particlePositionAt } from './particles';
 import {
+  type HullRow,
   pushBurstLight,
   pushFloorLight,
+  pushHull,
   pushLine,
-  pushMesh,
   pushRibbonSegment,
   type RibbonKnot,
   ribbonKnot,
   type SceneFrame,
 } from './sceneFrame';
-import { CREW_LOOK, type CrewRole, hexToRgb, type Rgb } from './shading';
-import { beginShipFits, shipMesh } from './shipFits';
-import { shipBells, shipGun } from './shipMounts';
+import { type CrewRole, hexToRgb, type Rgb } from './shading';
+import { HULL_DEPTH, HULL_ROLL, type HullMount, type ShipFit } from './shipBake';
+import { requestShip, type ShipHull, shipHull } from './shipHulls';
 
 /**
  * A deploying hull's facets start `spread` hull radii out along their centroid
@@ -52,7 +51,7 @@ const HULL_ASSEMBLY = { durationMs: 700, spread: 2.5 } as const;
 /** Visual roll toward a turn. */
 const SHIP_BANK = {
   /** Deepest roll: 25 degrees, the art canon's limit. */
-  maxRadians: (25 * Math.PI) / 180,
+  maxRadians: HULL_ROLL,
   /**
    * Turn rate (radians per second) that reaches three quarters of the deepest roll. The roll
    * climbs fast and levels off (tanh), so a wide cruising turn leans about ten degrees and only
@@ -67,16 +66,8 @@ const SHIP_BANK = {
   settleMs: 130,
 } as const;
 
-/**
- * Crew identity in light: a thin rim in the crew colour on the lit side of the
- * outline, and a faint pool on the floor. The local hull carries the brightest
- * of both. Neither may outshine the plating: the hull is read by its model.
- */
-const CREW_LIGHT: Record<CrewRole, { rim: number; underglow: number }> = {
-  local: { rim: 2.4, underglow: 0.5 },
-  teammate: { rim: 1.9, underglow: 0.4 },
-  worker: { rim: 1.5, underglow: 0.3 },
-};
+/** The pilot's colour as a faint pool on the floor under the hull; the local pilot's is the brightest. */
+const UNDERGLOW: Readonly<Record<CrewRole, number>> = { local: 0.5, teammate: 0.4, worker: 0.3 };
 /** Radius of the crew-coloured pool of light on the floor under a hull, per hull radius. */
 const UNDERGLOW_PER_RADIUS = 1.05;
 
@@ -226,7 +217,7 @@ const KIT_WEIGHT: Readonly<
   Record<
     ShipKitId,
     {
-      /** Plume half width at each bell, per hull radius, in the order of `shipBells`. */
+      /** Plume half width at each bell, per hull radius, in the order of `ShipBake.bells`. */
       bore: readonly number[];
       /** Exhaust speed off the bell at full thrust, world units per second per hull radius. */
       exhaust: number;
@@ -235,7 +226,7 @@ const KIT_WEIGHT: Readonly<
       /** Rearward kick of the drawn hull at a shot, per hull radius, and its time constant. */
       recoil: number;
       recoilMs: number;
-      /** Where its barrels' fire meets, ahead of the hull in outline units, and the flash's size there. */
+      /** Where its barrels' fire meets, in model units ahead of the nose, and the flash's size there. */
       focus: number;
       flash: number;
       /** Half width of the fire off each barrel, per hull radius. */
@@ -249,7 +240,7 @@ const KIT_WEIGHT: Readonly<
     life: 0.92,
     recoil: 0.24,
     recoilMs: 65,
-    focus: 1.16,
+    focus: 0.16,
     flash: 0.72,
     tongue: 0.13,
   },
@@ -259,14 +250,11 @@ const KIT_WEIGHT: Readonly<
     life: 1.12,
     recoil: 0.2,
     recoilMs: 115,
-    focus: 1.12,
+    focus: 0.18,
     flash: 0.62,
     tongue: 0.12,
   },
 };
-/** Height of the bells above the floor, in outline units, so a banked hull's plume stays on them. */
-const BELL_HEIGHT = 0.12;
-
 /**
  * Firing. Every barrel's fire runs in to one point just ahead of the nose, where the shot is
  * born: the flash blooms there and the bolt leaves from it, so barrels, flash and bolt are one
@@ -355,6 +343,8 @@ interface ShipPose {
   recoil: number;
   muzzle: number;
   trails: NozzleTrail[];
+  /** What the renderers are handed; the twin keeps its lit picture against it. */
+  row: HullRow | null;
   shots: WeakSet<object>;
   seen: boolean;
   /** The completion flare of the current deploy assembly was spawned. */
@@ -447,11 +437,29 @@ function plumeHeat(cooled: number): number {
   return (1 - cooled) ** 1.35 * (1 - ENGINE_TRAIL.shockDepth * shockAt(cooled));
 }
 
+/** Where a drawn hull stands and how it is turned and rolled. */
+type HullStand = Pick<HullRow, 'x' | 'y' | 'scale' | 'angle' | 'bank'>;
+
+/** What a ship's hull is baked from. */
+function fitOf(ship: Ship): ShipFit {
+  const { kitId, loadout } = ship;
+  return { kitId, utility: kitId === 'hauler' ? haulerUtilityOf(ship) : null, loadout };
+}
+
+/** The hull's farthest planar reach at a bank: dividing by it keeps the drawn hull on its hit radius. */
+function reachAt({ bake }: ShipHull, bank: number): number {
+  const at = (bank / HULL_ROLL / 2 + 0.5) * (bake.reach.length - 1);
+  const step = Math.min(bake.reach.length - 2, Math.max(0, Math.floor(at)));
+  const from = bake.reach[step] as number;
+  return from + ((bake.reach[step + 1] as number) - from) * (at - step);
+}
+
 /** Per-ship presentation memory and the emitters for hulls, engines and trails. */
 export class ShipScene {
   private readonly poses = new Map<string, ShipPose>();
   private seed = 0x9e3779b9;
-  private readonly corner: [number, number, number, number] = [0, 0, 0, 0];
+  private readonly corner: [number, number] = [0, 0];
+  private readonly stand: HullStand = { x: 0, y: 0, scale: 1, angle: 0, bank: 0 };
   private readonly flame: Rgb = [0, 0, 0];
   private readonly tint: Rgb = [0, 0, 0];
   private readonly glow: Rgb = [0, 0, 0];
@@ -474,7 +482,6 @@ export class ShipScene {
 
   /** Start a frame: hulls not emitted again before `endFrame` forget their pose. */
   beginFrame(): void {
-    beginShipFits();
     for (const pose of this.poses.values()) {
       pose.seen = false;
     }
@@ -490,6 +497,11 @@ export class ShipScene {
 
   reset(): void {
     this.poses.clear();
+  }
+
+  /** Have a pilot's hull baked before it comes on screen. */
+  expect(ship: Ship): void {
+    requestShip(fitOf(ship));
   }
 
   /**
@@ -535,11 +547,11 @@ export class ShipScene {
       engineGoal > pose.engine ? ENGINE_TRAIL.riseMs : ENGINE_TRAIL.fallMs
     );
 
-    const look = CREW_LOOK[crew];
-    const light = CREW_LIGHT[crew];
-    const utility = ship.kitId === 'hauler' ? haulerUtilityOf(ship) : null;
-    // One mesh whatever is fitted; its bells and guns are where the modules put them.
-    const mesh = shipMesh(ship.kitId, utility, ship.loadout);
+    // Its bells and guns are where the fitted modules have them.
+    const hull = shipHull(fitOf(ship));
+    if (!hull) {
+      return;
+    }
     const lost = ship.maxHealth > 0 ? 1 - Math.max(0, ship.health) / ship.maxHealth : 0;
     this.takeHit(frame, pose, ship, dt);
     const flash = Math.max(
@@ -583,7 +595,7 @@ export class ShipScene {
     pool.color[1] = color[1];
     pool.color[2] = color[2];
     pool.glow = ship.r * UNDERGLOW_PER_RADIUS;
-    pool.alpha = light.underglow * (0.75 + 0.25 * pose.engine) * ignition;
+    pool.alpha = UNDERGLOW[crew] * (0.75 + 0.25 * pose.engine) * ignition;
     if (pool.alpha > 0) {
       pushLine(frame, 'floor', drawX, drawY, drawX, drawY, pool);
     }
@@ -613,34 +625,36 @@ export class ShipScene {
       });
     }
 
-    pushMesh(frame, mesh, drawX, drawY, ship.r, -ship.angle, {
-      identity: color,
-      gloss: look.gloss,
-      albedo: look.albedo,
-      flash,
-      glow: (0.3 + 0.7 * pose.engine) * ignition,
+    const scale = ship.r / reachAt(hull, pose.bank);
+    const row: HullRow = {
+      hull,
+      x: drawX,
+      y: drawY,
+      scale,
+      angle: -ship.angle,
       bank: pose.bank,
-      lift: 0.5,
-      depthBias: isLocal ? 30 : 0,
+      reach: ship.r + spread * scale,
       spread,
-      rim: light.rim * Math.max(0.25, ignition),
-      hero: true,
-      mark: input.mark,
+      identity: color,
       engine: (0.06 + 0.94 * pose.engine) * ignition * blaze,
       muzzle: pose.muzzle * ignition,
+      flash,
       damage: lost,
       cargo: input.cargo ?? 0,
       cargoLamp: cargoLamp(input.cargo ?? 0, nowMs) * ignition,
-    });
+      glow: (0.45 + 0.55 * pose.engine) * ignition,
+      mark: input.mark,
+    };
+    pose.row = pose.row ? Object.assign(pose.row, row) : row;
+    pushHull(frame, pose.row);
 
-    const scale = ship.r / bankedReach(mesh, pose.bank);
     if (ignition > 0) {
-      this.muzzleTongues(frame, ship, mesh, pose, drawX, drawY, scale, color);
+      this.muzzleTongues(frame, ship, pose.row, pose, color);
       if (fired) {
-        this.muzzleFlare(frame, ship, mesh, pose.bank, drawX, drawY, scale, color);
+        this.muzzleFlare(frame, ship, pose.row, color);
       }
     }
-    this.exhaust(frame, ship, pose, mesh, color, dt, ignition, drawX, drawY, scale);
+    this.exhaust(frame, ship, pose, pose.row, color, dt, ignition);
   }
 
   private pose(id: string, ship: Ship): ShipPose {
@@ -673,6 +687,7 @@ export class ShipScene {
         recoil: 0,
         muzzle: 0,
         trails: KIT_WEIGHT[ship.kitId].bore.map(createTrail),
+        row: null,
         shots,
         seen: true,
         assembled: false,
@@ -768,43 +783,19 @@ export class ShipScene {
     return fired;
   }
 
-  /**
-   * Place a point given in the kit outline's units on the drawn, banked hull, at
-   * `height` outline units above the floor, exactly as the mesh's own vertices are
-   * placed. Leaves the world position in `corner`.
-   */
-  private placeOnHull(
-    mesh: MeshEntry,
-    angle: number,
-    bank: number,
-    x: number,
-    y: number,
-    scale: number,
-    f: number,
-    p: number,
-    height: number
-  ): void {
-    const corner = this.corner;
-    const unit = mesh.sourceScale;
-    corner[0] = f * unit;
-    corner[1] = p * unit;
-    corner[2] = height * unit;
-    bankVertex(corner, Math.cos(bank), Math.sin(bank), Math.cos(-angle), Math.sin(-angle));
-    corner[0] = x + corner[0] * scale;
-    corner[1] = y + corner[1] * scale;
+  /** Place a point of the hull's model on the drawn, banked hull. Leaves the world position in `corner`. */
+  private placeOnHull(stand: HullStand, { x, y, z }: Pick<HullMount, 'x' | 'y' | 'z'>): void {
+    const across = y * Math.cos(stand.bank) - z * HULL_DEPTH * Math.sin(stand.bank);
+    const cos = Math.cos(stand.angle);
+    const sin = Math.sin(stand.angle);
+    this.corner[0] = stand.x + (cos * x - sin * across) * stand.scale;
+    this.corner[1] = stand.y + (sin * x + cos * across) * stand.scale;
   }
 
   /** Where a shot is born: ahead of the nose, in line with the hull. Leaves it in `corner`. */
-  private placeFocus(
-    ship: Ship,
-    mesh: MeshEntry,
-    bank: number,
-    x: number,
-    y: number,
-    scale: number
-  ): void {
-    const { focus } = KIT_WEIGHT[ship.kitId];
-    this.placeOnHull(mesh, ship.angle, bank, x, y, scale, focus, 0, BELL_HEIGHT);
+  private placeFocus(row: HullRow): void {
+    const { bake, fit } = row.hull;
+    this.placeOnHull(row, { x: bake.nose + KIT_WEIGHT[fit.kitId].focus, y: 0, z: 0 });
   }
 
   /**
@@ -814,11 +805,8 @@ export class ShipScene {
   private muzzleTongues(
     frame: SceneFrame,
     ship: Ship,
-    mesh: MeshEntry,
+    row: HullRow,
     pose: ShipPose,
-    x: number,
-    y: number,
-    scale: number,
     color: Readonly<Rgb>
   ): void {
     const level = pose.muzzle * pose.muzzle;
@@ -830,11 +818,10 @@ export class ShipScene {
     const forwardY = -Math.sin(ship.angle);
     const alpha = Math.min(1, 0.25 + level);
     const heat = MUZZLE.tongueHeat;
-    const gun = shipGun(ship.kitId, ship.loadout);
-    this.placeFocus(ship, mesh, pose.bank, x, y, scale);
+    this.placeFocus(row);
     const [fx, fy] = this.corner;
-    for (const p of [gun.p, -gun.p]) {
-      this.placeOnHull(mesh, ship.angle, pose.bank, x, y, scale, gun.f, p, BELL_HEIGHT);
+    for (const gun of row.hull.bake.guns) {
+      this.placeOnHull(row, gun);
       const dx = fx - this.corner[0];
       const dy = fy - this.corner[1];
       const length = Math.hypot(dx, dy) || 1;
@@ -854,22 +841,13 @@ export class ShipScene {
   }
 
   /** The instant of a shot: one flash where the barrels meet, and sparks spat on ahead and aside. */
-  private muzzleFlare(
-    frame: SceneFrame,
-    ship: Ship,
-    mesh: MeshEntry,
-    bank: number,
-    x: number,
-    y: number,
-    scale: number,
-    color: Readonly<Rgb>
-  ): void {
+  private muzzleFlare(frame: SceneFrame, ship: Ship, row: HullRow, color: Readonly<Rgb>): void {
     const forwardX = Math.cos(ship.angle);
     const forwardY = -Math.sin(ship.angle);
     const carryX = ship.velocity.x * GAME.FPS;
     const carryY = ship.velocity.y * GAME.FPS;
     const size = ship.r * KIT_WEIGHT[ship.kitId].flash;
-    this.placeFocus(ship, mesh, bank, x, y, scale);
+    this.placeFocus(row);
     const fx = this.corner[0];
     const fy = this.corner[1];
     for (const [tone, share, life, alpha] of [
@@ -929,15 +907,13 @@ export class ShipScene {
     frame: SceneFrame,
     ship: Ship,
     pose: ShipPose,
-    mesh: MeshEntry,
+    row: HullRow,
     identity: Readonly<Rgb>,
     dtMs: number,
-    ignition: number,
-    x: number,
-    y: number,
-    scale: number
+    ignition: number
   ): void {
-    const bells = shipBells(ship.kitId, ship.loadout);
+    const { bells } = row.hull.bake;
+    const { x, y } = row;
     const weight = KIT_WEIGHT[ship.kitId];
     const level = pose.engine * ignition;
     const dt = dtMs / 1000;
@@ -1026,7 +1002,7 @@ export class ShipScene {
     pose.lastVy = velocityY;
     for (const [n, nozzle] of bells.entries()) {
       const trail = pose.trails[n] as NozzleTrail;
-      this.placeOnHull(mesh, ship.angle, pose.bank, x, y, scale, nozzle.f, nozzle.p, BELL_HEIGHT);
+      this.placeOnHull(row, nozzle);
       const bellX = this.corner[0];
       const bellY = this.corner[1];
       // A teleport (respawn, correction) starts a fresh ribbon instead of streaking across.
@@ -1085,17 +1061,13 @@ export class ShipScene {
         const endWeight = 3 * u2 - 2 * u3;
         const startTangent = u3 - 2 * u2 + u;
         const endTangent = u3 - u2;
-        this.placeOnHull(
-          mesh,
-          angle,
-          fromBank + (pose.bank - fromBank) * u,
-          fromX * startWeight + x * endWeight + fromTx * startTangent + toTx * endTangent,
-          fromY * startWeight + y * endWeight + fromTy * startTangent + toTy * endTangent,
-          scale,
-          nozzle.f,
-          nozzle.p,
-          BELL_HEIGHT
-        );
+        const stand = this.stand;
+        stand.x = fromX * startWeight + x * endWeight + fromTx * startTangent + toTx * endTangent;
+        stand.y = fromY * startWeight + y * endWeight + fromTy * startTangent + toTy * endTangent;
+        stand.scale = row.scale;
+        stand.angle = -angle;
+        stand.bank = fromBank + (pose.bank - fromBank) * u;
+        this.placeOnHull(stand, nozzle);
         trail.flicker +=
           (1 - ENGINE_TRAIL.flicker / 2 + ENGINE_TRAIL.flicker * this.random() - trail.flicker) *
           0.22;

@@ -11,18 +11,14 @@ import { logger } from '../utils/Logger';
 import { getRunningMixer, registerSfxSession } from './audioRuntime';
 import { CUES, type CueId, type CueLayer, type CueOptions, type CueSpec } from './cues';
 import type { Mixer } from './mixer';
+import { noteCueActivity } from './musicIntensity';
 import { type DecodedAsset, readyAsset, requestAsset, resetSampleBank } from './sampleBank';
-import { noteCueActivity } from './scoreState';
 import { SFX_ASSETS, type SfxAssetId } from './soundBank';
 import { planBoundPlayback } from './spatialAudio';
 
 /** Total simultaneous one-shot voices; past this the least important oldest yields. */
 const MAX_VOICES = 32;
 const STEAL_FADE_SECONDS = 0.03;
-/** The gap a break lands in: how far the beds step down and for how long, and the shots too young to cut, s. */
-const HUSH_DB = 9;
-const HUSH_HOLD_SECONDS = 0.16;
-const HUSH_SPARES_SECONDS = 0.12;
 
 /** One cue as heard: every layer's source behind one level, muffle and pan. */
 interface Voice {
@@ -145,11 +141,15 @@ class SoundEngine {
   private readonly lastPlay = new Map<CueId, number>();
   /** The take each asset played last, so no layer repeats its previous take. */
   private readonly lastVariant = new Map<SfxAssetId, number>();
-  private scoreSettled = false;
+  private scoreDepthDb = 0;
+  private worldHeld = false;
 
   /** Session start: begin decoding every effect so the first shot is ready. */
   preload(mixer: Mixer): void {
-    mixer.settleScore(this.scoreSettled);
+    mixer.settleScore(this.scoreDepthDb);
+    if (this.worldHeld) {
+      mixer.holdWorld(true);
+    }
     for (const id of Object.keys(SFX_ASSETS) as SfxAssetId[]) {
       void requestAsset(mixer.context, id);
     }
@@ -193,10 +193,7 @@ class SoundEngine {
       return false;
     }
     this.lastPlay.set(cue, now);
-    this.choke(spec.chokes ?? []);
-    const sway = (Math.random() * (spec.swayMs ?? 0)) / 1000;
-    const startAt =
-      now + Math.min(MAX_DELAY_SECONDS, Math.max(0, options.delaySeconds ?? 0) + sway);
+    const startAt = now + Math.min(MAX_DELAY_SECONDS, Math.max(0, options.delaySeconds ?? 0));
 
     const intensity = options.intensity === undefined ? 1 : 0.55 + 0.45 * size;
     const jitter = (Math.random() * 2 - 1) * spec.gainJitterDb;
@@ -205,21 +202,17 @@ class SoundEngine {
       dbToGain(spec.gainDb + (options.levelDb ?? 0) + jitter) * plan.volumeScale * intensity;
     const nodes: AudioNode[] = [gain];
     let tail: AudioNode = gain;
-    const cutoff = Math.min(
-      spec.toneHz ?? Number.POSITIVE_INFINITY,
-      plan.distance > 0.3 ? 1200 + 16000 * (1 - plan.distance) ** 2 : Number.POSITIVE_INFINITY
-    );
-    if (Number.isFinite(cutoff)) {
+    if (plan.distance > 0.3) {
       const muffle = context.createBiquadFilter();
       muffle.type = 'lowpass';
-      muffle.frequency.value = cutoff;
+      muffle.frequency.value = 1200 + 16000 * (1 - plan.distance) ** 2;
       tail.connect(muffle);
       tail = muffle;
       nodes.push(muffle);
     }
     if (plan.pan !== 0) {
       const panner = context.createStereoPanner();
-      panner.pan.value = Math.sign(plan.pan) * Math.max(Math.abs(plan.pan), spec.side ?? 0);
+      panner.pan.value = plan.pan;
       tail.connect(panner);
       tail = panner;
       nodes.push(panner);
@@ -250,10 +243,7 @@ class SoundEngine {
       // Each layer draws its own pitch, so a crack, a body and a tail never repeat as one shape.
       const semitones =
         options.semitones ??
-        (Math.random() * 2 - 1) * spec.pitchJitter +
-          rise +
-          lerp(layer.sizePitch, size) +
-          lerp(layer.wearPitch, wear);
+        (Math.random() * 2 - 1) * spec.pitchJitter + rise + lerp(layer.sizePitch, size);
       source.playbackRate.value = 2 ** (semitones / 12);
       const level = layer.gainDb + lerp(layer.sizeGainDb, size) + lerp(layer.wearGainDb, wear);
       if (level === 0) {
@@ -286,28 +276,18 @@ class SoundEngine {
     return true;
   }
 
-  /** Stand the score back, quieter and darker, while a sheet covers the game; false lets it back up. */
-  settleScore(settled: boolean): void {
-    this.scoreSettled = settled;
-    getRunningMixer()?.settleScore(settled);
+  /** Hold the score `depthDb` under its usual level while a quiet room is open; 0 lets it back up. */
+  settleScore(depthDb: number): void {
+    this.scoreDepthDb = depthDb;
+    getRunningMixer()?.settleScore(depthDb);
   }
 
-  /**
-   * The pilot's bolt is about to break a rock: the tails of the shots and chips before it are cut
-   * and every bed steps down, so the break lands in a gap. Only voices older than
-   * `HUSH_SPARES_SECONDS` go; a point-blank shot is still heard.
-   */
-  hushForBreak(): void {
-    const mixer = getRunningMixer();
-    if (!mixer) {
-      return;
+  /** Keep the world's sounds back while the title's launch flies in; they return behind its landing. */
+  holdWorld(held: boolean): void {
+    if (held !== this.worldHeld) {
+      this.worldHeld = held;
+      getRunningMixer()?.holdWorld(held);
     }
-    const { currentTime } = mixer.context;
-    this.choke(
-      CUES['rock-break'].chokes.filter((cue) => cue !== 'rock-stress'),
-      currentTime - HUSH_SPARES_SECONDS
-    );
-    mixer.duckBeds(HUSH_DB, HUSH_HOLD_SECONDS);
   }
 
   /** A looping voice on the world's bed bus (ducked under big events), or null while effects are off or loading. */
@@ -383,14 +363,6 @@ class SoundEngine {
     stopSources(voice, now + STEAL_FADE_SECONDS);
     // It still owns its nodes until it ends, but no longer counts against budgets.
     this.forget(voice);
-  }
-
-  /** Cut short every sounding voice of `cues` that started before `before` (context time). */
-  private choke(cues: readonly CueId[], before = Number.POSITIVE_INFINITY): void {
-    const cut = this.voices.filter((v) => cues.includes(v.cue) && v.startedAt < before);
-    for (const voice of cut) {
-      this.steal(voice);
-    }
   }
 
   private forget(voice: Voice): void {

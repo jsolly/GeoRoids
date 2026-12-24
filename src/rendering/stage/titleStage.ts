@@ -19,7 +19,7 @@ import { setPlayCovered } from '../../ui/uiUtils';
 import { logger } from '../../utils/Logger';
 import { releaseBitmap, resizeBitmap } from '../bitmapBudget';
 import { watchDevicePixelRatio } from '../devicePixelRatioWatcher';
-import { loadHeroMeshes } from '../hangar/hero/heroMeshes';
+import { loadHeroMeshes } from '../hangar/hero/loadHeroMeshes';
 import { forcedWorldBackend } from '../worldRenderer';
 import { CanvasStageRenderer } from './canvasStageRenderer';
 import { GlStageRenderer } from './glStageRenderer';

@@ -15,8 +15,8 @@
     "--loss",
     "0.02"
   ],
-  "command": "'node' '/home/user/wt-speed-terrain/.gauntlet/aaa-2-5d/harness/sync.mjs' '--client-port' '4480' '--world-renderer' 'webgl2' '--out' '/tmp/claude-0/s/855914813762/scratchpad/checks-review/sync-bad'",
-  "askedAt": 1798154574732,
+  "command": "'node' '/home/user/wt-speed-terrain/.gauntlet/aaa-2-5d/harness/sync.mjs' '--client-port' '4480' '--world-renderer' 'webgl2' '--out' '/tmp/claude-0/s/855914813762/scratchpad/checks-review/sync-good'",
+  "askedAt": 1798154574721,
   "scratch": {
     "cwd": "/tmp/claude-0/s/855914813762/scratchpad/checks-review/s",
     "folders": [
@@ -24,7 +24,7 @@
     ],
     "links": [
       [
-        "/tmp/claude-0/s/855914813762/scratchpad/checks-review/t3",
+        "/home/user/wt-speed-terrain",
         "."
       ],
       [
@@ -32,10 +32,10 @@
         ".gauntlet/aaa-2-5d/harness"
       ],
       [
-        "/tmp/claude-0/s/855914813762/scratchpad/checks-review/t3/.gauntlet/aaa-2-5d/harness",
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
         ".gauntlet/aaa-2-5d/harness"
       ]
     ]
   },
-  "target": "26d52f1ad95dc61d49e03fafbadfd499932738e8 with uncommitted edits"
+  "target": "26d52f1ad95dc61d49e03fafbadfd499932738e8"
 }

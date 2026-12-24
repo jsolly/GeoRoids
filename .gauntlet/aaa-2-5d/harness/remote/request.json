@@ -2,14 +2,26 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-wide-rock-field",
-      "case": "wide-rock-field",
+      "id": "command-wide-contour-lock",
+      "case": "wide-contour-lock",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
+    },
+    {
+      "id": "command-phone-contour-lock",
+      "case": "phone-contour-lock",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
+    },
+    {
+      "id": "command-wide-fly-cruise",
+      "case": "wide-fly-cruise",
       "runner": "ubuntu-24.04-arm",
       "minutes": 40
     }
   ],
   "collect": "sout",
-  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4 --clip-from 12.6 --clip-seconds 2",
-  "askedAt": 1798117506055,
+  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4 --clip-seconds 6",
+  "askedAt": 1798117524087,
   "target": "fb3f3a53cc1032c9dd394766e2c24c06aaeff5b9 with uncommitted edits"
 }

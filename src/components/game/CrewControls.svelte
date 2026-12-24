@@ -170,7 +170,7 @@
     width: min(340px, calc(100% - 24px));
     padding: 14px 18px;
     transform: translateX(-50%);
-    font-family: var(--font-display);
+    font-family: var(--font-sans);
   }
   .rescue-panel.is-reviving {
     --hud-rim: rgb(74 222 128 / 90%);
@@ -289,7 +289,7 @@
     min-width: 0;
     max-width: 100%;
     padding: 0 18px 0 14px;
-    font-family: var(--font-display);
+    font-family: var(--font-sans);
     font-size: 14px;
     font-weight: 700;
   }

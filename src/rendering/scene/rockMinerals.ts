@@ -27,7 +27,9 @@ export const ROCK_MINERAL = {
   crystal: 4,
   slag: 5,
 } as const;
-export type RockMineralId = (typeof ROCK_MINERAL)[keyof typeof ROCK_MINERAL];
+type RockMineralId = (typeof ROCK_MINERAL)[keyof typeof ROCK_MINERAL];
+/** A mineral a deposit can be made of. */
+export type DepositMineralId = Exclude<RockMineralId, typeof ROCK_MINERAL.slag>;
 
 interface RockSurface {
   identity: Rgb;
@@ -113,7 +115,7 @@ const SURFACES: readonly RockSurface[] = [
   // ice
   {
     identity: hexToRgb('#A5F3FC'),
-    lit: [0.15, 0.72, 0.98],
+    lit: [0.2, 0.82, 1.06],
     deep: [0.004, 0.07, 0.19],
     litFrom: 0.38,
     litTo: 0.86,
@@ -167,7 +169,7 @@ const SURFACES: readonly RockSurface[] = [
     stretch: 0.8,
     burn: 0.05,
     bevel: 0.8,
-    fill: [0.34, 0.14, 0.016],
+    fill: [0.27, 0.1, 0.012],
     core: 0,
     pulse: 0,
     halo: 0.3,
@@ -273,10 +275,10 @@ export const ROCK_LIGHT = {
    * Flash lifetime: the feel spec asks 50 to 100 ms. It burns at full strength
    * for `flashHold` of that, so even a 30 fps frame catches the peak, then fades.
    */
-  flashMs: 100,
-  flashHold: 0.55,
+  flashMs: 90,
+  flashHold: 0.35,
   /** Light the struck face takes at full flash, over its own color. */
-  flashGain: 0.85,
+  flashGain: 0.45,
   /** The blow's light spilling over the faces turned toward it, and how far it reaches. */
   spillGain: 1.5,
   spillReach: 0.75,
@@ -291,9 +293,6 @@ export const ROCK_LIGHT = {
   spotFullSize: 46,
   /** Light thrown on a face lifts its brightest channel no higher: it keeps its mineral's hue. */
   thrownPeak: 1.15,
-  /** Nor past this many times what it was, plus a little: a rock lit by a blow keeps its dark side. */
-  thrownLift: 1.7,
-  thrownFloor: 0.2,
   /** The pit it leaves glows, cooling, for `scorchMs`. */
   scorchMs: 880,
   scorchSize: 0.02,
@@ -318,8 +317,9 @@ export const ROCK_LIGHT = {
   crackWidth: 0.014,
   crackGain: 0.95,
   crackShare: 0.45,
-  /** A bite's walls glow, hottest at the bottom of the cut. */
+  /** A bite's walls glow from the cut inward: hot at the bottom, over this height. */
   biteGlow: 1.1,
+  biteDepth: 0.42,
   /** Faces dim by up to this share as damage rises, so the burning cracks carry a failing rock. */
   damageDim: 0.35,
   /** Core pulse period, in seconds. */
@@ -354,7 +354,7 @@ export const ROCK_SHADOW = {
   soft: 0.13,
 } as const;
 
-export function rockMineralId(material: AsteroidMaterial | undefined): RockMineralId {
+export function rockMineralId(material: AsteroidMaterial | undefined): DepositMineralId {
   return material ? ROCK_MINERAL[material] : ROCK_MINERAL.plain;
 }
 

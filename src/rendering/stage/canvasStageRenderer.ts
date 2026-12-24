@@ -545,7 +545,7 @@ export class CanvasStageRenderer {
     const { view } = frame;
     const model = this.models.ships[hero.kit];
     const { parts, whole } = model;
-    const ship = shipBody(model, hero.ship, hero.stowed, 'far');
+    const ship = shipBody(model, hero.ship, hero.stowed);
     const pad = setBody(this.models.pads[hero.kit], hero.pad);
     const onDeck = {
       grid: whole,
@@ -810,7 +810,7 @@ export class CanvasStageRenderer {
       rockSolidLight(
         rock.mineral,
         turned(light, [lean[0] / long, lean[1] / long, lean[2] / long]) as [number, number, number],
-        face.tone,
+        face.jitter,
         stageRimEdge(turned(view.lightFrame, world)[2]),
         rock.glow,
         this.shaded

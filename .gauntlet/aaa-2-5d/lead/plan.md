@@ -1015,3 +1015,49 @@ controls the phone's quality. In this order:
 - **Not yours:** Town Square's look (the floor's) and the hangar's own skin.
 - Judge 9 also needs what round 8 did not test: reduced motion, a poor network, and a landscape
   phone in the clips.
+
+## Ships after their round 11 (2026-12-24)
+
+Round 11 scored 7.3, won 7 of 12. Every motion, plume, bank and crew-colour set still wins.
+In three of the five losses the rival is our own approved mockup
+(`mockups/haulers-towing-to-furnace.webp`). The lead measured both, middle value of each crop:
+
+| | Hull (10th / 50th / 90th) | Ground beside it (50th / 90th) |
+| --- | --- | --- |
+| Ours, towing | 0.09 / 0.24 / 0.72 | 0.46 / 0.67 |
+| Ours, turning | 0.12 / 0.33 / 0.85 | 0.15 / 0.19 |
+| Mockup teal / blue | 0.06 / 0.21 / 0.62, 0.04 / 0.16 / 0.55 | 0.04 / 0.06 |
+
+So the paint is right and **stays as it is**. Do not make the hulls brighter, whatever the
+verdict text says. Two things differ: the ground, and the Hauler's shape.
+
+1. **A dark pool under every ship.** Within about 1.5 ship lengths, multiply the ground and its
+   contour lines down and toward grey, fading out smoothly, so ground under a hull never passes
+   a middle value of 0.15 and no line there is brighter than the hull's lit plates. Draw it in
+   the ships' own pass, before the contact shadow, in both renderers; leave the floor's files
+   alone. It must read as shade, not a disc: no visible edge on a bright plateau, on a dark
+   basin, or where two ships' pools meet (take the darker, do not multiply twice). The floor's
+   round 10 lowers its bright plateaus; the pool must look right before and after that.
+2. **The Hauler is one machine, not three strips.** Keep the twin pods, claw and silhouette
+   from above. Thicken the bridge between core and pods into a solid deck with a clear front
+   mass, and give core and pods one shared run of large crew-colour plates, so paint covers
+   about half the top with no gap wider than a pod joint. Merge `gauntlet/aaa-2-5d-p16-hangar`
+   (0f99a04b or later) first: it changed the model files. **You own
+   `scripts/models/hero/hauler.py` for this round**; the hangar and title take your result.
+   Drawn reach stays between 0.95 and 1.0 of the hit size, both renderers, hard banks included:
+   the Hauler reaches 1.014 today in Canvas 2D (`bounds.mjs` on the checks branch, 26d52f1a).
+3. **The far pod in a bank** never falls below a quarter of its lit value, and has the thin cool
+   rim round 10 asked for. A blue Scout banked away from the light keeps its whole outline.
+4. **Light from the world.** Short coloured light on hulls from nearby blasts, passing bolts and
+   a wingman's plume, on the side that faces them, fading in under 200 ms. Two losing sets
+   name it. Cap the number of lights a frame and state the cost.
+5. **Bank harder on snap turns**, up to the canon's limit, with a glint sweeping the canopy and
+   the shadow sliding out to the side.
+6. **Overlapping ships:** the local pilot is always on top, with a dark gap between hulls.
+7. **Life at rest:** blinking running lights, a wisp as thrust cuts, small puffs when turning on
+   the spot. Reduced motion keeps the lights steady.
+
+Judge yourself in greyscale first: a teal Scout and a blue Hauler on the brightest plateau, at
+390 px wide and on desktop. Both outlines must read at a glance. Time the pool and lights with
+`frame-times.mjs` on a Mac. Engine sound belongs to the sound piece: a low, heavy Hauler layer
+that swells with thrust, clearly different from the Scout's.

@@ -1,15 +1,35 @@
 {
-  "kind": "run",
+  "kind": "play",
   "jobs": [
     {
-      "id": "command",
+      "id": "play",
       "runner": "macos-15",
-      "minutes": 60
+      "minutes": 20
     }
   ],
-  "collect": "times",
-  "command": "CASES=''; mkdir ../links && ln -s \"$HARNESS_DIR\"/*.* ../links/ && ls -l ../links/frame-times.mjs && node ../links/frame-times.mjs --new . --old \"$BESIDE_DIR\" --out times $CASES",
-  "askedAt": 1798085561675,
-  "target": "4ae6aa5b8dd381f5d58fae27fc0900db18bd2c83",
-  "beside": "4ae6aa5b8dd381f5d58fae27fc0900db18bd2c83"
+  "port": 4470,
+  "stackArgs": [],
+  "command": "'bash' 'prove.sh'",
+  "askedAt": 1798085576752,
+  "scratch": {
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/ft-fix/prove",
+    "folders": [
+      "/tmp/claude-0/s/855914813762/scratchpad/ft-fix/prove"
+    ],
+    "links": [
+      [
+        "/home/user/wt-mac-capture",
+        "."
+      ],
+      [
+        "/home/user/wt-mac-capture/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ]
+    ]
+  },
+  "target": "4ae6aa5b8dd381f5d58fae27fc0900db18bd2c83"
 }

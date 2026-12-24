@@ -4,25 +4,25 @@
     {
       "id": "play",
       "runner": "macos-15",
-      "minutes": 45
+      "minutes": 20
     }
   ],
-  "port": 4470,
+  "port": 4480,
   "stackArgs": [],
-  "command": "'bash' 'go.sh' 'phone' 'title-screen,hangar-out,fly-turns,contour-lock,mine,mine-damage,rock-field,hud-busy,hud-dodge,hud-rescue,hud-haul,hud-downed,hangar-inventory,hud-spawn-field' 'out-phone'",
-  "askedAt": 1798106390288,
+  "command": "'node' 'loop.mjs' 'desktop'",
+  "askedAt": 1798106497660,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/join-r6-play/live",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/hudplay7",
     "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/join-r6-play/live"
+      "/tmp/claude-0/s/855914813762/scratchpad/hudplay7"
     ],
     "links": [
       [
-        "/home/user/wt-join-r5",
+        "/home/user/wt-p14-hud",
         "."
       ],
       [
-        "/tmp/claude-0/s/855914813762/scratchpad/join-r6-play/hx/.gauntlet/aaa-2-5d/harness",
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
         ".gauntlet/aaa-2-5d/harness"
       ],
       [
@@ -31,5 +31,5 @@
       ]
     ]
   },
-  "target": "6d601d4e4a7409f675cf1363d46525b71861fb9e"
+  "target": "4a9002de9ae4a9dc121617ca01ba6458d180089f"
 }

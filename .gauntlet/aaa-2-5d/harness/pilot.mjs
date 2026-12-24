@@ -67,10 +67,7 @@ export class Pilot {
 
   /** Load the title screen and wait until Enter Universe is ready. */
   async title() {
-    await this.page.goto(
-      process.env.PLAY_QUERY && this.videoDir ? `${this.baseUrl}&${process.env.PLAY_QUERY}` : this.baseUrl,
-      { waitUntil: 'domcontentloaded' }
-    );
+    await this.page.goto(this.baseUrl, { waitUntil: 'domcontentloaded' });
     await this.page.locator(`${UI.enter}:not([disabled])`).waitFor({ timeout: 90_000 });
   }
 

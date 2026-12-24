@@ -23,6 +23,10 @@ const PUFF_LOOK = {
   /** Brightness of its flame and of its white heart. */
   flame: 1.35,
   white: 2.4,
+  /** How far its embers keep the fire's own color, which else falls to a deep red. */
+  ember: 0.35,
+  /** How much later the weak channels of its color whiten: heat runs through yellow, not pink. */
+  whitens: 2.2,
   /** Light on its key side and on its far one. */
   key: 1.3,
   far: 0.1,
@@ -192,9 +196,11 @@ vec4 puffAt(vec2 n, float high, float open, float f, float burn, vec3 hue, vec2 
   float cold = smoothstep(0.0, 0.3, hue.b - hue.r);
   float soot = mix(1.0, ${glslFloat(PUFF_LOOK.soot)}, smoothstep(0.0, 0.6, f));
   vec3 smoke = mix(hue * soot, mix(vec3(grey), hue, mix(${glslFloat(PUFF_LOOK.ashTint)}, 1.0, cold)) * mix(${glslFloat(PUFF_LOOK.ash)}, ${glslFloat(PUFF_LOOK.mist)}, cold) + 0.03, burn) * mix(mix(${glslFloat(PUFF_LOOK.dustFar)}, ${glslFloat(PUFF_LOOK.far)}, burn), ${glslFloat(PUFF_LOOK.key)}, lit);
-  vec3 fire = mix(hue * hue * 0.8, hue * ${glslFloat(PUFF_LOOK.flame)}, smoothstep(0.25, 0.8, hot));
-  fire = mix(fire, mix(hue, vec3(1.0, 0.95, 0.84), 0.75) * ${glslFloat(PUFF_LOOK.white)}, smoothstep(0.85, 1.6, hot));
-  return vec4(mix(smoke, fire * (0.4 + 0.9 * lit), smoothstep(0.1, 0.45, hot)), 1.0) * cover;
+  vec3 fire = mix(mix(hue * hue, hue, ${glslFloat(PUFF_LOOK.ember)}) * 0.85, hue * ${glslFloat(PUFF_LOOK.flame)}, smoothstep(0.25, 0.8, hot));
+  float white = smoothstep(0.7, 1.6, hot);
+  fire = mix(fire, mix(hue, vec3(1.0, 0.95, 0.84), 0.75) * ${glslFloat(PUFF_LOOK.white)}, pow(vec3(white), 1.0 + max(vec3(0.0), 1.0 - hue) * ${glslFloat(PUFF_LOOK.whitens)}));
+  // The hotter it is, the less it needs the key: a white heart lights itself.
+  return vec4(mix(smoke, fire * mix(0.4 + 0.9 * lit, 1.0, white), smoothstep(0.1, 0.45, hot)), 1.0) * cover;
 }`;
 
 function ramp(from: number, to: number, x: number): number {
@@ -232,15 +238,17 @@ function puffAt(
   const ashLight = L.ash + (L.mist - L.ash) * cold;
   const far = burn ? L.far : L.dustFar;
   const flaming = ramp(0.25, 0.8, hot);
-  const white = ramp(0.85, 1.6, hot);
+  const white = ramp(0.7, 1.6, hot);
   const burning = ramp(0.1, 0.45, hot);
   for (const c of [0, 1, 2] as const) {
     const ash = (grey + (hue[c] - grey) * ashTint) * ashLight + 0.03;
     const smoke = (hue[c] * soot * (1 - burn) + ash * burn) * (far + (L.key - far) * lit);
-    const deep = hue[c] * hue[c] * 0.8;
+    const deep = hue[c] * (hue[c] + (1 - hue[c]) * L.ember) * 0.85;
     const flame = deep + (hue[c] * L.flame - deep) * flaming;
     const heart = (hue[c] * 0.25 + (c === 0 ? 1 : c === 1 ? 0.95 : 0.84) * 0.75) * L.white;
-    const fire = (flame + (heart - flame) * white) * (0.4 + 0.9 * lit);
+    const whitened = white ** (1 + Math.max(0, 1 - hue[c]) * L.whitens);
+    const shade = 0.4 + 0.9 * lit;
+    const fire = (flame + (heart - flame) * whitened) * (shade + (1 - shade) * white);
     out[c] = smoke + (fire - smoke) * burning;
   }
   return cover;

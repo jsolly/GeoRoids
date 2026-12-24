@@ -168,9 +168,9 @@ const BURST_LOOK: Readonly<Record<RockMineralId, BurstLook>> = {
     glints: 0,
   },
   [ROCK_MINERAL.rubble]: {
-    fire: 0.8,
+    fire: 0.4,
     dust: 0.9,
-    pure: 0.45,
+    pure: 0.24,
     sparks: 0.5,
     embers: 2.4,
     blaze: 2.5,
@@ -310,10 +310,13 @@ function scaled(color: Readonly<Rgb>, by: number): Rgb {
   return [color[0] * by, color[1] * by, color[2] * by];
 }
 
-/** Dust ground off a mineral: `share` of it in the mineral's color, warmed toward its own light. */
+/** Dust ground off a mineral: `share` of it in the mineral's color, warmed toward its own light. Gold leaves only smoke. */
 function dustOf(surface: Readonly<{ identity: Rgb; veinColor: Rgb }>, share: number): Rgb {
   if (surface === rockSurface(ROCK_MINERAL.ice)) {
     return mixed(SMOKE, FROST, share);
+  }
+  if (surface === rockSurface(ROCK_MINERAL.metal)) {
+    return SMOKE;
   }
   const pure = saturated(surface.identity);
   const own: Rgb = [0, 0, 0];
@@ -870,7 +873,7 @@ export class RockEffects {
         5 * power,
         (15 + 8 * this.random()) * power,
         dustOf(surface, 0.75),
-        0.6,
+        surface === rockSurface(ROCK_MINERAL.metal) ? 0.3 : 0.6,
         1.3,
         0
       );
@@ -1417,7 +1420,7 @@ export class RockEffects {
 
   /**
    * Dust in the rock's own tint, spreading, curling and settling; it outlives the shards.
-   * The mineral decides how much of it there is: metal throws none.
+   * The mineral decides how much of it there is.
    */
   private dust(
     frame: SceneFrame,
@@ -1426,11 +1429,7 @@ export class RockEffects {
     puffs: number,
     strength: number
   ): void {
-    // Gold burns to smoke; the others leave dust of themselves.
-    const tint = dustOf(
-      rockSurface(rock.mineral),
-      rock.mineral === ROCK_MINERAL.metal ? 0.12 : 0.62
-    );
+    const tint = dustOf(rockSurface(rock.mineral), 0.62);
     const turn = this.random() * Math.PI * 2;
     const count = Math.round(puffs * BURST_LOOK[rock.mineral].dust);
     for (let i = 0; i < count; i++) {
@@ -1541,14 +1540,16 @@ export class RockEffects {
           this.spread()
         );
       }
-      const tint = dustOf(surface, 0.7);
+      // Struck gold spits a lick of fire that goes to thin smoke; the others puff dust of themselves.
+      const burns = chip.mineral === ROCK_MINERAL.metal;
+      const tint = burns ? METAL_FIRE : dustOf(surface, 0.7);
       const puffs = Math.round(7 * look.dust);
       for (let i = 0; i < puffs; i++) {
         const [ux, uy] = fan(1.8);
         const speed = (26 + this.random() * 60) * power;
         this.particle(
           frame,
-          PARTICLE_KIND.dust,
+          burns ? PARTICLE_KIND.blaze : PARTICLE_KIND.dust,
           chip.x,
           chip.y,
           chip.vx + ux * speed,
@@ -1556,8 +1557,8 @@ export class RockEffects {
           0.7 + this.random() * 0.6,
           5 * power,
           (15 + 10 * this.random()) * power,
-          scaled(tint, 0.8 + 0.4 * this.random()),
-          0.6,
+          burns ? tint : scaled(tint, 0.8 + 0.4 * this.random()),
+          burns ? 0.42 : 0.6,
           2,
           this.spread()
         );
@@ -1671,9 +1672,6 @@ export class RockEffects {
       const puffs = Math.round(6 + 5 * strength);
       for (let i = 0; i < puffs; i++) {
         const mineral = pair[(i >> 1) % 2] as RockMineralId;
-        if (BURST_LOOK[mineral].dust === 0) {
-          continue;
-        }
         const dust = dustOf(rockSurface(mineral), 0.5);
         const side = i % 2 === 0 ? 1 : -1;
         const speed = (16 + this.random() * 60) * strength;

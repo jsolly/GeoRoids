@@ -198,7 +198,8 @@ across the faces in the mineral's own light, never a face cut out in white: ever
 chip and crack still shows in it, on a failing rock most of all, whose far side it never reaches. The rock is itself again by 100 ms; the contact spot, no larger
 on a giant rock than on an ordinary one, burns white-hot. Sparks, chips, embers and a puff of dust
 spray along the bolt's reflected path with a small ring, more of them and
-farther on a bigger or more broken rock. The rock is thrown back along the blow, springs through its place and settles in two
+farther on a bigger or more broken rock. Gold throws no dust: it spits a lick of fire that goes to
+thin smoke. The rock is thrown back along the blow, springs through its place and settles in two
 or three damped swings; it is squashed, tipped over from the struck side by about 0.3 radians and
 wrenched round by half that, a big rock less than a small one. All of it is drawing: the body
 shrinks by as much as it moves, so it never leaves its hit circle (`rockPulses.ts`). A wave of
@@ -234,7 +235,7 @@ The cloud is a heap of 13 to 30 puffs of different sizes (`puffs.ts`), never one
 stain on the floor. Each puff is a small lit ball of billows, bright toward the key and dark away
 from it, thrown out with the chunks; it slows, swells and is eaten away from its thin edge inward,
 so the last of it is a wisp. Burning ones go from white through the mineral's color to dark smoke, the
-clefts last. After the first tenth of a second the cloud is darker than the chunks. It is drawn
+clefts last; warm fire whitens through yellow, never pink, and its white heart lights itself. After the first tenth of a second the cloud is darker than the chunks. It is drawn
 under every rock, chunk, pickup and ship, so it hides no danger and no pilot. Two rocks that break against each other
 make one blast of both minerals, bigger than either's. Each
 mineral goes its own way (`BURST_LOOK`, `SHARD_THROW`):
@@ -243,7 +244,8 @@ mineral goes its own way (`BURST_LOOK`, `SHARD_THROW`):
   off it and a curtain of glittering slivers between them, in a pale frost mist full of winking glints.
 - **Metal** tears: white-hot sparks racing out, a few heavy pieces that stay hot
   longest, out of an orange fire that burns down to thin dark smoke.
-- **Rubble** slumps: slow boulders, brown-black ash and a spill of embers, no ring.
+- **Rubble** slumps: slow boulders, a spill of embers and brown-black ash, with fire in under half of
+  it, so its glowing chunks stand out. No ring.
 - **Crystal** goes off point by point: five small bursts chase each other round it,
   each throwing its own spines of light, in violet dust that sparkles.
 

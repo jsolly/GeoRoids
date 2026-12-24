@@ -33,7 +33,8 @@ determinism, Markdown, YAML, TypeScript, Astro/Svelte diagnostics and benchmark 
 Actions contracts run `npm run check:actions` (actionlint and ShellCheck).
 Scenario tests run on five machines: one runs the server suite, and four share the browser
 suite's files, so few browsers compete for one machine's CPUs and a slow runner still finishes each
-scenario inside its time limit. Each browser machine first installs Chromium and runs
+scenario at least 20 s inside its time limit. `config/testing/vitest.ts` deals the files out by
+size, largest first, so a new file joins the machine with the least to play. Each browser machine first installs Chromium and runs
 `npm run check:shaders` and `npm run build` (which compiles and validates the Wiki). Railpack build
 runs `scripts/railpack-build.sh` on `ubuntu-24.04`: the Railpack release pinned
 as `railpackVersion` in `.railway/railway.ts` plans the checkout. The script
@@ -58,7 +59,8 @@ rate limits on hosted runners. It downloads Railpack, pulls Railpack's images
 from ghcr.io, and installs tools and packages, so a network or
 registry failure there is handled by re-running the failed jobs. A failure caused
 by a new third-party image or tool release, such as a re-pushed builder tag, needs
-an owner decision rather than a re-run. The other lanes run on arm64.
+an owner decision rather than a re-run. The browser scenarios run on x64 too, where Chromium draws
+each frame in about 60% of the time arm64 takes; the other lanes run on arm64.
 
 The required `ci` aggregate succeeds only when all four lanes succeed.
 Failed, cancelled, skipped or absent required evidence cannot pass. Lanes that

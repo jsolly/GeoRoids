@@ -170,7 +170,7 @@
       </Button>
       <div id="title-settings" class="settings" class:open={settingsOpen}>
         <p class="settings-title" aria-hidden="true">Settings</p>
-        <Preferences preferences={view.preferences} disabled={leaving} {onpreference} />
+        <Preferences preferences={view.preferences} disabled={!ready || leaving} {onpreference} />
         <a href="/wiki/" class="manual-link">
           <BookIcon aria-hidden="true" /><span>Field manual</span>
         </a>
@@ -181,7 +181,7 @@
       <ShipPicker
         selectedKit={view.selectedKit}
         portraits={view.portraits}
-        disabled={leaving}
+        disabled={!ready || leaving}
         {onselectship}
       />
       <ShipSpec kit={view.selectedKit} loadout={view.loadout} />

@@ -192,7 +192,7 @@ export class CanvasHangarRenderer {
       }
     }
     this.raster.draw(
-      { ...shared, parts, poses, casters, whole: this.whole, view, fog: false },
+      { ...shared, lamp: frame.lamp, parts, poses, casters, whole: this.whole, view, fog: false },
       this.plate.pixels(width, height),
       width,
       height

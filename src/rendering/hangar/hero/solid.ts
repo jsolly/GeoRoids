@@ -66,6 +66,8 @@ export const HERO = {
   cell: 20,
   /** Coated optics: a dark, sharp mirror. */
   lens: 21,
+  /** The bay's sealed floor: dark, level and a little wet, so lamps lie on it as pools. */
+  floor: 22,
 } as const;
 export type HeroMaterial = (typeof HERO)[keyof typeof HERO];
 

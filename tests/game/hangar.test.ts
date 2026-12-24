@@ -4,13 +4,16 @@ import { STOCK_LOADOUT, withModule } from '../../shared/loadout';
 import { Frames } from '../helpers/browser';
 import { it as test } from '../helpers/fixtures';
 import {
+  cardStat,
   closeHangar,
   HANGAR_FRAMES,
   joinAs,
   moduleCard,
   openGame,
   openRefit,
+  seatModules,
   shipSystem,
+  stageName,
 } from './game.helpers';
 
 test('A pilot weighs up a Torch Drive in the title hangar, fits it, sees it trade turn for thrust, and launches flying it', async ({
@@ -22,22 +25,28 @@ test('A pilot weighs up a Torch Drive in the title hangar, fits it, sees it trad
   try {
     await openRefit(page, frames, 'engine');
     const torch = moduleCard(page, 'engine-torch');
+    const kestrel = moduleCard(page, 'engine-standard');
     expect(await torch.getAttribute('aria-pressed')).toBe('false');
+    expect(await stageName(page).textContent()).toContain('Kestrel Drive');
     const stock = {
-      thrust: await shipSystem(page, 'thrust'),
-      turn: await shipSystem(page, 'turn'),
+      thrust: await cardStat(kestrel, 'thrust'),
+      turn: await cardStat(kestrel, 'turn'),
     };
 
-    // Held up over the fitted drive, it shows what it would change; put back, the ship is as it was.
+    // Held up over the fitted drive it takes its name; put back, the ship is as it was.
     await frames.act(() => torch.hover());
-    expect(await shipSystem(page, 'thrust')).toBeGreaterThan(stock.thrust);
-    await frames.act(() => moduleCard(page, 'engine-standard').hover());
-    expect(await shipSystem(page, 'thrust')).toBe(stock.thrust);
+    expect(await stageName(page).textContent()).toContain('Torch Drive');
+    expect(await stageName(page).textContent()).toContain('preview');
+    await frames.act(() => kestrel.hover());
+    expect(await stageName(page).textContent()).toContain('Kestrel Drive');
     expect(await torch.getAttribute('aria-pressed')).toBe('false');
 
     await frames.act(() => torch.click());
-    // The panel now reads the ship as refitted, not the hovered card's preview of it.
     expect(await torch.getAttribute('aria-pressed')).toBe('true');
+    expect(await stageName(page).textContent()).toContain('fitted');
+
+    // Closed up again, the ship's own figures are the refitted ship's.
+    await seatModules(page, frames);
     expect(await shipSystem(page, 'thrust')).toBeGreaterThan(stock.thrust);
     expect(await shipSystem(page, 'turn')).toBeLessThan(stock.turn);
     await closeHangar(page, frames);

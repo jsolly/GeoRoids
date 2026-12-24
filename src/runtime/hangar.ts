@@ -69,8 +69,6 @@ export interface HangarModuleView {
   readonly equipped: boolean;
   /** Against the equipped module: the stats this slot moves. */
   readonly compare: readonly HangarStatRow[];
-  /** Every system with this module fitted, against the ship as it flies: the systems panel's ghost. */
-  readonly systems: readonly HangarStatRow[];
 }
 
 interface HangarSlotView {
@@ -333,9 +331,6 @@ export function readHangarView(): HangarView {
             equipped: module.id === loadout[slot],
             compare: freezeRows(
               hangarStatRows(kitId, loadout, withModule(loadout, module.id), slot)
-            ),
-            systems: freezeRows(
-              hangarStatRows(kitId, loadout, withModule(loadout, module.id), null)
             ),
           })
         )

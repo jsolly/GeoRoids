@@ -84,6 +84,8 @@ function cssColor(color: Readonly<Rgb>, alpha = 1): string {
 const DISPLAY_FONT = '"Chakra Petch", system-ui, sans-serif';
 /** A drag shorter than this many pixels is a click. */
 const CLICK_SLOP = 6;
+/** Each drive lights on its own note, semitones from the stock one. */
+const BURN_NOTE: Readonly<Record<string, number>> = { 'engine-torch': -5, 'engine-vane': 5 };
 /** The bay's room tone under the hangar, as a loop level. */
 const HUM_LEVEL = 0.1;
 /** How far the score steps back while the hangar is open, dB, so the refit's own sounds lead. */
@@ -92,7 +94,6 @@ const HUM_RETRY_MS = 500;
 /** Callout plates: text sizes, spacing, and how firmly one keeps its side of its part. */
 const TAG = {
   large: { label: 11, name: 16, height: 46, pad: 13 },
-  small: { label: 11, name: 13, height: 38, pad: 9 },
   /** On a phone's open ship: the module alone, as the strip right below names its mount. */
   short: { label: 0, name: 12, height: 23, pad: 8 },
   gap: 10,
@@ -112,6 +113,8 @@ const PACE = {
   windowMs: 1500,
   fewest: 4,
   slowMs: 30,
+  /** A frame this quick leaves room to draw a plain screen at twice its pixels. */
+  fastMs: 20,
   step: 0.82,
   /** Slower than this, a move is drawn at `briskShare` density so it reads as motion; the still ship is not. */
   crawlMs: 70,
@@ -124,7 +127,7 @@ const PACE = {
  * The stage's size in pixels: the most it draws, and the least it is eased down
  * to. A phone's short stage stays sharp at a share of a desktop's cost.
  */
-const PIXELS = { most: 5_200_000, least: 1_000_000, density: 3 } as const;
+const PIXELS = { most: 5_200_000, least: 1_000_000, density: 3, fine: 2 } as const;
 
 interface Rect {
   readonly x: number;
@@ -142,9 +145,7 @@ interface Tag {
   readonly lit: boolean;
   readonly name: string;
   readonly label: string;
-  readonly look: (typeof TAG)['large' | 'small' | 'short'];
-  /** Whether a line runs from the plate to its part. */
-  readonly led: boolean;
+  readonly look: (typeof TAG)['large' | 'short'];
   plate: Rect;
 }
 
@@ -269,6 +270,8 @@ export class HangarStageController {
   private crawling = false;
   /** Share of the full density drawn, eased down on a machine that cannot hold the pace. */
   private share = 1;
+  /** Whether a plain screen's stage is drawn at `PIXELS.fine`: once, if the machine is quick enough. */
+  private fine: 'untried' | 'on' | 'off' = 'untried';
   readonly backend: 'webgl2' | 'canvas';
 
   constructor(
@@ -491,7 +494,14 @@ export class HangarStageController {
     };
     const cue = cues[event.kind];
     if (cue) {
-      playCue(cue, event.kind === 'unlatch' ? { semitones: -event.order * 0.7 } : undefined);
+      playCue(
+        cue,
+        event.kind === 'unlatch'
+          ? { semitones: -event.order * 0.7 }
+          : event.kind === 'ignite'
+            ? { semitones: BURN_NOTE[event.engine ?? ''] ?? 0 }
+            : undefined
+      );
     }
     if (event.kind === 'seat' && event.last) {
       this.events.seated();
@@ -554,7 +564,8 @@ export class HangarStageController {
   /** Device pixels per CSS pixel this frame. */
   private density(width: number, height: number, now: number): number {
     const holding = (pixels: number) => Math.max(1, Math.sqrt(pixels / (width * height)));
-    const device = window.devicePixelRatio || 1;
+    const screen = window.devicePixelRatio || 1;
+    const device = this.fine === 'on' ? Math.max(screen, PIXELS.fine) : screen;
     const full = Math.min(device, PIXELS.density, holding(PIXELS.most));
     const least = Math.min(full, holding(PIXELS.least));
     const density = Math.max(least, full * this.share);
@@ -565,7 +576,9 @@ export class HangarStageController {
    * Trade pixels for smoothness: when the middle frame of the last window is
    * slow the WebGL stage draws fewer device pixels, never under `PIXELS.least`
    * except while parts move on a machine that would otherwise show the move as
-   * two or three stills. The Canvas twin holds its own pixel budget.
+   * two or three stills. A quick machine on a plain screen goes the other way and
+   * draws it finer, so thin tubes and edges hold together. The Canvas twin holds
+   * its own pixel budget.
    */
   private keepPace(now: number): void {
     const took = now - this.lastFrameAt;
@@ -581,7 +594,13 @@ export class HangarStageController {
     this.paces.sort((a, b) => a - b);
     const median = this.paces[count >> 1] as number;
     if (median > PACE.slowMs) {
-      this.share *= PACE.step;
+      if (this.fine === 'on') {
+        this.fine = 'off';
+      } else {
+        this.share *= PACE.step;
+      }
+    } else if (median < PACE.fastMs && this.fine === 'untried' && this.share === 1) {
+      this.fine = 'on';
     }
     this.crawling = median > PACE.crawlMs;
     this.paces.length = 0;
@@ -621,8 +640,8 @@ export class HangarStageController {
 
   /**
    * One tag per module, on the part of it nearest the viewer: all of them while
-   * the whole ship is open, only the module in hand while one is selected or
-   * hovered on the seated ship. A module held up for comparison takes the name.
+   * the whole ship is open, else only the one under the pointer. The screen names
+   * the selected module over the stage, so nothing stands on it here.
    */
   private tags(
     { view, poses }: HangarFrame,
@@ -644,10 +663,10 @@ export class HangarStageController {
         bodies.push(seen.outline);
       }
       const slot = mountOf(part);
-      if (slot === null || part.moduleId === null || !seen) {
+      if (slot === null || slot === selectedSlot || part.moduleId === null || !seen) {
         continue;
       }
-      const lit = hoveredSlot === slot || hoverSlot === slot || selectedSlot === slot;
+      const lit = hoveredSlot === slot || hoverSlot === slot;
       if (
         ((!exploded || selectedSlot !== null) && !lit) ||
         !projectModelPoint(view, pose.model, ...part.anchor, p) ||
@@ -656,21 +675,16 @@ export class HangarStageController {
       ) {
         continue;
       }
-      const candidate = this.stage.comparing(slot);
-      const name = shipModule(candidate?.moduleId ?? part.moduleId).name;
-      const label = `${SLOT_LABEL[slot]}${candidate ? ' · preview' : ''}`.toUpperCase();
       nearest.set(slot, {
         slot,
         x: p.x,
         y: p.y,
         depth: p.depth,
         lit,
-        name,
-        label,
+        name: shipModule(part.moduleId).name,
+        label: SLOT_LABEL[slot].toUpperCase(),
         box: seen.box,
-        look: small ? (selectedSlot === null ? TAG.short : TAG.small) : TAG.large,
-        // The module in hand fills the view: its name needs no line to it.
-        led: selectedSlot === null,
+        look: small ? TAG.short : TAG.large,
         plate: seen.box,
       });
     }
@@ -748,12 +762,10 @@ export class HangarStageController {
   }
 
   /** A dark plate with a lit edge, and a short leader to the part it names. */
-  private drawTag({ x, y, lit, name, label, look, led, plate }: Tag): void {
+  private drawTag({ x, y, lit, name, label, look, plate }: Tag): void {
     const ctx = this.overlay;
     const color = lit ? LIT : QUIET;
-    if (led) {
-      this.drawLeader(x, y, plate, lit, color);
-    }
+    this.drawLeader(x, y, plate, lit, color);
     // The panels' own cut: a bevelled corner and a lit rim.
     const cut = 7;
     ctx.beginPath();

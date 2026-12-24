@@ -10,8 +10,10 @@ import {
   bayFog,
   type DeckState,
   HERO_LIGHT,
+  type HeroLamp,
   type HeroMood,
   type HeroSurface,
+  LAMP_OUT,
   shadeHero,
 } from './heroLight';
 import { groundAt, type OcclusionGrid, occlusionAt } from './occlusion';
@@ -75,6 +77,7 @@ interface RasterScene {
   readonly glow: number;
   readonly deck: DeckState;
   readonly mood: HeroMood;
+  readonly lamp?: HeroLamp;
   /** The bay: no cast shadow, fading into the dark. */
   readonly fog: boolean;
 }
@@ -152,6 +155,29 @@ function inwardOf(v: Float32Array, o: number, out: [number, number, number]): vo
   for (const k of [0, 1, 2] as const) {
     out[k] /= length;
   }
+}
+
+/** The most a facet triangle's normal turns along one of its sides, radians per model unit. */
+function curveOf(v: Float32Array, o: number): number {
+  let most = 0;
+  for (const [a, b] of [
+    [o, o + 8],
+    [o + 8, o + 16],
+    [o + 16, o],
+  ] as const) {
+    const run = Math.hypot(
+      at(v, b) - at(v, a),
+      at(v, b + 1) - at(v, a + 1),
+      at(v, b + 2) - at(v, a + 2)
+    );
+    const turn = Math.hypot(
+      at(v, b + 3) - at(v, a + 3),
+      at(v, b + 4) - at(v, a + 4),
+      at(v, b + 5) - at(v, a + 5)
+    );
+    most = Math.max(most, turn / Math.max(1e-5, run));
+  }
+  return most;
 }
 
 export class HeroRaster {
@@ -310,6 +336,7 @@ export class HeroRaster {
       sight: [0, 0, 1],
       view: [0, 0, 1],
       pixel: perPixel,
+      curve: 0,
       key: 1,
       open: 1,
       identity: scene.identity,
@@ -394,6 +421,7 @@ export class HeroRaster {
       n[1] = ny;
       n[2] = nz;
       surface.pixel = (this.depth[cell] as number) * perPixel;
+      surface.curve = Math.min(1.5, curveOf(v, o) * surface.pixel * 0.7);
       toKey(
         scene.key,
         m,
@@ -440,9 +468,15 @@ export class HeroRaster {
               )
             )
           : 0;
-      shadeHero(surface, scene.deck, onDeck ? standing.mood : scene.mood, out);
+      shadeHero(
+        surface,
+        scene.deck,
+        onDeck ? standing.mood : scene.mood,
+        scene.lamp ?? LAMP_OUT,
+        out
+      );
       if (scene.fog) {
-        bayFog(out, Math.hypot(wx, wy));
+        bayFog(out, wx, wy);
       }
       pixels[cell * 4] = out[0] * 255;
       pixels[cell * 4 + 1] = out[1] * 255;

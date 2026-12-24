@@ -10,11 +10,11 @@
   "port": 4460,
   "stackArgs": [],
   "command": "'bash' 'b.sh'",
-  "askedAt": 1798083502070,
+  "askedAt": 1798083517033,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p2r7/bounds-t48",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p2r7/bounds-t60",
     "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/p2r7/bounds-t48"
+      "/tmp/claude-0/s/855914813762/scratchpad/p2r7/bounds-t60"
     ],
     "links": [
       [

@@ -620,35 +620,45 @@ export const scenarios = {
     ],
   },
 
-  'mine-chain': {
+  'break-minerals': {
     description:
-      'Break two gold rocks in a row, one behind the other, so the second break earns the CHAIN ' +
-      'word: judge where it sits against the fire.',
+      'Break one rock of each mineral in turn, ice, crystal, rubble and metal, from one spot: ' +
+      'judge how each comes apart.',
     observerKit: 'scout',
+    pilots: 1,
+    // One rock on each side of the ship, all in range, so it only turns to the next.
     stage: (layout) => {
-      const scene = mineScene(layout, { material: 'metal', size: 40, look: 1, health: 60 });
-      const next = 40 + layout.profile.standoff + 20 + (layout.profile.touch ? 90 : 130);
-      const second = {
-        name: 'ore-2',
-        material: 'metal',
-        size: 40,
-        look: 3,
-        spin: 0.004,
-        health: 60,
+      const size = 40;
+      const reach = size + layout.profile.standoff + 20;
+      const sides = [
+        ['ice', layout.at(reach)],
+        ['crystal', layout.at(0, reach)],
+        ['rubble', layout.at(-reach)],
+        ['metal', layout.at(0, -reach)],
+      ];
+      return {
+        observer: layout.at(0),
+        rocks: sides.map(([material, at], look) => ({
+          name: material,
+          material,
+          size,
+          look,
+          spin: 0.004,
+          // Metal alone spends health hit by hit; the others break on their first bolt.
+          ...(material === 'metal' ? { health: 60 } : {}),
+          at,
+        })),
       };
-      return { ...scene, rocks: [...scene.rocks, { ...second, at: layout.at(next) }] };
     },
-    steps: [
-      { action: 'wingmen', mode: 'hold', fire: true, targets: ['left-wing', 'right-wing'] },
-      { action: 'mine', rock: 'ore', breakDelayMs: 130, captures: { break: 'break' } },
+    steps: ['ice', 'crystal', 'rubble', 'metal'].flatMap((rock) => [
       {
         action: 'mine',
-        rock: 'ore-2',
-        breakDelayMs: 300,
-        captures: { break: 'chain', after: 'debris' },
+        rock,
+        breakDelayMs: 130,
+        captures: { approach: rock, break: `${rock}-break`, after: `${rock}-debris` },
       },
-      { action: 'wait', ms: 1200 },
-    ],
+      { action: 'wait', ms: 1000 },
+    ]),
   },
 
   'rock-field': {
@@ -764,45 +774,35 @@ export const scenarios = {
     ],
   },
 
-  'sound-session': {
+  'heavy-damage': {
     description:
-      'About four minutes for the ear: one Hauler flies, mines, is struck twice, flies on, hauls a ' +
-      'rock home past the furnace, circles the hearth and leaves. Judge the music with it.',
-    observerKit: 'hauler',
+      'A half-broken hull rams a rock, which leaves it a quarter, and flies on: judge the ' +
+      'scorched plating, the smoke and the sparks at a half and at a quarter.',
+    observerKit: 'scout',
     pilots: 1,
-    // West of Town Square, on the line its hearth takes a cargo from. Nothing but these rocks for the
-    // whole flight (`holdField`), every circle and leg flies clear of them, and all of it lies within
-    // 2,800 of the start: the server puts a rock farther off than that to sleep, a towed one too.
-    stage: () => ({
-      holdField: true,
-      observer: { x: -2700, y: 0 },
-      rocks: [
-        { name: 'ore-1', material: 'metal', size: 40, health: 300, at: { x: -2550, y: -400 } },
-        { name: 'ore-2', material: 'metal', size: 46, health: 300, at: { x: -2780, y: -700 } },
-        { name: 'ice-1', material: 'ice', size: 36, at: { x: -2450, y: -880 } },
-        { name: 'ice-2', material: 'crystal', size: 44, at: { x: -2570, y: -1130 } },
-        { name: 'ore-3', material: 'metal', size: 42, health: 300, at: { x: -2350, y: -1330 } },
-        { name: 'wall-1', material: 'metal', size: 58, health: 300, at: { x: -2500, y: -2300 } },
-        { name: 'wall-2', material: 'metal', size: 58, health: 300, at: { x: -3000, y: -2200 } },
-        { name: 'cargo', material: 'rubble', size: 60, look: 1, at: { x: -2100, y: 0 } },
-      ],
+    // Just under half left, and no spawn protection to wait out. The hull mends about 5 points
+    // before the ram, the one `take-damage` makes, which costs 25; the flight on is over before
+    // it mends again, 5 s after a blow.
+    stage: (layout) => ({
+      observer: layout.at(0),
+      health: 45,
+      joinProtection: false,
+      rocks: [{ name: 'wall', material: 'rubble', size: 40, at: layout.at(420) }],
     }),
     steps: [
-      { action: 'cruise', ms: 40_000, radius: 320 },
-      ...['ore-1', 'ore-2', 'ice-1', 'ice-2', 'ore-3'].map((rock) => ({ action: 'mine', rock })),
-      { action: 'cruise', ms: 16_000, radius: 260, offsetY: -260 },
-      { action: 'flyTo', target: { x: -2500, y: -1850 }, arrive: 80, brake: false },
-      { action: 'ram', rock: 'wall-1' },
-      { action: 'wait', ms: 1500 },
-      { action: 'ram', rock: 'wall-2' },
-      { action: 'flyTo', target: { x: -2300, y: -1300 }, arrive: 120, brake: false },
-      { action: 'cruise', ms: 12_000, radius: 260 },
-      { action: 'flyTo', target: { x: -1890, y: 0 }, arrive: 60, timeoutMs: 30_000 },
-      { action: 'tow', rock: 'cargo' },
-      { action: 'deliver', furnace: TOWN, timeoutMs: 60_000 },
-      { action: 'cruise', center: 'town', radius: 260, ms: 24_000 },
-      { action: 'flyTo', target: { x: -1500, y: -900 }, brake: false },
-      { action: 'cruise', ms: 10_000, radius: 320 },
+      { action: 'capture', name: 'half', delayMs: 300 },
+      { action: 'ram', rock: 'wall', captures: { impact: 'impact', after: 'quarter' } },
+      // Back to open ground, away from the rock.
+      {
+        action: 'cruise',
+        ms: 4000,
+        radius: 120,
+        offsetY: 260,
+        captures: [
+          { atMs: 1200, name: 'limping-a' },
+          { atMs: 3000, name: 'limping-b' },
+        ],
+      },
     ],
   },
 
@@ -904,27 +904,6 @@ export const scenarios = {
         captures: { warned: 'warned', late: 'late', dodged: 'dodged' },
       },
       { action: 'cruise', ms: 3000, radius: 320, captures: [{ atMs: 2500, name: 'after' }] },
-    ],
-  },
-
-  'hud-eight': {
-    description:
-      'Eight meteors, one at a time from every side, fall on a laden pilot who never turns: the ' +
-      'proof that no panel, plate or mark lies over the rock, its trail or its path.',
-    observerKit: 'scout',
-    wingmanKits: ['hauler', 'scout'],
-    hazard: {
-      kind: 'meteors',
-      endsInMs: 170_000,
-      target: 'Vega',
-      // The first falls while the clip settles.
-      bearings: [225, 270, 315, 0, 45, 90, 135, 180, 225],
-      gapMs: 3700,
-    },
-    stage: (layout) => ({ ...flightScene(layout, { ringRadius: 720 }), cargo: 60 }),
-    steps: [
-      { action: 'wingmen', mode: 'follow', fire: false },
-      { action: 'wait', ms: 31_500 },
     ],
   },
 

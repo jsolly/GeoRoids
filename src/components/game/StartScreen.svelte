@@ -5,6 +5,8 @@
   import SlidersIcon from '@lucide/svelte/icons/sliders-horizontal';
   import WrenchIcon from '@lucide/svelte/icons/wrench';
   import type { Snippet } from 'svelte';
+  import type { Attachment } from 'svelte/attachments';
+  import { on } from 'svelte/events';
   import { getShipKit } from '../../../shared/shipKits';
   import type { ShipKitId } from '../../../shared-types';
   import type { GameMenuView, GamePreference } from '../../runtime/uiTypes';
@@ -20,8 +22,8 @@
     view,
     playerName = $bindable(''),
     ready,
-    joining,
     leaving,
+    onleft,
     initializationError,
     joinError,
     onjoin,
@@ -34,9 +36,10 @@
     view: GameMenuView;
     playerName: string;
     ready: boolean;
-    joining: boolean;
     /** The panels peel off the stage: from the press until they are gone. */
     leaving: boolean;
+    /** They have gone, or cannot be seen going. */
+    onleft: () => void;
     initializationError: string | null;
     joinError: string | null;
     onjoin: (name: string) => void;
@@ -47,9 +50,24 @@
     children?: Snippet;
   } = $props();
 
+  /** The console is the last panel out, on every layout; a cut-short exit counts as one made. */
+  const watchExit: Attachment<HTMLElement> = (dock) => {
+    const moved = ({ animationName }: AnimationEvent) => {
+      if (leaving && animationName.endsWith('to-below')) {
+        onleft();
+      }
+    };
+    const offs = [on(dock, 'animationend', moved), on(dock, 'animationcancel', moved)];
+    return () => {
+      for (const off of offs) {
+        off();
+      }
+    };
+  };
+
   function submit(event: SubmitEvent) {
     event.preventDefault();
-    if (ready && !joining) {
+    if (ready && !leaving) {
       onjoin(playerName);
     }
   }
@@ -83,7 +101,7 @@
   data-motion={view.preferences.motion ? 'on' : 'off'}
   aria-labelledby="game-title"
 >
-  <form onsubmit={submit} class="layout" aria-busy={joining}>
+  <form onsubmit={submit} class="layout" aria-busy={leaving}>
     <!-- The hero shot frames itself in this window (read by the title stage); a drag here turns
          the ship. The partner's tag follows the second ship through the stage's own variables. -->
     <div
@@ -107,7 +125,7 @@
       <!-- The heading is the plain word; the drawn wordmark beside it is decoration. -->
       <h1 id="game-title" class="sr-only">GeoRoids</h1>
       <TitleWordmark />
-      <p class="tagline">A cooperative spaceship game</p>
+      <p class="tagline">Two pilots against the world</p>
     </header>
 
     <div class="tools">
@@ -128,7 +146,7 @@
       </Button>
       <div id="title-settings" class="settings" class:open={settingsOpen}>
         <p class="settings-title" aria-hidden="true">Settings</p>
-        <Preferences preferences={view.preferences} disabled={joining} {onpreference} />
+        <Preferences preferences={view.preferences} disabled={leaving} {onpreference} />
         <a href="/wiki/" class="manual-link">
           <BookIcon aria-hidden="true" /><span>Field manual</span>
         </a>
@@ -139,7 +157,7 @@
       <ShipPicker
         selectedKit={view.selectedKit}
         portraits={view.portraits}
-        disabled={joining}
+        disabled={leaving}
         {onselectship}
       />
       <ShipSpec kit={view.selectedKit} loadout={view.loadout} />
@@ -148,7 +166,7 @@
         type="button"
         variant="outline"
         class="hangar-key"
-        disabled={!ready || joining}
+        disabled={!ready || leaving}
         onclick={onhangar}
       >
         <WrenchIcon aria-hidden="true" />
@@ -158,7 +176,7 @@
       </Button>
     </div>
 
-    <div class="dock">
+    <div class="dock" {@attach watchExit}>
       {#if initializationError}
         <div role="alert" class="notice">
           <p>{initializationError}</p>
@@ -178,17 +196,17 @@
           maxlength={20}
           autocomplete="nickname"
           placeholder={view.fallbackName}
-          disabled={joining}
+          disabled={leaving}
           aria-describedby={joinError ? 'join-error' : undefined}
           class="pilot-input"
         />
       </div>
-      <button id="start-game" type="submit" class="enter" disabled={!ready || joining}>
+      <button id="start-game" type="submit" class="enter" disabled={!ready || leaving}>
         <span class="enter-chevrons" aria-hidden="true">
           <svg viewBox="0 0 24 16"><path d="M2 2l6 6-6 6M9 2l6 6-6 6M16 2l6 6-6 6" /></svg>
         </span>
         <span class="enter-label">
-          {joining ? 'Launching…' : ready ? 'Enter Universe' : 'Preparing game…'}
+          {leaving ? 'Launching…' : ready ? 'Enter Universe' : 'Preparing game…'}
         </span>
         <span class="enter-chevrons flip" aria-hidden="true">
           <svg viewBox="0 0 24 16"><path d="M2 2l6 6-6 6M9 2l6 6-6 6M16 2l6 6-6 6" /></svg>
@@ -199,7 +217,7 @@
           <h2 id="crew-title" class="crew-count">
             <span class="live-dot" aria-hidden="true"></span>{flying}
           </h2>
-          <p class="crew-copy">Two pilots against the world</p>
+          <p class="crew-copy">Everyone shares one universe</p>
         </div>
         <CopyControl
           id="invite-link"
@@ -343,6 +361,7 @@
     font-weight: 600;
     letter-spacing: 0.02em;
     text-shadow: 0 1px 8px rgb(3 7 18 / 90%);
+    white-space: nowrap;
   }
 
   .tools {
@@ -765,15 +784,6 @@
       gap: 0 18px;
     }
   }
-  @media (max-width: 1500px) {
-    .manual-link span {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      overflow: hidden;
-      clip-path: inset(50%);
-    }
-  }
   /* Too narrow for it beside the launch: the tag over the partner's ship says who is out there. */
   @media (max-width: 1000px) {
     .crew-text {
@@ -831,12 +841,15 @@
     .turn-cue span {
       display: none;
     }
+    /* The ship below it is small here: whose it is matters, not which. */
     .partner-tag {
-      font-size: 0.88rem;
+      font-size: 0.82rem;
     }
-    /* The tag over the partner's ship says it; the line would sit on that ship. */
-    .tagline {
+    .partner-ship {
       display: none;
+    }
+    .tagline {
+      font-size: clamp(0.88rem, 4.1vw, 1rem);
     }
     .brand {
       width: auto;
@@ -993,7 +1006,6 @@
     }
     .hangar-note,
     .settings-title,
-    .tagline,
     .crew-text,
     .partner-tag,
     .turn-cue {

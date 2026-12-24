@@ -1,5 +1,5 @@
 // node run.mjs JOB : time or picture the renderer on a real frame
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 const here = dirname(fileURLToPath(import.meta.url));
@@ -15,7 +15,7 @@ page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') 
 await page.route('https://bench.localhost/**', (r) => r.fulfill({ contentType: 'text/html', body: '<!doctype html><title>b</title>' }));
 await page.goto('https://bench.localhost/');
 await page.evaluate((s) => { globalThis.SCENE = s; }, JSON.parse(readFileSync(join(here, 'scene.json'), 'utf8')));
-for (const b of job.builds) await page.addScriptTag({ type: 'module', content: readFileSync(join(here, `bundle-${b}.js`), 'utf8') });
+for (const b of job.builds) await page.addScriptTag({ type: 'module', content: [0, 1, 2, 3, 4, 5].map((i) => `bundle-${b}.${i}.txt.js`).filter((f) => existsSync(join(here, f))).map((f) => readFileSync(join(here, f), 'utf8')).join('') });
 await page.addScriptTag({ content: readFileSync(join(here, 'page.js'), 'utf8') });
 await page.waitForFunction((n) => Object.keys(globalThis.builds ?? {}).length === n, job.builds.length);
 for (const b of job.builds) await page.evaluate((n) => ready(n), b);

@@ -40,5 +40,5 @@ const r = await build({ configFile: false, logLevel: 'warn', root: ROOT,
   build: { assetsInlineLimit: Number.POSITIVE_INFINITY, write: false, minify: false, emptyOutDir: false, target: 'esnext', rolldownOptions: { input: 'virtual:b', output: { format: 'es', codeSplitting: false } } } });
 const out = (Array.isArray(r) ? r : [r]).flatMap((o) => o.output).filter((c) => c.type === 'chunk');
 if (out.length !== 1) throw new Error('chunks ' + out.length);
-writeFileSync(join(here, `bundle-${NAME}.js`), out[0].code.replace(/^\/\/(#(end)?region| \.\.).*$/gm, ''));
+{ const t = out[0].code.replace(/^\/\/(#(end)?region| \.\.).*$/gm, ''); for (let i = 0; i * 1.2e6 < t.length; i++) writeFileSync(join(here, `bundle-${NAME}.${i}.txt.js`), t.slice(i * 1.2e6, (i + 1) * 1.2e6)); }
 console.log(NAME, out[0].code.length);

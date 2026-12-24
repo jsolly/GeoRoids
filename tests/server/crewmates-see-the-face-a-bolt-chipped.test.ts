@@ -1,7 +1,7 @@
 /* @vitest-environment node */
 import { expect, it as test } from 'vitest';
 import { LASER } from '../../shared/constants/gameplay';
-import { chipsSince, rockIn, testWorld } from './server.helpers';
+import { chipsSince, drawnShot, rockIn, testWorld } from './server.helpers';
 
 /** Open field far from Town Square's furnace intake and the landmark belt. */
 const FIELD = { x: -9_000, y: 9_000 };
@@ -86,5 +86,31 @@ test('A bolt fired into a hollow of a jagged boulder chips it at the edge a hull
     expect(depths, name).toHaveLength(1);
     expect(depths[0], name).toBeGreaterThan(RIM.min);
     expect(depths[0], name).toBeLessThan(RIM.max);
+  }
+});
+
+test('A pilot on a slow phone sees a bolt stop at the boulder it strikes, never come out of the far side', async () => {
+  const world = await testWorld({
+    seed: 37,
+    scene: {
+      pilots: [{ name: 'West', kit: 'scout', at: FIELD }],
+      rocks: [{ id: 'boulder', material: 'metal', size: SIZE, at: BOULDER }],
+      pickupsAt: { x: FIELD.x - 2_400, y: FIELD.y - 2_400 },
+    },
+  });
+  // Sixty, ten and three repaints a second: on the slowest a bolt crosses the boulder between two.
+  for (const ticksPerRepaint of [1, 6, 20]) {
+    const { toRock, size, drawn } = await drawnShot(
+      world,
+      world.pilot('West'),
+      'boulder',
+      ticksPerRepaint
+    );
+    await world.step(60);
+    const shown = drawn.filter((along) => along !== null);
+    expect(shown.length, `${ticksPerRepaint} ticks a repaint`).toBeGreaterThan(0);
+    expect(Math.max(...shown), `${ticksPerRepaint} ticks a repaint`).toBeLessThan(
+      toRock - size + LASER.HIT_RADIUS
+    );
   }
 });

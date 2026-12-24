@@ -50,25 +50,25 @@
   }
   .spec-stats {
     display: grid;
-    gap: 9px;
+    gap: clamp(8px, 1.3vh, 13px);
     margin: 0;
   }
   .spec-stat {
     display: grid;
-    grid-template-columns: 6rem minmax(0, 1fr);
+    grid-template-columns: 7rem minmax(0, 1fr);
     align-items: center;
   }
   .spec-stat dt {
-    color: #a3b1c6;
+    color: #c3cede;
     font-family: 'Chakra Petch', var(--font-sans);
-    font-size: 0.88rem;
+    font-size: 1rem;
     font-weight: 600;
     letter-spacing: 0.06em;
     text-transform: uppercase;
   }
   .spec-stat dd {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 3.4rem;
+    grid-template-columns: minmax(0, 1fr) 3.8rem;
     align-items: center;
     gap: 10px;
     margin: 0;
@@ -76,7 +76,7 @@
   .spec-value {
     color: #f8fafc;
     font-family: 'Chakra Petch', var(--font-sans);
-    font-size: 1.25rem;
+    font-size: 1.4rem;
     font-weight: 700;
     font-variant-numeric: tabular-nums;
     line-height: 1;
@@ -84,7 +84,7 @@
   }
   .spec-bar {
     position: relative;
-    height: 9px;
+    height: 11px;
     background: repeating-linear-gradient(
       90deg,
       rgb(148 163 184 / 20%) 0 calc(10% - 2px),
@@ -151,7 +151,7 @@
     justify-content: space-between;
     gap: 12px;
     margin: 0;
-    font-size: 0.95rem;
+    font-size: 1.05rem;
   }
   .spec-ability {
     color: #fef3c7;
@@ -172,8 +172,8 @@
     display: inline-flex;
     align-items: center;
     gap: 7px;
-    color: #a3b1c6;
-    font-size: 0.85rem;
+    color: #c3cede;
+    font-size: 1rem;
   }
   .key-rival {
     display: inline-block;
@@ -190,11 +190,13 @@
     }
     .spec-stat {
       grid-template-columns: minmax(0, 1fr);
-      gap: 3px;
+      gap: 5px;
     }
     .spec-stat dt {
       grid-area: 1 / 1;
-      line-height: 1.15rem;
+      font-size: 0.9rem;
+      line-height: 1.2rem;
+      align-self: start;
     }
     .spec-stat dd {
       grid-area: 1 / 1;
@@ -203,7 +205,8 @@
     }
     .spec-value {
       order: -1;
-      line-height: 1.15rem;
+      font-size: 1.2rem;
+      line-height: 1.2rem;
     }
     .spec-bar {
       height: 6px;

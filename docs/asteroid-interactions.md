@@ -56,8 +56,8 @@ cargo moves there; the browser runs the same step for its own cable
 or drops it on a frame the server carries the hull, so a ride never banks pull
 that lands all at once when the pilot flies again. On a contour rail the pull is
 taken from the speed along the rail first and the guidance then turns the hull at
-the speed that is left (`Ship.railVelocity`), the way the server judges the step,
-so a hull its cable holds nearly still crawls in to its rail and keeps it. Cruise reads speed along the
+the speed that is left, in both `Ship` and `PlayerMotionService.validContourRoute`,
+so a hull its cable holds nearly still keeps its rail. Cruise reads speed along the
 nose, never the length of the velocity, so a cable that draws a hull backward is
 met with thrust forward and the moored hull settles.
 A fresh cable and a snap each reach nearby pilots as a

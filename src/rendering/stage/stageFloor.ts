@@ -93,6 +93,10 @@ export const FLOOR_INK = {
   farFloor: 0.16,
   /** How far a line's glow is drawn, in glow radii: past this nothing of it shows. */
   glowReach: 2.5,
+  /** Lines keep play's width this far down the camera's view, past where a launch lands; beyond it they thin with distance, or their glow would smear the horizon. */
+  full: 1100,
+  /** Core half width no line goes under, in CSS pixels: from there it fades instead. */
+  finest: 0.5,
 } as const;
 
 export const CHANNELS = [0, 1, 2] as const;

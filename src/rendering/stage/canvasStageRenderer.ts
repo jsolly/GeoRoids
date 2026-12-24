@@ -119,9 +119,11 @@ interface PlateSubject {
   };
 }
 
-/** The nebula is soft: the twin works it out on a grid this wide and lets the canvas smooth it. */
-const DOME_COLUMNS = 96;
-/** So is the cloud the launch crosses: its longer side in cells. */
+/**
+ * The nebula is soft, and so is the cloud the launch crosses: the twin works them out on grids of
+ * this many cells along the longer side and lets the canvas smooth them.
+ */
+const DOME_CELLS = 96;
 const VEIL_CELLS = 112;
 
 function scratchCanvas(): CanvasRenderingContext2D {
@@ -381,8 +383,9 @@ export class CanvasStageRenderer {
   /** The nebula over the whole shot, and the moon in it. */
   private drawSky({ view, moon, ambient }: StageFrame): void {
     const { ctx } = this;
-    const columns = DOME_COLUMNS;
-    const rows = Math.max(8, Math.round((columns * view.height) / view.width));
+    const longest = Math.max(view.width, view.height);
+    const columns = Math.max(8, Math.round((DOME_CELLS * view.width) / longest));
+    const rows = Math.max(8, Math.round((DOME_CELLS * view.height) / longest));
     const image = this.dome.createImageData(columns, rows);
     const [origin, across, down] = skyRays(view);
     const { dome } = stageSky();
@@ -545,7 +548,7 @@ export class CanvasStageRenderer {
     const { view } = frame;
     const model = this.models.ships[hero.kit];
     const { parts, whole } = model;
-    const ship = shipBody(model, hero.ship, hero.stowed);
+    const ship = shipBody(model, hero.ship, hero.stowed, 'far');
     const pad = setBody(this.models.pads[hero.kit], hero.pad);
     const onDeck = {
       grid: whole,

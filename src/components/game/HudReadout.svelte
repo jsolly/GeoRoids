@@ -4,7 +4,7 @@
   let { view }: { view: HudReadoutView } = $props();
 </script>
 
-<!-- The canvas HUD's crash warning, losses, event clock and crew roster, in words for screen readers. -->
+<!-- The canvas HUD's crash warning, losses, event line and crew roster, in words for screen readers. -->
 <div class="sr-only">
   <p id="incoming-readout" role="alert">{view.incoming ?? ''}</p>
   <p id="loss-readout" role="alert">{view.loss ?? ''}</p>

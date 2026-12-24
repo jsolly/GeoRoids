@@ -43,10 +43,12 @@ import { meshAtlas } from './meshes';
 import { MESH_FLOATS_PER_VERTEX, MESH_MATERIAL } from './meshGeometry';
 import { assembleVertex, bankVertex, orientNormal, placeVertex } from './meshPlacement';
 import {
+  BLAZE_LOOK,
   DUST_LOOK,
   PARTICLE_FLOATS,
   PARTICLE_KIND,
   particleCurlAt,
+  particleLiesLow,
   particlePositionAt,
   particleSizeAt,
 } from './particles';
@@ -77,6 +79,7 @@ import {
   SHADING,
   SHADOW_DIRECTION,
   shadeFacet,
+  VIGNETTE_BODY_SHARE,
 } from './shading';
 import { type ShipLamps, shipLamps } from './shipDetail';
 import { meshAt } from './shipFits';
@@ -231,16 +234,14 @@ export class CanvasSceneRenderer {
       this.paintLines(ctx, frame.floorLines, frame.floorLineCount, pixel);
       this.paintShadows(ctx, frame);
       this.paintParticles(ctx, frame, pixel, 'dust');
+      this.paintVignette(ctx, frame, VIGNETTE_BODY_SHARE);
       // Ribbons sit at effect height, under every body as the GL depth test puts them.
       this.paintRibbons(ctx, frame);
       this.rocks.paint(ctx, frame, pixel);
       this.paintMeshes(ctx, frame, pixel);
       this.paintLines(ctx, frame.lines, frame.lineCount, pixel);
       this.paintParticles(ctx, frame, pixel, 'effects');
-      ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
-      ctx.globalCompositeOperation = 'source-over';
-      ctx.globalAlpha = 1;
-      this.paintVignette(ctx, frame);
+      this.paintVignette(ctx, frame, 1 - VIGNETTE_BODY_SHARE);
     } finally {
       ctx.restore();
     }
@@ -1011,7 +1012,7 @@ export class CanvasSceneRenderer {
       const t0 = d[o + 4] as number;
       const life = d[o + 5] as number;
       const age = time - t0;
-      if ((d[o + 12] === PARTICLE_KIND.dust) !== (layer === 'dust')) {
+      if (particleLiesLow(d[o + 12] as number) !== (layer === 'dust')) {
         continue;
       }
       if (age < 0 || age > life || life <= 0) {
@@ -1069,6 +1070,10 @@ export class CanvasSceneRenderer {
         );
         continue;
       }
+      if (kind === PARTICLE_KIND.blaze) {
+        this.paintBlaze(ctx, x, y, size, pixel, [r, g, b, a], d[o + 15] as number, progress);
+        continue;
+      }
       ctx.globalCompositeOperation = 'lighter';
       if (kind === PARTICLE_KIND.spark) {
         const decay = Math.exp(-drag * age);
@@ -1094,23 +1099,64 @@ export class CanvasSceneRenderer {
     ctx.globalCompositeOperation = 'source-over';
   }
 
-  private paintVignette(ctx: SceneCanvasContext, frame: SceneFrame): void {
-    const { width, height } = frame.view;
+  /** A break's body of fire: billows round a heart, each cooling from white to soot, the outer ones first. */
+  private paintBlaze(
+    ctx: SceneCanvasContext,
+    x: number,
+    y: number,
+    size: number,
+    pixel: number,
+    color: readonly [number, number, number, number],
+    seed: number,
+    progress: number
+  ): void {
+    const fray = Math.max(0, progress - BLAZE_LOOK.frayFrom) / (1 - BLAZE_LOOK.frayFrom);
+    const alpha = color[3] * (1 - fray ** 2) * 0.9;
+    for (let i = BLAZE_BILLOWS - 1; i >= 0; i--) {
+      const out = Math.sqrt(i / BLAZE_BILLOWS) * 0.68;
+      const angle = seed * 6.28 + i * 2.4 + progress * 0.8;
+      const heat = 1.25 - (progress / BLAZE_LOOK.outBy) * 1.2 - out * 0.8;
+      const white = Math.min(1, Math.max(0, (heat - 0.75) / 0.4));
+      const flame = Math.min(1, Math.max(0, (heat - 0.1) / 0.5));
+      const channel = (c: 0 | 1 | 2): number => {
+        const fire = color[c] * BLAZE_LOOK.flame * (0.55 + 0.45 * flame);
+        const hot = (color[c] * 0.3 + 0.7) * BLAZE_LOOK.white;
+        return (0.06 + color[c] * 0.08) * (1 - flame) + (fire + (hot - fire) * white) * flame;
+      };
+      const span = size * (0.5 - 0.22 * out) * (1 - 0.3 * fray);
+      const at = [x + Math.cos(angle) * out * size, y + Math.sin(angle) * out * size] as const;
+      ctx.globalCompositeOperation = 'source-over';
+      paintPuff(ctx, ...at, span, pixel, [channel(0), channel(1), channel(2), alpha]);
+    }
+  }
+
+  /**
+   * `share` of the edge darkening over everything painted so far. The bodies are painted between
+   * two of these, so they keep most of their light at the screen's edge.
+   */
+  private paintVignette(ctx: SceneCanvasContext, frame: SceneFrame, share: number): void {
+    const { centerX, centerY, zoom } = frame.view;
+    const width = frame.view.width / zoom;
+    const height = frame.view.height / zoom;
     const radius = Math.hypot(width, height) / 2;
     const gradient = ctx.createRadialGradient(
-      width / 2,
-      height / 2,
+      centerX,
+      centerY,
       radius * 0.45,
-      width / 2,
-      height / 2,
+      centerX,
+      centerY,
       radius
     );
-    gradient.addColorStop(0, 'rgba(0,0,0,0)');
-    gradient.addColorStop(1, 'rgba(0,0,0,0.45)');
+    gradient.addColorStop(0, colorStyle(0, 0, 0, 0));
+    gradient.addColorStop(1, colorStyle(0, 0, 0, 0.45 * share));
+    ctx.globalCompositeOperation = 'source-over';
     ctx.fillStyle = gradient;
-    ctx.fillRect(0, 0, width, height);
+    ctx.fillRect(centerX - width / 2, centerY - height / 2, width, height);
   }
 }
+
+/** Billows a break's fire is painted from. */
+const BLAZE_BILLOWS = 14;
 
 /** Puffs under this radius in device pixels are plain dots: too small to show a soft edge. */
 const SOFT_PUFF_PIXELS = 4;

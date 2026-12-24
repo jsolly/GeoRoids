@@ -4,8 +4,6 @@ import type { Position, Velocity } from '../shared-types';
 export const PLAYER_MOTION = {
   maxSessions: 128,
   reconnectGraceMs: 2000,
-  /** Poses of an earlier epoch are still on their way this long after a new one opens. */
-  closedEpochMs: 2000,
   /**
    * After the live socket is gone, restore the last ship only inside this
    * window. Longer gaps start a new flight with the saved score.

@@ -186,7 +186,7 @@ export class GameEngine {
     () => this.resolveToolFlights(),
     () => this.furnaceDeliveries.advance(),
     (frame) => this.asteroidField.advanceFixtureSeeding(frame),
-    (_frame, now) => this.asteroidHitFeedback.emit(this.laserCombat.advance(now)),
+    () => this.asteroidHitFeedback.emit(this.laserCombat.advance()),
     () => this.contactCombat.advance(),
     (_frame, now) => this.surgeRings.advance(now),
     () => this.cargoOffload.advance(),

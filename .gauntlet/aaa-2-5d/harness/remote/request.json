@@ -12,58 +12,10 @@
       "case": "phone-hud-eight",
       "runner": "ubuntu-24.04-arm",
       "minutes": 50
-    },
-    {
-      "id": "command-desktop-hud-busy",
-      "case": "desktop-hud-busy",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 50
-    },
-    {
-      "id": "command-phone-hud-busy",
-      "case": "phone-hud-busy",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 50
-    },
-    {
-      "id": "command-desktop-hud-rescue",
-      "case": "desktop-hud-rescue",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 50
-    },
-    {
-      "id": "command-phone-hud-rescue",
-      "case": "phone-hud-rescue",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 50
-    },
-    {
-      "id": "command-desktop-hud-downed",
-      "case": "desktop-hud-downed",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 50
-    },
-    {
-      "id": "command-phone-hud-downed",
-      "case": "phone-hud-downed",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 50
-    },
-    {
-      "id": "command-desktop-hud-haul",
-      "case": "desktop-hud-haul",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 50
-    },
-    {
-      "id": "command-phone-hud-haul",
-      "case": "phone-hud-haul",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 50
     }
   ],
   "collect": "sout",
   "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4",
-  "askedAt": 1798123031281,
-  "target": "b72287aa7c39999876e46e8ab50defa7238a8dd1"
+  "askedAt": 1798123031285,
+  "target": "4a9002de9ae4a9dc121617ca01ba6458d180089f"
 }

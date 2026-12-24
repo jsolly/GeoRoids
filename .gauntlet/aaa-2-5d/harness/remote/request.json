@@ -1,14 +1,41 @@
 {
-  "kind": "run",
+  "kind": "play",
   "jobs": [
     {
-      "id": "command",
-      "runner": "ubuntu-24.04",
-      "minutes": 40
+      "id": "play",
+      "runner": "macos-15",
+      "minutes": 14
     }
   ],
-  "collect": "tout",
-  "command": "mkdir -p tout; (npm run build && npx vitest run --config config/testing/vitest.ts) > tout/tests.log 2>&1",
-  "askedAt": 1798143951644,
-  "target": "b2ee9263a0f0f6f6b733fbf69b8b7833b9f19406 with uncommitted edits"
+  "port": 4480,
+  "stackArgs": [
+    "--netem",
+    "--delay",
+    "75",
+    "--loss",
+    "0.02"
+  ],
+  "command": "'node' '/home/user/wt-speed-terrain/.gauntlet/aaa-2-5d/harness/sync.mjs' '--client-port' '4480' '--out' '/tmp/claude-0/s/855914813762/scratchpad/checks/s-bad2' '--world-renderer' 'webgl2'",
+  "askedAt": 1798144017170,
+  "scratch": {
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/checks/s",
+    "folders": [
+      "/tmp/claude-0/s/855914813762/scratchpad/checks/s"
+    ],
+    "links": [
+      [
+        "/tmp/claude-0/s/855914813762/scratchpad/checks/exp",
+        "."
+      ],
+      [
+        "/home/user/wt-speed-terrain/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ]
+    ]
+  },
+  "target": "745a9981d5ef755a523cd85cad6a7fef213e4d49 with uncommitted edits"
 }

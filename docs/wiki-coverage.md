@@ -166,9 +166,9 @@ while the surviving deterministic cases define the automated proof.
   Death, explicit leave, or expired reconnect grace drops hardware with its
   health intact. Broken or exhausted hardware respawns loose and full.
 - Damaged ships show a round hull arc, a partner's only while they are hurt. A meteor or heavy rock on course is called before it lands. The top-left HUD carries
-  hull, cargo, bank, tool and kit over a one-line build order that opens on a crew
-  delivery or a furnace approach; the roster lists partners only. Phones add three
-  equal pads (Brake, Lock, tool with its charge) on the radar's baseline.
+  hull, cargo, bank and the tow over a one-line build order that opens on a crew
+  delivery; the roster lists partners only. Phones add four equal pads (Hangar, Lock,
+  Brake, tool with its charge) in the corner opposite the radar.
 - A laser detonation of a shard, Tap canister, or silk drop removes the drop and leaves every nearby
   crew hull unharmed. It pushes only rocks of size 24 or smaller. Satellite
   pickups take damage from asteroid impacts and ricochets while deployed;

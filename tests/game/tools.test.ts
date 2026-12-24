@@ -241,7 +241,7 @@ test('A Hauler on a slow connection sees every shot start the recharge at once a
     // hands, and calling it back leaves the ring where the shot's own recharge has it.
     await frames.act(() => keyboard.press('KeyE'));
     expect(await rechargesSinceShot('TOW CABLE', 0, REDRAWN_FRAMES)).toBeGreaterThan(0);
-    let since = await answersWith('RECALL TOW LINE', REDRAWN_FRAMES);
+    let since = await answersWith('RECALL LINE', REDRAWN_FRAMES);
     await frames.act(() => keyboard.press('KeyE'));
     const answered = ROUND_TRIP_FRAMES + REDRAWN_FRAMES;
     expect(await rechargesSinceShot('TOW CABLE', since, answered)).toBeGreaterThan(0);
@@ -262,9 +262,9 @@ test('A Hauler on a slow connection sees every shot start the recharge at once a
     await ready('RESOURCE TAP');
     await frames.act(() => keyboard.press('KeyE'));
     expect(await rechargesSinceShot('RESOURCE TAP', 0, REDRAWN_FRAMES)).toBeGreaterThan(0);
-    await answersWith('RELEASE ASTEROID', REDRAWN_FRAMES);
+    await answersWith('RELEASE ROCK', REDRAWN_FRAMES);
     game.recharge(id);
-    await ready('RELEASE ASTEROID');
+    await ready('RELEASE ROCK');
 
     // The rock is let go at once, and the next shot, fired before the server has heard of that,
     // starts the ring as any other does. Letting go again is no shot, and starts no second one.
@@ -273,7 +273,7 @@ test('A Hauler on a slow connection sees every shot start the recharge at once a
     expect(await shown()).toEqual({ tool: 'RESOURCE TAP', charge: 1 });
     await frames.act(() => keyboard.press('KeyE'));
     expect(await rechargesSinceShot('RESOURCE TAP', 0, REDRAWN_FRAMES)).toBeGreaterThan(0);
-    since = await answersWith('RELEASE ASTEROID', REDRAWN_FRAMES);
+    since = await answersWith('RELEASE ROCK', REDRAWN_FRAMES);
     await frames.act(() => keyboard.press('KeyE'));
     expect(await rechargesSinceShot('RESOURCE TAP', since, answered)).toBeGreaterThan(0);
     game.recharge(id);
@@ -340,5 +340,35 @@ test('A Hauler on a slow connection who wheels to another tool straight after a 
     expect(pilot.errors).toEqual([]);
   } finally {
     await pilot.context.close();
+  }
+});
+
+/** Frames for the line to reach the boulder, and for the prompt to follow what the cable does. */
+const CAUGHT_FRAMES = 60;
+
+test('A Hauler at Town Square is offered the way in, not while a rock is on their cable, and again once they let it go', async ({
+  game,
+  browser,
+}) => {
+  const { context, page, seen, errors } = await openGame(browser, game, 'half-desktop', 37);
+  const { keyboard } = page;
+  const frames = new Frames([page], game);
+  const enter = page.locator('#furnace-travel-prompt');
+  try {
+    await frames.act(() => joinAs(page, 'Ada', 'hauler'));
+    const id = await seen.pilotId();
+    await frames.act(() => keyboard.down('KeyS'));
+    game.place(id, BERTH);
+    game.leaveBouldersAt(IN_REACH);
+    await frames.until(() => enter.isVisible(), 'the way in is offered', CAUGHT_FRAMES);
+
+    await frames.act(() => keyboard.press('KeyE'));
+    await frames.until(async () => !(await enter.isVisible()), 'the way in waits', CAUGHT_FRAMES);
+    expect((await toolButton(page)).tool).toBe('RELEASE ROCK');
+    await frames.act(() => keyboard.press('KeyE'));
+    await frames.until(() => enter.isVisible(), 'the way in is offered again', CAUGHT_FRAMES);
+    expect(errors).toEqual([]);
+  } finally {
+    await context.close();
   }
 });

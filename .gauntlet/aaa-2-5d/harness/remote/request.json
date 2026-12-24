@@ -2,26 +2,14 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-desktop-title-screen",
-      "case": "desktop-title-screen",
-      "runner": "macos-15",
-      "minutes": 25
-    },
-    {
-      "id": "command-phone-title-screen",
-      "case": "phone-title-screen",
-      "runner": "macos-15",
-      "minutes": 25
-    },
-    {
-      "id": "command-desktop-title-launch-hauler",
-      "case": "desktop-title-launch-hauler",
-      "runner": "macos-15",
+      "id": "command-joining",
+      "case": "joining",
+      "runner": "ubuntu-24.04",
       "minutes": 25
     }
   ],
   "collect": "results",
-  "command": "node \"$HARNESS_DIR/stepped.mjs\" --checkout \"$PWD\" --out results --profiles \"${REMOTE_CASE%%-*}\" --scenarios \"${REMOTE_CASE#*-}\"",
-  "askedAt": 1798101974948,
+  "command": "bash \"$HARNESS_DIR/remote/test-suite.sh\"",
+  "askedAt": 1798101998880,
   "target": "8f4e55031e4fe6a8905985d96e25b2d37f180215"
 }

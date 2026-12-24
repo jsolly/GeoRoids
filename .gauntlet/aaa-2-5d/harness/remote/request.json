@@ -2,20 +2,56 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-desktop-heavy-damage",
-      "case": "desktop-heavy-damage",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
+      "id": "command-none-1001",
+      "case": "none-1001",
+      "runner": "ubuntu-24.04",
+      "minutes": 25
     },
     {
-      "id": "command-phone-heavy-damage",
-      "case": "phone-heavy-damage",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
+      "id": "command-none-1101",
+      "case": "none-1101",
+      "runner": "ubuntu-24.04",
+      "minutes": 25
+    },
+    {
+      "id": "command-none-1201",
+      "case": "none-1201",
+      "runner": "ubuntu-24.04",
+      "minutes": 25
+    },
+    {
+      "id": "command-none-2001",
+      "case": "none-2001",
+      "runner": "ubuntu-24.04",
+      "minutes": 25
+    },
+    {
+      "id": "command-none-2051",
+      "case": "none-2051",
+      "runner": "ubuntu-24.04",
+      "minutes": 25
+    },
+    {
+      "id": "command-none-2101",
+      "case": "none-2101",
+      "runner": "ubuntu-24.04",
+      "minutes": 25
+    },
+    {
+      "id": "command-none-2151",
+      "case": "none-2151",
+      "runner": "ubuntu-24.04",
+      "minutes": 25
+    },
+    {
+      "id": "command-none-2201",
+      "case": "none-2201",
+      "runner": "ubuntu-24.04",
+      "minutes": 25
     }
   ],
-  "collect": "sout",
-  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4",
-  "askedAt": 1798139999287,
-  "target": "bd78bc0e59a6902992452872cc5811a116cbc4f4"
+  "collect": "results",
+  "command": "mkdir -p results; FUZZ=${REMOTE_CASE#*-}:50 python3 zz-mut.py ${REMOTE_CASE%%-*} > results/m.txt 2>&1; tail -3 results/m.txt",
+  "askedAt": 1798140033450,
+  "target": "3275ea8db8c7ebaa0089813a98d4ae417b677bca with uncommitted edits"
 }

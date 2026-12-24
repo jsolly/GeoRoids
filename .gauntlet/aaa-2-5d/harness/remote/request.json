@@ -1,35 +1,33 @@
 {
-  "kind": "play",
+  "kind": "run",
   "jobs": [
     {
-      "id": "play",
+      "id": "command-wide-hangar",
+      "case": "wide-hangar",
       "runner": "macos-15",
-      "minutes": 30
+      "minutes": 40
+    },
+    {
+      "id": "command-phone-hangar",
+      "case": "phone-hangar",
+      "runner": "macos-15",
+      "minutes": 40
+    },
+    {
+      "id": "command-wide-hangar-inventory",
+      "case": "wide-hangar-inventory",
+      "runner": "macos-15",
+      "minutes": 40
+    },
+    {
+      "id": "command-phone-hangar-inventory",
+      "case": "phone-hangar-inventory",
+      "runner": "macos-15",
+      "minutes": 40
     }
   ],
-  "port": 4470,
-  "stackArgs": [],
-  "command": "'bash' 'go.sh' 'desktop' 'title-screen,contour-lock,mine,hud-busy,hud-haul,hangar'",
-  "askedAt": 1798122189491,
-  "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/join-r7/play",
-    "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/join-r7/play"
-    ],
-    "links": [
-      [
-        "/home/user/wt-join-r5",
-        "."
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ]
-    ]
-  },
-  "target": "9a1a2ed164455afd5ab49f11c765234ca446ccf9"
+  "collect": "sout",
+  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4",
+  "askedAt": 1798122533782,
+  "target": "d291f9a5171aa7f038907aad3f8f00b1659f53fb"
 }

@@ -186,7 +186,7 @@ export class GameEngine {
     () => this.resolveToolFlights(),
     () => this.furnaceDeliveries.advance(),
     (frame) => this.asteroidField.advanceFixtureSeeding(frame),
-    () => this.asteroidHitFeedback.emit(this.laserCombat.advance()),
+    (_frame, now) => this.asteroidHitFeedback.emit(this.laserCombat.advance(now)),
     () => this.contactCombat.advance(),
     (_frame, now) => this.surgeRings.advance(now),
     () => this.cargoOffload.advance(),
@@ -227,7 +227,6 @@ export class GameEngine {
       spatialIndex: () => this.asteroidManager.spatialIndex(),
       getAsteroid: (id) => this.asteroidManager.getAsteroid(id),
       recordMiningHit: (id, owner) => this.asteroidManager.recordMiningHit(id, owner),
-      turn: (rocks, change) => this.asteroidManager.turn(rocks, change),
     },
     mining: {
       damageFor: (owner) => this.asteroidMining.damageFor(owner),
@@ -235,18 +234,24 @@ export class GameEngine {
       apply: (id, owner, cause, damage) => this.asteroidMining.apply(id, owner, cause, damage),
     },
     probes: {
+      targetsIn: (hosts) => this.surveyProbeManager.targetsIn(hosts),
       damage: (id, damage) => this.surveyProbeManager.damage(id, damage),
     },
     terrain: {
       getBodies: () => this.spiderManager.getBodies(),
-      strike: (id, damage) => this.spiderManager.strike(id, damage),
+      findLaserHit: (start, end) => this.spiderManager.findLaserHit(start, end),
+      getBody: (id) => this.spiderManager.getBody(id),
+      resolveLaserHit: (start, end, damage) =>
+        this.spiderManager.resolveLaserHit(start, end, damage),
     },
     crawlers: {
-      boltTargets: () => this.beltCrawlers.boltTargets(),
-      strike: (id, damage) => this.beltCrawlers.strike(id, damage),
+      findLaserHit: (start, end) => this.beltCrawlers.findLaserHit(start, end),
+      getBody: (id) => this.beltCrawlers.getBody(id),
+      resolveLaserHit: (start, end, damage) =>
+        this.beltCrawlers.resolveLaserHit(start, end, damage),
     },
     hives: {
-      boltBodiesNear: (position, radius) => this.hives.boltBodiesNear(position, radius),
+      targetsNear: (position, radius) => this.hives.targetsNear(position, radius),
       hit: (id, owner, damage, now) => this.hives.hit(id, owner, damage, now),
     },
     pickups: {
@@ -272,7 +277,6 @@ export class GameEngine {
     (id, from, source, target, count) =>
       this.contourBridges.noteHop(id, from, source, target, count, this.gameTime),
     {
-      flownFor: (tick, behind) => this.contactCombat.flownFor(tick, behind),
       probe: (actor, pose, incoming, tick) =>
         this.contactCombat.poseContact(actor, pose, incoming, tick, false),
       commit: (actor, pose, incoming, tick) => {

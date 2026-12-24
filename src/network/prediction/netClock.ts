@@ -1,5 +1,4 @@
 import { GAME } from '../../../shared/constants/gameplay';
-import { MAX_CATCH_UP_TICKS } from '../../../shared/gameClock';
 
 /**
  * How far behind the newest snapshot remote ships, their cargo and rocks no
@@ -14,12 +13,6 @@ const WINDOW_FRAMES = GAME.FPS * 3;
 const SENT_CAPACITY = 256;
 /** Past this the drawn timeline jumps instead of easing: a new world or a long hidden tab. */
 const RENDER_RESYNC_TICKS = 30;
-/**
- * The furthest behind the newest snapshot anything is drawn: the page owes a whole catch-up of
- * steps, and its drawn timeline has yet to ease onto a connection that just got quicker.
- */
-export const DRAWN_BEHIND_TICKS =
-  MAX_CATCH_UP_TICKS + RENDER_RESYNC_TICKS + INTERPOLATION_DELAY_TICKS;
 /** The most the drawn timeline runs fast or slow while it eases onto its target. */
 const RENDER_SLEW = 0.1;
 /** A tick this far below the newest one starts a new server timeline (a restart). */
@@ -184,15 +177,6 @@ export class NetClock {
   /** The fractional server tick remote motion is drawn at, or undefined before any snapshot. */
   interpolationTick(): number | undefined {
     return this.renderTick;
-  }
-
-  /**
-   * The server tick the newest snapshot would show had none ever come late: the tick what the
-   * server reports is drawn at when it is not held back for interpolation. It passes at the drawn
-   * timeline's even pace however unevenly snapshots arrive. Undefined before any snapshot.
-   */
-  heardTick(): number | undefined {
-    return this.renderTick === undefined ? undefined : this.renderTick + INTERPOLATION_DELAY_TICKS;
   }
 
   /**

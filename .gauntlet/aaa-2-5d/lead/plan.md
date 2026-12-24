@@ -391,6 +391,28 @@ Round 6 scored 7.4 (round 5: 6.5), won 9 of 13 and tied 2. Round 7:
   floor's and the ships' light, driven by the HUD's payout moment: the HUD exposes
   the moment, it does not draw the world.
 
+## The hangar after its round 6 (2026-12-24)
+
+Round 6 scored 7.5 (round 5: 7.4), won 8 of 11 and tied one. Everything about the
+screen wins; every loss is the model seen close. Two rounds of finer paint on
+simple shapes moved the score by 0.1, so change the method, not the paint:
+
+- **Model the parts that fill the frame** (engine bells, winch, dish, laser barrels,
+  wing edges, then the fuselage) as real meshes in headless Blender
+  (docs/asset-pipeline.md): round silhouettes, bevelled edges, closed ends, layered
+  structure under the skins, and soft occlusion baked in. Ship compact meshes the
+  existing hero pass draws. Prove one part beside the reference crop before the rest.
+- Then calm the surface: large quiet painted areas, medium panel breaks, small
+  clusters of machinery; no dark outline round every plate; the underside never
+  falls to black.
+- Swap: the old part leaves before the new one docks with a clunk. The chosen part
+  stays in view for the whole camera move, in about 550 ms. The preview shows the
+  real part, not a teal wash; on a phone a tap on the card previews, FIT commits.
+- The title's agility figure follows the fitted engine. Satellites compare with the
+  one in orbit or each other. Phone part titles get their own strip.
+- That a refit is hard to feel in flight belongs to the gameplay wave.
+- The title uses the same hull: keep one set of models for both.
+
 **Keep the judges blind.** The harness shows one to-do list to every agent of this
 session, critics included, and it named past work on this game. Nobody creates
 tasks in it (`TaskCreate`): keep your list in your own scratch folder.

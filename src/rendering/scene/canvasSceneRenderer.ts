@@ -10,7 +10,6 @@ import { burstLightOn } from './burstLights';
 import { CanvasRocks } from './canvasRocks';
 import { colorStyle, lineLight, type SceneCanvasContext } from './canvasStyle';
 import {
-  blockedLight,
   CONTOUR_INK,
   CONTOUR_LOCK_LOOK,
   type ContourInkStyle,
@@ -26,9 +25,9 @@ import {
   inkKeyShade,
   litInk,
   lockedInk,
+  type RailLight,
   type ReliefNormal,
   type ReliefSample,
-  railDanger,
   railLight,
   reliefAt,
   reliefNormal,
@@ -109,6 +108,7 @@ const identity: Rgb = [0, 0, 0];
 const normal: [number, number, number, number] = [0, 0, 0, 0];
 const point = { x: 0, y: 0 };
 const ink: ContourInkStyle = { color: [0, 0, 0], alpha: 0, halfWidth: 0, glow: 0 };
+const railLit: RailLight = { light: 0, danger: 0 };
 const lit: ContourInkStyle = { color: [0, 0, 0], alpha: 0, halfWidth: 0, glow: 0 };
 const dust: DustStar = { x: 0, y: 0, radius: 0, brightness: 0, warm: false };
 const floorSample: FloorLightSample = {
@@ -230,10 +230,12 @@ export class CanvasSceneRenderer {
       this.paintLines(ctx, frame.floorLines, frame.floorLineCount, pixel);
       this.paintShadows(ctx, frame);
       this.paintParticles(ctx, frame, pixel, 'dust');
-      // Ribbons sit at effect height, under every body as the GL depth test puts them.
+      // Ribbons sit at effect height, where the GL depth test puts them: over what stands on the
+      // floor (a hearth, Town Square's deck) and under every body that flies.
+      this.paintMeshes(ctx, frame, pixel, true);
       this.paintRibbons(ctx, frame);
       this.rocks.paint(ctx, frame, pixel);
-      this.paintMeshes(ctx, frame, pixel);
+      this.paintMeshes(ctx, frame, pixel, false);
       this.paintLines(ctx, frame.lines, frame.lineCount, pixel);
       this.paintParticles(ctx, frame, pixel, 'effects');
       ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
@@ -620,11 +622,11 @@ export class CanvasSceneRenderer {
       const middle =
         segment.along + Math.hypot(segment.bx - segment.ax, segment.by - segment.ay) / 2;
       const ridden = segment.rail === focus.rail;
-      const warned = ridden ? railDanger(focus, middle) : 0;
-      const danger = Math.round(warned * LOCK_STEPS);
-      const light = ridden
-        ? Math.round(blockedLight(focus, middle, warned, railLight(focus, middle)) * LOCK_STEPS)
-        : 0;
+      if (ridden) {
+        railLight(focus, middle, railLit);
+      }
+      const danger = ridden ? Math.round(railLit.danger * LOCK_STEPS) : 0;
+      const light = ridden ? Math.round(railLit.light * LOCK_STEPS) : 0;
       const last = run.at(-1);
       if (
         last !== undefined &&
@@ -812,7 +814,13 @@ export class CanvasSceneRenderer {
     ctx.closePath();
   }
 
-  private paintMeshes(ctx: SceneCanvasContext, frame: SceneFrame, pixel: number): void {
+  /** The meshes that stand on the floor (`depthBias` below 0), or the ones that fly over it. */
+  private paintMeshes(
+    ctx: SceneCanvasContext,
+    frame: SceneFrame,
+    pixel: number,
+    grounded: boolean
+  ): void {
     const atlas = meshAtlas();
     const vertices = atlas.vertices;
     const d = frame.meshes;
@@ -820,6 +828,9 @@ export class CanvasSceneRenderer {
     // Painter's order by draw height, like the GL depth test: lower bodies first.
     for (let i = 0; i < frame.meshCount; i++) {
       const o = i * MESH_ROW;
+      if ((d[o + 16] as number) < 0 !== grounded) {
+        continue;
+      }
       const x = d[o] as number;
       const y = d[o + 1] as number;
       const scale = d[o + 2] as number;

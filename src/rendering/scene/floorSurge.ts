@@ -31,7 +31,7 @@ import { sampleSurface } from '../../../shared/heightfield';
 import { TERRAIN } from '../../../shared/terrainConfig';
 import { getTerrainField } from '../../../shared/terrainField';
 import type { Position } from '../../../shared-types';
-import { CONTOUR_LOCK_LOOK, FLOOR_LIGHT } from './floorLook';
+import { CONTOUR_LOCK_LOOK, FLOOR_LIGHT, whipReach } from './floorLook';
 import { LockedRail, type RailPoint } from './lockedRail';
 import { pushSurge, type SceneFrame } from './sceneFrame';
 import { glslFloat, hexToRgb, type Rgb } from './shading';
@@ -76,6 +76,8 @@ export const FLOOR_SURGE = {
   glare: 0.44,
   /** How far the ink turns to the swell's color, and how much brighter it burns. */
   inkTint: 0.85,
+  /** The swell's hue on the ink is taken to this power, which deepens it. */
+  inkPurity: 1.7,
   inkGain: 3.4,
   inkWiden: 0.55,
 } as const;
@@ -89,14 +91,16 @@ const PACE = {
   cruise: SHIP.MAX_VELOCITY * GAME.FPS,
   ride: contourLockSpeed(SHIP.MAX_VELOCITY) * GAME.FPS,
   /** The share of full strength a hull at cruise has. */
-  atCruise: 0.85,
+  atCruise: 0.8,
+  /** Below cruise the floor answers this much more than in step: a drifting hull barely stirs it. */
+  curve: 1.9,
 } as const;
 
 /** 0..1: how hard a hull at `speed` world units per second drives the floor under it. */
 export function floorPace(speed: number): number {
   const cruise = Math.min(1, speed / PACE.cruise);
   const beyond = Math.min(1, Math.max(0, speed - PACE.cruise) / (PACE.ride - PACE.cruise));
-  return PACE.atCruise * cruise ** 1.5 + (1 - PACE.atCruise) * beyond;
+  return PACE.atCruise * cruise ** PACE.curve + (1 - PACE.atCruise) * beyond;
 }
 
 /** Seconds a wake stands in the ground behind its hull. */
@@ -182,6 +186,8 @@ export interface WakePoint {
   age: number;
   speed: number;
   radius: number;
+  /** 0..1: how much of the wake the ground under it has left. */
+  left: number;
 }
 
 /** The swell behind one hull at a time, given the points of its path from the newest back. */
@@ -211,7 +217,8 @@ export class WakeSurge {
     const { x, y, nx, ny, age, radius } = point;
     const left = Math.max(0, 1 - age / WAKE_SECONDS);
     const rise = Math.min(1, age / WAKE.rise);
-    const strength = floorPace(point.speed) * rise * Math.sqrt(left) * Math.min(1, left * 3);
+    const strength =
+      floorPace(point.speed) * rise * Math.sqrt(left) * Math.min(1, left * 3) * point.left;
     if (strength < 0.01) {
       this.begin();
       return;
@@ -358,17 +365,16 @@ const RIDE = {
   drainReach: 900,
   drainEdge: CONTOUR_LOCK_LOOK.drainEdge,
   /**
-   * And the light it held is slung on ahead down the rail: how far it runs, the tail it drags, how
+   * And the light it held is slung on ahead down the rail (`whipReach`): the tail it drags, how
    * softly its head comes up, its width, swell and strength (world units). Narrow, so it is the
    * line that burns and not a patch of ground.
    */
-  slingReach: 1300,
   slingTail: 420,
   slingHead: 90,
   slingStep: 18,
-  slingRadius: 24,
-  slingHeight: 14,
-  slingLight: 1.1,
+  slingRadius: 27,
+  slingHeight: 16,
+  slingLight: 1.5,
   /** Break: seconds, how far the shudder runs, its light and swell. */
   breakSeconds: 0.55,
   breakReach: 420,
@@ -404,6 +410,7 @@ export class RideSurge {
   private readonly step: RideStep = { landed: false, released: false, broke: false };
   private readonly point: RailPoint = { x: 0, y: 0, tx: 1, ty: 0 };
   private readonly ground: Rgb = [0, 0, 0];
+  private readonly warned: Rgb = [0, 0, 0];
 
   /** Note the line held at `time` (null: none); `broken` tells a rail lost from one let go. */
   note(time: number, level: number | null, broken: boolean): Readonly<RideStep> {
@@ -438,6 +445,13 @@ export class RideSurge {
     return ridden * (2 - ridden);
   }
 
+  /** The light where the hull meets its line: the strike of a lock, cooling, over the ride's own. */
+  contact(time: number): number {
+    const { riding, strike, coolSeconds } = CONTOUR_LOCK_LOOK.contact;
+    const struck = strike * Math.exp(-(time - this.engagedAt) / coolSeconds);
+    return this.locked ? riding + struck : this.broke ? 0 : riding * (1 - this.drained(time));
+  }
+
   /** 0..1: how far the floor steps back for this ride's rail; it comes forward again as that dies. */
   hush(time: number): number {
     if (this.locked) {
@@ -469,8 +483,9 @@ export class RideSurge {
   }
 
   /**
-   * Add this ride's front, glow or break along `rail`, ridden `way` at `pace` (0..1). `still`
-   * (reduced motion) keeps the glow and drops everything that runs through the ground.
+   * Add this ride's front, glow or break along `rail`, ridden `way` at `pace` (0..1), a rock's
+   * edge standing `blocked` ahead on it (0: none). `still` (reduced motion) keeps the glow and
+   * drops everything that runs through the ground.
    */
   emit(
     frame: SceneFrame,
@@ -478,7 +493,8 @@ export class RideSurge {
     way: number,
     pace: number,
     color: Readonly<Rgb>,
-    still: boolean
+    still: boolean,
+    blocked = 0
   ): void {
     const { time } = frame;
     const front = (time - this.engagedAt) / RIDE.frontSeconds;
@@ -497,7 +513,8 @@ export class RideSurge {
         const own = color[c] as number;
         ground[c] = own + ((RIDE.ground[c] as number) - own) * RIDE.groundShare;
       }
-      this.glow(frame, rail, way, charge, ground, still, dark, this.locked ? 1 : 1 - drained);
+      const left = this.locked ? 1 : 1 - drained;
+      this.glow(frame, rail, way, charge, ground, still, dark, left, blocked);
       if (!this.locked && !still) {
         this.sling(frame, rail, way, drained, color);
       }
@@ -550,7 +567,8 @@ export class RideSurge {
 
   /**
    * The charged rail: a band of light round it, with pulses flowing ahead of the ship. Within
-   * `dark` of the ship it has gone out, and `left` of it remains beyond.
+   * `dark` of the ship it has gone out, and `left` of it remains beyond. Toward a rock `blocked`
+   * ahead the ground turns to the danger color with the rail, and lies unlit past it.
    */
   private glow(
     frame: SceneFrame,
@@ -560,9 +578,11 @@ export class RideSurge {
     color: Readonly<Rgb>,
     still: boolean,
     dark: number,
-    left: number
+    left: number,
+    blocked: number
   ): void {
-    const { point } = this;
+    const { point, warned } = this;
+    const { block, taper } = CONTOUR_LOCK_LOOK;
     const { speed, spacing } = CONTOUR_LOCK_LOOK.flow;
     const ahead = 260 + (RIDE.glowAhead - 260) * charge;
     const radius = RIDE.glowRadius + RIDE.glowGrowth * charge;
@@ -578,9 +598,19 @@ export class RideSurge {
       const flow = still ? 0 : (0.5 + 0.5 * Math.cos(phase * Math.PI * 2)) ** 3;
       const gate =
         dark > 0 ? Math.min(1, Math.max(0, (Math.abs(s) - dark) / RIDE.drainEdge + 1)) : 1;
-      const soft = Math.sqrt(fall) * left * gate;
+      const near = blocked > 0 ? (blocked + taper - s) / taper : 1;
+      const kept = Math.min(1, Math.max(0, near));
+      const danger =
+        blocked > 0 && s > 0 ? (s - blocked + block.warn) / (block.warn - block.close) : 0;
+      const turned = Math.min(1, Math.max(0, danger));
+      for (let c = 0; c < 3; c++) {
+        const own = color[c] as number;
+        warned[c] = own + ((block.color[c] as number) - own) * turned;
+      }
+      const soft = fall * (2 - fall) * left * gate * kept * kept * (3 - 2 * kept);
       const light = (RIDE.glowLight * (0.4 + 0.6 * charge) + RIDE.flowLight * flow * charge) * soft;
-      run.to(frame, point.x, point.y, radius, RIDE.flowHeight * flow * charge * soft, color, light);
+      const height = RIDE.flowHeight * flow * charge * soft;
+      run.to(frame, point.x, point.y, radius, height, warned, light);
     }
   }
 
@@ -593,7 +623,7 @@ export class RideSurge {
     color: Readonly<Rgb>
   ): void {
     const { point } = this;
-    const reach = RIDE.slingReach * (1 - (1 - age) ** 1.6);
+    const reach = whipReach(age);
     const left = (1 - age) ** 0.8 * (0.55 + 0.45 * this.lastPace);
     run.lift();
     const pieces = Math.floor(Math.min(reach, RIDE.slingTail) / RIDE.slingStep);
@@ -632,6 +662,36 @@ export class RideSurge {
       }
     }
   }
+}
+
+/**
+ * Where a rock ends the rail its warning light pools on the ground: its width past a share of the
+ * rock's radius (world units), and its light.
+ */
+const RAIL_POOL = { radius: 34, perRadius: 0.8, light: 0.95 } as const;
+
+/** Pools danger light on the ground where a rail runs into a rock of radius `size`. */
+export function emitRailPool(
+  frame: SceneFrame,
+  { x, y, tx, ty }: Readonly<RailPoint>,
+  size: number,
+  strength: number
+): void {
+  const wide = RAIL_POOL.radius + RAIL_POOL.perRadius * size;
+  const { color } = CONTOUR_LOCK_LOOK.block;
+  const half = wide * 0.3;
+  const light = RAIL_POOL.light * strength;
+  pushSurge(
+    frame,
+    x - tx * half,
+    y - ty * half,
+    x + tx * half,
+    y + ty * half,
+    wide,
+    0,
+    color,
+    light
+  );
 }
 
 const PLUCK = {
@@ -855,6 +915,12 @@ const BREAKUP = {
   echoAfter: 0.16,
   echo: 0.5,
 } as const;
+/**
+ * The ground a body went to pieces on stays hot: a glow in its color, `radius` wide (world units,
+ * by the blow's scale), that settles into the terraces while it cools over `seconds`, as long as
+ * the light of the rock's own fire (`BLOW_LIGHT.break`) lasts to the eye.
+ */
+const AFTERGLOW = { seconds: 1.25, radius: 165, light: 3.4, rise: 0.05 } as const;
 /** The most blows ringing at once; past it the oldest gives way. */
 const STRIKE_LIMIT = 24;
 /** A ring is drawn in straight pieces this share of its width long: longer, and corners show. */
@@ -870,6 +936,8 @@ interface Strike {
   strength: number;
   color: Readonly<Rgb>;
   wait: number;
+  /** Whether the ground stays hot after it (`AFTERGLOW`). */
+  glows: boolean;
   /** Null until a frame draws it, so a slow frame never swallows its start. */
   from: number | null;
 }
@@ -887,9 +955,10 @@ export class FloorStrikes {
     color: Readonly<Rgb>,
     wait = 0
   ): void {
-    const scale = kind === 'break' || kind === 'blast' ? BREAKUP.least + size / BREAKUP.radius : 1;
-    this.send({ kind, x, y, size, scale, strength, color, wait, from: null });
-    if (kind === 'break' || kind === 'blast') {
+    const breakup = kind === 'break' || kind === 'blast';
+    const scale = breakup ? BREAKUP.least + size / BREAKUP.radius : 1;
+    this.send({ kind, x, y, size, scale, strength, color, wait, glows: breakup, from: null });
+    if (breakup) {
       this.send({
         kind,
         x,
@@ -899,6 +968,7 @@ export class FloorStrikes {
         strength: strength * BREAKUP.echo,
         color,
         wait: wait + BREAKUP.echoAfter,
+        glows: false,
         from: null,
       });
     }
@@ -920,16 +990,33 @@ export class FloorStrikes {
     for (const strike of this.live) {
       strike.from ??= frame.time + strike.wait;
       const look = STRIKE[strike.kind];
-      const age = (frame.time - strike.from) / look.seconds;
-      if (age >= 1) {
+      const since = frame.time - strike.from;
+      if (since >= (strike.glows ? Math.max(look.seconds, AFTERGLOW.seconds) : look.seconds)) {
         continue;
       }
       this.live[kept++] = strike;
-      if (age >= 0) {
-        this.ring(frame, strike, age);
+      if (since >= 0 && since < look.seconds) {
+        this.ring(frame, strike, since / look.seconds);
+      }
+      if (since >= 0 && strike.glows) {
+        this.afterglow(frame, strike, since);
       }
     }
     this.live.length = kept;
+  }
+
+  /** The hot ground a breakup leaves, `since` seconds after it. */
+  private afterglow(frame: SceneFrame, strike: Strike, since: number): void {
+    const { seconds, radius, light, rise } = AFTERGLOW;
+    const left = 1 - since / seconds;
+    if (left <= 0) {
+      return;
+    }
+    const { x, y, color } = strike;
+    const wide = radius * Math.sqrt(strike.scale);
+    const lit = light * strike.strength * Math.min(1, since / rise) * left * (2 - left);
+    // A dome as long as it is wide: a shorter ridge would not reach its full light.
+    pushSurge(frame, x - wide / 2, y, x + wide / 2, y, wide, 0, color, lit);
   }
 
   private ring(frame: SceneFrame, strike: Strike, age: number): void {

@@ -11,7 +11,8 @@ import { EO_OUTLINES, type EoOutlineId } from '../../entities/satellite/eoOutlin
 import {
   addDome,
   addPillow,
-  addSlab,
+  addSheet,
+  addStone,
   createMeshBuilder,
   MESH_FLOATS_PER_VERTEX,
   MESH_MATERIAL,
@@ -227,7 +228,7 @@ function crateMesh(builder: MeshBuilder): Point2[] {
   return body;
 }
 
-/** Twelve lit stone blocks around a dark fire bed; flames are emissive particles. */
+/** Twelve lit stone blocks round a bed of black ash, so the flames over it keep their shape. */
 function hearthMesh(builder: MeshBuilder): Point2[] {
   const blocks = 12;
   const gap = 0.035;
@@ -245,51 +246,69 @@ function hearthMesh(builder: MeshBuilder): Point2[] {
   addPillow(builder, regular(12, 0.76), {
     relief: 0.02,
     rise: 0.4,
-    material: MESH_MATERIAL.panel,
+    material: MESH_MATERIAL.seam,
     outlineEdge: 0.2,
   });
   return regular(24, 1);
 }
 
+/** The courses of Town Square's paving, from the rim in: stones to a side, and where they lie. */
+const DECK_COURSES = [
+  { stones: 3, near: 0.86, far: 0.99 },
+  { stones: 2, near: 0.73, far: 0.86 },
+  { stones: 2, near: 0.61, far: 0.73 },
+] as const;
+
 /**
- * Town Square's octagonal deck: eight steel plates that climb to an open well where the hearth
- * sits, over a dark frame, with a hot lining round the well.
+ * Town Square's octagonal deck: courses of worn stone round an open well where the hearth sits. Each
+ * stone is a hair of bright, worn edge round a darker face of its own tone. It has settled a little
+ * askew, so the light finds each one differently, with a dark joint to its neighbours. The lip of
+ * the well glows from the fire inside it.
  */
 function townDeckMesh(builder: MeshBuilder): Point2[] {
   const outer = regular(8, 1);
-  const side = (i: number, near: number, far: number, trim: number): Point2[] => {
+  const joint = 0.006;
+  /** The part of side `i` between two shares of its length and two reaches from the middle, `gap` in. */
+  const stone = (i: number, near: number, far: number, t0: number, t1: number, gap: number) => {
     const a = outer[i] as Point2;
     const b = outer[(i + 1) % 8] as Point2;
-    const at = (reach: number, t: number): Point2 => [
-      (a[0] + (b[0] - a[0]) * t) * reach,
-      (a[1] + (b[1] - a[1]) * t) * reach,
-    ];
+    const at = (reach: number, t: number, way: number): Point2 => {
+      const s = t + (way * gap) / (reach * Math.hypot(b[0] - a[0], b[1] - a[1]));
+      return [(a[0] + (b[0] - a[0]) * s) * reach, (a[1] + (b[1] - a[1]) * s) * reach];
+    };
     return [
-      at(far, trim / far),
-      at(far, 1 - trim / far),
-      at(near, 1 - trim / near),
-      at(near, trim / near),
+      at(far - gap, t0, 1),
+      at(far - gap, t1, -1),
+      at(near + gap, t1, -1),
+      at(near + gap, t0, 1),
     ];
   };
   const climb = (p: Point2) => 0.06 + (1 - Math.hypot(p[0], p[1])) * 0.16;
   for (let i = 0; i < 8; i++) {
-    addSlab(builder, side(i, 0.49, 1, 0), 0.012, 0, () => 0.03, MESH_MATERIAL.seam);
-    addSlab(builder, side(i, 0.6, 0.975, 0.012), 0.022, 0.03, climb, MESH_MATERIAL.body, 0.6);
-    addSlab(
-      builder,
-      side(i, 0.68, 0.86, 0.09),
-      0.012,
-      0.07,
-      (p) => climb(p) + 0.012,
-      MESH_MATERIAL.panel,
-      0.5
-    );
-    addSlab(builder, side(i, 0.52, 0.57, 0.03), 0.012, 0.03, () => 0.05, MESH_MATERIAL.ember, 0.4);
+    addSheet(builder, stone(i, 0.49, 1, 0, 1, 0), () => 0.03, MESH_MATERIAL.seam);
+    for (const { stones, near, far } of DECK_COURSES) {
+      /** A fixed 0..1 for the k-th stone or cut of this course, a different one for each `salt`. */
+      const wear = (k: number, salt: number) =>
+        (((i * 5 + k * 3 + near * 100 + salt) * 7) % 11) / 11;
+      /** Where cut `k` lies along the side: the inner ones a little off their even places. */
+      const cutAt = (k: number) =>
+        (k + (k > 0 && k < stones ? (wear(k, 1) - 0.5) * 0.3 : 0)) / stones;
+      for (let k = 0; k < stones; k++) {
+        const tone = wear(k, 4);
+        const edge = stone(i, near, far, cutAt(k), cutAt(k + 1), joint);
+        const [tiltX, tiltY] = [(wear(k, 2) - 0.5) * 0.16, (wear(k, 6) - 0.5) * 0.16];
+        const [homeX, homeY] = edge[0] as Point2;
+        const top = (p: Point2) => climb(p) + (p[0] - homeX) * tiltX + (p[1] - homeY) * tiltY;
+        addStone(builder, edge, 0.012, top, tone);
+      }
+    }
+    addStone(builder, stone(i, 0.51, 0.605, 0, 1, joint), 0.012, climb, 0.3);
+    addSheet(builder, stone(i, 0.5, 0.545, 0, 1, 0), () => 0.15, MESH_MATERIAL.ember);
   }
   return outer;
 }
 
-/** One docking-arm module, 2.5 widths long, with a lamp at its outer end. */
+/** One docking-arm module, 2.5 widths long: three worn paving stones, with a lamp at its outer end. */
 function dockArmMesh(builder: MeshBuilder): Point2[] {
   const box = (x0: number, x1: number, half: number): Point2[] => [
     [x0, -half],
@@ -298,9 +317,13 @@ function dockArmMesh(builder: MeshBuilder): Point2[] {
     [x0, half],
   ];
   const body = box(-1.25, 1.25, 0.5);
-  addSlab(builder, body, 0.09, 0, () => 0.16, MESH_MATERIAL.body);
-  addSlab(builder, box(-1.05, 0.72, 0.24), 0.05, 0.16, () => 0.12, MESH_MATERIAL.panel, 0.5);
-  addSlab(builder, box(0.94, 1.06, 0.28), 0.03, 0.16, () => 0.2, MESH_MATERIAL.ember, 0.5);
+  addSheet(builder, body, () => 0.1, MESH_MATERIAL.seam);
+  for (const [i, from] of [-1.23, -0.52, 0.19].entries()) {
+    const top = 0.17 - 0.012 * (i % 2);
+    addStone(builder, box(from, from + 0.68, 0.46), 0.05, () => top, (i * 0.37 + 0.2) % 1);
+  }
+  addStone(builder, box(0.92, 1.2, 0.46), 0.05, () => 0.2, 0.9);
+  addSheet(builder, box(1.0, 1.12, 0.32), () => 0.24, MESH_MATERIAL.ember);
   return body;
 }
 

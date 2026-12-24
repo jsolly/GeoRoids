@@ -30,6 +30,11 @@ export const CONTOUR_LOCK = {
   hopRadius: 64,
   railTolerance: 6,
   acquisitionMs: 800,
+  /**
+   * A press with no line in reach yet holds this many 60 Hz frames for one the ship is flying onto.
+   * The pilot's client holds it; what the server hears is the ordinary lock it ends in.
+   */
+  pressHoldFrames: 18,
   speedMultiplier: 1.2,
   // A locked rail remains usable through shallow bends; ordinary terrain boost
   // thresholds describe speed bonuses, not whether a contour exists.

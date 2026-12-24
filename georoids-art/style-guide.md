@@ -338,17 +338,21 @@ rings, rubble scatters.
   every body; reduced motion keeps only light that stays put: the ridden rail's
   glow, the lit furrow and a short glow on each crossed line. A rail lost
   (it ran out, or a blow threw the hull off) flares amber, stutters and
-  sparks; one let go drains away quietly. Overlapping floor lights never add up
-  to white or grey: the strongest keeps its color and the height tint stays on top.
+  sparks; one let go cracks a short whip of light off along the line. A caught line flashes white
+  where the hull meets it, and its light runs out along the rail from there. A rail has no cut end:
+  it narrows to the plain contour, rounded, or runs red up to the rock that blocks it. Overlapping floor lights never add up
+  to white or grey: their sum has a ceiling, past which it only deepens the color and brightens the
+  terrace lips, so the dark side of every step survives.
   Star dust lies deep under the floor and drifts at about 0.86 of the
   camera's motion, and sparse motes adrift over it stream by at 1.2; both
   stretch along the motion with speed, so fast and slow flight read differently.
-- **Town Square.** A solid, lit deck of eight bevelled plates with inset panels,
-  low over the ground in one soft contact shadow, with docking arms of the same
-  make. Its edges are smooth at every resolution. An orange lamp strip lines the
-  well and one lamp marks each arm, always dimmer than the fire. The flame in
-  the middle is golden with a hot heart, never a white blob, and its light warms the
-  plates, hulls and ground round it.
+- **Town Square.** A solid, lit octagon of worn stone, three courses round
+  an open well, low over the ground on a firm contact shadow, with docking arms of the same
+  paving. Each stone is slate with a hair of bright, worn edge, a tone and a tilt of its own, and a
+  dark joint to its neighbours; the edges turn amber toward the fire. An orange strip lines the
+  well and one lamp marks each arm, always dimmer than the fire. The flame stands on black ash in
+  its ring of blocks: orange-edged tongues that sway and never repeat, a gold body and a small white
+  heart, never a white blob. Its light turns the near terraces amber and warms hulls that pass.
 - **Vector structures.** Town Square spokes, orange conduits,
   the furnace intake ring, tow cables, scan rings, surge rings and the fiery
   boundary wall stay line-drawn with glow. They may gain an emissive core and

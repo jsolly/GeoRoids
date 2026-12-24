@@ -2,6 +2,7 @@ import { GAME, SHIP } from '../../../shared/constants/gameplay';
 import { CONTOUR_BRIDGE, contourDraftMultiplier } from '../../../shared/contourBridge';
 import {
   acceleratedContourVelocity,
+  CONTOUR_LOCK,
   canReachContour,
   contourLockVelocity,
   contourRailVelocity,
@@ -174,6 +175,8 @@ class Ship {
   lockRefusedAt: number = Number.NEGATIVE_INFINITY;
   /** Local input revision prevents lagging snapshots from undoing a new toggle. */
   contourLockInputVersion = 0;
+  /** A Contour Lock press holding for the line ahead: frames left, and what to do once it catches. */
+  private heldPress: { frames: number; caught: () => void } | null = null;
   /** Frames flown since the line held now was caught. */
   private contourRideFrames = 0;
 
@@ -349,9 +352,9 @@ class Ship {
 
   /**
    * What keeps this ship off a contour: it is destroyed, something else moves or holds it (a pipe
-   * ride, a rescue, an unloading stop, a knock), no contour is in reach, or a rock would end the
-   * ride as it starts. Null when Contour Lock would catch one and hold it. Play holding the ship
-   * still is no reason: a parked pilot's Contour Lock lets the ship go first
+   * ride, a rescue, an unloading stop, a knock), no contour is in reach or about to be, or a rock
+   * would end the ride as it starts. Null when a press would catch one and hold it. Play holding the
+   * ship still is no reason: a parked pilot's Contour Lock lets the ship go first
    * (`togglePlayerContourLock`).
    */
   contourLockObstacle(): 'destroyed' | 'not-free' | 'out-of-reach' | 'rock' | null {
@@ -369,9 +372,30 @@ class Ship {
     }
     const capture = this.contourInReach();
     if (capture === null) {
-      return 'out-of-reach';
+      return this.contourAhead() === null ? 'out-of-reach' : null;
     }
     return this.rockEndsRide(capture) ? 'rock' : null;
+  }
+
+  /** The line a press of Contour Lock would catch now, or while it holds; null when none. */
+  contourToCatch(): ContourLockState | null {
+    return this.contourInReach() ?? this.contourAhead();
+  }
+
+  /** The line this ship will be in reach of by the end of a held press, flying on as it does now. */
+  private contourAhead(): ContourLockState | null {
+    const flown = CONTOUR_LOCK.pressHoldFrames;
+    const { x, y } = this.velocity;
+    if (Math.hypot(x, y) * flown < 1) {
+      return null;
+    }
+    return findContourCapture(
+      { x: this.position.x + x * flown, y: this.position.y + y * flown },
+      this.angle,
+      navigationCaptureRadius(this.navigationAssistFrames - flown),
+      undefined,
+      this.position
+    );
   }
 
   /** The line Contour Lock would catch, and the way it would ride it. */
@@ -408,6 +432,34 @@ class Ship {
   refuseContourLock(): void {
     this.lockRefusedAt = performance.now();
     playCue('contour-blocked');
+  }
+
+  /**
+   * Contour Lock was pressed with its line still ahead: hold the press until the ship gets there,
+   * then lock on and report `caught`, or refuse it if the line never comes in reach.
+   */
+  holdContourPress(caught: () => void): void {
+    this.heldPress = { frames: CONTOUR_LOCK.pressHoldFrames, caught };
+  }
+
+  private stepHeldPress(): void {
+    const press = this.heldPress;
+    if (press === null) {
+      return;
+    }
+    if (this.exploding || this.health <= 0 || this.contourLocked) {
+      this.heldPress = null;
+    } else if (this.toggleContourLock()) {
+      this.heldPress = null;
+      press.caught();
+    } else {
+      const obstacle = this.contourLockObstacle();
+      press.frames -= 1;
+      if (press.frames <= 0 || (obstacle !== null && obstacle !== 'out-of-reach')) {
+        this.heldPress = null;
+        this.refuseContourLock();
+      }
+    }
   }
 
   toggleContourLock(): boolean {
@@ -644,6 +696,7 @@ class Ship {
 
   /** Advance one 60 Hz simulation step, including movement and combat timers. */
   update(): void {
+    this.stepHeldPress();
     // The cable's pull from the last rock step lands only on a frame this hull flies itself: a
     // hull the server carries, or one downed, riding or wrecked, drops it, so a pull never
     // piles up while the hull is not flown and lands all at once when flight resumes.

@@ -152,6 +152,7 @@ export class SceneFrame {
     rail: 0,
     along: 0,
     loop: 0,
+    length: 0,
     way: 1,
     strength: 0,
     ahead: 1,
@@ -161,6 +162,8 @@ export class SceneFrame {
     color: [0, 0, 0],
     pulseReach: 0,
     pulseStrength: 0,
+    pulseBack: 1,
+    contact: 0,
     flowAt: 0,
     flowStrength: 0,
     hush: 0,
@@ -215,6 +218,7 @@ export class SceneFrame {
     this.contourFocus.flowStrength = 0;
     this.contourFocus.hush = 0;
     this.contourFocus.blocked = 0;
+    this.contourFocus.contact = 0;
     this.particles.retire(time);
   }
 

@@ -185,7 +185,7 @@ export class GlSceneRenderer {
     | 'u_reach'
     | 'u_pulse'
     | 'u_focusColor'
-    | 'u_blocked'
+    | 'u_ends'
     | 'u_floorLit'
     | 'u_floor'
     | 'u_floorMap'
@@ -325,7 +325,7 @@ export class GlSceneRenderer {
       'u_reach',
       'u_pulse',
       'u_focusColor',
-      'u_blocked',
+      'u_ends',
       'u_floorLit',
       'u_floor',
       'u_floorMap',
@@ -751,6 +751,7 @@ export class GlSceneRenderer {
     const lockLight =
       focus.strength > 0 || focus.pulseStrength > 0
         ? focus.strength * (1 + CONTOUR_LOCK_LOOK.leadGain) +
+          focus.contact +
           focus.pulseStrength +
           focus.flowStrength
         : 0;
@@ -783,7 +784,13 @@ export class GlSceneRenderer {
       focus.color[1],
       focus.color[2]
     );
-    gl.uniform1f(lu.u_blocked as WebGLUniformLocation, focus.blocked);
+    gl.uniform4f(
+      lu.u_ends as WebGLUniformLocation,
+      focus.blocked,
+      focus.length,
+      focus.contact,
+      focus.pulseBack
+    );
     // Contour ink is sized in CSS pixels so the floor stays crisp at every zoom.
     gl.uniform1f(lu.u_widthScale as WebGLUniformLocation, 1 / view.zoom);
     gl.uniform1f(lu.u_glowAlpha as WebGLUniformLocation, CONTOUR_INK.glowAlpha);

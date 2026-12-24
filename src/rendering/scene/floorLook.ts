@@ -228,8 +228,19 @@ export const FLOOR_LIGHT = {
    */
   glowKnee: 0.15,
   glowRoom: 0.3,
+  /**
+   * And all colored light on a piece of ground together, floor lights, wakes, rides and blows, is
+   * held to what the ground can show: `least` of light, `own` times the ground's own brightness, so
+   * the dark side of a step stays darker than its top however many lights meet there, and `lip` more
+   * along the upper `lipShare` of each terrace, over the step down, where the rest of it goes. What
+   * is held back deepens the light's color by `deepen` instead of paling it. The ground it falls on
+   * turns to its hue by up to `stain`, so firelight on blue ground is amber, not grey (GL only).
+   */
+  held: { least: 0.06, own: 1.5, lip: 0.34, lipShare: 0.3, deepen: 0.9, stain: 0.88 },
   /** Contact shadow: how dark the floor and its ink get right under a body. */
   shadow: 0.78,
+  /** And how much of the light thrown there it keeps off (GL only), so a body sits firmly on lit ground. */
+  litShadow: 0.35,
   /**
    * A light hangs this share of its reach above the floor, so it rakes across the
    * relief: a slope facing it catches up to `reliefMax` times a flat face's
@@ -245,8 +256,8 @@ export const FLOOR_LIGHT = {
    * light, what a slope facing it catches per unit of tilt, the glow along the brow of a terrace
    * and up the foot of a wall that face it and how wide both are (world units), and how far and
    * how dark a wall between the light and the ground throws its shadow. What a level top does
-   * throw back of a low light is brighter ground, not colored ground: `own` is how much of it
-   * takes the ground's own color, so no light lies on a plateau as a patch of paint.
+   * throw back of a low light is lit ground, not a coat of the light: `own` is how much of it is the
+   * ground's own color under that light, so no light lies on a plateau as a patch of paint.
    * A light on a body burns from the top of it, `mast` of its contact shadow's radius higher.
    */
   terrace: {
@@ -429,10 +440,12 @@ vec2 terraceCatch(Terrace at, vec3 n, vec2 low) {
   float open = 1.0 - ${glslFloat(FLOOR_LIGHT.terrace.shade)} * shade;
   return vec2(caught * open + ${glslFloat(FLOOR_LIGHT.terrace.edge)} * edge, level * open * dot(low, low));
 }
-// Colored light on ground, of which level tops throw back this share in the ground's own color.
+// Colored light on ground, of which level tops throw back this share in the color it turns their own.
 vec3 terraceHue(vec3 light, vec3 ground, float share) {
   const vec3 weigh = vec3(0.3, 0.5, 0.2);
-  vec3 own = ground * dot(light, weigh) / max(dot(ground, weigh), 0.05);
+  vec3 dyed = ground * light;
+  float bright = dot(light, weigh);
+  vec3 own = dyed * bright / max(dot(dyed, weigh), 0.05 * bright);
   return mix(light, own, ${glslFloat(FLOOR_LIGHT.terrace.own)} * clamp(share, 0.0, 1.0));
 }`;
 
@@ -505,6 +518,21 @@ vec3 groundLight(highp uint near, vec2 world, vec3 n, Terrace at, vec3 ground, o
   float kept = min(glow.x, ${glslFloat(FLOOR_LIGHT.glowKnee)}) + ${glslFloat(FLOOR_LIGHT.glowRoom)} * (1.0 - exp(-over / ${glslFloat(FLOOR_LIGHT.glowRoom)}));
   return terraceHue(tint / weight * kept, ground, glow.y / glow.x);
 }
+// Ground under all the colored light on it, held to what its relief can show ('FLOOR_LIGHT.held').
+// 'ground' is as bright as it would be with no body's shadow on it, 'shaded' as it is.
+vec3 litGround(vec3 light, vec3 ground, vec3 shaded, Terrace at) {
+  float bright = max(light.r, max(light.g, light.b));
+  if (bright < 1e-4) { return shaded; }
+  float above = at.toDown / max(at.toDown + at.toUp, 1e-3);
+  float lip = max(0.0, 1.0 - above * ${glslFloat(1 / FLOOR_LIGHT.held.lipShare)}) * at.cut;
+  float own = max(ground.r, max(ground.g, ground.b));
+  float most = ${glslFloat(FLOOR_LIGHT.held.least)} + ${glslFloat(FLOOR_LIGHT.held.own)} * own
+    + ${glslFloat(FLOOR_LIGHT.held.lip)} * lip * lip;
+  float kept = most * (1.0 - exp(-bright / most));
+  vec3 hue = light / bright;
+  vec3 stained = shaded * mix(vec3(1.0), hue, ${glslFloat(FLOOR_LIGHT.held.stain)} * kept / (kept + 0.5 * own + 1e-3));
+  return stained + kept * pow(hue, vec3(1.0 + ${glslFloat(FLOOR_LIGHT.held.deepen)} * (1.0 - kept / bright)));
+}
 float inkKeyShade(vec3 n) {
   return ${glslFloat(CONTOUR_INK.keyShadow)} + ${glslFloat(1 - CONTOUR_INK.keyShadow)}
     * max(0.0, dot(n, ${glslVec3(KEY_LIGHT)})) / ${glslFloat(KEY_LIGHT[2])};
@@ -568,7 +596,7 @@ export const CONTOUR_LOCK_LOOK = {
   behind: 260,
   rideAhead: 900,
   /** The rail ahead of the ship burns this much hotter than the rail behind it, once riding. */
-  leadGain: 0.6,
+  leadGain: 0.4,
   /** How far the lit line turns to the pilot's color, and how opaque it gets. */
   colorMix: 1,
   opacity: 0.95,
@@ -591,19 +619,26 @@ export const CONTOUR_LOCK_LOOK = {
   candidate: 0.4,
   candidateSwing: 0.1,
   candidateHz: 1.1,
+  /** And where the hull would meet it, the line is lit this much more. */
+  candidateMark: 0.8,
   /**
    * A rock in the way of a ride: the rail burns over from the pilot's color to the danger color
-   * across its last `warn` world units before the rock, at least this lit, and keeps only
-   * `beyond` of its light past it, cut within `edge`, so the line plainly breaks there.
+   * from `warn` world units before the rock and wholly in its last `close`, at least this lit
+   * right up to the rock, and dies away under it.
    */
-  block: {
-    warn: 380,
-    close: 90,
-    lit: 0.95,
-    beyond: 0.06,
-    edge: 16,
-    color: hexToRgb(PALETTE.DANGER),
-  },
+  block: { warn: 380, close: 90, lit: 1.1, color: hexToRgb(PALETTE.DANGER) },
+  /**
+   * Wherever a rail's light stops (a rock, or the end of an open line) it dissolves into the plain
+   * contour over this many world units, narrowing and dimming together; light that runs both ways
+   * round a closed line dissolves as far from where it meets itself.
+   */
+  taper: 110,
+  /**
+   * Where the hull meets its line the rail is hottest: the light added there while riding, what
+   * the lock's strike adds to it and how fast that cools (seconds), and how far along the rail it
+   * spreads (world units). `lit` is how much of its light the line keeps in the hull's own shadow.
+   */
+  contact: { riding: 0.55, strike: 2.2, coolSeconds: 0.075, spread: 85, lit: 0.7 },
   /**
    * Engage pulse: a packet of light racing out along the rail both ways. Seconds, how far it
    * runs, the length of its sharp front and of the tail it drags, its peak strength, and the
@@ -614,6 +649,8 @@ export const CONTOUR_LOCK_LOOK = {
   pulseFront: 26,
   pulseTail: 230,
   pulseGain: 1.5,
+  /** The light starts out this short either side of the hull and spreads to full in this long (seconds). */
+  struck: { reach: 90, seconds: 0.2 },
   pulseLight: { reach: 190, intensity: 1 },
   /**
    * Riding: comets of white-hot light run ahead of the ship along the rail. World units between
@@ -626,6 +663,11 @@ export const CONTOUR_LOCK_LOOK = {
    * the edge of the dark this soft (world units).
    */
   releaseSeconds: 0.55,
+  /**
+   * And its light cracks off down the rail ahead like a whip: how far it runs (world units) and how
+   * soon it is most of the way there, and its strength.
+   */
+  whip: { reach: 1300, ease: 1.7, gain: 1.9 },
   drainEdge: 220,
   /** One that breaks under the ship stutters out in amber over this long. */
   breakSeconds: 0.5,
@@ -634,7 +676,7 @@ export const CONTOUR_LOCK_LOOK = {
    * units per second) on engage, and on release a slingshot: as many, thrown on ahead at
    * `slingSpeed`.
    */
-  burst: { sparks: 14, sparkSpeed: 520, breakSpeed: 0.6, slingSpeed: 900 },
+  burst: { sparks: 18, sparkSpeed: 520, breakSpeed: 0.6, slingSpeed: 900 },
   /**
    * Riding a bend grinds sparks and dust off the terrace lip on its outer side: the rail's
    * turn radius (world units) at which they start and at which they pour, how many a second
@@ -642,6 +684,12 @@ export const CONTOUR_LOCK_LOOK = {
    */
   grind: { from: 420, full: 110, rate: 46, span: 26, speed: 190 },
 } as const;
+
+/** How far (world units) a let-go rail's light has run ahead at 0..1 `age` of its release. */
+export function whipReach(age: number): number {
+  const { reach, ease } = CONTOUR_LOCK_LOOK.whip;
+  return reach * (1 - (1 - age) ** ease);
+}
 
 /** The rail a lock lights and how its light runs along it; distances are along the rail. */
 export interface ContourFocus {
@@ -651,6 +699,8 @@ export interface ContourFocus {
   /** The ship's distance along the rail, and once round it (0 when the rail is open). */
   along: number;
   loop: number;
+  /** An open rail's whole length, at whose ends the light dissolves (0 when it is closed). */
+  length: number;
   /** +1 when the ship rides the way distances grow, -1 the other way. */
   way: number;
   /** 0 turns the light off. */
@@ -665,23 +715,34 @@ export interface ContourFocus {
   /** How far from the ship the engage pulse has run, and its strength (0 when none runs). */
   pulseReach: number;
   pulseStrength: number;
+  /** The share of the pulse that runs back along the rail too. */
+  pulseBack: number;
+  /** Extra light where the hull meets the line. */
+  contact: number;
   /** How far the ride's comets have run past a multiple of their spacing, and their light (0: none run). */
   flowAt: number;
   flowStrength: number;
-  /** How far ahead along the rail a rock stands in the way (0: it is clear). */
+  /** How far ahead along the rail a rock's edge stands in the way (0: it is clear). */
   blocked: number;
   /** 0..1: how far the rest of the floor has stepped back for a ridden rail. */
   hush: number;
 }
 
+/** The light on a point of the focused rail, and how far it has turned to the danger color. */
+export interface RailLight {
+  light: number;
+  danger: number;
+}
+
 /**
  * Lock strength `along` the focused rail: a gaussian about the ship, longer and hotter ahead of it,
- * plus the engage pulse's two packets, each a sharp front dragging a tail back to the ship, and
- * the comets a ride sends ahead of itself.
- * On a closed loop the light runs both ways round and the brighter wins, so it has no seam.
+ * hottest where the hull meets the line, plus the engage pulse's packets, each a sharp front
+ * dragging a tail back to the ship, and the comets a ride sends ahead of itself. Short of a rock
+ * the light turns to the danger color. No light stops on an edge: it dissolves over `taper` at a
+ * rock, at an open rail's ends and where it meets itself round a closed one.
  * `CONTOUR_LOCK_GLSL`'s `railLight` is the same expression.
  */
-export function railLight(focus: Readonly<ContourFocus>, along: number): number {
+export function railLight(focus: Readonly<ContourFocus>, along: number, out: RailLight): RailLight {
   const look = CONTOUR_LOCK_LOOK;
   let s = (along - focus.along) * focus.way;
   if (focus.loop > 0) {
@@ -690,13 +751,31 @@ export function railLight(focus: Readonly<ContourFocus>, along: number): number 
   const round = focus.loop > 0 ? focus.loop : 1e6;
   const forward = s < 0 ? s + round : s;
   const back = s < 0 ? -s : round - s;
+  const near = Math.exp(-((forward / focus.ahead) ** 2));
   const lead = Math.min(1, forward / look.behind, back / look.behind);
   const riding = Math.max(0, (focus.ahead - look.ahead) / look.rideAhead);
-  let light =
-    Math.max(
-      Math.exp(-((forward / focus.ahead) ** 2)) * (1 + look.leadGain * riding * lead),
-      Math.exp(-((back / focus.behind) ** 2))
-    ) * focus.strength;
+  let ahead = near * (1 + look.leadGain * riding * lead) * focus.strength;
+  if (focus.flowStrength > 0) {
+    const { spacing, tail, head } = look.flow;
+    const past = focus.flowAt - forward;
+    const behind = past - Math.floor(past / spacing) * spacing;
+    const comet = smoothstep(0, head, behind) * Math.exp(-behind / tail);
+    ahead += comet * near * focus.flowStrength * smoothstep(0, look.taper, back);
+  }
+  const behind = Math.exp(-((back / focus.behind) ** 2)) * focus.strength;
+  let kept = 1;
+  out.danger = 0;
+  if (focus.blocked > 0) {
+    const { warn, close, lit } = look.block;
+    const { blocked } = focus;
+    const danger = smoothstep(blocked - warn, blocked - close, forward);
+    kept = 1 - smoothstep(blocked, blocked + look.taper, forward);
+    ahead = Math.max(ahead, danger * lit * Math.min(1, focus.strength)) * kept;
+    // Behind the hull the color it has there runs out into the pilot's own.
+    const under = smoothstep(blocked - warn, blocked - close, 0) * Math.exp(-((back / close) ** 2));
+    out.danger = Math.max(danger * Math.min(1, ahead / Math.max(behind, 1e-4)), under);
+  }
+  let light = Math.max(ahead, behind) + Math.exp(-((s / look.contact.spread) ** 2)) * focus.contact;
   if (focus.dark > 0) {
     const gate = Math.min(1, Math.max(0, (Math.abs(s) - focus.dark) / look.drainEdge + 1));
     light *= Math.max(focus.darkShare, gate);
@@ -704,47 +783,17 @@ export function railLight(focus: Readonly<ContourFocus>, along: number): number 
   if (focus.pulseStrength > 0) {
     const past = Math.abs(s) - focus.pulseReach;
     const band = past / (past > 0 ? look.pulseFront : look.pulseTail);
-    light += Math.exp(-band * band) * focus.pulseStrength;
+    light +=
+      Math.exp(-band * band) *
+      focus.pulseStrength *
+      (s > 0 ? kept : focus.pulseBack) *
+      smoothstep(0, look.taper, round / 2 - Math.abs(s));
   }
-  if (focus.flowStrength > 0 && forward <= back) {
-    const { spacing, tail, head } = look.flow;
-    const past = focus.flowAt - forward;
-    const behind = past - Math.floor(past / spacing) * spacing;
-    const comet = Math.min(1, behind / head) * Math.exp(-behind / tail);
-    light += comet * Math.exp(-((forward / focus.ahead) ** 2)) * focus.flowStrength;
+  if (focus.length > 0) {
+    light *= smoothstep(0, look.taper, Math.min(along, focus.length - along));
   }
-  return light;
-}
-
-/** 0..1: how far the rail has turned to the danger color `along` it, short of a rock in the way. */
-export function railDanger(focus: Readonly<ContourFocus>, along: number): number {
-  let s = (along - focus.along) * focus.way;
-  if (focus.loop > 0) {
-    s -= Math.round(s / focus.loop) * focus.loop;
-  }
-  const { warn, close } = CONTOUR_LOCK_LOOK.block;
-  return focus.blocked > 0 && s > 0
-    ? smoothstep(focus.blocked - warn, focus.blocked - close, s)
-    : 0;
-}
-
-/** The light at `along` once a rock in the way (`railDanger` there: `danger`) has cut the rail. */
-export function blockedLight(
-  focus: Readonly<ContourFocus>,
-  along: number,
-  danger: number,
-  light: number
-): number {
-  if (danger <= 0) {
-    return light;
-  }
-  const { lit, beyond, edge } = CONTOUR_LOCK_LOOK.block;
-  let s = (along - focus.along) * focus.way;
-  if (focus.loop > 0) {
-    s -= Math.round(s / focus.loop) * focus.loop;
-  }
-  const kept = 1 - (1 - beyond) * smoothstep(focus.blocked - edge, focus.blocked, s);
-  return Math.max(light, danger * lit * Math.min(1, focus.strength)) * kept;
+  out.light = light;
+  return out;
 }
 
 /**
@@ -1570,41 +1619,50 @@ vec3 starDust(vec2 world, vec2 center, vec2 streak, float worldPerPixel, float w
  * far the comets have run and their strength).
  */
 export const CONTOUR_LOCK_GLSL = `
-float railLight(float along, vec4 focus, vec4 reach, vec4 pulse) {
+// ends: how far ahead a rock stands, an open rail's length, the light at the hull, the pulse's share back.
+// Returns the light; 'danger' is how far it has turned to the danger color.
+float railLight(float along, vec4 focus, vec4 reach, vec4 pulse, vec4 ends, out float danger) {
   float s = (along - focus.x) * focus.z;
   if (focus.y > 0.0) { s -= floor(s / focus.y + 0.5) * focus.y; }
   float once = focus.y > 0.0 ? focus.y : 1e6;
   float forward = s < 0.0 ? s + once : s;
   float back = s < 0.0 ? -s : once - s;
-  float lead = clamp(min(forward, back) / ${glslFloat(CONTOUR_LOCK_LOOK.behind)}, 0.0, 1.0);
-  float riding = max(0.0, (reach.x - ${glslFloat(CONTOUR_LOCK_LOOK.ahead)}) / ${glslFloat(CONTOUR_LOCK_LOOK.rideAhead)});
   float f = forward / reach.x;
   float b = back / reach.y;
-  float light = max(exp(-f * f) * (1.0 + ${glslFloat(CONTOUR_LOCK_LOOK.leadGain)} * riding * lead), exp(-b * b)) * focus.w;
+  float near = exp(-f * f);
+  float lead = clamp(min(forward, back) / ${glslFloat(CONTOUR_LOCK_LOOK.behind)}, 0.0, 1.0);
+  float riding = max(0.0, (reach.x - ${glslFloat(CONTOUR_LOCK_LOOK.ahead)}) / ${glslFloat(CONTOUR_LOCK_LOOK.rideAhead)});
+  float ahead = near * (1.0 + ${glslFloat(CONTOUR_LOCK_LOOK.leadGain)} * riding * lead) * focus.w;
+  if (pulse.w > 0.0) {
+    float past = mod(pulse.z - forward, ${glslFloat(CONTOUR_LOCK_LOOK.flow.spacing)});
+    float comet = smoothstep(0.0, ${glslFloat(CONTOUR_LOCK_LOOK.flow.head)}, past) * exp(-past / ${glslFloat(CONTOUR_LOCK_LOOK.flow.tail)});
+    ahead += comet * near * pulse.w * smoothstep(0.0, ${glslFloat(CONTOUR_LOCK_LOOK.taper)}, back);
+  }
+  float behind = exp(-b * b) * focus.w;
+  float kept = 1.0;
+  danger = 0.0;
+  if (ends.x > 0.0) {
+    float from = ends.x - ${glslFloat(CONTOUR_LOCK_LOOK.block.warn)};
+    float to = ends.x - ${glslFloat(CONTOUR_LOCK_LOOK.block.close)};
+    danger = smoothstep(from, to, forward);
+    kept = 1.0 - smoothstep(ends.x, ends.x + ${glslFloat(CONTOUR_LOCK_LOOK.taper)}, forward);
+    ahead = max(ahead, danger * ${glslFloat(CONTOUR_LOCK_LOOK.block.lit)} * min(1.0, focus.w)) * kept;
+    float close = back / ${glslFloat(CONTOUR_LOCK_LOOK.block.close)};
+    danger = max(danger * min(1.0, ahead / max(behind, 1e-4)), smoothstep(from, to, 0.0) * exp(-close * close));
+  }
+  float touch = s / ${glslFloat(CONTOUR_LOCK_LOOK.contact.spread)};
+  float light = max(ahead, behind) + exp(-touch * touch) * ends.z;
   if (reach.z > 0.0) {
     light *= max(reach.w, clamp((abs(s) - reach.z) / ${glslFloat(CONTOUR_LOCK_LOOK.drainEdge)} + 1.0, 0.0, 1.0));
   }
   if (pulse.y > 0.0) {
     float past = abs(s) - pulse.x;
     float band = past / (past > 0.0 ? ${glslFloat(CONTOUR_LOCK_LOOK.pulseFront)} : ${glslFloat(CONTOUR_LOCK_LOOK.pulseTail)});
-    light += exp(-band * band) * pulse.y;
+    light += exp(-band * band) * pulse.y * (s > 0.0 ? kept : ends.w)
+      * smoothstep(0.0, ${glslFloat(CONTOUR_LOCK_LOOK.taper)}, once * 0.5 - abs(s));
   }
-  if (pulse.w > 0.0 && forward <= back) {
-    float behind = mod(pulse.z - forward, ${glslFloat(CONTOUR_LOCK_LOOK.flow.spacing)});
-    float comet = min(1.0, behind / ${glslFloat(CONTOUR_LOCK_LOOK.flow.head)}) * exp(-behind / ${glslFloat(CONTOUR_LOCK_LOOK.flow.tail)});
-    light += comet * exp(-f * f) * pulse.w;
-  }
+  if (ends.y > 0.0) { light *= smoothstep(0.0, ${glslFloat(CONTOUR_LOCK_LOOK.taper)}, min(along, ends.y - along)); }
   return light;
-}
-// Turns the light and its color where a rock stands 'blocked' ahead (0: none): railDanger and blockedLight.
-float railBlocked(float along, vec4 focus, float blocked, float light, inout vec3 color) {
-  float s = (along - focus.x) * focus.z;
-  if (focus.y > 0.0) { s -= floor(s / focus.y + 0.5) * focus.y; }
-  if (blocked <= 0.0 || s <= 0.0) { return light; }
-  float danger = smoothstep(blocked - ${glslFloat(CONTOUR_LOCK_LOOK.block.warn)}, blocked - ${glslFloat(CONTOUR_LOCK_LOOK.block.close)}, s);
-  color = mix(color, ${glslVec3(CONTOUR_LOCK_LOOK.block.color)}, danger);
-  float kept = 1.0 - ${glslFloat(1 - CONTOUR_LOCK_LOOK.block.beyond)} * smoothstep(blocked - ${glslFloat(CONTOUR_LOCK_LOOK.block.edge)}, blocked, s);
-  return max(light, danger * ${glslFloat(CONTOUR_LOCK_LOOK.block.lit)} * min(1.0, focus.w)) * kept;
 }
 // color, alpha, half width (CSS px), glow radius (CSS px); returns the glow strength factor.
 float lockedInk(float lock, vec3 focusColor, inout vec3 color, inout float alpha,

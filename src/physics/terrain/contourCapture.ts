@@ -17,17 +17,20 @@ const captureCandidates = createContourQuery();
 /**
  * Capture only a visible nearby line, never an arbitrary implicit level in empty space. Where the
  * nose does not say which way to ride it, a way that `ends` at once gives way to one that does not.
+ * `patchAt` is where the ship is when `position` is only where it will be: the drawn terrain is
+ * looked up there, so asking ahead never loads a patch.
  */
 export function findContourCapture(
   position: Position,
   angle: number,
   captureRadius: number = CONTOUR_LOCK.captureRadius,
-  ends: (rail: ContourLockState) => boolean = () => false
+  ends: (rail: ContourLockState) => boolean = () => false,
+  patchAt: Position = position
 ): ContourLockState | null {
   const viewport = canvasManager.getViewportSize();
   const scale = Math.max(canvasManager.getPlayfieldScale(), Number.EPSILON);
   const viewRadius = Math.hypot(viewport.width / 2, viewport.height / 2) / scale + 32 / scale;
-  const levels = getTerrainContours(position, viewRadius);
+  const levels = getTerrainContours(patchAt, viewRadius);
   let nearest = captureRadius ** 2;
   let height: number | undefined;
   const view = {

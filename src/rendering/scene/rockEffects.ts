@@ -90,7 +90,7 @@ const BLOW_LIGHT = {
 } as const;
 
 /** A thrown light is white this long, falls from its flash this fast, then burns on at this share of it. */
-const BLOW_COOL = { whiteMs: 45, fallMs: 170, low: 0.5 } as const;
+const BLOW_COOL = { whiteMs: 45, fallMs: 220, low: 0.72 } as const;
 
 /**
  * How each mineral goes. Ice splits along one clean plane and glitters; metal

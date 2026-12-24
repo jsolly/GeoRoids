@@ -4,28 +4,25 @@
     {
       "id": "play",
       "runner": "macos-15",
-      "minutes": 14
+      "minutes": 15
     }
   ],
-  "port": 4470,
-  "stackArgs": [
-    "--mode",
-    "dev"
-  ],
-  "command": "'node' 'hull.mjs' '4470' '/tmp/claude-0/s/855914813762/scratchpad/checks-review/hull-lead'",
-  "askedAt": 1798154173593,
+  "port": 4480,
+  "stackArgs": [],
+  "command": "'bash' 'go.sh'",
+  "askedAt": 1798154172779,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/checks-review/h",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/freezes/quick",
     "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/checks-review/h"
+      "/tmp/claude-0/s/855914813762/scratchpad/freezes/quick"
     ],
     "links": [
       [
-        "/home/user/wt-speed-terrain",
+        "/home/user/wt-speed-draw",
         "."
       ],
       [
-        "/home/user/wt-speed-terrain/.gauntlet/aaa-2-5d/harness",
+        "/home/user/wt-speed-draw/.gauntlet/aaa-2-5d/harness",
         ".gauntlet/aaa-2-5d/harness"
       ],
       [
@@ -34,5 +31,5 @@
       ]
     ]
   },
-  "target": "26d52f1ad95dc61d49e03fafbadfd499932738e8"
+  "target": "88179140f3e6548f0cebcf6e25719eaf620dd038"
 }

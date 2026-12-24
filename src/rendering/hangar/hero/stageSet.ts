@@ -11,8 +11,7 @@ import type { HeroShape } from './heroShape';
 import { HERO, Solid, type Vec3 } from './solid';
 import { stencilLength, stencilText } from './stencil';
 
-const { paint, ceramic, steel, mech, light, rubber, copper, amber, slate, lamp, foil, stencil } =
-  HERO;
+const { paint, ceramic, steel, mech, light, rubber, copper, amber, slate, lamp, stencil } = HERO;
 const FORE: Vec3 = [1, 0, 0];
 const UP: Vec3 = [0, 0, 1];
 
@@ -248,7 +247,7 @@ function backWall(s: Solid, z: number): void {
         [side * 6, y - 0.18, z + 1.38],
       ],
       0.035,
-      foil,
+      steel,
       14,
       3
     );

@@ -1,35 +1,39 @@
 {
-  "kind": "play",
+  "kind": "run",
   "jobs": [
     {
-      "id": "play",
-      "runner": "macos-15",
-      "minutes": 15
+      "id": "command-desktop-spin-small",
+      "case": "desktop-spin-small",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 45
+    },
+    {
+      "id": "command-phone-spin-small",
+      "case": "phone-spin-small",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 45
+    },
+    {
+      "id": "command-desktop-rock-field",
+      "case": "desktop-rock-field",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 45
+    },
+    {
+      "id": "command-landscape-hud-busy",
+      "case": "landscape-hud-busy",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 45
+    },
+    {
+      "id": "command-landscape-contour-lock",
+      "case": "landscape-contour-lock",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 45
     }
   ],
-  "port": 4470,
-  "stackArgs": [],
-  "command": "'node' 'preview.cjs'",
-  "askedAt": 1798106570612,
-  "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/pv-r6/run",
-    "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/pv-r6/run"
-    ],
-    "links": [
-      [
-        "/home/user/GeoRoids",
-        "."
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ]
-    ]
-  },
-  "target": "eda8dead725e024bc7f20f5044195b362bb36932"
+  "collect": "sout",
+  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4",
+  "askedAt": 1798106585585,
+  "target": "6d601d4e4a7409f675cf1363d46525b71861fb9e"
 }

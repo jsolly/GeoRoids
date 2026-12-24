@@ -261,13 +261,21 @@ function mineScene(layout, ore) {
     observer: layout.at(0),
     wingmen: [layout.at(0, lane), layout.at(0, -lane)],
     rocks: [
-      { name: 'ore', ...ore, at: layout.at(ahead) },
-      { name: 'left-wing', material: 'ice', size: 26, health: 100_000, at: layout.at(ahead, lane) },
+      { name: 'ore', spin: 0.004, ...ore, at: layout.at(ahead) },
+      {
+        name: 'left-wing',
+        material: 'ice',
+        size: 26,
+        spin: -0.006,
+        health: 100_000,
+        at: layout.at(ahead, lane),
+      },
       {
         name: 'right-wing',
         material: 'rubble',
         size: 26,
         look: 2,
+        spin: 0.006,
         health: 100_000,
         at: layout.at(ahead, -lane),
       },
@@ -318,7 +326,7 @@ function fieldScene(layout) {
   const spread = layout.profile.followDistance;
   // Only metal and colossal rocks (radius 90 and up) take damage before they break, so the
   // mined rock is a colossal ice block: its damage states in a mineral the metal scene lacks.
-  const ore = { name: 'ore', material: 'ice', size: 90, health: 400, look: 2 };
+  const ore = { name: 'ore', material: 'ice', size: 90, health: 400, look: 2, spin: 0.0025 };
   const oreAhead = ore.size + layout.profile.standoff + 20;
   const crew = [layout.at(0), layout.at(-40, spread), layout.at(-40, -spread)];
   const placed = [{ ...ore, at: layout.at(oreAhead) }];

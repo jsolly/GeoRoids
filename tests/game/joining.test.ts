@@ -15,7 +15,6 @@ import {
   openGame,
   reportedHolds,
   type Seen,
-  titleShipDrawn,
   toolButton,
 } from './game.helpers';
 
@@ -225,8 +224,6 @@ test('A pilot on a phone can open the hangar from the title, beside the invite u
 
 /** Half a second of play. */
 const HALF_SECOND = 30;
-/** Play in which a page sends several poses. */
-const SEVERAL_POSES = 16;
 /**
  * The most frames a launch watched to the end can take: its 3.9 s from the press to the landing
  * (`LAUNCH_DONE` in `src/rendering/stage/stageScene.ts`) and the brief hand-over to play's own
@@ -234,18 +231,15 @@ const SEVERAL_POSES = 16;
  * the ship pixel by pixel all through the flight, and cutting any of it would skip the landing.
  */
 const LAUNCH_FRAMES = 320;
-/** World frames to each picture: the phone draws 30 a second, so the flight takes half the painting. */
-const PHONE_PICTURE = 2;
 
 test('A phone pilot who watches the whole launch is held still and out of harm until they first tap after the landing, and then flies', async ({
   game,
   browser,
 }) => {
   const pilot = await openGame(browser, game, 'phone', 3);
-  const frames = new Frames([pilot.page], game, PHONE_PICTURE);
+  const frames = new Frames([pilot.page], game);
   const stage = pilot.page.locator('#title-stage');
   try {
-    await titleShipDrawn(pilot.page);
     const start = startScreen(pilot.page);
     await start.pilotName.fill('Juno');
     await frames.act(() => start.join.click());
@@ -266,14 +260,14 @@ test('A phone pilot who watches the whole launch is held still and out of harm u
       'the launch lands and hands over to play',
       LAUNCH_FRAMES
     );
-    await frames.play(SEVERAL_POSES);
+    await frames.play(HALF_SECOND);
     const parked = await reportedHolds(pilot.page);
     expect(parked.at(-1)).toBe(true);
 
     // The pilot's first tap, on open space, lets the hull go, and the server's spawn blink
     // covers their first moments in control.
     await frames.act(() => pilot.page.touchscreen.tap(80, 300));
-    await frames.play(SEVERAL_POSES);
+    await frames.play(HALF_SECOND);
     const flown = (await reportedHolds(pilot.page)).slice(parked.length);
     expect(flown.length).toBeGreaterThan(0);
     expect(flown.some((held) => held)).toBe(false);

@@ -1,35 +1,33 @@
 {
-  "kind": "play",
+  "kind": "run",
   "jobs": [
     {
-      "id": "play",
-      "runner": "macos-15",
-      "minutes": 15
+      "id": "command-desktop-hangar",
+      "case": "desktop-hangar",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
+    },
+    {
+      "id": "command-phone-hangar",
+      "case": "phone-hangar",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
+    },
+    {
+      "id": "command-desktop-hangar-inventory",
+      "case": "desktop-hangar-inventory",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
+    },
+    {
+      "id": "command-phone-hangar-inventory",
+      "case": "phone-hangar-inventory",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
     }
   ],
-  "port": 4470,
-  "stackArgs": [],
-  "command": "'node' 'play.mjs' 'desktop'",
-  "askedAt": 1798118159678,
-  "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/critic-rocks-r7x/play",
-    "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/critic-rocks-r7x/play"
-    ],
-    "links": [
-      [
-        "/home/user/wt-p3-rocks",
-        "."
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ]
-    ]
-  },
-  "target": "f3ef1cad6a0de0a51ce0ff66f3b436dfeb12e8d2"
+  "collect": "sout",
+  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4",
+  "askedAt": 1798118160476,
+  "target": "1e9e421b1ddd48efe8f7cbd09bea5c4272fea481"
 }

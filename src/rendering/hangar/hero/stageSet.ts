@@ -7,6 +7,7 @@
  */
 
 import type { ShipKitId } from '../../../../shared-types';
+import type { HeroShape } from './heroShape';
 import { HERO, Solid, type Vec3 } from './solid';
 import { stencilLength, stencilText } from './stencil';
 
@@ -26,16 +27,16 @@ export const BAY_LAMPS: readonly {
 }[] = [
   { at: [-2.55, 2.5, 1.02], warm: true, radius: 0.42 },
   { at: [2.55, 2.5, 1.02], warm: true, radius: 0.42 },
-  { at: [-1.05, 4.05, 0.98], warm: false, radius: 0.5 },
-  { at: [1.05, 4.05, 0.98], warm: false, radius: 0.5 },
+  { at: [-1.05, 4.05, 0.98], warm: false, radius: 0.6 },
+  { at: [1.05, 4.05, 0.98], warm: false, radius: 0.6 },
   { at: [-1.86, 0.55, 0.62], warm: true, radius: 0.2 },
   { at: [1.86, 0.55, 0.62], warm: true, radius: 0.2 },
 ];
 
 /** The turntable and each axis's name painted on it, in `AXIS_NAMES` order, drawn apart so a name can go out. */
 export interface Turntable {
-  readonly pedestal: Float32Array;
-  readonly names: readonly Float32Array[];
+  readonly pedestal: HeroShape;
+  readonly names: readonly HeroShape[];
 }
 
 /** The deck's axes, each named on one side of its line, a quarter turn apart. */
@@ -111,7 +112,7 @@ function turntable(deck: number, spacing: number, metres: number): Turntable {
         [{ at: [0, 1, 2], material }]
       );
     });
-    return Float32Array.from(painted.vertices);
+    return painted.finish();
   });
   for (let k = 1; k * spacing < r - 0.2; k++) {
     // From just past the nose gear out.
@@ -127,7 +128,7 @@ function turntable(deck: number, spacing: number, metres: number): Turntable {
       );
     }
   }
-  return { pedestal: Float32Array.from(s.vertices), names };
+  return { pedestal: s.finish(), names };
 }
 
 const turntables = new Map<ShipKitId | 'item', Turntable>();
@@ -237,7 +238,7 @@ function backWall(s: Solid, z: number): void {
       ],
       0.05,
       copper,
-      8,
+      16,
       3
     );
     s.pipe(
@@ -248,7 +249,7 @@ function backWall(s: Solid, z: number): void {
       ],
       0.035,
       foil,
-      8,
+      14,
       3
     );
   }
@@ -262,13 +263,16 @@ function serviceArm(s: Solid, z: number): void {
     [2.35, 0.72, z + 0.12],
     UP,
     [
-      [0, 0.13],
-      [0.05, 0.15],
-      [0.22, 0.15],
+      [0, 0.142],
+      [0.012, 0.152],
+      [0.2, 0.152],
+      [0.212, 0.146],
+      [0.226, 0.146],
       [0.28, 0.1],
+      [0.29, 0.088],
     ],
-    amber,
-    { sides: 14 }
+    (band) => (band === 0 || band === 3 ? amber : band > 4 ? steel : slate),
+    { sides: 48 }
   );
   const shoulder: Vec3 = [2.35, 0.72, z + 0.42];
   const elbow: Vec3 = [2.5, 0.68, z + 1.12];
@@ -278,13 +282,19 @@ function serviceArm(s: Solid, z: number): void {
       [joint[0], joint[1] - 0.09, joint[2]],
       [0, 1, 0],
       [
-        [0, 0.07],
+        [0, 0.058],
+        [0.006, 0.078],
         [0.02, 0.09],
+        [0.082, 0.09],
+        [0.084, 0.084],
+        [0.096, 0.084],
+        [0.098, 0.09],
         [0.16, 0.09],
-        [0.18, 0.07],
+        [0.174, 0.078],
+        [0.18, 0.058],
       ],
-      steel,
-      { sides: 14 }
+      (band) => (band > 2 && band < 6 ? rubber : steel),
+      { sides: 40 }
     );
   }
   s.truss(shoulder, elbow, 0.05, 5, 0.014, paint);
@@ -298,7 +308,7 @@ function serviceArm(s: Solid, z: number): void {
     ],
     0.018,
     rubber,
-    7
+    14
   );
   s.turned(
     wrist,
@@ -306,14 +316,27 @@ function serviceArm(s: Solid, z: number): void {
     [
       [0.02, 0.05],
       [0.08, 0.05],
-      [0.12, 0.08],
+      [0.095, 0.058],
+      [0.115, 0.074],
+      [0.14, 0.085],
       [0.17, 0.09],
-      [0.17, 0.075],
+      [0.176, 0.086],
+      [0.166, 0.076],
     ],
-    (band) => (band < 3 ? steel : mech),
-    { sides: 12, caps: [mech, lamp] }
+    (band) => (band < 6 ? steel : mech),
+    { sides: 40, caps: [mech, lamp] }
   );
 }
+
+/** A pressure tank's domed end, from its tip to where the barrel starts. */
+const TANK_END: readonly (readonly [along: number, radius: number])[] = [
+  [0, 0.03],
+  [0.004, 0.066],
+  [0.017, 0.104],
+  [0.036, 0.134],
+  [0.06, 0.156],
+  [0.09, 0.17],
+];
 
 function stores(s: Solid, z: number): void {
   // Port side: a fuel rack; starboard: crates and a tool cart.
@@ -322,16 +345,17 @@ function stores(s: Solid, z: number): void {
       [-2.95, y, z + 0.3],
       FORE,
       [
-        [0, 0.1],
-        [0.05, 0.17],
-        [0.65, 0.17],
-        [0.7, 0.1],
+        ...TANK_END,
+        [0.3, 0.17],
+        [0.4, 0.17],
+        ...TANK_END.map(([along, radius]) => [0.7 - along, radius] as const).reverse(),
       ],
-      k === 0 ? HERO.enamel : HERO.bone,
-      { sides: 18 }
+      // Dark, so the ship outshines them, with one amber band.
+      (band) => (band === TANK_END.length - 1 && k === 0 ? amber : slate),
+      { sides: 48 }
     );
     for (const x of [-2.8, -2.4]) {
-      s.ring([x, y, z + 0.3], FORE, 0.175, 0.012, mech, { segments: 18 });
+      s.ring([x, y, z + 0.3], FORE, 0.175, 0.012, mech);
       s.box([x, y, z + 0.07], [0.06, 0.34, 0.14], steel, { bevel: 0.012 });
     }
   }
@@ -344,7 +368,7 @@ function stores(s: Solid, z: number): void {
     ],
     0.03,
     rubber,
-    8
+    18
   );
   for (const [x, y, size, material, level] of [
     [2.6, 1.95, 0.44, paint, 0],
@@ -375,10 +399,19 @@ export const STEAM_VENTS: readonly [Vec3, Vec3] = [
 ];
 export const WELD: Vec3 = [2.02, 2.3, 0.02];
 
-let bay: Float32Array | null = null;
+/** The ground crew at work: where each stands, which way they face, degrees, and what they are at. */
+const CREW: readonly { part: string; at: readonly [x: number, y: number]; turn: number }[] = [
+  { part: 'bay-welder', at: [WELD[0] - 0.05, WELD[1] - 0.03], turn: 28 },
+  { part: 'bay-crew', at: [-1.62, 1.42], turn: -42 },
+  { part: 'bay-crew', at: [-1.5, 3.55], turn: -100 },
+  { part: 'bay-crew', at: [0.42, 3.75], turn: 172 },
+];
+const CREW_SIZE = 1.25;
+
+let bay: HeroShape | null = null;
 
 /** The bay with its floor under a pedestal whose deck is at `deck`. */
-export function stageBay(deck: number): Float32Array {
+export function stageBay(deck: number): HeroShape {
   if (!bay) {
     const s = new Solid(43);
     const z = deck - PEDESTAL.height;
@@ -387,7 +420,10 @@ export function stageBay(deck: number): Float32Array {
     serviceArm(s, z);
     s.within({ scale: [-1, 1, 1] }, () => serviceArm(s, z));
     stores(s, z);
-    bay = Float32Array.from(s.vertices);
+    for (const { part, at, turn } of CREW) {
+      s.within({ at: [at[0], at[1], z], turn: [turn, 0, 0], scale: CREW_SIZE }, () => s.cast(part));
+    }
+    bay = s.finish();
   }
   return bay;
 }

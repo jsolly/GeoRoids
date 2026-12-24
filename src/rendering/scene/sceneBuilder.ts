@@ -44,6 +44,7 @@ import { LockedRail, type RailPoint } from './lockedRail';
 import { eoMeshId, type MeshId, meshAtlas } from './meshes';
 import { MeteorScene } from './meteorScene';
 import { PARTICLE_KIND, type ParticleKind } from './particles';
+import { hashId, rollTurn } from './rockBodies';
 import { RockEffects, SMOKE, SPARK } from './rockEffects';
 import { rockForms } from './rockForms';
 import { mineralLook, rockMineralId } from './rockMinerals';
@@ -187,7 +188,7 @@ function emitNugget(
     alpha: NUGGET.halo,
     occlusion: 0,
   });
-  pushRock(frame, x, y, drop.radius, spin, {
+  pushRock(frame, x, y, drop.radius, rollTurn(seed, spin), {
     form: rockForms.shard(id, seed),
     mineral: id,
     seed,
@@ -267,14 +268,6 @@ function ridePace(ship: Ship): number {
   return Math.min(1, Math.hypot(ship.velocity.x, ship.velocity.y) / top);
 }
 
-function hashId(id: string): number {
-  let hash = 2166136261;
-  for (let i = 0; i < id.length; i++) {
-    hash = Math.imul(hash ^ id.charCodeAt(i), 16777619);
-  }
-  return (hash >>> 0) % 65521;
-}
-
 /** Live state the builder remembers between frames to notice new events. */
 export class SceneBuilder {
   private readonly lastHealth = new Map<string, number>();
@@ -297,6 +290,8 @@ export class SceneBuilder {
   /** Rock hits, knocks, wear, breaks and shards. */
   private readonly bolts: Laser[] = [];
   private readonly rockEffects = new RockEffects(() => this.random());
+  /** The loot blast already drawn bursting. */
+  private burstBlast: ReturnType<LootField['getBlast']> = null;
   /** Breaks queued since the last build: the frame that draws them shakes the camera. */
   private queuedBreaks = 0;
   private readonly meteorScene = new MeteorScene(() => this.random());
@@ -455,6 +450,7 @@ export class SceneBuilder {
     this.meteorScene.burst(frame);
     this.shots(frame, inputs.players);
     this.bursts(frame);
+    this.rockEffects.shineLights(frame, inputs.nowMs);
     return events;
   }
 
@@ -847,6 +843,10 @@ export class SceneBuilder {
     const blast = LootField.getInstance().getBlast();
     if (blast && Number.isFinite(blast.radius) && blast.radius > 0) {
       emitDangerRing(frame, blast.position.x, blast.position.y, blast.radius);
+      if (blast !== this.burstBlast) {
+        this.burstBlast = blast;
+        this.rockEffects.burstPickup(frame, blast.position, blast.radius, blast.mineral ?? 'metal');
+      }
     }
     // Only rare pickups float; ordinary drops never read the motion preferences.
     let still: boolean | undefined;

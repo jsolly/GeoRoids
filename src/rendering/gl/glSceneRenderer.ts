@@ -16,6 +16,7 @@
  * copies itself into another canvas.
  */
 
+import type { ContourLevel } from '../../physics/terrain/contours';
 import { GpuResources } from '../gpuResources';
 import { floorGrainTile, GRAIN_SIZE } from '../scene/floorGrain';
 import {
@@ -77,6 +78,8 @@ import {
   SURGE_VERTEX,
 } from './glShaders';
 import { HeroHulls } from './heroHulls';
+
+type Segment = ContourLevel['segments'][number];
 
 const VOID = hexToRgb('#000011');
 /** Mip levels of the grain tile, down to one texel. */
@@ -237,7 +240,7 @@ export class GlSceneRenderer {
   private contourCapacity = 0;
   private contourScratch = new Float32Array(0);
   private contourCount = 0;
-  private readonly contourSources: ContourLayer['segments'][] = [];
+  private readonly contourSources: (readonly Segment[])[] = [];
   private readonly ink: ContourInkStyle = { color: [0, 0, 0], alpha: 0, halfWidth: 0, glow: 0 };
   /** The relief twice: half floats to filter, and the heights as full floats to fetch. */
   private floorTexture: WebGLTexture | null = null;
@@ -1243,7 +1246,7 @@ export class GlSceneRenderer {
         data[o + 7] = ink.color[1];
         data[o + 8] = ink.color[2];
         data[o + 9] = ink.alpha;
-        data[o + 10] = segment.along;
+        data[o + 10] = segment.along ?? 0;
         data[o + 11] = contourRowKey(layer.index, segment.rail);
         o += LINE_ROW;
       }

@@ -20,9 +20,10 @@ import { FLOOR_SURGE, FLOOR_SURGE_GROUND_GLSL, FLOOR_SURGE_INK_GLSL } from '../s
 import { HEADLIGHT, HEADLIGHT_GLSL, HEADLIGHT_HALF_WIDTH } from '../scene/headlights';
 import { MESH_MATERIAL } from '../scene/meshGeometry';
 import { PLACEMENT_GLSL } from '../scene/meshPlacement';
-import { PARTICLE_KIND, PARTICLE_MOTION_GLSL } from '../scene/particles';
+import { DUST_LOOK, PARTICLE_KIND, PARTICLE_MOTION_GLSL } from '../scene/particles';
+import { ROCK_HASH_GLSL } from '../scene/rockBodies';
 import { ROCK_CRACK_GLSL } from '../scene/rockCracks';
-import { ROCK_FIRST_BITE, ROCK_FORM_GLSL, ROCK_HASH_GLSL } from '../scene/rockForms';
+import { ROCK_FORM_GLSL, ROCK_OUTLINE_GLSL } from '../scene/rockForms';
 import { ROCK_FACE_GLSL, ROCK_PIXEL_GLSL } from '../scene/rockLight';
 import { ROCK_MINERAL_GLSL, ROCK_SHADOW } from '../scene/rockMinerals';
 import { RIBBON_LOOK } from '../scene/sceneFrame';
@@ -33,6 +34,7 @@ import {
   FACET_HASH_GLSL,
   glslFloat,
   glslVec3,
+  KEY_LIGHT,
   MATERIAL_GLSL,
   SHADING,
   SHADING_GLSL,
@@ -300,17 +302,16 @@ void main() {
  * smooth at every size. The shadow pass draws the same outline once, cast away
  * from the key and feathered, over the soft contact shadow round the foot.
  */
-const ROCK_ROW = `layout(location = 0) in vec4 i_a; // x, y, size, angle
+const ROCK_ROW = `layout(location = 0) in vec4 i_a; // x, y, size, lift
 layout(location = 1) in vec4 i_b; // form row, seed, flash, alpha
-layout(location = 2) in vec4 i_c; // damage, hit x, hit y, squash
-layout(location = 3) in vec4 i_d; // mineral, core glow, lift, heat
-layout(location = 4) in vec4 i_e; // struck x, struck y (first blow), scorch, contact
-// Rock-local to world. Pressed flatter along the blow: only ever inward.
+layout(location = 2) in vec4 i_c; // hit x, y, z (view axes), squash
+layout(location = 3) in vec4 i_d; // mineral, core glow, damage, heat
+layout(location = 4) in vec4 i_e; // struck x, y, z (first blow, body axes), scorch
+layout(location = 5) in vec4 i_f; // turn, body to view
+// A point of the rock's view to the world. Pressed flatter along the blow: only ever inward.
 vec2 rockWorld(vec2 local) {
-  vec2 pressed = local - i_c.yz * dot(local, i_c.yz) * i_c.w;
-  float c = cos(i_a.w);
-  float s = sin(i_a.w);
-  return i_a.xy + vec2(c * pressed.x - s * pressed.y, s * pressed.x + c * pressed.y) * i_a.z;
+  vec2 blow = i_c.xy / max(length(i_c.xy), 1e-3);
+  return i_a.xy + (local - blow * dot(local, blow) * i_c.w) * i_a.z;
 }
 vec2 rockCorner() {
   return vec2(gl_VertexID == 1 || gl_VertexID == 2 || gl_VertexID == 4 ? 1.0 : -1.0,
@@ -324,37 +325,39 @@ vec2 rockCorner() {
 export const ROCK_SHADOW_VERTEX = `${HEADER}${VIEW}
 ${ROCK_ROW}
 uniform vec2 u_shadowDir;
-flat out ivec2 v_form; // form row, and whether its outline is whole
+flat out int v_form;
+flat out vec4 v_turn;
 flat out float v_alpha;
-flat out vec2 v_cast; // rock-local offset of the cast shadow
+flat out vec2 v_cast; // offset of the cast shadow, in radii
 out vec2 v_local;
 void main() {
-  float c = cos(i_a.w);
-  float s = sin(i_a.w);
-  vec2 thrown = u_shadowDir * (i_d.z + ${glslFloat(ROCK_SHADOW.reach)});
-  v_form = ivec2(int(i_b.x + 0.5), i_c.x < ${glslFloat(ROCK_FIRST_BITE)} ? 1 : 0);
+  v_form = int(i_b.x + 0.5);
+  v_turn = i_f;
   v_alpha = i_b.w;
-  v_cast = vec2(c * thrown.x + s * thrown.y, -s * thrown.x + c * thrown.y);
-  v_local = rockCorner() * (${glslFloat(ROCK_SHADOW.spread + ROCK_SHADOW.soft)} + length(thrown));
+  v_cast = u_shadowDir * (i_a.w + ${glslFloat(ROCK_SHADOW.reach)});
+  v_local = rockCorner() * (${glslFloat(ROCK_SHADOW.spread + ROCK_SHADOW.soft)} + length(v_cast));
   gl_Position = clipAt(rockWorld(v_local), 0.0);
 }`;
 
 export const ROCK_SHADOW_FRAGMENT = `${HEADER}
 uniform highp sampler2D u_forms;
-flat in ivec2 v_form;
+flat in int v_form;
+flat in vec4 v_turn;
 flat in float v_alpha;
 flat in vec2 v_cast;
 in vec2 v_local;
 out vec4 outColor;
 ${ROCK_FORM_GLSL}
+${ROCK_OUTLINE_GLSL}
 void main() {
+  rockTurn(v_turn);
   float contact = ${glslFloat(ROCK_SHADOW.contact)} * (1.0 - smoothstep(${glslFloat(ROCK_SHADOW.core * ROCK_SHADOW.spread)}, ${glslFloat(ROCK_SHADOW.spread)}, length(v_local - v_cast * 0.3)));
   // Only the ring its outline falls in needs the outline: inside it is dark, outside clear.
   vec2 at = v_local - v_cast;
   float from = length(at);
   float dark = from > ${glslFloat(1 + ROCK_SHADOW.soft)} ? 0.0 : 1.0;
-  if (dark > 0.0 && from > (v_form.y == 1 ? ${glslFloat(0.84 - ROCK_SHADOW.soft)} : ${glslFloat(0.5 - ROCK_SHADOW.soft)})) {
-    dark = smoothstep(${glslFloat(-ROCK_SHADOW.soft)}, ${glslFloat(ROCK_SHADOW.soft)}, rockOutline(v_form.x, at));
+  if (dark > 0.0 && from > ${glslFloat(0.5 - ROCK_SHADOW.soft)}) {
+    dark = smoothstep(${glslFloat(-ROCK_SHADOW.soft)}, ${glslFloat(ROCK_SHADOW.soft)}, rockOutline(v_form, at));
   }
   dark *= ${SHADING.shadowAlpha.toFixed(3)};
   outColor = vec4(0.0, 0.0, 0.0, (1.0 - (1.0 - contact) * (1.0 - dark)) * v_alpha);
@@ -369,25 +372,23 @@ flat out vec4 v_b;
 flat out vec4 v_c;
 flat out vec4 v_d;
 flat out vec4 v_e;
-flat out int v_struckPlane;
-flat out vec4 v_turn; // cos, sin of the rock's angle, then of its grain
+flat out vec4 v_turn;
+flat out int v_struckRow;
 out vec2 v_local;
 out vec2 v_world;
-${FACET_HASH_GLSL}
-${ROCK_HASH_GLSL}
 ${ROCK_FORM_GLSL}
 void main() {
-  float grain = rockHash(uint(i_b.y), 151u) * 3.14159265;
-  v_turn = vec4(cos(i_a.w), sin(i_a.w), cos(grain), sin(grain));
+  rockTurn(i_f);
   v_a = i_a;
   v_b = i_b;
   v_c = i_c;
   v_d = i_d;
   v_e = i_e;
-  v_struckPlane = i_b.z > 0.0 ? rockShape(int(i_b.x + 0.5), i_c.yz * (i_e.w - 0.06)).index : -1;
+  v_turn = i_f;
+  v_struckRow = i_b.z > 0.0 ? rockShape(int(i_b.x + 0.5), i_c.xy * 0.7).row : -1;
   v_local = rockCorner() * (1.0 + u_pixel / max(i_a.z, 1e-3));
   v_world = rockWorld(v_local);
-  gl_Position = clipAt(v_world, (i_d.z + 0.3) * i_a.z);
+  gl_Position = clipAt(v_world, (i_a.w + 0.3) * i_a.z);
 }`;
 
 export const ROCK_FRAGMENT = `${HEADER}
@@ -397,8 +398,8 @@ flat in vec4 v_b;
 flat in vec4 v_c;
 flat in vec4 v_d;
 flat in vec4 v_e;
-flat in int v_struckPlane;
 flat in vec4 v_turn;
+flat in int v_struckRow;
 in vec2 v_local;
 in vec2 v_world;
 uniform float u_pixel; // world units per device pixel
@@ -414,10 +415,10 @@ ${BURST_LIGHT_GLSL}
 ${ROCK_PIXEL_GLSL}
 void main() {
   if (dot(v_local, v_local) > 1.0 + 4.0 * u_pixel / v_a.z) { discard; }
-  float sizePx = v_a.z / u_pixel;
-  vec4 lit = rockPixel(int(v_b.x + 0.5), v_local, v_turn, sizePx, int(v_d.x + 0.5), uint(v_b.y),
-                       v_c.x, clamp(v_d.w, 0.0, 1.0), v_d.y, v_b.z, v_c.yz * (v_e.w - 0.05),
-                       v_struckPlane, v_e.z, v_e.xy, v_world, v_a.z);
+  rockTurn(v_turn);
+  vec4 lit = rockPixel(int(v_b.x + 0.5), v_local, v_a.z / u_pixel, int(v_d.x + 0.5), uint(v_b.y),
+                       v_d.z, clamp(v_d.w, 0.0, 1.0), v_d.y, v_b.z, v_c.xyz, v_struckRow, v_e.w,
+                       v_e.xyz, v_world, v_a.z);
   float cover = lit.a;
   if (cover <= 0.0) { discard; }
   vec3 light = lit.rgb;
@@ -544,6 +545,7 @@ flat out vec4 v_color;
 flat out vec4 v_kind;
 out float v_progress;
 flat out float v_stretch;
+flat out vec2 v_axis;
 ${PARTICLE_MOTION_GLSL}
 void main() {
   float age = u_time - p_b.x;
@@ -571,11 +573,13 @@ void main() {
     axis = vec2(cos(spin), sin(spin));
   }
   vec2 side = vec2(-axis.y, axis.x);
+  v_axis = axis;
   v_uv = a_corner;
   v_color = p_c;
   v_kind = p_d;
   v_progress = progress;
-  gl_Position = clipAt(position + axis * a_corner.x * extent.x + side * a_corner.y * extent.y, ${EFFECT_HEIGHT}.0);
+  float height = p_d.x == ${PARTICLE_KIND.dust}.0 ? ${glslFloat(DUST_LOOK.height)} : ${EFFECT_HEIGHT}.0;
+  gl_Position = clipAt(position + axis * a_corner.x * extent.x + side * a_corner.y * extent.y, height);
 }`;
 
 export const PARTICLE_FRAGMENT = `${HEADER}
@@ -584,7 +588,18 @@ flat in vec4 v_color;
 flat in vec4 v_kind;
 in float v_progress;
 flat in float v_stretch;
+flat in vec2 v_axis;
 out vec4 outColor;
+float dustCell(vec2 p) {
+  vec2 cell = floor(p);
+  vec2 t = p - cell;
+  t = t * t * (3.0 - 2.0 * t);
+  vec4 h = fract(sin(vec4(0.0, 1.0, 57.0, 58.0) + cell.x + cell.y * 57.0) * 9143.17);
+  return mix(mix(h.x, h.y, t.x), mix(h.z, h.w, t.x), t.y);
+}
+float dustBillow(vec2 p) {
+  return dustCell(p) * 0.62 + dustCell(p * 2.3 + 11.0) * 0.38;
+}
 void main() {
   float kind = v_kind.x;
   float f = v_progress;
@@ -607,6 +622,22 @@ void main() {
     float m = smoothstep(1.0, 0.15, r) * noise;
     a = m * v_color.a * (1.0 - f) * smoothstep(0.0, 0.12, f);
     c = v_color.rgb * a;
+  } else if (kind == ${PARTICLE_KIND.dust}.0) {
+    vec2 key = normalize(${glslVec3(KEY_LIGHT)}.xy);
+    vec2 side = vec2(-v_axis.y, v_axis.x);
+    vec2 p = v_uv * 1.9 + v_kind.w * vec2(83.0, 61.0);
+    float billow = dustBillow(p);
+    // Thicker here than one step toward the light: this flank of the billow faces it.
+    float toward = billow - dustBillow(p + 0.34 * vec2(dot(key, v_axis), dot(key, side)));
+    float fray = smoothstep(${glslFloat(DUST_LOOK.frayFrom)}, 1.0, f);
+    float body = 1.0 - r * r + (billow - 0.5) * 1.5 - fray * 1.35;
+    a = smoothstep(0.0, 0.75, body) * v_color.a * smoothstep(0.0, 0.04, f) * (1.0 - fray * fray);
+    float across = dot(v_axis * v_uv.x + side * v_uv.y, key);
+    float lit = clamp(0.5 + 0.42 * across + 1.5 * toward, 0.0, 1.0);
+    float glow = 1.0 - smoothstep(0.0, ${glslFloat(DUST_LOOK.coolBy)}, f);
+    // The glow burns in the billow's own color, deepened, and leaves its hollows dark.
+    vec3 burning = v_color.rgb * v_color.rgb * (${glslFloat(DUST_LOOK.glow)} * glow * glow * smoothstep(0.3, 0.85, billow));
+    c = a * (v_color.rgb * mix(${glslFloat(DUST_LOOK.far)}, ${glslFloat(DUST_LOOK.key)}, lit) + burning);
   } else if (kind == ${PARTICLE_KIND.flash}.0) {
     float m = exp(-r * r * 3.5) * (1.0 - f) * (1.0 - f);
     c = v_color.rgb * m * v_color.a;

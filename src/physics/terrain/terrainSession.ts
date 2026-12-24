@@ -1,4 +1,4 @@
-import { controlBlock, createHeightGrid, type Heightfield } from '../../../shared/heightfield';
+import { controlHeight, createHeightGrid, type Heightfield } from '../../../shared/heightfield';
 import { TERRAIN } from '../../../shared/terrainConfig';
 import { getTerrainField } from '../../../shared/terrainField';
 import type { Position } from '../../../shared-types';
@@ -7,7 +7,6 @@ import { floorReliefFor } from '../../rendering/scene/floorLook';
 import {
   type ContourBounds,
   type ContourLevel,
-  type MarchedGround,
   marchHeightGrid,
   traceContourRails,
 } from './contours';
@@ -55,15 +54,11 @@ interface ContourPatch {
   usedAt: number;
 }
 
-type PatchSteps = Generator<void, ContourPatch>;
-
 let cache: ContourCache | null = null;
 const contourPatches = new Map<string, ContourPatch>();
 let contourPatchAccess = 0;
 let prefetchTimer: ReturnType<typeof setTimeout> | undefined;
 let prefetchSuspended = false;
-/** The neighbour a prefetch is part-way through building. */
-let pendingPatch: { key: string; steps: PatchSteps } | null = null;
 
 // A large world needs a local contour patch. Overlap between adjacent patches
 // keeps the camera from seeing a gap when it crosses a patch boundary.
@@ -73,8 +68,6 @@ const CONTOUR_REGION_RADIUS = 1536;
 const CONTOUR_REGION_GRID_SIZE = 192;
 const EAGER_CONTOUR_RADIUS = 8000;
 const MAX_CONTOUR_PATCHES = 9;
-/** A prefetch builds a patch in slices this long, one a frame, so no frame waits for all of it. */
-const PREFETCH_SLICE_MS = 3;
 
 function regionKey(region: ContourRegion): string {
   return `${region.cx}:${region.cy}:${region.radius}:${region.gridSize}`;
@@ -97,7 +90,6 @@ export function suspendTerrainPrefetch(suspended: boolean): void {
 
 function clearContourPatches(): void {
   stopTerrainPrefetch();
-  pendingPatch = null;
   contourPatches.clear();
   contourPatchAccess = 0;
 }
@@ -130,63 +122,51 @@ function touchContourPatch(patch: ContourPatch): ContourPatch {
   return patch;
 }
 
-/**
- * March one region's levels and hairlines from one height grid, trace them into rails and keep
- * the heights. Yields every fraction of a millisecond or so, so a prefetch can spread the work.
- */
-function* patchSteps(field: Heightfield, region: ContourRegion): PatchSteps {
-  const controls = controlBlock(field, region);
-  yield;
-  const { gridSize } = region;
-  const grid = createHeightGrid(field, gridSize, region);
-  yield;
-  const interval = TERRAIN.CONTOUR_INTERVAL;
-  const levels = marchHeightGrid(field, grid, gridSize, interval, region);
-  yield;
-  const hairlines = marchHeightGrid(field, grid, gridSize, interval, region, 0.5);
-  yield;
-  const ground: MarchedGround = {
-    field,
-    controls,
-    originX: region.cx - region.radius,
-    originY: region.cy - region.radius,
-    cell: (2 * region.radius) / gridSize,
-    gridSize,
-    heights: grid.heights,
-  };
-  for (const set of [levels, hairlines]) {
-    yield* traceContourRails(ground, set);
-    for (const ordinal of set.keys()) {
-      warmContourSpatialIndex(set, ordinal);
-      yield;
+function surfaceUnder(field: Heightfield, region: ContourRegion): TerrainHeights {
+  const cell = TERRAIN.SURFACE_CELL;
+  const column = Math.floor((region.cx - region.radius - field.cx) / cell) - 1;
+  const row = Math.floor((region.cy - region.radius - field.cy) / cell) - 1;
+  const dim = Math.ceil((2 * region.radius) / cell) + 4;
+  const heights = new Float32Array(dim * dim);
+  for (let j = 0; j < dim; j++) {
+    for (let i = 0; i < dim; i++) {
+      heights[j * dim + i] = controlHeight(field, column + i, row + j);
     }
   }
-  const cell = TERRAIN.SURFACE_CELL;
-  const heights: TerrainHeights = {
-    heights: Float32Array.from(controls.heights),
-    dim: controls.dim,
-    originX: field.cx + controls.column * cell,
-    originY: field.cy + controls.row * cell,
-    cell,
+  return { heights, dim, originX: field.cx + column * cell, originY: field.cy + row * cell, cell };
+}
+
+/** March one region's levels and hairlines from one height grid, and keep the heights. */
+function marchRegion(
+  field: Heightfield,
+  region: ContourRegion
+): { levels: ContourLevel[]; floor: TerrainFloor } {
+  const grid = createHeightGrid(field, region.gridSize, region);
+  const interval = TERRAIN.CONTOUR_INTERVAL;
+  const levels = marchHeightGrid(field, grid, region.gridSize, interval, region);
+  const hairlines = marchHeightGrid(field, grid, region.gridSize, interval, region, 0.5);
+  const lattice = {
+    originX: region.cx - region.radius,
+    originY: region.cy - region.radius,
+    cell: (2 * region.radius) / region.gridSize,
   };
+  traceContourRails(field, lattice, levels);
+  traceContourRails(field, lattice, hairlines);
+  warmContourSpatialIndex(levels);
+  warmContourSpatialIndex(hairlines);
+  const heights = surfaceUnder(field, region);
   // Bake the floor's relief with the patch (usually in a prefetch), off the crossing frame.
   floorReliefFor(heights);
-  return { levels, floor: { heights, hairlines }, usedAt: 0 };
+  return { levels, floor: { heights, hairlines } };
 }
 
-function finishPatch(steps: PatchSteps): ContourPatch {
-  let step = steps.next();
-  while (!step.done) {
-    step = steps.next();
-  }
-  return step.value;
-}
-
-function keepContourPatch(key: string, patch: ContourPatch): ContourPatch {
-  touchContourPatch(patch);
-  contourPatches.set(key, patch);
-  evictUnusedContourPatches();
-  return patch;
+function buildContourPatch(field: Heightfield, region: ContourRegion): ContourPatch {
+  const { levels, floor } = marchRegion(field, region);
+  return touchContourPatch({
+    levels,
+    floor,
+    usedAt: 0,
+  });
 }
 
 function loadContourPatch(field: Heightfield, region: ContourRegion): ContourPatch {
@@ -195,13 +175,10 @@ function loadContourPatch(field: Heightfield, region: ContourRegion): ContourPat
   if (existing) {
     return touchContourPatch(existing);
   }
-  // A crossing before the prefetch is done needs only the steps still missing.
-  if (pendingPatch?.key === key) {
-    const { steps } = pendingPatch;
-    pendingPatch = null;
-    return keepContourPatch(key, finishPatch(steps));
-  }
-  return keepContourPatch(key, finishPatch(patchSteps(field, region)));
+  const patch = buildContourPatch(field, region);
+  contourPatches.set(key, patch);
+  evictUnusedContourPatches();
+  return patch;
 }
 
 function contourRegionFor(center: Position, viewRadius: number | undefined): ContourRegion {
@@ -248,25 +225,17 @@ function scheduleNeighborPrefetch(
     if (syncContourCache().field !== field) {
       return;
     }
-    if (pendingPatch === null) {
-      const missing = neighborRegions(region, center).find(
-        (candidate) => !contourPatches.has(regionKey(candidate))
-      );
-      if (missing === undefined) {
-        return;
-      }
-      pendingPatch = { key: regionKey(missing), steps: patchSteps(field, missing) };
+    const missing = neighborRegions(region, center).find(
+      (candidate) => !contourPatches.has(regionKey(candidate))
+    );
+    if (missing === undefined) {
+      return;
     }
-    // One slice; the next frame's getTerrainContours schedules the next.
-    const { key, steps } = pendingPatch;
-    const end = performance.now() + PREFETCH_SLICE_MS;
-    let step = steps.next();
-    while (!step.done && performance.now() < end) {
-      step = steps.next();
-    }
-    if (step.done) {
-      pendingPatch = null;
-      keepContourPatch(key, step.value);
+    loadContourPatch(field, missing);
+    if (
+      neighborRegions(region, center).some((candidate) => !contourPatches.has(regionKey(candidate)))
+    ) {
+      scheduleNeighborPrefetch(field, region, center);
     }
   }, 0);
 }
@@ -282,7 +251,7 @@ export function getTerrainContours(center?: Position, viewRadius?: number): Cont
         radius: field.radius,
         gridSize: TERRAIN.GRID_SIZE,
       };
-      const marched = finishPatch(patchSteps(field, region));
+      const marched = marchRegion(field, region);
       current.contours = marched.levels;
       current.floor = marched.floor;
       current.contourRegion = region;

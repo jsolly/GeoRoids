@@ -459,7 +459,7 @@ async function serverDid<T>(read: () => T | undefined, label: string): Promise<T
  * One scenario's world: its server on the manual loop, the stepped clock it reads, and the pilots
  * who joined it. `testWorld` makes one and closes it when the test finishes.
  */
-export class TestWorld {
+class TestWorld {
   private current: GameServer | undefined;
   private readonly clock: SteppedServerClock;
   private readonly roster: Pilot[] = [];
@@ -1778,7 +1778,7 @@ interface PilotInput {
 }
 
 /** How a predicting client's pilot steers on one frame, reading its own hull. */
-export type Steer = (hull: Ship) => PilotInput;
+type Steer = (hull: Ship) => PilotInput;
 
 /** How far the nose is from `heading`, in radians, either way round. */
 function offHeading(hull: Ship, heading: number): number {
@@ -1888,13 +1888,9 @@ export class PredictingClient {
   private readonly outbox: { due: number; data: Record<string, unknown> }[] = [];
   private heard = 0;
   private played = 0;
-  /** Frames between two paints of the page, and how many frames each paint is at work (`labour`). */
+  /** Frames between two paints of the page (`labour`), and simulation steps owed since the last. */
   private paintEvery = 1;
-  private paintFor = 0;
-  /** Simulation steps owed since the last paint began. */
   private owed = 0;
-  /** The paint at work: the frame it began on, the frames it takes, and its steps yet to fly. */
-  private paint = { began: 0, takes: 0, steps: 0, left: 0 };
   /** No frame heard before this client has played this frame arrives until then (`stall`). */
   private heldUntil = 0;
   /** No pose this client sends before then reaches the server sooner (`losePose`). */
@@ -1915,7 +1911,7 @@ export class PredictingClient {
     this.ship.health = own.health;
     this.ship.blinkCount = 0;
     this.ship.spawnProtectionTimer = 0;
-    this.adopt(own, seen.tick);
+    this.adopt(own);
     this.heard = pilot.frames.length;
     this.rockFrame = { clock: this.clock, hull: this.ship, remoteCargo: this.remoteCargo };
   }
@@ -1956,33 +1952,26 @@ export class PredictingClient {
   /**
    * One frame of the browser before the world plays it: the frames now due arrive, the pilot
    * steers and the ship flies, and the poses now due reach the server, which has read them all
-   * when this settles. A page in the middle of a paint hears nothing until it is done.
+   * when this settles.
    */
   async play(steer: Steer): Promise<void> {
     this.played += 1;
-    this.owed += 1;
-    if (this.paint.left === 0) {
-      while ((this.inbox[0]?.due ?? Number.POSITIVE_INFINITY) <= this.played) {
-        const arrived = this.inbox.shift();
-        if (arrived) {
-          this.receive(arrived.tick, arrived.state);
-        }
-      }
-      // A page flies every simulation step it owes when it paints (`GameController.updateGame`).
-      if (this.owed >= this.paintEvery) {
-        // Past a second of them it drops the oldest unflown, and its clock passes over those.
-        const dropped = Math.max(0, this.owed - MAX_CATCH_UP_TICKS);
-        const steps = this.owed - dropped;
-        this.clock.catchUp(steps, dropped);
-        this.paint = { began: this.played, takes: this.paintFor, steps, left: steps };
-        this.owed = 0;
+    while ((this.inbox[0]?.due ?? Number.POSITIVE_INFINITY) <= this.played) {
+      const arrived = this.inbox.shift();
+      if (arrived) {
+        this.receive(arrived.tick, arrived.state);
       }
     }
-    const { began, takes, steps } = this.paint;
-    const worked = this.played - began + 1;
-    const done = worked >= takes ? steps : Math.floor((steps * worked) / takes);
-    for (; this.paint.left > steps - done; this.paint.left--) {
-      this.fly(steer(this.ship));
+    // A page flies every simulation step it owes when it paints (`GameController.updateGame`).
+    this.owed += 1;
+    if (this.owed >= this.paintEvery) {
+      // Past a second of them it drops the oldest unflown, and its clock passes over those.
+      const dropped = Math.max(0, this.owed - MAX_CATCH_UP_TICKS);
+      this.owed -= dropped;
+      this.clock.catchUp(this.owed, dropped);
+      for (; this.owed > 0; this.owed--) {
+        this.fly(steer(this.ship));
+      }
     }
     while ((this.outbox[0]?.due ?? Number.POSITIVE_INFINITY) <= this.played) {
       const sent = this.outbox.shift();
@@ -2011,13 +2000,10 @@ export class PredictingClient {
 
   /**
    * The page falls behind, as on a loaded machine: from now on it paints once every `every`
-   * frames, and flies the steps it owes, a second of them at most, each time it does. Flying them
-   * takes it `takes` frames, spread evenly, each pose leaving as its step is flown; a page that
-   * keeps up takes none.
+   * frames, and flies the steps it owes, a second of them at most, each time it does.
    */
-  labour(every: number, takes = 0): void {
+  labour(every: number): void {
     this.paintEvery = every;
-    this.paintFor = takes;
   }
 
   /** After the world played a frame: whatever the socket received starts its trip. */
@@ -2036,13 +2022,14 @@ export class PredictingClient {
    * The pilot's own row through the game's motion reconciliation, which decides whether the
    * browser flies the hull or copies the server's pose (`ConnectionManager`).
    */
-  private adopt(own: ServerEntityData, tick: number): void {
+  private adopt(own: ServerEntityData): void {
     const motion = own.playerMotion;
     if (!motion) {
       throw new Error(`${this.pilot.name}'s frame omitted its own motion`);
     }
     this.epochs.add(motion.epoch);
-    this.reconciliation.rebase(own, this.ship, tick, this.played);
+    this.reconciliation.rebase(own, this.ship, this.played);
+    this.ship.serverOwnsMotion = this.reconciliation.shouldSuppressShipMove();
   }
 
   private receive(tick: number, state: ServerGameSnapshot): void {
@@ -2058,7 +2045,7 @@ export class PredictingClient {
     if (own.haulerUtility !== undefined) {
       this.ship.haulerUtility = own.haulerUtility;
     }
-    this.adopt(own, tick);
+    this.adopt(own);
     this.remoteCargo.clear();
     for (const remote of state.entities) {
       const target = remote.harpoonTargetId;
@@ -2099,7 +2086,6 @@ export class PredictingClient {
         : steeringTurn(ship.angle, input.heading, turnSpeed);
     ship.thrusting = !input.brake;
     this.clock.advanceFrame();
-    ship.serverOwnsMotion = this.reconciliation.serverMovesHull();
     const { x, y } = ship.velocity;
     ship.update();
     this.flightStep.x = ship.velocity.x - x;

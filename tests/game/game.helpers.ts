@@ -163,15 +163,6 @@ export async function openMap(page: Page, frames: Frames, touch: boolean): Promi
   return map;
 }
 
-/** Every goal of the crew's build order beside the open map, each as its name and count. */
-export async function buildOrderOnMap(page: Page): Promise<string[]> {
-  const goals = page.getByRole('region', { name: 'Build order' }).getByRole('listitem');
-  await goals.first().waitFor();
-  return (await goals.allTextContents()).map((goal) =>
-    goal.trim().replace(/\s+/gu, ' ').toLowerCase()
-  );
-}
-
 /** Closes the universe map with its close button; its closing animation plays out in frames. */
 export async function closeMap(page: Page, frames: Frames, touch: boolean): Promise<void> {
   const { close, map } = universeMapControls(page);
@@ -520,14 +511,6 @@ export function headingSteps(headings: readonly number[]): number[] {
  */
 export function crewReadout(page: Page): Promise<string[]> {
   return page.locator('#crew-readout li').allTextContents();
-}
-
-/** What the HUD calls out right now: a blow on its way and what it would take, and what the last one took. */
-export async function hudCalls(page: Page): Promise<{ incoming: string; loss: string }> {
-  const [incoming, loss] = await Promise.all(
-    ['#incoming-readout', '#loss-readout'].map((id) => page.locator(id).textContent())
-  );
-  return { incoming: incoming ?? '', loss: loss ?? '' };
 }
 
 const COMPASS = [

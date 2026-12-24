@@ -49,7 +49,6 @@ export interface GameEntity {
   type: 'player';
   position: Position;
   velocity: Velocity;
-  knockbackVelocityLimit?: number;
   angle: number;
   exploding: boolean;
   thrusting: boolean;
@@ -251,7 +250,7 @@ export class EntityManager {
   public addBot(id: string, position: Position): GameEntity {
     const actor = this.addPlayer(id, 'AI Worker', undefined, position, 'hauler');
     actor.botRole = 'worker';
-    actor.color = '#d2c6b0';
+    actor.color = '#65d6a4';
     return actor;
   }
 
@@ -417,7 +416,6 @@ export class EntityManager {
     this.settleInTown(entity);
     entity.angle = this.rng.random() * Math.PI * 2;
     entity.velocity = { x: 0, y: 0 };
-    delete entity.knockbackVelocityLimit;
   }
 
   /**

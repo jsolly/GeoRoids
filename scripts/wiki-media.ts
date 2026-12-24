@@ -243,6 +243,7 @@ function renderHull(
     angle: -angle,
     bank: 0,
     sway: 0,
+    radius,
     reach: radius,
     spread: 0,
     identity: hexToRgb(color),
@@ -256,6 +257,7 @@ function renderHull(
     cargo: 0,
     cargoLamp: 0,
     glow: 1,
+    beacon: 0.4,
     mark: -1,
   };
   pushHull(world, row);

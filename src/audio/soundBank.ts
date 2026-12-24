@@ -7,22 +7,24 @@
  * both sides of the loop so any decoder delay stays inside seamless audio.
  */
 
-import {
-  SCORE_CHORDS,
-  SCORE_FILLS,
-  SCORE_LAYERS,
-  SCORE_SECTIONS,
-  type ScoreLayer,
-  type ScoreSection,
-  STINGER_CHORDS,
-} from './scoreSheet';
-
 /** Seconds of wrapped loop audio stored before and after every loop. */
 export const LOOP_PAD_SECONDS = 0.3;
 
+export const SCORE_BPM = 120;
+const SCORE_BARS = 16;
 export const TITLE_BPM = 100;
 export const TITLE_BARS = 32;
 
+/**
+ * The score's harmony, one chord per two bars. Chord-aware stingers ship one
+ * variant per entry of `SCORE_CHORD_SET` (in that order), and the runtime
+ * picks the variant for the chord sounding when the stinger lands, so an
+ * accent always sits inside the harmony under it.
+ */
+export const SCORE_CHORD_SET = ['Am', 'F', 'C', 'G', 'Dm'] as const;
+export type ScoreChord = (typeof SCORE_CHORD_SET)[number];
+export const SCORE_PROGRESSION: readonly ScoreChord[] = ['Am', 'F', 'C', 'G', 'Am', 'F', 'Dm', 'G'];
+export const SCORE_BARS_PER_CHORD = 2;
 /** Seconds of swell before the Enter Universe stinger lands on its downbeat. */
 export const LAUNCH_SWELL_SECONDS = 0.9;
 /** Seconds the pad holds the ship after the ignition while its engines swell, before it tears away. */
@@ -34,14 +36,14 @@ export const LAUNCH_HUSH_SECONDS = 0.14;
 export const PAD_STOP_SECONDS = 0.48;
 
 const barSeconds = (bpm: number): number => (4 * 60) / bpm;
+export const SCORE_BAR_SECONDS = barSeconds(SCORE_BPM);
+export const SCORE_LOOP_SECONDS = SCORE_BAR_SECONDS * SCORE_BARS;
 const TITLE_LOOP_SECONDS = barSeconds(TITLE_BPM) * TITLE_BARS;
 
 type AssetSpec =
   | { kind: 'oneShot'; variants: number }
   | { kind: 'loop'; seconds: number }
-  | { kind: 'stinger'; variants: number }
-  /** One layer of a section of the score: a variant per phrase, decoded one by one (`scoreShelf.ts`). */
-  | { kind: 'phrase'; variants: number };
+  | { kind: 'stinger'; variants: number };
 
 export const SFX_ASSETS = {
   'laser-scout': { kind: 'oneShot', variants: 4 },
@@ -75,8 +77,6 @@ export const SFX_ASSETS = {
   // Only a towed rock's smash plays the drop.
   'smash-drop': { kind: 'oneShot', variants: 3 },
   'chip-knock': { kind: 'oneShot', variants: 4 },
-  'chip-thump': { kind: 'oneShot', variants: 4 },
-  'hull-shard': { kind: 'oneShot', variants: 3 },
   'hull-hit': { kind: 'oneShot', variants: 3 },
   'ship-collapse': { kind: 'oneShot', variants: 2 },
   'smash-roll': { kind: 'oneShot', variants: 3 },
@@ -140,45 +140,45 @@ export const SFX_ASSETS = {
 
 export const MUSIC_ASSETS = {
   title: { kind: 'loop', seconds: TITLE_LOOP_SECONDS },
-  // The hit the first tap on the title plays, under the theme's own first bar.
-  'title-hit': { kind: 'stinger', variants: 1 },
-  // A beat of drums that ends on a crash: between phrases, and to lead the band back in after it drops out.
-  'score-fill': { kind: 'stinger', variants: SCORE_FILLS },
-  // The crash and slam danger comes in on.
+  // Five stems of one arrangement, played as the score's three sections (`scoreState.ts`).
+  'score-cruise': { kind: 'loop', seconds: SCORE_LOOP_SECONDS },
+  'score-pulse': { kind: 'loop', seconds: SCORE_LOOP_SECONDS },
+  'score-flow': { kind: 'loop', seconds: SCORE_LOOP_SECONDS },
+  'score-work': { kind: 'loop', seconds: SCORE_LOOP_SECONDS },
+  'score-peak': { kind: 'loop', seconds: SCORE_LOOP_SECONDS },
+  // The beat of drums that leads the band back in after it drops out.
+  'score-fill': { kind: 'stinger', variants: 1 },
+  // The crash and slam a peak comes in on when nothing led it.
   'score-slam': { kind: 'stinger', variants: 1 },
   'stinger-launch': { kind: 'stinger', variants: 1 },
-  'stinger-break': { kind: 'stinger', variants: STINGER_CHORDS.length },
-  'stinger-delivery': { kind: 'stinger', variants: STINGER_CHORDS.length },
-  'stinger-smash': { kind: 'stinger', variants: STINGER_CHORDS.length },
+  'stinger-break': { kind: 'stinger', variants: SCORE_CHORD_SET.length },
+  'stinger-delivery': { kind: 'stinger', variants: SCORE_CHORD_SET.length },
+  'stinger-smash': { kind: 'stinger', variants: SCORE_CHORD_SET.length },
   'stinger-milestone': { kind: 'stinger', variants: 1 },
-  'stinger-hurt': { kind: 'stinger', variants: STINGER_CHORDS.length },
+  'stinger-hurt': { kind: 'stinger', variants: SCORE_CHORD_SET.length },
   'stinger-death': { kind: 'stinger', variants: 1 },
-  'stinger-discovery': { kind: 'stinger', variants: STINGER_CHORDS.length },
+  'stinger-discovery': { kind: 'stinger', variants: SCORE_CHORD_SET.length },
   'stinger-build': { kind: 'stinger', variants: 1 },
 } as const satisfies Record<string, AssetSpec>;
 
+/** The score's stems, in the order they stack. */
+export const SCORE_STEMS = [
+  'score-cruise',
+  'score-pulse',
+  'score-flow',
+  'score-work',
+  'score-peak',
+] as const;
+export type ScoreStemId = (typeof SCORE_STEMS)[number];
+
 export type SfxAssetId = keyof typeof SFX_ASSETS;
 export type MusicAssetId = keyof typeof MUSIC_ASSETS;
-export type PhraseAssetId = `score-${ScoreSection}-${ScoreLayer}`;
-export type AssetId = SfxAssetId | MusicAssetId | PhraseAssetId;
+export type AssetId = SfxAssetId | MusicAssetId;
 
-export function phraseAsset(section: ScoreSection, layer: ScoreLayer): PhraseAssetId {
-  return `score-${section}-${layer}`;
-}
-
-const PHRASE_ASSETS = Object.fromEntries(
-  SCORE_SECTIONS.flatMap((section) =>
-    SCORE_LAYERS.map((layer) => [
-      phraseAsset(section, layer),
-      { kind: 'phrase', variants: SCORE_CHORDS[section].length },
-    ])
-  )
-) as Record<PhraseAssetId, AssetSpec>;
-
-const ALL_ASSETS: Record<AssetId, AssetSpec> = { ...SFX_ASSETS, ...MUSIC_ASSETS, ...PHRASE_ASSETS };
+const ALL_ASSETS: Record<AssetId, AssetSpec> = { ...SFX_ASSETS, ...MUSIC_ASSETS };
 
 function groupOf(id: AssetId): 'sfx' | 'music' {
-  return id in SFX_ASSETS ? 'sfx' : 'music';
+  return id in MUSIC_ASSETS ? 'music' : 'sfx';
 }
 
 export function assetSpec(id: AssetId): AssetSpec {

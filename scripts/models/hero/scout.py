@@ -27,6 +27,7 @@ from kit import (
     spline,
 )
 from mathutils import Vector
+from recess import Recess, furnish, opening
 
 #: Half width and crown height from tail to nose; `FUSELAGE` in scoutHero.ts places the lettering by it.
 FUSELAGE = (
@@ -75,29 +76,35 @@ def plate(p: Part, corners: list[P2], material: str, lift: float = 0.0, **option
     p.panel(lifted(flank, lift) if lift else flank, corners, material, **settings)
 
 
+#: Where the shells are left open: on the shoulder behind the cockpit, and in the collar round the engine mount.
+BEHIND_COCKPIT = Recess(flank, (-0.112, 0.655), (0.05, 0.885), 0.034, fill=0)
+ENGINE_BAY = Recess(flank, (-0.63, 0.4), (-0.532, 0.72), 0.03, fill=1, light="light")
+OPEN_BAYS = (BEHIND_COCKPIT, ENGINE_BAY)
+
 #: A line cut in one plate: finer than the joint between two.
 SCRIBED = {"gap": 0.00035, "bevel": 0.0009}
 
 
 def skins(p: Part) -> None:
     """Three scales: big quiet painted plates, a few doors let into them, bolts only at the joints."""
+    open_bays = [opening(p, OPEN_BAYS)]
     # Aft collar.
-    plate(p, [(-0.655, 0.0), (-0.508, 0.0), (-0.508, 1.0), (-0.655, 1.0)], "slate", grid=(5, 14))
+    plate(p, [(-0.655, 0.0), (-0.508, 0.0), (-0.508, 1.0), (-0.655, 1.0)], "slate", grid=(5, 14), cuts=open_bays, worn=0.6)
     # Crew colour over the whole top, on a pale lower flank that runs on into the belly.
     plate(p, [(-0.505, 0.0), (-0.1985, 0.0), (-0.1985, 0.304), (-0.505, 0.304)], "ceramic", grid=(8, 4))
     plate(p, [(-0.505, 0.306), (-0.422, 0.306), (-0.434, 1.0), (-0.505, 1.0)], "paint", grid=(3, 12), **SCRIBED)
     plate(p, [(-0.4212, 0.306), (-0.2112, 0.306), (-0.299, 1.0), (-0.4332, 1.0)], "paint", grid=(5, 12), **SCRIBED)
     plate(p, [(-0.1962, 0.0), (0.0942, 0.0), (0.0942, 0.304), (-0.1962, 0.304)], "ceramic", grid=(8, 4))
-    plate(p, [(-0.209, 0.306), (0.0942, 0.306), (0.0942, 0.7), (-0.2589, 0.7)], "paint", grid=(8, 8), **SCRIBED)
-    plate(p, [(-0.259, 0.7012), (0.0942, 0.7012), (0.0942, 1.0), (-0.2968, 1.0)], "paint", grid=(8, 5), **SCRIBED)
+    plate(p, [(-0.209, 0.306), (0.0942, 0.306), (0.0942, 0.7), (-0.2589, 0.7)], "paint", grid=(8, 8), cuts=open_bays, **SCRIBED)
+    plate(p, [(-0.259, 0.7012), (0.0942, 0.7012), (0.0942, 1.0), (-0.2968, 1.0)], "paint", grid=(8, 5), cuts=open_bays, **SCRIBED)
     plate(p, [(0.0964, 0.0), (0.3698, 0.0), (0.3698, 0.304), (0.0964, 0.304)], "ceramic", grid=(8, 4))
     plate(p, [(0.0964, 0.306), (0.236, 0.306), (0.236, 1.0), (0.0964, 1.0)], "paint", grid=(4, 12), **SCRIBED)
     plate(p, [(0.2368, 0.306), (0.3698, 0.306), (0.3698, 1.0), (0.2368, 1.0)], "paint", grid=(4, 12), **SCRIBED)
     # Nose, with a dark cap at the scanner's collar.
-    plate(p, [(0.372, 0.0), (0.6146, 0.0), (0.5978, 0.304), (0.372, 0.304)], "ceramic", grid=(7, 4))
+    plate(p, [(0.372, 0.0), (0.6146, 0.0), (0.5978, 0.304), (0.372, 0.304)], "ceramic", grid=(7, 4), worn=0.6)
     plate(p, [(0.372, 0.306), (0.488, 0.306), (0.478, 1.0), (0.372, 1.0)], "paint", grid=(4, 12), **SCRIBED)
-    plate(p, [(0.4888, 0.306), (0.5977, 0.306), (0.5593, 1.0), (0.4788, 1.0)], "paint", grid=(4, 12), **SCRIBED)
-    plate(p, [(0.617, 0.0), (0.66, 0.0), (0.66, 1.0), (0.5617, 1.0)], "slate", grid=(4, 14))
+    plate(p, [(0.4888, 0.306), (0.5977, 0.306), (0.5593, 1.0), (0.4788, 1.0)], "paint", grid=(4, 12), worn=0.7, **SCRIBED)
+    plate(p, [(0.617, 0.0), (0.66, 0.0), (0.66, 1.0), (0.5617, 1.0)], "slate", grid=(4, 14), worn=1.0)
     # Doors and access plates, set a hair proud, each with its own fasteners.
     doors: list[tuple[list[P2], str]] = [
         ([(-0.492, 0.42), (-0.444, 0.42), (-0.446, 0.6), (-0.492, 0.6)], "slate"),
@@ -105,7 +112,7 @@ def skins(p: Part) -> None:
         ([(0.285, 0.1), (0.345, 0.1), (0.345, 0.24), (0.285, 0.24)], "amber"),
     ]
     for corners, material in doors:
-        plate(p, corners, material, 0.0022, gap=0, thickness=0.006, grid=(3, 3), bevel=0.0014)
+        plate(p, corners, material, 0.0022, gap=0, thickness=0.006, grid=(3, 3), bevel=0.0014, worn=0.7)
         middle = (sum(c[0] for c in corners) / 4, sum(c[1] for c in corners) / 4)
         for x, v in corners:
             spot = (x + (middle[0] - x) * 0.16, v + (middle[1] - v) * 0.22)
@@ -126,7 +133,7 @@ def marks(p: Part) -> None:
     # A dark trim line over the painted flank, broken at each joint, and a tab at the canopy latch.
     for x0, x1 in ((-0.415, -0.216), (0.102, 0.232), (0.241, 0.365), (0.378, 0.484)):
         patch(x0, x1, 0.314, 0.326, "slate")
-    patch(0.052, 0.088, 0.71, 0.735, "amber")
+    patch(0.066, 0.09, 0.71, 0.735, "amber")
     # Two grab rails up to the walkway behind the canopy.
     for x in (-0.18, -0.05):
         run = [lifted(flank, h)(x + d, 0.6) for d, h in ((0, 0.0), (0, 0.0085), (0.052, 0.0085), (0.052, 0.0))]
@@ -134,7 +141,7 @@ def marks(p: Part) -> None:
         for d in (0.0, 0.052):
             at = Vector(flank(x + d, 0.6))
             p.lathe(tuple(at), tuple(Vector(lifted(flank, 0.01)(x + d, 0.6)) - at), [(0, 0.0052), (0.002, 0.0046)], "mech", fillet=0.0006, sides=12, split=1)
-    patch(-0.2, 0.04, 0.775, 0.83, "slate", 0.0016)
+    patch(-0.25, -0.13, 0.775, 0.83, "slate", 0.0016)
     # A fuel filler with its cap, a static port cluster and three slot vents on the shoulder.
     for x, v, r in ((-0.375, 0.68, 0.0135), (0.185, 0.42, 0.0062), (0.205, 0.42, 0.0062)):
         at = Vector(flank(x, v))
@@ -153,7 +160,7 @@ def chassis(p: Part) -> None:
         half = [(x, y * (1 - inset / 0.13), 0.05 + (z - 0.05) * (1 - inset / 0.17)) for _, y, z in side]
         return [*half, *[(x, -y, z) for _, y, z in reversed(half[:-1])]]
 
-    p.loft([core(-0.65 + k * 0.1308, 0.0068) for k in range(11)], "mech", split=0.06)
+    p.loft([core(-0.65 + k * 0.1308, 0.0068) for k in range(11)], "mech", split=0.06, cuts=[opening(p, OPEN_BAYS, both=True)])
     p.loft(
         [
             [(x, a, b) for a, b in rounded([(-w, lo), (w, lo), (w, 0.07), (-w, 0.07)], 0.014, 3)]
@@ -173,7 +180,7 @@ def chassis(p: Part) -> None:
         ("ceramic", ((0.244, 0.105, -0.08, 0.008), (0.4, 0.084, -0.058, 0.012), (0.52, 0.062, -0.034, 0.018), (0.632, 0.032, -0.006, 0.026))),
     )
     for material, rows in trays:
-        p.loft([keel(*row) for row in rows], material, bevel=0.003, angle=60, split=0.045)
+        p.loft([keel(*row) for row in rows], material, bevel=0.003, angle=60, split=0.045, plated=True)
     # A keel skid and two belly doors between the trays.
     p.slab([(-0.44, -0.012), (-0.44, 0.012), (0.1, 0.012), (0.13, 0.0), (0.1, -0.012)], -0.108, -0.092, "steel", 0.003, corner=0.004)
     for x in (-0.3, 0.02):
@@ -196,12 +203,12 @@ def chassis(p: Part) -> None:
             [(x, y0 + (y1 - y0) * a, 0.05 + b * h) for a, b in ((0, -1), (0.55, -0.9), (0.93, -0.34), (1, 0), (0.93, 0.34), (0.55, 0.9), (0, 1))]
             for x, y0, y1, h in ((-0.034, 0.15, 0.2095, 0.0165), (0.06, 0.146, 0.208, 0.016), (0.17, 0.134, 0.194, 0.0145), (0.28, 0.12, 0.172, 0.0125), (0.38, 0.1, 0.146, 0.01), (0.47, 0.084, 0.115, 0.006))
         ]
-        p.loft(strake, "paint", bevel=0.0018, angle=20, split=0.04)
+        p.loft(strake, "paint", bevel=0.0018, angle=20, split=0.04, plated=True, worn=0.9)
         chine = [
             [(x, y + a * w, 0.05 + b * 0.024) for a, b in ((-1, -0.3), (0.55, -0.32), (1.0, 0.0), (0.55, 0.34), (-1, 0.4))]
             for x, y, w in ((0.42, 0.11, 0.012), (0.48, 0.102, 0.014), (0.62, 0.074, 0.006))
         ]
-        p.loft(chine, "slate", bevel=0.0022, angle=20)
+        p.loft(chine, "slate", bevel=0.0022, angle=20, worn=1.0)
 
 
 def cockpit(p: Part) -> None:
@@ -220,7 +227,7 @@ def cockpit(p: Part) -> None:
         return blown(u, v, 0.0052)
 
     def band(a: float, b: float, v0: float, v1: float, material: str, grid: tuple[int, int]) -> None:
-        p.panel(frame_at, [(a, v0), (b, v0), (b, v1), (a, v1)], material, thickness=0.0068, grid=grid, bevel=0.0016)
+        p.panel(frame_at, [(a, v0), (b, v0), (b, v1), (a, v1)], material, thickness=0.0068, grid=grid, bevel=0.0016, worn=0.6, plated=False)
 
     band(0.082, 0.112, 0.0, 1.0, "paint", (2, 20))
     band(0.236, 0.25, 0.0, 1.0, "slate", (1, 20))
@@ -245,7 +252,7 @@ def intake(p: Part) -> None:
             return [(x, a, b) for a, b in rounded([(0.15, lo), (0.172 + out * 0.55, lo), (0.172 + out, lo + (hi - lo) * 0.4), (0.168 + out * 0.8, hi - 0.012), (0.14 + out * 0.4, hi)], [0.002, 0.012, 0.016, 0.014, 0.004], 4)]
 
         rows = [ring(-0.225, 0.001, 0.1, 0.17), ring(-0.17, 0.022, 0.095, 0.182), ring(-0.08, 0.038, 0.092, 0.189), ring(0.022, 0.042, 0.09, 0.189)]
-        p.loft(rows, "paint", bevel=0.003, angle=50, split=0.04)
+        p.loft(rows, "paint", bevel=0.003, angle=50, split=0.04, plated=True, worn=0.8)
         # The lip is hollow: a cut throat, its vanes, and a dark wall at the back.
         lip = [(a, b) for _, a, b in ring(0, 0.0435, 0.0885, 0.1905)]
         inner = [(a, b) for _, a, b in ring(0, 0.0335, 0.0965, 0.182)]
@@ -264,7 +271,7 @@ def spine(p: Part) -> None:
         [(x, a, b) for a, b in rounded([(-w, lo), (w, lo), (w * 0.62, hi), (-w * 0.62, hi)], [0.002, 0.002, 0.009, 0.009], 4)]
         for x, w, lo, hi in ((-0.63, 0.026, 0.185, 0.222), (-0.5, 0.034, 0.212, 0.262), (-0.3, 0.036, 0.226, 0.276), (-0.1, 0.032, 0.232, 0.272), (0.02, 0.02, 0.232, 0.254))
     ]
-    p.loft(rows, "slate", bevel=0.0028, angle=50, split=0.045)
+    p.loft(rows, "slate", bevel=0.0028, angle=50, split=0.045, plated=True, worn=0.5)
     p.slab(rect(-0.44, -0.017, -0.31, 0.017), 0.262, 0.2795, "steel", 0.002, corner=0.006, holes=[slot((x, -0.0095), (x, 0.0095), 0.0042) for x in (-0.426, -0.41, -0.394, -0.378, -0.362, -0.346, -0.33)], inner="rubber")
     # Beacon strip in its channel.
     p.slab(slot((-0.24, 0), (-0.17, 0), 0.0078), 0.266, 0.2795, "mech", 0.0016, holes=[slot((-0.24, 0), (-0.17, 0), 0.0048)], inner="steel")
@@ -324,6 +331,8 @@ def core(p: Part) -> None:
     for _ in p.pair():
         skins(p)
         marks(p)
+        for bay in OPEN_BAYS:
+            furnish(p, bay)
     cockpit(p)
     intake(p)
     spine(p)
@@ -410,19 +419,22 @@ def survey(p: Part) -> None:
             u_ = 0.02 + u * 0.98
             return (lead + (tail - lead) * u_, y, 0.045 + side * max(0.001, half * profile(u_) - 0.0045))
         rows.append([spot(u, 1) for u in stations] + [spot(u, -1) for u in reversed(stations)])
-    p.loft(rows, "mech", smooth=50)
+    core_rows = rows
     settings = {"gap": 0.0009, "thickness": 0.006, "bevel": 0.0015}
 
-    def panel(side: int, corners: list[P2], material: str, grid: tuple[int, int] = (8, 6), lift: float = 0) -> None:
+    def panel(side: int, corners: list[P2], material: str, grid: tuple[int, int] = (8, 6), lift: float = 0, **finish: object) -> None:
         """Corners in (chord, span), in the order that faces the panel away from the core."""
         if side < 0:
             corners, grid = [corners[0], *corners[:0:-1]], (grid[1], grid[0])
-        p.panel(lifted(skin(side), lift) if lift else skin(side), corners, material, grid=grid, **settings)
+        p.panel(lifted(skin(side), lift) if lift else skin(side), corners, material, grid=grid, **settings, **finish)
 
+    # The wing root is open on top, ahead of the nacelle: the plate over the lamp's supply is off.
+    root = Recess(skin(1), (0.175, 0.07), (0.33, 0.29), 0.021, fill=2)
+    p.loft(core_rows, "mech", smooth=50, cuts=[opening(p, [root])])
     for side in (1, -1):
         # Dark lips above and below the lamp channel.
-        panel(side, [(0.016, 0.0), (0.1375, 0.0), (0.1375, 1.0), (0.016, 1.0)], "slate", (7, 9))
-        panel(side, [(0.1405, 0.0), (0.742, 0.0), (0.742, 0.4045), (0.1405, 0.5245)], "paint", (8, 5))
+        panel(side, [(0.016, 0.0), (0.1375, 0.0), (0.1375, 1.0), (0.016, 1.0)], "slate", (7, 9), worn=1.0)
+        panel(side, [(0.1405, 0.0), (0.742, 0.0), (0.742, 0.4045), (0.1405, 0.5245)], "paint", (8, 5), worn=0.6, cuts=[opening(p, [root])] if side > 0 else ())
         panel(side, [(0.1405, 0.5285), (0.742, 0.4085), (0.742, 1.0), (0.1405, 1.0)], "ceramic", (8, 6))
     # The lamp: a glass rod deep between the lips.
     ends = [edge(v) for v in (0.012, 0.988)]
@@ -440,7 +452,7 @@ def survey(p: Part) -> None:
             y = y0 + (y1 - y0) * v
             front, back = hinge(v) - 0.012, tail0 + (tail1 - tail0) * v
             spots.append([(front, y, 0.045 + 0.0165 - 0.004 * v), (back + 0.006, y, 0.052), (back, y, 0.045), (back + 0.006, y, 0.038), (front, y, 0.045 - 0.0165 + 0.004 * v)])
-        p.loft(spots, material, bevel=0.0028, angle=25)
+        p.loft(spots, material, bevel=0.0028, angle=25, worn=0.7)
 
     flap(0.0, 0.405, "paint")
     flap(0.41, 0.83, "ceramic")
@@ -449,16 +461,13 @@ def survey(p: Part) -> None:
         y = ROOT + (TIP - ROOT) * v
         for z, up in ((0.066 - 0.006 * v, 1), (0.024 + 0.006 * v, -1)):
             p.tube([(hinge(v) + 0.05, y, z), (hinge(v) - 0.045, y, z - up * 0.006)], lambda t: 0.0075 - 0.0025 * abs(t - 0.4), "steel", flat=0.8)
-    # One access door, and the only fasteners: along the root and round the door.
-    door = [(0.33, 0.13), (0.56, 0.13), (0.56, 0.302), (0.33, 0.302)]
-    panel(1, door, "slate", (4, 4), 0.0022)
+    furnish(p, root)
+    # The only fasteners: along the root.
     top = lifted(skin(1), 0.0016)
-    for u, v in ((0.352, 0.145), (0.538, 0.145), (0.538, 0.285), (0.352, 0.285)):
-        p.bolt(top(u, v), UP, 0.0024)
-    for u in (0.2, 0.3, 0.4, 0.5, 0.6, 0.7):
+    for u in (0.16, 0.37, 0.48, 0.6, 0.7):
         p.bolt(top(u, 0.022), UP, 0.0022)
     # A walkway from the root to the tip, a painted edge line and one filler.
-    panel(1, [(0.6, 0.06), (0.7, 0.06), (0.7, 0.36), (0.6, 0.38)], "slate", (3, 6), 0.0012)
+    panel(1, [(0.655, 0.06), (0.72, 0.06), (0.72, 0.36), (0.655, 0.38)], "slate", (3, 6), 0.0012)
     panel(1, [(0.158, 0.56), (0.176, 0.56), (0.176, 0.985), (0.158, 0.985)], "slate", (2, 7), 0.001)
     panel(1, [(0.36, 0.62), (0.52, 0.62), (0.52, 0.72), (0.36, 0.72)], "ceramic", (3, 3), 0.0018)
     for u, v in ((0.375, 0.632), (0.505, 0.632), (0.505, 0.708), (0.375, 0.708)):
@@ -466,7 +475,7 @@ def survey(p: Part) -> None:
     p.lathe(top(0.3, 0.8), UP, [(-0.002, 0.0125), (0.0022, 0.0125), (0.0022, 0.0098), (0.0006, 0.009), (0.0028, 0.0084), (0.0034, 0.003)], ["steel", "steel", "rubber", "rubber", "amber", "amber"], fillet=[0, 0.0008, 0, 0, 0.0008, 0], split=1)
     # Tip pod: a long white capsule, a steel waist, its lamp behind a cowl.
     body = contour([(0, 0.012), (0.01, 0.022), (0.06, 0.031), (0.16, 0.0345), (0.27, 0.034), (0.33, 0.029), (0.372, 0.0195)], 4)
-    p.lathe((-0.68, 0.716, 0.045), FORE, body, "ceramic", fillet=0, smooth=60)
+    p.lathe((-0.68, 0.716, 0.045), FORE, body, "ceramic", fillet=0, smooth=60, plated=True)
     for x, r in ((-0.575, 0.0335), (-0.425, 0.0352)):
         p.lathe((x, 0.716, 0.045), FORE, [(-0.006, r - 0.003), (-0.006, r + 0.0012), (0.006, r + 0.0012), (0.006, r - 0.003)], "steel", fillet=0.0012, closed=True)
     p.lathe((-0.312, 0.716, 0.045), FORE, [(0, 0.021), (0.012, 0.0195), (0.016, 0.0155), (0.004, 0.0125)], ["slate", "steel", "steel", "mech"], fillet=0.0016)
@@ -476,7 +485,7 @@ def survey(p: Part) -> None:
     for lo, hi, material in ((0.0, 0.62, "paint"), (0.632, 1.0, "amber")):
         a = [(-0.43 - 0.2 * t, 0.075 + 0.165 * t) for t in (lo, hi)]
         b = [(-0.61 - 0.075 * t, 0.075 + 0.165 * t) for t in (lo, hi)]
-        p.slab([a[0], a[1], b[1], b[0]], 0.709, 0.7225, material, 0.0032, plane="xz", corner=0.004)
+        p.slab([a[0], a[1], b[1], b[0]], 0.709, 0.7225, material, 0.0032, plane="xz", corner=0.004, plated=True, worn=0.6)
 
 
 BASTION_LEAD = lambda t: (0.02 - 0.32 * t, 0.225 + 0.435 * t)  # noqa: E731
@@ -542,7 +551,7 @@ def bastion(p: Part) -> None:
     ]
     for outline, material, top in slabs:
         p.slab(outline, 0.066, 0.086, "mech", 0.003, corner=0.008)
-        p.slab(drawn(outline, 0.05), 0.084, top, material, 0.0085, corner=0.012, segments=3, shrink=0.05)
+        p.slab(drawn(outline, 0.05), 0.084, top, material, 0.0085, corner=0.012, segments=3, shrink=0.05, plated=True, worn=0.8)
         for x, y in drawn(outline, 0.302):
             p.bolt((x, y, top), UP, 0.0052, "mech")
     # Skirt: three hung leaves on two rails.

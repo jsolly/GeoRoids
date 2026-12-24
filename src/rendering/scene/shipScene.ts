@@ -40,6 +40,7 @@ import {
 } from './sceneFrame';
 import { type CrewRole, hexToRgb, type Rgb } from './shading';
 import { requestShip, type ShipHull, shipHull } from './shipHulls';
+import { BEACONS } from './shipLight';
 import { HULL_DEPTH, HULL_ROLL, type HullMount, type ShipFit } from './shipPictures';
 
 /**
@@ -55,14 +56,14 @@ const SHIP_BANK = {
   maxRadians: HULL_ROLL,
   /**
    * Turn rate (radians per second) that reaches three quarters of the deepest roll. The roll
-   * climbs fast and levels off (tanh), so a wide cruising turn leans about ten degrees and only
-   * a hard one lies right over: a full-rate turn is 540 degrees a second, most turns a tenth of it.
+   * climbs fast and levels off (tanh), so a wide cruising turn leans about fifteen degrees
+   * and a snap lies right over: a full-rate turn is 540 degrees a second, most turns a tenth of it.
    */
-  leanTurnRate: (95 * Math.PI) / 180,
+  leanTurnRate: (68 * Math.PI) / 180,
   /** Steering comes in steps (a pointer event, a snapshot): the turn rate is averaged over this. */
-  steadyMs: 45,
+  steadyMs: 32,
   /** Time constant of the roll easing toward its target. */
-  responseMs: 55,
+  responseMs: 42,
   /** Slower time constant of the roll easing back to level once the turn lets go. */
   settleMs: 130,
 } as const;
@@ -86,7 +87,23 @@ const HOVER = {
   /** Speed, world units per frame, at which a drifting hull has stopped hovering. */
   stillBelow: 1.6,
   puffsPerSecond: 1.6,
+  /** Turning on the spot, its nose and tail thrusters push round: the turn rate that asks for it, radians per second, and their puffs. */
+  swingRate: 0.5,
+  swingPuffsPerSecond: 15,
 } as const;
+/**
+ * Two strobes on the wings blink twice, then rest; no two ships in step. With reduced motion they
+ * burn steadily and low.
+ */
+const STROBE = {
+  periodS: 1.5,
+  secondS: 0.17,
+  fadeS: 0.055,
+  steady: 0.4,
+  haloPerRadius: 0.3,
+} as const;
+/** The gas still leaving a hot bell once the thrust cuts: wisps per second and bell at full heat. */
+const WISP = { perSecond: 42, life: 0.55 } as const;
 const PUFF: Readonly<Rgb> = [0.62, 0.78, 0.9];
 
 /** What a blow does to the hull itself, and what a failing hull gives off. */
@@ -136,9 +153,9 @@ const ENGINE_TRAIL = {
   /** How much of that shows in the flame's width: the rest is length, or a hard-working jet is a ball. */
   flareWidth: 0.25,
   /** What a burning tail throws on the rocks and hulls it passes: how far behind, reach per hull radius, strength. */
-  wakeBehind: 2.6,
-  wakeReach: 3,
-  wakeLight: 0.3,
+  wakeBehind: 2.7,
+  wakeReach: 4.2,
+  wakeLight: 0.62,
   /** Sample life at idle and at full thrust, seconds. */
   minLife: 0.2,
   maxLife: 0.5,
@@ -157,7 +174,7 @@ const ENGINE_TRAIL = {
   lockedShare: 0.75,
   /** The heat at the lip of the bell; within `lip` of the core's length it is the pilot's colour. */
   sheath: [1, 0.42, 0.1] as Rgb,
-  lip: 0.34,
+  lip: 0.55,
   /** How steeply a sample's light falls over its life: the plume is hot at the bell, a wisp at the tail. */
   fadePower: 1.5,
   /** How much wider than the bell the gas has spread by the end of its life. */
@@ -497,6 +514,16 @@ function cargoLamp(fill: number, nowMs: number): number {
   return 1 - CARGO_LAMP.depth + 2 * CARGO_LAMP.depth * wave;
 }
 
+/** 0..1: how bright a ship's strobes burn `time` seconds into the scene. */
+function strobeAt(time: number, phase: number, still: boolean): number {
+  if (still) {
+    return STROBE.steady;
+  }
+  const at = (time + (phase / (2 * Math.PI)) * STROBE.periodS) % STROBE.periodS;
+  const since = at < STROBE.secondS ? at : at - STROBE.secondS;
+  return Math.exp(-((since / STROBE.fadeS) ** 2));
+}
+
 function easeToward(current: number, target: number, dtMs: number, tauMs: number): number {
   return current + (target - current) * (1 - Math.exp(-dtMs / tauMs));
 }
@@ -574,12 +601,6 @@ function reachAt({ bake }: ShipHull, bank: number): number {
   return from + ((bake.reach[step + 1] as number) - from) * (at - step);
 }
 
-/** World units to one unit of the model that `ship`'s hull is baked from, flying level; null while none is ready. */
-export function hullScale(ship: Ship): number | null {
-  const hull = shipHull(fitOf(ship));
-  return hull && ship.r / reachAt(hull, 0);
-}
-
 /** Per-ship presentation memory and the emitters for hulls, engines and trails. */
 export class ShipScene {
   private readonly poses = new Map<string, ShipPose>();
@@ -632,8 +653,7 @@ export class ShipScene {
 
   /**
    * Emit one live hull: its banked model, underglow, engine glow, exhaust and
-   * muzzle flare. `still` is asked only while the hull is deploying (it reads the
-   * motion preferences), `blowFrom` only when it lost health: the canvas bearing toward what
+   * muzzle flare. `still` is the pilot's wish for less motion; `blowFrom` is asked only when it lost health: the canvas bearing toward what
    * hit it, NaN when nothing is there.
    */
   emitHull(
@@ -641,7 +661,7 @@ export class ShipScene {
     input: CrewHullInput,
     dtMs: number,
     nowMs: number,
-    still: () => boolean,
+    still: boolean,
     blowFrom: (ship: Ship) => number
   ): void {
     const { ship, crew, color } = input;
@@ -716,7 +736,7 @@ export class ShipScene {
     let spread = 0;
     let ignition = 1;
     if (assembly < 1) {
-      if (still()) {
+      if (still) {
         pose.assembled = true;
       } else {
         const remaining = 1 - Math.max(0, assembly);
@@ -807,6 +827,7 @@ export class ShipScene {
       angle: -ship.angle,
       bank: roll,
       sway: pose.sway,
+      radius: ship.r,
       reach: ship.r + spread * scale,
       spread,
       identity: color,
@@ -820,6 +841,7 @@ export class ShipScene {
       cargo: input.cargo ?? 0,
       cargoLamp: cargoLamp(input.cargo ?? 0, nowMs) * ignition,
       glow: (0.45 + 0.55 * pose.engine) * ignition,
+      beacon: strobeAt(frame.time, pose.phase, still) * ignition,
       mark: input.mark,
     };
     pose.row = pose.row ? Object.assign(pose.row, row) : row;
@@ -831,9 +853,20 @@ export class ShipScene {
       if (fired) {
         this.muzzleFlare(frame, ship, pose.row, color, dim);
       }
+      this.strobes(frame, ship, pose.row, dim);
       if (this.random() < hover * HOVER.puffsPerSecond * (dt / 1000)) {
-        this.trimPuff(frame, ship, drawX, drawY);
+        this.trimPuff(frame, ship, drawX, drawY, this.random() * 0.7 - 0.28, this.random() < 0.5);
       }
+      const swing = Math.abs(pose.turnRate) > HOVER.swingRate ? 1 - pose.engine : 0;
+      if (
+        speed < HOVER.stillBelow &&
+        this.random() < swing * HOVER.swingPuffsPerSecond * (dt / 1000)
+      ) {
+        // The nose is pushed one way and the tail the other.
+        this.trimPuff(frame, ship, drawX, drawY, 0.55, pose.turnRate < 0);
+        this.trimPuff(frame, ship, drawX, drawY, -0.5, pose.turnRate > 0);
+      }
+      this.wisps(frame, ship, pose, pose.row, dt);
     }
     this.exhaust(frame, ship, pose, pose.row, color, dt, ignition, dim, snapped);
     this.vapour(frame, ship, pose, pose.row, dt, ignition);
@@ -1440,10 +1473,77 @@ export class ShipScene {
     });
   }
 
-  /** A hovering hull trims itself: a small white puff off one flank. */
-  private trimPuff(frame: SceneFrame, ship: Ship, x: number, y: number): void {
-    const side = this.random() < 0.5 ? 1 : -1;
-    const along = (this.random() - 0.4) * ship.r * 0.7;
+  /** The strobes' glare, for the bloom to spread off the wings; the hull itself is lit by `HullRow.beacon`. */
+  private strobes(frame: SceneFrame, ship: Ship, row: HullRow, dim: number): void {
+    if (row.beacon < 0.05) {
+      return;
+    }
+    const [x, y] = BEACONS.at[ship.kitId];
+    const size = ship.r * STROBE.haloPerRadius;
+    for (const side of [1, -1]) {
+      this.placeOnHull(row, { x, y: y * side, z: 0 });
+      frame.particles.spawn({
+        x: this.corner[0],
+        y: this.corner[1],
+        vx: 0,
+        vy: 0,
+        t0: frame.time,
+        life: 0.004,
+        size0: size,
+        size1: size,
+        r: row.identity[0] + (1 - row.identity[0]) * BEACONS.white,
+        g: row.identity[1] + (1 - row.identity[1]) * BEACONS.white,
+        b: row.identity[2] + (1 - row.identity[2]) * BEACONS.white,
+        a: 0.8 * row.beacon * dim,
+        kind: PARTICLE_KIND.glow,
+        drag: 0,
+        seed: this.random(),
+      });
+    }
+  }
+
+  /** The bells stay hot after the thrust cuts, and the last gas curls off them, pale and slow. */
+  private wisps(frame: SceneFrame, ship: Ship, pose: ShipPose, row: HullRow, dtMs: number): void {
+    const rate = WISP.perSecond * Math.max(0, pose.heat - pose.engine) * (dtMs / 1000);
+    for (const bell of row.hull.bake.bells) {
+      if (this.random() >= rate) {
+        continue;
+      }
+      this.placeOnHull(row, bell);
+      const back = ship.angle + Math.PI + (this.random() - 0.5) * 0.7;
+      const speed = ship.r * (0.8 + 1.4 * this.random());
+      frame.particles.spawn({
+        x: this.corner[0],
+        y: this.corner[1],
+        vx: ship.velocity.x * GAME.FPS * 0.5 + Math.cos(back) * speed,
+        vy: ship.velocity.y * GAME.FPS * 0.5 - Math.sin(back) * speed,
+        t0: frame.time,
+        life: WISP.life * (0.7 + 0.6 * this.random()),
+        size0: ship.r * 0.08,
+        size1: ship.r * 0.3,
+        r: PUFF[0] * 0.6 + row.identity[0] * 0.4,
+        g: PUFF[1] * 0.6 + row.identity[1] * 0.4,
+        b: PUFF[2] * 0.6 + row.identity[2] * 0.4,
+        a: 0.3,
+        kind: PARTICLE_KIND.smoke,
+        drag: 2.2,
+        curl: (this.random() - 0.5) * ship.r * 1.2,
+        seed: this.random(),
+      });
+    }
+  }
+
+  /** A thruster on one flank, `at` hull radii ahead of the middle, breathes out a small white puff. */
+  private trimPuff(
+    frame: SceneFrame,
+    ship: Ship,
+    x: number,
+    y: number,
+    at: number,
+    toPort: boolean
+  ): void {
+    const side = toPort ? 1 : -1;
+    const along = at * ship.r;
     const outX = -Math.sin(ship.angle) * side;
     const outY = -Math.cos(ship.angle) * side;
     const fromX = x + Math.cos(ship.angle) * along + outX * ship.r * 0.7;

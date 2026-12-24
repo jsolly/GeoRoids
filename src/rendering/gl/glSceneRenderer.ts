@@ -641,9 +641,6 @@ export class GlSceneRenderer {
     this.warming = true;
     try {
       this.render(frame, pixelRatio);
-      // Nothing shows this canvas behind the title, so nothing else sends its commands on: left in
-      // the queue, all of this work would reach the GPU as the launch first shows play.
-      this.gl.flush();
     } finally {
       this.warming = false;
     }
@@ -793,6 +790,8 @@ export class GlSceneRenderer {
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, floorLineCount);
       stats.drawCalls += 1;
     }
+
+    stats.drawCalls += this.heroes.drawPools(frame, viewX, viewY);
 
     // Drop shadows, then lit bodies with depth so banked hulls and stacked parts sort.
     const shadowX = SHADOW_DIRECTION[0];

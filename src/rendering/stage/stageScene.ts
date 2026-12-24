@@ -829,6 +829,8 @@ const LAUNCH = {
     out: 0.98,
     distance: { scout: 0.56, hauler: 0.46 },
     sweep: [0.12, 0.62],
+    /** Backing out, the lens climbs this much, in radians, over the guns and nacelles that turn under it. */
+    over: 0.62,
   },
   liftStart: 0.42,
   liftEnd: 1.14,
@@ -3205,9 +3207,8 @@ export class TitleStageScene {
       anchorY: lerp(drifting.anchorY, 0.54, push),
     };
     // Before that it is in the pilot's face: the canopy fills the shot and goes with the turn.
-    const close =
-      smooth(flight / cockpit.in) *
-      (1 - easeInOutCubic((flight - cockpit.held) / (cockpit.out - cockpit.held)));
+    const out = easeInOutCubic((flight - cockpit.held) / (cockpit.out - cockpit.held));
+    const close = smooth(flight / cockpit.in) * (1 - out);
     if (close > 0) {
       const near = cockpit.distance[this.selected] * HERO * (viewport.compact ? 1.5 : 1);
       return {
@@ -3216,6 +3217,7 @@ export class TitleStageScene {
         targetY: lerp(held.targetY, cockpitAt[1], close),
         targetZ: lerp(held.targetZ, cockpitAt[2], close),
         distance: Math.exp(lerp(Math.log(held.distance), Math.log(near), close)),
+        elevation: held.elevation + cockpit.over * Math.sin(Math.PI * out),
         anchorX: lerp(held.anchorX, 0.5, close),
         anchorY: lerp(held.anchorY, 0.5, close),
       };

@@ -710,8 +710,9 @@ play uses it.
   over the horizon, and one great moon, lit from the upper left, whose night
   side burns with contour lines. It stays darker than the hero's lit planes.
 - **Launch.** One shot, never cut. On the press the lens pushes in on the canopy for
-  about half a second while the panel's light sweeps the pilot's visor, then swings
-  to the tail: the ship lifts, folds its legs and swings its
+  about half a second while the panel's light sweeps the pilot's visor, then climbs over
+  the hull, no part of which may fill the lens, and swings to the tail: the ship
+  lifts, folds its legs and swings its
   engines to the lens, low behind one shoulder, while the stage dims and the
   bells redden. The dark before the hit is a third of a second, with the hull's
   edges still readable. The bells are the picture when they light. The ignition

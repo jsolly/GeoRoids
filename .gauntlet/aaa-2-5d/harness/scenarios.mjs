@@ -250,6 +250,15 @@ function haulScene(layout, cargo, extra = []) {
 }
 
 /**
+ * A rock a wingman mines for the whole clip without breaking it. It has to be metal: any other
+ * mineral below the colossal size (90) breaks on its first bolt, whatever its health
+ * (`takesManyLaserHits` in shared/asteroidScale.ts).
+ */
+function wingRock(name, at, look = 0) {
+  return { name, material: 'metal', size: 26, look, health: 100_000, at };
+}
+
+/**
  * A miner at rest with its rock ahead, inside shooting range, and each wingman abreast of it
  * with a rock of its own straight ahead: their bolts fly parallel to the miner's, and their
  * rocks are too tough to break, so no debris reaches the miner's rock.
@@ -262,15 +271,8 @@ function mineScene(layout, ore) {
     wingmen: [layout.at(0, lane), layout.at(0, -lane)],
     rocks: [
       { name: 'ore', ...ore, at: layout.at(ahead) },
-      { name: 'left-wing', material: 'ice', size: 26, health: 100_000, at: layout.at(ahead, lane) },
-      {
-        name: 'right-wing',
-        material: 'rubble',
-        size: 26,
-        look: 2,
-        health: 100_000,
-        at: layout.at(ahead, -lane),
-      },
+      wingRock('left-wing', layout.at(ahead, lane)),
+      wingRock('right-wing', layout.at(ahead, -lane), 2),
     ],
   };
 }
@@ -644,12 +646,10 @@ export const scenarios = {
     // haul is one straight run with the cargo trailing through the intake.
     stage: (layout) => {
       const town = layoutFor(layout.profile, TOWN);
-      const road = { ...town, at: (along, across) => town.at(along - 620, across) };
-      return {
-        ...haulScene(road, { material: 'rubble', ore: 'rubble', size: 34, look: 1 }),
-        // The crew variant stands its wingmen beside this scene, not out in the open field.
-        beside: road,
-      };
+      return haulScene(
+        { ...town, at: (along, across) => town.at(along - 620, across) },
+        { material: 'rubble', size: 34, look: 1 }
+      );
     },
     steps: [
       { action: 'tow', rock: 'cargo', dragMs: 0, captures: { attach: 'attach' } },
@@ -711,7 +711,7 @@ export const scenarios = {
       cargo: 320,
       rocks: [
         { name: 'wall', material: 'metal', size: 40, health: 100_000, at: layout.at(460) },
-        { name: 'far', material: 'ice', size: 34, health: 100_000, at: layout.at(-420, 60) },
+        { name: 'far', material: 'ice', size: 34, at: layout.at(-420, 60) },
       ],
     }),
     steps: [
@@ -720,37 +720,6 @@ export const scenarios = {
       { action: 'ram', rock: 'wall', captures: { impact: 'spill', after: 'spill-after' } },
       { action: 'wait', ms: 1600 },
       { action: 'ram', rock: 'far', captures: { impact: 'second', after: 'second-after' } },
-      { action: 'wait', ms: 1600 },
-    ],
-  },
-
-  'hud-haul': {
-    description:
-      'A big haul comes home: the crew flies a crystal one of them scanned into Town Square, and ' +
-      'the payout counts up at the hearth, pours into the credits and the build order, and pays ' +
-      'the scanner beside you.',
-    observerKit: 'hauler',
-    wingmanKits: ['scout', 'hauler'],
-    stage: (layout) => {
-      const town = layoutFor(layout.profile, TOWN);
-      const lane = layout.profile.followDistance;
-      return {
-        ...haulScene(
-          { ...town, at: (along, across) => town.at(along - 620, across) },
-          { material: 'crystal', ore: 'crystal', size: 34, surveyedBy: ['Orion', 'Lyra'] }
-        ),
-        wingmen: [town.at(-600, lane), town.at(-600, -lane)],
-      };
-    },
-    steps: [
-      { action: 'wingmen', mode: 'follow', fire: false },
-      { action: 'tow', rock: 'cargo', dragMs: 0, captures: { attach: 'attach' } },
-      {
-        action: 'deliver',
-        furnace: TOWN,
-        captures: { approach: 'approach-furnace', delivered: 'burst', after: 'pour' },
-      },
-      { action: 'capture', name: 'landed', delayMs: 700 },
       { action: 'wait', ms: 1600 },
     ],
   },
@@ -921,7 +890,9 @@ function withCrew(name) {
     pilots: 3,
     crewVariant: true,
     stage: (layout) => {
-      const { beside = layout, ...scene } = solo.stage(layout);
+      const scene = solo.stage(layout);
+      // From where the observer starts: `deliver` lays itself out from Town Square.
+      const beside = layoutFor(layout.profile, scene.observer);
       const lane = layout.profile.touch ? 150 : 260;
       const back = -180;
       const ahead = back + 26 + layout.profile.standoff + 20;
@@ -930,21 +901,8 @@ function withCrew(name) {
         wingmen: [beside.at(back, lane), beside.at(back, -lane)],
         rocks: [
           ...scene.rocks,
-          {
-            name: 'left-wing',
-            material: 'ice',
-            size: 26,
-            health: 100_000,
-            at: beside.at(ahead, lane),
-          },
-          {
-            name: 'right-wing',
-            material: 'rubble',
-            size: 26,
-            look: 2,
-            health: 100_000,
-            at: beside.at(ahead, -lane),
-          },
+          wingRock('left-wing', beside.at(ahead, lane)),
+          wingRock('right-wing', beside.at(ahead, -lane), 2),
         ],
       };
     },

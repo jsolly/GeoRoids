@@ -21,9 +21,8 @@ import {
   LAMP_OUT,
 } from './heroLight';
 import { type KeyView, type RasterPose, SHADOW_BIAS } from './heroRaster';
-import { HERO_FLOATS, type HeroShape } from './heroShape';
 import { GROUND, OCCLUSION, type OcclusionGrid } from './occlusion';
-import type { Vec3 } from './solid';
+import { HERO_FLOATS, type Vec3 } from './solid';
 import { PEDESTAL } from './stageSet';
 
 const HEADER = `#version 300 es
@@ -64,7 +63,6 @@ invariant gl_Position;
 layout(location = 0) in vec3 a_position;
 layout(location = 1) in vec3 a_normal;
 layout(location = 2) in vec2 a_info; // material and tone, distance to the nearest hard edge
-layout(location = 3) in vec2 a_bake; // open sky over the point, light its own lamps spill there
 uniform mat4 u_viewProjection;
 uniform mat4 u_model;
 uniform vec2 u_shake;
@@ -72,7 +70,6 @@ uniform float u_reflect;
 centroid out vec3 v_normal;
 centroid out float v_tone;
 centroid out float v_edge;
-centroid out vec2 v_bake;
 centroid out vec3 v_position;
 centroid out vec3 v_world;
 void main() {
@@ -85,7 +82,6 @@ void main() {
   v_normal = a_normal;
   v_tone = a_info.x;
   v_edge = a_info.y;
-  v_bake = a_bake;
   v_position = a_position;
   v_world = world.xyz;
 }`;
@@ -104,7 +100,7 @@ uniform mat3 u_toShade; // hero space to shading axes
 uniform vec3 u_eye;
 uniform vec3 u_identity;
 uniform vec3 u_seam;
-uniform vec4 u_deck;
+uniform vec3 u_deck;
 uniform vec4 u_mood; // key, fill, rim, mirrored surroundings
 uniform vec4 u_under; // rgb, warm lamps
 uniform vec4 u_warm; // unit direction to the warm light, how hard it catches edges
@@ -124,13 +120,11 @@ uniform float u_out;
 uniform float u_highlight;
 uniform float u_flash;
 uniform float u_reflect;
-uniform vec2 u_mirror; // how much of a mirrored model shows in the deck, and how fast it fades below it
 uniform float u_fog;
 uniform float u_shadowed;
 centroid in vec3 v_normal;
 centroid in float v_tone;
 centroid in float v_edge;
-centroid in vec2 v_bake;
 centroid in vec3 v_position;
 centroid in vec3 v_world;
 out vec4 outColor;
@@ -169,7 +163,7 @@ void main() {
     if (depth < 0.0 || length(through) > ${f(PEDESTAL.radius)}) {
       discard;
     }
-    mirrored = u_mirror.x * exp(-depth * u_mirror.y);
+    mirrored = 0.3 * exp(-depth * 3.4);
   }
   vec3 world = v_world;
   if (u_reflect > 0.5) {
@@ -196,7 +190,7 @@ void main() {
   n = transpose(turn) * turned;
   int material = int(v_tone + 0.001);
   float open = 1.0;
-  if (u_aloneGrid.w > 0.0 || u_wholeGrid.w > 0.0) {
+  if (u_aloneGrid.w > 0.0) {
     float seated = u_wholeGrid.w > 0.0 ? 1.0 - clamp(u_out, 0.0, 1.0) : 0.0;
     open = 0.0;
     if (seated > 0.0) {
@@ -218,8 +212,8 @@ void main() {
   vec3 lit = shadeHero(material, v_tone - float(material), v_edge, v_position, n,
       inward, turn, u_toShade, world, normalize(transpose(mat3(u_model)) * view), view, u_perPixel / gl_FragCoord.w, curve,
       mix(shaded, 1.0, u_lampShadow), open, u_identity,
-      u_glow * (1.0 + 0.4 * min(u_highlight, 1.0)), u_highlight, flash, u_deck, u_mood, u_under, u_warm, u_keyColor, u_rimFrom, u_contact,
-      u_lampAt, vec4(u_lampColor, mix(1.0, shaded, u_lampShadow)), v_bake);
+      u_glow * (1.0 + 0.4 * u_highlight), u_highlight, flash, u_deck, u_mood, u_under, u_warm, u_keyColor, u_rimFrom, u_contact,
+      u_lampAt, vec4(u_lampColor, mix(1.0, shaded, u_lampShadow)));
   vec3 color = vec3(tonemapShoulder(lit.r), tonemapShoulder(lit.g), tonemapShoulder(lit.b));
   if (u_fog > 0.5) {
     color = bayFog(color, v_world.xy);
@@ -231,7 +225,7 @@ void main() {
 
 interface Mesh {
   readonly vao: WebGLVertexArrayObject;
-  readonly buffers: readonly [WebGLBuffer, WebGLBuffer];
+  readonly buffer: WebGLBuffer;
   readonly count: number;
 }
 
@@ -243,7 +237,8 @@ interface GridTexture {
 const NO_GRID = [0, 0, 0, 0] as const;
 
 /** One piece of a hero body; `alone` is its contact shadow by itself, or null for a set piece. */
-export interface HeroPart extends HeroShape {
+export interface HeroPart {
+  readonly vertices: Float32Array;
   readonly seam: Vec3;
   readonly alone: OcclusionGrid | null;
 }
@@ -276,12 +271,6 @@ export interface StandingModel {
 }
 
 /** How a body is lit and shown this frame. */
-/** How much of a model a polished deck shows, and how fast that fades with the depth below it. */
-interface DeckMirror {
-  readonly share: number;
-  readonly fade: number;
-}
-
 export interface HeroShow {
   readonly identity: Readonly<Rgb>;
   /** Engine throat heat, 1 at idle. */
@@ -300,8 +289,8 @@ export interface HeroShow {
   readonly unshadowed?: boolean;
   /** The set round a turntable: no cast shadow, fading into the dark. */
   readonly fog?: boolean;
-  /** Draw it mirrored in the deck, this clear. */
-  readonly mirror?: DeckMirror;
+  /** Draw it mirrored in the deck. */
+  readonly mirror?: boolean;
 }
 
 export class HeroPass {
@@ -321,8 +310,6 @@ export class HeroPass {
       'u_model',
       'u_shake',
       'u_reflect',
-      'u_mirror',
-      'u_gaze',
       'u_shadow',
       'u_whole',
       'u_alone',
@@ -389,29 +376,26 @@ export class HeroPass {
     });
   }
 
-  private mesh({ vertices, index }: HeroShape): Mesh {
+  private mesh(vertices: Float32Array): Mesh {
     const known = this.meshes.get(vertices);
     if (known) {
       return known;
     }
     const gl = this.gl;
     const vao = made(gl.createVertexArray());
-    const buffers = [made(gl.createBuffer()), made(gl.createBuffer())] as const;
+    const buffer = made(gl.createBuffer());
     gl.bindVertexArray(vao);
-    gl.bindBuffer(gl.ARRAY_BUFFER, buffers[0]);
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
     gl.bufferData(gl.ARRAY_BUFFER, vertices, gl.STATIC_DRAW);
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, buffers[1]);
-    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, index, gl.STATIC_DRAW);
     for (const [location, size, offset] of [
       [0, 3, 0],
       [1, 3, 3],
       [2, 2, 6],
-      [3, 2, 8],
     ] as const) {
       gl.enableVertexAttribArray(location);
       gl.vertexAttribPointer(location, size, gl.FLOAT, false, HERO_FLOATS * 4, offset * 4);
     }
-    const mesh = { vao, buffers, count: index.length };
+    const mesh = { vao, buffer, count: vertices.length / HERO_FLOATS };
     this.meshes.set(vertices, mesh);
     return mesh;
   }
@@ -452,9 +436,7 @@ export class HeroPass {
     for (const [key, mesh] of this.meshes) {
       if (!vertices.has(key)) {
         gl.deleteVertexArray(mesh.vao);
-        for (const buffer of mesh.buffers) {
-          gl.deleteBuffer(buffer);
-        }
+        gl.deleteBuffer(mesh.buffer);
         this.meshes.delete(key);
       }
     }
@@ -466,10 +448,10 @@ export class HeroPass {
     }
   }
 
-  private drawMesh(shape: HeroShape): void {
-    const mesh = this.mesh(shape);
+  private drawMesh(vertices: Float32Array): void {
+    const mesh = this.mesh(vertices);
     this.gl.bindVertexArray(mesh.vao);
-    this.gl.drawElements(this.gl.TRIANGLES, mesh.count, this.gl.UNSIGNED_INT, 0);
+    this.gl.drawArrays(this.gl.TRIANGLES, 0, mesh.count);
   }
 
   /** The depth of `body` seen from the light in `key`. Leaves the shadow map's framebuffer and viewport bound. */
@@ -499,7 +481,7 @@ export class HeroPass {
       const pose = body.poses[index];
       if (pose) {
         gl.uniformMatrix4fv(this.shadow.at.u_model, false, pose.model);
-        this.drawMesh(part);
+        this.drawMesh(part.vertices);
       }
     }
   }
@@ -517,7 +499,7 @@ export class HeroPass {
       const pose = body.poses[index];
       if (pose) {
         gl.uniformMatrix4fv(at.u_model, false, pose.model);
-        this.drawMesh(part);
+        this.drawMesh(part.vertices);
       }
     }
     gl.colorMask(true, true, true, true);
@@ -541,8 +523,7 @@ export class HeroPass {
     gl.uniform3f(at.u_eye, ...camera.eye);
     gl.uniform1f(at.u_perPixel, camera.perPixel);
     gl.uniform3f(at.u_identity, ...show.identity);
-    gl.uniform4f(at.u_deck, deck.spacing, deck.ringRadius, deck.ringStrength, deck.wear ?? 0);
-    gl.uniform2f(at.u_gaze, ...(mood.gaze ?? ([0, 0] as const)));
+    gl.uniform3f(at.u_deck, deck.spacing, deck.ringRadius, deck.ringStrength);
     gl.uniform4f(at.u_mood, mood.key, mood.fill, mood.rim, mood.mirror);
     gl.uniform4f(at.u_under, ...mood.under, mood.warm);
     gl.uniform4f(at.u_warm, ...mood.warmFrom, mood.warmRim);
@@ -556,8 +537,7 @@ export class HeroPass {
     gl.uniform4f(at.u_haze, ...mood.haze, mood.hazeShare);
     gl.uniform1f(at.u_alpha, show.alpha);
     gl.uniform1f(at.u_glow, show.glow);
-    gl.uniform1f(at.u_reflect, show.mirror ? 1 : 0);
-    gl.uniform2f(at.u_mirror, show.mirror?.share ?? 0, show.mirror?.fade ?? 0);
+    gl.uniform1f(at.u_reflect, show.mirror === true ? 1 : 0);
     gl.uniform1f(at.u_fog, show.fog === true ? 1 : 0);
     gl.uniform1f(at.u_shadowed, show.fog === true || show.unshadowed === true ? 0 : 1);
     const { standing } = show;
@@ -581,7 +561,7 @@ export class HeroPass {
       gl.uniform1f(at.u_out, pose.out);
       gl.uniform1f(at.u_highlight, pose.highlight);
       gl.uniform1f(at.u_flash, pose.flash);
-      this.drawMesh(part);
+      this.drawMesh(part.vertices);
     }
   }
 

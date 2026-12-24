@@ -1,0 +1,34 @@
+{
+  "name": "two pilots fire on one frame in a saved world",
+  "seed": 202,
+  "saved": true,
+  "scene": {
+    "pilots": [
+      { "name": "Ada", "kit": "scout", "at": { "x": -9000, "y": 9000 } },
+      { "name": "Grace", "kit": "scout", "at": { "x": -9000, "y": 9200 } }
+    ],
+    "rocks": [
+      { "id": "north", "material": "ice", "size": 20, "at": { "x": -8850, "y": 9000 } },
+      { "id": "south", "material": "ice", "size": 20, "at": { "x": -8850, "y": 9200 } },
+      { "id": "east", "material": "crystal", "size": 25, "at": { "x": -8800, "y": 9100 } }
+    ],
+    "pickupsAt": { "x": -11400, "y": 6600 },
+    "joinProtection": false
+  },
+  "frames": 300,
+  "inputs": [
+    { "frame": 0, "pilot": "Ada", "fire": "north" },
+    { "frame": 0, "pilot": "Grace", "fire": "south" },
+    { "frame": 90, "pilot": "Ada", "fire": "east" },
+    { "frame": 90, "pilot": "Grace", "fire": "east" },
+    {
+      "frame": 150,
+      "pilot": "Ada",
+      "fly": { "velocity": { "x": 1, "y": 0.5 }, "angle": 0.4, "thrusting": true }
+    }
+  ],
+  "expect": {
+    "ships": { "Ada": { "kitId": "scout" }, "Grace": { "kitId": "scout" } },
+    "rocks": { "north": null, "south": null }
+  }
+}

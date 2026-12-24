@@ -191,8 +191,13 @@ export function stageName(page: Page): Locator {
   return page.locator('#hangar-dialog [data-hangar-plate]');
 }
 
-/** The card of one module in the open refit: fitting it is a click, and it is pressed once fitted. */
+/** The card of one module in the open refit: holding it up to compare is a hover or a tap on it. */
 export function moduleCard(page: Page, module: ShipModuleId): Locator {
+  return page.locator(`#hangar-dialog [data-hangar-card="${module}"]`);
+}
+
+/** The key across a module's card that fits it; it is pressed once that module is fitted. */
+export function fitKey(page: Page, module: ShipModuleId): Locator {
   return page.locator(`#hangar-dialog [data-hangar-module="${module}"]`);
 }
 
@@ -206,6 +211,12 @@ export async function cardStat(card: Locator, stat: 'thrust' | 'turn'): Promise<
 export async function shipSystem(page: Page, stat: 'thrust' | 'turn'): Promise<number> {
   const value = page.locator(`#hangar-dialog .systems [data-stat="${stat}"] strong`);
   return Number((await value.textContent())?.replaceAll(',', ''));
+}
+
+/** One of the chosen ship's figures on the title, as a number. */
+export async function titleFigure(page: Page, label: 'Agility'): Promise<number> {
+  const row = page.locator('.ship-spec .spec-stat').filter({ hasText: label });
+  return Number((await row.locator('.spec-value').textContent())?.replaceAll(',', ''));
 }
 
 /** Leaves the hangar with its close button. */

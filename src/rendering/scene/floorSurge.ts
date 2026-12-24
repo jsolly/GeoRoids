@@ -777,7 +777,7 @@ export class FloorCrossings {
 const STRIKE = {
   hit: { seconds: 0.36, reach: 105, width: 13, height: 8, light: 0.5 },
   knock: { seconds: 0.42, reach: 150, width: 17, height: 13, light: 0.5 },
-  break: { seconds: 0.62, reach: 300, width: 27, height: 26, light: 1 },
+  break: { seconds: 0.62, reach: 300, width: 27, height: 26, light: 0.62 },
   blast: { seconds: 0.8, reach: 460, width: 34, height: 34, light: 1.2 },
   land: { seconds: 0.95, reach: 430, width: 30, height: 38, light: 1.5 },
 } as const;

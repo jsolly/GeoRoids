@@ -3,25 +3,28 @@
   "jobs": [
     {
       "id": "play",
-      "runner": "ubuntu-24.04",
+      "runner": "ubuntu-24.04-arm",
       "minutes": 14
     }
   ],
-  "port": 4470,
+  "port": 4480,
   "stackArgs": [
-    "--mode",
-    "dev"
+    "--netem",
+    "--delay",
+    "75",
+    "--loss",
+    "0.02"
   ],
-  "command": "'node' 'hull.mjs' '4470' '/tmp/claude-0/s/855914813762/scratchpad/checks-review/hull-53'",
-  "askedAt": 1798154639393,
+  "command": "'node' '/home/user/wt-speed-terrain/.gauntlet/aaa-2-5d/harness/sync.mjs' '--client-port' '4480' '--out' '/tmp/claude-0/s/855914813762/scratchpad/checks-review/sync-slow2'",
+  "askedAt": 1798154687332,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/checks-review/h",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/checks-review/s",
     "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/checks-review/h"
+      "/tmp/claude-0/s/855914813762/scratchpad/checks-review/s"
     ],
     "links": [
       [
-        "/tmp/claude-0/s/855914813762/scratchpad/checks-review/t4",
+        "/home/user/wt-speed-terrain",
         "."
       ],
       [
@@ -29,10 +32,10 @@
         ".gauntlet/aaa-2-5d/harness"
       ],
       [
-        "/tmp/claude-0/s/855914813762/scratchpad/checks-review/t4/.gauntlet/aaa-2-5d/harness",
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
         ".gauntlet/aaa-2-5d/harness"
       ]
     ]
   },
-  "target": "53faff2f27e87ccd13d5c94591c3370e37593743"
+  "target": "26d52f1ad95dc61d49e03fafbadfd499932738e8"
 }

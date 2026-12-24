@@ -195,15 +195,22 @@ Each builder takes its own row in its next round.
   sits beside the phone countdown; crew ships slide under panels, and tags
   crowd when ships overlap; the Contour Lock button goes blank for a moment on
   Canvas 2D; no scenario checks that labels keep clear of the rescue and
-  callout panels.
+  callout panels; the Town Square label hides the '+18' of a delivery on
+  desktop; 'Give up and respawn' is dark on dark while the button changes; the
+  meteor triangle and countdown overlap the 'METEOR INCOMING' banner; on a
+  phone held sideways a crewmate's hull ring crosses the storm line.
 - Physics: the server puts an honest pilot back once at some start positions
   while they tap the rail control through a break (2 of 16, for example
   2380/925); `sync.mjs` at 150 ms and 2% loss is not reliably green.
-- Title: the Canvas 2D title ship is still coarse 1.3 s after leaving the hangar.
+- Title: the Canvas 2D title and launch ship stays blocky for good on a slow
+  machine (6 s and more on a GitHub Mac): it starts at the lowest resolution
+  and only climbs if the machine keeps up. 937f940 drew it as plain facets.
+- Ships: the AI Worker is nearly the same green as the player's own ship.
 - Hangar: one phone Hangar tap in flight did nothing (1 of 5 tries); find out
-  whether the game or the test tool lost it.
-- Lead: a meteor hit cancels the 3 s rescue hold, so a rescue in a storm rarely
-  finishes; decide it in the gameplay wave.
+  whether the game or the test tool lost it. A phone held sideways hides the
+  'Dock at Town Square to refit' line, so dimmed modules give no reason.
+- Lead: a meteor hit cancels the 3 s rescue hold. In play check 2 the rescuer
+  went down in 4 of 4 storm rescues; first item of the gameplay wave.
 
 ## Hangar and title after the hangar's round 5 (2026-12-23)
 

@@ -5,7 +5,7 @@ import { ROID } from '../../shared/constants/gameplay';
 import { IMPACT } from '../../shared/physics/impact';
 import type { AsteroidMaterial, ImpactEvent, Position } from '../../shared-types';
 import { getRunningMixer } from './audioRuntime';
-import { holdBandForDelivery, playStinger, resumeScoreAfterDeath } from './music';
+import { holdBandForDelivery, playStinger } from './music';
 import {
   forgetWornRock,
   noteContact,
@@ -13,7 +13,6 @@ import {
   resetRockLoops,
   updateRockLoops,
 } from './rockLoops';
-import { noteRockBroken } from './scoreState';
 import { playCue } from './soundEngine';
 
 interface RockDestruction {
@@ -28,6 +27,12 @@ interface RockDestruction {
   towed?: boolean;
 }
 
+/**
+ * A break the pilot did not land plays this far under the pilot's own (dB),
+ * a little over the attach rung, and earns no stinger: in a crew of three the
+ * pilot's own breaks stay in front and a wingman's read as company.
+ */
+const WING_BREAK_DB = -3.5;
 /** Rocks remembered by who chipped them last; past this the oldest is forgotten. */
 const SHOOTER_MEMORY = 256;
 /** Whether the local pilot landed the last chip on each rock still in the field. */
@@ -166,17 +171,15 @@ function voiceRockDestroyed(event: RockDestruction, own: boolean): void {
   // rocks of a smash arrive in one broadcast; the cue's flam guard voices the pair once.
   // A smash is everyone's moment; a mining break is loudest for whoever landed it.
   const front = event.smash === true || own;
-  playCue(event.smash === true ? 'tow-smash' : own ? 'rock-break' : 'wing-break', {
+  playCue(event.smash === true ? 'tow-smash' : 'rock-break', {
     at,
     ...(material ? { material } : {}),
     intensity,
     delaySeconds,
+    ...(front ? {} : { levelDb: WING_BREAK_DB }),
   });
   if (event.towed === true) {
     playCue('tow-snap', { at, delaySeconds });
-  }
-  if (own && event.smash !== true) {
-    noteRockBroken(event.size, delaySeconds);
   }
   if (front) {
     // The band answers on the hit, as the tail under it.
@@ -193,11 +196,11 @@ const HULL_ALARM_LINES = [0.4, 0.2] as const;
 let alarmedBelow = 1;
 /**
  * A hull ground against a rock takes a hit on every contact; after the first
- * blow, the next ones within this long are only a scuff of the plate, so the pilot
- * hears one heavy hit and then the grinding, not a wall of equal blows, and
- * the score is not told of danger again by each of them.
+ * blow, the next ones within this long crunch a layer back, so the pilot hears
+ * one heavy hit and then the scrape, not a wall of equal blows.
  */
 const HULL_REPEAT_MS = 900;
+const HULL_REPEAT_DB = -9;
 let lastHullHitAt = Number.NEGATIVE_INFINITY;
 
 /**
@@ -211,27 +214,17 @@ export function playHullDamage(remaining: number, now: number): void {
   }
   const repeat = now - lastHullHitAt < HULL_REPEAT_MS;
   lastHullHitAt = now;
-  playCue(repeat ? 'hull-scuff' : 'hull-damage', {
+  playCue('hull-damage', {
     intensity: 1 - left * 0.5,
     delaySeconds: framePresentationDelay(),
+    ...(repeat ? { levelDb: HULL_REPEAT_DB } : {}),
   });
-  if (!repeat) {
-    playStinger('hurt', { delaySeconds: framePresentationDelay() });
-  }
   const crossed = HULL_ALARM_LINES.filter((line) => left > 0 && left < line && line < alarmedBelow);
   const lowest = crossed.at(-1);
   if (lowest !== undefined) {
     alarmedBelow = lowest;
     playCue('hull-alarm', { progress: lowest === HULL_ALARM_LINES[1] ? 1 : 0 });
   }
-}
-
-/** A blow spilled `ore` from the hold; voiced like `playHullDamage`, with the figure it throws. */
-export function playCargoSpill(ore: number): void {
-  playCue('cargo-spill', {
-    intensity: Math.min(1, 0.4 + ore / 400),
-    delaySeconds: framePresentationDelay(),
-  });
 }
 
 /**
@@ -266,19 +259,11 @@ export function playSettlementMilestone(): void {
   playStinger('milestone');
 }
 
-/** A ship broke apart; the local pilot also hears the band run down and stop with it. */
+/** A ship broke apart; the local pilot also hears the score fall away. */
 export function playShipDestroyed(at: Position, local: boolean): void {
   playCue('ship-death', local ? {} : { at });
   if (local) {
     playStinger('death');
-  }
-}
-
-/** A ship assembled again; the local pilot's brings the band back. */
-export function playShipRespawned(at: Position, local: boolean): void {
-  playCue('respawn', local ? {} : { at });
-  if (local) {
-    resumeScoreAfterDeath();
   }
 }
 

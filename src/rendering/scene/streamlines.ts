@@ -23,7 +23,13 @@ import { type SurfaceSample, sampleSurface } from '../../../shared/heightfield';
 import { getTerrainField } from '../../../shared/terrainField';
 import { FLOOR_LIGHT } from './floorLook';
 import { floorPace, WAKE_CROSS_EVERY, WAKE_SECONDS, type WakePoint, WakeSurge } from './floorSurge';
-import { pushFloorLight, pushRibbonCurve, type RibbonKnot, type SceneFrame } from './sceneFrame';
+import {
+  pushFloorLight,
+  pushRibbonCurve,
+  type RibbonKnot,
+  ribbonKnot,
+  type SceneFrame,
+} from './sceneFrame';
 import { hexToRgb, type Rgb } from './shading';
 
 const STREAMLINE = {
@@ -359,10 +365,6 @@ class Trail {
   }
 }
 
-function emptyKnot(): RibbonKnot {
-  return { x: 0, y: 0, nx: 0, ny: 1, halfWidth: 0, heat: 0, r: 0, g: 0, b: 0, alpha: 0 };
-}
-
 /**
  * The light of the current for a pilot of `color`, into `out`: ice white as it leaves the wing,
  * the violet of contour speed once it has `cooled` (0..1), with a share of the pilot's own.
@@ -375,8 +377,8 @@ export function streamlineColor(color: Readonly<Rgb>, cooled: number, out: Rgb):
   }
 }
 
-const knotA = emptyKnot();
-const knotB = emptyKnot();
+const knotA = ribbonKnot();
+const knotB = ribbonKnot();
 
 const wakePoint: WakePoint = {
   x: 0,

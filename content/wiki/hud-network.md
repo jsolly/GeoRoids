@@ -16,7 +16,7 @@ media: []
 
 Gold crates fill the cargo bay inside local and crew hulls as they collect points; a small crossed gold crate by the hull, the same mark as ORE on your panel, pulses when the hold is full and drains as you [offload](/wiki/#loot-growth).
 
-Every pilot has one color for the whole session: you are teal, and partners take sky blue, pink, lime and periwinkle. It paints a partner's ship under its white markings, their engine trail and shots, and marks their hull arc, nameplate, roster row, radar arrow and screen-edge marker; a partner who drops and returns keeps it. Their hull arc shows only while they are hurt.
+Every pilot has one color for the whole session: you are teal, and partners take sky blue, pink, lime and periwinkle. It paints a partner's ship, their engine trail and shots, and marks their hull arc, nameplate, roster row, radar arrow and screen-edge marker; a partner who drops and returns keeps it. Each ship also wears a pale marking of its own on the wings or towers. Their hull arc shows only while they are hurt.
 
 Red always means your own danger. A rock you are about to hit glows red on the side you will meet, and an arc closes on your ship. A meteor, or rocks that would down you or knock out a good share of your ore, also opens a plate at the top that says the most it could cost, such as **Could cost 250 ore**, with the seconds left and a climbing tone. Turn off the line and all of it clears.
 

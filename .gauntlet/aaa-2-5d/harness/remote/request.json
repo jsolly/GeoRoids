@@ -2,26 +2,14 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-wide-fly-cruise",
-      "case": "wide-fly-cruise",
+      "id": "command-wide-mine-damage",
+      "case": "wide-mine-damage",
       "runner": "ubuntu-24.04-arm",
       "minutes": 40
     },
     {
-      "id": "command-phone-fly-cruise",
-      "case": "phone-fly-cruise",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
-    },
-    {
-      "id": "command-wide-contour-lock",
-      "case": "wide-contour-lock",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
-    },
-    {
-      "id": "command-phone-contour-lock",
-      "case": "phone-contour-lock",
+      "id": "command-phone-mine-damage",
+      "case": "phone-mine-damage",
       "runner": "ubuntu-24.04-arm",
       "minutes": 40
     },
@@ -38,20 +26,26 @@
       "minutes": 40
     },
     {
-      "id": "command-phone-town-square",
-      "case": "phone-town-square",
+      "id": "command-wide-mine",
+      "case": "wide-mine",
       "runner": "ubuntu-24.04-arm",
       "minutes": 40
     },
     {
-      "id": "command-wide-town-square",
-      "case": "wide-town-square",
+      "id": "command-wide-smash",
+      "case": "wide-smash",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
+    },
+    {
+      "id": "command-phone-smash",
+      "case": "phone-smash",
       "runner": "ubuntu-24.04-arm",
       "minutes": 40
     }
   ],
   "collect": "sout",
   "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4",
-  "askedAt": 1798121688518,
-  "target": "355e9da16cd0e62de52ad63d050427a70fd49590"
+  "askedAt": 1798121738858,
+  "target": "89c7a60f4f16d2f8c31bb93c7d2e0ac84a9cc692"
 }

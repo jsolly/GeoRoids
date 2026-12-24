@@ -33,7 +33,8 @@ import { HEADLIGHT, HEADLIGHT_ROW } from '../scene/headlights';
 import { ATLAS_PAGE_VERTICES, type MeshEntry, meshAtlas } from '../scene/meshes';
 import { MESH_FLOATS_PER_VERTEX } from '../scene/meshGeometry';
 import { PARTICLE_FLOATS } from '../scene/particles';
-import { ROCK_FORM_TEXELS, rockForms } from '../scene/rockForms';
+import { ROCK_FORM_TEXELS } from '../scene/rockCells';
+import { rockForms } from '../scene/rockForms';
 import {
   type ContourLayer,
   LINE_GLOW_ALPHA,
@@ -180,11 +181,9 @@ export class GlSceneRenderer {
     | 'u_glowAlpha'
     | 'u_focusLine'
     | 'u_focus'
-    | 'u_hush'
     | 'u_reach'
     | 'u_pulse'
     | 'u_focusColor'
-    | 'u_blocked'
     | 'u_floorLit'
     | 'u_floor'
     | 'u_floorMap'
@@ -206,7 +205,9 @@ export class GlSceneRenderer {
     | 'u_bursts'
     | 'u_burstCount'
   >;
-  private readonly rock: Program<'u_view' | 'u_forms' | 'u_pixel' | 'u_bursts' | 'u_burstCount'>;
+  private readonly rock: Program<
+    'u_view' | 'u_forms' | 'u_pixel' | 'u_smooth' | 'u_bursts' | 'u_burstCount'
+  >;
   private readonly rockShadow: Program<'u_view' | 'u_forms' | 'u_shadowDir'>;
   private readonly particle: Program<'u_view' | 'u_time'>;
   private readonly ribbon: Program<'u_view'>;
@@ -227,7 +228,6 @@ export class GlSceneRenderer {
     | 'u_dustScale'
     | 'u_dustStreak'
     | 'u_sheenDrift'
-    | 'u_hush'
     | 'u_lights'
     | 'u_lightCount'
     | 'u_surge'
@@ -319,11 +319,9 @@ export class GlSceneRenderer {
       'u_glowAlpha',
       'u_focusLine',
       'u_focus',
-      'u_hush',
       'u_reach',
       'u_pulse',
       'u_focusColor',
-      'u_blocked',
       'u_floorLit',
       'u_floor',
       'u_floorMap',
@@ -349,6 +347,7 @@ export class GlSceneRenderer {
       'u_view',
       'u_forms',
       'u_pixel',
+      'u_smooth',
       'u_bursts',
       'u_burstCount',
     ]);
@@ -381,7 +380,6 @@ export class GlSceneRenderer {
       'u_dustScale',
       'u_dustStreak',
       'u_sheenDrift',
-      'u_hush',
       'u_lights',
       'u_lightCount',
       'u_surge',
@@ -759,7 +757,6 @@ export class GlSceneRenderer {
       focus.way,
       focus.strength
     );
-    gl.uniform1f(lu.u_hush as WebGLUniformLocation, focus.hush);
     gl.uniform4f(
       lu.u_reach as WebGLUniformLocation,
       focus.ahead,
@@ -780,7 +777,6 @@ export class GlSceneRenderer {
       focus.color[1],
       focus.color[2]
     );
-    gl.uniform1f(lu.u_blocked as WebGLUniformLocation, focus.blocked);
     // Contour ink is sized in CSS pixels so the floor stays crisp at every zoom.
     gl.uniform1f(lu.u_widthScale as WebGLUniformLocation, 1 / view.zoom);
     gl.uniform1f(lu.u_glowAlpha as WebGLUniformLocation, CONTOUR_INK.glowAlpha);
@@ -877,6 +873,9 @@ export class GlSceneRenderer {
       const ru = this.rock.uniforms;
       gl.uniform4f(ru.u_view as WebGLUniformLocation, view.centerX, view.centerY, viewX, viewY);
       gl.uniform1f(ru.u_pixel as WebGLUniformLocation, pixel);
+      // The extra taps are the first thing a machine that cannot keep up sheds.
+      const smooth = targets.samples >= 2 && this.sceneScale >= 1;
+      gl.uniform1i(ru.u_smooth as WebGLUniformLocation, smooth ? 1 : 0);
       this.bindForms(ru.u_forms as WebGLUniformLocation);
       setBurstLights(
         gl,
@@ -1014,7 +1013,6 @@ export class GlSceneRenderer {
       1 / view.zoom
     );
     gl.uniform2f(cu.u_dustStreak as WebGLUniformLocation, frame.dustStreak[0], frame.dustStreak[1]);
-    gl.uniform1f(cu.u_hush as WebGLUniformLocation, frame.contourFocus.hush);
     gl.uniform2f(cu.u_sheenDrift as WebGLUniformLocation, frame.sheenDrift[0], frame.sheenDrift[1]);
     this.bindFloor(cu.u_floor as WebGLUniformLocation, cu.u_floorMap as WebGLUniformLocation);
     gl.activeTexture(gl.TEXTURE4);
@@ -1065,9 +1063,10 @@ export class GlSceneRenderer {
     );
     gl.disable(gl.DEPTH_TEST);
     gl.enable(gl.BLEND);
-    gl.blendFunc(gl.ONE, gl.ONE);
+    gl.blendEquation(gl.MAX);
     gl.bindVertexArray(this.surgeArray);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
+    gl.blendEquation(gl.FUNC_ADD);
     this.frameStats.drawCalls += 1;
   }
 

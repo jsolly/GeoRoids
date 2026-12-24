@@ -853,7 +853,7 @@ export interface HeroMood {
   readonly gaze?: Gaze;
 }
 
-export type Gaze = readonly [aside: number, down: number];
+type Gaze = readonly [aside: number, down: number];
 const AHEAD: Gaze = [0, 0];
 
 /** One small light standing by the model for a moment: a seat's flash, a burning engine, a launch. */

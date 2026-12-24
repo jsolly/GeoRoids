@@ -277,7 +277,7 @@ export interface StandingModel {
 
 /** How a body is lit and shown this frame. */
 /** How much of a model a polished deck shows, and how fast that fades with the depth below it. */
-export interface DeckMirror {
+interface DeckMirror {
   readonly share: number;
   readonly fade: number;
 }

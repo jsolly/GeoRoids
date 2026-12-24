@@ -78,8 +78,6 @@ export interface HullMoves {
   readonly winch: number;
 }
 
-export const HULL_AT_REST: HullMoves = { dish: [0, 0], bells: [0, 0], guns: 0, winch: 0 };
-
 /** `model` with the part turned to port and tipped nose up round `about`, both in model space. */
 function turnedPart(model: Float32Array, about: Vec3, aside: number, up: number): Float32Array {
   if (aside === 0 && up === 0) {

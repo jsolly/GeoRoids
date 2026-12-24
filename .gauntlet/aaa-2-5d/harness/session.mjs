@@ -179,7 +179,6 @@ export class Session {
       ...(scene.joinProtection === false ? { joinProtection: false } : {}),
       ...(scene.holdField === true ? { holdField: true } : {}),
       ...(scene.cargo ? { cargo: { [this.observer.name]: scene.cargo } } : {}),
-      ...(scene.hulls ? { hulls: scene.hulls } : {}),
       ...(scene.satellite === true ? { satelliteFor: this.observer.name } : {}),
     });
     const post = () =>

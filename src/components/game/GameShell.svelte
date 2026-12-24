@@ -422,7 +422,6 @@
         }
       }
       ready={startup.kind === 'ready'}
-      {joining}
       leaving={joining || menuLeaving}
       onleft={() => {
         menuLeaving = false;

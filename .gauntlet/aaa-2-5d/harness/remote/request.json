@@ -4,25 +4,25 @@
     {
       "id": "play",
       "runner": "ubuntu-24.04",
-      "minutes": 45
+      "minutes": 15
     }
   ],
   "port": 4470,
   "stackArgs": [],
-  "command": "'bash' 'two.sh' 'desktop' 'mine-damage,hud-haul,hangar-out' 'worldRenderer=canvas2d'",
-  "askedAt": 1798108217873,
+  "command": "'node' 'preview.cjs'",
+  "askedAt": 1798108256791,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/join-r6-play/live2",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/pv-r6m/run",
     "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/join-r6-play/live2"
+      "/tmp/claude-0/s/855914813762/scratchpad/pv-r6m/run"
     ],
     "links": [
       [
-        "/home/user/wt-join-r5",
+        "/home/user/GeoRoids",
         "."
       ],
       [
-        "/tmp/claude-0/s/855914813762/scratchpad/join-r6-play/hx/.gauntlet/aaa-2-5d/harness",
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
         ".gauntlet/aaa-2-5d/harness"
       ],
       [
@@ -31,5 +31,5 @@
       ]
     ]
   },
-  "target": "6d601d4e4a7409f675cf1363d46525b71861fb9e"
+  "target": "f3a446dd74838759fc63373c6cb1ee25f39967bc"
 }

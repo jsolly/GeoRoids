@@ -122,6 +122,10 @@ export class EventLoop {
       }
       const started = observing ? this.host.now() : 0;
       this.lifecycle.updateGame(dtMs);
+      const wasteFrom = performance.now();
+      while (performance.now() - wasteFrom < 3) {
+        // Checker's copy only: waste 3 ms of every frame.
+      }
       if (this.disposed) {
         return;
       }

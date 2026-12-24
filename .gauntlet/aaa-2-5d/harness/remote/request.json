@@ -4,25 +4,31 @@
     {
       "id": "play",
       "runner": "macos-15",
-      "minutes": 15
+      "minutes": 14
     }
   ],
-  "port": 4460,
-  "stackArgs": [],
-  "command": "'node' 'play.mjs' 'desktop'",
-  "askedAt": 1798145039504,
+  "port": 4480,
+  "stackArgs": [
+    "--netem",
+    "--delay",
+    "75",
+    "--loss",
+    "0.02"
+  ],
+  "command": "'node' '/home/user/wt-speed-terrain/.gauntlet/aaa-2-5d/harness/sync.mjs' '--client-port' '4480' '--out' '/tmp/claude-0/s/855914813762/scratchpad/checks/s-bad3' '--world-renderer' 'webgl2'",
+  "askedAt": 1798145281928,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/critic-ships-r11/play2",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/checks/s",
     "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/critic-ships-r11/play2"
+      "/tmp/claude-0/s/855914813762/scratchpad/checks/s"
     ],
     "links": [
       [
-        "/home/user/wt-p2-ships",
+        "/tmp/claude-0/s/855914813762/scratchpad/checks/exp",
         "."
       ],
       [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        "/home/user/wt-speed-terrain/.gauntlet/aaa-2-5d/harness",
         ".gauntlet/aaa-2-5d/harness"
       ],
       [
@@ -31,5 +37,5 @@
       ]
     ]
   },
-  "target": "53faff2f27e87ccd13d5c94591c3370e37593743"
+  "target": "745a9981d5ef755a523cd85cad6a7fef213e4d49 with uncommitted edits"
 }

@@ -3,34 +3,26 @@
   "jobs": [
     {
       "id": "play",
-      "runner": "ubuntu-24.04",
-      "minutes": 30
+      "runner": "macos-15",
+      "minutes": 15
     }
   ],
-  "port": 4480,
-  "stackArgs": [
-    "--netem",
-    "--delay",
-    "150",
-    "--jitter",
-    "30",
-    "--loss",
-    "0.02"
-  ],
-  "command": "'bash' 'sync.sh'",
-  "askedAt": 1798154779721,
+  "port": null,
+  "stackArgs": [],
+  "command": "'bash' 'go.sh'",
+  "askedAt": 1798154795123,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/phys-b10/syncB",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/freezes/pipe",
     "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/phys-b10/syncB"
+      "/tmp/claude-0/s/855914813762/scratchpad/freezes/pipe"
     ],
     "links": [
       [
-        "/tmp/claude-0/s/855914813762/scratchpad/phys-b10/oldwt",
+        "/home/user/wt-speed-draw",
         "."
       ],
       [
-        "/home/user/wt-physics/.gauntlet/aaa-2-5d/harness",
+        "/home/user/wt-speed-draw/.gauntlet/aaa-2-5d/harness",
         ".gauntlet/aaa-2-5d/harness"
       ],
       [
@@ -39,5 +31,5 @@
       ]
     ]
   },
-  "target": "3275ea8db8c7ebaa0089813a98d4ae417b677bca"
+  "target": "88179140f3e6548f0cebcf6e25719eaf620dd038"
 }

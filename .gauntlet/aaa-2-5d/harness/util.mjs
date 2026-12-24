@@ -2,7 +2,7 @@
 // Plain Node, no dependencies beyond the repository's own node_modules.
 import { spawn, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, realpathSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -13,19 +13,6 @@ import { fileURLToPath } from 'node:url';
 export const HARNESS_DIR = dirname(fileURLToPath(import.meta.url));
 export const GAUNTLET_DIR = resolve(HARNESS_DIR, '..');
 export const DEFAULT_OUT_ROOT = join(GAUNTLET_DIR, 'harness-out');
-
-/**
- * Whether the module at `url` is the script Node was started with. Real paths, because remote
- * play lays the harness out as links and Node names a module by the file behind the link.
- */
-export function isMain(url) {
-  const script = process.argv[1];
-  return (
-    script !== undefined &&
-    existsSync(script) &&
-    realpathSync(script) === realpathSync(fileURLToPath(url))
-  );
-}
 
 const FLAG = /^--([^=]+)(?:=(.*))?$/u;
 const FRACTION = /\.\d+Z$/u;

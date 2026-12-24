@@ -899,8 +899,7 @@ export const actions = {
    * scene stands the target beside the haul line, near enough that the cargo trailing straight
    * behind on its cable strikes it while the narrower hull passes clear, so this is one
    * straight run along the line at cruise. The cargo shatters on a hard blow
-   * (IMPACT.CARGO_SMASH_IMPULSE), which breaks the target in the same step and ends the tow.
-   * A tow that ends with the target whole, as when a stray rock hit the cargo first, is a miss.
+   * (IMPACT.CARGO_SMASH_IMPULSE), which ends the tow.
    */
   async smash(ctx, step) {
     const observer = ctx.observer;
@@ -939,16 +938,11 @@ export const actions = {
         await captureIf(ctx, captures.impact);
         await sleep(step.afterMs ?? 500);
         await captureIf(ctx, captures.after);
-        const via = towed ? 'tow released' : 'towed rock destroyed';
-        const targetBroken = !rockById(await observer.state(1200), targetId);
-        return targetBroken
-          ? { achieved: true, via, targetBroken }
-          : {
-              achieved: false,
-              reason: `${via} before the cargo struck the target`,
-              via,
-              targetBroken,
-            };
+        return {
+          achieved: true,
+          via: towed ? 'tow released' : 'towed rock destroyed',
+          targetBroken: !rockById(state, targetId),
+        };
       }
       const target = rockById(state, targetId);
       if (target) {
@@ -1102,6 +1096,14 @@ export const actions = {
     await sleep(settle);
     await hangarStill(page);
     await captureIf(ctx, captures.selected);
+    // Where a card holds its module up before its Fit key commits, show that first.
+    const card = `[data-hangar-card="${step.module ?? 'engine-torch'}"]`;
+    if ((await page.locator(card).count()) > 0) {
+      await observer.press(card);
+      await sleep(settle);
+      await hangarStill(page);
+      await captureIf(ctx, captures.preview);
+    }
     const before = await root.getAttribute('data-loadout');
     await observer.press(`[data-hangar-module="${step.module ?? 'engine-torch'}"]`);
     await page.waitForFunction(

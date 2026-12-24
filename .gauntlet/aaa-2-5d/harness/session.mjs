@@ -2,7 +2,7 @@
 // context, all joined through the real title -> ship picker -> Enter Universe flow.
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { launchBrowser, PROFILES, runEveryNthFrame, skipDrawing } from './browser.mjs';
+import { launchBrowser, PROFILES } from './browser.mjs';
 import { Pilot } from './pilot.mjs';
 import { UI } from './probe.mjs';
 import { ensureDir, log, sleep } from './util.mjs';
@@ -41,8 +41,6 @@ export class Session {
    * @param {string[]} options.wingmanKits kits cycled across wingmen
    * @param {string|null} options.outDir where frames/videos go (null: perf, no recording)
    * @param {boolean} options.sound enable observer sound + music
-   * @param {boolean} [options.lightCrew] the wingmen's unseen pages draw nothing and run at half
-   *   the display's frame rate, which leaves the machine to the observer's page
    */
   constructor(options) {
     this.options = {
@@ -88,12 +86,6 @@ export class Session {
     }
     await this.observer.open();
     await Promise.all(this.wingmen.map((pilot) => pilot.open()));
-    if (this.options.lightCrew) {
-      for (const { context } of this.wingmen) {
-        await context.addInitScript(skipDrawing);
-        await context.addInitScript(runEveryNthFrame, 2);
-      }
-    }
     await Promise.all([this.observer, ...this.wingmen].map((pilot) => pilot.title()));
     await this.muteTitle();
     return this;

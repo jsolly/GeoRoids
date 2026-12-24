@@ -4,25 +4,31 @@
     {
       "id": "play",
       "runner": "macos-15",
-      "minutes": 25
+      "minutes": 14
     }
   ],
-  "port": null,
-  "stackArgs": [],
-  "command": "'bash' 'both.sh' 'cut'",
-  "askedAt": 1798156526874,
+  "port": 4480,
+  "stackArgs": [
+    "--netem",
+    "--delay",
+    "75",
+    "--loss",
+    "0.02"
+  ],
+  "command": "'node' '/home/user/wt-speed-terrain/.gauntlet/aaa-2-5d/harness/sync.mjs' '--client-port' '4480' '--out' '/tmp/claude-0/s/855914813762/scratchpad/checks/n2' '--world-renderer' 'webgl2'",
+  "askedAt": 1798156533190,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/join-r8/gb",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/checks/s",
     "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/join-r8/gb"
+      "/tmp/claude-0/s/855914813762/scratchpad/checks/s"
     ],
     "links": [
       [
-        "/home/user/wt-join-r5",
+        "/home/user/wt-speed-terrain",
         "."
       ],
       [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        "/home/user/wt-speed-terrain/.gauntlet/aaa-2-5d/harness",
         ".gauntlet/aaa-2-5d/harness"
       ],
       [
@@ -31,5 +37,5 @@
       ]
     ]
   },
-  "target": "a75c14c14d03cf0d41d22fcfcc32506e5e0dca3b"
+  "target": "26d52f1ad95dc61d49e03fafbadfd499932738e8 with uncommitted edits"
 }

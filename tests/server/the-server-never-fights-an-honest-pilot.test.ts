@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { expect, it as test } from 'vitest';
 import { GAME, SHIP } from '../../shared/constants/gameplay';
+import { CONTOUR_BRIDGE } from '../../shared/contourBridge';
 import { CONTOUR_LOCK, contourLockDistance, contourRailVelocity } from '../../shared/contourLock';
 import { fragmentCount } from '../../shared/physics/fragments';
 import { driftRock } from '../../shared/physics/rockStep';
@@ -25,6 +26,7 @@ import {
   latestFrame,
   PredictedAgainstServer,
   PredictingClient,
+  placeBoltTarget,
   reflectiveMetalRock,
   rockIn,
   serverTick,
@@ -216,6 +218,41 @@ test('A Hauler whose cable holds it nearly still on a contour rail keeps its rai
   const held = latestFrame(hauler);
   expect(actor(held, hauler.id).towCable?.targetId).toBe('mooring');
   expect(-slackOn(held, hauler.id, 'mooring')).toBeGreaterThan(1);
+  expect(client.epochs.size).toBe(1);
+});
+
+test('A Hauler on a taut cable who takes a rail most of a ship’s length away crawls in to it and keeps the ride', async () => {
+  const seed = 43;
+  ensureTerrain(seed);
+  const { at: railAt } = westboundRail({ x: -4000, y: 4600 });
+  const start = { x: railAt.x, y: railAt.y - 16 };
+  const world = await testWorld({
+    seed,
+    scene: {
+      pilots: [{ name: 'Hauler', kit: 'hauler', at: start }],
+      rocks: [],
+      joinProtection: false,
+    },
+  });
+  world.engine.asteroidLifecycle.insert(
+    reflectiveMetalRock('mooring', { x: start.x + 105, y: start.y })
+  );
+  const hauler = world.pilot('Hauler');
+  const client = new PredictingClient(hauler, await hauler.frame(), ONE_WAY_FRAMES);
+  await latchAhead(world, [client]);
+  await flyTogether(world, [client], 30, () => face(Math.PI));
+  const rail = client.lockContour();
+  expect(contourLockDistance(client.ship.position, rail)).toBeGreaterThan(30);
+
+  // The line holds the Hauler to a crawl all the way in, where the rail turns a slow hull in more
+  // sharply than a fast one. Four seconds on it is on the rail and still pulling along it.
+  await flyTogether(world, [client], 240, () => thrustX(-1));
+  expect(contourLockDistance(client.ship.position, rail)).toBeLessThan(1);
+  expect(gap(client.ship.position, start)).toBeLessThan(40);
+  expect(client.ship.contourLock).toEqual(rail);
+  const held = actor(latestFrame(hauler), hauler.id);
+  expect(held.contourLock).toEqual(rail);
+  expect(held.towCable?.targetId).toBe('mooring');
   expect(client.epochs.size).toBe(1);
 });
 
@@ -643,6 +680,44 @@ test('A pilot who locks a rail just as the network holds their poses for a secon
   expect(client.epochs.size).toBe(1);
 });
 
+test('A pilot who rests two seconds after three quick hops makes a fourth, though their connection held the third', async () => {
+  const seed = 43;
+  ensureTerrain(seed);
+  const { at, rail } = westboundRail({ x: -4000, y: 4600 });
+  const world = await testWorld({
+    seed,
+    scene: { pilots: [{ name: 'Scout', kit: 'scout', at }], rocks: [], joinProtection: false },
+  });
+  const pilot = world.pilot('Scout');
+  const client = new PredictingClient(pilot, await pilot.frame(), ONE_WAY_FRAMES);
+  await flyTogether(world, [client], 30, () => face(Math.PI));
+  expect(client.lockContour()).toEqual(rail);
+  await flyTogether(world, [client], 60, () => thrustX(-1));
+  /** Hop to the line on either side of the rail, whichever is in reach. */
+  const hop = () => {
+    const { x, y } = client.ship.velocity;
+    return client.ship.hopContour({ x: -y, y: x }) || client.ship.hopContour({ x: y, y: -x });
+  };
+  const ride = (frames: number) => flyTogether(world, [client], frames, () => thrustX(-1));
+  expect(hop()).toBe(true);
+  await ride(20);
+  expect(hop()).toBe(true);
+  await ride(20);
+  // The third hop's poses wait two thirds of a second in the network. The pilot rests out the
+  // combo by their own clock and hops again: the server hears those two hops much closer together.
+  client.losePose(40);
+  expect(hop()).toBe(true);
+  await ride(CONTOUR_BRIDGE.comboFrames - 1);
+  expect(hop()).toBe(false);
+  await ride(1);
+  expect(hop()).toBe(true);
+  await ride(60);
+  const { contourLock } = client.ship;
+  expect(contourLock).not.toBeNull();
+  expect(actor(latestFrame(pilot), pilot.id).contourLock).toEqual(contourLock);
+  expect(client.epochs.size).toBe(1);
+});
+
 test('A pilot riding a rail while the network holds their poses for four seconds keeps the ride when they all land', async () => {
   const seed = 43;
   ensureTerrain(seed);
@@ -665,7 +740,7 @@ test('A pilot riding a rail while the network holds their poses for four seconds
   expect(actor(latestFrame(scout), scout.id).contourLock).toEqual(rail);
 });
 
-test('A pilot knocked off a rail whose page then hangs for five seconds is put back once, however long they take to answer', async () => {
+test('A pilot knocked off a rail whose page then hangs for five seconds flies on from the blow when it paints again', async () => {
   const seed = 43;
   ensureTerrain(seed);
   const { at, rail } = westboundRail({ x: -4000, y: 4600 });
@@ -688,8 +763,7 @@ test('A pilot knocked off a rail whose page then hangs for five seconds is put b
     at: alongRail(hull.position, rail, hullRadiusForKit('scout') + 15 + 4),
   });
   let frames = 0;
-  const riding = hull.playerMotion?.epoch;
-  while (actor(latestFrame(scout), scout.id).playerMotion?.epoch === riding) {
+  while (!actor(latestFrame(scout), scout.id).playerMotion?.kick) {
     frames += 1;
     expect(frames).toBeLessThan(60);
     await flyTogether(world, [client], 1, () => cruise(Math.PI));
@@ -701,12 +775,12 @@ test('A pilot knocked off a rail whose page then hangs for five seconds is put b
   await flyTogether(world, [client], 60, () => cruise(Math.PI));
 
   const row = actor(latestFrame(scout), scout.id);
-  expect(row.playerMotion?.mode).toBe('free');
+  expect(row.contourLock ?? null).toBeNull();
   expect(gap(row.position, hull.position)).toBeGreaterThan(50);
-  expect(client.epochs.size).toBe(2);
+  expect(client.epochs.size).toBe(1);
 });
 
-test('A pilot knocked off a rail while their page is behind is put back once, then flies on from there', async () => {
+test('A pilot knocked off a rail while their page is behind flies on from where they are, never put back', async () => {
   // The page paints twice: past a rock whose news the network still holds, then, just after the
   // server read those poses and threw the hull clear, everything it has owed since.
   for (const { oneWay, paintEvery, heldFor } of [
@@ -737,8 +811,9 @@ test('A pilot knocked off a rail while their page is behind is put back once, th
     await flyTogether(world, [client], 200, () => cruise(Math.PI));
 
     const delay = `${oneWay} frames away`;
+    expect(client.diagnostics.report().kicks, delay).toBeGreaterThan(0);
     expect(actor(latestFrame(scout), scout.id).contourLock ?? null, delay).toBeNull();
-    expect(client.epochs.size, delay).toBe(2);
+    expect(client.epochs.size, delay).toBe(1);
   }
 });
 
@@ -811,8 +886,7 @@ test('A pilot who rides a rail into a rock drifting across it bounces off on the
   }
 });
 
-test('A pilot right beside the server who is clipped off a rail by a rock out of nowhere is put back once and flies on', async () => {
-  // Their page answers a new flight within the frame that opened it, a whole step further on.
+test('A pilot right beside the server who is clipped off a rail by a rock out of nowhere is thrown off it and flies on', async () => {
   const seed = 43;
   ensureTerrain(seed);
   const { at, rail } = westboundRail({ x: -5000, y: 3400 });
@@ -845,9 +919,9 @@ test('A pilot right beside the server who is clipped off a rail by a rock out of
   });
   await flyTogether(world, [client], 90, () => cruise(Math.PI));
 
+  expect(client.diagnostics.report().kicks).toBeGreaterThan(0);
   expect(client.ship.contourLock).toBeNull();
-  expect(actor(latestFrame(scout), scout.id).playerMotion?.mode).toBe('free');
-  expect(client.epochs.size).toBe(2);
+  expect(client.epochs.size).toBe(1);
 });
 
 test('A pilot gliding to a rail that peters out on a flat hilltop is let go of it by their own page, never put back', async () => {
@@ -1050,6 +1124,329 @@ test('A parked pilot a boulder is slung at flies the throw at its full speed, on
   );
   expect(fastest).toBeGreaterThan(4 * SHIP.MAX_VELOCITY);
   expect(client.epochs.size).toBe(1);
+});
+
+test('A Hauler pushing a rock that another rock has already knocked away flies on, though word of it comes a second late', async () => {
+  // The Hauler flies straight down a fast contour behind a rock, onto slower ground. A stray rock
+  // knocks that rock out of the way on the server while the pilot's connection holds the news: on
+  // their screen they push it on for a second, a bump a step, where the server has nothing.
+  const down = -Math.PI / 2;
+  const world = await testWorld({
+    seed: 61,
+    scene: {
+      pilots: [{ name: 'Hauler', kit: 'hauler', at: { x: -9_200, y: 8_700 } }],
+      rocks: [{ id: 'rock', material: 'rubble', size: 24, at: { x: -9_200, y: 8_800 } }],
+      joinProtection: false,
+    },
+  });
+  const pilot = world.pilot('Hauler');
+  const client = new PredictingClient(pilot, await pilot.frame(), ONE_WAY_FRAMES);
+  await flyTogether(world, [client], 20, () => cruise(down));
+  client.stall(60);
+  world.addRock({
+    id: 'stray',
+    material: 'metal',
+    size: 30,
+    at: { x: -9_144, y: 8_800 },
+    velocity: { x: -4, y: 0 },
+  });
+  await flyTogether(world, [client], 60, () => cruise(down));
+  // The page still shows the rock on the Hauler's nose; the server had it swept aside long ago.
+  const shown = client.roid('rock');
+  assert(shown);
+  expect(client.diagnostics.report().localContacts).toBeGreaterThan(20);
+  expect(gap(shown.position, client.ship.position)).toBeLessThan(80);
+  expect(gap(shown.position, rockIn(latestFrame(pilot), 'rock').position)).toBeGreaterThan(40);
+  await flyTogether(world, [client], 60, () => cruise(down));
+  expect(client.epochs.size).toBe(1);
+  expect(client.ship.serverOwnsMotion).toBe(false);
+});
+
+test('A parked pilot a boulder hits on their own screen, though another rock has just turned it aside, is thrown and flies on, even when the network holds their word of it for three seconds', async () => {
+  for (const heldFrames of [0, 180]) {
+    const held = `held ${heldFrames} frames`;
+    const world = await testWorld({
+      seed: 61,
+      scene: {
+        pilots: [{ name: 'Scout', kit: 'scout', at: FIELD }],
+        rocks: [
+          {
+            id: 'boulder',
+            material: 'metal',
+            size: 30,
+            at: { x: FIELD.x - 200, y: FIELD.y },
+            velocity: { x: 5, y: 0 },
+          },
+          // Two more meet well off to the side while the poses are held: news of any rock must not
+          // make the server forget where the boulder was going.
+          { id: 'north', material: 'metal', size: 30, at: { x: FIELD.x, y: FIELD.y + 500 } },
+          {
+            id: 'south',
+            material: 'metal',
+            size: 30,
+            at: { x: FIELD.x, y: FIELD.y + 290 },
+            velocity: { x: 0, y: 1 },
+          },
+        ],
+        joinProtection: false,
+      },
+    });
+    const pilot = world.pilot('Scout');
+    const client = new PredictingClient(pilot, await pilot.frame(), ONE_WAY_FRAMES);
+    await flyTogether(world, [client], 10, () => hold);
+    const boulder = rockIn(latestFrame(pilot), 'boulder');
+    // Another rock knocks the boulder well clear of the pilot while their connection holds the news:
+    // by the time it lands, the boulder has struck them on their own screen.
+    client.stall(30);
+    client.losePose(heldFrames);
+    world.addRock({
+      id: 'stray',
+      material: 'metal',
+      size: 30,
+      at: { x: boulder.position.x + boulder.velocity.x * 2, y: boulder.position.y + 62 },
+      velocity: { x: 0, y: -5 },
+    });
+    let fastest = 0;
+    await flyTogether(world, [client], 90 + heldFrames, () => {
+      fastest = Math.max(fastest, Math.hypot(client.ship.velocity.x, client.ship.velocity.y));
+      return hold;
+    });
+    // The server never saw the two touch, so it sent no kick: the throw was the pilot's own bounce.
+    expect(client.diagnostics.report().localContacts, held).toBeGreaterThan(0);
+    expect(client.diagnostics.report().kicks, held).toBe(0);
+    expect(fastest, held).toBeGreaterThan(1.5 * SHIP.MAX_VELOCITY);
+    expect(client.epochs.size, held).toBe(1);
+  }
+});
+
+/** A boulder on its way to a pilot parked at `FIELD`, there 21 frames after it is put in the world. */
+const INCOMING = {
+  id: 'boulder',
+  material: 'metal',
+  size: 24,
+  at: { x: FIELD.x - 230, y: FIELD.y },
+  velocity: { x: 9, y: 0 },
+} as const;
+
+test('A parked pilot a boulder hits on their own screen, though a crewmate has just blown up silk beside it, is thrown and flies on', async () => {
+  const silk = { x: FIELD.x - 100, y: FIELD.y - 62 };
+  const crewmate = { x: FIELD.x - 220, y: FIELD.y - 150 };
+  const world = await testWorld({
+    seed: 61,
+    scene: {
+      pilots: [
+        { name: 'Parked', kit: 'scout', at: FIELD },
+        { name: 'Shooter', kit: 'scout', at: crewmate },
+      ],
+      rocks: [],
+      joinProtection: false,
+    },
+  });
+  const [parked, shooter] = [world.pilot('Parked'), world.pilot('Shooter')];
+  const client = new PredictingClient(parked, await parked.frame(), ONE_WAY_FRAMES);
+  const gunner = new PredictingClient(shooter, await shooter.frame(), 0);
+  const clients = [client, gunner] as const;
+  placeBoltTarget(world, 'silk', silk);
+  await flyTogether(world, clients, 40, (each) =>
+    each === gunner ? face(headingTo(crewmate, silk)) : hold
+  );
+  gunner.fire();
+  // The bolt reaches the silk just before the boulder reaches the pilot.
+  await flyTogether(world, clients, 15, () => hold);
+  world.addRock(INCOMING);
+  let blown = false;
+  await flyTogether(
+    world,
+    clients,
+    70,
+    () => hold,
+    () => {
+      blown ||= rockIn(latestFrame(parked), 'boulder').velocity.y > 1;
+    }
+  );
+  expect(blown).toBe(true);
+  expect(client.diagnostics.report().localContacts).toBeGreaterThan(0);
+  expect(client.epochs.size).toBe(1);
+});
+
+test('A parked pilot a boulder hits on their own screen, though it has just broken on a ship whose pilot lost their connection, is thrown and flies on', async () => {
+  const world = await testWorld({
+    seed: 61,
+    scene: {
+      pilots: [
+        { name: 'Parked', kit: 'scout', at: FIELD },
+        { name: 'Gone', kit: 'scout', at: { x: FIELD.x - 118, y: FIELD.y - 16 } },
+      ],
+      rocks: [],
+      joinProtection: false,
+    },
+  });
+  const [parked, gone] = [world.pilot('Parked'), world.pilot('Gone')];
+  const client = new PredictingClient(parked, await parked.frame(), ONE_WAY_FRAMES);
+  await flyTogether(world, [client], 40, () => hold);
+  await gone.drop();
+  world.addRock({ ...INCOMING, size: 16 });
+  await flyTogether(world, [client], 10, () => hold);
+  // The boulder is in pieces on the server, and still on its way on the pilot's screen.
+  expect(latestFrame(parked).state.asteroids.some((row) => row.id === 'boulder')).toBe(false);
+  expect(client.diagnostics.report().localContacts).toBe(0);
+  await flyTogether(world, [client], 60, () => hold);
+  expect(client.diagnostics.report().localContacts).toBeGreaterThan(0);
+  expect(client.epochs.size).toBe(1);
+});
+
+test('A parked pilot a boulder hits on their own screen, though a crewmate has just shot it to pieces, is thrown and flies on', async () => {
+  const world = await testWorld({
+    seed: 61,
+    scene: {
+      pilots: [
+        { name: 'Parked', kit: 'scout', at: FIELD },
+        { name: 'Shooter', kit: 'scout', at: { x: FIELD.x - 170, y: FIELD.y + 100 } },
+      ],
+      rocks: [],
+      joinProtection: false,
+    },
+  });
+  const [parked, shooter] = [world.pilot('Parked'), world.pilot('Shooter')];
+  const client = new PredictingClient(parked, await parked.frame(), ONE_WAY_FRAMES);
+  const gunner = new PredictingClient(shooter, await shooter.frame(), 0);
+  const clients = [client, gunner] as const;
+  await flyTogether(world, clients, 40, (each) => (each === gunner ? face(Math.PI / 2) : hold));
+  gunner.fire();
+  // The bolt crosses the boulder's path just as it comes by.
+  await flyTogether(world, clients, 12, () => hold);
+  world.addRock({ ...INCOMING, material: 'rubble', size: 16 });
+  await flyTogether(world, clients, 11, () => hold);
+  // The boulder is in pieces on the server, and still on its way on the pilot's screen.
+  expect(latestFrame(parked).state.asteroids.some((row) => row.id === 'boulder')).toBe(false);
+  expect(client.diagnostics.report().localContacts).toBe(0);
+  await flyTogether(world, clients, 60, () => hold);
+  expect(client.diagnostics.report().localContacts).toBeGreaterThan(0);
+  expect(client.epochs.size).toBe(1);
+});
+
+test('A parked pilot a boulder hits on their own screen, though a Hauler’s cable has just caught it, is thrown and flies on', async () => {
+  const world = await testWorld({
+    seed: 61,
+    scene: {
+      pilots: [
+        { name: 'Parked', kit: 'scout', at: FIELD },
+        { name: 'Hauler', kit: 'hauler', at: { x: FIELD.x - 100, y: FIELD.y - 150 } },
+      ],
+      rocks: [],
+      joinProtection: false,
+    },
+  });
+  const [parked, hauler] = [world.pilot('Parked'), world.pilot('Hauler')];
+  const client = new PredictingClient(parked, await parked.frame(), ONE_WAY_FRAMES);
+  const tug = new PredictingClient(hauler, await hauler.frame(), 0);
+  const clients = [client, tug] as const;
+  await flyTogether(world, clients, 45, (each) => (each === tug ? face(-Math.PI / 2) : hold));
+  world.addRock(INCOMING);
+  await flyTogether(world, clients, 8, () => hold);
+  hauler.send('useAbility');
+  await hauler.settle();
+  await flyTogether(world, clients, 70, () => hold);
+  expect((await hauler.towEvent('attach')).cargoId).toBe('boulder');
+  expect(client.diagnostics.report().localContacts).toBeGreaterThan(0);
+  expect(client.epochs.size).toBe(1);
+});
+
+test('A parked pilot a boulder hits on their own screen, though a Hauler’s boost has just lit on it, is thrown and flies on', async () => {
+  const world = await testWorld({
+    seed: 61,
+    scene: {
+      pilots: [
+        { name: 'Parked', kit: 'scout', at: FIELD },
+        { name: 'Hauler', kit: 'hauler', at: { x: FIELD.x - 150, y: FIELD.y - 150 } },
+      ],
+      rocks: [],
+      joinProtection: false,
+    },
+  });
+  const [parked, hauler] = [world.pilot('Parked'), world.pilot('Hauler')];
+  // A Hauler who has picked up a Boost Coupling.
+  world.engine.updatePlayer(hauler.id, { equipment: ['boost_coupling'] });
+  hauler.send('setHaulerUtility', { utilityId: 'boost_coupling' });
+  const client = new PredictingClient(parked, await parked.frame(), ONE_WAY_FRAMES);
+  await flyTogether(world, [client], 40, () => hold);
+  world.addRock(INCOMING);
+  await flyTogether(world, [client], 14, () => hold);
+  // Couples to the boulder and lights the boost at once.
+  hauler.send('useAbility');
+  hauler.send('useAbility');
+  expect(rockIn(await hauler.frame(), 'boulder').boost?.phase).toBe('burning');
+  await flyTogether(world, [client], 70, () => hold);
+  expect(client.diagnostics.report().localContacts).toBeGreaterThan(0);
+  expect(client.epochs.size).toBe(1);
+});
+
+test('A parked pilot a fast boulder hits while the network holds their poses for over a second is thrown and flies on', async () => {
+  // By the time the server reads of the blow the boulder is hundreds of px further on.
+  const world = await testWorld({
+    seed: 61,
+    scene: {
+      pilots: [{ name: 'Scout', kit: 'scout', at: FIELD }],
+      rocks: [
+        { ...INCOMING, at: { x: FIELD.x - 500, y: FIELD.y + 12 }, velocity: { x: 14, y: 0 } },
+      ],
+      joinProtection: false,
+    },
+  });
+  const scout = world.pilot('Scout');
+  const client = new PredictingClient(scout, await scout.frame(), ONE_WAY_FRAMES);
+  await flyTogether(world, [client], 33, () => hold);
+  client.losePose(75);
+  await flyTogether(world, [client], 135, () => hold);
+  expect(client.diagnostics.report().localContacts).toBeGreaterThan(0);
+  expect(client.epochs.size).toBe(1);
+});
+
+test('A pilot thrown by a boulder who fires, or switches tabs, before the throw has faded flies on from it', async () => {
+  // Neither flies a step, so neither may use up any of the throw the server still allows the hull.
+  for (const meanwhile of ['fires', 'switches tabs'] as const) {
+    const world = await testWorld({
+      seed: 61,
+      scene: {
+        pilots: [{ name: 'Scout', kit: 'scout', at: FIELD }],
+        rocks: [
+          {
+            id: 'boulder',
+            material: 'metal',
+            size: 45,
+            at: { x: FIELD.x - 212, y: FIELD.y + 2 },
+            velocity: { x: 10, y: 0 },
+          },
+        ],
+        joinProtection: false,
+      },
+    });
+    const scout = world.pilot('Scout');
+    const client = new PredictingClient(scout, await scout.frame(), 2);
+    let frames = 0;
+    while (client.diagnostics.report().localContacts === 0) {
+      frames += 1;
+      expect(frames, meanwhile).toBeLessThan(60);
+      await flyTogether(world, [client], 1, () => cruise(0));
+    }
+    await flyTogether(world, [client], 5, () => cruise(0));
+    expect(Math.abs(client.ship.velocity.x), meanwhile).toBeGreaterThan(2 * SHIP.MAX_VELOCITY);
+    if (meanwhile === 'fires') {
+      client.fire();
+    } else {
+      client.labour(Number.POSITIVE_INFINITY);
+      await flyTogether(world, [client], 30, () => hold);
+      client.stillHere();
+      await flyTogether(world, [client], 30, () => hold);
+      client.labour(1);
+      // What a shown tab does (`GameController.resetPresentationClock`).
+      client.clock.resync();
+    }
+    await flyTogether(world, [client], 60, () => cruise(0));
+
+    expect(actor(latestFrame(scout), scout.id).position.x, meanwhile).toBeGreaterThan(FIELD.x + 50);
+    expect(client.epochs.size, meanwhile).toBe(1);
+  }
 });
 
 test('Two pilots who meet one boulder in the same second, before either hears of the other’s blow, both fly on at their own controls', async () => {

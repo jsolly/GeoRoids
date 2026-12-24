@@ -2,20 +2,19 @@ import { RESOURCES } from '../../../shared/economy';
 import { explorationCellAt, isCellExplored } from '../../../shared/exploration';
 import { CIVIC_LOTS, pipeHopToParent } from '../../../shared/furnaces';
 import { activeScanners } from '../../../shared/surveyScan';
-import { WORLD } from '../../../shared/world';
-import type { LootData, Position } from '../../../shared-types';
+import type { Position } from '../../../shared-types';
 import type { Player } from '../../entities/player/Player';
 import type { Roid } from '../../entities/roid/Roid';
-import type { SatellitePickup } from '../../entities/satellitePickup/SatellitePickup';
 import type { Ship } from '../../entities/ship/Ship';
 import { fallingMeteors } from '../../network/meteorField';
 import { getWorldExploration, worldFurnaces } from '../../network/worldExploration';
 import { getSpiderField } from '../../physics/terrain/spiderSession';
 import { collisionCourse } from '../collisionCourse';
+import { vividCallsign } from '../crewCallsigns';
 import type { HudLayout } from './hudLayout';
-import type { HudMarker } from './hudModel';
+import { HULL_FAILING, type HudMarker } from './hudModel';
 import { drawLabel, HUD_INK, paintPanel, RESCUE_INK } from './hudStyle';
-import { drawGemMark, drawPilotMark, pilotPoolRadius } from './mapGlyphs';
+import { crewArrowReach, drawGemMark, drawPilotMark } from './mapGlyphs';
 import {
   drawRadarGrid,
   drawRadarHousing,
@@ -23,26 +22,26 @@ import {
   drawRadarSweep,
   radarTabReach,
 } from './radarBezel';
-import { RadarDeposits } from './radarDeposits';
-import { RadarHaze } from './radarHaze';
 import {
   drawPriorityMarks,
   type PlacedMark,
   type PriorityMark,
   placePriorityMarks,
 } from './radarPriority';
+import { RadarRange } from './radarRange';
+import { type RadarBounds, RadarRocks } from './radarRocks';
 import { asteroidMapInk } from './resourceMapMark';
 
 /**
  * The radar answers three questions in order: where is my crew, where do I go and what will hurt
- * me (first tier, `radarPriority.ts`); which deposits are worth flying to (second tier, a capped
- * few, `radarDeposits.ts`); and where the field is thick (third tier: one soft haze,
- * `radarHaze.ts`). Every mark means one thing, so an uncalled rock of unknown ore has none; a rock
- * the HUD is calling wears the danger triangle. Wrecks, landmarks, loot and every other furnace live on the universe map.
+ * me (first tier, `radarPriority.ts`); then where every rock is and what it is made of, the known
+ * deposits worth flying to as gems (`radarRocks.ts`). Every mark means one thing: a rock the HUD is
+ * calling wears the danger triangle instead of its dot. Wrecks, landmarks, loot and every other
+ * furnace live on the universe map.
  */
 const MARK = {
-  desktop: { partner: 6, own: 9, objective: 7.5, threat: 6.5 },
-  phone: { partner: 5.6, own: 7.8, objective: 6.6, threat: 6 },
+  desktop: { partner: 9, own: 9.5, objective: 7.5, threat: 6.5 },
+  phone: { partner: 8.4, own: 8.4, objective: 6.6, threat: 6 },
 } as const;
 const THREAT_CAP = { desktop: 3, phone: 2 } as const;
 /** Spiders closer together than this on the dial are one red triangle, a size larger. */
@@ -50,20 +49,26 @@ const THREAT_MERGE_PX = 18;
 /** A falling meteor just outside the dial already shows on the bezel. */
 const METEOR_WARNING_REACH = 1.5;
 
-/** Partners closer than this, in world units, fly beside you on the screen. */
-const FORMATION_RANGE = 280;
-const FORMATION_FADE = 160;
+const rocks = new RadarRocks();
+const range = new RadarRange();
+/** What the last painted dial showed, for the page's readout. */
+const shown = { range: 0, rocks: 0, onScreen: 0 };
 
-const haze = new RadarHaze();
-const deposits = new RadarDeposits();
+/** The dial as it was last painted: its printed range, the rocks marked, and those on screen. */
+export function radarShown(): Readonly<typeof shown> {
+  return shown;
+}
 
 /** Forget the field when a session ends. */
 export function resetRadar(): void {
-  haze.reset();
-  deposits.reset();
+  rocks.reset();
+  range.reset();
+  Object.assign(shown, { range: 0, rocks: 0, onScreen: 0 });
 }
 
 interface Threat {
+  /** The rocks this mark stands for. */
+  rocks: string[];
   position: Position;
   distance: number;
   count: number;
@@ -82,10 +87,16 @@ function explored(position: Position): boolean {
  */
 function readThreats(center: Position, worldRadius: number, merge: number, cap: number): Threat[] {
   const found: Threat[] = [];
-  const add = (position: Position, reach: number, urgent: boolean) => {
+  const add = (position: Position, reach: number, urgent: boolean, rock?: string) => {
     const distance = Math.hypot(position.x - center.x, position.y - center.y);
     if (distance < reach) {
-      found.push({ position, distance, count: 1, urgent });
+      found.push({
+        rocks: rock === undefined ? [] : [rock],
+        position,
+        distance,
+        count: 1,
+        urgent,
+      });
     }
   };
   const field = getSpiderField();
@@ -108,7 +119,7 @@ function readThreats(center: Position, worldRadius: number, merge: number, cap: 
   }
   for (const threat of collisionCourse.threats()) {
     if (threat.kind === 'rock' && threat.called) {
-      add(threat.position, worldRadius, true);
+      add(threat.position, worldRadius, true, threat.id);
     }
   }
   found.sort((a, b) => Number(b.urgent) - Number(a.urgent) || a.distance - b.distance);
@@ -121,6 +132,7 @@ function readThreats(center: Position, worldRadius: number, merge: number, cap: 
     );
     if (near !== undefined) {
       near.count += 1;
+      near.rocks.push(...threat.rocks);
       near.urgent ||= threat.urgent;
     } else if (merged.length < cap) {
       merged.push(threat);
@@ -133,9 +145,10 @@ function priorityMarks(
   ship: Ship,
   markers: readonly HudMarker[],
   otherPlayers: readonly Player[],
+  threats: readonly Threat[],
   laden: boolean,
   compact: boolean,
-  scale: number
+  worldRadius: number
 ): PriorityMark[] {
   const own = MARK[compact ? 'phone' : 'desktop'];
   const marks: PriorityMark[] = [];
@@ -144,28 +157,22 @@ function priorityMarks(
       continue;
     }
     const downed = marker.kind === 'downed-partner';
-    // A wingman in formation is on the screen itself, so there they are a plain arrow beside yours.
-    // Further out the pool of their color comes back, so a partner is found at a glance.
-    const pool = downed
-      ? 1
-      : Math.max(0, Math.min(1, (marker.distance - FORMATION_RANGE) / FORMATION_FADE));
-    // They stand smaller there too, so a crew flying together never buries your own arrow.
-    const size = own.partner * (0.72 + 0.28 * pool);
+    const failing = !downed && marker.health < HULL_FAILING;
     const partner = otherPlayers.find((player) => player.id === marker.id);
-    const beyond = marker.distance >= WORLD.minimapRadius;
+    const beyond = marker.distance >= worldRadius;
     marks.push({
       kind: 'partner',
       position: marker.position,
-      size,
-      ground: pilotPoolRadius(size, pool),
-      pool,
-      ink: downed ? RESCUE_INK : marker.color,
+      size: own.partner,
+      ground: crewArrowReach(own.partner) + (failing ? 3 : 0),
+      ink: downed ? RESCUE_INK : vividCallsign(marker.color),
       // In range the arrow flies the way they fly; on the bezel it points at them.
       heading:
         beyond || !partner
           ? Math.atan2(marker.position.y - ship.position.y, marker.position.x - ship.position.x)
           : -partner.ship.angle,
-      urgent: downed,
+      urgent: downed || failing,
+      downed,
       optional: false,
     });
   }
@@ -180,29 +187,23 @@ function priorityMarks(
       position: goal.position,
       size: own.objective,
       ground: own.objective + 3.5,
-      pool: 0,
       ink: HUD_INK.furnace,
       heading: 0,
       urgent: laden,
       optional: false,
     });
   }
-  for (const threat of readThreats(
-    ship.position,
-    WORLD.minimapRadius,
-    THREAT_MERGE_PX / scale,
-    THREAT_CAP[compact ? 'phone' : 'desktop']
-  )) {
+  for (const threat of threats) {
     const swell = threat.count > 1 ? 1.25 : 1;
     marks.push({
       kind: 'threat',
       position: threat.position,
       size: own.threat * swell,
       ground: own.threat * swell + 1,
-      pool: 0,
       ink: HUD_INK.danger,
       heading: 0,
       urgent: threat.urgent,
+      rocks: threat.rocks,
       optional: true,
     });
   }
@@ -324,20 +325,20 @@ export function drawMiniMap(
   ctx: CanvasRenderingContext2D,
   layout: HudLayout,
   ship: Ship,
-  field: {
-    roids: readonly Roid[];
-    loot: readonly LootData[];
-    pickups: readonly SatellitePickup[];
-  },
+  roids: readonly Roid[],
   otherPlayers: readonly Player[],
   /** The points of interest the HUD is tracking: the radar shows the crew among them. */
   markers: readonly HudMarker[],
   /** Whether the pilot is hauling a load or carrying ore, so the furnace calls for it. */
   load: { towing: boolean; laden: boolean },
-  /** World half-extents of the playfield on screen. */
-  view: { halfWidth: number; halfHeight: number },
-  /** Frame time in milliseconds; it turns the radar sweep. */
-  now: number
+  /** The stretch of the world on screen, and how far it shows from the ship in plain flight. */
+  view: { bounds: RadarBounds; reach: number },
+  /** 0..1 how clear the glass is for a danger or a goal behind it. */
+  clear: number,
+  /** Frame time in milliseconds. */
+  now: number,
+  /** The same for what only beats or turns, or null while the pilot has motion off. */
+  beat: number | null
 ): void {
   const { x, y, size } = layout.miniMap;
   const { compact } = layout;
@@ -345,7 +346,14 @@ export function drawMiniMap(
   const cx = x + radius;
   const cy = y + radius;
   const center = ship.position;
-  const worldRadius = WORLD.minimapRadius;
+  let farthest: number | null = null;
+  for (const marker of markers) {
+    if (marker.kind === 'partner' || marker.kind === 'downed-partner') {
+      farthest = Math.max(farthest ?? 0, marker.distance);
+    }
+  }
+  range.observe(farthest, view.reach, now);
+  const worldRadius = range.radius(now);
   const scale = radius / worldRadius;
   const own = MARK[compact ? 'phone' : 'desktop'].own;
   const scanners = radarScanners(ship, otherPlayers);
@@ -353,49 +361,66 @@ export function drawMiniMap(
     drawMineralKey(ctx, layout);
   }
 
+  const threats = readThreats(
+    center,
+    worldRadius,
+    THREAT_MERGE_PX / scale,
+    THREAT_CAP[compact ? 'phone' : 'desktop']
+  );
   const placed = placePriorityMarks(
-    priorityMarks(ship, markers, otherPlayers, load.towing || load.laden, compact, scale),
+    priorityMarks(
+      ship,
+      markers,
+      otherPlayers,
+      threats,
+      load.towing || load.laden,
+      compact,
+      worldRadius
+    ),
     { cx, cy, radius, center, worldRadius, own, tabs: radarTabReach(radius, compact) }
   );
   const reserved = [...placed, { x: cx, y: cy, r: own + 1 }];
 
-  drawRadarHousing(ctx, cx, cy, radius, ship.color);
+  drawRadarHousing(ctx, cx, cy, radius, ship.color, clear);
   ctx.save();
   ctx.beginPath();
   ctx.arc(cx, cy, radius, 0, Math.PI * 2);
   ctx.closePath();
   ctx.clip();
-  haze.draw(
-    ctx,
-    { cx, cy, radius },
-    center,
-    worldRadius,
-    getWorldExploration(),
-    field.roids,
-    field.loot,
-    field.pickups,
-    now
-  );
   drawConduitThreads(ctx, cx, cy, center, scale, worldRadius);
   drawRadarGrid(ctx, cx, cy, radius);
-  drawRadarSweep(ctx, cx, cy, radius, ship.color, now);
-  deposits.draw(
+  if (beat !== null) {
+    drawRadarSweep(ctx, cx, cy, radius, ship.color, beat);
+  }
+  const counted = rocks.draw(
     ctx,
-    field.roids,
-    { center, worldRadius, scale, cx, cy, compact, scanners, explored, view },
+    roids,
+    {
+      center,
+      worldRadius,
+      scale,
+      cx,
+      cy,
+      radius,
+      compact,
+      scanners,
+      screen: view.bounds,
+      called: new Set(placed.flatMap((mark) => mark.rocks ?? [])),
+    },
     reserved,
     now
   );
+  Object.assign(shown, counted, { range: range.figure() });
   const goal = placed.find((mark) => mark.kind === 'objective');
   if (load.towing && goal !== undefined) {
-    drawCourse(ctx, cx, cy, own, goal, now);
+    drawCourse(ctx, cx, cy, own, goal, beat ?? 0);
   }
   ctx.restore();
 
   // The first tier paints last and unclipped, so a pinned mark sits whole on the bezel.
-  drawRadarLegend(ctx, cx, cy, radius, worldRadius);
+  drawRadarLegend(ctx, cx, cy, radius, range.figure(), 1 - range.turn(now));
   if (!ship.exploding) {
-    drawPilotMark(ctx, cx, cy, own, -ship.angle, HUD_INK.local, 0);
+    drawPilotMark(ctx, cx, cy, own, -ship.angle, HUD_INK.local, true);
   }
-  drawPriorityMarks(ctx, placed, now);
+  drawPriorityMarks(ctx, placed, beat ?? 0);
 }

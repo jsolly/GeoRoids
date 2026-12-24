@@ -46,7 +46,6 @@
       },
       portraits: {},
       pilotsOnline: null,
-      soundWaits: false,
     },
     inPlay: false,
     hud: null,
@@ -66,6 +65,7 @@
       inPlay: false,
       touchMode: false,
       braking: false,
+      seenThrough: false,
       toolCycle: { count: 0, changed: false },
       tools: [],
       fitted: '',
@@ -83,6 +83,7 @@
       contourLock: {
         name: 'Contour Lock',
         blocked: false,
+        lit: false,
         active: false,
         disabled: true,
         pressed: false,

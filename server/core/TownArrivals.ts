@@ -8,14 +8,7 @@ import type { GameEntity } from './EntityManager';
  * Open floor a ship arrives with round its hull, in world units: enough of it to the nearest rock
  * to fly off, and to the nearest ship enough that both pilots' names and rings read apart.
  */
-const ARRIVAL_GAP = { rock: 48, ship: 110 } as const;
-/**
- * How long a rock's drift is followed, in frames: the four seconds of the launch's flight in, and
- * the pilot's first look round before they touch the controls.
- */
-const DRIFT_AHEAD = 720;
-/** How far outside the ring a rock may start and still be followed, in world units. */
-const DRIFT_REACH = 400;
+const ARRIVAL_GAP = { rock: 24, ship: 110 } as const;
 /** Places tried around the town ring, about 12 units apart. */
 const RING_PLACES = 96;
 
@@ -25,8 +18,8 @@ interface TownArrivalInputs {
 }
 
 /**
- * Finds a ship arriving on the town ring a place clear of every other ship, and of the rocks there
- * at that moment and wherever they drift while the pilot flies in and looks round. The search is fixed for a given world: the wanted place, then outward along the
+ * Finds a ship arriving on the town ring a place clear of every other ship and of the rocks there
+ * at that moment. The search is fixed for a given world: the wanted place, then outward along the
  * ring to both sides in turn, so an arrival that is already clear stays put, and no arrival draws
  * from the world's random stream. With no clear place on the ring it takes the roomiest one. It
  * reads only the rocks around the ring, never the whole belt.
@@ -63,20 +56,18 @@ export class TownArrivals {
       if (other.id !== ship.id) {
         obstacles.push({
           at: other.position,
-          drift: STILL,
           radius: hullRadiusForKit(other.kitId),
           gap: ARRIVAL_GAP.ship,
         });
       }
     }
-    const reach = TOWN_SPAWN_RADIUS + hull + ARRIVAL_GAP.rock + DRIFT_REACH;
+    const reach = TOWN_SPAWN_RADIUS + hull + ARRIVAL_GAP.rock;
     this.inputs
       .rocks()
       .visitNear({ minX: -reach, maxX: reach, minY: -reach, maxY: reach }, (rock) => {
         if (rock.health > 0) {
           obstacles.push({
             at: { ...rock.position },
-            drift: { x: rock.velocity.x * DRIFT_AHEAD, y: rock.velocity.y * DRIFT_AHEAD },
             radius: rock.size,
             gap: ARRIVAL_GAP.rock,
           });
@@ -86,29 +77,20 @@ export class TownArrivals {
   }
 }
 
-const STILL: Position = { x: 0, y: 0 };
-
 interface Obstacle {
   readonly at: Position;
-  /** Where it goes from there, in a straight line. */
-  readonly drift: Position;
   readonly radius: number;
   readonly gap: number;
 }
 
 /**
  * The open floor between a hull at `at` and the obstacles round it, as a share of the gap each one
- * asks for, at its tightest and at the nearest each one comes: 1 or more is clear, 0 touches and less overlaps.
+ * asks for, at its tightest: 1 or more is clear, 0 touches and less overlaps.
  */
 function roomAt(at: Position, hull: number, obstacles: readonly Obstacle[]): number {
   let room = Number.POSITIVE_INFINITY;
   for (const obstacle of obstacles) {
-    const { drift } = obstacle;
-    const [x, y] = [at.x - obstacle.at.x, at.y - obstacle.at.y];
-    const run = drift.x * drift.x + drift.y * drift.y;
-    const nearest = run > 0 ? Math.max(0, Math.min(1, (x * drift.x + y * drift.y) / run)) : 0;
-    const distance = Math.hypot(x - drift.x * nearest, y - drift.y * nearest);
-
+    const distance = Math.hypot(at.x - obstacle.at.x, at.y - obstacle.at.y);
     room = Math.min(room, (distance - obstacle.radius - hull) / obstacle.gap);
   }
   return room;

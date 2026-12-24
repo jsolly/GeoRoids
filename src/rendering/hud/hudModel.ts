@@ -98,6 +98,10 @@ export interface HudMarker {
   kind: 'partner' | 'downed-partner' | 'ping' | 'discovery';
   color: string;
   position: Position;
+  /** Whose it is, so a mark at the screen's edge can carry their initial. */
+  name: string;
+  /** 0..1 of a partner's hull left. */
+  health: number;
   /** World radius of what stands there, such as a partner's hull. */
   radius: number;
   distance: number;
@@ -145,8 +149,14 @@ export const HULL_CRITICAL = 0.35;
 /** Below this share every hull gauge turns amber, and below `HULL_CRITICAL` red. */
 export const HULL_WORN = 0.55;
 
-/** A crewmate's hull: amber once it is worn. Red on the screen is always the pilot's own danger. */
+/** Below this share a partner is about to go down: the HUD calls for help in red, wherever it marks them. */
+export const HULL_FAILING = 0.25;
+
+/** A crewmate's hull: amber once it is worn, red once they are about to go down. */
 export function crewHullInk(ratio: number, sound: string = HUD_INK.health): string {
+  if (ratio < HULL_FAILING) {
+    return HUD_INK.danger;
+  }
   return ratio < HULL_WORN ? HUD_INK.warning : sound;
 }
 
@@ -311,6 +321,8 @@ function readMarkers(crew: readonly HudCrewMember[], players: readonly Player[])
       kind: member.downed ? 'downed-partner' : 'partner',
       color: member.color,
       position: player.ship.position,
+      name: member.name,
+      health: member.health,
       radius: player.ship.r,
       distance: member.distance,
     });

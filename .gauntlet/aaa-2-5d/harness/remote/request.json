@@ -4,17 +4,17 @@
     {
       "id": "play",
       "runner": "macos-15",
-      "minutes": 30
+      "minutes": 15
     }
   ],
-  "port": 4470,
+  "port": null,
   "stackArgs": [],
-  "command": "'bash' 'go.sh' 'phone' 'title-screen,fly-turns,contour-lock,mine,hud-busy,hud-haul,hangar'",
-  "askedAt": 1798117893237,
+  "command": "'bash' 'both.sh' 'why'",
+  "askedAt": 1798117982537,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/join-r7/play",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/join-r7/gb",
     "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/join-r7/play"
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r7/gb"
     ],
     "links": [
       [

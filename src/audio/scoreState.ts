@@ -269,6 +269,8 @@ export function setHearth(near: number | null): void {
 
 /** Time constant of a remembered load easing off, ms: the band thins over a bar or two, never on a wobble. */
 const TOW_LOAD_FALL_MS = 1800;
+/** The band's share of its step back for having cargo on the line at all; the pull and the swing ask for the rest. */
+const HAUL_SHARE = 0.6;
 
 /**
  * How hard the pilot's line is working, 0..1 (its pull or the cargo's swing), or null with
@@ -276,7 +278,7 @@ const TOW_LOAD_FALL_MS = 1800;
  * and plays on a little after.
  */
 export function setTowLoad(load: number | null, heft = 0, now = performance.now()): void {
-  strain = load === null ? 0 : load * (0.35 + 0.65 * heft);
+  strain = load === null ? 0 : (HAUL_SHARE + (1 - HAUL_SHARE) * load) * (0.35 + 0.65 * heft);
   if (load === null) {
     if (towLoad !== null) {
       holdSection('work', RELEASE_BARS, now, 0);

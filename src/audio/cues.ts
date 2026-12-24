@@ -418,7 +418,7 @@ export const CUES = {
       { asset: 'impact-sub', gainDb: 0, sizePitch: [4, -4], sizeGainDb: [-12, 2] },
       { asset: 'body-rubble', gainDb: -4, sizePitch: [0, -7], sizeGainDb: [-8, 2] },
     ],
-    gainDb: -17,
+    gainDb: -14,
     rise: 9,
     voices: 3,
     pitchJitter: 2.5,

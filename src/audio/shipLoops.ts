@@ -905,7 +905,7 @@ interface TowLine {
 
 /**
  * The tow line's voice, continuous for as long as something hangs on it: a
- * strain loop whose pitch, brightness and level climb with the pull and the
+ * strain loop whose pitch and brightness climb with the pull and the
  * cargo's swing, a rumble (`tow-drag`) that says how much rock is behind the
  * ship, a string struck (`tow-twang`) when the line suddenly takes a load, and
  * a creak (`tow-creak`) every time enough of it has built up.
@@ -944,7 +944,7 @@ function updateTowStrain(line: TowLine | null): void {
     creakAfter = soonest + Math.random() * (latest - soonest);
     playCue('tow-creak', {
       at,
-      levelDb: -3 + 2.5 * Math.max(tight, 0.5 * speed) + 3 * heft,
+      levelDb: -1 + 0.5 * Math.max(tight, 0.5 * speed) + 1.5 * heft,
       progress: tight,
       intensity: heft,
     });
@@ -957,8 +957,9 @@ function updateTowStrain(line: TowLine | null): void {
     strain = soundEngine.startLoop('tow-strain');
     strainLevel = -1;
   }
-  // How hard it pulls and how much it pulls on: a pebble hums, a boulder groans.
-  const level = (0.02 + 0.13 * pull + 0.085 * swing) * (0.5 + 0.45 * heft);
+  // A steady haul is heard as clearly as a wild swing: pull and swing move the line's note and its
+  // brightness far more than its level, which leaves the smash its room.
+  const level = (0.15 + 0.06 * pull + 0.03 * swing) * (0.5 + 0.45 * heft);
   if (strain && differs(level, strainLevel)) {
     // The line sings up most of an octave between slack and its limit, leans up through a swing
     // and sinks under a heavy load.
@@ -982,7 +983,7 @@ function updateTowStrain(line: TowLine | null): void {
   // the line's pull, the cargo's speed and its swing lean on it. It lets go as the cargo closes
   // on its target, with the score's own lows, so the blow lands in an empty low end.
   const work = Math.min(1, 0.12 + 0.6 * speed + 0.5 * pull + 0.6 * swing);
-  const rumble = (0.02 + 0.09 * heft) * work * (1 - 0.85 * closing);
+  const rumble = (0.02 + 0.07 * heft) * work * (1 - 0.85 * closing);
   if (drag && differs(rumble, dragLevel)) {
     drag.set(
       rumble,

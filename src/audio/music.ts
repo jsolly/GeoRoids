@@ -86,7 +86,7 @@ const LIFT_STEP = 0.1;
 /** How much of each layer a complete build takes away, on top of its lows: the kit goes, the harmony hangs on. */
 const BUILD_CUT: Record<ScoreLayer, number> = { core: 0.85, bed: 0.25, lift: 0.7 };
 /** And how much a line at its limit on the heaviest rock takes: the haul is heard in its cable. */
-const STRAIN_CUT: Record<ScoreLayer, number> = { core: 0.3, bed: 0.5, lift: 0.5 };
+const STRAIN_CUT: Record<ScoreLayer, number> = { core: 0.8, bed: 0.7, lift: 0.85 };
 /**
  * The title theme sits level with a working score and 4 dB under danger: the
  * loudest thing in a session is something the player does in it.

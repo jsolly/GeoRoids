@@ -4,25 +4,21 @@
     {
       "id": "play",
       "runner": "macos-15",
-      "minutes": 25
+      "minutes": 15
     }
   ],
-  "port": null,
+  "port": 4500,
   "stackArgs": [],
-  "command": "'node' 'run.mjs' 'cut'",
-  "askedAt": 1798089738568,
+  "command": "'bash' 'all.sh' 'desktop'",
+  "askedAt": 1798089768638,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/critic-p16r6-main/scripts",
     "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb",
-      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out",
-      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/cutS",
-      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/look",
-      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/smoke"
+      "/tmp/claude-0/s/855914813762/scratchpad/critic-p16r6-main/scripts"
     ],
     "links": [
       [
-        "/home/user/wt-join-r5",
+        "/home/user/wt-p16-hangar",
         "."
       ],
       [
@@ -35,5 +31,5 @@
       ]
     ]
   },
-  "target": "3442becfa2d30dfd16efb77b8a979ca6bcde37a1 with uncommitted edits"
+  "target": "a4d9fddc2da166a23cfb52953791f0f9dc49e910"
 }

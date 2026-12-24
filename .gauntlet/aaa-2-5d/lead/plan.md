@@ -199,9 +199,20 @@ Each builder takes its own row in its next round.
   desktop; 'Give up and respawn' is dark on dark while the button changes; the
   meteor triangle and countdown overlap the 'METEOR INCOMING' banner; on a
   phone held sideways a crewmate's hull ring crosses the storm line.
-- Physics: the server puts an honest pilot back once at some start positions
-  while they tap the rail control through a break (2 of 16, for example
-  2380/925); `sync.mjs` at 150 ms and 2% loss is not reliably green.
+- Physics (approved and merged 2026-12-24, F4e 60b1f98). One follow-up round,
+  after the next preview, takes what its review left:
+  - A refused pose must log its bounce, contact allowance and steps flown
+    (`acceptFreePose`): one honest pilot was refused once in a live run at
+    150 ms and nobody can say why.
+  - Rocks that appear close by, such as fresh fragments: a rail rider is still
+    put back (4 of 30 rails when a rock appears 100 units ahead), and a free
+    pilot rarely (1 in about 100 rough runs).
+  - The shove scenario holds its 8 px bound on 8 of 48 seeds at 150 frames (the
+    lead: 3 of 48). Fix the spread itself, and the stale comment at
+    rams-under-latency-keep-every-pilot-in-step.test.ts:184.
+  - Two fixes have no scenario that notices their removal: `Ship.railVelocity`'s
+    second guidance pass and `validContourRoute`'s `pace`.
+  - Staging logs harmless 'Invalid or stale' warnings that hide real refusals.
 - Title: the Canvas 2D title and launch ship stays blocky for good on a slow
   machine (6 s and more on a GitHub Mac): it starts at the lowest resolution
   and only climbs if the machine keeps up. 937f940 drew it as plain facets.
@@ -285,6 +296,28 @@ changes how the hull is made:
   start, no S-shaped hoses on small corrections. The Hauler's burn and shots
   are heavier than the Scout's.
 - Flash, barrel and bolt line up; bolts are longer and hotter.
+
+## Title after its round 6 (2026-12-24)
+
+Round 6 scored 7 (round 5: 7), won 4 and tied 1 of 11. Three critics in a row
+(title, hangar, ships) name the same cause: the ship's surface. Split it so that
+no two builders edit it:
+
+- **Hangar (building now) owns the hero hulls**: panels, wear, decals, glass and
+  a properly modelled seated pilot, all shared with the title. It pushes no half-done surface
+  to the title; the title takes it by merging `gauntlet/aaa-2-5d-p16-hangar`
+  once the hangar's round 6 is committed.
+- **Title round 7 owns the shot, not the hull**: one hard warm key from the
+  furnace side, a thin cold rim from the moon, a third of the hull in real
+  shadow with the cockpit, engines and running lights glowing in it, and a slow
+  sweep of the key at rest.
+- Then the launch, which lost 3 of its 4 motion sets: flames anchored in each
+  nozzle instead of loose blobs, no double exposure of two worlds at the
+  handoff, a landing with a braking burst and a ring of dust, and other pilots'
+  sounds held back until the landing hit has landed.
+- Then one larger event every 6 to 10 s at rest; the phone's partner ship
+  smaller and off the hero; rocks out of the stats column.
+- 'Two pilots against the world' becomes the tagline, on phones too.
 
 ## Cleaning up the shared scratchpad
 

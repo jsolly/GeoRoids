@@ -49,7 +49,7 @@ const FURNACE_LOOK = {
   depthBias: -30,
 } as const;
 /** The light a hearth throws across the floor: far redder than its flames, to be amber on teal ground. */
-const HEARTH_LIGHT = hexToRgb('#FF520E');
+const HEARTH_LIGHT = hexToRgb('#FF420A');
 /** What a hearth stands in: its contact shadow (world units), and how much further and brighter it lights the floor. */
 interface HearthPlace {
   shadow: number;

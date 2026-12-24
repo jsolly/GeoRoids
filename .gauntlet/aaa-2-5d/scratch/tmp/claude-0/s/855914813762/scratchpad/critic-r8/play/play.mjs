@@ -49,12 +49,12 @@ try {
   const o = s.observer;
   await shot('spawn');
   s.setWingmen({ mode: 'follow', fire: false });
-  const legs = [0.35, 2.4, -1.4];
+  const legs = [0.35, 1.3, 2.4, -2.5, -1.4, -0.3, 0.9];
   for (const [i, a] of legs.entries()) {
     await fly(o, a, 4500, `leg${i}`);
     await lockTry(o, a, `leg${i}`, 3500);
     const st = await o.state(); ev('pose', { x: st?.ship.x, y: st?.ship.y, v: st && Math.hypot(st.ship.vx, st.ship.vy), rocks: st?.rocks.length, hp: st?.ship.health });
-    if (i === 1) { await o.brake(true); for (let k = 0; k < 5; k++) { await sleep(450); await shot(`leg${i}-brake${k}`); }
+    if (i === 1 || i === 4) { await o.brake(true); for (let k = 0; k < 5; k++) { await sleep(450); await shot(`leg${i}-brake${k}`); }
       ev('brake', { v: await o.state().then((q) => Math.hypot(q.ship.vx, q.ship.vy)) }); await o.brake(false); for (let k = 0; k < 4; k++) { await sleep(150); await shot(`leg${i}-go${k}`); } }
     if (i === 2) { const near = (await o.state(500)).rocks[0]; if (near) { for (let k = 0; k < 5; k++) { const q = await o.state(500); const r = q.rocks.find((z) => z.id === near.id) ?? q.rocks[0]; if (r) await o.fire(q, r); await sleep(250); await shot(`leg${i}-fire${k}`); } } }
   }

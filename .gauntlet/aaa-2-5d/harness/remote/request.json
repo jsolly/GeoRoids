@@ -1,21 +1,35 @@
 {
-  "kind": "run",
+  "kind": "play",
   "jobs": [
     {
-      "id": "command-wide-title-screen",
-      "case": "wide-title-screen",
+      "id": "play",
       "runner": "macos-15",
-      "minutes": 40
-    },
-    {
-      "id": "command-phone-title-screen",
-      "case": "phone-title-screen",
-      "runner": "macos-15",
-      "minutes": 40
+      "minutes": 15
     }
   ],
-  "collect": "sout",
-  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4",
-  "askedAt": 1798143244041,
-  "target": "ccb8572d8b2056ddf2b9ec387d8ddcce53f122a2"
+  "port": 4460,
+  "stackArgs": [],
+  "command": "'node' 'play.mjs' 'desktop'",
+  "askedAt": 1798143430476,
+  "scratch": {
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/critic-ships-r11/play",
+    "folders": [
+      "/tmp/claude-0/s/855914813762/scratchpad/critic-ships-r11/play"
+    ],
+    "links": [
+      [
+        "/home/user/wt-p2-ships",
+        "."
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ]
+    ]
+  },
+  "target": "53faff2f27e87ccd13d5c94591c3370e37593743"
 }

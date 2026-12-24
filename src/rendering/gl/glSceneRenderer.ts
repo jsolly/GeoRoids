@@ -865,7 +865,9 @@ export class GlSceneRenderer {
       const ru = this.rock.uniforms;
       gl.uniform4f(ru.u_view as WebGLUniformLocation, view.centerX, view.centerY, viewX, viewY);
       gl.uniform1f(ru.u_pixel as WebGLUniformLocation, pixel);
-      gl.uniform1i(ru.u_smooth as WebGLUniformLocation, targets.samples >= 2 ? 1 : 0);
+      // The extra taps are the first thing a machine that cannot keep up sheds.
+      const smooth = targets.samples >= 2 && this.sceneScale >= 1;
+      gl.uniform1i(ru.u_smooth as WebGLUniformLocation, smooth ? 1 : 0);
       this.bindForms(ru.u_forms as WebGLUniformLocation);
       setBurstLights(
         gl,

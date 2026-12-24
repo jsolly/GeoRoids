@@ -275,9 +275,15 @@ export const HERO_LIGHT = {
   /** Sheet metal is never quite flat: how far, and how often, a surface wanders. */
   warp: 0.016,
   warpScale: 9,
-  /** Foil is crumpled over its blanket: how far it leans, and how fine the creases are. */
-  crumple: 0.62,
-  crumpleScale: 19,
+  /** Foil is creased into small flats: how far each leans, how it bows, and how many to a unit. */
+  crumple: 0.6,
+  crumpleBow: 0.42,
+  crumpleScale: 17,
+  /** Finer creases break the big ones up: how far those lean, and how many to one big flat. */
+  crinkle: 0.4,
+  crinkleScale: 2.7,
+  /** Creases go flat once they are this many to a pixel, from the first to the last, or far foil sparkles. */
+  creaseFine: [0.25, 0.8] as const,
   /** Width of one tow of carbon twill. */
   weave: 0.0065,
   /** Dirt settles where air and hands do not reach: how dark, in a corner shut in on all sides. */
@@ -432,6 +438,32 @@ export function valueNoise(x: number, y: number, z: number): number {
   const c = hash3(ix, iy, iz + 1) * (1 - ux) + hash3(ix + 1, iy, iz + 1) * ux;
   const d = hash3(ix, iy + 1, iz + 1) * (1 - ux) + hash3(ix + 1, iy + 1, iz + 1) * ux;
   return (a * (1 - uy) + b * uy) * (1 - uz) + (c * (1 - uy) + d * uy) * uz;
+}
+
+/** Which jittered cell of creased foil a point is in, and how far it sits from that cell's middle. */
+function foilFlat(q: Vec3): { cell: Rgb; off: Rgb } {
+  const cell: Rgb = [0, 0, 0];
+  const off: Rgb = [0, 0, 0];
+  let nearest = Infinity;
+  for (let corner = 0; corner < 8; corner++) {
+    const x = Math.floor(q[0] - 0.5) + (corner & 1);
+    const y = Math.floor(q[1] - 0.5) + ((corner >> 1) & 1);
+    const z = Math.floor(q[2] - 0.5) + (corner >> 2);
+    const dx = q[0] - x - 0.15 - 0.7 * hash3(x, y, z);
+    const dy = q[1] - y - 0.15 - 0.7 * hash3(x + 5, y, z);
+    const dz = q[2] - z - 0.15 - 0.7 * hash3(x, y + 5, z);
+    const reach = dx * dx + dy * dy + dz * dz;
+    if (reach < nearest) {
+      nearest = reach;
+      cell[0] = x;
+      cell[1] = y;
+      cell[2] = z;
+      off[0] = dx;
+      off[1] = dy;
+      off[2] = dz;
+    }
+  }
+  return { cell, off };
 }
 
 /** Ragged at two scales: what a flake, a scrape and a dirt line all follow. */
@@ -593,8 +625,8 @@ export function bayFog(color: Rgb, x: number, y: number): Rgb {
 const CABIN = { shell: 0, suit: 1, seat: 2, panel: 3, console: 4 } as const;
 type CabinFinish = (typeof CABIN)[keyof typeof CABIN];
 const CABIN_COLOR: readonly Rgb[] = [
-  [0.62, 0.59, 0.53],
-  [0.46, 0.17, 0.035],
+  [0.92, 0.87, 0.78],
+  [0.7, 0.25, 0.045],
   [0.05, 0.048, 0.046],
   [0.05, 0.06, 0.068],
   [0.075, 0.085, 0.095],
@@ -628,8 +660,8 @@ function pilot(head: Vec3, radius: number): readonly CabinShape[] {
 const SCOUT_GLASS_FROM = 0.08;
 const CABS: readonly [readonly CabinShape[], readonly CabinShape[]] = [
   [
-    ...pilot([0.196, 0, 0.244], 0.0315),
-    { round: false, at: [0.335, 0, 0.176], half: [0.03, 0.06, 0.024], finish: CABIN.panel },
+    ...pilot([0.226, 0, 0.246], 0.034),
+    { round: false, at: [0.352, 0, 0.176], half: [0.028, 0.056, 0.026], finish: CABIN.panel },
     { round: false, at: [0.25, -0.071, 0.166], half: [0.085, 0.015, 0.012], finish: CABIN.console },
     { round: false, at: [0.25, 0.071, 0.166], half: [0.085, 0.015, 0.012], finish: CABIN.console },
   ],
@@ -645,7 +677,7 @@ const CABS: readonly [readonly CabinShape[], readonly CabinShape[]] = [
  * What shows through a pane at `p`, looking along -`sight`, both in model space: the pilot
  * strapped in behind a lit instrument panel, all but its lamps and the light it throws dark.
  */
-function cabin(p: Vec3, sight: Vec3, out: Rgb): Rgb {
+function cabin(p: Vec3, sight: Vec3, [aside, down]: Gaze, out: Rgb): Rgb {
   const L = HERO_LIGHT;
   const shapes = CABS[p[0] > SCOUT_GLASS_FROM ? 0 : 1];
   let nearest = Infinity;
@@ -727,7 +759,14 @@ function cabin(p: Vec3, sight: Vec3, out: Rgb): Rgb {
   let lamp = 0;
   let warm = 0;
   if (hit.finish === CABIN.shell) {
-    // A dark visor across the face, one bright streak of the bay in it, and a stripe over the crown.
+    // A dark visor across the face, one bright streak of the bay in it, and a stripe over the crown,
+    // all turned with the head.
+    const [ca, sa, cd, sd] = [Math.cos(aside), Math.sin(aside), Math.cos(down), Math.sin(down)];
+    const ahead = local[0] * ca + local[1] * sa;
+    local[1] = local[1] * ca - local[0] * sa;
+    local[0] = ahead * cd - local[2] * sd;
+    local[2] = local[2] * cd + ahead * sd;
+
     const visor = smooth(0.3, 0.38, local[0]) * (1 - smooth(0.46, 0.54, Math.abs(local[2] - 0.02)));
     const streak =
       visor * (1 - smooth(0.02, 0.1, Math.abs(local[2] - 0.3 + local[1] * 0.12))) * 0.5;
@@ -774,6 +813,17 @@ function cabin(p: Vec3, sight: Vec3, out: Rgb): Rgb {
   return out;
 }
 
+/** A deck landed on for years: bare metal plates, in model units and shares. */
+const DECK_WEAR = {
+  plate: [0.062, 0.078, 0.096] as Rgb,
+  metal: 0.6,
+  rough: 0.46,
+  /** The burn lies under the bells of a ship standing on the pad. */
+  burn: 0.72,
+  burnAt: -0.62,
+  burnReach: 0.5,
+} as const;
+
 /** The deck's painted light: grid, axes and the snap's shockwave at (x, y) on the turntable. */
 function deckLines(x: number, y: number, pixel: number, deck: DeckState, c: 0 | 1 | 2): number {
   const L = HERO_LIGHT;
@@ -805,6 +855,8 @@ export interface DeckState {
   readonly spacing: number;
   readonly ringRadius: number;
   readonly ringStrength: number;
+  /** 0 a fresh coat of deck paint, 1 bare plates: brushed, scuffed and burnt where engines light. */
+  readonly wear?: number;
 }
 
 /** How strongly each light falls on a model: the hangar's even bay, or the title's low-key shot. */
@@ -829,7 +881,12 @@ export interface HeroMood {
   /** The air between the model and the viewer, and the share of it that hides the model. */
   readonly haze: Readonly<Rgb>;
   readonly hazeShare: number;
+  /** Where the pilots look: radians to port of ahead, and down from level. Ahead when left out. */
+  readonly gaze?: Gaze;
 }
+
+type Gaze = readonly [aside: number, down: number];
+const AHEAD: Gaze = [0, 0];
 
 /** One small light standing by the model for a moment: a seat's flash, a burning engine, a launch. */
 export interface HeroLamp {
@@ -917,6 +974,27 @@ export function shadeHero(
   let shadeDown = 1;
   if (s.material === HERO.deck) {
     shadeDown += L.deckPool * Math.exp(-(p[0] ** 2 + p[1] ** 2) / L.deckPoolReach ** 2);
+    const wear = deck.wear ?? 0;
+    if (wear > 0) {
+      const D = DECK_WEAR;
+      const [i, j] = [Math.floor(p[0] / (deck.spacing * 4)), Math.floor(p[1] / (deck.spacing * 4))];
+      const plate = hash3(i, j, 7);
+      // Plates are brushed one way or the other, so each takes the light differently.
+      const [u, v] = plate > 0.5 ? [p[0], p[1]] : [p[1], p[0]];
+      const brushed = valueNoise(u * 5, v * 150, plate * 40);
+      const scuff = smooth(0.6, 0.8, valueNoise(u * 7 + 31, v * 46, plate * 9));
+      const burnt =
+        smooth(0.25, 0.75, valueNoise(p[0] * 6 + 3, p[1] * 6, 11)) *
+        Math.exp(-((p[0] - D.burnAt) ** 2 + p[1] ** 2) / D.burnReach ** 2);
+      metal += D.metal * wear;
+      rough +=
+        (D.rough + 0.22 * (plate - 0.5) + 0.2 * (brushed - 0.5) - 0.12 * scuff - rough) * wear;
+      shadeDown *= 1 - D.burn * burnt * wear;
+      for (const c of C) {
+        const bare = D.plate[c] * (0.7 + 0.45 * plate + 0.35 * (brushed - 0.5) + 0.6 * scuff);
+        base[c] += (bare - base[c]) * wear;
+      }
+    }
   }
   const sculpted = s.baked < UNBAKED;
   const painted = finish.chip > 0;
@@ -959,12 +1037,25 @@ export function shadeHero(
         2
     );
   }
-  if (s.material === HERO.foil) {
-    // Creases are straight: the noise is folded, so each patch is a small flat turned its own way.
+  const bigSeen = 1 - smooth(...L.creaseFine, s.pixel * L.crumpleScale);
+  if (s.material === HERO.foil && bigSeen > 0) {
+    const fineSeen = 1 - smooth(...L.creaseFine, s.pixel * L.crumpleScale * L.crinkleScale);
+    // The creases run aslant and stretch along their run, so no face of a box shows a tiling.
+    const q: Rgb = [
+      (p[0] * 0.62 + p[1] * 0.41 - p[2] * 0.3) * L.crumpleScale,
+      (p[1] * 1.12 - p[0] * 0.55 + p[2] * 0.37) * L.crumpleScale,
+      (p[2] * 1.05 + p[0] * 0.33 - p[1] * 0.48) * L.crumpleScale,
+    ];
+    const flat = foilFlat(q);
+    const fine = foilFlat([q[0] * L.crinkleScale, q[1] * L.crinkleScale, q[2] * L.crinkleScale]);
     for (const axis of C) {
-      const at = L.crumpleScale;
-      const fold = valueNoise(p[0] * at + axis * 31, p[1] * at, p[2] * at + axis * 17) - 0.5;
-      lean(axis, (Math.abs(fold) * 4 - 0.5) * L.crumple);
+      const turned = hash3(flat.cell[0] + axis * 31, flat.cell[1] + 7, flat.cell[2] + axis * 17);
+      const creased = hash3(fine.cell[0] + axis * 31, fine.cell[1] + 7, fine.cell[2] + axis * 17);
+      lean(
+        axis,
+        ((turned - 0.5) * L.crumple + flat.off[axis] * L.crumpleBow) * bigSeen +
+          (creased - 0.5) * L.crinkle * fineSeen
+      );
     }
   }
   // Hard edges are rounded: the normal swings out over them, unless the model's own bevel does it.
@@ -978,8 +1069,10 @@ export function shadeHero(
     1,
     Math.max(0.02, rough + (dirt - 0.42) * L.roughen * (s.material === HERO.glass ? 0.1 : 1))
   );
-  const soot =
-    smooth(L.sootFrom, L.sootFull, p[0]) * smooth(0.2, 0.62, dirt + 0.12) * (painted ? 1 : 0.5);
+  // Only a ship's own parts are sooted, not the bay that stands past its tail.
+  const soot = sculpted
+    ? smooth(L.sootFrom, L.sootFull, p[0]) * smooth(0.2, 0.62, dirt + 0.12) * (painted ? 1 : 0.5)
+    : 0;
   shadeDown *= 1 - L.soot * soot;
   coat *= 1 - 0.85 * soot;
   rough += (0.8 - rough) * soot * 0.5;
@@ -1059,7 +1152,7 @@ export function shadeHero(
   const lampNear = (s.lamp * open) / (1 + (lampFar / light.reach) ** 2) ** 2;
   const lampFace = Math.max(dot(world, lampward), 0) * lampNear;
   const lampGleam = gleam(world, s.view, lampward, rough) * L.warmSpecular * lampNear;
-  const seen = s.material === HERO.glass ? cabin(p, s.sight, inner) : NONE;
+  const seen = s.material === HERO.glass ? cabin(p, s.sight, mood.gaze ?? AHEAD, inner) : NONE;
   const matte = 1 - metal;
   const inspected = (held ? 1 : s.highlight) * facing;
   let scanned = 0;
@@ -1187,6 +1280,30 @@ float valueNoise(vec3 p) {
     mix(mix(hash3(i + ivec3(0, 0, 1)), hash3(i + ivec3(1, 0, 1)), u.x),
         mix(hash3(i + ivec3(0, 1, 1)), hash3(i + ivec3(1, 1, 1)), u.x), u.y), u.z);
 }
+ivec3 foilFlat(vec3 q, out vec3 off) {
+  ivec3 first = ivec3(floor(q - 0.5));
+  ivec3 cell = first;
+  float nearest = 1e9;
+  off = vec3(0.0);
+  for (int corner = 0; corner < 8; corner++) {
+    ivec3 at = first + ivec3(corner & 1, (corner >> 1) & 1, corner >> 2);
+    vec3 d = q - vec3(at) - 0.15
+      - 0.7 * vec3(hash3(at), hash3(at + ivec3(5, 0, 0)), hash3(at + ivec3(0, 5, 0)));
+    float reach = dot(d, d);
+    if (reach < nearest) {
+      nearest = reach;
+      cell = at;
+      off = d;
+    }
+  }
+  return cell;
+}
+vec3 foilTurn(ivec3 cell) {
+  return vec3(
+    hash3(cell + ivec3(0, 7, 0)),
+    hash3(cell + ivec3(31, 7, 17)),
+    hash3(cell + ivec3(62, 7, 34))) - 0.5;
+}
 vec3 bay(vec3 r, float rough) {
   float h = r.z * (4.2 - 2.6 * rough);
   float horizon = exp(-h * h);
@@ -1277,6 +1394,7 @@ void cabinBox(inout CabinHit hit, vec3 p, vec3 way, vec3 at, vec3 size, int fini
     hit = CabinHit(enter, local, facing, at, size, finish);
   }
 }
+uniform vec2 u_gaze;
 const vec3 CABIN_COLOR[${CABIN_COLOR.length}] = vec3[${CABIN_COLOR.length}](${CABIN_COLOR.map((color) => glslVec3(color)).join(', ')});
 vec3 cabin(vec3 p, vec3 sight) {
   vec3 way = -sight;
@@ -1302,7 +1420,13 @@ ${cabGlsl(CABS[1])}
   vec3 light = ${glslVec3(L.cabinLight)} * lift;
   vec3 cool = ${glslVec3(L.consoleCool)};
   vec3 local = hit.local;
-  if (hit.finish == ${CABIN.shell}) {
+    if (hit.finish == ${CABIN.shell}) {
+    vec2 aside = vec2(cos(u_gaze.x), sin(u_gaze.x));
+    vec2 down = vec2(cos(u_gaze.y), sin(u_gaze.y));
+    float ahead = dot(local.xy, aside);
+    local = vec3(ahead * down.x - local.z * down.y, local.y * aside.x - local.x * aside.y,
+      local.z * down.x + ahead * down.y);
+
     float visor = smoothstep(0.3, 0.38, local.x) * (1.0 - smoothstep(0.46, 0.54, abs(local.z - 0.02)));
     float streak = visor * (1.0 - smoothstep(0.02, 0.1, abs(local.z - 0.3 + local.y * 0.12))) * 0.5;
     float stripe = (1.0 - smoothstep(0.14, 0.2, abs(local.y))) * (1.0 - visor);
@@ -1350,8 +1474,8 @@ float deckLine(float d, float half_, float pixel) {
 float gridDistance(float v, float step_) {
   return abs(v - floor(v / step_ + 0.5) * step_);
 }
-/** deck: grid spacing, shockwave radius, shockwave strength. */
-vec3 deckLines(vec2 at, float pixel, vec3 deck) {
+/** deck: grid spacing, shockwave radius, shockwave strength, wear. */
+vec3 deckLines(vec2 at, float pixel, vec4 deck) {
   float minor = max(deckLine(gridDistance(at.x, deck.x), ${g(L.gridMinor)}, pixel),
                     deckLine(gridDistance(at.y, deck.x), ${g(L.gridMinor)}, pixel));
   float major = max(deckLine(gridDistance(at.x, deck.x * 4.0), ${g(L.gridMajor)}, pixel),
@@ -1374,7 +1498,7 @@ vec3 deckLines(vec2 at, float pixel, vec3 deck) {
  */
 vec3 shadeHero(int material, float toneIn, float edge, vec3 p, vec3 n, vec3 inward, mat3 turn, mat3 toShade, vec3 at, vec3 sight,
                vec3 view, float pixel, float curveIn, float key, float open, vec3 identity, float glow,
-               float highlight, float flash, vec3 deck, vec4 mood, vec4 under, vec4 warm, vec3 keyColor, vec3 rimFrom, float contact,
+               float highlight, float flash, vec4 deck, vec4 mood, vec4 under, vec4 warm, vec3 keyColor, vec3 rimFrom, float contact,
                vec4 lampAt, vec4 lampLight, vec2 bake) {
   bool sculpted = bake.x < ${g((1 + UNBAKED) / 2)};
   bool held = highlight > ${g(HELD / 2)};
@@ -1402,7 +1526,21 @@ vec3 shadeHero(int material, float toneIn, float edge, vec3 p, vec3 n, vec3 inwa
   }
   float down = 1.0;
   if (material == ${HERO.deck}) {
-    down += ${g(L.deckPool)} * exp(-dot(p.xy, p.xy) / ${g(L.deckPoolReach ** 2)});
+        down += ${g(L.deckPool)} * exp(-dot(p.xy, p.xy) / ${g(L.deckPoolReach ** 2)});
+    if (deck.w > 0.0) {
+      float plate = hash3(ivec3(ivec2(floor(p.xy / (deck.x * 4.0))), 7));
+      vec2 way = plate > 0.5 ? p.xy : p.yx;
+      float brushed = valueNoise(vec3(way * vec2(5.0, 150.0), plate * 40.0));
+      float scuff = smoothstep(0.6, 0.8, valueNoise(vec3(way * vec2(7.0, 46.0) + vec2(31.0, 0.0), plate * 9.0)));
+      vec2 off = p.xy - vec2(${g(DECK_WEAR.burnAt)}, 0.0);
+      float burnt = smoothstep(0.25, 0.75, valueNoise(vec3(p.xy * 6.0 + vec2(3.0, 0.0), 11.0)))
+        * exp(-dot(off, off) / ${g(DECK_WEAR.burnReach ** 2)});
+      metal += ${g(DECK_WEAR.metal)} * deck.w;
+      rough = mix(rough, ${g(DECK_WEAR.rough)} + 0.22 * (plate - 0.5) + 0.2 * (brushed - 0.5) - 0.12 * scuff, deck.w);
+      down *= 1.0 - ${g(DECK_WEAR.burn)} * burnt * deck.w;
+      base = mix(base, ${glslVec3(DECK_WEAR.plate)} * (0.7 + 0.45 * plate + 0.35 * (brushed - 0.5) + 0.6 * scuff), deck.w);
+    }
+
   }
   bool painted = FINISH_CHIP[material] > 0.0;
   float ragged = painted ? wearNoise(p) : 0.0;
@@ -1429,18 +1567,24 @@ vec3 shadeHero(int material, float toneIn, float edge, vec3 p, vec3 n, vec3 inwa
     relief += (valueNoise(p * ${g(L.warpScale)} + vec3(0.0, 50.0, 0.0)) - 0.5) * wander * along_(vec3(0.0, 1.0, 0.0), n)
       + (valueNoise(p * ${g(L.warpScale)} + vec3(90.0, 0.0, 0.0)) - 0.5) * wander * along_(vec3(0.0, 0.0, 1.0), n);
   }
-  if (material == ${HERO.foil}) {
-    vec3 fold = vec3(
-      valueNoise(p * ${g(L.crumpleScale)}),
-      valueNoise(p * ${g(L.crumpleScale)} + vec3(31.0, 0.0, 17.0)),
-      valueNoise(p * ${g(L.crumpleScale)} + vec3(62.0, 0.0, 34.0))) - 0.5;
-    vec3 crease = (abs(fold) * 4.0 - 0.5) * ${g(L.crumple)};
+  float bigSeen = 1.0 - smoothstep(${g(L.creaseFine[0])}, ${g(L.creaseFine[1])}, pixel * ${g(L.crumpleScale)});
+  if (material == ${HERO.foil} && bigSeen > 0.0) {
+    vec3 q = vec3(
+      dot(p, vec3(0.62, 0.41, -0.3)),
+      dot(p, vec3(-0.55, 1.12, 0.37)),
+      dot(p, vec3(0.33, -0.48, 1.05))) * ${g(L.crumpleScale)};
+    vec3 off;
+    vec3 fineOff;
+    vec3 turned = foilTurn(foilFlat(q, off));
+    float fineSeen = 1.0 - smoothstep(${g(L.creaseFine[0])}, ${g(L.creaseFine[1])}, pixel * ${g(L.crumpleScale * L.crinkleScale)});
+    vec3 creased = fineSeen > 0.0 ? foilTurn(foilFlat(q * ${g(L.crinkleScale)}, fineOff)) : vec3(0.0);
+    vec3 crease = (turned * ${g(L.crumple)} + off * ${g(L.crumpleBow)}) * bigSeen + creased * ${g(L.crinkle)} * fineSeen;
     relief += crease - n * dot(crease, n);
   }
   float roundOver = ${g(L.bevel)} + pixel * 0.7;
   float swing = !sculpted && edge < roundOver ? pow(1.0 - edge / roundOver, 1.5) * ${g(L.bevelLean)} : 0.0;
   relief = normalize(relief - inward * swing);
-  float soot = (1.0 - smoothstep(${g(L.sootFull)}, ${g(L.sootFrom)}, p.x)) * smoothstep(0.2, 0.62, dirt + 0.12)
+  float soot = !sculpted ? 0.0 : (1.0 - smoothstep(${g(L.sootFull)}, ${g(L.sootFrom)}, p.x)) * smoothstep(0.2, 0.62, dirt + 0.12)
     * (painted ? 1.0 : 0.5);
   down *= 1.0 - ${g(L.soot)} * soot;
   coat *= 1.0 - 0.85 * soot;

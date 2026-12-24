@@ -1,26 +1,30 @@
 import type { Position } from '../../../shared-types';
 import { hexToRgba } from '../../utils/colorUtils';
-import type { HudLabels } from './hudLabels';
+import { type HudLabels, LABEL_RANK, plateLabel } from './hudLabels';
 import type { HudMarker } from './hudModel';
 import { chevron, type HudCover, type HudRect, RESCUE_INK } from './hudStyle';
 
-const EDGE = 26;
-/** Room for the marker's disc, so it never touches a panel. */
-const OBSTACLE_MARGIN = 20;
-/** The marker's disc, and the least space between it and anything else on the edge. */
-const MARKER_R = 15;
-const MARKER_GAP = 6;
+const EDGE = 30;
+// Room for the halo and the two-line label beside it, so neither touches a panel.
+const OBSTACLE_MARGIN = 22;
+
+/** Two edge markers closer than this along the edge stack instead of overprinting. */
+const MARKER_SPACING = 38;
 
 const screen = { x: 0, y: 0 };
-/** The ground already taken near the edges this frame, as discs. */
-const placed: { x: number; y: number; r: number }[] = [];
+const placed: EdgePoint[] = [];
 
 type WorldToScreen = (out: { x: number; y: number }, world: Position) => void;
 
-interface EdgePoint {
+export interface EdgePoint {
   x: number;
   y: number;
   edge: 'top' | 'bottom' | 'left' | 'right';
+}
+
+/** True when a screen point is far enough inside the viewport for a place to be its own mark. */
+function inMarkerView(x: number, y: number, viewport: { width: number; height: number }): boolean {
+  return x >= EDGE && x <= viewport.width - EDGE && y >= EDGE && y <= viewport.height - EDGE;
 }
 
 /** A hull this far past an edge, in shares of its radius, is out of sight. */
@@ -214,21 +218,25 @@ function clearOfPanels(
 }
 
 /**
- * Slide a marker along its edge past anything already standing there: another partner's marker, the
- * mark of a blow that is coming, or the place where that body will break in over the edge.
+ * Slide a marker along its edge past any marker already placed there, so two partners flying
+ * together get two readable markers rather than one overprinted blur.
  */
 function clearOfMarkers(point: EdgePoint, width: number, height: number): void {
-  const level = point.edge === 'top' || point.edge === 'bottom';
-  const along = level ? 'x' : 'y';
-  const toward = point[along] >= (level ? width : height) / 2 ? -1 : 1;
   for (let pass = 0; pass < placed.length + 1; pass++) {
     const blocker = placed.find(
-      (other) => Math.hypot(other.x - point.x, other.y - point.y) < other.r + MARKER_R
+      (other) =>
+        Math.abs(other.x - point.x) < MARKER_SPACING && Math.abs(other.y - point.y) < MARKER_SPACING
     );
     if (blocker === undefined) {
       return;
     }
-    point[along] = blocker[along] + toward * (blocker.r + MARKER_R + MARKER_GAP);
+    if (point.edge === 'top' || point.edge === 'bottom') {
+      const toward = point.x >= width / 2 ? -1 : 1;
+      point.x = blocker.x + toward * MARKER_SPACING;
+    } else {
+      const toward = point.y >= height / 2 ? -1 : 1;
+      point.y = blocker.y + toward * MARKER_SPACING;
+    }
   }
 }
 
@@ -237,17 +245,36 @@ export function beginEdgeMarkers(): void {
   placed.length = 0;
 }
 
-/** Keep a disc of ground clear of edge markers for the rest of the frame. */
-export function holdEdge(x: number, y: number, r: number): void {
-  placed.push({ x, y, r });
+/**
+ * Where on the screen's edge a threat out of view is marked, or null while its body shows. It
+ * asks before the crew's markers do, so theirs move along for it.
+ */
+export function threatEdgePoint(
+  ship: { x: number; y: number },
+  body: { x: number; y: number },
+  reach: number,
+  viewport: { width: number; height: number },
+  panels: readonly HudRect[]
+): EdgePoint | null {
+  const { width, height } = viewport;
+  const inside = reach * 0.3;
+  if (body.x > -inside && body.y > -inside && body.x < width + inside && body.y < height + inside) {
+    return null;
+  }
+  const point = edgePoint(ship.x, ship.y, body.x, body.y, width, height);
+  clearOfPanels(point, panels, width, height);
+  clearOfMarkers(point, width, height);
+  placed.push(point);
+  return point;
 }
 
 /**
- * Off-screen markers: a lit chevron at the screen's edge toward each partner, in their own color,
- * so the pair always knows which way the other one is. Who they are, how far and how they fare is
- * said once, in the roster. A downed partner's is a medic's cross in rescue amber. A partner hidden
- * under a HUD panel gets one at that panel's edge. Markers slide along the edge to stay clear of the
- * panels, of each other and of a body about to break in.
+ * Off-screen markers: a lit chevron at the screen edge pointing at each partner (and at the
+ * furnace a tow is headed for), so the pair always knows where the other one is. A desktop adds the
+ * name; how far is said once, in the roster (and the tow's in the pilot panel). A phone's chevron
+ * stands alone in its owner's color, for its sky is small, until a partner needs a rescue. A
+ * partner hidden under a HUD panel gets one at that panel's edge. Markers slide along
+ * the edge to stay clear of the HUD panels.
  */
 export function drawEdgeMarkers(
   ctx: CanvasRenderingContext2D,
@@ -269,56 +296,104 @@ export function drawEdgeMarkers(
   project(screen, origin);
   const originX = screen.x;
   const originY = screen.y;
+  const px = compact ? 12 : 13;
   ctx.save();
   for (const marker of markers) {
     project(screen, marker.position);
-    const { x, y } = screen;
-    const hidden = partnerHidden(x, y, marker.radius * worldScale, viewport, covers);
+    const hidden =
+      marker.kind === 'destination'
+        ? inMarkerView(screen.x, screen.y, viewport)
+          ? null
+          : 'off-screen'
+        : partnerHidden(screen.x, screen.y, marker.radius * worldScale, viewport, covers);
     if (hidden === null) {
       continue;
     }
     // A partner flying under a panel is as hidden as one off-screen: beacon at the panel's edge.
     const point =
       hidden === 'off-screen'
-        ? edgePoint(originX, originY, x, y, viewport.width, viewport.height)
-        : panelEntry(originX, originY, x, y, hidden);
+        ? edgePoint(originX, originY, screen.x, screen.y, viewport.width, viewport.height)
+        : panelEntry(originX, originY, screen.x, screen.y, hidden);
     clearOfPanels(point, panels, viewport.width, viewport.height);
     clearOfMarkers(point, viewport.width, viewport.height);
-    holdEdge(point.x, point.y, MARKER_R);
-    const bearing = Math.atan2(y - originY, x - originX);
-    const downed = marker.kind === 'downed-partner';
-    const ink = downed ? RESCUE_INK : marker.color;
-    const pulse = downed ? 0.5 + 0.5 * Math.sin(now / 150) : 0;
-    const size = (compact ? 8.5 : 10) * (1 + pulse * 0.12);
+    placed.push(point);
+    const bearing = Math.atan2(screen.y - originY, screen.x - originX);
+    const ink = marker.kind === 'downed-partner' ? RESCUE_INK : marker.color;
+    const pulse = marker.kind === 'downed-partner' ? 0.5 + 0.5 * Math.sin(now / 150) : 0;
+    const size = (compact ? 8 : 9) * (1 + pulse * 0.25);
 
-    // Dark disc, then the chevron with a lit edge.
-    const r = size + 5;
+    // Halo disc, then the chevron with a lit edge.
     ctx.beginPath();
-    ctx.arc(point.x, point.y, r, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(4, 8, 20, 0.88)';
+    ctx.arc(point.x, point.y, size + 5, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(4, 8, 20, 0.72)';
     ctx.fill();
-    ctx.strokeStyle = hexToRgba(ink, 0.6 + 0.4 * pulse);
-    ctx.lineWidth = downed ? 2 : 1.25;
+    ctx.strokeStyle = hexToRgba(ink, 0.55 + 0.4 * pulse);
+    ctx.lineWidth = 1.25;
     ctx.stroke();
-    if (downed) {
-      const arm = size * 0.62;
-      const half = size * 0.22;
-      ctx.fillStyle = ink;
-      ctx.fillRect(point.x - arm, point.y - half, arm * 2, half * 2);
-      ctx.fillRect(point.x - half, point.y - arm, half * 2, arm * 2);
-      const out = r + 5;
-      chevron(
-        ctx,
-        point.x + Math.cos(bearing) * out,
-        point.y + Math.sin(bearing) * out,
-        size * 0.6,
-        bearing,
-        ink
+    if (marker.kind === 'destination') {
+      // A furnace destination wears a small flame-gold diamond instead of a crew chevron.
+      ctx.beginPath();
+      ctx.moveTo(point.x + Math.cos(bearing) * size, point.y + Math.sin(bearing) * size);
+      ctx.lineTo(
+        point.x + Math.cos(bearing + 2.3) * size * 0.7,
+        point.y + Math.sin(bearing + 2.3) * size * 0.7
       );
+      ctx.lineTo(
+        point.x - Math.cos(bearing) * size * 0.25,
+        point.y - Math.sin(bearing) * size * 0.25
+      );
+      ctx.lineTo(
+        point.x + Math.cos(bearing - 2.3) * size * 0.7,
+        point.y + Math.sin(bearing - 2.3) * size * 0.7
+      );
+      ctx.closePath();
+      ctx.fillStyle = ink;
+      ctx.fill();
     } else {
       chevron(ctx, point.x, point.y, size, bearing, ink);
     }
-    labels.reserve(point.x, point.y, r * 2, r * 2);
+
+    labels.reserve(point.x, point.y, (size + 5) * 2, (size + 5) * 2);
+    const downed = marker.kind === 'downed-partner';
+    if (compact && !downed) {
+      continue;
+    }
+    // The name on a plate: inward from the edge, or along it when something is there.
+    const text = downed ? `RESCUE ${marker.label.toUpperCase()}` : marker.label;
+    const plate = plateLabel(ctx, [{ text, px, ink }], ink);
+    labels.request({
+      id: `beacon:${marker.id}`,
+      rank: LABEL_RANK.beacon,
+      width: plate.width,
+      height: plate.height,
+      spots: beaconSpots(point, size + 9, plate.width, plate.height),
+      paint: plate.paint,
+    });
   }
   ctx.restore();
+}
+
+/** Beside a beacon, starting on the side away from its edge. */
+function beaconSpots(
+  point: EdgePoint,
+  gap: number,
+  width: number,
+  height: number
+): Array<{ x: number; y: number }> {
+  const right = { x: point.x + gap + width / 2, y: point.y };
+  const left = { x: point.x - gap - width / 2, y: point.y };
+  const under = { x: point.x, y: point.y + gap + height / 2 };
+  const over = { x: point.x, y: point.y - gap - height / 2 };
+  switch (point.edge) {
+    case 'left':
+      return [right, under, over];
+    case 'right':
+      return [left, under, over];
+    case 'top':
+      return [under, right, left];
+    case 'bottom':
+      return [over, right, left];
+    default:
+      throw new Error(`Unknown screen edge: ${point.edge satisfies never}`);
+  }
 }

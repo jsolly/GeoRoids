@@ -9,8 +9,8 @@
   ],
   "port": 4470,
   "stackArgs": [],
-  "command": "'bash' 'live.sh'",
-  "askedAt": 1798105892078,
+  "command": "'bash' 'bench.sh'",
+  "askedAt": 1798105917076,
   "scratch": {
     "cwd": "/tmp/claude-0/s/855914813762/scratchpad/shipbake/bench4",
     "folders": [

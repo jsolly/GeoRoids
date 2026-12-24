@@ -26,12 +26,16 @@ const HIT_MERGE_MS = 420;
 const READOUT_MS = 2600;
 /** A hull at or above this share is sound: no ring and no percentage on any ship. */
 const HULL_SOUND = 0.995;
-/** The AI worker's hull green (`CREW_LOOK.worker`). */
-const WORKER_INK = '#65D6A4';
+/** The AI worker's bone hull (`CREW_LOOK.worker`). */
+const WORKER_INK = '#D2C6B0';
 /** Rescue pulses and hit sparks reach this far past the ring. */
 const RING_BLEED = 30;
 /** A downed pilot's medallion, in HUD units. */
 const RESCUE_R = { desktop: 25, phone: 21 } as const;
+/** Names keep off this much of a flying hull's exhaust: how long and how wide, in hull radii. */
+const PLUME = { length: 2.4, width: 1.5, fromSpeed: SHIP.MAX_VELOCITY * 0.08 } as const;
+/** A partner's name fades to `faint` as they come this close to your ship, in rings of theirs. */
+const CLOSE = { near: 2, far: 4, faint: 0.4 } as const;
 const SPAWN_SHIELD_FRAMES = SHIP.INVINCIBILITY_DURATION_FRAMES;
 
 interface TagMemory {
@@ -43,12 +47,15 @@ interface TagMemory {
 }
 
 const screen = { x: 0, y: 0 };
+/** Your own ship's screen point. */
+const home = { x: 0, y: 0 };
 
 /**
  * Crew status at the point of action: every partner's ship wears a nameplate in their callsign
  * color, and once they are hurt a hull arc and the percentage under their name; your own ship
  * wears a slim arc only while it is hurt. A sound crew in formation is therefore names and hulls,
- * never a knot of rings. A spawn shield shows as a bubble. Your own hit rings the ship red, points
+ * never a knot of rings. A name sits clear of its ship's exhaust and fades while they fly at your
+ * side. A spawn shield shows as a bubble. Your own hit rings the ship red, points
  * a crescent at what hit you and throws the damage out as one figure on the side away from the
  * blow; a partner's only blinks their ring, because the number is theirs to read. A partner
  * out of sight, past the edge or under a HUD panel, loses the tag; the edge markers put a beacon
@@ -76,10 +83,14 @@ export class ShipTags {
       memory.seen = false;
     }
     ctx.save();
+    const own = players.find((player) => player.id === localId);
+    if (own) {
+      project(home, own.ship.position);
+    }
     for (const player of players) {
       const ship = player.ship;
       if (player.botRole !== undefined) {
-        // An AI worker is not crew: it wears only its name, in the worker green.
+        // An AI worker is not crew: it wears only its name, in the worker bone.
         if (!ship.exploding && ship.health > 0) {
           project(screen, ship.position);
           const hull = ship.r * worldScale;
@@ -196,6 +207,22 @@ export class ShipTags {
       damage.drawCrescent(ctx, screen, ringR, now);
     }
     if (!local) {
+      if (Math.hypot(ship.velocity.x, ship.velocity.y) > PLUME.fromSpeed) {
+        // The plume's box on the screen: its long axis runs back from the bells.
+        const back = { x: -Math.cos(ship.angle), y: Math.sin(ship.angle) };
+        const middle = shipR * (1 + PLUME.length / 2);
+        const along = shipR * PLUME.length;
+        const across = shipR * PLUME.width;
+        labels.reserve(
+          screen.x + back.x * middle,
+          screen.y + back.y * middle,
+          Math.abs(back.x) * along + Math.abs(back.y) * across,
+          Math.abs(back.y) * along + Math.abs(back.x) * across,
+          LABEL_RANK.crewName
+        );
+      }
+      const apart = Math.hypot(screen.x - home.x, screen.y - home.y) / ringR;
+      const clear = Math.max(0, Math.min(1, (apart - CLOSE.near) / (CLOSE.far - CLOSE.near)));
       this.nameplate(
         ctx,
         labels,
@@ -206,7 +233,9 @@ export class ShipTags {
           : null,
         (showFigure ? ringR : shipR * 1.2) + 4,
         callsign,
-        compact
+        compact,
+        // A hurt partner's reading never fades.
+        showFigure ? 1 : CLOSE.faint + (1 - CLOSE.faint) * clear
       );
     }
     if (!showFigure) {
@@ -489,7 +518,7 @@ export class ShipTags {
     }
   }
 
-  /** A partner's name on a dark plate `reach` from their hull, under it when there is room. */
+  /** A partner's name on a dark plate `reach` from their hull, on the first side with room. */
   private nameplate(
     ctx: CanvasRenderingContext2D,
     labels: HudLabels,
@@ -498,7 +527,8 @@ export class ShipTags {
     status: { text: string; ink: string } | null,
     reach: number,
     ink: string,
-    compact: boolean
+    compact: boolean,
+    alpha = 1
   ): void {
     const px = compact ? 13 : 14;
     const plate = plateLabel(
@@ -515,7 +545,10 @@ export class ShipTags {
       width: plate.width,
       height: plate.height,
       spots: aroundSpots(screen.x, screen.y, reach, plate.width, plate.height),
-      paint: plate.paint,
+      paint: (target, x, y) => {
+        target.globalAlpha *= alpha;
+        plate.paint(target, x, y);
+      },
     });
   }
 

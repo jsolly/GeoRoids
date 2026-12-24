@@ -644,10 +644,12 @@ export const scenarios = {
     // haul is one straight run with the cargo trailing through the intake.
     stage: (layout) => {
       const town = layoutFor(layout.profile, TOWN);
-      return haulScene(
-        { ...town, at: (along, across) => town.at(along - 620, across) },
-        { material: 'rubble', ore: 'rubble', size: 34, look: 1 }
-      );
+      const road = { ...town, at: (along, across) => town.at(along - 620, across) };
+      return {
+        ...haulScene(road, { material: 'rubble', ore: 'rubble', size: 34, look: 1 }),
+        // The crew variant stands its wingmen beside this scene, not out in the open field.
+        beside: road,
+      };
     },
     steps: [
       { action: 'tow', rock: 'cargo', dragMs: 0, captures: { attach: 'attach' } },
@@ -919,13 +921,13 @@ function withCrew(name) {
     pilots: 3,
     crewVariant: true,
     stage: (layout) => {
-      const scene = solo.stage(layout);
+      const { beside = layout, ...scene } = solo.stage(layout);
       const lane = layout.profile.touch ? 150 : 260;
       const back = -180;
       const ahead = back + 26 + layout.profile.standoff + 20;
       return {
         ...scene,
-        wingmen: [layout.at(back, lane), layout.at(back, -lane)],
+        wingmen: [beside.at(back, lane), beside.at(back, -lane)],
         rocks: [
           ...scene.rocks,
           {
@@ -933,7 +935,7 @@ function withCrew(name) {
             material: 'ice',
             size: 26,
             health: 100_000,
-            at: layout.at(ahead, lane),
+            at: beside.at(ahead, lane),
           },
           {
             name: 'right-wing',
@@ -941,7 +943,7 @@ function withCrew(name) {
             size: 26,
             look: 2,
             health: 100_000,
-            at: layout.at(ahead, -lane),
+            at: beside.at(ahead, -lane),
           },
         ],
       };

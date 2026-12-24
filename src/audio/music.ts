@@ -1,18 +1,16 @@
 /**
- * The score: a title theme on the start screen and, in flight, five stems of
- * one arrangement that start on the same sample and are played as three
- * sections (`scoreState.ts`): a quiet cruise, the drums and bass of work, and
- * the whole band for danger and big outcomes. A louder section comes in on the
- * next beat, a peak on a slam of its own; a quieter one waits for the bar and
- * takes over two bars to settle. As a collision nears the score holds its
- * breath: its low end and its kit fall away, and both drop back in on the hit.
+ * The score: a title theme on the start screen and, in flight, four stems of
+ * one arrangement (cruise, pulse, drums, lead) that start on the same sample
+ * and enter one by one as play heats up (`musicIntensity.ts`). A stem coming
+ * in swells in from the next beat; one leaving fades over a couple of seconds.
+ * As a payoff nears the score holds its breath: its low end and its kit fall
+ * away, and both drop back in on the hit.
  *
  * Stingers are musical accents voiced in the chord that is sounding when they
  * land, while the stems dip or drop out under them. A break's sounds on the
  * frame of the event, as the tail of its impact, and a delivery's on the frame
  * its payout lands in the HUD; milestones, builds and discoveries wait for the
- * score's grid. Enter Universe plays a swell that lands as the title fades, and
- * the pilot's death runs the band down and stops it until the ship is whole again.
+ * score's grid. Enter Universe plays a swell that lands as the title fades.
  * Music follows its own checkbox, independently of Sound Effects.
  */
 import type { Position } from '../../shared-types';
@@ -28,17 +26,16 @@ import {
   registerMusicSession,
 } from './audioRuntime';
 import type { Mixer } from './mixer';
-import { registerMusicThreatListener, resetMusicThreats } from './musicThreat';
-import { type DecodedAsset, readyAsset, requestAsset } from './sampleBank';
 import {
-  dropToCruise,
-  holdPeak,
   noteLanding,
-  readScoreState,
-  registerScoreStateListener,
-  resetScoreState,
-  type ScoreSection,
-} from './scoreState';
+  readBuildUp,
+  readMusicIntensity,
+  registerIntensityJumpListener,
+  resetMusicIntensity,
+} from './musicIntensity';
+import { registerMusicThreatListener, resetMusicThreats } from './musicThreat';
+import { registerRouteMusicListener, resetRouteMusic } from './routeMusic';
+import { type DecodedAsset, readyAsset, requestAsset } from './sampleBank';
 import {
   LAUNCH_SWELL_SECONDS,
   type MusicAssetId,
@@ -47,65 +44,48 @@ import {
   SCORE_CHORD_SET,
   SCORE_LOOP_SECONDS,
   SCORE_PROGRESSION,
-  SCORE_STEMS,
-  type ScoreStemId,
 } from './soundBank';
 import { planBoundPlayback } from './spatialAudio';
 
-/**
- * How loud each stem plays in each section. The three sections are heard about
- * 4 dB apart, near -18, -14 and -10.5 LUFS with a ship's own sounds over them,
- * so a player hears which one they are in: a cruise is the pad, its heartbeat
- * and a slow tune, work adds the drums and the bass, and a peak is everything.
- */
-const SECTION_MIX: Record<ScoreSection, Record<ScoreStemId, number>> = {
-  cruise: {
-    'score-cruise': 0.5,
-    'score-pulse': 0.5,
-    'score-flow': 0.12,
-    'score-work': 0,
-    'score-peak': 0,
-  },
-  work: {
-    'score-cruise': 0.3,
-    'score-pulse': 0,
-    'score-flow': 0.3,
-    'score-work': 0.42,
-    'score-peak': 0,
-  },
-  peak: {
-    'score-cruise': 0.2,
-    'score-pulse': 0,
-    'score-flow': 0.45,
-    'score-work': 0.8,
-    'score-peak': 1,
-  },
+const STEMS = ['score-cruise', 'score-pulse', 'score-drums', 'score-lead'] as const;
+type StemId = (typeof STEMS)[number];
+
+/** Intensity at which each stem starts to enter and is fully in. */
+const STEM_GATES: Record<StemId, readonly [number, number]> = {
+  'score-cruise': [-1, 0],
+  'score-pulse': [0.14, 0.3],
+  'score-drums': [0.42, 0.55],
+  'score-lead': [0.62, 0.8],
 };
-const SECTION_ORDER: Record<ScoreSection, number> = { cruise: 0, work: 1, peak: 2 };
-/** Fast, turning flight opens the plucks by this much in a cruise. */
-const FLOW_RANGE = 1.2;
-/** A line under full load, or a rock about to break, lifts the working band by this share. */
-const EFFORT_RANGE = 0.9;
-/** The effort moves the band in steps this big, so a trembling line never re-schedules it every look. */
-const EFFORT_STEP = 0.25;
-/** How much of each stem a complete build takes away, on top of its lows: the kit and the lead go. */
-const BUILD_CUT: Record<ScoreStemId, number> = {
-  'score-cruise': 0.2,
-  'score-pulse': 0.8,
-  'score-flow': 0.3,
-  'score-work': 0.8,
-  'score-peak': 0.9,
+
+/**
+ * The stems are written as one mix, so they all play at the same drive; each
+ * extra stem in takes a little off every other (`CROWD_TRIM`), so the full
+ * band lands about 3 dB over a cruise. Sections open and close with the
+ * action, and a payoff still stands over them because the score holds its
+ * breath first (`readBuildUp`).
+ */
+const SCORE_DRIVE = 0.56;
+const CROWD_TRIM = 0.08;
+/** How much of each stem a complete build takes away, on top of its lows: the kit and the lead go, the groove thins. */
+const BUILD_CUT: Record<StemId, number> = {
+  'score-cruise': 0.3,
+  'score-pulse': 0.5,
+  'score-drums': 0.9,
+  'score-lead': 0.9,
 };
 /**
- * The title theme sits level with a working score and 4 dB under a peak: the
- * loudest thing in a session is something the player does in it.
+ * The title theme plays at about -14 LUFS, level with busy play and a little
+ * over a quiet cruise, and leaves headroom for Enter Universe's launch hit to be
+ * the loudest moment of the session's start.
  */
-const TITLE_LEVEL = 0.36;
+const TITLE_LEVEL = 0.55;
 
 const BEAT_SECONDS = SCORE_BAR_SECONDS / 4;
-type Grid = 'none' | 'beat' | 'bar';
+type Grid = 'none' | 'eighth' | 'beat' | 'bar';
 const GRID_SECONDS: Record<Grid, number> = {
   none: 0,
+  eighth: BEAT_SECONDS / 2,
   beat: BEAT_SECONDS,
   bar: SCORE_BAR_SECONDS,
 };
@@ -125,13 +105,10 @@ interface StingerSpec {
   /** Seconds the accent waits after the event it answers. */
   delaySeconds?: number;
   /**
-   * A big outcome: the band drops out under the accent and comes back in this section on
-   * a later half bar (`dropAndReturn`): whole and led in by a fill, or swelling up from nothing
-   * as a cruise, so the accent's own chord is left to ring.
+   * A big outcome: the band drops out under the accent and comes back whole on
+   * a later half bar, led in by a fill and still under the hit (`dropAndReturn`).
    */
-  drop?: 'peak' | 'cruise';
-  /** The band stops with the accent and stays out until the ship respawns. */
-  silence?: boolean;
+  drop?: boolean;
 }
 
 /**
@@ -142,7 +119,7 @@ interface StingerSpec {
 const STINGERS = {
   launch: {
     asset: 'stinger-launch',
-    level: 0.5,
+    level: 0.8,
     grid: 'none',
     duck: [0, 0],
     perChord: false,
@@ -161,7 +138,7 @@ const STINGERS = {
   /** A towed rock's smash: its own brass-and-toms family, a size above a break's. */
   smash: {
     asset: 'stinger-smash',
-    drop: 'peak',
+    drop: true,
     level: 0.26,
     delaySeconds: 0.12,
     grid: 'none',
@@ -171,7 +148,7 @@ const STINGERS = {
   },
   delivery: {
     asset: 'stinger-delivery',
-    drop: 'cruise',
+    drop: true,
     level: 0.42,
     grid: 'none',
     duck: [8, 1.6],
@@ -180,36 +157,26 @@ const STINGERS = {
   },
   milestone: {
     asset: 'stinger-milestone',
-    drop: 'peak',
+    drop: true,
     level: 1.35,
     grid: 'beat',
     duck: [10, 3],
     perChord: false,
     minGapSeconds: 3,
   },
-  /** The hull took a blow: brass out of key, under the hit, before the danger section comes in. */
-  hurt: {
-    asset: 'stinger-hurt',
-    level: 0.4,
-    delaySeconds: 0.1,
-    grid: 'none',
-    duck: [0, 0],
-    perChord: true,
-    minGapSeconds: 4,
-  },
   death: {
     asset: 'stinger-death',
-    level: 0.75,
-    silence: true,
-    delaySeconds: 0.12,
+    level: 0.7,
+    // After the explosion's hit has fallen away, alongside the respawn swell.
+    delaySeconds: 0.7,
     grid: 'none',
-    duck: [0, 0],
+    duck: [12, 2.5],
     perChord: false,
     minGapSeconds: 2,
   },
   discovery: {
     asset: 'stinger-discovery',
-    drop: 'peak',
+    drop: true,
     level: 1.1,
     grid: 'bar',
     duck: [6, 2.2],
@@ -218,7 +185,7 @@ const STINGERS = {
   },
   'build-complete': {
     asset: 'stinger-build',
-    drop: 'peak',
+    drop: true,
     level: 1.35,
     grid: 'beat',
     duck: [9, 2.6],
@@ -228,28 +195,20 @@ const STINGERS = {
 } as const satisfies Record<string, StingerSpec>;
 type StingerId = keyof typeof STINGERS;
 
-/**
- * The bar the score comes in on: the first of the two that build to the cruise's downbeat, so a
- * launch arrives in the world on the way up and the open bars are still 12 s off.
- */
-const SCORE_ENTRY_SECONDS = 6 * SCORE_BAR_SECONDS;
-
 /** Everything flight needs, fetched while the title plays so Enter Universe never waits. */
 const FLIGHT_MUSIC: readonly MusicAssetId[] = [
-  ...SCORE_STEMS,
+  ...STEMS,
   ...Object.values(STINGERS).map((spec) => spec.asset),
   'score-fill',
-  'score-slam',
 ];
 
 const TITLE_FADE_SECONDS = 1.2;
-/** A stem entering is up within a tenth of a second of its grid line; one leaving takes about two bars. */
-const STEM_RISE_CONSTANT = 0.03;
-const STEM_FALL_CONSTANT = 1.1;
-/** A level that only follows flight, effort or a build glides instead. */
-const STEM_FOLLOW_CONSTANT = 0.35;
-/** The score's look at what the pilot is doing, between the moments that wake it. */
-const SCORE_TICK_MS = 250;
+/** A stem swells in over about a beat from its grid line rather than stepping in. */
+const STEM_RISE_CONSTANT = 0.18;
+const STEM_FALL_CONSTANT = 0.7;
+const INTENSITY_TICK_MS = 250;
+/** A rise in intensity at least this big between two looks is a surge. */
+const SURGE = 0.25;
 /** Never schedule onto a grid line closer than this: the audio thread needs the notice. */
 const SCHEDULE_LEAD_SECONDS = 0.03;
 /** Only world events heard at this volume or more earn a musical answer. */
@@ -259,23 +218,14 @@ const DROP_FLOOR = 0.08;
 /** The band comes back on the first half bar at least this long after the accent lands, s: about a bar in all. */
 const DROP_MIN_SECONDS = 0.8;
 /**
- * The level of the drum fill that leads the band in: up front when a launch lands, under the
- * hit it stopped for after a drop.
+ * How the band comes in, against its full-intensity level, with the level of the drum fill that
+ * leads it. Launched into play it lands a little hot (about +2 dB). Back from a drop it lands under
+ * the hit it stopped for: the return is an answer, and its kick must never outweigh a smash.
  */
-const LANDING_FILL = 0.45;
-const RETURN_FILL = 0.4;
-/** The slam a peak enters on by itself. */
-const SLAM_LEVEL = 0.5;
-/** Bars the whole band plays for after a big outcome brings it back. */
-const PAYOFF_BARS = 2;
-/** How long a payout's chord rings before the cruise starts to come up under it, s. */
-const REST_SECONDS = 1.6;
-/**
- * After a death the band stays out until the ship is whole again, but at least long enough for
- * its run-down to be heard out, s; with no respawn it comes back by itself.
- */
-const DEATH_QUIET_SECONDS = 2.6;
-const DEATH_HOLD_SECONDS = 20;
+const LANDING = { lift: 1.25, fill: 0.62 } as const;
+const RETURN = { lift: 0.8, fill: 0.4 } as const;
+/** How long the whole band holds before the intensity model takes the stems back, in bars. */
+const DROP_HOLD_BARS = 2;
 /**
  * A delivery's silence runs from the swallow's hit to the HUD's payout landing, about a second
  * later. If no payout has landed this long after the hit, the band comes back without it, s.
@@ -288,18 +238,16 @@ interface Loop {
 }
 
 let title: Loop | null = null;
-let stems: Map<ScoreStemId, Loop> | null = null;
+let stems: Map<StemId, Loop> | null = null;
 /** Context time at which the score's loop position zero sounds. */
 let scoreOrigin = 0;
-const SILENT_STEMS: Record<ScoreStemId, number> = {
-  'score-cruise': 0,
+let stemTargets: Record<StemId, number> = {
+  'score-cruise': 1,
   'score-pulse': 0,
-  'score-flow': 0,
-  'score-work': 0,
-  'score-peak': 0,
+  'score-drums': 0,
+  'score-lead': 0,
 };
-let stemTargets = { ...SILENT_STEMS };
-let section: ScoreSection = 'cruise';
+let intensity = 0;
 let tick: ReturnType<typeof setInterval> | undefined;
 let wanted: 'title' | 'score' | null = null;
 const lastStinger = new Map<StingerId, number>();
@@ -310,13 +258,9 @@ let launchDownbeat = 0;
  * launch's downbeat, so it lands on the ignition however long the server takes to answer.
  */
 let launching = false;
-/** Context time until which a drop owns the stems' faders; the section waits. */
+/** Context time until which a drop owns the stems' faders; the intensity model waits. */
 let dropUntil = 0;
-/** Context time until which a quieter section is still fading in; only a louder one interrupts it. */
-let settlingUntil = 0;
-/** Context time before which a death keeps the band out, even after the respawn. */
-let quietUntil = 0;
-/** Context time until which the band stays out under a delivery waiting for its payout, or a death waiting for the respawn. */
+/** Context time until which the band stays out under a delivery, waiting for its payout to land. */
 let heldUntil = 0;
 
 /** Assets this module is already waiting on, for the context that requested them. */
@@ -361,9 +305,7 @@ function startLoop(
   output: AudioNode,
   when: number,
   level: number,
-  fade: number,
-  /** Seconds into the loop it comes in at. */
-  entry = 0
+  fade: number
 ): Loop {
   const { context } = mixer;
   const buffer = asset.buffers[0];
@@ -380,7 +322,7 @@ function startLoop(
   gain.gain.setTargetAtTime(level, when, fade / 3);
   source.connect(gain);
   gain.connect(output);
-  source.start(when, asset.loop.start + entry);
+  source.start(when, asset.loop.start);
   return { source, gain };
 }
 
@@ -413,7 +355,6 @@ function stopLoopNow(loop: Loop): void {
 
 function stopTick(): void {
   dropUntil = 0;
-  settlingUntil = 0;
   heldUntil = 0;
   fill?.stop();
   fill = null;
@@ -451,23 +392,24 @@ function desired(): 'title' | 'score' | null {
   return isPlayViewOn() || launching ? 'score' : 'title';
 }
 
-type ScoreState = ReturnType<typeof readScoreState>;
+const smoothstep = (x: number) => x * x * (3 - 2 * x);
 
-function stemLevels(state: ScoreState): Record<ScoreStemId, number> {
-  const mix = { ...SECTION_MIX[state.section] };
-  if (state.section === 'cruise') {
-    mix['score-flow'] += FLOW_RANGE * state.flow;
-  } else {
-    const effort = Math.round(state.effort / EFFORT_STEP) * EFFORT_STEP;
-    if (state.section === 'work') {
-      mix['score-work'] *= 1 + EFFORT_RANGE * effort;
-      mix['score-flow'] *= 1 + EFFORT_RANGE * effort;
-    }
+function stemLevels(level: number, build = 0): Record<StemId, number> {
+  const eased = {} as Record<StemId, number>;
+  for (const id of STEMS) {
+    const [from, to] = STEM_GATES[id];
+    const x = smoothstep(Math.min(1, Math.max(0, (level - from) / (to - from))));
+    // Settle a barely-open stem to silence instead of letting it creep at -40 dB.
+    eased[id] = x < 0.08 ? 0 : x;
   }
-  for (const id of SCORE_STEMS) {
-    mix[id] = Math.round(mix[id] * (1 - BUILD_CUT[id] * state.build) * 100) / 100;
+  const crowd = STEMS.reduce((sum, id) => sum + (id === 'score-cruise' ? 0 : eased[id]), 0);
+  const drive = SCORE_DRIVE / (1 + CROWD_TRIM * crowd);
+  const out = {} as Record<StemId, number>;
+  for (const id of STEMS) {
+    const thinned = 1 - BUILD_CUT[id] * build;
+    out[id] = Math.round(eased[id] * drive * thinned * 100) / 100;
   }
-  return mix;
+  return out;
 }
 
 /** The next line of `grid` at least the scheduling lead, or `delay` seconds, from now, on the score's clock. */
@@ -492,84 +434,69 @@ function chordVariantAt(at: number): number {
   return Math.max(0, SCORE_CHORD_SET.indexOf(chord));
 }
 
-/** Glide one stem to `target` from context time `at`. */
-function fadeStem(loop: Loop, target: number, at: number, constant: number, now: number): void {
-  const { gain } = loop.gain;
-  gain.cancelScheduledValues(now);
-  gain.setValueAtTime(gain.value, now);
-  gain.setTargetAtTime(target, at, constant);
-}
-
 /**
- * Play the section and the levels the game asks for. `hitIn` is set when an
- * event just started a section or resolved a build: the seconds until it is heard.
+ * Follow the intensity and the build-up. `hitIn` is set when a cue just
+ * resolved or lifted them: the seconds until that cue is heard.
  */
-function followGame(hitIn?: number): void {
+function applyIntensity(hitIn?: number): void {
   const mixer = getRunningMixer();
   if (!mixer || !stems) {
     return;
   }
-  const state = readScoreState();
+  const previous = intensity;
+  intensity = readMusicIntensity();
   const now = mixer.context.currentTime;
-  mixer.holdBreath(state.build, hitIn);
+  const build = readBuildUp();
+  mixer.holdBreath(build, hitIn);
   if (now < dropUntil) {
     return;
   }
-  const next = stemLevels(state);
-  const step = SECTION_ORDER[state.section] - SECTION_ORDER[section];
-  if (step <= 0 && now < settlingUntil) {
-    return;
-  }
-  section = state.section;
-  const beat = nextGridTime(mixer, 'beat', hitIn);
-  if (step > 0 && section === 'peak') {
-    fill?.stop();
-    fill = playDrums(mixer, 'score-slam', beat, SLAM_LEVEL);
-  }
-  // A quieter section waits for the bar line; a louder one takes the next beat.
-  const from = step > 0 ? beat : step < 0 ? nextGridTime(mixer, 'bar') : now;
-  const constant =
-    step > 0 ? STEM_RISE_CONSTANT : step < 0 ? STEM_FALL_CONSTANT : STEM_FOLLOW_CONSTANT;
-  for (const [id, loop] of stems) {
-    if (Math.abs(next[id] - stemTargets[id]) >= 0.02 || (next[id] === 0 && stemTargets[id] !== 0)) {
-      fadeStem(loop, next[id], from, constant, now);
-      stemTargets[id] = next[id];
+  const next = stemLevels(intensity, build);
+  // A sudden surge (a break, a smash, a hit) brings the band in on the next
+  // eighth note; a gentle rise still waits for the beat.
+  const entry = nextGridTime(mixer, intensity - previous >= SURGE ? 'eighth' : 'beat', hitIn);
+  for (const id of STEMS) {
+    const loop = stems.get(id);
+    const target = next[id];
+    if (loop === undefined || Math.abs(target - stemTargets[id]) < 0.01) {
+      continue;
     }
+    const rising = target > stemTargets[id];
+    const param = loop.gain.gain;
+    param.cancelScheduledValues(now);
+    param.setValueAtTime(param.value, now);
+    // A stem comes in on the beat, like a player entering; it leaves by fading.
+    param.setTargetAtTime(
+      target,
+      rising ? entry : now,
+      rising ? STEM_RISE_CONSTANT : STEM_FALL_CONSTANT
+    );
+    stemTargets[id] = target;
   }
-  settlingUntil = step < 0 ? from + SCORE_BAR_SECONDS : 0;
 }
 
 function startScore(mixer: Mixer): void {
-  const assets = SCORE_STEMS.map((id) => readyAsset(mixer.context, id));
+  const assets = STEMS.map((id) => readyAsset(mixer.context, id));
   for (const id of FLIGHT_MUSIC) {
     void requestAsset(mixer.context, id);
   }
   if (assets.some((asset) => asset === undefined)) {
-    whenDecoded(SCORE_STEMS);
+    whenDecoded(STEMS);
     return;
   }
   // One start time for every stem keeps them locked to the same grid forever. A launch in
   // flight holds the band for its downbeat, so the score enters on the ignition's hit.
   const when = Math.max(mixer.context.currentTime + 0.05, launchDownbeat);
-  scoreOrigin = when - SCORE_ENTRY_SECONDS;
-  const state = readScoreState();
-  section = state.section;
-  stemTargets = stemLevels(state);
+  scoreOrigin = when;
+  intensity = readMusicIntensity();
+  stemTargets = stemLevels(intensity, readBuildUp());
   stems = new Map(
-    SCORE_STEMS.map((id, index) => [
+    STEMS.map((id, index) => [
       id,
-      startLoop(
-        mixer,
-        assets[index] as DecodedAsset,
-        mixer.layers,
-        when,
-        stemTargets[id],
-        0.3,
-        SCORE_ENTRY_SECONDS
-      ),
+      startLoop(mixer, assets[index] as DecodedAsset, mixer.layers, when, stemTargets[id], 0.9),
     ])
   );
-  tick = setInterval(() => followGame(), SCORE_TICK_MS);
+  tick = setInterval(() => applyIntensity(), INTENSITY_TICK_MS);
 }
 
 function startTitle(mixer: Mixer): void {
@@ -614,7 +541,7 @@ function sync(): void {
     if (!stems) {
       startScore(mixer);
     } else {
-      followGame();
+      applyIntensity();
     }
     return;
   }
@@ -625,64 +552,51 @@ function sync(): void {
 }
 
 /**
- * Stop the band on `hit`, or leave it out if something already holds it there,
- * and bring it back in `next` on the first half bar at or after `back`, led in
- * by a drum fill at level `fillLevel`; a cruise swells back instead. Returns when
- * the band lands.
+ * The whole band (drums and lead included) comes in on the first half bar at or
+ * after `back`, led in by a drum fill (`LANDING`, or `RETURN` after a `hit`), and settles to the
+ * intensity model's level over the next bars. With `hit`, every stem first
+ * falls nearly silent from that context time, or stays out if a delivery
+ * already holds it there. Returns when the band lands.
  */
-function dropAndReturn(
+function bringBandIn(
   mixer: Mixer,
-  playing: Map<ScoreStemId, Loop>,
-  hit: number,
+  playing: Map<StemId, Loop>,
   back: number,
-  next: ScoreSection,
-  fillLevel: number
+  hit: number | null
 ): number {
   const now = mixer.context.currentTime;
   const half = SCORE_BAR_SECONDS / 2;
   const landing = scoreOrigin + Math.ceil((back - scoreOrigin) / half - 1e-6) * half;
-  const levels = stemLevels({ section: next, effort: 0, flow: 0, build: 0 });
+  const full = stemLevels(1);
+  const entry = hit === null ? LANDING : RETURN;
   for (const [id, loop] of playing) {
-    const { gain } = loop.gain;
-    gain.cancelScheduledValues(now);
-    gain.setValueAtTime(gain.value, now);
-    if (now >= heldUntil) {
-      gain.setTargetAtTime(gain.value * DROP_FLOOR, Math.max(now, hit), 0.03);
+    const param = loop.gain.gain;
+    const lifted = full[id] * entry.lift;
+    param.cancelScheduledValues(now);
+    param.setValueAtTime(param.value, now);
+    if (hit !== null && now >= heldUntil) {
+      param.setTargetAtTime(param.value * DROP_FLOOR, Math.max(now, hit), 0.03);
     }
-    gain.setTargetAtTime(levels[id], landing - 0.01, next === 'cruise' ? 0.6 : 0.006);
-    stemTargets[id] = levels[id];
+    param.setTargetAtTime(lifted, landing - 0.01, 0.006);
+    stemTargets[id] = lifted;
   }
-  section = next;
-  dropUntil = landing;
-  settlingUntil = 0;
-  playFill(mixer, landing, fillLevel);
+  dropUntil = landing + DROP_HOLD_BARS * SCORE_BAR_SECONDS;
+  playFill(mixer, landing, entry.fill);
   return landing;
 }
 
-/** The fill or slam now waiting to bring the band in; a return that moves takes it along. */
+/** The fill now waiting to lead the band in; a return that moves takes its fill with it. */
 let fill: AudioBufferSourceNode | null = null;
 
-/** A beat of toms and snare that ends in a crash on `landing`. */
-function playFill(mixer: Mixer, landing: number, level: number): void {
+/** A beat of toms and snare, at level `strength`, that ends in a crash on `landing`. */
+function playFill(mixer: Mixer, landing: number, strength: number): void {
   fill?.stop();
   fill = null;
-  const start = landing - BEAT_SECONDS;
-  if (level > 0 && start >= mixer.context.currentTime + SCHEDULE_LEAD_SECONDS) {
-    fill = playDrums(mixer, 'score-fill', start, level);
-  }
-}
-
-/** One hit of the kit outside the stems, from context time `at`. */
-function playDrums(
-  mixer: Mixer,
-  id: 'score-fill' | 'score-slam',
-  at: number,
-  strength: number
-): AudioBufferSourceNode | null {
-  const asset = readyAsset(mixer.context, id);
+  const asset = readyAsset(mixer.context, 'score-fill');
   const buffer = asset?.buffers[0];
-  if (!asset || !buffer) {
-    return null;
+  const start = landing - BEAT_SECONDS;
+  if (!buffer || start < mixer.context.currentTime + SCHEDULE_LEAD_SECONDS) {
+    return;
   }
   const source = mixer.context.createBufferSource();
   source.buffer = buffer;
@@ -697,36 +611,33 @@ function playDrums(
       fill = null;
     }
   };
-  // From the file's own first sample, as the stems play: the decoder's delay is then the same
-  // for both, and the fill's last hit and the band's first land together.
-  source.start(at);
-  return source;
+  source.start(start, asset?.starts[0] ?? 0);
+  fill = source;
 }
 
 /**
- * The launch has set the ship down in play: the band carries the landing for a
- * couple of bars, led in by its fill, and settles to a cruise.
+ * The launch has set the ship down in play: the full band lands with the HUD
+ * on the next half bar, led in by its fill, and eases back to a cruise over
+ * the bars after it.
  */
 export function landScore(): void {
   noteLanding();
   const mixer = getRunningMixer();
   if (mixer && stems) {
-    playFill(mixer, nextGridTime(mixer, 'bar', BEAT_SECONDS + SCHEDULE_LEAD_SECONDS), LANDING_FILL);
+    bringBandIn(mixer, stems, mixer.context.currentTime + SCHEDULE_LEAD_SECONDS, null);
   }
 }
 
 /**
- * The pilot's ship is whole again: the band that stopped with it
- * (`playStinger('death')`) comes back in, quietly, once it has run down.
+ * A big outcome punctuates the score instead of only thickening it: the band
+ * stops on the accent's hit, so the stinger speaks alone, and a fill leads it
+ * back in about a bar later.
  */
-export function resumeScoreAfterDeath(): void {
-  const mixer = getRunningMixer();
-  if (!mixer || !stems || mixer.context.currentTime >= heldUntil) {
-    return;
+function dropAndReturn(mixer: Mixer, accent: number): void {
+  if (stems) {
+    bringBandIn(mixer, stems, accent + DROP_MIN_SECONDS, accent);
+    heldUntil = 0;
   }
-  const now = mixer.context.currentTime;
-  dropAndReturn(mixer, stems, now, Math.max(now + DROP_MIN_SECONDS, quietUntil), 'cruise', 0);
-  heldUntil = 0;
 }
 
 /**
@@ -741,7 +652,7 @@ export function holdBandForDelivery(at: Position, delaySeconds: number): void {
     return;
   }
   const hit = mixer.context.currentTime + Math.max(SCHEDULE_LEAD_SECONDS, delaySeconds);
-  heldUntil = dropAndReturn(mixer, stems, hit, hit + DELIVERY_HOLD_SECONDS, 'work', RETURN_FILL);
+  heldUntil = bringBandIn(mixer, stems, hit + DELIVERY_HOLD_SECONDS, hit);
 }
 
 /** Near enough to the pilot for the score to answer it. */
@@ -800,20 +711,8 @@ export function playStinger(
     level.disconnect();
   };
   source.start(when, asset.starts[variant] ?? 0);
-  if (stems && spec.drop === 'peak') {
-    // A big outcome punctuates the score: the band stops under its accent and comes back whole.
-    dropAndReturn(mixer, stems, when, when + DROP_MIN_SECONDS, 'peak', RETURN_FILL);
-    holdPeak(PAYOFF_BARS);
-    heldUntil = 0;
-  } else if (stems && spec.drop === 'cruise') {
-    // The work is done and paid: its chord rings alone, and the cruise comes up under the last of it.
-    dropToCruise();
-    dropAndReturn(mixer, stems, when, when + REST_SECONDS, 'cruise', 0);
-    heldUntil = 0;
-  } else if (stems && spec.silence === true) {
-    dropToCruise();
-    quietUntil = when + DEATH_QUIET_SECONDS;
-    heldUntil = dropAndReturn(mixer, stems, when, when + DEATH_HOLD_SECONDS, 'cruise', 0);
+  if (spec.drop === true) {
+    dropAndReturn(mixer, when);
   } else if (spec.duck[0] > 0) {
     mixer.duckLayers(spec.duck[0], spec.duck[1], when);
   }
@@ -834,7 +733,7 @@ export function playStinger(
 
 /** The join after a launch failed: the title theme comes back in place of the score. */
 export function cancelLaunchMusic(): void {
-  resetScoreState();
+  resetMusicIntensity();
   if (launching) {
     launching = false;
     sync();
@@ -868,8 +767,9 @@ function startsWithPage(): boolean {
 
 function onPlayViewOff(): void {
   launching = false;
+  resetRouteMusic();
   resetMusicThreats();
-  resetScoreState();
+  resetMusicIntensity();
   sync();
 }
 
@@ -889,8 +789,13 @@ registerMusicSession({
   stop: stopImmediate,
   reset: stopImmediate,
 });
-registerMusicThreatListener(() => followGame());
-registerScoreStateListener(followGame);
+registerMusicThreatListener(() => {
+  applyIntensity();
+});
+registerRouteMusicListener(() => {
+  applyIntensity();
+});
+registerIntensityJumpListener(applyIntensity);
 
 let listenerScope: AbortController | null = null;
 
@@ -905,6 +810,15 @@ export function mountMusic(): void {
   document.addEventListener('pointerdown', onGesture, { capture: true, signal });
   document.addEventListener('touchend', onGesture, { capture: true, signal });
   document.addEventListener('keydown', onGesture, { capture: true, signal });
+  document.addEventListener(
+    'visibilitychange',
+    () => {
+      if (document.hidden) {
+        resetRouteMusic();
+      }
+    },
+    { signal }
+  );
   // The title theme opens with the page wherever the browser lets it.
   if (startsWithPage()) {
     onGesture();
@@ -912,11 +826,12 @@ export function mountMusic(): void {
 }
 
 export function disposeMusic(): void {
+  resetRouteMusic();
   listenerScope?.abort();
   listenerScope = null;
   stopImmediate();
   resetMusicThreats();
-  resetScoreState();
+  resetMusicIntensity();
   lastStinger.clear();
 }
 
@@ -924,7 +839,7 @@ export function readMusicDiagnostics() {
   return {
     desiredMusic: wanted,
     titlePlaying: title !== null,
-    section: stems ? section : null,
+    intensity: Math.round(intensity * 100) / 100,
     stemLevels: stems ? { ...stemTargets } : null,
   };
 }

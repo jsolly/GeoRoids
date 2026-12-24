@@ -315,8 +315,9 @@ strength (teal for you, the callsign palette for the crew) within a hull length.
 ages the gas widens, breaks into billows that ride along with it, and dissolves. Both
 free ends close to a point at every length, so a flame just lit is a short tongue and
 never a cut-off bar. The jet leaves along a heading averaged over a third of a second
-(never more than nine degrees behind), so stick corrections leave it straight and only
-a real turn curls it. The Hauler's fire is broader, slower and hangs longer than the
+(never more than 13 degrees behind), so stick corrections leave it straight and only
+a real turn curls it, and older gas spreads into its neighbours, so a weaving nose never
+lays S-bends. The Hauler's fire is broader, slower and hangs longer than the
 Scout's (`KIT_WEIGHT` in `shipScene.ts`). The flame flickers, and so does the light it
 throws on the plating and on the contour floor behind the bells. Contour speed
 tints it a fifth of the way to violet, never enough to hide whose it is. It lengthens
@@ -339,8 +340,8 @@ the wingtips and shoulders, white on the center line, whoever flies the ship. Th
 of crate cells on the deck (four on the Scout's spine, twelve on the Hauler's
 deck) that stays dark steel while empty and lights aft to fore as gold
 crates as the hold fills, pulsing while it is full. A shot is one line: fire
-runs from every barrel in to a point just ahead of the nose, the flash blooms there for
-about 90 ms with a blade of flame thrown on ahead, and the bolt leaves from it. It lights
+runs from every barrel in to a point just ahead of the nose, the flash blooms there,
+amber round a small white heart, for about 90 ms with a blade of flame thrown on ahead, and the bolt leaves from it. It lights
 the nose plating and the floor, and kicks the drawn hull back; the Hauler rocks back
 slower and takes longer to settle. The bolt is a lance: a white-hot head, a long tapering
 tail in the shooter's color, and a soft streak of light on the floor; the Hauler's is the

@@ -1,35 +1,14 @@
 {
-  "kind": "play",
+  "kind": "run",
   "jobs": [
     {
-      "id": "play",
-      "runner": "macos-15",
-      "minutes": 25
+      "id": "command",
+      "runner": "ubuntu-24.04",
+      "minutes": 40
     }
   ],
-  "port": 4470,
-  "stackArgs": [],
-  "command": "'node' 'rocks.mjs' 'phone'",
-  "askedAt": 1798142784795,
-  "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/rv-p3r8/play",
-    "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/rv-p3r8/play"
-    ],
-    "links": [
-      [
-        "/home/user/wt-p3-rocks",
-        "."
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ]
-    ]
-  },
-  "target": "4ca50cd744b741725a175a8a7e06e0f41f914dad"
+  "collect": "tout",
+  "command": "mkdir -p tout; (npm run build && TEST_SUITE=e2e npx vitest run --config config/testing/vitest.ts) > tout/tests.log 2>&1",
+  "askedAt": 1798143031123,
+  "target": "b2ee9263a0f0f6f6b733fbf69b8b7833b9f19406 with uncommitted edits"
 }

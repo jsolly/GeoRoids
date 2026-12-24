@@ -184,7 +184,10 @@ export function drawCrewRoster(
       return;
     }
     const away = member.dead || member.gone;
+    const hurt = !away && member.health < HULL_WORN;
     const failing = !away && member.health < HULL_CRITICAL;
+    const percent = `${Math.ceil(member.health * 100)}%`;
+    const percentInk = failing ? '#FFF7E6' : HUD_INK.warning;
     if (failing) {
       ctx.fillStyle = HUD_INK.warning;
       ctx.globalAlpha = 0.3;
@@ -198,19 +201,20 @@ export function drawCrewRoster(
     ctx.fillRect(rect.x + 2, rowY + 3, 2, roster.rowHeight - 6);
     kitGlyph(ctx, member.kitId, glyphX, lineY, compact ? 5.5 : 6.5, ink);
 
-    // Right column: the partner's range and a chevron pointing at them.
+    // Right column: the partner's range and a chevron pointing at them. A phone's rows have room
+    // for one figure, and what is left of a hurt partner's hull is the one that matters.
     const arrowRoom = away ? 0 : compact ? 17 : 19;
     const rangeWidth = away
       ? 0
       : drawValue(
           ctx,
-          formatRange(member.distance),
+          compact && hurt ? percent : formatRange(member.distance),
           right - arrowRoom,
           lineY,
-          namePx,
-          ink,
+          compact && hurt ? namePx + 1.5 : namePx,
+          compact && hurt ? percentInk : ink,
           'right',
-          700
+          compact && hurt ? 800 : 700
         );
     if (!away) {
       // The bearing chevron sits on a dark disc with a callsign rim, so it reads at a glance.
@@ -245,20 +249,10 @@ export function drawCrewRoster(
       return;
     }
     // Hurt, they say how much hull is left; about to go down, the whole row says it.
-    const hurt = member.health < HULL_WORN;
-    const percentPx = compact ? 13 : 15;
-    const percentWidth = hurt
-      ? drawValue(
-          ctx,
-          `${Math.ceil(member.health * 100)}%`,
-          right,
-          subY + 0.5,
-          percentPx,
-          failing ? '#FFF7E6' : HUD_INK.warning,
-          'right',
-          800
-        ) + 6
-      : 0;
+    const percentWidth =
+      hurt && !compact
+        ? drawValue(ctx, percent, right, subY + 1.5, 14.5, percentInk, 'right', 800) + 6
+        : 0;
     const barH = compact ? 6 : 7;
     segmentedBar(
       ctx,

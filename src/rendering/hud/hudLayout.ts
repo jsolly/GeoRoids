@@ -113,7 +113,7 @@ const DESKTOP = {
   gap: 10,
   eventMinWidth: 300,
   /** The bottom action dock (Equipment and Brake), with room for longer tool names. */
-  dockHalfWidth: 246,
+  dockHalfWidth: 310,
   dockHeight: 60,
   promptHalfWidth: 150,
 } as const;

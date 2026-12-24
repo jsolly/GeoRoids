@@ -40,8 +40,10 @@ interface PanelMetrics {
   barH: number;
   segments: number;
   hullPx: number;
-  /** The plate a critical hull's figure stands on, half as large again. */
+  /** The plate a critical hull's figure stands on, half as large again, and how far it rides up
+   *  from its row to leave the ore under it alone. */
   plateH: number;
+  plateUp: number;
   valuePx: number;
 }
 
@@ -64,7 +66,8 @@ const DESKTOP: PanelMetrics = {
   barH: 9,
   segments: 20,
   hullPx: 23,
-  plateH: 31,
+  plateH: 32,
+  plateUp: 5,
   valuePx: 15.5,
 };
 
@@ -85,7 +88,8 @@ const PHONE: PanelMetrics = {
   barH: 7,
   segments: 12,
   hullPx: 18,
-  plateH: 24,
+  plateH: 25,
+  plateUp: 3.5,
   valuePx: 14,
 };
 
@@ -321,7 +325,7 @@ export function drawPilotPanel(
     drawHullPlate(
       ctx,
       (from + to) / 2,
-      y + hullY,
+      y + hullY - m.plateUp,
       to - from,
       m.plateH,
       // A downed hull reads DOWN until a crewmate's rescue brings it back.

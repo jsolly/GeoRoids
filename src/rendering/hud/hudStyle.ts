@@ -294,7 +294,13 @@ export function drawHullPlate(
   ctx.strokeStyle = '#FFB4C0';
   ctx.lineWidth = 1.5;
   ctx.stroke();
-  drawValue(ctx, text, cx, cy + px * 0.04, px, '#FFF7F8', 'center', 800, width - 6);
+  // Centered on its ink: the font's own middle sits high, and a plate this tight shows it.
+  ctx.font = valueFont(px, 800);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'alphabetic';
+  const { actualBoundingBoxAscent: rise } = ctx.measureText(text);
+  ctx.fillStyle = '#FFF7F8';
+  ctx.fillText(text, cx, cy + 0.75 + rise / 2, width - 6);
   ctx.restore();
 }
 

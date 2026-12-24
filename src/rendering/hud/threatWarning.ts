@@ -2,6 +2,7 @@ import type { Position } from '../../../shared-types';
 import { playCue } from '../../audio/soundEngine';
 import { hexToRgba } from '../../utils/colorUtils';
 import { type CollisionThreat, HEAVY_THREAT } from '../collisionCourse';
+import { localHit } from '../localHit';
 import { type EdgePoint, threatEdgePoint } from './edgeMarkers';
 import { type HudLabels, LABEL_RANK } from './hudLabels';
 import { chevron, drawKeylined, HUD_INK, type HudRect, valueFont } from './hudStyle';
@@ -296,7 +297,7 @@ export class ThreatWarning {
     now: number
   ): void {
     const t = (now - this.clearedAt) / DODGE_MS;
-    if (!(t >= 0 && t < 1)) {
+    if (!(t >= 0 && t < 1) || localHit.at() > this.clearedAt - DODGE_MS) {
       return;
     }
     const pop = t < 0.14 ? 0.5 + 4.3 * t : 1.1 - Math.min(0.1, (t - 0.14) * 0.6);

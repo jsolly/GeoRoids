@@ -52,11 +52,9 @@ const DESKTOP = {
   countPx: 16.5,
   segments: 14,
 } as const;
+/** A phone's narrow card leaves the level to the map, so the ore and its count both fit whole. */
 const PHONE = {
-  ringX: 17,
-  ringR: 10.5,
-  ringPx: 12,
-  textX: 34,
+  textX: 10,
   right: 10,
   lineY: 12,
   gaugeY: 23,
@@ -222,16 +220,19 @@ export class ObjectiveCard {
     ctx.rect(rect.x, rect.y, rect.width, rect.height);
     ctx.clip();
     // The level being built, inside how much of it is done.
-    const ringX = rect.x + m.ringX;
-    const ringY = rect.y + slot.height / 2;
-    ringGauge(ctx, ringX, ringY, m.ringR, compact ? 2.5 : 3.5, objective.progress, ACCENT);
-    drawValue(ctx, objective.next, ringX, ringY + 0.5, m.ringPx, ACCENT, 'center', 800);
+    const middle = rect.y + slot.height / 2;
+    if (!compact) {
+      const { ringR, ringPx } = DESKTOP;
+      const ringX = rect.x + DESKTOP.ringX;
+      ringGauge(ctx, ringX, middle, ringR, 3.5, objective.progress, ACCENT);
+      drawValue(ctx, objective.next, ringX, middle + 0.5, ringPx, ACCENT, 'center', 800);
+    }
 
     const textX = rect.x + m.textX;
     if (now - this.builtAt < BUILT_MS || this.lines.length === 0) {
       const built = this.lines.length === 0 ? 'Order filled' : `${objective.title} built`;
-      checkMark(ctx, textX + 5, ringY, compact ? 4 : 5, ACCENT);
-      drawLabel(ctx, built, textX + 16, ringY, m.labelPx - (compact ? 1 : 0), ACCENT);
+      checkMark(ctx, textX + 5, middle, compact ? 4 : 5, ACCENT);
+      drawLabel(ctx, built, textX + 16, middle, m.labelPx - (compact ? 1 : 0), ACCENT);
     } else {
       ctx.globalAlpha = presence * Math.min(1, (now - this.turnedAt) / TURN_MS);
       this.lines.forEach((line, index) => {

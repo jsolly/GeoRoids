@@ -29,7 +29,7 @@ interface LabelRequest {
   height: number;
   /** Candidate centers in HUD units, best first. */
   spots: ReadonlyArray<{ x: number; y: number }>;
-  /** Always drawn at its first spot; everything ranked below makes way. */
+  /** Always drawn, for its whole life at the first spot free when it came; those below make way. */
   fixed?: boolean;
   /**
    * The name of a place that never moves: it keeps its side while that is blocked, unseen, and
@@ -121,7 +121,10 @@ export class HudLabels {
     this.requests.sort((a, b) => b.rank - a.rank || a.id.localeCompare(b.id));
     for (const label of this.requests) {
       const known = this.memory.get(label.id);
-      const spot = label.fixed === true ? 0 : this.findSpot(label, known, viewport, now);
+      const spot =
+        label.fixed === true
+          ? (known?.spot ?? Math.max(0, this.freeSpot(label, viewport)))
+          : this.findSpot(label, known, viewport, now);
       const at = label.spots[spot];
       if (at === undefined) {
         if (label.steady === true && known !== undefined) {
@@ -184,6 +187,10 @@ export class HudLabels {
     if (!cornered && this.free(label, held, viewport)) {
       return held;
     }
+    return this.freeSpot(label, viewport);
+  }
+
+  private freeSpot(label: LabelRequest, viewport: { width: number; height: number }): number {
     return label.spots.findIndex((_, index) => this.free(label, index, viewport));
   }
 

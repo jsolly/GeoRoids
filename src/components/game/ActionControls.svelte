@@ -297,13 +297,17 @@
     flex-direction: row;
     grid-row: 1;
     grid-column: 1;
-    gap: 4px;
+    gap: 3px;
     height: 44px;
-    padding: 0 2px;
+    padding: 0;
   }
   .is-touch .action-dock > :global(button.hangar-chip > svg) {
-    width: 16px;
-    height: 16px;
+    width: 14px;
+    height: 14px;
+  }
+  .is-touch .action-dock > :global(button.hangar-chip .pad-label) {
+    font-size: 12px;
+    letter-spacing: 0;
   }
   /* The narrowest phones have room for the word alone. */
   @media (max-width: 379px) {

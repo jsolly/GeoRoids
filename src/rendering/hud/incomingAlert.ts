@@ -24,6 +24,8 @@ const SLIDE_REACH = 70;
 const SOONER_SECONDS = 0.35;
 /** A hull or a hold that lost something this recently was struck by the blow being called. */
 const STRUCK_MS = 260;
+/** For this long after any blow no miss is cheered: a pilot who just lost hull was not lucky. */
+const SORE_MS = 900;
 /** What the blow would take, against the plate's pale title. */
 const STAKES_INK = '#FFC2CC';
 
@@ -80,9 +82,10 @@ export class IncomingAlert {
       return;
     }
     if (this.verdict !== null) {
+      const sore = this.verdict === 'dodged' && now - localHit.at() < SORE_MS;
       if (this.verdict === 'hit' && hullCalled) {
         this.reset();
-      } else if (now - this.verdictAt >= (soonest ? VERDICT_BRIEF_MS : VERDICT_MS)) {
+      } else if (sore || now - this.verdictAt >= (soonest ? VERDICT_BRIEF_MS : VERDICT_MS)) {
         if (soonest) {
           this.call(soonest, origin, now, true);
         } else {
@@ -107,6 +110,14 @@ export class IncomingAlert {
     // Off course it may only be wavering: it has ended once its marks have eased away too.
     if (current === undefined || soonest !== undefined) {
       const struck = this.seconds < LANDED_SECONDS || now - localHit.at() < STRUCK_MS;
+      if (!struck && now - localHit.at() < SORE_MS) {
+        if (soonest) {
+          this.call(soonest, origin, now, true);
+        } else {
+          this.closingAt = now;
+        }
+        return;
+      }
       this.verdict = struck ? 'hit' : 'dodged';
       this.verdictAt = now;
       this.lost = struck ? lossText() : '';

@@ -411,8 +411,15 @@ corner-anchored and quieter than the ships; there is no giant centered score.
   would only down the pilot together count as one blow. Calls keep seconds apart
   and never open with too little time left to steer, and the hull-critical plate
   speaks once until the hull is repaired, so a thick field never cries wolf.
-  Every other rock on course gets an arc on the ship and a glow on its struck
-  side, and nothing more.
+  Every other rock on course gets darts closing on the hull and a glow on its
+  struck side, and nothing more. The darts stay close to the hull and are never
+  an arc, which is what a hull wears. One plate speaks for one blow: its count
+  only falls, and it says how that blow ended before the next slides in.
+- **Critical is steady.** Below 35% hull the pilot's own state is the loudest and
+  stillest thing on the screen: a near-white figure on a solid red plate, half as
+  large again, both in the pilot panel and under the ship's own arc. The panel is
+  solid whatever flies behind it, the arc never dims below 60%, and the
+  screen's edge burns a steady red. Nothing about it blinks out.
 - **Meteors are bodies.** A meteor is a solid, lit, burning rock drawn at its hit
   size with a tapering tail behind its flight, never a ring or an outline.
 - **Radar tiers.** Crew, the nearest furnace and threats come first: largest,
@@ -421,10 +428,14 @@ corner-anchored and quieter than the ships; there is no giant centered score.
   they cluster. Every other rock is a faint disc scaled to its size over a soft haze, so a
   busy field looks busy; one the HUD calls turns red. North and the range sit on
   tabs cast into the bezel, never on the plot or loose beside it.
+- **One goal at a time.** The build order on the HUD names the next thing to bring,
+  how much is missing and its gauge, always in the same places; the universe map
+  lists all of it.
 - **World words.** Every name and figure on the playfield goes through one
   layout that hands out places by rank, so text never prints over text or over a
   ship. A word with no free place waits. A place's name keeps to one side of it
-  and moves only when that side stays blocked.
+  and moves only when that side stays blocked. Names step back to a third of their
+  strength for a second after a blow on the pilot, a rescue call excepted.
 - **A partner has one mark.** Their range is said once, in the roster, whose row
   stays, in the place it first took, while they are down, respawning or cut off. A crew ship in sight wears its ring and name; one
   past the edge or under a panel wears an edge marker instead, never both, and
@@ -458,7 +469,9 @@ corner-anchored and quieter than the ships; there is no giant centered score.
   nuggets of its mineral, flies into that mineral's place in the build order, and
   a barren rock throws none. Everyone in view whom the haul paid gets a
   smaller gold figure by their ship, so a shared haul looks shared. The whole
-  figure, caption included, stays on screen when the furnace is at its edge.
+  figure, caption included, stays on screen when the furnace is at its edge and
+  clear of every hull, the pilot's own first. The hearth that paid flares while the
+  figure stands.
 - **Quiet at rest.** What has not changed is not written: a ready tool, a full
   count or a loadout belongs to its button, not to a second line of small text.
 

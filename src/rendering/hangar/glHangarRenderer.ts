@@ -11,9 +11,9 @@
 
 import type { HangarLook } from './hangarFloor';
 import type { StagePart } from './hangarModel';
-import type { HangarFrame, StageGlow } from './hangarStage';
+import { type HangarFrame, MAX_GLOWS, type StageGlow } from './hangarStage';
 import { linkProgram, made } from './hero/glProgram';
-import { type DeckState, HERO_LIGHT, OPEN_MOOD } from './hero/heroLight';
+import { type DeckState, HERO_LIGHT, type HeroMood, OPEN_MOOD } from './hero/heroLight';
 import { type HeroCamera, HeroPass, type HeroShow } from './hero/heroPass';
 import { type OcclusionGrid, occlusionGrid } from './hero/occlusion';
 import type { Vec3 } from './hero/solid';
@@ -113,7 +113,6 @@ export interface StageSet extends Turntable {
 }
 
 const GLOW_FLOATS = 11;
-const MAX_GLOWS = 256;
 /** Standing still where it was built. */
 const STILL = {
   model: Float32Array.of(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1),
@@ -211,8 +210,8 @@ export class GlHangarRenderer {
     );
   }
 
-  private show(glow: number, deck: DeckState): HeroShow {
-    return { identity: this.look.identity, glow, mood: OPEN_MOOD, deck, alpha: 1 };
+  private show(glow: number, deck: DeckState, mood: HeroMood): HeroShow {
+    return { identity: this.look.identity, glow, mood, deck, alpha: 1 };
   }
 
   draw(frame: HangarFrame, dpr: number, spacing: number): void {
@@ -250,11 +249,14 @@ export class GlHangarRenderer {
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     const shake = [(view.shakeX / view.width) * 2, (-view.shakeY / view.height) * 2] as const;
     const camera: HeroCamera = { ...still, shake };
-    const show = this.show(frame.heat, {
-      spacing,
-      ringRadius: frame.ring.radius,
-      ringStrength: frame.ring.strength,
-    });
+    const show = {
+      ...this.show(
+        frame.heat,
+        { spacing, ringRadius: frame.ring.radius, ringStrength: frame.ring.strength },
+        frame.mood
+      ),
+      lamp: frame.lamp,
+    };
     if (this.set && this.bayImage) {
       gl.disable(gl.DEPTH_TEST);
       gl.useProgram(this.bay.program);
@@ -304,7 +306,7 @@ export class GlHangarRenderer {
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     this.pass.draw(
       still,
-      { ...this.show(0, { spacing: 1, ringRadius: 0, ringStrength: 0 }), fog: true },
+      { ...this.show(0, { spacing: 1, ringRadius: 0, ringStrength: 0 }, OPEN_MOOD), fog: true },
       { parts: [setPiece(set.bay)], poses: [STILL], whole: null }
     );
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.bayImage.samples);

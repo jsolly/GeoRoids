@@ -362,7 +362,7 @@
     visibility: hidden;
   }
   body[data-launch="landed"] :is(#gameArea > :not(canvas), .field-hint) {
-    transition: opacity 450ms ease-out;
+    transition: opacity 450ms ease-out 1s;
   }
 
   body.in-play:not(.game-overlay-open) {

@@ -1198,6 +1198,9 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0.4rem 0.8rem;
   }
+  .is-long .module-stats :global(.stat:last-child:nth-child(odd)) {
+    grid-column: 1 / -1;
+  }
   .is-long .module-stats :global(:is(.unit, .was, .was + span, dt small)) {
     display: none;
   }
@@ -1367,7 +1370,7 @@
        * The name of what stands on the stage has a strip of its own over it. The panels take what
        * they need, to half the screen; the ship has every pixel left.
        */
-      grid-template-rows: auto auto minmax(38dvh, 1fr) fit-content(50dvh);
+      grid-template-rows: auto auto minmax(36dvh, 1fr) fit-content(50dvh);
       grid-template-areas: none;
       gap: 0.5rem;
       overflow: hidden;
@@ -1582,21 +1585,24 @@
       min-height: 0;
     }
     .is-long .module-render {
-      height: 3.4rem;
+      height: 2.8rem;
     }
     /* Four figures stack in a third of a phone, so the picture and the bars give them the height. */
     .is-full .module-stats :global(.track) {
       display: none;
     }
     .is-full .module-render {
-      height: 2.6rem;
+      height: 2.2rem;
     }
     .module-card.is-long {
       gap: 0.2rem;
     }
     .is-long .module-stats :global(.stat-bars) {
       grid-template-columns: minmax(0, 1fr);
-      gap: 0.3rem;
+      gap: 0.2rem;
+    }
+    .is-long .module-stats :global(dt) {
+      line-height: 1.15;
     }
     /* Two lines for every name, so the stats under them line up from card to card. */
     .module-name {
@@ -1673,11 +1679,11 @@
       padding: 0.4rem 0.5rem 0.5rem;
     }
     .refit {
-      grid-template-columns: minmax(0, 1fr) 4rem;
+      grid-template-columns: minmax(0, 1fr) 4.8rem;
       gap: 0.3rem;
     }
     .refit-head .action {
-      width: 4rem;
+      width: 4.8rem;
       font-size: 0.72rem;
     }
     .slot {

@@ -467,54 +467,61 @@ corner-anchored and quieter than the ships; there is no giant centered score.
   triangle standing on its base, a lit furnace is a campfire in a gold ring, an
   unlit one an amber ring. No line-art glyphs, monospace text or hard-edged fog
   on either.
-- **One danger mark.** What is about to hit the pilot is the danger red
-  (`#F43F5E`) and a triangle standing on its base, in the world, at the screen
-  edge and on the radar alike; nothing else pairs the two. It is always the
-  reader's own danger: a partner's trouble is their own color or amber, and so
-  is a storm's countdown. A shove that hurts nobody (a shot drop's shock front)
-  burns ember, and a furnace takes a rock in gold: a reward never flashes red. A
-  blow that matters (any meteor, or a rock that would down the pilot or knock
-  150 ore out of the hold) is called before it lands: a red line to where they
-  meet, the seconds left, the screen edge warming on that side, one solid plate
-  at the top that says what it could cost, and a tone that climbs. Rocks that
-  would only down the pilot together count as one blow. Calls keep seconds apart
-  and never open with too little time left to steer, and the hull-critical plate
-  speaks once until the hull is repaired, so a thick field never cries wolf.
-  Every other rock on course gets darts closing on the hull and a glow on its
-  struck side, and nothing more. The darts stay close to the hull and are never
-  an arc, which is what a hull wears. One plate speaks for one blow: its count
-  only falls, and it says how that blow ended before the next slides in.
-- **Critical is steady.** Below 35% hull the pilot's own state is the loudest and
-  stillest thing on the screen: a near-white figure on a solid red plate, half as
-  large again, both in the pilot panel and under the ship's own arc. The panel is
-  solid whatever flies behind it, the arc never dims below 60%, and the
-  screen's edge burns a steady red. Nothing about it blinks out.
+- **One fact, one place.** Hull is the panel's bar and the ship's ring; its figure is
+  on the panel until the hull is critical and on the ship after that. A tool's charge
+  is on its own key, a tow on the cable and one row, a partner's range in the roster.
+  Before adding a mark, find the one that already says it.
+- **Danger rides with the threat.** What is about to hit the pilot is the danger red
+  (`#F43F5E`): on the struck side of the rock, and as a triangle standing on its base
+  on the radar and the map. It is always the reader's own danger: a partner's trouble
+  is their own color or amber, and so is a storm's countdown. A shove that hurts
+  nobody (a shot drop's shock front) burns ember, and a furnace takes a rock in gold: a
+  reward never flashes red. A blow that matters (any meteor, or a rock that would down
+  the pilot or knock 150 ore out of the hold) is called before it lands, with one round
+  mark beside the body: an arrow at it, the seconds left, and a ring that fills cyan,
+  yellow, orange, red. The mark waits at the edge where the body will come in, follows
+  it down, and always stands to one side of its track. What the blow would take blinks
+  at the end of the bar it would come off, and a tone climbs. No sentence says any of
+  it. Rocks that would only down the pilot together count as one blow, and calls keep
+  seconds apart and never open with too little time left to steer, so a thick field
+  never cries wolf.
+- **Nothing covers a threat.** Panels, pads and keys keep to the corners, outside the
+  eight lanes to the ship, and no plate stands at the top centre while a blow is
+  coming. Words and crew markers settle clear of the body, its trail and its path.
+- **Panels are solid, always.** Nothing fades for what flies behind it: a panel's area
+  counts as off the screen, so what is behind one is marked at its edge.
+- **The edge of the screen flashes once.** It lights on the side a blow came from, in
+  proportion to it, and is dark again within half a second. It never stays lit.
+- **Rank by size.** Hull is the largest thing on the HUD by far, then the goal, then
+  the rest. Secondary text on a desktop is never under 14 units; take a row away before
+  shrinking a word.
 - **Meteors are bodies.** A meteor is a solid, lit, burning rock drawn at its hit
   size with a tapering tail behind its flight, never a ring or an outline.
 - **Radar tiers.** Crew, the nearest furnace and threats come first: largest,
   outlined, never overlapped, pinned to the rim beyond range. Then at most six
   gems (three on a phone), the nearest or most valuable deposits, merged where
-  they cluster. Every other rock is a faint disc scaled to its size over a soft haze, so a
-  busy field looks busy; one the HUD calls turns red. North and the range sit on
+  they cluster. Other rocks are one soft haze, thicker where they are, with no mark of
+  their own; one the HUD calls wears the red triangle. North and the range sit on
   tabs cast into the bezel, never on the plot or loose beside it.
 - **One goal at a time.** The build order on the HUD names the next thing to bring,
-  how much is missing and its gauge, always in the same places; the universe map
-  lists all of it.
+  how much is missing and its gauge, always in the same places, and on a phone is an
+  icon and that number until either changes; the universe map lists all of it.
 - **World words.** Every name and figure on the playfield goes through one
   layout that hands out places by rank, so text never prints over text or over a
   ship. A word with no free place waits. A place's name keeps to one side of it
   and moves only when that side stays blocked. Names step back to a third of their
   strength for a second after a blow on the pilot, a rescue call excepted.
 - **A partner has one mark.** Their range is said once, in the roster, whose row
-  stays, in the place it first took, while they are down, respawning or cut off. A crew ship in sight wears its name, and a hull arc while
-  it is hurt ([Crew hulls](#crew-hulls)); one
-  past the edge or under a panel wears an edge marker instead, never both, and
-  the panel's glass clears over it. The build order can wait, so it stands aside
-  altogether, except while a payout fills it, and the ship under it keeps its name.
+  stays, in the place it first took, while they are down, respawning or cut off. A crew
+  ship in sight wears its name, and a hull arc while it is hurt
+  ([Crew hulls](#crew-hulls)); one past the edge or under a panel wears an arrow in
+  their color instead, never both. A partner in trouble keeps the same dark row and
+  bright name, with an amber tab, and both their hull and their range.
 - **Page controls are slabs.** Everything the page draws over the playfield wears
   `hud-slab` (navy glass, two cut corners, pale upper-left bevel, colored rim)
   and its buttons are `hud-key`, both in `src/styles/theme.css`. Prompts stack
-  just above the bottom controls, never over the place they are about.
+  at the foot of the screen, never over the place they are about. A key that is on
+  has a lit outline, never a lit body.
 - **One lit key for a rescue.** The act of a moment (reviving a crewmate) is one key in its
   mark's color, in the thumb's reach, that fills as the hold runs. It carries a verb and a name,
   never a paragraph of instructions on the playfield.
@@ -524,11 +531,9 @@ corner-anchored and quieter than the ships; there is no giant centered score.
   what was lost. The hold pays for a blow before the hull does, so lost ore is
   told exactly as loudly as lost hull: a large red figure at the ship naming its
   gauge, ore bursting out, the gauge's lost cells burning down and a sound of its
-  own. Nothing is ever lost without a number. The heaviest blows freeze the frame and jolt the camera away from
-  the hit. A blow is
-  reported once: at the ship, and in the pilot panel. The one hull plate that may
-  take the top centre says a critical hull once, for about a second after the
-  blow. Nothing green sits inside a red alarm.
+  own. Nothing is ever lost without a number. The heaviest blows freeze the frame and
+  jolt the camera away from the hit. A blow is reported once: at the ship, and in the
+  pilot panel's bar.
 - **One beat per payout.** Points, build order and fanfare change on the frame
   the figure lands. A changed item is swept by a slanted band of light and its
   icon swells; its gauge fills from the old level to the new, white over the share

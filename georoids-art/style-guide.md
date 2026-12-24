@@ -157,7 +157,8 @@ builds, so no two match:
   run and pool with embers.
 - **Crystal** is a few bold spars: a burst, a sheaf, one great spar with small ones
   round it, a geode's dark cracked shell with points bursting out of it, or blades
-  crossed in a star. Gaps show between the points, and light climbs each to its tip.
+  crossed in a star. Gaps show between the points, and light climbs each to its tip. The
+  root they grow from is crusted with small points, dark but glinting, never a bare dome.
 - **Plain rock** is an evenly broken slate stone.
 
 In solid black at 20 px the four are a long slab, a stepped cross, a lobed lump and

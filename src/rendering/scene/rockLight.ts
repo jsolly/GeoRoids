@@ -510,6 +510,10 @@ vec4 rockPixel(int form, vec2 p, float sizePx, int m, uint seed, float damage, f
     vec2 dp = dq - dc - 0.2 - 0.6 * vec2(rockHash(seed, 12000u + did), rockHash(seed, 12600u + did));
     float spark = step(0.8, rockHash(seed, 13200u + did)) * exp(-dot(dp, dp) / 0.02);
     c += mix(hot, vec3(1.0), 0.4) * spark * (0.4 + 0.9 * climb) * detail * (1.0 - dark) * alive;
+    // The root is crusted with small points: each stands in the light or in its neighbour's shade.
+    float point = fract(fineTone * 3.7 + chipTone * 2.3);
+    vec3 druse = ROCK_LIT[m] * (0.1 + 0.42 * chipTone) * (0.45 + 0.75 * lit) + mix(hot, vec3(1.0), 0.3) * smoothstep(0.7, 1.0, point) * (0.25 + 0.6 * lit);
+    c = mix(c, (c * 0.6 + druse) * (0.45 + 0.75 * point), dark * detail * (0.35 + 0.65 * alive));
   }
   for (bool gritty = ROCK_GRIT[m] > 0.0; gritty; gritty = false) {
     float dust = clamp(sizePx / ${f(L.gritPixels)}, 4.0, 72.0);

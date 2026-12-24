@@ -1,69 +1,45 @@
 {
-  "kind": "run",
+  "kind": "play",
   "jobs": [
     {
-      "id": "command-universe-map",
-      "case": "universe-map",
-      "runner": "ubuntu-24.04",
-      "minutes": 40
-    },
-    {
-      "id": "command-tools",
-      "case": "tools",
-      "runner": "ubuntu-24.04",
-      "minutes": 40
-    },
-    {
-      "id": "command-multiplayer",
-      "case": "multiplayer",
-      "runner": "ubuntu-24.04",
-      "minutes": 40
-    },
-    {
-      "id": "command-joining",
-      "case": "joining",
-      "runner": "ubuntu-24.04",
-      "minutes": 40
-    },
-    {
-      "id": "command-hangar",
-      "case": "hangar",
-      "runner": "ubuntu-24.04",
-      "minutes": 40
-    },
-    {
-      "id": "command-flight",
-      "case": "flight",
-      "runner": "ubuntu-24.04",
-      "minutes": 40
-    },
-    {
-      "id": "command-wiki",
-      "case": "wiki",
-      "runner": "ubuntu-24.04",
-      "minutes": 40
-    },
-    {
-      "id": "command-server-1",
-      "case": "server-1",
-      "runner": "ubuntu-24.04",
-      "minutes": 40
-    },
-    {
-      "id": "command-server-2",
-      "case": "server-2",
-      "runner": "ubuntu-24.04",
-      "minutes": 40
-    },
-    {
-      "id": "command-server-3",
-      "case": "server-3",
-      "runner": "ubuntu-24.04",
-      "minutes": 40
+      "id": "play",
+      "runner": "macos-15",
+      "minutes": 15
     }
   ],
-  "collect": "results",
-  "command": "mkdir -p results\nrun=\"npx vitest run --config config/testing/vitest.ts --reporter=default --reporter=json --outputFile.json=results/results.json\"\ncase $REMOTE_CASE in\n  server-*) export TEST_SUITE=server; $run --shard=${REMOTE_CASE#server-}/3 ;;\n  wiki) export TEST_SUITE=e2e; npm run build && $run tests/wiki ;;\n  *) export TEST_SUITE=e2e; npm run build && $run tests/game/$REMOTE_CASE.test.ts ;;\nesac",
-  "askedAt": 1798104501917,
+  "port": null,
+  "stackArgs": [],
+  "command": "'bash' 'both.sh' 'wv' 'sweep:span,new:shards:all:1440:900:500:1' 'sweep:new:rocks:all:1440:900:600:2'",
+  "askedAt": 1798104502571,
+  "scratch": {
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb",
+    "folders": [
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb",
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out",
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/cutS",
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/diagS",
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/huntS",
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/ksS",
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/look",
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/smoke",
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/stopS",
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/sweep",
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/wvS"
+    ],
+    "links": [
+      [
+        "/home/user/wt-join-r5",
+        "."
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ]
+    ]
+  },
   "target": "6d601d4e4a7409f675cf1363d46525b71861fb9e"
 }

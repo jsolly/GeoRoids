@@ -1,13 +1,13 @@
 /**
  * The hangar bay round the hero model: a turntable pedestal the ship stands
  * on, carrying the measured grid's fore and port marks, and the bay behind it:
- * plated floor, a ribbed back wall with its blast door, service arms, gantries
+ * sealed floor, a ribbed back wall with its blast door, service arms, gantries
  * and stores. The pedestal turns with the model. The bay never moves, and the
  * camera only ever looks across it toward +y, so it is built as a set.
  */
 
 import type { ShipKitId } from '../../../../shared-types';
-import { HERO, pick, Solid, type Vec3 } from './solid';
+import { HERO, Solid, type Vec3 } from './solid';
 import { stencilLength, stencilText } from './stencil';
 
 const { paint, ceramic, steel, mech, light, rubber, copper, amber, slate, lamp, foil, stencil } =
@@ -138,53 +138,45 @@ export function stageTurntable(
 }
 
 function floor(s: Solid, z: number): void {
-  // Plates laid in a running bond with dark joints; a few are lighter or grated.
-  s.mark([0, 0.4, z - 0.02], FORE, UP, [13, 11], rubber);
-  const [w, d] = [0.78, 0.62];
-  for (let i = -8; i <= 8; i++) {
-    for (let j = -7; j <= 8; j++) {
-      const x = i * w + (j % 2 === 0 ? 0 : w / 2);
-      const y = j * d;
-      if (Math.hypot(x, y) < PEDESTAL.radius - 0.35 || Math.abs(x) > 6) {
-        continue;
-      }
-      const roll = pick(61, (i + 20) * 40 + j + 20);
-      s.box([x, y, z - 0.012], [w - 0.02, d - 0.02, 0.024], mech, {
-        bevel: 0.006,
-      });
-      // The bay's name lies between the taxi lines.
-      if (roll < 0.16 && !(Math.abs(x) < 1.2 && y > 1.6)) {
-        s.vent([x, y, z], FORE, UP, [w * 0.62, d * 0.4], 9);
-      }
+  // One dark sealed slab, cut only by expansion joints: the ship is the one busy thing here.
+  // It is laid in tiles so no one facet reaches behind the camera.
+  for (let i = -6; i < 6; i++) {
+    for (let j = -5; j < 6; j++) {
+      s.mark([(i + 0.5) * 1.1, 0.4 + j, z], FORE, UP, [1.1, 1], HERO.floor);
     }
   }
-  // Painted lanes: a dashed ring round the turntable and a taxi line out to the door.
+  const joint = z + 0.0015;
+  for (let i = -6; i < 6; i++) {
+    for (const y of [-3.2, -1.7, 1.95, 3.3]) {
+      s.mark([(i + 0.5) * 1.1, y, joint], FORE, UP, [1.1, 0.014], rubber);
+    }
+  }
+  for (let j = -5; j < 6; j++) {
+    for (const x of [-4.4, -2.2, 2.2, 4.4]) {
+      s.mark([x, 0.4 + j, joint], [0, 1, 0], UP, [1, 0.014], rubber);
+    }
+  }
+  for (const [x, y] of STEAM_VENTS) {
+    s.vent([x, y, z + 0.002], FORE, UP, [0.36, 0.26], 9, mech);
+  }
+  // Painted lanes: hazard arcs at the turntable's corners and a taxi line out to the door.
   for (let k = 0; k < 40; k++) {
-    const angle = (k / 40) * Math.PI * 2;
-    const r = PEDESTAL.radius + 0.42;
+    if (k % 10 > 3) {
+      continue;
+    }
+    const angle = ((k + 3.5) / 40) * Math.PI * 2;
+    const r = PEDESTAL.radius + 0.3;
     s.mark(
-      [Math.cos(angle) * r, Math.sin(angle) * r, z + 0.001],
+      [Math.cos(angle) * r, Math.sin(angle) * r, joint],
       [-Math.sin(angle), Math.cos(angle), 0],
       UP,
-      [0.15, 0.04],
+      [0.13, 0.034],
       amber
     );
   }
   for (const x of [-0.95, 0.95]) {
-    for (let k = 0; k < 6; k++) {
-      s.mark([x, 1.9 + k * 0.4, z + 0.001], [0, 1, 0], UP, [0.26, 0.05], ceramic);
-    }
+    s.mark([x, 2.9, joint], [0, 1, 0], UP, [2.4, 0.026], ceramic);
   }
-  const bayName = 0.3;
-  stencilText(
-    s,
-    'BAY 07',
-    [-stencilLength('BAY 07', bayName) / 2, 2.72, z + 0.001],
-    FORE,
-    UP,
-    bayName,
-    stencil
-  );
 }
 
 function backWall(s: Solid, z: number): void {
@@ -205,6 +197,17 @@ function backWall(s: Solid, z: number): void {
   }
   s.box([0, y - 0.09, z + 0.62], [0.025, 0.05, 1.2], lamp, { bevel: 0.006 });
   s.box([0, y - 0.06, z + 1.5], [3.0, 0.34, 0.2], steel, { bevel: 0.03 });
+  s.box([0, y - 0.24, z + 1.5], [0.86, 0.04, 0.15], mech, { bevel: 0.012 });
+  const name = 0.09;
+  stencilText(
+    s,
+    'BAY 07',
+    [-stencilLength('BAY 07', name) / 2, y - 0.261, z + 1.5 - name / 2],
+    FORE,
+    [0, -1, 0],
+    name,
+    stencil
+  );
   // Ribs, conduits and strip lights along the wall.
   for (const side of [-1, 1]) {
     for (let k = 0; k < 4; k++) {
@@ -314,7 +317,7 @@ function stores(s: Solid, z: number): void {
         [0.65, 0.17],
         [0.7, 0.1],
       ],
-      k === 0 ? foil : ceramic,
+      k === 0 ? HERO.enamel : HERO.bone,
       { sides: 18 }
     );
     for (const x of [-2.8, -2.4]) {
@@ -354,6 +357,13 @@ function stores(s: Solid, z: number): void {
     s.box([side * 2.55, 2.505, 1.02], [0.3, 0.02, 0.1], lamp, { bevel: 0.006 });
   }
 }
+
+/** Floor vents that let off steam, and the bench where something is always being welded. */
+export const STEAM_VENTS: readonly Vec3[] = [
+  [-1.42, 1.5, 0],
+  [1.5, 1.72, 0],
+];
+export const WELD: Vec3 = [2.02, 2.3, 0.02];
 
 let bay: Float32Array | null = null;
 

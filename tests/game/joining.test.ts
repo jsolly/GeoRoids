@@ -191,12 +191,44 @@ test('A pilot on a small phone, turned sideways or typing with the keyboard open
   }
 });
 
+test('A pilot whose device asks for reduced motion finds Motion off and locked on the title', async ({
+  game,
+  browser,
+}) => {
+  const { context, page, errors } = await openGame(browser, game, 'desktop', 8);
+  try {
+    await page.getByRole('switch', { name: 'Motion', checked: true, disabled: false }).waitFor();
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.reload();
+    await page.getByRole('switch', { name: 'Motion', checked: false, disabled: true }).waitFor();
+    expect(errors).toEqual([]);
+  } finally {
+    await context.close();
+  }
+});
+
+test('A pilot on a phone can open the hangar from the title, beside the invite under Enter Universe', async ({
+  game,
+  browser,
+}) => {
+  const { context, page, errors } = await openGame(browser, game, 'phone', 9);
+  try {
+    // A press lands only on a key that nothing covers.
+    await page.getByRole('button', { name: 'Hangar' }).click();
+    await page.getByRole('heading', { name: 'Hangar' }).waitFor();
+    expect(errors).toEqual([]);
+  } finally {
+    await context.close();
+  }
+});
+
 /** Half a second of play. */
 const HALF_SECOND = 30;
 /**
  * The most frames a launch watched to the end can take: its 3.9 s from the press to the landing
  * (`LAUNCH_DONE` in `src/rendering/stage/stageScene.ts`) and the brief hand-over to play's own
- * hull is about 244, with room to spare.
+ * hull is about 244, with room to spare. The scenario takes more than 30 seconds because the Canvas
+ * twin lights every pixel of the ship on each of those frames, and cutting any would skip the landing.
  */
 const LAUNCH_FRAMES = 320;
 

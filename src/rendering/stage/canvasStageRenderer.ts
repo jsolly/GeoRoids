@@ -8,13 +8,15 @@
  * and redrawn now and then, as the camera drifts round it.
  */
 
-import type { HeroMood } from '../hangar/hero/heroLight';
+import { type HeroLamp, type HeroMood, LAMP_OUT } from '../hangar/hero/heroLight';
 import type { HeroBody, StandingModel } from '../hangar/hero/heroPass';
 import { HeroRaster } from '../hangar/hero/heroRaster';
 import type { Vec3 } from '../hangar/hero/solid';
 import { CONTOUR_INK, type ContourInkStyle } from '../scene/floorLook';
 import { rockSolidLight } from '../scene/rockLight';
+import { rockSurface } from '../scene/rockMinerals';
 import { type Rgb, tonemapShoulder } from '../scene/shading';
+import { CanvasFire } from './canvasFire';
 import { type Projected, projectPoint, type StageView } from './stageCamera';
 import {
   CHANNELS,
@@ -22,22 +24,27 @@ import {
   floorInk,
   GRID_COLOR,
   GRID_WEIGHTS,
+  ROCK_BORDER,
+  ROCK_HOLLOW,
+  ROCK_ROUND,
+  rockPixels,
   type StageFloor,
   type StageGrids,
   stageRimEdge,
 } from './stageFloor';
-import { STAGE_FLOATS_PER_VERTEX } from './stageGeometry';
 import { type StageModels, type StageShips, setBody, shipBody } from './stageModels';
-import type {
-  StageDecal,
-  StageFrame,
-  StageHero,
-  StageReveal,
-  StageRock,
-  StageStreak,
-} from './stageScene';
+import type { StageDecal, StageFrame, StageHero, StageRock, StageStreak } from './stageScene';
 import { domeAt, MOON, skyRays, stageSky } from './stageSky';
-import { heroCamera, heroKey, heroModel, type StagePlace, toModel, toStage } from './stageSpace';
+import {
+  heroCamera,
+  heroKey,
+  heroModel,
+  lampKey,
+  type StagePlace,
+  toModel,
+  toStage,
+} from './stageSpace';
+import { type StageVeil, veilAt } from './stageVeil';
 
 function channel(value: number): number {
   return Math.round(Math.min(1, Math.max(0, tonemapShoulder(value))) * 255);
@@ -47,16 +54,11 @@ function rgba(color: Readonly<Rgb>, alpha: number): string {
   return `rgba(${channel(color[0])},${channel(color[1])},${channel(color[2])},${Math.min(1, Math.max(0, alpha)).toFixed(3)})`;
 }
 
-interface Facet {
-  depth: number;
-  x0: number;
-  y0: number;
-  x1: number;
-  y1: number;
-  x2: number;
-  y2: number;
-  style: string;
-}
+/** A vein's glow, then its core: how wide and how bright each stroke is. */
+const VEIN_STROKES = [
+  [4.5, 0.1],
+  [1, 0.42],
+] as const;
 
 /** Floor strokes are batched by quantized color and alpha, per line weight. */
 const ALPHA_STEPS = 14;
@@ -71,14 +73,17 @@ interface FloorBucket {
 }
 
 /**
- * Lit pixels of the chosen ship's plate: raised or lowered to keep a frame under `frameMs`. It
- * starts at the least, so a slow machine never opens on stalled frames, and a fast one is at the
- * most within 30 frames.
+ * Lit pixels of the chosen ship's plate: raised or lowered to keep a frame under `flightMs` while
+ * the ship flies, and `restMs` while it stands, when nothing moves but the camera's slow drift and
+ * a sharp hull is worth more than a fast one. It starts at the least, so a slow machine never
+ * opens on stalled frames.
  */
-const BUDGET = { least: 26_000, most: 260_000, frameMs: 46 } as const;
+const BUDGET = { least: 30_000, most: 260_000, flightMs: 46, restMs: 110 } as const;
 /** Lit pixels of a plate of something far off, and the frames it is kept for at most. */
 const FAR_PIXELS = 34_000;
 const FAR_KEPT = 14;
+/** The pad the ship has left, and the partner's ship in flight, both passing out of the shot. */
+const PASSING = { pixels: 12_000, kept: 2 } as const;
 /** Farther than this (in hull radii) from its pad, a ship gets a plate of its own. */
 const OFF_PAD = 0.8;
 
@@ -94,12 +99,19 @@ interface PlateSubject {
   readonly identity: Readonly<Rgb>;
   readonly glow: number;
   readonly mood: HeroMood;
+  readonly shadow?: StageHero['shadow'];
+  readonly lamp: HeroLamp;
   readonly deck: StageHero['deck'];
-  readonly standing?: StandingModel & { readonly from: number; readonly mood: HeroMood };
+  readonly standing?: StandingModel & {
+    readonly from: number;
+    readonly mood: HeroMood;
+  };
 }
 
 /** The nebula is soft: the twin works it out on a grid this wide and lets the canvas smooth it. */
 const DOME_COLUMNS = 96;
+/** So is the cloud the launch crosses: its longer side in cells. */
+const VEIL_CELLS = 112;
 
 function scratchCanvas(): CanvasRenderingContext2D {
   const ctx = document.createElement('canvas').getContext('2d');
@@ -197,7 +209,10 @@ class Plate {
           height: boxHeight,
           focalPx: view.focalPx * place.scale,
         },
-        key: heroKey(camera.toShade, centre, 1.3),
+        key:
+          subject.shadow === 'lamp'
+            ? lampKey(subject.lamp.at, centre, 1.3)
+            : heroKey(camera.toShade, centre, 1.3),
         fog: false,
       },
       this.image.data,
@@ -205,7 +220,13 @@ class Plate {
       height
     );
     this.ctx.putImageData(this.image, 0, 0);
-    this.box = { x: x0 - at.x, y: y0 - at.y, width: boxWidth, height: boxHeight, depth: at.depth };
+    this.box = {
+      x: x0 - at.x,
+      y: y0 - at.y,
+      width: boxWidth,
+      height: boxHeight,
+      depth: at.depth,
+    };
     this.age = 0;
     return true;
   }
@@ -239,11 +260,19 @@ class Plate {
 }
 
 export class CanvasStageRenderer {
-  private readonly facets: Facet[] = [];
-  private facetCount = 0;
   private readonly shaded: Rgb = [0, 0, 0];
-  private readonly line: ContourInkStyle = { color: [0, 0, 0], alpha: 0, halfWidth: 0, glow: 0 };
-  private readonly lit: ContourInkStyle = { color: [0, 0, 0], alpha: 0, halfWidth: 0, glow: 0 };
+  private readonly line: ContourInkStyle = {
+    color: [0, 0, 0],
+    alpha: 0,
+    halfWidth: 0,
+    glow: 0,
+  };
+  private readonly lit: ContourInkStyle = {
+    color: [0, 0, 0],
+    alpha: 0,
+    halfWidth: 0,
+    glow: 0,
+  };
   private readonly p0: Projected = { x: 0, y: 0, depth: 0 };
   private readonly p1: Projected = { x: 0, y: 0, depth: 0 };
   private readonly p2: Projected = { x: 0, y: 0, depth: 0 };
@@ -255,6 +284,8 @@ export class CanvasStageRenderer {
   private readonly horizon = new Plate();
   private readonly dome = scratchCanvas();
   private readonly moon = scratchCanvas();
+  private readonly cloud = scratchCanvas();
+  private readonly fire: CanvasFire;
   private budget: number = BUDGET.least;
   private farKit: string | null = null;
 
@@ -265,6 +296,7 @@ export class CanvasStageRenderer {
     private readonly grids: StageGrids,
     private readonly stars: readonly StageStreak[]
   ) {
+    this.fire = new CanvasFire(ctx);
     const { size } = MOON;
     this.moon.canvas.width = size;
     this.moon.canvas.height = size;
@@ -283,16 +315,16 @@ export class CanvasStageRenderer {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, view.width, view.height);
     ctx.imageSmoothingQuality = 'high';
-    const { reveal } = frame;
-    if (frame.veil > 0) {
-      this.drawStage(frame, reveal !== null);
-      if (reveal) {
-        this.openHole(reveal);
-      }
+    const { veil } = frame;
+    if (!frame.crossed) {
+      this.drawStage(frame, veil !== null);
+    }
+    if (veil) {
+      this.drawVeil(view, veil);
     }
     const chosen = frame.heroes.find((hero) => hero.chosen);
-    if (chosen && (reveal || frame.veil === 0)) {
-      // Over the play it flies into, the pilot's ship is all that is left of the stage.
+    if (chosen && (veil || frame.crossed)) {
+      // The pilot's ship flies in front of the cloud, and of the play behind it.
       for (const { paint } of this.heroPlates(frame, chosen, {
         pad: false,
         ship: true,
@@ -300,11 +332,20 @@ export class CanvasStageRenderer {
         paint();
       }
     }
+    for (const fire of frame.wakeFires) {
+      const p = projectPoint(view, ...fire.a, this.p0);
+      if (
+        this.near.depthAt(view, p.x, p.y) * wideGlow(frame) * 2 >
+        p.depth - 0.1 * wideGlow(frame)
+      ) {
+        this.fire.paint(view, fire);
+      }
+    }
     this.smallGlows(frame, frame.wake);
   }
 
   /** The nebula over the whole shot, and the moon in it. */
-  private drawSky({ view, moon }: StageFrame): void {
+  private drawSky({ view, moon, ambient }: StageFrame): void {
     const { ctx } = this;
     const columns = DOME_COLUMNS;
     const rows = Math.max(8, Math.round((columns * view.height) / view.width));
@@ -320,7 +361,7 @@ export class CanvasStageRenderer {
         domeAt(dome, ray(0), ray(1), ray(2), color);
         const o = (row * columns + column) * 4;
         for (const k of CHANNELS) {
-          image.data[o + k] = color[k] * 255;
+          image.data[o + k] = color[k] * ambient * 255;
         }
         image.data[o + 3] = 255;
       }
@@ -333,28 +374,38 @@ export class CanvasStageRenderer {
     ctx.drawImage(this.dome.canvas, 0, 0, view.width, view.height);
     if (moon) {
       const half = moon.radius / MOON.disc;
+      ctx.globalAlpha = ambient;
       ctx.drawImage(this.moon.canvas, moon.x - half, moon.y - half, half * 2, half * 2);
+      ctx.globalAlpha = 1;
     }
   }
 
-  /** Clear the stage out of the circle play already shows through. */
-  private openHole({ x, y, radius, edge }: StageReveal): void {
-    const { ctx } = this;
-    if (radius < 1) {
-      return;
+  /** The cloud between the stage and play, over whichever is behind it. */
+  private drawVeil(view: StageView, veil: StageVeil): void {
+    const longest = Math.max(view.width, view.height);
+    const columns = Math.max(2, Math.round((VEIL_CELLS * view.width) / longest));
+    const rows = Math.max(2, Math.round((VEIL_CELLS * view.height) / longest));
+    const image = this.cloud.createImageData(columns, rows);
+    const color: Rgb = [0, 0, 0];
+    for (let row = 0; row < rows; row++) {
+      for (let column = 0; column < columns; column++) {
+        const x = (((column + 0.5) / columns - 0.5) * view.width) / longest;
+        const y = (((row + 0.5) / rows - 0.5) * view.height) / longest;
+        const cover = veilAt(veil, x, y, color);
+        const o = (row * columns + column) * 4;
+        for (const k of CHANNELS) {
+          image.data[o + k] = (color[k] / Math.max(cover, 1e-3)) * 255;
+        }
+        image.data[o + 3] = cover * 255;
+      }
     }
-    const gradient = ctx.createRadialGradient(x, y, 0, x, y, radius);
-    gradient.addColorStop(Math.max(0, 1 - edge / radius), 'rgba(0,0,0,1)');
-    gradient.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.globalCompositeOperation = 'destination-out';
-    ctx.fillStyle = gradient;
-    ctx.beginPath();
-    ctx.arc(x, y, radius, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.globalCompositeOperation = 'source-over';
+    this.cloud.canvas.width = columns;
+    this.cloud.canvas.height = rows;
+    this.cloud.putImageData(image, 0, 0);
+    this.ctx.drawImage(this.cloud.canvas, 0, 0, view.width, view.height);
   }
 
-  /** Everything but the chosen ship's own light; the ship too, unless a reveal has to clear it. */
+  /** Everything but the chosen ship's own light; the ship too, unless the veil comes between. */
   private drawStage(frame: StageFrame, revealing: boolean): void {
     const { ctx } = this;
     const { view } = frame;
@@ -414,6 +465,9 @@ export class CanvasStageRenderer {
         paint: () => this.paintRock(frame, rock),
       });
     }
+    for (const fire of frame.fires) {
+      out.push({ depth: depthOf(...fire.a), paint: () => this.fire.paint(view, fire) });
+    }
     const { foundry } = frame;
     const { place } = foundry;
     const model = heroModel(place, {
@@ -432,6 +486,7 @@ export class CanvasStageRenderer {
       centre: [0.3, 0.6, 1.1],
       half: [4.6, 2, 1.7],
       identity: GRID_COLOR,
+      lamp: LAMP_OUT,
       deck: { spacing: 1, ringRadius: 0, ringStrength: 0 },
     };
     if (this.horizon.take(frame, subject, FAR_PIXELS, FAR_KEPT)) {
@@ -458,7 +513,11 @@ export class CanvasStageRenderer {
     const { parts, whole } = model;
     const ship = shipBody(model, hero.ship, hero.stowed);
     const pad = setBody(this.models.pads[hero.kit], hero.pad);
-    const onDeck = { grid: whole, toModel: toModel(hero.ship), mood: hero.padMood };
+    const onDeck = {
+      grid: whole,
+      toModel: toModel(hero.ship),
+      mood: hero.padMood,
+    };
     const away = Math.hypot(...hero.centre) > OFF_PAD;
     const depth = (centre: Vec3) => {
       const at = toStage(hero.place, hero.pad, centre);
@@ -475,7 +534,7 @@ export class CanvasStageRenderer {
         centre: [0, 0, -0.42],
         half: [1.36, 1.36, 0.14],
       };
-      if (hero.chosen && this.pad.take(frame, alone, FAR_PIXELS, 0)) {
+      if (hero.chosen && this.pad.take(frame, alone, PASSING.pixels, PASSING.kept)) {
         out.push({
           // The ship has lifted off it: whatever the angle, the pad lies underneath.
           depth: Number.MAX_VALUE,
@@ -503,16 +562,21 @@ export class CanvasStageRenderer {
       half: standing ? [1.36, 1.36, 0.52 + Math.max(0, hero.centre[2])] : [1.15, 1.15, 0.6],
     };
     const plate = hero.chosen ? this.near : this.far;
-    const kept = hero.chosen || away || this.farKit !== hero.kit ? 0 : FAR_KEPT;
+    const far = away || hero.lifted ? PASSING : { pixels: FAR_PIXELS / 2, kept: FAR_KEPT };
+    const kept = hero.chosen || this.farKit !== hero.kit ? 0 : far.kept;
     const started = performance.now();
-    const seen = plate.take(frame, subject, hero.chosen ? this.budget : FAR_PIXELS / 2, kept);
+    const seen = plate.take(frame, subject, hero.chosen ? this.budget : far.pixels, kept);
     if (hero.chosen) {
       const took = performance.now() - started;
       // No plate is drawn in no time: a browser that coarsens this clock has measured nothing.
       if (took > 0) {
         this.budget = Math.max(
           BUDGET.least,
-          Math.min(BUDGET.most, this.budget * Math.max(0.7, Math.min(1.08, BUDGET.frameMs / took)))
+          Math.min(
+            BUDGET.most,
+            this.budget *
+              Math.max(0.7, Math.min(1.08, (away ? BUDGET.flightMs : BUDGET.restMs) / took))
+          )
         );
       }
     } else {
@@ -584,7 +648,13 @@ export class CanvasStageRenderer {
       key = key * ALPHA_STEPS + a;
       let bucket = this.buckets.get(key);
       if (!bucket) {
-        bucket = { points: [], color: [0, 0, 0], alpha: 0, halfWidth: 0, glow: 0 };
+        bucket = {
+          points: [],
+          color: [0, 0, 0],
+          alpha: 0,
+          halfWidth: 0,
+          glow: 0,
+        };
         this.buckets.set(key, bucket);
       }
       if (bucket.points.length === 0) {
@@ -651,93 +721,91 @@ export class CanvasStageRenderer {
     }
   }
 
+  /** A stage rock's faces turned to the camera, each flat in play's light with its burning seams over it. */
   private paintRock(frame: StageFrame, rock: StageRock): void {
-    this.facetCount = 0;
-    this.collect(frame, rock);
-    const used = this.facets.slice(0, this.facetCount).sort((a, b) => b.depth - a.depth);
-    const ctx = this.ctx;
-    ctx.lineJoin = 'round';
-    ctx.lineWidth = 0.6;
-    for (const facet of used) {
-      ctx.fillStyle = facet.style;
-      ctx.strokeStyle = facet.style;
-      ctx.beginPath();
-      ctx.moveTo(facet.x0, facet.y0);
-      ctx.lineTo(facet.x1, facet.y1);
-      ctx.lineTo(facet.x2, facet.y2);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-    }
-  }
-
-  private collect(frame: StageFrame, rock: StageRock): void {
-    const { view } = frame;
-    const light = view.lightFrame;
-    const mesh = this.models.rocks[rock.mesh];
-    const v = mesh.vertices;
+    const { ctx } = this;
+    const { view, light } = frame;
+    const ambient = frame.ambient * rock.light;
     const m = rock.model;
+    const at = (row: number, p: Readonly<Vec3>) =>
+      (m[row] as number) * p[0] +
+      (m[4 + row] as number) * p[1] +
+      (m[8 + row] as number) * p[2] +
+      (m[12 + row] as number);
+    const place = (p: Readonly<Vec3>, out: Projected) =>
+      projectPoint(view, at(0, p), at(1, p), at(2, p), out);
+    const size = rockPixels(view, rock);
+    const { bevel, veinColor, veinWidth } = rockSurface(rock.mineral);
     const r = rock.normal;
-    const stride = STAGE_FLOATS_PER_VERTEX;
-    const points = [this.p0, this.p1, this.p2];
-    for (let i = 0; i < mesh.count; i += 3) {
-      let depth = 0;
-      let edge = 0;
-      for (let k = 0; k < 3; k++) {
-        const at = (i + k) * stride;
-        const x = v[at] as number;
-        const y = v[at + 1] as number;
-        const z = v[at + 2] as number;
-        const p = projectPoint(
-          view,
-          (m[0] as number) * x + (m[4] as number) * y + (m[8] as number) * z + (m[12] as number),
-          (m[1] as number) * x + (m[5] as number) * y + (m[9] as number) * z + (m[13] as number),
-          (m[2] as number) * x + (m[6] as number) * y + (m[10] as number) * z + (m[14] as number),
-          points[k] as Projected
-        );
-        depth += p.depth;
-        edge += v[at + 7] as number;
-      }
-      if (this.p0.depth <= 1 || this.p1.depth <= 1 || this.p2.depth <= 1) {
-        continue;
-      }
-      const at = i * stride;
-      const nx = v[at + 3] as number;
-      const ny = v[at + 4] as number;
-      const nz = v[at + 5] as number;
-      const wnx = (r[0] as number) * nx + (r[3] as number) * ny + (r[6] as number) * nz;
-      const wny = (r[1] as number) * nx + (r[4] as number) * ny + (r[7] as number) * nz;
-      const wnz = (r[2] as number) * nx + (r[5] as number) * ny + (r[8] as number) * nz;
-      const [lnx, lny, lnz] = [0, 1, 2].map(
+    const turned = (by: Float32Array, n: Readonly<Vec3>): Vec3 =>
+      [0, 1, 2].map(
         (row) =>
-          (light[row] as number) * wnx +
-          (light[row + 3] as number) * wny +
-          (light[row + 6] as number) * wnz
-      ) as [number, number, number];
-      const tone = v[at + 6] as number;
-      const material = Math.floor(tone + 0.001);
+          (by[row] as number) * n[0] +
+          (by[row + 3] as number) * n[1] +
+          (by[row + 6] as number) * n[2]
+      ) as unknown as Vec3;
+    const faces = this.models.rocks[rock.mesh].faces
+      .map((face) => {
+        const world = turned(r, face.normal);
+        const middle = place(face.middle, this.p0);
+        const toEye =
+          world[0] * (view.eye[0] - at(0, face.middle)) +
+          world[1] * (view.eye[1] - at(1, face.middle)) +
+          world[2] * (view.eye[2] - at(2, face.middle));
+        return { face, world, toEye, depth: middle.depth };
+      })
+      .filter(({ toEye, depth }) => toEye > 0 && depth > 8)
+      .sort((a, b) => b.depth - a.depth);
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    for (const { face, world } of faces) {
+      const reach = Math.hypot(...face.middle);
+      const outward = turned(r, face.middle);
+      const lean = [0, 1, 2].map(
+        (k) => (world[k] as number) + ((outward[k] as number) / reach) * ROCK_ROUND
+      ) as unknown as Vec3;
+      const long = Math.hypot(...lean);
       rockSolidLight(
         rock.mineral,
-        [lnx, lny, lnz],
-        tone - material,
-        stageRimEdge(edge / 3, lnz, frame.fresnel),
+        turned(light, [lean[0] / long, lean[1] / long, lean[2] / long]) as [number, number, number],
+        face.jitter,
+        stageRimEdge(turned(view.lightFrame, world)[2]),
         rock.glow,
         this.shaded
       );
-      let facet = this.facets[this.facetCount];
-      if (!facet) {
-        facet = { depth: 0, x0: 0, y0: 0, x1: 0, y1: 0, x2: 0, y2: 0, style: '' };
-        this.facets.push(facet);
+      const [red, green, blue] = this.shaded;
+      const deep = Math.min(1, Math.max(0, (reach - 0.55) / 0.4));
+      const shade = ambient * (ROCK_HOLLOW + (1 - ROCK_HOLLOW) * deep);
+      const tone = (gain: number) =>
+        rgba([red * shade * gain, green * shade * gain, blue * shade * gain], 1);
+      ctx.fillStyle = tone(1);
+      ctx.strokeStyle = tone(1 + ROCK_BORDER * bevel);
+      ctx.lineWidth = 0.7;
+      ctx.beginPath();
+      for (const corner of face.corners) {
+        const p = place(corner, this.p0);
+        ctx.lineTo(p.x, p.y);
       }
-      this.facetCount += 1;
-      facet.depth = depth;
-      facet.x0 = this.p0.x;
-      facet.y0 = this.p0.y;
-      facet.x1 = this.p1.x;
-      facet.y1 = this.p1.y;
-      facet.x2 = this.p2.x;
-      facet.y2 = this.p2.y;
-      facet.style = `rgb(${channel(this.shaded[0])},${channel(this.shaded[1])},${channel(this.shaded[2])})`;
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      if (size < 6) {
+        continue;
+      }
+      ctx.globalCompositeOperation = 'lighter';
+      for (const { a, b, burn } of face.seams) {
+        const [p, q] = [place(a, this.p0), place(b, this.p1)];
+        const width = Math.max(0.8, veinWidth * size);
+        for (const [wide, strength] of VEIN_STROKES) {
+          ctx.strokeStyle = rgba(veinColor, Math.min(1, burn * strength * ambient));
+          ctx.lineWidth = width * wide;
+          ctx.beginPath();
+          ctx.moveTo(p.x, p.y);
+          ctx.lineTo(q.x, q.y);
+          ctx.stroke();
+        }
+      }
+      ctx.globalCompositeOperation = 'source-over';
     }
   }
 

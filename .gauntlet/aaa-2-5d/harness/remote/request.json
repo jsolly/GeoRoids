@@ -1,21 +1,38 @@
 {
-  "kind": "run",
+  "kind": "play",
   "jobs": [
     {
-      "id": "command-canvas2d",
-      "case": "canvas2d",
-      "runner": "macos-15",
-      "minutes": 25
-    },
-    {
-      "id": "command-webgl2",
-      "case": "webgl2",
-      "runner": "macos-15",
-      "minutes": 25
+      "id": "play",
+      "runner": "ubuntu-24.04",
+      "minutes": 14
     }
   ],
-  "collect": "sout",
-  "command": "mkdir -p sout; G=.gauntlet/aaa-2-5d/harness; node $G/stack.mjs start --checkout . --client-port 4330 --netem --delay 150 --jitter 30 --loss 0.02 && node $G/sync.mjs --client-port 4330 --out sout --seconds 90 --world-renderer $REMOTE_CASE; code=$?; echo exit $code | tee sout/exit.txt; cp -r $(find / -name \"netem-stats.json\" 2>/dev/null | head -1) sout/ 2>/dev/null; exit $code",
-  "askedAt": 1798142463163,
-  "target": "3275ea8db8c7ebaa0089813a98d4ae417b677bca"
+  "port": 4470,
+  "stackArgs": [
+    "--mode",
+    "dev"
+  ],
+  "command": "'node' '/home/user/wt-speed-terrain/.gauntlet/aaa-2-5d/harness/bounds.mjs' '--client-port' '4470' '--out' '/tmp/claude-0/s/855914813762/scratchpad/checks/b-scaled' '--seconds' '300' '--backends' 'canvas2d'",
+  "askedAt": 1798142563455,
+  "scratch": {
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/checks/b",
+    "folders": [
+      "/tmp/claude-0/s/855914813762/scratchpad/checks/b"
+    ],
+    "links": [
+      [
+        "/tmp/claude-0/s/855914813762/scratchpad/checks/exp",
+        "."
+      ],
+      [
+        "/home/user/wt-speed-terrain/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ]
+    ]
+  },
+  "target": "745a9981d5ef755a523cd85cad6a7fef213e4d49 with uncommitted edits"
 }

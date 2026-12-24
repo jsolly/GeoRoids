@@ -7,7 +7,7 @@
 //                  60th of a second for each POST /harness/frame (stepped.mjs)
 //
 //   POST /harness/scene  { worker, spiders }   before anyone joins: the world's standing rules
-//   POST /harness/stage  { pilots, rocks, holdField, satelliteFor, cargo }
+//   POST /harness/stage  { pilots, rocks, holdField, satelliteFor, cargo, health }
 //                                              after the crew joined: place everything, now
 //   POST /harness/crew   { pilots }            where the server has each named pilot, and the
 //                                              bodies its hull touches
@@ -386,6 +386,10 @@ function applyStage(stage) {
     // Optional `cargo {name: ore}`: ore already in that pilot's hold, so a hit has a load to spill.
     if (stage.cargo?.[name] !== undefined) {
       engine.updatePlayer(actor.id, { cargo: stage.cargo[name] });
+    }
+    // Optional `health {name: points}`: what is left of that pilot's hull.
+    if (stage.health?.[name] !== undefined) {
+      engine.updatePlayer(actor.id, { health: stage.health[name] });
     }
     pilots[name] = { id: actor.id, x: at.x, y: at.y };
   }

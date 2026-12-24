@@ -5,7 +5,7 @@ import { ROID } from '../../shared/constants/gameplay';
 import { IMPACT } from '../../shared/physics/impact';
 import type { AsteroidMaterial, ImpactEvent, Position } from '../../shared-types';
 import { getRunningMixer } from './audioRuntime';
-import { holdBandForDelivery, playStinger, readScoreChord, resumeScoreAfterDeath } from './music';
+import { holdBandForDelivery, playStinger, resumeScoreAfterDeath } from './music';
 import {
   forgetWornRock,
   noteContact,
@@ -13,7 +13,6 @@ import {
   resetRockLoops,
   updateRockLoops,
 } from './rockLoops';
-import { rewardShift } from './scoreSheet';
 import { noteRockBroken } from './scoreState';
 import { playCue } from './soundEngine';
 
@@ -256,17 +255,14 @@ export function playPayoutLanded(source: 'rock' | 'ore' | 'field'): void {
   const delaySeconds = framePresentationDelay();
   playCue(source === 'field' ? 'hud-ore' : 'hud-credit', { delaySeconds });
   if (source === 'rock') {
-    playCue('furnace-reward', {
-      delaySeconds,
-      semitones: rewardShift(readScoreChord(delaySeconds) ?? 'C'),
-    });
+    playCue('furnace-reward', { delaySeconds });
     playStinger('delivery', { delaySeconds });
   }
 }
 
 /** Town Square grew a level. */
 export function playSettlementMilestone(): void {
-  playCue('furnace-reward', { semitones: rewardShift(readScoreChord() ?? 'C') });
+  playCue('furnace-reward');
   playStinger('milestone');
 }
 

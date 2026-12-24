@@ -1,35 +1,15 @@
 {
-  "kind": "play",
+  "kind": "run",
   "jobs": [
     {
-      "id": "play",
+      "id": "command",
       "runner": "macos-15",
-      "minutes": 60
+      "minutes": 45
     }
   ],
-  "port": 4470,
-  "stackArgs": [],
-  "command": "'bash' 'all.sh' 'desktop:title-screen,fly-turns,mine-damage,contour-lock,hud-busy,hud-haul,hangar:canvas'",
-  "askedAt": 1798128040649,
-  "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/join-r7-play/play",
-    "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/join-r7-play/play"
-    ],
-    "links": [
-      [
-        "/home/user/wt-join-r5",
-        "."
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ]
-    ]
-  },
-  "target": "9a1a2ed164455afd5ab49f11c765234ca446ccf9"
+  "collect": "times",
+  "command": "for d in \"$PWD\" \"$BESIDE_DIR\"; do sed -i.bak \"s/vite: { \\.\\.\\.vite,/vite: { ...vite, build: { ...vite.build, minify: false },/\" \"$d/config/app/astro.ts\"; grep -n \"minify\" \"$d/config/app/astro.ts\"; done; node \"$HARNESS_DIR/prof2.mjs\" times \"$PWD\" \"$BESIDE_DIR\" 4 gpu-desktop gpu-phone launch-desktop",
+  "askedAt": 1798134926871,
+  "target": "9a1a2ed164455afd5ab49f11c765234ca446ccf9",
+  "beside": "eda8dead725e024bc7f20f5044195b362bb36932"
 }

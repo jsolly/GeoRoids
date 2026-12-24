@@ -102,12 +102,10 @@
           {view.ability.name.toUpperCase()}
         </span>{/key}<kbd class="dock-kbd">
         E
-      </kbd>{#if view.ability.cooling && !view.ability.active}<svg
+      </kbd>{#if view.ability.cooling && !view.ability.active}<span
           class="recharge-ring"
           aria-hidden="true"
-        >
-          <rect pathLength="1" /><rect class="recharged" pathLength="1" />
-        </svg>{/if}
+        ></span>{/if}
     </Button>
     <Button
       bind:ref={brake}
@@ -145,6 +143,7 @@
       aria-pressed={view.contourLock.active}
       aria-disabled={view.contourLock.disabled}
       aria-keyshortcuts={view.touchMode ? undefined : 'Shift'}
+      disabled={view.contourLock.disabled}
       title={view.contourLock.name}
     >
       {#if !view.touchMode}
@@ -465,31 +464,24 @@
     }
   }
   /* A ring around the desktop ability button closes clockwise as the tool recharges. */
-  /* Stroked rects: the conic gradient and mask they replace made the browser compile shaders for
-     about 0.3 s, holding every picture, the first time a tool recharged. */
   .recharge-ring {
     position: absolute;
     inset: -3px;
-    width: calc(100% + 6px);
-    height: calc(100% + 6px);
-    overflow: visible;
+    padding: 2px;
+    border-radius: 10px;
     pointer-events: none;
-    fill: none;
-    stroke: color-mix(in srgb, var(--muted-foreground) 30%, transparent);
-    stroke-width: 2px;
-  }
-  .recharge-ring rect {
-    x: 1px;
-    y: 1px;
-    width: calc(100% - 2px);
-    height: calc(100% - 2px);
-    rx: 9px;
-  }
-  .recharge-ring .recharged {
-    stroke: var(--primary);
-    stroke-dasharray: var(--action-energy) calc(1 - var(--action-energy));
-    /* A rect's outline starts at its top left corner; the fill starts about halfway along the top. */
-    stroke-dashoffset: -0.18;
+    background: conic-gradient(
+      var(--primary) calc(var(--action-energy) * 360deg),
+      color-mix(in srgb, var(--muted-foreground) 30%, transparent) 0
+    );
+    -webkit-mask:
+      linear-gradient(#000 0 0) content-box,
+      linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask:
+      linear-gradient(#000 0 0) content-box,
+      linear-gradient(#000 0 0);
+    mask-composite: exclude;
   }
 
   .is-desktop :global(.is-pressed),

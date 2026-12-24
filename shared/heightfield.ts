@@ -35,12 +35,6 @@ export interface SurfaceSample {
   slopeY: number;
 }
 
-/** A point to sample in place. */
-export interface SurfacePoint extends SurfaceSample {
-  x: number;
-  y: number;
-}
-
 interface HeightfieldBounds {
   cx?: number;
   cy?: number;
@@ -188,7 +182,7 @@ function shapingHeight(field: Heightfield, lx: number, ly: number): number {
  * cubic B-spline over these heights, everywhere: the ship's rail, the marched contours and
  * the shaded relief all evaluate it, so they can never disagree about where a level runs.
  */
-function controlHeight(field: Heightfield, column: number, row: number): number {
+export function controlHeight(field: Heightfield, column: number, row: number): number {
   const { keys, heights } = field.controls;
   const mask = CONTROL_CACHE_SIDE - 1;
   const slot = (row & mask) * CONTROL_CACHE_SIDE + (column & mask);
@@ -224,52 +218,6 @@ const weightY = new Float64Array(4);
 const slopeX = new Float64Array(4);
 const slopeY = new Float64Array(4);
 
-/**
- * The surface at shares `s` and `t` of a lattice cell, blended from the 4 × 4 control heights
- * round it: rows of `controls` from `at` on, `stride` apart.
- */
-function blend(
-  controls: Float64Array,
-  at: number,
-  stride: number,
-  s: number,
-  t: number,
-  out: SurfaceSample
-): void {
-  splineWeights(s, weightX, 0);
-  splineWeights(t, weightY, 0);
-  splineSlopes(s, slopeX);
-  splineSlopes(t, slopeY);
-  const w0 = weightX[0] as number;
-  const w1 = weightX[1] as number;
-  const w2 = weightX[2] as number;
-  const w3 = weightX[3] as number;
-  const s0 = slopeX[0] as number;
-  const s1 = slopeX[1] as number;
-  const s2 = slopeX[2] as number;
-  const s3 = slopeX[3] as number;
-  let height = 0;
-  let gx = 0;
-  let gy = 0;
-  for (let j = 0; j < 4; j++) {
-    const c0 = controls[at + j * stride] as number;
-    const c1 = controls[at + j * stride + 1] as number;
-    const c2 = controls[at + j * stride + 2] as number;
-    const c3 = controls[at + j * stride + 3] as number;
-    const along = w0 * c0 + w1 * c1 + w2 * c2 + w3 * c3;
-    const rise = s0 * c0 + s1 * c1 + s2 * c2 + s3 * c3;
-    height += (weightY[j] as number) * along;
-    gx += (weightY[j] as number) * rise;
-    gy += (slopeY[j] as number) * along;
-  }
-  out.height = height;
-  out.slopeX = gx / TERRAIN.SURFACE_CELL;
-  out.slopeY = gy / TERRAIN.SURFACE_CELL;
-}
-
-/** The control heights round the point `sampleSurface` was asked for. */
-const around = new Float64Array(16);
-
 /** The terrain surface at a world point: height and exact slope, flat beyond the field. */
 export function sampleSurface(
   field: Heightfield,
@@ -277,71 +225,41 @@ export function sampleSurface(
   y: number,
   out: SurfaceSample
 ): SurfaceSample {
+  out.height = 0;
+  out.slopeX = 0;
+  out.slopeY = 0;
   const lx = x - field.cx;
   const ly = y - field.cy;
   if (!(lx * lx + ly * ly < field.radius * field.radius)) {
-    out.height = 0;
-    out.slopeX = 0;
-    out.slopeY = 0;
     return out;
   }
   const u = lx / TERRAIN.SURFACE_CELL;
   const v = ly / TERRAIN.SURFACE_CELL;
   const column = Math.floor(u);
   const row = Math.floor(v);
+  splineWeights(u - column, weightX, 0);
+  splineWeights(v - row, weightY, 0);
+  splineSlopes(u - column, slopeX);
+  splineSlopes(v - row, slopeY);
+  let height = 0;
+  let gx = 0;
+  let gy = 0;
   for (let j = 0; j < 4; j++) {
+    let along = 0;
+    let rise = 0;
     for (let i = 0; i < 4; i++) {
-      around[j * 4 + i] = controlHeight(field, column - 1 + i, row - 1 + j);
+      const control = controlHeight(field, column - 1 + i, row - 1 + j);
+      along += (weightX[i] as number) * control;
+      rise += (slopeX[i] as number) * control;
     }
+    height += (weightY[j] as number) * along;
+    gx += (weightY[j] as number) * rise;
+    gy += (slopeY[j] as number) * along;
   }
-  blend(around, 0, 4, u - column, v - row, out);
+  out.height = height;
+  out.slopeX = gx / TERRAIN.SURFACE_CELL;
+  out.slopeY = gy / TERRAIN.SURFACE_CELL;
   return out;
-}
-
-/** The control heights under a square of ground: `dim` × `dim` from lattice point (`column`, `row`) on. */
-export interface ControlBlock {
-  heights: Float64Array;
-  dim: number;
-  column: number;
-  row: number;
-}
-
-/** The control heights the surface needs anywhere within `bounds`, and one more cell on every side. */
-export function controlBlock(
-  field: Heightfield,
-  bounds: Pick<Heightfield, 'cx' | 'cy' | 'radius'>
-): ControlBlock {
-  const column = Math.floor((bounds.cx - bounds.radius - field.cx) / TERRAIN.SURFACE_CELL) - 1;
-  const row = Math.floor((bounds.cy - bounds.radius - field.cy) / TERRAIN.SURFACE_CELL) - 1;
-  const dim = Math.ceil((2 * bounds.radius) / TERRAIN.SURFACE_CELL) + 4;
-  const heights = new Float64Array(dim * dim);
-  for (let j = 0; j < dim; j++) {
-    for (let i = 0; i < dim; i++) {
-      heights[j * dim + i] = controlHeight(field, column + i, row + j);
-    }
-  }
-  return { heights, dim, column, row };
-}
-
-/** `sampleSurface` for the many samples of one square of ground: fills in `point` from its own control heights. */
-export function sampleBlock(field: Heightfield, block: ControlBlock, point: SurfacePoint): void {
-  const lx = point.x - field.cx;
-  const ly = point.y - field.cy;
-  const u = lx / TERRAIN.SURFACE_CELL;
-  const v = ly / TERRAIN.SURFACE_CELL;
-  const column = Math.floor(u);
-  const row = Math.floor(v);
-  const { heights, dim } = block;
-  const i = column - 1 - block.column;
-  const j = row - 1 - block.row;
-  if (
-    !(i >= 0 && j >= 0 && i + 4 <= dim && j + 4 <= dim) ||
-    !(lx * lx + ly * ly < field.radius * field.radius)
-  ) {
-    sampleSurface(field, point.x, point.y, point);
-    return;
-  }
-  blend(heights, j * dim + i, dim, u - column, v - row, point);
 }
 
 const scratch: SurfaceSample = { height: 0, slopeX: 0, slopeY: 0 };

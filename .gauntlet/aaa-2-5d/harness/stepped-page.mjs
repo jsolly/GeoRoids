@@ -173,18 +173,6 @@ export function installPageClock({ epoch, fps, seed, tag, draws }) {
 
   // --- CSS animations and transitions, and the Web Animations API ---------------------------
   const animations = new Map();
-  // Input lands between frames, where real time runs: an animation it starts is held before the
-  // browser draws. Its own start event comes too late: a real frame longer than a short animation
-  // sends its start and its end together.
-  new MutationObserver(() => {
-    for (const animation of document.getAnimations()) {
-      if (!animations.has(animation) && animation.playState === 'running') {
-        animation.pause();
-        animation.currentTime = 0;
-        animations.set(animation, now);
-      }
-    }
-  }).observe(document, { subtree: true, attributes: true, attributeFilter: ['class'] });
   const runAnimations = () => {
     let ended = false;
     for (const animation of document.getAnimations()) {

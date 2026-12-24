@@ -43,6 +43,7 @@ export function quantizeSnapshotKinematics(
 
   for (const row of state.playerProjectiles) {
     vector(row.position);
+    vector(row.prevPosition);
     vector(row.velocity);
   }
 }

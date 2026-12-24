@@ -165,10 +165,15 @@ export function glslVec3(value: Readonly<Rgb>): string {
 
 /** GLSL twin of `facetHash` (GLSL ES 3.0 uint arithmetic wraps modulo 2^32). */
 export const FACET_HASH_GLSL = `
-uint facetHash(uint a, uint b) {
-  uint h = a * 374761393u + b * 668265263u;
+// A hash is a sum of its two seeds, stirred: neighbours on a lattice share the sum but for a step.
+const uint FACET_A = 374761393u;
+const uint FACET_B = 668265263u;
+uint facetStir(uint h) {
   h = (h ^ (h >> 13u)) * 1274126177u;
   return h ^ (h >> 16u);
+}
+uint facetHash(uint a, uint b) {
+  return facetStir(a * FACET_A + b * FACET_B);
 }
 float facetJitter(uint seed, uint facet) {
   return float(facetHash(seed, facet)) / 4294967296.0 * ${glslFloat(SHADING.facetJitterRange)};
@@ -212,7 +217,7 @@ const BEACON = {
   periodS: 1.15,
   flashS: 0.08,
   decayS: 0.22,
-  floor: 0.42,
+  floor: 0.16,
   /** Beacons farther than this from the long axis (model units) are port or starboard lamps. */
   sideY: 0.05,
   flank: [1, 0.56, 0.13] as Rgb,
@@ -289,13 +294,9 @@ const MATERIAL_LOOK = {
   ceramicTint: [0.95, 0.97, 1] as Rgb,
   ceramicMix: 0.86,
   ceramicGloss: 0.6,
-  /**
-   * The lining of an engine bell: a low flame in the pilot's own color while the engine idles
-   * (`ENGINE_IDLE_GLOW`), glowing amber as thrust soaks it with heat and cooling back after.
-   */
+  /** The heat-soaked lining of an engine bell: amber at idle, near white at full thrust. */
   emberColor: [1, 0.42, 0.1] as Rgb,
-  emberGain: 1.7,
-  pilotFlame: 0.75,
+  emberGain: 1.5,
 } as const;
 
 /** A loaded cargo cell: a gold crate (the loot color) that glows faintly, brighter as the full hold pulses. */
@@ -306,9 +307,6 @@ const CARGO_CRATE = {
   /** Emissive share of the crate color at lamp 1. */
   glow: 0.32,
 } as const;
-
-/** The `glow` of a hull whose engine idles: running lights and pilot flames on, no heat in the bells. */
-export const ENGINE_IDLE_GLOW = 0.3;
 
 export interface ResolvedSurface {
   base: Rgb;
@@ -367,10 +365,7 @@ export function resolveSurface(
       out.emissive[c] = 0;
     } else if (material === 11) {
       out.base[c] = MATERIAL_LOOK.emberColor[c] * 0.12;
-      const heat = Math.max(0, (glow - ENGINE_IDLE_GLOW) / (1 - ENGINE_IDLE_GLOW));
-      const pilot = id * MATERIAL_LOOK.pilotFlame * Math.min(1, glow / ENGINE_IDLE_GLOW);
-      out.emissive[c] =
-        pilot * (1 - heat) + MATERIAL_LOOK.emberColor[c] * MATERIAL_LOOK.emberGain * heat;
+      out.emissive[c] = MATERIAL_LOOK.emberColor[c] * MATERIAL_LOOK.emberGain * glow;
     } else if (material === 12) {
       out.base[c] = id * albedo * MATERIAL_LOOK.seamShade;
       out.emissive[c] = 0;
@@ -465,9 +460,7 @@ void resolveSurface(float material, float jitter, vec3 identity, float albedo, f
   } else if (material == 11.0) {
     base = ${glslVec3(MATERIAL_LOOK.emberColor)} * 0.12;
     surfaceGloss = ${glslFloat(MATERIAL_LOOK.ceramicGloss)};
-    float heat = max(0.0, (glow - ${glslFloat(ENGINE_IDLE_GLOW)}) / ${glslFloat(1 - ENGINE_IDLE_GLOW)});
-    emissive = identity * ${glslFloat(MATERIAL_LOOK.pilotFlame)} * min(1.0, glow / ${glslFloat(ENGINE_IDLE_GLOW)}) * (1.0 - heat)
-      + ${glslVec3(MATERIAL_LOOK.emberColor)} * ${glslFloat(MATERIAL_LOOK.emberGain)} * heat;
+    emissive = ${glslVec3(MATERIAL_LOOK.emberColor)} * ${glslFloat(MATERIAL_LOOK.emberGain)} * glow;
   } else if (material == 12.0) {
     base = identity * albedo * ${glslFloat(MATERIAL_LOOK.seamShade)};
     surfaceGloss = 0.0;

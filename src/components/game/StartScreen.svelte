@@ -22,7 +22,6 @@
     view,
     playerName = $bindable(''),
     ready,
-    joining,
     leaving,
     onleft,
     initializationError,
@@ -37,7 +36,6 @@
     view: GameMenuView;
     playerName: string;
     ready: boolean;
-    joining: boolean;
     /** The panels peel off the stage: from the press until they are gone. */
     leaving: boolean;
     /** They have gone, or cannot be seen going. */
@@ -69,7 +67,7 @@
 
   function submit(event: SubmitEvent) {
     event.preventDefault();
-    if (ready && !joining) {
+    if (ready && !leaving) {
       onjoin(playerName);
     }
   }
@@ -103,7 +101,7 @@
   data-motion={view.preferences.motion ? 'on' : 'off'}
   aria-labelledby="game-title"
 >
-  <form onsubmit={submit} class="layout" aria-busy={joining}>
+  <form onsubmit={submit} class="layout" aria-busy={leaving}>
     <!-- The hero shot frames itself in this window (read by the title stage); a drag here turns
          the ship. The partner's tag follows the second ship through the stage's own variables. -->
     <div
@@ -148,7 +146,7 @@
       </Button>
       <div id="title-settings" class="settings" class:open={settingsOpen}>
         <p class="settings-title" aria-hidden="true">Settings</p>
-        <Preferences preferences={view.preferences} disabled={joining} {onpreference} />
+        <Preferences preferences={view.preferences} disabled={leaving} {onpreference} />
         <a href="/wiki/" class="manual-link">
           <BookIcon aria-hidden="true" /><span>Field manual</span>
         </a>
@@ -159,7 +157,7 @@
       <ShipPicker
         selectedKit={view.selectedKit}
         portraits={view.portraits}
-        disabled={joining}
+        disabled={leaving}
         {onselectship}
       />
       <ShipSpec kit={view.selectedKit} loadout={view.loadout} />
@@ -168,7 +166,7 @@
         type="button"
         variant="outline"
         class="hangar-key"
-        disabled={!ready || joining}
+        disabled={!ready || leaving}
         onclick={onhangar}
       >
         <WrenchIcon aria-hidden="true" />
@@ -198,17 +196,17 @@
           maxlength={20}
           autocomplete="nickname"
           placeholder={view.fallbackName}
-          disabled={joining}
+          disabled={leaving}
           aria-describedby={joinError ? 'join-error' : undefined}
           class="pilot-input"
         />
       </div>
-      <button id="start-game" type="submit" class="enter" disabled={!ready || joining}>
+      <button id="start-game" type="submit" class="enter" disabled={!ready || leaving}>
         <span class="enter-chevrons" aria-hidden="true">
           <svg viewBox="0 0 24 16"><path d="M2 2l6 6-6 6M9 2l6 6-6 6M16 2l6 6-6 6" /></svg>
         </span>
         <span class="enter-label">
-          {joining ? 'Launching…' : ready ? 'Enter Universe' : 'Preparing game…'}
+          {leaving ? 'Launching…' : ready ? 'Enter Universe' : 'Preparing game…'}
         </span>
         <span class="enter-chevrons flip" aria-hidden="true">
           <svg viewBox="0 0 24 16"><path d="M2 2l6 6-6 6M9 2l6 6-6 6M16 2l6 6-6 6" /></svg>

@@ -14,7 +14,6 @@ import type {
   ShipKitId,
 } from '../../../shared-types';
 import { playCue } from '../../audio/soundEngine';
-import { playShipRespawned } from '../../audio/worldSounds';
 import { playLocalHaptic } from '../../fx/haptics';
 import { RemoteShipTimeline } from '../../network/prediction/remoteShipTimeline';
 import { getPlayerColor } from '../../utils/colorUtils';
@@ -345,10 +344,9 @@ export class Player {
         ) {
           this.ship.beginHullAssembly();
 
-          playShipRespawned(
-            !isLocal && data.position ? data.position : this.ship.position,
-            isLocal
-          );
+          playCue('respawn', {
+            at: !isLocal && data.position ? data.position : this.ship.position,
+          });
           playLocalHaptic(this.type === 'local', 'pickup');
         }
       }

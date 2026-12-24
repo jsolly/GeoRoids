@@ -2,56 +2,38 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-desktop-title-screen",
-      "case": "desktop-title-screen",
-      "runner": "ubuntu-24.04-arm",
+      "id": "command-wide-title-screen",
+      "case": "wide-title-screen",
+      "runner": "macos-15",
       "minutes": 40
     },
     {
-      "id": "command-desktop-contour-lock",
-      "case": "desktop-contour-lock",
-      "runner": "ubuntu-24.04-arm",
+      "id": "command-wide-title-rest",
+      "case": "wide-title-rest",
+      "runner": "macos-15",
       "minutes": 40
     },
     {
-      "id": "command-desktop-mine",
-      "case": "desktop-mine",
-      "runner": "ubuntu-24.04-arm",
+      "id": "command-wide-title-launch-hauler",
+      "case": "wide-title-launch-hauler",
+      "runner": "macos-15",
       "minutes": 40
     },
     {
-      "id": "command-desktop-hud-busy",
-      "case": "desktop-hud-busy",
-      "runner": "ubuntu-24.04-arm",
+      "id": "command-phone-title-screen",
+      "case": "phone-title-screen",
+      "runner": "macos-15",
       "minutes": 40
     },
     {
-      "id": "command-desktop-hud-haul",
-      "case": "desktop-hud-haul",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
-    },
-    {
-      "id": "command-phone-contour-lock",
-      "case": "phone-contour-lock",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
-    },
-    {
-      "id": "command-phone-hud-busy",
-      "case": "phone-hud-busy",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
-    },
-    {
-      "id": "command-phone-hud-haul",
-      "case": "phone-hud-haul",
-      "runner": "ubuntu-24.04-arm",
+      "id": "command-phone-title-rest",
+      "case": "phone-title-rest",
+      "runner": "macos-15",
       "minutes": 40
     }
   ],
   "collect": "sout",
   "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4",
-  "askedAt": 1798088902900,
-  "target": "0031daab9c77ee9aada9659405d965d662ca92b4"
+  "askedAt": 1798089086393,
+  "target": "8c1e2056cbaee2d7d01107b0524224795758ae55"
 }

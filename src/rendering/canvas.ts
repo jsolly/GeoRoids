@@ -4,7 +4,7 @@ import { loadoutScanReach } from '../../shared/loadoutStats';
 import { isActiveScanner } from '../../shared/surveyScan';
 import { getTerrainField } from '../../shared/terrainField';
 import type { ContourLockState, ImpactEvent, Position } from '../../shared-types';
-import { flushFrameSounds, playCargoSpill, playHullDamage } from '../audio/worldSounds';
+import { flushFrameSounds, playHullDamage } from '../audio/worldSounds';
 import { clientPerformance } from '../diagnostics/performanceMetrics';
 import { LootField } from '../entities/loot/LootField';
 import type { Player } from '../entities/player/Player';
@@ -28,17 +28,22 @@ import { canvasManager } from './canvasSurface';
 import { drawCargoOffloads } from './cargoOffloadRenderer';
 import { collisionCourse } from './collisionCourse';
 import { drawContourBridges } from './contourBridgeRenderer';
+import {
+  drawContourLaserTicks,
+  type LiveLaserSource,
+  liveLaserPositions,
+} from './contourLaserRenderer';
 import { drawContourLayers } from './contourRenderer';
 import { drawContourTrack } from './contourTrackRenderer';
 import { crewCallsigns } from './crewCallsigns';
 import { drawHeadingCue } from './headingCueRenderer';
 import { drawHud, holdHud, resetHud } from './hud/hud';
 import { hudLayoutForCanvas } from './hud/hudLayout';
-import { localHit } from './localHit';
 import { flightZoom, scanViewZoom } from './playfieldCamera';
 import { drawWorldRemains } from './remainsRenderer';
 import { drawRolyPolys } from './rolyPolyRenderer';
 import { SceneBuilder } from './scene/sceneBuilder';
+import { drawShipHeadlights } from './shipLighting';
 import { simpleScanNavigation } from './simpleScanNavigation';
 import { drawSpiderDanger, drawTerrainSpiders } from './spiderRenderer';
 import { drawSurgeRings } from './surgeRingRenderer';
@@ -54,6 +59,8 @@ function viewZoom(
     : flightZoom(width, height);
 }
 
+const laserHosts: LiveLaserSource[] = [{ lasers: [] }];
+const liveLaserScratch: Position[] = [];
 const sceneBuilder = new SceneBuilder();
 let lastSceneAt: number | null = null;
 /** A hit that costs this much hull stops the frame and throws the camera. */
@@ -90,7 +97,6 @@ export function presentRockImpacts(impacts: readonly ImpactEvent[]): void {
 export function resetWorldScene(): void {
   sceneBuilder.reset();
   collisionCourse.reset();
-  localHit.reset();
   resetHud();
   clearAsteroidLatches();
   lastSceneAt = null;
@@ -145,12 +151,6 @@ function presentWorldScene(
   // Breaks and furnace swallows queued since the last frame sound with the frame that draws them.
   flushFrameSounds(now);
   const camera = canvasManager.camera;
-  if (localHit.freshOre > 0) {
-    playCargoSpill(localHit.freshOre);
-    if (events.localDamage === 0) {
-      camera.shake(Math.min(14, 3 + localHit.freshOre * 0.04), 300);
-    }
-  }
   if (events.localDamage > 0) {
     // The crunch is voiced from the frame that draws the flash, so the two land together.
     if (ship.health > 0 && !ship.exploding) {
@@ -206,10 +206,34 @@ function drawWorldLayers(
   const currShip = currPlayer.ship;
   const localId = currPlayer.id;
 
+  drawShipHeadlights(
+    currShip.position,
+    allPlayers.map((player) => player.ship),
+    currShip
+  );
   drawContourBridges(currShip.position);
   drawWorldRemains(currShip.position);
   drawRolyPolys(currShip.position);
   drawTerrainSpiders(currShip.position, currPlayer.id, currShip.health > 0 && !currShip.exploding);
+
+  let laserHostCount = 1;
+  const localLaserHost = laserHosts[0];
+  if (localLaserHost) {
+    localLaserHost.lasers = currShip.lasers;
+  }
+  for (const player of allPlayers) {
+    if (player.id !== localId && shouldDrawShipHull(player.ship)) {
+      const host = laserHosts[laserHostCount];
+      if (host) {
+        host.lasers = player.ship.lasers;
+      } else {
+        laserHosts.push({ lasers: player.ship.lasers });
+      }
+      laserHostCount++;
+    }
+  }
+  laserHosts.length = laserHostCount;
+  drawContourLaserTicks(currShip.position, liveLaserPositions(laserHosts, liveLaserScratch));
 
   drawRoidsRelative(currShip, roids);
   drawBeltEncounters(currShip.position, roids);
@@ -256,7 +280,6 @@ export function drawGame(currPlayer: Player, currRoidBelt: RoidBelt, allPlayers:
   const loot = LootField.getInstance().getAll();
   const satellitePickups = SatellitePickupManager.getInstance().getAll();
   collisionCourse.observe(currPlayer, roids, now);
-  localHit.observe(currPlayer, now);
   const localId = currPlayer.id;
   const navigable = !currShip.exploding && currShip.health > 0 && !currShip.furnaceTransit;
   // Resolve against the genuine flight viewport, before world painters enlarge it for Scan.

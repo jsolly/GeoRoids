@@ -90,8 +90,6 @@ const BURN_NOTE: Readonly<Record<string, number>> = { 'engine-torch': -5, 'engin
 const DOCK_NOTE = 4;
 /** The bay's room tone under the hangar, as a loop level. */
 const HUM_LEVEL = 0.1;
-/** How far the score steps back while the hangar is open, dB, so the refit's own sounds lead. */
-const SCORE_DEPTH_DB = 7;
 const HUM_RETRY_MS = 500;
 /** Callout plates: text sizes, spacing, and how firmly one keeps its side of its part. */
 const TAG = {
@@ -321,7 +319,6 @@ export class HangarStageController {
       { signal }
     );
     host.style.cursor = 'grab';
-    soundEngine.settleScore(SCORE_DEPTH_DB);
     this.frameHandle = requestAnimationFrame((now) => this.frame(now));
   }
 
@@ -837,7 +834,6 @@ export class HangarStageController {
   dispose(): void {
     cancelAnimationFrame(this.frameHandle);
     this.scope.abort();
-    soundEngine.settleScore(0);
     this.hum?.stop(0.6);
     this.hum = null;
     this.renderer.dispose?.();

@@ -1200,6 +1200,20 @@
   .is-long .module-stats :global(:is(.unit, .was, .was + span, dt small)) {
     display: none;
   }
+  .is-long .module-stats :global(dt) {
+    letter-spacing: 0;
+    text-transform: none;
+    white-space: nowrap;
+  }
+  .is-long .module-stats :global(.value) {
+    gap: 0.2rem;
+  }
+  .is-long .module-stats :global(.value strong) {
+    font-size: 1.15rem;
+  }
+  .is-long .module-stats :global(.delta) {
+    font-size: 0.92rem;
+  }
   .module-text {
     grid-area: text;
     display: grid;

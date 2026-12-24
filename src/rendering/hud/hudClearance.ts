@@ -13,6 +13,8 @@ interface HudThreat {
 export interface HudThreatSet {
   bodies: readonly HudThreat[];
   radius: number;
+  /** The crew's ships: no danger, so a panel receiving a payout stays solid over them. */
+  crew?: true;
 }
 
 /** A drifting body is incoming when its path passes this close to the hull, past its own radius. */
@@ -78,6 +80,8 @@ export class PanelClearance {
     ship: Position,
     shipVelocity: { x: number; y: number },
     threatSets: readonly HudThreatSet[],
+    /** The panel a payout is flying into, or -1: only danger clears its glass, never a crewmate. */
+    paying: number,
     now: number
   ): void {
     const elapsed = Number.isNaN(this.lastNow) ? 0 : Math.max(0, Math.min(100, now - this.lastNow));
@@ -91,6 +95,9 @@ export class PanelClearance {
       let threatened = false;
       if (panel) {
         for (const set of threatSets) {
+          if (set.crew && index === paying) {
+            continue;
+          }
           for (const threat of set.bodies) {
             const radius = threat.r ?? set.radius;
             project(screen, threat.position);

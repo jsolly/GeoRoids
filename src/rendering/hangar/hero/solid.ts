@@ -10,8 +10,9 @@
  * Corners are laid out as `heroShape.ts` says, with `UNBAKED` for the open sky
  * of a shape made here. The renderers chip paint and catch light along the
  * hard edges, so a plate reads as machined; an edge between nearly coplanar
- * faces (a round tube's sides) counts as no edge. Faces are lit on whichever
- * side is seen, so winding does not matter.
+ * faces (a round tube's sides) counts as no edge. A triangle's corners run
+ * counterclockwise seen from the side its normals stand on; a renderer lights
+ * whichever side is seen by that.
  */
 
 import { facetHash } from '../../scene/shading';
@@ -257,7 +258,13 @@ export class Solid {
       const edge = corners[o + 7] as number;
       vertices[o + 7] = edge >= NO_EDGE ? NO_EDGE : edge * scale;
     }
-    this.casts.push({ vertices, index });
+    // A mirror image turns its triangles inside out: swap two corners to turn them back.
+    this.casts.push({
+      vertices,
+      index: this.mirrored
+        ? index.map((_, i) => index[i + ([0, 1, -1][i % 3] as number)] as number)
+        : index,
+    });
   }
 
   /** Emit a primitive: shared points and the convex faces over them. */

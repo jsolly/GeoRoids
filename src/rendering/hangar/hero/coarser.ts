@@ -20,6 +20,21 @@ function way(n: number): -1 | 0 | 1 {
   return n > 0.5 ? 1 : n < -0.5 ? -1 : 0;
 }
 
+/** Whether a triangle's corners run clockwise seen from the side its normals stand on. */
+function turnedOver(v: Float32Array, ga: number, gb: number, gc: number): boolean {
+  const [a, b, c] = [ga * HERO_FLOATS, gb * HERO_FLOATS, gc * HERO_FLOATS];
+  const side = (from: number, to: number, k: number) =>
+    (v[to + k] as number) - (v[from + k] as number);
+  const normal = (k: number) =>
+    (v[a + 3 + k] as number) + (v[b + 3 + k] as number) + (v[c + 3 + k] as number);
+  return (
+    (side(a, b, 1) * side(a, c, 2) - side(a, b, 2) * side(a, c, 1)) * normal(0) +
+      (side(a, b, 2) * side(a, c, 0) - side(a, b, 0) * side(a, c, 2)) * normal(1) +
+      (side(a, b, 0) * side(a, c, 1) - side(a, b, 1) * side(a, c, 0)) * normal(2) <
+    0
+  );
+}
+
 function folded({ vertices, index }: HeroShape, cell: number): HeroShape {
   const corners = vertices.length / HERO_FLOATS;
   const points = new Map<number, number>();
@@ -101,7 +116,9 @@ function folded({ vertices, index }: HeroShape, cell: number): HeroShape {
     const c = index[i + 2] as number;
     const [pa, pb, pc] = [pointOf[a], pointOf[b], pointOf[c]];
     if (pa !== pb && pb !== pc && pc !== pa) {
-      kept.push(groupOf[a] as number, groupOf[b] as number, groupOf[c] as number);
+      const [ga, gb, gc] = [groupOf[a] as number, groupOf[b] as number, groupOf[c] as number];
+      // Folding may turn a sliver over: it still runs counterclockwise round its normals.
+      kept.push(...(turnedOver(out, ga, gb, gc) ? [ga, gc, gb] : [ga, gb, gc]));
     }
   }
   return { vertices: out, index: Uint32Array.from(kept) };

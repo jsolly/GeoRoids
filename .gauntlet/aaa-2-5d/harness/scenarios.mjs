@@ -452,7 +452,6 @@ export const scenarios = {
           hero: 'hero',
           exploded: 'exploded',
           selected: 'selected',
-          preview: 'preview',
           swapped: 'swapped',
           reassembled: 'reassembled',
         },
@@ -480,6 +479,24 @@ export const scenarios = {
       {
         action: 'cruise',
         ms: 9000,
+        radius: 320,
+        captures: [
+          { atMs: 2500, name: 'cruise-a' },
+          { atMs: 6000, name: 'cruise-b' },
+        ],
+      },
+    ],
+  },
+
+  'fly-cruise-long': {
+    description: 'Free flight past rocks with two wingmen in formation.',
+    observerKit: 'scout',
+    stage: (layout) => flightScene(layout, { ringRadius: 640 }),
+    steps: [
+      { action: 'wingmen', mode: 'follow', fire: false },
+      {
+        action: 'cruise',
+        ms: 23000,
         radius: 320,
         captures: [
           { atMs: 2500, name: 'cruise-a' },

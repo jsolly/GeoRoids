@@ -1,45 +1,35 @@
 {
-  "kind": "run",
+  "kind": "play",
   "jobs": [
     {
-      "id": "command-wide-fly-cruise",
-      "case": "wide-fly-cruise",
-      "runner": "macos-15",
-      "minutes": 40
-    },
-    {
-      "id": "command-phone-fly-cruise",
-      "case": "phone-fly-cruise",
-      "runner": "macos-15",
-      "minutes": 40
-    },
-    {
-      "id": "command-wide-tow-crew",
-      "case": "wide-tow-crew",
-      "runner": "macos-15",
-      "minutes": 40
-    },
-    {
-      "id": "command-phone-tow-crew",
-      "case": "phone-tow-crew",
-      "runner": "macos-15",
-      "minutes": 40
-    },
-    {
-      "id": "command-wide-deliver-crew",
-      "case": "wide-deliver-crew",
-      "runner": "macos-15",
-      "minutes": 40
-    },
-    {
-      "id": "command-phone-deliver-crew",
-      "case": "phone-deliver-crew",
-      "runner": "macos-15",
-      "minutes": 40
+      "id": "play",
+      "runner": "ubuntu-24.04",
+      "minutes": 15
     }
   ],
-  "collect": "sout",
-  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4",
-  "askedAt": 1798087303802,
-  "target": "e98fad3f64d8289fcaaf620e14da4ed99448814f"
+  "port": null,
+  "stackArgs": [],
+  "command": "'bash' 'go.sh' 'b' 'r8' 'act'",
+  "askedAt": 1798087332339,
+  "scratch": {
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p2r8/tool",
+    "folders": [
+      "/tmp/claude-0/s/855914813762/scratchpad/p2r8/tool"
+    ],
+    "links": [
+      [
+        "/home/user/wt-p2-ships",
+        "."
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ]
+    ]
+  },
+  "target": "9d48469c3c1c8b87c019376819da6cc4e5fe0435 with uncommitted edits"
 }

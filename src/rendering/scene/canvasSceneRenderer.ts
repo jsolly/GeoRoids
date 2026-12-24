@@ -38,7 +38,7 @@ import { FLOOR_SURGE } from './floorSurge';
 import { LightStrokes } from './lightStrokes';
 import { meshAtlas } from './meshes';
 import { MESH_FLOATS_PER_VERTEX, MESH_MATERIAL } from './meshGeometry';
-import { assembleVertex, orientVertex, placeVertex } from './meshPlacement';
+import { assembleVertex, bankVertex, orientNormal, placeVertex } from './meshPlacement';
 import {
   PARTICLE_FLOATS,
   PARTICLE_KIND,
@@ -49,11 +49,13 @@ import {
 import {
   LINE_GLOW_ALPHA,
   LINE_ROW,
-  MESH_ACCENT,
   MESH_CARGO,
+  MESH_DAMAGE,
+  MESH_ENGINE,
   MESH_MUZZLE,
   MESH_RIM,
   MESH_ROW,
+  MESH_STRUCK,
   RIBBON_LOOK,
   RIBBON_SEGMENT_VERTICES,
   RIBBON_VERTEX,
@@ -61,9 +63,10 @@ import {
   SURGE_ROW,
 } from './sceneFrame';
 import {
-  accentPaint,
+  beaconColor,
   beaconPhase,
   beaconStrobe,
+  ENGINE_IDLE_GLOW,
   fillCargoCell,
   type ResolvedSurface,
   type Rgb,
@@ -74,7 +77,20 @@ import {
 } from './shading';
 import { type ShipLamps, shipLamps } from './shipDetail';
 import { meshAt } from './shipFits';
-import { lampLight, rollExposure, SHIP_LIGHT, shadeHullFacet } from './shipLight';
+import {
+  blowShare,
+  CABIN,
+  heatStain,
+  hullPart,
+  hullScorch,
+  lampLight,
+  rollExposure,
+  SCORCH_DEPTH,
+  SHIP_LIGHT,
+  shadeHullFacet,
+  swellNormal,
+  vividPaint,
+} from './shipLight';
 
 const VOID_STYLE = '#000011';
 const corner0: [number, number, number, number] = [0, 0, 0, 0];
@@ -89,7 +105,6 @@ const surface: ResolvedSurface = { base: [0, 0, 0], gloss: 0, emissive: [0, 0, 0
 const shaded: Rgb = [0, 0, 0];
 const burst: Rgb = [0, 0, 0];
 const identity: Rgb = [0, 0, 0];
-const accent: Rgb = [0, 0, 0];
 const normal: [number, number, number, number] = [0, 0, 0, 0];
 const point = { x: 0, y: 0 };
 const ink: ContourInkStyle = { color: [0, 0, 0], alpha: 0, halfWidth: 0, glow: 0 };
@@ -603,18 +618,24 @@ export class CanvasSceneRenderer {
       const r = ((d[ar + 4] as number) + (d[br + 4] as number)) / 2;
       const g = ((d[ar + 5] as number) + (d[br + 5] as number)) / 2;
       const b = ((d[ar + 6] as number) + (d[br + 6] as number)) / 2;
-      const haze = alpha * RIBBON_LOOK.hazeGain * 0.45;
+      // Billows in the churning gas come out as segments that are thicker and thinner.
+      const churn = ((d[ar + 9] as number) + (d[br + 9] as number)) / 2;
+      const gas = 0.5 + 0.5 * Math.sin((d[ar + 8] as number) * 2.6);
+      const haze = alpha * RIBBON_LOOK.hazeGain * 0.45 * (1 + churn * (gas * 0.9 - 0.45));
       ctx.fillStyle = colorStyle(r * haze, g * haze, b * haze);
-      this.ribbonQuad(ctx, d, ar, al, bl, br, 1);
+      this.ribbonQuad(ctx, d, ar, al, bl, br, 0.86);
       const core = alpha * RIBBON_LOOK.hazeGain * 0.55;
       const hot = alpha * heat * RIBBON_LOOK.coreGain;
-      const { core: white, coolCore: cool } = RIBBON_LOOK;
+      const { core: white, whiteFrom } = RIBBON_LOOK;
+      const t = Math.max(0, Math.min(1, (heat - whiteFrom) / (1 - whiteFrom)));
+      const bleach = t * t * (3 - 2 * t);
+      const hue = 1 / Math.max(r, g, b, 1e-3);
       ctx.fillStyle = colorStyle(
-        r * core + (cool[0] + (white[0] - cool[0]) * heat) * hot,
-        g * core + (cool[1] + (white[1] - cool[1]) * heat) * hot,
-        b * core + (cool[2] + (white[2] - cool[2]) * heat) * hot
+        r * core + (r * hue + (white[0] - r * hue) * bleach) * hot,
+        g * core + (g * hue + (white[1] - g * hue) * bleach) * hot,
+        b * core + (b * hue + (white[2] - b * hue) * bleach) * hot
       );
-      this.ribbonQuad(ctx, d, ar, al, bl, br, 0.4);
+      this.ribbonQuad(ctx, d, ar, al, bl, br, 0.3 + 0.2 * heat);
     }
     ctx.globalCompositeOperation = 'source-over';
   }
@@ -730,15 +751,12 @@ export class CanvasSceneRenderer {
       const litBank = lamps ? bank * SHIP_LIGHT.rollTurn : bank;
       const litCb = Math.cos(litBank);
       const litSb = Math.sin(litBank);
-      accent[0] = d[o + MESH_ACCENT] as number;
-      accent[1] = d[o + MESH_ACCENT + 1] as number;
-      accent[2] = d[o + MESH_ACCENT + 2] as number;
       for (let v = 0; v < count; v += 3) {
         const at = (base + v) * MESH_FLOATS_PER_VERTEX;
         readFacet(vertices, at, spread);
-        orientVertex(corner0, cb, sb, cos, sin);
-        orientVertex(corner1, cb, sb, cos, sin);
-        orientVertex(corner2, cb, sb, cos, sin);
+        bankVertex(corner0, cb, sb, cos, sin);
+        bankVertex(corner1, cb, sb, cos, sin);
+        bankVertex(corner2, cb, sb, cos, sin);
         // A facet is filled with one normal: the mean of its corners' (they agree on a flat
         // face; a smooth part's differ and the GL fragment interpolates them).
         const step = MESH_FLOATS_PER_VERTEX;
@@ -758,26 +776,32 @@ export class CanvasSceneRenderer {
         normal[0] /= length;
         normal[1] /= length;
         normal[2] /= length;
-        orientVertex(normal, litCb, litSb, cos, sin);
+        if (lamps) {
+          swellNormal(normal, facetMiddle(vertices, at, 0), facetMiddle(vertices, at, 1));
+        }
+        orientNormal(normal, litCb, litSb, cos, sin);
         const tone = vertices[at + 7] as number;
         const material = Math.floor(tone + 0.001);
         resolveSurface(material, tone - material, identity, albedo, gloss, glow, surface);
+        if (lamps) {
+          hullPart(material, tone - material, identity, surface);
+        }
         if (material === MESH_MATERIAL.beacon) {
-          const strobe = beaconStrobe(frame.time, beaconPhase(vertices[at + 1] as number));
-          surface.emissive[0] *= strobe;
-          surface.emissive[1] *= strobe;
-          surface.emissive[2] *= strobe;
+          const side = vertices[at + 1] as number;
+          const strobe = beaconStrobe(frame.time, beaconPhase(side));
+          const color = beaconColor(side);
+          surface.emissive[0] *= strobe * color[0];
+          surface.emissive[1] *= strobe * color[1];
+          surface.emissive[2] *= strobe * color[2];
         } else if (material === MESH_MATERIAL.cargo) {
           fillCargoCell(tone - material, cargo, cargoLamp, surface);
-        } else if (material === MESH_MATERIAL.accent) {
-          accentPaint(accent, tone - material, surface);
         }
         if (lamps) {
-          this.lightHullFacet(lamps, vertices, at, d, o, sb, surface, flash, rim);
+          this.lightHullFacet(lamps, material, vertices, at, d, o, sb, surface, flash, rim, cos, sin);
         } else {
           this.lightFacet(surface, flash, rim);
         }
-        this.fillShaded(ctx, frame, x, y, scale, surface, alpha);
+        this.fillShaded(ctx, frame, x, y, scale, surface, alpha, lamps !== null);
       }
     }
   }
@@ -785,6 +809,7 @@ export class CanvasSceneRenderer {
   /** Light the facet in `corner0..2` as crew plating, into `shaded`. */
   private lightHullFacet(
     lamps: ShipLamps,
+    material: number,
     vertices: Float32Array,
     at: number,
     row: Float32Array,
@@ -792,27 +817,50 @@ export class CanvasSceneRenderer {
     sinBank: number,
     look: ResolvedSurface,
     flash: number,
-    rim: number
+    rim: number,
+    cos: number,
+    sin: number
   ): void {
-    const step = MESH_FLOATS_PER_VERTEX;
-    const middle = (axis: number): number =>
-      ((vertices[at + axis] as number) +
-        (vertices[at + step + axis] as number) +
-        (vertices[at + 2 * step + axis] as number)) /
-      3;
-    const mx = middle(0);
-    const my = middle(1);
+    vividPaint(look.base);
+    const mx = facetMiddle(vertices, at, 0);
+    const my = facetMiddle(vertices, at, 1);
+    const intact = 1 - SCORCH_DEPTH * hullScorch(mx, my, row[o + MESH_DAMAGE] as number);
+    for (const c of [0, 1, 2] as const) {
+      look.base[c] *= intact;
+    }
+    const near = lampLight(lamps.bells, mx, my);
+    if (material === MESH_MATERIAL.metal) {
+      heatStain(look.base, near);
+    }
+    if (material === MESH_MATERIAL.glass) {
+      const [seatX, seatY, reach] = lamps.seat;
+      const lamp = CABIN.gain * lampLight([[seatX, seatY, reach]], mx, Math.abs(my));
+      for (const c of [0, 1, 2] as const) {
+        look.emissive[c] += CABIN.lamp[c] * lamp;
+      }
+    }
+    const struck = row[o + MESH_STRUCK] as number;
     shadeHullFacet(
       {
         normal: [normal[0], normal[1], normal[2]],
         base: look.base,
         emissive: look.emissive,
-        gloss: look.gloss,
+        material,
+        axis: [cos, sin],
+        blow: blowShare(
+          (corner0[0] + corner1[0] + corner2[0]) / 3,
+          (corner0[1] + corner1[1] + corner2[1]) / 3,
+          Math.cos(struck),
+          Math.sin(struck),
+          normal[0],
+          normal[1]
+        ),
         edge: rim > 0 ? (corner0[3] + corner1[3] + corner2[3]) / 3 : 0,
         exposure: rollExposure(my, sinBank),
-        bells: lampLight(lamps.bells, mx, my) * Math.sqrt(row[o + MESH_ACCENT + 3] as number),
+        bells: near * Math.sqrt(row[o + MESH_ENGINE] as number),
+        heat: Math.max(0, ((row[o + 14] as number) - ENGINE_IDLE_GLOW) / (1 - ENGINE_IDLE_GLOW)),
         guns: lampLight(lamps.guns, mx, my) * (row[o + MESH_MUZZLE] as number),
-        flame: accent,
+        flame: identity,
         flash,
       },
       shaded
@@ -848,22 +896,28 @@ export class CanvasSceneRenderer {
     y: number,
     scale: number,
     look: ResolvedSurface,
-    alpha: number
+    alpha: number,
+    crewHull: boolean
   ): void {
     if (frame.burstLightCount > 0) {
+      const share = crewHull ? SHIP_LIGHT.burstBase : 1;
+      const wash = crewHull ? SHIP_LIGHT.burstWash : 0.12;
+      const lean = crewHull ? SHIP_LIGHT.burstLean / 3 : 0;
+      const leanX = (corner0[0] + corner1[0] + corner2[0]) * lean;
+      const leanY = (corner0[1] + corner1[1] + corner2[1]) * lean;
       burstLightOn(
         frame.burstLights,
         frame.burstLightCount,
         x + (corner0[0] + corner1[0] + corner2[0]) * scale * (1 / 3),
         y + (corner0[1] + corner1[1] + corner2[1]) * scale * (1 / 3),
-        normal[0],
-        normal[1],
+        normal[0] + leanX,
+        normal[1] + leanY,
         normal[2],
         burst
       );
       for (let c = 0; c < 3; c++) {
         shaded[c] =
-          (shaded[c] as number) + (burst[c] as number) * ((look.base[c] as number) + 0.12);
+          (shaded[c] as number) + (burst[c] as number) * ((look.base[c] as number) * share + wash);
       }
     }
     const style = colorStyle(shaded[0] * alpha, shaded[1] * alpha, shaded[2] * alpha, alpha);
@@ -1019,4 +1073,15 @@ function readFacet(vertices: Float32Array, at: number, spread: number): void {
     );
     corner[3] = vertices[o + 3] as number;
   }
+}
+
+/** The middle of the atlas triangle starting at float `at`, along one model axis. */
+function facetMiddle(vertices: Float32Array, at: number, axis: 0 | 1): number {
+  const step = MESH_FLOATS_PER_VERTEX;
+  return (
+    ((vertices[at + axis] as number) +
+      (vertices[at + step + axis] as number) +
+      (vertices[at + 2 * step + axis] as number)) /
+    3
+  );
 }

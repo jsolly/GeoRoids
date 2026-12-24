@@ -180,15 +180,19 @@ void main() {
   vec2 b = u_offset + turn * (i_segment.zw * u_plane.z);
   float len;
   float t;
+  vec2 mid = (a + b) * 0.5;
+  float depth = u_viewProjection[0].w * mid.x + u_viewProjection[1].w * mid.y + u_viewProjection[3].w;
+  float close = min(1.0, ${glslFloat(FLOOR_INK.full)} / max(1.0, depth));
+  vec2 width = vec2(max(${glslFloat(FLOOR_INK.finest)}, i_inkWidth.x * close), i_inkWidth.y * close);
   // No farther out than its own light shows.
-  float reach = u_grid > 0.5 ? 2.0 : i_inkWidth.x + 1.0 + i_inkWidth.y * ${glslFloat(FLOOR_INK.glowReach)};
+  float reach = u_grid > 0.5 ? 2.0 : width.x + 1.0 + width.y * ${glslFloat(FLOOR_INK.glowReach)};
   if (segmentQuad(vec3(a, u_plane.w), vec3(b, u_plane.w), reach, a_corner, v_local, len, t)) {
     v_length = len;
     v_index = i_index;
     v_ink = i_ink;
-    v_inkWidth = i_inkWidth;
+    v_inkWidth = width;
     if (u_grid < 0.5 && all(lessThan(abs(gl_Position.xy), vec2(1.5 * gl_Position.w)))) {
-      v_ink.a = floorInk(mix(a, b, t), v_ink.rgb, i_ink.a);
+      v_ink.a = floorInk(mix(a, b, t), v_ink.rgb, i_ink.a) * min(1.0, i_inkWidth.x * close / width.x);
     }
   }
 }`;

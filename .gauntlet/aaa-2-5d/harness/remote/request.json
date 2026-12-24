@@ -1,35 +1,14 @@
 {
-  "kind": "play",
+  "kind": "run",
   "jobs": [
     {
-      "id": "play",
+      "id": "command",
       "runner": "macos-15",
-      "minutes": 30
+      "minutes": 20
     }
   ],
-  "port": 4470,
-  "stackArgs": [],
-  "command": "'bash' 'go.sh' 'phone' 'title-screen,contour-lock,mine,hud-busy,hud-haul,hangar'",
-  "askedAt": 1798121549760,
-  "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/join-r7/play",
-    "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/join-r7/play"
-    ],
-    "links": [
-      [
-        "/home/user/wt-join-r5",
-        "."
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ]
-    ]
-  },
-  "target": "9a1a2ed164455afd5ab49f11c765234ca446ccf9"
+  "collect": "sout",
+  "command": "node .gauntlet/aaa-2-5d/harness/stack.mjs start --checkout . --client-port 4330 --netem --delay 150 --jitter 30 --loss 0.02 && node .gauntlet/aaa-2-5d/harness/sync.mjs --client-port 4330 --out sout --seconds 60; c=$?; node .gauntlet/aaa-2-5d/harness/stack.mjs stop --client-port 4330; exit $c",
+  "askedAt": 1798121576499,
+  "target": "36edfa11ba7989fb384c15e8eec57c1a4cd2aced"
 }

@@ -700,7 +700,7 @@ class ScanFrame {
       }
       if (player.id === scene.localPlayer.id || alive) {
         for (const shot of ship.lasers) {
-          if (shot.explodeTime !== 0 || shot.hasExploded) {
+          if (shot.landing !== null) {
             continue;
           }
           const tip = this.at(shot.position);

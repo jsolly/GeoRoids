@@ -200,7 +200,12 @@ Each builder takes its own row in its next round.
   meteor triangle and countdown overlap the 'METEOR INCOMING' banner; on a
   phone held sideways a crewmate's hull ring crosses the storm line.
 - Physics (approved and merged 2026-12-24, F4e 60b1f98). One follow-up round,
-  after the next preview, takes what its review left:
+  F4f, started 2026-12-24, takes what its review left:
+  - Bolts in flight stand still for a frame and then jump, on everyone's
+    screen, whenever a snapshot arrives late or an extra one is sent (tow
+    throw, purchase, refit, join): `AuthoritativeProjectileField.reconcileShip`
+    puts each bolt where the snapshot has it and ignores the snapshot's age.
+    With snapshots 0 to 2 frames late, 167 of 595 frames were uneven.
   - A refused pose must log its bounce, contact allowance and steps flown
     (`acceptFreePose`): one honest pilot was refused once in a live run at
     150 ms and nobody can say why.
@@ -318,6 +323,22 @@ no two builders edit it:
 - Then one larger event every 6 to 10 s at rest; the phone's partner ship
   smaller and off the hero; rocks out of the stats column.
 - 'Two pilots against the world' becomes the tagline, on phones too.
+
+## Ships after their round 7 (2026-12-24)
+
+Round 7 scored 7.5 (round 6: 6.8) and won 8 of 12. Real materials were the
+right call; keep going that way. In round 8:
+
+- **Measure first.** Round 7 skipped the frame-time check that its plan asked
+  for. Compare 5cbb1413 with the ships branch on a Mac before adding anything,
+  and again at the end: at most 1.5 ms a frame in all.
+- Close-up surface: the shaded side lifted by a cool fill so that nothing goes
+  black, highlights that differ for paint, metal and glass and slide as the ship
+  banks, light wear and heat stains, a soft rim in place of the hard white line.
+- A ship at rest stays alive: idle glow in each nozzle, a lit canopy, running
+  lights, and a kick on relaunch.
+- A blow flashes the struck side, not the whole hull in flat gold.
+- The HUD builder owns panels and badges over crew ships; audio owns engines.
 
 ## Cleaning up the shared scratchpad
 

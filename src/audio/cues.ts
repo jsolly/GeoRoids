@@ -400,6 +400,7 @@ export const CUES = {
     ...base,
     ...rung('attach'),
     asset: 'tow-latch',
+    gainDb: -20,
     voices: 3,
     duck: [6, 0.2],
   },
@@ -407,7 +408,8 @@ export const CUES = {
   /**
    * The tow line giving a little as pull builds or the cargo swings: a tighter line (`progress`)
    * cries higher and tears more grit off its lay, a heavier cargo (`intensity`) drags it all down
-   * and heaves: a push of air and a dull knock as its weight comes onto the line.
+   * and heaves: a push of air and a dull knock as its weight comes onto the line. It comes every second
+   * or two of a haul, so it stays 5 dB under a break: the smash a haul leads to owns the top.
    */
   'tow-creak': {
     ...base,
@@ -415,14 +417,14 @@ export const CUES = {
     layers: [
       { asset: 'tow-creak', gainDb: 0, sizePitch: [5, -6] },
       { asset: 'debris-rubble', gainDb: -8, wearGainDb: [-14, 2], sizePitch: [4, -3] },
-      { asset: 'impact-sub', gainDb: 0, sizePitch: [4, -4], sizeGainDb: [-12, 2] },
-      { asset: 'body-rubble', gainDb: -4, sizePitch: [0, -7], sizeGainDb: [-8, 2] },
+      { asset: 'impact-sub', gainDb: 0, sizePitch: [4, -4], sizeGainDb: [-12, -4] },
+      { asset: 'body-rubble', gainDb: -4, sizePitch: [0, -7], sizeGainDb: [-8, -2] },
     ],
-    gainDb: -14,
+    gainDb: -17,
     rise: 9,
     voices: 3,
     pitchJitter: 2.5,
-    gainJitterDb: 3,
+    gainJitterDb: 2,
     minIntervalMs: 90,
   },
   /** The line snatching at its cargo: a steel string struck by a sudden load, harder the bigger the jump (`intensity`). */
@@ -430,7 +432,7 @@ export const CUES = {
     ...base,
     ...rung('attach'),
     asset: 'tow-twang',
-    gainDb: -16,
+    gainDb: -18,
     voices: 2,
     pitchJitter: 1.5,
     minIntervalMs: 350,

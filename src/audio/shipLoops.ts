@@ -265,10 +265,11 @@ function updateBreakHush(ship: LocalShip | null, rocks: readonly PassingRock[]):
 }
 
 /**
- * Frames before a towed rock's strike that the mix empties for it: a third of a second at the most. Over so short a
+ * Frames before a towed rock's strike, as drawn, that the mix empties for it: a fifth of a second. The widened reach
+ * and the news of the blow add as much again, and a longer gap is a hole. Over so short a
  * way a swing's curve bends the course only a little, so a near miss by this share of the reach still counts.
  */
-const SMASH_HUSH_FRAMES = 20;
+const SMASH_HUSH_FRAMES = 12;
 const SMASH_REACH = 1.25;
 /** The rock the last hush was for; it is not made twice for one approach. */
 let hushedFor: string | null = null;
@@ -949,7 +950,7 @@ function updateTowStrain(line: TowLine | null): void {
     creakAfter = soonest + Math.random() * (latest - soonest);
     playCue('tow-creak', {
       at,
-      levelDb: -1 + 0.5 * Math.max(tight, 0.5 * speed) + 1.5 * heft,
+      levelDb: -1 + 0.5 * Math.max(tight, 0.5 * speed) + 0.5 * heft,
       progress: tight,
       intensity: heft,
     });
@@ -964,7 +965,7 @@ function updateTowStrain(line: TowLine | null): void {
   }
   // A steady haul is heard as clearly as a wild swing: pull and swing move the line's note and its
   // brightness far more than its level, which leaves the smash its room.
-  const level = (0.15 + 0.06 * pull + 0.03 * swing) * (0.5 + 0.45 * heft) * (1 - 0.75 * closing);
+  const level = (0.23 + 0.1 * pull + 0.05 * swing) * (0.5 + 0.45 * heft) * (1 - 0.75 * closing);
   if (strain && differs(level, strainLevel)) {
     // The line sings up most of an octave between slack and its limit, leans up through a swing
     // and sinks under a heavy load.
@@ -988,7 +989,7 @@ function updateTowStrain(line: TowLine | null): void {
   // the line's pull, the cargo's speed and its swing lean on it. It lets go as the cargo closes
   // on its target, with the score's own lows, so the blow lands in an empty low end.
   const work = Math.min(1, 0.12 + 0.6 * speed + 0.5 * pull + 0.6 * swing);
-  const rumble = (0.02 + 0.07 * heft) * work * (1 - 0.85 * closing);
+  const rumble = (0.03 + 0.13 * heft) * work * (1 - 0.85 * closing);
   if (drag && differs(rumble, dragLevel)) {
     drag.set(
       rumble,
@@ -1033,8 +1034,9 @@ function updateTowRiser(speed: number | null, closing: number): void {
       return;
     }
   }
-  // It takes over as the score's lows and kit fall away, and still leaves a smash 12 dB of room.
-  const level = 0.11 * drive * drive;
+  // It takes over as the score's lows and kit fall away. Pitch and brightness carry the climb, not
+  // level: a loud riser takes away the height the smash has to rise from.
+  const level = 0.06 * drive * drive;
   if (differs(level, riserLevel)) {
     riser.set(level, 0.8 + 0.5 * drive, 1800 + 7000 * drive, 0.2);
     riserLevel = level;

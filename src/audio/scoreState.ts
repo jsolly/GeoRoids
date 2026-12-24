@@ -68,6 +68,8 @@ const CHAIN_BARS = 3;
 const BOULDER_SIZE = 80;
 
 let workUntil = Number.NEGATIVE_INFINITY;
+/** Until when a line that let its cargo go still counts as a haul, which the hearth comes before. */
+let haulUntil = Number.NEGATIVE_INFINITY;
 let dangerUntil = Number.NEGATIVE_INFINITY;
 /** Until when a payoff keeps the band full out, whatever its section. */
 let fullUntil = Number.NEGATIVE_INFINITY;
@@ -156,7 +158,7 @@ function readSection(now: number): ScoreSection {
   if (hearth !== null && beenAway) {
     return 'home';
   }
-  return towLoad === null ? 'explore' : 'work';
+  return towLoad !== null || now < haulUntil ? 'work' : 'explore';
 }
 
 function holdSection(section: 'work' | 'danger', bars: number, now: number, heardIn: number): void {
@@ -246,6 +248,7 @@ export function noteRockBroken(size: number, heardIn = 0, now = performance.now(
 /** Whatever the band was playing for is over: the pilot died, or a delivery has been paid. */
 export function dropToCalm(): void {
   workUntil = Number.NEGATIVE_INFINITY;
+  haulUntil = Number.NEGATIVE_INFINITY;
   dangerUntil = Number.NEGATIVE_INFINITY;
   fullUntil = Number.NEGATIVE_INFINITY;
   chain = [];
@@ -281,7 +284,7 @@ export function setTowLoad(load: number | null, heft = 0, now = performance.now(
   strain = load === null ? 0 : (HAUL_SHARE + (1 - HAUL_SHARE) * load) * (0.35 + 0.65 * heft);
   if (load === null) {
     if (towLoad !== null) {
-      holdSection('work', RELEASE_BARS, now, 0);
+      haulUntil = now + barsToMs(RELEASE_BARS);
       towLoad = null;
     }
     return;

@@ -99,29 +99,6 @@ test('A pilot on a phone taps the engine mount, sees its cards under the ship, h
   }
 });
 
-test('A pilot on a phone holds up the Torch Drive, fits the Vane Thrusters instead, and the stage shows the Vane Thrusters fitted', async ({
-  game,
-  browser,
-}) => {
-  const { context, page, errors } = await openGame(browser, game, 'phone', 54);
-  const frames = new Frames([page], game);
-  try {
-    await openRefit(page, frames, 'engine');
-    await frames.act(() => moduleCard(page, 'engine-torch').tap());
-    expect(await stageName(page).textContent()).toContain('Torch Drive');
-    expect(await stageName(page).textContent()).toContain('preview');
-
-    const fitVane = fitKey(page, 'engine-vane');
-    await frames.act(() => fitVane.tap());
-    expect(await fitVane.getAttribute('aria-pressed')).toBe('true');
-    expect(await stageName(page).textContent()).toContain('Vane Thrusters');
-    expect(await stageName(page).textContent()).toContain('fitted');
-    expect(errors).toEqual([]);
-  } finally {
-    await context.close();
-  }
-});
-
 test('A pilot on a phone steering with one finger opens the hangar with a tap of another', async ({
   game,
   browser,

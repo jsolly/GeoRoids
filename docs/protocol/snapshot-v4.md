@@ -152,19 +152,24 @@ The server's account matches. An epoch that puts the hull somewhere new or gives
 it back (the end of a furnace ride or a contour bridge, a blow that ends one, a
 respawn, a new socket) starts the account over with the free-flight lead of
 `PLAYER_MOTION.poseLeadFrames` steps, plus what passes from then. An epoch that stops
-a hull in flight, on a blow or a refused pose, keeps the travel the pilot has
+a hull in flight, on a refused pose, keeps the travel the pilot has
 earned and not flown, no more and no less, so refused poses mint none.
 
 Travel is credited in simulation steps, each worth what the pose that spends it
 may fly in one, so steps held back in free flight carry a hull along the faster
 rail it has locked since.
 
-A hull riding a contour rail is judged by its heading, the rail's guidance where
-its step began, and by whether it strays: one off its rail
-(`CONTOUR_LOCK.railTolerance`) must come no further from the rail's height than it
-was at the pose before. How far off the rail it still is proves nothing, since
-the same height is a longer way across flatter ground; how far away a rail may be
-taken is settled once, where the hull takes it.
+Every pose is sent by the one step that flew it, so a pose on a contour rail is
+judged as one step. It must stand exactly its own velocity on from the last pose;
+that velocity must head the way the rail's guidance takes a hull from there at the
+speed it flew; and a hull off its rail (`CONTOUR_LOCK.railTolerance`) must come no
+further from the rail's height than it was at the pose before. How far off the
+rail it still is proves nothing, since the same height is a longer way across
+flatter ground; how far away a rail may be taken, or hopped to, is settled once,
+where the pose before left the hull. A pose that repeats the place and velocity of
+the last flew no step: a hidden tab sends one to say its pilot is still there, so
+it uses up none of the travel the pilot is owed and fades no throw. A shot goes
+out with the pose of its step and adds none of its own.
 
 Each `update` pose may carry `motionTick`, the server tick the browser flew it
 for by its snapshot clock (`src/network/prediction/netClock.ts`); the server
@@ -187,7 +192,7 @@ browser runs a rock whose snapshot is newer than the step it is flying back to
 that step the same way. Ship-on-rock contact for a hull its browser flies is
 read from these poses (`ContactCombat.poseContact`): the browser resolves the
 contact with the shared core, names each rock it bounced off since its last pose
-in `bounced` (ids, at most `SHIP_CONTACT.MAX_BOUNCES`) and keeps flying, the
+in `bounced` (ids in the order it met them, at most `SHIP_CONTACT.MAX_BOUNCES`) and keeps flying, the
 server repeats it against its own rock with the shared `resolvePoseContact`
 (`shared/physics/shipContact.ts`), at the hull's fitted mass, and only the speed
 the server itself computes for that bounce widens the pose envelope. Every
@@ -199,16 +204,33 @@ off. The server never infers a bounce from a changed velocity: brakes, a turn
 and a tow cable all slow a hull beside a rock it never touches. A pose inside a
 rock it does not name, still closing on it, met a rock its browser missed, and
 the change the rock made to that earlier velocity reaches the hull as a `kick`,
-or, on a contour rail, which the blow ends, as the velocity the new epoch starts
-with. A browser that has the rock a few px off strikes another side of it than
-the server does, so a named bounce allows the fastest speed any side of the
+which ends a contour ride too: the browser lets go of the rail when it feels one,
+and its poses are honestly on the rail until then. A browser that has the rock a
+few px off strikes another side of it than the server does, so a named bounce allows the fastest speed any side of the
 server's rock could give that hull (`fastestBounce` in
 `server/core/ContactCombat.ts`), which also covers a rock that carries the hull
-along and leaves the server's own contact nothing to resolve. A browser also
-meets a rock on the course it knew until word of a crewmate's blow to it, or of
-its break, arrives, so a named bounce is judged against those courses too
-(`server/core/RockPasts.ts`), for `SHIP_CONTACT.MAX_REWIND_TICKS` after the rock
-left them (`tests/server/the-server-never-fights-an-honest-pilot.test.ts`). So a
+along and leaves the server's own contact nothing to resolve. Two rocks met in one
+step each throw the hull, so every rock named after the first may add what a hull
+running straight at it takes of that rock's speed. A browser also
+meets a rock on the course it knew until word of what turned it, a hull, another
+rock, a break, a loot blast, a cable or a boost, arrives, so a named bounce is
+judged against every course the page may have the rock on (`RockPasts.coursesAt` in
+`server/core/RockPasts.ts`), run to the pose's tick: any it left at most
+`MAX_CATCH_UP_TICKS` before, however long the link held the pose, and none it
+took up more than that after, which would put the rock where it never was. The
+server takes a pose's tick as at most `PLAYER_MOTION.poseLeadFrames` ahead of its
+own, and no further back than the steps its pilot is behind
+(`ContactCombat.flownFor`,
+`tests/server/the-server-never-fights-an-honest-pilot.test.ts`), so a forged tick
+neither reaches a rock that is not there nor costs the server time. Nor do
+bounces add up: from their first touch until they have been apart for a while,
+one rock can give a hull no more than twice the rock's own speed on top of the
+speed it came with. A pose can also come before the server has run its tick, when
+another rock may yet strike the one it bounced off on that very tick. If its
+bounce looks too fast, it waits, with the poses behind it, until the tick has run
+and is judged then (`PlayerMotionService.settleEarlyPoses`). A bounce
+that leaves the hull no faster than its own flight could needs no allowance and
+earns none: the browser flies it on under the terrain's limit. So a
 pose that overlaps a rock while claiming a speed its earlier velocity could not
 have reached is refused like any over-speed pose. The browser pushes only its
 own hull out of an overlap, as the server never pushes the rock for it, and when
@@ -489,8 +511,7 @@ reported.
 Before encoding, the server rounds selected kinematics in its detached wire
 world to four decimal places: asteroid position, velocity and rotation; loot
 position; satellite pickup position, velocity and angle; spider position and
-angle; and projectile
-position, previous position where present, and velocity. Integers and values
+angle; and projectile position and velocity. Integers and values
 above the safe multiplication cutoff remain exact. Every player field
 remains exact, as do resources, timers,
 counters, asteroid geometry/spin rate and unknown fields. This changes neither
@@ -733,7 +754,7 @@ pilot. The browser stores its guest key locally; see
 Optional asteroid `phenomenon` metadata is preserved on first creation and
 complete/delta updates. `playerProjectiles` carries stable process-unique shot
 IDs, geometry, bounded fractional energy, bounce count, and age. The client
-reconciles keyed projectile rows for bolt creation. Reflection energy uses finite
+flies each keyed row's bolt itself (`src/network/prediction/boltMotion.ts`). Reflection energy uses finite
 numbers in [0,8]; sequences, epochs, and bounce counters remain integers. Core
 upgrades carry bounded charges and expiry.
 
@@ -747,9 +768,8 @@ epoch; the first reachable pose the server accepts frees it. Server time and kit
 
 Movement poses carry `contourLock: {height, direction}` or `null` to release.
 Capture requires a valid terrain gradient within 48 units of the selected level.
-Height and direction stay fixed until release; the server requires convergence
-within 6 units over 600 ms, velocity along the rail, and forward displacement
-along the selected route. Speed and displacement
+Height and direction stay fixed until release; the server judges each pose as one
+step along the rail or in toward it ([above](#wire-contract)). Speed and displacement
 remain bounded by the kit cruise speed and server-time movement credit.
 The shared guidance and limits live in `shared/contourLock.ts`.
 
@@ -764,6 +784,11 @@ crew shots also pass through without contact. A
 release itself changes no speed; the next flight step caps it back to ordinary contour
 cruise, except for server-owned knockback.
 There is no charge, recharge timer, or cooldown; pilots may capture again immediately.
+A combo of hops ends after `CONTOUR_BRIDGE.comboFrames` flown steps without one, counted by
+the browser as it flies them and by the server from pose sequences, so a link that holds a
+pilot's poses never makes a fourth hop look early. The server counts no more of those steps than
+it saw time for: what the link was behind at the last hop, the usual jitter lead and the time since,
+so a page that numbers its poses further on settles nothing. A refused pose keeps the combo.
 The browser does not offer a capture that a rock would end within the ride's first 6 frames,
 before the pilot saw it: it flies those frames ahead with the same rail step, rocks and rule.
 A lock beside a rock the line leads away from is offered and holds.

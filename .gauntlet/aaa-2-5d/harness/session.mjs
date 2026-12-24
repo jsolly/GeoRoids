@@ -178,6 +178,7 @@ export class Session {
       rocks: scene.rocks ?? [],
       ...(scene.joinProtection === false ? { joinProtection: false } : {}),
       ...(scene.holdField === true ? { holdField: true } : {}),
+      ...(scene.cargo ? { cargo: { [this.observer.name]: scene.cargo } } : {}),
       ...(scene.satellite === true ? { satelliteFor: this.observer.name } : {}),
     });
     const post = () =>
@@ -339,6 +340,11 @@ export class Session {
           await sleep(110);
           continue;
         }
+        if (state && mode === 'carve') {
+          lastShot = await pilot.carve(this.wingmanMode.carve, lastShot);
+          await sleep(16);
+          continue;
+        }
         const leader = state?.players.find((player) => player.name === this.options.observerName);
         if (state && leader && mode === 'orbit' && this.wingmanMode.orbit) {
           await this.orbitInTrail(pilot, state, leader, index);
@@ -424,8 +430,15 @@ export class Session {
     const id = name ? this.placed?.rocks[name]?.id : undefined;
     const target = id ? state.rocks.find((rock) => rock.id === id) : undefined;
     if (!target) {
+      if (name && pilot.mining === name) {
+        // It had the rock in view and lost it, so this wingman sits idle from here on.
+        pilot.mining = undefined;
+        pilot.errors.push(`${name}, the rock ${pilot.name} was mining, is gone`);
+        log(pilot.errors.at(-1));
+      }
       return lastShot;
     }
+    pilot.mining = name;
     if (Math.abs(pilot.headingError(state, target)) > 0.08) {
       await pilot.steerToward(state, target);
       return lastShot;

@@ -8,8 +8,8 @@
     }
   ],
   "collect": "times",
-  "command": "CASES='--cases desktop-smash-crew'; mkdir ../links && ln -s \"$HARNESS_DIR\"/*.* ../links/ && ls -l ../links/frame-times.mjs && node ../links/frame-times.mjs --new . --old \"$BESIDE_DIR\" --out times $CASES",
-  "askedAt": 1798083425300,
+  "command": "CASES=''; mkdir ../links && ln -s \"$HARNESS_DIR\"/*.* ../links/ && ls -l ../links/frame-times.mjs && node ../links/frame-times.mjs --new . --old \"$BESIDE_DIR\" --out times $CASES",
+  "askedAt": 1798083440318,
   "target": "6df444ca85f646f25ffd703a59bc81d8405d01b6 with uncommitted edits",
   "beside": "6df444ca85f646f25ffd703a59bc81d8405d01b6"
 }

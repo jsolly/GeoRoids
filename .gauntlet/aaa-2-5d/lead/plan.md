@@ -457,6 +457,28 @@ hulls has moved the score both ways for three rounds, so stop repainting them:
   crewmates cross it; the idle flame is far too faint to notice; muzzle sparks are
   not straight needles; a scorch on the struck side that stays while hull is low.
 
+## Rocks after their round 6 (2026-12-24)
+
+Round 6 won 8 and tied 2 of 12 (round 5: 5 and 1), but the score fell from 7.4 to 7
+for one fault that covers everything else. Round 7:
+
+- **Square tiles drop out of turning rocks and their shadows**, on a real Mac card,
+  desktop and phone, all minerals. Body and shadow fail together at certain angles,
+  so look first at whatever both share: the per-tile or per-block lookup that says
+  which faces may cover a pixel, its bounds and its rounding, and half-float limits
+  on phones. The dotted crease lines nobody could explain may be the same fault.
+  Prove the fix by a sweep: every mineral, every build, small and colossal, whole
+  and damaged, a full turn in 2 degree steps, body and shadow, each compared with a
+  plain walk over every face. Zero differing tiles. No distance fade or blur hides it.
+- Creases smooth at 1x density, like the contour lines.
+- Breaks: a structured hot core, dark smoke the light rolls through, embers and a
+  light on near rocks and hulls that lasts; no flat tinted disc. Rubble's seams go
+  red-orange, yellow is metal's. Gold keeps a cool rim or a moving glint in shade.
+- Boulder knocks scale with mass: contact flash, jolt, chips, a second sound cue.
+- Most rocks die at the first bolt and never show their damage: that is a rule, so
+  it goes to the gameplay wave. Do not change health here.
+- Same budget as before: 1.5 ms a frame over speed-draw in a rock field, on a Mac.
+
 **Keep the judges blind.** The harness shows one to-do list to every agent of this
 session, critics included, and it named past work on this game. Nobody creates
 tasks in it (`TaskCreate`): keep your list in your own scratch folder.

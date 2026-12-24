@@ -14,7 +14,7 @@ import {
   type HudRescue,
   hullInk,
 } from './hudModel';
-import { formatClock, HUD_INK, type HudCover, RESCUE_INK } from './hudStyle';
+import { drawHullPlate, formatClock, HUD_INK, type HudCover, RESCUE_INK } from './hudStyle';
 
 type WorldToScreen = (out: { x: number; y: number }, world: Position) => void;
 
@@ -40,6 +40,11 @@ const RING_BLEED = 30;
 const RESCUE_R = { desktop: 25, phone: 21 } as const;
 const SPAWN_SHIELD_FRAMES = SHIP.INVINCIBILITY_DURATION_FRAMES;
 
+/** The plate under your own ship while its hull is critical: `drop` is from the ring to its middle. */
+export function ownHullPlate(compact: boolean) {
+  return compact ? { px: 18, height: 19, drop: 7 } : { px: 22, height: 23, drop: 8 };
+}
+
 interface TagMemory {
   health: number;
   hitAt: number;
@@ -53,7 +58,8 @@ const screen = { x: 0, y: 0 };
 /**
  * Crew status at the point of action: every partner's ship wears a nameplate in their callsign
  * color, and once they are hurt a hull arc and the percentage under their name; your own ship
- * wears a slim arc only while it is hurt. A sound crew in formation is therefore names and hulls,
+ * wears a slim arc only while it is hurt. Once your hull is critical that arc doubles in weight
+ * and carries what is left on a red plate, so you can read it without looking away from the ship. A sound crew in formation is therefore names and hulls,
  * never a knot of rings. A spawn shield shows as a bubble. Your own hit, on the hull or the hold,
  * rings the ship red and points a crescent at what hit you (what it took is `drawLosses`); a
  * partner's only blinks their ring in their own color, because red is always your danger. A partner
@@ -246,6 +252,14 @@ export class ShipTags {
       compact,
       now
     );
+    if (local && critical) {
+      // In the gap the arc leaves under the ship.
+      const { px, height, drop } = ownHullPlate(compact);
+      const text = String(Math.ceil(ship.health));
+      const cy = screen.y + ringR + drop;
+      drawHullPlate(ctx, screen.x, cy, px * 1.9, height, text, px);
+      labels.reserve(screen.x, cy, px * 1.9 + 4, height + 4);
+    }
   }
 
   /**
@@ -338,8 +352,10 @@ export class ShipTags {
     now: number
   ): void {
     const ink = (local ? hullInk : crewHullInk)(ratio, callsign);
-    const pulse = critical ? 0.55 + 0.45 * Math.sin(now / 120) : 1;
-    const width = local ? (compact ? 2 : 2.5) : compact ? 3 : 3.5;
+    // Critical is the state least allowed to vanish: it dims to 60% and comes back.
+    const pulse = critical ? 0.8 + 0.2 * Math.sin(now / 150) : 1;
+    const slim = compact ? 2 : 2.5;
+    const width = local ? (critical ? slim * 2.2 : slim) : compact ? 3 : 3.5;
     ctx.lineCap = 'round';
     // A dark under-stroke keeps the arc legible over bright rocks, flames and bloom.
     ctx.beginPath();
@@ -353,8 +369,14 @@ export class ShipTags {
     if (ratio > 0) {
       ctx.beginPath();
       ctx.arc(x, y, r, ARC_START, ARC_START + ARC_SPAN * ratio);
-      ctx.strokeStyle = hexToRgba(ink, 0.95 * pulse);
+      ctx.strokeStyle = hexToRgba(ink, pulse);
       ctx.stroke();
+      if (local && critical) {
+        // A hot core, so what is left outshines the hits and flames around it.
+        ctx.strokeStyle = `rgba(255, 226, 230, ${(0.9 * pulse).toFixed(3)})`;
+        ctx.lineWidth = width * 0.34;
+        ctx.stroke();
+      }
     }
   }
 
@@ -454,6 +476,7 @@ export class ShipTags {
       width: plate.width,
       height: plate.height,
       spots: aroundSpots(screen.x, screen.y, reach, plate.width, plate.height),
+      urgent: ink === RESCUE_INK,
       paint: plate.paint,
     });
   }

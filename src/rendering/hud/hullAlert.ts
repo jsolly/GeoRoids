@@ -1,8 +1,16 @@
+import { hexToRgba } from '../../utils/colorUtils';
 import { eventIcon } from './hudIcons';
 import type { HudLayout } from './hudLayout';
 import { HULL_CRITICAL, type HudPilot, hullInk } from './hudModel';
 import type { HudMotion } from './hudMotion';
-import { drawValue, HUD_INK, type HudRect, paintPanel, segmentedBar } from './hudStyle';
+import {
+  drawHullPlate,
+  drawValue,
+  HUD_INK,
+  type HudRect,
+  paintPanel,
+  segmentedBar,
+} from './hudStyle';
 
 const SLAM_MS = 170;
 const SHAKE_MS = 300;
@@ -10,12 +18,15 @@ const FADE_MS = 320;
 
 /** The plate says it once and leaves; the ship's red arc and the panel keep saying it. */
 const SAY_MS = 1150;
+/** While the hull is critical the screen's edge burns a steady red this deep, in shares of its shorter side. */
+const EDGE_DEPTH = 0.075;
+const EDGE_ALPHA = 0.42;
 
 /**
  * The hull call-out: one more blow and the ship is down. The blow that takes the hull into the
  * critical band slams a lit plate in at the top centre for about a second, with a wide gauge and
  * the hull that is left as one large figure; then the ship's own arc and the pilot panel carry it.
- * It speaks again only once the hull has been repaired out of the band. Lighter damage never opens
+ * A steady red edge round the whole screen stays until the hull is repaired. It speaks again only once the hull has been repaired out of the band. Lighter damage never opens
  * it. The call before a crash (`IncomingAlert`) takes the same place and always
  * wins it.
  */
@@ -66,6 +77,33 @@ export class HullAlert {
     return Math.min(1, (now - this.shownAt) / SLAM_MS);
   }
 
+  /**
+   * The screen's edge while one more blow is the last. It never pulses: a threat's own warmth
+   * (`ThreatWarning.drawFrame`) beats over it on the side it comes from.
+   */
+  drawEdge(
+    ctx: CanvasRenderingContext2D,
+    { width: w, height: h }: { width: number; height: number },
+    pilot: HudPilot
+  ): void {
+    if (!pilot.alive || pilot.health / pilot.maxHealth >= HULL_CRITICAL) {
+      return;
+    }
+    const depth = Math.min(w, h) * EDGE_DEPTH;
+    for (const [x, y, ew, eh, x0, y0, x1, y1] of [
+      [0, 0, w, depth, 0, 0, 0, depth],
+      [0, h - depth, w, depth, 0, h, 0, h - depth],
+      [0, 0, depth, h, 0, 0, depth, 0],
+      [w - depth, 0, depth, h, w, 0, w - depth, 0],
+    ] as const) {
+      const glow = ctx.createLinearGradient(x0, y0, x1, y1);
+      glow.addColorStop(0, hexToRgba(HUD_INK.danger, EDGE_ALPHA));
+      glow.addColorStop(1, hexToRgba(HUD_INK.danger, 0));
+      ctx.fillStyle = glow;
+      ctx.fillRect(x, y, ew, eh);
+    }
+  }
+
   place({ callout, compact }: HudLayout): HudRect {
     const { rect } = this;
     rect.width = Math.min(400, callout.maxWidth);
@@ -98,7 +136,6 @@ export class HullAlert {
     const { compact } = layout;
     const ratio = pilot.health / pilot.maxHealth;
     const age = now - this.hitAt;
-    const breath = 0.5 + 0.5 * Math.sin(now / 140);
     const heat = age >= 0 && age < 900 ? 1 - age / 900 : 0;
     const cx = rect.x + rect.width / 2;
     const cy = rect.y + rect.height / 2;
@@ -115,7 +152,8 @@ export class HullAlert {
     paintPanel(ctx, rect, {
       rim: HUD_INK.danger,
       cut: compact ? 10 : 14,
-      alert: Math.max(heat, 0.4 + 0.4 * breath),
+      alert: Math.max(heat, 0.6),
+      opacity: 0.98,
       sweep: motion.hitSweep(now),
       sweepInk: '#FFF1F2',
     });
@@ -129,20 +167,19 @@ export class HullAlert {
     // What is left, as one large figure at the right of both rows.
     const figurePx = (compact ? 27 : 34) * (1 + 0.18 * heat);
     const figureWidth = (compact ? 27 : 34) * 1.95;
-    drawValue(
+    drawHullPlate(
       ctx,
+      rect.x + rect.width - pad - figureWidth / 2 + 4,
+      cy,
+      figureWidth,
+      rect.height - (compact ? 14 : 18),
       String(Math.ceil(pilot.health)),
-      rect.x + rect.width - pad,
-      cy + 1,
-      figurePx,
-      ink,
-      'right',
-      800
+      figurePx
     );
 
     const textX = rect.x + pad + iconR * 2 + 8;
     const titlePx = compact ? 14.5 : 18;
-    drawValue(ctx, 'HULL CRITICAL', textX, topY, titlePx, HUD_INK.danger, 'left', 800);
+    drawValue(ctx, 'HULL CRITICAL', textX, topY, titlePx, '#FFE1E6', 'left', 800);
 
     const barH = compact ? 10 : 13;
     segmentedBar(
@@ -157,7 +194,6 @@ export class HullAlert {
         segments: compact ? 20 : 25,
         trail: motion.hullTrail(),
         flash: motion.hitFlash(now),
-        pulse: breath * 0.6,
         gap: 2,
       }
     );

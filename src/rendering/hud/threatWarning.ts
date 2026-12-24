@@ -18,16 +18,18 @@ const TONE_CLIMB = 14;
 const TONE_REACH = 160;
 /** Triangles shown at once: the soonest, so a storm reads as an order to dodge in. */
 const MARKS = { desktop: 4, phone: 3 } as const;
-/** A closing arc starts this far off the ship's ring and lands on it at contact. */
-const ARC_REACH = { desktop: 74, phone: 54 } as const;
+/** The darts closing on the hull: half as wide as this, and this many when the warning opens. */
+const DART = { desktop: 10.5, phone: 9 } as const;
+const DARTS = 3;
 const DODGE_MS = 950;
 
 const screen = { x: 0, y: 0 };
 const ship = { x: 0, y: 0 };
 
 /**
- * The warning before a blow. For every crash on course a red arc closes on the ship from the side
- * the blow will come. A called one (`CollisionThreat.called`) also wears the danger triangle the
+ * The warning before a blow. For every crash on course a file of red darts closes on the hull from
+ * the side the blow will come: close in, so it never reaches a wingman, and never an arc, which is
+ * what a hull wears. A called one (`CollisionThreat.called`) also wears the danger triangle the
  * radar shows, with the seconds left: beside it while it is in view, at the screen's edge, with an
  * arrow, while it is not; the screen's own edge warms on that side, by the same clock, and a tone
  * climbs and quickens until it lands or the course clears.
@@ -106,7 +108,7 @@ export class ThreatWarning {
     }
   }
 
-  /** The triangles and their counts, and the arcs closing on the ship. */
+  /** The triangles and their counts, and the darts closing on the ship. */
   drawThreats(
     ctx: CanvasRenderingContext2D,
     labels: HudLabels,
@@ -118,14 +120,13 @@ export class ThreatWarning {
     viewport: { width: number; height: number },
     panels: readonly HudRect[],
     shipRing: number,
+    /** The threat the call-out plate counts down, if any: its mark never repeats the seconds. */
+    counted: string | null,
     compact: boolean,
     now: number
   ): void {
     project(ship, origin);
     const beat = this.beat(now);
-    // The call-out plate counts the soonest call down; its mark never repeats the seconds,
-    // and a course that has cleared counts nothing.
-    const spoken = threats.find((threat) => threat.live && threat.called);
     let shown = 0;
     for (const threat of threats) {
       if (threat.cost < HEAVY_THREAT || shown >= (compact ? MARKS.phone : MARKS.desktop)) {
@@ -135,9 +136,9 @@ export class ThreatWarning {
       const lead = shown === 1;
       project(screen, threat.position);
       const reach = threat.r * worldScale;
-      this.closingArc(ctx, threat, shipRing, compact, lead ? beat : 0);
+      this.closingDarts(ctx, threat, shipRing, compact, lead ? beat : 0);
       if (!threat.called) {
-        // An ordinary rock: the arc says when and from where, the glow on the rock says which.
+        // An ordinary rock: the darts say when and from where, the glow on the rock says which.
         continue;
       }
       const edge = threatEdgePoint(ship, screen, reach, viewport, panels);
@@ -149,35 +150,51 @@ export class ThreatWarning {
         reach,
         compact,
         lead ? beat : 0,
-        threat === spoken || !threat.live
+        // A course that has cleared counts nothing either.
+        threat.id === counted || !threat.live
       );
     }
     this.dodge(ctx, labels, compact, shipRing, now);
   }
 
-  private closingArc(
+  private closingDarts(
     ctx: CanvasRenderingContext2D,
     threat: CollisionThreat,
     ringR: number,
     compact: boolean,
     beat: number
   ): void {
-    const away = (compact ? ARC_REACH.phone : ARC_REACH.desktop) * (1 - threat.urgency);
-    const r = ringR + 9 + away;
     const bearing = Math.atan2(screen.y - ship.y, screen.x - ship.x);
-    const half = 0.3 + 0.34 * threat.urgency;
+    const cos = Math.cos(bearing);
+    const sin = Math.sin(bearing);
+    const size =
+      (compact ? DART.phone : DART.desktop) *
+      (threat.called ? 1.25 : 1) *
+      (1 + 0.3 * threat.urgency);
+    const left = (1 - threat.urgency) * DARTS;
     ctx.save();
-    ctx.lineCap = 'round';
-    ctx.globalAlpha = threat.level;
-    const width = (threat.called ? 3 : 2) + 2.5 * threat.urgency;
-    ctx.beginPath();
-    ctx.arc(ship.x, ship.y, r, bearing - half, bearing + half);
-    ctx.strokeStyle = 'rgba(20, 0, 6, 0.65)';
-    ctx.lineWidth = width + 4;
-    ctx.stroke();
-    ctx.strokeStyle = beat > 0.6 && threat.called ? '#FFD9DF' : HUD_INK.danger;
-    ctx.lineWidth = width;
-    ctx.stroke();
+    ctx.lineJoin = 'round';
+    // They file in on the clock: each one that reaches the hull is a third of the time gone.
+    for (let index = Math.ceil(left) - 1; index >= 0; index--) {
+      const from = ringR + 3 + (left - (Math.ceil(left) - 1 - index)) * size * 0.95;
+      ctx.globalAlpha = threat.level * (1 - 0.22 * index);
+      ctx.beginPath();
+      for (const [along, across] of [
+        [0, 0],
+        [size * 0.95, size],
+        [size * 0.62, 0],
+        [size * 0.95, -size],
+      ] as const) {
+        const out = from + along;
+        ctx.lineTo(ship.x + cos * out - sin * across, ship.y + sin * out + cos * across);
+      }
+      ctx.closePath();
+      ctx.strokeStyle = 'rgba(20, 0, 6, 0.85)';
+      ctx.lineWidth = 4;
+      ctx.stroke();
+      ctx.fillStyle = beat > 0.6 && threat.called ? '#FFD9DF' : HUD_INK.danger;
+      ctx.fill();
+    }
     ctx.restore();
   }
 

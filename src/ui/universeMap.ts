@@ -7,8 +7,9 @@ import type { Roid } from '../entities/roid/Roid';
 import { isShortcut } from '../input/shortcut';
 import { getWorldExploration, isAtlasSyncing } from '../network/worldExploration';
 import { releaseBitmap, resizeBitmap } from '../rendering/bitmapBudget';
-import { furnaceShortName } from '../rendering/hud/hudModel';
-import { formatRange, type HudRect } from '../rendering/hud/hudStyle';
+import { furnaceShortName, type HudRequirement, readObjective } from '../rendering/hud/hudModel';
+import { formatRange, type HudRect, shortCount } from '../rendering/hud/hudStyle';
+import { requirementIcon, requirementInk } from '../rendering/hud/objectiveCard';
 import { formatMapCoordinate } from './mapCoordinates';
 import {
   chartedAssets,
@@ -59,11 +60,28 @@ type MapView = {
   zoom: number;
 };
 
+type OrderKind = HudRequirement['kind'];
+
+/** The crew's whole build order, of which the HUD shows one goal at a time. */
+type MapOrder = Readonly<{
+  title: string;
+  next: string;
+  items: readonly Readonly<{
+    kind: OrderKind;
+    name: string;
+    /** What is in and what the level asks for, such as `12/40`. */
+    count: string;
+    share: number;
+    ink: string;
+  }>[];
+}>;
+
 export type UniverseMapChrome = Readonly<{
   /** How much of the world the window spans, such as `5.0 km across`. */
   span: string;
   centered: boolean;
   atlasSyncing: boolean;
+  order: MapOrder;
   locations: readonly string[];
   locationPage: number;
   locationPages: number;
@@ -113,10 +131,34 @@ function clampCenter(center: Position, dimensions: MapCanvasDimensions, scale: n
 }
 
 /**
- * The view the map opens on and Locate returns to: everything the crew has charted, filling the
- * window, with the pilot in it. A chart too wide for that opens on the pilot instead.
+ * The part of the window the controls leave clear. Each control gives up the edge that costs the
+ * chart least: a row its top or bottom, a column its side.
  */
-function openingView(dimensions: MapCanvasDimensions): MapView {
+function clearWindow(
+  { width, height }: MapCanvasDimensions,
+  occlusions: readonly HudRect[]
+): { left: number; right: number; top: number; bottom: number } {
+  const inset = { left: 0, right: 0, top: 0, bottom: 0 };
+  for (const rect of occlusions) {
+    const cuts = [
+      { edge: 'left', to: rect.x + rect.width, side: width },
+      { edge: 'right', to: width - rect.x, side: width },
+      { edge: 'top', to: rect.y + rect.height, side: height },
+      { edge: 'bottom', to: height - rect.y, side: height },
+    ] as const;
+    const cost = (cut: (typeof cuts)[number]) => Math.max(0, cut.to - inset[cut.edge]) / cut.side;
+    const cheapest = cuts.reduce((best, cut) => (cost(cut) < cost(best) ? cut : best));
+    inset[cheapest.edge] = Math.max(inset[cheapest.edge], cheapest.to);
+  }
+  return inset;
+}
+
+/**
+ * The view the map opens on and Locate returns to: everything the crew has charted, filling what
+ * the controls leave clear of the window, with the pilot in it. A chart too wide for that opens on
+ * the pilot instead.
+ */
+function openingView(dimensions: MapCanvasDimensions, occlusions: readonly HudRect[]): MapView {
   const local = PlayerManager.getInstance().getLocalPlayer()?.ship.position ?? { x: 0, y: 0 };
   let [left, right, top, bottom] = [local.x, local.x, local.y, local.y];
   for (const cell of exploredCells(getWorldExploration())) {
@@ -128,27 +170,62 @@ function openingView(dimensions: MapCanvasDimensions): MapView {
   }
   const across = right - left + OPENING_MARGIN * 2;
   const down = bottom - top + OPENING_MARGIN * 2;
-  const fitted =
-    Math.min(dimensions.width / across, dimensions.height / down) / mapScale(dimensions, 1);
-  if (fitted < UNIVERSE_MAP_ZOOM.openingMin) {
-    return { center: { ...local }, zoom: UNIVERSE_MAP_ZOOM.openingMin };
-  }
+  const inset = clearWindow(dimensions, occlusions);
+  const clearWidth = dimensions.width - inset.left - inset.right;
+  const clearHeight = dimensions.height - inset.top - inset.bottom;
+  const fitted = Math.min(clearWidth / across, clearHeight / down) / mapScale(dimensions, 1);
+  const wide = fitted < UNIVERSE_MAP_ZOOM.openingMin;
+  const zoom = wide ? UNIVERSE_MAP_ZOOM.openingMin : clampZoom(fitted);
+  const middle = wide ? local : { x: (left + right) / 2, y: (top + bottom) / 2 };
+  // The middle of the clear part, not of the window, is where the chart's own middle goes.
+  const scale = mapScale(dimensions, zoom);
   return {
-    center: { x: (left + right) / 2, y: (top + bottom) / 2 },
-    zoom: clampZoom(fitted),
+    center: {
+      x: middle.x + (inset.right - inset.left) / 2 / scale,
+      y: middle.y + (inset.bottom - inset.top) / 2 / scale,
+    },
+    zoom,
   };
+}
+
+function readOrder(): MapOrder {
+  const { title, next, requirements } = readObjective();
+  return {
+    title,
+    next,
+    items: requirements.map((goal) => ({
+      kind: goal.kind,
+      name: goal.kind === 'points' ? 'Score' : goal.kind,
+      count: `${shortCount(Math.min(goal.have, goal.need))}/${shortCount(goal.need)}`,
+      share: Math.min(1, goal.have / Math.max(1, goal.need)),
+      ink: requirementInk(goal),
+    })),
+  };
+}
+
+/** Paint one goal of the build order as the HUD's own card shows it. */
+export function paintOrderIcon(canvas: HTMLCanvasElement, kind: OrderKind): () => void {
+  return paintKey(canvas, (ctx) => requirementIcon(ctx, { kind }, 10, 10, 7));
 }
 
 export function paintMapLegend(
   canvas: HTMLCanvasElement,
   kind: (typeof MAP_LEGEND_KINDS)[number]
 ): () => void {
+  return paintKey(canvas, (ctx) => drawMapLegendMark(ctx, kind));
+}
+
+/** Paint a mark on a 20-unit square. */
+function paintKey(
+  canvas: HTMLCanvasElement,
+  draw: (ctx: CanvasRenderingContext2D) => void
+): () => void {
   resizeBitmap(canvas, 40, 40, 'map-legend', 'presentation', true);
   try {
     const ctx = canvas.getContext('2d');
     if (ctx) {
       ctx.scale(2, 2);
-      drawMapLegendMark(ctx, kind);
+      draw(ctx);
     }
     return () => releaseBitmap(canvas);
   } catch (error) {
@@ -223,6 +300,7 @@ export function mountUniverseMap(
       span: `${formatRange(dimensions.width / mapScale(dimensions, view.zoom))} across`,
       centered: isHome(),
       atlasSyncing: isAtlasSyncing(),
+      order: readOrder(),
       locations: locations.slice(
         locationPage * LOCATION_PAGE_SIZE,
         (locationPage + 1) * LOCATION_PAGE_SIZE
@@ -254,9 +332,12 @@ export function mountUniverseMap(
     );
   }
 
-  /** The saved chart arrives after the map opens, and a window turns: frame each once. */
+  /** The saved chart and the controls arrive after the map opens, and a window turns: frame each once. */
   function followChart(): void {
-    const frame = `${dimensions.width}x${dimensions.height}:${isAtlasSyncing()}`;
+    const controls = occlusions.map(({ x, y, width, height }) =>
+      [x, y, width, height].map(Math.round)
+    );
+    const frame = `${dimensions.width}x${dimensions.height}:${isAtlasSyncing()}:${controls.join()}`;
     if (frame !== framedFor && (home === null || isHome())) {
       goHome();
     }
@@ -434,7 +515,7 @@ export function mountUniverseMap(
   }
 
   function goHome(): void {
-    const opening = openingView(dimensions);
+    const opening = openingView(dimensions, occlusions);
     view.zoom = opening.zoom;
     setViewCenter(opening.center);
     home = { center: { ...view.center }, zoom: view.zoom };

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import BanIcon from '@lucide/svelte/icons/ban';
   import CableIcon from '@lucide/svelte/icons/cable';
   import ChevronsRightIcon from '@lucide/svelte/icons/chevrons-right';
   import LockIcon from '@lucide/svelte/icons/lock';
@@ -44,6 +45,10 @@
     }
     return undefined;
   });
+  /** Contour Lock's word never changes, so its picture says the state: held, free, or kept off by something. */
+  let LockStateIcon = $derived(
+    view.contourLock.active ? LockIcon : view.contourLock.blocked ? BanIcon : LockOpenIcon
+  );
   let equippedIndex = $derived(view.tools.findIndex((tool) => tool.selected));
   let equipped = $derived(view.tools[equippedIndex] ?? view.tools[0]);
   /** The next owned tool after the equipped one, wrapping; null when there is nothing to switch to. */
@@ -141,7 +146,7 @@
           'is-unavailable': !view.touchMode && view.contourLock.disabled,
         },
       ]}
-      aria-label={view.contourLock.label}
+      aria-label="Contour Lock"
       aria-pressed={view.contourLock.active}
       aria-disabled={view.contourLock.disabled}
       aria-keyshortcuts={view.touchMode ? undefined : 'Shift'}
@@ -149,13 +154,9 @@
       title={view.contourLock.name}
     >
       {#if view.touchMode}
-        {#if view.contourLock.active}
-          <LockIcon aria-hidden="true" />
-        {:else}
-          <LockOpenIcon aria-hidden="true" />
-        {/if}<span class="pad-label">{view.contourLock.pad}</span>
+        <LockStateIcon aria-hidden="true" /><span class="pad-label">Lock</span>
       {:else}
-        {view.contourLock.label}<kbd class="dock-kbd">SHIFT</kbd>
+        <LockStateIcon aria-hidden="true" />CONTOUR LOCK<kbd class="dock-kbd">SHIFT</kbd>
       {/if}
     </Button>
     {#if view.touchMode && equipped}
@@ -251,7 +252,7 @@
     padding: 1px 5px;
     border-radius: 4px;
     font-family: var(--font-display);
-    font-size: 0.65rem;
+    font-size: 0.7rem;
     font-weight: 600;
     letter-spacing: 0;
     line-height: 1.3;
@@ -319,7 +320,7 @@
     display: inline-flex;
     align-items: center;
     color: #f1f5f9;
-    font-size: 12px;
+    font-size: 13px;
     font-weight: 700;
     letter-spacing: 0.02em;
     line-height: 1;
@@ -377,7 +378,7 @@
     min-width: 0;
     padding: 0 10px;
     font-family: var(--font-display);
-    font-size: 0.72rem;
+    font-size: 0.8rem;
     font-weight: 700;
     letter-spacing: 0.06em;
     white-space: nowrap;
@@ -388,21 +389,22 @@
     min-width: 9rem;
     justify-content: center;
   }
-  /* Contour Lock keeps one width through its labels; it lights when a line is in reach, and fills while held. */
+  /*
+   * Contour Lock looks like every other key until it is held, and only then fills. Whether a line
+   * is in reach is told by its padlock alone: teal with one, dim without, barred when a rock or a
+   * cable keeps the ship off every line.
+   */
   .is-desktop :global(.touch-contour-lock) {
-    min-width: 12rem;
     justify-content: center;
-    transition:
-      color 120ms ease-out,
-      border-color 120ms ease-out,
-      box-shadow 120ms ease-out;
+    gap: 5px;
   }
-  .is-desktop :global(.touch-contour-lock.is-catchable) {
-    color: #99f6e4;
-    border-color: rgb(94 234 212 / 75%);
-    box-shadow:
-      inset 0 1px 0 rgb(204 251 241 / 30%),
-      inset 0 0 14px rgb(94 234 212 / 24%);
+  .is-desktop :global(.touch-contour-lock svg) {
+    width: 14px;
+    height: 14px;
+    stroke-width: 2.4;
+  }
+  .is-desktop :global(.touch-contour-lock.is-catchable svg) {
+    color: #5eead4;
   }
   .is-desktop :global(.touch-contour-lock.is-active) {
     color: #04211f;
@@ -416,7 +418,7 @@
     .is-desktop :global(.hangar-dock),
     .is-desktop :global(.touch-brake) {
       height: 40px;
-      font-size: 0.78rem;
+      font-size: 0.86rem;
     }
   }
   .is-desktop :global(.touch-ability.is-cooling),

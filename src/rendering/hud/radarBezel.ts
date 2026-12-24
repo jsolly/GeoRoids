@@ -5,8 +5,8 @@ import { formatRange, HUD_INK, labelFont } from './hudStyle';
 /** One sweep of the radar arm takes this long. */
 const SWEEP_MS = 3200;
 const BEZEL_FACETS = 16;
-const SWEEP_SLICES = 6;
-const SWEEP_SPAN = 0.9;
+const SWEEP_SLICES = 14;
+const SWEEP_SPAN = 1.25;
 
 /** Width of the faceted bezel ring outside the radar disc. */
 export function radarBezelWidth(size: number): number {
@@ -118,7 +118,7 @@ export function drawRadarGrid(
   ctx.restore();
 }
 
-/** The sweeping arm: a quiet wedge of light that never competes with a mark. */
+/** The sweeping arm: a wedge of light fading behind a bright edge, under every mark. */
 export function drawRadarSweep(
   ctx: CanvasRenderingContext2D,
   cx: number,
@@ -136,14 +136,14 @@ export function drawRadarSweep(
     ctx.moveTo(cx, cy);
     ctx.arc(cx, cy, radius, a0, a1);
     ctx.closePath();
-    ctx.fillStyle = hexToRgba(ink, 0.07 * (1 - i / SWEEP_SLICES));
+    ctx.fillStyle = hexToRgba(ink, 0.24 * (1 - i / SWEEP_SLICES) ** 2);
     ctx.fill();
   }
   ctx.beginPath();
   ctx.moveTo(cx, cy);
   ctx.lineTo(cx + Math.cos(lead) * radius, cy + Math.sin(lead) * radius);
-  ctx.strokeStyle = hexToRgba(ink, 0.22);
-  ctx.lineWidth = 1;
+  ctx.strokeStyle = hexToRgba(ink, 0.6);
+  ctx.lineWidth = 1.5;
   ctx.stroke();
   ctx.restore();
 }
@@ -169,9 +169,12 @@ export function drawRadarLegend(
   ctx.restore();
 }
 
-/** Half the range tab's width as an angle at the bezel: pinned marks keep out of it. */
-export function radarTabReach(radius: number, compact: boolean): number {
-  return Math.asin(Math.min(1, (compact ? 30 : 29) / radius));
+/** Half of each tab's width as an angle at the bezel: pinned marks keep out of both. */
+export function radarTabReach(radius: number, compact: boolean): { north: number; range: number } {
+  return {
+    north: Math.asin(Math.min(1, 12 / radius)),
+    range: Math.asin(Math.min(1, (compact ? 30 : 29) / radius)),
+  };
 }
 
 /** One tab: `side` is -1 over the dial and 1 under it. */

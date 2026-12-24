@@ -263,6 +263,41 @@ export function paintPanel(ctx: CanvasRenderingContext2D, rect: HudRect, options
   ctx.restore();
 }
 
+/**
+ * What is left of a critical hull: a near-white figure on a solid red plate, the same at the ship
+ * and in the pilot panel. Nothing shows through it and it never pulses, so the number that decides
+ * the next second is the easiest one on the screen to read.
+ */
+export function drawHullPlate(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  width: number,
+  height: number,
+  text: string,
+  px: number
+): void {
+  const x = cx - width / 2;
+  const y = cy - height / 2;
+  const cut = Math.min(7, height * 0.26);
+  ctx.save();
+  chamferPath(ctx, x - 1.5, y - 1.5, width + 3, height + 3, cut + 0.6);
+  ctx.fillStyle = 'rgba(20, 0, 6, 0.92)';
+  ctx.fill();
+  chamferPath(ctx, x, y, width, height, cut);
+  ctx.fillStyle = '#C8102E';
+  ctx.fill();
+  // Lit along its upper edge like every slab.
+  ctx.beginPath();
+  ctx.moveTo(x + cut, y + 0.75);
+  ctx.lineTo(x + width - 0.5, y + 0.75);
+  ctx.strokeStyle = '#FFB4C0';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  drawValue(ctx, text, cx, cy + px * 0.04, px, '#FFF7F8', 'center', 800, width - 6);
+  ctx.restore();
+}
+
 interface BarOptions {
   segments: number;
   /** Damage just taken, shown as a hot trail between the fill and this ratio. */

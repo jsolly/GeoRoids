@@ -6,6 +6,7 @@ import type { HudPilot } from './hudModel';
 import { HULL_CRITICAL, hullInk } from './hudModel';
 import type { HudMotion } from './hudMotion';
 import {
+  drawHullPlate,
   drawLabel,
   drawValue,
   formatRange,
@@ -39,8 +40,13 @@ interface PanelMetrics {
   barH: number;
   segments: number;
   hullPx: number;
+  /** The plate a critical hull's figure stands on, half as large again. */
+  plateH: number;
   valuePx: number;
 }
+
+/** A critical hull's figure, in shares of its size while the hull is sound. */
+const CRITICAL_FIGURE = 1.55;
 
 const DESKTOP: PanelMetrics = {
   pad: 14,
@@ -50,7 +56,7 @@ const DESKTOP: PanelMetrics = {
   nameY: 22,
   namePx: 16,
   kitY: 40,
-  labelPx: 12.5,
+  labelPx: 13,
   rowYs: [68, 90, 109],
   barX: 84,
   barRight: 74,
@@ -58,7 +64,8 @@ const DESKTOP: PanelMetrics = {
   barH: 9,
   segments: 20,
   hullPx: 23,
-  valuePx: 14.5,
+  plateH: 31,
+  valuePx: 15.5,
 };
 
 const PHONE: PanelMetrics = {
@@ -69,7 +76,7 @@ const PHONE: PanelMetrics = {
   nameY: 15,
   namePx: 14,
   kitY: 30,
-  labelPx: 11,
+  labelPx: 12,
   rowYs: [50, 68, 84],
   /** Clear of SHIELD, the longest label a bar follows. */
   barX: 68,
@@ -78,7 +85,8 @@ const PHONE: PanelMetrics = {
   barH: 7,
   segments: 12,
   hullPx: 18,
-  valuePx: 13,
+  plateH: 24,
+  valuePx: 14,
 };
 
 /**
@@ -161,7 +169,11 @@ function creditFlare(
   ctx.restore();
 }
 
-/** The pilot panel: who you are, your hull and spawn shield, your hold, your points, your work. */
+/**
+ * The pilot panel: who you are, your hull and spawn shield, your hold, your points, your work.
+ * Its glass clears over a threat only while the hull can take one: from a critical hull on, the
+ * slab is solid whatever flies behind it.
+ */
 export function drawPilotPanel(
   ctx: CanvasRenderingContext2D,
   rect: HudRect,
@@ -178,12 +190,8 @@ export function drawPilotPanel(
   const { x, y, width: w } = rect;
   const hull = pilot.health / pilot.maxHealth;
   const critical = pilot.alive && hull < HULL_CRITICAL;
-  const breathe = critical ? 0.5 + 0.5 * Math.sin(now / 140) : 0;
-  const alert = Math.max(
-    motion.hitAlert(now),
-    critical ? 0.25 + 0.35 * breathe : 0,
-    pilot.downed ? 0.45 : 0
-  );
+  const lost = critical || pilot.downed;
+  const alert = Math.max(motion.hitAlert(now), lost ? 0.5 : 0);
 
   ctx.save();
   const hitSweep = motion.hitSweep(now);
@@ -193,7 +201,8 @@ export function drawPilotPanel(
     rim: pilot.color,
     now,
     alert,
-    clear,
+    clear: lost ? 0 : clear,
+    opacity: lost ? 0.98 : 0.94,
     // A payout landing sweeps gold light across the slab; a hit sweeps red.
     sweep: hitSweep >= 0 ? hitSweep : fx.landedSweep(now),
     sweepInk: hitSweep >= 0 ? HUD_INK.danger : HUD_INK.points,
@@ -274,7 +283,7 @@ export function drawPilotPanel(
   const [hullY, oreY, statusY] = m.rowYs;
 
   // Hull, with the spawn shield wrapped around it while it lasts.
-  // The gauge changes color as it drains: green, amber below 55%, red and breathing below 30%.
+  // The gauge changes color as it drains: green, amber below 55%, red once critical.
   const shielded = pilot.shield > 0;
   drawLabel(
     ctx,
@@ -282,13 +291,7 @@ export function drawPilotPanel(
     x + m.pad,
     y + hullY,
     m.labelPx,
-    pilot.downed
-      ? HUD_INK.danger
-      : shielded
-        ? HUD_INK.shield
-        : critical
-          ? HUD_INK.danger
-          : HUD_INK.text
+    shielded && !pilot.downed ? HUD_INK.shield : lost ? '#FFD9DF' : HUD_INK.text
   );
   segmentedBar(
     ctx,
@@ -302,7 +305,6 @@ export function drawPilotPanel(
       segments: m.segments,
       trail: motion.hullTrail(),
       flash: motion.hitFlash(now),
-      pulse: critical ? breathe : 0,
     }
   );
   if (shielded) {
@@ -312,17 +314,23 @@ export function drawPilotPanel(
     ctx.fillRect(barX, y + hullY - m.hullH / 2 - 3.5, barW * pilot.shield, 2);
     ctx.globalAlpha = 1;
   }
-  drawValue(
-    ctx,
-    // A downed hull reads DOWN until a crewmate's rescue brings it back.
-    pilot.downed ? 'DOWN' : pilot.alive ? String(Math.ceil(pilot.health)) : '0',
-    valueX,
-    y + hullY + 0.5,
-    pilot.downed ? m.hullPx * 0.72 : m.hullPx,
-    critical || pilot.downed ? HUD_INK.danger : HUD_INK.text,
-    'right',
-    800
-  );
+  const left = String(pilot.alive ? Math.ceil(pilot.health) : 0);
+  if (lost) {
+    const from = barX + barW + 5;
+    const to = x + w - 5;
+    drawHullPlate(
+      ctx,
+      (from + to) / 2,
+      y + hullY,
+      to - from,
+      m.plateH,
+      // A downed hull reads DOWN until a crewmate's rescue brings it back.
+      pilot.downed ? 'DOWN' : left,
+      m.hullPx * (pilot.downed ? 0.72 : CRITICAL_FIGURE)
+    );
+  } else {
+    drawValue(ctx, left, valueX, y + hullY + 0.5, m.hullPx, HUD_INK.text, 'right', 800);
+  }
 
   // Ore in the hold.
   const full = pilot.cargo >= pilot.cargoCapacity;

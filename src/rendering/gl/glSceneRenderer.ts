@@ -1012,7 +1012,7 @@ export class GlSceneRenderer {
       1 / view.zoom
     );
     gl.uniform2f(cu.u_dustStreak as WebGLUniformLocation, frame.dustStreak[0], frame.dustStreak[1]);
-    // Several samples a pixel already, or a scene drawn small, leave nothing for this to do.
+    // It smooths what multisampling cannot, and a machine that cannot keep up sheds the two together.
     const smooth = targets.samples >= 2 && this.sceneScale >= 1;
     gl.uniform1i(cu.u_smooth as WebGLUniformLocation, smooth ? 1 : 0);
     gl.uniform2f(cu.u_sheenDrift as WebGLUniformLocation, frame.sheenDrift[0], frame.sheenDrift[1]);

@@ -662,7 +662,7 @@ export class GameController {
       this.currRoidBelt.getRoids()
     );
     // Under the title's launch, play paints one frame (its renderer warms up) and then none
-    // until the launch's cloud opens on it.
+    // until the launch's dissolve shows it.
     if (isPlayCovered()) {
       if (this.paintedUnderLaunch) {
         return;

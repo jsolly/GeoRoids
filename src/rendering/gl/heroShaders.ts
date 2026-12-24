@@ -13,9 +13,10 @@ import { BURST_LIGHT_GLSL } from '../scene/burstLights';
 import { MESH_MATERIAL } from '../scene/meshGeometry';
 import { PLACEMENT_GLSL } from '../scene/meshPlacement';
 import {
-  ACCENT_GLSL,
   BEACON_GLSL,
   CARGO_GLSL,
+  ENAMEL_GLSL,
+  ENGINE_IDLE_GLOW,
   glslFloat,
   glslVec3,
   MATERIAL_GLSL,
@@ -23,7 +24,22 @@ import {
   SHADING_GLSL,
 } from '../scene/shading';
 import { SHIP_DETAIL_REACH } from '../scene/shipDetail';
-import { KICKER_LIGHT, PAINT_GLSL, SHIP_LIGHT } from '../scene/shipLight';
+import {
+  BLOW_GLSL,
+  CABIN,
+  CREW_PAINT_GLSL,
+  FILL_LIGHT,
+  GLEAM_GLSL,
+  HEAT_STAIN_GLSL,
+  HULL_PART_GLSL,
+  KICKER_LIGHT,
+  PAINT_GLSL,
+  PILOT_MARK_GLSL,
+  SCORCH_DEPTH,
+  SCORCH_GLSL,
+  SHIP_LIGHT,
+  VIVID_GLSL,
+} from '../scene/shipLight';
 import { ATLAS_WIDTH, HEADER, POST_GLSL } from './glCommon';
 
 /** Side of a model's baked surface maps, in texels. */
@@ -72,12 +88,15 @@ void main() {
 export const HERO_SURFACE_FRAGMENT = `${HEADER}${MAP_GLSL}
 in vec2 v_uv;
 uniform sampler2D u_relief;
+uniform sampler2D u_detail; // painted height in green
 out vec4 outColor;
 void main() {
   vec4 here = texture(u_relief, v_uv);
   float h = here.r * HEIGHT_RANGE;
   float open = 0.0;
   float around = 0.0;
+  float plate = texture(u_detail, v_uv).g;
+  float painted = 0.0;
   const float toModel = ${glslFloat(2 * SHIP_DETAIL_REACH)};
   for (int i = 0; i < 12; i++) {
     float a = (float(i) + 0.5) * ${glslFloat(Math.PI / 6)};
@@ -92,8 +111,9 @@ void main() {
     open += 1.0 - horizon / sqrt(1.0 + horizon * horizon);
     vec4 near = texture(u_relief, v_uv + dir * 0.011 / toModel);
     around += clamp(h - near.r * HEIGHT_RANGE * near.a, -0.02, 0.02);
+    painted += plate - texture(u_detail, v_uv + dir * 0.014 / toModel).g;
   }
-  outColor = vec4(open / 12.0, clamp(0.5 + around / 12.0 * 28.0, 0.0, 1.0), here.r, here.a);
+  outColor = vec4(open / 12.0, clamp(0.5 + around / 12.0 * 28.0 + painted / 12.0 * 1.6, 0.0, 1.0), here.r, here.a);
 }`;
 
 /** Bake 3: groove slopes from the markings, and how each bell and gun lights each texel. */
@@ -117,8 +137,8 @@ void main() {
   vec3 n = vec3(relief.gb * 2.0 - 1.0, 0.0);
   n.z = sqrt(max(0.0, 1.0 - dot(n.xy, n.xy)));
   vec2 groove = vec2(
-    texture(u_detail, v_uv - vec2(texel, 0.0)).r - texture(u_detail, v_uv + vec2(texel, 0.0)).r,
-    texture(u_detail, v_uv - vec2(0.0, texel)).r - texture(u_detail, v_uv + vec2(0.0, texel)).r);
+    texture(u_detail, v_uv - vec2(texel, 0.0)).g - texture(u_detail, v_uv + vec2(texel, 0.0)).g,
+    texture(u_detail, v_uv - vec2(0.0, texel)).g - texture(u_detail, v_uv + vec2(0.0, texel)).g);
   vec2 p = (v_uv - 0.5) * ${glslFloat(2 * SHIP_DETAIL_REACH)};
   float bells = 0.0;
   float guns = 0.0;
@@ -139,8 +159,8 @@ layout(location = 1) in vec4 i_b; // base, count, bank, lift
 layout(location = 2) in vec4 i_c; // identity rgb, gloss
 layout(location = 3) in vec4 i_d; // albedo, flash, glow, alpha
 layout(location = 4) in vec4 i_e; // depth bias, assembly spread, rim strength, hero
-layout(location = 5) in vec4 i_f; // cargo fill, cargo lamp, muzzle light, unused
-layout(location = 6) in vec4 i_g; // callsign rgb, engine level
+layout(location = 5) in vec4 i_f; // cargo fill, cargo lamp, muzzle light, lost health
+layout(location = 6) in vec4 i_g; // wing marking, bearing of the last blow, its scar's bearing on the hull, engine level
 uniform vec4 u_view; // center x, center y, clip units per world unit x, y
 uniform float u_time;
 out vec3 v_local;
@@ -149,13 +169,16 @@ out vec2 v_world;
 out vec3 v_worldNormal;
 flat out float v_material;
 flat out float v_jitter;
-flat out float v_strobe;
+flat out vec3 v_strobe;
 flat out vec4 v_identity;
 flat out vec4 v_look;
 flat out vec4 v_cargo;
-flat out vec4 v_accent;
+flat out vec4 v_pilot;
 flat out vec3 v_key;
 flat out vec3 v_kicker;
+flat out vec3 v_fill;
+flat out vec2 v_struck;
+out vec2 v_out;
 flat out vec3 v_eye;
 flat out float v_rim;
 flat out float v_roll;
@@ -181,25 +204,28 @@ void main() {
     float reach = length(middle);
     local = assembleVertex(local, reach > 1e-4 ? middle / reach : vec2(0.0), i_e.y);
   }
-  vec3 p = bankAndTurn(local, i_b.z, i_a.w);
+  vec3 p = bankVertex(local, i_b.z, i_a.w);
   v_normal = t1.xyz;
   v_material = floor(t1.w + 0.001);
   v_jitter = t1.w - v_material;
-  v_strobe = beaconStrobe(u_time, beaconPhase(v_local));
+  v_strobe = beaconLight(u_time, v_local);
   v_identity = i_c;
   v_look = i_d;
   v_cargo = i_f;
-  v_accent = i_g;
+  v_pilot = i_g;
   v_rim = i_e.z;
   // The lights turn further than the hull, so a roll sweeps them across its plating.
   float litBank = i_b.z * ${glslFloat(SHIP_LIGHT.rollTurn)};
   v_key = toModel(KEY_LIGHT, litBank, i_a.w);
   v_kicker = toModel(${glslVec3(KICKER_LIGHT)}, litBank, i_a.w);
+  v_fill = toModel(${glslVec3(FILL_LIGHT)}, litBank, i_a.w);
+  v_struck = vec2(cos(i_g.y), sin(i_g.y));
+  v_out = p.xy;
   v_roll = sin(i_b.z) * ${glslFloat(SHIP_LIGHT.rollLift)};
   v_eye = toModel(vec3(0.0, 0.0, 1.0), i_b.z, i_a.w);
   vec2 world = placeVertex(i_a.xy, p.xy, i_a.z);
   v_world = world;
-  v_worldNormal = bankAndTurn(t1.xyz, i_b.z, i_a.w);
+  v_worldNormal = orientNormal(t1.xyz, i_b.z, i_a.w);
   gl_Position = vec4((world - u_view.xy) * u_view.zw, 0.3 - p.z * 0.5, 1.0);
 }`;
 
@@ -210,37 +236,52 @@ in vec2 v_world;
 in vec3 v_worldNormal;
 flat in float v_material;
 flat in float v_jitter;
-flat in float v_strobe;
+flat in vec3 v_strobe;
 flat in vec4 v_identity;
 flat in vec4 v_look;
 flat in vec4 v_cargo;
-flat in vec4 v_accent;
+flat in vec4 v_pilot;
 flat in vec3 v_key;
 flat in vec3 v_kicker;
+flat in vec3 v_fill;
+flat in vec2 v_struck; // unit world direction from the hull's centre to the last blow
+in vec2 v_out;         // place on the banked hull, world axes, model units
 flat in vec3 v_eye;
 flat in float v_rim;
 flat in float v_roll;
 uniform sampler2D u_surface; // open sky, edge wear, height, coverage
 uniform sampler2D u_lamps;   // groove slope x, y, bell light, gun light
-uniform sampler2D u_detail;  // tone, white marking, callsign marking
+uniform sampler2D u_detail;  // tone, height, grain, the pilot's colour
+uniform sampler2D u_coats;   // cream, steel, amber, black
+uniform vec4 u_markBox;      // where the pilot's marking goes on each side, model x0, y0, x1, y1
+uniform vec3 u_cabin;        // the seat under the glass: model x, y and its lamp's reach
+uniform float u_fine;        // 0..1: how much of the fine marking this hull is drawn large enough to show
 out vec4 outColor;
 ${SHADING_GLSL}
 ${MATERIAL_GLSL}
-${ACCENT_GLSL}
+${ENAMEL_GLSL}
+${HULL_PART_GLSL}
+${CREW_PAINT_GLSL}
+${GLEAM_GLSL}
+${HEAT_STAIN_GLSL}
+${PILOT_MARK_GLSL}
 ${CARGO_GLSL}
 ${PAINT_GLSL}
+${VIVID_GLSL}
+${SCORCH_GLSL}
 ${BURST_LIGHT_GLSL}
+${BLOW_GLSL}
 /** The shade other parts cast here: walk the height map toward the key light. */
 float keyShadow(vec3 p) {
   float shade = 0.0;
-  float step = 0.018;
-  float t = 0.02;
-  for (int i = 0; i < 9; i++) {
+  float step = 0.016;
+  float t = 0.016;
+  for (int i = 0; i < 13; i++) {
     vec3 q = p + v_key * t;
-    vec4 s = textureLod(u_surface, mapUv(q.xy), 0.0);
-    shade = max(shade, smoothstep(0.004, 0.022 + t * 0.12, s.b * HEIGHT_RANGE * s.a - q.z));
+    vec4 s = textureLod(u_surface, mapUv(q.xy), 2.0);
+    shade = max(shade, smoothstep(0.004, 0.03 + t * 0.2, s.b * HEIGHT_RANGE * s.a - q.z));
     t += step;
-    step *= 1.22;
+    step *= 1.13;
   }
   return 1.0 - shade;
 }
@@ -265,36 +306,69 @@ void main() {
   vec2 uv = mapUv(v_local.xy);
   vec4 surface = texture(u_surface, uv);
   vec4 lamps = texture(u_lamps, uv);
-  vec3 detail = texture(u_detail, uv).rgb;
+  // Markings a small hull has no room for sink into the plates round them before they can shimmer.
+  float coarse = (1.0 - u_fine) * 0.5;
+  vec4 detail = texture(u_detail, uv, coarse);
   vec3 base;
   float gloss;
   vec3 emissive;
   float m = v_material;
   resolveSurface(m, v_jitter, v_identity.rgb, v_look.x, v_identity.a, v_look.z, base, gloss, emissive);
+  hullPart(m, v_jitter, v_identity.rgb, base, gloss);
   bool lamp = m == ${MESH_MATERIAL.emissive}.0 || m == ${MESH_MATERIAL.trim}.0 || m == ${MESH_MATERIAL.beacon}.0;
   if (m == ${MESH_MATERIAL.beacon}.0) {
     emissive *= v_strobe;
   } else if (m == ${MESH_MATERIAL.cargo}.0) {
     fillCargoCell(v_jitter, v_cargo.x, v_cargo.y, base, gloss, emissive);
-  } else if (m == ${MESH_MATERIAL.accent}.0) {
-    base = accentPaint(v_accent.rgb, v_jitter);
   }
   float metal = m == ${MESH_MATERIAL.metal}.0 ? 1.0 : 0.0;
   float glass = m == ${MESH_MATERIAL.glass}.0 ? 1.0 : 0.0;
+  // What this place is made of: the pilot's enamel, bare steel, matte ceramic, or satin machinery.
+  float enamel = isCrewPaint(m) ? 1.0 : 0.0;
+  float steel = metal;
+  float matte = m == ${MESH_MATERIAL.ceramic}.0 ? 1.0 : 0.0;
+  float bare = 0.0;
+  float rubbed = 0.0;
   if (!lamp && glass < 0.5) {
-    // Markings: enamel in the callsign color, white stencils, amber where both lie.
-    vec3 white = vec3(0.8, 0.84, 0.87);
-    base = mix(base, accentPaint(v_accent.rgb, 0.08), detail.b);
-    base = mix(base, mix(white, vec3(0.95, 0.6, 0.12), detail.b), detail.g);
-    base *= detail.r * 2.0;
-    // Paint rubs through to bright steel along edges and collects soot in the corners.
-    float wear = surface.g * 2.0 - 1.0;
-    base = mix(base, base * 0.6 + vec3(0.36, 0.4, 0.44), clamp(wear * 0.8, 0.0, 0.34));
-    base *= 1.0 - 0.45 * clamp(-wear, 0.0, 1.0);
+    if (m != ${MESH_MATERIAL.cargo}.0) {
+      vec4 coats = texture(u_coats, uv, coarse);
+      vec3 cream = mix(${glslVec3(SHIP_LIGHT.cream)}, v_identity.rgb, ${glslFloat(SHIP_LIGHT.creamCrew)});
+      base = mix(vividPaint(base) * mix(1.0, ${glslFloat(SHIP_LIGHT.enamelDepth)}, enamel), vividPaint(crewEnamel(v_identity.rgb)) * ${glslFloat(SHIP_LIGHT.enamelDepth)}, detail.a);
+      enamel = max(enamel, detail.a);
+      base = mix(base, ${glslVec3(SHIP_LIGHT.steel)}, coats.g);
+      steel = max(steel * (1.0 - detail.a), coats.g);
+      vec2 span = (vec2(v_local.x, abs(v_local.y)) - u_markBox.xy) / (u_markBox.zw - u_markBox.xy);
+      float pale = max(coats.r, enamel * (1.0 - coats.g) * pilotMark(span, v_pilot.x) * ${glslFloat(SHIP_LIGHT.livery)});
+      base = mix(base, cream, pale);
+      base = mix(base, ${glslVec3(SHIP_LIGHT.amber)}, coats.b);
+      base = mix(base, ${glslVec3(SHIP_LIGHT.black)}, coats.a);
+      float over = max(max(coats.g, pale), max(coats.b, coats.a));
+      enamel *= 1.0 - over;
+      matte = max(matte * (1.0 - max(coats.g, coats.a)), max(pale, coats.b));
+      steel *= 1.0 - max(max(pale, coats.b), coats.a);
+      base *= detail.r * 2.0;
+    }
+    // Hands and dust have rubbed the proud edges pale and left grime in the cuts.
+    float proud = clamp(surface.g * 2.0 - 1.0, 0.0, 1.0);
+    base *= 1.0 - ${glslFloat(SHIP_LIGHT.grime)} * clamp(1.0 - surface.g * 2.0, 0.0, 1.0);
+    rubbed = smoothstep(0.15, 0.7, proud);
+    base += (base * 0.9 + 0.05) * ${glslFloat(SHIP_LIGHT.edgeLight)} * rubbed;
+    // Paint and ceramic chip to bare steel along the same edges, where the grain runs thin, and scorch by the bells.
+    bare = (1.0 - steel) * ${glslFloat(SHIP_LIGHT.wear)} * smoothstep(0.35, 0.8, proud + (detail.b - 0.5) * 1.5);
+    base = mix(mix(base, heatStain(base, lamps.b), steel), heatStain(vec3(0.44, 0.46, 0.5), lamps.b), bare);
+    base *= 1.0 - 0.42 * (1.0 - steel) * smoothstep(0.5, 0.95, lamps.b);
   }
+  float ceiling = mix(${glslFloat(SHIP_LIGHT.bareCeiling)}, ${glslFloat(SHIP_LIGHT.paintCeiling)}, enamel * (1.0 - rubbed));
+  float shiny = max(steel, bare);
+  // Lost hull is burnt into the plating, with the last of the heat round the edge of each burn.
+  float burn = lamp ? 0.0 : hullScorch(v_local.xy, v_cargo.w, v_pilot.z);
+  base *= 1.0 - ${glslFloat(SCORCH_DEPTH)} * burn;
+  gloss *= 1.0 - burn;
+  emissive += vec3(1.0, 0.36, 0.08) * burn * (1.0 - burn) * 2.2 * v_cargo.w;
   float open = surface.r;
   vec3 n = normalize(v_normal);
-  n = normalize(n + vec3((lamps.rg * 2.0 - 1.0) * 1.6 * (1.0 - glass) + formSlope(v_local.xy) * ${glslFloat(SHIP_LIGHT.form)}, 0.0));
+  n = normalize(n + vec3((lamps.rg * 2.0 - 1.0) * ${glslFloat(SHIP_LIGHT.relief)} * (1.0 - glass) + formSlope(v_local.xy) * ${glslFloat(SHIP_LIGHT.form)}
+    + v_local.xy * vec2(${SHIP_LIGHT.dome.map(glslFloat).join(', ')}), 0.0));
   float shadow = keyShadow(v_local);
   float lambert = max(dot(n, v_key), 0.0) * shadow;
   float facing = clamp(dot(n, v_eye), 0.0, 1.0);
@@ -302,36 +376,67 @@ void main() {
   float exposure = clamp(1.0 + v_roll * v_local.y, ${glslFloat(SHIP_LIGHT.rollFloor)}, ${glslFloat(SHIP_LIGHT.rollCeiling)});
   vec3 ambient = mix(${glslVec3(SHIP_LIGHT.ambientLow)}, ${glslVec3(SHIP_LIGHT.ambientHigh)}, facing) * open * open;
   vec3 light = (ambient + ${glslVec3(SHIP_LIGHT.key)} * ${glslFloat(SHIP_LIGHT.keyGain)} * pow(lambert, ${glslFloat(SHIP_LIGHT.keyPower)})) * exposure;
-  // The warm kicker rakes the flanks the key cannot reach; flat decks never take it.
+  light += ${glslVec3(SHIP_LIGHT.key)} * ${glslFloat(SHIP_LIGHT.rollSheen)} * clamp(exposure - 1.0, 0.0, 1.0) * facing * open;
+  // The cold kicker rakes the flanks the key cannot reach; flat decks never take it.
   float kick = max(dot(n, v_kicker), 0.0);
   light += ${glslVec3(SHIP_LIGHT.kicker)} * ${glslFloat(SHIP_LIGHT.kickerGain)} * kick * kick * kick * (1.0 - lambert) * open;
-  vec3 color = paintShoulder(base * light * (1.0 - 0.45 * metal));
-  float highlight = pow(max(dot(n, h), 0.0), 14.0 + 46.0 * gloss) * (0.1 + 0.5 * gloss) * shadow;
-  vec3 mirror = surroundings(reflect(-v_eye, n)) * open * mix(0.25, 1.0, shadow) * exposure;
+  vec3 color = paintShoulder(base * light * (1.0 - STEEL_DARK * steel), ceiling);
+  // The fill reaches where the key cannot, in cool light tinted by the pilot's colour.
+  float fill = ${glslFloat(SHIP_LIGHT.fillGain)} * mix(${glslFloat(SHIP_LIGHT.fillWrap)}, 1.0, max(dot(n, v_fill), 0.0)) * (0.4 + 0.6 * exposure) * (0.3 + 0.7 * open);
+  color += (base + ${glslFloat(SHIP_LIGHT.fillBase)}) * mix(${glslVec3(SHIP_LIGHT.fill)}, v_identity.rgb, ${glslFloat(SHIP_LIGHT.fillCrew)}) * fill;
+  // Each material's own highlight slides over the plating as the ship turns and banks.
+  color += hullGleam(n, v_key, h, normalize(v_fill + v_eye), v_eye, enamel * (1.0 - bare), shiny, matte * (1.0 - bare), base, detail.b, shadow) * exposure * (1.0 - glass) * (1.0 - burn);
+  vec3 mirror = surroundings(reflect(-v_eye, n)) * open * mix(0.2, 1.0, smoothstep(0.0, 0.5, lambert)) * exposure;
   float fresnel = pow(1.0 - facing, 4.0);
-  color += vec3(1.0, 0.95, 0.87) * highlight;
-  color += mirror * mix(vec3(0.05 + 0.3 * fresnel), base * 1.25, metal);
-  // Canopy: deep crew-tinted glass that glows where the key light passes through it to the far
-  // side, under two crisp window reflections that slide over it as the hull turns and banks.
+  color += mirror * mix(vec3(0.05 + 0.3 * fresnel) * gloss, base * 0.7, steel);
+  // Canopy: near-black glass over a dim cockpit, under a hard-edged pane of mirrored sky with a dark
+  // bow across it and one hot glint. The pane covers the side toward the key, so it slides across the
+  // glass as the hull turns and banks.
   if (glass > 0.5) {
     float key = dot(reflect(-v_eye, n), v_key);
-    float through = smoothstep(0.75, -0.25, dot(n, v_key));
-    float windows = smoothstep(0.86, 0.9, key) + 0.35 * smoothstep(0.62, 0.66, key) * smoothstep(0.76, 0.72, key);
-    color = v_identity.rgb * v_identity.rgb * (0.08 + 0.85 * through) + mirror * (0.12 + 0.7 * fresnel)
-      + vec3(1.0, 0.97, 0.92) * windows * (0.4 + 0.6 * shadow) + emissive;
+    vec2 seat = (v_local.xy - u_cabin.xy) / u_cabin.z;
+    float wide = max(fwidth(key), 0.02);
+    float sky = smoothstep(0.34 - wide, 0.34 + wide, key) * (0.35 + 0.65 * smoothstep(0.3, 0.95, key));
+    float slant = seat.x + 0.55 * seat.y - 0.55;
+    float edge = max(fwidth(slant), 0.04);
+    sky *= 1.0 - 0.75 * smoothstep(0.16 + edge, 0.16 - edge, abs(slant));
+    float glint = smoothstep(0.93, 0.965, key);
+    // Instruments glow round the seat, and the pilot's helmet stands in the middle of them.
+    float lampLight = exp(-dot(seat, seat) * 1.6) * clamp(v_look.z / ${glslFloat(ENGINE_IDLE_GLOW)}, 0.0, 1.0);
+    float r = length(seat) / ${glslFloat(CABIN.helmetSize)};
+    float soft = max(fwidth(r), 0.08);
+    float helmet = 1.0 - smoothstep(1.0 - soft, 1.0 + soft, r);
+    float visor = helmet * smoothstep(0.2, 0.55, seat.x / ${glslFloat(CABIN.helmetSize)});
+    vec3 inside = mix(${glslVec3(CABIN.lamp)}, ${glslVec3(CABIN.helmet)} * (1.1 - 0.6 * r * r), helmet);
+    inside = mix(inside, v_identity.rgb * 0.35, visor);
+    color = ${glslVec3(SHIP_LIGHT.glass)} * (0.12 + 0.3 * smoothstep(0.1, -0.7, key))
+      + inside * lampLight * ${glslFloat(CABIN.gain)} * (1.0 - 0.8 * sky)
+      + (${glslVec3(SHIP_LIGHT.sky)} * sky + vec3(1.0, 0.98, 0.94) * 1.4 * glint) * (0.45 + 0.55 * shadow) * exposure
+      + ${glslVec3(SHIP_LIGHT.kicker)} * 0.5 * fresnel + emissive * 0.4;
   } else {
     color += emissive;
   }
   // The hull's own fire: hot spill round the bells that dies with the throttle, and the guns' flash.
-  float bells = lamps.b * lamps.b * v_accent.a;
-  vec3 flame = mix(v_accent.rgb, ${glslVec3(SHIP_LIGHT.bellHot)}, clamp(lamps.b * 1.3, 0.0, 1.0));
-  color += flame * bells * (${glslFloat(SHIP_LIGHT.bellWash)} + ${glslFloat(SHIP_LIGHT.bellGain)} * base) * (0.3 + 0.7 * open);
+  float bells = pow(lamps.b, 1.4) * v_pilot.w;
+  // An idling engine lights its plating in the pilot's colour; a hot bell, in its own.
+  float bellHeat = max(0.0, (v_look.z - ${glslFloat(ENGINE_IDLE_GLOW)}) / ${glslFloat(1 - ENGINE_IDLE_GLOW)});
+  vec3 flame = mix(v_identity.rgb, ${glslVec3(SHIP_LIGHT.bellHot)}, clamp(lamps.b * 1.3, 0.0, 1.0) * bellHeat);
+  // Firelight is strong enough to show its own colour on any paint: teal glows amber, not green.
+  vec3 warmed = mix(base, vec3(dot(base, vec3(0.3, 0.5, 0.2))), 0.75);
+  color += flame * bells * (${glslFloat(SHIP_LIGHT.bellWash)} + ${glslFloat(SHIP_LIGHT.bellGain)} * warmed) * (0.3 + 0.7 * open);
   color += ${glslVec3(SHIP_LIGHT.muzzle)} * lamps.a * v_cargo.z * (${glslFloat(SHIP_LIGHT.muzzleWash)} + ${glslFloat(SHIP_LIGHT.muzzleGain)} * base);
-  // A blow or a rock bursting nearby lights the plating turned toward it.
-  color += burstLight(v_world, normalize(v_worldNormal), 0.0) * (base + 0.12);
+  // The world's fires, a furnace or a rock bursting, light the plating turned toward them.
+  color += burstLight(v_world, normalize(v_worldNormal + vec3(v_out * ${glslFloat(SHIP_LIGHT.burstLean)}, 0.0)), 0.0) * (base * ${glslFloat(SHIP_LIGHT.burstBase)} + ${glslFloat(SHIP_LIGHT.burstWash)});
   // A thin crew-colored rim on faces that turn away from the eye.
   color += v_identity.rgb * fresnel * 0.12 * v_rim * open;
-  color += v_look.y * v_look.y * vec3(1.0, 0.42, 0.1) * (1.4 + lambert);
+  // A blow flares the struck side alone, so the hull keeps its shading and its pilot's colour.
+  float blow = v_look.y * v_look.y;
+  if (blow > 0.0) {
+    float side = blowShare(v_out, v_struck, normalize(v_worldNormal).xy);
+    vec2 at = v_out - v_struck * 0.8;
+    color += blow * (${glslVec3(SHIP_LIGHT.blow)} * side * (${glslFloat(SHIP_LIGHT.blowWash)} + ${glslFloat(SHIP_LIGHT.blowGain)} * base)
+      + ${glslVec3(SHIP_LIGHT.blowSpot)} * ${glslFloat(SHIP_LIGHT.blowSpotGain)} * exp(-dot(at, at) * 9.0));
+  }
   // Tone-mapped before the samples resolve, so bright edges blend instead of stepping.
   color = vec3(tonemapShoulder(color.r), tonemapShoulder(color.g), tonemapShoulder(color.b));
   outColor = vec4(color * v_look.w, v_look.w);
@@ -401,7 +506,7 @@ in vec2 v_uv;
 in vec2 v_screen;
 uniform float u_span;
 uniform vec4 u_rim; // rim color, rim width in tile uv
-uniform float u_kicker; // strength of the warm rim on the far side
+uniform float u_kicker; // strength of the cold rim on the far side
 uniform sampler2D u_hero;
 uniform sampler2D u_bloom;
 uniform float u_bloomGain;
@@ -415,18 +520,20 @@ void main() {
   vec2 dy = dFdy(v_uv) * 0.25;
   vec4 h = (tile(v_uv + dx + dy) + tile(v_uv + dx - dy) + tile(v_uv - dx + dy) + tile(v_uv - dx - dy)) * 0.25;
   if (h.a <= 0.0) { discard; }
-  // Two rims that glow inward from the outline: crew-colored where the key strikes, warm on the
-  // far side. Each is a ramp over several taps, so the line has a soft inner edge at any size.
+  // Two rims that glow inward from the outline: crew-colored where the key strikes, and a thinner
+  // cold line on the far side. Each is a ramp over several taps, so its inner edge is soft at any size.
   vec2 toward = vec2(${glslFloat(-RIM_DIRECTION[0])}, ${glslFloat(RIM_DIRECTION[1])}) * u_rim.w;
   float open = 0.0;
   float far = 0.0;
   for (int i = 1; i <= ${RIM_TAPS}; i++) {
     float reach = float(i) * ${glslFloat(1 / RIM_TAPS)};
     open += 1.0 - tile(v_uv + toward * reach).a;
-    far += 1.0 - tile(v_uv - toward * reach).a;
+    far += 1.0 - tile(v_uv - toward * reach * 0.45).a;
   }
   open *= ${glslFloat(1 / RIM_TAPS)};
-  far *= ${glslFloat(1 / RIM_TAPS)};
+  // The cold line runs along every edge that turns away from the key, brightest where it turns furthest.
+  vec2 out2 = (v_uv / u_span - 0.5) * 2.0;
+  far *= ${glslFloat(1 / RIM_TAPS)} * smoothstep(-0.2, 0.55, dot(out2, -normalize(toward)));
   vec3 c = h.rgb + (u_rim.rgb * open + ${glslVec3(SHIP_LIGHT.kicker)} * u_kicker * far) * h.a;
   c += texture(u_bloom, v_screen).rgb * u_bloomGain * 0.35 * h.a;
   c = screenFinish(c, v_screen, u_aspect);

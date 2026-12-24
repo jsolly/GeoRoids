@@ -210,7 +210,7 @@ export const FLOOR_LIGHT = {
    * Light sources. Reach is world units (a hull or rock reach also grows with
    * its radius); shadow is the contact shadow's radius in body radii.
    */
-  localShip: { reach: 300, intensity: 0.7, shadow: 2.6 },
+  localShip: { reach: 260, intensity: 0.34, shadow: 3.2 },
   /**
    * Ship pools are sized for a view whose short side spans this many world
    * units (a desktop window); a narrower view (a phone) shrinks them in
@@ -219,7 +219,7 @@ export const FLOOR_LIGHT = {
   poolView: 900,
   minPoolShare: 0.5,
   crewShip: { reach: 250, intensity: 1, shadow: 2.4 },
-  rock: { reach: 110, reachPerRadius: 3, intensity: 1.35, shadow: 2.1 },
+  rock: { reach: 110, reachPerRadius: 3, intensity: 1.05, shadow: 2.1 },
   hearth: { reach: 220, reachPerRadius: 1.6, intensity: 0.95 },
   /** A streamline wake lights the contours it passes: reach and intensity at full ride. */
   wake: { reach: 130, intensity: 0.55 },

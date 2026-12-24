@@ -13,7 +13,7 @@ import {
   playStinger,
   setMusic,
 } from '../audio/music';
-import { noteLaunch } from '../audio/musicIntensity';
+import { noteLaunch } from '../audio/scoreState';
 import { stopShipLoops } from '../audio/shipLoops';
 import { playCue, soundEngine } from '../audio/soundEngine';
 import {
@@ -351,6 +351,7 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
     cleanup.push(
       subscribeGameOverlay((next, previous) => {
         playCue('ui-tick');
+        soundEngine.settleScore(next !== null);
         if (previous === 'hangar' && !isPlayViewOn()) {
           refitTitle();
         }
@@ -460,6 +461,7 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
       },
       { capture: true, signal: events.signal }
     );
+    let shownLock = false;
     const eventLoop = new EventLoop(controller, {
       window,
       document,
@@ -468,7 +470,15 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
       now: () => performance.now(),
       observeRenderer: () =>
         clientPerformance.recordRendererFrame(canvasManager.getRendererBackend()),
-      present: (now) => presentation.sample(now),
+      present: (now) => {
+        // The Contour Lock button turns with the frame that lights or drops the rail.
+        const locked = PlayerManager.getInstance().getLocalPlayer()?.ship.contourLocked === true;
+        if (locked !== shownLock) {
+          shownLock = locked;
+          presentation.transition();
+        }
+        presentation.sample(now);
+      },
       reportFailure(error) {
         logger.error(
           'STATE',

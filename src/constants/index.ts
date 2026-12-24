@@ -102,16 +102,11 @@ export const VISUAL = {
   /** Positive screen-space radius keeps tiny world drops visible at deep zoom. */
   LOOT_MIN_SCREEN_PX: 5,
   HUD_INSET: 16,
-  NAME_LABEL_FONT: '600 12px Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
   // Thin gray contour lines; index lines are slightly stronger.
   CONTOUR_STROKE_WIDTH: 1,
   CONTOUR_ALPHA: 0.28,
   CONTOUR_INDEX_ALPHA: 0.42,
   CONTOUR_INDEX_EVERY: 3,
-  // Neutral iso-tangent under each live shot. Terrain answers; shots stay amber on top.
-  CONTOUR_LASER_LENGTH: 20,
-  CONTOUR_LASER_STROKE_WIDTH: 2,
-  CONTOUR_LASER_ALPHA: 0.5,
 } as const;
 
 // ============================================================================

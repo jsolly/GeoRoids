@@ -79,6 +79,10 @@ uniform float u_height;     // draw height for depth testing
 uniform float u_widthScale; // world units per row width unit
 uniform float u_floorLit;   // 1: the contour pass
 uniform vec3 u_focusLine;   // the lit contour level, its rail, the most light on it (0 = off)
+uniform vec4 u_focus;       // how that light lies along the rail: see the fragment shader
+uniform vec4 u_reach;
+uniform vec4 u_pulse;
+uniform float u_blocked;
 out vec2 v_local;
 out vec2 v_world;
 flat out float v_length;
@@ -88,6 +92,7 @@ flat out float v_focused;
 flat out float v_rail;
 flat out uint v_near; // the floor lights that reach this segment
 ${CONTOUR_RAIL_GLSL}
+${CONTOUR_LOCK_GLSL}
 ${FLOOR_LIGHT_NEAR_GLSL}
 ${FLOOR_SURGE_INK_GLSL}
 void main() {
@@ -102,14 +107,22 @@ void main() {
   vec2 levelRail = contourRowLevelRail(i_tail.w);
   bool onRail = abs(levelRail.x - u_focusLine.x) < 0.25 && abs(levelRail.y - u_focusLine.y) < 0.5;
   float focused = u_focusLine.z > 0.0 && onRail ? 1.0 : 0.0;
-  float lockMax = focused * u_focusLine.z;
+  float lockMax = 0.0;
   if (focused > 0.5) {
+    // The brightest light along this segment: its quad is no wider than that glows, since the
+    // quads of a hot rail overlap at every joint.
+    vec3 unused = vec3(0.0);
+    for (int i = 0; i < 4; i++) {
+      float at = i_tail.z + len * float(i) / 3.0;
+      lockMax = max(lockMax, railBlocked(at, u_focus, u_blocked, railLight(at, u_focus, u_reach, u_pulse), unused));
+    }
+    lockMax = min(u_focusLine.z, lockMax + 0.15);
     // A rail grows from an index line's weight, so its quad must hold that.
     halfWidth = max(halfWidth, ${glslFloat(CONTOUR_INK.indexHalfWidth)} * u_widthScale);
     glow = max(glow, ${glslFloat(CONTOUR_INK.indexGlow)} * u_widthScale);
   }
   float reach = halfWidth + ${glslFloat(CONTOUR_LOCK_LOOK.widen)} * u_widthScale * lockMax
-    + glow * (1.0 + ${glslFloat(CONTOUR_LOCK_LOOK.glowGrowth)} * lockMax) * 2.5 + u_pixel * 1.5;
+    + glow * (1.0 + ${glslFloat(CONTOUR_LOCK_LOOK.glowGrowth)} * lockMax) * 2.3 + u_pixel * 1.5;
   // A contour runs on into its next segment within a few degrees, so its quad only has to fill
   // the wedge between them; any other line needs room for the whole glow past its end.
   float past = u_floorLit > 0.5 ? reach * 0.16 + u_pixel : reach;
@@ -422,7 +435,6 @@ flat in int v_struckRow;
 in vec2 v_local;
 in vec2 v_world;
 uniform float u_pixel; // world units per device pixel
-uniform bool u_smooth; // the scene is multisampled, which smooths only its triangles
 out vec4 outColor;
 ${FACET_HASH_GLSL}
 ${SHADING_GLSL}
@@ -433,26 +445,18 @@ ${ROCK_FACE_GLSL}
 ${ROCK_CRACK_GLSL}
 ${BURST_LIGHT_GLSL}
 ${ROCK_PIXEL_GLSL}
-// Two points of a pixel either side of its middle, on a slant that softens level and upright edges alike.
-const vec2 ROCK_TAPS[2] = vec2[2](vec2(-0.33, -0.17), vec2(0.33, 0.17));
 void main() {
   if (dot(v_local, v_local) > 1.0 + 4.0 * u_pixel / v_a.z) { discard; }
   rockTurn(v_turn);
-  vec4 sum = vec4(0.0);
-  int taps = 1;
-  // Where an edge of any kind crosses the pixel it is lit again at two points round its middle.
-  for (int tap = 0; tap < taps; tap++) {
-    vec2 at = tap == 0 ? v_local : v_local + ROCK_TAPS[tap - 1] * (u_pixel / v_a.z);
-    vec4 lit = rockPixel(int(v_b.x + 0.5), at, v_a.z / u_pixel, int(v_d.x + 0.5), uint(v_b.y),
-                         v_d.z, clamp(v_d.w, 0.0, 1.0), v_d.y, v_b.z, v_c.xyz, v_struckRow, v_e.w,
-                         v_e.xyz, v_world, v_a.z);
-    // A half-covered pixel of a rim brighter than white must still read as half.
-    lit.rgb *= mix(1.0 / max(1.0, max(lit.r, max(lit.g, lit.b))), 1.0, lit.a);
-    sum += vec4(lit.rgb * lit.a, lit.a);
-    if (tap == 0 && u_smooth && g_crossed) { taps = 3; }
-  }
-  if (sum.a <= 0.0) { discard; }
-  outColor = sum / float(taps) * v_b.w;
+  vec4 lit = rockPixel(int(v_b.x + 0.5), v_local, v_a.z / u_pixel, int(v_d.x + 0.5), uint(v_b.y),
+                       v_d.z, clamp(v_d.w, 0.0, 1.0), v_d.y, v_b.z, v_c.xyz, v_struckRow, v_e.w,
+                       v_e.xyz, v_world, v_a.z);
+  float cover = lit.a;
+  if (cover <= 0.0) { discard; }
+  vec3 light = lit.rgb;
+  // A half-covered pixel of a rim brighter than white must still read as half.
+  light *= mix(1.0 / max(1.0, max(light.r, max(light.g, light.b))), 1.0, cover);
+  outColor = vec4(light * cover, cover) * v_b.w;
 }`;
 
 export const MESH_FRAGMENT = `${HEADER}
@@ -810,6 +814,7 @@ uniform vec3 u_void;
 uniform vec2 u_dustScale; // world units per device pixel, world units per CSS pixel
 uniform vec2 u_sheenDrift; // where the light over the flats has slid to, in turns of its tiles
 uniform vec2 u_dustStreak; // the dust's speed streak, half-length vector in world units
+uniform bool u_smooth; // the scene is multisampled, which smooths only the edges of its triangles
 out vec4 outColor;
 ${SHADING_GLSL}
 ${SCENE_RECT_GLSL}
@@ -819,8 +824,32 @@ ${STAR_DUST_GLSL}
 ${FLOOR_LIGHT_GLSL}
 ${FLOOR_SURGE_GROUND_GLSL}
 ${POST_GLSL}
+float seenLight(vec4 c) {
+  float light = dot(c.rgb, vec3(0.3, 0.55, 0.15));
+  return light / (1.0 + light);
+}
+// Facets and cracks a shader draws inside a body step from pixel to pixel: where the light round
+// this one parts sharply, take it from both ways along the edge instead.
+vec4 smoothed(vec2 uv, vec4 middle) {
+  vec2 texel = 1.0 / vec2(textureSize(u_scene, 0));
+  float a = seenLight(texture(u_scene, uv + texel * vec2(-0.5, -0.5)));
+  float b = seenLight(texture(u_scene, uv + texel * vec2(0.5, -0.5)));
+  float c = seenLight(texture(u_scene, uv + texel * vec2(-0.5, 0.5)));
+  float d = seenLight(texture(u_scene, uv + texel * vec2(0.5, 0.5)));
+  float own = seenLight(middle);
+  float most = max(own, max(max(a, b), max(c, d)));
+  float parted = most - min(own, min(min(a, b), min(c, d)));
+  if (parted < max(0.03, 0.12 * most)) { return middle; }
+  vec2 way = vec2(c + d - a - b, a + c - b - d);
+  float least = max(min(abs(way.x), abs(way.y)) + (a + b + c + d) * 0.03, 0.004);
+  way = clamp(way / least, -4.0, 4.0) * texel;
+  return (texture(u_scene, uv + way * 0.1667) + texture(u_scene, uv - way * 0.1667)) * 0.3
+    + (texture(u_scene, uv + way * 0.5) + texture(u_scene, uv - way * 0.5)) * 0.2;
+}
 void main() {
-  vec4 scene = texture(u_scene, sceneUv(v_uv * u_sceneRect.xy));
+  vec2 seen = sceneUv(v_uv * u_sceneRect.xy);
+  vec4 scene = texture(u_scene, seen);
+  if (u_smooth && scene.a > 0.999) { scene = smoothed(seen, scene); }
   vec2 world = u_world.xy + (v_uv - 0.5) * vec2(u_world.z, -u_world.w);
   vec3 floorColor = u_void;
   vec3 n = vec3(0.0, 0.0, 1.0);

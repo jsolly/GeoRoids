@@ -348,9 +348,8 @@ export const rockForms = new RockForms();
  * `rockShape` fills `RockHit` at view point `p` (unit radius): the side that
  * shows, the height, the row it came from and its block's, and `rim`, the signed
  * distance to the rock's outline, positive inside. `rockEdges` then walks every
- * plane the winner can meet and calls `rockEdge(distance, pair, valley, across)` for
- * each: the distance to the line they share, a symmetric 0..1 id of that seam,
- * whether it is a valley, and the side across it. Expects
+ * plane the winner can meet for the distance to the line they share, a symmetric
+ * 0..1 id of that seam, whether it is a valley, and the side across it. Expects
  * `uniform highp sampler2D u_forms`; call `rockTurn` first.
  */
 export const ROCK_FORM_GLSL = `
@@ -358,6 +357,7 @@ struct RockHit {
   vec4 side;
   float height;
   float rim;
+  float own;  // rim of its block alone
   int row;    // under zero in the wall of a bite
   int block;  // row of its block's header
 };
@@ -436,7 +436,7 @@ float rockRimOf(RockSpan span) {
   return (span.topH - span.lowH) / max(rockApart(span.top, span.low), 0.05);
 }
 RockHit rockShape(int form, vec2 p) {
-  RockHit hit = RockHit(vec4(0.0, 0.0, 0.0, 1.0), -1e6, -1e6, -1, -1);
+  RockHit hit = RockHit(vec4(0.0, 0.0, 0.0, 1.0), -1e6, -1e6, -1e6, -1, -1);
   float best = -1e6;
   RockSpan span;
   vec3 bites[3]; // where each ends and begins, and the row of its far wall
@@ -447,8 +447,7 @@ RockHit rockShape(int form, vec2 p) {
   int list = rockLook(form, p);
   uvec4 words = uvec4(0u);
   for (int k = 0; k < ${ROCK_LIST.entries}; k++) {
-    if (k == (k / ${ROCK_LIST.perTexel}) * ${ROCK_LIST.perTexel}) { words = uvec4(rockRow(form, list + k / ${ROCK_LIST.perTexel})); }
-    int i = rockEntry(words, k);
+    int i = rockEntry(form, list, k, words);
     vec4 q = i == ${ROCK_LIST.end} ? vec4(${glslFloat(BLOCK_HEADER)}) : rockRow(form, i);
     if (q.w < ${glslFloat(BLOCK_HEADER)}) {
       vec4 side = rockSide(q);
@@ -481,6 +480,7 @@ RockHit rockShape(int form, vec2 p) {
           best = score;
           hit.side = span.top;
           hit.height = span.topH;
+          hit.own = rim;
           hit.row = span.topRow;
           hit.block = header;
         }
@@ -498,10 +498,9 @@ RockHit rockShape(int form, vec2 p) {
 
 /**
  * `rockOutline`, the signed distance to the rock's outline alone, positive
- * inside, as true far off as near, for a soft shadow edge: once a block's
- * nearest and farthest planes at `p` are known, each is paired with every other
- * plane across from it, and the farthest line stands; it stops once that is over
- * `enough`. `rockDepth` (`rockCells.ts`) is a quick bound of it. Expects
+ * inside, for a soft shadow edge: like `rockShape`, every pair of planes met on
+ * the way bounds a block, and the farthest line stands; it stops once that is
+ * over `enough`. `rockDepth` (`rockCells.ts`) is a quick bound of it. Expects
  * `ROCK_FORM_GLSL`.
  */
 export const ROCK_OUTLINE_GLSL = `
@@ -510,34 +509,19 @@ float rockOutline(int form, vec2 p, float enough) {
   RockSpan span;
   int list = rockLook(form, p);
   uvec4 words = uvec4(0u);
-  int held = -1;
   bool block = false;
-  bool again = false;
-  int first = 0;
   float own = 1e6;
   for (int k = 0; k < ${ROCK_LIST.entries}; k++) {
-    int texel = k / ${ROCK_LIST.perTexel};
-    if (texel != held) { held = texel; words = uvec4(rockRow(form, list + texel)); }
-    int i = rockEntry(words, k);
+    int i = rockEntry(form, list, k, words);
     vec4 q = i == ${ROCK_LIST.end} ? vec4(${glslFloat(BLOCK_HEADER)}) : rockRow(form, i);
     if (q.w < ${glslFloat(BLOCK_HEADER)}) {
       vec4 side = rockSide(q);
-      float h = rockHeight(q, side);
-      if (again) {
-        bool front = side.w > 0.0;
-        float gap = front ? h - span.lowH : span.topH - h;
-        own = min(own, gap / max(rockApart(side, front ? span.low : span.top), 0.05));
-      } else {
-        rockCut(span, side, h, i);
-      }
+      if (rockCut(span, side, rockHeight(q, side), i)) { own = min(own, rockRimOf(span)); }
       continue;
     }
-    if (block && !again) { again = true; k = first; continue; }
     if (block) { outline = max(outline, own); }
     if (i == ${ROCK_LIST.end} || outline > enough) { break; }
     block = q.w < ${glslFloat(BITE_HEADER)};
-    again = false;
-    first = k;
     span = rockSpan();
     own = 1e6;
   }
@@ -549,16 +533,27 @@ float rockOutline(int form, vec2 p, float enough) {
  * convex patch: where all its near planes lie above that face, within its own
  * outline. The farthest of those planes is how far off the patch is, so a seam
  * is drawn only where two blocks do meet, never where their planes would cross
- * somewhere under a third. Expects `ROCK_FORM_GLSL` and a
- * `void rockEdge(float, float, float, vec4)` before inclusion.
+ * somewhere under a third. `shares` are how many seams burn, how many valleys
+ * do and how many seams show faintly. Expects `ROCK_FORM_GLSL` before inclusion.
  */
 export const ROCK_EDGE_GLSL = `
-// One edge at most per entry, met in one place: a software renderer runs every copy of rockEdge.
-void rockEdges(int form, vec2 p, RockHit hit) {
+// The edges round a pixel: only the nearest of each sort shows, so a walk keeps distances.
+struct RockSeams {
+  float near;    // the nearest edge
+  float joint;   // the next nearest
+  float valley;  // the nearest valley, ridge, burning seam and faint one
+  float ridge;
+  float burning;
+  float faint;
+  vec4 beyond;   // the side past the nearest
+  bool dim;      // which does not burn
+};
+// One edge at most per entry, met in one place: a software renderer runs every copy of what it does.
+RockSeams rockEdges(int form, vec2 p, RockHit hit, vec3 shares) {
+  RockSeams seams = RockSeams(1e6, 1e6, 1e6, 1e6, 1e6, 1e6, hit.side, false);
   RockSpan span;
   int header = -1;
   bool bite = false;
-  float ownRim = 1e6;
   float tag = rockTag(hit.side);
   vec3 way = rockOut(hit.side);
   vec4 under = hit.side;
@@ -570,8 +565,7 @@ void rockEdges(int form, vec2 p, RockHit hit) {
   bool torn = hit.row < 0;
   bool last = false;
   for (int k = 0; k < ${ROCK_LIST.entries}; k++) {
-    if (k == (k / ${ROCK_LIST.perTexel}) * ${ROCK_LIST.perTexel}) { words = uvec4(rockRow(form, list + k / ${ROCK_LIST.perTexel})); }
-    int i = rockEntry(words, k);
+    int i = last ? ${ROCK_LIST.end} : rockEntry(form, list, k, words);
     bool end = i == ${ROCK_LIST.end};
     vec4 q = end ? vec4(${glslFloat(BLOCK_HEADER)}) : rockRow(form, i);
     vec4 other = vec4(0.0);
@@ -581,6 +575,7 @@ void rockEdges(int form, vec2 p, RockHit hit) {
       vec4 side = rockSide(q);
       bool front = side.w > 0.0;
       bool mine = header == hit.block;
+      if (mine && !front) { continue; }
       float h = rockHeight(q, side);
       rockCut(span, side, h, i);
       vec3 apart = rockOut(side) - way;
@@ -604,7 +599,6 @@ void rockEdges(int form, vec2 p, RockHit hit) {
             valley = 0.0;
           }
         } else if (header == hit.block) {
-          ownRim = torn ? 1e6 : rockRimOf(span);
           if (torn) {
             other = span.top;
             d = abs(span.topH - hit.height) / max(rockApart(other, hit.side), 0.02);
@@ -625,13 +619,20 @@ void rockEdges(int form, vec2 p, RockHit hit) {
       span = rockSpan();
       off = -1e6;
     }
-    if (last && underH > -1e5) { other = under; d = ownRim; valley = 0.0; }
+    if (last && underH > -1e5) { other = under; d = torn ? 1e6 : hit.own; valley = 0.0; }
     if (valley >= 0.0 && d < ${glslFloat(SEAM_REACH)}) {
       float past = rockTag(other);
-      rockEdge(d, fract((tag + past) * 7.31 + tag * past * 53.7), valley, other);
+      float pair = fract((tag + past) * 7.31 + tag * past * 53.7);
+      bool dim = pair >= (valley > 0.5 ? shares.y : shares.x);
+      if (valley > 0.5) { seams.valley = min(seams.valley, d); } else { seams.ridge = min(seams.ridge, d); }
+      if (d < seams.near) { seams.joint = seams.near; seams.near = d; seams.beyond = other; seams.dim = dim; }
+      else if (d < seams.joint) { seams.joint = d; }
+      if (!dim) { seams.burning = min(seams.burning, d); }
+      else if (pair < shares.z) { seams.faint = min(seams.faint, d); }
     }
     if (last) { break; }
     // Once more past the end, for the step down to the block under this one.
     if (end) { last = true; header = -1; k--; }
   }
+  return seams;
 }`;

@@ -52,6 +52,8 @@ export interface CueLayer {
   minIntensity?: number;
   /** Extra dB at `progress` 0 and at 1: a deposit's crack grows louder as it wears. */
   wearGainDb?: readonly [number, number];
+  /** Semitones at `progress` 0 and at 1, on top of the cue's `rise`. */
+  wearPitch?: readonly [number, number];
   /** The layer joins only once the struck body has worn at least this far (`progress`). */
   minWear?: number;
 }
@@ -61,8 +63,11 @@ export type CueSpec = (
   | { layers: readonly CueLayer[]; asset?: never }
 ) & {
   gainDb: number;
-  /** `focus` skips the world muffle: the pilot's own hull hit stays crisp while the world dulls. */
-  bus: 'sfx' | 'ui' | 'focus';
+  /**
+   * `focus` skips the world muffle: the pilot's own hull hit stays crisp while the world dulls.
+   * `air` is heard like `sfx` but never pulls the score down.
+   */
+  bus: 'sfx' | 'air' | 'ui' | 'focus';
   /** Simultaneous voices of this cue; the oldest is faded out to make room. */
   voices: number;
   /** Random transposition, +- semitones, so repeats never sound identical. */
@@ -74,8 +79,16 @@ export type CueSpec = (
   duck?: readonly [number, number];
   /** Close a low-pass over the world and score: cutoff Hz and seconds. */
   muffle?: readonly [number, number];
+  /** The most a play is held back at random, ms, so a machine's steady rhythm never reads as a clock. */
+  swayMs?: number;
+  /** Play at least this far to the side the event is on, 0..1, so company stays out of the pilot's own centre. */
+  side?: number;
+  /** Close a low-pass over this cue itself, Hz: a sound that is always further off than it is loud. */
+  toneHz?: number;
   /** Semitones added at `progress` 1, so repeated hits climb toward the break. */
   rise?: number;
+  /** Cues of the pilot's own whose sounding voices are cut short as this one plays, so it lands in a gap. */
+  chokes?: readonly ('shot' | 'mining-hit' | 'rock-stress')[];
   /** Higher survives the global voice cap. */
   priority: number;
   /**
@@ -89,10 +102,10 @@ export type CueSpec = (
  * The mix's loudness ladder, loudest first. Every event on it takes its
  * level, how hard it side-chains the score, how far it carries and how it
  * survives a full voice budget from its rung, so the order a player hears
- * is written once: a towed rock's smash, then a delivery, a rock the pilot
- * broke, the pilot's own hull taking damage, a tow line latching, a mining
- * chip, a laser shot. A rock someone else broke plays its break about a rung
- * lower (`WING_BREAK_DB` in `worldSounds.ts`).
+ * is written once: a towed rock's smash, then a delivery, the pilot's own hull
+ * taking damage, a rock the pilot broke, a tow line latching, a mining
+ * chip, a laser shot. A rock someone else broke is not on it: it has its own
+ * quiet cue (`wing-break`).
  *
  * The order is judged the way a phone or a laptop plays it, with everything
  * under 250 Hz filtered out: there a smash peaks at least 8 dB over a laser
@@ -103,19 +116,19 @@ export type CueSpec = (
  * held under it.
  */
 const LOUDNESS_LADDER = {
-  smash: { gainDb: -13, duck: [14, 0.5], reach: 3, priority: 9 },
-  delivery: { gainDb: -16, duck: [10, 0.4], reach: 3, priority: 8 },
+  smash: { gainDb: -9.5, duck: [14, 0.6], reach: 3, priority: 9 },
+  delivery: { gainDb: -15, duck: [10, 0.4], reach: 3, priority: 8 },
+  damage: { gainDb: -14, duck: [11, 0.4], reach: 1, priority: 7 },
   break: { gainDb: -15, duck: [10, 0.2], reach: 1.8, priority: 7 },
-  damage: { gainDb: -16, duck: [9, 0.25], reach: 1, priority: 6 },
-  attach: { gainDb: -16, reach: 1.2, priority: 4 },
-  chip: { gainDb: -19.5, reach: 1, priority: 3 },
-  shot: { gainDb: -23.5, reach: 1, priority: 2 },
+  attach: { gainDb: -17, reach: 1.2, priority: 4 },
+  chip: { gainDb: -19, reach: 1, priority: 3 },
+  shot: { gainDb: -21.5, duck: [4, 0.05], reach: 1, priority: 2 },
 } as const satisfies Record<string, Pick<CueSpec, 'gainDb' | 'duck' | 'reach' | 'priority'>>;
 type Rung = keyof typeof LOUDNESS_LADDER;
 const rung = (name: Rung) => LOUDNESS_LADDER[name];
 
 const mineral =
-  (prefix: 'hit' | 'body' | 'burst' | 'debris') =>
+  (prefix: 'hit' | 'body' | 'burst' | 'debris' | 'collapse') =>
   (options: CueOptions): SfxAssetId =>
     `${prefix}-${options.material ?? 'rubble'}`;
 
@@ -125,70 +138,74 @@ const BIG_ROCK_SIZE = 80;
 const BIG_BREAK_INTENSITY = Math.sqrt(BIG_ROCK_SIZE / ROID.COLOSSAL_MIN_SIZE);
 
 /**
- * Every rock that comes apart is led by noise, never by a note: the crack, the
- * distorted 120-600 Hz burst with its grit, and the blast all start on the
- * same sample, so a break is one event at any frame rate. The sub is a short
- * push under them (a sustained low sine is most of the energy and none of the
- * punch, and it drives the limiter that then holds the burst down), and the
- * mineral's own ringing `body` sits far enough back to colour the hit without
- * turning it into a chime.
+ * Every rock that comes apart is led by noise, never by a note: the crack above
+ * 3 kHz, the distorted 120-600 Hz burst with its grit, and the boom all start
+ * on the same sample, so a break is one event at any frame rate. The boom is
+ * the only sub in mining: no shot or chip has any, so the drop belongs to the
+ * break. Then the rock comes down: `collapse` is over a second of falling
+ * pieces, wide, deeper and longer the bigger the rock, and the mineral's own
+ * ringing `body` colours the hit from far enough back never to turn it into a chime.
  */
 const ROCK_BREAK_LAYERS: readonly CueLayer[] = [
-  { asset: 'impact-crack', gainDb: 2 },
-  { asset: mineral('burst'), gainDb: 5, sizePitch: [2, -4] },
-  { asset: mineral('body'), gainDb: -9, sizePitch: [3, -5] },
-  { asset: 'impact-sub', gainDb: -6, sizePitch: [2, -3], sizeGainDb: [-2, 1] },
-  { asset: mineral('debris'), gainDb: -7, delayMs: 90, sizePitch: [3, -4] },
+  { asset: 'impact-crack', gainDb: 4 },
+  { asset: mineral('burst'), gainDb: 4, sizePitch: [2, -4] },
+  { asset: mineral('body'), gainDb: -6, sizePitch: [3, -5] },
+  { asset: 'break-boom', gainDb: 0, sizePitch: [4, -3], sizeGainDb: [-1, 2] },
+  { asset: mineral('collapse'), gainDb: 5, delayMs: 60, sizePitch: [4, -4], sizeGainDb: [-1, 1] },
   { asset: 'boom', gainDb: -1, minIntensity: BIG_BREAK_INTENSITY, sizeGainDb: [-5, 0] },
 ];
 
 /**
- * A towed rock swung into another: the burst dropped a third lower over a
- * second one torn brighter, the blast, and boulders rolling away under it for
- * two seconds, so the biggest event in the game is the loudest and the longest.
+ * A towed rock swung into another: a drop to 36 Hz that nothing else in the
+ * game has, the burst a third lower over a second one torn brighter, the blast,
+ * and boulders rolling away under it for two seconds, so the biggest event in
+ * the game is the deepest, the loudest and the longest.
  */
 const SMASH_LAYERS: readonly CueLayer[] = [
+  { asset: 'smash-drop', gainDb: 1 },
   { asset: 'impact-crack', gainDb: 6 },
-  { asset: mineral('burst'), gainDb: 8, sizePitch: [-1, -4] },
-  { asset: 'burst-metal', gainDb: 5, sizePitch: [2, 2] },
-  { asset: 'boom', gainDb: 0 },
-  { asset: 'impact-sub', gainDb: -10, sizePitch: [-1, -3] },
+  { asset: mineral('burst'), gainDb: 9, sizePitch: [-1, -4] },
+  { asset: 'burst-metal', gainDb: 6, sizePitch: [2, 2] },
+  { asset: 'boom', gainDb: 1 },
   { asset: mineral('body'), gainDb: -12, sizePitch: [-3, -7] },
-  { asset: 'smash-roll', gainDb: -5, delayMs: 140 },
+  { asset: 'smash-roll', gainDb: 1, delayMs: 110, sizePitch: [0, -2] },
+  // It goes on breaking: the wreck splits again and a slab comes down after it.
+  { asset: 'burst-rubble', gainDb: 1, delayMs: 270, sizePitch: [-3, -6] },
+  { asset: 'boom', gainDb: -3, delayMs: 640, sizePitch: [-2, -5] },
+  { asset: mineral('collapse'), gainDb: 2, delayMs: 420, sizePitch: [-2, -5] },
 ];
 
 /**
- * The pilot's own hull: a crack, the plate denting, a push of air and torn
- * metal, then the frame groaning and sparking for a second after the blow.
+ * The pilot's own hull: bent steel and a tripped alarm falling over a low
+ * thump, the plate denting, then the frame groaning and sparking for a second
+ * after the blow. No rock breaks with any of these.
  */
 const HULL_LAYERS: readonly CueLayer[] = [
-  { asset: 'impact-crack', gainDb: 2 },
-  { asset: 'hull-plate', gainDb: 0, sizePitch: [1, -2] },
-  { asset: 'burst-metal', gainDb: -4, sizePitch: [2, 0] },
-  { asset: 'impact-sub', gainDb: -5, sizeGainDb: [-4, 0] },
-  { asset: 'hull-groan', gainDb: 2.5, delayMs: 45, sizePitch: [2, -2], sizeGainDb: [-4, 1] },
+  { asset: 'hull-hit', gainDb: 4, sizePitch: [2, -2] },
+  { asset: 'hull-plate', gainDb: -3, sizePitch: [1, -2] },
+  { asset: 'hull-groan', gainDb: 1, delayMs: 90, sizePitch: [2, -2], sizeGainDb: [-4, 1] },
 ];
 
+/** A ship lost: its reactor running down and its bulkheads going one by one, over the plate. */
 const SHIP_DEATH_LAYERS: readonly CueLayer[] = [
-  { asset: 'impact-crack', gainDb: 5 },
-  { asset: 'burst-metal', gainDb: 6, sizePitch: [-3, -3] },
-  { asset: 'boom', gainDb: 3 },
-  { asset: 'hull-plate', gainDb: -1, sizePitch: [-5, -5] },
-  { asset: 'impact-sub', gainDb: -3, sizePitch: [-3, -3] },
-  { asset: 'hull-groan', gainDb: 0, delayMs: 120, sizePitch: [-4, -4] },
+  { asset: 'ship-collapse', gainDb: 6 },
+  { asset: 'hull-plate', gainDb: 0, sizePitch: [-5, -5] },
+  { asset: 'hull-groan', gainDb: -1, delayMs: 500, sizePitch: [-6, -6] },
 ];
 
 /**
- * A chip on a deposit: the mineral's tick, a crack that only starts once the
- * deposit has worn a quarter of the way and grows with every chip after, and
- * a trickle of grit a beat later. Between the shots a worn deposit goes on
+ * A chip on a deposit: the mineral's own voice (ice glassy, metal ringing,
+ * crystal chiming, rubble dry) over a short dry knock in the rock's chest.
+ * It keeps one level from the first blow to the last: a worn deposit is heard
+ * in pitch and brightness, a crack that starts once it has lost a quarter and a
+ * trickle of grit a beat later. None of it has any sub, and the last chip stays
+ * at least 6 dB under the break it leads to. Between the shots a worn deposit goes on
  * cracking by itself (`rock-stress` and the `rock-groan` loop).
  */
 const CHIP_LAYERS: readonly CueLayer[] = [
   { asset: mineral('hit'), gainDb: 0 },
-  { asset: 'impact-crack', gainDb: -8, minWear: 0.25, wearGainDb: [-8, 3] },
-  // Past half worn the whole rock answers: its body groans lower and louder with every chip.
-  { asset: mineral('body'), gainDb: -6, minWear: 0.5, wearGainDb: [-10, 3], sizePitch: [-4, -4] },
+  { asset: 'chip-knock', gainDb: -4, wearPitch: [-2, 3] },
+  { asset: 'impact-crack', gainDb: -8, minWear: 0.25, wearGainDb: [-8, 2] },
   { asset: mineral('debris'), gainDb: -13, delayMs: 130, wearGainDb: [-4, 3] },
 ];
 
@@ -211,21 +228,24 @@ export const CUES = {
     asset: kitLaser,
     voices: 6,
     pitchJitter: 1,
-    gainJitterDb: 1.5,
+    gainJitterDb: 1,
     minIntervalMs: 20,
   },
   /**
-   * Another pilot's laser: the same gun a layer back, so a wingman's
-   * firing reads as company and the pilot's own trigger stays in front.
+   * Another pilot's laser: the same gun two layers back, dulled, and never quite on the
+   * beat its trigger keeps, so a wingman's firing reads as company and not as a clock.
    */
   'wing-shot': {
     ...base,
     asset: kitLaser,
-    gainDb: -27.5,
+    gainDb: -33,
     voices: 4,
-    pitchJitter: 1.5,
-    gainJitterDb: 2,
-    minIntervalMs: 35,
+    pitchJitter: 3,
+    gainJitterDb: 4,
+    swayMs: 80,
+    toneHz: 3200,
+    side: 0.4,
+    minIntervalMs: 90,
     priority: 1,
   },
   'mining-hit': {
@@ -233,8 +253,8 @@ export const CUES = {
     ...rung('chip'),
     layers: CHIP_LAYERS,
     voices: 6,
-    pitchJitter: 1.5,
-    gainJitterDb: 2,
+    pitchJitter: 1,
+    gainJitterDb: 1,
     rise: 5,
     minIntervalMs: 25,
   },
@@ -253,12 +273,15 @@ export const CUES = {
   'wing-hit': {
     ...base,
     asset: mineral('hit'),
-    gainDb: -20,
+    gainDb: -27,
     voices: 4,
-    pitchJitter: 1.5,
-    gainJitterDb: 2,
-    rise: 5,
-    minIntervalMs: 40,
+    pitchJitter: 3,
+    gainJitterDb: 4,
+    rise: 3,
+    swayMs: 60,
+    toneHz: 2600,
+    side: 0.4,
+    minIntervalMs: 90,
     priority: 2,
   },
   /** `intensity` is the rock's size: a bigger rock rings lower, rattles longer and, past a size, blasts. */
@@ -266,15 +289,38 @@ export const CUES = {
     ...base,
     ...rung('break'),
     layers: ROCK_BREAK_LAYERS,
+    chokes: ['shot', 'mining-hit', 'rock-stress'],
     voices: 4,
     pitchJitter: 1.6,
-    gainJitterDb: 1.5,
+    gainJitterDb: 0.5,
+  },
+  /**
+   * A rock somebody else broke: its burst and its fall, dulled, thrown to the side it is on and
+   * never more than two at once, with no drop, no duck and no answer from the band. In a dense
+   * field a crew of three breaks a rock a second, and only the pilot's own may stop the mix.
+   */
+  'wing-break': {
+    ...base,
+    layers: [
+      { asset: mineral('burst'), gainDb: 0, sizePitch: [2, -4] },
+      { asset: mineral('collapse'), gainDb: -5, delayMs: 60, sizePitch: [4, -3] },
+    ],
+    gainDb: -23,
+    voices: 2,
+    pitchJitter: 2,
+    gainJitterDb: 2,
+    side: 0.45,
+    toneHz: 2400,
+    minIntervalMs: 160,
+    reach: 1.4,
+    priority: 2,
   },
   /** Both rocks of a smash break on one frame; the guard voices the pair as one blow. */
   'tow-smash': {
     ...base,
     ...rung('smash'),
     layers: SMASH_LAYERS,
+    chokes: ['shot', 'mining-hit', 'rock-stress'],
     voices: 2,
     pitchJitter: 1.2,
     gainJitterDb: 0,
@@ -285,7 +331,7 @@ export const CUES = {
     ...rung('damage'),
     layers: SHIP_DEATH_LAYERS,
     voices: 3,
-    duck: [9, 0.8],
+    duck: [12, 1.2],
     reach: 2.2,
   },
   'hull-damage': {
@@ -297,6 +343,18 @@ export const CUES = {
     pitchJitter: 1.2,
     muffle: [900, 0.35],
     minIntervalMs: 60,
+  },
+  /** The hull still grinding after a blow: the plate crunching a layer back, with no alarm, no muffle and no news for the score. */
+  'hull-scuff': {
+    ...base,
+    bus: 'focus',
+    asset: 'hull-plate',
+    gainDb: -24,
+    voices: 1,
+    pitchJitter: 2.5,
+    gainJitterDb: 2,
+    minIntervalMs: 180,
+    priority: 4,
   },
   /** The hull crossing a warning line: a few soft pulses, a step higher at the last line. */
   'hull-alarm': {
@@ -313,26 +371,38 @@ export const CUES = {
   },
   respawn: { ...base, asset: 'respawn', gainDb: -16, voices: 2, pitchJitter: 0, priority: 6 },
   'tow-launch': { ...base, ...rung('attach'), asset: 'tow-launch', gainDb: -20, voices: 3 },
-  'tow-latch': { ...base, ...rung('attach'), asset: 'tow-latch', voices: 3 },
+  'tow-latch': {
+    ...base,
+    ...rung('attach'),
+    asset: 'tow-latch',
+    voices: 3,
+    duck: [6, 0.2],
+  },
   'tow-release': { ...base, ...rung('attach'), asset: 'tow-release', gainDb: -22, voices: 2 },
-  /** The tow line taking load: as it snaps taut and as pull builds while the cargo drags. */
+  /**
+   * The tow line giving a little as pull builds or the cargo swings: a tighter line (`progress`)
+   * cries higher and tears more grit off its lay, a heavier cargo (`intensity`) drags it all down.
+   */
   'tow-creak': {
     ...base,
     ...rung('attach'),
-    asset: 'tow-creak',
-    gainDb: -24,
-    rise: 7,
-    voices: 2,
-    pitchJitter: 1,
-    gainJitterDb: 2,
-    minIntervalMs: 220,
+    layers: [
+      { asset: 'tow-creak', gainDb: 0, sizePitch: [5, -6] },
+      { asset: 'debris-rubble', gainDb: -8, wearGainDb: [-14, 2], sizePitch: [4, -3] },
+    ],
+    gainDb: -18.5,
+    rise: 9,
+    voices: 3,
+    pitchJitter: 2.5,
+    gainJitterDb: 3,
+    minIntervalMs: 90,
   },
   /** The line snatching at its cargo: a steel string struck by a sudden load, harder the bigger the jump (`intensity`). */
   'tow-twang': {
     ...base,
     ...rung('attach'),
     asset: 'tow-twang',
-    gainDb: -18,
+    gainDb: -16,
     voices: 2,
     pitchJitter: 1.5,
     minIntervalMs: 350,
@@ -383,8 +453,8 @@ export const CUES = {
   'loot-pickup': {
     ...base,
     asset: 'loot-pickup',
-    gainDb: -17.5,
-    voices: 8,
+    gainDb: -19,
+    voices: 3,
     pitchJitter: 0,
     gainJitterDb: 0.6,
     priority: 3,
@@ -456,8 +526,9 @@ export const CUES = {
   /** The hull thrown into a new hard bank: air folding over it, panned toward the turn. */
   'bank-whoosh': {
     ...base,
+    bus: 'air',
     asset: 'bank-whoosh',
-    gainDb: -20,
+    gainDb: -14,
     voices: 1,
     pitchJitter: 4,
     gainJitterDb: 3,
@@ -467,8 +538,9 @@ export const CUES = {
   /** The engine catching as the brake lets go. */
   'thrust-burst': {
     ...base,
+    bus: 'air',
     asset: 'thrust-burst',
-    gainDb: -21,
+    gainDb: -17,
     voices: 2,
     pitchJitter: 1,
     gainJitterDb: 1.5,
@@ -478,11 +550,12 @@ export const CUES = {
   /** A rock skimming past the hull at speed: air, panned toward the rock, a little louder the faster the pass. */
   'pass-by': {
     ...base,
-    asset: 'pass-by',
-    gainDb: -13,
+    bus: 'air',
+    layers: [{ asset: 'pass-by', gainDb: 0, sizePitch: [6, -7] }],
+    gainDb: -9.5,
     voices: 3,
-    pitchJitter: 1.2,
-    gainJitterDb: 2,
+    pitchJitter: 2.5,
+    gainJitterDb: 3,
     minIntervalMs: 300,
     priority: 1,
   },
@@ -547,7 +620,7 @@ export const CUES = {
     ...base,
     bus: 'ui',
     asset: 'ui-hover',
-    gainDb: -13,
+    gainDb: -19,
     voices: 2,
     pitchJitter: 0.6,
     gainJitterDb: 1,
@@ -569,7 +642,7 @@ export const CUES = {
     ...base,
     bus: 'ui',
     asset: 'select-scout',
-    gainDb: -9,
+    gainDb: -17,
     voices: 2,
     pitchJitter: 0,
     priority: 2,
@@ -578,7 +651,7 @@ export const CUES = {
     ...base,
     bus: 'ui',
     asset: 'select-hauler',
-    gainDb: -8,
+    gainDb: -16,
     voices: 2,
     pitchJitter: 0,
     priority: 2,
@@ -591,7 +664,7 @@ export const CUES = {
     ...base,
     bus: 'focus',
     asset: 'launch-ignition',
-    gainDb: -4,
+    gainDb: -8,
     voices: 1,
     pitchJitter: 0,
     gainJitterDb: 0,
@@ -643,10 +716,10 @@ export const CUES = {
     ...base,
     bus: 'ui',
     asset: 'ui-tick',
-    gainDb: -6,
-    voices: 3,
+    gainDb: -14,
+    voices: 2,
     pitchJitter: 0.4,
-    minIntervalMs: 50,
+    minIntervalMs: 110,
     priority: 3,
   },
   /** Another rock broken before the last one went cold: the same bell, a step higher each time. */
@@ -654,7 +727,7 @@ export const CUES = {
     ...base,
     bus: 'ui',
     asset: 'ui-confirm',
-    gainDb: -5,
+    gainDb: -13,
     voices: 2,
     pitchJitter: 0,
     gainJitterDb: 0,
@@ -668,7 +741,7 @@ export const CUES = {
       { asset: 'ui-confirm', gainDb: -4 },
       { asset: 'reward-glitter', gainDb: -8, delayMs: 20 },
     ],
-    gainDb: -4,
+    gainDb: -13,
     voices: 1,
     pitchJitter: 0,
     gainJitterDb: 0,
@@ -680,7 +753,7 @@ export const CUES = {
     ...base,
     bus: 'focus',
     asset: 'hull-alarm',
-    gainDb: -13,
+    gainDb: -18,
     voices: 1,
     pitchJitter: 0,
     gainJitterDb: 0,

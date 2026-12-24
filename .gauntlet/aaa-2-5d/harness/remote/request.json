@@ -9,18 +9,16 @@
   ],
   "port": 4470,
   "stackArgs": [],
-  "command": "'bash' 'all.sh' 'new'",
-  "askedAt": 1798104060467,
+  "command": "'node' 'preview.cjs'",
+  "askedAt": 1798104102261,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/shipbake/bench2",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/pv-r6/run",
     "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/shipbake/bench2",
-      "/tmp/claude-0/s/855914813762/scratchpad/shipbake/bench2/out",
-      "/tmp/claude-0/s/855914813762/scratchpad/shipbake/joined-wt"
+      "/tmp/claude-0/s/855914813762/scratchpad/pv-r6/run"
     ],
     "links": [
       [
-        "/home/user/wt-ship-bake",
+        "/home/user/GeoRoids",
         "."
       ],
       [
@@ -33,5 +31,5 @@
       ]
     ]
   },
-  "target": "c4f161f6b3c2ae762913595428f742acffe87616"
+  "target": "72143d1ddb0403eaed68d71a0b4b6b64fe054e77"
 }

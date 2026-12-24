@@ -11,13 +11,11 @@ import {
   CONTOUR_RAIL_GLSL,
   FLOOR_LIGHT,
   FLOOR_LIGHT_GLSL,
-  FLOOR_LIGHT_NEAR_GLSL,
   FLOOR_MATERIAL_GLSL,
   RELIEF_GLSL,
   STAR_DUST_GLSL,
 } from '../scene/floorLook';
 import { FLOOR_SURGE, FLOOR_SURGE_GROUND_GLSL, FLOOR_SURGE_INK_GLSL } from '../scene/floorSurge';
-import { HEADLIGHT, HEADLIGHT_GLSL, HEADLIGHT_HALF_WIDTH } from '../scene/headlights';
 import { MESH_MATERIAL } from '../scene/meshGeometry';
 import { PLACEMENT_GLSL } from '../scene/meshPlacement';
 import { PARTICLE_KIND, PARTICLE_MOTION_GLSL } from '../scene/particles';
@@ -27,7 +25,6 @@ import { ROCK_FACE_GLSL, ROCK_PIXEL_GLSL } from '../scene/rockLight';
 import { ROCK_MINERAL_GLSL, ROCK_SHADOW } from '../scene/rockMinerals';
 import { RIBBON_LOOK } from '../scene/sceneFrame';
 import {
-  ACCENT_GLSL,
   BEACON_GLSL,
   CARGO_GLSL,
   FACET_HASH_GLSL,
@@ -84,9 +81,7 @@ flat out vec4 v_style;
 flat out vec4 v_tail;
 flat out float v_focused;
 flat out float v_rail;
-flat out uint v_near; // the floor lights that reach this segment
 ${CONTOUR_RAIL_GLSL}
-${FLOOR_LIGHT_NEAR_GLSL}
 ${FLOOR_SURGE_INK_GLSL}
 void main() {
   vec2 a = i_segment.xy;
@@ -109,9 +104,7 @@ void main() {
   float along = mix(-past, len + past, a_corner.x);
   v_local = vec2(along, a_corner.y * reach);
   vec2 world = a + t * along + n * a_corner.y * reach;
-  v_near = 0u;
   if (u_floorLit > 0.5) {
-    v_near = floorLightsNear((a + b) * 0.5, len * 0.5 + past + reach + ${glslFloat(FLOOR_SURGE.bowMost)});
     // The ink bows with the ground under it, column by column along the strip.
     world += surgeBow(surgeUv(a + t * clamp(along, 0.0, len)));
   }
@@ -133,7 +126,6 @@ flat in vec4 v_style;
 flat in vec4 v_tail;
 flat in float v_focused;
 flat in float v_rail;
-flat in uint v_near;
 uniform float u_pixel;
 uniform float u_widthScale;
 uniform float u_glowAlpha;
@@ -160,7 +152,7 @@ void main() {
     vec3 n = u_floorMap.w > 0.0
       ? reliefSampleNormal(sampleReliefFast(u_floor, v_world, u_floorMap))
       : vec3(0.0, 0.0, 1.0);
-    pocket = litInkOn(v_near, v_world, n, color, alpha);
+    pocket = litInkOn(v_world, n, color, alpha);
     swell = texture(u_surge, surgeUv(v_world)).rgb;
   }
   float halfWidth = v_style.x;
@@ -193,40 +185,13 @@ void main() {
   outColor = vec4(color * light, u_floorLit > 0.5 ? 0.0 : min(1.0, core * alpha) * v_tail.z);
 }`;
 
-/** Headlight beams (`headlights.ts`): one quad of floor per beam, added under every body. */
-export const HEADLIGHT_VERTEX = `${HEADER}${VIEW}
-layout(location = 0) in vec4 i_a; // x, y, axis x, y
-layout(location = 1) in vec4 i_b; // light, first wreck along and across, second along
-layout(location = 2) in vec4 i_c; // second across, third along and across, unused
-flat out vec4 v_b;
-flat out vec4 v_c;
-out vec2 v_local;
-void main() {
-  v_b = i_b;
-  v_c = i_c;
-  v_local = vec2(float(gl_VertexID & 1) * ${glslFloat(HEADLIGHT.range)},
-                 float((gl_VertexID & 2) - 1) * ${glslFloat(HEADLIGHT_HALF_WIDTH)});
-  vec2 across = vec2(-i_a.w, i_a.z);
-  gl_Position = clipAt(i_a.xy + i_a.zw * v_local.x + across * v_local.y, 0.0);
-}`;
-
-export const HEADLIGHT_FRAGMENT = `${HEADER}
-flat in vec4 v_b;
-flat in vec4 v_c;
-in vec2 v_local;
-out vec4 outColor;
-${HEADLIGHT_GLSL}
-void main() {
-  outColor = headlight(v_local, v_b.x, v_b.yz, vec2(v_b.w, v_c.x), v_c.yz);
-}`;
-
 const MESH_VERTEX_BODY = `
 uniform float u_shadow;
 uniform vec2 u_shadowDir;
 uniform float u_time;     // effects-clock seconds, for the beacon strobe
 out vec3 v_normal;
 flat out float v_glowOnly;
-flat out float v_strobe;
+flat out vec3 v_strobe;
 flat out float v_material;
 flat out float v_jitter;
 out float v_edge;
@@ -246,9 +211,7 @@ layout(location = 2) in vec4 i_c; // identity rgb, gloss
 layout(location = 3) in vec4 i_d; // albedo, flash, glow, alpha
 layout(location = 4) in vec4 i_e; // depth bias, assembly spread, rim strength, hero
 layout(location = 5) in vec4 i_f; // cargo fill, cargo lamp, muzzle light, unused
-layout(location = 6) in vec4 i_g; // callsign rgb, engine level
 flat out vec2 v_cargo;
-flat out vec3 v_accent;
 uniform float u_heroes; // 1: drawing only hero hulls' light; 0: everything else
 ${MESH_VERTEX_BODY}
 vec4 atlasTexel(int texel) {
@@ -268,19 +231,18 @@ void main() {
     float reach = length(middle);
     local = assembleVertex(local, reach > 1e-4 ? middle / reach : vec2(0.0), i_e.y);
   }
-  vec3 p = bankAndTurn(local, i_b.z, i_a.w);
-  v_normal = bankAndTurn(t1.xyz, i_b.z, i_a.w);
+  vec3 p = bankVertex(local, i_b.z, i_a.w);
+  v_normal = orientNormal(t1.xyz, i_b.z, i_a.w);
   v_material = floor(t1.w + 0.001);
   v_jitter = t1.w - v_material;
   v_edge = t0.w;
   v_identity = i_c;
   v_look = i_d;
   v_cargo = i_f.xy;
-  v_accent = i_g.rgb;
   v_rim = i_e.z;
   // A hero hull is drawn whole in its own tile (heroHulls.ts); the scene keeps only its light for the bloom.
   v_glowOnly = i_e.w > 0.5 ? 1.0 : 0.0;
-  v_strobe = beaconStrobe(u_time, beaconPhase(local));
+  v_strobe = beaconLight(u_time, local);
   vec2 world = placeVertex(i_a.xy, p.xy, i_a.z);
   float height = (i_b.w + p.z) * i_a.z + i_e.x;
   if (u_shadow > 0.5) {
@@ -370,15 +332,10 @@ flat out vec4 v_c;
 flat out vec4 v_d;
 flat out vec4 v_e;
 flat out int v_struckPlane;
-flat out vec4 v_turn; // cos, sin of the rock's angle, then of its grain
 out vec2 v_local;
 out vec2 v_world;
-${FACET_HASH_GLSL}
-${ROCK_HASH_GLSL}
 ${ROCK_FORM_GLSL}
 void main() {
-  float grain = rockHash(uint(i_b.y), 151u) * 3.14159265;
-  v_turn = vec4(cos(i_a.w), sin(i_a.w), cos(grain), sin(grain));
   v_a = i_a;
   v_b = i_b;
   v_c = i_c;
@@ -398,7 +355,6 @@ flat in vec4 v_c;
 flat in vec4 v_d;
 flat in vec4 v_e;
 flat in int v_struckPlane;
-flat in vec4 v_turn;
 in vec2 v_local;
 in vec2 v_world;
 uniform float u_pixel; // world units per device pixel
@@ -415,12 +371,28 @@ ${ROCK_PIXEL_GLSL}
 void main() {
   if (dot(v_local, v_local) > 1.0 + 4.0 * u_pixel / v_a.z) { discard; }
   float sizePx = v_a.z / u_pixel;
-  vec4 lit = rockPixel(int(v_b.x + 0.5), v_local, v_turn, sizePx, int(v_d.x + 0.5), uint(v_b.y),
-                       v_c.x, clamp(v_d.w, 0.0, 1.0), v_d.y, v_b.z, v_c.yz * (v_e.w - 0.05),
-                       v_struckPlane, v_e.z, v_e.xy, v_world, v_a.z);
-  float cover = lit.a;
+  // Facets, seams and chips meet at hard edges: near one, three more looks smooth it. A loop, not
+  // a branch: a software renderer skips only what a loop leaves out. Each look counts for less the
+  // brighter it is, so a white-hot seam does not step.
+  vec3 light = vec3(0.0);
+  float weight = 0.0;
+  float cover = 0.0;
+  float looks = 0.0;
+  for (int i = 0; i < 4; i++) {
+    vec2 apart = (i == 0 ? vec2(-0.12, -0.37) : i == 1 ? vec2(0.12, 0.37) : i == 2 ? vec2(0.37, -0.12) : vec2(-0.37, 0.12)) / sizePx;
+    vec4 lit = rockPixel(int(v_b.x + 0.5), v_local + apart, vec2(cos(v_a.w), sin(v_a.w)),
+                         sizePx, int(v_d.x + 0.5), uint(v_b.y), v_c.x, clamp(v_d.w, 0.0, 1.0), v_d.y,
+                         v_b.z, v_c.yz * (v_e.w - 0.05), v_struckPlane, v_e.z, v_e.xy, v_world, v_a.z);
+    float counts = lit.a / (1.0 + max(lit.r, max(lit.g, lit.b)));
+    light += lit.rgb * counts;
+    weight += counts;
+    cover += lit.a;
+    looks += 1.0;
+    if (lit.a >= 1.0 && g_edge > 1.4) { break; }
+  }
   if (cover <= 0.0) { discard; }
-  vec3 light = lit.rgb;
+  cover /= looks;
+  light /= weight;
   // A half-covered pixel of a rim brighter than white must still read as half.
   light *= mix(1.0 / max(1.0, max(light.r, max(light.g, light.b))), 1.0, cover);
   outColor = vec4(light * cover, cover) * v_b.w;
@@ -429,7 +401,7 @@ void main() {
 export const MESH_FRAGMENT = `${HEADER}
 in vec3 v_normal;
 flat in float v_glowOnly;
-flat in float v_strobe;
+flat in vec3 v_strobe;
 flat in float v_material;
 flat in float v_jitter;
 in float v_edge;
@@ -438,13 +410,11 @@ flat in vec4 v_look;
 flat in float v_rim;
 in vec2 v_world;
 flat in vec2 v_cargo;
-flat in vec3 v_accent;
 uniform float u_shadow;
 out vec4 outColor;
 ${SHADING_GLSL}
 ${MATERIAL_GLSL}
 ${BURST_LIGHT_GLSL}
-${ACCENT_GLSL}
 ${CARGO_GLSL}
 void main() {
   if (u_shadow > 0.5) {
@@ -461,8 +431,6 @@ void main() {
     emissive *= v_strobe;
   } else if (v_material == ${MESH_MATERIAL.cargo}.0) {
     fillCargoCell(v_jitter, v_cargo.x, v_cargo.y, base, gloss, emissive);
-  } else if (v_material == ${MESH_MATERIAL.accent}.0) {
-    base = accentPaint(v_accent, v_jitter);
   }
   if (v_glowOnly > 0.5) {
     outColor = vec4(emissive * v_look.w, 0.0);
@@ -477,15 +445,19 @@ void main() {
 /**
  * Additive light ribbons (engine exhaust): plain triangles the scene builder
  * lays along a path, at effect height. Light falls off across the width, with a
- * white-hot core where the ribbon is still hot.
+ * core where the ribbon is still hot: the ribbon's own hue at full strength, white only at
+ * its hottest. A churning ribbon breaks into billows that ride along with its gas.
  */
 export const RIBBON_VERTEX_SHADER = `${HEADER}${VIEW}
 layout(location = 0) in vec4 a_point; // x, y, across, heat
 layout(location = 1) in vec4 a_color;
+layout(location = 2) in vec2 a_gas; // place along the gas, churn
 out float v_across;
 out float v_heat;
 out vec4 v_color;
+out vec2 v_gas;
 void main() {
+  v_gas = a_gas;
   v_across = a_point.z;
   v_heat = a_point.w;
   v_color = a_color;
@@ -496,13 +468,31 @@ export const RIBBON_FRAGMENT = `${HEADER}
 in float v_across;
 in float v_heat;
 in vec4 v_color;
+in vec2 v_gas;
 out vec4 outColor;
+float lattice(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+float billow(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(lattice(i), lattice(i + vec2(1.0, 0.0)), f.x),
+             mix(lattice(i + vec2(0.0, 1.0)), lattice(i + vec2(1.0, 1.0)), f.x), f.y);
+}
 void main() {
   float across = v_across * v_across;
-  float haze = exp(-across * ${glslFloat(RIBBON_LOOK.hazeFalloff)});
-  float core = exp(-across * ${glslFloat(RIBBON_LOOK.coreFalloff)}) * v_heat;
-  vec3 c = (v_color.rgb * haze * ${glslFloat(RIBBON_LOOK.hazeGain)}
-    + mix(${glslVec3(RIBBON_LOOK.coolCore)}, ${glslVec3(RIBBON_LOOK.core)}, clamp(v_heat, 0.0, 1.0)) * core * ${glslFloat(RIBBON_LOOK.coreGain)}) * v_color.a;
+  // Both fall to nothing at the ribbon's edge, so its triangles never show an outline.
+  float haze = exp(-across * ${glslFloat(RIBBON_LOOK.hazeFalloff)}) * (1.0 - across);
+  float narrow = mix(${glslFloat(RIBBON_LOOK.coreFalloff)}, ${glslFloat(RIBBON_LOOK.hotFalloff)}, clamp(v_heat, 0.0, 1.0));
+  float core = exp(-across * narrow) * (1.0 - across) * v_heat;
+  if (v_gas.y > 0.0) {
+    vec2 p = vec2(v_gas.x, v_across * 1.4 + 31.0);
+    float gas = billow(p) * 0.65 + billow(p * 2.3 + 7.0) * 0.35;
+    haze *= mix(1.0, smoothstep(0.28, 0.68, gas) * ${glslFloat(RIBBON_LOOK.billowGain)}, v_gas.y);
+    core *= mix(1.0, 0.45 + 1.1 * gas, v_gas.y);
+  }
+  vec3 hue = v_color.rgb / max(max(v_color.r, max(v_color.g, v_color.b)), 1e-3);
+  vec3 hot = mix(hue, ${glslVec3(RIBBON_LOOK.core)}, smoothstep(${glslFloat(RIBBON_LOOK.whiteFrom)}, 1.0, v_heat));
+  vec3 c = (v_color.rgb * haze * ${glslFloat(RIBBON_LOOK.hazeGain)} + hot * core * ${glslFloat(RIBBON_LOOK.coreGain)}) * v_color.a;
   outColor = vec4(c, 0.0);
 }`;
 
@@ -674,23 +664,6 @@ void main() {
   outColor = vec4(c, 1.0);
 }`;
 
-/** The composite covers the screen in this many tiles, each lit only by the floor lights that reach it. */
-export const COMPOSITE_TILES = { across: 20, down: 12 } as const;
-
-export const COMPOSITE_VERTEX = `${HEADER}
-uniform vec4 u_world;    // view center x, y, visible world width, height
-out vec2 v_uv;
-flat out uint v_near;
-${FLOOR_LIGHT_NEAR_GLSL}
-void main() {
-  const vec2 tiles = vec2(${glslFloat(COMPOSITE_TILES.across)}, ${glslFloat(COMPOSITE_TILES.down)});
-  vec2 tile = vec2(float(gl_InstanceID % ${COMPOSITE_TILES.across}), float(gl_InstanceID / ${COMPOSITE_TILES.across}));
-  v_uv = (tile + vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1))) / tiles;
-  vec2 middle = u_world.xy + ((tile + 0.5) / tiles - 0.5) * vec2(u_world.z, -u_world.w);
-  v_near = floorLightsNear(middle, length(u_world.zw / tiles) * 0.5);
-  gl_Position = vec4(v_uv * 2.0 - 1.0, 0.0, 1.0);
-}`;
-
 /**
  * One composite: the contour floor (the relief shaded per pixel, deep star dust,
  * floor-light pools raking across the relief and contact shadows) under the scene,
@@ -700,7 +673,6 @@ void main() {
  */
 export const COMPOSITE_FRAGMENT = `${HEADER}
 in vec2 v_uv;
-flat in uint v_near;
 uniform sampler2D u_scene;
 uniform sampler2D u_bloom;
 uniform sampler2D u_floor;
@@ -737,13 +709,13 @@ void main() {
       floorColor += surgeGround(swell, floorColor, relief.w);
     }
     floorColor += starDust(world, u_world.xy, u_dustStreak, u_dustScale.x, u_dustScale.y);
-    if (v_near != 0u) {
+    if (u_lightCount > 0) {
       // Floor lights pool their color on the relief; bodies sit in a soft contact shadow.
       float gain;
       vec3 tint;
       vec3 ground;
       float shade;
-      floorLightOn(v_near, world, n, gain, tint, ground, shade);
+      floorLightOn(world, n, gain, tint, ground, shade);
       floorColor = floorColor * (1.0 - ${glslFloat(FLOOR_LIGHT.shadow)} * shade) + ground;
     }
   }

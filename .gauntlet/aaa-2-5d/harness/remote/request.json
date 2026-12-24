@@ -4,25 +4,25 @@
     {
       "id": "play",
       "runner": "ubuntu-24.04",
-      "minutes": 30
+      "minutes": 15
     }
   ],
-  "port": null,
+  "port": 4460,
   "stackArgs": [],
-  "command": "'bash' 'lk.sh' 'desktop phone' 'canvas2d'",
-  "askedAt": 1798083474543,
+  "command": "'bash' 'b.sh'",
+  "askedAt": 1798083502070,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/speed-check/lk",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p2r7/bounds-t48",
     "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/speed-check/lk"
+      "/tmp/claude-0/s/855914813762/scratchpad/p2r7/bounds-t48"
     ],
     "links": [
       [
-        "/home/user/wt-speed-terrain",
+        "/home/user/wt-p2-ships",
         "."
       ],
       [
-        "/home/user/wt-speed-terrain/.gauntlet/aaa-2-5d/harness",
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
         ".gauntlet/aaa-2-5d/harness"
       ],
       [
@@ -31,5 +31,5 @@
       ]
     ]
   },
-  "target": "5d2bc10a82124a882a57fd874becba8568412dd7"
+  "target": "209f35990f2d8916c692dfd874ffaea521bae038 with uncommitted edits"
 }

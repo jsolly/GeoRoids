@@ -3,22 +3,22 @@
   "jobs": [
     {
       "id": "play",
-      "runner": "macos-15",
-      "minutes": 20
+      "runner": "ubuntu-24.04",
+      "minutes": 25
     }
   ],
   "port": 4470,
   "stackArgs": [],
-  "command": "'bash' 'p.sh'",
-  "askedAt": 1798106944333,
+  "command": "'node' '/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness/bounds.mjs' '--client-port' '4470' '--out' '/tmp/claude-0/s/855914813762/scratchpad/shipbake-judge/play/b'",
+  "askedAt": 1798106964391,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/shipbake-judge/perf",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/shipbake-judge/play",
     "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/shipbake-judge/perf"
+      "/tmp/claude-0/s/855914813762/scratchpad/shipbake-judge/play"
     ],
     "links": [
       [
-        "/home/user/wt-ship-bake",
+        "/tmp/claude-0/s/855914813762/scratchpad/shipbake-judge/basewt",
         "."
       ],
       [
@@ -31,5 +31,5 @@
       ]
     ]
   },
-  "target": "c94f80601d3475b51e7f33c557984fc0e51b54f9"
+  "target": "ab9ddedc530f287d0d19ce73a6fa83c0f2aee1b4"
 }

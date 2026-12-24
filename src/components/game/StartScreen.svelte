@@ -1,9 +1,7 @@
 <script lang="ts">
   import BookIcon from '@lucide/svelte/icons/book-open';
-  import ChevronIcon from '@lucide/svelte/icons/chevron-right';
   import TurnIcon from '@lucide/svelte/icons/rotate-3d';
   import SlidersIcon from '@lucide/svelte/icons/sliders-horizontal';
-  import WrenchIcon from '@lucide/svelte/icons/wrench';
   import type { Snippet } from 'svelte';
   import { getShipKit } from '../../../shared/shipKits';
   import type { ShipKitId } from '../../../shared-types';
@@ -95,7 +93,7 @@
       }}
     >
       <span class="turn-cue" class:spent={turned}>
-        <TurnIcon aria-hidden="true" /><span>Drag to turn</span>
+        <TurnIcon aria-hidden="true" /> Drag to turn
       </span>
     </div>
     <p class="partner-tag" class:live={crewFlying} aria-hidden="true">
@@ -107,7 +105,7 @@
       <!-- The heading is the plain word; the drawn wordmark beside it is decoration. -->
       <h1 id="game-title" class="sr-only">GeoRoids</h1>
       <TitleWordmark />
-      <p class="tagline">Two pilots against the world</p>
+      <p class="tagline">A cooperative spaceship game</p>
     </header>
 
     <div class="tools">
@@ -127,7 +125,6 @@
         <SlidersIcon aria-hidden="true" />
       </Button>
       <div id="title-settings" class="settings" class:open={settingsOpen}>
-        <p class="settings-title" aria-hidden="true">Settings</p>
         <Preferences preferences={view.preferences} disabled={joining} {onpreference} />
         <a href="/wiki/" class="manual-link">
           <BookIcon aria-hidden="true" /><span>Field manual</span>
@@ -151,10 +148,8 @@
         disabled={!ready || joining}
         onclick={onhangar}
       >
-        <WrenchIcon aria-hidden="true" />
-        <span class="hangar-name">Hangar</span>
-        <span class="hangar-note">Refit your ship</span>
-        <ChevronIcon class="hangar-go" aria-hidden="true" />
+        <span>Hangar</span>
+        <span class="hangar-note">Refit and inspect your ship</span>
       </Button>
     </div>
 
@@ -199,7 +194,7 @@
           <h2 id="crew-title" class="crew-count">
             <span class="live-dot" aria-hidden="true"></span>{flying}
           </h2>
-          <p class="crew-copy">Everyone shares one universe</p>
+          <p class="crew-copy">Two pilots against the world</p>
         </div>
         <CopyControl
           id="invite-link"
@@ -233,35 +228,34 @@
     font-family: var(--font-sans);
   }
 
-  /* The whole screen is the stage. The logo, the ship bay and the settings stand down
-     its left side, clear of the ships and the furnace, and a launch console runs along the
-     bottom edge, always in view however short the window. */
+  /* The whole screen is the stage. The logo and the ship bay stand down its left side, the
+     settings sit in the far corner, and a launch console runs along the bottom edge, always in
+     view however short the window. */
   .layout {
     position: relative;
     display: grid;
     min-height: 100dvh;
-    grid-template-columns: clamp(320px, 30vw, 500px) minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr) auto auto;
+    grid-template-columns: clamp(290px, 25vw, 380px) minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto;
     grid-template-areas:
-      'brand stage'
+      'brand tools'
       'bay stage'
-      'tools stage'
       'dock dock';
     column-gap: 24px;
     padding: max(22px, env(safe-area-inset-top)) max(32px, env(safe-area-inset-right)) 0
       max(32px, env(safe-area-inset-left));
     background: linear-gradient(
       90deg,
-      rgb(3 7 18 / 84%) 0,
-      rgb(3 7 18 / 62%) min(24vw, 25rem),
-      rgb(3 7 18 / 0%) min(44vw, 46rem)
+      rgb(3 7 18 / 78%) 0,
+      rgb(3 7 18 / 52%) 19rem,
+      rgb(3 7 18 / 0%) 32rem
     );
   }
 
   .stage-window {
     position: relative;
     grid-column: 2;
-    grid-row: 1 / 4;
+    grid-row: 1 / 3;
     min-height: 0;
     cursor: grab;
     touch-action: pan-y;
@@ -305,7 +299,7 @@
     background: linear-gradient(rgb(148 197 255 / 60%), rgb(148 197 255 / 0%)) 50% 100% / 1px 13px
       no-repeat;
     color: #bcd4f5;
-    font-size: 1rem;
+    font-size: 0.9rem;
     text-align: center;
     text-shadow:
       0 0 6px #030712,
@@ -331,15 +325,14 @@
     grid-area: brand;
     display: grid;
     justify-items: start;
-    gap: 4px;
-    width: clamp(320px, 36vw, 660px);
+    gap: 2px;
     pointer-events: none;
   }
   .tagline {
     margin: 0;
     color: var(--title-gold-hi);
     font-family: 'Chakra Petch', var(--font-sans);
-    font-size: clamp(1.1rem, 1.45vw, 1.5rem);
+    font-size: 1.05rem;
     font-weight: 600;
     letter-spacing: 0.02em;
     text-shadow: 0 1px 8px rgb(3 7 18 / 90%);
@@ -349,8 +342,8 @@
     grid-area: tools;
     z-index: 2;
     display: flex;
-    align-items: flex-end;
-    padding: 0 0 6px;
+    align-items: flex-start;
+    justify-content: flex-end;
     pointer-events: none;
   }
   .tools > :global(*) {
@@ -367,23 +360,21 @@
   }
   .settings {
     display: flex;
-    gap: 6px;
-  }
-  .settings-title {
-    display: none;
+    gap: 4px;
   }
   .manual-link {
     display: inline-flex;
     align-items: center;
     gap: 8px;
-    height: 52px;
-    padding: 0 16px;
-    border: 1px solid rgb(148 163 184 / 30%);
+    height: 48px;
+    margin-left: 4px;
+    padding: 0 14px;
+    border: 1px solid rgb(148 163 184 / 18%);
     border-radius: 3px;
     background: rgb(4 10 20 / 70%);
     color: #e2e8f0;
     font-family: 'Chakra Petch', var(--font-sans);
-    font-size: 0.95rem;
+    font-size: 0.8rem;
     font-weight: 600;
     text-decoration: none;
     white-space: nowrap;
@@ -408,62 +399,32 @@
     align-self: center;
     z-index: 1;
     display: grid;
-    gap: clamp(14px, 2.2vh, 22px);
+    gap: 14px;
     min-width: 0;
-    padding: 12px 0;
+    padding: 14px 0;
   }
-  /* A lit door, plainly a button: the second thing to press after the launch. */
   .bay :global(.hangar-key) {
-    --cut: 12px;
-    justify-content: flex-start;
-    gap: 12px;
+    justify-content: space-between;
     width: 100%;
-    height: 54px;
-    padding: 0 16px;
-    clip-path: polygon(
-      var(--cut) 0,
-      100% 0,
-      100% calc(100% - var(--cut)),
-      calc(100% - var(--cut)) 100%,
-      0 100%,
-      0 var(--cut)
-    );
-    border: 1px solid transparent;
-    border-radius: 0;
-    background:
-      linear-gradient(180deg, rgb(24 122 116), rgb(10 62 66)) padding-box,
-      linear-gradient(135deg, #99f6e4, rgb(45 212 191 / 70%)) border-box;
-    color: #f0fdfa;
+    height: 44px;
+    border-color: rgb(94 234 212 / 35%);
+    border-radius: 3px;
+    background: rgb(8 24 36 / 72%);
     font-family: 'Chakra Petch', var(--font-sans);
-    font-size: 1.15rem;
-    font-weight: 700;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-  }
-  .bay :global(.hangar-key svg) {
-    width: 20px;
-    height: 20px;
-    color: #99f6e4;
-  }
-  .bay :global(.hangar-key .hangar-go) {
-    margin-left: auto;
+    font-size: 0.95rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
   }
   .bay :global(.hangar-key:hover:not(:disabled)) {
-    background:
-      linear-gradient(180deg, rgb(35 158 148), rgb(14 86 90)) padding-box,
-      linear-gradient(135deg, #f0fdfa, #5eead4) border-box;
-  }
-  .bay :global(.hangar-key:disabled) {
-    opacity: 1;
-    filter: saturate(0.45) brightness(0.8);
+    border-color: rgb(153 246 228 / 90%);
+    background: rgb(20 184 166 / 22%);
   }
   .hangar-note {
-    color: #ccfbf1;
+    color: var(--title-muted);
     font-family: var(--font-sans);
-    font-size: 1rem;
-    font-weight: 500;
+    font-size: 0.85rem;
+    font-weight: 400;
     letter-spacing: 0;
-    text-transform: none;
   }
 
   /* The launch console: pilot, the primary action and the crew on one lit rail. */
@@ -500,9 +461,9 @@
   .eyebrow {
     color: var(--title-muted);
     font-family: 'Chakra Petch', var(--font-sans);
-    font-size: 0.95rem;
+    font-size: 0.8rem;
     font-weight: 600;
-    letter-spacing: 0.06em;
+    letter-spacing: 0.08em;
     text-transform: uppercase;
     white-space: nowrap;
   }
@@ -552,7 +513,7 @@
     gap: 8px;
     margin: 0;
     font-family: 'Chakra Petch', var(--font-sans);
-    font-size: 1.05rem;
+    font-size: 0.95rem;
     font-weight: 700;
     white-space: nowrap;
   }
@@ -566,7 +527,7 @@
   .crew-copy {
     margin: 0;
     color: var(--title-muted);
-    font-size: 0.95rem;
+    font-size: 0.88rem;
   }
   .crew :global(button) {
     height: 44px;
@@ -700,16 +661,6 @@
       transform: translateX(-28px);
     }
   }
-  @keyframes fade-in {
-    from {
-      opacity: 0;
-    }
-  }
-  @keyframes fade-out {
-    to {
-      opacity: 0;
-    }
-  }
   @keyframes from-below {
     from {
       opacity: 0;
@@ -753,6 +704,7 @@
   }
 
   @media (max-width: 1180px) {
+    .hangar-note,
     .crew-copy {
       display: none;
     }
@@ -764,28 +716,12 @@
     .dock {
       gap: 0 18px;
     }
-  }
-  /* Too narrow for it beside the launch: the tag over the partner's ship says who is out there. */
-  @media (max-width: 1000px) {
-    .crew-text {
+    .manual-link span {
       position: absolute;
       width: 1px;
       height: 1px;
       overflow: hidden;
       clip-path: inset(50%);
-    }
-  }
-  /* A short window: the ship's bay gives up its air before anything else does. */
-  @media (max-height: 780px) and (min-width: 761px) {
-    .brand {
-      width: clamp(300px, 28vw, 460px);
-    }
-    .bay {
-      gap: 11px;
-      padding: 6px 0;
-    }
-    .bay :global(.hangar-key) {
-      height: 46px;
     }
   }
 
@@ -813,77 +749,45 @@
     .stage-window {
       grid-area: stage;
     }
-    /* Out of the ship's way: the sign alone, in the shot's corner. */
-    .turn-cue {
-      right: 0;
-      bottom: 10px;
-      padding: 7px;
-    }
-    .turn-cue span {
+    /* Beside the settings key there is room for the ship's name alone. */
+    .partner-note {
       display: none;
     }
-    /* The ship below it is small here: whose it is matters, not which. */
-    .partner-tag {
-      font-size: 0.82rem;
+    .turn-cue {
+      right: 50%;
+      bottom: 6px;
+      padding: 3px 9px;
+      font-size: 0.78rem;
+      white-space: nowrap;
+      transform: translateX(50%);
     }
     .partner-ship {
-      display: none;
+      margin: 0;
+      font-size: 0.8rem;
     }
     .tagline {
-      font-size: 1rem;
-    }
-    .brand {
-      width: auto;
-    }
-    .tools {
-      align-items: flex-start;
-      padding: 0;
+      font-size: 0.8rem;
     }
     .tools :global(.settings-key) {
       display: inline-flex;
     }
     .settings {
-      --cut: 14px;
       position: absolute;
-      top: calc(max(10px, env(safe-area-inset-top)) + 54px);
+      top: calc(max(10px, env(safe-area-inset-top)) + 50px);
       right: 12px;
-      left: 12px;
-      display: grid;
-      gap: 12px;
-      padding: 14px 16px 18px;
-      clip-path: polygon(
-        var(--cut) 0,
-        100% 0,
-        100% calc(100% - var(--cut)),
-        calc(100% - var(--cut)) 100%,
-        0 100%,
-        0 var(--cut)
-      );
-      border: 1px solid transparent;
-      background:
-        linear-gradient(180deg, #0a1c2a, #050b16) padding-box,
-        linear-gradient(135deg, rgb(148 197 255 / 60%), rgb(94 234 212 / 60%)) border-box;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      max-width: calc(100% - 24px);
+      padding: 8px;
+      border: 1px solid rgb(94 234 212 / 40%);
+      background: rgb(4 10 20 / 97%);
     }
     .settings:not(.open) {
       display: none;
     }
-    .settings-title {
-      display: block;
-      margin: 0;
-      color: var(--title-gold-hi);
-      font-family: 'Chakra Petch', var(--font-sans);
-      font-size: 1.05rem;
-      font-weight: 700;
-      letter-spacing: 0.06em;
-      text-transform: uppercase;
-    }
-    .layout:has(.settings.open) .partner-tag {
-      visibility: hidden;
-    }
     .manual-link {
-      justify-content: center;
-      height: 46px;
-      border-color: rgb(94 234 212 / 34%);
+      flex: 1;
+      margin-left: 0;
     }
     .manual-link span {
       position: static;
@@ -891,33 +795,20 @@
       height: auto;
       clip-path: none;
     }
-    /* The hangar's door stands beside the invite, on the console under the launch, so the bay
-       it belongs to is stacked over that console. */
     .bay {
-      position: static;
-      z-index: 4;
       gap: 10px;
       padding: 0 0 8px;
     }
+    /* The hangar opens from the empty corner of the hero shot, under the settings key. */
+    .bay {
+      position: static;
+    }
     .bay :global(.hangar-key) {
       position: absolute;
-      z-index: 4;
-      bottom: max(10px, env(safe-area-inset-bottom));
-      left: 12px;
-      width: calc(50% - 16px);
-      height: 46px;
+      top: calc(max(10px, env(safe-area-inset-top)) + 52px);
+      right: 12px;
+      width: auto;
       padding: 0 14px;
-      font-size: 1rem;
-    }
-    .hangar-note {
-      display: none;
-    }
-    /* Moving panels would carry that door with them: on a phone they only fade. */
-    .start-screen[data-motion='on'] .bay {
-      animation-name: fade-in;
-    }
-    .start-screen[data-motion='on'].launching .bay {
-      animation-name: fade-out;
     }
     .dock {
       grid-template-columns: minmax(0, 1fr);
@@ -947,12 +838,17 @@
       font-size: 1.3rem;
     }
     .crew {
-      min-height: 46px;
+      justify-content: space-between;
       padding-top: 0;
     }
-    .crew :global(button) {
-      width: calc(50% - 4px);
-      height: 46px;
+    .crew-text {
+      text-align: left;
+    }
+    .crew-count {
+      justify-content: flex-start;
+    }
+    .crew-copy {
+      display: block;
     }
   }
 
@@ -979,14 +875,9 @@
       grid-row: 1 / 4;
     }
     .brand {
-      width: 13rem;
+      width: 11rem;
     }
-    .tools {
-      justify-content: flex-end;
-      padding: 0;
-    }
-    .hangar-note,
-    .settings-title,
+    .tagline,
     .crew-text,
     .partner-tag,
     .turn-cue {
@@ -999,7 +890,6 @@
       bottom: max(10px, env(safe-area-inset-bottom));
       left: max(32px, env(safe-area-inset-left));
       width: auto;
-      height: 44px;
     }
     .bay {
       gap: 8px;
@@ -1027,12 +917,9 @@
 
   /* A small phone upright: the shot is short, so it goes to the ships alone. */
   @media (max-width: 760px) and (max-height: 700px) {
-    .partner-note,
+    .partner-tag,
     .turn-cue {
       display: none;
-    }
-    .brand {
-      width: 56vw;
     }
   }
 
@@ -1042,7 +929,6 @@
     .crew,
     .partner-tag,
     .turn-cue,
-    .bay :global(.hangar-key),
     .bay :global(.ship-spec) {
       display: none;
     }

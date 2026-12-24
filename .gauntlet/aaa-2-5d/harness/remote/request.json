@@ -3,22 +3,22 @@
   "jobs": [
     {
       "id": "play",
-      "runner": "macos-15",
+      "runner": "ubuntu-24.04",
       "minutes": 15
     }
   ],
-  "port": 4490,
+  "port": null,
   "stackArgs": [],
-  "command": "'node' 'page.mjs' 'shots' 'w1440' 'w1600:2500:hauler' 'w1280' 'p390' 'p390:2500:hauler' 'p360' 'l844'",
-  "askedAt": 1798082824640,
+  "command": "'bash' 'go.sh' 'g' 'fire'",
+  "askedAt": 1798082876068,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p15r7/pg",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p2r7/tool",
     "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/p15r7/pg"
+      "/tmp/claude-0/s/855914813762/scratchpad/p2r7/tool"
     ],
     "links": [
       [
-        "/home/user/wt-p15-title",
+        "/home/user/wt-p2-ships",
         "."
       ],
       [
@@ -31,5 +31,5 @@
       ]
     ]
   },
-  "target": "ea3c8e1061f6110f62e38c4d1c4b415e319f8c21 with uncommitted edits"
+  "target": "9da055bca99adbf19bb7baaa063cab92067ca481 with uncommitted edits"
 }

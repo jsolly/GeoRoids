@@ -134,7 +134,7 @@ export class CanvasHangarRenderer {
       identity: this.look.identity,
       glow: frame.heat,
       deck,
-      mood: frame.mood,
+      mood: OPEN_MOOD,
     };
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
@@ -166,7 +166,6 @@ export class CanvasHangarRenderer {
             casters: 0,
             whole: null,
             view,
-            mood: OPEN_MOOD,
             fog: true,
           },
           pixels,
@@ -192,7 +191,7 @@ export class CanvasHangarRenderer {
       }
     }
     this.raster.draw(
-      { ...shared, lamp: frame.lamp, parts, poses, casters, whole: this.whole, view, fog: false },
+      { ...shared, parts, poses, casters, whole: this.whole, view, fog: false },
       this.plate.pixels(width, height),
       width,
       height

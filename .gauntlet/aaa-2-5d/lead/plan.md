@@ -324,6 +324,22 @@ no two builders edit it:
   smaller and off the hero; rocks out of the stats column.
 - 'Two pilots against the world' becomes the tagline, on phones too.
 
+## Ships after their round 7 (2026-12-24)
+
+Round 7 scored 7.5 (round 6: 6.8) and won 8 of 12. Real materials were the
+right call; keep going that way. In round 8:
+
+- **Measure first.** Round 7 skipped the frame-time check that its plan asked
+  for. Compare 5cbb1413 with the ships branch on a Mac before adding anything,
+  and again at the end: at most 1.5 ms a frame in all.
+- Close-up surface: the shaded side lifted by a cool fill so that nothing goes
+  black, highlights that differ for paint, metal and glass and slide as the ship
+  banks, light wear and heat stains, a soft rim in place of the hard white line.
+- A ship at rest stays alive: idle glow in each nozzle, a lit canopy, running
+  lights, and a kick on relaunch.
+- A blow flashes the struck side, not the whole hull in flat gold.
+- The HUD builder owns panels and badges over crew ships; audio owns engines.
+
 ## Cleaning up the shared scratchpad
 
 Every agent works in one scratchpad. Keep your files in one folder named after your job, and at the end delete that one folder by its full path. Never delete by pattern: on 2026-12-23 `rm -rf r4*` took the round-4 audio folder (451 MB) and other agents' logs with it, and nothing could bring them back. List a folder before you delete it, and leave what you did not make.

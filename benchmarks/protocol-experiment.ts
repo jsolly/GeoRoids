@@ -108,10 +108,6 @@ function playerProjectileFixture(tick: number): PlayerProjectileState[] {
       id: `server-laser-${index}`,
       ownerId: `pilot-${index % 5}`,
       position,
-      prevPosition: {
-        x: position.x - velocity.x,
-        y: position.y - velocity.y,
-      },
       velocity,
       energy: index === 3 ? 2 : 1,
       bounces: (tick + index) % 3,

@@ -43,15 +43,13 @@ import { meshAtlas } from './meshes';
 import { MESH_FLOATS_PER_VERTEX, MESH_MATERIAL } from './meshGeometry';
 import { assembleVertex, bankVertex, orientNormal, placeVertex } from './meshPlacement';
 import {
-  glintWink,
+  DUST_LOOK,
   PARTICLE_FLOATS,
   PARTICLE_KIND,
   particleCurlAt,
-  particleLiesLow,
   particlePositionAt,
   particleSizeAt,
 } from './particles';
-import { PUFF_ACROSS, PUFF_DOWN, PUFF_PICTURE, PUFF_STAGES, paintPuffPicture } from './puffs';
 import {
   LINE_GLOW_ALPHA,
   LINE_ROW,
@@ -72,13 +70,13 @@ import {
   beaconPhase,
   beaconStrobe,
   fillCargoCell,
+  KEY_LIGHT,
   type ResolvedSurface,
   type Rgb,
   resolveSurface,
   SHADING,
   SHADOW_DIRECTION,
   shadeFacet,
-  VIGNETTE_BODY_SHARE,
 } from './shading';
 import { type ShipLamps, shipLamps } from './shipDetail';
 import { meshAt } from './shipFits';
@@ -187,7 +185,6 @@ const segmentNormal: ReliefNormal = [0, 0, 1];
 export class CanvasSceneRenderer {
   /** The shaded relief of each patch as a picture, one pixel per sample. */
   private readonly floorPictures = new WeakMap<ShadedRelief, HTMLCanvasElement>();
-  private readonly puffPictures = new Map<string, HTMLCanvasElement>();
 
   /** The surge's light, gathered at low resolution so overlapping swells never stack. */
   private surgePicture: HTMLCanvasElement | null = null;
@@ -234,14 +231,16 @@ export class CanvasSceneRenderer {
       this.paintLines(ctx, frame.floorLines, frame.floorLineCount, pixel);
       this.paintShadows(ctx, frame);
       this.paintParticles(ctx, frame, pixel, 'dust');
-      this.paintVignette(ctx, frame, VIGNETTE_BODY_SHARE);
       // Ribbons sit at effect height, under every body as the GL depth test puts them.
       this.paintRibbons(ctx, frame);
       this.rocks.paint(ctx, frame, pixel);
       this.paintMeshes(ctx, frame, pixel);
       this.paintLines(ctx, frame.lines, frame.lineCount, pixel);
       this.paintParticles(ctx, frame, pixel, 'effects');
-      this.paintVignette(ctx, frame, 1 - VIGNETTE_BODY_SHARE);
+      ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.globalAlpha = 1;
+      this.paintVignette(ctx, frame);
     } finally {
       ctx.restore();
     }
@@ -1012,7 +1011,7 @@ export class CanvasSceneRenderer {
       const t0 = d[o + 4] as number;
       const life = d[o + 5] as number;
       const age = time - t0;
-      if (particleLiesLow(d[o + 12] as number) !== (layer === 'dust')) {
+      if ((d[o + 12] === PARTICLE_KIND.dust) !== (layer === 'dust')) {
         continue;
       }
       if (age < 0 || age > life || life <= 0) {
@@ -1050,17 +1049,24 @@ export class CanvasSceneRenderer {
         paintPuff(ctx, x, y, size, pixel, [r, g, b, a * fade * Math.min(1, progress / 0.12) * 0.8]);
         continue;
       }
-      if (layer === 'dust') {
-        const picture = this.puffPicture(
-          Math.floor((((d[o + 15] as number) * 13) % 1) * PUFF_ACROSS * PUFF_DOWN),
-          Math.min(PUFF_STAGES - 1, Math.floor(progress * PUFF_STAGES)),
-          kind === PARTICLE_KIND.blaze ? 1 : 0,
-          [r, g, b]
-        );
+      if (kind === PARTICLE_KIND.dust) {
         ctx.globalCompositeOperation = 'source-over';
-        ctx.globalAlpha = Math.min(1, a);
-        ctx.drawImage(picture, x - size, y - size, size * 2, size * 2);
-        ctx.globalAlpha = 1;
+        const fray = Math.max(0, progress - DUST_LOOK.frayFrom) / (1 - DUST_LOOK.frayFrom);
+        const alpha = a * Math.min(1, progress / 0.04) * (1 - fray) * 0.8;
+        const cooling = Math.max(0, 1 - progress / DUST_LOOK.coolBy) ** 2 * DUST_LOOK.glow * 0.85;
+        const soot = 1 - (1 - DUST_LOOK.soot) * Math.min(1, progress / DUST_LOOK.sootBy);
+        const far = DUST_LOOK.far * soot + cooling * 0.5;
+        const near = DUST_LOOK.key * 0.8 * soot + cooling;
+        const span = size * (1 - 0.35 * fray);
+        paintPuff(ctx, x, y, span, pixel, [r * far, g * far, b * far, alpha]);
+        paintPuff(
+          ctx,
+          x + KEY_LIGHT[0] * span * 0.3,
+          y + KEY_LIGHT[1] * span * 0.3,
+          span * 0.7,
+          pixel,
+          [r * near, g * near, b * near, alpha * 0.8]
+        );
         continue;
       }
       ctx.globalCompositeOperation = 'lighter';
@@ -1073,16 +1079,6 @@ export class CanvasSceneRenderer {
         ctx.beginPath();
         ctx.moveTo(x - sx, y - sy);
         ctx.lineTo(x + sx, y + sy);
-        ctx.stroke();
-      } else if (kind === PARTICLE_KIND.glint) {
-        const wink = glintWink(d[o + 15] as number, progress) * (1 - progress ** 2) * a;
-        ctx.lineWidth = Math.max(pixel, size * 0.12);
-        ctx.strokeStyle = colorStyle(r, g, b, wink);
-        ctx.beginPath();
-        ctx.moveTo(x - size * 0.7, y);
-        ctx.lineTo(x + size * 0.7, y);
-        ctx.moveTo(x, y - size * 0.7);
-        ctx.lineTo(x, y + size * 0.7);
         ctx.stroke();
       } else if (kind === PARTICLE_KIND.ring) {
         ctx.lineWidth = Math.max(pixel, size * 0.12);
@@ -1098,64 +1094,23 @@ export class CanvasSceneRenderer {
     ctx.globalCompositeOperation = 'source-over';
   }
 
-  /** One puff at one stage of its life, painted once for each color it comes in. */
-  private puffPicture(
-    puff: number,
-    stage: number,
-    burn: 0 | 1,
-    color: readonly [number, number, number]
-  ): HTMLCanvasElement {
-    // Near colors share a picture: dust differs a little from puff to puff.
-    const hue = color.map((c) => Math.round(c * PUFF_HUES) / PUFF_HUES) as [number, number, number];
-    const key = `${puff} ${stage} ${burn} ${hue.join(' ')}`;
-    const drawn = this.puffPictures.get(key);
-    if (drawn) {
-      return drawn;
-    }
-    const picture = this.createCanvas();
-    picture.width = PUFF_PICTURE;
-    picture.height = PUFF_PICTURE;
-    const ctx = picture.getContext('2d');
-    if (ctx) {
-      const image = ctx.createImageData(PUFF_PICTURE, PUFF_PICTURE);
-      paintPuffPicture(image.data, puff, stage, burn, hue);
-      ctx.putImageData(image, 0, 0);
-    }
-    if (this.puffPictures.size >= PUFF_PICTURES_KEPT) {
-      this.puffPictures.clear();
-    }
-    this.puffPictures.set(key, picture);
-    return picture;
-  }
-
-  /**
-   * `share` of the edge darkening over everything painted so far. The bodies are painted between
-   * two of these, so they keep most of their light at the screen's edge.
-   */
-  private paintVignette(ctx: SceneCanvasContext, frame: SceneFrame, share: number): void {
-    const { centerX, centerY, zoom } = frame.view;
-    const width = frame.view.width / zoom;
-    const height = frame.view.height / zoom;
+  private paintVignette(ctx: SceneCanvasContext, frame: SceneFrame): void {
+    const { width, height } = frame.view;
     const radius = Math.hypot(width, height) / 2;
     const gradient = ctx.createRadialGradient(
-      centerX,
-      centerY,
+      width / 2,
+      height / 2,
       radius * 0.45,
-      centerX,
-      centerY,
+      width / 2,
+      height / 2,
       radius
     );
-    gradient.addColorStop(0, colorStyle(0, 0, 0, 0));
-    gradient.addColorStop(1, colorStyle(0, 0, 0, 0.45 * share));
-    ctx.globalCompositeOperation = 'source-over';
+    gradient.addColorStop(0, 'rgba(0,0,0,0)');
+    gradient.addColorStop(1, 'rgba(0,0,0,0.45)');
     ctx.fillStyle = gradient;
-    ctx.fillRect(centerX - width / 2, centerY - height / 2, width, height);
+    ctx.fillRect(0, 0, width, height);
   }
 }
-
-/** Steps of each channel of a puff's color, and how many painted puffs are kept (16 KB each). */
-const PUFF_HUES = 12;
-const PUFF_PICTURES_KEPT = 512;
 
 /** Puffs under this radius in device pixels are plain dots: too small to show a soft edge. */
 const SOFT_PUFF_PIXELS = 4;

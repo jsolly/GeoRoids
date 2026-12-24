@@ -1,13 +1,12 @@
-import { ASTEROID_INTERACTIONS, advanceReflectionEnergy } from '../../../shared/asteroidPhenomena';
-import { findNearestAsteroidImpact, reflectVector } from '../../../shared/asteroidReflection';
-import { boltLifeTicks } from '../../../shared/boltFlight';
-import { findLaserSurfaceImpact } from '../../../shared/laserSurface';
+import { probeBoltBody } from '../../../shared/boltBodies';
+import { type BoltBody, boltLifeTicks, flyBolt } from '../../../shared/boltFlight';
 import type {
   PlayerProjectileState,
   PlayerShotAcknowledgement,
   Position,
 } from '../../../shared-types';
 import { type BoltLanding, Laser } from '../../entities/laser/Laser';
+import type { BoltTargets } from './boltTargets';
 import type { NetClock } from './netClock';
 import type { PathRock, RockMotion } from './rockMotion';
 
@@ -17,6 +16,11 @@ const CLOSE_SHARE = 1 - Math.exp(-1 / 9);
 const CLOSE_CAP = 0.5;
 /** A bolt this many ticks short of its clock jumps to it: the page hung, or the clock started over. */
 const JUMP_TICKS = 30;
+/**
+ * The most a bolt's lean toward the drawn rocks turns in a frame, as a share of its speed: what it
+ * does as the bolt nears one (`RockMotion.leanInto`), so it eases out too when that rock is gone.
+ */
+const LEAN_STEP = 1 / 3;
 /** Closer than this, in ticks, a bolt is on its clock. */
 const ON_CLOCK = 0.01;
 /** How far a server row may lie from the flown path and still be that path, in px (rows are rounded). */
@@ -29,8 +33,6 @@ interface Flight {
   readonly velocity: Position;
   bounces: number;
   energy: number;
-  /** The mirror rock it last bounced off, which it leaves without striking again. */
-  leaving: string | undefined;
   landing: BoltLanding | null;
 }
 
@@ -46,38 +48,40 @@ interface Bolt {
   born: number;
   /** The age it is drawn at. */
   drawn: number;
-  /** The path flown, at a whole age no later than the drawn one. */
+  /** The path flown, at a whole age: the newest row's when the server is ahead of the drawn bolt. */
   readonly flight: Flight;
-  /** The newest row the flight has yet to reach, when the server is ahead of the drawn bolt. */
-  ahead: PlayerProjectileState | undefined;
-  /** The oldest age the server has shown it alive at. */
-  alive: number;
   /** The age by which the server says it is gone. */
   gone: number;
+  /** How far from its flight it is drawn, to meet the rocks as drawn; unset until it is. */
+  lean: Position | undefined;
 }
 
-function flightAt(row: PlayerProjectileState): Flight {
+function emptyFlight(): Flight {
   return {
-    age: row.age,
-    position: { ...row.position },
-    velocity: { ...row.velocity },
-    bounces: row.bounces,
-    energy: row.energy,
-    leaving: undefined,
+    age: 0,
+    position: { x: 0, y: 0 },
+    velocity: { x: 0, y: 0 },
+    bounces: 0,
+    energy: 1,
     landing: null,
   };
 }
 
-function place(flight: Flight, row: PlayerProjectileState): void {
-  flight.age = row.age;
-  flight.position.x = row.position.x;
-  flight.position.y = row.position.y;
-  flight.velocity.x = row.velocity.x;
-  flight.velocity.y = row.velocity.y;
-  flight.bounces = row.bounces;
-  flight.energy = row.energy;
-  flight.leaving = undefined;
-  flight.landing = null;
+/** Put `flight` where `from` is, a server row or another flight. */
+function place(
+  flight: Flight,
+  from: PlayerProjectileState | Flight,
+  landing: BoltLanding | null = null
+): Flight {
+  flight.age = from.age;
+  flight.position.x = from.position.x;
+  flight.position.y = from.position.y;
+  flight.velocity.x = from.velocity.x;
+  flight.velocity.y = from.velocity.y;
+  flight.bounces = from.bounces;
+  flight.energy = from.energy;
+  flight.landing = landing;
+  return flight;
 }
 
 /** Whether `flight`, already past `row`, went through it. */
@@ -100,34 +104,30 @@ function wentThrough(flight: Flight, row: PlayerProjectileState): boolean {
  * A bolt flies straight from the guns until something turns or swallows it, so a server row (`age`,
  * position, velocity) and the snapshot's tick give the whole of it: the tick it was born at and
  * where it is at any age. A snapshot therefore never moves a bolt, however late, early or repeated
- * it is; it can only say when the bolt was born, that it lives past a rock this browser had it
+ * it is; it can only say when the bolt was born, that it lives past something this browser had it
  * strike, or that it is gone.
  *
  * The local pilot's own bolts fly on the prediction clock, with the hull they left and the rocks
  * around it; everyone else's fly at the newest tick heard, where the server's word on what they hit
  * arrives with them. A bolt off its clock, because the server read the shot a little later than the
  * page guessed, runs up to half as fast or as slow until it is on it, and never backward. Between
- * the server's words it meets the rocks as they stand at its own tick (`RockMotion.rocksAlong`) and
- * the fixed surfaces: it stops in the first rock that swallows it, bounces off a mirror, and is
- * spent at the end of its reach.
+ * the server's words it flies as the server flies it (`flyBolt`), past the rocks as they stand at
+ * its own tick (`RockMotion.rocksAlong`) and everything else where this page draws it
+ * (`BoltTargets`), and is spent at the end of its reach. What it nears is seldom drawn at the
+ * bolt's own tick, so it leans that way (`RockMotion.leanInto`) and is drawn to meet each rock on
+ * the face the pilot sees.
  */
 export class BoltMotion {
   private readonly bolts: Bolt[] = [];
   private shots = 0;
   private readonly rocksNear: PathRock[] = [];
-  private readonly peek: Flight = {
-    age: 0,
-    position: { x: 0, y: 0 },
-    velocity: { x: 0, y: 0 },
-    bounces: 0,
-    energy: 1,
-    leaving: undefined,
-    landing: null,
-  };
+  private readonly peek = emptyFlight();
+  private readonly drift: Position = { x: 0, y: 0 };
 
   constructor(
     private readonly clock: NetClock,
-    private readonly rocks: RockMotion
+    private readonly rocks: RockMotion,
+    private readonly targets: BoltTargets
   ) {}
 
   /**
@@ -145,17 +145,12 @@ export class BoltMotion {
       born: Math.round(this.clock.predictionTick()),
       drawn: 0,
       flight: {
-        age: 0,
+        ...emptyFlight(),
         position: { ...laser.position },
         velocity: { ...laser.velocity },
-        bounces: 0,
-        energy: 1,
-        leaving: undefined,
-        landing: null,
       },
-      ahead: undefined,
-      alive: 0,
       gone: Number.POSITIVE_INFINITY,
+      lean: { x: 0, y: 0 },
     });
     return requestId;
   }
@@ -238,10 +233,9 @@ export class BoltMotion {
       born,
       // The next step flies it on from here, on its clock from the first frame it is seen.
       drawn: (ownerId === undefined ? Math.round(clock ?? tick) : (clock ?? tick)) - born,
-      flight: flightAt(row),
-      ahead: undefined,
-      alive: row.age,
+      flight: place(emptyFlight(), row),
       gone: Number.POSITIVE_INFINITY,
+      lean: undefined,
     };
     this.bolts.push(bolt);
   }
@@ -249,15 +243,16 @@ export class BoltMotion {
   /** The server's word on a bolt being drawn: when it was born, and that it lives. */
   private hear(bolt: Bolt, row: PlayerProjectileState, tick: number): void {
     bolt.born = tick - row.age;
-    bolt.alive = Math.max(bolt.alive, row.age);
     bolt.gone = Number.POSITIVE_INFINITY;
-    const flight = bolt.flight;
-    if (flight.landing === null && flight.age < row.age) {
-      bolt.ahead = row;
+    const { flight } = bolt;
+    if (flight.landing !== null && row.age < flight.age) {
       return;
     }
-    const landsLater = flight.landing !== null && flight.age > row.age;
-    if (!landsLater && !wentThrough(flight, row)) {
+    if (flight.age < row.age || !wentThrough(flight, row)) {
+      if (flight.landing !== null) {
+        // It comes back from a blow it never struck, among rocks it was not drawn past.
+        bolt.lean = undefined;
+      }
       place(flight, row);
     }
   }
@@ -280,114 +275,68 @@ export class BoltMotion {
     while (flight.age < whole && flight.landing === null) {
       this.advance(bolt, flight, 1);
       flight.age += 1;
-      if (bolt.ahead && flight.age >= bolt.ahead.age) {
-        place(flight, bolt.ahead);
-        bolt.ahead = undefined;
-      }
     }
-    const peek = this.peek;
-    peek.age = flight.age;
-    peek.position.x = flight.position.x;
-    peek.position.y = flight.position.y;
-    peek.velocity.x = flight.velocity.x;
-    peek.velocity.y = flight.velocity.y;
-    peek.bounces = flight.bounces;
-    peek.energy = flight.energy;
-    peek.leaving = flight.leaving;
-    peek.landing = flight.landing;
+    const peek = place(this.peek, flight, flight.landing);
     const part = bolt.drawn - flight.age;
     if (part > 0 && peek.landing === null) {
       this.advance(bolt, peek, part);
     } else if (part < 0) {
-      // Not yet as old as the row that told of it: it flew straight here.
+      // Not yet as old as the newest row: it flew straight there.
       peek.position.x += peek.velocity.x * part;
       peek.position.y += peek.velocity.y * part;
     }
-    laser.position.x = peek.position.x;
-    laser.position.y = peek.position.y;
+    const lean = this.lean(bolt, peek);
+    laser.position.x = peek.position.x + lean.x;
+    laser.position.y = peek.position.y + lean.y;
     laser.velocity.x = peek.velocity.x;
     laser.velocity.y = peek.velocity.y;
     laser.bounceCount = peek.bounces;
     laser.energy = peek.energy;
-    laser.landing = peek.landing;
-  }
-
-  /**
-   * Fly `part` of the tick after `flight.age`, as `LaserCombat` flies it: against the rocks where
-   * that tick leaves them, off mirrors and fixed surfaces, and into the first rock that swallows
-   * it, unless the server has already shown the bolt alive past it.
-   */
-  private advance(bolt: Bolt, flight: Flight, part: number): void {
-    const { position, velocity } = flight;
-    const speed = Math.hypot(velocity.x, velocity.y);
-    let left = speed * part;
-    const rocks = this.rocks.rocksAlong(position, left, bolt.born + flight.age + 1, this.rocksNear);
-    for (let turn = 0; turn <= ASTEROID_INTERACTIONS.maxBounces && left > 0; turn++) {
-      const end = {
-        x: position.x + (velocity.x / speed) * left,
-        y: position.y + (velocity.y / speed) * left,
-      };
-      const impact = findNearestAsteroidImpact(position, end, rocks, flight.leaving);
-      const surface = findLaserSurfaceImpact(position, end);
-      if (surface && (!impact || surface.distance <= impact.distance)) {
-        if (flight.bounces >= ASTEROID_INTERACTIONS.maxBounces) {
-          position.x = surface.point.x;
-          position.y = surface.point.y;
-          bolt.gone = Math.min(bolt.gone, flight.age + 1);
-          return;
-        }
-        this.turn(flight, surface.normal, surface.point);
-        flight.leaving = undefined;
-        left -= surface.distance;
-        continue;
-      }
-      const rock = impact && rocks.find((near) => near.id === impact.asteroidId);
-      if (!rock) {
-        position.x = end.x;
-        position.y = end.y;
-        return;
-      }
-      const charge =
-        rock.phenomenon?.kind === 'reflective'
-          ? advanceReflectionEnergy(
-              rock.phenomenon.energy,
-              rock.phenomenon.maxEnergy,
-              flight.energy,
-              flight.bounces
-            )
-          : undefined;
-      if (charge?.reflects === true) {
-        this.turn(flight, impact.normal, impact.point);
-        flight.energy = charge.laserEnergy;
-        flight.leaving = rock.id;
-        left -= impact.distance;
-        continue;
-      }
-      if (flight.age + 1 > bolt.alive) {
-        position.x = impact.point.x;
-        position.y = impact.point.y;
-        flight.landing = {
-          rockId: rock.id,
-          at: { x: impact.point.x - rock.position.x, y: impact.point.y - rock.position.y },
-        };
-        return;
-      }
-      // The server saw it miss by a hair what this browser has it graze.
-      position.x = end.x;
-      position.y = end.y;
-      return;
+    // One blow, one landing, though the step after the frame it first shows on lands it again.
+    if (laser.landing?.targetId !== peek.landing?.targetId) {
+      laser.landing = peek.landing;
     }
   }
 
-  /** Bounce at `point` off a face with outward `normal`, and stand just clear of it. */
-  private turn(flight: Flight, normal: Position, point: Position): void {
-    const { position, velocity } = flight;
-    const out = reflectVector(velocity, normal);
-    const speed = Math.hypot(out.x, out.y) || 1;
-    velocity.x = out.x;
-    velocity.y = out.y;
-    position.x = point.x + (out.x / speed) * 1e-5;
-    position.y = point.y + (out.y / speed) * 1e-5;
-    flight.bounces += 1;
+  /** Turn the drawn bolt's lean toward the one its place among the rocks asks for. */
+  private lean(bolt: Bolt, { position, velocity }: Flight): Position {
+    const wanted = this.rocks.leanInto(position, bolt.born + bolt.drawn, this.drift);
+    if (!bolt.lean) {
+      bolt.lean = { ...wanted };
+      return bolt.lean;
+    }
+    const x = wanted.x - bolt.lean.x;
+    const y = wanted.y - bolt.lean.y;
+    const most = LEAN_STEP * Math.hypot(velocity.x, velocity.y);
+    const share = Math.min(1, most / (Math.hypot(x, y) || 1));
+    bolt.lean.x += x * share;
+    bolt.lean.y += y * share;
+    return bolt.lean;
+  }
+
+  /**
+   * Fly `part` of the tick after `flight.age`, as the server does, into the first thing on its way
+   * that swallows it.
+   */
+  private advance(bolt: Bolt, flight: Flight, part: number): void {
+    const reach = Math.hypot(flight.velocity.x, flight.velocity.y) * part;
+    const tick = bolt.born + flight.age + part;
+    const rocks = this.rocks.rocksAlong(flight.position, reach, tick, this.rocksNear);
+    const bodies = this.targets.near(flight.position, reach, bolt.ownerId);
+    for (const rock of rocks) {
+      if (rock.probe) {
+        bodies.push(probeBoltBody(rock, rock.probe));
+      }
+    }
+    const stop = flyBolt(flight, part, rocks, bodies);
+    if (stop?.kind === 'spent') {
+      bolt.gone = Math.min(bolt.gone, flight.age + 1);
+    } else if (stop) {
+      const { id, position }: BoltBody | PathRock = stop.kind === 'rock' ? stop.rock : stop.body;
+      flight.landing = {
+        targetId: id,
+        at: { x: stop.at.x - position.x, y: stop.at.y - position.y },
+      };
+    }
   }
 }

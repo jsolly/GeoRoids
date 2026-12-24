@@ -240,6 +240,24 @@ class FlownPoses {
   }
 }
 
+/**
+ * Hops between contours in quick succession, and what has passed since the last of them. The
+ * browser ends the combo by its own flown steps (`Ship.hopContour`), so a held or bunched link must
+ * not make the next hop look early; but its poses only claim those steps, so no more of them count
+ * than the server saw time for.
+ */
+interface HopCombo {
+  hops: number;
+  /** Steps the poses since the hop say were flown. */
+  flown: number;
+  /** Steps of server time for them: what the page was behind at the hop, the lead, and all since. */
+  time: number;
+}
+
+function comboSettled(combo: HopCombo | undefined, elapsedFrames: number): boolean {
+  return !combo || Math.min(combo.flown, combo.time + elapsedFrames) >= CONTOUR_BRIDGE.comboFrames;
+}
+
 interface Session {
   actor: GameEntity;
   socket?: WebSocket | undefined;
@@ -264,9 +282,8 @@ interface Session {
    */
   unflown: number;
   wasAlive: boolean;
-  hopCount: number;
-  /** Steps its pilot has yet to fly before the combo of hops is over. */
-  comboFrames: number;
+  /** The combo of contour hops under way, or none yet. */
+  combo?: HopCombo;
   knockback?: Knockback;
   /** Kicks given this epoch, summed; the browser applies what it has not seen. */
   kick?: MotionKick;
@@ -533,8 +550,6 @@ export class PlayerMotionService {
       poseCredit: PLAYER_MOTION.poseLeadFrames,
       unflown: 0,
       wasAlive: true,
-      hopCount: 0,
-      comboFrames: 0,
       unfelt: [],
       flown: new FlownPoses(),
     };
@@ -671,8 +686,6 @@ export class PlayerMotionService {
     session.mode = mode;
     session.flown.clear();
     session.ack = 0;
-    // The browser flies on through the news of this epoch, by steps no pose will tell of.
-    session.comboFrames = 0;
     this.flyFromRow(session);
     session.epochAt = now;
     session.actor.thrusting = false;
@@ -692,6 +705,7 @@ export class PlayerMotionService {
 
   /** Forget the travel earned so far: the hull may fly the lead, and what passes from `now`. */
   private restartTravel(session: Session, now: number): void {
+    delete session.combo;
     session.poseAt = now;
     session.poseCredit = PLAYER_MOTION.poseLeadFrames;
     session.unflown = 0;
@@ -823,6 +837,15 @@ export class PlayerMotionService {
     ) {
       return { ok: false, error: 'Invalid or stale enhanced movement pose' };
     }
+    const elapsedMs = now - session.poseAt;
+    // A silence counts for as long as a live link can hold a pilot's poses: the
+    // browser flew every step of it and keeps sending until it gives the link
+    // up. Time the server loop spent blocked is credited in full: nothing the
+    // client sent could be read until the block ended.
+    const blockedMs = this.blockedMsBetween(session.poseAt, now);
+    const creditedMs = Math.min(CONNECTION_STALE_TIMEOUT_MS, elapsedMs - blockedMs) + blockedMs;
+    const elapsedFrames = (creditedMs * GAME.FPS) / 1000;
+    const blockedFrames = (blockedMs * GAME.FPS) / 1000;
     const candidate = pose.contourLock ?? null;
     const previousLock = session.actor.contourLock;
     const changingRail =
@@ -832,8 +855,8 @@ export class PlayerMotionService {
     if (
       changingRail &&
       candidate.height !== previousLock.height &&
-      session.comboFrames > 0 &&
-      session.hopCount >= CONTOUR_BRIDGE.hopLimit
+      (session.combo?.hops ?? 0) >= CONTOUR_BRIDGE.hopLimit &&
+      !comboSettled(session.combo, elapsedFrames)
     ) {
       this.handoff(session, now);
       return { ok: false, error: 'Contour hop combo must settle before another jump' };
@@ -847,15 +870,6 @@ export class PlayerMotionService {
     // endpoint current cannot bound a buffered route through stronger currents.
     // Velocity itself still uses the local ceiling above.
     const travelSpeed = this.maximumTravelSpeed(session.actor, candidate !== null);
-    const elapsedMs = now - session.poseAt;
-    // A silence counts for as long as a live link can hold a pilot's poses: the
-    // browser flew every step of it and keeps sending until it gives the link
-    // up. Time the server loop spent blocked is credited in full: nothing the
-    // client sent could be read until the block ended.
-    const blockedMs = this.blockedMsBetween(session.poseAt, now);
-    const creditedMs = Math.min(CONNECTION_STALE_TIMEOUT_MS, elapsedMs - blockedMs) + blockedMs;
-    const elapsedFrames = (creditedMs * GAME.FPS) / 1000;
-    const blockedFrames = (blockedMs * GAME.FPS) / 1000;
     const unflown = Math.min(
       Math.max(session.unflown, LINK_HOLD_TICKS + blockedFrames),
       session.unflown + elapsedFrames
@@ -940,20 +954,18 @@ export class PlayerMotionService {
     if (session.knockback) {
       session.knockback.steps += flownSteps;
     }
+    if (session.combo) {
+      session.combo.time += elapsedFrames;
+      // The browser flew on through the news of a new epoch by steps no pose tells of.
+      session.combo.flown += session.mode === 'handoff' ? elapsedFrames : flownSteps;
+    }
     session.mode = 'free';
     session.ack = pose.sequence;
     if (changingRail && candidate && previousLock && candidate.height !== previousLock.height) {
-      session.hopCount = session.comboFrames > 0 ? session.hopCount + 1 : 1;
-      session.comboFrames = CONTOUR_BRIDGE.comboFrames;
-      this.onHop?.(
-        session.actor.id,
-        { ...session.actor.position },
-        previousLock,
-        candidate,
-        session.hopCount
-      );
+      const hops = comboSettled(session.combo, 0) ? 1 : (session.combo?.hops ?? 0) + 1;
+      session.combo = { hops, flown: flownSteps, time: PLAYER_MOTION.poseLeadFrames + unflown };
+      this.onHop?.(session.actor.id, { ...session.actor.position }, previousLock, candidate, hops);
     }
-    session.comboFrames = Math.max(0, session.comboFrames - flownSteps);
     session.actor.position = { x: pose.position.x, y: pose.position.y };
     session.actor.velocity = { x: pose.velocity.x, y: pose.velocity.y };
     if (pose.tick !== undefined) {

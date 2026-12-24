@@ -20,8 +20,16 @@ import { createServerInstance } from '../../server/createServer';
 import { SERVER_RELEASE_ID } from '../../server/release';
 import { BROADCAST_EVERY_FRAMES } from '../../server/services/GameStateBroadcaster';
 import { AI_SHIPS } from '../../shared/aiShips';
+import { isCombatantImmune } from '../../shared/combat';
 import { GAME, LASER, SHIP } from '../../shared/constants/gameplay';
-import { acceleratedContourVelocity, contourLockDistance } from '../../shared/contourLock';
+import {
+  acceleratedContourVelocity,
+  canHopContour,
+  contourLockDistance,
+  contourLockVelocity,
+} from '../../shared/contourLock';
+import { COOPERATIVE, SAC_RADIUS } from '../../shared/cooperativeRules';
+import { frontierSitesNear, sacPosition } from '../../shared/frontier';
 import { GAME_TICK_MS, MAX_CATCH_UP_TICKS } from '../../shared/gameClock';
 import { sampleGradient, sampleHeight } from '../../shared/heightfield';
 import { STOCK_LOADOUT } from '../../shared/loadout';
@@ -30,8 +38,10 @@ import { createLogRecord, stringifyLogRecord } from '../../shared/logRecords';
 import { readTowEvent } from '../../shared/physics/towSpring';
 import { isTowCableUtility } from '../../shared/shipUtilities';
 import { SNAPSHOT_VERSION, SnapshotDecoder } from '../../shared/snapshotProtocol';
+import { probePosition, SURVEY_PROBE } from '../../shared/surveyProbe';
 import { TERRAIN } from '../../shared/terrainConfig';
 import { getTerrainField } from '../../shared/terrainField';
+import { spiderHitRadius } from '../../shared/terrainSpider';
 import type {
   AsteroidData,
   AsteroidMaterial,
@@ -53,6 +63,7 @@ import { Roid } from '../../src/entities/roid/Roid';
 import type { Ship } from '../../src/entities/ship/Ship';
 import { steeringTurn } from '../../src/input/pointerSteering';
 import { BoltMotion } from '../../src/network/prediction/boltMotion';
+import { BoltTargets } from '../../src/network/prediction/boltTargets';
 import { LocalCorrection } from '../../src/network/prediction/localCorrection';
 import {
   localHullRams,
@@ -1810,7 +1821,25 @@ export class PredictingClient {
   readonly clock = new NetClock();
   readonly diagnostics = new MotionDiagnostics();
   readonly rocks = new RockMotion(this.diagnostics);
-  readonly bolts = new BoltMotion(this.clock, this.rocks);
+  /** The newest state heard; what this page draws beside its own flight and the rocks. */
+  seen: ServerGameSnapshot | undefined;
+  readonly bolts = new BoltMotion(
+    this.clock,
+    this.rocks,
+    new BoltTargets(() => ({
+      localId: this.pilot.id,
+      hulls: (this.seen?.entities ?? []).map((row) => ({
+        id: row.id,
+        position: row.id === this.pilot.id ? this.ship.position : row.position,
+        kitId: row.kitId,
+        immune: isCombatantImmune(row),
+      })),
+      spiders: this.seen?.spiderField?.spiders ?? [],
+      hives: this.seen?.campaign?.hives ?? [],
+      loot: this.seen?.loot ?? [],
+      satellites: this.seen?.satellitePickups ?? [],
+    }))
+  );
   readonly ship: Ship;
   /** Every motion epoch a frame showed this pilot; a correction or takeover opens a new one. */
   readonly epochs = new Set<number>();
@@ -2082,6 +2111,7 @@ export class PredictingClient {
         this.rocks.forget(id);
       }
     }
+    this.seen = state;
     this.bolts.receive(state.playerProjectiles, tick, this.pilot.id);
   }
 
@@ -2299,6 +2329,143 @@ export class BoltWatch {
       })
     );
   }
+}
+
+/** A pilot whose poses ride contour rails by a test's own script, a pose a frame, forged or not. */
+export class ScriptedRider {
+  at: Position;
+  rail: ContourLockState;
+  sequence: number;
+  private epoch: number | undefined;
+
+  constructor(
+    private readonly world: TestWorld,
+    private readonly pilot: Pilot,
+    start: { at: Position; rail: ContourLockState }
+  ) {
+    const { playerMotion } = actor(latestFrame(pilot), pilot.id);
+    this.at = start.at;
+    this.rail = start.rail;
+    this.sequence = playerMotion?.ack ?? 0;
+    this.epoch = playerMotion?.epoch;
+  }
+
+  /** Take up the row and epoch the server put this pilot back on, riding `rail`. */
+  startOver(frame: AppliedFrame, rail: ContourLockState): void {
+    const { position, playerMotion } = actor(frame, this.pilot.id);
+    this.at = position;
+    this.rail = rail;
+    this.sequence = playerMotion?.ack ?? 0;
+    this.epoch = playerMotion?.epoch;
+  }
+
+  /** Send the next pose, `velocity` px a frame, from where the hull is. */
+  pose(velocity: Position): void {
+    this.sequence += 1;
+    this.pilot.send('update', {
+      id: this.pilot.id,
+      motionEpoch: this.epoch,
+      motionSequence: this.sequence,
+      position: this.at,
+      velocity,
+      angle: Math.PI,
+      thrusting: true,
+      contourLock: this.rail,
+    });
+  }
+
+  /** Ride the rail at the kit's cruise for `frames` frames. */
+  async ride(frames: number): Promise<void> {
+    for (let frame = 0; frame < frames; frame++) {
+      const velocity = contourLockVelocity(this.at, this.rail, SHIP.MAX_VELOCITY);
+      if (!velocity) {
+        throw new Error('The rail ends under the pilot');
+      }
+      this.at = { x: this.at.x + velocity.x, y: this.at.y + velocity.y };
+      this.pose(velocity);
+      await this.world.step(1);
+    }
+  }
+
+  /** Take the neighbouring contour in reach. Returns the rail left. */
+  async hop(): Promise<ContourLockState> {
+    const from = this.rail;
+    const next = [1, -1]
+      .map((side) => ({ ...from, height: from.height + side * TERRAIN.CONTOUR_INTERVAL }))
+      .find((rail) => canHopContour(this.at, from, rail));
+    if (!next) {
+      throw new Error('No contour within a hop');
+    }
+    this.rail = next;
+    await this.ride(1);
+    return from;
+  }
+}
+
+/** What a bolt may end at beside a rock. */
+type BoltTargetKind = 'spider' | 'silk' | 'beacon' | 'sac';
+
+/** Where the silk sac on the -x side of the hive nearest the center stands. */
+export function westernHiveSac(): Position {
+  const [hive] = frontierSitesNear({ x: 0, y: 0 }, COOPERATIVE.initialOuterRadius).sort(
+    (a, b) => gap(a.position, { x: 0, y: 0 }) - gap(b.position, { x: 0, y: 0 })
+  );
+  if (!hive) {
+    throw new Error('The frontier holds no hive');
+  }
+  return sacPosition(hive.position, 1, hive.frontier === 'initial' ? 2 : 3);
+}
+
+/** Puts a spider, a bundle of silk, or a rock whose Survey Probe faces -x, at `at`. */
+export function placeBoltTarget(
+  world: TestWorld,
+  kind: Exclude<BoltTargetKind, 'sac'>,
+  at: Position
+): void {
+  const { engine } = world;
+  if (kind === 'spider') {
+    engine.spiderManager.spawnSpider(at);
+  } else if (kind === 'silk') {
+    engine.lootManager.spawnSilk(at, serverTick(engine), { x: 0, y: 0 });
+  } else {
+    engine.asteroidLifecycle.insert({
+      ...rock('beaconed', 'metal', 40, at),
+      probe: {
+        id: 'probe-scene',
+        ownerId: 'nobody',
+        health: SURVEY_PROBE.MAX_HEALTH,
+        maxHealth: SURVEY_PROBE.MAX_HEALTH,
+        attachedAt: engine.getServerTime(),
+        expiresAt: engine.getServerTime() + SURVEY_PROBE.LIFETIME_MS,
+        angle: Math.PI,
+        radialOffset: 40 + SURVEY_PROBE.RADIUS,
+      },
+    });
+  }
+}
+
+/** The one target of `kind` in the scene as `client` draws it, with its hit circle. */
+export function drawnBoltTarget(
+  client: PredictingClient,
+  kind: BoltTargetKind
+): { at: Position; radius: number } | undefined {
+  const { seen } = client;
+  if (kind === 'spider') {
+    const spider = seen?.spiderField?.spiders[0];
+    return spider && { at: spider.position, radius: spiderHitRadius(spider.id) };
+  }
+  if (kind === 'silk') {
+    const silk = seen?.loot?.find((drop) => drop.kind === 'silk');
+    return silk && { at: silk.position, radius: silk.radius };
+  }
+  if (kind === 'beacon') {
+    const host = client.roid('beaconed');
+    return host?.probe
+      ? { at: probePosition(host, host.probe), radius: SURVEY_PROBE.RADIUS }
+      : undefined;
+  }
+  const hive = seen?.campaign?.hives[0];
+  return hive && { at: sacPosition(hive.position, 1, hive.sacs.length), radius: SAC_RADIUS };
 }
 
 /** The newest frame `pilot`'s socket received. */

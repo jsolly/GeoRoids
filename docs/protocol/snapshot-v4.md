@@ -772,8 +772,10 @@ release itself changes no speed; the next flight step caps it back to ordinary c
 cruise, except for server-owned knockback.
 There is no charge, recharge timer, or cooldown; pilots may capture again immediately.
 A combo of hops ends after `CONTOUR_BRIDGE.comboFrames` flown steps without one, counted by
-the browser as it flies them and by the server from the poses, so a link that bunches a
-pilot's poses never makes a fourth hop look early.
+the browser as it flies them and by the server from pose sequences, so a link that holds a
+pilot's poses never makes a fourth hop look early. The server counts no more of those steps than
+it saw time for: what the link was behind at the last hop, the usual jitter lead and the time since,
+so a page that numbers its poses further on settles nothing. A refused pose keeps the combo.
 The browser does not offer a capture that a rock would end within the ride's first 6 frames,
 before the pilot saw it: it flies those frames ahead with the same rail step, rocks and rule.
 A lock beside a rock the line leads away from is offered and holds.

@@ -1,3 +1,4 @@
+import { type DriftingAsteroid, isMirrorRock } from '../../../shared/asteroidReflection';
 import { asteroidCrewNeeded } from '../../../shared/asteroidScale';
 import type { ShipLoadout } from '../../../shared/loadout';
 import { loadoutTowPull } from '../../../shared/loadoutStats';
@@ -81,6 +82,12 @@ const SHIFT_MIN_STEP = 0.25;
 const SHIFT_AHEAD_STEP = 0.5;
 /** The furthest a rock drawn on one timeline stands from where a bolt on another meets it. */
 const PATH_DRIFT_PX = 160;
+/** A bolt leans onto the drawn rocks (`leanInto`) over its last this many px to one... */
+const LEAN_PX = 160;
+/** ...or over this many times the lean, when that is longer: it gains or loses a third of its pace at most. */
+const LEAN_RUN = 3;
+/** As near a rock as weighs in short of touching it, so touching two leans between them. */
+const LEAN_WHOLE = 1 - 1e-6;
 /** Local hull poses remembered for replaying a tow: two seconds, past the longest carry. */
 const HULL_HISTORY = 128;
 /** Sent poses remembered for replaying their contacts: two seconds of 60 Hz poses. */
@@ -100,11 +107,8 @@ interface PredictingHull {
   health: number;
 }
 
-/** A rock as a bolt meets it (`findNearestAsteroidImpact`), where it stands at the bolt's tick. */
-export type PathRock = Pick<
-  AsteroidData,
-  'id' | 'position' | 'size' | 'rotation' | 'vertices' | 'offsets' | 'phenomenon'
->;
+/** A rock as a bolt meets it (`flyBolt`), where it stands at the bolt's tick. */
+export type PathRock = DriftingAsteroid & Pick<AsteroidData, 'probe'>;
 
 /** What one frame of rock motion needs to know. */
 export interface RockFrame {
@@ -261,8 +265,10 @@ class RockTrack implements PredictedRock {
     this.onPath = {
       id: roid.id,
       position: { x: 0, y: 0 },
+      velocity: { x: 0, y: 0 },
       size: roid.r,
       rotation: 0,
+      angularVelocity: 0,
       vertices: roid.vertices,
       offsets: roid.offsets,
     };
@@ -637,52 +643,103 @@ export class RockMotion {
 
   /**
    * Fill `out` with every rock a bolt flying `reach` px from `from` during server `tick` may
-   * strike, where it stands at that tick: a predicted rock run along its drift from the tick it is
-   * simulated at, any other one on its snapshot timeline. A towed or burning rock lets bolts by, as
-   * on the server (`LaserCombat`).
+   * strike, where it stands at that tick. A towed or burning rock lets bolts by, as on the server
+   * (`LaserCombat`).
    */
   rocksAlong(from: Position, reach: number, tick: number, out: PathRock[]): PathRock[] {
     out.length = 0;
-    const frame = this.frame;
     for (const track of this.tracks.values()) {
-      const roid = track.roid;
-      const near = reach + 2 * roid.r + PATH_DRIFT_PX;
-      const dx = roid.position.x - from.x;
-      const dy = roid.position.y - from.y;
-      if (
-        dx * dx + dy * dy > near * near ||
-        roid.health <= 0 ||
-        roid.boost?.phase === 'burning' ||
-        frame?.hull?.harpoonTargetId === roid.id ||
-        frame?.remoteCargo.has(roid.id) === true
-      ) {
-        continue;
+      const rock = this.stopsBolts(track.roid, from, reach) ? this.pathAt(track, tick) : undefined;
+      if (rock) {
+        out.push(rock);
       }
-      const rock = track.onPath;
-      if (track.predicted) {
-        const { position, velocity, angle, angularVelocity } = track.body;
-        const since = tick - this.predictionTick;
-        rock.position.x = position.x + velocity.x * since;
-        rock.position.y = position.y + velocity.y * since;
-        rock.rotation = angle + angularVelocity * since;
-      } else if (this.sampleAt(track, tick, this.drawn)) {
-        rock.position.x = this.drawn.x;
-        rock.position.y = this.drawn.y;
-        rock.rotation = this.drawn.angle;
-      } else {
-        continue;
-      }
-      rock.size = roid.r;
-      rock.vertices = roid.vertices;
-      rock.offsets = roid.offsets;
-      if (roid.phenomenon) {
-        rock.phenomenon = roid.phenomenon;
-      } else {
-        delete rock.phenomenon;
-      }
-      out.push(rock);
     }
     return out;
+  }
+
+  /**
+   * How far a bolt at `position` on server `tick` is drawn from there, to meet each rock where this
+   * page draws it. A rock is drawn at the pilot's own tick or some way behind the server's, rarely
+   * at the bolt's, and may have drifted tens of px between the two. A bolt far from any rock is
+   * drawn where it flies, and leans by the whole of that drift by the time it touches one.
+   */
+  leanInto(position: Position, tick: number, out: Position): Position {
+    out.x = 0;
+    out.y = 0;
+    let total = 1;
+    for (const track of this.tracks.values()) {
+      const { roid } = track;
+      const rock = this.stopsBolts(roid, position, LEAN_PX) ? this.pathAt(track, tick) : undefined;
+      if (!rock) {
+        continue;
+      }
+      const x = roid.position.x - rock.position.x;
+      const y = roid.position.y - rock.position.y;
+      const girth = isMirrorRock(rock) ? rock.size * Math.max(1, ...rock.offsets) : rock.size;
+      const gap = Math.hypot(position.x - rock.position.x, position.y - rock.position.y) - girth;
+      const run = Math.max(LEAN_PX, LEAN_RUN * Math.hypot(x, y));
+      const near = Math.min(1 - Math.max(0, gap) / run, LEAN_WHOLE);
+      if (near > 0) {
+        const weight = near / (1 - near);
+        out.x += x * weight;
+        out.y += y * weight;
+        total += weight;
+      }
+    }
+    out.x /= total;
+    out.y /= total;
+    return out;
+  }
+
+  /** Whether `roid` may stop a bolt within `reach` px of `from`, wherever it is drawn. */
+  private stopsBolts(roid: Roid, from: Position, reach: number): boolean {
+    const near = reach + 2 * roid.r + PATH_DRIFT_PX;
+    const dx = roid.position.x - from.x;
+    const dy = roid.position.y - from.y;
+    return (
+      dx * dx + dy * dy <= near * near &&
+      roid.health > 0 &&
+      roid.boost?.phase !== 'burning' &&
+      this.frame?.hull?.harpoonTargetId !== roid.id &&
+      this.frame?.remoteCargo.has(roid.id) !== true
+    );
+  }
+
+  /**
+   * A rock as a bolt meets it at server `tick`: a predicted one run along its drift from the tick
+   * it is simulated at, any other one on its snapshot timeline.
+   */
+  private pathAt(track: RockTrack, tick: number): PathRock | undefined {
+    const { roid, onPath: rock } = track;
+    if (track.predicted) {
+      const { position, velocity, angle, angularVelocity } = track.body;
+      const since = tick - this.predictionTick;
+      rock.position.x = position.x + velocity.x * since;
+      rock.position.y = position.y + velocity.y * since;
+      rock.velocity.x = velocity.x;
+      rock.velocity.y = velocity.y;
+      rock.rotation = angle + angularVelocity * since;
+      rock.angularVelocity = angularVelocity;
+    } else if (this.sampleAt(track, tick, this.drawn)) {
+      rock.position.x = this.drawn.x;
+      rock.position.y = this.drawn.y;
+      rock.velocity.x = this.drawn.vx;
+      rock.velocity.y = this.drawn.vy;
+      rock.rotation = this.drawn.angle;
+      rock.angularVelocity = this.drawn.spin;
+    } else {
+      return undefined;
+    }
+    rock.size = roid.r;
+    rock.vertices = roid.vertices;
+    rock.offsets = roid.offsets;
+    rock.probe = roid.probe ?? null;
+    if (roid.phenomenon) {
+      rock.phenomenon = roid.phenomenon;
+    } else {
+      delete rock.phenomenon;
+    }
+    return rock;
   }
 
   /** Advance every rock one frame. Run after the local hull moved and before its contacts. */

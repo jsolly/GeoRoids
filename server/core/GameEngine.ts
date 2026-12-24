@@ -234,24 +234,18 @@ export class GameEngine {
       apply: (id, owner, cause, damage) => this.asteroidMining.apply(id, owner, cause, damage),
     },
     probes: {
-      targetsIn: (hosts) => this.surveyProbeManager.targetsIn(hosts),
       damage: (id, damage) => this.surveyProbeManager.damage(id, damage),
     },
     terrain: {
       getBodies: () => this.spiderManager.getBodies(),
-      findLaserHit: (start, end) => this.spiderManager.findLaserHit(start, end),
-      getBody: (id) => this.spiderManager.getBody(id),
-      resolveLaserHit: (start, end, damage) =>
-        this.spiderManager.resolveLaserHit(start, end, damage),
+      strike: (id, damage) => this.spiderManager.strike(id, damage),
     },
     crawlers: {
-      findLaserHit: (start, end) => this.beltCrawlers.findLaserHit(start, end),
-      getBody: (id) => this.beltCrawlers.getBody(id),
-      resolveLaserHit: (start, end, damage) =>
-        this.beltCrawlers.resolveLaserHit(start, end, damage),
+      boltTargets: () => this.beltCrawlers.boltTargets(),
+      strike: (id, damage) => this.beltCrawlers.strike(id, damage),
     },
     hives: {
-      targetsNear: (position, radius) => this.hives.targetsNear(position, radius),
+      boltBodiesNear: (position, radius) => this.hives.boltBodiesNear(position, radius),
       hit: (id, owner, damage, now) => this.hives.hit(id, owner, damage, now),
     },
     pickups: {

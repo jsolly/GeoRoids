@@ -314,7 +314,7 @@ export class RockEffects {
         continue;
       }
       this.landed.add(landing);
-      const roid = roids.find(({ id }) => id === landing.rockId);
+      const roid = roids.find(({ id }) => id === landing.targetId);
       // An unlit crystal swallows a bolt unseen.
       if (!roid || !canDrawAsteroid(roid) || !isAsteroidLit(roid)) {
         continue;

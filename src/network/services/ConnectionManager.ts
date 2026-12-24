@@ -72,13 +72,13 @@ import { PlayerManager } from '../../entities/player/PlayerManager';
 import { SatellitePickupManager } from '../../entities/satellitePickup/SatellitePickupManager';
 import { setHoldEmptyHarpoonField } from '../../entities/ship/harpoonField';
 import type { ShipCombatNetwork } from '../../entities/ship/shipCombatNetwork';
-import { shouldApplyDamagedHealth } from '../../entities/ship/shipUtils';
+import { isShipCollisionImmune, shouldApplyDamagedHealth } from '../../entities/ship/shipUtils';
 import { playLocalHaptic } from '../../fx/haptics';
 import { reconcilePlayerInput } from '../../input/keybindings';
 import { setSettlement } from '../../network/worldExploration';
 import { setContourBridges } from '../../physics/terrain/contourBridgeSession';
 import { setRolyPolys } from '../../physics/terrain/rolyPolySession';
-import { setSpiderField } from '../../physics/terrain/spiderSession';
+import { getSpiderField, setSpiderField } from '../../physics/terrain/spiderSession';
 import { setBeltRecovery } from '../../rendering/beltRenderer';
 import { clearSurgeRings, noteSurgeRing } from '../../rendering/surgeRingRenderer';
 import { getPreferredLoadout } from '../../runtime/shipLoadout';
@@ -88,12 +88,13 @@ import { setClientLogContext } from '../../utils/clientLogContext';
 import { logger } from '../../utils/Logger';
 import { landMeteor } from '../meteorField';
 import { BoltMotion } from '../prediction/boltMotion';
+import { BoltTargets } from '../prediction/boltTargets';
 import { LocalCorrection } from '../prediction/localCorrection';
 import { localHullRams, rockEndsRideAt } from '../prediction/localShipContacts';
 import { MotionDiagnostics } from '../prediction/motionDiagnostics';
 import { NetClock } from '../prediction/netClock';
 import { RockMotion } from '../prediction/rockMotion';
-import { setWorldCampaign } from '../worldCampaign';
+import { getWorldCampaign, setWorldCampaign } from '../worldCampaign';
 import {
   resetAtlasState,
   resetWorldExploration,
@@ -411,7 +412,23 @@ export class ConnectionManager {
   /** Every rock's drawn pose: predicted near the local hull, interpolated elsewhere. */
   readonly rockMotion = new RockMotion(this.motionDiagnostics);
   /** Every bolt's drawn pose, flown on the tick of whoever fired it. */
-  readonly boltMotion = new BoltMotion(this.netClock, this.rockMotion);
+  readonly boltMotion = new BoltMotion(
+    this.netClock,
+    this.rockMotion,
+    new BoltTargets(() => ({
+      localId: this.localPlayerId,
+      hulls: this.getAllPlayers().map(({ id, ship, serverSpawnProtectionTimer }) => ({
+        id,
+        position: ship.position,
+        kitId: ship.kitId,
+        immune: serverSpawnProtectionTimer > 0 || isShipCollisionImmune(ship),
+      })),
+      spiders: getSpiderField().spiders,
+      hives: getWorldCampaign()?.hives ?? [],
+      loot: LootField.getInstance().getAll(),
+      satellites: SatellitePickupManager.getInstance().getAll(),
+    }))
+  );
   private readonly tools = new ToolReconciliation();
   private readonly motionReconciliation = new PlayerMotionReconciliation(
     this.netClock,

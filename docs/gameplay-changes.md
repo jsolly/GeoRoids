@@ -93,8 +93,15 @@ drawing share ([one shape per body](../georoids-art/style-guide.md#one-shape-per
   pilot's own bolts fly on the prediction clock, among the rocks predicted for
   that tick; a crewmate's fly at the newest tick heard from the server, not held
   back the 100 ms their ship is, and meet the rocks of that tick. Each page flies
-  a bolt itself from the shot, with the reflections and reach the server uses
-  (`shared/boltFlight.ts`), and stops it at the first rock on its path. A snapshot
+  a bolt itself from the shot with the function the server flies its shots with
+  (`flyBolt` in `shared/boltFlight.ts`), and stops it at the first rock, spider,
+  silk, probe, hive sac or, once it has bounced, hull on its path. Keep that one
+  function for both, and keep it sweeping a bolt past each rock in the rock's own
+  frame (`startBesideRock`): a rock drifts as far in a tick as a bolt flies, so a
+  test of the bolt's step alone lets a face pass over the bolt unseen. A rock is
+  often drawn at another tick than the bolt nearing it, so the bolt leans over by
+  that drift as it closes and meets the face the pilot sees
+  (`RockMotion.leanInto`); everything else is met where it is drawn. A snapshot
   row says how far along that path the bolt is and never moves it off: a bolt
   behind or ahead of its clock closes the gap within about 150 ms by flying
   faster or slower, at least half speed and never backward

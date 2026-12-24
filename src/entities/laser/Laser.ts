@@ -1,8 +1,8 @@
 import type { Position, Velocity } from '../../../shared-types';
 
-/** Where a bolt ended: the rock it struck, and the point of the blow from that rock's centre. */
+/** Where a bolt ended: the rock or body it struck, and the point of the blow from its centre. */
 export interface BoltLanding {
-  readonly rockId: string;
+  readonly targetId: string;
   readonly at: Position;
 }
 
@@ -10,7 +10,7 @@ export interface BoltLanding {
 export class Laser {
   bounceCount = 0;
   energy = 1;
-  /** Set once the bolt struck a rock that swallows it: it is drawn no more. */
+  /** Set once the bolt struck something that swallows it: it is drawn no more. */
   landing: BoltLanding | null = null;
 
   constructor(

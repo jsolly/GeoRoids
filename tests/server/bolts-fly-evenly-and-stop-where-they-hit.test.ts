@@ -1,17 +1,27 @@
 /* @vitest-environment node */
+import { join } from 'node:path';
 import { expect, it as test } from 'vitest';
-import { LASER } from '../../shared/constants/gameplay';
+import { GAME, LASER, SHIP } from '../../shared/constants/gameplay';
+import { hullRadiusForKit } from '../../shared/shipKits';
+import { saveCrewWorld } from '../helpers/crew-world';
 import {
+  actor,
   BoltWatch,
   cruise,
+  drawnBoltTarget,
   face,
   flyTogether,
   gap,
+  headingTo,
   hold,
+  latestFrame,
   PredictingClient,
+  placeBoltTarget,
   reflectiveMetalRock,
   rockIn,
+  scratchDirectory,
   testWorld,
+  westernHiveSac,
 } from './server.helpers';
 
 /** Open field far from Town Square's furnace intake and the landmark belt. */
@@ -22,6 +32,10 @@ const ONE_WAY_FRAMES = 9;
 const WARM_UP_FRAMES = 4 * ONE_WAY_FRAMES;
 /** Half its speed: the most a bolt runs fast or slow while it settles where the server has it. */
 const EVEN = { min: 0.5, max: 1.5 };
+/** How far a bolt fired from rest flies in a frame, in px. */
+const BOLT_STRIDE = LASER.SPEED / GAME.FPS;
+/** Frames after a bolt is fired at which a crewmate throws the line that takes its rock in tow. */
+const THROWN_AT = 23;
 /** Frames within which a bolt, even one the server read late, has run onto its place. */
 const SETTLED_FRAMES = 90;
 
@@ -253,4 +267,399 @@ test('A pilot sees a bolt bounce off a mirror rock at once, and fly on where the
   // No frame through the bounce or after it moves the bolt further than its speed carries it.
   expect(Math.max(...watch.strides(0))).toBeLessThan(EVEN.max);
   expect(watch.worst(0, 60)).toBeLessThan(1);
+});
+
+test('A bolt that a mirror rock drifts into from the side is thrown clear of it once, and flies on', async () => {
+  const mirror = reflectiveMetalRock('mirror', { x: FIELD.x + 160, y: FIELD.y + 100 });
+  // A square of flat sides, one of them drifting broadside onto the line the bolt flies along.
+  mirror.rotation = Math.PI / 4;
+  mirror.velocity = { x: 0, y: -1 };
+  const world = await testWorld({
+    seed: 31,
+    scene: {
+      pilots: [{ name: 'Alice', kit: 'scout', at: FIELD }],
+      rocks: [],
+      joinProtection: false,
+    },
+  });
+  world.engine.asteroidLifecycle.insert(mirror);
+  const alice = world.pilot('Alice');
+  const client = new PredictingClient(alice, await alice.frame(), ONE_WAY_FRAMES);
+  await flyTogether(world, [client], WARM_UP_FRAMES, () => face(0));
+  const shot = client.fire();
+  await flyTogether(world, [client], 150, () => hold);
+  const [flown] = world.engine.laserCombat.shots();
+  expect(flown?.bounces).toBe(1);
+  expect(flown?.velocity.y).toBeLessThan(0);
+  expect(client.boltsOf(alice.id)).toEqual([shot]);
+  expect(shot.position.y).toBeLessThan(FIELD.y - 50);
+});
+
+test('A bolt never jumps on a crewmate’s screen when a rock it is flying past is gone', async () => {
+  const world = await testWorld({
+    seed: 31,
+    scene: {
+      pilots: [
+        { name: 'Alice', kit: 'scout', at: FIELD },
+        { name: 'Bob', kit: 'scout', at: { x: FIELD.x + 200, y: FIELD.y + 160 } },
+      ],
+      rocks: [
+        {
+          id: 'passed',
+          material: 'metal',
+          size: 30,
+          at: { x: FIELD.x + 100, y: FIELD.y + 45 },
+          velocity: { x: 1, y: 0 },
+        },
+      ],
+      joinProtection: false,
+    },
+  });
+  const [alice, bob] = [world.pilot('Alice'), world.pilot('Bob')];
+  const shooter = new PredictingClient(alice, await alice.frame(), ONE_WAY_FRAMES);
+  const crewmate = new PredictingClient(bob, await bob.frame(), ONE_WAY_FRAMES);
+  const clients = [shooter, crewmate];
+  await flyTogether(world, clients, WARM_UP_FRAMES, (client) =>
+    client === shooter ? face(0) : hold
+  );
+  const watch = new BoltWatch(crewmate, alice);
+  shooter.fire();
+  await flyTogether(
+    world,
+    clients,
+    150,
+    () => hold,
+    (frame) => {
+      if (frame === 75) {
+        // The bolt is beside the rock, drawn where Bob has the rock rather than where it flies.
+        expect(watch.worst(0, 0)).toBeGreaterThan(8);
+        world.engine.asteroidLifecycle.remove('passed');
+      }
+      watch.record();
+    }
+  );
+  expect(crewmate.roid('passed')).toBeUndefined();
+  expect(Math.min(...watch.strides(0))).toBeGreaterThan(EVEN.min);
+  expect(Math.max(...watch.strides(0))).toBeLessThan(EVEN.max);
+});
+
+test('A bolt fired at a rock drifting at the pilot stops at its face on every screen, and is never drawn inside it', async () => {
+  // Head on, then across the line of fire: the rock's own drift carries its edge over the bolt.
+  const lanes = [
+    { velocity: { x: -1, y: 0 }, y: FIELD.y },
+    { velocity: { x: 0, y: 1 }, y: FIELD.y - 100 },
+  ];
+  const SIZE = 40;
+  for (const [lane, { velocity, y }] of lanes.entries()) {
+    // A pixel or two along decides whether the edge crosses the bolt in its stride or between two.
+    for (const along of [0, 0.37, 0.74, 4.07, 4.44]) {
+      const world = await testWorld({
+        seed: 37,
+        scene: {
+          pilots: [
+            { name: 'Alice', kit: 'scout', at: FIELD },
+            { name: 'Bob', kit: 'scout', at: { x: FIELD.x, y: FIELD.y + 300 } },
+          ],
+          rocks: [
+            {
+              id: 'boulder',
+              material: 'metal',
+              size: SIZE,
+              at: { x: FIELD.x + 260 + along, y },
+              velocity,
+            },
+          ],
+          joinProtection: false,
+        },
+      });
+      const [alice, bob] = [world.pilot('Alice'), world.pilot('Bob')];
+      const clients = [
+        new PredictingClient(alice, await alice.frame(), ONE_WAY_FRAMES),
+        new PredictingClient(bob, await bob.frame(), ONE_WAY_FRAMES),
+      ];
+      const [shooter] = clients;
+      await flyTogether(world, clients, WARM_UP_FRAMES, (client) =>
+        client === shooter ? face(0) : hold
+      );
+      const health = rockIn(await alice.frame(), 'boulder').health;
+      const shot = shooter?.fire();
+      const nearest = clients.map(() => Number.POSITIVE_INFINITY);
+      await flyTogether(
+        world,
+        clients,
+        120,
+        () => hold,
+        () => {
+          for (const [index, client] of clients.entries()) {
+            const rock = client.roid('boulder');
+            for (const bolt of client.boltsOf(alice.id)) {
+              const from = rock ? gap(bolt.position, rock.position) : 0;
+              nearest[index] = Math.min(nearest[index] ?? 0, from);
+            }
+          }
+        }
+      );
+      const scene = `lane ${lane}, ${along} px along`;
+      expect(rockIn(await alice.frame(), 'boulder').health, scene).toBeLessThan(health);
+      // The hit shape is a circle of flat sides, which stray 1% inside it: the blow lands on it...
+      const blow = shot?.landing?.at ?? { x: 0, y: 0 };
+      expect(gap(blow, { x: 0, y: 0 }), scene).toBeGreaterThan(SIZE * 0.99);
+      for (const from of nearest) {
+        // ...and no page draws the bolt past it.
+        expect(from, scene).toBeGreaterThan(SIZE * 0.99 - 0.5);
+        // One frame of the bolt and the rock closing on each other, and no more, short of the face.
+        expect(from, scene).toBeLessThan(SIZE + BOLT_STRIDE + 1.5);
+      }
+    }
+  }
+});
+
+test('A pilot’s bolt ends on their own screen at the spider, silk, beacon or hive sac it strikes, before the server’s word of it is back', async () => {
+  const AHEAD = 260;
+  for (const kind of ['spider', 'silk', 'beacon', 'sac'] as const) {
+    const at = kind === 'sac' ? westernHiveSac() : { x: FIELD.x + AHEAD, y: FIELD.y };
+    const path = kind === 'sac' ? join(scratchDirectory('hive'), 'world.sqlite') : ':memory:';
+    if (kind === 'sac') {
+      saveCrewWorld(path);
+    }
+    const world = await testWorld({
+      seed: 37,
+      path,
+      scene: {
+        pilots: [{ name: 'Alice', kit: 'scout', at: { x: at.x - AHEAD, y: at.y } }],
+        rocks: [],
+        joinProtection: false,
+      },
+    });
+    if (kind === 'sac') {
+      // Within a second of a pilot coming near, the hive there wakes.
+      await world.step(60);
+    } else {
+      placeBoltTarget(world, kind, at);
+    }
+    const alice = world.pilot('Alice');
+    const client = new PredictingClient(alice, await alice.frame(), ONE_WAY_FRAMES);
+    await flyTogether(world, [client], WARM_UP_FRAMES, () => face(0));
+    client.fire();
+    let nearest = Number.POSITIVE_INFINITY;
+    let landed = 0;
+    let flownByServer = 0;
+    await flyTogether(
+      world,
+      [client],
+      150,
+      () => hold,
+      (frame) => {
+        const target = drawnBoltTarget(client, kind);
+        for (const bolt of client.boltsOf(alice.id)) {
+          landed = frame + 1;
+          if (target) {
+            nearest = Math.min(nearest, gap(bolt.position, target.at) - target.radius);
+          }
+        }
+        if (world.engine.laserCombat.shots().length > 0) {
+          flownByServer = frame + 1;
+        }
+      }
+    );
+    // The last frame it is drawn on is its last whole step short of what it strikes...
+    expect(nearest, kind).toBeGreaterThan(0);
+    expect(nearest, kind).toBeLessThan(BOLT_STRIDE + 0.5);
+    // ...and the page has it strike there before word that the server's did could be back.
+    expect(landed, kind).toBeGreaterThan(0);
+    expect(landed, kind).toBeLessThan(flownByServer + ONE_WAY_FRAMES);
+  }
+});
+
+test('A bolt a mirror rock throws at a crewmate ends at their hull on the shooter’s screen, not beyond it', async () => {
+  // The mirror's face turns a bolt flying east to fly north or south; Bob is parked there.
+  const mirror = { x: FIELD.x + 160, y: FIELD.y + 6 };
+  const world = await testWorld({
+    seed: 31,
+    scene: {
+      pilots: [
+        { name: 'Alice', kit: 'scout', at: FIELD },
+        { name: 'Bob', kit: 'hauler', at: { x: mirror.x - 19, y: FIELD.y - 160 } },
+      ],
+      rocks: [],
+      joinProtection: false,
+    },
+  });
+  world.engine.asteroidLifecycle.insert(reflectiveMetalRock('mirror', mirror));
+  const [alice, bob] = [world.pilot('Alice'), world.pilot('Bob')];
+  const client = new PredictingClient(alice, await alice.frame(), ONE_WAY_FRAMES);
+  await flyTogether(world, [client], WARM_UP_FRAMES, () => face(0));
+  const hull = actor(await bob.frame(), bob.id);
+  client.fire();
+  let nearest = Number.POSITIVE_INFINITY;
+  await flyTogether(
+    world,
+    [client],
+    150,
+    () => hold,
+    () => {
+      for (const bolt of client.boltsOf(alice.id)) {
+        nearest = Math.min(nearest, gap(bolt.position, hull.position));
+      }
+    }
+  );
+  expect(actor(await bob.frame(), bob.id).health).toBeLessThan(hull.health);
+  const edge = hullRadiusForKit('hauler') + LASER.HIT_RADIUS;
+  expect(nearest).toBeGreaterThan(edge);
+  expect(nearest).toBeLessThan(edge + BOLT_STRIDE + 0.5);
+});
+
+test('A pilot’s bolt vanishes with the word that it struck a rock their page had not heard of, and a shot the server refuses with the refusal', async () => {
+  const world = await testWorld({
+    seed: 37,
+    scene: {
+      pilots: [{ name: 'Alice', kit: 'scout', at: FIELD }],
+      rocks: [],
+      joinProtection: false,
+    },
+  });
+  const alice = world.pilot('Alice');
+  const client = new PredictingClient(alice, await alice.frame(), ONE_WAY_FRAMES);
+  await flyTogether(world, [client], WARM_UP_FRAMES, () => face(0));
+  client.fire();
+  await flyTogether(world, [client], 3 * ONE_WAY_FRAMES, () => hold);
+  const [shot] = world.engine.laserCombat.shots();
+  if (!shot) {
+    throw new Error('The server never flew the shot');
+  }
+  // A chip of a rock broken elsewhere drifts across just ahead of the server's bolt. By the time
+  // Alice's page hears of it, the page's own bolt is long past the place.
+  const chip = { x: shot.position.x + 16, y: shot.position.y };
+  world.addRock({ id: 'chip', material: 'rubble', size: 12, at: chip });
+  await flyTogether(world, [client], 4, () => hold);
+  expect(world.engine.laserCombat.shots()).toHaveLength(0);
+  expect(client.boltsOf(alice.id)).toHaveLength(1);
+  expect(client.boltsOf(alice.id)[0]?.position.x).toBeGreaterThan(chip.x + 12);
+  await flyTogether(world, [client], ONE_WAY_FRAMES, () => hold);
+  expect(client.boltsOf(alice.id)).toHaveLength(0);
+
+  // Alice's page fires two more than her guns hold, all in one frame: her server flies the rest.
+  for (let shots = 0; shots < SHIP.MAX_LASERS + 2; shots++) {
+    client.fire();
+  }
+  await flyTogether(world, [client], ONE_WAY_FRAMES, () => hold);
+  expect(client.boltsOf(alice.id)).toHaveLength(SHIP.MAX_LASERS + 2);
+  await flyTogether(world, [client], ONE_WAY_FRAMES + 2, () => hold);
+  expect(world.engine.laserCombat.shots()).toHaveLength(SHIP.MAX_LASERS);
+  expect(client.boltsOf(alice.id)).toHaveLength(SHIP.MAX_LASERS);
+});
+
+test('Bolts pass through a rock a Hauler has in tow, on the Hauler’s screen and on a crewmate’s, though it was free when the crewmate’s page last heard', async () => {
+  const cargo = { x: FIELD.x + 120, y: FIELD.y };
+  const world = await testWorld({
+    seed: 31,
+    scene: {
+      pilots: [
+        { name: 'Bob', kit: 'hauler', at: FIELD },
+        { name: 'Alice', kit: 'scout', at: { x: FIELD.x, y: FIELD.y + 60 } },
+      ],
+      rocks: [{ id: 'cargo', material: 'metal', size: 20, at: cargo }],
+      joinProtection: false,
+    },
+  });
+  const [bob, alice] = [world.pilot('Bob'), world.pilot('Alice')];
+  const hauler = new PredictingClient(bob, await bob.frame(), ONE_WAY_FRAMES);
+  const crewmate = new PredictingClient(alice, await alice.frame(), ONE_WAY_FRAMES);
+  const clients = [hauler, crewmate];
+  const aim = (client: PredictingClient) => {
+    const rock = client.roid('cargo');
+    return face(rock ? headingTo(client.ship.position, rock.position) : 0);
+  };
+  /** How far past the rock, seen from their own hull, the last bolt `client` fired is drawn. */
+  const beyond = (client: PredictingClient): number => {
+    const rock = client.roid('cargo');
+    const bolt = client.boltsOf(client.pilot.id).at(-1);
+    const hull = client.ship.position;
+    return rock && bolt ? gap(bolt.position, hull) - gap(rock.position, hull) : 0;
+  };
+  bob.send('setHaulerUtility', { utilityId: 'tow_cable' });
+  await flyTogether(world, clients, WARM_UP_FRAMES, aim);
+
+  // Alice's bolt reaches the rock on her screen as Bob's line reaches it on the server's. Her page
+  // has it strike, then hears that the rock is in tow and the bolt lives, and flies it on.
+  crewmate.fire();
+  let struck = false;
+  let furthest = 0;
+  await flyTogether(world, clients, 160, aim, (frame) => {
+    if (frame === THROWN_AT) {
+      bob.send('useAbility');
+    }
+    struck ||= crewmate.boltsOf(alice.id).length === 0;
+    furthest = Math.max(furthest, struck ? beyond(crewmate) : 0);
+  });
+  expect(actor(latestFrame(bob), bob.id).harpoonTargetId).toBe('cargo');
+  expect(struck).toBe(true);
+  expect(furthest).toBeGreaterThan(60);
+
+  // From then on both pages fly a bolt straight through, drawn on every frame. Alice's first is
+  // still on its way out.
+  for (const client of clients) {
+    client.fire();
+  }
+  await flyTogether(world, clients, 90, aim, () => {
+    expect(clients.map((client) => client.boltsOf(client.pilot.id).length)).toEqual([1, 2]);
+  });
+  for (const client of clients) {
+    expect(beyond(client), client.pilot.name).toBeGreaterThan(60);
+  }
+  expect(rockIn(await bob.frame(), 'cargo').health).toBe(
+    rockIn(latestFrame(alice), 'cargo').health
+  );
+});
+
+test('A pilot whose ship lies against a rock can shoot it, though their guns stand inside its outline', async () => {
+  const SIZE = 40;
+  const world = await testWorld({
+    seed: 37,
+    scene: {
+      pilots: [{ name: 'Alice', kit: 'scout', at: FIELD }],
+      rocks: [
+        {
+          id: 'boulder',
+          material: 'metal',
+          size: SIZE,
+          at: { x: FIELD.x + SIZE + hullRadiusForKit('scout') + 0.5, y: FIELD.y },
+        },
+      ],
+      joinProtection: false,
+    },
+  });
+  const alice = world.pilot('Alice');
+  const client = new PredictingClient(alice, await alice.frame(), ONE_WAY_FRAMES);
+  await flyTogether(world, [client], WARM_UP_FRAMES, () => face(0));
+  const { health, position } = rockIn(await alice.frame(), 'boulder');
+  const shot = client.fire();
+  expect(gap(shot.position, position)).toBeLessThan(SIZE * 0.99);
+  await flyTogether(world, [client], 3 * ONE_WAY_FRAMES, () => hold);
+  expect(shot.landing?.targetId).toBe('boulder');
+  expect(rockIn(await alice.frame(), 'boulder').health).toBeLessThan(health);
+});
+
+test('A pilot can shoot their way out from under a mirror rock that has rolled over their guns', async () => {
+  const world = await testWorld({
+    seed: 37,
+    scene: {
+      pilots: [{ name: 'Alice', kit: 'scout', at: FIELD }],
+      rocks: [],
+      joinProtection: false,
+    },
+  });
+  const alice = world.pilot('Alice');
+  const client = new PredictingClient(alice, await alice.frame(), 1);
+  await flyTogether(world, [client], WARM_UP_FRAMES, () => face(0));
+  // Its near face lies just ahead of the guns, which point out through it.
+  const mirror = reflectiveMetalRock('mirror', { x: FIELD.x + 40, y: FIELD.y });
+  mirror.rotation = Math.PI / 4;
+  world.engine.asteroidLifecycle.insert(mirror);
+  const shot = client.fire();
+  expect(shot.position.x).toBeLessThan(mirror.position.x + mirror.size * Math.SQRT1_2);
+  await flyTogether(world, [client], 20, () => hold);
+  const [flown] = world.engine.laserCombat.shots();
+  expect(flown?.bounces).toBe(0);
+  expect(flown?.position.x).toBeGreaterThan(FIELD.x + 90);
 });

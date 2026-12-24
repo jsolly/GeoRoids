@@ -150,9 +150,9 @@ square receive one `surgeRing` event (`SurgeRingEvent`) and draw the band with
 ## Ricochet Court
 
 One permanent court northeast of Town Square uses the fixed segments in
-`shared/ricochetCourt.ts`. Client prediction and authoritative lasers query the
-same swept geometry through `shared/laserSurface.ts`, selecting the nearest
-surface before resolving other hits. The panels reflect from either side
+`shared/ricochetCourt.ts`. Client prediction and authoritative lasers fly every
+bolt with one function (`flyBolt` in `shared/boltFlight.ts`), which queries that
+geometry through `shared/laserSurface.ts` and resolves the nearest thing hit. The panels reflect from either side
 without changing shot energy or speed. They never participate in ship or
 asteroid collision and require no persistent records or protocol additions.
 The court is a public landmark on both maps; ordinary protection, ricochet
@@ -162,7 +162,7 @@ friendly fire, bounce limits, and shot expiration still apply.
 
 Every pilot uses snapshot v4 with `asteroidInteractions:1`, acknowledged by the
 server with a private resume token. Unsupported clients cannot join. The server
-owns projectile collisions, and clients render keyed projectile snapshots.
+owns projectile collisions, and clients fly the keyed projectile rows themselves.
 Reflective phenomena are generated with each world sector and persist with its
 deposits across restarts. Private resume tokens recover a
 browser's bank, cargo and purchase receipts across disconnects and server restarts.

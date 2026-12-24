@@ -1162,47 +1162,61 @@ test('A Hauler pushing a rock that another rock has already knocked away flies o
   expect(client.ship.serverOwnsMotion).toBe(false);
 });
 
-test('A parked pilot a boulder hits on their own screen, though another rock has just turned it aside, is thrown and flies on', async () => {
-  const world = await testWorld({
-    seed: 61,
-    scene: {
-      pilots: [{ name: 'Scout', kit: 'scout', at: FIELD }],
-      rocks: [
-        {
-          id: 'boulder',
-          material: 'metal',
-          size: 30,
-          at: { x: FIELD.x - 200, y: FIELD.y },
-          velocity: { x: 5, y: 0 },
-        },
-      ],
-      joinProtection: false,
-    },
-  });
-  const pilot = world.pilot('Scout');
-  const client = new PredictingClient(pilot, await pilot.frame(), ONE_WAY_FRAMES);
-  await flyTogether(world, [client], 10, () => hold);
-  const boulder = rockIn(latestFrame(pilot), 'boulder');
-  // Another rock knocks the boulder well clear of the pilot while their connection holds the news:
-  // by the time it lands, the boulder has struck them on their own screen.
-  client.stall(30);
-  world.addRock({
-    id: 'stray',
-    material: 'metal',
-    size: 30,
-    at: { x: boulder.position.x + boulder.velocity.x * 2, y: boulder.position.y + 62 },
-    velocity: { x: 0, y: -5 },
-  });
-  let fastest = 0;
-  await flyTogether(world, [client], 90, () => {
-    fastest = Math.max(fastest, Math.hypot(client.ship.velocity.x, client.ship.velocity.y));
-    return hold;
-  });
-  // The server never saw the two touch, so it sent no kick: the throw was the pilot's own bounce.
-  expect(client.diagnostics.report().localContacts).toBeGreaterThan(0);
-  expect(client.diagnostics.report().kicks).toBe(0);
-  expect(fastest).toBeGreaterThan(1.5 * SHIP.MAX_VELOCITY);
-  expect(client.epochs.size).toBe(1);
+test('A parked pilot a boulder hits on their own screen, though another rock has just turned it aside, is thrown and flies on, even when the network holds their word of it for three seconds', async () => {
+  for (const heldFrames of [0, 180]) {
+    const held = `held ${heldFrames} frames`;
+    const world = await testWorld({
+      seed: 61,
+      scene: {
+        pilots: [{ name: 'Scout', kit: 'scout', at: FIELD }],
+        rocks: [
+          {
+            id: 'boulder',
+            material: 'metal',
+            size: 30,
+            at: { x: FIELD.x - 200, y: FIELD.y },
+            velocity: { x: 5, y: 0 },
+          },
+          // Two more meet well off to the side while the poses are held: news of any rock must not
+          // make the server forget where the boulder was going.
+          { id: 'north', material: 'metal', size: 30, at: { x: FIELD.x, y: FIELD.y + 500 } },
+          {
+            id: 'south',
+            material: 'metal',
+            size: 30,
+            at: { x: FIELD.x, y: FIELD.y + 290 },
+            velocity: { x: 0, y: 1 },
+          },
+        ],
+        joinProtection: false,
+      },
+    });
+    const pilot = world.pilot('Scout');
+    const client = new PredictingClient(pilot, await pilot.frame(), ONE_WAY_FRAMES);
+    await flyTogether(world, [client], 10, () => hold);
+    const boulder = rockIn(latestFrame(pilot), 'boulder');
+    // Another rock knocks the boulder well clear of the pilot while their connection holds the news:
+    // by the time it lands, the boulder has struck them on their own screen.
+    client.stall(30);
+    client.losePose(heldFrames);
+    world.addRock({
+      id: 'stray',
+      material: 'metal',
+      size: 30,
+      at: { x: boulder.position.x + boulder.velocity.x * 2, y: boulder.position.y + 62 },
+      velocity: { x: 0, y: -5 },
+    });
+    let fastest = 0;
+    await flyTogether(world, [client], 90 + heldFrames, () => {
+      fastest = Math.max(fastest, Math.hypot(client.ship.velocity.x, client.ship.velocity.y));
+      return hold;
+    });
+    // The server never saw the two touch, so it sent no kick: the throw was the pilot's own bounce.
+    expect(client.diagnostics.report().localContacts, held).toBeGreaterThan(0);
+    expect(client.diagnostics.report().kicks, held).toBe(0);
+    expect(fastest, held).toBeGreaterThan(1.5 * SHIP.MAX_VELOCITY);
+    expect(client.epochs.size, held).toBe(1);
+  }
 });
 
 test('A pilot thrown by a boulder who fires, or switches tabs, before the throw has faded flies on from it', async () => {

@@ -676,3 +676,46 @@ hits. The lead looked at the pictures and agrees with the critic. Round 8, in or
   finds its faces. When it lands on the lead, merge it before timing. More detail must
   come from the material, not from more passes; nothing extra at phone size.
 - Rocks that burst at the first bolt stay with the gameplay wave. Do not change health.
+
+## Sound after its round 10 (2026-12-24)
+
+Round 10 won 9 and tied 1 of 10 and scored 7.5 (round 9: 6). Balancing worked: every
+short clip now wins. What is left is the long session. Round 11, in order:
+
+1. **Write a score, not a loop.** Today one 32.6 s loop in five layers plays all session,
+   and a firefight measures 0.6 dB above calm cruise. Compose four sections in the
+   repository's own synthesis, 60 to 90 s each with an A and a B phrase, each with its own
+   chords, bass line, tune and drum pattern: explore, work and haul, danger, homecoming
+   near a lit furnace. They share a tempo family and related keys, so that a change on a
+   bar line always works, and one short GeoRoids motif that the title, the homecoming and
+   the rich delivery all quote.
+   - Danger is heard within one bar: new harmony, full drums, a lead line, and 3 to 4 dB
+     more low end and drums than cruise. It lets go as round 9 set (4 to 6 s).
+   - Stingers, breaks and pickups follow the chord of the section that plays. One table of
+     chords per section, read by both the score and the effects.
+   - No section repeats itself exactly for at least three minutes of steady play: alternate
+     phrases, drop layers, vary fills by bar count. No clock or hidden randomness in shared
+     rules; the client's own seeded choice is fine.
+2. **Size and memory are part of the design.** The music is about 6 MB of MP3 today and
+   five decoded stems already cost about 60 MB. Keep decoded music at or under 80 MB on a
+   phone: hold the section that plays and the likely next one, load the rest quietly after
+   the player is in, and free what is far from use. The start of play waits for no music.
+   A failed load is logged as an error and the section that plays keeps playing.
+3. **Mining weight:** the local pilot's own hits get a 60 to 100 Hz thump of 40 to 80 ms
+   that grows as the rock weakens, still 5 to 6 dB under the break.
+4. **Laser and impact get opposite shapes:** a tight, bright, rising or static shot; the
+   falling sweep belongs to impacts only.
+5. **Big events own the top:** collision beeps, thruster bursts and ordinary hits come down
+   3 to 5 dB. The smash clears the score's bass and tow rumble 200 to 400 ms ahead, as the
+   break does, every time.
+6. **Damage bites:** a crunch and shard layer at 1 to 5 kHz in the first 50 ms. A heavy tow
+   sounds heavy: strain follows mass and stretch, and the score steps back under tension.
+7. **Width** on tails, reverb and pads only; transients and sub stay in the centre.
+
+The title's silence before the first tap is the browser's rule. The title piece owns a
+small "tap for sound" cue; you own the composed hit that the first tap plays.
+
+Judge it with one long recording: 4 minutes, one pilot through cruise, mining, a tow, a
+threat and a delivery, with the harness's loudness script. Report level, low end and note
+content per section. Recordings go to --runner arm. The score stays in code (stingers must
+follow its chords); no new Suno or ElevenLabs credits are needed for it.

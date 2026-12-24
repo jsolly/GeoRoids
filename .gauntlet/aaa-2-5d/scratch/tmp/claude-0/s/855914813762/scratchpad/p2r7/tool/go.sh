@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# go.sh NAME SPEC...: draw each spec file (big.json, ring.json, move.json, mix.json, seq.json, play.json) into NAME-<sheet>.png here
+# go.sh NAME SPEC...: draw level.json act.json head.json twin.json start.json fire.json weave.json small.json mid.json small2.json bank.json into NAME-<sheet>.png
 set -e
 cd "$(dirname "$0")"
 export PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers

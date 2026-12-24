@@ -57,10 +57,13 @@ export class NetClock {
   private trip = 0;
   private renderTick: number | undefined;
   private lastAck = -1;
+  /** Steps the page still owes in this paint, the one being flown included. */
+  private owed = 0;
 
   /** One local simulation frame passed; the drawn timeline eases toward its target. */
   advanceFrame(): void {
     this.frame += 1;
+    this.owed = Math.max(0, this.owed - 1);
     const target = this.renderTarget();
     if (this.renderTick === undefined || target === undefined) {
       this.renderTick = target;
@@ -87,10 +90,19 @@ export class NetClock {
         receipt.value -= late;
       }
     }
+    this.owed = owed;
     this.frame += dropped;
     if (this.renderTick !== undefined) {
       this.renderTick += dropped;
     }
+  }
+
+  /**
+   * Whether the step being flown was due by server `tick` and a later one waits behind it, as when
+   * a page that stalled catches up. The step due now never was, however the clock is measured.
+   */
+  owedSince(tick: number): boolean {
+    return this.owed > 0 && this.predictionTick() <= tick;
   }
 
   /** The newest snapshot tick heard, or 0 before any. */

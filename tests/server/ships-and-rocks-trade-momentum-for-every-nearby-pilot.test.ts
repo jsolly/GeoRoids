@@ -1,7 +1,7 @@
 /* @vitest-environment node */
 import { expect, it as test } from 'vitest';
 import { hullRadiusForKit } from '../../shared/shipKits';
-import { actor, rockIn, testWorld } from './server.helpers';
+import { actor, flyTogether, PredictingClient, rockIn, testWorld, thrustX } from './server.helpers';
 
 /** Open field far from Town Square's furnace intake and the landmark belt. */
 const FIELD = { x: -9_000, y: 9_000 };
@@ -109,4 +109,40 @@ test('A pilot can watch two drifting rocks knock apart instead of passing throug
   expect(impact?.kinds).toEqual(['rock', 'rock']);
   await faraway.settle();
   expect(faraway.impacts).toEqual([]);
+});
+
+test('A Hauler leaning on a boulder at full thrust drives it no faster than she flies the same line through open sky', async () => {
+  // Her line runs straight up a steep slope, where only a hull along the contours flies faster.
+  const foot = { x: -6_350, y: 9_750 };
+  const boulder = {
+    id: 'boulder',
+    material: 'metal',
+    size: 30,
+    at: { x: foot.x + 80, y: foot.y },
+  } as const;
+  /** Her top speed over four seconds of full thrust, and how often she touched a rock. */
+  const flight = async (rocks: readonly (typeof boulder)[]) => {
+    const world = await testWorld({
+      seed: 23,
+      scene: { pilots: [{ name: 'Hauler', kit: 'hauler', at: foot }], rocks },
+    });
+    const hauler = world.pilot('Hauler');
+    const client = new PredictingClient(hauler, await hauler.frame(), 9);
+    let fastest = 0;
+    await flyTogether(
+      world,
+      [client],
+      240,
+      () => thrustX(1),
+      () => {
+        fastest = Math.max(fastest, Math.hypot(client.ship.velocity.x, client.ship.velocity.y));
+      }
+    );
+    return { fastest, contacts: client.diagnostics.report().localContacts };
+  };
+  const open = await flight([]);
+  const leaning = await flight([boulder]);
+  // She leaned on it for a second at least, not just rammed it once.
+  expect(leaning.contacts).toBeGreaterThan(60);
+  expect(leaning.fastest).toBeLessThanOrEqual(open.fastest + 0.01);
 });

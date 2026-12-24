@@ -257,6 +257,28 @@ Round 5 scored 7.4 (round 4: 6.5), won 5 and tied 1 of 11. Round 6:
   before and after, and stay within 1.5 ms of speed-draw.
 - Then the hit reaction, and one signature break per mineral.
 
+## Ships after their round 6 (2026-12-24)
+
+Round 6 scored 6.8 (6, then 6.5 before it), won 2 and tied 2 of 11. The bank,
+silhouettes and crew colours now work. The hull keeps losing: in level flight,
+which is most of play, it is one bright crew-coloured material. More light
+tuning on flat-coloured planes has not fixed that in three rounds, so round 7
+changes how the hull is made:
+
+- Give the play hull real materials seen from above: crew paint on 55 to 60% of
+  it and never above about 75% brightness, gunmetal engines and struts,
+  near-black recesses, a larger glass canopy with a moving highlight, one pale
+  marking per pilot, small running lights. Prefer a small top-down texture set
+  (material, normal, occlusion) baked in Blender from the detailed hero ship,
+  so that the ship in play is the ship in the hangar. The shader lights it, and
+  the bank still works. Merge gauntlet/aaa-2-5d-speed-draw (7128248) first and
+  measure a frame on a Mac before and after.
+- Judge every change on the level 'straight' frame at phone size first.
+- Flames: a small white core, then crew colour. No square cut-off at thrust
+  start, no S-shaped hoses on small corrections. The Hauler's burn and shots
+  are heavier than the Scout's.
+- Flash, barrel and bolt line up; bolts are longer and hotter.
+
 ## Cleaning up the shared scratchpad
 
 Every agent works in one scratchpad. Keep your files in one folder named after your job, and at the end delete that one folder by its full path. Never delete by pattern: on 2026-12-23 `rm -rf r4*` took the round-4 audio folder (451 MB) and other agents' logs with it, and nothing could bring them back. List a folder before you delete it, and leave what you did not make.

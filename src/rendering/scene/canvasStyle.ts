@@ -10,6 +10,7 @@ export type SceneCanvasContext = Pick<
   | 'closePath'
   | 'createLinearGradient'
   | 'createRadialGradient'
+  | 'drawImage'
   | 'fillRect'
   | 'fillStyle'
   | 'globalAlpha'
@@ -20,9 +21,11 @@ export type SceneCanvasContext = Pick<
   | 'lineWidth'
   | 'moveTo'
   | 'restore'
+  | 'rotate'
   | 'save'
   | 'setTransform'
   | 'strokeStyle'
+  | 'translate'
 > & {
   fill(): void;
   stroke(): void;

@@ -24,12 +24,14 @@ const HEAVY_HIT = 0.25;
 const HIT_MERGE_MS = 420;
 /** A hull reading stays up this long after a hit, then hides while the hull is sound. */
 const READOUT_MS = 2600;
-/** A hull at or above this share is sound: no percentage, and no ring on your own ship. */
+/** A hull at or above this share is sound: no ring and no percentage on any ship. */
 const HULL_SOUND = 0.995;
 /** The AI worker's hull green (`CREW_LOOK.worker`). */
 const WORKER_INK = '#65D6A4';
 /** Rescue pulses and hit sparks reach this far past the ring. */
 const RING_BLEED = 30;
+/** A downed pilot's medallion, in HUD units. */
+const RESCUE_R = { desktop: 25, phone: 21 } as const;
 const SPAWN_SHIELD_FRAMES = SHIP.INVINCIBILITY_DURATION_FRAMES;
 
 interface TagMemory {
@@ -43,11 +45,12 @@ interface TagMemory {
 const screen = { x: 0, y: 0 };
 
 /**
- * Crew status at the point of action: every partner's ship wears a hull arc in their callsign
- * color, with a percentage once they are hurt, and a bright nameplate under the hull; your own
- * ship wears a slim arc only while it is hurt, so the ring never outweighs the hull. A spawn
- * shield shows as a bubble, and a hit rings the ship red, points a crescent at what hit you and
- * throws the damage out as a large outlined figure on the side away from the blow. A partner
+ * Crew status at the point of action: every partner's ship wears a nameplate in their callsign
+ * color, and once they are hurt a hull arc and the percentage under their name; your own ship
+ * wears a slim arc only while it is hurt. A sound crew in formation is therefore names and hulls,
+ * never a knot of rings. A spawn shield shows as a bubble. Your own hit rings the ship red, points
+ * a crescent at what hit you and throws the damage out as one figure on the side away from the
+ * blow; a partner's only blinks their ring, because the number is theirs to read. A partner
  * out of sight, past the edge or under a HUD panel, loses the tag; the edge markers put a beacon
  * there instead.
  */
@@ -66,8 +69,6 @@ export class ShipTags {
     covers: readonly HudCover[],
     labels: HudLabels,
     damage: HudDamage,
-    /** The hull call-out is up and already reads the hull, so the ship's own ring does not. */
-    calledOut: boolean,
     compact: boolean,
     now: number
   ): void {
@@ -127,7 +128,6 @@ export class ShipTags {
         ringR,
         labels,
         damage,
-        calledOut,
         compact,
         now
       );
@@ -153,7 +153,6 @@ export class ShipTags {
     ringR: number,
     labels: HudLabels,
     damage: HudDamage,
-    calledOut: boolean,
     compact: boolean,
     now: number
   ): void {
@@ -161,6 +160,8 @@ export class ShipTags {
     const callsign = crewCallsigns.colorOf(player.id, player.color);
     const rescue = crew.find((member) => member.id === player.id)?.rescue ?? null;
     if (rescue) {
+      const across = (compact ? RESCUE_R.phone : RESCUE_R.desktop) * 2 + 6;
+      labels.reserve(screen.x, screen.y, across, across);
       this.rescueBeacon(ctx, screen.x, screen.y, rescue, compact, now);
       if (!local) {
         this.nameplate(
@@ -168,7 +169,10 @@ export class ShipTags {
           labels,
           player.id,
           player.name,
-          rescue.revive === null ? `RESCUE ${formatClock(rescue.seconds)}` : 'REVIVING',
+          {
+            text: rescue.revive === null ? `RESCUE ${formatClock(rescue.seconds)}` : 'REVIVING',
+            ink: RESCUE_INK,
+          },
           compact ? 34 : 40,
           RESCUE_INK,
           compact
@@ -191,7 +195,21 @@ export class ShipTags {
     if (local) {
       damage.drawCrescent(ctx, screen, ringR, now);
     }
-    if (local && !showFigure) {
+    if (!local) {
+      this.nameplate(
+        ctx,
+        labels,
+        player.id,
+        player.name,
+        showFigure
+          ? { text: `${Math.ceil(ratio * 100)}% HULL`, ink: hullInk(ratio, '#F3F6FF') }
+          : null,
+        (showFigure ? ringR : shipR * 1.2) + 4,
+        callsign,
+        compact
+      );
+    }
+    if (!showFigure) {
       return;
     }
     this.arc(
@@ -208,32 +226,24 @@ export class ShipTags {
       compact,
       now
     );
-    if (showFigure && !(local && calledOut)) {
-      this.hullReading(ctx, labels, player.id, ringR, ratio, callsign, local, compact);
-    }
     if (hitAge >= 0 && hitAge < HIT_RING_MS) {
       this.hitRing(ctx, screen.x, screen.y, ringR, hitAge / HIT_RING_MS, force);
     }
-    if (hitAge >= 0 && hitAge < HIT_FIGURE_MS && memory.hitAmount >= 1) {
+    if (local && hitAge >= 0 && hitAge < HIT_FIGURE_MS && memory.hitAmount >= 1) {
       // Your damage flies out on the side away from the blow, so it never sits on the rock.
-      const bearing = local ? damage.hitBearing(now) : Number.NaN;
+      const bearing = damage.hitBearing(now);
       const away = Number.isNaN(bearing) ? -Math.PI / 2 : bearing + Math.PI;
       // Thrown sideways it needs its own half width of room, or it would sit on the hull.
       const reach = ringR + 18 + Math.abs(Math.cos(away)) * (compact ? 16 : 22);
       this.hitFigure(
         ctx,
         labels,
-        player.id,
         { x: Math.cos(away) * reach, y: Math.sin(away) * reach },
         memory.hitAmount,
         force,
         hitAge / HIT_FIGURE_MS,
-        local,
         compact
       );
-    }
-    if (!local) {
-      this.nameplate(ctx, labels, player.id, player.name, null, ringR + 4, callsign, compact);
     }
   }
 
@@ -250,7 +260,7 @@ export class ShipTags {
     compact: boolean,
     now: number
   ): void {
-    const r = compact ? 21 : 25;
+    const r = compact ? RESCUE_R.phone : RESCUE_R.desktop;
     const reviving = rescue.revive !== null;
     const ink = reviving ? HUD_INK.health : RESCUE_INK;
     for (const offset of [0, 0.5]) {
@@ -355,39 +365,6 @@ export class ShipTags {
     }
   }
 
-  /** The hull left, at the ring's upper right, in the color of the hull's state. */
-  private hullReading(
-    ctx: CanvasRenderingContext2D,
-    labels: HudLabels,
-    id: string,
-    ringR: number,
-    ratio: number,
-    callsign: string,
-    local: boolean,
-    compact: boolean
-  ): void {
-    const px = compact ? 12 : 13;
-    const text = `${Math.round(ratio * 100)}%`;
-    // Your own figure is pale while the hull is sound: it only shows when you have just been hurt.
-    const ink = hullInk(ratio, local ? '#F3F6FF' : callsign);
-    ctx.font = valueFont(px, 800);
-    const width = ctx.measureText(text).width + 4;
-    const out = ringR * 0.72 + 6;
-    labels.request({
-      id: `hull:${id}`,
-      rank: local ? LABEL_RANK.ownDamage : LABEL_RANK.crewHull,
-      width,
-      height: px + 3,
-      spots: [
-        { x: screen.x + out + width / 2, y: screen.y - out },
-        { x: screen.x - out - width / 2, y: screen.y - out },
-        { x: screen.x + ringR + 8 + width / 2, y: screen.y },
-        { x: screen.x - ringR - 8 - width / 2, y: screen.y },
-      ],
-      paint: (target, x, y) => outlined(target, text, x, y, valueFont(px, 800), 3.5, ink),
-    });
-  }
-
   /** `force` is 0..1 how heavy the blow was: a scratch blinks the ring, a crash throws sparks. */
   private hitRing(
     ctx: CanvasRenderingContext2D,
@@ -436,17 +413,14 @@ export class ShipTags {
   private hitFigure(
     ctx: CanvasRenderingContext2D,
     labels: HudLabels,
-    id: string,
     offset: { x: number; y: number },
     amount: number,
     force: number,
     t: number,
-    local: boolean,
     compact: boolean
   ): void {
     const pop = t < 0.12 ? 0.6 + (t / 0.12) * 0.7 : 1.3 - Math.min(0.3, (t - 0.12) * 0.9);
-    const full = local ? (compact ? 28 : 34) : compact ? 18 : 20;
-    const px = full * (0.5 + 0.5 * force) * pop;
+    const px = (compact ? 28 : 34) * (0.5 + 0.5 * force) * pop;
     // A graze is gone in half the time a crash stays up.
     const life = Math.min(1, t / (0.5 + 0.5 * force));
     const alpha = life < 0.65 ? 1 : 1 - (life - 0.65) / 0.35;
@@ -462,12 +436,12 @@ export class ShipTags {
       y: screen.y + offset.y * sy - rise,
     });
     labels.request({
-      id: `hit:${id}`,
-      rank: local ? LABEL_RANK.ownDamage + 1 : LABEL_RANK.crewDamage,
+      id: 'own-hit',
+      rank: LABEL_RANK.ownDamage,
       width,
       height: px,
       spots: [spot(1, 1), spot(1, -1), spot(-1, 1), spot(-1, -1)],
-      ...(local ? { fixed: true } : {}),
+      fixed: true,
       paint: (target, x, y) => {
         target.globalAlpha *= alpha;
         target.font = valueFont(px, 900);
@@ -521,7 +495,7 @@ export class ShipTags {
     labels: HudLabels,
     id: string,
     name: string,
-    status: string | null,
+    status: { text: string; ink: string } | null,
     reach: number,
     ink: string,
     compact: boolean
@@ -529,7 +503,10 @@ export class ShipTags {
     const px = compact ? 13 : 14;
     const plate = plateLabel(
       ctx,
-      [{ text: name, px, ink }, ...(status === null ? [] : [{ text: status, px: px - 2, ink }])],
+      [
+        { text: name, px, ink },
+        ...(status === null ? [] : [{ text: status.text, px: px - 1.5, ink: status.ink }]),
+      ],
       ink
     );
     labels.request({
@@ -570,25 +547,4 @@ function clipOutPanels(
       ctx.clip('evenodd');
     }
   }
-}
-
-/** Text with a dark keyline, centered on a point: legible over rock, flame and floor lines. */
-function outlined(
-  ctx: CanvasRenderingContext2D,
-  text: string,
-  x: number,
-  y: number,
-  font: string,
-  keyline: number,
-  ink: string
-): void {
-  ctx.font = font;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.lineJoin = 'round';
-  ctx.lineWidth = keyline;
-  ctx.strokeStyle = 'rgba(0, 0, 10, 0.85)';
-  ctx.strokeText(text, x, y);
-  ctx.fillStyle = ink;
-  ctx.fillText(text, x, y);
 }

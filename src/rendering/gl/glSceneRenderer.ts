@@ -1,6 +1,7 @@
 /**
  * The WebGL2 world backend. It draws one `SceneFrame` per animation frame in at
- * most 13 draw calls plus four per hero hull: contours, floor lines, two
+ * most 14 draw calls plus four per hero hull: the floor's surge field,
+ * contours, floor lines, two
  * shadow passes, rocks, models, air lines, exhaust ribbons, particles, then bright
  * pass, two blur passes and one composite; each hero adds its shadow, its light
  * for the bloom, its tile and the quad that lays the tile over the finished world.
@@ -17,14 +18,19 @@
 
 import type { ContourLevel } from '../../physics/terrain/contours';
 import { GpuResources } from '../gpuResources';
+import { floorGrainTile, GRAIN_SIZE } from '../scene/floorGrain';
 import {
   CONTOUR_INK,
+  CONTOUR_LOCK_LOOK,
   type ContourInkStyle,
   contourInk,
   contourRowKey,
   FLOOR_LIGHT_ROW,
   type FloorRelief,
+  packFloorControls,
 } from '../scene/floorLook';
+import { FLOOR_SURGE } from '../scene/floorSurge';
+import { HEADLIGHT, HEADLIGHT_ROW } from '../scene/headlights';
 import { ATLAS_PAGE_VERTICES, type MeshEntry, meshAtlas } from '../scene/meshes';
 import { MESH_FLOATS_PER_VERTEX } from '../scene/meshGeometry';
 import { PARTICLE_FLOATS } from '../scene/particles';
@@ -39,6 +45,8 @@ import {
   RIBBON_VERTEX,
   ROCK_ROW,
   type SceneFrame,
+  type SceneView,
+  SURGE_ROW,
 } from '../scene/sceneFrame';
 import { hexToRgb, SHADOW_DIRECTION } from '../scene/shading';
 import { fittedShips } from '../scene/shipFits';
@@ -47,8 +55,13 @@ import {
   BLUR_FRAGMENT,
   BRIGHT_FRAGMENT,
   COMPOSITE_FRAGMENT,
+  COMPOSITE_TILES,
+  COMPOSITE_VERTEX,
+  CONTOUR_COLUMNS,
   EFFECT_HEIGHT,
   FULLSCREEN_VERTEX,
+  HEADLIGHT_FRAGMENT,
+  HEADLIGHT_VERTEX,
   LINE_FRAGMENT,
   LINE_VERTEX,
   MESH_FRAGMENT,
@@ -61,12 +74,16 @@ import {
   ROCK_SHADOW_FRAGMENT,
   ROCK_SHADOW_VERTEX,
   ROCK_VERTEX,
+  SURGE_FRAGMENT,
+  SURGE_VERTEX,
 } from './glShaders';
 import { HeroHulls } from './heroHulls';
 
 type Segment = ContourLevel['segments'][number];
 
 const VOID = hexToRgb('#000011');
+/** Mip levels of the grain tile, down to one texel. */
+const GRAIN_LEVELS = Math.log2(GRAIN_SIZE) + 1;
 const BLOOM_THRESHOLD = 0.92;
 const BLOOM_GAIN = 0.85;
 interface GlTargetConfig {
@@ -117,6 +134,15 @@ function longestSceneMesh(frame: SceneFrame): number {
   return longest;
 }
 
+/** The strip one contour segment draws: `CONTOUR_COLUMNS` pairs of (share along it, side). */
+function contourStrip(): Float32Array {
+  const corners = new Float32Array(CONTOUR_COLUMNS * 4);
+  for (let i = 0; i < CONTOUR_COLUMNS; i++) {
+    corners.set([i / (CONTOUR_COLUMNS - 1), 1, i / (CONTOUR_COLUMNS - 1), -1], i * 4);
+  }
+  return corners;
+}
+
 interface Program<Name extends string = string> {
   program: WebGLProgram;
   uniforms: Record<Name, WebGLUniformLocation>;
@@ -136,6 +162,11 @@ interface Targets {
   bloomBFbo: WebGLFramebuffer;
   bloomWidth: number;
   bloomHeight: number;
+  /** The floor's surge field, `FLOOR_SURGE.divisor` times smaller than the canvas. */
+  surge: WebGLTexture;
+  surgeFbo: WebGLFramebuffer;
+  surgeWidth: number;
+  surgeHeight: number;
   renderbuffers: WebGLRenderbuffer[];
 }
 
@@ -150,16 +181,22 @@ export class GlSceneRenderer {
     | 'u_height'
     | 'u_widthScale'
     | 'u_glowAlpha'
+    | 'u_focusLine'
     | 'u_focus'
+    | 'u_reach'
     | 'u_pulse'
     | 'u_focusColor'
-    | 'u_focusRail'
     | 'u_floorLit'
     | 'u_floor'
     | 'u_floorMap'
     | 'u_lights'
     | 'u_lightCount'
+    | 'u_surge'
+    | 'u_surgeView'
+    | 'u_surgeStep'
   >;
+  private readonly surge: Program<'u_view'>;
+  private readonly headlight: Program<'u_view'>;
   private readonly mesh: Program<
     | 'u_view'
     | 'u_atlas'
@@ -180,18 +217,23 @@ export class GlSceneRenderer {
     | 'u_scene'
     | 'u_bloom'
     | 'u_floor'
+    | 'u_grain'
     | 'u_bloomGain'
     | 'u_aspect'
     | 'u_sceneRect'
     | 'u_world'
+    | 'u_floorControls'
     | 'u_floorMap'
     | 'u_void'
     | 'u_dustScale'
     | 'u_dustStreak'
     | 'u_lights'
     | 'u_lightCount'
+    | 'u_surge'
+    | 'u_surgeStep'
   >;
   private readonly atlas: WebGLTexture;
+  private readonly grain: WebGLTexture;
   private readonly heroes: HeroHulls;
   private readonly contourArray: WebGLVertexArrayObject;
   private readonly contourBuffer: WebGLBuffer;
@@ -200,7 +242,9 @@ export class GlSceneRenderer {
   private contourCount = 0;
   private readonly contourSources: (readonly Segment[])[] = [];
   private readonly ink: ContourInkStyle = { color: [0, 0, 0], alpha: 0, halfWidth: 0, glow: 0 };
+  /** The relief twice: half floats to filter, and the heights as full floats to fetch. */
   private floorTexture: WebGLTexture | null = null;
+  private floorControls: WebGLTexture | null = null;
   private floorDim = 0;
   private floorSource: FloorRelief | null = null;
   private readonly floorArray: WebGLVertexArrayObject;
@@ -216,6 +260,10 @@ export class GlSceneRenderer {
   private formVersion = 0;
   private readonly ribbonArray: WebGLVertexArrayObject;
   private readonly ribbonBuffer: WebGLBuffer;
+  private readonly surgeArray: WebGLVertexArrayObject;
+  private readonly surgeBuffer: WebGLBuffer;
+  private readonly headlightArray: WebGLVertexArrayObject;
+  private readonly headlightBuffer: WebGLBuffer;
   private readonly particleArray: WebGLVertexArrayObject;
   private readonly particleBuffer: WebGLBuffer;
   private readonly particleCapacity: number;
@@ -268,16 +316,22 @@ export class GlSceneRenderer {
       'u_height',
       'u_widthScale',
       'u_glowAlpha',
+      'u_focusLine',
       'u_focus',
+      'u_reach',
       'u_pulse',
       'u_focusColor',
-      'u_focusRail',
       'u_floorLit',
       'u_floor',
       'u_floorMap',
       'u_lights',
       'u_lightCount',
+      'u_surge',
+      'u_surgeView',
+      'u_surgeStep',
     ]);
+    this.surge = this.link(SURGE_VERTEX, SURGE_FRAGMENT, ['u_view']);
+    this.headlight = this.link(HEADLIGHT_VERTEX, HEADLIGHT_FRAGMENT, ['u_view']);
     this.mesh = this.link(MESH_VERTEX, MESH_FRAGMENT, [
       'u_view',
       'u_atlas',
@@ -309,20 +363,24 @@ export class GlSceneRenderer {
       'u_sceneRect',
     ]);
     this.blur = this.link(FULLSCREEN_VERTEX, BLUR_FRAGMENT, ['u_source', 'u_direction']);
-    this.composite = this.link(FULLSCREEN_VERTEX, COMPOSITE_FRAGMENT, [
+    this.composite = this.link(COMPOSITE_VERTEX, COMPOSITE_FRAGMENT, [
       'u_scene',
       'u_bloom',
       'u_floor',
+      'u_grain',
       'u_bloomGain',
       'u_aspect',
       'u_sceneRect',
       'u_world',
+      'u_floorControls',
       'u_floorMap',
       'u_void',
       'u_dustScale',
       'u_dustStreak',
       'u_lights',
       'u_lightCount',
+      'u_surge',
+      'u_surgeStep',
     ]);
 
     const atlasData = meshAtlas();
@@ -338,6 +396,24 @@ export class GlSceneRenderer {
     this.nearest();
     this.fitsUploaded = [...fittedShips()];
 
+    this.grain = owner.texture(GRAIN_SIZE, GRAIN_SIZE, gl.RGBA8, GRAIN_LEVELS);
+    gl.texSubImage2D(
+      gl.TEXTURE_2D,
+      0,
+      0,
+      0,
+      GRAIN_SIZE,
+      GRAIN_SIZE,
+      gl.RGBA,
+      gl.UNSIGNED_BYTE,
+      floorGrainTile()
+    );
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+
     const corners = owner.buffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, corners);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, -1, 1, -1, 0, 1, 1, 1]), gl.STATIC_DRAW);
@@ -346,7 +422,10 @@ export class GlSceneRenderer {
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
 
     this.contourBuffer = owner.buffer();
-    this.contourArray = this.lineArray(corners, this.contourBuffer, 0);
+    const strip = owner.buffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, strip);
+    gl.bufferData(gl.ARRAY_BUFFER, contourStrip(), gl.STATIC_DRAW);
+    this.contourArray = this.lineArray(strip, this.contourBuffer, 0);
 
     this.floorCapacity = capacity.floorLines;
     this.lineBuffer = owner.buffer();
@@ -386,6 +465,22 @@ export class GlSceneRenderer {
       gl.vertexAttribPointer(i, 4, gl.FLOAT, false, RIBBON_VERTEX * 4, i * 16);
     }
     gl.bindVertexArray(null);
+
+    this.surgeBuffer = owner.buffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.surgeBuffer);
+    gl.bufferData(gl.ARRAY_BUFFER, capacity.surges * SURGE_ROW * 4, gl.DYNAMIC_DRAW);
+    this.surgeArray = this.instanceArray(this.surgeBuffer, SURGE_ROW, SURGE_ROW / 4, 0, null);
+
+    this.headlightBuffer = owner.buffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.headlightBuffer);
+    gl.bufferData(gl.ARRAY_BUFFER, HEADLIGHT.capacity * HEADLIGHT_ROW * 4, gl.DYNAMIC_DRAW);
+    this.headlightArray = this.instanceArray(
+      this.headlightBuffer,
+      HEADLIGHT_ROW,
+      HEADLIGHT_ROW / 4,
+      0,
+      null
+    );
 
     this.particleCapacity = capacity.particles;
     this.particleBuffer = owner.buffer();
@@ -448,11 +543,12 @@ export class GlSceneRenderer {
     }
     if (current) {
       this.owner.releaseTargets(
-        [current.scene, current.bloomA, current.bloomB],
+        [current.scene, current.bloomA, current.bloomB, current.surge],
         [
           current.sceneFbo,
           current.bloomAFbo,
           current.bloomBFbo,
+          current.surgeFbo,
           ...(current.msaaFbo ? [current.msaaFbo] : []),
         ],
         current.renderbuffers
@@ -511,12 +607,19 @@ export class GlSceneRenderer {
     const bloomBFbo = this.owner.framebuffer();
     gl.bindFramebuffer(gl.FRAMEBUFFER, bloomBFbo);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, bloomB, 0);
+    const surgeWidth = Math.max(1, Math.ceil(config.width / FLOOR_SURGE.divisor));
+    const surgeHeight = Math.max(1, Math.ceil(config.height / FLOOR_SURGE.divisor));
+    const surge = this.owner.texture(surgeWidth, surgeHeight, format);
+    this.linear();
+    const surgeFbo = this.owner.framebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, surgeFbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, surge, 0);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     const colorBytes = config.width * config.height * texelBytes;
     const bytes =
       colorBytes * (samples >= 2 ? 1 + samples : 1) +
       config.width * config.height * 4 * Math.max(1, samples) +
-      bloomWidth * bloomHeight * texelBytes * 2;
+      (bloomWidth * bloomHeight * 2 + surgeWidth * surgeHeight) * texelBytes;
     this.targets = {
       width: config.width,
       height: config.height,
@@ -531,6 +634,10 @@ export class GlSceneRenderer {
       bloomBFbo,
       bloomWidth,
       bloomHeight,
+      surge,
+      surgeFbo,
+      surgeWidth,
+      surgeHeight,
       renderbuffers,
     };
     this.frameStats.samples = samples;
@@ -598,6 +705,7 @@ export class GlSceneRenderer {
     this.upload(frame);
     const least = this.warming ? 1 : 0;
     const floorLineCount = Math.max(least, frame.floorLineCount);
+    const headlightCount = Math.max(least, frame.headlightCount);
     const rockCount = Math.max(least, frame.rockCount);
     const meshCount = Math.max(least, frame.meshCount);
     const lineCount = Math.max(least, frame.lineCount);
@@ -611,6 +719,8 @@ export class GlSceneRenderer {
     // The governed part of the fixed scene target.
     const sceneWidth = Math.max(1, Math.round(targets.width * this.sceneScale));
     const sceneHeight = Math.max(1, Math.round(targets.height * this.sceneScale));
+
+    this.gatherSurge(frame, targets, viewX, viewY);
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, targets.msaaFbo ?? targets.sceneFbo);
     gl.viewport(0, 0, sceneWidth, sceneHeight);
@@ -630,9 +740,28 @@ export class GlSceneRenderer {
     gl.uniform1f(lu.u_pixel as WebGLUniformLocation, pixel);
     gl.uniform1f(lu.u_height as WebGLUniformLocation, 0);
     const focus = frame.contourFocus;
-    gl.uniform4f(lu.u_focus as WebGLUniformLocation, focus.x, focus.y, focus.strength, focus.level);
-    gl.uniform1f(lu.u_focusRail as WebGLUniformLocation, focus.rail);
-    gl.uniform2f(lu.u_pulse as WebGLUniformLocation, focus.pulseRadius, focus.pulseStrength);
+    const lockLight =
+      focus.strength > 0 || focus.pulseStrength > 0
+        ? focus.strength * (1 + CONTOUR_LOCK_LOOK.leadGain) +
+          focus.pulseStrength +
+          focus.flowStrength
+        : 0;
+    gl.uniform3f(lu.u_focusLine as WebGLUniformLocation, focus.level, focus.rail, lockLight);
+    gl.uniform4f(
+      lu.u_focus as WebGLUniformLocation,
+      focus.along,
+      focus.loop,
+      focus.way,
+      focus.strength
+    );
+    gl.uniform2f(lu.u_reach as WebGLUniformLocation, focus.ahead, focus.behind);
+    gl.uniform4f(
+      lu.u_pulse as WebGLUniformLocation,
+      focus.pulseReach,
+      focus.pulseStrength,
+      focus.flowAt,
+      focus.flowStrength
+    );
     gl.uniform3f(
       lu.u_focusColor as WebGLUniformLocation,
       focus.color[0],
@@ -649,18 +778,39 @@ export class GlSceneRenderer {
       lu.u_lightCount as WebGLUniformLocation,
       frame
     );
+    this.bindSurge(
+      targets,
+      view,
+      lu.u_surge as WebGLUniformLocation,
+      lu.u_surgeStep as WebGLUniformLocation
+    );
+    gl.uniform4f(
+      lu.u_surgeView as WebGLUniformLocation,
+      view.centerX,
+      view.centerY,
+      view.zoom / view.width,
+      view.zoom / view.height
+    );
     if (this.contourCount > 0) {
       // MAX, not additive: neighbouring capsules overlap at every joint, and summing
       // their glow would bead each line with bright dots. Contours draw first, so
       // nothing beneath them is lost.
       gl.blendEquation(gl.MAX);
       gl.bindVertexArray(this.contourArray);
-      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.contourCount);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, CONTOUR_COLUMNS * 2, this.contourCount);
       gl.blendEquation(gl.FUNC_ADD);
       stats.drawCalls += 1;
     }
-    gl.uniform4f(lu.u_focus as WebGLUniformLocation, 0, 0, 0, 0);
-    gl.uniform2f(lu.u_pulse as WebGLUniformLocation, 0, 0);
+    if (headlightCount > 0) {
+      gl.useProgram(this.headlight.program);
+      const hu = this.headlight.uniforms;
+      gl.uniform4f(hu.u_view as WebGLUniformLocation, view.centerX, view.centerY, viewX, viewY);
+      gl.bindVertexArray(this.headlightArray);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, headlightCount);
+      stats.drawCalls += 1;
+      gl.useProgram(this.line.program);
+    }
+    gl.uniform3f(lu.u_focusLine as WebGLUniformLocation, 0, 0, 0);
     gl.uniform1f(lu.u_floorLit as WebGLUniformLocation, 0);
     gl.uniform1f(lu.u_widthScale as WebGLUniformLocation, 1);
     gl.uniform1f(lu.u_glowAlpha as WebGLUniformLocation, LINE_GLOW_ALPHA);
@@ -770,6 +920,9 @@ export class GlSceneRenderer {
     gl.disable(gl.DEPTH_TEST);
     gl.disable(gl.BLEND);
 
+    // Nothing reads the depth again, nor the samples once resolved: a tile-based GPU then need
+    // not write them out to memory.
+    gl.invalidateFramebuffer(gl.FRAMEBUFFER, [gl.DEPTH_ATTACHMENT]);
     if (targets.msaaFbo) {
       gl.bindFramebuffer(gl.READ_FRAMEBUFFER, targets.msaaFbo);
       gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, targets.sceneFbo);
@@ -785,6 +938,7 @@ export class GlSceneRenderer {
         gl.COLOR_BUFFER_BIT,
         gl.NEAREST
       );
+      gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER, [gl.COLOR_ATTACHMENT0]);
     }
 
     // Post: bright pass, one separable blur, one composite.
@@ -848,15 +1002,80 @@ export class GlSceneRenderer {
     );
     gl.uniform2f(cu.u_dustStreak as WebGLUniformLocation, frame.dustStreak[0], frame.dustStreak[1]);
     this.bindFloor(cu.u_floor as WebGLUniformLocation, cu.u_floorMap as WebGLUniformLocation);
+    gl.activeTexture(gl.TEXTURE4);
+    gl.bindTexture(gl.TEXTURE_2D, this.floorSource ? this.floorControls : null);
+    gl.uniform1i(cu.u_floorControls as WebGLUniformLocation, 4);
+    gl.activeTexture(gl.TEXTURE3);
+    gl.bindTexture(gl.TEXTURE_2D, this.grain);
+    gl.uniform1i(cu.u_grain as WebGLUniformLocation, 3);
+    this.bindSurge(
+      targets,
+      view,
+      cu.u_surge as WebGLUniformLocation,
+      cu.u_surgeStep as WebGLUniformLocation
+    );
     this.setLights(
       cu.u_lights as WebGLUniformLocation,
       cu.u_lightCount as WebGLUniformLocation,
       frame
     );
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    const tiles = COMPOSITE_TILES.across * COMPOSITE_TILES.down;
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, tiles);
     stats.drawCalls += 1;
     stats.drawCalls += this.heroes.drawQuads(frame, targets.bloomA, BLOOM_GAIN);
     gl.bindVertexArray(null);
+  }
+
+  /**
+   * Gather the frame's swells into the surge field. An empty field is cleared, not skipped, so
+   * the last swell never stays on the floor.
+   */
+  private gatherSurge(frame: SceneFrame, targets: Targets, viewX: number, viewY: number): void {
+    const gl = this.gl;
+    const count = Math.max(this.warming ? 1 : 0, frame.surgeCount);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, targets.surgeFbo);
+    gl.viewport(0, 0, targets.surgeWidth, targets.surgeHeight);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    if (count === 0) {
+      return;
+    }
+    gl.useProgram(this.surge.program);
+    gl.uniform4f(
+      this.surge.uniforms.u_view as WebGLUniformLocation,
+      frame.view.centerX,
+      frame.view.centerY,
+      viewX,
+      viewY
+    );
+    gl.disable(gl.DEPTH_TEST);
+    gl.enable(gl.BLEND);
+    gl.blendEquation(gl.MAX);
+    gl.bindVertexArray(this.surgeArray);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
+    gl.blendEquation(gl.FUNC_ADD);
+    this.frameStats.drawCalls += 1;
+  }
+
+  /** Bind the surge field to texture unit 5 for the bound program, with the size of its texels. */
+  private bindSurge(
+    targets: Targets,
+    view: Readonly<SceneView>,
+    sampler: WebGLUniformLocation,
+    step: WebGLUniformLocation
+  ): void {
+    const gl = this.gl;
+    gl.activeTexture(gl.TEXTURE5);
+    gl.bindTexture(gl.TEXTURE_2D, targets.surge);
+    gl.uniform1i(sampler, 5);
+    gl.uniform4f(
+      step,
+      1 / targets.surgeWidth,
+      1 / targets.surgeHeight,
+      (2 * view.width) / (view.zoom * targets.surgeWidth),
+      (2 * view.height) / (view.zoom * targets.surgeHeight)
+    );
+    gl.activeTexture(gl.TEXTURE0);
   }
 
   /** Bind the current relief to texture unit 2 for the bound program, or mark it absent. */
@@ -963,6 +1182,17 @@ export class GlSceneRenderer {
       gl.bufferSubData(gl.ARRAY_BUFFER, 0, frame.ribbons, 0, floats);
       stats.uploadedBytes += floats * 4;
     }
+    if (frame.surgeCount > 0) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.surgeBuffer);
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, frame.surges, 0, frame.surgeCount * SURGE_ROW);
+      stats.uploadedBytes += frame.surgeCount * SURGE_ROW * 4;
+    }
+    if (frame.headlightCount > 0) {
+      const floats = frame.headlightCount * HEADLIGHT_ROW;
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.headlightBuffer);
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, frame.headlights, 0, floats);
+      stats.uploadedBytes += floats * 4;
+    }
     const dirty = frame.particles.takeDirty(this.dirty);
     if (dirty.to > dirty.from) {
       gl.bindBuffer(gl.ARRAY_BUFFER, this.particleBuffer);
@@ -1016,7 +1246,7 @@ export class GlSceneRenderer {
         data[o + 7] = ink.color[1];
         data[o + 8] = ink.color[2];
         data[o + 9] = ink.alpha;
-        data[o + 10] = 0;
+        data[o + 10] = segment.along ?? 0;
         data[o + 11] = contourRowKey(layer.index, segment.rail);
         o += LINE_ROW;
       }
@@ -1046,29 +1276,28 @@ export class GlSceneRenderer {
       return;
     }
     const gl = this.gl;
-    if (this.floorTexture && this.floorDim !== floor.dim) {
-      this.owner.releaseTargets([this.floorTexture], [], []);
+    if (this.floorTexture && this.floorControls && this.floorDim !== floor.dim) {
+      this.owner.releaseTargets([this.floorTexture, this.floorControls], [], []);
       this.floorTexture = null;
+      this.floorControls = null;
     }
-    if (!this.floorTexture) {
+    if (!this.floorTexture || !this.floorControls) {
       // Half floats filter linearly in WebGL2 without an extension.
       this.floorTexture = this.owner.texture(floor.dim, floor.dim, gl.RGBA16F);
-      this.floorDim = floor.dim;
       this.linear();
+      this.floorControls = this.owner.texture(floor.dim, floor.dim, gl.RGBA32F);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+      this.floorDim = floor.dim;
     }
-    gl.bindTexture(gl.TEXTURE_2D, this.floorTexture);
-    gl.texSubImage2D(
-      gl.TEXTURE_2D,
-      0,
-      0,
-      0,
-      floor.dim,
-      floor.dim,
-      gl.RGBA,
-      gl.FLOAT,
-      floor.samples
-    );
-    this.frameStats.uploadedBytes += floor.samples.byteLength;
+    for (const [texture, texels] of [
+      [this.floorTexture, floor.samples],
+      [this.floorControls, packFloorControls(floor)],
+    ] as const) {
+      gl.bindTexture(gl.TEXTURE_2D, texture);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, floor.dim, floor.dim, gl.RGBA, gl.FLOAT, texels);
+    }
+    this.frameStats.uploadedBytes += floor.samples.byteLength * 2;
   }
 
   private link<Name extends string>(

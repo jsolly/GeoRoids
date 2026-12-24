@@ -18,6 +18,13 @@ export const PLAYER_MOTION = {
   knockbackRetention: 0.96,
 } as const;
 
+/**
+ * A browser that has heard nothing from the server for this long drops its connection as dead.
+ * Until then it keeps flying and sending, so this is also the longest a live link can hold a
+ * pilot's poses before they all land together.
+ */
+export const CONNECTION_STALE_TIMEOUT_MS = 6000;
+
 /** True when `now` is still inside the brief-disconnect return window. */
 export function flightReturnWindowOpen(lastSeenAt: number, now: number): boolean {
   return (

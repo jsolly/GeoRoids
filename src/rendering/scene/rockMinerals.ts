@@ -15,8 +15,18 @@
 import type { AsteroidMaterial } from '../../../shared-types';
 import { glslFloat, glslVec3, hexToRgb, type Rgb } from './shading';
 
-/** Row value of a rock's mineral; `plain` is a rock with no material. */
-export const ROCK_MINERAL = { plain: 0, ice: 1, metal: 2, rubble: 3, crystal: 4 } as const;
+/**
+ * Row value of a rock's mineral; `plain` is a rock with no material, `slag` a falling meteor's
+ * burning crust, which no deposit is made of.
+ */
+export const ROCK_MINERAL = {
+  plain: 0,
+  ice: 1,
+  metal: 2,
+  rubble: 3,
+  crystal: 4,
+  slag: 5,
+} as const;
 type RockMineralId = (typeof ROCK_MINERAL)[keyof typeof ROCK_MINERAL];
 
 interface RockSurface {
@@ -224,6 +234,37 @@ const SURFACES: readonly RockSurface[] = [
     pulse: 0.35,
     halo: 0.75,
   },
+  // slag: a dark red crust split by white-hot seams, its rim on fire.
+  {
+    identity: hexToRgb('#FF5A1F'),
+    lit: [0.92, 0.2, 0.08],
+    deep: [0.1, 0.014, 0.008],
+    litFrom: 0.28,
+    litTo: 0.9,
+    veinColor: [1, 0.66, 0.34],
+    vein: 1.5,
+    hairline: 0.3,
+    veinShare: 0.45,
+    hairShare: 0.6,
+    veinWidth: 0.032,
+    cleft: 0.95,
+    rim: 1,
+    glint: 0.1,
+    glintExponent: 12,
+    grit: 0.5,
+    mirror: 0,
+    relief: 0.75,
+    chipTilt: 0.5,
+    dome: 0.8,
+    chips: 3.4,
+    stretch: 1,
+    burn: 0.35,
+    bevel: 0.35,
+    fill: [0.26, 0.05, 0.012],
+    core: 0.6,
+    pulse: 0,
+    halo: 0,
+  },
 ];
 
 /** How a hit, damage and the rock's own light read, shared by both backends. */
@@ -300,11 +341,19 @@ export const ROCK_LIGHT = {
 } as const;
 
 /**
- * The soft shadow round a rock's foot and the one it casts: contact spreads
- * `spread` times the outline at `contact`; the cast shadow is the outline set
- * `reach` of the lift plus relief away from the key, feathered by `soft`.
+ * The shadow round a rock's foot and the one it casts. The contact is tight and
+ * dark, which pins the rock to the floor: `contact` strong out to `core` of
+ * `spread` times the outline, then gone at its edge; the rock's floor light
+ * carries the wide soft shadow past it (`FLOOR_LIGHT.rock`). The cast shadow is
+ * the outline set `reach` of the lift plus relief away from the key, feathered by `soft`.
  */
-export const ROCK_SHADOW = { spread: 1.16, contact: 0.5, reach: 0.34, soft: 0.13 } as const;
+export const ROCK_SHADOW = {
+  spread: 1.16,
+  core: 0.7,
+  contact: 0.7,
+  reach: 0.34,
+  soft: 0.13,
+} as const;
 
 export function rockMineralId(material: AsteroidMaterial | undefined): RockMineralId {
   return material ? ROCK_MINERAL[material] : ROCK_MINERAL.plain;

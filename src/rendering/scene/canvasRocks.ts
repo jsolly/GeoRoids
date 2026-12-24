@@ -182,7 +182,7 @@ export class CanvasRocks {
       const spread = ROCK_SHADOW.spread * rock.size;
       const contact = ctx.createRadialGradient(cx, cy, 0, cx, cy, spread);
       contact.addColorStop(0, colorStyle(0, 0, 0, ROCK_SHADOW.contact * rock.alpha));
-      contact.addColorStop(0.45, colorStyle(0, 0, 0, ROCK_SHADOW.contact * rock.alpha));
+      contact.addColorStop(ROCK_SHADOW.core, colorStyle(0, 0, 0, ROCK_SHADOW.contact * rock.alpha));
       contact.addColorStop(1, colorStyle(0, 0, 0, 0));
       ctx.fillStyle = contact;
       ctx.beginPath();

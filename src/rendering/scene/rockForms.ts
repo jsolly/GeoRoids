@@ -465,6 +465,7 @@ const CUTS: Readonly<Record<number, (cut: RockCutter) => void>> = {
   [ROCK_MINERAL.metal]: cutMetal,
   [ROCK_MINERAL.rubble]: cutRubble,
   [ROCK_MINERAL.crystal]: cutCrystal,
+  [ROCK_MINERAL.slag]: cutRubble,
 };
 
 /** How a height sample came about: outside the rock the height is below zero. `index` is the winning plane. */
@@ -906,9 +907,12 @@ class RockForms {
     });
   }
 
-  /** Cut one more splinter shape, so a mineral's first break need not cut them all: once a frame. */
+  /**
+   * Cut one more splinter shape, so a mineral's first break need not cut them all: once a frame.
+   * A meteor bursts into fire, never into splinters.
+   */
   warmShard(): void {
-    if (this.warmed < ROCK_SHARD_VARIANTS * Object.keys(ROCK_MINERAL).length) {
+    if (this.warmed < ROCK_SHARD_VARIANTS * ROCK_MINERAL.slag) {
       this.shard(Math.floor(this.warmed / ROCK_SHARD_VARIANTS), this.warmed % ROCK_SHARD_VARIANTS);
       this.warmed += 1;
     }
@@ -1360,7 +1364,7 @@ float rockOutline(int row, vec2 p) {
   return rockShape(row, p).rim;
 }`;
 
-/** Expects `ROCK_FORM_GLSL` and a `void rockEdge(float, float, float, vec2)` before inclusion. */
+/** Expects `ROCK_FORM_GLSL` and a `void rockEdge(float, float, float, vec4)` before inclusion. */
 export const ROCK_EDGE_GLSL = `
 // One edge at most per entry, met in one place: a software renderer runs every copy of rockEdge.
 void rockEdges(int row, vec2 p, RockHit hit) {
@@ -1415,7 +1419,7 @@ void rockEdges(int row, vec2 p, RockHit hit) {
     }
     if (valley >= 0.0) {
       rockEdge(abs(h - hit.height) / max(length(other.xy - hit.plane.xy), 0.02),
-               fract((hit.plane.w + other.w) * 7.31 + hit.plane.w * other.w * 53.7), valley, other.xy);
+               fract((hit.plane.w + other.w) * 7.31 + hit.plane.w * other.w * 53.7), valley, other);
     }
   }
 }`;

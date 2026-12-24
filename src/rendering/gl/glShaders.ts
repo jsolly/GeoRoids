@@ -11,9 +11,13 @@ import {
   CONTOUR_RAIL_GLSL,
   FLOOR_LIGHT,
   FLOOR_LIGHT_GLSL,
+  FLOOR_LIGHT_NEAR_GLSL,
+  FLOOR_MATERIAL_GLSL,
   RELIEF_GLSL,
   STAR_DUST_GLSL,
 } from '../scene/floorLook';
+import { FLOOR_SURGE, FLOOR_SURGE_GROUND_GLSL, FLOOR_SURGE_INK_GLSL } from '../scene/floorSurge';
+import { HEADLIGHT, HEADLIGHT_GLSL, HEADLIGHT_HALF_WIDTH } from '../scene/headlights';
 import { MESH_MATERIAL } from '../scene/meshGeometry';
 import { PLACEMENT_GLSL } from '../scene/meshPlacement';
 import { DUST_LOOK, PARTICLE_KIND, PARTICLE_MOTION_GLSL } from '../scene/particles';
@@ -55,12 +59,15 @@ const OFFSCREEN = 'gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return;';
  * `u_widthScale` converts row widths to world units: 1 for world-sized lines,
  * world units per CSS pixel for the contour floor, whose ink is sized on screen.
  * Contour rows carry their level and rail in `i_tail.w` (`contourRowKey`; a hairline's level
- * is half-integer, so the lock never matches it); the lock lights the level `u_focus.w`,
- * only along the rail `u_focusRail` when that is not -1. With `u_floorLit` on (the
+ * is half-integer, so the lock never matches it); the lock lights the level `u_focusLine.x`,
+ * only along the rail `u_focusLine.y`, by distance along it (`i_tail.z`). With `u_floorLit` on (the
  * contour pass) the floor lights lift the dim ink around every ship, rock and hearth,
  * and the relief under each fragment (`u_floor`) shades it: ink on a slope facing the
  * key light or a floor light reads brighter than ink on its far side.
  */
+/** Columns a contour segment's strip is cut into, so a line bends round a swell narrower than it. */
+export const CONTOUR_COLUMNS = 5;
+
 export const LINE_VERTEX = `${HEADER}${VIEW}
 layout(location = 0) in vec2 a_corner;
 layout(location = 1) in vec4 i_segment;
@@ -69,16 +76,19 @@ layout(location = 3) in vec4 i_tail;  // b, alpha, occlusion, contour level and 
 uniform float u_pixel;      // world units per device pixel
 uniform float u_height;     // draw height for depth testing
 uniform float u_widthScale; // world units per row width unit
-uniform vec4 u_focus;       // x, y, strength (0 = off), contour level
-uniform vec2 u_pulse;       // engage pulse radius, strength
-uniform float u_focusRail;  // the lit rail of the focus level; -1: all of them
+uniform float u_floorLit;   // 1: the contour pass
+uniform vec3 u_focusLine;   // the lit contour level, its rail, the most light on it (0 = off)
 out vec2 v_local;
 out vec2 v_world;
 flat out float v_length;
 flat out vec4 v_style;
 flat out vec4 v_tail;
 flat out float v_focused;
+flat out float v_rail;
+flat out uint v_near; // the floor lights that reach this segment
 ${CONTOUR_RAIL_GLSL}
+${FLOOR_LIGHT_NEAR_GLSL}
+${FLOOR_SURGE_INK_GLSL}
 void main() {
   vec2 a = i_segment.xy;
   vec2 b = i_segment.zw;
@@ -89,19 +99,29 @@ void main() {
   float halfWidth = i_style.x * u_widthScale;
   float glow = i_style.y * u_widthScale;
   vec2 levelRail = contourRowLevelRail(i_tail.w);
-  bool onRail = u_focusRail < 0.0 || abs(levelRail.y - u_focusRail) < 0.5;
-  float focused = (u_focus.z > 0.0 || u_pulse.y > 0.0) && abs(levelRail.x - u_focus.w) < 0.25 && onRail
-    ? 1.0 : 0.0;
-  float lockMax = focused * (u_focus.z + u_pulse.y);
+  bool onRail = abs(levelRail.x - u_focusLine.x) < 0.25 && abs(levelRail.y - u_focusLine.y) < 0.5;
+  float focused = u_focusLine.z > 0.0 && onRail ? 1.0 : 0.0;
+  float lockMax = focused * u_focusLine.z;
   float reach = halfWidth + ${glslFloat(CONTOUR_LOCK_LOOK.widen)} * u_widthScale * lockMax
     + glow * (1.0 + ${glslFloat(CONTOUR_LOCK_LOOK.glowGrowth)} * lockMax) * 2.5 + u_pixel * 1.5;
-  float along = mix(-reach, len + reach, a_corner.x);
+  // A contour runs on into its next segment within a few degrees, so its quad only has to fill
+  // the wedge between them; any other line needs room for the whole glow past its end.
+  float past = u_floorLit > 0.5 ? reach * 0.16 + u_pixel : reach;
+  float along = mix(-past, len + past, a_corner.x);
   v_local = vec2(along, a_corner.y * reach);
   vec2 world = a + t * along + n * a_corner.y * reach;
+  v_near = 0u;
+  if (u_floorLit > 0.5) {
+    v_near = floorLightsNear((a + b) * 0.5, len * 0.5 + past + reach + ${glslFloat(FLOOR_SURGE.bowMost)});
+    // The ink bows with the ground under it, column by column along the strip.
+    world += surgeBow(surgeUv(a + t * clamp(along, 0.0, len)));
+  }
   v_world = world;
   v_length = len;
   v_style = vec4(halfWidth, glow, i_style.zw);
   v_tail = i_tail;
+  // A contour row keeps its distance along the rail where other lines keep their occlusion.
+  v_rail = i_tail.z;
   v_focused = focused;
   gl_Position = clipAt(world, u_height);
 }`;
@@ -113,11 +133,14 @@ flat in float v_length;
 flat in vec4 v_style;
 flat in vec4 v_tail;
 flat in float v_focused;
+flat in float v_rail;
+flat in uint v_near;
 uniform float u_pixel;
 uniform float u_widthScale;
 uniform float u_glowAlpha;
-uniform vec4 u_focus;      // x, y, strength (0 = off), contour level
-uniform vec2 u_pulse;      // engage pulse radius, strength
+uniform vec4 u_focus;      // along, loop, way, strength
+uniform vec2 u_reach;      // ahead, behind
+uniform vec4 u_pulse;      // engage pulse reach, strength; the ride's comets: how far run, strength
 uniform vec3 u_focusColor;
 uniform float u_floorLit;  // 1: contour ink, lit by the floor lights
 uniform sampler2D u_floor;
@@ -126,24 +149,35 @@ out vec4 outColor;
 ${CONTOUR_LOCK_GLSL}
 ${FLOOR_LIGHT_GLSL}
 ${RELIEF_GLSL}
+${FLOOR_SURGE_INK_GLSL}
 void main() {
   float dx = max(max(-v_local.x, v_local.x - v_length), 0.0);
   float d = length(vec2(dx, v_local.y));
   vec3 color = vec3(v_style.z, v_style.w, v_tail.x);
   float alpha = v_tail.y;
   float pocket = 1.0;
+  vec3 swell = vec3(0.0);
   if (u_floorLit > 0.5) {
     vec3 n = u_floorMap.w > 0.0
       ? reliefSampleNormal(sampleReliefFast(u_floor, v_world, u_floorMap))
       : vec3(0.0, 0.0, 1.0);
-    pocket = litInkOn(v_world, n, color, alpha);
+    pocket = litInkOn(v_near, v_world, n, color, alpha);
+    swell = texture(u_surge, surgeUv(v_world)).rgb;
   }
   float halfWidth = v_style.x;
   float glowRadius = max(v_style.y, 1e-4);
+  float swollen = max(swell.r, max(swell.g, swell.b));
+  if (swollen > 1e-3) {
+    // A swell of the floor lights every line it passes under in its own color.
+    float lit = min(1.0, swollen);
+    color = mix(color, swell / swollen, lit * ${glslFloat(FLOOR_SURGE.inkTint)});
+    alpha = min(1.0, alpha * (1.0 + ${glslFloat(FLOOR_SURGE.inkGain)} * swollen));
+    halfWidth += ${glslFloat(FLOOR_SURGE.inkWiden)} * lit * u_widthScale;
+  }
   float glowGain = 1.0;
   if (v_focused > 0.5) {
     // The lock look is sized in CSS pixels, like the contour ink it lights.
-    float lock = contourLock(v_world, u_focus, u_pulse);
+    float lock = railLight(v_rail + clamp(v_local.x, 0.0, v_length), u_focus, u_reach, u_pulse);
     float cssHalf = halfWidth / u_widthScale;
     float cssGlow = glowRadius / u_widthScale;
     glowGain = lockedInk(lock, u_focusColor, color, alpha, cssHalf, cssGlow);
@@ -157,7 +191,34 @@ void main() {
   core *= min(1.0, halfWidth / (u_pixel * 0.5));
   float glow = exp(-(d * d) / (glowRadius * glowRadius)) * (v_style.y > 0.0 ? u_glowAlpha * glowGain : 0.0);
   float light = (core + glow) * alpha;
-  outColor = vec4(color * light, min(1.0, core * alpha) * v_tail.z);
+  outColor = vec4(color * light, u_floorLit > 0.5 ? 0.0 : min(1.0, core * alpha) * v_tail.z);
+}`;
+
+/** Headlight beams (`headlights.ts`): one quad of floor per beam, added under every body. */
+export const HEADLIGHT_VERTEX = `${HEADER}${VIEW}
+layout(location = 0) in vec4 i_a; // x, y, axis x, y
+layout(location = 1) in vec4 i_b; // light, first wreck along and across, second along
+layout(location = 2) in vec4 i_c; // second across, third along and across, unused
+flat out vec4 v_b;
+flat out vec4 v_c;
+out vec2 v_local;
+void main() {
+  v_b = i_b;
+  v_c = i_c;
+  v_local = vec2(float(gl_VertexID & 1) * ${glslFloat(HEADLIGHT.range)},
+                 float((gl_VertexID & 2) - 1) * ${glslFloat(HEADLIGHT_HALF_WIDTH)});
+  vec2 across = vec2(-i_a.w, i_a.z);
+  gl_Position = clipAt(i_a.xy + i_a.zw * v_local.x + across * v_local.y, 0.0);
+}`;
+
+export const HEADLIGHT_FRAGMENT = `${HEADER}
+flat in vec4 v_b;
+flat in vec4 v_c;
+in vec2 v_local;
+out vec4 outColor;
+${HEADLIGHT_GLSL}
+void main() {
+  outColor = headlight(v_local, v_b.x, v_b.yz, vec2(v_b.w, v_c.x), v_c.yz);
 }`;
 
 const MESH_VERTEX_BODY = `
@@ -288,7 +349,7 @@ in vec2 v_local;
 out vec4 outColor;
 ${ROCK_FORM_GLSL}
 void main() {
-  float contact = ${glslFloat(ROCK_SHADOW.contact)} * (1.0 - smoothstep(0.5, ${glslFloat(ROCK_SHADOW.spread)}, length(v_local - v_cast * 0.3)));
+  float contact = ${glslFloat(ROCK_SHADOW.contact)} * (1.0 - smoothstep(${glslFloat(ROCK_SHADOW.core * ROCK_SHADOW.spread)}, ${glslFloat(ROCK_SHADOW.spread)}, length(v_local - v_cast * 0.3)));
   // Only the ring its outline falls in needs the outline: inside it is dark, outside clear.
   vec2 at = v_local - v_cast;
   float from = length(at);
@@ -310,10 +371,15 @@ flat out vec4 v_c;
 flat out vec4 v_d;
 flat out vec4 v_e;
 flat out int v_struckPlane;
+flat out vec4 v_turn; // cos, sin of the rock's angle, then of its grain
 out vec2 v_local;
 out vec2 v_world;
+${FACET_HASH_GLSL}
+${ROCK_HASH_GLSL}
 ${ROCK_FORM_GLSL}
 void main() {
+  float grain = rockHash(uint(i_b.y), 151u) * 3.14159265;
+  v_turn = vec4(cos(i_a.w), sin(i_a.w), cos(grain), sin(grain));
   v_a = i_a;
   v_b = i_b;
   v_c = i_c;
@@ -333,6 +399,7 @@ flat in vec4 v_c;
 flat in vec4 v_d;
 flat in vec4 v_e;
 flat in int v_struckPlane;
+flat in vec4 v_turn;
 in vec2 v_local;
 in vec2 v_world;
 uniform float u_pixel; // world units per device pixel
@@ -349,28 +416,12 @@ ${ROCK_PIXEL_GLSL}
 void main() {
   if (dot(v_local, v_local) > 1.0 + 4.0 * u_pixel / v_a.z) { discard; }
   float sizePx = v_a.z / u_pixel;
-  // Facets, seams and chips meet at hard edges: near one, three more looks smooth it. A loop, not
-  // a branch: a software renderer skips only what a loop leaves out. Each look counts for less the
-  // brighter it is, so a white-hot seam does not step.
-  vec3 light = vec3(0.0);
-  float weight = 0.0;
-  float cover = 0.0;
-  float looks = 0.0;
-  for (int i = 0; i < 4; i++) {
-    vec2 apart = (i == 0 ? vec2(-0.12, -0.37) : i == 1 ? vec2(0.12, 0.37) : i == 2 ? vec2(0.37, -0.12) : vec2(-0.37, 0.12)) / sizePx;
-    vec4 lit = rockPixel(int(v_b.x + 0.5), v_local + apart, vec2(cos(v_a.w), sin(v_a.w)),
-                         sizePx, int(v_d.x + 0.5), uint(v_b.y), v_c.x, clamp(v_d.w, 0.0, 1.0), v_d.y,
-                         v_b.z, v_c.yz * (v_e.w - 0.05), v_struckPlane, v_e.z, v_e.xy, v_world, v_a.z);
-    float counts = lit.a / (1.0 + max(lit.r, max(lit.g, lit.b)));
-    light += lit.rgb * counts;
-    weight += counts;
-    cover += lit.a;
-    looks += 1.0;
-    if (lit.a >= 1.0 && g_edge > 1.4) { break; }
-  }
+  vec4 lit = rockPixel(int(v_b.x + 0.5), v_local, v_turn, sizePx, int(v_d.x + 0.5), uint(v_b.y),
+                       v_c.x, clamp(v_d.w, 0.0, 1.0), v_d.y, v_b.z, v_c.yz * (v_e.w - 0.05),
+                       v_struckPlane, v_e.z, v_e.xy, v_world, v_a.z);
+  float cover = lit.a;
   if (cover <= 0.0) { discard; }
-  cover /= looks;
-  light /= weight;
+  vec3 light = lit.rgb;
   // A half-covered pixel of a rim brighter than white must still read as half.
   light *= mix(1.0 / max(1.0, max(light.r, max(light.g, light.b))), 1.0, cover);
   outColor = vec4(light * cover, cover) * v_b.w;
@@ -452,8 +503,33 @@ void main() {
   float haze = exp(-across * ${glslFloat(RIBBON_LOOK.hazeFalloff)});
   float core = exp(-across * ${glslFloat(RIBBON_LOOK.coreFalloff)}) * v_heat;
   vec3 c = (v_color.rgb * haze * ${glslFloat(RIBBON_LOOK.hazeGain)}
-    + ${glslVec3(RIBBON_LOOK.core)} * core * ${glslFloat(RIBBON_LOOK.coreGain)}) * v_color.a;
+    + mix(${glslVec3(RIBBON_LOOK.coolCore)}, ${glslVec3(RIBBON_LOOK.core)}, clamp(v_heat, 0.0, 1.0)) * core * ${glslFloat(RIBBON_LOOK.coreGain)}) * v_color.a;
   outColor = vec4(c, 0.0);
+}`;
+
+/**
+ * The floor's surge field: one soft swell per instance, gathered with a MAX blend into a target
+ * `FLOOR_SURGE.divisor` times smaller than the canvas. Light in rgb, height in alpha.
+ */
+export const SURGE_VERTEX = `${HEADER}
+uniform vec4 u_view; // centre x, y, 2 * zoom / width, -2 * zoom / height
+layout(location = 0) in vec4 i_place; // x, y, radius, height
+layout(location = 1) in vec4 i_light;
+out vec2 v_at;
+flat out vec4 v_swell;
+void main() {
+  v_at = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1)) * 4.4 - 2.2;
+  v_swell = vec4(i_light.rgb, i_place.w / ${glslFloat(FLOOR_SURGE.heightUnit)});
+  gl_Position = vec4((i_place.xy + v_at * i_place.z - u_view.xy) * u_view.zw, 0.0, 1.0);
+}`;
+
+export const SURGE_FRAGMENT = `${HEADER}
+in vec2 v_at;
+flat in vec4 v_swell;
+out vec4 outColor;
+void main() {
+  // A gaussian that reaches exactly zero at the quad's edge.
+  outColor = v_swell * max(0.0, (exp(-dot(v_at, v_at)) - 0.0079) / 0.9921);
 }`;
 
 /** Particles: closed-form motion from their spawn rows. */
@@ -629,6 +705,23 @@ void main() {
   outColor = vec4(c, 1.0);
 }`;
 
+/** The composite covers the screen in this many tiles, each lit only by the floor lights that reach it. */
+export const COMPOSITE_TILES = { across: 20, down: 12 } as const;
+
+export const COMPOSITE_VERTEX = `${HEADER}
+uniform vec4 u_world;    // view center x, y, visible world width, height
+out vec2 v_uv;
+flat out uint v_near;
+${FLOOR_LIGHT_NEAR_GLSL}
+void main() {
+  const vec2 tiles = vec2(${glslFloat(COMPOSITE_TILES.across)}, ${glslFloat(COMPOSITE_TILES.down)});
+  vec2 tile = vec2(float(gl_InstanceID % ${COMPOSITE_TILES.across}), float(gl_InstanceID / ${COMPOSITE_TILES.across}));
+  v_uv = (tile + vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1))) / tiles;
+  vec2 middle = u_world.xy + ((tile + 0.5) / tiles - 0.5) * vec2(u_world.z, -u_world.w);
+  v_near = floorLightsNear(middle, length(u_world.zw / tiles) * 0.5);
+  gl_Position = vec4(v_uv * 2.0 - 1.0, 0.0, 1.0);
+}`;
+
 /**
  * One composite: the contour floor (the relief shaded per pixel, deep star dust,
  * floor-light pools raking across the relief and contact shadows) under the scene,
@@ -638,6 +731,7 @@ void main() {
  */
 export const COMPOSITE_FRAGMENT = `${HEADER}
 in vec2 v_uv;
+flat in uint v_near;
 uniform sampler2D u_scene;
 uniform sampler2D u_bloom;
 uniform sampler2D u_floor;
@@ -645,6 +739,7 @@ uniform float u_bloomGain;
 uniform float u_aspect;
 uniform vec4 u_sceneRect;
 uniform vec4 u_world;    // view center x, y, visible world width, height
+uniform sampler2D u_floorControls;
 uniform vec4 u_floorMap; // relief origin x, y, samples per world unit, 1 / samples per side (0: no floor)
 uniform vec3 u_void;
 uniform vec2 u_dustScale; // world units per device pixel, world units per CSS pixel
@@ -653,8 +748,10 @@ out vec4 outColor;
 ${SHADING_GLSL}
 ${SCENE_RECT_GLSL}
 ${RELIEF_GLSL}
+${FLOOR_MATERIAL_GLSL}
 ${STAR_DUST_GLSL}
 ${FLOOR_LIGHT_GLSL}
+${FLOOR_SURGE_GROUND_GLSL}
 ${POST_GLSL}
 void main() {
   vec4 scene = texture(u_scene, sceneUv(v_uv * u_sceneRect.xy));
@@ -662,19 +759,22 @@ void main() {
   vec3 floorColor = u_void;
   vec3 n = vec3(0.0, 0.0, 1.0);
   if (scene.a < 0.999) {
+    vec3 swell = texture(u_surge, v_uv).rgb;
     if (u_floorMap.w > 0.0) {
-      vec4 relief = sampleRelief(u_floor, world, u_floorMap);
-      n = reliefSampleNormal(relief);
-      floorColor = shadeRelief(relief, world, u_dustScale.x);
+      vec2 ground = world - surgeBow(v_uv);
+      vec4 relief = sampleRelief(u_floor, u_floorControls, ground, u_floorMap);
+      n = surgeNormal(v_uv, reliefSampleNormal(relief));
+      floorColor = shadeRelief(relief, ground, u_dustScale.x, u_dustScale.y, n);
+      floorColor += surgeGround(swell, floorColor, relief.w);
     }
     floorColor += starDust(world, u_world.xy, u_dustStreak, u_dustScale.x, u_dustScale.y);
-    if (u_lightCount > 0) {
+    if (v_near != 0u) {
       // Floor lights pool their color on the relief; bodies sit in a soft contact shadow.
       float gain;
       vec3 tint;
       vec3 ground;
       float shade;
-      floorLightOn(world, n, gain, tint, ground, shade);
+      floorLightOn(v_near, world, n, gain, tint, ground, shade);
       floorColor = floorColor * (1.0 - ${glslFloat(FLOOR_LIGHT.shadow)} * shade) + ground;
     }
   }

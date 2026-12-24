@@ -58,5 +58,5 @@ jobs:
           name: ${{ matrix.job.id }}
           path: ${{ runner.temp }}/remote-out
           if-no-files-found: ignore
-          include-hidden-files: false
+          include-hidden-files: true
           retention-days: 2

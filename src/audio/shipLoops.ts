@@ -880,6 +880,8 @@ const CREAK_SECONDS = [0.7, 2.6] as const;
  */
 const CREAK_RUN_SECONDS = [0.12, 0.34] as const;
 const CREAK_RUN_CHANCE = [0.1, 0.55] as const;
+/** How near a strike (`TowLine.closing`) the last creak may fall. */
+const CREAK_UNTIL = 0.35;
 /** Cargo slower than this share of top speed is resting on the line, not dragging. */
 const DRAG_FROM = 0.04;
 /** Longest frame gap counted toward the next creak (s): a stalled tab never fires a burst. */
@@ -937,7 +939,8 @@ function updateTowStrain(line: TowLine | null): void {
   recentLoad += (pull - recentLoad) * (1 - Math.exp((-dt * 1000) / LOAD_MEMORY_MS));
   const moving = speed > DRAG_FROM ? 0.35 + 0.65 * speed : 0;
   strainSeconds += dt * Math.max(pull, swing, moving);
-  if (strainSeconds >= creakAfter) {
+  // A cargo about to strike goes quiet: the riser has the last second, and nothing masks the blow.
+  if (strainSeconds >= creakAfter && closing < CREAK_UNTIL) {
     strainSeconds = 0;
     const tight = Math.max(pull, swing);
     const runs =
@@ -961,7 +964,7 @@ function updateTowStrain(line: TowLine | null): void {
   }
   // A steady haul is heard as clearly as a wild swing: pull and swing move the line's note and its
   // brightness far more than its level, which leaves the smash its room.
-  const level = (0.15 + 0.06 * pull + 0.03 * swing) * (0.5 + 0.45 * heft);
+  const level = (0.15 + 0.06 * pull + 0.03 * swing) * (0.5 + 0.45 * heft) * (1 - 0.75 * closing);
   if (strain && differs(level, strainLevel)) {
     // The line sings up most of an octave between slack and its limit, leans up through a swing
     // and sinks under a heavy load.

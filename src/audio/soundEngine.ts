@@ -26,6 +26,7 @@ const HUSH_SPARES_SECONDS = 0.12;
 /** The deeper one a towed rock's smash lands in, dB. It opens for the time left to the blow, with this much to spare, s. */
 const SMASH_HUSH_DB = 14;
 const SMASH_HUSH_SPARE = 0.12;
+const SMASH_CHOKES = ['tow-latch', 'tow-creak', 'tow-twang', 'pass-by', 'bank-whoosh'] as const;
 
 /** One cue as heard: every layer's source behind one level, muffle and pan. */
 interface Voice {
@@ -318,10 +319,12 @@ class SoundEngine {
   }
 
   /**
-   * The cargo is about to strike, `seconds` from now: the score, its bass and the rumble of the tow
-   * are gone until it does, so the smash is a door opening rather than one more thing on the pile.
+   * The cargo is about to strike, `seconds` from now: the score, its bass, the rumble of the tow and
+   * the tails of its creaks are gone until it does, so the smash is a door opening rather than one
+   * more thing on the pile.
    */
   hushForSmash(seconds: number): void {
+    this.choke(SMASH_CHOKES);
     getRunningMixer()?.duckBeds(SMASH_HUSH_DB, seconds + SMASH_HUSH_SPARE);
   }
 

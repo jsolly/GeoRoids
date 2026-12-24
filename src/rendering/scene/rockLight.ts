@@ -170,25 +170,11 @@ float rockNoise(vec2 q, uint seed) {
   vec2 u = t * t * (3.0 - 2.0 * t);
   uint x = uint(int(i.x) + 4096);
   uint y = uint(int(i.y) + 4096);
-  float a = rockHash(seed + x * 131u, y);
-  float b = rockHash(seed + (x + 1u) * 131u, y);
-  float c = rockHash(seed + x * 131u, y + 1u);
-  float d = rockHash(seed + (x + 1u) * 131u, y + 1u);
-  return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
-}
-// Which way rockNoise rises at q, each way over a unit.
-vec2 rockSlope(vec2 q, uint seed) {
-  vec2 i = floor(q);
-  vec2 t = q - i;
-  vec2 u = t * t * (3.0 - 2.0 * t);
-  vec2 rise = 6.0 * t * (1.0 - t);
-  uint x = uint(int(i.x) + 4096);
-  uint y = uint(int(i.y) + 4096);
-  float a = rockHash(seed + x * 131u, y);
-  float b = rockHash(seed + (x + 1u) * 131u, y);
-  float c = rockHash(seed + x * 131u, y + 1u);
-  float d = rockHash(seed + (x + 1u) * 131u, y + 1u);
-  return rise * vec2(mix(b - a, d - c, u.y), mix(c - a, d - b, u.x));
+  uint h = (seed + x * 131u) * FACET_A + y * FACET_B;
+  const uint ACROSS = 131u * FACET_A;
+  vec4 four = vec4(uvec4(facetStir(h), facetStir(h + ACROSS), facetStir(h + FACET_B), facetStir(h + ACROSS + FACET_B))) / 4294967296.0;
+  vec2 row = mix(four.xz, four.yw, u.x);
+  return mix(row.x, row.y, u.y);
 }
 // Small facets broken into a big face: one cell of a jittered mosaic, its tilt, its edges and joints.
 struct RockChip {
@@ -214,10 +200,14 @@ RockChip rockChip(vec2 q, uint seed) {
   int b = 0;
   vec2 pa = vec2(0.0);
   vec2 pb = vec2(0.0);
+  int middle = (int(cell.x) + 512) * 1031 + (int(cell.y) + 512);
+  uint base = seed * FACET_A + uint(middle) * FACET_B;
   for (int j = 0; j < 9; j++) {
-    vec2 c = cell + vec2(float(j - (j / 3) * 3 - 1), float(j / 3 - 1));
-    int id = (int(c.x) + 512) * 1031 + (int(c.y) + 512);
-    uint bits = facetHash(seed, uint(id));
+    int dx = j - (j / 3) * 3 - 1;
+    int dy = j / 3 - 1;
+    vec2 c = cell + vec2(float(dx), float(dy));
+    int id = middle + dx * 1031 + dy;
+    uint bits = facetStir(base + uint(dx * 1031 + dy) * FACET_B);
     vec2 s = c + 0.08 + 0.84 * vec2(float(bits & 1023u), float((bits >> 10) & 1023u)) / 1023.0;
     vec2 d = q - s;
     float far = dot(d, d);
@@ -389,8 +379,8 @@ vec4 rockPixel(int form, vec2 p, float sizePx, int m, uint seed, float damage, f
       pits -= (away.x * viewAcross + away.y * viewAlong) / dish * inside * 0.8 * detail;
       pitShade = 1.0 - 0.35 * inside * detail;
     }
-    vec2 grain = rockSlope(q * 9.0, seed + 3u);
-    pits -= (grain.x * viewAcross + grain.y * viewAlong) * 0.28 * detail;
+    float h0 = rockNoise(q * 9.0, seed + 3u);
+    pits -= ((rockNoise(q * 9.0 + vec2(0.4, 0.0), seed + 3u) - h0) * viewAcross + (rockNoise(q * 9.0 + vec2(0.0, 0.4), seed + 3u) - h0) * viewAlong) * 0.7 * detail;
   }
   pits += normalize(eye - hit + 1e-4) * ripple * 0.5;
   // The whole mass turns away toward its outline.
@@ -406,16 +396,10 @@ vec4 rockPixel(int form, vec2 p, float sizePx, int m, uint seed, float damage, f
   float beyondFace = face ? beyond : 0.0;
   float torn = mix(float(bite), step(${f(ROCK_BITE_TAG)}, beyondTag), beyondFace);
   float dark = mix(float(matrix), step(${f(ROCK_MATRIX_TAG)}, beyondTag) - step(${f(ROCK_BITE_TAG)}, beyondTag), beyondFace);
+  vec3 past = normalize(face ? normalize(g_turn * rockOut(g_beyond)) + pits : out3 + pastLean + (nearest == fineEdge ? vec3(0.0) : fineLean) + pits);
   float shade = fract(tone + chip.tone * 0.62 + fineTone * 0.25);
-  vec3 c = rockFace(n, shade, m);
-  vec3 past = n;
-  float pastShade = shade;
-  // Only a worn edge's width from it does the far side show at all.
-  for (bool near = nearest < 1.8 || beyond > 0.0; near; near = false) {
-    past = normalize(face ? normalize(g_turn * rockOut(g_beyond)) + pits : out3 + pastLean + (nearest == fineEdge ? vec3(0.0) : fineLean) + pits);
-    pastShade = fract(pastTone + pastChip * 0.62 + pastFine * 0.25);
-    c = mix(c, rockFace(past, pastShade, m), beyond);
-  }
+  float pastShade = fract(pastTone + pastChip * 0.62 + pastFine * 0.25);
+  vec3 c = mix(rockFace(n, shade, m), rockFace(past, pastShade, m), beyond);
   shade = mix(shade, pastShade, beyond);
   float chipTone = mix(chip.tone, pastChip, beyond);
   vec3 between = normalize(mix(n, past, beyond));

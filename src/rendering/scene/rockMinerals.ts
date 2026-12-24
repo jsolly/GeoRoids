@@ -3,9 +3,8 @@
  * what burns in it. Every mineral is one solid mass: a wide hot rim and bright
  * chipped planes toward the key, falling across the body to a deep tint of its
  * own color with light left in it. They differ in what the faces are made of:
- * cyan ice is glacier, blue and clear in its chipped flanks under a broken crust
- * of old snow; gold metal is a hammered nugget, dented all over, that mirrors a
- * sky (`rockLight.ts`), so glints slip over it as it turns; orange
+ * cyan ice is glass, webbed with cracks under the surface and clear over a dark
+ * heart; gold metal is brushed plate with bands of sky sliding over it; orange
  * rubble is matte and pitted, its joints pooled with embers; violet crystal is
  * a cluster of prisms with light climbing them from the root. Damage has its
  * own form in each. The shapes are cut in `rockForms.ts`. Both world backends
@@ -58,21 +57,18 @@ interface RockSurface {
   glintExponent: number;
   /** Fine grain darkening the faces: rough stone. */
   grit: number;
+  /** Banded reflections: how much of the lit light is a hard-edged mirror of the sky. */
+  mirror: number;
   /** How far a big face keeps its own slope, how far its chips tilt, and how the mass rounds off. */
   relief: number;
   chipTilt: number;
   dome: number;
-  /** How deep each chip is dished: hammered metal. */
-  dent: number;
   /** Chips per unit on a middling rock, and how short they are along the grain. */
   chips: number;
   stretch: number;
   /** Share of the chipped edges that burn, and how bright the lit ones' bevels are. */
   burn: number;
   bevel: number;
-  /** Width of a wide-open crack, in rock-local units, and the share of cracks that open. */
-  crackWidth: number;
-  crackShare: number;
   /** Light the floor throws back on the far side. */
   fill: Rgb;
   /** Emissive core at the root, and the share of it that breathes. */
@@ -101,16 +97,14 @@ const SURFACES: readonly RockSurface[] = [
     glint: 0.12,
     glintExponent: 12,
     grit: 0.35,
+    mirror: 0,
     relief: 0.8,
     chipTilt: 0.42,
     dome: 0.7,
-    dent: 0,
     chips: 3.0,
     stretch: 1,
     burn: 0,
     bevel: 0.5,
-    crackWidth: 0.022,
-    crackShare: 0.45,
     fill: [0.05, 0.06, 0.09],
     core: 0,
     pulse: 0,
@@ -124,9 +118,9 @@ const SURFACES: readonly RockSurface[] = [
     litFrom: 0.38,
     litTo: 0.86,
     veinColor: [0.4, 0.92, 1],
-    vein: 0.7,
-    hairline: 0.16,
-    veinShare: 0.14,
+    vein: 0.9,
+    hairline: 0.34,
+    veinShare: 0.26,
     hairShare: 0.75,
     veinWidth: 0.018,
     cleft: 0.35,
@@ -134,17 +128,15 @@ const SURFACES: readonly RockSurface[] = [
     glint: 0.55,
     glintExponent: 90,
     grit: 0,
+    mirror: 0,
     relief: 0.75,
-    chipTilt: 0.46,
+    chipTilt: 0.3,
     dome: 0.65,
-    dent: 0,
-    chips: 2.8,
-    stretch: 0.6,
-    burn: 0,
+    chips: 3.4,
+    stretch: 0.42,
+    burn: 0.2,
     bevel: 0.9,
-    crackWidth: 0.02,
-    crackShare: 0.45,
-    fill: [0.01, 0.17, 0.3],
+    fill: [0, 0.09, 0.19],
     core: 0.1,
     pulse: 0,
     halo: 0.45,
@@ -152,8 +144,8 @@ const SURFACES: readonly RockSurface[] = [
   // metal
   {
     identity: hexToRgb('#FDE68A'),
-    lit: [1.5, 0.98, 0.32],
-    deep: [0.25, 0.115, 0.008],
+    lit: [1.4, 0.8, 0.2],
+    deep: [0.13, 0.06, 0.008],
     litFrom: 0.36,
     litTo: 0.88,
     veinColor: [1, 0.7, 0.22],
@@ -167,17 +159,15 @@ const SURFACES: readonly RockSurface[] = [
     glint: 0.5,
     glintExponent: 60,
     grit: 0.08,
+    mirror: 0.6,
     relief: 0.8,
-    chipTilt: 0.07,
+    chipTilt: 0.2,
     dome: 0.5,
-    dent: 0.78,
     chips: 2.2,
-    stretch: 1,
+    stretch: 0.8,
     burn: 0.05,
     bevel: 0.8,
-    crackWidth: 0.1,
-    crackShare: 0.8,
-    fill: [0.15, 0.072, 0.006],
+    fill: [0.34, 0.14, 0.016],
     core: 0,
     pulse: 0,
     halo: 0.3,
@@ -185,11 +175,11 @@ const SURFACES: readonly RockSurface[] = [
   // rubble
   {
     identity: hexToRgb('#FDBA74'),
-    lit: [0.98, 0.38, 0.15],
+    lit: [0.98, 0.42, 0.16],
     deep: [0.07, 0.022, 0.01],
     litFrom: 0.28,
     litTo: 0.9,
-    veinColor: [1, 0.2, 0.025],
+    veinColor: [1, 0.36, 0.05],
     vein: 1.12,
     hairline: 0.1,
     veinShare: 0.3,
@@ -200,16 +190,14 @@ const SURFACES: readonly RockSurface[] = [
     glint: 0,
     glintExponent: 10,
     grit: 0.55,
+    mirror: 0,
     relief: 0.75,
     chipTilt: 0.5,
     dome: 0.8,
-    dent: 0,
     chips: 3.4,
     stretch: 1,
     burn: 0.2,
     bevel: 0.35,
-    crackWidth: 0.042,
-    crackShare: 0.5,
     fill: [0.1, 0.03, 0.014],
     core: 0,
     pulse: 0,
@@ -218,13 +206,13 @@ const SURFACES: readonly RockSurface[] = [
   // crystal
   {
     identity: hexToRgb('#D8B4FE'),
-    lit: [0.7, 0.29, 1.22],
+    lit: [0.78, 0.36, 1.28],
     deep: [0.075, 0.016, 0.22],
     litFrom: 0.26,
     litTo: 0.84,
     veinColor: [0.74, 0.38, 1],
-    vein: 0.85,
-    hairline: 0.2,
+    vein: 1.2,
+    hairline: 0.38,
     veinShare: 0.3,
     hairShare: 0.8,
     veinWidth: 0.017,
@@ -233,16 +221,14 @@ const SURFACES: readonly RockSurface[] = [
     glint: 0.4,
     glintExponent: 70,
     grit: 0,
+    mirror: 0,
     relief: 0.9,
     chipTilt: 0.22,
     dome: 0.3,
-    dent: 0,
     chips: 3.6,
     stretch: 0.3,
     burn: 0.2,
-    bevel: 0.6,
-    crackWidth: 0.08,
-    crackShare: 0.75,
+    bevel: 0.9,
     fill: [0.13, 0.03, 0.3],
     core: 1,
     pulse: 0.35,
@@ -266,16 +252,14 @@ const SURFACES: readonly RockSurface[] = [
     glint: 0.1,
     glintExponent: 12,
     grit: 0.5,
+    mirror: 0,
     relief: 0.75,
     chipTilt: 0.5,
     dome: 0.8,
-    dent: 0,
     chips: 3.4,
     stretch: 1,
     burn: 0.35,
     bevel: 0.35,
-    crackWidth: 0.022,
-    crackShare: 0.45,
     fill: [0.26, 0.05, 0.012],
     core: 0.6,
     pulse: 0,
@@ -291,9 +275,8 @@ export const ROCK_LIGHT = {
    */
   flashMs: 100,
   flashHold: 0.55,
-  /** The hot spot a blow leaves on the surface: its light at full flash, and how far it falls off over, in radii. */
-  flashGain: 1.1,
-  flashReach: 0.62,
+  /** Light the struck face takes at full flash, over its own color. */
+  flashGain: 0.85,
   /** The blow's light spilling over the faces turned toward it, and how far it reaches. */
   spillGain: 1.5,
   spillReach: 0.75,
@@ -330,9 +313,11 @@ export const ROCK_LIGHT = {
   hairFullPixels: 44,
   /** Damage lights this many times more seams, this much brighter, near where it spread. */
   veinDamage: 0.3,
-  /** Cracks across the faces: cells per unit, and light at full damage. */
+  /** Cracks across the faces: cells per unit, width, light at full damage, and share of them open. */
   crackScale: 1.9,
+  crackWidth: 0.014,
   crackGain: 0.95,
+  crackShare: 0.45,
   /** A bite's walls glow, hottest at the bottom of the cut. */
   biteGlow: 1.1,
   /** Faces dim by up to this share as damage rises, so the burning cracks carry a failing rock. */
@@ -360,8 +345,6 @@ export const ROCK_LIGHT = {
  * `spread` times the outline, then gone at its edge; the rock's floor light
  * carries the wide soft shadow past it (`FLOOR_LIGHT.rock`). The cast shadow is
  * the outline set `reach` of the lift plus relief away from the key, feathered by `soft`.
- * A chip flies close over the floor and hides little light: under `smallTo` world units
- * a body's shadow thins, down to the share `small`, so debris never sits on a black disc.
  */
 export const ROCK_SHADOW = {
   spread: 1.16,
@@ -369,9 +352,6 @@ export const ROCK_SHADOW = {
   contact: 0.7,
   reach: 0.34,
   soft: 0.13,
-  small: 0.3,
-  smallFrom: 4,
-  smallTo: 26,
 } as const;
 
 export function rockMineralId(material: AsteroidMaterial | undefined): RockMineralId {
@@ -384,15 +364,6 @@ export function rockSurface(mineral: number): RockSurface {
     throw new Error(`No rock surface for mineral ${mineral}`);
   }
   return surface;
-}
-
-/** How dark the shadow of a body `size` world units in radius is; the shadow's vertex shader has the same rule. */
-export function rockShadowDepth(size: number): number {
-  const t = Math.min(
-    1,
-    Math.max(0, (size - ROCK_SHADOW.smallFrom) / (ROCK_SHADOW.smallTo - ROCK_SHADOW.smallFrom))
-  );
-  return ROCK_SHADOW.small + (1 - ROCK_SHADOW.small) * t * t * (3 - 2 * t);
 }
 
 /** Rim band width of a rock `sizePixels` device pixels in radius, in device pixels. */
@@ -442,16 +413,14 @@ const NUMBERS: readonly NumberKey[] = [
   'glint',
   'glintExponent',
   'grit',
+  'mirror',
   'relief',
   'chipTilt',
   'dome',
-  'dent',
   'chips',
   'stretch',
   'burn',
   'bevel',
-  'crackWidth',
-  'crackShare',
 ];
 
 /** The table as GLSL constant arrays (`ROCK_LIT_FROM[m]`), indexed by the row's mineral id. */

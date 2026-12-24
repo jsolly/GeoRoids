@@ -70,12 +70,11 @@ function cellId(cx: number, cy: number): number {
 const segmentCache = new Map<number, Float32Array>();
 
 /**
- * The boundaries that open, `share` of them all, as segments in rock-local units,
- * four floats each: ax, ay, bx, by. Cached.
+ * The burning boundaries as segments in rock-local units, four floats each:
+ * ax, ay, bx, by. Cached per seed.
  */
-export function rockCrackSegments(seed: number, share: number): Float32Array {
-  const key = seed + share;
-  const cached = segmentCache.get(key);
+export function rockCrackSegments(seed: number): Float32Array {
+  const cached = segmentCache.get(seed);
   if (cached) {
     return cached;
   }
@@ -99,12 +98,14 @@ export function rockCrackSegments(seed: number, share: number): Float32Array {
   const segments = cellBoundaries(xs, ys, (i, j) => {
     const a = ids[i] as number;
     const b = ids[j] as number;
-    return rockHash(seed, PAIR_SALT + Math.min(a, b) * 977 + Math.max(a, b)) < share;
+    return (
+      rockHash(seed, PAIR_SALT + Math.min(a, b) * 977 + Math.max(a, b)) < ROCK_LIGHT.crackShare
+    );
   });
   if (segmentCache.size > 1024) {
     segmentCache.clear();
   }
-  segmentCache.set(key, segments);
+  segmentCache.set(seed, segments);
   return segments;
 }
 
@@ -167,10 +168,9 @@ function cellBoundaries(
 /**
  * Expects `rockHash`. `rockFlat` lays a body point out in the plane the
  * fractures cross; `rockCrack` is the distance from such a point to the nearest
- * boundary and that boundary's own number: it opens where the mineral's share is over it.
+ * boundary and whether that boundary burns.
  */
 export const ROCK_CRACK_GLSL = `
-const vec3 ROCK_THROUGH = ${glslVec3(ROCK_THROUGH)};
 vec2 rockFlat(vec3 at) {
   return vec2(dot(at, ${glslVec3(ROCK_ACROSS)}), dot(at, ${glslVec3(ROCK_ALONG)}));
 }
@@ -200,7 +200,7 @@ vec2 rockCrack(vec2 p, uint seed) {
   vec2 axis = pb - pa;
   float d = abs(dot(p - (pa + pb) * 0.5, axis / max(length(axis), 1e-5)));
   uint pair = uint(${PAIR_SALT} + min(a, b) * 977 + max(a, b));
-  return vec2(d, rockHash(seed, pair));
+  return vec2(d, rockHash(seed, pair) < ${glslFloat(ROCK_LIGHT.crackShare)} ? 1.0 : 0.0);
 }
 float rockFaultSpread(uint seed, vec3 at, float damage, vec3 struck) {
   if (damage <= 0.0) { return 0.0; }

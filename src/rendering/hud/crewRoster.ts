@@ -1,6 +1,12 @@
 import { kitGlyph } from './hudIcons';
 import type { HudLayout } from './hudLayout';
-import { crewHullInk, type HudCrewMember, type HudRescue } from './hudModel';
+import {
+  crewHullInk,
+  HULL_CRITICAL,
+  HULL_WORN,
+  type HudCrewMember,
+  type HudRescue,
+} from './hudModel';
 import {
   chevron,
   drawLabel,
@@ -119,7 +125,8 @@ export function crewRosterHeight(layout: HudLayout['roster'], rows: number): num
 /**
  * The crew roster: your partners, and nothing at all while you fly alone. Every
  * row says how far away they are and which way, in their callsign color with a bold bearing
- * chevron, so the crew can always find each other, plus their hull; a downed partner's row turns
+ * chevron, so the crew can always find each other, plus their hull. A hurt partner's row adds what
+ * is left of it, and one more blow from going down the row turns amber; a downed partner's row turns
  * to a rescue call with a layout of its own. A phone drops the header, so the top band stays
  * slim.
  */
@@ -139,7 +146,7 @@ export function drawCrewRoster(
   const rect = { x: roster.x, y: roster.y, width: roster.width, height };
   const pad = compact ? 8 : 12;
   const labelPx = compact ? 11 : 12;
-  const namePx = compact ? 13 : 14.5;
+  const namePx = compact ? 13.5 : 15.5;
   const right = rect.x + rect.width - pad;
 
   ctx.save();
@@ -168,34 +175,46 @@ export function drawCrewRoster(
   visible.forEach((member, index) => {
     // With no header over them, a phone's rows sit in from the rim.
     const rowY = rect.y + roster.headerHeight + (compact ? 3 : 0) + index * roster.rowHeight;
-    const lineY = rowY + (compact ? 9 : 10);
-    const subY = rowY + (compact ? 18.5 : 22);
+    const lineY = rowY + (compact ? 9 : 11.5);
+    const subY = rowY + (compact ? 19.5 : 26.5);
     const glyphX = rect.x + pad + 5;
     const ink = member.color;
     if (member.rescue !== null) {
       drawRescueRow(ctx, member, member.rescue, rect, rowY, roster.rowHeight, compact, now);
       return;
     }
+    const away = member.dead || member.gone;
+    const hurt = !away && member.health < HULL_WORN;
+    const failing = !away && member.health < HULL_CRITICAL;
+    const percent = `${Math.ceil(member.health * 100)}%`;
+    const percentInk = failing ? '#FFF7E6' : HUD_INK.warning;
+    if (failing) {
+      ctx.fillStyle = HUD_INK.warning;
+      ctx.globalAlpha = 0.3;
+      ctx.fillRect(rect.x + 2, rowY + 1, rect.width - 4, roster.rowHeight - 2);
+      ctx.globalAlpha = 1;
+      ctx.fillRect(rect.x + 2, rowY + 1, 4, roster.rowHeight - 2);
+    }
     // A slim accent tab in the pilot's crew color marks the row as theirs.
-    ctx.fillStyle = ink;
+    ctx.fillStyle = failing ? HUD_INK.warning : ink;
     ctx.globalAlpha = 0.8;
     ctx.fillRect(rect.x + 2, rowY + 3, 2, roster.rowHeight - 6);
-    const away = member.dead || member.gone;
     kitGlyph(ctx, member.kitId, glyphX, lineY, compact ? 5.5 : 6.5, ink);
 
-    // Right column: the partner's range and a chevron pointing at them.
+    // Right column: the partner's range and a chevron pointing at them. A phone's rows have room
+    // for one figure, and what is left of a hurt partner's hull is the one that matters.
     const arrowRoom = away ? 0 : compact ? 17 : 19;
     const rangeWidth = away
       ? 0
       : drawValue(
           ctx,
-          formatRange(member.distance),
+          compact && hurt ? percent : formatRange(member.distance),
           right - arrowRoom,
           lineY,
-          namePx,
-          ink,
+          compact && hurt ? namePx + 1.5 : namePx,
+          compact && hurt ? percentInk : ink,
           'right',
-          700
+          compact && hurt ? 800 : 700
         );
     if (!away) {
       // The bearing chevron sits on a dark disc with a callsign rim, so it reads at a glance.
@@ -223,22 +242,27 @@ export function drawCrewRoster(
         member.gone ? 'Reconnecting' : 'Respawning',
         nameX,
         subY - (compact ? 0 : 1),
-        compact ? 10 : 11,
+        compact ? 11 : 12,
         HUD_INK.warning
       );
       ctx.globalAlpha = 1;
       return;
     }
-    const barWidth = compact ? Math.min(64, right - nameX) : 92;
+    // Hurt, they say how much hull is left; about to go down, the whole row says it.
+    const percentWidth =
+      hurt && !compact
+        ? drawValue(ctx, percent, right, subY + 1.5, 14.5, percentInk, 'right', 800) + 6
+        : 0;
+    const barH = compact ? 6 : 7;
     segmentedBar(
       ctx,
       nameX,
-      subY - (compact ? 1.5 : 2),
-      barWidth,
-      compact ? 4 : 5,
+      subY - barH / 2,
+      right - percentWidth - nameX,
+      barH,
       member.health,
       crewHullInk(member.health),
-      { segments: compact ? 8 : 10, gap: 1.5 }
+      { segments: compact ? 10 : 14, gap: 1.5 }
     );
   });
   ctx.restore();

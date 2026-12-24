@@ -43,7 +43,7 @@ export function launchFlying(): boolean {
 }
 
 /**
- * The title's launch covers the whole playfield (before its dissolve begins): play keeps
+ * The title's launch covers the whole playfield (until its cloud has closed over the stage): play keeps
  * simulating and sounding but need not paint frames nobody can see, so the launch gets the
  * frame budget.
  */

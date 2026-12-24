@@ -164,10 +164,20 @@ export function mountTitleStage(
   let cards: ShipKitId[] = [...SHIP_KIT_IDS];
   let workTimer: number | null = null;
 
+  /** A launch is in flight: a card's picture would hold up its frames. */
+  let launching = false;
+
+  const open = () => {
+    if (stage === null) {
+      stage = startTitleStage(canvas, menu.kit, menu.loadout, menu.motion);
+      stage.setCrew(menu.crew);
+    }
+    return stage;
+  };
   /** One card's picture at a time, then the stage: the page answers between them. */
   const work = () => {
     workTimer = null;
-    if (!loaded || disposed || !menu.up) {
+    if (!loaded || disposed || !menu.up || launching) {
       return;
     }
     const card = cards.shift();
@@ -177,9 +187,8 @@ export function mountTitleStage(
         picture?.(card, url);
       }
       start();
-    } else if (stage === null) {
-      stage = startTitleStage(canvas, menu.kit, menu.loadout, menu.motion);
-      stage.setCrew(menu.crew);
+    } else {
+      open();
     }
   };
   const start = () => {
@@ -205,8 +214,18 @@ export function mountTitleStage(
       menu.kit = next;
       stage?.select(next);
     },
-    launch: () => stage?.launch(),
-    resetLaunch: () => stage?.resetLaunch(),
+    launch() {
+      launching = true;
+      // A quick pilot does not miss the launch for the sake of the cards.
+      if (loaded) {
+        open().launch();
+      }
+    },
+    resetLaunch() {
+      launching = false;
+      stage?.resetLaunch();
+      start();
+    },
     arrive(read, hooks) {
       menu.up = false;
       if (stage) {
@@ -219,6 +238,7 @@ export function mountTitleStage(
     },
     resume(next) {
       menu.up = true;
+      launching = false;
       menu.kit = next;
       canvas.hidden = false;
       stage?.resume(next);

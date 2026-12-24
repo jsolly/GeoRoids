@@ -402,8 +402,6 @@ export const WELD: Vec3 = [2.02, 2.3, 0.02];
 const CREW: readonly { part: string; at: readonly [x: number, y: number]; turn: number }[] = [
   { part: 'bay-welder', at: [WELD[0] - 0.05, WELD[1] - 0.03], turn: 28 },
   { part: 'bay-crew', at: [-1.62, 1.42], turn: -42 },
-  { part: 'bay-crew', at: [-1.5, 3.55], turn: -100 },
-  { part: 'bay-crew', at: [0.42, 3.75], turn: 172 },
 ];
 const CREW_SIZE = 1.25;
 
@@ -420,6 +418,8 @@ export function stageBay(deck: number): HeroShape {
     s.within({ scale: [-1, 1, 1] }, () => serviceArm(s, z));
     stores(s, z);
     for (const { part, at, turn } of CREW) {
+      // The key stands up and to the left, so what they shade lies toward the viewer's right.
+      s.shade([at[0] + 0.03, at[1] - 0.025, z + 0.003], [0.13, 0.1], HERO.floor);
       s.within({ at: [at[0], at[1], z], turn: [turn, 0, 0], scale: CREW_SIZE }, () => s.cast(part));
     }
     bay = s.finish();

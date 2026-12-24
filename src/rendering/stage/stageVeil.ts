@@ -53,8 +53,8 @@ const DECKS: readonly Deck[] = [
     full: 1.5,
     lag: 0,
     thick: 11,
-    high: [0.42, 0.54, 0.8],
-    low: [0.03, 0.048, 0.135],
+    high: [0.26, 0.38, 0.72],
+    low: [0.012, 0.018, 0.062],
   },
   {
     height: 0.26,
@@ -64,8 +64,8 @@ const DECKS: readonly Deck[] = [
     full: 0.56,
     lag: 0.07,
     thick: 9,
-    high: [0.82, 0.92, 1.12],
-    low: [0.085, 0.115, 0.27],
+    high: [0.56, 0.7, 1.05],
+    low: [0.034, 0.046, 0.135],
   },
   {
     height: 0.5,
@@ -75,8 +75,8 @@ const DECKS: readonly Deck[] = [
     full: 0.45,
     lag: 0.2,
     thick: 7,
-    high: [1.12, 1.14, 1.18],
-    low: [0.19, 0.23, 0.4],
+    high: [0.92, 1.0, 1.2],
+    low: [0.062, 0.078, 0.2],
   },
 ];
 
@@ -90,20 +90,26 @@ const VEIL = {
     [0.11, 0.075],
   ] as const,
   /** How dark a billow is in another's shade. */
-  bite: 6,
+  bite: 7,
   /** Shares of a deck's billows: whole banks, the heaps on them, and their curls. */
-  banks: 0.5,
-  heaps: 0.36,
+  banks: 0.44,
+  heaps: 0.42,
   curls: 0.14,
+  /** The wisps on those curls, and how hard they cut into its cover and its light. */
+  wisps: 0.11,
+  wispLight: 1.5,
   /** How far the wind bends one billow over the next, in tiles. */
-  bend: 0.1,
+  bend: 0.055,
   /** What the furnace under it lights: its color, and how far it carries, in stage units. */
-  warm: [0.86, 0.38, 0.11] as Rgb,
+  warm: [0.98, 0.36, 0.08] as Rgb,
   /** And what it makes of the light on their tops. */
-  tint: [1.14, 0.9, 0.66] as Rgb,
-  warmReach: 760,
+  tint: [1.5, 0.86, 0.5] as Rgb,
+  warmReach: 620,
   /** The light that shows through where a billow is thin. */
-  rim: [0.2, 0.26, 0.36] as Rgb,
+  rim: [0.16, 0.3, 0.42] as Rgb,
+  /** The engines light the cloud they burn over: its color, how far behind the hull and how wide, in hull radii. */
+  wash: [0.24, 0.95, 1.3] as Rgb,
+  washAt: { back: 1.5, wide: 2.5 },
   /** How wide the parting edge is, in the frame's longer sides, and how far its banks tear it. */
   edge: 0.42,
   torn: 0.5,
@@ -256,7 +262,8 @@ export function veilAt(veil: StageVeil, x: number, y: number, out: Rgb): number 
     for (const [step, rise] of VEIL.steps) {
       shaded += Math.max(0, banks(lx * step, ly * step) - here - rise);
     }
-    const high = here + curls;
+    const wisps = (cloudAt(1, u * 10.7 + 0.4, v * 10.7) - 0.4) * VEIL.wisps;
+    const high = here + curls + wisps;
     const clear =
       1 -
       ramp(
@@ -269,7 +276,10 @@ export function veilAt(veil: StageVeil, x: number, y: number, out: Rgb): number 
       1,
       1.02 * (1 - Math.exp(-Math.max(0, high - 1 + fill) * deck.thick * (1 - VEIL.feather * clear)))
     );
-    const lit = Math.exp(-shaded * VEIL.bite) * ramp(0.1, 0.8, high) * (0.7 + 2.1 * curls);
+    const lit =
+      Math.exp(-shaded * VEIL.bite) *
+      ramp(0.22, 0.82, high) *
+      (0.7 + 2.1 * curls + VEIL.wispLight * wisps);
     const { off: fallen, wide: spread, dark } = VEIL.shadow;
     const drop = 1 - deck.height;
     const [sx, sy] = [
@@ -279,6 +289,11 @@ export function veilAt(veil: StageVeil, x: number, y: number, out: Rgb): number 
     const shade = 1 - dark * Math.exp(-(sx * sx + sy * sy) / (spread * ship[2]) ** 2);
     const [wx, wy] = [px - fire[0], py - fire[1]];
     const glow = Math.exp(-(wx * wx + wy * wy) / VEIL.warmReach ** 2);
+    const [ex, ey] = [
+      (ox + along[0] * VEIL.washAt.back * ship[2]) / (VEIL.washAt.wide * ship[2]),
+      (oy + along[1] * VEIL.washAt.back * ship[2]) / (VEIL.washAt.wide * ship[2]),
+    ];
+    const wash = Math.exp(-(ex * ex + ey * ey)) * deck.height * 2 * (0.25 + 1.1 * high * high);
     // A billow's thin edge lets the light behind it through.
     const thin = shown * (1 - shown) * 4;
     for (const k of [0, 1, 2] as const) {
@@ -287,6 +302,7 @@ export function veilAt(veil: StageVeil, x: number, y: number, out: Rgb): number 
           shade *
           (1 + (VEIL.tint[k] - 1) * glow) +
         VEIL.warm[k] * glow * (0.75 * (1 - high) + 0.3 * thin) +
+        VEIL.wash[k] * wash +
         VEIL.rim[k] * thin * (0.3 + 0.7 * lit);
       out[k] = out[k] * (1 - shown) + color * shown;
     }
@@ -325,19 +341,24 @@ void veilDeck(vec4 deck, vec4 lay, float lag, vec3 lightest, vec3 darkest, vec2 
   float curls = texture(u_cloud, uv.yx * 4.1).g * ${glslFloat(VEIL.curls)};
   vec2 toward = turn * ${glslVec2(VEIL.toward)};
   float shaded = ${VEIL.steps.map(([step, rise]) => `max(0.0, veilBanks(uv + toward * ${glslFloat(step)}) - here - ${glslFloat(rise)})`).join('\n    + ')};
-  float high = here + curls;
+  float wisps = (texture(u_cloud, uv * 10.7 + vec2(0.4, 0.0)).g - 0.4) * ${glslFloat(VEIL.wisps)};
+  float high = here + curls + wisps;
   vec2 off = at - u_ship.xy;
   float clear = 1.0 - smoothstep(0.0, ${glslFloat(VEIL.edge)}, length(off) + wind.x * ${glslFloat(VEIL.torn)} + ${glslFloat(VEIL.edge + VEIL.torn / 2)} + lag - u_veil.y * ${glslFloat(PARTING)});
   float fill = deck.z * met - clear * (deck.z + 0.1);
   float shown = min(1.0, 1.02 * (1.0 - exp(-max(0.0, high - 1.0 + fill) * deck.w * (1.0 - ${glslFloat(VEIL.feather)} * clear))));
-  float lit = exp(-shaded * ${glslFloat(VEIL.bite)}) * smoothstep(0.1, 0.8, high) * (0.7 + 2.1 * curls);
+  float lit = exp(-shaded * ${glslFloat(VEIL.bite)}) * smoothstep(0.22, 0.82, high)
+    * (0.7 + 2.1 * curls + ${glslFloat(VEIL.wispLight)} * wisps);
   vec2 thrown = (off + ${glslVec2(VEIL.toward)} * ${glslFloat(VEIL.shadow.off)} * (1.0 - deck.x) * u_ship.z) / (${glslFloat(VEIL.shadow.wide)} * u_ship.z);
   float shade = 1.0 - ${glslFloat(VEIL.shadow.dark)} * exp(-dot(thrown, thrown));
   vec2 warm = (p - u_fire) / ${glslFloat(VEIL.warmReach)};
   float glow = exp(-dot(warm, warm));
+  vec2 burnt = (off + u_along * ${glslFloat(VEIL.washAt.back)} * u_ship.z) / (${glslFloat(VEIL.washAt.wide)} * u_ship.z);
+  float wash = exp(-dot(burnt, burnt)) * deck.x * 2.0 * (0.25 + 1.1 * high * high);
   float thin = shown * (1.0 - shown) * 4.0;
   vec3 color = mix(darkest, lightest, lit) * shade * mix(vec3(1.0), ${glslVec3(VEIL.tint)}, glow)
     + ${glslVec3(VEIL.warm)} * glow * (0.75 * (1.0 - high) + 0.3 * thin)
+    + ${glslVec3(VEIL.wash)} * wash
     + ${glslVec3(VEIL.rim)} * thin * (0.3 + 0.7 * lit);
   light = light * (1.0 - shown) + vec4(color, 1.0) * shown;
 }

@@ -21,7 +21,7 @@ import {
   LAMP_OUT,
 } from './heroLight';
 import { type KeyView, type RasterPose, SHADOW_BIAS } from './heroRaster';
-import { HERO_FLOATS, type HeroShape } from './heroShape';
+import { HERO_FLOATS, type HeroShape, PLATE_FLOATS } from './heroShape';
 import { GROUND, OCCLUSION, type OcclusionGrid } from './occlusion';
 import type { Vec3 } from './solid';
 import { PEDESTAL } from './stageSet';
@@ -65,6 +65,8 @@ layout(location = 0) in vec3 a_position;
 layout(location = 1) in vec3 a_normal;
 layout(location = 2) in vec2 a_info; // material and tone, distance to the nearest hard edge
 layout(location = 3) in vec2 a_bake; // open sky over the point, light its own lamps spill there
+layout(location = 4) in vec2 a_spot; // along and across the plate it lies on
+layout(location = 5) in vec3 a_plate; // the plate's length and width, how worn it is
 uniform mat4 u_viewProjection;
 uniform mat4 u_model;
 uniform vec2 u_shake;
@@ -73,6 +75,8 @@ centroid out vec3 v_normal;
 centroid out float v_tone;
 centroid out float v_edge;
 centroid out vec2 v_bake;
+centroid out vec2 v_spot;
+flat out vec3 v_plate;
 centroid out vec3 v_position;
 centroid out vec3 v_world;
 void main() {
@@ -86,6 +90,8 @@ void main() {
   v_tone = a_info.x;
   v_edge = a_info.y;
   v_bake = a_bake;
+  v_spot = a_spot;
+  v_plate = a_plate;
   v_position = a_position;
   v_world = world.xyz;
 }`;
@@ -130,6 +136,8 @@ centroid in vec3 v_normal;
 centroid in float v_tone;
 centroid in float v_edge;
 centroid in vec2 v_bake;
+centroid in vec2 v_spot;
+flat in vec3 v_plate;
 centroid in vec3 v_position;
 centroid in vec3 v_world;
 out vec4 outColor;
@@ -218,7 +226,7 @@ void main() {
       inward, turn, u_toShade, world, normalize(transpose(mat3(u_model)) * view), view, u_perPixel / gl_FragCoord.w, curve,
       mix(shaded, 1.0, u_lampShadow), open, u_identity,
       u_glow * (1.0 + 0.4 * min(u_highlight, 1.0)), u_highlight, flash, u_deck, u_mood, u_under, u_warm, u_keyColor, u_rimFrom, u_contact,
-      u_lampAt, vec4(u_lampColor, mix(1.0, shaded, u_lampShadow)), v_bake);
+      u_lampAt, vec4(u_lampColor, mix(1.0, shaded, u_lampShadow)), v_bake, v_spot, v_plate);
   vec3 color = vec3(tonemapShoulder(lit.r), tonemapShoulder(lit.g), tonemapShoulder(lit.b));
   if (u_fog > 0.5) {
     color = bayFog(color, v_world.xy);
@@ -398,6 +406,8 @@ export class HeroPass {
       [1, 3, 3],
       [2, 2, 6],
       [3, 2, 8],
+      [4, 2, PLATE_FLOATS],
+      [5, 3, PLATE_FLOATS + 2],
     ] as const) {
       gl.enableVertexAttribArray(location);
       gl.vertexAttribPointer(location, size, gl.FLOAT, false, HERO_FLOATS * 4, offset * 4);

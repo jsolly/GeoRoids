@@ -17,7 +17,7 @@
 
 import { facetHash } from '../../scene/shading';
 import { heroMesh } from './heroMeshes';
-import { HERO_FLOATS, type HeroShape, joined } from './heroShape';
+import { HERO_FLOATS, type HeroShape, joined, PLATE_FLOATS } from './heroShape';
 
 /**
  * Baked open sky runs 0..1; this marks a shape without one, which gets its
@@ -26,6 +26,10 @@ import { HERO_FLOATS, type HeroShape, joined } from './heroShape';
 export const UNBAKED = 2;
 /** Stored for a face with no hard edge near: far beyond any wear width. */
 const NO_EDGE = 1;
+/** How worn a shape is unless told, 0..1. */
+const WORN = 0.3;
+/** A face narrower than this is left whole; a wider one is a plate the shader cuts into panels. */
+const PLATE_LEAST = 0.05;
 
 /** Surface kinds; `heroLight.ts` owns how each one takes light. */
 export const HERO = {
@@ -97,6 +101,8 @@ interface Placement {
   /** Rotation about z, then y, then x, in degrees. */
   readonly turn?: Vec3;
   readonly scale?: number | Vec3;
+  /** How worn what is built here is, 0..1. */
+  readonly worn?: number;
 }
 
 /** Faces meeting flatter than this share a smooth surface: no edge between them. */
@@ -143,13 +149,15 @@ export class Solid {
   private readonly index: number[] = [];
   private readonly casts: HeroShape[] = [];
   private matrix: readonly number[] = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0];
+  private worn = WORN;
   private facets = 0;
 
   constructor(private readonly seed: number) {}
 
   /** Build `parts` in a placed, turned and scaled local frame. */
   within(placement: Placement, parts: () => void): void {
-    const before = this.matrix;
+    const [before, wornBefore] = [this.matrix, this.worn];
+    this.worn = placement.worn ?? wornBefore;
     const [rz, ry, rx] = (placement.turn ?? [0, 0, 0]).map((degrees) => (degrees * Math.PI) / 180);
     const [cz, sz] = [Math.cos(rz as number), Math.sin(rz as number)];
     const [cy, sy] = [Math.cos(ry as number), Math.sin(ry as number)];
@@ -184,6 +192,7 @@ export class Solid {
     this.matrix = next;
     parts();
     this.matrix = before;
+    this.worn = wornBefore;
   }
 
   /** Whether the current frame is a mirror image: lettering must then run the other way. */
@@ -259,6 +268,9 @@ export class Solid {
       }
       const edge = corners[o + 7] as number;
       vertices[o + 7] = edge >= NO_EDGE ? NO_EDGE : edge * scale;
+      for (let k = 0; k < 4; k++) {
+        vertices[o + PLATE_FLOATS + k] = (corners[o + PLATE_FLOATS + k] as number) * scale;
+      }
     }
     // A mirror image turns its triangles inside out: swap two corners to turn them back.
     this.casts.push({
@@ -357,8 +369,11 @@ export class Solid {
         }
         return least;
       };
+      const plate = plateOf(sides, n);
       const lay = (p: Vec3, normal: Vec3, tone: number): number =>
-        this.corners.push(...p, ...normal, tone, inset(p), UNBAKED, 0) / HERO_FLOATS - 1;
+        this.corners.push(...p, ...normal, tone, inset(p), UNBAKED, 0, ...plate(p), this.worn) /
+          HERO_FLOATS -
+        1;
       const spot = (i: number) => placed[face.at[i % face.at.length] as number] as Vec3;
       const facing = (i: number) => corners[i % face.at.length] as Vec3;
       const half = (i: number): [Vec3, Vec3, number] => [
@@ -999,6 +1014,25 @@ export class Solid {
       }
     }
   }
+}
+
+/**
+ * Where a point lies on a face as a plate: along its longest side and across it, then the
+ * plate's length and width; nothing for a face too narrow to cut into panels.
+ */
+function plateOf(
+  sides: readonly { readonly a: Vec3; readonly run: Vec3; readonly length: number }[],
+  normal: Vec3
+): (p: Vec3) => readonly [number, number, number, number] {
+  const longest = sides.reduce((most, side) => (side.length > most.length ? side : most));
+  const u = unit(longest.run);
+  const v = cross(normal, u);
+  const [us, vs] = [u, v].map((axis) => sides.map(({ a }) => dot(a, axis))) as [number[], number[]];
+  const [u0, v0] = [Math.min(...us), Math.min(...vs)];
+  const [length, width] = [Math.max(...us) - u0, Math.max(...vs) - v0];
+  return Math.min(length, width) < PLATE_LEAST
+    ? () => [0, 0, 0, 0]
+    : (p) => [dot(p, u) - u0, dot(p, v) - v0, length, width];
 }
 
 /** Points a rounded corner is cut into. */

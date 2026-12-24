@@ -349,6 +349,24 @@ function haulerParts(loadout: ShipLoadout, utility: HaulerUtilityId | null): Sta
   return parts;
 }
 
+/** The hero parts `buildHangarModel` places for this hull, by the names of their files: fetch these first. */
+export function shipPartNames(
+  kitId: ShipKitId,
+  { hull, engine, laser, scanner, towRig }: ShipLoadout,
+  utility: HaulerUtilityId | null
+): readonly string[] {
+  return [
+    `${kitId}-core`,
+    `${kitId}-gear`,
+    `${kitId}-${hull}`,
+    engine,
+    laser,
+    ...(kitId === 'scout'
+      ? [engine.replace('engine-', 'nacelle-'), scanner]
+      : [towRig, ...(utility ? [`tool-${utility}`] : [])]),
+  ];
+}
+
 /** The hero model for `kitId` with `loadout` mounted: the hull first, then each mount in slot order. */
 export function buildHangarModel(
   kitId: ShipKitId,

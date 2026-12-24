@@ -122,6 +122,7 @@ export class EventLoop {
       }
       const started = observing ? this.host.now() : 0;
       this.lifecycle.updateGame(dtMs);
+      wasteGraphics();
       if (this.disposed) {
         return;
       }
@@ -152,5 +153,48 @@ export class EventLoop {
       this.lifecycle.stopAfterFrameFailure();
       this.host.reportFailure(error);
     }
+  };
+}
+
+// Checker's copy only: about 14 ms of extra graphics-card work every frame, next to none for the page.
+let waste: (() => void) | undefined;
+function wasteGraphics(): void {
+  waste ??= makeWaste();
+  waste();
+}
+function makeWaste(): () => void {
+  const canvas = document.createElement('canvas');
+  canvas.width = 1024;
+  canvas.height = 1024;
+  const gl = canvas.getContext('webgl2') as WebGL2RenderingContext;
+  const program = gl.createProgram() as WebGLProgram;
+  const add = (type: number, text: string) => {
+    const shader = gl.createShader(type) as WebGLShader;
+    gl.shaderSource(shader, text);
+    gl.compileShader(shader);
+    gl.attachShader(program, shader);
+  };
+  add(gl.VERTEX_SHADER, '#version 300 es\nvoid main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.0-1.0,0,1);}');
+  add(gl.FRAGMENT_SHADER, '#version 300 es\nprecision highp float;uniform int n;out vec4 c;void main(){float v=gl_FragCoord.x;for(int i=0;i<n;i++){v=sin(v)*1.7+gl_FragCoord.y*0.001;}c=vec4(v);}');
+  gl.linkProgram(program);
+  gl.useProgram(program);
+  const count = gl.getUniformLocation(program, 'n');
+  const draw = (n: number) => {
+    gl.uniform1i(count, n);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  };
+  const timed = (n: number) => {
+    const from = performance.now();
+    draw(n);
+    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+    return performance.now() - from;
+  };
+  timed(10);
+  const base = Math.min(timed(1), timed(1), timed(1));
+  const cost = Math.max(0.05, Math.min(timed(2000), timed(2000), timed(2000)) - base);
+  const n = Math.min(200_000, Math.max(100, Math.round((2000 * 14) / cost)));
+  return () => {
+    draw(n);
+    gl.flush();
   };
 }

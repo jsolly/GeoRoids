@@ -258,7 +258,8 @@ far as sixty steps of its fading throw could carry it has spent sixty steps of
 server time, and the throw fades by them however few numbers the poses used
 (`stepsToFly` in `server/core/PlayerMotionService.ts`). An honest pose never
 travels further than its own steps, bar the little a rock pushes a hull that leans
-on it, which the lead covers.
+on it, which the lead covers. Poses still waiting for their tick when a pilot comes
+back on a new socket are dropped: the new page flies on from the row, not from them.
 Steps of server time that no pose has been flown for yet are how far the pilot's
 page and link are behind, at most the 6 s a live link can hold their poses
 (`CONNECTION_STALE_TIMEOUT_MS`). They stay spendable until poses fly them,

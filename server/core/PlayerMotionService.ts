@@ -718,8 +718,6 @@ export class PlayerMotionService {
     session.epoch += 1;
     session.mode = mode;
     session.flown.clear();
-    // Flown in the epoch just closed.
-    session.early = [];
     session.ack = 0;
     this.flyFromRow(session);
     session.epochAt = now;
@@ -1152,6 +1150,7 @@ export class PlayerMotionService {
    * first step at the row's velocity, which then fades as any knockback does,
    * and counts its kicks from the start. That step repeats the one a throw under way has just
    * faded by, so it counts as time spent: refused pose after refused pose keeps no throw alive.
+   * Poses still waiting for their tick (`settleEarlyPoses`) were flown before it, and are dropped.
    */
   private flyFromRow(session: Session): void {
     const { actor, knockback } = session;
@@ -1162,6 +1161,7 @@ export class PlayerMotionService {
     };
     delete session.kick;
     session.unfelt = [];
+    session.early = [];
   }
 
   /** Take the hull for a ride the server moves it on: a contour bridge or a furnace pipe. */

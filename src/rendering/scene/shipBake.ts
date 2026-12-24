@@ -445,6 +445,17 @@ function reaches(parts: readonly PlayPart[]): Float32Array {
   });
 }
 
+/** Where the hull ends under a texel: no higher than the parts beside it, so no part hangs loose. */
+function footOf({ low, top, cover }: Texels, o: number): number {
+  let foot = Math.min(low[o] as number, (top[o] as number) - BAKE.thick);
+  for (const row of [-HULL_MAP, 0, HULL_MAP]) {
+    for (const beside of [o + row - 1, o + row, o + row + 1]) {
+      foot = (cover[beside] as number) > 0 ? Math.min(foot, top[beside] as number) : foot;
+    }
+  }
+  return foot;
+}
+
 const byte = (value: number) => Math.round(Math.min(1, Math.max(0, value)) * 255);
 const levelOf = (z: number) => (z - HULL_LOW) / (HULL_HIGH - HULL_LOW);
 
@@ -525,7 +536,7 @@ export function bakeShip({ kitId, utility, loadout }: ShipFit): ShipBake {
         ((texels.ny[o] as number) * BAKE.facet + slope(HULL_MAP) * BAKE.formTurn) * 0.5 + 0.5
       );
       relief[at + 2] = byte(levelOf(top));
-      relief[at + 3] = byte(levelOf(Math.min(texels.low[o] as number, top - BAKE.thick)));
+      relief[at + 3] = byte(levelOf(footOf(texels, o)));
       light[at] = byte(lampAt(bells, BAKE.bellReach, x, y));
       light[at + 1] = byte(lampAt(guns, BAKE.gunReach, x, y));
       light[at + 2] = byte(glow);

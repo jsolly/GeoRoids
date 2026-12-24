@@ -92,7 +92,7 @@ export class HeroHulls {
     | 'u_burstCount'
   >;
   private readonly glow: Program<
-    'u_view' | 'u_stand' | 'u_pieces' | 'u_paint' | 'u_light' | 'u_glow'
+    'u_view' | 'u_stand' | 'u_pieces' | 'u_paint' | 'u_light' | 'u_glow' | 'u_roll'
   >;
   private readonly shadow: Program<'u_view' | 'u_stand' | 'u_paint' | 'u_cast'>;
   private readonly quad: Program<
@@ -138,6 +138,7 @@ export class HeroHulls {
       'u_paint',
       'u_light',
       'u_glow',
+      'u_roll',
     ]);
     this.shadow = this.link(HULL_SHADOW_VERTEX, HULL_SHADOW_FRAGMENT, [
       'u_view',
@@ -269,6 +270,7 @@ export class HeroHulls {
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, textures.paint);
       gl.uniform1f(u.u_glow, SHIP_LIGHT.lamp * row.glow);
+      gl.uniform2f(u.u_roll, Math.cos(row.bank), Math.sin(row.bank) * HULL_DEPTH);
       this.drawPieces(u.u_stand, u.u_pieces, row);
     }
     gl.enable(gl.DEPTH_TEST);

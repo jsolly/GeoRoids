@@ -45,15 +45,20 @@ void main() {
   outColor = vec4(vec3(tonemapShoulder(lit.r), tonemapShoulder(lit.g), tonemapShoulder(lit.b)) * lit.a, lit.a);
 }`;
 
+/** Height the hull's lamps are taken to sit at, in model units: it only has to keep their glow under them. */
+const LAMP_HEIGHT = 0.07;
+
 /** The hull's own lamps, added to the scene for the bloom to spread. */
 export const HULL_GLOW_FRAGMENT = `${HEADER}
 in vec2 v_hull;
 uniform sampler2D u_paint;
 uniform sampler2D u_light;
 uniform float u_glow;
+uniform vec2 u_roll; // cos, sin counted for the hull's depth
 out vec4 outColor;
 void main() {
-  vec2 uv = v_hull * ${glslFloat(0.5 / HULL_REACH)} + 0.5;
+  vec2 p = vec2(v_hull.x, (v_hull.y + u_roll.y * ${glslFloat(LAMP_HEIGHT)}) / u_roll.x);
+  vec2 uv = p * ${glslFloat(0.5 / HULL_REACH)} + 0.5;
   vec4 paint = textureLod(u_paint, uv, 2.0);
   outColor = vec4(paint.rgb * paint.a * textureLod(u_light, uv, 2.0).b * u_glow, 0.0);
 }`;

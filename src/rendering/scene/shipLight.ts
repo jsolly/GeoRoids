@@ -58,7 +58,7 @@ export const SHIP_LIGHT = {
   mirrorSky: [0.12, 0.17, 0.27] as Rgb,
   mirrorKey: [0.72, 0.8, 0.9] as Rgb,
   /** Canopy glass: the light deep in it, the sky in its hard-edged reflection, and the glint there. */
-  glassDeep: [0.03, 0.1, 0.17] as Rgb,
+  glassDeep: [0.05, 0.15, 0.24] as Rgb,
   glassSky: [0.5, 0.74, 0.92] as Rgb,
   /** The one rim, on the side away from the key: cold light from below the horizon. */
   rim: hexToRgb('#A9DBFF'),
@@ -458,7 +458,7 @@ export class HullLight {
         const pane =
           L.glassDeep[c] * (0.5 + 0.9 * smooth(0.6, -0.4, dot(n, key))) +
           L.glassSky[c] *
-            smooth(0.2, 0.26, mirrored) *
+            smooth(0.02, 0.08, mirrored) *
             (0.35 + 0.75 * smooth(0.4, 0.95, mirrored)) *
             exposure +
           1.3 * smooth(0.93, 0.97, mirrored);
@@ -638,7 +638,7 @@ vec4 hullLight(vec2 q) {
   vec3 around = ${g(L.mirrorFloor)} + ${glslVec3(L.mirrorSky)} * smoothstep(-0.3, 0.7, upward) + ${glslVec3(L.mirrorKey)} * smoothstep(0.45, 0.8, mirrored);
   color += around * base * metal * ${g(L.mirror)} * open * exposure;
   vec3 pane = ${glslVec3(L.glassDeep)} * (0.5 + 0.9 * smoothstep(0.6, -0.4, dot(n, u_key)))
-    + ${glslVec3(L.glassSky)} * smoothstep(0.2, 0.26, mirrored) * (0.35 + 0.75 * smoothstep(0.4, 0.95, mirrored)) * exposure
+    + ${glslVec3(L.glassSky)} * smoothstep(0.02, 0.08, mirrored) * (0.35 + 0.75 * smoothstep(0.4, 0.95, mirrored)) * exposure
     + 1.3 * smoothstep(0.93, 0.97, mirrored);
   color = mix(color, pane, glass);
   float bells = pow(light.r, 1.4) * u_events.x;

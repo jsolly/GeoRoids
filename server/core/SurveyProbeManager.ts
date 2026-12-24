@@ -37,6 +37,14 @@ interface SurveyProbeLaunchHost {
   utilityFlight?: import('../../shared-types').UtilityFlight | null;
 }
 
+interface SurveyProbeTarget {
+  id: string;
+  hostId: string;
+  position: Position;
+  radius: number;
+  ownerId: string;
+}
+
 interface SurveyProbePulse {
   ownerId: string;
   position: Position;
@@ -277,6 +285,25 @@ export class SurveyProbeManager {
         maxY: position.y + SURVEY_PROBE.RANGE,
       }),
     });
+  }
+
+  public targetsIn(hosts: readonly ProbeHost[]): SurveyProbeTarget[] {
+    const nearby = new Set(hosts);
+    const targets: SurveyProbeTarget[] = [];
+    for (const { host } of this.hosts.values()) {
+      const probe = host.probe;
+      if (!probe || !nearby.has(host)) {
+        continue;
+      }
+      targets.push({
+        id: probe.id,
+        hostId: host.id,
+        position: probePosition(host, probe),
+        radius: SURVEY_PROBE.RADIUS,
+        ownerId: probe.ownerId,
+      });
+    }
+    return targets;
   }
 
   public damage(asteroidId: string, damage: number): boolean {

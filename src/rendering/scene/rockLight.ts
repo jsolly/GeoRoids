@@ -170,11 +170,11 @@ float rockNoise(vec2 q, uint seed) {
   vec2 u = t * t * (3.0 - 2.0 * t);
   uint x = uint(int(i.x) + 4096);
   uint y = uint(int(i.y) + 4096);
-  uint h = (seed + x * 131u) * FACET_A + y * FACET_B;
-  const uint ACROSS = 131u * FACET_A;
-  vec4 four = vec4(uvec4(facetStir(h), facetStir(h + ACROSS), facetStir(h + FACET_B), facetStir(h + ACROSS + FACET_B))) / 4294967296.0;
-  vec2 row = mix(four.xz, four.yw, u.x);
-  return mix(row.x, row.y, u.y);
+  float a = rockHash(seed + x * 131u, y);
+  float b = rockHash(seed + (x + 1u) * 131u, y);
+  float c = rockHash(seed + x * 131u, y + 1u);
+  float d = rockHash(seed + (x + 1u) * 131u, y + 1u);
+  return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
 }
 // Small facets broken into a big face: one cell of a jittered mosaic, its tilt, its edges and joints.
 struct RockChip {
@@ -200,14 +200,10 @@ RockChip rockChip(vec2 q, uint seed) {
   int b = 0;
   vec2 pa = vec2(0.0);
   vec2 pb = vec2(0.0);
-  int middle = (int(cell.x) + 512) * 1031 + (int(cell.y) + 512);
-  uint base = seed * FACET_A + uint(middle) * FACET_B;
   for (int j = 0; j < 9; j++) {
-    int dx = j - (j / 3) * 3 - 1;
-    int dy = j / 3 - 1;
-    vec2 c = cell + vec2(float(dx), float(dy));
-    int id = middle + dx * 1031 + dy;
-    uint bits = facetStir(base + uint(dx * 1031 + dy) * FACET_B);
+    vec2 c = cell + vec2(float(j - (j / 3) * 3 - 1), float(j / 3 - 1));
+    int id = (int(c.x) + 512) * 1031 + (int(c.y) + 512);
+    uint bits = facetHash(seed, uint(id));
     vec2 s = c + 0.08 + 0.84 * vec2(float(bits & 1023u), float((bits >> 10) & 1023u)) / 1023.0;
     vec2 d = q - s;
     float far = dot(d, d);
@@ -279,32 +275,6 @@ vec4 rockPixel(int form, vec2 p, float sizePx, int m, uint seed, float damage, f
   RockHit at = rockShape(form, p);
   float cover = clamp(at.rim * sizePx + 0.5, 0.0, 1.0);
   if (cover <= 0.0) { return vec4(0.0); }
-  // This point of the rock, in body axes. The edges round it are found before anything else is
-  // worked out: a walk over many planes that holds little else runs far faster on a GPU.
-  vec3 eye = vec3(p, at.height);
-  vec3 body = eye * g_turn;
-  float spread = rockFaultSpread(seed, body, damage, struck);
-  float wear = damage * spread;
-  // The blow runs through the rock: a front that lights the seams and rocks the facets it passes.
-  float ripple = 0.0;
-  if (scorch > 0.0) {
-    float behind = (length(eye - hit) - (1.0 - scorch) * 5.0) / 0.26;
-    ripple = exp(-behind * behind) * scorch * scorch;
-    wearHeat += ripple * (m == ${ROCK_MINERAL.rubble} ? 0.35 : 0.6);
-  }
-  g_mineral = m;
-  g_sizePx = sizePx;
-  g_wear = wear;
-  g_heat = wearHeat;
-  g_near = 1e6;
-  g_joint = 1e6;
-  g_beyond = at.side;
-  g_dim = false;
-  g_valley = 1e6;
-  g_ridge = 1e6;
-  g_burning = 1e6;
-  g_faint = 1e6;
-  rockEdges(form, p, at);
   float tag = rockTag(at.side);
   bool bite = tag >= ${f(ROCK_BITE_TAG)};
   bool matrix = !bite && tag >= ${f(ROCK_MATRIX_TAG)};
@@ -313,7 +283,9 @@ vec4 rockPixel(int form, vec2 p, float sizePx, int m, uint seed, float damage, f
   vec3 ident = ROCK_IDENTITY[m];
   vec3 hot = ROCK_VEIN_COLOR[m];
   float detail = smoothstep(9.0, 26.0, sizePx);
-  // Its face, in body axes: the way out, along the grain and across it.
+  // This point of the rock, in body axes, and its face: the way out, along the grain and across it.
+  vec3 eye = vec3(p, at.height);
+  vec3 body = eye * g_turn;
   vec3 outward = normalize(rockOut(at.side));
   vec3 out3 = g_turn * outward;
   vec3 axis = rockRow(form, at.block).xyz;
@@ -327,7 +299,29 @@ vec4 rockPixel(int form, vec2 p, float sizePx, int m, uint seed, float damage, f
   vec2 flat2 = rockFlat(body);
   float mottle = rockNoise(flat2 * 2.7 + 31.0, seed);
   float along = rockNoise(flat2 * 3.1 + 5.0, seed + 21u);
+  float spread = rockFaultSpread(seed, body, damage, struck);
+  float wear = damage * spread;
+  // The blow runs through the rock: a front that lights the seams and rocks the facets it passes.
+  float ripple = 0.0;
+  if (scorch > 0.0) {
+    float behind = (length(eye - hit) - (1.0 - scorch) * 5.0) / 0.26;
+    ripple = exp(-behind * behind) * scorch * scorch;
+    wearHeat += ripple * (m == ${ROCK_MINERAL.rubble} ? 0.35 : 0.6);
+  }
+  g_mineral = m;
+  g_sizePx = sizePx;
+  g_wear = wear;
+  g_heat = wearHeat;
   g_along = along;
+  g_near = 1e6;
+  g_joint = 1e6;
+  g_beyond = at.side;
+  g_dim = false;
+  g_valley = 1e6;
+  g_ridge = 1e6;
+  g_burning = 1e6;
+  g_faint = 1e6;
+  rockEdges(form, p, at);
   rockSeams();
   // The big face breaks into smaller ones: more of them on a bigger rock, so its size shows as
   // detail. They run long along the grain of the block they are part of.

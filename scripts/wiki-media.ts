@@ -44,6 +44,7 @@ import { cargoCapacity } from '../shared/economy';
 import { SATELLITE_PROFILES } from '../shared/eoSatellites';
 import { FURNACES, furnaceReward, TOWN_HEARTH } from '../shared/furnaces';
 import { sampleGradient } from '../shared/heightfield';
+import { STOCK_LOADOUT } from '../shared/loadout';
 import {
   blastPush,
   inBlastRadius,
@@ -64,6 +65,7 @@ import {
 import { cruiseVelocity } from '../shared/shipFlight';
 import { GROWTH, lootOverlap } from '../shared/shipGrowth';
 import { getShipKit, hullRadiusForKit } from '../shared/shipKits';
+import { DEFAULT_HAULER_UTILITY } from '../shared/shipUtilities';
 import { SnapshotDecoder } from '../shared/snapshotProtocol';
 import { SURGE, SURGE_LIFETIME_FRAMES, surgeRingRadius } from '../shared/surgeRock';
 import { TERRAIN } from '../shared/terrainConfig';
@@ -73,7 +75,7 @@ import { PALETTE, TITLE, VISUAL } from '../src/constants';
 import { lootScreenRadius } from '../src/entities/loot/lootRenderer';
 import { drawRoidInteractionCues } from '../src/entities/roid/roidRenderer';
 import { advanceCruiseVelocity } from '../src/entities/ship/cruiseMotion';
-import { getKitHullOutline, projectHullPoint } from '../src/entities/ship/hullOutlines';
+import { projectHullPoint } from '../src/entities/ship/hullOutlines';
 import { Ship } from '../src/entities/ship/Ship';
 import { drawScoutScanFx } from '../src/entities/ship/shipRenderer';
 import { applyShipImpactFlash, tickShipImpactFlash } from '../src/entities/ship/shipUtils';
@@ -86,10 +88,18 @@ import { asteroidMapInk, drawResourceMapMark } from '../src/rendering/hud/resour
 import { CanvasSceneRenderer } from '../src/rendering/scene/canvasSceneRenderer';
 import type { SceneCanvasContext } from '../src/rendering/scene/canvasStyle';
 import { emitHearth } from '../src/rendering/scene/furnaceScene';
-import { eoMeshId, type MeshId, meshAtlas, shipMeshId } from '../src/rendering/scene/meshes';
+import { eoMeshId, type MeshId, meshAtlas } from '../src/rendering/scene/meshes';
 import { emitMineralRock } from '../src/rendering/scene/rockScene';
-import { pushLine, pushMesh, SceneFrame } from '../src/rendering/scene/sceneFrame';
+import {
+  type HullRow,
+  pushHull,
+  pushLine,
+  pushMesh,
+  SceneFrame,
+} from '../src/rendering/scene/sceneFrame';
 import { CREW_LOOK, hexToRgb } from '../src/rendering/scene/shading';
+import { bakeShip } from '../src/rendering/scene/shipBake';
+import type { ShipHull } from '../src/rendering/scene/shipHulls';
 import { StreamlineTrails } from '../src/rendering/scene/streamlines';
 import { drawSurgeRingArtwork } from '../src/rendering/surgeRingRenderer';
 import { thrusterFlameGeometry } from '../src/rendering/vectorJuice';
@@ -198,22 +208,51 @@ function composeFrame(overlay: ReturnType<typeof createCanvas>): ReturnType<type
   return canvas;
 }
 
+/** The demos fly stock ships; each kit's hull is baked once. */
+function stockHull(kitId: ShipKitId): ShipHull {
+  const fit = {
+    kitId,
+    utility: kitId === 'hauler' ? DEFAULT_HAULER_UTILITY : null,
+    loadout: STOCK_LOADOUT,
+  };
+  return { fit, bake: bakeShip(fit) };
+}
+const hulls: Readonly<Record<ShipKitId, ShipHull>> = {
+  scout: stockHull('scout'),
+  hauler: stockHull('hauler'),
+};
+
 function renderHull(
-  ctx: RenderContext,
   x: number,
   y: number,
   radius: number,
   angle: number,
   color: string,
   kitId: ShipKitId
-): void {
-  pushMesh(world, meshAtlas().entries[shipMeshId(kitId, null)], x, y, radius, -angle, {
+): HullRow {
+  const hull = hulls[kitId];
+  const { reach } = hull.bake;
+  const row: HullRow = {
+    hull,
+    x,
+    y,
+    scale: radius / (reach[(reach.length - 1) / 2] as number),
+    angle: -angle,
+    bank: 0,
+    reach: radius,
+    spread: 0,
     identity: hexToRgb(color),
-    gloss: 0.95,
-    albedo: 0.8,
-    alpha: ctx.globalAlpha,
-    lift: 0.35,
-  });
+    engine: 0,
+    muzzle: 0,
+    flash: 0,
+    damage: 0,
+    cargo: 0,
+    cargoLamp: 0,
+    glow: 1,
+    mark: -1,
+  };
+  pushHull(world, row);
+  return row;
 }
 
 function renderSegment(
@@ -426,13 +465,12 @@ function drawShip(
 ): void {
   const screen = screenPoint(position);
   assertSubjectBounds(`${kitId} hull`, screen, radius);
-  renderHull(ctx, screen.x, screen.y, radius, angle, color, kitId);
+  const { hull, scale } = renderHull(screen.x, screen.y, radius, angle, color, kitId);
   if (!thrusting) {
     return;
   }
-  const outline = getKitHullOutline(kitId);
-  for (const aft of outline.nozzles) {
-    const rear = projectHullPoint(screen.x, screen.y, radius, angle, aft);
+  for (const bell of hull.bake.bells) {
+    const rear = projectHullPoint(screen.x, screen.y, scale, angle, { f: bell.x, p: bell.y });
     const flame = thrusterFlameGeometry(screen.x, screen.y, angle, radius, 0.72, 0.42, rear);
     renderPolyline(ctx, [flame.left, flame.tip, flame.right], PALETTE.LASER_LOCAL, 1.2, 3, false);
     renderPolyline(
@@ -775,15 +813,7 @@ function makeCargoDemo(): Demo {
         PALETTE.LOOT
       );
       renderFurnace(350, 210, 55, now);
-      renderHull(
-        ctx,
-        shipScreen.x,
-        shipScreen.y,
-        hullRadiusForKit('scout'),
-        0,
-        PALETTE.LOCAL,
-        'scout'
-      );
+      renderHull(shipScreen.x, shipScreen.y, hullRadiusForKit('scout'), 0, PALETTE.LOCAL, 'scout');
       drawCargoHoldArtwork(ctx, {
         position: shipScreen,
         radius: hullRadiusForKit('scout'),

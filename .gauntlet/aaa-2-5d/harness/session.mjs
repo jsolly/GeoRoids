@@ -495,12 +495,6 @@ export class Session {
     await Promise.allSettled(this.wingmanLoops ?? []);
     let audio = { results: [], errors: ['not collected'] };
     let cues = null;
-    try {
-      const bolts = await this.observer.page.evaluate(() => JSON.stringify(window.__boltLog ?? null));
-      writeFileSync(join(this.options.outDir, `${this.options.prefix}bolts.json`), bolts);
-    } catch (error) {
-      log(`bolt log: ${error.message}`);
-    }
     let video = null;
     try {
       if (this.observer?.page) {

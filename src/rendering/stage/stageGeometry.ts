@@ -1,18 +1,19 @@
 /**
  * The menu stage's drifting rocks: solids cut by planes the way play's are, so
- * they tumble under the stage's perspective camera, with play's own veins
- * running over every face. The ships, their pads and the foundry are hero
+ * they tumble under the stage's perspective camera, with play's seams burning
+ * along the edges where the faces meet. The ships, their pads and the foundry are hero
  * models (`../hangar/hero/`).
  *
- * Vertex layout (8 floats): x, y, z, nx, ny, nz, facet tone jitter, border (1
- * on a face's border, 0 at its middle).
+ * Vertex layout (11 floats): x, y, z, nx, ny, nz, facet tone jitter, how far
+ * the border it runs along is (0 on it), how strongly that border burns, how
+ * faintly it shows otherwise, and the rock's own reach at this corner.
  */
 
-import { ROCK_MINERAL, type RockMineralId, rockSurface } from '../scene/rockMinerals';
-import { rockVeinSegments } from '../scene/rockVeins';
+import { rockSeam } from '../scene/rockLight';
+import { type DepositMineralId, ROCK_MINERAL } from '../scene/rockMinerals';
 import { facetJitter } from '../scene/shading';
 
-export const STAGE_FLOATS_PER_VERTEX = 8;
+export const STAGE_FLOATS_PER_VERTEX = 11;
 
 type Point = readonly [number, number, number];
 
@@ -22,8 +23,8 @@ interface StageFace {
   readonly jitter: number;
   readonly corners: readonly Point[];
   readonly middle: Point;
-  /** The veins on it: both ends, and how bright each burns. */
-  readonly veins: readonly { readonly a: Point; readonly b: Point; readonly share: number }[];
+  /** The borders on it that burn: both ends, and how bright. */
+  readonly seams: readonly { readonly a: Point; readonly b: Point; readonly burn: number }[];
 }
 
 export interface StageMesh {
@@ -65,29 +66,42 @@ function axes(normal: Point): readonly [Point, Point] {
   return [u, cross(normal, u)];
 }
 
+/** A corner of a face, and the cut that made the border leaving it. */
+interface Corner {
+  readonly at: Point;
+  readonly by: number;
+}
+
 /** The face `cut` leaves on the solid all the `cuts` enclose, as a polygon. */
-function faceOf(cut: Cut, cuts: readonly Cut[]): Point[] {
+function faceOf(cut: Cut, cuts: readonly Cut[]): Corner[] {
   const [u, v] = axes(cut.normal);
-  const at = (a: number, b: number): Point => [
-    cut.normal[0] * cut.depth + u[0] * a + v[0] * b,
-    cut.normal[1] * cut.depth + u[1] * a + v[1] * b,
-    cut.normal[2] * cut.depth + u[2] * a + v[2] * b,
-  ];
-  let polygon: Point[] = [at(-4, -4), at(4, -4), at(4, 4), at(-4, 4)];
-  for (const other of cuts) {
+  const at = (a: number, b: number): Corner => ({
+    at: [
+      cut.normal[0] * cut.depth + u[0] * a + v[0] * b,
+      cut.normal[1] * cut.depth + u[1] * a + v[1] * b,
+      cut.normal[2] * cut.depth + u[2] * a + v[2] * b,
+    ],
+    by: -1,
+  });
+  let polygon: Corner[] = [at(-4, -4), at(4, -4), at(4, 4), at(-4, 4)];
+  for (const [index, other] of cuts.entries()) {
     if (other === cut || polygon.length === 0) {
       continue;
     }
-    const kept: Point[] = [];
-    for (const [i, p] of polygon.entries()) {
-      const q = polygon[(i + 1) % polygon.length] as Point;
+    const kept: Corner[] = [];
+    for (const [i, from] of polygon.entries()) {
+      const [p, q] = [from.at, (polygon[(i + 1) % polygon.length] as Corner).at];
       const [a, b] = [dot(p, other.normal) - other.depth, dot(q, other.normal) - other.depth];
       if (a <= 0) {
-        kept.push(p);
+        kept.push(from);
       }
       if (a > 0 !== b > 0) {
         const t = a / (a - b);
-        kept.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, p[2] + (q[2] - p[2]) * t]);
+        kept.push({
+          at: [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, p[2] + (q[2] - p[2]) * t],
+          // Leaving the solid the border turns along the new cut; coming back it follows its own.
+          by: a <= 0 ? index : from.by,
+        });
       }
     }
     polygon = kept;
@@ -102,10 +116,10 @@ const BREAK = {
   [ROCK_MINERAL.metal]: { cuts: 17, rough: 0.22, stretch: [1, 0.84, 0.72] },
   [ROCK_MINERAL.rubble]: { cuts: 30, rough: 0.2, stretch: [1, 0.88, 0.8] },
   [ROCK_MINERAL.crystal]: { cuts: 11, rough: 0.16, stretch: [0.72, 0.62, 0.58] },
-} as const satisfies Record<RockMineralId, unknown>;
+} as const satisfies Record<DepositMineralId, unknown>;
 
 /** The lump itself: planes spread evenly over a sphere, pushed about and set at uneven depths. */
-function lumpCuts(mineral: RockMineralId, next: () => number): Cut[] {
+function lumpCuts(mineral: DepositMineralId, next: () => number): Cut[] {
   const { cuts, rough, stretch } = BREAK[mineral];
   return Array.from({ length: cuts }, (_, i) => {
     const z = 1 - (2 * (i + 0.5)) / cuts;
@@ -143,67 +157,8 @@ function shardCuts(way: Point, length: number, width: number, next: () => number
   return cuts;
 }
 
-/** The veins that cross a face: play's network, laid on the rock's flattest view of it. */
-function faceVeins(seed: number, mineral: number, corners: readonly Point[], normal: Point) {
-  const [i, j, k] = veinAxes(normal);
-  const segments = rockVeinSegments(seed, rockSurface(mineral).veinSites);
-  const lift = (x: number, y: number, on: Point): Point => {
-    const p: [number, number, number] = [0, 0, 0];
-    p[i] = x;
-    p[j] = y;
-    p[k] = (dot(on, normal) - normal[i] * x - normal[j] * y) / normal[k];
-    return p;
-  };
-  const out: { a: Point; b: Point; share: number }[] = [];
-  const turning = corners.reduce((sum, p, n) => {
-    const q = corners[(n + 1) % corners.length] as Point;
-    return sum + (p[i] * q[j] - q[i] * p[j]);
-  }, 0);
-  for (let s = 0; s < segments.length; s += 5) {
-    const [ax, ay, bx, by, share] = segments.subarray(s, s + 5) as unknown as number[] as [
-      number,
-      number,
-      number,
-      number,
-      number,
-    ];
-    let [from, to] = [0, 1];
-    for (const [n, p] of corners.entries()) {
-      const q = corners[(n + 1) % corners.length] as Point;
-      const inside = (x: number, y: number) =>
-        ((q[i] - p[i]) * (y - p[j]) - (q[j] - p[j]) * (x - p[i])) * Math.sign(turning);
-      const [a, b] = [inside(ax, ay), inside(bx, by)];
-      if (a < 0 && b < 0) {
-        to = -1;
-      } else if (a < 0) {
-        from = Math.max(from, a / (a - b));
-      } else if (b < 0) {
-        to = Math.min(to, a / (a - b));
-      }
-    }
-    if (to - from > 0.01) {
-      const at = (t: number) => lift(ax + (bx - ax) * t, ay + (by - ay) * t, corners[0] as Point);
-      out.push({ a: at(from), b: at(to), share });
-    }
-  }
-  return out;
-}
-
-/** The two axes a face's veins are laid along, then the one it faces most. */
-function veinAxes(normal: Point): readonly [0 | 1 | 2, 0 | 1 | 2, 0 | 1 | 2] {
-  const [x, y, z] = [Math.abs(normal[0]), Math.abs(normal[1]), Math.abs(normal[2])];
-  return z >= x && z >= y ? [0, 1, 2] : y >= x ? [2, 0, 1] : [1, 2, 0];
-}
-
-/** GLSL twin of `veinAxes`: where on play's vein network a point of the rock lies. */
-export const STAGE_VEIN_GLSL = `
-vec2 stageVeinPoint(vec3 p, vec3 n) {
-  vec3 a = abs(n);
-  return a.z >= a.x && a.z >= a.y ? p.xy : a.y >= a.x ? p.zx : p.yz;
-}`;
-
 /** A drifting stage rock of `mineral`, of radius about 1. */
-export function stageRockMesh(seed: number, mineral: RockMineralId): StageMesh {
+export function stageRockMesh(seed: number, mineral: DepositMineralId): StageMesh {
   const next = sequence(seed);
   const solids: Cut[][] = [lumpCuts(mineral, next)];
   if (mineral === ROCK_MINERAL.crystal) {
@@ -217,34 +172,52 @@ export function stageRockMesh(seed: number, mineral: RockMineralId): StageMesh {
   }
   const faces: StageFace[] = [];
   const data: number[] = [];
-  for (const cuts of solids) {
-    for (const cut of cuts) {
+  const seam = { burn: 0, hair: 0 };
+  for (const [solid, cuts] of solids.entries()) {
+    const tag = (cut: number) => Math.min(0.999, facetJitter(seed, solid * 64 + cut));
+    for (const [index, cut] of cuts.entries()) {
       const corners = faceOf(cut, cuts);
       if (corners.length < 3) {
         continue;
       }
       const middle = corners.reduce<[number, number, number]>(
-        (sum, p) => [
-          sum[0] + p[0] / corners.length,
-          sum[1] + p[1] / corners.length,
-          sum[2] + p[2] / corners.length,
+        (sum, { at }) => [
+          sum[0] + at[0] / corners.length,
+          sum[1] + at[1] / corners.length,
+          sum[2] + at[2] / corners.length,
         ],
         [0, 0, 0]
       );
-      const jitter = Math.min(0.999, facetJitter(seed, faces.length));
+      const jitter = tag(index);
+      const seams: { a: Point; b: Point; burn: number }[] = [];
+      for (const [i, { at: p, by }] of corners.entries()) {
+        const q = (corners[(i + 1) % corners.length] as Corner).at;
+        rockSeam(mineral, jitter, tag(by), false, 0, seam);
+        if (seam.burn > 0) {
+          seams.push({ a: p, b: q, burn: seam.burn });
+        }
+        const along = unit([q[0] - p[0], q[1] - p[1], q[2] - p[2]]);
+        const to: Point = [middle[0] - p[0], middle[1] - p[1], middle[2] - p[2]];
+        const away = Math.hypot(...cross(along, to));
+        data.push(
+          ...middle,
+          ...cut.normal,
+          jitter,
+          away,
+          seam.burn,
+          seam.hair,
+          Math.hypot(...middle)
+        );
+        data.push(...p, ...cut.normal, jitter, 0, seam.burn, seam.hair, Math.hypot(...p));
+        data.push(...q, ...cut.normal, jitter, 0, seam.burn, seam.hair, Math.hypot(...q));
+      }
       faces.push({
         normal: cut.normal,
         jitter,
-        corners,
+        corners: corners.map(({ at }) => at),
         middle,
-        veins: faceVeins(seed, mineral, corners, cut.normal),
+        seams,
       });
-      for (const [i, p] of corners.entries()) {
-        const q = corners[(i + 1) % corners.length] as Point;
-        data.push(...middle, ...cut.normal, jitter, 0);
-        data.push(...p, ...cut.normal, jitter, 1);
-        data.push(...q, ...cut.normal, jitter, 1);
-      }
     }
   }
   return {

@@ -2,17 +2,16 @@
  * WebGL2 menu stage: the title's hero ships, pads and foundry drawn by the
  * hangar's hero pass (art canon, "Menu stage in both backends") in one depth
  * buffer with the drifting rocks, over the belt's contour floor. Rocks are lit
- * by play's `ROCK_LIGHT_GLSL` and the floor ink by play's `FLOOR_LIGHT_GLSL`
+ * by play's `ROCK_FACE_GLSL` and the floor ink by play's `FLOOR_LIGHT_GLSL`
  * under `FLOOR_INK_GLSL`, so this renderer and the Canvas 2D twin agree.
  */
 
 import { type GlProgram, linkProgram, made } from '../hangar/hero/glProgram';
 import { HeroPass } from '../hangar/hero/heroPass';
 import { CONTOUR_INK, FLOOR_LIGHT_GLSL } from '../scene/floorLook';
-import { ROCK_LIGHT_GLSL, ROCK_PIXEL_GLSL } from '../scene/rockLight';
-import { ROCK_MINERAL_GLSL } from '../scene/rockMinerals';
-import { ROCK_VEIN_GLSL } from '../scene/rockVeins';
-import { FACET_HASH_GLSL, glslFloat, SHADING_GLSL } from '../scene/shading';
+import { ROCK_FACE_GLSL } from '../scene/rockLight';
+import { ROCK_LIGHT, ROCK_MINERAL_GLSL } from '../scene/rockMinerals';
+import { glslFloat, SHADING_GLSL } from '../scene/shading';
 import { FIRE_GLSL, FIRE_NOISE_SIZE, fireNoise, type StageFire } from './stageFire';
 import {
   FLOOR_INK,
@@ -22,13 +21,15 @@ import {
   GRID_WEIGHTS,
   packInk,
   ROCK_BORDER,
+  ROCK_HOLLOW,
+  ROCK_ROUND,
   rockPixels,
   STAGE_RIM_GLSL,
   type StageFloor,
   type StageGrids,
   type StageLines,
 } from './stageFloor';
-import { STAGE_FLOATS_PER_VERTEX, STAGE_VEIN_GLSL, type StageMesh } from './stageGeometry';
+import { STAGE_FLOATS_PER_VERTEX, type StageMesh } from './stageGeometry';
 import { type StageModels, type StageShips, setBody, shipBody } from './stageModels';
 import type { StageDecal, StageFrame, StageHero, StageRockKey, StageStreak } from './stageScene';
 import { DOME, MOON, skyRays, stageSky } from './stageSky';
@@ -47,7 +48,8 @@ float grain() {
 const ROCK_VERTEX = `${HEADER}
 layout(location = 0) in vec3 a_position;
 layout(location = 1) in vec3 a_normal;
-layout(location = 2) in vec2 a_info; // facet jitter, border
+layout(location = 2) in vec4 a_info; // facet jitter, way to the border, its burn, its hairline
+layout(location = 3) in float a_reach;
 uniform mat4 u_viewProjection;
 uniform mat4 u_model;
 uniform mat3 u_rotation;
@@ -55,54 +57,54 @@ uniform mat3 u_lightFrame;
 uniform mat3 u_viewFrame;
 flat out vec3 v_normal;
 flat out vec3 v_facing; // the same normal seen from the camera
-flat out vec3 v_own;
+flat out vec2 v_seam;
 flat out float v_jitter;
-out float v_border;
+out vec2 v_border; // way to the border, reach from the rock's middle
 out vec3 v_point;
 void main() {
   gl_Position = u_viewProjection * (u_model * vec4(a_position, 1.0));
   v_normal = normalize(u_lightFrame * (u_rotation * a_normal));
   v_facing = normalize(u_viewFrame * (u_rotation * a_normal));
-  v_own = a_normal;
+  v_seam = a_info.zw;
   v_jitter = a_info.x;
-  v_border = a_info.y;
+  v_border = vec2(a_info.y, a_reach);
   v_point = a_position;
 }`;
 
-/** Stage rocks: play's facet light, veins and glints on solids that tumble in depth. */
+/**
+ * Stage rocks: play's facet light, rounded off toward the rock's own outline, and play's seams
+ * burning along the borders, on solids that tumble in depth.
+ */
 const ROCK_FRAGMENT = `${HEADER}
-${FACET_HASH_GLSL}
 ${SHADING_GLSL}
 ${ROCK_MINERAL_GLSL}
-float rockHash(uint seed, uint salt) {
-  return float(facetHash(seed, salt)) / 4294967296.0;
-}
-${ROCK_VEIN_GLSL}
-${ROCK_LIGHT_GLSL}
-${ROCK_PIXEL_GLSL}
-${STAGE_VEIN_GLSL}
+${ROCK_FACE_GLSL}
 ${STAGE_RIM_GLSL}
-uniform vec3 u_identity;
-uniform vec4 u_look; // albedo, gloss, core glow, mineral id
-uniform vec2 u_size; // radius in device pixels, seed
+uniform vec3 u_look; // core glow, mineral id, radius in device pixels
 uniform float u_light;
+uniform mat3 u_rotation;
+uniform mat3 u_lightFrame;
 flat in vec3 v_normal;
 flat in vec3 v_facing;
-flat in vec3 v_own;
+flat in vec2 v_seam;
 flat in float v_jitter;
-in float v_border;
+in vec2 v_border;
 in vec3 v_point;
 out vec4 outColor;
 void main() {
-  int m = int(u_look.w + 0.5);
-  float edge = stageRimEdge(v_facing.z);
-  vec3 lit = shadeRockFacet(v_normal, vec2(0.0), edge, v_jitter, m, u_identity, u_look.y, u_look.x, 0.0,
-                            u_look.z, 0.0, vec2(1.0, 0.0));
-  // A thin catch of light where two cut faces meet.
-  float away = (1.0 - v_border) / max(fwidth(v_border), 1e-5);
-  lit *= 1.0 + ${glslFloat(ROCK_BORDER)} * (1.0 - smoothstep(0.4, 1.5, away));
-  lit = rockPixel(lit, stageVeinPoint(v_point, v_own), v_normal, vec2(1.0, 0.0), u_size.x, m, uint(u_size.y),
-                  u_identity, 0.0, 0.0, vec2(1.0, 0.0), vec2(0.0));
+  int m = int(u_look.y + 0.5);
+  float px = v_border.x * u_look.z;
+  vec3 out3 = normalize(u_lightFrame * (u_rotation * v_point));
+  vec3 n = normalize(v_normal + out3 * ${glslFloat(ROCK_ROUND)});
+  vec3 lit = rockSolid(n, v_jitter, stageRimEdge(v_facing.z), u_look.x, m);
+  // Hollows near the middle of the lump sit in its own shade.
+  lit *= mix(${glslFloat(ROCK_HOLLOW)}, 1.0, smoothstep(0.55, 0.95, v_border.y));
+  // A thin catch of light where two cut faces meet, and the seams that burn there.
+  lit *= 1.0 + ${glslFloat(ROCK_BORDER)} * ROCK_BEVEL[m] * (1.0 - smoothstep(0.4, 1.5, px));
+  float width = max(ROCK_VEIN_WIDTH[m] * u_look.z, 1.0);
+  float core = 1.0 - smoothstep(width * 0.5 - 0.5, width * 0.5 + 0.7, px);
+  float bloom = exp(-px / (width * ${glslFloat(ROCK_LIGHT.veinGlow * 0.5)})) * 0.4;
+  lit += ROCK_VEIN_COLOR[m] * (v_seam.x * (1.25 * core + bloom) + v_seam.y * core * 0.6);
   lit *= u_light;
   outColor = vec4(tonemapShoulder(lit.r), tonemapShoulder(lit.g), tonemapShoulder(lit.b), 1.0);
 }`;
@@ -430,9 +432,7 @@ export class GlStageRenderer {
       'u_rotation',
       'u_lightFrame',
       'u_viewFrame',
-      'u_identity',
       'u_look',
-      'u_size',
       'u_light',
     ]);
     this.line = linkProgram(gl, LINE_VERTEX, LINE_FRAGMENT, [
@@ -601,7 +601,9 @@ export class GlStageRenderer {
     gl.enableVertexAttribArray(1);
     gl.vertexAttribPointer(1, 3, gl.FLOAT, false, stride, 12);
     gl.enableVertexAttribArray(2);
-    gl.vertexAttribPointer(2, 2, gl.FLOAT, false, stride, 24);
+    gl.vertexAttribPointer(2, 4, gl.FLOAT, false, stride, 24);
+    gl.enableVertexAttribArray(3);
+    gl.vertexAttribPointer(3, 1, gl.FLOAT, false, stride, 40);
     gl.bindVertexArray(null);
     return { vao, buffer, count: mesh.count };
   }
@@ -860,9 +862,7 @@ export class GlStageRenderer {
       if (mesh) {
         gl.uniformMatrix4fv(at.u_model, false, rock.model);
         gl.uniformMatrix3fv(at.u_rotation, false, rock.normal);
-        gl.uniform3f(at.u_identity, ...rock.identity);
-        gl.uniform2f(at.u_size, rockPixels(frame.view, rock) * dpr, rock.seed);
-        gl.uniform4f(at.u_look, rock.albedo, rock.gloss, rock.glow, rock.mineral);
+        gl.uniform3f(at.u_look, rock.glow, rock.mineral, rockPixels(frame.view, rock) * dpr);
         gl.bindVertexArray(mesh.vao);
         gl.drawArrays(gl.TRIANGLES, 0, mesh.count);
       }

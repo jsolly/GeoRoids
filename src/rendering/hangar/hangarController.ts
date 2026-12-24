@@ -32,7 +32,7 @@ import {
   type StageEvent,
 } from './hangarStage';
 import type { OcclusionGrid } from './hero/occlusion';
-import { stageBay, stagePedestal } from './hero/stageSet';
+import { stageBay, stageTurntable } from './hero/stageSet';
 
 export const SLOT_LABEL: Readonly<Record<LoadoutSlot, string>> = {
   hull: 'Hull plating',
@@ -70,13 +70,14 @@ function cssColor(color: Readonly<Rgb>, alpha = 1): string {
   return `rgba(${Math.round(color[0] * 255)},${Math.round(color[1] * 255)},${Math.round(color[2] * 255)},${alpha})`;
 }
 
-const DISPLAY_FONT = 'Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+/** The HUD's own face, so the stage's plates and the panels are one hand. */
+const DISPLAY_FONT = '"Chakra Petch", system-ui, sans-serif';
 /** A drag shorter than this many pixels is a click. */
 const CLICK_SLOP = 6;
 /** The bay's room tone under the hangar, as a loop level. */
-const HUM_LEVEL = 0.4;
+const HUM_LEVEL = 0.1;
 /** How far the score steps back while the hangar is open, dB, so the refit's own sounds lead. */
-const SCORE_DEPTH_DB = 10;
+const SCORE_DEPTH_DB = 7;
 const HUM_RETRY_MS = 500;
 /** Callout plates: their size, the gap between them and their inset from the clear rect. */
 const CALLOUT = { width: 156, height: 38, gap: 10, inset: 10 } as const;
@@ -84,7 +85,25 @@ const CALLOUT = { width: 156, height: 38, gap: 10, inset: 10 } as const;
 const LIT: Rgb = [0.37, 0.92, 0.83];
 const QUIET: Rgb = [0.58, 0.64, 0.72];
 /** Frame intervals watched before the stage gives up pixels for smoothness, and the pace it holds. */
-const PACE = { window: 24, slowMs: 30, step: 0.82 } as const;
+const PACE = {
+  window: 24,
+  /** A slow machine is judged by the clock instead, once this many ms and frames have passed. */
+  windowMs: 1500,
+  fewest: 4,
+  slowMs: 30,
+  step: 0.82,
+  /** Slower than this, a move is drawn at `briskShare` density so it reads as motion; the still ship is not. */
+  crawlMs: 70,
+  briskShare: 0.55,
+  /** The most one frame may advance the stage's clock. */
+  stepMs: 140,
+} as const;
+
+/**
+ * The stage's size in pixels: the most it draws, and the least it is eased down
+ * to. A phone's short stage stays sharp at a share of a desktop's cost.
+ */
+const PIXELS = { most: 5_200_000, least: 1_000_000, density: 3 } as const;
 
 interface Rect {
   readonly x: number;
@@ -130,9 +149,17 @@ export class HangarStageController {
   private uploaded: readonly StagePart[] | null = null;
   private clear: Rect | null = null;
   private lastFrameAt = 0;
+  /**
+   * The stage's own clock, ms. It follows the page's, but one frame moves it
+   * by at most `PACE.stepMs`, so on a machine that draws a few frames a second
+   * a module still flies in rather than jumping to its seat.
+   */
+  private stageTime = 0;
   private readonly paces: number[] = [];
-  /** Device pixels per CSS pixel the stage draws, eased down on a machine that cannot hold the pace. */
-  private density = Math.min(window.devicePixelRatio || 1, 2);
+  private paceFrom = 0;
+  private crawling = false;
+  /** Share of the full density drawn, eased down on a machine that cannot hold the pace. */
+  private share = 1;
   readonly backend: 'webgl2' | 'canvas';
 
   constructor(
@@ -186,7 +213,7 @@ export class HangarStageController {
   show(subject: HangarSubject): void {
     const previous = this.subject;
     this.subject = subject;
-    const now = performance.now();
+    const now = this.stageTime;
     let look = HANGAR_LOOK;
     if (subject.kind === 'ship') {
       this.model = buildHangarModel(subject.kitId, subject.loadout, subject.utility);
@@ -196,20 +223,16 @@ export class HangarStageController {
         previous.kitId !== subject.kitId ||
         previous.utility !== subject.utility
       ) {
-        this.stage.clear();
+        this.enter(previous === null);
       }
     } else {
       this.model = buildItemModel(subject.model);
       look = { ...HANGAR_LOOK, identity: subject.identity };
       this.grid = { metres: 1, spacing: 1 / 3 };
-      this.stage.clear();
+      this.enter(previous === null);
     }
     this.renderer.setStage({
-      pedestal: stagePedestal(
-        subject.kind === 'ship' ? subject.kitId : 'item',
-        STAGE_FLOOR_Z,
-        this.grid
-      ),
+      ...stageTurntable(subject.kind === 'ship' ? subject.kitId : 'item', STAGE_FLOOR_Z, this.grid),
       bay: stageBay(STAGE_FLOOR_Z),
     });
     this.renderer.setLook(look);
@@ -220,8 +243,14 @@ export class HangarStageController {
     }
   }
 
+  /** Bring a different subject onto the stage; the hangar opening gets the full shot. */
+  private enter(opening: boolean): void {
+    this.stage.clear();
+    this.stage.arrive(opening ? 1 : 0.4);
+  }
+
   setExploded(exploded: boolean): void {
-    this.stage.setExploded(exploded, performance.now());
+    this.stage.setExploded(exploded, this.stageTime);
   }
 
   /** The selected module: lit, lifted, turned toward the camera and framed. */
@@ -256,7 +285,7 @@ export class HangarStageController {
 
   /** Turn the model by a keyboard or button nudge. */
   turn(radians: number): void {
-    this.stage.turn(radians / 0.009, 0, performance.now());
+    this.stage.turn(radians / 0.009, 0, this.stageTime);
   }
 
   private local(event: PointerEvent): { x: number; y: number } {
@@ -283,7 +312,7 @@ export class HangarStageController {
     if (drag.moved > CLICK_SLOP) {
       this.host.style.cursor = 'grabbing';
       this.setHovered(null);
-      this.stage.turn(dx, dy, performance.now());
+      this.stage.turn(dx, dy, this.stageTime);
     }
   }
 
@@ -336,6 +365,7 @@ export class HangarStageController {
       unlatch: 'hangar-unlatch',
       dock: 'hangar-unlatch',
       servo: 'hangar-seat',
+      ignite: 'hangar-ignite',
       seat: event.kind === 'seat' && event.last ? null : 'ui-tick',
     };
     const cue = cues[event.kind];
@@ -360,13 +390,17 @@ export class HangarStageController {
     this.hum?.set(HUM_LEVEL, 1, 9000, 0.6);
   }
 
-  private frame(now: number): void {
+  private frame(page: number): void {
     this.frameHandle = requestAnimationFrame((next) => this.frame(next));
-    this.keepHum(now);
+    this.keepHum(page);
     const width = Math.max(1, this.host.clientWidth);
     const height = Math.max(1, this.host.clientHeight);
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    this.keepPace(now);
+    const took = Math.max(0, page - this.lastFrameAt);
+    const step = Math.min(PACE.stepMs, took);
+    const now = this.stageTime + step;
+    this.stageTime = now;
+    this.keepPace(page);
     if (this.pointer && !this.dragging && this.subject?.kind === 'ship') {
       const index = this.pick(this.pointer.x, this.pointer.y);
       const part = index === null ? undefined : this.stage.parts[index];
@@ -376,37 +410,57 @@ export class HangarStageController {
     this.stage.focus = this.frameRect(clear);
     const frame = this.stage.frame(now, width, height);
     this.lastFrame = frame;
-    for (const event of this.stage.drain(now)) {
+    for (const event of this.stage.drain(now, took > 0 ? step / took : 1)) {
       this.voice(event);
     }
     if (this.model && this.uploaded !== this.stage.parts) {
       this.uploaded = this.stage.parts;
       this.renderer.setParts(this.stage.parts, this.model.whole);
     }
-    this.renderer.draw(frame, this.density, this.grid.spacing);
+    this.renderer.draw(frame, this.density(width, height, now), this.grid.spacing);
     this.drawLabels(frame, clear, width, height, dpr);
+    // What a recording waits on, so it never shoots a half-finished move.
+    const motion = this.stage.atRest(now) ? 'still' : 'moving';
+    if (this.host.dataset['motion'] !== motion) {
+      this.host.dataset['motion'] = motion;
+    }
+  }
+
+  /** Device pixels per CSS pixel this frame. */
+  private density(width: number, height: number, now: number): number {
+    const holding = (pixels: number) => Math.max(1, Math.sqrt(pixels / (width * height)));
+    const device = window.devicePixelRatio || 1;
+    const full = Math.min(device, PIXELS.density, holding(PIXELS.most));
+    const least = Math.min(full, holding(PIXELS.least));
+    const density = Math.max(least, full * this.share);
+    return this.crawling && this.stage.moving(now) ? least * PACE.briskShare : density;
   }
 
   /**
    * Trade pixels for smoothness: when the middle frame of the last window is
-   * slow the WebGL stage draws fewer device pixels, never under one per CSS
-   * pixel. The Canvas twin holds its own pixel budget.
+   * slow the WebGL stage draws fewer device pixels, never under `PIXELS.least`
+   * except while parts move on a machine that would otherwise show the move as
+   * two or three stills. The Canvas twin holds its own pixel budget.
    */
   private keepPace(now: number): void {
     const took = now - this.lastFrameAt;
     this.lastFrameAt = now;
-    if (this.backend !== 'webgl2' || this.density <= 1) {
+    if (this.backend !== 'webgl2' || this.stage.moving(this.stageTime)) {
       return;
     }
     this.paces.push(took);
-    if (this.paces.length < PACE.window) {
+    const count = this.paces.length;
+    if (count < PACE.window && (count < PACE.fewest || now - this.paceFrom < PACE.windowMs)) {
       return;
     }
     this.paces.sort((a, b) => a - b);
-    if ((this.paces[PACE.window >> 1] as number) > PACE.slowMs) {
-      this.density = Math.max(1, this.density * PACE.step);
+    const median = this.paces[count >> 1] as number;
+    if (median > PACE.slowMs) {
+      this.share *= PACE.step;
     }
+    this.crawling = median > PACE.crawlMs;
     this.paces.length = 0;
+    this.paceFrom = now;
   }
 
   private drawLabels(
@@ -425,7 +479,7 @@ export class HangarStageController {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, width, height);
     if (this.subject?.kind === 'ship') {
-      const callouts = this.callouts(frame);
+      const callouts = this.callouts(frame, clear);
       this.placeCallouts(callouts, clear);
       for (const callout of callouts) {
         this.drawCallout(callout);
@@ -435,9 +489,10 @@ export class HangarStageController {
 
   /**
    * One callout per module: all of them while the whole ship is open, only the
-   * module in hand while one is selected or hovered on the seated ship.
+   * module in hand while one is selected or hovered on the seated ship. A part
+   * still flying in from off the stage is named once it arrives.
    */
-  private callouts({ view, poses }: HangarFrame): Callout[] {
+  private callouts({ view, poses }: HangarFrame, clear: Rect): Callout[] {
     const { exploded, selectedSlot, hovered, hoverSlot, parts } = this.stage;
     const hoveredSlot = moduleSlot(hovered === null ? undefined : parts[hovered]);
     const seen = new Set<LoadoutSlot>();
@@ -454,7 +509,11 @@ export class HangarStageController {
       const lit = hoveredSlot === slot || hoverSlot === slot || selectedSlot === slot;
       if (
         ((!exploded || selectedSlot !== null) && !lit) ||
-        !projectModelPoint(view, pose.model, ...part.anchor, p)
+        !projectModelPoint(view, pose.model, ...part.anchor, p) ||
+        p.x < clear.x ||
+        p.x > clear.x + clear.width ||
+        p.y < clear.y ||
+        p.y > clear.y + clear.height
       ) {
         continue;
       }

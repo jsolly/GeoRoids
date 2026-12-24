@@ -1,3 +1,5 @@
+import { CONNECTION_STALE_TIMEOUT_MS } from '../../../shared/playerMotion';
+
 /**
  * Heartbeat / staleness detection for the gameplay WebSocket.
  *
@@ -21,14 +23,11 @@ export const JOIN_COMPLETION_TIMEOUT_MS = 10_000;
 // How often the client pings the server and checks liveness.
 export const HEARTBEAT_INTERVAL_MS = 2000;
 
-// If no message (game state, pong, anything) arrives within this window, the
-// connection is considered dead. Generous relative to the ~33ms broadcast
-// cadence so brief hitches never trip a false disconnect.
-export const CONNECTION_STALE_TIMEOUT_MS = 6000;
-
 /**
- * True when nothing has been received from the server for longer than
- * `timeoutMs`, indicating a broken/half-open connection.
+ * True when nothing (game state, pong, anything) has been received from the
+ * server for longer than `timeoutMs`, indicating a broken/half-open connection.
+ * The default is generous relative to the ~33ms broadcast cadence, so brief
+ * hitches never trip a false disconnect.
  */
 export function isConnectionStale(
   lastServerMessageAtMs: number,

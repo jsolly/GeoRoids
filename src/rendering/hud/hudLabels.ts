@@ -2,22 +2,19 @@ import { hexToRgba } from '../../utils/colorUtils';
 import { type HudRect, valueFont } from './hudStyle';
 
 /**
- * Who keeps their place when two labels want the same spot, highest first. The pilot's own
- * damage and payouts come before crew identity, crew before work in hand, and the names of
- * places last.
+ * Who keeps their place when two labels want the same spot, highest first. The seconds left
+ * before a crash lead, then the pilot's own damage and payouts, then crew identity, then work in
+ * hand, and the names of places last.
  */
 export const LABEL_RANK = {
+  threat: 110,
   payout: 100,
   ownDamage: 95,
   beacon: 90,
   crewName: 80,
-  crewHull: 78,
   oreGain: 70,
-  crewDamage: 66,
   rockReadout: 60,
-  offload: 56,
   toolNotice: 54,
-  cargoFull: 52,
   warning: 48,
   furnace: 40,
   pickup: 30,
@@ -34,6 +31,11 @@ interface LabelRequest {
   spots: ReadonlyArray<{ x: number; y: number }>;
   /** Always drawn at its first spot; everything ranked below makes way. */
   fixed?: boolean;
+  /**
+   * The name of a place that never moves: it keeps its side while that is blocked, unseen, and
+   * only changes sides once it has been blocked for `BLOCKED_MS`.
+   */
+  steady?: boolean;
   paint: (ctx: CanvasRenderingContext2D, x: number, y: number) => void;
 }
 
@@ -45,6 +47,8 @@ interface LabelMemory {
   spot: number;
   movedAt: number;
   shownAt: number;
+  /** When the spot it holds was last free. */
+  freeAt: number;
   seen: boolean;
 }
 
@@ -55,6 +59,8 @@ const FADE_MS = 130;
 const SQUARE_SPOTS = 4;
 /** A label waits this long on a corner before it goes back to a side. */
 const CORNER_MS = 400;
+/** A place's name waits this long for its own side to clear before it takes another. */
+const BLOCKED_MS = 1200;
 
 /**
  * One layout for every word painted over the playfield. Painters ask for a place each frame and
@@ -109,14 +115,26 @@ export class HudLabels {
       const spot = label.fixed === true ? 0 : this.findSpot(label, known, viewport, now);
       const at = label.spots[spot];
       if (at === undefined) {
+        if (label.steady === true && known !== undefined) {
+          // Out of sight but still holding its side, so it comes back where it was.
+          known.seen = true;
+          known.shownAt = now;
+        }
         continue;
       }
       this.reserve(at.x, at.y, label.width, label.height);
-      const entry = known ?? { spot, movedAt: now, shownAt: now, seen: true };
+      const entry = known ?? {
+        spot,
+        movedAt: now,
+        shownAt: now,
+        freeAt: now,
+        seen: true,
+      };
       if (entry.spot !== spot) {
         entry.spot = spot;
         entry.movedAt = now;
       }
+      entry.freeAt = now;
       entry.seen = true;
       this.memory.set(label.id, entry);
       const fade = label.fixed === true ? 1 : Math.min(1, (now - entry.shownAt) / FADE_MS);
@@ -143,6 +161,14 @@ export class HudLabels {
     now: number
   ): number {
     const held = known?.spot ?? 0;
+    if (label.steady === true && known !== undefined) {
+      if (this.free(label, held, viewport)) {
+        return held;
+      }
+      if (now - known.freeAt < BLOCKED_MS) {
+        return -1;
+      }
+    }
     const cornered = held >= SQUARE_SPOTS && now - (known?.movedAt ?? now) > CORNER_MS;
     if (!cornered && this.free(label, held, viewport)) {
       return held;

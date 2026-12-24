@@ -148,6 +148,10 @@ float floorInk(vec2 p, inout vec3 color, float alpha) {
 const FACET_RIM = 0.3;
 /** How much brighter the line is where two of a stage rock's faces meet. */
 export const ROCK_BORDER = 0.9;
+/** How far a stage rock's flat faces lean toward the round of the whole lump. */
+export const ROCK_ROUND = 0.42;
+/** How dark a face low on the lump sits against one out at its reach. */
+export const ROCK_HOLLOW = 0.55;
 
 /**
  * The rim term's silhouette weight on a stage rock, seen from the side: whatever turns edge-on to

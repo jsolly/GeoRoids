@@ -13,7 +13,7 @@ import type { HeroBody, StandingModel } from '../hangar/hero/heroPass';
 import { HeroRaster } from '../hangar/hero/heroRaster';
 import type { Vec3 } from '../hangar/hero/solid';
 import { CONTOUR_INK, type ContourInkStyle } from '../scene/floorLook';
-import { shadeRockFacet } from '../scene/rockLight';
+import { rockSolidLight } from '../scene/rockLight';
 import { rockSurface } from '../scene/rockMinerals';
 import { type Rgb, tonemapShoulder } from '../scene/shading';
 import { CanvasFire } from './canvasFire';
@@ -25,6 +25,8 @@ import {
   GRID_COLOR,
   GRID_WEIGHTS,
   ROCK_BORDER,
+  ROCK_HOLLOW,
+  ROCK_ROUND,
   rockPixels,
   type StageFloor,
   type StageGrids,
@@ -69,13 +71,12 @@ interface FloorBucket {
   glow: number;
 }
 
-/** Lit pixels of the chosen ship's plate: raised or lowered to keep a frame under `frameMs`. */
-const BUDGET = {
-  least: 26_000,
-  most: 260_000,
-  start: 42_000,
-  frameMs: 46,
-} as const;
+/**
+ * Lit pixels of the chosen ship's plate: raised or lowered to keep a frame under `frameMs`. It
+ * starts at the least, so a slow machine never opens on stalled frames, and a fast one is at the
+ * most within 30 frames.
+ */
+const BUDGET = { least: 26_000, most: 260_000, frameMs: 46 } as const;
 /** Lit pixels of a plate of something far off, and the frames it is kept for at most. */
 const FAR_PIXELS = 34_000;
 const FAR_KEPT = 14;
@@ -277,7 +278,7 @@ export class CanvasStageRenderer {
   private readonly dome = scratchCanvas();
   private readonly moon = scratchCanvas();
   private readonly fire: CanvasFire;
-  private budget: number = BUDGET.start;
+  private budget: number = BUDGET.least;
   private farKit: string | null = null;
 
   constructor(
@@ -534,7 +535,7 @@ export class CanvasStageRenderer {
     const seen = plate.take(frame, subject, hero.chosen ? this.budget : FAR_PIXELS / 2, kept);
     if (hero.chosen) {
       const took = performance.now() - started;
-      // A clock that has not moved says nothing about how fast this machine is.
+      // No plate is drawn in no time: a browser that coarsens this clock has measured nothing.
       if (took > 0) {
         this.budget = Math.max(
           BUDGET.least,
@@ -683,7 +684,7 @@ export class CanvasStageRenderer {
     }
   }
 
-  /** A stage rock's faces turned to the camera, each flat in play's light with its veins over it. */
+  /** A stage rock's faces turned to the camera, each flat in play's light with its burning seams over it. */
   private paintRock(frame: StageFrame, rock: StageRock): void {
     const { ctx } = this;
     const { view, light, ambient } = frame;
@@ -696,7 +697,7 @@ export class CanvasStageRenderer {
     const place = (p: Readonly<Vec3>, out: Projected) =>
       projectPoint(view, at(0, p), at(1, p), at(2, p), out);
     const size = rockPixels(view, rock);
-    const { vein, veinColor, veinWidth } = rockSurface(rock.mineral);
+    const { bevel, veinColor, veinWidth } = rockSurface(rock.mineral);
     const r = rock.normal;
     const turned = (by: Float32Array, n: Readonly<Vec3>): Vec3 =>
       [0, 1, 2].map(
@@ -720,33 +721,27 @@ export class CanvasStageRenderer {
     ctx.lineJoin = 'round';
     ctx.lineCap = 'round';
     for (const { face, world } of faces) {
-      const [nx, ny, nz] = turned(light, world);
-      shadeRockFacet(
-        {
-          nx,
-          ny,
-          nz,
-          cx: 0,
-          cy: 0,
-          edge: stageRimEdge(turned(view.lightFrame, world)[2]),
-          jitter: face.jitter,
-          mineral: rock.mineral,
-          identity: rock.identity,
-          gloss: rock.gloss,
-          albedo: rock.albedo,
-          damage: 0,
-          glow: rock.glow,
-          flash: 0,
-          hitX: 1,
-          hitY: 0,
-        },
+      const reach = Math.hypot(...face.middle);
+      const outward = turned(r, face.middle);
+      const lean = [0, 1, 2].map(
+        (k) => (world[k] as number) + ((outward[k] as number) / reach) * ROCK_ROUND
+      ) as unknown as Vec3;
+      const long = Math.hypot(...lean);
+      rockSolidLight(
+        rock.mineral,
+        turned(light, [lean[0] / long, lean[1] / long, lean[2] / long]) as [number, number, number],
+        face.jitter,
+        stageRimEdge(turned(view.lightFrame, world)[2]),
+        rock.glow,
         this.shaded
       );
       const [red, green, blue] = this.shaded;
+      const deep = Math.min(1, Math.max(0, (reach - 0.55) / 0.4));
+      const shade = ambient * (ROCK_HOLLOW + (1 - ROCK_HOLLOW) * deep);
       const tone = (gain: number) =>
-        rgba([red * ambient * gain, green * ambient * gain, blue * ambient * gain], 1);
+        rgba([red * shade * gain, green * shade * gain, blue * shade * gain], 1);
       ctx.fillStyle = tone(1);
-      ctx.strokeStyle = tone(1 + ROCK_BORDER);
+      ctx.strokeStyle = tone(1 + ROCK_BORDER * bevel);
       ctx.lineWidth = 0.7;
       ctx.beginPath();
       for (const corner of face.corners) {
@@ -756,15 +751,15 @@ export class CanvasStageRenderer {
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
-      if (vein <= 0 || size < 6) {
+      if (size < 6) {
         continue;
       }
       ctx.globalCompositeOperation = 'lighter';
-      for (const { a, b, share } of face.veins) {
+      for (const { a, b, burn } of face.seams) {
         const [p, q] = [place(a, this.p0), place(b, this.p1)];
         const width = Math.max(0.8, veinWidth * size);
         for (const [wide, strength] of VEIN_STROKES) {
-          ctx.strokeStyle = rgba(veinColor, Math.min(1, vein * share * strength * ambient));
+          ctx.strokeStyle = rgba(veinColor, Math.min(1, burn * strength * ambient));
           ctx.lineWidth = width * wide;
           ctx.beginPath();
           ctx.moveTo(p.x, p.y);

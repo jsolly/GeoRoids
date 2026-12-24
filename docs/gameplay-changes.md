@@ -39,7 +39,9 @@ drawing share ([one shape per body](../georoids-art/style-guide.md#one-shape-per
   of the server's kicks its hull has felt; the
   server repeats those contacts (`ContactCombat.poseContact`), never guesses
   one from a changed velocity, and widens
-  the pose envelope only from contacts and tows it computes itself; a held
+  the pose envelope only from contacts and tows it computes itself, against its
+  rocks on exactly the pose's own tick and on any course the browser may not
+  have heard they left (`RockPasts`); a held
   contact never opens an epoch, so a pilot pressed against a rock steers away
   as soon as the server reads the turn. The local
   hull is eased out of an overlap at most `SHIP_CONTACT.HULL_PUSH_PER_TICK` a
@@ -101,6 +103,9 @@ reconnect, a server restart and a world reset each keep different state.
 
 - Never change `WORLD.generation` as a test reset. It wipes saved progress.
 - When the save format changes, load old saved rows and start the server twice.
+- Changing `TERRAIN.CONTOUR_INTERVAL` changes the save format: rocks riding a contour store its
+  height, and the server refuses to start on a height the new spacing has no line for. Raise
+  `WORLD.generation` in the same change.
 - Keep resume tokens out of logs, fixtures and reports.
 
 ## Evidence

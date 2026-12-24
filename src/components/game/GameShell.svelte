@@ -362,6 +362,9 @@
               gameArea.style.width = `${geometry.width}px`;
               gameArea.style.height = `${geometry.height}px`;
               wrapper.style.setProperty('--mobile-controls-top', `${geometry.mobileControlsTop}px`);
+              wrapper.style.setProperty('--notice-x', `${geometry.noticeX}px`);
+              wrapper.style.setProperty('--notice-y', `${geometry.noticeY}px`);
+              wrapper.style.setProperty('--radar-tip-y', `${geometry.tipY}px`);
               wrapper.style.setProperty('--map-toggle-x', `${geometry.mapX}px`);
               wrapper.style.setProperty('--radar-y', `${geometry.radarY}px`);
               wrapper.style.setProperty('--radar-size', `${geometry.radarSize}px`);
@@ -602,7 +605,7 @@
   {#if view.network}<div
       id="network-status-banner"
       role="alert"
-      class="network-banner flex flex-wrap items-center gap-3 rounded-lg border border-border bg-card px-4 py-3 text-foreground"
+      class={['network-banner hud-slab', { 'is-in-play': view.inPlay }]}
     >
       <span>{view.network.message}</span>
       {#if view.network.action === 'play-here'}<Button
@@ -685,7 +688,7 @@
        run under to its left. */
     z-index: 10001;
     left: calc(var(--map-toggle-x) + var(--radar-size));
-    top: calc(var(--radar-y) - 60px);
+    top: var(--radar-tip-y);
     transform: translate(-100%, 6px);
     margin: 0;
     padding: 6px 12px;
@@ -718,6 +721,23 @@
     top: max(12px, env(safe-area-inset-top));
     left: 50%;
     transform: translateX(-50%);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 4px 12px;
     max-width: min(32rem, 90vw);
+    padding: 10px 20px;
+    --hud-rim: rgb(251 191 36 / 90%);
+    color: #fde68a;
+    font-family: var(--font-sans);
+    font-size: 14px;
+    font-weight: 700;
+  }
+  /* In flight the HUD's call-outs own the top centre, so the notice stands clear under them. */
+  .network-banner.is-in-play {
+    left: var(--notice-x, 50%);
+    top: var(--notice-y, 132px);
+    width: max-content;
   }
 </style>

@@ -644,3 +644,35 @@ Give it large calm planes: one crew colour over most of the top, one second colo
 two big blocks, dark mechanical recesses, no camouflage of small cream patches. A fuller
 Scout body. Two critics of the title and two of the ships lost sets to the same "small panels
 with dark outlines" look, so this helps every screen.
+
+## Rocks after their round 7 (2026-12-24)
+
+Round 7 won 10 of 13 and scored 8, the best yet: whole tiles, clear minerals, instant
+hits. The lead looked at the pictures and agrees with the critic. Round 8, in order:
+
+- **Gold must read as metal, not varnished wood.** Take out the long parallel grain and
+  the plank steps. Broad slabs with a hammered, pitted face; shade stays deep saturated
+  bronze-gold, never brown or mauve; small hard glints that travel over the faces as the
+  rock turns; a cool rim on the dark side. The strongest rival nugget wins on belief with
+  soft dents and bright worn edges: take that, at our contrast.
+- **Gold damage you can name from a still:** dents and torn plates near 70%, open rents
+  with white-hot lips near 40%, slabs gone from the outline and a glowing core near 20%.
+  Whatever leaves the outline stays inside the hit circle: bounds do not change.
+- **Crystal damage by darkening:** calmer healthy highlights, then dark gaps and missing
+  spikes. Added white cracks only read as more glare.
+- **Colossal rocks need a second and third scale:** chipped edges, broken steps, frost and
+  crust variation. The large ice block is a smooth barrel with empty dark sides. Its
+  self-shadow edge is stair-stepped: smooth it.
+- **The hit flash is a hot spot, not a white cut-out facet:** brightest at the contact,
+  falling off across the face, cracks still visible, tinted by the mineral.
+- **Break fire is one rolling body for 0.8 to 1.2 s:** white core, orange, soot, with light
+  on near rocks and hulls. No heap of separate orange clumps turning brown at 0.4 s. It
+  scales with the rock, never whites out the scene, and never covers the local hull.
+- **Incoming rocks stay bright at the screen edge:** keep them out of most of the edge
+  darkening or give them a stronger rim there.
+- The CREW BREAK and CHAIN labels sit off the burst. The HUD owns the words; agree the
+  anchor by changing the point the break reports, not the panel.
+- **Cost:** the joined game (gauntlet/aaa-2-5d-join-r7) may have changed how a rock pixel
+  finds its faces. When it lands on the lead, merge it before timing. More detail must
+  come from the material, not from more passes; nothing extra at phone size.
+- Rocks that burst at the first bolt stay with the gameplay wave. Do not change health.

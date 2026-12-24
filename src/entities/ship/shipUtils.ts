@@ -1,3 +1,4 @@
+import { MUZZLE_REACH } from '../../../shared/boltFlight';
 import { GAME, SHIP } from '../../../shared/constants/gameplay';
 import type { Position, Velocity } from '../../../shared-types';
 import { addPositions, createPositionFromAngle } from '../../utils/mathUtils';
@@ -182,7 +183,7 @@ export function calculateLaserStartPosition(
   shipAngle: number,
   shipRadius: number
 ): Position {
-  const noseOffset = createPositionFromAngle(shipAngle, (4 / 3) * shipRadius);
+  const noseOffset = createPositionFromAngle(shipAngle, MUZZLE_REACH * shipRadius);
   return addPositions(shipPosition, noseOffset);
 }
 

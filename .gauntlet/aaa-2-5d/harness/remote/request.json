@@ -3,32 +3,34 @@
   "jobs": [
     {
       "id": "play",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 14
+      "runner": "ubuntu-24.04",
+      "minutes": 30
     }
   ],
   "port": 4480,
   "stackArgs": [
     "--netem",
     "--delay",
-    "75",
+    "150",
+    "--jitter",
+    "30",
     "--loss",
     "0.02"
   ],
-  "command": "'node' '/home/user/wt-speed-terrain/.gauntlet/aaa-2-5d/harness/sync.mjs' '--client-port' '4480' '--out' '/tmp/claude-0/s/855914813762/scratchpad/checks-review/sync-slow2'",
-  "askedAt": 1798154687332,
+  "command": "'bash' 'sync.sh'",
+  "askedAt": 1798154759720,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/checks-review/s",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/phys-b10/syncA",
     "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/checks-review/s"
+      "/tmp/claude-0/s/855914813762/scratchpad/phys-b10/syncA"
     ],
     "links": [
       [
-        "/home/user/wt-speed-terrain",
+        "/home/user/wt-physics",
         "."
       ],
       [
-        "/home/user/wt-speed-terrain/.gauntlet/aaa-2-5d/harness",
+        "/home/user/wt-physics/.gauntlet/aaa-2-5d/harness",
         ".gauntlet/aaa-2-5d/harness"
       ],
       [
@@ -37,5 +39,5 @@
       ]
     ]
   },
-  "target": "26d52f1ad95dc61d49e03fafbadfd499932738e8"
+  "target": "8a30902afe53f3c17e1f5b91a0715220561f6511"
 }

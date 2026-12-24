@@ -859,6 +859,49 @@ hits. The lead looked at the pictures and agrees with the critic. Round 8, in or
   cost without dropping a face: a rock that has not turned enough to change a pixel keeps its
   cells, and only rocks on screen are written.
 
+## Rocks after their round 8 (2026-12-24)
+
+Round 8 won 9 of 12 and scored 7.5 (round 7: 8). The rocks at rest, the damage and the hits are
+the best in the set: keep them. The score fell on the break. The lead looked at the frames and
+agrees: from 0.1 s to 1 s every break is a flat, marbled stain. Round 9, in this order:
+
+1. **Replace the break's cloud; do not tune it.** The cause is the design: one quad whose noise
+   is cut into cells, with soot in the creases (the "one body of fire" branch in `glShaders.ts`
+   and its Canvas twin). Creases of flat noise read as veins, whatever their colour. Delete it.
+   - Build the burst from 8 to 16 overlapping soft puffs of different sizes. Each is a small lit
+     ball: bright toward the key light at the upper left, dark at the lower right, soft edge.
+   - They fly out with the chunks, slow down, and swell, so the centre empties. No lit stain
+     stays behind.
+   - Each cools from white, to the mineral's colour, to dark smoke, and is eaten from its edge
+     inward. The last thing seen is a wisp.
+   - After the first 100 ms the cloud is darker than the chunks, so loose fragments stand out.
+   - A body for each mineral: glittering frost mist for ice, sharp sparkling dust for crystal,
+     brown-black ash with embers for rubble, sparks and thin smoke for metal.
+   - The title's launch cloud (`stageVeil.ts`, `gauntlet/aaa-2-5d-p15-title`) already has lit,
+     soft-edged banks. Read it before writing your own.
+   - Proof: stills at 0.05, 0.15, 0.3, 0.6 and 1.0 s of all four minerals, beside the CYGNI
+     explosion that won set d7a2e1ae285e.
+2. **Bigger moments.** A smash throws one combined blast, not two puffs side by side, with light
+   on the rocks, ships and floor near it. It still may not hide the pilot's own ship.
+3. **Chunks stay solid.** No dotted black and white line round them over the bright burst (find
+   the cause at the edge test; the ships' round 11 fixed the same kind of fault with smooth
+   coverage). Dying chunks shrink and crumble instead of turning see-through and olive.
+4. **Weight.** A hit kicks the rock away from the bolt with a short damped shudder, stronger on
+   small rocks. It is drawing only, and the drawn body stays within the bounds check. Knocks
+   between rocks already change their spin on the server; make the change visible.
+5. **Two materials lost their close-ups.** Ice: remove the hard rectangular insets and their
+   patchy cells, and use soft inner glow and trapped bubbles. Gold: small and middle nuggets are
+   evenly bright, like foil. Give them a dark side and one or two sharp glints that travel.
+6. **The last flash** on a failing rock lights the struck side only. The facets stay visible.
+7. **One-hit rocks** may show their cracked state for 60 to 100 ms as they burst. Health does not
+   change; that is the gameplay wave's.
+
+- **Cost is part of this round.** Take the lead's note on `writeCells` (3.6 ms a frame on
+  desktop, 2.3 before) and time the last build: at 2x desktop, round 8 was 5 to 15% slower. Puffs
+  cover many pixels, so keep them cheap, half resolution if needed, and prove it on a Mac with
+  `frame-times.mjs` in a chain of breaks.
+- Merge the lead first. The words on the burst stay the HUD's.
+
 ## Sound after its round 10 (2026-12-24)
 
 Round 10 won 9 and tied 1 of 10 and scored 7.5 (round 9: 6). Balancing worked: every
@@ -936,3 +979,39 @@ takes away: it ships with fewer things on screen than round 7, and adds none.**
 
 Proof for the critic: the same five busy moments before and after, with a count of HUD
 elements on screen in each, and a stepped clip of the eight meteors.
+
+## The HUD after its round 8 (2026-12-24)
+
+Round 8 won 12 of 12, the first piece to win every set, with wow 8.2. It passes at 9. Nothing in
+the layout, the panels, the threat mark or the payout needs changing: keep them. Round 9 makes
+the radar tell the truth, makes a teammate in trouble impossible to miss, and gives the desktop
+controls the phone's quality. In this order:
+
+1. **A radar that never lies.**
+   - Every rock on screen is on the radar, always. In a phone frame with three gold rocks in view
+     it showed none. Draw each rock in range as a crisp dot in its mineral's colour, sized by the
+     rock, and keep gems for the notable ones. Remove the faint smudges.
+   - Find out first whether the missing rocks are a drawing rule or were never sent. Snapshots
+     cover the radar circle (`WORLD.asteroidInterestRadius`), so expect a drawing rule.
+   - Partner marks 1.5 times larger, in full crew colour with a dark outline, and never touching
+     your own arrow.
+   - The range tightens when the crew is close and widens when someone leaves. It moves slowly,
+     prints its new figure, and never jumps back and forth at a limit.
+   - Prove it with a scenario: rocks in view and marks on the radar agree, desktop and phone.
+2. **A partner in trouble.** Below a quarter hull: a red pulsing row, a distress ring with hull
+   and distance on the edge arrow, and the same mark on the radar. Every edge arrow gets the
+   partner's initial and distance.
+3. **Desktop controls like the phone's.** The strip of plain text boxes is the weakest part.
+   Bring the phone's chamfered icon tiles over, each with a word and its key; the wrench needs
+   "Hangar". Hold a button's state for half a second before it changes: Lock flickers.
+4. **Hold the learned place.** The hull number stays in the panel at low hull as well as by the
+   ship. When two are down, yours is teal and says YOU. Label cargo and credits for a new pilot.
+5. **Nothing hides a threat or a goal.** A plate with a meteor or an active furnace behind it
+   fades: Mineral Scan and Brake on desktop, the crew panel on a phone, the radar from steep
+   lower right on a phone, and the top panels during a tow's approach.
+6. **The crowded hit.** For that beat drop the partners' rings, and place the loss figures where
+   no ship is.
+
+- **Not yours:** Town Square's look (the floor's) and the hangar's own skin.
+- Judge 9 also needs what round 8 did not test: reduced motion, a poor network, and a landscape
+  phone in the clips.

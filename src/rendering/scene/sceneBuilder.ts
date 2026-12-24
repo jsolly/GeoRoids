@@ -270,6 +270,15 @@ function shipPoolShare(frame: SceneFrame): number {
   return Math.min(1, Math.max(FLOOR_LIGHT.minPoolShare, shortSide / FLOOR_LIGHT.poolView));
 }
 
+const localFloor: Rgb = [0, 0, 0];
+/** The colour the floor takes from the local pilot's own `color`. */
+function localFloorColor(color: Readonly<Rgb>): Rgb {
+  for (const c of [0, 1, 2] as const) {
+    localFloor[c] = color[c] * FLOOR_LIGHT.localCast[c];
+  }
+  return localFloor;
+}
+
 /** The share of its light a partner's ride throws, so the pilot's own rail always leads. */
 const PARTNER_RIDE_LIGHT = 0.6;
 const partnerLight: Rgb = [0, 0, 0];
@@ -1037,11 +1046,13 @@ export class SceneBuilder {
       }
       // Every hull lights the floor around it in its pilot's color and sits in a contact shadow.
       const pool = isLocal ? FLOOR_LIGHT.localShip : FLOOR_LIGHT.crewShip;
+      const reach = pool.reach * shipPoolShare(frame);
       pushFloorLight(frame, ship.position.x, ship.position.y, {
-        color,
-        reach: pool.reach * shipPoolShare(frame),
+        color: isLocal ? localFloorColor(color) : color,
+        reach,
         intensity: pool.intensity,
-        shadow: ship.r * pool.shadow,
+        // A light ends at its reach, and a shadow cut off there would show its edge.
+        shadow: Math.min(ship.r * pool.shadow, reach),
       });
       if (isLocal && inputs.launchingLocal) {
         continue;

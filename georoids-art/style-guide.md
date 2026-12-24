@@ -378,8 +378,8 @@ about half a second after it ends. An engine never goes out: at rest a short fla
 pilot's color burns in every bell and lights the plating round it, the hull rocks a few
 degrees on its lift and a trim thruster puffs now and then, so a stopped ship is still a
 live one. In a hard, fast turn two white threads of vapour peel off the wingtips. The
-crew-colored pool under a hull stays faint, faintest under your own: a dark floor, not a
-halo, is what a teal ship stands off. Where a partner crosses your ship, their flame and
+crew-colored pool under a hull stays faint. Under your own it is faintest and deep blue, fire
+included (`FLOOR_LIGHT.localCast`): a dark floor, never a green one, is what a teal ship stands off. Where a partner crosses your ship, their flame and
 flash dim, so your hull is the one that reads. Running lights burn steadily low and strobe in turn: amber on the
 wingtips and shoulders, white on the center line, whoever flies the ship. The cargo hold is
 part of the lit hull, never a flat panel over it: nine cells on the Hauler's deck that

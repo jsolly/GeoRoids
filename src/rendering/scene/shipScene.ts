@@ -25,6 +25,7 @@ import { contourSpeedStrength } from '../../entities/ship/cruiseMotion';
 import type { Ship } from '../../entities/ship/Ship';
 import { pushLance } from './bolts';
 import { enginePlume } from './enginePlume';
+import { FLOOR_LIGHT } from './floorLook';
 import { PARTICLE_KIND, particlePositionAt } from './particles';
 import {
   type HullRow,
@@ -70,7 +71,7 @@ const SHIP_BANK = {
  * The pilot's colour as a faint pool on the floor under the hull. The local one's is the faintest:
  * a teal ship needs a dark floor under it to stand off.
  */
-const UNDERGLOW: Readonly<Record<CrewRole, number>> = { local: 0.2, teammate: 0.28, worker: 0.3 };
+const UNDERGLOW: Readonly<Record<CrewRole, number>> = { local: 0.1, teammate: 0.28, worker: 0.3 };
 /** Radius of the crew-coloured pool of light on the floor under a hull, per hull radius. */
 const UNDERGLOW_PER_RADIUS = 1.05;
 
@@ -715,9 +716,9 @@ export class ShipScene {
 
     // The pilot's pool of light on the floor under the hull.
     const pool = this.pool;
-    pool.color[0] = color[0];
-    pool.color[1] = color[1];
-    pool.color[2] = color[2];
+    for (const c of CHANNELS) {
+      pool.color[c] = crew === 'local' ? color[c] * FLOOR_LIGHT.localCast[c] : color[c];
+    }
     pool.glow = ship.r * UNDERGLOW_PER_RADIUS;
     pool.alpha = UNDERGLOW[crew] * (0.75 + 0.25 * pose.engine) * ignition;
     if (pool.alpha > 0) {
@@ -733,12 +734,19 @@ export class ShipScene {
       const glow = this.glow;
       for (const c of CHANNELS) {
         glow[c] =
-          color[c] + (ENGINE_TRAIL.sheath[c] - color[c]) * ENGINE_TRAIL.floorWarmth * pose.heat;
+          crew === 'local'
+            ? pool.color[c]
+            : color[c] + (ENGINE_TRAIL.sheath[c] - color[c]) * ENGINE_TRAIL.floorWarmth * pose.heat;
       }
       pushFloorLight(frame, drawX - forwardX * behind, drawY - forwardY * behind, {
         color: glow,
         reach: ENGINE_TRAIL.floorReach * ship.r,
-        intensity: ENGINE_TRAIL.floorLight * fire * blaze * (1 + pose.kick),
+        intensity:
+          ENGINE_TRAIL.floorLight *
+          fire *
+          blaze *
+          (1 + pose.kick) *
+          (crew === 'local' ? FLOOR_LIGHT.localFire : 1),
       });
       const wake = ENGINE_TRAIL.wakeBehind * ship.r;
       pushBurstLight(

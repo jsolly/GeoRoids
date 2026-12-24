@@ -5,9 +5,8 @@
  */
 
 import type { AsteroidMaterial } from '../../../shared-types';
-import { rollTurn, type Turn, turnAbout, turnBoth, turned, type Vec3 } from './rockBodies';
-import { rockFault } from './rockCracks';
-import { rockForms, rockWearStage, sampleRock } from './rockForms';
+import { rockFaultAngle } from './rockCracks';
+import { rockForms, rockWearStage } from './rockForms';
 import { ROCK_LIGHT, rockMineralId, rockSurface } from './rockMinerals';
 import type { RockPose } from './rockPulses';
 import { pushLine, pushRock, type SceneFrame } from './sceneFrame';
@@ -19,7 +18,6 @@ interface MineralRock {
   x: number;
   y: number;
   size: number;
-  /** How far the server has turned it: it rolls that far about its own leaning axis. */
   angle: number;
   seed: number;
   /** A mirror rock's outline: the polygon bolts bounce off (others are cut from their seed). */
@@ -34,12 +32,16 @@ interface MineralRock {
   pose?: RockPose;
   /** 0..1 white heat: held before it shatters, or a fragment just born. */
   heat?: number;
-  /** Body direction of the first blow, where damage fissures open (omitted: a seeded fault). */
-  struck?: Readonly<Vec3>;
+  /** Rock-local unit direction of the first blow, where damage fissures open (omitted: a seeded fault). */
+  struckX?: number;
+  struckY?: number;
   alpha?: number;
 }
 
-type RockShape = Pick<MineralRock, 'seed' | 'material' | 'damage' | 'mirror' | 'struck'>;
+type RockShape = Pick<
+  MineralRock,
+  'seed' | 'material' | 'damage' | 'mirror' | 'struckX' | 'struckY'
+>;
 
 /** The row of the form a rock is drawn with: its cut, less the chunks damage has knocked out. */
 export function mineralRockForm(rock: RockShape): number {
@@ -49,7 +51,7 @@ export function mineralRockForm(rock: RockShape): number {
         rock.seed,
         rockMineralId(rock.material),
         rockWearStage(rock.damage),
-        rockFault(rock.seed, rock.struck)
+        rockFaultAngle(rock.seed, rock.struckX ?? 0, rock.struckY ?? 0)
       );
 }
 
@@ -95,14 +97,7 @@ export function emitMineralRock(frame: SceneFrame, rock: MineralRock): void {
   const size = rock.size * (1 - (pose?.punch ?? 0));
   const form = mineralRockForm(rock);
   const scorch = pose?.scorch ?? 0;
-  let turn = rollTurn(rock.seed, rock.angle, rock.mirror !== undefined);
-  if (pose && pose.tip !== 0 && !rock.mirror) {
-    // Tipped over the way the blow pushed: its near side goes down where it was struck.
-    turn = turnBoth(turnAbout([-pose.pushY, pose.pushX, 0], pose.tip), turn);
-  }
-  rockForms.face(form, turn);
-  const hit = pose && (flash > 0 || scorch > 0) ? surfacePoint(form, turn, pose.hit) : null;
-  pushRock(frame, rock.x, rock.y, size, turn, {
+  pushRock(frame, rock.x, rock.y, size, rock.angle, {
     form,
     mineral,
     seed: rock.seed,
@@ -110,27 +105,18 @@ export function emitMineralRock(frame: SceneFrame, rock: MineralRock): void {
     // Bigger rocks float higher over the floor, so their shadow falls farther.
     lift: ROCK_LIFT.min + ROCK_LIFT.range * Math.min(1, rock.size / ROCK_LIFT.fullRadius),
     damage: rock.damage,
-    flash: hit ? flash : 0,
-    scorch: hit ? scorch : 0,
-    ...(hit ? { hit } : {}),
+    flash,
+    scorch,
+    contact:
+      pose && (flash > 0 || scorch > 0)
+        ? rockForms.reach(form, Math.atan2(pose.hitY, pose.hitX))
+        : 1,
+    hitX: pose?.hitX ?? 1,
+    hitY: pose?.hitY ?? 0,
     squash: pose?.squash ?? 0,
     heat: rock.heat ?? 0,
-    ...(rock.struck ? { struck: rock.struck } : {}),
+    struckX: rock.struckX ?? 0,
+    struckY: rock.struckY ?? 0,
     alpha: rock.alpha ?? 1,
   });
-}
-
-/** A blow lands this far inside the outline. */
-const HIT_INSET = 0.05;
-
-/** Where body direction `way` comes out of the drawn rock, in view axes; null once it has rolled out of sight. */
-function surfacePoint(form: number, turn: Readonly<Turn>, way: Readonly<Vec3>): Vec3 | null {
-  const [x, y, z] = turned(turn, way[0], way[1], way[2]);
-  const flat = Math.hypot(x, y);
-  if (z < -0.5 || flat < 1e-3) {
-    return null;
-  }
-  const reach = rockForms.reach(form, Math.atan2(y, x)) - HIT_INSET;
-  const at: [number, number] = [(x / flat) * reach, (y / flat) * reach];
-  return [...at, sampleRock(rockForms.form(form), at[0], at[1]).height];
 }

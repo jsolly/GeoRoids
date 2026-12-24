@@ -21,7 +21,7 @@ jobs:
       # Public repositories share a pool of concurrent runners; leave some for CI and other agents.
       max-parallel: 8
       matrix:
-        job: [{"id":"command-none-1","runner":"ubuntu-24.04","minutes":55},{"id":"command-none-51","runner":"ubuntu-24.04","minutes":55},{"id":"command-none-101","runner":"ubuntu-24.04","minutes":55},{"id":"command-none-151","runner":"ubuntu-24.04","minutes":55},{"id":"command-none-201","runner":"ubuntu-24.04","minutes":55},{"id":"command-none-251","runner":"ubuntu-24.04","minutes":55},{"id":"command-meetingxrockspeed-1","runner":"ubuntu-24.04","minutes":55},{"id":"command-kickxrenews-1","runner":"ubuntu-24.04","minutes":55}]
+        job: [{"id":"command-beganxpast-1","runner":"ubuntu-24.04","minutes":55},{"id":"command-pastxheard-1","runner":"ubuntu-24.04","minutes":55},{"id":"command-fromxcruise1-1","runner":"ubuntu-24.04","minutes":55},{"id":"command-fromxcruise2-1","runner":"ubuntu-24.04","minutes":55},{"id":"command-until-1","runner":"ubuntu-24.04","minutes":55},{"id":"command-fragsize-1","runner":"ubuntu-24.04","minutes":55},{"id":"command-candxleft-1","runner":"ubuntu-24.04","minutes":55},{"id":"command-meetingxcap-1","runner":"ubuntu-24.04","minutes":55}]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:

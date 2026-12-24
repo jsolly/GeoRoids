@@ -2,56 +2,56 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-none-1",
-      "case": "none-1",
+      "id": "command-beganxpast-1",
+      "case": "beganxpast-1",
       "runner": "ubuntu-24.04",
       "minutes": 25
     },
     {
-      "id": "command-none-51",
-      "case": "none-51",
+      "id": "command-pastxheard-1",
+      "case": "pastxheard-1",
       "runner": "ubuntu-24.04",
       "minutes": 25
     },
     {
-      "id": "command-none-101",
-      "case": "none-101",
+      "id": "command-fromxcruise1-1",
+      "case": "fromxcruise1-1",
       "runner": "ubuntu-24.04",
       "minutes": 25
     },
     {
-      "id": "command-none-151",
-      "case": "none-151",
+      "id": "command-fromxcruise2-1",
+      "case": "fromxcruise2-1",
       "runner": "ubuntu-24.04",
       "minutes": 25
     },
     {
-      "id": "command-none-201",
-      "case": "none-201",
+      "id": "command-until-1",
+      "case": "until-1",
       "runner": "ubuntu-24.04",
       "minutes": 25
     },
     {
-      "id": "command-none-251",
-      "case": "none-251",
+      "id": "command-fragsize-1",
+      "case": "fragsize-1",
       "runner": "ubuntu-24.04",
       "minutes": 25
     },
     {
-      "id": "command-meetingxrockspeed-1",
-      "case": "meetingxrockspeed-1",
+      "id": "command-candxleft-1",
+      "case": "candxleft-1",
       "runner": "ubuntu-24.04",
       "minutes": 25
     },
     {
-      "id": "command-kickxrenews-1",
-      "case": "kickxrenews-1",
+      "id": "command-meetingxcap-1",
+      "case": "meetingxcap-1",
       "runner": "ubuntu-24.04",
       "minutes": 25
     }
   ],
   "collect": "results",
   "command": "mkdir -p results; FUZZ=${REMOTE_CASE#*-}:50 python3 zz-mut.py ${REMOTE_CASE%%-*} > results/m.txt 2>&1; tail -3 results/m.txt",
-  "askedAt": 1798124107517,
+  "askedAt": 1798124107541,
   "target": "d888490b178735fd814f2098bd10c253cb5e27b8 with uncommitted edits"
 }

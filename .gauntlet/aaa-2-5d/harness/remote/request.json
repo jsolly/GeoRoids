@@ -1,14 +1,35 @@
 {
-  "kind": "run",
+  "kind": "play",
   "jobs": [
     {
-      "id": "command",
-      "runner": "macos-15",
-      "minutes": 25
+      "id": "play",
+      "runner": "ubuntu-24.04",
+      "minutes": 20
     }
   ],
-  "collect": "results",
-  "command": "mkdir -p results; H=.gauntlet/aaa-2-5d/harness; node $H/stack.mjs start --checkout . --client-port 4320 --netem --delay 150 --jitter 30 --loss 0.02 && node $H/sync.mjs --client-port 4320 --out results --seconds 60; e=$?; node $H/stack.mjs stop --client-port 4320; exit $e",
-  "askedAt": 1798107439761,
-  "target": "1b2cdfcedb3cff159c85d5758c7ac030c1d3a120"
+  "port": 4500,
+  "stackArgs": [],
+  "command": "'node' 'draws.mjs'",
+  "askedAt": 1798107481014,
+  "scratch": {
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p16pace",
+    "folders": [
+      "/tmp/claude-0/s/855914813762/scratchpad/p16pace"
+    ],
+    "links": [
+      [
+        "/home/user/GeoRoids",
+        "."
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ]
+    ]
+  },
+  "target": "f3a446dd74838759fc63373c6cb1ee25f39967bc"
 }

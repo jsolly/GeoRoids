@@ -1,30 +1,32 @@
-// Drawn-bounds probe: how far a flying crew hull's solid pixels reach from its centre, and how
-// much of its hit circle they cover, against the hit radius the server collides with.
+// Drawn-bounds probe: how far a parked crew hull's solid pixels reach from its centre, against
+// the hit radius the server collides with, on the WebGL2 renderer and on the Canvas 2D twin.
 //
-//   node stack.mjs start --checkout DIR --client-port 4310 --mode dev
 //   node bounds.mjs --client-port 4310 [--kits scout,hauler] [--backends webgl2,canvas2d]
-//     [--profiles desktop,phone] [--seconds 90] [--out DIR]
+//     [--dpr 4] [--threshold 48] [--ink 40] [--out DIR]
 //
-// The hull is measured alone, out of a real flight. One pilot weaves round the compass on open
-// ground. Every so often the page paints the frame it is about to show four more times with
-// nothing in it but the hull: with and without the hull, over a dark ground and over a light
-// one. Where the ground does not show through the hull, the hull is solid. Floor lines, name
-// tags, exhaust, muzzle flashes and shadows are never in those pictures, and the light a hull
-// throws adds as much over either ground, so none of them can count. All four are painted
-// inside one frame of the game, so the hull has the same heading, bank and place in each.
+// Each case starts a fresh world from the stack's seed with two pilots: an observer and the
+// subject flying the kit under test. Both brake; the stage parks the subject 150 east of the
+// observer, every rock is cleared, and both wait until the parked hulls settle (deploy
+// assembly done, engines idle, camera at rest, so the view is centred on the observer at
+// zoom 1). The observer's page is screenshotted with the subject parked, then again with the
+// subject moved out of view. Pixels whose largest channel changed by more than `--threshold`
+// count as changed: the faint headlight cone (alpha 0.10) and idle engine glow stay below it. A
+// ship also lights the contour lines round it, so a pixel already brighter than `--ink` with no
+// ship there is floor ink and never counts; a line under the hull only leaves a gap in it. Every
+// connected piece of those that reaches within 0.9 hit radii of the subject's centre is hull
+// (the name label and health bar change too but lie wholly beyond the hull, and are drawn yellow
+// in the mask); the farthest hull pixel, in world units, is the drawn reach.
+// The art canon (georoids-art/style-guide.md, "Solid extent") asks for 0.95-1.0 of the hit
+// radius; one device pixel of antialiasing is reported beside it as `pixelWorld`.
 //
-// A run ends when every one of the eight headings has been seen near level, and a hard bank to
-// each side at least three times. It fails if `--seconds` pass first. The art canon
-// (georoids-art/style-guide.md, "Solid extent") asks for a reach of 0.95 to 1.0 of the hit
-// radius at every heading and bank; `pixel` is the size of one measured pixel in the same unit.
-//
-// It needs a `--mode dev` stack, whose modules the page can import. This is a manual
-// measurement, not a test: it prints numbers, writes one picture per kind of pose with the hit
-// circle in red and the farthest pixel in magenta, and records no verdict.
+// A bank only rolls a hull about its forward axis, which shortens its sideways reach and
+// never lengthens it, so the parked (level) hull is the widest it is ever drawn.
+// This is a manual measurement, not a test: it prints numbers and writes the masks it
+// measured (`<out>/<backend>-<kit>-mask.png`) for review, and records no verdict.
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import process from 'node:process';
-import { launchBrowser, PROFILES } from './browser.mjs';
+import { launchBrowser } from './browser.mjs';
 import { Pilot } from './pilot.mjs';
 import { restartServer } from './stack.mjs';
 import {
@@ -39,379 +41,286 @@ import {
   stamp,
 } from './util.mjs';
 
+/**
+ * Fallback hit radii by kit (shared/shipKits.ts `hullRadiusForKit`), used only when the page
+ * does not report the subject's own `ship.r`; a checkout that resizes its hulls reports it.
+ */
+const HIT_RADIUS = { scout: 15, hauler: 30 };
 const OPEN_GROUND = { x: 1800, y: -500 };
-const PILOT = 'Vega';
-const DEGREE = Math.PI / 180;
-const SECTORS = 8;
-/** A hull is level up to the first of these banks, and in a hard one from the second. */
-const LEVEL = 4 * DEGREE;
-const HARD = 14 * DEGREE;
-const HARD_BANKS = 3;
-/** Small windows at a high pixel ratio: a Scout's hit radius is then at least 45 pixels. */
-const VIEWS = {
-  desktop: {
-    ...PROFILES.desktop,
-    context: { viewport: { width: 640, height: 520 }, deviceScaleFactor: 4 },
-  },
-  phone: PROFILES.phone,
-};
+const SUBJECT_OFFSET = 150;
+const AWAY = { x: OPEN_GROUND.x + 4000, y: OPEN_GROUND.y };
 
-/** Evaluated in the page: from now on `window.__bounds.take()` resolves to the next drawn hull. */
-async function installProbe() {
-  const { canvasManager } = await import('/src/rendering/canvasSurface.ts');
-  const world = canvasManager.world;
-  const present = world.present.bind(world);
-  let waiting = null;
-
-  /** The crew's hulls in a frame as [row, bank, pieces still flying in], on either kind of build. */
-  const hullsOf = (frame) => {
-    if (frame.hulls) {
-      return frame.hulls.map((row) => ({ x: row.x, y: row.y, bank: row.bank, spread: row.spread }));
-    }
-    const stride = frame.meshes.length / frame.capacity.meshes;
-    return [...frame.heroRows.subarray(0, frame.heroCount)].map((index) => {
-      const row = frame.meshes.subarray(index * stride, (index + 1) * stride);
-      return { x: row[0], y: row[1], bank: row[6], spread: row[17] };
-    });
+/** Evaluated in the page: decode two PNG screenshots and return the changed pixels near `at`. */
+async function changedPixels({ withShip, without, at, reach, inside, threshold, ink }) {
+  const decode = async (base64) => {
+    const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+    const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+    const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(bitmap, 0, 0);
+    return ctx.getImageData(0, 0, bitmap.width, bitmap.height);
   };
-
-  /** Run `body` with `object[name]` replaced, which must exist: a renamed part must fail loudly. */
-  const withPart = (object, name, value, body) => {
-    if (!(object && name in object)) {
-      throw new Error(`bounds.mjs does not know this build: it has no ${name}`);
-    }
-    const own = Object.getOwnPropertyDescriptor(object, name);
-    Object.defineProperty(object, name, { value, configurable: true });
-    try {
-      return body();
-    } finally {
-      delete object[name];
-      if (own) {
-        Object.defineProperty(object, name, own);
-      }
-    }
-  };
-
-  const measure = (hud, ratio, now) => {
-    const frame = world.frame;
-    const ship = window.gameController.getCurrPlayer().ship;
-    const [hull, ...others] = hullsOf(frame);
-    if (!hull || hull.spread > 0) {
-      return null;
-    }
-    if (others.length > 0) {
-      throw new Error('bounds.mjs measures one ship flying alone, and there are more on screen');
-    }
-    const gl = world.gl !== null;
-    const canvas = gl ? world.canvas : hud.canvas;
-    const view = frame.view;
-    const pixels = (canvas.width / view.width) * view.zoom;
-    const hit = ship.r;
-    const half = Math.ceil(hit * 1.8 * pixels);
-    const centre = {
-      x: canvas.width / 2 + (hull.x - view.centerX) * pixels,
-      y: canvas.height / 2 + (hull.y - view.centerY) * pixels,
-    };
-    const left = Math.round(centre.x - half);
-    const top = Math.round(centre.y - half);
-    const side = half * 2;
-    if (left < 0 || top < 0 || left + side > canvas.width || top + side > canvas.height) {
-      return null;
-    }
-    const copy = new OffscreenCanvas(side, side).getContext('2d', { willReadFrequently: true });
-    const line = frame.floorLines.slice(0, 12);
-    const paint = (light) => {
-      const [x, y] = [view.centerX, view.centerY];
-      const wide = 2 * Math.max(view.width, view.height);
-      frame.floorLines.set([x - wide, y, x + wide, y, wide, 0, light, light, light, 1, 0, 0]);
-      present(hud, ratio, now);
-      copy.clearRect(0, 0, side, side);
-      copy.drawImage(canvas, left, top, side, side, 0, 0, side, side);
-      return copy.getImageData(0, 0, side, side);
-    };
-    const over = () => [paint(0), paint(0.4)];
-    const bare = {
-      contours: [],
-      floor: null,
-      floorLineCount: 1,
-      rockCount: 0,
-      lineCount: 0,
-      ribbonSegmentCount: 0,
-      surgeCount: 0,
-      floorLightCount: 0,
-      floorFlashCount: 0,
-      burstLightCount: 0,
-      headlightCount: 0,
-    };
-    const only = (parts, body) =>
-      Object.entries(parts).reduceRight(
-        (inner, [name, value]) =>
-          () =>
-            withPart(frame, name, value, inner),
-        body
-      )();
-    const none = frame.hulls ? { hulls: [] } : { heroCount: 0, meshCount: 0 };
-    const noShadow = (body) =>
-      gl
-        ? withPart(world.gl.heroes, 'drawShadows', () => 0, body)
-        : withPart(world.twin, 'paintShadows', () => undefined, body);
-    const noSparks = (body) =>
-      withPart(frame.particles, 'spawned', 0, () =>
-        gl ? body() : withPart(world.twin, 'paintParticles', () => undefined, body)
-      );
-    const [with_, without] = noShadow(() =>
-      noSparks(() => [only(bare, over), only({ ...bare, ...none }, over)])
+  const a = await decode(withShip);
+  const b = await decode(without);
+  const mask = new OffscreenCanvas(a.width, a.height);
+  const maskCtx = mask.getContext('2d');
+  const out = maskCtx.createImageData(a.width, a.height);
+  // Changed pixels, then only the piece joined to the hull's core: the teammate's name label
+  // and health bar change too, but they sit apart from the hull, below and above it.
+  const changed = new Uint8Array(a.width * a.height);
+  for (let i = 0; i < changed.length; i++) {
+    const o = i * 4;
+    const delta = Math.max(
+      Math.abs(a.data[o] - b.data[o]),
+      Math.abs(a.data[o + 1] - b.data[o + 1]),
+      Math.abs(a.data[o + 2] - b.data[o + 2])
     );
-    frame.floorLines.set(line);
-
-    const sum = ({ data }, o) => data[o] + data[o + 1] + data[o + 2];
-    const picture = new ImageData(side, side);
-    let farthest = { reach: 0, x: 0, y: 0 };
-    let covered = 0;
-    let edge = 0;
-    for (let y = 0; y < side; y++) {
-      for (let x = 0; x < side; x++) {
-        const o = (y * side + x) * 4;
-        const ground = sum(without[1], o) - sum(without[0], o);
-        if (ground < 90) {
-          throw new Error(`The light ground is only ${ground} of 765 brighter than the dark one`);
-        }
-        const solid = 1 - (sum(with_[1], o) - sum(with_[0], o)) / ground;
-        const distance = Math.hypot(left + x + 0.5 - centre.x, top + y + 0.5 - centre.y);
-        covered += Math.min(1, Math.max(0, solid));
-        const shown = solid >= 0.5 ? 1 : 0.35;
-        for (let c = 0; c < 3; c++) {
-          picture.data[o + c] = with_[1].data[o + c] * shown;
-        }
-        picture.data[o + 3] = 255;
-        if (solid >= 0.5) {
-          // The pixel's own coverage says how far across it the edge runs.
-          const reach = distance + Math.min(1, solid) - 0.5;
-          if (reach > farthest.reach) {
-            farthest = { reach, x, y };
+    const floor = Math.max(b.data[o], b.data[o + 1], b.data[o + 2]);
+    changed[i] = delta > threshold && floor < ink ? 1 : 0;
+    out.data[o] = a.data[o] >> 2;
+    out.data[o + 1] = a.data[o + 1] >> 2;
+    out.data[o + 2] = a.data[o + 2] >> 2;
+    out.data[o + 3] = 255;
+  }
+  // Split the changed pixels into pieces (two-pixel gaps still join, so an antialiased seam
+  // never splits one). A piece that comes within `inside` of the centre is hull; the name label
+  // and health bar change too, but they sit wholly beyond it.
+  const gap = 2;
+  const piece = new Int32Array(changed.length).fill(-1);
+  const pieces = [];
+  for (let start = 0; start < changed.length; start++) {
+    if (!changed[start] || piece[start] >= 0) {
+      continue;
+    }
+    const id = pieces.length;
+    const members = [start];
+    piece[start] = id;
+    let nearest = Number.POSITIVE_INFINITY;
+    let farthestHere = 0;
+    let farthestPixel = null;
+    for (const i of members) {
+      const x = i % a.width;
+      const y = (i - x) / a.width;
+      const distance = Math.hypot(x + 0.5 - at.x, y + 0.5 - at.y);
+      nearest = Math.min(nearest, distance);
+      if (distance > farthestHere) {
+        farthestHere = distance;
+        farthestPixel = { x, y };
+      }
+      for (let dy = -gap; dy <= gap; dy++) {
+        for (let dx = -gap; dx <= gap; dx++) {
+          const nx = x + dx;
+          const ny = y + dy;
+          if (nx < 0 || ny < 0 || nx >= a.width || ny >= a.height) {
+            continue;
           }
-          edge += x === 0 || y === 0 || x === side - 1 || y === side - 1 ? 1 : 0;
+          const j = ny * a.width + nx;
+          if (changed[j] && piece[j] < 0) {
+            piece[j] = id;
+            members.push(j);
+          }
         }
       }
     }
-    if (farthest.reach === 0 || edge > 0) {
-      throw new Error(`The hull could not be read: ${edge} solid pixels on the picture's edge`);
-    }
-    return {
-      heading: -ship.angle,
-      bank: hull.bank,
-      hit,
-      ratio: farthest.reach / pixels / hit,
-      fill: covered / (Math.PI * (hit * pixels) ** 2),
-      pixel: 1 / pixels / hit,
-      offset: Math.hypot(hull.x - ship.position.x, hull.y - ship.position.y) / hit,
-      zoom: view.zoom,
-      backend: gl ? 'webgl2' : 'canvas2d',
-      picture: () => {
-        copy.putImageData(picture, 0, 0);
-        copy.lineWidth = 2;
-        copy.strokeStyle = '#ff3355';
-        copy.beginPath();
-        copy.arc(centre.x - left, centre.y - top, hit * pixels, 0, Math.PI * 2);
-        copy.stroke();
-        copy.fillStyle = '#ff00ff';
-        copy.fillRect(farthest.x - 3, farthest.y - 3, 7, 7);
-        return copy.canvas.convertToBlob({ type: 'image/png' });
-      },
-    };
-  };
-
-  world.present = (hud, ratio, now) => {
-    if (waiting) {
-      try {
-        const pose = measure(hud, ratio, now);
-        if (pose) {
-          waiting.resolve(pose);
-          waiting = null;
-        }
-      } catch (error) {
-        waiting.reject(error);
-        waiting = null;
+    pieces.push({ nearest, farthest: farthestHere, at: farthestPixel, size: members.length });
+  }
+  let farthest = 0;
+  let farthestAt = null;
+  let count = 0;
+  for (const entry of pieces) {
+    entry.hull = entry.nearest <= inside;
+    if (entry.hull) {
+      count += entry.size;
+      if (entry.farthest > farthest) {
+        farthest = entry.farthest;
+        farthestAt = entry.at;
       }
     }
-    return present(hud, ratio, now);
-  };
-  window.__bounds = {
-    take: async () => {
-      const { picture, ...pose } = await new Promise((resolve, reject) => {
-        waiting = { resolve, reject };
-      });
-      const bytes = new Uint8Array(await (await picture()).arrayBuffer());
-      let binary = '';
-      for (let i = 0; i < bytes.length; i += 0x8000) {
-        binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-      }
-      return { ...pose, picture: btoa(binary) };
-    },
+  }
+  const seen = new Uint8Array(changed.length);
+  for (let i = 0; i < changed.length; i++) {
+    if (piece[i] >= 0 && pieces[piece[i]].hull) {
+      seen[i] = 1;
+      out.data[i * 4] = a.data[i * 4];
+      out.data[i * 4 + 1] = a.data[i * 4 + 1];
+      out.data[i * 4 + 2] = a.data[i * 4 + 2];
+    }
+  }
+  let noise = 0;
+  for (let i = 0; i < changed.length; i++) {
+    if (changed[i] && !seen[i]) {
+      noise++;
+      out.data[i * 4] = 255;
+      out.data[i * 4 + 1] = 200;
+      out.data[i * 4 + 2] = 0;
+    }
+  }
+  maskCtx.putImageData(out, 0, 0);
+  if (farthestAt) {
+    maskCtx.fillStyle = '#ff00ff';
+    maskCtx.fillRect(farthestAt.x - 3, farthestAt.y - 3, 7, 7);
+  }
+  maskCtx.strokeStyle = '#ff3355';
+  maskCtx.beginPath();
+  maskCtx.arc(at.x, at.y, reach / 2.5, 0, Math.PI * 2);
+  maskCtx.stroke();
+  const side = Math.ceil(reach * 2);
+  const crop = new OffscreenCanvas(side, side);
+  crop.getContext('2d').drawImage(mask, at.x - reach, at.y - reach, side, side, 0, 0, side, side);
+  const blob = await crop.convertToBlob({ type: 'image/png' });
+  const buffer = new Uint8Array(await blob.arrayBuffer());
+  let binary = '';
+  for (let i = 0; i < buffer.length; i += 0x8000) {
+    binary += String.fromCharCode(...buffer.subarray(i, i + 0x8000));
+  }
+  return {
+    farthest,
+    farthestAt: farthestAt && { dx: farthestAt.x - at.x, dy: farthestAt.y - at.y },
+    count,
+    noise,
+    mask: btoa(binary),
+    width: a.width,
+    height: a.height,
   };
 }
 
-async function openGround(clientPort) {
-  const stack = await restartServer(clientPort);
-  if (stack.mode !== 'dev') {
-    throw new Error('bounds.mjs needs a stack started with --mode dev');
+async function stage(serverOrigin, pilots) {
+  const response = await fetch(`${serverOrigin}/harness/stage`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ pilots, rocks: [] }),
+  });
+  const body = await response.json();
+  if (!response.ok) {
+    throw new Error(`Staging failed: ${body.error ?? response.status}`);
   }
-  const origin = `http://127.0.0.1:${stack.serverPort}`;
-  const post = async (path, body) => {
-    const response = await fetch(`${origin}/harness/${path}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    });
-    if (!response.ok) {
-      throw new Error(`/harness/${path} answered ${response.status}: ${await response.text()}`);
-    }
-  };
-  await post('scene', { worker: false, spiders: false });
-  return () => post('stage', { pilots: { [PILOT]: OPEN_GROUND }, rocks: [] });
+  return body;
 }
 
-const poseKind = ({ heading, bank }) => {
-  if (Math.abs(bank) >= HARD) {
-    return bank > 0 ? 'left' : 'right';
-  }
-  if (Math.abs(bank) > LEVEL) {
-    return 'leaning';
-  }
-  const turn = heading / (2 * Math.PI);
-  return `level-${(Math.round((turn - Math.floor(turn)) * SECTORS) % SECTORS) * (360 / SECTORS)}`;
-};
-
-/** Every kind of pose a run needs, and how many of each. */
-const NEEDED = new Map([
-  ...Array.from({ length: SECTORS }, (_, i) => [`level-${(i * 360) / SECTORS}`, 1]),
-  ['left', HARD_BANKS],
-  ['right', HARD_BANKS],
-]);
-
-/** Fly until every kind of pose has been measured: straight at each heading, then hard turns. */
-async function flight(pilot, seconds) {
-  const poses = [];
-  const missing = () =>
-    [...NEEDED].filter(([kind, n]) => poses.filter((pose) => pose.kind === kind).length < n);
-  const deadline = Date.now() + seconds * 1000;
-  const steer = async (heading) => {
-    const state = await pilot.state(0);
-    await pilot.steerToward(state, {
-      x: state.ship.x + Math.cos(heading) * 200,
-      y: state.ship.y + Math.sin(heading) * 200,
-    });
-  };
-  const take = async () => {
-    const pose = await pilot.page.evaluate(() => window.__bounds.take());
-    poses.push({ ...pose, kind: poseKind(pose) });
-    return pose;
-  };
-  while (missing().length > 0) {
-    if (Date.now() > deadline) {
-      const list = missing().map(([kind]) => kind);
-      throw new Error(`After ${seconds} s these poses were never seen: ${list.join(', ')}`);
-    }
-    const [kind] = missing()[0];
-    if (kind.startsWith('level-')) {
-      const heading = Number(kind.slice('level-'.length)) * DEGREE;
-      await steer(heading);
-      await sleep(700);
-      await take();
-    } else {
-      // Keep the pointer a third of a turn ahead of the nose, so the hull stays in its bank.
-      const side = kind === 'right' ? 1 : -1;
-      const { ship } = await pilot.state(0);
-      await steer(-ship.angle + side * 120 * DEGREE);
-      await take();
-    }
-  }
-  return poses;
-}
-
-async function measure({ browser, options, backend, kit, view, outDir }) {
-  const park = await openGround(options.clientPort);
+async function measure({ browser, options, backend, kit, outDir }) {
+  const stack = await restartServer(options.clientPort);
+  const serverOrigin = `http://127.0.0.1:${stack.serverPort}`;
+  await fetch(`${serverOrigin}/harness/scene`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ worker: false, spiders: false }),
+  });
   const query = new URLSearchParams({ performance: '1', renderDpr: 'native' });
   if (backend === 'canvas2d') {
     query.set('worldRenderer', 'canvas2d');
   }
-  const pilot = new Pilot({
+  const baseUrl = `${options.baseUrl}?${query}`;
+  const profile = {
+    label: 'bounds',
+    touch: false,
+    context: { viewport: { width: 640, height: 520 }, deviceScaleFactor: options.dpr },
+    video: null,
+  };
+  const observer = new Pilot({ browser, profile, name: 'Vega', kit: 'scout', baseUrl, log });
+  const subject = new Pilot({
     browser,
-    profile: VIEWS[view],
-    name: PILOT,
+    profile: { ...profile, context: { viewport: { width: 640, height: 520 } } },
+    name: 'Orion',
     kit,
-    baseUrl: `http://127.0.0.1:${options.clientPort}/?${query}`,
+    baseUrl,
     log,
   });
   try {
-    await pilot.open();
-    await pilot.title();
-    await pilot.join({ sound: false, music: false });
-    await pilot.skipFlyIn();
-    await park();
-    await pilot.page.evaluate(installProbe);
-    const poses = await flight(pilot, options.seconds);
-    const drawnBy = new Set(poses.map((pose) => pose.backend));
-    if (drawnBy.size !== 1 || !drawnBy.has(backend)) {
-      throw new Error(`Asked for ${backend}, but the page drew with ${[...drawnBy].join(' and ')}`);
+    await observer.open();
+    await subject.open();
+    await Promise.all([observer.title(), subject.title()]);
+    for (const pilot of [subject, observer]) {
+      await pilot.join({ sound: false, music: false });
+      await pilot.skipFlyIn();
+      await pilot.brake(true);
     }
-    const saved = new Set();
-    for (const pose of poses) {
-      if (!saved.has(pose.kind)) {
-        saved.add(pose.kind);
-        const name = `${view}-${backend}-${kit}-${pose.kind}.png`;
-        writeFileSync(join(outDir, name), Buffer.from(pose.picture, 'base64'));
-      }
-    }
-    const range = (kinds, field) => {
-      const values = poses.filter(({ kind }) => kinds(kind)).map((pose) => pose[field]);
-      return [Math.min(...values), Math.max(...values)].map((value) => Number(value.toFixed(3)));
+    const parked = { x: OPEN_GROUND.x + SUBJECT_OFFSET, y: OPEN_GROUND.y };
+    const near = (a, b) => a && Math.hypot(a.x - b.x, a.y - b.y) <= 2;
+    const settle = async (subjectAt) => {
+      await stage(serverOrigin, { Vega: OPEN_GROUND, Orion: subjectAt });
+      await observer.waitFor(
+        (view) =>
+          near(view?.ship, OPEN_GROUND) &&
+          near(
+            view.players.find((player) => player.name === 'Orion'),
+            subjectAt
+          ),
+        20_000,
+        'the parked crew'
+      );
+      // Deploy assembly (700 ms), engine wind-down and the camera spring all finish well inside this.
+      await sleep(2500);
     };
-    const level = (kind) => kind.startsWith('level-');
-    const banked = (kind) => kind === 'left' || kind === 'right';
+    await settle(parked);
+    const state = await observer.state(0);
+    const other = state.players.find((player) => player.name === 'Orion');
+    const shot = async () =>
+      (
+        await observer.page.screenshot({ type: 'png', scale: 'device', animations: 'disabled' })
+      ).toString('base64');
+    const withShip = await shot();
+    await settle(AWAY);
+    const without = await shot();
+    const dpr = options.dpr;
+    const at = {
+      x: (state.screen.cx + (other.x - state.ship.x)) * dpr,
+      y: (state.screen.cy + (other.y - state.ship.y)) * dpr,
+    };
+    const hit = Number.isFinite(other?.r) && other.r > 0 ? other.r : HIT_RADIUS[kit];
+    const result = await observer.page.evaluate(changedPixels, {
+      withShip,
+      without,
+      at,
+      reach: hit * 2.5 * dpr,
+      inside: hit * 0.9 * dpr,
+      threshold: options.threshold,
+      ink: options.ink,
+    });
+    writeFileSync(join(outDir, `${backend}-${kit}-mask.png`), Buffer.from(result.mask, 'base64'));
+    const reach = result.farthest / dpr;
     const row = {
-      view,
       backend,
       kit,
-      hitRadius: poses[0].hit,
-      level: { ratio: range(level, 'ratio'), fill: range(level, 'fill') },
-      banked: { ratio: range(banked, 'ratio'), fill: range(banked, 'fill') },
-      all: { ratio: range(() => true, 'ratio'), fill: range(() => true, 'fill') },
-      deepestBankDegrees: Math.round(Math.max(...poses.map((p) => Math.abs(p.bank))) / DEGREE),
-      pixel: range(() => true, 'pixel')[1],
-      offCentre: range(() => true, 'offset')[1],
-      poses: poses.map(({ picture, ...pose }) => pose),
-      errors: pilot.errors,
+      hitRadius: hit,
+      drawnReach: Number(reach.toFixed(2)),
+      ratio: Number((reach / hit).toFixed(3)),
+      pixelWorld: Number((1 / dpr).toFixed(3)),
+      hullPixels: result.count,
+      changedOutside: result.noise,
+      farthestPixel: result.farthestAt,
+      errors: [...observer.errors, ...subject.errors],
     };
-    const text = ([least, most]) => `${least} to ${most}`;
     log(
-      `${view} ${backend} ${kit}: reach ${text(row.level.ratio)} of the hit radius level, ` +
-        `${text(row.banked.ratio)} banked up to ${row.deepestBankDegrees} degrees; ` +
-        `covers ${text(row.all.fill)} of the hit circle; ${poses.length} poses, ` +
-        `pixel ${row.pixel}, drawn up to ${row.offCentre} off the hit circle's centre`
+      `${backend} ${kit}: reach ${row.drawnReach} of hit ${hit} (${row.ratio}), ` +
+        `${row.hullPixels} hull px, ${row.changedOutside} changed px apart from the hull`
     );
     return row;
   } finally {
-    await pilot.close().catch(() => undefined);
+    await subject.close().catch(() => undefined);
+    await observer.close().catch(() => undefined);
   }
 }
 
 async function main() {
   exitOnSignals();
   const args = parseArgs(process.argv.slice(2));
+  const clientPort = intArg(args['client-port'], 4310);
   const options = {
-    clientPort: intArg(args['client-port'], 4310),
-    seconds: intArg(args.seconds, 90),
+    clientPort,
+    baseUrl: `http://127.0.0.1:${clientPort}/`,
+    dpr: intArg(args.dpr, 4),
+    threshold: intArg(args.threshold, 48),
+    ink: intArg(args.ink, 40),
   };
   const outDir = ensureDir(args.out ?? join(DEFAULT_OUT_ROOT, `bounds-${stamp()}`));
+  const kits = listArg(args.kits, ['scout', 'hauler']);
+  const backends = listArg(args.backends, ['webgl2', 'canvas2d']);
   const { browser } = await launchBrowser();
   const rows = [];
   try {
-    for (const view of listArg(args.profiles, Object.keys(VIEWS))) {
-      for (const backend of listArg(args.backends, ['webgl2', 'canvas2d'])) {
-        for (const kit of listArg(args.kits, ['scout', 'hauler'])) {
-          rows.push(await measure({ browser, options, backend, kit, view, outDir }));
-        }
+    for (const backend of backends) {
+      for (const kit of kits) {
+        rows.push(await measure({ browser, options, backend, kit, outDir }));
       }
     }
   } finally {

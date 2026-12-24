@@ -1,69 +1,35 @@
 {
-  "kind": "run",
+  "kind": "play",
   "jobs": [
     {
-      "id": "command-a-1",
-      "case": "a-1",
-      "runner": "ubuntu-24.04",
-      "minutes": 20
-    },
-    {
-      "id": "command-a-2",
-      "case": "a-2",
-      "runner": "ubuntu-24.04",
-      "minutes": 20
-    },
-    {
-      "id": "command-a-3",
-      "case": "a-3",
-      "runner": "ubuntu-24.04",
-      "minutes": 20
-    },
-    {
-      "id": "command-a-4",
-      "case": "a-4",
-      "runner": "ubuntu-24.04",
-      "minutes": 20
-    },
-    {
-      "id": "command-b-1",
-      "case": "b-1",
-      "runner": "ubuntu-24.04",
-      "minutes": 20
-    },
-    {
-      "id": "command-b-3",
-      "case": "b-3",
-      "runner": "ubuntu-24.04",
-      "minutes": 20
-    },
-    {
-      "id": "command-b-4",
-      "case": "b-4",
-      "runner": "ubuntu-24.04",
-      "minutes": 20
-    },
-    {
-      "id": "command-c-1",
-      "case": "c-1",
-      "runner": "ubuntu-24.04",
-      "minutes": 20
-    },
-    {
-      "id": "command-c-3",
-      "case": "c-3",
-      "runner": "ubuntu-24.04",
-      "minutes": 20
-    },
-    {
-      "id": "command-c-4",
-      "case": "c-4",
-      "runner": "ubuntu-24.04",
-      "minutes": 20
+      "id": "play",
+      "runner": "macos-15",
+      "minutes": 32
     }
   ],
-  "collect": "results",
-  "command": "mkdir -p results; lscpu | grep \"Model name\" > results/cpu.txt; npm run check:shaders && npm run build && TEST_SUITE=e2e npx vitest run --config config/testing/vitest.ts --reporter=default --reporter=json --outputFile.json=results/results.json --shard=${REMOTE_CASE#*-}/4",
-  "askedAt": 1798138444190,
-  "target": "07100daedd5f88981da1f8931a0bb88021dcbb92 with uncommitted edits"
+  "port": 4480,
+  "stackArgs": [],
+  "command": "'bash' 'go.sh' 'desktop'",
+  "askedAt": 1798138459261,
+  "scratch": {
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/freezes/ab",
+    "folders": [
+      "/tmp/claude-0/s/855914813762/scratchpad/freezes/ab"
+    ],
+    "links": [
+      [
+        "/home/user/wt-speed-draw",
+        "."
+      ],
+      [
+        "/home/user/wt-speed-draw/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ]
+    ]
+  },
+  "target": "86dc85ee34dc2395d79036e998a98fc1c4385edf with uncommitted edits"
 }

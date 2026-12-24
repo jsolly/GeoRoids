@@ -1,35 +1,27 @@
 {
-  "kind": "play",
+  "kind": "run",
   "jobs": [
     {
-      "id": "play",
-      "runner": "macos-15",
-      "minutes": 50
+      "id": "command-phone-smash-crew",
+      "case": "phone-smash-crew",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 60
+    },
+    {
+      "id": "command-phone-tow-crew",
+      "case": "phone-tow-crew",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 60
+    },
+    {
+      "id": "command-phone-deliver-crew",
+      "case": "phone-deliver-crew",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 60
     }
   ],
-  "port": null,
-  "stackArgs": [],
-  "command": "'bash' 'fps.sh' 'desktop' '1' '7' '3' '0'",
-  "askedAt": 1798085082510,
-  "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/speed-check/fps",
-    "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/speed-check/fps"
-    ],
-    "links": [
-      [
-        "/home/user/wt-speed-terrain",
-        "."
-      ],
-      [
-        "/home/user/wt-speed-terrain/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ]
-    ]
-  },
-  "target": "5d2bc10a82124a882a57fd874becba8568412dd7"
+  "collect": "sout",
+  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-}",
+  "askedAt": 1798085247603,
+  "target": "c8f615a078dd6adc82266f6a632218a76e9702de with uncommitted edits"
 }

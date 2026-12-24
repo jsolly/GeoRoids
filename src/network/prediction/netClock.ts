@@ -110,6 +110,11 @@ export class NetClock {
     return Math.max(0, this.newestTick);
   }
 
+  ticksLate(tick: number): number {
+    const newest = this.newestReceipt();
+    return newest === undefined ? 0 : Math.max(0, this.frame + newest - tick);
+  }
+
   /** Remember which frame a pose sequence left on. */
   notePoseSent(sequence: number): void {
     const slot = sequence % SENT_CAPACITY;

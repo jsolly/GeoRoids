@@ -2020,7 +2020,7 @@ export class ConnectionManager {
       )
     );
     const projectileField = AuthoritativeProjectileField.getInstance();
-    projectileField.sync(data.playerProjectiles);
+    projectileField.sync(data.playerProjectiles, this.netClock.ticksLate(data.gameTime));
     for (const player of this.allPlayers.values()) {
       projectileField.reconcileShip(player.ship, player.id);
     }

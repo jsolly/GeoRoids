@@ -14,7 +14,7 @@ import { ROCK_LIGHT } from './rockMinerals';
 import { glslFloat, glslVec3 } from './shading';
 
 /** Cracks reach `reach × damage` from the fault, over a front this wide (rock-local units). */
-const ROCK_FAULT = { reach: 2.9, front: 0.5, inset: 0.85 } as const;
+const ROCK_FAULT = { reach: 2.9, front: 0.5, inset: 0.85, haste: 0.72 } as const;
 const FAULT_SALT = 190;
 const SITE_SALT = 230;
 const PAIR_SALT = 70_000;
@@ -47,7 +47,10 @@ export function rockFaultSpread(fault: Readonly<Vec3>, at: Readonly<Vec3>, damag
     at[1] - fault[1] * ROCK_FAULT.inset,
     at[2] - fault[2] * ROCK_FAULT.inset
   );
-  const t = Math.min(1, Math.max(0, (damage * ROCK_FAULT.reach - distance) / ROCK_FAULT.front));
+  const t = Math.min(
+    1,
+    Math.max(0, (damage ** ROCK_FAULT.haste * ROCK_FAULT.reach - distance) / ROCK_FAULT.front)
+  );
   return t * t * (3 - 2 * t);
 }
 
@@ -206,6 +209,6 @@ float rockFaultSpread(uint seed, vec3 at, float damage, vec3 struck) {
   if (damage <= 0.0) { return 0.0; }
   float angle = rockHash(seed, ${FAULT_SALT}u) * 6.28318530718;
   vec3 fault = (dot(struck, struck) > 0.0 ? struck : vec3(cos(angle), sin(angle), 0.0)) * ${glslFloat(ROCK_FAULT.inset)};
-  float t = clamp((damage * ${glslFloat(ROCK_FAULT.reach)} - length(at - fault)) / ${glslFloat(ROCK_FAULT.front)}, 0.0, 1.0);
+  float t = clamp((pow(damage, ${glslFloat(ROCK_FAULT.haste)}) * ${glslFloat(ROCK_FAULT.reach)} - length(at - fault)) / ${glslFloat(ROCK_FAULT.front)}, 0.0, 1.0);
   return t * t * (3.0 - 2.0 * t);
 }`;

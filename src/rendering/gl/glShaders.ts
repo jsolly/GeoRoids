@@ -707,13 +707,15 @@ void main() {
     float across = dot(v_axis * v_uv.x + side * v_uv.y, key);
     float lit = clamp(0.35 + 0.4 * across + 0.9 * (billow - 0.5), 0.0, 1.0);
     // Burned rock leaves soot; ice and crystal leave a mist of themselves.
-    vec3 soot = mix(vec3(0.03, 0.028, 0.034), v_color.rgb * 0.16 + 0.14, lit);
+    vec3 soot = mix(vec3(0.05, 0.045, 0.05), v_color.rgb * 0.16 + 0.14, lit);
     soot = mix(soot, v_color.rgb * v_color.rgb * (0.12 + 0.5 * lit) + 0.02, step(v_color.r, v_color.b));
     vec3 ember = v_color.rgb * v_color.rgb * 0.75;
     vec3 flame = mix(v_color.rgb, vec3(1.0, 0.85, 0.55) * max(v_color.r, 0.7) + v_color.rgb * 0.2, 0.16) * ${glslFloat(BLAZE_LOOK.flame)};
     vec3 white = mix(v_color.rgb, vec3(1.0, 0.96, 0.86), v_color.r > v_color.b ? 0.72 : 0.45) * ${glslFloat(BLAZE_LOOK.white)};
     vec3 glowing = mix(soot, ember, smoothstep(0.12, 0.36, heat));
     glowing = mix(glowing, flame, smoothstep(0.34, 0.68, heat));
+    // What has gone out is smoke: the floor shows through it.
+    a *= 0.62 + 0.38 * smoothstep(0.02, 0.4, heat);
     float heart = 1.0 - smoothstep(${glslFloat(BLAZE_LOOK.whiteBy * 0.3)}, ${glslFloat(BLAZE_LOOK.whiteBy)}, f);
     glowing = mix(glowing, white, smoothstep(0.85, 1.3, heat + 0.15 * heart) * (0.3 + 0.6 * heart));
     c = a * glowing;

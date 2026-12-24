@@ -211,8 +211,8 @@ vec3 rockSolid(vec3 n, float tone, float edge, float glow, int m) {
  * Expects `ROCK_FACE_GLSL`, `ROCK_FORM_GLSL`, `ROCK_CRACK_GLSL` and
  * `BURST_LIGHT_GLSL`. `p` is a point of the view (unit radius), `sizePx` the
  * rock's radius in device pixels, `hit` where a blow landed (view axes),
- * `struck` the body direction of the first blow. Everything a face is made of is laid out in body axes, so it rolls with
- * the rock.
+ * `struck` the body direction of the first blow. Everything a face is made of is
+ * laid out in body axes, so it rolls with the rock.
  */
 export const ROCK_PIXEL_GLSL = `
 float rockNoise(vec2 q, uint seed) {
@@ -607,7 +607,7 @@ vec4 rockPixel(int form, vec2 p, float sizePx, int m, uint seed, float damage, f
     // them is the mineral's own: molten rock, white crazed ice, dark rents in torn metal, black gaps.
     vec2 rag = vec2(rockNoise(flat2 * 7.0, seed + 41u), rockNoise(flat2 * 7.0 + 19.0, seed + 42u)) - 0.5;
     vec2 crack = rockCrack(flat2 + rag * 0.1, seed);
-    float gash = clamp(wear * 1.5 + g_heat, 0.0, 1.0);
+    float gash = clamp(wear * (m == ${ROCK_MINERAL.metal} ? 2.1 : 1.5) + g_heat, 0.0, 1.0);
     if (m == ${ROCK_MINERAL.ice}) {
       // Ice crazes: a white web spreads through it and patches of glass go blind with frost; the
       // rest stays dark between them, darker as it fails.
@@ -631,7 +631,7 @@ vec4 rockPixel(int form, vec2 p, float sizePx, int m, uint seed, float damage, f
       if (rent) {
         // Metal tears: a dark rent whose lips stand up, white-hot once it gapes, molten at the bottom in the end.
         float heat = smoothstep(0.38, 0.6, wear);
-        float molten = smoothstep(0.72, 0.9, wear);
+        float molten = smoothstep(0.6, 0.82, wear);
         float vein = 1.0 - smoothstep(0.0, drawn * 0.34, d);
         c *= 1.0 - 0.6 * lip * gape;
         c = mix(c, vec3(0.03, 0.01, 0.002) + mix(vec3(0.5, 0.03, 0.0), vec3(1.3, 0.4, 0.04), vein * mottle * 1.4) * vein * molten, core * min(1.0, gape * 1.8));

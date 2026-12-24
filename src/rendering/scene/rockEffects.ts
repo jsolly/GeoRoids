@@ -1297,7 +1297,11 @@ export class RockEffects {
     puffs: number,
     strength: number
   ): void {
-    const tint = dustOf(rockSurface(rock.mineral), 0.62);
+    // Gold burns to smoke; the others leave dust of themselves.
+    const tint = dustOf(
+      rockSurface(rock.mineral),
+      rock.mineral === ROCK_MINERAL.metal ? 0.12 : 0.62
+    );
     const turn = this.random() * Math.PI * 2;
     const count = Math.round(puffs * BURST_LOOK[rock.mineral].dust);
     for (let i = 0; i < count; i++) {

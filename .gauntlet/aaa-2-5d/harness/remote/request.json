@@ -2,26 +2,14 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-wide-title-screen",
-      "case": "wide-title-screen",
+      "id": "command",
       "runner": "macos-15",
-      "minutes": 40
-    },
-    {
-      "id": "command-phone-title-screen",
-      "case": "phone-title-screen",
-      "runner": "macos-15",
-      "minutes": 40
-    },
-    {
-      "id": "command-wide-title-launch-hauler",
-      "case": "wide-title-launch-hauler",
-      "runner": "macos-15",
-      "minutes": 40
+      "minutes": 100
     }
   ],
-  "collect": "sout",
-  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4",
-  "askedAt": 1798125039801,
-  "target": "e02936680d93e4169be4a3413af46dcbf3756904"
+  "collect": "times",
+  "command": "node \"$HARNESS_DIR/speed.mjs\" times \"$PWD\" \"$BESIDE_DIR\" 7 launch-desktop launch-phone gpu-desktop gpu-phone",
+  "askedAt": 1798125104578,
+  "target": "9a1a2ed164455afd5ab49f11c765234ca446ccf9",
+  "beside": "eda8dead725e024bc7f20f5044195b362bb36932"
 }

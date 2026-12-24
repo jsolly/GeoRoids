@@ -73,7 +73,7 @@ older than its requirements file.
   extruded shapes with real bevels, tubes, recessed lamps, and the bake of open
   sky, edge distance and lamp spill into each corner. `build.py` builds the parts
   that changed and packs them all into `src/rendering/hangar/hero/hero-meshes.bin`
-  (`pack.py` owns the layout, `heroMeshes.ts` reads it and `loadHeroMeshes.ts` fetches it). The title and the hangar
+  (`pack.py` owns the layout, `heroMeshes.ts` reads it). The title and the hangar
   fetch it once, in the background.
 - The output feeds the renderer's own mesh format, so the WebGL2 renderer and
   the Canvas 2D twin draw the same facets and drawn bounds still match hit

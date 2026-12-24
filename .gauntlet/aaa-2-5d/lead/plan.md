@@ -594,6 +594,51 @@ seen close (two) and the second half of the launch (three sets). Round 9:
   Hauler's card still shows the line drawing while the Scout's shows its model. Draw both
   before the title counts as ready.
 
+## The title after its round 9 (2026-12-24)
+
+Round 9 won 9 and tied 2 of 12, wow 8.3. The one loss was to a cockpit close-up with a living
+pilot. Round 10 keeps the shot, the layout and the light. It gives the ship somebody inside, and
+it carries the launch's power through to the landing. In this order:
+
+1. **A living pilot.** Clearer canopy glass. A lit face or visor with moving instrument
+   reflections, visible arms and a harness, and dark parts that still read as shapes. Small
+   acting: looks about at rest, turns to the player when chosen, hands to the throttle at launch.
+   Then spend it: when Enter Universe is pressed, push in on the canopy for 0.4-0.6 s while
+   instrument light sweeps the visor, and only then swing to the tail. The time from the press to
+   control may grow by at most 0.3 s, so shorten the rock run if needed. Reduced motion still
+   cuts straight to play.
+2. **Thrust that lasts.** The plumes fall in 0.2 s from a wall of fire to three thin blue
+   strings. Let them narrow over about a second to thick hot jets. Add near-miss rocks whipping
+   past the lens, their light on the hull, stronger speed streaks and a light rumble. At ignition
+   keep yellow and blue structure in the cores (they clip to plain white), a visible throat and
+   heat shimmer over the pad.
+3. **A clean landing.** On a phone the Hauler landed over a teammate and a gold rock, and parked
+   beside a half-cropped furnace. The server's arrival rule must also keep clear of other pilots,
+   and its clear space must fit the Hauler. Frame ship and furnace together before the HUD
+   slides in. Prove it with a server test: three pilots joining at once never overlap.
+4. **Faults, each with its own check.**
+   - After a drag the desktop camera stays displaced for more than 4 s, with the partner's tag
+     over the logo. Ease back within a second. The tag may never enter the logo's area.
+   - The loading ellipse fades in front of the ship. Remove it before the ship appears, and hide
+     "Drag to turn" until there is a ship to turn.
+   - In a ship swap the leaving hull goes black behind the stats. Keep its rim light, and swing
+     it clear of the left column.
+   - On a phone the tagline vanishes when others are online. Keep it, and put the live count by
+     the invite button.
+   - Above about 1000 px of window height the side panel stays tiny. Scale it with the height.
+5. **Quieter ground.** Fade the contour lines with distance, and darken the area behind the ship
+   so its outline reads in a thumbnail.
+
+- **Not yours:** the hull's wear, chips and soot (the hangar's), the forge in play (the floor's;
+  aim the landing at whatever stands there), and the ship's paint in play (the ships').
+- **Take the ships' bake first.** Merge `gauntlet/aaa-2-5d-p2-ships` (53faff2f or later). Both
+  branches started from the same bake. In `shipBake.ts`, its worker, `shipLight.ts`,
+  `shipScene.ts`, `canvasHulls.ts` and the Wiki media scripts, the ships' version wins; keep your
+  one-hull hand-over. The paint must no longer change in the dissolve.
+- **Frame pace still counts.** The longest hold in a launch was 0.38-0.55 s on GitHub's Macs. The
+  pilot and the thicker fire may not add to it. `hero-meshes.bin` may not grow by more than 5%.
+- Record on Macs only (`--runner mac`).
+
 ## The floor after its round 7 (2026-12-24)
 
 Round 7 scored 8 (round 6: 7.8) and won 12 of 12, the first clean sweep of any piece.

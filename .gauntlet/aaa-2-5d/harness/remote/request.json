@@ -1,35 +1,51 @@
 {
-  "kind": "play",
+  "kind": "run",
   "jobs": [
     {
-      "id": "play",
-      "runner": "macos-15",
-      "minutes": 20
+      "id": "command-desktop-mine",
+      "case": "desktop-mine",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
+    },
+    {
+      "id": "command-phone-mine",
+      "case": "phone-mine",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
+    },
+    {
+      "id": "command-desktop-fly-cruise",
+      "case": "desktop-fly-cruise",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
+    },
+    {
+      "id": "command-phone-contour-lock",
+      "case": "phone-contour-lock",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
+    },
+    {
+      "id": "command-phone-rail-rock",
+      "case": "phone-rail-rock",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
+    },
+    {
+      "id": "command-desktop-rock-field",
+      "case": "desktop-rock-field",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
+    },
+    {
+      "id": "command-desktop-fly-hauler",
+      "case": "desktop-fly-hauler",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
     }
   ],
-  "port": 4500,
-  "stackArgs": [],
-  "command": "'node' 'pace.mjs'",
-  "askedAt": 1798138328802,
-  "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p16r8/pace",
-    "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/p16r8/pace"
-    ],
-    "links": [
-      [
-        "/home/user/wt-p16-hangar",
-        "."
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ]
-    ]
-  },
-  "target": "1814033daa324742fe00b74f8e41fc6bb13c710c"
+  "collect": "sout",
+  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4 ",
+  "askedAt": 1798138359666,
+  "target": "b2ee9263a0f0f6f6b733fbf69b8b7833b9f19406 with uncommitted edits"
 }

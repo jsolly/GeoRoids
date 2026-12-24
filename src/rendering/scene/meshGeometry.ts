@@ -344,6 +344,59 @@ export function addPillow(
   }
 }
 
+/**
+ * A machined plate over a convex outline (turning counter-clockwise or clockwise): a bevel `bevel`
+ * wide climbs from `base` to a flat top at the height `top` gives. The bevel's corners are shaded
+ * smoothly into the top, so it shows no hard facet edges however coarse the screen. `tone` is where
+ * its faces lie in their material's range of tones, 0..1.
+ */
+export function addSlab(
+  builder: MeshBuilder,
+  outline: readonly Point2[],
+  bevel: number,
+  base: number,
+  top: (p: Point2) => number,
+  material: MeshMaterial,
+  outlineEdge = 1,
+  tone = 0.5
+): void {
+  const from = builder.vertices.length;
+  const points = cleanOutline(outline);
+  const count = points.length;
+  const turn = Math.sign(signedArea(points));
+  const inset = (index: number, depth: number, edge: number): Vertex3 => {
+    const p = points[index] as Point2;
+    const before = points[(index + count - 1) % count] as Point2;
+    const after = points[(index + 1) % count] as Point2;
+    const inLength = Math.hypot(p[0] - before[0], p[1] - before[1]);
+    const outLength = Math.hypot(after[0] - p[0], after[1] - p[1]);
+    const ax = (-(p[1] - before[1]) / inLength) * turn;
+    const ay = ((p[0] - before[0]) / inLength) * turn;
+    const bx = (-(after[1] - p[1]) / outLength) * turn;
+    const by = ((after[0] - p[0]) / outLength) * turn;
+    const share = depth / (1 + ax * bx + ay * by);
+    const q: Point2 = [p[0] + (ax + bx) * share, p[1] + (ay + by) * share];
+    return [q[0], q[1], depth > 0 ? top(q) : base, edge];
+  };
+  const rings = [
+    points.map((_, i) => inset(i, 0, outlineEdge)),
+    points.map((_, i) => inset(i, bevel, outlineEdge * 0.3)),
+    points.map((_, i) => inset(i, bevel * 2, 0)),
+  ] as const;
+  for (const [outer, inner] of [
+    [rings[0], rings[1]],
+    [rings[1], rings[2]],
+  ] as const) {
+    for (let i = 0; i < count; i++) {
+      const j = (i + 1) % count;
+      const side = [outer[i], outer[j], inner[j], inner[i]] as Vertex3[];
+      addFace(builder, side, material, tone);
+    }
+  }
+  addFace(builder, rings[2], material, tone);
+  smoothNormals(builder, from);
+}
+
 /** A faceted dome over an ellipse, sitting at `base`. */
 export function addDome(
   builder: MeshBuilder,

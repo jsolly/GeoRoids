@@ -10,7 +10,6 @@ import { burstLightOn } from './burstLights';
 import { CanvasRocks } from './canvasRocks';
 import { colorStyle, lineLight, type SceneCanvasContext } from './canvasStyle';
 import {
-  blockedLight,
   CONTOUR_INK,
   CONTOUR_LOCK_LOOK,
   type ContourInkStyle,
@@ -26,9 +25,9 @@ import {
   inkKeyShade,
   litInk,
   lockedInk,
+  type RailLight,
   type ReliefNormal,
   type ReliefSample,
-  railDanger,
   railLight,
   reliefAt,
   reliefNormal,
@@ -109,12 +108,12 @@ const identity: Rgb = [0, 0, 0];
 const normal: [number, number, number, number] = [0, 0, 0, 0];
 const point = { x: 0, y: 0 };
 const ink: ContourInkStyle = { color: [0, 0, 0], alpha: 0, halfWidth: 0, glow: 0 };
+const railLit: RailLight = { light: 0, danger: 0 };
 const lit: ContourInkStyle = { color: [0, 0, 0], alpha: 0, halfWidth: 0, glow: 0 };
 const dust: DustStar = { x: 0, y: 0, radius: 0, brightness: 0, warm: false };
 const floorSample: FloorLightSample = {
   gain: 0,
   tint: [0, 0, 0],
-  ground: [0, 0, 0],
   shade: 0,
 };
 const lightInk: ContourInkStyle = {
@@ -135,8 +134,8 @@ const LOCK_GLOW_RINGS = 6;
 const SURGE_CSS = 4;
 /** Only swells at least this wide (world units) light the ink: a wake's many narrow ones light the ground alone. */
 const SURGE_INK_RADIUS = 60;
-/** How much of the surge's light lands on ordinary lit ground. */
-const SURGE_GROUND = FLOOR_SURGE.ground + FLOOR_SURGE.relief * 0.1;
+/** How much of the surge's light lands on ordinary lit ground, faces turned to it and away averaged. */
+const SURGE_GROUND = (FLOOR_SURGE.ground + FLOOR_SURGE.relief * 0.1) * 0.5;
 /** The twin works out each headlight beam at this many points along it, and half as many across. */
 const HEADLIGHT_POINTS = 96;
 const beamSample = { light: 0, shade: 0 };
@@ -513,6 +512,8 @@ export class CanvasSceneRenderer {
     ctx.globalCompositeOperation = 'lighter';
     // Runs meet end to end along a curve: a round cap on both would light their joint twice.
     ctx.lineCap = 'butt';
+    // The rail itself is stroked over again in its own light (`paintContourLock`).
+    const kept = 1 - CONTOUR_LOCK_LOOK.hush.ink * frame.contourFocus.hush;
     for (const layer of frame.contours) {
       const segments = layer.segments;
       if (segments.length === 0) {
@@ -542,6 +543,7 @@ export class CanvasSceneRenderer {
           }
           lightInk.alpha = Math.min(1, lightInk.alpha * (1 + FLOOR_SURGE.inkGain * swell));
         }
+        lightInk.alpha *= kept;
         const [r, g, b] = lightInk.color;
         const { ax, ay, bx, by } = segment;
         lightStrokes.add(coreWidth, lineLight(r, g, b, lightInk.alpha), ax, ay, bx, by);
@@ -618,11 +620,11 @@ export class CanvasSceneRenderer {
       const middle =
         segment.along + Math.hypot(segment.bx - segment.ax, segment.by - segment.ay) / 2;
       const ridden = segment.rail === focus.rail;
-      const warned = ridden ? railDanger(focus, middle) : 0;
-      const danger = Math.round(warned * LOCK_STEPS);
-      const light = ridden
-        ? Math.round(blockedLight(focus, middle, warned, railLight(focus, middle)) * LOCK_STEPS)
-        : 0;
+      if (ridden) {
+        railLight(focus, middle, railLit);
+      }
+      const danger = ridden ? Math.round(railLit.danger * LOCK_STEPS) : 0;
+      const light = ridden ? Math.round(railLit.light * LOCK_STEPS) : 0;
       const last = run.at(-1);
       if (
         last !== undefined &&

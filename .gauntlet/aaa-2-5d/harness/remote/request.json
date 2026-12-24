@@ -2,14 +2,15 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command",
+      "id": "command-both",
+      "case": "both",
       "runner": "macos-15",
-      "minutes": 40
+      "minutes": 30
     }
   ],
-  "collect": "times",
-  "command": "node \"$HARNESS_DIR/frame-times.mjs\" --new . --old \"$BESIDE_DIR\" --out times --cases desktop-perf",
-  "askedAt": 1798070267582,
-  "target": "f41b031025c80a01fc0875931da956d1b6c055b2 with uncommitted edits",
-  "beside": "f41b031025c80a01fc0875931da956d1b6c055b2"
+  "stack": true,
+  "stackArgs": [],
+  "collect": "pout",
+  "command": "bash .gauntlet/aaa-2-5d/harness/playset.sh",
+  "target": "28202d244b203fb1d69cd614804f37f46a8e9ec3"
 }

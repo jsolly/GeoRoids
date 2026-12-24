@@ -9,8 +9,8 @@
   ],
   "port": 4500,
   "stackArgs": [],
-  "command": "'node' 'draws.mjs'",
-  "askedAt": 1798107780804,
+  "command": "'node' 'pace.mjs'",
+  "askedAt": 1798107939221,
   "scratch": {
     "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p16pace",
     "folders": [

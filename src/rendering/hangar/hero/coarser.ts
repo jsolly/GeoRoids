@@ -127,13 +127,14 @@ function folded({ vertices, index, marks = 0 }: HeroShape, cell: number): HeroSh
   return { vertices: out, index: Uint32Array.from(kept) };
 }
 
-/** Cell sizes in model units: the title's chosen hull, and a hull across the stage or lying in a polished deck. */
-const COARSER = { near: 0.004, far: 0.016 } as const;
+/** Cell sizes in model units: the title's chosen hull, one across the stage, and a faint image in a polished deck. */
+const COARSER = { near: 0.004, far: 0.014, image: 0.03 } as const;
 export type Coarser = keyof typeof COARSER;
 
 const known = {
   near: new WeakMap<Uint32Array, HeroShape>(),
   far: new WeakMap<Uint32Array, HeroShape>(),
+  image: new WeakMap<Uint32Array, HeroShape>(),
 };
 
 /** `shape` as it looks from that far, worked out once. */

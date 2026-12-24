@@ -200,7 +200,7 @@ export class GlHangarRenderer {
   setParts(parts: readonly StagePart[], whole: OcclusionGrid): void {
     this.parts = parts;
     this.mirrored = parts.map((part) => ({
-      ...coarser(part, 'far'),
+      ...coarser(part, 'image'),
       seam: part.seam,
       alone: part.alone,
     }));

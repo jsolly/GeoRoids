@@ -553,7 +553,7 @@ vec4 rockPixel(int form, vec2 p, float sizePx, int m, uint seed, float damage, f
     seam = max(seam, (mix(hot, vec3(1.0, 0.78, 0.36) * max(hot, vec3(0.6)), core * core * (0.35 * pool + 0.5 * joint) * (m == ${ROCK_MINERAL.rubble} ? 0.3 : 1.0)) * 1.5 * core + hot * spill * 0.42 * pool) * power);
   }
 
-  c *= 1.0 - ${f(L.damageDim)} * damage * (m == ${ROCK_MINERAL.rubble} ? 1.5 : m == ${ROCK_MINERAL.metal} ? 0.35 : m == ${ROCK_MINERAL.crystal} ? 1.7 : 1.0);
+  c *= 1.0 - ${f(L.damageDim)} * damage * (m == ${ROCK_MINERAL.rubble} ? 1.5 : m == ${ROCK_MINERAL.metal} ? 0.1 : m == ${ROCK_MINERAL.crystal} ? 1.7 : 1.0);
 
   // The valley between two blocks falls dark before anything burns in it; a seeded few of the
   // real edges burn, tapering out and pooling into a bright bead where two of them meet.
@@ -570,7 +570,7 @@ vec4 rockPixel(int form, vec2 p, float sizePx, int m, uint seed, float damage, f
   c += (seam * bead + hot * hair * fine * (0.55 + 0.6 * lit)) * inside * (1.0 - 0.65 * dark);
 
   // Beaten gold is bruised in patches, to a deep bronze: the rest keeps its shine, so it stays gold.
-  if (m == ${ROCK_MINERAL.metal}) { c *= mix(vec3(1.0), vec3(0.78, 0.64, 0.32), min(1.0, wear * 1.2) * (0.12 + 0.88 * step(0.66, chipTone))); }
+  if (m == ${ROCK_MINERAL.metal}) { c *= mix(vec3(1.0), vec3(0.84, 0.72, 0.4), min(1.0, wear * 1.2) * (0.12 + 0.88 * step(0.66, chipTone))); }
 
   for (bool worn = wear > 0.0 || wearHeat > 0.0; worn; worn = false) {
     // Cracks tear through the rock from the struck side, ragged, widest near it. What shows in

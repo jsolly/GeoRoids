@@ -177,7 +177,7 @@ const SURFACES: readonly RockSurface[] = [
     bevel: 0.8,
     crackWidth: 0.1,
     crackShare: 0.8,
-    fill: [0.15, 0.072, 0.006],
+    fill: [0.23, 0.122, 0.01],
     core: 0,
     pulse: 0,
     halo: 0.3,

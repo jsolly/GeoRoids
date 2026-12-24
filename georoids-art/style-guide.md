@@ -111,7 +111,7 @@ be able to tell owner, teammate and mineral from color alone.
 | --- | --- | --- |
 | Void | `#000011` | Playfield background |
 | Stars | `#8BA3C7` | Faint star dust deep under the floor (slight parallax), a few warm |
-| Contour ink | `#29458A` to `#6BA8CC` | Floor lines, steel blue in valleys to pale teal on ridges, dim until a ship, rock or hearth lights them; every fifth (index) line half again as heavy; faint hairlines between levels |
+| Contour ink | `#29458A` to `#6BA8CC` | Floor lines, steel blue in valleys to pale teal on ridges, dim until a ship, rock or hearth lights them; every fourth (index) line over twice as heavy and near white; faint hairlines between levels |
 | Local pilot | `#5EEAD4` | Your hull, engine, trail, shots and contour lock (teal) |
 | Teammates | `#7DD3FC`, then `#F9A8D4`, `#BEF264`, `#A5B4FC` | A partner's hull paint under its white markings, engine light, trail, shots and every HUD mark: the first partner sky blue, later ones pink, lime and periwinkle, one color per pilot for the session |
 | Ice | `#A5F3FC` | Ice rocks, shards and ore marks (cyan) |
@@ -221,20 +221,22 @@ scatters.
   3x) with a faint
   glowless hairline halfway between each pair of levels (drawn, never caught),
   finer ones still where the levels lie far apart, so open ground never empties,
-  and every fifth (index) line half again as heavy. The lines sit about two
-  value steps under the actors: away from any light they show about 30% of
-  their lit ink. Beneath them the floor is lit rock, shaded per pixel from the
+  and every fourth (index) line over twice as heavy and paler. The lines sit
+  under the actors: away from any light they show about 60% of their lit ink. Beneath them the floor is lit rock, shaded per pixel from the
   same surface, so a ledge starts exactly on its line: terraces cut at the contour levels, like a layered
   topographic model, tinted by height (indigo basins, navy flanks, a lifted
   teal grey on ridges) and lit by the key light that casts the objects' drop
   shadows. A step facing away from the light shadows the terrace below it, a
-  step facing the light catches a thin lip of light, broad slopes facing the
+  step facing the light catches a thin lip of light, and every terrace runs from
+  bright at its brow to dark at the foot of the next, on gentle ground as on
+  steep, so every screen holds a clear light-to-dark form (about 35 to 40 of
+  255 at the median in cruise, hotter on a rail). Broad slopes facing the
   key warm a little while their far sides take a cool fill, hollows sit in
   soft occlusion, and violet-blue haze pools in the basins under a vignette.
   Rock grain catches the key and every floor light, rough on the steep faces,
   worn smooth on ridges and dusted over on flat ground; strata band the steep
   faces, and long worn swells, whole terraces wide, give the flattest basin a
-  form of its own. No line is ever drawn that is not a contour. No large area
+  form of its own while soft cloud light slides slowly over it. No line is ever drawn that is not a contour. No large area
   falls to flat black: basins stay a readable indigo.
   Line ink on a slope facing the key reads brighter than on its shadowed
   side. Every ship, rock and hearth is a floor light: it lifts the lines
@@ -249,11 +251,15 @@ scatters.
   they pass, and the camera eases out a little. Never a disc or a color of
   its own: the rail itself is the effect. As the ride goes on the rail ahead
   burns brighter and further, hard bends grind sparks and dust off the
-  terrace lip, and it fades over a quarter second on release behind a soft
-  ring; the
+  terrace lip, and on release it drains away along the rail in half a second,
+  dark from the ship outward, while one hot streak and its sparks sling on ahead.
+  A rock in the way shows before it is met: the rail turns danger red toward it,
+  the ground there pulses red and the line breaks. The nose points down the lit
+  rail from the first locked frame; the
   hot spot under the hull stays low so the hull's silhouette and rim read on
-  top of the rail. Streamlines are two to seven light ribbons a side, more with speed and as the ride charges, bent along
-  the path flown: hot and narrow at the hull, fullest a moment later, then
+  top of the rail. Streamlines are three light ribbons a side at the wing, bent along the path
+  flown, and beyond them light that streams back down the contours themselves, so
+  none ever crosses a line: hot and narrow at the hull, fullest a moment later, then
   tapering and fading in a little over half a second; faster flight lays
   longer, brighter ribbons, and they briefly light the contours they pass.
   They burn in a light of their own, ice white at the wing cooling to the
@@ -261,24 +267,31 @@ scatters.
   dims while a rail is held, so rail (teal), streamlines (violet) and plume
   never blur into one.
   **The terrain answers ships at screen scale** (`floorSurge.ts`). Every moving
-  hull, crew included, pushes a bow wave through the ground in its callsign
-  color that opens behind it and lingers about half a second: hardly there at a
-  crawl, plain at cruise, broad and bright on a rail. A hull flying free plucks
-  every contour it crosses: a packet of light in its callsign color runs off
-  along that one line both ways, white at the head, and dies in under a second.
+  hull, crew included, bends and lights the lines just ahead of it, more the
+  faster it flies, and pushes a bow wave through the ground in its callsign
+  color that opens behind it, with a lit furrow between its arms, and lingers
+  just under a second: a soft pool at a crawl, an obvious lit wake at cruise,
+  one clear step brighter on a rail. Its engines' light trails it low over the
+  ground and rakes the slopes it passed, and a slipstream in its callsign color
+  holds for about half a second. A hull flying free plucks
+  every contour and hairline it crosses: the line flares in its callsign color
+  where it was crossed, the light runs off along that one line both ways, white
+  at the head, and all of it dies in just under a second.
   Lines crossed close together ring softer, so tight terrain shimmers and never
   strobes. A lock sends a swell down
   the whole rail both ways, wide enough to bend the relief and light the three
   to five lines beside it. The ride then charges for almost two seconds: the
   glow round the rail widens and runs further ahead in pulses that flow away
-  from the ship, a white-hot comet at the head of each, and extra streamlines
-  fan out. Contours bow away from a swell and spring back as it passes. Every
+  from the ship, a white-hot comet at the head of each. The ridden ground glows
+  bluer than the hull, which stands off it in a dark pocket. Contours bow away from a swell and spring back as it passes. Every
   blow rings the ground once: a chip a small ripple in the rock's mineral
   color, a break a broad one, a lost hull the widest. The swell is light and
   slope on the ground, never a disc over it, brief and local, and stays under
-  every body; reduced motion keeps only the ridden rail's steady glow. A rail lost
+  every body; reduced motion keeps only light that stays put: the ridden rail's
+  glow, the lit furrow and a short glow on each crossed line. A rail lost
   (it ran out, or a blow threw the hull off) flares amber, stutters and
-  sparks; one let go only fades.
+  sparks; one let go drains away quietly. Overlapping floor lights never add up
+  to white or grey: the strongest keeps its color and the height tint stays on top.
   Star dust lies deep under the floor and drifts at about 0.86 of the
   camera's motion, and sparse motes adrift over it stream by at 1.2; both
   stretch along the motion with speed, so fast and slow flight read differently.
@@ -288,6 +301,8 @@ scatters.
   bloom.
 - **Remains.** Wrecks and nest ruins stay unfilled broken ribs: a ghost of what
   died, drawn in line with no lit hull, so they never read as a live body.
+  In a headlight beam a wreck lays one short, soft shadow on the floor, under
+  every rock and ship; it never cuts the light with a hard edge.
 - **Silhouettes.** The Scout is the delta wing with a forward dish; the Hauler
   is the U-shaped cargo yoke with twin towers and two engine bells
   (`src/entities/ship/hullOutlines.ts`). The six EO hulls follow

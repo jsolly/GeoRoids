@@ -132,6 +132,12 @@ const BAND: Readonly<
   hauler: { x: [-0.2, -0.125], y: [0.4, 0.72] },
 };
 
+/**
+ * The Scout's cooling slots beside its spine, painted shut: four black dashes break its one broad
+ * plate into stripes at play's size.
+ */
+const VENTS = { x: [-0.33, 0.1], y: [0.09, 0.27] } as const;
+
 const BAKE = {
   /** Grooves, pipes and bolts narrower than twice this many texels sink out of the height a rolled hull is read from. */
   calm: 6,
@@ -283,7 +289,14 @@ function raster(parts: readonly PlayPart[], kitId: ShipKitId): Surface {
     const y = Math.abs((Math.floor(o / GRID) + 0.5) / scale - HULL_REACH);
     const plain = name === 'cream' && !(x > block.x && y > block.y);
     const lid = kitId === 'hauler' && name === 'slate' && x > x0 && x < x1 && y < half;
-    const worn = plain || lid ? 'crew' : name;
+    const shut =
+      kitId === 'scout' &&
+      (name === 'black' || name === 'slate' || name === 'gunmetal') &&
+      x > VENTS.x[0] &&
+      x < VENTS.x[1] &&
+      y > VENTS.y[0] &&
+      y < VENTS.y[1];
+    const worn = plain || lid || shut ? 'crew' : name;
     const banded =
       worn === 'crew' && x > band.x[0] && x < band.x[1] && y > band.y[0] && y < band.y[1];
     return COAT_NAMES.indexOf(banded ? 'white' : worn);
@@ -575,14 +588,16 @@ function calmed(height: Float32Array, cover: Float32Array): Float32Array {
   const filled = extreme(extreme(height, calm, 1), calm, -1).map((z, o) =>
     (cover[o] as number) > 0 ? z : HULL_LOW
   );
-  // Near the outline a thin upright, such as a winglet, is the hull's edge once it rolls: it stays.
+  // Near the outline a thin upright, such as a winglet, is the hull's edge once it rolls: it
+  // stays, thick enough for the steps of the shadow march to meet it.
   const outer = spread(
     Uint8Array.from(cover, (share) => (share > 0 ? 1 : 0)),
     0,
     2 * calm
   );
+  const upright = extreme(height, 2, 1);
   return extreme(extreme(filled, calm, -1, cover), calm, 1, cover).map((z, o) =>
-    (cover[o] as number) > 0 && outer[o] === 0 ? Math.max(z, height[o] as number) : z
+    (cover[o] as number) > 0 && outer[o] === 0 ? Math.max(z, upright[o] as number) : z
   );
 }
 

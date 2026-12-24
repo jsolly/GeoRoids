@@ -588,7 +588,7 @@ export class HullLight {
     const [x0, y0, x1, y1] = PILOT_MARKS.box[row.hull.fit.kitId];
     const mark =
       pilotMark((p[0] - x0) / (x1 - x0), (Math.abs(p[1]) - y0) / (y1 - y0), row.mark) *
-      smooth(0.4, 0.55, paint[1] as number) *
+      smooth(0.24, 0.32, paint[2] as number) *
       (1 - metal);
     const crate =
       row.hull.fit.kitId === 'hauler' && cargoOrder(p[0], p[1]) < row.cargo && metal < 0.5 ? 1 : 0;
@@ -893,7 +893,7 @@ vec4 hullLight(vec2 q) {
   n.yz = mix(n.yz, vec2(sign(u_eye.y), ${g(HULL_SIDE.up)}), side);
   n = normalize(n);
   float mark = pilotMark((vec2(p.x, abs(p.y)) - u_markBox.xy) / (u_markBox.zw - u_markBox.xy), u_livery.w)
-    * smoothstep(0.4, 0.55, paint.g) * (1.0 - metal);
+    * smoothstep(0.24, 0.32, paint.b) * (1.0 - metal);
   float crate = u_hauler > 0.5 && cargoOrder(p.xy) < u_livery.x && metal < 0.5 ? 1.0 : 0.0;
   vec3 base = paint.rgb + u_crew * crew;
   base = mix(base, u_crew, mark);

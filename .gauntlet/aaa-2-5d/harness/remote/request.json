@@ -2,20 +2,56 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-slide-game",
-      "case": "slide-game",
+      "id": "command-1x60",
+      "case": "1x60",
       "runner": "ubuntu-24.04",
       "minutes": 25
     },
     {
-      "id": "command-lists-game",
-      "case": "lists-game",
+      "id": "command-61x60",
+      "case": "61x60",
+      "runner": "ubuntu-24.04",
+      "minutes": 25
+    },
+    {
+      "id": "command-121x60",
+      "case": "121x60",
+      "runner": "ubuntu-24.04",
+      "minutes": 25
+    },
+    {
+      "id": "command-181x60",
+      "case": "181x60",
+      "runner": "ubuntu-24.04",
+      "minutes": 25
+    },
+    {
+      "id": "command-241x60",
+      "case": "241x60",
+      "runner": "ubuntu-24.04",
+      "minutes": 25
+    },
+    {
+      "id": "command-301x60",
+      "case": "301x60",
+      "runner": "ubuntu-24.04",
+      "minutes": 25
+    },
+    {
+      "id": "command-361x60",
+      "case": "361x60",
+      "runner": "ubuntu-24.04",
+      "minutes": 25
+    },
+    {
+      "id": "command-421x60",
+      "case": "421x60",
       "runner": "ubuntu-24.04",
       "minutes": 25
     }
   ],
   "collect": "results",
-  "command": "mkdir -p results\nnode mut.mjs ${REMOTE_CASE%%-*} || exit 9\nrun=\"npx vitest run --config config/testing/vitest.ts --reporter=default --reporter=json --outputFile.json=results/results.json\"\ncase $REMOTE_CASE in\n  *-server) TEST_SUITE=server $run tests/server/the-server-never-fights-an-honest-pilot.test.ts ;;\n  *) npm run build && TEST_SUITE=e2e $run tests/game ;;\nesac",
-  "askedAt": 1798123712575,
-  "target": "9a1a2ed164455afd5ab49f11c765234ca446ccf9 with uncommitted edits"
+  "command": "mkdir -p results; FUZZ=${REMOTE_CASE/x/:} TEST_SUITE=server npx vitest run --config config/testing/vitest.ts zz-fuzz > all.log 2>&1; grep -E \"^FUZZ|×|Error|Tests |envelope|contour_reject|[Rr]eject\" all.log > results/f.txt; true",
+  "askedAt": 1798123712674,
+  "target": "d888490b178735fd814f2098bd10c253cb5e27b8 with uncommitted edits"
 }

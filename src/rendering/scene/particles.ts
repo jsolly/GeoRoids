@@ -29,6 +29,11 @@ export const PARTICLE_KIND = {
    * Every body stands in front of it, so it never hides a danger.
    */
   dust: 6,
+  /**
+   * The fire of a broken rock: one body that swells, rolls over itself and burns down from a
+   * white heart through its color to soot. It lies under every body, as dust does.
+   */
+  blaze: 7,
 } as const;
 export type ParticleKind = (typeof PARTICLE_KIND)[keyof typeof PARTICLE_KIND];
 
@@ -83,6 +88,23 @@ export const DUST_LOOK = {
   /** Share of its life at which it starts to fray. */
   frayFrom: 0.14,
 } as const;
+
+/** How a `blaze` burns over its life; both renderers read it. */
+export const BLAZE_LOOK = {
+  /** Share of its life its white heart lasts, and at which the last of its fire is out. */
+  whiteBy: 0.3,
+  outBy: 0.8,
+  /** Brightness of the heart and of the flame round it. */
+  white: 2.1,
+  flame: 1.75,
+  /** Share of its life at which gaps open in it. */
+  frayFrom: 0.34,
+} as const;
+
+/** Whether particles of `kind` hang over the floor, under every body. */
+export function particleLiesLow(kind: number): boolean {
+  return kind === PARTICLE_KIND.dust || kind === PARTICLE_KIND.blaze;
+}
 
 /** Radians per second of a curling particle's sway. */
 const CURL_RATE = 7.5;

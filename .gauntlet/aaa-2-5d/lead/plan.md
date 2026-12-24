@@ -590,6 +590,9 @@ seen close (two) and the second half of the launch (three sets). Round 9:
   out why before you finish.
 - Sound's critic asks for a small cue to tap for sound while the browser holds the music
   back: quiet, gone after the first tap, never over the call to play.
+- Added 15:05, from the live preview: about 5 s after the page opens on a desktop Mac, the
+  Hauler's card still shows the line drawing while the Scout's shows its model. Draw both
+  before the title counts as ready.
 
 ## The floor after its round 7 (2026-12-24)
 
@@ -647,13 +650,89 @@ the method stays and the ship gets simpler. Round 10:
   a turn.
 - Do not enlarge the desktop view again: it is at 1.64x and shows less of the world.
 
-## The hangar's round 8 livery (2026-12-24)
+## Ships after their round 10 (2026-12-24)
 
-The hero model is now the ship on all three screens, seen from above at 75-110 px in play.
-Give it large calm planes: one crew colour over most of the top, one second colour in one or
-two big blocks, dark mechanical recesses, no camouflage of small cream patches. A fuller
-Scout body. Two critics of the title and two of the ships lost sets to the same "small panels
-with dark outlines" look, so this helps every screen.
+Round 10 scored 7 (round 9: 6.5), won 6 of 12. Motion, plumes, bank and crew colour won
+every set they were judged on. Every loss was the hull up close: "smooth, single-colour
+plastic toys with serrated edges". Round 9 lost for being busy, round 10 for being bare, so
+round 11 aims at a measured middle, not at the opposite of the last verdict.
+
+I put our hull beside the approved mockup that beat it (`mockups/haulers-towing-to-furnace.webp`).
+The differences, in order of size:
+
+1. **Paint value.** The mockup's paint sits at value 0.60-0.66 (10th to 90th percentile
+   0.27-0.76). Ours is a bright mint near 0.9 with little between. Bring crew paint down to a
+   mid value and keep 0.85 and up for the lit bevels, glass and lamps. Then the bevels show.
+2. **Plates with edges.** Its hull is 5-7 large flat plates. Each has a thin light bevel on the
+   side toward the light and a dark gap on the other. That is what reads as built; small
+   scratches and speckle do not, and round 9 proved it.
+3. **Three materials, not one.** Crew paint on about half the hull, dark structure in the gaps
+   (vents, spine, pod joints), bare metal at nozzles and claw. One white stripe or number and
+   two or three amber marks a ship.
+4. **A clean outline.** Ours has a pale, stair-stepped fringe round the pods, claw and wings.
+   Find the cause before painting over it (check the bake's size against its drawn size at
+   desktop scale, premultiplied alpha, and the edge test in the shader), then fix that cause.
+
+- **The model already exists.** Merge `gauntlet/aaa-2-5d-p16-hangar` (d291f9a5 or later). Its
+  round 7 hulls have these plates, gaps, stripes and metal. Bake play from them, and drop the
+  bake settings that smooth paint and linework away. What play needs beyond that is bolder
+  plates, not fewer: 2-3 px bevels at drawn size on desktop, never under 1 px on a phone.
+- **Crew colour survives the furnace.** Warm light turns teal lime and sky blue cream-green
+  near Town Square. Let it brighten the metal, bevels and glass, and limit how far it turns
+  the hue of crew paint. Proof: teal, blue and pink ships beside the furnace.
+- **Spawn shield:** the hull stays opaque; the effect lives in the ring around it.
+- **Low side of a bank:** a thin cool rim keeps the outline off the dark floor. No white edge.
+- **Overlapping ships** need a soft contact shadow from the upper onto the lower.
+- **Camera:** in a hard turn the ship's centre reaches 33-34% of screen height. Clamp the lead
+  so it stays inside the middle 30%.
+- **Hauler plume:** a sharper hot core and finer break-up, not round puffs. Engine-bay light
+  falls on the stern in straight flight, and the claw trails in a turn.
+- Sound belongs to the sound piece. Merge the lead (76bba241) first; time with
+  `frame-times.mjs` beside it. Keep the 1.64x desktop view.
+- **Before you finish**, crop your Scout and Hauler to the same size as the mockup's hauler,
+  put them side by side, and state the paint value percentiles of each. If a stranger would
+  call ours the toy, it is not done.
+
+## The hangar after its round 7 (2026-12-24)
+
+Round 7 won 8 of 11, tied 1 and scored 8, its best. Swaps, comparison cards, the exploded
+view, the phone layout and the finish all won. The lead looked at the two losses and the tie:
+all three are model against model, and the rival is Starfield's own ship and tool. Ours is
+clean and well lit, but each plane is one flat colour from edge to edge. Round 8:
+
+1. **Fix first, phone:** preview module A, then press Fit on module B. The card says FITTED,
+   but the stage stays on A, titled "preview", with sparks over the wrong part. Fitting always
+   shows the fitted module, flies it in and locks it. Add a scenario that fails today.
+2. **Wear inside the calm planes.** Keep the large planes, two colours and silhouette: they
+   won, and play is baked from them. Add what only shows up close: three or four panels per
+   plane that differ slightly in tone and gloss; chipped paint to bare metal on leading edges,
+   hatch rims and wing roots; soot fading forward from each nozzle; grime in the seams; small
+   service text. Contrast inside a plane stays under about 12% of its value, so it melts into
+   one colour at 75-110 px. Prove both: the hero pose at 1600x900, and the same hull at play size
+   still reading as 3 or 4 planes.
+3. **Two or three open recesses** per ship showing pipes and frame: behind the cockpit, at the
+   wing root, round the engine mount. Depth is what the rival has that paint cannot fake.
+4. **Satellites and cargo get the same care.** Terra is a box with rows of equal black blocks
+   and a dish hiding the panel. Vary the instruments, wrinkle the foil and turn the dish.
+5. **The hero file is 3.05 MB and now holds up the title.** Until it arrives, Enter Universe
+   skips the launch. It does not grow this round. Put the detail in the shader or a small
+   texture, and split it so the title's own ship loads first and the modules follow.
+   Tell the title builder's branch how to load it.
+6. **Release and finish.** Each joint pops as it opens: clamp, puff of vapour, spark, brief
+   light. At the final seat the bay dims, the flame lights deck and hull, mist rolls off the
+   turntable.
+7. **Framing.** Ease to a good angle for each module on selection (the Longline Reel shows
+   edge-on, the Quick Array as a disc) and fit the camera to it inside the free space on every
+   screen. Give the desktop subtitle a backing.
+8. **Small things:** thumbnails ready before the panel opens; the phone inventory sheet neither
+   cuts a line nor hides that it scrolls, and each tab starts at its first item; landscape
+   phones keep the slot row whole; crew and cart stand on the floor or go; the satellite table
+   leads with what changes in play and drops rows that are equal for all six.
+
+The new engine top speeds stay. Record on `--runner mac`. Merge the lead (76bba241 or later)
+first, and time the hangar and the title beside it: the title's slowest frames got worse.
+The ships' round 11 bakes play from your hulls, so commit the model early and leave its part
+names alone.
 
 ## Rocks after their round 7 (2026-12-24)
 

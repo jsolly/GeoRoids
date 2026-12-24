@@ -275,7 +275,7 @@ function surveyWings(builder: MeshBuilder): void {
       station(-0.47, 0.69, 0.15, 0.05),
       station(-0.49, 0.765, 0.1, 0.04),
     ],
-    { profile: WING_PROFILE, across: FORWARD, material: [panel, panel, metal, trim] }
+    { profile: WING_PROFILE, across: FORWARD, material: [panel, panel, metal, metal] }
   );
   // Painted skin, set in from the structure so its edge casts a step, then the enamel panel.
   pair(
@@ -397,7 +397,7 @@ function gossamerWings(builder: MeshBuilder): void {
       station(-0.42, 0.46, 0.105, 0.05),
       station(-0.585, 0.77, 0.035, 0.035),
     ],
-    { profile: WING_PROFILE, across: FORWARD, material: [panel, panel, ceramic, trim] }
+    { profile: WING_PROFILE, across: FORWARD, material: [panel, panel, ceramic, metal] }
   );
   // A strip of glossy skin, then enamel out to the tip.
   pair(
@@ -496,15 +496,15 @@ function scoutCore(builder: MeshBuilder): void {
   );
   collar(builder, -0.62, 0, 0.06, 0.19, 0.285, 0.035, metal, false);
   collar(builder, 0.1, 0, 0.045, 0.21, 0.31, 0.035, metal, false);
-  // Bubble canopy in a dark sill, with a steel bow across the glass.
+  // Bubble canopy in a painted sill, with a steel bow across the glass.
   plate(builder, {
     x: [0.1, 0.66],
     y: 0,
-    halfWidth: [0.155, 0.09],
+    halfWidth: [0.165, 0.1],
     base: 0.22,
     height: 0.075,
     bevel: 0.05,
-    material: panel,
+    material: accent,
   });
   addLoft(
     builder,
@@ -526,12 +526,12 @@ function scoutCore(builder: MeshBuilder): void {
     halfWidth: 0.1,
     base: 0.29,
     height: 0.045,
-    material: panel,
+    material: accent,
   });
   cargoBay(builder, {
     aft: -0.47,
     fore: 0.01,
-    halfWidth: 0.083,
+    halfWidth: 0.066,
     columns: 2,
     rows: 2,
     base: 0.333,
@@ -595,7 +595,7 @@ function scoutEngine(builder: MeshBuilder, loadout: ShipLoadout): void {
       true
     );
   }
-  // Nacelles: a gunmetal barrel with one band of crew paint behind a dark intake cone, on a pylon off the wing root.
+  // Nacelles: a gunmetal barrel with one band of crew paint behind a pale intake cone, on a pylon off the wing root.
   plate(
     builder,
     { x: [-0.56, -0.12], y: 0.29, halfWidth: 0.05, base: 0.1, height: 0.07, material: panel },
@@ -635,7 +635,7 @@ function scoutEngine(builder: MeshBuilder, loadout: ShipLoadout): void {
       station(fore + 0.2, y, 0.02 * girth, 0.05, 0.075),
       station(fore + 0.215, y, 0.004, 0.02, 0.09),
     ],
-    panel,
+    ceramic,
     true
   );
   if (torch) {
@@ -746,7 +746,7 @@ function scoutScanner(builder: MeshBuilder, loadout: ShipLoadout): void {
     return;
   }
   if (loadout.scanner === 'scan-deep') {
-    // A great swept array, nearly twice the stock dish, with a glass aperture behind its lit rim
+    // A great swept array, nearly twice the stock dish, with a glass aperture behind its rim
     // and a receiver on each horn.
     addLoft(
       builder,
@@ -759,7 +759,7 @@ function scoutScanner(builder: MeshBuilder, loadout: ShipLoadout): void {
         station(0.53, 0.36, 0.055, 0.075, 0.065),
         station(0.42, 0.42, 0.016, 0.03, 0.07),
       ],
-      { profile: WING_PROFILE, across: FORWARD, material: [panel, glass, metal, trim] }
+      { profile: WING_PROFILE, across: FORWARD, material: [panel, glass, metal, metal] }
     );
     // Struts back to the shoulders carry the span.
     pair(builder, [station(0.5, 0.33, 0.014, 0.03, 0.06), station(0.3, 0.17, 0.014, 0.03, 0.06)], {
@@ -784,7 +784,7 @@ function scoutScanner(builder: MeshBuilder, loadout: ShipLoadout): void {
       station(0.655, 0.185, 0.045, 0.06, 0.07),
       station(0.6, 0.215, 0.012, 0.02, 0.07),
     ],
-    { profile: WING_PROFILE, across: FORWARD, material: [panel, metal, metal, trim] }
+    { profile: WING_PROFILE, across: FORWARD, material: [panel, metal, metal, metal] }
   );
 }
 
@@ -1043,32 +1043,16 @@ function haulerCore(builder: MeshBuilder): void {
       material: [panel, metal, ceramic, ceramic, metal, panel],
     }
   );
+  // One long raised plate of the same colour down the back of each tower.
   plate(
     builder,
-    { x: [0.12, 0.56], y: 0.7, halfWidth: 0.13, base: 0.235, height: 0.035, material: accent },
+    { x: [-0.32, 0.57], y: 0.7, halfWidth: 0.135, base: 0.235, height: 0.04, material: accent },
     true
   );
-  // A sunken machinery bay aft, with a turbine housing in it.
+  // Steel rub rail along each tower's wall of the utility bay.
   plate(
     builder,
-    { x: [-0.34, 0.04], y: 0.685, halfWidth: 0.145, base: 0.225, height: 0.02, material: panel },
-    true
-  );
-  tube(
-    builder,
-    [
-      station(-0.3, 0.63, 0.012, 0.02, 0.24),
-      station(-0.27, 0.63, 0.052, 0.07, 0.235),
-      station(-0.02, 0.63, 0.052, 0.07, 0.235),
-      station(0.01, 0.63, 0.012, 0.02, 0.24),
-    ],
-    metal,
-    true
-  );
-  // Inner running-light rail along each tower's wall of the utility bay.
-  plate(
-    builder,
-    { x: [0.16, 0.7], y: 0.52, halfWidth: 0.012, base: 0.2, height: 0.02, material: trim },
+    { x: [0.16, 0.7], y: 0.52, halfWidth: 0.016, base: 0.2, height: 0.02, material: metal },
     true
   );
   for (const side of [1, -1]) {
@@ -1094,7 +1078,7 @@ function haulerFins(builder: MeshBuilder): void {
     {
       profile: LOFT_PROFILE.box,
       across: ACROSS,
-      material: [paint, paint, trim, paint, paint],
+      material: paint,
     }
   );
 }

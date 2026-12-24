@@ -22,6 +22,8 @@ interface Algebra<T> {
   add(a: T, b: T): T;
   sub(a: T, b: T): T;
   mul(a: T, b: T): T;
+  min(a: T, b: T): T;
+  of(value: number): T;
 }
 
 type Vec3<T> = readonly [T, T, T];
@@ -46,9 +48,18 @@ function orient<T>(A: Algebra<T>, x: T, y: T, z: T, cb: T, sb: T, ca: T, sa: T):
   return [A.sub(A.mul(ca, x), A.mul(sa, by)), A.add(A.mul(sa, x), A.mul(ca, by)), bz];
 }
 
-/** Bank and turn a point of the model: `orient` with its height counted `ROLL_DEPTH` times. */
-function bank<T>(A: Algebra<T>, depth: T, x: T, y: T, z: T, cb: T, sb: T, ca: T, sa: T): Vec3<T> {
-  return orient(A, x, y, A.mul(z, depth), cb, sb, ca, sa);
+/**
+ * How much of its reach a rolling hull's dropped side loses, per unit of that reach at a roll of
+ * sine 1. A thin wing hardly narrows when it dips 25 degrees; closing the low one up while the high
+ * one stays open is what makes a flat hull plainly lean. Level, it is nothing, and it never widens.
+ */
+const ROLL_CLOSE = 0.95;
+
+/** Bank and turn a point of the model: `orient` with its height counted for more and its low side closed up. */
+function bank<T>(A: Algebra<T>, x: T, y: T, z: T, cb: T, sb: T, ca: T, sa: T): Vec3<T> {
+  const dip = A.min(A.of(0), A.mul(sb, y));
+  const closed = A.mul(y, A.add(A.of(1), A.mul(A.of(ROLL_CLOSE), dip)));
+  return orient(A, x, closed, A.mul(z, A.of(ROLL_DEPTH)), cb, sb, ca, sa);
 }
 
 function place<T>(A: Algebra<T>, atX: T, atY: T, x: T, y: T, scale: T): readonly [T, T] {
@@ -59,12 +70,16 @@ const numbers: Algebra<number> = {
   add: (a, b) => a + b,
   sub: (a, b) => a - b,
   mul: (a, b) => a * b,
+  min: Math.min,
+  of: (value) => value,
 };
 
 const glsl: Algebra<string> = {
   add: (a, b) => `(${a} + ${b})`,
   sub: (a, b) => `(${a} - ${b})`,
   mul: (a, b) => `${a} * ${b}`,
+  min: (a, b) => `min(${a}, ${b})`,
+  of: (value) => value.toFixed(3),
 };
 
 /** Step 1 on numbers: `(towardX, towardY)` is the facet's unit centroid direction. */
@@ -91,7 +106,7 @@ export function bankVertex(
   ca: number,
   sa: number
 ): void {
-  const [x, y, z] = bank(numbers, ROLL_DEPTH, out[0], out[1], out[2], cb, sb, ca, sa);
+  const [x, y, z] = bank(numbers, out[0], out[1], out[2], cb, sb, ca, sa);
   out[0] = x;
   out[1] = y;
   out[2] = z;
@@ -129,8 +144,7 @@ export function placeVertex(
 export const PLACEMENT_GLSL = (() => {
   const [ax, ay, az] = assemble(glsl, 'p.x', 'p.y', 'p.z', 'toward.x', 'toward.y', 'spread');
   const [ox, oy, oz] = orient(glsl, 'p.x', 'p.y', 'p.z', 'cb', 'sb', 'ca', 'sa');
-  const depth = ROLL_DEPTH.toFixed(3);
-  const [bx, by, bz] = bank(glsl, depth, 'p.x', 'p.y', 'p.z', 'cb', 'sb', 'ca', 'sa');
+  const [bx, by, bz] = bank(glsl, 'p.x', 'p.y', 'p.z', 'cb', 'sb', 'ca', 'sa');
   const [px, py] = place(glsl, 'at.x', 'at.y', 'p.x', 'p.y', 'scale');
   return `
 vec3 assembleVertex(vec3 p, vec2 toward, float spread) {
@@ -161,7 +175,7 @@ const extremes = new WeakMap<MeshEntry, Float64Array>();
  * A vertex can only be the farthest point at some bank if its distance from the
  * model's centre reaches the shortest reach the mesh has at any bank, so the rest
  * are left out once instead of being measured every frame. The shortest reach is
- * sampled; between samples it moves by at most the step times the mesh's radius.
+ * sampled; between samples it moves by less than twice the step times the mesh's radius.
  */
 function meshExtremes(mesh: MeshEntry): Float64Array {
   let found = extremes.get(mesh);
@@ -185,7 +199,7 @@ function meshExtremes(mesh: MeshEntry): Float64Array {
     for (let i = 0; i < samples; i++) {
       shortest = Math.min(shortest, reachAt(all, (i / samples) * Math.PI));
     }
-    const floor = shortest - (Math.PI / samples) * radius;
+    const floor = shortest - ((2 * Math.PI) / samples) * radius;
     found = Float64Array.from([...points.values()].filter((p) => farthest(p) >= floor).flat());
     extremes.set(mesh, found);
   }
@@ -199,7 +213,6 @@ function reachAt(points: Float64Array, roll: number): number {
   for (let i = 0; i < points.length; i += 3) {
     const [x, y] = bank(
       numbers,
-      ROLL_DEPTH,
       points[i] as number,
       points[i + 1] as number,
       points[i + 2] as number,

@@ -6,7 +6,6 @@
 
 import { BURST_LIGHT_GLSL } from '../scene/burstLights';
 import {
-  CONTOUR_INK,
   CONTOUR_LOCK_GLSL,
   CONTOUR_LOCK_LOOK,
   CONTOUR_RAIL_GLSL,
@@ -103,11 +102,6 @@ void main() {
   bool onRail = abs(levelRail.x - u_focusLine.x) < 0.25 && abs(levelRail.y - u_focusLine.y) < 0.5;
   float focused = u_focusLine.z > 0.0 && onRail ? 1.0 : 0.0;
   float lockMax = focused * u_focusLine.z;
-  if (focused > 0.5) {
-    // A rail grows from an index line's weight, so its quad must hold that.
-    halfWidth = max(halfWidth, ${glslFloat(CONTOUR_INK.indexHalfWidth)} * u_widthScale);
-    glow = max(glow, ${glslFloat(CONTOUR_INK.indexGlow)} * u_widthScale);
-  }
   float reach = halfWidth + ${glslFloat(CONTOUR_LOCK_LOOK.widen)} * u_widthScale * lockMax
     + glow * (1.0 + ${glslFloat(CONTOUR_LOCK_LOOK.glowGrowth)} * lockMax) * 2.5 + u_pixel * 1.5;
   // A contour runs on into its next segment within a few degrees, so its quad only has to fill
@@ -124,7 +118,7 @@ void main() {
   }
   v_world = world;
   v_length = len;
-  v_style = vec4(i_style.xy * u_widthScale, i_style.zw);
+  v_style = vec4(halfWidth, glow, i_style.zw);
   v_tail = i_tail;
   // A contour row keeps its distance along the rail where other lines keep their occlusion.
   v_rail = i_tail.z;
@@ -148,7 +142,6 @@ uniform vec4 u_focus;      // along, loop, way, strength
 uniform vec4 u_reach;      // ahead, behind, how far it is dark from the ship, light kept there
 uniform vec4 u_pulse;      // engage pulse reach, strength; the ride's comets: how far run, strength
 uniform vec3 u_focusColor;
-uniform float u_blocked;   // how far ahead along the rail a rock stands (0: clear)
 uniform float u_floorLit;  // 1: contour ink, lit by the floor lights
 uniform sampler2D u_floor;
 uniform vec4 u_floorMap;   // relief origin x, y, samples per world unit, 1 / samples per side (0: none)
@@ -182,17 +175,12 @@ void main() {
     halfWidth += ${glslFloat(FLOOR_SURGE.inkWiden)} * lit * u_widthScale;
   }
   float glowGain = 1.0;
-  vec3 halo = color;
   if (v_focused > 0.5) {
     // The lock look is sized in CSS pixels, like the contour ink it lights.
-    float at = v_rail + clamp(v_local.x, 0.0, v_length);
-    vec3 focusColor = u_focusColor;
-    float lock = railBlocked(at, u_focus, u_blocked, railLight(at, u_focus, u_reach, u_pulse), focusColor);
+    float lock = railLight(v_rail + clamp(v_local.x, 0.0, v_length), u_focus, u_reach, u_pulse);
     float cssHalf = halfWidth / u_widthScale;
     float cssGlow = glowRadius / u_widthScale;
-    glowGain = lockedInk(lock, focusColor, color, alpha, cssHalf, cssGlow);
-    // However white its core burns, the rail's halo keeps the pilot's color.
-    halo = mix(color, focusColor, min(1.0, lock));
+    glowGain = lockedInk(lock, u_focusColor, color, alpha, cssHalf, cssGlow);
     halfWidth = cssHalf * u_widthScale;
     glowRadius = cssGlow * u_widthScale;
   }
@@ -202,7 +190,8 @@ void main() {
   // Sub-pixel cores keep their brightness as coverage rather than vanishing.
   core *= min(1.0, halfWidth / (u_pixel * 0.5));
   float glow = exp(-(d * d) / (glowRadius * glowRadius)) * (v_style.y > 0.0 ? u_glowAlpha * glowGain : 0.0);
-  outColor = vec4((color * core + halo * glow) * alpha, u_floorLit > 0.5 ? 0.0 : min(1.0, core * alpha) * v_tail.z);
+  float light = (core + glow) * alpha;
+  outColor = vec4(color * light, u_floorLit > 0.5 ? 0.0 : min(1.0, core * alpha) * v_tail.z);
 }`;
 
 /** Headlight beams (`headlights.ts`): one quad of floor per beam, added under every body. */
@@ -545,18 +534,17 @@ void main() {
 }`;
 
 /**
- * The floor's surge field: one soft ridge per instance, added up into a target
+ * The floor's surge field: one soft ridge per instance (a dome when it has no length), gathered with a MAX blend into a target
  * `FLOOR_SURGE.divisor` times smaller than the canvas. Light in rgb, height in alpha.
  */
 export const SURGE_VERTEX = `${HEADER}
 uniform vec4 u_view; // centre x, y, 2 * zoom / width, -2 * zoom / height
 layout(location = 0) in vec4 i_run; // start x, y, end x, y
 layout(location = 1) in vec4 i_light; // r, g, b, radius
-layout(location = 2) in vec4 i_ends; // height at start and end, light at start and end
+layout(location = 2) in vec4 i_height;
 out vec2 v_at; // radii along the ridge from its start, and off it
 flat out float v_length;
-flat out vec3 v_light;
-flat out vec4 v_ends;
+flat out vec4 v_swell;
 void main() {
   float radius = i_light.w;
   vec2 run = i_run.zw - i_run.xy;
@@ -564,8 +552,7 @@ void main() {
   vec2 along = len > 1e-3 ? run / len : vec2(1.0, 0.0);
   v_length = len / radius;
   v_at = mix(vec2(-${glslFloat(SURGE_EDGE)}), vec2(v_length + ${glslFloat(SURGE_EDGE)}, ${glslFloat(SURGE_EDGE)}), vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1)));
-  v_light = i_light.rgb;
-  v_ends = vec4(i_ends.xy / ${glslFloat(FLOOR_SURGE.heightUnit)}, i_ends.zw);
+  v_swell = vec4(i_light.rgb, i_height.x / ${glslFloat(FLOOR_SURGE.heightUnit)});
   vec2 world = i_run.xy + (along * v_at.x + vec2(-along.y, along.x) * v_at.y) * radius;
   gl_Position = vec4((world - u_view.xy) * u_view.zw, 0.0, 1.0);
 }`;
@@ -573,25 +560,12 @@ void main() {
 export const SURGE_FRAGMENT = `${HEADER}
 in vec2 v_at;
 flat in float v_length;
-flat in vec3 v_light;
-flat in vec4 v_ends;
+flat in vec4 v_swell;
 out vec4 outColor;
-float erfOf(float x) {
-  float a = abs(x);
-  float p = 1.0 + a * (0.278393 + a * (0.230389 + a * (0.000972 + a * 0.078108)));
-  p *= p;
-  return sign(x) * (1.0 - 1.0 / (p * p));
-}
 void main() {
-  // The ridge is a line of gaussian domes laid without a gap: what they add up to here, and the
-  // share of that which comes from its far end. Pieces that meet add up to one ridge with no seam.
-  float past = v_at.x - v_length;
-  float domes = 0.5 * (erfOf(v_at.x) - erfOf(past));
-  float ending = (v_at.x * domes + (exp(-v_at.x * v_at.x) - exp(-past * past)) * 0.2820948) / v_length;
-  vec2 swell = v_ends.xz * (domes - ending) + v_ends.yw * ending;
-  // Across it, a gaussian that reaches exactly zero at the quad's edge.
-  float across = max(0.0, (exp(-v_at.y * v_at.y) - 0.0079) / 0.9921);
-  outColor = vec4(v_light * swell.y, swell.x) * across;
+  // A gaussian that reaches exactly zero at the quad's edge.
+  vec2 off = vec2(v_at.x - clamp(v_at.x, 0.0, v_length), v_at.y);
+  outColor = v_swell * max(0.0, (exp(-dot(off, off)) - 0.0079) / 0.9921);
 }`;
 
 /** Particles: closed-form motion from their spawn rows. */
@@ -822,22 +796,23 @@ void main() {
   vec3 floorColor = u_void;
   vec3 n = vec3(0.0, 0.0, 1.0);
   if (scene.a < 0.999) {
-    Terrace at = Terrace(vec2(0.0), 1e6, 1e6, 0.0, u_dustScale.x);
+    vec3 swell = texture(u_surge, v_uv).rgb;
     if (u_floorMap.w > 0.0) {
-      Swell swell = swellAt(v_uv);
-      vec2 ground = world - bowOf(swell.slope);
+      vec2 ground = world - surgeBow(v_uv);
       vec4 relief = sampleRelief(u_floor, u_floorControls, ground, u_floorMap);
-      n = swellNormal(swell, reliefSampleNormal(relief));
+      n = surgeNormal(v_uv, reliefSampleNormal(relief));
       floorColor = shadeRelief(relief, ground, u_dustScale.x, u_dustScale.y, n) * floorSheen(relief, ground, u_sheenDrift);
-      at = terraceRound(relief.x, relief.yz, u_dustScale.x);
-      floorColor += surgeGround(swell, u_floor, u_floorMap, relief, ground, n, at, floorColor);
+      floorColor += surgeGround(swell, floorColor, relief.w);
     }
     floorColor += starDust(world, u_world.xy, u_dustStreak, u_dustScale.x, u_dustScale.y);
     if (v_near != 0u) {
       // Floor lights pool their color on the relief; bodies sit in a soft contact shadow.
+      float gain;
+      vec3 tint;
+      vec3 ground;
       float shade;
-      vec3 pool = groundLight(v_near, world, n, at, shade);
-      floorColor = floorColor * (1.0 - ${glslFloat(FLOOR_LIGHT.shadow)} * shade) + pool;
+      floorLightOn(v_near, world, n, gain, tint, ground, shade);
+      floorColor = floorColor * (1.0 - ${glslFloat(FLOOR_LIGHT.shadow)} * shade) + ground;
     }
   }
   vec3 c = scene.rgb + floorColor * (1.0 - scene.a) + texture(u_bloom, v_uv).rgb * u_bloomGain;

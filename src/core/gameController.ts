@@ -21,7 +21,7 @@ import { clientPerformance } from '../diagnostics/performanceMetrics';
 import { LootField } from '../entities/loot/LootField';
 import type { Player } from '../entities/player/Player';
 import { PlayerManager } from '../entities/player/PlayerManager';
-import { advanceRemotePlayerShips } from '../entities/player/remoteShips';
+import { advanceRemotePlayerShips } from '../entities/player/remoteLasers';
 import { Roid, RoidBelt } from '../entities/roid/Roid';
 import { bindHarpoonFieldSource, publishHarpoonField } from '../entities/ship/harpoonField';
 import { noteFurnacePipePulse, resetFurnacePipePulses } from '../fx/furnacePipePulse';
@@ -58,6 +58,7 @@ import { noteCrewHaul } from '../rendering/hud/crewHaul';
 import { noteLocalDelivery } from '../rendering/hud/hudFx';
 import { HUD_INK } from '../rendering/hud/hudStyle';
 import { noteCrewChip, noteLocalChip } from '../rendering/hud/rockTarget';
+import { cutRocksAhead } from '../rendering/scene/rockEffects';
 import { getPreferredLoadout, launchNotice } from '../runtime/shipLoadout';
 import { getSelectedShipKitId } from '../runtime/shipSelection';
 import { syncCargoFullHint } from '../ui/cargoFullHint';
@@ -597,14 +598,6 @@ export class GameController {
       network.motionDiagnostics
     );
     network.rockMotion.present();
-    // Bolts fly on once the rocks they may strike stand where this step has them.
-    network.boltMotion.step();
-    ship.lasers = network.boltMotion.drawnFor(undefined);
-    for (const player of allPlayers) {
-      if (player !== currPlayer) {
-        player.ship.lasers = network.boltMotion.drawnFor(player.id);
-      }
-    }
     network.localCorrection.decay();
     this.publishLiveHarpoonField();
 
@@ -671,10 +664,13 @@ export class GameController {
       playersToRender.filter((player) => player !== currPlayer),
       this.currRoidBelt.getRoids()
     );
-    // Under the title's launch, play paints one frame (its renderer warms up) and then none
-    // until the launch's cloud opens on it.
+    // Under the title's launch, play cuts the rocks the ship lands among a few a frame, paints
+    // one frame (its renderer warms up) and then none until the launch's cloud opens on it.
     if (isPlayCovered()) {
-      if (this.paintedUnderLaunch) {
+      const view = canvasManager.getViewportSize();
+      const reach = Math.hypot(view.width, view.height) / 2 / canvasManager.getPlayfieldScale();
+      const cut = cutRocksAhead(this.currRoidBelt.getRoids(), currPlayer.ship.position, reach);
+      if (!cut || this.paintedUnderLaunch) {
         return;
       }
       this.paintedUnderLaunch = true;
